@@ -798,6 +798,16 @@ def test_wall_clock_limit_stops_a_run_and_records_it():
     assert all(not r["valid"] and r["note"] == "timed out" for r in hist)
 
 
+def test_externally_signalled_run_is_not_scored_but_a_timeout_is():
+    spec = {"run_id": "g000-r0000", "slot": 0, "kind": "baseline", "seed": 5,
+            "genes": DEFAULTS, "out_dir": "/nowhere"}
+    cut = dict(summary(), exit="signal")
+    foreign = oa_learn.make_record(0, spec, cut, "")
+    assert not foreign["valid"] and foreign["reward"] is None and "signalled" in foreign["why"]
+    ours = oa_learn.make_record(0, spec, cut, "timed out")
+    assert ours["valid"] and ours["reward"] is not None
+
+
 def test_resume_reruns_unfinished_runs_with_the_same_seeds_in_fresh_dirs():
     with TemporaryDirectory() as tmp:
         root = Path(tmp)

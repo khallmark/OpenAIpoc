@@ -661,6 +661,12 @@ def execute(store: Store, gen: int, specs: list, launch: Launcher, parallel: int
 
 def make_record(gen: int, spec: dict, final: Optional[dict], note: str) -> dict:
     scored = reward(final)
+    if scored["valid"] and final.get("exit") == "signal" and note != "timed out":
+        # Only the learner's own wall-clock limit is a legitimate way for a run to be cut short.
+        # Seen live: a runner SIGTERMed by something else a minute in, which would otherwise score
+        # a truncated campaign as if the genome had played badly.
+        scored = {"valid": False, "reward": None, "breakdown": {},
+                  "why": "runner was signalled by something other than the learner's time limit"}
     strat = Strategy(spec["genes"])
     why = scored["why"] or (note if not scored["valid"] else "")
     return {
