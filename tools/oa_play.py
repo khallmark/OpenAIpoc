@@ -4467,6 +4467,9 @@ def unarmed_at_base(ag: dict) -> int:
 def _open_equip_screen(d: Driver) -> bool:
     """CityView -> BaseScreen -> AEquipScreen. Says why when it cannot."""
     st = d.status()
+    if st.stage == "ScoreScreen":
+        return_to_city(d, tries=4)
+        st = d.status()
     if st.stage != "CityView":
         d.say(f"  [equip] not on CityView (on {st.stage}); cannot open the equip screen")
         return False

@@ -23,6 +23,43 @@ def test_arm_squad_reports_only_the_observed_delta():
     prepare.assert_called_once_with(d, "base_defence", agents=24)
 
 
+def test_opening_the_equip_screen_clears_a_score_screen_first():
+    """A live pass logged "not on CityView (on ScoreScreen)" and did nothing at all."""
+    class Screens(FakeDriver):
+        stage = "ScoreScreen"
+
+        def status(self):
+            return oa_play.Status(stage=self.stage, w=864, h=542, raw="")
+
+        def click_id(self, cid, st=None):
+            self.clicked = getattr(self, "clicked", []) + [cid]
+            return True
+
+        def wait_for(self, stage, timeout=0):
+            self.stage = stage
+            return self.status()
+
+    d = Screens()
+
+    def clear(driver, tries=12):
+        driver.stage = "CityView"
+        return True
+
+    with patch.object(oa_play, "return_to_city", side_effect=clear) as cleared, \
+            patch.object(oa_play.time, "sleep"):
+        assert oa_play._open_equip_screen(d) is True
+    cleared.assert_called_once()
+    assert d.clicked == ["BUTTON_TAB_1", "BUTTON_SHOW_BASE", "BUTTON_BASE_EQUIPAGENT"], d.clicked
+
+    # A battle is not something to pop out of for the sake of an equip pass.
+    d = Screens()
+    d.stage = "BattleView"
+    with patch.object(oa_play, "return_to_city") as cleared, patch.object(oa_play.time, "sleep"):
+        assert oa_play._open_equip_screen(d) is False
+    cleared.assert_not_called()
+    assert any("not on CityView (on BattleView)" in e for e in d.events), d.events
+
+
 def test_arming_is_reachable_from_both_runner_loops():
     import inspect
     assert "arm_squad(" in inspect.getsource(oa_play.play_campaign)
