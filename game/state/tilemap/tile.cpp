@@ -295,8 +295,12 @@ void Tile::updateBattlescapeUnitPresent()
 			auto pos = o->getPosition();
 			auto x = pos.x - position.x;
 			auto y = pos.y - position.y;
+			// A small unit's bounds can reach into the tile above it, so only count it
+			// if it is standing in this tile, otherwise it opens doors on the level above
+			bool standingHere = o->getOwningTile() == this;
 			b.doorOpeningUnitPresent =
-			    b.doorOpeningUnitPresent | (x > 0.45f && x < 0.55f && y > 0.45f && y < 0.55f) ||
+			    b.doorOpeningUnitPresent |
+			        (standingHere && x > 0.45f && x < 0.55f && y > 0.45f && y < 0.55f) ||
 			    u->getUnit()->isLarge();
 			if (b.firstUnitPresent && b.doorOpeningUnitPresent)
 			{
