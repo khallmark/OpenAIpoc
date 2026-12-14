@@ -738,18 +738,8 @@ void Skirmish::pause() {}
 
 void Skirmish::resume()
 {
-	// Reaching this point means the setup screens above have all closed and the battle chosen in
-	// goToBattle() is ready to load. Do not load it HERE.
-	//
-	// Every branch of loadBattle ends in a REPLACEALL stage command, and resume() is reached from
-	// StageStack::pop() inside the framework's stage-command drain, which iterates a copy of the
-	// queue and clears the real one afterwards (framework.cpp:432-463). That REPLACEALL would be
-	// appended after the copy was taken and thrown away with everything else queued mid-drain.
-	// The stage genuinely returned to Skirmish and then nothing happened -- the exact symptom
-	// this mode has had for as long as anyone has looked at it, and the reason fixing only
-	// SelectForces::resume() would still have produced no battle.
-	//
-	// update() runs before the copy is taken, so defer one frame and the transition lands.
+	// Clearing the stack also resumes this stage. Only start loading a battle
+	// if Skirmish is still active on the next update.
 	if (loadBattle)
 	{
 		loadBattleOnUpdate = true;

@@ -30,9 +30,9 @@ python3 tools/oa_skirmish.py \
   --out build/validation/skirmish --rounds 1
 ```
 
-This command must finish one battle. The live stage queue processes the POP queued by
-`SelectForces::resume()` and the transition queued by `Skirmish::resume()`. A stall on either
-screen is a setup failure, never a tactical loss.
+This command must finish one battle. `SelectForces` and `Skirmish` each wait for their
+next update after resuming before advancing setup. A stall on either screen is a setup
+failure, never a tactical loss.
 
 Arena and adversarial runs use the same fail-closed evidence rules even when they are not writing a
 validation receipt. Every alien force name must map to a real `SelectForces` slider and every count
