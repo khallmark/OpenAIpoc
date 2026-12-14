@@ -15,12 +15,17 @@
 #include "framework/event.h"
 #include "framework/font.h"
 #include "framework/framework.h"
-#include "framework/harness.h"
+#include "framework/options.h"
 #include "framework/jukebox.h"
 #include "framework/keycodes.h"
 #include "framework/renderer.h"
 #include "framework/sound.h"
+#include <cstdio>
 #include "game/state/battle/battle.h"
+#include "game/state/city/base.h"
+#include "game/state/city/facility.h"
+#include "game/state/rules/battle/battlemap.h"
+#include "game/state/rules/city/facilitytype.h"
 #include "game/state/battle/battlehazard.h"
 #include "game/state/battle/battleitem.h"
 #include "game/state/battle/battlemappart.h"
@@ -28,6 +33,7 @@
 #include "game/state/battle/battleunit.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
+#include "framework/harness.h"
 #include "game/state/gamestateintrospect.h"
 #include "game/state/message.h"
 #include "game/state/rules/aequipmenttype.h"
@@ -347,7 +353,8 @@ BattleView::BattleView(sp<GameState> gameState)
 
 	baseForm->findControl("BUTTON_FOLLOW_AGENT")
 	    ->addCallback(FormEventType::CheckBoxChange,
-	                  [this](FormsEvent *e) {
+	                  [this](FormsEvent *e)
+	                  {
 		                  this->followAgent =
 		                      std::dynamic_pointer_cast<CheckBox>(e->forms().RaisedBy)->isChecked();
 	                  });
@@ -970,7 +977,8 @@ BattleView::BattleView(sp<GameState> gameState)
 	                  });
 	this->baseForm->findControl("BUTTON_SHOW_LOG")
 	    ->addCallback(FormEventType::ButtonClick,
-	                  [this](Event *) {
+	                  [this](Event *)
+	                  {
 		                  fw().stageQueueCommand({StageCmd::Command::PUSH,
 		                                          mksp<MessageLogScreen>(this->state, *this)});
 	                  });
@@ -980,7 +988,13 @@ BattleView::BattleView(sp<GameState> gameState)
 	                  {
 		                  if (baseForm->findControlTyped<Ticker>("NEWS_TICKER")->hasMessages())
 		                  {
-			                  LogWarning("Has Messages!");
+			                  // Was LogWarning("Has Messages!") -- a leftover debug print with no
+			                  // information in it, on a button an automated driver presses every
+			                  // few seconds. It became the most frequent line in the log by a wide
+			                  // margin, so it was almost always the LAST line, and it repeatedly
+			                  // crowded out the lines that actually said what the engine was doing
+			                  // when a run failed. A log whose tail is dominated by one contentless
+			                  // message is a log that cannot diagnose anything.
 			                  this->zoomLastEvent();
 		                  }
 	                  });
@@ -1297,9 +1311,11 @@ BattleView::~BattleView()
 	// Our harness handler captured a raw `this`. Nothing re-registers between the battle ending
 	// and BattleDebriefing being shown, and the handler's own guard (current_battle) stays true
 	// for that whole screen -- Battle::exitBattle clears it later -- so a `gs` query arriving in
-	// that window dereferences a destroyed BattleView. CityView has had this restoration since
-	// the same hazard was found there; BattleView was missed.
-	setHarnessQueryHandler(previousHarnessHandler);
+	// that window would dereference a destroyed BattleView.
+	//
+	// Killing the token, not restoring the predecessor, is what closes that window: restoring
+	// clobbers any handler chained in front of us since. See ~CityView() for the full account.
+	harnessAlive.reset();
 }
 
 void BattleView::begin()
@@ -1443,9 +1459,16 @@ void BattleView::registerBattleViewIntrospection()
 	auto stateHandler = previousHarnessHandler;
 	std::weak_ptr<GameState> weakState = state;
 	BattleView *view = this;
+	harnessAlive = mksp<bool>(true);
+	std::weak_ptr<bool> alive = harnessAlive;
 	setHarnessQueryHandler(
-	    [stateHandler, weakState, view](const UString &query) -> UString
+	    [stateHandler, weakState, view, alive](const UString &query) -> UString
 	    {
+		    // This BattleView is gone -- forward rather than dereference `view`.
+		    if (alive.expired())
+		    {
+			    return stateHandler ? stateHandler(query) : UString("");
+		    }
 		    const auto q = to_lower(query);
 		    auto gameState = weakState.lock();
 		    // Bring the next live hostile into view. enemies_screen only reports units already
@@ -1462,13 +1485,135 @@ void BattleView::registerBattleViewIntrospection()
 		    // "ERR unknown query", which the driver raises on and which has already cost two
 		    // missions that had just been WON. centred=0 is the same answer these give when
 		    // there is simply nothing to centre on, so no caller needs a new case.
+		    // The base's own facility layout: what type is where. This is the base screen's
+		    // information -- a commander knows their own base -- and it is deliberately NOT the
+		    // map generator's SpawnType::Enemy table, which is engine internals no player sees.
+		    //
+		    // It matters because a base defence is not a search problem. Aliens come in through
+		    // the access lift and the vehicle repair bay, so the squad should be holding the
+		    // intersections next to those and pushing outward, never hunting through its own
+		    // corridors. Treating it as a hunt produced the worst results of every run: squads
+		    // scattered across a base they should have been controlling.
+		    //
+		    // Facility grid positions are multiplied by the map's chunk_size to reach battle
+		    // tiles, which is the same conversion the generator uses to lay the sectors out.
+		    // Where a given TILE is drawn right now. The AI reasons in tiles -- the base layout
+		    // is in tiles -- but orders are clicks, and only the engine knows the current camera.
+		    // Reports sx=-1 when the tile is off screen, so a caller refuses rather than clicking
+		    // a guessed pixel.
+		    if (gameState && gameState->current_battle && q.substr(0, 12) == "tile_screen ")
+		    {
+			    int tx = 0, ty = 0, tz = 0;
+			    if (sscanf(q.c_str(), "tile_screen %d %d %d", &tx, &ty, &tz) != 3)
+			    {
+				    return UString("ERR tile_screen needs x y z");
+			    }
+			    const auto size = fw().displayGetSize();
+			    const auto screen =
+			        view->tileToOffsetScreenCoords<float>(Vec3<float>{(float)tx, (float)ty, (float)tz});
+			    const bool onScreen = screen.x >= 0 && screen.y >= 0 && screen.x < size.x &&
+			                          screen.y < size.y;
+			    return format("sx={0} sy={1} tile={2},{3},{4}",
+			                  onScreen ? (int)screen.x : -1, onScreen ? (int)screen.y : -1, tx, ty,
+			                  tz);
+		    }
+		    // The battle map's size in tiles, so a search can cover the whole map rather than the
+		    // part of it that happens to be on screen.
+		    if (gameState && gameState->current_battle && q == "battle_map")
+		    {
+			    const auto &battle = *gameState->current_battle;
+			    if (!battle.map)
+			    {
+				    return UString("size=-");
+			    }
+			    return format("size={0},{1},{2}", battle.map->size.x, battle.map->size.y,
+				              battle.map->size.z);
+		    }
+		    // Send every able soldier to a TILE, as selecting the squad and clicking that tile on
+		    // its own floor does. The engine routes them through lifts and stairs; a driver that
+		    // can only click the floor in view never got a squad on floor 0 up to the aliens on
+		    // floor 2, and a base defence sat "won" but unfinished until the time budget ran out.
+		    if (gameState && gameState->current_battle && q.substr(0, 9) == "squad_to ")
+		    {
+			    int tx = 0, ty = 0, tz = 0;
+			    if (sscanf(q.c_str(), "squad_to %d %d %d", &tx, &ty, &tz) != 3)
+			    {
+				    return UString("ERR squad_to needs x y z");
+			    }
+			    auto &battle = *gameState->current_battle;
+			    const Vec3<int> target{tx, ty, tz};
+			    if (!battle.map || !battle.map->tileIsValid(target))
+			    {
+				    return UString("ERR squad_to tile is off the map");
+			    }
+			    const auto player = gameState->getPlayer();
+			    int ordered = 0, refused = 0;
+			    for (const auto &u : battle.units)
+			    {
+				    const auto &unit = u.second;
+				    if (!unit || unit->owner != player || !unit->tileObject ||
+					    !unit->isConscious() || unit->retreated || !unit->canMove())
+				    {
+					    continue;
+				    }
+				    if (unit->setMission(*gameState,
+					                     BattleUnitMission::gotoLocation(*unit, target)))
+				    {
+					    ordered++;
+				    }
+				    else
+				    {
+					    refused++;
+				    }
+			    }
+			    return format("ordered={0} refused={1} tile={2},{3},{4}", ordered, refused, tx, ty,
+				              tz);
+		    }
+		    if (gameState && gameState->current_battle && q == "base_facilities")
+		    {
+			    const auto base = Battle::getCurrentDefendedBase(*gameState);
+			    if (!base)
+			    {
+				    return UString("count=0 mission_type=other at=-");
+			    }
+			    const auto &chunk = gameState->current_battle->battle_map->chunk_size;
+			    const auto size = fw().displayGetSize();
+			    UString out;
+			    int count = 0;
+			    for (const auto &f : base->facilities)
+			    {
+				    if (!f || !f->type || f->buildTime > 0)
+				    {
+					    continue; // not finished, so not on the map
+				    }
+				    const int span = f->type->size;
+				    const Vec3<int> t0{f->pos.x * chunk.x, f->pos.y * chunk.y, 0};
+				    const Vec3<int> t1{(f->pos.x + span) * chunk.x, (f->pos.y + span) * chunk.y,
+				                       chunk.z};
+				    const Vec3<float> mid{(t0.x + t1.x) / 2.0f, (t0.y + t1.y) / 2.0f, 0.0f};
+				    const auto screen = view->tileToOffsetScreenCoords<float>(mid);
+				    const bool onScreen = screen.x >= 0 && screen.y >= 0 && screen.x < size.x &&
+				                          screen.y < size.y;
+				    if (count++ > 0)
+				    {
+					    out += ";";
+				    }
+				    out += format("{0},{1},{2}:type={3}:x0={4}:y0={5}:x1={6}:y1={7}"
+				                  ":sx={8}:sy={9}",
+				                  (int)mid.x, (int)mid.y, 0, f->type.id, t0.x, t0.y, t1.x, t1.y,
+				                  onScreen ? (int)screen.x : -1, onScreen ? (int)screen.y : -1);
+			    }
+			    return format("count={0} mission_type=base_defense at={1}", count,
+			                  out.empty() ? UString("-") : out);
+		    }
 		    if (q == "centre_on_friends" || q == "centre_on_enemy" || q == "battle_positions")
 		    {
 			    if (!gameState || !gameState->current_battle)
 			    {
-				    return q == "battle_positions" ? UString("foes=0 mine=0 view_z=0 foes_unseen=0 "
-				                                             "foes_bystanders=0 foe_at=- mine_at=-")
-				                                   : UString("centred=0");
+				    return q == "battle_positions"
+				               ? UString("foes=0 mine=0 view_z=0 foes_unseen=0 "
+				                         "foes_bystanders=0 foe_at=- mine_at=-")
+				               : UString("centred=0");
 			    }
 		    }
 		    if (gameState && gameState->current_battle && q == "centre_on_friends")
@@ -1520,8 +1665,8 @@ void BattleView::registerBattleViewIntrospection()
 					    continue;
 				    }
 				    const auto screen = view->tileToOffsetScreenCoords<float>(unit->position);
-				    const bool onScreen =
-				        screen.x >= 0 && screen.y >= 0 && screen.x < size.x && screen.y < size.y;
+				    const bool onScreen = screen.x >= 0 && screen.y >= 0 && screen.x < size.x &&
+				                          screen.y < size.y;
 				    // Prefer a hostile that is not already framed, so repeated calls walk the
 				    // map instead of re-centring on the same alien for ever. Take the first
 				    // off-screen one immediately; otherwise keep the first seen as a fallback.
@@ -1583,19 +1728,53 @@ void BattleView::registerBattleViewIntrospection()
 				    }
 				    const auto p = unit->position;
 				    const bool isMine = unit->owner.id == player.id;
+				    // Two points per unit, and they are not the same point.
+				    //
+				    // sx/sy is the projection of the unit's tile ORIGIN. That is the corner of an
+				    // isometric diamond, so a click there lands on the tile edge -- or, for a
+				    // large (2x2) unit, on a neighbouring tile entirely, because the origin is a
+				    // corner of the footprint rather than its middle.
+				    //
+				    // cx/cy is the middle of the box the unit is DRAWN in: the midpoint between
+				    // the projections of the footprint's near and far corners. Derived from the
+				    // footprint rather than from sprite offsets, so it is correct for large units
+				    // without knowing anything about how they are rendered. This is the point to
+				    // click to hit this unit, and the one an AI naming a target should be given.
+				    const float span = unit->isLarge() ? 2.0f : 1.0f;
 				    const auto screen = view->tileToOffsetScreenCoords<float>(p);
-				    const bool onScreen =
-				        screen.x >= 0 && screen.y >= 0 && screen.x < size.x && screen.y < size.y;
+				    const auto far = view->tileToOffsetScreenCoords<float>(
+				        Vec3<float>{p.x + span, p.y + span, p.z});
+				    const Vec2<float> centre{(screen.x + far.x) / 2.0f, (screen.y + far.y) / 2.0f};
+				    const bool onScreen = screen.x >= 0 && screen.y >= 0 && screen.x < size.x &&
+				                          screen.y < size.y;
+				    const bool centreOnScreen = centre.x >= 0 && centre.y >= 0 &&
+				                                centre.x < size.x && centre.y < size.y;
 				    const auto entry =
-				        format("{0},{1},{2}:sx={3}:sy={4}", (int)p.x, (int)p.y, (int)p.z,
-				               onScreen ? (int)screen.x : -1, onScreen ? (int)screen.y : -1);
+				        format("{0},{1},{2}:sx={3}:sy={4}:cx={5}:cy={6}:large={7}", (int)p.x,
+				               (int)p.y, (int)p.z, onScreen ? (int)screen.x : -1,
+				               onScreen ? (int)screen.y : -1,
+				               centreOnScreen ? (int)centre.x : -1,
+				               centreOnScreen ? (int)centre.y : -1, unit->isLarge() ? 1 : 0);
 				    if (isMine)
 				    {
 					    if (mineCount++ > 0)
 					    {
 						    mine += ";";
 					    }
-					    mine += entry;
+					    // Armed or not. A base defence fields everyone in the building --
+					    // scientists, engineers, biochemists -- and they carry nothing. They are
+					    // not a squad, they are people to move out of the way, and a driver that
+					    // cannot tell them apart sends civilians to hold a corridor.
+					    // Visible information: you can see what a unit is holding.
+					    const bool armed =
+					        unit->agent &&
+					        ((unit->agent->getFirstItemInSlot(EquipmentSlotType::RightHand) &&
+					          unit->agent->getFirstItemInSlot(EquipmentSlotType::RightHand)
+					              ->getPayloadType()) ||
+					         (unit->agent->getFirstItemInSlot(EquipmentSlotType::LeftHand) &&
+					          unit->agent->getFirstItemInSlot(EquipmentSlotType::LeftHand)
+					              ->getPayloadType()));
+					    mine += entry + format(":armed={0}", armed ? 1 : 0);
 				    }
 				    else
 				    {
@@ -1619,9 +1798,9 @@ void BattleView::registerBattleViewIntrospection()
 					    // outright, so both are worth killing before a nearer ordinary target.
 					    // This field used to be absent, and the AI's parser took "large=0" as
 					    // the unit kind -- so no priority rule could ever have matched.
-					    foes += format("{0}:kind={1}:large={2}:flying={3}", entry,
+					    foes += format("{0}:kind={1}:flying={2}", entry,
 					                   unit->agent ? unit->agent->type.id : UString("unknown"),
-					                   unit->isLarge() ? 1 : 0, unit->canFly() ? 1 : 0);
+					                   unit->canFly() ? 1 : 0);
 				    }
 			    }
 			    return format("foes={0} mine={1} view_z={4} foes_unseen={5} foes_bystanders={6} "
@@ -1727,8 +1906,8 @@ void BattleView::registerBattleViewIntrospection()
 				    // stood on. Orders only reach the displayed level, so without this there is
 				    // no way to align the view to the specific unit being fired at, and a single
 				    // survivor one floor up stalls the whole battle.
-				    out +=
-				        format("{0},{1},{2}", (int)screen.x, (int)screen.y, (int)unit->position.z);
+				    out += format("{0},{1},{2}", (int)screen.x, (int)screen.y,
+				                  (int)unit->position.z);
 			    }
 			    return format("count={0} unarmed={2} bystanders={3} unseen={4} at={1}", count,
 			                  out.empty() ? UString("-") : out, unarmed, bystanders, unseen);
@@ -1771,7 +1950,8 @@ void BattleView::update()
 				         format("{0}, it is your turn!",
 				                state->current_battle->currentActiveOrganisation->name),
 				         MessageBox::ButtonOptions::Ok,
-				         [this] {
+				         [this]
+				         {
 					         state->current_battle->currentPlayer =
 					             state->current_battle->currentActiveOrganisation;
 				         })});
@@ -2612,7 +2792,17 @@ void BattleView::refreshRangeText()
 
 void BattleView::orderJump(Vec3<int> target, BodyState bodyState)
 {
-	orderJump((Vec3<float>)target + Vec3<float>{0.5f, 0.5f, 0.0f}, bodyState);
+	if (battle.battleViewSelectedUnits.empty())
+	{
+		return;
+	}
+	auto unit = battle.battleViewSelectedUnits.front();
+	Vec3<float> landing;
+	if (!unit->canJumpDown(target, landing))
+	{
+		return;
+	}
+	orderJump(landing, bodyState);
 }
 
 void BattleView::orderJump(Vec3<float> target, BodyState bodyState)
@@ -2622,7 +2812,7 @@ void BattleView::orderJump(Vec3<float> target, BodyState bodyState)
 		return;
 	}
 	auto unit = battle.battleViewSelectedUnits.front();
-	unit->setMission(*state, BattleUnitMission::jump(*unit, target, bodyState));
+	unit->setMission(*state, BattleUnitMission::jump(*unit, target, bodyState, false));
 }
 
 void BattleView::updatePathPreview()
@@ -2789,6 +2979,18 @@ void BattleView::updateSquadIndex(StateRef<BattleUnit> u)
 	if (u->squadNumber != -1)
 	{
 		battle.battleViewSquadIndex = u->squadNumber;
+	}
+}
+
+void BattleView::assignSelectionToSquad(int index)
+{
+	for (auto &u : battle.battleViewSelectedUnits)
+	{
+		if (u->squadNumber != index &&
+		    battle.forces[battle.currentPlayer].squads[index].getNumUnits() < 6)
+		{
+			u->assignToSquad(battle, index);
+		}
 	}
 }
 
@@ -3003,7 +3205,6 @@ void BattleView::orderUse(bool right, bool automatic)
 		// Usable items that have no automatic mode
 		case AEquipmentType::Type::MotionScanner:
 		case AEquipmentType::Type::MediKit:
-		case AEquipmentType::Type::MindShield:
 			if (automatic)
 			{
 				break;
@@ -3080,7 +3281,7 @@ void BattleView::orderDrop(bool right)
 		auto item = items.front();
 		unit->agent->addEquipment(
 		    *state, item->item, right ? EquipmentSlotType::RightHand : EquipmentSlotType::LeftHand);
-		item->die(*state, false);
+		item->die(*state, false, false);
 	}
 }
 
@@ -3714,6 +3915,10 @@ bool BattleView::handleKeyDown(Event *e)
 				{
 					baseForm->findControl("UNIT_1")->click();
 				}
+				else if (modifierLCtrl || modifierRCtrl)
+				{
+					assignSelectionToSquad(0);
+				}
 				else if (modifierLAlt || modifierRAlt)
 				{
 					baseForm->findControl("UNIT_1_HOSTILES")->click();
@@ -3727,6 +3932,10 @@ bool BattleView::handleKeyDown(Event *e)
 				if (modifierLShift || modifierRShift)
 				{
 					baseForm->findControl("UNIT_2")->click();
+				}
+				else if (modifierLCtrl || modifierRCtrl)
+				{
+					assignSelectionToSquad(1);
 				}
 				else if (modifierLAlt || modifierRAlt)
 				{
@@ -3742,6 +3951,10 @@ bool BattleView::handleKeyDown(Event *e)
 				{
 					baseForm->findControl("UNIT_3")->click();
 				}
+				else if (modifierLCtrl || modifierRCtrl)
+				{
+					assignSelectionToSquad(2);
+				}
 				else if (modifierLAlt || modifierRAlt)
 				{
 					baseForm->findControl("UNIT_3_HOSTILES")->click();
@@ -3755,6 +3968,10 @@ bool BattleView::handleKeyDown(Event *e)
 				if (modifierLShift || modifierRShift)
 				{
 					baseForm->findControl("UNIT_4")->click();
+				}
+				else if (modifierLCtrl || modifierRCtrl)
+				{
+					assignSelectionToSquad(3);
 				}
 				else if (modifierLAlt || modifierRAlt)
 				{
@@ -3770,6 +3987,10 @@ bool BattleView::handleKeyDown(Event *e)
 				{
 					baseForm->findControl("UNIT_5")->click();
 				}
+				else if (modifierLCtrl || modifierRCtrl)
+				{
+					assignSelectionToSquad(4);
+				}
 				else if (modifierLAlt || modifierRAlt)
 				{
 					baseForm->findControl("UNIT_5_HOSTILES")->click();
@@ -3783,6 +4004,10 @@ bool BattleView::handleKeyDown(Event *e)
 				if (modifierLShift || modifierRShift)
 				{
 					baseForm->findControl("UNIT_6")->click();
+				}
+				else if (modifierLCtrl || modifierRCtrl)
+				{
+					assignSelectionToSquad(5);
 				}
 				else if (modifierLAlt || modifierRAlt)
 				{
@@ -3843,6 +4068,10 @@ bool BattleView::handleKeyDown(Event *e)
 				}
 				return true;
 			case SDLK_s:
+				if (!(modifierLCtrl || modifierRCtrl))
+				{
+					break;
+				}
 				if (activeTab == notMyTurnTab)
 				{
 					return true;
@@ -3922,6 +4151,13 @@ bool BattleView::handleKeyUp(Event *e)
 
 bool BattleView::handleMouseDown(Event *e)
 {
+	if (e->mouse().TouchStartedAsPan)
+	{
+		// This touch had already moved past the tap threshold before Framework released the
+		// press (see translateSdlEvents) - it's driving EVENT_FINGER_MOVE panning already, so it
+		// must not also select/attack/move-order whatever was under the finger at press time.
+		return false;
+	}
 	if (activeTab == notMyTurnTab)
 	{
 		return true;
@@ -4136,8 +4372,21 @@ bool BattleView::handleMouseDown(Event *e)
 						LogError("Unhandled mouse button!");
 						break;
 				}
-				// Debug section below
-				if (true)
+				// Developer tile/unit dump. This was `if (true)` -- unconditional, in every
+				// build -- so it ran on EVERY Ctrl-click, which is also the game's ordinary
+				// multi-select gesture. It walks every owned object on the tile, static-casts
+				// each to a map part, and reaches u->agent->equipment without checking that
+				// u->agent exists.
+				//
+				// That combination segfaulted the engine twice in thirteen automated attempts,
+				// each time with this dump as the last thing in the log. It also explains two
+				// symptoms that were previously filed separately: a "battle-map generation"
+				// failure that was really this dump (STAND/PASS/FIRE lines), and a wedged
+				// BattleView. A player Ctrl-clicking to add a unit to their squad is on exactly
+				// the same path.
+				//
+				// Gated behind the existing debug-commands option and made null-safe below.
+				if (Options::optionDebugTileDump.get())
 				{
 					UString debug = "";
 					debug += format("\nDEBUG INFORMATION ABOUT TILE {0}, {1}, {2}", t.x, t.y, t.z);
@@ -4224,10 +4473,22 @@ bool BattleView::handleMouseDown(Event *e)
 						                u->goalPosition.y, u->goalPosition.z);
 						debug += format("\nCurrent movement: {0}, falling: {1}",
 						                (int)u->current_movement_state, (int)u->falling);
-						debug += format("\nItems [{0}]:", (int)u->agent->equipment.size());
-						for (auto &e : u->agent->equipment)
+						// u->agent is not guaranteed: a unit whose agent has been released
+						// still has a tile object for a frame, and this dump reaches it.
+						if (u->agent)
 						{
-							debug += format("\n{0}", e->type.id);
+							debug += format("\nItems [{0}]:", (int)u->agent->equipment.size());
+							for (auto &e : u->agent->equipment)
+							{
+								if (e)
+								{
+									debug += format("\n{0}", e->type.id);
+								}
+							}
+						}
+						else
+						{
+							debug += "\nItems: (no agent)";
 						}
 						debug += format("\nMissions [{0}]:", (int)u->missions.size());
 						for (auto &m : u->missions)

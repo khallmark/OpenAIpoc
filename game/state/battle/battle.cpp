@@ -466,7 +466,7 @@ void Battle::initialMapPartRemoval(GameState &state)
 			for (int y = 0; y < 1; y++)
 			{
 				auto t = map->getTile(u.second->position + Vec3<float>{-x, -y, 1.0f});
-				if (t->solidGround)
+				if (t && t->solidGround)
 				{
 					std::list<sp<TileObjectBattleMapPart>> partsToKill;
 					for (auto &o : t->ownedObjects)
@@ -570,14 +570,33 @@ void Battle::initialMapPartLinkUp()
 		} while (foundSupport);
 	}
 
-	// Report unlinked parts
+	// Report unlinked parts.
+	//
+	// mp->tileObject->getOwningTile()->position was an unguarded three-deep dereference, and a
+	// map part that is not in the tile map has no tileObject at all -- which is exactly the
+	// population this loop selects for, since willCollapse() is asking about parts nothing is
+	// holding up. It segfaulted the engine during battle generation on a UFO map: the log shows
+	// this warning printing for {9,0,5} through {9,5,5} and then the process dies, having walked
+	// into the first part with no tile.
+	//
+	// A diagnostic that kills the process is worse than no diagnostic. Report what is known and
+	// say so when the position is not.
 	for (auto &mp : this->map_parts)
 	{
-		if (mp->willCollapse())
+		if (!mp || !mp->willCollapse())
 		{
-			auto pos = mp->tileObject->getOwningTile()->position;
+			continue;
+		}
+		const auto *tile = mp->tileObject ? mp->tileObject->getOwningTile() : nullptr;
+		if (tile)
+		{
 			LogWarning("MP {0} SBT {1} at {2} is going to fall", mp->type.id,
-			           (int)mp->type->getVanillaSupportedById(), pos);
+			           (int)mp->type->getVanillaSupportedById(), tile->position);
+		}
+		else
+		{
+			LogWarning("MP {0} SBT {1} is going to fall, and is not in the tile map",
+			           mp->type.id, (int)mp->type->getVanillaSupportedById());
 		}
 	}
 
@@ -754,6 +773,12 @@ void Battle::initialUnitSpawn(GameState &state)
 		}
 		auto pos = pickRandom(state.rng, spawnLocations[u.second->agent->type]);
 		spawnLocations[u.second->agent->type].remove(pos);
+		if (u.second->isLarge())
+		{
+			pos.x = std::max(pos.x, 1);
+			pos.y = std::max(pos.y, 1);
+			pos.z = std::min(pos.z, map->size.z - 2);
+		}
 		auto tile = map->getTile(pos.x, pos.y, pos.z);
 		u.second->position = tile->getRestingPosition(u.second->isLarge());
 	}
@@ -1253,6 +1278,12 @@ sp<BattleUnit> Battle::placeUnit(GameState &state, StateRef<Agent> agent)
 sp<BattleUnit> Battle::placeUnit(GameState &state, StateRef<Agent> agent, Vec3<float> position)
 {
 	auto u = placeUnit(state, agent);
+	if (map && u->isLarge())
+	{
+		position.x = std::max(position.x, 1.0f);
+		position.y = std::max(position.y, 1.0f);
+		position.z = std::min(position.z, (float)map->size.z - 2.0f);
+	}
 	u->position = position;
 	if (map)
 	{
@@ -1328,6 +1359,10 @@ sp<BattleHazard> Battle::placeHazard(GameState &state, StateRef<Organisation> ow
 	if (map)
 	{
 		auto tile = map->getTile(position);
+		if (!tile)
+		{
+			return nullptr;
+		}
 		// Cannot add non-fire hazard if tile is blocked or fire hazard if nothing is there to burn
 		// at
 		if ((!fire && tile->height * 40.0f > 38.0f) || (fire && tile->height * 40.0f < 1.0f))
@@ -2332,16 +2367,28 @@ void Battle::spawnReinforcements(GameState &state)
 	{
 		return;
 	}
-	// FIXME: Proper spawning algorithm for reinforcements, for now spawn 4 randoms
-	for (int i = 0; i < 4; i++)
+	auto spawnAt = [&](Vec3<int> pos)
 	{
-		auto pos = pickRandom(state.rng, reinforcementLocations);
-		reinforcementLocations.erase(pos);
 		auto type = pickRandom(state.rng, locationOwner->guard_types_reinforcements);
-		auto u = state.current_battle->spawnUnit(state, locationOwner, type,
-		                                         {pos.x + 0.5f, pos.y + 0.5f, pos.z + 0.1f}, {0, 0},
-		                                         type->bodyType->getFirstAllowedState());
-		if (++countUnits >= MAX_UNITS_PER_SIDE)
+		state.current_battle->spawnUnit(state, locationOwner, type,
+		                                {pos.x + 0.5f, pos.y + 0.5f, pos.z + 0.1f}, {0, 0},
+		                                type->bodyType->getFirstAllowedState());
+		return ++countUnits < MAX_UNITS_PER_SIDE;
+	};
+	// FIXME: Proper spawning algorithm for reinforcements, for now spawn up to 4 randoms
+	spawnAtRandomLocations(state.rng, std::move(reinforcementLocations), 4, spawnAt);
+}
+
+void Battle::spawnAtRandomLocations(Xorshift128Plus<uint32_t> &rng, std::set<Vec3<int>> locations,
+                                    int count, const std::function<bool(Vec3<int>)> &spawnAt)
+{
+	// A map can offer fewer free spawn tiles than units wanted, and pickRandom throws on an
+	// empty set, so stop when the tiles run out.
+	for (int i = 0; i < count && !locations.empty(); i++)
+	{
+		auto pos = pickRandom(rng, locations);
+		locations.erase(pos);
+		if (!spawnAt(pos))
 		{
 			break;
 		}
@@ -2586,7 +2633,6 @@ void Battle::giveInterruptChanceToUnit(GameState &state, StateRef<BattleUnit> gi
 				fw().pushEvent(new GameLocationEvent(GameEventType::ZoomView, receiver->position));
 			}
 			interruptQueue.emplace(receiver, receiver->agent->getTULimit(reactionValue));
-			receiver->experiencePoints.reactions++;
 		}
 	}
 }
@@ -3131,19 +3177,14 @@ void Battle::exitBattle(GameState &state)
 			}
 		}
 
-		// Erase base and building
-		StateRef<Base> fakeBase = {&state, "BASE_SKIRMISH"};
-		auto city = fakeBase->building->city;
+		// Erase base and building. They were never added to city->buildings, so there is
+		// nothing to unpick there.
+		StateRef<Base> fakeBase = {&state, SKIRMISH_BASE_ID};
 		fakeBase->building->currentAgents.clear();
 		fakeBase->building->base.clear();
 		fakeBase->building.clear();
-		auto &cityBuildings = city->buildings;
-		cityBuildings.erase(std::remove_if(cityBuildings.begin(), cityBuildings.end(),
-		                                   [](const StateRef<Building> &b)
-		                                   { return b.id == "BUILDING_SKIRMISH"; }),
-		                    cityBuildings.end());
-		state.buildings.erase("BUILDING_SKIRMISH");
-		state.player_bases.erase("BASE_SKIRMISH");
+		state.buildings.erase(SKIRMISH_BUILDING_ID);
+		state.player_bases.erase(SKIRMISH_BASE_ID);
 
 		// Erase vehicle
 		if (state.current_battle->player_craft)
@@ -3549,6 +3590,13 @@ void Battle::exitBattle(GameState &state)
 				{
 					u->forceComplete(&state);
 				}
+				// UFO2P credits the building's own value to "Alien Buildings Destroyed", apart
+				// from the tactical score the battle itself earned (UFO2P non-4 file 0x1159E4).
+				if (building->function)
+				{
+					state.weekScore.alienBuildingsDestroyed += building->function->destroyedScore;
+					state.totalScore.alienBuildingsDestroyed += building->function->destroyedScore;
+				}
 				victory = building->victory;
 				building->collapse(state);
 				for (auto v : returningVehicles)
@@ -3622,7 +3670,7 @@ void Battle::exitBattle(GameState &state)
 
 	if (victory)
 	{
-		state.eventFromBattle = GameEventType::AliensDefeated;
+		state.eventFromBattle = GameEventType::GameWon;
 	}
 
 	state.current_battle = nullptr;

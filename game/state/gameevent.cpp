@@ -1,5 +1,6 @@
 #include "game/state/gameevent.h"
 #include "city/vehicle.h"
+#include "framework/configfile.h"
 #include "framework/logger.h"
 #include "game/state/battle/battle.h"
 #include "game/state/city/base.h"
@@ -56,6 +57,12 @@ const std::map<GameEventType, UString> GameEvent::optionsMap = {
 
 };
 
+bool GameEvent::pausesFor(GameEventType type)
+{
+	const auto option = optionsMap.find(type);
+	return option == optionsMap.end() || config().getBool(option->second);
+}
+
 GameEvent::GameEvent(GameEventType type) : Event(EVENT_GAME_STATE), type(type) {}
 
 GameVehicleEvent::GameVehicleEvent(GameEventType type, StateRef<Vehicle> vehicle,
@@ -74,10 +81,11 @@ UString GameEvent::message()
 			return tr("X-COM returning from UFO mission.");
 		case GameEventType::BuildingDisabled:
 			return tr("Building has been disabled");
-		case GameEventType::AliensDefeated:
-			return tr("THE ALIENS ARE DEFEATED");
-		case GameEventType::XComDefeated:
-			return tr("X-COM IS DEFEATED");
+		case GameEventType::GameWon:
+			return tr("The link with the Alien dimension is broken forever. The Aliens are "
+			          "vanquished and victory is ours!");
+		case GameEventType::GameLost:
+			return tr("The last X-COM base has fallen. Earth is lost to the Alien invasion.");
 		default:
 			break;
 	}

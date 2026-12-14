@@ -36,6 +36,7 @@ void dumpOptionsToLog()
 	dumpOption(cdPathOption);
 	dumpOption(threadPoolSizeOption);
 	dumpOption(renderersOption);
+	dumpOption(glProfileOption);
 	dumpOption(audioBackendsOption);
 	dumpOption(audioGlobalGainOption);
 	dumpOption(audioSampleGainOption);
@@ -45,6 +46,7 @@ void dumpOptionsToLog()
 	dumpOption(screenHeightOption);
 	dumpOption(screenModeOption);
 	dumpOption(screenDisplayNumberOption);
+	dumpOption(screenTileOption);
 	dumpOption(screenScaleXOption);
 	dumpOption(screenScaleYOption);
 	dumpOption(screenAutoScale);
@@ -53,6 +55,9 @@ void dumpOptionsToLog()
 	dumpOption(mouseCaptureOption);
 
 	dumpOption(targetFPS);
+	dumpOption(simSpeed);
+	dumpOption(renderFPS);
+	dumpOption(scrollSpeed);
 	dumpOption(frameLimit);
 	dumpOption(swapInterval);
 	dumpOption(profileFrames);
@@ -102,6 +107,7 @@ void dumpOptionsToLog()
 	dumpOption(optionPauseOnAgentPsiOver);
 
 	dumpOption(optionDebugCommandsVisible);
+	dumpOption(optionDebugTileDump);
 	dumpOption(optionUFODamageModel);
 	dumpOption(optionInstantExplosionDamage);
 	dumpOption(optionGravliftSounds);
@@ -139,6 +145,7 @@ void dumpOptionsToLog()
 	dumpOption(optionRngSeed);
 	dumpOption(optionAlienBehaviour);
 	dumpOption(optionAlienCoverBias);
+	dumpOption(optionAlienGrenadeBias);
 	dumpOption(optionAutoReload);
 	dumpOption(optionLeftClickIcon);
 	dumpOption(optionBattlescapeVertScroll);
@@ -215,6 +222,15 @@ ConfigOptionInt threadPoolSizeOption(
 ConfigOptionString
     renderersOption("Framework", "Renderers",
                     tr("':' separated list of renderer backends (in preference order)"), RENDERERS);
+// "core" is what makes GLES_3_0 reachable on macOS: Apple only exposes GL 3.2/4.1 through a core
+// profile, and without one the driver hands back a legacy 2.1 context that has neither ES3 nor
+// GL_ARB_ES3_compatibility. It is not the default because a core profile removes client-side
+// vertex arrays and the fixed-function shading language, which GL_2_0 depends on.
+ConfigOptionString glProfileOption("Framework", "GLProfile",
+                                   tr("OpenGL context profile to request (\"default\" or "
+                                      "\"core\"). \"core\" is required for GLES_3_0 on macOS "
+                                      "and is incompatible with GL_2_0"),
+                                   "default");
 ConfigOptionString
     audioBackendsOption("Framework", "AudioBackends",
                         tr("':' separated list of audio backends (in preference order)"),
@@ -234,6 +250,11 @@ ConfigOptionInt screenHeightOption("Framework.Screen", "Height",
                                    tr("Initial screen height in pixels (0 = desktop height)"), 720);
 ConfigOptionString screenModeOption("Framework.Screen", "Mode",
                                     tr("Mode: {windowed,fullscreen,borderless}"), "windowed");
+ConfigOptionString screenTileOption(
+    "Framework.Screen", "Tile",
+    tr("Windowed only: \"CxR:slot\" places a borderless window in cell `slot` of a C-by-R grid "
+       "over the display, row-major from the top left (\"2x2:3\" = bottom right). Empty = off."),
+    "");
 ConfigOptionInt screenDisplayNumberOption("Framework.Screen", "Display",
                                           tr("Display number in multi-monitor setup (0..n)"), 0);
 ConfigOptionInt screenScaleXOption("Framework.Screen", "ScaleX",
@@ -255,9 +276,19 @@ ConfigOptionBool mouseCaptureOption("Framework", "MouseCapture",
                                     tr("Enable mouse capture for the window"), false);
 
 ConfigOptionInt targetFPS("Framework", "TargetFPS",
-                          tr("The target FPS count - affects game speed!"), 60);
+                          tr("Simulation steps per second, overriding SimSpeed (0 = the original "
+                             "game's pace times SimSpeed)"),
+                          0);
+ConfigOptionFloat simSpeed("Framework", "SimSpeed",
+                           tr("Simulation speed as a multiple of the original game's pace"), 1.0f);
+ConfigOptionInt renderFPS("Framework", "RenderFPS",
+                          tr("Frames drawn per second, independent of game speed (0 = the "
+                             "display's refresh rate)"),
+                          0);
 ConfigOptionInt frameLimit("Framework", "FrameLimit",
                            tr("Quit after this many frames - 0 = unlimited"), 0);
+ConfigOptionInt scrollSpeed("Framework", "ScrollSpeed",
+                            tr("Map scrolling speed, in screen pixels per second"), 600);
 ConfigOptionInt swapInterval("Framework", "SwapInterval",
                              tr("Swap interval (0 = tear, 1 = wait for vsync"), 0);
 ConfigOptionInt profileFrames("Framework", "ProfileFrames",
@@ -353,6 +384,15 @@ ConfigOptionBool optionPauseOnAgentPsiOver("Notifications.Battle", "AgentPsiOver
                                            tr("Unit freed from Psionic control"), true);
 ConfigOptionBool optionDebugCommandsVisible("OpenApoc.NewFeature", "DebugCommandsVisible",
                                             tr("Show the debug commands on screen"), true);
+ConfigOptionBool optionUiAnimations("OpenApoc.NewFeature", "UiAnimations",
+                                    tr("Subtle UI animations"), true);
+// OFF by default, unlike DebugCommandsVisible. This one is not a UI affordance: it dumps every
+// owned object on the clicked tile plus the unit's full equipment, missions and visible-unit
+// lists, on EVERY Ctrl-click -- which is also the ordinary multi-select gesture. It used to be
+// `if (true)` in battleview.cpp and segfaulted the engine twice in thirteen automated battles.
+ConfigOptionBool optionDebugTileDump("OpenApoc.NewFeature", "DebugTileDump",
+                                     tr("Dump tile and unit details on Ctrl-click (developers)"),
+                                     false);
 ConfigOptionBool optionUFODamageModel("OpenApoc.NewFeature", "UFODamageModel",
                                       tr("X-Com 1 Damage model (0-200%)"), false);
 ConfigOptionBool optionInstantExplosionDamage("OpenApoc.NewFeature", "InstantExplosionDamage",
@@ -363,6 +403,9 @@ ConfigOptionBool optionNoScrollSounds("OpenApoc.NewFeature", "NoScrollSounds",
                                       tr("Disable scrolling sounds"), false);
 ConfigOptionBool optionNoInstantThrows("OpenApoc.NewFeature", "NoInstantThrows",
                                        tr("Throwing requires proper facing and pose"), true);
+ConfigOptionBool optionGravliftLineOfFire("OpenApoc.NewFeature", "GravliftLineOfFire",
+                                          tr("Gravlift floors don't block line of fire/sight"),
+                                          true);
 ConfigOptionBool optionFerryChecksRelationshipWhenBuying(
     "OpenApoc.NewFeature", "FerryChecksRelationshipWhenBuying",
     tr("Transtellar checks relationship when buying items"), true);
@@ -460,6 +503,11 @@ ConfigOptionInt optionAlienCoverBias("OpenApoc.AlienAI", "CoverBiasPercent",
                                      tr("Alien take-cover chance scaling, percent "
                                         "(-1 = engine default)"),
                                      -1);
+ConfigOptionInt optionAlienGrenadeBias(
+    "OpenApoc.AlienAI", "GrenadeBiasPercent",
+    "Scale how readily the aliens choose a grenade over another attack. -1 leaves the original "
+    "weighting alone; 0 means never, 200 means twice as eager.",
+    -1);
 // Opponent doctrine for the adversarial training arena. -1 leaves every unit on whatever the
 // game itself chose, which is the shipped behaviour and the default. 0/1/2 pin non-player units
 // to Aggressive/Normal/Evasive at battle start.

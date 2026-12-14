@@ -1,7 +1,8 @@
 PROJECT (OpenApoc_Tests CXX C)
 
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
-		test_unicode test_colour test_backtrace)
+		test_unicode test_colour test_backtrace test_strings
+		test_gravlift_lineoffire test_squad_assignment test_battle_reinforcements)
 
 foreach(TEST ${TEST_LIST})
 		add_executable(${TEST} ${TEST}.cpp)
@@ -50,6 +51,10 @@ endfunction()
 # output says -- so this test crashes a CHILD and asserts on what the child printed.
 add_openapoc_test(test_crash_handler)
 
+add_openapoc_test(test_alien_behaviour_option)
+add_openapoc_test(test_game_event_pause)
+add_openapoc_test(test_city_damage_score)
+add_openapoc_test(test_weekly_funding)
 add_openapoc_test(test_gametime)
 add_openapoc_test(test_vec)
 add_openapoc_test(test_line)
@@ -58,6 +63,7 @@ add_openapoc_test(test_damage_predicates)
 add_openapoc_test(test_tactical_ai_retreat)
 add_openapoc_test(test_economy)
 add_openapoc_test(test_organisation)
+add_openapoc_test(test_equipment_catalog)
 add_openapoc_test(test_diplomacy)
 add_openapoc_test(test_research)
 add_openapoc_test(test_agent_mission)
@@ -66,6 +72,12 @@ add_openapoc_test(test_battle_hazard)
 add_openapoc_test(test_battle_use_item)
 add_openapoc_test(test_game_end)
 add_openapoc_test(test_harness)
+add_openapoc_test(test_harness_control_click)
+target_link_libraries(test_harness_control_click OpenApoc_Forms)
+add_openapoc_test(test_aequip_harness ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+target_link_libraries(test_aequip_harness OpenApoc_GameUI OpenApoc_Forms)
 add_openapoc_test(test_app_paths)
 add_openapoc_test(test_base_die ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
@@ -77,7 +89,11 @@ add_openapoc_test(test_battle_large_unit ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_display_size)
+add_openapoc_test(test_ui_animation)
 add_openapoc_test(test_ground_vehicle_path ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+add_openapoc_test(test_ground_vehicle_traffic ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_psionics ARGS
@@ -92,3 +108,79 @@ add_openapoc_test(test_unit_ai_priority ARGS
 add_openapoc_test(test_battle_disruptor_shield ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+# test_gravlift_lof and test_gravlift_ai_battle are manual investigation
+# harnesses that boot a real battle in one of the base game's grav-lift tilesets
+# to exercise the real voxel/AI code paths, which needs the fully extracted
+# tileset/map/gamestate data CI's minimal cd.iso does not provide. They are
+# deliberately not add_test()-ed; build and run them by hand (see the header
+# comment in each .cpp for arguments).
+set(TEST test_gravlift_lof)
+add_executable(${TEST} ${TEST}.cpp)
+target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework OpenApoc_GameState)
+target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
+
+set(TEST test_gravlift_ai_battle)
+add_executable(${TEST} ${TEST}.cpp)
+target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework OpenApoc_GameState)
+
+# Manual diagnostic harness for issue #647, run by hand against its
+# attached savegame; deliberately not add_test'd.
+
+# Standalone harness, run by hand against a savegame; deliberately not add_test'd.
+set(TEST test_mission_end_recheck)
+add_executable(${TEST} ${TEST}.cpp)
+target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
+		OpenApoc_GameState)
+target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
+
+# Standalone harness for crashed vehicle recovery throughput. Not wired to
+# add_test: it is a manually-run before/after comparison, not a regression gate.
+set(TEST test_crashed_vehicle_recovery)
+add_executable(${TEST} ${TEST}.cpp)
+target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
+		OpenApoc_GameState)
+target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
+
+# test_city_dimension_gate requires args (same as test_serialize)
+set(TEST test_city_dimension_gate)
+add_executable(${TEST} ${TEST}.cpp)
+target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
+		OpenApoc_GameState)
+target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
+add_test(NAME ${TEST} COMMAND ${TEST}
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
+		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
+
+# test_org_relations requires args (same as test_serialize)
+set(TEST test_org_relations)
+add_executable(${TEST} ${TEST}.cpp)
+target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
+		OpenApoc_GameState)
+target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
+add_test(NAME ${TEST} COMMAND ${TEST}
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate
+		--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
+
+# Regression tests recovered from abandoned implementation branches.
+add_openapoc_test(test_aequipment_fire_hazard)
+add_openapoc_test(test_alien_building)
+add_openapoc_test(test_alien_raid_queries)
+add_openapoc_test(test_base_exposure)
+add_openapoc_test(test_battle_item_fire)
+add_openapoc_test(test_battle_mappart_fire)
+add_openapoc_test(test_city_portals ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+add_openapoc_test(test_gamestate_ufo_growth_wiring ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+add_openapoc_test(test_pathfinding ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+add_openapoc_test(test_ufo_withdrawal)
+add_openapoc_test(test_ufoincursion)
+add_openapoc_test(test_unit_ai_behavior)
+add_openapoc_test(test_unit_ai_helper)
+add_openapoc_test(test_vequipmenttype)

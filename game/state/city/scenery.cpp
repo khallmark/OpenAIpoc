@@ -31,6 +31,16 @@ void Scenery::ceaseSupportProvision()
 void Scenery::queueCollapse(unsigned additionalDelay)
 {
 	ticksUntilCollapse = TICKS_MULTIPLIER + additionalDelay;
+	activate();
+}
+
+void Scenery::activate()
+{
+	if (!inActiveList && city)
+	{
+		inActiveList = true;
+		city->activeScenery.push_back(shared_from_this());
+	}
 }
 
 void Scenery::cancelCollapse() { ticksUntilCollapse = 0; }
@@ -1167,26 +1177,36 @@ void Scenery::updateRelationWithAttacker(GameState &state, StateRef<Organisation
 	// Killing scenery is 4x as influential
 	float multiplier = killed ? 4.0f : 1.0f;
 	// Lose 5 points
-	ourOrg->adjustRelationTo(state, attackerOrg, -5.0f * multiplier);
-	// Our allies lose 2.5 points, enemies gain 1 point
-	for (auto &org : state.organisations)
-	{
-		if (org.first != attackerOrg.id && org.first != state.getCivilian().id)
-		{
-			if (org.second->isRelatedTo(ourOrg) == Organisation::Relation::Hostile)
-			{
-				org.second->adjustRelationTo(state, attackerOrg, 1.0f * multiplier);
-			}
-			else if (org.second->isRelatedTo(ourOrg) == Organisation::Relation::Allied)
-			{
-				org.second->adjustRelationTo(state, attackerOrg, -2.5f * multiplier);
-			}
-		}
-	}
+	ourOrg->adjustRelationTo(state, attackerOrg, -5.0f * multiplier, true);
+}
+
+bool Scenery::hitChargesCityDamage(const GameState &state, const UString &cityId,
+                                   bool partOfBuilding, const StateRef<Organisation> &firerOwner)
+{
+	// FUN_00054A28: human city only ([0xD5060]==0), building footprint, firer org 0 or 1.
+	return cityId != "CITYMAP_ALIEN" && partOfBuilding && firerOwner &&
+	       (firerOwner == state.getPlayer() || firerOwner == state.getAliens());
+}
+
+void Scenery::chargeCityDamage(GameState &state, int value)
+{
+	state.totalScore.cityDamage -= value;
+	state.weekScore.cityDamage -= value;
 }
 
 bool Scenery::handleCollision(GameState &state, Collision &c)
 {
+	// "Damage to City", as UFO2P.EXE scores it (docs/original-game/findings/city-damage-scoring.md):
+	// charged per projectile HIT on building scenery in the human city, by the tile's value before
+	// the hit, when the firer belongs to X-COM or to the Aliens - and regardless of whether the hit
+	// damages or destroys anything (FUN_00054A28, score call at VA 0x56458). Other organisations'
+	// fire is never charged, and collapses are not charged at all. This used to subtract the value
+	// of every destroyed tile instead, collapse chains included, whoever caused it.
+	if (c.projectile->firerVehicle &&
+	    hitChargesCityDamage(state, city.id, (bool)building, c.projectile->firerVehicle->owner))
+	{
+		chargeCityDamage(state, type->value);
+	}
 	StateRef<Organisation> attackerOrg;
 	// Adjust relationships
 	if (!type->commonProperty && building && c.projectile->firerVehicle)
@@ -1333,11 +1353,6 @@ void Scenery::die(GameState &state, bool forced)
 		this->tileObject->removeFromMap();
 		this->tileObject.reset();
 		this->destroyed = true;
-		if (city.id != "CITYMAP_ALIEN")
-		{
-			state.totalScore.cityDamage -= type->value;
-			state.weekScore.cityDamage -= type->value;
-		}
 		return;
 	}
 	if (!forced && type->damagedTile)
@@ -1414,11 +1429,6 @@ void Scenery::die(GameState &state, bool forced)
 		{
 			building->buildingPartChange(state, initialPosition, false);
 		}
-		if (city.id != "CITYMAP_ALIEN")
-		{
-			state.totalScore.cityDamage -= type->value;
-			state.weekScore.cityDamage -= type->value;
-		}
 	}
 }
 
@@ -1439,6 +1449,7 @@ void Scenery::collapse(GameState &state)
 	{
 		LogInfo("Scenery at {0} type {1} now falling", currentPosition, type.id);
 		falling = true;
+		activate();
 		// state.current_battle->queueVisionRefresh(position);
 		// state.current_battle->queuePathfindingRefresh(position);
 		// Note: Pathfinding refresh relies on tile's battlescape parameters being updated

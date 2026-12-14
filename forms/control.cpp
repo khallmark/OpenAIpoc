@@ -11,7 +11,9 @@
 #include "framework/options.h"
 #include "framework/os/display_size.h"
 #include "framework/renderer.h"
+#include "framework/uianimation.h"
 #include "library/sp.h"
+#include <SDL_mouse.h>
 #include <iterator>
 
 namespace OpenApoc
@@ -173,6 +175,10 @@ void Control::eventOccured(Event *e)
 			{
 				this->pushFormEvent(FormEventType::MouseDown, e);
 				mouseDepressed = true;
+				if (animateButton)
+				{
+					pressStart = std::chrono::steady_clock::now();
+				}
 				if (isClickable)
 				{
 					e->Handled = true;
@@ -196,84 +202,10 @@ void Control::eventOccured(Event *e)
 		mouseInside = newInside;
 	}
 
-	if (e->type() == EVENT_FINGER_DOWN || e->type() == EVENT_FINGER_UP ||
-	    e->type() == EVENT_FINGER_MOVE)
-	{
-		// This right now is a carbon copy of mouse event-handling. Maybe we should do something
-		// else?
-		// FIXME: Use something other than mouseInside? fingerInside maybe?
-		bool newInside = isPointInsideControlBounds(e->mouse().X, e->mouse().Y);
-		// (e->finger().X >= resolvedLocation.x && e->finger().X < resolvedLocation.x + Size.x &&
-		//  e->finger().Y >= resolvedLocation.y && e->finger().Y < resolvedLocation.y + Size.y);
-
-		// FIXME: Right now we'll just copy touch data to the mouse location. That's... not exactly
-		// right.
-		// FIXME: We're only doing event processing for the "primary" finger.
-		if (e->finger().IsPrimary || 1)
-		{
-			FrameworkMouseEvent FakeMouseData;
-			FakeMouseData.X = e->finger().X;
-			FakeMouseData.Y = e->finger().Y;
-			FakeMouseData.DeltaX = e->finger().DeltaX;
-			FakeMouseData.DeltaY = e->finger().DeltaY;
-			FakeMouseData.WheelHorizontal = 0;
-			FakeMouseData.WheelVertical = 0;
-			FakeMouseData.Button = 1; // Always left mouse button?
-
-			if (e->type() == EVENT_FINGER_MOVE)
-			{
-				MouseEvent fakeMouseEvent(EVENT_MOUSE_MOVE);
-				fakeMouseEvent.mouse() = FakeMouseData;
-				if (newInside)
-				{
-					if (!mouseInside)
-					{
-						this->pushFormEvent(FormEventType::MouseEnter, &fakeMouseEvent);
-					}
-					this->pushFormEvent(FormEventType::MouseMove, &fakeMouseEvent);
-					e->Handled = true;
-				}
-				else
-				{
-					if (mouseInside)
-					{
-						this->pushFormEvent(FormEventType::MouseLeave, &fakeMouseEvent);
-					}
-				}
-			}
-
-			if (e->type() == EVENT_FINGER_DOWN)
-			{
-				MouseEvent fakeMouseEvent(EVENT_MOUSE_DOWN);
-				fakeMouseEvent.mouse() = FakeMouseData;
-				if (newInside)
-				{
-					this->pushFormEvent(FormEventType::MouseDown, &fakeMouseEvent);
-					mouseDepressed = true;
-
-					// e->Handled = true;
-				}
-			}
-
-			if (e->type() == EVENT_FINGER_UP)
-			{
-				MouseEvent fakeMouseEvent(EVENT_MOUSE_UP);
-				fakeMouseEvent.mouse() = FakeMouseData;
-				if (newInside)
-				{
-					this->pushFormEvent(FormEventType::MouseUp, &fakeMouseEvent);
-
-					if (mouseDepressed)
-					{
-						this->pushFormEvent(FormEventType::MouseClick, &fakeMouseEvent);
-					}
-				}
-				// FIXME: This will result in collisions with real mouse events.
-				mouseDepressed = false;
-			}
-		}
-		mouseInside = newInside;
-	}
+	// EVENT_FINGER_* used to be bridged into fake EVENT_MOUSE_* here for touch support. Now that
+	// iOS has SDL_HINT_TOUCH_MOUSE_EVENTS enabled (see Framework::translateSdlEvents), a touch
+	// already arrives as a genuine EVENT_MOUSE_DOWN/UP/MOVE and is handled by the plain mouse
+	// block above; bridging EVENT_FINGER_* here too would deliver every touch twice.
 
 	if (e->type() == EVENT_KEY_DOWN || e->type() == EVENT_KEY_UP)
 	{
@@ -404,11 +336,58 @@ void Control::eventOccured(Event *e)
 	}
 }
 
-void Control::render()
+void Control::updateAnimations(std::chrono::steady_clock::time_point now)
+{
+	for (auto &c : Controls)
+	{
+		if (c->Visible)
+		{
+			c->updateAnimations(now);
+		}
+	}
+	if (!animateButton)
+	{
+		return;
+	}
+
+	const float oldHover = hoverBrightness;
+	const float oldPress = pressDarkness;
+	if (Enabled && Options::optionUiAnimations.get())
+	{
+		const float elapsed = std::chrono::duration<float, std::milli>(now - hoverStart).count();
+		hoverBrightness = hoverStartBrightness + (hoverTargetBrightness - hoverStartBrightness) *
+		                                             uiAnimationProgress(elapsed, 120.0f);
+		const float target = mouseInside ? 1.0f : 0.0f;
+		if (target != hoverTargetBrightness)
+		{
+			hoverStartBrightness = hoverBrightness;
+			hoverTargetBrightness = target;
+			hoverStart = now;
+		}
+		const float pressElapsed =
+		    std::chrono::duration<float, std::milli>(now - pressStart).count();
+		pressDarkness = 1.0f - uiAnimationProgress(pressElapsed, 100.0f);
+	}
+	else
+	{
+		hoverBrightness = hoverStartBrightness = hoverTargetBrightness = pressDarkness = 0.0f;
+	}
+	if (hoverBrightness != oldHover || pressDarkness != oldPress)
+	{
+		setDirty();
+	}
+}
+
+void Control::render(float opacity)
 {
 	if (!Visible || Size.x == 0 || Size.y == 0)
 	{
 		return;
+	}
+	if (!getParent())
+	{
+		reanchor();
+		updateAnimations(std::chrono::steady_clock::now());
 	}
 
 	if (controlArea == nullptr || controlArea->size != Vec2<unsigned int>(Size))
@@ -447,13 +426,49 @@ void Control::render()
 
 	if (Enabled)
 	{
-		if (destSize == Size)
+		if (opacity < 1.0f)
+		{
+			sp<Surface> image = controlArea;
+			if (destSize != Size)
+			{
+				if (!scaledFadeArea || scaledFadeArea->size != Vec2<unsigned int>(destSize))
+				{
+					scaledFadeArea = mksp<Surface>(Vec2<unsigned int>(destSize));
+				}
+				RendererSurfaceBinding b(*fw().renderer, scaledFadeArea);
+				fw().renderer->clear();
+				fw().renderer->drawScaled(controlArea, {0, 0}, destSize);
+				image = scaledFadeArea;
+			}
+			fw().renderer->drawTinted(image, destPos,
+			                          Colour{255, 255, 255, static_cast<uint8_t>(255 * opacity)});
+		}
+		else if (destSize == Size)
 		{
 			fw().renderer->draw(controlArea, destPos);
 		}
 		else
 		{
 			fw().renderer->drawScaled(controlArea, destPos, destSize);
+		}
+		if (opacity >= 1.0f)
+		{
+			scaledFadeArea.reset();
+		}
+		if (animateButton && Options::optionUiAnimations.get())
+		{
+			// Some buttons have their resting artwork baked into the parent form. Image tint
+			// cannot affect those pixels or brighten beyond white, so overlay the composed bounds.
+			const auto hoverAlpha = static_cast<uint8_t>(18 * hoverBrightness * opacity);
+			const auto pressAlpha = static_cast<uint8_t>(28 * pressDarkness * opacity);
+			if (hoverAlpha > 0)
+			{
+				fw().renderer->drawFilledRect(destPos, destSize, Colour{255, 255, 255, hoverAlpha});
+			}
+			if (pressAlpha > 0)
+			{
+				fw().renderer->drawFilledRect(destPos, destSize, Colour{0, 0, 0, pressAlpha});
+			}
 		}
 	}
 	else
@@ -1110,6 +1125,13 @@ void Control::copyControlData(sp<Control> CopyOf)
 	CopyOf->showBounds = this->showBounds;
 	CopyOf->Visible = this->Visible;
 	CopyOf->isClickable = this->isClickable;
+	// ui().getForm() hands each stage a copy, and the copy is the one on screen. Without these
+	// the copy does not know it was ever aligned, and Form::update() never re-anchors it when the
+	// window is resized.
+	CopyOf->alignedX = this->alignedX;
+	CopyOf->alignedY = this->alignedY;
+	CopyOf->alignmentX = this->alignmentX;
+	CopyOf->alignmentY = this->alignmentY;
 	CopyOf->ToolTipText = this->ToolTipText;
 	CopyOf->ToolTipFont = this->ToolTipFont;
 	CopyOf->ToolTipBackground = this->ToolTipBackground;
@@ -1257,10 +1279,18 @@ bool Control::click()
 	{
 		return false;
 	}
+	if (animateButton)
+	{
+		pressStart = std::chrono::steady_clock::now();
+	}
 	FormsEvent *event = nullptr;
 	event = new FormsEvent();
 	event->forms().RaisedBy = shared_from_this();
 	event->forms().EventFlag = FormEventType::MouseClick;
+	event->forms().MouseInfo = {};
+	event->forms().MouseInfo.X = Size.x / 2;
+	event->forms().MouseInfo.Y = Size.y / 2;
+	event->forms().MouseInfo.Button = SDL_BUTTON_LMASK;
 	fw().pushEvent(event);
 	this->setDirty();
 	this->triggerEventCallbacks(event);

@@ -11,6 +11,9 @@
 #include "game/state/city/building.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/agenttype.h"
+#include "game/state/rules/city/vehicletype.h"
+#include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
 #include "game/ui/base/vequipscreen.h"
 #include "game/ui/battle/battlebriefing.h"
@@ -87,11 +90,11 @@ UString BuildingScreen::harnessDetail() const
 			crew += c.second;
 		}
 	}
-	const size_t selected = agentAssignment ? agentAssignment->getSelectedAgents().size() : 0;
 	UString name = building ? building->name : UString("-");
 	std::replace(name.begin(), name.end(), ' ', '_');
-	return format("building={0} crew={1} selected_agents={2}", name.empty() ? UString("-") : name,
-	              (int)crew, (int)selected);
+	return format("building={0} crew={1} {2}", name.empty() ? UString("-") : name, (int)crew,
+	              agentAssignment ? agentAssignment->harnessRows()
+	                              : UString("selected_agents=0 boarding=- soldier_rows=-"));
 }
 
 void BuildingScreen::eventOccurred(Event *e)

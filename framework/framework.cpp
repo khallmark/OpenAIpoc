@@ -20,7 +20,11 @@
 #include "framework/stagestack.h"
 #include "library/sp.h"
 #include "library/xorshift.h"
+#include <cstdio>
 #include <SDL.h>
+#ifdef OPENAPOC_METAL
+#include <SDL_metal.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -64,10 +68,26 @@ class FrameworkPrivate
   private:
 	friend class Framework;
 	bool quitProgram;
+	// When processEvents last pumped the window system, and run() the harness (see there).
+	std::chrono::steady_clock::time_point lastSdlPump{};
+	std::chrono::steady_clock::time_point lastHarnessPoll{};
+	// Set while translateSdlEvents() is pumping the window system, which is where macOS parks
+	// the program for as long as a window edge is being dragged; and while a live-resize redraw
+	// is in progress, so one cannot start inside another.
+	bool insideEventPump = false;
+	bool insideLiveRedraw = false;
+	double renderPeriodSeconds = 0.0;
+	double simStepPeriodSeconds = 0.0;
 
 	SDL_DisplayMode screenMode;
 	SDL_Window *window;
+	// Exactly one of these is live: a Metal window cannot host a GL context, and the choice
+	// is made before the window exists. context == nullptr means the Metal path won.
 	SDL_GLContext context;
+#ifdef OPENAPOC_METAL
+	SDL_MetalView metalView = nullptr;
+	void *metalLayer = nullptr;
+#endif
 
 	std::map<UString, std::unique_ptr<RendererFactory>> registeredRenderers;
 	std::map<UString, std::unique_ptr<SoundBackendFactory>> registeredSoundBackends;
@@ -87,6 +107,27 @@ class FrameworkPrivate
 	int uiScale;
 	// Mouse input from the OS is ignored while the window is not the focused one.
 	bool windowFocused = true;
+	// The finger that started the current gesture, held until it lifts. SDL_FingerID is
+	// 64-bit and iOS derives it from a UITouch pointer, so it must not be narrowed.
+	SDL_FingerID primaryFingerId = 0;
+	bool primaryFingerActive = false;
+
+	// iOS only: disambiguates what a touch-synthesized left button press means before
+	// forwarding it, since SDL's touch->mouse synthesis (SDL_HINT_TOUCH_MOUSE_EVENTS) fires
+	// the down instantly with no notion of a tap, a drag, or a long press. See the
+	// SDL_MOUSEBUTTONDOWN/MOTION/UP cases and the post-poll timeout check in
+	// translateSdlEvents().
+	enum class TouchPressState
+	{
+		Idle,          // no touch-synthesized press outstanding
+		Buffering,     // pressed, not yet released to anyone - still could be any of the three
+		ForwardedLeft, // released as a normal (possibly TouchStartedAsPan) left MOUSE_DOWN
+		ForwardedRight // released as a long-press-synthesized right MOUSE_DOWN
+	};
+	TouchPressState touchPressState = TouchPressState::Idle;
+	Vec2<int> touchPressOrigin{0, 0};
+	Uint32 touchPressStartTicks = 0;
+
 	up<ThreadPool> threadPool;
 	up<Harness> harness;
 
@@ -147,7 +188,13 @@ Framework::Framework(const UString programName, bool createWindow)
 #endif
 #ifdef __APPLE__
 #if TARGET_OS_IPHONE
-	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+	// Let SDL synthesise real mouse events from the primary touch. Every screen under game/ui/
+	// that reads raw EVENT_MOUSE_DOWN/UP/MOVE - the equip screens' press-move-release drag and
+	// drop included - only ever sees genuine top-level mouse events; a per-Control finger-to-
+	// mouse bridge (as forms/control.cpp used to have) never reaches those. translateSdlEvents()
+	// below gates the touch-synthesized SDL_MOUSEBUTTONDOWN/UP (SDL_TOUCH_MOUSEID) just enough
+	// to add what SDL can't: a tap vs. drag distinction and a long-press right click.
+	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
 	SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
 #endif
@@ -198,6 +245,12 @@ Framework::Framework(const UString programName, bool createWindow)
 	logPath += "/log.txt";
 
 	enableFileLogger(logPath.c_str());
+
+	// Order matters: repair a stale data path first, so the mod path follows the repaired one.
+	applyDataPathFallback();
+	// After the bundle defaults so it sees the data path that was actually resolved, and after
+	// the config save above so a derived path is never written into the user's settings.
+	applyDataRelativeModPath();
 
 	Options::dumpOptionsToLog();
 
@@ -284,10 +337,14 @@ Framework::Framework(const UString programName, bool createWindow)
 	}
 	audioInitialise(!createWindow);
 
-#if defined(__APPLE__) && TARGET_OS_IPHONE
+// Kept off on a real device, where a listening socket is a privacy and App Store review
+// surface and nothing is there to connect to it. The simulator is a development target sharing
+// the host's network stack, and without the harness there is no way to drive a scripted test on
+// iOS at all -- which is how a renderer bug reaches an iPad unverified.
+#if defined(__APPLE__) && TARGET_OS_IPHONE && !TARGET_OS_SIMULATOR
 	if (Options::harnessEnable.get())
 	{
-		LogWarning("Framework.Harness is disabled on iOS");
+		LogWarning("Framework.Harness is disabled on iOS devices");
 	}
 #else
 	if (Options::harnessEnable.get())
@@ -354,13 +411,47 @@ void Framework::run(sp<Stage> initialStage)
 	size_t frame = 0;
 	LogInfo("Program loop started");
 
-	auto target_frame_duration =
-	    std::chrono::duration<int64_t, std::micro>(1000000 / Options::targetFPS.get());
+	// The SIMULATION rate: every update() advances the game by a fixed step, so it sets game
+	// speed. Rendering runs on its own clock at RenderFPS - by default the display's
+	// refresh rate (120 on a ProMotion panel) - so the picture is as smooth as the screen allows
+	// without the game running faster, and a fast automated run (SimSpeed 14) does not pay for a
+	// present every step.
+	// The original game's pace. UFO2P.EXE and TACP.EXE run one frame per BIOS timer tick -- a busy
+	// wait on INT 1Ah at the end of the city loop (FUN_00010908) and the tactical loop
+	// (FUN_00011620) -- so 1193182/65536 = 18.2065 frames a second, each adding the speed setting
+	// ({1,2,4,6} in the city, {1,2,4} in battle) in 1/36 s ticks to the clock (FUN_0004AC40,
+	// FUN_0003CD58). An OpenApoc tick is a quarter of those, and CityView/BattleView advance the
+	// same {1,2,4,6} per step, so four steps per original frame is the original's real-time pace
+	// exactly. SimSpeed multiplies it; an explicit TargetFPS overrides it.
+	constexpr double NATIVE_SIM_STEPS_PER_SECOND = 4.0 * 1193182.0 / 65536.0;
+	const double simStepsPerSecond =
+	    Options::targetFPS.get() > 0
+	        ? static_cast<double>(Options::targetFPS.get())
+	        : NATIVE_SIM_STEPS_PER_SECOND * std::max(0.01, (double)Options::simSpeed.get());
+	const auto target_frame_duration =
+	    std::chrono::nanoseconds(static_cast<int64_t>(std::llround(1e9 / simStepsPerSecond)));
+	p->simStepPeriodSeconds = 1.0 / simStepsPerSecond;
+	int renderFPS = Options::renderFPS.get();
+	if (renderFPS <= 0)
+	{
+		SDL_DisplayMode displayMode;
+		renderFPS = (SDL_GetCurrentDisplayMode(Options::screenDisplayNumberOption.get(),
+		                                       &displayMode) == 0 &&
+		             displayMode.refresh_rate > 0)
+		                ? displayMode.refresh_rate
+		                : 60;
+	}
+	const auto target_render_duration =
+	    std::chrono::duration<int64_t, std::micro>(1000000 / renderFPS);
+	p->renderPeriodSeconds = 1.0 / renderFPS;
+	LogInfo("Simulating at {0:.2f} steps/s ({1:.2f}x the original pace), rendering at {2} fps",
+	        simStepsPerSecond, simStepsPerSecond / NATIVE_SIM_STEPS_PER_SECOND, renderFPS);
 
 	p->ProgramStages.push(initialStage);
 
 	this->renderer->setPalette(this->data->loadPalette("xcom3/ufodata/pal_06.dat"));
 	auto expected_frame_time = std::chrono::steady_clock::now();
+	auto expected_render_time = expected_frame_time;
 
 	bool frame_time_limited_warning_shown = false;
 
@@ -376,18 +467,42 @@ void Framework::run(sp<Stage> initialStage)
 	while (!p->quitProgram)
 	{
 		auto frame_time_now = std::chrono::steady_clock::now();
-		if (expected_frame_time > frame_time_now)
+		const auto next_due = std::min(expected_frame_time, expected_render_time);
+		if (next_due > frame_time_now)
 		{
-			auto time_to_sleep = expected_frame_time - frame_time_now;
+			auto time_to_sleep = next_due - frame_time_now;
 			auto time_to_sleep_us =
 			    std::chrono::duration_cast<std::chrono::microseconds>(time_to_sleep);
 			LogDebug("sleeping for {0} us", time_to_sleep_us.count());
 			std::this_thread::sleep_for(time_to_sleep);
 			continue;
 		}
-		expected_frame_time += target_frame_duration;
-		frame++;
-		frameNumber++;
+		const bool doUpdate = frame_time_now >= expected_frame_time;
+		// While the simulation is genuinely behind -- more than a step late -- give passes to it
+		// and render only once a frame is overdue by a whole period. Otherwise each render's wait
+		// in present() leaves the next render already due, every pass renders, and the simulation
+		// gets exactly one step per displayed frame - capping an automated run (TargetFPS=1000) at
+		// the display rate. A step that is merely due now is not "behind": deferring the render
+		// for it, as this used to, held every other frame back a whole period whenever the
+		// simulation and the display ticked together (60 and 120), which is visible judder.
+		const bool simBehind = frame_time_now >= expected_frame_time + target_frame_duration;
+		const bool doRender =
+		    frame_time_now >= expected_render_time &&
+		    (!simBehind || frame_time_now >= expected_render_time + target_render_duration);
+		if (doRender)
+		{
+			expected_render_time += target_render_duration;
+			if (frame_time_now > expected_render_time + 5 * target_render_duration)
+			{
+				expected_render_time = frame_time_now + target_render_duration;
+			}
+		}
+		if (doUpdate)
+		{
+			expected_frame_time += target_frame_duration;
+			frame++;
+			frameNumber++;
+		}
 
 		// expected_frame_time only ever advances one frame per iteration, so a single long frame
 		// -- city generation on load, a big save -- leaves it arbitrarily far behind wall-clock
@@ -396,19 +511,29 @@ void Framework::run(sp<Stage> initialStage)
 		// That is why this fired on essentially every launch: it was reporting the load hitch,
 		// not a steady-state pacing problem. Resynchronise rather than accumulate a debt that
 		// cannot be paid.
-		if (frame_time_now > expected_frame_time + 5 * target_frame_duration)
+		// Resynchronise only after a real hitch (a load, a big save). A threshold in sim steps
+		// is wrong once the sim step is 1 ms (TargetFPS=1000): every vsync wait in present() is
+		// "5 steps behind", and dropping that backlog capped the simulation at the display rate.
+		// Short stalls are caught up by update-only passes between renders instead.
+		const auto resync_after = std::max<std::chrono::steady_clock::duration>(
+		    5 * target_frame_duration, std::chrono::milliseconds(250));
+		if (doUpdate && frame_time_now > expected_frame_time + resync_after)
 		{
 			expected_frame_time = frame_time_now + target_frame_duration;
 		}
 		if (!frame_time_limited_warning_shown &&
-		    frame_time_now > expected_frame_time + 5 * target_frame_duration)
+		    frame_time_now > expected_frame_time + resync_after)
 		{
 			frame_time_limited_warning_shown = true;
 			LogWarning("Over 5 frames behind - likely vsync limited?");
 		}
 
-		if (p->harness)
+		// The harness socket check is a select() syscall. Every 8 ms is plenty for a driver
+		// that waits on replies, and polling it every iteration of a 300 Hz loop cost 3.5% of the
+		// main thread.
+		if (p->harness && frame_time_now - p->lastHarnessPoll >= std::chrono::milliseconds(8))
 		{
+			p->lastHarnessPoll = frame_time_now;
 			p->harness->poll(*this);
 		}
 		processEvents();
@@ -418,6 +543,7 @@ void Framework::run(sp<Stage> initialStage)
 			break;
 		}
 		const auto profileFrameStart = std::chrono::steady_clock::now();
+		if (doUpdate)
 		{
 			p->ProgramStages.current()->update();
 		}
@@ -462,32 +588,17 @@ void Framework::run(sp<Stage> initialStage)
 		}
 		stageCommands.clear();
 
-		auto surface = p->scaleSurface ? p->scaleSurface : p->defaultSurface;
-		RendererSurfaceBinding b(*this->renderer, surface);
+		if (!doRender)
 		{
-			this->renderer->clear();
+			if (frameCount && frame == frameCount)
+			{
+				LogWarning("Quitting hitting frame count limit of {0}", (unsigned long long)frame);
+				p->quitProgram = true;
+			}
+			continue;
 		}
-		if (!p->ProgramStages.isEmpty())
-		{
-			p->ProgramStages.current()->render();
-			if (p->toolTipImage)
-			{
-				renderer->draw(p->toolTipImage, p->toolTipPosition);
-			}
-			this->cursor->render();
-			if (p->scaleSurface)
-			{
-				RendererSurfaceBinding scaleBind(*this->renderer, p->defaultSurface);
-				this->renderer->clear();
-				this->renderer->drawScaled(p->scaleSurface, {0, 0}, p->drawableSize);
-			}
-			{
-				this->renderer->flush();
-				this->renderer->newFrame();
-				profileSwapStart = std::chrono::steady_clock::now();
-				SDL_GL_SwapWindow(p->window);
-			}
-		}
+
+		profileSwapStart = renderFrame();
 		if (profileFrames)
 		{
 			const auto profileFrameEnd = std::chrono::steady_clock::now();
@@ -499,7 +610,8 @@ void Framework::run(sp<Stage> initialStage)
 			profileSprites += this->renderer->takeSpriteCount();
 			if (++profileSamples >= profileFrames)
 			{
-				const auto avgMs = [profileSamples](std::chrono::steady_clock::duration d) {
+				const auto avgMs = [profileSamples](std::chrono::steady_clock::duration d)
+				{
 					return std::chrono::duration<double, std::milli>(d).count() /
 					       (double)profileSamples;
 				};
@@ -531,6 +643,62 @@ void Framework::run(sp<Stage> initialStage)
 	}
 }
 
+std::chrono::steady_clock::time_point Framework::renderFrame()
+{
+	auto profileSwapStart = std::chrono::steady_clock::now();
+	auto surface = p->scaleSurface ? p->scaleSurface : p->defaultSurface;
+	RendererSurfaceBinding b(*this->renderer, surface);
+	{
+		this->renderer->clear();
+	}
+	if (!p->ProgramStages.isEmpty())
+	{
+		p->ProgramStages.current()->render();
+		if (p->toolTipImage)
+		{
+			renderer->draw(p->toolTipImage, p->toolTipPosition);
+		}
+		this->cursor->render();
+		if (p->scaleSurface)
+		{
+			RendererSurfaceBinding scaleBind(*this->renderer, p->defaultSurface);
+			this->renderer->clear();
+			this->renderer->drawScaled(p->scaleSurface, {0, 0}, p->drawableSize);
+		}
+		{
+			this->renderer->flush();
+			this->renderer->newFrame();
+			profileSwapStart = std::chrono::steady_clock::now();
+			// Metal owns its swapchain and presents in here; the GL renderers leave
+			// present() empty and are swapped through SDL below.
+			this->renderer->present();
+			if (p->context)
+			{
+				SDL_GL_SwapWindow(p->window);
+			}
+		}
+	}
+	return profileSwapStart;
+}
+
+double Framework::renderPeriodSeconds() const { return p->renderPeriodSeconds; }
+
+double Framework::simStepPeriodSeconds() const { return p->simStepPeriodSeconds; }
+
+void Framework::redrawForLiveResize()
+{
+	if (!p->insideEventPump || p->insideLiveRedraw || !p->window || p->ProgramStages.isEmpty())
+	{
+		return;
+	}
+	p->insideLiveRedraw = true;
+	displayRefreshSize();
+	renderer->setLiveResize(true);
+	renderFrame();
+	renderer->setLiveResize(false);
+	p->insideLiveRedraw = false;
+}
+
 void Framework::processEvents()
 {
 	if (p->ProgramStages.isEmpty())
@@ -540,7 +708,16 @@ void Framework::processEvents()
 	}
 
 	// TODO: Consider threading the translation
-	translateSdlEvents();
+	// Pumping the window system is a trip through Cocoa on every call. At a 300 Hz simulation
+	// target that was every 3 ms -- 2% of a core per game, times sixteen in a grid -- for input
+	// nobody gives that fast. Every 8 ms (125 Hz) is still quicker than the display refreshes;
+	// the game's own events below, the harness's included, are still dispatched every call.
+	const auto pumpNow = std::chrono::steady_clock::now();
+	if (pumpNow - p->lastSdlPump >= std::chrono::milliseconds(8))
+	{
+		p->lastSdlPump = pumpNow;
+		translateSdlEvents();
+	}
 
 	while (p->eventQueue.size() > 0 && !p->ProgramStages.isEmpty())
 	{
@@ -624,23 +801,61 @@ void Framework::pushEvent(up<Event> e)
 
 void Framework::pushEvent(Event *e) { this->pushEvent(up<Event>(e)); }
 
+namespace
+{
+// SDL calls event watchers synchronously as it queues each event -- including from inside the
+// modal loop macOS runs while a window edge is dragged, when nothing else of ours runs. Redraw on
+// the size changes it reports there, so the picture follows the drag.
+int SDLCALL liveResizeWatch(void *userdata, SDL_Event *event)
+{
+	if (event->type == SDL_WINDOWEVENT && (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+	                                       event->window.event == SDL_WINDOWEVENT_RESIZED ||
+	                                       event->window.event == SDL_WINDOWEVENT_EXPOSED))
+	{
+		static_cast<Framework *>(userdata)->redrawForLiveResize();
+	}
+	return 1;
+}
+} // namespace
+
 void Framework::translateSdlEvents()
 {
 	SDL_Event e;
 	Event *fwE;
 	bool touch_events_enabled = Options::optionEnableTouchEvents.get();
 
-	// FIXME: That's not the right way to figure out the primary finger!
-	int primaryFingerID = -1;
-	if (SDL_GetNumTouchDevices())
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	// A touch-synthesized left press (SDL_HINT_TOUCH_MOUSE_EVENTS, which() == SDL_TOUCH_MOUSEID)
+	// is held back until we know it isn't the start of a pan: it's either released first (a tap
+	// - release DOWN immediately followed by UP), it moves past kTouchTapSlopPixels before that
+	// (a drag - release DOWN tagged TouchStartedAsPan so CityView/BattleView know not to also
+	// select/attack from it), or it sits still past kTouchLongPressMs (a long press - release it
+	// as a right button instead, since SDL's synthesis only ever presses the left one).
+	static constexpr int kTouchTapSlopPixels = 12;
+	static constexpr Uint32 kTouchLongPressMs = 450;
+	auto releaseBufferedTouchPress = [this](Uint8 button, bool startedAsPan)
 	{
-		SDL_Finger *primaryFinger = SDL_GetTouchFinger(SDL_GetTouchDevice(0), 0);
-		if (primaryFinger)
-		{
-			primaryFingerID = primaryFinger->id;
-		}
-	}
+		Event *downEvent = new MouseEvent(EVENT_MOUSE_DOWN);
+		downEvent->mouse().X = p->touchPressOrigin.x;
+		downEvent->mouse().Y = p->touchPressOrigin.y;
+		downEvent->mouse().DeltaX = 0;
+		downEvent->mouse().DeltaY = 0;
+		downEvent->mouse().WheelVertical = 0;
+		downEvent->mouse().WheelHorizontal = 0;
+		downEvent->mouse().Button = SDL_BUTTON(button);
+		downEvent->mouse().TouchStartedAsPan = startedAsPan;
+		pushEvent(up<Event>(downEvent));
+		p->touchPressState = button == SDL_BUTTON_RIGHT
+		                         ? FrameworkPrivate::TouchPressState::ForwardedRight
+		                         : FrameworkPrivate::TouchPressState::ForwardedLeft;
+	};
+#endif
 
+	// macOS runs a modal loop for as long as a window edge is dragged, and it runs inside this
+	// pump; liveResizeWatch() redraws from there while the flag is up.
+	// Every SDL_PollEvent pumps, so the flag covers the whole loop; the watcher only runs inside
+	// SDL's own calls, never in the middle of this loop's handling of an event.
+	p->insideEventPump = true;
 	while (SDL_PollEvent(&e))
 	{
 		// A background window must not be playable: neither the click that raises it nor
@@ -702,6 +917,24 @@ void Framework::translateSdlEvents()
 				// FIXME: Do nothing?
 				break;
 			case SDL_MOUSEMOTION:
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+				if (e.motion.which == SDL_TOUCH_MOUSEID &&
+				    p->touchPressState == FrameworkPrivate::TouchPressState::Buffering)
+				{
+					int x = coordWindowToDisplayX(e.motion.x);
+					int y = coordWindowToDisplayY(e.motion.y);
+					int dx = x - p->touchPressOrigin.x;
+					int dy = y - p->touchPressOrigin.y;
+					if (dx * dx + dy * dy <= kTouchTapSlopPixels * kTouchTapSlopPixels)
+					{
+						// Still ambiguous - could yet be a tap or a long press. Don't forward
+						// motion for a press we haven't released as a mouse-down yet.
+						break;
+					}
+					releaseBufferedTouchPress(SDL_BUTTON_LEFT, /*startedAsPan=*/true);
+					// Fall through and forward this same motion like any other mouse move.
+				}
+#endif
 				fwE = new MouseEvent(EVENT_MOUSE_MOVE);
 				fwE->mouse().X = coordWindowToDisplayX(e.motion.x);
 				fwE->mouse().Y = coordWindowToDisplayY(e.motion.y);
@@ -730,6 +963,18 @@ void Framework::translateSdlEvents()
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_MOUSEBUTTONDOWN:
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+				if (e.button.which == SDL_TOUCH_MOUSEID)
+				{
+					// Hold it - don't know yet whether this becomes a tap, a drag, or a long
+					// press. See releaseBufferedTouchPress() above and SDL_MOUSEBUTTONUP below.
+					p->touchPressState = FrameworkPrivate::TouchPressState::Buffering;
+					p->touchPressOrigin = {coordWindowToDisplayX(e.button.x),
+					                        coordWindowToDisplayY(e.button.y)};
+					p->touchPressStartTicks = e.button.timestamp;
+					break;
+				}
+#endif
 				fwE = new MouseEvent(EVENT_MOUSE_DOWN);
 				fwE->mouse().X = coordWindowToDisplayX(e.button.x);
 				fwE->mouse().Y = coordWindowToDisplayY(e.button.y);
@@ -741,6 +986,38 @@ void Framework::translateSdlEvents()
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_MOUSEBUTTONUP:
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+				if (e.button.which == SDL_TOUCH_MOUSEID)
+				{
+					if (p->touchPressState == FrameworkPrivate::TouchPressState::Buffering)
+					{
+						// Released before slop or the long-press timeout: an ordinary tap.
+						// Release the held DOWN now, immediately followed by this UP.
+						releaseBufferedTouchPress(SDL_BUTTON_LEFT, /*startedAsPan=*/false);
+					}
+					if (p->touchPressState == FrameworkPrivate::TouchPressState::Idle)
+					{
+						// No matching down was ever buffered (e.g. the window lost focus
+						// mid-press and reset the gesture) - nothing to release.
+						break;
+					}
+					Uint8 button = p->touchPressState ==
+					                       FrameworkPrivate::TouchPressState::ForwardedRight
+					                   ? SDL_BUTTON_RIGHT
+					                   : SDL_BUTTON_LEFT;
+					fwE = new MouseEvent(EVENT_MOUSE_UP);
+					fwE->mouse().X = coordWindowToDisplayX(e.button.x);
+					fwE->mouse().Y = coordWindowToDisplayY(e.button.y);
+					fwE->mouse().DeltaX = 0;
+					fwE->mouse().DeltaY = 0;
+					fwE->mouse().WheelVertical = 0;
+					fwE->mouse().WheelHorizontal = 0;
+					fwE->mouse().Button = SDL_BUTTON(button);
+					pushEvent(up<Event>(fwE));
+					p->touchPressState = FrameworkPrivate::TouchPressState::Idle;
+					break;
+				}
+#endif
 				fwE = new MouseEvent(EVENT_MOUSE_UP);
 				fwE->mouse().X = coordWindowToDisplayX(e.button.x);
 				fwE->mouse().Y = coordWindowToDisplayY(e.button.y);
@@ -754,6 +1031,11 @@ void Framework::translateSdlEvents()
 			case SDL_FINGERDOWN:
 				if (!touch_events_enabled)
 					break;
+				if (!p->primaryFingerActive)
+				{
+					p->primaryFingerActive = true;
+					p->primaryFingerId = e.tfinger.fingerId;
+				}
 				fwE = new FingerEvent(EVENT_FINGER_DOWN);
 				fwE->finger().X = static_cast<int>(e.tfinger.x * displayGetWidth());
 				fwE->finger().Y = static_cast<int>(e.tfinger.y * displayGetHeight());
@@ -761,8 +1043,7 @@ void Framework::translateSdlEvents()
 				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
 				fwE->finger().Id = e.tfinger.fingerId;
 				fwE->finger().IsPrimary =
-				    e.tfinger.fingerId == primaryFingerID; // FIXME: Try to remember the ID of
-				                                           // the first touching finger!
+				    p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId;
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_FINGERUP:
@@ -775,9 +1056,12 @@ void Framework::translateSdlEvents()
 				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
 				fwE->finger().Id = e.tfinger.fingerId;
 				fwE->finger().IsPrimary =
-				    e.tfinger.fingerId == primaryFingerID; // FIXME: Try to remember the ID of
-				                                           // the first touching finger!
+				    p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId;
 				pushEvent(up<Event>(fwE));
+				if (p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId)
+				{
+					p->primaryFingerActive = false;
+				}
 				break;
 			case SDL_FINGERMOTION:
 				if (!touch_events_enabled)
@@ -789,8 +1073,7 @@ void Framework::translateSdlEvents()
 				fwE->finger().DeltaY = static_cast<int>(e.tfinger.dy * displayGetHeight());
 				fwE->finger().Id = e.tfinger.fingerId;
 				fwE->finger().IsPrimary =
-				    e.tfinger.fingerId == primaryFingerID; // FIXME: Try to remember the ID of
-				                                           // the first touching finger!
+				    p->primaryFingerActive && e.tfinger.fingerId == p->primaryFingerId;
 				pushEvent(up<Event>(fwE));
 				break;
 			case SDL_WINDOWEVENT:
@@ -809,6 +1092,12 @@ void Framework::translateSdlEvents()
 						break;
 					case SDL_WINDOWEVENT_FOCUS_LOST:
 						p->windowFocused = false;
+						p->primaryFingerActive = false;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+						// A backgrounded app isn't guaranteed a matching SDL_MOUSEBUTTONUP for a
+						// press that was still buffered - don't leave the gate stuck open.
+						p->touchPressState = FrameworkPrivate::TouchPressState::Idle;
+#endif
 						fwE = new DisplayEvent(EVENT_WINDOW_DEACTIVATE);
 						fwE->display().X = 0;
 						fwE->display().Y = 0;
@@ -868,6 +1157,18 @@ void Framework::translateSdlEvents()
 				break;
 		}
 	}
+	p->insideEventPump = false;
+
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	// The finger may simply be held still with no new SDL event arriving at all, so the
+	// long-press timeout can't be detected from inside the poll loop above - check it once per
+	// drain instead.
+	if (p->touchPressState == FrameworkPrivate::TouchPressState::Buffering &&
+	    SDL_GetTicks() - p->touchPressStartTicks >= kTouchLongPressMs)
+	{
+		releaseBufferedTouchPress(SDL_BUTTON_RIGHT, /*startedAsPan=*/false);
+	}
+#endif
 }
 
 void Framework::shutdownFramework()
@@ -909,35 +1210,26 @@ void Framework::displayInitialise()
 		return;
 	}
 	LogInfo("Init display");
-	int display_flags = SDL_WINDOW_OPENGL;
+
+	// A window is created for one graphics API and cannot be handed to the other, so the
+	// backend has to be chosen from the preference list here rather than after the window
+	// exists. See prefersMetal(); it is a free function so the choice can be unit-tested.
+	bool useMetal = false;
+#ifdef OPENAPOC_METAL
+	useMetal = prefersMetal(Options::renderersOption.get());
+#endif
+
+	// GL_2_0 cannot run on a core profile -- it feeds GL from client memory and its shaders are
+	// #version 110 -- so this stays opt-in rather than being inferred from the renderer list.
+	[[maybe_unused]] const bool requestCoreProfile = Options::glProfileOption.get() == "core";
+
+	int display_flags = 0;
 #ifdef SDL_WINDOW_ALLOW_HIGHDPI
 	display_flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 #endif
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 	display_flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS;
 #endif
-#ifdef OPENAPOC_GLES
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-#else
-#ifdef SDL_OPENGL_CORE
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-#endif
-
-#endif
-#ifdef DEBUG_RENDERER
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
-#endif
-	// Request context version 3.0
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-	// Request RGBA8888 - change if needed
-	SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
-	SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
-	SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
-	SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
-	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
-
-	SDL_GL_SetSwapInterval(Options::swapInterval.get());
 
 	ScreenMode mode = optionsScreenMode();
 	if (mode == ScreenMode::Unknown)
@@ -954,7 +1246,8 @@ void Framework::displayInitialise()
 	}
 
 	SDL_DisplayMode desktop{};
-	if (SDL_GetDesktopDisplayMode(displayNumber, &desktop) != 0 || desktop.w <= 0 || desktop.h <= 0)
+	if (SDL_GetDesktopDisplayMode(displayNumber, &desktop) != 0 || desktop.w <= 0 ||
+	    desktop.h <= 0)
 	{
 		LogWarning("Could not read desktop mode for display {0}: {1}", displayNumber,
 		           SDL_GetError());
@@ -1001,87 +1294,216 @@ void Framework::displayInitialise()
 	}
 #endif
 
+	// Tiling for side-by-side automated runs: one borderless cell of a CxR grid over the
+	// display's usable area, so a batch of games sits in a grid whose lines meet mid-screen.
+	int windowX = SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayNumber);
+	int windowY = SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayNumber);
+	const auto tile = Options::screenTileOption.get();
+	int tileCols = 0, tileRows = 0, tileSlot = 0;
+	SDL_Rect usable;
+	if (mode == ScreenMode::Windowed && !tile.empty() &&
+	    sscanf(tile.c_str(), "%dx%d:%d", &tileCols, &tileRows, &tileSlot) == 3 && tileCols > 0 &&
+	    tileRows > 0 && tileSlot >= 0 && tileSlot < tileCols * tileRows &&
+	    SDL_GetDisplayUsableBounds(displayNumber, &usable) == 0)
+	{
+		const int cellW = usable.w / tileCols;
+		const int cellH = usable.h / tileRows;
+		windowX = usable.x + (tileSlot % tileCols) * cellW;
+		windowY = usable.y + (tileSlot / tileCols) * cellH;
+		resolved = {cellW, cellH};
+		display_flags |= SDL_WINDOW_BORDERLESS;
+		LogInfo("Tiling window {0} of {1}x{2}: {3}x{4} at {5},{6}", tileSlot, tileCols, tileRows,
+		        cellW, cellH, windowX, windowY);
+	}
+	else if (!tile.empty())
+	{
+		LogWarning("Ignoring Framework.Screen.Tile \"{0}\" (needs windowed mode and CxR:slot)",
+		           tile);
+	}
+
 	if (mode == ScreenMode::Windowed)
 	{
 		p->lastWindowedSize = resolved;
 	}
 
-	p->window = SDL_CreateWindow("OpenApoc", SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayNumber),
-	                             SDL_WINDOWPOS_UNDEFINED_DISPLAY(displayNumber), resolved.x,
-	                             resolved.y, display_flags);
-
-	if (!p->window)
+	// Metal first when it was preferred: if the view cannot be made, the window is torn
+	// down and remade for GL rather than left in a state neither backend can use.
+	for (int attempt = 0; attempt < 2; attempt++)
 	{
-		LogError("Failed to create window \"{0}\"", SDL_GetError());
-		exit(1);
-	}
-	p->windowFocused = (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS) != 0;
-
-	p->context = SDL_GL_CreateContext(p->window);
-	if (!p->context)
-	{
+		int api_flags = useMetal ? SDL_WINDOW_METAL : SDL_WINDOW_OPENGL;
+		if (!useMetal)
+		{
 #ifdef OPENAPOC_GLES
-		LogError("Failed to create OpenGL ES 3.0 context! [SDLerror: {0}]", SDL_GetError());
-		SDL_DestroyWindow(p->window);
-		exit(1);
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+			// Request context version 3.0
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
 #else
-		// The first request is for a version macOS never grants, so this retry is the normal
-		// path there, not a fault. A genuine failure is the LogError + exit(1) just below.
-		LogInfo("GL context request unsupported by driver, retrying with a legacy context "
-		        "[SDLError: {0}]",
-		        SDL_GetError());
-		LogInfo("Attempting to create context by lowering the requested version");
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
-		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+			// This used to be guarded by SDL_OPENGL_CORE, which nothing in the build ever
+			// defines -- so no core profile was ever requested, and macOS (which offers 3.2
+			// and 4.1 through a core profile only) always fell back to a legacy 2.1 context
+			// with neither ES3 nor GL_ARB_ES3_compatibility. That is why GLES_3_0 could not
+			// initialise there. Opt in with --Framework.GLProfile=core.
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK,
+			                    requestCoreProfile ? SDL_GL_CONTEXT_PROFILE_CORE : 0);
+			// 4.1 is the ceiling on macOS. Asking for less there yields 3.2/GLSL 1.50, which
+			// has no explicit attribute locations -- the GLES_3_0 shaders would not compile.
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, requestCoreProfile ? 4 : 3);
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, requestCoreProfile ? 1 : 0);
+#endif
+#ifdef DEBUG_RENDERER
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, SDL_GL_CONTEXT_DEBUG_FLAG);
+#endif
+			// Request RGBA8888 - change if needed
+			SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+			SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+			SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+			SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+			SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+
+			SDL_GL_SetSwapInterval(Options::swapInterval.get());
+		}
+
+		p->window = SDL_CreateWindow(
+		    "OpenApoc", windowX, windowY, resolved.x, resolved.y,
+		    display_flags | api_flags);
+
+		if (!p->window)
+		{
+			LogError("Failed to create window \"{0}\"", SDL_GetError());
+			exit(1);
+		}
+		SDL_AddEventWatch(liveResizeWatch, this);
+
+		if (useMetal)
+		{
+#ifdef OPENAPOC_METAL
+			p->metalView = SDL_Metal_CreateView(p->window);
+			if (p->metalView)
+			{
+				p->metalLayer = SDL_Metal_GetLayer(p->metalView);
+			}
+			if (p->metalLayer)
+			{
+				LogInfo("Created Metal view");
+				// The renderer is built here rather than by the selection loop below. A Metal
+				// window cannot host a GL context, so the moment Metal turns out to be
+				// unusable is the last moment the window can still be rebuilt for GL -- and
+				// the loop below would have no GL factory registered to fall back to.
+				up<RendererFactory> metalFactory(getMetalRendererFactory(p->metalLayer));
+				if (Renderer *r = metalFactory->create())
+				{
+					this->renderer.reset(r);
+					break;
+				}
+				LogWarning("Metal renderer failed to initialise, falling back to OpenGL");
+			}
+			else
+			{
+				LogWarning("Could not create a Metal view [SDLerror: {0}], falling back to "
+				           "OpenGL",
+				           SDL_GetError());
+			}
+			p->metalLayer = nullptr;
+			if (p->metalView)
+			{
+				SDL_Metal_DestroyView(p->metalView);
+				p->metalView = nullptr;
+			}
+			SDL_DestroyWindow(p->window);
+			p->window = nullptr;
+			useMetal = false;
+			continue;
+#endif
+		}
+
 		p->context = SDL_GL_CreateContext(p->window);
 		if (!p->context)
 		{
-			LogError("Failed to create GL context! [SDLerror: {0}]", SDL_GetError());
+#ifdef OPENAPOC_GLES
+			LogError("Failed to create OpenGL ES 3.0 context! [SDLerror: {0}]", SDL_GetError());
 			SDL_DestroyWindow(p->window);
 			exit(1);
-		}
+#else
+			// The first request is for a version macOS never grants, so this retry is the
+			// normal path there, not a fault. A genuine failure is the LogError + exit(1)
+			// just below.
+			LogInfo("GL context request unsupported by driver, retrying with a legacy context "
+			        "[SDLError: {0}]",
+			        SDL_GetError());
+			LogInfo("Attempting to create context by lowering the requested version");
+			// A core profile mask left set here would make the retry ask for "2.0 core",
+			// which is not a profile any driver can grant.
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, 0);
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
+			SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+			p->context = SDL_GL_CreateContext(p->window);
+			if (!p->context)
+			{
+				LogError("Failed to create GL context! [SDLerror: {0}]", SDL_GetError());
+				SDL_DestroyWindow(p->window);
+				exit(1);
+			}
 #endif
+		}
+		break;
 	}
-	// Output the context parameters
-	LogInfo("Created OpenGL context, parameters:");
-	int value;
-	SDL_GL_GetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, &value);
-	UString profileType;
-	switch (value)
+	p->windowFocused = (SDL_GetWindowFlags(p->window) & SDL_WINDOW_INPUT_FOCUS) != 0;
+
+	if (p->context)
 	{
-		case SDL_GL_CONTEXT_PROFILE_ES:
-			profileType = "ES";
-			break;
-		case SDL_GL_CONTEXT_PROFILE_CORE:
-			profileType = "Core";
-			break;
-		case SDL_GL_CONTEXT_PROFILE_COMPATIBILITY:
-			profileType = "Compatibility";
-			break;
-		default:
-			profileType = "Unknown";
+		// Output the context parameters
+		LogInfo("Created OpenGL context, parameters:");
+		int value;
+		SDL_GL_GetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, &value);
+		UString profileType;
+		switch (value)
+		{
+			case SDL_GL_CONTEXT_PROFILE_ES:
+				profileType = "ES";
+				break;
+			case SDL_GL_CONTEXT_PROFILE_CORE:
+				profileType = "Core";
+				break;
+			case SDL_GL_CONTEXT_PROFILE_COMPATIBILITY:
+				profileType = "Compatibility";
+				break;
+			default:
+				profileType = "Unknown";
+		}
+		LogInfo("  Context profile: {0}", profileType);
+		int ctxMajor, ctxMinor;
+		SDL_GL_GetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, &ctxMajor);
+		SDL_GL_GetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, &ctxMinor);
+		LogInfo("  Context version: {0}.{1}", ctxMajor, ctxMinor);
+		int bitsRed, bitsGreen, bitsBlue, bitsAlpha;
+		SDL_GL_GetAttribute(SDL_GL_RED_SIZE, &bitsRed);
+		SDL_GL_GetAttribute(SDL_GL_GREEN_SIZE, &bitsGreen);
+		SDL_GL_GetAttribute(SDL_GL_BLUE_SIZE, &bitsBlue);
+		SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &bitsAlpha);
+		LogInfo("  RGBA bits: {0}-{1}-{2}-{3}", bitsRed, bitsGreen, bitsBlue, bitsAlpha);
+		SDL_GL_MakeCurrent(p->window, p->context); // for good measure?
 	}
-	LogInfo("  Context profile: {0}", profileType);
-	int ctxMajor, ctxMinor;
-	SDL_GL_GetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, &ctxMajor);
-	SDL_GL_GetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, &ctxMinor);
-	LogInfo("  Context version: {0}.{1}", ctxMajor, ctxMinor);
-	int bitsRed, bitsGreen, bitsBlue, bitsAlpha;
-	SDL_GL_GetAttribute(SDL_GL_RED_SIZE, &bitsRed);
-	SDL_GL_GetAttribute(SDL_GL_GREEN_SIZE, &bitsGreen);
-	SDL_GL_GetAttribute(SDL_GL_BLUE_SIZE, &bitsBlue);
-	SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &bitsAlpha);
-	LogInfo("  RGBA bits: {0}-{1}-{2}-{3}", bitsRed, bitsGreen, bitsBlue, bitsAlpha);
-	SDL_GL_MakeCurrent(p->window, p->context); // for good measure?
 	SDL_ShowCursor(SDL_DISABLE);
 
-	p->registeredRenderers["GLES_3_0"].reset(getGLES30RendererFactory());
+	// Only the backend the window was actually built for is offered to the selection loop.
+	// A GLES renderer handed a Metal window would find no context at all. Metal is absent
+	// from this map on purpose: when it won, its renderer was already constructed during
+	// window creation, and its factory refuses a second create().
+	if (p->context)
+	{
+		p->registeredRenderers["GLES_3_0"].reset(getGLES30RendererFactory());
 #if !defined(__ANDROID__) && !defined(OPENAPOC_GLES)
-	p->registeredRenderers["GL_2_0"].reset(getGL20RendererFactory());
+		p->registeredRenderers["GL_2_0"].reset(getGL20RendererFactory());
 #endif
+	}
 
 	for (auto &rendererName : split(Options::renderersOption.get(), ":"))
 	{
+		if (this->renderer)
+		{
+			break;
+		}
 		auto rendererFactory = p->registeredRenderers.find(rendererName);
 		if (rendererFactory == p->registeredRenderers.end())
 		{
@@ -1095,7 +1517,6 @@ void Framework::displayInitialise()
 			continue;
 		}
 		this->renderer.reset(r);
-		LogInfo("Using renderer: {0}", this->renderer->getName());
 		break;
 	}
 	if (!this->renderer)
@@ -1103,6 +1524,10 @@ void Framework::displayInitialise()
 		LogError("No functional renderer found");
 		abort();
 	}
+	// Logged here rather than inside the loop above: the Metal renderer is constructed during
+	// window creation and never passes through that loop, and this line is the one place that
+	// says which backend a session actually ran on.
+	LogInfo("Using renderer: {0}", this->renderer->getName());
 	this->p->defaultSurface = this->renderer->getDefaultSurface();
 
 	setMouseGrab();
@@ -1117,11 +1542,25 @@ void Framework::displayShutdown()
 	{
 		return;
 	}
+	SDL_DelEventWatch(liveResizeWatch, this);
 	LogInfo("Shutdown Display");
 	p->defaultSurface.reset();
+	p->scaleSurface.reset();
 	renderer.reset();
 
-	SDL_GL_DeleteContext(p->context);
+#ifdef OPENAPOC_METAL
+	if (p->metalView)
+	{
+		SDL_Metal_DestroyView(p->metalView);
+		p->metalView = nullptr;
+		p->metalLayer = nullptr;
+	}
+#endif
+	if (p->context)
+	{
+		SDL_GL_DeleteContext(p->context);
+		p->context = nullptr;
+	}
 	SDL_DestroyWindow(p->window);
 }
 
@@ -1156,7 +1595,16 @@ void Framework::displayRefreshSize()
 	SDL_GetWindowSize(p->window, &width, &height);
 	int drawW = width;
 	int drawH = height;
-	SDL_GL_GetDrawableSize(p->window, &drawW, &drawH);
+#ifdef OPENAPOC_METAL
+	if (p->metalView)
+	{
+		SDL_Metal_GetDrawableSize(p->window, &drawW, &drawH);
+	}
+	else
+#endif
+	{
+		SDL_GL_GetDrawableSize(p->window, &drawW, &drawH);
+	}
 
 	const Vec2<int> newWindow{width, height};
 	const Vec2<int> newLogical{std::max(1, width), std::max(1, height)};
@@ -1164,8 +1612,9 @@ void Framework::displayRefreshSize()
 	const bool autoScale = Options::screenAutoScale.get();
 	// Tiles and UI layout use window points. HiDPI backing-store pixels are an
 	// upscale blit, not extra world work.
-	const Vec2<int> newDisplay = computeDisplaySize(newLogical, Options::screenScaleXOption.get(),
-	                                                Options::screenScaleYOption.get(), autoScale);
+	const Vec2<int> newDisplay =
+	    computeDisplaySize(newLogical, Options::screenScaleXOption.get(),
+	                       Options::screenScaleYOption.get(), autoScale);
 	const int newUiScale =
 	    computeUiScale(newDisplay.x, Options::screenUiScaleOption.get(), autoScale);
 
@@ -1195,6 +1644,9 @@ void Framework::displayRefreshSize()
 	{
 		return;
 	}
+	LogWarning("Display size: window {0} drawable {1} display {2} uiScale {3}{4}", newWindow,
+	           newDrawable, newDisplay, newUiScale,
+	           p->insideLiveRedraw ? " (live resize)" : "");
 
 	if (p->defaultSurface)
 	{
@@ -1209,8 +1661,9 @@ void Framework::displayRefreshSize()
 	const bool wantScale = newDisplay != newDrawable;
 	if (wantScale)
 	{
-		if (!p->scaleSurface || p->scaleSurface->size != Vec2<unsigned int>{(unsigned)newDisplay.x,
-		                                                                    (unsigned)newDisplay.y})
+		if (!p->scaleSurface ||
+		    p->scaleSurface->size != Vec2<unsigned int>{(unsigned)newDisplay.x,
+		                                                (unsigned)newDisplay.y})
 		{
 			LogInfo("Scaling from {0} to {1}", newDisplay, newDrawable);
 			p->scaleSurface = mksp<Surface>(newDisplay);

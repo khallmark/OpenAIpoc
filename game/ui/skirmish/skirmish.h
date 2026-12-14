@@ -30,6 +30,9 @@ class Skirmish : public Stage
 
 	std::function<void()> loadBattle = 0;
 
+	// Set by resume(), acted on by update(). See Skirmish::resume().
+	bool loadBattleOnUpdate = false;
+
 	void clearLocation();
 	void updateLocationLabel();
 

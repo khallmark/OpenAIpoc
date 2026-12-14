@@ -2,7 +2,7 @@
 """Long-running, resumable OpenApoc campaign: Novice start toward victory, no cheats.
 
 Victory in this engine is precise: raid BUILDING_DIMENSION_GATE_GENERATOR in the alien dimension
-and win the tactical mission. Battle::exitBattle sets AliensDefeated only for the one building
+and win the tactical mission. Battle::exitBattle sets GameWon only for the one building
 carrying `victory`, and it is gated behind RESEARCH_ALIEN_BUILDING_9 -- the end of a chain where
 each alien building must be raided and won to unlock research for the next.
 
@@ -23,6 +23,9 @@ import time
 from pathlib import Path
 
 from oa_play import (
+    add_runner_options,
+    configure_runner,
+    free_port,
     Driver,
     GameProcess,
     Harness,
@@ -45,9 +48,11 @@ RESTART_COOLDOWN_S = 2.0
 class Campaign:
     """Owns the game process across restarts and keeps a durable progress record."""
 
-    def __init__(self, repo: Path, out: Path, port: int, difficulty: int = 1):
+    def __init__(self, repo: Path, out: Path, port: int, difficulty: int = 1,
+                 battle_policy: dict | None = None):
         self.repo, self.out, self.port = Path(repo), Path(out), port
         self.difficulty = difficulty
+        self.battle_policy = dict(battle_policy or {})
         self.out.mkdir(parents=True, exist_ok=True)
         (self.out / "shots").mkdir(exist_ok=True)
         self.checkpoint = self.out / "campaign.save"
@@ -96,7 +101,7 @@ class Campaign:
         self.game = GameProcess(self.repo, self.port, self.out / "game.log", extra=extra)
         self.game.start(wait_s=180)
         self.d = Driver(Harness(port=self.port), self.repo / "data/forms",
-                        shots=self.out / "shots", verbose=True)
+                        shots=self.out / "shots", verbose=True, battle_policy=self.battle_policy)
         self.d.checks = {}
         if resume:
             self.say("resumed from checkpoint")
@@ -122,7 +127,9 @@ class Campaign:
             return False
         self.restarts += 1
         self.progress["restarts"] = self.progress.get("restarts", 0) + 1
-        self.say(f"game died - restarting from checkpoint (restart #{self.restarts})")
+        how = self.game.exit_status() if self.game else "unknown"
+        self.say(f"game died ({how or 'still running'}) - restarting from checkpoint "
+                 f"(restart #{self.restarts})")
         try:
             if self.game:
                 self.game.stop()
@@ -141,7 +148,7 @@ class Campaign:
 
     # -- the campaign itself ---------------------------------------------
     def victory(self) -> bool:
-        """AliensDefeated replaces the stack with the winning cutscene."""
+        """GameWon replaces the stack with the winning cutscene."""
         try:
             st = self.d.status()
         except OSError:
@@ -215,17 +222,21 @@ class Campaign:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", type=int, default=17700)
+    add_runner_options(ap)
+    ap.add_argument("--port", type=int, default=0,
+                    help="harness port; 0 picks a free one near 17700")
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent))
     ap.add_argument("--out", default=None)
     ap.add_argument("--difficulty", type=int, default=1, help="1 = Novice")
     ap.add_argument("--hours", type=float, default=48.0)
     ap.add_argument("--leg", type=float, default=3.0, help="game-days per leg")
     args = ap.parse_args()
+    policy = configure_runner(args)
+    args.port = args.port or free_port(17700)
 
     repo = Path(args.repo)
     out = Path(args.out) if args.out else repo / "build/campaign"
-    c = Campaign(repo, out, args.port, args.difficulty)
+    c = Campaign(repo, out, args.port, args.difficulty, battle_policy=policy)
     try:
         return c.run(args.hours, args.leg)
     finally:

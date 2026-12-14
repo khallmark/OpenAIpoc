@@ -14,7 +14,9 @@ Stage in this engine -- are detected and dismissed automatically instead of dead
 from __future__ import annotations
 
 import argparse
+from oa_loadouts import prepare_loadouts
 import json
+import re
 import socket
 import sys
 import time
@@ -26,6 +28,7 @@ import shutil
 import subprocess
 
 from oa_forms import FormLibrary
+from oa_strategy import Strategy, add_strategy_option, parse_strategy, reorder_research
 
 # Durable, append-only run ledger. One JSON record per leg per run.
 LEDGER = Path(__file__).resolve().parent.parent / "build" / "campaign-ledger.jsonl"
@@ -69,8 +72,7 @@ STAGE_FORMS = {
     "SaveMenu": "savemenu",
     "CheatOptions": "cheatoptions",
     # Skirmish mode's three screens. Without these, controls() returns {} on all of them and
-    # every helper built on it -- click_list_row, the resolved-rect fallback in click_id -- is
-    # blind there. Note that Skirmish::begin() unconditionally pushes MapSelector
+    # the resolved-rect fallback in click_id is blind there. Note that Skirmish::begin() unconditionally pushes MapSelector
     # (skirmish.cpp:689-693), so the Skirmish config screen is only current once a location has
     # been chosen and MapSelector has popped back to it, never straight after BUTTON_SKIRMISH.
     "Skirmish": "skirmish",
@@ -114,6 +116,10 @@ RESPONSES = {
     # so the driver lands here by accident. play_battle drives it deliberately (Exit Battle) in
     # one synchronous block of its own, so simply closing it here is safe.
     "InGameOptions":          {"ack": "BUTTON_OK"},
+    # Never press Return here. In battle a bare L opens this screen in LOAD mode, and the
+    # unknown-stage fallback's Return loaded whatever save was first in the list - another run's
+    # - tearing the game down mid-battle (run 411, 2026-10-07). BUTTON_QUIT just closes it.
+    "SaveMenu":               {"ack": "BUTTON_QUIT"},
     # Same accidental-arrival problem as the UFOpaedia stages, and the one that actually stranded
     # two runs. manage_research() drives this screen deliberately via wait_for(), which returns as
     # soon as the stage matches and so never routes through respond_to_event() -- but when the
@@ -191,7 +197,15 @@ class Harness:
                 chunks.append(data)
                 if b"\n" in data:
                     break
-        return b"".join(chunks).decode(errors="replace").strip()
+        reply = b"".join(chunks).decode(errors="replace").strip()
+        # Pace UI mutations once here, including raw send() calls. Observations remain instant.
+        verb = line.split()[0]
+        is_action = verb in {"click", "key", "keydown", "keyup", "move", "down", "up", "action"}
+        is_action |= verb == "control" and line.split()[-1] != "get"
+        delay = float(os.environ.get("OA_STEP_DELAY", "0"))
+        if is_action and delay > 0:
+            time.sleep(delay)
+        return reply
 
     def ok(self, line: str) -> str:
         reply = self.send(line)
@@ -263,8 +277,10 @@ class Harness:
                 out.append((int(parts[0]), int(parts[1]), parts[2] == "1"))
         return out
 
-    def click_xy(self, x: int, y: int) -> None:
-        self.ok(f"click {x} {y}")
+    def click_xy(self, x: int, y: int, button: str = "left") -> None:
+        # select_craft and the gate-craft crossing right-click; without the parameter that path
+        # raised TypeError at the first attempt to leave for the alien dimension.
+        self.ok(f"click {x} {y}" if button == "left" else f"click {x} {y} {button}")
 
     def control(self, cid: str, op: str = "click", value: str | None = None) -> str:
         """Drive a named widget directly, with no pixel arithmetic at all.
@@ -354,6 +370,121 @@ PAUSE_NOTIFICATION_FLAGS = [
             "--Notifications.City.VehicleRepaired=0",
 ]
 
+def watching() -> bool:
+    """OA_WATCH=1: run at a pace a human can follow -- raised window, 60 FPS, and a city clock
+    capped by OA_CITY_SPEED (default 5, turbo). Off by default; automated runs keep full speed."""
+    return os.environ.get("OA_WATCH") == "1"
+
+
+# The original game's simulation pace, in engine steps a second: UFO2P/TACP run one frame per BIOS
+# timer tick (18.2065 a second) and an engine step is a quarter of one (framework.cpp).
+NATIVE_SIM_STEPS_PER_SECOND = 4 * 1193182 / 65536
+
+
+def sim_args() -> list[str]:
+    """How fast the launched game simulates, as engine options.
+
+    OA_TARGET_FPS, if set, is an explicit step rate. Otherwise OA_SIM_SPEED is a multiple of the
+    original game's pace; watching means the original pace, and an automated run defaults to
+    1000 steps a second (about 13.7x), which is what it has always run at.
+    """
+    if os.environ.get("OA_TARGET_FPS"):
+        return [f"--Framework.TargetFPS={int(os.environ['OA_TARGET_FPS'])}"]
+    return ["--Framework.TargetFPS=0", f"--Framework.SimSpeed={sim_speed():g}"]
+
+
+def sim_speed() -> float:
+    """Simulation speed as a multiple of the original game's pace (see sim_args)."""
+    if os.environ.get("OA_SIM_SPEED"):
+        return float(os.environ["OA_SIM_SPEED"])
+    return 1.0 if watching() else round(1000 / NATIVE_SIM_STEPS_PER_SECOND, 2)
+
+
+def render_fps() -> int:
+    """Frames drawn per second. OA_RENDER_FPS wins; watching means the display's own rate (0);
+    otherwise 30. Sixteen windows at 30 fps kept WindowServer at 80% on a laptop panel and left
+    every game waiting on it at a tenth of a core, so a grid can ask for fewer."""
+    if os.environ.get("OA_RENDER_FPS"):
+        return int(os.environ["OA_RENDER_FPS"])
+    return 0 if watching() else 30
+
+
+def audio_enabled() -> bool:
+    """Music and sound effects. OA_AUDIO=1/0 decides; otherwise on exactly when watching."""
+    if os.environ.get("OA_AUDIO") in ("0", "1"):
+        return os.environ["OA_AUDIO"] == "1"
+    return watching()
+
+
+def screen_args() -> list[str]:
+    """OA_FULLSCREEN=1: borderless at the desktop's own resolution (0 = desktop size).
+    OA_TILE="CxR:slot": one borderless cell of a grid, for watching a parallel batch.
+    OA_DISPLAY=N: which monitor (SDL display index; 0 = main) every mode opens on."""
+    display = ([f"--Framework.Screen.Display={os.environ['OA_DISPLAY']}"]
+               if os.environ.get("OA_DISPLAY") else [])
+    if os.environ.get("OA_TILE"):
+        return display + [f"--Framework.Screen.Tile={os.environ['OA_TILE']}"]
+    if os.environ.get("OA_FULLSCREEN") != "1":
+        return display
+    return display + ["--Framework.Screen.Mode=borderless", "--Framework.Screen.Width=0",
+            "--Framework.Screen.Height=0"]
+
+
+def city_speed_cap() -> int:
+    """Highest city clock speed the driver may select (1-5). 5 is turbo. OA_CITY_SPEED sets it."""
+    return max(1, min(5, int(os.environ.get("OA_CITY_SPEED", "5"))))
+
+
+def nonnegative_seconds(value: str) -> float:
+    """Argparse type for a finite, nonnegative action delay."""
+    import math
+    seconds = float(value)
+    if not math.isfinite(seconds) or seconds < 0:
+        raise argparse.ArgumentTypeError("must be a finite, nonnegative number of seconds")
+    return seconds
+
+
+def add_runner_options(ap: argparse.ArgumentParser) -> None:
+    """Shared human-paced playback and tactical policy options."""
+    ap.add_argument("--watch", action="store_true", help="watch the game at a human pace")
+    ap.add_argument("--city-speed", type=int, choices=range(1, 6), default=None,
+                    metavar="N", help="maximum city speed (1-5); sets OA_CITY_SPEED")
+    ap.add_argument("--step-delay", type=nonnegative_seconds, default=0, metavar="SECONDS",
+                    help="sleep between driver actions (default: 0)")
+    ap.add_argument("--ai", metavar="NAME", help="built-in or plugin tactical AI")
+    ap.add_argument("--fullscreen", action="store_true",
+                    help="borderless at the desktop's full resolution (sets OA_FULLSCREEN)")
+    ap.add_argument("--audio", dest="audio", action="store_true", default=None,
+                    help="play music and sound (default: on with --watch, off otherwise)")
+    ap.add_argument("--no-audio", dest="audio", action="store_false")
+
+
+def configure_runner(args: argparse.Namespace) -> dict:
+    """Apply playback options before launch and return the battle policy."""
+    if args.watch:
+        os.environ["OA_WATCH"] = "1"
+    if args.fullscreen:
+        os.environ["OA_FULLSCREEN"] = "1"
+    if args.audio is not None:
+        os.environ["OA_AUDIO"] = "1" if args.audio else "0"
+    if args.city_speed is not None:
+        os.environ["OA_CITY_SPEED"] = str(args.city_speed)
+    os.environ["OA_STEP_DELAY"] = str(args.step_delay)
+    return {"ai": args.ai} if args.ai else {}
+
+
+def resolve_strategy(args: argparse.Namespace, policy: dict) -> tuple[Strategy, dict]:
+    """The campaign genome named by --strategy, and the battle policy it implies.
+
+    Only runners that actually read the genome (oa_victory, oa_play) call this and offer
+    --strategy; offering the flag on a runner that ignored it would be a knob wired to nothing. An
+    explicit --ai still names the AI; the genome's doctrine genes ride along either way, and a
+    default genome contributes nothing, so a run that names no strategy keeps its old policy.
+    """
+    strategy = parse_strategy(getattr(args, "strategy", None))
+    return strategy, {**strategy.battle_policy(), **policy}
+
+
 def bring_to_front() -> None:
     """Raise the game window, only when explicitly asked for via OA_RAISE_WINDOW=1.
 
@@ -363,7 +494,7 @@ def bring_to_front() -> None:
     visible without any of this -- raising it is a convenience, not a requirement -- so the
     default is to leave the user's focus alone entirely.
     """
-    if sys.platform != "darwin" or os.environ.get("OA_RAISE_WINDOW") != "1":
+    if sys.platform != "darwin" or not (os.environ.get("OA_RAISE_WINDOW") == "1" or watching()):
         return
     try:
         subprocess.run(
@@ -403,6 +534,43 @@ def _disable_window_restore() -> None:
         pass
 
 
+def free_port(preferred: int) -> int:
+    """A harness port nobody else is using, starting from `preferred`.
+
+    Every driver used to default to one fixed port, and reap_stale_game kills whatever answers to
+    `Harness.Port=<port>` -- so two runs on one machine reaped each other's games on sight. That is
+    not a hypothetical: six attempts in a single generation died to SIGKILL, which cannot be caught,
+    leaves no crash report, and had been getting filed as an engine fault. Five agent sessions were
+    live in the same checkout at the time.
+
+    Binding is the only honest test of whether a port is free; asking pgrep races. Falls back to the
+    preferred port if the whole range is taken, because failing loudly at launch beats guessing.
+    """
+    import socket as _socket
+
+    # Start each PROCESS at its own offset. Probing alone is not enough: the probe socket closes
+    # before the game binds, so two runs launching at the same moment both see the same port free
+    # and both take it. Offsetting by pid means they begin looking in different places, and the
+    # probe then only has to settle the rare genuine overlap.
+    span = 40
+    start = preferred + (os.getpid() % span)
+    for candidate in [start + i - span if start + i >= preferred + span else start + i
+                      for i in range(span)]:
+        with _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM) as probe:
+            probe.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind(("127.0.0.1", candidate))
+            except OSError:
+                continue
+        # Nothing is listening AND nothing is mid-shutdown holding it as a stale game.
+        if not subprocess.run(
+            ["pgrep", "-f", f"Harness.Port={candidate}"],
+            capture_output=True, text=True, timeout=10,
+        ).stdout.strip():
+            return candidate
+    return preferred
+
+
 def reap_stale_game(port: int) -> int:
     """Kill any leftover game already using this port. Returns how many were killed.
 
@@ -437,6 +605,17 @@ def reap_stale_game(port: int) -> int:
     return killed
 
 
+def build_dir() -> str:
+    """Which build tree to launch from. Defaults to the one everything else uses.
+
+    snapshot_binary() protects a RUNNING process from a rebuild, but not the next attempt: that
+    one copies whatever build/bin holds by then, so an engine change landing mid-experiment
+    silently becomes part of it. Testing a fix against a live run therefore needs a second build
+    tree, and this is how a driver is pointed at one -- OA_BUILD_DIR=build-something.
+    """
+    return os.environ.get("OA_BUILD_DIR", "build")
+
+
 class GameProcess:
     """Owns a game instance so a run needs no human to start or stop anything."""
 
@@ -452,7 +631,7 @@ class GameProcess:
 
     @property
     def binary(self) -> Path:
-        return self.repo / "build/bin/OpenApoc.app/Contents/MacOS/OpenApoc"
+        return self.repo / build_dir() / "bin/OpenApoc.app/Contents/MacOS/OpenApoc"
 
     def snapshot_binary(self) -> Path:
         """Copy the app bundle so a rebuild cannot kill a run in flight.
@@ -466,7 +645,7 @@ class GameProcess:
         Falls back to the shared binary if the copy fails for any reason: a slightly fragile run
         beats no run.
         """
-        src = self.repo / "build/bin/OpenApoc.app"
+        src = self.repo / build_dir() / "bin/OpenApoc.app"
         dst = self.log_path.parent / "OpenApoc.app"
         try:
             if dst.exists():
@@ -480,6 +659,7 @@ class GameProcess:
 
     def start(self, wait_s: float = 90.0) -> None:
         self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        (self.log_path.parent / "saves").mkdir(exist_ok=True)
         # Take a private copy of the binary first: see snapshot_binary().
         self._run_binary = self.snapshot_binary()
         # Clear any wedged instance still holding this port before trying to bind it.
@@ -495,7 +675,6 @@ class GameProcess:
             "--Game.SkipIntro=1",
             "--Config.Save=0",
             "--Config.Read=0",
-            "--Framework.AudioBackends=null",
             # Fixed RNG seed: GameState::startGame() otherwise reseeds from wall-clock.
             "--OpenApoc.NewFeature.SeedRng=0",
             # Explicit seed. 0 keeps the engine's old behaviour; anything else is used verbatim,
@@ -509,12 +688,27 @@ class GameProcess:
             # Belt and braces alongside the engine-side guard: a modal error dialog blocks the
             # main loop forever when there is no human to dismiss it.
             "--Logger.dialogLevel=0",
+            # A save directory per run: they all shared ./saves, so a stray load picked up some
+            # other run's game.
+            f"--Game.Save.Directory={self.log_path.parent / 'saves'}",
+            # Warnings and errors only: an Info line per vehicle route attempt and mission change
+            # is thousands of formatted strings a second in a busy city, for a log nobody reads.
+            "--Logger.FileLevel=2",
             # Frame limiting is honoured again now that the loop resynchronises after a hitch,
             # and ticks advance per frame -- so an automated run asks for the headroom outright
             # rather than relying on the limiter being broken.
-            "--Framework.TargetFPS=1000",
-        ] + PAUSE_NOTIFICATION_FLAGS + self.extra
-        self.logf = open(self.log_path, "w")
+            *sim_args(),
+            # Draw at most 30 frames a second unless a human is watching. Each present waits on
+            # the window server's vsync, and at 120 fps that wait capped the simulation at ~120
+            # steps/s; at 30 the same game ran 7x more steps for a third of the CPU per step.
+            f"--Framework.RenderFPS={render_fps()}",
+        ] + ([] if audio_enabled() else ["--Framework.AudioBackends=null"]) + screen_args() \
+            + PAUSE_NOTIFICATION_FLAGS + self.extra
+        # Append, never truncate: a runner that restarts after a crash used to reopen this with "w"
+        # and overwrite the only record of how the previous instance died.
+        self.logf = open(self.log_path, "a")
+        self.logf.write(f"\n===== launch {time.strftime('%Y-%m-%d %H:%M:%S')} port={self.port} =====\n")
+        self.logf.flush()
         # SDL3 makes window operations synchronous by default: Cocoa_SyncWindow pumps the Cocoa
         # event queue until the window server acknowledges the state change. On this machine that
         # acknowledgement stopped arriving after the engine died hard twice in a row, and every
@@ -601,10 +795,15 @@ class GameProcess:
 
 class Driver:
     def __init__(self, harness: Harness, forms_dir: Path, log: Path | None = None,
-                 shots: Path | None = None, verbose: bool = True):
+                 shots: Path | None = None, verbose: bool = True,
+                 battle_policy: dict | None = None, strategy: Strategy | None = None):
         self.h = harness
         self.lib = FormLibrary(forms_dir)
         self.verbose = verbose
+        self.battle_policy = dict(battle_policy or {})
+        # The campaign genome (tools/oa_strategy.py). The default Strategy() is today's constants,
+        # so a Driver built without one behaves exactly as it always did.
+        self.strategy = strategy or Strategy()
         self.shots = shots
         self.shot_n = 0
         self.events: list[str] = []
@@ -617,10 +816,21 @@ class Driver:
         # knowledge of where infiltration is -- there is no list to consult, the same as for a
         # player, who watches the UFOs and goes where the game says they landed.
         self.alerted_buildings: list[str] = []
+        # Of those, the ones whose aliens could spread into one of our bases (the alert's
+        # threatens_base): swept before anything else and never aged out of the queue.
+        self.base_threats: set[str] = set()
+        # craft id -> (building it is parked at, when it was first seen idle there)
+        self.stranded_since: dict[str, tuple[str, float]] = {}
+        # (building id, when) of a transport sent to land a raid squad; see send_raid_squad().
+        self.raid_en_route: tuple[str, float] | None = None
         # Stats from the most recent win_battle(), which stamps them on every return path.
         self.last_battle: dict = {}
         self.act_counts: dict[str, int] = {}
         self.act_reset_at = time.time()
+        # Craft kinds that crew_transport tried and failed to put a squad aboard, by consecutive
+        # failures. rank_transports sinks a kind that keeps failing, so a transport that cannot be
+        # loaded stops being chosen first every leg -- the run learns which craft actually work.
+        self.crew_failures: dict[str, int] = {}
 
     # Screens where Escape does NOT mean "back". CityView and BattleView both PUSH InGameOptions
     # on SDLK_ESCAPE (cityview.cpp:4156, battleview.cpp:3380), so pressing it there OPENS the
@@ -648,8 +858,8 @@ class Driver:
 
     def say(self, msg: str) -> None:
         self.events.append(msg)
-        if self.verbose:
-            print(msg, flush=True)
+        if self.verbose or watching():
+            print(" ".join(msg.splitlines()) if watching() else msg, flush=True)
 
     # -- screen awareness ------------------------------------------------
     def status(self) -> Status:
@@ -726,7 +936,7 @@ class Driver:
     def game_over(self) -> bool:
         """True once the campaign has reached a terminal state.
 
-        Losing the last base raises XComDefeated, which replaces the stage stack with the losing
+        Losing the last base raises GameLost, which replaces the stage stack with the losing
         cutscene and then the main menu. That is the campaign ending, not a failure of the run.
         """
         st = self.status()
@@ -765,49 +975,51 @@ class Driver:
             st = self.status()
         return st
 
-    def select_assignment_rows(self, st: Status) -> int:
-        """Select a squad and a craft in an alert/building screen's assignment list.
+    def select_armed_squad(self, st: Status, want: int = 6) -> int:
+        """Select soldiers who can fight in an alert or building screen; returns how many.
 
-        BUTTON_EXTERMINATE and BUTTON_RAID both refuse outright when getSelectedAgents() is empty
-        (alertscreen.cpp:73), so this is what actually launches a mission. The list is a
-        runtime-populated MultilistBox nested inside the AGENT_ASSIGNMENT graphic -- agents in the
-        left column, craft in the right -- so rows are addressed by measured offsets from that
-        rect rather than by control id. Offsets verified against a captured AlertScreen: first row
-        centre is 63px down, rows are 26px apart, agent names sit ~103px in and craft names
-        ~383px in. Clicking the icon gutter at the far left does not select.
+        BUTTON_EXTERMINATE refuses outright with nobody selected, and with the wrong people
+        selected it sends them to die. The two screens differ in who actually goes:
+
+        * AlertScreen sends each selected craft, and the investigation then takes EVERY soldier
+          aboard the craft at the building, selected or not (CityView's CommenceInvestigation).
+          So a craft is sent only if nobody aboard is unarmed; otherwise armed soldiers go on
+          foot.
+        * BuildingScreen starts the battle with exactly the selected soldiers, so selecting the
+          armed ones is enough.
+
+        This used to click the first six rows and the first craft by pixel offset, whoever they
+        were. Rows now come from the screen's own harness detail, which says where each is drawn
+        and whether its soldier carries a weapon.
         """
-        box = self.controls(st).get("AGENT_ASSIGNMENT")
-        if box is None or box.w <= 0:
-            return 0
-        ROW_H, FIRST_ROW = 26, 63
-        AGENT_DX, VEHICLE_DX = 103, 383
+        soldiers = [r for r in assignment_rows(st, "soldier_rows") if len(r) >= 7 and r[3] == 1]
+        armed = [r for r in soldiers if r[6] == 1]
 
-        def confirmed() -> int:
-            """How many agents the screen says are selected, or -1 where it does not report."""
-            detail = self.status().detail or ""
-            if "selected_agents=" not in detail:
-                return -1
-            try:
-                return int(detail.split("selected_agents=", 1)[1].split("_")[0].split()[0])
-            except (ValueError, IndexError):
-                return -1
+        def selected() -> int:
+            return detail_int(self.status().detail, "selected_agents") or 0
 
-        # Stop as soon as a squad is selected rather than firing every click blind. On screens
-        # that report the count -- BuildingScreen does -- this turns seven speculative clicks into
-        # however few actually land, which is both faster and stops the driver looking like it is
-        # fumbling around the assignment widget for something to drag.
-        picked = 0
-        for dx, rows in ((AGENT_DX, 6), (VEHICLE_DX, 1)):
-            for r in range(rows):
-                y = box.y + FIRST_ROW + r * ROW_H
-                if y >= box.y + box.h - 8:
+        def click_rows(rows) -> int:
+            count = selected()
+            for x, y, *_ in rows:
+                if count >= want:
                     break
-                self.h.click_xy(box.x + dx, y)
-                picked += 1
-                time.sleep(0.12)
-                if dx == AGENT_DX and confirmed() >= 4:
-                    break
-        return picked
+                self.h.click_xy(x, y)
+                time.sleep(0.1)
+                count = selected()
+            return count
+
+        if st.stage == "AlertScreen":
+            craft = [r for r in assignment_rows(st, "boarding")
+                     if len(r) >= 9 and r[4] == 1 and r[5] == 1 and r[7] > 0 and r[8] == 0]
+            if craft:
+                best = max(craft, key=lambda r: r[7])
+                self.h.click_xy(best[0], best[1])
+                time.sleep(0.15)
+                count = click_rows([r for r in armed if r[2] == 1 and r[5] == best[6]])
+                if count:
+                    return count
+            return click_rows([r for r in armed if r[2] == 0])
+        return click_rows(armed)
 
     def note_alert(self, st: Status) -> None:
         """Remember a building an alert has just named.
@@ -824,16 +1036,41 @@ class Driver:
             if sep in name:
                 name = name.split(sep)[0]
         name = name.rstrip("_")
-        if name and name not in ("none", "-") and name not in self.alerted_buildings:
+        if not name or name in ("none", "-"):
+            return
+        # Aliens beside one of our bases go first, ahead of every older report: a crew there can
+        # move into the base (Building::alienMovement) and expose it, and an exposed base is the
+        # one a subversion UFO comes to attack.
+        threat = detail_int(detail, "threatens_base") == 1
+        if threat:
+            self.base_threats.add(name)
+            if name in self.alerted_buildings:
+                self.alerted_buildings.remove(name)
+            self.alerted_buildings.insert(0, name)
+            self.say(f"  [alert] aliens reported in {name} BESIDE A BASE; sweeping it first")
+        elif name not in self.alerted_buildings:
             self.alerted_buildings.append(name)
-            # Keep the queue short. An address noted many alerts ago has almost certainly been
-            # cleared or its crew has moved on, and a queue that only grows holds the campaign at
-            # walking pace for ever.
-            del self.alerted_buildings[:-6]
             self.say(f"  [alert] aliens reported in {name}; noted for a sweep")
+        else:
+            return
+        # Keep the queue short. An address noted many alerts ago has almost certainly been
+        # cleared or its crew has moved on, and a queue that only grows holds the campaign at
+        # walking pace for ever. Threats to a base are never the ones dropped.
+        while len(self.alerted_buildings) > 6:
+            stale = next((n for n in self.alerted_buildings if n not in self.base_threats), None)
+            if stale is None:
+                break
+            self.alerted_buildings.remove(stale)
 
     def respond_to_event(self, st: Status) -> bool:
         """Engage with an interrupting screen. Returns True if we acted on it."""
+        if st.stage == "AlertScreen":
+            # Remember the incident, then answer it from this screen through RESPONSES below:
+            # armed soldiers only (select_armed_squad), or acknowledge if none is free. Quitting
+            # to raid from the target's BuildingScreen instead could not work -- that screen lists
+            # only soldiers already at the building -- and ended every incident in "No Agents
+            # Selected".
+            self.note_alert(st)
         if st.stage == "MessageBox":
             # A MessageBox is not always an acknowledgement. YesNoCancel boxes -- RecruitScreen's
             # "Confirm Orders" among them (recruitscreen.cpp:482-484) -- carry no BUTTON_OK and do
@@ -921,7 +1158,12 @@ class Driver:
                 self.say(f"  [event] {st.stage}: refused {ACT_ATTEMPT_LIMIT}x, backing off for "
                          f"{ACT_COOLDOWN_S:.0f}s")
         elif policy.get("select"):
-            selected = self.select_assignment_rows(st)
+            selected = self.select_armed_squad(st)
+            if not selected:
+                # Nobody who can fight is free: acknowledge rather than send unarmed soldiers or
+                # press EXTERMINATE into a "No Agents Selected" box.
+                kinds = ("ack",)
+                self.say(f"  [event] {st.stage}: no armed squad free; acknowledging")
 
         for kind in kinds:
             cid = policy.get(kind)
@@ -1003,7 +1245,7 @@ def snapshot(d: Driver, tag: str) -> dict[str, str]:
 
 def set_speed(d: Driver, level: int) -> None:
     """City clock speed via the always-on 0-5 hotkeys (cityview.cpp handleKeyDown)."""
-    d.h.key(str(level))
+    d.h.key(str(min(level, city_speed_cap())) if level > 0 else "0")
 
 
 TICKS_PER_DAY = 12441600
@@ -1072,11 +1314,12 @@ def advance(d: Driver, game_days: float, budget_s: float = 1800.0) -> dict:
             d.checks["stationed"] = d.checks.get("stationed", 0) + station_at_gates(d)
 
         turbo = d.h.gs("turbo")
+        cap = city_speed_cap()
         if turbo.get("can_turbo") == "1":
-            d.h.key("5")  # turbo: ~1681x faster, and canTurbo() gates it by itself
+            set_speed(d, cap)  # 5 is turbo: ~1681x faster, and canTurbo() gates it by itself
         else:
             blocked_s += 1.0
-            d.h.key("4")
+            set_speed(d, min(cap, 4))
             # Turbo is gated on there being no live hostiles; engage them rather than idling.
             if int(turbo.get("hostiles", "0")) > 0 and time.time() - last_intercept > 8:
                 last_intercept = time.time()
@@ -1099,42 +1342,6 @@ def advance(d: Driver, game_days: float, budget_s: float = 1800.0) -> dict:
             d.say(f"  [clock] {pct:5.1f}% day={t['day']} week={t['week']} {t['time']} turbo={turbo.get('can_turbo')}")
     d.say(f"  [clock] turbo blocked for ~{blocked_s:.0f}s of this leg")
     return d.h.gs("time")
-
-
-
-
-def click_list_row(d: Driver, list_id: str, row: int, st: Status, item_h: int = 20) -> bool:
-    """Listbox contents are runtime data, so address rows geometrically inside the resolved rect.
-
-    Only for lists whose row is clickable across its own width. Where the row is an inert
-    container and the callback sits on a nested child, use the engine's own addressing instead:
-
-        d.h.send(f"control {list_id} item {row} item 1 click")
-
-    which walks the child hierarchy by position with no pixel arithmetic at all
-    (forms/harness_actions.cpp:472-495; worked example in oa_skirmish.py's pick_map, :80-101).
-    MapSelector's LISTBOX_MAPS is the case that forced it: each row is a 488px Label plus a 22px
-    GraphicButton, and only that button calls Skirmish::setLocation (mapselector.cpp:53-144), so
-    a click landing anywhere in the label -- which is where x + min(40, w // 3) lands in a 510px
-    list -- does nothing at all.
-
-    Do not make this helper fall back to `control <list> item <row> click` to cover that case.
-    Control::click() returns true for any visible, enabled control whether or not anything is
-    listening (forms/control.cpp:1255-1269), so an inert row would report success while doing
-    nothing -- the silent no-op this driver keeps having to dig itself out of.
-
-    item_h stays the caller's business: oa_forms.py treats <item> as an attribute node and drops
-    it, so the engine's real row pitch (ItemSize + ItemSpacing, listbox.cpp:83) is not visible
-    here -- it is 25 for LISTBOX_MAPS, not the 20 assumed by default.
-    """
-    c = d.controls(st).get(list_id)
-    if c is None or c.w <= 0:
-        return False
-    y = c.y + row * item_h + item_h // 2
-    if y >= c.y + c.h:
-        return False
-    d.h.click_xy(c.x + min(40, c.w // 3), y)
-    return True
 
 
 def return_to_city(d: Driver, tries: int = 12) -> bool:
@@ -1177,7 +1384,23 @@ def return_to_city(d: Driver, tries: int = 12) -> bool:
             else:
                 d.h.key("Return")
         else:
-            for cid in ("BUTTON_QUIT", "BUTTON_OK"):
+            # BUTTON_QUIT means two different things depending on the screen. On BuildingScreen,
+            # BaseDefenseScreen, BribeScreen and the rest it is "leave this screen". On
+            # InGameOptions it is fw().stageQueueCommand({StageCmd::Command::QUIT})
+            # (ingameoptions.cpp:215) -- it exits the PROGRAM.
+            #
+            # This loop tried BUTTON_QUIT first, unconditionally. So any time it ran while the
+            # options menu was up, it shut the game down: cleanly, rc=0, no crash, no exception,
+            # at whatever arbitrary point the campaign had reached. That is the entire
+            # "ConnectionRefusedError [exited rc=0]" failure class -- five attempts across two
+            # runs, every one of them the harness quitting its own game and then reporting that
+            # the game had gone.
+            #
+            # It compounded with the Escape guard's own bug: Escape on CityView/BattleView OPENS
+            # InGameOptions, so the driver could open the options menu by accident and then press
+            # Quit on it.
+            quit_exits_game = stage in ("InGameOptions", "MainMenu")
+            for cid in (("BUTTON_OK",) if quit_exits_game else ("BUTTON_QUIT", "BUTTON_OK")):
                 try:
                     if d.h.send(f"control {cid}").startswith("OK"):
                         break
@@ -1203,9 +1426,8 @@ def _lab_skill_total(d: Driver) -> int:
     return total
 
 
-# The route to victory runs through particular research, in order: the advanced workshop unlocks
-# the Large lab that MANUFACTURE_DIMENSION_SHIFTER requires, the shifter is what lets a craft
-# cross into the alien dimension, and each RESEARCH_ALIEN_BUILDING_i opens the raid that unlocks
+# The large physics lab unlocks gate-capable craft research, and the large workshop builds one.
+# Each RESEARCH_ALIEN_BUILDING_i opens the raid that unlocks
 # the next. Picking whatever topic happens to sit in row 0 will eventually stumble into these,
 # but not before burning game-months on brainsucker launchers.
 # Ordered best-first. pick_topic_rows walks this and takes the first startable match, then falls
@@ -1228,7 +1450,7 @@ def _lab_skill_total(d: Driver) -> int:
 #
 # Verified against data/common_patch/gamestate/research.xml: all 95 ids exist, spelled exactly,
 # none hidden, none Engineering-type (an Engineering lab takes MANUFACTURE_* projects, a
-# different namespace this list cannot address), and no topic precedes one it depends on.
+# different namespace). The offered list enforces dependencies before priority is applied.
 PRIORITY_RESEARCH = [
     # -- 0. the critical path AllOutWar's guide names outright: "The goal here is to shoot down
     #       UFO type 3, and then let the games begin. One alien tech -> Advanced Quantum Lab ->
@@ -1241,6 +1463,18 @@ PRIORITY_RESEARCH = [
     "RESEARCH_ALIEN_ENERGY_SOURCE",
     "RESEARCH_ADVANCED_QUANTUM_PHYSICS_LAB",
     "RESEARCH_ADVANCED_BIOCHEMISTRY_LAB",
+    "RESEARCH_ADVANCED_WORKSHOP",  # Offered only after Dimension Probe is complete.
+
+    # -- gate craft: take the first available route through the dimension gates --
+    "RESEARCH_DIMENSION_PROBE",
+    "RESEARCH_UFO_TYPE_3",
+    "RESEARCH_BIO-TRANSPORT",
+    "RESEARCH_UFO_TYPE_5",
+    "RESEARCH_EXPLORER",
+    "RESEARCH_UFO_TYPE_6",
+    "RESEARCH_RETALIATOR",
+    "RESEARCH_UFO_TYPE_9",
+    "RESEARCH_ANNIHILATOR",
 
     # -- 1. cheap item-gated roots: fastest payback, and they open the rest of the tree --
     "RESEARCH_BIO-TRANSPORT_MODULE",
@@ -1308,12 +1542,12 @@ PRIORITY_RESEARCH = [
     "RESEARCH_ALIEN_BUILDING_1",
     "RESEARCH_ALIEN_BUILDING_2",
     "RESEARCH_ALIEN_BUILDING_3",
+    "RESEARCH_ALIEN_BUILDING_4",
     "RESEARCH_ALIEN_BUILDING_5",
     "RESEARCH_ALIEN_BUILDING_6",
     "RESEARCH_ALIEN_BUILDING_7",
     "RESEARCH_ALIEN_BUILDING_8",
     "RESEARCH_ALIEN_BUILDING_9",
-    "RESEARCH_ALIEN_BUILDING_4",
 
     # -- 4. heavy weapons, craft and UFO analysis: valuable, never blocking --
     "RESEARCH_MEDIUM_DISRUPTOR_BEAM",
@@ -1352,35 +1586,47 @@ PRIORITY_RESEARCH = [
 # length.
 PRIORITY_RESEARCH = list(dict.fromkeys(PRIORITY_RESEARCH))
 
+# Workshops only build an explicitly requested capability. Prefer the best unlocked gate craft;
+# once one exists (or is being built), leave other workshops idle instead of buying duplicates.
+PRIORITY_MANUFACTURE = [
+    "MANUFACTURE_ANNIHILATOR",
+    "MANUFACTURE_RETALIATOR",
+    "MANUFACTURE_EXPLORER",
+    "MANUFACTURE_BIO-TRANSPORT",
+]
 
-def pick_topic_row(d: Driver) -> int:
-    """Row index in ResearchSelect's LIST for the most valuable topic this lab can take.
 
-    gs research_options mirrors ResearchSelect's own filtering and ordering
-    (researchselect.cpp:222-240), so the index it reports is the index to select.
-    """
-    detail = d.h.gs("research_options").get("detail", "")
-    if not detail or detail == "-":
-        return -1
-    rows = []
-    for part in detail.split("|"):
-        try:
-            idx, rest = part.split("=", 1)
-            fields = rest.split(",")
-            topic = fields[0]
-            done = fields[1].endswith("1")
-            big = fields[2].endswith("1")
-        except (ValueError, IndexError):
-            continue
-        rows.append((int(idx), topic, done, big))
-    # A "too large" topic in a small lab is offered but refused with a message box, so skip it.
-    usable = [r for r in rows if not r[2] and not r[3]]
-    for want in PRIORITY_RESEARCH:
-        for idx, topic, _, _ in usable:
-            if topic == want:
-                d.say(f"  [research] targeting {topic} (row {idx})")
-                return idx
-    return usable[0][0] if usable else -1
+def driver_strategy(d: Driver) -> Strategy:
+    """Helpers also accept lightweight test/embedding drivers without an injected genome."""
+    strategy = getattr(d, "strategy", None)
+    return strategy if isinstance(strategy, Strategy) else Strategy()
+
+
+def research_priority(d: Driver) -> list:
+    """Reorder research only; engineering keeps the explicit gate-craft preflight."""
+    return reorder_research(PRIORITY_RESEARCH, driver_strategy(d)["research_order"])
+
+
+def gate_craft_project(d: Driver) -> str:
+    """Cheap read-only preflight for one gate craft at the currently selected base."""
+    if any(f.get("shifter") == "1" for _, f in craft_flags(d)):
+        return ""
+    labs = d.h.gs("research").get("labs_detail", "").split("|")
+    if any(topic in lab for lab in labs for topic in PRIORITY_MANUFACTURE):
+        return ""
+    if "FACILITYTYPE_ADVANCED_WORKSHOP:0" not in d.h.gs("facilities").get("base", ""):
+        return ""
+    funds = int(d.h.gs("funds").get("balance", "0") or 0)
+    priority = PRIORITY_MANUFACTURE
+    if driver_strategy(d)["gate_craft_order"] == "transport_first":
+        priority = list(reversed(priority))
+    for want in priority:
+        topic = d.h.gs(f"topic {want}")
+        if (topic.get("found") == "1" and topic.get("hidden") == "0"
+                and topic.get("deps_satisfied") == "1"
+                and funds >= int(topic.get("cost", "0") or 0)):
+            return want
+    return ""
 
 
 def pick_topic_rows(d: Driver) -> list[tuple[int, str]]:
@@ -1390,7 +1636,8 @@ def pick_topic_rows(d: Driver) -> list[tuple[int, str]]:
     which selects whatever happens to sit at that position -- including already-researched or
     too-large topics. Offering a real ordered candidate list keeps every attempt a considered one.
     """
-    detail = d.h.gs("research_options").get("detail", "")
+    opts = d.h.gs("research_options")
+    detail = opts.get("detail", "")
     if not detail or detail == "-":
         return []
     rows = []
@@ -1399,14 +1646,18 @@ def pick_topic_rows(d: Driver) -> list[tuple[int, str]]:
             idx, rest = part.split("=", 1)
             fields = rest.split(",")
             topic = fields[0]
-            done = fields[1].endswith("1")
-            big = fields[2].endswith("1")
+            flags = dict(f.split("=", 1) for f in fields[1:] if "=" in f)
+            done = flags.get("done") == "1"
+            big = flags.get("big") == "1"
         except (ValueError, IndexError):
             continue
-        if not done and not big:
+        if not done and not big and flags.get("running") != "1" and flags.get("affordable") != "0":
             rows.append((int(idx), topic))
+    if opts.get("type") == "engineering" or any(t.startswith("MANUFACTURE_") for _, t in rows):
+        want = gate_craft_project(d)
+        return [(idx, topic) for idx, topic in rows if topic == want]
     ranked = []
-    for want in PRIORITY_RESEARCH:
+    for want in research_priority(d):
         for idx, topic in rows:
             if topic == want and (idx, topic) not in ranked:
                 ranked.append((idx, topic))
@@ -1427,9 +1678,9 @@ def current_project(d: Driver) -> str:
     try:
         reply = d.h.send("control TEXT_CURRENT_PROJECT get")
     except (HarnessError, OSError):
-        return ""
+        return "unknown project"  # A failed observation must never authorize replacing work.
     if not reply.startswith("OK"):
-        return ""
+        return "unknown project"
     # The reply is "OK <CONTROL_ID> text=<value>", and the value has had its spaces replaced with
     # underscores so it survives the whitespace-delimited protocol. Taking everything after
     # "text=" is the only correct read: matching a leading prefix left the control id glued to
@@ -1437,11 +1688,90 @@ def current_project(d: Driver) -> str:
     # though it were busy -- the exact inverse of the bug this function exists to prevent.
     body = reply[2:].strip()
     marker = "text="
-    text = body.split(marker, 1)[1].strip() if marker in body else ""
+    if marker not in body:
+        return "unknown project"
+    text = body.split(marker, 1)[1].strip()
     text = text.replace("_", " ").strip()
     if text.lower() in ("", "-", "no project"):
         return ""
     return text
+
+
+def soldiers_at_building(d: Driver, building_id: str) -> int:
+    """Soldiers the building's own screen would list: inside it or aboard a craft parked there."""
+    try:
+        reply = d.h.gs(f"soldiers_at_building {building_id}")
+    except (HarnessError, OSError):
+        return -1
+    return int(reply.get("soldiers", "-1") or -1)
+
+
+def send_raid_squad(d: Driver, building_id: str, where: str) -> str:
+    """Fly a crewed transport to a building; the raid itself runs once the squad has landed.
+
+    A building's screen lists only the soldiers already at that building
+    (AgentAssignment::updateLocation), and EXTERMINATE there starts the battle with exactly
+    those. The alert screen is different -- it lists every soldier and sends them -- which is why
+    dispatching from it worked while raids opened from the city met an empty list: about 3,200
+    "No Agents Selected" refusals across sixteen campaigns, every raid of the run.
+    """
+    pending = d.raid_en_route
+    if pending and pending[0] == building_id and time.time() - pending[1] < 240.0:
+        return "en-route"
+    # The squad-size gate (min_squad) is applied to fit soldiers before an incident is taken
+    # on; the garrison policy then decides how many board, so take the best-crewed transport.
+    city = d.h.gs("alien_buildings").get("current_city", "CITYMAP_HUMAN")
+    # Only armed soldiers are sent in once it lands (select_armed_squad), so carry the most of
+    # them. An older binary without fighters= falls back to the crew count.
+    def fighters(f: dict) -> int:
+        return int(f.get("fighters", f.get("crew", "0")) or 0)
+    fleet = [(idx, f) for idx, f in craft_flags(d)
+             if f.get("flying") == "1" and fighters(f) > 0
+             and f.get("transit", "0") == "0" and f.get("portal", "0") == "0"
+             and f.get("city", city) == city]
+    if not fleet:
+        return "no-armed-transport"
+    idx, flags = max(fleet, key=lambda c: fighters(c[1]))
+    if not select_craft(d, flags.get("id", str(idx))):
+        return "transport-not-selectable"
+    info = d.h.gs(f"centre_on_building {building_id}")
+    try:
+        bx, by = (int(v) for v in info.get("at", "").split(",")[:2])
+    except ValueError:
+        return "bad-coords"
+    # [Shift]+[Alt]+right-click a building orders the selected craft there
+    # (CityView::handleClickedBuilding); a plain right-click would open its screen instead.
+    d.h.send("keydown Left Shift")
+    d.h.send("keydown Left Alt")
+    try:
+        d.h.click_xy(bx, by, button="right")
+    finally:
+        d.h.send("keyup Left Alt")
+        d.h.send("keyup Left Shift")
+    d.raid_en_route = (building_id, time.time())
+    d.say(f"  [raid] flying {fighters(flags)} armed soldier(s) to {where} to clear it")
+    return "en-route"
+
+
+def detail_int(detail: str | None, field: str) -> int | None:
+    """An integer field of a stage's harness detail, or None.
+
+    The harness sends the detail with every space turned into "_" (harness.cpp), so a field
+    runs straight into the next one: "crew=2_selected_agents=3_boarding=0". Splitting on
+    whitespace there returned "3_boarding=0", which never parsed -- so once BuildingScreen grew
+    fields after selected_agents, every raid read "unknown", skipped its selection check, and
+    pressed EXTERMINATE with nobody selected: about 3,200 "No Agents Selected" refusals across
+    sixteen campaigns.
+    """
+    # Field names are lower-case snake_case and values are numbers or upper-case ids, so a field
+    # starts at the beginning, after whitespace, or after an "_" that does not follow a lower-case
+    # letter -- which keeps "agents" from matching inside "selected_agents".
+    m = re.search(rf"(?:^|(?<=\s)|(?<=[^a-z]_)){re.escape(field)}=(-?\d+)", detail or "")
+    return int(m.group(1)) if m else None
+
+
+# A raid is not started against more than this many aliens per armed soldier available.
+RAID_MAX_ODDS = 3
 
 
 def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
@@ -1473,14 +1803,30 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
     # driver remembers those alerts (Driver.alerted_buildings, filled from AlertScreen's own
     # report) and revisits them, which is the same information a human would be working from.
     target = None
-    while d.alerted_buildings:
-        name = d.alerted_buildings[0]
+    outmatched = False
+    # Do not feed a squad to a crew it cannot beat. Two soldiers sent against fifteen aliens were
+    # wiped out, the replacements were unarmed, and the next alert -- beside the base -- went
+    # unanswered: four base defences followed. Losing the raid leaves the aliens where they were
+    # (battle.cpp puts the survivors back in the building), so a hopeless raid buys nothing.
+    armed = int(d.h.gs("agents").get("armed", "0") or 0)
+    for name in list(d.alerted_buildings):
         probe = d.h.gs(f"centre_on_building {name}")
-        if probe.get("centred") == "1" and int(probe.get("crew", "0") or 0) > 0:
-            target, info = name, probe
-            break
-        # Either it is gone or the aliens have moved on; stop tracking it.
-        d.alerted_buildings.pop(0)
+        crew = int(probe.get("crew", "0") or 0) if probe.get("centred") == "1" else 0
+        if crew <= 0:
+            # Either it is gone or the aliens have moved on; stop tracking it.
+            d.alerted_buildings.remove(name)
+            d.base_threats.discard(name)
+            continue
+        if crew > max(1, armed) * RAID_MAX_ODDS:
+            d.say(f"  [raid] {name}: {crew} aliens against {armed} armed - too many; skipping for "
+                  f"now")
+            outmatched = True
+            continue
+        target, info = name, probe
+        break
+    if not target and outmatched:
+        # The message log would only point back at one of the crews just judged too strong.
+        return "outmatched"
     if not target:
         # Nothing pending from an alert we happened to be present for. Fall back to the player's
         # own message log, which is the same record the city view shows and lets you click to
@@ -1491,6 +1837,9 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
         if info.get("centred") != "1":
             return "nothing-reported"
         d.say(f"  [raid] from the message log: {info.get('text', '?')[:60]}")
+    prepare_loadouts(d, "alien_building")
+    # Buying/refitting visits base screens. Re-observe the target's screen coordinates.
+    info = d.h.gs(f"centre_on_building {target}") if target else d.h.gs("centre_on_message")
     at = info.get("at", "")
     try:
         bx, by = (int(v) for v in at.split(",")[:2])
@@ -1500,28 +1849,64 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
     # absent on that path -- printing them as "None" made a working raid look broken.
     where = info.get("building") or info.get("text", "a reported sighting")[:40]
     crew_here = info.get("crew")
+    # Which of the two coordinate sources produced this. A failure from the alert path and a
+    # failure from the message-log path have different causes and the record must separate them.
+    source = "alert" if target else "message-log"
     d.say(f"  [raid] clearing {where}"
           + (f" ({crew_here} aliens)" if crew_here else ""))
+    building_id = info.get("building")
+    if building_id and soldiers_at_building(d, building_id) == 0:
+        return send_raid_squad(d, building_id, where)
+    d.raid_en_route = None
 
-    d.h.ok(f"click {bx} {by} right")
-    time.sleep(1.0)
-    if d.status().stage != "BuildingScreen":
-        return_to_city(d)
-        return f"no-building-screen ({d.status().stage})"
+    # A raid that never opens BuildingScreen is the worst failure this driver has, because from
+    # outside it is indistinguishable from a quiet map: attempt 1 of the 301 arena run recorded
+    # "no-building-screen (CityView)" and the mission was simply never offered.
+    #
+    # This does NOT claim to fix that. Why the right-click missed is not established -- one
+    # candidate is that centre_on_building returns the screen point of the building's mid-tile at
+    # z=2 (cityview.cpp:2371), which need not be where the building is DRAWN, the same class of
+    # error already fixed in the battle view -- and a fixed one-second sleep could equally have
+    # been the whole story. So: poll instead of sleeping, try once more from freshly-centred
+    # coordinates, and record which source the coordinates came from. That turns a silent miss
+    # into a diagnosable one, and costs one extra click when the first genuinely missed.
+    def open_building_screen() -> bool:
+        d.h.ok(f"click {bx} {by} right")
+        deadline = time.time() + 3.0
+        while time.time() < deadline and d.status().stage == "CityView":
+            time.sleep(0.2)
+        return d.status().stage == "BuildingScreen"
 
-    # Select, then CHECK. select_assignment_rows counts the clicks it issued, not the agents it
-    # actually selected, so it reported success even when every click missed -- which is how every
-    # raid "succeeded" straight into a "No Agents Selected" box. BuildingScreen now reports the
-    # real count, so try the measured offsets and, if nothing took, sweep the row for the column
-    # that does. Those offsets were measured on AlertScreen and this is a different screen.
+    if not open_building_screen():
+        # Read the stage ONCE, and BEFORE return_to_city. Both this function and its predecessor
+        # built the label from a d.status() call placed after the recovery, so every report came
+        # back saying "CityView" -- the stage we had just navigated back to, never the screen that
+        # actually answered the click. The label existed to name that screen and was destroying
+        # the only copy of it.
+        landed_on = d.status().stage
+        # Retry only from CityView. Any other screen means the click DID land and was answered --
+        # a "No Entrance" box, say -- and clicking again would hammer a modal.
+        if landed_on != "CityView":
+            return_to_city(d)
+            return f"no-building-screen ({landed_on}, via {source})"
+        again = d.h.gs(f"centre_on_building {target}") if target else d.h.gs("centre_on_message")
+        retried = False
+        if again.get("centred") == "1":
+            try:
+                bx, by = (int(v) for v in again.get("at", "").split(",")[:2])
+            except ValueError:
+                pass
+            else:
+                retried = open_building_screen()
+        if not retried:
+            landed_on = d.status().stage
+            return_to_city(d)
+            return f"no-building-screen ({landed_on}, via {source}, retry failed)"
+
+    # Select, then CHECK: BuildingScreen reports how many agents are really selected.
     def selected_count() -> int:
-        detail = d.status().detail or ""
-        if "selected_agents=" not in detail:
-            return -1
-        try:
-            return int(detail.split("selected_agents=", 1)[1].split()[0].rstrip("_"))
-        except (ValueError, IndexError):
-            return -1
+        value = detail_int(d.status().detail, "selected_agents")
+        return -1 if value is None else value
 
     # Do not search a building that has no aliens in it. BuildingScreen reports the crew it can
     # see, and searching an empty building costs the owner -5-difficulty relation every time
@@ -1539,33 +1924,13 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
             return_to_city(d)
             return "already-clear"
 
-    # AGENT_LIST is the addressable agent list. Read from the live screen rather than guessed at:
-    # AGENT_SELECT_BOX holds a single Control per base ("Base_1"), and the agents sit in an
-    # AGENT_LIST inside it -- which is why both the AlertScreen pixel offsets and the nested
-    # item-addressing on AGENT_SELECT_BOX selected nobody here.
-    # Use the proven path FIRST. select_assignment_rows drives the same AgentAssignment component
-    # that AlertScreen uses, and there it has dispatched 239 squads with zero refusals -- it works.
-    # The mistake was adding another sweep in front of it: clicking a row TOGGLES its selection
-    # (agentassignment.cpp:92-138), so a second pass over the same rows deselected everything the
-    # first had just selected, and the raid reported no-agents-selectable while the mechanism was
-    # working perfectly.
-    d.select_assignment_rows(d.status())
+    # Only soldiers who can fight, picked by the rows the screen resolves (select_armed_squad).
+    # The old pixel-offset clicks and the row sweep behind them took whoever was listed, armed
+    # or not, and a building raid starts its battle with exactly the selected soldiers.
+    d.select_armed_squad(d.status(), want=MAX_SQUAD)
     time.sleep(0.3)
     if selected_count() > 0:
-        d.say(f"  [raid] {selected_count()} agent(s) selected")
-    if selected_count() == 0:
-        box = d.controls(d.status()).get("AGENT_ASSIGNMENT")
-        if box and box.w > 0:
-            for dx in (60, 80, 130, 160, 200, 240):
-                for r in range(6):
-                    y = box.y + 63 + r * 26
-                    if y >= box.y + box.h - 8:
-                        break
-                    d.h.click_xy(box.x + dx, y)
-                    time.sleep(0.08)
-                if selected_count() > 0:
-                    d.say(f"  [raid] agent rows select at x+{dx}, not the AlertScreen offset")
-                    break
+        d.say(f"  [raid] {selected_count()} armed soldier(s) selected")
     if selected_count() == 0:
         # Say what the state was, rather than leaving the cause a guess. A building raid needs a
         # craft free to carry the squad, so the likely reason is transport rather than the click
@@ -1573,10 +1938,11 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
         try:
             ic = d.h.gs("interceptors")
             ag = d.h.gs("agents")
-            free = sum(1 for part in (ic.get("detail", "") or "").split("|")
-                       if "flying=1" in part and "crew=0" in part)
-            d.say(f"  [raid] nobody selectable: {ag.get('soldiers_fit')} fit soldier(s), "
-                  f"{ic.get('craft')} craft, {free} of them empty and flying")
+            free = sum(1 for _, _, flags in parse_craft_flags(ic.get("detail", ""))
+                       if flags.get("flying") == "1" and flags.get("crew") == "0")
+            d.say(f"  [raid] no armed soldier here to send: {ag.get('soldiers_fit')} fit, "
+                  f"{ag.get('armed')} armed, {ic.get('craft')} craft, {free} of them empty "
+                  f"and flying")
         except (HarnessError, OSError):
             pass
         return_to_city(d)
@@ -1612,7 +1978,7 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
 def raid_alien_building(d: Driver) -> str:
     """Raid the next alien building. Returns the battle outcome, or why it could not start.
 
-    This is the win condition: Battle::exitBattle fires AliensDefeated only for the alien building
+    This is the win condition: Battle::exitBattle fires GameWon only for the alien building
     carrying victory=true, and each earlier raid force-completes the research that unlocks the
     next. Only works from inside CITYMAP_ALIEN, and only for a building whose accessTopic is
     researched -- BuildingScreen refuses with "No Entrance" otherwise
@@ -1625,12 +1991,41 @@ def raid_alien_building(d: Driver) -> str:
     if where.get("current_city") != "CITYMAP_ALIEN":
         return "not-in-alien-dimension"
 
+    if not select_gate_craft(d, "CITYMAP_ALIEN"):
+        return "no-gate-squad"
+    if not prepare_loadouts(d, "alien_dimension", vehicle="selected")["ready"]:
+        return "loadout-not-verified"
+    if not select_gate_craft(d, "CITYMAP_ALIEN"):
+        return "no-gate-squad"
+
     target = d.h.gs("centre_on_raidable")
     if target.get("centred") != "1":
         return "nothing-raidable"
     d.say(f"  [raid] target {target.get('building')} (victory={target.get('victory')})")
     time.sleep(0.5)
     bx, by = (int(v) for v in target["at"].split(",")[:2])
+    if d.h.gs("selected").get("building") != target.get("building"):
+        if not d.click_id("BUTTON_GOTO_BUILDING", d.status()):
+            return "no-goto-building-button"
+        d.h.ok(f"click {bx} {by}")
+        d.say(f"  [raid] squad flying to {target.get('building')}")
+        deadline = time.time() + 120.0
+        while time.time() < deadline:
+            st = d.status()
+            if st.stage != "CityView":
+                return "arrival-interrupted"
+            if d.h.gs("selected").get("building") == target.get("building"):
+                break
+            set_speed(d, 4)
+            set_speed(d, 5)
+            time.sleep(0.5)
+        else:
+            return "squad-still-travelling"
+        d.say(f"  [raid] squad arrived at {target.get('building')}")
+        target = d.h.gs("centre_on_raidable")
+        if target.get("centred") != "1":
+            return "nothing-raidable"
+        bx, by = (int(v) for v in target["at"].split(",")[:2])
     d.h.ok(f"click {bx} {by} right")
     time.sleep(1.2)
 
@@ -1640,8 +2035,15 @@ def raid_alien_building(d: Driver) -> str:
         return_to_city(d)
         return "no-building-screen"
 
-    picked = d.select_assignment_rows(st)
-    if not picked:
+    craft = [r for r in assignment_rows(st, "boarding") if len(r) >= 6 and r[2] == 1 and r[4] == 1]
+    if not craft:
+        return_to_city(d)
+        return "no-gate-craft-at-building"
+    d.h.click_xy(*craft[0][:2])  # Selecting a craft selects its actual passenger list.
+    time.sleep(0.2)
+    detail = d.status().detail or ""
+    selected = detail.split("selected_agents=", 1)[-1].split("_", 1)[0].split()[0]
+    if not selected.isdigit() or int(selected) == 0:
         return_to_city(d)
         return "no-agents-selectable"
     d.click_id("BUTTON_RAID", d.status())
@@ -1689,34 +2091,10 @@ def station_at_gates(d: Driver) -> int:
         return 0
 
     fighters = []
-    for part in d.h.gs("interceptors").get("detail", "").split("|"):
-        bits = part.split(":")
-        if len(bits) < 3 or not bits[0].isdigit():
+    for idx, flags in craft_flags(d):
+        if flags.get("armed") != "1" or flags.get("flying") != "1":
             continue
-        flags = bits[-1]
-        # Two earlier filters were wrong, both provable from the fleet the game actually starts
-        # you with:
-        #   0:Valkyrie_Interceptor_1 flying=1,armed=1,crew=0,pax=12
-        #   1:Stormdog_1             flying=0,armed=1,crew=0,pax=4
-        #   2:Phoenix_Hovercar_1     flying=1,armed=1,crew=0,pax=4
-        #   3:Phoenix_Hovercar_2     flying=1,armed=1,crew=0,pax=4
-        #   4:Wolfhound_APC_1        flying=0,armed=1,crew=0,pax=14
-        # crew=0 sent the APC and the Stormdog to hold a gate -- crew is who is aboard RIGHT NOW,
-        # so an empty transport looks identical to a fighter. pax=0 then stationed NOTHING,
-        # because no craft in this game has zero capacity: every one of them carries someone.
-        # flying=1 is a TYPE check (VehicleType::Type::Flying), not "currently airborne", so it
-        # drops road vehicles without dropping craft parked in the hangar -- and a hangar queen
-        # is exactly what should be holding a gate.
-        if "armed=1" not in flags or "flying=1" not in flags:
-            continue
-        pax = 0
-        for f in flags.split(","):
-            if f.startswith("pax="):
-                try:
-                    pax = int(f[4:])
-                except ValueError:
-                    pax = 0
-        fighters.append((pax, int(bits[0])))
+        fighters.append((int(flags.get("pax", "0") or 0), idx))
     if not fighters:
         return 0
 
@@ -1761,42 +2139,129 @@ def station_at_gates(d: Driver) -> int:
     return sent
 
 
-def goto_portal(d: Driver) -> bool:
-    """Send a dimension-shifter-equipped craft through a portal into the alien city.
-
-    Crossing is the gate on the entire endgame: the ten alien buildings, and the one carrying
-    victory, exist only in CITYMAP_ALIEN. VehicleMission::GotoPortal checks
-    Vehicle::hasDimensionShifter() on arrival -- without one the craft is stranded or crashes
-    outright -- so this refuses to send a craft that cannot make the trip rather than throwing
-    one away.
-
-    The order is a right-click on a portal doodad with the craft selected; portals live in
-    City::portals and have no UI handle, hence centre_on_portal.
-    """
-    st = d.status()
-    if st.stage != "CityView":
-        return False
-
-    shifters = []
-    for part in d.h.gs("interceptors").get("detail", "").split("|"):
+def parse_craft_flags(detail: str) -> list[tuple[int, str, dict[str, str]]]:
+    """Parse the shared fleet wire format, retaining every string and numeric field."""
+    result = []
+    for part in (detail or "").split("|"):
         bits = part.split(":")
         if len(bits) < 3 or not bits[0].isdigit():
             continue
-        if "shifter=1" in bits[-1]:
-            shifters.append(int(bits[0]))
-    if not shifters:
-        d.say("  [portal] no craft carries a dimension shifter; cannot cross")
-        return False
+        flags = dict(f.split("=", 1) for f in bits[-1].split(",") if "=" in f)
+        result.append((int(bits[0]), ":".join(bits[1:-1]), flags))
+    return result
 
-    if not d.click_id("BUTTON_TAB_2", st):
+
+def craft_flags(d: Driver) -> list[tuple[int, dict[str, str]]]:
+    """Owned craft in state order, retaining every gs interceptors field."""
+    return [(idx, flags) for idx, _, flags in
+            parse_craft_flags(d.h.gs("interceptors").get("detail", ""))]
+
+
+def select_craft(d: Driver, craft_id: str) -> bool:
+    """Select one owned craft through CityView's vehicle tab list, scrolling it into view."""
+    if not d.click_id("BUTTON_TAB_2", d.status()):
         return False
     time.sleep(0.35)
-    lst = d.controls(d.status()).get("OWNED_VEHICLE_LIST")
-    if lst is None or lst.w <= 0:
+    # The city's craft icons listen to MouseDown, not ListBoxChangeSelected. Use their resolved
+    # positions and scroll the list when necessary; CONTROL set would select only the widget.
+    def position():
+        for part in d.h.gs("owned_craft_rows").get("detail", "").split("|"):
+            index, _, values = part.partition("=")
+            if index == craft_id:
+                return tuple(int(v) for v in values.split(","))
+        return ()
+    at = position()
+    if len(at) != 3:
         return False
-    d.h.click_xy(lst.x + 16 + shifters[0] * 36, lst.y + lst.h // 2)
+    if at[2] == 0:
+        viewport = d.live_rect("OWNED_VEHICLE_LIST")
+        reply = d.h.send("control OWNED_VEHICLE_LIST_SCROLL get")
+        scroll = dict(p.split("=", 1) for p in reply.split() if "=" in p)
+        if not viewport or "max" not in scroll:
+            return False
+        value = int(scroll.get("value", "0")) + at[0] - (viewport["x"] + viewport["w"] // 2)
+        value = max(int(scroll.get("min", "0")), min(int(scroll["max"]), value))
+        d.h.send(f"control OWNED_VEHICLE_LIST_SCROLL set {value}")
+        time.sleep(0.25)
+        at = position()
+    if len(at) != 3 or at[2] != 1:
+        return False
+    # Right-click removes this craft from any existing group. The following left-click then
+    # replaces the selection with it alone, so ordinary interceptors never receive the gate order.
+    d.h.click_xy(*at[:2], button="right")
+    time.sleep(0.15)
+    d.h.click_xy(*at[:2])
     time.sleep(0.3)
+    return True
 
+
+def select_gate_craft(d: Driver, city: str, require_crew: bool = True) -> bool:
+    """Select a gate-capable transport with soldiers in this city, through its UI list."""
+    minimum = driver_strategy(d)["cross_min_crew"] if city == "CITYMAP_HUMAN" else 1
+    candidates = [(idx, f) for idx, f in craft_flags(d)
+                  if f.get("shifter") == "1" and f.get("flying") == "1"
+                  and (not require_crew or int(f.get("crew", "0")) >= minimum)
+                  and f.get("city", city) == city
+                  and f.get("transit", "0") == "0"]
+    if not candidates:
+        d.say(f"  [portal] no crewed gate-capable craft ready in {city}")
+        return False
+    idx, flags = candidates[0]
+    if not select_craft(d, flags.get("id", str(idx))):
+        return False
+    selected = d.h.gs("selected")
+    return (selected.get("selected") == "1" and
+            (not require_crew or int(selected.get("with_soldier", "0") or 0) > 0))
+
+
+def wait_for_dimension(d: Driver, city: str, budget_s: float = 120.0) -> bool:
+    """Keep the clock running until the normal dimension-view switch actually happens."""
+    deadline = time.time() + budget_s
+    while time.time() < deadline:
+        st = d.status()
+        if st.stage == "CityView":
+            if d.h.gs("alien_buildings").get("current_city") == city:
+                d.say(f"  [portal] arrived in {city}")
+                return True
+            set_speed(d, 4)
+            set_speed(d, 5)
+        elif st.stage in ("BattleBriefing", "BattlePreStart", "BattleView", "BaseDefenseScreen",
+                          "VideoScreen", "MainMenu"):
+            return False  # Victory.run handles the mission/ending before resuming the crossing.
+        elif not d.dismiss_modal(st):
+            return False
+        time.sleep(0.5)
+    d.say(f"  [portal] arrival pending: waiting for city view {city}")
+    return False
+
+
+def goto_portal(d: Driver, destination: str = "CITYMAP_ALIEN") -> bool:
+    """Order the crewed gate craft across, then observe the normal day-rollover view switch."""
+    d.loadout_blocked = False
+    if d.status().stage != "CityView":
+        return False
+    current = d.h.gs("alien_buildings").get("current_city", "CITYMAP_HUMAN")
+    if current == destination:
+        return True
+    fleet = craft_flags(d)
+    require_crew = destination == "CITYMAP_ALIEN"
+    # A prior order can already have moved the craft while the view waits for midnight.
+    if any(f.get("shifter") == "1" and (not require_crew or int(f.get("crew", "0")) > 0)
+           and (f.get("city") == destination or f.get("transit") == "1"
+                or f.get("portal") == "1") for _, f in fleet):
+        return wait_for_dimension(d, destination)
+    if not select_gate_craft(d, current, require_crew=require_crew):
+        return False
+    if require_crew:
+        prepared = prepare_loadouts(d, "alien_dimension", vehicle="selected")
+        if not prepared["ready"]:
+            d.loadout_blocked = True
+            d.say("  [loadout-deferred] alien-dimension departure held for a verified role kit; "
+                  "research, procure or wait for delivery at home")
+            return False
+        # The refit's base screens may have changed the selected vehicle.
+        if not select_gate_craft(d, current, require_crew=True):
+            return False
     info = d.h.gs("centre_on_portal")
     if info.get("centred") != "1":
         d.say("  [portal] no portal found in this city")
@@ -1804,24 +2269,15 @@ def goto_portal(d: Driver) -> bool:
     time.sleep(0.5)
     px, py = (int(v) for v in info["at"].split(",")[:2])
     d.h.ok(f"click {px} {py} right")
-
-    mission = "none"
-    for _ in range(6):
-        time.sleep(0.8)
-        mission = d.h.gs("selected").get("mission", "none")
-        if "ortal" in mission:
-            d.say(f"  [portal] craft ordered through the gate ({mission})")
-            return True
-        if "TakeOff" not in mission and mission != "none":
-            break
-    d.say(f"  [portal] order not accepted (mission={mission})")
-    return False
+    label = "crewed gate craft" if require_crew else "gate craft"
+    d.say(f"  [portal] {label} ordered toward {destination}; waiting for city view")
+    return wait_for_dimension(d, destination)
 
 
 def build_second_base(d: Driver) -> str:
     """Buy a second base. Returns "bought", or why it could not.
 
-    This is the single most valuable insurance a campaign can buy. XComDefeated is raised on
+    This is the single most valuable insurance a campaign can buy. GameLost is raised on
     exactly one condition -- state.player_bases.empty() (base.cpp:150-159) -- so with two bases,
     losing one to a botched base defence no longer ends the game. Funding termination is a
     separate and much milder thing: weeklyPlayerUpdate merely sets income to zero
@@ -1878,8 +2334,7 @@ def build_second_base(d: Driver) -> str:
 def build_facility(d: Driver, want: str = "FACILITYTYPE_ADVANCED_WORKSHOP") -> bool:
     """Construct a base facility. Returns True when one is actually placed.
 
-    MANUFACTURE_DIMENSION_SHIFTER needs a Large workshop and the starting base has only a small
-    one, so this is a hard gate on reaching the alien dimension at all.
+    Gate craft need a Large physics lab for research and a Large workshop for manufacture.
 
     Placement cannot be driven by name. BaseScreen keys entirely off raw mouse events against the
     control under the cursor (basescreen.cpp:259-417): hovering a row in LISTBOX_FACILITIES sets
@@ -1895,6 +2350,12 @@ def build_facility(d: Driver, want: str = "FACILITYTYPE_ADVANCED_WORKSHOP") -> b
     if st.stage != "CityView":
         return False
     info = d.h.gs("facilities")
+    if any(part.split(":")[0] == want for part in info.get("base", "").split(",")):
+        return False  # Includes construction in progress; never buy the same facility twice.
+    costs = dict(part.split("=", 1) for part in info.get("costs", "").split("|") if "=" in part)
+    if want not in costs or int(d.h.gs("funds").get("balance", "0") or 0) < int(costs[want]):
+        d.say(f"  [build] waiting for funds to build {want}")
+        return False
     offer = info.get("offer", "")
     if want not in offer:
         d.say(f"  [build] {want} is not offered yet (research gates it)")
@@ -1972,21 +2433,21 @@ def build_facility(d: Driver, want: str = "FACILITYTYPE_ADVANCED_WORKSHOP") -> b
     return False
 
 
-def manufacture(d: Driver, want: str = "MANUFACTURE_DIMENSION_SHIFTER", qty: int = 1) -> bool:
+def manufacture(d: Driver, want: str = "MANUFACTURE_BIO-TRANSPORT", qty: int = 1) -> bool:
     """Start a manufacturing project in a workshop. Returns True when it actually takes.
 
-    VEQUIPMENTTYPE_DIMENSION_SHIFTER is the only player-obtainable way into the alien dimension,
-    so this is the gate the whole endgame sits behind. It is an Engineering project needing a
-    *Large* workshop -- the starting base has only a small one, which is why
-    FACILITYTYPE_ADVANCED_WORKSHOP has to be researched and built first.
+    Bio-Trans and its successors can enter dimension gates without a shifter component. Keep
+    existing projects intact, including a copy of the requested craft running in another lab.
 
     Manufacturing reuses the research screen and ResearchSelect, but Lab::setResearch branches on
     lab type: an Engineering lab is charged the project cost immediately. required_lab_size is
     *not* used to filter the offered list, so a Large-only project appears in a small workshop's
     list too and is refused with a message box when picked -- gs research_options flags that as
-    big=1, and pick_topic_row already skips those.
+    big=1, and pick_topic_rows already skips those.
     """
-    before = d.h.gs("stores").get("vehicle_top", "-")
+    if any(want in lab for lab in d.h.gs("research").get("labs_detail", "").split("|")):
+        d.say(f"  [manufacture] {want} already in progress; leaving it")
+        return False
     st = d.status()
     if st.stage != "CityView":
         return False
@@ -2016,17 +2477,27 @@ def manufacture(d: Driver, want: str = "MANUFACTURE_DIMENSION_SHIFTER", qty: int
                 break
             time.sleep(0.3)
             opts = d.h.gs("research_options")
-            if "engineering" not in opts.get("lab", "").lower() and "MANUFACTURE" not in opts.get(
+            if opts.get("type") != "engineering" and "MANUFACTURE" not in opts.get(
                 "detail", ""
             ):
+                continue
+            # The engine reports the exact topic id; the label is a fallback for older builds.
+            project = opts.get("current")
+            if project is None:
+                project = current_project(d) or "-"
+            if project != "-":
+                d.say(f"  [manufacture] lab {list_id}[{slot}] already on {project}; leaving it")
                 continue
             row = -1
             for part in opts.get("detail", "").split("|"):
                 idx, _, rest = part.partition("=")
                 fields = rest.split(",")
-                if fields and fields[0] == want and not fields[1].endswith("1"):
-                    if len(fields) > 2 and fields[2].endswith("1"):
+                flags = dict(f.split("=", 1) for f in fields[1:] if "=" in f)
+                if fields and fields[0] == want and flags.get("done") != "1":
+                    if flags.get("big") == "1":
                         d.say(f"  [manufacture] {want} needs a larger lab than this one")
+                        continue
+                    if flags.get("running") == "1" or flags.get("affordable") == "0":
                         continue
                     row = int(idx)
                     break
@@ -2050,7 +2521,10 @@ def manufacture(d: Driver, want: str = "MANUFACTURE_DIMENSION_SHIFTER", qty: int
                 d.h.key("Return")
                 time.sleep(0.5)
                 continue
-            # Quantity only becomes meaningful once a project is committed.
+            if d.h.gs("research_options").get("current") != want:
+                continue  # A click or a refused selection is not a manufacturing receipt.
+            # Quantity only becomes meaningful once a project is committed. New projects default
+            # to ONE in Lab::setResearch, so a missing slider cannot create an unbounded order.
             try:
                 d.h.control("MANUFACTURE_QUANTITY_SLIDER", "set", str(qty))
             except HarnessError:
@@ -2072,7 +2546,6 @@ def manufacture(d: Driver, want: str = "MANUFACTURE_DIMENSION_SHIFTER", qty: int
             d.escape_key()
         time.sleep(0.5)
 
-    after = d.h.gs("stores").get("vehicle_top", "-")
     if not started:
         d.say(f"  [manufacture] could not start {want} (needs a Large workshop?)")
     return started
@@ -2148,7 +2621,8 @@ def assign_research(d: Driver) -> bool:
     # to the top stage alone (framework.cpp:608). An event that fires while the driver is in here
     # is lost for good -- and researchCompleted is the one score bucket that can never go
     # negative, so every one of those is pure forfeited score.
-    if _lab_skill_total(d) < 800:
+    if _lab_skill_total(d) < 800 or any(":built:" in lab and ":staff=0:" in lab
+                                       for lab in before.get("labs_detail", "").split("|")):
         staff_labs(d)
 
     # Fill every lab, verifying against the engine after each attempt.
@@ -2195,7 +2669,12 @@ def assign_research(d: Driver) -> bool:
             # when a busy lab is overwritten, the success check never fired and the loop did it
             # again, up to eight times per visit -- so the campaign could research for hours and
             # finish almost nothing.
-            busy_with = current_project(d)
+            opts = d.h.gs("research_options")
+            busy_with = opts.get("current", "")
+            if busy_with == "-":
+                busy_with = ""
+            elif not busy_with:
+                busy_with = current_project(d)
             if busy_with:
                 d.say(f"  [research] lab {list_id}[{slot}] already on {busy_with}; leaving it")
                 continue
@@ -2293,7 +2772,6 @@ def visit_ufopaedia(d: Driver) -> bool:
     return ok
 
 
-
 def intercept_ufos(d: Driver) -> int:
     """Order a craft to attack a UFO, the way a player would.
 
@@ -2334,17 +2812,13 @@ def intercept_ufos(d: Driver) -> int:
     # victory, so crewed craft are used for interception only if there is nothing else flying.
     ICON_W = 36
     fighters, crewed_fighters = [], []
-    for part in d.h.gs("interceptors").get("detail", "").split("|"):
-        bits = part.split(":")
-        if len(bits) < 3 or not bits[0].isdigit():
+    for idx, flags in craft_flags(d):
+        if flags.get("flying") != "1" or flags.get("armed") != "1":
             continue
-        flags = bits[-1]
-        if "flying=1" not in flags or "armed=1" not in flags:
-            continue
-        if "crew=0" in flags:
-            fighters.append(int(bits[0]))
+        if flags.get("crew") == "0":
+            fighters.append(idx)
         else:
-            crewed_fighters.append(int(bits[0]))
+            crewed_fighters.append(idx)
     if not fighters:
         # Do not send the troop transport to dogfight. It carries the squad that wins ground
         # missions, and losing it costs the craft, the agents aboard, and the ability to reach the
@@ -2846,17 +3320,10 @@ def build_battle_ai(policy: dict):
     name = (policy or {}).get("ai")
     if not name:
         return None, None
-    import inspect
     from oa_capabilities import Capabilities
     from oa_executor import make_ai
-    from oa_ai import REGISTRY
 
-    cls = REGISTRY.get(name)
-    accepted = set()
-    if cls is not None:
-        accepted = set(inspect.signature(cls.__init__).parameters) - {"self"}
-    kw = {k: v for k, v in policy.items() if k in accepted}
-    return make_ai(name, **kw), Capabilities
+    return make_ai(name, tuning=policy), Capabilities
 
 
 def battle_gs(d: Driver, query: str) -> dict:
@@ -2872,6 +3339,89 @@ def battle_gs(d: Driver, query: str) -> dict:
     except (HarnessError, OSError):
         return {}
 
+
+def first_foe_tile(foe_at: str | None) -> tuple[int, int, int] | None:
+    """The tile of the first hostile in a battle_positions foe_at field ("x,y,z:k=v...;...")."""
+    if not foe_at or foe_at == "-":
+        return None
+    try:
+        x, y, z = (int(v) for v in foe_at.split(";")[0].split(":")[0].split(","))
+    except ValueError:
+        return None
+    return x, y, z
+
+
+def send_squad_to_foe(d: Driver) -> bool:
+    """Order the whole squad to the first spotted hostile's tile through the engine's pathfinder.
+
+    The click driver can only order moves on the floor in view, so a squad on floor 0 never
+    reached aliens holed up on floor 2: observed in a base defence, 24 soldiers against 8 aliens,
+    the mission sitting "won but unfinished" with no progress until the time budget ran out.
+    squad_to is the same order as selecting everyone and clicking that tile on its own floor; the
+    engine routes them through the lifts. Only hostiles the player has spotted are targets.
+    """
+    target = first_foe_tile(battle_gs(d, "battle_positions").get("foe_at"))
+    if not target:
+        return False
+    reply = battle_gs(d, "squad_to {} {} {}".format(*target))
+    d.say(f"  [battle] stalled; squad to the hostile at {target}: "
+          f"ordered={reply.get('ordered', '?')} refused={reply.get('refused', '?')}")
+    return int(reply.get("ordered", "0") or 0) > 0
+
+
+# The 4x4 search grid, innermost cells first: a crashed UFO, a building's core and most
+# objectives sit toward the middle of a battle map, not in its corners.
+_SEARCH_CELLS = sorted(((gx, gy) for gx in range(4) for gy in range(4)),
+                       key=lambda c: ((c[0] - 1.5) ** 2 + (c[1] - 1.5) ** 2, (c[0] * 7 + c[1] * 3) % 16))
+
+
+def search_waypoint(size: tuple[int, int, int], step: int) -> tuple[int, int, int]:
+    """Waypoint `step` of a search over the whole battle map, in tiles.
+
+    Each pass over a floor is the map centre, then the centres of a 4x4 grid from the middle
+    outward. The next pass moves floor: ground first, then the floors above, then below.
+    """
+    sx, sy, sz = size
+    per_floor = 1 + len(_SEARCH_CELLS)
+    floors = [z for z in (1, 2, 3, 0, 4, 5) if z < sz] or [0]
+    z = floors[(step // per_floor) % len(floors)]
+    k = step % per_floor
+    if k == 0:
+        return sx // 2, sy // 2, z
+    gx, gy = _SEARCH_CELLS[k - 1]
+    return int((gx + 0.5) * sx / 4), int((gy + 0.5) * sy / 4), z
+
+
+def squad_tiles(mine_at: str | None) -> list[tuple[int, int, int]]:
+    """The squad's tiles from a battle_positions mine_at field ("x,y,z:k=v...;...")."""
+    tiles = []
+    for entry in (mine_at or "").split(";"):
+        try:
+            tiles.append(tuple(int(v) for v in entry.split(":")[0].split(",")))
+        except ValueError:
+            continue
+    return [t for t in tiles if len(t) == 3]
+
+
+def send_squad_searching(d: Driver, step: int) -> tuple[int, int, int] | None:
+    """No hostile spotted for a long while: walk the whole squad to search waypoint `step`.
+
+    The screen sweep only reaches what is on screen and on the floor in view. A UFO recovery sat
+    for 360 rounds at 5 soldiers against 6 aliens nobody had seen -- five of them inside the
+    crashed UFO at the middle of the map. One squad_to the map centre walked the squad in and
+    killed three within 16 seconds. Returns the waypoint, or None if no order went out.
+    """
+    try:
+        size = tuple(int(v) for v in battle_gs(d, "battle_map").get("size", "").split(","))
+    except ValueError:
+        return None
+    if len(size) != 3:
+        return None
+    target = search_waypoint(size, step)
+    reply = battle_gs(d, "squad_to {} {} {}".format(*target))
+    d.say(f"  [battle] nothing spotted; squad searching toward {target}: "
+          f"ordered={reply.get('ordered', '?')}")
+    return target if int(reply.get("ordered", "0") or 0) > 0 else None
 
 
 def on_screen(d: Driver, which: str) -> list:
@@ -2893,7 +3443,6 @@ def on_screen(d: Driver, which: str) -> list:
         return []
 
 
-
 def win_battle(d: Driver, budget_s: float = 1800.0, policy: dict | None = None) -> str:
     """Fight a tactical mission, and leave the numbers behind on `d.last_battle`.
 
@@ -2903,6 +3452,8 @@ def win_battle(d: Driver, budget_s: float = 1800.0, policy: dict | None = None) 
     afterwards -- as the adversarial arena was -- gets an empty dict and scores a real battle as
     though it had no squad.
     """
+    if policy is None:
+        policy = getattr(d, "battle_policy", None)
     t0 = time.time()
     d.last_battle = {"outcome": "running", "seconds": 0.0, "started_with": 0,
                      "survivors": None, "mission_type": "unknown",
@@ -2914,6 +3465,22 @@ def win_battle(d: Driver, budget_s: float = 1800.0, policy: dict | None = None) 
                              seconds=round(time.time() - t0, 1))
         raise
     d.last_battle.update(outcome=outcome, seconds=round(time.time() - t0, 1))
+    # A LOST mission had no conscious unit left, by the engine's own rule: checkMissionEnd sets
+    # playerWon=false exactly when the player is absent from orgsAlive, and a human soldier
+    # qualifies for that set whenever it is conscious (battle.cpp:2160-2205). So "lost" and
+    # "somebody was still standing" cannot both be true.
+    #
+    # survivors is otherwise the last MID-BATTLE sample, because current_battle is torn down
+    # before the debriefing and there is nothing left to query. That made a squad stunned
+    # unconscious on an alien ship report 6 of 6 survivors on a mission it had just lost, and the
+    # arena scored it 0.30 -- full marks for survival. They are not survivors in any sense the
+    # campaign cares about; they are lost with the mission.
+    #
+    # Deliberately NOT applied to "returned": a withdrawal really does bring people home, and
+    # those are the survivors the whole withdraw-early doctrine exists to preserve.
+    if outcome == "lost":
+        d.last_battle["survivors_last_seen"] = d.last_battle.get("survivors")
+        d.last_battle["survivors"] = 0
     return outcome
 
 
@@ -2932,6 +3499,12 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0, policy: dict | None = Non
     last_foes = None
     stalls = 0
     rounds = 0
+    # Rounds during which the click orders stand down, so a squad sent across floors by
+    # send_squad_to_foe() is not immediately re-ordered to the floor in view.
+    hold_clicks_until = 0
+    search_step = 0
+    search_target = None
+    search_round = 0
     # Remembered from the last in-battle sample: the debriefing stage has no battle to query,
     # current_battle having already been torn down by then.
     last_player_won = False
@@ -3055,7 +3628,12 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0, policy: dict | None = Non
                 _ai_execute(ai_caps, orders, say=(d.say if rounds % 10 == 0 else None))
                 if rounds % 10 == 0 and orders:
                     d.say(f"  [ai] {ai_brain.name}: "
-                          + ", ".join(f"{o.kind}({o.why})" for o in orders[:3]))
+                          # All of them, not the first three. The base-defence doctrine issues
+                          # seven orders and the decisive one -- choking the entry -- is last, so
+                          # a 3-item cap made it look as though the order was never given. The log
+                          # is the only evidence a run leaves behind; truncating it hides exactly
+                          # the part worth reading.
+                          + ", ".join(f"{o.kind}({o.why})" for o in orders))
             except Exception as exc:
                 ai_failures += 1
                 if ai_failures <= 3:
@@ -3087,7 +3665,9 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0, policy: dict | None = Non
                 if found:
                     foes = found
 
-        if foes:
+        if rounds < hold_clicks_until:
+            pass
+        elif foes:
             # Shoot first, and shoot at the unit itself. Holding Shift puts BattleView into
             # FireAny (battleview.cpp:2098-2100) and a click then resolves to orderFire on the
             # unit under the cursor rather than a move (battleview.cpp:4140-4151). Without this
@@ -3144,6 +3724,25 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0, policy: dict | None = Non
             stalls = 0
             d.say(f"  [battle] foes_alive={foes_alive} mine_alive={mine_alive}")
         last_foes = foes_alive
+        if stalls and stalls % 6 == 0:
+            if send_squad_to_foe(d):
+                hold_clicks_until = rounds + 5
+            # A base defence holds its entries rather than hunting through its own corridors --
+            # until nothing has been seen for a long while. A defence cannot be left, and two
+            # hidden aliens kept twenty soldiers there for 45 minutes of battle budget.
+            elif (stalls >= 24 and mission_type != "base_defense") or stalls >= 60:
+                # Walk to a waypoint and get there before choosing the next: re-targeting every
+                # few rounds only zigzagged the squad and searched nothing.
+                squad = squad_tiles(battle_gs(d, "battle_positions").get("mine_at"))
+                arrived = search_target is not None and any(
+                    t[2] == search_target[2] and abs(t[0] - search_target[0]) <= 3
+                    and abs(t[1] - search_target[1]) <= 3 for t in squad)
+                if search_target is None or arrived or rounds - search_round > 40:
+                    if search_target is not None:
+                        search_step += 1
+                    search_target = send_squad_searching(d, search_step)
+                    search_round = rounds
+                hold_clicks_until = rounds + 7
         if stalls and stalls % 12 == 0:
             d.say(f"  [battle] no progress for a while: {b}")
             # Record why it is stuck rather than just that it is. Screen coordinates cannot
@@ -3162,22 +3761,26 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0, policy: dict | None = Non
         # not a forfeit here -- Battle::exitBattle force-completes the building's researchUnlock
         # on playerWon alone (battle.cpp:3511); only the loot is gated on not having retreated
         # (battle.cpp:2817), and the research is the part the campaign actually needs.
-        # Never leave a base defence voluntarily. Withdrawing forfeits the base itself: every
-        # facility reverts to "unbuilt", the labs, stores and staff go with it, and the campaign
-        # is lost within the hour. Observed exactly that -- five labs went from built and fully
-        # staffed to unbuilt with skill 0 between one research check and the next, the engine
-        # then crashed twice on the dangling base, and the defeat video played. A losing base
-        # defence fought to the end is still better than a conceded one.
-        # ...but "never" was too absolute, and it deadlocked a campaign: two survivors against one
-        # alien they could not reach, every exit blocked, spinning out a forty-minute budget
-        # having already decided the battle was over. Losing a base only ends the game when it is
-        # the LAST base (base.cpp:150-159), so once a second base exists, conceding one is a
-        # setback rather than a defeat -- and far better than burning the clock.
-        try:
-            bases_now = int(b.get("bases", "1") or 1)
-        except ValueError:
-            bases_now = 1
-        may_leave = mission_type != "base_defense" or bases_now > 1
+        # NEVER leave a base defence. Not when losing, not when stalled, not when a second base
+        # exists -- never.
+        #
+        # Withdrawing forfeits the base itself: every facility reverts to "unbuilt", and the labs,
+        # stores and staff go with it. Observed directly -- five labs went from built and fully
+        # staffed to unbuilt with skill 0 between one research check and the next, the engine then
+        # crashed twice on the dangling base, and the defeat video played.
+        #
+        # This rule was softened once, on the reasoning that losing a base only ends the game when
+        # it is the LAST base (base.cpp:150-159), so conceding one with a spare was "a setback
+        # rather than a defeat". That reasoning is wrong in a way the base.cpp citation hides: the
+        # aliens who take the base are still there, the facilities are still gone, and a squad that
+        # walks out has spent its soldiers' lives buying nothing. There is no line of retreat from
+        # your own home -- everything worth defending is behind you, and there is nowhere for it to
+        # go.
+        #
+        # A losing base defence fought to the end is better than a conceded one, and the deadlock
+        # that prompted the softening is a problem to solve by ENDING the battle faster -- hold the
+        # entries, clear the base -- not by leaving it.
+        may_leave = mission_type != "base_defense"
 
         try:
             alive_now = int(mine_alive or 0)
@@ -3230,18 +3833,23 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0, policy: dict | None = Non
             d.say(f"  [battle] stalemate at {stalls} rounds ({alive_now} vs {foes_now}); "
                   f"still searching")
 
-        outnumbered = foes_n >= alive * 3
-        collapsing = alive <= max(1, started_with // 3)
-        # No retreating. Two reasons, and the second is the engine's rather than a preference.
-        # Withdrawing hands the aliens straight back: survivors of a building mission go back into
-        # that building (battle.cpp:2900-2910) and survivors of a UFO recovery seed a NEARBY
-        # building instead (battle.cpp:2955-2963), which is how a retreat spreads infiltration to
-        # a neighbourhood that had none. The driver was withdrawing from roughly half its missions
-        # and then losing its funding to the infiltration it had just scattered. A mission fought
-        # to the end and lost is cheaper than one abandoned.
-        if started_with and alive and collapsing and outnumbered and stalls % 20 == 0:
-            d.say(f"  [battle] outnumbered {foes_n} to {alive} and staying: leaving would put "
-                  f"these aliens back on the map")
+        # Clearly outnumbered: leave rather than be wiped out. A lost mission and an abandoned one
+        # end the same way for the aliens -- on any mission the player does not win, the
+        # survivors of a building raid go back into that building and those of a UFO recovery
+        # go to a nearby one (Battle::exitBattle, battle.cpp), wiped out or not -- so staying buys
+        # nothing but dead soldiers. That is how two soldiers kept fighting fifteen aliens to the
+        # last man, the replacements were unarmed, the next alert beside the base went
+        # unanswered, and four base defences followed. "Clearly" is three to one with a loss
+        # already taken, or five to one outright. Never from a base defence: that concedes the
+        # base.
+        ratio = foes_n / max(1, alive)
+        clearly_outnumbered = alive and (ratio >= 5 or (ratio >= 3 and alive < started_with))
+        if may_leave and started_with and clearly_outnumbered:
+            d.say(f"  [battle] outnumbered {foes_n} to {alive}; withdrawing the survivors")
+            if leave_battle(d):
+                d.last_battle.update(withdrew=True)
+                return "returned"
+            d.say("  [battle] could not leave; fighting on")
 
     d.say("[battle] budget exhausted without a decision")
     return "timeout"
@@ -3284,49 +3892,6 @@ def close_buysell(d: Driver, commit: bool) -> bool:
             d.escape_key()
         time.sleep(0.6)
     return d.status().stage == "CityView"
-
-
-def buy_category(d: Driver, category: str, qty: int, rows: int, sub: str = "") -> int:
-    """Set a quantity on the first `rows` lines of a buy/sell category. Returns lines changed.
-
-    The purchase rows are the case the named-action layer could not reach on its own: they are
-    runtime-built controls with no ids, and the quantity is an unnamed ScrollBar inside each row
-    (transactioncontrol.cpp:702). Addressing them by position -- CONTROL LIST item <N> set <q> --
-    keeps this driving the real UI rather than writing into GameState behind it.
-    """
-    if not d.click_id(category, d.status()):
-        return 0
-    time.sleep(0.8)
-    if sub:
-        d.click_id(sub, d.status())
-        time.sleep(0.8)
-    changed = 0
-    for i in range(rows):
-        try:
-            # A row's quantity is a *balance*, not an order size: setting it below what the base
-            # already holds sells the difference. Blindly writing a fixed number therefore sold
-            # equipment while the log claimed a purchase -- funds went up, not down. Read first
-            # and only ever increase.
-            # A row's scrollbar is a balance across the two sides of the trade, and on the
-            # buy/sell screen *raising* it sells: measured directly, setting have+qty took stores
-            # from 60 items to 30 and put money back in the bank while the log claimed a
-            # purchase. Buying means moving the balance the other way.
-            cur = d.h.send(f"control LIST item {i} get")
-            have, low = 0, 0
-            for kv in cur.split():
-                if kv.startswith("value="):
-                    have = int(kv.split("=")[1] or 0)
-                elif kv.startswith("min="):
-                    low = int(kv.split("=")[1] or 0)
-            target = max(low, have - qty)
-            if target == have:
-                continue
-            if not d.h.send(f"control LIST item {i} set {target}").startswith("OK"):
-                continue
-            changed += 1
-        except (HarnessError, OSError):
-            break
-    return changed
 
 
 def equip_craft(d: Driver) -> str:
@@ -3531,8 +4096,7 @@ def sell_surplus_loot(d: Driver, keep: int = 1) -> int:
     Three rules keep this from being self-harm:
       * Never sell anything still unresearched, and always keep one specimen. Selling the only
         corpse or artifact stalls the tech tree on a topic that can never start again.
-      * Never sell what the squad's own equipment template names -- processTemplate re-equips
-        those exact types, so selling them disarms everybody at the next equip.
+      * Never sell the current role plan or the alien-dimension objective/wall kit.
       * Keep a working reserve of each kind rather than stripping stores to nothing.
     """
     info = d.h.gs("loot")
@@ -3540,13 +4104,10 @@ def sell_surplus_loot(d: Driver, keep: int = 1) -> int:
     if not detail or detail == "-":
         return 0
 
-    template_types = set()
-    for part in d.h.gs("templates").get("detail", "").split("|"):
-        if not part.startswith("1:"):
-            continue
-        for kv in part.split(":", 1)[1].split(","):
-            if kv.startswith("types="):
-                template_types = {_norm(t) for t in kv[6:].split("+") if t and t != "-"}
+    protected = {_norm(t) for t in getattr(d, "loadout_keep", set())}
+    # Never liquidate the 10.3 endgame tools between ordinary missions.
+    protected.update(_norm(t) for t in ("AEQUIPMENTTYPE_TOXIGUN", "AEQUIPMENTTYPE_TOXIGUN_B-CLIP",
+        "AEQUIPMENTTYPE_TOXIGUN_C-CLIP", "AEQUIPMENTTYPE_DEVASTATOR_CANNON", "AEQUIPMENTTYPE_VORTEX_MINE"))
 
     surplus = []
     for part in detail.split("|"):
@@ -3561,7 +4122,7 @@ def sell_surplus_loot(d: Driver, keep: int = 1) -> int:
                 attrs[k] = v
         if attrs.get("researched") != "1":
             continue                      # unresearched: keep every one, it is a specimen
-        if _norm(item) in template_types:
+        if _norm(item) in protected:
             continue                      # the squad wears this
         # Only sell alien gear. "researched" is true of ordinary human kit too, so the first pass
         # cheerfully offered up Marsec M4000 clips and Megapol Lawpistol clips -- the ammunition
@@ -3817,9 +4378,23 @@ def hire_staff(d: Driver, want: int = 6, role: str = "BUTTON_SOLDIERS",
 
     after = int(d.h.gs("agents").get(counter, "0") or 0)
     funds_after = int(d.h.gs("funds").get("balance", "0") or 0)
-    d.say(f"  [hire] {role}: clicked {hired}; {counter} {before}->{after}; "
-          f"funds {funds_before}->{funds_after}")
-    return after - before
+    # Say WHY when nothing was hired. "clicked 6; soldiers 10->10; funds unchanged" reads like a
+    # success and is not one -- it was logged that way on every leg of a 29-attempt experiment
+    # while the roster never grew once, and the zero it returns was the only signal anything was
+    # wrong. Clicks that cost nothing and change nothing have a small number of causes and the
+    # driver can distinguish them.
+    delta = after - before
+    if hired and delta == 0:
+        if funds_after == funds_before:
+            why = "clicks landed but nothing was recruited: no candidates, or no room for them"
+        else:
+            why = "funds moved without the roster growing -- hired into another role?"
+        d.say(f"  [hire] {role}: clicked {hired}; {counter} {before}->{after}; "
+              f"funds {funds_before}->{funds_after} -- {why}")
+    else:
+        d.say(f"  [hire] {role}: clicked {hired}; {counter} {before}->{after}; "
+              f"funds {funds_before}->{funds_after}")
+    return delta
 
 
 def hire_soldiers(d: Driver, want: int = 6) -> int:
@@ -3853,337 +4428,77 @@ def hire_engineers(d: Driver, want: int = 6) -> int:
     return hire_staff(d, want, "BUTTON_ENGINRS", "agents_player")
 
 
-def template_weapon_in_stock(d: Driver) -> bool:
-    """Is the stored loadout's weapon actually in stores?
+def _parse_rows(detail: str, names: tuple) -> list[dict]:
+    """Rows of a "gs" detail field: "a:b:k=v:k=v|...". Bare leading tokens land in `names`.
 
-    processTemplate strips an agent and re-equips the template's EXACT types, so applying it when
-    the weapon is missing takes working guns off people and hands back nothing. Observed doing
-    precisely that: "applied to 14 agents; armed 7->6", with the template naming a Megapol Laser
-    Sniper Gun and stores holding none -- only Lawpistols, M4000s and a plasma gun. The template
-    was captured from the starting squad, whose rifles cannot always be re-bought.
+    Tolerant by design -- a row that does not parse is skipped, never fatal, because a half-read
+    roster must not stop the whole equip pass.
     """
-    types = []
-    for part in d.h.gs("templates").get("detail", "").split("|"):
-        if not part.startswith("1:"):
-            continue
-        for kv in part.split(":", 1)[1].split(","):
-            if kv.startswith("types="):
-                types = [t for t in kv[6:].split("+") if t and t != "-"]
-    if not types:
-        return False
-    stock = {}
-    for part in d.h.gs("loot").get("detail", "-").split("|"):
+    rows = []
+    if not detail or detail == "-":
+        return rows
+    for part in detail.split("|"):
         bits = part.split(":")
-        if len(bits) < 2:
-            continue
-        try:
-            stock[bits[0]] = int(bits[1].split("=", 1)[1])
-        except (ValueError, IndexError):
-            continue
-    guns = [t for t in types if any(m in t.upper()
-                                    for m in ("GUN", "RIFLE", "PISTOL", "LAUNCHER", "CANNON"))
-            and "CLIP" not in t.upper() and "AMMO" not in t.upper()]
-    if not guns:
-        return True
-    return any(stock.get(g, 0) > 0 for g in guns)
+        row = {n: bits[i] for i, n in enumerate(names) if i < len(bits)}
+        for kv in bits[len(names):]:
+            if "=" in kv:
+                k, v = kv.split("=", 1)
+                row[k] = v
+        rows.append(row)
+    return rows
 
 
-def arm_agents_directly(d: Driver, agents: int = 24) -> int:
-    """Put a weapon in every empty pair of hands, without the template. Returns armed delta.
+def aequip_items(d: Driver) -> list[dict]:
+    """The inventory list for the selected agent: name, id, weapon, research, loaded, visible..."""
+    return _parse_rows(d.h.gs("aequip_items").get("detail", "-"), ("name",))
 
-    The equipment-template mechanism re-equips a template's EXACT types, so it is useless -- worse
-    than useless, it strips people -- once the loadout names a weapon the market no longer sells.
-    A campaign sat at six armed of fifteen soldiers for that reason, with a template demanding a
-    Megapol Laser Sniper Gun and stores holding Lawpistols and M4000s instead.
 
-    AEquipScreen has the same immediate action VEquipScreen does: Shift+click an inventory item
-    and it goes straight onto the selected agent (aequipscreen.cpp:593-598), gated on
-    AdvancedInventoryControls, which defaults on. gs aequip_items reports where those items are,
-    which is the only part a driver could not work out for itself.
+def unarmed_at_base(ag: dict) -> int:
+    """Soldiers who are in a base and carry no weapon -- the only ones an equip pass can reach.
+
+    Falls back to soldiers minus armed when the game does not report it (an older build), which
+    over-counts the people away on missions but never disables arming outright.
     """
-    before = int(d.h.gs("agents").get("armed", "0") or 0)
+    if "unarmed_at_base" in ag:
+        return int(ag["unarmed_at_base"] or 0)
+    return max(0, int(ag.get("soldiers", "0") or 0) - int(ag.get("armed", "0") or 0))
+
+
+def _open_equip_screen(d: Driver) -> bool:
+    """CityView -> BaseScreen -> AEquipScreen. Says why when it cannot."""
     st = d.status()
     if st.stage != "CityView":
-        return 0
+        d.say(f"  [equip] not on CityView (on {st.stage}); cannot open the equip screen")
+        return False
     d.click_id("BUTTON_TAB_1", st)
     time.sleep(0.35)
     if not d.click_id("BUTTON_SHOW_BASE", d.status()):
-        return 0
+        d.say("  [equip] could not open the base screen")
+        return False
     try:
         d.wait_for("BaseScreen", 30)
     except TimeoutError:
-        return 0
+        d.say("  [equip] base screen never opened")
+        return False
     d.click_id("BUTTON_BASE_EQUIPAGENT", d.status())
     try:
         d.wait_for("AEquipScreen", 25)
     except TimeoutError:
-        return_to_city(d)
-        return 0
-
-    # Only walk as many rows as there are people to arm, and stop the moment everyone has a
-    # weapon. Iterating a flat twenty-four rows and polling the inventory up to six times for each
-    # meant the driver spent most of a pass on the equip screen clicking through empty rows -- it
-    # looks exactly like what it was, aimless row-checking, and it is time the campaign needs.
-    try:
-        ag = d.h.gs("agents")
-        roster = int(ag.get("soldiers", "0") or 0)
-        already = int(ag.get("armed", "0") or 0)
-    except (HarnessError, OSError):
-        roster, already = agents, 0
-    to_visit = max(1, min(agents, roster + 2))
-    armed_now = 0
-    for row in range(to_visit):
-        if armed_now and (already + armed_now) >= roster:
-            break
-        st = d.status()
-        if st.stage != "AEquipScreen":
-            break
-        # A real pixel click, not a ListBox set. AEquipScreen's portrait callback branches on
-        # e->forms().MouseInfo.Button (aequipscreen.cpp:85-87), which Control::click() never sets
-        # -- so "control AGENT_SELECT_BOX set N" highlights the row and never runs selectAgent.
-        # With selectedAgents empty, getMode() populates no inventory at all
-        # (aequipscreen.cpp:912), which is why the equip screen reported an empty warehouse while
-        # twenty-seven weapons sat in stores and two soldiers of thirteen carried anything.
-        box = d.controls(d.status()).get("AGENT_SELECT_BOX")
-        if box is None or box.w <= 0:
-            break
-        row_h = 36
-        y = box.y + 18 + row * row_h
-        if y >= box.y + box.h - 6:
-            break
-        d.h.click_xy(box.x + box.w // 2, y)
-        time.sleep(0.3)
-        # The list is rebuilt as the screen renders, so give it a frame before reading.
-        items = {}
-        for _ in range(2):
-            time.sleep(0.25)
-            items = d.h.gs("aequip_items")
-            if items.get("detail", "-") not in ("", "-"):
-                break
-        detail = items.get("detail", "-")
-        if not detail or detail == "-":
-            continue
-        # Fill both hands. The guide wants a firearm AND a stun grapple on every agent -- "use
-        # stun grapples as often as possible" -- because an alien taken alive keeps its equipment,
-        # and that equipment is the campaign's income. Handing out one gun and leaving the other
-        # hand empty wastes half of every soldier.
-        firearm, grapple = None, None
-        for part in detail.split("|"):
-            bits = part.split(":")
-            if not bits:
-                continue
-            attrs = {}
-            for kv in bits[1:]:
-                if "=" in kv:
-                    k, v = kv.split("=", 1)
-                    attrs[k] = v
-            if attrs.get("weapon") != "1" or attrs.get("research") != "1":
-                continue
-            try:
-                ax, ay = (int(v) for v in attrs.get("at", "0,0").split(","))
-                sw, sh = (int(v) for v in attrs.get("size", "0,0").split(","))
-            except ValueError:
-                continue
-            spot = (bits[0], ax + sw // 2, ay + sh // 2)
-            if "GRAPPLE" in bits[0].upper() or "STUN" in bits[0].upper():
-                grapple = grapple or spot
-            elif firearm is None:
-                firearm = spot
-            if firearm and grapple:
-                break
-        picks = [p for p in (firearm, grapple) if p]
-        if not picks:
-            continue
-        for _name, cx, cy in picks:
-            d.h.send("keydown Left Shift")
-            try:
-                settle(d)
-                d.h.ok(f"down {cx} {cy}")
-                time.sleep(0.15)
-                d.h.ok(f"up {cx} {cy}")
-                time.sleep(0.2)
-            finally:
-                d.h.send("keyup Left Shift")
-            time.sleep(0.15)
-        armed_now += 1
-        time.sleep(0.2)
-
-    return_to_city(d)
-    after = int(d.h.gs("agents").get("armed", "0") or 0)
-    d.say(f"  [arm] handed out {armed_now} weapon(s); armed {before}->{after}")
-    return after - before
-
-
-def equip_squad(d: Driver, agents: int = 16, apply: bool = True) -> int:
-    """Arm unequipped soldiers from base stores. Returns the change in armed count.
-
-    New recruits arrive carrying nothing -- after hiring, soldiers went 10 to 15 while armed
-    stayed at 10 -- and an unarmed soldier is a casualty waiting to happen.
-
-    Items reach an agent by being dragged onto a paper doll whose item rects are computed at
-    runtime and appear nowhere in the .form file. The engine's own way round that is agent
-    equipment templates (AEquipScreen::processTemplate, aequipscreen.cpp:1567): Ctrl+<n> stores
-    the shown agent's loadout, a bare <n> strips every selected agent and re-equips them from
-    base stores to match.
-
-    Two traps, both learned the hard way:
-      * AGENT_SELECT_BOX is a ListBox, which selects on MouseDown. Control::click() raises
-        MouseClick, which it ignores, so clicking a row selected nobody and the template applied
-        to nothing at all.
-      * Applying an *empty* template strips agents instead of arming them. Capturing one from a
-        row that happened to be a scientist took armed from 10 down to 4. So the captured
-        template is now checked before it is used, and arming is abandoned the moment it starts
-        going backwards.
-    """
-    before = int(d.h.gs("agents").get("armed", "0") or 0)
-    st = d.status()
-    if st.stage != "CityView":
-        return 0
-    d.click_id("BUTTON_TAB_1", st)
-    time.sleep(0.35)
-    if not d.click_id("BUTTON_SHOW_BASE", d.status()):
-        return 0
-    try:
-        d.wait_for("BaseScreen", 30)
-    except TimeoutError:
-        return 0
-    d.click_id("BUTTON_BASE_EQUIPAGENT", d.status())
-    time.sleep(1.4)
-    if d.status().stage != "AEquipScreen":
         d.say(f"  [equip] expected AEquipScreen, got {d.status().stage}")
-        d.escape_key()
-        return 0
+        return_to_city(d)
+        return False
+    return True
 
-    def capture(row: int) -> int:
-        """Store row's loadout in slot 1; return how many weapons it holds."""
-        try:
-            if not d.h.send(f"control AGENT_SELECT_BOX set {row}").startswith("OK"):
-                return -1
-        except (HarnessError, OSError):
-            return -1
-        time.sleep(0.3)
-        d.h.ok("keydown Left Ctrl")
-        time.sleep(0.1)
-        d.h.key("1")
-        time.sleep(0.1)
-        d.h.ok("keyup Left Ctrl")
-        time.sleep(0.35)
-        detail = d.h.gs("templates").get("detail", "")
-        for part in detail.split("|"):
-            if part.startswith("1:"):
-                for kv in part.split(":", 1)[1].split(","):
-                    if kv.startswith("weapons="):
-                        return int(kv.split("=")[1] or 0)
-        return 0
 
-    # Templates live in GameState and persist, so a loadout captured once at the start of the
-    # campaign -- while the original ten soldiers are all home and armed -- stays usable for
-    # ever. Re-capturing later is what failed: called after a mission, the list holds only the
-    # people who did not go, and none of them are armed. The refusal was right; the timing was
-    # not.
-    source = -1
-    already = 0
-    for part in d.h.gs("templates").get("detail", "").split("|"):
-        if part.startswith("1:"):
-            for kv in part.split(":", 1)[1].split(","):
-                if kv.startswith("weapons="):
-                    already = int(kv.split("=")[1] or 0)
-    if already > 0:
-        d.say(f"  [equip] reusing the stored {already}-weapon loadout")
-    else:
-        for row in range(agents):
-            got = capture(row)
-            if got < 0:
-                break
-            if got > 0:
-                source = row
-                d.say(f"  [equip] captured a {got}-weapon loadout from row {row}")
-                break
-    if source < 0 and already <= 0:
-        d.say("  [equip] no armed agent to copy a loadout from; leaving everyone as they are")
-        for _ in range(6):
-            st = d.status()
-            if st.stage == "CityView":
-                break
-            if st.stage in ("AEquipScreen", "BaseScreen"):
-                d.click_id("BUTTON_OK", st)
-            elif not d.dismiss_modal(st):
-                d.escape_key()
-            time.sleep(0.5)
-        return 0
+def _select_agent(d: Driver, agent_id: str) -> tuple[bool, str]:
+    """Click an agent's portrait by name. Returns (ok, reason) -- judged on the engine's reply."""
+    reply = d.h.send(f"action aequip_select {agent_id}")
+    return reply.startswith("OK"), reply
 
-    if not apply:
-        d.say("  [equip] loadout captured; not applying yet")
-        for _ in range(6):
-            st = d.status()
-            if st.stage == "CityView":
-                break
-            if st.stage in ("AEquipScreen", "BaseScreen"):
-                d.click_id("BUTTON_OK", st)
-            elif not d.dismiss_modal(st):
-                d.escape_key()
-            time.sleep(0.5)
-        return 0
 
-    # Applying with an empty armoury strips people rather than arming them: the template is
-    # re-equipped from base stores, and purchases take a couple of game-days to arrive.
-    stock = int(d.h.gs("stores").get("weapons", "0") or 0)
-    if stock <= 0:
-        d.say("  [equip] no weapons in stores; not applying (would disarm the squad)")
-        for _ in range(6):
-            st = d.status()
-            if st.stage == "CityView":
-                break
-            if st.stage in ("AEquipScreen", "BaseScreen"):
-                d.click_id("BUTTON_OK", st)
-            elif not d.dismiss_modal(st):
-                d.escape_key()
-            time.sleep(0.5)
-        return 0
-
-    applied, best = 0, before
-    for i in range(agents):
-        if i == source:
-            continue
-        try:
-            if not d.h.send(f"control AGENT_SELECT_BOX set {i}").startswith("OK"):
-                break
-        except (HarnessError, OSError):
-            break
-        time.sleep(0.2)
-        d.h.key("1")
-        applied += 1
-        time.sleep(0.3)
-        now = int(d.h.gs("agents").get("armed", "0") or 0)
-        if now < best:
-            # Stores ran dry: further applications now strip people rather than arm them.
-            d.say(f"  [equip] stopping at row {i}: armed fell {best}->{now}")
-            break
-        # Deliberately no "give up after N no-ops" rule here. Applying to an agent who is
-        # already armed strips and re-equips them for a net change of zero, and the roster lists
-        # the armed veterans before the empty-handed recruits -- so an early-out fires on the
-        # veterans and never reaches the people who actually need arming. Only a *fall* in armed
-        # is a reason to stop, since that means stores have run dry.
-        best = max(best, now)
-
-    for _ in range(6):
-        st = d.status()
-        if st.stage == "CityView":
-            break
-        if st.stage in ("AEquipScreen", "BaseScreen"):
-            d.click_id("BUTTON_OK", st)
-        elif not d.dismiss_modal(st):
-            d.escape_key()
-        time.sleep(0.5)
-
-    after = int(d.h.gs("agents").get("armed", "0") or 0)
-    d.say(f"  [equip] applied to {applied} agents; armed {before}->{after}")
-    if after == before and applied:
-        # processTemplate bails out unless getMode() == Mode::Base, which needs the agent
-        # physically at a base -- a freshly hired recruit still in transit silently equips
-        # nothing (aequipscreen.cpp:1569, 867-885).
-        d.say("  [equip] nobody gained a weapon; recruits may still be travelling to base")
-    return after - before
+def arm_squad(d: Driver, agents: int = 24, mission: str = "base_defence") -> int:
+    """Refit armed veterans and recruits by role; return the observed loaded-soldier delta."""
+    return prepare_loadouts(d, mission, agents=agents)["gained"]
 
 
 def _norm(text: str) -> str:
@@ -4192,15 +4507,15 @@ def _norm(text: str) -> str:
     return "".join(ch for ch in t if ch.isalnum())
 
 
-def buy_named(d: Driver, wanted: list, qty: int = 8, category: str = "BUTTON_AGENTS") -> int:
-    """Buy specific items by name. Returns the number of lines ordered.
-
-    Purchase rows carry their identity only as a child Label, so until the harness could read
-    that text the driver could address a row by position but had no idea what was in it -- it
-    bought whatever sat in slot 3. Buying the wrong things is not harmless here: applying an
-    equipment template re-equips the template's *exact* item types, so stocking plausible weapons
-    instead of the named ones arms nobody.
-    """
+def buy_named(d: Driver, wanted: list | dict, qty: int = 8, category: str = "BUTTON_AGENTS",
+              reserve: int = 40000) -> int:
+    """Buy named market rows, using per-item clip/item quantities and a live funds preview."""
+    funds_before = int(d.h.gs("funds").get("balance", "0") or 0)
+    if funds_before <= reserve:
+        d.say(f"  [loadout-buy] balance=${funds_before}; keeping reserve=${reserve}")
+        return 0
+    requests = {_norm(w): int(n) for w, n in wanted.items()} if isinstance(wanted, dict) else {
+        _norm(w): qty for w in wanted}
     if not open_buysell(d):
         return 0
     if not d.click_id(category, d.status()):
@@ -4242,14 +4557,24 @@ def buy_named(d: Driver, wanted: list, qty: int = 8, category: str = "BUTTON_AGE
                     have = int(kv.split("=")[1] or 0)
                 elif kv.startswith("min="):
                     low = int(kv.split("=")[1] or 0)
-            target = max(low, have - qty)
+            target = max(low, have - requests[key])
             if target != have and d.h.send(f"control LIST item {idx} set {target}").startswith("OK"):
                 ordered += 1
         except (HarnessError, OSError):
             break
-    funds_before = int(d.h.gs("funds").get("balance", "0") or 0)
-    close_buysell(d, commit=ordered > 0)
+    affordable = False
+    try:
+        preview = d.h.send("control TEXT_FUNDS get")
+        if preview.startswith("OK") and "text=" in preview:
+            projected = int(preview.split("text=", 1)[1].split()[0].replace(",", "").replace("$", ""))
+            affordable = reserve <= projected < funds_before
+    except (HarnessError, OSError, ValueError, IndexError):
+        pass
+    if ordered and not affordable:
+        d.say("  [loadout-buy] order exceeds reserve or funds preview unavailable; cancelling")
+    accepted = close_buysell(d, commit=ordered > 0 and affordable)
     funds_after = int(d.h.gs("funds").get("balance", "0") or 0)
+    ordered = ordered if accepted and affordable and funds_after < funds_before else 0
     d.say(f"  [buy] ordered {ordered} of {len(keys)} wanted lines, funds {funds_before}->{funds_after}")
     missing = keys - matched
     if missing:
@@ -4261,239 +4586,317 @@ def buy_named(d: Driver, wanted: list, qty: int = 8, category: str = "BUTTON_AGE
     return ordered
 
 
-def stock_best_guns(d: Driver, qty: int = 20) -> int:
-    """Buy the hardest-hitting agent weapon the market will actually sell. Returns lines ordered.
+# Fewest soldiers worth flying a mission with -- so also the fewest seats a craft needs to count
+# as a troop transport at all -- and the most one craft is asked to carry.
+MIN_SQUAD = 4
+MAX_SQUAD = 6
 
-    The armoury was being stocked from the squad's equipment template, which names the exact
-    rifles the starting soldiers happened to carry -- and those cannot always be re-bought. So the
-    template ordered a Megapol Laser Sniper Gun every few minutes, none arrived, and a campaign
-    fielded six armed soldiers of fifteen while the money sat in the bank. Buy by capability
-    instead of by name: whatever hits hardest among the guns actually on sale, plus its ammunition.
+
+@dataclass(frozen=True)
+class Craft:
+    """One craft from `gs interceptors`."""
+    idx: int
+    name: str
+    flying: bool
+    armed: bool
+    crew: int        # soldiers aboard right now
+    shifter: bool
+    pax: int         # passenger CAPACITY, not passengers aboard
+    row: int         # fleet rank at the current base; UI coordinates come from assignment_rows
+    city: str = ""
+    transit: bool = False
+    home: bool = False
+    id: str = ""
+    portal: bool = False
+
+    @property
+    def kind(self) -> str:
+        """The craft type without its fleet number: Hoverbike_22 and Hoverbike_23 are one kind."""
+        return re.sub(r"_\d+$", "", self.name)
+
+
+def parse_fleet(detail: str) -> list[Craft]:
+    """Parse the `detail=` field of `gs interceptors`; unknown or missing fields read as 0/-1."""
+    fleet = []
+    for idx, name, flags in parse_craft_flags(detail):
+        def number(key: str, default: int = 0) -> int:
+            try:
+                return int(flags.get(key, default))
+            except ValueError:
+                return default
+        fleet.append(Craft(idx, name, number("flying") == 1,
+                           number("armed") == 1, number("crew"), number("shifter") == 1,
+                           number("pax"), number("row", -1), flags.get("city", ""),
+                           number("transit") == 1, number("home") == 1,
+                           flags.get("id", ""), number("portal") == 1))
+    return fleet
+
+
+def rank_transports(fleet: list[Craft], want: int = MAX_SQUAD,
+                    failed: dict[str, int] | None = None, loaded: bool = False) -> list[Craft]:
+    """Gate capability first, then usable seats/squad, reliable loading and spare weapons.
+
+    Boarding requires a parked flyer with at least four seats. Dispatch uses the actual squad.
+    Within the gate/ordinary group a repeatedly failed craft sinks below working alternatives.
+    Capacity is capped at want so a larger hull does not win when both seat the whole squad.
     """
-    info = d.h.gs("buyable_guns")
-    detail = info.get("detail", "-")
-    if not detail or detail == "-":
-        d.say("  [buy] no agent weapons on sale")
-        return 0
-    funds = int(d.h.gs("funds").get("balance", "0") or 0)
-
-    # The guide's weapon policy is phased, not "buy the hardest hitter":
-    #
-    #   "At the beginning when all they have is brainsuckers, you can use the AutoCannon or
-    #    missles on everything with no harm done. Soon, however, they have disruptor guns, which
-    #    are $2500 a pop and should be saved ... stun, lasers, and machine guns as MUCH as
-    #    possible, as soon as they get boomeroid/disruptors."
-    #
-    # Explosives destroy the loot that pays for the campaign -- "Personal Shields are one of the
-    # most valuable assets in the game, and destroying them all with explosions doesn't help you
-    # at all" -- so once the aliens are carrying anything worth recovering, switch to lasers and
-    # machine guns. Detect the phase from what has already turned up in stores.
-    loot = d.h.gs("loot").get("detail", "-")
-    valuable_aliens = any(m in (loot or "").upper()
-                          for m in ("DISRUPTOR", "BOOMEROID", "DEVASTATOR", "SHIELD", "VORTEX"))
-    if valuable_aliens:
-        preferred = ("LASER", "MACHINE_GUN", "MACHINE GUN")
-        avoid = ("GRENADE", "MISSILE", "MISSLE", "CANNON", "LAUNCHER", "EXPLOSIVE")
+    failed = failed or {}
+    if loaded:
+        pool = [c for c in fleet if c.flying and c.crew > 0]
     else:
-        preferred = ()
-        avoid = ()
+        pool = [c for c in fleet if c.flying and c.row >= 0 and c.pax >= MIN_SQUAD]
+    return sorted(pool, key=lambda c: (-c.shifter, failed.get(c.kind, 0) >= 2,
+                                       -min(c.crew if loaded else c.pax, want),
+                                       -c.crew, c.armed, c.pax, c.idx))
 
-    best = None
-    for part in detail.split("|"):
+
+def squad_size(soldiers: int, pax: int, garrison: int = 4) -> tuple[int, int]:
+    """(soldiers to put aboard a craft with `pax` seats, soldiers held back at the base).
+
+    Aliens attack the BASE, so a garrison stays; but the reserve scales with the roster, because a
+    flat reserve of four means a campaign with four soldiers never flies a mission, and at least
+    one soldier always goes. The squad is then capped by the seats: asking for six on a four-seater
+    seats four and leaves two standing on the pad.
+    """
+    held = min(max(0, garrison), soldiers // 2) if soldiers > 1 else 0
+    spare = max(0, min(MAX_SQUAD, soldiers - held))
+    return max(0, min(spare, pax)), held
+
+
+def parse_offers(detail: str) -> list[dict]:
+    """Parse the `detail=` field of `gs buyable_craft` into dicts of ints, plus the name."""
+    offers = []
+    for part in (detail or "").split("|"):
         bits = part.split(":")
-        if not bits:
+        if len(bits) < 2 or not bits[0]:
             continue
-        attrs = {}
+        offer: dict = {"name": bits[0].replace("_", " ")}
         for kv in bits[1:]:
             if "=" in kv:
                 k, v = kv.split("=", 1)
                 try:
-                    attrs[k] = int(v)
+                    offer[k] = int(v)
                 except ValueError:
-                    attrs[k] = 0
-        price = attrs.get("price", 0)
-        if not price or price * 4 > funds:
-            continue
-        # Rank firearms only. A Megapol Stun Grapple reports damage 90 and wins on raw numbers,
-        # but it is a melee stunner -- the guide wants those carried as a SECOND item to take
-        # aliens alive, not as the thing a soldier defends the base with. Buying them as the
-        # primary weapon armed the squad with truncheons.
-        if any(m in bits[0].upper() for m in ("GRAPPLE", "STUN", "MEDI", "SCANNER", "SHIELD")):
-            continue
-        if avoid and any(m in bits[0].upper() for m in avoid):
-            continue
-        # Score preferred families above raw damage so a laser beats a bigger explosive once
-        # there is alien equipment on the field worth bringing home intact.
-        rank = (1 if any(m in bits[0].upper() for m in preferred) else 0, attrs.get("damage", 0))
-        if best is None or rank > best[0]:
-            best = (rank, bits[0].replace("_", " "), price)
-    if not best:
-        d.say(f"  [buy] nothing affordable among the guns on sale (${funds})")
-        return 0
-    rank, name, price = best
-    # And always a stun grapple each. The guide is explicit -- "use stun grapples as often as
-    # possible" -- because an alien taken alive keeps its equipment, and that equipment is the
-    # campaign's income. Agents have two hands; there is no reason to fill only one.
-    want = [name, f"{name} Clip", f"{name} Ammo", "Megapol Stun Grapple", "Stun Grapple"]
-    phase = "lasers and machine guns" if rank[0] else "whatever hits hardest"
-    d.say(f"  [buy] stocking {qty} x {name} (damage {rank[1]}, ${price}) plus stun grapples "
-          f"[{phase}]")
-    return buy_named(d, want, qty=qty, category="BUTTON_AGENTS")
+                    offer[k] = 0
+        offers.append(offer)
+    return offers
 
 
-def stock_for_template(d: Driver, qty: int = 8) -> int:
-    """Buy exactly the items the stored equipment template names.
+def choose_transport_purchase(offers: list[dict], funds: int, reserve: int = 40000) -> dict | None:
+    """The market craft to buy as a troop transport, or None when none qualifies.
 
-    processTemplate strips an agent and re-equips the template's exact types, so this is the only
-    way the template can actually arm anybody. The captured loadout turned out to be Megapol
-    armour plus a Megapol Laser Sniper Gun -- none of which the earlier scattergun buying
-    happened to stock.
+    It must fly and seat MIN_SQUAD, be in stock, and leave `reserve` in the bank for wages and
+    weapons. Cheapest first, then more seats: the point is a squad in the air, not a flagship.
     """
-    types = []
-    for part in d.h.gs("templates").get("detail", "").split("|"):
-        if not part.startswith("1:"):
-            continue
-        for kv in part.split(":", 1)[1].split(","):
-            if kv.startswith("types="):
-                types = [t for t in kv[6:].split("+") if t and t != "-"]
-    if not types:
-        d.say("  [buy] no template to stock for")
+    ok = [o for o in offers if o.get("flying") == 1 and o.get("pax", 0) >= MIN_SQUAD
+          and o.get("stock", 0) > 0 and 0 < o.get("price", 0) <= funds - reserve]
+    return min(ok, key=lambda o: (o["price"], -o["pax"])) if ok else None
+
+
+def _fleet(d: Driver) -> list[Craft]:
+    return parse_fleet(d.h.gs("interceptors").get("detail", ""))
+
+
+def _soldier_count(d: Driver) -> int:
+    try:
+        return int(d.h.gs("agents").get("soldiers", "0") or 0)
+    except (ValueError, AttributeError):
         return 0
-    d.say(f"  [buy] stocking {len(set(types))} item types the loadout needs")
-    return buy_named(d, sorted(set(types)), qty=qty)
-
-
-def buy_equipment(d: Driver, rows: int = 10, qty: int = 6) -> bool:
-    """Stock the armoury so replacement soldiers have something to carry.
-
-    On the buy/sell screen BUTTON_AGENTS means agent *equipment*, not personnel -- the role
-    buttons are explicitly hidden there and belong to RecruitScreen
-    (buyandsellscreen.cpp:36-60). Recruits arrive empty-handed and the veterans are carrying
-    every weapon the base owns, so applying an equipment template to a new soldier equips
-    nothing until the armoury actually has spares.
-    """
-    funds_before = int(d.h.gs("funds").get("balance", "0") or 0)
-    if not open_buysell(d):
-        return False
-    changed = buy_category(d, "BUTTON_AGENTS", qty, rows)
-    close_buysell(d, commit=changed > 0)
-    funds_after = int(d.h.gs("funds").get("balance", "0") or 0)
-    d.say(f"  [buy] {changed} lines of agent equipment, funds {funds_before}->{funds_after}")
-    return funds_after != funds_before
 
 
 def _flying_crewed(d: Driver) -> int:
-    """How many *flying* craft are carrying troops.
+    """How many *flying* craft carry a usable squad.
 
     Plain crewed counts are not enough: a Stormdog or Wolfhound APC can hold a squad and still be
     useless for reaching a downed UFO, and recovery is refused outright when the selected craft
-    cannot get there. Recovery unlocks the research chain, so this distinction gates the endgame.
+    cannot get there. Nor is one soldier on a hoverbike a crewed craft: it counted as one, so the
+    gates that re-crew stayed shut while recoveries flew with a single soldier. A squad is
+    MIN_SQUAD soldiers, or the available squad after the scaled garrison when that is smaller.
     """
-    n = 0
-    for part in d.h.gs("interceptors").get("detail", "").split("|"):
-        flags = part.split(":")[-1]
-        if "flying=1" in flags and "crew=0" not in flags:
-            n += 1
-    return n
+    take, _ = squad_size(_soldier_count(d), MAX_SQUAD, driver_strategy(d)["garrison"])
+    need = min(MIN_SQUAD, max(1, take))
+    return sum(1 for c in _fleet(d) if c.flying and c.crew >= need)
 
 
-def crew_transport(d: Driver) -> int:
-    """Put soldiers aboard a craft so it can recover downed UFOs.
+def buy_troop_transport(d: Driver, fleet: list[Craft]) -> int:
+    """Buy a flying craft that seats a squad when the fleet has none. Returns craft gained.
 
-    VehicleMission::recoverVehicle is refused unless the craft carries a Soldier
-    (cityview.cpp:1069-1090), so an all-interceptor fleet shoots UFOs down and collects none of
-    them -- no artifacts, no alien research, no route to victory. Observed directly: three wrecks
-    on the map with crewed=0 and every recovery refused.
-
-    Two engine details decide how this has to be driven:
-
-    * The assignment widget exists only on the three screens that embed city/agentassignment.form.
-      Left-clicking our own base opens BaseScreen, which has no widget; *right*-clicking the same
-      building opens BuildingScreen, which does (cityview.cpp:282-306).
-    * The drop list is not built on MouseDown. It is built on the first MouseMove that travels
-      more than `insensibility` (5px) from the press, copying whatever is selected in the source
-      list (agentassignment.cpp:749-768). Press-then-release without a real move in between drops
-      an empty list and silently transfers nobody, so the drag is issued as a stepped path.
-
-    The transfer itself also requires the craft to be parked in the same building as the agent
-    (agentassignment.cpp:527-536), which is why this is done at the base.
+    Only when NO owned flying craft has MIN_SQUAD seats: a Valkyrie that is merely out on a
+    mission is still the transport, and buying a second one because it is not home yet is waste.
+    Verified against the fleet afterwards, so an order the screen declined is not reported as
+    a purchase.
     """
-    st = d.status()
-    if st.stage != "CityView":
+    if any(c.flying and c.pax >= MIN_SQUAD for c in fleet):
         return 0
+    funds = int(d.h.gs("funds").get("balance", "0") or 0)
+    pick = choose_transport_purchase(
+        parse_offers(d.h.gs("buyable_craft").get("detail", "-")), funds)
+    if pick is None:
+        d.say(f"  [crew] no flying craft seats {MIN_SQUAD} and none can be bought with ${funds}")
+        return 0
+    d.say(f"  [crew] no troop transport owned; buying a {pick['name']} "
+          f"({pick['pax']} seats, ${pick['price']}, ${funds} on hand)")
+    buy_named(d, [pick["name"]], qty=1, category="BUTTON_VEHICLES")
+    gained = len([c for c in _fleet(d) if c.flying and c.pax >= MIN_SQUAD])
+    if not gained:
+        d.say("  [crew] purchase ordered but no troop transport has arrived")
+    return gained
+
+
+
+def assignment_rows(st: Status, field: str) -> list[tuple[int, ...]]:
+    """Read resolved rows from BuildingScreen's read-only harness detail."""
+    detail = st.detail or ""
+    if f"{field}=" not in detail:
+        return []
+    value = detail.split(f"{field}=", 1)[1].split("_", 1)[0].split()[0]
+    rows = []
+    for part in value.split(";"):
+        try:
+            rows.append(tuple(int(v) for v in part.split(",")))
+        except ValueError:
+            continue
+    return rows
+
+
+def crew_transport(d: Driver, garrison: int | None = None) -> int:
+    """Board a capacity-ranked flyer using resolved UI rows and verify every drop via gs.
+
+    Once a gate craft exists, wait for it rather than strand the assault squad on an ordinary
+    transport. Pull soldiers from other craft as well as the base, keeping the scaled garrison.
+    Fleet indices join the screen's resolved rows to the chosen craft; they never set pixels.
+    """
+    if garrison is None:
+        garrison = driver_strategy(d)["garrison"]
+    if d.status().stage != "CityView":
+        return 0
+    failures = d.__dict__.setdefault("crew_failures", {})
+    fleet = _fleet(d)
+    gate = any(c.flying and c.shifter for c in fleet)
+    ranked = rank_transports(fleet, MAX_SQUAD, failures)
+    if gate:
+        ranked = [c for c in ranked if c.shifter]
+    elif not ranked and buy_troop_transport(d, fleet):
+        fleet = _fleet(d)
+        ranked = rank_transports(fleet, MAX_SQUAD, failures)
+    if not ranked:
+        d.say("  [crew] waiting for gate craft at the base" if gate else
+              "  [crew] no flying transport parked at the base")
+        return _flying_crewed(d)
+    best = ranked[0]
+    soldiers = _soldier_count(d)
+    take, held = squad_size(soldiers, best.pax, garrison)
+    if best.crew >= take:
+        return _flying_crewed(d)
+    d.say(f"  [crew] {held} stay to defend the base; {take} fit in {best.name}")
     at = d.h.gs("centre_on_base")
     if at.get("centred") != "1":
         return 0
     bx, by = (int(v) for v in at["at"].split(",")[:2])
     d.h.ok(f"click {bx} {by} right")
     time.sleep(1.2)
-
-    st = d.status()
-    if st.stage != "BuildingScreen":
-        d.say(f"  [crew] expected BuildingScreen, got {st.stage}")
-        d.escape_key()
-        return 0
-    box = d.controls(st).get("AGENT_ASSIGNMENT")
-    if box is None or box.w <= 0:
-        d.escape_key()
+    if d.status().stage != "BuildingScreen":
+        return_to_city(d)
         return 0
 
-    ROW_H, FIRST_ROW, AGENT_DX, VEHICLE_DX = 26, 63, 103, 383
-    # Count only flying crewed craft: loading a road vehicle looks like success and then fails
-    # every recovery.
-    before = _flying_crewed(d)
-    crewed = before
+    def target_row(st: Status) -> tuple[int, ...] | None:
+        return next((r for r in assignment_rows(st, "boarding")
+                     if len(r) >= 7 and r[6] == best.idx and r[5] == 1
+                     and r[3] >= take and (not gate or r[2] == 1)), None)
 
-    # Select the squad once, then try each craft row: the right column starts with the building
-    # itself, so the first row that accepts a squad is not known ahead of time.
-    # Select the squad exactly once. MultilistBox toggles: clicking a row that is already
-    # selected removes it again, so re-selecting before every craft-row attempt was switching
-    # the squad back off and dragging an empty list on all attempts after the first.
-    picked = 0
-    for r in range(6):
-        y = box.y + FIRST_ROW + r * ROW_H
-        if y >= box.y + box.h - 8:
-            break
-        d.h.click_xy(box.x + AGENT_DX, y)
-        picked += 1
-        time.sleep(0.1)
-    if not picked:
-        d.escape_key()
-        return 0
+    def scroll_to(y: int) -> bool:
+        viewport = d.live_rect("AGENT_SELECT_BOX")
+        reply = d.h.send("control AGENT_SELECT_SCROLL get")
+        scroll = dict(p.split("=", 1) for p in reply.split() if "=" in p)
+        if not viewport or "max" not in scroll:
+            return False
+        value = int(scroll.get("value", "0")) + y - (viewport["y"] + viewport["h"] // 2)
+        value = max(int(scroll.get("min", "0")), min(int(scroll["max"]), value))
+        d.h.send(f"control AGENT_SELECT_SCROLL set {value}")
+        time.sleep(0.25)
+        return True
 
-    for row in range(6):
-
-        sy = box.y + FIRST_ROW
-        dy = box.y + FIRST_ROW + row * ROW_H
-        if dy >= box.y + box.h - 8:
-            break
-        d.h.ok(f"down {box.x + AGENT_DX} {sy}")
-        time.sleep(0.15)
-        for step in range(1, 7):  # stepped path so the >5px move actually fires
-            mx = box.x + AGENT_DX + (VEHICLE_DX - AGENT_DX) * step // 6
-            my = sy + (dy - sy) * step // 6
-            d.h.ok(f"move {mx} {my}")
-            time.sleep(0.08)
-        d.h.ok(f"up {box.x + VEHICLE_DX} {dy}")
-        time.sleep(0.6)
-
-        crewed = _flying_crewed(d)
-        if crewed > before:
-            d.say(f"  [crew] squad boarded a flying craft on row {row}")
-            break
-
-    # Leave by the screen's own quit button. dismiss_modal would pick this stage's "act" control,
-    # which on a BuildingScreen is BUTTON_RAID -- an assault on our own base.
-    for _ in range(6):
-        st = d.status()
-        if st.stage == "CityView":
-            break
-        if not d.click_id("BUTTON_QUIT", st):
-            d.escape_key()
-        time.sleep(0.4)
-    crewed = _flying_crewed(d)
-    d.say(f"  [crew] flying crewed craft {before} -> {crewed}")
-    return crewed
+    aboard = best.crew
+    attempted: set[int] = set()
+    try:
+        d.h.send("control AGENT_SELECT_SCROLL set 0")
+        time.sleep(0.2)
+        for _ in range(len(fleet) + 2):
+            if aboard >= take:
+                break
+            st = d.status()
+            target = target_row(st)
+            if target is None:
+                d.say(f"  [crew] no resolved assignment row for {best.name}")
+                break
+            rows = [r for r in assignment_rows(st, "soldier_rows")
+                    if len(r) >= 6 and r[5] != best.idx and r[5] not in attempted]
+            # A drag copies one source list. Prefer the existing squad on another craft.
+            rows.sort(key=lambda r: (-r[2], -r[3]))
+            if not rows:
+                break
+            source = rows[0][5]
+            group = rows[0][4]
+            if rows[0][3] == 0:
+                if not scroll_to(rows[0][1]):
+                    break
+                rows = [r for r in assignment_rows(d.status(), "soldier_rows")
+                        if len(r) >= 6 and r[5] == source and r[4] == group]
+            squad = [r for r in rows if r[4] == group and r[3] == 1][:take - aboard]
+            if not squad:
+                attempted.add(source)
+                continue
+            selected = 0
+            for x, y, *_ in squad:
+                d.h.click_xy(x, y)
+                time.sleep(0.1)
+                detail = d.status().detail or ""
+                if "selected_agents=" not in detail:
+                    break
+                selected = int(detail.split("selected_agents=", 1)[1].split("_", 1)[0].split()[0])
+            if selected != len(squad):
+                d.say("  [crew] selection did not match the resolved soldier rows; stopping")
+                break
+            sx, sy = squad[0][:2]
+            d.say(f"  [crew] taking {len(squad)} of {soldiers} soldier(s) onto {best.name}; "
+                  f"reserve {held}")
+            d.h.ok(f"down {sx} {sy}")
+            d.h.ok(f"move {sx + 12} {sy}")  # Create the drag before scrolling the source away.
+            time.sleep(0.15)
+            try:
+                target = target_row(d.status())
+                if target is None:
+                    break
+                if target[4] == 0:
+                    if not scroll_to(target[1]):
+                        break
+                    target = target_row(d.status())
+                    if target is None or target[4] == 0:
+                        break
+                tx, ty = target[:2]
+                for step in range(1, 7):
+                    d.h.ok(f"move {sx + (tx - sx) * step // 6} {sy + (ty - sy) * step // 6}")
+                    time.sleep(0.08)
+                d.h.ok(f"up {tx} {ty}")
+                time.sleep(0.6)
+            finally:
+                d.h.ok(f"up {sx} {sy}")
+            now = next((c for c in _fleet(d) if c.idx == best.idx), None)
+            seated = (now.crew if now else aboard) - aboard
+            d.say(f"  [crew] dropped {selected} onto {best.name}: {seated} seated")
+            aboard += max(0, seated)
+            if seated < selected:
+                break
+    finally:
+        return_to_city(d)
+    final = next((c for c in _fleet(d) if c.idx == best.idx), None)
+    crew_now = final.crew if final else 0
+    if crew_now >= min(take, MIN_SQUAD):
+        failures[best.kind] = 0
+    elif crew_now <= best.crew:
+        failures[best.kind] = failures.get(best.kind, 0) + 1
+    d.say(f"  [crew] {best.name}: {best.crew} -> {crew_now} of {take} soldier(s)")
+    return _flying_crewed(d)
 
 
 def select_crewed_craft(d: Driver) -> bool:
@@ -4523,14 +4926,9 @@ def select_crewed_craft(d: Driver) -> bool:
     # Selecting the first crewed craft regardless of type picked a Stormdog -- a road vehicle --
     # and every recovery was refused with "mission: none", stalling the whole research chain,
     # since recovering UFOs is what unlocks it.
-    wanted = []
-    for part in d.h.gs("interceptors").get("detail", "").split("|"):
-        bits = part.split(":")
-        if len(bits) < 3 or not bits[0].isdigit():
-            continue
-        flags = bits[-1]
-        if "flying=1" in flags and "crew=0" not in flags:
-            wanted.append(int(bits[0]))
+    # Of the flying craft with troops aboard, the one carrying the biggest squad: a hoverbike with
+    # one soldier on it is "crewed" too, and taking the first such craft sent it to the wreck.
+    wanted = [c.idx for c in rank_transports(_fleet(d), MAX_SQUAD, loaded=True)]
     if not wanted:
         d.say("  [select] no flying craft with troops aboard")
         return False
@@ -4589,6 +4987,47 @@ def clear_attack_orders(d: Driver) -> int:
     return recalled
 
 
+# A crewed craft parked, with no orders, at a building that is not its home for this long is a
+# squad nobody is using.
+STRANDED_AFTER_S = 90.0
+
+
+def recall_stranded_squads(d: Driver) -> int:
+    """Send home crewed craft that have sat idle at someone else's building.
+
+    A squad dispatched to an alert waits at the building for "Commence investigation", and the
+    engine only asks if the building is still detected when the squad arrives
+    (CityView::handleGameEvent, CommenceInvestigation). If detection has lapsed there is no prompt,
+    and the raid that would follow is gated on the armed count -- so the squad sat there. Three base
+    defences in one batch were lost to a single alien because every soldier was parked across
+    town and the base held only unarmed staff.
+    """
+    now = time.time()
+    seen, recalled = set(), 0
+    for _, f in craft_flags(d):
+        cid, at = f.get("id", ""), f.get("at", "-")
+        if (not cid or int(f.get("crew", "0") or 0) == 0 or f.get("home") == "1"
+                or at in ("", "-") or f.get("idle") != "1"):
+            continue
+        seen.add(cid)
+        since = d.stranded_since.get(cid)
+        if not since or since[0] != at:
+            d.stranded_since[cid] = (at, now)
+            continue
+        if now - since[1] < STRANDED_AFTER_S:
+            continue
+        if select_craft(d, cid) and d.click_id("BUTTON_GOTO_BASE", d.status()):
+            d.say(f"  [recall] {cid} sat idle at {at} with {f.get('crew')} aboard for "
+                  f"{now - since[1]:.0f}s; sending the squad home")
+            recalled += 1
+            seen.discard(cid)
+        time.sleep(0.2)
+    for cid in list(d.stranded_since):
+        if cid not in seen:
+            del d.stranded_since[cid]
+    return recalled
+
+
 def recover_crash_sites(d: Driver) -> int:
     """Send a troop-carrying craft to a downed UFO to recover it.
 
@@ -4610,6 +5049,7 @@ def recover_crash_sites(d: Driver) -> int:
     st = d.status()
     if st.stage != "CityView":
         return 0
+    prepare_loadouts(d, "ufo_recovery")
     # Selection first: it is pure UI and does not move the camera, so centring stays valid.
     if not select_crewed_craft(d):
         d.say("  [recover] no crewed craft could be selected")
@@ -4702,7 +5142,7 @@ def base_upkeep(d: Driver, need_quarters: bool = False) -> dict:
     driver and the adversarial evaluator never expanded a base at all. That is not a missing
     nicety; it is what makes a campaign run down and a base defence unsurvivable.
 
-    A SECOND BASE. XComDefeated is raised on exactly one condition, player_bases.empty()
+    A SECOND BASE. GameLost is raised on exactly one condition, player_bases.empty()
     (base.cpp:150-159), so a second base turns losing one from a defeat into a setback. It also
     decides whether a base defence can be abandoned at all: win_battle's may_leave requires
     bases > 1, so with a single base a losing defence must be fought to the last man. Observed
@@ -4713,28 +5153,49 @@ def base_upkeep(d: Driver, need_quarters: bool = False) -> dict:
     for want of space. Attrition became permanent, and a campaign ended at
     "no-agents-selectable" with 22 game-days on the clock and no mission it could fly.
     """
+    # ALWAYS returns a reason, never an empty dict. An earlier version returned {} whenever it
+    # found nothing to do, which is indistinguishable from never having run -- and it ran every
+    # leg of a 29-attempt experiment achieving nothing, while the ledger showed only silence. A
+    # step that declines to act has to say why it declined.
     out: dict = {}
-    if d.status().stage != "CityView":
-        return out
+    stage = d.status().stage
+    if stage != "CityView":
+        return {"skipped": f"not in city ({stage})"}
 
     try:
         site = d.h.gs("centre_on_basesite")
-        if int(site.get("bases", "1") or 1) < 2 and site.get("affordable") == "1":
+        bases = int(site.get("bases", "1") or 1)
+        out["bases"] = bases
+        if bases >= 2:
+            out["second_base"] = "already have one"
+        elif site.get("centred") != "1":
+            out["second_base"] = "no base site could be centred on"
+        elif site.get("affordable") != "1":
+            out["second_base"] = f"not affordable (balance {site.get('balance', '?')}, "
+            out["second_base"] += f"cost {site.get('cost', '?')})"
+        else:
             out["second_base"] = build_second_base(d)
             d.say(f"  [base] second base: {out['second_base']}")
     except Exception as exc:
-        out["second_base_error"] = f"{type(exc).__name__}: {exc}"
+        out["second_base"] = f"error: {type(exc).__name__}: {exc}"
 
-    if need_quarters:
+    if not need_quarters:
+        out["quarters"] = "not needed (recruiting is working)"
+    else:
         if d.status().stage != "CityView":
             return_to_city(d)
         try:
-            built = build_facility(d, "FACILITYTYPE_LIVING_QUARTERS")
-            out["quarters"] = bool(built)
-            if built:
-                d.say("  [base] living quarters built; the roster can grow again")
+            info = d.h.gs("facilities")
+            offer = info.get("offer", "")
+            if "FACILITYTYPE_LIVING_QUARTERS" not in offer:
+                out["quarters"] = f"not offered; offer={offer[:60] or 'empty'}"
+            else:
+                built = build_facility(d, "FACILITYTYPE_LIVING_QUARTERS")
+                out["quarters"] = "built" if built else "offered but placement failed"
+                if built:
+                    d.say("  [base] living quarters built; the roster can grow again")
         except Exception as exc:
-            out["quarters_error"] = f"{type(exc).__name__}: {exc}"
+            out["quarters"] = f"error: {type(exc).__name__}: {exc}"
 
     if d.status().stage != "CityView":
         return_to_city(d)
@@ -4767,10 +5228,11 @@ def play_campaign(d: Driver, difficulty: int, total_days: float, leg_days: float
     # troops aboard" on every attempt, across every run, from a fleet that had the transport parked
     # in the hangar the whole time.
     try:
+        arm_squad(d)
         d.checks["crewed"] = crew_transport(d)
     except Exception as exc:
         d.say(f"  [open] crew_transport failed: {type(exc).__name__}: {exc}")
-    log_leg(d, run_id, 0.0, "opening", dict(d.checks))
+    log_leg(d, run_id, 0.0, "opening", {**d.checks, "strategy": d.strategy.key()})
 
     d.checks["research_started"] = assign_research(d)
     d.checks["ufopaedia_opened"] = visit_ufopaedia(d)
@@ -4867,6 +5329,21 @@ def play_campaign(d: Driver, difficulty: int, total_days: float, leg_days: float
             except Exception as exc:
                 d.say(f"  [leg] hiring failed: {type(exc).__name__}: {exc}")
 
+            # 4b. Arm them. This loop hired soldiers every leg and never put a weapon in anyone's
+            #     hands -- arm_squad was reachable only from oa_victory's loop, so a plain
+            #     oa_play campaign grew an unarmed roster that a base defence then threw into the
+            #     fight. Runs after the hiring above and after advance(), so last leg's recruits
+            #     have had time to reach the base. If nothing could be handed out the armoury is
+            #     empty: buy guns for the next leg.
+            try:
+                gained = arm_squad(d)
+                if gained:
+                    d.checks["agents_armed"] = d.checks.get("agents_armed", 0) + gained
+                if d.status().stage != "CityView":
+                    return_to_city(d)
+            except Exception as exc:
+                d.say(f"  [leg] arming failed: {type(exc).__name__}: {exc}")
+
             # 5. Expand the base. A hire that changed nothing is the signal that quarters are
             #    full -- hire_staff returns the real delta, and the campaign had been discarding
             #    that zero every leg for the whole run.
@@ -4894,6 +5371,7 @@ def play_campaign(d: Driver, difficulty: int, total_days: float, leg_days: float
 
 def main() -> int:
     ap = argparse.ArgumentParser()
+    add_runner_options(ap)
     ap.add_argument("--port", type=int, default=17321)
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent))
     ap.add_argument("--out", default=None)
@@ -4904,7 +5382,10 @@ def main() -> int:
     ap.add_argument("--seed", type=int, default=0,
                     help="explicit RNG seed; 0 keeps the engine default. Logged to the ledger so "
                          "any run can be replayed exactly.")
+    add_strategy_option(ap)
     args = ap.parse_args()
+    policy = configure_runner(args)
+    strategy, policy = resolve_strategy(args, policy)
 
     repo = Path(args.repo)
     out = Path(args.out) if args.out else repo / "build/e2e"
@@ -4917,13 +5398,18 @@ def main() -> int:
         print(f"[launch] {game.binary}", flush=True)
         game.start()
 
-    d = Driver(Harness(port=args.port), repo / "data/forms", shots=shots)
+    d = Driver(Harness(port=args.port), repo / "data/forms", shots=shots, battle_policy=policy,
+               strategy=strategy)
     d.checks = {}
+    d.say(f"[strategy] {strategy.key()} battle policy {policy or 'engine default'}")
     rc = 0
     try:
         play_campaign(d, args.difficulty, args.days, args.leg)
     except Exception as exc:
         d.say(f"[FAIL] {type(exc).__name__}: {exc}")
+        if game is not None:
+            time.sleep(1.0)  # let a dying process be reaped so its signal is readable
+            d.say(f"[FAIL] game process: {game.exit_status() or 'still running'}")
         rc = 1
     finally:
         d.say(f"[stages seen] {sorted(d.stages_seen)}")

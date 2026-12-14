@@ -42,6 +42,7 @@
     <member>agentEquipmentTemplates</member>
     <member>totalScore</member>
     <member>weekScore</member>
+    <member>previousWeekIncome</member>
     <member>objectIdCount</member>
     <member type="Section">city_common_image_list</member>
     <member type="Section">city_common_sample_list</member>
@@ -270,6 +271,7 @@
     <member>hiredOn</member>
     <member>killCount</member>
     <member>missionCount</member>
+    <member>victoryPoints</member>
   </object>
   <object>
     <name>AgentPortrait</name>
@@ -418,9 +420,12 @@
     <value>BuildingDisabled</value>
     <value>MissionCompletedVehicle</value>
     <value>MissionCompletedBuildingAlien</value>
-    <value>AliensDefeated</value>
-    <value>XComDefeated</value>
+    <value>GameWon</value>
+    <value>GameLost</value>
     <value>None</value>
+    <value>VehicleModuleScrapped</value>
+    <value>AgentOutOfAmmo</value>
+    <value>DailyReport</value>
   </enum>
   <enum>
     <name>Cargo::Type</name>
@@ -515,6 +520,11 @@
     <member>subvert</member>
     <member>attackCrashed</member>
     <member>cancelled</member>
+    <member>blockedWaitTicks</member>
+    <member>boxedIn</member>
+    <member>vehicleBlocks</member>
+    <member>blockedStep</member>
+    <member>roadStoppedTicks</member>
   </object>
   <object>
     <name>AgentMission</name>
@@ -827,6 +837,13 @@
     <member>offset</member>
   </object>
   <object>
+    <name>BattleUnitExperience</name>
+    <member>accuracyHits</member>
+    <member>reactionHits</member>
+    <member>staminaSpent</member>
+    <member>killScore</member>
+  </object>
+  <object>
     <name>BattleUnit</name>
     <member>id</member>
     <member>agent</member>
@@ -847,7 +864,7 @@
     <member>ticksAccumulatedToNextPsiCheck</member>
     <member>psiAttackers</member>
     <member>brainSucker</member>
-    <member>experiencePoints</member>
+    <member>experience</member>
     <member>combatRating</member>
     <member>fatalWounds</member>
     <member>healingBodyPart</member>
@@ -855,7 +872,6 @@
     <member>woundTicksAccumulated</member>
     <member>regenTicksAccumulated</member>
     <member>stunDamage</member>
-    <member>mindShieldBonus</member>
     <member>enzymeDebuffTicksAccumulated</member>
     <member>fireDebuffTicksAccumulated</member>
     <member>enzymeDebuffIntensity</member>
@@ -1096,6 +1112,7 @@
     <member>prestige</member>
     <member>infiltrationSpeed</member>
     <member>detectionWeight</member>
+    <member>destroyedScore</member>
     <member>ufopaedia_entry</member>
   </object>
   <object>
@@ -1452,6 +1469,7 @@
     <member>icon</member>
     <member>current_relations</member>
     <member>long_term_relations</member>
+    <member>previous_relations</member>
     <member>ufopaedia_entry</member>
     <member>raid_missions</member>
     <member>recurring_missions</member>
@@ -1669,6 +1687,7 @@
     <value>RestartNextMission</value>
     <value>Snooze</value>
     <value>Teleport</value>
+    <value>InvestigateBuilding</value>
   </enum>
   <enum>
     <name>BattleUnitMission::Type</name>
@@ -2024,6 +2043,7 @@
     <value>GetInRange</value>
     <value>TakeCover</value>
     <value>Retreat</value>
+    <value>Turn</value>
   </enum>
   <enum external = "true">
     <name>UnitAI::Type</name>
@@ -2169,5 +2189,6 @@
     <member>craftShotDownXCom</member>
     <member>incursions</member>
     <member>cityDamage</member>
+    <member>alienBuildingsDestroyed</member>
   </object>
 </openapoc_gamestate>

@@ -70,12 +70,38 @@ def load_plugins(verbose: bool = False) -> dict:
     return found
 
 
-def make_ai(name: str, **kw) -> TacticalAI:
+def make_ai(name: str, *, tuning: dict | None = None, **kw) -> TacticalAI:
+    """Build a built-in or plugin AI, filtering policy tuning against its constructor."""
     table = load_plugins()
     cls = table.get(name)
     if cls is None:
         raise KeyError(f"unknown AI {name!r}; available: {sorted(table)}")
+    accepted = set(inspect.signature(cls.__init__).parameters) - {"self"}
+    kw = {**{k: v for k, v in (tuning or {}).items() if k in accepted}, **kw}
     return cls(**kw)
+
+
+def parse_from(src: dict, field: str) -> list:
+    """Parse the "x,y,z:key=value:..." entry list used by several harness queries."""
+    out = []
+    raw = (src or {}).get(field, "-")
+    if not raw or raw == "-":
+        return out
+    for part in raw.split(";"):
+        chunks = part.split(":")
+        bits = chunks[0].split(",")
+        if len(bits) < 3:
+            continue
+        fields = {}
+        for c in chunks[1:]:
+            if "=" in c:
+                key, _, val = c.partition("=")
+                fields[key] = val
+        try:
+            out.append((int(bits[0]), int(bits[1]), int(bits[2]), fields))
+        except ValueError:
+            continue
+    return out
 
 
 def observe(caps, stalls: int = 0, last_event_z=None) -> Observation:
@@ -118,10 +144,13 @@ def observe(caps, stalls: int = 0, last_event_z=None) -> Observation:
         return None if v < 0 else v
 
     mine = [Unit(1000 + i, x, y, z, kind=f.get("kind", ""),
-                 sx=as_int(f, "sx"), sy=as_int(f, "sy"))
+                 sx=as_int(f, "sx"), sy=as_int(f, "sy"),
+                 cx=as_int(f, "cx"), cy=as_int(f, "cy"), large=f.get("large") == "1",
+                 armed=f.get("armed", "1") != "0")
             for i, (x, y, z, f) in enumerate(parse("mine_at"))]
     foes = [Unit(2000 + i, x, y, z, hostile=True, kind=f.get("kind", ""),
-                 sx=as_int(f, "sx"), sy=as_int(f, "sy"))
+                 sx=as_int(f, "sx"), sy=as_int(f, "sy"),
+                 cx=as_int(f, "cx"), cy=as_int(f, "cy"), large=f.get("large") == "1")
             for i, (x, y, z, f) in enumerate(parse("foe_at"))]
     try:
         view_z = int((pos or {}).get("view_z", 0) or 0)
@@ -144,7 +173,19 @@ def observe(caps, stalls: int = 0, last_event_z=None) -> Observation:
     started, standing = count("mine"), count("mine_alive")
     hard_pressed = started > 0 and standing * 3 <= started * 2
 
-    return Observation(mine=mine, foes=foes, view_z=view_z, stalls=stalls,
+    # The defending base's facility layout. Only present on a base defence, and only what the
+    # base screen shows: which facility is where. This is what turns a base defence from a search
+    # into a geometry problem with a known answer.
+    facilities = []
+    if st.get("mission_type") == "base_defense":
+        try:
+            for x, y, z, f in parse_from(caps.base_facilities(), "at"):
+                facilities.append({"x": x, "y": y, "type": f.get("type", ""),
+                                   "sx": as_int(f, "sx"), "sy": as_int(f, "sy")})
+        except Exception:
+            facilities = []
+
+    return Observation(mine=mine, foes=foes, view_z=view_z, stalls=stalls, facilities=facilities,
                        hostiles_remain=str(st.get("in_battle", "1")) != "0",
                        hard_pressed=hard_pressed,
                        mission_type=st.get("mission_type", "unknown"),
@@ -168,8 +209,10 @@ def _screen_of(arg, caps):
         return (want[0], want[1])
     obs = observe(caps)
     for u in list(obs.foes) + list(obs.mine):
-        if (u.x, u.y, u.z) == want and u.sx is not None and u.sy is not None:
-            return (u.sx, u.sy)
+        if (u.x, u.y, u.z) == want:
+            # click_point prefers the middle of the drawn box over the tile corner; for a large
+            # unit the corner belongs to a different tile and the order would miss.
+            return u.click_point
     return None
 
 
@@ -229,6 +272,18 @@ def execute(caps, actions: list, say=None) -> int:
                 # battle_positions gives in TILE space. Declared unsupported rather than faked:
                 # a wrong click is worse than a skipped order.
                 ok = False
+            elif k == "select_units":
+                # Named units, not "the first n on screen". Ctrl-click each one's click point so
+                # a following move order reaches exactly them.
+                obs_now = observe(caps)
+                wanted = set(a.arg or [])
+                points = [u.click_point for u in obs_now.mine
+                          if u.uid in wanted and u.click_point]
+                ok = bool(points) and caps.select_points(points)
+            elif k == "move_group":
+                # A destination in TILE space, unlike "move" which names a unit. The executor
+                # asks the engine where that tile is drawn rather than guessing a pixel.
+                ok = caps.move_to_tile(*a.arg) if isinstance(a.arg, (tuple, list)) else False
             elif k == "search":
                 # Send the squad somewhere it has not been. The AI works in tile space and has no
                 # idea how big the window is, so the sweep pattern lives here where the screen is

@@ -13,7 +13,6 @@
 #include "framework/event.h"
 #include "framework/font.h"
 #include "framework/framework.h"
-#include "framework/harness.h"
 #include "framework/image.h"
 #include "framework/jukebox.h"
 #include "framework/keycodes.h"
@@ -23,6 +22,7 @@
 #include "game/state/city/agentmission.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
+#include "game/state/shared/doodad.h"
 #include "game/state/city/city.h"
 #include "game/state/city/facility.h"
 #include "game/state/city/research.h"
@@ -32,6 +32,7 @@
 #include "game/state/city/vequipment.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
+#include "framework/harness.h"
 #include "game/state/gamestateintrospect.h"
 #include "game/state/gametime.h"
 #include "game/state/message.h"
@@ -45,7 +46,6 @@
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/shared/agent.h"
-#include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/collision.h"
@@ -1233,7 +1233,8 @@ CityView::CityView(sp<GameState> state)
 	}
 	this->baseForm->findControl("BUTTON_FOLLOW_VEHICLE")
 	    ->addCallback(FormEventType::CheckBoxChange,
-	                  [this](FormsEvent *e) {
+	                  [this](FormsEvent *e)
+	                  {
 		                  this->followVehicle =
 		                      std::dynamic_pointer_cast<CheckBox>(e->forms().RaisedBy)->isChecked();
 	                  });
@@ -1266,7 +1267,8 @@ CityView::CityView(sp<GameState> state)
 	                  [this](Event *) { this->updateSpeed = CityUpdateSpeed::Speed5; });
 	this->baseForm->findControl("BUTTON_SHOW_ALIEN_INFILTRATION")
 	    ->addCallback(FormEventType::ButtonClick,
-	                  [this](Event *) {
+	                  [this](Event *)
+	                  {
 		                  fw().stageQueueCommand(
 		                      {StageCmd::Command::PUSH, mksp<InfiltrationScreen>(this->state)});
 	                  });
@@ -1276,19 +1278,22 @@ CityView::CityView(sp<GameState> state)
 	        { fw().stageQueueCommand({StageCmd::Command::PUSH, mksp<ScoreScreen>(this->state)}); });
 	this->baseForm->findControl("BUTTON_SHOW_UFOPAEDIA")
 	    ->addCallback(FormEventType::ButtonClick,
-	                  [this](Event *) {
+	                  [this](Event *)
+	                  {
 		                  fw().stageQueueCommand(
 		                      {StageCmd::Command::PUSH, mksp<UfopaediaView>(this->state)});
 	                  });
 	this->baseForm->findControl("BUTTON_SHOW_OPTIONS")
 	    ->addCallback(FormEventType::ButtonClick,
-	                  [this](Event *) {
+	                  [this](Event *)
+	                  {
 		                  fw().stageQueueCommand(
 		                      {StageCmd::Command::PUSH, mksp<InGameOptions>(this->state)});
 	                  });
 	this->baseForm->findControl("BUTTON_SHOW_LOG")
 	    ->addCallback(FormEventType::ButtonClick,
-	                  [this](Event *) {
+	                  [this](Event *)
+	                  {
 		                  fw().stageQueueCommand({StageCmd::Command::PUSH,
 		                                          mksp<MessageLogScreen>(this->state, *this)});
 	                  });
@@ -1828,11 +1833,24 @@ CityView::CityView(sp<GameState> state)
 
 CityView::~CityView()
 {
-	// Our harness handler captured a raw `this`. Normally the next gameplay stage re-registers
-	// and displaces it, but "Abandon Game" replaces the stack with MainMenu and nothing
-	// re-registers -- leaving a global std::function holding a dangling CityView. Put back
-	// whatever was installed before us.
-	setHarnessQueryHandler(previousHarnessHandler);
+	// Drop the liveness token and NOTHING ELSE. Do not restore previousHarnessHandler.
+	//
+	// These handlers form a CHAIN: each one captures whoever was installed before it and
+	// delegates to them. Restoring unconditionally is a stack-discipline violation -- if a
+	// second CityView has since chained in front of us, putting our predecessor back at the top
+	// erases that newer handler and every view-space query starts answering "unknown query".
+	// Observed exactly that: `gs centre_on_ufo` answered twice and then vanished mid-campaign,
+	// aborting the run, though the query is implemented and the game was still alive.
+	//
+	// Restoring only when we are on top does not fix it either: it would leave a NEWER handler
+	// delegating into our lambda, which captured a raw `this` that is about to dangle -- turning
+	// a lost query into a use-after-free.
+	//
+	// So the handler stays in the chain and is made harmless instead. Once this token dies the
+	// lambda answers nothing itself and passes every query straight to its predecessor, which is
+	// correct for the "Abandon Game" case too: the stack becomes MainMenu, nothing re-registers,
+	// and the stale handler simply forwards. The cost is one delegation hop per dead view.
+	harnessAlive.reset();
 }
 
 void CityView::begin()
@@ -1870,7 +1888,7 @@ void CityView::resume()
 
 	// There may be no base left. Losing a base-defence mission destroys it, Base::die clears
 	// current_base, and BattleDebriefing's OK handler constructs a CityView immediately -- before
-	// the XComDefeated event it raised gets a chance to replace the stage stack. Dereferencing an
+	// the GameLost event it raised gets a chance to replace the stage stack. Dereferencing an
 	// empty StateRef yields nullptr rather than throwing, so this read used to segfault on the
 	// way out of the player's final battle.
 	this->uiTabs[0]->findControlTyped<Label>("TEXT_BASE_NAME")->setText(currentBaseName());
@@ -1901,7 +1919,10 @@ void CityView::snapshotCity()
 static size_t miniBaseSignature(const Base &base)
 {
 	size_t hash = 1469598103934665603u;
-	auto mix = [&hash](size_t value) { hash = (hash ^ value) * 1099511628211u; };
+	auto mix = [&hash](size_t value)
+	{
+		hash = (hash ^ value) * 1099511628211u;
+	};
 
 	mix(base.facilities.size());
 	for (const auto &column : base.corridors)
@@ -1965,8 +1986,8 @@ void CityView::refreshBaseView()
 				    FormEventType::ButtonClick,
 				    [this](FormsEvent *e)
 				    {
-					    auto clickedBase =
-					        StateRef<Base>(this->state.get(), e->forms().RaisedBy->getData<Base>());
+					    auto clickedBase = StateRef<Base>(this->state.get(),
+					                                      e->forms().RaisedBy->getData<Base>());
 					    if (clickedBase == this->state->current_base)
 					    {
 						    this->setScreenCenterTile(clickedBase->building->crewQuarters);
@@ -2009,6 +2030,15 @@ void CityView::render()
 {
 	if (fw().stageGetCurrent() != this->shared_from_this())
 	{
+		// Under an open dialog the city is drawn from a snapshot taken when it was covered. If
+		// the window has been resized since, take it again at the new size (drawing re-anchors
+		// the chrome); otherwise the dialog sits over a stale picture of the old window.
+		const Vec2<unsigned int> displayPixels{(unsigned)fw().displayGetWidth(),
+		                                       (unsigned)fw().displayGetHeight()};
+		if (this->surface && this->surface->size != displayPixels)
+		{
+			snapshotCity();
+		}
 		if (this->surface)
 		{
 			fw().renderer->drawTinted(this->surface, {0, 0}, {128, 128, 128, 255});
@@ -2073,11 +2103,11 @@ void CityView::renderCityScene()
 					Vec2<float> targetScreenPos = this->tileToOffsetScreenCoords(targetPos);
 					Vec2<float> attackerScreenPos = this->tileToOffsetScreenCoords(attackerPos);
 
-					fw().renderer->drawLine(attackerScreenPos, targetScreenPos,
-					                        targetVehicle->missions.front().targetVehicle == v
-					                            ? targetMutualColor
-					                        : v->owner == state->getPlayer() ? targetXCOMColor
-					                                                         : targetOtherColor);
+					fw().renderer->drawLine(
+					    attackerScreenPos, targetScreenPos,
+					    targetVehicle->missions.front().targetVehicle == v ? targetMutualColor
+					    : v->owner == state->getPlayer()                   ? targetXCOMColor
+					                                                       : targetOtherColor);
 				}
 			}
 		}
@@ -2095,8 +2125,9 @@ void CityView::renderCityScene()
 				continue;
 			}
 			// Connections
-			auto color = (s.connections.size() > 2 && s.tilePosition.size() > 1) ? lineColorEnemy
-			                                                                     : lineColorFriend;
+			auto color = (s.connections.size() > 2 && s.tilePosition.size() > 1)
+			                 ? lineColorEnemy
+			                 : lineColorFriend;
 			int count = 0;
 			for (auto &c : s.connections)
 			{
@@ -2104,8 +2135,8 @@ void CityView::renderCityScene()
 				    s.connections.front() == c ? s.tilePosition.front() : s.tilePosition.back();
 				thisPos += Vec3<float>{0.5f, 0.5f, 0.0f};
 				auto &s2 = state->current_city->roadSegments[c];
-				Vec3<float> tarPos =
-				    s2.connections.front() == i ? s2.tilePosition.front() : s2.tilePosition.back();
+				Vec3<float> tarPos = s2.connections.front() == i ? s2.tilePosition.front()
+				                                                 : s2.tilePosition.back();
 				tarPos += Vec3<float>{0.5f, 0.5f, 0.0f};
 				fw().renderer->drawLine(
 				    this->tileToOffsetScreenCoords(thisPos),
@@ -2161,11 +2192,40 @@ void CityView::registerCityViewIntrospection()
 	auto stateHandler = previousHarnessHandler;
 	std::weak_ptr<GameState> weakState = state;
 	CityView *view = this;
+	harnessAlive = mksp<bool>(true);
+	std::weak_ptr<bool> alive = harnessAlive;
 	setHarnessQueryHandler(
-	    [stateHandler, weakState, view](const UString &query) -> UString
+	    [stateHandler, weakState, view, alive](const UString &query) -> UString
 	    {
+		    // This CityView is gone. `view` below is a raw pointer captured at registration, so
+		    // answering anything here would dereference freed memory -- forward instead. See
+		    // ~CityView() for why a dead handler is left in the chain rather than unhooked.
+		    if (alive.expired())
+		    {
+			    return stateHandler ? stateHandler(query) : UString("");
+		    }
 		    const auto q = to_lower(query);
 		    auto gameState = weakState.lock();
+		    if (gameState && q == "owned_craft_rows")
+		    {
+			    const auto list = view->uiTabs[1]->findControl("OWNED_VEHICLE_LIST");
+			    const auto top = list->getLocationInUi();
+			    UString rows;
+			    for (const auto &row : list->Controls)
+			    {
+				    const auto vehicle = row->getData<Vehicle>();
+				    if (!vehicle)
+				    {
+					    continue;
+				    }
+				    const auto pos = row->getLocationInUi() + row->Size / 2;
+				    const bool visible = pos.x >= top.x && pos.x < top.x + list->Size.x;
+				    rows += (rows.empty() ? "" : "|") + format("{0}={1},{2},{3}",
+				                                               Vehicle::getId(*gameState, vehicle),
+				                                               pos.x, pos.y, visible ? 1 : 0);
+			    }
+			    return format("detail={0}", rows.empty() ? UString("-") : rows);
+		    }
 		    // "centre_on_ufo": bring the nearest live UFO into view so a driver can click it.
 		    // Craft off the visible area cannot be targeted at all, which made automated
 		    // interception a no-op whenever the camera sat over the player's base.
@@ -2177,6 +2237,32 @@ void CityView::registerCityViewIntrospection()
 		    // cityViewSelectedOwnedVehicles for a Soldier and silently issues no mission when it
 		    // finds none (cityview.cpp:1069-1090), so a driver that has crewed a transport but
 		    // left an interceptor selected gets no error and no recovery -- just nothing.
+		    // "camera": the tile the view is centred on, so a driver or a test can see the view
+		    // move (scrolling, re-centring) without decoding a screenshot.
+		    if (q == "camera")
+		    {
+			    return format("x={0} y={1} z={2}", view->centerPos.x, view->centerPos.y,
+			                  view->centerPos.z);
+		    }
+		    // "drawn": vehicles drawn in the last frame against vehicles whose position is on
+		    // screen, so missing vehicles show as a number rather than an impression.
+		    if (gameState && q == "drawn")
+		    {
+			    int onScreen = 0;
+			    const auto size = fw().displayGetSize();
+			    for (const auto &v : gameState->vehicles)
+			    {
+				    if (!v.second->tileObject || v.second->city != gameState->current_city)
+				    {
+					    continue;
+				    }
+				    const auto s = view->tileToOffsetScreenCoords(v.second->position);
+				    onScreen += s.x >= 0 && s.y >= 0 && s.x < size.x && s.y < size.y ? 1 : 0;
+			    }
+			    return format("vehicles_drawn={0} vehicles_on_screen={1} step_fraction={2}",
+			                  view->vehiclesDrawnLastFrame, onScreen,
+			                  view->map.stepFraction);
+		    }
 		    if (gameState && q == "selected")
 		    {
 			    size_t count = 0, withSoldier = 0;
@@ -2200,11 +2286,16 @@ void CityView::registerCityViewIntrospection()
 			    // recovery is indistinguishable from a successful one otherwise, since neither
 			    // produces a message.
 			    UString mission = "none";
+			    UString building = "-";
 			    for (auto &v : gameState->current_city->cityViewSelectedOwnedVehicles)
 			    {
-				    if (v && v->owner == gameState->getPlayer() && !v->missions.empty())
+				    if (v && v->owner == gameState->getPlayer())
 				    {
-					    mission = v->missions.front().getName();
+					    if (!v->missions.empty())
+					    {
+						    mission = v->missions.front().getName();
+					    }
+					    building = v->currentBuilding ? v->currentBuilding.id : UString("-");
 					    break;
 				    }
 			    }
@@ -2218,8 +2309,9 @@ void CityView::registerCityViewIntrospection()
 					           format("{0}:{1}", v->name, v->currentAgents.size());
 				    }
 			    }
-			    return format("selected={0} with_soldier={1} mission={2} ids={3}", count,
-			                  withSoldier, mission, ids.empty() ? UString("-") : ids);
+			    return format("selected={0} with_soldier={1} mission={2} ids={3} building={4}",
+			                  count, withSoldier, mission, ids.empty() ? UString("-") : ids,
+			                  building);
 		    }
 		    // Follow whatever craft the driver currently has selected, so the view tracks the
 		    // action instead of staying wherever it was last pointed.
@@ -2265,7 +2357,7 @@ void CityView::registerCityViewIntrospection()
 		    // and the last of them ends the game.
 		    if (gameState && q == "centre_on_basesite")
 		    {
-			    // Frame a building that could become a second base. XComDefeated is raised on
+			    // Frame a building that could become a second base. GameLost is raised on
 			    // exactly one condition -- player_bases.empty() (base.cpp:150-159) -- so a
 			    // campaign with two bases cannot be ended by losing one, however badly a base
 			    // defence goes. Funding termination merely zeroes income; it is not defeat.
@@ -2368,6 +2460,40 @@ void CityView::registerCityViewIntrospection()
 			    }
 			    return UString("centred=0 reason=no-such-building");
 		    }
+		    // How many of the player's soldiers a building's own screen would list: those inside
+		    // it, or aboard a craft parked there (AgentAssignment::updateLocation). That screen can
+		    // only send THOSE into a battle, so a raid has to bring a squad to the building first.
+		    if (gameState && q.substr(0, 21) == "soldiers_at_building ")
+		    {
+			    if (!gameState->current_city)
+			    {
+				    return UString("building=- soldiers=0");
+			    }
+			    const UString wanted = query.substr(21);
+			    for (const auto &ref : gameState->current_city->buildings)
+			    {
+				    if (ref.id != wanted)
+				    {
+					    continue;
+				    }
+				    const auto bld = ref.getSp();
+				    int soldiers = 0;
+				    for (const auto &a : gameState->agents)
+				    {
+					    const auto &agent = a.second;
+					    if (agent->owner == gameState->getPlayer() &&
+						    agent->type->role == AgentType::Role::Soldier &&
+						    (agent->currentBuilding == bld ||
+						     (agent->currentVehicle &&
+						      agent->currentVehicle->currentBuilding == bld)))
+					    {
+						    soldiers++;
+					    }
+				    }
+				    return format("building={0} soldiers={1}", ref.id, soldiers);
+			    }
+			    return UString("building=- soldiers=0");
+		    }
 		    if (gameState && q == "centre_on_message")
 		    {
 			    // Walk the player's own message log for the most recent alien-activity report
@@ -2380,7 +2506,8 @@ void CityView::registerCityViewIntrospection()
 			    {
 				    return UString("centred=0");
 			    }
-			    for (auto it = gameState->messages.rbegin(); it != gameState->messages.rend(); ++it)
+			    for (auto it = gameState->messages.rbegin(); it != gameState->messages.rend();
+			         ++it)
 			    {
 				    if (it->location == EventMessage::NO_LOCATION)
 				    {
@@ -2388,6 +2515,20 @@ void CityView::registerCityViewIntrospection()
 				    }
 				    const auto lower = to_lower(it->text);
 				    if (lower.find("alien") == UString::npos)
+				    {
+					    continue;
+				    }
+				    // A crashed UFO is not a raid. "UFO crash landed: Alien Transporter 1"
+				    // contains "alien" and its wreck can come down ON a building's footprint, so
+				    // it passes the building check below and is handed to the raider -- which
+				    // right-clicks a wreck expecting BuildingScreen, gets nothing, and burns the
+				    // leg. Observed exactly that: raid -> "no-building-screen (CityView, via
+				    // message-log, retry failed)", twice at re-centred coordinates, so it is the
+				    // target that is wrong and not the timing.
+				    //
+				    // Crash sites are already owned by the recovery path, which sends a craft to
+				    // collect them; they are not reachable by right-click at all.
+				    if (lower.find("crash") != UString::npos)
 				    {
 					    continue;
 				    }
@@ -2421,9 +2562,9 @@ void CityView::registerCityViewIntrospection()
 				    const auto screen = view->tileToOffsetScreenCoords<float>(at);
 				    UString text = it->text;
 				    std::replace(text.begin(), text.end(), ' ', '_');
-				    return format("centred=1 at={0},{1},0 tile={2},{3},{4} text={5}", (int)screen.x,
-				                  (int)screen.y, it->location.x, it->location.y, it->location.z,
-				                  text);
+				    return format("centred=1 at={0},{1},0 tile={2},{3},{4} building={5} text={6}",
+					              (int)screen.x, (int)screen.y, it->location.x, it->location.y,
+					              it->location.z, atBuilding, text);
 			    }
 			    return UString("centred=0");
 		    }
@@ -2458,7 +2599,7 @@ void CityView::registerCityViewIntrospection()
 				    }
 				    if (bld->base)
 				    {
-					    continue; // our own base defends itself
+					    continue;  // our own base defends itself
 				    }
 				    int crew = 0;
 				    for (const auto &c : bld->current_crew)
@@ -2486,22 +2627,18 @@ void CityView::registerCityViewIntrospection()
 		    }
 		    if (gameState && q == "centre_on_raidable")
 		    {
-			    const auto aliens = gameState->getAliens();
 			    if (!gameState->current_city)
 			    {
 				    return UString("centred=0");
 			    }
-			    for (const auto &ref : gameState->current_city->buildings)
+			    if (gameState->current_city.id != "CITYMAP_ALIEN")
+			    {
+				    return UString("centred=0");
+			    }
+			    const auto ref = nextRaidableAlienBuilding(*gameState);
+			    if (ref)
 			    {
 				    const auto bld = ref.getSp();
-				    if (!bld || !bld->owner || bld->owner.id != aliens.id)
-				    {
-					    continue;
-				    }
-				    if (bld->accessTopic && !bld->accessTopic->isComplete())
-				    {
-					    continue;
-				    }
 				    const auto &bb = bld->bounds;
 				    const Vec3<float> mid{(bb.p0.x + bb.p1.x) / 2.0f, (bb.p0.y + bb.p1.y) / 2.0f,
 				                          2.0f};
@@ -2526,9 +2663,9 @@ void CityView::registerCityViewIntrospection()
 			    view->setScreenCenterTile(portal->getPosition());
 			    const auto screen = view->tileToOffsetScreenCoords<float>(portal->getPosition());
 			    return format("centred=1 portals={0} at={1},{2},0 tile={3},{4},{5}",
-			                  gameState->current_city->portals.size(), (int)screen.x, (int)screen.y,
-			                  (int)portal->getPosition().x, (int)portal->getPosition().y,
-			                  (int)portal->getPosition().z);
+			                  gameState->current_city->portals.size(), (int)screen.x,
+			                  (int)screen.y, (int)portal->getPosition().x,
+			                  (int)portal->getPosition().y, (int)portal->getPosition().z);
 		    }
 		    if (gameState && q == "centre_on_free_crash")
 		    {
@@ -2554,8 +2691,8 @@ void CityView::registerCityViewIntrospection()
 			    }
 			    return UString("centred=0");
 		    }
-		    if (gameState &&
-		        (q == "centre_on_ufo" || q == "centre_on_own" || q == "centre_on_crash"))
+		    if (gameState && (q == "centre_on_ufo" || q == "centre_on_own" ||
+		                      q == "centre_on_crash"))
 		    {
 			    const auto aliens = gameState->getAliens();
 			    if (q == "centre_on_own")
@@ -2572,7 +2709,8 @@ void CityView::registerCityViewIntrospection()
 					    }
 					    view->setScreenCenterTile(vehicle->getPosition());
 					    return format("centred=1 at={0},{1},{2}", (int)vehicle->getPosition().x,
-					                  (int)vehicle->getPosition().y, (int)vehicle->getPosition().z);
+					                  (int)vehicle->getPosition().y,
+					                  (int)vehicle->getPosition().z);
 				    }
 				    return UString("centred=0");
 			    }
@@ -2647,7 +2785,10 @@ void CityView::update()
 		case CityUpdateSpeed::Pause:
 			ticks = 0;
 			break;
-		// Vanilla Speed1 advances the city every other frame (half-rate vs later speeds).
+		// UFO2P's speed buttons set the clock's advance per frame, in 1/36 s ticks, to 1, 2, 4
+		// and 6 (handlers 0x50B10-0x50C10), and FUN_0004AC40 adds it every frame -- at Speed1
+		// too. With the simulation stepping four times per original frame, the same numbers in
+		// OpenApoc ticks are the original's pace.
 		case CityUpdateSpeed::Speed1:
 			ticks = 1;
 			break;
@@ -2674,11 +2815,6 @@ void CityView::update()
 	}
 	baseForm->findControl("BUTTON_SPEED5")->Enabled = this->state->canTurbo();
 
-	if (this->updateSpeed == CityUpdateSpeed::Speed1)
-	{
-		ticks = vanillaCitySpeed1Ticks(ticks, skipSpeed1Tick);
-	}
-
 	if (turbo)
 	{
 		this->state->updateTurbo();
@@ -2687,14 +2823,22 @@ void CityView::update()
 			setUpdateSpeed(CityUpdateSpeed::Speed1);
 		}
 	}
-	else
+	else if (ticks > 0)
 	{
+		// Where everything was before this step, for drawing motion between steps
+		// (CityTileView::render).
+		for (auto &entry : state->vehicles)
+		{
+			entry.second->stepStartPosition = entry.second->position;
+			entry.second->hasStepStart = true;
+		}
 		while (ticks > 0)
 		{
 			int ticksPerUpdate = UPDATE_EVERY_TICK ? 1 : ticks;
 			state->update(ticksPerUpdate);
 			ticks -= ticksPerUpdate;
 		}
+		state->current_city->map->lastSimStep = std::chrono::steady_clock::now();
 	}
 
 	// Switch dimensions
@@ -2735,7 +2879,7 @@ void CityView::update()
 			switchDimension = false;
 		}
 	}
-	if (DEBUG_SHOW_ALIEN ? state->current_city.id != "CITYMAP_ALIEN" : switchDimension)
+	if (DEBUG_FORCE_ALIEN_DIMENSION ? state->current_city.id != "CITYMAP_ALIEN" : switchDimension)
 	{
 		setUpdateSpeed(CityUpdateSpeed::Speed1);
 		for (auto &newCity : state->cities)
@@ -2751,7 +2895,7 @@ void CityView::update()
 					state->current_city = {state.get(), newCity.first};
 				}
 				auto cityView = mksp<CityView>(state);
-				cityView->DEBUG_SHOW_ALIEN = DEBUG_SHOW_ALIEN;
+				cityView->DEBUG_FORCE_ALIEN_DIMENSION = DEBUG_FORCE_ALIEN_DIMENSION;
 				fw().stageQueueCommand({StageCmd::Command::REPLACEALL, cityView});
 				return;
 			}
@@ -4236,6 +4380,13 @@ bool CityView::handleKeyUp(Event *e)
 
 bool CityView::handleMouseDown(Event *e)
 {
+	if (e->mouse().TouchStartedAsPan)
+	{
+		// This touch had already moved past the tap threshold before Framework released the
+		// press (see translateSdlEvents) - it's driving EVENT_FINGER_MOVE panning already, so it
+		// must not also select/attack/move-order whatever was under the finger at press time.
+		return false;
+	}
 	static const std::set<TileObject::Type> sceneryPortalVehicleSet = {
 	    TileObject::Type::Scenery, TileObject::Type::Doodad, TileObject::Type::Vehicle};
 	static const std::set<TileObject::Type> projectileSet = {TileObject::Type::Projectile};
@@ -4441,7 +4592,7 @@ bool CityView::handleMouseDown(Event *e)
 					vehicle = std::dynamic_pointer_cast<TileObjectVehicle>(collisionVehicle.obj)
 					              ->getVehicle();
 					LogInfo("SECONDARY CLICK ON VEHICLE {0} at {1}", vehicle->name,
-					        vehicle->position);
+					           vehicle->position);
 					for (auto &m : vehicle->missions)
 					{
 						LogInfo("Mission {0}", m.getName());
@@ -4561,8 +4712,8 @@ bool CityView::handleGameStateEvent(Event *e)
 			case GameEventType::MissionCompletedBuildingNormal:
 			case GameEventType::MissionCompletedBuildingRaid:
 			case GameEventType::MissionCompletedVehicle:
-			case GameEventType::AliensDefeated:
-			case GameEventType::XComDefeated:
+			case GameEventType::GameWon:
+			case GameEventType::GameLost:
 			{
 				// Never pause for these
 				break;
@@ -4994,18 +5145,23 @@ bool CityView::handleGameStateEvent(Event *e)
 			showWeeklyFundingReport();
 		}
 		break;
-		case GameEventType::AliensDefeated:
+		case GameEventType::GameWon:
+		case GameEventType::GameLost:
 		{
-			fw().stageQueueCommand(
-			    {StageCmd::Command::REPLACEALL,
-			     mksp<VideoScreen>("SMK:xcom3/smk/wingame2.smk", mksp<MainMenu>())});
-		}
-		break;
-		case GameEventType::XComDefeated:
-		{
-			fw().stageQueueCommand(
-			    {StageCmd::Command::REPLACEALL,
-			     mksp<VideoScreen>("SMK:xcom3/smk/lose1.smk", mksp<MainMenu>())});
+			// Upstream's ending: pause and say what happened. On top of it, OK plays the original
+			// game's own ending cutscene before returning to the main menu.
+			const bool won = gameEvent->type == GameEventType::GameWon;
+			const UString video = won ? "SMK:xcom3/smk/wingame2.smk" : "SMK:xcom3/smk/lose1.smk";
+			setUpdateSpeed(CityUpdateSpeed::Pause);
+			auto message_box = mksp<MessageBox>(
+			    won ? tr("VICTORY") : tr("DEFEAT"), gameEvent->message(),
+			    MessageBox::ButtonOptions::Ok,
+			    [video]()
+			    {
+				    fw().stageQueueCommand({StageCmd::Command::REPLACEALL,
+				                            mksp<VideoScreen>(video, mksp<MainMenu>())});
+			    });
+			fw().stageQueueCommand({StageCmd::Command::PUSH, message_box});
 		}
 		break;
 		default:

@@ -9,6 +9,7 @@
 #include "game/state/stateobject.h"
 #include "library/sp.h"
 #include "library/vec.h"
+#include "library/xorshift.h"
 #include <functional>
 #include <list>
 #include <map>
@@ -94,6 +95,10 @@ class Battle : public std::enable_shared_from_this<Battle>
 	Vec3<int> size;
 
 	StateRef<BattleMap> battle_map;
+
+	// Which base this defence is for, or empty when the mission is not a base defence.
+	// Read-only; exposed so UI and diagnostics can ask without reaching into Battle internals.
+	static sp<Base> getCurrentDefendedBase(GameState &state);
 
 	std::vector<sp<BattleMapSector::LineOfSightBlock>> losBlocks;
 	// Map of vectors of bools, one bool for every tile, denotes visible tiles (same indexing)
@@ -198,6 +203,11 @@ class Battle : public std::enable_shared_from_this<Battle>
 	bool skirmish = false;
 	std::map<StateRef<Organisation>, float> relationshipsBeforeSkirmish;
 	int scoreBeforeSkirmish = 0;
+	// A skirmish is staged from a synthetic base and building, built in
+	// Skirmish::goToBattle and torn down in Battle::exitBattle. Both ends need the
+	// same ids, so they live here rather than being spelled out in each file.
+	static constexpr const char *SKIRMISH_BUILDING_ID = "BUILDING_SKIRMISH";
+	static constexpr const char *SKIRMISH_BASE_ID = "BASE_SKIRMISH";
 
 	// BattleView and BattleTileView settings, saved here so that we can return to them
 
@@ -255,6 +265,11 @@ class Battle : public std::enable_shared_from_this<Battle>
 	bool tryDisableBuilding();
 	void refreshLeadershipBonus(StateRef<Organisation> org);
 	void spawnReinforcements(GameState &state);
+	// Draws up to `count` distinct tiles from `locations` and calls `spawnAt` on each, in draw
+	// order. Stops early when the tiles run out or `spawnAt` returns false.
+	static void spawnAtRandomLocations(Xorshift128Plus<uint32_t> &rng,
+	                                   std::set<Vec3<int>> locations, int count,
+	                                   const std::function<bool(Vec3<int>)> &spawnAt);
 
 	void handleProjectileHit(GameState &state, sp<Projectile> projectile, bool displayDoodad,
 	                         bool playSound, bool expired);
@@ -380,7 +395,7 @@ class Battle : public std::enable_shared_from_this<Battle>
 	    bool ignoreAllUnits = false, float *cost = nullptr, float maxCost = 0.0f);
 
 	// Returns defended base if mission is base defense, returns null otherwise
-	static sp<Base> getCurrentDefendedBase(GameState &state);
+
 
 	// Check if mission is base defense and has storage for specified capacity type
 	static bool isBaseDefenseWithStorage(GameState &state,

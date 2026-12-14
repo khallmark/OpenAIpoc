@@ -370,20 +370,15 @@ alien Building row uses its own preset crew and skips SelectForces too, *unless*
 `CUSTOMISE_FORCES` is checked before clicking Skirmish's own `BUTTON_OK` -- check it regardless
 of which location type is picked.
 
-**The complete cold battle is currently a known-red acceptance:**
+To start a battle directly from the main menu:
 
 ```sh
 python3 tools/oa_skirmish.py --cold-main-menu --rounds 1
 ```
 
-The framework drains a snapshot of its pending `StageCmd` queue. When a stage's `resume()` queues
-another command during that drain, the new command is later cleared rather than processed. After
-AEquipScreen pops, `SelectForces::resume()` queues its own POP and remains stuck on SelectForces.
-If that screen is manually popped, `Skirmish::resume()->loadBattle()` queues the battle transition
-during the same kind of drain and remains stuck on Skirmish. The live-FIFO StageCmd PR must turn
-this exact path into a real BattleView smoke; until then, reaching either stuck stage is setup
-failure, not evidence of a tactical loss. A separately observed battlemap-generation exception is
-likewise a setup/engine failure, not a gameplay outcome.
+Run one round per process. A second round has previously exited during setup, and map
+`BATTLEMAP_43sleep` has failed generation. Neither a stalled setup nor a generation failure
+counts as a tactical loss. Confirm the game reaches `BattleView`.
 
 ## Ask the engine, not the XML
 
@@ -426,8 +421,9 @@ again at -1783, both well short of -2400. Two causes, both self-inflicted:
 `AlertScreen` exposes its building and that building's current crew via `Stage::harnessDetail()`,
 so an alert whose building is already empty can be declined. `gs infiltrated` lists buildings that
 genuinely hold crew, plus the live government relation. Watch `gs funds` for
-`funding_terminated`, `margin_to_cutoff`, and the seven score buckets separately — the bleeding
-category is otherwise pure guesswork.
+`funding_terminated`, `margin_to_cutoff` (what next Monday tests: the finished weeks only),
+`margin_after_next` (adds this week's running score), and the eight score buckets separately — the
+bleeding category is otherwise pure guesswork.
 
 Measured contrast on two runs: answering everything gave `gov_relation -100`, score -1783,
 funding dead. Declining stale alerts gave `gov_relation +98`, score **+296**, funding intact.

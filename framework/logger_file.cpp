@@ -4,6 +4,8 @@
 #include "library/backtrace.h"
 
 #include <fstream>
+#include <cstdlib>
+#include <chrono>
 
 namespace OpenApoc
 {
@@ -58,17 +60,27 @@ void FileLogFunction(LogLevel level, UString prefix, const UString &text)
 				break;
 		}
 		const auto message = OpenApoc::format("{0} {1}: {2}", levelPrefix, prefix, text);
-		logFile() << message << std::endl;
+		// '\n', not std::endl: endl flushes, and flushing every Info line to disk was the
+		// single largest cost in a busy city frame. Warnings and errors still flush below.
+		logFile() << message << '\n';
 	}
 
 	if (level <= backtraceLogLevel)
 	{
 		const auto backtrace = new_backtrace();
-		logFile() << *backtrace << std::endl;
+		logFile() << *backtrace << '\n';
 		flush = true;
 	}
-	if (flush)
+	// Info/Debug lines are buffered, but never for long: flush at least once a second so a
+	// process that dies or is killed loses at most a second of them (the stream is leaked on
+	// purpose, so nothing flushes it at exit except the handler enableFileLogger registers).
+	static auto lastFlush = std::chrono::steady_clock::now();
+	const auto now = std::chrono::steady_clock::now();
+	if (flush || now - lastFlush > std::chrono::seconds(1))
+	{
 		logFile().flush();
+		lastFlush = now;
+	}
 }
 
 } // namespace
@@ -83,8 +95,11 @@ void enableFileLogger(const char *outputFile)
 	}
 	fileLogLevel = (LogLevel)Options::fileLogLevelOption.get();
 	backtraceLogLevel = (LogLevel)Options::backtraceLogLevelOption.get();
+	raiseLogMaxEnabledLevel(fileLogLevel);
+	raiseLogMaxEnabledLevel(backtraceLogLevel);
 	previousFunction() = getLogCallback();
 	setLogCallback(FileLogFunction);
+	std::atexit([]() { logFile().flush(); });
 }
 
 } // namespace OpenApoc

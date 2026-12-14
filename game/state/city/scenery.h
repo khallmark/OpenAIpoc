@@ -59,6 +59,11 @@ class Scenery : public SupportedMapPart, public std::enable_shared_from_this<Sce
 	bool handleCollision(GameState &state, Collision &c);
 	// Returns true if sound and doodad were handled by it
 	bool applyDamage(GameState &state, int power, StateRef<Organisation> attackerOrg = nullptr);
+	// Subtract from X-COM's "Damage to City" score (week and total). See handleCollision.
+	static void chargeCityDamage(GameState &state, int value);
+	// Whether a projectile hit is charged: human city, building scenery, firer is X-COM or Aliens.
+	static bool hitChargesCityDamage(const GameState &state, const UString &cityId,
+	                                 bool partOfBuilding, const StateRef<Organisation> &firerOwner);
 	// Handles scenery ceasing to exist (fatal damage or fell on something)
 	// Forced to destroy regardless of damaged types
 	void die(GameState &state, bool forced = false);
@@ -84,6 +89,12 @@ class Scenery : public SupportedMapPart, public std::enable_shared_from_this<Sce
 	sp<Doodad> overlayDoodad;
 	StateRef<Building> building;
 	StateRef<City> city;
+	// Whether this is on its city's activeScenery list (see activate()).
+	bool inActiveList = false;
+
+	// Only a collapsing or falling scenery part has anything to do in update(). Put it on its
+	// city's short list of those, so City::update need not walk every part in the city.
+	void activate();
 
 	Scenery() = default;
 	~Scenery() = default;

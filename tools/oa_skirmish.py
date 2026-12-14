@@ -7,16 +7,8 @@ thing actually being tested. Skirmish mode is meant to fight a single battlescap
 map and a chosen alien force in under a minute of wall-clock, which is what iterating on combat
 tactics (squad size, retreat threshold, movement pattern) actually needs.
 
-CURRENT STATUS: MainMenu has a first-class Skirmish button, and the robot drives that cold path
-without manufacturing a campaign. The present framework drains a snapshot of pending StageCmds.
-If a stage's `resume()` queues another command during that drain, the new command is cleared with
-the snapshot instead of being processed. Two commands in the Skirmish lifecycle are therefore
-lost: SelectForces::resume() queues its own POP after AEquipScreen closes, and, if SelectForces is
-manually popped, Skirmish::resume()->loadBattle() queues the battle transition.
-
-The complete cold battle is a preserved known-red acceptance until the live-FIFO StageCmd change
-lands. A separate observed map-generation exception remains a distinct setup/engine failure; it
-is not evidence that a battle was fought or lost.
+Use --cold-main-menu to enter Skirmish without starting a campaign. Run one round per process:
+a second setup has previously terminated the game. Map-generation errors are setup failures.
 """
 
 from __future__ import annotations
@@ -26,7 +18,10 @@ import sys
 import time
 from pathlib import Path
 
-from oa_play import Driver, GameProcess, Harness, HarnessError, new_game, win_battle
+from oa_play import (
+    add_runner_options, configure_runner, Driver, GameProcess, Harness, HarnessError,
+    free_port, new_game, win_battle,
+)
 
 # Slider ids from data/forms/selectforces.form, keyed by the same short names players know them
 # by. Values are per-mission counts; the sliders themselves cap out well above what is useful for
@@ -180,11 +175,12 @@ def fight_skirmish(d: Driver, aliens: dict, real_time: bool = True,
             seen_equip = True
             d.click_id("BUTTON_OK", st)
         elif st.stage == "SelectForces":
-            # DO NOT press anything here. SelectForces::resume() pops ITSELF
-            # (selectforces.cpp:321), so once AEquipScreen closes the cascade runs on its own:
-            # SelectForces pops -> Skirmish::resume() -> loadBattle(). Pressing BUTTON_OK instead
-            # re-enters goToBattle, which pushes AEquipScreen again -- an infinite setup loop,
-            # observed fifteen times in a row when this was "fixed" that way.
+            # DO NOT press anything here. SelectForces pops ITSELF one frame after being
+            # resumed (selectforces.cpp, resume() sets the flag and update() issues the POP), so
+            # once AEquipScreen closes the cascade runs on its own: SelectForces pops ->
+            # Skirmish::resume() -> Skirmish::update() -> loadBattle(). Pressing BUTTON_OK
+            # instead re-enters goToBattle, which pushes AEquipScreen again -- an infinite setup
+            # loop, observed fifteen times in a row when this was "fixed" that way.
             if seen_equip and time.time() - last_ok > 5.0:
                 last_ok = time.time()
                 d.say("  [skirmish] equip done; waiting for the engine's own pop cascade")
@@ -236,10 +232,13 @@ def run_one(d: Driver, aliens: dict, map_row: int = 0, real_time: bool = True,
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--port", type=int, default=17900)
+    add_runner_options(ap)
+    ap.add_argument("--port", type=int, default=0,
+                    help="harness port; 0 picks a free one near 17900")
     ap.add_argument("--repo", default=str(Path(__file__).resolve().parent.parent))
     ap.add_argument("--out", default=None)
-    ap.add_argument("--rounds", type=int, default=5, help="how many battles to fight in a row")
+    ap.add_argument("--rounds", type=int, default=1,
+                    help="how many battles to fight (default: 1; round 2 can crash the game)")
     ap.add_argument("--alien", action="append", default=[],
                      help="name=count, repeatable, e.g. --alien popper=6 --alien brainsucker=3")
     ap.add_argument("--map-row", type=int, default=0)
@@ -247,6 +246,8 @@ def main() -> int:
     ap.add_argument("--cold-main-menu", action="store_true",
                     help="use MainMenu's first-class Skirmish entry instead of starting a game")
     args = ap.parse_args()
+    policy = configure_runner(args)
+    args.port = args.port or free_port(17900)
 
     aliens = {}
     for spec in args.alien:
@@ -261,7 +262,8 @@ def main() -> int:
 
     game = GameProcess(repo, args.port, out / "game.log")
     game.start(wait_s=240)
-    d = Driver(Harness(port=args.port), repo / "data/forms", shots=out / "shots", verbose=True)
+    d = Driver(Harness(port=args.port), repo / "data/forms", shots=out / "shots",
+               verbose=True, battle_policy=policy)
     d.checks = {}
     if not args.cold_main_menu:
         new_game(d, 1)

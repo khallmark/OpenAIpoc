@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstring>
 #include <glm/gtx/rotate_vector.hpp>
 #include <list>
 #include <mutex>
@@ -42,10 +43,50 @@ static const int PALETTE_TEX_IDX = 2;
 
 static const auto SCRATCH_TEX_SLOT = GL::TEXTURE3;
 
+// The shader sources below are written against ES 3.0, which a desktop core profile rejects
+// outright. Everything else in them -- explicit attribute locations, 'flat' integer varyings,
+// texelFetch -- is legal GLSL 4.10, and precision qualifiers are accepted (and ignored) by
+// desktop GLSL from 1.30 onwards, so most of the translation is the version directive.
+//
+// The exception is the signed integer samplers. The paletted textures are GL_R8UI, an
+// *unsigned* format, and ES 3.0 drivers tolerate reading them through an isampler. Desktop GL
+// requires the sampler's type to match the internal format and leaves the mismatch undefined:
+// in practice zero still reads back as zero (so sprite silhouettes, which come from the
+// 'idx == 0' discard, look correct) while nonzero indices come back wrong, giving every
+// affected sprite a colour from the wrong palette entry. Measured against Metal that was 27.8%
+// of the frame. The ES sources are left alone so the iOS path is untouched.
+static const struct
+{
+	const char *from;
+	const char *to;
+} DESKTOP_SHADER_SUBSTITUTIONS[] = {
+    {"#version 300 es\n", "#version 410 core\n"},
+    {"uniform highp isampler2DArray paletted_spritesheets;",
+     "uniform highp usampler2DArray paletted_spritesheets;"},
+    {"int idx = texelFetch(paletted_spritesheets, ivec3(texcoord.x, texcoord.y, page), 0).r;",
+     "int idx = int(texelFetch(paletted_spritesheets, ivec3(texcoord.x, texcoord.y, page), "
+     "0).r);"},
+    {"uniform highp isampler2D palette_texture;", "uniform highp usampler2D palette_texture;"},
+    {"int idx = texelFetch(palette_texture, ivec2(texcoord.x, texcoord.y), 0).r;",
+     "int idx = int(texelFetch(palette_texture, ivec2(texcoord.x, texcoord.y), 0).r);"},
+};
+
 GL::GLuint CreateShader(GL::GLenum type, const UString &source)
 {
 	GL::GLuint shader = gl->CreateShader(type);
 	auto sourceString = source;
+	if (gl->isDesktopContext())
+	{
+		for (const auto &substitution : DESKTOP_SHADER_SUBSTITUTIONS)
+		{
+			auto pos = sourceString.find(substitution.from);
+			while (pos != UString::npos)
+			{
+				sourceString.replace(pos, strlen(substitution.from), substitution.to);
+				pos = sourceString.find(substitution.from, pos + strlen(substitution.to));
+			}
+		}
+	}
 	const GL::GLchar *string = sourceString.c_str();
 	GL::GLint stringLength = sourceString.length();
 	gl->ShaderSource(shader, 1, &string, &stringLength);
@@ -746,13 +787,17 @@ class GLSurface final : public RendererImageData
   public:
 	GL::GLuint fbo_id;
 	GL::GLuint tex_id;
+	// The window framebuffer belongs to SDL, not to us, so it must never be deleted.
+	bool owns_fbo;
 	Vec2<unsigned int> size;
 	OGLES30Renderer *owner;
+	// Wraps an existing framebuffer (the window's) without taking ownership.
 	GLSurface(GL::GLuint fbo, Vec2<unsigned int> size, OGLES30Renderer *owner)
-	    : fbo_id(fbo), tex_id(0), size(size), owner(owner)
+	    : fbo_id(fbo), tex_id(0), owns_fbo(false), size(size), owner(owner)
 	{
 	}
-	GLSurface(Vec2<unsigned int> size, OGLES30Renderer *owner) : size(size), owner(owner)
+	GLSurface(Vec2<unsigned int> size, OGLES30Renderer *owner)
+	    : tex_id(0), owns_fbo(true), size(size), owner(owner)
 	{
 		LogAssert(size.x > 0 && size.y > 0);
 		gl->GenTextures(1, &this->tex_id);
@@ -1706,9 +1751,21 @@ OGLES30Renderer::OGLES30Renderer() : state(State::Idle)
 	GL::GLint viewport[4];
 	gl->GetIntegerv(GL::VIEWPORT, viewport);
 	LogInfo("Viewport {{{0},{1},{2},{3}}}", viewport[0], viewport[1], viewport[2], viewport[3]);
+	// SDL does not always present framebuffer zero. On iOS the window is a
+	// CAEAGLLayer backed by a framebuffer object SDL creates itself, so drawing
+	// to framebuffer 0 renders into one that is never shown -- the screen keeps
+	// whatever the layer was initialised with. Whatever is bound on a freshly
+	// made-current context is the one the platform presents: 0 on desktop.
+	GL::GLint windowFbo = 0;
+	gl->GetIntegerv(GL::FRAMEBUFFER_BINDING, &windowFbo);
+	if (windowFbo != 0)
+	{
+		LogInfo("Window is presented through framebuffer {0}, not 0", windowFbo);
+	}
 	this->default_surface = mksp<Surface>(Vec2<int>{viewport[2], viewport[3]});
 	this->default_surface->rendererPrivateData =
-	    mksp<GLSurface>(0, Vec2<int>{viewport[2], viewport[3]}, this);
+	    mksp<GLSurface>(static_cast<GL::GLuint>(windowFbo), Vec2<int>{viewport[2], viewport[3]},
+	                    this);
 	this->current_surface = default_surface;
 	gl->Enable(GL::BLEND);
 	gl->BlendFuncSeparate(GL::SRC_ALPHA, GL::ONE_MINUS_SRC_ALPHA, GL::SRC_ALPHA, GL::DST_ALPHA);
@@ -1822,7 +1879,7 @@ GLSurface::~GLSurface()
 		LogWarning("GLSurface being destroyed after renderer");
 		return;
 	}
-	if (this->fbo_id)
+	if (this->owns_fbo && this->fbo_id)
 		owner->delete_framebuffer_object(this->fbo_id);
 	if (this->tex_id)
 		owner->delete_texture_object(this->tex_id);

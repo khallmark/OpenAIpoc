@@ -54,6 +54,24 @@ class Unit:
     # not act on a target the AI had named -- it fell back to whatever hostile was listed first.
     sx: Optional[int] = None
     sy: Optional[int] = None
+    # Where to CLICK to hit this unit: the middle of the box it is drawn in, not the corner of
+    # its tile. For a large (2x2) unit those are different tiles, so clicking sx/sy could select
+    # a neighbour or the ground. Prefer these whenever they are set.
+    cx: Optional[int] = None
+    cy: Optional[int] = None
+    large: bool = False
+    # Holding a weapon. A base defence fields every scientist and engineer in the building, and
+    # they carry nothing: they are people to move out of the way, not a squad to post on a door.
+    armed: bool = True
+
+    @property
+    def click_point(self):
+        """The best available screen point for an order aimed at this unit, or None."""
+        if self.cx is not None and self.cy is not None:
+            return (self.cx, self.cy)
+        if self.sx is not None and self.sy is not None:
+            return (self.sx, self.sy)
+        return None
 
     @property
     def hurt_frac(self) -> float:
@@ -98,6 +116,10 @@ class Observation:
     # every one of them picked off alone, scored 0.00. The fix for standing still had become a way
     # to lose faster.
     hard_pressed: bool = False
+    # The defending base's own facility layout, when this is a base defence. What the base
+    # screen shows: which facility is where. NOT the map generator's spawn table, which is
+    # engine internals no player sees.
+    facilities: list = field(default_factory=list)
     # Set when the engine has told us where something just happened.
     last_event_z: Optional[int] = None
     # Rounds since the foe count last dropped -- the driver's own stall signal.
@@ -123,6 +145,19 @@ class Observation:
         """
         return self.foes_alive == 0 and self.hostiles_remain
 
+    def foes_remaining_ratio(self, mine: int) -> float:
+        """How badly outnumbered, using what is VISIBLE, or the engine's count when nothing is.
+
+        Being shot from cover means foes_alive is 0 while the squad dies, so a ratio built only on
+        what can be seen reads a losing fight as an empty map.
+        """
+        seen = self.foes_alive
+        if seen:
+            return seen / max(1, mine)
+        # Nothing visible but people are still dying: treat it as at least even odds so the
+        # casualty test decides, rather than a zero that says "no threat".
+        return 2.0 if self.hostiles_remain else 0.0
+
     def sweep_floor(self, step: int) -> int:
         """A floor to look at while hunting, cycling over the levels the squad occupies and one
         above them. A squad split across floors -- which is the usual state after a fight moves
@@ -130,6 +165,44 @@ class Observation:
         levels = sorted({u.z for u in self.mine if u.alive}) or [self.view_z]
         levels = sorted(set(levels + [min(levels) , max(levels) + 1]))
         return levels[step % len(levels)]
+
+    # Aliens enter a base through the access lift and the vehicle repair bay. Nothing else
+    # connects the base to the outside, so these are the only doors that matter.
+    ENTRY_FACILITIES = ("FACILITYTYPE_ACCESS_LIFT", "FACILITYTYPE_VEHICLE_REPAIR_BAY")
+
+    @property
+    def is_base_defence(self) -> bool:
+        return self.mission_type == "base_defense"
+
+    @property
+    def entries(self) -> list:
+        """Where the aliens come in, as (x, y, click_point) -- the doors to hold."""
+        return [f for f in self.facilities if f.get("type") in self.ENTRY_FACILITIES]
+
+    @property
+    def combatants(self) -> list:
+        return [u for u in self.mine if u.alive and u.armed]
+
+    @property
+    def noncombatants(self) -> list:
+        """Scientists, engineers, biochemists. A base defence fields everyone in the building."""
+        return [u for u in self.mine if u.alive and not u.armed]
+
+    def refuge(self) -> Optional[dict]:
+        """The facility furthest from any entry: where the non-combatants go.
+
+        Distance is summed over ALL entries rather than taken from the nearest, so a room that is
+        merely far from one door but next to the other is not mistaken for safe.
+        """
+        entries = self.entries
+        if not entries or not self.facilities:
+            return None
+        candidates = [f for f in self.facilities if f.get("type") not in self.ENTRY_FACILITIES]
+        if not candidates:
+            return None
+        def score(f):
+            return sum((f["x"] - e["x"]) ** 2 + (f["y"] - e["y"]) ** 2 for e in entries)
+        return max(candidates, key=score)
 
     def foes_on(self, z: int) -> int:
         return sum(1 for u in self.foes if u.alive and u.z == z)
@@ -220,6 +293,94 @@ class ScriptedAI(TacticalAI):
             Action("set_stance", self.stance, "opening posture"),
         ]
 
+    def hold_the_base(self, obs: Observation) -> list[Action]:
+        """Base defence: control the base rather than search it.
+
+        Aliens enter through the access lift and the vehicle repair bay, and nowhere else. That
+        makes this a geometry problem with a known answer, not a hunt -- and treating it as a hunt
+        produced the worst results of every run: 0 of 15 survivors, a squad scattered across a base
+        it should have been holding while nine aliens it never saw cleared it room by room.
+
+        The shape, in order:
+
+          1. NON-COMBATANTS OUT. A base defence fields every scientist and engineer in the
+             building and they carry nothing. Send them to the facility furthest from every
+             entry, so they are neither casualties nor obstacles.
+          2. HOLD THE DOORS. Post the squad on the entries as a group, kneeling, snap fire. A
+             chokepoint is worth more than any amount of ground: everything that arrives has to
+             come through it, one at a time, into prepared fire.
+          3. THEN PRESS. Once something is in sight, push it. The aliens must never get loose in
+             the corridors -- once they are, it becomes the search this is designed to avoid.
+
+        It should be fast, and it should never be a question of where the aliens are.
+        """
+        entries = obs.entries
+        combatants = obs.combatants
+        alive = max(1, len(combatants))
+
+        # A base with NO armed unit in it cannot hold anything, and the rest of this doctrine
+        # actively makes it worse: grouping the staff into one far room is handing a single alien
+        # a queue to work through. Observed exactly that -- 15 of 15 unarmed, one hostile, and the
+        # count falling 15 -> 14 -> 12 while the AI kept ordering a chokepoint nobody could man.
+        #
+        # Scatter instead. Spread out, keep moving, stay away: ten people in ten directions is ten
+        # separate problems for one alien, and every second they survive is a second the campaign
+        # has to send someone. It is not a defence -- there isn't one to mount -- it is the least
+        # bad thing available, and the real error was upstream, leaving the base ungarrisoned.
+        if not combatants:
+            return [
+                Action("select_units", [u.uid for u in obs.noncombatants],
+                       f"{len(obs.noncombatants)} unarmed staff and no squad: nobody can hold a "
+                       f"door"),
+                Action("set_move_mode", "individual", "scatter; do not queue up for one alien"),
+                Action("set_stance", "run", "distance is the only cover they have"),
+                Action("search", obs.stalls, "keep moving, away from wherever it is"),
+            ]
+
+        # 1. Non-combatants to the far corner. Only worth ordering while they still exist.
+        acts: list[Action] = []
+        refuge = obs.refuge()
+        if obs.noncombatants and refuge:
+            # SELECT them first. A move order goes to whoever is currently selected, and the
+            # squad selection from the previous round is still live -- so without this the
+            # order reached the soldiers, the civilians never moved, and they were killed where
+            # they stood. Observed dropping 21 -> 20 -> 18 -> 15 while this rule "ran" every
+            # round. Same shape as crewing the transport after the raid that needed it: the
+            # capability was right and the ordering made it act on the wrong units.
+            acts.append(Action("select_units",
+                               [u.uid for u in obs.noncombatants],
+                               f"take hold of {len(obs.noncombatants)} non-combatants first"))
+            acts.append(Action("move_group", (refuge["x"], refuge["y"]),
+                               f"{len(obs.noncombatants)} non-combatants to {refuge['type']}, "
+                               f"furthest from every entry"))
+
+        # 2/3. Hold, or press if something is visible. Either way the squad moves as one body.
+        acts += [
+            Action("set_move_mode", "group", "hold as one; a chokepoint is not held by stragglers"),
+            Action("set_fire_mode", "snap", "they come to us, at close range"),
+            Action("select_squad", alive, "every armed unit"),
+        ]
+        if obs.foes_alive:
+            target = min((f for f in obs.foes if f.alive),
+                         key=lambda f: min((f.x - e["x"]) ** 2 + (f.y - e["y"]) ** 2
+                                           for e in entries) if entries else 0)
+            acts += [
+                Action("set_stance", "walk", "press, but not at a run into contact"),
+                Action("set_behaviour", "aggressive", "push them; never let them loose in the base"),
+                Action("focus_fire", (target.x, target.y, target.z),
+                       "the one nearest a door -- kill it before it is past us"),
+            ]
+        else:
+            acts += [
+                Action("set_stance", "kneel", "dug in on the door, steadier and smaller"),
+                Action("set_behaviour", "normal", "hold the line, do not go looking"),
+            ]
+            if entries:
+                door = entries[0]
+                acts.append(Action("move_group", (door["x"], door["y"]),
+                                   f"choke the {door['type']} -- everything arrives here"))
+        return acts
+
     def hunt(self, obs: Observation) -> list[Action]:
         """Go and find the hostiles we know are out there but cannot see.
 
@@ -262,6 +423,22 @@ class ScriptedAI(TacticalAI):
 
     def decide(self, obs: Observation) -> list[Action]:
         acts: list[Action] = []
+        if obs.is_base_defence and obs.entries:
+            return self.hold_the_base(obs)
+        # A squad being wiped out cannot hunt its way out of it, and this check has to come
+        # BEFORE deciding how to search. `hunting` is true whenever no hostile is VISIBLE, which
+        # is exactly the state a squad is in while being shot from cover -- so the withdrawal rule
+        # below was unreachable in the one situation it exists for.
+        #
+        # Cost a full squad: six out on a UFO recovery, four dead, seven hostiles to two soldiers,
+        # and the AI's last decision was "advance together toward the threat". It never once
+        # considered leaving, because it never got that far down the function.
+        if (obs.hard_pressed and obs.mission_type != "base_defense"
+                and obs.mine_alive and (obs.foes_remaining_ratio(obs.mine_alive) >= 2.0)):
+            return [Action("withdraw", None,
+                           f"a third of the squad gone and still badly outnumbered -- "
+                           f"leaving with the rest")]
+
         if obs.hunting:
             return self.hunt(obs)
         if obs.foes_alive == 0:
@@ -386,6 +563,22 @@ class VeteranAI(ScriptedAI):
     def decide(self, obs: Observation) -> list[Action]:
         live_mine = [u for u in obs.mine if u.alive]
         live_foes = [u for u in obs.foes if u.alive]
+        if obs.is_base_defence and obs.entries:
+            return self.hold_the_base(obs)
+        # A squad being wiped out cannot hunt its way out of it, and this check has to come
+        # BEFORE deciding how to search. `hunting` is true whenever no hostile is VISIBLE, which
+        # is exactly the state a squad is in while being shot from cover -- so the withdrawal rule
+        # below was unreachable in the one situation it exists for.
+        #
+        # Cost a full squad: six out on a UFO recovery, four dead, seven hostiles to two soldiers,
+        # and the AI's last decision was "advance together toward the threat". It never once
+        # considered leaving, because it never got that far down the function.
+        if (obs.hard_pressed and obs.mission_type != "base_defense"
+                and obs.mine_alive and (obs.foes_remaining_ratio(obs.mine_alive) >= 2.0)):
+            return [Action("withdraw", None,
+                           f"a third of the squad gone and still badly outnumbered -- "
+                           f"leaving with the rest")]
+
         if obs.hunting:
             return self.hunt(obs)
         if not live_foes:
