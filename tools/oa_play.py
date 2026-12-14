@@ -473,7 +473,7 @@ def run_provenance(repo: Path, seed: int, validation: bool, driver: str) -> dict
         ).stdout.strip()
     except Exception:
         head = "unknown"
-    binary = repo / "build/bin/OpenApoc.app/Contents/MacOS/OpenApoc"
+    binary = repo / build_dir() / "bin/OpenApoc.app/Contents/MacOS/OpenApoc"
     try:
         digest = file_sha256(binary)
     except OSError:

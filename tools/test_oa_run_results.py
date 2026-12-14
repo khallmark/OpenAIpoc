@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 import oa_play
 
@@ -257,6 +258,16 @@ with tempfile.TemporaryDirectory() as tmp:
     )
     check_raises(RuntimeError, strict_process.snapshot_binary,
         "validation must fail closed when its private binary snapshot cannot be made")
+
+with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"OA_BUILD_DIR": "alternate"}):
+    repo = Path(tmp).resolve()
+    game = oa_play.GameProcess(repo, 17321, repo / "run/game.log", require_binary_snapshot=True)
+    game.binary.parent.mkdir(parents=True)
+    game.binary.write_bytes(b"alternate build")
+    source = oa_play.run_provenance(repo, 17, True, "oa_play")
+    check_equal(source["source_binary"], str(game.binary), "receipt identifies the selected build")
+    check_equal(source["source_binary_sha256"], oa_play.file_sha256(game.snapshot_binary()),
+                "source hash matches the selected snapshot")
 
 
 class FakeClock:
