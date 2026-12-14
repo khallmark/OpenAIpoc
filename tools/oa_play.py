@@ -4198,11 +4198,12 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0,
                     t[2] == search_target[2] and abs(t[0] - search_target[0]) <= 3
                     and abs(t[1] - search_target[1]) <= 3 for t in squad)
                 if search_target is None or arrived or rounds - search_round > 40:
-                    if search_target is not None:
-                        search_step += 1
                     search_target = send_squad_searching(d, search_step)
+                    # An impassable tile must not pin the search to the same waypoint.
+                    search_step += 1
                     search_round = rounds
-                hold_clicks_until = rounds + 7
+                if search_target is not None:
+                    hold_clicks_until = rounds + 7
         if stalls and stalls % 12 == 0:
             d.say(f"  [battle] no progress for a while: {b}")
             # Record why it is stuck rather than just that it is. Screen coordinates cannot

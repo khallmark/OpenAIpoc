@@ -179,6 +179,32 @@ def test_rejected_force_stops_before_battle():
     assert driver.click_id.call_count == 1
 
 
+def test_search_moves_past_refused_waypoint():
+    driver = Mock(battle_policy=None)
+    driver.status.side_effect = [oa_play.Status("BattleView", 1280, 720, "")] * 75 + [
+        oa_play.Status("BattleDebriefing", 1280, 720, "")
+    ]
+    driver.h.screen_craft.return_value = []
+    orders = []
+
+    def query(command):
+        if command == "battle":
+            return {"mode": "rt", "mission_type": "base_defense", "mine_alive": "12",
+                    "foes_alive": "4"}
+        if command == "battle_map":
+            return {"size": "160,96,3"}
+        if command.startswith("squad_to "):
+            orders.append(command)
+            return {"ordered": "0" if len(orders) == 1 else "12"}
+        return {}
+
+    driver.h.gs.side_effect = query
+    with patch.object(oa_play.time, "sleep"):
+        oa_play.win_battle(driver)
+    # Skip the refused centre, then give the accepted move time to complete.
+    assert len(orders) == 2 and orders[0] == "squad_to 80 48 1" and orders[1] != orders[0]
+
+
 class SkirmishMainGame:
     process_exit = None
 
