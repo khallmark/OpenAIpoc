@@ -1212,14 +1212,16 @@ void Framework::displayInitialise()
 	[[maybe_unused]] const bool requestCoreProfile = Options::glProfileOption.get() == "core";
 
 	int display_flags = 0;
-#ifdef SDL_WINDOW_ALLOW_HIGHDPI
-	display_flags |= SDL_WINDOW_ALLOW_HIGHDPI;
-#endif
 #if defined(__APPLE__) && TARGET_OS_IPHONE
-	display_flags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS;
-#endif
-
+	// Exclusive fullscreen selects the portrait framebuffer on landscape devices.
+	// Keep the drawable in points to avoid an extra full-screen scale pass.
+	display_flags |= SDL_WINDOW_BORDERLESS;
+	ScreenMode mode = ScreenMode::Windowed;
+#else
+	// SDL_WINDOW_ALLOW_HIGHDPI is an enum value, not a preprocessor macro.
+	display_flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 	ScreenMode mode = optionsScreenMode();
+#endif
 	if (mode == ScreenMode::Unknown)
 	{
 		LogError("Unknown screen mode specified: {{{0}}}", Options::screenModeOption.get());
