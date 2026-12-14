@@ -1,5 +1,8 @@
 # Upstream reconciliation — OPE-1
 
+> Historical review of the pre-integration branches. Use `develop` for new work.
+> The PR states and file classifications below describe the original comparison.
+
 This document is the deliverable for OPE-1 ("Reconcile landed and in-flight upstream PRs"). It produces no code change against `master`. It records which upstream pull requests are landed or in flight, classifies every file in `origin/develop`'s outgoing range against `OpenApoc/master`, and flags every place a campaign mini (OPE-7..OPE-22) would collide with an in-flight upstream PR.
 
 Remotes used: `OpenApoc` = canonical `OpenApoc/OpenApoc` (read-only reference point for this classification). `origin` = `khallmark/OpenApoc` (the fork this document is committed and PR'd against). The remote named `upstream` in some local checkouts is a mirror of the fork, not the canonical project, and was not used for any comparison here.
