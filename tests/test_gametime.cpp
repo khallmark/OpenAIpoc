@@ -162,6 +162,11 @@ static bool test_intervals_crossed()
 	TEST_REQUIRE(GameTime::intervalsCrossed(S - 1, 1, S) == 1, "one tick onto a boundary");
 	TEST_REQUIRE(GameTime::intervalsCrossed(S, S - 1, S) == 0, "inside one second");
 	TEST_REQUIRE(GameTime::intervalsCrossed(S / 2, S, S) == 1, "a straddling second");
+	TEST_REQUIRE(GameTime::intervalsCrossed(0, 3 * TICKS_PER_HOUR, TURBO_TICKS) == 36,
+	             "three hours cross 36 five-minute intervals");
+	TEST_REQUIRE(
+	    GameTime::intervalsCrossed(TICKS_PER_HOUR - 1, 2 * TICKS_PER_HOUR + 1, TICKS_PER_HOUR) == 3,
+	    "a step ending exactly on the third hour must count that boundary");
 	return true;
 }
 

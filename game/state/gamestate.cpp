@@ -1414,16 +1414,16 @@ void GameState::update(unsigned int ticks)
 			updateAfterBattle();
 		}
 
-		if (current_city.id == "CITYMAP_HUMAN" && ticks > City::AMBIENT_TRAFFIC_TICKS)
+		// Dispatch traffic in the human city and run five-minute handlers in both
+		// cities at their own timestamps, even when a single step spans several.
+		const unsigned interval =
+		    current_city.id == "CITYMAP_HUMAN" ? City::AMBIENT_TRAFFIC_TICKS : TURBO_TICKS;
+		if (ticks > interval)
 		{
-			// Speed 5 crosses ten traffic intervals in one update. Advance the city between
-			// batches so completed trips release slots and each draw uses its own clock/hour.
-			// Ordinary city steps and battle updates retain their existing cadence.
 			while (ticks > 0)
 			{
-				const unsigned untilTraffic =
-				    City::AMBIENT_TRAFFIC_TICKS - gameTime.getTicks() % City::AMBIENT_TRAFFIC_TICKS;
-				const unsigned step = std::min(ticks, untilTraffic);
+				const unsigned untilBoundary = interval - gameTime.getTicks() % interval;
+				const unsigned step = std::min(ticks, untilBoundary);
 				update(step);
 				ticks -= step;
 			}
