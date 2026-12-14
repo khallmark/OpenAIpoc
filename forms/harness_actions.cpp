@@ -327,11 +327,12 @@ UString applyToControl(const sp<Control> &control, const UString &id, const UStr
 			{
 				return format("ERR set {0} needs an integer", id);
 			}
-			if (!bar->setValue(parsed))
+			if (parsed < bar->getMinimum() || parsed > bar->getMaximum())
 			{
 				return format("ERR set {0} rejected value {1} (min={2} max={3})", id, parsed,
 				              bar->getMinimum(), bar->getMaximum());
 			}
+			bar->setValue(parsed);
 			return format("OK {0} value={1}", id, bar->getValue());
 		}
 		if (auto *edit = dynamic_cast<TextEdit *>(control.get()))

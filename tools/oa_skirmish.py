@@ -211,9 +211,8 @@ def fight_skirmish(d: Driver, aliens: dict, real_time: bool = True,
                     policy: dict | None = None) -> SkirmishAttempt:
     """Configure a force and return a setup or gameplay result with no overlap.
 
-    aliens: {short name from ALIEN_SLIDERS: count}. Anything not named is left at zero by
-    unchecking DEFAULT_ALIENS first -- otherwise the screen fills in its own default mix, which
-    defeats the point of testing one specific threat in isolation.
+    aliens: {short name from ALIEN_SLIDERS: count}. SelectForces preloads the map's crew.
+    Unchecking DEFAULT_ALIENS reveals those counts without resetting them.
     """
     aliens = validate_alien_force(aliens)
     st = d.status()
@@ -226,8 +225,8 @@ def fight_skirmish(d: Driver, aliens: dict, real_time: bool = True,
     # point here is dialling in a specific alien mix, force it on regardless of location type.
     try:
         d.h.control("CUSTOMISE_FORCES", "set", "true")
-    except HarnessError:
-        pass
+    except HarnessError as exc:
+        return setup_failure(d, f"customise_forces_unavailable: {exc}")
     time.sleep(0.2)
     if not d.click_id("BUTTON_OK", st):
         return setup_failure(d, "skirmish_ok_unavailable")
@@ -238,16 +237,11 @@ def fight_skirmish(d: Driver, aliens: dict, real_time: bool = True,
 
     try:
         d.h.control("DEFAULT_ALIENS", "set", "false")
-    except HarnessError:
-        pass
-    time.sleep(0.2)
-    for name, count in aliens.items():
-        slider = ALIEN_SLIDERS[name]
-        try:
-            d.h.control(slider, "set", str(count))
-        except HarnessError as exc:
-            d.say(f"  [skirmish] could not set {slider}: {exc}")
-        time.sleep(0.1)
+        d.h.control("QUEENSPAWN", "set", "false")
+        for name, slider in ALIEN_SLIDERS.items():
+            d.h.control(slider, "set", str(aliens.get(name, 0)))
+    except HarnessError as exc:
+        return setup_failure(d, f"alien_force_rejected: {exc}")
 
     d.click_id("BUTTON_OK", d.status())
 

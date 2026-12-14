@@ -2,6 +2,7 @@
 #include "forms/form.h"
 #include "forms/graphicbutton.h"
 #include "forms/harness_actions.h"
+#include "forms/scrollbar.h"
 #include "forms/textbutton.h"
 #include "forms/ui.h"
 #include "framework/configfile.h"
@@ -81,6 +82,29 @@ static bool test_control_click()
 	return true;
 }
 
+static bool test_slider_set()
+{
+	auto form = mksp<Form>();
+	form->Size = {200, 100};
+	auto slider = form->createChild<ScrollBar>();
+	slider->Name = "FORCE_COUNT";
+	slider->Size = {100, 15};
+	slider->setMaximum(36);
+	slider->setValue(4);
+	form->update();
+	auto set = [](const UString &value)
+	{
+		HarnessCommand command;
+		parseHarnessCommand("CONTROL FORCE_COUNT set " + value, command);
+		return getHarnessActionHandler()(command.text, command.args);
+	};
+	TEST_REQUIRE(set("4") == "OK FORCE_COUNT value=4", "reapplying a preset must succeed");
+	TEST_REQUIRE(set("37").find("ERR") == 0 && slider->getValue() == 4,
+	             "an invalid count must not silently clamp or alter the force");
+	TEST_REQUIRE(set("0") == "OK FORCE_COUNT value=0", "must clear an unwanted preset");
+	return true;
+}
+
 static bool test_first_frame_buttons()
 {
 	for (bool animations : {false, true})
@@ -128,6 +152,7 @@ int main(int argc, char **argv)
 	applyDeterministicTestConfig();
 	Framework fw("OpenApoc", false);
 	const int result = runTestSuite({{"CONTROL left click", test_control_click},
+	                                 {"CONTROL slider set", test_slider_set},
 	                                 {"first-frame animated buttons", test_first_frame_buttons}});
 	UI::unload();
 	return result;

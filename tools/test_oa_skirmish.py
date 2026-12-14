@@ -155,8 +155,28 @@ def test_delayed_skirmish_transitions():
     assert [(call.args[0], call.args[1].stage) for call in driver.click_id.call_args_list] == [
         ("BUTTON_OK", "Skirmish"), ("BUTTON_OK", "SelectForces"), ("BUTTON_OK", "AEquipScreen"),
     ]
+    driver.h.control.assert_any_call("NUM_POPPER_SLIDER", "set", "1")
+    driver.h.control.assert_any_call("NUM_ANTHROPOD_SLIDER", "set", "0")
+    driver.h.control.assert_any_call("QUEENSPAWN", "set", "false")
     fight.assert_called_once_with(driver, 30.0, driver.battle_policy)
     assert attempt.decided and attempt.outcome == "resolved"
+
+
+def test_rejected_force_stops_before_battle():
+    driver = Mock()
+    driver.status.side_effect = [oa_play.Status(stage, 1280, 720, "") for stage in (
+        "Skirmish", "SelectForces", "SelectForces",
+    )]
+
+    def control(name, op, value):
+        if name == "NUM_POPPER_SLIDER":
+            raise oa_play.HarnessError("rejected value 37")
+
+    driver.h.control.side_effect = control
+    with patch.object(oa_skirmish.time, "sleep"):
+        attempt = oa_skirmish.fight_skirmish(driver, {"popper": 37})
+    assert attempt.result_kind == "setup_failure" and attempt.stage == "SelectForces"
+    assert driver.click_id.call_count == 1
 
 
 class SkirmishMainGame:
