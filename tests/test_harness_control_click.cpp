@@ -105,6 +105,22 @@ static bool test_slider_set()
 	return true;
 }
 
+static bool test_first_frame_slider()
+{
+	auto slider = mksp<ScrollBar>();
+	slider->Size = {100, 15};
+	slider->setValue(5);
+	FormsEvent press;
+	press.forms().RaisedBy = slider;
+	press.forms().EventFlag = FormEventType::MouseDown;
+	press.forms().MouseInfo = {};
+	press.forms().MouseInfo.X = 95;
+	press.forms().MouseInfo.Y = 2;
+	slider->eventOccured(&press);
+	TEST_REQUIRE(slider->getValue() > 5, "right of the grip must advance before the first update");
+	return true;
+}
+
 static bool test_first_frame_buttons()
 {
 	for (bool animations : {false, true})
@@ -153,6 +169,7 @@ int main(int argc, char **argv)
 	Framework fw("OpenApoc", false);
 	const int result = runTestSuite({{"CONTROL left click", test_control_click},
 	                                 {"CONTROL slider set", test_slider_set},
+	                                 {"first-frame slider", test_first_frame_slider},
 	                                 {"first-frame animated buttons", test_first_frame_buttons}});
 	UI::unload();
 	return result;
