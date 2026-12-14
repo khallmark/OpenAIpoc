@@ -424,62 +424,52 @@ void Control::render(float opacity)
 		destSize = uiToDisplay(Size, s);
 	}
 
-	if (Enabled)
+	if (!Enabled)
 	{
-		if (opacity < 1.0f)
+		opacity = 128.0f / 255.0f;
+	}
+	if (opacity < 1.0f)
+	{
+		sp<Surface> image = controlArea;
+		if (destSize != Size)
 		{
-			sp<Surface> image = controlArea;
-			if (destSize != Size)
+			if (!scaledFadeArea || scaledFadeArea->size != Vec2<unsigned int>(destSize))
 			{
-				if (!scaledFadeArea || scaledFadeArea->size != Vec2<unsigned int>(destSize))
-				{
-					scaledFadeArea = mksp<Surface>(Vec2<unsigned int>(destSize));
-				}
-				RendererSurfaceBinding b(*fw().renderer, scaledFadeArea);
-				fw().renderer->clear();
-				fw().renderer->drawScaled(controlArea, {0, 0}, destSize);
-				image = scaledFadeArea;
+				scaledFadeArea = mksp<Surface>(Vec2<unsigned int>(destSize));
 			}
-			fw().renderer->drawTinted(image, destPos,
-			                          Colour{255, 255, 255, static_cast<uint8_t>(255 * opacity)});
+			RendererSurfaceBinding b(*fw().renderer, scaledFadeArea);
+			fw().renderer->clear();
+			fw().renderer->drawScaled(controlArea, {0, 0}, destSize);
+			image = scaledFadeArea;
 		}
-		else if (destSize == Size)
-		{
-			fw().renderer->draw(controlArea, destPos);
-		}
-		else
-		{
-			fw().renderer->drawScaled(controlArea, destPos, destSize);
-		}
-		if (opacity >= 1.0f)
-		{
-			scaledFadeArea.reset();
-		}
-		if (animateButton && Options::optionUiAnimations.get())
-		{
-			// Some buttons have their resting artwork baked into the parent form. Image tint
-			// cannot affect those pixels or brighten beyond white, so overlay the composed bounds.
-			const auto hoverAlpha = static_cast<uint8_t>(18 * hoverBrightness * opacity);
-			const auto pressAlpha = static_cast<uint8_t>(28 * pressDarkness * opacity);
-			if (hoverAlpha > 0)
-			{
-				fw().renderer->drawFilledRect(destPos, destSize, Colour{255, 255, 255, hoverAlpha});
-			}
-			if (pressAlpha > 0)
-			{
-				fw().renderer->drawFilledRect(destPos, destSize, Colour{0, 0, 0, pressAlpha});
-			}
-		}
+		fw().renderer->drawTinted(image, destPos,
+		                          Colour{255, 255, 255, static_cast<uint8_t>(255 * opacity)});
+	}
+	else if (destSize == Size)
+	{
+		fw().renderer->draw(controlArea, destPos);
 	}
 	else
 	{
-		if (destSize == Size)
+		fw().renderer->drawScaled(controlArea, destPos, destSize);
+	}
+	if (opacity >= 1.0f)
+	{
+		scaledFadeArea.reset();
+	}
+	if (Enabled && animateButton && Options::optionUiAnimations.get())
+	{
+		// Some buttons have their resting artwork baked into the parent form. Image tint
+		// cannot affect those pixels or brighten beyond white, so overlay the composed bounds.
+		const auto hoverAlpha = static_cast<uint8_t>(18 * hoverBrightness * opacity);
+		const auto pressAlpha = static_cast<uint8_t>(28 * pressDarkness * opacity);
+		if (hoverAlpha > 0)
 		{
-			fw().renderer->drawTinted(controlArea, destPos, Colour(255, 255, 255, 128));
+			fw().renderer->drawFilledRect(destPos, destSize, Colour{255, 255, 255, hoverAlpha});
 		}
-		else
+		if (pressAlpha > 0)
 		{
-			fw().renderer->drawScaled(controlArea, destPos, destSize);
+			fw().renderer->drawFilledRect(destPos, destSize, Colour{0, 0, 0, pressAlpha});
 		}
 	}
 }
