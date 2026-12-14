@@ -31,6 +31,7 @@ def test_runner_main_options_reach_battle_policy():
             game = Mock()
             game.binary = "fake-game"
             game.warnings.return_value = []
+            game.stop.return_value = oa_play.ProcessExitResult(True, None, True, False, 0, "exited")
             def start(**kw):
                 # These must already be set when the game starts.
                 assert os.environ["OA_WATCH"] == "1"
@@ -43,17 +44,20 @@ def test_runner_main_options_reach_battle_policy():
                 stage="CityView", w=1280, h=720, raw="")))
             stack.enter_context(patch.object(oa_play.Harness, "gs", return_value={}))
             stack.enter_context(patch.object(oa_play.Harness, "ok", return_value=""))
-            fight = stack.enter_context(patch.object(oa_play, "_fight_battle", return_value="resolved"))
+            fight = stack.enter_context(patch.object(oa_play, "_fight_battle",
+                                                     return_value=oa_play.BattleOutcome.RESOLVED))
             ports = None
             if module is not oa_play:
                 ports = stack.enter_context(patch.object(module, "free_port", return_value=19001))
             if module is oa_play:
-                stack.enter_context(patch.object(module, "play_campaign", side_effect=
-                                              lambda d, *args: oa_play.win_battle(d)))
+                def campaign(d, *args, **kwargs):
+                    oa_play.win_battle(d)
+                    d.checks["run_outcome"] = "reached"
+                stack.enter_context(patch.object(module, "play_campaign", side_effect=campaign))
             elif module is oa_skirmish:
                 stack.enter_context(patch.object(module, "new_game"))
                 def run_one(d, *args, **kw):
-                    return {"outcome": oa_play.win_battle(d)}
+                    return module.SkirmishAttempt.gameplay(oa_play.win_battle(d), "CityView").as_dict()
                 rounds = stack.enter_context(patch.object(module, "run_one", side_effect=run_one))
             else:
                 cls = module.Campaign if module is oa_campaign else module.Victory
@@ -91,7 +95,7 @@ def test_victory_port_override():
 
 def test_policy_override_and_plugin_tuning():
     d = SimpleNamespace(battle_policy={"ai": "veteran"})
-    with patch.object(oa_play, "_fight_battle", return_value="resolved") as fight:
+    with patch.object(oa_play, "_fight_battle", return_value=oa_play.BattleOutcome.RESOLVED) as fight:
         oa_play.win_battle(d)
         assert fight.call_args.args[2] == {"ai": "veteran"}
         oa_play.win_battle(d, policy={})

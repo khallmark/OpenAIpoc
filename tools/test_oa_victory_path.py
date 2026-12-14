@@ -350,15 +350,22 @@ def test_victory_retries_manufacture_and_waits_for_home_after_a_won_raid():
         detail = "0:Bio:flying=1,shifter=1,crew=6,city=CITYMAP_ALIEN,transit=0,home=0"
         v.d.h.gs.side_effect = lambda q: {"alien_buildings": {"current_city": "CITYMAP_ALIEN", "raidable": "2"},
                                         "interceptors": {"detail": detail}}.get(q, {})
-        raid = stack.enter_context(patch.object(oa_victory, "raid_alien_building", return_value="resolved"))
+        won = oa_play.BattleResult(oa_play.BattleOutcome.RESOLVED)
+        raid = stack.enter_context(patch.object(oa_victory, "raid_alien_building",
+                                                side_effect=["loadout-not-verified", won]))
         speed = stack.enter_context(patch.object(oa_victory, "set_speed"))
         v.last_endgame = 0
         assert v.dimension_turn()
+        assert v.last_battle_result is None and "returning_home" not in v.progress
+        assert "alien_buildings_taken" not in v.progress
+        v.last_endgame = 0
+        assert v.dimension_turn()
+        assert v.last_battle_result is won
         assert v.progress["returning_home"]
         assert v.progress["alien_buildings_taken"] == 1
         v.last_endgame = 0
         assert v.dimension_turn()
-        assert raid.call_count == 1  # Never interrupt the automatic return with a second raid.
+        assert raid.call_count == 2  # Never interrupt the automatic return with another raid.
         assert speed.call_count == 2
         detail = detail.replace("CITYMAP_ALIEN", "CITYMAP_HUMAN").replace("home=0", "home=1")
         v.d.h.gs.side_effect = lambda q: {"alien_buildings": {"current_city": "CITYMAP_HUMAN", "raidable": "0"},
@@ -427,10 +434,11 @@ def test_alien_raid_delivers_squad_to_target_before_opening_raid_screen():
             stage[0] = "BattleBriefing"
         return True
     d.click_id.side_effect = click
+    won = oa_play.BattleResult(oa_play.BattleOutcome.RESOLVED)
     with patch.object(oa_play.time, "sleep"), patch.object(oa_play, "select_gate_craft", return_value=True), \
             patch.object(oa_play, "prepare_loadouts", return_value={"ready": True}), \
-            patch.object(oa_play, "win_battle", return_value="resolved") as fight:
-        assert oa_play.raid_alien_building(d) == "resolved"
+            patch.object(oa_play, "win_battle", return_value=won) as fight:
+        assert oa_play.raid_alien_building(d) is won
     assert [c.args[0] for c in d.h.ok.call_args_list] == ["click 400 300", "click 400 300 right"]
     d.h.click_xy.assert_called_once_with(300, 80)
     fight.assert_called_once_with(d, budget_s=2400)

@@ -130,15 +130,17 @@ def test_main_threads_strategy_to_victory_and_play():
 
     seen = {}
 
-    def fake_campaign(d, *args):
+    def fake_campaign(d, *args, **kwargs):
         seen["strategy"], seen["policy"] = d.strategy, d.battle_policy
+        d.checks["run_outcome"] = "reached"
         return {}
     with TemporaryDirectory() as tmp, \
             patch.object(sys, "argv", [oa_play.__file__, "--no-launch", "--out", tmp,
                                        "--strategy", '{"research_order": "weapons_first",'
                                        '"fire_mode": "aimed"}']), \
+            patch.object(oa_play.Driver, "status", return_value=Status("CityView", 1, 1, "")), \
             patch.dict(os.environ), patch.object(oa_play, "play_campaign", fake_campaign):
-        oa_play.main()
+        assert oa_play.main() == 0
     assert seen["strategy"]["research_order"] == "weapons_first"
     assert seen["policy"]["fire_mode"] == "aimed"
 
@@ -421,6 +423,16 @@ def test_final_json_victory_and_defeat_and_bankrupt():
     assert f["metrics"]["funding_lost_day"] == 12 and f["metrics"]["funding_terminated"] is True
 
 
+def test_validation_requires_a_win_without_changing_the_learner_summary():
+    for video, outcome in (("lose1.smk", "defeat"), ("not-wingame2.smk", "unexpected_terminal")):
+        rc, f = run_exit(lambda v: None, stage=Status("VideoScreen", 1, 1, "", video),
+                         single_campaign=True, validation=True, seed=101)
+        assert rc == 1 and f["exit"] == outcome and f["campaign_ended"] == outcome
+        assert f["seed"] == 101 and f["metrics"]["max_day"] == 12
+    rc, f = run_exit(lambda v: None, single_campaign=True, validation=True, seed=101)
+    assert rc == 1 and f["exit"] == "time_budget"
+
+
 def test_final_json_when_the_run_cannot_continue():
     def boom():
         raise RuntimeError("no game")
@@ -469,12 +481,11 @@ def test_final_json_survives_a_real_sigterm():
         out = Path(sys.argv[1])
         v = t.make_victory(sys.argv[1])
         v.out = out / "out"
-        v.start = lambda: None
+        v.start = lambda: print("READY", flush=True)
         v.game = t.MagicMock()
         v.alive = lambda: True
         v.city_turn = lambda: time.sleep(0.2)
         signal.signal(signal.SIGTERM, oa_victory._on_sigterm)
-        print("READY", flush=True)
         v.run(1.0)
     """)
     with TemporaryDirectory() as tmp:
@@ -482,7 +493,7 @@ def test_final_json_survives_a_real_sigterm():
                                 text=True)
         assert proc.stdout.readline().strip() == "READY"
         proc.send_signal(signal.SIGTERM)
-        proc.wait(timeout=30)
+        assert proc.wait(timeout=30) == 143
         final = json.loads((Path(tmp) / "out" / "final.json").read_text())
         assert final["exit"] == "signal", final
 
@@ -566,21 +577,24 @@ def test_reward_is_monotone_and_victory_dominates():
 
 
 def test_victory_counts_each_base_defence_once():
-    outcomes = iter(["timeout", "timeout", "resolved", "lost"])
+    outcomes = iter([oa_play.BattleOutcome.TIMEOUT, oa_play.BattleOutcome.TIMEOUT,
+                     oa_play.BattleOutcome.RESOLVED, oa_play.BattleOutcome.LOST,
+                     oa_play.BattleOutcome.RETURNED])
     with TemporaryDirectory() as tmp:
         v = make_victory(tmp)
         v.alive = lambda: False
 
         def fake_battle(d, budget_s=0):
-            d.last_battle = {"mission_type": "base_defense"}
-            return next(outcomes)
+            return oa_play.BattleResult(next(outcomes), mission_type="base_defense")
         with patch.object(oa_victory, "win_battle", fake_battle):
             for _ in range(3):        # one defence that outlasts its budget twice, then is won
                 v.fight("BattleView")
             assert v.progress["base_defences"] == 1, v.progress
             assert v.progress.get("bases_lost", 0) == 0, v.progress
             v.fight("BattleView")     # a second defence, lost
-        assert v.progress["base_defences"] == 2 and v.progress["bases_lost"] == 1, v.progress
+            assert v.progress["base_defences"] == 2 and v.progress["bases_lost"] == 1, v.progress
+            v.fight("BattleView")     # no decision, not another base lost
+        assert v.progress["wins"] == 1 and v.progress["bases_lost"] == 1, v.progress
 
 
 def test_base_defences_are_very_bad():

@@ -354,8 +354,8 @@ Sources: [UFOpaedia Apocalypse](https://www.ufopaedia.org/index.php/X-COM:_Apoca
 
 `tools/oa_skirmish.py` drives Skirmish for fast, isolated combat testing instead of running a
 full campaign just to reach one battle. MainMenu has a first-class `BUTTON_SKIRMISH`, so the
-driver can begin from a cold process with `--cold-main-menu` instead of creating unrelated
-campaign state. Ordinary use still starts a game and enters through InGameOptions.
+validation path can begin from a cold process without creating unrelated campaign state. Ordinary
+use still starts a game and enters through InGameOptions unless `--cold-main-menu` is supplied.
 
 **A map row is not chosen by ListBox selection.** MapSelector never listens for
 ListBoxChangeSelected at all; each row is an inert Control holding a Label plus a small nested
@@ -373,12 +373,14 @@ of which location type is picked.
 To start a battle directly from the main menu:
 
 ```sh
-python3 tools/oa_skirmish.py --cold-main-menu --rounds 1
+python3 tools/oa_skirmish.py --validation --cold-main-menu --seed 101 --rounds 1
 ```
 
 Run one round per process. A second round has previously exited during setup, and map
 `BATTLEMAP_43sleep` has failed generation. Neither a stalled setup nor a generation failure
-counts as a tactical loss. Confirm the game reaches `BattleView`.
+counts as a tactical loss. The run must reach `BattleView` and finish one real battle as
+either `resolved` or `lost`. A timeout,
+wrong mode, transport/process/protocol error, or return without a battle decision remains nonzero.
 
 ## Ask the engine, not the XML
 
