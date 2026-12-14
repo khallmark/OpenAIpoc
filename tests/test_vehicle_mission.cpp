@@ -39,6 +39,31 @@ static bool test_factories()
 	auto attackB = VehicleMission::attackBuilding(state, v, {});
 	TEST_REQUIRE(attackB.type == VehicleMission::MissionType::AttackBuilding,
 	             "attackBuilding type");
+	// Starting at zero means unlimited, unlike decrementing from one to zero.
+	TEST_REQUIRE(attackB.advanceMissionCounterOnArrival(state, v),
+	             "arrival with the default counter must not retarget or leave");
+	TEST_REQUIRE(attackB.missionCounter == 0 && !attackB.cancelled && v.missions.empty(),
+	             "an unlimited mission must not underflow, cancel or queue a new mission");
+	return true;
+}
+
+static bool test_incursion_threshold_and_scatter()
+{
+	TEST_REQUIRE(VehicleMission::incursionTypeThreshold(33, 10) == 3,
+	             "fractional constitution threshold must truncate");
+	TEST_REQUIRE(VehicleMission::incursionTypeThreshold(0, 90) == 0,
+	             "zero constitution must give a zero threshold");
+
+	GameState state;
+	state.rng.seed(1);
+	for (int i = 0; i < 50; i++)
+	{
+		const auto xy = VehicleMission::computeIncursionSpawnXY(state, 50, 50, 0, 15);
+		TEST_REQUIRE(xy.x >= 0 && xy.x <= 100 && xy.y >= 0 && xy.y <= 100,
+		             "zone 0 spawn out of bounds: {0},{1}", xy.x, xy.y);
+		TEST_REQUIRE(xy.x <= 10 || xy.x >= 90 || xy.y <= 10 || xy.y >= 90,
+		             "zone 0 spawn in the urban core: {0},{1}", xy.x, xy.y);
+	}
 	return true;
 }
 
@@ -180,6 +205,7 @@ int main(int argc, char **argv)
 	applyDeterministicTestConfig();
 	return runTestSuite({
 	    {"factories", test_factories},
+	    {"incursion_threshold_and_scatter", test_incursion_threshold_and_scatter},
 	    {"subversion_completion_exposes_base_without_takeover",
 	     test_subversion_completion_exposes_base_without_takeover},
 	    {"ground_footprint_tiles", test_ground_footprint_tiles},

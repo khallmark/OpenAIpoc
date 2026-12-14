@@ -673,6 +673,7 @@ static bool test_ufo_mission_counter_zero_picks_new_target()
 	TEST_REQUIRE(mission.missionCounter == 0, "missionCounter should reach 0, got {0}",
 	             mission.missionCounter);
 	TEST_REQUIRE(!!mission.targetBuilding, "a new target building should have been acquired");
+	TEST_REQUIRE(v.missions.empty(), "retargeting must not queue a portal mission");
 	TEST_REQUIRE(!mission.cancelled, "mission must not be cancelled when a target is found");
 	return true;
 }
@@ -954,6 +955,8 @@ static bool test_ufo_growth_rates_match_exe()
 
 	auto fallback = UFOGrowth::selectForWeek(state, 99);
 	TEST_REQUIRE(fallback, "DEFAULT growth missing");
+	TEST_REQUIRE(fallback->week == 0, "DEFAULT growth week should be zero, got {0}",
+	             fallback->week);
 	TEST_REQUIRE(growthCount(*fallback, "VEHICLETYPE_ALIEN_MOTHERSHIP") == 1, "default mothership");
 	return true;
 }

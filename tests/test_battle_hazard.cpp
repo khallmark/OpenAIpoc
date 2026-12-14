@@ -73,6 +73,32 @@ static bool test_fire_overlay_power_progression()
 	return true;
 }
 
+static bool test_fire_overlay_boundaries()
+{
+	BattleHazard hazard;
+	TEST_REQUIRE(hazard.fireOverlay == 0, "a new hazard must have no active fire overlay");
+	for (int stage = 0; stage < 64; stage++)
+	{
+		const auto encoded = BattleHazard::encodeFireOverlay(stage);
+		TEST_REQUIRE(encoded == 0x80 + stage && BattleHazard::fireOverlayStage(encoded) == stage,
+		             "fire overlay did not round-trip stage {0}", stage);
+	}
+	TEST_REQUIRE(BattleHazard::encodeFireOverlay(64) == 0x80, "stage overflow must wrap");
+	TEST_REQUIRE(BattleHazard::fireOverlayStage(0xff) == -1, "all bits set is not fire");
+
+	// An explicit zero in the table must stop progression even if a live stage follows it.
+	const std::vector<int> power = {5, 0, 15};
+	TEST_REQUIRE(BattleHazard::fireOverlayPower({}, 0x80) == 0, "empty fire power table");
+	TEST_REQUIRE(BattleHazard::fireOverlayPower(power, 0x83) == 0, "past the last stage");
+	for (uint8_t initial : {0x40, 0x80, 0x81})
+	{
+		uint8_t overlay = initial;
+		TEST_REQUIRE(!BattleHazard::advanceFireOverlay(power, overlay) && overlay == 0,
+		             "overlay {0} must extinguish and clear", initial);
+	}
+	return true;
+}
+
 static bool test_fire_overlay_terrain_threshold()
 {
 	// FUN_0007b3dc compares the six-bit stage directly against fire_burn_time.
@@ -86,6 +112,11 @@ static bool test_fire_overlay_terrain_threshold()
 
 static bool test_fire_neighbour_table_matches_recovered_bytes()
 {
+	TEST_REQUIRE(BattleHazard::fireSpreadNeighbourDelta(-1) == (Vec3<int>{0, 0, 0}),
+	             "negative outcome must return the zero sentinel");
+	TEST_REQUIRE(BattleHazard::fireSpreadNeighbourDelta(5) == (Vec3<int>{0, 0, 0}),
+	             "outcome 5 is only valid for generic hazards");
+
 	// NOTE: the task that produced this test asked for
 	// "fire_neighbour_table_preserves_dead_outcome", guarding fire's neighbour
 	// table against ever tidying away a documented dead (0,0,0) outcome at
@@ -164,6 +195,10 @@ static bool test_fire_neighbour_table_matches_recovered_bytes()
 
 static bool test_hazard_spread_uses_recovered_rng()
 {
+	Xorshift128Plus<uint32_t> rngZero(7);
+	TEST_REQUIRE(BattleHazard::hazardRoll(rngZero, 0) == 0, "zero roll bound");
+	TEST_REQUIRE(BattleHazard::hazardRoll(rngZero, -5) == 0, "negative roll bound clamps to zero");
+
 	// docs/original-game/findings/B5-F1-K1-hazards.md F1 §2.1/§2.2/§2.4: spread
 	// decisions are RNG(0..10) inclusive + baseline compared against a
 	// per-terrain resistance value -- never a flat 10%-of-100 roll.
@@ -231,6 +266,11 @@ static bool test_hazard_spread_uses_recovered_rng()
 		TEST_REQUIRE(sFn[0] == sManual[0] && sFn[1] == sManual[1],
 		             "generic spread consumes exactly one draw -- no internal threshold roll");
 	}
+	Xorshift128Plus<uint32_t> a(99), b(99);
+	bool spreadsA = false, spreadsB = false;
+	const auto deltaA = BattleHazard::rollFireSpreadNeighbour(a, 2, 1, spreadsA);
+	const auto deltaB = BattleHazard::rollFireSpreadNeighbour(b, 2, 1, spreadsB);
+	TEST_REQUIRE(deltaA == deltaB && spreadsA == spreadsB, "fire spread must replay from a seed");
 	return true;
 }
 
@@ -333,6 +373,7 @@ int main(int argc, char **argv)
 	    {"made_up_and_tick_derived_constants", test_made_up_and_tick_derived_constants},
 	    {"fire_hazard_item_resist", test_fire_hazard_item_resist},
 	    {"fire_overlay_power_progression", test_fire_overlay_power_progression},
+	    {"fire_overlay_boundaries", test_fire_overlay_boundaries},
 	    {"fire_overlay_terrain_threshold", test_fire_overlay_terrain_threshold},
 	    {"fire_neighbour_table_matches_recovered_bytes",
 	     test_fire_neighbour_table_matches_recovered_bytes},

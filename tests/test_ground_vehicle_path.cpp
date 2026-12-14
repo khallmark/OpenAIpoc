@@ -159,6 +159,29 @@ static bool test_ground_vehicle_order_does_not_crash()
 	return true;
 }
 
+static bool test_partial_path_retry_budget()
+{
+	auto &state = *g_state;
+	auto city = state.cities.at("CITYMAP_HUMAN");
+	auto v = spawnVehicleOnSeveredRoad(state, city);
+	TEST_REQUIRE(v && v->tileObject, "could not place player car on the severed road");
+	// Use another actual road tile so target adjustment does not itself spend a retry.
+	const Vec3<int> target{46, 99, 2};
+	const auto path = city->findShortestPathUncached(ROAD_ORIGIN, target);
+	TEST_REQUIRE(!path.empty() && path.back() != target, "expected a partial road path");
+
+	VehicleMission mission;
+	mission.type = VehicleMission::MissionType::GotoLocation;
+	mission.reRouteAttempts = 5;
+	mission.setPathTo(state, *v, target, 9001, true, false);
+	TEST_REQUIRE(!mission.cancelled && mission.reRouteAttempts == 4,
+	             "a partial path must spend exactly one retry without cancelling");
+	TEST_REQUIRE(!v->crashed, "retrying a partial path crashed the car");
+	mission.setPathTo(state, *v, target, 9001, true, true);
+	TEST_REQUIRE(mission.cancelled && !v->crashed, "giving up must cancel without a crash");
+	return true;
+}
+
 // Routes on a road cut by destroyed tiles. The pathfinder assumed a road segment's connections[0]
 // meets its first tile and connections[1] its last. That holds for an intact city, but not after
 // fighting: in a learner campaign the junction at {46,99,2} lost branches, and the segment map
@@ -285,6 +308,7 @@ int main(int argc, char **argv)
 	    {"ground_vehicle_path_terminates_on_severed_road",
 	     test_ground_vehicle_path_terminates_on_severed_road},
 	    {"ground_vehicle_order_does_not_crash", test_ground_vehicle_order_does_not_crash},
+	    {"partial_path_retry_budget", test_partial_path_retry_budget},
 	    {"queued_collapse_still_falls", test_queued_collapse_still_falls},
 	});
 	g_state.reset();

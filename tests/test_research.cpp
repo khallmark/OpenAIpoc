@@ -2,6 +2,7 @@
 #include "game/state/city/base.h"
 #include "game/state/city/research.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/city/vequipmenttype.h"
 #include "library/sp.h"
 #include "tests/test_helpers.h"
@@ -126,6 +127,34 @@ static bool test_item_dependency_any()
 	return true;
 }
 
+static bool test_mixed_item_dependencies()
+{
+	GameState state;
+	StateRef<Base> base{&state, "BASE_TEST"};
+	state.player_bases[base.id] = mksp<Base>();
+	StateRef<AEquipmentType> agentItem{&state, "AEQUIPMENTTYPE_TEST"};
+	state.agent_equipment[agentItem.id] = mksp<AEquipmentType>();
+	StateRef<VEquipmentType> vehicleItem{&state, "VEQUIPMENTTYPE_TEST"};
+	state.vehicle_equipment[vehicleItem.id] = mksp<VEquipmentType>();
+
+	ItemDependency any;
+	any.type = ItemDependency::Type::Any;
+	TEST_REQUIRE(any.satisfied(base), "empty Any should impose no restriction");
+	any.agentItemsRequired[agentItem] = 1;
+	any.vehicleItemsRequired[vehicleItem] = 1;
+	auto all = any;
+	all.type = ItemDependency::Type::All;
+	TEST_REQUIRE(!any.satisfied(base) && !all.satisfied(base), "neither item held");
+
+	base->inventoryAgentEquipment[agentItem.id] = 1;
+	TEST_REQUIRE(any.satisfied(base) && !all.satisfied(base), "only agent equipment held");
+	base->inventoryVehicleEquipment[vehicleItem.id] = 1;
+	TEST_REQUIRE(all.satisfied(base), "both items should satisfy All");
+	base->inventoryAgentEquipment[agentItem.id] = 0;
+	TEST_REQUIRE(any.satisfied(base) && !all.satisfied(base), "only vehicle equipment held");
+	return true;
+}
+
 static bool test_exe_slide_crcs()
 {
 	int32_t slide = -1;
@@ -216,6 +245,7 @@ int main(int argc, char **argv)
 	    {"force_complete", test_force_complete},
 	    {"research_dependency", test_research_dependency},
 	    {"item_dependency_any", test_item_dependency_any},
+	    {"mixed_item_dependencies", test_mixed_item_dependencies},
 	    {"exe_slide_crcs", test_exe_slide_crcs},
 	    {"alien_lifeform_prereq_ids", test_alien_lifeform_prereq_ids},
 	    {"detection_weight_table_bounds", test_detection_weight_table_bounds},

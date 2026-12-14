@@ -36,6 +36,7 @@
 #include "game/state/gamestate.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "tests/test_helpers.h"
+#include <limits>
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
@@ -202,6 +203,11 @@ static bool test_aoe_rejected_when_friendly_in_blast_radius()
 	// zero is still usable.
 	TEST_REQUIRE(aoeIsUsable(/*hostileDamage=*/15.0f, /*friendlyDamage=*/15.0f),
 	             "AOE at exactly break-even net damage should still be usable (rejection is < 0)");
+	TEST_REQUIRE(!UnitAIVanilla::aoeIsWorthThrowing(-0.01f),
+	             "even a fractional net loss should be vetoed");
+	// The original veto uses !(net < 0), not net >= 0. Only NaN distinguishes them.
+	TEST_REQUIRE(UnitAIVanilla::aoeIsWorthThrowing(std::numeric_limits<float>::quiet_NaN()),
+	             "an unordered net damage value should not trigger the negative-damage veto");
 
 	return true;
 }

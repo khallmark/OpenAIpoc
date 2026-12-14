@@ -22,6 +22,7 @@ static bool test_retreat_table()
 	TEST_REQUIRE(expectChance(10, 4, 10), "4/10");
 	TEST_REQUIRE(expectChance(10, 0, 50), "0/10");
 	TEST_REQUIRE(expectChance(1, 1, 0), "1/1");
+	TEST_REQUIRE(expectChance(1, 0, 50), "0/1");
 	TEST_REQUIRE(expectChance(0, 0, 0), "0/0");
 	return true;
 }
@@ -36,6 +37,18 @@ static bool test_panic_run_farther_from_enemy()
 	             "closer block accepted");
 	TEST_REQUIRE(!UnitAILowMorale::isFartherFromEnemy(current, current, enemy),
 	             "same-distance block accepted");
+	TEST_REQUIRE(!UnitAILowMorale::isFartherFromEnemy({0.0f, 4.0f, 0.0f}, current, enemy),
+	             "moving sideways to an equidistant block is not retreating");
+
+	// The higher block is closer in XY, but farther in 3D. Distances are relative to the
+	// enemy, not the origin.
+	const Vec3<float> threat{2.0f, -3.0f, 1.0f};
+	const Vec3<float> low{5.0f, -7.0f, 1.0f};
+	const Vec3<float> high{2.0f, -3.0f, 7.0f};
+	TEST_REQUIRE(UnitAILowMorale::isFartherFromEnemy(high, low, threat),
+	             "vertical separation should make the higher block farther away");
+	TEST_REQUIRE(!UnitAILowMorale::isFartherFromEnemy(low, high, threat),
+	             "the return move should approach the enemy");
 	return true;
 }
 
