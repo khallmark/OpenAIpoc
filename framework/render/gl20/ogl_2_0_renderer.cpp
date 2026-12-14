@@ -844,6 +844,13 @@ class GLPalette : public RendererImageData
 	~GLPalette() override;
 };
 
+// Both palette shaders read .r. GL 2.x supports LUMINANCE for single-channel textures;
+// GL 3.0 added RED as an internal format.
+static GLenum indexTextureFormat()
+{
+	return gl20::sys::IsVersionGEQ(3, 0) ? gl20::RED : gl20::LUMINANCE;
+}
+
 // A city frame is thousands of paletted sprites. One texture each means one draw call
 // each, which is what makes this backend slow. Packing them into shared pages lets a
 // whole screen of tiles go out as a handful of batched draws instead.
@@ -928,7 +935,8 @@ class PaletteAtlas
 		gl20::TexParameteri(gl20::TEXTURE_2D, gl20::TEXTURE_WRAP_T, gl20::CLAMP_TO_EDGE);
 		// Index 0 is the transparent palette entry, so a zeroed page reads as empty.
 		const std::vector<uint8_t> blank((size_t)PAGE_SIZE * PAGE_SIZE, 0);
-		gl20::TexImage2D(gl20::TEXTURE_2D, 0, 1, PAGE_SIZE, PAGE_SIZE, 0, gl20::RED,
+		const GLenum indexFormat = indexTextureFormat();
+		gl20::TexImage2D(gl20::TEXTURE_2D, 0, indexFormat, PAGE_SIZE, PAGE_SIZE, 0, indexFormat,
 		                 gl20::UNSIGNED_BYTE, blank.data());
 		LogInfo("Created palette atlas page {0}x{0}", PAGE_SIZE);
 		return page;
@@ -954,7 +962,7 @@ class PaletteAtlas
 		BindTexture b(page.texID);
 		UnpackAlignment align(1);
 		gl20::TexSubImage2D(gl20::TEXTURE_2D, 0, pos.x, pos.y, image->size.x, image->size.y,
-		                    gl20::RED, gl20::UNSIGNED_BYTE, l.getData());
+		                    indexTextureFormat(), gl20::UNSIGNED_BYTE, l.getData());
 	}
 };
 
@@ -986,8 +994,9 @@ class GLPaletteImage : public RendererImageData
 		gl20::TexParameteri(gl20::TEXTURE_2D, gl20::TEXTURE_MAG_FILTER, gl20::NEAREST);
 		gl20::TexParameteri(gl20::TEXTURE_2D, gl20::TEXTURE_WRAP_S, gl20::CLAMP_TO_EDGE);
 		gl20::TexParameteri(gl20::TEXTURE_2D, gl20::TEXTURE_WRAP_T, gl20::CLAMP_TO_EDGE);
-		gl20::TexImage2D(gl20::TEXTURE_2D, 0, 1, parent->size.x, parent->size.y, 0, gl20::RED,
-		                 gl20::UNSIGNED_BYTE, l.getData());
+		const GLenum indexFormat = indexTextureFormat();
+		gl20::TexImage2D(gl20::TEXTURE_2D, 0, indexFormat, parent->size.x, parent->size.y, 0,
+		                 indexFormat, gl20::UNSIGNED_BYTE, l.getData());
 	}
 	~GLPaletteImage() override;
 };
@@ -1019,12 +1028,14 @@ class OGL20Renderer : public Renderer
 	bool batchFlipY = false;
 
 	sp<Surface> currentSurface;
+	Vec2<unsigned int> currentViewport{0, 0};
 	sp<Palette> currentPalette;
 
 	friend class RendererSurfaceBinding;
 	void setSurface(sp<Surface> s) override
 	{
-		if (this->currentSurface == s)
+		// The default surface is resized in place when the window changes size.
+		if (this->currentSurface == s && this->currentViewport == s->size)
 		{
 			return;
 		}
@@ -1037,6 +1048,7 @@ class OGL20Renderer : public Renderer
 		BindFramebuffer b(fbo->fbo);
 		this->currentBoundFBO = fbo->fbo;
 		gl20::Viewport(0, 0, s->size.x, s->size.y);
+		this->currentViewport = s->size;
 	}
 	sp<Surface> getSurface() override { return currentSurface; }
 	sp<Surface> defaultSurface;
@@ -1505,8 +1517,18 @@ class OGL20Renderer : public Renderer
 		{
 			BindTexture p(palTexID, 1);
 		}
-		BindTexture t(img.texID, 0);
-		Quad q(pos, Rect<float>{{0, 0}, {1, 1}});
+		// Packed sprites have no standalone texture, even when scaling bypasses the batch.
+		GLuint spriteTexID = img.texID;
+		Rect<float> texRect{{0, 0}, {1, 1}};
+		if (img.atlasPage >= 0)
+		{
+			spriteTexID = paletteAtlas.pageTexture(img.atlasPage);
+			constexpr float pageSize = PaletteAtlas::PAGE_SIZE;
+			const Vec2<float> origin(img.atlasPos);
+			texRect = {origin / pageSize, (origin + img.size) / pageSize};
+		}
+		BindTexture t(spriteTexID, 0);
+		Quad q(pos, texRect);
 		q.draw(paletteProgram->posLoc, paletteProgram->texcoordLoc);
 	}
 
