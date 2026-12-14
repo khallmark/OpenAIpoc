@@ -152,7 +152,6 @@ static bool test_invasion_delay_ticks()
 	return true;
 }
 
-
 // A turbo step (five minutes) must count every second it crosses; per-second work ran once per
 // step before, which let aircraft burn 1/300th of their fuel at turbo.
 static bool test_intervals_crossed()

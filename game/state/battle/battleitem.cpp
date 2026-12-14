@@ -320,7 +320,8 @@ void BattleItem::update(GameState &state, unsigned int ticks)
 			auto tile = tileObject->getOwningTile();
 			if (tile->battleView().objectDropSfx)
 			{
-				fw().soundBackend->playSample(tile->battleView().objectDropSfx, getPosition(), 0.25f);
+				fw().soundBackend->playSample(tile->battleView().objectDropSfx, getPosition(),
+				                              0.25f);
 			}
 		}
 	}

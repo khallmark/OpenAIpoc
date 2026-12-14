@@ -128,12 +128,12 @@ UString describeLoadoutAgents(GameState &state)
 		out +=
 		    (out.empty() ? "" : "|") +
 		    format("{0}:base={1}:home={2}:vehicle={3}:speed={4}:strength={5}:accuracy={6}:kit={7}",
-			       a.first, building && building->base ? building->base.id : UString("-"),
-			       agent->homeBuilding && agent->homeBuilding->base ? agent->homeBuilding->base.id
-			                                                        : UString("-"),
-			       agent->currentVehicle ? agent->currentVehicle.id : UString("-"),
-			       agent->current_stats.speed, agent->modified_stats.strength,
-			       agent->modified_stats.accuracy, kit.empty() ? UString("-") : kit);
+		           a.first, building && building->base ? building->base.id : UString("-"),
+		           agent->homeBuilding && agent->homeBuilding->base ? agent->homeBuilding->base.id
+		                                                            : UString("-"),
+		           agent->currentVehicle ? agent->currentVehicle.id : UString("-"),
+		           agent->current_stats.speed, agent->modified_stats.strength,
+		           agent->modified_stats.accuracy, kit.empty() ? UString("-") : kit);
 		n++;
 	}
 	UString selectedVehicle = "-";

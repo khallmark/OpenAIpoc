@@ -1354,9 +1354,8 @@ class OGL20Renderer : public Renderer
 			indices.push_back(base + 3);
 		}
 		gl20::BindBuffer(gl20::ELEMENT_ARRAY_BUFFER, this->batchIBO);
-		gl20::BufferData(gl20::ELEMENT_ARRAY_BUFFER,
-		                 (GLsizeiptr)(indices.size() * sizeof(GLuint)), indices.data(),
-		                 gl20::STATIC_DRAW);
+		gl20::BufferData(gl20::ELEMENT_ARRAY_BUFFER, (GLsizeiptr)(indices.size() * sizeof(GLuint)),
+		                 indices.data(), gl20::STATIC_DRAW);
 		gl20::BindBuffer(gl20::ELEMENT_ARRAY_BUFFER, 0);
 		this->batchIBOQuads = quads;
 	}

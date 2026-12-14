@@ -595,8 +595,8 @@ void Battle::initialMapPartLinkUp()
 		}
 		else
 		{
-			LogWarning("MP {0} SBT {1} is going to fall, and is not in the tile map",
-			           mp->type.id, (int)mp->type->getVanillaSupportedById());
+			LogWarning("MP {0} SBT {1} is going to fall, and is not in the tile map", mp->type.id,
+			           (int)mp->type->getVanillaSupportedById());
 		}
 	}
 

@@ -1,4 +1,3 @@
-#include <unistd.h>
 #include "framework/configfile.h"
 #include "framework/filesystem.h"
 #include "framework/framework.h"
@@ -15,6 +14,7 @@
 #include <iostream>
 #include <sstream>
 #include <thread>
+#include <unistd.h>
 
 // Find a scientist agent owned by the player
 static OpenApoc::StateRef<OpenApoc::Agent> findScientist(OpenApoc::sp<OpenApoc::GameState> state,

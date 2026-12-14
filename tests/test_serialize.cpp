@@ -1,4 +1,3 @@
-#include <unistd.h>
 #include "framework/configfile.h"
 #include "framework/filesystem.h"
 #include "framework/framework.h"
@@ -8,6 +7,7 @@
 #include <iostream>
 #include <sstream>
 #include <thread>
+#include <unistd.h>
 
 // We can't just use 'using namespace OpenApoc;' as:
 // On windows VS it says

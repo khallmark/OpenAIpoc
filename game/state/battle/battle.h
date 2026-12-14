@@ -396,7 +396,6 @@ class Battle : public std::enable_shared_from_this<Battle>
 
 	// Returns defended base if mission is base defense, returns null otherwise
 
-
 	// Check if mission is base defense and has storage for specified capacity type
 	static bool isBaseDefenseWithStorage(GameState &state,
 	                                     const FacilityType::Capacity capacityType);

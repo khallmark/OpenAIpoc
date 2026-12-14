@@ -2,8 +2,8 @@
 #include "framework/configfile.h"
 #include "framework/event.h"
 #include "framework/framework.h"
-#include "framework/options.h"
 #include "framework/keycodes.h"
+#include "framework/options.h"
 #include "framework/renderer.h"
 #include "framework/sound.h"
 #include "game/state/battle/battle.h"
@@ -306,8 +306,7 @@ void TileView::applyScrolling()
 	float dt = 0.0f;
 	if (lastScrollTime != std::chrono::steady_clock::time_point{})
 	{
-		dt = std::min(MAX_STEP_SECONDS,
-		              std::chrono::duration<float>(now - lastScrollTime).count());
+		dt = std::min(MAX_STEP_SECONDS, std::chrono::duration<float>(now - lastScrollTime).count());
 	}
 	lastScrollTime = now;
 	// Frames reach the screen on the display's beat, not when they started drawing, so a step

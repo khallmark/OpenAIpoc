@@ -36,7 +36,7 @@ static bool test_control_click()
 		                     observed = e->forms().MouseInfo;
 		                     raisedBy = e->forms().RaisedBy;
 		                     if (observed.Button == SDL_BUTTON_LMASK &&
-							     Event::isPressed(observed.Button, Event::MouseButton::Left))
+		                         Event::isPressed(observed.Button, Event::MouseButton::Left))
 		                     {
 			                     leftClicks++;
 		                     }

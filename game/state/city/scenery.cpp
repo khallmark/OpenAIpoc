@@ -1196,12 +1196,13 @@ void Scenery::chargeCityDamage(GameState &state, int value)
 
 bool Scenery::handleCollision(GameState &state, Collision &c)
 {
-	// "Damage to City", as UFO2P.EXE scores it (docs/original-game/findings/city-damage-scoring.md):
-	// charged per projectile HIT on building scenery in the human city, by the tile's value before
-	// the hit, when the firer belongs to X-COM or to the Aliens - and regardless of whether the hit
-	// damages or destroys anything (FUN_00054A28, score call at VA 0x56458). Other organisations'
-	// fire is never charged, and collapses are not charged at all. This used to subtract the value
-	// of every destroyed tile instead, collapse chains included, whoever caused it.
+	// "Damage to City", as UFO2P.EXE scores it
+	// (docs/original-game/findings/city-damage-scoring.md): charged per projectile HIT on building
+	// scenery in the human city, by the tile's value before the hit, when the firer belongs to
+	// X-COM or to the Aliens - and regardless of whether the hit damages or destroys anything
+	// (FUN_00054A28, score call at VA 0x56458). Other organisations' fire is never charged, and
+	// collapses are not charged at all. This used to subtract the value of every destroyed tile
+	// instead, collapse chains included, whoever caused it.
 	if (c.projectile->firerVehicle &&
 	    hitChargesCityDamage(state, city.id, (bool)building, c.projectile->firerVehicle->owner))
 	{

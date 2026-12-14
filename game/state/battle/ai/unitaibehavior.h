@@ -1,6 +1,6 @@
 #pragma once
-#include "game/state/battle/battleunit.h"
 #include "game/state/battle/ai/unitai.h"
+#include "game/state/battle/battleunit.h"
 
 namespace OpenApoc
 {

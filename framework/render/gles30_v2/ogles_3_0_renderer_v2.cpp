@@ -1763,9 +1763,8 @@ OGLES30Renderer::OGLES30Renderer() : state(State::Idle)
 		LogInfo("Window is presented through framebuffer {0}, not 0", windowFbo);
 	}
 	this->default_surface = mksp<Surface>(Vec2<int>{viewport[2], viewport[3]});
-	this->default_surface->rendererPrivateData =
-	    mksp<GLSurface>(static_cast<GL::GLuint>(windowFbo), Vec2<int>{viewport[2], viewport[3]},
-	                    this);
+	this->default_surface->rendererPrivateData = mksp<GLSurface>(
+	    static_cast<GL::GLuint>(windowFbo), Vec2<int>{viewport[2], viewport[3]}, this);
 	this->current_surface = default_surface;
 	gl->Enable(GL::BLEND);
 	gl->BlendFuncSeparate(GL::SRC_ALPHA, GL::ONE_MINUS_SRC_ALPHA, GL::SRC_ALPHA, GL::DST_ALPHA);

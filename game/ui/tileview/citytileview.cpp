@@ -562,7 +562,8 @@ void CityTileView::render()
 								}
 
 								obj->draw(r, *this, pos, this->viewMode, visible);
-								vehiclesDrawn += obj->getType() == TileObject::Type::Vehicle ? 1 : 0;
+								vehiclesDrawn +=
+								    obj->getType() == TileObject::Type::Vehicle ? 1 : 0;
 							}
 							if (tile->pathfindingDebugFlag)
 								r.draw(selectedTileImageFront,

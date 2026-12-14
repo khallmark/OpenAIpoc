@@ -126,7 +126,8 @@ void BattleDoor::update(GameState &state, unsigned int ticks)
 		    (tile->position.x - xDiff > 0 && tile->position.y - yDiff > 0 &&
 		     tile->map
 		         .getTile(tile->position.x - xDiff, tile->position.y - yDiff, tile->position.z)
-		         ->battleView().doorOpeningUnitPresent))
+		         ->battleView()
+		         .doorOpeningUnitPresent))
 		{
 			shouldStayOpen = true;
 			break;

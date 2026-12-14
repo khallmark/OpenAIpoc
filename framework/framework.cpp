@@ -20,8 +20,8 @@
 #include "framework/stagestack.h"
 #include "library/sp.h"
 #include "library/xorshift.h"
-#include <cstdio>
 #include <SDL.h>
+#include <cstdio>
 #ifdef OPENAPOC_METAL
 #include <SDL_metal.h>
 #endif
@@ -561,12 +561,14 @@ bool Framework::run(sp<Stage> initialStage)
 		auto profileSwapStart = profileFrameStart;
 		const auto frameDrain = runStageWorkTransaction(
 		    p->ProgramStages, stageCommands, p->quitProgram,
-		    [&]() {
+		    [&]()
+		    {
 			    if (doUpdate)
 				    p->ProgramStages.current()->update();
 			    profileUpdateEnd = std::chrono::steady_clock::now();
 		    },
-		    [&]() {
+		    [&]()
+		    {
 			    if (doRender)
 				    profileSwapStart = renderFrame();
 		    });
@@ -587,8 +589,7 @@ bool Framework::run(sp<Stage> initialStage)
 			profileSprites += this->renderer->takeSpriteCount();
 			if (++profileSamples >= profileFrames)
 			{
-				const auto avgMs = [profileSamples](std::chrono::steady_clock::duration d)
-				{
+				const auto avgMs = [profileSamples](std::chrono::steady_clock::duration d) {
 					return std::chrono::duration<double, std::milli>(d).count() /
 					       (double)profileSamples;
 				};
@@ -948,7 +949,7 @@ void Framework::translateSdlEvents()
 					// press. See releaseBufferedTouchPress() above and SDL_MOUSEBUTTONUP below.
 					p->touchPressState = FrameworkPrivate::TouchPressState::Buffering;
 					p->touchPressOrigin = {coordWindowToDisplayX(e.button.x),
-					                        coordWindowToDisplayY(e.button.y)};
+					                       coordWindowToDisplayY(e.button.y)};
 					p->touchPressStartTicks = e.button.timestamp;
 					break;
 				}
@@ -979,10 +980,10 @@ void Framework::translateSdlEvents()
 						// mid-press and reset the gesture) - nothing to release.
 						break;
 					}
-					Uint8 button = p->touchPressState ==
-					                       FrameworkPrivate::TouchPressState::ForwardedRight
-					                   ? SDL_BUTTON_RIGHT
-					                   : SDL_BUTTON_LEFT;
+					Uint8 button =
+					    p->touchPressState == FrameworkPrivate::TouchPressState::ForwardedRight
+					        ? SDL_BUTTON_RIGHT
+					        : SDL_BUTTON_LEFT;
 					fwE = new MouseEvent(EVENT_MOUSE_UP);
 					fwE->mouse().X = coordWindowToDisplayX(e.button.x);
 					fwE->mouse().Y = coordWindowToDisplayY(e.button.y);
@@ -1224,8 +1225,7 @@ void Framework::displayInitialise()
 	}
 
 	SDL_DisplayMode desktop{};
-	if (SDL_GetDesktopDisplayMode(displayNumber, &desktop) != 0 || desktop.w <= 0 ||
-	    desktop.h <= 0)
+	if (SDL_GetDesktopDisplayMode(displayNumber, &desktop) != 0 || desktop.w <= 0 || desktop.h <= 0)
 	{
 		LogWarning("Could not read desktop mode for display {0}: {1}", displayNumber,
 		           SDL_GetError());
@@ -1342,9 +1342,8 @@ void Framework::displayInitialise()
 			SDL_GL_SetSwapInterval(Options::swapInterval.get());
 		}
 
-		p->window = SDL_CreateWindow(
-		    "OpenApoc", windowX, windowY, resolved.x, resolved.y,
-		    display_flags | api_flags);
+		p->window = SDL_CreateWindow("OpenApoc", windowX, windowY, resolved.x, resolved.y,
+		                             display_flags | api_flags);
 
 		if (!p->window)
 		{
@@ -1590,9 +1589,8 @@ void Framework::displayRefreshSize()
 	const bool autoScale = Options::screenAutoScale.get();
 	// Tiles and UI layout use window points. HiDPI backing-store pixels are an
 	// upscale blit, not extra world work.
-	const Vec2<int> newDisplay =
-	    computeDisplaySize(newLogical, Options::screenScaleXOption.get(),
-	                       Options::screenScaleYOption.get(), autoScale);
+	const Vec2<int> newDisplay = computeDisplaySize(newLogical, Options::screenScaleXOption.get(),
+	                                                Options::screenScaleYOption.get(), autoScale);
 	const int newUiScale =
 	    computeUiScale(newDisplay.x, Options::screenUiScaleOption.get(), autoScale);
 
@@ -1623,8 +1621,7 @@ void Framework::displayRefreshSize()
 		return;
 	}
 	LogWarning("Display size: window {0} drawable {1} display {2} uiScale {3}{4}", newWindow,
-	           newDrawable, newDisplay, newUiScale,
-	           p->insideLiveRedraw ? " (live resize)" : "");
+	           newDrawable, newDisplay, newUiScale, p->insideLiveRedraw ? " (live resize)" : "");
 
 	if (p->defaultSurface)
 	{
@@ -1639,9 +1636,8 @@ void Framework::displayRefreshSize()
 	const bool wantScale = newDisplay != newDrawable;
 	if (wantScale)
 	{
-		if (!p->scaleSurface ||
-		    p->scaleSurface->size != Vec2<unsigned int>{(unsigned)newDisplay.x,
-		                                                (unsigned)newDisplay.y})
+		if (!p->scaleSurface || p->scaleSurface->size != Vec2<unsigned int>{(unsigned)newDisplay.x,
+		                                                                    (unsigned)newDisplay.y})
 		{
 			LogInfo("Scaling from {0} to {1}", newDisplay, newDrawable);
 			p->scaleSurface = mksp<Surface>(newDisplay);

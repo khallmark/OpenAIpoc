@@ -31,7 +31,6 @@ class CityTileView : public TileView
 	int vehiclesDrawnLastFrame = 0;
 
   protected:
-
 	sp<Palette> day_palette;
 	sp<Palette> twilight_palette;
 	sp<Palette> night_palette;

@@ -283,7 +283,7 @@ int main(int argc, char **argv)
 	    // First: the cases below sever the road at ROAD_ORIGIN, this one's destination.
 	    {"route_from_road_connected_at_its_far_end", test_route_from_road_connected_at_its_far_end},
 	    {"ground_vehicle_path_terminates_on_severed_road",
-		 test_ground_vehicle_path_terminates_on_severed_road},
+	     test_ground_vehicle_path_terminates_on_severed_road},
 	    {"ground_vehicle_order_does_not_crash", test_ground_vehicle_order_does_not_crash},
 	    {"queued_collapse_still_falls", test_queued_collapse_still_falls},
 	});

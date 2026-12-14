@@ -3,9 +3,9 @@
 #include "framework/options.h"
 #include "library/backtrace.h"
 
-#include <fstream>
-#include <cstdlib>
 #include <chrono>
+#include <cstdlib>
+#include <fstream>
 
 namespace OpenApoc
 {

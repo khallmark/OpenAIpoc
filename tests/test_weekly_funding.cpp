@@ -36,9 +36,8 @@ struct Funding
 		state.player = {&state, xcom->id};
 		state.government = {&state, gov->id};
 		// data/common_patch/gamestate.xml
-		state.weekly_rating_rules = {{-1600, -4}, {-800, -5},  {-400, -10}, {0, -15},
-		                             {12800, 4},  {6400, 5},   {3200, 8},   {1600, 12},
-		                             {800, 16},   {400, 20}};
+		state.weekly_rating_rules = {{-1600, -4}, {-800, -5}, {-400, -10}, {0, -15},  {12800, 4},
+		                             {6400, 5},   {3200, 8},  {1600, 12},  {800, 16}, {400, 20}};
 		xcom->income = income;
 		xcom->balance = xcomBalance;
 		gov->balance = govBalance;
@@ -58,7 +57,8 @@ struct Funding
 static bool test_credit_cap_and_debit()
 {
 	// Credit old F (file 0xF6AB2), store min(F + delta, G/2) as income (file 0xF7083), debit
-	// Government by that *new* income (file 0xF70B7). Credit and debit differ whenever funding changes.
+	// Government by that *new* income (file 0xF70B7). Credit and debit differ whenever funding
+	// changes.
 	Funding rich(92000, 0, 1000000);
 	rich.scoreWeek(10000);
 	rich.state.weeklyPlayerUpdate();
@@ -75,11 +75,13 @@ static bool test_credit_cap_and_debit()
 	TEST_CHECK(poor.xcom->balance == 92000,
 	           "the cap limits next week's income, not this week's payment: got {0}",
 	           poor.xcom->balance);
-	TEST_CHECK(poor.xcom->income == 50000, "next income capped at half the Government's 100000, "
-	                                       "got {0}",
+	TEST_CHECK(poor.xcom->income == 50000,
+	           "next income capped at half the Government's 100000, "
+	           "got {0}",
 	           poor.xcom->income);
-	TEST_CHECK(poor.gov->balance == 50000, "the Government is debited the capped next income, "
-	                                       "got {0}",
+	TEST_CHECK(poor.gov->balance == 50000,
+	           "the Government is debited the capped next income, "
+	           "got {0}",
 	           poor.gov->balance);
 	const auto &a = poor.state.fundingAssessment;
 	TEST_CHECK(a.outcome == FundingAssessment::Outcome::Assessed && a.oldIncome == 92000 &&
@@ -103,8 +105,14 @@ static bool test_tiers_divide_the_old_income()
 {
 	// Strict thresholds, strongest matching tier wins, every tier divides the unchanged F.
 	const std::vector<std::pair<int, int>> cases = {
-	    {12801, 92000 + 23000}, {12800, 92000 + 18400}, {401, 92000 + 4600}, {400, 92000},
-	    {0, 92000},             {-1, 92000 - 6133},     {-401, 92000 - 9200}, {-1601, 92000 - 23000},
+	    {12801, 92000 + 23000},
+	    {12800, 92000 + 18400},
+	    {401, 92000 + 4600},
+	    {400, 92000},
+	    {0, 92000},
+	    {-1, 92000 - 6133},
+	    {-401, 92000 - 9200},
+	    {-1601, 92000 - 23000},
 	};
 	for (const auto &[week, expected] : cases)
 	{
@@ -247,12 +255,12 @@ int main(int argc, char **argv)
 	{
 		return EXIT_FAILURE;
 	}
-	return runTestSuite({{"credit_cap_and_debit", test_credit_cap_and_debit},
-	                     {"tiers_divide_the_old_income", test_tiers_divide_the_old_income},
-	                     {"cutoff_uses_the_previous_weeks", test_cutoff_uses_the_previous_weeks},
-	                     {"cutoff_boundaries", test_cutoff_boundaries},
-	                     {"two_billion_credit_guard", test_two_billion_credit_guard},
-	                     {"unfinished_facilities_cost_nothing",
-	                      test_unfinished_facilities_cost_nothing},
-	                     {"alien_buildings_destroyed_counts", test_alien_buildings_destroyed_counts}});
+	return runTestSuite(
+	    {{"credit_cap_and_debit", test_credit_cap_and_debit},
+	     {"tiers_divide_the_old_income", test_tiers_divide_the_old_income},
+	     {"cutoff_uses_the_previous_weeks", test_cutoff_uses_the_previous_weeks},
+	     {"cutoff_boundaries", test_cutoff_boundaries},
+	     {"two_billion_credit_guard", test_two_billion_credit_guard},
+	     {"unfinished_facilities_cost_nothing", test_unfinished_facilities_cost_nothing},
+	     {"alien_buildings_destroyed_counts", test_alien_buildings_destroyed_counts}});
 }

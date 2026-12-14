@@ -1180,8 +1180,8 @@ uint64_t cityPathCalls = 0, cityPathIterations = 0, cityPathFailures = 0, cityPa
 const std::vector<Vec3<int>> &City::findShortestPath(Vec3<int> origin, Vec3<int> destination,
                                                      const GroundVehicleTileHelper &canEnterTile
                                                      [[maybe_unused]],
-                                                     bool approachOnly [[maybe_unused]], bool,
-                                                     bool, bool)
+                                                     bool approachOnly [[maybe_unused]], bool, bool,
+                                                     bool)
 {
 	cityPathCalls++;
 	const auto pack = [](const Vec3<int> &p)

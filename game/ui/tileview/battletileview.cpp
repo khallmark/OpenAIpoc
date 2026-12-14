@@ -694,7 +694,8 @@ void BattleTileView::render()
 							do
 							{
 								if (tile == selTileOnCurLevel && layer == 0 &&
-								    selTileOnCurLevel->battleView().drawBattlescapeSelectionBackAt == obj_id)
+								    selTileOnCurLevel->battleView()
+								            .drawBattlescapeSelectionBackAt == obj_id)
 								{
 									r.draw(selectionImageBack,
 									       tileToOffsetScreenCoords(selTilePosOnCurLevel) -

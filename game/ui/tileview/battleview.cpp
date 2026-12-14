@@ -15,30 +15,29 @@
 #include "framework/event.h"
 #include "framework/font.h"
 #include "framework/framework.h"
-#include "framework/options.h"
+#include "framework/harness.h"
 #include "framework/jukebox.h"
 #include "framework/keycodes.h"
+#include "framework/options.h"
 #include "framework/renderer.h"
 #include "framework/sound.h"
-#include <cstdio>
 #include "game/state/battle/battle.h"
-#include "game/state/city/base.h"
-#include "game/state/city/facility.h"
-#include "game/state/rules/battle/battlemap.h"
-#include "game/state/rules/city/facilitytype.h"
 #include "game/state/battle/battlehazard.h"
 #include "game/state/battle/battleitem.h"
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
+#include "game/state/city/base.h"
+#include "game/state/city/facility.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
-#include "framework/harness.h"
 #include "game/state/gamestateintrospect.h"
 #include "game/state/message.h"
 #include "game/state/rules/aequipmenttype.h"
+#include "game/state/rules/battle/battlemap.h"
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/battle/damage.h"
+#include "game/state/rules/city/facilitytype.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tileobject_battlehazard.h"
@@ -56,6 +55,7 @@
 #include "library/strings_format.h"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <glm/glm.hpp>
 
 namespace OpenApoc
@@ -353,8 +353,7 @@ BattleView::BattleView(sp<GameState> gameState)
 
 	baseForm->findControl("BUTTON_FOLLOW_AGENT")
 	    ->addCallback(FormEventType::CheckBoxChange,
-	                  [this](FormsEvent *e)
-	                  {
+	                  [this](FormsEvent *e) {
 		                  this->followAgent =
 		                      std::dynamic_pointer_cast<CheckBox>(e->forms().RaisedBy)->isChecked();
 	                  });
@@ -977,8 +976,7 @@ BattleView::BattleView(sp<GameState> gameState)
 	                  });
 	this->baseForm->findControl("BUTTON_SHOW_LOG")
 	    ->addCallback(FormEventType::ButtonClick,
-	                  [this](Event *)
-	                  {
+	                  [this](Event *) {
 		                  fw().stageQueueCommand({StageCmd::Command::PUSH,
 		                                          mksp<MessageLogScreen>(this->state, *this)});
 	                  });
@@ -1509,13 +1507,12 @@ void BattleView::registerBattleViewIntrospection()
 				    return UString("ERR tile_screen needs x y z");
 			    }
 			    const auto size = fw().displayGetSize();
-			    const auto screen =
-			        view->tileToOffsetScreenCoords<float>(Vec3<float>{(float)tx, (float)ty, (float)tz});
-			    const bool onScreen = screen.x >= 0 && screen.y >= 0 && screen.x < size.x &&
-			                          screen.y < size.y;
-			    return format("sx={0} sy={1} tile={2},{3},{4}",
-			                  onScreen ? (int)screen.x : -1, onScreen ? (int)screen.y : -1, tx, ty,
-			                  tz);
+			    const auto screen = view->tileToOffsetScreenCoords<float>(
+			        Vec3<float>{(float)tx, (float)ty, (float)tz});
+			    const bool onScreen =
+			        screen.x >= 0 && screen.y >= 0 && screen.x < size.x && screen.y < size.y;
+			    return format("sx={0} sy={1} tile={2},{3},{4}", onScreen ? (int)screen.x : -1,
+			                  onScreen ? (int)screen.y : -1, tx, ty, tz);
 		    }
 		    // The battle map's size in tiles, so a search can cover the whole map rather than the
 		    // part of it that happens to be on screen.
@@ -1527,7 +1524,7 @@ void BattleView::registerBattleViewIntrospection()
 				    return UString("size=-");
 			    }
 			    return format("size={0},{1},{2}", battle.map->size.x, battle.map->size.y,
-				              battle.map->size.z);
+			                  battle.map->size.z);
 		    }
 		    // Send every able soldier to a TILE, as selecting the squad and clicking that tile on
 		    // its own floor does. The engine routes them through lifts and stairs; a driver that
@@ -1552,12 +1549,12 @@ void BattleView::registerBattleViewIntrospection()
 			    {
 				    const auto &unit = u.second;
 				    if (!unit || unit->owner != player || !unit->tileObject ||
-					    !unit->isConscious() || unit->retreated || !unit->canMove())
+				        !unit->isConscious() || unit->retreated || !unit->canMove())
 				    {
 					    continue;
 				    }
 				    if (unit->setMission(*gameState,
-					                     BattleUnitMission::gotoLocation(*unit, target)))
+				                         BattleUnitMission::gotoLocation(*unit, target)))
 				    {
 					    ordered++;
 				    }
@@ -1567,7 +1564,7 @@ void BattleView::registerBattleViewIntrospection()
 				    }
 			    }
 			    return format("ordered={0} refused={1} tile={2},{3},{4}", ordered, refused, tx, ty,
-				              tz);
+			                  tz);
 		    }
 		    if (gameState && gameState->current_battle && q == "base_facilities")
 		    {
@@ -1592,8 +1589,8 @@ void BattleView::registerBattleViewIntrospection()
 				                       chunk.z};
 				    const Vec3<float> mid{(t0.x + t1.x) / 2.0f, (t0.y + t1.y) / 2.0f, 0.0f};
 				    const auto screen = view->tileToOffsetScreenCoords<float>(mid);
-				    const bool onScreen = screen.x >= 0 && screen.y >= 0 && screen.x < size.x &&
-				                          screen.y < size.y;
+				    const bool onScreen =
+				        screen.x >= 0 && screen.y >= 0 && screen.x < size.x && screen.y < size.y;
 				    if (count++ > 0)
 				    {
 					    out += ";";
@@ -1610,10 +1607,9 @@ void BattleView::registerBattleViewIntrospection()
 		    {
 			    if (!gameState || !gameState->current_battle)
 			    {
-				    return q == "battle_positions"
-				               ? UString("foes=0 mine=0 view_z=0 foes_unseen=0 "
-				                         "foes_bystanders=0 foe_at=- mine_at=-")
-				               : UString("centred=0");
+				    return q == "battle_positions" ? UString("foes=0 mine=0 view_z=0 foes_unseen=0 "
+				                                             "foes_bystanders=0 foe_at=- mine_at=-")
+				                                   : UString("centred=0");
 			    }
 		    }
 		    if (gameState && gameState->current_battle && q == "centre_on_friends")
@@ -1665,8 +1661,8 @@ void BattleView::registerBattleViewIntrospection()
 					    continue;
 				    }
 				    const auto screen = view->tileToOffsetScreenCoords<float>(unit->position);
-				    const bool onScreen = screen.x >= 0 && screen.y >= 0 && screen.x < size.x &&
-				                          screen.y < size.y;
+				    const bool onScreen =
+				        screen.x >= 0 && screen.y >= 0 && screen.x < size.x && screen.y < size.y;
 				    // Prefer a hostile that is not already framed, so repeated calls walk the
 				    // map instead of re-centring on the same alien for ever. Take the first
 				    // off-screen one immediately; otherwise keep the first seen as a fallback.
@@ -1745,15 +1741,14 @@ void BattleView::registerBattleViewIntrospection()
 				    const auto far = view->tileToOffsetScreenCoords<float>(
 				        Vec3<float>{p.x + span, p.y + span, p.z});
 				    const Vec2<float> centre{(screen.x + far.x) / 2.0f, (screen.y + far.y) / 2.0f};
-				    const bool onScreen = screen.x >= 0 && screen.y >= 0 && screen.x < size.x &&
-				                          screen.y < size.y;
-				    const bool centreOnScreen = centre.x >= 0 && centre.y >= 0 &&
-				                                centre.x < size.x && centre.y < size.y;
+				    const bool onScreen =
+				        screen.x >= 0 && screen.y >= 0 && screen.x < size.x && screen.y < size.y;
+				    const bool centreOnScreen =
+				        centre.x >= 0 && centre.y >= 0 && centre.x < size.x && centre.y < size.y;
 				    const auto entry =
 				        format("{0},{1},{2}:sx={3}:sy={4}:cx={5}:cy={6}:large={7}", (int)p.x,
 				               (int)p.y, (int)p.z, onScreen ? (int)screen.x : -1,
-				               onScreen ? (int)screen.y : -1,
-				               centreOnScreen ? (int)centre.x : -1,
+				               onScreen ? (int)screen.y : -1, centreOnScreen ? (int)centre.x : -1,
 				               centreOnScreen ? (int)centre.y : -1, unit->isLarge() ? 1 : 0);
 				    if (isMine)
 				    {
@@ -1906,8 +1901,8 @@ void BattleView::registerBattleViewIntrospection()
 				    // stood on. Orders only reach the displayed level, so without this there is
 				    // no way to align the view to the specific unit being fired at, and a single
 				    // survivor one floor up stalls the whole battle.
-				    out += format("{0},{1},{2}", (int)screen.x, (int)screen.y,
-				                  (int)unit->position.z);
+				    out +=
+				        format("{0},{1},{2}", (int)screen.x, (int)screen.y, (int)unit->position.z);
 			    }
 			    return format("count={0} unarmed={2} bystanders={3} unseen={4} at={1}", count,
 			                  out.empty() ? UString("-") : out, unarmed, bystanders, unseen);
@@ -1950,8 +1945,7 @@ void BattleView::update()
 				         format("{0}, it is your turn!",
 				                state->current_battle->currentActiveOrganisation->name),
 				         MessageBox::ButtonOptions::Ok,
-				         [this]
-				         {
+				         [this] {
 					         state->current_battle->currentPlayer =
 					             state->current_battle->currentActiveOrganisation;
 				         })});

@@ -16,7 +16,8 @@ static bool testRelativeDefaults()
 static bool testResolveModPath()
 {
 	// The untouched default follows whatever data path was resolved -- this is the case that
-	// used to break: mods stayed at "./data/mods" while every other asset came from --Framework.Data.
+	// used to break: mods stayed at "./data/mods" while every other asset came from
+	// --Framework.Data.
 	const UString followed = resolveModPath("/opt/game/data", kDefaultModPath);
 	TEST_REQUIRE(followed.find("/opt/game/data") != UString::npos, "mod path follows data path");
 	TEST_REQUIRE(followed.find("mods") != UString::npos, "mod path ends in mods");

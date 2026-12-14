@@ -768,10 +768,10 @@ UString AgentAssignment::harnessRows() const
 						soldiers +=
 						    (soldiers.empty() ? "" : ";") +
 						    format("{0},{1},{2},{3},{4},{5},{6}", pos.x, pos.y,
-							       a->currentVehicle ? 1 : 0, visible ? 1 : 0, currentGroup,
-							       a->currentVehicle ? craftIndices.at(a->currentVehicle.getSp())
-							                         : -1,
-							       carriesWeapon(*a) ? 1 : 0);
+						           a->currentVehicle ? 1 : 0, visible ? 1 : 0, currentGroup,
+						           a->currentVehicle ? craftIndices.at(a->currentVehicle.getSp())
+						                             : -1,
+						           carriesWeapon(*a) ? 1 : 0);
 					}
 				}
 			}

@@ -427,8 +427,7 @@ class MetalSurface final : public RendererImageData
 
 	MetalSurface(id<MTLDevice> device, id<MTLCommandQueue> queue, MetalRenderer *owner,
 	             Vec2<unsigned int> size, CAMetalLayer *layer = nil)
-	    : device(device), queue(queue), layer(layer), owner(owner), size(size),
-	      requestedSize(size)
+	    : device(device), queue(queue), layer(layer), owner(owner), size(size), requestedSize(size)
 	{
 		this->adopt(size);
 	}
@@ -623,7 +622,6 @@ class Spritesheet
 		LogError("Unknown image type in spritesheet upload");
 	}
 
-
 	void addSprite(sp<SpritesheetEntry> entry)
 	{
 		LogAssert(entry->page == -1);
@@ -761,7 +759,7 @@ id<MTLRenderPipelineState> makePipeline(id<MTLDevice> device, id<MTLLibrary> lib
 
 	NSError *error = nil;
 	id<MTLRenderPipelineState> state = [device newRenderPipelineStateWithDescriptor:desc
-	                                                                         error:&error];
+	                                                                          error:&error];
 	if (!state)
 	{
 		LogError("Failed to create Metal pipeline \"{0}\": {1}", label,
@@ -787,8 +785,8 @@ class SpriteMachine
 	      rgb_spritesheet(device, rgbPageSize, MTLPixelFormatRGBA8Unorm)
 	{
 		LogAssert(bufferSize > 0);
-		this->pipeline = makePipeline(device, library, "sprite_vertex", "sprite_fragment",
-		                              "OpenApoc sprites");
+		this->pipeline =
+		    makePipeline(device, library, "sprite_vertex", "sprite_fragment", "OpenApoc sprites");
 	}
 
 	bool isEmpty() const { return this->contents == 0; }
@@ -1087,7 +1085,8 @@ class MetalRenderer final : public Renderer
 		{
 			return this->dummyRGB;
 		}
-		auto pal = std::dynamic_pointer_cast<MetalPalette>(this->current_palette->rendererPrivateData);
+		auto pal =
+		    std::dynamic_pointer_cast<MetalPalette>(this->current_palette->rendererPrivateData);
 		if (!pal)
 		{
 			pal = mksp<MetalPalette>(this->device, this->current_palette);
@@ -1115,9 +1114,9 @@ class MetalRenderer final : public Renderer
 		if (target->pendingClear)
 		{
 			pass.colorAttachments[0].loadAction = MTLLoadActionClear;
-			pass.colorAttachments[0].clearColor = MTLClearColorMake(
-			    target->clearColour.r / 255.0, target->clearColour.g / 255.0,
-			    target->clearColour.b / 255.0, target->clearColour.a / 255.0);
+			pass.colorAttachments[0].clearColor =
+			    MTLClearColorMake(target->clearColour.r / 255.0, target->clearColour.g / 255.0,
+			                      target->clearColour.b / 255.0, target->clearColour.a / 255.0);
 			target->pendingClear = false;
 		}
 		else
@@ -1319,18 +1318,20 @@ class MetalRenderer final : public Renderer
 		{
 			LogWarning("Default spritesheet size {0} larger than HW limit {1} - clamping...",
 			           this->spritesheetPageSize, maxTextureSize);
-			this->spritesheetPageSize.x = std::min(this->spritesheetPageSize.x, (int)maxTextureSize);
-			this->spritesheetPageSize.y = std::min(this->spritesheetPageSize.y, (int)maxTextureSize);
+			this->spritesheetPageSize.x =
+			    std::min(this->spritesheetPageSize.x, (int)maxTextureSize);
+			this->spritesheetPageSize.y =
+			    std::min(this->spritesheetPageSize.y, (int)maxTextureSize);
 		}
 		LogInfo("Set spritesheet size to {0}", this->spritesheetPageSize);
 
-		this->spriteMachine.reset(
-		    new SpriteMachine(device, library, this->spriteBufferSize, this->spritesheetPageSize,
-		                      this->rgbSpritesheetPageSize));
+		this->spriteMachine.reset(new SpriteMachine(device, library, this->spriteBufferSize,
+		                                            this->spritesheetPageSize,
+		                                            this->rgbSpritesheetPageSize));
 		this->texturedMachine.reset(new TexturedMachine(device, library));
 		this->colouredMachine.reset(new ColouredMachine(device, library));
-		this->spriteBuffers = std::make_shared<BufferPool>(
-		    device, this->spriteBufferSize * sizeof(SpriteDescription));
+		this->spriteBuffers = std::make_shared<BufferPool>(device, this->spriteBufferSize *
+		                                                               sizeof(SpriteDescription));
 
 		MTLSamplerDescriptor *samplerDesc = [[MTLSamplerDescriptor alloc] init];
 		samplerDesc.sAddressMode = MTLSamplerAddressModeClampToEdge;
@@ -1346,13 +1347,13 @@ class MetalRenderer final : public Renderer
 		this->dummyRGB = makeTexture2D(device, MTLPixelFormatRGBA8Unorm, {1, 1});
 		const uint8_t zeroPixel[4] = {0, 0, 0, 0};
 		[this->dummyPaletted replaceRegion:MTLRegionMake2D(0, 0, 1, 1)
-		                      mipmapLevel:0
-		                        withBytes:zeroPixel
-		                      bytesPerRow:1];
+		                       mipmapLevel:0
+		                         withBytes:zeroPixel
+		                       bytesPerRow:1];
 		[this->dummyRGB replaceRegion:MTLRegionMake2D(0, 0, 1, 1)
-		                 mipmapLevel:0
-		                   withBytes:zeroPixel
-		                 bytesPerRow:4];
+		                  mipmapLevel:0
+		                    withBytes:zeroPixel
+		                  bytesPerRow:4];
 
 		// drawableSize can still be zero here: on iOS the layer is sized by the first
 		// layout pass, which has not necessarily run by the time SDL hands the view back.
@@ -1362,8 +1363,8 @@ class MetalRenderer final : public Renderer
 		if (drawable.width < 1.0 || drawable.height < 1.0)
 		{
 			const CGFloat scale = layer.contentsScale > 0.0 ? layer.contentsScale : 1.0;
-			drawable = CGSizeMake(layer.bounds.size.width * scale,
-			                      layer.bounds.size.height * scale);
+			drawable =
+			    CGSizeMake(layer.bounds.size.width * scale, layer.bounds.size.height * scale);
 			LogWarning("CAMetalLayer had no drawable size; deriving {0}x{1} from its bounds",
 			           (double)drawable.width, (double)drawable.height);
 		}
@@ -1419,8 +1420,7 @@ class MetalRenderer final : public Renderer
 		const auto &image = resolve(i);
 		// Rotation always takes the single-quad path: the batched sprite shader only knows
 		// how to place an axis-aligned rect.
-		auto scaler =
-		    image->imageType == ImageType::Palette ? Scaler::Nearest : Scaler::Linear;
+		auto scaler = image->imageType == ImageType::Palette ? Scaler::Nearest : Scaler::Linear;
 		this->drawTexturedQuad(image, position, image->size, center, angle, scaler,
 		                       {255, 255, 255, 255});
 	}
@@ -1435,9 +1435,9 @@ class MetalRenderer final : public Renderer
 				if (this->packable(image))
 				{
 					this->beginSpriteBatch();
-					this->spriteMachine->push(
-					    this->spriteMachine->entryFor(std::static_pointer_cast<PaletteImage>(image)),
-					    true, position, size, {255, 255, 255, 255});
+					this->spriteMachine->push(this->spriteMachine->entryFor(
+					                              std::static_pointer_cast<PaletteImage>(image)),
+					                          true, position, size, {255, 255, 255, 255});
 					return;
 				}
 				break;
@@ -1470,9 +1470,9 @@ class MetalRenderer final : public Renderer
 				if (this->packable(image))
 				{
 					this->beginSpriteBatch();
-					this->spriteMachine->push(
-					    this->spriteMachine->entryFor(std::static_pointer_cast<PaletteImage>(image)),
-					    true, position, image->size, tint);
+					this->spriteMachine->push(this->spriteMachine->entryFor(
+					                              std::static_pointer_cast<PaletteImage>(image)),
+					                          true, position, image->size, tint);
 					return;
 				}
 				break;
@@ -1593,8 +1593,7 @@ class MetalRenderer final : public Renderer
 			// scales, so the frame is merely soft rather than cropped and offset.
 			LogInfo("Drawable is {0}x{1} but the render target is {2}x{3}; scaling this frame",
 			        (unsigned long long)dstW, (unsigned long long)dstH,
-			        (unsigned long long)source->tex.width,
-			        (unsigned long long)source->tex.height);
+			        (unsigned long long)source->tex.width, (unsigned long long)source->tex.height);
 		}
 
 		// Drawn as a full-screen quad rather than blitted. A CAMetalLayer drawable is
@@ -1609,16 +1608,14 @@ class MetalRenderer final : public Renderer
 		pass.colorAttachments[0].clearColor = MTLClearColorMake(0.0, 0.0, 0.0, 1.0);
 		pass.colorAttachments[0].storeAction = MTLStoreActionStore;
 		id<MTLCommandBuffer> commands = this->ensureCommandBuffer();
-		id<MTLRenderCommandEncoder> enc =
-		    [commands renderCommandEncoderWithDescriptor:pass];
+		id<MTLRenderCommandEncoder> enc = [commands renderCommandEncoderWithDescriptor:pass];
 		enc.label = @"OpenApoc present";
 		[enc setViewport:(MTLViewport){0.0, 0.0, (double)dstW, (double)dstH, 0.0, 1.0}];
 		const Vec2<unsigned int> dst{(unsigned int)dstW, (unsigned int)dstH};
-		this->texturedMachine->encode(enc, false, source->tex, this->paletteTexture(),
-		                              this->dummyPaletted, this->dummyRGB, this->linearSampler,
-		                              {(float)source->size.x, (float)source->size.y},
-		                              {0.0f, 0.0f}, {(float)dstW, (float)dstH}, {0.0f, 0.0f},
-		                              0.0f, dst, {255, 255, 255, 255});
+		this->texturedMachine->encode(
+		    enc, false, source->tex, this->paletteTexture(), this->dummyPaletted, this->dummyRGB,
+		    this->linearSampler, {(float)source->size.x, (float)source->size.y}, {0.0f, 0.0f},
+		    {(float)dstW, (float)dstH}, {0.0f, 0.0f}, 0.0f, dst, {255, 255, 255, 255});
 		[enc endEncoding];
 
 		if (this->liveResize)
@@ -1655,9 +1652,10 @@ class MetalRenderer final : public Renderer
 		const int every = Options::profileFrames.get();
 		if (every > 0 && ++this->frameCount % (uint64_t)every == 0)
 		{
-			LogWarning("Metal passes/frame: {0:.1f} ({1:.1f} full-target loads), GPU {2:.2f} ms/cmdbuf",
-			           this->profilePasses / (double)every, this->profileLoads / (double)every,
-			           this->gpuTimer->takeMeanMs());
+			LogWarning(
+			    "Metal passes/frame: {0:.1f} ({1:.1f} full-target loads), GPU {2:.2f} ms/cmdbuf",
+			    this->profilePasses / (double)every, this->profileLoads / (double)every,
+			    this->gpuTimer->takeMeanMs());
 			this->profilePasses = 0;
 			this->profileLoads = 0;
 		}
@@ -1736,14 +1734,14 @@ sp<Image> MetalSurface::readBack()
 	id<MTLCommandBuffer> cb = [this->queue commandBuffer];
 	id<MTLBlitCommandEncoder> blit = [cb blitCommandEncoder];
 	[blit copyFromTexture:this->tex
-	              sourceSlice:0
-	              sourceLevel:0
-	             sourceOrigin:MTLOriginMake(0, 0, 0)
-	               sourceSize:MTLSizeMake(width, height, 1)
-	                 toBuffer:staging
-	        destinationOffset:0
-	   destinationBytesPerRow:rowBytes
-	 destinationBytesPerImage:rowBytes * height];
+	                 sourceSlice:0
+	                 sourceLevel:0
+	                sourceOrigin:MTLOriginMake(0, 0, 0)
+	                  sourceSize:MTLSizeMake(width, height, 1)
+	                    toBuffer:staging
+	           destinationOffset:0
+	      destinationBytesPerRow:rowBytes
+	    destinationBytesPerImage:rowBytes * height];
 	[blit endEncoding];
 	[cb commit];
 	[cb waitUntilCompleted];

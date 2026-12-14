@@ -3,10 +3,10 @@
 #include "library/backtrace.h"
 #include <csignal>
 #include <cstdlib>
-#include <unistd.h>
 #include <exception>
 #include <sstream>
 #include <typeinfo>
+#include <unistd.h>
 
 namespace OpenApoc
 {
@@ -81,11 +81,11 @@ extern "C" void logFatalSignal(int sig)
 	}
 	reentered = 1;
 
-	const char *name = sig == SIGSEGV   ? "SIGSEGV (invalid memory access)"
-	                   : sig == SIGBUS  ? "SIGBUS (bad address)"
-	                   : sig == SIGILL  ? "SIGILL (illegal instruction)"
-	                   : sig == SIGFPE  ? "SIGFPE (arithmetic fault)"
-	                                    : "signal";
+	const char *name = sig == SIGSEGV  ? "SIGSEGV (invalid memory access)"
+	                   : sig == SIGBUS ? "SIGBUS (bad address)"
+	                   : sig == SIGILL ? "SIGILL (illegal instruction)"
+	                   : sig == SIGFPE ? "SIGFPE (arithmetic fault)"
+	                                   : "signal";
 	LogError("FATAL: killed by {0} ({1})", name, sig);
 	try
 	{

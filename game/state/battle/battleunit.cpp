@@ -5752,7 +5752,8 @@ void BattleUnit::playWalkSound(GameState &state)
 		auto t = tileObject->getOwningTile();
 		if (t->battleView().walkSfx && t->battleView().walkSfx->size() > 0)
 		{
-			walkSfx = t->battleView().walkSfx->at(getWalkSoundIndex() % t->battleView().walkSfx->size());
+			walkSfx =
+			    t->battleView().walkSfx->at(getWalkSoundIndex() % t->battleView().walkSfx->size());
 		}
 	}
 	if (walkSfx)
