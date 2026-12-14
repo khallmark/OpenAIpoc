@@ -78,6 +78,17 @@ add_openapoc_test(test_aequip_harness ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 target_link_libraries(test_aequip_harness OpenApoc_GameUI OpenApoc_Forms)
+add_openapoc_test(test_stage_commands)
+
+# A constructor-level SDL failure must return a normal non-zero status rather than being mistaken
+# for a successful user-requested quit. WILL_FAIL inverts ordinary exit status but still rejects
+# process crashes, so this also locks the clean-failure contract.
+add_test(NAME test_framework_initialization_failure
+		COMMAND ${CMAKE_COMMAND} -E env SDL_VIDEODRIVER=openapoc-invalid-driver
+		$<TARGET_FILE:OpenApoc> --Framework.CD=${CD_PATH}
+		--Framework.Data=${CMAKE_SOURCE_DIR}/data)
+set_tests_properties(test_framework_initialization_failure PROPERTIES WILL_FAIL TRUE)
+
 add_openapoc_test(test_app_paths)
 add_openapoc_test(test_base_die ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0

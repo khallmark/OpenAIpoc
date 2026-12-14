@@ -68,6 +68,7 @@ class FrameworkPrivate
   private:
 	friend class Framework;
 	bool quitProgram;
+	bool initializationFailed;
 	// When processEvents last pumped the window system, and run() the harness (see there).
 	std::chrono::steady_clock::time_point lastSdlPump{};
 	std::chrono::steady_clock::time_point lastHarnessPoll{};
@@ -137,9 +138,9 @@ class FrameworkPrivate
 	Vec2<int> toolTipPosition;
 
 	FrameworkPrivate()
-	    : quitProgram(false), window(nullptr), context(0), displaySize(0, 0), windowSize(0, 0),
-	      drawableSize(0, 0), lastWindowedSize(kDefaultScreenWidth, kDefaultScreenHeight),
-	      uiScale(1)
+	    : quitProgram(false), initializationFailed(false), window(nullptr), context(0),
+	      displaySize(0, 0), windowSize(0, 0), drawableSize(0, 0),
+	      lastWindowedSize(kDefaultScreenWidth, kDefaultScreenHeight), uiScale(1)
 	{
 		int threadPoolSize = Options::threadPoolSizeOption.get();
 		if (threadPoolSize > 0)
@@ -205,6 +206,7 @@ Framework::Framework(const UString programName, bool createWindow)
 	{
 		LogError("Cannot init SDL2");
 		LogError("SDL error: {0}", SDL_GetError());
+		p->initializationFailed = true;
 		p->quitProgram = true;
 		return;
 	}
@@ -213,6 +215,7 @@ Framework::Framework(const UString programName, bool createWindow)
 		if (SDL_InitSubSystem(SDL_INIT_VIDEO) < 0)
 		{
 			LogError("Cannot init SDL_VIDEO - \"{0}\"", SDL_GetError());
+			p->initializationFailed = true;
 			p->quitProgram = true;
 			return;
 		}
@@ -400,13 +403,18 @@ Framework &Framework::getInstance()
 }
 Framework *Framework::tryGetInstance() { return instance; }
 
-void Framework::run(sp<Stage> initialStage)
+bool Framework::run(sp<Stage> initialStage)
 {
+	if (p->initializationFailed)
+	{
+		LogError("Trying to run framework after initialization failure");
+		return false;
+	}
 	size_t frameCount = Options::frameLimit.get();
 	if (!createWindow)
 	{
 		LogError("Trying to run framework without window");
-		return;
+		return false;
 	}
 	size_t frame = 0;
 	LogInfo("Program loop started");
@@ -447,13 +455,19 @@ void Framework::run(sp<Stage> initialStage)
 	LogInfo("Simulating at {0:.2f} steps/s ({1:.2f}x the original pace), rendering at {2} fps",
 	        simStepsPerSecond, simStepsPerSecond / NATIVE_SIM_STEPS_PER_SECOND, renderFPS);
 
-	p->ProgramStages.push(initialStage);
+	const auto initialDrain =
+	    beginStageCommandTransaction(p->ProgramStages, stageCommands, initialStage, p->quitProgram);
+	if (!initialDrain.continueStageWork)
+	{
+		return initialDrain.runSucceeded;
+	}
 
 	this->renderer->setPalette(this->data->loadPalette("xcom3/ufodata/pal_06.dat"));
 	auto expected_frame_time = std::chrono::steady_clock::now();
 	auto expected_render_time = expected_frame_time;
 
 	bool frame_time_limited_warning_shown = false;
+	bool runSucceeded = true;
 
 	const size_t profileFrames = (size_t)std::max(0, Options::profileFrames.get());
 	size_t profileSamples = 0;
@@ -543,63 +557,26 @@ void Framework::run(sp<Stage> initialStage)
 			break;
 		}
 		const auto profileFrameStart = std::chrono::steady_clock::now();
-		if (doUpdate)
+		auto profileUpdateEnd = profileFrameStart;
+		auto profileSwapStart = profileFrameStart;
+		const auto frameDrain = runStageWorkTransaction(
+		    p->ProgramStages, stageCommands, p->quitProgram,
+		    [&]() {
+			    if (doUpdate)
+				    p->ProgramStages.current()->update();
+			    profileUpdateEnd = std::chrono::steady_clock::now();
+		    },
+		    [&]() {
+			    if (doRender)
+				    profileSwapStart = renderFrame();
+		    });
+		if (!frameDrain.continueStageWork)
 		{
-			p->ProgramStages.current()->update();
-		}
-		const auto profileUpdateEnd = std::chrono::steady_clock::now();
-		auto profileSwapStart = profileUpdateEnd;
-
-		// Iterate a copy. REPLACEALL/QUIT below clear the stage stack, which destroys stages and
-		// everything they own; anything in that teardown that queues another stage command would
-		// append to this very vector mid-iteration and invalidate the range-for. Copying keeps
-		// the existing semantics -- commands raised while processing this batch are discarded by
-		// the clear() below, exactly as before -- without the undefined behaviour.
-		const auto commandsThisFrame = stageCommands;
-		for (const StageCmd &cmd : commandsThisFrame)
-		{
-			switch (cmd.cmd)
-			{
-				case StageCmd::Command::CONTINUE:
-					break;
-				case StageCmd::Command::REPLACE:
-					p->ProgramStages.pop();
-					p->ProgramStages.push(cmd.nextStage);
-					break;
-				case StageCmd::Command::REPLACEALL:
-					p->ProgramStages.clear();
-					p->ProgramStages.push(cmd.nextStage);
-					break;
-				case StageCmd::Command::PUSH:
-					p->ProgramStages.push(cmd.nextStage);
-					break;
-				case StageCmd::Command::POP:
-					p->ProgramStages.pop();
-					break;
-				case StageCmd::Command::QUIT:
-					p->quitProgram = true;
-					p->ProgramStages.clear();
-					break;
-			}
-			if (p->quitProgram)
-			{
-				break;
-			}
-		}
-		stageCommands.clear();
-
-		if (!doRender)
-		{
-			if (frameCount && frame == frameCount)
-			{
-				LogWarning("Quitting hitting frame count limit of {0}", (unsigned long long)frame);
-				p->quitProgram = true;
-			}
-			continue;
+			runSucceeded = frameDrain.runSucceeded;
+			break;
 		}
 
-		profileSwapStart = renderFrame();
-		if (profileFrames)
+		if (doRender && profileFrames)
 		{
 			const auto profileFrameEnd = std::chrono::steady_clock::now();
 			profileUpdate += profileUpdateEnd - profileFrameStart;
@@ -641,6 +618,7 @@ void Framework::run(sp<Stage> initialStage)
 			p->quitProgram = true;
 		}
 	}
+	return runSucceeded;
 }
 
 std::chrono::steady_clock::time_point Framework::renderFrame()
@@ -1819,6 +1797,8 @@ void Framework::audioShutdown()
 }
 
 sp<Stage> Framework::stageGetCurrent() { return p->ProgramStages.current(); }
+
+uint64_t Framework::getStageGeneration() const { return p->ProgramStages.getGeneration(); }
 
 sp<Stage> Framework::stageGetPrevious() { return p->ProgramStages.previous(); }
 
