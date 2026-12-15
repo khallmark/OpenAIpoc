@@ -385,7 +385,13 @@ void Tile::updateBattlescapeParameters()
 			              (o->getType() == TileObject::Type::Feature && !mp->type->gravlift);
 			hasLift = hasLift || mp->type->gravlift;
 			hasExit = hasExit || mp->type->exit;
-			movementCostIn = std::max<int>(movementCostIn, mp->type->movement_cost);
+			// A cost of 0 means the part sets no cost of its own; leaving the tile at its "no
+			// cost yet" sentinel lets it fall back to the standard cost below instead of becoming
+			// free to enter.
+			if (mp->type->movement_cost > 0)
+			{
+				movementCostIn = std::max<int>(movementCostIn, mp->type->movement_cost);
+			}
 			if (mp->type->sfxIndex != -1)
 			{
 				b.walkSfx = mp->type->walkSounds;
@@ -412,6 +418,12 @@ void Tile::updateBattlescapeParameters()
 			movementCostRight = mp->type->movement_cost;
 			closedDoorRight = mp->door && !mp->door->open;
 		}
+	}
+	if (hasLift)
+	{
+		// A lift feature is the vertical passage; a plain floor drawn in the same tile must not
+		// block it.
+		solidGround = false;
 	}
 	canStand = solidGround || hasLift;
 	if (!canStand && position.z > 0)
