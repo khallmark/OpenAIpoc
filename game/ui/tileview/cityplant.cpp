@@ -34,19 +34,22 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 			}
 	};
 	swatch(0, 697, 177, 181);
-	swatch(1, 672, 21, 26);
 	swatch(2, 662, 146, 147);
 	swatch(3, 679, 23, 27);
-	// The two partly visible caps border a painted wall shadow and the pipe.
-	// Use roof metal for their gutters instead: those occluders are real geometry.
-	for (int top : {90, 124})
-		for (int v = top; v < top + 17; v++)
-			for (int u = 156; u < 180; u++)
+	// Keep the three visible cap silhouettes, but let the scene light the flat paint.
+	constexpr int metal = 23, red = 178, cyan = 224;
+	auto flattenCap = [&](int left, int top, int right, int bottom)
+	{
+		for (int v = top; v < bottom; v++)
+			for (int u = left; u < right; u++)
 			{
 				auto &c = pixel(view.x + u, view.y + v);
-				if (c < 224 || c > 229)
-					c = 22;
+				c = c >= 224 && c <= 229 ? cyan : metal;
 			}
+	};
+	flattenCap(156, 90, 180, 107);
+	flattenCap(156, 124, 180, 141);
+	flattenCap(189, 109, 215, 117);
 	// At roof height the exposed fin's back corner projects to (202, 109).
 	// The opposite banks meet the same two link walls and wing edges.
 	constexpr int linkX = 2, halfWidth = 12, roofZ = 44;
@@ -59,10 +62,6 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 		auto pt = [&](double x, double y, double z) { return Point{s * x, origin + s * y, z}; };
 		auto roof = [&](double x, double y, double z)
 		{ return view(127 + s * (x - y + origin), 176.5 + s * (x + y - origin) / 2 - z); };
-		Paint red = [&](double x, double y, double)
-		{ return view(390 + s * (x - y + origin) * .88, 26 + s * (x + y - origin) * .44); };
-		Paint metal = [&](double x, double y, double)
-		{ return view(374 + s * (x - y + origin) * .88, 110 + s * (x + y - origin) * .44); };
 		auto wall = [&](double, double y, double z)
 		{ return view(370 - s * (y - origin), 210 + s * (y - origin) / 2 - z); };
 		auto end = [&](double x, double, double z)
@@ -97,11 +96,8 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 				double depth = s * (origin - y) + inner, across = std::abs(x - linkX) - halfWidth;
 				return view(202 + across - depth, 153 + (across + depth) / 2 - z);
 			};
-			auto cap = [&](double x, double y, double z)
+			Paint cap = [&](double x, double y, double z)
 			{
-				// The hidden cap borrows the exposed one without its painted outline.
-				if (side < 0 && s > 0)
-					return fin(std::min(x, linkX - halfWidth - 1.), std::min(y, hi - 1), z);
 				// Keep filtered samples inside the cap at its two wall contacts.
 				x += side * s * .2;
 				y -= s * .2;
@@ -110,6 +106,8 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 				y += s * (41 - reach);
 				return view(160 + x - y, 160 + (x + y) / 2 - z);
 			};
+			if (side < 0 && s > 0)
+				cap = cyan;
 			auto corner = [&](double x, double y, double z)
 			{ return Point{linkX + side * s * (halfWidth + x), origin + s * (inner - y), z}; };
 			// Fit the two silhouettes together: each outer tip has the same
@@ -220,11 +218,7 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 	{
 		double x = linkX + halfWidth * s;
 		m.quad({x, lo, 0}, {x, hi, 0}, {x, hi, roofZ}, {x, lo, roofZ}, 147);
-		m.quad(
-		    {linkX, lo, roofZ}, {linkX, hi, roofZ}, {x, hi, roofZ}, {x, lo, roofZ},
-		    [&](double a, double b, double)
-		    { return view(370 + a - 32 * (b + 8) / reach, 114 + a / 2 + 16 * (b + 8) / reach); },
-		    .85);
+		m.quad({linkX, lo, roofZ}, {linkX, hi, roofZ}, {x, hi, roofZ}, {x, lo, roofZ}, metal, .85);
 		for (int dx : {6, 10})
 		{
 			double a = linkX + dx * s, b = a + s * 1.5;

@@ -18,8 +18,9 @@ final pixels. The public viewer separately resamples and quantizes surface color
 
 Select **Twin stacks** on Novice, then orbit above the pipe. The four stepped
 corners mirror each other across the pipe and the midpoint between the stacks.
-Switch to **Mesh** to distinguish the darker paint on one cap from a height
-difference. The central link, fin caps and wing roofs share one height.
+The three visible fin caps keep their sprite outlines. All four use the same
+flat cyan, so only scene lighting should darken a cap. Switch to **Mesh** to
+check that the central link, fin caps and wing roofs share one height.
 
 `plantFinJoints` probes both sides of each joint, the pipe crown and both rims
 without game data. With the CD, `comparePlant` also compares the entrance,

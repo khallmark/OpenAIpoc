@@ -416,7 +416,7 @@ function twinPlant(rows){
  const view=composite(rows.map(row=>[0,1,2,3,length-3,length-2,length-1].flatMap(j=>
   [...row.slice(3*j,3*j+3),0,0,0,0])),7);
  // The lower sprites contain rubble under intact roofs. Fill the unused
- // right margin of this composite with grain from four clean materials.
+ // right margin of this composite with grain from clean materials.
  const {image,w,x:ox,y:oy}=sheets.at(-1);
  let seed=694;
  function swatch(index,t,accept){
@@ -427,14 +427,19 @@ function twinPlant(rows){
   }
  }
  swatch(0,697,c=>c>=177&&c<=181);
- swatch(1,672,c=>c>=21&&c<=26);
  swatch(2,662,c=>c===146||c===147);
  swatch(3,679,c=>c>=23&&c<=27);
- // Use roof metal in the cap gutters. Wall shadows and pipe are already modeled.
- for(const top of [90,124])for(let v=top;v<top+17;v++)for(let u=156;u<180;u++){
-  const i=v*w+u;
-  if(image[i]<224||image[i]>229)image[i]=22;
+ // Preserve the three visible cap outlines without baking in shadows.
+ const metal=23,red=178,cyan=224;
+ function flattenCap(left,top,right,bottom){
+  for(let v=top;v<bottom;v++)for(let u=left;u<right;u++){
+   const i=v*w+u;
+   image[i]=image[i]>=224&&image[i]<=229?cyan:metal;
+  }
  }
+ flattenCap(156,90,180,107);
+ flattenCap(156,124,180,141);
+ flattenCap(189,109,215,117);
  // At roof height the exposed fin's back corner projects to (202,109).
  const linkX=2,halfWidth=12,roofZ=44,nearEdge=16.8,farEdge=21;
  const lo=-8-reach+farEdge,hi=-8+reach-nearEdge;
@@ -442,8 +447,6 @@ function twinPlant(rows){
   const origin=s*reach-8,inner=s>0?-nearEdge:-farEdge;
   const pt=(x,y,z)=>[s*x,origin+s*y,z];
   const roof=(x,y,z)=>view(127+s*(x-y+origin),176.5+s*(x+y-origin)/2-z);
-  const red=(x,y)=>view(390+s*(x-y+origin)*.88,26+s*(x+y-origin)*.44);
-  const metal=(x,y)=>view(374+s*(x-y+origin)*.88,110+s*(x+y-origin)*.44);
   const wall=(x,y,z)=>view(370-s*(y-origin),210+s*(y-origin)/2-z);
   const end=(x,y,z)=>view(340+Math.abs(x),277+Math.abs(x)*.5-z);
   for(const side of [-1,1]){
@@ -465,8 +468,7 @@ function twinPlant(rows){
     const depth=s*(origin-y)+inner,across=Math.abs(x-linkX)-halfWidth;
     return view(202+across-depth,153+(across+depth)/2-z);
    };
-   const cap=(x,y,z)=>{
-    if(side<0&&s>0)return fin(Math.min(x,linkX-halfWidth-1),Math.min(y,hi-1),z);
+   const cap=side<0&&s>0?cyan:(x,y,z)=>{
     x+=side*s*.2;y-=s*.2;
     if(side<0)return fin(x,y,z);
     y+=s*(41-reach);
@@ -546,7 +548,7 @@ function twinPlant(rows){
  for(const sign of [-1,1]){
   const x=linkX+halfWidth*sign;
   quad([x,lo,0],[x,hi,0],[x,hi,roofZ],[x,lo,roofZ],147);
-  quad([linkX,lo,roofZ],[linkX,hi,roofZ],[x,hi,roofZ],[x,lo,roofZ],(a,b)=>view(370+a-32*(b+8)/reach,114+a/2+16*(b+8)/reach),.85);
+  quad([linkX,lo,roofZ],[linkX,hi,roofZ],[x,hi,roofZ],[x,lo,roofZ],metal,.85);
   for(const dx of [6,10]){
    const a=linkX+dx*sign,b=a+sign*1.5;
    quad([a,lo,44.2],[a,hi,44.2],[b,hi,44.2],[b,lo,44.2],22);
