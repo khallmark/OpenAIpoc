@@ -4290,7 +4290,7 @@ bool CityView::handleKeyDown(Event *e)
 				{
 					fw().stageQueueCommand(
 					    {StageCmd::Command::PUSH,
-					     mksp<CityExplorer>(*state->current_city, day_palette, twilight_palette)});
+					     mksp<CityExplorer>(*state, day_palette, twilight_palette)});
 					return true;
 				}
 				break;

@@ -82,32 +82,111 @@ static bool depthAndTexture()
 	             "Zoom uses the front roof rather than the ground");
 	std::vector<Colour> pixels(64 * 80);
 	std::reverse(mesh.faces.begin(), mesh.faces.end());
-	mesh.render(camera, {64, 80}, palette, pixels.data(), true);
+	mesh.render(camera, {64, 80}, palette, pixels.data(), CityMesh::Style::Projection);
 	TEST_REQUIRE(pixels[40 * 64 + 32] == palette[3], "Sample original sprite at pixel centers");
 	TEST_REQUIRE(pixels[40 * 64 + 33] == COLOUR_WHITE, "Preserve adjacent paint");
 	TEST_REQUIRE(pixels[62 * 64 + 32] == COLOUR_WHITE, "Upper wall is visible");
 	TEST_REQUIRE(pixels[79 * 64 + 32] == COLOUR_RED, "Lower storey is visible below the wall");
 	camera.scale = 0.2;
-	mesh.render(camera, {64, 80}, palette, pixels.data(), false);
+	mesh.render(camera, {64, 80}, palette, pixels.data(), CityMesh::Style::Filled);
 	TEST_REQUIRE(pixels[40 * 64 + 32].r > 200, "Distant roofs average neighbouring paint");
 	palette[2] = COLOUR_RED;
-	mesh.render(camera, {64, 80}, palette, pixels.data(), false);
+	mesh.render(camera, {64, 80}, palette, pixels.data(), CityMesh::Style::Filled);
 	TEST_REQUIRE(pixels[40 * 64 + 32].g < 10, "Changing the palette updates distant roofs");
 	camera.scale = std::sqrt(2.0);
 	palette[2] = COLOUR_WHITE;
 	mesh.layout[20101] = 1;
 	mesh.build();
 	std::reverse(mesh.faces.begin(), mesh.faces.end());
-	mesh.render(camera, {64, 80}, palette, pixels.data(), true);
-	TEST_REQUIRE(pixels[62 * 64 + 32] == COLOUR_RED, "Closer roof wins even when drawn first");
+	mesh.render(camera, {64, 80}, palette, pixels.data(), CityMesh::Style::Projection);
+	TEST_REQUIRE(pixels[62 * 64 + 32] == COLOUR_RED, "Closer roof wins regardless of draw order");
+
+	// Two coincident roofs straddle every strip of an odd-width viewport.
+	mesh.faces = {{{0, 0, 1}, 1, 4, 16, 0, 0, 32, 32}, {{0, 0, 1}, 2, 4, 16, 0, 0, 32, 32}};
+	for (auto expected : {COLOUR_RED, COLOUR_WHITE})
+	{
+		mesh.render(camera, {53, 9}, palette, pixels.data(), CityMesh::Style::Projection);
+		for (int x = 0; x < 53; x++)
+			TEST_REQUIRE(pixels[3 * 53 + x] == expected,
+			             "First roof wins depth ties across strips");
+		std::reverse(mesh.faces.begin(), mesh.faces.end());
+	}
 	return true;
 }
 
+static bool rebuiltRamp()
+{
+	CityMesh mesh;
+	mesh.tiles.resize(941);
+	for (int id : {937, 940})
+	{
+		mesh.tiles[id].solid.set();
+		mesh.tiles[id].sprite.fill(1);
+	}
+	mesh.layout[10101] = 937;
+	mesh.layout[10102] = 940;
+	mesh.build();
+	CityCamera camera;
+	camera.pitch = 90;
+	camera.scale = 2;
+	camera.center = {56, 48, 0};
+	// The reconstructed slope drops from 34 to 18. Its rotated neighbour rises again.
+	TEST_REQUIRE(std::abs(mesh.pickHeight(camera, {0, 0}) - 22) < .001,
+	             "Zoom must intersect the sloping road");
+	TEST_REQUIRE(std::abs(mesh.pickHeight(camera, {0, 0}, CityMesh::Style::Voxels) - 32) < .4,
+	             "Raw mode must retain the original hit box");
+	camera.center.x = 88;
+	TEST_REQUIRE(std::abs(mesh.pickHeight(camera, {0, 0}) - 30) < .001,
+	             "Uphill ramps must face the opposite way");
+	std::vector<Colour> palette(256), pixels(32 * 32);
+	palette[1] = COLOUR_RED;
+	mesh.render(camera, {32, 32}, palette, pixels.data(), CityMesh::Style::Upscaled);
+	auto surface = pixels[16 * 32 + 16];
+	TEST_REQUIRE(surface.r > 150 && surface.b < 30,
+	             "Use the rotated downhill sprite on the uphill mesh");
+	mesh.render(camera, {32, 32}, palette, pixels.data(), CityMesh::Style::Mesh);
+	TEST_REQUIRE(pixels[16 * 32 + 16].b > pixels[16 * 32 + 16].r, "Mesh mode must ignore paint");
+	return true;
+}
+
+static bool plantFinJoints()
+{
+	CityMesh mesh;
+	mesh.tiles.resize(703);
+	// Minimal twin plant with a single link section at (1, 3).
+	mesh.layout[30000] = 694;
+	mesh.layout[30201] = 686;
+	mesh.layout[30301] = 684;
+	mesh.layout[30401] = 673;
+	mesh.layout[50401] = 676;
+	mesh.build();
+	for (int s : {-1, 1})
+	{
+		auto height = [&](double x, double y)
+		{ return mesh.scene.detailHeight({48 - s * x, 104 + s * y, 0}, {0, 0, 1}); };
+		// Trace all three posts across the wing seam and along the connecting wall.
+		for (int i : {0, 1, 2})
+		{
+			double x = 18 + 4 * i, y = 8 + 4 * i;
+			TEST_REQUIRE(height(x, 18.01) == 60 && height(x, 17.99) == 61.75,
+			             "Fin must touch the plant wing");
+			TEST_REQUIRE(height(15.99, y) == 58 && height(16.01, y) == 61.75,
+			             "Fin must touch the connecting wall");
+		}
+	}
+	return true;
+}
+
+int compareCityExplorer();
 int main(int argc, char **argv)
 {
+	if (argc == 2 && std::string(argv[1]) == "--compare-js")
+		return compareCityExplorer();
 	if (config().parseOptions(argc, argv))
 		return EXIT_FAILURE;
 	return runTestSuite({{"Orbit and zoom", cameraProjection},
 	                     {"Exposed faces", exposedFaces},
+	                     {"Reconstructed road and raw collision geometry", rebuiltRamp},
+	                     {"Twin plant fin joints", plantFinJoints},
 	                     {"Sprite projection and depth", depthAndTexture}});
 }

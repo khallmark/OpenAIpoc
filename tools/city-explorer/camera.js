@@ -2,8 +2,7 @@ gl.frontFace(gl.CW);
 const ctx=map.getContext('2d'), mini=ctx.createImageData(400,400);
 for(let y=0;y<400;y++)for(let x=0;x<400;x++){
  const z=height[(y*8+4)*3200+x*8+4],idx=(y*400+x)*4;
- const ground=layout[(y>>2)*100+(x>>2)];
- const c=z>30?[74+z,102+z,116+z]:z>16?[126,165,177]:ground>=169&&ground<=174?[30,49,61]:[47,91,96];
+ const c=z>30?[74+z,102+z,116+z]:z>16?[126,165,177]:outside[(y>>2)*100+(x>>2)]?[30,49,61]:[47,91,96];
  mini.data.set([...c,255],idx);
 }
 let X,Y,Z,angle,tilt,s,style=0,turn=false,queued=false,settle,fit=false;
@@ -72,28 +71,12 @@ function jump(place){
  fit=place==='all';angle=30*rad;tilt=31*rad;
  if(fit){X=Y=1600;Z=26;tilt=27*rad;s=fitScale()}
  else if(place==='center'){
-  X=60*32;Y=57*32;Z=54;s=Math.min(Math.max(innerWidth/1050,innerHeight/1080),innerHeight/620);angle=33*rad;
- }else if(place==='tubes'){
-  X=62*32;Y=17.8*32;Z=40;s=Math.min(innerWidth/282,innerHeight/188);angle=32*rad;tilt=33*rad;
- }else if(place==='transfer'){
-  X=76.5*32;Y=31.5*32;Z=42;s=Math.min(innerWidth/143,innerHeight/106);angle=43*rad;
- }else if(place==='lift'){
-  X=39.9*32;Y=68.8*32;Z=48;s=Math.min(innerWidth/163,innerHeight/121);angle=58*rad;
- }else if(place==='ramp'){
-  X=1680;Y=1872;Z=24;s=Math.min(innerWidth/120,innerHeight/90);angle=23*rad;tilt=25*rad;
- }else if(place==='vents'){
-  X=80.5*32;Y=87.5*32;Z=51;s=Math.min(innerWidth/148,innerHeight/112);angle=45*rad;
- }else if(place==='park'){
-  X=68.5*32;Y=32*32;Z=23;s=Math.min(innerWidth/190,innerHeight/150);angle=45*rad;tilt=30*rad;
- }else if(place==='57'){
-  X=2612;Y=460;Z=42;s=Math.min(innerWidth/272,innerHeight/226);angle=45*rad;tilt=30*rad;
- }else if(place==='25'){
-  X=71.5*32;Y=85*32;Z=66;s=Math.min(innerWidth/485,innerHeight/360);angle=45*rad;
+  // The Novice skyline falls on open ground on Easy and Medium.
+  const [x,y]=[[60,57],[28,34],[34,23],[60,57],[65,37]][number-1];
+  X=x*32;Y=y*32;Z=54;s=Math.min(Math.max(innerWidth/1050,innerHeight/1080),innerHeight/620);angle=33*rad;
  }else{
-  const [x,X1,y,Y1]=lots[+place];X=16*(x+X1+1);Y=16*(y+Y1+1);
-  let top=16;for(let j=y*32;j<(Y1+1)*32;j++)for(let i=x*32;i<(X1+1)*32;i++)top=Math.max(top,height[j*3200+i]);
-  Z=top*.5+10;const span=(X1-x+Y1-y+2)*23;
-  s=Math.min(innerWidth/(span*1.24),innerHeight/(span*.6+top*1.22));
+  const [x,y,z,w,h,yaw,pitch]=views[place];
+  X=x;Y=y;Z=z;s=Math.min(innerWidth/w,innerHeight/h);angle=yaw*rad;tilt=pitch*rad;
  }
  $('go').value='';update();
 }
@@ -101,16 +84,8 @@ function jump(place){
 function pick(u,v){
  const [px,py]=plane(u,v,160),[bx,by]=plane(u,v,0);
  const dx=(px-bx)/160,dy=(py-by)/160,hit=style?0:detailHeight(bx,by,dx,dy);
- const steps=Math.ceil(Math.max(160,Math.abs(bx-px),Math.abs(by-py))*3);
- for(let i=0;i<steps;i++){
-  const k=(i+.5)/steps,x=px+(bx-px)*k,y=py+(by-py)*k,z=160*(1-k);
-  if(hit&&z<hit+.5)return [bx+dx*hit,by+dy*hit,hit];
-  if(x<0||y<0||x>=3200||y>=3200)continue;
-  const p=(x>>5)+100*(y>>5)+10000*(z>>4),t=layout[p];
-  if(!style&&replaced.has(p))continue;
-  if(t&&occupied(t,(x&31)+32*(y&31)+1024*(z&15)))return [x,y,z];
- }
- return [...plane(u,v),Z];
+ const z=pickSurface(bx,by,dx,dy,hit);
+ return z?[bx+dx*z,by+dy*z,z]:[...plane(u,v),Z];
 }
 function zoom(mult,u=0,v=0){
  const [x,y,z]=pick(u,v);
@@ -164,7 +139,7 @@ $('dusk').onclick=()=>{
  const dusk=$('dusk').getAttribute('aria-pressed')!=='true';
  $('dusk').setAttribute('aria-pressed',dusk);
  gl.uniform1i(uniform('dusk'),dusk);
- const palette=dusk?new Uint8Array(buf,art.byteOffset+art.length,768):colors;
+ const palette=dusk?evening:colors;
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlas);
  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,atlasWidth,atlasHeight,gl.RGBA,gl.UNSIGNED_BYTE,paint(palette));
  gl.generateMipmap(gl.TEXTURE_2D);update();
@@ -176,9 +151,10 @@ for(const id of ['pan','orbit'])$(id).onclick=()=>{
 };
 const modes=[...$('styles').children];
 function setMode(i){
- style=i===4?0:Math.max(0,i-1);
+ const mesh=i===modes.length-1;
+ style=mesh?0:Math.max(0,i-1);
  lighting.disabled=i>1;
- gl.uniform1i(uniform('unpainted'),i===4);
+ gl.uniform1i(uniform('unpainted'),mesh);
  gl.uniform1i(uniform('upscale'),i===0);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlas);
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,i===0?gl.LINEAR:gl.NEAREST);
@@ -198,5 +174,6 @@ window.onkeydown=e=>{
  if(act){e.preventDefault();act()}
 };
 window.onresize=update;city.addEventListener('webglcontextrestored',()=>location.reload());
+for(const option of [...$('go').options])if(option.value&&option.value!=='center'&&!views[option.value])option.remove();
 const initial=location.hash.slice(1);
 jump(initial&&[...$('go').options].some(o=>o.value===initial)?initial:'center');$('loading').hidden=true;

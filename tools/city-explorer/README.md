@@ -1,6 +1,6 @@
 # Mega-Primus 3D prototype
 
-Use the browser to inspect the detailed reconstruction of the starting city.
+Use the browser to explore all five starting cities, from Novice to Superhuman.
 Use **V** in OpenApoc to explore the current city's scenery with the native
 renderer. Both read the player's game data. Neither changes the simulation.
 
@@ -36,16 +36,34 @@ angle. **Home** fits the entire city.
   occupancy. **Projection** shows sprite paint on that occupancy, with gaps
   in grey. Projection is a diagnostic, not the original 2D renderer.
 
-The browser builds `CITYMAP1` from the ISO, not from a save. It combines
+The offline browser builds `CITYMAP1` through `CITYMAP5` from the ISO, not from a save.
+Select a difficulty or append `?map=1` through `?map=5` to the URL. It combines
 exposed voxel faces with hand-authored shape rules for recurring structures,
 using sprite pixels, rotated neighbours and symmetry for unseen sides. Those
 sides are estimates. No finished city mesh is stored in the repository.
 
 The [native controls](../../README_HOTKEYS.md#3d-city-explorer) operate on
-a paused snapshot. The C++ renderer currently draws the voxel surface and
-filled projections. The detailed modules, filtering and lighting are ahead in
-the browser. See the [baseline comparison](../../docs/solutions/2026-12-15-city-explorer-parity.md)
-for the camera and measurement method.
+a paused snapshot. Both renderers build detailed modules, filter the paint and
+light the scene. With `ENABLE_TESTS=ON`, `city-prototype` also runs the
+[native comparison](../../docs/solutions/2026-12-15-city-explorer-parity.md)
+for all five starting layouts. The native landmark presets target Novice.
+
+## Build a shareable viewer
+
+The [standalone mirror](https://github.com/khallmark/xcomapoc-3d-map) builds
+its Pages site from five precomputed scenes. To preview the same export locally
+after assembling the private page, use a fresh site directory:
+
+```sh
+node tools/city-explorer/bake.mjs build/city-explorer/index.html build/scenes
+node tools/city-explorer/pages.mjs build/scenes build/public-city
+```
+
+Serve only `build/public-city` over HTTP. The browser fetches one scene at a
+time. Exterior geometry, placements and reduced day and dusk colors are public
+and can be copied. The offline page, raw sprites, collision masks and building
+records stay local. Projection and Voxels require those inputs and are omitted
+from the public controls. Never upload the offline HTML or serve `build` itself.
 
 ## Iterate on the browser view
 

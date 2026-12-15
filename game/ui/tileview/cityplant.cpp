@@ -1,0 +1,172 @@
+#include "game/ui/tileview/citymesh.h"
+#include <algorithm>
+
+namespace OpenApoc::City3D
+{
+void Builder::twinPlant(Model &m, const Rows &rows)
+{
+	// The connecting span repeats. Always use one section for the composite.
+	int length = rows[0].size() / 3, reach = 41 + 16 * (length - 7);
+	Rows padded;
+	for (auto &row : rows)
+	{
+		auto &r = padded.emplace_back();
+		for (int j : {0, 1, 2, 3, length - 3, length - 2, length - 1})
+			r.insert(r.end(), {row[j * 3], row[j * 3 + 1], row[j * 3 + 2], 0, 0, 0, 0});
+	}
+	auto view = composite(padded, 7);
+	// Sample intact materials in the unused right margin, avoiding painted rubble.
+	uint32_t seed = 694;
+	auto swatch = [&](int index, int t, int lo, int hi)
+	{
+		std::vector<uint8_t> samples;
+		if (t < int(mesh.tiles.size()))
+			for (auto c : mesh.tiles[t].sprite)
+				if (c >= lo && c <= hi)
+					samples.push_back(c);
+		if (samples.empty())
+			samples.push_back(lo);
+		for (int j = 0; j < 76; j++)
+			for (int i = 292; i < view.w; i++)
+			{
+				seed = seed * 1664525u + 1013904223u;
+				pixel(view.x + i, view.y + index * 76 + j) = samples[(seed >> 8) % samples.size()];
+			}
+	};
+	swatch(0, 697, 177, 181);
+	swatch(1, 672, 21, 26);
+	swatch(2, 662, 146, 147);
+	swatch(3, 679, 23, 27);
+	for (int s : {1, -1})
+	{
+		int origin = s * reach - 8;
+		auto pt = [&](double x, double y, double z) { return Point{s * x, origin + s * y, z}; };
+		auto roof = [&](double x, double y, double z)
+		{ return view(127 + s * (x - y + origin), 176.5 + s * (x + y - origin) / 2 - z); };
+		Paint red = [&](double x, double y, double)
+		{ return view(390 + s * (x - y + origin) * .88, 26 + s * (x + y - origin) * .44); };
+		Paint metal = [&](double x, double y, double)
+		{ return view(374 + s * (x - y + origin) * .88, 110 + s * (x + y - origin) * .44); };
+		auto wall = [&](double, double y, double z)
+		{ return view(370 - s * (y - origin), 210 + s * (y - origin) / 2 - z); };
+		auto end = [&](double x, double, double z)
+		{ return view(340 + std::abs(x), 277 + std::abs(x) * .5 - z); };
+		// The wing extends farther toward the link on the side with fins.
+		constexpr int finWall = 23;
+		for (int side : {-1, 1})
+		{
+			auto at = [&](double x, double y, double z) { return pt(side * x, y, z); };
+			int inner = side < 0 ? -finWall : -17;
+			m.quad(at(47, inner, 0), at(47, 22, 0), at(47, 22, 44), at(47, inner, 44), wall,
+			       side > 0 ? 1 : 1.14);
+			m.quad(at(0, inner, 0), at(47, inner, 0), at(47, inner, 44), at(0, inner, 44), end);
+			m.quad(at(0, 22, 0), at(47, 22, 0), at(47, 22, 44), at(0, 22, 44), 147);
+			m.quad(at(0, inner, 44), at(47, inner, 44), at(47, 0, 44), at(0, 0, 44), metal);
+			m.quad(at(0, 0, 44), at(47, 0, 44), at(47, 22, 44), at(0, 22, 44), red);
+			int strip[] = {86, 20, 87};
+			for (int i = -10; i < -7; i++)
+				m.quad(at(47.1, i, 0), at(47.1, i + 1, 0), at(47.1, i + 1, 44), at(47.1, i, 44),
+				       strip[i + 10]);
+			m.quad(at(47.1, 0, 26), at(47.1, 22, 26), at(47.1, 22, 44), at(47.1, 0, 44), 87);
+			m.quad(
+			    at(34, 22.1, 26), at(47, 22.1, 26), at(47, 22.1, 44), at(34, 22.1, 44),
+			    [&](double x, double, double z) { return view(340 + x, 64 - z); }, .57);
+			m.quad(at(36, 22.2, 42), at(47, 22.2, 42), at(47, 22.2, 44), at(36, 22.2, 44), 31);
+			m.quad(at(36, 20, 44.1), at(47, 20, 44.1), at(47, 22, 44.1), at(36, 22, 44.1), 32);
+			m.quad(at(39, 20, 44.2), at(44, 20, 44.2), at(44, 22, 44.2), at(39, 22, 44.2), 30);
+		}
+		// Invert the classic projection at the foot of the curved facade. Each knot
+		// gives the composite column and the bottom and top edges of the glazing.
+		struct Knot
+		{
+			double u, foot, head;
+		};
+		constexpr Knot bays[] = {
+		    {71, 170.5, 148.5},    {64, 175, 153},        {59, 180, 158},
+		    {58, 185, 163},        {60, 191, 169},        {63, 196.75, 176.5},
+		    {65, 199.25, 169},     {67, 201.75, 167.33},  {68, 202.31, 166.5},
+		    {75, 206.25, 169.03},  {77, 206.97, 169.75},  {84, 209.5, 176.56},
+		    {86, 209.67, 178.5},   {90, 210, 187.75},     {98, 213.25, 191.5},
+		    {114, 212.25, 190.45}, {117, 211.79, 190.25}, {127, 210.25, 188.29},
+		    {131, 208.75, 187.5},  {133, 208, 186},       {139, 204.5, 182.5}};
+		auto bay = [&](Knot k, double z)
+		{ return pt(k.foot - 187.5 + (k.u - 105) / 2, k.foot - 165.5 - (k.u - 105) / 2, z); };
+		Paint glass = roof;
+		Paint rear = [&](double x, double y, double z)
+		{ return view(clamp(127 + std::abs(x) - s * (y - origin), 99., 131.), 206 - .7 * z); };
+		for (size_t i = 1; i < std::size(bays); i++)
+		{
+			auto a = bays[i - 1], b = bays[i];
+			bool hidden = b.foot < 196, arch = a.u >= 63 && a.u < 90 && !hidden;
+			bool pier = b.u == 63 || b.u == 98 || b.u == 139 || i == 1;
+			auto l = bay(a, a.foot - a.head), r = bay(b, b.foot - b.head);
+			m.quad(bay(a, 0), bay(b, 0), r, l, pier ? Paint(146) : hidden ? rear : glass);
+			m.quad(l, r, bay(b, 44), bay(a, 44), arch ? 146 : 87);
+			m.quad(pt(0, 22, 44), bay(a, 44), bay(b, 44), pt(0, 22, 44), arch ? metal : red);
+		}
+		m.frustum(0, origin + s * 32, 13, 44, 0, origin + s * 32, 13, 49, {146, 87, 146, 87}, 146);
+		m.frustum(0, origin + s * 32, 12, 49, 0, origin + s * 32, 12, 56, {147, 86, 195, 87}, roof);
+		// Elliptical mouths with a turned-in lip and recessed floor.
+		double profile[][2] = {{44, 1.18}, {48, 1},   {55, .87}, {62, .87}, {68, .97},
+		                       {70, 1},    {70, .88}, {65, .83}, {47, .75}};
+		int skin[] = {87, 147, 244, 110, 244, 87, 86, 145, 85, 86, 87, 244, 87, 87, 146, 87};
+		auto ring = [&](int j, double r, double z)
+		{ return pt(11 * r * cos(j * pi / 16), 17 * r * sin(j * pi / 16), z); };
+		auto ledge = [&](int j, double r)
+		{ return pt(11 * r * cos(j * pi / 16), std::max(-17., 17 * r * sin(j * pi / 16)), 44.08); };
+		for (int i = 0; i < 32; i++)
+		{
+			m.quad(ledge(i, 1), ledge(i + 1, 1), ledge(i + 1, 1.34), ledge(i, 1.34), 146, .8);
+			for (int j = 1; j < 9; j++)
+			{
+				auto [z, r] = profile[j - 1];
+				auto [Z, R] = profile[j];
+				int color = j == 6 ? 195 : j == 5 ? 145 : j == 7 ? 87 : j == 8 ? 244 : skin[i / 2];
+				m.quad(ring(i, r, z), ring(i + 1, r, z), ring(i + 1, R, Z), ring(i, R, Z), color,
+				       1 + .12 * sin((i + .5) * pi / 16));
+			}
+			m.quad(pt(0, 0, 47), ring(i, .75, 47), ring(i + 1, .75, 47), pt(0, 0, 47), 244);
+		}
+		// Six touching square posts form a single stepped crown, three abreast.
+		auto fin = [&](double x, double y, double z)
+		{ return view(209 - s * (x - y + origin), 135.5 - s * (x + y - origin) / 2 - z); };
+		for (int row = 0; row < 3; row++)
+			for (int i = 0; i < 3 - row; i++)
+			{
+				int x = -s * (18 + 4 * i), y = origin - s * (finWall + 2 + 4 * (2 - i - row));
+				m.frustum(x, y, 2, 0, x, y, 2, 6, 147);
+				m.frustum(x, y, 2, 6, x, y, 2, 45.75, fin, fin);
+			}
+	}
+	int lo = -8 - reach, hi = -8 + reach;
+	for (int s : {-1, 1})
+	{
+		double x = 16 * s;
+		m.quad({x, lo, 0}, {x, hi, 0}, {x, hi, 42}, {x, lo, 42}, 147);
+		m.quad(
+		    {0, lo, 42}, {0, hi, 42}, {x, hi, 42}, {x, lo, 42}, [&](double a, double b, double)
+		    { return view(370 + a - 32 * (b + 8) / reach, 114 + a / 2 + 16 * (b + 8) / reach); },
+		    .85);
+		for (int dx : {6, 14})
+		{
+			double a = dx * s, b = a + s * 1.5;
+			m.quad({a, lo + 17, 42.2}, {a, hi - 17, 42.2}, {b, hi - 17, 42.2}, {b, lo + 17, 42.2},
+			       22);
+		}
+		// The cyan inset wraps over the edge of the link, not the whole side wall.
+		auto inset = [&](double a, double b, double z)
+		{ return view(168 + s * (a - b - 8), 156 + s * (a + b + 8) / 2 - z); };
+		auto corner = [&](double a, double b, double z)
+		{ return Point{s * a, s * (b + 8) - 8, z}; };
+		auto edge = corner(16.1, 16.1, 42.4), far = corner(16.1, 3.1, 42.4);
+		m.quad(corner(12.4, 12.4, 42.4), edge, far, corner(12.4, -.6, 42.4), inset);
+		m.quad(edge, far, corner(16.1, 3.1, 31), edge, inset);
+	}
+	int colors[] = {244, 87, 86, 145, 85, 86, 87, 244};
+	auto pipe = [](int i, int y)
+	{ return Point{5 * cos(i * pi / 8), y, 47 + 5 * sin(i * pi / 8)}; };
+	for (int i = 0; i < 16; i++)
+		m.quad(pipe(i, lo + 12), pipe(i, hi - 12), pipe(i + 1, hi - 12), pipe(i + 1, lo + 12),
+		       colors[i % 8]);
+}
+} // namespace OpenApoc::City3D

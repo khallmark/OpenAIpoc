@@ -1,11 +1,25 @@
-# 3D city explorer: CITYMAP1 baseline
+# 3D city explorer: comparing the native and browser models
 
-**V** in Mega-Primus opens a paused scenery snapshot. The C++17 explorer rasterizes
-exposed voxel rectangles into an RGB image on the CPU. The current 2D renderer
-presents that image, so the classic view needs no depth buffer or shader changes.
-The first measurements used Linux GLES_3_0 (Mesa llvmpipe) and JS v7 (SwiftShader).
+**V** in Mega-Primus opens a paused scenery snapshot. The C++17 explorer draws
+voxel rectangles and custom meshes on the CPU. The classic renderer presents
+the resulting image without needing a depth buffer or new shaders.
 
-## Compare the same camera
+## Compare all five starting layouts
+
+With `ENABLE_TESTS=ON` and the original CD available, run
+`cmake --build build --target city-prototype`. The browser validator checks the
+landmarks and geometry. `tools/check_city_explorer.mjs` then pipes each private
+fixture to `test_city_explorer --compare-js`. The five comparisons matched on
+rectangle records, triangle attributes, paint indices, height fields, shadow
+ceilings and 1,116 sampled pick rays. This tests model construction, not identical
+final pixels. The public viewer separately resamples and quantizes surface colors.
+
+## Historical CITYMAP1 baseline
+
+The first measurements used Linux GLES_3_0 (Mesa llvmpipe) and JS v7 (SwiftShader),
+before the native port of custom geometry, filtering and lighting.
+
+### Compare the same camera
 
 Use an undamaged CITYMAP1 and a 1280 × 720 game viewport. Capture the initial
 day view and then press **P** for raw projection. Wait for the full-resolution
@@ -41,10 +55,10 @@ PY
 Raw projection is the better check for camera and sprite alignment. The filled
 view also measures differences in filtering, light, rear faces and JS detail
 meshes. For the twin-stack plant, compare the original sprites, native and JS
-at (2612, 460, 42), yaw 45°, pitch 30°, scale 4√2, 1536 × 1280. The native
-base mesh still projects the stacks onto the voxel hull.
+at (2612, 460, 42), yaw 45°, pitch 30°, scale 4√2, 1536 × 1280. The original
+native base mesh projected the stacks onto the voxel hull.
 
-## Check the reconstruction separately
+### Check the reconstruction separately
 
 Run `ctest --test-dir build -R '^test_city_explorer$' --output-on-failure`
 for synthetic camera, occlusion, paint and depth checks without private fixtures.

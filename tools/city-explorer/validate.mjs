@@ -1,15 +1,15 @@
-import fs from 'node:fs';
-// Only run the locally built page. Stop after model construction, before WebGL setup.
-const html=fs.readFileSync(process.argv[2]??'build/city-explorer/index.html','utf8');
-const begin=html.indexOf('<script>'),end=html.indexOf('// WebGL renderer');
-if(begin<0||end<begin)throw Error('Expected a locally assembled city explorer');
-const model=html.slice(begin+'<script>'.length,end);
-const scene=await Function('document',model+`
- return {paint,vents,vent,detailHeight,detailData,raised,modules,layout,sheets,turnXY,footprints,
-  patterns,partners,debris,replaced,architecture,vegetation,seen,sheetY,rowHeight,stations,transfer,
-  tracks,junction,towers,tubes,posts,walks,ids,art,atlasWidth,colors,rectangles,roofs};
-}return start();`)({getElementById:()=>({getContext:()=>true})});
-const {paint,vents,vent,detailHeight,detailData,raised,modules,layout,sheets,turnXY,footprints,
+import {loadModel} from './model.mjs';
+const load=loadModel(process.argv[2]??'build/city-explorer/index.html');
+for(let number=2;number<=5;number++){
+ const {layout,lots,views,modules,detailData,detailHeight,paint,atlasWidth,atlasHeight}=await load(number);
+ const [n,x,y]=[[78,1040,1648],[84,176,1616],[96,2064,1232],[109,2224,1104]][number-2];
+ if(lots.length!==n||views[1][0]!==x||views[1][1]!==y||!modules.has(layout.indexOf(781))||
+    !detailHeight(x,y)||!views[44]||!views.transfer||!views.terminal||!views.tubes)throw Error('Wrong landmarks on map '+number);
+ if(!detailData.every(Number.isFinite)||paint().length!==4*atlasWidth*atlasHeight)throw Error('Invalid surfaces on map '+number);
+ console.log({number,lots:n,triangles:detailData.length/24});
+}
+const scene=await load(1);
+const {lots,grainSheet,paint,vents,vent,detailHeight,detailData,raised,modules,layout,sheets,turnXY,footprints,
  patterns,partners,debris,replaced,architecture,vegetation,seen,sheetY,rowHeight,stations,transfer,
  tracks,junction,towers,tubes,posts,walks,ids,art,atlasWidth,colors,rectangles,roofs}=scene;
 const texture=paint(),pix=new Uint32Array(texture.buffer);
@@ -60,6 +60,11 @@ if(!plant||[...modules.values()].filter(i=>i===plant).length!==60)throw Error('i
 for(const sign of [-1,1]){
  const y=456+sign*41;
  const picks=[[2608,y,63],[2618.5,y,86],[2608,y+sign*32,72],[2608,456,68]];
+ for(const i of [0,1,2]){
+  const x=2608-sign*(18+4*i),row=456+sign*(8+4*i);
+  picks.push([x,456+sign*18.01,60],[x,456+sign*17.99,61.75],
+             [2608-sign*15.99,row,58],[2608-sign*16.01,row,61.75]);
+ }
  for(const [px,py,expected] of picks)if(Math.abs(detailHeight(px,py)-expected)>.01)throw Error('plant pick '+[px,py,detailHeight(px,py),expected]);
 }
 for(const [i,a] of sheets.entries())for(const b of sheets.slice(i+1)){
@@ -94,8 +99,33 @@ for(const p of architecture){
  if(!replaced.has(p)||!buildingShapes.has(shape)||layout[p]<134)throw Error('unexpected replacement '+p);
  located.add(modules.get(p));
 }
-const lotsChecked=parcels(seen),updated=parcels([...architecture,...matched]);
-console.log({checked:lotsChecked.size,matchedLots:parcels(matched).size,geometricLots:parcels(architecture).size,combined:updated.size,exceptions:[...lotsChecked].filter(l=>!updated.has(l)).map(l=>l-1),placements:located.size,tiles:architecture.size,differentTile:individual.size,patterns:patterns.size,atlas:sheetY+rowHeight});
+// Count building cells only, including the separately installed domes,
+// raised homes and cross tower. A nearby road or tube cannot qualify a lot.
+const lotsChecked=parcels(seen),modeled=[...seen].filter(p=>modules.has(p)),geometric=parcels(modeled);
+console.log({checked:lotsChecked.size,matchedLots:parcels(matched).size,geometricLots:geometric.size,modeled:modeled.length,projected:seen.size-modeled.length,placements:located.size,tiles:architecture.size,differentTile:individual.size,patterns:patterns.size,atlas:sheetY+rowHeight});
+if(geometric.size!==lots.length||modeled.length<4395)throw Error('missing Novice buildings');
+const fallback=new Map();
+for(const p of seen){
+ const t=layout[p];
+ if(!modules.has(p)){
+  const lot=footprints[p%10000]-1;
+  fallback.set(lot,(fallback.get(lot)??0)+1);
+ }
+ if((t>=134&&t<=140||t>=197&&t<=208||t>=896&&t<=908||t===161)&&!modules.has(p))throw Error('unmodeled storey '+p);
+}
+console.log('Projected cells by lot:',[...fallback].sort((a,b)=>b[1]-a[1]));
+if(fallback.has(1)||fallback.has(44))throw Error('incomplete Senate or spaceport');
+// Probe the copper cap and bed, bent pipe and roof, spaceport fins and
+// wall join, terminal lettering, concourse and both wings of the Senate.
+for(const [x,y,h] of [
+ [1872,248,31],[1884,248,24],[2204,267,131],[2224,272,114],
+ [1424,1654,78],[1410,1654,62],[1438,1654,62],[1424,1439.9,62],[1424,1440.1,62],
+ [1632,1376,151],[1594,1376,151],[1670,1376,151],[1523,1360,158],
+ [1840,1200,45.5],[464,528,142],[518,528,104],[566,436,53],[566,620,53]
+]){
+ if(Math.abs(detailHeight(x,y)-h)>.01)throw Error('bad building pick '+[x,y,detailHeight(x,y)]);
+}
+if(grainSheet.includes(0))throw Error('empty roof swatch');
 for(const [t,num,rotation] of [[889,10,1],[417,1,1],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,2],[782,2,2],[652,3,0],[268,2,2],[280,2,2]]){
  const pieces=[...architecture].filter(p=>layout[p]===t);
  if(pieces.length!==num)throw Error(t+' count '+pieces.length);

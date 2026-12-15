@@ -20,12 +20,15 @@
       header{flex-wrap:wrap}header section{margin-left:auto}
       @media(max-width:600px){header section{width:100%;gap:5px;flex-wrap:wrap}#styles{order:-1;width:100%;justify-content:space-between}#styles button{padding:0 3px;flex:1}#lighting{margin-left:auto}#lighting,#dusk{padding:0 10px;min-height:34px}}
       @media(max-width:395px){#styles button{font-size:11px}h1 svg{display:none}}
+      #district{width:136px;color:var(--ice)}
+      @media(max-width:760px){#title h1{display:none}#title{flex:1}#title select{flex:1;min-width:0}#title button{white-space:nowrap}header{flex-wrap:wrap}}
+      @media(max-width:420px){#title select{font-size:12px;padding:0 3px}#title button{padding:0 6px}}
     </style>
   </head>
   <body>
     <canvas
       id="city"
-      aria-label="Explore CITYMAP1 in 3D. Use arrow keys to pan, Q and E to turn, W and S to tilt, plus and minus to zoom and Home to see the entire city."
+      aria-label="Explore Mega-Primus in 3D. Use arrow keys to pan, Q and E to turn, W and S to tilt, plus and minus to zoom and Home to see the entire city."
     ></canvas>
     <header>
       <div class="bar" id="title">
@@ -36,9 +39,23 @@
             <path fill="#ffc46e" d="M19 12V7h2V4h2v8z" /></svg
           >Mega-Primus
         </h1>
+        <select id="district" aria-label="City map">
+          <option value="1">Novice</option>
+          <option value="2">Easy</option>
+          <option value="3">Medium</option>
+          <option value="4">Hard</option>
+          <option value="5">Superhuman</option>
+        </select>
         <select id="go" aria-label="Jump to a landmark">
           <option value="" disabled selected>Jump to…</option>
           <option value="center">Downtown</option>
+          <option value="3">Fortress</option>
+          <option value="18">Courtyard homes</option>
+          <option value="38">Corner offices</option>
+          <option value="50">Copper domes</option>
+          <option value="52">Pipe works</option>
+          <option value="53">Red bays</option>
+          <option value="62">Green halls</option>
           <option value="57">Twin stacks</option>
           <option value="ramp">Road ramp</option>
           <option value="park">Sculpture garden</option>
@@ -51,8 +68,9 @@
           <option value="37">Golden dome</option>
           <option value="2">Blue roofs</option>
           <option value="9">Glass tower</option>
-          <option value="1">Pyramid</option>
+          <option value="1">Senate</option>
           <option value="44">Spaceport</option>
+          <option value="terminal">Terminal sign</option>
           <option value="30">Twin galleries</option>
           <option value="35">Gold spire</option>
           <option value="4">Outer blocks</option>
@@ -78,8 +96,8 @@
             Upscaled</button
           ><button aria-pressed="false" title="Reconstructed surfaces with original sampling (F)">
             Filled</button
-          ><button aria-pressed="false" title="Previous projection. Gray shows gaps.">Projection</button
-          ><button aria-pressed="false" title="Original occupancy without color">Voxels</button
+          ><button class="source" aria-pressed="false" title="Previous projection. Gray shows gaps.">Projection</button
+          ><button class="source" aria-pressed="false" title="Original occupancy without color">Voxels</button
           ><button aria-pressed="false" title="Reconstructed geometry without textures">Mesh</button>
         </div>
       </section>
@@ -133,20 +151,26 @@
     </div>
     <div id="loading" role="status">Building Mega-Primus…</div>
     <script>
-      const $=id=>document.getElementById(id), city=$('city'), map=$('map'), count=TILE_COUNT, lots=FOOTPRINTS;
+      const $=id=>document.getElementById(id), city=$('city'), map=$('map');
       const gl=city.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'});
       const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
-      async function start(){
+      async function start(number=1){
        if(!gl)throw Error('This view needs WebGL 2. Enable hardware acceleration or try another browser.');
-       const packed=Uint8Array.from(atob('MAP_DATA'),c=>c.charCodeAt(0));
-       const buf=await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-       const layout=new Uint16Array(buf,0,100000), colors=new Uint8Array(buf,200000,768), bits=new Uint8Array(buf,200768,count*2048);
-       const art=new Uint8Array(buf,200768+bits.length,count*65*49), props=new Uint8Array(buf,buf.byteLength-count*3);
-       const ids=new Set(layout);ids.delete(0);
-       /*surface*/
+       /*private*/
+       /*geometry*/
+       /*lighting*/
+       /*landmarks*/
+       /*renderer*/
        /*camera*/
       }
-      start().catch(e=>{$('loading').hidden=false;$('loading').textContent=e.message;console.error(e)});
+      const district=$('district'),url=new URL(location.href),choice=url.searchParams.get('map');
+      district.value=/^[1-5]$/.test(choice)?choice:'1';
+      const label=district.selectedOptions[0].textContent;
+      $('loading').textContent=`Building Mega-Primus · ${label}…`;
+      document.title=`Mega-Primus · ${label}`;
+      // A navigation releases the old map's WebGL buffers before allocating the next city.
+      district.onchange=()=>{url.searchParams.set('map',district.value);url.hash='';location.assign(url)};
+      start(+district.value).catch(e=>{$('loading').hidden=false;$('loading').textContent=e.message;console.error(e)});
     </script>
   </body>
 </html>

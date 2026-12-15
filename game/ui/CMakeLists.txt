@@ -67,8 +67,18 @@ set (GAMEUI_SOURCE_FILES
 
 	tileview/battletileview.cpp
 	tileview/battleview.cpp
+	tileview/citybuildings.cpp
 	tileview/cityexplorer.cpp
+	tileview/citylandmarks.cpp
 	tileview/citymesh.cpp
+	tileview/citymodel.cpp
+	tileview/citymodules.cpp
+	tileview/cityplant.cpp
+	tileview/cityroads.cpp
+	tileview/citystoreys.cpp
+	tileview/citysurface.cpp
+	tileview/citytransit.cpp
+	tileview/cityvegetation.cpp
 	tileview/citytileview.cpp
 	tileview/cityview.cpp
 	tileview/tileview.cpp
@@ -144,6 +154,7 @@ set (GAMEUI_HEADER_FILES
 	tileview/battleview.h
 	tileview/cityexplorer.h
 	tileview/citymesh.h
+	tileview/citymodel.h
 	tileview/citytileview.h
 	tileview/cityview.h
 	tileview/tileview.h

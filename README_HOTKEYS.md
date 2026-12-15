@@ -40,7 +40,9 @@ Press **V** in Mega-Primus to explore a paused snapshot of the city's scenery. *
 - Drag or use the arrows to pan. Right-drag to orbit and tilt, or use Q/E and W/S.
 - Scroll to zoom at the pointer, or use +/- to zoom at the centre.
 - Home fits the whole city. R restores the classic viewing angle.
-- D switches between day and dusk. P shows the original sprite projection, with grey where paint is missing.
+- J opens the Novice landmark presets. A and O select pan and orbit for dragging.
+- 1–5 select Upscaled, Filled, Projection, Voxels and Mesh. F compares Upscaled and Filled. P toggles raw sprite projection, with grey where paint is missing.
+- D switches between day and dusk. L toggles lighting in Upscaled and Filled.
 
 For the detailed browser reference, see [Build both views](tools/city-explorer/README.md#build-both-views).
 

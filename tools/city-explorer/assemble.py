@@ -2,7 +2,7 @@
 # requires-python = ">=3.10"
 # dependencies = ["numpy>=1.24", "pycdlib>=1.14"]
 # ///
-"""Build a private, offline CITYMAP1 reference from the same CD as OpenApoc."""
+"""Build a private, offline five-map explorer from the same CD as OpenApoc."""
 
 import argparse
 import base64
@@ -71,16 +71,26 @@ def palette(cd, name):
     return (rgb << 2) | (rgb >> 4)
 
 
+def pack(data):
+    return base64.b64encode(gzip.compress(data, mtime=0)).decode("ascii")
+
+
 def assemble(cd):
-    layout = np.frombuffer(read(cd, "CITYMAP1"), "<u2").reshape(10, 100, 100)
-    lots = np.frombuffer(read(cd, "CITYMAP1.BLD"), "<u2").reshape(-1, 113)[:, 1:5]
+    maps = []
+    used = set()
+    for i in range(1, 6):
+        name = f"CITYMAP{i}"
+        layout = np.frombuffer(read(cd, name), "<u2").reshape(10, 100, 100)
+        lots = np.frombuffer(read(cd, name + ".BLD"), "<u2").reshape(-1, 113)[:, 1:5]
+        maps.append([pack(layout.tobytes()), lots.tolist()])
+        used.update(np.unique(layout[layout != 0]))
     rows = np.frombuffer(read(cd, "CITYMAP.DAT"), np.uint8).reshape(-1, 52)
     art = sprites(cd, "CITY")
     overlays = sprites(cd, "CITYOVR")
     masks = voxel_masks(cd, rows)
-    used = np.unique(layout[layout != 0])
+    used = np.array(sorted(used))
     if len(rows) != len(art) or used.max() >= len(rows):
-        raise ValueError("CITYMAP1 does not match CITY sprite and tile tables")
+        raise ValueError("City maps do not match CITY sprite and tile tables")
     for i in used:
         if rows[i, 13] != 255:
             overlay = overlays[rows[i, 13]]
@@ -90,22 +100,23 @@ def assemble(cd):
     masks[unused] = 0
     # Unused sprites can be larger than the city atlas cells.
     if art[:, 49:].any() or art[:, :, 65:].any():
-        raise ValueError("CITYMAP1 paint extends outside the 65 x 49 sprite cells")
+        raise ValueError("City paint extends outside the 65 x 49 sprite cells")
     art = art[:, :49, :65]
     day = palette(cd, "PAL_01.DAT")
     day[0] = [16, 23, 32]
     dusk = palette(cd, "PAL_02.DAT")
     ports = np.packbits(rows[72:88, 33:39], axis=1, bitorder="little").ravel()
-    # Keep the binary layout in sync with start() in explore.template.
-    raw = b"".join(a.tobytes() for a in (layout, day, masks, art, dusk, rows[:, [0, 11, 12]]))
+    # Keep the binary layout in sync with private.js.
+    raw = b"".join(a.tobytes() for a in (day, masks, art, dusk, rows[:, [0, 11, 12]]))
     root = Path(__file__).resolve().parent
     page = (root / "explore.template").read_text(encoding="utf-8")
-    for name in ("surface", "modules", "buildings", "vegetation", "transit", "camera"):
+    for name in ("private", "surface", "modules", "buildings", "vegetation", "transit",
+                 "landmarks", "geometry", "lighting", "renderer", "camera"):
         source = (root / f"{name}.js").read_text(encoding="utf-8")
         page = page.replace(f"/*{name}*/", source)
     page = page.replace("TUBE_PORTS", json.dumps(ports.tolist()))
-    page = page.replace("FOOTPRINTS", json.dumps(lots.tolist())).replace("TILE_COUNT", str(len(rows)))
-    return page.replace("MAP_DATA", base64.b64encode(gzip.compress(raw, mtime=0)).decode("ascii"))
+    page = page.replace("CITY_MAPS", json.dumps(maps)).replace("TILE_COUNT", str(len(rows)))
+    return page.replace("CITY_CATALOG", pack(raw))
 
 
 if __name__ == "__main__":
