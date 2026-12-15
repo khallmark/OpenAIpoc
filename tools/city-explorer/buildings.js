@@ -417,7 +417,7 @@ function twinPlant(rows){
   [...row.slice(3*j,3*j+3),0,0,0,0])),7);
  // The lower sprites contain rubble under intact roofs. Fill the unused
  // right margin of this composite with grain from four clean materials.
- const {image,w}=sheets.at(-1);
+ const {image,w,x:ox,y:oy}=sheets.at(-1);
  let seed=694;
  function swatch(index,t,accept){
   const samples=art.subarray(t*3185,(t+1)*3185).filter(accept);
@@ -430,6 +430,11 @@ function twinPlant(rows){
  swatch(1,672,c=>c>=21&&c<=26);
  swatch(2,662,c=>c===146||c===147);
  swatch(3,679,c=>c>=23&&c<=27);
+ // Use roof metal in the cap gutters. Wall shadows and pipe are already modeled.
+ for(const top of [90,124])for(let v=top;v<top+17;v++)for(let u=156;u<180;u++){
+  const i=v*w+u;
+  if(image[i]<224||image[i]>229)image[i]=22;
+ }
  // At roof height the exposed fin's back corner projects to (202,109).
  const linkX=2,halfWidth=12,roofZ=44,nearEdge=16.8,farEdge=21;
  const lo=-8-reach+farEdge,hi=-8+reach-nearEdge;
@@ -461,6 +466,7 @@ function twinPlant(rows){
     return view(202+across-depth,153+(across+depth)/2-z);
    };
    const cap=(x,y,z)=>{
+    if(side<0&&s>0)return fin(Math.min(x,linkX-halfWidth-1),Math.min(y,hi-1),z);
     x+=side*s*.2;y-=s*.2;
     if(side<0)return fin(x,y,z);
     y+=s*(41-reach);
@@ -477,7 +483,19 @@ function twinPlant(rows){
      const light=alongX?(s>0?.86:1):(s*side>0?.83:.97);
      quad(a(0),b(0),b(3),a(3),147,light);
      const rim=side>0&&s>0&&!alongX,top=rim?roofZ-1:roofZ;
-     quad(a(3),b(3),b(top),a(top),fin,light);
+     // Preserve the exposed foot. Keep each upright inside its four sprite columns.
+     const exposed=side<0&&s<0,base=exposed?14:3;
+     if(exposed)quad(a(3),b(3),b(base),a(base),fin,light);
+     const panel=(x,y,z)=>{
+      const uv=fin(x,y,z);
+      if(exposed&&z===base)return uv;
+      const left=ox+206-8*row+(alongX?0:4);
+      uv[0]=clamp(uv[0],left+.5,left+3.5);
+      uv[1]=clamp(uv[1],oy+118.5,oy+154.5);
+      if(row===2&&alongX&&z===base)uv[0]=Math.max(uv[0],left+2.5);
+      return uv;
+     };
+     quad(a(base),b(base),b(top),a(top),panel,light);
      if(rim)quad(a(top),b(top),b(roofZ),a(roofZ),cap,light);
     }
    }

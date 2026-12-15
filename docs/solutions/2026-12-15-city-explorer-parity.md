@@ -26,6 +26,12 @@ without game data. With the CD, `comparePlant` also compares the entrance,
 window, fins and two insets against the original sprite at the classic angle.
 Those five masks check the visible outlines. Symmetry supplies the hidden faces.
 
+The reverse view can reveal paint from adjacent sprite columns on the fins.
+At 1280 × 720, center (2630, 478, 60), yaw 226.8°, pitch 28.98° and scale
+720/226 × 1.45², `comparePlant` checks 100 rows of upscaled paint against the
+solid outline, including one column outside each edge. The original sprite
+hides this side, so this check measures coverage rather than color accuracy.
+
 ## Historical CITYMAP1 baseline
 
 The first measurements used Linux GLES_3_0 (Mesa llvmpipe) and JS v7 (SwiftShader),

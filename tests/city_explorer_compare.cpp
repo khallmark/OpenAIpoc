@@ -64,7 +64,21 @@ bool comparePlant(CityMesh &mesh)
 	ok &= check("Fins", {183, 103, 220, 163});
 	ok &= check("Link inset", {157, 120, 185, 142});
 	ok &= check("Far inset", {154, 85, 184, 109});
-	return ok;
+
+	// The reverse orbit exposes a mirrored bank hidden in the original sprite.
+	// Its solid silhouette spans columns 751..866 between the cap and near roof.
+	camera.center = {2630, 478, 60};
+	camera.yaw = 226.8;
+	camera.pitch = 28.98;
+	camera.scale = 720. / 226 * 1.45 * 1.45;
+	pixels.resize(1280 * 720);
+	mesh.render(camera, {1280, 720}, palette, pixels.data(), CityMesh::Style::Upscaled);
+	int differences = 0;
+	for (int y = 480; y < 580; y++)
+		for (int x = 750; x <= 867; x++)
+			differences += (x >= 751 && x <= 866) != (pixels[y * 1280 + x].r >= 128);
+	std::cerr << "Reverse fins: " << differences << " mask differences\n";
+	return ok && !differences;
 }
 } // namespace
 

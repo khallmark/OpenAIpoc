@@ -37,6 +37,16 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 	swatch(1, 672, 21, 26);
 	swatch(2, 662, 146, 147);
 	swatch(3, 679, 23, 27);
+	// The two partly visible caps border a painted wall shadow and the pipe.
+	// Use roof metal for their gutters instead: those occluders are real geometry.
+	for (int top : {90, 124})
+		for (int v = top; v < top + 17; v++)
+			for (int u = 156; u < 180; u++)
+			{
+				auto &c = pixel(view.x + u, view.y + v);
+				if (c < 224 || c > 229)
+					c = 22;
+			}
 	// At roof height the exposed fin's back corner projects to (202, 109).
 	// The opposite banks meet the same two link walls and wing edges.
 	constexpr int linkX = 2, halfWidth = 12, roofZ = 44;
@@ -89,6 +99,9 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 			};
 			auto cap = [&](double x, double y, double z)
 			{
+				// The hidden cap borrows the exposed one without its painted outline.
+				if (side < 0 && s > 0)
+					return fin(std::min(x, linkX - halfWidth - 1.), std::min(y, hi - 1), z);
 				// Keep filtered samples inside the cap at its two wall contacts.
 				x += side * s * .2;
 				y -= s * .2;
@@ -117,7 +130,26 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 					m.quad(a(0), b(0), b(3), a(3), 147, light);
 					bool rim = side > 0 && s > 0 && !alongX;
 					double top = rim ? roofZ - 1 : roofZ;
-					m.quad(a(3), b(3), b(top), a(top), fin, light);
+					// Only the exposed bank has a matching silhouette at the foot.
+					bool exposed = side < 0 && s < 0;
+					double base = exposed ? 14 : 3;
+					if (exposed)
+						m.quad(a(3), b(3), b(base), a(base), fin, light);
+					// Each face owns four sprite columns. Keep both ends inside the
+					// strip so a neighboring face cannot bleed past the step.
+					auto panel = [&](double x, double y, double z)
+					{
+						auto uv = fin(x, y, z);
+						if (exposed && z == base)
+							return uv;
+						double left = view.x + 206 - 8 * row + (alongX ? 0 : 4);
+						uv.x = clamp(uv.x, left + .5, left + 3.5);
+						uv.y = clamp(uv.y, view.y + 118.5, view.y + 154.5);
+						if (row == 2 && alongX && z == base)
+							uv.x = std::max(uv.x, left + 2.5);
+						return uv;
+					};
+					m.quad(a(base), b(base), b(top), a(top), panel, light);
 					if (rim)
 						m.quad(a(top), b(top), b(roofZ), a(roofZ), cap, light);
 				}
