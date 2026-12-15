@@ -63,6 +63,7 @@ bool comparePlant(CityMesh &mesh)
 	ok &= check("Window", {94, 180, 137, 216});
 	ok &= check("Fins", {183, 103, 220, 163});
 	ok &= check("Link inset", {157, 120, 185, 142});
+	ok &= check("Far inset", {154, 85, 184, 109});
 	return ok;
 }
 } // namespace

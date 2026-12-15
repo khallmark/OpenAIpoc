@@ -37,9 +37,14 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 	swatch(1, 672, 21, 26);
 	swatch(2, 662, 146, 147);
 	swatch(3, 679, 23, 27);
+	// At roof height the exposed fin's back corner projects to (202, 109).
+	// The opposite banks meet the same two link walls and wing edges.
+	constexpr int linkX = 1, halfWidth = 13, roofZ = 44, linkZ = 42;
+	constexpr int nearEdge = 17, farEdge = 21;
 	for (int s : {1, -1})
 	{
 		int origin = s * reach - 8;
+		int inner = s > 0 ? -nearEdge : -farEdge;
 		auto pt = [&](double x, double y, double z) { return Point{s * x, origin + s * y, z}; };
 		auto roof = [&](double x, double y, double z)
 		{ return view(127 + s * (x - y + origin), 176.5 + s * (x + y - origin) / 2 - z); };
@@ -51,17 +56,16 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 		{ return view(370 - s * (y - origin), 210 + s * (y - origin) / 2 - z); };
 		auto end = [&](double x, double, double z)
 		{ return view(340 + std::abs(x), 277 + std::abs(x) * .5 - z); };
-		// The wing extends farther toward the link on the side with fins.
-		constexpr int finWall = 23;
 		for (int side : {-1, 1})
 		{
 			auto at = [&](double x, double y, double z) { return pt(side * x, y, z); };
-			int inner = side < 0 ? -finWall : -17;
-			m.quad(at(47, inner, 0), at(47, 22, 0), at(47, 22, 44), at(47, inner, 44), wall,
+			m.quad(at(47, inner, 0), at(47, 22, 0), at(47, 22, roofZ), at(47, inner, roofZ), wall,
 			       side > 0 ? 1 : 1.14);
-			m.quad(at(0, inner, 0), at(47, inner, 0), at(47, inner, 44), at(0, inner, 44), end);
+			m.quad(at(0, inner, 0), at(47, inner, 0), at(47, inner, roofZ), at(0, inner, roofZ),
+			       end);
 			m.quad(at(0, 22, 0), at(47, 22, 0), at(47, 22, 44), at(0, 22, 44), 147);
-			m.quad(at(0, inner, 44), at(47, inner, 44), at(47, 0, 44), at(0, 0, 44), metal);
+			m.quad(at(0, inner, roofZ), at(47, inner, roofZ), at(47, 0, roofZ), at(0, 0, roofZ),
+			       metal);
 			m.quad(at(0, 0, 44), at(47, 0, 44), at(47, 22, 44), at(0, 22, 44), red);
 			int strip[] = {86, 20, 87};
 			for (int i = -10; i < -7; i++)
@@ -74,6 +78,46 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 			m.quad(at(36, 22.2, 42), at(47, 22.2, 42), at(47, 22.2, 44), at(36, 22.2, 44), 31);
 			m.quad(at(36, 20, 44.1), at(47, 20, 44.1), at(47, 22, 44.1), at(36, 22, 44.1), 32);
 			m.quad(at(39, 20, 44.2), at(44, 20, 44.2), at(44, 22, 44.2), at(39, 22, 44.2), 30);
+
+			// Only the outer stair edges are exposed. Wrap the visible sprite over
+			// the rim until the wing or link hides it, then use the intact fin below.
+			auto fin = [&](double x, double y, double z)
+			{
+				double depth = s * (origin - y) + inner, across = std::abs(x - linkX) - halfWidth;
+				return view(202 + across - depth, 153 + (across + depth) / 2 - z);
+			};
+			auto cap = [&](double x, double y, double z)
+			{
+				if (side < 0)
+					return fin(x, y, z);
+				y += s * (41 - reach);
+				return view(160 + x - y, 160 + (x + y) / 2 - z);
+			};
+			auto corner = [&](double x, double y, double z)
+			{ return Point{linkX + side * s * (halfWidth + x), origin + s * (inner - y), z}; };
+			m.quad(corner(0, 0, linkZ), corner(0, 12, linkZ), corner(0, 12, roofZ),
+			       corner(0, 0, roofZ), cap);
+			for (int row = 0; row < 3; row++)
+			{
+				int x = 12 - 4 * row, y = 4 * row;
+				m.quad(corner(0, y, roofZ), corner(x, y, roofZ), corner(x, y + 4, roofZ),
+				       corner(0, y + 4, roofZ), cap);
+				for (bool alongX : {false, true})
+				{
+					auto a = [&](double z) { return corner(x, y + 4, z); };
+					auto b = [&](double z)
+					{ return alongX ? corner(x - 4, y + 4, z) : corner(x, y, z); };
+					double light = alongX ? (s > 0 ? .86 : 1) : (s * side > 0 ? .83 : .97);
+					m.quad(a(0), b(0), b(4), a(4), 147, light);
+					int seam = roofZ;
+					if (side > 0 && alongX == (s < 0))
+					{
+						seam = alongX ? linkZ - x : roofZ - y - 4;
+						m.quad(a(seam), b(seam + 4), b(roofZ), a(roofZ), cap, light);
+					}
+					m.quad(a(4), b(4), b(std::min(roofZ, seam + 4)), a(seam), fin, light);
+				}
+			}
 		}
 		// Invert the classic projection at the foot of the curved facade. Each knot
 		// gives the composite column and the bottom and top edges of the glazing.
@@ -127,40 +171,23 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 			}
 			m.quad(pt(0, 0, 47), ring(i, .75, 47), ring(i + 1, .75, 47), pt(0, 0, 47), 244);
 		}
-		// Six touching square posts form a single stepped crown, three abreast.
-		auto fin = [&](double x, double y, double z)
-		{ return view(209 - s * (x - y + origin), 135.5 - s * (x + y - origin) / 2 - z); };
-		for (int row = 0; row < 3; row++)
-			for (int i = 0; i < 3 - row; i++)
-			{
-				int x = -s * (18 + 4 * i), y = origin - s * (finWall + 2 + 4 * (2 - i - row));
-				m.frustum(x, y, 2, 0, x, y, 2, 6, 147);
-				m.frustum(x, y, 2, 6, x, y, 2, 45.75, fin, fin);
-			}
 	}
 	int lo = -8 - reach, hi = -8 + reach;
 	for (int s : {-1, 1})
 	{
-		double x = 16 * s;
-		m.quad({x, lo, 0}, {x, hi, 0}, {x, hi, 42}, {x, lo, 42}, 147);
+		double x = linkX + halfWidth * s;
+		m.quad({x, lo, 0}, {x, hi, 0}, {x, hi, linkZ}, {x, lo, linkZ}, 147);
 		m.quad(
-		    {0, lo, 42}, {0, hi, 42}, {x, hi, 42}, {x, lo, 42}, [&](double a, double b, double)
+		    {0, lo, linkZ}, {0, hi, linkZ}, {x, hi, linkZ}, {x, lo, linkZ},
+		    [&](double a, double b, double)
 		    { return view(370 + a - 32 * (b + 8) / reach, 114 + a / 2 + 16 * (b + 8) / reach); },
 		    .85);
-		for (int dx : {6, 14})
+		for (int dx : {6, 11})
 		{
-			double a = dx * s, b = a + s * 1.5;
-			m.quad({a, lo + 17, 42.2}, {a, hi - 17, 42.2}, {b, hi - 17, 42.2}, {b, lo + 17, 42.2},
-			       22);
+			double a = linkX + dx * s, b = a + s * 1.5;
+			m.quad({a, lo + farEdge, 42.2}, {a, hi - nearEdge, 42.2}, {b, hi - nearEdge, 42.2},
+			       {b, lo + farEdge, 42.2}, 22);
 		}
-		// The cyan inset wraps over the edge of the link, not the whole side wall.
-		auto inset = [&](double a, double b, double z)
-		{ return view(168 + s * (a - b - 8), 156 + s * (a + b + 8) / 2 - z); };
-		auto corner = [&](double a, double b, double z)
-		{ return Point{s * a, s * (b + 8) - 8, z}; };
-		auto edge = corner(16.1, 16.1, 42.4), far = corner(16.1, 3.1, 42.4);
-		m.quad(corner(12.4, 12.4, 42.4), edge, far, corner(12.4, -.6, 42.4), inset);
-		m.quad(edge, far, corner(16.1, 3.1, 31), edge, inset);
 	}
 	int colors[] = {244, 87, 86, 145, 85, 86, 87, 244};
 	auto pipe = [](int i, int y)

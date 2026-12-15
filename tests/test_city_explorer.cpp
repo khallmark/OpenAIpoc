@@ -160,20 +160,23 @@ static bool plantFinJoints()
 	mesh.layout[30401] = 673;
 	mesh.layout[50401] = 676;
 	mesh.build();
-	for (int s : {-1, 1})
-	{
-		auto height = [&](double x, double y)
-		{ return mesh.scene.detailHeight({48 - s * x, 104 + s * y, 0}, {0, 0, 1}); };
-		// Trace all three posts across the wing seam and along the connecting wall.
-		for (int i : {0, 1, 2})
+	// The central opening spans x=36..62 and y=84..128 at this lot.
+	for (int wing : {-1, 1})
+		for (int side : {-1, 1})
 		{
-			double x = 18 + 4 * i, y = 8 + 4 * i;
-			TEST_REQUIRE(height(x, 18.01) == 60 && height(x, 17.99) == 61.75,
-			             "Fin must touch the plant wing");
-			TEST_REQUIRE(height(15.99, y) == 58 && height(16.01, y) == 61.75,
-			             "Fin must touch the connecting wall");
+			auto height = [&](double x, double y)
+			{ return mesh.scene.detailHeight({49 + side * x, 106 + wing * y, 0}, {0, 0, 1}); };
+			for (int i : {0, 1, 2})
+			{
+				double x = 15 + 4 * i, y = 12 + 4 * i;
+				TEST_REQUIRE(height(x, 22.01) == 60 && height(x, 21.99) == 60,
+				             "Each fin must sit flush with the wing roof");
+				TEST_REQUIRE(height(12.99, y) == 58 && height(13.01, y) == 60,
+				             "Fin must touch the connecting wall");
+				TEST_REQUIRE(height(x, y) == 60 && height(x, y - 4) == 0,
+				             "Each corner must have a stepped triangular footprint");
+			}
 		}
-	}
 	return true;
 }
 

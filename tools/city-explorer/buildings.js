@@ -430,23 +430,22 @@ function twinPlant(rows){
  swatch(1,672,c=>c>=21&&c<=26);
  swatch(2,662,c=>c===146||c===147);
  swatch(3,679,c=>c>=23&&c<=27);
+ // At roof height the exposed fin's back corner projects to (202,109).
+ const linkX=1,halfWidth=13,roofZ=44,linkZ=42,nearEdge=17,farEdge=21;
  for(const s of [1,-1]){
-  const origin=s*reach-8;
+  const origin=s*reach-8,inner=s>0?-nearEdge:-farEdge;
   const pt=(x,y,z)=>[s*x,origin+s*y,z];
   const roof=(x,y,z)=>view(127+s*(x-y+origin),176.5+s*(x+y-origin)/2-z);
   const red=(x,y)=>view(390+s*(x-y+origin)*.88,26+s*(x+y-origin)*.44);
   const metal=(x,y)=>view(374+s*(x-y+origin)*.88,110+s*(x+y-origin)*.44);
   const wall=(x,y,z)=>view(370-s*(y-origin),210+s*(y-origin)/2-z);
   const end=(x,y,z)=>view(340+Math.abs(x),277+Math.abs(x)*.5-z);
-  // The wing extends farther toward the link on the side with fins.
-  const finWall=23;
   for(const side of [-1,1]){
    const at=(x,y,z)=>pt(side*x,y,z);
-   const inner=side<0?-finWall:-17;
-   quad(at(47,inner,0),at(47,22,0),at(47,22,44),at(47,inner,44),wall,side>0?1:1.14);
-   quad(at(0,inner,0),at(47,inner,0),at(47,inner,44),at(0,inner,44),end);
+   quad(at(47,inner,0),at(47,22,0),at(47,22,roofZ),at(47,inner,roofZ),wall,side>0?1:1.14);
+   quad(at(0,inner,0),at(47,inner,0),at(47,inner,roofZ),at(0,inner,roofZ),end);
    quad(at(0,22,0),at(47,22,0),at(47,22,44),at(0,22,44),147);
-   quad(at(0,inner,44),at(47,inner,44),at(47,0,44),at(0,0,44),metal);
+   quad(at(0,inner,roofZ),at(47,inner,roofZ),at(47,0,roofZ),at(0,0,roofZ),metal);
    quad(at(0,0,44),at(47,0,44),at(47,22,44),at(0,22,44),red);
    for(const [a,b,c] of [[-10,-9,86],[-9,-8,20],[-8,-7,87]])
     quad(at(47.1,a,0),at(47.1,b,0),at(47.1,b,44),at(47.1,a,44),c);
@@ -455,6 +454,33 @@ function twinPlant(rows){
    quad(at(36,22.2,42),at(47,22.2,42),at(47,22.2,44),at(36,22.2,44),31);
    quad(at(36,20,44.1),at(47,20,44.1),at(47,22,44.1),at(36,22,44.1),32);
    quad(at(39,20,44.2),at(44,20,44.2),at(44,22,44.2),at(39,22,44.2),30);
+   // Wrap the visible sprite over the rim until the wing or link hides it.
+   const fin=(x,y,z)=>{
+    const depth=s*(origin-y)+inner,across=Math.abs(x-linkX)-halfWidth;
+    return view(202+across-depth,153+(across+depth)/2-z);
+   };
+   const cap=(x,y,z)=>{
+    if(side<0)return fin(x,y,z);
+    y+=s*(41-reach);
+    return view(160+x-y,160+(x+y)/2-z);
+   };
+   const corner=(x,y,z)=>[linkX+side*s*(halfWidth+x),origin+s*(inner-y),z];
+   quad(corner(0,0,linkZ),corner(0,12,linkZ),corner(0,12,roofZ),corner(0,0,roofZ),cap);
+   for(let row=0;row<3;row++){
+    const x=12-4*row,y=4*row;
+    quad(corner(0,y,roofZ),corner(x,y,roofZ),corner(x,y+4,roofZ),corner(0,y+4,roofZ),cap);
+    for(const alongX of [false,true]){
+     const a=z=>corner(x,y+4,z),b=z=>alongX?corner(x-4,y+4,z):corner(x,y,z);
+     const light=alongX?(s>0?.86:1):(s*side>0?.83:.97);
+     quad(a(0),b(0),b(4),a(4),147,light);
+     let seam=roofZ;
+     if(side>0&&alongX===(s<0)){
+      seam=alongX?linkZ-x:roofZ-y-4;
+      quad(a(seam),b(seam+4),b(roofZ),a(roofZ),cap,light);
+     }
+     quad(a(4),b(4),b(Math.min(roofZ,seam+4)),a(seam),fin,light);
+    }
+   }
   }
   // Invert the classic projection at the foot of the curved facade. Each knot
   // gives the composite column and the bottom and top edges of the glazing.
@@ -493,29 +519,16 @@ function twinPlant(rows){
    }
    quad(pt(0,0,47),ring(i,.75,47),ring(i+1,.75,47),pt(0,0,47),244);
   }
-  // Six touching square posts form a single stepped crown, three abreast.
-  const fin=(x,y,z)=>view(209-s*(x-y+origin),135.5-s*(x+y-origin)/2-z);
-  for(let row=0;row<3;row++)for(let i=0;i<3-row;i++){
-   const x=-s*(18+4*i),y=origin-s*(finWall+2+4*(2-i-row));
-   frustum(x,y,2,0,x,y,2,6,147);
-   frustum(x,y,2,6,x,y,2,45.75,fin,fin);
-  }
  }
  const lo=-8-reach,hi=-8+reach;
  for(const sign of [-1,1]){
-  const x=16*sign;
-  quad([x,lo,0],[x,hi,0],[x,hi,42],[x,lo,42],147);
-  quad([0,lo,42],[0,hi,42],[x,hi,42],[x,lo,42],(a,b)=>view(370+a-32*(b+8)/reach,114+a/2+16*(b+8)/reach),.85);
-  for(const dx of [6,14]){
-   const a=dx*sign,b=a+sign*1.5;
-   quad([a,lo+17,42.2],[a,hi-17,42.2],[b,hi-17,42.2],[b,lo+17,42.2],22);
+  const x=linkX+halfWidth*sign;
+  quad([x,lo,0],[x,hi,0],[x,hi,linkZ],[x,lo,linkZ],147);
+  quad([0,lo,linkZ],[0,hi,linkZ],[x,hi,linkZ],[x,lo,linkZ],(a,b)=>view(370+a-32*(b+8)/reach,114+a/2+16*(b+8)/reach),.85);
+  for(const dx of [6,11]){
+   const a=linkX+dx*sign,b=a+sign*1.5;
+   quad([a,lo+farEdge,42.2],[a,hi-nearEdge,42.2],[b,hi-nearEdge,42.2],[b,lo+farEdge,42.2],22);
   }
-  // The cyan inset wraps over the edge of the link, not the whole side wall.
-  const inset=(a,b,z)=>view(168+sign*(a-b-8),156+sign*(a+b+8)/2-z);
-  const corner=(a,b,z)=>[sign*a,sign*(b+8)-8,z];
-  const edge=corner(16.1,16.1,42.4),far=corner(16.1,3.1,42.4);
-  quad(corner(12.4,12.4,42.4),edge,far,corner(12.4,-.6,42.4),inset);
-  quad(edge,far,corner(16.1,3.1,31),edge,inset);
  }
  for(let i=0;i<16;i++){
   const pipe=(j,y)=>[5*Math.cos(j*Math.PI/8),y,47+5*Math.sin(j*Math.PI/8)];

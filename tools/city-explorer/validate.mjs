@@ -60,10 +60,12 @@ if(!plant||[...modules.values()].filter(i=>i===plant).length!==60)throw Error('i
 for(const sign of [-1,1]){
  const y=456+sign*41;
  const picks=[[2608,y,63],[2618.5,y,86],[2608,y+sign*32,72],[2608,456,68]];
- for(const i of [0,1,2]){
-  const x=2608-sign*(18+4*i),row=456+sign*(8+4*i);
-  picks.push([x,456+sign*18.01,60],[x,456+sign*17.99,61.75],
-             [2608-sign*15.99,row,58],[2608-sign*16.01,row,61.75]);
+ for(const side of [-1,1])for(const i of [0,1,2]){
+  const x=2609+side*(15+4*i),row=458+sign*(12+4*i);
+  picks.push([x,458+sign*22.01,60],[x,458+sign*21.99,60],
+             [2609+side*12.99,row,58],[2609+side*13.01,row,60],[x,row,60]);
+  // The next step out must see the street below the plant's base at z=16.
+  if(detailHeight(x,row-sign*4)>=16)throw Error('plant fin extends past step '+[x,row]);
  }
  for(const [px,py,expected] of picks)if(Math.abs(detailHeight(px,py)-expected)>.01)throw Error('plant pick '+[px,py,detailHeight(px,py),expected]);
 }
