@@ -1328,13 +1328,14 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 		state.agent_equipment_layouts[id] = a;
 	}
 
-	// Initial aliens
+	// Initial aliens, inclusive {min, max}. UFO2P FUN_00015400 (file 0x77AA4, tail at VA 0x1589D):
+	// brainsuckers random(d/2+1)+1 and anthropods random(d/2+2)+1, with inclusive random(n).
 	for (int difficulty = 0; difficulty < 5; difficulty++)
 	{
 		state.initial_aliens[difficulty].emplace_back(
 		    StateRef<AgentType>(&state, "AGENTTYPE_BRAINSUCKER"), Vec2<int>{1, difficulty / 2 + 2});
 		state.initial_aliens[difficulty].emplace_back(
-		    StateRef<AgentType>(&state, "AGENTTYPE_ANTHROPOD"), Vec2<int>{1, difficulty / 2 + 2});
+		    StateRef<AgentType>(&state, "AGENTTYPE_ANTHROPOD"), Vec2<int>{1, difficulty / 2 + 3});
 	}
 }
 

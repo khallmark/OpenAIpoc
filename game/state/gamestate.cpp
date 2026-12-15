@@ -817,11 +817,11 @@ void GameState::startGame()
 			buildingIt++;
 		}
 		counter++;
-	} while ((*buildingIt)->owner->current_relations[player] < 0 || counter >= giveUpCount);
+	} while ((*buildingIt)->owner->current_relations[player] < 0 && counter < giveUpCount);
 
 	for (auto &l : initial_aliens.at(difficulty))
 	{
-		(*buildingIt)->current_crew[l.first] = randBoundsExclusive(rng, l.second.x, l.second.y);
+		(*buildingIt)->current_crew[l.first] = randBoundsInclusive(rng, l.second.x, l.second.y);
 	}
 	(*buildingIt)->initialInfiltration = true;
 
@@ -830,10 +830,8 @@ void GameState::startGame()
 	updateEndOfWeek(true);
 
 	newGame = true;
-	nextInvasion =
-	    gameTime.getTicks() +
-	    vanillaInvasionDelayTicks(randBoundsInclusive(rng, 0, INVASION_DELAY_MINUTE_MAX),
-	                              randBoundsInclusive(rng, 0, INVASION_DELAY_SECOND_MAX));
+	nextInvasion = gameTime.getTicks() + vanillaInitialInvasionDelayTicks(randBoundsInclusive(
+	                                         rng, 0, INITIAL_INVASION_DELAY_SECOND_MAX));
 }
 
 // Fills out initial player property

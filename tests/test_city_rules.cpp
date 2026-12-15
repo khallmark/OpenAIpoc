@@ -3342,6 +3342,47 @@ static bool test_alien_movement_ufo2p_rules()
 	return true;
 }
 
+// UFO2P new game: FUN_00015400 seeds 1..d/2+2 brainsuckers and 1..d/2+3 anthropods (inclusive), and
+// FUN_0006cdd0 sets the first incursion 10 h plus up to 7200 s after the start.
+static bool test_new_game_seed_and_first_incursion()
+{
+	const auto common = config().getString("common");
+	const auto gamestate = config().getString("gamestate");
+	int maxSuckers = 0;
+	int maxAnthropods = 0;
+	for (int run = 0; run < 30; run++)
+	{
+		auto state = mksp<GameState>();
+		TEST_REQUIRE(state->loadGame(common), "load common {0}", run);
+		state->ufo_incursions.clear();
+		state->ufo_mission_preference.clear();
+		state->vehicleParkSpawnTable.clear();
+		state->fireHazardPowerTable.clear();
+		TEST_REQUIRE(state->loadGame(gamestate), "load gamestate {0}", run);
+		state->rng.seed(1738 + run);
+		state->startGame();
+		TEST_REQUIRE(state->difficulty == 0, "difficulty {0}", state->difficulty);
+		for (auto &b : state->buildings)
+		{
+			if (!b.second->initialInfiltration)
+			{
+				continue;
+			}
+			maxSuckers = std::max(maxSuckers,
+			                      b.second->current_crew[{state.get(), "AGENTTYPE_BRAINSUCKER"}]);
+			maxAnthropods = std::max(maxAnthropods,
+			                         b.second->current_crew[{state.get(), "AGENTTYPE_ANTHROPOD"}]);
+		}
+		const auto delay = state->nextInvasion - state->gameTime.getTicks();
+		TEST_REQUIRE(delay >= 10 * TICKS_PER_HOUR && delay <= 12 * TICKS_PER_HOUR,
+		             "first incursion {0} hours after start", delay / TICKS_PER_HOUR);
+	}
+	TEST_REQUIRE(maxSuckers == 2, "difficulty 0 brainsuckers peaked at {0}, want 2", maxSuckers);
+	TEST_REQUIRE(maxAnthropods == 3, "difficulty 0 anthropods peaked at {0}, want 3",
+	             maxAnthropods);
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -3372,6 +3413,7 @@ int main(int argc, char **argv)
 	    {"detection_ufo2p_rules", test_detection_ufo2p_rules},
 	    {"alien_growth_ufo2p_rules", test_alien_growth_ufo2p_rules},
 	    {"alien_movement_ufo2p_rules", test_alien_movement_ufo2p_rules},
+	    {"new_game_seed_and_first_incursion", test_new_game_seed_and_first_incursion},
 	    {"org_park_funds", test_org_park_funds},
 	    {"org_park_sell_surplus", test_org_park_sell_surplus},
 	    {"purchase_deduct", test_purchase_deduct},
