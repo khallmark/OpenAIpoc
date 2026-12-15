@@ -12,6 +12,7 @@
 #include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/shared/organisation.h"
 #include <algorithm>
+#include <array>
 #include <vector>
 
 // Uncomment to make cargo system output warnings
@@ -159,6 +160,40 @@ void Building::updateDetection(GameState &state, unsigned int ticks)
 		detect(state);
 	}
 }
+
+bool Building::canFerryTo(const Building &target, const VehicleType &type) const
+{
+	if (target.city != city || !city->hasVehicleAccess(*this, type) ||
+	    !city->hasVehicleAccess(target, type))
+		return false;
+	if (!type.isGround() || this == &target)
+		return true;
+	const GroundVehicleTileHelper helper{*city->map, type.type};
+	const auto &route =
+	    city.getSp()->findShortestPath(carEntranceLocation, target.carEntranceLocation, helper);
+	return !route.empty() && route.back() == target.carEntranceLocation;
+}
+
+StateRef<VehicleType> Building::taxiFor(GameState &state, const Agent &passenger)
+{
+	if (passenger.missions.empty() ||
+	    passenger.missions.front().type != AgentMission::MissionType::AwaitPickup)
+		return nullptr;
+	const auto &target = passenger.missions.front().targetBuilding;
+	if (!target || target.get() == this || target->city != city || passenger.isDead())
+		return nullptr;
+	// UFO2P 0xDCE28: commander rank selects an Airtaxi (+0x22 maps to TACP rank +0x2F).
+	// Also allow air service when road access has been lost.
+	StateRef<VehicleType> road{&state, "VEHICLETYPE_AUTOTAXI"};
+	if (passenger.rank != Rank::Commander && road && road->provideFreightAgent &&
+	    canFerryTo(*target, *road))
+		return road;
+	StateRef<VehicleType> air{&state, "VEHICLETYPE_AIRTAXI"};
+	if (air && air->provideFreightAgent && canFerryTo(*target, *air))
+		return air;
+	return nullptr;
+}
+
 void Building::updateCargo(GameState &state)
 {
 	// Every step below only acts on cargo or on an agent waiting for a ferry. Most buildings have
@@ -285,25 +320,26 @@ void Building::updateCargo(GameState &state)
 				}
 				// Find a vehicle type that will work for this type of cargo
 				bool needBio = c.type == Cargo::Type::Bio;
-				std::list<StateRef<VehicleType>> ferries;
+				StateRef<VehicleType> ferry;
 				for (auto &t : state.vehicle_types)
 				{
-					if ((t.second->provideFreightBio && needBio) ||
-					    (t.second->provideFreightCargo && !needBio))
-					{
-						ferries.emplace_back(&state, t.first);
-					}
+					if (!(needBio ? t.second->provideFreightBio : t.second->provideFreightCargo) ||
+					    !canFerryTo(*c.destination, *t.second))
+						continue;
+					ferry = {&state, t.first};
+					if (t.second->isGround() == (c.cost == 0))
+						break;
 				}
-				if (ferries.empty())
-				{
-					LogError("There is no ferry type for cargo with bio = {0} in the game!?",
-					         needBio);
-					return;
-				}
-				// Spawn a random vehicle type and provide service
-				auto v = city->placeVehicle(state, pickRandom(state.rng, ferries), ferryCompany);
-				v->enterBuilding(state, thisRef);
+				if (!ferry)
+					continue;
+				auto v = city->placeVehicle(state, ferry, ferryCompany, thisRef);
 				v->provideService(state, true);
+				if (v->cargo.empty())
+				{
+					v->die(state, true);
+					break;
+				}
+				v->setMission(state, VehicleMission::offerService(state, *v));
 				spawnedFerry = true;
 #ifdef DEBUG_VERBOSE_CARGO_SYSTEM
 				LogInfo("Spawned cargo ferry {0} owned by {1} at {2}", v->type.id, ferryCompany.id,
@@ -311,19 +347,18 @@ void Building::updateCargo(GameState &state)
 #endif
 				break;
 			}
-			// Ferry for agents
-			for (auto &a : currentAgents)
+			// Board the requesting passenger at the source. OfferService unloads them and
+			// retires a ferry without a home building after delivery.
+			for (auto passenger : currentAgents)
 			{
-				if (a->missions.empty() ||
-				    a->missions.front().type != AgentMission::MissionType::AwaitPickup)
-				{
+				auto taxi = taxiFor(state, *passenger);
+				if (!taxi || taxi->passengers == 0)
 					continue;
-				}
-				// Find org that will ferry for us
 				StateRef<Organisation> ferryCompany;
 				for (auto &o : ferryCompanies)
 				{
-					if (o->isRelatedTo(a->owner) == Organisation::Relation::Hostile)
+					if (o->isRelatedTo(passenger->owner) == Organisation::Relation::Hostile ||
+					    passenger->owner->isRelatedTo(o) == Organisation::Relation::Hostile)
 					{
 						continue;
 					}
@@ -335,24 +370,14 @@ void Building::updateCargo(GameState &state)
 				{
 					continue;
 				}
-				// Find a vehicle type that will work for agents
-				std::list<StateRef<VehicleType>> ferries;
-				for (auto &t : state.vehicle_types)
+				auto v = city->placeVehicle(state, taxi, ferryCompany, thisRef);
+				passenger->enterVehicle(state, {&state, v});
+				if (!v->setMission(state, VehicleMission::offerService(state, *v)))
 				{
-					if (t.second->provideFreightAgent)
-					{
-						ferries.emplace_back(&state, t.first);
-					}
+					passenger->enterBuilding(state, thisRef);
+					v->die(state, true);
+					break;
 				}
-				if (ferries.empty())
-				{
-					LogError("There is no ferry type for agents in the game!?");
-					return;
-				}
-				// Spawn a random vehicle type and provide service
-				auto v = city->placeVehicle(state, pickRandom(state.rng, ferries), ferryCompany);
-				v->enterBuilding(state, thisRef);
-				v->provideService(state, true);
 				spawnedFerry = true;
 #ifdef DEBUG_VERBOSE_CARGO_SYSTEM
 				LogInfo("Spawned passenger ferry {0} owned by {1} at {2}", v->type.id,
@@ -376,7 +401,10 @@ void Building::updateCargo(GameState &state)
 	}
 
 	// Step 03.02: Compile list of carrying capacity required
-	std::map<StateRef<Building>, std::map<StateRef<Organisation>, std::vector<int>>> spaceNeeded;
+	// Bio, cargo, air passengers, road passengers. An incoming Airtaxi cannot reserve
+	// seats for road passengers (or vice versa).
+	using Demand = std::array<int, 4>;
+	std::map<StateRef<Building>, std::map<StateRef<Organisation>, Demand>> spaceNeeded;
 	std::set<StateRef<Building>> inboundFerries;
 	std::set<StateRef<Building>> containsPurchase;
 	for (auto &c : cargo)
@@ -389,7 +417,6 @@ void Building::updateCargo(GameState &state)
 		auto sourceOrg = (!c.originalOwner || c.destination->owner == c.originalOwner)
 		                     ? nullptr
 		                     : c.originalOwner;
-		spaceNeeded[c.destination][sourceOrg].resize(3);
 		if (c.type == Cargo::Type::Bio)
 		{
 #ifdef DEBUG_VERBOSE_CARGO_SYSTEM
@@ -422,9 +449,43 @@ void Building::updateCargo(GameState &state)
 		LogInfo("AGENT: {0} needs to deliver to {1}", thisRef.id,
 		        a->missions.front().targetBuilding.id);
 #endif
-		spaceNeeded[a->missions.front().targetBuilding][a->owner].resize(3);
-		spaceNeeded[a->missions.front().targetBuilding][a->owner][2]++;
+		auto taxi = taxiFor(state, *a);
+		if (taxi)
+			spaceNeeded[a->missions.front().targetBuilding][a->owner][taxi->isGround() ? 3 : 2]++;
 	}
+	auto reservePassengers = [&](Vehicle &v, const StateRef<Organisation> &org, Demand &demand)
+	{
+		auto &needed = demand[v.type->isGround() ? 3 : 2];
+		if (!v.type->provideFreightAgent || !needed || !org || v.ambientTraffic || v.isDead() ||
+		    v.crashed || v.falling || v.sliding || !v.hasEngine() ||
+		    org->isRelatedTo(v.owner) == Organisation::Relation::Hostile ||
+		    v.owner->isRelatedTo(org) == Organisation::Relation::Hostile ||
+		    (v.currentBuilding && !v.currentBuilding->canFerryTo(*this, *v.type)))
+			return false;
+		const int seats = std::min(v.getMaxPassengers() - v.getPassengers(), needed);
+		if (seats <= 0)
+			return false;
+		needed -= seats;
+		return true;
+	};
+	auto reserveCargo = [&](Vehicle &v, const Building &target, Demand &demand)
+	{
+		if ((!v.type->provideFreightCargo || !demand[1]) &&
+		    (!v.type->provideFreightBio || !demand[0]))
+			return false;
+		if (v.ambientTraffic || v.isDead() || v.crashed || v.falling || v.sliding ||
+		    !v.hasEngine() || !canFerryTo(target, *v.type) ||
+		    (v.currentBuilding && !v.currentBuilding->canFerryTo(*this, *v.type)))
+			return false;
+		const int cargoSpace = v.type->provideFreightCargo
+		                           ? std::clamp(v.getMaxCargo() - v.getCargo(), 0, demand[1])
+		                           : 0;
+		const int bioSpace =
+		    v.type->provideFreightBio ? std::clamp(v.getMaxBio() - v.getBio(), 0, demand[0]) : 0;
+		demand[1] -= cargoSpace;
+		demand[0] -= bioSpace;
+		return cargoSpace || bioSpace;
+	};
 
 	// Step 04: Find if carrying capacity is satisfied by incoming ferries
 	if (!spaceNeeded.empty())
@@ -490,27 +551,8 @@ void Building::updateCargo(GameState &state)
 						}
 					}
 					// Check what exactly can it ferry
-					if (v.second->type->provideFreightAgent && e.second[2] > 0)
-					{
-						reserved = true;
-						int maxAmount = std::min(
-						    v.second->getMaxPassengers() - v.second->getPassengers(), e.second[2]);
-						e.second[2] -= maxAmount;
-					}
-					if (v.second->type->provideFreightCargo && e.second[1] > 0)
-					{
-						reserved = true;
-						int maxAmount =
-						    std::min(v.second->getMaxCargo() - v.second->getCargo(), e.second[1]);
-						e.second[1] -= maxAmount;
-					}
-					if (v.second->type->provideFreightBio && e.second[0] > 0)
-					{
-						reserved = true;
-						int maxAmount =
-						    std::min(v.second->getMaxBio() - v.second->getBio(), e.second[0]);
-						e.second[0] -= maxAmount;
-					}
+					reserved |= reservePassengers(*v.second, e.first, e.second);
+					reserved |= reserveCargo(*v.second, *bld.first, e.second);
 					if (reserved)
 					{
 						inboundFerries.insert(bld.first);
@@ -523,7 +565,7 @@ void Building::updateCargo(GameState &state)
 					std::set<StateRef<Organisation>> orgsToRemove;
 					for (auto &e : bld.second)
 					{
-						if (e.second[0] == 0 && e.second[1] == 0 && e.second[2] == 0)
+						if (e.second == Demand{})
 						{
 							orgsToRemove.insert(e.first);
 						}
@@ -555,6 +597,9 @@ void Building::updateCargo(GameState &state)
 	// Step 05: Order new ferries for remaining capacity
 	if (!spaceNeeded.empty())
 	{
+		// Keep Airtrans available for bio and purchases. Use it for ordinary freight
+		// when no road van can reach the pickup and delivery.
+		std::list<StateRef<Vehicle>> available;
 		for (auto &v : state.vehicles)
 		{
 			// Check if in this city
@@ -573,6 +618,14 @@ void Building::updateCargo(GameState &state)
 			{
 				continue;
 			}
+			if (v.second->type->provideFreightCargo &&
+			    v.second->type->isGround() == containsPurchase.empty())
+				available.emplace_front(&state, v.first);
+			else
+				available.emplace_back(&state, v.first);
+		}
+		for (auto &v : available)
+		{
 			// Check which target building can reserve this transport
 			for (auto &bld : spaceNeeded)
 			{
@@ -594,8 +647,7 @@ void Building::updateCargo(GameState &state)
 					}
 				}
 				if (checkRelationship && checkBuildingRelationship &&
-				    v.second->owner->isRelatedTo(bld.first->owner) ==
-				        Organisation::Relation::Hostile)
+				    v->owner->isRelatedTo(bld.first->owner) == Organisation::Relation::Hostile)
 				{
 					continue;
 				}
@@ -605,51 +657,25 @@ void Building::updateCargo(GameState &state)
 					// Check it agrees to ferry for this org
 					if (checkRelationship)
 					{
-						if (e.first && v.second->owner->isRelatedTo(e.first) ==
-						                   Organisation::Relation::Hostile)
+						if (e.first &&
+						    v->owner->isRelatedTo(e.first) == Organisation::Relation::Hostile)
 						{
 							continue;
 						}
 					}
-// Check what exactly can it ferry
-#ifdef DEBUG_VERBOSE_CARGO_SYSTEM
-					bool DEBUG_PASS = v.second->type->provideFreightAgent && e.second[2] > 0;
-					bool DEBUG_CARGO = (v.second->type->provideFreightCargo && e.second[1] > 0) ||
-					                   (v.second->type->provideFreightBio && e.second[0] > 0);
-#endif
-					if (v.second->type->provideFreightAgent && e.second[2] > 0)
-					{
-						reserved = true;
-						int maxAmount = std::min(
-						    v.second->getMaxPassengers() - v.second->getPassengers(), e.second[2]);
-						e.second[2] -= maxAmount;
-					}
-					if (v.second->type->provideFreightCargo && e.second[1] > 0)
-					{
-						reserved = true;
-						int maxAmount =
-						    std::min(v.second->getMaxCargo() - v.second->getCargo(), e.second[1]);
-						e.second[1] -= maxAmount;
-					}
-					if (v.second->type->provideFreightBio && e.second[0] > 0)
-					{
-						reserved = true;
-						int maxAmount =
-						    std::min(v.second->getMaxBio() - v.second->getBio(), e.second[0]);
-						e.second[0] -= maxAmount;
-					}
+					const bool passengers = reservePassengers(*v, e.first, e.second);
+					const bool freight = reserveCargo(*v, *bld.first, e.second);
+					reserved = passengers || freight;
 					// Order if we need it
 					if (reserved)
 					{
 #ifdef DEBUG_VERBOSE_CARGO_SYSTEM
 						LogInfo(
 						    "Ordered ferry {0} name {1} in {2} type {3} owned by {4} bound for {5}",
-						    DEBUG_CARGO && DEBUG_PASS ? "CA" : (DEBUG_CARGO ? "C" : "A"), v.first,
-						    !v.second->currentBuilding ? "" : v.second->currentBuilding.id,
-						    v.second->type.id, v.second->owner.id, bld.first.id);
+						    freight && passengers ? "CA" : (freight ? "C" : "A"), v.id,
+						    v->currentBuilding.id, v->type.id, v->owner.id, bld.first.id);
 #endif
-						v.second->setMission(
-						    state, VehicleMission::offerService(state, *v.second, thisRef));
+						v->setMission(state, VehicleMission::offerService(state, *v, thisRef));
 						inboundFerries.insert(bld.first);
 						break;
 					}
@@ -660,7 +686,7 @@ void Building::updateCargo(GameState &state)
 					std::set<StateRef<Organisation>> orgsToRemove;
 					for (auto &e : bld.second)
 					{
-						if (e.second[0] == 0 && e.second[1] == 0 && e.second[2] == 0)
+						if (e.second == Demand{})
 						{
 							orgsToRemove.insert(e.first);
 						}
@@ -732,7 +758,7 @@ void Building::updateCargo(GameState &state)
 		{
 			for (auto &e : bld.second)
 			{
-				if (e.second[2] > 0)
+				if (e.second[2] > 0 || e.second[3] > 0)
 				{
 					// First try those with matching home
 					for (auto v : currentVehicles)

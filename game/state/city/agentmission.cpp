@@ -345,7 +345,7 @@ bool AgentMission::isFinished(GameState &state, Agent &a, bool callUpdateIfFinis
 	return false;
 }
 
-bool AgentMission::isFinishedInternal(GameState &, Agent &a)
+bool AgentMission::isFinishedInternal(GameState &state, Agent &a)
 {
 	if (cancelled)
 	{
@@ -353,8 +353,11 @@ bool AgentMission::isFinishedInternal(GameState &, Agent &a)
 	}
 	switch (this->type)
 	{
-		case MissionType::GotoBuilding:
 		case MissionType::AwaitPickup:
+			// A civilian can abandon an unserved trip without cancelling a player transfer.
+			return targetBuilding == a.currentBuilding ||
+			       (timeToSnooze == 0 && a.currentBuilding && a.owner == state.getCivilian());
+		case MissionType::GotoBuilding:
 		case MissionType::InvestigateBuilding:
 			return this->targetBuilding == a.currentBuilding;
 		case MissionType::Snooze:

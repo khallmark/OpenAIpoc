@@ -2,6 +2,7 @@
 #include "framework/configfile.h"
 #include "framework/framework.h"
 #include "framework/sound.h"
+#include "game/state/city/agentmission.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
 #include "game/state/city/scenery.h"
@@ -13,6 +14,7 @@
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/rules/doodadtype.h"
+#include "game/state/shared/agent.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
@@ -619,6 +621,77 @@ bool City::hasVehicleAccess(const Building &building, const VehicleType &type) c
 	return false;
 }
 
+// The original people update requests taxis, but we don't have its trip schedule.
+// Use the hourly traffic table as a ceiling on concurrent civilian journeys. Reuse
+// residents at their last stop rather than adding a permanent agent for every trip.
+static void requestCivilianTrip(GameState &state, City &city, int limit)
+{
+	auto civilians = state.getCivilian();
+	if (!civilians || civilians->guard_types_human.empty())
+		return;
+	StateRef<Organisation> company{&state, "ORG_TRANSTELLAR"};
+	if (!company || !company->providesTransportationServices ||
+	    company->isRelatedTo(civilians) == Organisation::Relation::Hostile ||
+	    civilians->isRelatedTo(company) == Organisation::Relation::Hostile)
+		return;
+	auto canStop = [&](const StateRef<Building> &b)
+	{
+		return b && b->owner && b->owner != state.getPlayer() && b->owner != state.getAliens() &&
+		       b->currentWorkforce > 0 && city.map->tileIsValid(b->crewQuarters) &&
+		       city.map->getTile(b->crewQuarters)->presentScenery;
+	};
+	std::vector<sp<Agent>> idle;
+	int active = 0;
+	for (auto &[id, agent] : state.agents)
+	{
+		if (agent->city.id != city.id || agent->isDead())
+			continue;
+		if (agent->owner != civilians)
+		{
+			// Give outstanding player requests first access to the fleet.
+			if (agent->owner == state.getPlayer() && agent->currentBuilding &&
+			    !agent->missions.empty() &&
+			    agent->missions.front().type == AgentMission::MissionType::AwaitPickup)
+				return;
+			continue;
+		}
+		if (!agent->homeBuilding)
+			continue;
+		if (agent->missions.empty() && canStop(agent->currentBuilding))
+			idle.push_back(agent);
+		else
+			active++;
+	}
+	if (active >= limit)
+		return;
+	std::vector<StateRef<Building>> stops;
+	for (auto &b : city.buildings)
+	{
+		if (canStop(b))
+			stops.push_back(b);
+	}
+	if (stops.size() < 2)
+		return;
+	sp<Agent> rider = idle.empty() ? nullptr : pickRandom(state.rng, idle);
+	auto source = rider ? rider->currentBuilding : pickRandom(state.rng, stops);
+	auto target = pickRandom(state.rng, stops);
+	if (target == source)
+		return;
+	if (!rider)
+	{
+		rider =
+		    state.agent_generator
+		        .createAgent(state, civilians, pickRandom(state.rng, civilians->guard_types_human))
+		        .getSp();
+		rider->city = source->city;
+		rider->homeBuilding = source;
+		rider->enterBuilding(state, source);
+	}
+	rider->setMission(state, AgentMission::awaitPickup(state, *rider, target));
+	if (!source->taxiFor(state, *rider))
+		rider->missions.clear();
+}
+
 int City::dispatchAmbientTraffic(GameState &state)
 {
 	// UFO2P FUN_00034860, run by FUN_0006d384 in the human city when its countdown runs out.
@@ -744,6 +817,8 @@ int City::dispatchAmbientTraffic(GameState &state)
 		        dest.id);
 		sent++;
 	}
+	if (!aliensAbout && id == "CITYMAP_HUMAN")
+		requestCivilianTrip(state, *this, b);
 	LogInfo("Traffic batch at {0}:00: {1} wanted, room for {2}, sent {3} ({4} with no source, "
 	        "{5} with nowhere to go)",
 	        state.gameTime.getHours(), wanted, room, sent, noSource, nowhereToGo);

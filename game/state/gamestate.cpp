@@ -686,6 +686,37 @@ void GameState::validateAgentEquipment()
 	}
 }
 
+// UFO2P.EXE 0x11BBB0 requests three hovercars; 0xAD519 retries pending dispatches hourly.
+// Use the saved city patrol missions as the roster, including takeoff and pursuit sub-missions.
+static void dispatchPoliceHovercars(GameState &state)
+{
+	if (state.current_city.id != "CITYMAP_HUMAN")
+		return;
+	int vacancies = 3;
+	std::vector<sp<Vehicle>> reserve;
+	for (auto &[id, v] : state.vehicles)
+	{
+		if (v->city != state.current_city || v->owner.id != "ORG_MEGAPOL" ||
+		    v->type.id != "VEHICLETYPE_POLICE_HOVERCAR" || v->isDead() || v->crashed ||
+		    v->falling || v->ambientTraffic)
+			continue;
+		if (std::any_of(v->missions.begin(), v->missions.end(), [](const VehicleMission &m)
+		                { return m.type == VehicleMission::MissionType::Patrol && !m.patrolHome; }))
+			vacancies--;
+		else if (v->missions.empty() && v->currentBuilding && v->homeBuilding &&
+		         v->currentBuilding->owner == v->owner &&
+		         v->city->hasVehicleAccess(*v->currentBuilding, *v->type))
+			reserve.push_back(v);
+	}
+	for (auto &v : reserve)
+	{
+		if (vacancies <= 0)
+			break;
+		if (v->setMission(state, VehicleMission::patrol(state, *v)))
+			vacancies--;
+	}
+}
+
 void GameState::fillOrgStartingProperty()
 {
 	for (auto &o : this->organisations)
@@ -701,6 +732,7 @@ void GameState::fillOrgStartingProperty()
 			    m.pattern.minIntervalRepeat / 2;
 		}
 	}
+	dispatchPoliceHovercars(*this);
 }
 
 void GameState::startGame()
@@ -1742,6 +1774,7 @@ void GameState::updateEndOfFiveMinutes()
 
 void GameState::updateEndOfHour()
 {
+	dispatchPoliceHovercars(*this);
 	for (auto &a : this->agents)
 	{
 		a.second->updateHourly(*this);

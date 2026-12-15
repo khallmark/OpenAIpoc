@@ -1754,7 +1754,8 @@ void Vehicle::provideServiceCargo(GameState &state, bool bio, bool otherOrg)
 			}
 		}
 		// Won't ferry different kind of cargo
-		if ((c.type == Cargo::Type::Bio) != bio)
+		if ((c.type == Cargo::Type::Bio) != bio ||
+		    (otherOrg && !currentBuilding->canFerryTo(*c.destination, *type)))
 		{
 			continue;
 		}
@@ -1812,8 +1813,10 @@ void Vehicle::provideServicePassengers(GameState &state, bool otherOrg)
 			{
 				continue;
 			}
-			// Won't ferry because dislikes
-			if (otherOrg && owner->isRelatedTo(a->owner) == Organisation::Relation::Hostile)
+			// Recheck the pickup when the taxi arrives: relations or access may have changed.
+			if (otherOrg && (owner->isRelatedTo(a->owner) == Organisation::Relation::Hostile ||
+			                 a->owner->isRelatedTo(owner) == Organisation::Relation::Hostile ||
+			                 currentBuilding->taxiFor(state, *a) != type))
 			{
 				continue;
 			}
@@ -1880,8 +1883,10 @@ StateRef<Building> Vehicle::getServiceDestination(GameState &state)
 		}
 		else
 		{
-			// Only force-ferry non-loot cargoes
-			if (it->count != 0 && !destination && it->originalOwner)
+			// Hired carriers must deliver recovered items too. Player craft carrying
+			// their own loot still wait for orders.
+			if (it->count != 0 && !destination &&
+			    (it->originalOwner || owner->providesTransportationServices))
 			{
 				destination = it->destination;
 			}
@@ -1892,16 +1897,16 @@ StateRef<Building> Vehicle::getServiceDestination(GameState &state)
 	std::list<StateRef<Agent>> agentsToRemove;
 	for (auto a : currentAgents)
 	{
-		// Remove agents if wounded and this is their home base
-		if (a->modified_stats.health < a->current_stats.health &&
-		    a->homeBuilding == currentBuilding)
-		{
-			agentsToRemove.push_back(a);
-		}
-		// Skip agents that are just on this craft without a mission
+		// A wounded passenger who just booked a ride away from home must not be
+		// unloaded at pickup and immediately request another taxi.
 		if (a->missions.empty() ||
 		    a->missions.front().type != AgentMission::MissionType::AwaitPickup)
 		{
+			if (a->modified_stats.health < a->current_stats.health &&
+			    a->homeBuilding == currentBuilding)
+			{
+				agentsToRemove.push_back(a);
+			}
 			continue;
 		}
 		if (a->missions.front().targetBuilding == currentBuilding)

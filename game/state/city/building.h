@@ -29,6 +29,7 @@ class BuildingDef;
 class Agent;
 class Organisation;
 class Vehicle;
+class VehicleType;
 class AgentType;
 class Base;
 class BattleMap;
@@ -104,6 +105,8 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	void decreasePendingInvestigatorCount(GameState &state);
 	bool hasAliens() const;
 	void updateDetection(GameState &state, unsigned int ticks);
+	bool canFerryTo(const Building &target, const VehicleType &type) const;
+	StateRef<VehicleType> taxiFor(GameState &state, const Agent &passenger);
 	void updateCargo(GameState &state);
 	void detect(GameState &state, bool forced = false);
 	void alienGrowth(GameState &state);

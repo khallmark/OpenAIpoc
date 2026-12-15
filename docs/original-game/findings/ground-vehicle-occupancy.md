@@ -124,7 +124,8 @@ SHA-256 `99f8787d5f1cb532e2620af2130bffb2558a869f9d4540d7fcf1b7487833d00f`.
   `0x2FB40` (`4 2 2 2 2 2 4 8 12 8 6 4 10 8 6 4 4 12 12 8 4 4 4 4`), indexed by the word at
   `0xD4D68`. That index is taken to be the hour, an inference.
 - **Cap** (`FUN_00034b14`). The batch is cut to the free slots less a reserve of 45 minus X-COM's
-  vehicles (25 once X-COM has 20). So at most about 35 other vehicles are about at once.
+  vehicles (25 once X-COM has 20). The resulting threshold of about 35 other vehicles limits
+  ambient admissions. It does not cap trips from other sources, such as passenger pickups.
 - **Type** (`FUN_0005d1d8(16)` at `0x348ff`, a roll of 0-16):
 
   | roll | share | vehicle |
@@ -145,9 +146,36 @@ SHA-256 `99f8787d5f1cb532e2620af2130bffb2558a869f9d4540d7fcf1b7487833d00f`.
   the same -100..100 relations as OpenApoc.
 - **Taxis on demand.** `FUN_0003280c`, the people update, calls `FUN_0007a730`. That spawns an
   Autotaxi, or an Airtaxi when the person's `+0x22 == 6`, to carry a person who needs to travel.
-- **Hovercars.** Neither generator sends Phoenix Hovercars or Hoverbikes; those launch as building
-  defenders (`FUN_0005ca04`). Other callers of `FUN_0005d68c` have not been read:
-  `FUN_00015400`, `FUN_00010380`, `FUN_000ab440`, `FUN_000a1f9c` and `FUN_000a238c`.
+  The selector is at file `0xDCE28` in ISO `UFO2P.EXE` and `0xDCD87` in `UFO2P4.EXE`.
+  `traffic_14.stdout.log` shows both directions of the relation check with organisation 9,
+  then a direct allocation at the passenger's building without the ambient batch limiter.
+  **The selector is rank.** In the non-4 ISO pair, `UFO2P.EXE` file `0x10F37E` copies
+  `+0x22` to transfer byte `+0x25`. `TACP.EXE` `0x6F8AD` copies that to `+0x2F`, the
+  promotion switch input at `0x10ECD0` (last promotion at `0x10EE5D–0x10EE88`). The reverse
+  copies are at `TACP.EXE` `0x6FFB0` and `UFO2P.EXE` `0x114940`. Six is Commander. This
+  does not imply a random share of ordinary residents should request an Airtaxi.
+  The movement words at vehicle table `0x189C8C` / `0x18AA8C`, stride `0x7E`, offset `+2`,
+  put types 11–14 (including Construction Vehicle) in the air. The ambient switch therefore
+  has four air and thirteen road outcomes. These are draws, not counts of vehicles on screen.
+- **Freight.** The purchase path in `traffic_06.stdout.log` (`FUN_00090d68`) selects type 14
+  (Airtrans) before calling `FUN_0005d68c` at VA `0x90E5E`. The type load is at ISO `UFO2P.EXE`
+  file `0xF34F7`; the corresponding load and call in `UFO2P4.EXE` start at `0xF376D`.
+  Autotrans has four cargo modules in the extracted loadout. That establishes carrying capacity,
+  not a rule for assigning transfers to road vehicles.
+- **Megapol.** ISO `UFO2P.EXE` / `UFO2P4.EXE` file offsets respectively: new game adds three
+  pending requests per mode (`0x11BBB0` / `0x11C850`). `FUN_00010380` checks stock and a
+  source building, allocates type 10 (`0x72A84` / `0x72894`) or 27 (`0x72B3B` / `0x7294B`)
+  for org 3. Removal adds a request if fewer than five are pending (`0xBA99E` / `0xBA55E`).
+  The hourly call (`0xAD519` / `0xAD209`) processes outstanding requests, not three new ones.
+  Neither ambient nor taxi dispatch sends Phoenix Hovercars or Hoverbikes. Building defence
+  (`FUN_0005ca04`) is separate.
+- **Flight limits of this evidence.** Non-4 `UFO2P.EXE` sets the hovercar role to 6 at
+  `0x72AA0`. The initializer `0xC05C0` sets a 10% withdrawal threshold and mode zero
+  (`0x18F36A` word 0, `0x18F36C` byte 10). The shared allocator initially sets `+0x107`
+  at `0xC0180`; the flyer mover skips that state at `0x9BCF1`. A building launch needs
+  additional state (`0xC254E` checks `+0x100`). Allocation alone proves neither immediate
+  flight nor a patrol duration. In the mode-zero waypoint branch `0x9D750–0x9D7A8`, only
+  type 15 retires directly. No fixed police route or matched original journey time established.
 
 ## OpenApoc
 
@@ -185,8 +213,13 @@ SHA-256 `99f8787d5f1cb532e2620af2130bffb2558a869f9d4540d7fcf1b7487833d00f`.
   human city is current. It uses the batch size, cap, type mix and alien gate above. The
   hand-written per-organisation patterns that sent only cars and bikes are gone from the
   extractor, and `GameState::initState` drops them from older saves. One of them named
-  `VEHICLETYPE_AIRRANS`, a type that does not exist. Megapol's police patrols and Transtellar's
+  `VEHICLETYPE_AIRRANS`, a type that does not exist. Megapol's road patrols and Transtellar's
   space liners remain.
+- **Air patrols are a reconstruction.** `dispatchPoliceHovercars` fills three city patrol
+  positions at startup and each human-city hour using idle Megapol craft with pad access.
+  Saved patrol orders stand in for the original counters. Losses and completed sorties open
+  positions; building defence orders stay separate. OpenApoc's standard patrol visits ten
+  waypoints, then the normal idle behaviour sends the vehicle home. No speed or cap adjustment.
 
 Generated trips are marked `ambientTraffic` in saves and retired silently once their mission
 queue finishes. Vehicles in older saves and permanently purchased fleets retain the default
@@ -209,7 +242,20 @@ Deviations:
 - **Reachable destinations only.** Road trips go only where the cached road route reaches, and air
   trips only between buildings with landing pads. A road car with no route is removed (event 8).
 - **The cap counts this city's map and pending generated trips**, not 80 slots across both cities.
-- **Taxis on demand** (`FUN_0007a730`) are not implemented; OpenApoc agents travel by other means.
+- **Passenger trips.** `Building::updateCargo` services `AwaitPickup` separately from ambient
+  traffic. With `CallExistingFerry` off, a temporary taxi starts at the pickup and retires after
+  delivery. The default fleet option calls an existing taxi instead and allows shared rides.
+  `Building::taxiFor` uses commander rank (`+0x22 == 6`) and also selects
+  air when the road route fails but both pads work (OpenApoc fallback).
+- **Civilian demand is a reconstruction.** The people update shows taxi requests during travel
+  and path failure, but does not establish a commuter schedule. Each human-city traffic interval
+  can request one trip between staffed non-player buildings, even when ambient slots are full.
+  The hourly batch value limits concurrent civilian trips (2–12). Residents travel again from
+  their last stop. New requests pause during alien activity or while a player waits. Unserved
+  civilians abandon the request after the existing three-hour pickup timeout.
+- **Freight dispatch is a reconstruction.** Prefer Autotrans for ordinary transfers and Airtrans
+  for purchases. Both need access at each end. Only Airtrans can carry biological cargo.
+  `tests/test_ambient_traffic_lifecycle.cpp` exercises both fleet and temporary dispatch.
 - **Crossing motion and entrant priority.** OpenApoc holds at tile goals rather than reproducing
   the original speed-2 creep within a crossing trajectory. The original speed/progress/slot
   arbitration between simultaneous entrants (`FUN_00031f1c`) is not reconstructed.
