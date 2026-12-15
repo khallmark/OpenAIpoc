@@ -395,8 +395,14 @@ bool test_civilian_demand()
 		source->updateCargo(state);
 		auto taxi = rider->currentVehicle.getSp();
 		TEST_REQUIRE(taxi && !taxi->ambientTraffic, "civilian did not board a service taxi");
+		// Advance the traffic we just dispatched too. A frozen car can block the taxi's route.
 		for (int i = 0; i < 10 * TICKS_PER_MINUTE && rider->currentVehicle; i += STEP_TICKS)
-			taxi->update(state, STEP_TICKS);
+		{
+			for (auto &[vehicleId, vehicle] : state.vehicles)
+				if (vehicle->city == city && !vehicle->isDead())
+					vehicle->update(state, STEP_TICKS);
+			state.cleanUpDeathNote();
+		}
 		TEST_REQUIRE(rider->currentBuilding == target, "civilian did not reach destination");
 		rider->update(state, STEP_TICKS);
 		const auto population = state.agents.size();
