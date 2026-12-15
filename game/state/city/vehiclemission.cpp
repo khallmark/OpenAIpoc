@@ -2280,8 +2280,12 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 						// We actually want the tile above the pad itself
 						auto aboveDest = dest;
 						aboveDest.z += 1;
-						if (position == aboveDest)
+						// GotoLocation can raise a blocked target, but Land needs this exact tile.
+						if (VehicleTargetHelper::isReachableTarget(v, aboveDest) ==
+						    Reachability::BlockedByScenery)
+						{
 							continue;
+						}
 						Vec3<float> currentPosition = position;
 						Vec3<float> landingPadPosition = aboveDest;
 
