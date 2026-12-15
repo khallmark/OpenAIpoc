@@ -23,6 +23,7 @@
 #include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
+#include "game/state/gamestateintrospect.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/agenttype.h"
 #include "game/state/rules/battle/battlemapparttype.h"
@@ -216,6 +217,10 @@ static bool test_stunned_objective_unit_is_neutralised()
 		// The squad evacuated. Removing enemies for debriefing must not complete the objective.
 		state.eventFromBattle = GameEventType::None;
 		Battle::finishBattle(state);
+		const auto report = introspectGameState(state, "battle");
+		TEST_REQUIRE(report.find(stunned ? "building_disabled=1" : "building_disabled=0") !=
+		                 UString::npos,
+		             "debriefing must report the objective before exit: {0}", report);
 		Battle::exitBattle(state);
 		TEST_REQUIRE(
 		    state.eventFromBattle ==

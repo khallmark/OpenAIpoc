@@ -655,8 +655,8 @@ UString describeBattle(GameState &state)
 			}
 		}
 	}
-	// playerWon is the engine's own verdict (Battle::checkMissionEnd). Inferring a win from
-	// "a debriefing appeared" counted a total squad wipe as a victory.
+	// Battle::exitBattle credits alien raids using buildingDisabled, even after evacuation.
+	// playerWon reports field control independently of the raid objective.
 	// The mission type decides whether leaving is survivable. Withdrawing from a base defence
 	// forfeits the base itself -- every facility goes "unbuilt", the labs and stores go with it,
 	// and the campaign is over shortly after. A driver that cannot tell a base defence from an
@@ -681,7 +681,8 @@ UString describeBattle(GameState &state)
 			missionType = "ufo_recovery";
 			break;
 	}
-	return format("player_won={0} ", battle.playerWon ? 1 : 0) +
+	return format("player_won={0} building_disabled={1} ", battle.playerWon ? 1 : 0,
+	              battle.buildingDisabled ? 1 : 0) +
 	       format("in_battle=1 mode={0} units={1} mine={2} mine_alive={3} mine_retreated={4} "
 	              "foes={5} foes_alive={6} hazards={7} mission_type={8} bases={9}",
 	              battle.mode == Battle::Mode::RealTime ? "rt" : "tb", battle.units.size(), mine,

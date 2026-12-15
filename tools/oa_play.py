@@ -3884,10 +3884,8 @@ def send_squad_searching(d: Driver, step: int) -> tuple[int, int, int] | None:
 def on_screen(d: Driver, which: str) -> list:
     """screen_craft that tolerates the battle ending underneath it.
 
-    Battle::checkMissionEnd tears current_battle down the instant the last hostile dies, so a
-    query already in flight comes back as an error rather than an empty list. That is not a
-    failure worth abandoning a mission for -- it means the mission is over, which is the outcome
-    we wanted.
+    Replacing BattleView with BattleDebriefing drops the screen projection handler. An
+    in-flight screen query may fail even though the battle result is still available.
 
     It cost a battle that had just been won: hostiles down from 10 to 6, mission complete, and the
     run recorded a no-contest because the driver raised instead of shrugging. The engine now
@@ -3905,11 +3903,8 @@ def win_battle(d: Driver, budget_s: float = 1800.0,
                policy: dict | None = None) -> BattleResult:
     """Fight a tactical mission, and leave the numbers behind on `d.last_battle`.
 
-    _fight_battle has six return points. Rather than thread bookkeeping through all of them, this
-    wrapper stamps the result once. The numbers have to be captured DURING the battle: by the time
-    a debriefing closes, Battle::checkMissionEnd has torn current_battle down, so a caller asking
-    afterwards -- as the adversarial arena was -- gets an empty dict and scores a real battle as
-    though it had no squad.
+    Capture the squad on entry and the verdict before closing the debriefing. Its OK button
+    calls Battle::exitBattle, which clears current_battle.
     """
     require_positive(budget_s, "budget_s")
     if policy is None:
@@ -3925,9 +3920,8 @@ def win_battle(d: Driver, budget_s: float = 1800.0,
                              seconds=round(time.time() - t0, 1))
         raise
     d.last_battle.update(outcome=outcome.value, seconds=round(time.time() - t0, 1))
-    # On a loss the last mid-battle sample predates the squad wipe. A withdrawal
-    # can bring soldiers home, so keep that sample as the survivor count there.
-    if outcome is BattleOutcome.LOST:
+    # An intact raid objective can mean a loss even with survivors at debriefing.
+    if outcome is BattleOutcome.LOST and d.last_battle["mission_type"] != "raid_aliens":
         d.last_battle["survivors_last_seen"] = d.last_battle.get("survivors")
         d.last_battle["survivors"] = 0
     result = BattleResult(
@@ -3951,8 +3945,7 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0,
     Units default to FirePermissionMode::AtWill (battleunit.h:271) and UnitAIDefault makes any
     conscious unit engage a hostile it can see, so winning is a movement problem rather than a
     per-shot targeting one: keep the squad advancing on the enemy and the engine does the
-    shooting. Battle::checkMissionEnd ends the mission by itself once no hostile organisation has
-    a conscious unit left -- so we must NOT abort, which is all the old driver ever did.
+    shooting. Alien building raids also require the building objective to be disabled.
     """
     t0 = time.time()
     d.say("[battle] fighting for a win")
@@ -3966,10 +3959,6 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0,
     search_step = 0
     search_target = None
     search_round = 0
-    # Remembered from the last in-battle sample: the debriefing stage has no battle to query,
-    # current_battle having already been torn down by then.
-    last_player_won = False
-    last_mine_alive = "?"
     started_with = 0
     selected_count = 0
     mission_type = "unknown"
@@ -3989,14 +3978,27 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0,
         if st.stage == "BattlePreStart":
             d.click_id("BUTTON_OK", st); time.sleep(1.0); continue
         if st.stage == "BattleDebriefing":
-            # Ask the engine who won rather than assuming. Battle::checkMissionEnd sets playerWon;
-            # a debriefing appears either way, so treating its arrival as a win counted a total
-            # squad wipe -- every soldier dead -- as "resolved (wins 2)".
-            outcome = BattleOutcome.RESOLVED if last_player_won else BattleOutcome.LOST
+            final = battle_gs(d, "battle")
+            mission_type = final.get("mission_type", mission_type)
+            d.last_battle["mission_type"] = mission_type
+            if mission_type == "raid_aliens":
+                # finishBattle finalizes this before removing enemies. Field control alone
+                # cannot unlock the building, and evacuation can still complete the raid.
+                verdict = final.get("building_disabled")
+                if "mine_alive" in final:
+                    d.last_battle["survivors"] = int(final["mine_alive"])
+            else:
+                verdict = final.get("player_won")
+            if verdict == "1":
+                outcome = BattleOutcome.RESOLVED
+            elif verdict == "0" and not d.last_battle.get("withdrew"):
+                outcome = BattleOutcome.LOST
+            else:
+                outcome = BattleOutcome.RETURNED
             d.shot("battle_" + outcome.value)
             d.click_id("BUTTON_OK", st)
             d.say(f"[battle] debriefing after {time.time()-t0:.0f}s: {outcome}"
-                  f" (survivors {last_mine_alive})")
+                  f" (survivors {d.last_battle['survivors']})")
             return outcome
         if st.stage in ("CityView", "MainMenu", "VideoScreen"):
             d.say(f"[battle] back at {st.stage}")
@@ -4171,8 +4173,6 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0,
         b = d.h.gs("battle")
         foes_alive = b.get("foes_alive")
         mine_alive = b.get("mine_alive")
-        last_player_won = b.get("player_won") == "1"
-        last_mine_alive = mine_alive
         try:
             d.last_battle["survivors"] = int(mine_alive)
         except (TypeError, ValueError):
@@ -4217,12 +4217,6 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0,
             except (HarnessError, OSError):
                 pass
 
-        # A mission the engine already considers won, stuck on a hostile the squad cannot reach,
-        # will otherwise burn the entire time budget: observed at 13 of 15 alive against a single
-        # remaining foe, unchanged for minutes while the campaign clock stood still. Leaving is
-        # not a forfeit here -- Battle::exitBattle force-completes the building's researchUnlock
-        # on playerWon alone (battle.cpp:3511); only the loot is gated on not having retreated
-        # (battle.cpp:2817), and the research is the part the campaign actually needs.
         # NEVER leave a base defence. Not when losing, not when stalled, not when a second base
         # exists -- never.
         #
@@ -4249,16 +4243,14 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0,
             foes_now = int(foes_alive or 0)
         except ValueError:
             alive_now, foes_now = 0, 0
-        # Only bank a mission that is genuinely won bar a hostile the squad cannot reach: the
-        # squad still standing, at most a couple of foes left, and comfortably outnumbering them.
-        # Observed at 13 of 15 alive against a single foe, unchanged for 22 minutes. Leaving is
-        # not a forfeit there -- exitBattle force-completes the building's researchUnlock on
-        # playerWon alone (battle.cpp:3511); only loot is gated on not having retreated
-        # (battle.cpp:2817), and the research is what the campaign actually needs.
-        if may_leave and last_player_won and stalls >= 16 and foes_now and foes_now <= 2 \
-                and alive_now >= foes_now * 3:
-            d.say(f"  [battle] won bar {foes_now} unreachable foe(s) with {alive_now} up; banking it")
+        # A stalled raid must still have its objective confirmed at debriefing.
+        raid = mission_type == "raid_aliens"
+        can_bank = b.get("building_disabled" if raid else "player_won") == "1"
+        if may_leave and can_bank and stalls >= 16 and 0 < foes_now <= 2 and alive_now >= foes_now * 3:
+            d.say(f"  [battle] leaving with {foes_now} unreachable foe(s) and {alive_now} up")
             if leave_battle(d):
+                if raid:
+                    continue
                 return BattleOutcome.RESOLVED
             d.say("  [battle] could not leave; fighting on")
 
@@ -4310,6 +4302,8 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0,
             d.say(f"  [battle] outnumbered {foes_n} to {alive}; withdrawing the survivors")
             if leave_battle(d):
                 d.last_battle.update(withdrew=True)
+                if raid:
+                    continue
                 return BattleOutcome.RETURNED
             d.say("  [battle] could not leave; fighting on")
 
