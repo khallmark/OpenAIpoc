@@ -58,12 +58,12 @@ for(const [x,y] of [[2161,1675],[1361,971]]){
 const plant=modules.get(layout.indexOf(694));
 if(!plant||[...modules.values()].filter(i=>i===plant).length!==60)throw Error('incomplete plant');
 for(const sign of [-1,1]){
- const y=456+sign*41;
- const picks=[[2608,y,63],[2618.5,y,86],[2608,y+sign*32,72],[2608,456,68]];
+ const y=458.1+sign*41;
+ const picks=[[2610,y,63],[2620.5,y,86],[2599.5,y,86],[2608,456+sign*73,72],[2610,458.1,68]];
  for(const side of [-1,1])for(const i of [0,1,2]){
-  const x=2609+side*(15+4*i),row=458+sign*(12+4*i);
-  picks.push([x,458+sign*22.01,60],[x,458+sign*21.99,60],
-             [2609+side*12.99,row,58],[2609+side*13.01,row,60],[x,row,60]);
+  const x=2610+side*(14+4*i),row=458.1+sign*(12+4*i);
+  picks.push([x,458.1+sign*22.11,60],[x,458.1+sign*22.09,60],
+             [2610+side*11.99,row,60],[2610+side*12.01,row,60],[x,row,60]);
   // The next step out must see the street below the plant's base at z=16.
   if(detailHeight(x,row-sign*4)>=16)throw Error('plant fin extends past step '+[x,row]);
  }

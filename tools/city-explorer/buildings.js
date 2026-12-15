@@ -431,7 +431,8 @@ function twinPlant(rows){
  swatch(2,662,c=>c===146||c===147);
  swatch(3,679,c=>c>=23&&c<=27);
  // At roof height the exposed fin's back corner projects to (202,109).
- const linkX=1,halfWidth=13,roofZ=44,linkZ=42,nearEdge=17,farEdge=21;
+ const linkX=2,halfWidth=12,roofZ=44,nearEdge=16.8,farEdge=21;
+ const lo=-8-reach+farEdge,hi=-8+reach-nearEdge;
  for(const s of [1,-1]){
   const origin=s*reach-8,inner=s>0?-nearEdge:-farEdge;
   const pt=(x,y,z)=>[s*x,origin+s*y,z];
@@ -454,31 +455,30 @@ function twinPlant(rows){
    quad(at(36,22.2,42),at(47,22.2,42),at(47,22.2,44),at(36,22.2,44),31);
    quad(at(36,20,44.1),at(47,20,44.1),at(47,22,44.1),at(36,22,44.1),32);
    quad(at(39,20,44.2),at(44,20,44.2),at(44,22,44.2),at(39,22,44.2),30);
-   // Wrap the visible sprite over the rim until the wing or link hides it.
+   // Mirror the unobstructed bank below the rim to avoid projecting wall shadows.
    const fin=(x,y,z)=>{
     const depth=s*(origin-y)+inner,across=Math.abs(x-linkX)-halfWidth;
     return view(202+across-depth,153+(across+depth)/2-z);
    };
    const cap=(x,y,z)=>{
+    x+=side*s*.2;y-=s*.2;
     if(side<0)return fin(x,y,z);
     y+=s*(41-reach);
     return view(160+x-y,160+(x+y)/2-z);
    };
    const corner=(x,y,z)=>[linkX+side*s*(halfWidth+x),origin+s*(inner-y),z];
-   quad(corner(0,0,linkZ),corner(0,12,linkZ),corner(0,12,roofZ),corner(0,0,roofZ),cap);
+   // All three tips project to the same depth in the original view.
+   const depths=[0,3.25,7.875,12];
    for(let row=0;row<3;row++){
-    const x=12-4*row,y=4*row;
-    quad(corner(0,y,roofZ),corner(x,y,roofZ),corner(x,y+4,roofZ),corner(0,y+4,roofZ),cap);
+    const y=depths[row],endY=depths[row+1],x=15.625-endY,nextX=row===2?0:15.625-depths[row+2];
+    quad(corner(0,y,roofZ),corner(x,y,roofZ),corner(x,endY,roofZ),corner(0,endY,roofZ),cap);
     for(const alongX of [false,true]){
-     const a=z=>corner(x,y+4,z),b=z=>alongX?corner(x-4,y+4,z):corner(x,y,z);
+     const a=z=>corner(x,endY,z),b=z=>alongX?corner(nextX,endY,z):corner(x,y,z);
      const light=alongX?(s>0?.86:1):(s*side>0?.83:.97);
-     quad(a(0),b(0),b(4),a(4),147,light);
-     let seam=roofZ;
-     if(side>0&&alongX===(s<0)){
-      seam=alongX?linkZ-x:roofZ-y-4;
-      quad(a(seam),b(seam+4),b(roofZ),a(roofZ),cap,light);
-     }
-     quad(a(4),b(4),b(Math.min(roofZ,seam+4)),a(seam),fin,light);
+     quad(a(0),b(0),b(3),a(3),147,light);
+     const rim=side>0&&s>0&&!alongX,top=rim?roofZ-1:roofZ;
+     quad(a(3),b(3),b(top),a(top),fin,light);
+     if(rim)quad(a(top),b(top),b(roofZ),a(roofZ),cap,light);
     }
    }
   }
@@ -506,33 +506,37 @@ function twinPlant(rows){
   // Flared mouths are elliptical in plan: their projected rims tilt in
   // the sprite despite lying in a horizontal plane.
   const profile=[[44,1.18],[48,1],[55,.87],[62,.87],[68,.97],[70,1],[70,.88],[65,.83],[47,.75]];
+  const stackY=(lo+hi)/2+s*reach;
   for(let i=0;i<32;i++){
-   const ring=(j,r,z)=>pt(11*r*Math.cos(j*Math.PI/16),17*r*Math.sin(j*Math.PI/16),z);
+   const ring=(j,r,z)=>[linkX+s*11*r*Math.cos(j*Math.PI/16),stackY+s*17*r*Math.sin(j*Math.PI/16),z];
    const a=(i+.5)*Math.PI/16;
    const skin=[87,147,244,110,244,87,86,145,85,86,87,244,87,87,146,87][i>>1];
-   const ledge=(j,r)=>pt(11*r*Math.cos(j*Math.PI/16),Math.max(-17,17*r*Math.sin(j*Math.PI/16)),44.08);
+   const ledge=(j,r)=>{
+    const p=ring(j,r,44.08);
+    p[1]=s>0?Math.max(hi,p[1]):Math.min(lo,p[1]);
+    return p;
+   };
    quad(ledge(i,1),ledge(i+1,1),ledge(i+1,1.34),ledge(i,1.34),146,.8);
    for(let j=1;j<profile.length;j++){
     const [z,r]=profile[j-1],[Z,R]=profile[j];
     const color=j===6?195:j===5?145:j===7?87:j===8?244:skin;
     quad(ring(i,r,z),ring(i+1,r,z),ring(i+1,R,Z),ring(i,R,Z),color,1+.12*Math.sin(a));
    }
-   quad(pt(0,0,47),ring(i,.75,47),ring(i+1,.75,47),pt(0,0,47),244);
+   quad([linkX,stackY,47],ring(i,.75,47),ring(i+1,.75,47),[linkX,stackY,47],244);
   }
  }
- const lo=-8-reach,hi=-8+reach;
  for(const sign of [-1,1]){
   const x=linkX+halfWidth*sign;
-  quad([x,lo,0],[x,hi,0],[x,hi,linkZ],[x,lo,linkZ],147);
-  quad([0,lo,linkZ],[0,hi,linkZ],[x,hi,linkZ],[x,lo,linkZ],(a,b)=>view(370+a-32*(b+8)/reach,114+a/2+16*(b+8)/reach),.85);
-  for(const dx of [6,11]){
+  quad([x,lo,0],[x,hi,0],[x,hi,roofZ],[x,lo,roofZ],147);
+  quad([linkX,lo,roofZ],[linkX,hi,roofZ],[x,hi,roofZ],[x,lo,roofZ],(a,b)=>view(370+a-32*(b+8)/reach,114+a/2+16*(b+8)/reach),.85);
+  for(const dx of [6,10]){
    const a=linkX+dx*sign,b=a+sign*1.5;
-   quad([a,lo+farEdge,42.2],[a,hi-nearEdge,42.2],[b,hi-nearEdge,42.2],[b,lo+farEdge,42.2],22);
+   quad([a,lo,44.2],[a,hi,44.2],[b,hi,44.2],[b,lo,44.2],22);
   }
  }
  for(let i=0;i<16;i++){
-  const pipe=(j,y)=>[5*Math.cos(j*Math.PI/8),y,47+5*Math.sin(j*Math.PI/8)];
-  quad(pipe(i,lo+12),pipe(i,hi-12),pipe(i+1,hi-12),pipe(i+1,lo+12),[244,87,86,145,85,86,87,244][i%8]);
+  const pipe=(j,y)=>[linkX+5*Math.cos(j*Math.PI/8),y,47+5*Math.sin(j*Math.PI/8)];
+  quad(pipe(i,lo-5.4),pipe(i,hi+5.4),pipe(i+1,hi+5.4),pipe(i+1,lo-5.4),[244,87,86,145,85,86,87,244][i%8]);
  }
  return shape;
 }

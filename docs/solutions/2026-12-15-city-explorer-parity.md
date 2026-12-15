@@ -14,6 +14,18 @@ rectangle records, triangle attributes, paint indices, height fields, shadow
 ceilings and 1,116 sampled pick rays. This tests model construction, not identical
 final pixels. The public viewer separately resamples and quantizes surface colors.
 
+## Check the twin-stack plant from above
+
+Select **Twin stacks** on Novice, then orbit above the pipe. The four stepped
+corners mirror each other across the pipe and the midpoint between the stacks.
+Switch to **Mesh** to distinguish the darker paint on one cap from a height
+difference. The central link, fin caps and wing roofs share one height.
+
+`plantFinJoints` probes both sides of each joint, the pipe crown and both rims
+without game data. With the CD, `comparePlant` also compares the entrance,
+window, fins and two insets against the original sprite at the classic angle.
+Those five masks check the visible outlines. Symmetry supplies the hidden faces.
+
 ## Historical CITYMAP1 baseline
 
 The first measurements used Linux GLES_3_0 (Mesa llvmpipe) and JS v7 (SwiftShader),

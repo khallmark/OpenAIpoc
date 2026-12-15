@@ -39,12 +39,13 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 	swatch(3, 679, 23, 27);
 	// At roof height the exposed fin's back corner projects to (202, 109).
 	// The opposite banks meet the same two link walls and wing edges.
-	constexpr int linkX = 1, halfWidth = 13, roofZ = 44, linkZ = 42;
-	constexpr int nearEdge = 17, farEdge = 21;
+	constexpr int linkX = 2, halfWidth = 12, roofZ = 44;
+	constexpr double nearEdge = 16.8, farEdge = 21;
+	double lo = -8 - reach + farEdge, hi = -8 + reach - nearEdge;
 	for (int s : {1, -1})
 	{
 		int origin = s * reach - 8;
-		int inner = s > 0 ? -nearEdge : -farEdge;
+		double inner = s > 0 ? -nearEdge : -farEdge;
 		auto pt = [&](double x, double y, double z) { return Point{s * x, origin + s * y, z}; };
 		auto roof = [&](double x, double y, double z)
 		{ return view(127 + s * (x - y + origin), 176.5 + s * (x + y - origin) / 2 - z); };
@@ -79,8 +80,8 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 			m.quad(at(36, 20, 44.1), at(47, 20, 44.1), at(47, 22, 44.1), at(36, 22, 44.1), 32);
 			m.quad(at(39, 20, 44.2), at(44, 20, 44.2), at(44, 22, 44.2), at(39, 22, 44.2), 30);
 
-			// Only the outer stair edges are exposed. Wrap the visible sprite over
-			// the rim until the wing or link hides it, then use the intact fin below.
+			// Mirror the unobstructed bank below the rim so the wing's shadow in
+			// the original sprite doesn't paint diagonal stripes down the steps.
 			auto fin = [&](double x, double y, double z)
 			{
 				double depth = s * (origin - y) + inner, across = std::abs(x - linkX) - halfWidth;
@@ -88,6 +89,9 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 			};
 			auto cap = [&](double x, double y, double z)
 			{
+				// Keep filtered samples inside the cap at its two wall contacts.
+				x += side * s * .2;
+				y -= s * .2;
 				if (side < 0)
 					return fin(x, y, z);
 				y += s * (41 - reach);
@@ -95,27 +99,27 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 			};
 			auto corner = [&](double x, double y, double z)
 			{ return Point{linkX + side * s * (halfWidth + x), origin + s * (inner - y), z}; };
-			m.quad(corner(0, 0, linkZ), corner(0, 12, linkZ), corner(0, 12, roofZ),
-			       corner(0, 0, roofZ), cap);
+			// Fit the two silhouettes together: each outer tip has the same
+			// projected depth (width + depth = 15.625) in the original view.
+			constexpr double depths[] = {0, 3.25, 7.875, 12};
 			for (int row = 0; row < 3; row++)
 			{
-				int x = 12 - 4 * row, y = 4 * row;
-				m.quad(corner(0, y, roofZ), corner(x, y, roofZ), corner(x, y + 4, roofZ),
-				       corner(0, y + 4, roofZ), cap);
+				double y = depths[row], endY = depths[row + 1];
+				double x = 15.625 - endY, nextX = row == 2 ? 0 : 15.625 - depths[row + 2];
+				m.quad(corner(0, y, roofZ), corner(x, y, roofZ), corner(x, endY, roofZ),
+				       corner(0, endY, roofZ), cap);
 				for (bool alongX : {false, true})
 				{
-					auto a = [&](double z) { return corner(x, y + 4, z); };
+					auto a = [&](double z) { return corner(x, endY, z); };
 					auto b = [&](double z)
-					{ return alongX ? corner(x - 4, y + 4, z) : corner(x, y, z); };
+					{ return alongX ? corner(nextX, endY, z) : corner(x, y, z); };
 					double light = alongX ? (s > 0 ? .86 : 1) : (s * side > 0 ? .83 : .97);
-					m.quad(a(0), b(0), b(4), a(4), 147, light);
-					int seam = roofZ;
-					if (side > 0 && alongX == (s < 0))
-					{
-						seam = alongX ? linkZ - x : roofZ - y - 4;
-						m.quad(a(seam), b(seam + 4), b(roofZ), a(roofZ), cap, light);
-					}
-					m.quad(a(4), b(4), b(std::min(roofZ, seam + 4)), a(seam), fin, light);
+					m.quad(a(0), b(0), b(3), a(3), 147, light);
+					bool rim = side > 0 && s > 0 && !alongX;
+					double top = rim ? roofZ - 1 : roofZ;
+					m.quad(a(3), b(3), b(top), a(top), fin, light);
+					if (rim)
+						m.quad(a(top), b(top), b(roofZ), a(roofZ), cap, light);
 				}
 			}
 		}
@@ -154,10 +158,17 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 		double profile[][2] = {{44, 1.18}, {48, 1},   {55, .87}, {62, .87}, {68, .97},
 		                       {70, 1},    {70, .88}, {65, .83}, {47, .75}};
 		int skin[] = {87, 147, 244, 110, 244, 87, 86, 145, 85, 86, 87, 244, 87, 87, 146, 87};
-		auto ring = [&](int j, double r, double z)
-		{ return pt(11 * r * cos(j * pi / 16), 17 * r * sin(j * pi / 16), z); };
+		double stackY = (lo + hi) / 2 + s * reach;
+		auto ring = [&](int j, double r, double z) {
+			return Point{linkX + s * 11 * r * cos(j * pi / 16),
+			             stackY + s * 17 * r * sin(j * pi / 16), z};
+		};
 		auto ledge = [&](int j, double r)
-		{ return pt(11 * r * cos(j * pi / 16), std::max(-17., 17 * r * sin(j * pi / 16)), 44.08); };
+		{
+			auto p = ring(j, r, 44.08);
+			p.y = s > 0 ? std::max(hi, p.y) : std::min(lo, p.y);
+			return p;
+		};
 		for (int i = 0; i < 32; i++)
 		{
 			m.quad(ledge(i, 1), ledge(i + 1, 1), ledge(i + 1, 1.34), ledge(i, 1.34), 146, .8);
@@ -169,31 +180,30 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 				m.quad(ring(i, r, z), ring(i + 1, r, z), ring(i + 1, R, Z), ring(i, R, Z), color,
 				       1 + .12 * sin((i + .5) * pi / 16));
 			}
-			m.quad(pt(0, 0, 47), ring(i, .75, 47), ring(i + 1, .75, 47), pt(0, 0, 47), 244);
+			m.quad({linkX, stackY, 47}, ring(i, .75, 47), ring(i + 1, .75, 47), {linkX, stackY, 47},
+			       244);
 		}
 	}
-	int lo = -8 - reach, hi = -8 + reach;
 	for (int s : {-1, 1})
 	{
 		double x = linkX + halfWidth * s;
-		m.quad({x, lo, 0}, {x, hi, 0}, {x, hi, linkZ}, {x, lo, linkZ}, 147);
+		m.quad({x, lo, 0}, {x, hi, 0}, {x, hi, roofZ}, {x, lo, roofZ}, 147);
 		m.quad(
-		    {0, lo, linkZ}, {0, hi, linkZ}, {x, hi, linkZ}, {x, lo, linkZ},
+		    {linkX, lo, roofZ}, {linkX, hi, roofZ}, {x, hi, roofZ}, {x, lo, roofZ},
 		    [&](double a, double b, double)
 		    { return view(370 + a - 32 * (b + 8) / reach, 114 + a / 2 + 16 * (b + 8) / reach); },
 		    .85);
-		for (int dx : {6, 11})
+		for (int dx : {6, 10})
 		{
 			double a = linkX + dx * s, b = a + s * 1.5;
-			m.quad({a, lo + farEdge, 42.2}, {a, hi - nearEdge, 42.2}, {b, hi - nearEdge, 42.2},
-			       {b, lo + farEdge, 42.2}, 22);
+			m.quad({a, lo, 44.2}, {a, hi, 44.2}, {b, hi, 44.2}, {b, lo, 44.2}, 22);
 		}
 	}
 	int colors[] = {244, 87, 86, 145, 85, 86, 87, 244};
-	auto pipe = [](int i, int y)
-	{ return Point{5 * cos(i * pi / 8), y, 47 + 5 * sin(i * pi / 8)}; };
+	auto pipe = [](int i, double y)
+	{ return Point{linkX + 5 * cos(i * pi / 8), y, 47 + 5 * sin(i * pi / 8)}; };
 	for (int i = 0; i < 16; i++)
-		m.quad(pipe(i, lo + 12), pipe(i, hi - 12), pipe(i + 1, hi - 12), pipe(i + 1, lo + 12),
+		m.quad(pipe(i, lo - 5.4), pipe(i, hi + 5.4), pipe(i + 1, hi + 5.4), pipe(i + 1, lo - 5.4),
 		       colors[i % 8]);
 }
 } // namespace OpenApoc::City3D

@@ -160,19 +160,22 @@ static bool plantFinJoints()
 	mesh.layout[30401] = 673;
 	mesh.layout[50401] = 676;
 	mesh.build();
-	// The central opening spans x=36..62 and y=84..128 at this lot.
+	// Both stack mouths and all four banks mirror around the pipe crown.
+	TEST_REQUIRE(mesh.scene.detailHeight({50, 106.1, 0}, {0, 0, 1}) == 68,
+	             "The pipe crown must bisect the opening");
 	for (int wing : {-1, 1})
 		for (int side : {-1, 1})
 		{
 			auto height = [&](double x, double y)
-			{ return mesh.scene.detailHeight({49 + side * x, 106 + wing * y, 0}, {0, 0, 1}); };
+			{ return mesh.scene.detailHeight({50 + side * x, 106.1 + wing * y, 0}, {0, 0, 1}); };
+			TEST_REQUIRE(height(10.5, 41) == 86, "Stack rims must line up with the pipe");
 			for (int i : {0, 1, 2})
 			{
-				double x = 15 + 4 * i, y = 12 + 4 * i;
-				TEST_REQUIRE(height(x, 22.01) == 60 && height(x, 21.99) == 60,
+				double x = 14 + 4 * i, y = 12 + 4 * i;
+				TEST_REQUIRE(height(x, 22.11) == 60 && height(x, 22.09) == 60,
 				             "Each fin must sit flush with the wing roof");
-				TEST_REQUIRE(height(12.99, y) == 58 && height(13.01, y) == 60,
-				             "Fin must touch the connecting wall");
+				TEST_REQUIRE(height(11.99, y) == 60 && height(12.01, y) == 60,
+				             "Fin must sit flush with the link roof");
 				TEST_REQUIRE(height(x, y) == 60 && height(x, y - 4) == 0,
 				             "Each corner must have a stepped triangular footprint");
 			}
