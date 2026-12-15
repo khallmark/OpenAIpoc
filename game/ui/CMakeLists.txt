@@ -67,6 +67,8 @@ set (GAMEUI_SOURCE_FILES
 
 	tileview/battletileview.cpp
 	tileview/battleview.cpp
+	tileview/cityexplorer.cpp
+	tileview/citymesh.cpp
 	tileview/citytileview.cpp
 	tileview/cityview.cpp
 	tileview/tileview.cpp
@@ -140,6 +142,8 @@ set (GAMEUI_HEADER_FILES
 
 	tileview/battletileview.h
 	tileview/battleview.h
+	tileview/cityexplorer.h
+	tileview/citymesh.h
 	tileview/citytileview.h
 	tileview/cityview.h
 	tileview/tileview.h
