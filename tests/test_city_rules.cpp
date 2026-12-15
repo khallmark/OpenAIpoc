@@ -2180,7 +2180,7 @@ static bool test_militarized_from_org_type()
 
 static bool test_nearby_intact_buildings()
 {
-	// 15-tile / 15-candidate rule used by alienMovement and post-battle retreat.
+	// FUN_0006f5e4: first 15 intact buildings in building order within a +-14 box.
 	const std::vector<Rect<int>> bounds = {
 	    {{0, 0}, {2, 2}},   // center 1,1
 	    {{10, 0}, {12, 2}}, // center 11,1  dist 10
@@ -2192,8 +2192,8 @@ static bool test_nearby_intact_buildings()
 	const auto origin = Vec2<int>{1, 1};
 	const auto ranked = Building::rankNearbyIntact(bounds, intact, origin);
 	TEST_REQUIRE(ranked.size() == 2, "ranked size {0}", ranked.size());
-	TEST_REQUIRE(ranked[0] == 4, "closest intact should be index 4, got {0}", ranked[0]);
-	TEST_REQUIRE(ranked[1] == 1, "second should be index 1, got {0}", ranked[1]);
+	TEST_REQUIRE(ranked[0] == 1, "first in building order should be index 1, got {0}", ranked[0]);
+	TEST_REQUIRE(ranked[1] == 4, "second should be index 4, got {0}", ranked[1]);
 
 	const auto none = Building::rankNearbyIntact(bounds, intact, origin, 3, 15);
 	TEST_REQUIRE(none.empty(), "range 3 should exclude all");
@@ -3266,6 +3266,82 @@ static bool test_alien_growth_ufo2p_rules()
 	return true;
 }
 
+// FUN_0006f7f8 (UFO2P file 0xD1E9C): fewer than 3 movers never spread, and the +20 bonus comes
+// from the source building's owner being taken over (or allied to the aliens).
+static bool test_alien_movement_ufo2p_rules()
+{
+	auto &state = *g_state;
+	auto city = state.cities["CITYMAP_HUMAN"];
+	StateRef<Building> source;
+	for (auto &b : city->buildings)
+	{
+		if (Building::pickNearbyIntact(state, *city, Building::boundsCenter(b->bounds)))
+		{
+			source = b;
+			break;
+		}
+	}
+	TEST_REQUIRE(source, "no building with a neighbour");
+	std::map<UString, std::map<StateRef<AgentType>, int>> savedCrews;
+	for (auto &b : city->buildings)
+	{
+		savedCrews[b.id] = b->current_crew;
+	}
+	std::map<UString, bool> savedKnown;
+	for (auto &base : state.player_bases)
+	{
+		savedKnown[base.first] = base.second->knownToAliens;
+	}
+	std::map<UString, float> savedAlienRelations;
+	for (auto &o : state.organisations)
+	{
+		savedAlienRelations[o.first] = o.second->getRelationTo(state.getAliens());
+		o.second->current_relations[state.getAliens()] = 0;
+	}
+	auto owner = source->owner;
+	const bool savedTakenOver = owner->takenOver;
+	const StateRef<AgentType> anthropod = {&state, "AGENTTYPE_ANTHROPOD"};
+
+	// 4 Anthropods move at most 4 x 63 / 100 = 2 at a time, so they never leave.
+	for (int i = 0; i < 300; i++)
+	{
+		source->current_crew.clear();
+		source->current_crew[anthropod] = 4;
+		source->alienMovement(state);
+		TEST_REQUIRE(source->current_crew[anthropod] == 4, "4 Anthropods spread");
+	}
+
+	// 10 Anthropods: 3..6 movers. A taken-over source owner raises the chance from about 28/101
+	// to about 48/101, whatever the target's owner thinks of the aliens.
+	owner->takenOver = true;
+	int moves = 0;
+	const int trials = 2000;
+	for (int i = 0; i < trials; i++)
+	{
+		source->current_crew.clear();
+		source->current_crew[anthropod] = 10;
+		source->alienMovement(state);
+		moves += source->current_crew[anthropod] < 10 ? 1 : 0;
+	}
+	TEST_REQUIRE(moves > trials * 40 / 100 && moves < trials * 56 / 100,
+	             "taken-over source moved {0}/{1}", moves, trials);
+
+	owner->takenOver = savedTakenOver;
+	for (auto &o : state.organisations)
+	{
+		o.second->current_relations[state.getAliens()] = savedAlienRelations[o.first];
+	}
+	for (auto &b : city->buildings)
+	{
+		b->current_crew = savedCrews[b.id];
+	}
+	for (auto &base : state.player_bases)
+	{
+		base.second->knownToAliens = savedKnown[base.first];
+	}
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -3295,6 +3371,7 @@ int main(int argc, char **argv)
 	    {"ufo_mission_preference_loaded", test_ufo_mission_preference_loaded},
 	    {"detection_ufo2p_rules", test_detection_ufo2p_rules},
 	    {"alien_growth_ufo2p_rules", test_alien_growth_ufo2p_rules},
+	    {"alien_movement_ufo2p_rules", test_alien_movement_ufo2p_rules},
 	    {"org_park_funds", test_org_park_funds},
 	    {"org_park_sell_surplus", test_org_park_sell_surplus},
 	    {"purchase_deduct", test_purchase_deduct},

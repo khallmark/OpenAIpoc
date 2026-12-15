@@ -933,40 +933,31 @@ void Building::alienGrowth(GameState &state)
 
 Vec2<int> Building::boundsCenter(const Rect<int> &bounds) { return (bounds.p0 + bounds.p1) / 2; }
 
-int Building::manhattanCenterToPoint(const Rect<int> &bounds, Vec2<int> origin)
-{
-	const auto center = boundsCenter(bounds);
-	return std::abs(center.x - origin.x) + std::abs(center.y - origin.y);
-}
-
 std::vector<int> Building::rankNearbyIntact(const std::vector<Rect<int>> &bounds,
                                             const std::vector<bool> &intact, Vec2<int> origin,
                                             int maxDistance, int maxCount)
 {
-	std::vector<std::pair<int, int>> scored;
+	// FUN_0006f5e4 (UFO2P file 0xD1C88): the first maxCount intact buildings in building order
+	// whose centre lies strictly inside a +-maxDistance box (|dx| and |dy| < 15), not the nearest.
+	std::vector<int> ranked;
 	const auto n = std::min(bounds.size(), intact.size());
 	for (size_t i = 0; i < n; i++)
 	{
+		if (maxCount >= 0 && static_cast<int>(ranked.size()) >= maxCount)
+		{
+			break;
+		}
 		if (!intact[i])
 		{
 			continue;
 		}
-		const int distance = manhattanCenterToPoint(bounds[i], origin);
-		if (distance > 0 && distance <= maxDistance)
+		const auto center = boundsCenter(bounds[i]);
+		const int dx = std::abs(center.x - origin.x);
+		const int dy = std::abs(center.y - origin.y);
+		if ((dx > 0 || dy > 0) && dx < maxDistance && dy < maxDistance)
 		{
-			scored.emplace_back(distance, static_cast<int>(i));
+			ranked.push_back(static_cast<int>(i));
 		}
-	}
-	std::sort(scored.begin(), scored.end());
-	if (maxCount >= 0 && static_cast<int>(scored.size()) > maxCount)
-	{
-		scored.resize(static_cast<size_t>(maxCount));
-	}
-	std::vector<int> ranked;
-	ranked.reserve(scored.size());
-	for (const auto &entry : scored)
-	{
-		ranked.push_back(entry.second);
 	}
 	return ranked;
 }
@@ -1008,51 +999,42 @@ void Building::alienMovement(GameState &state)
 	{
 		return;
 	}
-	// Run once when crew landed and once every hour after grow
-	auto bld = pickNearbyIntact(state, *city, boundsCenter(bounds));
-	if (!bld)
-	{
-		return;
-	}
-	// For every alien calculate move percent as:
-	//   alien's move chance + random 0..30
-	// Calculate amount of moving aliens
+	// FUN_0006f7f8 (UFO2P file 0xD1E9C), run every hour after growth and after each deposit.
+	// One bonus roll is shared by every species: moving = count x (move% + bonus) / 100.
+	const int bonus = randBoundsInclusive(state.rng, 0, 30);
 	std::map<StateRef<AgentType>, int> moveAmounts;
 	int totalMoveAmount = 0;
 	for (auto &e : current_crew)
 	{
-		if (e.second == 0)
+		if (e.second <= 0)
 		{
 			continue;
 		}
-		int movePercent =
-		    std::min(100, e.first->movementPercent + randBoundsInclusive(state.rng, 0, 30));
-		int moveAmount = e.second * movePercent / 100;
+		int moveAmount = e.second * (e.first->movementPercent + bonus) / 100;
 		if (moveAmount > 0)
 		{
 			moveAmounts[e.first] = moveAmount;
 			totalMoveAmount += moveAmount;
 		}
 	}
-	if (totalMoveAmount == 0)
+	// Fewer than 3 movers never spread.
+	if (totalMoveAmount < 3)
 	{
 		return;
 	}
-	// Chance to move is:
-	//   15 + 3 * amount + 20 (if owner is friendly+ to aliens)
-	int friendlyBonus = 0;
-	switch (bld->owner->isRelatedTo(state.getAliens()))
+	auto bld = pickNearbyIntact(state, *city, boundsCenter(bounds));
+	if (!bld)
 	{
-		case Organisation::Relation::Friendly:
-		case Organisation::Relation::Allied:
-			friendlyBonus = 20;
-			break;
-		default:
-			friendlyBonus = 0;
-			break;
+		return;
 	}
-	bool moving = randBoundsInclusive(state.rng, 0, 100) < 15 + 3 * totalMoveAmount + friendlyBonus;
-	if (!moving)
+	// Chance to move is 15 + 3 x movers, +20 when the owner of the building they are leaving
+	// has been taken over or is allied (relation >= 75) to the aliens.
+	int chance = 15 + 3 * totalMoveAmount;
+	if (owner->takenOver || owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied)
+	{
+		chance += 20;
+	}
+	if (randBoundsInclusive(state.rng, 0, 100) >= chance)
 	{
 		return;
 	}

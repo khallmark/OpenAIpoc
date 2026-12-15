@@ -8,15 +8,11 @@
 using namespace OpenApoc;
 
 // Regression lock for Building::rankNearbyIntact(), the destination-candidate
-// selection used by Building::alienMovement() to pick where alien crew move to.
+// selection used by Building::alienMovement() and post-battle housing.
 //
-// The pre-fix alienMovement() inline loop claimed (in its own comment) to pick
-// "15 intact buildings within range of 15 tiles", but the loop never checked
-// intactness at all, and it stopped at the first 15 buildings satisfying the
-// distance check in city->buildings iteration order rather than the 15
-// *nearest* ones. Both defects are player-visible: aliens could move crew into
-// a building that had already been reduced to rubble, and which building was
-// picked depended on map storage order rather than proximity.
+// UFO2P FUN_0006f5e4 (file 0xD1C88) collects, in building order, the first 15
+// intact buildings whose centre lies strictly inside a +-15 box around the
+// source centre (|dx| < 15 and |dy| < 15). It does not rank by distance.
 
 static bool expectRanked(const std::vector<Rect<int>> &bounds, const std::vector<bool> &intact,
                          Vec2<int> origin, int maxDistance, int maxCount,
@@ -54,35 +50,33 @@ int main(int argc, char **argv)
 		ok &= expectRanked(bounds, intact, origin, 15, 15, {2}, "excludes non-intact neighbour");
 	}
 
-	// Case 2: candidates are returned nearest-first, and truncated to maxCount
-	// even when more candidates exist within range. (Guards the map-order /
-	// first-N-collected bug: the fix must rank by distance before truncating.)
+	// Case 2: candidates keep building order and are truncated to maxCount,
+	// even when a later building is nearer.
 	{
 		std::vector<Rect<int>> bounds = {
-		    Rect<int>{0, 0, 2, 2},   // index 0: origin (distance 0, excluded)
-		    Rect<int>{20, 0, 22, 2}, // index 1: distance 20 (farthest, intact)
-		    Rect<int>{4, 0, 6, 2},   // index 2: distance 4 (nearest, intact)
-		    Rect<int>{12, 0, 14, 2}, // index 3: distance 12 (middle, intact)
+		    Rect<int>{0, 0, 2, 2},   // index 0: origin (excluded)
+		    Rect<int>{20, 0, 22, 2}, // index 1: dx 20 (farthest, intact)
+		    Rect<int>{4, 0, 6, 2},   // index 2: dx 4 (nearest, intact)
+		    Rect<int>{12, 0, 14, 2}, // index 3: dx 12 (middle, intact)
 		};
 		std::vector<bool> intact = {true, true, true, true};
 		Vec2<int> origin = Building::boundsCenter(bounds[0]);
-		// maxDistance wide enough for all three neighbours, but only the 2
-		// nearest should be kept, ordered nearest-first.
-		ok &= expectRanked(bounds, intact, origin, 25, 2, {2, 3},
-		                   "orders nearest-first and truncates to maxCount");
+		ok &= expectRanked(bounds, intact, origin, 25, 2, {1, 2},
+		                   "keeps building order and truncates to maxCount");
 	}
 
-	// Case 3: a building exactly at maxDistance is kept; one tile beyond is
+	// Case 3: the range is a square box, |dx| and |dy| < maxDistance. A
+	// diagonal neighbour 14 tiles away on both axes is kept; 15 on one axis is
 	// dropped.
 	{
 		std::vector<Rect<int>> bounds = {
-		    Rect<int>{0, 0, 2, 2},   // index 0: origin
-		    Rect<int>{15, 0, 17, 2}, // index 1: distance 15 == maxDistance, kept
-		    Rect<int>{17, 0, 19, 2}, // index 2: distance 17 > maxDistance, dropped
+		    Rect<int>{0, 0, 2, 2},     // index 0: origin, centre 1,1
+		    Rect<int>{14, 14, 16, 16}, // index 1: centre 15,15 (dx 14, dy 14), kept
+		    Rect<int>{15, 0, 17, 2},   // index 2: centre 16,1 (dx 15), dropped
 		};
 		std::vector<bool> intact = {true, true, true};
 		Vec2<int> origin = Building::boundsCenter(bounds[0]);
-		ok &= expectRanked(bounds, intact, origin, 15, 15, {1}, "respects maxDistance boundary");
+		ok &= expectRanked(bounds, intact, origin, 15, 15, {1}, "uses a square box range");
 	}
 
 	// Case 4: the origin building itself (distance 0) is never a candidate,
