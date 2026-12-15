@@ -259,15 +259,34 @@ with tempfile.TemporaryDirectory() as tmp:
     check_raises(RuntimeError, strict_process.snapshot_binary,
         "validation must fail closed when its private binary snapshot cannot be made")
 
-with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"OA_BUILD_DIR": "alternate"}):
+with tempfile.TemporaryDirectory() as tmp, patch.dict("os.environ", {"OA_BUILD_DIR": "alternate"}), \
+        patch.object(oa_play.sys, "platform", "linux"):
     repo = Path(tmp).resolve()
     game = oa_play.GameProcess(repo, 17321, repo / "run/game.log", require_binary_snapshot=True)
-    game.binary.parent.mkdir(parents=True)
-    game.binary.write_bytes(b"alternate build")
+    binary = repo / "alternate/bin/OpenApoc"
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"alternate build")
+    binary.chmod(0o755)
+    check_equal(game.binary, binary, "Linux launches the native executable")
     source = oa_play.run_provenance(repo, 17, True, "oa_play")
     check_equal(source["source_binary"], str(game.binary), "receipt identifies the selected build")
-    check_equal(source["source_binary_sha256"], oa_play.file_sha256(game.snapshot_binary()),
+    snapshot = game.snapshot_binary()
+    binary.write_bytes(b"rebuilt")
+    check(snapshot.stat().st_mode & 0o100, "Linux snapshot must be executable")
+    check_equal(source["source_binary_sha256"], oa_play.file_sha256(snapshot),
                 "source hash matches the selected snapshot")
+
+with tempfile.TemporaryDirectory() as tmp, patch.object(oa_play.sys, "platform", "darwin"), \
+        patch.dict("os.environ", {"OA_BUILD_DIR": "alternate"}):
+    repo = Path(tmp).resolve()
+    game = oa_play.GameProcess(repo, 17321, repo / "run/game.log", require_binary_snapshot=True)
+    bundle = repo / "alternate/bin/OpenApoc.app/Contents"
+    (bundle / "MacOS").mkdir(parents=True)
+    (bundle / "MacOS/OpenApoc").write_bytes(b"mac build")
+    (bundle / "Info.plist").write_bytes(b"plist")
+    snapshot = game.snapshot_binary()
+    check_equal(snapshot.read_bytes(), b"mac build", "Mac launches the selected build")
+    check_equal((snapshot.parents[1] / "Info.plist").read_bytes(), b"plist", "Mac copies the bundle")
 
 
 class FakeClock:

@@ -577,8 +577,11 @@ class ProcessRun:
             self.log.close()
         except Exception:
             pass
-        # The per-run copy of the app bundle is ~20 MB and only exists to survive a rebuild.
-        shutil.rmtree(self.out / "OpenApoc.app", ignore_errors=True)
+        # The per-run copy only exists to survive a rebuild.
+        if sys.platform == "darwin":
+            shutil.rmtree(self.out / "OpenApoc.app", ignore_errors=True)
+        else:
+            (self.out / "OpenApoc-run").unlink(missing_ok=True)
 
 
 Launcher = Callable[[dict], object]

@@ -473,7 +473,7 @@ def run_provenance(repo: Path, seed: int, validation: bool, driver: str) -> dict
         ).stdout.strip()
     except Exception:
         head = "unknown"
-    binary = repo / build_dir() / "bin/OpenApoc.app/Contents/MacOS/OpenApoc"
+    binary = game_binary(repo)
     try:
         digest = file_sha256(binary)
     except OSError:
@@ -921,6 +921,11 @@ def build_dir() -> str:
     return os.environ.get("OA_BUILD_DIR", "build")
 
 
+def game_binary(repo: Path) -> Path:
+    root = repo / build_dir() / "bin"
+    return root / ("OpenApoc.app/Contents/MacOS/OpenApoc" if sys.platform == "darwin" else "OpenApoc")
+
+
 @dataclass(frozen=True)
 class ProcessExitResult:
     """Observable process state before and after the runner asked the engine to stop."""
@@ -989,10 +994,10 @@ class GameProcess:
 
     @property
     def binary(self) -> Path:
-        return self.repo / build_dir() / "bin/OpenApoc.app/Contents/MacOS/OpenApoc"
+        return game_binary(self.repo)
 
     def snapshot_binary(self) -> Path:
-        """Copy the app bundle so a rebuild cannot kill a run in flight.
+        """Copy the executable (the whole app bundle on Mac) to isolate a run from rebuilds.
 
         cmake --build replaces the executable in place, and on macOS that terminates any process
         running it. Every "run failure" during a development session had the same signature -
@@ -1003,9 +1008,12 @@ class GameProcess:
         Ordinary interactive runs fall back to the shared binary if the copy fails. Validation
         runs fail closed instead: a run whose executable can change underneath it is not evidence.
         """
-        src = self.repo / build_dir() / "bin/OpenApoc.app"
-        dst = self.log_path.parent / "OpenApoc.app"
         try:
+            if sys.platform != "darwin":
+                self.log_path.parent.mkdir(parents=True, exist_ok=True)
+                return shutil.copy2(self.binary, self.log_path.parent / "OpenApoc-run")
+            src = self.repo / build_dir() / "bin/OpenApoc.app"
+            dst = self.log_path.parent / "OpenApoc.app"
             if dst.exists():
                 shutil.rmtree(dst)
             shutil.copytree(src, dst, symlinks=True)
@@ -1080,7 +1088,8 @@ class GameProcess:
         # does not cost the visible camera an onlooker needs.
         env = dict(os.environ)
         env.setdefault("SDL_VIDEO_SYNC_WINDOW_OPERATIONS", "0")
-        _disable_window_restore()
+        if sys.platform == "darwin":
+            _disable_window_restore()
         self.proc = subprocess.Popen(
             argv, cwd=str(self.repo), stdout=self.logf, stderr=subprocess.STDOUT,
             start_new_session=True, env=env,
