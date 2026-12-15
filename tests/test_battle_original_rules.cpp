@@ -1,0 +1,242 @@
+// Battle rules taken from the original's tactical executable (TACP.EXE v1.0, SHA-1
+// af32ccc371c153c514fb8e3cc80e765de380aef9), each checked on a hand-built battle.
+//
+// - Worn armour loses D' x 3 / A on every hit it stops, not only on hits that get through
+//   (damage routine FUN_0005F860, armour step at file 0xBA2E4..0xBA334; upstream #1741).
+// - An alien building raid does not end while one of its objectives stands, even with every
+//   alien down, and ends once the last one falls (evaluator FUN_00022f90, objective check
+//   FUN_00025310; upstream #1756). Raids on human buildings keep the kill-all rule.
+// - A stunned objective unit counts as neutralised, so the Queenspawn can be taken alive.
+
+#include "framework/configfile.h"
+#include "framework/framework.h"
+#include "game/state/battle/battle.h"
+#include "game/state/battle/battledoor.h"
+#include "game/state/battle/battlemappart.h"
+#include "game/state/battle/battlescanner.h"
+#include "game/state/battle/battleunit.h"
+#include "game/state/gamestate.h"
+#include "game/state/rules/aequipmenttype.h"
+#include "game/state/rules/agenttype.h"
+#include "game/state/rules/battle/battlemapparttype.h"
+#include "game/state/rules/battle/damage.h"
+#include "game/state/shared/aequipment.h"
+#include "game/state/shared/agent.h"
+#include "game/state/shared/organisation.h"
+#include "library/strings_format.h"
+#include "tests/test_helpers.h"
+
+using namespace OpenApoc;
+using namespace OpenApoc::TestHelpers;
+
+static sp<GameState> g_state;
+
+namespace
+{
+
+StateRef<AgentType> findSoldierType(GameState &state)
+{
+	for (auto &t : state.agent_types)
+	{
+		if (t.second && t.second->role == AgentType::Role::Soldier && t.second->playable &&
+		    t.second->equipment_layout && t.second->bodyType)
+		{
+			return {&state, t.first};
+		}
+	}
+	return {};
+}
+
+sp<BattleUnit> makeUnit(GameState &state, const sp<Battle> &battle, StateRef<Organisation> owner,
+                        StateRef<AgentType> agentType)
+{
+	auto agent = state.agent_generator.createAgent(state, owner, agentType);
+	auto unit = mksp<BattleUnit>();
+	unit->id = BattleUnit::generateObjectID(state);
+	unit->agent = agent;
+	unit->owner = owner;
+	battle->units[unit->id] = unit;
+	return unit;
+}
+
+sp<Battle> makeBattle(GameState &state, Battle::MissionType type)
+{
+	auto battle = mksp<Battle>();
+	battle->mode = Battle::Mode::RealTime;
+	battle->mission_type = type;
+	battle->currentActiveOrganisation = state.getPlayer();
+	battle->locationOwner = state.getAliens();
+	battle->participants = {state.getPlayer(), state.getAliens()};
+	state.current_battle = battle;
+	return battle;
+}
+
+sp<BattleMapPart> addObjectivePart(GameState &state, Battle &battle)
+{
+	static int counter = 0;
+	auto type = mksp<BattleMapPartType>();
+	type->missionObjective = true;
+	UString id = format("BATTLEMAPPART_TEST_OBJECTIVE_{}", counter++);
+	state.battleMapTiles[id] = type;
+	auto part = mksp<BattleMapPart>();
+	part->type = {&state, id};
+	battle.map_parts.push_back(part);
+	return part;
+}
+
+} // namespace
+
+static bool test_armour_wears_on_hits_it_stops()
+{
+	auto &state = *g_state;
+	auto soldierType = findSoldierType(state);
+	TEST_REQUIRE((bool)soldierType, "no playable soldier agent type in gamestate");
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	auto unit = makeUnit(state, battle, state.getPlayer(), soldierType);
+
+	sp<AEquipment> armour;
+	for (auto &e : state.agent_equipment)
+	{
+		if (e.second && e.second->type == AEquipmentType::Type::Armor &&
+		    e.second->body_part == BodyPart::Body)
+		{
+			armour = unit->agent->addEquipmentByType(state, {&state, e.first}, true);
+			if (armour)
+			{
+				break;
+			}
+		}
+	}
+	TEST_REQUIRE((bool)armour, "could not put body armour on the test soldier");
+	armour->armor = 45;
+
+	// Gas block type skips the hit sound (no sample list here); identity modifier for the
+	// armour's own damage modifier, so D' is the raw roll.
+	auto dt = mksp<DamageType>();
+	dt->blockType = DamageType::BlockType::Gas;
+	dt->effectType = DamageType::EffectType::None;
+	dt->ignore_shield = true;
+	dt->modifiers[armour->type->damage_modifier] = 100;
+	state.damage_types["DAMAGETYPE_TEST_ARMOUR_WEAR"] = dt;
+	StateRef<DamageType> damageType{&state, "DAMAGETYPE_TEST_ARMOUR_WEAR"};
+
+	// Power 30 rolls 15..45. Against A = 45 nothing gets through, so the old code never wore
+	// the armour; the original takes D' x 3 / 45 >= 1 off it on every such hit.
+	const int healthBefore = unit->agent->modified_stats.health;
+	state.rng.seed(0xa53);
+	unit->applyDamage(state, 30, damageType, BodyPart::Body, DamageSource::Impact, {});
+	TEST_REQUIRE(unit->agent->modified_stats.health == healthBefore,
+	             "a hit armour 45 stops changed health {0} -> {1}", healthBefore,
+	             unit->agent->modified_stats.health);
+	TEST_REQUIRE(armour->armor >= 42 && armour->armor <= 44,
+	             "armour {0} after one stopped hit of 15..45, expected 45 - (D' x 3 / 45)",
+	             armour->armor);
+
+	// Stun does not wear armour.
+	dt->effectType = DamageType::EffectType::Stun;
+	const int armourBefore = armour->armor;
+	unit->applyDamage(state, 30, damageType, BodyPart::Body, DamageSource::Impact, {});
+	TEST_REQUIRE(armour->armor == armourBefore, "stun damage wore armour {0} -> {1}", armourBefore,
+	             armour->armor);
+
+	state.current_battle = nullptr;
+	return true;
+}
+
+static bool test_alien_raid_waits_for_objectives()
+{
+	auto &state = *g_state;
+	auto soldierType = findSoldierType(state);
+	TEST_REQUIRE((bool)soldierType, "no playable soldier agent type in gamestate");
+
+	auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
+	makeUnit(state, battle, state.getPlayer(), soldierType);
+	auto objective = addObjectivePart(state, *battle);
+	battle->buildingCanBeDisabled = !battle->tryDisableBuilding();
+	TEST_REQUIRE(battle->buildingCanBeDisabled, "an intact objective must keep the building up");
+
+	// Every alien is down (there are none), the objective stands: the raid goes on.
+	battle->checkMissionEnd(state, false, true);
+	TEST_REQUIRE(battle->playerWon, "player with the field should still lead the battle");
+	TEST_REQUIRE(battle->missionEndTimer == 0,
+	             "alien raid ended with its objective intact (timer {0})", battle->missionEndTimer);
+
+	// Destroying the last objective disables the building and ends the raid.
+	objective->destroyed = true;
+	battle->checkIfBuildingDisabled(state);
+	TEST_REQUIRE(battle->buildingDisabled, "destroying the only objective did not disable it");
+	TEST_REQUIRE(battle->missionEndTimer > 0, "the raid did not end once its last objective fell");
+
+	// A raid on a human building keeps the kill-all rule.
+	auto humanRaid = makeBattle(state, Battle::MissionType::RaidHumans);
+	makeUnit(state, humanRaid, state.getPlayer(), soldierType);
+	addObjectivePart(state, *humanRaid);
+	humanRaid->buildingCanBeDisabled = true;
+	humanRaid->checkMissionEnd(state, false, true);
+	TEST_REQUIRE(humanRaid->missionEndTimer > 0,
+	             "a human building raid with no hostiles left did not end");
+
+	state.current_battle = nullptr;
+	return true;
+}
+
+static bool test_stunned_objective_unit_is_neutralised()
+{
+	auto &state = *g_state;
+	auto soldierType = findSoldierType(state);
+	TEST_REQUIRE((bool)soldierType, "no playable soldier agent type in gamestate");
+	auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
+
+	// tryDisableBuilding reads only missionObjective from the type, so a bare type stands in
+	// for the Queenspawn.
+	auto queenType = mksp<AgentType>();
+	queenType->missionObjective = true;
+	state.agent_types["AGENTTYPE_TEST_OBJECTIVE"] = queenType;
+	auto queen = makeUnit(state, battle, state.getAliens(), soldierType);
+	queen->agent->type = {&state, "AGENTTYPE_TEST_OBJECTIVE"};
+
+	TEST_REQUIRE(!battle->tryDisableBuilding(),
+	             "a conscious objective unit must hold the building");
+	queen->stunDamage = queen->agent->getHealth();
+	TEST_REQUIRE(battle->tryDisableBuilding(),
+	             "a stunned objective unit must count as neutralised for capture");
+
+	state.current_battle = nullptr;
+	return true;
+}
+
+int main(int argc, char **argv)
+{
+	config().addPositionalArgument("common", "Common gamestate to load");
+	config().addPositionalArgument("gamestate", "Gamestate to load");
+	if (config().parseOptions(argc, argv))
+	{
+		return EXIT_FAILURE;
+	}
+	applyDeterministicTestConfig();
+
+	const auto common = config().getString("common");
+	const auto gamestate = config().getString("gamestate");
+	if (common.empty() || gamestate.empty())
+	{
+		LogError("Must provide common and gamestate paths");
+		return EXIT_FAILURE;
+	}
+
+	Framework fw("OpenApoc", false);
+	g_state = mksp<GameState>();
+	if (!loadStartedGameState(*g_state, common, gamestate))
+	{
+		return EXIT_FAILURE;
+	}
+
+	const int rc = runTestSuite({
+	    {"armour_wears_on_hits_it_stops", test_armour_wears_on_hits_it_stops},
+	    {"alien_raid_waits_for_objectives", test_alien_raid_waits_for_objectives},
+	    {"stunned_objective_unit_is_neutralised", test_stunned_objective_unit_is_neutralised},
+	});
+	// The synthetic battles carry no mission location; ~GameState() would exit them.
+	g_state->current_battle = nullptr;
+	g_state.reset();
+	return rc;
+}
