@@ -2265,43 +2265,54 @@ void Battle::checkMissionEnd(GameState &state, bool retreated, bool forceReCheck
 
 void Battle::checkIfBuildingDisabled(GameState &state)
 {
-	if (!buildingCanBeDisabled || buildingDisabled || !tryDisableBuilding())
+	if (!buildingCanBeDisabled || (buildingDisabled && mission_type != MissionType::RaidAliens))
 	{
 		return;
 	}
-	buildingDisabled = true;
-	fw().pushEvent(new GameEvent(GameEventType::BuildingDisabled));
-	// A raid held open by its objectives may now end (upstream #1756)
+	const bool disabled = tryDisableBuilding();
+	if (disabled == buildingDisabled)
+	{
+		return;
+	}
+	buildingDisabled = disabled;
+	if (disabled)
+	{
+		fw().pushEvent(new GameEvent(GameEventType::BuildingDisabled));
+	}
+	// A recovering objective can cancel an end countdown just as a stun can start one.
 	checkMissionEnd(state, false, true);
 }
 
 bool Battle::tryDisableBuilding()
 {
-	// Find a mission objective unit
-	for (auto &u : units)
+	// TACP non-4 0x801E4 (4-build 0x80254): the Spawning Chamber checks both eggs
+	// and the Queenspawn against current health, regardless of control or rise animation.
+	const bool spawningChamber =
+	    mission_type == MissionType::RaidAliens && battle_map.id == "BATTLEMAP_40spawn";
+	for (const auto &entry : units)
 	{
-		if (u.second->owner != locationOwner)
+		const auto &unit = *entry.second;
+		const auto &type = unit.agent->type;
+		if (spawningChamber)
 		{
-			continue;
+			if ((type->missionObjective || type.id == "AGENTTYPE_MULTIWORM_EGG") &&
+			    !unit.isDead() && !unit.isUnconscious())
+			{
+				return false;
+			}
 		}
-		// A stunned objective unit is neutralised too, so the Queenspawn can be captured alive
-		// (upstream #1756)
-		if (u.second->agent->type->missionObjective && u.second->isConscious())
+		else if (unit.owner == locationOwner && type->missionObjective && unit.isConscious())
 		{
-			// Mission objective unit found conscious
 			return false;
 		}
 	}
-	// Find a mission objective object
 	for (auto &mp : map_parts)
 	{
 		if (mp->type->missionObjective && !mp->destroyed)
 		{
-			// Mission objective unit found alive
 			return false;
 		}
 	}
-	// Found nothing, building disabled
 	return true;
 }
 
@@ -2777,9 +2788,8 @@ void Battle::finishBattle(GameState &state)
 	}
 
 	// Evaluate raid objectives before unloading tile types and removing surviving enemies.
-	// At debriefing an undefeated objective unit would otherwise look neutralised.
-	if (state.current_battle->mission_type == MissionType::RaidAliens &&
-	    !state.current_battle->buildingDisabled)
+	// A previous stun is no longer enough if the unit recovered before evacuation.
+	if (state.current_battle->mission_type == MissionType::RaidAliens)
 	{
 		state.current_battle->buildingDisabled = state.current_battle->tryDisableBuilding();
 	}

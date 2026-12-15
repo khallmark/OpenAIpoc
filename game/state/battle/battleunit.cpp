@@ -2512,7 +2512,12 @@ void BattleUnit::updateRegen(GameState &state, unsigned int ticks)
 		// Stun removal
 		if (stunDamage > 0)
 		{
+			const bool recovering = stunDamage == agent->getHealth();
 			stunDamage--;
+			if (recovering && state.current_battle->buildingDisabled)
+			{
+				state.current_battle->checkIfBuildingDisabled(state);
+			}
 		}
 		if (!isConscious() && !isUnconscious() && !isDead())
 		{

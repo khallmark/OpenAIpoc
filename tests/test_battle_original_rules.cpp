@@ -26,7 +26,9 @@
 #include "game/state/gamestateintrospect.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/agenttype.h"
+#include "game/state/rules/battle/battlemap.h"
 #include "game/state/rules/battle/battlemapparttype.h"
+#include "game/state/rules/battle/battlemaptileset.h"
 #include "game/state/rules/battle/damage.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/agent.h"
@@ -188,15 +190,82 @@ static bool test_alien_raid_waits_for_objectives()
 	return true;
 }
 
+static bool test_gate_victory_requires_last_generator()
+{
+	auto &state = *g_state;
+	BattleMapTileset tileset;
+	TEST_REQUIRE(tileset.loadTileset(state, BattleMapTileset::getTilesetPath() + "/48gate"),
+	             "Gate tileset missing");
+	const UString generator = "BATTLEMAPPART_48gate_FT_138";
+	for (bool destroyed : {false, true})
+	{
+		auto site = mksp<Building>();
+		site->owner = state.getAliens();
+		site->victory = true;
+		state.buildings["BUILDING_TEST_GATE"] = site;
+		auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
+		battle->mission_location_building = {&state, "BUILDING_TEST_GATE"};
+		state.battleMapTiles[generator] = tileset.map_part_types.at(generator);
+		auto part = mksp<BattleMapPart>();
+		part->type = {&state, generator};
+		battle->map_parts.push_back(part);
+		battle->buildingCanBeDisabled = !battle->tryDisableBuilding();
+		if (destroyed)
+		{
+			// The squad destroyed the last generator and evacuated.
+			part->destroyed = true;
+			battle->checkIfBuildingDisabled(state);
+		}
+		else
+		{
+			makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+		}
+		battle->checkMissionEnd(state, false, true);
+		TEST_REQUIRE(battle->playerWon != destroyed, "expected opposite field control");
+		state.eventFromBattle = GameEventType::None;
+		Battle::finishBattle(state);
+		Battle::exitBattle(state);
+		TEST_REQUIRE((state.eventFromBattle == GameEventType::GameWon) == destroyed,
+		             "Gate victory must depend on feature 138, not field control");
+	}
+	return true;
+}
+
+static bool test_spawn_objectives_can_recover()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
+	battle->battle_map = {&state, "BATTLEMAP_40spawn"};
+	makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+	auto queen = makeUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_QUEENSPAWN"});
+	battle->buildingCanBeDisabled = !battle->tryDisableBuilding();
+	queen->stunDamage = queen->agent->getHealth() + 1;
+	battle->checkIfBuildingDisabled(state);
+	queen->updateRegen(state, TICKS_PER_SECOND);
+	TEST_REQUIRE(battle->buildingDisabled && battle->missionEndTimer > 0,
+	             "stun equal to health should still neutralise the Queen");
+	queen->updateRegen(state, TICKS_PER_SECOND);
+	TEST_REQUIRE(!battle->buildingDisabled && battle->missionEndTimer == 0,
+	             "recovery must reopen the raid and cancel the countdown");
+	queen->current_body_state = queen->target_body_state = BodyState::Downed;
+	TEST_REQUIRE(!battle->tryDisableBuilding(), "recovery need not wait for the rise animation");
+	queen->stunDamage = queen->agent->getHealth();
+	auto egg = makeUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_MULTIWORM_EGG"});
+	TEST_REQUIRE(!battle->tryDisableBuilding(), "a live egg should hold the Spawning Chamber");
+	battle->battle_map = {&state, "BATTLEMAP_39incub"};
+	TEST_REQUIRE(battle->tryDisableBuilding(), "eggs should not block other raids");
+	battle->battle_map = {&state, "BATTLEMAP_40spawn"};
+	egg->stunDamage = egg->agent->getHealth();
+	battle->checkIfBuildingDisabled(state);
+	TEST_REQUIRE(battle->buildingDisabled && battle->missionEndTimer > 0,
+	             "neutralising both objectives should restart the countdown");
+	state.current_battle = nullptr;
+	return true;
+}
+
 static bool test_stunned_objective_unit_is_neutralised()
 {
 	auto &state = *g_state;
-	auto soldierType = findSoldierType(state);
-	TEST_REQUIRE((bool)soldierType, "no playable soldier agent type in gamestate");
-
-	auto queenType = mksp<AgentType>();
-	queenType->missionObjective = true;
-	state.agent_types["AGENTTYPE_TEST_OBJECTIVE"] = queenType;
 	auto building = mksp<Building>();
 	building->owner = state.getAliens();
 	state.buildings["BUILDING_TEST_OBJECTIVE"] = building;
@@ -205,10 +274,12 @@ static bool test_stunned_objective_unit_is_neutralised()
 	{
 		auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
 		battle->mission_location_building = {&state, "BUILDING_TEST_OBJECTIVE"};
-		auto queen = makeUnit(state, battle, state.getAliens(), soldierType);
-		queen->agent->type = {&state, "AGENTTYPE_TEST_OBJECTIVE"};
+		battle->battle_map = {&state, "BATTLEMAP_40spawn"};
+		auto queen = makeUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_QUEENSPAWN"});
 		battle->buildingCanBeDisabled = !battle->tryDisableBuilding();
 		TEST_REQUIRE(battle->buildingCanBeDisabled, "a conscious objective must hold the building");
+		// Start with a stale flag either way, as an old save can carry a prior stun.
+		battle->buildingDisabled = !stunned;
 		if (stunned)
 		{
 			queen->stunDamage = queen->agent->getHealth();
@@ -382,6 +453,8 @@ int main(int argc, char **argv)
 	const int rc = runTestSuite({
 	    {"armour_wears_on_hits_it_stops", test_armour_wears_on_hits_it_stops},
 	    {"alien_raid_waits_for_objectives", test_alien_raid_waits_for_objectives},
+	    {"gate_victory_requires_last_generator", test_gate_victory_requires_last_generator},
+	    {"spawn_objectives_can_recover", test_spawn_objectives_can_recover},
 	    {"stunned_objective_unit_is_neutralised", test_stunned_objective_unit_is_neutralised},
 	    {"building_battle_aliens_do_not_return", test_building_battle_aliens_do_not_return},
 	    {"battle_units_scale_with_difficulty", test_battle_units_scale_with_difficulty},
