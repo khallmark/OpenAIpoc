@@ -169,6 +169,35 @@ float smooth(float low, float high, float x)
 	return t * t * (3 - 2 * t);
 }
 
+// Compare heights before filtering so a roof edge doesn't turn into a ramp.
+float shadowCoverage(const std::vector<uint8_t> &shade, Point p)
+{
+	auto weights = [](float f)
+	{
+		std::array<float, 4> w;
+		float sum = 0;
+		for (int i = 0; i < 4; i++)
+		{
+			float d = i - 1 - f, s = 1 - .25f * d * d;
+			w[i] = s * s;
+			sum += w[i];
+		}
+		for (auto &v : w)
+			v /= sum;
+		return w;
+	};
+	int x = floor(p.x - .5), y = floor(p.y - .5);
+	auto wx = weights(p.x - .5 - x), wy = weights(p.y - .5 - y);
+	float coverage = 0;
+	for (int j = 0; j < 4; j++)
+	{
+		int row = clamp(y + j - 1, 0, 3199) * 3200;
+		for (int i = 0; i < 4; i++)
+			coverage += wy[j] * wx[i] * smooth(1, 3, shade[row + clamp(x + i - 1, 0, 3199)] - p.z);
+	}
+	return coverage;
+}
+
 template <typename F> auto linear(UV uv, int width, int height, F fetch)
 {
 	double x = clamp(uv.x - .5, 0., width - 1.00001), y = clamp(uv.y - .5, 0., height - 1.00001);
@@ -278,6 +307,17 @@ void CityMesh::updateTextures(const std::vector<Colour> &palette)
 	}
 }
 
+Colour CityMesh::background(Vec2<int> size, int x, int y)
+{
+	float radius =
+	    std::hypot((x + .5) / size.x - .5, (y + .5) / size.y - .55) / std::hypot(.5, .55);
+	RGB mid{16, 30, 48};
+	return pack((radius < .71f
+	                 ? mid + (RGB{40, 63, 84} - mid) * (1 - radius / .71f)
+	                 : mid + (RGB{12, 23, 38} - mid) * clamp((radius - .71f) / .29f, 0.f, 1.f)) /
+	            255.f);
+}
+
 void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vector<Colour> &palette,
                       Colour *pixels, Style style)
 {
@@ -324,7 +364,8 @@ void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vecto
 		return color;
 	};
 	auto draw = [&](Target target, const std::array<Point, 4> &points,
-	                const std::array<Vec2<float>, 4> &uv, const Face *face, float gain, bool flat)
+	                const std::array<Vec2<float>, 4> &uv, const Face *face, float gain, bool flat,
+	                bool shadows)
 	{
 		UV screen[] = {project(points[0]), project(points[1]), project(points[2]),
 		               project(points[3])};
@@ -369,40 +410,45 @@ void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vecto
 						    return;
 					    }
 				    }
-				    float sun = 1;
-				    if (reference || (!lighting && face))
-				    {
-					    auto &shade = reference ? scene.referenceShade : scene.shade;
-					    float h = linear(world, 3200, 3200, [&](int k) { return float(shade[k]); });
-					    sun -= .26f * smooth(1, 3, h - world.z);
-				    }
 				    if (reference)
 				    {
+					    float h = linear(world, 3200, 3200,
+					                     [&](int k) { return float(scene.referenceShade[k]); });
+					    float sun = 1 - .26f * smooth(1, 3, h - world.z);
 					    pixels[i] = pack(clay * (levels[dir] * sun));
 					    return;
 				    }
+				    int id = face ? face->rear % 1024 : -1;
 				    if (face)
-				    {
-					    int id = face->rear % 1024;
 					    coord = tileUV(id, coord.x, coord.y);
-					    if (dir == 4 && (id == 14 || id == 15))
-						    coord -=
-						        UV{id == 14 ? 8 : -8, 4} *
-						        std::round((std::fmod(id == 14 ? world.x : world.y, 32.) - 16) / 8);
-				    }
+				    bool paving = dir == 4 && id >= 941 && id <= 946;
+				    if (paving)
+					    world.z += 2;
 				    RGB paint = sample(coord, footprint, flat);
-				    if (face && face->tile >= 169 && face->tile <= 174)
+				    if (id >= 169 && id <= 174)
 					    paint =
 					        (dusk ? RGB{.16, .16, .22} : RGB{.24, .30, .29}) * .91f + paint * .09f;
 				    if (lighting)
 				    {
-					    float visible =
-					        linear(sunlight(world), sunSize, sunSize, [&](int k)
-					               { return float((world.z + 24) * 65535 / 192 >= scene.sun[k]); });
+					    float visible = 0;
+					    UV pos = sunlight(world);
+					    for (auto offset : {UV{-1, 0}, UV{1, 0}, UV{0, -1}, UV{0, 1}})
+						    visible +=
+						        .25f * linear(pos + offset, sunSize, sunSize,
+						                      [&](int k) {
+							                      return float((world.z + 24) * 65535 / 192 >=
+							                                   scene.sun[k]);
+						                      });
 					    paint = light.apply(paint, normal, visible, flat, dusk);
 				    }
 				    else if (!(paint.r > .88 && paint.g > .88 && paint.b < .74))
-					    paint *= face ? sun * (.56f + .46f * levels[dir]) : gain;
+				    {
+					    paint *= face && !paving ? .56f + .46f * levels[dir] : gain;
+					    if (!face && std::abs(normal.z) < .01)
+						    world.z -= 2;
+					    if (shadows)
+						    paint *= 1 - .26f * shadowCoverage(scene.shade, world);
+				    }
 				    pixels[i] = pack(paint);
 			    },
 			    1e-7);
@@ -433,7 +479,8 @@ void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vecto
 					std::array<Point, 4> points;
 					for (int i = 0; i < 4; i++)
 						points[i] = item->world(q->points[i]);
-					draw(target, points, q->uv, nullptr, q->light, q->index >= 0);
+					draw(target, points, q->uv, nullptr, q->light, q->index >= 0,
+					     item->model->receiveShadows);
 				}
 			}
 		for (auto it = faces.rbegin(); it != faces.rend(); ++it)
@@ -462,22 +509,14 @@ void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vecto
 					local.y = plane;
 				uv[i] = {32 + local.x - local.y, 16 + (local.x + local.y) * .5 - local.z};
 			}
-			draw(target, points, uv, &f, 1, false);
+			draw(target, points, uv, &f, 1, false, true);
 		}
 		for (int j = 0; j < size.y; j++)
 			for (int i = left; i < right; i++)
 			{
 				int p = j * size.x + i;
-				if (depth[p] != -1)
-					continue;
-				float radius = std::hypot((i + .5) / size.x - .5, (j + .5) / size.y - .55) /
-				               std::hypot(.5, .55);
-				RGB mid{16, 30, 48};
-				pixels[p] =
-				    pack((radius < .71f ? mid + (RGB{40, 63, 84} - mid) * (1 - radius / .71f)
-				                        : mid + (RGB{12, 23, 38} - mid) *
-				                                    clamp((radius - .71f) / .29f, 0.f, 1.f)) /
-				         255.f);
+				if (depth[p] == -1)
+					pixels[p] = background(size, i, j);
 			}
 	};
 	int strips = clamp(int(std::thread::hardware_concurrency()), 1, 4);

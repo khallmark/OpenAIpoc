@@ -1,6 +1,7 @@
 #pragma once
 
 #include "framework/stage.h"
+#include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/citymesh.h"
 #include <chrono>
 
@@ -13,6 +14,9 @@ class RGBImage;
 class CityExplorer : public Stage
 {
 	CityMesh mesh;
+#ifdef CITY_GLES
+	up<CityGL> gpu = mkup<CityGL>();
+#endif
 	CityCamera camera;
 	sp<Palette> day, twilight;
 	using Style = CityMesh::Style;

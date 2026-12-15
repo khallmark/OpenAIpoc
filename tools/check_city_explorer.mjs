@@ -2,6 +2,7 @@
 // Pipe the private fixture and expected results directly to the test; never write game data.
 import { loadModel } from './city-explorer/model.mjs';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const [, , htmlPath, test = 'build/bin/test_city_explorer'] = process.argv;
 if (!htmlPath) throw Error('usage: node tools/check_city_explorer.mjs path/to/index.html [test_city_explorer]');
@@ -26,4 +27,10 @@ for(let number=1;number<=5;number++){
  const result=spawnSync(test,['--compare-js'],{input,stdio:['pipe','inherit','inherit']});
  if(result.error)throw result.error;
  if(result.status!==0)process.exitCode=1;
+}
+if(!process.exitCode && process.env.CITY_CHROME_HEADLESS_SHELL){
+ const result=spawnSync(process.execPath,[fileURLToPath(new URL('./check_city_pixels.mjs',import.meta.url)),
+  htmlPath,test,process.env.CITY_CHROME_HEADLESS_SHELL],{stdio:'inherit'});
+ if(result.error) throw result.error;
+ process.exitCode=result.status ?? 1;
 }

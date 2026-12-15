@@ -64,6 +64,7 @@ class CityMesh
 	                  Style style = Style::Filled) const;
 	void render(const CityCamera &camera, Vec2<int> size, const std::vector<Colour> &palette,
 	            Colour *pixels, Style style);
+	static Colour background(Vec2<int> size, int x, int y);
 
   private:
 	std::vector<Colour> colours;

@@ -176,6 +176,24 @@ target_link_libraries(OpenApoc_GameUI PUBLIC OpenApoc_Framework)
 target_link_libraries(OpenApoc_GameUI PUBLIC OpenApoc_GameState)
 target_link_libraries(OpenApoc_GameUI PUBLIC OpenApoc_Forms)
 
+# Build the optional city pass from the WebGL viewer's shader source. Keep the
+# CPU path available on platforms without EGL, including the Metal build.
+find_file(CITY_RENDERER_JS renderer.js PATHS "${CMAKE_SOURCE_DIR}/tools/city-explorer" NO_DEFAULT_PATH)
+if(CITY_RENDERER_JS)
+	find_package(OpenGL QUIET COMPONENTS EGL GLES3)
+	if(TARGET OpenGL::EGL AND TARGET OpenGL::GLES3)
+		set(city_shaders "${CMAKE_CURRENT_BINARY_DIR}/cityshaders.h")
+		add_custom_command(OUTPUT "${city_shaders}"
+			COMMAND ${CMAKE_COMMAND} "-DRENDERER=${CITY_RENDERER_JS}" "-DOUTPUT=${city_shaders}"
+				-P "${CMAKE_CURRENT_SOURCE_DIR}/tileview/cityshaders.cmake"
+			DEPENDS "${CITY_RENDERER_JS}" tileview/cityshaders.cmake VERBATIM)
+		target_sources(OpenApoc_GameUI PRIVATE tileview/citygl.cpp "${city_shaders}")
+		target_include_directories(OpenApoc_GameUI PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+		target_link_libraries(OpenApoc_GameUI PRIVATE OpenGL::GLES3 OpenGL::EGL)
+		target_compile_definitions(OpenApoc_GameUI PUBLIC CITY_GLES)
+	endif()
+endif()
+
 # version.h is used in the main menu, and that's generated in the bin dir
 target_include_directories(OpenApoc_GameUI PRIVATE ${CMAKE_BINARY_DIR})
 

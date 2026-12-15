@@ -1,3 +1,4 @@
+#include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/citymesh.h"
 #include <algorithm>
 #include <iostream>
@@ -84,11 +85,12 @@ bool comparePlant(CityMesh &mesh)
 
 // tools/check_city_explorer.mjs feeds a trusted local city fixture and the
 // corresponding reference buffers, including the invisible back sides of buildings.
-int compareCityExplorer()
+int compareCityExplorer(bool frames)
 {
-	const auto header = readArray<uint32_t>(8);
+	const auto header = readArray<uint32_t>(frames ? 5 : 8);
 	auto count = header[0];
-	if (count > 960 || header[4] != City3D::atlasWidth || header[5] != City3D::atlasHeight)
+	if (count > 960 ||
+	    (!frames && (header[4] != City3D::atlasWidth || header[5] != City3D::atlasHeight)))
 		return EXIT_FAILURE;
 	CityMesh mesh;
 	for (auto [x, X, y, Y] : readArray<std::array<uint16_t, 4>>(header[1]))
@@ -97,9 +99,9 @@ int compareCityExplorer()
 	if (*std::max_element(layout.begin(), layout.end()) >= count)
 		return EXIT_FAILURE;
 	mesh.layout.assign(layout.begin(), layout.end());
-	readArray<uint8_t>(768);
+	auto day = readArray<uint8_t>(768);
 	auto bits = readArray<uint8_t>(2048 * count), art = readArray<uint8_t>(3185 * count);
-	readArray<uint8_t>(768);
+	auto evening = readArray<uint8_t>(768);
 	auto props = readArray<uint8_t>(3 * count);
 	mesh.tiles.resize(count);
 	for (unsigned t = 0; t < count; t++)
@@ -111,6 +113,33 @@ int compareCityExplorer()
 		std::copy_n(art.data() + 3185 * t, 3185, tile.sprite.begin());
 	}
 	mesh.build();
+	if (frames)
+	{
+#ifdef CITY_GLES
+		CityGL renderer;
+		Vec2<int> size(header[3], header[4]);
+		std::vector<Colour> pixels(size.x * size.y), palette(256);
+		for (auto [x, y, z, yaw, pitch, scale, mode, dusk, lit] :
+		     readArray<std::array<double, 9>>(header[2]))
+		{
+			CityCamera camera{yaw, pitch, {x, y, z}, scale};
+			mesh.dusk = dusk;
+			mesh.lighting = lit;
+			auto &rgb = dusk ? evening : day;
+			for (int i = 0; i < 256; i++)
+				palette[i] = {rgb[3 * i], rgb[3 * i + 1], rgb[3 * i + 2]};
+			if (!renderer.render(mesh, camera, size, palette, pixels.data(),
+			                     CityMesh::Style(int(mode))))
+				return EXIT_FAILURE;
+			std::cout.write(reinterpret_cast<const char *>(pixels.data()),
+			                pixels.size() * sizeof(Colour));
+		}
+		return EXIT_SUCCESS;
+#else
+		std::cerr << "The frame comparison requires the GLES3 city renderer.\n";
+		return EXIT_FAILURE;
+#endif
+	}
 	using Packed = std::array<uint16_t, 8>;
 	auto reference = readArray<Packed>(header[2]);
 	std::vector<Packed> actual;
@@ -130,7 +159,14 @@ int compareCityExplorer()
 			{
 				Vec3<float> p = item.world(q.points[j]);
 				auto uv = q.uv[j];
-				float vertex[] = {p.x, p.y, p.z, q.light, uv.x, uv.y, float(q.index >= 0), 0};
+				float vertex[] = {p.x,
+				                  p.y,
+				                  p.z,
+				                  q.light,
+				                  uv.x,
+				                  uv.y,
+				                  float(q.index >= 0),
+				                  float(item.model->receiveShadows)};
 				if (n < vertices.size())
 					for (int i = 0; i < 8; i++)
 						if (!(std::abs(vertex[i] - vertices[n][i]) <= .00025f))

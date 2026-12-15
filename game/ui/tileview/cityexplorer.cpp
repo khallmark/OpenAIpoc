@@ -566,8 +566,27 @@ void CityExplorer::render()
 		RGBImageLock lock(frame);
 		auto projection = camera;
 		projection.scale *= ratio;
-		mesh.render(projection, target, (mesh.dusk ? twilight : day)->colours,
-		            static_cast<Colour *>(lock.getData()), style);
+		auto pixels = static_cast<Colour *>(lock.getData());
+		const auto &palette = (mesh.dusk ? twilight : day)->colours;
+#ifdef CITY_GLES
+		if (gpu && !gpu->render(mesh, projection, target, palette, pixels, style))
+		{
+			LogWarning("City GLES3 pass unavailable, switching to software rendering");
+			gpu.reset();
+		}
+		if (gpu)
+		{
+			for (unsigned y = 0; y < target.y; y++)
+				for (unsigned x = 0; x < target.x; x++)
+				{
+					auto &pixel = pixels[y * target.x + x];
+					if (!pixel.a)
+						pixel = CityMesh::background(target, x, y);
+				}
+		}
+		else
+#endif
+			mesh.render(projection, target, palette, pixels, style);
 		updateMap();
 	}
 	fw().renderer->drawScaled(frame, {0, 0}, size);

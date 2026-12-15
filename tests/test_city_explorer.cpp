@@ -118,14 +118,23 @@ static bool rebuiltRamp()
 {
 	CityMesh mesh;
 	mesh.tiles.resize(941);
-	for (int id : {937, 940})
-	{
+	for (int id : {14, 54, 937, 940})
 		mesh.tiles[id].solid.set();
-		mesh.tiles[id].sprite.fill(1);
-	}
+	mesh.tiles[14].sprite.fill(1);
+	mesh.tiles[14].sprite[13 * 65 + 56] = 185;
 	mesh.layout[10101] = 937;
 	mesh.layout[10102] = 940;
+	mesh.layout[10301] = 54;
+	mesh.layout[10302] = 14;
 	mesh.build();
+	auto height = [&](double x, double y) { return mesh.scene.detailHeight({x, y, 0}, {0, 0, 1}); };
+	TEST_REQUIRE(height(32, 112) == 34 && height(48, 112) == 26 && height(64, 112) == 18 &&
+	                 height(80, 112) == 18,
+	             "Bridge and street must meet at the landing");
+	TEST_REQUIRE(height(33, 112) > 33.9 && height(63, 112) < 18.1,
+	             "The free ramp must ease into both landings");
+	TEST_REQUIRE(std::abs(height(91, 98) - 31.6) < .001,
+	             "Rebuilding a road must preserve its lamp");
 	CityCamera camera;
 	camera.pitch = 90;
 	camera.scale = 2;
@@ -138,12 +147,13 @@ static bool rebuiltRamp()
 	camera.center.x = 88;
 	TEST_REQUIRE(std::abs(mesh.pickHeight(camera, {0, 0}) - 30) < .001,
 	             "Uphill ramps must face the opposite way");
+	camera.center.y += 5;
 	std::vector<Colour> palette(256), pixels(32 * 32);
 	palette[1] = COLOUR_RED;
 	mesh.render(camera, {32, 32}, palette, pixels.data(), CityMesh::Style::Upscaled);
 	auto surface = pixels[16 * 32 + 16];
 	TEST_REQUIRE(surface.r > 150 && surface.b < 30,
-	             "Use the rotated downhill sprite on the uphill mesh");
+	             "Continue the street asphalt up the tunnel ramp");
 	mesh.render(camera, {32, 32}, palette, pixels.data(), CityMesh::Style::Mesh);
 	TEST_REQUIRE(pixels[16 * 32 + 16].b > pixels[16 * 32 + 16].r, "Mesh mode must ignore paint");
 	return true;
@@ -183,11 +193,12 @@ static bool plantFinJoints()
 	return true;
 }
 
-int compareCityExplorer();
+int compareCityExplorer(bool frames);
 int main(int argc, char **argv)
 {
-	if (argc == 2 && std::string(argv[1]) == "--compare-js")
-		return compareCityExplorer();
+	if (argc == 2 &&
+	    (std::string(argv[1]) == "--compare-js" || std::string(argv[1]) == "--render-js"))
+		return compareCityExplorer(std::string(argv[1]) == "--render-js");
 	if (config().parseOptions(argc, argv))
 		return EXIT_FAILURE;
 	return runTestSuite({{"Orbit and zoom", cameraProjection},

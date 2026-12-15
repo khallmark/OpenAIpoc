@@ -1,8 +1,9 @@
 # 3D city explorer: comparing the native and browser models
 
 **V** in Mega-Primus opens a paused scenery snapshot. The C++17 explorer draws
-voxel rectangles and custom meshes on the CPU. The classic renderer presents
-the resulting image without needing a depth buffer or new shaders.
+voxel rectangles and custom meshes in a separate GLES3 context with the WebGL
+shaders, or on the CPU when GLES3 is unavailable. The classic renderer presents
+the resulting image. **Esc** returns to the classic city.
 
 ## Compare all five starting layouts
 
@@ -11,8 +12,9 @@ With `ENABLE_TESTS=ON` and the original CD available, run
 landmarks and geometry. `tools/check_city_explorer.mjs` then pipes each private
 fixture to `test_city_explorer --compare-js`. The five comparisons matched on
 rectangle records, triangle attributes, paint indices, height fields, shadow
-ceilings and 1,116 sampled pick rays. This tests model construction, not identical
-final pixels. The public viewer separately resamples and quantizes surface colors.
+ceilings and 1,280 sampled pick rays in the street update. Follow the
+[pixel comparison guide](city-pixel-parity.md) to also check the rendered frames
+on every prototype build. The public viewer separately quantizes surface colors.
 
 ## Check the twin-stack plant from above
 

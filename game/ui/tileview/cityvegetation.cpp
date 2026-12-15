@@ -360,6 +360,18 @@ void Builder::vegetation()
 	for (int p = 0; p < 100000; p++)
 	{
 		int t = tile(p);
+		// Lamps sit on the reconstructed road without replacing its surface.
+		if (t >= 14 && t <= 51 && sprite(t, t % 2 ? 6 : 56, 13) == 185)
+		{
+			auto &m = shapes[t];
+			if (!m)
+			{
+				m = mksp<Model>();
+				lamp(*m, t);
+			}
+			place(m, p, 0, 0, 24, Part::Rebuilt);
+			continue;
+		}
 		if (!t || scene.parts[p] != Part::Original)
 			continue;
 		if (t == 13 || t == 177 || t == 211)
@@ -381,17 +393,6 @@ void Builder::vegetation()
 			if (t == 211 && occupied(tile(p - 10000), 15 * 1024))
 				floor(p);
 			place(m, p, 0, 1, 24, Part::Rebuilt);
-			continue;
-		}
-		if (t >= 14 && t <= 51 && sprite(t, t % 2 ? 6 : 56, 13) == 185)
-		{
-			auto &m = shapes[t];
-			if (!m)
-			{
-				m = mksp<Model>();
-				lamp(*m, t);
-			}
-			place(m, p, 0, 0, 24, Part::Rebuilt);
 			continue;
 		}
 		if (t < 94 || t > 109)

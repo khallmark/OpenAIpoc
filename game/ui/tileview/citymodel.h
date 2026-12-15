@@ -63,6 +63,7 @@ struct Quad
 struct Model
 {
 	std::vector<Quad> quads;
+	bool receiveShadows = false;
 	void quad(Point a, Point b, Point c, Point d, const Paint &paint, double light = 1);
 	void frustum(double x, double y, double w, double z, double X, double Y, double W, double Z,
 	             const Sides &sides, const Paint &cap = -1);
