@@ -2820,7 +2820,8 @@ void VehicleMission::setPathTo(GameState &state, Vehicle &v, Vec3<int> target, i
 		//
 		// Only a vehicle that got *no* path at all (`path.empty()`), with a destination close
 		// enough that a route should plainly have existed, is genuinely stuck in place (e.g.
-		// boxed in solid by other vehicles) -- crash it so it becomes recoverable. Every other
+		// boxed in solid by other vehicles) -- crash it, if it is a flyer, so it becomes
+		// recoverable. Every other
 		// non-reaching case, close or far, empty or partial, means the vehicle can still drive;
 		// give up cleanly or spend a retry, but never destroy a vehicle that isn't stuck.
 		//
@@ -2844,8 +2845,17 @@ void VehicleMission::setPathTo(GameState &state, Vehicle &v, Vec3<int> target, i
 		if (giveUpIfInvalid)
 		{
 			cancelled = true;
-			if (stuckInPlace)
+			// Only a non-UFO flyer is crashed so recovery can start. A ground vehicle or UFO
+			// crashed here kept full health, smoked and never acted again, and a crashed UFO is
+			// a free recovery site (upstream #1731). Another vehicle parked on the target is a
+			// transient obstruction, not a reason to crash (upstream #1701).
+			if (stuckInPlace && v.type->type == VehicleType::Type::Flying &&
+			    adjustResult.reachability == Reachability::Reachable)
 			{
+				if (v.carriedVehicle)
+				{
+					v.dropCarriedVehicle(state);
+				}
 				v.setCrashed(state);
 			}
 			return;
