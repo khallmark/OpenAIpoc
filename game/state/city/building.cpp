@@ -155,7 +155,8 @@ void Building::updateDetection(GameState &state, unsigned int ticks)
 	while (ticksDetectionAttemptAccumulated >= TICKS_PER_DETECTION_ATTEMPT[state.difficulty])
 	{
 		ticksDetectionAttemptAccumulated -= TICKS_PER_DETECTION_ATTEMPT[state.difficulty];
-		detect(state, state.firstDetection || owner == state.getPlayer());
+		// FUN_0006f964 never forces a detection, not even the first or in X-COM buildings.
+		detect(state);
 	}
 }
 void Building::updateCargo(GameState &state)
@@ -776,7 +777,10 @@ void Building::detect(GameState &state, bool forced)
 	}
 	if (!forced)
 	{
+		// FUN_0006f964 (UFO2P file 0xD2008). Going through the present species, the k-th one is
+		// reported when inclusive random(100) < 100 / k; nothing is detected if none is reported.
 		bool alien_spotted = false;
+		int presentSpecies = 0;
 		int detectionValue = 0;
 		for (auto &pair : current_crew)
 		{
@@ -784,23 +788,23 @@ void Building::detect(GameState &state, bool forced)
 			{
 				continue;
 			}
-			if (randBoundsExclusive(state.rng, 0, 100) < 100 / (pair.second + 1))
+			presentSpecies++;
+			if (randBoundsInclusive(state.rng, 0, 100) < 100 / presentSpecies)
 			{
 				alien_spotted = true;
 			}
 			detectionValue += pair.first->detectionWeight * pair.second;
 		}
-		if (!alien_spotted)
+		// Day-one boost: week 1, starting day, before 16:00.
+		if (state.gameTime.getDay() == 1 && state.gameTime.getHours() < 16)
 		{
-			return;
+			detectionValue *= 100;
 		}
 		detectionValue *= function->detectionWeight - 2 * state.difficulty;
 		detectionValue /= 100;
-		if (owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied)
-		{
-			detectionValue /= 2;
-		}
-		if (owner->isRelatedTo(state.getPlayer()) == Organisation::Relation::Hostile)
+		// Halved once for an owner allied to the aliens, otherwise once for one hostile to X-COM.
+		if (owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied ||
+		    owner->isRelatedTo(state.getPlayer()) == Organisation::Relation::Hostile)
 		{
 			detectionValue /= 2;
 		}
@@ -808,7 +812,7 @@ void Building::detect(GameState &state, bool forced)
 		{
 			detectionValue /= 2;
 		}
-		if (randBoundsExclusive(state.rng, 0, 100) >= detectionValue - 10)
+		if (!alien_spotted || randBoundsInclusive(state.rng, 0, 100) >= detectionValue - 10)
 		{
 			return;
 		}
@@ -830,7 +834,6 @@ void Building::detect(GameState &state, bool forced)
 			return;
 		}
 	}
-	state.firstDetection = false;
 	ticksDetectionTimeOut = TICKS_DETECTION_TIMEOUT;
 	// Aliens found inside an X-COM base's building raise the same alert as anywhere else. UFO2P
 	// starts a base defence from exactly three places -- an infiltration UFO landing on the base,

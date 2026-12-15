@@ -74,7 +74,6 @@
     <member>baseIndex</member>
     <member>difficulty</member>
     <member>fundingTerminated</member>
-    <member>firstDetection</member>
     <member>nextInvasion</member>
   </object>
   <object external="true">

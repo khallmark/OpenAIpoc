@@ -3141,6 +3141,97 @@ static bool test_aliens_reaching_a_base_do_not_start_a_defence()
 	return true;
 }
 
+// FUN_0006f964 (UFO2P file 0xD2008): no forced detection, a x100 boost on day one before 16:00,
+// and the allied-to-aliens / hostile-to-X-COM halvings are either/or.
+static bool test_detection_ufo2p_rules()
+{
+	auto &state = *g_state;
+	const auto savedTime = state.gameTime;
+	const auto savedDifficulty = state.difficulty;
+	state.difficulty = 0;
+
+	StateRef<Building> building;
+	for (auto &b : state.buildings)
+	{
+		if (b.second->function->detectionWeight >= 60 && b.second->owner != state.getPlayer() &&
+		    b.second->owner != state.getAliens() && !b.second->base)
+		{
+			building = {&state, b.first};
+			break;
+		}
+	}
+	TEST_REQUIRE(building, "no building with detection weight >= 60");
+	auto owner = building->owner;
+	const bool savedTakenOver = owner->takenOver;
+	owner->takenOver = false;
+	const auto savedRelations = owner->current_relations;
+	const auto savedCrew = building->current_crew;
+	building->current_crew.clear();
+
+	auto countDetections = [&](int tries)
+	{
+		int found = 0;
+		for (int i = 0; i < tries; i++)
+		{
+			building->ticksDetectionTimeOut = 0;
+			building->detected = false;
+			building->detect(state);
+			found += building->detected ? 1 : 0;
+		}
+		return found;
+	};
+
+	const int weight = building->function->detectionWeight;
+	const StateRef<AgentType> egg = {&state, "AGENTTYPE_MULTIWORM_EGG"};
+	// One egg (weight 1) is found on day one thanks to the boost, but never on day two.
+	building->current_crew[egg] = 1;
+	owner->current_relations[state.getAliens()] = 0;
+	owner->current_relations[state.getPlayer()] = 0;
+	state.gameTime = GameTime(10 * TICKS_PER_HOUR);
+	const int dayOne = countDetections(200);
+	state.gameTime = GameTime(TICKS_PER_DAY + 10 * TICKS_PER_HOUR);
+	const int dayTwo = countDetections(200);
+	TEST_REQUIRE(dayOne > 60, "day-one boost found the egg {0}/200 times", dayOne);
+	TEST_REQUIRE(dayTwo == 0, "egg found {0}/200 times on day two", dayTwo);
+
+	// Pick an egg count giving V = 40..43. An owner both allied to the aliens and hostile to
+	// X-COM halves it once (V = 20..21, about 10/101 per examination), not twice (V = 10, never).
+	int eggs = 1;
+	while ((eggs * weight) / 100 < 40)
+	{
+		eggs++;
+	}
+	TEST_REQUIRE((eggs * weight) / 100 <= 43, "egg count for V=40 overshoots");
+	building->current_crew[egg] = eggs;
+	owner->current_relations[state.getAliens()] = 100;
+	owner->current_relations[state.getPlayer()] = -100;
+	const int halvedOnce = countDetections(1000);
+	TEST_REQUIRE(halvedOnce > 50 && halvedOnce < 150, "either/or halving found {0}/1000",
+	             halvedOnce);
+
+	building->current_crew = savedCrew;
+	owner->current_relations = savedRelations;
+	owner->takenOver = savedTakenOver;
+	building->ticksDetectionTimeOut = 0;
+	building->detected = false;
+
+	// A single egg in an X-COM base's building on day two (V < 10) is never detected: the
+	// first detection and X-COM buildings are not forced.
+	TEST_REQUIRE(!state.player_bases.empty(), "no player base");
+	auto baseBuilding = state.player_bases.begin()->second->building;
+	const auto savedBaseCrew = baseBuilding->current_crew;
+	baseBuilding->current_crew[egg] = 1;
+	baseBuilding->ticksDetectionTimeOut = 0;
+	baseBuilding->detected = false;
+	baseBuilding->updateDetection(state, 50 * TICKS_PER_DETECTION_ATTEMPT[state.difficulty]);
+	TEST_REQUIRE(!baseBuilding->detected, "X-COM building detection was forced");
+	baseBuilding->current_crew = savedBaseCrew;
+
+	state.gameTime = savedTime;
+	state.difficulty = savedDifficulty;
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -3168,6 +3259,7 @@ int main(int argc, char **argv)
 
 	return runTestSuite({
 	    {"ufo_mission_preference_loaded", test_ufo_mission_preference_loaded},
+	    {"detection_ufo2p_rules", test_detection_ufo2p_rules},
 	    {"org_park_funds", test_org_park_funds},
 	    {"org_park_sell_surplus", test_org_park_sell_surplus},
 	    {"purchase_deduct", test_purchase_deduct},

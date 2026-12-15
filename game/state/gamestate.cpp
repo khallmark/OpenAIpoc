@@ -830,7 +830,6 @@ void GameState::startGame()
 	updateEndOfWeek(true);
 
 	newGame = true;
-	firstDetection = true;
 	nextInvasion =
 	    gameTime.getTicks() +
 	    vanillaInvasionDelayTicks(randBoundsInclusive(rng, 0, INVASION_DELAY_MINUTE_MAX),
