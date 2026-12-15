@@ -1889,15 +1889,6 @@ def _lab_skill_total(d: Driver) -> int:
 # Ordered best-first. pick_topic_rows walks this and takes the first startable match, then falls
 # back to the game's own <order> sequence for anything not named here.
 #
-# The old list was ["RESEARCH_ADVANCED_WORKSHOP"] + RESEARCH_ALIEN_BUILDING_0..9 and nothing
-# else, which went wrong in two ways. RESEARCH_ALIEN_BUILDING_0 is the one Alien Building topic
-# with no dependencies at all, so it is offered from day one -- and at 38000 man-hours it would
-# occupy a lab for roughly ninety game-days while eleven-thousand-hour topics that actually
-# unlock weapons and armour sat waiting. Everything outside those eleven ids fell through to
-# whatever happened to sit at row zero, which is what "researching shit out of order" looked
-# like from the outside. Nothing here is a shortcut: this is just the order a player who knows
-# the tech tree would pick topics in.
-#
 # Ordering rules, in priority sequence:
 #   1. Cheap roots that need only a recovered item -- they pay off fastest and unlock the rest.
 #   2. The biology chain, which gates THE_REAL_ALIEN_THREAT and the toxins.
@@ -1987,7 +1978,6 @@ PRIORITY_RESEARCH = [
 
     # -- 3. the victory chain: craft systems -> Advanced Workshop -> the ten Alien Buildings --
     "RESEARCH_ADVANCED_BIOCHEMISTRY_LAB",
-    "RESEARCH_ALIEN_BUILDING_0",
     "RESEARCH_DIMENSION_GATES",
     "RESEARCH_THE_ALIEN_DIMENSION",
     "RESEARCH_ALIEN_PROPULSION_SYSTEM",
@@ -1995,14 +1985,16 @@ PRIORITY_RESEARCH = [
     "RESEARCH_ALIEN_ENERGY_SOURCE",
     "RESEARCH_DIMENSION_PROBE",
     "RESEARCH_ADVANCED_WORKSHOP",
-    "RESEARCH_ALIEN_BUILDING_1",
-    "RESEARCH_ALIEN_BUILDING_2",
-    "RESEARCH_ALIEN_BUILDING_3",
+    # Topic suffixes are building functions, listed here in raid order.
     "RESEARCH_ALIEN_BUILDING_4",
-    "RESEARCH_ALIEN_BUILDING_5",
+    "RESEARCH_ALIEN_BUILDING_2",
     "RESEARCH_ALIEN_BUILDING_6",
-    "RESEARCH_ALIEN_BUILDING_7",
     "RESEARCH_ALIEN_BUILDING_8",
+    "RESEARCH_ALIEN_BUILDING_0",
+    "RESEARCH_ALIEN_BUILDING_7",
+    "RESEARCH_ALIEN_BUILDING_1",
+    "RESEARCH_ALIEN_BUILDING_5",
+    "RESEARCH_ALIEN_BUILDING_3",
     "RESEARCH_ALIEN_BUILDING_9",
 
     # -- 4. heavy weapons, craft and UFO analysis: valuable, never blocking --

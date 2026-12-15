@@ -531,7 +531,7 @@ Worked examples at 10 staff × 90 skill = 900 man-hours/hour:
 | Toxigun (mfr) | 3 000 | 3.3 h |
 | Biotrans craft (mfr) | 35 000 | ~1.6 days |
 | Annihilator (mfr) | 100 000 | ~4.6 days |
-| Alien Building 0 research | 38 000 | ~1.8 days |
+| Sleeping Chamber research | 30 000 | ~1.4 days |
 
 Because scientist skill is **static** (unlike agent stats, [§2.5](#25-healing-and-training--the-hourly-engine)),
 hiring high-skill technical staff is straightforwardly correct — this is where LIL's and AOW's
@@ -856,17 +856,17 @@ campaigns to each of them in turn.*
    `researchUnlock` ([gamestate.cpp:328](../game/state/gamestate.cpp#L328)), which is
    `RESEARCH_UNLOCK_ALIEN_DIMENSION` ([extractors.cpp:335](../tools/extractors/extractors.cpp#L335)).
    **You cannot research the alien dimension until you have physically been there.**
-3. Research **The Alien Dimension**, then **Alien Building 0** (38 000 man-hours ≈ 1.8 days at
-   900 biochem skill).
+3. Return home. Research **The Alien Dimension** (6 000 hours), then the **Sleeping Chamber**
+   (30 000 hours, about 1.4 days at 900 biochem skill). Only then can you raid the first building.
 
 ### 10.2 The sequence
 
 ***[V]***
 
-Ten buildings, strictly linear. Raiding building *n* force-completes
-`RESEARCH_UNLOCK_ALIEN_BUILDING_<n+1>`, which gates the research that lets you enter building *n+1*
-([extract_buildings.cpp:82](../tools/extractors/extract_buildings.cpp#L82),
-[research.xml:1415](../data/common_patch/gamestate/research.xml#L1415)).
+Each successful raid unlocks research for the next building. The numbers below are raid positions.
+The [research IDs](../tools/extractors/extract_buildings.cpp#L76) use building functions instead:
+4, 2, 6, 8, 0, 7, 1, 5, 3, 9. For example, defeating the Sleeping Chamber unlocks
+`RESEARCH_ALIEN_BUILDING_2` (Food Chamber).
 
 | # | Building | Entry gated by |
 |---|---|---|
@@ -928,7 +928,7 @@ as a schedule to be beaten, not as measured results.
 | First Biotrans manufactured | **+1.6 days** | 35 000 man-hours at ~900 skill |
 | **First flight into `CITYMAP_ALIEN`** | **wk 8–12** | a dimension-capable craft that survives the trip |
 | *The Alien Dimension* researched | **+hours** | unlocked by arriving (§10.1) |
-| **Alien Building 0 researched** | **wk 9–13** | 38 000 man-hours ≈ 1.8 days |
+| **Sleeping Chamber researched** | **wk 9–13** | 30 000 man-hours ≈ 1.4 days |
 | **Sleeping Chamber raided** | **wk 10–14** | the first raid |
 
 The wide band on "first flight" is real and is the honest part of this estimate: it depends on
@@ -937,11 +937,10 @@ how campaigns die. **Do not enter before Toxin B.**
 
 **The nine remaining raids**
 
-Each building is a research topic gated on the previous raid, so the chain is strictly serial. The
-research topics for buildings 1–9 carry no `man_hours` override in the repo data
-([research.xml:1427](../data/common_patch/gamestate/research.xml#L1427) onward), so budget them at
-Building 0's scale as a planning figure — roughly **1.5 weeks per building**, covering research,
-re-equipping, healing and the raid itself. The Alien Farm (#2) is the documented outlier and should
+The [original research table](original-game/findings/validation-2026-10/v_victory_chain.md) starts
+at 30 000 hours and adds 2 000 per raid, ending at 48 000 for the Gate Generator. Budget roughly
+**1.5 weeks per building** for research, re-equipping, healing and the raid itself.
+The Alien Farm (#2) is the documented outlier and should
 be budgeted at double **[S/LIL]**.
 
 | # | Building | Target week |

@@ -29,14 +29,15 @@ static bool test_campaign_order_skips_destroyed_and_locked_buildings()
 	auto type = mksp<SceneryTileType>();
 	type->isBuildingPart = true;
 	state.scenery_tile_types["CITYTILE_TEST"] = type;
-	// Deliberately reverse storage order. The victory building must wait behind earlier targets.
-	for (int number : {9, 2, 1, 0})
+	// Storage order and topic numbers both differ from raid order (4, 2, 0, 9).
+	for (int number : {9, 0, 2, 4})
 	{
 		const auto id = format("BUILDING_TEST_{0}", number);
 		const auto topicId = format("RESEARCH_ALIEN_BUILDING_{0}", number);
 		auto topic = mksp<ResearchTopic>();
+		topic->order = 10 - city->buildings.size();
 		topic->man_hours = 1;
-		topic->man_hours_progress = number == 1 ? 0 : 1;
+		topic->man_hours_progress = number == 2 ? 0 : 1;
 		state.research.topics[topicId] = topic;
 		auto building = mksp<Building>();
 		building->city = state.current_city;
@@ -51,24 +52,24 @@ static bool test_campaign_order_skips_destroyed_and_locked_buildings()
 		state.buildings[id] = building;
 		city->buildings.emplace_back(&state, id);
 	}
-	TEST_REQUIRE(nextRaidableAlienBuilding(state).id == "BUILDING_TEST_0", "lowest open target");
+	TEST_REQUIRE(nextRaidableAlienBuilding(state).id == "BUILDING_TEST_4", "Sleeping first");
 	// Scenery::collapse calls this even though the building remains alien-owned.
-	state.buildings["BUILDING_TEST_0"]->buildingPartChange(state, {0, 0, 2}, false);
-	TEST_REQUIRE(!state.buildings["BUILDING_TEST_0"]->isAlive(), "collapsed building not alive");
-	TEST_REQUIRE(state.buildings["BUILDING_TEST_0"]->owner == state.aliens, "owner stays alien");
-	TEST_REQUIRE(nextRaidableAlienBuilding(state).id == "BUILDING_TEST_2",
-	             "skip rubble and locked 1");
+	state.buildings["BUILDING_TEST_4"]->buildingPartChange(state, {4, 0, 2}, false);
+	TEST_REQUIRE(!state.buildings["BUILDING_TEST_4"]->isAlive(), "collapsed building not alive");
+	TEST_REQUIRE(state.buildings["BUILDING_TEST_4"]->owner == state.aliens, "owner stays alien");
+	TEST_REQUIRE(nextRaidableAlienBuilding(state).id == "BUILDING_TEST_0",
+	             "skip rubble and locked 2");
 	const auto query = introspectGameState(state, "alien_buildings");
 	TEST_REQUIRE(query.find("raidable=2") != UString::npos, "rubble excluded from count");
 	TEST_REQUIRE(
 	    query.find(
-	        "BUILDING_TEST_0:topic=RESEARCH_ALIEN_BUILDING_0,open=1,alien=1,victory=0,alive=0") !=
+	        "BUILDING_TEST_4:topic=RESEARCH_ALIEN_BUILDING_4,open=1,alien=1,victory=0,alive=0") !=
 	        UString::npos,
 	    "report rubble without changing ownership or research");
-	state.research.topics["RESEARCH_ALIEN_BUILDING_1"]->man_hours_progress = 1;
-	TEST_REQUIRE(nextRaidableAlienBuilding(state).id == "BUILDING_TEST_1",
-	             "numeric order after unlock");
-	for (int number : {1, 2})
+	state.research.topics["RESEARCH_ALIEN_BUILDING_2"]->man_hours_progress = 1;
+	TEST_REQUIRE(nextRaidableAlienBuilding(state).id == "BUILDING_TEST_2",
+	             "Food precedes Incubator after unlock");
+	for (int number : {0, 2})
 	{
 		state.buildings[format("BUILDING_TEST_{0}", number)]->buildingPartChange(
 		    state, {number, 0, 2}, false);

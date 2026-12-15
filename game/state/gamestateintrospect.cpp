@@ -704,21 +704,18 @@ StateRef<Building> nextRaidableAlienBuilding(GameState &state)
 	{
 		return {};
 	}
-	// The vector's storage order and the building names are not the campaign order.
-	for (int number = 0; number < 10; number++)
+	// The topic suffix is the building function, not its place in the raid sequence.
+	StateRef<Building> next;
+	for (const auto &ref : city->second->buildings)
 	{
-		const auto topic = format("RESEARCH_ALIEN_BUILDING_{0}", number);
-		for (const auto &ref : city->second->buildings)
+		const auto b = ref.getSp();
+		if (b && b->owner == state.getAliens() && b->accessTopic && b->accessTopic->isComplete() &&
+		    b->isAlive() && (!next || b->accessTopic->order < next->accessTopic->order))
 		{
-			const auto b = ref.getSp();
-			if (b && b->owner == state.getAliens() && b->accessTopic &&
-			    b->accessTopic.id == topic && b->accessTopic->isComplete() && b->isAlive())
-			{
-				return ref;
-			}
+			next = ref;
 		}
 	}
-	return {};
+	return next;
 }
 
 UString introspectGameState(GameState &state, const UString &query)

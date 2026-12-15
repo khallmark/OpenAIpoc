@@ -89,7 +89,7 @@ def test_research_priorities_gate_craft_before_weapons_and_buildings_in_order():
     assert p.index("RESEARCH_ADVANCED_WORKSHOP") < min(indices)
     assert max(indices) < p.index("RESEARCH_DISRUPTOR_GUN")
     assert [t for t in p if t.startswith("RESEARCH_ALIEN_BUILDING_")] == [
-        f"RESEARCH_ALIEN_BUILDING_{n}" for n in range(10)]
+        f"RESEARCH_ALIEN_BUILDING_{n}" for n in (4, 2, 6, 8, 0, 7, 1, 5, 3, 9)]
     assert len(p) == len(set(p))
 
 
@@ -373,6 +373,32 @@ def test_victory_retries_manufacture_and_waits_for_home_after_a_won_raid():
         assert not v.dimension_turn()
         assert "returning_home" not in v.progress
         assert "squad_returned_home" in v.progress["milestones"]
+
+
+def test_first_visit_unlocks_research_before_any_raid_is_available():
+    with TemporaryDirectory() as tmp, patch.object(oa_victory, "goto_portal", return_value=True) as portal:
+        v = oa_victory.Victory(Path(tmp), Path(tmp), 1234)
+        v.d = portal_driver("0:Bio:flying=1,shifter=1,crew=6,city=CITYMAP_HUMAN,home=1")
+        original = v.d.h.gs.side_effect
+        city = {"current_city": "CITYMAP_HUMAN", "raidable": "0"}
+        topic = {"deps_satisfied": "0", "complete": "0"}
+        v.d.h.gs.side_effect = lambda q: {
+            "alien_buildings": city, "topic RESEARCH_THE_ALIEN_DIMENSION": topic,
+        }.get(q, original(q))
+
+        assert v.dimension_turn()
+        portal.assert_called_once_with(v.d)
+        assert "crossed_to_alien_dimension" in v.progress["milestones"]
+
+        # Back at home, do not keep crossing while the lab works on the first raid.
+        topic["deps_satisfied"] = "1"
+        assert not v.dimension_turn()
+        assert portal.call_count == 1
+        v.last_endgame = 0
+        topic["complete"] = "1"
+        city["raidable"] = "1"
+        assert v.dimension_turn()
+        assert portal.call_count == 2
 
 
 def test_victory_pending_crossing_blocks_base_work_during_cooldown():

@@ -585,7 +585,13 @@ class Victory:
                      if f.get("shifter") == "1" and int(f.get("crew", "0")) > 0]
             ready = [f for f in squad
                      if int(f.get("crew", "0")) >= self.strategy["cross_min_crew"]]
-        if ready and int(alien.get("raidable", "0") or 0) > 0:
+        if ready:
+            # The first visit unlocks The Alien Dimension. Check the loaded game, since a
+            # checkpoint can predate the crossing recorded in the run log.
+            if not int(alien.get("raidable", "0") or 0):
+                dimension = self.d.h.gs("topic RESEARCH_THE_ALIEN_DIMENSION")
+                if dimension.get("deps_satisfied") != "0" or dimension.get("complete") != "0":
+                    return False
             self.progress["crossing_to"] = "CITYMAP_ALIEN"
             self.flush()
             if goto_portal(self.d):

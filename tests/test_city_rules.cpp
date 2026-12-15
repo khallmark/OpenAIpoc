@@ -1279,32 +1279,52 @@ static bool test_research_aa7a8_hardcoded_gates()
 	return true;
 }
 
-static bool test_alien_building4_keeps_table_prereq()
+static bool test_alien_raid_research_chain()
 {
 	auto &state = *g_state;
-	auto it = state.research.topics.find("RESEARCH_ALIEN_BUILDING_4");
-	TEST_REQUIRE(it != state.research.topics.end() && it->second,
-	             "RESEARCH_ALIEN_BUILDING_4 missing");
-	bool sawDimension = false;
-	bool sawUnlock = false;
-	for (auto &dep : it->second->dependencies.research)
+	StateRef<Base> base{&state, state.player_bases.begin()->first};
+	StateRef<ResearchTopic> dimension{&state, "RESEARCH_THE_ALIEN_DIMENSION"};
+	TEST_REQUIRE(dimension && dimension->man_hours == 6000 &&
+	                 !dimension->dependencies.satisfied(base),
+	             "The Alien Dimension must wait for the first visit");
+	const auto home = state.current_city;
+	state.setCurrentCity({&state, "CITYMAP_ALIEN"});
+	state.setCurrentCity(home);
+	TEST_REQUIRE(dimension->dependencies.satisfied(base),
+	             "visit did not unlock dimension research");
+
+	// In raid order, not research table order. Each win releases exactly one next topic.
+	const char *names[] = {"SLEEPING_CHAMBER",        "FOOD_CHAMBER",      "ALIEN_FARM",
+	                       "MAINTENANCE_FACTORY",     "INCUBATOR_CHAMBER", "CONTROL_CHAMBER",
+	                       "SPAWNING_CHAMBER",        "ORGANIC_FACTORY",   "MEGAPOD_CHAMBER",
+	                       "DIMENSION_GATE_GENERATOR"};
+	StateRef<ResearchTopic> prerequisite = dimension;
+	unsigned hours = 30000;
+	for (const auto *name : names)
 	{
-		for (auto &t : dep.topics)
-		{
-			if (t.id == "RESEARCH_THE_ALIEN_DIMENSION")
-			{
-				sawDimension = true;
-			}
-			if (t.id == "RESEARCH_UNLOCK_ALIEN_BUILDING_4")
-			{
-				sawUnlock = true;
-			}
-		}
+		StateRef<Building> building{&state, UString("BUILDING_") + name};
+		TEST_REQUIRE(building && building->accessTopic, "missing access topic for {0}", name);
+		auto &topic = building->accessTopic;
+		TEST_REQUIRE(topic->man_hours == hours, "wrong hours for {0}: {1}", name, topic->man_hours);
+		TEST_REQUIRE(topic->ufopaedia_entry.id == UString("PAEDIAENTRY_") + name &&
+		                 topic->ufopaedia_entry->dependency.topics.count(topic) == 1,
+		             "wrong Ufopaedia link for {0}", name);
+		TEST_REQUIRE(!topic->dependencies.satisfied(base), "premature unlock for {0}", name);
+		prerequisite->forceComplete();
+		TEST_REQUIRE(topic->dependencies.satisfied(base), "could not unlock {0}", name);
+		prerequisite->man_hours_progress = 0;
+		prerequisite->started = false;
+		const bool final = building.id == "BUILDING_DIMENSION_GATE_GENERATOR";
+		TEST_REQUIRE(building->victory == final &&
+		                 building->researchUnlock.size() == (final ? 0 : 1),
+		             "wrong raid outcome for {0}", name);
+		if (!final)
+			prerequisite = building->researchUnlock.front();
+		hours += 2000;
 	}
-	// UFO2P non-4 research_data[92] prereqTech[0] = 1 (The Alien Dimension).
-	// Patch adds the visit unlock; do not op=delete that list.
-	TEST_REQUIRE(sawDimension, "lost EXE prereq RESEARCH_THE_ALIEN_DIMENSION");
-	TEST_REQUIRE(sawUnlock, "lost patch unlock RESEARCH_UNLOCK_ALIEN_BUILDING_4");
+	auto &visit = state.research.topics.at("RESEARCH_UNLOCK_ALIEN_DIMENSION");
+	visit->man_hours_progress = 0;
+	visit->started = false;
 	return true;
 }
 
@@ -3173,7 +3193,7 @@ int main(int argc, char **argv)
 	    {"research_prereq_unknown2_any", test_research_prereq_unknown2_any},
 	    {"research_prereq_unknown1_any", test_research_prereq_unknown1_any},
 	    {"research_aa7a8_hardcoded_gates", test_research_aa7a8_hardcoded_gates},
-	    {"alien_building4_keeps_table_prereq", test_alien_building4_keeps_table_prereq},
+	    {"alien_raid_research_chain", test_alien_raid_research_chain},
 	    {"alien_building_exe_rows", test_alien_building_exe_rows},
 	    {"manufacture_type02_ammo_ids", test_manufacture_type02_ammo_ids},
 	    {"manufacture_disruptor_armor_ids", test_manufacture_disruptor_armor_ids},
