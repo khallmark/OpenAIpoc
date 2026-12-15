@@ -1045,10 +1045,12 @@ void Building::underAttack(GameState &state, StateRef<Organisation> attacker)
 {
 	if (owner->isRelatedTo(attacker) == Organisation::Relation::Hostile)
 	{
+		// A destroyed building launches no defenders (upstream #1752)
+		const bool alive = isAlive();
 		std::list<StateRef<Vehicle>> toLaunch;
 		for (auto &v : currentVehicles)
 		{
-			if (v->canDefend())
+			if (alive && v->owner == owner && v->canDefend())
 			{
 				toLaunch.push_back(v);
 			}

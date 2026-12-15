@@ -35,6 +35,7 @@
 #include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tilemap.h"
+#include "game/state/tilemap/tileobject_projectile.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/strings_format.h"
 #include <algorithm>
@@ -138,6 +139,29 @@ const StateRef<Organisation> &GameState::getGovernment() const { return this->go
 StateRef<Organisation> GameState::getGovernment() { return this->government; }
 const StateRef<Organisation> &GameState::getCivilian() const { return this->civilian; }
 StateRef<Organisation> GameState::getCivilian() { return this->civilian; }
+
+namespace
+{
+void dropProjectilesOfFirer(City &city, const UString &firerId)
+{
+	for (auto it = city.projectiles.begin(); it != city.projectiles.end();)
+	{
+		if ((*it)->firerVehicle.id == firerId)
+		{
+			if ((*it)->tileObject)
+			{
+				(*it)->tileObject->removeFromMap();
+				(*it)->tileObject.reset();
+			}
+			it = city.projectiles.erase(it);
+		}
+		else
+		{
+			++it;
+		}
+	}
+}
+} // namespace
 
 void GameState::initState()
 {
@@ -290,6 +314,26 @@ void GameState::initState()
 					}
 					break;
 				}
+			}
+		}
+	}
+	for (auto &c : this->cities)
+	{
+		for (auto it = c.second->projectiles.begin(); it != c.second->projectiles.end();)
+		{
+			auto &p = *it;
+			if (!p->trackedVehicle.id.empty() && !vehicles.count(p->trackedVehicle.id))
+			{
+				p->trackedVehicle.clear();
+				p->turnRate = 0;
+			}
+			if (!p->firerVehicle.id.empty() && !vehicles.count(p->firerVehicle.id))
+			{
+				it = c.second->projectiles.erase(it);
+			}
+			else
+			{
+				++it;
 			}
 		}
 	}
@@ -1264,14 +1308,20 @@ bool GameState::canTurbo() const
 			{
 				continue;
 			}
-			if (hostileOwner && v->type->aggressiveness > 0 && !v->crashed)
+			// An aggressive hostile craft with no orders is an idle fleet, nothing the player
+			// must react to (upstream #1687).
+			if (hostileOwner && v->type->aggressiveness > 0 && !v->crashed && !v->missions.empty())
 			{
 				return false;
 			}
 			for (auto &m : v->missions)
 			{
-				if (m.type == VehicleMission::MissionType::AttackBuilding ||
-				    m.type == VehicleMission::MissionType::AttackVehicle)
+				// A finished attack order (target down or left the city) is a leftover the next
+				// tick clears; it must not hold the clock (upstream #1687). The check is read
+				// only: callUpdateIfFinished is false.
+				if ((m.type == VehicleMission::MissionType::AttackBuilding ||
+				     m.type == VehicleMission::MissionType::AttackVehicle) &&
+				    !m.isFinished(const_cast<GameState &>(*this), *v, false))
 				{
 					return false;
 				}
@@ -1293,6 +1343,10 @@ void OpenApoc::GameState::cleanUpDeathNote()
 		for (auto &name : this->vehiclesDeathNote)
 		{
 			vehicles.erase(name);
+			for (auto &c : cities)
+			{
+				dropProjectilesOfFirer(*c.second, name);
+			}
 
 			// Remove vehicle from selection
 			for (const auto &[cityId, city] : cities)

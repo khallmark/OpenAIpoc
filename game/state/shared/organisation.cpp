@@ -1348,7 +1348,8 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 			// Search for available vehicles
 			for (auto &b : owner->buildings)
 			{
-				if (b->city != city)
+				// A destroyed building launches no raiders (upstream #1752)
+				if (b->city != city || !b->isAlive())
 				{
 					continue;
 				}
@@ -1520,7 +1521,8 @@ void Organisation::RecurringMission::execute(GameState &state, StateRef<City> ci
 	std::map<sp<Building>, std::list<StateRef<Vehicle>>> availableVehicles;
 	for (auto &b : owner->buildings)
 	{
-		if (b->city != city)
+		// A destroyed building launches no vehicles (upstream #1752)
+		if (b->city != city || !b->isAlive())
 		{
 			continue;
 		}

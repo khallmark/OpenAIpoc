@@ -1907,9 +1907,29 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 			fireDebuffTicksAccumulated = 0;
 		}
 	}
+	damage = damageType->dealDamage(damage, damageModifier);
+
+	// Smoke, fire and stun damage does not damage armor.
+	// Worn armor loses damage x 3 / its armor value on every hit, whether or not the hit gets
+	// through, so sustained fire wears it down (the original's damage routine)
+	if (damageType->dealsArmorDamage() && armor && armorValue > 0)
+	{
+		const int armorDamage = damage * 3 / armorValue;
+		if (armorDamage < armorValue)
+		{
+			armor->armor -= armorDamage;
+		}
+		else
+		{
+			agent->removeEquipment(state, armor);
+		}
+	}
+
 	// Smoke ignores armor value but does not ignore damage modifier
-	damage = damageType->dealDamage(damage, damageModifier) -
-	         (damageType->ignoresArmorValue() ? 0 : armorValue);
+	if (!damageType->ignoresArmorValue())
+	{
+		damage -= armorValue;
+	}
 
 	if (this->owner == state.getPlayer())
 	{
@@ -1924,19 +1944,6 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 	if (damage <= 0)
 	{
 		return false;
-	}
-
-	// Smoke, fire and stun damage does not damage armor
-	if (damageType->dealsArmorDamage() && armor)
-	{
-		// Armor damage
-		int armorDamage = damage / 10 + 1;
-		armor->armor -= armorDamage;
-		// Armor destroyed
-		if (armor->armor <= 0)
-		{
-			agent->removeEquipment(state, armor);
-		}
 	}
 
 	// Apply damage according to type
@@ -3841,15 +3848,20 @@ void BattleUnit::updateFiring(GameState &state, sp<AEquipment> &weaponLeft,
 				                                                 targetVelocity * timeToImpact);
 			}
 
+			auto inFrontalArc = [this](const Vec3<float> &vector)
+			{
+				// Target straight above or below has no horizontal direction to compare
+				return glm::length(vector) < 0.01f ||
+				       glm::angle(glm::normalize(vector),
+				                  glm::normalize(Vec3<float>{facing.x, facing.y, 0})) < M_PI / 2;
+			};
 			auto targetVector = targetPosAdjusted - muzzleLocation;
 			targetVector = {targetVector.x, targetVector.y, 0.0f};
 			// If we meddled with target position see that we didn't break stuff
 			if (targetPosAdjusted != targetPosition)
 			{
 				// Target must be within frontal arc, must have LOF to target
-				if (glm::angle(glm::normalize(targetVector),
-				               glm::normalize(Vec3<float>{facing.x, facing.y, 0})) >= M_PI / 2 ||
-				    !hasLineToPosition(targetPosAdjusted))
+				if (!inFrontalArc(targetVector) || !hasLineToPosition(targetPosAdjusted))
 				{
 					// Try firing at unit itself if we can't fire at the leading point
 					targetPosAdjusted = targetPosition;
@@ -3859,8 +3871,7 @@ void BattleUnit::updateFiring(GameState &state, sp<AEquipment> &weaponLeft,
 			}
 
 			// Target must be within frontal arc, must have LOF to if unit
-			if (glm::angle(glm::normalize(targetVector),
-			               glm::normalize(Vec3<float>{facing.x, facing.y, 0})) < M_PI / 2)
+			if (inFrontalArc(targetVector))
 			{
 				if (targetingMode == TargetingMode::Unit &&
 				    (state.current_battle->visibleEnemies[owner].find(targetUnit) ==
@@ -4067,6 +4078,41 @@ void BattleUnit::triggerBrainsuckers(GameState &state)
 			auto aliens = state.getAliens();
 			if (aliens->isRelatedTo(owner) == Organisation::Relation::Hostile)
 			{
+				auto &map = *state.current_battle->map;
+				auto podTile = map.getTile(i->position);
+				bool foundSpawn = false;
+				Vec3<float> spawnPos = i->position;
+				if (!podTile->getUnitIfPresent(true, true))
+				{
+					foundSpawn = true;
+				}
+				else
+				{
+					BattleUnitTileHelper helper(map, *this);
+					for (int dy = -1; dy <= 1 && !foundSpawn; dy++)
+					{
+						for (int dx = -1; dx <= 1 && !foundSpawn; dx++)
+						{
+							Vec3<int> pos = podTile->position + Vec3<int>{dx, dy, 0};
+							if ((dx == 0 && dy == 0) || !map.tileIsValid(pos))
+							{
+								continue;
+							}
+							auto tile = map.getTile(pos);
+							if (!helper.canEnterTile(podTile, tile, true, true, true) ||
+							    tile->getUnitIfPresent(true, true))
+							{
+								continue;
+							}
+							spawnPos = {pos.x + 0.5f, pos.y + 0.5f, pos.z + 0.1f};
+							foundSpawn = true;
+						}
+					}
+				}
+				if (!foundSpawn)
+				{
+					continue;
+				}
 				// Sound for hatching
 				if (state.battle_common_sample_list->brainsuckerHatch)
 				{
@@ -4074,7 +4120,7 @@ void BattleUnit::triggerBrainsuckers(GameState &state)
 					                              position);
 				}
 				state.current_battle->spawnUnit(state, aliens, {&state, "AGENTTYPE_BRAINSUCKER"},
-				                                i->position, {0, 1}, BodyState::Throwing);
+				                                spawnPos, {0, 1}, BodyState::Throwing);
 				i->die(state, false);
 				state.current_battle->checkMissionEnd(state, false, true);
 			}

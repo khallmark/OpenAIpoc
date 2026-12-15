@@ -534,15 +534,16 @@ UString describeTurbo(GameState &state)
 			}
 			// Mirror GameState::canTurbo exactly: only aggressive hostile craft block turbo,
 			// so counting every hostile-owned vehicle would mislead the driver.
-			if (vehicle->type->aggressiveness > 0 &&
+			if (vehicle->type->aggressiveness > 0 && !vehicle->missions.empty() &&
 			    vehicle->owner->isRelatedTo(player) == Organisation::Relation::Hostile)
 			{
 				hostileAggressive++;
 			}
-			for (const auto &m : vehicle->missions)
+			for (auto &m : vehicle->missions)
 			{
-				if (m.type == VehicleMission::MissionType::AttackBuilding ||
-				    m.type == VehicleMission::MissionType::AttackVehicle)
+				if ((m.type == VehicleMission::MissionType::AttackBuilding ||
+				     m.type == VehicleMission::MissionType::AttackVehicle) &&
+				    !m.isFinished(state, *vehicle, false))
 				{
 					attackMissions++;
 					break;

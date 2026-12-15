@@ -2239,6 +2239,14 @@ void Battle::checkMissionEnd(GameState &state, bool retreated, bool forceReCheck
 	{
 		playerWon = true;
 		missionEndTimer = endBeginTimer;
+		// An alien building raid is not over while any of its objectives stand, even with every
+		// alien down: TACP's evaluator (FUN_00022f90, v1.0 file 0x7DA34) clears its success flag
+		// again while the objective check FUN_00025310 fails, so the mission keeps running.
+		// checkIfBuildingDisabled rechecks once the last objective falls (upstream #1756).
+		if (mission_type == MissionType::RaidAliens && buildingCanBeDisabled && !buildingDisabled)
+		{
+			missionEndTimer = 0;
+		}
 		for (auto &org : orgsAlive)
 		{
 			if (org == player)
@@ -2254,7 +2262,7 @@ void Battle::checkMissionEnd(GameState &state, bool retreated, bool forceReCheck
 	}
 }
 
-void Battle::checkIfBuildingDisabled(GameState &state [[maybe_unused]])
+void Battle::checkIfBuildingDisabled(GameState &state)
 {
 	if (!buildingCanBeDisabled || buildingDisabled || !tryDisableBuilding())
 	{
@@ -2262,6 +2270,8 @@ void Battle::checkIfBuildingDisabled(GameState &state [[maybe_unused]])
 	}
 	buildingDisabled = true;
 	fw().pushEvent(new GameEvent(GameEventType::BuildingDisabled));
+	// A raid held open by its objectives may now end (upstream #1756)
+	checkMissionEnd(state, false, true);
 }
 
 bool Battle::tryDisableBuilding()
@@ -2273,9 +2283,11 @@ bool Battle::tryDisableBuilding()
 		{
 			continue;
 		}
-		if (u.second->agent->type->missionObjective && !u.second->isDead())
+		// A stunned objective unit is neutralised too, so the Queenspawn can be captured alive
+		// (upstream #1756)
+		if (u.second->agent->type->missionObjective && u.second->isConscious())
 		{
-			// Mission objective unit found alive
+			// Mission objective unit found conscious
 			return false;
 		}
 	}
@@ -3582,7 +3594,15 @@ void Battle::exitBattle(GameState &state)
 	{
 		case Battle::MissionType::RaidAliens:
 		{
-			if (state.current_battle->playerWon)
+			// The raid succeeds when the building's objectives are gone, whoever is left on the
+			// map. TACP's result writer FUN_00015494 (v1.0 file 0x6FF38) sets the success flag
+			// on every mission exit for an alien-owned building raid once the objective check
+			// FUN_00025310 passes, so destroying the objectives and evacuating succeeds, and
+			// killing every alien with the objectives intact does not. UFO2P FUN_000b32ac reads
+			// that flag for the unlock and the victory test. A map with no objectives passes the
+			// check at once, as the EXE's latch does.
+			if (state.current_battle->buildingDisabled ||
+			    state.current_battle->tryDisableBuilding())
 			{
 				state.eventFromBattle = GameEventType::MissionCompletedBuildingAlien;
 				auto building = state.current_battle->mission_location_building;
