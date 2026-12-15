@@ -13,6 +13,15 @@ class Building;
 // Read-only campaign target: the lowest numbered open, surviving alien building.
 StateRef<Building> nextRaidableAlienBuilding(GameState &state);
 
+struct TurboBlockers
+{
+	size_t hostiles = 0;
+	size_t attackMissions = 0;
+};
+
+// Without diagnostics the per-frame speed check stops at the first blocker.
+bool checkCityTurbo(const GameState &state, TurboBlockers *counts = nullptr);
+
 // Answers the harness "GS <query>" command with a single line of key=value pairs.
 // Returns an empty string for an unrecognised query.
 UString introspectGameState(GameState &state, const UString &query);

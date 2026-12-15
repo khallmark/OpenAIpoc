@@ -2785,25 +2785,21 @@ void VehicleMission::setPathTo(GameState &state, Vehicle &v, Vec3<int> target, i
 	// Road routes come straight from the city's route cache, read in place rather than copied.
 	std::list<Vec3<int>> searched;
 	const std::vector<Vec3<int>> *route = nullptr;
-	float distance = 0.0f;
 	auto position = vehicleTile->getOwningTile()->position;
 	switch (v.type->type)
 	{
 		case VehicleType::Type::Road:
 			route = &v.city->findShortestPath(position, target,
 			                                  GroundVehicleTileHelper{*v.city->map, v});
-			distance = GroundVehicleTileHelper::getDistanceStatic(position, target);
 			break;
 		case VehicleType::Type::ATV:
 			searched = v.city->map->findShortestPath(position, target, maxIterations,
 			                                         GroundVehicleTileHelper{*v.city->map, v});
-			distance = GroundVehicleTileHelper::getDistanceStatic(position, target);
 			break;
 		case VehicleType::Type::Flying:
 		case VehicleType::Type::UFO:
 			searched = v.city->map->findShortestPath(position, target, maxIterations,
 			                                         FlyingVehicleTileHelper{*v.city->map, v});
-			distance = FlyingVehicleTileHelper::getDistanceStatic(position, target);
 			break;
 	}
 	const bool noPath = route ? route->empty() : searched.empty();
@@ -2811,25 +2807,6 @@ void VehicleMission::setPathTo(GameState &state, Vehicle &v, Vec3<int> target, i
 	// Did not reach destination
 	if (noPath || (route ? route->back() : searched.back()) != target)
 	{
-		// A ground vehicle restricted to roads dies the instant the road under it is destroyed
-		// (see GroundVehicleMover::update), so a *severed* road network -- the target's segment
-		// no longer connected to ours, e.g. a bombed-out gap somewhere between here and there --
-		// is an entirely ordinary outcome of issuing a move order, not a collision. The
-		// pathfinder still returns a non-empty `path`, just one that stops short of `target` at
-		// the closest reachable point.
-		//
-		// Only a vehicle that got *no* path at all (`path.empty()`), with a destination close
-		// enough that a route should plainly have existed, is genuinely stuck in place (e.g.
-		// boxed in solid by other vehicles) -- crash it, if it is a flyer, so it becomes
-		// recoverable. Every other
-		// non-reaching case, close or far, empty or partial, means the vehicle can still drive;
-		// give up cleanly or spend a retry, but never destroy a vehicle that isn't stuck.
-		//
-		// The two sub-cases used to be handled separately and each left a gap: the "close"
-		// branch crashed on give-up regardless of whether a usable partial path existed, and a
-		// far target with a non-empty-but-short path hit neither branch, so reRouteAttempts never
-		// moved and GotoLocation re-planned the same unreachable target forever.
-		const bool stuckInPlace = noPath && maxIterations > (int)distance;
 		// A road vehicle whose vehicle-blind route takes it nowhere has no road left to its
 		// destination. UFO2P deactivates a road vehicle that has no road route (FUN_00058280,
 		// called at 0x34af2 when FUN_00034860's route request at 0x34a4b fails). Left on the map,
@@ -2845,12 +2822,17 @@ void VehicleMission::setPathTo(GameState &state, Vehicle &v, Vec3<int> target, i
 		if (giveUpIfInvalid)
 		{
 			cancelled = true;
-			// Only a non-UFO flyer is crashed so recovery can start. A ground vehicle or UFO
-			// crashed here kept full health, smoked and never acted again, and a crashed UFO is
-			// a free recovery site (upstream #1731). Another vehicle parked on the target is a
-			// transient obstruction, not a reason to crash (upstream #1701).
-			if (stuckInPlace && v.type->type == VehicleType::Type::Flying &&
-			    adjustResult.reachability == Reachability::Reachable)
+			// TileMap includes the origin and keeps the first legal step even if it leads
+			// away from the target. For a missed target within budget (at least two
+			// iterations), only {origin} proves the flyer cannot move. Never crash a UFO
+			// (#1731) or mistake an occupied destination for a trap (#1701). Check the
+			// whole footprint even if target adjustment was skipped.
+			if (v.type->type == VehicleType::Type::Flying && searched.size() == 1 &&
+			    searched.front() == position &&
+			    maxIterations > FlyingVehicleTileHelper::getDistanceStatic(position, target) &&
+			    adjustResult.reachability == Reachability::Reachable &&
+			    FlyingVehicleTileHelper{*v.city->map, v}.canEnterTile(vehicleTile->getOwningTile(),
+			                                                          v.city->map->getTile(target)))
 			{
 				if (v.carriedVehicle)
 				{

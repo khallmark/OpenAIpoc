@@ -16,10 +16,14 @@
 #include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
+#include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
 #include "game/state/gamestate_serialize.h"
+#include "game/state/gamestateintrospect.h"
 #include "game/state/rules/city/vehicletype.h"
+#include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/shared/organisation.h"
+#include "game/state/tilemap/tilemap.h"
 #include <iostream>
 
 using namespace OpenApoc;
@@ -110,8 +114,7 @@ bool expectCanTurbo(GameState &state, bool expected, const UString &scenario)
 	return true;
 }
 
-// An idle hostile aggressive vehicle (missions.empty()) must NOT block turbo - it is
-// just a parked home fleet, not something the player is being asked to react to.
+// An idle hostile fleet alone must not block turbo.
 bool test_idle_hostile_aggressive_does_not_block(sp<GameState> state)
 {
 	resetToBaseline(*state);
@@ -124,6 +127,88 @@ bool test_idle_hostile_aggressive_does_not_block(sp<GameState> state)
 	(void)v; // missions left empty deliberately
 
 	return expectCanTurbo(*state, true, "idle-hostile-aggressive-no-missions");
+}
+
+// Vehicle::update skips automatic engagement on turbo even if either side could
+// acquire the other without an attack mission. Count the hostile craft, not pairs.
+bool test_idle_engagement(sp<GameState> state)
+{
+	resetToBaseline(*state);
+	auto hostileType = makeTestVehicleType(*state, "VEHICLETYPE_TEST_CONTACT", 1.0f);
+	auto playerType = makeTestVehicleType(*state, "VEHICLETYPE_TEST_PLAYER", 0.0f);
+	auto org = makeHostileOrg(*state, "ORG_TEST_CONTACT");
+	auto hostile = spawnVehicle(*state, hostileType, org, testSpawnPosition(*state, 10));
+	auto player = state->current_city->createVehicle(*state, playerType, state->getPlayer());
+	auto weapon = mksp<VEquipment>();
+	state->vehicle_equipment["VEQUIPMENTTYPE_TEST_CONTACT"] = mksp<VEquipmentType>();
+	weapon->type = {state.get(), "VEQUIPMENTTYPE_TEST_CONTACT"};
+	weapon->type->type = EquipmentSlotType::VehicleWeapon;
+	weapon->type->range = 2 * VELOCITY_SCALE_CITY_X;
+	weapon->type->firing_arc_1 = weapon->type->firing_arc_2 = 8;
+	weapon->owner = {state.get(), hostile};
+	hostile->equipment.push_back(weapon);
+
+	auto check = [&](bool allowed, const UString &scenario)
+	{
+		bool ok = expectCanTurbo(*state, allowed, scenario);
+		auto query = introspectGameState(*state, "turbo");
+		if (query != (allowed ? "can_turbo=1 hostiles=0 attack_missions=0 projectiles=0"
+		                      : "can_turbo=0 hostiles=1 attack_missions=0 projectiles=0"))
+		{
+			LogError("[{0}] unexpected turbo query: {1}", scenario, query);
+			return false;
+		}
+		return ok;
+	};
+
+	bool ok = check(true, "armed-hostile-player-off-map");
+	player->leaveBuilding(*state, testSpawnPosition(*state, 13));
+	ok &= check(true, "hostile-out-of-range");
+	player->setPosition(testSpawnPosition(*state, 12));
+	ok &= check(false, "hostile-at-range-limit");
+	hostileType->aggressiveness = 0;
+	ok &= check(false, "non-aggressive-owner-can-initiate");
+	hostileType->aggressiveness = 1;
+	player->city = {state.get(), "CITYMAP_ALIEN"};
+	ok &= check(true, "player-in-other-city");
+	player->city = state->current_city;
+	player->crashed = true;
+	ok &= check(true, "crashed-player");
+	player->crashed = false;
+	hostile->attackMode = Vehicle::AttackMode::Evasive;
+	ok &= check(true, "evasive-hostile");
+	hostile->attackMode = Vehicle::AttackMode::Standard;
+	weapon->disabled = true;
+	ok &= check(true, "disabled-equipment");
+	weapon->disabled = false;
+	weapon->type->max_ammo = 1;
+	ok &= check(true, "depleted-equipment");
+	weapon->ammo = 1;
+	weapon->weaponState = VEquipment::WeaponState::Reloading;
+	ok &= check(false, "temporary-cooldown");
+	weapon->weaponState = VEquipment::WeaponState::Ready;
+	auto second =
+	    spawnVehicle(*state, playerType, state->getPlayer(), testSpawnPosition(*state, 11));
+	ok &= check(false, "one-hostile-two-player-craft");
+	second->removeFromMap(*state);
+	hostile->equipment.clear();
+	ok &= check(true, "both-unarmed");
+
+	// Relations are directional. Only the player's craft can initiate now.
+	weapon->owner = {state.get(), player};
+	player->equipment.push_back(weapon);
+	ok &= check(true, "player-does-not-see-hostile");
+	state->getPlayer()->current_relations[org] = -100.0f;
+	ok &= check(false, "player-at-range-limit");
+	org->current_relations[state->getPlayer()] = 0.0f;
+	ok &= check(false, "only-player-sees-hostile");
+	hostileType->aggressiveness = 0;
+	ok &= check(true, "player-ignores-non-aggressive-target");
+	hostileType->aggressiveness = 1;
+	player->setPosition(testSpawnPosition(*state, 13));
+	ok &= check(true, "player-out-of-range");
+	player->equipment.clear();
+	return ok;
 }
 
 // The same hostile aggressive vehicle WITH any mission at all must still block turbo -
@@ -172,7 +257,16 @@ bool test_live_attack_vehicle_mission_blocks(sp<GameState> state)
 	attacker->missions.push_back(VehicleMission::attackVehicle(*state, *attacker, targetRef));
 
 	bool ok = expectCanTurbo(*state, false, "live-attack-vehicle-mission");
+	attacker->crashed = true;
+	ok &= expectCanTurbo(*state, false, "crashed-with-live-attack");
+	ok &= introspectGameState(*state, "turbo").find("attack_missions=1") != UString::npos;
 	attacker->missions.clear();
+
+	auto docked = state->current_city->createVehicle(*state, type, attackerOrg);
+	docked->missions.push_back(VehicleMission::attackVehicle(*state, *docked, targetRef));
+	ok &= expectCanTurbo(*state, true, "off-map-with-live-attack");
+	ok &= introspectGameState(*state, "turbo").find("attack_missions=0") != UString::npos;
+	docked->missions.clear();
 	return ok;
 }
 
@@ -246,6 +340,7 @@ int main(int argc, char **argv)
 
 	bool allPassed = true;
 	allPassed &= test_idle_hostile_aggressive_does_not_block(state);
+	allPassed &= test_idle_engagement(state);
 	allPassed &= test_hostile_aggressive_with_mission_blocks(state);
 	allPassed &= test_live_attack_vehicle_mission_blocks(state);
 	allPassed &= test_stale_attack_vehicle_mission_does_not_block(state);

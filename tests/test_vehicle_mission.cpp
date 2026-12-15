@@ -1,9 +1,12 @@
 #include "framework/configfile.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
+#include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/city/citycommonimagelist.h"
+#include "game/state/rules/doodadtype.h"
 #include "game/state/shared/organisation.h"
 #include "tests/test_helpers.h"
 #include <array>
@@ -114,6 +117,82 @@ static bool test_ground_footprint_tiles()
 	return true;
 }
 
+static bool test_boxed_in_flyer_releases_tow()
+{
+	GameState state;
+	state.city_common_image_list = mksp<CityCommonImageList>();
+	state.doodad_types["DOODAD_13_SMOKE_FUME"] = mksp<DoodadType>();
+	auto city = mksp<City>();
+	city->id = "CITYMAP_TEST";
+	state.cities[city->id] = city;
+	// Flyers cannot enter z=0, so the only way out is along the x axis.
+	city->size = {5, 1, 2};
+	city->initCity(state);
+	auto type = mksp<VehicleType>();
+	type->type = VehicleType::Type::Flying;
+	type->size[0.0f] = {1, 1, 1};
+	type->health = 100;
+	type->top_speed = 10;
+	state.vehicle_types["VEHICLETYPE_FLYER"] = type;
+	StateRef<VehicleType> flyer{&state, "VEHICLETYPE_FLYER"};
+	const Vec3<int> origin{0, 0, 1};
+	const Vec3<int> target{4, 0, 1};
+	auto carrier = city->placeVehicle(state, flyer, {}, {0.5f, 0.5f, 1.5f}, 0.0f);
+	auto tow = city->placeVehicle(state, flyer, {}, carrier->position, 0.0f);
+	tow->crashed = true;
+	carrier->carriedVehicle = {&state, tow};
+	tow->carriedByVehicle = {&state, carrier};
+	auto blocker = city->placeVehicle(state, flyer, {}, {2.5f, 0.5f, 1.5f}, 0.0f);
+
+	VehicleMission partial;
+	partial.setPathTo(state, *carrier, target, 50);
+	TEST_REQUIRE(!partial.currentPlannedPath.empty() &&
+	                 partial.currentPlannedPath.back() == Vec3<int>(1, 0, 1),
+	             "carrier should have one usable step before the blocker");
+	partial.setPathTo(state, *carrier, target, 50, true, true);
+	TEST_REQUIRE(partial.cancelled && !carrier->crashed, "partial route crashed a mobile flyer");
+	VehicleMission limited;
+	limited.setPathTo(state, *carrier, target, 1, true, true);
+	TEST_REQUIRE(limited.cancelled && !carrier->crashed, "short search crashed a mobile flyer");
+
+	blocker->setPosition({1.5f, 0.5f, 1.5f});
+	const auto path = city->map->findShortestPath(origin, target, 50,
+	                                              FlyingVehicleTileHelper{*city->map, *carrier});
+	TEST_REQUIRE(path.size() == 1 && path.front() == origin, "expected an origin-only path");
+	VehicleMission here;
+	here.setPathTo(state, *carrier, origin, 50, true, true);
+	TEST_REQUIRE(!here.cancelled && !carrier->crashed, "zero-distance order failed");
+	for (bool checkValidity : {true, false})
+	{
+		VehicleMission occupied;
+		occupied.setPathTo(state, *carrier, {1, 0, 1}, 50, checkValidity, true);
+		TEST_REQUIRE(occupied.cancelled && !carrier->crashed, "occupied target crashed the flyer");
+	}
+	type->type = VehicleType::Type::UFO;
+	VehicleMission ufo;
+	ufo.setPathTo(state, *carrier, target, 50, true, true);
+	TEST_REQUIRE(ufo.cancelled && !carrier->crashed, "boxed-in UFO became a recovery site");
+	type->type = VehicleType::Type::Flying;
+
+	carrier->addMission(state,
+	                    VehicleMission::gotoLocation(state, *carrier, target, false, false, 1));
+	TEST_REQUIRE(!carrier->missions.empty() && !carrier->missions.front().cancelled &&
+	                 carrier->missions.front().reRouteAttempts == 0 && !carrier->crashed,
+	             "boxed-in flyer must spend the last retry before giving up");
+	TEST_REQUIRE(carrier->carriedVehicle == tow && tow->carriedByVehicle == carrier &&
+	                 tow->crashed && !tow->falling,
+	             "tow released before giving up");
+	int turboTiles = 0;
+	carrier->getNewGoal(state, turboTiles);
+	carrier->getNewGoal(state, turboTiles);
+	TEST_REQUIRE(carrier->missions.empty(), "boxed-in flyer did not give up");
+	TEST_CHECK(carrier->crashed && carrier->smokeDoodad && !carrier->isDead(),
+	           "boxed-in carrier did not become recoverable on give-up");
+	TEST_CHECK(!carrier->carriedVehicle && !tow->carriedByVehicle, "tow still linked on give-up");
+	TEST_CHECK(!tow->crashed && tow->falling && !tow->isDead(), "released vehicle did not fall");
+	return true;
+}
+
 static bool test_alien_exposure_threshold()
 {
 	// UFO2P uses inclusive rand16(100) < moved_count * 5.
@@ -209,6 +288,7 @@ int main(int argc, char **argv)
 	    {"subversion_completion_exposes_base_without_takeover",
 	     test_subversion_completion_exposes_base_without_takeover},
 	    {"ground_footprint_tiles", test_ground_footprint_tiles},
+	    {"boxed_in_flyer_releases_tow", test_boxed_in_flyer_releases_tow},
 	    {"alien_exposure_threshold", test_alien_exposure_threshold},
 	    {"known_base_slot_selection", test_known_base_slot_selection},
 	    {"ufo2p_base_slot_allocation", test_ufo2p_base_slot_allocation},

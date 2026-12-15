@@ -335,6 +335,61 @@ def test_crew_waits_for_gate_craft_instead_of_falling_back_to_ordinary_transport
     d.h.click_xy.assert_not_called()
 
 
+def test_raid_debrief_uses_final_objective_even_after_evacuation():
+    for field, disabled, expected in (
+            ("1", "0", oa_play.BattleOutcome.LOST),
+            ("0", "1", oa_play.BattleOutcome.RESOLVED),
+            ("1", None, oa_play.BattleOutcome.RETURNED)):
+        d = Mock(battle_policy=None)
+        d.status.return_value = oa_play.Status("BattleDebriefing", 1280, 720, "")
+        report = {"mission_type": "raid_aliens", "player_won": field, "mine_alive": "4"}
+        if disabled is not None:
+            report["building_disabled"] = disabled
+        d.h.gs.return_value = report
+        result = oa_play.win_battle(d)
+        assert result.outcome is expected
+        assert result.survivors == 4 and result.mission_type == "raid_aliens"
+        d.click_id.assert_called_once_with("BUTTON_OK", d.status.return_value)
+
+
+def test_non_raid_debrief_uses_field_control():
+    d = Mock(battle_policy=None)
+    d.status.return_value = oa_play.Status("BattleDebriefing", 1280, 720, "")
+    d.h.gs.return_value = {"mission_type": "ufo_recovery", "player_won": "1",
+                           "building_disabled": "0"}
+    assert oa_play.win_battle(d).won
+
+
+def test_stalled_raid_never_banks_field_control_with_an_intact_objective():
+    d = Mock(battle_policy=None)
+    d.status.side_effect = [oa_play.Status("BattleView", 1280, 720, "")] * 18 + [
+        oa_play.Status("BattleDebriefing", 1280, 720, "")]
+    d.h.screen_craft.return_value = []
+    d.h.gs.side_effect = lambda q: {"mission_type": "raid_aliens", "mode": "rt",
+                                    "mine_alive": "6", "foes_alive": "1", "player_won": "1",
+                                    "building_disabled": "0"} if q == "battle" else {}
+    with patch.object(oa_play.time, "sleep"), patch.object(oa_play, "leave_battle") as leave:
+        result = oa_play.win_battle(d)
+    leave.assert_not_called()
+    assert not result.won
+
+
+def test_outnumbered_raid_reads_debrief_after_withdrawal():
+    for disabled, expected in (("1", oa_play.BattleOutcome.RESOLVED),
+                               ("0", oa_play.BattleOutcome.RETURNED)):
+        d = Mock(battle_policy=None)
+        d.status.side_effect = [oa_play.Status(stage, 1280, 720, "")
+                                for stage in ("BattleView", "BattleDebriefing")]
+        d.h.screen_craft.return_value = []
+        reports = iter([{"mission_type": "raid_aliens", "mode": "rt", "mine_alive": "2",
+                         "foes_alive": "12", "building_disabled": "0"}] * 2 + [
+            {"mission_type": "raid_aliens", "mine_alive": "1", "building_disabled": disabled}])
+        d.h.gs.side_effect = lambda q: next(reports) if q == "battle" else {}
+        with patch.object(oa_play.time, "sleep"), patch.object(oa_play, "leave_battle", return_value=True):
+            result = oa_play.win_battle(d)
+        assert result.outcome is expected and result.withdrew and result.survivors == 1
+
+
 def test_victory_retries_manufacture_and_waits_for_home_after_a_won_raid():
     with TemporaryDirectory() as tmp, ExitStack() as stack:
         v = oa_victory.Victory(Path(tmp), Path(tmp), 1234)

@@ -36,6 +36,7 @@
 #include <boost/crc.hpp>
 #include <list>
 #include <map>
+#include <set>
 #include <vector>
 
 using namespace OpenApoc;
@@ -3013,52 +3014,59 @@ static bool test_alien_building_briefings_extracted()
 	return true;
 }
 
-// Guards the destroy-objective mechanic (Battle::tryDisableBuilding /
-// extract_battlescape_map_parts.cpp's missionObjective flag) against a future extractor edit
-// silently dropping a building's objective set. The mechanic itself is not new: this is a
-// freeze, matching A2/A3 in the parity guide - it is expected to pass both before and after
-// the briefing-text change, and its teeth were confirmed by temporarily emptying one entry of
-// InitialGameStateExtractor::missionObjectives and re-running extraction (see report).
-static bool test_alien_building_objectives_present()
+static bool test_alien_building_objectives_from_exe()
 {
 	auto &state = *g_state;
+	auto exe = fw().data->fs.open("xcom3/tacexe/tacp.exe");
+	TEST_REQUIRE(static_cast<bool>(exe), "open TACP.EXE");
+	const auto blob = exe.readAll();
+	boost::crc_32_type crc;
+	crc.process_bytes(blob.get(), exe.size());
+	int32_t slide = 0;
+	TEST_REQUIRE(tacpFileSlide(crc.checksum(), slide), "known TACP CRC");
 
-	// 40spawn's objective is the Queenspawn unit, not scenery: it ships an empty map-part
-	// objective set by design (extract_agent_types.cpp sets AgentType::missionObjective on
-	// AGENTTYPE_QUEENSPAWN instead).
+	// 40spawn checks units instead of scenery, so its feature row is empty.
 	auto queen = state.agent_types.find("AGENTTYPE_QUEENSPAWN");
 	TEST_REQUIRE(queen != state.agent_types.end() && queen->second, "AGENTTYPE_QUEENSPAWN missing");
 	TEST_REQUIRE(queen->second->missionObjective, "40spawn objective (Queenspawn unit) missing");
 
+	// Each TACP row contains 22 little-endian dwords, terminated by -1.
+	std::streamoff row = 0x2D1A4C + slide;
 	for (const auto *mapName : ALIEN_BUILDING_MAPS)
 	{
 		UString id = BattleMap::getPrefix() + mapName;
 		auto it = state.battle_maps.find(id);
 		TEST_REQUIRE(it != state.battle_maps.end() && it->second, "{0} battle map missing", id);
 
-		if (UString(mapName) == "40spawn")
+		exe.clear();
+		exe.seekg(row, std::ios::beg);
+		row += 22 * sizeof(uint32_t);
+		std::set<UString> expected;
+		for (int i = 0; i < 22; i++)
 		{
-			continue;
+			uint32_t feature = 0;
+			exe.readule32(feature);
+			TEST_REQUIRE(static_cast<bool>(exe), "read {0} objective row", mapName);
+			if (feature == UINT32_MAX)
+			{
+				break;
+			}
+			expected.insert(format("BATTLEMAPPART_{0}_FT_{1}", mapName, feature));
 		}
 
-		// Read the tileset directly (BattleMapTileset::loadTileset is a plain deserialize of
-		// tileset.xml - it does not touch state.battleMapTiles or battle_common_sample_list,
-		// unlike BattleMap::loadTilesets, which is private/friend-Battle-only and does more
-		// than this check needs).
 		BattleMapTileset tileset;
 		UString tilesetPath = BattleMapTileset::getTilesetPath() + "/" + mapName;
 		TEST_REQUIRE(tileset.loadTileset(state, tilesetPath), "{0} tileset failed to load",
 		             mapName);
-		bool hasObjective = false;
-		for (auto &tile : tileset.map_part_types)
+		std::set<UString> actual;
+		for (const auto &tile : tileset.map_part_types)
 		{
 			if (tile.second->missionObjective)
 			{
-				hasObjective = true;
-				break;
+				actual.insert(tile.first);
 			}
 		}
-		TEST_REQUIRE(hasObjective, "{0} has no objective map parts", mapName);
+		TEST_REQUIRE(actual == expected, "{0} objective flags differ from TACP", mapName);
 	}
 	return true;
 }
@@ -3471,7 +3479,7 @@ int main(int argc, char **argv)
 	    {"org_extracted_scalars", test_org_extracted_scalars},
 	    {"base_destroy_facility_errors", test_base_destroy_facility_errors},
 	    {"alien_building_briefings_extracted", test_alien_building_briefings_extracted},
-	    {"alien_building_objectives_present", test_alien_building_objectives_present},
+	    {"alien_building_objectives_from_exe", test_alien_building_objectives_from_exe},
 	    // Last: it advances the RNG and moves alien crews about.
 	    {"aliens_reaching_a_base_do_not_start_a_defence",
 	     test_aliens_reaching_a_base_do_not_start_a_defence},
