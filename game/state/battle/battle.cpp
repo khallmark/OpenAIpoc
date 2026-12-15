@@ -1197,6 +1197,7 @@ sp<BattleUnit> Battle::spawnUnit(GameState &state, StateRef<Organisation> owner,
                                  Vec2<int> facing, BodyState curState, BodyState tarState)
 {
 	auto agent = state.agent_generator.createAgent(state, owner, agentType);
+	agent->applyBattleDifficulty(state.difficulty);
 	agent->city = state.current_city;
 	auto unit = state.current_battle->placeUnit(state, agent, position);
 	unit->falling = true;
@@ -2994,24 +2995,13 @@ void Battle::finishBattle(GameState &state)
 				retreatedAliens.push_back(a);
 			}
 		}
-		// If non-alien building - aliens get back in
-		// If alien building - all aliens vanish
-		else
-		{
-			StateRef<Building> location = state.current_battle->mission_location_building;
-			if (location->owner != aliens)
-			{
-				for (auto &a : liveAliens)
-				{
-					location->current_crew[a->agent->type] += 1;
-				}
-			}
-			else
-			{
-				liveAliens.clear();
-				retreatedAliens.clear();
-			}
-		}
+	}
+	// Aliens that fought at a building never go back into any building, whoever won: UFO2P's
+	// after-battle step FUN_000b32ac (file 0x115950) adds no battle unit to a building.
+	if (state.current_battle->mission_type != Battle::MissionType::UfoRecovery)
+	{
+		liveAliens.clear();
+		retreatedAliens.clear();
 	}
 	// Regardless what happened, give player loot (if player retreated - will only get agent loot)
 	for (auto &e : loot)
@@ -3032,7 +3022,18 @@ void Battle::finishBattle(GameState &state)
 			state.current_battle->cargoLoot[e->type] += mult;
 		}
 	}
-	// Regardless of what happened, retreated aliens go to a nearby building
+	// After a building mission in the human city, the aliens the unit limit left in the building
+	// all move to one neighbour (FUN_000b32ac -> FUN_0006f738). Base defences do not.
+	if (state.current_battle->mission_type != Battle::MissionType::UfoRecovery &&
+	    state.current_battle->mission_type != Battle::MissionType::BaseDefense)
+	{
+		StateRef<Building> location = state.current_battle->mission_location_building;
+		if (location && location->city.id == "CITYMAP_HUMAN")
+		{
+			location->relocateAliens(state);
+		}
+	}
+	// Aliens that retreated from a UFO go to a nearby building
 	if (!retreatedAliens.empty())
 	{
 		Vec2<int> battleLocation;

@@ -155,7 +155,8 @@ void Building::updateDetection(GameState &state, unsigned int ticks)
 	while (ticksDetectionAttemptAccumulated >= TICKS_PER_DETECTION_ATTEMPT[state.difficulty])
 	{
 		ticksDetectionAttemptAccumulated -= TICKS_PER_DETECTION_ATTEMPT[state.difficulty];
-		detect(state, state.firstDetection || owner == state.getPlayer());
+		// FUN_0006f964 never forces a detection, not even the first or in X-COM buildings.
+		detect(state);
 	}
 }
 void Building::updateCargo(GameState &state)
@@ -776,7 +777,10 @@ void Building::detect(GameState &state, bool forced)
 	}
 	if (!forced)
 	{
+		// FUN_0006f964 (UFO2P file 0xD2008). Going through the present species, the k-th one is
+		// reported when inclusive random(100) < 100 / k; nothing is detected if none is reported.
 		bool alien_spotted = false;
+		int presentSpecies = 0;
 		int detectionValue = 0;
 		for (auto &pair : current_crew)
 		{
@@ -784,23 +788,23 @@ void Building::detect(GameState &state, bool forced)
 			{
 				continue;
 			}
-			if (randBoundsExclusive(state.rng, 0, 100) < 100 / (pair.second + 1))
+			presentSpecies++;
+			if (randBoundsInclusive(state.rng, 0, 100) < 100 / presentSpecies)
 			{
 				alien_spotted = true;
 			}
 			detectionValue += pair.first->detectionWeight * pair.second;
 		}
-		if (!alien_spotted)
+		// Day-one boost: week 1, starting day, before 16:00.
+		if (state.gameTime.getDay() == 1 && state.gameTime.getHours() < 16)
 		{
-			return;
+			detectionValue *= 100;
 		}
 		detectionValue *= function->detectionWeight - 2 * state.difficulty;
 		detectionValue /= 100;
-		if (owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied)
-		{
-			detectionValue /= 2;
-		}
-		if (owner->isRelatedTo(state.getPlayer()) == Organisation::Relation::Hostile)
+		// Halved once for an owner allied to the aliens, otherwise once for one hostile to X-COM.
+		if (owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied ||
+		    owner->isRelatedTo(state.getPlayer()) == Organisation::Relation::Hostile)
 		{
 			detectionValue /= 2;
 		}
@@ -808,7 +812,7 @@ void Building::detect(GameState &state, bool forced)
 		{
 			detectionValue /= 2;
 		}
-		if (randBoundsExclusive(state.rng, 0, 100) >= detectionValue - 10)
+		if (!alien_spotted || randBoundsInclusive(state.rng, 0, 100) >= detectionValue - 10)
 		{
 			return;
 		}
@@ -830,7 +834,6 @@ void Building::detect(GameState &state, bool forced)
 			return;
 		}
 	}
-	state.firstDetection = false;
 	ticksDetectionTimeOut = TICKS_DETECTION_TIMEOUT;
 	// Aliens found inside an X-COM base's building raise the same alert as anywhere else. UFO2P
 	// starts a base defence from exactly three places -- an infiltration UFO landing on the base,
@@ -845,16 +848,38 @@ void Building::detect(GameState &state, bool forced)
 
 void Building::alienGrowth(GameState &state)
 {
-	// Aliens try to move
-	alienMovement(state);
-	// Calculate changes to building's crew
-	std::map<StateRef<AgentType>, int> change_crew;
+	// FUN_0006f3a8 (UFO2P file 0xD1A4C). Species are processed in the city alien table order and
+	// counts change in place, so aliens hatched earlier in the pass roll again later this hour
+	// (an egg can become a multiworm, then hyperworms, then chrysalises).
+	static const char *const SPECIES_ORDER[] = {
+	    "AGENTTYPE_MULTIWORM_EGG",      "AGENTTYPE_BRAINSUCKER", "AGENTTYPE_MULTIWORM",
+	    "AGENTTYPE_HYPERWORM",          "AGENTTYPE_CHRYSALIS",   "AGENTTYPE_ANTHROPOD",
+	    "AGENTTYPE_SKELETOID",          "AGENTTYPE_SPITTER",     "AGENTTYPE_POPPER",
+	    "AGENTTYPE_MEGASPAWN",          "AGENTTYPE_PSIMORPH",    "AGENTTYPE_QUEENSPAWN",
+	    "AGENTTYPE_MICRONOID_AGGREGATE"};
+	std::vector<StateRef<AgentType>> order;
+	for (auto id : SPECIES_ORDER)
+	{
+		order.emplace_back(&state, id);
+	}
 	for (auto &pair : current_crew)
 	{
-		int growth = 0;
-		for (int i = 0; i < pair.second; i++)
+		if (std::find(order.begin(), order.end(), pair.first) == order.end())
 		{
-			if (randBoundsInclusive(state.rng, 0, 100) < pair.first->growthChance)
+			order.push_back(pair.first);
+		}
+	}
+	for (auto &type : order)
+	{
+		auto it = current_crew.find(type);
+		if (it == current_crew.end() || it->second <= 0)
+		{
+			continue;
+		}
+		int growth = 0;
+		for (int i = 0; i < it->second; i++)
+		{
+			if (randBoundsInclusive(state.rng, 0, 100) < type->growthChance)
 			{
 				growth++;
 			}
@@ -863,23 +888,31 @@ void Building::alienGrowth(GameState &state)
 		{
 			continue;
 		}
-		// Growing aliens die
-		change_crew[pair.first] -= growth;
-		// And are replaced with a random one from available options
-		// (or simply die if they don't have any)
-		int rand = randBoundsExclusive(state.rng, 0, 100);
-		for (auto &g : pair.first->growthOptions)
+		// Growing aliens are removed and replaced by what they grow into, if anything.
+		it->second -= growth;
+		if (!type->growthOptions.empty())
 		{
-			if (rand < g.first)
+			// Only the chrysalis has a choice: one inclusive random(100) roll for the group;
+			// a roll past every threshold takes the last option (poppers).
+			auto option = std::prev(type->growthOptions.end());
+			if (type->growthOptions.size() > 1)
 			{
-				change_crew[g.second.first] += g.second.second * growth;
-				break;
+				int rand = randBoundsInclusive(state.rng, 0, 100);
+				for (auto g = type->growthOptions.begin(); g != type->growthOptions.end(); g++)
+				{
+					if (rand < g->first)
+					{
+						option = g;
+						break;
+					}
+				}
 			}
+			current_crew[option->second.first] += option->second.second * growth;
 		}
 		// Additionally, suckers apply infiltration here
-		if (pair.first->growthInfiltration > 0)
+		if (type->growthInfiltration > 0)
 		{
-			owner->infiltrationValue += growth * pair.first->growthInfiltration *
+			owner->infiltrationValue += growth * type->growthInfiltration *
 			                            function->infiltrationSpeed * owner->infiltrationSpeed;
 			if (owner->infiltrationValue > 200)
 			{
@@ -887,10 +920,12 @@ void Building::alienGrowth(GameState &state)
 			}
 		}
 	}
-	// Apply changes
-	for (auto &pair : change_crew)
+	// After the pass each queenspawn lays one egg, which waits until the next hour.
+	StateRef<AgentType> queen = {&state, "AGENTTYPE_QUEENSPAWN"};
+	auto queens = current_crew.find(queen);
+	if (queens != current_crew.end() && queens->second > 0)
 	{
-		current_crew[pair.first] += pair.second;
+		current_crew[{&state, "AGENTTYPE_MULTIWORM_EGG"}] += queens->second;
 	}
 	// Disable detection if no aliens are there
 	detected = detected && hasAliens();
@@ -898,40 +933,31 @@ void Building::alienGrowth(GameState &state)
 
 Vec2<int> Building::boundsCenter(const Rect<int> &bounds) { return (bounds.p0 + bounds.p1) / 2; }
 
-int Building::manhattanCenterToPoint(const Rect<int> &bounds, Vec2<int> origin)
-{
-	const auto center = boundsCenter(bounds);
-	return std::abs(center.x - origin.x) + std::abs(center.y - origin.y);
-}
-
 std::vector<int> Building::rankNearbyIntact(const std::vector<Rect<int>> &bounds,
                                             const std::vector<bool> &intact, Vec2<int> origin,
                                             int maxDistance, int maxCount)
 {
-	std::vector<std::pair<int, int>> scored;
+	// FUN_0006f5e4 (UFO2P file 0xD1C88): the first maxCount intact buildings in building order
+	// whose centre lies strictly inside a +-maxDistance box (|dx| and |dy| < 15), not the nearest.
+	std::vector<int> ranked;
 	const auto n = std::min(bounds.size(), intact.size());
 	for (size_t i = 0; i < n; i++)
 	{
+		if (maxCount >= 0 && static_cast<int>(ranked.size()) >= maxCount)
+		{
+			break;
+		}
 		if (!intact[i])
 		{
 			continue;
 		}
-		const int distance = manhattanCenterToPoint(bounds[i], origin);
-		if (distance > 0 && distance <= maxDistance)
+		const auto center = boundsCenter(bounds[i]);
+		const int dx = std::abs(center.x - origin.x);
+		const int dy = std::abs(center.y - origin.y);
+		if ((dx > 0 || dy > 0) && dx < maxDistance && dy < maxDistance)
 		{
-			scored.emplace_back(distance, static_cast<int>(i));
+			ranked.push_back(static_cast<int>(i));
 		}
-	}
-	std::sort(scored.begin(), scored.end());
-	if (maxCount >= 0 && static_cast<int>(scored.size()) > maxCount)
-	{
-		scored.resize(static_cast<size_t>(maxCount));
-	}
-	std::vector<int> ranked;
-	ranked.reserve(scored.size());
-	for (const auto &entry : scored)
-	{
-		ranked.push_back(entry.second);
 	}
 	return ranked;
 }
@@ -967,57 +993,79 @@ StateRef<Building> Building::pickNearbyIntact(GameState &state, City &city, Vec2
 	return pickRandom(state.rng, candidates);
 }
 
+void Building::relocateAliens(GameState &state)
+{
+	// FUN_0006f738 (UFO2P file 0xD1DDC): every alien moves to one FUN_0006f5e4 neighbour, with no
+	// chance roll and no minimum. A base there becomes known on random(100) < 5 x that species'
+	// count, rolled per species.
+	if (!hasAliens())
+	{
+		return;
+	}
+	auto bld = pickNearbyIntact(state, *city, boundsCenter(bounds));
+	if (!bld)
+	{
+		return;
+	}
+	for (auto &e : current_crew)
+	{
+		if (e.second <= 0)
+		{
+			continue;
+		}
+		if (bld->base &&
+		    Base::alienExposureRollSucceeds(randBoundsInclusive(state.rng, 0, 100), e.second))
+		{
+			bld->base->knownToAliens = true;
+		}
+		bld->current_crew[e.first] += e.second;
+		e.second = 0;
+	}
+	detected = false;
+}
+
 void Building::alienMovement(GameState &state)
 {
 	if (!hasAliens())
 	{
 		return;
 	}
-	// Run once when crew landed and once every hour after grow
-	auto bld = pickNearbyIntact(state, *city, boundsCenter(bounds));
-	if (!bld)
-	{
-		return;
-	}
-	// For every alien calculate move percent as:
-	//   alien's move chance + random 0..30
-	// Calculate amount of moving aliens
+	// FUN_0006f7f8 (UFO2P file 0xD1E9C), run every hour after growth and after each deposit.
+	// One bonus roll is shared by every species: moving = count x (move% + bonus) / 100.
+	const int bonus = randBoundsInclusive(state.rng, 0, 30);
 	std::map<StateRef<AgentType>, int> moveAmounts;
 	int totalMoveAmount = 0;
 	for (auto &e : current_crew)
 	{
-		if (e.second == 0)
+		if (e.second <= 0)
 		{
 			continue;
 		}
-		int movePercent =
-		    std::min(100, e.first->movementPercent + randBoundsInclusive(state.rng, 0, 30));
-		int moveAmount = e.second * movePercent / 100;
+		int moveAmount = e.second * (e.first->movementPercent + bonus) / 100;
 		if (moveAmount > 0)
 		{
 			moveAmounts[e.first] = moveAmount;
 			totalMoveAmount += moveAmount;
 		}
 	}
-	if (totalMoveAmount == 0)
+	// Fewer than 3 movers never spread.
+	if (totalMoveAmount < 3)
 	{
 		return;
 	}
-	// Chance to move is:
-	//   15 + 3 * amount + 20 (if owner is friendly+ to aliens)
-	int friendlyBonus = 0;
-	switch (bld->owner->isRelatedTo(state.getAliens()))
+	auto bld = pickNearbyIntact(state, *city, boundsCenter(bounds));
+	if (!bld)
 	{
-		case Organisation::Relation::Friendly:
-		case Organisation::Relation::Allied:
-			friendlyBonus = 20;
-			break;
-		default:
-			friendlyBonus = 0;
-			break;
+		return;
 	}
-	bool moving = randBoundsInclusive(state.rng, 0, 100) < 15 + 3 * totalMoveAmount + friendlyBonus;
-	if (!moving)
+	// Chance to move is 15 + 3 x movers, +20 when the owner of the building they are leaving
+	// has been taken over or is allied (relation >= 75) to the aliens.
+	int chance = 15 + 3 * totalMoveAmount;
+	if (owner->takenOver || owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied)
+	{
+		chance += 20;
+	}
+	if (randBoundsInclusive(state.rng, 0, 100) >= chance)
 	{
 		return;
 	}

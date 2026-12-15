@@ -2180,7 +2180,7 @@ static bool test_militarized_from_org_type()
 
 static bool test_nearby_intact_buildings()
 {
-	// 15-tile / 15-candidate rule used by alienMovement and post-battle retreat.
+	// FUN_0006f5e4: first 15 intact buildings in building order within a +-14 box.
 	const std::vector<Rect<int>> bounds = {
 	    {{0, 0}, {2, 2}},   // center 1,1
 	    {{10, 0}, {12, 2}}, // center 11,1  dist 10
@@ -2192,8 +2192,8 @@ static bool test_nearby_intact_buildings()
 	const auto origin = Vec2<int>{1, 1};
 	const auto ranked = Building::rankNearbyIntact(bounds, intact, origin);
 	TEST_REQUIRE(ranked.size() == 2, "ranked size {0}", ranked.size());
-	TEST_REQUIRE(ranked[0] == 4, "closest intact should be index 4, got {0}", ranked[0]);
-	TEST_REQUIRE(ranked[1] == 1, "second should be index 1, got {0}", ranked[1]);
+	TEST_REQUIRE(ranked[0] == 1, "first in building order should be index 1, got {0}", ranked[0]);
+	TEST_REQUIRE(ranked[1] == 4, "second should be index 4, got {0}", ranked[1]);
 
 	const auto none = Building::rankNearbyIntact(bounds, intact, origin, 3, 15);
 	TEST_REQUIRE(none.empty(), "range 3 should exclude all");
@@ -3141,6 +3141,248 @@ static bool test_aliens_reaching_a_base_do_not_start_a_defence()
 	return true;
 }
 
+// FUN_0006f964 (UFO2P file 0xD2008): no forced detection, a x100 boost on day one before 16:00,
+// and the allied-to-aliens / hostile-to-X-COM halvings are either/or.
+static bool test_detection_ufo2p_rules()
+{
+	auto &state = *g_state;
+	const auto savedTime = state.gameTime;
+	const auto savedDifficulty = state.difficulty;
+	state.difficulty = 0;
+
+	StateRef<Building> building;
+	for (auto &b : state.buildings)
+	{
+		if (b.second->function->detectionWeight >= 60 && b.second->owner != state.getPlayer() &&
+		    b.second->owner != state.getAliens() && !b.second->base)
+		{
+			building = {&state, b.first};
+			break;
+		}
+	}
+	TEST_REQUIRE(building, "no building with detection weight >= 60");
+	auto owner = building->owner;
+	const bool savedTakenOver = owner->takenOver;
+	owner->takenOver = false;
+	const auto savedRelations = owner->current_relations;
+	const auto savedCrew = building->current_crew;
+	building->current_crew.clear();
+
+	auto countDetections = [&](int tries)
+	{
+		int found = 0;
+		for (int i = 0; i < tries; i++)
+		{
+			building->ticksDetectionTimeOut = 0;
+			building->detected = false;
+			building->detect(state);
+			found += building->detected ? 1 : 0;
+		}
+		return found;
+	};
+
+	const int weight = building->function->detectionWeight;
+	const StateRef<AgentType> egg = {&state, "AGENTTYPE_MULTIWORM_EGG"};
+	// One egg (weight 1) is found on day one thanks to the boost, but never on day two.
+	building->current_crew[egg] = 1;
+	owner->current_relations[state.getAliens()] = 0;
+	owner->current_relations[state.getPlayer()] = 0;
+	state.gameTime = GameTime(10 * TICKS_PER_HOUR);
+	const int dayOne = countDetections(200);
+	state.gameTime = GameTime(TICKS_PER_DAY + 10 * TICKS_PER_HOUR);
+	const int dayTwo = countDetections(200);
+	TEST_REQUIRE(dayOne > 60, "day-one boost found the egg {0}/200 times", dayOne);
+	TEST_REQUIRE(dayTwo == 0, "egg found {0}/200 times on day two", dayTwo);
+
+	// Pick an egg count giving V = 40..43. An owner both allied to the aliens and hostile to
+	// X-COM halves it once (V = 20..21, about 10/101 per examination), not twice (V = 10, never).
+	int eggs = 1;
+	while ((eggs * weight) / 100 < 40)
+	{
+		eggs++;
+	}
+	TEST_REQUIRE((eggs * weight) / 100 <= 43, "egg count for V=40 overshoots");
+	building->current_crew[egg] = eggs;
+	owner->current_relations[state.getAliens()] = 100;
+	owner->current_relations[state.getPlayer()] = -100;
+	const int halvedOnce = countDetections(1000);
+	TEST_REQUIRE(halvedOnce > 50 && halvedOnce < 150, "either/or halving found {0}/1000",
+	             halvedOnce);
+
+	building->current_crew = savedCrew;
+	owner->current_relations = savedRelations;
+	owner->takenOver = savedTakenOver;
+	building->ticksDetectionTimeOut = 0;
+	building->detected = false;
+
+	// A single egg in an X-COM base's building on day two (V < 10) is never detected: the
+	// first detection and X-COM buildings are not forced.
+	TEST_REQUIRE(!state.player_bases.empty(), "no player base");
+	auto baseBuilding = state.player_bases.begin()->second->building;
+	const auto savedBaseCrew = baseBuilding->current_crew;
+	baseBuilding->current_crew[egg] = 1;
+	baseBuilding->ticksDetectionTimeOut = 0;
+	baseBuilding->detected = false;
+	baseBuilding->updateDetection(state, 50 * TICKS_PER_DETECTION_ATTEMPT[state.difficulty]);
+	TEST_REQUIRE(!baseBuilding->detected, "X-COM building detection was forced");
+	baseBuilding->current_crew = savedBaseCrew;
+
+	state.gameTime = savedTime;
+	state.difficulty = savedDifficulty;
+	return true;
+}
+
+// FUN_0006f3a8 (UFO2P file 0xD1A4C): growth changes counts in place in species order, so eggs that
+// hatch into multiworms can grow again the same hour, and each queenspawn lays one egg after the
+// pass.
+static bool test_alien_growth_ufo2p_rules()
+{
+	auto &state = *g_state;
+	StateRef<Building> building = state.cities["CITYMAP_HUMAN"]->buildings.front();
+	const auto savedCrew = building->current_crew;
+	const StateRef<AgentType> egg = {&state, "AGENTTYPE_MULTIWORM_EGG"};
+	const StateRef<AgentType> hyper = {&state, "AGENTTYPE_HYPERWORM"};
+	const StateRef<AgentType> chrysalis = {&state, "AGENTTYPE_CHRYSALIS"};
+	const StateRef<AgentType> queen = {&state, "AGENTTYPE_QUEENSPAWN"};
+
+	int laterStages = 0;
+	for (int trial = 0; trial < 10; trial++)
+	{
+		building->current_crew.clear();
+		building->current_crew[egg] = 100;
+		building->alienGrowth(state);
+		laterStages += building->current_crew[hyper] + building->current_crew[chrysalis];
+	}
+	TEST_REQUIRE(laterStages > 0, "eggs never grew past multiworm within one hour");
+
+	building->current_crew.clear();
+	building->current_crew[queen] = 2;
+	building->alienGrowth(state);
+	TEST_REQUIRE(building->current_crew[queen] == 2, "queenspawn count changed");
+	TEST_REQUIRE(building->current_crew[egg] == 2, "two queenspawn laid {0} eggs",
+	             building->current_crew[egg]);
+
+	building->current_crew = savedCrew;
+	return true;
+}
+
+// FUN_0006f7f8 (UFO2P file 0xD1E9C): fewer than 3 movers never spread, and the +20 bonus comes
+// from the source building's owner being taken over (or allied to the aliens).
+static bool test_alien_movement_ufo2p_rules()
+{
+	auto &state = *g_state;
+	auto city = state.cities["CITYMAP_HUMAN"];
+	StateRef<Building> source;
+	for (auto &b : city->buildings)
+	{
+		if (Building::pickNearbyIntact(state, *city, Building::boundsCenter(b->bounds)))
+		{
+			source = b;
+			break;
+		}
+	}
+	TEST_REQUIRE(source, "no building with a neighbour");
+	std::map<UString, std::map<StateRef<AgentType>, int>> savedCrews;
+	for (auto &b : city->buildings)
+	{
+		savedCrews[b.id] = b->current_crew;
+	}
+	std::map<UString, bool> savedKnown;
+	for (auto &base : state.player_bases)
+	{
+		savedKnown[base.first] = base.second->knownToAliens;
+	}
+	std::map<UString, float> savedAlienRelations;
+	for (auto &o : state.organisations)
+	{
+		savedAlienRelations[o.first] = o.second->getRelationTo(state.getAliens());
+		o.second->current_relations[state.getAliens()] = 0;
+	}
+	auto owner = source->owner;
+	const bool savedTakenOver = owner->takenOver;
+	const StateRef<AgentType> anthropod = {&state, "AGENTTYPE_ANTHROPOD"};
+
+	// 4 Anthropods move at most 4 x 63 / 100 = 2 at a time, so they never leave.
+	for (int i = 0; i < 300; i++)
+	{
+		source->current_crew.clear();
+		source->current_crew[anthropod] = 4;
+		source->alienMovement(state);
+		TEST_REQUIRE(source->current_crew[anthropod] == 4, "4 Anthropods spread");
+	}
+
+	// 10 Anthropods: 3..6 movers. A taken-over source owner raises the chance from about 28/101
+	// to about 48/101, whatever the target's owner thinks of the aliens.
+	owner->takenOver = true;
+	int moves = 0;
+	const int trials = 2000;
+	for (int i = 0; i < trials; i++)
+	{
+		source->current_crew.clear();
+		source->current_crew[anthropod] = 10;
+		source->alienMovement(state);
+		moves += source->current_crew[anthropod] < 10 ? 1 : 0;
+	}
+	TEST_REQUIRE(moves > trials * 40 / 100 && moves < trials * 56 / 100,
+	             "taken-over source moved {0}/{1}", moves, trials);
+
+	owner->takenOver = savedTakenOver;
+	for (auto &o : state.organisations)
+	{
+		o.second->current_relations[state.getAliens()] = savedAlienRelations[o.first];
+	}
+	for (auto &b : city->buildings)
+	{
+		b->current_crew = savedCrews[b.id];
+	}
+	for (auto &base : state.player_bases)
+	{
+		base.second->knownToAliens = savedKnown[base.first];
+	}
+	return true;
+}
+
+// UFO2P new game: FUN_00015400 seeds 1..d/2+2 brainsuckers and 1..d/2+3 anthropods (inclusive), and
+// FUN_0006cdd0 sets the first incursion 10 h plus up to 7200 s after the start.
+static bool test_new_game_seed_and_first_incursion()
+{
+	const auto common = config().getString("common");
+	const auto gamestate = config().getString("gamestate");
+	int maxSuckers = 0;
+	int maxAnthropods = 0;
+	for (int run = 0; run < 30; run++)
+	{
+		auto state = mksp<GameState>();
+		TEST_REQUIRE(state->loadGame(common), "load common {0}", run);
+		state->ufo_incursions.clear();
+		state->ufo_mission_preference.clear();
+		state->vehicleParkSpawnTable.clear();
+		state->fireHazardPowerTable.clear();
+		TEST_REQUIRE(state->loadGame(gamestate), "load gamestate {0}", run);
+		state->rng.seed(1738 + run);
+		state->startGame();
+		TEST_REQUIRE(state->difficulty == 0, "difficulty {0}", state->difficulty);
+		for (auto &b : state->buildings)
+		{
+			if (!b.second->initialInfiltration)
+			{
+				continue;
+			}
+			maxSuckers = std::max(maxSuckers,
+			                      b.second->current_crew[{state.get(), "AGENTTYPE_BRAINSUCKER"}]);
+			maxAnthropods = std::max(maxAnthropods,
+			                         b.second->current_crew[{state.get(), "AGENTTYPE_ANTHROPOD"}]);
+		}
+		const auto delay = state->nextInvasion - state->gameTime.getTicks();
+		TEST_REQUIRE(delay >= 10 * TICKS_PER_HOUR && delay <= 12 * TICKS_PER_HOUR,
+		             "first incursion {0} hours after start", delay / TICKS_PER_HOUR);
+	}
+	TEST_REQUIRE(maxSuckers == 2, "difficulty 0 brainsuckers peaked at {0}, want 2", maxSuckers);
+	TEST_REQUIRE(maxAnthropods == 3, "difficulty 0 anthropods peaked at {0}, want 3",
+	             maxAnthropods);
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -3168,6 +3410,10 @@ int main(int argc, char **argv)
 
 	return runTestSuite({
 	    {"ufo_mission_preference_loaded", test_ufo_mission_preference_loaded},
+	    {"detection_ufo2p_rules", test_detection_ufo2p_rules},
+	    {"alien_growth_ufo2p_rules", test_alien_growth_ufo2p_rules},
+	    {"alien_movement_ufo2p_rules", test_alien_movement_ufo2p_rules},
+	    {"new_game_seed_and_first_incursion", test_new_game_seed_and_first_incursion},
 	    {"org_park_funds", test_org_park_funds},
 	    {"org_park_sell_surplus", test_org_park_sell_surplus},
 	    {"purchase_deduct", test_purchase_deduct},

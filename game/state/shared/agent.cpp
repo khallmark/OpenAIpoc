@@ -847,6 +847,39 @@ void Agent::updateModifiedStats()
 	updatePsiDefence();
 }
 
+int Agent::getNaturalArmour(BodyPart bodyPart) const
+{
+	return type->armor.at(bodyPart) * naturalArmourPercent / 100;
+}
+
+void Agent::applyBattleDifficulty(int difficulty)
+{
+	// UFO2P FUN_000ad93c (file 0x10FFE0) and TACP FUN_0001f830 (file 0x7A2D4); divisions truncate.
+	// The X-COM roster is never scaled, and UFO2P skips record 0x15, which the extractor names
+	// the Corporate Boss.
+	if (type->playable || type.id == "AGENTTYPE_CORPORATE_BOSS")
+	{
+		return;
+	}
+	const int d = difficulty;
+	auto &s = initial_stats;
+	s.health = s.health * (100 + 4 * d) / 100;
+	s.setSpeed(s.speed * (100 + 4 * d) / 100);
+	s.stamina = (s.stamina / 10) * (100 + 4 * d) / 100 * 10;
+	s.reactions = s.reactions * (100 + 4 * d) / 100;
+	// The EXE stores inaccuracy (100 - accuracy) and scales that down.
+	s.accuracy = 100 - (100 - s.accuracy) * (100 - 4 * d) / 100;
+	s.psi_energy = std::min(100, s.psi_energy * (100 + 2 * d) / 100);
+	s.psi_attack = std::min(100, s.psi_attack * (100 + d) / 100);
+	s.psi_defence = std::min(100, (s.psi_defence + 2 * d) * (100 + d) / 100);
+	current_stats = s;
+	modified_stats = s;
+	naturalArmourPercent = 100 + 16 * d;
+	updateSpeed();
+	updatePsiDefence();
+	modified_stats.restoreTU();
+}
+
 void Agent::updatePsiDefence()
 {
 	// The Mind Shield's effect lives on the battle unit, as the recovered passive bonus while it is

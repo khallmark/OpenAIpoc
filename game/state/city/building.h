@@ -20,8 +20,8 @@ static const unsigned int TICKS_PER_DETECTION_ATTEMPT[5] = {
 static const unsigned int TICKS_DETECTION_TIMEOUT = 6 * TICKS_PER_HOUR;
 // How frequently building attack events are emitted
 static const unsigned int TICKS_ATTACK_EVENT_TIMEOUT = TICKS_PER_HOUR;
-// Alien movement / post-battle retreat housing: 15 closest intact, 15 tiles
-// center-to-center (same rule as Building::alienMovement).
+// Alien movement / post-battle retreat housing (FUN_0006f5e4): the first 15 intact buildings in
+// building order whose centre is within 14 tiles on both axes.
 static const int NEARBY_INTACT_BUILDING_RANGE = 15;
 static const int NEARBY_INTACT_BUILDING_CANDIDATES = 15;
 
@@ -108,8 +108,8 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	void detect(GameState &state, bool forced = false);
 	void alienGrowth(GameState &state);
 	void alienMovement(GameState &state);
+	void relocateAliens(GameState &state);
 	static Vec2<int> boundsCenter(const Rect<int> &bounds);
-	static int manhattanCenterToPoint(const Rect<int> &bounds, Vec2<int> origin);
 	static std::vector<int> rankNearbyIntact(const std::vector<Rect<int>> &bounds,
 	                                         const std::vector<bool> &intact, Vec2<int> origin,
 	                                         int maxDistance = NEARBY_INTACT_BUILDING_RANGE,

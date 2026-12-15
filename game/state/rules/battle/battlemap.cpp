@@ -141,6 +141,7 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 		for (int i = 0; i < std::round(a.second * hostilesMultiplier); i++)
 		{
 			player_agents.push_back(state.agent_generator.createAgent(state, alienOrg, a.first));
+			player_agents.back()->applyBattleDifficulty(state.difficulty);
 			if (++countAliens >= MAX_UNITS_PER_SIDE)
 			{
 				break;
@@ -359,20 +360,22 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 	{
 		int countAliens = 0;
 		auto alienOrg = state.getAliens();
+		// Only the aliens that are spawned leave the building. Those the unit limit leaves out
+		// stay there (UFO2P FUN_000b32ac then moves them next door; see Battle::finishBattle).
+		const bool fromBuilding = aliens == &current_crew;
 		for (auto &a : *aliens)
 		{
-			for (int i = 0; i < std::round(a.second * hostilesMultiplier); i++)
+			const int wanted = static_cast<int>(std::round(a.second * hostilesMultiplier));
+			int spawned = 0;
+			for (; spawned < wanted && countAliens < MAX_UNITS_PER_SIDE; spawned++, countAliens++)
 			{
 				player_agents.push_back(
 				    state.agent_generator.createAgent(state, alienOrg, a.first));
-				if (++countAliens >= MAX_UNITS_PER_SIDE)
-				{
-					break;
-				}
+				player_agents.back()->applyBattleDifficulty(state.difficulty);
 			}
-			if (countAliens >= MAX_UNITS_PER_SIDE)
+			if (fromBuilding && spawned < wanted)
 			{
-				break;
+				building->current_crew[a.first] += std::min(a.second, wanted - spawned);
 			}
 		}
 	}
@@ -380,6 +383,7 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 	for (auto &pair : otherParticipants)
 	{
 		player_agents.push_back(state.agent_generator.createAgent(state, pair.first, pair.second));
+		player_agents.back()->applyBattleDifficulty(state.difficulty);
 	}
 
 	return map->createBattle(state, building->owner, opponent, player_agents, player_craft,
@@ -1219,6 +1223,8 @@ BattleMap::fillMap(std::vector<std::list<std::pair<Vec3<int>, sp<BattleMapPart>>
 						agents.emplace_back(
 						    state.agent_generator.createAgent(state, propertyOwner, entry.first));
 						agents.back()->destroyAfterBattle = true;
+						// TACP FUN_00024110 creates turrets through the scaling creator too.
+						agents.back()->applyBattleDifficulty(state.difficulty);
 					}
 				}
 				for (auto &entry : sec->spawnLocations)

@@ -146,7 +146,6 @@ class GameState : public std::enable_shared_from_this<GameState>
 	int baseIndex = 1;
 	int difficulty = 0;
 	bool fundingTerminated = false;
-	bool firstDetection = false;
 	uint64_t nextInvasion = 0;
 
 	StateRefMap<AgentType> agent_types;
