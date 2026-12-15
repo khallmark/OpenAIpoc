@@ -12,13 +12,9 @@ ZipDataProvider::ZipDataProvider() : writing(false) { memset(&archive, 0, sizeof
 
 ZipDataProvider::~ZipDataProvider()
 {
-	if (writing)
+	if (mz_zip_get_mode(&archive) != MZ_ZIP_MODE_INVALID)
 	{
-		mz_zip_writer_end(&archive);
-	}
-	else
-	{
-		mz_zip_reader_end(&archive);
+		mz_zip_end(&archive);
 	}
 }
 
@@ -32,7 +28,14 @@ bool ZipDataProvider::openArchive(const UString &path, bool write)
 		auto outDir = outPath.parent_path();
 		if (!outDir.empty())
 		{
-			fs::create_directories(outDir);
+			std::error_code error;
+			fs::create_directories(outDir, error);
+			if (error)
+			{
+				LogWarning("Failed to create directory \"{0}\": {1}", outDir.string(),
+				           error.message());
+				return false;
+			}
 		}
 		if (!mz_zip_writer_init_file(&archive, path.c_str(), 0))
 		{
@@ -111,9 +114,9 @@ bool ZipDataProvider::finalizeSave()
 {
 	if (writing)
 	{
-		if (!mz_zip_writer_finalize_archive(&archive))
+		if (!mz_zip_writer_finalize_archive(&archive) || !mz_zip_writer_end(&archive))
 		{
-			LogWarning("Failed to finalize archive \"{0}\"", zipPath);
+			LogWarning("Failed to finalize or close archive \"{0}\"", zipPath);
 			return false;
 		}
 	}
