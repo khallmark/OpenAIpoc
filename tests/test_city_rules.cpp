@@ -3232,6 +3232,40 @@ static bool test_detection_ufo2p_rules()
 	return true;
 }
 
+// FUN_0006f3a8 (UFO2P file 0xD1A4C): growth changes counts in place in species order, so eggs that
+// hatch into multiworms can grow again the same hour, and each queenspawn lays one egg after the
+// pass.
+static bool test_alien_growth_ufo2p_rules()
+{
+	auto &state = *g_state;
+	StateRef<Building> building = state.cities["CITYMAP_HUMAN"]->buildings.front();
+	const auto savedCrew = building->current_crew;
+	const StateRef<AgentType> egg = {&state, "AGENTTYPE_MULTIWORM_EGG"};
+	const StateRef<AgentType> hyper = {&state, "AGENTTYPE_HYPERWORM"};
+	const StateRef<AgentType> chrysalis = {&state, "AGENTTYPE_CHRYSALIS"};
+	const StateRef<AgentType> queen = {&state, "AGENTTYPE_QUEENSPAWN"};
+
+	int laterStages = 0;
+	for (int trial = 0; trial < 10; trial++)
+	{
+		building->current_crew.clear();
+		building->current_crew[egg] = 100;
+		building->alienGrowth(state);
+		laterStages += building->current_crew[hyper] + building->current_crew[chrysalis];
+	}
+	TEST_REQUIRE(laterStages > 0, "eggs never grew past multiworm within one hour");
+
+	building->current_crew.clear();
+	building->current_crew[queen] = 2;
+	building->alienGrowth(state);
+	TEST_REQUIRE(building->current_crew[queen] == 2, "queenspawn count changed");
+	TEST_REQUIRE(building->current_crew[egg] == 2, "two queenspawn laid {0} eggs",
+	             building->current_crew[egg]);
+
+	building->current_crew = savedCrew;
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -3260,6 +3294,7 @@ int main(int argc, char **argv)
 	return runTestSuite({
 	    {"ufo_mission_preference_loaded", test_ufo_mission_preference_loaded},
 	    {"detection_ufo2p_rules", test_detection_ufo2p_rules},
+	    {"alien_growth_ufo2p_rules", test_alien_growth_ufo2p_rules},
 	    {"org_park_funds", test_org_park_funds},
 	    {"org_park_sell_surplus", test_org_park_sell_surplus},
 	    {"purchase_deduct", test_purchase_deduct},

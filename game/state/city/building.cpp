@@ -848,16 +848,38 @@ void Building::detect(GameState &state, bool forced)
 
 void Building::alienGrowth(GameState &state)
 {
-	// Aliens try to move
-	alienMovement(state);
-	// Calculate changes to building's crew
-	std::map<StateRef<AgentType>, int> change_crew;
+	// FUN_0006f3a8 (UFO2P file 0xD1A4C). Species are processed in the city alien table order and
+	// counts change in place, so aliens hatched earlier in the pass roll again later this hour
+	// (an egg can become a multiworm, then hyperworms, then chrysalises).
+	static const char *const SPECIES_ORDER[] = {
+	    "AGENTTYPE_MULTIWORM_EGG",      "AGENTTYPE_BRAINSUCKER", "AGENTTYPE_MULTIWORM",
+	    "AGENTTYPE_HYPERWORM",          "AGENTTYPE_CHRYSALIS",   "AGENTTYPE_ANTHROPOD",
+	    "AGENTTYPE_SKELETOID",          "AGENTTYPE_SPITTER",     "AGENTTYPE_POPPER",
+	    "AGENTTYPE_MEGASPAWN",          "AGENTTYPE_PSIMORPH",    "AGENTTYPE_QUEENSPAWN",
+	    "AGENTTYPE_MICRONOID_AGGREGATE"};
+	std::vector<StateRef<AgentType>> order;
+	for (auto id : SPECIES_ORDER)
+	{
+		order.emplace_back(&state, id);
+	}
 	for (auto &pair : current_crew)
 	{
-		int growth = 0;
-		for (int i = 0; i < pair.second; i++)
+		if (std::find(order.begin(), order.end(), pair.first) == order.end())
 		{
-			if (randBoundsInclusive(state.rng, 0, 100) < pair.first->growthChance)
+			order.push_back(pair.first);
+		}
+	}
+	for (auto &type : order)
+	{
+		auto it = current_crew.find(type);
+		if (it == current_crew.end() || it->second <= 0)
+		{
+			continue;
+		}
+		int growth = 0;
+		for (int i = 0; i < it->second; i++)
+		{
+			if (randBoundsInclusive(state.rng, 0, 100) < type->growthChance)
 			{
 				growth++;
 			}
@@ -866,23 +888,31 @@ void Building::alienGrowth(GameState &state)
 		{
 			continue;
 		}
-		// Growing aliens die
-		change_crew[pair.first] -= growth;
-		// And are replaced with a random one from available options
-		// (or simply die if they don't have any)
-		int rand = randBoundsExclusive(state.rng, 0, 100);
-		for (auto &g : pair.first->growthOptions)
+		// Growing aliens are removed and replaced by what they grow into, if anything.
+		it->second -= growth;
+		if (!type->growthOptions.empty())
 		{
-			if (rand < g.first)
+			// Only the chrysalis has a choice: one inclusive random(100) roll for the group;
+			// a roll past every threshold takes the last option (poppers).
+			auto option = std::prev(type->growthOptions.end());
+			if (type->growthOptions.size() > 1)
 			{
-				change_crew[g.second.first] += g.second.second * growth;
-				break;
+				int rand = randBoundsInclusive(state.rng, 0, 100);
+				for (auto g = type->growthOptions.begin(); g != type->growthOptions.end(); g++)
+				{
+					if (rand < g->first)
+					{
+						option = g;
+						break;
+					}
+				}
 			}
+			current_crew[option->second.first] += option->second.second * growth;
 		}
 		// Additionally, suckers apply infiltration here
-		if (pair.first->growthInfiltration > 0)
+		if (type->growthInfiltration > 0)
 		{
-			owner->infiltrationValue += growth * pair.first->growthInfiltration *
+			owner->infiltrationValue += growth * type->growthInfiltration *
 			                            function->infiltrationSpeed * owner->infiltrationSpeed;
 			if (owner->infiltrationValue > 200)
 			{
@@ -890,10 +920,12 @@ void Building::alienGrowth(GameState &state)
 			}
 		}
 	}
-	// Apply changes
-	for (auto &pair : change_crew)
+	// After the pass each queenspawn lays one egg, which waits until the next hour.
+	StateRef<AgentType> queen = {&state, "AGENTTYPE_QUEENSPAWN"};
+	auto queens = current_crew.find(queen);
+	if (queens != current_crew.end() && queens->second > 0)
 	{
-		current_crew[pair.first] += pair.second;
+		current_crew[{&state, "AGENTTYPE_MULTIWORM_EGG"}] += queens->second;
 	}
 	// Disable detection if no aliens are there
 	detected = detected && hasAliens();

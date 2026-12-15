@@ -752,9 +752,15 @@ int City::dispatchAmbientTraffic(GameState &state)
 
 void City::updateInfiltration(GameState &state)
 {
+	// UFO2P's hour tick grows aliens in every building (0x4ABDD) before moving them (0x4ABE2).
 	for (auto &b : buildings)
 	{
 		b->alienGrowth(state);
+	}
+	for (auto &b : buildings)
+	{
+		b->alienMovement(state);
+		b->detected = b->detected && b->hasAliens();
 	}
 }
 
