@@ -9,7 +9,9 @@
 #include "library/strings_format.h"
 #include <deque>
 #include <map>
+#if __has_include(<memory_resource>)
 #include <memory_resource>
+#endif
 #include <sstream>
 
 namespace OpenApoc
@@ -126,6 +128,7 @@ class XMLSerializationArchive final : public SerializationArchive
   private:
 	up<SerializationDataProvider> dataProvider;
 	std::map<UString, xml_document> docRoots;
+#ifdef __cpp_lib_memory_resource
 	// Every node lookup makes a node, and they all live as long as the archive. Allocate them from
 	// a growing buffer that is released in one go. Nodes only hold pointers, so they are never
 	// destroyed one by one.
@@ -136,6 +139,14 @@ class XMLSerializationArchive final : public SerializationArchive
 		    nodeMemory.allocate(sizeof(XMLSerializationNode), alignof(XMLSerializationNode)))
 		    XMLSerializationNode(std::forward<Args>(args)...);
 	}
+#else
+	// Apple SDKs can expose the header even when the deployment target lacks the runtime.
+	std::deque<XMLSerializationNode> nodes;
+	template <typename... Args> XMLSerializationNode *newNode(Args &&...args)
+	{
+		return &nodes.emplace_back(std::forward<Args>(args)...);
+	}
+#endif
 	friend class SerializationArchive;
 	friend class XMLSerializationNode;
 	std::deque<UString> prefixes;
