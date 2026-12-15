@@ -1603,10 +1603,11 @@ void GameState::updateEndOfSecond()
 
 void GameState::updateEndOfFiveMinutes()
 {
-	// TakeOver calculation stops when org is taken over
+	// TakeOver calculation stops when org is taken over.
+	// FUN_0006fd9c never checks X-COM (slot 0) or the Aliens (slot 1).
 	for (auto &o : this->organisations)
 	{
-		if (o.second->takenOver)
+		if (o.second->takenOver || o.first == player.id || o.first == aliens.id)
 		{
 			continue;
 		}

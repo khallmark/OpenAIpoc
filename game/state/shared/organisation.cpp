@@ -83,7 +83,8 @@ StateRef<Building> Organisation::pickRandomBuilding(GameState &state, StateRef<C
 
 void Organisation::takeOver(GameState &state, bool forced)
 {
-	if (!forced && randBoundsExclusive(state.rng, 0, 200) >= infiltrationValue)
+	// FUN_0006fd9c: inclusive random(100) < infiltration - 100; impossible at 100 or below.
+	if (!forced && randBoundsInclusive(state.rng, 0, 100) >= infiltrationValue - 100)
 	{
 		return;
 	}

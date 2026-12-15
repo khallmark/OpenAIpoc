@@ -12,11 +12,9 @@
 namespace OpenApoc
 {
 
-// Original game checked one org every 5 minutes, which resulted in 125 minutes per check
-// We are going to randomize accumulated ticks instead and check every 125 minutes,
-// this would provide the same frequency (and thus the same takeover chance) regardless
-// of how many orgs there are
-static const unsigned TICKS_PER_TAKEOVER_ATTEMPT = TICKS_PER_MINUTE * 125;
+// UFO2P FUN_0006fd9c (file 0xD2440) checks one org slot every 5 minutes, cycling 2..61, so
+// each real org (slots 2..26) is checked once every 5 hours. We randomize each org's phase.
+static const unsigned TICKS_PER_TAKEOVER_ATTEMPT = TICKS_PER_HOUR * 5;
 
 // Chance that hirable agent is gone by the end of the day
 static const int CHANGE_HIREE_GONE = 33;

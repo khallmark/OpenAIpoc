@@ -1,6 +1,7 @@
 #include "framework/configfile.h"
 #include "framework/framework.h"
 #include "game/state/city/building.h"
+#include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/agenttype.h"
@@ -144,6 +145,67 @@ static bool test_taken_over_infiltration_clamp()
 	victim->updateInfiltration(state);
 	TEST_REQUIRE(victim->infiltrationValue == 200, "taken-over clamp {0}",
 	             victim->infiltrationValue);
+	return true;
+}
+
+static bool test_takeover_roll_ufo2p_rules()
+{
+	// FUN_0006fd9c: each org is checked every 5 hours and taken over when inclusive
+	// random(100) < infiltration - 100. X-COM and the Aliens are never checked.
+	GameState state;
+	sp<Organisation> player;
+	sp<Organisation> aliens;
+	sp<Organisation> victim;
+	addOrg(state, "ORG_XCOM", player);
+	addOrg(state, "ORG_ALIEN", aliens);
+	addOrg(state, "ORG_VICTIM", victim);
+	state.player = {&state, "ORG_XCOM"};
+	state.aliens = {&state, "ORG_ALIEN"};
+	auto city = mksp<City>();
+	city->id = "CITYMAP_HUMAN";
+	state.cities[city->id] = city;
+	state.current_city = {&state, city->id};
+	state.rng.seed(1738);
+
+	// Infiltration 100 can never be taken over (the old /200 roll gave 50%).
+	victim->infiltrationValue = 100;
+	for (int i = 0; i < 2000; i++)
+	{
+		victim->takeOver(state);
+	}
+	TEST_REQUIRE(!victim->takenOver, "infiltration 100 must not be taken over");
+
+	// Infiltration 150 succeeds 50/101 of the time (the old roll gave 75%).
+	int successes = 0;
+	const int trials = 20000;
+	for (int i = 0; i < trials; i++)
+	{
+		victim->takenOver = false;
+		victim->infiltrationValue = 150;
+		victim->takeOver(state);
+		successes += victim->takenOver ? 1 : 0;
+	}
+	TEST_REQUIRE(successes > trials * 45 / 100 && successes < trials * 54 / 100,
+	             "infiltration 150 takeover rate {0}/{1}", successes, trials);
+
+	// At infiltration 200 nearly every check succeeds, so the cadence decides the timing.
+	victim->takenOver = false;
+	victim->infiltrationValue = 200;
+	victim->ticksTakeOverAttemptAccumulated = 0;
+	for (int minutes = 5; minutes < 5 * 60; minutes += 5)
+	{
+		state.updateEndOfFiveMinutes();
+	}
+	TEST_REQUIRE(!victim->takenOver, "no takeover check before 5 hours");
+	player->infiltrationValue = 200;
+	aliens->infiltrationValue = 200;
+	for (int i = 0; i < 20 * 60 / 5 && !victim->takenOver; i++)
+	{
+		state.updateEndOfFiveMinutes();
+	}
+	TEST_REQUIRE(victim->takenOver, "infiltration 200 taken over within 20 hours");
+	TEST_REQUIRE(!player->takenOver, "X-COM is never checked");
+	TEST_REQUIRE(!aliens->takenOver, "Aliens are never checked");
 	return true;
 }
 
@@ -293,6 +355,7 @@ int main(int argc, char **argv)
 		return EXIT_FAILURE;
 	}
 	applyDeterministicTestConfig();
+	Framework fw("OpenApoc", false);
 	return runTestSuite({
 	    {"self_relation", test_self_relation},
 	    {"relation_bands", test_relation_bands},
@@ -300,6 +363,7 @@ int main(int argc, char **argv)
 	    {"can_purchase_hostile", test_can_purchase_hostile},
 	    {"raid_relation_pressure", test_raid_relation_pressure},
 	    {"taken_over_infiltration_clamp", test_taken_over_infiltration_clamp},
+	    {"takeover_roll_ufo2p_rules", test_takeover_roll_ufo2p_rules},
 	    {"infiltration_hourly_ufo2p_rules", test_infiltration_hourly_ufo2p_rules},
 	    {"infiltration_divisor_uses_difficulty", test_infiltration_divisor_uses_difficulty},
 	    {"get_guard_count", test_get_guard_count},
