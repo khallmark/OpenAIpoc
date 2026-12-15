@@ -24,6 +24,9 @@ Vec2<int> resolveWindowSize(int requestedWidth, int requestedHeight, int desktop
 Vec2<int> computeDisplaySize(Vec2<int> logicalSize, int scaleXPercent, int scaleYPercent,
                              bool autoScale);
 
+// Enlarge the render surface proportionally until a 640x480 form fits at this scale.
+Vec2<int> fitDisplayToUi(Vec2<int> display, int uiScale);
+
 // requestedScale 0 = auto (1× until 2560-wide, then floor(width/1280), max 4).
 // AutoScale already upsizes the whole frame, so auto UiScale stays 1×.
 // Pass the logical/window width, not the Retina drawable width.

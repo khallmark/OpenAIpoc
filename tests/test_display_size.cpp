@@ -55,6 +55,13 @@ static bool test_ui_scale()
 	TEST_REQUIRE(computeUiScale(3840, 0, true) == 1, "autoscale forces 1x UI");
 	TEST_REQUIRE(computeUiScale(3840, 2, true) == 2, "explicit UiScale wins");
 	TEST_REQUIRE(computeUiScale(800, 8, false) == kMaxUiScale, "clamp max");
+	// A 2x form needs 1280x960 even on a phone with fewer than 480 points of height.
+	const auto phone = fitDisplayToUi({874, 402}, 2);
+	TEST_REQUIRE(uiLogicalSize(phone, 2) == Vec2<int>(1043, 480), "iPhone fits the whole form");
+	TEST_REQUIRE(fitDisplayToUi({834, 1210}, 2) == Vec2<int>(1280, 1857),
+	             "portrait iPad keeps aspect and fits the form width");
+	TEST_REQUIRE(fitDisplayToUi({1366, 1024}, 2) == Vec2<int>(1366, 1024),
+	             "large iPad stays native");
 	TEST_REQUIRE(uiLogicalSize({3840, 2160}, 3) == Vec2<int>(1280, 720), "4k / 3");
 	TEST_REQUIRE(uiToDisplay({320, 592}, 3) == Vec2<int>(960, 1776), "ui to display");
 	TEST_REQUIRE(displayToUi({960, 1776}, 3) == Vec2<int>(320, 592), "display to ui");

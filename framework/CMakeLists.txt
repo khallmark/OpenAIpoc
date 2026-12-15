@@ -216,8 +216,8 @@ if(APPLE)
 endif()
 
 if(IOS)
-	target_sources(OpenApoc_Framework PRIVATE os/ios_file_picker.mm)
-	set_source_files_properties(os/ios_file_picker.mm PROPERTIES
+	target_sources(OpenApoc_Framework PRIVATE os/ios_file_picker.mm os/ios_scene.mm)
+	set_source_files_properties(os/ios_file_picker.mm os/ios_scene.mm PROPERTIES
 		LANGUAGE OBJCXX
 		COMPILE_FLAGS "-fobjc-arc")
 	target_compile_definitions(OpenApoc_Framework PUBLIC

@@ -50,23 +50,26 @@ Vec2<int> computeDisplaySize(Vec2<int> logicalSize, int scaleXPercent, int scale
 		scaleX = scaleY = (float)kDefaultScreenWidth / (float)logical.x;
 	}
 
-	Vec2<int> display{(int)((float)logical.x * scaleX), (int)((float)logical.y * scaleY)};
+	return fitDisplayToUi({(int)(logical.x * scaleX), (int)(logical.y * scaleY)}, 1);
+}
+
+Vec2<int> fitDisplayToUi(Vec2<int> display, int uiScale)
+{
+	const int minWidth = kMinScreenWidth * uiScale;
+	const int minHeight = kMinScreenHeight * uiScale;
 	// Raising each axis to its minimum independently changes the aspect ratio, and the result
 	// is then stretched across the whole drawable by the scale-surface blit. A 16:9 window at
 	// 50% computes 640x360, and clamping only y to 480 would render 4:3 content squashed
 	// across a 16:9 screen. Lift both axes by the same factor so the shape the scale asked for
 	// survives -- deliberate anisotropy from ScaleX != ScaleY is preserved, accidental
 	// anisotropy from the clamp is not.
-	if (display.x < kMinScreenWidth || display.y < kMinScreenHeight)
+	if (display.x < minWidth || display.y < minHeight)
 	{
-		const float lift = std::max((float)kMinScreenWidth / (float)std::max(1, display.x),
-		                            (float)kMinScreenHeight / (float)std::max(1, display.y));
-		display.x = (int)((float)display.x * lift);
-		display.y = (int)((float)display.y * lift);
+		const float lift = std::max((float)minWidth / std::max(1, display.x),
+		                            (float)minHeight / std::max(1, display.y));
+		display.x = std::max(minWidth, (int)(display.x * lift));
+		display.y = std::max(minHeight, (int)(display.y * lift));
 	}
-	// The rounding above can leave an axis a pixel short of the minimum.
-	display.x = std::max(kMinScreenWidth, display.x);
-	display.y = std::max(kMinScreenHeight, display.y);
 	return display;
 }
 

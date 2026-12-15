@@ -36,6 +36,9 @@
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include "framework/os/ios_scene.h"
+#endif
 #endif
 
 // SDL_syswm includes windows.h on windows, which does all kinds of polluting
@@ -1361,6 +1364,9 @@ void Framework::displayInitialise()
 			LogError("Failed to create window \"{0}\"", SDL_GetError());
 			exit(1);
 		}
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+		attachIosGameWindow();
+#endif
 		SDL_AddEventWatch(liveResizeWatch, this);
 
 		if (useMetal)
@@ -1600,10 +1606,14 @@ void Framework::displayRefreshSize()
 	const bool autoScale = Options::screenAutoScale.get();
 	// Tiles and UI layout use window points. HiDPI backing-store pixels are an
 	// upscale blit, not extra world work.
-	const Vec2<int> newDisplay = computeDisplaySize(newLogical, Options::screenScaleXOption.get(),
-	                                                Options::screenScaleYOption.get(), autoScale);
+	Vec2<int> newDisplay = computeDisplaySize(newLogical, Options::screenScaleXOption.get(),
+	                                          Options::screenScaleYOption.get(), autoScale);
 	const int newUiScale =
 	    computeUiScale(newDisplay.x, Options::screenUiScaleOption.get(), autoScale);
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+	// UIKit chooses the window size. The 2x touch UI can be larger than the window in points.
+	newDisplay = fitDisplayToUi(newDisplay, newUiScale);
+#endif
 
 	const bool sizeChanged = newWindow != p->windowSize || newDrawable != p->drawableSize ||
 	                         newDisplay != p->displaySize || newUiScale != p->uiScale;
