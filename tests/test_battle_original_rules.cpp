@@ -7,6 +7,8 @@
 //   alien down, and ends once the last one falls (evaluator FUN_00022f90, objective check
 //   FUN_00025310; upstream #1756). Raids on human buildings keep the kill-all rule.
 // - A stunned objective unit counts as neutralised, so the Queenspawn can be taken alive.
+// - Aliens that fought at a building never return to any building, and the ones the unit limit
+//   left behind all move to one neighbour (UFO2P FUN_000b32ac -> FUN_0006f738; upstream #1738).
 
 #include "framework/configfile.h"
 #include "framework/framework.h"
@@ -16,6 +18,7 @@
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/city/building.h"
+#include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/aequipmenttype.h"
@@ -220,6 +223,80 @@ static bool test_stunned_objective_unit_is_neutralised()
 	return true;
 }
 
+static bool test_building_battle_aliens_do_not_return()
+{
+	auto &state = *g_state;
+	auto city = state.cities["CITYMAP_HUMAN"];
+	StateRef<Building> building;
+	for (auto &b : city->buildings)
+	{
+		if (b->owner != state.getPlayer() && b->owner != state.getAliens() && !b->base &&
+		    b->function->detectionWeight > 0 && !b->hasAliens() &&
+		    Building::pickNearbyIntact(state, *city, Building::boundsCenter(b->bounds)))
+		{
+			building = b;
+			break;
+		}
+	}
+	TEST_REQUIRE((bool)building, "no human building with a neighbour");
+	std::map<UString, int> crewBefore;
+	for (auto &b : city->buildings)
+	{
+		crewBefore[b.id] = b->current_crew.empty() ? 0 : 1;
+	}
+	const StateRef<AgentType> anthropod = {&state, "AGENTTYPE_ANTHROPOD"};
+
+	// 40 Anthropods: the unit limit spawns 36 and the other 4 stay in the building.
+	building->current_crew.clear();
+	building->current_crew[anthropod] = MAX_UNITS_PER_SIDE + 4;
+	std::list<StateRef<Agent>> noAgents;
+	// Earlier tests left stand-in map parts behind, and loadTilesets skips any non-empty set.
+	state.battleMapTiles.clear();
+	Battle::beginBattle(state, false, state.getAliens(), noAgents, nullptr, nullptr, nullptr,
+	                    nullptr, building);
+	TEST_REQUIRE((bool)state.current_battle, "beginBattle made no battle");
+	TEST_REQUIRE(building->current_crew[anthropod] == 4, "{0} Anthropods left in the building",
+	             building->current_crew[anthropod]);
+	state.current_battle = nullptr;
+
+	// The player loses with 5 aliens standing and 1 retreated. None of them come back, and the 4
+	// left behind all move to one neighbour.
+	auto soldierType = findSoldierType(state);
+	TEST_REQUIRE((bool)soldierType, "no playable soldier agent type in gamestate");
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	battle->mission_location_building = building;
+	battle->playerWon = false;
+	for (int i = 0; i < 6; i++)
+	{
+		auto unit = makeUnit(state, battle, state.getAliens(), anthropod);
+		unit->retreated = i == 0;
+	}
+	Battle::finishBattle(state);
+	state.current_battle = nullptr;
+
+	TEST_REQUIRE(building->current_crew[anthropod] == 0, "{0} Anthropods back in the building",
+	             building->current_crew[anthropod]);
+	int neighbours = 0;
+	int moved = 0;
+	for (auto &b : city->buildings)
+	{
+		if (b == building || crewBefore[b.id])
+		{
+			continue;
+		}
+		const int count = b->current_crew[anthropod];
+		if (count > 0)
+		{
+			neighbours++;
+			moved += count;
+			b->current_crew.erase(anthropod);
+		}
+	}
+	TEST_REQUIRE(neighbours == 1 && moved == 4, "{0} Anthropods spread over {1} buildings", moved,
+	             neighbours);
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -249,6 +326,7 @@ int main(int argc, char **argv)
 	    {"armour_wears_on_hits_it_stops", test_armour_wears_on_hits_it_stops},
 	    {"alien_raid_waits_for_objectives", test_alien_raid_waits_for_objectives},
 	    {"stunned_objective_unit_is_neutralised", test_stunned_objective_unit_is_neutralised},
+	    {"building_battle_aliens_do_not_return", test_building_battle_aliens_do_not_return},
 	});
 	// The synthetic battles carry no mission location; ~GameState() would exit them.
 	g_state->current_battle = nullptr;

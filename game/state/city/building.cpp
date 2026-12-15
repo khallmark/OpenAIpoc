@@ -993,6 +993,37 @@ StateRef<Building> Building::pickNearbyIntact(GameState &state, City &city, Vec2
 	return pickRandom(state.rng, candidates);
 }
 
+void Building::relocateAliens(GameState &state)
+{
+	// FUN_0006f738 (UFO2P file 0xD1DDC): every alien moves to one FUN_0006f5e4 neighbour, with no
+	// chance roll and no minimum. A base there becomes known on random(100) < 5 x that species'
+	// count, rolled per species.
+	if (!hasAliens())
+	{
+		return;
+	}
+	auto bld = pickNearbyIntact(state, *city, boundsCenter(bounds));
+	if (!bld)
+	{
+		return;
+	}
+	for (auto &e : current_crew)
+	{
+		if (e.second <= 0)
+		{
+			continue;
+		}
+		if (bld->base &&
+		    Base::alienExposureRollSucceeds(randBoundsInclusive(state.rng, 0, 100), e.second))
+		{
+			bld->base->knownToAliens = true;
+		}
+		bld->current_crew[e.first] += e.second;
+		e.second = 0;
+	}
+	detected = false;
+}
+
 void Building::alienMovement(GameState &state)
 {
 	if (!hasAliens())

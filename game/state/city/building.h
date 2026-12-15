@@ -108,6 +108,7 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	void detect(GameState &state, bool forced = false);
 	void alienGrowth(GameState &state);
 	void alienMovement(GameState &state);
+	void relocateAliens(GameState &state);
 	static Vec2<int> boundsCenter(const Rect<int> &bounds);
 	static std::vector<int> rankNearbyIntact(const std::vector<Rect<int>> &bounds,
 	                                         const std::vector<bool> &intact, Vec2<int> origin,

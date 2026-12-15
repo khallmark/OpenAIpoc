@@ -359,20 +359,21 @@ sp<Battle> BattleMap::createBattle(GameState &state, StateRef<Organisation> oppo
 	{
 		int countAliens = 0;
 		auto alienOrg = state.getAliens();
+		// Only the aliens that are spawned leave the building. Those the unit limit leaves out
+		// stay there (UFO2P FUN_000b32ac then moves them next door; see Battle::finishBattle).
+		const bool fromBuilding = aliens == &current_crew;
 		for (auto &a : *aliens)
 		{
-			for (int i = 0; i < std::round(a.second * hostilesMultiplier); i++)
+			const int wanted = static_cast<int>(std::round(a.second * hostilesMultiplier));
+			int spawned = 0;
+			for (; spawned < wanted && countAliens < MAX_UNITS_PER_SIDE; spawned++, countAliens++)
 			{
 				player_agents.push_back(
 				    state.agent_generator.createAgent(state, alienOrg, a.first));
-				if (++countAliens >= MAX_UNITS_PER_SIDE)
-				{
-					break;
-				}
 			}
-			if (countAliens >= MAX_UNITS_PER_SIDE)
+			if (fromBuilding && spawned < wanted)
 			{
-				break;
+				building->current_crew[a.first] += std::min(a.second, wanted - spawned);
 			}
 		}
 	}
