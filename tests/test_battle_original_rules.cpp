@@ -15,6 +15,8 @@
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
+#include "game/state/city/building.h"
+#include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/agenttype.h"
@@ -185,23 +187,36 @@ static bool test_stunned_objective_unit_is_neutralised()
 	auto &state = *g_state;
 	auto soldierType = findSoldierType(state);
 	TEST_REQUIRE((bool)soldierType, "no playable soldier agent type in gamestate");
-	auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
 
-	// tryDisableBuilding reads only missionObjective from the type, so a bare type stands in
-	// for the Queenspawn.
 	auto queenType = mksp<AgentType>();
 	queenType->missionObjective = true;
 	state.agent_types["AGENTTYPE_TEST_OBJECTIVE"] = queenType;
-	auto queen = makeUnit(state, battle, state.getAliens(), soldierType);
-	queen->agent->type = {&state, "AGENTTYPE_TEST_OBJECTIVE"};
+	auto building = mksp<Building>();
+	building->owner = state.getAliens();
+	state.buildings["BUILDING_TEST_OBJECTIVE"] = building;
 
-	TEST_REQUIRE(!battle->tryDisableBuilding(),
-	             "a conscious objective unit must hold the building");
-	queen->stunDamage = queen->agent->getHealth();
-	TEST_REQUIRE(battle->tryDisableBuilding(),
-	             "a stunned objective unit must count as neutralised for capture");
+	for (bool stunned : {false, true})
+	{
+		auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
+		battle->mission_location_building = {&state, "BUILDING_TEST_OBJECTIVE"};
+		auto queen = makeUnit(state, battle, state.getAliens(), soldierType);
+		queen->agent->type = {&state, "AGENTTYPE_TEST_OBJECTIVE"};
+		battle->buildingCanBeDisabled = !battle->tryDisableBuilding();
+		TEST_REQUIRE(battle->buildingCanBeDisabled, "a conscious objective must hold the building");
+		if (stunned)
+		{
+			queen->stunDamage = queen->agent->getHealth();
+		}
 
-	state.current_battle = nullptr;
+		// The squad evacuated. Removing enemies for debriefing must not complete the objective.
+		state.eventFromBattle = GameEventType::None;
+		Battle::finishBattle(state);
+		Battle::exitBattle(state);
+		TEST_REQUIRE(
+		    state.eventFromBattle ==
+		        (stunned ? GameEventType::MissionCompletedBuildingAlien : GameEventType::None),
+		    "raid credit must reflect the objective before cleanup (stunned={0})", stunned);
+	}
 	return true;
 }
 

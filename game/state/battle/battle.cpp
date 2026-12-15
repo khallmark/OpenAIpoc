@@ -2775,6 +2775,14 @@ void Battle::finishBattle(GameState &state)
 		return;
 	}
 
+	// Evaluate raid objectives before unloading tile types and removing surviving enemies.
+	// At debriefing an undefeated objective unit would otherwise look neutralised.
+	if (state.current_battle->mission_type == MissionType::RaidAliens &&
+	    !state.current_battle->buildingDisabled)
+	{
+		state.current_battle->buildingDisabled = state.current_battle->tryDisableBuilding();
+	}
+
 	auto player = state.getPlayer();
 	auto aliens = state.getAliens();
 	state.current_battle->unloadResources(state);
@@ -3601,8 +3609,7 @@ void Battle::exitBattle(GameState &state)
 			// killing every alien with the objectives intact does not. UFO2P FUN_000b32ac reads
 			// that flag for the unlock and the victory test. A map with no objectives passes the
 			// check at once, as the EXE's latch does.
-			if (state.current_battle->buildingDisabled ||
-			    state.current_battle->tryDisableBuilding())
+			if (state.current_battle->buildingDisabled)
 			{
 				state.eventFromBattle = GameEventType::MissionCompletedBuildingAlien;
 				auto building = state.current_battle->mission_location_building;
