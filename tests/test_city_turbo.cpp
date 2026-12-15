@@ -18,6 +18,7 @@
 #include "game/state/city/vehiclemission.h"
 #include "game/state/gamestate.h"
 #include "game/state/gamestate_serialize.h"
+#include "game/state/gamestateintrospect.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/shared/organisation.h"
 #include <iostream>
@@ -172,7 +173,16 @@ bool test_live_attack_vehicle_mission_blocks(sp<GameState> state)
 	attacker->missions.push_back(VehicleMission::attackVehicle(*state, *attacker, targetRef));
 
 	bool ok = expectCanTurbo(*state, false, "live-attack-vehicle-mission");
+	attacker->crashed = true;
+	ok &= expectCanTurbo(*state, false, "crashed-with-live-attack");
+	ok &= introspectGameState(*state, "turbo").find("attack_missions=1") != UString::npos;
 	attacker->missions.clear();
+
+	auto docked = state->current_city->createVehicle(*state, type, attackerOrg);
+	docked->missions.push_back(VehicleMission::attackVehicle(*state, *docked, targetRef));
+	ok &= expectCanTurbo(*state, true, "off-map-with-live-attack");
+	ok &= introspectGameState(*state, "turbo").find("attack_missions=0") != UString::npos;
+	docked->missions.clear();
 	return ok;
 }
 

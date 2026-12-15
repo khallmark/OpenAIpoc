@@ -528,13 +528,14 @@ UString describeTurbo(GameState &state)
 			{
 				continue;
 			}
-			if (vehicle->isDead() || vehicle->crashed)
+			if (vehicle->isDead() || !vehicle->tileObject)
 			{
 				continue;
 			}
 			// Mirror GameState::canTurbo exactly: only aggressive hostile craft block turbo,
 			// so counting every hostile-owned vehicle would mislead the driver.
-			if (vehicle->type->aggressiveness > 0 && !vehicle->missions.empty() &&
+			if (!vehicle->crashed && vehicle->type->aggressiveness > 0 &&
+			    !vehicle->missions.empty() &&
 			    vehicle->owner->isRelatedTo(player) == Organisation::Relation::Hostile)
 			{
 				hostileAggressive++;

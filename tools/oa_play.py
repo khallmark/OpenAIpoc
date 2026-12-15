@@ -5415,12 +5415,8 @@ def select_crewed_craft(d: Driver) -> bool:
 def clear_attack_orders(d: Driver) -> int:
     """Recall craft still holding an attack order, so the clock can run at turbo again.
 
-    GameState::canTurbo() returns false while *any* vehicle holds an AttackVehicle or
-    AttackBuilding mission -- our own craft included -- and crashed hostiles explicitly do not
-    count. So a wing left circling after the UFO it was chasing went down pins the game at normal
-    speed forever. At speed 4 a single game-day costs about ten real hours, which makes a
-    months-long campaign impossible; at turbo it costs seconds. This is the difference between a
-    campaign that can finish and one that cannot.
+    GameState::canTurbo() blocks on unfinished attack orders held by live, on-map vehicles
+    in the current city, including our own craft. Docked craft and stale attacks do not count.
 
     Recalling to base is also what a player would do: it rearms and refuels the craft.
     """
