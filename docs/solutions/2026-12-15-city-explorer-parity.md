@@ -20,9 +20,14 @@ on every prototype build. The public viewer separately quantizes surface colors.
 
 Select **Twin stacks** on Novice, then orbit above the pipe. The four stepped
 corners mirror each other across the pipe and the midpoint between the stacks.
-The three visible fin caps keep their sprite outlines. All four use the same
-flat cyan, so only scene lighting should darken a cap. Switch to **Mesh** to
-check that the central link, fin caps and wing roofs share one height.
+The three visible fin caps keep their sprite outlines and cyan shading. The
+hidden cap borrows the exposed one. Switch to **Mesh** to check that the
+central link, fin caps and wing roofs share one height.
+
+The roof uses the original red and steel pixels in projection order. Where a
+stack obscures the roof, the opposite wing supplies the missing paint. If both
+are hidden, the renderer repeats an intact patch of the same material. The
+browser validator checks two exposed patches against CITY 672 before filtering.
 
 `plantFinJoints` probes both sides of each joint, the pipe crown and both rims
 without game data. With the CD, `comparePlant` also compares the entrance,

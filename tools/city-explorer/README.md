@@ -22,6 +22,45 @@ WebGL 2 and `DecompressionStream`. **Keep the generated file private.** It
 embeds the map, sprites, masks and palettes. Normal game builds need neither
 the page nor the web tools.
 
+## Fly through the browser city
+
+Select **Fly** or open `#fly` to ride the Hoverbike or Valkyrie. **Follow**
+tracks the contact from the selected vehicle. Each craft keeps its own
+preferred flight level and attack mode. The instrument panel shows the
+actual level, which can differ while climbing, dodging or clearing a roof.
+Changing either order returns control to the AI.
+
+The browser runs a four-craft encounter at 144 simulation ticks per second.
+Movement follows `FlyingVehicleMover` in `game/state/city/vehicle.cpp`;
+`vehiclemission.cpp` supplies the altitude bias, engagement distances and
+six-candidate sidestep. Aggressive closes in, Defensive keeps more distance,
+and Evasive holds fire. All four types have positive aggressiveness, so all
+can dodge. Levels 3, 6, 9 and 12 center at 40, 88, 136 and 184 viewer units.
+
+This is an independent simulation, not a running OpenApoc battle. It uses
+bounded routes and the rendered skyline instead of native voxel collision.
+It treats the space beneath elevated tracks as blocked. Contact flashes and
+incoming threats are illustrative. There is no damage or scripted victory.
+
+Open **Hangar** to suspend the encounter and inspect the four craft. Drag
+or use the arrow keys to rotate, scroll to zoom, or select **Underside** to
+see the equipment. **Esc** returns to flight with the same pause state.
+During flight the viewer adjusts resolution, lighting, view distance and
+mesh detail to frame time. Pause for full detail.
+
+The meshes follow the city sprites (`SAUCER.PCK` frames 7–12, 447, 503 and
+559), equipment wireframes and Ufopaedia illustrations (`03UFO-F`, `12BIKE2`,
+`22STARFR` and `17HAWK`). The loadouts use the default equipment from the
+CD vehicle records, not a particular save. The equipment screen gives a
+plan view. Mounting depth and hidden surfaces are estimates. The viewer
+does not include the source illustrations.
+
+Drag to steer or use **A/D** to turn, **W/S** to move, and **Q/E** to descend
+or climb. On touch screens, hold **Go**, **Back**, **Up**, or **Down**. Climb
+to cross a roof or a raised track: clearance uses the highest surface below
+you. **P** pauses the other craft while you look around, **F** resumes AI
+flight, and **Esc** returns to your previous camera and rendering mode.
+
 ## Compare a landmark
 
 Choose **Jump to → Twin stacks**. Drag to pan, right-drag to orbit and tilt,
