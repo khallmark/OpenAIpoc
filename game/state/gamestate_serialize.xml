@@ -267,6 +267,7 @@
     <member>teleportTicksAccumulated</member>
     <member>equipment</member>
     <member>destroyAfterBattle</member>
+    <member>naturalArmourPercent</member>
     <member>hiredOn</member>
     <member>killCount</member>
     <member>missionCount</member>

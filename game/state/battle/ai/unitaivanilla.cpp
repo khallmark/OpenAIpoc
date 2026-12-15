@@ -139,7 +139,7 @@ UnitAIVanilla::getWeaponDecision(GameState &state, BattleUnit &u, sp<AEquipment>
 	}
 	else
 	{
-		armorValue = target->agent->type->armor.at(BodyPart::Legs);
+		armorValue = target->agent->getNaturalArmour(BodyPart::Legs);
 		damageModifier = target->agent->type->damage_modifier;
 	}
 	damage =
@@ -291,7 +291,7 @@ UnitAIVanilla::getGrenadeDecision(GameState &state, BattleUnit &u, sp<AEquipment
 		}
 		else
 		{
-			armorValue = t.second->agent->type->armor.at(BodyPart::Legs);
+			armorValue = t.second->agent->getNaturalArmour(BodyPart::Legs);
 			damageModifier = t.second->agent->type->damage_modifier;
 		}
 		localDamage = std::max(

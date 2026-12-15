@@ -9,6 +9,8 @@
 // - A stunned objective unit counts as neutralised, so the Queenspawn can be taken alive.
 // - Aliens that fought at a building never return to any building, and the ones the unit limit
 //   left behind all move to one neighbour (UFO2P FUN_000b32ac -> FUN_0006f738; upstream #1738).
+// - Units created for a battle are scaled by difficulty (UFO2P FUN_000ad93c, TACP FUN_0001f830):
+//   health, speed, stamina, reactions x(100+4D)%, inaccuracy x(100-4D)%, armour x(100+16D)%.
 
 #include "framework/configfile.h"
 #include "framework/framework.h"
@@ -297,6 +299,56 @@ static bool test_building_battle_aliens_do_not_return()
 	return true;
 }
 
+static bool test_battle_units_scale_with_difficulty()
+{
+	auto &state = *g_state;
+	const StateRef<AgentType> anthropod = {&state, "AGENTTYPE_ANTHROPOD"};
+	TEST_REQUIRE(anthropod->min_stats.health == anthropod->max_stats.health &&
+	                 anthropod->min_stats.accuracy == anthropod->max_stats.accuracy,
+	             "Anthropod stats are expected to be fixed");
+	const int health = anthropod->min_stats.health;
+	const int accuracy = anthropod->min_stats.accuracy;
+	TEST_REQUIRE(accuracy == 0, "Anthropod accuracy {0}, want 0", accuracy);
+
+	auto novice = state.agent_generator.createAgent(state, state.getAliens(), anthropod);
+	novice->applyBattleDifficulty(0);
+	TEST_REQUIRE(novice->current_stats.health == health && novice->current_stats.accuracy == 0,
+	             "difficulty 0 changed Anthropod stats");
+
+	auto superhuman = state.agent_generator.createAgent(state, state.getAliens(), anthropod);
+	superhuman->applyBattleDifficulty(4);
+	TEST_REQUIRE(superhuman->current_stats.health == health * 116 / 100,
+	             "superhuman health {0}, base {1}", superhuman->current_stats.health, health);
+	// Inaccuracy 100 x 84% = 84, so shown accuracy rises to 16.
+	TEST_REQUIRE(superhuman->current_stats.accuracy == 16, "superhuman accuracy {0}",
+	             superhuman->current_stats.accuracy);
+
+	StateRef<AgentType> armoured;
+	for (auto &t : state.agent_types)
+	{
+		if (!t.second->playable && t.second->armor.count(BodyPart::Body) &&
+		    t.second->armor.at(BodyPart::Body) > 0 && t.first != "AGENTTYPE_CORPORATE_BOSS")
+		{
+			armoured = {&state, t.first};
+			break;
+		}
+	}
+	TEST_REQUIRE((bool)armoured, "no type with natural armour");
+	auto tough = state.agent_generator.createAgent(state, state.getAliens(), armoured);
+	tough->applyBattleDifficulty(4);
+	const int baseArmour = armoured->armor.at(BodyPart::Body);
+	TEST_REQUIRE(tough->getNaturalArmour(BodyPart::Body) == baseArmour * 164 / 100,
+	             "{0} superhuman armour {1}, base {2}", armoured.id,
+	             tough->getNaturalArmour(BodyPart::Body), baseArmour);
+
+	auto soldierType = findSoldierType(state);
+	auto soldier = state.agent_generator.createAgent(state, state.getPlayer(), soldierType);
+	const auto before = soldier->current_stats.health;
+	soldier->applyBattleDifficulty(4);
+	TEST_REQUIRE(soldier->current_stats.health == before, "X-COM soldier was scaled");
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -327,6 +379,7 @@ int main(int argc, char **argv)
 	    {"alien_raid_waits_for_objectives", test_alien_raid_waits_for_objectives},
 	    {"stunned_objective_unit_is_neutralised", test_stunned_objective_unit_is_neutralised},
 	    {"building_battle_aliens_do_not_return", test_building_battle_aliens_do_not_return},
+	    {"battle_units_scale_with_difficulty", test_battle_units_scale_with_difficulty},
 	});
 	// The synthetic battles carry no mission location; ~GameState() would exit them.
 	g_state->current_battle = nullptr;
