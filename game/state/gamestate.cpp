@@ -14,6 +14,7 @@
 #include "game/state/city/vehiclemission.h"
 #include "game/state/city/vequipment.h"
 #include "game/state/gameevent.h"
+#include "game/state/gamestateintrospect.h"
 #include "game/state/gametime.h"
 #include "game/state/message.h"
 #include "game/state/rules/aequipmenttype.h"
@@ -31,6 +32,7 @@
 #include "game/state/rules/city/ufopaedia.h"
 #include "game/state/rules/city/vammotype.h"
 #include "game/state/rules/city/vehicletype.h"
+#include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/rules/doodadtype.h"
 #include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
@@ -1284,32 +1286,82 @@ void GameState::invasion()
 	}
 }
 
-bool GameState::canTurbo() const
+// Vehicle::update skips automatic engagement on turbo. An idle craft can turn and
+// finish reloading during a normal update, so don't require the current arc or cooldown.
+static bool canAutoEngage(const Vehicle &source, const Vehicle &target)
 {
-	if (!this->current_city->projectiles.empty())
+	if (source.attackMode == Vehicle::AttackMode::Evasive)
+	{
+		return false;
+	}
+	// Vehicle::getFiringRange also includes disabled and depleted equipment.
+	float range = 0;
+	for (const auto &eq : source.equipment)
+	{
+		if (eq->type->type == EquipmentSlotType::VehicleWeapon && !eq->disabled &&
+		    eq->weaponState != VEquipment::WeaponState::Disabled &&
+		    (eq->type->max_ammo == 0 || eq->ammo > 0))
+		{
+			range = std::max(range, eq->getRange());
+		}
+	}
+	return range > 0 &&
+	       source.tileObject->getDistanceTo(target.tileObject->getVoxelCentrePosition()) <= range;
+}
+
+bool checkCityTurbo(const GameState &state, TurboBlockers *counts)
+{
+	if (counts)
+	{
+		*counts = {};
+	}
+	const City *thisCity = state.current_city.get();
+	if (!thisCity || (!counts && !thisCity->projectiles.empty()))
 	{
 		return false;
 	}
 	// The city's StateRef is compared by object and hostility decided once per owner: this runs
 	// every frame, and comparing StateRefs compares id strings.
-	const City *thisCity = &*this->current_city;
-	const auto player = this->getPlayer();
-	for (const auto &group : this->getVehiclesByOwner())
+	const auto onMap = [thisCity](const Vehicle &v)
+	{ return v.tileObject && !v.isDead() && v.city.get() == thisCity; };
+	const auto &player = state.getPlayer();
+	const auto &groups = state.getVehiclesByOwner();
+	const auto playerGroup = std::find_if(groups.begin(), groups.end(), [&](const auto &group)
+	                                      { return group.owner == player.get(); });
+	for (const auto &group : groups)
 	{
-		const bool hostileOwner = group.vehicles.front().second->owner->isRelatedTo(player) ==
-		                          Organisation::Relation::Hostile;
+		const auto &owner = group.vehicles.front().second->owner;
+		const bool hostileOwner = owner->isRelatedTo(player) == Organisation::Relation::Hostile;
+		const bool playerHostile = player->isRelatedTo(owner) == Organisation::Relation::Hostile;
 		for (const auto &entry : group.vehicles)
 		{
 			const auto &v = entry.second;
-			if (v->isDead() || !v->city || &*v->city != thisCity || v->tileObject == nullptr)
+			if (!onMap(*v))
 			{
 				continue;
 			}
-			// An aggressive hostile craft with no orders is an idle fleet, nothing the player
-			// must react to (upstream #1687).
-			if (hostileOwner && v->type->aggressiveness > 0 && !v->crashed && !v->missions.empty())
+			if ((hostileOwner || playerHostile) && !v->crashed)
 			{
-				return false;
+				// Idle fleets alone don't block turbo (#1687). Only compare them to the
+				// player's group rather than calling findClosestEnemy for each one.
+				const bool aggressive = v->type->aggressiveness > 0;
+				auto inContact = [&](const auto &candidate)
+				{
+					const auto &craft = *candidate.second;
+					// findClosestEnemy only applies the aggressiveness filter to player targets.
+					return onMap(craft) && !craft.crashed && !craft.falling && !craft.sliding &&
+					       ((hostileOwner && canAutoEngage(*v, craft)) ||
+					        (playerHostile && aggressive && canAutoEngage(craft, *v)));
+				};
+				if ((hostileOwner && aggressive && !v->missions.empty()) ||
+				    (!v->falling && !v->sliding && playerGroup != groups.end() &&
+				     std::any_of(playerGroup->vehicles.begin(), playerGroup->vehicles.end(),
+				                 inContact)))
+				{
+					if (!counts)
+						return false;
+					counts->hostiles++;
+				}
 			}
 			for (auto &m : v->missions)
 			{
@@ -1318,15 +1370,21 @@ bool GameState::canTurbo() const
 				// only: callUpdateIfFinished is false.
 				if ((m.type == VehicleMission::MissionType::AttackBuilding ||
 				     m.type == VehicleMission::MissionType::AttackVehicle) &&
-				    !m.isFinished(const_cast<GameState &>(*this), *v, false))
+				    !m.isFinished(const_cast<GameState &>(state), *v, false))
 				{
-					return false;
+					if (!counts)
+						return false;
+					counts->attackMissions++;
+					break;
 				}
 			}
 		}
 	}
-	return true;
+	return !counts ||
+	       (counts->hostiles == 0 && counts->attackMissions == 0 && thisCity->projectiles.empty());
 }
+
+bool GameState::canTurbo() const { return checkCityTurbo(*this); }
 
 /**
  * Immediately remove all dead objects.

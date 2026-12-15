@@ -515,46 +515,11 @@ UString describeVehicles(GameState &state)
 // driver can react instead of stalling.
 UString describeTurbo(GameState &state)
 {
-	size_t hostileAggressive = 0;
-	size_t attackMissions = 0;
-	const auto player = state.getPlayer();
-	if (state.current_city)
-	{
-		for (const auto &v : state.vehicles)
-		{
-			const auto &vehicle = v.second;
-			if (!vehicle || vehicle->city != state.current_city || !vehicle->owner ||
-			    !vehicle->type)
-			{
-				continue;
-			}
-			if (vehicle->isDead() || !vehicle->tileObject)
-			{
-				continue;
-			}
-			// Mirror GameState::canTurbo exactly: only aggressive hostile craft block turbo,
-			// so counting every hostile-owned vehicle would mislead the driver.
-			if (!vehicle->crashed && vehicle->type->aggressiveness > 0 &&
-			    !vehicle->missions.empty() &&
-			    vehicle->owner->isRelatedTo(player) == Organisation::Relation::Hostile)
-			{
-				hostileAggressive++;
-			}
-			for (auto &m : vehicle->missions)
-			{
-				if ((m.type == VehicleMission::MissionType::AttackBuilding ||
-				     m.type == VehicleMission::MissionType::AttackVehicle) &&
-				    !m.isFinished(state, *vehicle, false))
-				{
-					attackMissions++;
-					break;
-				}
-			}
-		}
-	}
+	TurboBlockers counts;
+	const bool allowed = checkCityTurbo(state, &counts);
 	const size_t projectiles = state.current_city ? state.current_city->projectiles.size() : 0;
-	return format("can_turbo={0} hostiles={1} attack_missions={2} projectiles={3}",
-	              state.canTurbo() ? 1 : 0, hostileAggressive, attackMissions, projectiles);
+	return format("can_turbo={0} hostiles={1} attack_missions={2} projectiles={3}", allowed ? 1 : 0,
+	              counts.hostiles, counts.attackMissions, projectiles);
 }
 
 UString describeAgents(GameState &state)
