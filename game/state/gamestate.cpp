@@ -1308,14 +1308,20 @@ bool GameState::canTurbo() const
 			{
 				continue;
 			}
-			if (hostileOwner && v->type->aggressiveness > 0 && !v->crashed)
+			// An aggressive hostile craft with no orders is an idle fleet, nothing the player
+			// must react to (upstream #1687).
+			if (hostileOwner && v->type->aggressiveness > 0 && !v->crashed && !v->missions.empty())
 			{
 				return false;
 			}
 			for (auto &m : v->missions)
 			{
-				if (m.type == VehicleMission::MissionType::AttackBuilding ||
-				    m.type == VehicleMission::MissionType::AttackVehicle)
+				// A finished attack order (target down or left the city) is a leftover the next
+				// tick clears; it must not hold the clock (upstream #1687). The check is read
+				// only: callUpdateIfFinished is false.
+				if ((m.type == VehicleMission::MissionType::AttackBuilding ||
+				     m.type == VehicleMission::MissionType::AttackVehicle) &&
+				    !m.isFinished(const_cast<GameState &>(*this), *v, false))
 				{
 					return false;
 				}
