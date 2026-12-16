@@ -637,15 +637,14 @@ function createSun(){
  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Cannot create the sun shadow map.');
  gl.bindTexture(gl.TEXTURE_2D,null);gl.uniform1i(uniform('sunDepth'),2);
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
- let last,box,damage;
+ let last,box,damage,lastDirection;
  return (hour,collapseStep)=>{
  const corners=[];
  if(flying)corners.push([X-880,Y-880],[X+880,Y+880]);
  else for(const x of [-.5,.5])for(const y of [-.5,.5])for(const z of [0,160])corners.push(plane(x*innerWidth,y*innerHeight,z));
- const xs=corners.map(p=>p[0]),ys=corners.map(p=>p[1]);
- if(last===hour && damage===collapseStep && corners.every(([x,y])=>x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom))return;
- last=hour;damage=collapseStep;
- box={left:Math.min(...xs)-100,right:Math.max(...xs)+100,top:Math.min(...ys)-100,bottom:Math.max(...ys)+100};
+ const covered=box && damage===collapseStep && corners.every(([x,y])=>x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom);
+ if(last===hour && covered)return;
+ last=hour;
  const t=hour===null?0:hour>19?1-(hour-19)*.43:clamp((hour-12)/5,-1,1);
  const sun=hour===null?[-1,.5,1]:[2.1*t,.37-.9*t*t,1];
  for(const p of [travelProgram,program]){
@@ -654,6 +653,12 @@ function createSun(){
   gl.uniform3fv(gl.getUniformLocation(p,'toSun'),sun);
   gl.uniform1f(gl.getUniformLocation(p,'evening'),hour===null?-1:t*t);
  }
+ // Dusk changes emission while the sun holds still from 17:00 to 19:00.
+ const direction=hour===null?null:t;
+ if(covered && direction===lastDirection)return;
+ lastDirection=direction;damage=collapseStep;
+ const xs=corners.map(p=>p[0]),ys=corners.map(p=>p[1]);
+ box={left:Math.min(...xs)-100,right:Math.max(...xs)+100,top:Math.min(...ys)-100,bottom:Math.max(...ys)+100};
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,null);
  gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
  gl.viewport(0,0,size,size);gl.clear(gl.DEPTH_BUFFER_BIT);
