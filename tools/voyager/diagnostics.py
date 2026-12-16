@@ -1,5 +1,6 @@
 """Judge only. No actions, policy imports or writes to the campaign folder."""
 import os
+import zlib
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
@@ -105,6 +106,8 @@ def checkpoint(path):
         if orgs is not None:
             if 'payroll' in report and 'upkeep' in report:
                 report.update(part('runway', lambda: runway(report, orgs)) or {})
+            else:
+                report['unreadable']['runway'] = 'needs staff and upkeep'
             report.update(part('politics', lambda: politics(orgs)) or {})
         topics = part('research', lambda: entries(
             ET.fromstring(archive.read('gamestate/research.xml')).find('topics')))
@@ -113,6 +116,12 @@ def checkpoint(path):
                 topic: part(topic, lambda: requirements(topics, topic)) for topic in WATCHED_TOPICS}
         report.update(part('alien_craft', lambda: alien_craft(table)) or {})
         return report
+
+
+def inside(path, folder):
+    """True when path is folder or lies under it. Compares files, not names, so a case-insensitive
+    volume or a symlink cannot hide the overlap."""
+    return folder.exists() and any(p.exists() and p.samefile(folder) for p in (path, *path.parents))
 
 
 def diagnostic_reader():
@@ -124,7 +133,7 @@ def diagnostic_reader():
         if newest and newest.name != saved.get('file'):
             try:
                 saved = checkpoint(newest)
-            except (BadZipFile, KeyError, ET.ParseError, FileNotFoundError):
+            except (BadZipFile, KeyError, ET.ParseError, OSError, zlib.error):
                 # The city supervisor may still be writing the zip, or it is not a save at all.
                 # Keep the prior snapshot.
                 pass
@@ -144,7 +153,8 @@ def diagnostic_reader():
 
 if __name__ == '__main__':
     os.umask(0o077)
-    if PRIVATE.is_relative_to(RUN) or RUN.is_relative_to(PRIVATE):
+    print('private telemetry:', PRIVATE, flush=True)
+    if inside(PRIVATE, RUN) or inside(RUN, PRIVATE):
         raise SystemExit(f'Private telemetry {PRIVATE} must be outside the campaign folder {RUN}')
     PRIVATE.mkdir(mode=0o700, exist_ok=True)
     monitor(diagnostic_reader(), PRIVATE)

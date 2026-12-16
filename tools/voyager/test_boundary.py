@@ -164,6 +164,33 @@ for op in [lambda: open(%r), lambda: open(%r), lambda: socket.socket().connect(%
             del whole[lost]
         self.assertEqual(reports[1], {'file': 'changed.save', 'ticks': '99', **whole})
 
+    def test_runway_skipped_without_staff(self):
+        broken = dict(SAVE)
+        del broken['gamestate/agent_types.xml']
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'broken.save'
+            with ZipFile(path, 'w') as archive:
+                for member, text in broken.items():
+                    archive.writestr(member, text)
+            report = diagnostics.checkpoint(path)
+        self.assertEqual(set(report['unreadable']), {'staff', 'runway'})
+        self.assertNotIn('weekly_net_at_current_income', report)
+        self.assertEqual(report['upkeep'], 1000)
+
+    def test_private_folder_must_be_outside_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run = Path(tmp) / 'Run'
+            (run / 'inner').mkdir(parents=True)
+            (Path(tmp) / 'link').symlink_to(run)
+            beside = Path(tmp) / 'private-Run'
+            self.assertFalse(diagnostics.inside(beside, run) or diagnostics.inside(run, beside))
+            self.assertTrue(diagnostics.inside(run / 'new' / 'private', run))
+            self.assertTrue(diagnostics.inside(Path(tmp) / 'link' / 'private', run))
+            self.assertTrue(diagnostics.inside(run / 'inner', run / 'inner'))
+            self.assertTrue(diagnostics.inside(run / 'inner', run))
+            if (Path(tmp) / 'run').exists():  # case-insensitive volume, as on macOS by default
+                self.assertTrue(diagnostics.inside(Path(tmp) / 'run' / 'private', run))
+
 
 if __name__ == '__main__':
     unittest.main()
