@@ -39,6 +39,10 @@ Use the same Chrome version and GPU for both captures.
 uv run "$A/source.py" "$ISO" "$V/build/ground-explorer" > "$D/source.json"
 node "$A/coverage.mjs" "$V" "$D/source.json" "$D/web/full" "$REDUCED" > "$D/coverage.json"
 cp "$V/ground/renderer.js" "$V/ground/decode.js" "$A/probes.js" "$D/web/"
+if test -f "$V/build/ground-explorer/study.js"; then
+    cp "$V/build/ground-explorer/study.js" "$D/web/"
+    { echo "import './study.js';"; cat "$A/probes.js"; } > "$D/web/probes.js"
+fi
 for module in effects arms battle; do
     if test -f "$V/ground/$module.js"; then cp "$V/ground/$module.js" "$D/web/"; fi
 done

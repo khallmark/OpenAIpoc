@@ -12,9 +12,11 @@ const diagnostic = probe.getContext('webgl2', {alpha:true, antialias:true});
 const shaderSource = diagnostic.shaderSource.bind(diagnostic);
 let hooked = false;
 diagnostic.shaderSource = (shader, text) => {
-    if (text.includes('if (classic) { color=pixel;')) {
+    const classic = 'if (classic) { color=pixel; return; }';
+    if (text.includes(classic)) {
         hooked = true;
-        text = text.slice(0,text.indexOf('if (classic) { color=pixel;')) + 'color=pixel; color.a=1.; }';
+        // Newer renderers call shade() from main(), which must stay intact.
+        text = text.replace(classic, 'color=pixel; color.a=1.; return;');
     }
     shaderSource(shader,text);
 };
@@ -259,6 +261,7 @@ export async function strip({id,key,center,level,zoom=2,walls=true,solo=false,tu
     const [a,b,c]=center.map((v,i)=>(v-view.size[i]/2)*(i===2?20:24));
     for (const r of [stock,point]) r.setMap(view);
     for (const [i,mode] of ['classic','mesh','point','final'].entries()) {
+        if (mode==='classic' && build==='reduced') continue;
         const yaw=(mode==='classic'?1:1+turn)*Math.PI/4;
         const x=-Math.SQRT2*(a*Math.sin(yaw)-b*Math.cos(yaw))*zoom;
         const y=(2*c-(a*Math.cos(yaw)+b*Math.sin(yaw))/Math.SQRT2)*zoom;
