@@ -202,7 +202,7 @@ float shadowCoverage(float receiver){
  }
  return coverage;
 }
-vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size,float receiver){
+vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
  vec4 m=texture(materials,coord/size);
  bool flatColor=tile.z==1. || coord.y>size.y-1.;
  vec3 albedo=flatColor?paint:paint*m.b*1.992;
@@ -222,7 +222,7 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size,float receiver){
  vec3 indirect=texture(bounce,q).rgb;
  if(passView==6)return indirect;
  vec3 sun=normalize(toSun);
- vec3 p=lightSpace(vec3(world.xy,receiver));
+ vec3 p=lightSpace(world);
  float visibility=${moving || window.touchGPU?'texture(sunDepth,p)':`.25*(textureOffset(sunDepth,p,ivec2(-1,0))+textureOffset(sunDepth,p,ivec2(1,0))+
                        textureOffset(sunDepth,p,ivec2(0,-1))+textureOffset(sunDepth,p,ivec2(0,1)))`};
  float glass=smoothstep(.14,.43,paint.b-paint.r)*smoothstep(.26,.64,paint.b);
@@ -320,10 +320,10 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size,float receiver){
  }
  return rgb;
 }
-vec3 lightSurface(vec3 paint,vec3 n,float receiver){
+vec3 lightSurface(vec3 paint,vec3 n){
  vec3 eye=flight?normalize(center-world):normalize(vec3(angle.xy*angle.w,angle.z));
  vec3 sun=normalize(toSun);
- vec3 p=lightSpace(vec3(world.xy,receiver));
+ vec3 p=lightSpace(world);
  float visible=.25*(textureOffset(sunDepth,p,ivec2(-1,0))+textureOffset(sunDepth,p,ivec2(1,0))+
                     textureOffset(sunDepth,p,ivec2(0,-1))+textureOffset(sunDepth,p,ivec2(0,1)));
  float direct=max(0.,dot(n,sun))*visible;
@@ -391,14 +391,14 @@ void main(){
   // diagnostic projection, roads and every structure on top untouched.
   if(tile.y>=169.&&tile.y<=174.)
    sampleColor.rgb=mix(dusk?vec3(.16,.16,.22):vec3(.24,.30,.29),sampleColor.rgb,.09);
-  // Paved lots receive shadows at the sidewalk height in both lighting modes.
-  bool paving=tile.w==2.;
-  float receiver=world.z+(paving?2.:0.);
-  if(inMotion || evening>=0.)rgb=relight(sampleColor.rgb,normal,coord,size,receiver);
-  else if(lighting)rgb=lightSurface(sampleColor.rgb,normal,receiver);
+  if(inMotion || evening>=0.)rgb=relight(sampleColor.rgb,normal,coord,size);
+  else if(lighting)rgb=lightSurface(sampleColor.rgb,normal);
   else{
+   // Only the legacy skyline treats paved lots as raised sidewalks.
+   bool paving=tile.w==2.;
    float brightness=tile.y==-2.?tile.x:paving?1.:.56+.46*light;
    if(tile.w>0.){
+    float receiver=world.z+(paving?2.:0.);
     // Cancel the skyline's top-face bias on the vertical trim and piers.
     bool wall=tile.y==-2.&&abs(normal.z)<.01;
     brightness*=1.-.26*shadowCoverage(receiver-(wall?2.:0.));
@@ -459,8 +459,7 @@ void main(){
   if(tile.y>=169.&&tile.y<=174.)paint=mix(dusk?vec3(.16,.16,.22):vec3(.24,.30,.29),paint,.09);
   if(lighting){
    vec3 n=normalize(cross(dFdy(world),dFdx(world)));
-   vec3 receiver=world+vec3(0.,0.,tile.w==2.?2.:0.);
-   float sun=max(0.,dot(n,normalize(toSun)))*texture(sunDepth,lightSpace(receiver));
+   float sun=max(0.,dot(n,normalize(toSun)))*texture(sunDepth,lightSpace(world));
    vec3 light=vec3(.72,.77,.83)+.06*n.z+(dusk?vec3(.39,.22,.09):vec3(.34,.26,.17))*sun;
    paint*=mix(light,vec3(1.),smoothstep(.8,.97,min(paint.r,paint.g)));
   }else if(tile.y<0.)paint*=tile.x;
