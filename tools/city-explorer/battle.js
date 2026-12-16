@@ -667,14 +667,18 @@ function battleCamera(name){
  // update() clamps the pose; remember what it kept.
  framed=[X,Y,Z,angle,tilt,s];
 }
-// Fit both towers, top to base, and the crash point into the screen area
+// Fit both towers, top to base, with room for collapse dust at their bases, and the crash point into the screen area
 // left between the replay panel and the bottom controls. Try yaws in 15°
 // steps; prefer views across the A-B line, so neither tower hides the other,
 // and the yaw nearest the classic 33°.
 function frameWide(){
  const {A,B,effects}=scene,crash=effects.find(e=>e.blast===BLASTS.crash).pos,points=[crash];
  for(const it of [A,B])for(const z of [it.low,it.high])for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]])
-  points.push([it.x+i*it.radius*.7,it.y+j*it.radius*.7,z]);
+  points.push([it.x+i*it.radius*(z===it.low?1.6:.7),it.y+j*it.radius*(z===it.low?1.6:.7),z]);
+ // Reserve the dense crash core too: fireball and collapse dust reach about
+ // 95 voxels out and 90 up or down. Rising smoke, debris and the fading ring may leave.
+ for(const z of [Math.max(0,crash[2]-90),crash[2]+90])for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]])
+  points.push([crash[0]+i*95,crash[1]+j*95,z]);
  const top=battlePanel.getBoundingClientRect().bottom+10;
  // On narrow screens the map controls reach the middle of the view too.
  let bottom=innerHeight-70;
