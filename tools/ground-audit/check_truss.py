@@ -1,21 +1,22 @@
 # /// script
 # dependencies = ["opencv-python-headless", "numpy"]
 # ///
-"""Review gate for the two openings between Cityclean Two's three posts."""
+"""Review Cityclean's two openings and an independent Slums opening."""
+import argparse
 import sys
 
 import cv2
 import numpy as np
 
 
-def check(strip):
+def check(strip, openings, y):
     if strip is None or strip.shape != (360, 1920, 3):
-        raise ValueError('Expected a native cityclean1.png four-panel strip')
+        raise ValueError('Expected a native four-panel strip')
     reference, _, projection, final = np.split(strip, 4, axis=1)
     failed = False
-    for x in (95, 116):
+    for x in openings:
         def bright(image):
-            return image[174:199, x:x+13].mean(axis=2) > 145
+            return image[y:y+25, x:x+13].mean(axis=2) > 145
 
         target = bright(reference)
         if not 0 < target.sum() < target.size:
@@ -30,5 +31,13 @@ def check(strip):
 
 
 if __name__ == '__main__':
-    if not check(cv2.imread(sys.argv[1])):
-        sys.exit('Review 02F221 at Sewage Works 19 (1,23), floor 1')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('cityclean1')
+    parser.add_argument('slums1', nargs='?')
+    args = parser.parse_args()
+    passed = check(cv2.imread(args.cityclean1), (95, 116), 174)
+    if args.slums1:
+        # The second Slums opening also contains bright background masonry.
+        passed &= check(cv2.imread(args.slums1), (399,), 30)
+    if not passed:
+        sys.exit('Review 02F221 on floor 1: Cityclean x95/116 or Slums x399')

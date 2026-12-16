@@ -103,12 +103,20 @@ includes the horizontal offset of the 480-wide viewer panel.
 | Atlantis Apartments | 14/05 | 1, 2 | 90,174,290,83 on 1; 180,125,110,155 on 2 | 200,-56 | 0 |
 | Cityclean Two | 19/19 | 1–4 | 258,166,240,155 | 776,-128 | 160 |
 
-Run `uv run tools/ground-audit/check_truss.py "$D/run/cityclean1.png"`.
+Run `uv run tools/ground-audit/check_truss.py "$D/run/cityclean1.png" "$D/run/slums1.png"`.
 This deliberately flags `5b46a04`: the two gaps between posts lose all 95
 bright brace pixels. The sprite matches DOS in those gaps. Review either
 gap below 25% intersection over union in projection or final. This catches
 blank gaps and filled panels, but changes in lighting or alignment can
-also trigger review. Check the upper 02F222 and a second set separately.
+also trigger review. The Slums 28/04 holdout at (37,11) loses all 44 bright
+pixels in the first opening. Inspect the upper 02F222 on `slums2` separately.
+
+Use `energen3` and `energen4` (32/02) to check that both fan housings stay
+round and open. Hold out the right fan. In `utopia1` through `utopia3`
+(15/01), preserve the posts, keep them visible through the three blue forms
+on floor 2 and reject a solid blue bar on floor 3. Native DOS floor 1 origins
+are (-232,-560), (104,-32) and (440,-344) for Slums, Energen and Utopia.
+The corresponding DOS left edges are 0, 0 and 80. Exclude fog and agents.
 
 ## Compare full and reduced rooms
 
