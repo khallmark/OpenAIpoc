@@ -97,6 +97,32 @@ for (const {id, count} of sets) {
     }
     for (const [,shape,,tag] of Object.values(pack.parts)) {
         const {start,count,glass}=pack.meshes[shape];
+        if (['03L1','03L2','03R1','03R2'].includes(tag)) {
+            assert(glass && count===6, `${tag}: one two-sided pane`);
+            for (let i=start*8;i<(start+count)*8;i+=8) {
+                const [x,y,z,,,,u,v]=vertices.subarray(i,i+8);
+                assert.deepEqual([u,v],[24+x-y,40+(x+y)/2-2*z],`${tag}: shifted checkerboard`);
+            }
+        }
+        if (['22F158','22F159','22F162','22F165','21F13','21F14'].includes(tag)) {
+            const top=tag==='22F165'?10:20;
+            const lid=[];
+            for (let i=start*8;i<(start+count)*8;i+=8) {
+                if (vertices[i+5]===1 && vertices[i+2]>top-1 && vertices[i+6]>=0) lid.push(vertices[i+6]);
+            }
+            assert(Math.max(...lid)-Math.min(...lid)>30,`${tag}: missing lid artwork`);
+        }
+        if (['01F147','01F148','01F149'].includes(tag)) {
+            const axis=tag==='01F148'?0:1, drawers=new Set();
+            // Count broad, upright textured quads, excluding handles and trim.
+            for (let i=start*8;i<(start+count)*8;i+=48) {
+                if (vertices[i+3+axis]!==1 || vertices[i+6]<0) continue;
+                const opposite=i+16;
+                if (Math.abs(vertices[i+6]-vertices[opposite+6])>10 &&
+                    Math.abs(vertices[i+2]-vertices[opposite+2])>3) drawers.add(vertices[i+2]);
+            }
+            assert.equal(drawers.size,3,`${tag}: missing drawer fronts`);
+        }
         if (tag==='01F126') {
             // Both the maskless Senate and the solid Space Port variants
             // must sample the entire diamond from above the lift pad.

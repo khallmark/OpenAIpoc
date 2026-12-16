@@ -360,8 +360,9 @@ export function glazing(out,tag) {
         face(out,[[0,0,0],[24,0,0],[24,24,0],[0,24,0]],[12,12,-1]);
     } else if (tag.startsWith('18F') && n>=143 && n<=170 && ![145,146,151,152].includes(n)) {
         greenhouse(out,n);
-    } else if (tag==='35L21' || tag==='35R21') {
-        const orient=([x,y,z])=>tag==='35L21'?[x,y,z]:[y,x,z];
+    } else if (['03L1','03L2','03R1','03R2','35L21','35R21'].includes(tag)) {
+        // One surface keeps the Hospital's alternating clear pixels open.
+        const orient=([x,y,z])=>tag[2]==='L'?[x,y,z]:[y,x,z];
         face(out,[[0,0,0],[0,24,0],[0,24,20],[0,0,20]].map(orient),[12,12,10]);
     } else if (tag.startsWith('35F') && n>=89 && n<=96) {
         const z=5*(n<=92?n-89:97-n), end=z+(n<=92?5:-5);
@@ -1421,36 +1422,46 @@ function assemblyBot(out,n) {
     }
 }
 
-// The shipping crates are either one short box or two stacked in one cell.
-// Raised braces and corner posts continue around the unpainted back sides.
-function crate(out, single) {
-    for (const z of single ? [0] : [0,10]) {
-        block(out,p=>p,1,1,z+.35,23,23,z+9.65,117);
+// Horizontal offsets of the lower and upper lids, in pairs of sprite pixels.
+const crates={'22F158':[-1,0],'22F159':[-1,1],'21F13':[0,-1],
+              '21F14':[0,0],'22F162':[0,0],'22F165':[0]};
+
+function crate(out, tag) {
+    for (const [level,offset] of crates[tag].entries()) {
+        const start=out.length, z=level*10;
+        // The askew upper box has a narrower footprint to clear its neighbours.
+        const skew=tag==='22F158' && level===1;
+        const place=([x,y,h])=>skew ? [12+.87*x+.33*y,12-.33*x+.87*y,z+h]
+                                     : [12+offset+x,12-offset+y,z+h];
+        block(out,place,-9.5,-9.5,.25,9.5,9.5,9.7);
+        block(out,([x,y,h])=>place([x,y-x,h]),-8,-1,9.7,8,1,10);
         for (let side=0;side<4;side++) {
-            const rotate=([x,y,h])=>[[x,y,h],[24-y,x,h],[24-x,24-y,h],[y,24-x,h]][side];
+            const rotate=([x,y,h])=>place([...[[x,y],[-y,x],[-x,-y],[y,-x]][side],h]);
             const bar=(...args)=>block(out,rotate,...args);
-            bar(.15,.15,z,2,2,z+10,170);
-            for (const h of [z+.15,z+8.8]) bar(2,.25,h,22,1.5,h+1.05,169);
-            const slope=([x,y,h])=>rotate([x,y,h+z+1.1+(x-2)*.32]);
-            block(out,slope,2,.4,0,22,1.1,1.35,170);
-            if (side%2===0) {
-                const diagonal=([x,y,h])=>rotate([x,y+x-1,h]);
-                if (!side) block(out,diagonal,2,.2,z+9.65,22,1.8,z+10,169);
-                bar(2,1,z+9.65,22,2.5,z+10,170);
-            }
+            bar(-10,-10,0,-8.5,-8.5,10);
+            for (const h of [0,9]) bar(-8.5,-10,h,8.5,-9,h+1);
+            const slope=([x,y,h])=>rotate([x,y,h+4.4+x*.4]);
+            block(out,slope,-8.5,-9.9,0,8.5,-9.5,1.2);
+        }
+        // Turn the whole box for rear paint so braces and planks line up.
+        for (let i=start;i<out.length;i+=8) if (out[i+3]+out[i+4]<0) {
+            out[i+6]=24+4*offset-out[i]+out[i+1];
+            out[i+7]=64-(out[i]+out[i+1])/2-2*out[i+2];
         }
     }
 }
 
 function cabinet(out, n) {
-    const orient=([x,y,z])=>n===147?[24-x,y,z]:n===148?[x,24-y,z]:[y,x,z];
+    // The dark drawer fronts in 148 face +X, the two light variants +Y.
+    const orient=([x,y,z])=>n===148?[y,x,z]:[x,y,z];
     const bar=(...args)=>block(out,orient,...args);
     bar(5,5,0,19,19,19.5,103);
-    bar(4.8,4.8,19.5,19.2,19.2,20,225);
-    for (const z of [.5,7,13.5]) {
-        bar(5.4,19,z,18.6,19.6,z+5.9,222);
-        bar(10,19.6,z+3,14,20,z+4,228);
-        bar(10,20,z+3.7,14,20.3,z+4.1,16);
+    bar(4.8,4.8,19.5,19.2,19.2,20,103);
+    const left=n===148?8.2:5.4, right=n===147?16:18.6;
+    const handle=n===147?10:12;
+    for (const z of [.5,8,15.5]) {
+        bar(left,19,z,right,19.4,Math.min(z+6,19.5));
+        bar(handle-2,19.4,z+3,handle+2,20.5,z+3.9);
     }
 }
 
@@ -1509,7 +1520,7 @@ export function detail(out, tag) {
     else if (['06F24','06F25','06F39','06F40'].includes(tag)) officePillar(out,n);
     else if (tag==='11F174') turn(out,[[2,0],[2,8],[20,.4],[20,0]],12,12,8,223);
     else if (set===21 && n>=43 && n<=50) assemblyBot(out,n);
-    else if (['22F158','22F159','21F13','21F14','22F162','22F165'].includes(tag)) crate(out,tag==='22F165');
+    else if (crates[tag]) crate(out,tag);
     else if (set===1 && n>=147 && n<=149) cabinet(out,n);
     else if (tag==='03F149') {
         turn(out,[[0,0],[0,4],[1,5],[10.8,5],[12.5,3],[13,3],[13,0]]);

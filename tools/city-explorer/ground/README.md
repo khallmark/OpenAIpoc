@@ -168,14 +168,14 @@ fins and trim are interpretations drawn with the tactical palette. These
 references aren't required at runtime.
 
 The 446 source sectors have 1,772,234 sprite placements. The 3D view draws
-209,673 detailed model instances, counting a shared lift section once per
+210,279 detailed model instances, counting a shared lift section once per
 floor. Other scenery uses physical occupancy, then visibility masks, with
 2,740 placements falling back to textured planes when neither mask exists.
 
 The 3D shader follows the artwork's 2:1 diagonals at high zoom. A light-space
 depth pass casts shadows through openings and under walkways. Changing the
 layout, floor, Solo or Walls rebuilds that pass; rotating and zooming reuse it.
-Hydro-Farm and People Tubes use a separate translucent pass for glazing.
+Hospital dividers, Hydro-Farm and People Tubes use a separate translucent pass for glazing.
 Panes do not cast shadows. Overlapping panes blend in batch order, so their
 tint can vary from a depth-sorted rendering. Sprites keeps the original dither.
 The People Tubes slope color still needs a matched DOS reference. Near native
