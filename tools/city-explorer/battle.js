@@ -704,6 +704,8 @@ function frameWide(){
  const depth=(Z*vertical(tilt)-v)/Math.sin(tilt);
  X=b*best.u+a*depth;Y=-a*best.u+b*depth;
 }
+// Camera pose for reference-frame checks: X, Y, Z, yaw, tilt, scale.
+window.battlePose=()=>[X,Y,Z,angle,tilt,s];
 // Reframe on resize only while the camera still shows the preset framing.
 let framed;
 const untouched=()=>framed&&[X,Y,Z,angle,tilt,s].every((v,i)=>Math.abs(v-framed[i])<1e-6);
@@ -756,4 +758,4 @@ const flyBefore=$('fly').onclick;
 $('fly').onclick=()=>{if(battleOn)closeBattle();flyBefore()};
 window.addEventListener('resize',()=>{if(battleOn && cameraName!=='free' && untouched())battleCamera(cameraName)});
 // Automation hook for reference frames: seek, framing and the scripted timeline.
-window.cityBattle={open:openBattle,seek,camera:battleCamera,play,get pose(){return [X,Y,Z,angle,tilt,s]},get time(){return battleT},get scene(){return scene}};
+window.cityBattle={open:openBattle,seek,camera:battleCamera,play,get time(){return battleT},get scene(){return scene}};
