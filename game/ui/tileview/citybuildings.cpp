@@ -142,16 +142,11 @@ void gallery(Model &m, int t)
 		return corner ? Point{p.x * cos(a) - 16, p.x * sin(a) - 16, p.y}
 		              : Point{p.x - 16, ys[i], p.y};
 	};
-	auto band = [&](int lo, int hi)
-	{
-		return [=](double x, double y, double)
-		{
-			double a = (corner ? atan2(y + 16, x + 16) : 0) + k * pi / 2;
-			double dark = clamp(.5 + .55 * (cos(a) - sin(a)), 0., 1.);
-			return UV{.5 + lo + (hi - lo) * dark, atlasHeight - .5};
-		};
-	};
 	for (int i = 0; i < steps; i++)
+	{
+		double angle = (corner ? (i + .5) / steps : 0) * pi / 2 + k * pi / 2;
+		double dark = clamp(.5 + .55 * (cos(angle) - sin(angle)), 0., 1.);
+		auto band = [&](int lo, int hi) { return int(std::round(lo + (hi - lo) * dark)); };
 		for (size_t j = 1; j < profile.size(); j++)
 		{
 			auto a = profile[j - 1], b = profile[j];
@@ -161,6 +156,7 @@ void gallery(Model &m, int t)
 			       : frame  ? band(68, 69)
 			                : band(lit[cap][j - 1], shade[cap][j - 1]));
 		}
+	}
 	for (int i : {0, steps})
 		for (size_t j = 1; j < profile.size(); j++)
 		{
@@ -611,7 +607,7 @@ void Builder::buildings()
 {
 	// Identify complete assemblies by tile runs. Leave damaged or partial modules as voxels.
 	std::map<Rows, sp<Model>> patterns;
-	Sheet grain{};
+	bool landmarks = false;
 	auto include = [&](int type, int v, int z, int low, int high)
 	{
 		if (!low)
@@ -666,10 +662,11 @@ void Builder::buildings()
 		if (!model)
 		{
 			model = mksp<Model>();
-			if (grain.w)
-				landmark(*model, rows, type, grain);
+			if (landmarks)
+				landmark(*model, rows, type);
 			else
 				building(*model, rows, type);
+			clad(*model);
 		}
 		auto &item = place(model, p, 0, 0, 16 * std::hypot(n, m) + 2, Part::Rebuilt);
 		item.center += Point{16 * (n - 1), 16 * (m - 1), 0};
@@ -739,8 +736,7 @@ void Builder::buildings()
 				if (at(10000 * (h - 1)) == 652 && at(10000 * (h - 1) + 1) == 653)
 					rebuild(t, p, 2, 1, h);
 	}
-	// Pack the shared roof swatches after the small modules, in browser atlas order.
-	grain = roofGrain();
+	landmarks = true;
 	for (int p = 10000; p < 100000; p++)
 	{
 		int t = tile(p);

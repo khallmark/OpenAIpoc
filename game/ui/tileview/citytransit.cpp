@@ -152,25 +152,30 @@ void Tube::transfer(Model &m, int code, Sheet skin) const
 		auto at = [&](double u, double d, double h) { return rotate(u, -d, h, k); };
 		auto panel = [&](double x, double y, double h)
 		{
-			double u = -turn(x, y, -k).x * .8;
-			return skin(k % 2 ? 46.6 - u : 17.4 + u, 70.2 + u * .5 - h);
+			// Stay between the painted posts. The model already supplies those.
+			double u = turn(x, y, -k).x * .75;
+			return skin((k % 2 ? 47 : 17) - u, 70 + (k % 2 ? u : -u) * .5 - h);
 		};
 		auto corner = [&](double x, double y, double h)
 		{
 			auto p = turn(x, y, -k);
-			return skin(32 + (p.x + p.y) * .76, 74.75 - h);
+			return skin(32.5 - p.x - p.y, 75 - h);
 		};
 		double shade[] = {.91, 1, 1, .95};
 		m.quad(at(-8, 13.5, 0), at(8, 13.5, 0), at(8, 13.5, 43), at(-8, 13.5, 43), panel, shade[k]);
-		m.quad(at(8, 13.5, 0), at(13.5, 8, 0), at(13.5, 8, 43), at(8, 13.5, 43), corner, shade[k]);
+		// Only the tapered lamp continues below row 68 of the stacked glass sprites.
+		m.quad(at(8, 13.5, 7), at(13.5, 8, 7), at(13.5, 8, 43), at(8, 13.5, 43), corner, shade[k]);
+		m.quad(at(8, 13.5, 0), at(13.5, 8, 0), at(13.5, 8, 7), at(8, 13.5, 7), 87, shade[k]);
+		m.quad(at(10.75, 11.25, 4), at(11.25, 10.75, 4), at(12, 9.5, 7), at(9.5, 12, 7), corner,
+		       shade[k]);
 		for (int s : {-1, 1})
 		{
-			auto p = turn(s * 8.95, -13.3, k);
+			auto p = turn(s * 7.5, -13.75, k);
 			double x = p.x, y = p.y;
 			Sides metal = k % 2 ? Sides{87, 75, 159, 74} : Sides{159, 72, 71, 159};
-			m.frustum(x, y, 1.05, 0, x, y, 1.05, 33, metal, 69);
+			m.frustum(x, y, .88, 0, x, y, .88, 33, metal, 69);
 			for (int h : {12, 24, 33})
-				m.frustum(x, y, 1.28, h - 1, x, y, 1.28, h, {74, 69, 67, 71}, 68);
+				m.frustum(x, y, 1.1, h - 1, x, y, 1.1, h, {74, 69, 67, 71}, 68);
 			m.frustum(x, y, .64, 33, x, y, .64, 43, metal);
 		}
 		for (int i = 0; i < 3; i++)
@@ -259,6 +264,7 @@ void Builder::transit()
 			{
 				m = mksp<Model>();
 				tube.transfer(*m, code, skin);
+				clad(*m);
 			}
 			place(m, p, 0, 3);
 		}

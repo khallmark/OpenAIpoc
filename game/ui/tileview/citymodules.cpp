@@ -168,6 +168,7 @@ void Builder::modules()
 		           sample(3, 25, 37));
 	}
 	vent->quad({-16, -15, 13}, {-16, 15, 13}, {-8, 15, 16}, {-8, -15, 16}, 23);
+	clad(*vent);
 	std::map<int, sp<Model>> walls;
 	int bases[] = {132, 133, 131, 130}, rotation[] = {2, 3, 1, 0};
 	for (int p = 10000; p < 100000; p++)
@@ -181,7 +182,10 @@ void Builder::modules()
 		bool bend = t < 118, inside = t < 114, top = tile(p + 10000) < 110 || tile(p + 10000) > 133;
 		auto &m = walls[4 * bend + 2 * inside + top];
 		if (!m)
+		{
 			m = wall(bend, inside, top);
+			clad(*m);
+		}
 		place(m, p, rotation[(t - 110) % 4]);
 	}
 	for (int p = 80000; p < 100000; p++)
@@ -198,6 +202,7 @@ void Builder::modules()
 				continue;
 			auto m = mksp<Model>();
 			crossTower(*m, composite(rows, 3));
+			clad(*m);
 			// Only the corner shafts reach the pavement. Keep the grove under the centre.
 			place(m, base, 0, 0, 62);
 			for (int z = 0; z < 9; z++)
@@ -251,6 +256,7 @@ void Builder::modules()
 			floor(64);
 		m->frustum(0, 0, 15, 96, 0, 0, 16, 104, 159, [&](double x, double y, double h)
 		           { return cap(32 + x - y, 128 - h + (x + y) * .5); });
+		clad(*m);
 	}
 	int recipes[][7] = {{908, 907, 906, 904, 908, 907, 896}, {908, 907, 948, 951, 951, 950, 896}};
 	for (int p = 0; p < 40000; p++)

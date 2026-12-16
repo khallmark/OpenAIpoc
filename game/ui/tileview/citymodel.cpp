@@ -1,5 +1,6 @@
 #include "game/ui/tileview/citymesh.h"
 #include <algorithm>
+#include <glm/geometric.hpp>
 
 namespace OpenApoc::City3D
 {
@@ -63,9 +64,99 @@ Sheet Builder::stack(std::initializer_list<int> ids)
 	return composite(rows);
 }
 
-Sheet Builder::sheet(int w, int h)
+// Match the clean CITY rectangles in modules.js. Keep the samples indexed for dusk and
+// share one padded sheet per shade, regardless of how many times a building occurs.
+void Builder::clad(Model &shape)
 {
-	if (sheetX + w + 15 > atlasWidth)
+	struct Finish
+	{
+		int low, high, tile, left, top, width, height, midtone;
+	};
+	static constexpr Finish finishes[] = {
+	    {6, 11, 490, 19, 8, 14, 10, 7},      {16, 19, 229, 45, 18, 11, 10, 17},
+	    {20, 25, 398, 20, 30, 16, 8, 23},    {25, 27, 558, 7, 24, 18, 9, 27},
+	    {28, 39, 317, 34, 16, 14, 10, 36},   {52, 63, 384, 24, 27, 6, 8, 106},
+	    {64, 65, 770, 30, 11, 11, 11, 64},   {66, 75, 248, 23, 21, 9, 8, 72},
+	    {76, 85, 766, 16, 16, 32, 9, 84},    {85, 87, 206, 13, 27, 12, 8, 87},
+	    {88, 99, 907, 40, 8, 7, 4, 93},      {100, 111, 384, 24, 27, 6, 8, 106},
+	    {112, 123, 900, 18, 9, 29, 13, 122}, {124, 135, 638, 27, 15, 22, 12, 129},
+	    {136, 142, 247, 11, 30, 8, 4, 140},  {143, 147, 476, 10, 10, 10, 10, 21},
+	    {148, 159, 370, 32, 5, 7, 7, 149},   {172, 183, 672, 22, 20, 13, 8, 178},
+	    {184, 195, 523, 29, 21, 20, 12, 22}, {196, 207, 229, 45, 18, 11, 10, 17},
+	    {208, 215, 770, 30, 11, 11, 11, 64}, {224, 229, 909, 26, 23, 10, 8, 225},
+	    {230, 244, 476, 10, 10, 10, 10, 21}};
+	constexpr int size = 80;
+	for (auto &q : shape.quads)
+	{
+		int c = q.index;
+		if (c < 0)
+			continue;
+		auto f = std::find_if(std::begin(finishes), std::end(finishes),
+		                      [c](const Finish &m) { return c >= m.low && c <= m.high; });
+		if (f == std::end(finishes))
+			continue;
+		auto &s = materials[c];
+		if (!s.w)
+		{
+			s = sheet(size, size, 8);
+			int contrast = f->low == 6 || f->low == 66 ? 1 : 2;
+			for (int y = 0; y < size; y++)
+				for (int x = 0; x < size; x++)
+				{
+					int src = sprite(f->tile, f->left + x % f->width, f->top + y % f->height);
+					if (f->tile == 766)
+						src = src == 144 ? 85 : src == 194 ? 83 : src;
+					int relief = src ? clamp(src - f->midtone, -contrast, contrast) : 0;
+					pixel(s.x + x, s.y + y) = clamp(c + relief, f->low, f->high);
+				}
+		}
+		// The diagonals also give a normal for fans where two corners coincide.
+		const auto &p = q.points;
+		auto n = glm::abs(glm::cross(p[2] - p[0], p[3] - p[1]));
+		double largest = std::max({n.x, n.y, n.z}) - 1e-7;
+		int axis = n.x >= largest ? 0 : n.y >= largest ? 1 : 2;
+		// Above one tile face, break the stamp into staggered two-pixel patches.
+		// Use the same unsigned arithmetic as wallPanel, independent of game RNG.
+		bool wall = axis != 2 && n[axis] >= 2 * 32 * 16 && !(c >= 224 && c <= 229);
+		auto &panel = wall ? wallMaterials[c] : s;
+		if (!panel.w)
+		{
+			panel = sheet(size, size, 8);
+			for (int y = 0; y < size; y++)
+				for (int x = 0; x < size; x++)
+				{
+					int row = y / 2, col = (x + row % 2) / 2;
+					uint32_t id = (row * size + col) * 0x9e3779b1u;
+					uint32_t seed = (id ^ (id >> 16)) * 0x85ebca6bu;
+					int u = (x + (seed >> 16)) % f->width;
+					int v = (y + (seed & 65535)) % f->height;
+					pixel(panel.x + x, panel.y + y) = pixel(s.x + u, s.y + v);
+				}
+		}
+		auto coordinate = [&](int j, int period, int sign)
+		{
+			double low = sign * p[0][j], high = low;
+			for (auto v : p)
+			{
+				low = std::min(low, sign * v[j]);
+				high = std::max(high, sign * v[j]);
+			}
+			double start = wall ? clamp(size / 2 + low, 6., std::max(6., size - 6 - (high - low)))
+			                    : 6 + low - period * std::floor((low + 1e-7) / period);
+			double scale = std::min(1., (size - 6 - start) / std::max(1., high - low));
+			return [=](Point v) { return start + (sign * v[j] - low) * scale; };
+		};
+		auto u = coordinate(axis == 0 ? 1 : 0, f->width, 1);
+		auto v = coordinate(axis == 2 ? 1 : 2, f->height, axis == 2 ? 1 : -1);
+		for (int i = 0; i < 4; i++)
+			q.uv[i] = panel(u(p[i]), v(p[i]));
+		q.index = -1;
+	}
+}
+
+Sheet Builder::sheet(int w, int h, int gap)
+{
+	if (sheetX + w + gap > atlasWidth)
 	{
 		sheetX = 8;
 		sheetY += rowHeight + 12;
@@ -78,7 +169,7 @@ Sheet Builder::sheet(int w, int h)
 		rowHeight = 0;
 	}
 	Sheet s{sheetX, sheetY, w, h};
-	sheetX += w + 15;
+	sheetX += w + gap;
 	rowHeight = std::max(rowHeight, h);
 	if ((sheetY + h) * atlasWidth > int(scene.atlas.size()))
 		scene.atlas.resize((sheetY + h + 7) / 8 * 8 * atlasWidth);

@@ -2,42 +2,8 @@
 
 namespace OpenApoc::City3D
 {
-// Draw from the same indexed palette ranges as the browser. Keep this independent
-// of the simulation RNG so opening the explorer never changes a game.
-Sheet Builder::roofGrain()
-{
-	const int samples[][3] = {{229, 16, 18},   {398, 22, 25},   {378, 104, 107}, {247, 139, 142},
-	                          {370, 150, 154}, {476, 240, 242}, {770, 64, 65},   {765, 80, 84}};
-	auto s = sheet(192, 240);
-	for (int i = 0; i < 8; i++)
-	{
-		auto [t, lo, hi] = samples[i];
-		std::vector<uint8_t> colors;
-		if (t < int(mesh.tiles.size()))
-			for (auto c : mesh.tiles[t].sprite)
-				if (c >= lo && c <= hi)
-					colors.push_back(c);
-		uint32_t seed = t;
-		for (int y = 0; y < 60; y++)
-			for (int x = 0; x < 96; x++)
-			{
-				seed = seed * 1664525u + 1013904223u;
-				pixel(s.x + i % 2 * 96 + x, s.y + i / 2 * 60 + y) =
-				    colors.empty() ? lo : colors[(seed >> 8) % colors.size()];
-			}
-	}
-	return s;
-}
 namespace
 {
-Paint swatch(Sheet sheet, int i)
-{
-	return [=](double x, double y, double)
-	{
-		return sheet(i % 2 * 96 + 48 + clamp(x * .85, -44., 44.),
-		             i / 2 * 60 + 30 + clamp(y * .53, -26., 26.));
-	};
-}
 void extrusion(Model &m, double x, double X, const std::vector<UV> &profile,
                const std::vector<Paint> &skin, const Paint &end)
 {
@@ -85,23 +51,30 @@ void dish(Model &m, int t, const Paint &slate)
 			m.quad(p(i, r), p(i + 1, r), p(i + 1, r + 4), p(i, r + 4), i < 10 ? 19 : 26);
 	m.frustum(0, 0, 1, 9, t == 497 ? 3 : -3, 0, .7, 14, 87, 19);
 }
-void starport(Model &m, const Rows &rows, Sheet text, const Paint &steel)
+void starport(Model &m, const Rows &rows, Sheet crown, Sheet doors, Sheet letters,
+              const Paint &steel)
 {
+	auto panel = [&](Sheet wall, int l, int r, double y, int z, int Z, int v, int V)
+	{
+		m.quad({l, y, z}, {r, y, z}, {r, y, Z}, {l, y, Z}, [=](double x, double, double h)
+		       { return wall(2 + 2 * (x + 80), 2 + 2 * (h == z ? v : V)); });
+	};
 	extrusion(m, -94, 94, {{-31, 0}, {-31, 64}, {31, 64}, {31, 0}}, {27, 25, 147}, 27);
-	m.quad({-15, 31.2, 0}, {15, 31.2, 0}, {15, 31.2, 24}, {-15, 31.2, 24}, 224);
-	for (int x : {-9, -3, 3, 9})
-		m.quad({x, 31.4, 0}, {x + 1, 31.4, 0}, {x + 1, 31.4, 23}, {x, 31.4, 23}, 226);
+	panel(doors, -13, 13, 31.2, 0, 20, 50, 29);
+	m.frustum(0, 20, 13, 20, 0, 20, 13, 84, 27, steel);
+	panel(doors, -13, 13, 33.1, 20, 48, 29, 0);
+	panel(crown, -13, 13, 33.1, 48, 84, 42, 1);
 	for (int s : {-1, 1})
 	{
-		for (int x : {23, 33, 43, 53})
+		for (int x : {13, 52})
 		{
-			int a = s * (x - 3), b = s * (x + 3);
-			m.quad({a, 31.2, 0}, {b, 31.2, 0}, {b, 31.2, 49}, {a, 31.2, 49}, 225);
+			int a = s * x, b = s * (x == 13 ? 52 : 76);
+			panel(doors, a, b, 32.1, 0, 48, 50, 0);
+			panel(crown, a, b, 32.1, 48, 79, 42, 9);
 		}
-		for (int x : {65, 84})
-			m.frustum(s * x, 22, 10, 0, s * x, 22, 10, 64, 27, 26);
-		for (int z : {6, 10, 14, 46, 50, 54})
-			m.frustum(s * 86, 24, 9, z, s * 86, 24, 9, z + 1, 24);
+		m.frustum(s * 85, 23, 9.2, 0, s * 85, 23, 9.2, 63, 27, 26);
+		for (int z : {5, 9, 13, 33, 37, 41, 53, 57, 61})
+			m.frustum(s * 90, 28, 5, z, s * 90, 28, 5, z + 1, 23);
 		int x = s * 112, top = rows[6][s < 0 ? 0 : 7] == 507 ? 112 : 80;
 		m.frustum(x, -16, 13, 0, x, -16, 13, 64, {147, 27, 26, 147});
 		m.frustum(x, -16, 13, 64, x, -16, 13, top, {147, 27, 26, 147}, 24);
@@ -118,32 +91,18 @@ void starport(Model &m, const Rows &rows, Sheet text, const Paint &steel)
 	extrusion(m, -96, 96, {{-32, 63}, {-32, 79}, {-28, 81}, {28, 81}, {32, 79}, {32, 63}},
 	          {27, 24, steel, 24, 27}, 26);
 	for (int s : {-1, 1})
-	{
-		m.quad({s * 96, 32, 64}, {s * 10, 32, 23}, {s * 10, 32, 72}, {s * 96, 32, 72}, 27);
-		for (int z : {56, 60})
-			m.quad({s * 70, 32.3, z}, {s * 10, 32.3, z}, {s * 10, 32.3, z + 3},
-			       {s * 70, 32.3, z + 3}, z == 56 ? 73 : 69);
 		m.frustum(65 * s, 0, 14, 81, 75 * s, 0, 3, 95, 25, 23);
-	}
-	m.frustum(0, 20, 13, 20, 0, 20, 13, 84, 27, steel);
-	m.frustum(0, 20, 13.3, 54, 0, 20, 13.3, 60, 70, 68);
-	for (int s : {-1, 1})
-	{
-		auto p = [&](int i, int r)
-		{ return Point{s * r * cos(i * pi / 16), 33.2, 70 + r * sin(i * pi / 16)}; };
-		for (int i = 0; i < 8; i++)
-			m.quad(p(i, 3), p(i, 10), p(i + 1, 10), p(i + 1, 3), 71);
-		m.quad({s * 3, 33.2, 64}, {s * 10, 33.2, 64}, {s * 10, 33.2, 70}, {s * 3, 33.2, 70}, 71);
-	}
 	capsule(m, -42, 42, 15, {81, 91, 94}, {27, 24}, steel);
 	capsule(m, -51, 51, 19, {94, 97}, {27}, steel);
-	Paint face = [&](double a, double, double h)
-	{ return text(164 + a, 38 + a * .5 + (119 - h) * .92); };
-	for (int x : {-38, 0, 38})
+	for (int i = 0; i < 3; i++)
 	{
-		auto p = [&](int u, int y, int z) { return Point{x + u, y, 97 + z}; };
+		int x = 38 * (i - 1);
+		auto p = [&](int u, double y, int z) { return Point{x + u, y, 97 + z}; };
 		for (int y : {-2, 2})
-			m.quad(p(-10, y, 0), p(2, y, 0), p(10, y, 22), p(-10, y, 22), y > 0 ? face : 71);
+			m.quad(p(-10, y, 0), p(2, y, 0), p(10, y, 22), p(-10, y, 22), 71);
+		m.quad(p(-10, 2.1, 4), p(4, 2.1, 4), p(4, 2.1, 18), p(-10, 2.1, 18),
+		       [=](double a, double, double h)
+		       { return letters(2 + 2 * (14 * i + a - x + 10), 2 + 2 * (115 - h)); });
 		m.quad(p(-10, -2, 22), p(10, -2, 22), p(10, 2, 22), p(-10, 2, 22), 68);
 		for (int u : {-10, 10})
 			m.quad(p(u < 0 ? u : 2, -2, 0), p(u < 0 ? u : 2, 2, 0), p(u, 2, 22), p(u, -2, 22), 74);
@@ -164,13 +123,12 @@ void apronWall(Model &m, int t, const Paint &steel)
 	auto panel = [&](double a, double b, double u, double z, double U, double Z, const Paint &color)
 	{ m.quad(path(a, u, z), path(b, u, z), path(b, U, Z), path(a, U, Z), color); };
 	int steps = corner ? 12 : 1;
-	Paint wall = [&](double x, double, double z) { return steel.project(x, z, 0); };
 	int blue[] = {11, 10, 9, 8, 7, 6, 7, 8, 9, 11}, gold[] = {74, 71, 68, 66, 67, 70, 72, 74};
 	for (int i = 0; i < steps; i++)
 	{
 		double a = i * 32. / steps - 16, b = (i + 1) * 32. / steps - 16;
 		for (int side : {-1, 1})
-			panel(a, b, side * 7, 0, side * 7, 21, across ? wall : 87);
+			panel(a, b, side * 7, 0, side * 7, 21, across ? steel : 87);
 		for (int j = 0; j < 10; j++)
 			panel(a, b, -8 * cos(j * pi / 10), 21 + 9 * sin(j * pi / 10),
 			      -8 * cos((j + 1) * pi / 10), 21 + 9 * sin((j + 1) * pi / 10), blue[j]);
@@ -203,7 +161,6 @@ void terraces(Model &m, const Paint &stone, const Paint &masonry)
 {
 	std::vector<UV> profile{{-46, 0}}, ribs{{-48, 0}};
 	std::vector<Paint> paints;
-	Paint base = [&](double x, double, double z) { return masonry.project(x, z, 0); };
 	for (int i = 0; i < 4; i++)
 	{
 		int y = -46 + 10 * i, z = 34 + 16 * i;
@@ -213,7 +170,7 @@ void terraces(Model &m, const Paint &stone, const Paint &masonry)
 		                               {y + 3, z + 11},
 		                               {y + 5, z + 12},
 		                               {y + 10, z + 12}});
-		paints.insert(paints.end(), {i ? 79 : base, 9, 8, 7, 6, stone});
+		paints.insert(paints.end(), {i ? 79 : masonry, 9, 8, 7, 6, stone});
 		ribs.insert(ribs.end(), {{-48 + i * 10, 48 + i * 16}, {-38 + i * 10, 48 + i * 16}});
 	}
 	for (auto line : {&profile, &ribs})
@@ -226,10 +183,16 @@ void terraces(Model &m, const Paint &stone, const Paint &masonry)
 	for (int x = -48; x <= 28; x += 19)
 		extrusion(m, x, x + 4, ribs, {stone}, 83);
 }
-void senate(Model &m, const Paint &stone, const Paint &masonry)
+void senate(Model &m, const Paint &stone, const Paint &masonry, Sheet arcade, Sheet ribbon,
+            Sheet glazing)
 {
-	Paint top = [&](double x, double y, double) { return stone.project(x * .6, y * .42, 0); };
-	Paint side = [&](double x, double y, double h) { return masonry.project(x - y, h - 32, 0); };
+	const auto &top = stone;
+	auto bay = [&](Point a, Point b, int Z, Sheet sample)
+	{
+		m.quad(
+		    a, b, {b.x, b.y, Z}, {a.x, a.y, Z}, [=](double x, double y, double z)
+		    { return sample(x == a.x && y == a.y ? 2 : sample.w - 2, z == Z ? 2 : sample.h - 2); });
+	};
 	auto drum = [&](int x, int rx, int ry, int z, int Z, int color, bool cap)
 	{
 		auto p = [&](int i, int h)
@@ -240,7 +203,7 @@ void senate(Model &m, const Paint &stone, const Paint &masonry)
 			if (z == 0)
 				wall = i % 2 ? 85 : 84;
 			if (z == 16)
-				wall = i < 6 || i >= 42 ? i % 2 ? 227 : 77 : side;
+				wall = i < 6 || i >= 42 ? 86 : masonry;
 			m.quad(p(i, z), p(i + 1, z), p(i + 1, Z), p(i, Z), wall);
 			if (cap)
 				m.quad({x, 0, Z}, p(i, Z), p(i + 1, Z), {x, 0, Z}, top);
@@ -254,22 +217,28 @@ void senate(Model &m, const Paint &stone, const Paint &masonry)
 		{ return Point{80 - r * cos(i * pi / 32), s * (28 + r * sin(i * pi / 32)), z}; };
 		for (int i = 0; i < 16; i++)
 		{
+			bay(p(i, 52, 0), p(i + 1, 52, 0), 20, arcade);
+			auto post = p(i, 51.9, 0);
+			m.frustum(post.x, post.y, .55, 0, post.x, post.y, .55, 20, {84, 84, 82, 83}, 80);
+			bay(p(i, 82, 0), p(i + 1, 82, 0), 20, ribbon);
 			for (int r : {52, 82})
-			{
-				m.quad(p(i, r, 0), p(i + 1, r, 0), p(i + 1, r, 21), p(i, r, 21), i % 2 ? 84 : 85);
-				auto glass = [&](double j, int z) { return p(j, r + (r == 52 ? -.25 : .25), z); };
-				for (int z : {4, 12})
-					m.quad(glass(i + .2, z), glass(i + .8, z), glass(i + .8, z + 4),
-					       glass(i + .2, z + 4), 229);
-			}
+				m.quad(p(i, r, 20), p(i + 1, r, 20), p(i + 1, r, 21), p(i, r, 21), 80);
 			m.quad(p(i, 52, 21), p(i, 82, 21), p(i + 1, 82, 21), p(i + 1, 52, 21), top);
 		}
-		for (int i : {0, 16})
-			m.quad(p(i, 52, 0), p(i, 82, 0), p(i, 82, 21), p(i, 52, 21), 85);
-		for (int y = 81; y <= 106; y += 5)
-			for (int z : {4, 12})
-				m.quad({80.2, s * y, z}, {80.2, s * (y + 3), z}, {80.2, s * (y + 3), z + 4},
-				       {80.2, s * y, z + 4}, 229);
+		m.quad(p(0, 52, 0), p(0, 82, 0), p(0, 82, 21), p(0, 52, 21), 85);
+		for (int y = 80; y < 110; y += 5)
+		{
+			bay({80, s * y, 0}, {80, s * (y + 5), 0}, 20, ribbon);
+			m.frustum(80, s * y, .55, 0, 80, s * y, .55, 20, 83, 80);
+		}
+		m.quad(p(16, 52, 20), p(16, 82, 20), p(16, 82, 21), p(16, 52, 21), 80);
+		auto gate = [&](int v) { return Point{56 - (v - 16) * .8, s * v, 0}; };
+		for (int y = 16; y < 52; y += 6)
+		{
+			auto a = gate(y), b = gate(y + 6);
+			bay(a, b, 17, arcade);
+			m.quad({a.x, a.y, 17}, {b.x, b.y, 17}, {20, b.y, 16.2}, {20, a.y, 16.2}, top);
+		}
 	}
 	for (int s : {-1, 1})
 		for (int i = 0; i < 4; i++)
@@ -278,6 +247,10 @@ void senate(Model &m, const Paint &stone, const Paint &masonry)
 			m.frustum(5, y, 5, 16, 5, y, 5, z, {147, 27, 146, 147}, 23);
 		}
 	drum(22, 23, 21, 16, 56, 78, false);
+	auto pane = [](int i)
+	{ return Point{22 + 23.2 * cos(i * pi / 24), 21.2 * sin(i * pi / 24), 16}; };
+	for (int i = -6; i < 6; i += 2)
+		bay(pane(i), pane(i + 2), 56, glazing);
 	drum(22, 24, 22, 56, 58, 78, true);
 	drum(22, 16, 15, 58, 62, 133, false);
 	drum(22, 17, 16, 62, 64, 81, true);
@@ -293,9 +266,11 @@ void senate(Model &m, const Paint &stone, const Paint &masonry)
 	for (int s : {-1, 1})
 	{
 		int y = 15 * s;
-		m.frustum(56, y, 4, 0, 56, y, 4, 14, 84, stone);
-		m.quad({49, 11 * s, 14}, {60, 11 * s, 14}, {60, 24 * s, 22}, {49, 24 * s, 22}, stone);
+		m.frustum(56, y, 4.5, 0, 56, y, 3.5, 14, {83, 84, 81, 84}, stone);
+		extrusion(m, 48, 61, {{10 * s, 13}, {10 * s, 18}, {22 * s, 22}, {25 * s, 22}, {25 * s, 13}},
+		          {82, top, top, 82}, 81);
 	}
+	extrusion(m, 40, 60, {{-12, 11}, {-12, 18}, {12, 18}, {12, 11}}, {83, top, 83}, 84);
 	for (int y : {-9, 9})
 		m.frustum(22, y, 1.4, 64, 22, y, .65, 80, {26, 27, 24, 25}, 21);
 }
@@ -323,8 +298,7 @@ void sunBeds(Model &m, const Paint &bed)
 {
 	extrusion(m, -48, 48,
 	          {{-48, 0}, {-48, 16}, {-22, 16}, {-20, 15}, {-8, 15}, {-5, 8}, {48, 8}, {48, 0}},
-	          {75, bed, 140, bed, 73, bed, 141},
-	          [&](double, double y, double z) { return bed.project(y, z, 0); });
+	          {75, bed, 140, bed, 73, bed, 141}, bed);
 	for (int x : {-16, 16})
 		m.quad({x - 1, -5, 8.1}, {x + 1, -5, 8.1}, {x + 1, 41, 8.1}, {x - 1, 41, 8.1}, 74);
 	for (int y : {-4, 20, 41})
@@ -432,9 +406,23 @@ void arboretum(Model &m, Sheet view, const Paint &green, const Paint &violet)
 }
 } // namespace
 
-void Builder::landmark(Model &m, const Rows &rows, int type, Sheet grain)
+void Builder::landmark(Model &m, const Rows &rows, int type)
 {
-	const auto steel = swatch(grain, 1), slate = swatch(grain, 5);
+	constexpr int white = 16, steel = 23, green = 106, bedding = 140, violet = 151, slate = 241,
+	              stone = 64, masonry = 81;
+	// Match the browser's doubled feature sheets, including one source pixel of edge padding.
+	auto detailSheet = [&](int w, int h, auto source)
+	{
+		auto s = sheet(2 * w + 4, 2 * h + 4, 8);
+		for (int y = 0; y < h + 2; y++)
+			for (int x = 0; x < w + 2; x++)
+			{
+				int u = s.x + 2 * x, v = s.y + 2 * y;
+				pixel(u, v) = pixel(u + 1, v) = pixel(u, v + 1) = pixel(u + 1, v + 1) =
+				    source(clamp(x - 1, 0, w - 1), clamp(y - 1, 0, h - 1));
+			}
+		return s;
+	};
 	switch (type)
 	{
 		case 357:
@@ -445,8 +433,7 @@ void Builder::landmark(Model &m, const Rows &rows, int type, Sheet grain)
 			m.frustum(0, -16, 10, 30, 0, -16, 9, 32, 147, steel);
 			extrusion(m, -2, 2,
 			          {{-31, 0}, {-31, 35}, {-20, 42}, {-10, 46}, {-3, 46}, {3, 40}, {32, 0}},
-			          {26, 22, 21, 21, 22, 23},
-			          [&](double, double y, double z) { return slate.project(y, z, 0); });
+			          {26, 22, 21, 21, 22, 23}, slate);
 			break;
 		case 497:
 		case 506:
@@ -454,9 +441,35 @@ void Builder::landmark(Model &m, const Rows &rows, int type, Sheet grain)
 			break;
 		case 504:
 		{
-			auto &r = rows[6];
-			starport(m, rows, composite({{r[2], r[3], r[4], r[5], r[10], r[11], r[12], r[13]}}, 4),
-			         steel);
+			// Unskew the terminal's front six columns in paint order. The top floor
+			// carries the lettering separately from the gold band below it.
+			auto front = [&](int u, int h, bool sign)
+			{
+				int color = 0;
+				for (int k = sign ? 6 : 0; k <= (sign ? 6 : 5); k++)
+					for (int y = sign ? 0 : 1; y <= 1; y++)
+						for (int x = 1; x <= 6; x++)
+						{
+							int a = 128 + u - 32 * (1 + x - y),
+							    b = 112 + int(std::floor(u * .5)) - h + 16 * (k - x - y);
+							if (int c = sprite(rows[k][8 * y + x], a, b))
+								color = c;
+						}
+				return color;
+			};
+			auto crown =
+			    detailSheet(160, 42,
+			                [&](int x, int y)
+			                {
+				                int c = front(x - 77, 98 - y, false);
+				                return y < 6 && (c < 66 || c > 75) ? front(-39, 83 - y, false) : c;
+			                });
+			auto doors =
+			    detailSheet(160, 50, [&](int x, int y) { return front(x - 77, 56 - y, false); });
+			auto letters =
+			    detailSheet(42, 14, [&](int x, int y)
+			                { return front(-12 + 38 * (x / 14) + x % 14, 149 - y, true); });
+			starport(m, rows, crown, doors, letters, steel);
 			break;
 		}
 		case 498:
@@ -467,13 +480,13 @@ void Builder::landmark(Model &m, const Rows &rows, int type, Sheet grain)
 			break;
 		}
 		case 244:
-			sunBeds(m, swatch(grain, 3));
+			sunBeds(m, bedding);
 			break;
 		case 232:
 			for (int x : {-32, 32})
 				capsule(m, x, x, 15.9, {0, 12, 14, 16}, {188, 226, 20}, 20);
 			capsule(m, -32, 32, 15.9, {16, 22, 24, 28}, {188, 226, 19}, 17);
-			capsule(m, -32, 32, 16, {28, 29.5}, {187}, swatch(grain, 0));
+			capsule(m, -32, 32, 16, {28, 29.5}, {187}, white);
 			break;
 		case 401:
 			works(m, steel);
@@ -482,10 +495,18 @@ void Builder::landmark(Model &m, const Rows &rows, int type, Sheet grain)
 			redBays(m, steel);
 			break;
 		case 781:
-			senate(m, swatch(grain, 6), swatch(grain, 7));
+		{
+			auto arcade =
+			    detailSheet(8, 16, [&](int x, int y) { return sprite(780, 16 + x, 10 + y); });
+			auto ribbon =
+			    detailSheet(7, 14, [&](int x, int y) { return sprite(775, 34 + x, 18 + y); });
+			auto glazing =
+			    detailSheet(7, 10, [&](int x, int y) { return sprite(753, 38 + x, 21 + y); });
+			senate(m, stone, masonry, arcade, ribbon, glazing);
 			break;
+		}
 		case 719:
-			terraces(m, swatch(grain, 6), swatch(grain, 7));
+			terraces(m, stone, masonry);
 			break;
 		case 362:
 		{
@@ -493,7 +514,7 @@ void Builder::landmark(Model &m, const Rows &rows, int type, Sheet grain)
 			for (auto &r : rows)
 				padded.push_back({r[0], r[1], r[2], 0, r[3], r[4], r[5], 0, r[6], r[7], r[8], 0,
 				                  r[9], r[10], r[11], 0});
-			arboretum(m, composite(padded, 4), swatch(grain, 2), swatch(grain, 4));
+			arboretum(m, composite(padded, 4), green, violet);
 			break;
 		}
 		default:

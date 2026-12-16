@@ -102,6 +102,7 @@ class Builder
 	CityMesh &mesh;
 	Scene &scene;
 	int sheetX = 8, sheetY = 2180, rowHeight = 0;
+	std::map<int, Sheet> materials, wallMaterials;
 	std::vector<int> footprints, group;
 	std::map<int, std::pair<int, bool>> partners;
 	void pairFacades();
@@ -114,10 +115,10 @@ class Builder
 	void twinPlant(Model &shape, const Rows &rows);
 	void building(Model &shape, const Rows &rows, int type);
 	void storey(Model &shape, int type);
-	Sheet roofGrain();
-	void landmark(Model &shape, const Rows &rows, int type, Sheet grain);
+	void clad(Model &shape);
+	void landmark(Model &shape, const Rows &rows, int type);
 	void tower(Model &shape, const Rows &rows, int type);
-	Sheet sheet(int w, int h);
+	Sheet sheet(int w, int h, int gap = 15);
 	Sheet composite(const Rows &rows, int size = 1);
 	Sheet stack(std::initializer_list<int> ids);
 	uint8_t &pixel(int x, int y) { return scene.atlas[y * atlasWidth + x]; }
