@@ -170,6 +170,22 @@ for (const {id, count} of sets) {
             assert.deepEqual(rim,edge(side,0));
         }
     }
+    // Reassemble the Power Station cutaway and lid in CD order. Both
+    // rims must span the full circle, including all four corner tiles.
+    if (id==='32POWER') for (const [first,z] of [[137,20],[210,0]]) {
+        const sectors=new Set();
+        for (let x=0;x<5;x++) for (let y=0;y<5;y++) {
+            const {start,count}=pack.meshes[pack.parts[768+first-5*x-y][1]];
+            for (let i=start*8;i<(start+count)*8;i+=8) {
+                const u=24*x+vertices[i]-60, v=24*y+vertices[i+1]-60;
+                const r=Math.hypot(u,v);
+                assert(r<60,`32F${first}: square housing corner`);
+                if (vertices[i+2]===z && r>58)
+                    sectors.add((Math.round(Math.atan2(v,u)*24/Math.PI)+48)%48);
+            }
+        }
+        assert.equal(sectors.size,48,`32F${first}: incomplete fan rim`);
+    }
     // A mirrored pose must not turn the crown inside out. The renderer
     // culls downward-facing surfaces when inspecting a floor from above.
     if (id==='23ROBOTS') for (const n of [64,65,66,67]) {
