@@ -35,7 +35,8 @@ when the geometry, shader or source art changes. Without it the module still
 draws the city. It does not generate arbitrary camera angles in battle.
 
 The object pass matches individual static tactical pieces, complete unit image
-pack combinations in resting poses and flat flight with stock equipment.
+pack combinations in resting poses and flat flight with stock exterior equipment.
+Internal modules such as cargo and passenger space don't change the hull.
 Unmatched or mixed appearances, held items, movement animations, special
 effects and multi-cell replacements stay classic. Per-piece images do not
 reproduce scene-wide cast shadows. The mod contains no gameplay logic.

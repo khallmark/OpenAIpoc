@@ -10,6 +10,7 @@
 #include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/battle/battleunitimagepack.h"
+#include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/tilemap/tileobject_battlemappart.h"
 #include "game/state/tilemap/tileobject_battleunit.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
@@ -213,17 +214,25 @@ bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> p
 			if (!vehicle || vehicle->isCloaked() || vehicle->stunTicksRemaining ||
 			    vehicle->crashed || vehicle->banking != VehicleType::Banking::Flat)
 				return false;
-			// The current fleet sheet depicts only the factory configuration.
+			// The starting Valkyrie adds passenger and cargo modules inside the stock hull.
 			const auto &initial = vehicle->type->initial_equipment_list;
-			if (vehicle->equipment.size() != initial.size())
-				return false;
+			auto remaining =
+			    std::count_if(initial.begin(), initial.end(), [](const auto &slot)
+			                  { return slot.second->type != EquipmentSlotType::VehicleGeneral; });
 			for (const auto &item : vehicle->equipment)
+			{
+				if (item->type->type == EquipmentSlotType::VehicleGeneral)
+					continue;
 				if (std::none_of(initial.begin(), initial.end(),
 				                 [&](const auto &slot) {
 					                 return slot.first == item->equippedPosition &&
 					                        slot.second.id == item->type.id;
 				                 }))
 					return false;
+				--remaining;
+			}
+			if (remaining != 0)
+				return false;
 			kind = OA_VEHICLE;
 			id = vehicle->type.id;
 			facing = (int(std::round(vehicle->facing * 4 / 3.141592653589793)) + 8) % 8;
