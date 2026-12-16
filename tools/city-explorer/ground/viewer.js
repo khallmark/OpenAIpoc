@@ -96,7 +96,7 @@ function floor(level) {
     $('levels').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
     $('solo').setAttribute('aria-pressed', camera.solo);
     $('walls').setAttribute('aria-pressed', camera.walls);
-    history.replaceState(null, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}`);
+    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}`);
     draw();
 }
 
