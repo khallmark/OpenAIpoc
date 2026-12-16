@@ -1,6 +1,7 @@
 // Run after assemble.py. No game data or pre-rendered fixtures live in Git.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {damagedInstances, liftSpans, windowSprites} from './renderer.js';
@@ -390,16 +391,15 @@ for (const {id, count} of sets) {
             const original=map.instances.slice();
             const battle=stage(map,{level:2,seed:7,atlas});
             const before=battleFrame(battle,3.73), after=battleFrame(battle,3.75);
-            assert.equal(before.removed.size,0);
-            assert.equal(after.removed.size,1);
-            const [slot]=after.removed;
-            assert.deepEqual([...original.slice(4*slot,4*slot+4)],[18,2,1,1274],'wrong wall');
+            const tiles=frame=>[...frame.removed].map(slot=>[...original.slice(4*slot,4*slot+4)]);
+            assert.deepEqual(tiles(before),[[8,8,1,1747],[9,9,1,1963]]);
+            assert.deepEqual(tiles(after),[...tiles(before),[18,2,1,1274]],'wrong wall');
             const expected=original.slice();
-            expected[4*slot+2]=65535;
+            for (const slot of after.removed) expected[4*slot+2]=65535;
             const hit=damagedInstances(map.instances,after.removed);
             assert.deepEqual(hit,expected);
             assert.deepEqual(liftSpans({...map,instances:hit}),liftSpans(map));
-            assert.deepEqual(damagedInstances(map.instances,before.removed),original);
+            assert.deepEqual(damagedInstances(map.instances,battleFrame(battle,0).removed),original);
             assert.deepEqual(battleFrame(battle,3.75,[0,20]).removed,after.removed,'cut lost damage');
             assert.equal(battleFrame(battle,3.75,[0,20]).beams.length,0,'laser leaked through cut');
         }
@@ -418,6 +418,20 @@ for (const {id, count} of sets) {
         assert(covered.every(n => n === 1), `${id} plan ${i} contains gaps or overlaps`);
         assert.equal(map.classic.length, expected * 4);
         assert.equal(map.batches.reduce((n,b) => n+b.copies, 0), expected);
+        if (id==='15ACPOSH' && i===0) {
+            // Reverse the draw slots and their meshes. Only the renderer-facing
+            // removal indices may change, even for delayed collapses.
+            const instances=map.instances.slice();
+            for (let j=0;j<instances.length;j+=4)
+                instances.set(map.instances.subarray(j,j+4),instances.length-j-4);
+            const batches=map.batches.slice().reverse().map(b=>({...b,offset:instances.byteLength-b.offset-8*b.copies}));
+            const options={level:3,seed:1,atlas,vertices};
+            const battle=stage(map,options);
+            const reversed=stage({...map,instances,batches},options);
+            assert(battle.removals.some(r=>r.cause==='collapse'));
+            for (const r of reversed.removals) r.part=instances.length/4-1-r.part;
+            assert(isDeepStrictEqual(reversed,battle),'mesh batching changed the replay');
+        }
         layouts++;
     }
 }

@@ -49,7 +49,9 @@ function world(map) {
         const kind = w & 3, key = (z*H + y)*W + x;
         const center = kind===0 ? [(x+.5)*24,(y+.5)*24,z*20+1] : kind===1 ? [x*24,(y+.5)*24,z*20+10]
             : kind===2 ? [(x+.5)*24,y*24,z*20+10] : [(x+.5)*24,(y+.5)*24,z*20+9];
-        parts.push({i, x, y, z, kind, sprite: w >> 3, key, center});
+        // A mesh rebake can move draw slot i. Use the cell and part kind for
+        // toughness and for every group that consumes the replay RNG.
+        parts.push({i, x, y, z, kind, sprite: w >> 3, id: key*4+kind, center});
         if (!cells.has(key)) cells.set(key, []);
         cells.get(key).push(i);
     }
@@ -265,13 +267,14 @@ function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fallen, pla
         const d = length(part.center, p);
         if (d < r) hitParts.push([part.i, weapon.power * (1 - Math.pow(d/r, 1.5))]);
     }
+    hitParts.sort(([a],[b]) => w.parts[a].id - w.parts[b].id);
     for (const [i, dmg] of hitParts) damage(tl, w, t, [i], dmg, rng, colorOf, baseline, fallen, plan);
     collapse(tl, w, t, rng, colorOf, baseline, fallen);
 }
 
 function toughness(part) {
     const base = part.kind===0 ? 58 : part.kind===3 ? 30 : 46;
-    return base * (.7 + .6*hash(part.i, 3));
+    return base * (.7 + .6*hash(part.id, 3));
 }
 
 function damage(tl, w, t, list, dmg, rng, colorOf, baseline, fallen, plan) {
@@ -292,6 +295,7 @@ function collapse(tl, w, t, rng, colorOf, baseline, fallen) {
         for (const i of list) if (!w.removed.has(i)) falling.push(i);
         fallen.add(key);
     }
+    falling.sort((a,b) => w.parts[a].id - w.parts[b].id);
     for (const i of falling) {
         const part = w.parts[i];
         w.removed.add(i);
