@@ -38,6 +38,103 @@ struct GroundGL::State : ExplorerGL
 	static constexpr GLenum colors[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
 	int profile = 0;
 
+	struct Dome
+	{
+		Vec2<double> center{};
+		std::vector<GroundMesh::Batch> panes;
+	};
+	struct Canopies
+	{
+		std::vector<Dome> domes;
+		std::vector<size_t> slots;
+	};
+	std::map<int, Canopies> canopies;
+	std::vector<GroundMesh::Batch> glazing;
+
+	// Separate only the apartment floors with multiple outer NW corners.
+	// Reorder draw commands, never the instance slots used for damage and replay.
+	void groupCanopies(const GroundMesh &map)
+	{
+		if (!sortCanopies || map.tileset != "15ACPOSH")
+			return;
+		auto sprite = [&](const GroundMesh::Batch &b)
+		{ return map.instances[b.offset / 8][3] >> 3; };
+		for (const auto &b : map.batches)
+			if (b.glass && b.effect != "joined" && b.copies > 1 && sprite(b) == 183)
+				canopies.try_emplace(b.floor);
+		if (canopies.empty())
+			return;
+
+		using Tile = std::pair<int, int>;
+		std::map<int, std::map<Tile, GroundMesh::Batch>> tiles;
+		for (const auto &b : map.batches)
+		{
+			if (!b.glass || b.effect == "joined")
+				continue;
+			auto floor = canopies.find(b.floor);
+			if (floor == canopies.end() || sprite(b) < 174 || sprite(b) > 185)
+			{
+				glazing.push_back(b);
+				continue;
+			}
+			for (int i = 0; i < b.copies; ++i)
+			{
+				const auto &p = map.instances[b.offset / 8 + i];
+				auto &pane = tiles[b.floor][{p[0], p[1]}];
+				pane = b;
+				pane.copies = 1;
+				pane.offset += i * 8;
+				floor->second.slots.push_back(glazing.size());
+				glazing.push_back(pane);
+			}
+		}
+		for (auto &[z, remaining] : tiles)
+			while (!remaining.empty())
+			{
+				auto &dome = canopies[z].domes.emplace_back();
+				std::vector<Tile> pending{remaining.begin()->first};
+				while (!pending.empty())
+				{
+					auto tile = remaining.extract(pending.back());
+					pending.pop_back();
+					if (!tile)
+						continue;
+					auto [x, y] = tile.key();
+					dome.center += Vec2<double>{x, y};
+					dome.panes.push_back(tile.mapped());
+					for (int step : {-1, 1})
+					{
+						pending.emplace_back(x + step, y);
+						pending.emplace_back(x, y + step);
+					}
+				}
+				dome.center /= double(dome.panes.size());
+				std::sort(dome.panes.begin(), dome.panes.end(),
+				          [](const auto &a, const auto &b) { return a.offset < b.offset; });
+			}
+	}
+
+	void orderCanopies(double yaw)
+	{
+		double x = cos(yaw), y = sin(yaw);
+		for (auto &entry : canopies)
+		{
+			auto &floor = entry.second;
+			std::sort(floor.domes.begin(), floor.domes.end(),
+			          [&](const Dome &a, const Dome &b)
+			          {
+				          auto delta = a.center - b.center;
+				          double depth = delta.x * x + delta.y * y;
+				          return depth ? depth < 0
+				                       : a.panes.front().offset < b.panes.front().offset;
+			          });
+			auto slot = floor.slots.begin();
+			for (const auto &dome : floor.domes)
+				for (const auto &pane : dome.panes)
+					glazing[*slot++] = pane;
+		}
+	}
+
 	void trackLifts(const GroundMesh &map, const decltype(GroundMesh::instances) &cells)
 	{
 		lifts.clear();
@@ -420,7 +517,7 @@ struct GroundGL::State : ExplorerGL
 		}
 	}
 
-	void overlay(const GroundMesh &map, const GroundCamera &camera, const GroundFx &fx)
+	void overlay(const GroundMesh &map, const GroundCamera &camera, const GroundFx &fx, bool opaque)
 	{
 		auto run = [&](const Pass &pass, const std::vector<float> &values, GLenum mode)
 		{
@@ -435,17 +532,24 @@ struct GroundGL::State : ExplorerGL
 			             GL_STREAM_DRAW);
 			glDrawArraysInstanced(mode, 0, pass.vertices, values.size() / pass.stride);
 		};
-		for (size_t i = 0; i < fx.suits.size(); i++)
-			run(suits[i], fx.suits[i], GL_TRIANGLES);
-		run(boxes, fx.boxes, GL_TRIANGLES);
-		glDepthMask(GL_FALSE);
-		glEnable(GL_BLEND);
-		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-		run(particles, fx.sprites, GL_TRIANGLE_STRIP);
-		run(beams, fx.beams, GL_TRIANGLE_STRIP);
-		glDisable(GL_BLEND);
-		glDepthMask(GL_TRUE);
+		if (opaque)
+		{
+			for (size_t i = 0; i < fx.suits.size(); i++)
+				run(suits[i], fx.suits[i], GL_TRIANGLES);
+			run(boxes, fx.boxes, GL_TRIANGLES);
+		}
+		else
+		{
+			glDepthMask(GL_FALSE);
+			glEnable(GL_BLEND);
+			glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+			run(particles, fx.sprites, GL_TRIANGLE_STRIP);
+			run(beams, fx.beams, GL_TRIANGLE_STRIP);
+			glDisable(GL_BLEND);
+			glDepthMask(GL_TRUE);
+		}
 		glBindVertexArray(0);
+		glBindBuffer(GL_ARRAY_BUFFER, instances);
 		glUseProgram(program);
 	}
 #endif
@@ -480,6 +584,7 @@ struct GroundGL::State : ExplorerGL
 #ifdef GROUND_COMPOSITE
 		if (!initScene(map))
 			return false;
+		groupCanopies(map);
 #endif
 #ifdef GROUND_FX
 		constexpr float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1}, strip[] = {0, -1, 1, -1, 0, 1, 1, 1};
@@ -585,7 +690,15 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 	{
 		auto decal = glGetUniformLocation(pass, "decal");
 		auto metal = glGetUniformLocation(pass, "metal");
-		for (auto &b : map.batches)
+		const auto *batches = &map.batches;
+#ifdef GROUND_COMPOSITE
+		if (glass && pass == program && !camera.mesh && !canopies.empty())
+		{
+			orderCanopies(camera.yaw);
+			batches = &glazing;
+		}
+#endif
+		for (const auto &b : *batches)
 		{
 			if (b.glass != glass || (pass == flux && b.effect != "lift") ||
 			    (composite && b.effect == "joined"))
@@ -731,6 +844,13 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		compose(map, camera, cut, emit, pulse);
 		if (cut == w)
 			return;
+#endif
+#ifdef GROUND_FX
+		// Glass must test against solid actors and debris, including on a cached frame.
+		if (camera.effects && opaqueBeforeGlass)
+			overlay(map, camera, fx, true);
+#endif
+#ifdef GROUND_COMPOSITE
 		glDepthMask(camera.mesh);
 		glUniform1i(glGetUniformLocation(program, "metal"), 0);
 		glUniform1i(glGetUniformLocation(program, "decal"), 0);
@@ -790,7 +910,11 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		glDisable(GL_BLEND);
 #ifdef GROUND_FX
 		if (camera.effects)
-			overlay(map, camera, *camera.effects);
+		{
+			if (!opaqueBeforeGlass)
+				overlay(map, camera, fx, true);
+			overlay(map, camera, fx, false);
+		}
 #endif
 	}
 };

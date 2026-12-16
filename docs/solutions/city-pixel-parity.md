@@ -48,8 +48,9 @@ Church details. With the animated lift shaders, both formats check Police
 Station 13 at fixed times, including a close-up with and without wall seams.
 The Luxury Apartments checks (`15/01/2` and `15/03/2`) use the desktop
 preview's 1536 shadow map, 14 reflection steps and up to four samples per
-pixel. They include the glass canopy and courtyard at 700 ms. Other Ground
-checks use the lower-cost touch profile.
+pixel. They include the glass canopy and courtyard at 700 ms. The dome
+sequence turns from 175° to 355°, checks a non-overlapping view at 130° and
+returns to 175°. Other Ground checks use the lower-cost touch profile.
 Set `CITY_CAPTURE_DIR` to an existing
 absolute directory to save paired, top-down RGBA8 buffers.
 
@@ -106,6 +107,13 @@ node tools/check_ground_fx.mjs "$viewer/ground" "$site/ground/full-02.bin" \
 node tools/check_ground_fx.mjs "$viewer/ground" "$site/ground/full-27.bin" \
   build/bin/OpenApoc_Explorer "$CITY_CHROME_HEADLESS_SHELL"
 ```
+
+Use `full-15.bin` for the street-level squad under the apartment canopies.
+The check changes floors and rewinds with the ambient clock fixed at 700 ms.
+Build against the paired renderer and effects from #106 for depth-tested
+actors and far-to-near domes. The shader baker detects the draw contract;
+older viewer checkouts retain their original order. The sort changes only
+the glass draw list, not map slots or the scripted replay.
 
 With the actor support revision (#104), also run the command with `full-19.bin`
 and `full-53.bin`. The first follows three actors off the walkway. The second

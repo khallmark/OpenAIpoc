@@ -6,10 +6,13 @@ import { gunzipSync } from 'node:zlib';
 function capture(){
  const gl=canvas.getContext('webgl2');
  const initial={...camera};
- window.groundFrame=([mode,time=-1])=>{
+ window.groundFrame=([mode,time=-1,heading])=>{
   Object.assign(camera,initial,{rain:false,storm:false});
-  if(mode==='canopy'||mode==='courtyard'){
-   const [x,y,z,angle,tilt,zoom]=mode==='canopy'?[17.6,21.35,1.43,151,17,.92]:[40.5,36.5,1.12,143,32,1.36];
+  const timedGlass=mode==='canopy'||mode==='courtyard'||mode==='domes';
+  if(timedGlass){
+   const [x,y,z,angle,tilt,zoom]=mode==='domes'?[12.5,21.5,1.34,heading,7,1.15]:
+    mode==='canopy'?[17.6,21.35,1.43,151,17,.92]:[40.5,36.5,1.12,143,32,1.36];
+   if(mode==='domes') camera.walls=false;
    const u=(x-map.size[0]/2)*24*Math.SQRT2,v=(y-map.size[1]/2)*24*Math.SQRT2;
    const yaw=angle*Math.PI/180,pitch=tilt*Math.PI/180;
    Object.assign(camera,{yaw,pitch,zoom,
@@ -32,7 +35,6 @@ function capture(){
   }else if(mode!=='model'){
    camera.mode=mode;camera.split=.413;camera.zoom*=2.8;
   }
-  const timedGlass=mode==='canopy'||mode==='courtyard';
   if(timedGlass) time=700;
   const animated=gpu.draw(camera,time<0?null:time);
   if(!timedGlass && time>=0 && !animated)throw Error('Lift not visible in timed Ground check');
@@ -61,6 +63,7 @@ export async function groundFrames(root,route,launch){
  const cases=key ? [['model'],['detail']] : [['model'],['mesh'],['cutaway']];
  const desktop=route==='15/01/2'||route==='15/03/2';
  if(desktop)cases.push([key==='01'?'canopy':'courtyard']);
+ if(route==='15/01/2')cases.push(...[175,355,130,175].map(yaw=>['domes',700,yaw]));
  if(route==='02/13/1' && file('renderer.js').includes('fluxVertex'))
   cases.push(['detail',250],['detail',1220],['lift',625],['lift',1850],['pad',625]);
  if(full && !key)cases.push(['classic'],['compare']);

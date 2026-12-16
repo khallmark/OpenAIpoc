@@ -9,7 +9,7 @@ import { launchBrowser, nativeFrames } from './pixel_driver.mjs';
 const [, , root, file, executable, chrome, output] = process.argv;
 if (!chrome)
     throw Error(
-        'usage: node tools/check_ground_fx.mjs ground/ full-{02,19,27,53}.bin OpenApoc_Explorer chrome-headless-shell [output-dir]',
+        'usage: node tools/check_ground_fx.mjs ground/ full-{02,15,19,27,53}.bin OpenApoc_Explorer chrome-headless-shell [output-dir]',
     );
 const map = gunzipSync(readFileSync(file));
 const { set } = JSON.parse(map.subarray(-map.readUInt32LE(12)));
@@ -76,6 +76,18 @@ let cases =
                   ],
               },
           ];
+if (set.id === '15ACPOSH') {
+    // Stage at street level, then reveal the glass above the same actors and rewind.
+    const yaw = 175 * Math.PI / 180, pitch = 7 * Math.PI / 180, zoom = 1.7;
+    const v = (21.5 - 12.5) * 24 * Math.SQRT2, z = (1.34 - 2) * 20 * 2.30940108;
+    cases = [{
+        key: '01', level: 1, seed: 23, width: 640, height: 400, solo: false,
+        yaw, pitch, zoom, ambient: 700,
+        x: zoom * v * Math.cos(yaw),
+        y: zoom * (z * Math.cos(pitch) - v * Math.sin(yaw) * Math.sin(pitch)),
+        frames: [[0, 1], [0, 2], [0.62, 2], [0.62, 1], [0, 2]],
+    }];
+}
 if (set.id === '19SEWAGE' || set.id === '53UFO3') {
     // The walkway drops immediately. On the crash site a prop outlasts the floor by 3.27s.
     const ufo = set.id === '53UFO3';

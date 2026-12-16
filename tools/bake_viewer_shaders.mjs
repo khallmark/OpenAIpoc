@@ -59,6 +59,8 @@ if (ground) {
         } groundRigs[]={${rows}};\n`;
     }
     extra += `constexpr bool liftSeams=${/walls\s*\?\s*8\s*:\s*0/.test(source)};\n`;
+    extra += `constexpr bool sortCanopies=${source.includes('function canopyOrder(')};\n`;
+    extra += `constexpr bool opaqueBeforeGlass=${source.includes('fx.opaque(')};\n`;
 } else {
     const declarations = source.split(/^function link\s*\(|^const program\s*=/m)[0];
     const { vs, fs } = Function('window', declarations + '\nreturn {vs,fs}')(window);
