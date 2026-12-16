@@ -1,7 +1,12 @@
 #include "game/ui/tileview/groundgl.h"
 #include "game/ui/tileview/explorergl.h"
+#ifdef GROUND_FX
+#include "game/ui/tileview/groundfx.h"
+#endif
 #include "groundshaders.h"
+#include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <tuple>
 
 namespace OpenApoc
@@ -13,6 +18,107 @@ struct GroundGL::State : ExplorerGL
 	GLuint flux = 0, backdrop = 0, saved = 0;
 	std::tuple<int, int, double, double, double, double, double, int, bool, bool, int> savedView{};
 	std::tuple<int, bool, bool> shadowKey{-1, false, false};
+
+#ifdef GROUND_FX
+	struct Pass
+	{
+		GLuint shader, vao, data;
+		int stride, vertices;
+	};
+	Pass boxes{}, particles{}, beams{};
+	std::vector<uint32_t> hidden;
+
+	template <size_t N>
+	bool prepare(Pass &pass, const char *vs, const char *fs, const float (&shape)[N],
+	             std::initializer_list<int> base, std::initializer_list<int> instance)
+	{
+		pass.shader = link(vs, fs);
+		if (!pass.shader)
+			return false;
+		glGenVertexArrays(1, &pass.vao);
+		glBindVertexArray(pass.vao);
+		GLuint index = 0;
+		auto attributes = [&](std::initializer_list<int> widths, int divisor)
+		{
+			int stride = std::accumulate(widths.begin(), widths.end(), 0);
+			size_t offset = 0;
+			for (int width : widths)
+			{
+				glEnableVertexAttribArray(index);
+				glVertexAttribPointer(index, width, GL_FLOAT, GL_FALSE, stride * sizeof(float),
+				                      reinterpret_cast<void *>(offset));
+				glVertexAttribDivisor(index++, divisor);
+				offset += width * sizeof(float);
+			}
+			return stride;
+		};
+		upload(std::vector<float>(shape, shape + N));
+		pass.vertices = N / attributes(base, 0);
+		glGenBuffers(1, &pass.data);
+		glBindBuffer(GL_ARRAY_BUFFER, pass.data);
+		pass.stride = attributes(instance, 1);
+		glBindVertexArray(0);
+		return true;
+	}
+
+	void surface(const GroundMesh &map, const GroundFx &fx)
+	{
+		if (hidden != fx.removed)
+		{
+			hidden = fx.removed;
+			auto placements = map.instances;
+			for (auto id : hidden)
+				placements.at(id)[2] = 65535;
+			glBindBuffer(GL_ARRAY_BUFFER, instances);
+			glBufferData(GL_ARRAY_BUFFER, placements.size() * sizeof(placements[0]),
+			             placements.data(), GL_DYNAMIC_DRAW);
+			shadowKey = {-1, false, false};
+		}
+		int lights = fx.lights.size() / 4;
+		glUniform1i(glGetUniformLocation(program, "fxLights"), lights);
+		if (lights)
+		{
+			glUniform4fv(glGetUniformLocation(program, "fxLight"), lights, fx.lights.data());
+			glUniform3fv(glGetUniformLocation(program, "fxTint"), lights, fx.tints.data());
+		}
+		int marks = std::min<int>(48, fx.scorch.size() / 4);
+		glUniform1i(glGetUniformLocation(program, "fxScorches"), marks);
+		if (marks)
+		{
+			glUniform4fv(glGetUniformLocation(program, "fxScorch"), marks,
+			             fx.scorch.data() + fx.scorch.size() - marks * 4);
+			glUniform2fv(glGetUniformLocation(program, "fxBurn"), marks,
+			             fx.burn.data() + fx.burn.size() - marks * 2);
+		}
+	}
+
+	void overlay(const GroundMesh &map, const GroundCamera &camera, const GroundFx &fx)
+	{
+		auto run = [&](const Pass &pass, const std::vector<float> &values, GLenum mode)
+		{
+			if (values.empty())
+				return;
+			glUseProgram(pass.shader);
+			view(pass.shader, map, camera);
+			glUniform2f(glGetUniformLocation(pass.shader, "viewport"), viewport.x, viewport.y);
+			glBindVertexArray(pass.vao);
+			glBindBuffer(GL_ARRAY_BUFFER, pass.data);
+			glBufferData(GL_ARRAY_BUFFER, values.size() * sizeof(float), values.data(),
+			             GL_STREAM_DRAW);
+			glDrawArraysInstanced(mode, 0, pass.vertices, values.size() / pass.stride);
+		};
+		run(boxes, fx.boxes, GL_TRIANGLES);
+		glDepthMask(GL_FALSE);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+		run(particles, fx.sprites, GL_TRIANGLE_STRIP);
+		run(beams, fx.beams, GL_TRIANGLE_STRIP);
+		glDisable(GL_BLEND);
+		glDepthMask(GL_TRUE);
+		glBindVertexArray(0);
+		glUseProgram(program);
+	}
+#endif
 
 	template <typename T> GLuint upload(const std::vector<T> &data)
 	{
@@ -29,6 +135,13 @@ struct GroundGL::State : ExplorerGL
 		program = link(groundVertex, groundFragment);
 		if (!program || !caster)
 			return false;
+#ifdef GROUND_FX
+		constexpr float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1}, strip[] = {0, -1, 1, -1, 0, 1, 1, 1};
+		if (!prepare(boxes, boxVertex, boxFragment, fxCube, {3, 3}, {3, 3, 3, 3, 4}) ||
+		    !prepare(particles, spriteVertex, spriteFragment, quad, {2}, {4, 4, 3}) ||
+		    !prepare(beams, beamVertex, beamFragment, strip, {2}, {4, 4, 4}))
+			return false;
+#endif
 		if (*fluxVertex)
 		{
 			flux = link(fluxVertex, fluxFragment);
@@ -133,11 +246,17 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		}
 	}
 
-	void draw(const GroundMesh &map, const GroundCamera &camera)
+	void draw(const GroundMesh &map, GroundCamera camera)
 	{
+#ifdef GROUND_FX
+		static const GroundFx empty;
+		surface(map, camera.effects ? *camera.effects : empty);
+		if (camera.effects)
+			camera.pan += camera.effects->shake;
+#endif
 		int w = viewport.x, h = viewport.y, cut = std::round(w * camera.spriteFraction);
 		bool emit = flux && map.visibleEffect(camera, viewport, true);
-		bool animate = flux && camera.milliseconds >= 0 &&
+		bool animate = flux && !camera.effects && camera.milliseconds >= 0 &&
 		               (emit || map.visibleEffect(camera, viewport, false));
 		auto pose = std::make_tuple(w, h, camera.yaw, camera.pitch, camera.zoom, camera.pan.x,
 		                            camera.pan.y, camera.level, camera.solo, camera.walls, cut);
@@ -242,6 +361,10 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		}
 		glDepthMask(GL_TRUE);
 		glDisable(GL_BLEND);
+#ifdef GROUND_FX
+		if (camera.effects)
+			overlay(map, camera, *camera.effects);
+#endif
 	}
 };
 

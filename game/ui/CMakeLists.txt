@@ -232,10 +232,23 @@ if(CITY_RENDERER_JS)
 		set(ground_js "${city_dir}/ground/renderer.js")
 		if(EXISTS "${ground_js}")
 			set(ground_shaders "${CMAKE_CURRENT_BINARY_DIR}/groundshaders.h")
-			add_custom_command(OUTPUT "${ground_shaders}"
-				COMMAND ${CMAKE_COMMAND} "-DRENDERER=${ground_js}" "-DOUTPUT=${ground_shaders}"
-					-DGROUND=ON -P "${CMAKE_CURRENT_SOURCE_DIR}/tileview/cityshaders.cmake"
-				DEPENDS "${ground_js}" tileview/cityshaders.cmake VERBATIM)
+			if(EXISTS "${city_dir}/ground/effects.js")
+				find_program(CITY_NODE node REQUIRED)
+				set(fx_baker "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs")
+				set(fx_art "${CMAKE_CURRENT_BINARY_DIR}/groundart.h")
+				add_custom_command(OUTPUT "${ground_shaders}" "${fx_art}"
+					COMMAND ${CITY_NODE} "${fx_baker}" "${city_dir}/ground" "${ground_shaders}" "${fx_art}"
+					DEPENDS "${ground_js}" "${fx_baker}" "${city_dir}/ground/effects.js"
+						"${city_dir}/ground/arms.js" "${city_dir}/ground/battle.js" VERBATIM)
+				target_sources(OpenApoc_GameUI PRIVATE tileview/groundfx.cpp "${fx_art}")
+				target_compile_definitions(OpenApoc_GameUI INTERFACE GROUND_FX)
+				set_source_files_properties(tileview/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)
+			else()
+				add_custom_command(OUTPUT "${ground_shaders}"
+					COMMAND ${CMAKE_COMMAND} "-DRENDERER=${ground_js}" "-DOUTPUT=${ground_shaders}"
+						-DGROUND=ON -P "${CMAKE_CURRENT_SOURCE_DIR}/tileview/cityshaders.cmake"
+					DEPENDS "${ground_js}" tileview/cityshaders.cmake VERBATIM)
+			endif()
 			target_sources(OpenApoc_GameUI PRIVATE tileview/groundgl.cpp tileview/groundmesh.cpp
 				tileview/groundmotion.cpp "${ground_shaders}")
 			target_compile_definitions(OpenApoc_GameUI PUBLIC GROUND_GLES)

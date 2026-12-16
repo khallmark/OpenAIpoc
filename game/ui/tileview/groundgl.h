@@ -9,6 +9,7 @@
 
 namespace OpenApoc
 {
+struct GroundFx;
 struct GroundCamera;
 struct GroundMesh
 {
@@ -42,6 +43,7 @@ struct GroundCamera
 	bool solo, walls, mesh;
 	double spriteFraction;
 	double milliseconds = -1;
+	const GroundFx *effects = nullptr;
 };
 
 // One renderer per static layout. Floor cuts also change the shadow casters.
