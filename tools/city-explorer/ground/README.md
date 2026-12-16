@@ -168,7 +168,7 @@ fins and trim are interpretations drawn with the tactical palette. These
 references aren't required at runtime.
 
 The 446 source sectors have 1,772,234 sprite placements. The 3D view draws
-209,673 detailed model instances, counting a shared lift section once per
+208,484 detailed model instances, counting a shared lift section once per
 floor. Other scenery uses physical occupancy, then visibility masks, with
 2,740 placements falling back to textured planes when neither mask exists.
 
@@ -192,8 +192,11 @@ sprite supplies the patina. Gold and cool highlights approximate reflected
 light strips, so they move around the ribs as the camera turns.
 
 The 3D lift flares from 39 mask units across at the fan's inner lip to 48
-at the first ceiling, then keeps that diameter up the shaft. Rings and
-sparks travel the full distance even when Solo shows just one floor.
+at the first ceiling, then keeps that diameter up the shaft. Each pad
+quarter supplies its own arc even where a solid wall borders the fan.
+Above it, one cylinder replaces the dotted panels on both the perimeter
+and the internal seams of each 2×2 section. Rings and sparks travel the
+full distance even when Solo shows just one floor.
 Try Hydro-Farm sector 01, floors 1 through 10. The beam follows the cap
 tiles or a complete set of dotted walls. It can cross one empty level
 when the field resumes directly above it (Water Purifier 08). A second

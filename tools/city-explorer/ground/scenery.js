@@ -266,23 +266,40 @@ function shaftPanel(out,tag) {
     }
 }
 
+// A solid wall can replace a near curtain sprite. Build the entire arc
+// from the pad quarter so the circular field is independent of the room.
+export function liftCone(out,tag) {
+    const q=['01G128','01G129','01G130','01G131'].indexOf(tag);
+    if (q<0) return false;
+    const orient=(x,y,z)=>[q&1?24-x:x,q&2?24-y:y,z];
+    const point=(i,top)=>{
+        const a=i*Math.PI/24,r=top?24:19.5;
+        return orient(r*Math.cos(a),r*Math.sin(a),top?20:3.6);
+    };
+    const inside=orient(0,0,10);
+    for (let i=0;i<12;i+=2)
+        face(out,[orient(0,0,20),point(i,true),point(i+1,true),point(i+2,true)],inside);
+    const start=out.length;
+    for (let i=0;i<12;i++)
+        face(out,[point(i,false),point(i+1,false),point(i+1,true),point(i,true)],inside);
+    tint(out,start,251);
+    return true;
+}
+
 // The sparse green diamond is the top of the lift, not a vertical
 // billboard. Some frames also include a quarter of the lower collar.
-export function liftField(out,tag,round=false) {
+export function liftField(out,tag) {
     // A landing's near wall sprites include paint from the horizontal
     // rim. Keep the rim on the pad and give the field a matching far side.
     function curtain(left,near,first) {
         const start=out.length;
-        // The near walls are stored on the next cell's edge. A fan has
-        // a circular mouth; the same artwork spans square open shafts.
+        // Open shafts have a square mouth, with near walls on the next cell.
         const orient=(x,y,z)=>left?[x,y,z]:[y,x,z];
         const center=orient(near?-24:24,first?24:0,10);
         const point=(j,top)=>{
             const a=j*Math.PI/24;
-            const r=top ? 24 : 19.5;
-            const square=top && !round;
-            const x=square ? 0 : 24-r*Math.cos(a);
-            const y=square ? (j===6 ? 24 : 24*Math.tan(a)) : r*Math.sin(a);
+            const x=top ? 0 : 24-19.5*Math.cos(a);
+            const y=top ? (j===6 ? 24 : 24*Math.tan(a)) : 19.5*Math.sin(a);
             return orient(near?-x:x,first?24-y:y,top?20:3.6);
         };
         for (let i=0;i<6;i++) {
@@ -293,21 +310,6 @@ export function liftField(out,tag,round=false) {
     const first=['01L52','01R37','02L98','04L65','05L72','12L97'].includes(tag);
     if (first || ['01L54','01R36','02L100','12L99'].includes(tag)) {
         curtain(tag[2]==='L',true,first);
-        return true;
-    }
-    if (round) {
-        // Use the fan's quadrant, since some sets repeat one cap sprite.
-        const q=['01G128','01G129','01G130','01G131'].indexOf(tag);
-        if (q<0) return false;
-        const orient=(x,y)=>[q&1?24-x:x,q&2?24-y:y,20];
-        const point=i=>{
-            const a=i*Math.PI/24;
-            return orient(24*Math.cos(a),24*Math.sin(a));
-        };
-        for (let i=0;i<12;i+=2)
-            face(out,[orient(0,0),point(i),point(i+1),point(i+2)],[12,12,0]);
-        if (q&1) curtain(true,false,q===3);
-        if (q&2) curtain(false,false,q===3);
         return true;
     }
     // Several sets give the same dotted side curtain a solid mask.

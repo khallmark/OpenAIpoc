@@ -1,6 +1,6 @@
 // Adapted from the city explorer's surface.js. A sector can contain four
 // overlapping parts per cell, each with its own 24 x 24 x 20 volume.
-import {detail, flyerPart, glazing, liftCollar, liftField, liftRotor, liftTube, vertex} from './scenery.js';
+import {detail, flyerPart, glazing, liftCollar, liftCone, liftField, liftRotor, liftTube, vertex} from './scenery.js';
 import {vehicles} from './vehicles.js';
 
 function bytes(encoded) {
@@ -140,7 +140,7 @@ export function prepare(pack, palette) {
                 mesh.count=vertices.length/8-start;
             }
             const first=vertices.length/8;
-            if ((field || tag[2]==='G') && liftField(vertices,tag,true)) {
+            if (tag[2]==='G' && liftCone(vertices,tag)) {
                 mesh.onPad=pack.meshes.push({start:first,count:vertices.length/8-first,glass:true,field:true})-1;
             }
             if (car) mesh.texture={sprite:car.sprite,width:car.width,height:car.height};
@@ -210,26 +210,33 @@ function liftSections(fields, fans, occupied, width, height) {
     const stride=width*height;
     for (const fan of fans) {
         let gap=false;
-        for (let i=fan+stride;i<occupied.length && !fans.has(i);i+=stride) {
+        for (let i=fan;i<occupied.length;i+=stride) {
+            if (i!==fan && fans.has(i)) break;
             const cells=[i,i+1,i+width,i+width+1];
-            const caps=cells.map(n=>4*n+3).filter(k=>fields.has(k));
             const walls=[];
             for (const n of [0,1]) for (const side of [0,2]) {
                 if (i%width+side<width) walls.push(4*(i+n*width+side)+1);
                 if (Math.floor(i/width)%height+side<height) walls.push(4*(i+side*width+n)+2);
             }
-            const sides=walls.filter(k=>fields.has(k));
-            if (caps.length<3 && sides.length!==8) {
-                if (gap || cells.some(n=>occupied[n])) break;
-                gap=true;
-                continue;
+            const slots=walls.filter(k=>fields.has(k));
+            // The pad already supplies the cone. Above it, use one field
+            // placement for the cylinder and a spare for any bridged gap.
+            if (i!==fan) {
+                const caps=cells.map(n=>4*n+3).filter(k=>fields.has(k));
+                if (caps.length<3 && slots.length!==8) {
+                    if (gap || cells.some(n=>occupied[n])) break;
+                    gap=true;
+                    continue;
+                }
+                slots.unshift(...caps);
+                sections.set(slots.shift(),i);
+                if (gap) sections.set(slots.shift(),i-stride);
             }
-            // One shared cylinder replaces the field sprites. Use a spare
-            // placement for the gap so the classic list stays untouched.
-            const slots=[...caps,...sides];
-            sections.set(slots.shift(),i);
-            if (gap) sections.set(slots.shift(),i-stride);
             for (const k of slots) sections.set(k,-1);
+            // Some maps put dotted walls between the four cells too.
+            // They belong to the same field, not partitions in the tube.
+            const seams=[4*cells[1]+1,4*cells[3]+1,4*cells[2]+2,4*cells[3]+2];
+            for (const k of seams) if (fields.has(k)) sections.set(k,-1);
             gap=false;
         }
     }
@@ -276,11 +283,7 @@ export function scene(pack, choice) {
         classic.push(...cell);
         let shape=loose && loose.has(i) ? pack.meshes[model].loose ?? model : model;
         if (tag==='01G128' && columns.has(i)) shape=pack.meshes[model].underColumn;
-        // The cap sits over the ground tile, but the two near curtains
-        // live on the next cells' left and right edges respectively.
         if (kind===3 && pads.has(i) && !columns.has(i)) shape=pads.get(i);
-        if ((kind===1 && cell[0] && pads.has(i-1)) || (kind===2 && cell[1] && pads.has(i-width)))
-            shape=pack.meshes[model].onPad ?? shape;
         const section=sections.get(i*4+kind);
         if (section===-1) shape=pack.joined;
         else if (section!==undefined) {

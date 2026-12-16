@@ -41,6 +41,38 @@ for (let i = rail.start*8; i < (rail.start+rail.count)*8; i+=48) {
 }
 assert(continuous, 'missing full-length handrail');
 
+function checkShafts(map,vertices,label) {
+    const spans=liftSpans(map);
+    const panels=map.batches.filter(b=>b.field && b.effect!=='shaft');
+    for (const {z,top,offset,copies} of spans) for (let n=0;n<copies;n++) {
+        const i=offset/2+4*n, x=map.instances[i], y=map.instances[i+1];
+        // Adjacent pads can share a boundary. Each must cover the full
+        // circle on its own, with no overlapping faces or interior walls.
+        const sides=new Set();
+        for (const b of panels) {
+            if (b.z<z || b.z>=top) continue;
+            for (let j=b.offset/2;j<b.offset/2+4*b.copies;j+=4) {
+                const dx=map.instances[j]-x, dy=map.instances[j+1]-y;
+                const kind=map.instances[j+3]&3;
+                if (dx<0 || dx>(kind===1?2:1) || dy<0 || dy>(kind===2?2:1)) continue;
+                assert.equal(kind,3,`${label}: stray wall on shaft at ${x},${y},${b.z}`);
+                assert.equal(b.z,z,`${label}: stray field inside shaft at ${x},${y},${b.z}`);
+                for (let k=b.start*8;k<(b.start+b.count)*8;k+=48) {
+                    if (vertices[k+6]!==-251) continue;
+                    const a=Math.atan2(vertices[k+4],vertices[k+3]);
+                    const side=Math.floor(a*24/Math.PI);
+                    assert(!sides.has(side),`${label}: duplicate cone face at ${x},${y},${z}`);
+                    sides.add(side);
+                }
+            }
+        }
+        assert.equal(sides.size,48,`${label}: incomplete cone at ${x},${y},${z}`);
+    }
+    const sections=map.batches.filter(b=>b.effect==='shaft').reduce((n,b)=>n+b.copies,0);
+    assert.equal(spans.reduce((n,s)=>n+(s.top-s.z-1)*s.copies,0),sections,`${label} disconnected beam`);
+    return spans;
+}
+
 let sectors = 0, layouts = 0, total = 0, decals = 0, detailed = 0, parts = 0, pads = 0;
 for (const {id, count} of sets) {
     const pack = JSON.parse(gunzipSync(readFileSync(new URL(`${id}.gz`, root))));
@@ -248,9 +280,7 @@ for (const {id, count} of sets) {
         assert(map.batches.some(b => b.count > 0), `${id} ${key} has no geometry`);
         assert.equal(map.instances.length, pack.sectors[key].records.length * 4);
         const lifts=map.batches.filter(b=>b.effect==='lift');
-        const spans=liftSpans(map);
-        const sections=map.batches.filter(b=>b.effect==='shaft').reduce((n,b)=>n+b.copies,0);
-        assert.equal(spans.reduce((n,s)=>n+(s.top-s.z-1)*s.copies,0),sections,`${id} ${key} disconnected beam`);
+        const spans=checkShafts(map,vertices,`${id} ${key}`);
         if (id==='18HYDRO' && key==='01') assert.deepEqual(spans.map(s=>[s.z,s.top]),[[0,10]]);
         if (id==='02POLICE' && key==='13') {
             assert.deepEqual(spans.map(s=>s.top),[2],'beam through roof');
@@ -375,6 +405,7 @@ for (const {id, count} of sets) {
     }
     for (const [i, plan] of pack.layouts.entries()) {
         const map = scene(pack, `plan${i}`);
+        checkShafts(map,vertices,`${id} plan${i}`);
         if (id==='02POLICE' && i===0) {
             const original=map.instances.slice();
             const battle=stage(map,{level:2,seed:7,atlas});
