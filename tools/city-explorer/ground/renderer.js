@@ -790,8 +790,18 @@ void main() {
     }
 }`;
 
+// A storm outside a building can project over its cutaway at a low angle.
+// Use the visible surface's cached sky exposure, leaving empty sky alone.
+const weatherCover = `
+uniform highp sampler2D normals;
+bool sheltered() {
+    vec4 surface=texelFetch(normals,ivec2(gl_FragCoord.xy),0);
+    return surface!=vec4(0.) && surface.b==0.;
+}`;
+
 const rainFragment = `#version 300 es
 precision highp float;
+${weatherCover}
 in vec2 q;
 in vec3 roofProbe;
 flat in float fade;
@@ -801,7 +811,7 @@ uniform vec3 tint;
 out vec4 color;
 void main() {
     // Wind and splash rings can cross a hidden roof beside the landing point.
-    if (texture(skyDepth,roofProbe.xy).r<roofProbe.z) discard;
+    if (sheltered() || texture(skyDepth,roofProbe.xy).r<roofProbe.z) discard;
     float a;
     if (splash==1) {
         float r=length(q);
@@ -834,11 +844,13 @@ void main() {
 
 const boltFragment = `#version 300 es
 precision highp float;
+${weatherCover}
 in vec2 q;
 flat in float power;
 uniform vec3 tint;
 out vec4 color;
 void main() {
+    if (sheltered()) discard;
     float d=abs(q.x);
     float core=exp(-40.*d*d), halo=exp(-4.*d)*.4;
     color=vec4((tint*(core+halo)+vec3(core*core*.9))*power,0.);
@@ -947,11 +959,14 @@ export function renderer(canvas) {
     const composite = link(compositeFragment, fullScreen, ['image','normals','sceneDepth','light','flashColor','fogColor',
         'skyColor','flash','fog','time','rain','front','profile','steps','weather','viewport','windows','splitPixel',
         'fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches']);
-    const rain = link(rainFragment, rainVertex, ['skyDepth','time','cut','top','area','pixel','wind','tint']);
-    const bolt = link(boltFragment, boltVertex, ['pixel','tint']);
+    const rain = link(rainFragment, rainVertex, ['normals','skyDepth','time','cut','top','area','pixel','wind','tint']);
+    const bolt = link(boltFragment, boltVertex, ['normals','pixel','tint']);
     gl.useProgram(composite.program);
     for (const [name, unit] of [['image',2],['normals',3],['sceneDepth',4],['windows',7]]) gl.uniform1i(composite[name], unit);
+    gl.useProgram(bolt.program);
+    gl.uniform1i(bolt.normals, 3);
     gl.useProgram(rain.program);
+    gl.uniform1i(rain.normals, 3);
     gl.uniform1i(rain.skyDepth, 6);
     gl.useProgram(caster.program);
     gl.uniform1i(caster.casting, true);
