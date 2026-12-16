@@ -122,9 +122,15 @@ function pause() {
   play.textContent = clip ? "▶ Resume" : "▶ Play cycle";
 }
 panel?.addEventListener("close", pause);
+document.addEventListener("visibilitychange", () => {
+  if (paused) return;
+  cancelAnimationFrame(tick);
+  if (!document.hidden) animate();
+});
 function animate() {
   paused = false;
   play.textContent = "Ⅱ Pause";
+  if (document.hidden) return;
   let last = performance.now();
   function step(now) {
     clock =
@@ -152,7 +158,7 @@ play.onclick = () => {
   else pause();
 };
 function draw() {
-  if (!model) return;
+  if (!model || play.disabled) return;
   const w = stage.clientWidth,
     h = stage.clientHeight;
   if (!w || !h) return;
@@ -277,12 +283,10 @@ function draw() {
   );
 }
 function match(angle) {
+  showArt = false;
   yaw = angle;
   pitch = 30;
-  if (study) {
-    showArt = false;
-    updateMode();
-  }
+  if (study) updateMode();
   draw();
 }
 function thumbnail(img, index) {
@@ -377,7 +381,30 @@ async function illustration(key) {
 function hasPlate(item) {
   return item.group === "Alien" && !["antrp", "skel", "bsk", "gun"].includes(item.key);
 }
-async function load(newCharacter = false) {
+let lost = false, resume;
+stage.addEventListener("webglcontextlost", (event) => {
+  event.preventDefault();
+  lost = true;
+  ++request;
+  if (model && !play.disabled) resume = { clock, paused };
+  pause();
+  play.disabled = studyButton.disabled = referenceButton.disabled = true;
+  // Release old handles before Three installs a new context. The rig's
+  // depth projections live only in render targets and must be rebuilt.
+  study?.dispose();
+  study = null;
+  hull.dispose();
+  restored?.dispose();
+  for (const t of textures) t.dispose();
+  $("output").textContent = "Waiting for graphics to recover…";
+});
+stage.addEventListener("webglcontextrestored", () => {
+  lost = false;
+  if (unit) load(resume);
+});
+async function load(previous) {
+  if (!previous) resume = null;
+  if (lost) return;
   pause();
   play.disabled = studyButton.disabled = referenceButton.disabled = true;
   const next = pose.value === "Cycle" ? unit.clip : null;
@@ -400,12 +427,11 @@ async function load(newCharacter = false) {
   if (detailed || alien) plate.src = asset(key + "-art.png");
   $("output").textContent = "Loading…";
   try {
-    const [buf, neural, basic, models, turn, surface, sculpt] =
+    const [buf, neural, basic, turn, surface, sculpt] =
       await Promise.all([
         fetch(asset(data.path + ".bin")).then((r) => r.arrayBuffer()),
         new T.TextureLoader().loadAsync(asset(data.path + "-neural.webp")),
         new T.TextureLoader().loadAsync(asset(data.path + "-4.png")),
-        detailed && study?.name !== name ? createStudies(renderer, [name]) : null,
         repainted &&
           fetch(asset(unit.key + "-painted.bin")).then((r) => r.arrayBuffer()),
         repainted &&
@@ -418,6 +444,10 @@ async function load(newCharacter = false) {
     const mismatched = next && !next.pulse &&
       (reference.naturalHeight !== 2 * next.size * next.length ||
         reference.naturalWidth !== 2 * next.size * data.ids.length);
+    const models =
+      token === request && !mismatched && detailed && study?.name !== name
+        ? await createStudies(renderer, [name])
+        : null;
     if (token !== request || mismatched) {
       neural.dispose();
       basic.dispose();
@@ -452,8 +482,8 @@ async function load(newCharacter = false) {
     textures = surface ? [neural, basic, surface] : [neural, basic];
     for (const t of textures) t.flipY = false;
     clip = next;
-    clock = 0;
-    timeline.value = 0;
+    clock = previous?.clock ?? 0;
+    timeline.value = clock * 1000;
     timeline.hidden = !clip;
     play.hidden = !unit.clip;
     play.disabled = false;
@@ -468,7 +498,7 @@ async function load(newCharacter = false) {
     }
     portrait = plate;
     // A pose change in sprite comparison should not reopen the portrait.
-    if (newCharacter || alien || showArt) referenceView(!!study && articulated && !clip);
+    if (!previous && showArt) referenceView(!!study && articulated && !clip);
     studyButton.textContent = detailed ? "Articulated" : "Painted";
     studyButton.disabled = studyButton.hidden = !study && !restored;
     referenceButton.disabled = referenceButton.hidden = !study;
@@ -483,11 +513,11 @@ async function load(newCharacter = false) {
       }),
     );
     $("output").textContent = "";
-    if (!showArt && !data.ids.includes(((Math.round(yaw / 45) % 8) + 8) % 8))
+    if (!previous && !showArt && !data.ids.includes(((Math.round(yaw / 45) % 8) + 8) % 8))
       match(data.ids[0] * 45);
     else draw();
     stage.dataset.model = clip ? unit.key + "-cycle" : data.path;
-    if (clip && (!panel || panel.open)) animate();
+    if (clip && !previous?.paused && (!panel || panel.open)) animate();
     else pause();
   } catch (error) {
     if (token === request)
@@ -526,9 +556,13 @@ function select(item) {
   updateAddress();
   zoom = 1;
   pan.set(0, 0);
-  load(true);
+  showArt = true;
+  load();
 }
-pose.onchange = () => load();
+pose.onchange = () => {
+  if (pose.value === "Plate") showArt = true;
+  return load();
+};
 const compare = $("#compare");
 compare.onclick = (e) => {
   const panel = $("#source");

@@ -11,12 +11,16 @@ function check(condition, message) {
 
 async function select(key) {
   $("#" + key).click();
+  await ready();
+  check(stage.dataset.model.startsWith(key + "-"), `failed to load ${key}`);
+}
+
+async function ready() {
   const deadline = performance.now() + 60000;
   while ($("#play").disabled) {
     check(performance.now() < deadline, $("output").textContent);
     await new Promise(requestAnimationFrame);
   }
-  check(stage.dataset.model.startsWith(key + "-"), `failed to load ${key}`);
 }
 
 async function change(name) {
@@ -39,6 +43,43 @@ for (const name of ["Cycle", "Idle", "Kneeling", "Prone", "Idle"]) {
 }
 $("#reset").click();
 check($("#stats").textContent.startsWith("7° / 6°"), "portrait reset failed");
+
+// A facing picked while the next portrait is loading takes precedence.
+const loading = select("xcom4");
+$("#strip").children[5].click();
+$("#plus").click();
+await loading;
+check($("#stats").textContent.startsWith("225° / 30°"), "late portrait replaced facing");
+check($("#zoom").textContent === "120%", "late portrait replaced zoom");
+
+const gl = stage.getContext("webgl2");
+const loss = gl.getExtension("WEBGL_lose_context");
+if (loss) {
+  await change("Cycle");
+  timeline.value = 350;
+  timeline.oninput();
+  const once = (type) => new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timed out: ${type}`)), 10000);
+    stage.addEventListener(type, () => {
+      clearTimeout(timer);
+      resolve();
+    }, { once: true });
+  });
+  const lost = once("webglcontextlost");
+  loss.loseContext();
+  await lost;
+  check($("#play").disabled, "play still enabled during context loss");
+  const restored = once("webglcontextrestored");
+  // The browser must finish dispatching the loss event before a restore.
+  setTimeout(() => loss.restoreContext(), 0);
+  await restored;
+  await ready();
+  check(gl.getError() === gl.NO_ERROR, "WebGL error after restore");
+  check(!$("output").textContent, $("output").textContent);
+  check(timeline.value === "350" && $("#play").textContent.includes("Resume"), "lost paused frame");
+  check($("#stats").textContent.startsWith("225° / 30°"), "lost facing after restore");
+  check($("#zoom").textContent === "120%", "lost zoom after restore");
+}
 
 for (const [key, counts] of [
   ["multi", [9, 10, 10, 10, 10, 9, 10, 10]],
