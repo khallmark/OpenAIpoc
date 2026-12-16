@@ -160,7 +160,60 @@ const program = [
     ['grenade', 1], ['launcher', 0], ['dimension', 2]
 ];
 
-export function stage(map, {seed = 7, level = 2, atlas = null} = {}) {
+// A post beside the boots must not arrest a fall. Intersect the vertical
+// line through the tile centre with the feature's actual triangles.
+function featureTop(vertices, {start, count, effect}) {
+    if (effect==='joined' || effect==='shaft') return -Infinity;
+    let top = -Infinity;
+    for (let j = start*8; j < (start+count)*8; j+=24) {
+        const x = vertices[j], y = vertices[j+1];
+        const bx = vertices[j+8]-x, by = vertices[j+9]-y;
+        const cx = vertices[j+16]-x, cy = vertices[j+17]-y;
+        const det = bx*cy-by*cx;
+        if (!det) continue;
+        const u = ((12-x)*cy-(12-y)*cx)/det, v = ((12-y)*bx-(12-x)*by)/det;
+        if (u>=-1e-6 && v>=-1e-6 && u+v<=1.000001)
+            top = Math.max(top, vertices[j+2]*(1-u-v)+vertices[j+10]*u+vertices[j+18]*v);
+    }
+    return top;
+}
+
+function stageFalls(unit, w, batches, vertices, loss) {
+    const [x,y,z] = unit.at.map((p,i) => Math.floor(p/(i===2 ? 20 : 24)));
+    const floor = w.cell(x,y,z).find(i => w.parts[i].kind===0);
+    let t = loss.get(floor), feet = unit.at[2]-9;
+    if (t===undefined) return [];
+    const supports = [{height:0, until:Infinity}];
+    for (let level=z-1; level>=0; level--) for (const i of w.cell(x,y,level) || []) {
+        const {kind} = w.parts[i];
+        if (kind!==0 && kind!==3) continue;
+        const height = level*20 + (kind===0 ? 2 : featureTop(vertices,
+            batches.find(b => i>=b.offset/8 && i<b.offset/8+b.copies)));
+        // A full-height prop can carry the original pose across the thin floor slab.
+        if (height>0) supports.push({height:height>=feet-3 ? feet : height, until:loss.get(i) ?? Infinity});
+    }
+    const falls = [];
+    for (const {height, until} of supports.sort((a,b)=>b.height-a.height)) {
+        // A support destroyed before contact never interrupts the same fall.
+        if (until<=t+Math.sqrt((feet-height)/210)) continue;
+        if (height<feet) falls.push({t, from:feet, to:height});
+        if (until===Infinity) break;
+        feet = height;
+        t = until;
+    }
+    return falls;
+}
+
+function eyeHeight(unit, t) {
+    let z = unit.at[2];
+    for (const fall of unit.falls) {
+        if (fall.t>t) break;
+        z = 9 + Math.max(fall.to, fall.from-210*(t-fall.t)**2);
+    }
+    return z;
+}
+
+export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
     const rng = random(seed), w = world(map);
     const plan = deploy(w, level, rng);
     const timeline = {seed, level, duration: 0, units: [], shots: [], blasts: [], debris: [], removals: [], particles: [], beams: [], lights: [], scorch: [], hits: []};
@@ -220,10 +273,16 @@ export function stage(map, {seed = 7, level = 2, atlas = null} = {}) {
         }
         t += weapon.burst*weapon.gap + (weapon.radius > 40 ? 2.2 : 1.1);
     }
-    for (const u of timeline.units) u.weapon = u.aims[0]?.weapon ?? 'm4000';
     timeline.duration = t + 4;
     timeline.removals.sort((a, b) => a.t - b.t);
     timeline.particles.sort((a, b) => a.t - b.t);
+    const loss = new Map(timeline.removals.map(r => [r.part, r.t]));
+    for (const u of timeline.units) {
+        u.weapon = u.aims[0]?.weapon ?? 'm4000';
+        u.falls = stageFalls(u, w, map.batches, vertices, loss);
+    }
+    // The muzzle and its light share an origin. Keep authored impacts and timing.
+    for (const s of timeline.shots) s.from[2] = eyeHeight(timeline.units[s.unit], s.fire);
     return timeline;
 }
 
@@ -412,7 +471,8 @@ export function sample(tl, t, cut) {
         const weapon = aim?.weapon ?? u.weapon;
         let recoil = 0;
         for (const s of tl.shots) if (s.unit === i && t >= s.fire && t < s.fire + .12) recoil = 1 - (t - s.fire)/.12;
-        out.units.push({at: u.at, suit: u.suit, weapon, aim: aim ? aim.to : [u.at[0]+24, u.at[1], u.at[2]], recoil, visible: visible(u.at[2])});
+        const at = [u.at[0], u.at[1], eyeHeight(u,t)];
+        out.units.push({at, suit: u.suit, weapon, aim: aim ? aim.to : [at[0]+24, at[1], at[2]], recoil, visible: visible(at[2])});
     });
     return out;
 }

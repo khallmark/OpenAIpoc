@@ -187,7 +187,7 @@ function soldiers(frame, out) {
         if (!u.visible) continue;
         const yaw = Math.atan2(u.aim[1]-u.at[1], u.aim[0]-u.at[0]);
         const fx = [Math.cos(yaw), Math.sin(yaw), 0], fy = [-Math.sin(yaw), Math.cos(yaw), 0];
-        const feet = [u.at[0], u.at[1], Math.floor(u.at[2]/20)*20+2];
+        const feet = [u.at[0], u.at[1], u.at[2]-9];
         const place = (parts, origin, pitch = 0) => {
             const cp = Math.cos(pitch), sp = Math.sin(pitch);
             const ax = [fx[0]*cp, fx[1]*cp, sp], az = [-fx[0]*sp, -fx[1]*sp, cp];

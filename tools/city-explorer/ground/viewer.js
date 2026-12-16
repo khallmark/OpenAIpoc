@@ -11,7 +11,7 @@ const camera = {...iso, mode: 'model', walls: true, solo: false, split: .5};
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const fight = {timeline: null, time: 0, playing: false, start: 0, seed: 7};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let gpu, catalog, model, pack, map, atlas, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
+let gpu, catalog, model, pack, map, prepared, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
 const [initialSet, initialLayout, initialFloor] = location.hash.slice(1).split('/');
 
 reducedMotion.onchange = draw;
@@ -158,9 +158,8 @@ async function load(choice,level) {
             next.set = set;
             next.views = model.choices(next);
         }
-        const prepared = model ? model.prepare(next, catalog.palette) : next;
+        prepared = model ? model.prepare(next, catalog.palette) : next;
         gpu.setAtlas(prepared);
-        atlas = prepared.atlas;
         pack = next;
         camera.profile = climate(set.id);
         configure?.(rigs[camera.profile]);
@@ -215,7 +214,8 @@ function clearFight() {
 // Bake once per map, floor and seed; every frame after that is a lookup.
 function arm() {
     if (fight.timeline) return true;
-    const timeline = stage(map, {seed: fight.seed, level: camera.level, atlas});
+    const {atlas, vertices} = prepared;
+    const timeline = stage(map, {seed: fight.seed, level: camera.level, atlas, vertices});
     if (!timeline.shots.length) {
         $('battleNote').hidden = false;
         return false;

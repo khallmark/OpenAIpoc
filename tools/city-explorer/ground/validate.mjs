@@ -266,7 +266,7 @@ for (const {id, count} of sets) {
         if (id==='02POLICE' && key==='13') {
             assert.deepEqual(spans.map(s=>s.top),[2],'beam through roof');
             const shaft=map.batches.find(b=>b.effect==='shaft');
-            const battle=stage(map,{level:2,seed:8,atlas});
+            const battle=stage(map,{level:2,seed:8,atlas,vertices});
             const at=t=>liftSpans({...map,instances:damagedInstances(map.instances,battleFrame(battle,t).removed)});
             assert.equal(shaft.z,1);
             assert(battleFrame(battle,18.28).removed.has(shaft.offset/8));
@@ -388,7 +388,7 @@ for (const {id, count} of sets) {
         const map = scene(pack, `plan${i}`);
         if (id==='02POLICE' && i===0) {
             const original=map.instances.slice();
-            const battle=stage(map,{level:2,seed:7,atlas});
+            const battle=stage(map,{level:2,seed:7,atlas,vertices});
             const before=battleFrame(battle,3.73), after=battleFrame(battle,3.75);
             assert.equal(before.removed.size,0);
             assert.equal(after.removed.size,1);
@@ -402,6 +402,27 @@ for (const {id, count} of sets) {
             assert.deepEqual(damagedInstances(map.instances,before.removed),original);
             assert.deepEqual(battleFrame(battle,3.75,[0,20]).removed,after.removed,'cut lost damage');
             assert.equal(battleFrame(battle,3.75,[0,20]).beams.length,0,'laser leaked through cut');
+        }
+        if (id==='19SEWAGE' && i===0) {
+            const battle=stage(map,{level:3,seed:7,atlas,vertices});
+            const loss=battle.removals.find(r=>r.part===9192).t;
+            const eyes=t=>battleFrame(battle,t).units.map(u=>u.at[2]);
+            assert.deepEqual(eyes(loss),[51,51,51,51]);
+            assert(Math.abs(eyes(loss+.2)[0]-42.6)<1e-6);
+            assert.deepEqual(eyes(loss+.5),[11,51,11,11]);
+            assert.deepEqual(battleFrame(battle,loss+.5,[0,20]).units.map(u=>u.visible),[true,false,true,true]);
+            assert.deepEqual(eyes(loss-.01),[51,51,51,51]);
+        }
+        if (id==='53UFO3' && i===0) {
+            const battle=stage(map,{level:2,seed:42,atlas,vertices});
+            const held=battleFrame(battle,20.89);
+            assert(held.removed.has(9281) && !held.removed.has(5095));
+            assert.equal(held.units[3].at[2],31,'surviving feature still supports the actor');
+            assert.equal(battleFrame(battle,21.3).units[3].at[2],11);
+        }
+        if (id==='51UFO1' && i===0) {
+            const battle=stage(map,{level:3,seed:42,atlas,vertices});
+            assert.equal(battleFrame(battle,22).units[3].at[2],46,'land on the feature under the boots');
         }
         const [w,h,d] = map.size, covered = new Uint8Array(w*h*d);
         let expected = 0;
