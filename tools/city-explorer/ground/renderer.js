@@ -633,6 +633,7 @@ ${viewMath}
 ${weatherNoise}
 uniform highp sampler2D image, normals, sceneDepth;
 uniform highp sampler3D windows;
+uniform vec2 floors;
 uniform vec3 light, flashColor, fogColor, skyColor;
 uniform vec4 flash;
 uniform vec2 fog;
@@ -726,9 +727,10 @@ void main() {
             float dist=length(toward*vec3(1.,1.,1.633));
             float close=1./(1.+dist*dist/4900.);
             float facing=max(0.,dot(n,normalize(toward)));
-            // Rooms catch the flash only near glazing in an outside wall.
-            vec3 cellPos=(world+n*2.)/vec3(24.,24.,20.)/vec3(textureSize(windows,0));
-            vec2 glazing=texture(windows,cellPos).rg;
+            // Filter across a room, never between storeys or above the cut.
+            float storey=clamp(floor(world.z/20.),floors.x,floors.y);
+            vec3 cellPos=vec3((world.xy+n.xy*2.)/24.,storey+.5);
+            vec2 glazing=texture(windows,cellPos/vec3(textureSize(windows,0))).rg;
             float pane=profile==4 ? glazing.r : max(glazing.r,glazing.g);
             float lit=flash.w*(sky*(.3+1.4*close*facing)+(1.-sky)*pane*(.3+.9*close));
             rgb+=flashColor*lit*(.1+rgb);
