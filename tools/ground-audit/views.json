@@ -1,4 +1,10 @@
 {
+  "cityclean1": {"id":"19","key":"19","level":1,"center":[2.833333,19.5,0],"zoom":0.5},
+  "cityclean2": {"id":"19","key":"19","level":2,"center":[2.833333,19.5,1],"zoom":0.5},
+  "cityclean3": {"id":"19","key":"19","level":3,"center":[2.833333,19.5,2],"zoom":0.5},
+  "cityclean4": {"id":"19","key":"19","level":4,"center":[2.833333,19.5,3],"zoom":0.5},
+  "atlantis1": {"id":"14","key":"05","level":1,"center":[8.5,7.833333,0],"zoom":0.5},
+  "atlantis2": {"id":"14","key":"05","level":2,"center":[8.5,7.833333,1],"zoom":0.5},
   "deployment1": {"id":"18","key":"01","level":1,"center":[15.5,9.833333,0],"zoom":0.5},
   "deployment2": {"id":"18","key":"01","level":2,"center":[15.5,9.833333,1],"zoom":0.5},
   "deployment3": {"id":"18","key":"01","level":3,"center":[15.5,9.833333,2],"zoom":0.5},

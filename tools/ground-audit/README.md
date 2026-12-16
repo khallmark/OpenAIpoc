@@ -39,8 +39,12 @@ Use the same Chrome version and GPU for both captures.
 uv run "$A/source.py" "$ISO" "$V/build/ground-explorer" > "$D/source.json"
 node "$A/coverage.mjs" "$V" "$D/source.json" "$D/web/full" "$REDUCED" > "$D/coverage.json"
 cp "$V/ground/renderer.js" "$V/ground/decode.js" "$A/probes.js" "$D/web/"
+if test -f "$V/ground/effects.js"; then cp "$V/ground/effects.js" "$D/web/"; fi
+mkdir "$D/web/reduced"
+cp "$REDUCED"/ground-*.bin "$D/web/reduced/"
 amp orb service start audit-web --command "python3 -m http.server 37218 --bind 127.0.0.1 --directory '$D/web'"
 trap 'amp orb service stop audit-web' EXIT
+bash "$A/rooms.sh" 37218 "$D/rooms" "$D/source.json"
 bash "$A/capture.sh" 37218 "$D/run" "$D/source.json"
 python3 "$A/families.py" "$V/build/ground-explorer" "$D/components"
 python3 "$A/plates.py" 37218 "$D/components" "$D/plates" > "$D/plates.log"
@@ -88,11 +92,44 @@ Subtract in floating point, average over all channels and adjacent pairs.
 Shift both x coordinates by the measured origin delta on repeat captures.
 This measures local contrast, not shape or overall fidelity.
 
+Two additional deployments on integration `5b46a04` use the following native
+DOS crops. Each origin moves down 40 px per floor. The camera in `views.json`
+includes the horizontal offset of the 480-wide viewer panel.
+
+| Deployment | Set/sector | Floors | Match crop x,y,w,h | Floor 1 origin | Viewer left edge in DOS |
+| --- | --- | --- | --- | --- | --- |
+| Atlantis Apartments | 14/05 | 1, 2 | 90,174,290,83 on 1; 180,125,110,155 on 2 | 200,-56 | 0 |
+| Cityclean Two | 19/19 | 1–4 | 258,166,240,155 | 776,-128 | 160 |
+
+Run `uv run tools/ground-audit/check_truss.py "$D/run/cityclean1.png"`.
+This deliberately flags `5b46a04`: the two gaps between posts lose all 95
+bright brace pixels. The sprite matches DOS in those gaps. Review either
+gap below 25% intersection over union in projection or final. This catches
+blank gaps and filled panels, but changes in lighting or alignment can
+also trigger review. Check the upper 02F222 and a second set separately.
+
+## Compare full and reduced rooms
+
+`rooms.sh` samples one view per set at native scale and time zero. It uses
+the middle feature in painter order in the sector with the most placements,
+or the middle record when there are no features. Single-sector sets use
+plan0. WebP panels show sprites, full and reduced. `rooms.jsonl` records
+camera centers and mean absolute premultiplied RGB differences against full
+over the union of visible pixels, before compression. `alphaDisagreement`
+counts pixels visible in just one frame. Rank for inspection, not pass rate:
+lighting changes RGB and matching alpha cannot rule out interior omissions.
+These are viewer consistency samples, not original DOS comparisons.
+
+The placement check distinguishes a shared `shaft` from its `joined` donor
+slots and validates the selected mesh, effect and rotor in both builds.
+`context` counts pad and column substitutions. They are source slot counts,
+not extra parts. Do not infer a shaft's geometry from an isolated sprite.
+
 Source checks read SMP slots independently, including the 47MAINT patch and
 derived earth caps. Layout checks use the supplied arrangements, not a second
 random mission generator. Counts distinguish source sectors from reused sectors
 in plans. The decoder checks both distributions against prepared meshes, plus
-the full atlas and painter order. Only full scenes get the WebGL sweep.
+the full atlas and painter order. Only full scenes get the isolated sprite sweep.
 The 96-pixel grid tests one placement per local sprite. Alpha ≥128 counts as
 covered; verify source area against the extracted 49×65 art before scoring.
 IoU is intersecting pixels divided by union pixels. Below 0.5 is a triage flag,

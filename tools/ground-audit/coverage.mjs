@@ -15,6 +15,59 @@ function increment(counts, key) {
     counts[key] = (counts[key] ?? 0) + 1;
 }
 
+// Reconstruct shared shaft ownership from the source footprint. The baked
+// tube is at the NW corner, which need not contain its donor sprite.
+function liftClaims(pack, slots, [w,h]) {
+    const overrides=new Map(), tubes=new Map();
+    if (pack.tube===undefined) return {overrides,tubes};
+    const tag=s=>pack.parts[slots[s]]?.[3];
+    const mesh=s=>pack.meshes[pack.parts[slots[s]]?.[1]];
+    const field=s=>mesh(s)?.field || /^15F(60|61|62|64)$/.test(tag(s));
+    const stride=w*h*4;
+    for (let pad=0;pad<slots.length;pad+=4) {
+        const landing=mesh(pad);
+        if (landing?.onPad!==undefined) {
+            if (['06F31','06F32'].includes(tag(pad+3))) {
+                if (landing.underColumn!==undefined) overrides.set(pad,landing.underColumn);
+            } else if (slots[pad+3]) overrides.set(pad+3,landing.onPad);
+            for (const edge of [pad+5,pad+w*4+2]) {
+                if (edge===pad+5 && (pad/4+1)%w===0) continue;
+                if (edge!==pad+5 && pad%stride>=stride-4*w) continue;
+                if (mesh(edge)?.onPad!==undefined) overrides.set(edge,mesh(edge).onPad);
+            }
+        }
+        if (tag(pad)!=='01G131') continue;
+        const x=pad/4%w, y=Math.floor(pad/4/w)%h;
+        assert(x+1<w && y+1<h,'lift footprint outside map');
+        let gap;
+        for (let s=pad+stride;s<slots.length && tag(s)!=='01G131';s+=stride) {
+            const cells=[s,s+4,s+4*w,s+4*w+4];
+            const caps=cells.map(i=>i+3).filter(field);
+            const walls=[];
+            for (const offset of [0,1]) for (const side of [0,2]) {
+                if (x+side<w) walls.push(s+4*(offset*w+side)+1);
+                if (y+side<h) walls.push(s+4*(side*w+offset)+2);
+            }
+            const edges=walls.filter(field);
+            if (caps.length<3 && edges.length!==8) {
+                if (gap!==undefined || cells.some(i=>slots.subarray(i,i+4).some(Boolean))) break;
+                gap=s;
+                continue;
+            }
+            const donors=[...caps,...edges];
+            for (const target of gap===undefined ? [s] : [s,gap]) {
+                assert(!tubes.has(target),'overlapping lift shafts');
+                const donor=donors.shift();
+                tubes.set(target,donor);
+                overrides.set(donor,pack.tube);
+            }
+            for (const donor of donors) overrides.set(donor,pack.joined);
+            gap=undefined;
+        }
+    }
+    return {overrides,tubes};
+}
+
 // Rebuild slots from the checked source records, without calling scene().
 function expected(pack, key, parts, counts) {
     const layout = key.startsWith('plan') ? pack.layouts[Number(key.slice(4))] : null;
@@ -52,16 +105,19 @@ function expected(pack, key, parts, counts) {
             }
         }
     }
-    const loose = new Set();
+    const {overrides,tubes}=liftClaims(pack,slots,size);
     for (let i=0; i<slots.length; i++) if (slots[i]) {
         const part = slots[i];
-        if (!complete.has(i) && pack.meshes[pack.parts[part][1]].loose!==undefined) loose.add(i);
-        increment(counts,loose.has(i) ? 'loose' : parts[part].route);
+        const loose=pack.meshes[pack.parts[part][1]].loose;
+        if (!complete.has(i) && loose!==undefined) overrides.set(i,loose);
+        const shape=overrides.get(i);
+        increment(counts,shape===undefined ? parts[part].route :
+            shape===loose ? 'loose' : pack.meshes[shape].effect ?? 'context');
     }
-    return {slots,size,loose};
+    return {slots,size,overrides,tubes};
 }
 
-function check(view, {slots,size,loose}, pack, classic) {
+function check(view, {slots,size,overrides,tubes}, pack, classic) {
     assert.deepEqual(view.size,size);
     const [w,h,d] = size;
     if (classic) {
@@ -79,10 +135,14 @@ function check(view, {slots,size,loose}, pack, classic) {
         let j = batch.offset/2;
         for (let i=0; i<batch.copies; i++) {
             const x=data[j++], y=data[j++], z=data[j++], code=data[j++];
-            const slot = ((z*h+y)*w+x)*4+(code&3);
-            assert(x<w && y<h && z<d && z===batch.z && left[slot], `unexpected or duplicate ${view.key} ${slot}`);
+            const base = ((z*h+y)*w+x)*4;
+            const slot = batch.effect==='shaft' ? tubes.get(base) : base+(code&3);
+            assert(x<w && y<h && z<d && z===batch.z && left[slot],
+                `unexpected or duplicate ${batch.effect ?? 'draw'} in ${view.key} at ${x},${y},${z}`);
+            assert.equal(slot&3,code&3);
             const [sprite,index,alpha] = pack.parts[left[slot]];
-            const mesh = pack.meshes[loose.has(slot) ? pack.meshes[index].loose : index];
+            const mesh = pack.meshes[overrides.get(slot) ?? index];
+            assert.equal(batch.effect,mesh.effect);
             assert(mesh.start===batch.start && mesh.count===batch.count, `wrong mesh ${view.key} ${slot}`);
             assert.equal(Boolean(batch.glass),Boolean(mesh.glass));
             const cutout = alpha || mesh.field === true;
@@ -95,7 +155,7 @@ function check(view, {slots,size,loose}, pack, classic) {
 
 for (const [id,row] of Object.entries(report)) {
     const pack = JSON.parse(gunzipSync(readFileSync(`${packs}/${id}.gz`)));
-    const {vertices,atlas} = prepare(pack,palette);
+    const {vertices,atlas,rotor} = prepare(pack,palette);
     const parts = row.parts = {};
     for (const [key,[sprite,index,alpha,tag]] of Object.entries(pack.parts)) {
         const mesh = pack.meshes[index];
@@ -113,6 +173,7 @@ for (const [id,row] of Object.entries(report)) {
         const bytes = gunzipSync(readFileSync(`${dir}/ground-${id.slice(0,2)}.bin`));
         const bin = decode(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length));
         assert.equal(bin.set.id,id);
+        assert.deepEqual(bin.rotor,rotor);
         assert.deepEqual(bin.vertices,vertices);
         if (!i) assert.deepEqual(bin.atlas,atlas);
         assert.deepEqual(bin.views.map(v=>v.key).sort(),[...plans,...(keys.length>1 ? keys : [])].sort());
