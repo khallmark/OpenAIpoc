@@ -122,6 +122,20 @@ on floor 2 and reject a solid blue bar on floor 3. Native DOS floor 1 origins
 are (-232,-560), (104,-32) and (440,-344) for Slums, Energen and Utopia.
 The corresponding DOS left edges are 0, 0 and 80. Exclude fog and agents.
 
+### Base defense
+
+On a private campaign copy, advance at maximum speed without assigning
+agents to ordinary alerts. A takeover is not a deployment. Wait for Base
+Attack, accept the briefing in turn-based mode and confirm the squad.
+Keep a separate tactical save: the alert sequence can change on reload.
+At the initial camera, page down to floor 1 and step up through floor 5.
+Use `match_dos.py` on each native frame with crop `10 70 240 180`.
+The `defense1` through `defense5` views match Base 1 sector 37/17 at
+origin (56,-56) on floor 1, moving down 40 pixels per floor, left edge 0.
+Re-register other starting positions. Check the bed ends on floors 1–2,
+the yellow lights on 3–4 and the roof seams on 5. Ignore occupants and
+do not score adjacent rooms against this isolated sector.
+
 ## Compare full and reduced rooms
 
 `rooms.sh` samples one view per set at native scale and time zero. It uses
