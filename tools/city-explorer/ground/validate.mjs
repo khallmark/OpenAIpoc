@@ -97,6 +97,7 @@ for (const {id, count} of sets) {
     }
     for (const [,shape,,tag] of Object.values(pack.parts)) {
         const {start,count,glass}=pack.meshes[shape];
+        if (id==='15ACPOSH' && panes.has(tag)) assert(glass && count===6,`${tag}: opaque truss wall`);
         if (tag==='01F126') {
             // Both the maskless Senate and the solid Space Port variants
             // must sample the entire diamond from above the lift pad.
@@ -153,9 +154,10 @@ for (const {id, count} of sets) {
             }
         }
     }
-    if (id==='18HYDRO') {
-        // Match the left dome to the long side at both heights.
-        for (const [corner,side] of [[163,144],[164,143]]) {
+    if (id==='15ACPOSH' || id==='18HYDRO') {
+        // Match the apartment canopy and both tiers of the greenhouse.
+        const joins=id==='15ACPOSH' ? [[31,23],[32,24]] : [[163,144],[164,143]];
+        for (const [corner,side] of joins) {
             const edge=(n,x)=>{
                 const {start,count,glass}=pack.meshes[pack.parts[768+n][1]];
                 assert(glass);

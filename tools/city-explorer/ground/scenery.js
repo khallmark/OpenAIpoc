@@ -92,15 +92,19 @@ function officeColumn(out,base) {
     }
 }
 
-// Hydro-Farm corridors bulge over two floors. Use the same profile for
-// straight panes, quarter domes and the concave joins at intersections.
-function greenhouse(out,n) {
+// Hydro-Farm corridors bulge over two floors. Luxury Apartments use
+// just the upper curves, with shorter skirts and open flared necks.
+function curvedPane(out,n) {
+    const apartment=n<=34;
+    // Straight sides, inward quarters, then outward quarters in Hydro order.
+    if (apartment) n=[143,148,149,154,155,159,157,161,164,168,166,170][n-23];
     const corner=n>=155, inner=n>=155 && n<=162;
     const upper=corner ? (n%2===1)===inner : [143,148,149,154].includes(n);
     const pair=Math.floor((n-155)/2);
     const point=(i,j)=>{
         const a=i*Math.PI/16;
-        const r=i===8 ? 0 : 22*Math.cos(a), h=20*Math.sin(a), z=upper?h:20-h;
+        const r=i===8 ? 0 : (apartment?21:22)*Math.cos(a);
+        const h=apartment ? 1+19*Math.sin(a) : 20*Math.sin(a), z=upper?h:20-h;
         if (!corner) {
             if (n<=144) return [24*j,r,z];
             if (n<=148) return [24*j,24-r,z];
@@ -116,7 +120,7 @@ function greenhouse(out,n) {
         for (let i=0;i<8;i++) {
             face(out,[point(i,j),point(i,j+1),point(i+1,j+1),point(i+1,j)],[12,12,10]);
         }
-        if (inner) {
+        if (inner && !apartment) {
             const p=[pair%2?0:24,pair<2?24:0,upper?20:0];
             face(out,[p,point(8,j),point(8,j+1),p],[12,12,10]);
         }
@@ -358,10 +362,11 @@ export function glazing(out,tag) {
     const n=Number(tag.slice(3));
     if (['18G98','18G121','18G123'].includes(tag)) {
         face(out,[[0,0,0],[24,0,0],[24,24,0],[0,24,0]],[12,12,-1]);
-    } else if (tag.startsWith('18F') && n>=143 && n<=170 && ![145,146,151,152].includes(n)) {
-        greenhouse(out,n);
-    } else if (tag==='35L21' || tag==='35R21') {
-        const orient=([x,y,z])=>tag==='35L21'?[x,y,z]:[y,x,z];
+    } else if ((tag.startsWith('15F') && n>=23 && n<=34) ||
+               (tag.startsWith('18F') && n>=143 && n<=170 && ![145,146,151,152].includes(n))) {
+        curvedPane(out,n);
+    } else if (['15L78','15L80','15R61','15R63','35L21','35R21'].includes(tag)) {
+        const orient=([x,y,z])=>tag[2]==='L'?[x,y,z]:[y,x,z];
         face(out,[[0,0,0],[0,24,0],[0,24,20],[0,0,20]].map(orient),[12,12,10]);
     } else if (tag.startsWith('35F') && n>=89 && n<=96) {
         const z=5*(n<=92?n-89:97-n), end=z+(n<=92?5:-5);
