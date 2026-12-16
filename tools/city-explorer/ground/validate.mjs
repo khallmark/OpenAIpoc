@@ -11,36 +11,6 @@ const {sets, palette} = JSON.parse(readFileSync(new URL('catalog.json', root)));
 assert.equal(sets.length, 48);
 assert.equal(palette.length, 768);
 
-// Two separated posts in one mask: the short one's reverse side must not
-// project from the tip of the long one when looking into the room.
-const posts = Buffer.alloc(24*24*20/8);
-posts[0] = 0b00000111;
-posts[3*7] = 0b11110000;
-const sample = {shapes: [posts.toString('base64')], parts: {}, sectors: {}, art: Buffer.alloc(49*65, 1).toString('base64')};
-const {vertices: faces} = prepare(sample, palette);
-const backs = [];
-for (let i = 0; i < faces.length; i += 48) {
-    if (faces[i+3] === -1) backs.push([faces[i+1], faces[i+6], faces[i+7]]);
-}
-assert.deepEqual(backs, [[0, 27, 41.5], [7, 25, 47.5]]);
-
-// Rails, panels and plain walls can share a mask. Only matching artwork
-// gets the continuous handrail, and changing the model must preserve Sprites.
-const wall = {
-    shapes: [posts.toString('base64')], sectors: {},
-    parts: {264:[0,0,false,'02L8'], 265:[1,0,false,'02L8'], 266:[2,0,false,'01L1'], 267:[3,0,false,'01L6']},
-    art: Buffer.alloc(4*49*65, 1).toString('base64'),
-};
-const {vertices: rails} = prepare(wall,palette);
-assert.deepEqual(Object.values(wall.parts).map(([sprite,shape]) => [sprite,shape]), [[0,1],[1,1],[2,2],[3,0]]);
-const rail = wall.meshes[1];
-let continuous = false;
-for (let i = rail.start*8; i < (rail.start+rail.count)*8; i+=48) {
-    const ys = Array.from({length:6}, (_,j) => rails[i+8*j+1]);
-    if (rails[i+5]===1 && rails[i+2]===10 && Math.min(...ys)===0 && Math.max(...ys)===24) continuous = true;
-}
-assert(continuous, 'missing full-length handrail');
-
 function checkShafts(map,vertices,label) {
     const spans=liftSpans(map);
     const panels=map.batches.filter(b=>b.field && b.effect!=='shaft');
@@ -72,6 +42,36 @@ function checkShafts(map,vertices,label) {
     assert.equal(spans.reduce((n,s)=>n+(s.top-s.z-1)*s.copies,0),sections,`${label} disconnected beam`);
     return spans;
 }
+
+// Two separated posts in one mask: the short one's reverse side must not
+// project from the tip of the long one when looking into the room.
+const posts = Buffer.alloc(24*24*20/8);
+posts[0] = 0b00000111;
+posts[3*7] = 0b11110000;
+const sample = {shapes: [posts.toString('base64')], parts: {}, sectors: {}, art: Buffer.alloc(49*65, 1).toString('base64')};
+const {vertices: faces} = prepare(sample, palette);
+const backs = [];
+for (let i = 0; i < faces.length; i += 48) {
+    if (faces[i+3] === -1) backs.push([faces[i+1], faces[i+6], faces[i+7]]);
+}
+assert.deepEqual(backs, [[0, 27, 41.5], [7, 25, 47.5]]);
+
+// Rails, panels and plain walls can share a mask. Only matching artwork
+// gets the continuous handrail, and changing the model must preserve Sprites.
+const wall = {
+    shapes: [posts.toString('base64')], sectors: {},
+    parts: {264:[0,0,false,'02L8'], 265:[1,0,false,'02L8'], 266:[2,0,false,'01L1'], 267:[3,0,false,'01L6']},
+    art: Buffer.alloc(4*49*65, 1).toString('base64'),
+};
+const {vertices: rails} = prepare(wall,palette);
+assert.deepEqual(Object.values(wall.parts).map(([sprite,shape]) => [sprite,shape]), [[0,1],[1,1],[2,2],[3,0]]);
+const rail = wall.meshes[1];
+let continuous = false;
+for (let i = rail.start*8; i < (rail.start+rail.count)*8; i+=48) {
+    const ys = Array.from({length:6}, (_,j) => rails[i+8*j+1]);
+    if (rails[i+5]===1 && rails[i+2]===10 && Math.min(...ys)===0 && Math.max(...ys)===24) continuous = true;
+}
+assert(continuous, 'missing full-length handrail');
 
 let sectors = 0, layouts = 0, total = 0, decals = 0, detailed = 0, parts = 0, pads = 0;
 for (const {id, count} of sets) {
