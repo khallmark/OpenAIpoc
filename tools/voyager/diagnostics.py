@@ -129,14 +129,15 @@ def diagnostic_reader():
 
     def read(h, stage):
         nonlocal saved
-        newest = max(RUN.glob('city-*.save'), key=lambda p: p.stat().st_mtime_ns, default=None)
-        if newest and newest.name != saved.get('file'):
-            try:
+        try:
+            newest = max(RUN.glob('city-*.save'), key=lambda p: p.stat().st_mtime_ns, default=None)
+            if newest and newest.name != saved.get('file'):
                 saved = checkpoint(newest)
-            except (BadZipFile, KeyError, ET.ParseError, OSError, zlib.error):
-                # The city supervisor may still be writing the zip, or it is not a save at all.
-                # Keep the prior snapshot.
-                pass
+        except (BadZipFile, KeyError, ET.ParseError, OSError, zlib.error, EOFError,
+                NotImplementedError, RuntimeError):
+            # The city supervisor may still be writing the zip, may have just replaced it, or it is
+            # not a save at all. Keep the prior snapshot.
+            pass
         record = {'checkpoint': saved, 'scope': 'diagnostics_only'}
         if stage == 'CityView':
             stats = h.gs('infiltrated')
@@ -154,6 +155,9 @@ def diagnostic_reader():
 if __name__ == '__main__':
     os.umask(0o077)
     print('private telemetry:', PRIVATE, flush=True)
+    # Both folders must exist for the check below to compare them; the run folder comes first.
+    if not RUN.is_dir():
+        raise SystemExit(f'Campaign folder {RUN} does not exist')
     if inside(PRIVATE, RUN) or inside(RUN, PRIVATE):
         raise SystemExit(f'Private telemetry {PRIVATE} must be outside the campaign folder {RUN}')
     PRIVATE.mkdir(mode=0o700, exist_ok=True)
