@@ -2,7 +2,7 @@ import {existsSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {launchBrowser, nativeFrames, rosterPage} from './pixel_driver.mjs';
 
-const [site, executable]=process.argv.slice(2);
+const [site, executable,...keys]=process.argv.slice(2);
 const chrome=process.env.CITY_CHROME_HEADLESS_SHELL;
 const read=name=>readFileSync(join(site,name));
 const width=384,height=416,bytes=width*height*4;
@@ -13,7 +13,8 @@ function capture(){
  window.characterFrame=async ([key,stance,surface,azimuth,elevation,factor,phase,mode])=>{
   pause();
   unit=catalog.find(item=>item.key===key);
-  pose.replaceChildren(new Option(stance,stance));
+  const selected=surface==='Sculpt' && hasPlate(unit)?'Plate':stance;
+  pose.replaceChildren(new Option(selected,selected));
   articulated=!['Scale2x','Neural'].includes(surface);
   paint=+(surface==='Scale2x');
   await load();
@@ -58,12 +59,14 @@ if(process.env.CHARACTER_ALL){
   if(clip)cases.push([key,'Cycle',painted?'Painted':'Neural',320,25,1,.37,0]);
  }
 }
+for(const key of keys)if(!cases.some(test=>test[0]===key))throw Error(`No cases for ${key}`);
+const selected=keys.length?cases.filter(test=>keys.includes(test[0])):cases;
 const browser=await launchBrowser(chrome,1);
 try{
- const page=await rosterPage(browser,site,capture,'nm1');
+ const page=await rosterPage(browser,site,capture,'xcom1');
  await page.addStyleTag({content:`article canvas{position:fixed!important;width:${width}px!important;height:${height}px!important}`});
- for(let i=0;i<cases.length;i+=16){
-  const group=cases.slice(i,i+16);
+ for(let i=0;i<selected.length;i+=16){
+  const group=selected.slice(i,i+16);
   const input=group.map(row=>[...row,width,height].join(' ')).join('\n');
   const result=nativeFrames(chrome,executable,['--character-frames',site],input,bytes*group.length);
   for(const [j,settings] of group.entries()){

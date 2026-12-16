@@ -20,11 +20,14 @@ See [the pixel checks](city-pixel-parity.md) for the matching reference setup.
 ## Local model images for the fixed gameplay camera
 
 City scenery is reconstructed at runtime from the player's game data. For
-vehicles and battles, run the reference's `ground/assemble.py` locally first.
-Build `OpenApoc_Explorer` with the matching city and ground shaders. For unit
-poses also configure `CHARACTER_VIEWER_JS` and pass the roster directory:
+vehicles and battles, use `tools/city-explorer` as `VIEWER_ROOT` and build
+`OpenApoc_Explorer` with its city and ground shaders. For unit poses also
+configure `CHARACTER_VIEWER_JS`, bake the [roster](city-pixel-parity.md#include-the-tactical-roster)
+and pass its directory. From the OpenApoc root:
 
 ```sh
+VIEWER_ROOT="$PWD/tools/city-explorer"
+uv run "$VIEWER_ROOT/ground/assemble.py" /path/to/cd.iso "$PWD"
 node tools/bake_tile_models.mjs build/bin/OpenApoc_Explorer "$VIEWER_ROOT" \
   build/mods/voxel/models.dat "$ROSTER"
 ```
@@ -34,12 +37,17 @@ doesn't start a second render loop. Keep `models.dat` private and rebuild it
 when the geometry, shader or source art changes. Without it the module still
 draws the city. It does not generate arbitrary camera angles in battle.
 
-The object pass matches individual static tactical pieces, complete unit image
-pack combinations in resting poses and flat flight with stock exterior equipment.
-Internal modules such as cargo and passenger space don't change the hull.
-Unmatched or mixed appearances, held items, movement animations, special
-effects and multi-cell replacements stay classic. Per-piece images do not
-reproduce scene-wide cast shadows. The mod contains no gameplay logic.
+The object pass matches static tactical pieces, complete unit image packs and
+stock vehicle exteriors. Units can stand, kneel, lie prone or walk unarmed.
+Walking follows the game's distance clock, including different cycle lengths
+by direction. A missing frame falls back to the original animation. The four
+flight models support level flight, banking, climbing and descending. Internal
+modules such as cargo and passenger space don't change the hull.
+
+Mixed armour, held items, other movement, special effects and large units
+stay classic. Per-piece images do not reproduce scene-wide cast shadows. The
+mod contains no gameplay logic. The staged Ground demo and its equipment are
+separate from the actual battle and never determine a live unit's appearance.
 
 ## Replacing the module
 

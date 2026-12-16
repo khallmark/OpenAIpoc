@@ -26,6 +26,7 @@ int roster(SDL_Window *window, const std::string &root, const std::string &key)
 	CharacterView view;
 	CityHUD hud;
 	std::vector<std::string> keys, names, poses;
+	std::vector<int> facingLengths;
 	for (auto group : {"X-COM", "Alien", "Civilian", "Faction"})
 		for (auto &item : model.catalog)
 			if (item.second.get<std::string>("group") == group)
@@ -39,13 +40,17 @@ int roster(SDL_Window *window, const std::string &root, const std::string &key)
 	bool playing = false, compare = true, drag = false, scrub = false, painted = false,
 	     sculpt = false, rig = false;
 	Uint32 last = 0;
-	auto reset = [&]
+	auto orient = [&]
 	{
-		view.zoom = 1;
 		view.yaw = model.portrait          ? model.portraitYaw
 		           : model.ids.size() == 1 ? model.ids.front() * 45
 		                                   : 45;
 		view.pitch = model.portrait ? (rig ? 6 : 0) : 30;
+	};
+	auto reset = [&]
+	{
+		view.zoom = 1;
+		orient();
 	};
 	auto load = [&](const std::string &mode)
 	{
@@ -65,8 +70,41 @@ int roster(SDL_Window *window, const std::string &root, const std::string &key)
 		painted = !study && (playing || poses[i] == "Idle") && std::ifstream(path + "-painted.bin");
 		sculpt = painted && !playing &&
 		         std::ifstream(path.substr(0, path.find_last_not_of("12") + 1) + "-plate.bin");
+		bool wasPortrait = model.portrait;
 		load(rig ? "Articulated" : sculpt ? "Sculpt" : painted ? "Painted" : "Neural");
-		reset();
+		// Only the original sprite strip can have shorter directional cycles.
+		facingLengths.assign(model.ids.size(), model.frames);
+		if (playing)
+		{
+			auto &unit = model.catalog.get_child(keys.at(selected));
+			if (auto lengths = unit.get_child_optional("clip.facingLengths"))
+			{
+				size_t column = 0;
+				for (const auto &entry : *lengths)
+				{
+					int count = entry.second.get_value<int>();
+					if (count < 1 || count > model.frames || column >= model.ids.size())
+						throw std::runtime_error("Invalid character cycle length");
+					facingLengths[column++] = count;
+				}
+			}
+		}
+		if (model.portrait)
+			orient();
+		else
+		{
+			if (wasPortrait || rig)
+			{
+				view.yaw = floor(view.yaw / 45 + .5) * 45;
+				view.pitch = 30;
+			}
+			int facing = (int(floor(view.yaw / 45 + .5)) % 8 + 8) % 8;
+			if (std::find(model.ids.begin(), model.ids.end(), facing) == model.ids.end())
+			{
+				view.yaw = model.ids.front() * 45;
+				view.pitch = 30;
+			}
+		}
 		last = SDL_GetTicks();
 	};
 	auto select = [&](int i)
@@ -78,9 +116,10 @@ int roster(SDL_Window *window, const std::string &root, const std::string &key)
 		poses.clear();
 		for (auto &p : unit.get_child("poses"))
 			poses.push_back(p.first);
-		if (unit.count("clip"))
+		if (unit.get<int>("clip.length", 0) > 0)
 			poses.push_back("Cycle");
 		auto item = std::find(poses.begin(), poses.end(), old);
+		view.zoom = 1;
 		setPose(item == poses.end() ? 0 : item - poses.begin());
 	};
 	select(selected);
@@ -122,10 +161,9 @@ int roster(SDL_Window *window, const std::string &root, const std::string &key)
 		blit(dst, pixels.data(), half, height, panel);
 		if (compare)
 		{
+			int count = facingLengths.at(model.nearest);
 			SDL_Rect source{model.nearest * model.cell,
-			                model.frames
-			                    ? int(round(view.clock * model.frames)) % model.frames * model.cell
-			                    : 0,
+			                count ? int(round(view.clock * count)) % count * model.cell : 0,
 			                model.cell, model.cell};
 			int d = round(model.cell * model.scale);
 			SDL_Rect target{half + (half - d) / 2, top + (height - d) / 2, d, d};
@@ -265,7 +303,10 @@ int roster(SDL_Window *window, const std::string &root, const std::string &key)
 				if (!model.frames)
 					setPose(poses.size() - 1);
 				else
+				{
 					playing = !playing;
+					last = SDL_GetTicks();
+				}
 			}
 			if (action == SDLK_1 && (sculpt || rig))
 			{

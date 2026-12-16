@@ -1,6 +1,6 @@
 # Check native city, flight, Ground and character pixels against WebGL
 
-Use the same trusted [JS checkout](https://github.com/khallmark/xcomapoc-3d-map)
+Use the same trusted [JS checkout](../../tools/city-explorer)
 for the reference pages and the native shaders. The public city (MPD3) uses
 quantized day and dusk colors. Compare it separately from the private
 sprite/voxel reconstruction. Neither the game nor the preview runs JavaScript.
@@ -16,7 +16,7 @@ cockpits. Use Node 24 and Chrome for Testing
 libraries intact. From the OpenApoc root:
 
 ```sh
-viewer=/absolute/path/to/xcomapoc-3d-map
+viewer="$PWD/tools/city-explorer"
 cmake -S . -B build -DENABLE_TESTS=ON -DEXTRACT_DATA=OFF \
   -DCITY_RENDERER_JS="$viewer/renderer.js"
 npm install --prefix build/pixel-check puppeteer-core@24.16.2
@@ -89,15 +89,27 @@ demo, B replays, Home resets, and the brackets change the seed. Drag the clock
 to seek. Changing layout clears the scene. These events only affect the
 preview, never the game's simulation or the mod's object replacements.
 
-For the `08d084e` Ground reference use the `ground-v2` Police Station
-`full-02.bin` (SHA-256 `f8db7874448c2856a1373f294900a78f08934df368d1c7cd37d37845576ab926`).
-The check compares removal IDs and effect counts for three seeds, then reads
-back the full 1280 × 610 canvas at seven times and after a backwards seek:
+Use the scenes baked from the same revision as the shaders. The Ground check
+compares removal IDs and effect counts, then compares raw frames at the touch
+profile's 1024 shadow resolution. Police Station exercises a wall hit, a
+two-floor lift, damage and rewinds at 768 × 432. Construction checks switching
+floors at the same time at 512 × 360 and 384 × 270. The camera stays fixed;
+the checks exclude shake, storms, the CSS backdrop and HUD.
 
 ```sh
 node tools/check_ground_fx.mjs "$viewer/ground" "$site/ground/full-02.bin" \
   build/bin/OpenApoc_Explorer "$CITY_CHROME_HEADLESS_SHELL"
+node tools/check_ground_fx.mjs "$viewer/ground" "$site/ground/full-27.bin" \
+  build/bin/OpenApoc_Explorer "$CITY_CHROME_HEADLESS_SHELL"
 ```
+
+For revisions that export `armourMesh` from `ground/effects.js`, run
+`node tools/bake_ground_armour.mjs "$viewer" "$site/ground/armour.bin"` first
+to enable the three planted suit meshes in the preview and the check. The
+Police check then adds a walls-off squad close-up. Without this local file both
+use the reduced figures. Append an existing output directory to either check
+to save top-down RGBA8 pairs. Compare these directly: PNG export unpremultiplies
+partially transparent pixels and can clip additive light.
 
 Ground and slow city views (over 80 ms per frame) use a point-sampled motion
 pass on the CPU. Releasing a drag or pausing for 55 ms requests a full GLES

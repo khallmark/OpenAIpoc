@@ -99,6 +99,7 @@ int compareGroundExplorer()
 	{
 		GroundCamera camera{yaw,        pitch,       zoom,       {x, y}, int(level),
 		                    bool(solo), bool(walls), bool(mesh), split,  time};
+		camera.lit = split < 1;
 		if (!renderer.render(map, camera, size, pixels.data()))
 			return EXIT_FAILURE;
 		std::cout.write(reinterpret_cast<const char *>(pixels.data()),

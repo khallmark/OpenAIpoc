@@ -22,12 +22,15 @@ struct GroundMesh
 	};
 	Vec3<int> size;
 	int level = 0;
+	int rotorStart = 0, rotorCount = 0;
+	std::string tileset;
 	size_t layouts = 0;
 	std::vector<std::string> titles, keys;
 	std::string label;
 	Vec2<int> atlasSize;
 	std::vector<Colour> atlas;
 	std::vector<float> vertices;
+	std::vector<std::vector<float>> suits;
 	std::vector<Batch> batches;
 	std::vector<std::array<uint16_t, 4>> instances, sprites;
 	static GroundMesh decode(const std::vector<uint8_t> &data, size_t layout);
@@ -44,6 +47,7 @@ struct GroundCamera
 	double spriteFraction;
 	double milliseconds = -1;
 	const GroundFx *effects = nullptr;
+	bool lit = false;
 };
 
 // One renderer per static layout. Floor cuts also change the shadow casters.

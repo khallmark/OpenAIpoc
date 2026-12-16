@@ -43,11 +43,13 @@ void vec(GLuint program, const char *name, const glm::vec3 &v)
 // equal 11.5-unit links to reach it, bending only the returning leg higher.
 struct Gait
 {
-	double phase, swing, step, sway, drop, reach;
+	double phase, swing, step, sway, drop, progress;
+	bool suited;
 	const std::string &key;
 	Gait(double phase, double swing, const std::string &key)
 	    : phase(phase), swing(swing), step(sin(phase) * swing), sway(cos(phase)),
-	      drop(23 * cos(step) - .32), reach(23 * sin(step)), key(key)
+	      drop(23 * cos(step) - .32), progress(2 * asin(sin(phase)) / acos(-1.)),
+	      suited(key == "xcom2" || key == "xcom3" || key == "xcom4"), key(key)
 	{
 	}
 	// The four legs use the same joints as a biped's arms and legs.
@@ -80,7 +82,7 @@ struct Gait
 		if (key == "bsk")
 			r = scuttle(name, position);
 		else if (name == "Hips")
-			position = {.58 * swing * sway, drop - 24, 0};
+			position = {suited ? 0 : .58 * swing * sway, drop - 24, 0};
 		else if (name == "Chest")
 			r = {lean, .32 * step, -.06 * swing * sway};
 		else if (name == "Head")
@@ -90,6 +92,10 @@ struct Gait
 			double side = name.front() == 'L' ? 1 : -1;
 			auto part = name.substr(sep + 1);
 			double lift = pow(std::max(0., side * sway), 2) * swing, down = drop - 7 * lift;
+			// Armoured boots travel at constant speed in stance and arc back on the lift.
+			double reach =
+			    suited ? 20 * sin(swing) * progress * (lift > 0 ? 2 - progress * progress : 1)
+			           : 23 * sin(step);
 			double bend = acos(std::min(1., hypot(reach, down) / 23)),
 			       hip = -atan2(side * reach, down) - bend;
 			if (part == "hip")
@@ -129,8 +135,8 @@ struct Character::Study : ExplorerGL
 	{
 		int first, count, bone, order;
 		Matrix local, world;
-		glm::vec3 color, specular;
-		float shine;
+		glm::vec3 color, specular, emissive{0};
+		float shine, equipment;
 		GLuint map;
 		glm::dvec3 center;
 		double depth;
@@ -283,10 +289,13 @@ struct Character::Study : ExplorerGL
 			p.bone = m.get<int>("bone");
 			p.order = m.get<int>("order");
 			p.shine = m.get<float>("shine");
+			p.equipment = m.get<float>("equipment", 0);
 			p.local = array<Matrix>(m.get_child("local"));
 			p.center = array<glm::dvec3>(m.get_child("center"));
 			p.color = array<glm::vec3>(m.get_child("color"));
 			p.specular = array<glm::vec3>(m.get_child("specular"));
+			if (auto emissive = m.get_child_optional("emissive"))
+				p.emissive = array<glm::vec3>(*emissive);
 			parts.push_back(p);
 		}
 		faces.reserve(indexCount * 3);
@@ -416,7 +425,9 @@ color=z>=1.?vec4(1.):vec4(i/255.,g*(256./255.),b*(256./255.),a);})");
 					glBindTexture(GL_TEXTURE_2D, part.map);
 				vec(p, "diffuse", part.color);
 				vec(p, "specular", part.specular);
+				vec(p, "emissive", part.emissive);
 				glUniform1f(glGetUniformLocation(p, "shininess"), part.shine);
+				glUniform1f(glGetUniformLocation(p, "equipment"), part.equipment);
 			}
 			bool lines = view.mode == 2;
 			size_t start = lines ? indexCount + 2 * part.first : part.first;

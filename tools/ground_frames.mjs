@@ -59,11 +59,13 @@ export async function groundFrames(root,route,launch){
   const page=await browser.newPage();
   const resources=new Map([['index.html','text/html'],['style.css','text/css'],['viewer.js','text/javascript'],
    ['renderer.js','text/javascript'],['decode.js','text/javascript'],['catalog.json','application/json'],[set.file,'application/octet-stream']]);
+  for(const script of ['study.js','battle.js','effects.js','arms.js'])resources.set(script,'text/javascript');
   await page.setRequestInterception(true);
   page.on('request',request=>{
    const path=new URL(request.url()).pathname.slice(1);
    if(!resources.has(path))return request.abort();
-   const body=path==='viewer.js'?`${file(path)}\nif(map)(${capture})();`:file(path);
+   const body=path==='viewer.js'?`${file(path)}\nif(map)(${capture})();`:
+    path==='study.js'?`${file('../study.js')}\nwindow.touchGPU=true;`:file(path);
    return request.respond({contentType:resources.get(path),body});
   });
   page.on('pageerror',error=>console.error(error));

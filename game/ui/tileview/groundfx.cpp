@@ -250,6 +250,7 @@ struct FxEvent
 struct GroundFx::Timeline
 {
 	double duration = 0;
+	size_t suitCount = 0;
 	std::vector<Actor> actors;
 	std::vector<FxEvent> events;
 	std::vector<Particle> particles;
@@ -570,6 +571,7 @@ struct FxStage
 sp<const GroundFx::Timeline> GroundFx::stage(const GroundMesh &map, int level, uint32_t seed)
 {
 	auto scene = mksp<Timeline>();
+	scene->suitCount = map.suits.size();
 	FxStage{map, Grid(map), Random{seed}, *scene, {}}.run(level);
 	return scene;
 }
@@ -627,7 +629,16 @@ void actorBoxes(GroundFx &fx, const Actor &actor, size_t index, double t, double
 			box(fx, center / V{1, 1, rise}, axes, b.half, b.color, b.glow);
 		}
 	};
-	place(figures[(index + 1) % std::size(figures)], feet, 0);
+	if (fx.suits.empty())
+		place(figures[(index + 1) % std::size(figures)], feet, 0);
+	else
+	{
+		auto &instances = fx.suits[index % fx.suits.size()];
+		append(instances, feet / V{1, 1, rise});
+		append(instances, x);
+		append(instances, y);
+		append(instances, {0, 0, 1});
+	}
 	place((pose ? *pose->cue : cues[0]).prop,
 	      feet + x * (3.5 - 1.6 * recoil) + y * 1.2 + V{0, 0, 14.5},
 	      atan2(dir.z * rise, std::hypot(dir.x, dir.y)));
@@ -643,9 +654,8 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 			break;
 		out.removed.push_back(id);
 	}
-	auto visible = [&](V p) {
-		return p.z <= camera.level * 20 + 6 && (!camera.solo || p.z >= (camera.level - 1) * 20 - 1);
-	};
+	auto visible = [&](V p)
+	{ return p.z < camera.level * 20 && (!camera.solo || p.z >= (camera.level - 1) * 20); };
 	std::vector<float> additive;
 	auto sprite = [&](V at, double size, V color, double alpha, Shape shape, double seed)
 	{
@@ -705,7 +715,7 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		double age = t - s.start, after = t - s.end;
 		if (age >= 0 && age < .12)
 			recoil[s.actor] = 1 - age / .12;
-		if (after >= 0 && after < .6)
+		if (after >= 0 && after < .6 && visible(s.to))
 			shake = std::max(shake, s.cue->radius / 80 * (1 - after / .6));
 		if (age < -.001 || t > s.end + .25)
 			continue;
@@ -716,7 +726,7 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 			       s.start * 31);
 		if (after > 0)
 		{
-			if (kind == Kind::laser && after < .18)
+			if (kind == Kind::laser && after < .18 && visible(s.from))
 				beam(s.from, s.to, 2.5 * (1 - after / .18), c, 1, 1);
 			continue;
 		}
@@ -799,6 +809,7 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 			box(out, at, rotation(b.spin * a), b.size, b.color, std::max(0., 1 - age * 1.2) * .5);
 	}
 	out.debrisCount = out.boxes.size() / 16;
+	out.suits.resize(scene.suitCount);
 	for (size_t i = 0; i < scene.actors.size(); i++)
 		if (visible(scene.actors[i].at))
 			actorBoxes(out, scene.actors[i], i, t, recoil[i]);
@@ -822,7 +833,7 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		append(out.tints, l.color);
 	}
 	for (auto &m : scene.marks)
-		if (t >= m.start)
+		if (t >= m.start && visible(m.at))
 		{
 			append(out.scorch, m.at);
 			out.scorch.push_back(m.radius);

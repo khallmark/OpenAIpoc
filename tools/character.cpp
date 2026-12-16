@@ -7,6 +7,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 #include <png.h>
+#include <tuple>
 #include <webp/decode.h>
 
 namespace OpenApoc
@@ -346,6 +347,7 @@ int characterFrames(const std::string &root)
 {
 	Character model(root);
 	std::string key, pose, surface;
+	std::tuple<std::string, std::string, std::string> loaded;
 	CharacterView view;
 	Vec2<int> size;
 	while (std::cin >> key >> pose >> surface >> view.yaw >> view.pitch >> view.zoom >>
@@ -354,7 +356,11 @@ int characterFrames(const std::string &root)
 		if (size.x < 1 || size.y < 1 || size.x > 4096 || size.y > 4096 || view.clock < 0 ||
 		    view.clock > 1)
 			return 1;
-		model.load(key, pose, surface);
+		if (loaded != std::tie(key, pose, surface))
+		{
+			model.load(key, pose, surface);
+			loaded = std::tie(key, pose, surface);
+		}
 		std::vector<Colour> pixels(size.x * size.y);
 		model.render(view, size, pixels.data());
 		std::cout.write(reinterpret_cast<char *>(pixels.data()), pixels.size() * 4);
