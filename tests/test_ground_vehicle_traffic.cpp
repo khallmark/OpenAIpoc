@@ -386,7 +386,8 @@ bool test_ambient_traffic_replenishes_without_parked_fleet()
 				if (v->isDead())
 				{
 					completedRetiredTrips++;
-					TEST_CHECK(v->missions.empty(), "a civilian vehicle retired with pending orders");
+					TEST_CHECK(v->missions.empty(),
+					           "a civilian vehicle retired with pending orders");
 				}
 				else
 				{
@@ -896,7 +897,8 @@ bool test_ambient_traffic_marker_roundtrips()
 	TEST_REQUIRE(restored.loadGame(path.string()), "could not reload the civilian marker fixture");
 	auto savedPolice = restored.organisations.at("ORG_MEGAPOL");
 	StateRef<VehicleType> hovercar{&restored, "VEHICLETYPE_POLICE_HOVERCAR"};
-	TEST_CHECK(savedPolice->policeStock.at(hovercar) == 0 && savedPolice->pendingPolice.at(hovercar) == 2,
+	TEST_CHECK(savedPolice->policeStock.at(hovercar) == 0 &&
+	               savedPolice->pendingPolice.at(hovercar) == 2,
 	           "saving lost pending police requests or depleted stock");
 	TEST_REQUIRE(restored.vehicles.count("VEHICLE_TRANSIENT_TEST") &&
 	                 restored.vehicles.count("VEHICLE_PERMANENT_TEST"),
