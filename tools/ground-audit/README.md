@@ -39,7 +39,9 @@ Use the same Chrome version and GPU for both captures.
 uv run "$A/source.py" "$ISO" "$V/build/ground-explorer" > "$D/source.json"
 node "$A/coverage.mjs" "$V" "$D/source.json" "$D/web/full" "$REDUCED" > "$D/coverage.json"
 cp "$V/ground/renderer.js" "$V/ground/decode.js" "$A/probes.js" "$D/web/"
-if test -f "$V/ground/effects.js"; then cp "$V/ground/effects.js" "$D/web/"; fi
+for module in effects arms battle; do
+    if test -f "$V/ground/$module.js"; then cp "$V/ground/$module.js" "$D/web/"; fi
+done
 mkdir "$D/web/reduced"
 cp "$REDUCED"/ground-*.bin "$D/web/reduced/"
 amp orb service start audit-web --command "python3 -m http.server 37218 --bind 127.0.0.1 --directory '$D/web'"
@@ -120,16 +122,15 @@ counts pixels visible in just one frame. Rank for inspection, not pass rate:
 lighting changes RGB and matching alpha cannot rule out interior omissions.
 These are viewer consistency samples, not original DOS comparisons.
 
-The placement check distinguishes a shared `shaft` from its `joined` donor
-slots and validates the selected mesh, effect and rotor in both builds.
-`context` counts pad and column substitutions. They are source slot counts,
-not extra parts. Do not infer a shaft's geometry from an isolated sprite.
+Use the checker from integration with the shared lift support in `141028e8`
+for cylinder builds. Do not infer a shaft's geometry from an isolated sprite.
+The room comparison uses both builds. The isolated sprite sweep below uses full.
 
 Source checks read SMP slots independently, including the 47MAINT patch and
 derived earth caps. Layout checks use the supplied arrangements, not a second
 random mission generator. Counts distinguish source sectors from reused sectors
 in plans. The decoder checks both distributions against prepared meshes, plus
-the full atlas and painter order. Only full scenes get the isolated sprite sweep.
+the full atlas and painter order. Only full scenes get the WebGL sweep.
 The 96-pixel grid tests one placement per local sprite. Alpha ≥128 counts as
 covered; verify source area against the extracted 49×65 art before scoring.
 IoU is intersecting pixels divided by union pixels. Below 0.5 is a triage flag,
