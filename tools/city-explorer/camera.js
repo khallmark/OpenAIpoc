@@ -209,6 +209,7 @@ function setMode(i){
   if(turn)$('pan').click();
  }else if(freeAngle&&!flying){[angle,tilt]=freeAngle;freeAngle=null}
  document.body.classList.toggle('locked',locked);
+ document.body.classList.toggle('comparing',compare);
  for(const id of ['orbit','reset','left','right'])$(id).disabled=locked;
  picture.hidden=!locked;divider.hidden=!compare;
  if(compare)slide(split);else picture.style.clipPath='';
@@ -240,8 +241,45 @@ document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&$('loading').hidden&&!gl.isContextLost())flying?refreshFlight():update();
 });
 for(const option of [...$('go').options])if(option.value&&option.value!=='center'&&!views[option.value])option.remove();
+function isLandmark(key){return key&&[...$('go').options].some(o=>o.value===key)}
+window.addEventListener('hashchange',()=>{
+ const key=location.hash.slice(1);
+ if(!flying && !battleOn && isLandmark(key))jump(key);
+});
 const initial=location.hash.slice(1);
-jump(initial&&[...$('go').options].some(o=>o.value===initial)?initial:'center');$('loading').hidden=true;
+jump(isLandmark(initial)?initial:'center');$('loading').hidden=true;
+
+// The city reload and the return link from Ground use the same camera. Save
+// the unlocked angle too: Compare will lock it again until the user leaves it.
+function saveView(target){
+ const params=target.searchParams;
+ params.set('map',number);
+ params.set('view',[X,Y,Z,...(freeAngle??[angle,tilt]),s].join(','));
+ const mode=modes[requestedMode]??modes.find(b=>b.getAttribute('aria-pressed')==='true');
+ params.set('mode',mode.id);
+ params.set('split',split);
+ params.set('hour',$('amount').value);
+ params.set('pass',lightingPass);
+ for(const id of ['fixed','weather','storm','lighting','dusk'])params.set(id,$(id).getAttribute('aria-pressed')==='true'?'1':'0');
+ if(fit)params.set('fit','1');else params.delete('fit');
+}
+city.addEventListener('webglcontextlost',()=>{
+ if(flying||battleOn||+district.value!==number)return;
+ // Replace only this history entry. A new city or landmark must take precedence.
+ const target=new URL(location.href);
+ target.hash='';target.searchParams.delete('battle');
+ saveView(target);
+ history.replaceState(null,'',target);
+});
+const params=url.searchParams,saved=params.get('view')?.split(',').map(Number);
+const resume=!initial && saved?.length===6 && saved.every(Number.isFinite) && saved[5]>0 && saved[5]<=18;
+if(resume){
+ [X,Y,Z,angle,tilt,s]=saved;fit=params.get('fit')==='1';
+ if(params.has('split')&&Number.isFinite(+params.get('split')))split=clamp(+params.get('split'),8,92);
+ if(params.get('lighting')==='0')lighting.click();
+ if(params.get('dusk')==='1')$('dusk').click();
+ update();
+}
 if (!$('ground').hidden) {
  // Landmark keys follow the Novice cameras, not lot indices on other maps.
  // Match the building function at each camera. Transit and park closeups
@@ -249,10 +287,6 @@ if (!$('ground').hidden) {
  const terrain={1:1,2:number===4?6:7,3:28,4:28,9:2,18:14,20:3,25:15,30:12,35:11,
   37:10,38:6,44:8,50:number===1?19:4,52:33,53:number===4?19:27,57:32,
   62:[25,22,25,25,26][number-1],park:11,terminal:8,tubes:35,transfer:35,lift:35};
- const saved=url.searchParams.get('view')?.split(',').map(Number);
- if (!initial && saved?.length===6 && saved.every(Number.isFinite) && saved[5]>0 && saved[5]<=18) {
-  [X,Y,Z,angle,tilt,s]=saved;update();
- }
  $('ground').onclick=()=>{
   let set=2,best=96;
   for(const [key,[x,y]] of Object.entries(views)){
@@ -260,9 +294,7 @@ if (!$('ground').hidden) {
    if(!fit && terrain[key] && distance<best){best=distance;set=terrain[key]}
   }
   const target=new URL('ground/',location.href);
-  target.searchParams.set('map',number);
-  if(!picture.hidden)target.searchParams.set('mode',divider.hidden?'sprites':'compare');
-  target.searchParams.set('view',[X,Y,Z,angle,tilt,s].map(n=>+n.toFixed(5)).join(','));
+  saveView(target);
   target.hash=String(set).padStart(2,'0');
   location.assign(target);
  };
@@ -276,7 +308,7 @@ const repaintWeather=window.study(true,(hour,pass,rain)=>{
  sunHour=hour;
  if(scrubbing && !flying){update();return}
  if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw()})}
-},stormFrame);
+},stormFrame,resume?params:null);
 if(url.searchParams.has('bench'))window.renderStudy=h=>{if(h!==undefined)sunHour=h;draw()};
 const requested=url.searchParams.get('mode');
 // ?battle=seed&t=seconds&cam=wide|close|crash|free opens a reproducible frame.
@@ -285,4 +317,4 @@ if(initial==='battle'||fight!==null){
  const at=url.searchParams.get('t');
  openBattle(Math.max(1,parseInt(fight)||1),+at||0,url.searchParams.get('cam')||'wide',at===null);
 }else if(initial==='fly')$('fly').click();
-else if(requested==='sprites'||requested==='compare')$(requested)?.click();
+else if(requested)modes.find(b=>b.id===requested)?.click();

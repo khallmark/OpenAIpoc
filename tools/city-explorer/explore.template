@@ -53,6 +53,26 @@
         #mode svg{display:none}
       }
       @media(max-height:600px) and (max-width:540px){footer aside{display:none}#nav{margin-left:auto}}
+      /* Keep a clear lane for the comparison handle, including over the minimap. */
+      @media(max-height:800px){
+        .comparing #nav :is(button:disabled,i){display:none}
+      }
+      @media(max-height:580px){
+        .comparing footer aside{width:106px}
+      }
+      @media(max-height:440px){
+        .comparing header{top:5px;gap:4px}
+        .comparing header section{flex-wrap:nowrap;width:auto}
+        .comparing #styles{order:0;width:auto}
+        .comparing #styles button,.comparing #lighting,.comparing #dusk{padding:0 7px}
+        .comparing footer aside{display:none}
+        .comparing #nav{margin-left:auto;flex-direction:row}
+        .comparing footer:has(#map){bottom:58px}
+        .comparing #study{bottom:4px}
+        .comparing :is(header,footer) .bar{padding-block:2px}
+        #divider span{bottom:50%;transform:translateY(50%);left:48px;padding:4px 6px}
+        #divider span:first-child{left:auto;right:48px}
+      }
       #fly svg{margin:0}.airborne :is(header,footer,#hint){display:none}
       #cockpit{position:fixed;inset:0;touch-action:none;cursor:grab;background:linear-gradient(#08142350,transparent 18%,transparent 75%,#06132666)}
       #cockpit:active{cursor:grabbing}#cockpit svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -158,10 +178,10 @@
             title="Estimate intermediate pixels along sprite edges. Press F to compare with Filled."
           >
             Upscaled</button
-          ><button aria-pressed="false" title="Reconstructed surfaces with original sampling (F)">
+          ><button id="filled" aria-pressed="false" title="Reconstructed surfaces with original sampling (F)">
             Filled</button
-          ><button class="source" aria-pressed="false" title="Previous projection. Gray shows gaps.">Projection</button
-          ><button class="source" aria-pressed="false" title="Original occupancy without color">Voxels</button
+          ><button class="source" id="projection" aria-pressed="false" title="Previous projection. Gray shows gaps.">Projection</button
+          ><button class="source" id="voxels" aria-pressed="false" title="Original occupancy without color">Voxels</button
           ><button id="mesh" aria-pressed="false" title="Reconstructed geometry without textures">Mesh</button
           ><button id="sprites" aria-pressed="false" title="Original city sprites at the classic angle">Sprites</button
           ><button id="compare" aria-pressed="false" title="Slide between sprites and upscaled 3D">Compare</button>
@@ -313,15 +333,18 @@
        /*battle*/
        /*camera*/
       }
-      window.recoverViewer(city,$('loading'));
       const district=$('district'),url=new URL(location.href),choice=url.searchParams.get('map');
       district.value=/^[1-5]$/.test(choice)?choice:'1';
+      const selected=district.value;
+      window.recoverViewer(city,$('loading'),()=>{
+        if(district.value===selected)location.reload();
+      });
       const label=district.selectedOptions[0].textContent;
       $('loading').textContent=`Building Mega-Primus · ${label}…`;
       document.title=`Mega-Primus · ${label}`;
       // A navigation releases the old map's WebGL buffers before allocating the next city.
       district.onchange=()=>{url.searchParams.set('map',district.value);url.searchParams.delete('view');url.hash='';location.assign(url)};
-      start(+district.value).catch(e=>{
+      start(+selected).catch(e=>{
         if(gl?.isContextLost())return;
         $('loading').hidden=false;$('loading').textContent=e.message;console.error(e);
       });
