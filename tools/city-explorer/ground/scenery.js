@@ -498,9 +498,10 @@ const benchFrame = [
 
 function officeBench(out, n) {
     const [kind,end,outer]=officeBenches[n];
-    // 11+12 are drawn 4.5 pixels high, so they stand 4.5 units back along
-    // both axes and their outer frame and seat front reach the next cells.
-    const transform=kind==='A' ? ([d,a,z])=>[19.5-d,a-4.5,z] : kind==='B' ? ([d,a,z])=>[d,a,z] : ([d,a,z])=>[a,d,z];
+    // 11+12 are drawn 4.5 pixels high. Standing them on the 2-voxel floor
+    // and 4 units further forward keeps that outline, with only the seat
+    // front and outer frame 0.5 into the next cells.
+    const transform=kind==='A' ? ([d,a,z])=>[23.5-d,a-.5,z+2] : kind==='B' ? ([d,a,z])=>[d,a,z] : ([d,a,z])=>[a,d,z];
     const frame=end>0 ? [outer-1.5,outer] : [outer,outer+1.5];
     const span=end>0 ? [0,frame[0]+1] : [frame[1]-1,24];
     // The frame overlaps the dithered ground shadow in the source art.

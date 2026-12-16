@@ -200,8 +200,8 @@ for (const {id, count} of sets) {
         }
     }
     // Each two-cell Office bench must meet its other half with the same
-    // seat and backrest section. 11+12 stand 4.5 units back to match art.
-    if (id==='06OFFICE') for (const [a,b,axis,at] of [[11,12,1,19.5],[13,14,1,24],[15,16,0,24]]) {
+    // seat and backrest section. 11+12 stand 0.5 units back to match art.
+    if (id==='06OFFICE') for (const [a,b,axis,at] of [[11,12,1,23.5],[13,14,1,24],[15,16,0,24]]) {
         const edge=(n,at)=>{
             const {start,count}=pack.meshes[pack.parts[768+n][1]];
             const points=new Set();
@@ -238,7 +238,7 @@ for (const {id, count} of sets) {
                 if (z!==20) assert(Math.min(x,y)<=-4.5);
                 assert(Math.max(x,y)>=0 && Math.max(x,y)<=24);
             } else {
-                const low=backBench.has(start) ? -4.5 : 0;
+                const low=backBench.has(start) ? -.5 : 0;
                 assert(x>=low && x<=24 && y>=low && y<=24 && z>=0 && z<=20, `${id} outside tile: ${x},${y},${z}`);
             }
             if (u<0) {
