@@ -96,6 +96,12 @@ build-signed/
 [Tt]emp/
 
 save.zip
+# Voyager campaign output when VOYAGER_RUN is unset: saves, logs and private telemetry
+/tools/voyager/*.save
+/tools/voyager/*.jsonl
+/tools/voyager/*.png
+/tools/voyager/strategy/
+/tools/private-*/
 openapoc_log.txt
 version.h
 saves/
