@@ -52,7 +52,8 @@ class Coach:
         self.pending = []          # alerts not yet judged: (building id, tick, craft away then)
         self.alert = None          # (building id, tick, aliens, craft already away) once judged
         self.away = set()          # craft away from base at the last city sample
-        self.fought = set()        # infested buildings the player has fought over
+        self.fought = {}           # building id -> tick of the latest fight there
+        self.last_private = None   # tick of the latest privileged sample
         self.relation = None
         self.fit = self.home = 0
         self.checkpoint = None
@@ -74,7 +75,7 @@ class Coach:
             if self.alert and tick - self.alert[1] < 2 * HOUR:
                 b, t, aliens, before = self.alert
                 sent = [n for name, n in away.items() if name not in before]
-                if sent and max(sent) > max(SMALL_SQUAD, 2 * aliens):
+                if not self.pending and aliens and sent and max(sent) > max(SMALL_SQUAD, 2 * aliens):
                     self.add('oversized_squad', tick, f'{b}@{t}',
                              f'{max(sent)} soldiers flew to {b}, which held {aliens} aliens.',
                              {'aboard': max(sent), 'aliens': aliens},
@@ -88,11 +89,16 @@ class Coach:
                 # The engine alerts only while aliens are inside (Building::detect), and the
                 # privileged sample before the alert may predate the drop. Judge it at the next one.
                 self.pending.append((b, tick, set(self.away)))
-        elif stage == 'BattleView' and self.alert and tick - self.alert[1] < 2 * HOUR:
-            self.fought.add(self.alert[0])
+        elif stage == 'BattleView':
+            # The fight is over the newest alert, judged or not.
+            latest = self.pending[-1] if self.pending else self.alert
+            if latest and tick - latest[1] < 2 * HOUR:
+                self.fought[latest[0]] = tick
 
     def judge(self, tick):
-        for b, t, before in self.pending:
+        due = [p for p in self.pending if p[1] <= tick]
+        self.pending = [p for p in self.pending if p[1] > tick]
+        for b, t, before in due:
             aliens = self.crew.get(b)
             if aliens is None and self.complete:
                 self.add('alert_unmatched', tick, f'{b}@{t}',
@@ -102,8 +108,7 @@ class Coach:
             elif aliens:
                 self.add('real_alert', t, f'{b}@{t}', f'Alert for {b}: {aliens} aliens inside.',
                          {'aliens': aliens})
-                self.alert = (b, t, aliens, before)
-        self.pending = []
+            self.alert = (b, t, aliens, before)
 
     def private(self, row):
         tick = int(row['ticks'])
@@ -143,16 +148,18 @@ class Coach:
         if complete:
             for b in self.infested.keys() - now.keys():
                 del self.infested[b]
-                self.fought.discard(b)
         self.crew, self.complete, self.sampled = now, complete, True
-        if tick >= max((t for _, t, _ in self.pending), default=tick):
-            self.judge(tick)
+        self.last_private = tick
+        self.judge(tick)
         for b, since in sorted(self.infested.items()):
-            if tick - since >= LINGER_HOURS * HOUR and b not in self.fought:
+            # A fight counts from two hours before the infestation was first seen: the battle
+            # may come before the sample that shows the building infested.
+            fought = self.fought.get(b, -1) >= since - 2 * HOUR
+            if b in now and tick - since >= LINGER_HOURS * HOUR and not fought:
                 self.add('lingering', tick, f'{b}@{since}',
-                         f'{b} has held {now.get(b, "some")} aliens for {(tick - since) // HOUR} '
+                         f'{b} has held {now[b]} aliens for {(tick - since) // HOUR} '
                          f'hours with no fight; {self.home} soldiers at base, {self.fit} fit.',
-                         {'aliens': now.get(b), 'since': since},
+                         {'aliens': now[b], 'since': since},
                          'The drop and its alert were visible when it began.',
                          'Send a small squad to the building a drop was seen over; idle soldiers '
                          'guarding the base do not stop the spread.')
@@ -173,10 +180,13 @@ class Coach:
         for f in self.findings:
             counts[f['rule']] = counts.get(f['rule'], 0) + 1
         lines = ['# Coach report', '', f'Findings by rule: {json.dumps(counts, sort_keys=True)}', '',
+                 f'Alerts awaiting a privileged sample: {len(self.pending)}; latest sample at tick '
+                 f'{self.last_private}', '',
                  '## Craft types present when infestations began', '']
         lines += [f'- {k}: {v}' for k, v in sorted(self.drops.items(), key=lambda x: -x[1])] or ['- none yet']
         lines += ['', '## Infested now', '']
-        lines += [f'- {b}: {self.crew.get(b)} aliens since tick {t}' for b, t in self.infested.items()] \
+        lines += [f'- {b}: {self.crew[b]} aliens since tick {t}' for b, t in self.infested.items()
+                  if b in self.crew] \
             or ['- none']
         lines += ['', '## Latest findings', '']
         lines += [f"- day {f['day']} {f['hour']:02d}h {f['rule']}: {f['text']}"

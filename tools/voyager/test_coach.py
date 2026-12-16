@@ -118,6 +118,42 @@ class Rules(unittest.TestCase):
             c.public(city(NOON + 5, transport={**patrol, 'V1': {'aboard': aboard, 'at': None, 'home': False}}))
             self.assertEqual([r for r in rules(c) if r == 'oversized_squad'], expected, aboard)
 
+    def test_battle_and_squad_follow_the_newest_alert(self):
+        # A real alert on A, then one on C outside the 12 listed: the battle and squad are C's.
+        crew = {f'BUILDING_B{i:02d}': 1 for i in range(11)}
+        c = coach.Coach()
+        c.private(truth(NOON, {}))
+        c.private(truth(NOON + 1, {**crew, 'BUILDING_A': 1}))
+        c.public(alert(NOON + 2, 'A'))
+        c.private(truth(NOON + 3, {**crew, 'BUILDING_A': 1}, listed=13))
+        c.public(alert(NOON + 4, 'C'))
+        c.public(city(NOON + 5, transport={'V1': {'aboard': 6, 'at': None, 'home': False}}))
+        c.public({'observed': NOON + 6, 'ticks': str(NOON + 6), 'stage': 'BattleView'})
+        c.private(truth(NOON + 6 * HOUR + 1, {**crew, 'BUILDING_A': 1}, listed=13))
+        self.assertNotIn('oversized_squad', rules(c))
+        self.assertIn('BUILDING_A', [f['text'].split()[0] for f in c.findings if f['rule'] == 'lingering'])
+
+    def test_no_lingering_after_a_building_leaves_a_truncated_list(self):
+        crew = {f'BUILDING_B{i:02d}': 1 for i in range(12)}
+        c = coach.Coach()
+        c.private(truth(NOON, {}))
+        c.private(truth(NOON + 1, crew, listed=14))
+        rest = {k: v for k, v in crew.items() if k != 'BUILDING_B00'}
+        c.private(truth(NOON + 6 * HOUR + 1, {**rest, 'BUILDING_B12': 1}, listed=13))
+        texts = [f['text'] for f in c.findings if f['rule'] == 'lingering']
+        self.assertEqual(len(texts), 11)
+        self.assertFalse(any('B00' in x for x in texts))
+
+    def test_each_alert_judged_at_its_own_sample(self):
+        c = coach.Coach()
+        c.private(truth(NOON, {}))
+        c.public(alert(NOON + 5, 'A'))
+        c.public(alert(NOON + 50, 'B'))
+        c.private(truth(NOON + 40, {'BUILDING_A': 1}))
+        c.private(truth(NOON + 60, {'BUILDING_B': 2}))
+        self.assertEqual([r for r in rules(c) if 'alert' in r], ['real_alert', 'real_alert'])
+        self.assertEqual(c.pending, [])
+
     def test_relation_marks_reported_per_crossing(self):
         # 30 -> -1 crosses 25 and 0; recovering to 5 and falling to -2 crosses 0 again;
         # reaching a mark exactly is not below it.
