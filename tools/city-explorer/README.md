@@ -1,26 +1,24 @@
 # Mega-Primus 3D prototype
 
 Use the browser to explore all five starting cities, from Novice to Superhuman.
-Use **V** in OpenApoc to explore the current city's scenery with the native
-renderer. Both read the player's game data. Neither changes the simulation.
+The viewer reads your local game data and runs independently of OpenApoc.
 
-## Build both views
+## Build the offline viewer
 
-Follow the [local build guide](../../docs/local-development.md) with the
-original `cd.iso` at `data/cd.iso` or set `-DCD_PATH=/absolute/path/to/cd.iso`
-when configuring CMake. Leave `BUILD_EXTRACTOR` on. The optional target also
-needs [uv](https://docs.astral.sh/uv/) and Node.js 20 or later. The first run
-of uv downloads NumPy and pycdlib.
+Install [uv](https://docs.astral.sh/uv/) and Node.js 20 or later. From the
+repository root, pass the path to your original CD image. On the first run,
+uv downloads NumPy and pycdlib.
 
 ```sh
-cmake --build build --target city-prototype
+uv run tools/city-explorer/assemble.py data/cd.iso
+node tools/city-explorer/validate.mjs
 ```
 
-This builds OpenApoc, runs the data extraction target and generates and checks
-`build/city-explorer/index.html`. Open that file directly in a browser with
-WebGL 2 and `DecompressionStream`. **Keep the generated file private.** It
-embeds the map, sprites, masks and palettes. Normal game builds need neither
-the page nor the web tools.
+Open `build/city-explorer/index.html` directly in a browser with WebGL 2 and
+`DecompressionStream`. **Keep the generated file private.** It embeds the
+maps, sprites, masks and palettes. Only validate locally built pages. The
+checker runs the page's model code in Node without WebGL. It checks geometry,
+picking, transit, vegetation and paint. Check shaders and controls in the browser.
 
 ## Fly through the browser city
 
@@ -81,17 +79,11 @@ exposed voxel faces with hand-authored shape rules for recurring structures,
 using sprite pixels, rotated neighbours and symmetry for unseen sides. Those
 sides are estimates. No finished city mesh is stored in the repository.
 
-The [native controls](../../README_HOTKEYS.md#3d-city-explorer) operate on
-a paused snapshot. Both renderers build detailed modules, filter the paint and
-light the scene. With `ENABLE_TESTS=ON`, `city-prototype` also runs the
-[native comparison](../../docs/solutions/2026-12-15-city-explorer-parity.md)
-for all five starting layouts. The native landmark presets target Novice.
-
 ## Build a shareable viewer
 
-The [standalone mirror](https://github.com/khallmark/xcomapoc-3d-map) builds
-its Pages site from five precomputed scenes. To preview the same export locally
-after assembling the private page, use a fresh site directory:
+The [standalone demo](https://github.com/khallmark/xcomapoc-3d-map) has its
+own Pages build. To preview the city-only export locally after assembling the
+private page, use a fresh site directory:
 
 ```sh
 node tools/city-explorer/bake.mjs build/city-explorer/index.html build/scenes
@@ -103,16 +95,3 @@ time. Exterior geometry, placements and reduced day and dusk colors are public
 and can be copied. The offline page, raw sprites, collision masks and building
 records stay local. Projection and Voxels require those inputs and are omitted
 from the public controls. Never upload the offline HTML or serve `build` itself.
-
-## Iterate on the browser view
-
-From the repository root, rebuild just the page and run its geometry, picking,
-transit, vegetation and paint checks with:
-
-```sh
-uv run tools/city-explorer/assemble.py data/cd.iso
-node tools/city-explorer/validate.mjs
-```
-
-Only validate locally built pages. The checker runs the page's model code in
-Node, without WebGL. Check the shaders and controls in the browser separately.

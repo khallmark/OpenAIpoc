@@ -10,23 +10,6 @@ archives" ON)
 
 if(BUILD_EXTRACTOR)
 		add_subdirectory(extractors)
-
-		# Opt-in only: the offline page embeds the player's CD data.
-		set(CITY_EXPLORER_HTML "${CMAKE_BINARY_DIR}/city-explorer/index.html")
-		add_custom_target(city-prototype
-			COMMAND uv run "${CMAKE_CURRENT_SOURCE_DIR}/city-explorer/assemble.py"
-				"${CD_PATH}" --output "${CITY_EXPLORER_HTML}"
-			COMMAND node "${CMAKE_CURRENT_SOURCE_DIR}/city-explorer/validate.mjs" "${CITY_EXPLORER_HTML}"
-			BYPRODUCTS "${CITY_EXPLORER_HTML}"
-			WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
-			VERBATIM)
-		add_dependencies(city-prototype OpenApoc extract-data)
-		if(ENABLE_TESTS)
-			add_custom_command(TARGET city-prototype POST_BUILD
-				COMMAND node "${CMAKE_CURRENT_SOURCE_DIR}/check_city_explorer.mjs"
-					"${CITY_EXPLORER_HTML}" "$<TARGET_FILE:test_city_explorer>"
-				VERBATIM)
-		endif()
 endif()
 
 if(BUILD_EDITOR)
