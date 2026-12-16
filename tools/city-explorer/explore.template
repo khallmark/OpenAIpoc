@@ -38,11 +38,22 @@
       @media(max-width:420px){#roster{padding:0 6px;font-size:12px}#roster svg{display:none}}
       #battle{display:flex;gap:6px;align-items:center;color:#ff9f8a}#battle svg{margin:0;fill:currentColor;stroke:none}#battle[aria-pressed=true]{color:#2a0d08;background:#ff9f8a}
       #battlePanel[hidden]{display:none}
-      #battlePanel{position:fixed;left:50%;transform:translateX(-50%);flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 20px);gap:4px}
-      #battlePanel input{width:clamp(110px,26vw,320px);accent-color:#ff9f8a;touch-action:manipulation}
-      #battlePanel select{width:auto;min-height:36px}#battleTime{font:12px ui-monospace,monospace;min-width:19ch;color:#ffd3c8;padding:0 4px}#battleSeed{font-size:11px;color:#8aa0b2;padding:0 4px}
+      #battlePanel{position:fixed;left:50%;transform:translateX(-50%);width:1080px;max-width:calc(100% - 20px);gap:4px;white-space:nowrap}
+      #battlePanel input{flex:1;min-width:0;margin:0;height:28px;accent-color:#ff9f8a;touch-action:manipulation}
+      #battlePanel select{width:auto;min-height:36px}#battlePlay{min-width:76px}
+      #battleTime{font:12px ui-monospace,monospace;min-width:30ch;color:#ffd3c8;padding:0 4px}#battleSeed{font-size:11px;color:#8aa0b2;padding:0 4px}
       .fighting #hint{display:none}
-      @media(max-width:600px){#battlePanel button{padding:0 8px}#battleSeed{display:none}#battleTime{min-width:0;flex-basis:100%;text-align:center}}
+      @media(max-width:900px){
+        #battlePanel{display:grid;grid-template-columns:repeat(3,1fr) auto 1fr auto;width:540px}
+        #battlePanel button{padding:0 8px}#battlePlay{min-width:0}#battleSeed{display:none}
+        #battlePanel input{grid-area:2/1/3/4;width:100%}
+        #battleTime{grid-area:2/4/3/-1;text-align:center}
+      }
+      @media(max-width:479px){
+        #battlePanel{grid-template-columns:repeat(3,1fr) auto}
+        #battleExit{grid-area:1/4}#battlePanel input{grid-column:1/-1}
+        #battleTime{grid-area:3/1/4/-1}#battleCam{grid-column:1/3}#before{grid-column:3/-1}
+      }
       @media(max-height:600px){
         .fighting footer{display:none}
         #nav #mode{flex-direction:row}
