@@ -166,7 +166,7 @@ export function prepare(pack, palette) {
     for (const sector of Object.values(pack.sectors)) {
         sector.records = new Uint32Array(bytes(sector.records).buffer);
     }
-    return {vertices: new Float32Array(vertices), atlas: paint(art, palette, cars.images, pack.palette), rotor};
+    return {set: pack.set, vertices: new Float32Array(vertices), atlas: paint(art, palette, cars.images, pack.palette), rotor};
 }
 
 export function choices(pack) {
