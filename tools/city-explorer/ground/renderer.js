@@ -703,7 +703,7 @@ void main() {
             // Screen-space reflection: march the mirrored view ray through
             // the cached depth. Misses fall back to the sky colour.
             vec3 ray=reflect(-eye,n);
-            vec3 hit=skyColor+flashColor*flash.w*.6;
+            vec3 hit=skyColor+flashColor*flash.w*sky*.6;
             float stride=5.;
             for (int i=0;i<24;i++) {
                 if (i>=steps) break;
@@ -754,6 +754,7 @@ uniform float time, cut, top;
 uniform vec4 area;
 uniform vec2 pixel, wind;
 out vec2 q;
+out vec3 roofProbe;
 flat out float fade;
 flat out int splash;
 float h1(float n) { return fract(sin(n*12.9898+4.1)*43758.5453); }
@@ -774,12 +775,16 @@ void main() {
         vec3 tip=vec3(xy-wind*(z-ground),z), tail=tip+vec3(wind,1.)*10.;
         vec4 a=toClip(tip), b=toClip(tail);
         vec2 line=(b.xy-a.xy)/pixel;
-        gl_Position=mix(a,b,q.y*.5+.5);
+        float along=q.y*.5+.5;
+        roofProbe=skySpace(vec3(mix(tip.xy,tail.xy,along),cut));
+        gl_Position=mix(a,b,along);
         gl_Position.xy+=pixel*vec2(-line.y,line.x)/max(.01,length(line))*q.x*.9;
         fade=.32+.3*h1(id+.5);
     } else {
         float s=(t-.88)/.12;
-        gl_Position=toClip(vec3(xy+q*(.8+3.4*s),ground+.4));
+        vec2 ripple=xy+q*(.8+3.4*s);
+        roofProbe=skySpace(vec3(ripple,cut));
+        gl_Position=toClip(vec3(ripple,ground+.4));
         fade=(1.-s)*.75;
         splash=1;
     }
@@ -788,11 +793,15 @@ void main() {
 const rainFragment = `#version 300 es
 precision highp float;
 in vec2 q;
+in vec3 roofProbe;
 flat in float fade;
 flat in int splash;
+uniform highp sampler2D skyDepth;
 uniform vec3 tint;
 out vec4 color;
 void main() {
+    // Wind and splash rings can cross a hidden roof beside the landing point.
+    if (texture(skyDepth,roofProbe.xy).r<roofProbe.z) discard;
     float a;
     if (splash==1) {
         float r=length(q);
