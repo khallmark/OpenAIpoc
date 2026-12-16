@@ -201,7 +201,8 @@ function placeModel(v, slot, item, map, box) {
   const halfWidth = (box.max.x - box.min.x) / 2, side = Math.sign(lx) || 1;
   if (slot.type === "general" || (slot.type === "weapon" && (v.kind === "ground" || Math.abs(lx) < halfWidth * 0.25))) {
     // Turrets and modules sit on the deck. Modules are flat plates.
-    top = (s.top ?? box.max.z) + (slot.type === "general" ? 0.05 : iw * 0.15);
+    // Ground turrets bring their own ring, so seat them on the deck.
+    top = (s.top ?? box.max.z) + (slot.type === "general" ? 0.05 : v.kind === "ground" ? 0 : iw * 0.15);
   } else if (slot.type === "weapon") {
     // Wing and flank weapons hang on the outer skin at the slot's station.
     const hit = cast(new T.Vector3(side * (halfWidth * 4 + 50), ly, z), new T.Vector3(-side, 0, 0));
@@ -591,4 +592,6 @@ async function select(key) {
 }
 addEventListener("hashchange", () => select(location.hash.slice(1)));
 await select(location.hash.slice(1));
-window.vehicleViewer = { select, catalog, get loadout() { return loadout; }, set: (slot, id) => { loadout.fixed[slot] = id; slotList(); rebuildMounts(); } };
+window.vehicleViewer = { select, catalog, get loadout() { return loadout; }, set: (slot, id) => { loadout.fixed[slot] = id; slotList(); rebuildMounts(); },
+  // Scripted camera for turntable recordings.
+  view: (y, p = pitch, z = zoom) => { yaw = y; pitch = p; zoom = z; facing = -1; facings(); render(); } };
