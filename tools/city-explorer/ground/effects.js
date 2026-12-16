@@ -268,7 +268,7 @@ export function effects(gl) {
         gl.bindVertexArray(null);
     }
 
-    function draw(frame, view) {
+    function opaque(frame, view) {
         const boxes = [];
         for (const b of frame.boxes) {
             let axes;
@@ -281,13 +281,15 @@ export function effects(gl) {
             boxes.push(...b.at, ...axes.flatMap((a, i) => toWorld(a.map(v => v*b.half[i]))), ...b.color, b.glow);
         }
         soldiers(frame, boxes);
+        run(passes.box, boxes, view, gl.TRIANGLES, 36);
+    }
+
+    function translucent(frame, view) {
         const sprites = [];
         for (const s of [...frame.sprites].sort((a, b) => a.add - b.add))
             sprites.push(...s.at, s.size, ...s.color, s.alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : 0);
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
-        gl.enable(gl.DEPTH_TEST);
-        run(passes.box, boxes, view, gl.TRIANGLES, 36);
         gl.depthMask(false);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -311,5 +313,5 @@ export function effects(gl) {
         gl.uniform2fv(u.fxBurn, B);
         gl.uniform1i(u.fxScorches, marks.length);
     }
-    return {draw, scene};
+    return {opaque, translucent, scene};
 }

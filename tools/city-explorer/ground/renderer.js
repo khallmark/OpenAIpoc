@@ -886,6 +886,58 @@ export function liftSpans({size,instances,batches}) {
     return groups;
 }
 
+// Apartment canopies share one draw per pane shape across the floor. Group
+// touching panes before sorting so the far dome can't tint a nearer one.
+// Keep the original slots for damage, and the baked order inside each dome.
+export function canopyOrder({size,instances}, glass) {
+    const stride=size[0]+1, floors=new Map(), draws=[];
+    // Only levels with multiple outer NW corners (15F32) need this pass.
+    // Long walkway strips on the other levels stay instanced.
+    for (const {offset,copies,z} of glass) {
+        if (copies>1 && instances[offset/2+3]>>3===183)
+            floors.set(z,{tiles:new Map(),slots:[],domes:[]});
+    }
+    if (!floors.size) return null;
+    for (const batch of glass) {
+        const sprite=instances[batch.offset/2+3]>>3;
+        if (!floors.has(batch.z) || sprite<174 || sprite>185) { // 15F23–34
+            draws.push(batch);
+            continue;
+        }
+        const {tiles,slots}=floors.get(batch.z);
+        for (let i=0;i<batch.copies;i++) {
+            const offset=batch.offset+8*i, x=instances[offset/2], y=instances[offset/2+1];
+            tiles.set(x+y*stride,{...batch,offset,copies:1,canopy:true});
+            slots.push(draws.length);
+            draws.push(null);
+        }
+    }
+    for (const {tiles,domes} of floors.values()) {
+        for (const start of tiles.keys()) {
+            const queue=[start], panes=[];
+            let x=0,y=0;
+            for (const key of queue) {
+                if (!tiles.has(key)) continue;
+                panes.push(tiles.get(key));
+                tiles.delete(key);
+                x+=key%stride;
+                y+=Math.floor(key/stride);
+                queue.push(key-1,key+1,key-stride,key+stride);
+            }
+            panes.sort((a,b)=>a.offset-b.offset);
+            domes.push({x:x/panes.length,y:y/panes.length,panes});
+        }
+    }
+    return (cos,sin)=>{
+        for (const {domes,slots} of floors.values()) {
+            domes.sort((a,b)=>(a.x-b.x)*cos+(a.y-b.y)*sin || a.panes[0].offset-b.panes[0].offset);
+            let i=0;
+            for (const dome of domes) for (const pane of dome.panes) draws[slots[i++]]=pane;
+        }
+        return draws;
+    };
+}
+
 // Both GND formats keep the same local sprite numbers, but the reduced
 // atlas loses checkerboard transparency. Use the identified wall panes,
 // not blue paint (also used on handrails, doors and striped wallpaper).
@@ -976,9 +1028,10 @@ export function renderer(canvas) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    let panes, rotor;
+    let panes, rotor, apartments, orderCanopies;
     function setAtlas({vertices: data, atlas, rotor: fan, set}) {
         rotor = fan;
+        apartments = set.id==='15ACPOSH';
         panes = windowSprites[set.id] ?? [];
         upload(vertices, data);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
@@ -1142,6 +1195,7 @@ export function renderer(canvas) {
         map = scene;
         solid = scene.batches.filter(b=>!b.glass);
         glass = scene.batches.filter(b=>b.glass && b.effect!=='joined');
+        orderCanopies = apartments ? canopyOrder(scene,glass) : null;
         // The shaft mesh has open ends. Rotate the fan's opaque quarter
         // around its centre four times, using the shaft's own instance slot.
         const pad = solid.find(b=>b.effect==='lift');
@@ -1522,10 +1576,14 @@ export function renderer(canvas) {
         else gl.uniform3f(composite.light, 0, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.depthFunc(gl.LESS);
-        gl.useProgram(uniforms.program);
         if (cut >= canvas.width) return false;
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(cut, 0, canvas.width-cut, canvas.height);
+        // Let the glass depth-test against actors and debris as well as scenery.
+        const fxView = battle && {angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
+            viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
+        if (battle) fx.opaque(battle, fxView);
+        gl.useProgram(uniforms.program);
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
         cameraView(uniforms);
         // Test against the interior without occluding other panes.
@@ -1546,7 +1604,8 @@ export function renderer(canvas) {
             gl.uniform1i(uniforms.glazing, true);
             gl.enable(gl.BLEND);
             gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            drawParts(uniforms, level, solo, glass);
+            const panes = orderCanopies && mode!=='mesh' ? orderCanopies(cos,sin).filter(b=>!b.canopy || visible(b)) : glass;
+            drawParts(uniforms, level, solo, panes);
             gl.uniform1i(uniforms.glazing, false);
             if (emit) {
                 gl.useProgram(flux.program);
@@ -1568,8 +1627,7 @@ export function renderer(canvas) {
             gl.disable(gl.BLEND);
         }
         if (battle) {
-            fx.draw(battle, {angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
-                viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]});
+            fx.translucent(battle, fxView);
             gl.useProgram(uniforms.program);
         }
         if (raining || sky.segments.length) {

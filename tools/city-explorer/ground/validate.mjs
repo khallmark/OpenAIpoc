@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
-import {damagedInstances, liftSpans, windowSprites} from './renderer.js';
+import {canopyOrder, damagedInstances, liftSpans, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
 
 const root = new URL('../build/ground-explorer/', import.meta.url);
@@ -57,6 +57,21 @@ for (const {id, count} of sets) {
     assert.deepEqual(windowSprites[id] ?? [], windows, `window art: ${id}`);
     const {vertices, atlas, rotor} = prepare(pack, palette);
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
+    if (id==='15ACPOSH') {
+        // Four domes share eight pane meshes. Reverse the camera without
+        // reversing the panes inside each dome or moving any damage slots.
+        const map=scene(pack,'01');
+        const roof=map.batches.filter(b=>{
+            const sprite=map.instances[b.offset/2+3]>>3;
+            return b.z===1 && sprite>=174 && sprite<=185;
+        });
+        const order=canopyOrder(map,roof);
+        const dome=i=>roof.map(b=>b.offset+8*i);
+        for (const sign of [1,-1,1]) {
+            const indices=sign===1 ? [0,1,2,3] : [3,2,1,0];
+            assert.deepEqual(order(sign,0).map(p=>p.offset),indices.flatMap(dome));
+        }
+    }
     const models = pack.meshes.slice(pack.shapes.length);
     assert(models.length > 0, `${id} has no matching scenery`);
     const vehicleParts = { '02POLICE':67, '12SHOPS':32, '23ROBOTS':43, '25FLYER':38 };
