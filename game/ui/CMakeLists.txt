@@ -198,27 +198,30 @@ find_file(CITY_RENDERER_JS renderer.js PATHS "${CMAKE_SOURCE_DIR}/tools/city-exp
 if(CITY_RENDERER_JS)
 	find_package(OpenGL QUIET COMPONENTS EGL GLES3)
 	if(TARGET OpenGL::EGL AND TARGET OpenGL::GLES3)
+		find_program(CITY_NODE node REQUIRED)
+		get_filename_component(city_dir "${CITY_RENDERER_JS}" DIRECTORY)
+		set(shader_baker "${CMAKE_SOURCE_DIR}/tools/bake_viewer_shaders.mjs")
+		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs")
+		if(EXISTS "${city_dir}/study.js")
+			list(APPEND shader_inputs "${city_dir}/study.js")
+		endif()
 		set(city_shaders "${CMAKE_CURRENT_BINARY_DIR}/cityshaders.h")
 		add_custom_command(OUTPUT "${city_shaders}"
-			COMMAND ${CMAKE_COMMAND} "-DRENDERER=${CITY_RENDERER_JS}" "-DOUTPUT=${city_shaders}"
-				-P "${CMAKE_CURRENT_SOURCE_DIR}/tileview/cityshaders.cmake"
-			DEPENDS "${CITY_RENDERER_JS}" tileview/cityshaders.cmake VERBATIM)
+			COMMAND ${CITY_NODE} "${shader_baker}" "${CITY_RENDERER_JS}" "${city_shaders}" city
+			DEPENDS "${CITY_RENDERER_JS}" ${shader_inputs} VERBATIM)
 		target_sources(OpenApoc_GameUI PRIVATE tileview/citygl.cpp tileview/citybaked.cpp "${city_shaders}")
 		if(TARGET OpenApoc_Voxel)
 			find_package(SDL2 REQUIRED)
 			set(layers "${CMAKE_CURRENT_BINARY_DIR}/voxel/cityshaders.h")
 			add_custom_command(OUTPUT "${layers}"
-				COMMAND ${CMAKE_COMMAND} "-DRENDERER=${CITY_RENDERER_JS}" "-DOUTPUT=${layers}"
-					-DLAYERS=ON -P "${CMAKE_CURRENT_SOURCE_DIR}/tileview/cityshaders.cmake"
-				DEPENDS "${CITY_RENDERER_JS}" tileview/cityshaders.cmake VERBATIM)
+				COMMAND ${CITY_NODE} "${shader_baker}" "${CITY_RENDERER_JS}" "${layers}" layers
+				DEPENDS "${CITY_RENDERER_JS}" ${shader_inputs} VERBATIM)
 			target_sources(OpenApoc_Voxel PRIVATE tileview/citygl.cpp "${layers}")
 			target_include_directories(OpenApoc_Voxel PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/voxel" "${CMAKE_CURRENT_BINARY_DIR}")
 			target_compile_definitions(OpenApoc_Voxel PRIVATE CITY_GLES)
 			target_link_libraries(OpenApoc_Voxel PRIVATE OpenGL::GLES3 OpenGL::EGL SDL2::SDL2)
 		endif()
-		get_filename_component(city_dir "${CITY_RENDERER_JS}" DIRECTORY)
 		if(EXISTS "${city_dir}/craft.js")
-			find_program(CITY_NODE node REQUIRED)
 			set(fleet "${CMAKE_CURRENT_BINARY_DIR}/cityfleet.h")
 			set(controls "${CMAKE_CURRENT_BINARY_DIR}/citycontrols.h")
 			set(baker "${CMAKE_SOURCE_DIR}/tools/bake_city_fleet.mjs")
@@ -232,23 +235,18 @@ if(CITY_RENDERER_JS)
 		set(ground_js "${city_dir}/ground/renderer.js")
 		if(EXISTS "${ground_js}")
 			set(ground_shaders "${CMAKE_CURRENT_BINARY_DIR}/groundshaders.h")
+			set(fx_art)
 			if(EXISTS "${city_dir}/ground/effects.js")
-				find_program(CITY_NODE node REQUIRED)
-				set(fx_baker "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs")
 				set(fx_art "${CMAKE_CURRENT_BINARY_DIR}/groundart.h")
-				add_custom_command(OUTPUT "${ground_shaders}" "${fx_art}"
-					COMMAND ${CITY_NODE} "${fx_baker}" "${city_dir}/ground" "${ground_shaders}" "${fx_art}"
-					DEPENDS "${ground_js}" "${fx_baker}" "${city_dir}/ground/effects.js"
-						"${city_dir}/ground/arms.js" "${city_dir}/ground/battle.js" VERBATIM)
+				list(APPEND shader_inputs "${city_dir}/ground/effects.js" "${city_dir}/ground/arms.js"
+					"${city_dir}/ground/battle.js")
 				target_sources(OpenApoc_GameUI PRIVATE tileview/groundfx.cpp "${fx_art}")
 				target_compile_definitions(OpenApoc_GameUI INTERFACE GROUND_FX)
 				set_source_files_properties(tileview/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)
-			else()
-				add_custom_command(OUTPUT "${ground_shaders}"
-					COMMAND ${CMAKE_COMMAND} "-DRENDERER=${ground_js}" "-DOUTPUT=${ground_shaders}"
-						-DGROUND=ON -P "${CMAKE_CURRENT_SOURCE_DIR}/tileview/cityshaders.cmake"
-					DEPENDS "${ground_js}" tileview/cityshaders.cmake VERBATIM)
 			endif()
+			add_custom_command(OUTPUT "${ground_shaders}" ${fx_art}
+				COMMAND ${CITY_NODE} "${shader_baker}" "${ground_js}" "${ground_shaders}" ground ${fx_art}
+				DEPENDS "${ground_js}" ${shader_inputs} VERBATIM)
 			target_sources(OpenApoc_GameUI PRIVATE tileview/groundgl.cpp tileview/groundmesh.cpp
 				tileview/groundmotion.cpp "${ground_shaders}")
 			target_compile_definitions(OpenApoc_GameUI PUBLIC GROUND_GLES)
