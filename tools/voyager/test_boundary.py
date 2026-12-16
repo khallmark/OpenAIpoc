@@ -191,6 +191,12 @@ for op in [lambda: open(%r), lambda: open(%r), lambda: socket.socket().connect(%
             if (Path(tmp) / 'run').exists():  # case-insensitive volume, as on macOS by default
                 self.assertTrue(diagnostics.inside(Path(tmp) / 'run' / 'private', run))
 
+    def test_alert_hides_alien_count(self):
+        h = Mock()
+        h.status.return_value.raw = ('OK stage=AlertScreen w=1280 h=720 detail=alert_building=Eden_Mansions '
+                                     'crew=3 owner=ORG_GOVERNMENT threatens_base=0 selected_agents=0')
+        self.assertEqual(observer.visible(h, 'AlertScreen'), {'alert_building': 'Eden_Mansions'})
+
 
 if __name__ == '__main__':
     unittest.main()

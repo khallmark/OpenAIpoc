@@ -1,0 +1,220 @@
+"""Coach: compares what the sandboxed player saw and did with the privileged ground truth.
+
+Reads the public observer's log (RUN/strategy/events.jsonl) and the privileged diagnostics log
+(PRIVATE/events.jsonl) and writes findings to PRIVATE/coach/. It never connects to the game.
+Each finding names the evidence, the signal a player could have seen, and a proposal for the
+deterministic player. Findings are for people improving the player; they are never its input.
+
+Run beside a campaign:  PYTHONPATH=tools:tools/voyager python3 tools/voyager/coach.py
+Replay a finished run:  ... coach.py --once
+"""
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+from diagnostics import PRIVATE, inside
+from observer import RUN
+
+HOUR = 144 * 3600              # game ticks
+LINGER_HOURS = 6               # an infested building left this long without a fight is a miss
+RUNWAY_WEEKS = 6               # 01-opening-economy-bases.md: keep six weeks of burn
+SMALL_SQUAD = 4                # early incidents were won with four soldiers
+RELATION_MARKS = (25, 0, -25, -40)   # funding is cut below -50
+
+
+def crews(detail):
+    """'B1:crew=3|B2:crew=1' -> {'B1': 3, 'B2': 1}. The engine lists the first 12 only."""
+    out = {}
+    for item in (detail or '-').split('|'):
+        name, _, crew = item.partition(':crew=')
+        if crew.isdigit():
+            out[name] = int(crew)
+    return out
+
+
+def building_id(alert_name):
+    """The AlertScreen names a building ('Eden_Mansions'); diagnostics use its id."""
+    return 'BUILDING_' + alert_name.upper()
+
+
+class Coach:
+    def __init__(self):
+        self.findings = []
+        self.keys = set()
+        self.infested = {}         # building id -> first tick seen infested
+        self.crew = {}             # building id -> aliens, latest privileged sample
+        self.complete = True       # the crew list covers every infested building
+        self.ufos = {}             # drop-capable alien craft in the latest checkpoint
+        self.drops = {}            # craft type -> infestations that began while it was in the city
+        self.alert = None          # (building id, tick, aliens) of the newest alert
+        self.fought = set()        # buildings the player has fought over
+        self.relation = None
+        self.fit = self.home = 0
+        self.checkpoint = None
+
+    def add(self, rule, tick, key, text, evidence, signal=None, proposal=None):
+        if (rule, key) in self.keys:
+            return
+        self.keys.add((rule, key))
+        self.findings.append({'rule': rule, 'ticks': tick, 'day': tick // HOUR // 24 + 1, 'hour': tick // HOUR % 24,
+                              'text': text, 'evidence': evidence, 'visible_signal': signal,
+                              'proposal': proposal})
+
+    def public(self, row):
+        tick, stage = int(row['ticks']), row['stage']
+        if stage == 'CityView':
+            self.fit, self.home = row['fit'], row['at_base_including_docked']
+            away = [v['aboard'] for v in row['transport'].values() if not v['home']]
+            if self.alert and away and self.alert[2] is not None and tick - self.alert[1] < 2 * HOUR:
+                b, t, aliens = self.alert
+                if max(away) > max(SMALL_SQUAD, 2 * aliens):
+                    self.add('oversized_squad', tick, f'{b}@{t}',
+                             f'{max(away)} soldiers flew to {b}, which held {aliens} aliens.',
+                             {'aboard': max(away), 'aliens': aliens},
+                             'Early incidents are small; the AlertScreen names one building.',
+                             f'Cap the incident squad at {SMALL_SQUAD} until incidents grow '
+                             '(gene min_squad sets only the floor).')
+        elif stage == 'AlertScreen' and row.get('alert_building', 'none') != 'none':
+            b = building_id(row['alert_building'])
+            if self.alert and self.alert[0] == b and tick - self.alert[1] < HOUR:
+                return
+            # The engine lists only the first 12 infested buildings; past that, absent is unknown.
+            aliens = self.crew.get(b, 0 if self.complete else None)
+            self.alert = (b, tick, aliens)
+            if aliens == 0:
+                self.add('stale_alert', tick, f'{b}@{tick}',
+                         f'Alert for {b}, but no aliens were in it.',
+                         {'infested': sorted(self.crew)},
+                         'No drop was seen over this building; the alert is the only report.',
+                         'Answer an alert only when a drop ship was seen over that building or '
+                         'its neighbours; declining a stale alert costs nothing, answering costs '
+                         'the owner relation.')
+            elif aliens:
+                self.add('real_alert', tick, f'{b}@{tick}', f'Alert for {b}: {aliens} aliens inside.',
+                         {'aliens': aliens})
+        elif stage == 'BattleView' and self.alert:
+            self.fought.add(self.alert[0])
+
+    def private(self, row):
+        tick = int(row['ticks'])
+        point = row.get('checkpoint') or {}
+        if point.get('file') and point['file'] != self.checkpoint:
+            self.checkpoint = point['file']
+            self.ufos = {k: v for k, v in point.get('human_city_ufos', {}).items()
+                         if v.get('deposit_capacity')}
+            weeks = point.get('full_weeks_static')
+            if weeks is not None and weeks < RUNWAY_WEEKS:
+                self.add('runway', tick, f'week{tick // (7 * 24 * HOUR)}',
+                         f'Cash covers {weeks} weeks of burn at current income.',
+                         {k: point.get(k) for k in ('payroll', 'upkeep', 'weekly_net_at_current_income')},
+                         'Balance and the weekly funding screen are visible.',
+                         f'Hold purchases over $5,000 until {RUNWAY_WEEKS} weeks are covered.')
+            if point.get('unreadable'):
+                self.add('save_shape', tick, point['file'], 'Parts of the checkpoint could not be read.',
+                         point['unreadable'])
+        if 'buildings' not in row:
+            return
+        now = crews(row['crew_first_12'])
+        self.complete = int(row['buildings']) <= 12
+        for b in now.keys() - self.infested.keys():
+            self.infested[b] = tick
+            droppers = sorted({u['type'] for u in self.ufos.values()})
+            for kind in droppers:
+                self.drops[kind] = self.drops.get(kind, 0) + 1
+            self.add('drop', tick, f'{b}@{tick}', f'{b} became infested with {now[b]} aliens.',
+                     {'drop_capable_craft_at_last_checkpoint': droppers},
+                     'A drop ship hovers over the building and lowers a tube.',
+                     'Watch these craft types; mark the building under them as infested.')
+        for b in self.infested.keys() - now.keys():
+            del self.infested[b]
+        self.crew = now
+        for b, since in self.infested.items():
+            if tick - since >= LINGER_HOURS * HOUR and b not in self.fought:
+                self.add('lingering', tick, f'{b}@{since}',
+                         f'{b} has held {now[b]} aliens for {(tick - since) // HOUR} hours '
+                         f'with no fight; {self.home} soldiers at base, {self.fit} fit.',
+                         {'aliens': now[b], 'since': since},
+                         'The drop and its alert were visible when it began.',
+                         'Send a small squad to the building a drop was seen over; idle soldiers '
+                         'guarding the base do not stop the spread.')
+        relation = int(row['government_relation'])
+        if self.relation is not None:
+            for mark in RELATION_MARKS:
+                if self.relation > mark >= relation:
+                    self.add('relation', tick, f'{mark}@{tick}',
+                             f'Government relation fell to {relation} (below {mark}); funding is '
+                             'cut below -50.', {'from': self.relation, 'to': relation},
+                             'The Organisations screen shows the relation band.',
+                             'Decline stale alerts and stop fire over Government buildings.')
+        self.relation = relation
+
+    def report(self):
+        counts = {}
+        for f in self.findings:
+            counts[f['rule']] = counts.get(f['rule'], 0) + 1
+        lines = ['# Coach report', '', f'Findings by rule: {json.dumps(counts, sort_keys=True)}', '',
+                 '## Craft types present when infestations began', '']
+        lines += [f'- {k}: {v}' for k, v in sorted(self.drops.items(), key=lambda x: -x[1])] or ['- none yet']
+        lines += ['', '## Infested now', '']
+        lines += [f'- {b}: {self.crew.get(b)} aliens since tick {t}' for b, t in self.infested.items()] \
+            or ['- none']
+        lines += ['', '## Latest findings', '']
+        lines += [f"- day {f['day']} {f['hour']:02d}h {f['rule']}: {f['text']}"
+                  for f in self.findings[-20:]] or ['- none yet']
+        return '\n'.join(lines) + '\n'
+
+
+class Follow:
+    """Yields complete JSON lines appended to a file since the last call."""
+
+    def __init__(self, path):
+        self.path, self.offset = path, 0
+
+    def rows(self):
+        if not self.path.exists():
+            return []
+        with self.path.open('rb') as f:
+            f.seek(self.offset)
+            data = f.read()
+        end = data.rfind(b'\n') + 1
+        self.offset += end
+        return [json.loads(line) for line in data[:end].splitlines() if line.strip()]
+
+
+def step(coach, sources):
+    """Feed new rows from both logs to the coach in the order they were observed."""
+    rows = [(r['observed'], kind, r) for kind, follow in sources for r in follow.rows()]
+    for _, kind, row in sorted(rows, key=lambda x: x[0]):
+        (coach.public if kind == 'public' else coach.private)(row)
+    return len(rows)
+
+
+def run(once=False):
+    folder = PRIVATE / 'coach'
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    coach = Coach()
+    sources = [('public', Follow(RUN / 'strategy' / 'events.jsonl')),
+               ('private', Follow(PRIVATE / 'events.jsonl'))]
+    written = 0
+    while True:
+        step(coach, sources)
+        if len(coach.findings) > written:
+            with (folder / 'findings.jsonl').open('a') as out:
+                for f in coach.findings[written:]:
+                    out.write(json.dumps(f, sort_keys=True) + '\n')
+            written = len(coach.findings)
+        temp = folder / 'report.tmp'
+        temp.write_text(coach.report())
+        temp.replace(folder / 'report.md')
+        if once:
+            return coach
+        time.sleep(5)
+
+
+if __name__ == '__main__':
+    os.umask(0o077)
+    if not RUN.is_dir() or inside(PRIVATE, RUN) or inside(RUN, PRIVATE):
+        raise SystemExit(f'Need a campaign folder {RUN} with private telemetry {PRIVATE} outside it')
+    run(once='--once' in sys.argv[1:])

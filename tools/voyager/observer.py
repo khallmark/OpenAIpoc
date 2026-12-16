@@ -48,6 +48,12 @@ def labs(detail):
 def visible(h, stage):
     if stage == 'NotificationScreen':
         return {'notice': h.send('control TEXT_NOTIFICATION get').partition('text=')[2]}
+    if stage == 'AlertScreen':
+        # The screen names the building. The harness line also carries its hidden alien count
+        # (crew=N), which a player cannot see, so only the name is kept.
+        match = re.search(r'alert_building=(\S+)', h.status().raw)
+        name = match.group(1).split('crew=')[0].rstrip('_') if match else 'none'
+        return {'alert_building': name}
     if stage == 'BattleView':
         positions = h.gs('battle_positions')
         return {'squad': positions.get('mine_at'), 'spotted': positions.get('foe_at')}
