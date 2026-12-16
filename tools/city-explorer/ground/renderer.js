@@ -378,15 +378,15 @@ vec3 material(vec3 base, float detail) {
     float band=sin(v*.9+normal.x*2.-normal.y+u*.13);
     return base*(1.+detail*(.04*grain+.1*band)) + vec3(.07,.09,.12)*detail*smoothstep(.83,1.,band);
 }
-// Mean of four depth tests against the overhead map, taken a little way
-// out along the normal so a wall samples the open ground in front of it.
+// Sample in front of walls, but keep the vertical bias in world units
+// below the two-unit slab that may rest directly on top of a prop.
 float skyExposure(vec3 n) {
-    vec3 s=skySpace(world+n*3.+vec3(0.,0.,1.5));
+    vec3 s=skySpace(world+vec3(n.xy*3.,.5));
     vec2 texel=1./vec2(textureSize(skyDepth,0));
     float open=0.;
     for (int i=0;i<4;i++) {
         vec2 o=(vec2(i&1,i>>1)-.5)*texel;
-        open+=step(s.z,texture(skyDepth,s.xy+o).r+.0015);
+        open+=step(s.z,texture(skyDepth,s.xy+o).r);
     }
     return open*.25;
 }
@@ -739,7 +739,7 @@ void main() {
         // Ground mist outdoors; spores drift through alien rooms as well.
         float open=n4==vec4(0.) ? 1. : n4.b;
         haze+=fog.y*exp(-max(0.,world.z)/26.)*(profile==2 ? .6+.8*noise(world.xy*.011+vec2(time*.05,time*.031)) : open);
-        rgb=mix(rgb,fogColor+flashColor*flash.w*(profile==4 ? 0. : .15),clamp(haze,0.,.75));
+        rgb=mix(rgb,fogColor+flashColor*flash.w*n4.b*.15,clamp(haze,0.,.75));
     }
     color.rgb=fxSurface(rgb,c.rgb,world,octDecode(n4.rg));
 }`;
@@ -886,6 +886,24 @@ export function liftSpans({size,instances,batches}) {
     return groups;
 }
 
+// Both GND formats keep the same local sprite numbers, but the reduced
+// atlas loses checkerboard transparency. Use the identified wall panes,
+// not blue paint (also used on handrails, doors and striped wallpaper).
+export const windowSprites = {
+    '01SENATE': [122,123,161,162],
+    '03HOSPIT': [26,27,57,58],
+    '04SCHOOL': [68,79,98,99,131,132,145,156],
+    '05RESCUE': [58,112],
+    '07CORPHQ': [100,143,144,183,208,209],
+    '10ASTRO': [92,149,165,200],
+    '12SHOPS': [89,114,115,161,185,186],
+    '15ACPOSH': [106,108,154,156],
+    '20WATER': [55,65,66,87,96,97],
+    '26LFLYER': [45,84],
+    '32POWER': [54,83],
+    '35TUBES': [82,120]
+};
+
 export function renderer(canvas) {
     // The opaque scene is cached offscreen. Animated frames redraw only the
     // composite, glass, lift light, rain and lightning on top of it.
@@ -958,10 +976,10 @@ export function renderer(canvas) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    let atlasPixels, rotor;
-    function setAtlas({vertices: data, atlas, rotor: fan}) {
+    let panes, rotor;
+    function setAtlas({vertices: data, atlas, rotor: fan, set}) {
         rotor = fan;
-        atlasPixels = atlas;
+        panes = windowSprites[set.id] ?? [];
         upload(vertices, data);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
         gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
@@ -1091,20 +1109,6 @@ export function renderer(canvas) {
     const windowTexture = gl.createTexture();
     function buildWindows() {
         const [w, h, d] = map.size, n = w*h, src = cells;
-        const scale = atlasPixels.width/2048, memo = new Map();
-        function glassy(id) {
-            if (memo.has(id)) return memo.get(id);
-            const bx = Math.round(((id%32)*64+8)*scale), by = Math.round((Math.floor(id/32)*80+16)*scale);
-            let blue = 0, total = 0;
-            for (let y = 0; y < 65*scale; y++) for (let x = 0; x < 49*scale; x++) {
-                const p = ((by+y)*atlasPixels.width+bx+x)*4, px = atlasPixels.pixels;
-                if (!px[p+3]) continue;
-                total++;
-                if (px[p+2] > px[p]+40 && px[p+2] > px[p+1]+25 && px[p+2] > 100) blue++;
-            }
-            memo.set(id, total && blue/total > .18);
-            return memo.get(id);
-        }
         const roof = new Int16Array(n).fill(-1);
         for (let i = 0; i < src.length; i += 4) if (src[i+2]<d && (src[i+3]&3) === 0) roof[src[i]+src[i+1]*w] = Math.max(roof[src[i]+src[i+1]*w], src[i+2]);
         const open = (x, y, z) => x < 0 || y < 0 || x >= w || y >= h || roof[x+y*w] <= z;
@@ -1113,7 +1117,7 @@ export function renderer(canvas) {
         const light = new Uint8Array(n*d*2);
         for (let i = 0; i < src.length; i += 4) {
             const [x, y, z, c] = src.subarray(i, i+4), kind = c&3;
-            if (z>=d || (kind !== 1 && kind !== 2) || !glassy(c>>3)) continue;
+            if (z>=d || (kind !== 1 && kind !== 2) || !panes.includes(c>>3)) continue;
             const edge = x <= 1 || y <= 1 || x >= w-2 || y >= h-2;
             const sky = kind === 1 ? open(x-1, y, z) || open(x, y, z) : open(x, y-1, z) || open(x, y, z);
             if (!edge && !sky) continue;

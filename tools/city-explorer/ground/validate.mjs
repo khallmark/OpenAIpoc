@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
-import {damagedInstances, liftSpans} from './renderer.js';
+import {damagedInstances, liftSpans, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
 
 const root = new URL('../build/ground-explorer/', import.meta.url);
@@ -41,9 +41,20 @@ for (let i = rail.start*8; i < (rail.start+rail.count)*8; i+=48) {
 }
 assert(continuous, 'missing full-length handrail');
 
+// Check the baked indices against the source art tags, including reused
+// sprites that have different indices in another building.
+const panes = new Set([
+    '01L71','01L72','01R55','01R56','03L1','03L2','03R1','03R2',
+    '04L21','04L33','04R22','04R23','05L14','05R14','07L32','07R33',
+    '10L16','10R16','12L28','12R26','15L78','15L80','15R61','15R63',
+    '20L19','20R19','20L30','20L31','20R30','20R31','26L31','26R33',
+    '32L19','32R17','35L21','35R21'
+]);
 let sectors = 0, layouts = 0, total = 0, decals = 0, detailed = 0, parts = 0, pads = 0;
 for (const {id, count} of sets) {
     const pack = JSON.parse(gunzipSync(readFileSync(new URL(`${id}.gz`, root))));
+    const windows = Object.values(pack.parts).filter(part=>panes.has(part[3])).map(part=>part[0]);
+    assert.deepEqual(windowSprites[id] ?? [], windows, `window art: ${id}`);
     const {vertices, atlas, rotor} = prepare(pack, palette);
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
     const models = pack.meshes.slice(pack.shapes.length);
