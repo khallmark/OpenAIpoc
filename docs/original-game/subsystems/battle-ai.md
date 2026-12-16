@@ -45,9 +45,38 @@ start at zero. For each triplet of probabilities, compute `(P1 + 2 * P2) / (P0 +
 These are rankings **before** eligibility checks and random draws. They do not establish which
 orders units execute. On a separate factory probe (109, record 143), emulated normalization yielded
 no usable score. The port subtracts the largest log weight within each context before exponentiating
-to keep scores finite. This is not a bit-exact claim. The `4` build remains unchecked. Before live
-integration, trace a squad order and a unit order through execution, grading, debrief and the next
-battle in a retail campaign.
+to keep scores finite. This is not a bit-exact claim.
+
+### A retail victory changed scores in the next battle
+
+In DOSBox, the non-4 CD game loaded an Easy campaign with the factory model and log. After a
+real-time victory at Cultivator Two Hydro-Farm on March 7, 2084, the next real-time mission
+at George Orwell Block used the new model. These checks used copies of the campaign files.
+
+1. **Follow one squad order.** At `0xFBA54` and `0xFBBE8`, capture the inputs and six returned
+   probabilities. The C++ factory model matched both contexts of 66 paired calls within 0.000001.
+   In one decision, action 1 scored 0.588355 in context 0, ahead of 8 and 11. After draw 44 at
+   `0xF0EEA`, `0xFBCCE` recorded action 1 in slot 1. After the squads joined, `0xF159F` called
+   `0xFBCF0` with class 4. The graded slot matched log record 7,884 byte for byte.
+2. **Do not force a final flush on victory.** At `0x10E6B5`, the buffer still held four pending
+   orders and two graded records (action 3, class 3 and action 101, class 0). Only five previously
+   flushed records extended the log to 7,889 (CRC32 `3C573FF9`). Running the retail refit on that
+   log reproduced the model at `0x10E6C9` and on disk exactly (CRC32 `22DF3FA0`). Appending the
+   two remaining grades before refitting changed 99,168 bytes.
+3. **Check save isolation.** Save after victory, then load the pre-battle and post-battle city
+   saves in turn. Each restored its own `WEAPEXP.DAT`, `BRAIN.DAT` and `EXPERIEN.DAT` exactly.
+   In these two saves the data started at decimal offsets 448300, 482620 and 1038520 respectively.
+4. **Check the next evaluator, not just the files.** All 555,900 model bytes matched the debrief
+   output at briefing and again on the 21st evaluator call. The C++ refit matched both contexts
+   of the first 20 calls within 0.0000004. On the first call (action 1, context 0), retail scored
+   1.17709857. Replaying the same input with the retail refit of the original log alone gave
+   1.17567672. Using the factory model instead gave 0.06932051, so attributing the whole change
+   to five new grades would exaggerate their effect.
+
+This verifies cross-battle scoring, not a different executed order. An individual action 101
+received class 0 via `0xED00A` but stayed in the buffer. Still needed: follow one unit from
+selection through execution to a persisted grade, compare legal choices and draws, and check
+turn-based play, mid-order reload, abort and the `4` build.
 
 ## Current OpenApoc tactics
 
