@@ -9,12 +9,12 @@ import { launchBrowser, nativeFrames } from './pixel_driver.mjs';
 const [, , root, file, executable, chrome, output] = process.argv;
 if (!chrome)
     throw Error(
-        'usage: node tools/check_ground_fx.mjs ground/ full-{02,27}.bin OpenApoc_Explorer chrome-headless-shell [output-dir]',
+        'usage: node tools/check_ground_fx.mjs ground/ full-{02,19,27,53}.bin OpenApoc_Explorer chrome-headless-shell [output-dir]',
     );
 const map = gunzipSync(readFileSync(file));
 const { set } = JSON.parse(map.subarray(-map.readUInt32LE(12)));
 const armour = existsSync(join(dirname(file), 'armour.bin'));
-const cases =
+let cases =
     set.id === '27CONSTR'
         ? [1, 0.75].map((scale) => {
               // Same world point and clock through a floor switch, without HUD or camera shake.
@@ -76,6 +76,28 @@ const cases =
                   ],
               },
           ];
+if (set.id === '19SEWAGE' || set.id === '53UFO3') {
+    // The walkway drops immediately. On the crash site a prop outlasts the floor by 3.27s.
+    const ufo = set.id === '53UFO3';
+    const level = ufo ? 2 : 3;
+    const loss = ufo ? 20.89989940895808 : 20.89642721574538;
+    const times = ufo
+        ? [17.62, 17.64, 20.89, loss, loss + 0.2, loss + 0.35]
+        : [0, 10, 15, 21].map((i) => loss - 0.38 + i * 0.04);
+    const frames = times.map((t) => [t, level]);
+    frames.push([27.9, 1], [27.9, level], frames[0]);
+    cases = [{
+        key: 'plan0', level, frames, solo: false, walls: false, spill: 0,
+        seed: ufo ? 42 : 7,
+        yaw: (ufo ? 317 : 305) * Math.PI / 180,
+        pitch: ufo ? 0.43 : 0.33,
+        zoom: ufo ? 3.1 : 2.45,
+        x: ufo ? 0.7075694444739042 : -3999.0303140363353,
+        y: ufo ? -2172.4133900272896 : -420.9706875564099,
+        profile: ufo ? 'ufo' : 'interior',
+        ambient: ufo ? -1 : 2000,
+    }];
+}
 if (armour && set.id === '02POLICE') {
     cases.push({
         key: 'plan0',
@@ -125,7 +147,9 @@ try {
             camera = settings;
             const index = data.views.findIndex((v) => v.key === camera.key);
             gpu.setMap(data.views[index]);
-            scene = stage(data.views[index], { atlas: data.atlas, level: camera.level, seed: camera.seed });
+            scene = stage(data.views[index], {
+                atlas: data.atlas, vertices: data.vertices, level: camera.level, seed: camera.seed,
+            });
             return index;
         };
         const at = (t, level) => sample(scene, t, [camera.solo ? (level - 1) * 20 : -Infinity, level * 20]);
@@ -152,14 +176,14 @@ try {
                     walls: camera.walls ?? true,
                     mode: 'model',
                     lit: true,
-                    profile: 'interior',
-                    spill: 1,
+                    profile: camera.profile ?? 'interior',
+                    spill: camera.spill ?? 1,
                     glow: 1,
                     pass: 0,
                     rain: false,
                     storm: false,
                 },
-                t * 1000,
+                camera.ambient < 0 ? null : camera.ambient ?? t * 1000,
             );
             const { width: w, height: h } = canvas;
             const pixels = new Uint8Array(w * h * 4);
@@ -190,7 +214,8 @@ try {
                 camera.y,
                 +camera.solo,
                 +(camera.walls ?? true),
-                ...samples.flat(),
+                camera.spill ?? 1,
+                ...samples.flatMap(([t, cut]) => [t, cut, camera.ambient ?? t * 1000]),
             ].join(' ') + '\n';
         const samples = [...frames, ...Array.from({ length: 280 }, (_, i) => [i / 10, level])];
         const expected = await page.evaluate((t) => window.counts(t), samples);

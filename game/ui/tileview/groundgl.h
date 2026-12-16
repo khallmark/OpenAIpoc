@@ -48,6 +48,7 @@ struct GroundCamera
 	double milliseconds = -1;
 	const GroundFx *effects = nullptr;
 	bool lit = false;
+	bool spill = true;
 };
 
 // One renderer per static layout. Floor cuts also change the shadow casters.

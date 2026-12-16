@@ -1432,7 +1432,7 @@ try
 		uint32_t seed;
 		GroundCamera view{};
 		if (!(std::cin >> layout >> level >> seed >> width >> height >> view.yaw >> view.pitch >>
-		      view.zoom >> view.pan.x >> view.pan.y >> view.solo >> view.walls) ||
+		      view.zoom >> view.pan.x >> view.pan.y >> view.solo >> view.walls >> view.spill) ||
 		    width < 1 || height < 1 || width > 4096 || height > 4096)
 			return EXIT_FAILURE;
 		auto map = GroundMesh::decode(unpack(argv[2]), layout);
@@ -1443,9 +1443,8 @@ try
 		GroundGL gpu(GroundGL::Quality::Touch);
 		std::vector<Colour> pixels(width * height);
 		double t;
-		while (std::cin >> t >> view.level)
+		while (std::cin >> t >> view.level >> view.milliseconds)
 		{
-			view.milliseconds = t * 1000;
 			auto fx = GroundFx::sample(*scene, t, view);
 			if (std::string(argv[1]) == "--ground-timeline")
 			{

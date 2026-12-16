@@ -46,6 +46,10 @@ scenes (GND1) and full RGBA scenes (GND2) exercise Model, Mesh and cutaway.
 GND2 also exercises Sprites and Compare. Additional layouts cover Office and
 Church details. With the animated lift shaders, both formats check Police
 Station 13 at fixed times, including a close-up with and without wall seams.
+The Luxury Apartments checks (`15/01/2` and `15/03/2`) use the desktop
+preview's 1536 shadow map, 14 reflection steps and up to four samples per
+pixel. They include the glass canopy and courtyard at 700 ms. Other Ground
+checks use the lower-cost touch profile.
 Set `CITY_CAPTURE_DIR` to an existing
 absolute directory to save paired, top-down RGBA8 buffers.
 
@@ -102,6 +106,14 @@ node tools/check_ground_fx.mjs "$viewer/ground" "$site/ground/full-02.bin" \
 node tools/check_ground_fx.mjs "$viewer/ground" "$site/ground/full-27.bin" \
   build/bin/OpenApoc_Explorer "$CITY_CHROME_HEADLESS_SHELL"
 ```
+
+With the actor support revision (#104), also run the command with `full-19.bin`
+and `full-53.bin`. The first follows three actors off the walkway. The second
+checks an actor whose floor disappears before the support underneath it.
+Both check lower-floor visibility and rewind with a separate ambient clock:
+2000 ms at Sewage Works and paused at the crash site. The roof map includes
+hidden floors and changes on damage or rewind, never just because the camera
+cuts a floor away.
 
 For revisions that export `armourMesh` from `ground/effects.js`, run
 `node tools/bake_ground_armour.mjs "$viewer" "$site/ground/armour.bin"` first

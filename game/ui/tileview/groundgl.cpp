@@ -18,7 +18,8 @@ struct GroundGL::State : ExplorerGL
 	int resolution = 1536, samples = 4;
 	GLuint program = 0, caster = 0, shadow = 0, instances = 0, sprites = 0;
 	GLuint flux = 0, backdrop = 0, saved = 0;
-	std::tuple<int, int, double, double, double, double, double, int, bool, bool, int> savedView{};
+	std::tuple<int, int, double, double, double, double, double, int, bool, bool, int, bool>
+	    savedView{};
 	std::tuple<int, bool, bool> shadowKey{-1, false, false};
 
 #ifdef GROUND_COMPOSITE
@@ -32,6 +33,8 @@ struct GroundGL::State : ExplorerGL
 	int padStart = 0, padCount = 0;
 	Vec2<int> sceneSize{};
 	GLuint targets[3]{}, sceneResolve = 0;
+	GLuint skyFrame = 0, skyTexture = 0;
+	bool skyReady = false;
 	static constexpr GLenum colors[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
 	int profile = 0;
 
@@ -168,8 +171,63 @@ struct GroundGL::State : ExplorerGL
 		return true;
 	}
 
+	// Roof cover includes the floors hidden by a cutaway. Rebuild on damage or
+	// rewind, independently of the current floor's directional shadow map.
+	void buildSky(const GroundMesh &map, GroundCamera camera)
+	{
+		int size = 256;
+		while (size < (resolution == 1024 ? 1024 : 2048) &&
+		       size / 8 < std::max(map.size.x, map.size.y))
+			size *= 2;
+		glActiveTexture(GL_TEXTURE6);
+		if (!skyFrame)
+		{
+			glGenTextures(1, &skyTexture);
+			glBindTexture(GL_TEXTURE_2D, skyTexture);
+			glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT16, size, size);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+			for (auto axis : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T})
+				glTexParameteri(GL_TEXTURE_2D, axis, GL_CLAMP_TO_EDGE);
+			glGenFramebuffers(1, &skyFrame);
+			glBindFramebuffer(GL_FRAMEBUFFER, skyFrame);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, skyTexture,
+			                       0);
+			const GLenum none = GL_NONE;
+			glDrawBuffers(1, &none);
+			glReadBuffer(GL_NONE);
+		}
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, skyFrame);
+		glUseProgram(caster);
+		camera.level = map.size.z;
+		camera.solo = false;
+		camera.walls = true;
+		view(caster, map, camera);
+		glUniform1i(glGetUniformLocation(caster, "overhead"), 1);
+		for (int i : {0, 1, 3})
+			glEnableVertexAttribArray(i);
+		glBindBuffer(GL_ARRAY_BUFFER, instances);
+		glDisable(GL_SCISSOR_TEST);
+		glEnable(GL_DEPTH_TEST);
+		glViewport(0, 0, size, size);
+		glClear(GL_DEPTH_BUFFER_BIT);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(1, 2);
+		parts(caster, map, camera);
+		parts(caster, map, camera, true);
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		glUniform1i(glGetUniformLocation(caster, "overhead"), 0);
+		glBindTexture(GL_TEXTURE_2D, skyTexture);
+		glActiveTexture(GL_TEXTURE0);
+		glUseProgram(program);
+		skyReady = true;
+	}
+
 	bool beginScene(const GroundMesh &map, const GroundCamera &c)
 	{
+		if (!skyReady && c.lit && profile != 1 && profile != 4)
+			buildSky(map, c);
 		glBindFramebuffer(GL_FRAMEBUFFER, scene);
 		if (sceneSize != viewport)
 		{
@@ -206,7 +264,7 @@ struct GroundGL::State : ExplorerGL
 			double y = c.pan.y +
 			           c.zoom * ((u * cos(c.yaw) + v * sin(c.yaw)) * sin(c.pitch) -
 			                     (bottom + .5 - map.size.z * .5) * 20 * 2.30940108 * cos(c.pitch));
-			double margin = (c.lit ? 220 : 54) * c.zoom,
+			double margin = (c.lit && c.spill ? 220 : 54) * c.zoom,
 			       height = c.zoom * (end - bottom - 1) * 20 * 2.30940108 * cos(c.pitch);
 			s.visible = x + margin >= round(viewport.x * c.spriteFraction) &&
 			            x - margin < viewport.x && y >= -viewport.y * .5 - margin &&
@@ -219,7 +277,7 @@ struct GroundGL::State : ExplorerGL
 		}
 		glUniform1i(glGetUniformLocation(program, "relit"), c.lit);
 		glUniform4f(glGetUniformLocation(program, "source"), source.x, source.y, landing * 20 + 13,
-		            c.lit && landing >= 0);
+		            c.lit && c.spill && landing >= 0);
 		return landing >= 0;
 	}
 
@@ -259,7 +317,7 @@ struct GroundGL::State : ExplorerGL
 		            12 * sqrt(2.) *
 		                (map.size.x * fabs(cos(c.yaw)) + map.size.y * fabs(sin(c.yaw))));
 		auto light = glGetUniformLocation(composite, "light");
-		if (c.lit && emit)
+		if (c.lit && c.spill && emit)
 		{
 			double power = 1.6 * (.8 + .5 * pulse);
 			glUniform3f(light, .015 * power, (101 + 122 * pulse) / 255 * power,
@@ -337,6 +395,7 @@ struct GroundGL::State : ExplorerGL
 			savedView = {};
 #ifdef GROUND_COMPOSITE
 			trackLifts(map, placements);
+			skyReady = false;
 #endif
 		}
 	}
@@ -588,8 +647,9 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 #endif
 		bool animate = flux && camera.milliseconds >= 0 &&
 		               (emit || map.visibleEffect(camera, viewport, false));
-		auto pose = std::make_tuple(w, h, camera.yaw, camera.pitch, camera.zoom, camera.pan.x,
-		                            camera.pan.y, camera.level, camera.solo, camera.walls, cut);
+		auto pose =
+		    std::make_tuple(w, h, camera.yaw, camera.pitch, camera.zoom, camera.pan.x, camera.pan.y,
+		                    camera.level, camera.solo, camera.walls, cut, camera.spill);
 		bool cache = composite ? !camera.mesh && cut < w && camera.lit : animate && !camera.effects;
 		bool reuse = cache && pose == savedView;
 		savedView = cache ? pose : decltype(pose){};
