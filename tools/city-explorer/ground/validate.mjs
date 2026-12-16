@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
-import {liftSpans} from './renderer.js';
+import {damagedInstances, liftSpans} from './renderer.js';
+import {stage, sample as battleFrame} from './battle.js';
 
 const root = new URL('../build/ground-explorer/', import.meta.url);
 const {sets, palette} = JSON.parse(readFileSync(new URL('catalog.json', root)));
@@ -251,7 +252,16 @@ for (const {id, count} of sets) {
         const sections=map.batches.filter(b=>b.effect==='shaft').reduce((n,b)=>n+b.copies,0);
         assert.equal(spans.reduce((n,s)=>n+(s.top-s.z-1)*s.copies,0),sections,`${id} ${key} disconnected beam`);
         if (id==='18HYDRO' && key==='01') assert.deepEqual(spans.map(s=>[s.z,s.top]),[[0,10]]);
-        if (id==='02POLICE' && key==='13') assert.deepEqual(spans.map(s=>s.top),[2],'beam through roof');
+        if (id==='02POLICE' && key==='13') {
+            assert.deepEqual(spans.map(s=>s.top),[2],'beam through roof');
+            const shaft=map.batches.find(b=>b.effect==='shaft');
+            const battle=stage(map,{level:2,seed:8,atlas});
+            const at=t=>liftSpans({...map,instances:damagedInstances(map.instances,battleFrame(battle,t).removed)});
+            assert.equal(shaft.z,1);
+            assert(battleFrame(battle,18.28).removed.has(shaft.offset/8));
+            assert.deepEqual(at(18.28).map(s=>s.top),[1],'beam through destroyed landing');
+            assert.deepEqual(at(18.25),spans,'landing did not return on rewind');
+        }
         if (id==='01SENATE' && key==='13') assert(spans.some(s=>s.top===5),'missing wall-only floor');
         if (id==='20WATER' && key==='08') {
             assert.deepEqual(spans.map(s=>s.top),[9],'empty eighth floor interrupted the shaft');
@@ -365,6 +375,23 @@ for (const {id, count} of sets) {
     }
     for (const [i, plan] of pack.layouts.entries()) {
         const map = scene(pack, `plan${i}`);
+        if (id==='02POLICE' && i===0) {
+            const original=map.instances.slice();
+            const battle=stage(map,{level:2,seed:7,atlas});
+            const before=battleFrame(battle,3.73), after=battleFrame(battle,3.75);
+            assert.equal(before.removed.size,0);
+            assert.equal(after.removed.size,1);
+            const [slot]=after.removed;
+            assert.deepEqual([...original.slice(4*slot,4*slot+4)],[18,2,1,1274],'wrong wall');
+            const expected=original.slice();
+            expected[4*slot+2]=65535;
+            const hit=damagedInstances(map.instances,after.removed);
+            assert.deepEqual(hit,expected);
+            assert.deepEqual(liftSpans({...map,instances:hit}),liftSpans(map));
+            assert.deepEqual(damagedInstances(map.instances,before.removed),original);
+            assert.deepEqual(battleFrame(battle,3.75,[0,20]).removed,after.removed,'cut lost damage');
+            assert.equal(battleFrame(battle,3.75,[0,20]).beams.length,0,'laser leaked through cut');
+        }
         const [w,h,d] = map.size, covered = new Uint8Array(w*h*d);
         let expected = 0;
         for (const [key, dx, dy, dz] of plan) {
