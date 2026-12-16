@@ -560,12 +560,12 @@ function stageCity(){
      if(j<8)scarCells[k+j]=i+1;
     }
   });
-  gl.activeTexture(gl.TEXTURE11);
+  gl.activeTexture(gl.TEXTURE14);
   if(!scarTexture){
    scarTexture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,scarTexture);
    gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,200,100);
    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
-   gl.uniform1i(uniform('scarCells'),11);
+   gl.uniform1i(uniform('scarCells'),14);
   }else gl.bindTexture(gl.TEXTURE_2D,scarTexture);
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,200,100,gl.RGBA,gl.UNSIGNED_BYTE,scarCells);
   gl.activeTexture(gl.TEXTURE0);
