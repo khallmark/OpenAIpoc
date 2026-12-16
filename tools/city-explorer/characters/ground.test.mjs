@@ -36,5 +36,16 @@ for (const suit of ["xcom2", "xcom3", "xcom4"]) {
   }
   assert(Math.max(...planted) - Math.min(...planted) < 1e-6, suit);
   assert.deepEqual(sample({}), idle);
+
+  // Simulate losing part 9524 on plan 0, building 27, seed 7. The rig must
+  // follow the height supplied by Ground even at a frozen phase.
+  const position = { x: 1620, y: 108, phase: 1.7, swing: 0.67 };
+  const supported = sample({ ...position, z: 51 });
+  const lower = sample({ ...position, z: 31 });
+  supported.forEach(([x, y, z], i) => {
+    const [a, b, c] = lower[i];
+    assert(Math.hypot(a - x, b - y, c - z + 20) < 1e-6);
+  });
+  assert.deepEqual(sample({ ...position, z: 51 }), supported);
   rig.dispose();
 }
