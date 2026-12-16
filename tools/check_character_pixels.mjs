@@ -39,26 +39,73 @@ const cases=[['mega','Idle','Sculpt',184,23,1,0,0],
  ['xcom1','Idle','Painted',45,30,1,0,0],['nm1','Cycle','Painted',175,34,1,.478,0],
  ['psi','Cycle','Neural',15,29,1,.55,0],
  ['micro','Stride','Scale2x',335,27,1,0,0],['antrp','Stride','Neural',90,10,1,0,2]];
-if(!existsSync(join(site,'antrp-fit.bin')))cases.push(['antrp','Idle','Sculpt',0,0,1,0,0]);
-if(!existsSync(join(site,'bsk-fit.bin')))cases.push(['bsk','Cycle','Painted',65,45,1,.992,0]);
-for(const {key} of JSON.parse(read('catalog.json'))){
- if(!existsSync(join(site,`${key}-fit.bin`)))continue;
+const artwork=key=>key.replace(/^(chrys|mwegg)[12]$/,'$1');
+const fitted=key=>existsSync(join(site,artwork(key)+'-fit.bin'));
+const catalog=JSON.parse(read('catalog.json'));
+if(!fitted('antrp'))cases.push(['antrp','Idle','Sculpt',0,0,1,0,0]);
+if(!fitted('bsk'))cases.push(['bsk','Cycle','Painted',65,45,1,.992,0]);
+for(const {key,clip} of catalog){
+ if(!fitted(key))continue;
  const {yaw}=JSON.parse(read(`rigs/${key}.json`));
- cases.push([key,'Idle','Articulated',yaw,6,1,0,0],[key,'Idle','Standing',225,30,1,0,0],
+ cases.push([key,'Idle','Articulated',yaw,6,1,0,0],[key,'Idle','Standing',225,30,1,0,0]);
+ if(clip||artwork(key)==='mwegg')cases.push(
   [key,'Cycle','Articulated',320,25,1,.37,0],[key,'Cycle','Articulated',65,45,1,.992,0]);
 }
 cases.push(['skel','Idle','Articulated',-24,6,1,0,1],['skel','Cycle','Articulated',7,18,1,.8,2]);
 if(process.env.CHARACTER_ALL){
- for(const {key,poses,clip} of JSON.parse(read('catalog.json'))){
+ for(const {key,poses,clip} of catalog){
   for(const name of Object.keys(poses))cases.push([key,name,'Neural',45,30,1,0,0]);
-  if(existsSync(join(site,`${key}-fit.bin`)))continue;
+  if(existsSync(join(site,artwork(key)+'-plate.bin')))
+   cases.push([key,'Idle','Sculpt',0,0,1,0,0],[key,'Idle','Sculpt',161,13,1,0,0]);
+  if(fitted(key))continue;
   const painted=existsSync(join(site,`${key}-painted.bin`));
   if(painted)cases.push([key,'Idle','Painted',222,18,1,0,0]);
-  if(existsSync(join(site,key.replace(/[12]$/,'')+'-plate.bin')))
-   cases.push([key,'Idle','Sculpt',0,0,1,0,0],[key,'Idle','Sculpt',161,13,1,0,0]);
   if(clip)cases.push([key,'Cycle',painted?'Painted':'Neural',320,25,1,.37,0]);
  }
 }
+
+// Verify the *packed* gameplay image, including its anchor and translucent
+// edges, against WebGL independently of the native readback above.
+async function checkTiles(page,path){
+ const pack=readFileSync(path),start=pack.indexOf('\n\n')+2;
+ if(start<2||pack.toString('ascii',0,5)!=='OAM1\n')throw Error('Invalid tile model pack');
+ const index=new Map(pack.toString('ascii',5,start-2).split('\n').map(line=>{
+  const [key,...values]=line.split(' ');
+  return [key,values.map(Number)];
+ }));
+ await page.addStyleTag({content:'article canvas{width:128px!important;height:128px!important}'});
+ let tested=0;
+ for(const {key,parts,poses,clip,group} of catalog){
+  if(!fitted(key)||(keys.length&&!keys.includes(key))||group==='City'||!poses.Stride||poses.Idle.size>48)continue;
+  const {size,ids}=poses.Idle,rig=JSON.parse(read(`rigs/${key}.json`));
+  const column=ids.length>1?1:0,angle=ids[column]*45;
+  const count=clip.facingLengths?.[column]??clip.length;
+  const floor=Math.round(rig.floor*Math.sqrt(3)/2*(rig.extent?size/Math.max(...rig.extent):1));
+  for(const walk of [false,true]){
+   const pose=walk?`Walk${count}.${count-1}`:'Idle';
+   const id=`BATTLEUNITIMAGEPACK_${parts.join('+')}:${(ids[column]+3)%8}:${pose}`;
+   if(!index.has(id))throw Error(`Missing fitted pose ${id}`);
+   const [offset,w,h,dx,dy]=index.get(id);
+   const settings=[key,walk?'Cycle':'Idle',walk?'Articulated':'Standing',angle,30,
+    (walk&&!rig.extent?38:size)/64,walk?(count-1)/count:0,0];
+   const expected=Buffer.from(await page.evaluate(row=>window.characterFrame(row),settings),'base64');
+   for(let i=0;i<expected.length;i+=4){
+    const alpha=expected[i+3];
+    for(let c=i;c<i+3;c++)expected[c]=alpha?Math.min(255,Math.round(expected[c]*255/alpha)):0;
+   }
+   const actual=Buffer.alloc(128*128*4);
+   for(let row=0;row<h;row++){
+    const from=start+offset+row*w*4;
+    pack.copy(actual,4*((44+dy-floor+row)*128+64+dx),from,from+w*4);
+   }
+   if(!actual.equals(expected))throw Error(`Packed model differs from JS: ${id}`);
+   tested++;
+  }
+ }
+ if(!tested)throw Error('No fitted tile models selected');
+ console.log(`${tested} packed poses match JS at gameplay scale`);
+}
+
 for(const key of keys)if(!cases.some(test=>test[0]===key))throw Error(`No cases for ${key}`);
 const selected=keys.length?cases.filter(test=>keys.includes(test[0])):cases;
 const browser=await launchBrowser(chrome,1);
@@ -88,4 +135,5 @@ try{
    }
   }
  }
+ if(process.env.TILE_MODELS)await checkTiles(page,process.env.TILE_MODELS);
 }finally{await browser.close()}

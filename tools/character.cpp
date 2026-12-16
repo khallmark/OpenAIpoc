@@ -117,7 +117,19 @@ Character::Character(std::string directory) : root(directory + "/")
 	Tree list;
 	boost::property_tree::read_json(root + "catalog.json", list);
 	for (auto &item : list)
-		catalog.push_back({item.second.get<std::string>("key"), item.second});
+	{
+		auto key = item.second.get<std::string>("key");
+		// Both eggs pulse against a single stationary sprite in the JS viewer.
+		if (artwork(key) == "mwegg" && std::ifstream(root + "rigs/" + key + ".json"))
+		{
+			auto &idle = item.second.get_child("poses.Idle");
+			item.second.put("clip.pulse", true);
+			item.second.put("clip.length", 1);
+			item.second.put("clip.size", idle.get<int>("size"));
+			item.second.put_child("clip.extent", idle.get_child("extent"));
+		}
+		catalog.push_back({key, item.second});
+	}
 	RestoreContext restore;
 	if (!open())
 		throw std::runtime_error("Cannot open character renderer");
@@ -141,6 +153,13 @@ Character::Character(std::string directory) : root(directory + "/")
 	glDepthFunc(GL_LEQUAL);
 }
 
+std::string Character::artwork(const std::string &key)
+{
+	if (key == "chrys1" || key == "chrys2" || key == "mwegg1" || key == "mwegg2")
+		return key.substr(0, key.size() - 1);
+	return key;
+}
+
 void Character::load(const std::string &key, const std::string &pose, const std::string &surface)
 {
 	const auto &unit = catalog.get_child(key);
@@ -149,9 +168,11 @@ void Character::load(const std::string &key, const std::string &pose, const std:
 	const auto &data = unit.get_child("poses." + (cycle ? "Idle" : pose));
 	const auto &clip = cycle ? unit.get_child("clip") : data;
 	frames = cycle ? clip.get<int>("length") : 0;
-	duration = clip.get<bool>("heavy", false) ? 1550 : std::max(950, frames * 115);
+	bool pulse = clip.get<bool>("pulse", false);
+	duration = pulse ? 2600 : clip.get<bool>("heavy", false) ? 1550 : std::max(950, frames * 115);
 	cell = 2 * clip.get<int>("size");
-	extent = sculpt ? Vec2<double>{27, 29} : pairOf(clip.get_child("extent"));
+	spriteExtent = pairOf(clip.get_child("extent"));
+	extent = sculpt ? Vec2<double>{27, 29} : spriteExtent;
 	ids.clear();
 	offsets.clear();
 	grid.clear();
@@ -178,7 +199,7 @@ void Character::load(const std::string &key, const std::string &pose, const std:
 	}
 	std::string model = root + data.get<std::string>("path");
 	std::string rear;
-	reference = (cycle ? root + key + "-cycle" : model) + ".png";
+	reference = (cycle && !pulse ? root + key + "-cycle" : model) + ".png";
 	articulated = surface == "Articulated" || surface == "Standing";
 	portrait = sculpt || (surface == "Articulated" && !cycle);
 	portraitYaw = 0;
@@ -190,14 +211,14 @@ void Character::load(const std::string &key, const std::string &pose, const std:
 		loadStudy(key, cycle ? clip.get<double>("swing", .44) : 0);
 		if (portrait)
 		{
-			reference = root + key + "-art.png";
+			reference = root + artwork(key) + "-art.png";
 			extent = {27, 29};
 		}
 		return;
 	}
 	if (sculpt)
 	{
-		model = root + key.substr(0, key.find_last_not_of("12") + 1);
+		model = root + artwork(key);
 		reference = model + "-art.png";
 		rear = model + "-back.webp";
 		model += "-plate";
@@ -255,7 +276,7 @@ void Character::load(const std::string &key, const std::string &pose, const std:
 		glUniform1f(uniform("floorY"), bounds.first->position.y);
 		glUniform1f(uniform("height"), bounds.second->position.y - bounds.first->position.y);
 		glUniform1i(uniform("painted"), painted);
-		glUniform1f(uniform("rig"), !cycle ? 0 : grid.empty() ? 1 : 2);
+		glUniform1f(uniform("rig"), !cycle || pulse ? 0 : grid.empty() ? 1 : 2);
 		glUniform1f(uniform("swing"), clip.get<double>("swing", 0));
 		glUniform1f(uniform("gridScale"), .75 * data.get<double>("size"));
 		glUniform2f(uniform("cells"), ids.size(), 2 * data.get<int>("size"));

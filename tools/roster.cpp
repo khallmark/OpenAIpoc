@@ -27,7 +27,7 @@ int roster(SDL_Window *window, const std::string &root, const std::string &key)
 	CityHUD hud;
 	std::vector<std::string> keys, names, poses;
 	std::vector<int> facingLengths;
-	for (auto group : {"X-COM", "Alien", "Civilian", "Faction"})
+	for (auto group : {"X-COM", "Alien", "City", "Civilian", "Faction"})
 		for (auto &item : model.catalog)
 			if (item.second.get<std::string>("group") == group)
 			{
@@ -65,11 +65,11 @@ int roster(SDL_Window *window, const std::string &root, const std::string &key)
 		playing = poses[i] == "Cycle";
 		view.clock = 0;
 		auto path = model.root + keys.at(selected);
-		bool study = (playing || poses[i] == "Idle") && std::ifstream(path + "-fit.bin");
+		auto art = model.root + Character::artwork(keys[selected]);
+		bool study = (playing || poses[i] == "Idle") && std::ifstream(art + "-fit.bin");
 		rig = study && std::ifstream(model.root + "rigs/" + keys[selected] + ".json");
 		painted = !study && (playing || poses[i] == "Idle") && std::ifstream(path + "-painted.bin");
-		sculpt = painted && !playing &&
-		         std::ifstream(path.substr(0, path.find_last_not_of("12") + 1) + "-plate.bin");
+		sculpt = painted && !playing && std::ifstream(art + "-plate.bin");
 		bool wasPortrait = model.portrait;
 		load(rig ? "Articulated" : sculpt ? "Sculpt" : painted ? "Painted" : "Neural");
 		// Only the original sprite strip can have shorter directional cycles.
@@ -165,7 +165,9 @@ int roster(SDL_Window *window, const std::string &root, const std::string &key)
 			SDL_Rect source{model.nearest * model.cell,
 			                count ? int(round(view.clock * count)) % count * model.cell : 0,
 			                model.cell, model.cell};
-			int d = round(model.cell * model.scale);
+			double scale = view.zoom * .5 *
+			               std::min(half / model.spriteExtent.x, height / model.spriteExtent.y);
+			int d = round(model.cell * scale);
 			SDL_Rect target{half + (half - d) / 2, top + (height - d) / 2, d, d};
 			if (model.portrait)
 			{

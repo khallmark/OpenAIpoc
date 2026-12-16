@@ -58,16 +58,22 @@ if (roster) {
         // cannot be uniquely placed from the static one-cell descriptor.
         if (poses.Idle.size>48 || models.some(m=>m.key!==key && m.parts.join()===parts.join())) continue;
         const frames=[], jobs=[];
-        const suit=['xcom2','xcom3','xcom4'].includes(key) && existsSync(join(roster,'rigs',key+'.json'));
+        const path=join(roster,'rigs',key+'.json');
+        const rig=existsSync(path)?JSON.parse(readFileSync(path)):null;
+        if (rig && !Number.isFinite(rig.floor))
+            throw Error(`Rebuild ${key} with bake_character_studies.mjs to register its feet`);
+        // Match JS's square standing comparison at original sprite scale. Keep
+        // the same scale and ground contact even for a wider stride sheet.
+        const scale=rig?.extent?poses.Idle.size/Math.max(...rig.extent):1;
         for (const pose of ['Idle','Kneeling','Prone','Cycle']) {
             const walk=pose==='Cycle';
             if (walk ? !poses.Stride || !clip || clip.pulse : !poses[pose]) continue;
             const data=walk?poses.Idle:poses[pose];
-            const fitted=suit && (walk || pose==='Idle');
+            const fitted=rig && (walk || pose==='Idle');
             const surface=fitted?(walk?'Articulated':'Standing'):'Neural';
-            const extent=fitted && walk?[28,38]:walk?clip.extent:data.extent;
-            const zoom=2*Math.max(...extent)/128;
-            const base=Math.round((fitted?-27:data.base)*Math.cos(Math.PI/6));
+            const extent=fitted ? rig.extent??(walk?[28,38]:data.extent) : walk?clip.extent:data.extent;
+            const zoom=2*Math.max(...extent)*(fitted?scale:1)/128;
+            const base=Math.round((fitted?rig.floor*scale:data.base)*Math.cos(Math.PI/6));
             for (const [column,f] of data.ids.entries()) {
                 // assemble.py starts at south-east. The plugin ABI starts at north.
                 const facing=(f+3)%8;

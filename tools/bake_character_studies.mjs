@@ -77,7 +77,9 @@ function bake(){
    model.update(0,0,mode,false);renderer.render(scene,camera);shader(scene.overrideMaterial,name);
   }
   bones.forEach((b,i)=>skeleton[i].origin=b.position.toArray());
-  const meta={yaw,offset,extent:model.extent,lights,meshes,skeleton,shadow:sun.shadow.matrix.toArray(),lightView:sun.shadow.camera.matrixWorldInverse.toArray(),
+  // Register gameplay sprites against the standing mesh, never the portrait or a lifted foot.
+  const floor=new T.Box3().setFromObject(scene,true).min.y;
+  const meta={yaw,offset,extent:model.extent,floor,lights,meshes,skeleton,shadow:sun.shadow.matrix.toArray(),lightView:sun.shadow.camera.matrixWorldInverse.toArray(),
    lightProjection:sun.shadow.camera.projectionMatrix.toArray(),angles:turns.angles.value.flatMap(m=>m.toArray()),rays:turns.rays.value.flatMap(m=>m.toArray())};
   const result={meta,vertices:encode(new Float32Array(vertices)),indices:encode(new Uint32Array(indices)),front:depth(turns.front.value),depths:depth(turns.depths.value)};
   model.dispose?.();
