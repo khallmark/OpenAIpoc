@@ -94,13 +94,14 @@ def carve(views, zs, anchors, plan=None, radius=60, height=40):
     return solid, (g, h)
 
 
-def silhouette_fit(solid, grid, views, zs, anchors):
-    """Mean IoU between each sprite silhouette and the carved hull's projection, plus centroid error."""
+def silhouette_fit(solid, grid, views, zs, anchors, pts=None):
+    """Mean IoU between each sprite silhouette and the hull's projection, plus centroid error."""
     g, h = grid
-    idx = np.argwhere(solid)
-    if not len(idx):
-        return 0, [(0, 0)] * len(views)
-    pts = np.stack([g[idx[:, 0]], g[idx[:, 1]], h[idx[:, 2]]], -1)
+    if pts is None:
+        idx = np.argwhere(solid)
+        if not len(idx):
+            return 0, [(0, 0)] * len(views)
+        pts = np.stack([g[idx[:, 0]], g[idx[:, 1]], h[idx[:, 2]]], -1)
     score, shifts = [], []
     for k, rgba in enumerate(views):
         u, v, _ = project(pts, k, zs)
@@ -137,12 +138,15 @@ def fit(entry, root):
     return views, best
 
 
-def paint(verts, normals, views, zs, anchors, solid, grid):
+def paint(verts, normals, views, zs, anchors, solid, grid, own_surface=False):
     """Colour each vertex from the facings that see it; flag the rest."""
     g, h = grid
-    surface = solid & ~ndimage.binary_erosion(solid)
-    idx = np.argwhere(surface)
-    spts = np.stack([g[idx[:, 0]], g[idx[:, 1]], h[idx[:, 2]]], -1)
+    if own_surface:
+        spts = verts
+    else:
+        surface = solid & ~ndimage.binary_erosion(solid)
+        idx = np.argwhere(surface)
+        spts = np.stack([g[idx[:, 0]], g[idx[:, 1]], h[idx[:, 2]]], -1)
     colour = np.zeros((len(verts), 3))
     weight = np.zeros(len(verts))
     for k, rgba in enumerate(views):
@@ -181,6 +185,46 @@ def paint(verts, normals, views, zs, anchors, solid, grid):
     return colour.clip(0, 255).astype(np.uint8), observed
 
 
+def body_mesh(quads, solid, grid):
+    """Triangulate a ground-thread body, scaled per axis to the carved extents."""
+    g, h = grid
+    idx = np.argwhere(solid)
+    lo = np.array([g[idx[:, 0].min()], g[idx[:, 1].min()], h[idx[:, 2].min()]])
+    hi = np.array([g[idx[:, 0].max()], g[idx[:, 1].max()], h[idx[:, 2].max()]])
+    q = np.array(quads, float)
+    blo, bhi = q.reshape(-1, 3).min(0), q.reshape(-1, 3).max(0)
+    q = lo + (q - blo) * (hi - lo) / (bhi - blo)
+    centroid = q.reshape(-1, 3).mean(0)
+    verts, faces, normals = [], [], []
+    for a, b, c, d in q:
+        n = np.cross(c - a, d - b)
+        if not np.linalg.norm(n):
+            continue
+        n /= np.linalg.norm(n)
+        mid = (a + b + c + d) / 4
+        axis = np.array([0, mid[1], centroid[2]])
+        out = mid - (axis if abs(mid[0]) > .2 else centroid)
+        if n @ out < 0:
+            n = -n
+        # Subdivide so per-vertex sprite colour keeps detail.
+        nu = max(1, int(np.ceil(max(np.linalg.norm(b - a), np.linalg.norm(c - d)) / .3)))
+        nv = max(1, int(np.ceil(max(np.linalg.norm(d - a), np.linalg.norm(c - b)) / .3)))
+        base = len(verts)
+        for j in range(nv + 1):
+            for i in range(nu + 1):
+                u, v = i / nu, j / nv
+                verts.append((1 - v) * ((1 - u) * a + u * b) + v * ((1 - u) * d + u * c))
+                normals.append(n)
+        for j in range(nv):
+            for i in range(nu):
+                k = base + j * (nu + 1) + i
+                faces += [[k, k + 1, k + nu + 2], [k, k + nu + 2, k + nu + 1]]
+    return np.array(verts), np.array(normals), np.array(faces)
+
+
+BODIES = {}
+
+
 def build(entry, root):
     global STEP
     # Keep the grid near 200 voxels across so the large UFOs fit in memory.
@@ -215,20 +259,39 @@ def build(entry, root):
                     if best_plan is None or iou > best_plan[0]:
                         best_plan = (iou, scale, cy)
             plan = (mask, best_plan[1], (cx, best_plan[2]))
-    solid, grid = carve(views, zs, anchors, plan, radius=radius, height=radius * .7)
+    solid, grid = carve(views, zs, anchors, None, radius=radius, height=radius * .7)
     score, _ = silhouette_fit(solid, grid, views, zs, anchors)
+    carved_plan = False
+    if plan is not None:
+        # The blueprint only trims the hull when it keeps the sprite outlines.
+        # Some plans omit wings or pods the sprites show (the Hawk's do).
+        trimmed, _ = carve(views, zs, anchors, plan, radius=radius, height=radius * .7)
+        trimmed_score, _ = silhouette_fit(trimmed, grid, views, zs, anchors)
+        if trimmed_score >= score - .01:
+            solid, score, carved_plan = trimmed, trimmed_score, True
     labels, n = ndimage.label(solid)
     if n > 1:
         sizes = ndimage.sum(solid, labels, range(1, n + 1))
         solid = labels == 1 + int(np.argmax(sizes))
-    field = ndimage.gaussian_filter(solid.astype(np.float32), 1.0)
-    verts, faces, normals, _ = measure.marching_cubes(np.pad(field, 1), .5, step_size=2)
+    field = ndimage.gaussian_filter(solid.astype(np.float32), .8)
+    verts, faces, normals, _ = measure.marching_cubes(np.pad(field, 1), .5, step_size=1)
     g, h = grid
     verts = (verts - 1) * STEP + np.array([g[0], g[0], h[0]])
     normals = -normals
-    colour, observed = paint(verts, normals, views, zs, anchors, solid, grid)
+    source, carved_fit, body_fit = "carved", score, None
+    if entry["key"] in BODIES:
+        # The ground missions already model this car in sections. Keep its
+        # shape, fit it to the city sprites and paint it from them.
+        bv, bn, bf = body_mesh(BODIES[entry["key"]], solid, grid)
+        body_fit, _ = silhouette_fit(None, grid, views, zs, anchors, bv)
+        # Carving matches the outlines almost by construction, so judge the
+        # sectioned body on its own outline match instead of against it.
+        if body_fit >= .7:
+            verts, normals, faces, score, source = bv, bn, bf, body_fit, "ground body"
+    colour, observed = paint(verts, normals, views, zs, anchors, solid, grid, source != "carved")
     bounds = [verts.min(0).round(2).tolist(), verts.max(0).round(2).tolist()]
-    meta = {"fit": round(score, 3), "zScale": float(zs), "plan": plan is not None,
+    meta = {"fit": round(score, 3), "zScale": float(zs), "source": source, "carvedFit": round(carved_fit, 3), "bodyFit": body_fit and round(body_fit, 3), "plan": plan is not None, "planCarved": carved_plan, "step": STEP,
+            "anchors": [[round(float(a), 2) for a in k] for k in anchors],
             "plan_scale": float(plan[1]) if plan else None,
             "plan_centre": [float(c) for c in plan[2]] if plan else None,
             "bounds": bounds, "observed": round(float(observed.mean()), 3),
@@ -249,8 +312,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("catalog", type=Path, help="Directory written by vehicles/assemble.py")
     parser.add_argument("--only", nargs="*")
+    parser.add_argument("--bodies", type=Path, help="JSON from bodies.js (ground-mission car bodies)")
     args = parser.parse_args()
     catalog = json.loads((args.catalog / "catalog.json").read_text())
+    if args.bodies:
+        BODIES.update(json.loads(args.bodies.read_text()))
     for entry in catalog["vehicles"]:
         if args.only and entry["key"] not in args.only:
             continue

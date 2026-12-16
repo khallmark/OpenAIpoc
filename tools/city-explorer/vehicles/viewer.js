@@ -361,17 +361,20 @@ function render() {
   }
 }
 // The comparison frame is a separate render at the sprite's own pixel scale.
-// Both frames use the sprite's own pixel grid, magnified the same amount.
+// Both frames use the sprite's own pixel grid. The hull origin lands on the
+// pixel the carve anchored it to, so any offset is a real modelling error.
 function matchFrame(k, sprite) {
   if (!hull) return;
   const W = sprite.naturalWidth + 16, H = sprite.naturalHeight + 16, zoomPx = Math.floor(Math.min(156 / W, 136 / H)) || 1;
   const keep = facing;
   stand.rotation.z = -k * Math.PI / 4;
   stand.updateMatrixWorld(true);
-  const c = new T.Box3().setFromObject(stand).getCenter(new T.Vector3());
+  const [ax, ay] = vehicle.hull.anchors?.[k] ?? [W / 2 - 8, H / 2 - 8];
+  const m = classicMatrix(vehicle.hull.zScale, 1, W, H, new T.Vector3());
+  m.premultiply(new T.Matrix4().makeTranslation(2 * (ax + 8 - W / 2) / W, -2 * (ay + 8 - H / 2) / H, 0));
   const rt = new T.WebGLRenderTarget(W, H, { colorSpace: T.SRGBColorSpace });
-  classicCam.projectionMatrix.copy(classicMatrix(vehicle.hull.zScale, 1, W, H, c));
-  classicCam.projectionMatrixInverse.copy(classicCam.projectionMatrix).invert();
+  classicCam.projectionMatrix.copy(m);
+  classicCam.projectionMatrixInverse.copy(m).invert();
   renderer.setRenderTarget(rt);
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
@@ -382,12 +385,22 @@ function matchFrame(k, sprite) {
   rt.dispose();
   const img = new ImageData(W, H);
   for (let y = 0; y < H; y++) img.data.set(px.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+  const canvases = {};
   for (const [id, draw] of [["match", (g) => g.putImageData(img, 0, 0)], ["sprite", (g) => g.drawImage(sprite, 8, 8)]]) {
-    const el = document.getElementById(id);
+    const el = (canvases[id] = document.getElementById(id));
     el.width = W; el.height = H;
     el.style.width = W * zoomPx + "px"; el.style.height = H * zoomPx + "px";
-    draw(el.getContext("2d"));
+    draw(el.getContext("2d", { willReadFrequently: true }));
   }
+  // Outline agreement between the sprite and the 3D frame, equipment included.
+  const a = canvases.sprite.getContext("2d").getImageData(0, 0, W, H).data, b = img.data;
+  let both = 0, either = 0;
+  for (let i = 3; i < a.length; i += 4) { const p = a[i] > 0, q = b[i] > 40; both += p && q; either += p || q; }
+  const iou = either ? both / either : 0;
+  window.outlineMatch = { key: vehicle.key, facing: k, iou: +iou.toFixed(3) };
+  $("#match").title = `Outline match ${(iou * 100).toFixed(0)}%`;
+  const cap = $("#match").nextElementSibling;
+  if (cap) cap.textContent = `3D, same projection · outline ${(iou * 100).toFixed(0)}%`;
   facing = keep;
   render();
 }
