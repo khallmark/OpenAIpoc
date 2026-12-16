@@ -396,4 +396,6 @@ if __name__ == "__main__":
         (args.catalog / f"hull-{entry['key']}.bin").write_bytes(pack(verts, normals, faces, colour, observed, visible))
         entry["hull"] = {"file": f"hull-{entry['key']}.bin", **meta}
         print(entry["key"], meta)
+        # Save after each vehicle so an interrupted run keeps finished hulls.
+        (args.catalog / "catalog.json").write_text(json.dumps(catalog, separators=(",", ":")))
     (args.catalog / "catalog.json").write_text(json.dumps(catalog, separators=(",", ":")))

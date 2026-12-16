@@ -378,6 +378,7 @@ const image = (f) => {
 };
 function drawDoll() {
   const g = doll.getContext("2d"), v = vehicle;
+  if (!v || !loadout) return;
   g.imageSmoothingEnabled = false;
   g.fillStyle = "#0a2a48";
   g.fillRect(0, 0, 288, 288);
