@@ -233,9 +233,50 @@ for types 11–14. Appearances can be clipped by the window or miss a quick slot
 The remaining air count difference includes 0.116 police hovercars in OpenApoc vs zero
 in DOSBox, and 89 Rescue Transport appearances vs 64. Spawn weights did not change.
 
-Autotaxis averaged 5.21 vs 9.50 after flight timing, with 223 vs 444 appearances. No original slot showed
-passenger service mode 5 in these openings. Separate `requestCivilianTrip` hires from
-ambient taxis in the next OpenApoc trace before attributing the difference to demand.
+Autotaxis averaged 5.21 vs 9.50 after flight timing, with 223 vs 444 appearances.
+Replaying `49d2e135` with owner, occupancy and mission logging reproduced all ten
+per-second XY traces. Ambient taxis averaged 5.107 (236 appearances); non-ambient
+taxis carrying passengers added 4.394 (208 appearances). No original slot showed
+passenger service mode 5 in these openings. The extra demand is an OpenApoc
+reconstruction, not evidence for changing the original 3/17 taxi draw.
+
+All 19 police hovercar response starts targeted PSYKE-owned ambient traffic:
+eight civilian cars, five bikes, three Autotaxis and three Rescue Transports.
+The logs show responses, not scheduled patrols. They don't establish whether
+the original would select these targets under the same relations and ranges.
+Road police averaged 2.504 outside vs 3.000 in DOSBox. Rescue Transports averaged
+25.35 vs 23.56 observed seconds. Their median horizontal displacement per second
+over consecutive two-second samples was 2.06 tiles in both games. This measures
+the chord between samples, not instantaneous speed or an identical route.
+
+### Replaying traffic in the 3D explorers
+
+[Reference trajectories](traffic-reference.csv) contain selected observations,
+not assets or saves. Choose Easy (`citymap2`), group by source, run and ID, and use
+game seconds since noon. DOSBox run 1 records integer tiles every two seconds;
+plot tile centres as `(32x + 16, 32y + 16, 16z + 8)` for orientation only. Hide
+`parked` rows (negative Z); `pad` means assigned to a building at nonnegative Z,
+not necessarily visible. Slot 12 leaves building 51 and reaches building 41;
+slot 14 turns onto a road at Y=44. Slot 5 is a parked negative control.
+
+OpenApoc rows are fractional positions from `49d2e135`, difficulty 1, RNG seed
+equal to run, six ticks per update, sampled every 144 ticks. Subtract the native
+map border and first floor, then scale: `(32(x−20), 32(y−20), 16(z−1))`. Keep the
+fractional part. A negative transformed Z on launch isn't a parked sentinel.
+Seed 1 vehicle 319 rises from below a pad, crosses the skyline and is landing at
+second 42 (absent at 43). Compare ambient 318 and occupied 327. Seed 2 hovercar
+317 responds to bike 439. Do not extrapolate past an excerpt or join across IDs.
+
+The browser explorer (`prototype/city-3d` at `9e2ddcc3`) and native preview
+(`integration/viewers` at `5ea4c25c`) use a separate four-actor encounter.
+On a flat height field with downtown `[50,50]`, RNG returning 0.37 and bike rider,
+600 iterations of `advance(0.1, null, false)` then `drawPatrol(600)` sent 1,800
+calls to `fleet.place`: Valkyrie, Hawk and Scout each frame. Native `CityFlight`
+and `CityGL::patrol` likewise skip the rider in flight. Neither encounter consumes
+the campaign traffic list. These are model submissions before depth testing, not
+visible pixels or a count of vehicles drawn by the ordinary campaign tile view.
+
+### Event probes and flight timing
 
 **Separate event probes.** Hiring one agent produced a Transtellar Autotaxi (slot 11,
 type 25, owner 9, service 5) at seconds 1–65. The game reported the recruit's arrival.
