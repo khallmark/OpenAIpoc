@@ -1,5 +1,5 @@
-#include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/citymesh.h"
+#include "game/ui/tileview/cityinput.h"
 #include <algorithm>
 #include <cmath>
 #include <map>
