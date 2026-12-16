@@ -204,6 +204,8 @@ function setMode(i){
  requestedMode=null;spriteStatus.hidden=true;
  const mode=modes[i],mesh=mode.id==='mesh',compare=mode.id==='compare';
  const locked=compare||mode.id==='sprites',upscale=i===0||compare;
+ // The sprite views have no battle layer; choosing one ends the replay.
+ if(locked&&battleOn)closeBattle();
  if(locked){
   freeAngle??=[angle,tilt];angle=45*rad;tilt=30*rad;
   if(turn)$('pan').click();

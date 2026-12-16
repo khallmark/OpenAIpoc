@@ -672,6 +672,8 @@ new ResizeObserver(()=>{
 }).observe(header);
 function openBattle(seed=1,t=0,camera='wide',autoplay=true){
  if(flying)$('land').click();
+ // Also drop a Sprites or Compare request still waiting for its image.
+ requestedMode=null;clearTimeout(statusTimer);spriteStatus.hidden=true;
  if(!picture.hidden)modes[0].click();
  fleet??=makeFleet();
  if(!scene||scene.seed!==seed){closeBattle(true);scene=stage(seed)}
@@ -681,7 +683,13 @@ function openBattle(seed=1,t=0,camera='wide',autoplay=true){
 }
 function closeBattle(keepPanel=false){
  play(false);battleOn=false;
- if(!keepPanel){battlePanel.hidden=true;document.body.classList.remove('fighting');$('battle').setAttribute('aria-pressed',false)}
+ if(!keepPanel){
+  battlePanel.hidden=true;document.body.classList.remove('fighting');$('battle').setAttribute('aria-pressed',false);
+  // A district change reloads this URL. Do not reopen the replay there.
+  for(const key of ['battle','t','cam'])url.searchParams.delete(key);
+  if(url.hash==='#battle')url.hash='';
+  history.replaceState(null,'',url);
+ }
  if(!scene)return;
  const texel=new Float32Array(4);
  gl.activeTexture(gl.TEXTURE4);gl.bindTexture(gl.TEXTURE_2D,modelTexture);
