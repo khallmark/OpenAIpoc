@@ -12,15 +12,6 @@ const {sets, palette} = JSON.parse(readFileSync(new URL('catalog.json', root)));
 assert.equal(sets.length, 48);
 assert.equal(palette.length, 768);
 
-// A sloped plate checks winding, unit normals and the packed paint channel
-// shared with the held item's shader. Positions already use Ground z units.
-const plate = armourMesh({
-    update(pose, triangle) { triangle([1,2,3], [3,2,3], [1,5,7], 0x33ccff); },
-    dispose() {}
-});
-const finish = [0,-.8,.6, .2,.8,1,0];
-assert.deepEqual(plate, [1,2,3,...finish, 3,2,3,...finish, 1,5,7,...finish]);
-
 // Two separated posts in one mask: the short one's reverse side must not
 // project from the tip of the long one when looking into the room.
 const posts = Buffer.alloc(24*24*20/8);
@@ -33,6 +24,15 @@ for (let i = 0; i < faces.length; i += 48) {
     if (faces[i+3] === -1) backs.push([faces[i+1], faces[i+6], faces[i+7]]);
 }
 assert.deepEqual(backs, [[0, 27, 41.5], [7, 25, 47.5]]);
+
+// A sloped plate checks winding, unit normals and the packed paint channel
+// shared with the held item's shader. Positions already use Ground z units.
+const plate = armourMesh({
+    update(pose, triangle) { triangle([1,2,3], [3,2,3], [1,5,7], 0x33ccff); },
+    dispose() {}
+});
+const finish = [0,-.8,.6, .2,.8,1,0];
+assert.deepEqual(plate, [1,2,3,...finish, 3,2,3,...finish, 1,5,7,...finish]);
 
 // Rails, panels and plain walls can share a mask. Only matching artwork
 // gets the continuous handrail, and changing the model must preserve Sprites.
