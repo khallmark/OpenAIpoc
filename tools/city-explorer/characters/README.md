@@ -17,7 +17,7 @@ rig.dispose();
 
 Each point is `[x,y,z]` in 24 × 24 × 20 Ground units. Colour is packed `0xRRGGBB`. Cache the local triangles by suit, phase and swing, then rotate and translate them per instance. Points are shared within a pose and remain valid after subsequent updates. Alternatively, pass `x,y,z` (feet) and `yaw` (radians from +X toward +Y) to `update` for world coordinates. All fields default to zero. The right palm is at `[3.5,1.2,8.9]`; Ground supplies any held item.
 
-Phase spans 0 to 2π per cycle. Use swing 0 for idle or up to 0.735 radians for walking. Advance `80 * Math.sin(swing) * (15 / 53) * Math.sqrt(8 / 3)` horizontal units per cycle to keep the planted foot stationary. Run `node ground.test.mjs` here to verify the adapter without assets.
+Phase spans 0 to 2π per cycle. Use swing 0 for idle or `item.clip.swing` from the catalogue for walking. Advance `80 * Math.sin(swing) * (15 / 53) * Math.sqrt(8 / 3)` horizontal units per cycle to keep the planted foot stationary. One cycle covers 23.6432 units for Megapol, 22.9795 for Marsec and 24.7815 for Disruptor. A fixed tile per cycle causes sliding. Run `node ground.test.mjs` here to verify the adapter without assets.
 
 ## Rebuild the art privately
 
@@ -87,6 +87,8 @@ The first two paintovers cover Megapol and Skeletoid. The third combines four vi
 `restore.py` verifies the two Real-ESRGAN checkpoints and runs them offline. AnimeVideo v3 on black and white backgrounds estimates edge coverage. The original mask constrains it. Anime 6B contributes 56% of the color to retain fine lines. The bake adjusts vertices using the resulting contours and shallow relief, then saves 4× textures. Clear `restored/` after changing the networks or blending: the cache hashes only input pixels.
 
 `motion.py` adds 48 cycles to the catalog and exports original frames for scrubbing. For sprite hulls, `rig.js` bends 39 bipeds with a procedural gait scaled to their stride and interpolates a fitted deformation grid for nine other units. The viewer deforms the idle mesh with its paint attached. Motion, timing and depth are estimates. Egg hulls and the alien gun stay static.
+
+Multiworm and Queenspawn have unequal directional sequences. Rebuild `catalog.json` and both `*-cycle.png` sheets together with `motion.py`. `clip.length` counts rows in the atlas and samples in the 3D grid. `clip.facingLengths` gives the original frame counts in `poses.Idle.ids` order. Sample each reference at the same fractional phase, ignoring padding. The browser marks shortened directions in the older v1 sheets as **Truncated**.
 
 The binary for each pose stores `count` little-endian float32 XYZ triples followed by `triangles` little-endian uint32 index triples. As in `xcomapoc-3d-map/ground/renderer.js`, tiles are 24 × 24 × 20 with Z up. The lowest point is at zero. The viewer changes axes for Three.js, uses the ground camera's orthographic scales and light direction, and adds fill for inspection. It doesn't modify the ground renderer.
 
