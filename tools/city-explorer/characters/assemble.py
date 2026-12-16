@@ -219,7 +219,10 @@ def compose(entry, parts, step):
     masks = {part: {} for part in parts}
     for facing in entry.findall("value/entry"):
         direction = directions.index(tuple(xy(facing, "key")))
-        frame = facing.findall("value/frames/entry")[step]
+        frames = facing.findall("value/frames/entry")
+        if step >= len(frames):
+            continue  # Some directions finish before the final atlas row.
+        frame = frames[step]
         layers = {
             p.findtext("key"): p.find("value")
             for p in frame.findall("unit_image_parts/entry")

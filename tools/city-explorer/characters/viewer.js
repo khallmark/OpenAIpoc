@@ -214,6 +214,12 @@ function draw() {
     );
   renderer.render(active ? study.scene : scene, camera);
   const art = study && showArt;
+  const frameCount = clip?.facingLengths?.[nearest] ?? clip?.length;
+  const frame = frameCount ? Math.round(clock * frameCount) % frameCount : 0;
+  // The original viewer-assets-v1 sheets stop at the shortest facing.
+  const truncated = clip && !clip.facingLengths &&
+    ((unit.key === "multi" && ![0, 5].includes(ids[nearest])) ||
+      (unit.key === "queen" && ids[nearest] !== 3));
   referenceButton.textContent = art ? "UFOpaedia art" : "Original sprite";
   if (source.clientWidth) {
     if (source.width !== w * 2 || source.height !== h * 2) {
@@ -245,7 +251,7 @@ function draw() {
       ctx.drawImage(
         image,
         nearest * cell,
-        clip ? (Math.round(clock * clip.length) % clip.length) * cell : 0,
+        frame * cell,
         cell,
         cell,
         w - d / 2,
@@ -263,7 +269,7 @@ function draw() {
       (clip?.pulse
         ? "Static sprite · inferred pulse"
         : clip
-        ? `Frame ${(Math.round(clock * clip.length) % clip.length) + 1}/${clip.length}`
+        ? `Frame ${frame + 1}/${frameCount}${truncated ? " · Truncated" : ""}`
         : `${model.unique} unique ${model.unique === 1 ? "view" : "views"}`);
   $("#zoom").textContent = Math.round(zoom * 100) + "%";
   Array.from($("#strip").children).forEach((el, i) =>
