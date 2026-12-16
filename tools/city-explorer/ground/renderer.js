@@ -1420,13 +1420,14 @@ export function renderer(canvas) {
         const rig = rigs[camera.profile] ?? rigs.city;
         const pass = lit ? camera.pass || 0 : 0;
         const live = lit && !pass && cut < canvas.width;
-        const raining = live && rig.rain && camera.rain;
+        const wet = lit && rig.rain && camera.rain;
+        const raining = live && wet;
         const emit=close && lifts.some(visible);
         const animate=time!=null && (live && (raining || (rig.storm && camera.storm) || rig.bio) ||
             close && (emit || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
         const spill=camera.spill && emit ? camera.spill : 0;
         const glow = camera.glow ?? 1;
-        const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,raining,pass,glow].join(':');
+        const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,wet,pass,glow].join(':');
         const reuse=view===savedView;
         const phase=time!=null && animate ? time%2000/2000 : .28;
         const pulse=.5-.5*Math.cos(phase*2*Math.PI);
@@ -1452,7 +1453,7 @@ export function renderer(canvas) {
             gl.uniform3fv(uniforms.roomLight, rig.room);
             gl.uniform3fv(uniforms.keyLight, rig.key);
             gl.uniform1f(uniforms.night, rig.night);
-            gl.uniform1f(uniforms.wet, raining || (lit && pass && rig.rain && camera.rain) ? 1 : 0);
+            gl.uniform1f(uniforms.wet, wet ? 1 : 0);
             gl.uniform1f(uniforms.glow, glow);
             gl.uniform2f(uniforms.liftColor,(101+122*pulse)/255,(182-81*pulse)/255);
             // Spill from the highest lit landing in view. It stays on that floor.
