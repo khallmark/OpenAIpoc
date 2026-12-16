@@ -41,7 +41,7 @@ const hullMat = new T.ShaderMaterial({
     atlas: { value: null }, atlasSize: { value: new T.Vector2(1, 1) }, cell: { value: 1 },
     anchors: { value: Array.from({ length: 8 }, () => new T.Vector2()) },
     sizes: { value: Array.from({ length: 8 }, () => new T.Vector2()) },
-    zs: { value: 1 }, mode: { value: 0 }, lit: { value: 1 }, axisY: { value: false },
+    zs: { value: 1 }, sharp: { value: 40 }, mode: { value: 0 }, lit: { value: 1 }, axisY: { value: false },
     view: { value: new T.Vector3(0, 0, 1) },
   },
   vertexShader: `attribute vec4 vis0, vis1;
@@ -53,7 +53,7 @@ const hullMat = new T.ShaderMaterial({
     }`,
   fragmentShader: `uniform sampler2D atlas;
     uniform vec2 atlasSize, anchors[8], sizes[8];
-    uniform float cell, zs, mode, lit;
+    uniform float cell, zs, sharp, mode, lit;
     uniform vec3 view;
     uniform bool axisY;
     varying vec3 vP, vN, vC;
@@ -90,7 +90,7 @@ const hullMat = new T.ShaderMaterial({
           // classic angle shows its own sprite and orbiting cross-fades.
           // A smooth weight keeps orbiting continuous; a hard "best facing"
           // switch popped halfway between facings.
-          float w = (max(0., dot(N, l)) + .05) * exp(40. * (dot(l, view) - 1.));
+          float w = (max(0., dot(N, l)) + .05) * exp(sharp * (dot(l, view) - 1.));
           sum += w * s.rgb; sw += w;
         }
         if (sw > 0.) paint = sum / sw;
@@ -127,6 +127,11 @@ async function spriteAtlas(v) {
     u.atlasSize.value.set(c.width, c.height);
     u.cell.value = cell;
     u.zs.value = v.hull.zScale;
+    // Facing directions tilt toward vertical as zScale drops, which brings
+    // neighbouring facings closer. Keep their falloff at least as sharp as
+    // at zScale 1 so a low-zScale hull doesn't bleed its neighbours' sprites.
+    const near = (q) => (Math.SQRT2 + 1 / q ** 2) / (2 + 1 / q ** 2);
+    u.sharp.value = Math.max(40, (40 * (1 - near(1))) / (1 - near(v.hull.zScale)));
     u.axisY.value = v.hull.axis === "y";
     ims.forEach((im, k) => {
       u.sizes.value[k].set(im.naturalWidth, im.naturalHeight);
