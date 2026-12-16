@@ -2,6 +2,23 @@
 
 Open **Characters** from either map or visit `characters/` in the [full browser build](../README.md). Compare the 52 appearances with the original sprites and illustrations. **Studio** focuses on a single character. Use the arrows to browse and Esc to return. Drag to orbit, scroll or pinch to zoom, and Shift-drag or use two fingers to pan. On narrow screens select **Compare** to show the reference.
 
+## Ground adapter
+
+Import `createGroundCharacter` from `../characters/ground.js` in Ground. It uses the local Three.js module and solid suit colours, with no renderer, network requests or private inputs. Create one rig per suit: `xcom2` (Megapol), `xcom3` (Marsec) or `xcom4` (Disruptor).
+
+```js
+const rig = createGroundCharacter("xcom3");
+const triangles = [];
+rig.update({ phase: Math.PI / 4, swing: 0.67 }, (a, b, c, rgb) => {
+  triangles.push([a, b, c, rgb]);
+});
+rig.dispose();
+```
+
+Each point is `[x,y,z]` in 24 × 24 × 20 Ground units. Colour is packed `0xRRGGBB`. Cache the local triangles by suit, phase and swing, then rotate and translate them per instance. Points are shared within a pose and remain valid after subsequent updates. Alternatively, pass `x,y,z` (feet) and `yaw` (radians from +X toward +Y) to `update` for world coordinates. All fields default to zero. The right palm is at `[3.5,1.2,8.9]`; Ground supplies any held item.
+
+Phase spans 0 to 2π per cycle. Use swing 0 for idle or up to 0.735 radians for walking. Advance `80 * Math.sin(swing) * (15 / 53) * Math.sqrt(8 / 3)` horizontal units per cycle to keep the planted foot stationary. Run `node ground.test.mjs` here to verify the adapter without assets.
+
 ## Rebuild the art privately
 
 Reconstruction requires the original `cd.iso` plus `data/imagepacks` and `data/animationpacks` from an OpenApoc extraction. Keep the original files, working directory and raw `site/` private. The Pages builder selects only the runtime artwork and catalog.
