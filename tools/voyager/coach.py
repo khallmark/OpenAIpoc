@@ -13,12 +13,13 @@ import os
 import sys
 import time
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from diagnostics import PRIVATE, inside
 from observer import RUN
 
 HOUR = 144 * 3600              # game ticks
-LINGER_HOURS = 6               # an infested building left this long without a fight is a miss
+LINGER_HOURS = 6               # review persistent infestations, even after a battle
 RUNWAY_WEEKS = 6               # 01-opening-economy-bases.md: keep six weeks of burn
 SMALL_SQUAD = 4                # early incidents were won with four soldiers
 RELATION_MARKS = (25, 0, -25, -40)   # funding is cut below -50
@@ -48,11 +49,10 @@ class Coach:
         self.sampled = False       # a privileged sample has arrived
         self.complete = False      # the crew list covers every infested building
         self.ufos = {}             # drop-capable alien craft in the latest checkpoint
-        self.drops = {}            # craft type -> infestations that began while it was in the city
+        self.craft_counts = {}     # checkpoint context, not proof of a deployment
         self.pending = []          # alerts not yet judged: (building id, tick, craft away then)
         self.alert = None          # (building id, tick, aliens, craft already away) once judged
         self.away = set()          # craft away from base at the last city sample
-        self.fought = {}           # building id -> tick of the latest fight there
         self.last_private = None   # tick of the latest privileged sample
         self.relation = None
         self.fit = self.home = 0
@@ -70,14 +70,14 @@ class Coach:
         tick, stage = int(row['ticks']), row['stage']
         if stage == 'CityView':
             self.fit, self.home = row['fit'], row['at_base_including_docked']
-            away = {name: v['aboard'] for name, v in row['transport'].items() if not v['home']}
+            away = {name: v for name, v in row['transport'].items() if not v['home']}
             self.away = set(away)
-            if self.alert and tick - self.alert[1] < 2 * HOUR:
+            if self.alert and 0 <= tick - self.alert[1] < 2 * HOUR:
                 b, t, aliens, before = self.alert
-                sent = [n for name, n in away.items() if name not in before]
+                sent = [v['aboard'] for name, v in away.items() if name not in before and v.get('at') == b]
                 if not self.pending and aliens and sent and max(sent) > max(SMALL_SQUAD, 2 * aliens):
                     self.add('oversized_squad', tick, f'{b}@{t}',
-                             f'{max(sent)} soldiers flew to {b}, which held {aliens} aliens.',
+                             f'{max(sent)} soldiers aboard at {b}; {aliens} aliens at the post-alert sample.',
                              {'aboard': max(sent), 'aliens': aliens},
                              'Early incidents are small; the map centres on the alert building.',
                              f'Cap the incident squad at {SMALL_SQUAD} until incidents grow '
@@ -89,11 +89,6 @@ class Coach:
                 # The engine alerts only while aliens are inside (Building::detect), and the
                 # privileged sample before the alert may predate the drop. Judge it at the next one.
                 self.pending.append((b, tick, set(self.away)))
-        elif stage == 'BattleView':
-            # The fight is over the newest alert, judged or not.
-            latest = self.pending[-1] if self.pending else self.alert
-            if latest and tick - latest[1] < 2 * HOUR:
-                self.fought[latest[0]] = tick
 
     def judge(self, tick):
         due = [p for p in self.pending if p[1] <= tick]
@@ -106,8 +101,8 @@ class Coach:
                          {'infested': sorted(self.crew)},
                          proposal='Check the building name mapping; or the aliens moved on.')
             elif aliens:
-                self.add('real_alert', t, f'{b}@{t}', f'Alert for {b}: {aliens} aliens inside.',
-                         {'aliens': aliens})
+                self.add('real_alert', t, f'{b}@{t}', f'Alert for {b}: {aliens} aliens at the next sample.',
+                         {'aliens': aliens, 'sample_tick': tick})
             self.alert = (b, t, aliens, before)
 
     def private(self, row):
@@ -129,40 +124,41 @@ class Coach:
                          point['unreadable'])
         if 'buildings' not in row:
             return
-        now = crews(row['crew_first_12'])
-        # A building new to the list is a drop only when the previous list was complete; the
-        # first sample and samples after a truncated list (12 shown) only set the baseline.
+        now = crews(row.get('crew_first_12'))
+        count = int(row['buildings'])
+        if len(now) != min(count, 12) or not all(now.values()):
+            return  # Incomplete telemetry cannot establish a clearance or judge an alert.
+        # A new infestation can also be movement from another building.
         report = self.sampled and self.complete
-        complete = int(row['buildings']) <= 12
+        complete = count <= 12
         for b in sorted(now.keys() - self.infested.keys()):
             self.infested[b] = tick
             if not report:
                 continue
             droppers = sorted({u['type'] for u in self.ufos.values()})
             for kind in droppers:
-                self.drops[kind] = self.drops.get(kind, 0) + 1
-            self.add('drop', tick, f'{b}@{tick}', f'{b} became infested with {now[b]} aliens.',
-                     {'drop_capable_craft_at_last_checkpoint': droppers},
-                     'A drop ship hovers over the building and lowers a tube.',
-                     'Watch these craft types; mark the building under them as infested.')
+                self.craft_counts[kind] = self.craft_counts.get(kind, 0) + 1
+            self.add('new_infestation', tick, f'{b}@{tick}', f'{b} newly observed with {now[b]} aliens.',
+                     {'drop_capable_craft_at_last_checkpoint': droppers, 'checkpoint': self.checkpoint},
+                     'A lowering tube or a building alert can identify a target.',
+                     'Track the building under a visible deployment, not every building a UFO passes.')
         if complete:
             for b in self.infested.keys() - now.keys():
                 del self.infested[b]
+            if self.alert and self.alert[0] not in now:
+                self.alert = None
         self.crew, self.complete, self.sampled = now, complete, True
         self.last_private = tick
         self.judge(tick)
         for b, since in sorted(self.infested.items()):
-            # A fight counts from two hours before the infestation was first seen: the battle
-            # may come before the sample that shows the building infested.
-            fought = self.fought.get(b, -1) >= since - 2 * HOUR
-            if b in now and tick - since >= LINGER_HOURS * HOUR and not fought:
+            # BattleView does not identify a building. Only a clear sample ends this episode.
+            if b in now and tick - since >= LINGER_HOURS * HOUR:
                 self.add('lingering', tick, f'{b}@{since}',
-                         f'{b} has held {now[b]} aliens for {(tick - since) // HOUR} '
-                         f'hours with no fight; {self.home} soldiers at base, {self.fit} fit.',
+                         f'{b} has {now[b]} aliens, first seen infested {(tick - since) // HOUR} '
+                         f'hours ago; {self.home} soldiers at base, {self.fit} fit.',
                          {'aliens': now[b], 'since': since},
-                         'The drop and its alert were visible when it began.',
-                         'Send a small squad to the building a drop was seen over; idle soldiers '
-                         'guarding the base do not stop the spread.')
+                         'Check for a building alert or a visible deployment.',
+                         'Prioritize a small squad for confirmed targets still awaiting investigation.')
         relation = int(row['government_relation'])
         if self.relation is not None:
             for mark in RELATION_MARKS:
@@ -182,8 +178,8 @@ class Coach:
         lines = ['# Coach report', '', f'Findings by rule: {json.dumps(counts, sort_keys=True)}', '',
                  f'Alerts awaiting a privileged sample: {len(self.pending)}; latest sample at tick '
                  f'{self.last_private}', '',
-                 '## Craft types present when infestations began', '']
-        lines += [f'- {k}: {v}' for k, v in sorted(self.drops.items(), key=lambda x: -x[1])] or ['- none yet']
+                 '## Craft at last checkpoint before new sightings (not confirmed drops)', '']
+        lines += [f'- {k}: {v}' for k, v in sorted(self.craft_counts.items(), key=lambda x: -x[1])] or ['- none yet']
         lines += ['', '## Infested now', '']
         lines += [f'- {b}: {self.crew[b]} aliens since tick {t}' for b, t in self.infested.items()
                   if b in self.crew] \
@@ -199,13 +195,17 @@ class Follow:
 
     def __init__(self, path):
         self.path, self.offset = path, 0
+        self.identity = None
+        self.replaced = False
 
     def rows(self):
         if not self.path.exists():
             return []
-        if self.path.stat().st_size < self.offset:
-            self.offset = 0            # the log was truncated or replaced: start again
         with self.path.open('rb') as f:
+            stat = os.fstat(f.fileno())
+            identity = stat.st_dev, stat.st_ino
+            self.replaced = stat.st_size < self.offset or self.identity not in (None, identity)
+            self.identity = identity
             f.seek(self.offset)
             data = f.read()
         end = data.rfind(b'\n') + 1
@@ -216,35 +216,51 @@ class Follow:
                 rows.append(json.loads(line))
             except ValueError:
                 pass                   # a writer killed mid-line leaves a fragment; skip it
-        return [r for r in rows if isinstance(r, dict) and 'observed' in r and 'ticks' in r]
+        return [r for r in rows if isinstance(r, dict) and isinstance(r.get('observed'), (float, int))
+                and str(r.get('ticks')).isdecimal() and 'stage' in r]
 
 
-def step(coach, sources):
-    """Feed new rows from both logs to the coach in the order they were observed."""
-    rows = [(r['observed'], kind, r) for kind, follow in sources for r in follow.rows()]
-    for _, kind, row in sorted(rows, key=lambda x: x[0]):
-        (coach.public if kind == 'public' else coach.private)(row)
-    return len(rows)
+class Replay:
+    def __init__(self, public, private):
+        self.sources = [Follow(public), Follow(private)]
+        self.coach = Coach()
+        self.last = None
+
+    def step(self):
+        rows = [(r['observed'], i, r) for i, source in enumerate(self.sources) for r in source.rows()]
+        rows.sort(key=lambda row: row[:2])
+        # A delayed writer can publish an older observation after the other log was read.
+        if any(s.replaced for s in self.sources) or (rows and self.last and rows[0][:2] < self.last):
+            self.__init__(*(s.path for s in self.sources))
+            return self.step()
+        for observed, i, row in rows:
+            (self.coach.public if i == 0 else self.coach.private)(row)
+            self.last = observed, i
+        return len(rows)
+
+
+def publish(path, text):
+    # Replace the directory entry, never write through an existing link.
+    with NamedTemporaryFile('w', dir=path.parent, delete=False) as out:
+        out.write(text)
+    os.replace(out.name, path)
 
 
 def run(once=False):
     folder = PRIVATE / 'coach'
+    if not RUN.is_dir() or inside(PRIVATE, RUN) or inside(RUN, PRIVATE) or folder.is_symlink():
+        raise SystemExit(f'Need a campaign folder {RUN} with private telemetry {PRIVATE} outside it')
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    coach = Coach()
-    sources = [('public', Follow(RUN / 'strategy' / 'events.jsonl')),
-               ('private', Follow(PRIVATE / 'events.jsonl'))]
-    (folder / 'findings.jsonl').write_text('')   # findings are rebuilt from the logs
-    written = 0
+    replay = Replay(RUN / 'strategy' / 'events.jsonl', PRIVATE / 'events.jsonl')
+    previous = None
     while True:
-        step(coach, sources)
-        if len(coach.findings) > written:
-            with (folder / 'findings.jsonl').open('a') as out:
-                for f in coach.findings[written:]:
-                    out.write(json.dumps(f, sort_keys=True) + '\n')
-            written = len(coach.findings)
-        temp = folder / 'report.tmp'
-        temp.write_text(coach.report())
-        temp.replace(folder / 'report.md')
+        replay.step()
+        coach = replay.coach
+        version = coach, len(coach.findings)
+        if version != previous:
+            publish(folder / 'findings.jsonl', ''.join(json.dumps(f, sort_keys=True) + '\n' for f in coach.findings))
+            previous = version
+        publish(folder / 'report.md', coach.report())
         if once:
             return coach
         time.sleep(5)
@@ -252,6 +268,4 @@ def run(once=False):
 
 if __name__ == '__main__':
     os.umask(0o077)
-    if not RUN.is_dir() or inside(PRIVATE, RUN) or inside(RUN, PRIVATE):
-        raise SystemExit(f'Need a campaign folder {RUN} with private telemetry {PRIVATE} outside it')
     run(once='--once' in sys.argv[1:])
