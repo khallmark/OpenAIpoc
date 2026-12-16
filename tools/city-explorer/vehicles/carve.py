@@ -149,6 +149,10 @@ def paint(verts, normals, views, zs, anchors, solid, grid, own_surface=False):
         spts = np.stack([g[idx[:, 0]], g[idx[:, 1]], h[idx[:, 2]]], -1)
     colour = np.zeros((len(verts), 3))
     weight = np.zeros(len(verts))
+    best = np.zeros((len(verts), 3))
+    best_w = np.zeros(len(verts))
+    # Which facings see each vertex. The viewer samples those sprites per pixel.
+    visible = np.zeros((len(verts), 8), np.uint8)
     for k, rgba in enumerate(views):
         nose, side = facing(k)
         # Direction from the hull toward the city camera, in local axes.
@@ -170,19 +174,28 @@ def paint(verts, normals, views, zs, anchors, solid, grid, own_surface=False):
         ok = (iu >= 0) & (iu < W) & (iv >= 0) & (iv < H)
         seen = np.zeros(len(verts), bool)
         seen[ok] = (d[ok] >= zbuf[iv[ok], iu[ok]] - 1.6) & (rgba[iv[ok], iu[ok], 3] > 0)
+        visible[:, k] = seen * 255
         facing_w = np.clip(normals @ local, 0, None) ** 2
         w = np.where(seen, facing_w + 1e-3, 0)
-        colour[seen] += w[seen, None] * rgba[iv[seen], iu[seen], :3]
+        sample = rgba[iv[seen], iu[seen], :3].astype(float)
+        colour[seen] += w[seen, None] * sample
         weight += w
+        # Remember the facing that looks at the surface most squarely.
+        better = seen & (w > best_w)
+        best[better] = rgba[iv[better], iu[better], :3]
+        best_w[better] = w[better]
     observed = weight > 0
     colour[observed] /= weight[observed, None]
+    # Averaging every facing smears panel lines and decals. Take most of the
+    # colour from the squarest view and blend a little to hide seams.
+    colour[observed] = .75 * best[observed] + .25 * colour[observed]
     # Unseen surfaces borrow the nearest observed colour, darkened as an underside.
     if observed.any() and (~observed).any():
         tree_src = verts[observed]
         from scipy.spatial import cKDTree
         _, near = cKDTree(tree_src).query(verts[~observed])
         colour[~observed] = colour[observed][near] * .55
-    return colour.clip(0, 255).astype(np.uint8), observed
+    return colour.clip(0, 255).astype(np.uint8), observed, visible
 
 
 def body_mesh(quads, solid, grid):
@@ -288,7 +301,7 @@ def build(entry, root):
         # sectioned body on its own outline match instead of against it.
         if body_fit >= .7:
             verts, normals, faces, score, source = bv, bn, bf, body_fit, "ground body"
-    colour, observed = paint(verts, normals, views, zs, anchors, solid, grid, source != "carved")
+    colour, observed, visible = paint(verts, normals, views, zs, anchors, solid, grid, source != "carved")
     bounds = [verts.min(0).round(2).tolist(), verts.max(0).round(2).tolist()]
     meta = {"fit": round(score, 3), "zScale": float(zs), "source": source, "carvedFit": round(carved_fit, 3), "bodyFit": body_fit and round(body_fit, 3), "plan": plan is not None, "planCarved": carved_plan, "step": STEP,
             "anchors": [[round(float(a), 2) for a in k] for k in anchors],
@@ -296,15 +309,15 @@ def build(entry, root):
             "plan_centre": [float(c) for c in plan[2]] if plan else None,
             "bounds": bounds, "observed": round(float(observed.mean()), 3),
             "vertices": len(verts), "triangles": len(faces)}
-    return verts, normals, faces, colour, observed, meta
+    return verts, normals, faces, colour, observed, visible, meta
 
 
-def pack(verts, normals, faces, colour, observed):
+def pack(verts, normals, faces, colour, observed, visible):
     # int16 positions in 1/64 px, int8 normals, RGB + observed flag, uint16/uint32 indices.
     head = struct.pack("<II", len(verts), len(faces))
     parts = [np.rint(verts * 64).astype("<i2"), np.rint(normals * 127).astype("i1"),
              np.concatenate([colour, observed[:, None].astype(np.uint8) * 255], 1),
-             faces.astype("<u4")]
+             faces.astype("<u4"), visible]
     return zlib.compress(head + b"".join(p.tobytes() for p in parts), 9)
 
 
@@ -320,8 +333,8 @@ if __name__ == "__main__":
     for entry in catalog["vehicles"]:
         if args.only and entry["key"] not in args.only:
             continue
-        verts, normals, faces, colour, observed, meta = build(entry, args.catalog)
-        (args.catalog / f"hull-{entry['key']}.bin").write_bytes(pack(verts, normals, faces, colour, observed))
+        verts, normals, faces, colour, observed, visible, meta = build(entry, args.catalog)
+        (args.catalog / f"hull-{entry['key']}.bin").write_bytes(pack(verts, normals, faces, colour, observed, visible))
         entry["hull"] = {"file": f"hull-{entry['key']}.bin", **meta}
         print(entry["key"], meta)
     (args.catalog / "catalog.json").write_text(json.dumps(catalog, separators=(",", ":")))

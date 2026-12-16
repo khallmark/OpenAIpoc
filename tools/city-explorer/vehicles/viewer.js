@@ -31,8 +31,94 @@ const stand = new T.Group(); // rotates for the sprite facings
 scene.add(stand);
 
 let vehicle, hull, mounts, loadout, facing = -1, yaw = -0.75, pitch = 0.55, zoom = 1, showInferred = false, clay = false;
-const hullMat = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
-const clayMat = new T.MeshLambertMaterial({ color: 0xb9c3cf, side: T.DoubleSide });
+// Paint each pixel from the sprite facing that sees it most squarely, using
+// the same projection and anchors as carve.py. Vertex colours only fill in
+// where no facing sees the surface. Outputs raw palette colours, unconverted.
+const hullMat = new T.ShaderMaterial({
+  side: T.DoubleSide,
+  vertexColors: true,
+  uniforms: {
+    atlas: { value: null }, atlasSize: { value: new T.Vector2(1, 1) }, cell: { value: 1 },
+    anchors: { value: Array.from({ length: 8 }, () => new T.Vector2()) },
+    sizes: { value: Array.from({ length: 8 }, () => new T.Vector2()) },
+    zs: { value: 1 }, mode: { value: 0 }, lit: { value: 1 },
+    view: { value: new T.Vector3(0, 0, 1) },
+  },
+  vertexShader: `attribute vec4 vis0, vis1;
+    varying vec3 vP, vN, vC;
+    varying vec4 vV0, vV1;
+    void main() {
+      vP = position; vN = normal; vC = color; vV0 = vis0; vV1 = vis1;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.);
+    }`,
+  fragmentShader: `uniform sampler2D atlas;
+    uniform vec2 atlasSize, anchors[8], sizes[8];
+    uniform float cell, zs, mode, lit;
+    uniform vec3 view;
+    varying vec3 vP, vN, vC;
+    varying vec4 vV0, vV1;
+    void main() {
+      vec3 N = normalize(vN) * (gl_FrontFacing ? 1. : -1.);
+      vec3 paint = pow(max(vC, 0.), vec3(1. / 2.2));
+      if (mode > 1.5) paint = vec3(.74, .78, .83);
+      if (mode < .5) {
+        float vis[8];
+        vis[0] = vV0.x; vis[1] = vV0.y; vis[2] = vV0.z; vis[3] = vV0.w;
+        vis[4] = vV1.x; vis[5] = vV1.y; vis[6] = vV1.z; vis[7] = vV1.w;
+        vec3 best = vec3(0.), sum = vec3(0.);
+        float bw = 0., sw = 0.;
+        for (int k = 0; k < 8; k++) {
+          if (vis[k] < .5 || sizes[k].x < 1.) continue;
+          float a = float(k) * .78539816;
+          vec2 nose = vec2(sin(a), -cos(a)), side = vec2(cos(a), sin(a));
+          float x = vP.x * side.x + vP.y * nose.x, y = vP.x * side.y + vP.y * nose.y;
+          vec2 p = floor(vec2(x - y, .5 * (x + y) - vP.z * zs) + anchors[k] + .5);
+          if (any(lessThan(p, vec2(0.))) || any(greaterThanEqual(p, sizes[k]))) continue;
+          vec4 s = texture2D(atlas, (p + vec2(float(k) * cell, 0.) + .5) / atlasSize);
+          if (s.a < .5) continue;
+          vec3 l = normalize(vec3(side.x + side.y, nose.x + nose.y, 1. / zs));
+          // View-dependent: the facing nearest the camera dominates, so a
+          // classic angle shows its own sprite and orbiting cross-fades.
+          float w = (max(0., dot(N, l)) + .05) * exp(24. * (dot(l, view) - 1.));
+          if (w > bw) { bw = w; best = s.rgb; }
+          sum += w * s.rgb; sw += w;
+        }
+        if (sw > 0.) paint = mix(sum / sw, best, .5);
+      }
+      float sun = max(0., dot(N, normalize(vec3(-.4, .3, .9))));
+      vec3 shade = paint * (lit > .5 ? .62 + .5 * sun + .1 * N.z : 1.);
+      gl_FragColor = vec4(shade, 1.);
+    }`,
+});
+
+// Sprite facings packed side by side, one cell each, in the carve's order.
+async function spriteAtlas(v) {
+  const files = Array.from({ length: 8 }, (_, k) => v.sprites[v.kind === "ufo" ? 0 : k]);
+  const ims = await Promise.all(files.map((f) => new Promise((ok) => {
+    const im = image(f);
+    if (im.complete && im.naturalWidth) ok(im); else im.addEventListener("load", () => ok(im), { once: true });
+  })));
+  const cell = Math.max(...ims.map((im) => im.naturalWidth));
+  const H = Math.max(...ims.map((im) => im.naturalHeight));
+  const c = document.createElement("canvas");
+  c.width = cell * 8; c.height = H;
+  const g = c.getContext("2d");
+  ims.forEach((im, k) => g.drawImage(im, k * cell, 0));
+  const tex = new T.CanvasTexture(c);
+  tex.magFilter = tex.minFilter = T.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.flipY = false;
+  const u = hullMat.uniforms;
+  u.atlas.value?.dispose();
+  u.atlas.value = tex;
+  u.atlasSize.value.set(c.width, c.height);
+  u.cell.value = cell;
+  u.zs.value = v.hull.zScale;
+  ims.forEach((im, k) => {
+    u.sizes.value[k].set(im.naturalWidth, im.naturalHeight);
+    u.anchors.value[k].fromArray(v.hull.anchors?.[k] ?? [0, 0]);
+  });
+}
 const hulls = new Map();
 
 async function loadHull(v) {
@@ -44,6 +130,8 @@ async function loadHull(v) {
   const take = (Type, n, bytes) => { const a = new Type(raw.slice(o, o + n * bytes)); o += n * bytes; return a; };
   const pos = take(Int16Array, nv * 3, 2), nor = take(Int8Array, nv * 3, 1), rgba = take(Uint8Array, nv * 4, 1);
   const index = take(Uint32Array, nf * 3, 4);
+  // Older catalogs lack the per-facing visibility block; treat every facing as unseen.
+  const visible = o < raw.byteLength ? take(Uint8Array, nv * 8, 1) : new Uint8Array(nv * 8);
   const g = new T.BufferGeometry();
   g.setAttribute("position", new T.BufferAttribute(Float32Array.from(pos, (x) => x / 64), 3));
   g.setAttribute("normal", new T.BufferAttribute(Float32Array.from(nor, (x) => x / 127), 3));
@@ -55,6 +143,9 @@ async function loadHull(v) {
     else marked.set([1, 0.1, 0.75], 3 * i);
   }
   g.setIndex(new T.BufferAttribute(index, 1));
+  const vis = new T.InterleavedBuffer(visible, 8);
+  g.setAttribute("vis0", new T.InterleavedBufferAttribute(vis, 4, 0, true));
+  g.setAttribute("vis1", new T.InterleavedBufferAttribute(vis, 4, 4, true));
   g.computeBoundingBox();
   const entry = { geometry: g, paint, marked };
   hulls.set(v.key, entry);
@@ -332,6 +423,13 @@ function classicMatrix(zs, scale, w, h, centre) {
   const fit = new T.Matrix4().set(2 * scale / w, 0, 0, -2 * scale * c.x / w, 0, 2 * scale / h, 0, -2 * scale * c.y / h, 0, 0, 1, 0, 0, 0, 0, 1);
   return fit.multiply(m);
 }
+// Object-space direction toward the classic camera for sprite facing k,
+// matching carve.py's projection.
+function setView(k) {
+  const a = (k * Math.PI) / 4, zs = vehicle.hull.zScale;
+  const nose = [Math.sin(a), -Math.cos(a)], side = [Math.cos(a), Math.sin(a)];
+  hullMat.uniforms.view.value.set(side[0] + side[1], nose[0] + nose[1], 1 / zs).normalize();
+}
 function size() {
   const r = canvas.getBoundingClientRect();
   renderer.setSize(r.width, r.height, false);
@@ -347,6 +445,7 @@ function render() {
     stand.updateMatrixWorld(true);
     const b = new T.Box3().setFromObject(stand), c = b.getCenter(new T.Vector3());
     const px = Math.min(width, height) / (radius * 2.6) * zoom;
+    setView(facing);
     classicCam.projectionMatrix.copy(classicMatrix(vehicle.hull.zScale, px, width, height, c));
     classicCam.projectionMatrixInverse.copy(classicCam.projectionMatrix).invert();
     renderer.render(scene, classicCam);
@@ -357,6 +456,7 @@ function render() {
     orbitCam.updateProjectionMatrix();
     orbitCam.position.set(centre.x + Math.cos(pitch) * Math.sin(yaw) * 500, centre.y - Math.cos(pitch) * Math.cos(yaw) * 500, centre.z + Math.sin(pitch) * 500);
     orbitCam.lookAt(centre);
+    hullMat.uniforms.view.value.copy(orbitCam.position).sub(centre).normalize();
     renderer.render(scene, orbitCam);
   }
 }
@@ -372,13 +472,16 @@ function matchFrame(k, sprite) {
   const [ax, ay] = vehicle.hull.anchors?.[k] ?? [W / 2 - 8, H / 2 - 8];
   const m = classicMatrix(vehicle.hull.zScale, 1, W, H, new T.Vector3());
   m.premultiply(new T.Matrix4().makeTranslation(2 * (ax + 8 - W / 2) / W, -2 * (ay + 8 - H / 2) / H, 0));
-  const rt = new T.WebGLRenderTarget(W, H, { colorSpace: T.SRGBColorSpace });
+  const rt = new T.WebGLRenderTarget(W, H);
   classicCam.projectionMatrix.copy(m);
   classicCam.projectionMatrixInverse.copy(m).invert();
+  hullMat.uniforms.lit.value = 0;
+  setView(k);
   renderer.setRenderTarget(rt);
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
   renderer.render(scene, classicCam);
+  hullMat.uniforms.lit.value = 1;
   const px = new Uint8Array(W * H * 4);
   renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
   renderer.setRenderTarget(null);
@@ -394,13 +497,19 @@ function matchFrame(k, sprite) {
   }
   // Outline agreement between the sprite and the 3D frame, equipment included.
   const a = canvases.sprite.getContext("2d").getImageData(0, 0, W, H).data, b = img.data;
-  let both = 0, either = 0;
-  for (let i = 3; i < a.length; i += 4) { const p = a[i] > 0, q = b[i] > 40; both += p && q; either += p || q; }
+  let both = 0, either = 0, err = 0;
+  for (let i = 3; i < a.length; i += 4) {
+    const p = a[i] > 0, q = b[i] > 40;
+    both += p && q; either += p || q;
+    if (p && q) err += Math.abs(a[i - 3] - b[i - 3]) + Math.abs(a[i - 2] - b[i - 2]) + Math.abs(a[i - 1] - b[i - 1]);
+  }
   const iou = either ? both / either : 0;
-  window.outlineMatch = { key: vehicle.key, facing: k, iou: +iou.toFixed(3) };
+  // Mean absolute colour error (0-255 per channel) where both frames are painted.
+  const colourError = both ? err / both / 3 : 0;
+  window.outlineMatch = { key: vehicle.key, facing: k, iou: +iou.toFixed(3), colourError: +colourError.toFixed(1) };
   $("#match").title = `Outline match ${(iou * 100).toFixed(0)}%`;
   const cap = $("#match").nextElementSibling;
-  if (cap) cap.textContent = `3D, same projection · outline ${(iou * 100).toFixed(0)}%`;
+  if (cap) cap.textContent = `3D, same projection · outline ${(iou * 100).toFixed(0)}% · colour error ${colourError.toFixed(0)}`;
   facing = keep;
   render();
 }
@@ -447,7 +556,8 @@ function paintHull() {
   $("#clay").setAttribute("aria-pressed", clay);
   const h = hulls.get(vehicle.key);
   hull.geometry.setAttribute("color", new T.BufferAttribute(showInferred ? h.marked : h.paint, 3));
-  hull.material = clay && !showInferred ? clayMat : hullMat;
+  // ?paint=vertex keeps the older per-vertex colours for before/after checks.
+  hullMat.uniforms.mode.value = showInferred || new URLSearchParams(location.search).get("paint") === "vertex" ? 1 : clay ? 2 : 0;
   render();
 }
 
@@ -465,6 +575,7 @@ async function select(key) {
   $("#badge").textContent = v.equippable ? "Equip Craft" : "Fixed loadout";
   $("#badge").className = v.equippable ? "equip" : "fixed";
   const h = await loadHull(v);
+  await spriteAtlas(v);
   if (hull) stand.remove(hull);
   hull = new T.Mesh(h.geometry, hullMat);
   stand.add(hull);
