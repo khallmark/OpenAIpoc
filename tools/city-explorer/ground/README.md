@@ -110,6 +110,11 @@ the held-weapon meshes in grip space (+X down the barrel, one tile = 24), and
 `effects.js` draws them along with tracers, fire, smoke, flashes, scorch marks
 and debris.
 
+Builds with the Characters panel use the roster's Megapol, Marsec and
+Disruptor armour. The fourth agent wears a second Megapol suit. Each pose
+turns with its held item. Without the roster the same timeline plays with
+simple figures, including in the reduced offline viewer.
+
 For reference frames, open the console and run `groundFx.load(7, 2)`, then
 `groundFx.focus([300,150,30], 3.2)` and `groundFx.seek(17.83)`.
 

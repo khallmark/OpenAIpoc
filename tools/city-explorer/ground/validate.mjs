@@ -5,11 +5,21 @@ import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {damagedInstances, liftSpans, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
+import {armourMesh} from './effects.js';
 
 const root = new URL('../build/ground-explorer/', import.meta.url);
 const {sets, palette} = JSON.parse(readFileSync(new URL('catalog.json', root)));
 assert.equal(sets.length, 48);
 assert.equal(palette.length, 768);
+
+// A sloped plate checks winding, unit normals and the packed paint channel
+// shared with the held item's shader. Positions already use Ground z units.
+const plate = armourMesh({
+    update(pose, triangle) { triangle([1,2,3], [3,2,3], [1,5,7], 0x33ccff); },
+    dispose() {}
+});
+const finish = [0,-.8,.6, .2,.8,1,0];
+assert.deepEqual(plate, [1,2,3,...finish, 3,2,3,...finish, 1,5,7,...finish]);
 
 // Two separated posts in one mask: the short one's reverse side must not
 // project from the tip of the long one when looking into the room.

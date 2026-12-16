@@ -345,6 +345,12 @@ divider.onpointermove = e => {
 try {
     if ($('city')) $('city').href = '../'+location.search;
     gpu = renderer(canvas);
+    if ($('roster')) {
+        import('../characters/ground.js').then(({createGroundCharacter}) => {
+            gpu.setRoster(createGroundCharacter);
+            if (fight.timeline) draw();
+        }).catch(e => console.warn('Using basic Ground figures; roster unavailable.', e));
+    }
     catalog = await (await fetch('catalog.json?v=2',{cache:'no-cache'})).json();
     if (catalog.palette) model = await import('./model.js');
     else if (!catalog.full) {

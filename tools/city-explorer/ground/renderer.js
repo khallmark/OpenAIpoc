@@ -1610,5 +1610,5 @@ export function renderer(canvas) {
         }
         return animate;
     }
-    return {setAtlas, setMap, draw};
+    return {setAtlas, setMap, setRoster: fx.setRoster, draw};
 }
