@@ -378,15 +378,15 @@ vec3 material(vec3 base, float detail) {
     float band=sin(v*.9+normal.x*2.-normal.y+u*.13);
     return base*(1.+detail*(.04*grain+.1*band)) + vec3(.07,.09,.12)*detail*smoothstep(.83,1.,band);
 }
-// Mean of four depth tests against the overhead map, taken a little way
-// out along the normal so a wall samples the open ground in front of it.
+// Sample in front of walls, but keep the vertical bias in world units
+// below the two-unit slab that may rest directly on top of a prop.
 float skyExposure(vec3 n) {
-    vec3 s=skySpace(world+n*3.+vec3(0.,0.,1.5));
+    vec3 s=skySpace(world+vec3(n.xy*3.,.5));
     vec2 texel=1./vec2(textureSize(skyDepth,0));
     float open=0.;
     for (int i=0;i<4;i++) {
         vec2 o=(vec2(i&1,i>>1)-.5)*texel;
-        open+=step(s.z,texture(skyDepth,s.xy+o).r+.0015);
+        open+=step(s.z,texture(skyDepth,s.xy+o).r);
     }
     return open*.25;
 }
