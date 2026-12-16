@@ -1083,8 +1083,15 @@ export function portraitTriangles(name, turn) {
   return triangles;
 }
 
+export function armourRig(name) {
+  if (!["xcom2", "xcom3", "xcom4"].includes(name))
+    throw new RangeError(`Unknown armour: ${name}`);
+  return study(subjects[name].build, {});
+}
+
 function study(build, maps) {
   const alien = build === skeletoid;
+  const suited = [megapol, marsec, disruptor].includes(build);
   const scene = new T.Scene();
   const sun = new T.DirectionalLight(0xffecd6, 2.6),
     rim = new T.DirectionalLight(0xaed9ff, 2.15);
@@ -1224,9 +1231,13 @@ function study(build, maps) {
       return;
     }
     const step = Math.sin(phase) * swing,
-      reach = 23 * Math.sin(step),
+      progress = (2 * Math.asin(Math.sin(phase))) / Math.PI,
       drop = 23 * Math.cos(step) - 0.32;
-    hips.position.set(0.58 * swing * Math.cos(phase), drop - 24, 0);
+    hips.position.set(
+      suited ? 0 : 0.58 * swing * Math.cos(phase),
+      drop - 24,
+      0,
+    );
     chest.rotation.set(
       (alien ? 0.14 : 0) + 0.11 * swing,
       0.32 * step,
@@ -1236,6 +1247,11 @@ function study(build, maps) {
     for (const { s, arm, forearm, hand, thigh, shin, foot } of limbs) {
       // Two equal links solve the ankle target. Only the returning leg lifts.
       const lift = Math.max(0, s * Math.cos(phase)) ** 2 * swing;
+      // Linear ground travel during stance. The cubic return matches its
+      // velocity at both ends; leave room for the toe to follow through.
+      const reach = suited
+        ? 20 * Math.sin(swing) * progress * (lift > 0 ? 2 - progress ** 2 : 1)
+        : 23 * Math.sin(step);
       const down = drop - 7 * lift;
       const bend = Math.acos(Math.min(1, Math.hypot(reach, down) / 23));
       thigh.rotation.set(-Math.atan2(s * reach, down) - bend, 0, 0);
