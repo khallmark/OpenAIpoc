@@ -55,6 +55,17 @@ add_openapoc_test(test_crash_handler)
 add_openapoc_test(test_alien_behaviour_option)
 add_openapoc_test(test_game_event_pause)
 add_openapoc_test(test_city_damage_score)
+add_openapoc_test(test_city_explorer)
+target_sources(test_city_explorer PRIVATE city_explorer_compare.cpp)
+target_link_libraries(test_city_explorer OpenApoc_GameUI)
+get_filename_component(city_viewer "${CITY_RENDERER_JS}" DIRECTORY)
+get_target_property(ui_definitions OpenApoc_GameUI COMPILE_DEFINITIONS)
+if("GROUND_GLES" IN_LIST ui_definitions AND EXISTS "${city_viewer}/pages.mjs")
+	add_custom_target(check_city_pixels
+		COMMAND node "${CMAKE_SOURCE_DIR}/tools/check_city_release.mjs"
+			"${city_viewer}" "$<TARGET_FILE:test_city_explorer>"
+		DEPENDS test_city_explorer USES_TERMINAL VERBATIM)
+endif()
 add_openapoc_test(test_weekly_funding)
 add_openapoc_test(test_gametime)
 add_openapoc_test(test_vec)
