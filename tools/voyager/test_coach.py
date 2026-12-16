@@ -24,7 +24,7 @@ def truth(tick, crew, relation=60, listed=None):
     detail = '|'.join(f'{b}:crew={n}' for b, n in crew.items()) or '-'
     return {'observed': tick, 'ticks': str(tick), 'stage': 'CityView', 'checkpoint': {},
             'buildings': str(len(crew) if listed is None else listed), 'crew_first_12': detail,
-            'government_relation': str(relation)}
+            'government_relation': str(relation), 'city': 'CITYMAP_HUMAN'}
 
 
 def rules(c):
@@ -47,6 +47,26 @@ class Rules(unittest.TestCase):
         c = coach.Coach()
         c.public(alert(NOON, 'A'))
         self.assertEqual(rules(c), [])
+
+    def test_alien_city_cannot_clear_or_judge_a_human_alert(self):
+        c = coach.Coach()
+        c.private(truth(NOON, {'BUILDING_A': 2}))
+        c.public(alert(NOON + 1, 'A'))
+        c.private({**truth(NOON + 2, {}), 'city': 'CITYMAP_ALIEN'})
+        c.private(truth(NOON + 6 * HOUR, {'BUILDING_A': 1}))
+        self.assertEqual(rules(c), ['real_alert', 'lingering'])
+        self.assertEqual(c.infested['BUILDING_A'], NOON)
+
+    def test_arrival_before_confirmation_keeps_its_original_tick(self):
+        c = coach.Coach()
+        c.public(city(NOON))
+        c.public(alert(NOON + 1, 'A'))
+        c.public(city(NOON + 2, transport={'V': {'home': False, 'aboard': 6, 'at': 'BUILDING_A'}}))
+        c.public(city(NOON + 3))
+        self.assertEqual(rules(c), [])
+        c.private(truth(NOON + 4, {'BUILDING_A': 2}))
+        self.assertEqual(rules(c), ['real_alert', 'oversized_squad'])
+        self.assertEqual(c.findings[-1]['ticks'], NOON + 2)
 
     def test_unmatched_alert_only_on_a_complete_list(self):
         c = coach.Coach()

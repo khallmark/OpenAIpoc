@@ -12,6 +12,7 @@ import json
 import os
 import sys
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -40,6 +41,16 @@ def building_id(alert_name):
     return 'BUILDING_' + alert_name.upper()
 
 
+@dataclass
+class Alert:
+    building: str
+    tick: int
+    already_away: set
+    aliens: int = 0
+    aboard: int = 0
+    arrival: int = 0
+
+
 class Coach:
     def __init__(self):
         self.findings = []
@@ -50,8 +61,8 @@ class Coach:
         self.complete = False      # the crew list covers every infested building
         self.ufos = {}             # drop-capable alien craft in the latest checkpoint
         self.craft_counts = {}     # checkpoint context, not proof of a deployment
-        self.pending = []          # alerts not yet judged: (building id, tick, craft away then)
-        self.alert = None          # (building id, tick, aliens, craft already away) once judged
+        self.pending = []          # alerts waiting for a human-city sample
+        self.alert = None          # latest alert, including while pending
         self.away = set()          # craft away from base at the last city sample
         self.last_private = None   # tick of the latest privileged sample
         self.relation = None
@@ -72,28 +83,35 @@ class Coach:
             self.fit, self.home = row['fit'], row['at_base_including_docked']
             away = {name: v for name, v in row['transport'].items() if not v['home']}
             self.away = set(away)
-            if self.alert and 0 <= tick - self.alert[1] < 2 * HOUR:
-                b, t, aliens, before = self.alert
-                sent = [v['aboard'] for name, v in away.items() if name not in before and v.get('at') == b]
-                if not self.pending and aliens and sent and max(sent) > max(SMALL_SQUAD, 2 * aliens):
-                    self.add('oversized_squad', tick, f'{b}@{t}',
-                             f'{max(sent)} soldiers aboard at {b}; {aliens} aliens at the post-alert sample.',
-                             {'aboard': max(sent), 'aliens': aliens},
-                             'Early incidents are small; the map centres on the alert building.',
-                             f'Cap the incident squad at {SMALL_SQUAD} until incidents grow '
-                             '(gene min_squad sets only the floor).')
+            alert = self.alert
+            if alert and 0 <= tick - alert.tick < 2 * HOUR:
+                for name, v in away.items():
+                    if name not in alert.already_away and v.get('at') == alert.building and v['aboard'] > alert.aboard:
+                        alert.aboard, alert.arrival = v['aboard'], tick
+                self.check_squad(alert)
         elif stage == 'AlertScreen' and row.get('alert_building', 'none') != 'none':
             b = building_id(row['alert_building'])
-            if not any(p == b and tick - t < HOUR for p, t, _ in self.pending) and not (
-                    self.alert and self.alert[0] == b and tick - self.alert[1] < HOUR):
+            if not self.alert or self.alert.building != b or tick - self.alert.tick >= HOUR:
                 # The engine alerts only while aliens are inside (Building::detect), and the
                 # privileged sample before the alert may predate the drop. Judge it at the next one.
-                self.pending.append((b, tick, set(self.away)))
+                self.alert = Alert(b, tick, self.away)
+                self.pending.append(self.alert)
+
+    def check_squad(self, alert):
+        if alert.aliens and alert.aboard > max(SMALL_SQUAD, 2 * alert.aliens):
+            self.add('oversized_squad', alert.arrival, f'{alert.building}@{alert.tick}',
+                     f'{alert.aboard} soldiers aboard at {alert.building}; '
+                     f'{alert.aliens} aliens at the post-alert sample.',
+                     {'aboard': alert.aboard, 'aliens': alert.aliens},
+                     'Early incidents are small; the map centres on the alert building.',
+                     f'Cap the incident squad at {SMALL_SQUAD} until incidents grow '
+                     '(gene min_squad sets only the floor).')
 
     def judge(self, tick):
-        due = [p for p in self.pending if p[1] <= tick]
-        self.pending = [p for p in self.pending if p[1] > tick]
-        for b, t, before in due:
+        due = [p for p in self.pending if p.tick <= tick]
+        self.pending = [p for p in self.pending if p.tick > tick]
+        for alert in due:
+            b, t = alert.building, alert.tick
             aliens = self.crew.get(b)
             if aliens is None and self.complete:
                 self.add('alert_unmatched', tick, f'{b}@{t}',
@@ -103,7 +121,8 @@ class Coach:
             elif aliens:
                 self.add('real_alert', t, f'{b}@{t}', f'Alert for {b}: {aliens} aliens at the next sample.',
                          {'aliens': aliens, 'sample_tick': tick})
-            self.alert = (b, t, aliens, before)
+                alert.aliens = aliens
+                self.check_squad(alert)
 
     def private(self, row):
         tick = int(row['ticks'])
@@ -122,7 +141,7 @@ class Coach:
             if point.get('unreadable'):
                 self.add('save_shape', tick, point['file'], 'Parts of the checkpoint could not be read.',
                          point['unreadable'])
-        if 'buildings' not in row:
+        if row.get('city') != 'CITYMAP_HUMAN' or 'buildings' not in row:
             return
         now = crews(row.get('crew_first_12'))
         count = int(row['buildings'])
@@ -145,7 +164,7 @@ class Coach:
         if complete:
             for b in self.infested.keys() - now.keys():
                 del self.infested[b]
-            if self.alert and self.alert[0] not in now:
+            if self.alert and self.alert.tick <= tick and self.alert.building not in now:
                 self.alert = None
         self.crew, self.complete, self.sampled = now, complete, True
         self.last_private = tick
