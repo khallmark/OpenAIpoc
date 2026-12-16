@@ -17,6 +17,29 @@ city backend needs no viewer checkout. For the GLES version, configure with
 The shader source is compiled into the module; the game does not run JS.
 See [the pixel checks](city-pixel-parity.md) for the matching reference setup.
 
+## Local model images for the fixed gameplay camera
+
+City scenery is reconstructed at runtime from the player's game data. For
+vehicles and battles, run the reference's `ground/assemble.py` locally first.
+Build `OpenApoc_Explorer` with the matching city and ground shaders. For unit
+poses also configure `CHARACTER_VIEWER_JS` and pass the roster directory:
+
+```sh
+node tools/bake_tile_models.mjs build/bin/OpenApoc_Explorer "$VIEWER_ROOT" \
+  build/mods/voxel/models.dat "$ROSTER"
+```
+
+This uses the C++ renderer to project the models once, so entering a battle
+doesn't start a second render loop. Keep `models.dat` private and rebuild it
+when the geometry, shader or source art changes. Without it the module still
+draws the city. It does not generate arbitrary camera angles in battle.
+
+The object pass matches individual static tactical pieces, complete unit image
+pack combinations in resting poses and flat flight with stock equipment.
+Unmatched or mixed appearances, held items, movement animations, special
+effects and multi-cell replacements stay classic. Per-piece images do not
+reproduce scene-wide cast shadows. The mod contains no gameplay logic.
+
 ## Replacing the module
 
 Implement `openapoc_tile_renderer_v1` from

@@ -2,8 +2,11 @@
 #include "game/ui/tileview/cityinput.h"
 #include <algorithm>
 #include <cstring>
+#include <fstream>
 #include <future>
 #include <iostream>
+#include <sstream>
+#include <unordered_map>
 
 namespace
 {
@@ -19,6 +22,41 @@ struct Frame
 
 struct View
 {
+	struct Entry
+	{
+		std::streamoff offset;
+		int width, height, x, y;
+	};
+	std::ifstream models;
+	std::unordered_map<std::string, Entry> index;
+	std::streampos start{};
+	std::vector<uint8_t> pixels;
+
+	explicit View(const std::string &directory)
+	    : models(directory + "/models.dat", std::ios::binary)
+	{
+		// Only read the directory. The host requests each image once, and a
+		// battle uses a fraction of the models across all tilesets.
+		std::string line;
+		if (!std::getline(models, line) || line != "OAM1")
+			return;
+		while (std::getline(models, line) && !line.empty())
+		{
+			std::istringstream row(line);
+			std::string key;
+			Entry e;
+			if (!(row >> key >> e.offset >> e.width >> e.height >> e.x >> e.y) || e.offset < 0 ||
+			    e.offset > INT32_MAX || e.width <= 0 || e.height <= 0 || e.width > 512 ||
+			    e.height > 512)
+			{
+				index.clear();
+				return;
+			}
+			index.emplace(key, e);
+		}
+		start = models.tellg();
+	}
+
 	CityMesh mesh;
 #ifdef CITY_GLES
 	up<CityGL> gpu = mkup<CityGL>();
@@ -111,11 +149,35 @@ struct View
 	}
 };
 
-void *create(const char *)
+int object(void *instance, const OATileObject *obj, OATileImage *image)
+{
+	auto &v = *static_cast<View *>(instance);
+	try
+	{
+		auto key = std::string(obj->id) + ":" + std::to_string(obj->facing) + ":" + obj->pose;
+		auto found = v.index.find(key);
+		if (found == v.index.end())
+			return 0;
+		const auto &e = found->second;
+		v.pixels.resize(e.width * e.height * 4);
+		v.models.seekg(v.start + e.offset);
+		if (!v.models.read(reinterpret_cast<char *>(v.pixels.data()), v.pixels.size()))
+			return 0;
+		*image = {v.pixels.data(), e.width, e.height, e.x, e.y, 0};
+		return 1;
+	}
+	catch (const std::exception &e)
+	{
+		std::cerr << "Voxel object: " << e.what() << '\n';
+		return 0;
+	}
+}
+
+void *create(const char *directory)
 {
 	try
 	{
-		return new View;
+		return new View(directory);
 	}
 	catch (...)
 	{
@@ -146,6 +208,6 @@ int city(void *instance, const OACityFrame *frame, OATileImage *image)
 #endif
 extern "C" OA_EXPORT const OATileRendererV1 *openapoc_tile_renderer_v1()
 {
-	static const OATileRendererV1 api{create, destroy, city, nullptr};
+	static const OATileRendererV1 api{create, destroy, city, object};
 	return &api;
 }

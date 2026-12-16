@@ -58,6 +58,13 @@ add_openapoc_test(test_city_damage_score)
 add_openapoc_test(test_city_explorer)
 target_sources(test_city_explorer PRIVATE city_explorer_compare.cpp)
 target_link_libraries(test_city_explorer OpenApoc_GameUI)
+if(TARGET OpenApoc_Voxel)
+	file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tile-fixture/models.dat"
+		"OAM1\nTEST:3:Idle 4 2 1 -9 7\n\nskipabcdefgh")
+	add_openapoc_test(test_tile_renderer ARGS "$<TARGET_FILE:OpenApoc_Voxel>"
+		"${CMAKE_CURRENT_BINARY_DIR}/tile-fixture")
+	add_dependencies(test_tile_renderer OpenApoc_Voxel)
+endif()
 get_filename_component(city_viewer "${CITY_RENDERER_JS}" DIRECTORY)
 get_target_property(ui_definitions OpenApoc_GameUI COMPILE_DEFINITIONS)
 if("GROUND_GLES" IN_LIST ui_definitions AND EXISTS "${city_viewer}/pages.mjs")

@@ -1276,6 +1276,32 @@ void present(SDL_Window *window, Frame &result, Preview &app)
 int main(int argc, char **argv)
 try
 {
+	if (argc == 4 && std::string(argv[1]) == "--ground-sheet")
+	{
+		Vec2<int> size{std::stoi(argv[2]), std::stoi(argv[3])};
+		if (size.x < 1 || size.y < 1 || size.x > 4096 || size.y > 4096)
+			return EXIT_FAILURE;
+		auto map = GroundMesh::decode({std::istreambuf_iterator<char>(std::cin), {}}, 0);
+		std::vector<Colour> pixels(size.x * size.y);
+		GroundCamera camera{pi / 4, pi / 6, 1, {0, 0}, 1, false, true, false, 0};
+		if (!GroundGL().render(map, camera, size, pixels.data()))
+			return EXIT_FAILURE;
+		std::cout.write(reinterpret_cast<const char *>(pixels.data()), pixels.size() * 4);
+		return !std::cout;
+	}
+	if (argc == 2 && std::string(argv[1]) == "--fleet-sheet")
+	{
+		CityGL renderer;
+		std::vector<Colour> pixels(128 * 128);
+		for (int model = 0; model < 4; ++model)
+			for (int facing = 0; facing < 8; ++facing)
+			{
+				if (!renderer.renderCraft(model, facing, {128, 128}, pixels.data()))
+					return EXIT_FAILURE;
+				std::cout.write(reinterpret_cast<const char *>(pixels.data()), pixels.size() * 4);
+			}
+		return !std::cout;
+	}
 #ifdef CHARACTER_VIEWER
 	if (argc == 3 && std::string(argv[1]) == "--character-frames")
 		return characterFrames(argv[2]);

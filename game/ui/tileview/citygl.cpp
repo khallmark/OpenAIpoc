@@ -410,7 +410,7 @@ struct CityGL::State : ExplorerGL
 		return true;
 	}
 
-	void patrol(const FlightView &view, bool dusk)
+	void patrol(const FlightView &view, bool dusk, int tileModel = -1)
 	{
 		auto loc = [&](const char *name) { return glGetUniformLocation(fleet, name); };
 		glDisable(GL_CULL_FACE);
@@ -418,16 +418,18 @@ struct CityGL::State : ExplorerGL
 		glBindVertexArray(craft);
 		const auto &cam = view.camera;
 		double yaw = cam.yaw * pi / 180, pitch = cam.pitch * pi / 180;
-		glUniform1i(loc("flight"), 1);
+		glUniform1i(loc("flight"), tileModel < 0);
 		glUniform1i(loc("studio"), view.model >= 0);
 		glUniform1i(loc("dusk"), dusk && view.model < 0);
 		glUniform1f(loc("time"), view.ticks / 144.);
 		glUniform3f(loc("center"), cam.center.x, cam.center.y, cam.center.z);
-		glUniform4f(loc("angle"), cos(yaw), sin(yaw), sin(pitch), cos(pitch));
+		glUniform4f(loc("angle"), cos(yaw), sin(yaw), sin(pitch),
+		            cos(pitch) * (tileModel < 0 ? 1 : sqrt(2. / 3)));
 		glUniform2f(loc("scale"), 2 * cam.scale / view.window.x, 2 * cam.scale / view.window.y);
+		int selected = tileModel >= 0 ? tileModel : view.model;
 		for (int i = 0; i < 4; i++)
 		{
-			if (view.model >= 0 ? i != view.model : i == view.rider)
+			if (selected >= 0 ? i != selected : i == view.rider)
 				continue;
 			auto [p, a, roll, t] = view.actors[i];
 			a += pi / 2;
@@ -583,6 +585,28 @@ struct CityGL::State : ExplorerGL
 		glGenerateMipmap(GL_TEXTURE_2D);
 	}
 };
+
+#ifdef CITY_FLIGHT
+bool CityGL::renderCraft(int model, int facing, Vec2<int> size, Colour *pixels)
+{
+	RestoreContext restore;
+	if (!state)
+		state = mksp<State>();
+	auto &s = *state;
+	if (!s.open() || (!s.fleet && !s.prepareFleet(false)) || !s.resize(size))
+		return false;
+	glViewport(0, 0, size.x, size.y);
+	glEnable(GL_DEPTH_TEST);
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+	FlightView view;
+	view.window = size;
+	view.camera.center = {0, 0, 0};
+	view.camera.scale = sqrt(2.);
+	view.actors.at(model) = {{0, 0, 0}, facing * pi / 4 + pi / 2};
+	s.patrol(view, false, model);
+	return s.read(pixels);
+}
+#endif
 
 bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> size,
                     const std::vector<Colour> &palette, Colour *pixels, Settings settings)

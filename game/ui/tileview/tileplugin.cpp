@@ -7,7 +7,9 @@
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/city/vehicle.h"
+#include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/battle/battleunitimagepack.h"
 #include "game/state/tilemap/tileobject_battlemappart.h"
 #include "game/state/tilemap/tileobject_battleunit.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
@@ -169,8 +171,8 @@ bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> p
 		case Type::Unit:
 		{
 			auto unit = static_cast<const TileObjectBattleUnit &>(object).getUnit();
-			if (unit->isCloaked() || unit->fireDebuffTicksRemaining || unit->displayedItem ||
-			    unit->current_body_state != unit->target_body_state ||
+			if (!unit || unit->isLarge() || unit->isCloaked() || unit->fireDebuffTicksRemaining ||
+			    unit->displayedItem || unit->current_body_state != unit->target_body_state ||
 			    unit->current_movement_state != MovementState::None ||
 			    unit->current_hand_state != HandState::AtEase ||
 			    unit->target_hand_state != HandState::AtEase)
@@ -191,6 +193,14 @@ bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> p
 			}
 			kind = OA_UNIT;
 			id = unit->agent->getImagePack(BodyPart::Body).id;
+			// A torso match alone would silently replace mixed armour with a full suit.
+			for (auto part :
+			     {BodyPart::Legs, BodyPart::Helmet, BodyPart::LeftArm, BodyPart::RightArm})
+			{
+				auto pack = unit->agent->getImagePack(part);
+				if (!pack.id.empty())
+					id += "+" + pack.id.substr(BattleUnitImagePack::getPrefix().size());
+			}
 			facing = (int(std::round(std::atan2(unit->facing.x, -unit->facing.y) * 4 /
 			                         3.141592653589793)) +
 			          8) %
@@ -200,8 +210,20 @@ bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> p
 		case Type::Vehicle:
 		{
 			auto vehicle = static_cast<const TileObjectVehicle &>(object).getVehicle();
-			if (vehicle->isCloaked() || vehicle->stunTicksRemaining || vehicle->crashed)
+			if (!vehicle || vehicle->isCloaked() || vehicle->stunTicksRemaining ||
+			    vehicle->crashed || vehicle->banking != VehicleType::Banking::Flat)
 				return false;
+			// The current fleet sheet depicts only the factory configuration.
+			const auto &initial = vehicle->type->initial_equipment_list;
+			if (vehicle->equipment.size() != initial.size())
+				return false;
+			for (const auto &item : vehicle->equipment)
+				if (std::none_of(initial.begin(), initial.end(),
+				                 [&](const auto &slot) {
+					                 return slot.first == item->equippedPosition &&
+					                        slot.second.id == item->type.id;
+				                 }))
+					return false;
 			kind = OA_VEHICLE;
 			id = vehicle->type.id;
 			facing = (int(std::round(vehicle->facing * 4 / 3.141592653589793)) + 8) % 8;
