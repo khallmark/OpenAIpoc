@@ -84,6 +84,21 @@ R to reset. W toggles walls and I isolates a floor. Use 1 for Model, 2 for Mesh,
 3 for Sprites and 4 for Compare. Drag the divider to move the split. To start
 at a specific layout and floor, use e.g. `1 'ground/#23/01/3'` after the site.
 
+With a Ground viewer that includes `effects.js`, F plays or pauses the visual
+demo, B replays, Home resets, and the brackets change the seed. Drag the clock
+to seek. Changing layout clears the scene. These events only affect the
+preview, never the game's simulation or the mod's object replacements.
+
+For the `08d084e` Ground reference use the `ground-v2` Police Station
+`full-02.bin` (SHA-256 `f8db7874448c2856a1373f294900a78f08934df368d1c7cd37d37845576ab926`).
+The check compares removal IDs and effect counts for three seeds, then reads
+back the full 1280 × 610 canvas at seven times and after a backwards seek:
+
+```sh
+node tools/check_ground_fx.mjs "$viewer/ground" "$site/ground/full-02.bin" \
+  build/bin/OpenApoc_Explorer "$CITY_CHROME_HEADLESS_SHELL"
+```
+
 Ground and slow city views (over 80 ms per frame) use a point-sampled motion
 pass on the CPU. Releasing a drag or pausing for 55 ms requests a full GLES
 redraw on a worker. On slow renderers, a window-resolution CPU preview can

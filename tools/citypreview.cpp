@@ -4,12 +4,16 @@
 #endif
 #include "game/ui/tileview/cityflight.h"
 #include "game/ui/tileview/citygl.h"
+#ifdef GROUND_FX
+#include "game/ui/tileview/groundfx.h"
+#endif
 #include "game/ui/tileview/groundgl.h"
 #include <SDL.h>
 #include <algorithm>
 #include <boost/property_tree/json_parser.hpp>
 #include <fstream>
 #include <future>
+#include <iomanip>
 #include <iostream>
 #include <set>
 #include <sstream>
@@ -105,14 +109,16 @@ struct GroundLayer
 		// resolved images until the camera, layout or cutaway changes.
 		// Compare locks the angles to isometric and uses the painted model.
 		auto key = std::make_tuple(size, view.zoom, view.pan, view.level, view.solo, view.walls);
-		if (model.empty() || comparison != key)
+		if (view.effects)
+			render(pixels);
+		else if (model.empty() || comparison != key)
 		{
 			view.spriteFraction = 1;
 			render(sprites);
 			model.clear();
 			comparison = key;
 		}
-		if (model.empty() || view.milliseconds >= 0)
+		if (!view.effects && (model.empty() || view.milliseconds >= 0))
 		{
 			view.spriteFraction = 0;
 			render(model);
@@ -121,9 +127,12 @@ struct GroundLayer
 		for (int y = 0; y < size.y; y++)
 		{
 			int row = y * size.x;
-			std::copy_n(sprites.data() + row, divider, pixels.data() + row);
-			std::copy_n(model.data() + row + divider, size.x - divider,
-			            pixels.data() + row + divider);
+			if (!view.effects)
+			{
+				std::copy_n(sprites.data() + row, divider, pixels.data() + row);
+				std::copy_n(model.data() + row + divider, size.x - divider,
+				            pixels.data() + row + divider);
+			}
 			for (int x = divider; x < std::min(size.x, divider + 2); x++)
 			{
 				auto &p = pixels[row + x];
@@ -133,6 +142,53 @@ struct GroundLayer
 		}
 	}
 };
+
+#ifdef GROUND_FX
+struct Playback
+{
+	sp<const GroundFx::Timeline> scene;
+	uint32_t seed = 7;
+	double time = 0, end = 0;
+	Uint32 last = 0;
+	bool playing = false;
+	SDL_Rect slider{};
+	void tick()
+	{
+		auto now = SDL_GetTicks();
+		if (playing)
+			time = std::min(end, time + (now - last) / 1000.);
+		last = now;
+		if (time >= end)
+			playing = false;
+	}
+	void seek(int x)
+	{
+		playing = false;
+		time = end * std::clamp(double(x - slider.x) / slider.w, 0., 1.);
+	}
+	void key(int k, const GroundMesh &map, int level)
+	{
+		if (k == SDLK_LEFTBRACKET || k == SDLK_RIGHTBRACKET)
+		{
+			seed = k == SDLK_LEFTBRACKET ? std::max(1u, seed - 1) : seed + 1;
+			scene.reset();
+			playing = false;
+			time = end = 0;
+		}
+		if (k != SDLK_f && k != SDLK_b && k != SDLK_HOME)
+			return;
+		if (!scene)
+		{
+			scene = GroundFx::stage(map, level, seed);
+			end = GroundFx::duration(*scene);
+		}
+		tick();
+		if (k != SDLK_f || time >= end)
+			time = 0;
+		playing = end > 0 && (k == SDLK_b || (k == SDLK_f && !playing));
+	}
+};
+#endif
 
 struct Ground
 {
@@ -146,6 +202,9 @@ struct Ground
 	std::vector<uint8_t> bytes;
 	sp<GroundLayer> layer;
 	GroundCamera camera{};
+#ifdef GROUND_FX
+	Playback playback;
+#endif
 	double fitZoom = 1, split = .5;
 	bool sliding = false;
 	bool comparing() const { return camera.spriteFraction > 0 && camera.spriteFraction < 1; }
@@ -175,6 +234,9 @@ struct Ground
 		layout = next;
 		layer = mksp<GroundLayer>();
 		layer->map = GroundMesh::decode(bytes, next);
+#ifdef GROUND_FX
+		playback = Playback{nullptr, playback.seed};
+#endif
 		camera.solo = false;
 		camera.level = layer->map.level;
 		camera.walls = true;
@@ -208,6 +270,9 @@ struct Ground
 		auto &map = layer->map;
 		if (k == SDLK_TAB)
 			return show((layout + 1) % map.layouts, size);
+#ifdef GROUND_FX
+		playback.key(k, map, c.level);
+#endif
 		if (!c.spriteFraction && (k == SDLK_q || k == SDLK_e))
 			orbit(k == SDLK_q ? -pi / 4 : pi / 4, c.pitch);
 		if (k == SDLK_r || (k == SDLK_t && !c.spriteFraction))
@@ -273,6 +338,9 @@ struct Shot
 	GroundCamera ground;
 	std::optional<FlightView> flight;
 	Picture picture = Picture::Hidden;
+#ifdef GROUND_FX
+	Playback playback{};
+#endif
 	enum class Pass
 	{
 		Motion,
@@ -828,6 +896,10 @@ struct Preview
 			result.size.y = viewport().h;
 			result.layer = ground->layer;
 			result.ground = ground->camera;
+#ifdef GROUND_FX
+			ground->playback.tick();
+			result.playback = ground->playback;
+#endif
 		}
 		if (flight)
 		{
@@ -904,6 +976,16 @@ Frame Shot::render(Pass pass) const
 		                          layer->map.visibleEffect(c, size, false));
 		if (animate)
 			c.milliseconds = start;
+#ifdef GROUND_FX
+		GroundFx fx;
+		if (!draft && playback.scene)
+		{
+			fx = GroundFx::sample(*playback.scene, playback.time, c);
+			fx.shake *= density;
+			c.effects = &fx;
+			animate = playback.playing;
+		}
+#endif
 		layer->draw(c, frame, density, pixels, draft);
 		return {frame, std::move(pixels), SDL_GetTicks() - start, {}, animate};
 	}
@@ -1100,6 +1182,34 @@ void Preview::groundPanel()
 	hud.box(18, canvas.y + 12, 236, 56);
 	hud.label(18, canvas.y + 29, 236, g.sets[g.selected].title, CityHUD::white, 19);
 	hud.label(18, canvas.y + 52, 236, map.label + " · " + dims, CityHUD::ice, 12);
+#ifdef GROUND_FX
+	auto &play = g.playback;
+	int bar = canvas.y + 82, length = std::min(178, w - 506);
+	hud.box(18, bar, 394 + length, 44);
+	hud.button(23, bar + 4, 72,
+	           play.playing                            ? "Pause"
+	           : play.time > 0 && play.time < play.end ? "Resume"
+	                                                   : "Fire",
+	           SDLK_f, play.playing);
+	hud.button(95, bar + 4, 64, "Replay", play.end ? SDLK_b : 0);
+	hud.button(159, bar + 4, 60, "Reset", play.end ? SDLK_HOME : 0);
+	play.slider = {230, bar + 4, length, 36};
+	hud.box(230, bar + 19, length, 6, 0x415568, 3);
+	if (play.end)
+	{
+		int pos = round(length * play.time / play.end);
+		if (pos >= 6)
+			hud.box(230, bar + 19, pos, 6, CityHUD::gold, 3);
+		hud.box(223 + pos, bar + 15, 14, 14, CityHUD::gold, 7);
+	}
+	std::ostringstream clock;
+	clock << std::fixed << std::setprecision(1) << play.time << " s";
+	hud.label(235 + length, bar + 22, 54, play.scene && !play.end ? "No scene" : clock.str(),
+	          CityHUD::ice, 12);
+	hud.button(290 + length, bar + 4, 26, "‹", SDLK_LEFTBRACKET);
+	hud.label(316 + length, bar + 22, 64, "Seed " + std::to_string(play.seed), CityHUD::white, 12);
+	hud.button(380 + length, bar + 4, 26, "›", SDLK_RIGHTBRACKET);
+#endif
 	int n = map.size.z, step = std::min(38, (canvas.h - 56) / (n + 2)),
 	    top = middle - (n + 2) * step / 2 + 10;
 	hud.box(w - 84, top - 27, 66, (n + 2) * step + 33);
@@ -1276,6 +1386,47 @@ void present(SDL_Window *window, Frame &result, Preview &app)
 int main(int argc, char **argv)
 try
 {
+#ifdef GROUND_FX
+	if (argc == 3 &&
+	    (std::string(argv[1]) == "--ground-timeline" || std::string(argv[1]) == "--ground-fx"))
+	{
+		int layout, level, width, height;
+		uint32_t seed;
+		GroundCamera view{};
+		if (!(std::cin >> layout >> level >> seed >> width >> height >> view.yaw >> view.pitch >>
+		      view.zoom >> view.pan.x >> view.pan.y) ||
+		    width < 1 || height < 1 || width > 4096 || height > 4096)
+			return EXIT_FAILURE;
+		auto map = GroundMesh::decode(unpack(argv[2]), layout);
+		view.walls = true;
+		view.level = level;
+		auto scene = GroundFx::stage(map, level, seed);
+		GroundGL gpu;
+		std::vector<Colour> pixels(width * height);
+		double t;
+		while (std::cin >> t)
+		{
+			auto fx = GroundFx::sample(*scene, t, view);
+			if (std::string(argv[1]) == "--ground-timeline")
+			{
+				std::cout << GroundFx::duration(*scene) << ' ' << fx.sprites.size() / 11 << ' '
+				          << fx.beams.size() / 12 << ' ' << fx.debrisCount << ' '
+				          << fx.lights.size() / 4 << ' ' << fx.scorch.size() / 4;
+				for (auto id : fx.removed)
+					std::cout << ' ' << id;
+				std::cout << '\n';
+			}
+			else
+			{
+				view.effects = &fx;
+				if (!gpu.render(map, view, {width, height}, pixels.data()))
+					return EXIT_FAILURE;
+				std::cout.write(reinterpret_cast<const char *>(pixels.data()), pixels.size() * 4);
+			}
+		}
+		return !std::cout;
+	}
+#endif
 	if (argc == 4 && std::string(argv[1]) == "--ground-sheet")
 	{
 		Vec2<int> size{std::stoi(argv[2]), std::stoi(argv[3])};
@@ -1467,6 +1618,26 @@ try
 					released = true;
 					continue;
 				}
+#ifdef GROUND_FX
+				if (app.ground && app.ground->playback.end && hud.visible && !hud.menu &&
+				    event.type == SDL_MOUSEBUTTONDOWN)
+				{
+					SDL_Point p{event.button.x, event.button.y};
+					if (SDL_PointInRect(&p, &app.ground->playback.slider))
+					{
+						app.ground->playback.seek(p.x);
+						app.sliding = dirty = overlay = true;
+						continue;
+					}
+				}
+				if (app.ground && app.sliding && event.type == SDL_MOUSEMOTION &&
+				    event.motion.state)
+				{
+					app.ground->playback.seek(event.motion.x);
+					dirty = overlay = true;
+					continue;
+				}
+#endif
 				if (event.type == SDL_KEYUP)
 				{
 					released = true;

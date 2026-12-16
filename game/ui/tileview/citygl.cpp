@@ -383,6 +383,8 @@ struct CityGL::State : ExplorerGL
 		if (!fast || !fleet)
 			return false;
 		glUseProgram(fast);
+		glUniform3f(glGetUniformLocation(fast, "toSun"), -1, .5, 1);
+		glUniform1f(glGetUniformLocation(fast, "evening"), -1);
 		glUniform1i(glGetUniformLocation(fast, "sunDepth"), 2);
 		glUniform1i(glGetUniformLocation(fast, "models"), 4);
 		glUniform1i(glGetUniformLocation(fast, "sharedShapes"), shared);
@@ -517,6 +519,12 @@ struct CityGL::State : ExplorerGL
 		}
 		glUniform1i(uniform("sunDepth"), 2);
 		glUniform1i(uniform("shadows"), 1);
+		// The viewer's fixed light is hour=null. Even inactive 3D samplers
+		// must not alias the 2D atlas, or GLES rejects every draw.
+		glUniform3f(uniform("toSun"), -1, .5, 1);
+		glUniform1f(uniform("evening"), -1);
+		glUniform1i(uniform("voxels"), 5);
+		glUniform1i(uniform("bounce"), 6);
 		constexpr int size = 3376;
 		glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT16, size, size);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
