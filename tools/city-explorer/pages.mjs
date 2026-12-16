@@ -105,7 +105,7 @@ if(roster){
   bytes+=data.length;
   files.set('characters/'+name,data);
  }
- for(const file of ['panel.js','viewer.js','rig.js','studies.js','aliens.js','style.css','three.module.min.js','three.LICENSE.txt'])files.set('characters/'+file,source('characters/'+file));
+ for(const file of ['panel.js','viewer.js','rig.js','studies.js','ground.js','aliens.js','style.css','three.module.min.js','three.LICENSE.txt'])files.set('characters/'+file,source('characters/'+file));
  files.set('characters/index.html',source('characters/index.html'));
  console.log(`Characters: ${catalog.length} appearances, ${need.size} files, ${(bytes/1048576).toFixed(1)} MiB`);
 }else console.log('Characters: disabled');

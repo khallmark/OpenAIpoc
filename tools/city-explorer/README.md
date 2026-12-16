@@ -16,6 +16,23 @@ Browse [48 ground tilesets](ground/README.md), including [Robot Factory](https:/
 
 Select **Characters** on either map to inspect 52 appearances without losing your camera or floor. Press Esc or select the map name to return. Reopen the roster to resume where you left off. The ↗ link opens the selected character in a new tab for sharing. Try [Anthropod in Studio](https://khallmark.github.io/OpenApoc/characters/?view=studio#antrp) to orbit, zoom in and play a walk cycle. See [the roster guide](characters/README.md) for controls and reconstruction details.
 
+## Preview the integration branch
+
+`integration/viewers` is a test build. The links above point to the release site. In a local build, open `?map=1&battle=1&t=14&cam=close` to pause the city replay at 14 seconds. Select **Before** to compare the same frame without damage. **Dynamic** shows time and weather controls. **Current** returns to fixed lighting. In Ground, try `ground/#02/plan0/2` and select **Fire** to start a repeatable scene.
+
+To check the new lift geometry and Office seating, [assemble Ground locally](ground/README.md), run `node ground/bake.mjs build/ground-review --full` and pass `build/ground-review` as the third argument to `pages.mjs`. The public release archive can predate these changes.
+
+The 33-vehicle preview stays local. From `tools/city-explorer`, run the following commands with your own CD image, then open `/vehicles/` on that local server. Do not upload the preview directory.
+
+```sh
+mkdir -p build/private/vehicles build/private/characters
+cp vehicles/*.js vehicles/index.html vehicles/style.css build/private/vehicles/
+cp characters/three.module.min.js characters/three.LICENSE.txt build/private/characters/
+uv run vehicles/assemble.py /path/to/cd.iso --output build/private/vehicles/data
+uv run vehicles/carve.py build/private/vehicles/data
+python3 -m http.server --directory build/private --bind 127.0.0.1 8000
+```
+
 ## Run the public version locally
 
 With Node.js 24 and Python 3, run these commands from `tools/city-explorer`. Use a new output directory on each build.
