@@ -739,7 +739,7 @@ void main() {
         // Ground mist outdoors; spores drift through alien rooms as well.
         float open=n4==vec4(0.) ? 1. : n4.b;
         haze+=fog.y*exp(-max(0.,world.z)/26.)*(profile==2 ? .6+.8*noise(world.xy*.011+vec2(time*.05,time*.031)) : open);
-        rgb=mix(rgb,fogColor+flashColor*flash.w*(profile==4 ? 0. : .15),clamp(haze,0.,.75));
+        rgb=mix(rgb,fogColor+flashColor*flash.w*n4.b*.15,clamp(haze,0.,.75));
     }
     color.rgb=fxSurface(rgb,c.rgb,world,octDecode(n4.rg));
 }`;
