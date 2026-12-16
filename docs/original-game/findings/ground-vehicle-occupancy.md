@@ -131,6 +131,10 @@ SHA-256 `99f8787d5f1cb532e2620af2130bffb2558a869f9d4540d7fcf1b7487833d00f`.
 - **Cap** (`FUN_00034b14`). The batch is cut to the free slots less a reserve of 45 minus X-COM's
   vehicles (25 once X-COM has 20). The resulting threshold of about 35 other vehicles limits
   ambient admissions. It does not cap trips from other sources, such as passenger pickups.
+  The slot scans (`0x971CA` / `0x97434`) check for mode −1, not visibility. The three parked
+  police hovercars and three road patrols therefore leave 29 slots at noon before any other
+  traffic. Count dispatched police even in a building, but not the hundreds of parked vehicles
+  in OpenApoc's commercial inventories that have no counterpart in the original slot list.
 - **Type** (`FUN_0005d1d8(16)` at `0x348ff`, a roll of 0-16):
 
   | roll | share | vehicle |
@@ -209,6 +213,15 @@ can change the order to 0 and trigger launch (`0xBB640` / `0xBB1B4`). The mode-z
 arrival branch stops the vehicle and sets `+0x107` unless it is a liner (`0x9D787` /
 `0x9D8A6`). These are conditional transitions, not evidence of a timed patrol.
 
+**A hostile owner alone does not trigger launch.** Immediately before issuing the
+order, `0xBB634` / `0xBB1A8` passes the candidate (ESI), not the parked responder
+(EDI), to `0xC2BC4` / `0xC2744`. Zero skips launch. The helper counts nonempty
+equipment indices at `+0x11A`, `+0x11C`, `+0x11E`, with a special case for type 33
+outside the 0–32 extracted roster. Three DOSBox slot snapshots showed three −1s
+on sampled civilian cars, bikes, Autotaxis and Rescue Transports, unlike police
+hovercars. OpenApoc uses `canDefend()` when selecting a parked police response.
+This does not change airborne behaviour or reproduce the original scoring order.
+
 **Ten Easy openings in DOSBox.** At quadruple speed, sample all 80 slots at ISO non-4
 `UFO2P.EXE` second rollover (`0xAD317`). Each fresh campaign contributed 298 snapshots
 two game seconds apart, starting at 12:00:04 or :05 and ending at 12:09:58 or :59.
@@ -223,6 +236,8 @@ nonnegative Z in DOSBox and live map objects in OpenApoc, regardless of motion o
 | OpenApoc before stock, taxi retirement and one-way trips | 3.387 | 27.691 | 9.9% |
 | OpenApoc with those changes and parked hovercars | 1.998 | 27.030 | 16.8% |
 | OpenApoc with civilian cruise and pad timing | 1.678 | 27.033 | 24.5% |
+| Also reserve parked police slots | 1.639 | 24.784 | 22.7% |
+| Also check response eligibility | 1.539 | 24.816 | 24.0% |
 
 For types 11–14, count each uninterrupted sequence of observations of the same
 slot/type or vehicle ID as one appearance. DOSBox had 278 appearances averaging 24.4
@@ -230,7 +245,7 @@ seconds. OpenApoc went from 281 averaging 32.8 seconds to 303 averaging 25.6 sec
 Space Liners went from 51.9 to 35.4 seconds (original 36.6). Including original aircraft
 still assigned to a building at nonnegative Z gives 1.633 total aircraft and 26.9 seconds
 for types 11–14. Appearances can be clipped by the window or miss a quick slot reuse.
-The remaining air count difference includes 0.116 police hovercars in OpenApoc vs zero
+Before the two police corrections OpenApoc averaged 0.116 police hovercars vs zero
 in DOSBox, and 89 Rescue Transport appearances vs 64. Spawn weights did not change.
 
 Autotaxis averaged 5.21 vs 9.50 after flight timing, with 223 vs 444 appearances.
@@ -240,14 +255,26 @@ taxis carrying passengers added 4.394 (208 appearances). No original slot showed
 passenger service mode 5 in these openings. The extra demand is an OpenApoc
 reconstruction, not evidence for changing the original 3/17 taxi draw.
 
-All 19 police hovercar response starts targeted PSYKE-owned ambient traffic:
+At `49d2e135` all 19 police hovercar response starts targeted PSYKE-owned ambient traffic:
 eight civilian cars, five bikes, three Autotaxis and three Rescue Transports.
-The logs show responses, not scheduled patrols. They don't establish whether
-the original would select these targets under the same relations and ranges.
+These were responses, not scheduled patrols.
 Road police averaged 2.504 outside vs 3.000 in DOSBox. Rescue Transports averaged
 25.35 vs 23.56 observed seconds. Their median horizontal displacement per second
 over consecutive two-second samples was 2.06 tiles in both games. This measures
 the chord between samples, not instantaneous speed or an identical route.
+
+With both police corrections the same seeds had no hovercar launches. The
+positive control still launches against an eligible hostile. Rescue Transports
+made 86 appearances averaging 23.93 seconds vs 64 averaging 23.56 seconds in DOSBox.
+The excess is in observed trips, not prolonged flight. Different random draws and
+paths prevent attribution to dispatch weights. Autotaxis averaged 4.799 ambient
+plus 4.375 with passengers. Road police averaged 2.571 outside; unlike the original
+they enter buildings between legs. A matching road total hides these differences.
+
+In a separate ten-seed control, skipping only `requestCivilianTrip` brought the
+Autotaxi mean to 5.288 vs 5.210 in DOSBox. Road traffic fell to 23.773, not by the
+full number of hires: other trips can fill freed slots and the RNG stream changes.
+This control is not a game setting. The branch retains civilian passengers.
 
 ### Replaying traffic in the 3D explorers
 
@@ -265,7 +292,8 @@ map border and first floor, then scale: `(32(x−20), 32(y−20), 16(z−1))`. K
 fractional part. A negative transformed Z on launch isn't a parked sentinel.
 Seed 1 vehicle 319 rises from below a pad, crosses the skyline and is landing at
 second 42 (absent at 43). Compare ambient 318 and occupied 327. Seed 2 hovercar
-317 responds to bike 439. Do not extrapolate past an excerpt or join across IDs.
+317 responding to bike 439 is a pre-fix example that should no longer trigger
+launch. Do not extrapolate past an excerpt or join across IDs.
 
 The browser explorer (`prototype/city-3d` at `9e2ddcc3`) and native preview
 (`integration/viewers` at `5ea4c25c`) use a separate four-actor encounter.
@@ -275,6 +303,26 @@ calls to `fleet.place`: Valkyrie, Hawk and Scout each frame. Native `CityFlight`
 and `CityGL::patrol` likewise skip the rider in flight. Neither encounter consumes
 the campaign traffic list. These are model submissions before depth testing, not
 visible pixels or a count of vehicles drawn by the ordinary campaign tile view.
+
+With native seed 1 and its matching 32-bit LCG in the browser, the same flat map
+and 600 updates of 0.1 seconds gave 2,400 actor positions matching within 0.001
+voxel. This checks encounter motion independently of campaign simulation.
+
+**Fixed-camera control, not rendered pixels.** Project the above campaign samples
+through `jump('center')` on Easy at 1280×720: centre `(896,1088,54)`, yaw 33°,
+pitch 31°, scale 720/620. Count centres in the viewport before depth testing.
+
+| Source | Aircraft | Road | No aircraft in frame | Road police | All Autotaxis |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| DOSBox tile centres | 0.357 | 7.508 | 70.6% | 0.704 | 1.518 |
+| OpenApoc `49d2e135` | 0.410 | 5.963 | 69.1% | 0.128 | 2.345 |
+| OpenApoc with both police corrections | 0.409 | 5.416 | 66.3% | 0.105 | 2.100 |
+| Control without synthetic passenger requests | 0.361 | 4.988 | 70.5% | 0.157 | 1.367 |
+
+The downtown road deficit persists despite similar citywide totals. Compared
+with DOSBox the corrected branch projects 0.89 fewer bikes, 0.85 fewer civilian
+cars and 0.60 fewer police cars, despite 0.58 more Autotaxis. Inspect route
+coverage and time spent in stations before increasing the global population.
 
 ### Event probes and flight timing
 

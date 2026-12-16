@@ -24,6 +24,7 @@
 #include "tests/test_helpers.h"
 #include <algorithm>
 #include <cmath>
+#include <glm/geometric.hpp>
 #include <map>
 #include <vector>
 
@@ -401,6 +402,14 @@ bool test_parked_response()
 		auto visitor = city->placeVehicle(state, type, other, car->position + Vec3<float>{2, 0, 1});
 		state.update(vanillaTicks(18));
 		TEST_REQUIRE(car->missions.empty(), "neutral vehicle triggered police response");
+		StateRef<Organisation> psyke{&state, "ORG_PSYKE"};
+		police->current_relations[psyke] = -100;
+		auto rescue = city->placeVehicle(state, {&state, "VEHICLETYPE_RESCUE_TRANSPORT"}, psyke,
+		                                 car->position + Vec3<float>{1, 0, 1});
+		TEST_REQUIRE(rescue->tileObject && !rescue->canDefend(),
+		             "invalid civilian response fixture");
+		state.update(vanillaTicks(18));
+		TEST_REQUIRE(car->missions.empty(), "parked police responded to a Rescue Transport");
 		police->current_relations[other] = -100;
 		state.update(vanillaTicks(18));
 		TEST_REQUIRE(std::any_of(car->missions.begin(), car->missions.end(),
@@ -529,6 +538,12 @@ bool test_police_patrols()
 	TEST_REQUIRE(patrols().size() == 3 && police->pendingPolice.at(type) == 0 &&
 	                 police->policeStock.at(type) == 0 && police->policeStock.at(road) == 2,
 	             "reserve did not replace only the lost patrol");
+	// Three parked hovercars and three road patrols leave 29 slots for civilian traffic.
+	state->gameTime = GameTime(12 * TICKS_PER_HOUR);
+	int sent = 0;
+	for (int i = 0; i < 8; i++)
+		sent += state->current_city->dispatchAmbientTraffic(*state);
+	TEST_CHECK(sent == 29, "expected six police slots to be reserved, got {0} trips", sent);
 	return true;
 }
 

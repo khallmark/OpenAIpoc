@@ -719,10 +719,11 @@ int City::dispatchAmbientTraffic(GameState &state)
 		{
 			playerVehicles++;
 		}
-		else if (veh->city.id == id && (veh->tileObject || veh->ambientTraffic))
+		else if (veh->city.id == id && (veh->tileObject || veh->ambientTraffic ||
+		                                (veh->owner && veh->owner->policeStock.count(veh->type))))
 		{
-			// Reserve room for traffic waiting to leave a building too. Otherwise a blocked exit
-			// can accumulate another batch at every dispatch even though the map is already full.
+			// ISO UFO2P.EXE 0x971CA counts allocated slots even inside buildings. Include queued
+			// traffic and dispatched police, but not OpenApoc's parked commercial inventory.
 			othersAbout++;
 			aliensAbout = aliensAbout || (veh->tileObject && veh->owner == aliens);
 		}

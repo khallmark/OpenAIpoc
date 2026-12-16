@@ -2940,8 +2940,9 @@ sp<TileObjectVehicle> Vehicle::findClosestEnemy(GameState &state, sp<TileObjectV
 	sp<TileObjectVehicle> closestEnemy;
 	// Of equally close enemies the first in `vehicles` order wins, as when this walked that map.
 	unsigned closestEnemyIndex = 0;
-	// Both are the same for every vehicle examined; decide them once rather than once a vehicle.
 	const bool playerOwned = this->owner == state.getPlayer();
+	const bool parkedPolice =
+	    currentBuilding && owner.id == "ORG_MEGAPOL" && type.id == "VEHICLETYPE_POLICE_HOVERCAR";
 	const City *myCity = this->city ? &*this->city : nullptr;
 	// Hostility depends only on the other vehicle's owner: a city holds hundreds of vehicles, most
 	// parked in buildings, but a few dozen organisations. Decide it once per owner.
@@ -2982,6 +2983,9 @@ sp<TileObjectVehicle> Vehicle::findClosestEnemy(GameState &state, sp<TileObjectV
 				/* Not in the map, ignore */
 				continue;
 			}
+			// ISO UFO2P.EXE 0xBB636: the launch check is on the candidate, not the responder.
+			if (parkedPolice && !otherVehicle->canDefend())
+				continue;
 			// Check firing arc
 			if (type->type != VehicleType::Type::UFO && (arc.x < 8 || arc.y < 8))
 			{
