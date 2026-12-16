@@ -660,15 +660,58 @@ function battleCamera(name){
  if(name==='free'||!scene)return;
  const {A,B}=scene;
  fit=false;angle=33*rad;
- if(name==='wide'){X=(A.x+B.x)/2;Y=(A.y+B.y)/2;Z=60;tilt=34*rad;s=Math.min(innerWidth/820,innerHeight/560)}
+ if(name==='wide')frameWide();
  else if(name==='close'){X=A.x;Y=A.y;Z=A.low+span(A)*.45;tilt=22*rad;s=Math.min(innerWidth/320,innerHeight/230)}
  else{X=B.x;Y=B.y;Z=B.low+span(B)*.4;tilt=24*rad;angle=213*rad;s=Math.min(innerWidth/340,innerHeight/240)}
  update();
+ // update() clamps the pose; remember what it kept.
+ framed=[X,Y,Z,angle,tilt,s];
 }
+// Fit both towers, top to base, and the crash point into the screen area
+// left between the replay panel and the bottom controls. Try yaws in 15°
+// steps; prefer views across the A-B line, so neither tower hides the other,
+// and the yaw nearest the classic 33°.
+function frameWide(){
+ const {A,B,effects}=scene,crash=effects.find(e=>e.blast===BLASTS.crash).pos,points=[crash];
+ for(const it of [A,B])for(const z of [it.low,it.high])for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]])
+  points.push([it.x+i*it.radius*.7,it.y+j*it.radius*.7,z]);
+ const top=battlePanel.getBoundingClientRect().bottom+10;
+ // On narrow screens the map controls reach the middle of the view too.
+ let bottom=innerHeight-70;
+ for(const el of [$('study'),$('nav'),document.querySelector('footer aside')]){
+  const r=el?.getBoundingClientRect();
+  if(r?.height&&r.top>innerHeight/2&&r.right>innerWidth*.25&&r.left<innerWidth*.75)bottom=Math.min(bottom,r.top);
+ }
+ bottom-=10;
+ const side=Math.max(16,innerWidth*.04);
+ const across=Math.atan2(B.y-A.y,B.x-A.x);
+ tilt=34*rad;
+ let best;
+ for(let k=0;k<24;k++){
+  const yaw=k*15*rad,a=Math.cos(yaw),b=Math.sin(yaw),t=Math.sin(tilt),c=vertical(tilt);
+  const us=points.map(p=>p[0]*b-p[1]*a),vs=points.map(p=>p[2]*c-(p[0]*a+p[1]*b)*t);
+  const width=Math.max(...us)-Math.min(...us),height=Math.max(...vs)-Math.min(...vs);
+  const zoom=Math.min((innerWidth-2*side)/width,Math.max(40,bottom-top)/height);
+  const turn=Math.abs(Math.atan2(Math.sin(yaw-33*rad),Math.cos(yaw-33*rad)));
+  const score=zoom*(.75+.25*Math.abs(Math.sin(yaw-across)))*(1-.02*turn);
+  if(!best||score>best.score)best={score,yaw,zoom,u:(Math.max(...us)+Math.min(...us))/2,v:(Math.max(...vs)+Math.min(...vs))/2};
+ }
+ angle=best.yaw;s=clamp(best.zoom,.05,18);
+ const a=Math.cos(angle),b=Math.sin(angle);
+ // Put the middle of the fitted box at the middle of the free area.
+ const v=best.v+((top+bottom)/2-innerHeight/2)/s;
+ Z=points.reduce((sum,p)=>sum+p[2],0)/points.length;
+ const depth=(Z*vertical(tilt)-v)/Math.sin(tilt);
+ X=b*best.u+a*depth;Y=-a*best.u+b*depth;
+}
+// Reframe on resize only while the camera still shows the preset framing.
+let framed;
+const untouched=()=>framed&&[X,Y,Z,angle,tilt,s].every((v,i)=>Math.abs(v-framed[i])<1e-6);
 // Switching between fixed and dynamic lighting can wrap the header without resizing the window.
 const header=document.querySelector('header');
 new ResizeObserver(()=>{
  battlePanel.style.top=`${header.getBoundingClientRect().bottom+8}px`;
+ if(battleOn&&cameraName!=='free'&&untouched())battleCamera(cameraName);
 }).observe(header);
 function openBattle(seed=1,t=0,camera='wide',autoplay=true){
  if(flying)$('land').click();
@@ -711,6 +754,6 @@ $('battleCam').onchange=e=>battleCamera(e.target.value);
 $('before').onclick=()=>{intact=!intact;$('before').setAttribute('aria-pressed',intact);update()};
 const flyBefore=$('fly').onclick;
 $('fly').onclick=()=>{if(battleOn)closeBattle();flyBefore()};
-window.addEventListener('resize',()=>{if(battleOn && cameraName!=='free')battleCamera(cameraName)});
+window.addEventListener('resize',()=>{if(battleOn && cameraName!=='free' && untouched())battleCamera(cameraName)});
 // Automation hook for reference frames: seek, framing and the scripted timeline.
-window.cityBattle={open:openBattle,seek,camera:battleCamera,play,get time(){return battleT},get scene(){return scene}};
+window.cityBattle={open:openBattle,seek,camera:battleCamera,play,get pose(){return [X,Y,Z,angle,tilt,s]},get time(){return battleT},get scene(){return scene}};
