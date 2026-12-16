@@ -10,6 +10,8 @@ from oa_play import Harness, HarnessError, parse_craft_flags
 
 # Campaign folder for saves and logs. Defaults to this folder, as when copied into a run.
 RUN = Path(os.environ.get('VOYAGER_RUN') or Path(__file__).parent).resolve()
+# Harness port of the game this campaign drives (--Framework.Harness.Port).
+PORT = int(os.environ.get('VOYAGER_PORT') or 18101)
 
 
 class Guarded(Harness):
@@ -70,7 +72,7 @@ def visible(h, stage):
 
 
 def monitor(read, folder):
-    h = Guarded(read_only, port=18101, timeout=4)
+    h = Guarded(read_only, port=PORT, timeout=4)
     previous = None
     last_write = 0
     last_tick = None

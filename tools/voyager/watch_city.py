@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from oa_play import Driver, parse_craft_flags, set_speed
-from observer import RUN, Guarded, read_only
+from observer import PORT, RUN, Guarded, read_only
 
 POLICY = Path(__file__).resolve().with_name('player.py')
 DELIVERY = 'OK TEXT_NOTIFICATION text=Items_from_tactical_combat_zone_have_arrived:_Base_1'
@@ -152,7 +152,7 @@ def watch(h, d, child):
 
 
 if __name__ == '__main__':
-    h = Guarded(approved, port=18101, timeout=4)
+    h = Guarded(approved, port=PORT, timeout=4)
     d = Driver(h, POLICY.parents[2] / 'data/forms')
     try:
         with player(POLICY.read_text()) as child:
