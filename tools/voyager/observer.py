@@ -51,8 +51,8 @@ def visible(h, stage):
     if stage == 'AlertScreen':
         # The map centres on the alerted building, so a player knows which one it is. The harness
         # line also carries its hidden alien count (crew=N), which a player cannot see: keep the name.
-        match = re.search(r'alert_building=(\S+)', h.status().raw)
-        return {'alert_building': match.group(1) if match else 'none'}
+        match = re.search(r'\bdetail=alert_building=([^\s=]+)_crew=\d+(?:_|$)', h.status().raw)
+        return {'alert_building': match.group(1) if match and match.group(1) != '-' else 'none'}
     if stage == 'BattleView':
         positions = h.gs('battle_positions')
         return {'squad': positions.get('mine_at'), 'spotted': positions.get('foe_at')}
