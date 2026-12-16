@@ -45,11 +45,14 @@ class Coach:
         self.keys = set()
         self.infested = {}         # building id -> first tick seen infested
         self.crew = {}             # building id -> aliens, latest privileged sample
-        self.complete = True       # the crew list covers every infested building
+        self.sampled = False       # a privileged sample has arrived
+        self.complete = False      # the crew list covers every infested building
         self.ufos = {}             # drop-capable alien craft in the latest checkpoint
         self.drops = {}            # craft type -> infestations that began while it was in the city
-        self.alert = None          # (building id, tick, aliens) of the newest alert
-        self.fought = set()        # buildings the player has fought over
+        self.pending = []          # alerts not yet judged: (building id, tick, craft away then)
+        self.alert = None          # (building id, tick, aliens, craft already away) once judged
+        self.away = set()          # craft away from base at the last city sample
+        self.fought = set()        # infested buildings the player has fought over
         self.relation = None
         self.fit = self.home = 0
         self.checkpoint = None
@@ -58,44 +61,49 @@ class Coach:
         if (rule, key) in self.keys:
             return
         self.keys.add((rule, key))
-        self.findings.append({'rule': rule, 'ticks': tick, 'day': tick // HOUR // 24 + 1, 'hour': tick // HOUR % 24,
-                              'text': text, 'evidence': evidence, 'visible_signal': signal,
-                              'proposal': proposal})
+        self.findings.append({'rule': rule, 'ticks': tick, 'day': tick // HOUR // 24 + 1,
+                              'hour': tick // HOUR % 24, 'text': text, 'evidence': evidence,
+                              'visible_signal': signal, 'proposal': proposal})
 
     def public(self, row):
         tick, stage = int(row['ticks']), row['stage']
         if stage == 'CityView':
             self.fit, self.home = row['fit'], row['at_base_including_docked']
-            away = [v['aboard'] for v in row['transport'].values() if not v['home']]
-            if self.alert and away and self.alert[2] is not None and tick - self.alert[1] < 2 * HOUR:
-                b, t, aliens = self.alert
-                if max(away) > max(SMALL_SQUAD, 2 * aliens):
+            away = {name: v['aboard'] for name, v in row['transport'].items() if not v['home']}
+            self.away = set(away)
+            if self.alert and tick - self.alert[1] < 2 * HOUR:
+                b, t, aliens, before = self.alert
+                sent = [n for name, n in away.items() if name not in before]
+                if sent and max(sent) > max(SMALL_SQUAD, 2 * aliens):
                     self.add('oversized_squad', tick, f'{b}@{t}',
-                             f'{max(away)} soldiers flew to {b}, which held {aliens} aliens.',
-                             {'aboard': max(away), 'aliens': aliens},
-                             'Early incidents are small; the AlertScreen names one building.',
+                             f'{max(sent)} soldiers flew to {b}, which held {aliens} aliens.',
+                             {'aboard': max(sent), 'aliens': aliens},
+                             'Early incidents are small; the map centres on the alert building.',
                              f'Cap the incident squad at {SMALL_SQUAD} until incidents grow '
                              '(gene min_squad sets only the floor).')
         elif stage == 'AlertScreen' and row.get('alert_building', 'none') != 'none':
             b = building_id(row['alert_building'])
-            if self.alert and self.alert[0] == b and tick - self.alert[1] < HOUR:
-                return
-            # The engine lists only the first 12 infested buildings; past that, absent is unknown.
-            aliens = self.crew.get(b, 0 if self.complete else None)
-            self.alert = (b, tick, aliens)
-            if aliens == 0:
-                self.add('stale_alert', tick, f'{b}@{tick}',
-                         f'Alert for {b}, but no aliens were in it.',
-                         {'infested': sorted(self.crew)},
-                         'No drop was seen over this building; the alert is the only report.',
-                         'Answer an alert only when a drop ship was seen over that building or '
-                         'its neighbours; declining a stale alert costs nothing, answering costs '
-                         'the owner relation.')
-            elif aliens:
-                self.add('real_alert', tick, f'{b}@{tick}', f'Alert for {b}: {aliens} aliens inside.',
-                         {'aliens': aliens})
-        elif stage == 'BattleView' and self.alert:
+            if not any(p == b and tick - t < HOUR for p, t, _ in self.pending) and not (
+                    self.alert and self.alert[0] == b and tick - self.alert[1] < HOUR):
+                # The engine alerts only while aliens are inside (Building::detect), and the
+                # privileged sample before the alert may predate the drop. Judge it at the next one.
+                self.pending.append((b, tick, set(self.away)))
+        elif stage == 'BattleView' and self.alert and tick - self.alert[1] < 2 * HOUR:
             self.fought.add(self.alert[0])
+
+    def judge(self, tick):
+        for b, t, before in self.pending:
+            aliens = self.crew.get(b)
+            if aliens is None and self.complete:
+                self.add('alert_unmatched', tick, f'{b}@{t}',
+                         f'Alert for {b}, but it was not infested at the next sample.',
+                         {'infested': sorted(self.crew)},
+                         proposal='Check the building name mapping; or the aliens moved on.')
+            elif aliens:
+                self.add('real_alert', t, f'{b}@{t}', f'Alert for {b}: {aliens} aliens inside.',
+                         {'aliens': aliens})
+                self.alert = (b, t, aliens, before)
+        self.pending = []
 
     def private(self, row):
         tick = int(row['ticks'])
@@ -117,9 +125,14 @@ class Coach:
         if 'buildings' not in row:
             return
         now = crews(row['crew_first_12'])
-        self.complete = int(row['buildings']) <= 12
-        for b in now.keys() - self.infested.keys():
+        # A building new to the list is a drop only when the previous list was complete; the
+        # first sample and samples after a truncated list (12 shown) only set the baseline.
+        report = self.sampled and self.complete
+        complete = int(row['buildings']) <= 12
+        for b in sorted(now.keys() - self.infested.keys()):
             self.infested[b] = tick
+            if not report:
+                continue
             droppers = sorted({u['type'] for u in self.ufos.values()})
             for kind in droppers:
                 self.drops[kind] = self.drops.get(kind, 0) + 1
@@ -127,27 +140,32 @@ class Coach:
                      {'drop_capable_craft_at_last_checkpoint': droppers},
                      'A drop ship hovers over the building and lowers a tube.',
                      'Watch these craft types; mark the building under them as infested.')
-        for b in self.infested.keys() - now.keys():
-            del self.infested[b]
-        self.crew = now
-        for b, since in self.infested.items():
+        if complete:
+            for b in self.infested.keys() - now.keys():
+                del self.infested[b]
+                self.fought.discard(b)
+        self.crew, self.complete, self.sampled = now, complete, True
+        if tick >= max((t for _, t, _ in self.pending), default=tick):
+            self.judge(tick)
+        for b, since in sorted(self.infested.items()):
             if tick - since >= LINGER_HOURS * HOUR and b not in self.fought:
                 self.add('lingering', tick, f'{b}@{since}',
-                         f'{b} has held {now[b]} aliens for {(tick - since) // HOUR} hours '
-                         f'with no fight; {self.home} soldiers at base, {self.fit} fit.',
-                         {'aliens': now[b], 'since': since},
+                         f'{b} has held {now.get(b, "some")} aliens for {(tick - since) // HOUR} '
+                         f'hours with no fight; {self.home} soldiers at base, {self.fit} fit.',
+                         {'aliens': now.get(b), 'since': since},
                          'The drop and its alert were visible when it began.',
                          'Send a small squad to the building a drop was seen over; idle soldiers '
                          'guarding the base do not stop the spread.')
         relation = int(row['government_relation'])
         if self.relation is not None:
             for mark in RELATION_MARKS:
-                if self.relation > mark >= relation:
+                if self.relation >= mark > relation:
                     self.add('relation', tick, f'{mark}@{tick}',
-                             f'Government relation fell to {relation} (below {mark}); funding is '
+                             f'Government relation fell to {relation}, below {mark}; funding is '
                              'cut below -50.', {'from': self.relation, 'to': relation},
                              'The Organisations screen shows the relation band.',
-                             'Decline stale alerts and stop fire over Government buildings.')
+                             'Decline alerts whose aliens have left and stop fire over '
+                             'Government buildings.')
         self.relation = relation
 
     def report(self):
@@ -175,12 +193,20 @@ class Follow:
     def rows(self):
         if not self.path.exists():
             return []
+        if self.path.stat().st_size < self.offset:
+            self.offset = 0            # the log was truncated or replaced: start again
         with self.path.open('rb') as f:
             f.seek(self.offset)
             data = f.read()
         end = data.rfind(b'\n') + 1
         self.offset += end
-        return [json.loads(line) for line in data[:end].splitlines() if line.strip()]
+        rows = []
+        for line in data[:end].splitlines():
+            try:
+                rows.append(json.loads(line))
+            except ValueError:
+                pass                   # a writer killed mid-line leaves a fragment; skip it
+        return [r for r in rows if isinstance(r, dict) and 'observed' in r and 'ticks' in r]
 
 
 def step(coach, sources):
@@ -197,6 +223,7 @@ def run(once=False):
     coach = Coach()
     sources = [('public', Follow(RUN / 'strategy' / 'events.jsonl')),
                ('private', Follow(PRIVATE / 'events.jsonl'))]
+    (folder / 'findings.jsonl').write_text('')   # findings are rebuilt from the logs
     written = 0
     while True:
         step(coach, sources)
