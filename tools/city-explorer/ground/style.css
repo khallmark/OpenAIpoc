@@ -33,16 +33,19 @@ button[aria-pressed=true], button[aria-pressed=true]:hover:not(:disabled) { back
 @media(max-width: 770px) and (min-height: 501px) {
   #city ~ #location { flex-basis: 50%; }
 }
-@media(max-width: 1380px) {
+@media(max-width: 1450px) {
   #city ~ #brand { display: none; }
 }
-@media(max-width: 950px) {
+@media(max-width: 1140px) {
   #modes svg { display: none; }
   #modes button, #city, #roster { padding: 0 6px; font-size: 12px; min-height: 34px; }
 }
-@media(max-width: 480px) {
+@media(max-width: 920px) {
   #city .short { display: inline; }
   #city .long { display: none; }
+  #city ~ #location { min-width: 0; flex-grow: 1; }
+  #city ~ #location select { min-width: 0; flex: 1; }
+  #city ~ #layout { min-width: 0; }
 }
 @media(max-width: 390px) {
   #modes button, #city, #roster { padding: 0 3px; }
@@ -54,7 +57,12 @@ button[aria-pressed=true], button[aria-pressed=true]:hover:not(:disabled) { back
 }
 @media(max-height: 500px) {
   #city { font-size: 12px; padding: 4px; }
-  #city ~ #location { min-width: 0; flex: 1; }
+  #city ~ #layout { width: 18vw; }
+}
+@media(max-height: 500px) and (max-width: 680px) {
+  #city ~ #location { flex-basis: 48%; }
+  #city ~ #layout { width: 40%; }
+  header:has(#city) { flex-wrap: wrap; padding-block: 4px; }
 }
 main { position: relative; flex: 1; min-height: 0; overflow: hidden; background: radial-gradient(ellipse, #253c50 0%, #101e2d 65%, #0c1622); }
 main::before { content: ''; position: absolute; inset: 0; background: radial-gradient(#7097b233 1px, transparent 1.3px) center / 24px 24px; }

@@ -16,6 +16,7 @@
 !/ground/*.js
 !/ground/*.mjs
 !/ground/assemble.py
+!/ground/reconstruct.py
 !/ground/index.html
 !/ground/preview.jpg
 !/ground/style.css

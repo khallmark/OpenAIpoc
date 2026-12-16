@@ -58,10 +58,58 @@ function expected(pack, key, parts, counts) {
         if (!complete.has(i) && pack.meshes[pack.parts[part][1]].loose!==undefined) loose.add(i);
         increment(counts,loose.has(i) ? 'loose' : parts[part].route);
     }
-    return {slots,size,loose};
+    const lifts = pack.tube === undefined ? null : liftClaims(slots,w,h,pack);
+    return {slots,size,loose,lifts};
 }
 
-function check(view, {slots,size,loose}, pack, classic) {
+// A shared shaft keeps its source sprite but moves its draw to the NW corner.
+// Index those draws by destination, and still consume each source slot once.
+function liftClaims(slots,w,h,pack) {
+    const shafts = new Map(), variants = new Map(), floor = 4*w*h;
+    const tag = s => pack.parts[slots[s]]?.[3];
+    const mesh = s => pack.meshes[pack.parts[slots[s]]?.[1]];
+    const field = s => mesh(s)?.field || ['15F60','15F61','15F62','15F64'].includes(tag(s));
+    for (let pad=0; pad<slots.length; pad+=4) {
+        const cap = pad+3;
+        if (mesh(pad)?.onPad !== undefined) {
+            if (['06F31','06F32'].includes(tag(cap))) variants.set(pad,mesh(pad).underColumn);
+            else if (slots[cap]) variants.set(cap,mesh(pad).onPad);
+            const east=pad+5, south=pad+4*w+2;
+            if ((pad/4)%w+1<w && mesh(east)?.onPad!==undefined) variants.set(east,mesh(east).onPad);
+            if (pad%floor+4*w<floor && mesh(south)?.onPad!==undefined) variants.set(south,mesh(south).onPad);
+        }
+        if (tag(pad)!=='01G131') continue;
+        let gap;
+        for (let base=pad+floor; base<slots.length && tag(base)!=='01G131'; base+=floor) {
+            const cells = [base,base+4,base+4*w,base+4*w+4];
+            const caps = cells.map(c=>c+3).filter(field);
+            // Left and right walls live on the cell just inside each far edge
+            // and just outside each near edge. Never wrap into the next row.
+            const sides = [];
+            for (const offset of [0,1]) {
+                const left=base+offset*4*w+1, right=base+offset*4+2;
+                if (field(left)) sides.push(left);
+                if (field(right)) sides.push(right);
+                if ((base/4)%w+2<w && field(left+8)) sides.push(left+8);
+                if (base%floor+8*w<floor && field(right+8*w)) sides.push(right+8*w);
+            }
+            if (caps.length<3 && sides.length<8) {
+                if (gap || cells.some(c=>slots.subarray(c,c+4).some(Boolean))) break;
+                gap=base;
+                continue;
+            }
+            const claims=caps.concat(sides);
+            shafts.set(base,claims.shift());
+            if (gap) shafts.set(gap,claims.shift());
+            gap=undefined;
+            for (const s of claims) variants.set(s,pack.joined);
+        }
+    }
+    for (const slot of shafts.values()) variants.set(slot,pack.tube);
+    return {shafts,variants};
+}
+
+function check(view, {slots,size,loose,lifts}, pack, classic) {
     assert.deepEqual(view.size,size);
     const [w,h,d] = size;
     if (classic) {
@@ -79,11 +127,16 @@ function check(view, {slots,size,loose}, pack, classic) {
         let j = batch.offset/2;
         for (let i=0; i<batch.copies; i++) {
             const x=data[j++], y=data[j++], z=data[j++], code=data[j++];
-            const slot = ((z*h+y)*w+x)*4+(code&3);
+            const base = ((z*h+y)*w+x)*4;
+            const shaft = batch.effect==='shaft';
+            const slot = shaft ? lifts.shafts.get(base) : base+(code&3);
             assert(x<w && y<h && z<d && z===batch.z && left[slot], `unexpected or duplicate ${view.key} ${slot}`);
+            assert.equal(slot&3,code&3);
             const [sprite,index,alpha] = pack.parts[left[slot]];
-            const mesh = pack.meshes[loose.has(slot) ? pack.meshes[index].loose : index];
+            const model = loose.has(slot) ? pack.meshes[index].loose : index;
+            const mesh = pack.meshes[lifts?.variants.get(slot) ?? model];
             assert(mesh.start===batch.start && mesh.count===batch.count, `wrong mesh ${view.key} ${slot}`);
+            assert.equal(batch.effect,mesh.effect);
             assert.equal(Boolean(batch.glass),Boolean(mesh.glass));
             const cutout = alpha || mesh.field === true;
             assert.equal(code>>2,mesh.texture ? mesh.texture.sprite*2 : sprite*2+Number(cutout));
