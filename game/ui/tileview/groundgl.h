@@ -53,10 +53,18 @@ struct GroundCamera
 // One renderer per static layout. Floor cuts also change the shadow casters.
 class GroundGL
 {
+  public:
+	enum class Quality
+	{
+		Desktop,
+		Touch
+	};
+	explicit GroundGL(Quality quality = Quality::Desktop) : quality(quality) {}
+	bool render(const GroundMesh &mesh, const GroundCamera &camera, Vec2<int> size, Colour *pixels);
+
+  private:
 	struct State;
 	sp<State> state;
-
-  public:
-	bool render(const GroundMesh &mesh, const GroundCamera &camera, Vec2<int> size, Colour *pixels);
+	Quality quality;
 };
 } // namespace OpenApoc

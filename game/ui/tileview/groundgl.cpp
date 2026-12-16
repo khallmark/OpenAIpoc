@@ -15,7 +15,7 @@ namespace OpenApoc
 struct GroundGL::State : ExplorerGL
 {
 	GLuint composite = 0, scene = 0;
-	static constexpr int resolution = *compositeFragment ? 1024 : 1536;
+	int resolution = 1536, samples = 4;
 	GLuint program = 0, caster = 0, shadow = 0, instances = 0, sprites = 0;
 	GLuint flux = 0, backdrop = 0, saved = 0;
 	std::tuple<int, int, double, double, double, double, double, int, bool, bool, int> savedView{};
@@ -31,6 +31,8 @@ struct GroundGL::State : ExplorerGL
 	std::vector<Lift> lifts;
 	int padStart = 0, padCount = 0;
 	Vec2<int> sceneSize{};
+	GLuint targets[3]{}, sceneResolve = 0;
+	static constexpr GLenum colors[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
 	int profile = 0;
 
 	void trackLifts(const GroundMesh &map, const decltype(GroundMesh::instances) &cells)
@@ -115,10 +117,22 @@ struct GroundGL::State : ExplorerGL
 			return false;
 		glUseProgram(composite);
 		glUniform1i(glGetUniformLocation(composite, "windows"), 7);
-		glUniform1i(glGetUniformLocation(composite, "steps"), 8);
+		glUniform1i(glGetUniformLocation(composite, "steps"), resolution == 1024 ? 8 : 14);
 		glGenFramebuffers(1, &scene);
 		glBindFramebuffer(GL_FRAMEBUFFER, scene);
-		const GLenum colors[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+		if (samples)
+		{
+			glGenRenderbuffers(3, targets);
+			for (int i = 0; i < 3; ++i)
+			{
+				glBindRenderbuffer(GL_RENDERBUFFER, targets[i]);
+				glFramebufferRenderbuffer(GL_FRAMEBUFFER, i == 2 ? GL_DEPTH_ATTACHMENT : colors[i],
+				                          GL_RENDERBUFFER, targets[i]);
+			}
+			glDrawBuffers(2, colors);
+			glGenFramebuffers(1, &sceneResolve);
+			glBindFramebuffer(GL_FRAMEBUFFER, sceneResolve);
+		}
 		glDrawBuffers(2, colors);
 		int i = 0;
 		for (auto name : {"image", "normals", "sceneDepth"})
@@ -162,6 +176,13 @@ struct GroundGL::State : ExplorerGL
 			sceneSize = viewport;
 			for (int i = 0; i < 3; ++i)
 			{
+				if (samples)
+				{
+					glBindRenderbuffer(GL_RENDERBUFFER, targets[i]);
+					glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples,
+					                                 i == 2 ? GL_DEPTH_COMPONENT24 : GL_RGBA8,
+					                                 viewport.x, viewport.y);
+				}
 				glActiveTexture(GL_TEXTURE2 + i);
 				glTexImage2D(GL_TEXTURE_2D, 0, i == 2 ? GL_DEPTH_COMPONENT24 : GL_RGBA8, viewport.x,
 				             viewport.y, 0, i == 2 ? GL_DEPTH_COMPONENT : GL_RGBA,
@@ -200,6 +221,23 @@ struct GroundGL::State : ExplorerGL
 		glUniform4f(glGetUniformLocation(program, "source"), source.x, source.y, landing * 20 + 13,
 		            c.lit && landing >= 0);
 		return landing >= 0;
+	}
+
+	// Resolve colour and depth together, then normals into attachment 1. Animated
+	// overlays reuse the resolved textures until the opaque scene changes.
+	void resolveScene()
+	{
+		glDisable(GL_SCISSOR_TEST);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, sceneResolve);
+		const GLenum normals[] = {GL_NONE, GL_COLOR_ATTACHMENT1};
+		for (int i : {0, 1})
+		{
+			glReadBuffer(colors[i]);
+			glDrawBuffers(i + 1, i ? normals : colors);
+			glBlitFramebuffer(0, 0, viewport.x, viewport.y, 0, 0, viewport.x, viewport.y,
+			                  GL_COLOR_BUFFER_BIT | (i ? 0 : GL_DEPTH_BUFFER_BIT), GL_NEAREST);
+		}
+		glDrawBuffers(2, colors);
 	}
 
 	void compose(const GroundMesh &map, const GroundCamera &c, int cut, bool emit, double pulse)
@@ -363,8 +401,19 @@ struct GroundGL::State : ExplorerGL
 		return name;
 	}
 
-	bool init(const GroundMesh &map)
+	bool init(const GroundMesh &map, Quality quality)
 	{
+		if (*compositeFragment && quality == Quality::Touch)
+		{
+			resolution = 1024;
+			samples = 0;
+		}
+		else
+		{
+			GLint maximum;
+			glGetIntegerv(GL_MAX_SAMPLES, &maximum);
+			samples = std::min(4, maximum);
+		}
 		caster = link(groundVertex, groundShadow);
 		program = link(groundVertex, groundFragment);
 		if (!program || !caster)
@@ -617,6 +666,8 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		double phase = animate ? fmod(camera.milliseconds, 2000.) / 2000. : .28;
 		double pulse = .5 - .5 * cos(phase * 2 * acos(-1.));
 #ifdef GROUND_COMPOSITE
+		if (samples && !reuse)
+			resolveScene();
 		compose(map, camera, cut, emit, pulse);
 		if (cut == w)
 			return;
@@ -692,8 +743,8 @@ bool GroundGL::render(const GroundMesh &mesh, const GroundCamera &camera, Vec2<i
 	RestoreContext restore;
 	if (!state)
 		state = mksp<State>();
-	if (!state->open() || (!state->program && !state->init(mesh)) ||
-	    !state->resize(size, state->composite ? 0 : 4))
+	if (!state->open() || (!state->program && !state->init(mesh, quality)) ||
+	    !state->resize(size, state->samples))
 		return false;
 	state->draw(mesh, camera);
 	return state->read(pixels);

@@ -1440,7 +1440,7 @@ try
 		view.lit = true;
 		view.level = level;
 		auto scene = GroundFx::stage(map, level, seed);
-		GroundGL gpu;
+		GroundGL gpu(GroundGL::Quality::Touch);
 		std::vector<Colour> pixels(width * height);
 		double t;
 		while (std::cin >> t >> view.level)
