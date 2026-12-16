@@ -61,6 +61,25 @@ for (const {id, count} of sets) {
     assert(models.length > 0, `${id} has no matching scenery`);
     const vehicleParts = { '02POLICE':67, '12SHOPS':32, '23ROBOTS':43, '25FLYER':38 };
     if (id in vehicleParts) assert.equal(models.filter(m=>m.texture).length,vehicleParts[id]);
+    // Cityclean Two, sector 19: both the short foot and its extension
+    // have open X braces on all four sides, absent from the solid mask.
+    if (id==='19SEWAGE') for (const tag of ['02F221','02F222']) {
+        const {start,count}=pack.meshes[Object.values(pack.parts).find(p=>p[3]===tag)[1]];
+        for (const axis of [0,1]) for (const side of [0,24]) {
+            const slopes=new Set();
+            for (let i=start*8;i<(start+count)*8;i+=48) {
+                if (Math.abs(vertices[i+1-axis]-side)>3) continue;
+                for (const j of [i+8,i+40]) {
+                    const dx=vertices[j+axis]-vertices[i+axis];
+                    if (Math.abs(dx)<18) continue;
+                    const slope=(vertices[j+2]-vertices[i+2])/dx;
+                    assert(Math.abs(slope)>.5,`${tag}: panel across truss opening`);
+                    slopes.add(Math.sign(slope));
+                }
+            }
+            assert.equal(slopes.size,2,`${tag}: missing cross brace on ${axis}/${side}`);
+        }
+    }
     if (id==='01SENATE') {
         // Rejoin the four independent meshes. Spokes on tile boundaries
         // must share one lamp, with no missing or double-width seam.

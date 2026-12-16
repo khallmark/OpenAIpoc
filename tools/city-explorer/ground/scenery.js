@@ -581,6 +581,20 @@ function railing(out, left, [a,b]) {
     }
 }
 
+// The mask has only the four posts. Both sprites show an X on each
+// vertical face, with the lower posts shortened to sit on the floor.
+function openTruss(out,bottom) {
+    const straight=p=>p, across=([x,y,z])=>[y,x,z];
+    for (const x of [0,21]) for (const y of [0,21])
+        block(out,straight,x,y,bottom,x+3,y+3,20);
+    // Over the 18-unit gap the sprite diagonals climb 18 and 36 pixels.
+    // Removing the floor's 9-pixel skew gives a rise of 13.5 mask units.
+    for (const orient of [straight,across]) for (const [y,z] of [[1.5,2.25],[23,3.25]]) {
+        link(out,orient,233,.4,[3,y,z],[21,y,z+13.5]);
+        link(out,orient,233,.4,[3,y,z+13.5],[21,y,z]);
+    }
+}
+
 // Foundation trusses repeat thousands of times under a building. The
 // diagonal in the school mask alone produces 1,500 stair-stepped quads.
 function truss(out, lattice) {
@@ -1540,6 +1554,7 @@ export function detail(out, tag) {
         }
     }
     else if (tag==='04F184' || tag==='10F2') truss(out,false);
+    else if (tag==='02F221' || tag==='02F222') openTruss(out,n===221?2:0);
     else if (tag==='02F223' || tag==='05F54') truss(out,true);
     else if (tag in chairs) chair(out,chairs[tag]);
     else if (tag==='02F102' || tag==='02F103') platformChair(out,n===103);
