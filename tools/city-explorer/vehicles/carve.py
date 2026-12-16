@@ -35,7 +35,18 @@ def facing(k):
     return np.array([np.sin(a), -np.cos(a)]), np.array([np.cos(a), np.sin(a)])
 
 
+# Single-view UFOs are visual hulls of a body of revolution. Saucers spin
+# about the vertical axis ("z"); the Probe is an egg along its nose ("y").
+AXIS = "z"
+
+
 def project(points, k, zs):
+    if AXIS == "y":
+        a = k * np.pi / 4
+        c, s = np.cos(a), np.sin(a)
+        x, z = points[..., 0] * c - points[..., 2] * s, points[..., 0] * s + points[..., 2] * c
+        points = np.stack([x, points[..., 1], z], -1)
+        k = 0
     nose, side = facing(k)
     x = points[..., 0] * side[0] + points[..., 1] * nose[0]
     y = points[..., 0] * side[1] + points[..., 1] * nose[1]
@@ -198,6 +209,38 @@ def paint(verts, normals, views, zs, anchors, solid, grid, own_surface=False):
     return colour.clip(0, 255).astype(np.uint8), observed, visible
 
 
+def fit_body(verts, normals, views, zs, anchors, grid):
+    """Per-axis scale and lift that best match all eight sprite outlines."""
+    centre = (verts.min(0) + verts.max(0)) / 2
+    sample = verts[:: max(1, len(verts) // 6000)]
+    state = np.array([1., 1., 1., 0., 0.])  # sx, sy, sz, y shift, z shift
+
+    def apply(pts, st):
+        out = centre + (pts - centre) * st[:3]
+        out[..., 1] += st[3]
+        out[..., 2] += st[4]
+        return out
+
+    def score(st):
+        return silhouette_fit(None, grid, views, zs, anchors, apply(sample, st))[0]
+
+    best = score(state)
+    for step in (.12, .06, .03, .015):
+        improved = True
+        while improved:
+            improved = False
+            for i in range(5):
+                for sign in (-1, 1):
+                    trial = state.copy()
+                    trial[i] = trial[i] * (1 + sign * step) if i < 3 else trial[i] + sign * step * 8
+                    value = score(trial)
+                    if value > best + 1e-4:
+                        state, best, improved = trial, value, True
+    n = normals / state[:3]
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    return apply(verts, state), n, best, state
+
+
 def body_mesh(quads, solid, grid):
     """Triangulate a ground-thread body, scaled per axis to the carved extents."""
     g, h = grid
@@ -239,6 +282,20 @@ BODIES = {}
 
 
 def build(entry, root):
+    """Single-view UFOs keep whichever axis of revolution fits the sprite better."""
+    global AXIS
+    AXIS = "z"
+    result = build_once(entry, root)
+    if entry["kind"] == "ufo":
+        AXIS = "y"
+        other = build_once(entry, root)
+        if other[-1]["fit"] > result[-1]["fit"] + .01:
+            return other
+        AXIS = "z"
+    return result
+
+
+def build_once(entry, root):
     global STEP
     # Keep the grid near 200 voxels across so the large UFOs fit in memory.
     STEP = .5
@@ -291,19 +348,21 @@ def build(entry, root):
     g, h = grid
     verts = (verts - 1) * STEP + np.array([g[0], g[0], h[0]])
     normals = -normals
-    source, carved_fit, body_fit = "carved", score, None
+    source, carved_fit, body_fit, body_scale = "carved", score, None, None
     if entry["key"] in BODIES:
         # The ground missions already model this car in sections. Keep its
         # shape, fit it to the city sprites and paint it from them.
         bv, bn, bf = body_mesh(BODIES[entry["key"]], solid, grid)
-        body_fit, _ = silhouette_fit(None, grid, views, zs, anchors, bv)
+        bv, bn, body_fit, body_scale = fit_body(bv, bn, views, zs, anchors, grid)
         # Carving matches the outlines almost by construction, so judge the
         # sectioned body on its own outline match instead of against it.
         if body_fit >= .7:
             verts, normals, faces, score, source = bv, bn, bf, body_fit, "ground body"
     colour, observed, visible = paint(verts, normals, views, zs, anchors, solid, grid, source != "carved")
     bounds = [verts.min(0).round(2).tolist(), verts.max(0).round(2).tolist()]
-    meta = {"fit": round(score, 3), "zScale": float(zs), "source": source, "carvedFit": round(carved_fit, 3), "bodyFit": body_fit and round(body_fit, 3), "plan": plan is not None, "planCarved": carved_plan, "step": STEP,
+    meta = {"fit": round(score, 3), "zScale": float(zs), "source": source, "carvedFit": round(carved_fit, 3), "bodyFit": body_fit and round(body_fit, 3),
+            "bodyScale": None if body_scale is None else [round(float(x), 3) for x in body_scale],
+            "axis": AXIS, "plan": plan is not None, "planCarved": carved_plan, "step": STEP,
             "anchors": [[round(float(a), 2) for a in k] for k in anchors],
             "plan_scale": float(plan[1]) if plan else None,
             "plan_centre": [float(c) for c in plan[2]] if plan else None,

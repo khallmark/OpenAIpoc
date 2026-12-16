@@ -41,7 +41,7 @@ const hullMat = new T.ShaderMaterial({
     atlas: { value: null }, atlasSize: { value: new T.Vector2(1, 1) }, cell: { value: 1 },
     anchors: { value: Array.from({ length: 8 }, () => new T.Vector2()) },
     sizes: { value: Array.from({ length: 8 }, () => new T.Vector2()) },
-    zs: { value: 1 }, mode: { value: 0 }, lit: { value: 1 },
+    zs: { value: 1 }, mode: { value: 0 }, lit: { value: 1 }, axisY: { value: false },
     view: { value: new T.Vector3(0, 0, 1) },
   },
   vertexShader: `attribute vec4 vis0, vis1;
@@ -55,6 +55,7 @@ const hullMat = new T.ShaderMaterial({
     uniform vec2 atlasSize, anchors[8], sizes[8];
     uniform float cell, zs, mode, lit;
     uniform vec3 view;
+    uniform bool axisY;
     varying vec3 vP, vN, vC;
     varying vec4 vV0, vV1;
     void main() {
@@ -65,25 +66,34 @@ const hullMat = new T.ShaderMaterial({
         float vis[8];
         vis[0] = vV0.x; vis[1] = vV0.y; vis[2] = vV0.z; vis[3] = vV0.w;
         vis[4] = vV1.x; vis[5] = vV1.y; vis[6] = vV1.z; vis[7] = vV1.w;
-        vec3 best = vec3(0.), sum = vec3(0.);
-        float bw = 0., sw = 0.;
+        vec3 sum = vec3(0.);
+        float sw = 0.;
         for (int k = 0; k < 8; k++) {
           if (vis[k] < .5 || sizes[k].x < 1.) continue;
           float a = float(k) * .78539816;
           vec2 nose = vec2(sin(a), -cos(a)), side = vec2(cos(a), sin(a));
-          float x = vP.x * side.x + vP.y * nose.x, y = vP.x * side.y + vP.y * nose.y;
-          vec2 p = floor(vec2(x - y, .5 * (x + y) - vP.z * zs) + anchors[k] + .5);
+          vec3 q = vP;
+          vec3 l = normalize(vec3(side.x + side.y, nose.x + nose.y, 1. / zs));
+          if (axisY) {
+            // Egg-shaped UFOs: facing k is a turn about the nose (carve.py AXIS "y").
+            float c = cos(a), sn = sin(a);
+            q = vec3(vP.x * c - vP.z * sn, vP.y, vP.x * sn + vP.z * c);
+            nose = vec2(0., -1.); side = vec2(1., 0.);
+            l = normalize(vec3(c + sn / zs, -1., -sn + c / zs));
+          }
+          float x = q.x * side.x + q.y * nose.x, y = q.x * side.y + q.y * nose.y;
+          vec2 p = floor(vec2(x - y, .5 * (x + y) - q.z * zs) + anchors[k] + .5);
           if (any(lessThan(p, vec2(0.))) || any(greaterThanEqual(p, sizes[k]))) continue;
           vec4 s = texture2D(atlas, (p + vec2(float(k) * cell, 0.) + .5) / atlasSize);
           if (s.a < .5) continue;
-          vec3 l = normalize(vec3(side.x + side.y, nose.x + nose.y, 1. / zs));
           // View-dependent: the facing nearest the camera dominates, so a
           // classic angle shows its own sprite and orbiting cross-fades.
-          float w = (max(0., dot(N, l)) + .05) * exp(24. * (dot(l, view) - 1.));
-          if (w > bw) { bw = w; best = s.rgb; }
+          // A smooth weight keeps orbiting continuous; a hard "best facing"
+          // switch popped halfway between facings.
+          float w = (max(0., dot(N, l)) + .05) * exp(40. * (dot(l, view) - 1.));
           sum += w * s.rgb; sw += w;
         }
-        if (sw > 0.) paint = mix(sum / sw, best, .5);
+        if (sw > 0.) paint = sum / sw;
       }
       float sun = max(0., dot(N, normalize(vec3(-.4, .3, .9))));
       vec3 shade = paint * (lit > .5 ? .62 + .5 * sun + .1 * N.z : 1.);
@@ -92,6 +102,8 @@ const hullMat = new T.ShaderMaterial({
 });
 
 // Sprite facings packed side by side, one cell each, in the carve's order.
+// Resolves to a commit function, so select() can drop it if the user has
+// moved on to another vehicle while the sprites loaded.
 async function spriteAtlas(v) {
   const files = Array.from({ length: 8 }, (_, k) => v.sprites[v.kind === "ufo" ? 0 : k]);
   const ims = await Promise.all(files.map((f) => new Promise((ok) => {
@@ -108,16 +120,19 @@ async function spriteAtlas(v) {
   tex.magFilter = tex.minFilter = T.NearestFilter;
   tex.generateMipmaps = false;
   tex.flipY = false;
-  const u = hullMat.uniforms;
-  u.atlas.value?.dispose();
-  u.atlas.value = tex;
-  u.atlasSize.value.set(c.width, c.height);
-  u.cell.value = cell;
-  u.zs.value = v.hull.zScale;
-  ims.forEach((im, k) => {
-    u.sizes.value[k].set(im.naturalWidth, im.naturalHeight);
-    u.anchors.value[k].fromArray(v.hull.anchors?.[k] ?? [0, 0]);
-  });
+  return () => {
+    const u = hullMat.uniforms;
+    u.atlas.value?.dispose();
+    u.atlas.value = tex;
+    u.atlasSize.value.set(c.width, c.height);
+    u.cell.value = cell;
+    u.zs.value = v.hull.zScale;
+    u.axisY.value = v.hull.axis === "y";
+    ims.forEach((im, k) => {
+      u.sizes.value[k].set(im.naturalWidth, im.naturalHeight);
+      u.anchors.value[k].fromArray(v.hull.anchors?.[k] ?? [0, 0]);
+    });
+  };
 }
 const hulls = new Map();
 
@@ -426,8 +441,18 @@ function classicMatrix(zs, scale, w, h, centre) {
 }
 // Object-space direction toward the classic camera for sprite facing k,
 // matching carve.py's projection.
+function turn(k) {
+  stand.rotation.set(0, 0, 0);
+  if (vehicle.hull.axis === "y") stand.rotation.y = (-k * Math.PI) / 4;
+  else stand.rotation.z = (-k * Math.PI) / 4;
+  stand.updateMatrixWorld(true);
+}
 function setView(k) {
   const a = (k * Math.PI) / 4, zs = vehicle.hull.zScale;
+  if (vehicle.hull.axis === "y") {
+    hullMat.uniforms.view.value.set(Math.cos(a) + Math.sin(a) / zs, -1, -Math.sin(a) + Math.cos(a) / zs).normalize();
+    return;
+  }
   const nose = [Math.sin(a), -Math.cos(a)], side = [Math.cos(a), Math.sin(a)];
   hullMat.uniforms.view.value.set(side[0] + side[1], nose[0] + nose[1], 1 / zs).normalize();
 }
@@ -442,8 +467,7 @@ function render() {
   const box = new T.Box3().setFromObject(stand), centre = box.getCenter(new T.Vector3());
   const radius = box.getSize(new T.Vector3()).length() / 2 || 1;
   if (facing >= 0) {
-    stand.rotation.z = -facing * Math.PI / 4;
-    stand.updateMatrixWorld(true);
+    turn(facing);
     const b = new T.Box3().setFromObject(stand), c = b.getCenter(new T.Vector3());
     const px = Math.min(width, height) / (radius * 2.6) * zoom;
     setView(facing);
@@ -451,7 +475,7 @@ function render() {
     classicCam.projectionMatrixInverse.copy(classicCam.projectionMatrix).invert();
     renderer.render(scene, classicCam);
   } else {
-    stand.rotation.z = 0;
+    turn(0);
     const a = width / height, r = radius * 1.25 / zoom;
     Object.assign(orbitCam, { left: -r * a, right: r * a, top: r, bottom: -r });
     orbitCam.updateProjectionMatrix();
@@ -468,8 +492,7 @@ function matchFrame(k, sprite) {
   if (!hull) return;
   const W = sprite.naturalWidth + 16, H = sprite.naturalHeight + 16, zoomPx = Math.floor(Math.min(156 / W, 136 / H)) || 1;
   const keep = facing;
-  stand.rotation.z = -k * Math.PI / 4;
-  stand.updateMatrixWorld(true);
+  turn(k);
   const [ax, ay] = vehicle.hull.anchors?.[k] ?? [W / 2 - 8, H / 2 - 8];
   const m = classicMatrix(vehicle.hull.zScale, 1, W, H, new T.Vector3());
   m.premultiply(new T.Matrix4().makeTranslation(2 * (ax + 8 - W / 2) / W, -2 * (ay + 8 - H / 2) / H, 0));
@@ -566,8 +589,14 @@ function paintHull() {
 $("#roster").innerHTML = GROUPS.map(([kind, title]) => `<h2>${title}</h2><ul>${catalog.vehicles.filter((v) => v.kind === kind).map((v) =>
   `<li><a href="#${v.key}" data-key="${v.key}"><img src="${data(v.sprites[v.kind === "ufo" ? 0 : 1])}" alt="">${v.name}${v.equippable ? ' <i title="Equip Craft">⚙</i>' : ""}</a></li>`).join("")}</ul>`).join("");
 
+let selecting = 0;
 async function select(key) {
   const v = catalog.vehicles.find((x) => x.key === key) || catalog.vehicles.find((x) => x.key === "hawk-air-warrior");
+  // Load first and commit nothing until both downloads finish. A later
+  // click supersedes this one, so a slow response can't bring it back.
+  const ticket = ++selecting;
+  const [h, commitAtlas] = await Promise.all([loadHull(v), spriteAtlas(v)]);
+  if (ticket !== selecting) return;
   if (vehicle) saved.set(vehicle.key, loadout);
   vehicle = v;
   loadout = saved.get(v.key) || defaults(v);
@@ -575,13 +604,11 @@ async function select(key) {
   $("#name").textContent = v.name;
   $("#badge").textContent = v.equippable ? "Equip Craft" : "Fixed loadout";
   $("#badge").className = v.equippable ? "equip" : "fixed";
-  const h = await loadHull(v);
-  await spriteAtlas(v);
+  commitAtlas();
   if (hull) stand.remove(hull);
   hull = new T.Mesh(h.geometry, hullMat);
   stand.add(hull);
-  stand.rotation.z = 0;
-  stand.updateMatrixWorld(true);
+  turn(0);
   paintHull();
   slotList();
   facings();
