@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 from scipy import ndimage
-from skimage import measure
+from skimage import draw, measure
 
 STEP = .5          # voxel edge in sprite pixels
 ZS = 1.0           # city z pixels per horizontal voxel unit (verified per vehicle below)
@@ -209,10 +209,26 @@ def paint(verts, normals, views, zs, anchors, solid, grid, own_surface=False):
     return colour.clip(0, 255).astype(np.uint8), observed, visible
 
 
-def fit_body(verts, normals, views, zs, anchors, grid):
+def quad_fit(quads, views, zs, anchors):
+    """Mean IoU between each sprite and the body's filled quads, rasterised on the
+    viewer's pixel grid. A vertex splat rewards squashing the body, which packs
+    its points closer, so it cannot judge a fit."""
+    score = []
+    for k, rgba in enumerate(views):
+        u, v, _ = project(quads, k, zs)
+        u, v = u + anchors[k][0], v + anchors[k][1]
+        H, W = rgba.shape[:2]
+        filled = np.zeros((H, W), bool)
+        for qu, qv in zip(u, v):
+            filled[draw.polygon(qv, qu, (H, W))] = True
+        mask = rgba[..., 3] > 0
+        score.append((filled & mask).sum() / max(1, (filled | mask).sum()))
+    return float(np.mean(score))
+
+
+def fit_body(verts, normals, quads, views, zs, anchors):
     """Per-axis scale and lift that best match all eight sprite outlines."""
     centre = (verts.min(0) + verts.max(0)) / 2
-    sample = verts[:: max(1, len(verts) // 6000)]
     state = np.array([1., 1., 1., 0., 0.])  # sx, sy, sz, y shift, z shift
 
     def apply(pts, st):
@@ -222,7 +238,7 @@ def fit_body(verts, normals, views, zs, anchors, grid):
         return out
 
     def score(st):
-        return silhouette_fit(None, grid, views, zs, anchors, apply(sample, st))[0]
+        return quad_fit(apply(quads, st), views, zs, anchors)
 
     best = score(state)
     for step in (.12, .06, .03, .015):
@@ -275,7 +291,7 @@ def body_mesh(quads, solid, grid):
             for i in range(nu):
                 k = base + j * (nu + 1) + i
                 faces += [[k, k + 1, k + nu + 2], [k, k + nu + 2, k + nu + 1]]
-    return np.array(verts), np.array(normals), np.array(faces)
+    return np.array(verts), np.array(normals), np.array(faces), q
 
 
 BODIES = {}
@@ -352,8 +368,8 @@ def build_once(entry, root):
     if entry["key"] in BODIES:
         # The ground missions already model this car in sections. Keep its
         # shape, fit it to the city sprites and paint it from them.
-        bv, bn, bf = body_mesh(BODIES[entry["key"]], solid, grid)
-        bv, bn, body_fit, body_scale = fit_body(bv, bn, views, zs, anchors, grid)
+        bv, bn, bf, quads = body_mesh(BODIES[entry["key"]], solid, grid)
+        bv, bn, body_fit, body_scale = fit_body(bv, bn, quads, views, zs, anchors)
         # Carving matches the outlines almost by construction, so judge the
         # sectioned body on its own outline match instead of against it.
         if body_fit >= .7:

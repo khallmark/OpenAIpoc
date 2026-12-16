@@ -496,7 +496,9 @@ function matchFrame(k, sprite) {
   turn(k);
   const [ax, ay] = vehicle.hull.anchors?.[k] ?? [W / 2 - 8, H / 2 - 8];
   const m = classicMatrix(vehicle.hull.zScale, 1, W, H, new T.Vector3());
-  m.premultiply(new T.Matrix4().makeTranslation(2 * (ax + 8 - W / 2) / W, -2 * (ay + 8 - H / 2) / H, 0));
+  // carve.py rounds to the nearest pixel, so sprite pixel c spans [c - .5, c + .5);
+  // a WebGL pixel spans [c, c + 1). The extra half pixel lines the two grids up.
+  m.premultiply(new T.Matrix4().makeTranslation(2 * (ax + 8.5 - W / 2) / W, -2 * (ay + 8.5 - H / 2) / H, 0));
   const rt = new T.WebGLRenderTarget(W, H);
   classicCam.projectionMatrix.copy(m);
   classicCam.projectionMatrixInverse.copy(m).invert();
