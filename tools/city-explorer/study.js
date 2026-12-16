@@ -117,9 +117,10 @@ window.study=(city,refresh,stormFrame)=>{
  #study a{color:#99eef7;text-decoration:none;padding:6px} #camera{bottom:76px}
  @media(max-width:1060px){#study input{width:13vw}}
  @media(max-width:860px){footer:has(#map){bottom:72px}}
- @media(max-width:760px){#study{bottom:6px;gap:2px;font-size:11px}#study button{padding:0 5px;font-size:11px}#study label{display:none}#study output{width:34px}#camera{bottom:61px}aside.tool{bottom:115px}footer:has(#map){bottom:65px}}
+ @media(max-width:770px){#study{bottom:6px;gap:2px;font-size:11px}#study button{padding:0 5px;font-size:11px}#study label{display:none}#study output{width:34px}#camera{bottom:61px}footer:has(#map){bottom:65px}}
+ @media(max-width:770px) and (min-height:501px){aside.tool{bottom:115px}}
  #passes{background:#0b1c30;color:#a8ecf5;border:1px solid #507184}
- @media(max-width:460px){body:has(#city) #study{flex-wrap:wrap;width:calc(100% - 20px);justify-content:center}body:has(#city) #study input{width:23vw}footer:has(#map){bottom:106px}}
+ @media(max-width:460px){#study{flex-wrap:wrap;width:calc(100% - 20px);justify-content:center}#study input{width:23vw}footer:has(#map){bottom:106px}#camera{bottom:94px}aside.tool{bottom:148px}}
  </style><button id="fixed">Current</button><button id="dynamic">Dynamic</button><label for="amount">${city?'Time':'Glow'}</label><input aria-label="${city?'Time of day':'Lift spill and lamp glow'}" id="amount" type="range" min="${city?6:0}" max="${city?22:150}" step="${city?.25:5}" value="${city?21:100}"><output></output><a href="${city?'ground/#02/13/1':'../#57'}">${city?'Lift':'City'} ↗</a>`;
  document.body.append(panel);
  const [fixed,dynamic,slider,out]=panel.querySelectorAll('button,input,output');
