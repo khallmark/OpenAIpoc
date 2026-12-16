@@ -85,8 +85,8 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
 #message { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: #101e2d; padding: 12px 20px; border-radius: 8px; }
 #divider { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #ecfeffcc; touch-action: none; cursor: ew-resize; }
 #divider button { background: white; color: #102233; position: absolute; top: 50%; transform: translate(-50%,-50%); border-radius: 50%; white-space: nowrap; font-size: 18px; cursor: inherit; }
-#divider span { position: absolute; top: 10px; left: 10px; background: #0a121ddd; padding: 4px 9px; border-radius: 5px; font-size: 12px; }
-#divider span:first-child { right: 10px; left: auto; }
+#divider span { position: absolute; top: 50%; transform: translateY(-50%); left: 27px; background: #0a121ddd; padding: 4px 9px; border-radius: 5px; font-size: 12px; }
+#divider span:first-child { right: 27px; left: auto; }
 @media(min-width: 1200px) {
   #tileset { width: 266px; }
   #layout { width: 252px; }
@@ -114,7 +114,6 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
   #camera button { padding: 0 6px; }
   footer { padding: 7px; justify-content: center; }
   #source { display: none; }
-  #divider span { top: auto; bottom: 128px; }
 }
 @media(max-width: 770px) and (min-height: 501px) {
   aside.tool { flex-direction: row; top: auto; bottom: 63px; right: auto; left: 50%; transform: translateX(-50%); max-width: 97%; }
@@ -154,5 +153,10 @@ body #study a { display: none; }
   #clock { flex: 1; }
   body #study { max-width: calc(100% - 8px); }
   body #study input { min-width: 0; }
+}
+@media(max-width: 865px) and (max-height: 360px) {
+  #info { display: none; }
+  #battle { top: 6px; }
+  #divider span, #divider button { top: calc(50% - 26px); }
 }
 @media(max-width: 365px) { #clockText { display: none; } }
