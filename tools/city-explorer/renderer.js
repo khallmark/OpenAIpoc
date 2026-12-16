@@ -127,6 +127,8 @@ layout(location=1) out vec4 surfaceInfo;
 flat in vec3 harm;
 // Battle scars (center, radius), their bounds, and short-lived explosion lights.
 uniform vec4 blasts[64],blastBox,glows[8];
+// Up to eight scar indices + 1 per 32-voxel city cell, in two RGBA texels.
+uniform sampler2D scarCells;
 uniform vec3 glowColors[8];
 uniform int blastCount,glowCount;
 uniform float battleTime;
@@ -365,17 +367,28 @@ void main(){
  // Scorch marks follow the surface: walls use height, roofs use the plan.
  float scorch=0.,grain=0.;
  if(blastCount>0&&all(greaterThan(world.xy,blastBox.xy))&&all(lessThan(world.xy,blastBox.zw))){
+  // Test only the scars binned into this city cell; the noise shifts edges by 0.225.
+  ivec2 cell=clamp(ivec2(world.xy/32.),ivec2(0),ivec2(99));
+  vec4 lo=texelFetch(scarCells,ivec2(cell.x*2,cell.y),0)*255.+.5,hi=texelFetch(scarCells,ivec2(cell.x*2+1,cell.y),0)*255.+.5;
+  int near[8]=int[8](int(lo.x)-1,int(lo.y)-1,int(lo.z)-1,int(lo.w)-1,int(hi.x)-1,int(hi.y)-1,int(hi.z)-1,int(hi.w)-1);
+  float nearest=2.;
+  for(int i=0;i<8;i++){
+   if(near[i]<0)break;
+   nearest=min(nearest,length(world-blasts[near[i]].xyz)/blasts[near[i]].w);
+  }
+  if(nearest<1.23){
   vec2 q=abs(normal.z)>.7?world.xy:vec2(world.x+world.y,world.z);
   grain=.6*noise2(q*.45)+.4*noise2(q*1.7);
-  for(int i=0;i<64;i++){
-   if(i>=blastCount)break;
-   vec4 b=blasts[i];
+  for(int i=0;i<8;i++){
+   if(near[i]<0)break;
+   vec4 b=blasts[near[i]];
    vec3 d=world-b.xyz;
    float r=length(d)/b.w+.45*(grain-.5);
    if(r>1.)continue;
    scorch=max(scorch,1.-smoothstep(.3,1.,r));
    // Large hits punch through walls. Detail meshes are hollow shells.
    if(tile.y==-2.&&b.w>=7.&&abs(normal.z)<.6&&world.z>6.&&r<.3)discard;
+  }
   }
  }
  vec3 rgb;

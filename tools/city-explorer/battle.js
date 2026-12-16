@@ -437,6 +437,8 @@ void main(){
 let scene,battleOn=false,battleT=0,playing=false,battleLoop,lastBattle,intact=false,cameraName='wide';
 let particles,glowCount=0,lastBake=-1;
 const harmCache=new Map();
+let scarTexture,scarKey=-1;
+const scarCells=new Uint8Array(200*100*4);
 const alphaBuffer=new Float32Array(16*8192),glowBuffer=new Float32Array(16*8192);
 let alphaCount=0,addCount=0;
 function put(add,ax,ay,az,w,bx,by,bz,px,r,g,b,a,kind,age,seed,rot){
@@ -547,6 +549,27 @@ function stageCity(){
   data.set([...pos,r],i*4);
   box[0]=Math.min(box[0],pos[0]-r);box[1]=Math.min(box[1],pos[1]-r);box[2]=Math.max(box[2],pos[0]+r);box[3]=Math.max(box[3],pos[1]+r);
  });
+ // Bin scars by city cell, largest first, so a fragment tests at most eight.
+ if(scars.length!==scarKey){
+  scarKey=scars.length;scarCells.fill(0);
+  scars.forEach(({pos,r},i)=>{
+   const reach=r*1.23;
+   for(let y=Math.max(0,(pos[1]-reach)>>5);y<=Math.min(99,(pos[1]+reach)>>5);y++)
+    for(let x=Math.max(0,(pos[0]-reach)>>5);x<=Math.min(99,(pos[0]+reach)>>5);x++){
+     const k=(y*200+x*2)*4;let j=0;while(j<8&&scarCells[k+j])j++;
+     if(j<8)scarCells[k+j]=i+1;
+    }
+  });
+  gl.activeTexture(gl.TEXTURE11);
+  if(!scarTexture){
+   scarTexture=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,scarTexture);
+   gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,200,100);
+   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+   gl.uniform1i(uniform('scarCells'),11);
+  }else gl.bindTexture(gl.TEXTURE_2D,scarTexture);
+  gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,200,100,gl.RGBA,gl.UNSIGNED_BYTE,scarCells);
+  gl.activeTexture(gl.TEXTURE0);
+ }
  gl.uniform4fv(uniform('blasts'),data);gl.uniform1i(uniform('blastCount'),scars.length);
  gl.uniform4f(uniform('blastBox'),...box);gl.uniform1f(uniform('battleTime'),t);
  // Particles and lights come from the same moment. Gather them once per frame.
@@ -690,7 +713,7 @@ function closeBattle(keepPanel=false){
   texel[0]=b.it.offset;const index=id*2+1;
   gl.texSubImage2D(gl.TEXTURE_2D,0,index%2048,index>>11,1,1,gl.RGBA,gl.FLOAT,texel);
  }
- harmCache.clear();lastBake=-1;
+ harmCache.clear();lastBake=-1;scarKey=-1;
  gl.uniform1i(uniform('blastCount'),0);gl.uniform1i(uniform('glowCount'),0);
  alphaCount=addCount=0;update();
 }
@@ -713,4 +736,7 @@ const flyBefore=$('fly').onclick;
 $('fly').onclick=()=>{if(battleOn)closeBattle();flyBefore()};
 window.addEventListener('resize',()=>{if(battleOn && cameraName!=='free')battleCamera(cameraName)});
 // Automation hook for reference frames: seek, framing and the scripted timeline.
-window.cityBattle={open:openBattle,seek,camera:battleCamera,play,get time(){return battleT},get scene(){return scene}};
+window.cityBattle={open:openBattle,seek,camera:battleCamera,play,
+ // Draw this moment now and wait for the GPU; returns milliseconds.
+ render(){clearTimeout(settle);queued=false;const t0=performance.now();draw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));return performance.now()-t0},
+get time(){return battleT},get scene(){return scene}};
