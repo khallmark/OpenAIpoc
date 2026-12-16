@@ -1,23 +1,22 @@
 # Ground release audit
 
-Run from OpenApoc against an independent checkout of `khallmark/xcomapoc-3d-map`.
-Use a fresh private work directory per revision. The baseline is viewer
-`0a88cc2f69f39f6b4cc05a2c794be707531d2ec2`, OpenApoc
-`2401fdc0e321cce994bae9679634fc095d2ed9eb`, and the non-4 CD. Use Node 24+,
+Run from OpenApoc with the browser reference in `tools/city-explorer`.
+Use a fresh private work directory per revision and the non-4 CD. Use Node 24+,
 uv, Python 3.10+ (assertions enabled), jq, agent-browser with WebGL2, and gh.
 Keep the CD, generated packs, CSV with coordinates, and bake directories private.
 Never serve the work directory or commit captures or derived scenes.
 
 ```sh
 set -e
-# Set V to the absolute viewer checkout and ISO to the CD image.
+# Set ISO to the CD image.
+V=$PWD/tools/city-explorer
 A=$PWD/tools/ground-audit
 D=$PWD/.amp/in/orb-backup/release-audit
 mkdir -p "$D/web"
 uv run "$V/ground/assemble.py" "$ISO" "$PWD"
 node "$V/ground/validate.mjs"
-gh release download ground-v2 -R khallmark/xcomapoc-3d-map -p ground-full.tar -D "$D"
-echo "39926dc6b0da8c68aef58340aa180d44397ef1a76ed34c31dfeef0ff8fd679cf  $D/ground-full.tar" | sha256sum -c -
+gh release download viewer-ground-v2 -R khallmark/OpenApoc -p ground-full.tar -D "$D"
+echo "c89fefc60a3ff5dc37653fa5ab8cdc0c97da438129877d6e3ea0d0932c3ac5b0  $D/ground-full.tar" | sha256sum -c -
 mkdir "$D/web/full"
 tar xf "$D/ground-full.tar" -C "$D/web/full"
 REDUCED=$V/scenes
@@ -92,7 +91,9 @@ Source checks read SMP slots independently, including the 47MAINT patch and
 derived earth caps. Layout checks use the supplied arrangements, not a second
 random mission generator. Counts distinguish source sectors from reused sectors
 in plans. The decoder checks both distributions against prepared meshes, plus
-the full atlas and painter order. Only full scenes get the WebGL sweep.
+the full atlas and painter order. A lift can combine several field sprites into
+one cylinder. The audit checks its destination and accounts for each original
+slot, including the spare slot used to bridge a gap. Only full scenes get the WebGL sweep.
 The 96-pixel grid tests one placement per local sprite. Alpha ≥128 counts as
 covered; verify source area against the extracted 49×65 art before scoring.
 IoU is intersecting pixels divided by union pixels. Below 0.5 is a triage flag,
