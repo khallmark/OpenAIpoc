@@ -30,7 +30,7 @@ classicCam.matrixAutoUpdate = false;
 const stand = new T.Group(); // rotates for the sprite facings
 scene.add(stand);
 
-let vehicle, hull, mounts, loadout, facing = -1, yaw = -0.75, pitch = 0.55, zoom = 1, showInferred = false, clay = false;
+let vehicle, hull, mounts, loadout, facing = -1, yaw = -0.75, pitch = 0.55, zoom = 1, showInferred = false, clay = false, bare = false;
 // Paint each pixel from the sprite facing that sees it most squarely, using
 // the same projection and anchors as carve.py. Vertex colours only fill in
 // where no facing sees the surface. Outputs raw palette colours, unconverted.
@@ -286,6 +286,7 @@ function rebuildMounts() {
     mounts.add(placeModel(vehicle, slot, id == null ? null : items[id], map, box));
   });
   for (const g of loadout.general) mounts.add(placeModel(vehicle, vehicle.slots[g.slot], items[g.item], map, box));
+  mounts.visible = !bare;
   stand.add(mounts);
   exportLoadout();
   drawDoll();
@@ -624,4 +625,6 @@ addEventListener("hashchange", () => select(location.hash.slice(1)));
 await select(location.hash.slice(1));
 window.vehicleViewer = { select, catalog, get loadout() { return loadout; }, set: (slot, id) => { loadout.fixed[slot] = id; slotList(); rebuildMounts(); },
   // Scripted camera for turntable recordings.
-  view: (y, p = pitch, z = zoom) => { yaw = y; pitch = p; zoom = z; facing = -1; facings(); render(); } };
+  view: (y, p = pitch, z = zoom) => { yaw = y; pitch = p; zoom = z; facing = -1; facings(); render(); },
+  // Hide all equipment, empty pads included, to judge the body alone.
+  bare: (on) => { bare = on; mounts.visible = !on; render(); } };

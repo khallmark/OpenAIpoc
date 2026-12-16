@@ -375,6 +375,17 @@ def build_once(entry, root):
         if body_fit >= .7:
             verts, normals, faces, score, source = bv, bn, bf, body_fit, "ground body"
     colour, observed, visible = paint(verts, normals, views, zs, anchors, solid, grid, source != "carved")
+    if source == "ground body":
+        # The city sprites fix only height x zScale. Keep the ground body's own
+        # height (closer to the UFOpaedia plate) and fold the fitted height
+        # scale into zScale. Every classic-angle pixel stays put; folding after
+        # painting keeps each vertex's colour and visibility as painted.
+        sz = body_scale[2]
+        verts = verts.copy()
+        verts[:, 2] /= sz
+        normals = normals * np.array([1, 1, sz])
+        normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+        zs = zs * sz
     bounds = [verts.min(0).round(2).tolist(), verts.max(0).round(2).tolist()]
     meta = {"fit": round(score, 3), "zScale": float(zs), "source": source, "carvedFit": round(carved_fit, 3), "bodyFit": body_fit and round(body_fit, 3),
             "bodyScale": None if body_scale is None else [round(float(x), 3) for x in body_scale],
