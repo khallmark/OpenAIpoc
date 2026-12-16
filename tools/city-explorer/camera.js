@@ -20,14 +20,19 @@ function plane(u,v,z=Z){
  const a=Math.cos(angle),b=Math.sin(angle),d=(v/s+(z-Z)*vertical(tilt))/Math.sin(tilt);
  return [X+b*u/s+a*d,Y-a*u/s+b*d];
 }
+let sunHour=21,lightingPass=0,raining=true,flightZoom,inMotion=false;
 function draw(moving=false){
+ inMotion=moving;
  queued=false;
  if(fit)s=fitScale();
- const w=innerWidth,h=innerHeight,k=Math.min(moving?1:devicePixelRatio,Math.sqrt((moving?860000:3600000)/(w*h)));
+ if(battleOn)stageCity();
+ bakeSun(sunHour,lastBake);
+ const budget=window.touchGPU?(moving?360000:1600000):(moving?720000:3600000);
+ const w=innerWidth,h=innerHeight,k=Math.min(moving?1:devicePixelRatio,Math.sqrt(budget/(w*h)));
  const fast=flying&&moving,density=fast?k*quality:k;
  const width=Math.round(w*density),height=Math.round(h*density);
  if(!picture.hidden)drawSprites(width,height);
- if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,fast);
+ if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,moving);
  if(flying)return;
  ctx.putImageData(mini,0,0);ctx.beginPath();
  for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
@@ -39,14 +44,22 @@ function draw(moving=false){
  $('scale').textContent=(s/fitScale(30*rad,27*rad)).toFixed(1)+'×';
  $('reset').firstElementChild.style.transform=`rotate(${45-angle/rad}deg)`;
 }
-function drawCity(w,h,width,height,fast){
- if(city.width!==width||city.height!==height){city.width=width;city.height=height}
- gl.viewport(0,0,width,height); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+function drawCity(w,h,pixelWidth,pixelHeight,moving){
+ const fast=flying && moving;
+ if(city.width!==pixelWidth||city.height!==pixelHeight){city.width=pixelWidth;city.height=pixelHeight}
+ const reflective=sunHour!==null && (!lightingPass || lightingPass===8);
+ if(reflective)beginReflections(pixelWidth,pixelHeight);
+ gl.viewport(0,0,pixelWidth,pixelHeight); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const a=Math.cos(angle),b=Math.sin(angle),t=Math.sin(tilt),c=flying?Math.cos(tilt):vertical(tilt);
  const focal=Math.min(.82*w,Math.max(Math.min(.58*w,1.04*h),.86*h));
  const visibility=fast?Math.max(650*quality,Math.min(440,2*Z)):880;
- if(fast){
+ if(moving && !battleOn && !lightingPass && sunHour!==null && !style && picture.hidden && $('mesh')?.getAttribute('aria-pressed')!=='true'){
+  activeProgram=travelProgram;gl.useProgram(activeProgram);
+ }
+ gl.uniform1f(uniform('wet'),raining?1:0);
+ if(fast && sunHour===null){
   activeProgram=movingProgram;gl.useProgram(activeProgram);
+  gl.uniform3f(uniform('toSun'),-1,.5,1);gl.uniform1f(uniform('evening'),-1);
   gl.uniform1f(uniform('visibility'),visibility);
   gl.uniform1i(uniform('lighting'),quality>.6&&lighting.getAttribute('aria-pressed')==='true');
   gl.uniform1i(uniform('dusk'),$('dusk').getAttribute('aria-pressed')==='true');
@@ -57,7 +70,8 @@ function drawCity(w,h,width,height,fast){
  gl.uniform2f(uniform('scale'),zoom*2/w,zoom*2/h);gl.uniform1i(uniform('style'),style);
  function visible(dx,dy,r,low=0,high=160){
   const side=Math.abs(dx*b-dy*a),depth=dx*a+dy*b;
-  if(!flying)return side<=w/(2*s)+r&&Math.abs(depth*t-(80-Z)*c)<=h/(2*s)+r*t+80*c;
+  if(!flying)return side<=w/(2*s)+r && depth*t-(high-Z)*c<=h/(2*s)+r*t &&
+                    (low-Z)*c-depth*t<=h/(2*s)+r*t;
   // Bound the whole vertical column, including bridges and rooftop details.
   if(dx*dx+dy*dy>(visibility+r)**2)return false;
   const mid=((low+high)*.5-Z)*Math.sqrt(2/3),half=(high-low)*.5*Math.sqrt(2/3);
@@ -65,6 +79,7 @@ function drawCity(w,h,width,height,fast){
   return far>0&&side<=r+far*w/(2*focal)&&Math.abs(mid*c-depth*t)<=r*Math.abs(t)+half*c+far*h/(2*focal);
  }
  if(style)comparisonShade??=uploadShadow(3,referenceShadows());
+ else if(sunHour===null && lighting.getAttribute('aria-pressed')!=='true')cityShade??=uploadShadow(1,shade??skyline(height));
  gl.uniform1i(uniform('shadows'),style?3:cityShade?1:0);
  let first=-1,end=0;
  function flush(){
@@ -88,8 +103,14 @@ function drawCity(w,h,width,height,fast){
   finish();
   if(flying)drawPatrol(focal);
   gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),0);
+  if(battleOn){
+   // Fleet and particle shaders only write color, not the reflection material.
+   if(reflective)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+   drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
+  }
  }
- if(fast){activeProgram=program;gl.useProgram(program)}
+ if(activeProgram!==program){activeProgram=program;gl.useProgram(program)}
+ if(reflective){flightZoom=focal;reflectScene(moving);repaintWeather()}
 }
 function update(){
  if(flying)return;
@@ -165,7 +186,6 @@ const lighting=$('lighting');
 gl.uniform1i(uniform('lighting'),1);
 lighting.onclick=()=>{
  const on=lighting.getAttribute('aria-pressed')!=='true';
- if(!on)cityShade??=uploadShadow(1,shade??skyline(height));
  lighting.setAttribute('aria-pressed',on);gl.uniform1i(uniform('lighting'),on);update();
 };
 $('dusk').onclick=()=>{
@@ -207,7 +227,8 @@ $('left').onclick=()=>orbit(-30,0);$('right').onclick=()=>orbit(30,0);
 $('plus').onclick=()=>zoom(1.45);$('minus').onclick=()=>zoom(1/1.45);
 window.onkeydown=e=>{
  if(flying)return flightKey(e);
- if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT')return;
+ if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
+ if(battleOn&&battleKey(e))return;
  if(e.key.toLowerCase()==='f'&&!e.repeat)modes[modes[0].getAttribute('aria-pressed')==='true'?1:0].click();
  const act={arrowup:()=>pan(0,45),arrowdown:()=>pan(0,-45),arrowleft:()=>pan(45,0),arrowright:()=>pan(-45,0),
   w:()=>orbit(0,4),s:()=>orbit(0,-4),q:()=>orbit(-6,0),e:()=>orbit(6,0),r:$('reset').onclick,home:$('all').onclick,
@@ -246,6 +267,22 @@ if (!$('ground').hidden) {
   location.assign(target);
  };
 }
+const repaintWeather=window.study(true,(hour,pass,rain)=>{
+ if(targetW && raining===rain && lightingPass===pass && sunHour===hour)return;
+ const scrubbing=hour!==null && sunHour!==null && hour!==sunHour;
+ raining=rain;
+ lightingPass=pass;
+ gl.uniform1i(uniform('passView'),pass);
+ sunHour=hour;
+ if(scrubbing && !flying){update();return}
+ if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw()})}
+},stormFrame);
+if(url.searchParams.has('bench'))window.renderStudy=h=>{if(h!==undefined)sunHour=h;draw()};
 const requested=url.searchParams.get('mode');
-if(initial==='fly')$('fly').click();
+// ?battle=seed&t=seconds&cam=wide|close|crash|free opens a reproducible frame.
+const fight=url.searchParams.get('battle');
+if(initial==='battle'||fight!==null){
+ const at=url.searchParams.get('t');
+ openBattle(Math.max(1,parseInt(fight)||1),+at||0,url.searchParams.get('cam')||'wide',at===null);
+}else if(initial==='fly')$('fly').click();
 else if(requested==='sprites'||requested==='compare')$(requested)?.click();

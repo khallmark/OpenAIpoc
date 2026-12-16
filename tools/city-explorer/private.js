@@ -41,7 +41,9 @@ async function loadSprites(){
 }
 /*surface*/
 function uploadPaint(palette){
- gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,atlasWidth,atlasHeight,gl.RGBA,gl.UNSIGNED_BYTE,paint(palette));
+ const pixels=paint(palette);
+ window.uploadRows(gl,atlasWidth,atlasHeight,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+ return pixels;
 }
 const outside=Array.from(layout.subarray(0,10000),t=>t>=169&&t<=174);
 function pickSurface(bx,by,dx,dy,hit){
