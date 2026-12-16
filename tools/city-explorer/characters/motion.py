@@ -18,12 +18,13 @@ def cycle(key, anim, parts, idle):
     length = (
         8
         if anim == "over"
-        else min(len(d.findall("value/frames/entry")) for d in entry[1])
+        else max(len(d.findall("value/frames/entry")) for d in entry[1])
     )
     if length < 2:
         return None
     frames = [compose(entry, parts, t)[0] for t in range(length)]
     ids = idle["ids"]
+    lengths = [sum(i in frame for frame in frames) for i in ids]
     origins = {i: np.rint(pixels(rest[i]).mean(axis=0)).astype(int) for i in ids}
     extent = (
         np.max(
@@ -31,6 +32,7 @@ def cycle(key, anim, parts, idle):
                 np.abs(pixels(f[i]) - origins[i]).max(axis=0)
                 for f in frames
                 for i in ids
+                if i in f
             ],
             axis=0,
         )
@@ -40,12 +42,16 @@ def cycle(key, anim, parts, idle):
     sheet = np.empty((length, 2 * r, len(ids), 2 * r), "u1")
     for j, i in enumerate(ids):
         x, y = origins[i]
-        for t, frame in enumerate(frames):
+        for t, frame in enumerate(frames[: lengths[j]]):
             sheet[t, :, j, :] = np.pad(frame[i], r)[y : y + 2 * r, x : x + 2 * r]
+        # Readers without facingLengths must never show a blank at the seam.
+        sheet[lengths[j] :, :, j, :] = sheet[lengths[j] - 1, :, j, :]
     Image.fromarray(colors(key)[sheet.reshape(length * 2 * r, -1)]).save(
         out / (key + "-cycle.png")
     )
     clip = {"length": length, "size": r, "extent": extent.tolist()}
+    if min(lengths) != length:
+        clip["facingLengths"] = lengths
     if anim in ("unit", "mega", "civ", "spitr", "over"):
         # The lower quarter of a side view isolates the boot span. Fit the
         # amplitude of both steps, excluding the width of a resting boot.
@@ -78,9 +84,11 @@ def cycle(key, anim, parts, idle):
             ]
         ).reshape(-1, 101)
         clip["grid"] = []
-        for f in frames:
+        for t in range(length):
             matches = []
             for j, i in enumerate(ids):
+                # Sample each direction at the same cycle phase for the 3D fit.
+                f = frames[int(t * lengths[j] / length + 0.5) % lengths[j]]
                 observed = np.quantile(
                     pixels(f[i]) - origins[i], np.linspace(0, 1, 101), axis=0
                 ).T
