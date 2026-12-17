@@ -1,0 +1,349 @@
+gl.frontFace(gl.CW);
+const ctx=map.getContext('2d'), mini=ctx.createImageData(400,400);
+for(let y=0;y<400;y++)for(let x=0;x<400;x++){
+ const z=height[(y*8+4)*3200+x*8+4],idx=(y*400+x)*4;
+ const c=z>30?[74+z,102+z,116+z]:z>16?[126,165,177]:outside[(y>>2)*100+(x>>2)]?[30,49,61]:[47,91,96];
+ mini.data.set([...c,255],idx);
+}
+let X,Y,Z,angle,tilt,s,style=0,turn=false,queued=false,settle,fit=false;
+const rad=Math.PI/180;
+const downtown=[[60,57],[28,34],[34,23],[60,57],[65,37]][number-1];
+let flying=false;
+// At 45° yaw and 30° pitch a 32-unit step projects to (32,16), while
+// a 16-slice floor must rise by 16 pixels, not 16 * sqrt(3/2).
+const vertical=pitch=>Math.sqrt(2/3)*Math.cos(pitch);
+function fitScale(yaw=angle,pitch=tilt){
+ const side=3200*(Math.abs(Math.sin(yaw))+Math.abs(Math.cos(yaw)));
+ return Math.min((innerWidth-32)/side,Math.max(1,innerHeight-100)/(side*Math.sin(pitch)+160*vertical(pitch)));
+}
+function plane(u,v,z=Z){
+ const a=Math.cos(angle),b=Math.sin(angle),d=(v/s+(z-Z)*vertical(tilt))/Math.sin(tilt);
+ return [X+b*u/s+a*d,Y-a*u/s+b*d];
+}
+let sunHour=21,lightingPass=0,raining=true,flightZoom,inMotion=false;
+function draw(moving=false,scale=1){
+ inMotion=moving;
+ queued=false;
+ if(fit)s=fitScale();
+ if(battleOn)stageCity();
+ bakeSun(sunHour,lastBake);
+ const animated=moving&&(flying||playing);
+ const budget=window.touchGPU?(animated?360000:1600000):(animated?720000:3600000);
+ const w=innerWidth,h=innerHeight,k=Math.min(animated?1:devicePixelRatio,Math.sqrt(budget/(w*h)));
+ const density=k*(flying&&moving?quality:scale);
+ const width=Math.round(w*density),height=Math.round(h*density);
+ if(!picture.hidden)drawSprites(width,height);
+ if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,animated||scale<1);
+ if(flying)return;
+ ctx.putImageData(mini,0,0);ctx.beginPath();
+ for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+  const [x,y]=plane(w*i/2,h*j/2,16);ctx.lineTo(x/8,y/8);
+ }
+ ctx.closePath();ctx.fillStyle='#84d9ff30';ctx.fill();ctx.lineWidth=5;ctx.strokeStyle='#ffda8d';ctx.stroke();
+ ctx.beginPath();ctx.arc(X/8,Y/8,6,0,Math.PI*2);ctx.fillStyle='#ffda8d';ctx.fill();
+ $('xy').textContent=[X,Y].map(v=>String(Math.min(99,v>>5)).padStart(2,'0')).join(', ');
+ $('scale').textContent=(s/fitScale(30*rad,27*rad)).toFixed(1)+'×';
+ $('reset').firstElementChild.style.transform=`rotate(${45-angle/rad}deg)`;
+}
+function drawCity(w,h,pixelWidth,pixelHeight,moving){
+ const fast=flying && moving;
+ if(city.width!==pixelWidth||city.height!==pixelHeight){city.width=pixelWidth;city.height=pixelHeight}
+ const reflective=sunHour!==null && (!lightingPass || lightingPass===8);
+ if(reflective)beginReflections(pixelWidth,pixelHeight);
+ gl.viewport(0,0,pixelWidth,pixelHeight); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const a=Math.cos(angle),b=Math.sin(angle),t=Math.sin(tilt),c=flying?Math.cos(tilt):vertical(tilt);
+ const focal=Math.min(.82*w,Math.max(Math.min(.58*w,1.04*h),.86*h));
+ const visibility=fast?Math.max(650*quality,Math.min(440,2*Z)):880;
+ if(moving && !battleOn && !lightingPass && sunHour!==null && !style && picture.hidden && $('mesh')?.getAttribute('aria-pressed')!=='true'){
+  activeProgram=travelProgram;gl.useProgram(activeProgram);
+ }
+ gl.uniform1f(uniform('wet'),raining?1:0);
+ if(fast && sunHour===null){
+  activeProgram=movingProgram;gl.useProgram(activeProgram);
+  gl.uniform3f(uniform('toSun'),-1,.5,1);gl.uniform1f(uniform('evening'),-1);
+  gl.uniform1f(uniform('visibility'),visibility);
+  gl.uniform1i(uniform('lighting'),quality>.6&&lighting.getAttribute('aria-pressed')==='true');
+  gl.uniform1i(uniform('dusk'),$('dusk').getAttribute('aria-pressed')==='true');
+ }
+ gl.uniform1i(uniform('flight'),flying);
+ gl.uniform3f(uniform('center'),X,Y,Z);gl.uniform4f(uniform('angle'),a,b,t,c);
+ const zoom=flying?focal:s;
+ gl.uniform2f(uniform('scale'),zoom*2/w,zoom*2/h);gl.uniform1i(uniform('style'),style);
+ function visible(dx,dy,r,low=0,high=160){
+  const side=Math.abs(dx*b-dy*a),depth=dx*a+dy*b;
+  if(!flying)return side<=w/(2*s)+r && depth*t-(high-Z)*c<=h/(2*s)+r*t &&
+                    (low-Z)*c-depth*t<=h/(2*s)+r*t;
+  // Bound the whole vertical column, including bridges and rooftop details.
+  if(dx*dx+dy*dy>(visibility+r)**2)return false;
+  const mid=((low+high)*.5-Z)*Math.sqrt(2/3),half=(high-low)*.5*Math.sqrt(2/3);
+  const far=(r-depth)*c-mid*t+half*Math.abs(t);
+  return far>0&&side<=r+far*w/(2*focal)&&Math.abs(mid*c-depth*t)<=r*Math.abs(t)+half*c+far*h/(2*focal);
+ }
+ if(style)comparisonShade??=uploadShadow(3,referenceShadows());
+ else if(sunHour===null && lighting.getAttribute('aria-pressed')!=='true')cityShade??=uploadShadow(1,shade??skyline(height));
+ gl.uniform1i(uniform('shadows'),style?3:cityShade?1:0);
+ let first=-1,end=0;
+ function flush(){
+  if(first<0)return;
+  gl.drawElements(gl.TRIANGLES,(end-first)*6,gl.UNSIGNED_INT,first*24);first=-1;
+ }
+ for(const chunk of chunks){
+  const dx=chunk.x-X,dy=chunk.y-Y;
+  if(!visible(dx,dy,114)){flush();continue}
+  if(first<0)first=chunk.start;end=chunk.start+chunk.n;
+ }
+ flush();
+ if(!style){
+  gl.bindVertexArray(detailVAO);gl.disable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),1);
+  function finish(){if(first>=0)gl.drawArrays(gl.TRIANGLES,first,end-first);first=-1}
+  for(const item of instances){
+   const dx=item.x-X,dy=item.y-Y;
+   if(!visible(dx,dy,item.radius,item.low,item.high)){finish();continue}
+   if(first<0)first=item.first;end=item.first+item.n;
+  }
+  finish();
+  if(flying)drawPatrol(focal);
+  gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),0);
+  if(battleOn){
+   // Fleet and particle shaders only write color, not the reflection material.
+   if(reflective)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+   drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
+  }
+ }
+ if(activeProgram!==program){activeProgram=program;gl.useProgram(program)}
+ if(reflective){flightZoom=focal;reflectScene(moving);repaintWeather()}
+}
+let cameraScale=1,nextDraw=0,samples=0,sampleTime=0,fastWindows=0;
+function cameraFrame(now){
+ if(!queued)return;
+ if(!inMotion){cameraScale=1;nextDraw=now;samples=sampleTime=fastWindows=0}
+ const interval=1000/60;
+ if(now<nextDraw-1){requestAnimationFrame(cameraFrame);return}
+ nextDraw=(now-nextDraw>=interval?now:nextDraw)+interval;
+ const scale=cameraScale;
+ draw(true,scale);
+ // Measure the next display frame, not the time between pointer events.
+ requestAnimationFrame(end=>{
+  if(!inMotion||flying||playing)return;
+  // Start the idle timer after rendering so a slow frame can't reset its own sample.
+  if(!queued)settle=setTimeout(()=>{if(scale<1)draw();else inMotion=false},150);
+  if(document.hidden)return;
+  sampleTime+=Math.min(100,end-now);
+  if(++samples<6)return;
+  // Six frames at 30 Hz take 200 ms. Allow for timestamp rounding and
+  // require headroom before increasing the size of the reflection buffers.
+  if(sampleTime>201)cameraScale=Math.max(.5,cameraScale-.25);
+  fastWindows=sampleTime<125&&cameraScale<1?fastWindows+1:0;
+  if(fastWindows===3){cameraScale+=.25;fastWindows=0}
+  samples=sampleTime=0;
+ });
+}
+function update(){
+ if(flying)return;
+ X=clamp(X,0,3200);Y=clamp(Y,0,3200);tilt=clamp(tilt,9*rad,Math.PI/2);
+ // A late motion frame must not replace a full-resolution comparison or settled view.
+ clearTimeout(settle);
+ if(!queued){queued=true;requestAnimationFrame(cameraFrame)}
+}
+function jump(place){
+ fit=place==='all';angle=30*rad;tilt=31*rad;
+ if(fit){X=Y=1600;Z=26;tilt=27*rad;s=fitScale()}
+ else if(place==='center'){
+  // The Novice skyline falls on open ground on Easy and Medium.
+  const [x,y]=downtown;
+  X=x*32;Y=y*32;Z=54;s=Math.min(Math.max(innerWidth/1050,innerHeight/1080),innerHeight/620);angle=33*rad;
+ }else{
+  const [x,y,z,w,h,yaw,pitch]=views[place];
+  X=x;Y=y;Z=z;s=Math.min(innerWidth/w,innerHeight/h);angle=yaw*rad;tilt=pitch*rad;
+ }
+ if(!picture.hidden){freeAngle=[angle,tilt];angle=45*rad;tilt=30*rad}
+ $('go').value='';update();
+}
+// Intersect one screen ray with the same occupied cells that generate the mesh.
+function pick(u,v){
+ const [px,py]=plane(u,v,160),[bx,by]=plane(u,v,0);
+ const dx=(px-bx)/160,dy=(py-by)/160,hit=style?0:detailHeight(bx,by,dx,dy);
+ const z=pickSurface(bx,by,dx,dy,hit);
+ return z?[bx+dx*z,by+dy*z,z]:[...plane(u,v),Z];
+}
+function zoom(mult,u=0,v=0){
+ const [x,y,z]=pick(u,v);
+ s=clamp(s*mult,fitScale()*.8,18);fit=false;
+ Z=z;[X,Y]=[x,y];const [tx,ty]=plane(u,v);X+=x-tx;Y+=y-ty;update();
+}
+function pan(dx,dy){fit=false;[X,Y]=plane(-dx,-dy);update()}
+function orbit(dx,dy){if(picture.hidden){angle+=dx*rad;tilt+=dy*rad;update()}}
+const pointers=new Map();let rotate=false,lastTap;
+city.oncontextmenu=e=>e.preventDefault();
+city.onpointerdown=e=>{
+ city.setPointerCapture(e.pointerId);pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ rotate=turn!==Boolean(e.shiftKey||e.button!==0);
+ if(e.pointerType==='touch'){
+  if(pointers.size>1)lastTap=null;
+  else if(lastTap&&e.timeStamp-lastTap[2]<330&&Math.hypot(e.clientX-lastTap[0],e.clientY-lastTap[1])<20){focusPoint(e);lastTap=null}
+  else lastTap=[e.clientX,e.clientY,e.timeStamp];
+ }
+};
+city.onpointermove=e=>{
+ if(!pointers.has(e.pointerId))return;
+ const [x,y]=pointers.get(e.pointerId),dx=e.clientX-x,dy=e.clientY-y;
+ pointers.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pointers.size===2){
+  const [a,b]=[...pointers].find(([i])=>i!==e.pointerId)[1];
+  const ratio=Math.hypot(e.clientX-a,e.clientY-b)/Math.max(1,Math.hypot(x-a,y-b));
+  zoom(ratio,(x+a-innerWidth)/2,(y+b-innerHeight)/2);pan(dx/2,dy/2);
+ }else if(rotate&&picture.hidden)orbit(dx*.36,dy*.27);else pan(dx,dy);
+};
+city.onlostpointercapture=e=>pointers.delete(e.pointerId);
+city.addEventListener('wheel',e=>{
+ e.preventDefault();const delta=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?innerHeight:1);
+ zoom(Math.exp(-clamp(delta*(e.ctrlKey?.012:.002),-.65,.65)),e.clientX-innerWidth/2,e.clientY-innerHeight/2);
+},{passive:false});
+function focusPoint(e){[X,Y,Z]=pick(e.clientX-innerWidth/2,e.clientY-innerHeight/2);fit=false;s=Math.min(18,s*2.5);update()}
+city.ondblclick=e=>{if(e.pointerType!=='touch'&&!e.sourceCapabilities?.firesTouchEvents)focusPoint(e)};
+function navigate(e){
+ const r=map.getBoundingClientRect();X=(e.clientX-r.left)/r.width*3200;Y=(e.clientY-r.top)/r.height*3200;
+ Z=45;if(fit)s=Math.min(innerWidth/780,innerHeight/480);fit=false;update();
+}
+map.onpointerdown=e=>{map.setPointerCapture(e.pointerId);navigate(e)};
+map.onpointermove=e=>{if(map.hasPointerCapture(e.pointerId))navigate(e)};
+$('go').onchange=e=>{jump(e.target.value);e.target.blur()};$('all').onclick=()=>jump('all');
+const lighting=$('lighting');
+gl.uniform1i(uniform('lighting'),1);
+lighting.onclick=()=>{
+ const on=lighting.getAttribute('aria-pressed')!=='true';
+ lighting.setAttribute('aria-pressed',on);gl.uniform1i(uniform('lighting'),on);update();
+};
+$('dusk').onclick=()=>{
+ const dusk=$('dusk').getAttribute('aria-pressed')!=='true';
+ $('dusk').setAttribute('aria-pressed',dusk);
+ gl.uniform1i(uniform('dusk'),dusk);
+ repaint(dusk?evening:colors);update();
+};
+for(const id of ['pan','orbit'])$(id).onclick=()=>{
+ turn=id==='orbit';city.classList.toggle('turn',turn);
+ const labels=$('hint').querySelectorAll('b');labels[0].textContent=turn?'Right-drag':'Drag';labels[1].textContent=turn?'Drag':'Right-drag';
+ $('pan').setAttribute('aria-pressed',!turn);$('orbit').setAttribute('aria-pressed',turn);
+};
+const modes=[...$('styles').children];
+function setMode(i){
+ requestedMode=null;spriteStatus.hidden=true;
+ const mode=modes[i],mesh=mode.id==='mesh',compare=mode.id==='compare';
+ const locked=compare||mode.id==='sprites',upscale=i===0||compare;
+ // The sprite views have no battle layer; choosing one ends the replay.
+ if(locked&&battleOn)closeBattle();
+ if(locked){
+  freeAngle??=[angle,tilt];angle=45*rad;tilt=30*rad;
+  if(turn)$('pan').click();
+ }else if(freeAngle&&!flying){[angle,tilt]=freeAngle;freeAngle=null}
+ document.body.classList.toggle('locked',locked);
+ document.body.classList.toggle('comparing',compare);
+ for(const id of ['orbit','reset','left','right'])$(id).disabled=locked;
+ picture.hidden=!locked;divider.hidden=!compare;
+ if(compare)slide(split);else picture.style.clipPath='';
+ style=mode.classList.contains('source')?i-1:0;
+ lighting.disabled=i>1&&!compare;
+ gl.uniform1i(uniform('unpainted'),mesh);
+ gl.uniform1i(uniform('upscale'),upscale);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlas);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,upscale?gl.LINEAR:gl.NEAREST);
+ modes.forEach((el,j)=>el.setAttribute('aria-pressed',i===j));
+}
+setMode(0);
+modes.forEach((b,i)=>b.onclick=()=>requestMode(i));
+$('reset').onclick=()=>{angle=45*rad;tilt=30*rad;update()};
+$('left').onclick=()=>orbit(-30,0);$('right').onclick=()=>orbit(30,0);
+$('plus').onclick=()=>zoom(1.45);$('minus').onclick=()=>zoom(1/1.45);
+window.onkeydown=e=>{
+ if(flying)return flightKey(e);
+ if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
+ if(battleOn&&battleKey(e))return;
+ if(e.key.toLowerCase()==='f'&&!e.repeat)modes[modes[0].getAttribute('aria-pressed')==='true'?1:0].click();
+ const act={arrowup:()=>pan(0,45),arrowdown:()=>pan(0,-45),arrowleft:()=>pan(45,0),arrowright:()=>pan(-45,0),
+  w:()=>orbit(0,4),s:()=>orbit(0,-4),q:()=>orbit(-6,0),e:()=>orbit(6,0),r:$('reset').onclick,home:$('all').onclick,
+  '+':$('plus').onclick,'=':$('plus').onclick,'-':$('minus').onclick}[e.key.toLowerCase()];
+ if(act){e.preventDefault();act()}
+};
+window.onresize=()=>{if(!divider.hidden)slide(split);update()};
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&$('loading').hidden&&!gl.isContextLost())flying?refreshFlight():update();
+});
+for(const option of [...$('go').options])if(option.value&&option.value!=='center'&&!views[option.value])option.remove();
+function isLandmark(key){return key&&[...$('go').options].some(o=>o.value===key)}
+window.addEventListener('hashchange',()=>{
+ const key=location.hash.slice(1);
+ if(!flying && !battleOn && isLandmark(key))jump(key);
+});
+const initial=location.hash.slice(1);
+jump(isLandmark(initial)?initial:'center');$('loading').hidden=true;
+
+// The city reload and the return link from Ground use the same camera. Save
+// the unlocked angle too: Compare will lock it again until the user leaves it.
+function saveView(target){
+ const params=target.searchParams;
+ params.set('map',number);
+ params.set('view',[X,Y,Z,...(freeAngle??[angle,tilt]),s].join(','));
+ const mode=modes[requestedMode]??modes.find(b=>b.getAttribute('aria-pressed')==='true');
+ params.set('mode',mode.id);
+ params.set('split',split);
+ params.set('hour',$('amount').value);
+ params.set('pass',lightingPass);
+ for(const id of ['fixed','weather','storm','lighting','dusk'])params.set(id,$(id).getAttribute('aria-pressed')==='true'?'1':'0');
+ if(fit)params.set('fit','1');else params.delete('fit');
+}
+city.addEventListener('webglcontextlost',()=>{
+ if(flying||battleOn||+district.value!==number)return;
+ // Replace only this history entry. A new city or landmark must take precedence.
+ const target=new URL(location.href);
+ target.hash='';target.searchParams.delete('battle');
+ saveView(target);
+ history.replaceState(null,'',target);
+});
+const params=url.searchParams,saved=params.get('view')?.split(',').map(Number);
+const resume=!initial && saved?.length===6 && saved.every(Number.isFinite) && saved[5]>0 && saved[5]<=18;
+if(resume){
+ [X,Y,Z,angle,tilt,s]=saved;fit=params.get('fit')==='1';
+ if(params.has('split')&&Number.isFinite(+params.get('split')))split=clamp(+params.get('split'),8,92);
+ if(params.get('lighting')==='0')lighting.click();
+ if(params.get('dusk')==='1')$('dusk').click();
+ update();
+}
+if (!$('ground').hidden) {
+ // Landmark keys follow the Novice cameras, not lot indices on other maps.
+ // Match the building function at each camera. Transit and park closeups
+ // use their own terrain even where they run through another building.
+ const terrain={1:1,2:number===4?6:7,3:28,4:28,9:2,18:14,20:3,25:15,30:12,35:11,
+  37:10,38:6,44:8,50:number===1?19:4,52:33,53:number===4?19:27,57:32,
+  62:[25,22,25,25,26][number-1],park:11,terminal:8,tubes:35,transfer:35,lift:35};
+ $('ground').onclick=()=>{
+  let set=2,best=96;
+  for(const [key,[x,y]] of Object.entries(views)){
+   const distance=Math.hypot(x-X,y-Y);
+   if(!fit && terrain[key] && distance<best){best=distance;set=terrain[key]}
+  }
+  const target=new URL('ground/',location.href);
+  saveView(target);
+  target.hash=String(set).padStart(2,'0');
+  location.assign(target);
+ };
+}
+const repaintWeather=window.study(true,(hour,pass,rain)=>{
+ if(targetW && raining===rain && lightingPass===pass && sunHour===hour)return;
+ const scrubbing=hour!==null && sunHour!==null && hour!==sunHour;
+ raining=rain;
+ lightingPass=pass;
+ gl.uniform1i(uniform('passView'),pass);
+ sunHour=hour;
+ if(scrubbing && !flying){update();return}
+ if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw()})}
+},stormFrame,resume?params:null);
+if(url.searchParams.has('bench'))window.renderStudy=h=>{if(h!==undefined)sunHour=h;draw()};
+const requested=url.searchParams.get('mode');
+// ?battle=seed&t=seconds&cam=wide|close|crash|free opens a reproducible frame.
+const fight=url.searchParams.get('battle');
+if(initial==='battle'||fight!==null){
+ const at=url.searchParams.get('t');
+ openBattle(Math.max(1,parseInt(fight)||1),+at||0,url.searchParams.get('cam')||'wide',at===null);
+}else if(initial==='fly')$('fly').click();
+else if(initial==='vehicles')$('vehicles').click();
+else if(requested)modes.find(b=>b.id===requested)?.click();
