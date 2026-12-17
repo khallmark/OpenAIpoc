@@ -258,6 +258,36 @@ for (const {id, count} of sets) {
         const map = scene(pack, key);
         assert(map.batches.some(b => b.count > 0), `${id} ${key} has no geometry`);
         assert.equal(map.instances.length, pack.sectors[key].records.length * 4);
+        if (['43SLEEP','44ORGAN','45FARM'].includes(id)) {
+            // The orange quarters share the ordinary floor mask and its replay slots.
+            const sprites = [208,209,210,211].map(n=>pack.parts[n][0]);
+            const floor = pack.parts[1][1];
+            const plain = {...pack, parts:{...pack.parts}};
+            for (const n of [208,209,210,211]) plain.parts[n]=[pack.parts[n][0],floor,false,'floor'];
+            assert.deepEqual(map.instances,scene(plain,key).instances,`${id} ${key} pad reordered cells`);
+            let quarters=0;
+            for (const {start,count,offset,copies} of map.batches) {
+                for (let j=offset/2;j<offset/2+copies*4;j+=4) {
+                    const q=sprites.indexOf(map.instances[j+3]>>3);
+                    if (q<0) continue;
+                    quarters++;
+                    let area=0;
+                    for (let i=start*8;i<(start+count)*8;i+=24) {
+                        if (vertices[i+5]!==1) continue;
+                        const x=vertices[i], y=vertices[i+1];
+                        area+=Math.abs((vertices[i+8]-x)*(vertices[i+17]-y)-(vertices[i+16]-x)*(vertices[i+9]-y))/2;
+                        for (let k=i;k<i+24;k+=8) {
+                            assert.equal(vertices[k+2],2,'pad clips boots');
+                            const u=vertices[k+6]-24, v=vertices[k+7]-36;
+                            if (!(q&1)) assert(v+u/2<18,'pad exposes the X seam');
+                            if (!(q&2)) assert(v-u/2<18,'pad exposes the Y seam');
+                        }
+                    }
+                    assert.equal(area,24*24,'incomplete pad');
+                }
+            }
+            assert.equal(quarters,16);
+        }
         const lifts=map.batches.filter(b=>b.effect==='lift');
         const spans=liftSpans(map);
         const sections=map.batches.filter(b=>b.effect==='shaft').reduce((n,b)=>n+b.copies,0);

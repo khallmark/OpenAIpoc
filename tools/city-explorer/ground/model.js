@@ -58,6 +58,24 @@ function mesh(bits, vertices) {
     return {start, count: vertices.length / 8 - start};
 }
 
+// Adjacent sprites cover the bright bevels on three quarters of each orange
+// pad. Repeat interior paint along those joins, keeping the walkable slab and
+// its exposed sides at their original height. G211 has no covered bevel.
+function orangePad(vertices, floor, quarter) {
+    for (let i=floor.start*8; i<(floor.start+floor.count)*8; i+=8) {
+        if (vertices[i+5]!==1) vertices.push(...vertices.slice(i,i+8));
+    }
+    // The bright bands begin at 18. Leave room for the reduced atlas filter.
+    const xs=quarter===209 ? [0,24] : [0,15,24];
+    const ys=quarter===210 ? [0,24] : [0,15,24];
+    for (let i=0;i<xs.length-1;i++) for (let j=0;j<ys.length-1;j++) {
+        for (const corner of corners) {
+            const x=xs[i+(corner&1)], y=ys[j+(corner>>1)];
+            vertex(vertices,[x,y,2],[0,0,1],[x-14*i,y-14*j,2]);
+        }
+    }
+}
+
 // Preserve alpha for classic compositing. Fold the nearest painted region
 // into transparent margins so filtering and reverse angles retain detail.
 function paint(art, palette, cars, spritePalette=palette) {
@@ -124,10 +142,13 @@ export function prepare(pack, palette) {
             const car=cars.models.get(tag);
             const field=liftField(vertices,tag);
             const glass=field || glazing(vertices,tag);
-            if (car) vertices.push(...car.vertices);
+            const pad=/^4[34]G(208|209|210)$/.test(tag);
+            if (pad) orangePad(vertices,pack.meshes[part[1]],Number(tag.slice(3)));
+            else if (car) vertices.push(...car.vertices);
             else if (!glass) detail(vertices, tag);
             const count = vertices.length / 8 - start;
             const mesh={start,count,glass,field};
+            if (pad) mesh.group=part[1];
             // Only the north-west quarter emits a field for the whole pad.
             // The cap artwork also appears by itself on open shaft floors.
             if (tag==='01G131') mesh.effect='lift';
@@ -289,15 +310,19 @@ export function scene(pack, choice) {
             cell[1]=Math.floor(section/width)%height;
             cell[2]=Math.floor(section/(width*height));
         }
-        const {texture,field}=pack.meshes[shape];
+        const {texture,field,group=shape}=pack.meshes[shape];
         if (field) cell[3] |= 4;
         if (texture) cell[3]=texture.sprite*8+kind;
         const floor = floors[cell[2]];
-        if (!floor.has(shape)) floor.set(shape, []);
-        floor.get(shape).push(...cell);
+        // Split texture variants in place. Regrouping them by mesh would
+        // renumber the floor cells used by damage and replay.
+        if (!floor.has(group)) floor.set(group, []);
+        const runs=floor.get(group);
+        if (runs.at(-1)?.shape!==shape) runs.push({shape,cells:[]});
+        runs.at(-1).cells.push(...cell);
     }
     floors.forEach((floor, z) => {
-        for (const [shape, cells] of floor) {
+        for (const runs of floor.values()) for (const {shape,cells} of runs) {
             batches.push({z, ...pack.meshes[shape], offset: instances.length * 2, copies: cells.length / 4});
             for (const value of cells) instances.push(value);
         }
