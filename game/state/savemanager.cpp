@@ -86,79 +86,58 @@ std::shared_future<void> SaveManager::loadSpecialSave(const SaveType type,
 
 bool writeArchiveWithBackup(SerializationArchive *archive, const UString &path, bool pack)
 {
-	fs::path savePath = path;
-	fs::path tempPath;
-	bool shouldCleanup = false;
+	// Finish and close the new archive on the same filesystem before touching the live save.
+	const fs::path savePath = path;
+	const auto staging =
+	    savePath.parent_path() / (uuids::to_string(uuids::random_generator()()) + ".tmp");
+	const auto pending = staging / "new.save";
+	const auto backup = staging / "previous.save";
+	std::error_code error;
+	if (!fs::create_directories(staging, error))
+	{
+		LogError("Unable to create save staging directory \"{0}\"", staging.string());
+		return false;
+	}
+
+	bool backedUp = false;
+	bool saved = false;
 	try
 	{
-		if (!fs::exists(savePath))
+		// Keep forward slashes for miniz on Windows.
+		if (archive->write(pending.generic_string(), pack))
 		{
-			return archive->write(path, pack);
-		}
-
-		// WARNING! Dragons live here! Specifically dragon named miniz who hates windows paths
-		// (or paths not starting with dot)
-		// therefore I'm doing gymnastics here to backup and still pass original path string to
-		// archive write
-		// that is really bad, because if user clicks exit, save will be renamed to some random
-		// junk
-		// however it will still function as regular save file, so maybe not that bad?
-		fs::path saveDirectory = savePath.parent_path();
-		bool haveNewName = false;
-		for (int retries = 5; retries > 0; retries--)
-		{
+			// Files can replace files directly. Directories and format changes need a backup.
+			if (fs::exists(savePath) && (!pack || fs::is_directory(savePath)))
 			{
-				tempPath = saveDirectory /
-				           (boost::uuids::to_string(uuids::random_generator()()) + ".save");
-				if (!fs::exists(tempPath))
-				{
-					haveNewName = true;
-					break;
-				}
+				fs::rename(savePath, backup);
+				backedUp = true;
 			}
-		}
-
-		if (!haveNewName)
-		{
-			LogError("Unable to create temporary file at \"{0}\"", tempPath.string());
-			return false;
-		}
-
-		fs::rename(savePath, tempPath);
-		shouldCleanup = true;
-		bool saveSuccess = archive->write(path, pack);
-		shouldCleanup = false;
-
-		if (saveSuccess)
-		{
-			fs::remove_all(tempPath);
-			return true;
-		}
-		else
-		{
-			if (fs::exists(savePath))
-			{
-				fs::remove_all(savePath);
-			}
-
-			fs::rename(tempPath, savePath);
+			fs::rename(pending, savePath);
+			saved = true;
 		}
 	}
-	catch (fs::filesystem_error &exception)
+	catch (const fs::filesystem_error &exception)
 	{
-		if (shouldCleanup)
-		{
-			if (fs::exists(savePath))
-			{
-				fs::remove_all(savePath);
-			}
-			fs::rename(tempPath, savePath);
-		}
-
 		LogError("Unable to save game: \"{0}\"", exception.what());
+		if (backedUp)
+		{
+			fs::rename(backup, savePath, error);
+			if (error)
+			{
+				LogError("Unable to restore save; previous save retained at \"{0}\"",
+				         backup.string());
+				return false;
+			}
+		}
 	}
 
-	return false;
+	fs::remove_all(staging, error);
+	if (error)
+	{
+		LogWarning("Unable to remove save staging directory \"{0}\": {1}", staging.string(),
+		           error.message());
+	}
+	return saved;
 }
 
 bool SaveManager::findFreePath(UString &path, const UString &name) const
@@ -410,7 +389,7 @@ bool SaveMetadata::serializeManifest(SerializationArchive *archive) const
 
 time_t SaveMetadata::getCreationDate() const { return creationDate; }
 
-SaveMetadata::SaveMetadata() : creationDate(0), type(), gameTicks(0) {};
+SaveMetadata::SaveMetadata() : creationDate(0), type(), gameTicks(0) {}
 SaveMetadata::~SaveMetadata() = default;
 ;
 SaveMetadata::SaveMetadata(UString name, UString file, time_t creationDate, SaveType type,

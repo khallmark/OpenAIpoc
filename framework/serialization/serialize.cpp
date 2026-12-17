@@ -9,7 +9,9 @@
 #include "library/strings_format.h"
 #include <deque>
 #include <map>
+#if __has_include(<memory_resource>)
 #include <memory_resource>
+#endif
 #include <sstream>
 
 namespace OpenApoc
@@ -126,6 +128,7 @@ class XMLSerializationArchive final : public SerializationArchive
   private:
 	up<SerializationDataProvider> dataProvider;
 	std::map<UString, xml_document> docRoots;
+#ifdef __cpp_lib_memory_resource
 	// Every node lookup makes a node, and they all live as long as the archive. Allocate them from
 	// a growing buffer that is released in one go. Nodes only hold pointers, so they are never
 	// destroyed one by one.
@@ -136,6 +139,14 @@ class XMLSerializationArchive final : public SerializationArchive
 		    nodeMemory.allocate(sizeof(XMLSerializationNode), alignof(XMLSerializationNode)))
 		    XMLSerializationNode(std::forward<Args>(args)...);
 	}
+#else
+	// Apple SDKs can expose the header even when the deployment target lacks the runtime.
+	std::deque<XMLSerializationNode> nodes;
+	template <typename... Args> XMLSerializationNode *newNode(Args &&...args)
+	{
+		return &nodes.emplace_back(std::forward<Args>(args)...);
+	}
+#endif
 	friend class SerializationArchive;
 	friend class XMLSerializationNode;
 	std::deque<UString> prefixes;
@@ -144,9 +155,11 @@ class XMLSerializationArchive final : public SerializationArchive
 	SerializationNode *newRoot(const UString &prefix, const char *name) override;
 	SerializationNode *getRoot(const UString &prefix, const char *name) override;
 	bool write(const UString &path, bool pack, bool pretty) override;
-	XMLSerializationArchive() : dataProvider(nullptr), docRoots() {};
+	XMLSerializationArchive() : dataProvider(nullptr), docRoots() {}
 	XMLSerializationArchive(up<SerializationDataProvider> dataProvider)
-	    : dataProvider(std::move(dataProvider)) {};
+	    : dataProvider(std::move(dataProvider))
+	{
+	}
 	~XMLSerializationArchive() override = default;
 };
 
@@ -171,8 +184,9 @@ up<SerializationDataProvider> getProvider(bool pack)
 
 up<SerializationArchive> SerializationArchive::readArchive(const UString &path)
 {
-	up<SerializationDataProvider> dataProvider = getProvider(!fs::is_directory(path));
-	if (!dataProvider->openArchive(path, false))
+	std::error_code error;
+	auto dataProvider = getProvider(!fs::is_directory(path, error));
+	if (error || !dataProvider->openArchive(path, false))
 	{
 		LogWarning("Failed to open archive at \"{0}\"", path);
 		return nullptr;
@@ -207,30 +221,29 @@ SerializationNode *XMLSerializationArchive::getRoot(const UString &prefix, const
 	if (it == this->docRoots.end())
 	{
 		UString content;
-		if (dataProvider->readDocument(path, content))
+		if (!dataProvider->readDocument(path, content) || content.find('\0') != UString::npos)
 		{
-			// FIXME: Make this actually read from the root and load the xinclude tags properly?
-			auto &doc = this->docRoots[path];
-			auto parse_result = doc.load_string(content.c_str());
-			if (!parse_result)
-			{
-				LogInfo("Failed to parse \"{0}\" : \"{1}\" at \"{2}\"", path,
-				        parse_result.description(), (unsigned long long)parse_result.offset);
-				return nullptr;
-			}
-			it = this->docRoots.find(path);
-			LogInfo("Parsed \"{0}\"", path);
+			return nullptr;
 		}
-	}
-	if (it == this->docRoots.end())
-	{
-		return nullptr;
+		it = this->docRoots.try_emplace(path).first;
+		// Preserve stray text outside the root so the sibling check below can reject it.
+		auto parse_result = it->second.load_buffer(content.data(), content.size(),
+		                                           parse_default | parse_fragment, encoding_utf8);
+		if (!parse_result)
+		{
+			// A failed parse can leave a partial tree. Don't reuse it on the next lookup.
+			this->docRoots.erase(it);
+			LogInfo("Failed to parse \"{0}\" : \"{1}\" at \"{2}\"", path,
+			        parse_result.description(), (unsigned long long)parse_result.offset);
+			return nullptr;
+		}
+		LogInfo("Parsed \"{0}\"", path);
 	}
 
 	auto root = it->second.child(name);
-	if (!root)
+	if (!root || root.previous_sibling() || root.next_sibling())
 	{
-		LogWarning("Failed to find root with name \"{0}\" in \"{1}\"", name, path);
+		LogWarning("Expected a single root named \"{0}\" in \"{1}\"", name, path);
 		return nullptr;
 	}
 	const UString *newPrefix = &this->prefixes.emplace_back(prefix + name + "/");
@@ -259,7 +272,7 @@ bool XMLSerializationArchive::write(const UString &path, bool pack, bool pretty)
 			indent = "";
 		}
 		root.second.save(ss, indent, flags);
-		if (!dataProvider->saveDocument(root.first, ss.str()))
+		if (!ss || !dataProvider->saveDocument(root.first, ss.str()))
 		{
 			return false;
 		}

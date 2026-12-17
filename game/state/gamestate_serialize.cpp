@@ -416,24 +416,14 @@ bool compare(const TacticalAI &a, const TacticalAI &b)
 bool GameState::saveGame(const UString &path, bool pack, bool pretty)
 {
 	auto archive = SerializationArchive::createArchive();
-	if (serialize(archive.get()))
-	{
-		archive->write(path, pack, pretty);
-		return true;
-	}
-	return false;
+	return serialize(archive.get()) && archive->write(path, pack, pretty);
 }
 
 bool GameState::saveGameDelta(const UString &path, const GameState &reference, bool pack,
                               bool pretty)
 {
 	auto archive = SerializationArchive::createArchive();
-	if (serialize(archive.get(), reference))
-	{
-		archive->write(path, pack, pretty);
-		return true;
-	}
-	return false;
+	return serialize(archive.get(), reference) && archive->write(path, pack, pretty);
 }
 
 bool GameState::loadGame(const UString &path)
@@ -480,11 +470,20 @@ bool GameState::serialize(SerializationArchive *archive, const GameState &refere
 	return true;
 }
 
-bool GameState::deserialize(SerializationArchive *archive)
+template <typename T>
+static bool deserializeRoot(SerializationArchive *archive, const char *name, const GameState &state,
+                            T &value)
 {
 	try
 	{
-		serializeIn(this, archive->getRoot("", "gamestate"), *this);
+		// serializeIn accepts missing fields for patches, but the archive root is required.
+		auto root = archive->getRoot("", name);
+		if (!root)
+		{
+			LogWarning("Missing or invalid root in \"{0}.xml\"", name);
+			return false;
+		}
+		serializeIn(&state, root, value);
 	}
 	catch (SerializationException &e)
 	{
@@ -492,6 +491,11 @@ bool GameState::deserialize(SerializationArchive *archive)
 		return false;
 	}
 	return true;
+}
+
+bool GameState::deserialize(SerializationArchive *archive)
+{
+	return deserializeRoot(archive, "gamestate", *this, *this);
 }
 
 static bool serialize(const BattleMapTileset &tileSet, SerializationArchive *archive)
@@ -509,30 +513,10 @@ static bool serialize(const BattleMapTileset &tileSet, SerializationArchive *arc
 	return true;
 }
 
-static bool deserialize(BattleMapTileset &tileSet, const GameState &state,
-                        SerializationArchive *archive)
-{
-	try
-	{
-		serializeIn(&state, archive->getRoot("", "tileset"), tileSet);
-	}
-	catch (SerializationException &e)
-	{
-		LogError("Serialization failed: \"{0}\"", e.what());
-		return false;
-	}
-	return true;
-}
-
 bool BattleMapTileset::saveTileset(const UString &path, bool pack, bool pretty)
 {
 	auto archive = SerializationArchive::createArchive();
-	if (serialize(*this, archive.get()))
-	{
-		archive->write(path, pack, pretty);
-		return true;
-	}
-	return false;
+	return serialize(*this, archive.get()) && archive->write(path, pack, pretty);
 }
 
 bool BattleMapTileset::loadTileset(GameState &state, const UString &path)
@@ -545,7 +529,7 @@ bool BattleMapTileset::loadTileset(GameState &state, const UString &path)
 		return false;
 	}
 
-	return deserialize(*this, state, archive.get());
+	return deserializeRoot(archive.get(), "tileset", state, *this);
 }
 
 static bool serialize(const BattleUnitImagePack &imagePack, SerializationArchive *archive)
@@ -563,30 +547,10 @@ static bool serialize(const BattleUnitImagePack &imagePack, SerializationArchive
 	return true;
 }
 
-static bool deserialize(BattleUnitImagePack &imagePack, const GameState &state,
-                        SerializationArchive *archive)
-{
-	try
-	{
-		serializeIn(&state, archive->getRoot("", "imagepack"), imagePack);
-	}
-	catch (SerializationException &e)
-	{
-		LogError("Serialization failed: \"{0}\"", e.what());
-		return false;
-	}
-	return true;
-}
-
 bool BattleUnitImagePack::saveImagePack(const UString &path, bool pack, bool pretty)
 {
 	auto archive = SerializationArchive::createArchive();
-	if (serialize(*this, archive.get()))
-	{
-		archive->write(path, pack, pretty);
-		return true;
-	}
-	return false;
+	return serialize(*this, archive.get()) && archive->write(path, pack, pretty);
 }
 
 bool BattleUnitImagePack::loadImagePack(GameState &state, const UString &path)
@@ -607,7 +571,7 @@ bool BattleUnitImagePack::loadImagePack(GameState &state, const UString &path)
 		return false;
 	}
 
-	return deserialize(*this, state, archive.get());
+	return deserializeRoot(archive.get(), "imagepack", state, *this);
 }
 
 static bool serialize(const BattleUnitAnimationPack &animationPack, SerializationArchive *archive)
@@ -625,30 +589,10 @@ static bool serialize(const BattleUnitAnimationPack &animationPack, Serializatio
 	return true;
 }
 
-static bool deserialize(BattleUnitAnimationPack &animationPack, const GameState &state,
-                        SerializationArchive *archive)
-{
-	try
-	{
-		serializeIn(&state, archive->getRoot("", "animationpack"), animationPack);
-	}
-	catch (SerializationException &e)
-	{
-		LogError("Serialization failed: \"{0}\"", e.what());
-		return false;
-	}
-	return true;
-}
-
 bool BattleUnitAnimationPack::saveAnimationPack(const UString &path, bool pack, bool pretty)
 {
 	auto archive = SerializationArchive::createArchive();
-	if (serialize(*this, archive.get()))
-	{
-		archive->write(path, pack, pretty);
-		return true;
-	}
-	return false;
+	return serialize(*this, archive.get()) && archive->write(path, pack, pretty);
 }
 
 bool BattleUnitAnimationPack::loadAnimationPack(GameState &state, const UString &path)
@@ -657,6 +601,7 @@ bool BattleUnitAnimationPack::loadAnimationPack(GameState &state, const UString 
 	if (!file)
 	{
 		LogError("Failed to open animation pack \"{0}\"", path);
+		return false;
 	}
 	const auto fullPath = file.systemPath();
 
@@ -667,7 +612,7 @@ bool BattleUnitAnimationPack::loadAnimationPack(GameState &state, const UString 
 		return false;
 	}
 
-	return deserialize(*this, state, archive.get());
+	return deserializeRoot(archive.get(), "animationpack", state, *this);
 }
 
 static bool serialize(const BattleMapSectorTiles &mapSector, SerializationArchive *archive)
@@ -685,30 +630,10 @@ static bool serialize(const BattleMapSectorTiles &mapSector, SerializationArchiv
 	return true;
 }
 
-static bool deserialize(BattleMapSectorTiles &mapSector, const GameState &state,
-                        SerializationArchive *archive)
-{
-	try
-	{
-		serializeIn(&state, archive->getRoot("", "mapsector"), mapSector);
-	}
-	catch (SerializationException &e)
-	{
-		LogError("Serialization failed: \"{0}\"", e.what());
-		return false;
-	}
-	return true;
-}
-
 bool BattleMapSectorTiles::saveSector(const UString &path, bool pack, bool pretty)
 {
 	auto archive = SerializationArchive::createArchive();
-	if (serialize(*this, archive.get()))
-	{
-		archive->write(path, pack, pretty);
-		return true;
-	}
-	return false;
+	return serialize(*this, archive.get()) && archive->write(path, pack, pretty);
 }
 
 bool BattleMapSectorTiles::loadSector(GameState &state, const UString &path)
@@ -722,7 +647,7 @@ bool BattleMapSectorTiles::loadSector(GameState &state, const UString &path)
 		return false;
 	}
 
-	return deserialize(*this, state, archive.get());
+	return deserializeRoot(archive.get(), "mapsector", state, *this);
 }
 
 } // namespace OpenApoc
