@@ -41,6 +41,27 @@ try {
     await checkPanel(false);
     assert.equal(page.url(), ground);
     assert.equal(await page.evaluate(() => history.length), length + 1);
+
+    // Forward reopens Characters over the current map, even if Ground changed
+    // the map or floor after the roster was dismissed.
+    await page.click('#next');
+    await page.waitForFunction(() => document.getElementById('name').textContent === 'Temple of Sirius');
+    for (const floor of ['4', '2']) {
+        await page.click(`#levels button[value="${floor}"]`);
+        const url = new URL(`#36/plan0/${floor}`, ground).href;
+        await page.goForward();
+        await checkPanel(true);
+        assert.equal(page.url(), url);
+        assert.equal(await page.$eval('pierce/#return', el => el.textContent), '‹ Temple of Sirius');
+        await page.reload();
+        await checkPanel(true);
+        await page.waitForSelector('#levels button[aria-pressed="true"]');
+        await page.goBack();
+        await checkPanel(false);
+        assert.equal(page.url(), url);
+        assert.equal(await page.$eval('#name', el => el.textContent), 'Temple of Sirius');
+        assert.equal(await page.$eval('#levels button[aria-pressed="true"]', el => el.value), floor);
+    }
     await page.goBack();
     assert.equal(page.url(), city);
 } finally {

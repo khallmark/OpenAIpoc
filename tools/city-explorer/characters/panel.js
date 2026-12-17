@@ -39,5 +39,12 @@ if (root) {
         if (!panel.open && history.state?.roster) history.back();
     };
     window.addEventListener('popstate', syncPanel);
+    // Forward can reopen an older roster entry after Ground replaced its map hash.
+    window.addEventListener('hashchange', event => {
+        const place = document.getElementById('name')?.textContent;
+        if (!history.state?.roster || !place) return;
+        history.replaceState({...history.state, roster: place}, '', event.oldURL);
+        back.textContent = `‹ ${place}`;
+    });
     syncPanel();
 }
