@@ -64,7 +64,29 @@ for (const {id, count} of sets) {
     // Cityclean Two, sector 19: both the short foot and its extension
     // have open X braces on all four sides, absent from the solid mask.
     if (id==='19SEWAGE') for (const tag of ['02F221','02F222']) {
-        const {start,count}=pack.meshes[Object.values(pack.parts).find(p=>p[3]===tag)[1]];
+        const [sprite,shape]=Object.values(pack.parts).find(p=>p[3]===tag);
+        const {start,count}=pack.meshes[shape];
+        // Project the braces into the two 13x25 openings from the DOS audit.
+        // Compare with the source sprite before shading or antialiasing.
+        const art=Buffer.from(pack.art,'base64');
+        const u=i=>24+vertices[i]-vertices[i+1];
+        const v=i=>40+(vertices[i]+vertices[i+1])/2-2*vertices[i+2];
+        for (const left of [7,28]) {
+            let overlap=0, union=0;
+            for (let y=14;y<39;y++) for (let x=left;x<left+13;x++) {
+                const ink=art[sprite*49*65+y*49+x];
+                const bright=ink && palette.slice(3*ink,3*ink+3).reduce((a,b)=>a+b)>3*145;
+                const edge=(a,b)=>(u(a)-x-.5)*(v(b)-y-.5)-(v(a)-y-.5)*(u(b)-x-.5);
+                let hit=false;
+                for (let i=start*8;i<(start+count)*8&&!hit;i+=24) {
+                    const sides=[edge(i,i+8),edge(i+8,i+16),edge(i+16,i)];
+                    hit=Math.min(...sides)>=0 || Math.max(...sides)<=0;
+                }
+                if (hit && bright) overlap++;
+                if (hit || bright) union++;
+            }
+            assert(overlap/union>.55,`${tag}: brace at ${left} overlaps ${overlap}/${union}`);
+        }
         for (const axis of [0,1]) for (const side of [0,24]) {
             const slopes=new Set();
             for (let i=start*8;i<(start+count)*8;i+=48) {

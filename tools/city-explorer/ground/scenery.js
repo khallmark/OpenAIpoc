@@ -587,11 +587,12 @@ function openTruss(out,bottom) {
     const straight=p=>p, across=([x,y,z])=>[y,x,z];
     for (const x of [0,21]) for (const y of [0,21])
         block(out,straight,x,y,bottom,x+3,y+3,20);
-    // Over the 18-unit gap the sprite diagonals climb 18 and 36 pixels.
-    // Removing the floor's 9-pixel skew gives a rise of 13.5 mask units.
-    for (const orient of [straight,across]) for (const [y,z] of [[1.5,2.25],[23,3.25]]) {
-        link(out,orient,233,.4,[3,y,z],[21,y,z+13.5]);
-        link(out,orient,233,.4,[3,y,z+13.5],[21,y,z]);
+    // The near and far Xs cross at different heights in the sprite. Fit
+    // each pair between the posts, keeping the foot above the floor.
+    for (const [orient,y,low,high] of [[straight,1.625,2.375,15.75],[straight,23.625,3.25,16.875],
+                                       [across,1.25,2.375,15.375],[across,23.625,2.875,16.25]]) {
+        link(out,orient,233,.3,[3,y,low],[21,y,high]);
+        link(out,orient,233,.3,[3,y,high],[21,y,low]);
     }
 }
 
