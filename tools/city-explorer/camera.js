@@ -21,18 +21,19 @@ function plane(u,v,z=Z){
  return [X+b*u/s+a*d,Y-a*u/s+b*d];
 }
 let sunHour=21,lightingPass=0,raining=true,flightZoom,inMotion=false;
-function draw(moving=false){
+function draw(moving=false,scale=1){
  inMotion=moving;
  queued=false;
  if(fit)s=fitScale();
  if(battleOn)stageCity();
  bakeSun(sunHour,lastBake);
- const budget=window.touchGPU?(moving?360000:1600000):(moving?720000:3600000);
- const w=innerWidth,h=innerHeight,k=Math.min(moving?1:devicePixelRatio,Math.sqrt(budget/(w*h)));
- const fast=flying&&moving,density=fast?k*quality:k;
+ const animated=moving&&(flying||playing);
+ const budget=window.touchGPU?(animated?360000:1600000):(animated?720000:3600000);
+ const w=innerWidth,h=innerHeight,k=Math.min(animated?1:devicePixelRatio,Math.sqrt(budget/(w*h)));
+ const density=k*(flying&&moving?quality:scale);
  const width=Math.round(w*density),height=Math.round(h*density);
  if(!picture.hidden)drawSprites(width,height);
- if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,moving);
+ if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,animated||scale<1);
  if(flying)return;
  ctx.putImageData(mini,0,0);ctx.beginPath();
  for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
@@ -112,12 +113,37 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(activeProgram!==program){activeProgram=program;gl.useProgram(program)}
  if(reflective){flightZoom=focal;reflectScene(moving);repaintWeather()}
 }
+let cameraScale=1,nextDraw=0,samples=0,sampleTime=0,fastWindows=0;
+function cameraFrame(now){
+ if(!queued)return;
+ if(!inMotion){cameraScale=1;nextDraw=now;samples=sampleTime=fastWindows=0}
+ const interval=1000/60;
+ if(now<nextDraw-1){requestAnimationFrame(cameraFrame);return}
+ nextDraw=(now-nextDraw>=interval?now:nextDraw)+interval;
+ const scale=cameraScale;
+ draw(true,scale);
+ // Measure the next display frame, not the time between pointer events.
+ requestAnimationFrame(end=>{
+  if(!inMotion||flying||playing)return;
+  // Start the idle timer after rendering so a slow frame can't reset its own sample.
+  if(!queued)settle=setTimeout(()=>{if(scale<1)draw();else inMotion=false},150);
+  if(document.hidden)return;
+  sampleTime+=Math.min(100,end-now);
+  if(++samples<6)return;
+  // Six frames at 30 Hz take 200 ms. Allow for timestamp rounding and
+  // require headroom before increasing the size of the reflection buffers.
+  if(sampleTime>201)cameraScale=Math.max(.5,cameraScale-.25);
+  fastWindows=sampleTime<125&&cameraScale<1?fastWindows+1:0;
+  if(fastWindows===3){cameraScale+=.25;fastWindows=0}
+  samples=sampleTime=0;
+ });
+}
 function update(){
  if(flying)return;
  X=clamp(X,0,3200);Y=clamp(Y,0,3200);tilt=clamp(tilt,9*rad,Math.PI/2);
  // A late motion frame must not replace a full-resolution comparison or settled view.
- if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw(true)})}
- clearTimeout(settle);settle=setTimeout(()=>draw(),150);
+ clearTimeout(settle);
+ if(!queued){queued=true;requestAnimationFrame(cameraFrame)}
 }
 function jump(place){
  fit=place==='all';angle=30*rad;tilt=31*rad;
