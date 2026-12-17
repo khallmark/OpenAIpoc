@@ -118,17 +118,33 @@ const std::map<OpenApoc::UString, int> InitialGameStateExtractor::reinforcementT
 	{ "48gate"  ,{ 5  } },
 };
 
+// TACP.EXE 0x2D1A4C (TACP4.EXE 0x2CF84C), ten rows of 22 dwords, -1 terminated.
 const std::map<OpenApoc::UString, std::set<int>> InitialGameStateExtractor::missionObjectives = {
 	{ "39incub"	,{ 139,140,141,142,143,144,145,146} },
 	{ "40spawn"	,{ } },
 	{ "41food"	,{ 140 } },
-	{ "42megapd",{ 204,205,206,207,208,209,210,211,212,213,214,215,216,217,218,219,220,221,222,223,224,225,226,227,228,229, 230} },
+	{ "42megapd",{ 213,214,215,216,223,224,225,226} },
 	{ "43sleep" ,{ 180,181,183} },
-	{ "44organ" ,{ 137,138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158} },
+	{ "44organ" ,{ 138,139,140,141,142,143,144,145,146,147,148,149,150,151,152,153,154,155,156,157,158} },
 	{ "45farm" , { 180,181,182 } },
 	{ "46contrl",{ 155,156,157,158} },
-	{ "47maint" ,{ 142,143,144,145} },
-	{ "48gate"  ,{ 71,73,74,75,76,77,78,79,80,81,82,83,84,85} },
+	{ "47maint" ,{ 142,143,144} },
+	{ "48gate"  ,{ 76,77,78,138} },
+};
+
+// TACP 0x2E0C09-0x2E1C98: ten destroy-objective briefings, packed pool, one per alien map in
+// this order (verified byte-identical on TACP4 at the -0x2200 slide).
+const std::map<OpenApoc::UString, int> InitialGameStateExtractor::alienBuildingBriefingIndex = {
+	{ "39incub" , 0 },
+	{ "40spawn" , 1 },
+	{ "41food"  , 2 },
+	{ "42megapd", 3 },
+	{ "43sleep" , 4 },
+	{ "44organ" , 5 },
+	{ "45farm"  , 6 },
+	{ "46contrl", 7 },
+	{ "47maint" , 8 },
+	{ "48gate"  , 9 },
 };
 
 const std::map<OpenApoc::UString, std::vector<int>> InitialGameStateExtractor::tubes = {
@@ -304,20 +320,12 @@ const std::map<OpenApoc::UString, OpenApoc::UString> InitialGameStateExtractor::
 	{ "civ",		"civ/anim" },
 };
 
-const std::vector<int> InitialGameStateExtractor::buildingFunctionDetectionWeights = {
-//	0	 1	  2	   3    4    5    6    7    8    9
-	100, 155, 135, 110, 115, 80,  120, 130, 120, 90,  
-	80,  80,  130, 100, 130, 130, 100, 70,  70,  70,  
-	70,  90,  110, 90,  90,  90,  90,  90,  95,  100, 
-	90,  100, 75,  85,  100, 100, 0,   0,   100, 100, 
-	100, 100, 100, 100, 100, 100, 100, 100, 100
-};
-
 // clang-format on
 
 void InitialGameStateExtractor::extractCommon(GameState &state) const
 {
 	this->extractResearch(state);
+	this->extractManufacturing(state);
 	this->extractOrganisations(state);
 	this->extractVehicleEquipment(state);
 	this->extractAgentBodyTypes(state);
@@ -329,6 +337,11 @@ void InitialGameStateExtractor::extractCommon(GameState &state) const
 	this->extractDoodads(state);
 	this->extractBuildingFunctions(state);
 	this->extractEconomy(state);
+	this->extractUfoGrowth(state);
+	this->extractUfoIncursions(state);
+	this->extractUfoMissionPreference(state);
+	this->extractVehicleParkSpawnTable(state);
+	this->extractFireHazardPowerTable(state);
 
 	// The alien map doesn't change
 	UString alienMapId = City::getPrefix() + "ALIEN";
@@ -344,6 +357,15 @@ void InitialGameStateExtractor::extractCommon(GameState &state) const
 	this->extractBattlescapeMap(state, battleMapPaths);
 	this->extractSharedBattleResources(state);
 	this->extractSharedCityResources(state);
+}
+
+void InitialGameStateExtractor::reapplyExeListTables(GameState &state) const
+{
+	this->extractUfoGrowth(state);
+	this->extractUfoIncursions(state);
+	this->extractUfoMissionPreference(state);
+	this->extractVehicleParkSpawnTable(state);
+	this->extractFireHazardPowerTable(state);
 }
 
 void InitialGameStateExtractor::extract(GameState &state, Difficulty difficulty) const

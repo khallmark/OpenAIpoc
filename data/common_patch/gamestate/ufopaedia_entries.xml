@@ -2190,7 +2190,7 @@
       <dependency>
         <type>Any</type>
         <topics>
-          <entry>RESEARCH_ALIEN_BUILDING_2</entry>
+          <entry>RESEARCH_ALIEN_BUILDING_6</entry>
         </topics>
       </dependency>
     </value>
@@ -2205,7 +2205,7 @@
       <dependency>
         <type>Any</type>
         <topics>
-          <entry>RESEARCH_ALIEN_BUILDING_5</entry>
+          <entry>RESEARCH_ALIEN_BUILDING_7</entry>
         </topics>
       </dependency>
     </value>
@@ -2250,7 +2250,7 @@
       <dependency>
         <type>Any</type>
         <topics>
-          <entry>RESEARCH_ALIEN_BUILDING_1</entry>
+          <entry>RESEARCH_ALIEN_BUILDING_2</entry>
         </topics>
       </dependency>
     </value>
@@ -2265,7 +2265,7 @@
       <dependency>
         <type>Any</type>
         <topics>
-          <entry>RESEARCH_ALIEN_BUILDING_4</entry>
+          <entry>RESEARCH_ALIEN_BUILDING_0</entry>
         </topics>
       </dependency>
     </value>
@@ -2280,7 +2280,7 @@
       <dependency>
         <type>Any</type>
         <topics>
-          <entry>RESEARCH_ALIEN_BUILDING_3</entry>
+          <entry>RESEARCH_ALIEN_BUILDING_8</entry>
         </topics>
       </dependency>
     </value>
@@ -2295,7 +2295,7 @@
       <dependency>
         <type>Any</type>
         <topics>
-          <entry>RESEARCH_ALIEN_BUILDING_8</entry>
+          <entry>RESEARCH_ALIEN_BUILDING_3</entry>
         </topics>
       </dependency>
     </value>
@@ -2325,7 +2325,7 @@
       <dependency>
         <type>Any</type>
         <topics>
-          <entry>RESEARCH_ALIEN_BUILDING_7</entry>
+          <entry>RESEARCH_ALIEN_BUILDING_5</entry>
         </topics>
       </dependency>
     </value>
@@ -2340,7 +2340,7 @@
       <dependency>
         <type>Any</type>
         <topics>
-          <entry>RESEARCH_ALIEN_BUILDING_0</entry>
+          <entry>RESEARCH_ALIEN_BUILDING_4</entry>
         </topics>
       </dependency>
     </value>
@@ -2355,7 +2355,7 @@
       <dependency>
         <type>Any</type>
         <topics>
-          <entry>RESEARCH_ALIEN_BUILDING_6</entry>
+          <entry>RESEARCH_ALIEN_BUILDING_1</entry>
         </topics>
       </dependency>
     </value>

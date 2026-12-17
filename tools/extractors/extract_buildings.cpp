@@ -37,9 +37,9 @@ void InitialGameStateExtractor::extractBuildingFunctions(GameState &state) const
 		{
 			f->infiltrationSpeed = data.infiltration_speed_building->get(i).speed;
 		}
-		if (i < buildingFunctionDetectionWeights.size())
+		if (data.building_detection_weight && i < data.building_detection_weight->count())
 		{
-			f->detectionWeight = buildingFunctionDetectionWeights[i];
+			f->detectionWeight = static_cast<int>(data.building_detection_weight->get(i));
 		}
 		auto id = format("{0}{1}", BuildingFunction::getPrefix(), canon_string(f->name));
 		auto ped = format("{0}{1}", UfopaediaEntry::getPrefix(), canon_string(f->name));
@@ -73,21 +73,26 @@ void InitialGameStateExtractor::extractBuildings(GameState &state, UString bldFi
 		auto b = mksp<Building>();
 		if (alienBuilding)
 		{
+			// UFO2P.EXE 0x116D1C / UFO2P4.EXE 0x117884: research row 88 + function.
+			// The win handlers at 0x116BDC / 0x117744 unlock the next function below.
+			static constexpr unsigned nextFunction[] = {7, 5, 6, 9, 2, 3, 8, 1, 0};
+			if (entry.function_idx > 9)
+			{
+				LogError("Invalid alien building function {0}", entry.function_idx);
+				continue;
+			}
 			b->name = data.alien_building_names->get(entry.function_idx);
 			b->function = {&state,
 			               format("{0}{1}", BuildingFunction::getPrefix(), canon_string(b->name))};
 			LogInfo("Alien bld {0} {1} func {2} {3}", entry.name_idx, b->name, entry.function_idx,
 			        b->function.id);
 
-			b->accessTopic = {&state, format("RESEARCH_ALIEN_BUILDING_{0}", i)};
-			if (i < 9)
+			b->accessTopic = {&state, format("RESEARCH_ALIEN_BUILDING_{0}", entry.function_idx)};
+			b->victory = entry.function_idx == 9;
+			if (!b->victory)
 			{
-				b->researchUnlock.emplace_back(&state,
-				                               format("RESEARCH_UNLOCK_ALIEN_BUILDING_{0}", i + 1));
-			}
-			else
-			{
-				b->victory = true;
+				b->researchUnlock.emplace_back(&state, format("RESEARCH_UNLOCK_ALIEN_BUILDING_{0}",
+				                                              nextFunction[entry.function_idx]));
 			}
 
 			// Load crew

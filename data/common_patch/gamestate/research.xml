@@ -108,6 +108,13 @@
       </value>
     </entry>
 	<entry>
+      <key>RESEARCH_UNLOCK_ALIEN_BUILDING_0</key>
+      <value>
+		<man_hours>1</man_hours>
+        <hidden>true</hidden>
+      </value>
+    </entry>
+	<entry>
       <key>RESEARCH_UNLOCK_ALIEN_BUILDING_1</key>
       <value>
 		<man_hours>1</man_hours>
@@ -123,13 +130,6 @@
     </entry>
 	<entry>
       <key>RESEARCH_UNLOCK_ALIEN_BUILDING_3</key>
-      <value>
-		<man_hours>1</man_hours>
-        <hidden>true</hidden>
-      </value>
-    </entry>
-	<entry>
-      <key>RESEARCH_UNLOCK_ALIEN_BUILDING_4</key>
       <value>
 		<man_hours>1</man_hours>
         <hidden>true</hidden>
@@ -264,19 +264,8 @@
         <order>30110</order>
 		<picture>PCK:xcom3/ufodata/base.pck:xcom3/ufodata/base.tab:40:xcom3/ufodata/base.pcx</picture>
         <ufopaedia_entry>PAEDIAENTRY_ADVANCED_QUANTUM_PHYSICS_LAB</ufopaedia_entry>
-        <dependencies>
-          <research>
-            <entry>
-              <type>Any</type>
-              <topics>
-                <entry>RESEARCH_ALIEN_CONTROL_SYSTEM</entry>
-                <entry>RESEARCH_ALIEN_ENERGY_SOURCE</entry>
-                <entry>RESEARCH_ALIEN_PROPULSION_SYSTEM</entry>
-              </topics>
-            </entry>
-          </research>
-          <items/>
-        </dependencies>
+        <!-- EXE research_data record 45: unknown2==1 → Any of Propulsion/Control/Energy
+             (FUN_000aa7a8). Extractor emits Any. Do not overlay All. -->
       </value>
     </entry>
     <entry>
@@ -431,6 +420,8 @@
       <value>
         <order>60100</order>
         <ufopaedia_entry>PAEDIAENTRY_LIGHT_DISRUPTOR_BEAM</ufopaedia_entry>
+        <!-- EXE record 62 unknown1==1: Any of Light/Medium/Heavy. Extractor emits Any.
+             Do not op=delete the item map. -->
 		<dependencies>
 		<items>
 		<vehicleItemsRequired>
@@ -1168,6 +1159,7 @@
       <key>RESEARCH_OVERSPAWN_AUTOPSY</key>
       <value>
         <order>10370</order>
+        <score>450</score>
         <ufopaedia_entry>PAEDIAENTRY_OVERSPAWN_AUTOPSY</ufopaedia_entry>
 		<dependencies>
 		<items>
@@ -1185,6 +1177,7 @@
       <key>RESEARCH_OVERSPAWN_AUTOPSY_1</key>
       <value>
         <order>10380</order>
+        <score>450</score>
         <ufopaedia_entry>PAEDIAENTRY_OVERSPAWN_AUTOPSY_1</ufopaedia_entry>
         <dependencies>
 		<items>
@@ -1212,8 +1205,9 @@
       <value>
         <order>20110</order>
         <ufopaedia_entry>PAEDIAENTRY_THE_ALIEN_LIFE_CYCLE</ufopaedia_entry>
+        <!-- Extract leftover; applyAa7a8HardcodedGates restores EXE All of 12..17 plus topic 36. -->
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1235,8 +1229,9 @@
       <value>
         <order>20120</order>
         <ufopaedia_entry>PAEDIAENTRY_THE_REAL_ALIEN_THREAT</ufopaedia_entry>
+        <!-- Extract leftover; applyAa7a8HardcodedGates restores EXE All of 8..31. -->
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1309,8 +1304,9 @@
         <order>40100</order>
 		<picture>PCK:xcom3/ufodata/base.pck:xcom3/ufodata/base.tab:38:xcom3/ufodata/base.pcx</picture>
         <ufopaedia_entry>PAEDIAENTRY_ADVANCED_BIOCHEMISTRY_LAB</ufopaedia_entry>
+        <!-- Extract leftover; applyAa7a8HardcodedGates restores EXE Any of 7..33. -->
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>Any</type>
               <topics>
@@ -1412,94 +1408,76 @@
     </entry>
     <!-- Bio-Chemistry Vehicle Equipment Topics End -->
     <!-- Bio-Chemistry Alien Building Topics Begin -->
-    <entry op="delete">
-      <key>RESEARCH_ALIEN_BUILDING</key>
-    </entry>
+    <!-- Suffix = function; order = raid sequence. Hours and scores come from rows 88–97. -->
     <entry>
       <key>RESEARCH_ALIEN_BUILDING_0</key>
       <value>
-        <name>Alien building</name>
-        <order>70100</order>
-        <description>This research could reveal a weakness in the Alien defenses.</description>
-        <man_hours>38000</man_hours>
-        <dependencies>
-          <research>
-            <entry>
-              <type>All</type>
-            </entry>
-            <entry>
-              <type>All</type>
-              <topics>
-                <entry>RESEARCH_THE_ALIEN_DIMENSION</entry>
-              </topics>
-            </entry>
-          </research>
-        </dependencies>
-        <ufopaedia_entry>PAEDIAENTRY_SLEEPING_CHAMBER</ufopaedia_entry>
-        <score>380</score>
+        <order>70150</order>
+        <ufopaedia_entry>PAEDIAENTRY_INCUBATOR_CHAMBER</ufopaedia_entry>
+		<dependencies><research><entry><type>All</type><topics><entry>RESEARCH_UNLOCK_ALIEN_BUILDING_0</entry></topics></entry></research></dependencies>
       </value>
     </entry>
     <entry>
       <key>RESEARCH_ALIEN_BUILDING_1</key>
       <value>
-        <order>70120</order>
-        <ufopaedia_entry>PAEDIAENTRY_FOOD_CHAMBER</ufopaedia_entry>
+        <order>70170</order>
+        <ufopaedia_entry>PAEDIAENTRY_SPAWNING_CHAMBER</ufopaedia_entry>
 		<dependencies><research><entry><type>All</type><topics><entry>RESEARCH_UNLOCK_ALIEN_BUILDING_1</entry></topics></entry></research></dependencies>
       </value>
     </entry>
     <entry>
       <key>RESEARCH_ALIEN_BUILDING_2</key>
       <value>
-        <order>70130</order>
-        <ufopaedia_entry>PAEDIAENTRY_ALIEN_FARM</ufopaedia_entry>
+        <order>70120</order>
+        <ufopaedia_entry>PAEDIAENTRY_FOOD_CHAMBER</ufopaedia_entry>
 		<dependencies><research><entry><type>All</type><topics><entry>RESEARCH_UNLOCK_ALIEN_BUILDING_2</entry></topics></entry></research></dependencies>
       </value>
     </entry>
     <entry>
       <key>RESEARCH_ALIEN_BUILDING_3</key>
       <value>
-        <order>70140</order>
-        <ufopaedia_entry>PAEDIAENTRY_MAINTENANCE_FACTORY</ufopaedia_entry>
+        <order>70190</order>
+        <ufopaedia_entry>PAEDIAENTRY_MEGAPOD_CHAMBER</ufopaedia_entry>
 		<dependencies><research><entry><type>All</type><topics><entry>RESEARCH_UNLOCK_ALIEN_BUILDING_3</entry></topics></entry></research></dependencies>
       </value>
     </entry>
     <entry>
       <key>RESEARCH_ALIEN_BUILDING_4</key>
       <value>
-        <order>70150</order>
-        <ufopaedia_entry>PAEDIAENTRY_INCUBATOR_CHAMBER</ufopaedia_entry>
-		<dependencies><research><entry><type>All</type><topics><entry>RESEARCH_UNLOCK_ALIEN_BUILDING_4</entry></topics></entry></research></dependencies>
+        <!-- Row 92 requires only The Alien Dimension, already extracted from prereqTech. -->
+        <order>70110</order>
+        <ufopaedia_entry>PAEDIAENTRY_SLEEPING_CHAMBER</ufopaedia_entry>
       </value>
     </entry>
     <entry>
       <key>RESEARCH_ALIEN_BUILDING_5</key>
       <value>
-        <order>70160</order>
-        <ufopaedia_entry>PAEDIAENTRY_CONTROL_CHAMBER</ufopaedia_entry>
+        <order>70180</order>
+        <ufopaedia_entry>PAEDIAENTRY_ORGANIC_FACTORY</ufopaedia_entry>
 		<dependencies><research><entry><type>All</type><topics><entry>RESEARCH_UNLOCK_ALIEN_BUILDING_5</entry></topics></entry></research></dependencies>
       </value>
     </entry>
     <entry>
       <key>RESEARCH_ALIEN_BUILDING_6</key>
       <value>
-        <order>70170</order>
-        <ufopaedia_entry>PAEDIAENTRY_SPAWNING_CHAMBER</ufopaedia_entry>
+        <order>70130</order>
+        <ufopaedia_entry>PAEDIAENTRY_ALIEN_FARM</ufopaedia_entry>
 		<dependencies><research><entry><type>All</type><topics><entry>RESEARCH_UNLOCK_ALIEN_BUILDING_6</entry></topics></entry></research></dependencies>
       </value>
     </entry>
     <entry>
       <key>RESEARCH_ALIEN_BUILDING_7</key>
       <value>
-        <order>70180</order>
-        <ufopaedia_entry>PAEDIAENTRY_ORGANIC_FACTORY</ufopaedia_entry>
+        <order>70160</order>
+        <ufopaedia_entry>PAEDIAENTRY_CONTROL_CHAMBER</ufopaedia_entry>
 		<dependencies><research><entry><type>All</type><topics><entry>RESEARCH_UNLOCK_ALIEN_BUILDING_7</entry></topics></entry></research></dependencies>
       </value>
     </entry>
     <entry>
       <key>RESEARCH_ALIEN_BUILDING_8</key>
       <value>
-        <order>70190</order>
-        <ufopaedia_entry>PAEDIAENTRY_MEGAPOD_CHAMBER</ufopaedia_entry>
+        <order>70140</order>
+        <ufopaedia_entry>PAEDIAENTRY_MAINTENANCE_FACTORY</ufopaedia_entry>
 		<dependencies><research><entry><type>All</type><topics><entry>RESEARCH_UNLOCK_ALIEN_BUILDING_8</entry></topics></entry></research></dependencies>
       </value>
     </entry>
@@ -1528,7 +1506,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1555,7 +1533,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1582,7 +1560,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1609,7 +1587,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1635,7 +1613,7 @@
         <type>Engineering</type>
         <required_lab_size>Large</required_lab_size>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1664,7 +1642,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1691,7 +1669,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1718,7 +1696,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1744,7 +1722,7 @@
         <type>Engineering</type>
         <required_lab_size>Large</required_lab_size>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1770,7 +1748,7 @@
         <type>Engineering</type>
         <required_lab_size>Large</required_lab_size>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1797,7 +1775,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1824,7 +1802,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1851,7 +1829,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1878,7 +1856,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1907,7 +1885,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1932,7 +1910,7 @@
         <type>Engineering</type>
         <required_lab_size>Small</required_lab_size>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1959,7 +1937,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -1986,7 +1964,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2013,7 +1991,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2040,7 +2018,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2067,7 +2045,7 @@
         <required_lab_size>Large</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2096,7 +2074,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2123,7 +2101,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2150,7 +2128,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2177,7 +2155,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2204,7 +2182,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2231,7 +2209,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2258,7 +2236,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2285,7 +2263,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2312,7 +2290,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2339,7 +2317,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2366,7 +2344,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2393,7 +2371,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2420,7 +2398,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2447,7 +2425,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2474,7 +2452,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2501,7 +2479,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2518,6 +2496,23 @@
     </entry>
     <!-- Manufacture Topics - Agent Equipment & Ammo End -->
     <!-- Manufacture Topics - Agent Armor Begin -->
+    <!-- canon_string used to fold "Disruptor Armor (legs)" to __LEGS_.
+         Delete leftover extract keys so only the parenthesis IDs remain. -->
+    <entry op="delete">
+      <key>MANUFACTURE_DISRUPTOR_ARMOR__LEGS_</key>
+    </entry>
+    <entry op="delete">
+      <key>MANUFACTURE_DISRUPTOR_ARMOR__TORSO_</key>
+    </entry>
+    <entry op="delete">
+      <key>MANUFACTURE_DISRUPTOR_ARMOR__RIGHT_ARM_</key>
+    </entry>
+    <entry op="delete">
+      <key>MANUFACTURE_DISRUPTOR_ARMOR__LEFT_ARM_</key>
+    </entry>
+    <entry op="delete">
+      <key>MANUFACTURE_DISRUPTOR_ARMOR__HEAD_</key>
+    </entry>
     <entry>
       <key>MANUFACTURE_DISRUPTOR_ARMOR_(LEGS)</key>
       <value>
@@ -2530,7 +2525,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2557,7 +2552,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2584,7 +2579,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2611,7 +2606,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
@@ -2638,7 +2633,7 @@
         <required_lab_size>Small</required_lab_size>
         <current_lab/>
         <dependencies>
-          <research>
+          <research op="delete">
             <entry>
               <type>All</type>
               <topics>
