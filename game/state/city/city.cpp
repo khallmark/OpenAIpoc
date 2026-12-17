@@ -2,16 +2,21 @@
 #include "framework/configfile.h"
 #include "framework/framework.h"
 #include "framework/sound.h"
+#include "game/state/city/agentmission.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
 #include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
+#include "game/state/city/vehiclemission.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/city/citycommonimagelist.h"
 #include "game/state/rules/city/scenerytiletype.h"
+#include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/rules/doodadtype.h"
+#include "game/state/shared/agent.h"
 #include "game/state/shared/doodad.h"
+#include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/collision.h"
 #include "game/state/tilemap/tilemap.h"
@@ -74,12 +79,19 @@ void City::initCity(GameState &state)
 	}
 	this->map.reset(new TileMap(this->size, VELOCITY_SCALE_CITY,
 	                            {VOXEL_X_CITY, VOXEL_Y_CITY, VOXEL_Z_CITY}, layerMap));
+	activeScenery.clear();
 	for (auto &s : this->scenery)
 	{
 		s->city = {&state, id};
+		s->inActiveList = false;
 		if (!s->destroyed)
 		{
 			this->map->addObjectToMap(s);
+		}
+		// A save can be taken mid-collapse.
+		if (s->ticksUntilCollapse > 0 || s->falling)
+		{
+			s->activate();
 		}
 		if (!s->building)
 		{
@@ -127,7 +139,18 @@ void City::initCity(GameState &state)
 		LogInfo("Car: {0}", b->carEntranceLocation);
 		if (b->crewQuarters == Vec3<int>{-1, -1, -1})
 		{
-			LogWarning("Building {0} has no car exit?", b.id);
+			// Both carEntranceLocation and crewQuarters are derived from a Terminal road tile
+			// touching the building. The alien dimension has no road network at all, so every
+			// alien building legitimately lacks one; only flag it for the human city, where a
+			// missing car exit really would mean bad road/building data.
+			if (this->id == "CITYMAP_HUMAN")
+			{
+				LogWarning("Building {0} has no car exit?", b.id);
+			}
+			else
+			{
+				LogInfo("Building {0} has no car exit (no road network in {1})", b.id, this->id);
+			}
 			b->crewQuarters = {(b->bounds.p0.x + b->bounds.p1.x) / 2,
 			                   (b->bounds.p0.y + b->bounds.p1.y) / 2, 2};
 		}
@@ -178,6 +201,7 @@ void City::notifyRoadChange(const Vec3<int> &position, bool intact)
 	{
 		roadSegments.at(segId).notifyRoadChange(position, intact);
 	}
+	clearRouteCache();
 }
 
 void City::handleProjectileHit(GameState &state, sp<Projectile> projectile, bool displayDoodad,
@@ -282,9 +306,21 @@ void City::update(GameState &state, unsigned int ticks)
 		std::get<0>(p)->die(state, std::get<1>(p), std::get<2>(p));
 	}
 
-	for (auto &s : this->scenery)
+	// Only collapsing or falling scenery changes on its own. Walking all of a city's scenery
+	// every tick to find them was a seventh of the simulation's time.
+	auto active = std::move(activeScenery);
+	activeScenery.clear();
+	for (auto &s : active)
+	{
+		s->inActiveList = false;
+	}
+	for (auto &s : active)
 	{
 		s->update(state, ticks);
+		if (s->tileObject && (s->ticksUntilCollapse > 0 || s->falling))
+		{
+			s->activate();
+		}
 	}
 	for (auto it = this->doodads.begin(); it != this->doodads.end();)
 	{
@@ -349,6 +385,26 @@ bool City::canPlacePortal(Vec3<float> position)
 	return true;
 }
 
+int City::getNearestPortalIndex(Vec3<float> position) const
+{
+	if (portals.empty())
+	{
+		return -1;
+	}
+	int best = 0;
+	float bestDist = std::numeric_limits<float>::max();
+	for (size_t i = 0; i < portals.size(); i++)
+	{
+		const float d = glm::length(portals[i]->getPosition() - position);
+		if (d < bestDist)
+		{
+			bestDist = d;
+			best = static_cast<int>(i);
+		}
+	}
+	return best;
+}
+
 void City::generatePortals(GameState &state)
 {
 	const static auto zWeight = {1, 1, 3, 4, 6};
@@ -371,9 +427,6 @@ void City::generatePortals(GameState &state)
 		}
 		else
 		{
-			// FIXME: Implement portals in alien city staying where they are
-			// and starting where they should (Need to be linked to portals in human city)
-
 			static const int iterLimit = 1000;
 			for (auto &p : portals)
 			{
@@ -381,25 +434,84 @@ void City::generatePortals(GameState &state)
 			}
 			this->portals.clear();
 
-			std::normal_distribution<double> xyPos(70.0, portalDev);
-			std::discrete_distribution<int> zPos(zWeight.begin(), zWeight.end());
-
-			for (int p = 0; p < 3; p++)
+			std::vector<Vec3<float>> linkedPositions;
+			if (this->id != "CITYMAP_HUMAN")
 			{
-				for (int i = 0; i < iterLimit; i++)
+				auto humanIt = state.cities.find("CITYMAP_HUMAN");
+				if (humanIt != state.cities.end())
 				{
-					Vec3<float> pos(std::clamp(static_cast<int>(xyPos(state.rng)), 20, 120),
-					                std::clamp(static_cast<int>(xyPos(state.rng)), 20, 120),
-					                zPos(state.rng) + 4);
-					if (canPlacePortal(pos))
+					for (auto &humanPortal : humanIt->second->portals)
 					{
-						auto doodad =
-						    mksp<Doodad>(pos + Vec3<float>{0.5f, 0.5f, 0.5f},
-						                 StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-						doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-						map->addObjectToMap(doodad);
-						this->portals.push_back(doodad);
-						break;
+						linkedPositions.push_back(humanPortal->position -
+						                          Vec3<float>{0.5f, 0.5f, 0.5f});
+					}
+					if (linkedPositions.empty())
+					{
+						for (auto &p : humanIt->second->initial_portals)
+						{
+							linkedPositions.push_back((Vec3<float>)p);
+						}
+					}
+				}
+			}
+
+			if (!linkedPositions.empty())
+			{
+				for (auto &pos : linkedPositions)
+				{
+					Vec3<float> place = pos;
+					if (!canPlacePortal(place))
+					{
+						bool found = false;
+						for (int i = 0; i < iterLimit; i++)
+						{
+							Vec3<float> tryPos =
+							    pos + Vec3<float>{static_cast<float>(i % 7 - 3),
+							                      static_cast<float>(i / 7 % 7 - 3), 0};
+							if (canPlacePortal(tryPos))
+							{
+								place = tryPos;
+								found = true;
+								break;
+							}
+						}
+						if (!found)
+						{
+							continue;
+						}
+					}
+					auto doodad =
+					    mksp<Doodad>(place + Vec3<float>{0.5f, 0.5f, 0.5f},
+					                 StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
+					doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
+					map->addObjectToMap(doodad);
+					this->portals.push_back(doodad);
+					initial_portals.push_back(Vec3<int>{place});
+				}
+			}
+
+			if (portals.empty())
+			{
+				std::normal_distribution<double> xyPos(70.0, portalDev);
+				std::discrete_distribution<int> zPos(zWeight.begin(), zWeight.end());
+
+				for (int p = 0; p < 3; p++)
+				{
+					for (int i = 0; i < iterLimit; i++)
+					{
+						Vec3<float> pos(std::clamp(static_cast<int>(xyPos(state.rng)), 20, 120),
+						                std::clamp(static_cast<int>(xyPos(state.rng)), 20, 120),
+						                zPos(state.rng) + 4);
+						if (canPlacePortal(pos))
+						{
+							auto doodad = mksp<Doodad>(
+							    pos + Vec3<float>{0.5f, 0.5f, 0.5f},
+							    StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
+							doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
+							map->addObjectToMap(doodad);
+							this->portals.push_back(doodad);
+							break;
+						}
 					}
 				}
 			}
@@ -467,11 +579,263 @@ void City::generatePortals(GameState &state)
 	}
 }
 
+const std::vector<UString> &City::ambientTrafficTypes()
+{
+	static const std::vector<UString> types = {
+	    "VEHICLETYPE_CIVILIAN_CAR",     "VEHICLETYPE_CONSTRUCTION_VEHICLE",
+	    "VEHICLETYPE_AUTOTAXI",         "VEHICLETYPE_AIRTAXI",
+	    "VEHICLETYPE_AIRTRANS",         "VEHICLETYPE_AUTOTRANS",
+	    "VEHICLETYPE_RESCUE_TRANSPORT", "VEHICLETYPE_BLAZER_TURBO_BIKE"};
+	return types;
+}
+
+bool City::hasVehicleAccess(const Building &building, const VehicleType &type) const
+{
+	if (!map)
+	{
+		return false;
+	}
+	if (type.type == VehicleType::Type::Road)
+	{
+		if (!map->tileIsValid(building.carEntranceLocation))
+		{
+			return false;
+		}
+		const auto &scenery = map->getTile(building.carEntranceLocation)->presentScenery;
+		return scenery && !scenery->destroyed &&
+		       scenery->type->road_type == SceneryTileType::RoadType::Terminal;
+	}
+	for (const auto &pad : building.landingPadLocations)
+	{
+		if (!map->tileIsValid(pad) || !map->tileIsValid(pad + Vec3<int>{0, 0, 1}) ||
+		    !map->tileIsValid(pad - Vec3<int>{0, 0, 1}))
+		{
+			continue;
+		}
+		const auto &scenery = map->getTile(pad)->presentScenery;
+		if (scenery && !scenery->destroyed && scenery->type->isLandingPad)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+// The original people update requests taxis, but we don't have its trip schedule.
+// Use the hourly traffic table as a ceiling on concurrent civilian journeys. Reuse
+// residents at their last stop rather than adding a permanent agent for every trip.
+static void requestCivilianTrip(GameState &state, City &city, int limit)
+{
+	auto civilians = state.getCivilian();
+	if (!civilians || civilians->guard_types_human.empty())
+		return;
+	StateRef<Organisation> company{&state, "ORG_TRANSTELLAR"};
+	if (!company || !company->providesTransportationServices ||
+	    company->isRelatedTo(civilians) == Organisation::Relation::Hostile ||
+	    civilians->isRelatedTo(company) == Organisation::Relation::Hostile)
+		return;
+	auto canStop = [&](const StateRef<Building> &b)
+	{
+		return b && b->owner && b->owner != state.getPlayer() && b->owner != state.getAliens() &&
+		       b->currentWorkforce > 0 && city.map->tileIsValid(b->crewQuarters) &&
+		       city.map->getTile(b->crewQuarters)->presentScenery;
+	};
+	std::vector<sp<Agent>> idle;
+	int active = 0;
+	for (auto &[id, agent] : state.agents)
+	{
+		if (agent->city.id != city.id || agent->isDead())
+			continue;
+		if (agent->owner != civilians)
+		{
+			// Give outstanding player requests first access to the fleet.
+			if (agent->owner == state.getPlayer() && agent->currentBuilding &&
+			    !agent->missions.empty() &&
+			    agent->missions.front().type == AgentMission::MissionType::AwaitPickup)
+				return;
+			continue;
+		}
+		if (!agent->homeBuilding)
+			continue;
+		if (agent->missions.empty() && canStop(agent->currentBuilding))
+			idle.push_back(agent);
+		else
+			active++;
+	}
+	if (active >= limit)
+		return;
+	std::vector<StateRef<Building>> stops;
+	for (auto &b : city.buildings)
+	{
+		if (canStop(b))
+			stops.push_back(b);
+	}
+	if (stops.size() < 2)
+		return;
+	sp<Agent> rider = idle.empty() ? nullptr : pickRandom(state.rng, idle);
+	auto source = rider ? rider->currentBuilding : pickRandom(state.rng, stops);
+	auto target = pickRandom(state.rng, stops);
+	if (target == source)
+		return;
+	if (!rider)
+	{
+		rider =
+		    state.agent_generator
+		        .createAgent(state, civilians, pickRandom(state.rng, civilians->guard_types_human))
+		        .getSp();
+		rider->city = source->city;
+		rider->homeBuilding = source;
+		rider->enterBuilding(state, source);
+	}
+	rider->setMission(state, AgentMission::awaitPickup(state, *rider, target));
+	if (!source->taxiFor(state, *rider))
+		rider->missions.clear();
+}
+
+int City::dispatchAmbientTraffic(GameState &state)
+{
+	// UFO2P FUN_00034860, run by FUN_0006d384 in the human city when its countdown runs out.
+	// Trips per batch: B/2 + rand(0..B), B by the hour from the table at VA 0x2FB40 (indexed by
+	// the word at 0xD4D68, taken here to be the hour): rush hours at 9, 13 and 18-19.
+	static const int perHour[24] = {4,  2, 2, 2, 2, 2,  4,  8, 12, 8, 6, 4,
+	                                10, 8, 6, 4, 4, 12, 12, 8, 4,  4, 4, 4};
+	const int b = perHour[(state.gameTime.getHours() + 23) % 24];
+	const int wanted = b / 2 + randBoundsInclusive(state.rng, 0, b);
+
+	// FUN_00034b14: of the EXE's 80 vehicle slots, keep 45 free less one per X-COM vehicle (25 once
+	// X-COM has 20), so at most 35 others are about -- 55 less X-COM's, from 20 X-COM vehicles.
+	// Counted here over this city's map; the EXE's 80 slots cover both cities.
+	const auto player = state.getPlayer();
+	const auto aliens = state.getAliens();
+	int playerVehicles = 0, othersAbout = 0;
+	bool aliensAbout = false;
+	for (const auto &entry : state.vehicles)
+	{
+		const auto &veh = entry.second;
+		if (!veh || veh->isDead())
+		{
+			continue;
+		}
+		if (veh->owner == player)
+		{
+			playerVehicles++;
+		}
+		else if (veh->city.id == id && (veh->tileObject || veh->ambientTraffic))
+		{
+			// Reserve room for traffic waiting to leave a building too. Otherwise a blocked exit
+			// can accumulate another batch at every dispatch even though the map is already full.
+			othersAbout++;
+			aliensAbout = aliensAbout || (veh->tileObject && veh->owner == aliens);
+		}
+	}
+	const int room = (playerVehicles < 20 ? 35 : 55 - playerVehicles) - othersAbout;
+	const int batch = std::max(0, std::min(wanted, room));
+
+	// The draw: a roll of 0..16 (FUN_0005d1d8(16) at 0x348ff) mapped to a vehicle type.
+	static const int rollToType[17] = {0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 3, 4, 5, 6, 7, 7, 7};
+	const auto &types = ambientTrafficTypes();
+	const GroundVehicleTileHelper roadHelper{*map, VehicleType::Type::Road};
+	int sent = 0, noSource = 0, nowhereToGo = 0;
+	for (int i = 0; i < batch; i++)
+	{
+		const auto &typeId = types[rollToType[randBoundsInclusive(state.rng, 0, 16)]];
+		const StateRef<VehicleType> trafficType{&state, typeId};
+		if (!trafficType)
+		{
+			noSource++;
+			continue;
+		}
+		const bool road = trafficType->type == VehicleType::Type::Road;
+		auto canUse = [&](const StateRef<Building> &bld)
+		{ return hasVehicleAccess(*bld, *trafficType); };
+		// FUN_00034860 allocates a fresh vehicle, not one bought by the building's owner.
+		// Depending on that owner's parked inventory left a fresh or depleted city with no traffic.
+		// While aliens are about, only an owner allied to them sends any (FUN_00091de4).
+		std::vector<StateRef<Building>> sources;
+		for (const auto &b : buildings)
+		{
+			if (!b || !b->owner || b->owner == player || b->owner == aliens ||
+			    (aliensAbout && b->owner->getRelationTo(aliens) <= 74) || !canUse(b))
+			{
+				continue;
+			}
+			sources.push_back(b);
+		}
+		if (sources.empty())
+		{
+			noSource++;
+			continue;
+		}
+		const auto source =
+		    sources[randBoundsExclusive(state.rng, 0, static_cast<int>(sources.size()))];
+		// To another building, somewhere it can get to: a road car sent where no road goes is
+		// taken off the map when its route comes up empty.
+		StateRef<Building> dest;
+		for (int tries = 0; tries < 8 && !dest; tries++)
+		{
+			const auto &candidate =
+			    buildings[randBoundsExclusive(state.rng, 0, static_cast<int>(buildings.size()))];
+			if (!candidate || candidate == source || !candidate->owner ||
+			    candidate->owner == player || candidate->owner == aliens || !canUse(candidate))
+			{
+				continue;
+			}
+			if (road)
+			{
+				const auto &route = findShortestPath(source->carEntranceLocation,
+				                                     candidate->carEntranceLocation, roadHelper);
+				if (route.empty() || route.back() != candidate->carEntranceLocation)
+				{
+					continue;
+				}
+			}
+			dest = candidate;
+		}
+		if (!dest)
+		{
+			nowhereToGo++;
+			continue;
+		}
+		auto veh = placeVehicle(state, trafficType, source->owner, source);
+		if (!veh)
+		{
+			noSource++;
+			continue;
+		}
+		veh->ambientTraffic = true;
+		veh->homeBuilding = source;
+		veh->setMission(state, VehicleMission::gotoBuilding(state, *veh, dest, false));
+		// Keep the existing return journey: replacing it with one-way retirement reduced visible
+		// civilian traffic by a third in the six-hour comparison from the same new-game save.
+		if (dest->owner != veh->owner)
+		{
+			// An artificial stop inside the destination consumes a reserved traffic slot while
+			// hiding the car from the map. Continue the return leg as soon as the exit is free.
+			veh->addMission(state, VehicleMission::gotoBuilding(state, *veh, source), true);
+		}
+		LogInfo("Traffic: {0} {1} from {2} to {3}", veh->owner.id, veh->type.id, source.id,
+		        dest.id);
+		sent++;
+	}
+	if (!aliensAbout && id == "CITYMAP_HUMAN")
+		requestCivilianTrip(state, *this, b);
+	LogInfo("Traffic batch at {0}:00: {1} wanted, room for {2}, sent {3} ({4} with no source, "
+	        "{5} with nowhere to go)",
+	        state.gameTime.getHours(), wanted, room, sent, noSource, nowhereToGo);
+	return sent;
+}
+
 void City::updateInfiltration(GameState &state)
 {
+	// UFO2P's hour tick grows aliens in every building (0x4ABDD) before moving them (0x4ABE2).
 	for (auto &b : buildings)
 	{
 		b->alienGrowth(state);
+	}
+	for (auto &b : buildings)
+	{
+		b->alienMovement(state);
+		b->detected = b->detected && b->hasAliens();
 	}
 }
 
@@ -726,7 +1090,7 @@ void City::repairVehicles(GameState &state [[maybe_unused]])
 
 void City::initialSceneryLinkUp()
 {
-	LogWarning("Begun scenery link up!");
+	LogInfo("Begun scenery link up!");
 	auto &mapref = *map;
 
 	for (auto &s : this->scenery)
@@ -747,7 +1111,7 @@ void City::initialSceneryLinkUp()
 			}
 		}
 	}
-	LogWarning("Begun scenery link up cycle!");
+	LogInfo("Begun scenery link up cycle!");
 	bool foundSupport;
 	// First support without clinging to establish proper links
 	do
@@ -790,11 +1154,11 @@ void City::initialSceneryLinkUp()
 		if (mp->willCollapse())
 		{
 			auto pos = mp->tileObject->getOwningTile()->position;
-			LogWarning("SC {0} at {1} is UNLINKED", mp->type.id, pos);
+			LogDebug("SC {0} at {1} is UNLINKED before final attach pass", mp->type.id, pos);
 		}
 	}
 
-	LogWarning("Attempting link up of unlinked parts");
+	LogInfo("Attempting link up of unlinked parts");
 	do
 	{
 		foundSupport = false;
@@ -823,7 +1187,7 @@ void City::initialSceneryLinkUp()
 	}
 
 	mapref.updateAllCityInfo();
-	LogWarning("Link up finished!");
+	LogInfo("Link up finished!");
 }
 
 sp<Doodad> City::placeDoodad(StateRef<DoodadType> type, Vec3<float> position)
@@ -851,6 +1215,7 @@ sp<Vehicle> City::createVehicle(GameState &state, StateRef<VehicleType> type,
 	// vehicle table has the entry before calling it
 	UString vID = Vehicle::generateObjectID(state);
 	state.vehicles[vID] = v;
+	state.vehiclesChanged();
 
 	return v;
 }

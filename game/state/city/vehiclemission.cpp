@@ -24,7 +24,10 @@
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/strings_format.h"
+#include <algorithm>
+#include <array>
 #include <glm/glm.hpp>
+#include <limits>
 
 namespace OpenApoc
 {
@@ -116,21 +119,29 @@ bool FlyingVehicleTileHelper::canEnterTile(Tile *from, Tile *to, bool, bool &, f
 		return false;
 	}
 
-	// Allow pathing into tiles with crashes
+	// Occupancy uses extracted vehicle_data size_x/size_y (same rule as GroundVehicleTileHelper).
 	bool foundCrash = false;
 	bool foundScenery = false;
 	const auto self = v.shared_from_this();
-	for (auto &obj : to->intersectingObjects)
+	Vec2<int> footprint{std::max(1, size.x), std::max(1, size.y)};
+	for (const auto &tilePos : GroundVehicleTileHelper::footprintTiles(toPos, footprint))
 	{
-		if (obj->getType() == TileObject::Type::Vehicle)
+		if (!map.tileIsValid(tilePos))
 		{
+			return false;
+		}
+		auto tile = map.getTile(tilePos);
+		for (auto &obj : tile->intersectingObjects)
+		{
+			if (obj->getType() != TileObject::Type::Vehicle)
+			{
+				continue;
+			}
 			auto vehicleTile = std::static_pointer_cast<TileObjectVehicle>(obj);
-			// Large vehicles span multiple tiles
 			if (vehicleTile->getVehicle() == self)
 			{
 				continue;
 			}
-			// Non-crashed can go into crashed
 			bool vehicleCrashed = vehicleTile->getVehicle()->crashed;
 			if (v.crashed || !vehicleCrashed)
 			{
@@ -141,11 +152,12 @@ bool FlyingVehicleTileHelper::canEnterTile(Tile *from, Tile *to, bool, bool &, f
 				foundCrash = true;
 			}
 		}
-	}
-	for (auto &obj : to->ownedObjects)
-	{
-		if (!foundScenery && obj->getType() == TileObject::Type::Scenery)
+		for (auto &obj : tile->ownedObjects)
 		{
+			if (foundScenery || obj->getType() != TileObject::Type::Scenery)
+			{
+				continue;
+			}
 			auto sceneryTile = std::static_pointer_cast<TileObjectScenery>(obj);
 			if (sceneryTile->scenery.lock()->type->isLandingPad)
 			{
@@ -159,25 +171,6 @@ bool FlyingVehicleTileHelper::canEnterTile(Tile *from, Tile *to, bool, bool &, f
 		return false;
 	}
 
-	// TODO: Try to block diagonal paths clipping past scenery:
-	//
-	// IE in a 2x2 'flat' case:
-	// 'f' = origin tile, 's' = scenery', 't' = target
-	//-------
-	// +-+
-	// |s| t
-	// +-+-+
-	// f |s|
-	//   +-+
-	//-------
-	// we clearly should disallow moving from v->t despite them being 'adjacent' and empty
-	// themselves
-	// TODO: Is this then OK for vehicles? as 'most' don't fill the tile?
-	// TODO: Can fix the above be fixed by restricting the 'bounds' to the actual voxel map,
-	// instead of a while tile? Then comparing against 'intersectingTiles' vehicle objects?
-
-	// FIXME: Handle 'large' vehicles interacting more than with just the 'owned' objects of a
-	// single tile?
 	cost = glm::length(Vec3<float>{fromPos} - Vec3<float>{toPos});
 	return true;
 }
@@ -395,8 +388,12 @@ VehicleMission VehicleMission::gotoPortal(GameState &state, Vehicle &v)
 	return gotoPortal(state, v, target);
 }
 
-VehicleMission VehicleMission::gotoPortal(GameState &, Vehicle &, Vec3<int> target)
+VehicleMission VehicleMission::gotoPortal(GameState &, Vehicle &v, Vec3<int> target)
 {
+	if (v.city)
+	{
+		v.destinationPortalIndex = v.city->getNearestPortalIndex(Vec3<float>(target));
+	}
 	VehicleMission mission;
 	mission.type = MissionType::GotoPortal;
 	mission.targetLocation = target;
@@ -457,11 +454,13 @@ VehicleMission VehicleMission::attackVehicle(GameState &, Vehicle &, StateRef<Ve
 
 VehicleMission VehicleMission::attackBuilding(GameState &state [[maybe_unused]],
                                               Vehicle &v [[maybe_unused]],
-                                              StateRef<Building> target)
+                                              StateRef<Building> target,
+                                              unsigned int missionCounter)
 {
 	VehicleMission mission;
 	mission.type = MissionType::AttackBuilding;
 	mission.targetBuilding = target;
+	mission.missionCounter = missionCounter;
 	return mission;
 }
 
@@ -535,10 +534,13 @@ VehicleMission VehicleMission::selfDestruct(GameState &state, Vehicle &v)
 	return mission;
 }
 
-VehicleMission VehicleMission::arriveFromDimensionGate(GameState &state, Vehicle &v, int ticks)
+VehicleMission VehicleMission::arriveFromDimensionGate(GameState &state, Vehicle &v, int ticks,
+                                                       int zoneMode, int scatter)
 {
 	VehicleMission mission;
 	mission.type = MissionType::ArriveFromDimensionGate;
+	mission.incursionZoneMode = zoneMode;
+	mission.incursionScatter = scatter;
 	// find max delay arrival and increment
 	int lastTicks = -DIMENSION_GATE_DELAY;
 	for (auto &v2 : state.vehicles)
@@ -815,6 +817,28 @@ VehicleTargetHelper::adjustTargetToClosestFlying(GameState &state, Vehicle &v, V
 	midZ = midZ + maxDiff + 1 > map.size.z ? map.size.z - maxDiff - 1
 	                                       : (midZ - maxDiff < 0 ? maxDiff : midZ);
 
+	// A multi-tile craft occupies a footprint extending in +x/+y from the tile it enters, and
+	// FlyingVehicleTileHelper::canEnterTile rejects any tile whose footprint leaves the map. The
+	// candidate scan below must apply the same rule, otherwise it keeps nominating map-edge tiles
+	// that the pathfinder will never route into, and the mission re-plans onto them forever.
+	Vec2<int> footprint{1, 1};
+	for (const auto &s : v.type->size)
+	{
+		footprint.x = std::max(footprint.x, s.second.x);
+		footprint.y = std::max(footprint.y, s.second.y);
+	}
+	const auto footprintFitsOnMap = [&map, footprint](Vec3<int> pos)
+	{
+		for (const auto &tilePos : GroundVehicleTileHelper::footprintTiles(pos, footprint))
+		{
+			if (!map.tileIsValid(tilePos))
+			{
+				return false;
+			}
+		}
+		return true;
+	};
+
 	if (vehicleAvoidance == VehicleAvoidance::PickNearbyPoint)
 	{
 		Vec3<int> newTarget;
@@ -834,7 +858,7 @@ VehicleTargetHelper::adjustTargetToClosestFlying(GameState &state, Vehicle &v, V
 							// The scan walks outward from the midpoint and can step off the
 							// map, so bounds-check before the lookup - same guard the
 							// Sidestep branch below already applies.
-							if (!map.tileIsValid(x, y, z))
+							if (!map.tileIsValid(x, y, z) || !footprintFitsOnMap({x, y, z}))
 							{
 								continue;
 							}
@@ -852,8 +876,8 @@ VehicleTargetHelper::adjustTargetToClosestFlying(GameState &state, Vehicle &v, V
 		}
 		if (foundNewTarget)
 		{
-			LogWarning("Target {0},{1},{2} was unreachable, found new closest target {3},{4},{5}",
-			           target.x, target.y, target.z, newTarget.x, newTarget.y, newTarget.z);
+			LogDebug("Target {0},{1},{2} was unreachable, found new closest target {3},{4},{5}",
+			         target.x, target.y, target.z, newTarget.x, newTarget.y, newTarget.z);
 			target = newTarget;
 		}
 	}
@@ -882,7 +906,7 @@ VehicleTargetHelper::adjustTargetToClosestFlying(GameState &state, Vehicle &v, V
 		if (!sideStepLocations.empty())
 		{
 			auto newTarget = pickRandom(state.rng, sideStepLocations);
-			LogWarning("Target {0} was unreachable, side-stepping to  {1}.", target, newTarget);
+			LogDebug("Target {0} was unreachable, side-stepping to {1}.", target, newTarget);
 			target = newTarget;
 		}
 	}
@@ -1308,11 +1332,13 @@ bool VehicleMission::getNextDestination(GameState &state, Vehicle &v, Vec3<float
 		case MissionType::DepartToSpace:
 		case MissionType::OfferService:
 		case MissionType::InfiltrateSubvert:
+		case MissionType::RecoverVehicle:
+		case MissionType::Teleport:
 		{
 			return false;
 		}
 		default:
-			LogWarning("TODO: Implement getNextDestination");
+			LogWarning("Unhandled vehicle mission getNextDestination {0}", getName());
 			return false;
 	}
 	return false;
@@ -1320,6 +1346,11 @@ bool VehicleMission::getNextDestination(GameState &state, Vehicle &v, Vec3<float
 
 void VehicleMission::update(GameState &state, Vehicle &v, unsigned int ticks, bool finished)
 {
+	blockedWaitTicks -= std::min(ticks, blockedWaitTicks);
+	if (roadStoppedTicks > 0)
+	{
+		roadStoppedTicks += ticks;
+	}
 	finished = finished || isFinishedInternal(state, v);
 	switch (this->type)
 	{
@@ -1373,6 +1404,11 @@ void VehicleMission::update(GameState &state, Vehicle &v, unsigned int ticks, bo
 						int incursionScore = -v.type->score / 4;
 						state.weekScore.incursions += incursionScore;
 						state.totalScore.incursions += incursionScore;
+					}
+
+					if (v.city)
+					{
+						v.destinationPortalIndex = v.city->getNearestPortalIndex(v.position);
 					}
 
 					for (auto &city : state.cities)
@@ -1499,8 +1535,10 @@ void VehicleMission::update(GameState &state, Vehicle &v, unsigned int ticks, bo
 		case MissionType::Snooze:
 			updateTimer(ticks);
 			return;
+		case MissionType::Teleport:
+			return;
 		default:
-			LogWarning("TODO: Implement update");
+			LogWarning("Unhandled vehicle mission update {0}", getName());
 			return;
 	}
 } // namespace OpenApoc
@@ -1610,7 +1648,7 @@ bool VehicleMission::isFinishedInternal(GameState &state, Vehicle &v)
 			return targetBuilding &&
 			       (!targetBuilding->isAlive() || !v.canDamageBuilding(targetBuilding));
 		default:
-			LogWarning("TODO: Implement isFinishedInternal");
+			LogWarning("Unhandled vehicle mission isFinishedInternal {0}", getName());
 			return false;
 	}
 }
@@ -2022,6 +2060,11 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 
 			if (this->currentPlannedPath.empty())
 			{
+				if (!advanceMissionCounterOnArrival(state, v))
+				{
+					return;
+				}
+
 				std::uniform_int_distribution<int> xPos(targetBuilding->bounds.p0.x - 5,
 				                                        targetBuilding->bounds.p1.x + 5);
 				std::uniform_int_distribution<int> yPos(targetBuilding->bounds.p0.y - 5,
@@ -2237,8 +2280,12 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 						// We actually want the tile above the pad itself
 						auto aboveDest = dest;
 						aboveDest.z += 1;
-						if (position == aboveDest)
+						// GotoLocation can raise a blocked target, but Land needs this exact tile.
+						if (VehicleTargetHelper::isReachableTarget(v, aboveDest) ==
+						    Reachability::BlockedByScenery)
+						{
 							continue;
+						}
 						Vec3<float> currentPosition = position;
 						Vec3<float> landingPadPosition = aboveDest;
 
@@ -2537,8 +2584,21 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 					        pos.y, pos.z);
 
 					// If arrived to a location above building, deposit aliens or subvert
-					// FIXME: Handle subversion
-					if (subvert)
+					if (subvert && targetBuilding->base && targetBuilding->base->knownToAliens)
+					{
+						// UFO2P FUN_000635f0: an exposed base gets smoke (13) and
+						// infiltration (14) doodads on the follow-up pass.
+						auto smoke = v.city->placeDoodad(
+						    StateRef<DoodadType>{&state, "DOODAD_13_SMOKE_FUME"},
+						    v.tileObject->getPosition() - Vec3<float>{0, 0, 0.5f});
+						auto infiltration = v.city->placeDoodad(
+						    StateRef<DoodadType>{&state, "DOODAD_14_INFILTRATION_BIG"},
+						    v.tileObject->getPosition() - Vec3<float>{0, 0, 0.5f});
+						v.addMission(state, VehicleMission::snooze(
+						                        state, v,
+						                        std::max(smoke->lifetime, infiltration->lifetime)));
+					}
+					else if (subvert)
 					{
 						auto doodad = v.city->placeDoodad(
 						    StateRef<DoodadType>{&state, "DOODAD_11_SUBVERSION_BIG"},
@@ -2558,15 +2618,21 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 				// Played deposit animation fully, place aliens in building and retreat
 				case 1:
 				{
-					// Deposit aliens or subvert
-					if (subvert)
+					bool depositAliens = !subvert;
+					if (subvert && targetBuilding->base)
 					{
-						if (randBoundsExclusive(state.rng, 0, 100) < state.micronoidRainChance)
+						if (targetBuilding->base->knownToAliens)
 						{
-							targetBuilding->owner->infiltrationValue = 200;
+							// Marked-base follow-up uses the normal infiltration completion path.
+							depositAliens = true;
+						}
+						else
+						{
+							// UFO2P FUN_0007062c @ object-page file 0x6062B.
+							targetBuilding->base->knownToAliens = true;
 						}
 					}
-					else
+					if (depositAliens)
 					{
 						// Deposit aliens
 						for (auto &pair : v.type->crew_deposit)
@@ -2575,6 +2641,12 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 						}
 						if (targetBuilding->base)
 						{
+							if (!subvert && Base::alienExposureRollSucceeds(
+							                    randBoundsInclusive(state.rng, 0, 100), 1))
+							{
+								// UFO2P FUN_0005fddc @ object-page file 0x4FDDB.
+								targetBuilding->base->knownToAliens = true;
+							}
 							// Destroy empty base
 							if (targetBuilding->base->building->currentAgents.empty())
 							{
@@ -2582,6 +2654,16 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 							}
 							else
 							{
+								int deposited = 0;
+								for (auto &pair : v.type->crew_deposit)
+								{
+									deposited += pair.second;
+								}
+								LogWarning("Base defence (UFO deposit by {0}): {1}, {2} alien(s), "
+								           "{3} {4}",
+								           v.type->name, targetBuilding->name, deposited,
+								           state.gameTime.getLongDateString(),
+								           state.gameTime.getShortTimeString());
 								fw().pushEvent(new GameDefenseEvent(GameEventType::DefendTheBase,
 								                                    targetBuilding->base, v.owner));
 							}
@@ -2623,6 +2705,10 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 					{
 						v.addMission(state, VehicleMission::gotoBuilding(state, v));
 					}
+					else if (incursionZoneMode >= 0)
+					{
+						takeIncursionSpawnPosition(state, v, incursionZoneMode, incursionScatter);
+					}
 					else
 					{
 						takePositionNearPortal(state, v);
@@ -2655,7 +2741,7 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 			// No setup
 			return;
 		default:
-			LogError("TODO: Implement start {0}", getName());
+			LogError("Unhandled vehicle mission start {0}", getName());
 			return;
 	}
 }
@@ -2700,63 +2786,83 @@ void VehicleMission::setPathTo(GameState &state, Vehicle &v, Vec3<int> target, i
 		pickedNearest = true;
 	}
 
-	std::list<Vec3<int>> path;
-	float distance = 0.0f;
+	// Road routes come straight from the city's route cache, read in place rather than copied.
+	std::list<Vec3<int>> searched;
+	const std::vector<Vec3<int>> *route = nullptr;
 	auto position = vehicleTile->getOwningTile()->position;
 	switch (v.type->type)
 	{
 		case VehicleType::Type::Road:
-			path = v.city->findShortestPath(position, target,
-			                                GroundVehicleTileHelper{*v.city->map, v});
-			distance = GroundVehicleTileHelper::getDistanceStatic(position, target);
+			route = &v.city->findShortestPath(position, target,
+			                                  GroundVehicleTileHelper{*v.city->map, v});
 			break;
 		case VehicleType::Type::ATV:
-			path = v.city->map->findShortestPath(position, target, maxIterations,
-			                                     GroundVehicleTileHelper{*v.city->map, v});
-			distance = GroundVehicleTileHelper::getDistanceStatic(position, target);
+			searched = v.city->map->findShortestPath(position, target, maxIterations,
+			                                         GroundVehicleTileHelper{*v.city->map, v});
 			break;
 		case VehicleType::Type::Flying:
 		case VehicleType::Type::UFO:
-			path = v.city->map->findShortestPath(position, target, maxIterations,
-			                                     FlyingVehicleTileHelper{*v.city->map, v});
-			distance = FlyingVehicleTileHelper::getDistanceStatic(position, target);
+			searched = v.city->map->findShortestPath(position, target, maxIterations,
+			                                         FlyingVehicleTileHelper{*v.city->map, v});
 			break;
 	}
+	const bool noPath = route ? route->empty() : searched.empty();
 
 	// Did not reach destination
-	if (path.empty() || path.back() != target)
+	if (noPath || (route ? route->back() : searched.back()) != target)
 	{
-		// If target was close enough to reach
-		if (maxIterations > (int)distance)
+		// A road vehicle whose vehicle-blind route takes it nowhere has no road left to its
+		// destination. UFO2P deactivates a road vehicle that has no road route (FUN_00058280,
+		// called at 0x34af2 when FUN_00034860's route request at 0x34a4b fails). Left on the map,
+		// it was given the same destination again and again at the end of a severed road, and
+		// every car routed toward that side ended up shuttling round it.
+		if (v.type->type == VehicleType::Type::Road && position != target &&
+		    (noPath || route->back() == position) && v.owner != state.getPlayer())
 		{
-			// If told to give up - cancel mission. Only non-UFO flyers are crashed so recovery
-			// can be initiated; ground vehicles and UFOs just stop and get a new mission
-			if (giveUpIfInvalid)
+			v.stranded = true;
+			cancelled = true;
+			return;
+		}
+		if (giveUpIfInvalid)
+		{
+			cancelled = true;
+			// TileMap includes the origin and keeps the first legal step even if it leads
+			// away from the target. For a missed target within budget (at least two
+			// iterations), only {origin} proves the flyer cannot move. Never crash a UFO
+			// (#1731) or mistake an occupied destination for a trap (#1701). Check the
+			// whole footprint even if target adjustment was skipped.
+			if (v.type->type == VehicleType::Type::Flying && searched.size() == 1 &&
+			    searched.front() == position &&
+			    maxIterations > FlyingVehicleTileHelper::getDistanceStatic(position, target) &&
+			    adjustResult.reachability == Reachability::Reachable &&
+			    FlyingVehicleTileHelper{*v.city->map, v}.canEnterTile(vehicleTile->getOwningTile(),
+			                                                          v.city->map->getTile(target)))
 			{
-				cancelled = true;
-				if (v.type->type == VehicleType::Type::Flying)
+				if (v.carriedVehicle)
 				{
-					v.setCrashed(state);
+					v.dropCarriedVehicle(state);
 				}
-				return;
+				v.setCrashed(state);
 			}
-			// If not told to give up - subtract attempt
-			else
-			{
-				if (reRouteAttempts > 0)
-				{
-					reRouteAttempts--;
-				}
-			}
+			return;
+		}
+		if (reRouteAttempts > 0)
+		{
+			reRouteAttempts--;
 		}
 	}
 
-	// Always start with the current position
-	this->currentPlannedPath.push_back(vehicleTile->getOwningTile()->position);
-	for (auto &p : path)
+	// Always start with the current position. A deque takes the route in a few block
+	// allocations; the list it replaces allocated, then later freed, one node per tile.
+	if (route)
 	{
-		this->currentPlannedPath.push_back(p);
+		this->currentPlannedPath.assign(route->begin(), route->end());
 	}
+	else
+	{
+		this->currentPlannedPath.assign(searched.begin(), searched.end());
+	}
+	this->currentPlannedPath.push_front(vehicleTile->getOwningTile()->position);
 }
 
 void VehicleMission::setFollowPath(GameState &state, Vehicle &v)
@@ -2855,6 +2961,36 @@ void VehicleMission::setFollowPath(GameState &state, Vehicle &v)
 bool VehicleMission::advanceAlongPath(GameState &state, Vehicle &v, Vec3<float> &destPos,
                                       float &destFacing [[maybe_unused]], int &turboTiles)
 {
+	if (v.type->type == VehicleType::Type::Road && type != MissionType::Land &&
+	    type != MissionType::TakeOff)
+	{
+		// Old recovery routes repeat their first branch node. Treat it as one road step so
+		// the following heading remains visible and movement retains its lane. Land/TakeOff
+		// deliberately repeat the entrance location to supply their physical entry/exit goal.
+		currentPlannedPath.erase(std::unique(currentPlannedPath.begin(), currentPlannedPath.end()),
+		                         currentPlannedPath.end());
+		if (v.tileObject)
+		{
+			const auto at = v.tileObject->getOwningTile()->position;
+			// Recovery routes saved before the branch guard can start A -> B -> A. The later
+			// shortcut would skip B, but its admission check can already be blocked forever.
+			// Skip only returns to the tile we still own, before checking the real next step.
+			while (currentPlannedPath.size() >= 3 && currentPlannedPath.front() == at &&
+			       *std::next(currentPlannedPath.begin(), 2) == at)
+			{
+				currentPlannedPath.erase(currentPlannedPath.begin(),
+				                         std::next(currentPlannedPath.begin(), 2));
+			}
+		}
+	}
+	if (blockedWaitTicks > 0 && v.tileObject && !(boxedIn && nextStepIsFree(v)))
+	{
+		// Waiting on other vehicles: hold position, in lane, until the wait runs out.
+		destPos = v.position;
+		return true;
+	}
+	blockedWaitTicks = 0;
+	boxedIn = false;
 	if (currentPlannedPath.empty())
 	{
 		v.addMission(state, restartNextMission(state, v));
@@ -2899,20 +3035,144 @@ bool VehicleMission::advanceAlongPath(GameState &state, Vehicle &v, Vec3<float> 
 	// See if we can actually go there
 	auto tFrom = v.tileObject->getOwningTile();
 	auto tTo = tFrom->map.getTile(pos);
-	if (tFrom->position != pos)
+	const bool onRoad = v.type->type == VehicleType::Type::Road;
+	if (tFrom->position != pos && onRoad)
+	{
+		// UFO2P moves road vehicles (kind 0) apart from flyers and ATVs, on its own rules: two
+		// lanes, queue behind a car going your way, give way across junctions, turn round when
+		// stuck (FUN_000303e4, FUN_00033818, FUN_00031a4c/FUN_00031be0/FUN_00031f1c, FUN_00032428).
+		const bool adjacent = std::abs(tFrom->position.x - pos.x) <= 1 &&
+		                      std::abs(tFrom->position.y - pos.y) <= 1 &&
+		                      std::abs(tFrom->position.z - pos.z) <= 1;
+		if (!adjacent ||
+		    !GroundVehicleTileHelper{tFrom->map, v.type->type}.canEnterTile(tFrom, tTo))
+		{
+			// Next tile became impassable, pick a new path
+			roadStoppedTicks = 0;
+			currentPlannedPath.clear();
+			v.addMission(state, restartNextMission(state, v));
+			return false;
+		}
+		const int heading = roadHeading(tFrom->position, pos);
+		const auto after = std::next(currentPlannedPath.begin());
+		const int exitHeading = after != currentPlannedPath.end() && roadHeading(pos, *after) >= 0
+		                            ? roadHeading(pos, *after)
+		                            : heading;
+		if (roadBlocker(v, tFrom, tTo, exitHeading))
+		{
+			if (roadStoppedTicks == 0)
+			{
+				roadStoppedTicks = 1;
+			}
+			bool blocked = true;
+			if (roadStoppedTicks > ROAD_UTURN_TICKS && roadUTurn(v, tFrom, heading))
+			{
+				// Turned round where it stands, as UFO2P's U-turn trajectories do: from now on it
+				// is going the other way, so the cars behind it pass. The path runs back to the
+				// last junction and on; take its first step when that is clear.
+				roadStoppedTicks = 1;
+				currentPlannedPath.pop_front();
+				pos = currentPlannedPath.front();
+				tTo = tFrom->map.getTile(pos);
+				const auto onward = std::next(currentPlannedPath.begin());
+				const int back = roadHeading(tFrom->position, pos);
+				const int onwardHeading =
+				    onward != currentPlannedPath.end() ? roadHeading(pos, *onward) : back;
+				blocked =
+				    roadBlocker(v, tFrom, tTo, onwardHeading < 0 ? back : onwardHeading) != nullptr;
+			}
+			if (blocked)
+			{
+				// Keep the route, hold position in lane, and try the step again shortly.
+				currentPlannedPath.push_front(tFrom->position);
+				blockedWaitTicks = QUEUE_WAIT_TICKS;
+				destPos = v.position;
+				return true;
+			}
+			roadStoppedTicks = 0;
+		}
+		else
+		{
+			roadStoppedTicks = 0;
+		}
+	}
+	else if (tFrom->position != pos)
 	{
 		bool cantGo = std::abs(tFrom->position.x - pos.x) > 1 ||
 		              std::abs(tFrom->position.y - pos.y) > 1 ||
 		              std::abs(tFrom->position.z - pos.z) > 1;
+		bool blockedByVehicle = false;
 		if (v.type->isGround())
 		{
-			cantGo = cantGo || !GroundVehicleTileHelper{tFrom->map, v}.canEnterTile(tFrom, tTo);
+			// The road first, then the vehicles on it: UFO2P answers the two differently.
+			const GroundVehicleTileHelper road{tFrom->map, v.type->type};
+			if (!cantGo && !road.canEnterTile(tFrom, tTo))
+			{
+				cantGo = true;
+			}
+			else if (!cantGo && !GroundVehicleTileHelper{tFrom->map, v}.canEnterTile(tFrom, tTo))
+			{
+				cantGo = true;
+				blockedByVehicle = true;
+			}
 		}
 		else
 		{
 			cantGo = cantGo || !FlyingVehicleTileHelper{tFrom->map, v}.canEnterTile(tFrom, tTo);
 		}
-		if (cantGo)
+		const auto blocker = blockedByVehicle ? blockingVehicle(v, tTo) : nullptr;
+		const auto response = blocker ? respondToBlocker(v, tFrom, *blocker) : Blocked::WalkRound;
+		if (blockedByVehicle &&
+		    (response == Blocked::DriveThrough ||
+		     (response == Blocked::WalkRound && vehicleBlocks >= PASS_THROUGH_AFTER_BLOCKS)))
+		{
+			// Head-on, or past this many walks round vehicles without getting past one: drive
+			// through it, as upstream OpenApoc always does. Not in the EXE, which can livelock.
+			blockedByVehicle = false;
+			cantGo = false;
+			vehicleBlocks = 0;
+		}
+		else if (blockedByVehicle && response == Blocked::WalkRound)
+		{
+			vehicleBlocks++;
+			blockedStep = pos;
+		}
+		else if (!cantGo && pos == blockedStep)
+		{
+			vehicleBlocks = 0; // past where it was stopped
+		}
+		if (blockedByVehicle && response == Blocked::Wait)
+		{
+			// The car ahead is on its way: keep the route and wait a moment, rather than back away
+			// from it and come straight back.
+			currentPlannedPath.push_front(tFrom->position);
+			blockedWaitTicks = QUEUE_WAIT_TICKS;
+			destPos = tFrom->getRestingPosition();
+			return true;
+		}
+		if (blockedByVehicle)
+		{
+			// An ATV (road vehicles took their own branch above). Re-requesting the route would
+			// only return the same vehicle-blind one, every step, for ever. Walk around the
+			// vehicles instead and take the first step of that walk now (UFO2P FUN_000395E4
+			// 0x3a210 -> FUN_0003f704, retried once at 0x3a25e).
+			if (!planAroundVehicles(v, currentPlannedPath.back()))
+			{
+				// Boxed in: stay where we are, wait, then try again (0x3a21e-0x3a290). Unlike the
+				// EXE, keep the route and go as soon as its next tile comes free: a car that sat
+				// out the whole wait let the head-on car that backed away for it come straight
+				// back.
+				currentPlannedPath.push_front(tFrom->position);
+				blockedWaitTicks = BLOCKED_WAIT_TICKS;
+				boxedIn = true;
+				destPos = tFrom->getRestingPosition();
+				return true;
+			}
+			currentPlannedPath.pop_front();
+			pos = currentPlannedPath.front();
+			tTo = tFrom->map.getTile(pos);
+		}
+		else if (cantGo)
 		{
 			// Next tile became impassable, pick a new path
 			currentPlannedPath.clear();
@@ -2938,7 +3198,19 @@ bool VehicleMission::advanceAlongPath(GameState &state, Vehicle &v, Vec3<float> 
 				bool cantSkip = std::abs(tFrom->position.x - it->x) > 1 ||
 				                std::abs(tFrom->position.y - it->y) > 1 ||
 				                std::abs(tFrom->position.z - it->z) > 1;
-				if (v.type->isGround())
+				if (onRoad)
+				{
+					auto skipTo = tFrom->map.getTile(*it);
+					const int heading = roadHeading(tFrom->position, *it);
+					const auto onward = std::next(it);
+					const int exit =
+					    onward != currentPlannedPath.end() ? roadHeading(*it, *onward) : heading;
+					cantSkip = cantSkip ||
+					           !GroundVehicleTileHelper{tFrom->map, v.type->type}.canEnterTile(
+					               tFrom, skipTo) ||
+					           roadBlocker(v, tFrom, skipTo, exit < 0 ? heading : exit);
+				}
+				else if (v.type->isGround())
 				{
 					cantSkip = cantSkip || !GroundVehicleTileHelper{tFrom->map, v}.canEnterTile(
 					                           tFrom, tFrom->map.getTile(*it));
@@ -2966,7 +3238,20 @@ bool VehicleMission::advanceAlongPath(GameState &state, Vehicle &v, Vec3<float> 
 	while (turboTiles > 0 && currentPlannedPath.size() > 1)
 	{
 		auto it = ++currentPlannedPath.begin();
-		if (v.type->isGround())
+		if (onRoad)
+		{
+			auto turboTo = tTo->map.getTile(*it);
+			const int heading = roadHeading(tTo->position, *it);
+			const auto onward = std::next(it);
+			const int exit =
+			    onward != currentPlannedPath.end() ? roadHeading(*it, *onward) : heading;
+			if (!GroundVehicleTileHelper{tFrom->map, v.type->type}.canEnterTile(tTo, turboTo) ||
+			    roadBlocker(v, tTo, turboTo, exit < 0 ? heading : exit))
+			{
+				break;
+			}
+		}
+		else if (v.type->isGround())
 		{
 			if (!GroundVehicleTileHelper{tFrom->map, v}.canEnterTile(tTo, tTo->map.getTile(*it)))
 			{
@@ -2992,6 +3277,14 @@ bool VehicleMission::advanceAlongPath(GameState &state, Vehicle &v, Vec3<float> 
 	if (v.type->isGround())
 	{
 		destPos = tTo->getRestingPosition();
+		const int lane = onRoad ? roadHeading(tFrom->position, tTo->position) : -1;
+		if (lane >= 0)
+		{
+			// Keep right: northbound east of the centre line, eastbound south of it.
+			static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+			destPos.x -= dy[lane] * ROAD_LANE_OFFSET;
+			destPos.y += dx[lane] * ROAD_LANE_OFFSET;
+		}
 	}
 	else
 	{
@@ -3007,6 +3300,477 @@ bool VehicleMission::advanceAlongPath(GameState &state, Vehicle &v, Vec3<float> 
 		}
 	}
 
+	return true;
+}
+
+namespace
+{
+// UFO2P FUN_00038678: the local planner's distance. Per axis |d|; h = 2*max(dx,dy) + min(dx,dy);
+// then the larger of h and 2*dz plus half the smaller.
+int plannerDistance(Vec3<int> a, Vec3<int> b)
+{
+	const int dx = std::abs(a.x - b.x), dy = std::abs(a.y - b.y), dz = std::abs(a.z - b.z);
+	const int h = 2 * std::max(dx, dy) + std::min(dx, dy);
+	return (4 * std::max(h, 2 * dz) + 2 * std::min(h, 2 * dz)) / 4;
+}
+} // namespace
+
+// Whether a ground vehicle blocked by another should wait for it rather than plan a way round.
+bool VehicleMission::nextStepIsFree(Vehicle &v) const
+{
+	if (!v.type->isGround())
+	{
+		return false;
+	}
+	auto from = v.tileObject->getOwningTile();
+	for (const auto &p : currentPlannedPath)
+	{
+		if (p == from->position)
+		{
+			continue;
+		}
+		auto to = from->map.getTile(p);
+		return GroundVehicleTileHelper{from->map, v.type->type}.canEnterTile(from, to) &&
+		       GroundVehicleTileHelper{from->map, v}.canEnterTile(from, to);
+	}
+	return false;
+}
+
+namespace
+{
+// UFO2P DAT_000e6a30 (VA 0xE6A30): whether two road vehicles' ways across a junction tile cross,
+// indexed [mine][theirs] by in-tile trajectory, entry side + exit heading * 4 (NESW). Read by
+// FUN_00031be0 and FUN_00031f1c. Right-hand traffic: northbound straight (2) clears southbound
+// straight (8), the left turn W->S (11) and the right turn N->W (12).
+constexpr std::array<std::array<bool, 16>, 16> ROAD_CONFLICT = {{
+    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+    {1, 1, 1, 1, 0, 1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1},
+    {1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 1},
+    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1},
+    {1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+    {1, 0, 1, 1, 1, 1, 1, 1, 0, 0, 1, 0, 0, 0, 1, 1},
+    {1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1, 1},
+    {1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+    {1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+    {1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 0, 0, 0, 1},
+    {1, 0, 0, 0, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1},
+    {1, 1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1},
+    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1},
+    {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1},
+}};
+
+const std::vector<bool> *roadConnections(const Tile &tile)
+{
+	const auto &scenery = tile.presentScenery;
+	if (!scenery || scenery->type->tile_type != SceneryTileType::TileType::Road ||
+	    scenery->type->connection.size() < 4)
+	{
+		return nullptr;
+	}
+	return &scenery->type->connection;
+}
+
+// A road tile joining three or four roads: byte 1 of UFO2P's road record, the tiles where
+// FUN_00031be0 checks crossing traffic and FUN_00033818 takes the route's next turn.
+bool isRoadJunction(const Tile &tile)
+{
+	const auto *c = roadConnections(tile);
+	return c && (*c)[0] + (*c)[1] + (*c)[2] + (*c)[3] >= 3;
+}
+
+// The heading the vehicle faces, to the nearest of NESW (facing 0 is north, clockwise).
+int facingHeading(const Vehicle &v)
+{
+	const int h = static_cast<int>(std::lround(v.facing / (M_PI / 2.0)));
+	return ((h % 4) + 4) % 4;
+}
+
+// The heading of a vehicle's route out of `at`, or -1 if its route does not say.
+int routeHeadingAfter(const Vehicle &v, Vec3<int> at)
+{
+	if (v.missions.empty())
+	{
+		return -1;
+	}
+	const auto &path = v.missions.front().currentPlannedPath;
+	auto it = std::find(path.begin(), path.end(), at);
+	if (it == path.end())
+	{
+		return -1;
+	}
+	for (++it; it != path.end(); ++it)
+	{
+		if (*it != at)
+		{
+			return VehicleMission::roadHeading(at, *it);
+		}
+	}
+	return -1;
+}
+} // namespace
+
+int VehicleMission::roadHeading(Vec3<int> from, Vec3<int> to)
+{
+	const int dx = to.x - from.x, dy = to.y - from.y;
+	if (dx == 0 && dy == -1)
+	{
+		return 0;
+	}
+	if (dx == 1 && dy == 0)
+	{
+		return 1;
+	}
+	if (dx == 0 && dy == 1)
+	{
+		return 2;
+	}
+	if (dx == -1 && dy == 0)
+	{
+		return 3;
+	}
+	return -1;
+}
+
+sp<Vehicle> VehicleMission::roadBlocker(const Vehicle &v, const Tile *from, Tile *to,
+                                        int exitHeading) const
+{
+	const int inHeading = roadHeading(from->position, to->position);
+	if (inHeading < 0 || exitHeading < 0)
+	{
+		return nullptr;
+	}
+	const bool junction = isRoadJunction(*to);
+	const int mine = (inHeading + 2) % 4 + exitHeading * 4;
+	for (auto &obj : to->intersectingObjects)
+	{
+		if (obj->getType() != TileObject::Type::Vehicle)
+		{
+			continue;
+		}
+		// Only road vehicles take part (UFO2P's scans skip every slot whose kind is not 0).
+		auto other = std::static_pointer_cast<TileObjectVehicle>(obj)->getVehicle();
+		if (!other || other.get() == &v || other->crashed || !other->tileObject ||
+		    other->type->type != VehicleType::Type::Road)
+		{
+			continue;
+		}
+		// On the tile, or on its way into it. A car on a parallel road can overlap this tile's
+		// edge from its lane; it is not on it.
+		const auto at = other->tileObject->getOwningTile()->position;
+		const Vec3<int> goal{static_cast<int>(floorf(other->goalPosition.x)),
+		                     static_cast<int>(floorf(other->goalPosition.y)),
+		                     static_cast<int>(floorf(other->goalPosition.z))};
+		const bool entering =
+		    at != to->position && goal.x == to->position.x && goal.y == to->position.y;
+		if (!entering && at != to->position)
+		{
+			continue;
+		}
+		int theirIn, theirOut;
+		if (entering)
+		{
+			theirIn = roadHeading(at, to->position);
+			theirOut = routeHeadingAfter(*other, to->position);
+			theirOut = theirOut < 0 ? theirIn : theirOut;
+		}
+		else if (goal.x != at.x || goal.y != at.y)
+		{
+			theirOut = roadHeading(at, goal); // leaving the tile
+			theirIn = theirOut;
+		}
+		else
+		{
+			theirOut = routeHeadingAfter(*other, at);
+			// A queue wait sets goalPosition to the current position. Its old approach facing
+			// must not turn a known departure back into a crossing turn: adjacent junctions
+			// would then hold opposite lanes forever. Classify it as leaving by its route.
+			theirOut = theirOut < 0 ? facingHeading(*other) : theirOut;
+			theirIn = theirOut;
+		}
+		if (theirIn < 0 || theirOut < 0)
+		{
+			return other; // cannot tell which way it goes: treat it as in the way
+		}
+		// Going our way out of the tile: queue behind it (FUN_00031be0, FUN_00031a4c).
+		if (theirOut == exitHeading)
+		{
+			return other;
+		}
+		// Off junctions the other lane is free; on one, give way where the ways cross.
+		if (junction && ROAD_CONFLICT[mine][(theirIn + 2) % 4 + theirOut * 4])
+		{
+			return other;
+		}
+	}
+	return nullptr;
+}
+
+bool VehicleMission::roadUTurn(Vehicle &v, Tile *from, int heading)
+{
+	const auto *c = roadConnections(*from);
+	if (heading < 0 || !c)
+	{
+		return false;
+	}
+	// FUN_00032428 excludes terminal road records, then accepts straight trajectories 2, 7, 8
+	// and 0xd even across a junction. OpenApoc has no original trajectory field: use its
+	// planned heading and an opposite road connection, rather than requiring only two exits.
+	const int back = (heading + 2) % 4;
+	if (from->presentScenery->type->road_type == SceneryTileType::RoadType::Terminal ||
+	    !(*c)[heading] || !(*c)[back])
+	{
+		return false;
+	}
+	static const int dx[4] = {0, 1, 0, -1}, dy[4] = {-1, 0, 1, 0};
+	const GroundVehicleTileHelper road{from->map, v.type->type};
+	std::deque<Vec3<int>> path{from->position};
+	Tile *at = from;
+	int dir = back;
+	// Back along the road to the first junction or dead end; the route is planned again there,
+	// as FUN_00032428's path reset (+0xce = 0x31) has the EXE do.
+	for (int steps = 0; steps < 32; steps++)
+	{
+		Tile *next = nullptr;
+		for (int dz : {0, 1, -1})
+		{
+			const Vec3<int> p{at->position.x + dx[dir], at->position.y + dy[dir],
+			                  at->position.z + dz};
+			if (from->map.tileIsValid(p) && road.canEnterTile(at, from->map.getTile(p)))
+			{
+				next = from->map.getTile(p);
+				break;
+			}
+		}
+		if (!next)
+		{
+			break;
+		}
+		path.push_back(next->position);
+		const auto *nc = roadConnections(*next);
+		if (!nc || isRoadJunction(*next))
+		{
+			break;
+		}
+		int onward = -1, exits = 0;
+		for (int d = 0; d < 4; d++)
+		{
+			if ((*nc)[d] && d != (dir + 2) % 4)
+			{
+				onward = d;
+				exits++;
+			}
+		}
+		if (exits != 1)
+		{
+			break;
+		}
+		dir = onward;
+		at = next;
+	}
+	if (path.size() < 2)
+	{
+		return false;
+	}
+	// Then on from that junction, but not straight back the way it came: the jam is that way.
+	const auto &last = path.back();
+	auto *lastTile = from->map.getTile(last);
+	const auto target = currentPlannedPath.empty() ? last : currentPlannedPath.back();
+	const auto *jc = roadConnections(*lastTile);
+	if (jc && isRoadJunction(*lastTile) && target != last && v.city)
+	{
+		// Another candidate lookup can clear routeCache, so retain an owned copy of the winner.
+		std::vector<Vec3<int>> best;
+		bool foundBest = false;
+		Vec3<int> bestFirst;
+		for (int d = 0; d < 4; d++)
+		{
+			if (!(*jc)[d] || d == (dir + 2) % 4)
+			{
+				continue;
+			}
+			for (int dz : {0, 1, -1})
+			{
+				const Vec3<int> p{last.x + dx[d], last.y + dy[d], last.z + dz};
+				if (!from->map.tileIsValid(p) || !road.canEnterTile(lastTile, from->map.getTile(p)))
+				{
+					continue;
+				}
+				const auto &route = v.city->findShortestPath(p, target, road);
+				const auto away = std::find_if(route.begin(), route.end(),
+				                               [p](const Vec3<int> &node) { return node != p; });
+				// Taking a branch and immediately returning to this junction is no detour: it
+				// can force a U-turn on its first bend and hold opposing traffic indefinitely.
+				if (away != route.end() && *away == last)
+				{
+					break;
+				}
+				if ((p == target || (!route.empty() && route.back() == target)) &&
+				    (!foundBest || route.size() < best.size()))
+				{
+					best = route;
+					foundBest = true;
+					bestFirst = p;
+				}
+				break;
+			}
+		}
+		if (foundBest)
+		{
+			if (best.empty() || best.front() != bestFirst)
+			{
+				path.push_back(bestFirst);
+			}
+			path.insert(path.end(), best.begin(), best.end());
+		}
+	}
+	LogInfo("{0} turned round at {1}, stopped for {2} ticks", v.name, from->position,
+	        roadStoppedTicks - 1);
+	currentPlannedPath.assign(path.begin(), path.end());
+	return true;
+}
+
+// ATVs (kind 2) only, which FUN_000395E4 moves with the flyers: one vehicle per tile, a local
+// replan round a blocker (FUN_0003f704), then a 12-count wait. Measured on a long learner save
+// when road cars used these rules too, planning round every block left 96 of 97 cars oscillating
+// -- over a quarter of all their moves undid the one before -- and 71 making no progress at all.
+// So: wait behind a vehicle that is moving on; pass a head-on one; plan round anything that is
+// not going anywhere.
+sp<Vehicle> VehicleMission::blockingVehicle(const Vehicle &v, Tile *to) const
+{
+	for (auto &obj : to->intersectingObjects)
+	{
+		if (obj->getType() != TileObject::Type::Vehicle)
+		{
+			continue;
+		}
+		auto blocker = std::static_pointer_cast<TileObjectVehicle>(obj)->getVehicle();
+		if (blocker && blocker.get() != &v && !blocker->crashed)
+		{
+			return blocker;
+		}
+	}
+	return nullptr;
+}
+
+// Two ATVs meeting head-on pass each other. The EXE has one kind-2 vehicle per tile and sends one
+// of the pair round the other (FUN_0003f704), which with OpenApoc's vehicle counts gridlocked
+// single-lane stretches: they gave way, came back and gave way again. A vehicle still waits behind
+// one going its way. (Road vehicles do not come here: see roadBlocker.)
+VehicleMission::Blocked VehicleMission::respondToBlocker(const Vehicle &v [[maybe_unused]],
+                                                         const Tile *from,
+                                                         const Vehicle &blocker) const
+{
+	if (blocker.missions.empty())
+	{
+		return Blocked::WalkRound; // parked or idle: it will not clear the way
+	}
+	const auto &theirs = blocker.missions.front();
+	const auto theirTile = blocker.tileObject->getOwningTile()->position;
+	Vec3<int> theirNext = theirTile;
+	for (const auto &p : theirs.currentPlannedPath)
+	{
+		if (p != theirTile)
+		{
+			theirNext = p;
+			break;
+		}
+	}
+	if (theirNext == from->position)
+	{
+		return Blocked::DriveThrough; // head-on: pass
+	}
+	if (theirs.boxedIn && theirs.blockedWaitTicks > 0)
+	{
+		return Blocked::WalkRound; // it cannot get out of the way
+	}
+	if (theirNext == theirTile)
+	{
+		return Blocked::WalkRound; // nowhere to go
+	}
+	return Blocked::Wait; // moving on: queue behind it
+}
+
+// UFO2P FUN_0003f704 (VA 0x3f704), the planner FUN_000395E4 runs when a kind-2 vehicle (an ATV)
+// is blocked by a vehicle. Road vehicles never use it: see roadBlocker and roadUTurn.
+// Candidates are greedy walks of up to 8 cardinal steps within 8 tiles of the start: each step
+// takes the first move, in order of preference toward the target, onto a road tile that is free of
+// vehicles and not yet visited by this walk. The walk ending nearest the target wins -- even one
+// farther than the start, which is what lets a queue back out -- with 0x18 off for ending on it,
+// and the whole walk is committed. The EXE seeds its candidates from the 26 rows of a precomputed
+// direction table (DAT_00182a64); one candidate per first move approximates them.
+bool VehicleMission::planAroundVehicles(Vehicle &v, Vec3<int> target)
+{
+	if (!v.tileObject || !v.city)
+	{
+		return false;
+	}
+	constexpr int RADIUS = 8, MAX_STEPS = 8, ON_TARGET_BONUS = 0x18;
+	auto &map = *v.city->map;
+	const GroundVehicleTileHelper helper{map, v};
+	const auto start = v.tileObject->getOwningTile()->position;
+	// Cardinal moves; a road may climb or drop a level on the way.
+	static const std::array<Vec3<int>, 12> moves = {
+	    Vec3<int>{1, 0, 0}, {-1, 0, 0}, {0, 1, 0},  {0, -1, 0},  {1, 0, 1},  {-1, 0, 1},
+	    Vec3<int>{0, 1, 1}, {0, -1, 1}, {1, 0, -1}, {-1, 0, -1}, {0, 1, -1}, {0, -1, -1}};
+	auto preferred = [&](Vec3<int> from)
+	{
+		std::array<Vec3<int>, 12> next;
+		for (size_t i = 0; i < moves.size(); i++)
+		{
+			next[i] = from + moves[i];
+		}
+		std::stable_sort(next.begin(), next.end(), [&](const Vec3<int> &a, const Vec3<int> &b)
+		                 { return plannerDistance(a, target) < plannerDistance(b, target); });
+		return next;
+	};
+	auto canStep = [&](Vec3<int> from, Vec3<int> to, const std::vector<Vec3<int>> &visited)
+	{
+		return std::abs(to.x - start.x) <= RADIUS && std::abs(to.y - start.y) <= RADIUS &&
+		       std::find(visited.begin(), visited.end(), to) == visited.end() &&
+		       map.tileIsValid(to) && helper.canEnterTile(map.getTile(from), map.getTile(to));
+	};
+	std::vector<Vec3<int>> best;
+	int bestScore = std::numeric_limits<int>::max();
+	for (const auto &first : preferred(start))
+	{
+		std::vector<Vec3<int>> walk{start};
+		if (!canStep(start, first, walk))
+		{
+			continue;
+		}
+		walk.push_back(first);
+		while ((int)walk.size() <= MAX_STEPS)
+		{
+			bool stepped = false;
+			for (const auto &next : preferred(walk.back()))
+			{
+				if (canStep(walk.back(), next, walk))
+				{
+					walk.push_back(next);
+					stepped = true;
+					break;
+				}
+			}
+			if (!stepped)
+			{
+				break;
+			}
+		}
+		const int score =
+		    plannerDistance(walk.back(), target) - (walk.back() == target ? ON_TARGET_BONUS : 0);
+		if (score < bestScore)
+		{
+			bestScore = score;
+			best = std::move(walk);
+		}
+	}
+	if (best.empty())
+	{
+		return false;
+	}
+	currentPlannedPath.assign(best.begin(), best.end());
 	return true;
 }
 
@@ -3074,12 +3838,285 @@ bool VehicleMission::acquireTargetBuilding(GameState &state, Vehicle &v)
 	return (bool)targetBuilding;
 }
 
+// UFO2P FUN_0003a910 @ object-page file 0x2A90F: vehicle +0x171 (UFO_mission_data
+// +0x1B, copied at spawn by FUN_0006da88) decrements every time the UFO reaches a
+// mission destination and, at zero, either picks a new target building
+// (FUN_00091f70 -> FUN_0004db84 -> FUN_0004e0d4, mapped here onto the existing
+// acquireTargetBuilding()/setPathTo() machinery) or, if none is found, resets to
+// target-less. See docs/original-game/findings/U1-U2-V1-incursion.md U1(a).
+//
+// The original's sibling outcome -- just latch an "arrived" flag with no new
+// search -- is gated by an order-type field (vehicle +0x104) whose semantics are
+// NOT BOUND, so it is deliberately not implemented here: guessing at that gate
+// would be exactly the kind of invented filter this project's parity work
+// prohibits. A missionCounter of 0 (the default for missions that don't opt in)
+// keeps this mission's pre-existing unlimited behavior at the current target
+// instead of retargeting every arrival.
+//
+// Returns false if the mission was cancelled for lack of a new target; the caller
+// should stop immediately without pathing further.
+bool VehicleMission::advanceMissionCounterOnArrival(GameState &state, Vehicle &v)
+{
+	if (missionCounter == 0 || --missionCounter != 0)
+	{
+		return true;
+	}
+	// UFO2P FUN_0003a910 branches here on vehicle +0x12C: value 1 latches an
+	// "arrived" flag whose reader (FUN_00059148) flies the craft to the nearest
+	// dimension gate; any other value takes the retarget search below.
+	//
+	// For an incursion-spawned UFO the branch is not a choice. FUN_0006da88 --
+	// the spawn function this file already maps for clampIncursionScatter and
+	// incursionTypeThreshold -- commits the role to +0x166 and then reclobbers
+	// BX with a literal 1 immediately before calling the writer, and two
+	// independent exhaustive writer censuses found nothing that ever touches
+	// +0x12C on an already-spawned vehicle. So +0x12C == 1 is a structural
+	// invariant for this population and the retarget branch is unreachable for
+	// it: these craft always leave. See
+	// docs/original-game/findings/U1-retarget-reconciliation.md.
+	//
+	// The retarget branch is still live code in the original, just for a
+	// different population -- a periodic scheduler (FUN_00092060 ->
+	// FUN_00092470) unrelated to the dimension-gate incursion system, which
+	// writes +0x12C from its own loop index.
+	//
+	// RESOLVED: that scheduler IS OpenApoc's OrganisationRaid::UnauthorizedVehicle
+	// population, so the owner gate below is already the right split and the
+	// default needs no change. The value that becomes +0x12C is an
+	// organisation-table index, not a vehicle type: FUN_00092060 writes it from
+	// the outer-loop variable indexing the same 27-entry 0x1b6-stride org table
+	// bound in O1-O2-M1-city.md, and a raw CMP SI,1/JZ at that loop's top
+	// excludes org indices 0 and 1 -- exactly ORG_XCOM and ORG_ALIENS, and
+	// exactly the set gamestate.cpp gates setRaidMissions on via
+	// initiatesDiplomacy. See findings/U1-scheduler-population.md.
+	//
+	// Gating on the owner rather than on a new serialized field: the two
+	// incursion call sites in gamestate.cpp are exactly the alien-owned ones,
+	// which is the same split the binary makes.
+	if (v.owner == state.getAliens())
+	{
+		// gotoPortal() picks the nearest portal, matching FUN_0005d360's
+		// nearest-match scan over the same gate table. With no portal to reach
+		// it would target {0,0,0} (or dereference an empty list), so fall
+		// through to the retarget search instead of flying at the map corner.
+		if (v.city && !v.city->portals.empty())
+		{
+			v.addMission(state, VehicleMission::gotoPortal(state, v));
+			cancelled = true;
+			return false;
+		}
+	}
+	// Cleared first: acquireTargetBuilding() only assigns targetBuilding when it
+	// finds a match, so a failed search leaves it in the "target-less" state.
+	targetBuilding.clear();
+	if (!acquireTargetBuilding(state, v))
+	{
+		cancelled = true;
+		return false;
+	}
+	return true;
+}
+
 void VehicleMission::updateTimer(unsigned ticks)
 {
 	if (ticks >= this->timeToSnooze)
 		this->timeToSnooze = 0;
 	else
 		this->timeToSnooze -= ticks;
+}
+
+namespace
+{
+
+// FUN_0005d1d8 @ VA 0x5D1D8 / file 0x4D1D7: EAX = n, return uniform [0, n].
+int incursionRand16(GameState &state, int n)
+{
+	if (n < 0)
+	{
+		return 0;
+	}
+	return randBoundsInclusive(state.rng, 0, n);
+}
+
+// FUN_0003b724 clamp: 100 is kept; only values > 100 become 99.
+int clampIncursionTile(int value)
+{
+	if (value < 0)
+	{
+		return 0;
+	}
+	if (value > 100)
+	{
+		return 99;
+	}
+	return value;
+}
+
+bool acceptIncursionZone0(int x, int y)
+{
+	if (x < 0 || x > 100 || y < 0 || y > 100)
+	{
+		return false;
+	}
+	if (x > 10 && x < 90 && y > 10 && y < 90)
+	{
+		return false;
+	}
+	return true;
+}
+
+bool acceptIncursionZone1(int x, int y)
+{
+	if (x < 10 || x > 90 || y < 10 || y > 90)
+	{
+		return false;
+	}
+	if (x > 25 && x < 75 && y > 25 && y < 75)
+	{
+		return false;
+	}
+	return true;
+}
+
+bool acceptIncursionZone2(int x, int y) { return x >= 25 && x <= 75 && y >= 25 && y <= 75; }
+
+void fallbackIncursionZone0(GameState &state, int &x, int &y)
+{
+	const int bucket = incursionRand16(state, 20);
+	if (bucket <= 5)
+	{
+		x = incursionRand16(state, 100);
+		y = incursionRand16(state, 10);
+	}
+	else if (bucket <= 10)
+	{
+		x = incursionRand16(state, 100);
+		y = 100 - incursionRand16(state, 10);
+	}
+	else if (bucket <= 15)
+	{
+		x = 100 - incursionRand16(state, 10);
+		y = incursionRand16(state, 100);
+	}
+	else
+	{
+		x = incursionRand16(state, 10);
+		y = incursionRand16(state, 100);
+	}
+}
+
+void fallbackIncursionZone1(GameState &state, int &x, int &y)
+{
+	const int bucket = incursionRand16(state, 20);
+	if (bucket <= 5)
+	{
+		x = incursionRand16(state, 80) + 10;
+		y = incursionRand16(state, 15) + 10;
+	}
+	else if (bucket <= 10)
+	{
+		x = incursionRand16(state, 80) + 10;
+		y = 90 - incursionRand16(state, 15);
+	}
+	else if (bucket <= 15)
+	{
+		x = 90 - incursionRand16(state, 15);
+		y = incursionRand16(state, 80) + 10;
+	}
+	else
+	{
+		x = incursionRand16(state, 15) + 10;
+		y = incursionRand16(state, 80) + 10;
+	}
+}
+
+} // namespace
+
+Vec2<int> VehicleMission::computeIncursionSpawnXY(GameState &state, int baseX, int baseY,
+                                                  int zoneMode, int scatter, bool alienCity)
+{
+	// UFO2P non-4 FUN_0003b724 @ VA 0x3B724 / file 0x2B723 (ISO CRC 0x4749ffc1).
+	// Main-loop EAX is scatter*2 (listing 0x2B738). Fallback maxes from 0x2B7AF / 0x2B8B8 /
+	// 0x2B9A4.
+	int x = baseX;
+	int y = baseY;
+	bool accepted = false;
+	for (int attempt = 1; attempt <= 11; attempt++)
+	{
+		x = baseX + incursionRand16(state, scatter * 2) - scatter;
+		y = baseY + incursionRand16(state, scatter * 2) - scatter;
+		if (attempt > 10)
+		{
+			break;
+		}
+		if (zoneMode == 0)
+		{
+			accepted = acceptIncursionZone0(x, y);
+		}
+		else if (zoneMode == 1)
+		{
+			accepted = acceptIncursionZone1(x, y);
+		}
+		else
+		{
+			accepted = acceptIncursionZone2(x, y);
+		}
+		if (accepted)
+		{
+			break;
+		}
+	}
+	if (!accepted)
+	{
+		if (zoneMode == 0)
+		{
+			fallbackIncursionZone0(state, x, y);
+		}
+		else if (zoneMode == 1)
+		{
+			fallbackIncursionZone1(state, x, y);
+		}
+		else
+		{
+			x = incursionRand16(state, 50) + 25;
+			y = incursionRand16(state, 50) + 25;
+		}
+	}
+	x = clampIncursionTile(x);
+	y = clampIncursionTile(y);
+	// DAT_000d5060 == 1 (alien city): overwrite, no re-clamp.
+	if (alienCity)
+	{
+		x = incursionRand16(state, 0x6e) - 10;
+		y = incursionRand16(state, 0x6e) - 10;
+	}
+	return {x, y};
+}
+
+int VehicleMission::clampIncursionScatter(int scatter, int typePercent)
+{
+	// FUN_0006da88 @ file 0x5DB80: CMP AX,0x32; scatter==15 → 10.
+	if (typePercent > 50 && scatter == 15)
+	{
+		return 10;
+	}
+	return scatter;
+}
+
+int VehicleMission::incursionTypeThreshold(int constitution, int typePercent)
+{
+	// FUN_0006da88 @ file 0x5DBBF: (instance +0x12e constitution) * type_percent / 100.
+	return (constitution * typePercent) / 100;
+}
+
+void VehicleMission::takeIncursionSpawnPosition(GameState &state, Vehicle &v, int zoneMode,
+                                                int scatter)
+{
+	const int baseX = static_cast<int>(v.position.x);
+	const int baseY = static_cast<int>(v.position.y);
+	const auto xy = computeIncursionSpawnXY(state, baseX, baseY, zoneMode, scatter,
+	                                        v.city && v.city.id == "CITYMAP_ALIEN");
+	v.addMission(state, VehicleMission::gotoLocation(state, v, v.getPreferredPosition(xy.x, xy.y)));
 }
 
 void VehicleMission::takePositionNearPortal(GameState &state, Vehicle &v)
@@ -3214,11 +4251,11 @@ UString VehicleMission::getName()
 }
 
 GroundVehicleTileHelper::GroundVehicleTileHelper(TileMap &map, Vehicle &v)
-    : GroundVehicleTileHelper(map, v.type->type)
+    : map(map), type(v.type->type), v(&v)
 {
 }
 GroundVehicleTileHelper::GroundVehicleTileHelper(TileMap &map, VehicleType::Type type)
-    : map(map), type(type)
+    : map(map), type(type), v(nullptr)
 {
 }
 
@@ -3476,6 +4513,68 @@ bool GroundVehicleTileHelper::canEnterTile(Tile *from, Tile *to, bool, bool &, f
 						return false;
 					}
 					break;
+			}
+		}
+	}
+
+	// Occupancy uses extracted vehicle_data size_x/size_y (same intersectingObjects rule as
+	// flyers).
+	if (v)
+	{
+		Vec2<int> footprint{1, 1};
+		for (const auto &s : v->type->size)
+		{
+			footprint.x = std::max(footprint.x, s.second.x);
+			footprint.y = std::max(footprint.y, s.second.y);
+		}
+		const auto self = v->shared_from_this();
+		// A vehicle already overlapping the tile we stand on never blocks us; only one purely
+		// ahead does (UFO2P FUN_00041d80, called from the occupancy scan at 0x3a11d). That holds
+		// only from where the vehicle really is -- a route planned from elsewhere has no overlap
+		// to excuse.
+		const bool fromIsHere = v->tileObject && v->tileObject->getOwningTile() == from;
+		auto overlapsUs = [&](const sp<TileObject> &obj)
+		{
+			if (!fromIsHere)
+			{
+				return false;
+			}
+			for (const auto &herePos : footprintTiles(fromPos, footprint))
+			{
+				if (map.tileIsValid(herePos))
+				{
+					const auto &here = map.getTile(herePos)->intersectingObjects;
+					if (here.find(obj) != here.end())
+					{
+						return true;
+					}
+				}
+			}
+			return false;
+		};
+		for (const auto &tilePos : footprintTiles(toPos, footprint))
+		{
+			if (!map.tileIsValid(tilePos))
+			{
+				return false;
+			}
+			auto tile = map.getTile(tilePos);
+			for (auto &obj : tile->intersectingObjects)
+			{
+				if (obj->getType() != TileObject::Type::Vehicle)
+				{
+					continue;
+				}
+				auto vehicleTile = std::static_pointer_cast<TileObjectVehicle>(obj);
+				if (vehicleTile->getVehicle() == self || overlapsUs(obj))
+				{
+					continue;
+				}
+				const bool vehicleCrashed = vehicleTile->getVehicle()->crashed;
+				if (v->crashed || !vehicleCrashed)
+				{
+					return false;
+				}
 			}
 		}
 	}

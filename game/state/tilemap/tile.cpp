@@ -20,8 +20,8 @@
 namespace OpenApoc
 {
 
-Tile::Tile(TileMap &map, Vec3<int> position, int layerCount)
-    : map(map), position(position), drawnObjects(layerCount)
+Tile::Tile(TileMap &map, Vec3<int> position, int layerCount [[maybe_unused]])
+    : map(map), position(position)
 {
 }
 
@@ -63,7 +63,7 @@ Vec3<float> Tile::getRestingPosition(bool large, bool overlay)
 	                   position.z + (overlay ? overlayHeight : height)};
 }
 
-sp<BattleMapPart> Tile::getItemSupportingObject() { return supportProviderForItems; }
+sp<BattleMapPart> Tile::getItemSupportingObject() { return battleView().supportProviderForItems; }
 
 bool Tile::getSolidGround(bool large)
 {
@@ -245,6 +245,7 @@ bool Tile::getHeadFits(bool large, int height)
 
 void Tile::updateBattlescapeUIDrawOrder()
 {
+	auto &b = battle();
 	if (map.ceaseUpdates)
 	{
 		return;
@@ -259,52 +260,57 @@ void Tile::updateBattlescapeUIDrawOrder()
 		auto &obj = drawnObjects[0][obj_id];
 		if (!backFound && obj->getType() != TileObject::Type::Ground)
 		{
-			drawBattlescapeSelectionBackAt = obj_id;
+			b.drawBattlescapeSelectionBackAt = obj_id;
 			backFound = true;
 		}
 		if (!targetFound && (int)obj->getType() > 3)
 		{
-			drawTargetLocationIconAt = obj_id;
+			b.drawTargetLocationIconAt = obj_id;
 			targetFound = true;
 		}
 	}
 	if (!backFound)
 	{
-		drawBattlescapeSelectionBackAt = obj_id;
+		b.drawBattlescapeSelectionBackAt = obj_id;
 	}
 	if (!targetFound)
 	{
-		drawTargetLocationIconAt = obj_id;
+		b.drawTargetLocationIconAt = obj_id;
 	}
 }
 
 void Tile::updateBattlescapeUnitPresent()
 {
-	firstUnitPresent = nullptr;
+	auto &b = battle();
+	b.firstUnitPresent = nullptr;
 	for (auto &o : intersectingObjects)
 	{
 		if (o->getType() == TileObject::Type::Unit)
 		{
 			auto u = std::static_pointer_cast<TileObjectBattleUnit>(o);
-			if (!firstUnitPresent)
+			if (!b.firstUnitPresent)
 			{
-				firstUnitPresent = u;
+				b.firstUnitPresent = u;
 			}
 			auto pos = o->getPosition();
 			auto x = pos.x - position.x;
 			auto y = pos.y - position.y;
-			doorOpeningUnitPresent =
-			    doorOpeningUnitPresent | (x > 0.45f && x < 0.55f && y > 0.45f && y < 0.55f) ||
+			// A small unit's bounds can reach into the tile above it, so only count it
+			// if it is standing in this tile, otherwise it opens doors on the level above
+			bool standingHere = o->getOwningTile() == this;
+			b.doorOpeningUnitPresent =
+			    b.doorOpeningUnitPresent |
+			        (standingHere && x > 0.45f && x < 0.55f && y > 0.45f && y < 0.55f) ||
 			    u->getUnit()->isLarge();
-			if (firstUnitPresent && doorOpeningUnitPresent)
+			if (b.firstUnitPresent && b.doorOpeningUnitPresent)
 			{
 				break;
 			}
 		}
 	}
-	if (!firstUnitPresent)
+	if (!b.firstUnitPresent)
 	{
-		doorOpeningUnitPresent = false;
+		b.doorOpeningUnitPresent = false;
 	}
 }
 
@@ -336,6 +342,7 @@ void Tile::updateCityscapeParameters()
 
 void Tile::updateBattlescapeParameters()
 {
+	auto &b = battle();
 	if (map.ceaseUpdates)
 	{
 		return;
@@ -350,9 +357,9 @@ void Tile::updateBattlescapeParameters()
 	canStand = false;
 	hasLift = false;
 	hasExit = false;
-	walkSfx = nullptr;
-	objectDropSfx = nullptr;
-	supportProviderForItems = nullptr;
+	b.walkSfx = nullptr;
+	b.objectDropSfx = nullptr;
+	b.supportProviderForItems = nullptr;
 	closedDoorLeft = false;
 	closedDoorRight = false;
 	for (auto &o : ownedObjects)
@@ -368,21 +375,27 @@ void Tile::updateBattlescapeParameters()
 			if (mp->type->floor ||
 			    (o->getType() == TileObject::Type::Feature && !mp->type->gravlift))
 			{
-				if (!supportProviderForItems ||
-				    supportProviderForItems->type->height < mp->type->height)
+				if (!b.supportProviderForItems ||
+				    b.supportProviderForItems->type->height < mp->type->height)
 				{
-					supportProviderForItems = mp;
+					b.supportProviderForItems = mp;
 				}
 			}
 			solidGround = solidGround || (mp->type->floor && !mp->type->gravlift) ||
 			              (o->getType() == TileObject::Type::Feature && !mp->type->gravlift);
 			hasLift = hasLift || mp->type->gravlift;
 			hasExit = hasExit || mp->type->exit;
-			movementCostIn = std::max(movementCostIn, mp->type->movement_cost);
+			// A cost of 0 means the part sets no cost of its own; leaving the tile at its "no
+			// cost yet" sentinel lets it fall back to the standard cost below instead of becoming
+			// free to enter.
+			if (mp->type->movement_cost > 0)
+			{
+				movementCostIn = std::max<int>(movementCostIn, mp->type->movement_cost);
+			}
 			if (mp->type->sfxIndex != -1)
 			{
-				walkSfx = mp->type->walkSounds;
-				objectDropSfx = mp->type->objectDropSound;
+				b.walkSfx = mp->type->walkSounds;
+				b.objectDropSfx = mp->type->objectDropSound;
 			}
 		}
 		if (o->getType() == TileObject::Type::LeftWall)
@@ -406,6 +419,12 @@ void Tile::updateBattlescapeParameters()
 			closedDoorRight = mp->door && !mp->door->open;
 		}
 	}
+	if (hasLift)
+	{
+		// A lift feature is the vertical passage; a plain floor drawn in the same tile must not
+		// block it.
+		solidGround = false;
+	}
 	canStand = solidGround || hasLift;
 	if (!canStand && position.z > 0)
 	{
@@ -416,7 +435,7 @@ void Tile::updateBattlescapeParameters()
 		canStand = t->solidGround && t->height >= 0.9625f;
 		if (canStand)
 		{
-			movementCostIn = std::max(movementCostIn, t->movementCostOver);
+			movementCostIn = std::max<int>(movementCostIn, t->movementCostOver);
 		}
 	}
 	if (movementCostIn == -1)
@@ -435,7 +454,7 @@ void Tile::updateBattlescapeParameters()
 			if (!t->canStand)
 			{
 				t->canStand = true;
-				t->movementCostIn = std::max(movementCostOver, t->movementCostIn);
+				t->movementCostIn = std::max<int>(movementCostOver, t->movementCostIn);
 			}
 		}
 	}
@@ -450,15 +469,15 @@ void Tile::updateBattlescapeParameters()
 
 bool Tile::updateVisionBlockage(int value)
 {
-	if (visionBlockValue == value)
+	if (battleView().visionBlockValue == value)
 	{
 		return false;
 	}
-	visionBlockValue = value;
+	battle().visionBlockValue = value;
 	return true;
 }
 
-sp<TileObjectBattleUnit> Tile::getUnitIfPresent() const { return firstUnitPresent; }
+sp<TileObjectBattleUnit> Tile::getUnitIfPresent() const { return battleView().firstUnitPresent; }
 
 sp<TileObjectBattleUnit> Tile::getUnitIfPresent(bool onlyConscious, bool mustOccupy,
                                                 bool mustBeStatic,

@@ -6,7 +6,10 @@
 #include "game/state/tilemap/tilemap.h"
 #include "library/strings.h"
 #include "library/vec.h"
+#include <algorithm>
+#include <deque>
 #include <list>
+#include <vector>
 
 namespace OpenApoc
 {
@@ -67,6 +70,7 @@ class GroundVehicleTileHelper : public CanEnterTileHelper
   private:
 	TileMap &map;
 	VehicleType::Type type;
+	const Vehicle *v = nullptr;
 
   public:
 	GroundVehicleTileHelper(TileMap &map, Vehicle &v);
@@ -86,6 +90,51 @@ class GroundVehicleTileHelper : public CanEnterTileHelper
 
 	static float getDistanceStatic(Vec3<float> from, Vec3<float> to);
 	static float getDistanceStatic(Vec3<float> from, Vec3<float> toStart, Vec3<float> toEnd);
+
+	// The vehicle_data size_x/size_y tiles covered when the origin is `origin`, row by row.
+	// Computed on the fly: canEnterTile asks for it on every step of every ground route.
+	class Footprint
+	{
+	  public:
+		class iterator
+		{
+		  public:
+			iterator(const Footprint &footprint, int index) : footprint(footprint), index(index) {}
+			Vec3<int> operator*() const { return footprint[index]; }
+			iterator &operator++()
+			{
+				++index;
+				return *this;
+			}
+			bool operator!=(const iterator &other) const { return index != other.index; }
+
+		  private:
+			const Footprint &footprint;
+			int index;
+		};
+
+		Footprint(Vec3<int> origin, Vec2<int> size)
+		    : origin(origin), width(std::max(1, size.x)), height(std::max(1, size.y))
+		{
+		}
+		size_t size() const { return static_cast<size_t>(width * height); }
+		Vec3<int> operator[](size_t index) const
+		{
+			const int i = static_cast<int>(index);
+			return {origin.x + i % width, origin.y + i / width, origin.z};
+		}
+		iterator begin() const { return {*this, 0}; }
+		iterator end() const { return {*this, width * height}; }
+
+	  private:
+		Vec3<int> origin;
+		int width;
+		int height;
+	};
+	static Footprint footprintTiles(Vec3<int> origin, Vec2<int> size)
+	{
+		return Footprint(origin, size);
+	}
 
 	// Convert vector direction into index for tube array
 	int convertDirection(Vec3<int> dir) const;
@@ -189,12 +238,68 @@ class VehicleMission
 	void setFollowPath(GameState &state, Vehicle &v);
 	bool advanceAlongPath(GameState &state, Vehicle &v, Vec3<float> &destPos, float &destFacing,
 	                      int &turboTiles);
+	// An ATV blocked by another vehicle: plan a short walk around it, treating vehicles as walls
+	// (UFO2P FUN_0003f704, the planner of the kind-2 vehicles FUN_000395E4 moves). Replaces the
+	// planned path and returns true, or returns false when every way out is blocked.
+	bool planAroundVehicles(Vehicle &v, Vec3<int> target);
+	// UFO2P's road-vehicle rules (kind 0, FUN_000303e4 -> FUN_00033818 / FUN_00032428): two lanes,
+	// right-hand traffic. The road vehicle that stops v stepping from `from` to `to` and then out
+	// of `to` heading `exitHeading`: one in `to` leaving it the same way (queue behind it), or, on
+	// a junction tile only, one whose way across it crosses v's. Cars going other ways pass.
+	sp<Vehicle> roadBlocker(const Vehicle &v, const Tile *from, Tile *to, int exitHeading) const;
+	// Stopped long enough on a straight road: turn round where it stands (FUN_00032428), then drive
+	// back to the last junction and on from it by any way but back into the jam. Replaces the
+	// planned path; returns false if it cannot turn here.
+	bool roadUTurn(Vehicle &v, Tile *from, int heading);
+	// NESW index of a one-tile step, -1 if it is not one.
+	static int roadHeading(Vec3<int> from, Vec3<int> to);
+	// How far right of the road's centre line a road vehicle drives: UFO2P's straight in-tile
+	// trajectories (table 0xD6A00) run at 20 and 11 of a 32-unit tile, ±4.5 about 15.5.
+	static constexpr float ROAD_LANE_OFFSET = 4.5f / 32.0f;
+	// FUN_00032428 turns a stopped car round when its stopped count reaches 0x3d. The count gains
+	// half the speed setting a frame while the clock gains the whole setting: 122 vanilla ticks,
+	// which is 488 OpenApoc ticks.
+	static constexpr unsigned int ROAD_UTURN_TICKS = 488;
+	// The vehicle, other than v, that stops v stepping onto the tile.
+	sp<Vehicle> blockingVehicle(const Vehicle &v, Tile *to) const;
+	// What a ground vehicle does about the vehicle blocking its step from a tile.
+	enum class Blocked
+	{
+		Wait,        // for it to move on
+		WalkRound,   // it is not going anywhere: get round it
+		DriveThrough // it is coming the other way: pass it
+	};
+	Blocked respondToBlocker(const Vehicle &v, const Tile *from, const Vehicle &blocker) const;
+	// Whether a ground vehicle could take the next step of its route now.
+	bool nextStepIsFree(Vehicle &v) const;
+	// How long a car waits behind one that is moving on before it tries the step again.
+	static constexpr unsigned int QUEUE_WAIT_TICKS = 8;
+	// UFO2P's 12-count wait (0x3a290) drops by half the speed setting each frame while the clock
+	// gains the whole setting: 24 vanilla ticks at any speed, which is 96 OpenApoc ticks.
+	static constexpr unsigned int BLOCKED_WAIT_TICKS = 96;
+	// Walks round vehicles, without getting past any of them, after which a ground vehicle drives
+	// through.
+	static constexpr unsigned int PASS_THROUGH_AFTER_BLOCKS = 4;
 	bool isTakingOff(Vehicle &v);
 	int getDefaultIterationCount(Vehicle &v);
 	static Vec3<float> getRandomMapEdgeCoordinates(GameState &state, StateRef<City> city);
 	bool acquireTargetBuilding(GameState &state, Vehicle &v);
+	// UFO2P FUN_0003a910 @ object-page file 0x2A90F: vehicle +0x171 decrements every
+	// time the UFO reaches a mission destination and, at zero, either retargets or
+	// clears the target. See docs/original-game/findings/U1-U2-V1-incursion.md U1(a).
+	// Returns false if the mission was cancelled for lack of a new target (the
+	// caller should stop without pathing further).
+	bool advanceMissionCounterOnArrival(GameState &state, Vehicle &v);
 	void updateTimer(unsigned ticks);
 	void takePositionNearPortal(GameState &state, Vehicle &v);
+	// UFO2P FUN_0003b724 @ VA 0x3B724 / file 0x2B723: zone_mode + scatter → tile XY.
+	static Vec2<int> computeIncursionSpawnXY(GameState &state, int baseX, int baseY, int zoneMode,
+	                                         int scatter, bool alienCity = false);
+	// FUN_0006da88 @ file 0x5DB80: type_percent > 50 and scatter == 15 → scatter 10.
+	static int clampIncursionScatter(int scatter, int typePercent);
+	// FUN_0006da88 @ file 0x5DBBF: (constitution * type_percent) / 100 → instance +0x168.
+	static int incursionTypeThreshold(int constitution, int typePercent);
+	void takeIncursionSpawnPosition(GameState &state, Vehicle &v, int zoneMode, int scatter);
 	static bool canRecoverVehicle(const GameState &state, const Vehicle &v, const Vehicle &target);
 
 	// Methods to create new missions
@@ -213,8 +318,11 @@ class VehicleMission
 	                                                  bool subvert = false,
 	                                                  StateRef<Building> target = nullptr);
 	static VehicleMission attackVehicle(GameState &state, Vehicle &v, StateRef<Vehicle> target);
+	// missionCounter: UFO_mission_data +0x1B, copied to vehicle +0x171 by FUN_0006da88.
+	// See advanceMissionCounterOnArrival() for the zero-transition it drives.
 	static VehicleMission attackBuilding(GameState &state, Vehicle &v,
-	                                     StateRef<Building> target = nullptr);
+	                                     StateRef<Building> target = nullptr,
+	                                     unsigned int missionCounter = 0);
 	static VehicleMission followVehicle(GameState &state, Vehicle &v, StateRef<Vehicle> target);
 	static VehicleMission followVehicle(GameState &state, Vehicle &v,
 	                                    std::list<StateRef<Vehicle>> &targets);
@@ -223,7 +331,8 @@ class VehicleMission
 	                                   StateRef<Building> target = nullptr);
 	static VehicleMission snooze(GameState &state, Vehicle &v, unsigned int ticks);
 	static VehicleMission selfDestruct(GameState &state, Vehicle &v);
-	static VehicleMission arriveFromDimensionGate(GameState &state, Vehicle &v, int ticks = 0);
+	static VehicleMission arriveFromDimensionGate(GameState &state, Vehicle &v, int ticks = 0,
+	                                              int zoneMode = -1, int scatter = 0);
 	static VehicleMission restartNextMission(GameState &state, Vehicle &v);
 	static VehicleMission crashLand(GameState &state, Vehicle &v);
 	static VehicleMission patrol(GameState &state, Vehicle &v, bool home = false,
@@ -278,9 +387,15 @@ class VehicleMission
 	StateRef<Vehicle> targetVehicle;
 	// FollowVehicle
 	std::list<StateRef<Vehicle>> targets;
+	// ArriveFromDimensionGate: UFO_mission_data tail (FUN_0006da88 → FUN_0003b724). -1 = legacy.
+	int incursionZoneMode = -1;
+	int incursionScatter = 0;
 	// Snooze, SelfDestruct
 	unsigned int timeToSnooze = 0;
 	// RecoverVehicle, InfiltrateSubvert, Patrol: waypoints
+	// AttackBuilding: UFO_mission_data +0x1B / vehicle +0x171 (see attackBuilding()
+	// and advanceMissionCounterOnArrival()); 0 keeps the pre-existing unlimited
+	// behavior at the current target.
 	unsigned int missionCounter = 0;
 	// InfiltrateSubvert: mode
 	bool subvert = false;
@@ -289,6 +404,21 @@ class VehicleMission
 
 	bool cancelled = false;
 
-	std::list<Vec3<int>> currentPlannedPath;
+	// Ground vehicle boxed in by other vehicles: ticks left to wait before trying the step again
+	// (UFO2P's 12-count at 0x3a290). Neither re-plans meanwhile, nor moves unless the next tile of
+	// its route comes free.
+	unsigned int blockedWaitTicks = 0;
+	// The wait above is for being boxed in, not for queueing behind a car that is moving on.
+	bool boxedIn = false;
+	// Road vehicle held up by another: ticks since it stopped, plus one (0 while it is moving).
+	unsigned int roadStoppedTicks = 0;
+	// Times blocked by a vehicle (other than queueing) since last getting past one, and the tile
+	// it was last stopped from entering.
+	unsigned int vehicleBlocks = 0;
+	Vec3<int> blockedStep = {-1, -1, -1};
+
+	// A deque, not a list: every mission start copies a whole route into it and every step pops
+	// one tile off the front, and a list allocated and freed a node for each tile.
+	std::deque<Vec3<int>> currentPlannedPath;
 };
 } // namespace OpenApoc

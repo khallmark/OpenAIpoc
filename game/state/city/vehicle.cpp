@@ -32,12 +32,15 @@
 #include "game/state/tilemap/tileobject_shadow.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/sp.h"
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <glm/glm.hpp>
 #include <glm/gtx/vector_angle.hpp>
 #include <iostream>
+#include <iterator>
 #include <limits>
+#include <map>
 #include <random>
 
 namespace OpenApoc
@@ -46,6 +49,30 @@ namespace OpenApoc
 namespace
 {
 static const float M_2xPI = 2.0f * M_PI;
+// Walks a vehicle's equipment as the VEquipmentType range that VehicleType's stat templates take,
+// so a stat query (getSpeed runs every tick for every flyer) doesn't build a list to do it.
+class EquipmentTypeIterator
+{
+  public:
+	using iterator_category = std::forward_iterator_tag;
+	using value_type = sp<VEquipmentType>;
+	using difference_type = std::ptrdiff_t;
+	using pointer = const sp<VEquipmentType> *;
+	using reference = sp<VEquipmentType>;
+
+	explicit EquipmentTypeIterator(std::list<sp<VEquipment>>::const_iterator it) : it(it) {}
+	sp<VEquipmentType> operator*() const { return (*it)->type.getSp(); }
+	EquipmentTypeIterator &operator++()
+	{
+		++it;
+		return *this;
+	}
+	bool operator==(const EquipmentTypeIterator &other) const { return it == other.it; }
+	bool operator!=(const EquipmentTypeIterator &other) const { return it != other.it; }
+
+  private:
+	std::list<sp<VEquipment>>::const_iterator it;
+};
 float xyToFacing(const Vec2<float> &xy)
 {
 	float a1 = acosf(-xy.y);
@@ -893,7 +920,6 @@ void VehicleMover::updateFalling(GameState &state, unsigned int ticks)
 		if (vehicleHealth != 0 && vehicle.getMaxHealth() / vehicle.getHealth() >= 3 &&
 		    randBoundsExclusive(state.rng, 0, 100) < 2)
 		{
-			LogWarning("Doodads");
 			UString doodadId = randBool(state.rng) ? "DOODAD_1_AUTOCANNON" : "DOODAD_2_AIRGUARD";
 			auto doodadPos = vehicle.position;
 			doodadPos.x += (float)randBoundsInclusive(state.rng, -3, 3) / 10.0f;
@@ -994,6 +1020,14 @@ void VehicleMover::updateFalling(GameState &state, unsigned int ticks)
 				plowedThrough = randBoundsExclusive(state.rng, 0, 100) < plowThroughChance;
 				if (plowedThrough)
 				{
+					// The original charges a vehicle clearing obstructing building scenery to
+					// X-COM's "Damage to City" whoever owns the vehicle (UFO2P.EXE FUN_00041644,
+					// score call at VA 0x41B99, responsible org hard-coded to 1). Charged before
+					// die() can swap the tile for its damaged form.
+					if (tile->presentScenery->building)
+					{
+						Scenery::chargeCityDamage(state, tile->presentScenery->type->value);
+					}
 					// Allow "into" to remain damaged, kill others outright
 					tile->presentScenery->die(state, atvMode != SceneryTileType::WalkMode::Into);
 
@@ -1123,6 +1157,33 @@ void VehicleMover::updateFalling(GameState &state, unsigned int ticks)
 				}
 				break;
 			}
+		}
+		else if (newPosition.z <= 0.0f)
+		{
+			// Reached the map floor with nothing to land on (open or destroyed terrain). The
+			// landing logic above only runs where the tile has scenery, so a vehicle falling here
+			// used to accelerate downwards past z=0 while TileObject::setPosition clamped it back
+			// and warned every physics tick until something else destroyed it.
+			//
+			// falling does not imply crashed -- a healthy craft gets here after losing fuel, or
+			// after the road under a ground vehicle was destroyed. Letting it settle unharmed
+			// would be more lenient than either neighbouring outcome: landing on scenery always
+			// applies collision damage, and falling off the map edge above calls die(). Match the
+			// off-map case, and only let an already-crashed hulk come to rest so it stays
+			// recoverable.
+			if (!vehicle.crashed)
+			{
+				vehicle.die(state, false, nullptr);
+				return;
+			}
+			vehicle.falling = false;
+			vehicle.velocity = {0.0f, 0.0f, 0.0f};
+			vehicle.angularVelocity = 0.0f;
+			newPosition.z = 0.0f;
+			vehicle.setPosition(newPosition);
+			vehicle.goalPosition = vehicle.position;
+			vehicle.goalWaypoints.clear();
+			break;
 		}
 	}
 
@@ -1270,6 +1331,19 @@ VehicleMover::~VehicleMover() = default;
 
 Vehicle::~Vehicle() = default;
 
+int Vehicle::selectDimensionExitPortal(int destinationPortalIndex, int portalCount)
+{
+	if (portalCount <= 0)
+	{
+		return -1;
+	}
+	if (destinationPortalIndex >= 0 && destinationPortalIndex < portalCount)
+	{
+		return destinationPortalIndex;
+	}
+	return -1;
+}
+
 void Vehicle::leaveDimensionGate(GameState &state)
 {
 	// No portals to leave from. return here
@@ -1277,10 +1351,23 @@ void Vehicle::leaveDimensionGate(GameState &state)
 	{
 		return;
 	}
-	auto portal = city->portals.begin();
-	std::uniform_int_distribution<int> portal_rng(0, city->portals.size() - 1);
-	std::advance(portal, portal_rng(state.rng));
-	auto initialPosition = (*portal)->getPosition();
+	// Paired exit when the player clicked a gate (UFO2P non-4 0x149537).
+	// Unset / out-of-range keeps the random dest-city pick.
+	const int exitIndex =
+	    selectDimensionExitPortal(destinationPortalIndex, static_cast<int>(city->portals.size()));
+	sp<Doodad> portal;
+	if (exitIndex >= 0)
+	{
+		portal = city->portals[exitIndex];
+	}
+	else
+	{
+		std::uniform_int_distribution<int> portal_rng(0,
+		                                              static_cast<int>(city->portals.size()) - 1);
+		portal = city->portals[portal_rng(state.rng)];
+	}
+	destinationPortalIndex = -1;
+	auto initialPosition = portal->getPosition();
 	auto initialFacing = 0.0f;
 
 	LogInfo("Leaving dimension gate {0}", this->name);
@@ -1571,6 +1658,28 @@ void Vehicle::dropCarriedVehicle(GameState &state)
 	carriedVehicle.clear();
 }
 
+void Vehicle::loadUnmannedUfoLoot(GameState &state, Vehicle &recovered)
+{
+	StateRef<Building> destination = homeBuilding;
+	if (!destination && !state.player_bases.empty())
+	{
+		destination = state.player_bases.begin()->second->building;
+	}
+	std::map<StateRef<VEquipmentType>, int> counts;
+	for (auto &e : recovered.loot)
+	{
+		if (e)
+		{
+			counts[e]++;
+		}
+	}
+	for (auto &entry : counts)
+	{
+		cargo.emplace_back(state, entry.first, entry.second, 0, nullptr, destination);
+	}
+	recovered.loot.clear();
+}
+
 void Vehicle::provideService(GameState &state, bool otherOrg)
 {
 	if (!currentBuilding)
@@ -1645,7 +1754,8 @@ void Vehicle::provideServiceCargo(GameState &state, bool bio, bool otherOrg)
 			}
 		}
 		// Won't ferry different kind of cargo
-		if ((c.type == Cargo::Type::Bio) != bio)
+		if ((c.type == Cargo::Type::Bio) != bio ||
+		    (otherOrg && !currentBuilding->canFerryTo(*c.destination, *type)))
 		{
 			continue;
 		}
@@ -1703,8 +1813,10 @@ void Vehicle::provideServicePassengers(GameState &state, bool otherOrg)
 			{
 				continue;
 			}
-			// Won't ferry because dislikes
-			if (otherOrg && owner->isRelatedTo(a->owner) == Organisation::Relation::Hostile)
+			// Recheck the pickup when the taxi arrives: relations or access may have changed.
+			if (otherOrg && (owner->isRelatedTo(a->owner) == Organisation::Relation::Hostile ||
+			                 a->owner->isRelatedTo(owner) == Organisation::Relation::Hostile ||
+			                 currentBuilding->taxiFor(state, *a) != type))
 			{
 				continue;
 			}
@@ -1771,8 +1883,10 @@ StateRef<Building> Vehicle::getServiceDestination(GameState &state)
 		}
 		else
 		{
-			// Only force-ferry non-loot cargoes
-			if (it->count != 0 && !destination && it->originalOwner)
+			// Hired carriers must deliver recovered items too. Player craft carrying
+			// their own loot still wait for orders.
+			if (it->count != 0 && !destination &&
+			    (it->originalOwner || owner->providesTransportationServices))
 			{
 				destination = it->destination;
 			}
@@ -1783,16 +1897,16 @@ StateRef<Building> Vehicle::getServiceDestination(GameState &state)
 	std::list<StateRef<Agent>> agentsToRemove;
 	for (auto a : currentAgents)
 	{
-		// Remove agents if wounded and this is their home base
-		if (a->modified_stats.health < a->current_stats.health &&
-		    a->homeBuilding == currentBuilding)
-		{
-			agentsToRemove.push_back(a);
-		}
-		// Skip agents that are just on this craft without a mission
+		// A wounded passenger who just booked a ride away from home must not be
+		// unloaded at pickup and immediately request another taxi.
 		if (a->missions.empty() ||
 		    a->missions.front().type != AgentMission::MissionType::AwaitPickup)
 		{
+			if (a->modified_stats.health < a->current_stats.health &&
+			    a->homeBuilding == currentBuilding)
+			{
+				agentsToRemove.push_back(a);
+			}
 			continue;
 		}
 		if (a->missions.front().targetBuilding == currentBuilding)
@@ -1867,13 +1981,16 @@ void Vehicle::die(GameState &state, bool silent, StateRef<Vehicle> attacker)
 		carriedByVehicle.clear();
 	}
 	// Clear projectiles
-	for (auto &p : city->projectiles)
+	for (auto &c : state.cities)
 	{
-		if (p->trackedVehicle && p->trackedVehicle.id == id)
+		for (auto &p : c.second->projectiles)
 		{
-			p->turnRate = 0;
-			p->trackedVehicle.clear();
-			p->trackedObject = nullptr;
+			if (p->trackedVehicle.id == id)
+			{
+				p->turnRate = 0;
+				p->trackedVehicle.clear();
+				p->trackedObject = nullptr;
+			}
 		}
 	}
 	// Clear targets
@@ -2054,8 +2171,52 @@ Vec3<float> Vehicle::getMuzzleLocation() const
 	                             (float)type->height / 16.0f);
 }
 
+bool Vehicle::withdrawBandEntered(int health, int maxHealth, int crashHealth, int percent)
+{
+	// Recovered from UFO2P FUN_000588f8 (docs/original-game/findings/U1b-gate-consumer.md): the
+	// gate compares current constitution against a role-derived fraction of the type's ceiling,
+	// and fires only while the craft is still flying. Two roles (Escort, and the unnamed role 9)
+	// sit at 10%, which is below crash_health on every hull, so their band is empty by
+	// construction -- that falls out of this comparison rather than needing a special case.
+	if (percent <= 0 || maxHealth <= 0)
+	{
+		return false;
+	}
+	const int threshold = maxHealth * percent / 100;
+	// INCLUSIVE lower bound. FUN_000588f8 @ 0x5894d does CMP against the floor table then JL to
+	// skip -- it jumps away only when constitution is strictly BELOW the floor, so the block runs
+	// at floor[type] <= constitution < threshold. An earlier version of this used `>` and
+	// asserted "at crash health the craft is already going down" in the test, which was a
+	// paraphrase invented here rather than read from the listing.
+	return health >= crashHealth && health < threshold;
+}
+
 void Vehicle::update(GameState &state, unsigned int ticks)
 {
+	// Damaged UFOs break off and leave through the nearest dimension gate. The original runs this
+	// as a periodic, calendar-staggered sweep over all vehicle slots (FUN_0005760c, mod-18
+	// rotation) rather than as a reaction at the instant of a hit; checking it in the per-vehicle
+	// update is the same behaviour at a finer cadence, and the band test is idempotent so a
+	// craft already withdrawing is not re-ordered.
+	if (withdrawHealthPercent > 0 && type && !crashed && !falling && !isDead() &&
+	    owner == state.getAliens() &&
+	    withdrawBandEntered(health, type->health, type->crash_health, withdrawHealthPercent))
+	{
+		bool alreadyLeaving = false;
+		for (auto &m : missions)
+		{
+			if (m.type == VehicleMission::MissionType::GotoPortal)
+			{
+				alreadyLeaving = true;
+				break;
+			}
+		}
+		if (!alreadyLeaving && city && !city->portals.empty())
+		{
+			setMission(state, VehicleMission::gotoPortal(state, *this));
+		}
+	}
+
 	if (isDead() && status == VehicleStatus::Operational)
 	{
 		status = VehicleStatus::Destroyed;
@@ -2107,6 +2268,12 @@ void Vehicle::update(GameState &state, unsigned int ticks)
 	if (!IsIdle)
 	{
 		this->missions.front().update(state, *this, ticks);
+	}
+	if (stranded)
+	{
+		LogInfo("{0} has no road to where it is going: removed", name);
+		die(state, true);
+		return;
 	}
 
 	popFinishedMissions(state);
@@ -2262,6 +2429,35 @@ void Vehicle::update(GameState &state, unsigned int ticks)
 		}
 	}
 	manualFire = false;
+	if (ambientTraffic && owner != state.getPlayer() && currentAgents.empty() && cargo.empty())
+	{
+		// Land can finish during the mover update. Pop it only after those callbacks return, so
+		// this empty trip cannot be borrowed as a parked fleet vehicle between city updates.
+		if (currentBuilding)
+		{
+			popFinishedMissions(state);
+		}
+		bool retire =
+		    currentBuilding &&
+		    (missions.empty() || (city && !city->hasVehicleAccess(*currentBuilding, *type)));
+		if (!currentBuilding && city)
+		{
+			// GotoBuilding sits behind its movement sub-missions. If its entrance disappears in
+			// flight, flyers otherwise keep choosing nearby points and retrying forever.
+			const auto destination =
+			    std::find_if(missions.begin(), missions.end(), [](const auto &m)
+			                 { return m.type == VehicleMission::MissionType::GotoBuilding; });
+			retire = destination != missions.end() &&
+			         (!destination->targetBuilding ||
+			          !city->hasVehicleAccess(*destination->targetBuilding, *type));
+		}
+		if (retire && owner != state.getPlayer() && currentAgents.empty() && cargo.empty())
+		{
+			// Release completed or inaccessible empty trips without an explosion. Mission callbacks
+			// may have launched the return leg or loaded cargo/passengers, so recheck their state.
+			die(state, true);
+		}
+	}
 }
 
 void Vehicle::updateEachSecond(GameState &state)
@@ -2670,63 +2866,78 @@ sp<TileObjectVehicle> Vehicle::findClosestEnemy(GameState &state, sp<TileObjectV
 	// Find the closest enemy within the firing arc
 	float closestEnemyRange = std::numeric_limits<float>::max();
 	sp<TileObjectVehicle> closestEnemy;
-	for (auto &pair : state.vehicles)
+	// Of equally close enemies the first in `vehicles` order wins, as when this walked that map.
+	unsigned closestEnemyIndex = 0;
+	// Both are the same for every vehicle examined; decide them once rather than once a vehicle.
+	const bool playerOwned = this->owner == state.getPlayer();
+	const City *myCity = this->city ? &*this->city : nullptr;
+	// Hostility depends only on the other vehicle's owner: a city holds hundreds of vehicles, most
+	// parked in buildings, but a few dozen organisations. Decide it once per owner.
+	for (const auto &group : state.getVehiclesByOwner())
 	{
-		auto otherVehicle = pair.second;
-		if (otherVehicle.get() == this)
-		{
-			/* Can't fire at yourself */
-			continue;
-		}
-		if (otherVehicle->crashed || otherVehicle->falling || otherVehicle->sliding)
-		{
-			// Can't auto-fire at crashed vehicles
-			continue;
-		}
-		if (otherVehicle->type->aggressiveness == 0 && this->owner == state.getPlayer())
-		{
-			// No auto-acquiring of non-aggressive vehicles
-			continue;
-		}
-		if (otherVehicle->city != this->city)
-		{
-			/* Can't fire on things a world away */
-			continue;
-		}
-		if (this->owner->isRelatedTo(otherVehicle->owner) != Organisation::Relation::Hostile)
+		if (this->owner->isRelatedTo(group.vehicles.front().second->owner) !=
+		    Organisation::Relation::Hostile)
 		{
 			/* Not hostile, skip */
 			continue;
 		}
-		auto otherVehicleTile = otherVehicle->tileObject;
-		if (!otherVehicleTile)
+		for (const auto &[index, otherVehicle] : group.vehicles)
 		{
-			/* Not in the map, ignore */
-			continue;
-		}
-		// Check firing arc
-		if (type->type != VehicleType::Type::UFO && (arc.x < 8 || arc.y < 8))
-		{
-			auto facing = type->directionToVector(direction);
-			auto vecToTarget = otherVehicleTile->getPosition() - position;
-			float angleXY = glm::angle(glm::normalize(Vec2<float>{facing.x, facing.y}),
-			                           glm::normalize(Vec2<float>{vecToTarget.x, vecToTarget.y}));
-			float vecToTargetXY =
-			    sqrtf(vecToTarget.x * vecToTarget.x + vecToTarget.y * vecToTarget.y);
-			float angleZ = glm::angle(Vec2<float>{1.0f, 0.0f},
-			                          glm::normalize(Vec2<float>{vecToTargetXY, vecToTarget.z}));
-			if (angleXY > (float)arc.x * (float)M_PI / 8.0f ||
-			    angleZ > (float)arc.y * (float)M_PI / 8.0f)
+			if (otherVehicle.get() == this)
 			{
+				/* Can't fire at yourself */
 				continue;
 			}
-		}
-		// Finally add closest
-		float distance = vehicleTile->getDistanceTo(otherVehicleTile);
-		if (distance < closestEnemyRange)
-		{
-			closestEnemyRange = distance;
-			closestEnemy = otherVehicleTile;
+			if (otherVehicle->crashed || otherVehicle->falling || otherVehicle->sliding)
+			{
+				// Can't auto-fire at crashed vehicles
+				continue;
+			}
+			if (otherVehicle->type->aggressiveness == 0 && playerOwned)
+			{
+				// No auto-acquiring of non-aggressive vehicles
+				continue;
+			}
+			// The same city, compared by object rather than by StateRef, which compares id strings.
+			if (!otherVehicle->city || &*otherVehicle->city != myCity)
+			{
+				/* Can't fire on things a world away */
+				continue;
+			}
+			auto otherVehicleTile = otherVehicle->tileObject;
+			if (!otherVehicleTile)
+			{
+				/* Not in the map, ignore */
+				continue;
+			}
+			// Check firing arc
+			if (type->type != VehicleType::Type::UFO && (arc.x < 8 || arc.y < 8))
+			{
+				auto facing = type->directionToVector(direction);
+				auto vecToTarget = otherVehicleTile->getPosition() - position;
+				float angleXY =
+				    glm::angle(glm::normalize(Vec2<float>{facing.x, facing.y}),
+				               glm::normalize(Vec2<float>{vecToTarget.x, vecToTarget.y}));
+				float vecToTargetXY =
+				    sqrtf(vecToTarget.x * vecToTarget.x + vecToTarget.y * vecToTarget.y);
+				float angleZ =
+				    glm::angle(Vec2<float>{1.0f, 0.0f},
+				               glm::normalize(Vec2<float>{vecToTargetXY, vecToTarget.z}));
+				if (angleXY > (float)arc.x * (float)M_PI / 8.0f ||
+				    angleZ > (float)arc.y * (float)M_PI / 8.0f)
+				{
+					continue;
+				}
+			}
+			// Finally add closest
+			float distance = vehicleTile->getDistanceTo(otherVehicleTile);
+			if (distance < closestEnemyRange ||
+			    (distance == closestEnemyRange && closestEnemy && index < closestEnemyIndex))
+			{
+				closestEnemyRange = distance;
+				closestEnemy = otherVehicleTile;
+				closestEnemyIndex = index;
+			}
 		}
 	}
 	return closestEnemy;
@@ -3173,17 +3384,17 @@ Vehicle::addMission(GameState &state, VehicleMission mission, bool toBack)
 	    (missions.front().type == VehicleMission::MissionType::Land ||
 	     missions.front().type == VehicleMission::MissionType::TakeOff))
 	{
-		return missions.emplace(++missions.begin(), mission);
+		return missions.emplace(++missions.begin(), std::move(mission));
 	}
 	else if (!toBack || missions.empty())
 	{
-		missions.emplace_front(mission);
+		missions.emplace_front(std::move(mission));
 		missions.front().start(state, *this);
 		return missions.begin();
 	}
 	else
 	{
-		missions.emplace_back(mission);
+		missions.emplace_back(std::move(mission));
 		return --missions.end();
 	}
 }
@@ -3233,7 +3444,7 @@ bool Vehicle::setMission(GameState &state, VehicleMission mission)
 			break;
 	}
 	clearMissions(state, forceClear);
-	auto it = this->addMission(state, mission, true);
+	auto it = this->addMission(state, std::move(mission), true);
 	if (it != missions.begin() && missions.size() > 0)
 	{
 		// A mission couldn't be cleared and the new mission was inserted behind it
@@ -3333,10 +3544,25 @@ bool Vehicle::getNewGoal(GameState &state, int &turboTiles)
 	return acquired;
 }
 
+Vec3<float> Vehicle::getDrawPosition(float stepFraction) const
+{
+	if (!hasStepStart)
+	{
+		return position;
+	}
+	const auto moved = position - stepStartPosition;
+	// A jump -- a turbo step, a launch, a teleport -- is drawn where it lands, not slid across.
+	if (glm::length(moved) > 2.0f)
+	{
+		return position;
+	}
+	return stepStartPosition + moved * stepFraction;
+}
+
 float Vehicle::getSpeed() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getSpeed(et.begin(), et.end());
+	return this->type->getSpeed(EquipmentTypeIterator(equipment.begin()),
+	                            EquipmentTypeIterator(equipment.end()));
 }
 float Vehicle::getAngularSpeed() const
 {
@@ -3348,24 +3574,24 @@ float Vehicle::getAngularSpeed() const
 
 int Vehicle::getMaxConstitution() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getMaxConstitution(et.begin(), et.end());
+	return this->type->getMaxConstitution(EquipmentTypeIterator(equipment.begin()),
+	                                      EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getConstitution() const { return this->getHealth() + this->getShield(); }
 
 int Vehicle::getMaxHealth() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getMaxHealth(et.begin(), et.end());
+	return this->type->getMaxHealth(EquipmentTypeIterator(equipment.begin()),
+	                                EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getHealth() const { return this->health; }
 
 int Vehicle::getMaxShield() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getMaxShield(et.begin(), et.end());
+	return this->type->getMaxShield(EquipmentTypeIterator(equipment.begin()),
+	                                EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getShieldRechargeRate() const
@@ -3463,53 +3689,43 @@ bool Vehicle::canDamageBuilding(StateRef<Building> target) const
 
 bool Vehicle::isIdle() const { return this->goalWaypoints.empty(); }
 
-std::list<sp<VEquipmentType>> Vehicle::getEquipmentTypes() const
-{
-	std::list<sp<VEquipmentType>> et;
-	for (auto &eq : equipment)
-	{
-		et.push_back(eq->type);
-	}
-	return et;
-}
-
 int Vehicle::getShield() const { return this->shield; }
 
 int Vehicle::getArmor() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getArmor(et.begin(), et.end());
+	return this->type->getArmor(EquipmentTypeIterator(equipment.begin()),
+	                            EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getAccuracy() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getAccuracy(et.begin(), et.end());
+	return this->type->getAccuracy(EquipmentTypeIterator(equipment.begin()),
+	                               EquipmentTypeIterator(equipment.end()));
 }
 
 // FIXME: Check int/float speed conversions
 int Vehicle::getTopSpeed() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getTopSpeed(et.begin(), et.end());
+	return this->type->getTopSpeed(EquipmentTypeIterator(equipment.begin()),
+	                               EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getAcceleration() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getAcceleration(et.begin(), et.end());
+	return this->type->getAcceleration(EquipmentTypeIterator(equipment.begin()),
+	                                   EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getWeight() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getWeight(et.begin(), et.end());
+	return this->type->getWeight(EquipmentTypeIterator(equipment.begin()),
+	                             EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getMaxFuel() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getMaxFuel(et.begin(), et.end());
+	return this->type->getMaxFuel(EquipmentTypeIterator(equipment.begin()),
+	                              EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getFuel() const
@@ -3527,16 +3743,16 @@ int Vehicle::getFuel() const
 
 int Vehicle::getMaxPassengers() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getMaxPassengers(et.begin(), et.end());
+	return this->type->getMaxPassengers(EquipmentTypeIterator(equipment.begin()),
+	                                    EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getPassengers() const { return (int)currentAgents.size(); }
 
 int Vehicle::getMaxCargo() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getMaxCargo(et.begin(), et.end());
+	return this->type->getMaxCargo(EquipmentTypeIterator(equipment.begin()),
+	                               EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getCargo() const
@@ -3555,8 +3771,8 @@ int Vehicle::getCargo() const
 
 int Vehicle::getMaxBio() const
 {
-	auto et = getEquipmentTypes();
-	return this->type->getMaxBio(et.begin(), et.end());
+	return this->type->getMaxBio(EquipmentTypeIterator(equipment.begin()),
+	                             EquipmentTypeIterator(equipment.end()));
 }
 
 int Vehicle::getBio() const
@@ -3764,13 +3980,17 @@ void Vehicle::equipDefaultEquipment(GameState &state)
 		auto &pos = pair.first;
 		auto &etype = pair.second;
 
-		if (alien && state.totalScore.craftShotDownUFO < etype->scoreRequirement)
+		if (alien &&
+		    state.totalScore.craftShotDownUFO < etype->scoreRequirementFor(state.difficulty))
 		{
 			continue;
 		}
 		loot.push_back(etype);
 		auto eq = this->addEquipment(state, pos, etype);
-		eq->ammo = eq->type->max_ammo;
+		if (eq)
+		{
+			eq->ammo = eq->type->max_ammo;
+		}
 	}
 	shield = getMaxShield();
 	health = getMaxHealth();
@@ -3948,7 +4168,8 @@ void Cargo::refund(GameState &state, StateRef<Building> currentBuilding)
 			LogError("Bought cargo from nobody!? WTF?");
 			return;
 		}
-		originalOwner->balance -= cost * count / divisor;
+		// Purchase already credited originalOwner via settleMarketPurchase.
+		// Expiry refunds the buyer only (UFO2P cancel-order copy).
 		if (destination->owner == state.getPlayer())
 		{
 			fw().pushEvent(
@@ -4077,8 +4298,15 @@ void Cargo::seize(GameState &state, StateRef<Organisation> org [[maybe_unused]])
 			break;
 	}
 	int worth = cost * count / divisor;
-	// FIXME: Adjust relationship accordingly to seized cargo's worth
-	LogWarning("Adjust relationship accordingly to worth: {0}", worth);
+	// No relationship adjustment: this was chased twice and closed as a negative, not left open.
+	// The candidate mechanism was UFO2P's four-way event dispatcher FUN_000b32ac, but its own
+	// `worth` traces to a hardcoded zero (two independent writers, both storing a just-zeroed
+	// register), and the global gating half its case bodies has the identical always-zero shape --
+	// so those branches are dead code, including the one an earlier pass read as an infiltration
+	// walk. None of the live tails references an item id, cost, count or destination building,
+	// which is the defining shape of Cargo. Do not wire this from that dispatcher.
+	// See docs/original-game/findings/O2-cargo-seize-pass2.md.
+	LogInfo("Cargo seized, worth {0}; no relationship change (bound negative, O2)", worth);
 	if (destination->owner == state.getPlayer())
 	{
 		fw().pushEvent(
