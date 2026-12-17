@@ -22,6 +22,7 @@ class ScrollBar : public Control
 	int Value;
 	Orientation BarOrientation;
 	void loadResources();
+	void updateGeometry();
 
   protected:
 	void onRender() override;
@@ -47,7 +48,6 @@ class ScrollBar : public Control
 	~ScrollBar() override;
 
 	void eventOccured(Event *e) override;
-	void update() override;
 	void unloadResources() override;
 	virtual int getValue() const { return Value; }
 	virtual int getMinimum() const { return Minimum; }

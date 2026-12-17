@@ -1,11 +1,16 @@
 #pragma once
 
+#include <chrono>
+
 #include "framework/modinfo.h"
 #include "library/sp.h"
 #include "library/strings.h"
 #include "library/vec.h"
+#include <cstdint>
+#include <cstdlib>
 #include <functional>
 #include <future>
+#include <list>
 
 namespace OpenApoc
 {
@@ -23,6 +28,11 @@ class JukeBox;
 class StageCmd;
 class Stage;
 class RGBImage;
+
+constexpr int frameworkRunExitCode(bool runSucceeded)
+{
+	return runSucceeded ? EXIT_SUCCESS : EXIT_FAILURE;
+}
 
 #define FRAMES_PER_SECOND 100
 
@@ -43,6 +53,7 @@ class Framework
 
 	UString language;
 	UString languageCountry;
+	uint64_t frameNumber = 0;
 
   public:
 	std::unique_ptr<Data> data;
@@ -56,8 +67,18 @@ class Framework
 	static Framework &getInstance();
 	static Framework *tryGetInstance();
 
-	void run(sp<Stage> initialStage);
+	bool run(sp<Stage> initialStage);
 	void processEvents();
+	// Draw the current stage stack and present it. Returns when the frame was handed to the
+	// display (for the frame profile).
+	std::chrono::steady_clock::time_point renderFrame();
+	// Redraw from inside the window system's event pump while the user drags a window edge, so
+	// the picture grows with the window instead of waiting for the drag to end.
+	void redrawForLiveResize();
+	// The interval between drawn frames the loop aims for (1/RenderFPS), or 0 before it starts.
+	double renderPeriodSeconds() const;
+	// The interval between simulation steps (1/(72.83 x SimSpeed), or 1/TargetFPS).
+	double simStepPeriodSeconds() const;
 	/* PushEvent() take ownership of the Event, and will delete it after use*/
 	void pushEvent(up<Event> e);
 	void pushEvent(Event *e);
@@ -68,13 +89,20 @@ class Framework
 
 	void displayInitialise();
 	void displayShutdown();
+	void displayRefreshSize();
+	void displayToggleFullscreen();
 	int displayGetWidth();
 	int displayGetHeight();
 	Vec2<int> displayGetSize();
+
+	// Resize the window as if the user dragged it. Test/automation hook.
+	void displaySetSize(Vec2<int> size);
+	int uiGetScale() const;
 	void displaySetTitle(UString NewTitle);
 	void displaySetIcon(sp<RGBImage> icon);
 	bool displayHasWindow() const;
 	void *getWindowHandle() const;
+	bool writeScreenshot(const UString &path);
 
 	// Map coordinates from window to display, for scaled displays
 	int coordWindowToDisplayX(int x) const;
@@ -83,6 +111,9 @@ class Framework
 
 	bool isSlowMode();
 	void setSlowMode(bool SlowEnabled);
+
+	uint64_t getFrameNumber() const { return frameNumber; }
+	uint64_t getStageGeneration() const;
 
 	sp<Stage> stageGetCurrent();
 	sp<Stage> stageGetPrevious();

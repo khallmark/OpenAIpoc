@@ -97,19 +97,25 @@ void ScrollBar::eventOccured(Event *e)
 	Control::eventOccured(e);
 
 	int mousePosition = 0;
-	if (e->type() == EVENT_FORM_INTERACTION)
+	if (e->type() == EVENT_FORM_INTERACTION && (capture || e->forms().RaisedBy.get() == this))
 	{
+		if (Minimum == Maximum)
+		{
+			capture = false;
+			return;
+		}
+		updateGeometry();
 		switch (BarOrientation)
 		{
 			case Orientation::Vertical:
 				// MouseInfo.X/Y is relative to the control that raised it
 				// make it relative to this control instead
-				mousePosition = e->forms().MouseInfo.Y +
-				                e->forms().RaisedBy->getLocationOnScreen().y - resolvedLocation.y;
+				mousePosition = e->forms().MouseInfo.Y + e->forms().RaisedBy->getLocationInUi().y -
+				                resolvedLocation.y;
 				break;
 			case Orientation::Horizontal:
-				mousePosition = e->forms().MouseInfo.X +
-				                e->forms().RaisedBy->getLocationOnScreen().x - resolvedLocation.x;
+				mousePosition = e->forms().MouseInfo.X + e->forms().RaisedBy->getLocationInUi().x -
+				                resolvedLocation.x;
 				break;
 		}
 
@@ -131,13 +137,12 @@ void ScrollBar::eventOccured(Event *e)
 			}
 		}
 
-		if ((capture || e->forms().RaisedBy == shared_from_this()) &&
-		    e->forms().EventFlag == FormEventType::MouseUp)
+		if (e->forms().EventFlag == FormEventType::MouseUp)
 		{
 			capture = false;
 		}
 
-		if (e->forms().EventFlag == FormEventType::MouseMove && capture)
+		if (e->forms().EventFlag == FormEventType::MouseMove && capture && segmentsize > 0)
 		{
 			this->setValue(static_cast<int>(mousePosition / segmentsize) + Minimum);
 		}
@@ -157,10 +162,11 @@ void ScrollBar::onRender()
 {
 	Control::onRender();
 
-	// LoadResources();
 	if (Minimum == Maximum)
 		return;
 
+	// A newly pushed stage can render and cache its controls before its first update.
+	updateGeometry();
 	int pos = static_cast<int>(segmentsize * (Value - Minimum));
 	Vec2<float> newpos, newsize;
 	switch (BarOrientation)
@@ -201,10 +207,8 @@ void ScrollBar::updateScrollChangeValue()
 	    static_cast<int>(std::max((Maximum - Minimum + 2) * (float)ScrollPercent / 100.0f, 1.0f));
 }
 
-void ScrollBar::update()
+void ScrollBar::updateGeometry()
 {
-	Control::update();
-
 	int size;
 	if (Size.x < Size.y)
 	{

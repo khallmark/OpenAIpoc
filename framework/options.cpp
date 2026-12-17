@@ -1,6 +1,9 @@
 #include "framework/options.h"
 #include "framework/logger.h"
 #include "library/strings_format.h"
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 
 namespace
 {
@@ -33,6 +36,7 @@ void dumpOptionsToLog()
 	dumpOption(cdPathOption);
 	dumpOption(threadPoolSizeOption);
 	dumpOption(renderersOption);
+	dumpOption(glProfileOption);
 	dumpOption(audioBackendsOption);
 	dumpOption(audioGlobalGainOption);
 	dumpOption(audioSampleGainOption);
@@ -42,15 +46,21 @@ void dumpOptionsToLog()
 	dumpOption(screenHeightOption);
 	dumpOption(screenModeOption);
 	dumpOption(screenDisplayNumberOption);
+	dumpOption(screenTileOption);
 	dumpOption(screenScaleXOption);
 	dumpOption(screenScaleYOption);
 	dumpOption(screenAutoScale);
+	dumpOption(screenUiScaleOption);
 	dumpOption(languageOption);
 	dumpOption(mouseCaptureOption);
 
 	dumpOption(targetFPS);
+	dumpOption(simSpeed);
+	dumpOption(renderFPS);
+	dumpOption(scrollSpeed);
 	dumpOption(frameLimit);
 	dumpOption(swapInterval);
+	dumpOption(profileFrames);
 
 	dumpOption(autoScrollOption);
 	dumpOption(actionMusicOption);
@@ -97,6 +107,7 @@ void dumpOptionsToLog()
 	dumpOption(optionPauseOnAgentPsiOver);
 
 	dumpOption(optionDebugCommandsVisible);
+	dumpOption(optionDebugTileDump);
 	dumpOption(optionUFODamageModel);
 	dumpOption(optionInstantExplosionDamage);
 	dumpOption(optionGravliftSounds);
@@ -133,6 +144,10 @@ void dumpOptionsToLog()
 	dumpOption(optionSkipTurbo);
 	dumpOption(optionRunAndKneel);
 	dumpOption(optionSeedRng);
+	dumpOption(optionRngSeed);
+	dumpOption(optionAlienBehaviour);
+	dumpOption(optionAlienCoverBias);
+	dumpOption(optionAlienGrenadeBias);
 	dumpOption(optionAutoReload);
 	dumpOption(optionLeftClickIcon);
 	dumpOption(optionBattlescapeVertScroll);
@@ -175,6 +190,9 @@ void dumpOptionsToLog()
 
 	dumpOption(skipIntroOption);
 	dumpOption(loadGameOption);
+	dumpOption(harnessEnable);
+	dumpOption(harnessPort);
+	dumpOption(harnessWarpCursor);
 
 	dumpOption(modList);
 	dumpOption(modPath);
@@ -205,6 +223,15 @@ ConfigOptionInt threadPoolSizeOption(
 ConfigOptionString
     renderersOption("Framework", "Renderers",
                     tr("':' separated list of renderer backends (in preference order)"), RENDERERS);
+// "core" is what makes GLES_3_0 reachable on macOS: Apple only exposes GL 3.2/4.1 through a core
+// profile, and without one the driver hands back a legacy 2.1 context that has neither ES3 nor
+// GL_ARB_ES3_compatibility. It is not the default because a core profile removes client-side
+// vertex arrays and the fixed-function shading language, which GL_2_0 depends on.
+ConfigOptionString glProfileOption("Framework", "GLProfile",
+                                   tr("OpenGL context profile to request (\"default\" or "
+                                      "\"core\"). \"core\" is required for GLES_3_0 on macOS "
+                                      "and is incompatible with GL_2_0"),
+                                   "default");
 ConfigOptionString
     audioBackendsOption("Framework", "AudioBackends",
                         tr("':' separated list of audio backends (in preference order)"),
@@ -219,11 +246,16 @@ ConfigOptionInt
     audioConcurrentSampleCount("Framework.Audio", "ConcurrentSamples",
                                tr("The number of concurrent samples to play at one time"), 10);
 ConfigOptionInt screenWidthOption("Framework.Screen", "Width",
-                                  tr("Initial screen width (in pixels)"), 1280);
+                                  tr("Initial screen width in pixels (0 = desktop width)"), 1280);
 ConfigOptionInt screenHeightOption("Framework.Screen", "Height",
-                                   tr("Initial screen height (in pixels)"), 720);
+                                   tr("Initial screen height in pixels (0 = desktop height)"), 720);
 ConfigOptionString screenModeOption("Framework.Screen", "Mode",
                                     tr("Mode: {windowed,fullscreen,borderless}"), "windowed");
+ConfigOptionString screenTileOption(
+    "Framework.Screen", "Tile",
+    tr("Windowed only: \"CxR:slot\" places a borderless window in cell `slot` of a C-by-R grid "
+       "over the display, row-major from the top left (\"2x2:3\" = bottom right). Empty = off."),
+    "");
 ConfigOptionInt screenDisplayNumberOption("Framework.Screen", "Display",
                                           tr("Display number in multi-monitor setup (0..n)"), 0);
 ConfigOptionInt screenScaleXOption("Framework.Screen", "ScaleX",
@@ -232,8 +264,12 @@ ConfigOptionInt screenScaleYOption("Framework.Screen", "ScaleY",
                                    tr("Scale screen in Y direction by (percent)"), 100);
 ConfigOptionBool screenAutoScale(
     "Framework.Screen", "AutoScale",
-    tr("Automatically scale up game viewport for modern screens (overrides ScaleX and ScaleY)"),
+    tr("Scale the whole game (world + UI) to ~1280-wide. Prefer UiScale to keep UI size and expand "
+       "the map."),
     false);
+ConfigOptionInt screenUiScaleOption(
+    "Framework.Screen", "UiScale",
+    tr("Integer UI scale (1-4). 0 = auto from window width. Does not scale city/battle tiles."), 0);
 ConfigOptionString languageOption("Framework", "Language",
                                   tr("The language used ingame (empty for system default)"), "");
 
@@ -241,11 +277,23 @@ ConfigOptionBool mouseCaptureOption("Framework", "MouseCapture",
                                     tr("Enable mouse capture for the window"), false);
 
 ConfigOptionInt targetFPS("Framework", "TargetFPS",
-                          tr("The target FPS count - affects game speed!"), 60);
+                          tr("Simulation steps per second, overriding SimSpeed (0 = the original "
+                             "game's pace times SimSpeed)"),
+                          0);
+ConfigOptionFloat simSpeed("Framework", "SimSpeed",
+                           tr("Simulation speed as a multiple of the original game's pace"), 1.0f);
+ConfigOptionInt renderFPS("Framework", "RenderFPS",
+                          tr("Frames drawn per second, independent of game speed (0 = the "
+                             "display's refresh rate)"),
+                          0);
 ConfigOptionInt frameLimit("Framework", "FrameLimit",
                            tr("Quit after this many frames - 0 = unlimited"), 0);
+ConfigOptionInt scrollSpeed("Framework", "ScrollSpeed",
+                            tr("Map scrolling speed, in screen pixels per second"), 600);
 ConfigOptionInt swapInterval("Framework", "SwapInterval",
                              tr("Swap interval (0 = tear, 1 = wait for vsync"), 0);
+ConfigOptionInt profileFrames("Framework", "ProfileFrames",
+                              tr("Log average update/render times every N frames - 0 = off"), 0);
 
 ConfigOptionBool autoScrollOption("Options.Misc", "AutoScroll", tr("Enable scrolling with mouse"),
                                   true);
@@ -337,6 +385,15 @@ ConfigOptionBool optionPauseOnAgentPsiOver("Notifications.Battle", "AgentPsiOver
                                            tr("Unit freed from Psionic control"), true);
 ConfigOptionBool optionDebugCommandsVisible("OpenApoc.NewFeature", "DebugCommandsVisible",
                                             tr("Show the debug commands on screen"), true);
+ConfigOptionBool optionUiAnimations("OpenApoc.NewFeature", "UiAnimations",
+                                    tr("Subtle UI animations"), true);
+// OFF by default, unlike DebugCommandsVisible. This one is not a UI affordance: it dumps every
+// owned object on the clicked tile plus the unit's full equipment, missions and visible-unit
+// lists, on EVERY Ctrl-click -- which is also the ordinary multi-select gesture. It used to be
+// `if (true)` in battleview.cpp and segfaulted the engine twice in thirteen automated battles.
+ConfigOptionBool optionDebugTileDump("OpenApoc.NewFeature", "DebugTileDump",
+                                     tr("Dump tile and unit details on Ctrl-click (developers)"),
+                                     false);
 ConfigOptionBool optionUFODamageModel("OpenApoc.NewFeature", "UFODamageModel",
                                       tr("X-Com 1 Damage model (0-200%)"), false);
 ConfigOptionBool optionInstantExplosionDamage("OpenApoc.NewFeature", "InstantExplosionDamage",
@@ -428,6 +485,45 @@ ConfigOptionBool optionRunAndKneel("OpenApoc.NewFeature", "RunAndKneel",
                                    tr("All units run and kneel by default"), true);
 ConfigOptionBool optionSeedRng("OpenApoc.NewFeature", "SeedRng", tr("Seed RNG on game start"),
                                true);
+
+// An explicit seed, so a run is both reproducible AND variable at will. SeedRng gives only two
+// behaviours -- reseed from wall-clock, or leave the default -- which means runs are either
+// unrepeatable or all identical, and neither is what comparing two AIs across the same campaign
+// needs. Zero keeps the old behaviour exactly; any non-zero value is used verbatim and logged.
+ConfigOptionInt optionRngSeed("OpenApoc.NewFeature", "RngSeed",
+                              tr("Explicit RNG seed (0 = use SeedRng behaviour)"), 0);
+
+// Alien AI tunables. The engine's behaviour set is fixed and faithful (ai.txt: Default, Vanilla,
+// Normal, Cautious, Aggressive, plus the morale states) - these do NOT add new behaviours, they
+// select and weight the ones the original already has, so the alien side can be varied for
+// adversarial training without diverging from recovered logic.
+//
+// Empty / -1 means "leave the engine's own choice alone", which is the shipped default, so a
+// player who never sets these gets exactly the original behaviour.
+ConfigOptionString optionAlienBehaviour("OpenApoc.AlienAI", "Behaviour",
+                                        tr("Force alien behaviour mode (aggressive/normal/"
+                                           "cautious, empty = engine default)"),
+                                        "");
+ConfigOptionInt optionAlienCoverBias("OpenApoc.AlienAI", "CoverBiasPercent",
+                                     tr("Alien take-cover chance scaling, percent "
+                                        "(-1 = engine default)"),
+                                     -1);
+ConfigOptionInt optionAlienGrenadeBias(
+    "OpenApoc.AlienAI", "GrenadeBiasPercent",
+    "Scale how readily the aliens choose a grenade over another attack. -1 leaves the original "
+    "weighting alone; 0 means never, 200 means twice as eager.",
+    -1);
+// Opponent doctrine for the adversarial training arena. -1 leaves every unit on whatever the
+// game itself chose, which is the shipped behaviour and the default. 0/1/2 pin non-player units
+// to Aggressive/Normal/Evasive at battle start.
+//
+// This is an ARENA control, not a player one: a human cannot set the aliens' doctrine, and
+// nothing in the normal game path reads it. It exists so a learner can field a chosen opponent
+// doctrine and measure the result, which is what makes both sides adapting to each other
+// observable rather than asserted.
+ConfigOptionInt optionOpponentBehaviorMode("OpenApoc.NewFeature", "OpponentBehaviorMode",
+                                           tr("Pin non-player unit doctrine (-1 = game's own)"),
+                                           -1);
 ConfigOptionBool optionAutoReload("OpenApoc.NewFeature", "AutoReload",
                                   tr("Automatically reload weapons when empty"), true);
 ConfigOptionBool optionLeftClickIcon("OpenApoc.NewFeature", "LeftClickIconEquip",
@@ -478,7 +574,7 @@ ConfigOptionFloat optionStatGrowthMultiplierCheat("OpenApoc.Cheat", "StatGrowthM
 
 ConfigOptionBool optionEnableTouchEvents("Framework", "EnableTouchEvents",
                                          tr("Enable touch events"),
-#ifdef ANDROID
+#if defined(ANDROID) || (defined(__APPLE__) && TARGET_OS_IPHONE)
                                          true
 #else
                                          false
@@ -521,6 +617,15 @@ ConfigOptionBool packSaveOption("Game.Save", "Pack", tr("Pack saved games into a
 
 ConfigOptionBool skipIntroOption("Game", "SkipIntro", tr("Skip intro video"), false);
 ConfigOptionString loadGameOption("Game", "Load", tr("Path to save game to load at startup"), "");
+
+ConfigOptionBool harnessEnable("Framework.Harness", "Enable",
+                               "Listen on 127.0.0.1 for click/key/screenshot commands", false);
+ConfigOptionInt harnessPort("Framework.Harness", "Port", "Harness TCP port (localhost only)",
+                            17321);
+ConfigOptionBool harnessWarpCursor("Framework.Harness", "WarpCursor",
+                                   "Move the OS cursor to follow injected harness input. Off by "
+                                   "default so automated runs do not hijack the physical mouse.",
+                                   false);
 
 ConfigOptionString modList("Game", "Mods",
                            tr("A colon-separated list of mods to load (relative to mod directory)"),

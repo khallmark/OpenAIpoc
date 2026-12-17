@@ -5,6 +5,7 @@
 #include "library/colour.h"
 #include "library/sp.h"
 #include "library/vec.h"
+#include <chrono>
 #include <functional>
 #include <list>
 #include <map>
@@ -30,6 +31,7 @@ class Control : public std::enable_shared_from_this<Control>
 {
   private:
 	sp<Surface> controlArea;
+	sp<Surface> scaledFadeArea;
 	sp<void> data;
 
 	std::map<FormEventType, std::list<std::function<void(FormsEvent *e)>>> callbacks;
@@ -41,12 +43,20 @@ class Control : public std::enable_shared_from_this<Control>
 	std::function<void(sp<Control>)> funcPreRender;
 
 	bool dirty = true;
+	float hoverBrightness = 0.0f;
+	float hoverStartBrightness = 0.0f;
+	float hoverTargetBrightness = 0.0f;
+	float pressDarkness = 0.0f;
+	std::chrono::steady_clock::time_point hoverStart;
+	std::chrono::steady_clock::time_point pressStart;
+	void updateAnimations(std::chrono::steady_clock::time_point now);
 
   protected:
 	sp<Palette> palette;
 	wp<Control> owningControl;
 	bool mouseInside;
 	bool mouseDepressed;
+	bool animateButton = false;
 	Vec2<int> resolvedLocation;
 
 	virtual void postRender();
@@ -73,6 +83,12 @@ class Control : public std::enable_shared_from_this<Control>
 	bool Visible;
 	bool isClickable;
 	bool Removed;
+	bool alignedX;
+	bool alignedY;
+	HorizontalAlignment alignmentX;
+	VerticalAlignment alignmentY;
+
+	int uiScale() const;
 
   public:
 	UString Name;
@@ -106,7 +122,7 @@ class Control : public std::enable_shared_from_this<Control>
 	virtual void eventOccured(Event *e);
 	// Used if controls require computations before rendering.
 	void preRender();
-	void render();
+	void render(float opacity = 1.0f);
 	virtual void update();
 	virtual void unloadResources();
 
@@ -142,7 +158,9 @@ class Control : public std::enable_shared_from_this<Control>
 	void setParent(sp<Control> Parent);
 	sp<Control> getAncestor(sp<Control> Parent);
 
-	Vec2<int> getLocationOnScreen() const { return resolvedLocation; }
+	Vec2<int> getLocationOnScreen() const;
+	Vec2<int> getLocationInUi() const { return resolvedLocation; }
+	Vec2<int> getSizeOnDisplay() const;
 
 	void setRelativeWidth(float widthPercent);
 	void setRelativeHeight(float widthPercent);
@@ -151,6 +169,9 @@ class Control : public std::enable_shared_from_this<Control>
 	static int align(HorizontalAlignment HAlign, int ParentWidth, int ChildWidth);
 	static int align(VerticalAlignment VAlign, int ParentHeight, int ChildHeight);
 
+	// A top-level form follows the window: re-run its alignment if the window or UI scale has
+	// changed. A no-op for everything else; called whenever a top-level control is drawn.
+	virtual void reanchor() {}
 	void align(HorizontalAlignment HAlign);
 	void align(VerticalAlignment VAlign);
 	void align(HorizontalAlignment HAlign, VerticalAlignment VAlign);

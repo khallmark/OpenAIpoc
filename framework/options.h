@@ -11,6 +11,7 @@ extern ConfigOptionString dataPathOption;
 extern ConfigOptionString cdPathOption;
 extern ConfigOptionInt threadPoolSizeOption;
 extern ConfigOptionString renderersOption;
+extern ConfigOptionString glProfileOption;
 extern ConfigOptionString audioBackendsOption;
 extern ConfigOptionInt audioGlobalGainOption;
 extern ConfigOptionInt audioSampleGainOption;
@@ -20,15 +21,21 @@ extern ConfigOptionInt screenWidthOption;
 extern ConfigOptionInt screenHeightOption;
 extern ConfigOptionString screenModeOption;
 extern ConfigOptionInt screenDisplayNumberOption;
+extern ConfigOptionString screenTileOption;
 extern ConfigOptionInt screenScaleXOption;
 extern ConfigOptionInt screenScaleYOption;
 extern ConfigOptionBool screenAutoScale;
+extern ConfigOptionInt screenUiScaleOption;
 extern ConfigOptionString languageOption;
 extern ConfigOptionBool mouseCaptureOption;
 
 extern ConfigOptionInt frameLimit;
+extern ConfigOptionInt renderFPS;
 extern ConfigOptionInt targetFPS;
+extern ConfigOptionFloat simSpeed;
 extern ConfigOptionInt swapInterval;
+extern ConfigOptionInt scrollSpeed;
+extern ConfigOptionInt profileFrames;
 
 extern ConfigOptionBool autoScrollOption;
 extern ConfigOptionBool actionMusicOption;
@@ -75,6 +82,8 @@ extern ConfigOptionBool optionPauseOnAgentPsiControlled;
 extern ConfigOptionBool optionPauseOnAgentPsiOver;
 
 extern ConfigOptionBool optionDebugCommandsVisible;
+extern ConfigOptionBool optionUiAnimations;
+extern ConfigOptionBool optionDebugTileDump;
 extern ConfigOptionBool optionUFODamageModel;
 extern ConfigOptionBool optionInstantExplosionDamage;
 extern ConfigOptionBool optionGravliftSounds;
@@ -112,6 +121,11 @@ extern ConfigOptionBool optionFuelCrashingVehicles;
 extern ConfigOptionBool optionSkipTurbo;
 extern ConfigOptionBool optionRunAndKneel;
 extern ConfigOptionBool optionSeedRng;
+extern ConfigOptionInt optionRngSeed;
+extern ConfigOptionString optionAlienBehaviour;
+extern ConfigOptionInt optionAlienCoverBias;
+extern ConfigOptionInt optionAlienGrenadeBias;
+extern ConfigOptionInt optionOpponentBehaviorMode;
 extern ConfigOptionBool optionAutoReload;
 extern ConfigOptionBool optionLeftClickIcon;
 extern ConfigOptionBool optionBattlescapeVertScroll;
@@ -154,6 +168,10 @@ extern ConfigOptionBool packSaveOption;
 
 extern ConfigOptionBool skipIntroOption;
 extern ConfigOptionString loadGameOption;
+
+extern ConfigOptionBool harnessEnable;
+extern ConfigOptionInt harnessPort;
+extern ConfigOptionBool harnessWarpCursor;
 
 extern ConfigOptionString modList;
 extern ConfigOptionString modPath;
