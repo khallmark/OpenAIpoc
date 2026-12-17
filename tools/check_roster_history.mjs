@@ -6,6 +6,7 @@ if (!chrome) throw Error('usage: node tools/check_roster_history.mjs full-site-u
 const browser = await launchBrowser(chrome, 1);
 try {
     const page = await browser.newPage();
+    page.setDefaultTimeout(90000);
     await page.setViewport({width: 1024, height: 768});
     const city = new URL('?map=5#transfer', site).href;
     await page.goto(city);
