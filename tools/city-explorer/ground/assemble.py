@@ -279,6 +279,9 @@ def build(cd, out):
     for pattern in ('*.js', '*.html', '*.css'):
         for source in HERE.glob(pattern):
             shutil.copyfile(source, out / source.name)
+    shutil.copyfile(HERE.parent / 'study.js', out / 'study.js')
+    page = out / 'index.html'
+    page.write_text(page.read_text().replace('../study.js', 'study.js'))
 
 
 if __name__ == '__main__':

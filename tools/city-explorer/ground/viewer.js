@@ -1,14 +1,17 @@
 import {decode} from './decode.js?v=2';
-import {renderer} from './renderer.js';
+import {renderer, rigs} from './renderer.js';
+import {stage, sample} from './battle.js';
 
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
+window.recoverViewer(canvas, $('message'));
 const tileset = $('tileset'), layout = $('layout'), divider = $('divider');
 const iso = {yaw: Math.PI/4, pitch: Math.PI/6};
 const camera = {...iso, mode: 'model', walls: true, solo: false, split: .5};
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+const fight = {timeline: null, time: 0, playing: false, start: 0, seed: 7};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let gpu, catalog, model, pack, map, request, frame, fitZoom, pulse, checkFrame;
+let gpu, catalog, model, pack, map, prepared, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
 const [initialSet, initialLayout, initialFloor] = location.hash.slice(1).split('/');
 
 reducedMotion.onchange = draw;
@@ -18,7 +21,21 @@ function draw() {
     cancelAnimationFrame(checkFrame);
     frame = requestAnimationFrame(time => {
         frame = null;
-        if (gpu.draw(camera, reducedMotion.matches ? null : time)) {
+        if (fight.playing) {
+            // A queued frame can predate the click that resumed playback.
+            fight.time = clamp((time-fight.start)/1000, fight.time, fight.timeline.duration);
+            if (fight.time >= fight.timeline.duration) play(false);
+        }
+        if (fight.timeline) {
+            const cut = [camera.solo ? (camera.level-1)*20 : -Infinity, camera.level*20];
+            camera.fx = sample(fight.timeline, fight.time, cut);
+            $('clock').value = fight.time;
+            $('clockText').textContent = `${fight.time.toFixed(1)} s`;
+        }
+        const shake = !reducedMotion.matches && camera.mode === 'model' && !camera.pass && camera.fx?.shake;
+        const t = fight.time*90;
+        const view = shake ? {...camera, x: camera.x+shake*6*Math.sin(t*1.7), y: camera.y+shake*5*Math.cos(t*2.3)} : camera;
+        if (gpu.draw(view, reducedMotion.matches ? null : time) || fight.playing) {
             // Pace the effect at 30 Hz. Back off after a slow frame
             // without permanently freezing the lift after a map load.
             checkFrame = requestAnimationFrame(next => {
@@ -30,15 +47,20 @@ function draw() {
     });
 }
 
-function fit(top = false) {
-    if (!map) return;
+function fitScale(top) {
     const [w,h,d] = map.size;
     const width = canvas.clientWidth, height = canvas.clientHeight;
     const narrow = width <= 770 && innerHeight > 500;
     const pad = narrow ? 24 : 160;
     const sx = top ? w * 24 * Math.SQRT2 : (w+h)*24;
     const sy = top ? h * 24 * Math.SQRT2 : (w+h)*12 + d*40;
-    fitZoom = Math.max(.02, Math.min((width-pad)/sx, (height-(narrow ? 200 : 124))/sy));
+    return Math.max(.02, Math.min((width-pad)/sx, (height-(narrow ? 200 : 124))/sy));
+}
+
+function fit(top = false) {
+    if (!map) return;
+    liftView = false;
+    fitZoom = fitScale(top);
     const view = top ? {yaw: Math.PI/2, pitch: Math.PI/2} : iso;
     Object.assign(camera, view, {zoom: fitZoom, x: 0, y: -22});
     draw();
@@ -46,6 +68,7 @@ function fit(top = false) {
 
 function zoom(factor, x = 0, y = 0) {
     if (!map) return;
+    liftView = false;
     const target = clamp(camera.zoom*factor, fitZoom*.4, 10);
     camera.x = x + (camera.x-x)*target/camera.zoom;
     camera.y = y + (camera.y-y)*target/camera.zoom;
@@ -68,6 +91,7 @@ function changeMode(mode) {
 
 function floor(level) {
     if (!map) return;
+    $('battleNote').hidden = true;
     const direction = Math.sign(level - camera.level);
     while (direction && level > 0 && level <= map.size[2] && !map.occupied.has(level)) level += direction;
     if (!map.occupied.has(level)) return;
@@ -79,14 +103,26 @@ function floor(level) {
     $('levels').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
     $('solo').setAttribute('aria-pressed', camera.solo);
     $('walls').setAttribute('aria-pressed', camera.walls);
-    history.replaceState(null, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}`);
+    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}`);
     draw();
 }
 
+// Lighting follows the setting: the X-COM base is underground, tilesets
+// 39-48 are in the alien dimension and 51-58 are crash sites in the city.
+// Only the park and the slum streets are open to the sky. Every other
+// human building is inside a megastructure, even where the map cuts off
+// the floors above.
+function climate(id) {
+    const n = Number(id.slice(0,2));
+    return n === 37 ? 'base' : n >= 39 && n <= 48 ? 'alien' : n >= 51 ? 'ufo' : n === 11 || n === 28 ? 'city' : 'interior';
+}
+
 function showLayout(level) {
+    liftView = false;
     const view = pack.views[layout.selectedIndex];
     map = model ? model.scene(pack, view.key) : view;
     gpu.setMap(map);
+    clearFight();
     const [w,h,d] = map.size;
     $('dimensions').textContent = `${view.label} · ${w} × ${h} × ${d} tiles`;
     $('levels').replaceChildren();
@@ -128,9 +164,12 @@ async function load(choice,level) {
         if (model) {
             next.set = set;
             next.views = model.choices(next);
-            gpu.setAtlas(model.prepare(next, catalog.palette));
-        } else gpu.setAtlas(next);
+        }
+        prepared = model ? model.prepare(next, catalog.palette) : next;
+        gpu.setAtlas(prepared);
         pack = next;
+        camera.profile = climate(set.id);
+        configure?.(rigs[camera.profile]);
         $('name').textContent = set.title;
         document.title = `${set.title} · Ground missions`;
         $('source').textContent = `${set.group} · ${set.id} · ${set.count} sector${set.count === 1 ? '' : 's'}`;
@@ -158,6 +197,7 @@ function step(delta) {
 // Pivot around the selected room in closeups, and the whole map at fit.
 function orbit(delta, pitch = camera.pitch) {
     if (!map) return;
+    if (delta || pitch !== camera.pitch) liftView = false;
     const {x, y} = camera;
     const focus = clamp(camera.zoom/fitZoom-1, 0, 1);
     const height = (camera.level-.5-map.size[2]/2)*20*2.30940108*camera.zoom*focus;
@@ -168,6 +208,77 @@ function orbit(delta, pitch = camera.pitch) {
     camera.pitch = pitch;
     draw();
 }
+function clearFight() {
+    camera.fx = null;
+    $('battleNote').hidden = true;
+    fight.timeline = null;
+    fight.playing = false;
+    fight.time = 0;
+    $('clock').value = 0;
+    $('fire').textContent = 'Fire';
+    $('clock').disabled = $('replay').disabled = $('intact').disabled = true;
+    $('clockText').textContent = '';
+}
+// Bake once per map, floor and seed; every frame after that is a lookup.
+function arm() {
+    if (fight.timeline) return true;
+    const {atlas, vertices} = prepared;
+    const timeline = stage(map, {seed: fight.seed, level: camera.level, atlas, vertices});
+    if (!timeline.shots.length) {
+        $('battleNote').hidden = false;
+        return false;
+    }
+    fight.timeline = timeline;
+    $('clock').max = fight.timeline.duration;
+    $('clock').disabled = $('replay').disabled = $('intact').disabled = false;
+    return true;
+}
+function play(on) {
+    fight.playing = on;
+    fight.start = performance.now() - fight.time*1000;
+    $('fire').textContent = on ? 'Pause' : fight.time && fight.time < fight.timeline.duration ? 'Resume' : 'Fire';
+    if (on) draw();
+}
+function seek(time) {
+    if (!arm()) return;
+    fight.time = Math.max(0, Math.min(fight.timeline.duration, time));
+    play(false);
+    draw();
+}
+$('fire').onclick = () => {
+    if (!map || !arm()) return;
+    if (liftView) fit();
+    if (camera.mode === 'classic') changeMode('model');
+    if (fight.time >= fight.timeline.duration) fight.time = 0;
+    play(!fight.playing);
+};
+$('replay').onclick = () => { seek(0); play(true); };
+$('intact').onclick = () => { clearFight(); draw(); };
+$('clock').oninput = () => seek(Number($('clock').value));
+$('seed').onchange = () => {
+    fight.seed = clamp(Math.floor(Number($('seed').value)), 1, 9999);
+    $('seed').value = fight.seed;
+    clearFight();
+    draw();
+};
+// Reproducible captures: groundFx.load(seed, floor) then groundFx.seek(seconds).
+window.groundFx = {
+    seek,
+    load: (seed = 7, level = camera.level) => { fight.seed = seed; $('seed').value = seed; floor(level); clearFight(); arm(); draw(); return fight.timeline; },
+    get timeline() { return fight.timeline; },
+    camera,
+    // Fixed reference camera: centre a world point at a zoom relative to fit.
+    focus(point, scale = 3, yaw = iso.yaw, pitch = iso.pitch) {
+        liftView = false;
+        const v = [(point[0]-map.size[0]*12)*Math.SQRT2, (point[1]-map.size[1]*12)*Math.SQRT2, (point[2]-map.size[2]*10)*2.30940108];
+        const depth = v[0]*Math.cos(yaw)+v[1]*Math.sin(yaw);
+        const sx = v[0]*Math.sin(yaw)-v[1]*Math.cos(yaw), sy = v[2]*Math.cos(pitch)-depth*Math.sin(pitch);
+        Object.assign(camera, {yaw, pitch, zoom: fitZoom*scale});
+        camera.x = -sx*camera.zoom;
+        camera.y = sy*camera.zoom;
+        draw();
+    }
+};
 $('prev').onclick = () => step(-1);
 $('next').onclick = () => step(1);
 tileset.onchange = () => load();
@@ -181,11 +292,29 @@ $('minus').onclick = () => zoom(1/1.4);
 $('plus').onclick = () => zoom(1.4);
 $('turnLeft').onclick = () => orbit(-Math.PI/4);
 $('turnRight').onclick = () => orbit(Math.PI/4);
-new ResizeObserver(() => fit()).observe(canvas);
+// Hold the opening lift close-up until another view is chosen.
+function closeUp() {
+    const scale=Math.min(canvas.clientWidth/310,canvas.clientHeight/182);
+    Object.assign(camera,{zoom:scale,x:-48*scale,y:-62*scale-20});
+    draw();
+}
+new ResizeObserver(() => {
+    if (!map || !canvas.clientWidth || !canvas.clientHeight) return;
+    const scale = fitScale(camera.pitch === Math.PI/2);
+    const ratio = scale / fitZoom;
+    const fitted = camera.zoom === fitZoom && camera.x === 0 && camera.y === -22;
+    fitZoom = scale;
+    if (liftView) return closeUp();
+    // Keep the default framing inset in screen pixels. Otherwise preserve the
+    // world point under the canvas centre by scaling pan and zoom together.
+    if (!fitted) return zoom(ratio);
+    camera.zoom = scale;
+    draw();
+}).observe(canvas);
 window.onkeydown = e => {
     if (e.key==='Escape') $('city')?.click();
-    if (e.target.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey || !map) return;
-    const id = {q:'turnLeft',e:'turnRight',r:'reset',t:'top',w:'walls',i:'solo','+':'plus','=':'plus','-':'minus'}[e.key.toLowerCase()];
+    if (e.target.matches('select,input') || e.ctrlKey || e.metaKey || e.altKey || !map) return;
+    const id = {q:'turnLeft',e:'turnRight',r:'reset',t:'top',w:'walls',i:'solo',f:'fire',b:'replay','+':'plus','=':'plus','-':'minus'}[e.key.toLowerCase()];
     if (id) $(id).click();
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
@@ -200,6 +329,7 @@ canvas.onwheel = e => {
     zoom(Math.exp(-clamp(e.deltaY, -150, 150)*.002), e.offsetX-canvas.clientWidth/2, e.offsetY-canvas.clientHeight/2);
 };
 canvas.onpointerdown = e => {
+    liftView = false;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, e);
 };
@@ -235,6 +365,12 @@ divider.onpointermove = e => {
 try {
     if ($('city')) $('city').href = '../'+location.search;
     gpu = renderer(canvas);
+    if ($('roster')) {
+        import('../characters/ground.js').then(({createGroundCharacter}) => {
+            gpu.setRoster(createGroundCharacter);
+            if (fight.timeline) draw();
+        }).catch(e => console.warn('Using basic Ground figures; roster unavailable.', e));
+    }
     catalog = await (await fetch('catalog.json?v=2',{cache:'no-cache'})).json();
     if (catalog.palette) model = await import('./model.js');
     else if (!catalog.full) {
@@ -250,5 +386,14 @@ try {
     }
     tileset.value = catalog.sets.find(s=>s.id.slice(0,2)===initialSet)?.id ?? '02POLICE';
     changeMode('model');
-    await load(initialLayout, Number(initialFloor));
+    configure = window.study(false, (value, pass, rain, storm) => {
+        Object.assign(camera, {lit: value != null, spill: value != null ? value/100 : 0, glow: (value ?? 100)/100, pass, rain, storm});
+        draw();
+    });
+    // Without a link, open on the police lift close-up from the city study.
+    const lift = !location.hash || location.hash.startsWith('#02/13/');
+    await load(lift ? '13' : initialLayout, lift ? Number(initialFloor) || 1 : Number(initialFloor));
+    liftView = lift;
+    if (lift) closeUp();
+    if(location.search.includes('bench'))window.renderStudy=(spill,time)=>gpu.draw({...camera,spill},time);
 } catch (e) { error(e); }

@@ -105,26 +105,27 @@ if(roster){
   bytes+=data.length;
   files.set('characters/'+name,data);
  }
- for(const file of ['panel.js','viewer.js','rig.js','studies.js','aliens.js','style.css','three.module.min.js','three.LICENSE.txt'])files.set('characters/'+file,source('characters/'+file));
+ for(const file of ['panel.js','viewer.js','rig.js','studies.js','ground.js','aliens.js','style.css','three.module.min.js','three.LICENSE.txt'])files.set('characters/'+file,source('characters/'+file));
  files.set('characters/index.html',source('characters/index.html'));
  console.log(`Characters: ${catalog.length} appearances, ${need.size} files, ${(bytes/1048576).toFixed(1)} MiB`);
 }else console.log('Characters: disabled');
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
 let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js'))
+ .replace('/*study*/',()=>source('study.js'))
  .replace('id="ground" hidden','id="ground"')
  .replace('/*landmarks*/','').replace(/<button class="source"[^>]*>[^<]*<\/button\s*>/g,'')
  .replace('original sampling','point sampling');
 if(roster)page=page.replace('<!-- roster link -->','<a id="roster" href="characters/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.5"/><path d="M5 22v-5a7 7 0 0 1 14 0v5"/></svg>Characters</a>');
 if(roster&&!page.includes('id="roster"'))throw Error('City page layout changed');
 if(!sprites)page=page.replace(/<button id="(sprites|compare)"[^>]*>[^<]*<\/button\s*>/g,'');
-for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
+for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','storm','battle','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
 if(/atob\(|CITY_CATALOG|CITY_MAPS|class="source"|\/\*private\*\//.test(page))throw Error('Unexpected source in public build');
 addPage('',page,'X-COM: Apocalypse | Explore Mega-Primus in 3D',
  'Fly a Hoverbike through Mega-Primus, follow the people tubes and explore all five city maps in your browser.',
  'Blue glass buildings and elevated people tubes in a 3D view of Mega-Primus.');
 files.set('.nojekyll','');
-const full=fullDirectory || await releaseScenes('viewer-ground-v2','ground-full',
- 'c89fefc60a3ff5dc37653fa5ab8cdc0c97da438129877d6e3ea0d0932c3ac5b0');
+const full=fullDirectory || await releaseScenes('viewer-ground-v3','ground-full',
+ 'fd19152508145724b4a3b08bc8251b6f18f99d2519b79782d7493983ea3de82a');
 const sets=[];
 let plans=0;
 for(let i=1;i<=58;i++){
@@ -144,7 +145,8 @@ const sectors=sets.reduce((n,s)=>n+s.count,0);
 if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground catalog');
 console.log(`Ground (${full ? 'full' : 'reduced'}): ${sets.length} tilesets, ${sectors} sectors, ${plans} layouts`);
 files.set('ground/catalog.json',JSON.stringify({sets,full:!!full}));
-for(const file of ['viewer.js','renderer.js','decode.js','style.css'])files.set('ground/'+file,source('ground/'+file));
+files.set('study.js',source('study.js'));
+for(const file of ['viewer.js','renderer.js','decode.js','arms.js','battle.js','effects.js','style.css'])files.set('ground/'+file,source('ground/'+file));
 const groundPage=source('ground/index.html')
  .replace('<!-- city link -->','<a href="../" id="city" title="Return to city (Esc)"><span class="long">‹ Mega-Primus</span><span class="short">‹ City</span></a>'+(roster?'<a href="../characters/" id="roster">Characters</a>':''))
  .replace('<div>OpenApoc<strong>', '<div><strong>');

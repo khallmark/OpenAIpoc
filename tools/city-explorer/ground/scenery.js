@@ -92,15 +92,19 @@ function officeColumn(out,base) {
     }
 }
 
-// Hydro-Farm corridors bulge over two floors. Use the same profile for
-// straight panes, quarter domes and the concave joins at intersections.
-function greenhouse(out,n) {
+// Hydro-Farm corridors bulge over two floors. Luxury Apartments use
+// just the upper curves, with shorter skirts and open flared necks.
+function curvedPane(out,n) {
+    const apartment=n<=34;
+    // Straight sides, inward quarters, then outward quarters in Hydro order.
+    if (apartment) n=[143,148,149,154,155,159,157,161,164,168,166,170][n-23];
     const corner=n>=155, inner=n>=155 && n<=162;
     const upper=corner ? (n%2===1)===inner : [143,148,149,154].includes(n);
     const pair=Math.floor((n-155)/2);
     const point=(i,j)=>{
         const a=i*Math.PI/16;
-        const r=i===8 ? 0 : 22*Math.cos(a), h=20*Math.sin(a), z=upper?h:20-h;
+        const r=i===8 ? 0 : (apartment?21:22)*Math.cos(a);
+        const h=apartment ? 1+19*Math.sin(a) : 20*Math.sin(a), z=upper?h:20-h;
         if (!corner) {
             if (n<=144) return [24*j,r,z];
             if (n<=148) return [24*j,24-r,z];
@@ -116,7 +120,7 @@ function greenhouse(out,n) {
         for (let i=0;i<8;i++) {
             face(out,[point(i,j),point(i,j+1),point(i+1,j+1),point(i+1,j)],[12,12,10]);
         }
-        if (inner) {
+        if (inner && !apartment) {
             const p=[pair%2?0:24,pair<2?24:0,upper?20:0];
             face(out,[p,point(8,j),point(8,j+1),p],[12,12,10]);
         }
@@ -266,23 +270,40 @@ function shaftPanel(out,tag) {
     }
 }
 
+// A solid wall can replace a near curtain sprite. Build the entire arc
+// from the pad quarter so the circular field is independent of the room.
+export function liftCone(out,tag) {
+    const q=['01G128','01G129','01G130','01G131'].indexOf(tag);
+    if (q<0) return false;
+    const orient=(x,y,z)=>[q&1?24-x:x,q&2?24-y:y,z];
+    const point=(i,top)=>{
+        const a=i*Math.PI/24,r=top?24:19.5;
+        return orient(r*Math.cos(a),r*Math.sin(a),top?20:3.6);
+    };
+    const inside=orient(0,0,10);
+    for (let i=0;i<12;i+=2)
+        face(out,[orient(0,0,20),point(i,true),point(i+1,true),point(i+2,true)],inside);
+    const start=out.length;
+    for (let i=0;i<12;i++)
+        face(out,[point(i,false),point(i+1,false),point(i+1,true),point(i,true)],inside);
+    tint(out,start,251);
+    return true;
+}
+
 // The sparse green diamond is the top of the lift, not a vertical
 // billboard. Some frames also include a quarter of the lower collar.
-export function liftField(out,tag,round=false) {
+export function liftField(out,tag) {
     // A landing's near wall sprites include paint from the horizontal
     // rim. Keep the rim on the pad and give the field a matching far side.
     function curtain(left,near,first) {
         const start=out.length;
-        // The near walls are stored on the next cell's edge. A fan has
-        // a circular mouth; the same artwork spans square open shafts.
+        // Open shafts have a square mouth, with near walls on the next cell.
         const orient=(x,y,z)=>left?[x,y,z]:[y,x,z];
         const center=orient(near?-24:24,first?24:0,10);
         const point=(j,top)=>{
             const a=j*Math.PI/24;
-            const r=top ? 24 : 19.5;
-            const square=top && !round;
-            const x=square ? 0 : 24-r*Math.cos(a);
-            const y=square ? (j===6 ? 24 : 24*Math.tan(a)) : r*Math.sin(a);
+            const x=top ? 0 : 24-19.5*Math.cos(a);
+            const y=top ? (j===6 ? 24 : 24*Math.tan(a)) : 19.5*Math.sin(a);
             return orient(near?-x:x,first?24-y:y,top?20:3.6);
         };
         for (let i=0;i<6;i++) {
@@ -293,21 +314,6 @@ export function liftField(out,tag,round=false) {
     const first=['01L52','01R37','02L98','04L65','05L72','12L97'].includes(tag);
     if (first || ['01L54','01R36','02L100','12L99'].includes(tag)) {
         curtain(tag[2]==='L',true,first);
-        return true;
-    }
-    if (round) {
-        // Use the fan's quadrant, since some sets repeat one cap sprite.
-        const q=['01G128','01G129','01G130','01G131'].indexOf(tag);
-        if (q<0) return false;
-        const orient=(x,y)=>[q&1?24-x:x,q&2?24-y:y,20];
-        const point=i=>{
-            const a=i*Math.PI/24;
-            return orient(24*Math.cos(a),24*Math.sin(a));
-        };
-        for (let i=0;i<12;i+=2)
-            face(out,[orient(0,0),point(i),point(i+1),point(i+2)],[12,12,0]);
-        if (q&1) curtain(true,false,q===3);
-        if (q&2) curtain(false,false,q===3);
         return true;
     }
     // Several sets give the same dotted side curtain a solid mask.
@@ -358,10 +364,12 @@ export function glazing(out,tag) {
     const n=Number(tag.slice(3));
     if (['18G98','18G121','18G123'].includes(tag)) {
         face(out,[[0,0,0],[24,0,0],[24,24,0],[0,24,0]],[12,12,-1]);
-    } else if (tag.startsWith('18F') && n>=143 && n<=170 && ![145,146,151,152].includes(n)) {
-        greenhouse(out,n);
-    } else if (tag==='35L21' || tag==='35R21') {
-        const orient=([x,y,z])=>tag==='35L21'?[x,y,z]:[y,x,z];
+    } else if ((tag.startsWith('15F') && n>=23 && n<=34) ||
+               (tag.startsWith('18F') && n>=143 && n<=170 && ![145,146,151,152].includes(n))) {
+        curvedPane(out,n);
+    } else if (['03L1','03L2','03R1','03R2','15L78','15L80','15R61','15R63','35L21','35R21'].includes(tag)) {
+        // One surface keeps the Hospital's alternating clear pixels open.
+        const orient=([x,y,z])=>tag[2]==='L'?[x,y,z]:[y,x,z];
         face(out,[[0,0,0],[0,24,0],[0,24,20],[0,0,20]].map(orient),[12,12,10]);
     } else if (tag.startsWith('35F') && n>=89 && n<=96) {
         const z=5*(n<=92?n-89:97-n), end=z+(n<=92?5:-5);
@@ -371,97 +379,165 @@ export function glazing(out,tag) {
     return true;
 }
 
-// Four orientations of the Astrodome's two-seat tiers. In the top row the
-// backrest continues as a separate feature one floor above the platform.
+// Four orientations of the Astrodome's two-seat tiers, fitted to all 20
+// sprites at once. The tall backrest of the top row crosses the ceiling
+// and continues as a separate feature one floor above the platform. Two
+// orientations sit slightly off the cell centre in the art.
 function seating(out,n) {
     // 219 is the out-of-sequence platform under backrest 226.
     const dir=n<217?0:n<223 && n!==219?1:n<227?2:3;
     const step=[0,5,10,15,-5, 0,5,15,10,15,-5, 0,5,10,-5, 0,5,10,15,-5][n-212];
     const orient=([x,y,z])=>[[y,x,z],[x,24-y,z],[24-y,x,z],[x,y,z]][dir];
-    const bar=(...args)=>block(out,orient,...args);
+    // The platform sides take the sprite's paint. A thin swatch slab
+    // covers the top, which the chairs hide in the art.
     if (step>0) {
-        bar(0,0,0,24,24,step,106);
-        bar(0,0,step-.7,24,24,step+.1,72);
+        block(out,orient,0,0,0,24,24,step-.7);
+        block(out,orient,0,0,step-.7,24,24,step+.1,72);
     }
-    for (const x of [6,18]) {
+    const [ox,oy]=[[0,0],[-1,-2.5],[-1,-1.25],[0,0]][dir];
+    const shift=p=>{
+        const [x,y,z]=orient(p);
+        return [x+ox,y+oy,z];
+    };
+    // Keep each part of a chair between the floor and ceiling of this cell.
+    const bar=(x,y,z,X,Y,Z,ink)=>{
+        if (Z>0 && z<20) block(out,shift,x,y,Math.max(0,z),X,Y,Math.min(20,Z),ink);
+    };
+    const seat=step+5.6;
+    for (const x of [5.75,18.25]) {
         if (step>=0) {
-            for (const dx of [-4.5,4.5]) for (const dy of [6,15]) {
-                bar(x+dx-.48,dy,step,x+dx+.48,dy+1,step+4.5,221);
+            for (const dx of [-4,4]) for (const dy of [5.5,15.5]) {
+                bar(x+dx-.48,dy,step,x+dx+.48,dy+1,seat-.7,221);
             }
-            bar(x-5,5,step+4,x+5,16,step+4.7,95);
-            bar(x-5,15,step+4,x+5,16,step+5,120);
-            for (const u of [-4.6,3.9]) bar(x+u,5,step+4.7,x+u+.7,15,step+5,170);
+            bar(x-4.4,4.5,seat-.7,x+4.4,16.5,seat);
         }
-        if (step===15) continue;
-        const lean=([u,v,z])=>orient([u,v-(z-step-5)*.23,z]);
-        block(out,lean,x-5,4,step+5,x+5,5.3,step+9.5,169);
-        block(out,lean,x-4.4,5.3,step+5.5,x+4.4,5.8,step+9.1,95);
-        block(out,lean,x-5,4,step+9.5,x+5,5.3,step+10,16);
+        bar(x-4.4,6,seat+1.35,x+4.4,7.1,seat+6.25);
     }
 }
 
-// Pairs of canvas sun chairs running around the edges of the park.
+// Pairs of canvas sun chairs running around the edges of the park, fitted
+// to each sprite: [offset x, y, first rail, chair width, rail gap, back and
+// foot ends, seat height, back top, recline, seat start behind the back].
+const loungers = {
+    32:[1,0,1.5,8.8,1.33,2,17,3.93,12.53,0.3,6],
+    34:[0,1,1.63,8.8,1.4,5,21.13,4.43,10.65,0.45,4],
+    36:[2.5,0,1.5,9.18,1.33,5,19.5,5.18,12.4,0.45,4.5],
+    46:[0,-1,1.5,9.8,1.1,3.75,19.13,3.3,10.78,0.25,4.5],
+};
+
 function lounger(out,n) {
-    const orient=([x,y,z])=>n===34?[x,y,z]:n===46?[x,24-y,z]:n===36?[y,x,z]:[24-y,x,z];
-    for (const x of [1,12,23]) {
-        block(out,orient,x-.7,3,0,x+.7,4.5,11,114);
-        block(out,orient,x-.7,18,0,x+.7,19.5,4,115);
-        block(out,orient,x-.7,3,3,x+.7,20,4.4,169);
+    const [ox,oy,a,w,g,y0,y1,seat,top,recline,start]=loungers[n];
+    const orient=([x,y,z])=>{
+        const [u,v]=n===34?[x,y]:n===46?[x,24-y]:n===36?[y,x]:[24-y,x];
+        return [u+ox,v+oy,z];
+    };
+    const rails=[a,a+w+g,a+2*w+2*g];
+    for (const x of rails) {
+        block(out,orient,x-g,y0,0,x,y0+1.5,top);
+        block(out,orient,x-g,y1-1.5,0,x,y1,seat);
+        block(out,orient,x-g,y0,seat-1,x,y1,seat+.4);
     }
-    for (const x of [1.6,12.6]) {
-        block(out,orient,x,8,3.2,x+9.8,20,4.3,21);
-        const recline=([u,y,z])=>orient([u,y+.8*(10-z),z]);
-        block(out,recline,x,3,4,x+9.8,4.3,10,22);
-        for (const u of [x+.6,x+8.6]) {
-            block(out,orient,u,8,4.3,u+.6,20,4.45,95);
-            block(out,recline,u,4.3,4,u+.6,4.45,9,95);
+    for (const x of rails.slice(0,2)) {
+        block(out,orient,x,y0+start,seat-1,x+w,y1,seat);
+        block(out,([u,y,z])=>orient([u,y+recline*(top-z),z]),x,y0,seat,x+w,y0+1.3,top);
+    }
+}
+
+// Tubular cantilever chairs. Each entry is fitted to its sprite outline:
+// [x, y, turn, half width, half depth, seat height, back height, back
+// lean, front and rear base overhang, arm height (0 for none), floor ring].
+// The local front is -y and the backrest stands at +y.
+const chairs = {
+    '01F170':[13,12,0,6,7,5.75,4.75,0.05,0.13,0.38,3.13,1],
+    '01F171':[14.5,13,105,6,5.63,6.13,4,-0.03,-0.25,3,0,1],
+    '01F172':[12.5,15,-155,4.75,6.5,5.63,5.5,0.45,-0.5,3,4,1],
+    '01F173':[14,14,142.5,6.25,6.57,5.75,5.5,0.28,-2.63,1.5,3.63,0],
+    '01F174':[14.25,13,100,6.63,5.38,6.63,4,0.22,-0.5,3,0,1],
+    '01F175':[11.38,12.88,-150,5.69,6.75,5.38,5,0.35,-1,0.75,3.88,0],
+    '01F176':[13,13,145,6.25,6.13,5.38,6.13,0.02,-2.38,0.75,4.13,0],
+    '01F177':[13,12.75,2.5,6.13,6.25,6.75,4.25,0.12,1.5,0.63,2.63,1],
+    '02F47':[16.13,17.5,180,6.94,4.25,5.5,7,0.2,0.5,2.75,1.5,0],
+    '02F48':[13.5,14.13,315,6.48,6.06,4.25,10.25,0.1,0.45,0.45,6.19,0],
+    '02F49':[18.5,13.5,90,6.93,5.23,4.63,6.5,0.02,-1,-1.75,0,0],
+    '02F54':[12,11.5,10,6.38,6.5,6.75,3.75,-0.15,0.81,0,2.44,1],
+    '02F55':[12,15,-152.5,4.88,6.63,6.25,5,0.45,-0.5,2.75,0,1],
+    '02F66':[13,11,140,6.5,6.5,6.13,5.5,0.12,-3,0.13,3.44,0],
+    '02F67':[12,12,0,6,6.5,6.63,4.75,0.15,1.5,0.25,0,1],
+};
+
+function chair(out, [cx,cy,angle,w,d,seat,back,lean,front,rear,arm,ring]) {
+    const a=angle*Math.PI/180, c=Math.cos(a), s=Math.sin(a), t=.9;
+    // The runners stand on the floor top at z=2.
+    const rotate=([x,y,z])=>[cx+c*x-s*y,cy+s*x+c*y,z+2];
+    const bar=(...bounds)=>block(out,rotate,...bounds);
+    bar(-w,-d,seat-1.3, w,d,seat);
+    block(out,([x,y,z])=>rotate([x,y+(z-seat)*lean,z]),-w,d-1.4,seat+1, w,d,seat+back);
+    if (ring) for (const y of [-d-front,d+rear-t]) bar(-w-t,y,0, w+t,y+t,t);
+    for (const x of [-w-t,w]) {
+        bar(x,-d-front,0, x+t,d+rear,t);
+        bar(x,-d-front,0, x+t,-d-front+t,seat-1);
+        bar(x,-d-front,seat-1.3-t, x+t,-d+1,seat-1.3);
+        if (arm) {
+            bar(x,-d+1,seat+arm-t, x+t,d,seat+arm);
+            bar(x,-d+1,seat, x+t,-d+1+t,seat+arm);
         }
-        block(out,recline,x,2.8,9,x+9.8,4.6,10.4,95);
     }
 }
 
-function chair(out, angle) {
-    const a = angle*Math.PI/180, c = Math.cos(a), s = Math.sin(a);
-    const rotate = ([x,y,z]) => [12+c*x-s*y,12+s*x+c*y,z];
-    const bar = (...bounds) => block(out,rotate,...bounds);
-    bar(-7,-6,6.5, 7,6,8);
-    bar(-7,5,10, 7,7,14);
-    for (const x of [-7.5,6.5]) {
-        bar(x,-7,2, x+1,7,2.7);
-        bar(x,-7,2.7, x+1,-6,10);
-        bar(x,-6,9.3, x+1,6,10);
-        bar(x,5,7, x+1,6,13);
+// The two Police electric chairs are mirrored, fitted to each sprite: a
+// machinery base, pipe frame and arms, the back at low x, and an overhead
+// lamp on an arm. [x0,x1,y0,y1, pipe, base, seat, arms, back top, lamp y,
+// lamp height, lamp x].
+const electricChairs = {
+    102:[5,18,7,18,1.9,2.63,8.13,11.63,14.5,12,19.63,9],
+    103:[5,19,8,19,1.9,2.38,7.63,11.13,13.75,13,18.88,9],
+};
+
+function platformChair(out, n) {
+    const [x0,x1,y0,y1,t,base,seat,arm,top,ly,lz,lx]=electricChairs[n];
+    const orient=([x,y,z])=>n===103 ? [y,x,z] : [x,y,z];
+    const frame=(...bounds)=>block(out,orient,...bounds);
+    frame(x0-1,y0-1,0, x1+1,y1+1,base);
+    for (const x of [x0,x1-t]) for (const y of [y0,y1-t]) frame(x,y,base, x+t,y+t,seat);
+    frame(x0,y0,seat-1.2, x1,y1,seat);
+    for (const y of [y0,y1-t]) {
+        frame(x0,y,seat, x0+t,y+t,top);
+        frame(x0,y,arm-t, x1,y+t,arm);
+        frame(x1-t,y,seat, x1,y+t,arm);
     }
-    bar(-6.5,6,2, 6.5,7,2.7);
+    frame(x0,y0,top-t, x0+t,y1,top);
+    frame(x0,ly-t/2,top, x0+t,ly+t/2,lz);
+    frame(x0,ly-t/2,lz-t, lx,ly+t/2,lz);
+    const [cx,cy]=orient([lx,ly,0]);
+    turn(out,[[lz-2.5,0],[lz-2.5,2.5],[lz-.5,1.5],[lz-.5,0]],cx,cy,12);
 }
 
-// The two platform chairs are mirrored, with an open back and overhead lamp.
-function platformChair(out, mirrored) {
-    const orient = ([x,y,z]) => mirrored ? [y,x,z] : [x,y,z];
-    const frame = (...bounds) => block(out,orient,...bounds);
-    frame(6,6,7, 19,18,8.5);
-    frame(5,6,13, 7,18,14.5);
-    for (const y of [5,18]) {
-        frame(5,y,1, 6.5,y+1.3,14);
-        frame(18,y,1, 19.5,y+1.3,11);
-        frame(5,y,10.5, 19.5,y+1.3,11.5);
-        frame(5,y,1, 19.5,y+1.3,2.5);
-    }
-    for (const x of [5,18]) frame(x,6,1, x+1.5,18,2.5);
-    frame(5.5,11.5,14, 6.5,12.5,20);
-    frame(6.5,11.5,19.3, 12.5,12.5,20);
-    turn(out,[[17,0],[17,3.8],[18,3.8],[19.5,1.5],[19.5,0]],12,12,12);
-}
+// One-cell pews with solid end panels, fitted to each sprite outline:
+// [swap axes, mirror, ends from x0 to x1, end thickness, seat front and
+// back, seat height, backrest thickness, top, armrest height]. Locally the
+// bench runs along x with the backrest at high y.
+const benches = {
+    '02F13':[0,1,0,20.5,0.88,2.25,15.25,5.38,4,10.25,6.5],
+    '02F14':[0,0,0,21.25,0.88,10,22.25,7.13,2.5,12,6],
+    '02F15':[1,0,0,21.5,0.88,9.25,21.25,7,2,12,5.75],
+    '02F16':[1,1,0,20,0.88,4.25,16.75,5.25,4,10.25,6.75],
+    '35F142':[0,1,0,21,0.88,0.75,14.75,3,4,10.5,6.5],
+    '35F143':[0,0,0,21,0.88,9.5,23,3.63,3.25,12,5],
+    '35F144':[1,0,0,21,0.88,9,23,4.88,3.25,12,5.25],
+    '35F145':[1,1,0,19.25,0.88,0.75,16.75,3,4,10.25,7.5],
+};
 
-function bench(out, n) {
-    const orient = ([x,y,z]) => n>=15 ? [y,x,z] : [x,y,z];
-    const back = n===13 || n===16 ? 11 : 22;
-    const plank = (...bounds) => block(out,orient,...bounds);
-    plank(1,11,4.5, 23,23,6);
-    for (const z of [7,9.2,11.4]) plank(1,back-1,z, 23,back+1,z+2);
-    for (const x of [0,22]) {
-        plank(x,10,.5, x+2,24,5);
-        plank(x,back-1.2,5, x+2,back+1.2,14);
+function bench(out, [swap,flip,x0,x1,t,front,back,seat,thick,top,arm]) {
+    const orient=([x,y,z])=>{
+        if (flip) y=24-y;
+        return swap ? [y,x,z] : [x,y,z];
+    };
+    const plank=(...bounds)=>block(out,orient,...bounds);
+    plank(x0+t,front,seat-1.2, x1-t,back,seat);
+    plank(x0+t,back-thick,seat, x1-t,back,top);
+    for (const x of [x0,x1-t]) {
+        plank(x,front-.5,0, x+t,back,arm);
+        plank(x,back-thick-.5,arm, x+t,back,top+.5);
     }
 }
 
@@ -498,9 +574,10 @@ const benchFrame = [
 
 function officeBench(out, n) {
     const [kind,end,outer]=officeBenches[n];
-    // 11+12 are drawn 4.5 pixels high, so they stand 4.5 units back along
-    // both axes and their outer frame and seat front reach the next cells.
-    const transform=kind==='A' ? ([d,a,z])=>[19.5-d,a-4.5,z] : kind==='B' ? ([d,a,z])=>[d,a,z] : ([d,a,z])=>[a,d,z];
+    // 11+12 are drawn 4.5 pixels high. Standing them on the 2-voxel floor
+    // and 4 units further forward keeps that outline, with only the seat
+    // front and outer frame 0.5 into the next cells.
+    const transform=kind==='A' ? ([d,a,z])=>[23.5-d,a-.5,z+2] : kind==='B' ? ([d,a,z])=>[d,a,z] : ([d,a,z])=>[a,d,z];
     const frame=end>0 ? [outer-1.5,outer] : [outer,outer+1.5];
     const span=end>0 ? [0,frame[0]+1] : [frame[1]-1,24];
     // The frame overlaps the dithered ground shadow in the source art.
@@ -578,6 +655,21 @@ function railing(out, left, [a,b]) {
         if (start===end) continue;
         const slope = ([x,y,z]) => along([x,y,Math.max(0,height(x)-drop+z)]);
         block(out,slope,Math.min(start,end),.1,-(drop ? .6 : 1), Math.max(start,end),1.9,0);
+    }
+}
+
+// The mask has only the four posts. Both sprites show an X on each
+// vertical face, with the lower posts shortened to sit on the floor.
+function openTruss(out,bottom) {
+    const straight=p=>p, across=([x,y,z])=>[y,x,z];
+    for (const x of [0,21]) for (const y of [0,21])
+        block(out,straight,x,y,bottom,x+3,y+3,20);
+    // The near and far Xs cross at different heights in the sprite. Fit
+    // each pair between the posts, keeping the foot above the floor.
+    for (const [orient,y,low,high] of [[straight,1.625,2.375,15.75],[straight,23.625,3.25,16.875],
+                                       [across,1.25,2.375,15.375],[across,23.625,2.875,16.25]]) {
+        link(out,orient,233,.3,[3,y,low],[21,y,high]);
+        link(out,orient,233,.3,[3,y,high],[21,y,low]);
     }
 }
 
@@ -1421,42 +1513,48 @@ function assemblyBot(out,n) {
     }
 }
 
-// The shipping crates are either one short box or two stacked in one cell.
-// Raised braces and corner posts continue around the unpainted back sides.
-function crate(out, single) {
-    for (const z of single ? [0] : [0,10]) {
-        block(out,p=>p,1,1,z+.35,23,23,z+9.65,117);
+// Horizontal offsets of the lower and upper lids, in pairs of sprite pixels.
+const crates={'22F158':[-1,0],'22F159':[-1,1],'21F13':[0,-1],
+              '21F14':[0,0],'22F162':[0,0],'22F165':[0]};
+
+function crate(out, tag) {
+    for (const [level,offset] of crates[tag].entries()) {
+        const start=out.length, z=level*10;
+        // The askew upper box has a narrower footprint to clear its neighbours.
+        const skew=tag==='22F158' && level===1;
+        const place=([x,y,h])=>skew ? [12+.87*x+.33*y,12-.33*x+.87*y,z+h]
+                                     : [12+offset+x,12-offset+y,z+h];
+        block(out,place,-9.5,-9.5,.25,9.5,9.5,9.7);
+        block(out,([x,y,h])=>place([x,y-x,h]),-8,-1,9.7,8,1,10);
         for (let side=0;side<4;side++) {
-            const rotate=([x,y,h])=>[[x,y,h],[24-y,x,h],[24-x,24-y,h],[y,24-x,h]][side];
+            const rotate=([x,y,h])=>place([...[[x,y],[-y,x],[-x,-y],[y,-x]][side],h]);
             const bar=(...args)=>block(out,rotate,...args);
-            bar(.15,.15,z,2,2,z+10,170);
-            for (const h of [z+.15,z+8.8]) bar(2,.25,h,22,1.5,h+1.05,169);
-            const slope=([x,y,h])=>rotate([x,y,h+z+1.1+(x-2)*.32]);
-            block(out,slope,2,.4,0,22,1.1,1.35,170);
-            if (side%2===0) {
-                const diagonal=([x,y,h])=>rotate([x,y+x-1,h]);
-                if (!side) block(out,diagonal,2,.2,z+9.65,22,1.8,z+10,169);
-                bar(2,1,z+9.65,22,2.5,z+10,170);
-            }
+            bar(-10,-10,0,-8.5,-8.5,10);
+            for (const h of [0,9]) bar(-8.5,-10,h,8.5,-9,h+1);
+            const slope=([x,y,h])=>rotate([x,y,h+4.4+x*.4]);
+            block(out,slope,-8.5,-9.9,0,8.5,-9.5,1.2);
+        }
+        // Turn the whole box for rear paint so braces and planks line up.
+        for (let i=start;i<out.length;i+=8) if (out[i+3]+out[i+4]<0) {
+            out[i+6]=24+4*offset-out[i]+out[i+1];
+            out[i+7]=64-(out[i]+out[i+1])/2-2*out[i+2];
         }
     }
 }
 
 function cabinet(out, n) {
-    const orient=([x,y,z])=>n===147?[24-x,y,z]:n===148?[x,24-y,z]:[y,x,z];
+    // The dark drawer fronts in 148 face +X, the two light variants +Y.
+    const orient=([x,y,z])=>n===148?[y,x,z]:[x,y,z];
     const bar=(...args)=>block(out,orient,...args);
     bar(5,5,0,19,19,19.5,103);
-    bar(4.8,4.8,19.5,19.2,19.2,20,225);
-    for (const z of [.5,7,13.5]) {
-        bar(5.4,19,z,18.6,19.6,z+5.9,222);
-        bar(10,19.6,z+3,14,20,z+4,228);
-        bar(10,20,z+3.7,14,20.3,z+4.1,16);
+    bar(4.8,4.8,19.5,19.2,19.2,20,103);
+    const left=n===148?8.2:5.4, right=n===147?16:18.6;
+    const handle=n===147?10:12;
+    for (const z of [.5,8,15.5]) {
+        bar(left,19,z,right,19.4,Math.min(z+6,19.5));
+        bar(handle-2,19.4,z+3,handle+2,20.5,z+3.9);
     }
 }
-
-const chairs = {'01F170':0,'01F171':30,'01F172':-150,'01F173':135,
-                '01F174':30,'01F175':-150,'01F176':135,'01F177':0,
-                '02F47':180,'02F48':135,'02F49':90,'02F54':30,'02F55':-150,'02F66':135,'02F67':0};
 
 // Tags identify the first appearance of identical artwork across the CD.
 // Leave unrelated parts alone even when they share the same collision mask.
@@ -1509,7 +1607,7 @@ export function detail(out, tag) {
     else if (['06F24','06F25','06F39','06F40'].includes(tag)) officePillar(out,n);
     else if (tag==='11F174') turn(out,[[2,0],[2,8],[20,.4],[20,0]],12,12,8,223);
     else if (set===21 && n>=43 && n<=50) assemblyBot(out,n);
-    else if (['22F158','22F159','21F13','21F14','22F162','22F165'].includes(tag)) crate(out,tag==='22F165');
+    else if (crates[tag]) crate(out,tag);
     else if (set===1 && n>=147 && n<=149) cabinet(out,n);
     else if (tag==='03F149') {
         turn(out,[[0,0],[0,4],[1,5],[10.8,5],[12.5,3],[13,3],[13,0]]);
@@ -1540,12 +1638,12 @@ export function detail(out, tag) {
         }
     }
     else if (tag==='04F184' || tag==='10F2') truss(out,false);
+    else if (tag==='02F221' || tag==='02F222') openTruss(out,n===221?2:0);
     else if (tag==='02F223' || tag==='05F54') truss(out,true);
     else if (tag in chairs) chair(out,chairs[tag]);
-    else if (tag==='02F102' || tag==='02F103') platformChair(out,n===103);
-    else if (set===2 && n>=13 && n<=16) bench(out,n);
+    else if (tag==='02F102' || tag==='02F103') platformChair(out,n);
+    else if (tag in benches) bench(out,benches[tag]);
     else if (set===6 && n>=11 && n<=16) officeBench(out,n);
-    else if (set===35 && n>=142 && n<=145) bench(out,n-129);
     else if (tag==='01F14') turn(out,[[0,0],[0,4],[1,4],[2,2],[9,2],[9,8],[10,9.5],[11,9],[11,0]]);
     else if (tag==='15F44') turn(out,[[0,0],[0,7],[1,7],[2,3],[7,3],[7,10],[8,11],[9,10],[9,0]]);
     else if (['01F191','02F81','01F234','01F235','01F236','02F59','02F60','02F61','02F62','02F63','02F64','02F65'].includes(tag)) desk(out,tag);

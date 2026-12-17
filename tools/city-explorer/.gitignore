@@ -24,8 +24,16 @@
 !/characters/
 /characters/*
 !/characters/*.js
+!/characters/*.mjs
 !/characters/*.py
 !/characters/index.html
 !/characters/style.css
 !/characters/README.md
 !/characters/three.LICENSE.txt
+!/vehicles/
+/vehicles/*
+!/vehicles/*.js
+!/vehicles/*.py
+!/vehicles/index.html
+!/vehicles/style.css
+!/vehicles/README.md

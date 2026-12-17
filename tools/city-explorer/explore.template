@@ -36,6 +36,57 @@
       #ground:not([hidden]){display:flex;gap:6px;align-items:center;color:#ffce87;padding:0 10px}#ground svg{margin:0}
       #roster{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#ffce87;text-decoration:none;padding:0 10px;min-height:36px;border-radius:5px}#roster:hover{background:#2a465d}#roster svg{width:19px;stroke:currentColor;stroke-width:1.65;fill:none}
       @media(max-width:420px){#roster{padding:0 6px;font-size:12px}#roster svg{display:none}}
+      #vehicles{color:#ffce87}
+      @media(max-width:850px){#title h1{display:none}}
+      @media(max-width:520px){#title #all{font-size:0;padding:0;width:32px}#all::after{content:'⛶';font-size:20px}#title #vehicles,#roster{padding:0 5px;font-size:12px}#roster svg{display:none}}
+      #battle{display:flex;gap:6px;align-items:center;color:#ff9f8a}#battle svg{margin:0;fill:currentColor;stroke:none}#battle[aria-pressed=true]{color:#2a0d08;background:#ff9f8a}
+      #battlePanel[hidden]{display:none}
+      #battlePanel{position:fixed;left:50%;transform:translateX(-50%);width:1080px;max-width:calc(100% - 20px);gap:4px;white-space:nowrap}
+      #battlePanel input{flex:1;min-width:0;margin:0;height:28px;accent-color:#ff9f8a;touch-action:manipulation}
+      #battlePanel select{width:auto;min-height:36px}#battlePlay{min-width:76px}
+      #battleTime{font:12px ui-monospace,monospace;min-width:30ch;color:#ffd3c8;padding:0 4px}#battleSeed{font-size:11px;color:#8aa0b2;padding:0 4px}
+      .fighting #hint{display:none}
+      @media(max-width:900px){
+        #battlePanel{display:grid;grid-template-columns:repeat(3,1fr) auto 1fr auto;width:540px}
+        #battlePanel button{padding:0 8px}#battlePlay{min-width:0}#battleSeed{display:none}
+        #battlePanel input{grid-area:2/1/3/4;width:100%}
+        #battleTime{grid-area:2/4/3/-1;text-align:center}
+      }
+      @media(max-width:479px){
+        #battlePanel{grid-template-columns:repeat(3,1fr) auto}
+        #battleExit{grid-area:1/4}#battlePanel input{grid-column:1/-1}
+        #battleTime{grid-area:3/1/4/-1}#battleCam{grid-column:1/3}#before{grid-column:3/-1}
+      }
+      @media(max-height:600px){
+        .fighting footer{display:none}
+        #nav #mode{flex-direction:row}
+        #nav{flex-direction:column}
+        #nav #tools{flex-direction:row}
+        #nav #tools i{width:1px;height:21px;border-left:1px solid var(--line)}
+        #mode button{padding:0 6px;gap:4px}
+        #mode svg{display:none}
+      }
+      @media(max-height:600px) and (max-width:540px){footer aside{display:none}#nav{margin-left:auto}}
+      /* Keep a clear lane for the comparison handle, including over the minimap. */
+      @media(max-height:800px){
+        .comparing #nav :is(button:disabled,i){display:none}
+      }
+      @media(max-height:580px){
+        .comparing footer aside{width:106px}
+      }
+      @media(max-height:440px){
+        .comparing header{top:5px;gap:4px}
+        .comparing header section{flex-wrap:nowrap;width:auto}
+        .comparing #styles{order:0;width:auto}
+        .comparing #styles button,.comparing #lighting,.comparing #dusk{padding:0 7px}
+        .comparing footer aside{display:none}
+        .comparing #nav{margin-left:auto;flex-direction:row}
+        .comparing footer:has(#map){bottom:58px}
+        .comparing #study{bottom:4px}
+        .comparing :is(header,footer) .bar{padding-block:2px}
+        #divider span{bottom:50%;transform:translateY(50%);left:48px;padding:4px 6px}
+        #divider span:first-child{left:auto;right:48px}
+      }
       #fly svg{margin:0}.airborne :is(header,footer,#hint){display:none}
       #cockpit{position:fixed;inset:0;touch-action:none;cursor:grab;background:linear-gradient(#08142350,transparent 18%,transparent 75%,#06132666)}
       #cockpit:active{cursor:grabbing}#cockpit svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -50,6 +101,7 @@
       @media(max-width:430px){#crew{gap:2px}#crew button{padding:0 5px}#crew .bar{padding:2px}#fly svg{display:none}}
       #report{padding:2px 16px 2px 22px}#inspect{pointer-events:auto;color:var(--ice);margin-left:10px}
       #hangar{position:fixed;inset:0;cursor:grab;touch-action:none}#hangar:active{cursor:grabbing}
+      body:has(#hangar:not([hidden])) #rain{display:none}
       #hangar nav,#fittings{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:10px;pointer-events:none}
       #hangar nav{top:max(12px,env(safe-area-inset-top))}#backFlight{color:#ffcd85;pointer-events:auto}
       #fittings{bottom:var(--edge);flex-direction:column;text-align:center;padding:0 10px;color:#d3eff7}
@@ -121,7 +173,8 @@
           <option value="35">Gold spire</option>
           <option value="4">Outer blocks</option>
         </select>
-        <button id="all" title="Fit the entire city (Home)">Full city</button>
+        <button id="all" aria-label="Full city" title="Fit the entire city (Home)">Full city</button>
+        <button id="vehicles" title="Inspect the flight vehicles">Vehicles</button>
         <!-- roster link -->
       </div>
       <section>
@@ -141,10 +194,10 @@
             title="Estimate intermediate pixels along sprite edges. Press F to compare with Filled."
           >
             Upscaled</button
-          ><button aria-pressed="false" title="Reconstructed surfaces with original sampling (F)">
+          ><button id="filled" aria-pressed="false" title="Reconstructed surfaces with original sampling (F)">
             Filled</button
-          ><button class="source" aria-pressed="false" title="Previous projection. Gray shows gaps.">Projection</button
-          ><button class="source" aria-pressed="false" title="Original occupancy without color">Voxels</button
+          ><button class="source" id="projection" aria-pressed="false" title="Previous projection. Gray shows gaps.">Projection</button
+          ><button class="source" id="voxels" aria-pressed="false" title="Original occupancy without color">Voxels</button
           ><button id="mesh" aria-pressed="false" title="Reconstructed geometry without textures">Mesh</button
           ><button id="sprites" aria-pressed="false" title="Original city sprites at the classic angle">Sprites</button
           ><button id="compare" aria-pressed="false" title="Slide between sprites and upscaled 3D">Compare</button>
@@ -174,6 +227,7 @@
             >Orbit
           </button>
           <button id="fly" title="Ride a Hoverbike or Valkyrie in first person"><svg viewBox="0 0 24 24"><path d="M2 16 12 3l10 13-10-4zM8 18l4-2 4 2"/></svg>Fly</button>
+          <button id="battle" aria-pressed="false" title="Replay a city battle: ship weapons, explosions and building collapse"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.2L21 9l-5 4.3L17.5 20 12 16.6 6.5 20 8 13.3 3 9l6.6-.8z"/></svg>Battle</button>
           <button id="ground" hidden title="Explore ground missions"><svg viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Ground</button>
         </div>
         <div class="bar" id="tools">
@@ -196,6 +250,17 @@
         </div>
       </section>
     </footer>
+    <div id="battlePanel" class="bar" hidden role="group" aria-label="City battle replay">
+      <button id="battlePlay" aria-pressed="false" title="Play or pause (Space)">Play</button
+      ><button id="replay" title="Replay from the start">Replay</button
+      ><button id="battleReset" title="Reset to the intact city at 0 s">Reset</button>
+      <input id="scrub" type="range" min="0" max="34" step="0.05" value="0" aria-label="Battle time">
+      <span id="battleTime" aria-live="off"></span>
+      <select id="battleCam" aria-label="Battle camera"><option value="wide">Wide</option><option value="close">Tower</option><option value="crash">Crash site</option><option value="free">Free</option></select>
+      <button id="before" aria-pressed="false" title="Toggle the undamaged city at the same moment (B)">Before</button>
+      <span id="battleSeed"></span>
+      <button id="battleExit" class="icon" aria-label="Close battle" title="Close battle (Esc)">✕</button>
+    </div>
     <div id="hint">
       <b>Drag</b> to pan<span>/</span><b>Right-drag</b> to orbit &amp; tilt<span>/</span><b>Scroll</b> to
       zoom<span>/</span><b>Double-click</b> to focus<span>/</span><b>F</b> to compare
@@ -264,6 +329,7 @@
     </div>
     <div id="loading" role="status">Building Mega-Primus…</div>
     <script>
+      /*study*/
       const $=id=>document.getElementById(id), city=$('city'), map=$('map');
       const gl=city.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'});
       const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
@@ -278,30 +344,23 @@
        /*physics*/
        /*flight*/
        /*sprites*/
+       /*reflections*/
+       /*storm*/
+       /*battle*/
        /*camera*/
       }
-      // Safari can evict the drawing context while the tab is in the background.
-      // Restoration is disabled unless the loss event is canceled.
-      city.addEventListener('webglcontextlost',e=>{
-        e.preventDefault();
-        $('loading').textContent='Restoring the 3D view…';
-        $('loading').hidden=false;
-      });
-      // Safari can restore every tab together after a GPU process restart.
-      // Rebuilding all cities at once can immediately exhaust memory again.
-      function restoreCity(){
-        if(!document.hidden)location.reload();
-        else document.addEventListener('visibilitychange',restoreCity,{once:true});
-      }
-      city.addEventListener('webglcontextrestored',restoreCity);
       const district=$('district'),url=new URL(location.href),choice=url.searchParams.get('map');
       district.value=/^[1-5]$/.test(choice)?choice:'1';
+      const selected=district.value;
+      window.recoverViewer(city,$('loading'),()=>{
+        if(district.value===selected)location.reload();
+      });
       const label=district.selectedOptions[0].textContent;
       $('loading').textContent=`Building Mega-Primus · ${label}…`;
       document.title=`Mega-Primus · ${label}`;
       // A navigation releases the old map's WebGL buffers before allocating the next city.
       district.onchange=()=>{url.searchParams.set('map',district.value);url.searchParams.delete('view');url.hash='';location.assign(url)};
-      start(+district.value).catch(e=>{
+      start(+selected).catch(e=>{
         if(gl?.isContextLost())return;
         $('loading').hidden=false;$('loading').textContent=e.message;console.error(e);
       });

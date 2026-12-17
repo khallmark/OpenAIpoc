@@ -83,7 +83,9 @@ function megapol({ hips, chest, head, limbs }, maps) {
     edge = surface(0x747b88, maps.alloy, 36, 0x888888),
     suit = surface(0xa50e1c, maps.weave, 18),
     black = surface(0x191925, null, 35),
-    lens = surface(0x45040a, null, 85, 0xffaaaa);
+    lens = surface(0xd81220, null, 85, 0xffaaaa);
+  lens.emissive.setHex(0x96000a);
+  lens.userData.equipment = true;
   oval(hips, black, 0, 0, 0, 5.5, 3.6, 3.8);
   shell(hips, edge, 0, 0, 0, [
     [-3, 1.4, 3.4, 0.6],
@@ -261,9 +263,14 @@ function megapol({ hips, chest, head, limbs }, maps) {
 function armour({ hips, chest, head, limbs }, maps, flight) {
   const plate = surface(flight ? 0x971913 : 0x132ea8, maps.alloy, 62, 0xd2dcff),
     trim = surface(flight ? 0xbcc2ce : 0x486def, maps.alloy, 50, 0xffffff),
-    jointMat = surface(flight ? 0x282322 : 0x921225, maps.weave),
+    jointMat = surface(flight ? 0x282322 : 0x13162a, maps.weave),
     glass = surface(0x101326, null, 100, 0xffffff),
-    gold = surface(0xd59443, maps.alloy, 46);
+    gold = surface(0xd59443, maps.alloy, 46),
+    accent = surface(flight ? 0xbe1816 : 0x27cfff, maps.alloy, 54);
+  jointMat.userData.equipment =
+    glass.userData.equipment =
+    accent.userData.equipment =
+      true;
   oval(hips, jointMat, 0, 0, 0, 5.7, 3.4, 4);
   shell(
     chest,
@@ -311,7 +318,22 @@ function armour({ hips, chest, head, limbs }, maps, flight) {
       [-1, 5.7, 4.3],
       [1.6, 5.7, 4.3],
     ]);
-  } else spike(head, plate, [0, 7, 1], [0, 9.7, -5], 1.9);
+    shell(chest, jointMat, 0, 0, 4.6, [
+      [0, 1.7, 0.45],
+      [5, 2.5, 0.85],
+      [10, 2.8, 1],
+      [13, 1.3, 0.5],
+    ]);
+    for (const y of [3, 6, 9, 12])
+      oval(chest, trim, 0, y, 5.5, 1.12, 0.41, 0.42);
+  } else {
+    spike(head, plate, [0, 7, 1], [0, 9.7, -5], 1.9);
+    shell(head, accent, 0, 0, 4, [
+      [6, 0.34, 0.4],
+      [7.2, 0.47, 0.44],
+      [8.7, 0.25, 0.36, -1.75],
+    ]);
+  }
   for (const { s, arm, forearm, hand, thigh, shin, foot } of limbs) {
     oval(arm, jointMat, 0, -3.6, 0, 2.45, 5.8, 2.6);
     oval(thigh, jointMat, 0, -5, 0, 2.92, 6.9, 3.2);
@@ -357,64 +379,67 @@ function armour({ hips, chest, head, limbs }, maps, flight) {
       ]).rotation.z = -s * 0.26;
       const conduit = new T.CatmullRomCurve3(
         [
-          [8, 12, 0],
-          [10, 11, 1],
-          [11, 8, 2],
-          [10, 5, 2],
+          [2, 1, 0],
+          [4.8, -1, 0],
+          [5.4, -5, 0.5],
+          [4.8, -8, 0.5],
+          [2, -8, 0],
         ].map(([x, y, z]) => new T.Vector3(s * x, y, z)),
       );
-      piece(chest, gold, new T.TubeGeometry(conduit, 20, 0.24, 8), 0, 0, 0);
+      piece(arm, accent, new T.TubeGeometry(conduit, 20, 0.41, 8), 0, 0, 0);
       shell(chest, trim, s * 3, 0, -4, [
         [1, 1.3, 1.7],
         [3, 2.2, 2.4],
         [12, 2.3, 2.5],
         [15, 1.4, 1.8],
       ]);
-      for (const z of [-6, 5])
-        shell(chest, gold, s * 1.85, 0, z, [
-          [4, 0.68, 0.7],
-          [5, 1, 1],
-          [10, 1, 1],
-          [11, 0.8, 0.8],
-        ]);
+      shell(chest, gold, s * 1.85, 0, -6, [
+        [4, 0.68, 0.7],
+        [5, 1, 1],
+        [10, 1, 1],
+        [11, 0.8, 0.8],
+      ]);
+      shell(chest, gold, s * 1.53, 0, 5.45, [
+        [2, 0.25, 0.32],
+        [5, 0.46, 0.49],
+        [9, 0.46, 0.49],
+        [11, 0.26, 0.3],
+      ]);
       oval(head, gold, s * 1.76, 0.14, 5, 0.76, 0.76, 0.76);
       oval(hips, jointMat, s * 4, 0.4, 3, 1.8, 1.7, 1.8);
       oval(arm, glass, 0, 0, 0, 3.25, 3.3, 3.4);
       oval(forearm, jointMat, 0, -3.35, 0, 1.89, 4.62, 1.88);
       for (const [bone, y, r] of [
-        [arm, 0, 3.65],
-        [arm, -5, 2.8],
-        [forearm, -3, 2.7],
-        [shin, -9, 2.9],
+        [arm, 0, 3.85],
+        [arm, -5, 3.1],
+        [forearm, -3, 3.2],
         [shin, -1, 3.2],
       ]) {
         const band = piece(
           bone,
           trim,
-          new T.CylinderGeometry(r, r, 3.85, 24),
-          0,
+          new T.CylinderGeometry(r, r, y === 0 ? 5.6 : 3.85, 24),
+          bone === shin ? 0 : s * 0.68,
           y,
           0,
         );
         if (bone === shin || y === 0) band.rotation.z = Math.PI / 2;
-        oval(bone, gold, 0, y - 1.71, 0, r * 0.95, 0.47, r * 0.95);
+        oval(bone, jointMat, 0, y - 1.77, 0, r, 0.5, r);
       }
-      shell(thigh, trim, 0, 0, 1, [
+      for (const y of [-9.8, -8.6])
+        piece(shin, trim, new T.CylinderGeometry(2.6, 2.52, 0.7, 24), 0, y, 0);
+      for (const y of [-5.5, -6.5])
+        oval(forearm, accent, 0, y, 0, 2.5, 0.57, 2.54);
+      shell(thigh, accent, 0, 0, 1, [
         [-10, 1.6, 2],
         [-6, 3, 3],
         [-3, 2.9, 2.7],
         [-1, 1.5, 2],
       ]);
-      const hose = new T.CatmullRomCurve3(
-        [
-          [2, 0, 0],
-          [3.6, -1, 0],
-          [4, -7, -0.5],
-          [2, -10, 0],
-        ].map(([x, y, z]) => new T.Vector3(s * x, y, z)),
-      );
-      piece(shin, gold, new T.TubeGeometry(hose, 18, 0.27, 8), 0, 0, 0);
     } else {
+      spike(head, trim, [s * 3, 4.9, 4], [s * 0.7, 1, 4.8], 0.56);
+      spike(chest, glass, [s * 1.3, 7, 4.9], [s * 5.7, 14, 3.6], 0.91);
+      spike(shin, glass, [s * 1.3, -1, 3], [0, -9, 2.4], 0.86);
       oval(chest, plate, s * 3.9, 10, 2.1, 1.75, 6.5, 2.4).rotation.z =
         -s * 0.51;
       spike(chest, trim, [s * 1.4, 8, 4.5], [s * 5.6, 16, 2.8], 0.82);
@@ -885,6 +910,9 @@ function bindPaint(renderer, model, yaw, paint, fit, turns) {
     mesh.geometry.setAttribute("plate", coords);
     mesh.material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, turns);
+      shader.uniforms.equipment = {
+        value: mesh.material.userData.equipment ? 1 : 0,
+      };
       shader.uniforms.art = { value: paint };
       shader.uniforms.front = { value: target.depthTexture };
       shader.vertexShader =
@@ -897,7 +925,7 @@ function bindPaint(renderer, model, yaw, paint, fit, turns) {
         );
       shader.fragmentShader =
         `uniform sampler2D art,front,atlas,depths; varying vec4 projected;
-        uniform mat4 angles[4]; uniform vec3 rays[4]; uniform float illustrated;
+        uniform mat4 angles[4]; uniform vec3 rays[4]; uniform float illustrated, equipment;
         varying vec3 bindPoint, bindNormal;
         vec4 paintAround() {
           // Reflect both point and normal before testing visibility. Weights
@@ -926,7 +954,8 @@ function bindPaint(renderer, model, yaw, paint, fit, turns) {
         vec4 fill = paintAround();
         float original = illustrated*visible*texel.a;
         texel.rgb = mix(fill.rgb,texel.rgb,original);
-        float coverage = mix(fill.a,1.,original);
+        // Keep the Equip Unit details in motion and the plate colours in portrait.
+        float coverage = mix(fill.a*(1.-equipment),1.,original);
         diffuseColor.rgb = mix(diffuseColor.rgb,texel.rgb*1.42,coverage*.95);`,
           )
           .replace(
@@ -1054,8 +1083,15 @@ export function portraitTriangles(name, turn) {
   return triangles;
 }
 
+export function armourRig(name) {
+  if (!["xcom2", "xcom3", "xcom4"].includes(name))
+    throw new RangeError(`Unknown armour: ${name}`);
+  return study(subjects[name].build, {});
+}
+
 function study(build, maps) {
   const alien = build === skeletoid;
+  const suited = [megapol, marsec, disruptor].includes(build);
   const scene = new T.Scene();
   const sun = new T.DirectionalLight(0xffecd6, 2.6),
     rim = new T.DirectionalLight(0xaed9ff, 2.15);
@@ -1195,9 +1231,13 @@ function study(build, maps) {
       return;
     }
     const step = Math.sin(phase) * swing,
-      reach = 23 * Math.sin(step),
+      progress = (2 * Math.asin(Math.sin(phase))) / Math.PI,
       drop = 23 * Math.cos(step) - 0.32;
-    hips.position.set(0.58 * swing * Math.cos(phase), drop - 24, 0);
+    hips.position.set(
+      suited ? 0 : 0.58 * swing * Math.cos(phase),
+      drop - 24,
+      0,
+    );
     chest.rotation.set(
       (alien ? 0.14 : 0) + 0.11 * swing,
       0.32 * step,
@@ -1207,6 +1247,11 @@ function study(build, maps) {
     for (const { s, arm, forearm, hand, thigh, shin, foot } of limbs) {
       // Two equal links solve the ankle target. Only the returning leg lifts.
       const lift = Math.max(0, s * Math.cos(phase)) ** 2 * swing;
+      // Linear ground travel during stance. The cubic return matches its
+      // velocity at both ends; leave room for the toe to follow through.
+      const reach = suited
+        ? 20 * Math.sin(swing) * progress * (lift > 0 ? 2 - progress ** 2 : 1)
+        : 23 * Math.sin(step);
       const down = drop - 7 * lift;
       const bend = Math.acos(Math.min(1, Math.hypot(reach, down) / 23));
       thigh.rotation.set(-Math.atan2(s * reach, down) - bend, 0, 0);
