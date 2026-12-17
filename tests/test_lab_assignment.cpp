@@ -14,6 +14,7 @@
 #include <iostream>
 #include <sstream>
 #include <thread>
+#include <unistd.h>
 
 // Find a scientist agent owned by the player
 static OpenApoc::StateRef<OpenApoc::Agent> findScientist(OpenApoc::sp<OpenApoc::GameState> state,
@@ -340,7 +341,7 @@ static bool test_lab_assignment_serialization(OpenApoc::sp<OpenApoc::GameState> 
 	OpenApoc::UString labId = lab.id;
 
 	std::stringstream ss;
-	ss << "openapoc_test_lab_assignment-" << std::this_thread::get_id();
+	ss << "openapoc_test_lab_assignment-" << getpid() << "-" << std::this_thread::get_id();
 	auto tempPath = fs::temp_directory_path() / ss.str();
 	OpenApoc::UString pathString(tempPath.string());
 
