@@ -22,6 +22,11 @@ namespace OpenApoc
 
 constexpr int Base::SIZE;
 
+bool Base::alienExposureRollSucceeds(int inclusiveRoll, int movedAlienCount)
+{
+	return movedAlienCount > 0 && inclusiveRoll < 5 * movedAlienCount;
+}
+
 template <> sp<Base> StateObject<Base>::get(const GameState &state, const UString &id)
 {
 	auto it = state.player_bases.find(id);
@@ -74,6 +79,7 @@ std::vector<std::vector<bool>> Base::makeCorridors(const BaseLayout &layout)
 Base::Base(GameState &state, StateRef<Building> building)
     : corridors(makeCorridors(*building->base_layout)), building(building)
 {
+	ufo2pSlot = state.allocateUfo2pBaseSlot();
 	StateRef<FacilityType> type = {&state, ACCESS_LIFT_ID};
 	if (canBuildFacility(type, building->base_layout->baseLift, true) != BuildError::NoError)
 	{
@@ -128,10 +134,10 @@ void Base::die(GameState &state, bool collapse)
 			}
 		}
 	}
-	// Copy both lists before iterating: Agent::die() erases from currentBuilding->currentAgents
-	// and Vehicle::die() from currentBuilding->currentVehicles, so a range-for over the live set
-	// increments an iterator whose node has already been freed. Vehicle::die() already guards its
-	// own agent loop the same way.
+	// Copy both lists before iterating: Agent::die erases from currentBuilding->currentAgents and
+	// Vehicle::die from currentBuilding->currentVehicles, so a range-for over the live set
+	// increments an iterator whose node has already been freed. That is a SIGSEGV on the way back
+	// from a base-defence mission. Vehicle::die already guards its own agent loop this way.
 	auto agentsCopy = building->currentAgents;
 	for (auto a : agentsCopy)
 	{
@@ -240,7 +246,13 @@ void Base::startingBase(GameState &state)
 		{
 			for (int x = 0; x < this->SIZE; x++)
 			{
-				this->destroyFacility(state, {x, y});
+				// Only ask to destroy tiles that actually hold a removable facility. Sweeping
+				// blindly made every empty tile and the fixed access lift log a warning, which is
+				// thousands of lines per campaign start because placement legitimately retries.
+				if (this->canDestroyFacility(state, {x, y}) == BuildError::NoError)
+				{
+					this->destroyFacility(state, {x, y});
+				}
 			}
 		}
 		// There always must be a single 'access lift' base module even if everything else has been
@@ -396,7 +408,8 @@ Base::BuildError Base::canDestroyFacility(GameState &state, Vec2<int> pos) const
 
 	if (facility == nullptr)
 	{
-		return BuildError::OutOfBounds;
+		return pos.x < 0 || pos.y < 0 || pos.x >= SIZE || pos.y >= SIZE ? BuildError::OutOfBounds
+		                                                                : BuildError::NoFacility;
 	}
 
 	if (facility->type->fixed)
@@ -470,8 +483,8 @@ void Base::destroyFacility(GameState &state, Vec2<int> pos)
 				facility->lab->current_project->current_lab = "";
 				facility->lab->current_project = "";
 			}
-			facility->lab = "";
 			state.research.labs.erase(facility->lab.id);
+			facility->lab = "";
 		}
 
 		if (facility->type->buildTime > 0)

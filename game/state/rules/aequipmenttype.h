@@ -22,6 +22,7 @@ class DamageType;
 class DamageModifier;
 class AgentType;
 class UfopaediaEntry;
+class GameState;
 
 enum class TriggerType
 {
@@ -95,8 +96,16 @@ class AEquipmentType : public StateObject<AEquipmentType>
 	// properly
 	bool launcher = false;
 
-	// Alien artifact flag (does not show in economy unless you own it)
+	// UFO2P aequip_alien_artifact_data @ 0x1422A8. Hidden from economy until the
+	// same-name type-1 research completes (FUN_000aac88) or manufacture
+	// itemIndex is produced (FUN_000ab440 case 1 @ file 0x10DC3C / 4-build
+	// 0x10E4AE: DAT_00183b3b[itemIndex] = 0).
 	bool artifact = false;
+	bool artifactUnhidden = false;
+	// TACP AgentEquipmentData.unknown01 — fire/hazard item resist (0..200).
+	int hazardResist = 0;
+	static int fireHazardDamage(int powerByte, int resist);
+	int fireHazardDamage(int powerByte) const;
 
 	// Armor only
 	sp<Image> body_sprite;
@@ -140,9 +149,11 @@ class AEquipmentType : public StateObject<AEquipmentType>
 	 * Ingame Toxigun has 4.50r/s, in file it has 8, 36/8 = 4.5
 	 * Ingame Minigun has 3.00r/s, in file it has 12, 36/12 = 3
 	 *
-	 * Fire rate expects game ticks to be 36 per second
-	 * since we have 144 ticks per second, when using this multiply it by 4 to get actual amount
-	 * of ticks required to fire
+	 * The examples above are an observed catalog relationship: the displayed UFOPaedia rates
+	 * match 36/FEDL for those entries. This is not a recovered binary calculation and does not
+	 * bind the simulation loop's absolute wall-clock cadence. OpenApoc selects the observational
+	 * 36-TPS compatibility base and uses 144 internal ticks per game-second, so multiply FEDL by 4
+	 * to get the ticks required to fire.
 	 *
 	 * Since playable alpha 0.1 this is already in OpenApoc ticks
 	 */
@@ -187,6 +198,14 @@ class AEquipmentType : public StateObject<AEquipmentType>
 	/// </summary>
 	/// <returns>Returns if type is already researched.</returns>
 	bool isResearched() const;
+	// FUN_000ab440 case 1 @ file 0x10DC3C: DAT_00183b3b[itemIndex] = 0.
+	void clearEconomyHide();
+	// FUN_000811fc / FUN_0008c860: artifacts stay hidden until named topic
+	// completes or manufacture clears the flag. No satisfied() fallback.
+	bool isEconomyVisible() const;
+	// FUN_000811fc @ file 0xE3971: shop hide is DAT_00183b3b only. week==0
+	// is not a hide bit (AG 19/23, destab 37, pod 57).
+	bool isMarketListed(const GameState &state) const;
 };
 
 class EquipmentSet : public StateObject<EquipmentSet>

@@ -20,6 +20,8 @@
 namespace OpenApoc
 {
 
+// Four engine hours. Engine ticks are VANILLA_TICKS_PER_SECOND * TICKS_MULTIPLIER.
+// City Speed1 now matches vanilla half-rate, so wall-clock training at Speed1 matches original.
 static const unsigned TICKS_PER_PHYSICAL_TRAINING = 4 * TICKS_PER_HOUR;
 static const unsigned TICKS_PER_PSI_TRAINING = 4 * TICKS_PER_HOUR;
 
@@ -845,18 +847,46 @@ void Agent::updateModifiedStats()
 	updatePsiDefence();
 }
 
+int Agent::getNaturalArmour(BodyPart bodyPart) const
+{
+	return type->armor.at(bodyPart) * naturalArmourPercent / 100;
+}
+
+void Agent::applyBattleDifficulty(int difficulty)
+{
+	// UFO2P FUN_000ad93c (file 0x10FFE0) and TACP FUN_0001f830 (file 0x7A2D4); divisions truncate.
+	// The X-COM roster is never scaled, and UFO2P skips record 0x15, which the extractor names
+	// the Corporate Boss.
+	if (type->playable || type.id == "AGENTTYPE_CORPORATE_BOSS")
+	{
+		return;
+	}
+	const int d = difficulty;
+	auto &s = initial_stats;
+	s.health = s.health * (100 + 4 * d) / 100;
+	s.setSpeed(s.speed * (100 + 4 * d) / 100);
+	s.stamina = (s.stamina / 10) * (100 + 4 * d) / 100 * 10;
+	s.reactions = s.reactions * (100 + 4 * d) / 100;
+	// The EXE stores inaccuracy (100 - accuracy) and scales that down.
+	s.accuracy = 100 - (100 - s.accuracy) * (100 - 4 * d) / 100;
+	s.psi_energy = std::min(100, s.psi_energy * (100 + 2 * d) / 100);
+	s.psi_attack = std::min(100, s.psi_attack * (100 + d) / 100);
+	s.psi_defence = std::min(100, (s.psi_defence + 2 * d) * (100 + d) / 100);
+	current_stats = s;
+	modified_stats = s;
+	naturalArmourPercent = 100 + 16 * d;
+	updateSpeed();
+	updatePsiDefence();
+	modified_stats.restoreTU();
+}
+
 void Agent::updatePsiDefence()
 {
-	int mindShieldsInUse = 0;
-	for (auto &item : equipment)
-	{
-		if (item->type->type == AEquipmentType::Type::MindShield && item->inUse)
-		{
-			mindShieldsInUse++;
-		}
-	}
-	modified_stats.psi_defence =
-	    current_stats.psi_defence + MIND_SHIELD_PSI_DEFENCE_BONUS * mindShieldsInUse;
+	// The Mind Shield's effect lives on the battle unit, as the recovered passive bonus while it is
+	// held (BattleUnit::mindShieldPsiDefence, applied in getEffectivePsiDefence). Adding a second,
+	// per-agent bonus here would count the shield twice, so the agent's own psi defence is just
+	// its current stat.
+	modified_stats.psi_defence = current_stats.psi_defence;
 }
 
 void Agent::updateIsBrainsucker()
@@ -926,18 +956,18 @@ bool Agent::popFinishedMissions(GameState &state)
 				break;
 			}
 		}
-		LogWarning("Agent {0} mission \"{1}\" finished", name, missions.front().getName());
+		LogInfo("Agent {0} mission \"{1}\" finished", name, missions.front().getName());
 		missions.pop_front();
 		popped = true;
 		if (!missions.empty())
 		{
-			LogWarning("Agent {0} mission \"{1}\" starting", name, missions.front().getName());
+			LogInfo("Agent {0} mission \"{1}\" starting", name, missions.front().getName());
 			missions.front().start(state, *this);
 			continue;
 		}
 		else
 		{
-			LogWarning("No next agent mission, going idle");
+			LogInfo("No next agent mission, going idle");
 			break;
 		}
 	}
@@ -983,10 +1013,7 @@ void Agent::die(GameState &state, bool silent)
 		currentBuilding = nullptr;
 	}
 	// Remove home
-	if (currentBuilding)
-	{
-		homeBuilding = nullptr;
-	}
+	homeBuilding = nullptr;
 
 	// Remove from lab
 	if (lab_assigned)
@@ -1294,7 +1321,7 @@ StateRef<AEquipmentType> Agent::getDominantItemInHands(GameState &state,
 	// - CanFire >> Two-Handed >> Weapon >> Usable Item >> Others
 	int e1Priority =
 	    e1->isFiring()
-	        ? 1440 - e1->weapon_fire_ticks_remaining
+	        ? HAND_WEAPON_FIRE_PRIORITY_BASE - e1->weapon_fire_ticks_remaining
 	        : (e1->canFire(state)
 	               ? 4
 	               : (e1->type->two_handed ? 3
@@ -1306,7 +1333,7 @@ StateRef<AEquipmentType> Agent::getDominantItemInHands(GameState &state,
 	                                              : 0)));
 	int e2Priority =
 	    e2->isFiring()
-	        ? 1440 - e2->weapon_fire_ticks_remaining
+	        ? HAND_WEAPON_FIRE_PRIORITY_BASE - e2->weapon_fire_ticks_remaining
 	        : (e2->canFire(state)
 	               ? 4
 	               : (e2->type->two_handed ? 3

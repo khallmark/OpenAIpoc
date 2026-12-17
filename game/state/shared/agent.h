@@ -19,7 +19,8 @@ namespace OpenApoc
 {
 
 static const unsigned TELEPORT_TICKS_REQUIRED_AGENT = TICKS_PER_SECOND * 30;
-static const int MIND_SHIELD_PSI_DEFENCE_BONUS = 20;
+// Burst-fire hand priority: 40 vanilla seconds so remaining ticks sort above idle 0–4 ranks.
+static const int HAND_WEAPON_FIRE_PRIORITY_BASE = 40 * VANILLA_TICKS_PER_SECOND;
 
 class Organisation;
 class AEquipment;
@@ -198,6 +199,13 @@ class Agent : public StateObject<Agent>,
 
 	// for agents spawned specifically for the current battle, like turrets
 	bool destroyAfterBattle = false;
+
+	// Natural armour as a percentage of the type's value, raised by battle difficulty scaling.
+	int naturalArmourPercent = 100;
+	int getNaturalArmour(BodyPart bodyPart) const;
+	// Scales a freshly created battle unit's stats by difficulty 0..4, as UFO2P FUN_000ad93c and
+	// TACP FUN_0001f830 do for every unit they create (not the X-COM roster).
+	void applyBattleDifficulty(int difficulty);
 
 	// Update agent in city
 	void update(GameState &state, unsigned ticks);

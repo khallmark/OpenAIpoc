@@ -11,6 +11,9 @@
 #include "game/state/gamestate.h"
 #include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/shared/organisation.h"
+#include <algorithm>
+#include <array>
+#include <vector>
 
 // Uncomment to make cargo system output warnings
 #define DEBUG_VERBOSE_CARGO_SYSTEM
@@ -153,11 +156,67 @@ void Building::updateDetection(GameState &state, unsigned int ticks)
 	while (ticksDetectionAttemptAccumulated >= TICKS_PER_DETECTION_ATTEMPT[state.difficulty])
 	{
 		ticksDetectionAttemptAccumulated -= TICKS_PER_DETECTION_ATTEMPT[state.difficulty];
-		detect(state, state.firstDetection || owner == state.getPlayer());
+		// FUN_0006f964 never forces a detection, not even the first or in X-COM buildings.
+		detect(state);
 	}
 }
+
+bool Building::canFerryTo(const Building &target, const VehicleType &type) const
+{
+	if (target.city != city || !city->hasVehicleAccess(*this, type) ||
+	    !city->hasVehicleAccess(target, type))
+		return false;
+	if (!type.isGround() || this == &target)
+		return true;
+	const GroundVehicleTileHelper helper{*city->map, type.type};
+	const auto &route =
+	    city.getSp()->findShortestPath(carEntranceLocation, target.carEntranceLocation, helper);
+	return !route.empty() && route.back() == target.carEntranceLocation;
+}
+
+StateRef<VehicleType> Building::taxiFor(GameState &state, const Agent &passenger)
+{
+	if (passenger.missions.empty() ||
+	    passenger.missions.front().type != AgentMission::MissionType::AwaitPickup)
+		return nullptr;
+	const auto &target = passenger.missions.front().targetBuilding;
+	if (!target || target.get() == this || target->city != city || passenger.isDead())
+		return nullptr;
+	// UFO2P 0xDCE28: commander rank selects an Airtaxi (+0x22 maps to TACP rank +0x2F).
+	// Also allow air service when road access has been lost.
+	StateRef<VehicleType> road{&state, "VEHICLETYPE_AUTOTAXI"};
+	if (passenger.rank != Rank::Commander && road && road->provideFreightAgent &&
+	    canFerryTo(*target, *road))
+		return road;
+	StateRef<VehicleType> air{&state, "VEHICLETYPE_AIRTAXI"};
+	if (air && air->provideFreightAgent && canFerryTo(*target, *air))
+		return air;
+	return nullptr;
+}
+
 void Building::updateCargo(GameState &state)
 {
+	// Every step below only acts on cargo or on an agent waiting for a ferry. Most buildings have
+	// neither, and this runs for every building every game second -- a turbo step crosses 300 of
+	// them -- so don't even look up our own id (a search through all buildings) just to find that
+	// out.
+	if (cargo.empty())
+	{
+		bool agentAwaitsPickup = false;
+		for (auto &a : currentAgents)
+		{
+			if (!a->missions.empty() &&
+			    a->missions.front().type == AgentMission::MissionType::AwaitPickup)
+			{
+				agentAwaitsPickup = true;
+				break;
+			}
+		}
+		if (!agentAwaitsPickup)
+		{
+			return;
+		}
+	}
 	StateRef<Building> thisRef = {&state, getId(state, shared_from_this())};
 
 	// Step 01: Consume cargo with destination = this or zero count or hostile destination
@@ -261,45 +320,45 @@ void Building::updateCargo(GameState &state)
 				}
 				// Find a vehicle type that will work for this type of cargo
 				bool needBio = c.type == Cargo::Type::Bio;
-				std::list<StateRef<VehicleType>> ferries;
+				StateRef<VehicleType> ferry;
 				for (auto &t : state.vehicle_types)
 				{
-					if ((t.second->provideFreightBio && needBio) ||
-					    (t.second->provideFreightCargo && !needBio))
-					{
-						ferries.emplace_back(&state, t.first);
-					}
+					if (!(needBio ? t.second->provideFreightBio : t.second->provideFreightCargo) ||
+					    !canFerryTo(*c.destination, *t.second))
+						continue;
+					ferry = {&state, t.first};
+					if (t.second->isGround() == (c.cost == 0))
+						break;
 				}
-				if (ferries.empty())
-				{
-					LogError("There is no ferry type for cargo with bio = {0} in the game!?",
-					         needBio);
-					return;
-				}
-				// Spawn a random vehicle type and provide service
-				auto v = city->placeVehicle(state, pickRandom(state.rng, ferries), ferryCompany);
-				v->enterBuilding(state, thisRef);
+				if (!ferry)
+					continue;
+				auto v = city->placeVehicle(state, ferry, ferryCompany, thisRef);
 				v->provideService(state, true);
+				if (v->cargo.empty())
+				{
+					v->die(state, true);
+					break;
+				}
+				v->setMission(state, VehicleMission::offerService(state, *v));
 				spawnedFerry = true;
 #ifdef DEBUG_VERBOSE_CARGO_SYSTEM
-				LogWarning("Spawned cargo ferry {0} owned by {1} at {2}", v->type.id,
-				           ferryCompany.id, thisRef.id);
+				LogInfo("Spawned cargo ferry {0} owned by {1} at {2}", v->type.id, ferryCompany.id,
+				        thisRef.id);
 #endif
 				break;
 			}
-			// Ferry for agents
-			for (auto &a : currentAgents)
+			// Board the requesting passenger at the source. OfferService unloads them and
+			// retires a ferry without a home building after delivery.
+			for (auto passenger : currentAgents)
 			{
-				if (a->missions.empty() ||
-				    a->missions.front().type != AgentMission::MissionType::AwaitPickup)
-				{
+				auto taxi = taxiFor(state, *passenger);
+				if (!taxi || taxi->passengers == 0)
 					continue;
-				}
-				// Find org that will ferry for us
 				StateRef<Organisation> ferryCompany;
 				for (auto &o : ferryCompanies)
 				{
-					if (o->isRelatedTo(a->owner) == Organisation::Relation::Hostile)
+					if (o->isRelatedTo(passenger->owner) == Organisation::Relation::Hostile ||
+					    passenger->owner->isRelatedTo(o) == Organisation::Relation::Hostile)
 					{
 						continue;
 					}
@@ -311,28 +370,18 @@ void Building::updateCargo(GameState &state)
 				{
 					continue;
 				}
-				// Find a vehicle type that will work for agents
-				std::list<StateRef<VehicleType>> ferries;
-				for (auto &t : state.vehicle_types)
+				auto v = city->placeVehicle(state, taxi, ferryCompany, thisRef);
+				passenger->enterVehicle(state, {&state, v});
+				if (!v->setMission(state, VehicleMission::offerService(state, *v)))
 				{
-					if (t.second->provideFreightAgent)
-					{
-						ferries.emplace_back(&state, t.first);
-					}
+					passenger->enterBuilding(state, thisRef);
+					v->die(state, true);
+					break;
 				}
-				if (ferries.empty())
-				{
-					LogError("There is no ferry type for agents in the game!?");
-					return;
-				}
-				// Spawn a random vehicle type and provide service
-				auto v = city->placeVehicle(state, pickRandom(state.rng, ferries), ferryCompany);
-				v->enterBuilding(state, thisRef);
-				v->provideService(state, true);
 				spawnedFerry = true;
 #ifdef DEBUG_VERBOSE_CARGO_SYSTEM
-				LogWarning("Spawned passenger ferry {0} owned by {1} at {2}", v->type.id,
-				           ferryCompany.id, thisRef.id);
+				LogInfo("Spawned passenger ferry {0} owned by {1} at {2}", v->type.id,
+				        ferryCompany.id, thisRef.id);
 #endif
 				break;
 			}
@@ -352,7 +401,10 @@ void Building::updateCargo(GameState &state)
 	}
 
 	// Step 03.02: Compile list of carrying capacity required
-	std::map<StateRef<Building>, std::map<StateRef<Organisation>, std::vector<int>>> spaceNeeded;
+	// Bio, cargo, air passengers, road passengers. An incoming Airtaxi cannot reserve
+	// seats for road passengers (or vice versa).
+	using Demand = std::array<int, 4>;
+	std::map<StateRef<Building>, std::map<StateRef<Organisation>, Demand>> spaceNeeded;
 	std::set<StateRef<Building>> inboundFerries;
 	std::set<StateRef<Building>> containsPurchase;
 	for (auto &c : cargo)
@@ -365,20 +417,19 @@ void Building::updateCargo(GameState &state)
 		auto sourceOrg = (!c.originalOwner || c.destination->owner == c.originalOwner)
 		                     ? nullptr
 		                     : c.originalOwner;
-		spaceNeeded[c.destination][sourceOrg].resize(3);
 		if (c.type == Cargo::Type::Bio)
 		{
 #ifdef DEBUG_VERBOSE_CARGO_SYSTEM
-			LogWarning("BIOCARGO: {0} needs to deliver {1} to {2}", thisRef.id,
-			           c.count * c.space / c.divisor, c.destination.id);
+			LogInfo("BIOCARGO: {0} needs to deliver {1} to {2}", thisRef.id,
+			        c.count * c.space / c.divisor, c.destination.id);
 #endif
 			spaceNeeded[c.destination][sourceOrg][0] += std::max(1, c.count * c.space / c.divisor);
 		}
 		else
 		{
 #ifdef DEBUG_VERBOSE_CARGO_SYSTEM
-			LogWarning("CARGO: {0} needs to deliver {1} to {2}", thisRef.id,
-			           c.count * c.space / c.divisor, c.destination.id);
+			LogInfo("CARGO: {0} needs to deliver {1} to {2}", thisRef.id,
+			        c.count * c.space / c.divisor, c.destination.id);
 #endif
 			spaceNeeded[c.destination][sourceOrg][1] += std::max(1, c.count * c.space / c.divisor);
 		}
@@ -395,12 +446,46 @@ void Building::updateCargo(GameState &state)
 			continue;
 		}
 #ifdef DEBUG_VERBOSE_CARGO_SYSTEM
-		LogWarning("AGENT: {0} needs to deliver to {1}", thisRef.id,
-		           a->missions.front().targetBuilding.id);
+		LogInfo("AGENT: {0} needs to deliver to {1}", thisRef.id,
+		        a->missions.front().targetBuilding.id);
 #endif
-		spaceNeeded[a->missions.front().targetBuilding][a->owner].resize(3);
-		spaceNeeded[a->missions.front().targetBuilding][a->owner][2]++;
+		auto taxi = taxiFor(state, *a);
+		if (taxi)
+			spaceNeeded[a->missions.front().targetBuilding][a->owner][taxi->isGround() ? 3 : 2]++;
 	}
+	auto reservePassengers = [&](Vehicle &v, const StateRef<Organisation> &org, Demand &demand)
+	{
+		auto &needed = demand[v.type->isGround() ? 3 : 2];
+		if (!v.type->provideFreightAgent || !needed || !org || v.ambientTraffic || v.isDead() ||
+		    v.crashed || v.falling || v.sliding || !v.hasEngine() ||
+		    org->isRelatedTo(v.owner) == Organisation::Relation::Hostile ||
+		    v.owner->isRelatedTo(org) == Organisation::Relation::Hostile ||
+		    (v.currentBuilding && !v.currentBuilding->canFerryTo(*this, *v.type)))
+			return false;
+		const int seats = std::min(v.getMaxPassengers() - v.getPassengers(), needed);
+		if (seats <= 0)
+			return false;
+		needed -= seats;
+		return true;
+	};
+	auto reserveCargo = [&](Vehicle &v, const Building &target, Demand &demand)
+	{
+		if ((!v.type->provideFreightCargo || !demand[1]) &&
+		    (!v.type->provideFreightBio || !demand[0]))
+			return false;
+		if (v.ambientTraffic || v.isDead() || v.crashed || v.falling || v.sliding ||
+		    !v.hasEngine() || !canFerryTo(target, *v.type) ||
+		    (v.currentBuilding && !v.currentBuilding->canFerryTo(*this, *v.type)))
+			return false;
+		const int cargoSpace = v.type->provideFreightCargo
+		                           ? std::clamp(v.getMaxCargo() - v.getCargo(), 0, demand[1])
+		                           : 0;
+		const int bioSpace =
+		    v.type->provideFreightBio ? std::clamp(v.getMaxBio() - v.getBio(), 0, demand[0]) : 0;
+		demand[1] -= cargoSpace;
+		demand[0] -= bioSpace;
+		return cargoSpace || bioSpace;
+	};
 
 	// Step 04: Find if carrying capacity is satisfied by incoming ferries
 	if (!spaceNeeded.empty())
@@ -466,27 +551,8 @@ void Building::updateCargo(GameState &state)
 						}
 					}
 					// Check what exactly can it ferry
-					if (v.second->type->provideFreightAgent && e.second[2] > 0)
-					{
-						reserved = true;
-						int maxAmount = std::min(
-						    v.second->getMaxPassengers() - v.second->getPassengers(), e.second[2]);
-						e.second[2] -= maxAmount;
-					}
-					if (v.second->type->provideFreightCargo && e.second[1] > 0)
-					{
-						reserved = true;
-						int maxAmount =
-						    std::min(v.second->getMaxCargo() - v.second->getCargo(), e.second[1]);
-						e.second[1] -= maxAmount;
-					}
-					if (v.second->type->provideFreightBio && e.second[0] > 0)
-					{
-						reserved = true;
-						int maxAmount =
-						    std::min(v.second->getMaxBio() - v.second->getBio(), e.second[0]);
-						e.second[0] -= maxAmount;
-					}
+					reserved |= reservePassengers(*v.second, e.first, e.second);
+					reserved |= reserveCargo(*v.second, *bld.first, e.second);
 					if (reserved)
 					{
 						inboundFerries.insert(bld.first);
@@ -499,7 +565,7 @@ void Building::updateCargo(GameState &state)
 					std::set<StateRef<Organisation>> orgsToRemove;
 					for (auto &e : bld.second)
 					{
-						if (e.second[0] == 0 && e.second[1] == 0 && e.second[2] == 0)
+						if (e.second == Demand{})
 						{
 							orgsToRemove.insert(e.first);
 						}
@@ -531,6 +597,9 @@ void Building::updateCargo(GameState &state)
 	// Step 05: Order new ferries for remaining capacity
 	if (!spaceNeeded.empty())
 	{
+		// Keep Airtrans available for bio and purchases. Use it for ordinary freight
+		// when no road van can reach the pickup and delivery.
+		std::list<StateRef<Vehicle>> available;
 		for (auto &v : state.vehicles)
 		{
 			// Check if in this city
@@ -549,6 +618,14 @@ void Building::updateCargo(GameState &state)
 			{
 				continue;
 			}
+			if (v.second->type->provideFreightCargo &&
+			    v.second->type->isGround() == containsPurchase.empty())
+				available.emplace_front(&state, v.first);
+			else
+				available.emplace_back(&state, v.first);
+		}
+		for (auto &v : available)
+		{
 			// Check which target building can reserve this transport
 			for (auto &bld : spaceNeeded)
 			{
@@ -570,8 +647,7 @@ void Building::updateCargo(GameState &state)
 					}
 				}
 				if (checkRelationship && checkBuildingRelationship &&
-				    v.second->owner->isRelatedTo(bld.first->owner) ==
-				        Organisation::Relation::Hostile)
+				    v->owner->isRelatedTo(bld.first->owner) == Organisation::Relation::Hostile)
 				{
 					continue;
 				}
@@ -581,51 +657,25 @@ void Building::updateCargo(GameState &state)
 					// Check it agrees to ferry for this org
 					if (checkRelationship)
 					{
-						if (e.first && v.second->owner->isRelatedTo(e.first) ==
-						                   Organisation::Relation::Hostile)
+						if (e.first &&
+						    v->owner->isRelatedTo(e.first) == Organisation::Relation::Hostile)
 						{
 							continue;
 						}
 					}
-// Check what exactly can it ferry
-#ifdef DEBUG_VERBOSE_CARGO_SYSTEM
-					bool DEBUG_PASS = v.second->type->provideFreightAgent && e.second[2] > 0;
-					bool DEBUG_CARGO = (v.second->type->provideFreightCargo && e.second[1] > 0) ||
-					                   (v.second->type->provideFreightBio && e.second[0] > 0);
-#endif
-					if (v.second->type->provideFreightAgent && e.second[2] > 0)
-					{
-						reserved = true;
-						int maxAmount = std::min(
-						    v.second->getMaxPassengers() - v.second->getPassengers(), e.second[2]);
-						e.second[2] -= maxAmount;
-					}
-					if (v.second->type->provideFreightCargo && e.second[1] > 0)
-					{
-						reserved = true;
-						int maxAmount =
-						    std::min(v.second->getMaxCargo() - v.second->getCargo(), e.second[1]);
-						e.second[1] -= maxAmount;
-					}
-					if (v.second->type->provideFreightBio && e.second[0] > 0)
-					{
-						reserved = true;
-						int maxAmount =
-						    std::min(v.second->getMaxBio() - v.second->getBio(), e.second[0]);
-						e.second[0] -= maxAmount;
-					}
+					const bool passengers = reservePassengers(*v, e.first, e.second);
+					const bool freight = reserveCargo(*v, *bld.first, e.second);
+					reserved = passengers || freight;
 					// Order if we need it
 					if (reserved)
 					{
 #ifdef DEBUG_VERBOSE_CARGO_SYSTEM
-						LogWarning(
+						LogInfo(
 						    "Ordered ferry {0} name {1} in {2} type {3} owned by {4} bound for {5}",
-						    DEBUG_CARGO && DEBUG_PASS ? "CA" : (DEBUG_CARGO ? "C" : "A"), v.first,
-						    !v.second->currentBuilding ? "" : v.second->currentBuilding.id,
-						    v.second->type.id, v.second->owner.id, bld.first.id);
+						    freight && passengers ? "CA" : (freight ? "C" : "A"), v.id,
+						    v->currentBuilding.id, v->type.id, v->owner.id, bld.first.id);
 #endif
-						v.second->setMission(
-						    state, VehicleMission::offerService(state, *v.second, thisRef));
+						v->setMission(state, VehicleMission::offerService(state, *v, thisRef));
 						inboundFerries.insert(bld.first);
 						break;
 					}
@@ -636,7 +686,7 @@ void Building::updateCargo(GameState &state)
 					std::set<StateRef<Organisation>> orgsToRemove;
 					for (auto &e : bld.second)
 					{
-						if (e.second[0] == 0 && e.second[1] == 0 && e.second[2] == 0)
+						if (e.second == Demand{})
 						{
 							orgsToRemove.insert(e.first);
 						}
@@ -708,7 +758,7 @@ void Building::updateCargo(GameState &state)
 		{
 			for (auto &e : bld.second)
 			{
-				if (e.second[2] > 0)
+				if (e.second[2] > 0 || e.second[3] > 0)
 				{
 					// First try those with matching home
 					for (auto v : currentVehicles)
@@ -753,7 +803,10 @@ void Building::detect(GameState &state, bool forced)
 	}
 	if (!forced)
 	{
+		// FUN_0006f964 (UFO2P file 0xD2008). Going through the present species, the k-th one is
+		// reported when inclusive random(100) < 100 / k; nothing is detected if none is reported.
 		bool alien_spotted = false;
+		int presentSpecies = 0;
 		int detectionValue = 0;
 		for (auto &pair : current_crew)
 		{
@@ -761,23 +814,23 @@ void Building::detect(GameState &state, bool forced)
 			{
 				continue;
 			}
-			if (randBoundsExclusive(state.rng, 0, 100) < 100 / (pair.second + 1))
+			presentSpecies++;
+			if (randBoundsInclusive(state.rng, 0, 100) < 100 / presentSpecies)
 			{
 				alien_spotted = true;
 			}
 			detectionValue += pair.first->detectionWeight * pair.second;
 		}
-		if (!alien_spotted)
+		// Day-one boost: week 1, starting day, before 16:00.
+		if (state.gameTime.getDay() == 1 && state.gameTime.getHours() < 16)
 		{
-			return;
+			detectionValue *= 100;
 		}
 		detectionValue *= function->detectionWeight - 2 * state.difficulty;
 		detectionValue /= 100;
-		if (owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied)
-		{
-			detectionValue /= 2;
-		}
-		if (owner->isRelatedTo(state.getPlayer()) == Organisation::Relation::Hostile)
+		// Halved once for an owner allied to the aliens, otherwise once for one hostile to X-COM.
+		if (owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied ||
+		    owner->isRelatedTo(state.getPlayer()) == Organisation::Relation::Hostile)
 		{
 			detectionValue /= 2;
 		}
@@ -785,7 +838,7 @@ void Building::detect(GameState &state, bool forced)
 		{
 			detectionValue /= 2;
 		}
-		if (randBoundsExclusive(state.rng, 0, 100) >= detectionValue - 10)
+		if (!alien_spotted || randBoundsInclusive(state.rng, 0, 100) >= detectionValue - 10)
 		{
 			return;
 		}
@@ -807,41 +860,52 @@ void Building::detect(GameState &state, bool forced)
 			return;
 		}
 	}
-	state.firstDetection = false;
 	ticksDetectionTimeOut = TICKS_DETECTION_TIMEOUT;
-	if (base)
-	{
-		if (!base->building->occupied())
-		{
-			base->die(state, false);
-		}
-		else
-		{
-			fw().pushEvent(
-			    new GameDefenseEvent(GameEventType::DefendTheBase, base, state.getAliens()));
-		}
-	}
-	else
-	{
-		detected = true;
+	// Aliens found inside an X-COM base's building raise the same alert as anywhere else. UFO2P
+	// starts a base defence from exactly three places -- an infiltration UFO landing on the base,
+	// a subversion UFO reaching a base the aliens already know, and a hostile organisation's
+	// attack -- and detection is not one of them: FUN_0006f964 raises an ordinary incident in a
+	// base building, not a base-defence mission. See docs/original-game/findings/base-defence.md.
+	detected = true;
 
-		fw().pushEvent(new GameBuildingEvent(GameEventType::AlienSpotted,
-		                                     {&state, Building::getId(state, shared_from_this())}));
-	}
+	fw().pushEvent(new GameBuildingEvent(GameEventType::AlienSpotted,
+	                                     {&state, Building::getId(state, shared_from_this())}));
 }
 
 void Building::alienGrowth(GameState &state)
 {
-	// Aliens try to move
-	alienMovement(state);
-	// Calculate changes to building's crew
-	std::map<StateRef<AgentType>, int> change_crew;
+	// FUN_0006f3a8 (UFO2P file 0xD1A4C). Species are processed in the city alien table order and
+	// counts change in place, so aliens hatched earlier in the pass roll again later this hour
+	// (an egg can become a multiworm, then hyperworms, then chrysalises).
+	static const char *const SPECIES_ORDER[] = {
+	    "AGENTTYPE_MULTIWORM_EGG",      "AGENTTYPE_BRAINSUCKER", "AGENTTYPE_MULTIWORM",
+	    "AGENTTYPE_HYPERWORM",          "AGENTTYPE_CHRYSALIS",   "AGENTTYPE_ANTHROPOD",
+	    "AGENTTYPE_SKELETOID",          "AGENTTYPE_SPITTER",     "AGENTTYPE_POPPER",
+	    "AGENTTYPE_MEGASPAWN",          "AGENTTYPE_PSIMORPH",    "AGENTTYPE_QUEENSPAWN",
+	    "AGENTTYPE_MICRONOID_AGGREGATE"};
+	std::vector<StateRef<AgentType>> order;
+	for (auto id : SPECIES_ORDER)
+	{
+		order.emplace_back(&state, id);
+	}
 	for (auto &pair : current_crew)
 	{
-		int growth = 0;
-		for (int i = 0; i < pair.second; i++)
+		if (std::find(order.begin(), order.end(), pair.first) == order.end())
 		{
-			if (randBoundsInclusive(state.rng, 0, 100) < pair.first->growthChance)
+			order.push_back(pair.first);
+		}
+	}
+	for (auto &type : order)
+	{
+		auto it = current_crew.find(type);
+		if (it == current_crew.end() || it->second <= 0)
+		{
+			continue;
+		}
+		int growth = 0;
+		for (int i = 0; i < it->second; i++)
+		{
+			if (randBoundsInclusive(state.rng, 0, 100) < type->growthChance)
 			{
 				growth++;
 			}
@@ -850,23 +914,31 @@ void Building::alienGrowth(GameState &state)
 		{
 			continue;
 		}
-		// Growing aliens die
-		change_crew[pair.first] -= growth;
-		// And are replaced with a random one from available options
-		// (or simply die if they don't have any)
-		int rand = randBoundsExclusive(state.rng, 0, 100);
-		for (auto &g : pair.first->growthOptions)
+		// Growing aliens are removed and replaced by what they grow into, if anything.
+		it->second -= growth;
+		if (!type->growthOptions.empty())
 		{
-			if (rand < g.first)
+			// Only the chrysalis has a choice: one inclusive random(100) roll for the group;
+			// a roll past every threshold takes the last option (poppers).
+			auto option = std::prev(type->growthOptions.end());
+			if (type->growthOptions.size() > 1)
 			{
-				change_crew[g.second.first] += g.second.second * growth;
-				break;
+				int rand = randBoundsInclusive(state.rng, 0, 100);
+				for (auto g = type->growthOptions.begin(); g != type->growthOptions.end(); g++)
+				{
+					if (rand < g->first)
+					{
+						option = g;
+						break;
+					}
+				}
 			}
+			current_crew[option->second.first] += option->second.second * growth;
 		}
 		// Additionally, suckers apply infiltration here
-		if (pair.first->growthInfiltration > 0)
+		if (type->growthInfiltration > 0)
 		{
-			owner->infiltrationValue += growth * pair.first->growthInfiltration *
+			owner->infiltrationValue += growth * type->growthInfiltration *
 			                            function->infiltrationSpeed * owner->infiltrationSpeed;
 			if (owner->infiltrationValue > 200)
 			{
@@ -874,13 +946,108 @@ void Building::alienGrowth(GameState &state)
 			}
 		}
 	}
-	// Apply changes
-	for (auto &pair : change_crew)
+	// After the pass each queenspawn lays one egg, which waits until the next hour.
+	StateRef<AgentType> queen = {&state, "AGENTTYPE_QUEENSPAWN"};
+	auto queens = current_crew.find(queen);
+	if (queens != current_crew.end() && queens->second > 0)
 	{
-		current_crew[pair.first] += pair.second;
+		current_crew[{&state, "AGENTTYPE_MULTIWORM_EGG"}] += queens->second;
 	}
 	// Disable detection if no aliens are there
 	detected = detected && hasAliens();
+}
+
+Vec2<int> Building::boundsCenter(const Rect<int> &bounds) { return (bounds.p0 + bounds.p1) / 2; }
+
+std::vector<int> Building::rankNearbyIntact(const std::vector<Rect<int>> &bounds,
+                                            const std::vector<bool> &intact, Vec2<int> origin,
+                                            int maxDistance, int maxCount)
+{
+	// FUN_0006f5e4 (UFO2P file 0xD1C88): the first maxCount intact buildings in building order
+	// whose centre lies strictly inside a +-maxDistance box (|dx| and |dy| < 15), not the nearest.
+	std::vector<int> ranked;
+	const auto n = std::min(bounds.size(), intact.size());
+	for (size_t i = 0; i < n; i++)
+	{
+		if (maxCount >= 0 && static_cast<int>(ranked.size()) >= maxCount)
+		{
+			break;
+		}
+		if (!intact[i])
+		{
+			continue;
+		}
+		const auto center = boundsCenter(bounds[i]);
+		const int dx = std::abs(center.x - origin.x);
+		const int dy = std::abs(center.y - origin.y);
+		if ((dx > 0 || dy > 0) && dx < maxDistance && dy < maxDistance)
+		{
+			ranked.push_back(static_cast<int>(i));
+		}
+	}
+	return ranked;
+}
+
+StateRef<Building> Building::pickNearbyIntact(GameState &state, City &city, Vec2<int> origin)
+{
+	std::vector<StateRef<Building>> refs;
+	std::vector<Rect<int>> bounds;
+	std::vector<bool> intact;
+	refs.reserve(city.buildings.size());
+	bounds.reserve(city.buildings.size());
+	intact.reserve(city.buildings.size());
+	for (auto &building : city.buildings)
+	{
+		if (!building)
+		{
+			continue;
+		}
+		refs.push_back(building);
+		bounds.push_back(building->bounds);
+		intact.push_back(building->isAlive());
+	}
+	const auto ranked = rankNearbyIntact(bounds, intact, origin);
+	if (ranked.empty())
+	{
+		return {};
+	}
+	std::list<StateRef<Building>> candidates;
+	for (int index : ranked)
+	{
+		candidates.push_back(refs[static_cast<size_t>(index)]);
+	}
+	return pickRandom(state.rng, candidates);
+}
+
+void Building::relocateAliens(GameState &state)
+{
+	// FUN_0006f738 (UFO2P file 0xD1DDC): every alien moves to one FUN_0006f5e4 neighbour, with no
+	// chance roll and no minimum. A base there becomes known on random(100) < 5 x that species'
+	// count, rolled per species.
+	if (!hasAliens())
+	{
+		return;
+	}
+	auto bld = pickNearbyIntact(state, *city, boundsCenter(bounds));
+	if (!bld)
+	{
+		return;
+	}
+	for (auto &e : current_crew)
+	{
+		if (e.second <= 0)
+		{
+			continue;
+		}
+		if (bld->base &&
+		    Base::alienExposureRollSucceeds(randBoundsInclusive(state.rng, 0, 100), e.second))
+		{
+			bld->base->knownToAliens = true;
+		}
+		bld->current_crew[e.first] += e.second;
+		e.second = 0;
+	}
+	detected = false;
 }
 
 void Building::alienMovement(GameState &state)
@@ -889,68 +1056,42 @@ void Building::alienMovement(GameState &state)
 	{
 		return;
 	}
-	// Run once when crew landed and once every hour after grow
-	// Pick 15 intact buildings within range of 15 tiles (counting from center to center)
-	std::list<StateRef<Building>> neighbours;
-	for (auto &b : city->buildings)
-	{
-		auto distVec = bounds.p0 + bounds.p1 - b->bounds.p0 - b->bounds.p1;
-		distVec /= 2;
-		int distance = std::abs(distVec.x) + std::abs(distVec.y);
-		if (distance > 0 && distance <= 15)
-		{
-			neighbours.emplace_back(b);
-		}
-		if (neighbours.size() >= 15)
-		{
-			break;
-		}
-	}
-	if (neighbours.empty())
-	{
-		return;
-	}
-	// Pick one random of them
-	auto bld = pickRandom(state.rng, neighbours);
-	// For every alien calculate move percent as:
-	//   alien's move chance + random 0..30
-	// Calculate amount of moving aliens
+	// FUN_0006f7f8 (UFO2P file 0xD1E9C), run every hour after growth and after each deposit.
+	// One bonus roll is shared by every species: moving = count x (move% + bonus) / 100.
+	const int bonus = randBoundsInclusive(state.rng, 0, 30);
 	std::map<StateRef<AgentType>, int> moveAmounts;
 	int totalMoveAmount = 0;
 	for (auto &e : current_crew)
 	{
-		if (e.second == 0)
+		if (e.second <= 0)
 		{
 			continue;
 		}
-		int movePercent =
-		    std::min(100, e.first->movementPercent + randBoundsInclusive(state.rng, 0, 30));
-		int moveAmount = e.second * movePercent / 100;
+		int moveAmount = e.second * (e.first->movementPercent + bonus) / 100;
 		if (moveAmount > 0)
 		{
 			moveAmounts[e.first] = moveAmount;
 			totalMoveAmount += moveAmount;
 		}
 	}
-	if (totalMoveAmount == 0)
+	// Fewer than 3 movers never spread.
+	if (totalMoveAmount < 3)
 	{
 		return;
 	}
-	// Chance to move is:
-	//   15 + 3 * amount + 20 (if owner is friendly+ to aliens)
-	int friendlyBonus = 0;
-	switch (bld->owner->isRelatedTo(state.getAliens()))
+	auto bld = pickNearbyIntact(state, *city, boundsCenter(bounds));
+	if (!bld)
 	{
-		case Organisation::Relation::Friendly:
-		case Organisation::Relation::Allied:
-			friendlyBonus = 20;
-			break;
-		default:
-			friendlyBonus = 0;
-			break;
+		return;
 	}
-	bool moving = randBoundsInclusive(state.rng, 0, 100) < 15 + 3 * totalMoveAmount + friendlyBonus;
-	if (!moving)
+	// Chance to move is 15 + 3 x movers, +20 when the owner of the building they are leaving
+	// has been taken over or is allied (relation >= 75) to the aliens.
+	int chance = 15 + 3 * totalMoveAmount;
+	if (owner->takenOver || owner->isRelatedTo(state.getAliens()) == Organisation::Relation::Allied)
+	{
+		chance += 20;
+	}
+	if (randBoundsInclusive(state.rng, 0, 100) >= chance)
 	{
 		return;
 	}
@@ -961,15 +1102,15 @@ void Building::alienMovement(GameState &state)
 	}
 	if (bld->base)
 	{
-		// Destroy base if its empty
-		if (!bld->occupied())
+		// UFO2P FUN_0006f7f8 @ object-page file 0x5F7F7: aliens moving into a base's building
+		// expose the base, at a moved-count x 5 roll -- and that is all they do. Neither this nor
+		// FUN_0006f738 starts a base defence or deletes an unmanned base; the aliens now known to
+		// be there are found like any others (detect), and the base is attacked only by the
+		// UFO and organisation missions that target exposed bases.
+		if (Base::alienExposureRollSucceeds(randBoundsInclusive(state.rng, 0, 100),
+		                                    totalMoveAmount))
 		{
-			bld->base->die(state, false);
-		}
-		else
-		{
-			fw().pushEvent(
-			    new GameDefenseEvent(GameEventType::DefendTheBase, bld->base, state.getAliens()));
+			bld->base->knownToAliens = true;
 		}
 	}
 }
@@ -978,10 +1119,12 @@ void Building::underAttack(GameState &state, StateRef<Organisation> attacker)
 {
 	if (owner->isRelatedTo(attacker) == Organisation::Relation::Hostile)
 	{
+		// A destroyed building launches no defenders (upstream #1752)
+		const bool alive = isAlive();
 		std::list<StateRef<Vehicle>> toLaunch;
 		for (auto &v : currentVehicles)
 		{
-			if (v->owner == owner && v->canDefend())
+			if (alive && v->owner == owner && v->canDefend())
 			{
 				toLaunch.push_back(v);
 			}
@@ -1018,8 +1161,7 @@ void Building::collapse(GameState &state)
 
 void Building::buildingPartChange(GameState &state, Vec3<int> part, bool intact)
 {
-	// FIXME: Implement proper base / building dying when enough is destroyed
-	// Implement agents dying when building dies
+	// Base dies when no building-part tiles remain (isAlive). Crew die when quarters are gone.
 	if (intact)
 	{
 		buildingParts.insert(part);

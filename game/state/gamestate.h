@@ -11,6 +11,7 @@
 #include "library/sp.h"
 #include "library/strings.h"
 #include "library/xorshift.h"
+#include <array>
 #include <cstdint>
 #include <list>
 #include <map>
@@ -53,7 +54,6 @@ class BuildingFunction;
 class UFOMissionPreference;
 
 static const int MAX_MESSAGES = 50;
-static const unsigned ORIGINAL_TICKS = 36;
 static const bool UPDATE_EVERY_TICK = false;
 
 class GameScore
@@ -66,10 +66,36 @@ class GameScore
 	int craftShotDownXCom = 0;
 	int incursions = 0;
 	int cityDamage = 0;
+	// UFO2P's eighth category: credited once per alien building destroyed by a won raid
+	// (UFO2P non-4 file 0x1159E4), by the building function's destroyedScore.
+	int alienBuildingsDestroyed = 0;
 
 	int getTotal() const;
 	void reset();
 	//	UString getText();
+};
+
+// One week's funding decision, recorded when the simulation makes it so the report shows what
+// happened rather than re-deriving it from balances the transfer has already changed.
+class FundingAssessment
+{
+  public:
+	enum class Outcome
+	{
+		// No assessment this week: funding was cut in an earlier week (or none has run yet).
+		None,
+		Assessed,
+		CutForHostility,
+		CutForScore,
+	};
+	Outcome outcome = Outcome::None;
+	GameScore week;
+	int previousWeeksScore = 0;
+	int oldIncome = 0;
+	int scoreAdjustment = 0;
+	// Zero or negative: how far half the Government's balance cut F + scoreAdjustment.
+	int capAdjustment = 0;
+	int nextIncome = 0;
 };
 
 class GameState : public std::enable_shared_from_this<GameState>
@@ -121,7 +147,6 @@ class GameState : public std::enable_shared_from_this<GameState>
 	int baseIndex = 1;
 	int difficulty = 0;
 	bool fundingTerminated = false;
-	bool firstDetection = false;
 	uint64_t nextInvasion = 0;
 
 	StateRefMap<AgentType> agent_types;
@@ -147,6 +172,11 @@ class GameState : public std::enable_shared_from_this<GameState>
 	std::map<int, std::list<std::pair<StateRef<AgentType>, Vec2<int>>>> initial_aliens;
 
 	std::map<UString, EconomyInfo> economy;
+	// UFO2P FUN_000962cc spawn pool (40 IDs) and per-type caps (33).
+	std::vector<StateRef<VehicleType>> vehicleParkSpawnTable;
+	std::map<UString, int> vehicleParkSpawnCap;
+	// TACP FUN_0007ae18 fire overlay power bytes (27).
+	std::vector<int> fireHazardPowerTable;
 
 	StateRef<Organisation> player;
 	StateRef<Organisation> aliens;
@@ -161,7 +191,6 @@ class GameState : public std::enable_shared_from_this<GameState>
 	GameScore totalScore = {};
 	GameScore weekScore = {};
 	int previousWeekIncome = 0;
-	int micronoidRainChance = 0;
 
 	// Used to move events from battle to city and remember time
 
@@ -242,6 +271,11 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void grantPlayerStartingProperty(const sp<Base> &base);
 
   public:
+	static constexpr int UFO2P_BASE_SLOT_COUNT = 16;
+	int allocateUfo2pBaseSlot() const;
+	static int selectKnownBaseSlot(const std::array<bool, UFO2P_BASE_SLOT_COUNT> &active,
+	                               const std::array<bool, UFO2P_BASE_SLOT_COUNT> &knownToAliens,
+	                               int startSlot);
 	void invasion();
 
 	// Returns true if we can go at max speed (IE push all update loops to 5 minute intervals -
@@ -281,7 +315,28 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	// Following members are not serialized
 	bool newGame = false;
+	// The latest weekly funding assessment, for the report screens.
+	FundingAssessment fundingAssessment;
 	bool skipTurboCalculations = false;
+	// Set when Skirmish is launched from the main menu (no CityView underneath). Debrief
+	// must return to MainMenu instead of constructing a CityView on a disposable state.
+	bool skirmishFromMainMenu = false;
+
+	// The vehicles grouped by owner, each with its position in `vehicles` order.
+	// Vehicle::findClosestEnemy decides hostility once per owner and then reads only the hostile
+	// owners' vehicles, rather than every vehicle in the game for every armed craft every tick.
+	// Rebuilt on demand; anything that adds or removes a vehicle calls vehiclesChanged().
+	struct OwnedVehicles
+	{
+		const Organisation *owner = nullptr;
+		std::vector<std::pair<unsigned, sp<Vehicle>>> vehicles;
+	};
+	const std::vector<OwnedVehicles> &getVehiclesByOwner() const;
+	void vehiclesChanged()
+	{
+		vehiclesByOwner.clear();
+		vehiclesByOwnerCount = 0;
+	}
 
 	// Loads all mods set in the options - note this likely requires the mod data directories to
 	// already be added to the filesystem
@@ -289,6 +344,10 @@ class GameState : public std::enable_shared_from_this<GameState>
 	// appends a GameState package from "submodPath", relative to the currently set data directories
 	// Returns true on success, false on failure
 	bool appendGameState(const UString &gamestatePath);
+
+  private:
+	mutable std::vector<OwnedVehicles> vehiclesByOwner;
+	mutable size_t vehiclesByOwnerCount = 0;
 };
 
 }; // namespace OpenApoc

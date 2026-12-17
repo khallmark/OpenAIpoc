@@ -27,7 +27,7 @@ static time_duration ticksToPosix(int64_t ticks)
 	return time_duration(0, 0, 0, tickTotal);
 }
 
-GameTime::GameTime(uint64_t ticks) : ticks(ticks) {};
+GameTime::GameTime(uint64_t ticks) : ticks(ticks) {}
 
 static boost::posix_time::ptime getPtime(uint64_t ticks)
 {
@@ -226,6 +226,11 @@ void GameTime::clearFlags()
 	hourPassedFlag = false;
 	dayPassedFlag = false;
 	weekPassedFlag = false;
+}
+
+uint64_t GameTime::intervalsCrossed(uint64_t before, uint64_t ticks, uint64_t interval)
+{
+	return (before + ticks) / interval - before / interval;
 }
 
 void GameTime::addTicks(uint64_t ticks)
