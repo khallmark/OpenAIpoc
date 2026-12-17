@@ -11,17 +11,40 @@ if (root) {
     document.addEventListener('keydown', event => {
         if (panel.open) event.stopPropagation();
     });
-    back.onclick = () => panel.close();
-    link.setAttribute('aria-haspopup', 'dialog');
-    link.onclick = e => {
-        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        const place = document.getElementById('name')?.textContent || 'Mega-Primus';
+    function syncPanel() {
+        const place = history.state?.roster;
+        if (!place) return panel.close();
         back.textContent = `‹ ${place}`;
         panel.showModal();
         import('./viewer.js').catch(error => {
             root.querySelector('output').textContent = 'Could not open the roster. Reload to try again.';
             console.error(error);
         });
+    }
+
+    link.setAttribute('aria-haspopup', 'dialog');
+    link.onclick = e => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        if (!history.state?.roster) {
+            const place = document.getElementById('name')?.textContent || 'Mega-Primus';
+            history.pushState({...history.state, roster: place}, '');
+        }
+        syncPanel();
     };
+    back.onclick = () => panel.close();
+    panel.onclose = () => {
+        // A browser Back already left the roster entry. Only dismissals inside
+        // the page (return button, Escape or backdrop) need to traverse it.
+        if (!panel.open && history.state?.roster) history.back();
+    };
+    window.addEventListener('popstate', syncPanel);
+    // Forward can reopen an older roster entry after Ground replaced its map hash.
+    window.addEventListener('hashchange', event => {
+        const place = document.getElementById('name')?.textContent;
+        if (!history.state?.roster || !place) return;
+        history.replaceState({...history.state, roster: place}, '', event.oldURL);
+        back.textContent = `‹ ${place}`;
+    });
+    syncPanel();
 }

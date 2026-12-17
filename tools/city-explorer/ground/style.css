@@ -85,8 +85,8 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
 #message { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: #101e2d; padding: 12px 20px; border-radius: 8px; }
 #divider { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #ecfeffcc; touch-action: none; cursor: ew-resize; }
 #divider button { background: white; color: #102233; position: absolute; top: 50%; transform: translate(-50%,-50%); border-radius: 50%; white-space: nowrap; font-size: 18px; cursor: inherit; }
-#divider span { position: absolute; top: 10px; left: 10px; background: #0a121ddd; padding: 4px 9px; border-radius: 5px; font-size: 12px; }
-#divider span:first-child { right: 10px; left: auto; }
+#divider span { position: absolute; top: 50%; transform: translateY(-50%); left: 27px; background: #0a121ddd; padding: 4px 9px; border-radius: 5px; font-size: 12px; }
+#divider span:first-child { right: 27px; left: auto; }
 @media(min-width: 1200px) {
   #tileset { width: 266px; }
   #layout { width: 252px; }
@@ -114,7 +114,6 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
   #camera button { padding: 0 6px; }
   footer { padding: 7px; justify-content: center; }
   #source { display: none; }
-  #divider span { top: auto; bottom: 128px; }
 }
 @media(max-width: 770px) and (min-height: 501px) {
   aside.tool { flex-direction: row; top: auto; bottom: 63px; right: auto; left: 50%; transform: translateX(-50%); max-width: 97%; }
@@ -130,3 +129,34 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
   aside.tool { max-height: 96%; }
   #camera { bottom: 4px; }
 }
+#battle { position: absolute; right: 106px; top: 22px; gap: 6px; padding: 4px 8px; color: var(--muted); font-size: 12px; }
+#fire { color: #ffb36b; min-width: 76px; }
+#clock { width: clamp(90px, 15vw, 180px); accent-color: #ff9d4d; min-width: 0; }
+#clockText { width: 42px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#battle label { white-space: nowrap; }
+#battleNote { position: absolute; top: calc(100% + 5px); right: 0; background: #101e2d; color: #ffce87; border-radius: 6px; padding: 8px; }
+#seed { width: 58px; background: #0d1a27; color: inherit; border: 1px solid var(--line); border-radius: 5px; padding: 4px; }
+body #study a { display: none; }
+@media(max-width: 1390px) { #source { visibility: hidden; } }
+@media(max-width: 1080px) {
+  #battle { gap: 3px; padding: 4px; }
+  #battle button { font-size: 12px; padding: 0 6px; }
+  #fire { min-width: 61px; }
+  #clock { width: 104px; }
+  #seed { width: 47px; }
+}
+@media(max-width: 865px) {
+  #battle { left: 12px; right: auto; top: 75px; }
+}
+@media(max-width: 770px) {
+  #battle { top: 62px; left: 8px; width: min(440px, 100% - 16px); }
+  #clock { flex: 1; }
+  body #study { max-width: calc(100% - 8px); }
+  body #study input { min-width: 0; }
+}
+@media(max-width: 865px) and (max-height: 360px) {
+  #info { display: none; }
+  #battle { top: 6px; }
+  #divider span, #divider button { top: calc(50% - 26px); }
+}
+@media(max-width: 365px) { #clockText { display: none; } }
