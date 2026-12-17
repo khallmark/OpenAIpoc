@@ -108,6 +108,17 @@ int main(int argc, char **argv)
 	};
 	Framework fw("OpenApoc", false);
 
+	// A base defence can exceed all six squads. A group selection needs both arrows.
+	for (const auto *path :
+	     {"battle/battle-active-squadless.png", "battle/battle-inactive-squadless.png"})
+	{
+		if (!fw.data->loadImage(path))
+		{
+			LogError("Missing squadless selection arrow: {0}", path);
+			return EXIT_FAILURE;
+		}
+	}
+
 	for (auto &imagePair : testImages)
 	{
 		if (!testImage(imagePair.first, imagePair.second))
