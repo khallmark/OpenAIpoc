@@ -1,4 +1,5 @@
 #include "game/state/battle/ai/unitaivanilla.h"
+#include "framework/configfile.h"
 #include "game/state/battle/ai/aidecision.h"
 #include "game/state/battle/ai/aitype.h"
 #include "game/state/battle/ai/unitaihelper.h"
@@ -82,6 +83,24 @@ options (checked for every visible target):
 
 UnitAIVanilla::UnitAIVanilla() { type = Type::Vanilla; }
 
+float UnitAIVanilla::attackPriority(float cth, float damage, float time)
+{
+	return cth * damage / time;
+}
+
+float UnitAIVanilla::blastDamageContribution(float localDamage, bool hostile)
+{
+	return (hostile ? 1.0f : -1.0f) * localDamage;
+}
+
+bool UnitAIVanilla::aoeIsWorthThrowing(float netBlastDamage)
+{
+	// Written as the negation of the original `if (damage < 0.0f) return NULLTUPLE3;` rather than
+	// `>= 0.0f` so a NaN net (which compares false against everything) keeps the original's
+	// "don't veto" outcome instead of silently flipping it.
+	return !(netBlastDamage < 0.0f);
+}
+
 // Priority is CTH * DAMAGE / TIME
 // - Assume chance to miss is Dispersion * Distance / 10, CTH = 100 - chance to miss
 // - Assume damage is 150% for armor penetration (for simplicity), hit to torso
@@ -120,7 +139,7 @@ UnitAIVanilla::getWeaponDecision(GameState &state, BattleUnit &u, sp<AEquipment>
 	}
 	else
 	{
-		armorValue = target->agent->type->armor.at(BodyPart::Legs);
+		armorValue = target->agent->getNaturalArmour(BodyPart::Legs);
 		damageModifier = target->agent->type->damage_modifier;
 	}
 	damage =
@@ -142,7 +161,7 @@ UnitAIVanilla::getWeaponDecision(GameState &state, BattleUnit &u, sp<AEquipment>
 	    1.0f, 100.f - (float)(100 - e->getAccuracy(u.target_body_state, u.current_movement_state,
 	                                               u.fire_aiming_mode)) *
 	                      distance / 40.0f);
-	float priority = cth * damage / time;
+	float priority = attackPriority(cth, damage, time);
 
 	// Chance to advance is equal to chance to miss
 	// Only advance if can fire on move
@@ -272,22 +291,36 @@ UnitAIVanilla::getGrenadeDecision(GameState &state, BattleUnit &u, sp<AEquipment
 		}
 		else
 		{
-			armorValue = t.second->agent->type->armor.at(BodyPart::Legs);
+			armorValue = t.second->agent->getNaturalArmour(BodyPart::Legs);
 			damageModifier = t.second->agent->type->damage_modifier;
 		}
 		localDamage = std::max(
 		    0, payload->damage_type->dealDamage(localDamage * 1.5f, damageModifier) - armorValue);
-		damage +=
-		    (u.owner->isRelatedTo(t.second->owner) == Organisation::Relation::Hostile ? 1.0f
-		                                                                              : -1.0f) *
-		    localDamage;
+		damage += blastDamageContribution(localDamage, u.owner->isRelatedTo(t.second->owner) ==
+		                                                   Organisation::Relation::Hostile);
 	}
-	if (damage < 0.0f)
+	if (!aoeIsWorthThrowing(damage))
 	{
 		return NULLTUPLE3;
 	}
 
-	float priority = cth * damage / time;
+	float priority = attackPriority(cth, damage, time);
+
+	// Adversarial-training knob, matching OpenApoc.AlienAI.CoverBiasPercent in unitaihelper.cpp.
+	// 100 (the shipped default) leaves the recovered weighting exactly as it is; lower makes the
+	// aliens hoard grenades, higher makes them throw where they would otherwise shoot. This scales
+	// a choice the original AI already makes rather than adding a new behaviour, so a run that
+	// never sets it is unchanged.
+	//
+	// Applied only to units the player does not own: it selects how the ALIENS fight.
+	if (u.owner && u.owner != state.getPlayer())
+	{
+		const int bias = config().getInt("OpenApoc.AlienAI.GrenadeBiasPercent");
+		if (bias >= 0)
+		{
+			priority *= (float)bias / 100.0f;
+		}
+	}
 
 	if (!e->getCanThrow(u, target->position))
 	{

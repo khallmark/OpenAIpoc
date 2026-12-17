@@ -1,6 +1,7 @@
 #include "game/state/battle/battle.h"
 #include "framework/configfile.h"
 #include "framework/framework.h"
+#include "framework/options.h"
 #include "framework/sound.h"
 #include "game/state/battle/ai/aitype.h"
 #include "game/state/battle/battledoor.h"
@@ -131,6 +132,17 @@ void Battle::initBattle(GameState &state, bool first)
 		o.second->genericHitSounds = state.battle_common_sample_list->genericHitSounds;
 		o.second->psiSuccessSounds = state.battle_common_sample_list->psiSuccessSounds;
 		o.second->psiFailSounds = state.battle_common_sample_list->psiFailSounds;
+		// Disruptor Shield full recharge: docs/original-game/findings/B3-G1-wounds-gadgets.md,
+		// "Follow-up 1(a)-continued" - bound as battle load only (both fresh start and resume),
+		// not periodic. Reset the item's own charge here; BattleUnit::updateDisruptorShield
+		// picks up the unit-level capacity/current buffer from it on the next tick.
+		for (auto &item : o.second->agent->equipment)
+		{
+			if (item->type->type == AEquipmentType::Type::DisruptorShield)
+			{
+				item->ammo = DISRUPTOR_SHIELD_MAX_CHARGE;
+			}
+		}
 	}
 	if (forces.empty())
 	{
@@ -218,6 +230,27 @@ void Battle::initBattle(GameState &state, bool first)
 	{
 		o->tryCollapse();
 	}
+	// Adversarial arena: pin the opponent's doctrine if one was requested. Default -1 leaves
+	// every unit exactly as the game set it, so the normal game path is untouched.
+	//
+	// A human player cannot choose the aliens' behaviour mode, so this is deliberately not
+	// reachable from any UI - it is a training control that lets a learner field a specific
+	// opponent doctrine and measure what happens. Without it, "both sides adapt to each other"
+	// is a claim about a module rather than about the game.
+	const int opponentMode = config().getInt("OpenApoc.NewFeature.OpponentBehaviorMode");
+	if (opponentMode >= 0 && opponentMode <= 2)
+	{
+		const auto mode = static_cast<BattleUnit::BehaviorMode>(opponentMode);
+		for (auto &u : units)
+		{
+			if (u.second && u.second->owner != state.getPlayer())
+			{
+				u.second->setBehaviorMode(mode);
+			}
+		}
+		LogInfo("Arena: pinned non-player units to behaviour mode {0}", opponentMode);
+	}
+
 	// Check which blocks and tiles are visible
 	for (auto &u : units)
 	{
@@ -461,7 +494,7 @@ void Battle::initialMapPartRemoval(GameState &state)
 
 void Battle::initialMapPartLinkUp()
 {
-	LogWarning("Begun initial map parts link up!");
+	LogInfo("Begun initial map parts link up!");
 	auto &mapref = *map;
 
 	for (auto &s : this->map_parts)
@@ -482,7 +515,7 @@ void Battle::initialMapPartLinkUp()
 			}
 		}
 	}
-	LogWarning("Begun map parts link up cycle!");
+	LogInfo("Begun map parts link up cycle!");
 	bool foundSupport;
 	// Establish support based on existing supported map parts
 	do
@@ -508,12 +541,12 @@ void Battle::initialMapPartLinkUp()
 		if (mp->willCollapse())
 		{
 			auto pos = mp->tileObject->getOwningTile()->position;
-			LogWarning("MP {0} SBT {1} at {2} is UNLINKED", mp->type.id,
-			           (int)mp->type->getVanillaSupportedById(), pos);
+			LogDebug("MP {0} SBT {1} at {2} is UNLINKED before final attach pass", mp->type.id,
+			         (int)mp->type->getVanillaSupportedById(), pos);
 		}
 	}
 
-	LogWarning("Attempting link up of unlinked parts");
+	LogInfo("Attempting link up of unlinked parts");
 	// Try to link to objects of same type first, then to anything
 	for (int iteration = 0; iteration <= 2; iteration++)
 	{
@@ -537,19 +570,38 @@ void Battle::initialMapPartLinkUp()
 		} while (foundSupport);
 	}
 
-	// Report unlinked parts
+	// Report unlinked parts.
+	//
+	// mp->tileObject->getOwningTile()->position was an unguarded three-deep dereference, and a
+	// map part that is not in the tile map has no tileObject at all -- which is exactly the
+	// population this loop selects for, since willCollapse() is asking about parts nothing is
+	// holding up. It segfaulted the engine during battle generation on a UFO map: the log shows
+	// this warning printing for {9,0,5} through {9,5,5} and then the process dies, having walked
+	// into the first part with no tile.
+	//
+	// A diagnostic that kills the process is worse than no diagnostic. Report what is known and
+	// say so when the position is not.
 	for (auto &mp : this->map_parts)
 	{
-		if (mp->willCollapse())
+		if (!mp || !mp->willCollapse())
 		{
-			auto pos = mp->tileObject->getOwningTile()->position;
+			continue;
+		}
+		const auto *tile = mp->tileObject ? mp->tileObject->getOwningTile() : nullptr;
+		if (tile)
+		{
 			LogWarning("MP {0} SBT {1} at {2} is going to fall", mp->type.id,
-			           (int)mp->type->getVanillaSupportedById(), pos);
+			           (int)mp->type->getVanillaSupportedById(), tile->position);
+		}
+		else
+		{
+			LogWarning("MP {0} SBT {1} is going to fall, and is not in the tile map", mp->type.id,
+			           (int)mp->type->getVanillaSupportedById());
 		}
 	}
 
 	mapref.updateAllBattlescapeInfo();
-	LogWarning("Link up finished!");
+	LogInfo("Link up finished!");
 }
 
 enum class UnitSize
@@ -1145,6 +1197,7 @@ sp<BattleUnit> Battle::spawnUnit(GameState &state, StateRef<Organisation> owner,
                                  Vec2<int> facing, BodyState curState, BodyState tarState)
 {
 	auto agent = state.agent_generator.createAgent(state, owner, agentType);
+	agent->applyBattleDifficulty(state.difficulty);
 	agent->city = state.current_city;
 	auto unit = state.current_battle->placeUnit(state, agent, position);
 	unit->falling = true;
@@ -1637,6 +1690,136 @@ void Battle::updatePathfinding(GameState &, unsigned int ticks)
 	}
 }
 
+int Battle::fireRowsPerVanillaTick(int mapSizeY, int mapSizeZ)
+{
+	if (mapSizeY <= 0 || mapSizeZ <= 0)
+	{
+		return 0;
+	}
+	// TACP FUN_0007aba0/FUN_0007b7f8: complete X rows per tick.
+	return mapSizeY * mapSizeZ / 0x48;
+}
+
+void Battle::advanceFireRowCursor(int mapSizeY, int mapSizeZ, int &rowY, int &rowZ)
+{
+	if (mapSizeY <= 0 || mapSizeZ <= 0)
+	{
+		rowY = 0;
+		rowZ = 0;
+		return;
+	}
+	rowY++;
+	if (rowY >= mapSizeY)
+	{
+		rowY = 0;
+		rowZ++;
+		if (rowZ >= mapSizeZ)
+		{
+			rowZ = 0;
+		}
+	}
+}
+
+bool Battle::advanceFireContactCounter(unsigned &counter)
+{
+	const bool contactPass = counter == 0x24;
+	if (contactPass)
+	{
+		counter = 0;
+	}
+	counter++;
+	return contactPass;
+}
+
+unsigned Battle::consumeVanillaFireTicks(unsigned &accumulatedTicks, unsigned ticks)
+{
+	accumulatedTicks += ticks;
+	const unsigned vanillaTicks = accumulatedTicks / TICKS_MULTIPLIER;
+	accumulatedTicks %= TICKS_MULTIPLIER;
+	return vanillaTicks;
+}
+
+void Battle::runFireSchedulerTicks(unsigned vanillaTicks, int mapSizeY, int mapSizeZ, int &rowY,
+                                   int &rowZ, unsigned &contactCounter,
+                                   const FireRowCallback &processRow,
+                                   const FireContactCallback &processContact)
+{
+	if (rowY < 0 || rowY >= mapSizeY)
+	{
+		rowY = 0;
+	}
+	if (rowZ < 0 || rowZ >= mapSizeZ)
+	{
+		rowZ = 0;
+	}
+	for (unsigned tick = 0; tick < vanillaTicks; tick++)
+	{
+		const int rows = fireRowsPerVanillaTick(mapSizeY, mapSizeZ);
+		for (int row = 0; row < rows; row++)
+		{
+			processRow(rowY, rowZ);
+			advanceFireRowCursor(mapSizeY, mapSizeZ, rowY, rowZ);
+		}
+		if (advanceFireContactCounter(contactCounter))
+		{
+			processContact();
+		}
+	}
+}
+
+void Battle::updateFireScheduler(GameState &state, unsigned int ticks)
+{
+	if (!map || mode != Mode::RealTime)
+	{
+		return;
+	}
+	const unsigned vanillaTicks = consumeVanillaFireTicks(fireSchedulerTicksAccumulated, ticks);
+	processFireSchedulerIterations(state, vanillaTicks);
+}
+
+void Battle::processFireSchedulerIterations(GameState &state, unsigned vanillaTicks)
+{
+	if (!map)
+	{
+		return;
+	}
+	runFireSchedulerTicks(
+	    vanillaTicks, map->size.y, map->size.z, fireSchedulerRowY, fireSchedulerRowZ,
+	    fireSchedulerContactCounter,
+	    [&](int rowY, int rowZ)
+	    {
+		    std::vector<sp<BattleHazard>> deadHazards;
+		    for (auto &hazard : hazards)
+		    {
+			    if (!hazard || BattleHazard::fireOverlayStage(hazard->fireOverlay) < 0 ||
+			        static_cast<int>(hazard->position.y) != rowY ||
+			        static_cast<int>(hazard->position.z) != rowZ)
+			    {
+				    continue;
+			    }
+			    if (hazard->advanceOriginalFireOverlay(state))
+			    {
+				    deadHazards.push_back(hazard);
+			    }
+		    }
+		    for (auto &hazard : deadHazards)
+		    {
+			    hazards.erase(hazard);
+		    }
+	    },
+	    [&]()
+	    {
+		    auto currentHazards = hazards;
+		    for (auto &hazard : currentHazards)
+		    {
+			    if (hazard && BattleHazard::fireOverlayStage(hazard->fireOverlay) >= 0)
+			    {
+				    hazard->applyOriginalFireItemEffect(state);
+			    }
+		    }
+	    });
+}
+
 void Battle::update(GameState &state, unsigned int ticks)
 {
 
@@ -1662,6 +1845,7 @@ void Battle::update(GameState &state, unsigned int ticks)
 			break;
 		}
 	}
+	updateFireScheduler(state, ticks);
 	updateProjectiles(state, ticks);
 	for (auto &o : this->doors)
 	{
@@ -2056,6 +2240,14 @@ void Battle::checkMissionEnd(GameState &state, bool retreated, bool forceReCheck
 	{
 		playerWon = true;
 		missionEndTimer = endBeginTimer;
+		// An alien building raid is not over while any of its objectives stand, even with every
+		// alien down: TACP's evaluator (FUN_00022f90, v1.0 file 0x7DA34) clears its success flag
+		// again while the objective check FUN_00025310 fails, so the mission keeps running.
+		// checkIfBuildingDisabled rechecks once the last objective falls (upstream #1756).
+		if (mission_type == MissionType::RaidAliens && buildingCanBeDisabled && !buildingDisabled)
+		{
+			missionEndTimer = 0;
+		}
 		for (auto &org : orgsAlive)
 		{
 			if (org == player)
@@ -2071,41 +2263,56 @@ void Battle::checkMissionEnd(GameState &state, bool retreated, bool forceReCheck
 	}
 }
 
-void Battle::checkIfBuildingDisabled(GameState &state [[maybe_unused]])
+void Battle::checkIfBuildingDisabled(GameState &state)
 {
-	if (!buildingCanBeDisabled || buildingDisabled || !tryDisableBuilding())
+	if (!buildingCanBeDisabled || (buildingDisabled && mission_type != MissionType::RaidAliens))
 	{
 		return;
 	}
-	buildingDisabled = true;
-	fw().pushEvent(new GameEvent(GameEventType::BuildingDisabled));
+	const bool disabled = tryDisableBuilding();
+	if (disabled == buildingDisabled)
+	{
+		return;
+	}
+	buildingDisabled = disabled;
+	if (disabled)
+	{
+		fw().pushEvent(new GameEvent(GameEventType::BuildingDisabled));
+	}
+	// A recovering objective can cancel an end countdown just as a stun can start one.
+	checkMissionEnd(state, false, true);
 }
 
 bool Battle::tryDisableBuilding()
 {
-	// Find a mission objective unit
-	for (auto &u : units)
+	// TACP non-4 0x801E4 (4-build 0x80254): the Spawning Chamber checks both eggs
+	// and the Queenspawn against current health, regardless of control or rise animation.
+	const bool spawningChamber =
+	    mission_type == MissionType::RaidAliens && battle_map.id == "BATTLEMAP_40spawn";
+	for (const auto &entry : units)
 	{
-		if (u.second->owner != locationOwner)
+		const auto &unit = *entry.second;
+		const auto &type = unit.agent->type;
+		if (spawningChamber)
 		{
-			continue;
+			if ((type->missionObjective || type.id == "AGENTTYPE_MULTIWORM_EGG") &&
+			    !unit.isDead() && !unit.isUnconscious())
+			{
+				return false;
+			}
 		}
-		if (u.second->agent->type->missionObjective && !u.second->isDead())
+		else if (unit.owner == locationOwner && type->missionObjective && unit.isConscious())
 		{
-			// Mission objective unit found alive
 			return false;
 		}
 	}
-	// Find a mission objective object
 	for (auto &mp : map_parts)
 	{
 		if (mp->type->missionObjective && !mp->destroyed)
 		{
-			// Mission objective unit found alive
 			return false;
 		}
 	}
-	// Found nothing, building disabled
 	return true;
 }
 
@@ -2184,16 +2391,28 @@ void Battle::spawnReinforcements(GameState &state)
 	{
 		return;
 	}
-	// FIXME: Proper spawning algorithm for reinforcements, for now spawn 4 randoms
-	for (int i = 0; i < 4; i++)
+	auto spawnAt = [&](Vec3<int> pos)
 	{
-		auto pos = pickRandom(state.rng, reinforcementLocations);
-		reinforcementLocations.erase(pos);
 		auto type = pickRandom(state.rng, locationOwner->guard_types_reinforcements);
-		auto u = state.current_battle->spawnUnit(state, locationOwner, type,
-		                                         {pos.x + 0.5f, pos.y + 0.5f, pos.z + 0.1f}, {0, 0},
-		                                         type->bodyType->getFirstAllowedState());
-		if (++countUnits >= MAX_UNITS_PER_SIDE)
+		state.current_battle->spawnUnit(state, locationOwner, type,
+		                                {pos.x + 0.5f, pos.y + 0.5f, pos.z + 0.1f}, {0, 0},
+		                                type->bodyType->getFirstAllowedState());
+		return ++countUnits < MAX_UNITS_PER_SIDE;
+	};
+	// FIXME: Proper spawning algorithm for reinforcements, for now spawn up to 4 randoms
+	spawnAtRandomLocations(state.rng, std::move(reinforcementLocations), 4, spawnAt);
+}
+
+void Battle::spawnAtRandomLocations(Xorshift128Plus<uint32_t> &rng, std::set<Vec3<int>> locations,
+                                    int count, const std::function<bool(Vec3<int>)> &spawnAt)
+{
+	// A map can offer fewer free spawn tiles than units wanted, and pickRandom throws on an
+	// empty set, so stop when the tiles run out.
+	for (int i = 0; i < count && !locations.empty(); i++)
+	{
+		auto pos = pickRandom(rng, locations);
+		locations.erase(pos);
+		if (!spawnAt(pos))
 		{
 			break;
 		}
@@ -2383,6 +2602,9 @@ void Battle::endTurn(GameState &state)
 	auto it = ++std::find(participants.begin(), participants.end(), currentActiveOrganisation);
 	if (it == participants.end())
 	{
+		// TACP FUN_000b8c50 runs the global fire scheduler for 400 vanilla
+		// iterations when the turn-based organisation cycle wraps.
+		processFireSchedulerIterations(state, 400);
 		currentTurn++;
 		it = participants.begin();
 	}
@@ -2563,6 +2785,13 @@ void Battle::finishBattle(GameState &state)
 	{
 		LogError("Battle::FinishBattle called with no battle!");
 		return;
+	}
+
+	// Evaluate raid objectives before unloading tile types and removing surviving enemies.
+	// A previous stun is no longer enough if the unit recovered before evacuation.
+	if (state.current_battle->mission_type == MissionType::RaidAliens)
+	{
+		state.current_battle->buildingDisabled = state.current_battle->tryDisableBuilding();
 	}
 
 	auto player = state.getPlayer();
@@ -2751,7 +2980,7 @@ void Battle::finishBattle(GameState &state)
 		{
 			loot.push_back(e->item);
 		}
-		LogWarning("Implement UFO parts loot");
+		// UFO vehicle parts are loaded later from mission_location_vehicle->loot.
 	}
 	// Player didn't secure the area
 	// - doesn't get loot
@@ -2776,24 +3005,13 @@ void Battle::finishBattle(GameState &state)
 				retreatedAliens.push_back(a);
 			}
 		}
-		// If non-alien building - aliens get back in
-		// If alien building - all aliens vanish
-		else
-		{
-			StateRef<Building> location = state.current_battle->mission_location_building;
-			if (location->owner != aliens)
-			{
-				for (auto &a : liveAliens)
-				{
-					location->current_crew[a->agent->type] += 1;
-				}
-			}
-			else
-			{
-				liveAliens.clear();
-				retreatedAliens.clear();
-			}
-		}
+	}
+	// Aliens that fought at a building never go back into any building, whoever won: UFO2P's
+	// after-battle step FUN_000b32ac (file 0x115950) adds no battle unit to a building.
+	if (state.current_battle->mission_type != Battle::MissionType::UfoRecovery)
+	{
+		liveAliens.clear();
+		retreatedAliens.clear();
 	}
 	// Regardless what happened, give player loot (if player retreated - will only get agent loot)
 	for (auto &e : loot)
@@ -2814,46 +3032,45 @@ void Battle::finishBattle(GameState &state)
 			state.current_battle->cargoLoot[e->type] += mult;
 		}
 	}
-	// Regardless of what happened, retreated aliens go to a nearby building
+	// After a building mission in the human city, the aliens the unit limit left in the building
+	// all move to one neighbour (FUN_000b32ac -> FUN_0006f738). Base defences do not.
+	if (state.current_battle->mission_type != Battle::MissionType::UfoRecovery &&
+	    state.current_battle->mission_type != Battle::MissionType::BaseDefense)
+	{
+		StateRef<Building> location = state.current_battle->mission_location_building;
+		if (location && location->city.id == "CITYMAP_HUMAN")
+		{
+			location->relocateAliens(state);
+		}
+	}
+	// Aliens that retreated from a UFO go to a nearby building
 	if (!retreatedAliens.empty())
 	{
-		// FIXME: Should find 15 closest buildings that are intact and within 15 tiles
-		// (center to center) and pick one of them
-		LogWarning("Properly find building to house retreated aliens");
 		Vec2<int> battleLocation;
 		StateRef<City> city;
 		if (state.current_battle->mission_type == Battle::MissionType::UfoRecovery)
 		{
 			StateRef<Vehicle> location = state.current_battle->mission_location_vehicle;
 			city = location->city;
-			battleLocation = {location->position.x, location->position.y};
+			battleLocation = {static_cast<int>(location->position.x),
+			                  static_cast<int>(location->position.y)};
 		}
 		else
 		{
 			StateRef<Building> location = state.current_battle->mission_location_building;
 			city = location->city;
-			battleLocation = location->bounds.p0;
+			battleLocation = Building::boundsCenter(location->bounds);
 		}
-		StateRef<Building> closestBuilding;
-		int closestDistance = INT_MAX;
-		for (auto &b : city->buildings)
+		if (city)
 		{
-			int distance = std::abs(b->bounds.p0.x - battleLocation.x) +
-			               std::abs(b->bounds.p0.y - battleLocation.y);
-			if (distance < closestDistance)
+			auto house = Building::pickNearbyIntact(state, *city, battleLocation);
+			if (house)
 			{
-				closestDistance = distance;
-				closestBuilding = b;
+				for (auto &a : retreatedAliens)
+				{
+					house->current_crew[a->agent->type] += 1;
+				}
 			}
-		}
-		if (!closestBuilding)
-		{
-			LogError("WTF? No building in city closer than INT_MAX?");
-			return;
-		}
-		for (auto &a : retreatedAliens)
-		{
-			closestBuilding->current_crew[a->agent->type] += 1;
 		}
 	}
 	// Remove dead player agents and all enemy agents from the game and from vehicles
@@ -2991,19 +3208,14 @@ void Battle::exitBattle(GameState &state)
 			}
 		}
 
-		// Erase base and building
-		StateRef<Base> fakeBase = {&state, "BASE_SKIRMISH"};
-		auto city = fakeBase->building->city;
+		// Erase base and building. They were never added to city->buildings, so there is
+		// nothing to unpick there.
+		StateRef<Base> fakeBase = {&state, SKIRMISH_BASE_ID};
 		fakeBase->building->currentAgents.clear();
 		fakeBase->building->base.clear();
 		fakeBase->building.clear();
-		auto &cityBuildings = city->buildings;
-		cityBuildings.erase(std::remove_if(cityBuildings.begin(), cityBuildings.end(),
-		                                   [](const StateRef<Building> &b)
-		                                   { return b.id == "BUILDING_SKIRMISH"; }),
-		                    cityBuildings.end());
-		state.buildings.erase("BUILDING_SKIRMISH");
-		state.player_bases.erase("BASE_SKIRMISH");
+		state.buildings.erase(SKIRMISH_BUILDING_ID);
+		state.player_bases.erase(SKIRMISH_BASE_ID);
 
 		// Erase vehicle
 		if (state.current_battle->player_craft)
@@ -3118,8 +3330,9 @@ void Battle::exitBattle(GameState &state)
 	// Bio loot remaining?
 	if (!leftoverBioLoot.empty())
 	{
-		// Bio loot is wasted if can't be loaded on player craft
-		LogWarning("Bio loot remaining");
+		// Bio loot is wasted if it cannot be loaded onto a player craft. An ordinary outcome of
+		// winning with full holds, not a fault.
+		LogInfo("Bio loot remaining");
 	}
 
 	// Cargo loot remaining?
@@ -3400,13 +3613,27 @@ void Battle::exitBattle(GameState &state)
 	{
 		case Battle::MissionType::RaidAliens:
 		{
-			if (state.current_battle->playerWon)
+			// The raid succeeds when the building's objectives are gone, whoever is left on the
+			// map. TACP's result writer FUN_00015494 (v1.0 file 0x6FF38) sets the success flag
+			// on every mission exit for an alien-owned building raid once the objective check
+			// FUN_00025310 passes, so destroying the objectives and evacuating succeeds, and
+			// killing every alien with the objectives intact does not. UFO2P FUN_000b32ac reads
+			// that flag for the unlock and the victory test. A map with no objectives passes the
+			// check at once, as the EXE's latch does.
+			if (state.current_battle->buildingDisabled)
 			{
 				state.eventFromBattle = GameEventType::MissionCompletedBuildingAlien;
 				auto building = state.current_battle->mission_location_building;
 				for (auto &u : building->researchUnlock)
 				{
-					u->forceComplete();
+					u->forceComplete(&state);
+				}
+				// UFO2P credits the building's own value to "Alien Buildings Destroyed", apart
+				// from the tactical score the battle itself earned (UFO2P non-4 file 0x1159E4).
+				if (building->function)
+				{
+					state.weekScore.alienBuildingsDestroyed += building->function->destroyedScore;
+					state.totalScore.alienBuildingsDestroyed += building->function->destroyedScore;
 				}
 				victory = building->victory;
 				building->collapse(state);
@@ -3451,7 +3678,7 @@ void Battle::exitBattle(GameState &state)
 				auto building = state.current_battle->mission_location_building;
 				for (auto &u : building->researchUnlock)
 				{
-					u->forceComplete();
+					u->forceComplete(&state);
 				}
 				victory = building->victory;
 				if (config().getBool("OpenApoc.NewFeature.CollapseRaidedBuilding"))
@@ -3472,7 +3699,7 @@ void Battle::exitBattle(GameState &state)
 			auto vehicle = state.current_battle->mission_location_vehicle;
 			for (auto &u : vehicle->type->researchUnlock)
 			{
-				u->forceComplete();
+				u->forceComplete(&state);
 			}
 			vehicle->die(state, true);
 			break;

@@ -9,6 +9,8 @@
 #include "game/state/stateobject.h"
 #include "library/sp.h"
 #include "library/vec.h"
+#include "library/xorshift.h"
+#include <functional>
 #include <list>
 #include <map>
 #include <set>
@@ -94,6 +96,10 @@ class Battle : public std::enable_shared_from_this<Battle>
 
 	StateRef<BattleMap> battle_map;
 
+	// Which base this defence is for, or empty when the mission is not a base defence.
+	// Read-only; exposed so UI and diagnostics can ask without reaching into Battle internals.
+	static sp<Base> getCurrentDefendedBase(GameState &state);
+
 	std::vector<sp<BattleMapSector::LineOfSightBlock>> losBlocks;
 	// Map of vectors of bools, one bool for every tile, denotes visible tiles (same indexing)
 	std::map<StateRef<Organisation>, std::vector<bool>> visibleTiles;
@@ -154,6 +160,11 @@ class Battle : public std::enable_shared_from_this<Battle>
 	StateRefMap<BattleDoor> doors;
 	std::set<sp<BattleExplosion>> explosions;
 	std::set<sp<BattleHazard>> hazards;
+	// TACP FUN_0007b7f8 global fire scheduler state.
+	unsigned fireSchedulerTicksAccumulated = 0;
+	int fireSchedulerRowY = 0;
+	int fireSchedulerRowZ = 0;
+	unsigned fireSchedulerContactCounter = 0;
 
 	up<TileMap> map;
 
@@ -192,6 +203,11 @@ class Battle : public std::enable_shared_from_this<Battle>
 	bool skirmish = false;
 	std::map<StateRef<Organisation>, float> relationshipsBeforeSkirmish;
 	int scoreBeforeSkirmish = 0;
+	// A skirmish is staged from a synthetic base and building, built in
+	// Skirmish::goToBattle and torn down in Battle::exitBattle. Both ends need the
+	// same ids, so they live here rather than being spelled out in each file.
+	static constexpr const char *SKIRMISH_BUILDING_ID = "BUILDING_SKIRMISH";
+	static constexpr const char *SKIRMISH_BASE_ID = "BASE_SKIRMISH";
 
 	// BattleView and BattleTileView settings, saved here so that we can return to them
 
@@ -249,11 +265,28 @@ class Battle : public std::enable_shared_from_this<Battle>
 	bool tryDisableBuilding();
 	void refreshLeadershipBonus(StateRef<Organisation> org);
 	void spawnReinforcements(GameState &state);
+	// Draws up to `count` distinct tiles from `locations` and calls `spawnAt` on each, in draw
+	// order. Stops early when the tiles run out or `spawnAt` returns false.
+	static void spawnAtRandomLocations(Xorshift128Plus<uint32_t> &rng,
+	                                   std::set<Vec3<int>> locations, int count,
+	                                   const std::function<bool(Vec3<int>)> &spawnAt);
 
 	void handleProjectileHit(GameState &state, sp<Projectile> projectile, bool displayDoodad,
 	                         bool playSound, bool expired);
 
 	void update(GameState &state, unsigned int ticks);
+	void updateFireScheduler(GameState &state, unsigned int ticks);
+	void processFireSchedulerIterations(GameState &state, unsigned vanillaTicks);
+	static int fireRowsPerVanillaTick(int mapSizeY, int mapSizeZ);
+	static void advanceFireRowCursor(int mapSizeY, int mapSizeZ, int &rowY, int &rowZ);
+	static bool advanceFireContactCounter(unsigned &counter);
+	static unsigned consumeVanillaFireTicks(unsigned &accumulatedTicks, unsigned ticks);
+	using FireRowCallback = std::function<void(int, int)>;
+	using FireContactCallback = std::function<void()>;
+	static void runFireSchedulerTicks(unsigned vanillaTicks, int mapSizeY, int mapSizeZ, int &rowY,
+	                                  int &rowZ, unsigned &contactCounter,
+	                                  const FireRowCallback &processRow,
+	                                  const FireContactCallback &processContact);
 	void updateTB(GameState &state);
 	void updateRT(GameState &state, unsigned int ticks);
 	void updateTBBegin(GameState &state);
@@ -362,7 +395,6 @@ class Battle : public std::enable_shared_from_this<Battle>
 	    bool ignoreAllUnits = false, float *cost = nullptr, float maxCost = 0.0f);
 
 	// Returns defended base if mission is base defense, returns null otherwise
-	static sp<Base> getCurrentDefendedBase(GameState &state);
 
 	// Check if mission is base defense and has storage for specified capacity type
 	static bool isBaseDefenseWithStorage(GameState &state,
