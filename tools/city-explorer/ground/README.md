@@ -1,6 +1,6 @@
 # Ground missions
 
-[Explore ground missions](https://khallmark.github.io/OpenApoc/ground/) in the Mega-Primus viewer. It reconstructs terrain without running OpenApoc or simulating a battle. For the public version see the [main build](../README.md). To rebuild from your Apocalypse CD and compare against the original sprites, run from `tools/city-explorer`:
+[Explore ground missions](https://khallmark.github.io/OpenApoc/ground/) in the Mega-Primus viewer. It reconstructs terrain and stages scripted firefights without running OpenApoc. For the public version see the [main build](../README.md). To rebuild from your Apocalypse CD and compare against the original sprites, run from `tools/city-explorer`:
 
 ```sh
 uv run ground/assemble.py /path/to/cd.iso /path/to/OpenApoc
@@ -110,6 +110,11 @@ the held-weapon meshes in grip space (+X down the barrel, one tile = 24), and
 `effects.js` draws them along with tracers, fire, smoke, flashes, scorch marks
 and debris.
 
+Builds with the Characters panel use the roster's Megapol, Marsec and
+Disruptor armour. The fourth agent wears a second Megapol suit. Each pose
+turns with its held item. Without the roster the same timeline plays with
+simple figures, including in the reduced offline viewer.
+
 For reference frames, open the console and run `groundFx.load(7, 2)`, then
 `groundFx.focus([300,150,30], 3.2)` and `groundFx.seek(17.83)`.
 
@@ -168,16 +173,16 @@ fins and trim are interpretations drawn with the tactical palette. These
 references aren't required at runtime.
 
 The 446 source sectors have 1,772,234 sprite placements. The 3D view draws
-209,673 detailed model instances, counting a shared lift section once per
+219,455 detailed model instances, counting a shared lift section once per
 floor. Other scenery uses physical occupancy, then visibility masks, with
 2,740 placements falling back to textured planes when neither mask exists.
 
 The 3D shader follows the artwork's 2:1 diagonals at high zoom. A light-space
 depth pass casts shadows through openings and under walkways. Changing the
 layout, floor, Solo or Walls rebuilds that pass; rotating and zooming reuse it.
-Hydro-Farm and People Tubes use a separate translucent pass for glazing.
-Panes do not cast shadows. Overlapping panes blend in batch order, so their
-tint can vary from a depth-sorted rendering. Sprites keeps the original dither.
+Hospital dividers, Luxury Apartments, Hydro-Farm and People Tubes use a
+separate translucent pass for glazing. Panes draw after actors and do not
+cast shadows. Sprites keeps the original dither.
 The People Tubes slope color still needs a matched DOS reference. Near native
 isometric scale the full atlas preserves the original glass checkerboard.
 The reduced atlas retains smooth translucent panes.
@@ -192,8 +197,11 @@ sprite supplies the patina. Gold and cool highlights approximate reflected
 light strips, so they move around the ribs as the camera turns.
 
 The 3D lift flares from 39 mask units across at the fan's inner lip to 48
-at the first ceiling, then keeps that diameter up the shaft. Rings and
-sparks travel the full distance even when Solo shows just one floor.
+at the first ceiling, then keeps that diameter up the shaft. Each pad
+quarter supplies its own arc even where a solid wall borders the fan.
+Above it, one cylinder replaces the dotted panels on both the perimeter
+and the internal seams of each 2×2 section. Rings and sparks travel the
+full distance even when Solo shows just one floor.
 Try Hydro-Farm sector 01, floors 1 through 10. The beam follows the cap
 tiles or a complete set of dotted walls. It can cross one empty level
 when the field resumes directly above it (Water Purifier 08). A second

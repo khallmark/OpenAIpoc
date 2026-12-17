@@ -633,6 +633,7 @@ ${viewMath}
 ${weatherNoise}
 uniform highp sampler2D image, normals, sceneDepth;
 uniform highp sampler3D windows;
+uniform vec2 floors;
 uniform vec3 light, flashColor, fogColor, skyColor;
 uniform vec4 flash;
 uniform vec2 fog;
@@ -703,7 +704,7 @@ void main() {
             // Screen-space reflection: march the mirrored view ray through
             // the cached depth. Misses fall back to the sky colour.
             vec3 ray=reflect(-eye,n);
-            vec3 hit=skyColor+flashColor*flash.w*.6;
+            vec3 hit=skyColor+flashColor*flash.w*sky*.6;
             float stride=5.;
             for (int i=0;i<24;i++) {
                 if (i>=steps) break;
@@ -726,9 +727,10 @@ void main() {
             float dist=length(toward*vec3(1.,1.,1.633));
             float close=1./(1.+dist*dist/4900.);
             float facing=max(0.,dot(n,normalize(toward)));
-            // Rooms catch the flash only near glazing in an outside wall.
-            vec3 cellPos=(world+n*2.)/vec3(24.,24.,20.)/vec3(textureSize(windows,0));
-            vec2 glazing=texture(windows,cellPos).rg;
+            // Filter across a room, never between storeys or above the cut.
+            float storey=clamp(floor(world.z/20.),floors.x,floors.y);
+            vec3 cellPos=vec3((world.xy+n.xy*2.)/24.,storey+.5);
+            vec2 glazing=texture(windows,cellPos/vec3(textureSize(windows,0))).rg;
             float pane=profile==4 ? glazing.r : max(glazing.r,glazing.g);
             float lit=flash.w*(sky*(.3+1.4*close*facing)+(1.-sky)*pane*(.3+.9*close));
             rgb+=flashColor*lit*(.1+rgb);
@@ -754,6 +756,7 @@ uniform float time, cut, top;
 uniform vec4 area;
 uniform vec2 pixel, wind;
 out vec2 q;
+out vec3 roofProbe;
 flat out float fade;
 flat out int splash;
 float h1(float n) { return fract(sin(n*12.9898+4.1)*43758.5453); }
@@ -774,25 +777,43 @@ void main() {
         vec3 tip=vec3(xy-wind*(z-ground),z), tail=tip+vec3(wind,1.)*10.;
         vec4 a=toClip(tip), b=toClip(tail);
         vec2 line=(b.xy-a.xy)/pixel;
-        gl_Position=mix(a,b,q.y*.5+.5);
+        float along=q.y*.5+.5;
+        roofProbe=skySpace(vec3(mix(tip.xy,tail.xy,along),cut));
+        gl_Position=mix(a,b,along);
         gl_Position.xy+=pixel*vec2(-line.y,line.x)/max(.01,length(line))*q.x*.9;
         fade=.32+.3*h1(id+.5);
     } else {
         float s=(t-.88)/.12;
-        gl_Position=toClip(vec3(xy+q*(.8+3.4*s),ground+.4));
+        vec2 ripple=xy+q*(.8+3.4*s);
+        roofProbe=skySpace(vec3(ripple,cut));
+        gl_Position=toClip(vec3(ripple,ground+.4));
         fade=(1.-s)*.75;
         splash=1;
     }
 }`;
 
+// A storm outside a building can project over its cutaway at a low angle.
+// Use the visible surface's cached sky exposure, leaving empty sky alone.
+const weatherCover = `
+uniform highp sampler2D normals;
+bool sheltered() {
+    vec4 surface=texelFetch(normals,ivec2(gl_FragCoord.xy),0);
+    return surface!=vec4(0.) && surface.b==0.;
+}`;
+
 const rainFragment = `#version 300 es
 precision highp float;
+${weatherCover}
 in vec2 q;
+in vec3 roofProbe;
 flat in float fade;
 flat in int splash;
+uniform highp sampler2D skyDepth;
 uniform vec3 tint;
 out vec4 color;
 void main() {
+    // Wind and splash rings can cross a hidden roof beside the landing point.
+    if (sheltered() || texture(skyDepth,roofProbe.xy).r<roofProbe.z) discard;
     float a;
     if (splash==1) {
         float r=length(q);
@@ -825,11 +846,13 @@ void main() {
 
 const boltFragment = `#version 300 es
 precision highp float;
+${weatherCover}
 in vec2 q;
 flat in float power;
 uniform vec3 tint;
 out vec4 color;
 void main() {
+    if (sheltered()) discard;
     float d=abs(q.x);
     float core=exp(-40.*d*d), halo=exp(-4.*d)*.4;
     color=vec4((tint*(core+halo)+vec3(core*core*.9))*power,0.);
@@ -886,6 +909,58 @@ export function liftSpans({size,instances,batches}) {
     return groups;
 }
 
+// Apartment canopies share one draw per pane shape across the floor. Group
+// touching panes before sorting so the far dome can't tint a nearer one.
+// Keep the original slots for damage, and the baked order inside each dome.
+export function canopyOrder({size,instances}, glass) {
+    const stride=size[0]+1, floors=new Map(), draws=[];
+    // Only levels with multiple outer NW corners (15F32) need this pass.
+    // Long walkway strips on the other levels stay instanced.
+    for (const {offset,copies,z} of glass) {
+        if (copies>1 && instances[offset/2+3]>>3===183)
+            floors.set(z,{tiles:new Map(),slots:[],domes:[]});
+    }
+    if (!floors.size) return null;
+    for (const batch of glass) {
+        const sprite=instances[batch.offset/2+3]>>3;
+        if (!floors.has(batch.z) || sprite<174 || sprite>185) { // 15F23–34
+            draws.push(batch);
+            continue;
+        }
+        const {tiles,slots}=floors.get(batch.z);
+        for (let i=0;i<batch.copies;i++) {
+            const offset=batch.offset+8*i, x=instances[offset/2], y=instances[offset/2+1];
+            tiles.set(x+y*stride,{...batch,offset,copies:1,canopy:true});
+            slots.push(draws.length);
+            draws.push(null);
+        }
+    }
+    for (const {tiles,domes} of floors.values()) {
+        for (const start of tiles.keys()) {
+            const queue=[start], panes=[];
+            let x=0,y=0;
+            for (const key of queue) {
+                if (!tiles.has(key)) continue;
+                panes.push(tiles.get(key));
+                tiles.delete(key);
+                x+=key%stride;
+                y+=Math.floor(key/stride);
+                queue.push(key-1,key+1,key-stride,key+stride);
+            }
+            panes.sort((a,b)=>a.offset-b.offset);
+            domes.push({x:x/panes.length,y:y/panes.length,panes});
+        }
+    }
+    return (cos,sin)=>{
+        for (const {domes,slots} of floors.values()) {
+            domes.sort((a,b)=>(a.x-b.x)*cos+(a.y-b.y)*sin || a.panes[0].offset-b.panes[0].offset);
+            let i=0;
+            for (const dome of domes) for (const pane of dome.panes) draws[slots[i++]]=pane;
+        }
+        return draws;
+    };
+}
+
 // Both GND formats keep the same local sprite numbers, but the reduced
 // atlas loses checkerboard transparency. Use the identified wall panes,
 // not blue paint (also used on handrails, doors and striped wallpaper).
@@ -938,11 +1013,14 @@ export function renderer(canvas) {
     const composite = link(compositeFragment, fullScreen, ['image','normals','sceneDepth','light','flashColor','fogColor',
         'skyColor','flash','fog','time','rain','front','profile','steps','weather','viewport','windows','splitPixel',
         'fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches']);
-    const rain = link(rainFragment, rainVertex, ['skyDepth','time','cut','top','area','pixel','wind','tint']);
-    const bolt = link(boltFragment, boltVertex, ['pixel','tint']);
+    const rain = link(rainFragment, rainVertex, ['normals','skyDepth','time','cut','top','area','pixel','wind','tint']);
+    const bolt = link(boltFragment, boltVertex, ['normals','pixel','tint']);
     gl.useProgram(composite.program);
     for (const [name, unit] of [['image',2],['normals',3],['sceneDepth',4],['windows',7]]) gl.uniform1i(composite[name], unit);
+    gl.useProgram(bolt.program);
+    gl.uniform1i(bolt.normals, 3);
     gl.useProgram(rain.program);
+    gl.uniform1i(rain.normals, 3);
     gl.uniform1i(rain.skyDepth, 6);
     gl.useProgram(caster.program);
     gl.uniform1i(caster.casting, true);
@@ -976,9 +1054,10 @@ export function renderer(canvas) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    let panes, rotor;
+    let panes, rotor, apartments, orderCanopies;
     function setAtlas({vertices: data, atlas, rotor: fan, set}) {
         rotor = fan;
+        apartments = set.id==='15ACPOSH';
         panes = windowSprites[set.id] ?? [];
         upload(vertices, data);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
@@ -1142,6 +1221,7 @@ export function renderer(canvas) {
         map = scene;
         solid = scene.batches.filter(b=>!b.glass);
         glass = scene.batches.filter(b=>b.glass && b.effect!=='joined');
+        orderCanopies = apartments ? canopyOrder(scene,glass) : null;
         // The shaft mesh has open ends. Rotate the fan's opaque quarter
         // around its centre four times, using the shaft's own instance slot.
         const pad = solid.find(b=>b.effect==='lift');
@@ -1411,13 +1491,14 @@ export function renderer(canvas) {
         const rig = rigs[camera.profile] ?? rigs.city;
         const pass = lit ? camera.pass || 0 : 0;
         const live = lit && !pass && cut < canvas.width;
-        const raining = live && rig.rain && camera.rain;
+        const wet = lit && rig.rain && camera.rain;
+        const raining = live && wet;
         const emit=close && lifts.some(visible);
         const animate=time!=null && (live && (raining || (rig.storm && camera.storm) || rig.bio) ||
             close && (emit || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
         const spill=camera.spill && emit ? camera.spill : 0;
         const glow = camera.glow ?? 1;
-        const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,raining,pass,glow].join(':');
+        const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,wet,pass,glow].join(':');
         const reuse=view===savedView;
         const phase=time!=null && animate ? time%2000/2000 : .28;
         const pulse=.5-.5*Math.cos(phase*2*Math.PI);
@@ -1443,7 +1524,7 @@ export function renderer(canvas) {
             gl.uniform3fv(uniforms.roomLight, rig.room);
             gl.uniform3fv(uniforms.keyLight, rig.key);
             gl.uniform1f(uniforms.night, rig.night);
-            gl.uniform1f(uniforms.wet, raining || (lit && pass && rig.rain && camera.rain) ? 1 : 0);
+            gl.uniform1f(uniforms.wet, wet ? 1 : 0);
             gl.uniform1f(uniforms.glow, glow);
             gl.uniform2f(uniforms.liftColor,(101+122*pulse)/255,(182-81*pulse)/255);
             // Spill from the highest lit landing in view. It stays on that floor.
@@ -1522,10 +1603,14 @@ export function renderer(canvas) {
         else gl.uniform3f(composite.light, 0, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.depthFunc(gl.LESS);
-        gl.useProgram(uniforms.program);
         if (cut >= canvas.width) return false;
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(cut, 0, canvas.width-cut, canvas.height);
+        // Let the glass depth-test against actors and debris as well as scenery.
+        const fxView = battle && {angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
+            viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
+        if (battle) fx.opaque(battle, fxView);
+        gl.useProgram(uniforms.program);
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
         cameraView(uniforms);
         // Test against the interior without occluding other panes.
@@ -1546,7 +1631,8 @@ export function renderer(canvas) {
             gl.uniform1i(uniforms.glazing, true);
             gl.enable(gl.BLEND);
             gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            drawParts(uniforms, level, solo, glass);
+            const panes = orderCanopies && mode!=='mesh' ? orderCanopies(cos,sin).filter(b=>!b.canopy || visible(b)) : glass;
+            drawParts(uniforms, level, solo, panes);
             gl.uniform1i(uniforms.glazing, false);
             if (emit) {
                 gl.useProgram(flux.program);
@@ -1568,8 +1654,7 @@ export function renderer(canvas) {
             gl.disable(gl.BLEND);
         }
         if (battle) {
-            fx.draw(battle, {angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
-                viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]});
+            fx.translucent(battle, fxView);
             gl.useProgram(uniforms.program);
         }
         if (raining || sky.segments.length) {
@@ -1610,5 +1695,5 @@ export function renderer(canvas) {
         }
         return animate;
     }
-    return {setAtlas, setMap, draw};
+    return {setAtlas, setMap, setRoster: fx.setRoster, draw};
 }

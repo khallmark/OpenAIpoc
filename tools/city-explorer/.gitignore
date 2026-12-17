@@ -24,6 +24,7 @@
 !/characters/
 /characters/*
 !/characters/*.js
+!/characters/*.mjs
 !/characters/*.py
 !/characters/index.html
 !/characters/style.css

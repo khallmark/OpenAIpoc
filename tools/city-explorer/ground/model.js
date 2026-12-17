@@ -1,6 +1,6 @@
 // Adapted from the city explorer's surface.js. A sector can contain four
 // overlapping parts per cell, each with its own 24 x 24 x 20 volume.
-import {detail, flyerPart, glazing, liftCollar, liftField, liftRotor, liftTube, vertex} from './scenery.js';
+import {detail, flyerPart, glazing, liftCollar, liftCone, liftField, liftRotor, liftTube, vertex} from './scenery.js';
 import {vehicles} from './vehicles.js';
 
 function bytes(encoded) {
@@ -56,6 +56,24 @@ function mesh(bits, vertices) {
         }
     }
     return {start, count: vertices.length / 8 - start};
+}
+
+// Adjacent sprites cover the bright bevels on three quarters of each orange
+// pad. Repeat interior paint along those joins, keeping the walkable slab and
+// its exposed sides at their original height. G211 has no covered bevel.
+function orangePad(vertices, floor, quarter) {
+    for (let i=floor.start*8; i<(floor.start+floor.count)*8; i+=8) {
+        if (vertices[i+5]!==1) vertices.push(...vertices.slice(i,i+8));
+    }
+    // The bright bands begin at 18. Leave room for the reduced atlas filter.
+    const xs=quarter===209 ? [0,24] : [0,15,24];
+    const ys=quarter===210 ? [0,24] : [0,15,24];
+    for (let i=0;i<xs.length-1;i++) for (let j=0;j<ys.length-1;j++) {
+        for (const corner of corners) {
+            const x=xs[i+(corner&1)], y=ys[j+(corner>>1)];
+            vertex(vertices,[x,y,2],[0,0,1],[x-14*i,y-14*j,2]);
+        }
+    }
 }
 
 // Preserve alpha for classic compositing. Fold the nearest painted region
@@ -124,10 +142,13 @@ export function prepare(pack, palette) {
             const car=cars.models.get(tag);
             const field=liftField(vertices,tag);
             const glass=field || glazing(vertices,tag);
-            if (car) vertices.push(...car.vertices);
+            const pad=/^4[34]G(208|209|210)$/.test(tag);
+            if (pad) orangePad(vertices,pack.meshes[part[1]],Number(tag.slice(3)));
+            else if (car) vertices.push(...car.vertices);
             else if (!glass) detail(vertices, tag);
             const count = vertices.length / 8 - start;
             const mesh={start,count,glass,field};
+            if (pad) mesh.group=part[1];
             // Only the north-west quarter emits a field for the whole pad.
             // The cap artwork also appears by itself on open shaft floors.
             if (tag==='01G131') mesh.effect='lift';
@@ -140,7 +161,7 @@ export function prepare(pack, palette) {
                 mesh.count=vertices.length/8-start;
             }
             const first=vertices.length/8;
-            if ((field || tag[2]==='G') && liftField(vertices,tag,true)) {
+            if (tag[2]==='G' && liftCone(vertices,tag)) {
                 mesh.onPad=pack.meshes.push({start:first,count:vertices.length/8-first,glass:true,field:true})-1;
             }
             if (car) mesh.texture={sprite:car.sprite,width:car.width,height:car.height};
@@ -210,26 +231,33 @@ function liftSections(fields, fans, occupied, width, height) {
     const stride=width*height;
     for (const fan of fans) {
         let gap=false;
-        for (let i=fan+stride;i<occupied.length && !fans.has(i);i+=stride) {
+        for (let i=fan;i<occupied.length;i+=stride) {
+            if (i!==fan && fans.has(i)) break;
             const cells=[i,i+1,i+width,i+width+1];
-            const caps=cells.map(n=>4*n+3).filter(k=>fields.has(k));
             const walls=[];
             for (const n of [0,1]) for (const side of [0,2]) {
                 if (i%width+side<width) walls.push(4*(i+n*width+side)+1);
                 if (Math.floor(i/width)%height+side<height) walls.push(4*(i+side*width+n)+2);
             }
-            const sides=walls.filter(k=>fields.has(k));
-            if (caps.length<3 && sides.length!==8) {
-                if (gap || cells.some(n=>occupied[n])) break;
-                gap=true;
-                continue;
+            const slots=walls.filter(k=>fields.has(k));
+            // The pad already supplies the cone. Above it, use one field
+            // placement for the cylinder and a spare for any bridged gap.
+            if (i!==fan) {
+                const caps=cells.map(n=>4*n+3).filter(k=>fields.has(k));
+                if (caps.length<3 && slots.length!==8) {
+                    if (gap || cells.some(n=>occupied[n])) break;
+                    gap=true;
+                    continue;
+                }
+                slots.unshift(...caps);
+                sections.set(slots.shift(),i);
+                if (gap) sections.set(slots.shift(),i-stride);
             }
-            // One shared cylinder replaces the field sprites. Use a spare
-            // placement for the gap so the classic list stays untouched.
-            const slots=[...caps,...sides];
-            sections.set(slots.shift(),i);
-            if (gap) sections.set(slots.shift(),i-stride);
             for (const k of slots) sections.set(k,-1);
+            // Some maps put dotted walls between the four cells too.
+            // They belong to the same field, not partitions in the tube.
+            const seams=[4*cells[1]+1,4*cells[3]+1,4*cells[2]+2,4*cells[3]+2];
+            for (const k of seams) if (fields.has(k)) sections.set(k,-1);
             gap=false;
         }
     }
@@ -276,11 +304,7 @@ export function scene(pack, choice) {
         classic.push(...cell);
         let shape=loose && loose.has(i) ? pack.meshes[model].loose ?? model : model;
         if (tag==='01G128' && columns.has(i)) shape=pack.meshes[model].underColumn;
-        // The cap sits over the ground tile, but the two near curtains
-        // live on the next cells' left and right edges respectively.
         if (kind===3 && pads.has(i) && !columns.has(i)) shape=pads.get(i);
-        if ((kind===1 && cell[0] && pads.has(i-1)) || (kind===2 && cell[1] && pads.has(i-width)))
-            shape=pack.meshes[model].onPad ?? shape;
         const section=sections.get(i*4+kind);
         if (section===-1) shape=pack.joined;
         else if (section!==undefined) {
@@ -289,15 +313,19 @@ export function scene(pack, choice) {
             cell[1]=Math.floor(section/width)%height;
             cell[2]=Math.floor(section/(width*height));
         }
-        const {texture,field}=pack.meshes[shape];
+        const {texture,field,group=shape}=pack.meshes[shape];
         if (field) cell[3] |= 4;
         if (texture) cell[3]=texture.sprite*8+kind;
         const floor = floors[cell[2]];
-        if (!floor.has(shape)) floor.set(shape, []);
-        floor.get(shape).push(...cell);
+        // Split texture variants in place. Regrouping them by mesh would
+        // renumber the floor cells used by damage and replay.
+        if (!floor.has(group)) floor.set(group, []);
+        const runs=floor.get(group);
+        if (runs.at(-1)?.shape!==shape) runs.push({shape,cells:[]});
+        runs.at(-1).cells.push(...cell);
     }
     floors.forEach((floor, z) => {
-        for (const [shape, cells] of floor) {
+        for (const runs of floor.values()) for (const {shape,cells} of runs) {
             batches.push({z, ...pack.meshes[shape], offset: instances.length * 2, copies: cells.length / 4});
             for (const value of cells) instances.push(value);
         }

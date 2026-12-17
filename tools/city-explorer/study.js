@@ -1,12 +1,12 @@
 window.touchGPU=matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints>1;
 // After GPU eviction, only the foreground viewer should rebuild its scene.
-window.recoverViewer=(canvas,message)=>{
+window.recoverViewer=(canvas,message,reload=()=>location.reload())=>{
  canvas.addEventListener('webglcontextlost',event=>{
   event.preventDefault();message.textContent='Restoring the 3D view…';message.hidden=false;
  });
  canvas.addEventListener('webglcontextrestored',()=>{
-  if(document.hidden)document.addEventListener('visibilitychange',()=>location.reload(),{once:true});
-  else location.reload();
+  if(document.hidden)document.addEventListener('visibilitychange',reload,{once:true});
+  else reload();
  });
 };
 // Keep individual transfers small, including when a new ground atlas replaces the old one.
@@ -97,7 +97,7 @@ function thunder(audio,delay,deep){
  sound.connect(filter).connect(gain).connect(audio.destination);sound.start(start);
  return sound;
 }
-window.study=(city,refresh,stormFrame)=>{
+window.study=(city,refresh,stormFrame,saved)=>{
  const panel=document.createElement('div');
  panel.id='study';
  panel.innerHTML=`<style>
@@ -206,6 +206,13 @@ window.study=(city,refresh,stormFrame)=>{
   });
   for(const name of ['Lit city','Base color','Normals','Voxel shade','Emission','Painted','Indirect light','Materials','Reflections'])passes.add(new Option(name));
   passes.onchange=()=>change(true);
+  if(saved){
+   if(saved.has('hour'))slider.value=saved.get('hour');
+   const pass=+saved.get('pass');
+   if(Number.isInteger(pass)&&pass>=0&&pass<passes.length)passes.selectedIndex=pass;
+   weather.setAttribute('aria-pressed',saved.get('weather')!=='0');
+   storm.setAttribute('aria-pressed',saved.get('storm')==='1');
+  }
  }
  function change(on){
   fixed.setAttribute('aria-pressed',!on);dynamic.setAttribute('aria-pressed',on);
@@ -224,7 +231,8 @@ window.study=(city,refresh,stormFrame)=>{
   last=0;
   if(!rain.hidden)drops(performance.now());
  }
- fixed.onclick=()=>change(false);dynamic.onclick=slider.oninput=()=>change(true);change(true);
+ fixed.onclick=()=>change(false);dynamic.onclick=slider.oninput=()=>change(true);
+ change(saved?.get('fixed')!=='1');
  // City: repaint the still frame. Ground: enable only the weather a setting can have.
  if(city)return ()=>{
   if(still.matches && !rain.hidden){
