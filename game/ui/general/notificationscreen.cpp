@@ -7,6 +7,8 @@
 #include "framework/event.h"
 #include "framework/framework.h"
 #include "framework/keycodes.h"
+#include "framework/options.h"
+#include "framework/uianimation.h"
 #include "game/state/gameevent.h"
 #include "game/state/gamestate.h"
 #include "game/ui/tileview/battleview.h"
@@ -62,7 +64,10 @@ void NotificationScreen::pause() {}
 
 void NotificationScreen::resume()
 {
-	if (!config().getBool(GameEvent::optionsMap.at(eventType)))
+	// resume() runs when a screen stacked above this one pops -- inside Framework::run's
+	// stage-command drain. An unguarded optionsMap.at() here threw map::at for AlienTakeover,
+	// which has no option, whenever a second modal had covered the takeover notification.
+	if (!GameEvent::pausesFor(eventType))
 	{
 		fw().stageQueueCommand({StageCmd::Command::POP});
 		menuform->findControlTyped<CheckBox>("CHECKBOX_ALWAYS_PAUSE")->setChecked(false);
@@ -107,7 +112,17 @@ void NotificationScreen::update() { menuform->update(); }
 void NotificationScreen::render()
 {
 	fw().stageGetPrevious(this->shared_from_this())->render();
-	menuform->render();
+	const auto now = std::chrono::steady_clock::now();
+	if (fadeStart == std::chrono::steady_clock::time_point{})
+	{
+		fadeStart = now;
+	}
+	const float opacity =
+	    Options::optionUiAnimations.get()
+	        ? uiAnimationProgress(std::chrono::duration<float, std::milli>(now - fadeStart).count(),
+	                              150.0f)
+	        : 1.0f;
+	menuform->render(opacity);
 }
 
 bool NotificationScreen::isTransition() { return false; }

@@ -8,9 +8,11 @@
 #include "framework/font.h"
 #include "framework/framework.h"
 #include "framework/keycodes.h"
+#include "framework/options.h"
 #include "framework/palette.h"
 #include "framework/renderer.h"
 #include "framework/sound.h"
+#include "framework/uianimation.h"
 #include "game/state/battle/ai/aitype.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battlehazard.h"
@@ -32,6 +34,11 @@
 
 namespace OpenApoc
 {
+namespace
+{
+constexpr int LIFT_FADE_STEPS = 120;
+} // namespace
+
 void BattleTileView::updateHiddenBar()
 {
 	hiddenBarTicksAccumulated = 0;
@@ -129,6 +136,16 @@ BattleTileView::BattleTileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> st
 		                                  (colorCurrent * 16 * 5 + 255 * 3) / 8));
 
 		modPalette.push_back(newPal);
+
+		// Palettes are cached by the renderer, so keep each glow shade immutable.
+		for (int step = 0; step <= LIFT_FADE_STEPS; step++)
+		{
+			auto liftPal = mksp<Palette>(*newPal);
+			const int level = step * 240 / LIFT_FADE_STEPS;
+			liftPal->setColour(251, Colour{0, static_cast<uint8_t>((level * 5 + 255 * 3) / 8),
+			                               static_cast<uint8_t>((-level + 255 * 5) / 8)});
+			liftPalette.push_back(liftPal);
+		}
 	}
 
 	layerDrawingMode = LayerDrawingMode::UpToCurrentLevel;
@@ -414,13 +431,33 @@ void BattleTileView::eventOccurred(Event *e)
 
 void BattleTileView::render()
 {
+	// Follow the window and move the camera on every drawn frame: drawing happens while the
+	// window is being resized and under open dialogs, when update() does not run.
+	refreshDisplaySize();
+	applyScrolling();
 	Renderer &r = *fw().renderer;
 	r.clear();
-	r.setPalette(this->pal);
+	if (Options::optionUiAnimations.get())
+	{
+		const auto now = std::chrono::steady_clock::now();
+		if (liftFadeStart == std::chrono::steady_clock::time_point{})
+		{
+			liftFadeStart = now;
+		}
+		const float elapsed = std::chrono::duration<float, std::milli>(now - liftFadeStart).count();
+		const int step = static_cast<int>(uiAnimationPulse(elapsed, 2000.0f) * LIFT_FADE_STEPS);
+		r.setPalette(liftPalette[colorCurrent * (LIFT_FADE_STEPS + 1) + step]);
+	}
+	else
+	{
+		r.setPalette(this->pal);
+	}
 
+	// Icon animations count real time at the rate they were written for, not drawn frames.
+	const int animationSteps = uiAnimationSteps();
 	if (hideDisplay)
 	{
-		hiddenBarTicksAccumulated++;
+		hiddenBarTicksAccumulated += animationSteps;
 		if (hiddenBarTicksAccumulated > 10)
 		{
 			updateHiddenBar();
@@ -431,17 +468,17 @@ void BattleTileView::render()
 
 	// Rotate Icons
 	{
-		healingIconTicksAccumulated++;
+		healingIconTicksAccumulated += animationSteps;
 		healingIconTicksAccumulated %= 2 * HEALING_ICON_ANIMATION_DELAY;
-		lowMoraleIconTicksAccumulated++;
+		lowMoraleIconTicksAccumulated += animationSteps;
 		lowMoraleIconTicksAccumulated %= 2 * LOWMORALE_ICON_ANIMATION_DELAY;
-		psiIconTicksAccumulated++;
+		psiIconTicksAccumulated += animationSteps;
 		psiIconTicksAccumulated %= 2 * PSI_ICON_ANIMATION_DELAY;
-		selectionFrameTicksAccumulated++;
+		selectionFrameTicksAccumulated += animationSteps;
 		selectionFrameTicksAccumulated %= 2 * SELECTION_FRAME_ANIMATION_DELAY;
-		iconAnimationTicksAccumulated++;
+		iconAnimationTicksAccumulated += animationSteps;
 		iconAnimationTicksAccumulated %= targetLocationIcons.size() * TARGET_ICONS_ANIMATION_DELAY;
-		focusAnimationTicksAccumulated++;
+		focusAnimationTicksAccumulated += animationSteps;
 		focusAnimationTicksAccumulated %=
 		    (2 * FOCUS_ICONS_ANIMATION_FRAMES - 2) * FOCUS_ICONS_ANIMATION_DELAY;
 	}
@@ -657,13 +694,14 @@ void BattleTileView::render()
 							do
 							{
 								if (tile == selTileOnCurLevel && layer == 0 &&
-								    selTileOnCurLevel->drawBattlescapeSelectionBackAt == obj_id)
+								    selTileOnCurLevel->battleView()
+								            .drawBattlescapeSelectionBackAt == obj_id)
 								{
 									r.draw(selectionImageBack,
 									       tileToOffsetScreenCoords(selTilePosOnCurLevel) -
 									           selectedTileImageOffset);
 								}
-								if (tile->drawTargetLocationIconAt == obj_id)
+								if (tile->battleView().drawTargetLocationIconAt == obj_id)
 								{
 									if (targetIconLocations.find({x, y, z}) !=
 									    targetIconLocations.end())

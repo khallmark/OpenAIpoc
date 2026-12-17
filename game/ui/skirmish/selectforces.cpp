@@ -308,7 +308,7 @@ SelectForces::SelectForces(sp<GameState> state, Skirmish &skirmish,
 	}
 	else
 	{
-		menuform->findControlTyped<CheckBox>("NUM_CIVILIAN_SLIDER")->setChecked(true);
+		menuform->findControlTyped<CheckBox>("DEFAULT_CIVILIANS")->setChecked(true);
 	}
 }
 
@@ -318,7 +318,12 @@ void SelectForces::begin() {}
 
 void SelectForces::pause() {}
 
-void SelectForces::resume() { fw().stageQueueCommand({StageCmd::Command::POP}); }
+void SelectForces::resume()
+{
+	// AEquipScreen is the only stage pushed over this one. Defer the pop until
+	// update so a resume during stack teardown cannot advance the setup flow.
+	popOnUpdate = true;
+}
 
 void SelectForces::finish() {}
 
@@ -435,7 +440,15 @@ void SelectForces::eventOccurred(Event *e)
 	}
 }
 
-void SelectForces::update() { menuform->update(); }
+void SelectForces::update()
+{
+	menuform->update();
+	if (popOnUpdate)
+	{
+		popOnUpdate = false;
+		fw().stageQueueCommand({StageCmd::Command::POP});
+	}
+}
 
 void SelectForces::render()
 {

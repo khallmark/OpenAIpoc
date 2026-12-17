@@ -11,6 +11,9 @@
 #include "game/state/city/building.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/agenttype.h"
+#include "game/state/rules/city/vehicletype.h"
+#include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
 #include "game/ui/base/vequipscreen.h"
 #include "game/ui/battle/battlebriefing.h"
@@ -71,6 +74,28 @@ void BuildingScreen::pause() {}
 void BuildingScreen::resume() {}
 
 void BuildingScreen::finish() {}
+
+UString BuildingScreen::harnessDetail() const
+{
+	// EXTERMINATE and RAID both refuse outright when getSelectedAgents() is empty
+	// (buildingscreen.cpp:124-140), and a driver selecting rows by measured pixel offsets has no
+	// way to tell a click that landed from one that missed -- it was reporting success on the
+	// number of clicks it issued, so every raid "succeeded" into a refusal box. Report the real
+	// count, plus the crew actually present, so a refusal names its own cause.
+	size_t crew = 0;
+	if (building)
+	{
+		for (const auto &c : building->current_crew)
+		{
+			crew += c.second;
+		}
+	}
+	UString name = building ? building->name : UString("-");
+	std::replace(name.begin(), name.end(), ' ', '_');
+	return format("building={0} crew={1} {2}", name.empty() ? UString("-") : name, (int)crew,
+	              agentAssignment ? agentAssignment->harnessRows()
+	                              : UString("selected_agents=0 boarding=- soldier_rows=-"));
+}
 
 void BuildingScreen::eventOccurred(Event *e)
 {
