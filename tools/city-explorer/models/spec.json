@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "spaces": {
+    "ground": { "unitsPerTile": [24, 24, 32.66], "note": "isotropic; multiply height by sqrt(3/8) for the 24 x 24 x 20 Ground grid" },
+    "city": { "unitsPerTile": [32, 32, 13.06], "note": "isotropic; multiply height by sqrt(3/2) for the 32 x 32 x 16 City grid" }
+  },
+  "slots": {
+    "plate": "hard armour or bare structural metal",
+    "trim": "secondary metal, edging, chrome",
+    "dark": "black metal, polymer, straps",
+    "paint": "coloured lacquer; the slot to recolour for another owner",
+    "suit": "fabric or flexible undersuit",
+    "grip": "rubber, knurling",
+    "visor": "opaque dark lens or canopy",
+    "glass": "see-through; alpha blended",
+    "glow": "emissive only, no textures",
+    "skin": "human or alien skin",
+    "hide": "thick alien hide or ship hull",
+    "vein": "raised veins and scars",
+    "gill": "wet internal tissue",
+    "claw": "horn, teeth, claws, bone",
+    "clay": "blockout only; never in a finished model"
+  },
+  "budgets": {
+    "agent": { "triangles": 20000, "texture": 1024 },
+    "weapon": { "triangles": 8000, "texture": 1024 },
+    "item": { "triangles": 2000, "texture": 512 },
+    "alien": { "triangles": 18000, "texture": 1024 },
+    "craft": { "triangles": 12000, "texture": 1024 },
+    "ufo": { "triangles": 16000, "texture": 1024 },
+    "pod": { "triangles": 4000, "texture": 512 }
+  },
+  "parts": ["body", "legs", "helmet", "left_arm", "right_arm"],
+  "rigs": {
+    "humanoid": ["root", "hips", "spine", "chest", "neck", "head",
+      "clavicle_l", "upperarm_l", "forearm_l", "hand_l",
+      "clavicle_r", "upperarm_r", "forearm_r", "hand_r",
+      "thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"]
+  },
+  "clips": { "humanoid": ["idle", "walk", "kneel", "prone", "aim"] },
+  "sockets": {
+    "agent": ["grip_r", "grip_l", "back", "overhead"],
+    "weapon": ["grip", "support", "muzzle"],
+    "item": ["grip"],
+    "alien": [],
+    "craft": ["exhaust"],
+    "ufo": [],
+    "pod": ["mount"]
+  },
+  "extensions": ["KHR_materials_emissive_strength"]
+}
