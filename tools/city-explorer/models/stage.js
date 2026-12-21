@@ -6,6 +6,7 @@ import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
 
 export { T };
 const loader = new GLTFLoader();
+const files = new Map();
 
 export function createStage(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -39,7 +40,11 @@ export function createStage(canvas) {
 }
 
 export async function load(id, base = "glb/") {
-  const gltf = await loader.loadAsync(`${base}${id}.glb`);
+  // Keep the files, not the decoded textures: each caller changes its copy.
+  const url = `${base}${id}.glb`;
+  if (!files.has(url)) files.set(url, fetch(url).then((r) => { if (!r.ok) throw Error(`${id}: ${r.status}`); return r.arrayBuffer(); }));
+  const buffer = await files.get(url).catch((error) => { files.delete(url); throw error; });
+  const gltf = await loader.parseAsync(buffer, base);
   gltf.scene.traverse((o) => {
     if (o.isMesh) {
       o.castShadow = o.receiveShadow = !o.material.transparent;
@@ -48,6 +53,16 @@ export async function load(id, base = "glb/") {
   });
   const mixer = new T.AnimationMixer(gltf.scene);
   return { id, root: gltf.scene, clips: gltf.animations, mixer, info: gltf.scene.userData.openapoc };
+}
+
+/** Free a model's GPU memory once nothing shows it. */
+export function release(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    o.geometry.dispose();
+    for (const v of Object.values(o.material)) if (v?.isTexture) { v.dispose(); v.source.data?.close?.(); }
+    o.material.dispose();
+  });
 }
 
 export function pose(model, name, time = 0) {
