@@ -1,0 +1,170 @@
+"""List every model the game needs, from the game's own data.
+
+python checklist.py BASE_GAMESTATE
+
+BASE_GAMESTATE is the archive the extractor writes to
+data/mods/base/base_gamestate. Names, keys and picture numbers come from it
+and from data/common_patch. The state of each entry comes from the GLBs. The
+result is checklist.json and CHECKLIST.md; both hold names only, no game art.
+"""
+
+import json
+import re
+import struct
+import sys
+import xml.etree.ElementTree as ET
+import zipfile
+from collections import Counter
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PATCH = HERE.parents[2] / "data/common_patch/gamestate"
+
+# Vehicle equipment is drawn from shared modules. The numbers are the
+# pictures in VEHEQUIP.PCK, which the data ties to each item.
+MODULES = [
+    ("gun pod: one body, different muzzles; twin versions carry two", [0, 1, 2, 3, 8, 16, 17]),
+    ("defence dome: small gun balls on one housing", [4]),
+    ("disruptor beam: one tube used two, two and four times", [5, 6, 7]),
+    ("missile launchers", [9, 10, 11, 12, 26]),
+    ("alien bombs: one organic casing", [13, 14, 15]),
+    ("engines: a turbine and a slim booster in different numbers", [18, 19, 20, 21, 22, 23, 30, 31, 32, 33, 34]),
+    ("ball turret: one shield, one or two guns", [24, 25]),
+    ("turret cannon: one cradle, three guns", [27, 28, 29]),
+    ("control box: one box used once, twice or three times", [35, 36, 37]),
+    ("transport crate: one shell, three interiors", [39, 40, 41]),
+    ("single devices", [38, 42, 43, 44, 45]),
+]
+# Not in the vehicle table as a flyable type, but it needs a model.
+CREATURE_WEAPONS = re.compile(r"_S_|^BRAINSUCKER_WEAPON$|^MULTIWORM_BURST$")
+ORDER = ["agents", "weapons and equipment", "aliens", "X-COM craft", "alien ships", "other vehicles", "vehicle equipment", "civilians"]
+XCOM_CRAFT = {"ANNIHILATOR", "BIOTRANS", "DIMENSION_PROBE", "EXPLORER", "RETALIATOR", "HAWK_AIR_WARRIOR", "HOVERBIKE", "PHOENIX_HOVERCAR",
+              "VALKYRIE_INTERCEPTOR", "BLAZER_TURBO_BIKE", "GRIFFON_AFV", "STORMDOG", "WOLFHOUND_APC"}
+
+
+def entries(root):
+    for e in root.findall("entry"):
+        value = e.find("value")
+        if value is not None:
+            yield e.findtext("key").strip(), value
+
+
+def load(archive, table):
+    found = dict(entries(ET.fromstring(archive.read(f"gamestate/{table}.xml"))))
+    patch = PATCH / f"{table}.xml"
+    if patch.exists():
+        for key, value in entries(ET.parse(patch).getroot()):
+            if value.findtext("name") and key not in found:
+                found[key] = value
+    return found
+
+
+def packs(value):
+    names = {re.sub(r"^BATTLEUNITIMAGEPACK_", "", t.text.strip()) for t in value.iter() if t.text and t.text.strip().startswith("BATTLEUNITIMAGEPACK_")}
+    return sorted(n for n in names if n != "shadow")
+
+
+def look(names):
+    """Packs named a to e are body, legs, helmet, left arm and right arm."""
+    return " ".join(sorted({n[:-1] if n[-1] in "abcde" and n[:-1] + "a" in names else n for n in names}))
+
+
+def collect(archive):
+    out = []
+
+    def add(group, key, name, **more):
+        out.append({"key": key, "name": name, "group": group, **{k: v for k, v in more.items() if v}})
+
+    agents = load(archive, "agent_types")
+    aliens = {k[: -len("_ALIVE")] for k in (x.replace("AEQUIPMENTTYPE_", "") for x in load(archive, "agent_equipment")) if k.endswith("_ALIVE")}
+    for key, value in agents.items():
+        short, names = key.replace("AGENTTYPE_", ""), packs(value)
+        alien = short in aliens or short == "ALIEN_GREY"
+        group = "aliens" if alien else "agents" if short.startswith("X-COM") else "civilians"
+        parts = len({n[-1] for n in names if n[:-1] + "a" in names}) >= 5
+        add(group, key, value.findtext("name"), art=look(names), build="five parts on the shared skeleton" if parts else None)
+    if "OVERSPAWN" in aliens and "AGENTTYPE_OVERSPAWN" not in agents:
+        add("aliens", "VEHICLETYPE_OVERSPAWN", "Overspawn", build="city creature")
+
+    for key, value in load(archive, "agent_equipment").items():
+        short, name = key.replace("AEQUIPMENTTYPE_", ""), value.findtext("name")
+        kind = value.findtext("type")
+        body, held = value.findtext("body_image_pack"), (value.findtext("held_image_pack") or "").replace("BATTLEUNITIMAGEPACK_", "")
+        creature = re.match(r"(.*)_(ALIVE|DEAD)$", short)
+        need = art = None
+        if creature:
+            need = f"uses the {creature[1].replace('_', ' ').lower()} model"
+        elif CREATURE_WEAPONS.search(short):
+            need = "part of the creature that carries it"
+        elif short.startswith("X-COM_BASE_TURRET"):
+            need = "part of the base turret model"
+        else:
+            art = body.replace("BATTLEUNITIMAGEPACK_", "") if body else held if held != "item59" else None
+        add("weapons and equipment", key, name, art=art, need=need,
+            build="armour part on the shared skeleton" if kind == "Armor" else None)
+
+    for key, value in load(archive, "vehicle_types").items():
+        short = key.replace("VEHICLETYPE_", "")
+        ship = value.findtext("type") == "UFO"
+        add("alien ships" if ship else "X-COM craft" if short in XCOM_CRAFT else "other vehicles", key, value.findtext("name"))
+
+    for key, value in load(archive, "vehicle_equipment").items():
+        picture = re.search(r"vehequip\.tab:(\d+)", value.findtext("equipscreen_sprite") or "")
+        icon = int(picture[1]) if picture else None
+        family = next((n for n, icons in MODULES if icon in icons), None)
+        add("vehicle equipment", key, value.findtext("name"), art=f"icon {icon}" if picture else None, build=family)
+    return out
+
+
+def models():
+    found = {}
+    for file in sorted((HERE / "glb").glob("*.glb")):
+        data = file.read_bytes()
+        info = json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])["scenes"][0]["extras"]["openapoc"]
+        if "variantOf" not in info:
+            for key in info["covers"]:
+                found[key] = (file.stem, info["status"])
+    return found
+
+
+def main():
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
+    rows, built = collect(zipfile.ZipFile(sys.argv[1])), models()
+    unknown = set(built) - {r["key"] for r in rows}
+    if unknown:
+        raise SystemExit(f"Models cover keys the game does not have: {sorted(unknown)}")
+    by_art = {(r["group"] == "weapons and equipment", r["art"]): built[r["key"]] for r in rows if r["key"] in built and "art" in r and not r["art"].startswith("icon")}
+    for r in rows:
+        model = built.get(r["key"]) or by_art.get((r["group"] == "weapons and equipment", r.get("art")))
+        r["state"] = "no model needed" if r.get("need") else model[1] if model else "missing"
+        if model and not r.get("need"):
+            r["model"] = model[0]
+    rows.sort(key=lambda r: (ORDER.index(r["group"]), r["name"], r["key"]))
+    (HERE / "checklist.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False) + "\n")
+
+    looks = len({(r["group"] in ("agents", "civilians", "aliens"), r["art"]) if "art" in r else r["key"] for r in rows if not r.get("need")})
+    count = Counter(r["state"] for r in rows)
+    text = ["# Model checklist", "",
+            "Generated by `checklist.py` from the extracted game data. Do not edit by hand.", "",
+            f"{len(rows)} entries: " + ", ".join(f"{count[s]} {s}" for s in ("finished", "pilot", "blockout", "missing", "no model needed")) + ".",
+            f"Entries that share the same original art count once, which leaves {looks} different looks.",
+            "`pilot` means built and compared with the original, waiting for style approval. `blockout` means shape and rig only.", ""]
+    text += ["| Group | Entries | Finished | Pilot | Blockout | Missing | No model needed |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    for g in ORDER:
+        c = Counter(r["state"] for r in rows if r["group"] == g)
+        text.append(f"| {g} | {sum(c.values())} | " + " | ".join(str(c[s]) for s in ("finished", "pilot", "blockout", "missing", "no model needed")) + " |")
+    text += ["", "## Shared modules", "",
+             "The original artists reused parts. One module serves every item in its row.", "",
+             "| Module | Items |", "| --- | --- |"]
+    for family, _ in MODULES:
+        text.append(f"| {family} | {', '.join(r['name'] for r in rows if r.get('build') == family)} |")
+    for g in ORDER:
+        text += ["", f"## {g[0].upper() + g[1:]}", "", "| Name | State | Model | Original art | Build |", "| --- | --- | --- | --- | --- |"]
+        text += [f"| {r['name']} | {r['state']} | {r.get('model', '')} | {r.get('art', '')} | {r.get('need') or r.get('build', '')} |" for r in rows if r["group"] == g]
+    (HERE / "CHECKLIST.md").write_text("\n".join(text).replace("|  |", "| |").replace("|  |", "| |") + "\n")
+    print(f"{len(rows)} entries, {looks} looks, {dict(count)}")
+
+
+if __name__ == "__main__":
+    main()
