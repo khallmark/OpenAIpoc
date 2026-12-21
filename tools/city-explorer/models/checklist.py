@@ -33,11 +33,11 @@ MODULES = [
     ("turret cannon: one cradle, three guns", [27, 28, 29]),
     ("control box: one box used once, twice or three times", [35, 36, 37]),
     ("transport crate: one shell, three interiors", [39, 40, 41]),
-    ("single devices", [38, 42, 43, 44, 45]),
+    ("single devices", [38, 42, 43, 44, 45, 46, 47]),
 ]
-# Not in the vehicle table as a flyable type, but it needs a model.
+# Weapons that are a limb, a mouth or an action of the creature.
 CREATURE_WEAPONS = re.compile(r"_S_|^BRAINSUCKER_WEAPON$|^MULTIWORM_BURST$")
-ORDER = ["agents", "weapons and equipment", "aliens", "X-COM craft", "alien ships", "other vehicles", "vehicle equipment", "civilians"]
+ORDER = ["agents", "weapons and equipment", "aliens", "X-COM craft", "alien ships", "other vehicles", "vehicle equipment", "other people"]
 XCOM_CRAFT = {"ANNIHILATOR", "BIOTRANS", "DIMENSION_PROBE", "EXPLORER", "RETALIATOR", "HAWK_AIR_WARRIOR", "HOVERBIKE", "PHOENIX_HOVERCAR",
               "VALKYRIE_INTERCEPTOR", "BLAZER_TURBO_BIKE", "GRIFFON_AFV", "STORMDOG", "WOLFHOUND_APC"}
 
@@ -60,8 +60,8 @@ def load(archive, table):
 
 
 def packs(value):
-    names = {re.sub(r"^BATTLEUNITIMAGEPACK_", "", t.text.strip()) for t in value.iter() if t.text and t.text.strip().startswith("BATTLEUNITIMAGEPACK_")}
-    return sorted(n for n in names if n != "shadow")
+    return sorted({t.text.strip().removeprefix("BATTLEUNITIMAGEPACK_") for t in value.iter()
+                   if t.tag != "shadow_pack" and t.text and t.text.strip().startswith("BATTLEUNITIMAGEPACK_")})
 
 
 def look(names):
@@ -80,11 +80,13 @@ def collect(archive):
     for key, value in agents.items():
         short, names = key.replace("AGENTTYPE_", ""), packs(value)
         alien = short in aliens or short == "ALIEN_GREY"
-        group = "aliens" if alien else "agents" if short.startswith("X-COM") else "civilians"
-        parts = len({n[-1] for n in names if n[:-1] + "a" in names}) >= 5
+        group = "aliens" if alien else "agents" if short.startswith("X-COM") else "other people"
+        parts = {n[-1] for n in names if n[:-1] + "a" in names} == set("abcde")
         add(group, key, value.findtext("name"), art=look(names), build="five parts on the shared skeleton" if parts else None)
+    # The data lists a live and a dead Overspawn but no unit for them, because
+    # it only walks through the city. This key is ours, not the game's.
     if "OVERSPAWN" in aliens and "AGENTTYPE_OVERSPAWN" not in agents:
-        add("aliens", "VEHICLETYPE_OVERSPAWN", "Overspawn", build="city creature")
+        add("aliens", "CITY_OVERSPAWN", "Overspawn", build="city creature")
 
     for key, value in load(archive, "agent_equipment").items():
         short, name = key.replace("AEQUIPMENTTYPE_", ""), value.findtext("name")
@@ -112,25 +114,28 @@ def collect(archive):
         picture = re.search(r"vehequip\.tab:(\d+)", value.findtext("equipscreen_sprite") or "")
         icon = int(picture[1]) if picture else None
         family = next((n for n, icons in MODULES if icon in icons), None)
-        add("vehicle equipment", key, value.findtext("name"), art=f"icon {icon}" if picture else None, build=family)
+        add("vehicle equipment", key, value.findtext("name"), art=f"icon {icon}" if picture else None, build=family,
+            need=None if picture else "a projectile, not a fitted item")
     return out
 
 
 def models():
-    found = {}
+    found, damaged = {}, set()
     for file in sorted((HERE / "glb").glob("*.glb")):
         data = file.read_bytes()
         info = json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])["scenes"][0]["extras"]["openapoc"]
-        if "variantOf" not in info:
+        if "variantOf" in info:
+            damaged.add(info["variantOf"])
+        else:
             for key in info["covers"]:
                 found[key] = (file.stem, info["status"])
-    return found
+    return found, damaged
 
 
 def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
-    rows, built = collect(zipfile.ZipFile(sys.argv[1])), models()
+    rows, (built, damaged) = collect(zipfile.ZipFile(sys.argv[1])), models()
     unknown = set(built) - {r["key"] for r in rows}
     if unknown:
         raise SystemExit(f"Models cover keys the game does not have: {sorted(unknown)}")
@@ -140,10 +145,12 @@ def main():
         r["state"] = "no model needed" if r.get("need") else model[1] if model else "missing"
         if model and not r.get("need"):
             r["model"] = model[0]
+            if model[0] in damaged:
+                r["damaged"] = True
     rows.sort(key=lambda r: (ORDER.index(r["group"]), r["name"], r["key"]))
     (HERE / "checklist.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False) + "\n")
 
-    looks = len({(r["group"] in ("agents", "civilians", "aliens"), r["art"]) if "art" in r else r["key"] for r in rows if not r.get("need")})
+    looks = len({(r["group"] in ("agents", "other people", "aliens"), r["art"]) if "art" in r else r["key"] for r in rows if not r.get("need")})
     count = Counter(r["state"] for r in rows)
     text = ["# Model checklist", "",
             "Generated by `checklist.py` from the extracted game data. Do not edit by hand.", "",

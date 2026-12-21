@@ -16,6 +16,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `checklist.py` | Rebuilds the checklist from extracted game data |
 | `index.html` | Preview page |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
+| `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
 
 ## Build and check
 
@@ -30,8 +31,8 @@ node --test validate.test.mjs
 python3 checklist.py ../../../data/mods/base/base_gamestate
 ```
 
-Without a name after `--`, every model is built. To preview, serve the parent
-folder and open `/models/`:
+Without a name after `--`, every model is built. To preview, run this from the
+repository root and open `http://localhost:8000/models/`:
 
 ```sh
 python3 -m http.server --directory tools/city-explorer
@@ -56,7 +57,9 @@ pull requests and Pages.
   model, so the loader must also reverse the triangle winding.
 - **City loader:** `craft.js` uses `(x, z, y)`, which is also a mirror; the
   city view multiplies height by `sqrt(3/2)`.
-- **Materials:** named `<model>.<slot>`, single sided. Every slot has base
+- **Materials:** named `<model>.<slot>`, or `<model>.<detail>.<slot>` when a
+  model needs two of one slot (`valkyrie-interceptor.wing.paint`). A damaged
+  variant keeps the names of its base. All are single sided. Every slot has base
   colour, normal, and one texture for occlusion (red), roughness (green) and
   metal (blue). `glow` only emits and has no texture. `glass` is the only
   blended slot. `clay` marks a blockout.
@@ -69,10 +72,25 @@ pull requests and Pages.
   `mount` on vehicle equipment. A child is placed so its `grip` or `mount`
   meets the parent's socket.
 - **Damage:** a second file named `<model>.damaged` with the same sockets.
-- **Names:** no `.`, `[`, `]`, `:` or `/` in node names; three.js removes them.
-- **Extras:** `status` is `blockout`, `pilot` or `finished`; `covers` lists the
-  game entries a model serves; `inferred` lists surfaces the original art
-  never shows.
+- **Names:** no spaces, `.`, `[`, `]`, `:` or `/` in node names; three.js
+  changes them.
+- **Closed parts:** faces point outwards. The validator checks every closed
+  part, but it cannot judge an open sheet, so close any part that can be seen
+  from both sides.
+
+The scene's `extras.openapoc` describes the file:
+
+| Key | Meaning |
+| --- | --- |
+| `format`, `id`, `kind`, `space` | Format version, file name, type from `spec.json`, `ground` or `city` |
+| `status` | `blockout`, `pilot` or `finished` |
+| `covers` | Game entries this model serves |
+| `rig` | `humanoid` for people (required), `own` for creatures |
+| `slots` | Craft mounts and the kind of equipment each takes |
+| `fits`, `cells` | Vehicle equipment: `weapon`, `engine` or `general`, and its size on the equipment screen |
+| `variantOf` | The base of a `.damaged` file |
+| `inferred` | Surfaces the original art never shows |
+| `sources`, `digest`, `blender` | What the file was built from; a changed source makes it stale |
 
 ## Reuse before modelling
 

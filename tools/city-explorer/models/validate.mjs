@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const SPEC = JSON.parse(readFileSync(join(HERE, "spec.json")));
 const STATUS = ["blockout", "pilot", "finished"];
+const FITS = ["weapon", "engine", "general"];
 const TYPES = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
 const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
 
@@ -115,6 +116,10 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(STATUS.includes(info.status), `unknown status ${info.status}`);
     bad(SPEC.spaces[info.space], `unknown space ${info.space}`);
     if (!bad(budget, `unknown kind ${info.kind}`)) return;
+    bad(info.kind !== "agent" || info.rig, "an agent must name its rig");
+    bad(id.endsWith(".damaged") === Boolean(info.variantOf) && (!info.variantOf || id === `${info.variantOf}.damaged`), "a damaged variant is named <base>.damaged and sets variantOf");
+    bad(info.kind !== "pod" || FITS.includes(info.fits), `unknown mount kind ${info.fits}`);
+    for (const f of Object.values(info.slots ?? {})) bad(FITS.includes(f), `unknown mount kind ${f}`);
     bad(info.covers?.length, "covers no game data entry");
     if (stale) bad(info.digest === digest(info.sources), "stale: rebuild from the current source");
     bad(json.buffers.length === 1 && !json.buffers[0].uri, "must have exactly one embedded buffer");
@@ -131,6 +136,7 @@ export function check(buffer, id, { stale = true } = {}) {
     materials.forEach((m, i) => {
       const slot = slots[i], p = m.pbrMetallicRoughness ?? {}, say = `material ${m.name}: `;
       bad(SPEC.slots[slot], `${say}unknown slot ${slot}`);
+      bad(m.name.startsWith(`${info.variantOf ?? id}.`), `${say}must be named <model>.<slot>`);
       bad(slot !== "clay" || info.status === "blockout", `${say}clay is for blockouts only`);
       bad(!m.doubleSided, `${say}must be single sided`);
       bad((m.alphaMode ?? "OPAQUE") === (slot === "glass" ? "BLEND" : "OPAQUE"), `${say}only glass blends`);
@@ -142,9 +148,11 @@ export function check(buffer, id, { stale = true } = {}) {
     // Geometry.
     const { world, names, parent } = scene(json);
     bad(names.size === json.nodes.length, "node names must be unique");
-    for (const n of json.nodes) bad(n.name && !/[.[\]:/]/.test(n.name), `node name ${n.name} would be changed by three.js`);
+    for (const n of json.nodes) bad(n.name && !/[\s.[\]:/]/.test(n.name), `node name ${n.name} would be changed by three.js`);
     let drawn = 0, volume = 0, against = 0, faces = 0, low = Infinity;
     const edges = new Map(); // welded by position, so split corners still meet
+    const parts = new Map(), root = (k) => { while (parts.get(k) !== k) k = parts.get(k); return k; };
+    const solid = []; // [any corner, signed volume]
     const meshes = new Map();
     json.nodes.forEach((node, index) => {
       if (node.mesh === undefined) return;
@@ -154,6 +162,7 @@ export function check(buffer, id, { stale = true } = {}) {
       bad(Math.abs(det - 1) < 1e-3, `node ${node.name} is scaled or mirrored`);
       for (const p of json.meshes[node.mesh].primitives) {
         const say = `mesh ${json.meshes[node.mesh].name}: `;
+        bad(materials[p.material], `${say}no material`);
         bad((p.mode ?? 4) === 4 && p.indices !== undefined, `${say}must be indexed triangles`);
         const at = read(file, p.attributes.POSITION), index_ = read(file, p.indices).data;
         drawn += index_.length / 3;
@@ -179,14 +188,17 @@ export function check(buffer, id, { stale = true } = {}) {
           const [a, b, c] = [0, 1, 2].map((k) => point[index_[i + k]]);
           if (!a || !b || !c) continue;
           if (first) for (let k = 0; k < 3; k++) {
-            const u = key[index_[i + k]], v = key[index_[i + ((k + 1) % 3)]];
+            const [u, v] = [k, (k + 1) % 3].map((q) => `${index}|${key[index_[i + q]]}`);
+            for (const q of [u, v]) if (!parts.has(q)) parts.set(q, q);
+            if (root(u) !== root(v)) parts.set(root(u), root(v));
             if (u === v) continue;
-            const e = u < v ? `${index}|${u}|${v}` : `${index}|${v}|${u}`, n = edges.get(e) ?? [0, 0];
+            const e = u < v ? `${u}#${v}` : `${v}#${u}`, n = edges.get(e) ?? [0, 0];
             n[u < v ? 0 : 1]++;
             edges.set(e, n);
           }
           const face = cross(minus(b, a), minus(c, a));
           volume += dot(a, face) / 6;
+          if (first) solid.push([`${index}|${key[index_[i]]}`, dot(a, face) / 6]);
           if (!normal || Math.hypot(...face) < 1e-9) continue;
           faces++;
           const mean = [0, 1, 2].map((k) => normal[index_[i] * 3 + k] + normal[index_[i + 1] * 3 + k] + normal[index_[i + 2] * 3 + k]);
@@ -198,7 +210,13 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(drawn > 0, "no geometry");
     bad(drawn <= budget.triangles, `${drawn} triangles, limit ${budget.triangles}`);
     const torn = [...edges].filter(([, [f, b]]) => f + b === 2 && f !== b);
-    bad(torn.length === 0, `${torn.length} edges join faces that point opposite ways, near ${torn[0]?.[0].split("|")[1].split(",").map((v) => (v / 1e4).toFixed(2)).join(" ")}`);
+    bad(torn.length === 0, `${torn.length} edges join faces that point opposite ways, near ${torn[0]?.[0].split("#")[0].split("|")[1].split(",").map((v) => (v / 1e4).toFixed(2)).join(" ")}`);
+    // Every closed part must enclose space. An open sheet has no inside, so it
+    // can only be judged by eye: close a part whenever it can be seen from both sides.
+    const open = new Set([...edges].filter(([, [f, b]]) => f !== b).map(([e]) => root(e.split("#")[0]))), sums = new Map();
+    for (const [k, v] of solid) sums.set(root(k), (sums.get(root(k)) ?? 0) + v);
+    const inverted = [...sums].filter(([k, v]) => !open.has(k) && v < -1e-6);
+    bad(inverted.length === 0, `${inverted.length} closed parts are inside out, near ${inverted[0]?.[0].split("|")[1].split(",").map((v) => (v / 1e4).toFixed(2)).join(" ")}`);
     bad(volume > 0, "inside out: faces point inwards");
     bad(against / Math.max(1, faces) < 0.005, `${against} of ${faces} faces disagree with their normals`);
 
@@ -209,7 +227,7 @@ export function check(buffer, id, { stale = true } = {}) {
       if (!bad(names.has(s), `no socket ${s}`)) continue;
       const m = world[names.get(s)];
       bad(json.nodes[names.get(s)].mesh === undefined, `socket ${s} has a mesh`);
-      for (const c of [0, 4, 8]) bad(Math.abs(Math.hypot(...m.slice(c, c + 3)) - 1) < 1e-3, `socket ${s} is scaled`);
+      bad([0, 4, 8].every((c) => Math.abs(Math.hypot(...m.slice(c, c + 3)) - 1) < 1e-3) && dot(m.slice(0, 3), cross(m.slice(4, 7), m.slice(8, 11))) > 0, `socket ${s} is scaled or mirrored`);
     }
     for (const n of Object.keys(info.slots ?? {})) bad(/^slot_\d\d$/.test(n), `slot ${n} must be named slot_00`);
     if (info.kind === "weapon" && at("grip") && at("muzzle")) bad(at("muzzle")[2] - at("grip")[2] > 1, "muzzle must lie ahead of the grip, along +Z");
@@ -264,12 +282,13 @@ export function all(folder = join(HERE, "glb"), wanted = []) {
   }
   errors.push(...together(models));
   for (const w of wanted) if (!models.has(w)) errors.push(`${w}: no such model`);
-  return { models, errors: wanted.length ? errors.filter((e) => wanted.some((w) => e.startsWith(w + ":"))) : errors };
+  return { models, errors };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { models, errors } = all(undefined, process.argv.slice(2));
-  for (const [id, m] of models) if (m) console.log(`${id.padEnd(30)} ${m.kind.padEnd(7)} ${m.status.padEnd(9)} ${String(m.triangles ?? "?").padStart(6)} triangles`);
+  const shown = process.argv.slice(2);
+  for (const [id, m] of models) if (m && (!shown.length || shown.includes(id))) console.log(`${id.padEnd(30)} ${m.kind.padEnd(7)} ${m.status.padEnd(9)} ${String(m.triangles ?? "?").padStart(6)} triangles`);
   if (!models.size) errors.push("no models found");
   for (const e of errors) console.error(e);
   console.log(errors.length ? `${errors.length} problems` : `${models.size} models valid`);
