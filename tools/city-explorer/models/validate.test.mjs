@@ -48,7 +48,8 @@ const cases = [
   ["an unknown space", "lancer-7000", (j) => { info(j).space = "sea"; }, /unknown space/],
   ["an unknown kind", "lancer-7000", (j) => { info(j).kind = "boat"; }, /unknown kind/],
   ["missing extras", "lancer-7000", (j) => { delete j.scenes[0].extras; }, /no scene extras/],
-  ["an agent without a rig", "megapol", (j) => { delete info(j).rig; }, /must name its rig/],
+  ["an agent without a rig", "megapol", (j) => { delete info(j).rig; }, /must use a shared rig/],
+  ["an agent with its own rig", "megapol", (j) => { info(j).rig = "own"; }, /must use a shared rig/],
   ["an unknown rig", "megapol", (j) => { info(j).rig = "dog"; }, /unknown rig dog/],
   ["an extra bone", "megapol", (j) => { node(j, "neck").name = "collar"; }, /unexpected bone collar/],
   ["two skeletons", "megapol", (j) => { j.skins.push(j.skins[0]); }, /share one skeleton/],
@@ -123,6 +124,24 @@ test("rejects parts turned inside out with matching normals", () => {
   const errors = inside("light-weapons-control", (parts) => { if (done) return new Set(); done = true; return new Set(parts.slice(0, 1)); });
   assert.match(errors, /^1 closed parts are inside out/);
 });
+// Two boxes in one mesh; the second, small one is inside out.
+const boxes = (at, size = 1) => {
+  const position = [], index = [];
+  for (const [o, s, turn] of [[[0, 0, 0], 4, false], [at, size, true]]) {
+    const n = position.length / 3;
+    for (let i = 0; i < 8; i++) position.push(o[0] + s * (i & 1), o[1] + s * ((i >> 1) & 1), o[2] + s * (i >> 2));
+    for (const [a, b, c, d] of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) for (const t of [[a, b, c], [a, c, d]]) index.push(...(turn ? t.reverse() : t).map((i) => i + n));
+  }
+  const bin = Buffer.concat([Buffer.from(Float32Array.from(position).buffer), Buffer.from(Uint32Array.from(index).buffer)]), split = position.length * 4;
+  const json = { asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0], extras: { openapoc: { kind: "pod" } } }], nodes: [{ name: "x", mesh: 0 }], materials: [{ name: "x.glow", emissiveFactor: [1, 1, 1] }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }], buffers: [{ byteLength: bin.length }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: split }, { buffer: 0, byteOffset: split, byteLength: index.length * 4 }],
+    accessors: [{ bufferView: 0, componentType: 5126, type: "VEC3", count: position.length / 3 }, { bufferView: 1, componentType: 5125, type: "SCALAR", count: index.length }] };
+  return check(pack({ json, bin }), "x", { stale: false }).errors.join("\n");
+};
+for (const [title, at, size] of [["apart", [9, 9, 9]], ["sharing a corner", [4, 4, 4]], ["sharing part of an edge", [4, 4, 0]], ["of equal size sharing a whole edge", [4, 4, 0], 4]])
+  test(`finds an inside-out box ${title}`, () => assert.match(boxes(at, size), /^1 closed parts are inside out/m));
+
 test("rejects a whole model turned inside out", () => assert.match(inside("light-weapons-control", (parts) => new Set(parts)), /inside out: faces point inwards/));
 test("rejects a model whose source changed", () => {
   const f = parse(file("lancer-7000"));
