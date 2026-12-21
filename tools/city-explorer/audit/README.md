@@ -51,6 +51,9 @@ lists to `review/NAME/todo.txt`. Reviewers record faults in
 `review/NAME/findings.jsonl`, and `node audit/rank.mjs` merges them into
 `ranked.json`, one entry per tile model, by severity and number of placements.
 
+`node audit/evidence.mjs` then renders each serious fault on a real map beside its
+sprites, from the front, from behind and unpainted, for a second opinion.
+
 ## Look closer
 
 ```sh
