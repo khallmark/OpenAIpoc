@@ -9,12 +9,12 @@
 3. **Clear infested buildings early.** By the code, a squad that lands and leaves alive clears the building as well as a win does. This has never been run; it is the first probe.
 4. **Buy guns, not extra buildings, first.** The market sells about four Auto Cannons a week. Lawpistols, M4000s and laser rifles do almost nothing to armoured targets today.
 5. **Day 1:** one committed list, 72,440 left in the bank. No second base, no extra labs, no technicians.
-6. **Raid the Cult of Sirius from Day 15,** twice a week, with a cargo craft, and sell the loot. Without raids victory moves 39 days later.
+6. **Raid the Cult of Sirius from Day 15,** twice a week, with a cargo craft, and sell the loot. Without raids victory moves 40 days later.
 7. **Buy base 2 when it is needed and garrisoned** (Day 23 in the model). It holds the three advanced facilities.
 8. **Build and sell Bio-Transport hulls** once the first one has crossed: about 3.8 a week at 22,000 margin each, more than the Government pays.
-9. **Recover a manned UFO, then a Transporter.** Those two wins open the whole research path. One Quantum lab is enough for it.
+9. **Recover a manned UFO, then a Transporter.** Those two wins open the whole research path. The starting Quantum lab does all of it but one topic, which needs the advanced lab.
 10. **Never leave a base without armed soldiers standing in it,** and never walk out of a base defence.
-11. **Win alien-building raids by breaking the objective, then leave.** Killing everyone does not end the raid. The Auto Cannon and Plasma Gun cannot break the tiles; bring Heavy Launcher missiles or Marsec High Explosive.
+11. **Win alien-building raids by breaking the objective, then leave.** Killing everyone does not end the raid. On eight of the ten maps the Auto Cannon and Plasma Gun cannot break the tiles; bring Heavy Launcher missiles or Marsec High Explosive.
 12. **Ten buildings in fixed order,** each won raid unlocking the next. The tenth is victory.
 
 ## When
@@ -23,11 +23,11 @@ From [08](08-integrated-schedule.md), which books cash, beds, soldiers, guns, cl
 
 | Case | Base 2 | First hull | Raid 1 | Victory |
 | --- | --- | --- | --- | --- |
-| Original funding (100,000, then 80,000 a week) | Day 23 | 38 | 47 | **89** (68 to 134) |
-| Today's engine (180,000, then 10,000 a week), with cuts | 26 | 49 | 65 | **105** |
-| Original funding, lost at the third Monday, with cuts | 30 | 50 | 61 | **103** |
+| Original funding (100,000, then 80,000 a week) | Day 23 | 38 | 47 | **89** (68 to 129) |
+| Today's engine (180,000, then 10,000 a week), with cuts | 26 | 44 | 54 | **96** |
+| Original funding, lost at the third Monday, with cuts | 30 | 49 | 61 | **103** |
 
-In the last two cases the Cult raids carry the payroll. If a raid brings in 15,000 instead of the assumed 30,000, neither case finishes; stopping the raids early costs 78 days or more, or the campaign. The inputs that matter most are guesses: loot per raid, casualties, clips per battle, and when the first UFO is recovered.
+In the last two cases the Cult raids carry the payroll. If a raid brings in 15,000 instead of the assumed 30,000, neither case finishes; stopping the raids early costs 29 to 91 days. Trust the order of events more than any single date: small policy changes move victory by about ten days. The inputs that matter most are guesses: loot per raid, casualties, clips per battle, and when the first UFO is recovered.
 
 ## What is still wrong in the engine
 
@@ -68,7 +68,7 @@ Survival in those runs did not improve on October. The takeover rule has since c
 
 | Question | Recommendation |
 | --- | --- |
-| May the benchmark run several games at once? | Yes, if the machine is free. One experiment is 2 to 3 days one at a time, or 3 to 5 hours with 16 at once |
+| May the benchmark run several games at once? | Yes, if the machine is free. One experiment is 1.5 to 3 days one at a time, or 3 to 5 hours with 16 at once |
 | The five reward changes in 06 section 4.2 | Accept all five. Today the reward mostly fines the harness for sweeping its own building |
 | Turn off the two non-original options (crashing at gates, nearby loot pickup) for benchmarks? | Yes, in one harness commit after the first baseline |
 | Allow the starting-base planner? | Only as a labelled comparison. It is not an original rule and changes the seeds |

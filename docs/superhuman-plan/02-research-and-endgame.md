@@ -92,7 +92,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 | 4 | Advanced Biochemistry Lab | rank 3 done | 16,000. Then RS-4. |
 | 5 | Toxin line and species fillers, section 3.4 | specimens in stores | |
 
-**Workshops.** (1) Two Bio-Transport Modules as soon as the module research is done (10 hours each with 5 engineers). (2) The gate hull the hour the Advanced Workshop is staffed and the Bio-Transport topic is done (43.75 hours with 10 engineers). (3) Raid kit the next raid needs (section 6.4). (4) Hulls for sale: 01 owns selling, 08 books the line at 3.8 hulls a week. Kit for the next raid goes ahead of a hull for sale; a Devastator is 12,000 man-hours, a third of a hull.
+**Workshops.** (1) Two Bio-Transport Modules as soon as the module research is done (10 hours each with 5 engineers). (2) The gate hull the hour the Advanced Workshop is staffed and the Bio-Transport topic is done (43.75 hours with 10 engineers, 87.5 with the 5 that 08 can house then). (3) Raid kit the next raid needs (section 6.4). (4) Hulls for sale: 01 owns selling, 08 books the line at 3.8 hulls a week. Kit for the next raid goes ahead of a hull for sale; a Devastator is 12,000 man-hours, a third of a hull.
 
 ### 3.3 Facilities and staff
 
@@ -359,8 +359,8 @@ What 08's one-at-a-time table says about research choices (variant a):
 | Two extra Quantum labs ordered Day 3 | 6 days later |
 | No Advanced Biochemistry Lab | 15 days later |
 | Preparation per building 0 h / 105 h instead of 48 h | 14 days sooner / 20 days later |
-| No Cult raids | 39 days later |
-| E1, E3 and first body on Days 15, 22, 15 with the other late inputs | victory Day 134 instead of Day 89 |
+| No Cult raids | 40 days later |
+| E1, E3 and first body on Days 15, 22, 15 with the other late inputs | victory Day 129 instead of Day 89 |
 
 The preparation row is the one this file can move: 48 hours per building is a guess, and RS-26 with the kit log of 6.4 is how it gets measured. 08 books the cost of objective breakers (RS-31). It does not schedule any filler line of 3.4 or any workshop time for raid kit; each takes hours from the hull line.
 

@@ -9,7 +9,7 @@ One schedule that books cash, beds, hires, kit, ammunition, garrisons, craft, re
 | Day | What happens | What allowed it |
 | --- | --- | --- |
 | 1 | The Day-1 list (section 3). No second base, no extra labs | Committed list; floor 20,000 |
-| 1-14 | Roster grows from 12 to 27. Lethal primaries: 5, 14 from Day 7, 26 from Day 14 | Applicant pool, armour stock, weapon stock |
+| 1-14 | Roster grows from 12 to 27. Lethal primaries: 5, 14 from Day 7, 26 from Day 14 | Squad A held at 6 until Day 7; then applicants, armour stock, weapon stock |
 | 5 on | Squad A flies two alert sweeps a week (Wednesday, Saturday) | Valkyrie, 12 seats |
 | 10, 12 | E1 (first manned UFO recovery won) and E3 (Transporter recovery won) | Input dates. Squad A: 10 soldiers with all the lethal kit |
 | 14 | Monday restock: 26 lethal kits. Lethal kit in every garrison becomes a hard rule | Market |
@@ -17,9 +17,10 @@ One schedule that books cash, beds, hires, kit, ammunition, garrisons, craft, re
 | 23 | Base 2 bought with a garrison of 10; Advanced Workshop ordered | Workshop topic done Day 22; 32 lethal kits since Day 21; spending rule passes Day 23 |
 | 26 | Advanced Quantum Lab ordered | Topic done Day 24; spending rule |
 | 32, 34 | Advanced Workshop and Advanced Quantum Lab built; staff hired in the last three build days | 9 and 8 midnights |
-| 38 | First Bio-Transport hull | Bio-Transport topic Day 35; 10 engineers |
+| 38 | First Bio-Transport hull | Bio-Transport topic Day 35; 5 engineers (no beds for more until Day 43) |
 | 40 | Crossing unlock at 00:00; The Alien Dimension researched 10:00; Advanced Biochemistry Lab ordered | A craft in the alien city at a day rollover; cash |
-| 42 | First hull sold; the hull line runs from here | Advanced Workshop idle after hull 1 |
+| 42 | First hull sold; the hull line runs from here | Second hull. With 5 engineers a hull takes 87.5 h, with 10 half that |
+| 43 | Base 2's last two quarters finish; Advanced Workshop and Advanced Quantum Lab reach 10 staff | Ordered with the Advanced Biochemistry Lab |
 | 47 | Raid 1 (Sleeping Chamber) | Topic + 48 h preparation; squads A + B (16) |
 | 70 | Raid 6 (Control Chamber) | Same cycle, about 4.7 days a building |
 | 89 | Raid 10 (Dimension Gate Generator): victory | |
@@ -94,6 +95,7 @@ Soldiers that must be present to field the garrison target after staff dilution.
 | Objective breakers | Per alien-building raid, 02 RS-31: Heavy Launcher HE missiles (240 to 1,400) or, for raids 3 and 6, 21 Marsec High Explosive (16,800); three launchers bought for raid 1 (2,400). The charge and missile rows' stock is not tracked | - |
 | Battles | Every modelled battle is won; a dead soldier's weapon comes home, the armour does not | - |
 | People | A recruit counts in a garrison or squad on the day of hire. Wounded soldiers are not tracked: at 0.8 health an hour a soldier is back in one to three days, and a squad flies every second or third day | - |
+| Timing and hiring details | Squad A is 6 until Day 7, which holds the roster at 14 on Days 2 to 6; a lab restarts 3 h after a topic ends; an alien-building raid takes 10 h; the two spares are hired on the critical-path reserve from Day 14 | - |
 | Other | The Cult graph stays at 49% or less; the Wolfhound reaches a temple by road; the start base has no free 2x2; launchers count as lethal kit for garrisons only, because explosives destroy loot (alien-building raids carry them as objective breakers, 02 RS-31) | [MEASURE] each |
 
 ## 3. Rules the schedule obeys
@@ -114,23 +116,23 @@ Soldiers that must be present to field the garrison target after staff dilution.
 
    Kept, not sold: the Wolfhound (the Cult-raid carrier), the Valkyrie, both Phoenixes. Demolished: the Psi-Gym (900 a week, no refund).
 2. **Spending rule.** Keep 20,000 at all times. From the first Monday a purchase must also leave one Monday of pay and upkeep, counting no income, because a funding cut is announced only on the Monday it happens. Squad B, spares and other buys off the critical path leave 1.5 Mondays plus 10,000. Hull materials are exempt from the floor: 12,000 returns 34,000 in two days. Lethal kit for a soldier already in a garrison or squad is bought down to the floor.
-3. **Air budget last.** It is paid after the floor, the next payroll and any critical-path order that is due. What cannot be paid is owed and shown in the tables. It is the first thing a short week gives up.
+3. **Air budget last.** It is paid after the floor, the next payroll and any critical-path order that is due. What cannot be paid is owed and shown in the tables. It is the first thing a short week gives up. On a Monday the next payroll is already held back too: letting the air budget use that money delays variant b from Day 96 to Day 105.
 4. **Hires.** A hire needs an applicant, a finished bed at that base, cash, and for a soldier a complete armour set in the market. A recruit gets armour, 2 AP grenades, a medi-kit and a Lawpistol; a lethal primary follows when the market has one.
 5. **Garrison.** 8 fielded to Day 14 and 10 from Day 15, after dilution, at every owned base, counted with every squad away. From Day 14 every soldier who counts toward a garrison or squad carries a lethal primary.
-6. **Sorties.** One sortie a day for the whole force. Squad A (10) flies the Valkyrie: recoveries and sweeps. Cult raids use the Wolfhound and 8 raiders with guns: squad B when it has 8, otherwise squad A. Alien-building raids use both squads on the Bio-Transport. A sweep that finds the day booked flies the next free day.
-7. **Ammunition.** Every gun is bought with three clips. Each battle spends one clip per soldier with a gun: AP clips and plasma pods first, HE and IN clips when those run out. A battle with no clips left is a broken constraint.
+6. **Sorties.** One sortie a day for the whole force: the model's stand-in for travel and repair. Emergency sweeps under 03's ladder may fly more often; the model does not book them. Squad A (10) flies the Valkyrie: recoveries and sweeps. Cult raids use the Wolfhound and 8 raiders with guns: squad B when it has 8, otherwise squad A. Alien-building raids use both squads on the Bio-Transport. A sweep that finds the day booked flies the next free day.
+7. **Ammunition.** Every gun is bought with three clips. Each battle spends one clip per soldier with a gun: AP clips and plasma pods first, HE and IN clips when those run out. The model keeps AP clips and pods in one pool and lets HE and IN clips feed any gun; in the game pods fit only the Plasma Gun and the others only the Auto Cannon, and HE destroys loot. So ammunition is tighter than shown. A battle with no clips left is a broken constraint.
 8. **Seats.** A lab or workshop seat produces only when its facility is finished and its technician is hired and housed at that base. Staff for a 2x2 facility are hired in its last three build days. Moved staff lose a day.
 9. **Research** follows the original unlock rules: a manned recovery for the three systems, a Transporter for UFO type 3, the rollover crossing, one alien-building topic per won raid. **Engine today:** a Probe or Scout wreck also unlocks the systems (RR-12, RR-13); the schedule does not use it.
 
 ## 4. Decisions
 
-- **Cult raids begin Day 15, twice a week.** Before Day 14 the market has sold 14 lethal primaries: enough for the recovery squad or the garrison, not both, and squad A must be home for E1 and E3. Day 14's restock gives 26. File 01 owns the tactical-score cap that this pace must fit. Three a week is the cash measure used in sections 6-7. Raids are a pillar: without them victory moves from Day 89 to Day 128.
+- **Cult raids begin Day 15, twice a week.** Before Day 14 the market has sold 14 lethal primaries: enough for the recovery squad or the garrison, not both, and squad A must be home for E1 and E3. Day 14's restock gives 26. File 01 owns the tactical-score cap that this pace must fit. Three a week is the cash measure used in sections 6-7. Raids are a pillar: without them victory moves from Day 89 to Day 129.
 - **Base 2 is bought on Day 23, not Day 1.** It is needed for 2x2 floor space. It is bought the first day that a 2x2 topic is within 48 h, ten soldiers with lethal kit exist beyond base 1's garrison and squad A, and the spending rule passes. The kit is there on Day 21; the cash on Day 23.
 - **Base 2 is exposed for its first three midnights.** Living Quarters take three midnights and Security Stations two. The garrison is flown in on the purchase day and stands there as visitors until the quarters finish. Both rule sets draft defenders by presence [EXE BD04]. They must be standing in the building: on develop a base whose only people sit in a docked craft counts as empty and is destroyed without a fight. Whether the harness can hold visitors in a base is [MEASURE].
-- **The two extra Quantum labs are not ordered.** With them the Physics path finishes no sooner (their staff wait for cash), base 2 slips to Day 26 and victory to Day 95. The arm also needs seven free 1x1 cells, which Warehouse Two and Warehouse Eleven do not have. Order the pair only as a declared comparison arm.
-- **All three 2x2 facilities go to base 2.** Workshop first, because nine midnights is the longest wait on the path. Base 2 holds a lift, three 2x2, two Security Stations, five Living Quarters and a Stores: 21 cells. Declared alternative, not the default: the starting-base planner (off by default, changes seeds, no harness support) on Warehouse One, Lovecraft or Thomas More holds the whole list in one base and removes base 2 and its garrison.
+- **The two extra Quantum labs are not ordered.** With them the Physics path finishes no sooner (their staff wait for cash), 52,400 of air budget goes unpaid, and victory slips to Day 95. The arm also needs seven free 1x1 cells, which Warehouse Two and Warehouse Eleven do not have. Order the pair only as a declared comparison arm.
+- **All three 2x2 facilities go to base 2.** Workshop first, because nine midnights is the longest wait on the path. Base 2 holds a lift, three 2x2, two Security Stations, five Living Quarters and a Stores: 21 cells. Three quarters are bought with the base and the last two with the Advanced Biochemistry Lab. Until those finish on Day 43 the 30 beds hold 17 soldiers, 8 physicists and 5 engineers. Ordering the last two with the workshop instead wins on Day 85 in variant a, but costs 9 and 12 days in b and c, where cash is short: do it when the spending rule passes easily. Declared alternative, not the default: the starting-base planner (off by default, changes seeds, no harness support) on Warehouse One, Lovecraft or Thomas More holds the whole list in one base and removes base 2 and its garrison.
 - **The Advanced Biochemistry Lab is ordered third (Day 40).** It is not a gate. Its topic is done on Day 10; the order waits for base 2 and the other two orders (Day 26), then 14 more days for the spending rule. The chain is 390,000 man-hours: without the lab victory is Day 104.
-- **Technicians: 40.** Base 1 keeps 5 physicists and 5 biochemists. Its 5 engineers move to the Advanced Workshop and 5 more are hired. 10 physicists and 10 biochemists are hired for base 2. Base 2 then holds 30 technicians and needs 17 soldiers to field 10.
+- **Technicians: 40.** Base 1 keeps 5 physicists and 5 biochemists. 5 engineers are hired at base 2 for the Advanced Workshop; base 1's 5 follow when beds allow (Day 43). 10 physicists and 10 biochemists are hired for base 2. Base 2 then holds 30 technicians and needs 17 soldiers to field 10.
 - **Squad B (8) fills as kit and cash allow.** It is complete on Day 47; raid 1 waits two days for it.
 - **Hull line.** After the gate craft, the Advanced Workshop builds hulls for sale: 3.8 a week at 22,000 margin each, more than the funding. A craft sale writes no market stock in the original either, so its price does not fall [EXE F-M6; `evidence/resolved-facts.md` 10.3]. If it did, at the 17,000 floor the line is worth two days in variant a.
 - **Buy out the AP clip and plasma pod rows every Monday.** At one clip a soldier a battle the plan spends 502 of them and the market has offered no more by Day 61; HE and IN clips (81 used) carry the rest. At two clips a battle every clip row is empty on Day 68. Clip use per battle is the first thing to measure in a raid.
@@ -142,8 +144,8 @@ Each row is a Monday: money moved since the previous row, and the state after th
 | Day | Cash | Funding | Cult loot (raids) | Hulls sold | Pay + upkeep | Air paid (owed) | Capex + kit | Soldiers (lethal kits) | B1/B2/A/B/spare | Technicians P/B/E | Seats P/B/E | Bases | Milestones |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 7 | 82,990 | 80,000 | 0 (0) | 0 | 25,200 | 35,300 (0) | 63,340 | 18 (14) | 8/0/10/0/0 | 5/5/5 | 5/5/5 | 1 | Day-1 list |
-| 14 | 57,420 | 80,000 | 0 (0) | 0 | 30,900 | 16,000 (0) | 58,670 | 27 (26) | 8/0/10/0/9 | 5/5/5 | 5/5/5 | 1 | first body; E1; E3 |
-| 21 | 91,490 | 80,000 | 60,000 (2) | 0 | 36,300 | 27,400 (0) | 42,230 | 32 (32) | 10/0/10/8/4 | 5/5/5 | 5/5/5 | 1 | Cult raid 1; 3 systems |
+| 14 | 62,000 | 80,000 | 0 (0) | 0 | 30,900 | 11,420 (4,580) | 58,670 | 27 (26) | 8/0/10/0/9 | 5/5/5 | 5/5/5 | 1 | first body; E1; E3 |
+| 21 | 91,490 | 80,000 | 60,000 (2) | 0 | 36,300 | 31,980 (0) | 42,230 | 32 (32) | 10/0/10/8/4 | 5/5/5 | 5/5/5 | 1 | Cult raid 1; 3 systems |
 | 28 | 68,220 | 80,000 | 60,000 (2) | 0 | 38,500 | 27,400 (0) | 97,370 | 34 (34) | 10/12/10/2/0 | 5/5/5 | 5/5/5 | 2 | AW topic; base 2; AW ordered; AQPL topic; AQPL ordered |
 | 35 | 80,380 | 80,000 | 60,000 (2) | 0 | 52,900 | 27,400 (0) | 47,540 | 39 (39) | 10/17/10/2/0 | 13/5/10 | 15/5/15 | 2 | AW built; AQPL built |
 | 42 | 86,170 | 80,000 | 60,000 (2) | 0 | 52,900 | 15,000 (0) | 66,310 | 39 (39) | 10/17/10/2/0 | 13/5/10 | 15/5/15 | 2 | Bio-Transport topic; hull 1; ABL ordered; crossing; Alien Dimension topic |
@@ -155,57 +157,56 @@ Each row is a Monday: money moved since the previous row, and the state after th
 | 84 | 657,580 | 80,000 | 60,000 (2) | 102,000 | 66,900 | 15,000 (0) | 65,330 | 44 (45) | 10/17/10/7/0 | 15/15/10 | 15/15/15 | 2 | raid 8; raid 9 |
 | 89 | 762,250 | 0 | 60,000 (2) | 102,000 | 0 | 0 (0) | 57,330 | 44 (45) | 10/17/10/7/0 | 15/15/10 | 15/15/15 | 2 | raid 10; VICTORY |
 
-**Nothing breaks; five things bind.** (1) Weapon stock: on Day 15 the plan wants 30 lethal kits (two garrisons of 10 and squad A) and owns 26, so base 2's garrison is armed on Day 21. (2) Cash in weeks 4-6: base 2 waits two days, the Advanced Quantum Lab order two days, the Advanced Biochemistry Lab order 14 days, and technician hires a few days each. (3) Beds and dilution at base 2: staff for the Advanced Workshop and the Advanced Quantum Lab wait a day or two for quarters and for the garrison to grow from 10 to 17. (4) Squad B is not full until Day 47, so raid 1 slips two days. (5) AP clips and plasma pods from Day 61. From week 7 pay and upkeep are 66,900 and the air budget 15,000 against 80,000 of funding: without raids and hulls the plan stands still (section 9).
+**Nothing breaks; five things bind.** 4,580 of air budget is paid a week late. (1) Weapon stock: on Day 15 the plan wants 30 lethal kits (two garrisons of 10 and squad A) and owns 26, so base 2's garrison is armed on Day 21. (2) Cash in weeks 4-6: base 2 waits two days, the Advanced Quantum Lab order two days, the Advanced Biochemistry Lab order 14 days, and technician hires a few days each. (3) Beds and dilution at base 2: from Day 33 to Day 43 the workshop runs with 5 engineers of 10 and the Advanced Quantum Lab with 8 physicists of 10 (section 4). (4) Squad B is not full until Day 47, so raid 1 slips two days. (5) AP clips and plasma pods from Day 61. From week 7 pay and upkeep are 66,900 and the air budget 15,000 against 80,000 of funding: without raids and hulls the plan stands still (section 9).
 
 ## 6. Variant b: today's engine (180,000 opening, 10,000 a week)
 
-**As designed it is not feasible.** The air budget goes unpaid from Day 14 and the debt reaches 173,560. Base 2 slips to Day 40, hull 1 to Day 92 and raid 1 to Day 131; cash breaks the floor on Day 91 and there is no victory by Day 150. Cuts that make it feasible: no Hoverbikes on Day 1 (the three starting air craft only), half the air budget, three Cult raids a week from Day 15.
+**As designed it is not feasible.** The air budget goes unpaid from Day 14 and the debt reaches 199,040. Base 2 slips to Day 40, hull 1 to Day 78 and raid 1 to Day 117; cash breaks the floor on Day 77 and there is no victory by Day 150. Cuts that make it feasible: no Hoverbikes on Day 1 (the three starting air craft only), half the air budget, three Cult raids a week from Day 15.
 
 | Day | Cash | Funding | Cult loot (raids) | Hulls sold | Pay + upkeep | Air paid (owed) | Capex + kit | Soldiers (lethal kits) | B1/B2/A/B/spare | Technicians P/B/E | Seats P/B/E | Bases | Milestones |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 7 | 123,790 | 10,000 | 0 (0) | 0 | 25,200 | 2,500 (0) | 63,340 | 18 (14) | 8/0/10/0/0 | 5/5/5 | 5/5/5 | 1 | Day-1 list |
-| 14 | 37,320 | 10,000 | 0 (0) | 0 | 32,100 | 3,800 (4,200) | 60,570 | 27 (26) | 8/0/10/0/9 | 5/5/5 | 5/5/5 | 1 | first body; E1; E3 |
-| 21 | 51,340 | 10,000 | 90,000 (3) | 0 | 36,300 | 6,350 (11,550) | 43,330 | 32 (32) | 10/0/10/8/4 | 5/5/5 | 5/5/5 | 1 | Cult raid 1; 3 systems |
-| 28 | 57,000 | 10,000 | 90,000 (3) | 0 | 37,000 | 120 (25,130) | 57,220 | 32 (32) | 10/10/10/2/0 | 5/5/5 | 5/5/5 | 2 | AW topic; AQPL topic; base 2 |
-| 35 | 26,050 | 10,000 | 90,000 (3) | 0 | 37,900 | 38,830 (0) | 54,220 | 32 (32) | 10/12/10/0/0 | 5/5/5 | 5/5/5 | 2 | AW ordered; AQPL ordered |
-| 42 | 48,030 | 10,000 | 90,000 (3) | 0 | 40,100 | 7,500 (0) | 30,420 | 35 (35) | 10/14/10/1/0 | 5/5/5 | 15/5/15 | 2 | AW built; AQPL built |
-| 49 | 44,810 | 10,000 | 90,000 (3) | 0 | 45,700 | 7,500 (0) | 50,020 | 39 (39) | 10/17/10/2/0 | 9/5/5 | 15/5/15 | 2 | Bio-Transport topic |
-| 56 | 49,990 | 10,000 | 90,000 (3) | 34,000 | 47,300 | 7,500 (0) | 74,020 | 39 (39) | 10/17/10/2/0 | 11/5/5 | 15/5/15 | 2 | hull 1; crossing; Alien Dimension topic; first hull sold; ABL ordered |
-| 63 | 92,930 | 10,000 | 90,000 (3) | 102,000 | 66,300 | 7,500 (0) | 85,260 | 44 (40) | 10/17/10/7/0 | 15/15/10 | 15/15/15 | 2 | ABL built |
-| 70 | 131,540 | 10,000 | 60,000 (2) | 136,000 | 65,700 | 7,500 (0) | 94,190 | 45 (45) | 10/17/10/8/0 | 15/15/10 | 15/15/15 | 2 | raid 1; raid 2 |
-| 77 | 197,410 | 10,000 | 90,000 (3) | 136,000 | 66,900 | 7,500 (0) | 95,730 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | raid 3; raid 4 |
-| 84 | 251,860 | 10,000 | 60,000 (2) | 136,000 | 66,900 | 7,500 (0) | 77,150 | 45 (45) | 10/17/10/8/0 | 15/15/10 | 15/15/15 | 2 | raid 5 |
-| 91 | 318,330 | 10,000 | 90,000 (3) | 136,000 | 66,900 | 7,500 (0) | 95,130 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | raid 6; raid 7 |
-| 98 | 385,380 | 10,000 | 60,000 (2) | 136,000 | 66,300 | 7,500 (0) | 65,150 | 45 (45) | 10/17/10/8/0 | 15/15/10 | 15/15/15 | 2 | raid 8 |
-| 105 | 433,250 | 10,000 | 90,000 (3) | 102,000 | 66,900 | 7,500 (0) | 79,730 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | raid 9; raid 10; VICTORY |
+| 14 | 41,120 | 10,000 | 0 (0) | 0 | 32,100 | 0 (8,000) | 60,570 | 27 (26) | 8/0/10/0/9 | 5/5/5 | 5/5/5 | 1 | first body; E1; E3 |
+| 21 | 61,490 | 10,000 | 90,000 (3) | 0 | 36,300 | 0 (21,700) | 43,330 | 32 (32) | 10/0/10/8/4 | 5/5/5 | 5/5/5 | 1 | Cult raid 1; 3 systems |
+| 28 | 67,270 | 10,000 | 90,000 (3) | 0 | 37,000 | 0 (35,400) | 57,220 | 32 (32) | 10/10/10/2/0 | 5/5/5 | 5/5/5 | 2 | AW topic; AQPL topic; base 2 |
+| 35 | 56,000 | 10,000 | 90,000 (3) | 0 | 37,900 | 19,150 (29,950) | 54,220 | 32 (32) | 10/12/10/0/0 | 5/5/5 | 5/5/5 | 2 | AW ordered; AQPL ordered |
+| 42 | 55,800 | 10,000 | 90,000 (3) | 0 | 49,100 | 15,480 (21,970) | 35,620 | 34 (34) | 10/14/10/0/0 | 12/5/10 | 15/5/15 | 2 | AW built; AQPL built |
+| 49 | 70,900 | 10,000 | 90,000 (3) | 68,000 | 50,900 | 22,380 (7,090) | 79,620 | 37 (37) | 10/15/10/2/0 | 12/5/10 | 15/5/15 | 2 | Bio-Transport topic; hull 1; crossing; Alien Dimension topic; first hull sold |
+| 56 | 76,900 | 10,000 | 60,000 (2) | 136,000 | 56,900 | 14,440 (150) | 128,660 | 42 (43) | 10/17/10/5/0 | 15/5/10 | 15/5/15 | 2 | ABL ordered; raid 1 |
+| 63 | 120,360 | 10,000 | 90,000 (3) | 136,000 | 66,300 | 7,650 (0) | 118,590 | 44 (45) | 10/17/10/7/0 | 15/15/10 | 15/15/15 | 2 | ABL built; raid 2; raid 3 |
+| 70 | 177,920 | 10,000 | 60,000 (2) | 136,000 | 66,900 | 7,500 (0) | 74,040 | 45 (45) | 10/17/10/8/0 | 15/15/10 | 15/15/15 | 2 | raid 4 |
+| 77 | 219,280 | 10,000 | 90,000 (3) | 102,000 | 66,300 | 7,500 (0) | 86,840 | 44 (45) | 10/17/10/7/0 | 15/15/10 | 15/15/15 | 2 | raid 5; raid 6 |
+| 84 | 277,440 | 10,000 | 60,000 (2) | 136,000 | 66,900 | 7,500 (0) | 73,440 | 45 (45) | 10/17/10/8/0 | 15/15/10 | 15/15/15 | 2 | raid 7 |
+| 91 | 356,200 | 10,000 | 90,000 (3) | 136,000 | 66,300 | 7,500 (0) | 83,440 | 44 (45) | 10/17/10/7/0 | 15/15/10 | 15/15/15 | 2 | raid 8; raid 9 |
+| 96 | 460,870 | 0 | 60,000 (2) | 102,000 | 0 | 0 (0) | 57,330 | 44 (45) | 10/17/10/7/0 | 15/15/10 | 15/15/15 | 2 | raid 10; VICTORY |
 
-Lowest cash 26,050 (Day 35), most air budget owed 25,130, 36 Cult raids, 29 sweeps, 27 hulls, 42 killed. Until hull 1 on Day 49 Cult loot is nine tenths of income. Fixing G4 is worth 16 days and a full air budget.
+Lowest cash 41,120 (Day 14), most air budget owed 35,400, 32 Cult raids, 26 sweeps, 28 hulls, 39 killed. Until hull 1 on Day 44 Cult loot is nine tenths of income. Fixing G4 is worth 7 days and a full air budget: here almost none of it is paid before Day 35.
 
 **This opening is observed, not inferred.** A new game built from this checkout at difficulty 4 (three seeds, no play) holds 180,000 with 10,000 a week. Running the weekly pass on it directly moves the balance by -12,700 each time: funding 10,000 less the 22,700 of section 2.1. No clock was run.
 
 ## 7. Variant c: original rules, funding cut at the third Monday
 
-**As designed it is not feasible.** After Day 21 two raids a week (54,000 net) barely cover the payroll. The air debt reaches 214,060, cash breaks the floor on Day 42, hull 1 slips to Day 96, and there is no victory by Day 150. Cuts, applied on the Monday of the cut: air budget to a quarter (ammunition for what still flies) and three Cult raids a week. Nothing bought before Day 21 has to be undone, because the spending rule never counted the funding.
+**As designed it is not feasible.** After Day 21 two raids a week (54,000 net) barely cover the payroll. The air debt reaches 216,670, cash breaks the floor on Day 77, hull 1 slips to Day 92, and there is no victory by Day 150. Cuts, applied on the Monday of the cut: air budget to a quarter (ammunition for what still flies) and three Cult raids a week. Nothing bought before Day 21 has to be undone, because the spending rule never counted the funding.
 
 | Day | Cash | Funding | Cult loot (raids) | Hulls sold | Pay + upkeep | Air paid (owed) | Capex + kit | Soldiers (lethal kits) | B1/B2/A/B/spare | Technicians P/B/E | Seats P/B/E | Bases | Milestones |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 7 | 82,990 | 80,000 | 0 (0) | 0 | 25,200 | 35,300 (0) | 63,340 | 18 (14) | 8/0/10/0/0 | 5/5/5 | 5/5/5 | 1 | Day-1 list |
-| 14 | 57,420 | 80,000 | 0 (0) | 0 | 30,900 | 16,000 (0) | 58,670 | 27 (26) | 8/0/10/0/9 | 5/5/5 | 5/5/5 | 1 | first body; E1; E3 |
-| 21 | 38,890 | 0 | 60,000 (2) | 0 | 36,300 | 0 (6,850) | 42,230 | 32 (32) | 10/0/10/8/4 | 5/5/5 | 5/5/5 | 1 | Cult raid 1; 3 systems; Funding cut |
-| 28 | 75,970 | 0 | 90,000 (3) | 0 | 35,700 | 0 (13,700) | 17,220 | 32 (32) | 10/0/10/8/4 | 5/5/5 | 5/5/5 | 1 | AW topic; AQPL topic |
-| 35 | 45,000 | 0 | 90,000 (3) | 0 | 37,300 | 17,560 (2,990) | 66,110 | 31 (32) | 10/10/10/1/0 | 5/5/5 | 5/5/5 | 2 | base 2; AW ordered |
-| 42 | 40,540 | 0 | 90,000 (3) | 0 | 41,500 | 6,740 (0) | 46,220 | 31 (32) | 10/11/10/0/0 | 5/5/10 | 5/5/15 | 2 | AQPL ordered; AW built |
-| 49 | 45,070 | 0 | 90,000 (3) | 0 | 49,300 | 3,750 (0) | 32,420 | 33 (34) | 10/13/10/0/0 | 13/5/10 | 15/5/15 | 2 | AQPL built |
-| 56 | 63,600 | 0 | 90,000 (3) | 68,000 | 51,700 | 3,750 (0) | 84,020 | 37 (38) | 10/16/10/1/0 | 13/5/10 | 15/5/15 | 2 | Bio-Transport topic; hull 1; crossing; Alien Dimension topic; first hull sold |
-| 63 | 63,670 | 0 | 60,000 (2) | 136,000 | 58,100 | 3,750 (0) | 134,080 | 44 (44) | 10/17/10/7/0 | 15/5/10 | 15/5/15 | 2 | ABL ordered; raid 1 |
-| 70 | 111,050 | 0 | 90,000 (3) | 136,000 | 66,900 | 3,750 (0) | 107,970 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | ABL built; raid 2; raid 3 |
-| 77 | 159,250 | 0 | 60,000 (2) | 136,000 | 66,900 | 3,750 (0) | 77,150 | 45 (45) | 10/17/10/8/0 | 15/15/10 | 15/15/15 | 2 | raid 4 |
-| 84 | 230,870 | 0 | 90,000 (3) | 136,000 | 66,900 | 3,750 (0) | 83,730 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | raid 5; raid 6 |
-| 91 | 246,270 | 0 | 60,000 (2) | 102,000 | 66,300 | 3,750 (0) | 76,550 | 45 (45) | 10/17/10/8/0 | 15/15/10 | 15/15/15 | 2 | raid 7 |
-| 98 | 321,290 | 0 | 90,000 (3) | 136,000 | 66,900 | 3,750 (0) | 80,330 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | raid 8; raid 9 |
-| 103 | 425,960 | 0 | 60,000 (2) | 102,000 | 0 | 0 (0) | 57,330 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | raid 10; VICTORY |
+| 14 | 62,000 | 80,000 | 0 (0) | 0 | 30,900 | 11,420 (4,580) | 58,670 | 27 (26) | 8/0/10/0/9 | 5/5/5 | 5/5/5 | 1 | first body; E1; E3 |
+| 21 | 43,470 | 0 | 60,000 (2) | 0 | 36,300 | 0 (11,430) | 42,230 | 32 (32) | 10/0/10/8/4 | 5/5/5 | 5/5/5 | 1 | Cult raid 1; 3 systems; Funding cut |
+| 28 | 80,550 | 0 | 90,000 (3) | 0 | 35,700 | 0 (18,280) | 17,220 | 32 (32) | 10/0/10/8/4 | 5/5/5 | 5/5/5 | 1 | AW topic; AQPL topic |
+| 35 | 64,030 | 0 | 90,000 (3) | 0 | 37,300 | 0 (25,130) | 69,220 | 32 (32) | 10/10/10/2/0 | 5/5/5 | 5/5/5 | 2 | base 2; AW ordered |
+| 42 | 46,400 | 0 | 90,000 (3) | 0 | 42,700 | 13,020 (15,860) | 51,910 | 33 (34) | 10/12/10/1/0 | 5/5/10 | 5/5/15 | 2 | AQPL ordered; AW built |
+| 49 | 34,600 | 0 | 90,000 (3) | 0 | 48,900 | 10,080 (9,530) | 42,820 | 35 (36) | 10/15/10/0/0 | 11/5/10 | 15/5/15 | 2 | AQPL built; Bio-Transport topic |
+| 56 | 66,750 | 0 | 90,000 (3) | 102,000 | 49,500 | 9,530 (3,750) | 100,820 | 36 (37) | 10/16/10/0/0 | 11/5/10 | 15/5/15 | 2 | hull 1; crossing; Alien Dimension topic; first hull sold; ABL ordered |
+| 63 | 74,620 | 0 | 60,000 (2) | 136,000 | 66,300 | 3,750 (3,750) | 118,080 | 44 (44) | 10/17/10/7/0 | 15/15/10 | 15/15/15 | 2 | raid 1; ABL built |
+| 70 | 126,250 | 0 | 90,000 (3) | 136,000 | 66,900 | 7,500 (0) | 99,970 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | raid 2; raid 3 |
+| 77 | 174,450 | 0 | 60,000 (2) | 136,000 | 66,900 | 3,750 (0) | 77,150 | 45 (45) | 10/17/10/8/0 | 15/15/10 | 15/15/15 | 2 | raid 4 |
+| 84 | 234,070 | 0 | 90,000 (3) | 136,000 | 66,900 | 3,750 (0) | 95,730 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | raid 5; raid 6 |
+| 91 | 261,470 | 0 | 60,000 (2) | 102,000 | 66,300 | 3,750 (0) | 64,550 | 45 (45) | 10/17/10/8/0 | 15/15/10 | 15/15/15 | 2 | raid 7 |
+| 98 | 336,490 | 0 | 90,000 (3) | 136,000 | 66,900 | 3,750 (0) | 80,330 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | raid 8; raid 9 |
+| 103 | 441,160 | 0 | 60,000 (2) | 102,000 | 0 | 0 (0) | 57,330 | 43 (45) | 10/17/10/6/0 | 15/15/10 | 15/15/15 | 2 | raid 10; VICTORY |
 
-Lowest cash 33,070 (Day 49), most air budget owed 13,700, 34 Cult raids, 28 sweeps, 28 hulls, 41 killed. The cut costs 14 days.
+Lowest cash 21,400 (Day 49), most air budget owed 25,130, 34 Cult raids, 28 sweeps, 29 hulls, 41 killed. The cut costs 14 days.
 
 ## 8. What the integration cut
 
@@ -232,59 +233,60 @@ Same model; b and c with their cuts. Optimistic and late change only the inputs 
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | a | optimistic | 15 | 8 | 21 | 30 | 30 | 32 | 34 | 37 | 53 | 68 | 50,110 | 12 | none |
 | a | default | 15 | 10 | 23 | 34 | 32 | 38 | 40 | 47 | 70 | 89 | 53,220 | 13 | none |
-| a | late | 18 | 15 | 35 | 52 | 51 | 56 | 58 | 71 | 106 | 134 | 56,000 | 35 | none |
-| b | optimistic | 15 | 8 | 23 | 31 | 32 | 35 | 36 | 40 | 56 | 72 | 40,430 | 14 | none |
-| b | default | 15 | 10 | 26 | 41 | 39 | 49 | 51 | 65 | 86 | 105 | 26,050 | 35 | none |
+| a | late | 18 | 15 | 32 | 48 | 44 | 53 | 54 | 67 | 100 | 129 | 54,860 | 54 | Day 32 garrison short at B2 |
+| b | optimistic | 15 | 8 | 21 | 30 | 31 | 35 | 36 | 40 | 56 | 71 | 40,520 | 14 | none |
+| b | default | 15 | 10 | 26 | 41 | 39 | 44 | 45 | 54 | 77 | 96 | 41,120 | 14 | none |
 | b | late | 18 | 15 | - | - | - | - | - | - | - | - | -234,460 | 147 | Day 42 cash below floor |
-| c | optimistic | 15 | 8 | 23 | 34 | 32 | 36 | 37 | 44 | 60 | 75 | 45,380 | 35 | none |
-| c | default | 15 | 10 | 30 | 48 | 42 | 50 | 52 | 61 | 84 | 103 | 33,070 | 49 | none |
+| c | optimistic | 15 | 8 | 23 | 34 | 32 | 36 | 37 | 44 | 60 | 75 | 50,110 | 12 | none |
+| c | default | 15 | 10 | 30 | 45 | 42 | 49 | 50 | 61 | 84 | 103 | 21,400 | 49 | none |
 | c | late | 18 | 15 | - | - | - | - | - | - | - | - | -412,750 | 147 | Day 35 cash below floor |
 
-The late case does not finish in b or c. Loot is the reason: the same late inputs with loot at 30,000 finish on Days 146 and 156, with a base-2 garrison one soldier short for a time. At 15,000 a raid, three raids a week do not carry the payroll to the first hull, and cash breaks the floor on Day 42 (b) and Day 35 (c). There the plan is 01's cut ladder (dismiss, sell), and this file gives no victory date.
+The late case does not finish in b or c. Loot is the reason: the same late inputs with loot at 30,000 finish on Days 144 and 155, with a base-2 garrison one soldier short for a time. At 15,000 a raid, three raids a week do not carry the payroll to the first hull, and cash breaks the floor on Day 42 (b) and Day 35 (c). There the plan is 01's cut ladder (dismiss, sell), and this file gives no victory date.
 
-**With little or no funding, the Cult raids pay for everything.** File 01 limits raids by guard tier (EC-19) and lifetime score (EC-17). In variant a either limit costs no days. In b and c they are expensive, and so is poor loot. This table runs to Day 300; "-" means no victory by then:
+**With little or no funding, the Cult raids pay for everything.** File 01 limits raids by guard tier (EC-19) and lifetime score (EC-17). In variant a either limit costs no days. In b and c they cost weeks or months, and poor loot costs the campaign. This table runs to Day 300; "-" means no victory by then:
 
 | Variant | Change | Base 2 | Hull 1 | Raid 1 | Victory | Lowest cash | on Day | First break |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| b | default | 26 | 49 | 65 | 105 | 26,050 | 35 | none |
-| b | raids stop at the tier-9 Monday, Day 49 | 26 | 49 | - | - | -7,300 | 112 | Day 56 cash below floor |
-| b | raids stop after 16 (4,000 score at 250 each) | 26 | 49 | - | - | -9,700 | 112 | Day 79 cash below floor |
-| b | loot 20,000 a raid | 47 | 236 | 257 | 297 | 22,390 | 238 | Day 239 garrison short at B2 |
-| b | loot 15,000 a raid | 271 | - | - | - | 37,320 | 14 | Day 298 garrison short at B2 |
-| c | default | 30 | 50 | 61 | 103 | 33,070 | 49 | none |
-| c | raids stop at the tier-9 Monday, Day 49 | 30 | 50 | 117 | 194 | 12,570 | 56 | Day 51 cash below floor |
-| c | raids stop after 16 (4,000 score at 250 each) | 30 | 50 | 110 | 181 | 32,840 | 63 | none |
-| c | loot 20,000 a raid | 75 | - | - | - | 20,640 | 21 | none |
-| c | loot 15,000 a raid | - | - | - | - | -801,560 | 294 | Day 28 cash below floor |
+| b | default | 26 | 44 | 54 | 96 | 41,120 | 14 | none |
+| b | raids stop at the tier-9 Monday, Day 49 | 26 | 44 | 81 | 130 | 41,120 | 14 | none |
+| b | raids stop after 16 (4,000 score at 250 each) | 26 | 44 | 68 | 125 | 41,120 | 14 | none |
+| b | loot 20,000 a raid | 44 | 85 | 115 | 155 | 34,000 | 84 | none |
+| b | loot 15,000 a raid | 264 | - | - | - | 39,310 | 21 | Day 277 garrison short at B2 |
+| c | default | 30 | 49 | 61 | 103 | 21,400 | 49 | none |
+| c | raids stop at the tier-9 Monday, Day 49 | 30 | 49 | 117 | 194 | 20,000 | 56 | none |
+| c | raids stop after 16 (4,000 score at 250 each) | 30 | 49 | 97 | 174 | 21,400 | 49 | none |
+| c | loot 20,000 a raid | 68 | - | - | - | 23,470 | 21 | none |
+| c | loot 15,000 a raid | - | - | - | - | -804,830 | 294 | Day 28 cash below floor |
 
-In b either limit ends in debt about Day 112. In c the hull line does carry the roster, but victory slips by 78 to 91 days. Loot is the input that decides both: at 15,000 a raid, with nothing else changed, neither variant finishes. So once funding is gone the raids go on (01 EC-17, EC-39), and loot per raid is the first thing to measure.
+The hull line does carry the roster alone, slowly: a stop costs 29 to 34 days in b and 71 to 91 in c. Loot is the input that decides both. At 15,000 a raid, with nothing else changed, neither variant finishes; at 20,000 b wins on Day 155 and c does not. So once funding is gone the raids go on (01 EC-17, EC-39), and loot per raid is the first thing to measure.
 
 One change at a time, variant a:
 
 | Change (variant a) | Base 2 | Hull 1 | Raid 1 | Victory | Most soldiers | Killed | Lowest cash | on Day | Most air budget owed | HE and IN clips used | First break |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| default | 23 | 38 | 47 | 89 | 45 | 33 | 53,220 | 13 | 0 | 81 | none |
-| two extra Quantum labs ordered Day 3 | 26 | 48 | 54 | 95 | 45 | 33 | 38,120 | 5 | 7,630 | 59 | none |
+| default | 23 | 38 | 47 | 89 | 45 | 33 | 53,220 | 13 | 4,580 | 81 | none |
+| two extra Quantum labs ordered Day 3 | 23 | 48 | 54 | 95 | 45 | 33 | 38,120 | 5 | 52,400 | 59 | none |
 | no Advanced Biochemistry Lab | 23 | 38 | 45 | 104 | 45 | 36 | 53,220 | 13 | 0 | 83 | none |
-| launchers not counted as lethal kit | 28 | 41 | 47 | 87 | 45 | 33 | 52,190 | 13 | 0 | 79 | none |
-| market at minimum stock every week | 23 | 38 | 47 | 89 | 45 | 33 | 51,400 | 13 | 0 | 141 | none |
-| no staff dilution (roster rule of the engine today) | 23 | 36 | 43 | 83 | 38 | 30 | 53,220 | 13 | 0 | 71 | none |
-| air budget halved | 21 | 35 | 41 | 81 | 45 | 30 | 52,610 | 13 | 0 | 67 | none |
-| three Cult raids a week | 21 | 34 | 40 | 81 | 45 | 33 | 53,220 | 13 | 0 | 107 | none |
-| Cult raids from Day 8 | 21 | 34 | 41 | 81 | 45 | 31 | 57,150 | 35 | 0 | 83 | none |
-| no Cult raids | 35 | 74 | 88 | 128 | 45 | 25 | 42,030 | 75 | 27,400 | 0 | none |
-| no hull line | 23 | 38 | 51 | 91 | 45 | 33 | 53,220 | 13 | 0 | 75 | none |
-| hulls sell at the 17,000 floor | 23 | 38 | 51 | 91 | 45 | 33 | 53,220 | 13 | 0 | 75 | none |
-| no sweeps | 21 | 38 | 45 | 86 | 45 | 25 | 53,110 | 13 | 0 | 0 | none |
-| three sweeps a week, 0.5 killed each | 23 | 40 | 49 | 91 | 45 | 44 | 49,110 | 13 | 0 | 171 | none |
-| two clips a soldier a battle | 23 | 38 | 47 | 89 | 45 | 33 | 53,220 | 13 | 0 | 570 | Day 68 ammunition short |
-| no Cult raids and no hull line | 35 | 74 | - | - | 39 | 12 | 50,260 | 26 | 27,400 | 0 | none |
-| Cult window closes Day 35 | 23 | 38 | 57 | 97 | 45 | 26 | 53,180 | 40 | 0 | 0 | none |
-| Cult raids stop at the tier-9 Monday, Day 49 | 23 | 38 | 47 | 89 | 45 | 28 | 53,220 | 13 | 0 | 0 | none |
-| Cult raids stop after 16 (4,000 score at 250 each) | 23 | 38 | 47 | 89 | 45 | 31 | 53,220 | 13 | 0 | 43 | none |
-| loot 15,000 a raid | 28 | 48 | 58 | 100 | 45 | 34 | 53,220 | 13 | 0 | 47 | none |
-| preparation 0 h per building | 23 | 38 | 47 | 75 | 45 | 30 | 53,220 | 13 | 0 | 81 | none |
-| preparation 105 h per building | 23 | 38 | 47 | 109 | 45 | 35 | 53,220 | 13 | 0 | 27 | none |
+| launchers not counted as lethal kit | 28 | 41 | 47 | 87 | 45 | 33 | 52,190 | 13 | 10,610 | 79 | none |
+| market at minimum stock every week | 23 | 38 | 47 | 89 | 45 | 33 | 51,400 | 13 | 7,600 | 141 | none |
+| no staff dilution (roster rule of the engine today) | 23 | 36 | 43 | 83 | 38 | 30 | 53,220 | 13 | 4,580 | 71 | none |
+| air budget halved | 21 | 35 | 41 | 81 | 45 | 30 | 52,610 | 13 | 6,210 | 67 | none |
+| base 2's last two quarters ordered with the workshop | 23 | 39 | 45 | 85 | 45 | 31 | 53,220 | 13 | 4,580 | 63 | none |
+| three Cult raids a week | 21 | 34 | 40 | 81 | 45 | 33 | 53,220 | 13 | 4,580 | 107 | none |
+| Cult raids from Day 8 | 21 | 34 | 41 | 81 | 45 | 31 | 58,120 | 5 | 23,750 | 83 | none |
+| no Cult raids | 28 | 68 | 89 | 129 | 45 | 26 | 38,270 | 68 | 64,210 | 0 | none |
+| no hull line | 23 | 38 | 51 | 91 | 45 | 33 | 53,220 | 13 | 4,580 | 75 | none |
+| hulls sell at the 17,000 floor | 23 | 38 | 51 | 91 | 45 | 33 | 53,220 | 13 | 4,580 | 75 | none |
+| no sweeps | 21 | 38 | 45 | 86 | 45 | 25 | 53,110 | 13 | 5,890 | 0 | none |
+| three sweeps a week, 0.5 killed each | 23 | 39 | 45 | 87 | 45 | 44 | 49,110 | 13 | 7,570 | 185 | none |
+| two clips a soldier a battle | 23 | 38 | 47 | 89 | 45 | 33 | 53,220 | 13 | 4,580 | 570 | Day 68 ammunition short |
+| no Cult raids and no hull line | 28 | 68 | - | - | 39 | 12 | 50,270 | 68 | 64,210 | 0 | none |
+| Cult window closes Day 35 | 23 | 38 | 57 | 97 | 45 | 26 | 53,180 | 40 | 7,620 | 0 | none |
+| Cult raids stop at the tier-9 Monday, Day 49 | 23 | 38 | 47 | 89 | 45 | 28 | 53,220 | 13 | 4,580 | 0 | none |
+| Cult raids stop after 16 (4,000 score at 250 each) | 23 | 38 | 47 | 89 | 45 | 31 | 53,220 | 13 | 4,580 | 43 | none |
+| loot 15,000 a raid | 23 | 41 | 58 | 100 | 45 | 34 | 49,500 | 41 | 39,820 | 47 | none |
+| preparation 0 h per building | 23 | 38 | 47 | 75 | 45 | 30 | 53,220 | 13 | 4,580 | 81 | none |
+| preparation 105 h per building | 23 | 38 | 47 | 109 | 45 | 35 | 53,220 | 13 | 4,580 | 27 | none |
 | spending rule off (buy on the planned day) | 21 | 34 | 38 | 79 | 45 | 30 | -41,120 | 29 | 0 | 67 | Day 24 cash below floor |
 
 ## 10. Arithmetic, not measurement
@@ -319,7 +321,7 @@ Other files cite these by name. A milestone is met when its condition holds, on 
 | Advanced Workshop ordered / built | 23 / 32 | Topic done (Day 22); nine midnights |
 | Advanced Quantum Lab ordered / built | 26 / 34 | Topic done (Day 24) and spending rule; eight midnights |
 | Bio-Transport researched | 35 | Advanced Quantum Lab staffed |
-| Hull 1 | 38 | Advanced Workshop staffed with 10; 12,000 paid |
+| Hull 1 | 38 | Advanced Workshop staffed (5 engineers in the model, 10 from Day 43); 12,000 paid |
 | Crossing | 40 | Hull across a gate through a midnight; The Alien Dimension is listed |
 | Advanced Biochemistry Lab ordered / built | 40 / 48 | First autopsy and its topic done; after the other two orders; spending rule |
 | First hull sold | 42 | Hull line running |
@@ -329,4 +331,6 @@ Other files cite these by name. A milestone is met when its condition holds, on 
 | Raids 7-9 | 74, 79, 84 | Spawning Chamber, Organic Factory, Megapod Chamber |
 | Victory (Dimension Gate Generator) | 89 | Raid 10: tenth building destroyed |
 
-Variant b with its cuts: base 2 Day 26, hull 1 Day 49, raid 1 Day 65, victory Day 105. Variant c with its cuts: Day 30, 50, 61, 103.
+Variant b with its cuts: base 2 Day 26, hull 1 Day 44, raid 1 Day 54, victory Day 96. Variant c with its cuts: Day 30, 49, 61, 103.
+
+**How far to trust a Day.** Small changes to the policy move victory by about ten days either way, as section 9 and rule 3 show. Use the order of events and what each waits for; do not plan to a single date.

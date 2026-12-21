@@ -36,7 +36,7 @@ Rule IDs are `ML-n`. Fix keys (G4, NA-WEAR, BD03 ...) are those of [04](04-engin
 | Brainsucker kick | Each Brainsucker that "grows" in the hourly pass (20 in 101) adds P to raw, undivided, and is gone | [EXE `FUN_0006f3a8`]; [ENGINE game/state/city/building.cpp `alienGrowth`] |
 | Growth, attrition | Hourly: Egg 20% to Multiworm; Multiworm 12% to four Hyperworms; Hyperworm 12% to Chrysalis; Chrysalis 12% to Brainsucker, Anthropod, Spitter or Popper; adults leave at 2% an hour each | same |
 | Spread | Hourly and right after a deposit: each species moves `count x (move% + r) / 100`, one shared `r = rand(0..30)`, move% 30 to 40; nothing moves unless 3 or more would; then with chance `15 + 3 x movers` (+20 if the owner is taken over or allied to the Aliens) they go together to one of the first 15 intact buildings, in list order, centred within 14 tiles on both axes. Four or fewer aliens never spread | [EXE `FUN_0006f7f8`, BD06]; [ENGINE building.cpp `alienMovement`, `rankNearbyIntact`] |
-| Detection | Each building is checked every 110 minutes at this difficulty; an incident flags it, raises the alert and silences it for 6 hours. Chance rises with the crew's detection weight and the building's (2.4), less 8 at this difficulty; halved for an owner hostile to X-COM or allied to the Aliens, again if taken over. X-COM bases never report | [EXE `FUN_0006f964`]; [ENGINE building.cpp `detect`, building_functions.xml] |
+| Detection | Each building is checked every 110 minutes at this difficulty; an incident flags it, raises the alert and silences it for 6 hours. Chance rises with the crew's detection weight and the building's (2.4), less 8 at this difficulty; halved for an owner hostile to X-COM or allied to the Aliens, again if taken over. An X-COM base is checked like any other building; nothing forces a report | [EXE `FUN_0006f964`]; [ENGINE building.cpp `detect`, building_functions.xml] |
 | Effects | Relation to X-COM -100; the Government's fails the funding test at the next Monday for good; bribes and offers refused; no decay | [EXE T3-T5]; funding in 01 |
 | Empty sweep | Exterminate on a building with no alien: no battle, owner's relation to X-COM -9. Answering an alert costs nothing if the flag has gone by arrival | [EXE `FUN_000b426c`, F08]; [ENGINE game/ui/city/buildingscreen.cpp; game/ui/tileview/cityview.cpp] |
 
@@ -145,7 +145,7 @@ The removal is unconditional in code; its test, `building_battle_aliens_do_not_r
 
 - **Base defence**: the base is destroyed, and on develop everyone in it dies (7.4).
 - **UFO recovery**: the surviving crew moves into a nearby building and the wreck is removed. In the original a lost recovery unlocks nothing `[EXE RR-13]`.
-- **Cult raid**: the loot is forfeit.
+- **Cult raid**: the loot is forfeit. Leave only to save the squad (ML-24).
 - **Alien building** before its objectives are destroyed. After, leaving is the plan (6.4).
 
 ### 3.2 What the original does
@@ -209,7 +209,7 @@ This file owns the air budget that 08 books. It is paid last (08 rule 3).
 | Monday, Day 7 | 5,000 | about 45 missiles | Refill |
 | Monday, Day 14 | 16,000 | 2 Hoverbikes with arrays (12,400), about 32 missiles | Six or seven bikes for the Assault ships of week 3 |
 | Mondays, Days 21, 28, 35 | 27,400 each | 3 replacement bikes with arrays (18,600), 80 missiles (8,800) | Assault and Destroyer weeks. Losses are `[MEASURE]` |
-| Each Monday after | 15,000 | missiles, one or two replacements | From the Bomber on, Janitor bikes fail the test; the hybrid craft of 02 take over |
+| Each Monday after | 15,000 | missiles, one or two replacements | From the Bomber on, Janitor bikes fail the test and nothing planned replaces them: answer those drops on the ground (ML-8) |
 
 Kept from the start: both Phoenix Hovercars (Bolter and Janitor) and the Valkyrie, squad A's transport, which does not dogfight. In variants b and c of 08 the Day-1 bikes and half to three quarters of this budget are cut: the air arm is then the two Phoenixes, and drops are answered on the ground with ML-8.
 
@@ -281,11 +281,11 @@ Worn armour loses `damage x 3 / armour value` on every hit of a kind that damage
 | B | 8; fills as kit and cash allow (08) | lethal kit | Cult raids; with A, alien buildings (16 on the Bio-Transport) |
 | Garrisons | 7.3 | lethal kit from milestone **Lethal garrison** | stay home |
 
-- **ML-19. One sortie a day for the whole force** (08 rule 6), none that breaks a garrison (ML-28).
+- **ML-19. One sortie a day for the whole force** (08 rule 6), none that breaks a garrison (ML-28). DISPATCH and EMERGENCY sweeps are exempt: they fly as often as a squad and a craft are ready.
 - **Full clear or leave?** Fight to a decision when the drop was a Probe, Scout, Fast Attack or Bomber and squad A has six lethal kits or more, when 02 needs the bodies, or when 01's Recovery or Emergency band (EC-35, EC-36) asks for tactical score. Otherwise ML-8. The six is a starting value `[MEASURE BM-13]`.
 - **ML-20. Real time, paused on contact.** Poppers, Brainsuckers and Hyperworms close and strike within the turn they are seen in turn-based play `[GUIDE UFOpaedia Real-Time vs Turn-Based https://ufopaedia.org/Real-Time_vs_Turn-Based_(Apocalypse)]`.
 - **ML-21. Targets.** Brainsuckers and Poppers first; then Psimorphs and Micronoids; Skeletoids with Auto Cannon and grenades only. Androids lead where Brainsuckers are expected (Scout, Transporter, Destroyer and Assault deposits hold 2, 3, 4 and 5). Inside human buildings use AP grenades only: heavier explosives destroy loot, kill civilians and, in the original, run up the owner's bill (3.2).
-- **Alien kit rises with the lifetime Tactical Missions score**: thresholds 1,000, 2,200, 4,000, 6,600, 10,000, 18,000, 28,000 `[EXE TD4]` [ENGINE equipment_sets.xml]. Every battle adds to it. 01's cap (EC-17) stops lethal Cult raids at 4,000.
+- **Alien kit rises with the lifetime Tactical Missions score**: thresholds 1,000, 2,200, 4,000, 6,600, 10,000, 18,000, 28,000 `[EXE TD4]` [ENGINE equipment_sets.xml]. Every battle adds to it. 01's cap (EC-17) stops lethal Cult raids at 4,000 while funding lasts.
 
 ## 6. Ground missions
 
@@ -293,7 +293,7 @@ Worn armour loses `damage x 3 / armour value` on every hit of a kind that damage
 
 Launch per the ladder; full clear or ML-8 per 5.4. Civilians are present unless the owner is Hostile; then its guards fight beside the aliens. One row per sweep: owner, rung, squad, lethal kits, N on entry, result (resolved, lost, returned), soldiers lost, score, relation label, reading before and after (BM-14).
 
-**ML-32. Aliens in an X-COM building** can only walk in. They feed no takeover and start no base defence by being there, but 3 or more arriving in an hour can expose the base (7.1), and on develop a UFO base attack fields the residents too (BD03). Exterminate in a base building opens a **base-defence battle** on develop [ENGINE battlemap.cpp `createBattle`]: losing or leaving it destroys the base. Clear residents only with the full garrison present, never with ML-8, and log it as a sweep (H-9): in December 29 of 38 logged "base defences" were this.
+**ML-32. Aliens in an X-COM building** can only walk in. They start no base defence by being there. They feed no takeover after a reload; before one, develop still counts a bought site for the Government (the stale list of BD08). 3 or more arriving in an hour can expose the base (7.1), and on develop a UFO base attack fields the residents too (BD03). Exterminate in a base building opens a **base-defence battle** on develop [ENGINE battlemap.cpp `createBattle`]: losing or leaving it destroys the base. Clear residents only with the full garrison present, never with ML-8, and log it as a sweep (H-9): in December 29 of 38 logged "base defences" were this.
 
 ### 6.2 UFO recoveries (ML-23)
 
@@ -355,7 +355,7 @@ Yield and risk are **not measured**: 08 books 30,000 gross, 3,000 in clips and r
 
 - **Original** `[EXE BD04, TD10]`: everyone employed and present, armed or not, plus soldiers aboard docked craft. The roster has `36 - min(12, 4 x finished Security Stations)` places; if more are present, soldiers and each staff class are cut pro rata. Each station adds four turrets (580 health, armour 57 after scaling). So technicians dilute soldiers: with two stations and 30 technicians, 17 soldiers field 10 (table in 08).
 - **Engine today** (BD04 bundle, softer): soldiers aboard docked craft, then every soldier present, then staff by home base, to 36; no dilution. Turrets are an invented laser type: 580 health, armour 0, Laser Sniper damage [ENGINE battlemap.cpp; common_patch agent_types.xml]. Plan to the original rule.
-- **ML-27. Garrison** = soldiers fielded after dilution, at every base, with every squad away: **8 until milestone Lethal garrison, 10 after** (08 rule 5), with lethal kit from that milestone; **12 under a named threat** (Megapol, Osiron, Diablo or Psyke hostile or taken over, or the base known to the aliens). 08 does not fund 12 as a standing force: squad B stands down into the threatened base.
+- **ML-27. Garrison** = soldiers fielded after dilution, at every base, with every squad away: **8 until milestone Lethal garrison, 10 after** (08 rule 5), with lethal kit from that milestone; **12 under a named threat** (Megapol, Osiron, Diablo or Psyke hostile or taken over, or a base already attacked by a UFO). 08 does not fund 12 as a standing force: squad B stands down into the threatened base.
 - **ML-28. Never empty, never diluted.** No dispatch may leave a base below its garrison or with no armed soldier disembarked. A base whose building holds no agent when an attack arrives is destroyed without a fight [ENGINE vehiclemission.cpp; organisation.cpp]; technicians count for that test and die in the battle that follows.
 
 ### 7.4 Losing one

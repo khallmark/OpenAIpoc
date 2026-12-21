@@ -91,7 +91,6 @@ Code that carries a row, by role: the **loop** (`tools/oa_victory.py`, `tools/oa
 | Whether the harness can hold a garrison in a new base as visitors. The engine half is read from code: soldiers standing in the building and agents aboard docked craft are drafted, but only people in the building stop it counting as empty [ENGINE game/state/rules/battle/battlemap.cpp; game/state/city/building.cpp] | 05 F2 probe |
 | Hull price after a sale | 05 F3 probe |
 | Sweeps per week and losses under the ladder; game hours per wall second | 05 step D and step A timelines |
-| Which alien buildings need tiles destroyed | 05 step E tabulation |
 | Raid worth debit (BD14b), base-defence capture, reinforcement timing | 04; no harness rule depends on them yet |
 
 ## Retired identifiers

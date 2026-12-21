@@ -110,6 +110,8 @@ BASE = dict(
     bikes_day1=4, missiles_day1=50,             # the guaranteed minimum stock of each row
     air_week=lambda week: 5000 if week == 1 else 16000 if week == 2 else 27400 if week <= 5 else 15000,
     air_scale=1.0,
+    air_strict=True,                          # False = on a Monday the air budget may use the next payroll's reserve
+    quarters_with="ABL",                      # which 2x2 order brings base 2 its fourth and fifth Living Quarters
     qlabs_day=3, qlabs=False, abl=True, hull_line=True, hull_engineers=10, second_squad=True,
     prep_hours=48, react=3, raid_hours=10,    # per-building preparation; lab reaction; gate transit + battle
     alien_squad=16,
@@ -395,7 +397,7 @@ class Sim:
         What cannot be paid is owed, not dropped: it is the first thing the schedule gives up."""
         if not self.air_owed:
             return
-        keep = self.p["floor"] + self.reserve() + (self.p["burn_weeks"] * self.burn() if self.day % 7 else 0)
+        keep = self.p["floor"] + self.reserve() + (self.p["burn_weeks"] * self.burn() if self.day % 7 or self.p["air_strict"] else 0)
         room = self.air_owed if not self.p["enforce_gate"] else int(max(0, min(self.air_owed, self.cash - keep)))
         if room:
             self.pay(room, "pay_air")
@@ -543,19 +545,22 @@ class Sim:
         return False
 
     def place_large(self):
-        """Order researched 2x2 facilities at base 2 in critical-path order; the ABL only after the other two."""
+        """Order researched 2x2 facilities at base 2 in critical-path order; the ABL only after the other two.
+        The two last Living Quarters of base 2 are ordered with the facility named by `quarters_with`."""
+        p = self.p
         for kind in ("AW", "AQPL", "ABL"):
             if kind not in self.pending or not self.b2:
                 continue
             if kind == "ABL" and not ("AQPL_ordered" in self.flags and "AW_ordered" in self.flags):
                 continue
-            cost = FAC[kind][0] + (2 * FAC["LQ"][0] if kind == "ABL" else 0)
+            beds = 2 if kind == p["quarters_with"] else 0
+            cost = FAC[kind][0] + beds * FAC["LQ"][0]
             if not self.can_afford(cost, 1):
                 self.note_delay("%s order: cash" % kind)
                 return True
             self.build(kind, "B2")
-            if kind == "ABL":
-                self.build("LQ", "B2"); self.build("LQ", "B2")
+            for _ in range(beds):
+                self.build("LQ", "B2")
             self.pending.remove(kind)
             self.flags.add(kind + "_ordered")
             self.mile({"AQPL": "Advanced Quantum Lab ordered", "AW": "Advanced Workshop ordered",
@@ -972,6 +977,7 @@ def sensitivity():
              ("market at minimum stock every week", dict(market="min")),
              ("no staff dilution (roster rule of the engine today)", dict(dilution=False)),
              ("air budget halved", dict(air_scale=0.5)),
+             ("base 2's last two quarters ordered with the workshop", dict(quarters_with="AW")),
              ("three Cult raids a week", dict(raids_per_week=3)),
              ("Cult raids from Day 8", dict(cult_from_day=8)),
              ("no Cult raids", dict(cult_from_day=999)),

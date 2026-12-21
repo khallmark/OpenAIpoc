@@ -77,7 +77,7 @@ Order: `G4`, `NA-WEAR`, `BD14a+BD16`, `F02+F05`, `BD03`, then the three small on
 - **Engine.** `GameState::startGame` ends with `updateEndOfWeek(true)`, which runs `updateOrgFinances` and `weeklyPlayerUpdate` before `initState` has let `City::initCity` fill `Organisation::buildings`. The Government therefore has only its data balance of 20,000. The pass credits X-COM's 80,000 and caps the next income at half that balance: **180,000 in the bank and a stored income of 10,000**. The stored income then moves only by the weekly score tier (nothing for a week score of 0 to 400, at most +25% above 12,800): ten top-tier weeks to pass 80,000 [DERIVED 10,000 x 1.25^10 = 93,000]. Observed at the baseline: a real new game at difficulty 4 opens at 180,000 with 10,000, and three weekly passes, called directly without running the clock, leave 167,300, 154,600 and 141,900 (three seeds, identical; the other four difficulties also fall to 10,000). No test pins it. [ENGINE `game/state/gamestate.cpp` `startGame`, `updateEndOfWeek`, `weeklyPlayerUpdate`; `data/difficulty4_patch/gamestate/organisations.xml`]
 - **Change.** In `updateEndOfWeek`, skip `updateOrgFinances()` and `weeklyPlayerUpdate()` when `gameStart` is true; keep `updateUfoGrowth()` and `updateItemMarket()`. X-COM keeps the patch values. The two `updateOrgFinances()` calls in `initState` stay. The Government's two quiet debits are not reproduced: a new game leaves it 2,319,503 (observed), so they are immaterial and its cap no longer binds.
 - **Test first.** `new_game_funding` in `tests/test_weekly_funding.cpp`: `startGame`, `initState` and `fillPlayerStartingProperty` at difficulty 4 with the default layout. Assert 100,000 and 80,000 at the start. Zero the week score, roll one Monday, assert income 80,000 and balance 157,300 [DERIVED 100,000 + 80,000 - 18,000 pay - 4,700 upkeep]. Today it reads 180,000 and 10,000.
-- **Play.** Weekly net goes from -12,700 to +57,300 on the starting payroll, and opening cash from 180,000 to 100,000. 08 carries both: original funding reaches victory on Day 89; today's funding needs the cuts of its variant b and reaches Day 105. 01's cash tables assume the fix. Until then the harness reads funds and income from the game.
+- **Play.** Weekly net goes from -12,700 to +57,300 on the starting payroll, and opening cash from 180,000 to 100,000. 08 carries both: original funding reaches victory on Day 89; today's funding needs the cuts of its variant b and reaches Day 96. 01's cash tables assume the fix. Until then the harness reads funds and income from the game.
 - **Risk.** It moves every benchmark number. 06 measures it as the parent and child binaries of this commit (its experiment 3); the child arm is the baseline afterwards. The test pins the default base layout.
 
 #### `NA-WEAR` - natural armour wears, and hits on X-COM are capped
@@ -176,7 +176,7 @@ Land these after the re-baseline; each makes the game harder. Order: `G8`, `BD08
 #### `RR-12+RR-13` - which UFO recoveries unlock research
 
 - **Original.** Recovering a Probe or Scout sets only that type's own topic: no loot and none of the three alien-system topics. Those three are set only by a manned recovery that was won. [EXE `FUN_000b300c`, `FUN_000ac08c`, `FUN_000b32ac`; resolved-facts 7.3]
-- **Engine.** All ten UFO types carry the three unlocks; a Probe or Scout wreck completes them and hands over its equipment; a manned recovery unlocks them whether or not the battle was won. [ENGINE `tools/extractors/extract_vehicles.cpp`; `cityview.cpp` (the recovery handler); `vehicle.cpp` `loadUnmannedUfoLoot`; `battle.cpp`, the `UfoRecovery` case of `finishBattle`]
+- **Engine.** All ten UFO types carry the three unlocks; a Probe or Scout wreck completes them and hands over its equipment; a manned recovery unlocks them whether or not the battle was won. [ENGINE `tools/extractors/extract_vehicles.cpp`; `cityview.cpp` (the recovery handler); `vehicle.cpp` `loadUnmannedUfoLoot`; `battle.cpp`, the `UfoRecovery` case of `exitBattle`]
 - **Change.** Emit the three unlocks only for types with a battle map; remove the unmanned loot; put the unlock loop behind `playerWon`.
 - **Test first.** `ufo_recovery_unlocks` in `test_city_rules.cpp`; `unmanned_ufo_loot` there asserts the loot handover and must be inverted.
 - **Play.** 08 schedules alien-system research from the first manned recovery won; today a Probe or Scout wreck, or a lost manned recovery, also unlocks it.
@@ -218,7 +218,7 @@ Order: `TD12`, `T4/F14`, then the growth stop and the wave in one commit, then `
 
 - **Original.** A won Food Chamber raid clears the Mutant Alliance's taken-over flag, lifts its relation with X-COM to at least 100, sets its view of the Aliens to -100 and zeroes its infiltration. It applies even if the Alliance was never taken over. No other takeover is ever reversed. [EXE `FUN_000b32ac`, function 2 branch at file `0x1159E9`]
 - **Engine.** `takenOver` is only ever set to true. [ENGINE `organisation.cpp` `Organisation::takeOver`]
-- **Change.** In the raid-success branch of `finishBattle`, when the building is the Food Chamber, apply the four writes with no ripple.
+- **Change.** In the raid-success branch of `exitBattle`, when the building is the Food Chamber, apply the four writes with no ripple.
 - **Test first.** `food_chamber_frees_mutant_alliance` next to the takeover tests in `tests/test_organisation.cpp`; a Government takeover stays permanent in the same test.
 - **Play.** Until the fix a taken-over Alliance is lost for the campaign.
 
@@ -338,7 +338,7 @@ Each goes with the fix named, or in a documentation commit.
 
 | Where | Wrong today | Correct |
 | --- | --- | --- |
-| `docs/campaign-plan.md`, `docs/playing-the-game.md`; growth rows of `docs/original-game/openapoc-gap-matrix.md` | Takeover every 125 minutes at any infiltration; stations inert; Organic Factory stops growth | `T1`/`T2`; 4 turrets a station; Control Chamber (3.3) |
+| `docs/campaign-plan.md`, body text (a banner at its top lists the errors) | Takeover every 125 minutes at any infiltration; stations inert; Organic Factory stops growth | `T1`/`T2`; 4 turrets a station; Control Chamber (3.3) |
 | `ufogrowth.h`; `ufoincursion.h` | Gate justified from UFOpaedia prose; threshold "is NOT type_percent" | `FUN_0006edac`, `FUN_000b4538` case 7; the threshold is the package slot's percentage |
 | `vehicle.cpp`, comment in `VehicleMover::updateFalling` | The original charges any vehicle that clears building scenery | Only the Overspawn (`SCORE-C6`) |
 | `agent.cpp`, comment in `applyBattleDifficulty` | "UFO2P skips record 0x15" | 0x15 is the image id; the record is 5, the base turret |

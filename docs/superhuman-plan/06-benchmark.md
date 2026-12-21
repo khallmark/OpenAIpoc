@@ -326,9 +326,9 @@ In this order, each only after the step before it has produced a result:
 1. **Cult-raid probe.** One raid, with the record of 01 section 11: loot and proceeds, soldiers lost, clips spent, tactical score gained, aliens present, guns recovered, whether the Wolfhound reached the temple by road. The other probes of that list follow in its order; its first item (Day-1 funds, first Weekly Funding screen) is BM-9 and the balance after the Day-7 roll, read from the baseline.
 2. **Base 2 on schedule.** Bought at the `Base 2` milestone with its garrison, against no base 2; BM-12 is the check.
 3. **Workshop probe.** One product built and sold; the BM-17 and BM-18 readers.
-4. **Engine fixes in 04's order,** each a parent/child pair like experiment 3; one re-baseline per group.
-5. **A longer horizon** (Day 42 and beyond) for the income pillars, once `healthy@21` is above 0.85.
-6. **Game-time cadence** (05 step C); only then is seed pairing worth testing.
-7. **Cheaper tests:** scenario saves (they need a reseed-on-load option, or replicates share one random stream) and sequential looks at 16, 32, 48, 64 per arm.
-8. **Raid-objective execution** and the victory chain as measured milestones (05 step E). Log which event listed the alien-system topics (unmanned wreck, lost landing, won landing), and per alien-building raid: charges carried and used, tiles destroyed per charge, minutes to the building-disabled message, aliens alive at exit, soldiers lost.
+4. **Raid-objective execution** and the victory chain as measured milestones (05 step E). Log which event listed the alien-system topics (unmanned wreck, lost landing, won landing), and per alien-building raid: charges carried and used, tiles destroyed per charge, minutes to the building-disabled message, aliens alive at exit, soldiers lost.
+5. **The softer engine fixes, in 04's order,** each a parent/child pair like experiment 3; one re-baseline per group.
+6. **A longer horizon** (Day 42 and beyond) for the income pillars, once `healthy@21` is above 0.85.
+7. **Game-time cadence** (05 step C); only then is seed pairing worth testing.
+8. **Cheaper tests:** scenario saves (they need a reseed-on-load option, or replicates share one random stream) and sequential looks at 16, 32, 48, 64 per arm.
 9. **The learner** (05 step G): after the decisions of section 4, with a control-arm judge.
