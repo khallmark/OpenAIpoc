@@ -1,5 +1,8 @@
 # Validation findings: final-verdict summary
 
+> **Status note, 2026-12-21.** Engine-status text in this file (engine verdicts, "engine today", HEAD/LIVE, fix sketches, line numbers) is as of October 2026 and is not maintained here; the original-game (EXE) findings stand.
+> For the engine at develop `874a5700` read `../04-engine-fidelity.md`; `resolved-facts.md` carries the current per-rule summary.
+
 **Summary.** One row for each of the 193 findings in `validation_register.md`, showing the verdict and impact after the 34 rulings in `adjudications.md` were applied. Rows are sorted by final impact (critical, high, medium, low), then validator key, then ID. Impact is the finding's weight for the Superhuman strategy (engine difficulty 4). The register has detail blocks only for its 117 critical/high/medium rows; the 76 low rows are summarised from their one-line title plus the per-mechanic write-ups in `docs/original-game/findings/validation-2026-10/v_*.md`. Totals: 193 findings, 58 match, 81 diverges, 25 engine_missing, 12 engine_bug, 16 unbound, 1 bound but not fully compared.
 
 ## How to read it
@@ -20,7 +23,7 @@
 
 **Target tree (historical).** `both` means the October LIVE snapshot and HEAD at `fda36d6c`; `HEAD` means only that old committed base lacked the change; `none` means no change; `?` is unresolved. Non-adjudicated rows take the register's target. The former LIVE funding/base-trigger changes later entered local `879d0d73`, in the six-commit lineage ending `bce89743`. They need no snapshot commit. This provenance correction leaves historical verdicts intact; it does not identify old benchmark binaries or assert remote publication.
 
-**Group (historical directional census, not the implementation order).** A relaxes harsher engine behaviour (40 rows); B adds pressure or removes excess income (49); C is mixed or fidelity-only (35); none matches (50); ? has unresolved direction (19). HEAD-only rows describe that old base, not LIVE. Findings sharing a fix share its group. The completed [04 engine plan](../04-engine-fidelity.md) owns sequencing, including A0/A-now/A-late and its explicit regroupings. Its fix groups are not a replacement verdict census.
+**Group (historical directional census, not the implementation order).** A relaxes harsher engine behaviour (40 rows); B adds pressure or removes excess income (49); C is mixed or fidelity-only (35); none matches (50); ? has unresolved direction (19). HEAD-only rows describe that old base, not LIVE. Findings sharing a fix share its group. The [04 engine plan](../04-engine-fidelity.md) section 3 owns the current fix order and groups. Its fix groups are not a replacement verdict census.
 
 **Impact by group.**
 
