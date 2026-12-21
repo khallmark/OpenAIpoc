@@ -76,7 +76,7 @@ pull requests and Pages.
   changes them.
 - **Closed parts:** faces point outwards. The validator checks every closed
   part, but it cannot judge an open sheet, so close any part that can be seen
-  from both sides.
+  from both sides. Do not put a separate hollow inside a closed part.
 
 The scene's `extras.openapoc` describes the file:
 

@@ -35,21 +35,22 @@
   <div id="views" role="group" aria-label="View direction"></div>
 </main>
 <script type="module">
-import { T, createStage, load, attach, wear, bounds, camera } from "./stage.js";
+import { T, createStage, load, release, attach, wear, bounds, camera } from "./stage.js";
 const $ = (q) => document.querySelector(q), canvas = $("canvas");
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const stage = createStage(canvas);
 stage.renderer.setClearColor(0x3b444e);
-const rows = await (await fetch("checklist.json")).json();
 const names = new Map();
+const rows = await fetch("checklist.json").then((r) => (r.ok ? r.json() : Promise.reject(Error(r.status)))).catch((error) => {
+  $("#about").textContent = `The model list could not be loaded. ${error.message}`;
+  throw error;
+});
 for (const r of rows) if (r.model && !names.has(r.model)) names.set(r.model, r);
 const agents = [...names.keys()].filter((id) => /agent|megapol/.test(id));
 const state = { id: names.has("megapol") ? "megapol" : [...names.keys()][0], yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "" };
 let model, action, frame = null, tall = 10, wide = 10, job = 0;
 const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
 const title = (s) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
-
-T.Cache.enabled = true; // a changed option reuses files already loaded
 
 async function show() {
   const mine = ++job;
@@ -77,11 +78,13 @@ async function build(mine) {
     state.slots[slot] ??= pods.find((p) => p.fits === fits)?.id ?? "";
     if (state.slots[slot]) attach(next, slot, await load(state.slots[slot]), "mount");
   }
-  if (mine !== job) return;
+  if (mine !== job) return release(next.root);
+  const old = [...stage.pivot.children];
   model = next;
   if (state.surface !== "finished") model.root.traverse((o) => { if (o.isMesh) o.material = new T.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.75, wireframe: state.surface === "wire" }); });
   stage.pivot.clear();
   stage.pivot.add(model.root);
+  old.forEach(release);
   play();
   const box = bounds(model.root);
   frame = box.getCenter(new T.Vector3());
