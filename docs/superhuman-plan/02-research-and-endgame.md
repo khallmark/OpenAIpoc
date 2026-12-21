@@ -48,8 +48,8 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 
 - **Totals:** Physics 168,000; Biochemistry 390,000 for the chain plus 9,000 for the module; Engineering 35,000 plus 8,000 for two modules [DERIVED].
 - **Cash on the path:** Advanced Workshop 12,000, Advanced Quantum Lab 25,000, hull 12,000, two modules 1,400, three Passenger Modules 1,200 = 51,600. The Advanced Biochemistry Lab (20,000) and base 2 (20,000 and its shell and garrison) are in 08.
-- **One lab is enough for Physics.** Steps 2 to 5 and 7 are 144,000 man-hours: 360 hours, 15 days, in the starting Quantum lab. The systems cannot start before E1 and step 9 cannot start before a nine-midnight build, so extra Quantum labs gain nothing that base 2 and cash do not take back (08 section 9: with the pair, victory is six days later).
-- **The chain is where the time goes.** 390,000 man-hours is 487 hours in a 10-seat lab and 975 hours in a 5-seat lab. 08 puts a raid cycle at about 4.7 days with 48 hours of preparation; without the Advanced Biochemistry Lab victory is 15 days later (08 section 9).
+- **One lab is enough for Physics.** Steps 2 to 5 and 7 are 144,000 man-hours: 360 hours, 15 days, in the starting Quantum lab. The systems cannot start before E1 and step 9 cannot start before a nine-midnight build, so extra Quantum labs gain nothing that base 2 and cash do not take back (08 section 9: with the pair, victory is eleven days later).
+- **The chain is where the time goes.** 390,000 man-hours is 487 hours in a 10-seat lab and 975 hours in a 5-seat lab. 08 puts a raid cycle at about 4.4 days with 48 hours of preparation; without the Advanced Biochemistry Lab victory is 19 days later (08 section 9).
 - Research score counts toward funding only. It does not arm the aliens: alien infantry gear follows lifetime tactical-mission score, and guard kit follows the week [EXE SCORE-EQLEVEL, TD6].
 
 > **Engine today (RR-12, RR-13; softer).** Every UFO type carries the three system unlocks [ENGINE tools/extractors/extract_vehicles.cpp]. Recovering a Probe or Scout wreck completes them with no battle [ENGINE game/ui/tileview/cityview.cpp `UfoRecoveryBegin`], and a manned recovery completes them whatever the result [ENGINE game/state/battle/battle.cpp `exitBattle`, case `UfoRecovery`]. In the original only a won manned mission does. Rule: research the topics when they are listed, never plan on the shortcut, never abort a landing to farm it, and log which event listed them so 06 can separate the runs. 08 does not use it.
@@ -82,7 +82,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 | 6 | The Alien Dimension | the crossing | 15 hours with 5 seats, 7.5 with 10. Rank 1 the moment it is listed. |
 | 7 | Fillers, section 3.4 | lab free | Dimension Gates (5,000) is startable on Day 1 and is the only Physics work before E1 besides UFO-type topics. |
 
-**Biochemistry labs** (the starting lab; from 08's Day 48 the Advanced Biochemistry Lab at base 2):
+**Biochemistry labs** (the starting lab; from 08's Day 41 the Advanced Biochemistry Lab at base 2):
 
 | Rank | Topic | Starts when | Note |
 | --- | --- | --- | --- |
@@ -92,7 +92,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 | 4 | Advanced Biochemistry Lab | rank 3 done | 16,000. Then RS-4. |
 | 5 | Toxin line and species fillers, section 3.4 | specimens in stores | |
 
-**Workshops.** (1) Two Bio-Transport Modules as soon as the module research is done (10 hours each with 5 engineers). (2) The gate hull the hour the Advanced Workshop is staffed and the Bio-Transport topic is done (43.75 hours with 10 engineers, 87.5 with the 5 that 08 can house then). (3) Raid kit the next raid needs (section 6.4). (4) Hulls for sale: 01 owns selling, 08 books the line at 3.8 hulls a week. Kit for the next raid goes ahead of a hull for sale; a Devastator is 12,000 man-hours, a third of a hull.
+**Workshops.** (1) Two Bio-Transport Modules as soon as the module research is done (10 hours each with 5 engineers). (2) The gate hull the hour the Advanced Workshop is staffed and the Bio-Transport topic is done (43.75 hours with 10 engineers). (3) Raid kit the next raid needs (section 6.4). (4) Hulls for sale: 01 owns selling, 08 books the line at 3.8 hulls a week. Kit for the next raid goes ahead of a hull for sale; a Devastator is 12,000 man-hours, a third of a hull.
 
 ### 3.3 Facilities and staff
 
@@ -356,11 +356,11 @@ What 08's one-at-a-time table says about research choices (variant a):
 
 | Choice | Effect on victory |
 | --- | --- |
-| Two extra Quantum labs ordered Day 3 | 6 days later |
-| No Advanced Biochemistry Lab | 15 days later |
-| Preparation per building 0 h / 105 h instead of 48 h | 14 days sooner / 20 days later |
-| No Cult raids | 40 days later |
-| E1, E3 and first body on Days 15, 22, 15 with the other late inputs | victory Day 129 instead of Day 89 |
+| Two extra Quantum labs ordered Day 3 | 11 days later |
+| No Advanced Biochemistry Lab | 19 days later |
+| Preparation per building 0 h / 105 h instead of 48 h | 13 days sooner / 24 days later |
+| No Cult raids | 38 days later with the air budget still paid |
+| E1, E3 and first body on Days 15, 22, 15 with the other late inputs | victory Day 130 instead of Day 84 |
 
 The preparation row is the one this file can move: 48 hours per building is a guess, and RS-26 with the kit log of 6.4 is how it gets measured. 08 books the cost of objective breakers (RS-31). It does not schedule any filler line of 3.4 or any workshop time for raid kit; each takes hours from the hull line.
 

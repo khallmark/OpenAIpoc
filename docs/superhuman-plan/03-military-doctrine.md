@@ -211,7 +211,7 @@ This file owns the air budget that 08 books. It is paid last (08 rule 3).
 | Mondays, Days 21, 28, 35 | 27,400 each | 3 replacement bikes with arrays (18,600), 80 missiles (8,800) | Assault and Destroyer weeks. Losses are `[MEASURE]` |
 | Each Monday after | 15,000 | missiles, one or two replacements | From the Bomber on, Janitor bikes fail the test and nothing planned replaces them: answer those drops on the ground (ML-8) |
 
-Kept from the start: both Phoenix Hovercars (Bolter and Janitor) and the Valkyrie, squad A's transport, which does not dogfight. In variants b and c of 08 the Day-1 bikes and half to three quarters of this budget are cut: the air arm is then the two Phoenixes, and drops are answered on the ground with ML-8.
+Kept from the start: both Phoenix Hovercars (Bolter and Janitor) and the Valkyrie, squad A's transport, which does not dogfight. In variant b of 08 the Day-1 bikes and half this budget are cut: the air arm is then the two Phoenixes. In variant c the bikes stay and three quarters of the budget goes from the Monday of the cut. In both, drops are answered mainly on the ground with ML-8.
 
 **ML-15. Ammunition.** Reloads come from base stock; an empty stock leaves the craft unarmed [ENGINE game/state/city/vequipment.cpp]. Hold one full reload per array in stores every Sunday. Janitor and Justice are Megapol's, Prophet and Retribution Marsec's: if either maker reads 35% (ML-6), buy two weeks ahead.
 

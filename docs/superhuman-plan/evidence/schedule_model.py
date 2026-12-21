@@ -290,8 +290,13 @@ class Sim:
         t = self.techs("B2")
         for kind in ("AQPL", "AW", "ABL"):
             if kind + "_ordered" in self.flags and kind + "_staffed" not in self.flags:
-                t += 10
+                t += max(0, (self.p["hull_engineers"] if kind == "AW" else 10) - self.hired_for(kind))
         return min(30, max(t, 10 if self.b2 else 0))
+
+    def hired_for(self, kind):
+        """Technicians at base 2 already hired or moved for this 2x2 facility (they are in techs("B2") too)."""
+        seated = sum(x["staff"] for x in self.labs + self.shop if x["id"] == kind)
+        return max(seated, self.pre.get(kind, 0))
 
     def targets(self, plan=False):
         p, d = self.p, self.day
@@ -524,7 +529,7 @@ class Sim:
                 self.mile("Base 2 bought and garrisoned", "a 2x2 topic within 48 h, garrison of 10 with lethal kit staged, spending rule")
         blocked = self.place_large() or blocked
         self.staff_large()
-        # squad B and spares only when no critical-path order is waiting for cash
+        # squad B only when no critical-path order is waiting for cash
         want = core + b
         if d > 1 and not blocked and self.sol >= core:
             if self.sol < want:

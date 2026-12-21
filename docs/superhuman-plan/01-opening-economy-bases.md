@@ -13,7 +13,7 @@ Baseline: develop `874a5700`, checked 2026-12-21; data values were read from tha
 5. Cult raids start at 08's milestone **First Cult raid**, twice a week, with the RAID button and a craft that has a Cargo Module. Plan on 30,000 a raid until one is measured. While funding lasts they stop at a lifetime tactical score of 4,000 (EC-17); without funding they cannot stop.
 6. Base 2 is bought at milestone **Base 2**, for 2x2 floor space, with ten armed soldiers standing in it the same day. It holds all three advanced facilities.
 7. The Advanced Workshop builds Bio-Transport hulls for sale from milestone **First hull sold**: 3.8 a week at 22,000 margin each. A craft sale never lowers the craft price.
-8. Without Cult raids 08's victory moves 40 days later; without raids and hulls the plan never finishes.
+8. Without Cult raids 08's victory moves 38 days later, or 18 if the air budget is cut to a quarter as well; without raids and hulls the plan never finishes.
 9. Funding ends for good at a Monday when the Government's view of X-COM is below -50, or when the lifetime score of completed weeks is below -2,400. Section 9 owns the score bands.
 10. After a cut: air budget to a quarter, three raids a week, then the ladder of EC-39. The game is lost at the first Monday that leaves the balance below -5,000.
 
@@ -103,11 +103,11 @@ A lab or workshop produces the sum of its seated skills each hour. Skill is fixe
 | A lethal primary for a soldier already counted in a garrison or in squad A | 20,000 |
 | The materials of a hull (12,000, back as 34,000 in two days) | 0 |
 | Critical path: garrison and squad A hires and their armour, base 2 and its build list, the three advanced facilities, their staff | 20,000 + one Monday of pay and upkeep |
-| Everything else: squad B, spares, extra labs, Marsec armour, bribes | 20,000 + 1.5 Mondays of pay and upkeep + 10,000 |
+| Everything else: squad B, extra labs, Marsec armour, bribes | 20,000 + 1.5 Mondays of pay and upkeep + 10,000 |
 
-"One Monday" is the pay and upkeep the coming Monday will charge after the purchase. Income is never counted, because a funding cut is announced only on the Monday it happens. 08 computed what this rule costs: ten days of calendar against a plan that breaks the floor on Day 24 without it.
+"One Monday" is the pay and upkeep the coming Monday will charge after the purchase. Income is never counted, because a funding cut is announced only on the Monday it happens. 08 computed what this rule costs: five days of calendar against a plan that breaks the floor on Day 24 without it.
 
-**EC-3 What a short week gives up, in order.** The air budget is paid last, after the floor, the next payroll and any critical-path order that is due, on Mondays as well; what cannot be paid is carried as owed. Then squad B and spares wait. Garrison hires, lethal kit for standing soldiers and the next critical-path order are never deferred for the air budget.
+**EC-3 What a short week gives up, in order.** The air budget is paid last, after the floor, the next payroll and any due order for base 2, the Advanced Workshop or the Advanced Quantum Lab; what cannot be paid is carried as owed. On a Monday it is paid before that day's hires and the Advanced Biochemistry Lab, which is speed and not a gate. Then squad B waits. Outside that Monday payment, garrison hires, lethal kit for standing soldiers and those three orders are never deferred for the air budget.
 
 **EC-4 Sunday check.** Every Sunday 12:00: if the balance is below Monday's pay and upkeep plus 20,000, sell loot and surplus stock in full (EC-27), then a spare Phoenix. Never the Valkyrie or the Wolfhound.
 
@@ -169,7 +169,7 @@ When the Bio-Transport Module is done the Workshop builds two (700 and 4,000 man
 | EC-9 | **Replace, do not trade up.** A lost member of a critical-path lab is replaced from the next list. Dismissing on Sunday and rehiring on Monday saves nothing: the fee is a week's pay |
 | EC-10 | **Technicians do not fight.** Keep them out of every dispatch. In the original every employee standing in a base is drafted into its defence, armed or not [EXE BD04] |
 
-08 section 4 has the 40 seats. Two extra Quantum labs at base 1 are not ordered: in 08 they gain nothing and cost six days.
+08 section 4 has the 40 seats. Two extra Quantum labs at base 1 are not ordered: in 08 they gain nothing and victory comes later.
 
 ## 6. Bases
 
@@ -210,7 +210,7 @@ When the Bio-Transport Module is done the Workshop builds two (700 and 4,000 man
 1. Fly the ten to the site first and confirm they are there.
 2. Buy. Check the funds fell by the listed price and the base is listed.
 3. Disembark them into the building and read back the count before the clock runs.
-4. Place two Security Stations beside the lift, three Living Quarters and a Stores the same hour (20,000). Place the first 2x2 facility the hour its topic finishes. Order the last two quarters with the Advanced Biochemistry Lab, or with the Workshop if EC-2 passes easily (08 section 4).
+4. Place two Security Stations beside the lift, three Living Quarters and a Stores the same hour (20,000). Place the first 2x2 facility the hour its topic finishes. Order the last two quarters with the Advanced Biochemistry Lab (08 section 4).
 5. When the quarters finish, re-home the ten or hire local replacements one at a time. The count standing in the building never drops below the garrison.
 
 The garrison stands as visitors for three midnights, because quarters take three and stations two. Whether the harness can hold visitors in a base is [MEASURE]; if it cannot, expansion stops until it can. A site can hold the aliens seeded at new game: on one December seed of eight the bought Warehouse Eight held four. They start no defence; sweep the building at once (03 ML-32).
@@ -273,7 +273,7 @@ The original also bills the raided owner 50 for each map part destroyed and, fro
 | ID | Rule |
 | --- | --- |
 | EC-16 | **Start.** The first raid flies when eight raiders carry lethal primaries, the Wolfhound with its Cargo Module can reach a temple, and every base keeps its garrison with lethal kit. That is 08's milestone **First Cult raid**. Before it the guns sold cannot arm a raid squad and a recovery squad at once |
-| EC-17 | **Score cap, while funding lasts.** No lethal Cult raid starts when the Score screen's lifetime Tactical Missions total is 4,000 or more, unless cash is inside the EC-4 line. Lifted when funding is cut or opens at 10,000 (G4): there 08 shows the stop costing 29 to 91 days. See 7.3 |
+| EC-17 | **Score cap, while funding lasts.** No lethal Cult raid starts when the Score screen's lifetime Tactical Missions total is 4,000 or more, unless cash is inside the EC-4 line. Lifted when funding is cut or opens at 10,000 (G4): there 08 shows the stop costing a month in variant b, and in c two to three months or the campaign. See 7.3 |
 | EC-18 | **Window.** Raid only while the Cult's infiltration reads 49% or less. At 50% a takeover roll may already be live [ENGINE organisation.cpp `takeOver`]. A temple is one of the Senate's four spread neighbours, so alien drops on the Senate shorten the window (03 section 2.2). After a takeover, stop: guards join the aliens and nothing can be bought back |
 | EC-19 | **Guard tier.** Guard kit rises one tier each Monday. From the seventh Monday an un-taken Cult is at tier 9: Disruptor Guns on four weapon rows in ten and a Personal Disruptor Shield on every guard as extracted [ENGINE equipment_sets.xml `HUMAN_9`; gamestate.cpp `updateEndOfWeek`]. Disruptor Guns enter guard kit at tier 6 and Devastator Cannons at tier 8. 03 section 6.3 has the kit for shielded guards. The first tier-9 raid is a probe by squad A [MEASURE]. With funding intact, raids go on only if it passes EC-22; stopping there costs no days in 08. Without funding they go on unless raids lose more than they earn. **Engine today (T10, open, softer):** develop omits the original's +3 tiers after a takeover |
 | EC-20 | **Pace.** Two a week, Tuesday and Friday, one sortie a day for the whole force. Three a week when EC-4 applies or funding is cut. Squad B raids when it has eight; until then squad A |
@@ -296,7 +296,7 @@ Aliens draw their kit by the lifetime tactical score [ENGINE game/state/shared/a
 
 Every battle adds to this score; sweeps, recoveries and alien-building raids are not optional, Cult raids are. At +250 a raid the cap allows 16 raids if nothing else scored, fewer in practice [DERIVED]. The first step cannot be avoided and brings the first Disruptor Gun specimens. The 4,000 step puts Devastator Cannons on five weapon rows in ten, and the squads will meet them in the alien dimension. Discretionary raids must not be what carries the score across it.
 
-In 08's variant a the tier-9 Monday (EC-19) falls a week after the first hull sale, and even at three raids a week from the first raid the Cult alone adds 3,750 by then [DERIVED]. Where the cap falls earlier depends on what sweeps and recoveries add [MEASURE]. In variant a stopping at either limit costs no days, and a window that closes on Day 35 costs eight. Without funding a stop is expensive (08 section 9): 29 to 34 days in variant b, 71 to 91 in variant c. There the squads accept Devastators early. That is one more reason to fix G4 and hold the Government. Above the cap a bad score week is repaired with research and UFO kills (9.2), not raids.
+In 08's variant a the tier-9 Monday (EC-19) falls nine days after the first hull sale, and even at three raids a week from the first raid the Cult alone adds 3,750 by then [DERIVED]. Where the cap falls earlier depends on what sweeps and recoveries add [MEASURE]. In variant a stopping at either limit costs no days, and a window that closes on Day 35 costs six. Without funding a stop is expensive (08 section 9): about a month in variant b, less if the air budget is cut to a quarter first; two to three months in variant c, or the campaign. There the squads accept Devastators early. That is one more reason to fix G4 and hold the Government. Above the cap a bad score week is repaired with research and UFO kills (9.2), not raids.
 
 Stun-first raids are a probe arm, not doctrine. A Stun Grapple (400) knocks out a Cultist in one hit about six times in ten [DERIVED from the engine's damage code] and scores about a quarter as much. Whether armour reduces stun in the original is [UNBOUND].
 
@@ -340,7 +340,7 @@ Every row but the first needs research and specimens that 02 owns and 08 does no
 
 **EC-25.** When the Advanced Workshop is staffed with ten engineers and the gate craft is built, it builds Bio-Transport hulls without pause and each is sold the day it is finished. One hull is 35,000 man-hours and 12,000 of materials and sells for 34,000. Ten engineers make 3.84 a week: 84,500 of margin against 8,300 of wages and beds [DERIVED]. A job needs only its 12,000 in hand: EC-2 exempts it from the floor. Each hull arrives with four Cargo and four Bio-Transport Modules already fitted [ENGINE vehicle_types.xml]; they are part of the sale price.
 
-This is an upper bound until measured: the staffed rate, the day a hull is ready and the price a week later have never been observed. At the 17,000 price floor the line is worth two days in 08.
+This is an upper bound until measured: the staffed rate, the day a hull is ready and the price a week later have never been observed. At the 17,000 price floor 08 finds victory 7 days later with full funding and 48 to 59 days later without.
 
 **EC-26 Product test for anything else.** Research done; specimen in hand; margin of 0.15 a man-hour or more; a displayed sale price; Stores room for the batch; cash for two units above the EC-2 floor; and the batch fits under `L`.
 
@@ -423,13 +423,13 @@ It starts at 55 to 75 [ENGINE organisations.xml; gamestate.cpp]. The cut is 106 
 | Step | Action |
 | --- | --- |
 | 1 | Air budget to a quarter: ammunition for what still flies |
-| 2 | Three Cult raids a week for as long as EC-18 allows. EC-17 is lifted: on the hull line alone victory comes 71 or more days later (08 section 9) |
+| 2 | Three Cult raids a week for as long as EC-18 allows. EC-17 is lifted: on the hull line alone victory comes months later or not at all (08 section 9) |
 | 3 | No hires or builds outside the critical path. The hull line is the way out: keep its orders |
 | 4 | Dismiss technicians with no seat or no topic after three idle days. Demolish any facility with upkeep and no user |
 | 5 | Sell stock in full, then spare craft. The Valkyrie, the Wolfhound and the gate craft are last |
 | 6 | Every Sunday: if `balance - Monday's pay and upkeep` is below -5,000, liquidate before midnight |
 
-Survivable Mondays with no income are `floor((balance + 5,000) / burn)` [EXE G8; DERIVED]. 08's variant c, with steps 1 and 2, reaches the hull line and wins 14 days later than variant a. In 08's late case, at 15,000 a raid, steps 1 and 2 do not carry the payroll and the plan is steps 3 to 6 with no victory date.
+Survivable Mondays with no income are `floor((balance + 5,000) / burn)` [EXE G8; DERIVED]. 08's variant c, with steps 1 and 2, reaches the hull line and wins 18 days later than variant a. In 08's late case, at 15,000 a raid, steps 1 and 2 do not carry the payroll and the plan is steps 3 to 6 with no victory date.
 
 ## 10. What the harness cannot do yet
 
