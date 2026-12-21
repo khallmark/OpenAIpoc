@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Model library · X-COM Apocalypse</title>
+<link rel="icon" href="data:,">
+<script type="importmap">{"imports":{"three":"../characters/three.module.min.js"}}</script>
+<style>
+  :root { color-scheme: dark; font: 15px/1.45 system-ui, sans-serif; background: #20262d; color: #e8ecef; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template-columns: 17rem 1fr; }
+  aside { overflow: auto; padding: 1rem; background: #171b20; display: flex; flex-direction: column; gap: 1rem; }
+  h1 { font-size: 1.1rem; margin: 0; }
+  h2 { font-size: .8rem; margin: .8rem 0 .3rem; color: #a9b6c2; }
+  nav button { display: block; width: 100%; text-align: left; }
+  button, select { font: inherit; color: inherit; background: #2a323b; border: 1px solid #46525f; border-radius: 5px; padding: .35rem .6rem; min-height: 2.1rem; }
+  button[aria-pressed=true], button[aria-current=true] { background: #c9d6e2; color: #14181c; }
+  :focus-visible { outline: 3px solid #ffb64d; outline-offset: 2px; }
+  label { display: grid; gap: .2rem; margin: .4rem 0; }
+  label.line { display: flex; gap: .5rem; align-items: center; }
+  main { position: relative; min-width: 0; min-height: 0; }
+  canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #views { position: absolute; left: 1rem; bottom: 1rem; display: flex; flex-wrap: wrap; gap: .3rem; }
+  #about { position: absolute; left: 1rem; top: 1rem; max-width: 34rem; margin: 0; background: #171b20d9; padding: .5rem .8rem; border-radius: 5px; }
+  @media (max-width: 700px) { body { grid-template: 45dvh 1fr / 1fr; } main { order: -1; } }
+</style>
+<body>
+<aside>
+  <h1>Model library</h1>
+  <nav aria-label="Models"></nav>
+  <section id="controls" aria-label="Model options"></section>
+</aside>
+<main>
+  <canvas tabindex="0" aria-label="Model view. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
+  <p id="about" role="status">Loading</p>
+  <div id="views" role="group" aria-label="View direction"></div>
+</main>
+<script type="module">
+import { T, createStage, load, attach, wear, bounds, camera } from "./stage.js";
+const $ = (q) => document.querySelector(q), canvas = $("canvas");
+const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const stage = createStage(canvas);
+stage.renderer.setClearColor(0x3b444e);
+const rows = await (await fetch("checklist.json")).json();
+const names = new Map();
+for (const r of rows) if (r.model && !names.has(r.model)) names.set(r.model, r);
+const agents = [...names.keys()].filter((id) => /agent|megapol/.test(id));
+const state = { id: names.has("megapol") ? "megapol" : [...names.keys()][0], yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "" };
+let model, action, frame = null, tall = 10, wide = 10, job = 0;
+const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
+const title = (s) => s.replace(/[-_]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+async function show() {
+  const mine = ++job;
+  const damagedFile = `${state.id}.damaged`;
+  const hasDamage = (await fetch(`glb/${damagedFile}.glb`, { method: "HEAD" })).ok;
+  const next = await load(hasDamage && state.damaged ? damagedFile : state.id), info = next.info;
+  if (info.kind === "agent") {
+    for (const p of PARTS) if (state.parts[p] && state.parts[p] !== state.id) wear(next, await load(state.parts[p]), p);
+    if (state.weapon) attach(next, "grip_r", await load(state.weapon), "grip");
+  }
+  const pods = [];
+  if (info.slots) for (const id of names.keys()) if (rows.find((r) => r.model === id && r.group === "vehicle equipment")) pods.push((await load(id)).info);
+  for (const [slot, fits] of Object.entries(info.slots ?? {})) {
+    state.slots[slot] ??= pods.find((p) => p.fits === fits)?.id ?? "";
+    if (state.slots[slot]) attach(next, slot, await load(state.slots[slot]), "mount");
+  }
+  if (mine !== job) return;
+  model = next;
+  if (state.surface !== "finished") model.root.traverse((o) => { if (o.isMesh) o.material = new T.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.75, wireframe: state.surface === "wire" }); });
+  stage.pivot.clear();
+  stage.pivot.add(model.root);
+  play();
+  const box = bounds(model.root);
+  frame = box.getCenter(new T.Vector3());
+  const size = box.getSize(new T.Vector3());
+  tall = size.y * 0.58;
+  wide = Math.hypot(size.x, size.z) * 0.53;
+  stage.light(frame, size.length() * 0.6);
+  options(info, pods, hasDamage);
+  $("#about").textContent = `${names.get(state.id).name}: ${info.status}.` + (info.inferred ? ` Not shown in the original art: ${info.inferred.join("; ")}.` : "");
+}
+
+function play() {
+  model.mixer.stopAllAction();
+  const clip = model.clips.find((c) => c.name === state.clip) ?? model.clips[0];
+  if (!clip) return (action = null);
+  action = model.mixer.clipAction(clip).play();
+  model.mixer.update(0);
+}
+
+function options(info, pods, hasDamage) {
+  const box = $("#controls"), old = document.activeElement?.id;
+  const pick = (id, label, values, value, set) => {
+    const s = make("select", { id, onchange: () => set(s.value) }, ...values.map(([v, t]) => make("option", { value: v, textContent: t, selected: v === value })));
+    return make("label", { textContent: label }, s);
+  };
+  const tick = (id, label, checked, set) => { const i = make("input", { id, type: "checkbox", checked, onchange: () => set(i.checked) }); return make("label", { className: "line" }, i, label); };
+  const list = [pick("surface", "Surface", [["finished", "Finished"], ["clay", "Clay"], ["wire", "Wireframe"]], state.surface, (v) => { state.surface = v; show(); })];
+  if (model.clips.length) {
+    const current = model.clips.some((c) => c.name === state.clip) ? state.clip : model.clips[0].name;
+    list.push(pick("clip", "Animation", model.clips.map((c) => [c.name, title(c.name)]), current, (v) => { state.clip = v; play(); }), tick("play", "Play", state.play, (v) => (state.play = v)));
+  }
+  if (info.kind === "agent") {
+    for (const p of PARTS) list.push(pick(p, title(p), agents.map((a) => [a, names.get(a).model === "megapol" ? "Megapol" : "Plain"]), state.parts[p] ?? state.id, (v) => { state.parts[p] = v; show(); }));
+    list.push(pick("weapon", "Weapon", [["", "None"], ["m4000", "Marsec M4000"]], state.weapon, (v) => { state.weapon = v; if (v) state.clip = "aim"; show(); }));
+  }
+  for (const [slot, fits] of Object.entries(info.slots ?? {}))
+    list.push(pick(slot, `${title(fits)} mount ${+slot.slice(5) + 1}`, [["", "Empty"], ...pods.filter((p) => p.fits === fits).map((p) => [p.id, names.get(p.id).name])], state.slots[slot], (v) => { state.slots[slot] = v; show(); }));
+  if (hasDamage) list.push(tick("damaged", "Damaged", state.damaged, (v) => { state.damaged = v; show(); }));
+  box.replaceChildren(make("h2", { textContent: "Options" }), ...list);
+  if (old) document.getElementById(old)?.focus();
+}
+
+let group;
+for (const [id, r] of names) {
+  if (r.group !== group) $("nav").append(make("h2", { textContent: title((group = r.group)) }));
+  const b = make("button", { textContent: id === "megapol" ? "Megapol armour" : id === "xcom-agent" ? "X-COM agent" : r.name, onclick: () => {
+    Object.assign(state, { id, parts: {}, slots: {}, weapon: "", damaged: false, zoom: 1 });
+    document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-current", x === b));
+    show();
+  } });
+  b.setAttribute("aria-current", id === state.id);
+  $("nav").append(b);
+}
+["Front", "Front left", "Left", "Back left", "Back", "Back right", "Right", "Front right"].forEach((t, i) => $("#views").append(make("button", { textContent: t, onclick: () => Object.assign(state, { yaw: (i * Math.PI) / 4, pitch: 0.3 }) })));
+$("#views").append(make("button", { textContent: "Top", onclick: () => Object.assign(state, { yaw: 0, pitch: 1.565 }) }));
+
+const turn = (x, y) => { state.yaw -= x; state.pitch = Math.max(-1.5, Math.min(1.5, state.pitch + y)); };
+const zoom = (k) => (state.zoom = Math.max(0.15, Math.min(4, state.zoom * k)));
+canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
+canvas.onpointermove = (e) => { if (canvas.hasPointerCapture(e.pointerId)) turn(e.movementX * 0.01, e.movementY * 0.01); };
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
+canvas.onkeydown = (e) => {
+  const move = { ArrowLeft: [0.15, 0], ArrowRight: [-0.15, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key];
+  if (move) turn(...move); else if (e.key === "+" || e.key === "=") zoom(0.85); else if (e.key === "-") zoom(1.18); else return;
+  e.preventDefault();
+};
+const clock = new T.Clock();
+stage.renderer.setAnimationLoop(() => {
+  const dt = clock.getDelta(), w = canvas.clientWidth, h = canvas.clientHeight;
+  if (!frame || !w || !h) return;
+  const ratio = Math.min(2, devicePixelRatio);
+  if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) { stage.renderer.setPixelRatio(ratio); stage.renderer.setSize(w, h, false); }
+  if (action && state.play) model.mixer.update(Math.min(dt, 0.1));
+  // Fit the height as seen from this angle, or the width if that is tighter.
+  const up = tall * Math.cos(state.pitch) + wide * Math.abs(Math.sin(state.pitch));
+  stage.renderer.render(stage.scene, camera(state.yaw, state.pitch, frame, Math.max(up, (wide * h) / w) * state.zoom, w / h));
+});
+await show();
+</script>

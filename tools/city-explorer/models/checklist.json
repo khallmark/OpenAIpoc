@@ -1,0 +1,1834 @@
+[
+ {
+  "key": "AGENTTYPE_X-COM_AGENT_ANDROID",
+  "name": "X-COM Agent (Android)",
+  "group": "agents",
+  "art": "xcom1",
+  "build": "five parts on the shared skeleton",
+  "state": "blockout",
+  "model": "xcom-agent"
+ },
+ {
+  "key": "AGENTTYPE_X-COM_AGENT_HUMAN",
+  "name": "X-COM Agent (Human)",
+  "group": "agents",
+  "art": "xcom1",
+  "build": "five parts on the shared skeleton",
+  "state": "blockout",
+  "model": "xcom-agent"
+ },
+ {
+  "key": "AGENTTYPE_X-COM_AGENT_HYBRID",
+  "name": "X-COM Agent (Hybrid)",
+  "group": "agents",
+  "art": "xcom1",
+  "build": "five parts on the shared skeleton",
+  "state": "blockout",
+  "model": "xcom-agent"
+ },
+ {
+  "key": "AGENTTYPE_X-COM_BIOCHEMIST",
+  "name": "X-COM Biochemist",
+  "group": "agents",
+  "art": "scntst",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_X-COM_BASE_TURRET_DISRUPTOR",
+  "name": "X-COM Disruptor Base Turret",
+  "group": "agents",
+  "art": "gun",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_X-COM_BASE_TURRET_LASER",
+  "name": "X-COM Laser Base Turret",
+  "group": "agents",
+  "art": "gun",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_X-COM_MECHANIC",
+  "name": "X-COM Mechanic",
+  "group": "agents",
+  "art": "scntst",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_X-COM_QUANTUM_PHYSICIST",
+  "name": "X-COM Quantum Physicist",
+  "group": "agents",
+  "art": "scntst",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_ALIEN_ARTIFACT",
+  "name": "Alien Artifact",
+  "group": "weapons and equipment",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_ALIEN_DETECTOR",
+  "name": "Alien Detector",
+  "group": "weapons and equipment",
+  "art": "item39",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_ALIEN_EGG_S_VOMIT_TUBE",
+  "name": "Alien Egg's Vomit Tube",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_ALIEN_GAS_GRENADE",
+  "name": "Alien Gas Grenade",
+  "group": "weapons and equipment",
+  "art": "item26",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_AUTO_CANNON_AP_CLIP",
+  "name": "Auto Cannon AP Clip",
+  "group": "weapons and equipment",
+  "art": "item12",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_AUTO_CANNON_HE_CLIP",
+  "name": "Auto Cannon HE Clip",
+  "group": "weapons and equipment",
+  "art": "item13",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_AUTO_CANNON_IN_CLIP",
+  "name": "Auto Cannon IN Clip",
+  "group": "weapons and equipment",
+  "art": "item14",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_BOOMEROID",
+  "name": "Boomeroid",
+  "group": "weapons and equipment",
+  "art": "item42",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_BRAINSUCKER_WEAPON",
+  "name": "Brainsuck",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_BRAINSUCKER_LAUNCHER",
+  "name": "Brainsucker Launcher",
+  "group": "weapons and equipment",
+  "art": "item44",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_BRAINSUCKER_POD",
+  "name": "Brainsucker Pod",
+  "group": "weapons and equipment",
+  "art": "item56",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_ANTHROPOD_DEAD",
+  "name": "Dead Anthropod",
+  "group": "weapons and equipment",
+  "need": "uses the anthropod model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_BRAINSUCKER_DEAD",
+  "name": "Dead Brainsucker",
+  "group": "weapons and equipment",
+  "need": "uses the brainsucker model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_CHRYSALIS_DEAD",
+  "name": "Dead Chrysalis",
+  "group": "weapons and equipment",
+  "need": "uses the chrysalis model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_HYPERWORM_DEAD",
+  "name": "Dead Hyperworm",
+  "group": "weapons and equipment",
+  "need": "uses the hyperworm model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGASPAWN_DEAD",
+  "name": "Dead Megaspawn",
+  "group": "weapons and equipment",
+  "need": "uses the megaspawn model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MICRONOID_AGGREGATE_DEAD",
+  "name": "Dead Micronoid Aggregate",
+  "group": "weapons and equipment",
+  "need": "uses the micronoid aggregate model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MULTIWORM_DEAD",
+  "name": "Dead Multiworm",
+  "group": "weapons and equipment",
+  "need": "uses the multiworm model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MULTIWORM_EGG_DEAD",
+  "name": "Dead Multiworm egg",
+  "group": "weapons and equipment",
+  "need": "uses the multiworm egg model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_OVERSPAWN_DEAD",
+  "name": "Dead Overspawn",
+  "group": "weapons and equipment",
+  "need": "uses the overspawn model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_POPPER_DEAD",
+  "name": "Dead Popper",
+  "group": "weapons and equipment",
+  "need": "uses the popper model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_PSIMORPH_DEAD",
+  "name": "Dead Psimorph",
+  "group": "weapons and equipment",
+  "need": "uses the psimorph model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_QUEENSPAWN_DEAD",
+  "name": "Dead Queenspawn",
+  "group": "weapons and equipment",
+  "need": "uses the queenspawn model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_SKELETOID_DEAD",
+  "name": "Dead Skeletoid",
+  "group": "weapons and equipment",
+  "need": "uses the skeletoid model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_SPITTER_DEAD",
+  "name": "Dead Spitter",
+  "group": "weapons and equipment",
+  "need": "uses the spitter model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_DEBUGGER_CANNON",
+  "name": "Debugger Cannon",
+  "group": "weapons and equipment",
+  "art": "item31",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_DEVASTATOR_CANNON",
+  "name": "Devastator Cannon",
+  "group": "weapons and equipment",
+  "art": "item41",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_DIMENSION_DESTABILISER",
+  "name": "Dimension Destabiliser",
+  "group": "weapons and equipment",
+  "art": "item36",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_DIMENSION_FORCE_FIELD",
+  "name": "Dimension Force Field",
+  "group": "weapons and equipment",
+  "art": "item52",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_DIMENSION_MISSILE",
+  "name": "Dimension Missile",
+  "group": "weapons and equipment",
+  "art": "item47",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_DIMENSION_MISSILE_LAUNCHER",
+  "name": "Dimension Missile Launcher",
+  "group": "weapons and equipment",
+  "art": "item46",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_DISRUPTOR_GUN",
+  "name": "Disruptor Gun",
+  "group": "weapons and equipment",
+  "art": "item40",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_ELERIUM",
+  "name": "Elerium",
+  "group": "weapons and equipment",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_ENERGY_POD",
+  "name": "Energy Pod",
+  "group": "weapons and equipment",
+  "art": "item53",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_ENTROPY_LAUNCHER",
+  "name": "Entropy Launcher",
+  "group": "weapons and equipment",
+  "art": "item45",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_ENTROPY_POD",
+  "name": "Entropy Pod",
+  "group": "weapons and equipment",
+  "art": "item57",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_FORCEWEB",
+  "name": "ForceWeb",
+  "group": "weapons and equipment",
+  "art": "item31",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_HEAVY_LAUNCHER_AG_MISSILE",
+  "name": "Heavy Launcher AG Missile",
+  "group": "weapons and equipment",
+  "art": "item18",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_HEAVY_LAUNCHER_HE_MISSILE",
+  "name": "Heavy Launcher HE Missile",
+  "group": "weapons and equipment",
+  "art": "item19",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_HEAVY_LAUNCHER_IN_MISSILE",
+  "name": "Heavy Launcher IN Missile",
+  "group": "weapons and equipment",
+  "art": "item20",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_HYPERWORM_S_BITE",
+  "name": "Hyperworm's Bite",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_INCENDIARY_GRENADE",
+  "name": "Incendiary Grenade",
+  "group": "weapons and equipment",
+  "art": "item58",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_ANTHROPOD_ALIVE",
+  "name": "Live Anthropod",
+  "group": "weapons and equipment",
+  "need": "uses the anthropod model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_BRAINSUCKER_ALIVE",
+  "name": "Live Brainsucker",
+  "group": "weapons and equipment",
+  "need": "uses the brainsucker model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_CHRYSALIS_ALIVE",
+  "name": "Live Chrysalis",
+  "group": "weapons and equipment",
+  "need": "uses the chrysalis model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_HYPERWORM_ALIVE",
+  "name": "Live Hyperworm",
+  "group": "weapons and equipment",
+  "need": "uses the hyperworm model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGASPAWN_ALIVE",
+  "name": "Live Megaspawn",
+  "group": "weapons and equipment",
+  "need": "uses the megaspawn model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MICRONOID_AGGREGATE_ALIVE",
+  "name": "Live Micronoid Aggregate",
+  "group": "weapons and equipment",
+  "need": "uses the micronoid aggregate model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MULTIWORM_ALIVE",
+  "name": "Live Multiworm",
+  "group": "weapons and equipment",
+  "need": "uses the multiworm model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MULTIWORM_EGG_ALIVE",
+  "name": "Live Multiworm egg",
+  "group": "weapons and equipment",
+  "need": "uses the multiworm egg model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_OVERSPAWN_ALIVE",
+  "name": "Live Overspawn",
+  "group": "weapons and equipment",
+  "need": "uses the overspawn model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_POPPER_ALIVE",
+  "name": "Live Popper",
+  "group": "weapons and equipment",
+  "need": "uses the popper model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_PSIMORPH_ALIVE",
+  "name": "Live Psimorph",
+  "group": "weapons and equipment",
+  "need": "uses the psimorph model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_QUEENSPAWN_ALIVE",
+  "name": "Live Queenspawn",
+  "group": "weapons and equipment",
+  "need": "uses the queenspawn model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_SKELETOID_ALIVE",
+  "name": "Live Skeletoid",
+  "group": "weapons and equipment",
+  "need": "uses the skeletoid model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_SPITTER_ALIVE",
+  "name": "Live Spitter",
+  "group": "weapons and equipment",
+  "need": "uses the spitter model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_BODY_UNIT",
+  "name": "Marsec Body Unit",
+  "group": "weapons and equipment",
+  "art": "xcom3a",
+  "build": "armour part on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_HEAD_UNIT",
+  "name": "Marsec Head Unit",
+  "group": "weapons and equipment",
+  "art": "xcom3c",
+  "build": "armour part on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_HEAVY_LAUNCHER",
+  "name": "Marsec Heavy Launcher",
+  "group": "weapons and equipment",
+  "art": "item17",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE",
+  "name": "Marsec High Explosive",
+  "group": "weapons and equipment",
+  "art": "item4",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_LEFT_ARM_UNIT",
+  "name": "Marsec Left Arm Unit",
+  "group": "weapons and equipment",
+  "art": "xcom3d",
+  "build": "armour part on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_LEG_UNITS",
+  "name": "Marsec Leg Units",
+  "group": "weapons and equipment",
+  "art": "xcom3b",
+  "build": "armour part on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_M4000_GUN_CLIP",
+  "name": "Marsec M4000 Gun Clip",
+  "group": "weapons and equipment",
+  "art": "item8",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_M4000_MACHINE_GUN",
+  "name": "Marsec M4000 Machine Gun",
+  "group": "weapons and equipment",
+  "art": "item7",
+  "state": "pilot",
+  "model": "m4000"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_MINILAUNCHER",
+  "name": "Marsec MiniLauncher",
+  "group": "weapons and equipment",
+  "art": "item21",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_PROXIMITY_MINE",
+  "name": "Marsec Proximity Mine",
+  "group": "weapons and equipment",
+  "art": "item3",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MARSEC_RIGHT_ARM_UNIT",
+  "name": "Marsec Right Arm Unit",
+  "group": "weapons and equipment",
+  "art": "xcom3e",
+  "build": "armour part on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEDI-KIT",
+  "name": "Medi-kit",
+  "group": "weapons and equipment",
+  "art": "item54",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_AP_GRENADE",
+  "name": "Megapol AP Grenade",
+  "group": "weapons and equipment",
+  "art": "item0",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_AUTO_CANNON",
+  "name": "Megapol Auto Cannon",
+  "group": "weapons and equipment",
+  "art": "item11",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_BODY_ARMOR",
+  "name": "Megapol Body Armor",
+  "group": "weapons and equipment",
+  "art": "xcom2a",
+  "build": "armour part on the shared skeleton",
+  "state": "pilot",
+  "model": "megapol"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_HELMET",
+  "name": "Megapol Helmet",
+  "group": "weapons and equipment",
+  "art": "xcom2c",
+  "build": "armour part on the shared skeleton",
+  "state": "pilot",
+  "model": "megapol"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_LASER_POD",
+  "name": "Megapol Laser Pod",
+  "group": "weapons and equipment",
+  "art": "item10",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_LASER_SNIPER_GUN",
+  "name": "Megapol Laser Sniper Gun",
+  "group": "weapons and equipment",
+  "art": "item9",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_LAWPISTOL",
+  "name": "Megapol Lawpistol",
+  "group": "weapons and equipment",
+  "art": "item5",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_LAWPISTOL_CLIP",
+  "name": "Megapol Lawpistol Clip",
+  "group": "weapons and equipment",
+  "art": "item6",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_LEFT_ARM_ARMOR",
+  "name": "Megapol Left Arm Armor",
+  "group": "weapons and equipment",
+  "art": "xcom2d",
+  "build": "armour part on the shared skeleton",
+  "state": "pilot",
+  "model": "megapol"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_LEG_ARMOR",
+  "name": "Megapol Leg Armor",
+  "group": "weapons and equipment",
+  "art": "xcom2b",
+  "build": "armour part on the shared skeleton",
+  "state": "pilot",
+  "model": "megapol"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_PLASMA_GUN",
+  "name": "Megapol Plasma Gun",
+  "group": "weapons and equipment",
+  "art": "item15",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_PLASMA_POD",
+  "name": "Megapol Plasma Pod",
+  "group": "weapons and equipment",
+  "art": "item16",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_RIGHT_ARM_ARMOR",
+  "name": "Megapol Right Arm Armor",
+  "group": "weapons and equipment",
+  "art": "xcom2e",
+  "build": "armour part on the shared skeleton",
+  "state": "pilot",
+  "model": "megapol"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_SMOKE_GRENADE",
+  "name": "Megapol Smoke Grenade",
+  "group": "weapons and equipment",
+  "art": "item2",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_STUN_GRAPPLE",
+  "name": "Megapol Stun Grapple",
+  "group": "weapons and equipment",
+  "art": "item25",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGAPOL_STUN_GRENADE",
+  "name": "Megapol Stun Grenade",
+  "group": "weapons and equipment",
+  "art": "item1",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGASPAWN_S_DISRUPTOR",
+  "name": "Megaspawn's Disruptor",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MEGASPAWN_S_LAUNCHER",
+  "name": "Megaspawn's Launcher",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MIND_BENDER",
+  "name": "Mind Bender",
+  "group": "weapons and equipment",
+  "art": "item38",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MIND_SHIELD",
+  "name": "Mind Shield",
+  "group": "weapons and equipment",
+  "art": "item37",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MINILAUNCHER_AG_MISSILE",
+  "name": "MiniLauncher AG Missile",
+  "group": "weapons and equipment",
+  "art": "item22",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MINILAUNCHER_HE_MISSILE",
+  "name": "MiniLauncher HE Missile",
+  "group": "weapons and equipment",
+  "art": "item23",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MINILAUNCHER_IN_MISSILE",
+  "name": "MiniLauncher IN Missile",
+  "group": "weapons and equipment",
+  "art": "item24",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MOTION_SCANNER",
+  "name": "Motion Scanner",
+  "group": "weapons and equipment",
+  "art": "item55",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MULTI-TRACKER",
+  "name": "Multi-Tracker",
+  "group": "weapons and equipment",
+  "art": "item29",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MULTIWORM_S_SPIT",
+  "name": "Multiworm's Spit",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_PSI-GRENADE",
+  "name": "PSI-Grenade",
+  "group": "weapons and equipment",
+  "art": "item30",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_PERSONAL_CLOAKING_FIELD",
+  "name": "Personal Cloaking Field",
+  "group": "weapons and equipment",
+  "art": "item51",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_PERSONAL_DISRUPTOR_SHIELD",
+  "name": "Personal Disruptor Shield",
+  "group": "weapons and equipment",
+  "art": "item49",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_PERSONAL_TELEPORTER",
+  "name": "Personal Teleporter",
+  "group": "weapons and equipment",
+  "art": "item50",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_POPPER_S_BOMB",
+  "name": "Popper's Bomb",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_POWER_SWORD",
+  "name": "Power Sword",
+  "group": "weapons and equipment",
+  "art": "item43",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_PSICLONE",
+  "name": "Psiclone",
+  "group": "weapons and equipment",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_PSIMORPH_S_MINDBENDER",
+  "name": "Psimorph's Mindbender",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_QUEENSPAWN_S_TENTACLES",
+  "name": "Queenspawn's Tentacles",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_MULTIWORM_BURST",
+  "name": "Spawn Hyperworms",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_SPITTER_S_VOMIT_FUNNEL",
+  "name": "Spitter's Vomit Funnel",
+  "group": "weapons and equipment",
+  "need": "part of the creature that carries it",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_TOXIGUN",
+  "name": "Toxigun",
+  "group": "weapons and equipment",
+  "art": "item32",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_TOXIGUN_A-CLIP",
+  "name": "Toxigun A-Clip",
+  "group": "weapons and equipment",
+  "art": "item33",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_TOXIGUN_B-CLIP",
+  "name": "Toxigun B-Clip",
+  "group": "weapons and equipment",
+  "art": "item34",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_TOXIGUN_C-CLIP",
+  "name": "Toxigun C-Clip",
+  "group": "weapons and equipment",
+  "art": "item35",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_TRACKER_GUN",
+  "name": "Tracker Gun",
+  "group": "weapons and equipment",
+  "art": "item28",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_TRACKER_GUN_CLIP",
+  "name": "Tracker Gun Clip",
+  "group": "weapons and equipment",
+  "art": "item27",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_VORTEX_MINE",
+  "name": "Vortex Mine",
+  "group": "weapons and equipment",
+  "art": "item48",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_X-COM_BODY_SHIELD",
+  "name": "X-COM Body Shield",
+  "group": "weapons and equipment",
+  "art": "xcom4a",
+  "build": "armour part on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_X-COM_HEAD_SHIELD",
+  "name": "X-COM Head Shield",
+  "group": "weapons and equipment",
+  "art": "xcom4c",
+  "build": "armour part on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_X-COM_LEFT_ARM_SHIELD",
+  "name": "X-COM Left Arm Shield",
+  "group": "weapons and equipment",
+  "art": "xcom4d",
+  "build": "armour part on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_X-COM_LEG_SHIELDS",
+  "name": "X-COM Leg Shields",
+  "group": "weapons and equipment",
+  "art": "xcom4b",
+  "build": "armour part on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_X-COM_RIGHT_ARM_SHIELD",
+  "name": "X-COM Right Arm Shield",
+  "group": "weapons and equipment",
+  "art": "xcom4e",
+  "build": "armour part on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_X-COM_BASE_TURRET_DISRUPTOR",
+  "name": "X-Com Base Turret's Disruptor",
+  "group": "weapons and equipment",
+  "need": "part of the base turret model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AEQUIPMENTTYPE_X-COM_BASE_TURRET_LASER",
+  "name": "X-Com Base Turret's Laser",
+  "group": "weapons and equipment",
+  "need": "part of the base turret model",
+  "state": "no model needed"
+ },
+ {
+  "key": "AGENTTYPE_ALIEN_GREY",
+  "name": "Alien Grey",
+  "group": "aliens",
+  "art": "grey",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_ANTHROPOD",
+  "name": "Anthropod",
+  "group": "aliens",
+  "art": "antrp",
+  "build": "five parts on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_BRAINSUCKER",
+  "name": "Brainsucker",
+  "group": "aliens",
+  "art": "bsk bsks",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CHRYSALIS",
+  "name": "Chrysalis",
+  "group": "aliens",
+  "art": "chrys",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_HYPERWORM",
+  "name": "Hyperworm",
+  "group": "aliens",
+  "art": "hypr hyprs",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_MEGASPAWN",
+  "name": "Megaspawn",
+  "group": "aliens",
+  "art": "mega megas",
+  "build": "five parts on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_MICRONOID_AGGREGATE",
+  "name": "Micronoid Aggregate",
+  "group": "aliens",
+  "art": "micro",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_MULTIWORM",
+  "name": "Multiworm",
+  "group": "aliens",
+  "art": "multi",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_MULTIWORM_EGG",
+  "name": "Multiworm egg",
+  "group": "aliens",
+  "art": "mwegg",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_OVERSPAWN",
+  "name": "Overspawn",
+  "group": "aliens",
+  "build": "city creature",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_POPPER",
+  "name": "Popper",
+  "group": "aliens",
+  "art": "popper poppers",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_PSIMORPH",
+  "name": "Psimorph",
+  "group": "aliens",
+  "art": "psi psis",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_QUEENSPAWN",
+  "name": "Queenspawn",
+  "group": "aliens",
+  "art": "queen",
+  "state": "pilot",
+  "model": "queenspawn"
+ },
+ {
+  "key": "AGENTTYPE_SKELETOID",
+  "name": "Skeletoid",
+  "group": "aliens",
+  "art": "skel",
+  "build": "five parts on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_SPITTER",
+  "name": "Spitter",
+  "group": "aliens",
+  "art": "spitr spitrs",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_ANNIHILATOR",
+  "name": "Annihilator",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_BIOTRANS",
+  "name": "Biotrans",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_BLAZER_TURBO_BIKE",
+  "name": "Blazer Turbo Bike",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_DIMENSION_PROBE",
+  "name": "Dimension Probe",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_EXPLORER",
+  "name": "Explorer",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_GRIFFON_AFV",
+  "name": "Griffon AFV",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_HAWK_AIR_WARRIOR",
+  "name": "Hawk Air Warrior",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_HOVERBIKE",
+  "name": "Hoverbike",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_PHOENIX_HOVERCAR",
+  "name": "Phoenix Hovercar",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_RETALIATOR",
+  "name": "Retaliator",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_STORMDOG",
+  "name": "Stormdog",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_VALKYRIE_INTERCEPTOR",
+  "name": "Valkyrie Interceptor",
+  "group": "X-COM craft",
+  "state": "pilot",
+  "model": "valkyrie-interceptor"
+ },
+ {
+  "key": "VEHICLETYPE_WOLFHOUND_APC",
+  "name": "Wolfhound APC",
+  "group": "X-COM craft",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_ALIEN_ASSAULT_SHIP",
+  "name": "Alien Assault Ship",
+  "group": "alien ships",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_ALIEN_BATTLESHIP",
+  "name": "Alien Battleship",
+  "group": "alien ships",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_ALIEN_BOMBER",
+  "name": "Alien Bomber",
+  "group": "alien ships",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_ALIEN_DESTROYER",
+  "name": "Alien Destroyer",
+  "group": "alien ships",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_ALIEN_ESCORT",
+  "name": "Alien Escort",
+  "group": "alien ships",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_ALIEN_FAST_ATTACK_SHIP",
+  "name": "Alien Fast Attack Ship",
+  "group": "alien ships",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_ALIEN_MOTHERSHIP",
+  "name": "Alien Mothership",
+  "group": "alien ships",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_ALIEN_PROBE",
+  "name": "Alien Probe",
+  "group": "alien ships",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_ALIEN_SCOUT",
+  "name": "Alien Scout",
+  "group": "alien ships",
+  "state": "pilot",
+  "model": "alien-scout"
+ },
+ {
+  "key": "VEHICLETYPE_ALIEN_TRANSPORTER",
+  "name": "Alien Transporter",
+  "group": "alien ships",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_AIRTAXI",
+  "name": "Airtaxi",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_AIRTRANS",
+  "name": "Airtrans",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_AUTOTAXI",
+  "name": "Autotaxi",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_AUTOTRANS",
+  "name": "Autotrans",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_CIVILIAN_CAR",
+  "name": "Civilian Car",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_CONSTRUCTION_VEHICLE",
+  "name": "Construction Vehicle",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_POLICE_CAR",
+  "name": "Police Car",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_POLICE_HOVERCAR",
+  "name": "Police Hovercar",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_RESCUE_TRANSPORT",
+  "name": "Rescue Transport",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
+  "key": "VEHICLETYPE_SPACE_LINER",
+  "name": "Space Liner",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_40MM_AUTO_CANNON",
+  "name": "40mm Auto Cannon",
+  "group": "vehicle equipment",
+  "art": "icon 8",
+  "build": "gun pod: one body, different muzzles; twin versions carry two",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_40MM_AUTO_CANNON_TURRET",
+  "name": "40mm Auto Cannon Turret",
+  "group": "vehicle equipment",
+  "art": "icon 24",
+  "build": "ball turret: one shield, one or two guns",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_ADVANCED_CONTROL_SYSTEM",
+  "name": "Advanced Control System",
+  "group": "vehicle equipment",
+  "art": "icon 38",
+  "build": "single devices",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_AIRGUARD_ANTI-AIR_CANNON",
+  "name": "Airguard Anti-Air Cannon",
+  "group": "vehicle equipment",
+  "art": "icon 25",
+  "build": "ball turret: one shield, one or two guns",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_BIO-TRANSPORT_MODULE",
+  "name": "Bio-Transport Module",
+  "group": "vehicle equipment",
+  "art": "icon 41",
+  "build": "transport crate: one shell, three interiors",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_BOLTER_4000_LASER_GUN",
+  "name": "Bolter 4000 Laser Gun",
+  "group": "vehicle equipment",
+  "art": "icon 0",
+  "build": "gun pod: one body, different muzzles; twin versions carry two",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_CARGO_MODULE",
+  "name": "Cargo Module",
+  "group": "vehicle equipment",
+  "art": "icon 39",
+  "build": "transport crate: one shell, three interiors",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_CLOAKING_FIELD",
+  "name": "Cloaking Field",
+  "group": "vehicle equipment",
+  "art": "icon 45",
+  "build": "single devices",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_DIMENSION_SHIFTER",
+  "name": "Dimension Shifter",
+  "group": "vehicle equipment",
+  "art": "icon 47",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_DISRUPTOR_BOMB_LAUNCHER",
+  "name": "Disruptor Bomb Launcher",
+  "group": "vehicle equipment",
+  "art": "icon 13",
+  "build": "alien bombs: one organic casing",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_FRAGMENT",
+  "name": "Disruptor Multi-Bomb Fragment",
+  "group": "vehicle equipment",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_LAUNCHER",
+  "name": "Disruptor Multi-Bomb Launcher",
+  "group": "vehicle equipment",
+  "art": "icon 15",
+  "build": "alien bombs: one organic casing",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_GLM_AIR_DEFENSE",
+  "name": "GLM Air defense",
+  "group": "vehicle equipment",
+  "art": "icon 28",
+  "build": "turret cannon: one cradle, three guns",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_GLM_ARRAY",
+  "name": "GLM Array",
+  "group": "vehicle equipment",
+  "art": "icon 26",
+  "build": "missile launchers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_HEAVY_DISRUPTOR_BEAM",
+  "name": "Heavy Disruptor Beam",
+  "group": "vehicle equipment",
+  "art": "icon 7",
+  "build": "disruptor beam: one tube used two, two and four times",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_HEAVY_WEAPONS_CONTROL",
+  "name": "Heavy Weapons Control",
+  "group": "vehicle equipment",
+  "art": "icon 37",
+  "build": "control box: one box used once, twice or three times",
+  "state": "blockout",
+  "model": "heavy-weapons-control"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_JANITOR_MISSILE_ARRAY",
+  "name": "Janitor Missile Array",
+  "group": "vehicle equipment",
+  "art": "icon 9",
+  "build": "missile launchers",
+  "state": "pilot",
+  "model": "janitor-missile-array"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_JUSTICE_MISSILE_LAUNCHER",
+  "name": "Justice Missile Launcher",
+  "group": "vehicle equipment",
+  "art": "icon 10",
+  "build": "missile launchers",
+  "state": "pilot",
+  "model": "justice-missile-launcher"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_LANCER_7000_LASER_GUN",
+  "name": "Lancer 7000 Laser Gun",
+  "group": "vehicle equipment",
+  "art": "icon 1",
+  "build": "gun pod: one body, different muzzles; twin versions carry two",
+  "state": "pilot",
+  "model": "lancer-7000"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_LARGE_DISRUPTION_SHIELD",
+  "name": "Large Disruption Shield",
+  "group": "vehicle equipment",
+  "art": "icon 44",
+  "build": "single devices",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_LASER_DEFENSE_ARRAY",
+  "name": "Laser Defense Array",
+  "group": "vehicle equipment",
+  "art": "icon 16",
+  "build": "gun pod: one body, different muzzles; twin versions carry two",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_LIGHT_DISRUPTOR_BEAM",
+  "name": "Light Disruptor Beam",
+  "group": "vehicle equipment",
+  "art": "icon 5",
+  "build": "disruptor beam: one tube used two, two and four times",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_LIGHT_WEAPONS_CONTROL",
+  "name": "Light Weapons Control",
+  "group": "vehicle equipment",
+  "art": "icon 35",
+  "build": "control box: one box used once, twice or three times",
+  "state": "blockout",
+  "model": "light-weapons-control"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_LINEAGE_PLASMA_CANNON",
+  "name": "Lineage Plasma Cannon",
+  "group": "vehicle equipment",
+  "art": "icon 3",
+  "build": "gun pod: one body, different muzzles; twin versions carry two",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_MEDIUM_DISRUPTOR_BEAM",
+  "name": "Medium Disruptor Beam",
+  "group": "vehicle equipment",
+  "art": "icon 6",
+  "build": "disruptor beam: one tube used two, two and four times",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_MEDIUM_WEAPONS_CONTROL",
+  "name": "Medium Weapons Control",
+  "group": "vehicle equipment",
+  "art": "icon 36",
+  "build": "control box: one box used once, twice or three times",
+  "state": "blockout",
+  "model": "medium-weapons-control"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_METRO_MULTIPOWER_PLUS",
+  "name": "Metro Multipower Plus",
+  "group": "vehicle equipment",
+  "art": "icon 34",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_METRO_POWERGRAV",
+  "name": "Metro Powergrav",
+  "group": "vehicle equipment",
+  "art": "icon 33",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_METRO_ROADGRAV",
+  "name": "Metro Roadgrav",
+  "group": "vehicle equipment",
+  "art": "icon 31",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_METRO_ROADHOG",
+  "name": "Metro Roadhog",
+  "group": "vehicle equipment",
+  "art": "icon 30",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_METRO_TURBOGRAV",
+  "name": "Metro Turbograv",
+  "group": "vehicle equipment",
+  "art": "icon 32",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_MISSILE_EVASION_MATRIX",
+  "name": "Missile Evasion Matrix",
+  "group": "vehicle equipment",
+  "art": "icon 42",
+  "build": "single devices",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_PASSENGER_MODULE",
+  "name": "Passenger Module",
+  "group": "vehicle equipment",
+  "art": "icon 40",
+  "build": "transport crate: one shell, three interiors",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_PLASMA_DEFENSE_ARRAY",
+  "name": "Plasma Defense Array",
+  "group": "vehicle equipment",
+  "art": "icon 17",
+  "build": "gun pod: one body, different muzzles; twin versions carry two",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_PLASMA_MULTI-SYSTEM",
+  "name": "Plasma Multi-System",
+  "group": "vehicle equipment",
+  "art": "icon 4",
+  "build": "defence dome: small gun balls on one housing",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_PLASMA_TURRET_CANNON",
+  "name": "Plasma Turret Cannon",
+  "group": "vehicle equipment",
+  "art": "icon 27",
+  "build": "turret cannon: one cradle, three guns",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_PROPHET_MISSILE_ARRAY",
+  "name": "Prophet Missile Array",
+  "group": "vehicle equipment",
+  "art": "icon 11",
+  "build": "missile launchers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_RENDOR_PLASMA_GUN",
+  "name": "Rendor Plasma Gun",
+  "group": "vehicle equipment",
+  "art": "icon 2",
+  "build": "gun pod: one body, different muzzles; twin versions carry two",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_RETRIBUTION_MISSILE_LAUNCHER",
+  "name": "Retribution Missile Launcher",
+  "group": "vehicle equipment",
+  "art": "icon 12",
+  "build": "missile launchers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_RUMBLE_CANNON",
+  "name": "Rumble Cannon",
+  "group": "vehicle equipment",
+  "art": "icon 29",
+  "build": "turret cannon: one cradle, three guns",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_SD_DELUXE",
+  "name": "SD Deluxe",
+  "group": "vehicle equipment",
+  "art": "icon 19",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_SD_ELITE",
+  "name": "SD Elite",
+  "group": "vehicle equipment",
+  "art": "icon 22",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "pilot",
+  "model": "sd-elite"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_SD_SPECIAL",
+  "name": "SD Special",
+  "group": "vehicle equipment",
+  "art": "icon 23",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_SD_SPORTS",
+  "name": "SD Sports",
+  "group": "vehicle equipment",
+  "art": "icon 20",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_SD_STANDARD",
+  "name": "SD Standard",
+  "group": "vehicle equipment",
+  "art": "icon 18",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_SD_TURBO",
+  "name": "SD Turbo",
+  "group": "vehicle equipment",
+  "art": "icon 21",
+  "build": "engines: a turbine and a slim booster in different numbers",
+  "state": "pilot",
+  "model": "sd-turbo"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_SMALL_DISRUPTION_SHIELD",
+  "name": "Small Disruption Shield",
+  "group": "vehicle equipment",
+  "art": "icon 43",
+  "build": "single devices",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_STASIS_BOMB_LAUNCHER",
+  "name": "Stasis Bomb Launcher",
+  "group": "vehicle equipment",
+  "art": "icon 14",
+  "build": "alien bombs: one organic casing",
+  "state": "missing"
+ },
+ {
+  "key": "VEQUIPMENTTYPE_TELEPORTER",
+  "name": "Teleporter",
+  "group": "vehicle equipment",
+  "art": "icon 46",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_ANDROID",
+  "name": "Android",
+  "group": "civilians",
+  "art": "robo1 robo2 robo3 robo4 robot",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_BUILDING_SECURITY",
+  "name": "Building security",
+  "group": "civilians",
+  "art": "sec",
+  "build": "five parts on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CHIEF_OF_POLICE",
+  "name": "Chief of Police",
+  "group": "civilians",
+  "art": "sec",
+  "build": "five parts on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CIVILIAN_FEMALE",
+  "name": "Civilian Female",
+  "group": "civilians",
+  "art": "nw1",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CIVILIAN_FEMALE_1",
+  "name": "Civilian Female 1",
+  "group": "civilians",
+  "art": "nw2",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CIVILIAN_FEMALE_2",
+  "name": "Civilian Female 2",
+  "group": "civilians",
+  "art": "nw3",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CIVILIAN_MALE",
+  "name": "Civilian Male",
+  "group": "civilians",
+  "art": "nm1",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CIVILIAN_MALE_1",
+  "name": "Civilian Male 1",
+  "group": "civilians",
+  "art": "nm2",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CIVILIAN_MALE_2",
+  "name": "Civilian Male 2",
+  "group": "civilians",
+  "art": "nm3",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CORPORATE_BOSS",
+  "name": "Corporate Boss",
+  "group": "civilians",
+  "art": "rm1",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CORPORATE_HOOD",
+  "name": "Corporate hood",
+  "group": "civilians",
+  "art": "xcom1",
+  "build": "five parts on the shared skeleton",
+  "state": "blockout",
+  "model": "xcom-agent"
+ },
+ {
+  "key": "AGENTTYPE_CULT_LEADER",
+  "name": "Cult Leader",
+  "group": "civilians",
+  "art": "cultl",
+  "build": "five parts on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_CULTIST",
+  "name": "Cultist",
+  "group": "civilians",
+  "art": "cult",
+  "build": "five parts on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_GANG_LEADER",
+  "name": "Gang leader",
+  "group": "civilians",
+  "art": "gangl",
+  "build": "five parts on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_GANGSTER",
+  "name": "Gangster",
+  "group": "civilians",
+  "art": "gang gang2",
+  "build": "five parts on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_LOWER_CLASS_FEMALE",
+  "name": "Lower Class Female",
+  "group": "civilians",
+  "art": "sw1",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_LOWER_CLASS_FEMALE_1",
+  "name": "Lower Class Female 1",
+  "group": "civilians",
+  "art": "sw2",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_LOWER_CLASS_FEMALE_2",
+  "name": "Lower Class Female 2",
+  "group": "civilians",
+  "art": "sw3",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_LOWER_CLASS_MALE",
+  "name": "Lower Class Male",
+  "group": "civilians",
+  "art": "sm1",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_LOWER_CLASS_MALE_1",
+  "name": "Lower Class Male 1",
+  "group": "civilians",
+  "art": "sm2",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_LOWER_CLASS_MALE_2",
+  "name": "Lower Class Male 2",
+  "group": "civilians",
+  "art": "sm3",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_POLICE",
+  "name": "Police",
+  "group": "civilians",
+  "art": "polic",
+  "build": "five parts on the shared skeleton",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_POLITICIAN",
+  "name": "Politician",
+  "group": "civilians",
+  "art": "xcom1",
+  "build": "five parts on the shared skeleton",
+  "state": "blockout",
+  "model": "xcom-agent"
+ },
+ {
+  "key": "AGENTTYPE_UPPER_CLASS_FEMALE",
+  "name": "Upper Class Female",
+  "group": "civilians",
+  "art": "rw1",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_UPPER_CLASS_FEMALE_1",
+  "name": "Upper Class Female 1",
+  "group": "civilians",
+  "art": "rw2",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_UPPER_CLASS_FEMALE_2",
+  "name": "Upper Class Female 2",
+  "group": "civilians",
+  "art": "rw3",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_UPPER_CLASS_MALE",
+  "name": "Upper Class Male",
+  "group": "civilians",
+  "art": "rm1",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_UPPER_CLASS_MALE_1",
+  "name": "Upper Class Male 1",
+  "group": "civilians",
+  "art": "rm2",
+  "state": "missing"
+ },
+ {
+  "key": "AGENTTYPE_UPPER_CLASS_MALE_2",
+  "name": "Upper Class Male 2",
+  "group": "civilians",
+  "art": "rm3",
+  "state": "missing"
+ }
+]
