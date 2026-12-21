@@ -296,10 +296,20 @@ export async function captureLit(id, key, box, label) {
 }
 
 // One tile model at a readable size: painted above, unpainted below.
-export async function tile(id, tag, name) {
+// Some names cover several sprites: the most used one is shown, the others
+// are listed, and TAG@RECORD opens one of them.
+export async function tile(id, wanted, name) {
     await open(id);
-    const record = Number(Object.keys(pack.parts).find(r => pack.parts[r][3] === tag) ?? NaN);
-    if (Number.isNaN(record)) throw Error(`${id} has no tile ${tag}`);
+    const [tag, chosen] = wanted.split('@'), uses = new Map();
+    for (const r of Object.keys(pack.parts)) if (pack.parts[r][3] === tag) uses.set(Number(r), 0);
+    if (!uses.size) throw Error(`${id} has no tile ${tag}`);
+    for (const {records} of Object.values(pack.sectors)) for (const c of records) {
+        const r = c & 1023;
+        if (uses.has(r)) uses.set(r, uses.get(r)+1);
+    }
+    const variants = [...uses].sort((a, b) => b[1]-a[1]).map(([r]) => r);
+    const record = chosen ? Number(chosen) : variants[0];
+    if (!uses.has(record)) throw Error(`${tag} has no record ${chosen}; try ${variants.join(', ')}`);
     show(single(record));
     const w = 300, h = 300, out = sheet(5*(w+4), 4*(h+20));
     ['sprite', ...TURNS, 'top'].forEach((angle, i) => ['model', 'mesh'].forEach((mode, row) => {
@@ -317,7 +327,7 @@ export async function tile(id, tag, name) {
         const i = cell >>> 10;
         places.push({map, at: [i%w, Math.floor(i/w)%h], floor: Math.floor(i/(w*h))+1});
     }
-    return {file: await out.save(name), places};
+    return {file: await out.save(name), record, variants, places};
 }
 
 window.audit = {tile, captureLit, captureMap, captureTiles, closeUp};
