@@ -367,13 +367,13 @@ class Nodes:
 PAINT = {}
 
 
-def material(name, color, rough=0.5, metal=0.0, vary=None, wear=None, grime=None, bump=None,
+def material(name, color, rough=0.5, metal=0.0, vary=None, wear=None, grime=None,
              glow=0.0, alpha=1.0, bevel=0.05, custom=None, scratch=0.0, grime_size=1.2):
     """Author one named slot. Every input is a constant or a procedural node.
 
     vary: (hex, noise scale, amount). wear: (hex, amount) on creases.
-    grime: (hex, amount) in cavities. bump: [(height socket fn, distance)].
-    custom(n, color, rough, height) may return replacements for all three.
+    grime: (hex, amount) in cavities. custom(n, color, rough) returns colour,
+    roughness and (height, distance) for the bump.
     """
     slot = name.split(".")[-1]
     if slot not in SPEC["slots"]:

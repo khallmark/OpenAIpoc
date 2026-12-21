@@ -931,7 +931,7 @@
   "key": "AGENTTYPE_BRAINSUCKER",
   "name": "Brainsucker",
   "group": "aliens",
-  "art": "bsk bsks",
+  "art": "bsk",
   "state": "missing"
  },
  {
@@ -945,15 +945,14 @@
   "key": "AGENTTYPE_HYPERWORM",
   "name": "Hyperworm",
   "group": "aliens",
-  "art": "hypr hyprs",
+  "art": "hypr",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_MEGASPAWN",
   "name": "Megaspawn",
   "group": "aliens",
-  "art": "mega megas",
-  "build": "five parts on the shared skeleton",
+  "art": "mega",
   "state": "missing"
  },
  {
@@ -978,7 +977,7 @@
   "state": "missing"
  },
  {
-  "key": "VEHICLETYPE_OVERSPAWN",
+  "key": "CITY_OVERSPAWN",
   "name": "Overspawn",
   "group": "aliens",
   "build": "city creature",
@@ -988,14 +987,14 @@
   "key": "AGENTTYPE_POPPER",
   "name": "Popper",
   "group": "aliens",
-  "art": "popper poppers",
+  "art": "popper",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_PSIMORPH",
   "name": "Psimorph",
   "group": "aliens",
-  "art": "psi psis",
+  "art": "psi",
   "state": "missing"
  },
  {
@@ -1018,7 +1017,7 @@
   "key": "AGENTTYPE_SPITTER",
   "name": "Spitter",
   "group": "aliens",
-  "art": "spitr spitrs",
+  "art": "spitr",
   "state": "missing"
  },
  {
@@ -1092,7 +1091,8 @@
   "name": "Valkyrie Interceptor",
   "group": "X-COM craft",
   "state": "pilot",
-  "model": "valkyrie-interceptor"
+  "model": "valkyrie-interceptor",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_WOLFHOUND_APC",
@@ -1290,6 +1290,7 @@
   "name": "Dimension Shifter",
   "group": "vehicle equipment",
   "art": "icon 47",
+  "build": "single devices",
   "state": "missing"
  },
  {
@@ -1304,7 +1305,8 @@
   "key": "VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_FRAGMENT",
   "name": "Disruptor Multi-Bomb Fragment",
   "group": "vehicle equipment",
-  "state": "missing"
+  "need": "a projectile, not a fitted item",
+  "state": "no model needed"
  },
  {
   "key": "VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_LAUNCHER",
@@ -1615,19 +1617,20 @@
   "name": "Teleporter",
   "group": "vehicle equipment",
   "art": "icon 46",
+  "build": "single devices",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_ANDROID",
   "name": "Android",
-  "group": "civilians",
+  "group": "other people",
   "art": "robo1 robo2 robo3 robo4 robot",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_BUILDING_SECURITY",
   "name": "Building security",
-  "group": "civilians",
+  "group": "other people",
   "art": "sec",
   "build": "five parts on the shared skeleton",
   "state": "missing"
@@ -1635,7 +1638,7 @@
  {
   "key": "AGENTTYPE_CHIEF_OF_POLICE",
   "name": "Chief of Police",
-  "group": "civilians",
+  "group": "other people",
   "art": "sec",
   "build": "five parts on the shared skeleton",
   "state": "missing"
@@ -1643,56 +1646,56 @@
  {
   "key": "AGENTTYPE_CIVILIAN_FEMALE",
   "name": "Civilian Female",
-  "group": "civilians",
+  "group": "other people",
   "art": "nw1",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_CIVILIAN_FEMALE_1",
   "name": "Civilian Female 1",
-  "group": "civilians",
+  "group": "other people",
   "art": "nw2",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_CIVILIAN_FEMALE_2",
   "name": "Civilian Female 2",
-  "group": "civilians",
+  "group": "other people",
   "art": "nw3",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_CIVILIAN_MALE",
   "name": "Civilian Male",
-  "group": "civilians",
+  "group": "other people",
   "art": "nm1",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_CIVILIAN_MALE_1",
   "name": "Civilian Male 1",
-  "group": "civilians",
+  "group": "other people",
   "art": "nm2",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_CIVILIAN_MALE_2",
   "name": "Civilian Male 2",
-  "group": "civilians",
+  "group": "other people",
   "art": "nm3",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_CORPORATE_BOSS",
   "name": "Corporate Boss",
-  "group": "civilians",
+  "group": "other people",
   "art": "rm1",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_CORPORATE_HOOD",
   "name": "Corporate hood",
-  "group": "civilians",
+  "group": "other people",
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
   "state": "blockout",
@@ -1701,7 +1704,7 @@
  {
   "key": "AGENTTYPE_CULT_LEADER",
   "name": "Cult Leader",
-  "group": "civilians",
+  "group": "other people",
   "art": "cultl",
   "build": "five parts on the shared skeleton",
   "state": "missing"
@@ -1709,7 +1712,7 @@
  {
   "key": "AGENTTYPE_CULTIST",
   "name": "Cultist",
-  "group": "civilians",
+  "group": "other people",
   "art": "cult",
   "build": "five parts on the shared skeleton",
   "state": "missing"
@@ -1717,7 +1720,7 @@
  {
   "key": "AGENTTYPE_GANG_LEADER",
   "name": "Gang leader",
-  "group": "civilians",
+  "group": "other people",
   "art": "gangl",
   "build": "five parts on the shared skeleton",
   "state": "missing"
@@ -1725,7 +1728,7 @@
  {
   "key": "AGENTTYPE_GANGSTER",
   "name": "Gangster",
-  "group": "civilians",
+  "group": "other people",
   "art": "gang gang2",
   "build": "five parts on the shared skeleton",
   "state": "missing"
@@ -1733,49 +1736,49 @@
  {
   "key": "AGENTTYPE_LOWER_CLASS_FEMALE",
   "name": "Lower Class Female",
-  "group": "civilians",
+  "group": "other people",
   "art": "sw1",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_FEMALE_1",
   "name": "Lower Class Female 1",
-  "group": "civilians",
+  "group": "other people",
   "art": "sw2",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_FEMALE_2",
   "name": "Lower Class Female 2",
-  "group": "civilians",
+  "group": "other people",
   "art": "sw3",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_MALE",
   "name": "Lower Class Male",
-  "group": "civilians",
+  "group": "other people",
   "art": "sm1",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_MALE_1",
   "name": "Lower Class Male 1",
-  "group": "civilians",
+  "group": "other people",
   "art": "sm2",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_MALE_2",
   "name": "Lower Class Male 2",
-  "group": "civilians",
+  "group": "other people",
   "art": "sm3",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_POLICE",
   "name": "Police",
-  "group": "civilians",
+  "group": "other people",
   "art": "polic",
   "build": "five parts on the shared skeleton",
   "state": "missing"
@@ -1783,7 +1786,7 @@
  {
   "key": "AGENTTYPE_POLITICIAN",
   "name": "Politician",
-  "group": "civilians",
+  "group": "other people",
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
   "state": "blockout",
@@ -1792,42 +1795,42 @@
  {
   "key": "AGENTTYPE_UPPER_CLASS_FEMALE",
   "name": "Upper Class Female",
-  "group": "civilians",
+  "group": "other people",
   "art": "rw1",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_FEMALE_1",
   "name": "Upper Class Female 1",
-  "group": "civilians",
+  "group": "other people",
   "art": "rw2",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_FEMALE_2",
   "name": "Upper Class Female 2",
-  "group": "civilians",
+  "group": "other people",
   "art": "rw3",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_MALE",
   "name": "Upper Class Male",
-  "group": "civilians",
+  "group": "other people",
   "art": "rm1",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_MALE_1",
   "name": "Upper Class Male 1",
-  "group": "civilians",
+  "group": "other people",
   "art": "rm2",
   "state": "missing"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_MALE_2",
   "name": "Upper Class Male 2",
-  "group": "civilians",
+  "group": "other people",
   "art": "rm3",
   "state": "missing"
  }

@@ -30,7 +30,7 @@
   <section id="controls" aria-label="Model options"></section>
 </aside>
 <main>
-  <canvas tabindex="0" aria-label="Model view. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
+  <canvas tabindex="0" role="application" aria-label="Model view. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
   <p id="about" role="status">Loading</p>
   <div id="views" role="group" aria-label="View direction"></div>
 </main>
@@ -47,13 +47,26 @@ const agents = [...names.keys()].filter((id) => /agent|megapol/.test(id));
 const state = { id: names.has("megapol") ? "megapol" : [...names.keys()][0], yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "" };
 let model, action, frame = null, tall = 10, wide = 10, job = 0;
 const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
-const title = (s) => s.replace(/[-_]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+const title = (s) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
+
+T.Cache.enabled = true; // a changed option reuses files already loaded
 
 async function show() {
   const mine = ++job;
-  const damagedFile = `${state.id}.damaged`;
-  const hasDamage = (await fetch(`glb/${damagedFile}.glb`, { method: "HEAD" })).ok;
-  const next = await load(hasDamage && state.damaged ? damagedFile : state.id), info = next.info;
+  try {
+    await build(mine);
+  } catch (error) {
+    if (mine !== job) return;
+    console.error(error);
+    stage.pivot.clear();
+    $("#controls").replaceChildren();
+    $("#about").textContent = `${names.get(state.id).name} could not be loaded. ${error.message ?? ""}`;
+  }
+}
+
+async function build(mine) {
+  const hasDamage = names.get(state.id).damaged;
+  const next = await load(hasDamage && state.damaged ? `${state.id}.damaged` : state.id), info = next.info;
   if (info.kind === "agent") {
     for (const p of PARTS) if (state.parts[p] && state.parts[p] !== state.id) wear(next, await load(state.parts[p]), p);
     if (state.weapon) attach(next, "grip_r", await load(state.weapon), "grip");
@@ -102,7 +115,7 @@ function options(info, pods, hasDamage) {
   }
   if (info.kind === "agent") {
     for (const p of PARTS) list.push(pick(p, title(p), agents.map((a) => [a, names.get(a).model === "megapol" ? "Megapol" : "Plain"]), state.parts[p] ?? state.id, (v) => { state.parts[p] = v; show(); }));
-    list.push(pick("weapon", "Weapon", [["", "None"], ["m4000", "Marsec M4000"]], state.weapon, (v) => { state.weapon = v; if (v) state.clip = "aim"; show(); }));
+    list.push(pick("weapon", "Weapon", [["", "None"], ["m4000", "Marsec M4000"]], state.weapon, (v) => { state.weapon = v; state.clip = v ? "aim" : "idle"; show(); }));
   }
   for (const [slot, fits] of Object.entries(info.slots ?? {}))
     list.push(pick(slot, `${title(fits)} mount ${+slot.slice(5) + 1}`, [["", "Empty"], ...pods.filter((p) => p.fits === fits).map((p) => [p.id, names.get(p.id).name])], state.slots[slot], (v) => { state.slots[slot] = v; show(); }));
@@ -115,17 +128,26 @@ let group;
 for (const [id, r] of names) {
   if (r.group !== group) $("nav").append(make("h2", { textContent: title((group = r.group)) }));
   const b = make("button", { textContent: id === "megapol" ? "Megapol armour" : id === "xcom-agent" ? "X-COM agent" : r.name, onclick: () => {
-    Object.assign(state, { id, parts: {}, slots: {}, weapon: "", damaged: false, zoom: 1 });
+    Object.assign(state, { id, parts: {}, slots: {}, weapon: "", clip: "idle", damaged: false, zoom: 1 });
     document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-current", x === b));
     show();
   } });
   b.setAttribute("aria-current", id === state.id);
   $("nav").append(b);
 }
-["Front", "Front left", "Left", "Back left", "Back", "Back right", "Right", "Front right"].forEach((t, i) => $("#views").append(make("button", { textContent: t, onclick: () => Object.assign(state, { yaw: (i * Math.PI) / 4, pitch: 0.3 }) })));
-$("#views").append(make("button", { textContent: "Top", onclick: () => Object.assign(state, { yaw: 0, pitch: 1.565 }) }));
+["Front", "Front left", "Left", "Back left", "Back", "Back right", "Right", "Front right"].forEach((t, i) => look(t, (i * Math.PI) / 4, 0.3));
+look("Top", 0, 1.565);
+for (const [text, label, k] of [["−", "Zoom out", 1.25], ["+", "Zoom in", 0.8]]) $("#views").append(make("button", { textContent: text, ariaLabel: label, onclick: () => zoom(k) }));
 
-const turn = (x, y) => { state.yaw -= x; state.pitch = Math.max(-1.5, Math.min(1.5, state.pitch + y)); };
+function look(text, yaw, pitch) {
+  const b = make("button", { textContent: text, ariaPressed: "false", onclick: () => { Object.assign(state, { yaw, pitch }); pressed(b); } });
+  $("#views").append(b);
+}
+function pressed(button) {
+  document.querySelectorAll("#views [aria-pressed]").forEach((b) => (b.ariaPressed = String(b === button)));
+}
+
+const turn = (x, y) => { pressed(null); state.yaw -= x; state.pitch = Math.max(-1.5, Math.min(1.5, state.pitch + y)); };
 const zoom = (k) => (state.zoom = Math.max(0.15, Math.min(4, state.zoom * k)));
 canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
 canvas.onpointermove = (e) => { if (canvas.hasPointerCapture(e.pointerId)) turn(e.movementX * 0.01, e.movementY * 0.01); };
