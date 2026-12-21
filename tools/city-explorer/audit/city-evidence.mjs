@@ -2,11 +2,11 @@
 // sprites. Each entry needs n, name, city, at and span.
 import {readFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {launch, out, serve} from './browser.mjs';
+import {launch, out, serve, settle} from './browser.mjs';
 
 const faults = JSON.parse(readFileSync(join(out, 'city-faults.json')));
 const server = await serve(out), saved = [];
-await Promise.all([...Map.groupBy(faults, f => f.city)].map(async ([number, some]) => {
+await settle([...Map.groupBy(faults, f => f.city)].map(async ([number, some]) => {
     const page = await launch({width: 940, height: 666, ratio: 1});
     try {
         await page.city(server.url, number);

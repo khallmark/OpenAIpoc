@@ -24,7 +24,7 @@ const lost = (only ?? []).filter(id => !jobs.some(j => j.set === id));
 if (lost.length) throw Error(`Unknown tileset: ${lost.join(', ')}`);
 const wanted = jobs.filter(j => kinds.has(j.kind) && (j.kind === 'cities' ? !cities || cities.includes(j.number)
     : (!only || only.includes(j.set)) && (j.kind !== 'maps' || !options.joins || j.join)));
-const server = await serve(out), checks = {maps: [], tiles: [], lit: []}, sheets = [], failures = [], started = Date.now();
+const server = await serve(out), checks = {maps: [], tiles: [], lit: []}, sheets = [], failures = [], failed = new Set(), started = Date.now();
 const sets = [...new Set(wanted.filter(j => j.set).map(j => j.set))];
 // Keep a tileset on one page, since decoding it costs more than one sheet.
 const queue = [...wanted.filter(j => j.kind === 'cities').map(j => [j]), ...sets.map(id => wanted.filter(j => j.set === id))
@@ -53,6 +53,7 @@ async function work() {
             }
         } catch (e) {
             failures.push(`${job.kind} ${job.set ?? job.number}: ${e.message}`);
+            for (const s of job.sheets) failed.add(s);
             home = null;
         }
         if (page?.errors.length) failures.push(...page.errors.splice(0).map(e => `${job.kind} ${job.set ?? job.number}: ${e}`));
@@ -62,14 +63,14 @@ async function work() {
 await Promise.all(Array.from({length: Number(options.workers ?? 6)}, work));
 server.close();
 // A partial run refreshes its own entries, keeps the rest and drops what the
-// plan no longer contains.
+// plan no longer contains or what just failed.
 const read = (name, empty) => existsSync(join(out, name)) ? JSON.parse(readFileSync(join(out, name))) : empty;
 const key = {maps: c => [c.id, c.key, c.label, c.level, c.turn].join('/'), tiles: c => `${c.id}/${c.record}`};
 for (const kind of ['maps', 'tiles']) if (checks[kind].length) {
     const merged = new Map([...read(`${kind}.json`, []), ...checks[kind]].map(c => [key[kind](c), c]));
     writeFileSync(join(out, `${kind}.json`), JSON.stringify(current(jobs, kind, [...merged.values()])));
 }
-writeFileSync(join(out, 'sheets.json'), JSON.stringify([...new Set([...read('sheets.json', []), ...sheets])].filter(s => sheetsFor.has(s)).sort(), null, 1));
+writeFileSync(join(out, 'sheets.json'), JSON.stringify([...new Set([...read('sheets.json', []), ...sheets])].filter(s => sheetsFor.has(s) && !failed.has(s)).sort(), null, 1));
 console.log(`${sheets.length} sheets from ${wanted.length} jobs in ${Math.round((Date.now()-started)/1000)} s → ${out}`);
 for (const f of failures) console.error(f);
 if (failures.length) process.exit(1);

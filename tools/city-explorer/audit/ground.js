@@ -248,8 +248,9 @@ export async function closeUp(id, key, {floor, yaw=45, pitch=30, at, span=8, mod
             return colour();
         };
         // Halve the map until every tile that covers the pixel by itself is
-        // known. The front one has the colour seen; similar tiles stacked
-        // under each other are told apart by distance to the camera.
+        // known. Drawn together, away from other tiles' shadows, they show the
+        // colour of the front one. Similar tiles stacked under each other are
+        // told apart by distance to the camera.
         const covers = some => {
             const keep = new Set(some), [r, g, b, a] = draw(j => keep.has(j));
             return a > 8 && [r, g, b];
@@ -257,7 +258,7 @@ export async function closeUp(id, key, {floor, yaw=45, pitch=30, at, span=8, mod
         const found = [], search = some => {
             const seen = some.length > 0 && covers(some);
             if (!seen) return;
-            if (some.length === 1) found.push({at: some[0], off: Math.max(...seen.map((v, k) => Math.abs(v-before[k])))});
+            if (some.length === 1) found.push({at: some[0], own: seen});
             else for (const half of [some.slice(0, some.length >> 1), some.slice(some.length >> 1)]) search(half);
         };
         search(cells.filter(j => parts[j+2] < level));
@@ -266,6 +267,8 @@ export async function closeUp(id, key, {floor, yaw=45, pitch=30, at, span=8, mod
             if (flat) return at;
             return 24*(x*Math.cos(view.yaw)+y*Math.sin(view.yaw))*Math.cos(view.pitch)+20*z*Math.sin(view.pitch);
         };
+        const together = covers(found.map(f => f.at)) || [];
+        for (const f of found) f.off = Math.max(...f.own.map((v, k) => Math.abs(v-together[k])));
         const best = Math.min(...found.map(f => f.off));
         const front = found.filter(f => f.off <= best+3).sort((a, b) => near(b)-near(a))[0];
         const names = new Map(Object.entries(pack.parts).map(([r, p]) => [p[0]*4+(r >> 8), p[3]]));

@@ -2,7 +2,7 @@
 //   node audit/evidence.mjs            -> build/audit/evidence/NN.jpg + faults.json
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {launch, out, serve} from './browser.mjs';
+import {launch, out, serve, settle} from './browser.mjs';
 import {tags} from './tags.mjs';
 
 const review = join(out, 'review');
@@ -26,7 +26,7 @@ for (const reviewer of readdirSync(review).sort()) {
 mkdirSync(join(out, 'evidence'), {recursive: true});
 const server = await serve(out), pages = [], queue = [];
 for (let i = 0; i < faults.length; i += 4) queue.push(faults.slice(i, i+4));
-await Promise.all(Array.from({length: 5}, async () => {
+await settle(Array.from({length: 5}, async () => {
     const page = await launch();
     try {
         await page.go(`${server.url}/audit/`);

@@ -12,6 +12,12 @@ export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export const out = resolve(process.env.AUDIT_OUT ?? join(root, 'build/audit'));
 const types = {'.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json'};
 
+// Lets every task finish and clean up before reporting the first failure.
+export async function settle(tasks) {
+    const failed = (await Promise.allSettled(tasks)).find(r => r.status === 'rejected');
+    if (failed) throw failed.reason;
+}
+
 export function chromium() {
     if (process.env.CHROMIUM) return process.env.CHROMIUM;
     const cache = join(homedir(), 'Library/Caches/ms-playwright');
