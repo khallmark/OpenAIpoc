@@ -4,17 +4,10 @@
 import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {root} from './browser.mjs';
+import {tags} from './tags.mjs';
 
 const out = join(root, 'build/audit'), review = join(out, 'review');
 const models = Map.groupBy(JSON.parse(readFileSync(join(out, 'tiles.json'))), c => c.tag);
-
-// Accepts "02F12", "02F12-02F19", "02F12-19" and lists of those.
-function tags(text) {
-    const found = [];
-    for (const [, set, layer, first, , , last] of (text ?? '').matchAll(/(\d\d)([GLRF])(\d+)(?:\s*[-\u2013]\s*(?:(\d\d)([GLRF]))?(\d+))?/g))
-        for (let n = Number(first); n <= Number(last ?? first) && n-first < 200; n++) found.push(`${set}${layer}${n}`);
-    return found;
-}
 
 const merged = new Map(), broken = [], unknown = new Set();
 let read = 0;

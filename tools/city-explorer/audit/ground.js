@@ -330,4 +330,30 @@ export async function tile(id, wanted, name) {
     return {file: await out.save(name), record, variants, places};
 }
 
-window.audit = {tile, captureLit, captureMap, captureTiles, closeUp};
+// Faults side by side on a real map: sprites, 3D from the same angle, 3D
+// from behind, and unpainted. Each row centres on the first place in use.
+export async function evidence(rows, name) {
+    const w = 470, h = 330, out = sheet(4*(w+4), rows.length*(h+24));
+    for (const [n, {label, id, tag}] of rows.entries()) {
+        await open(id);
+        const wanted = new Set(Object.keys(pack.parts).filter(r => pack.parts[r][3] === tag).map(Number));
+        let place;
+        for (const [key, {records, size: [sw, sh]}] of Object.entries(pack.sectors)) {
+            const cell = key.startsWith('cap') ? undefined : records.find(c => wanted.has(c & 1023));
+            if (cell === undefined) continue;
+            const i = cell >>> 10;
+            place = {key, x: i%sw+.5, y: Math.floor(i/sw)%sh+.5, level: Math.floor(i/(sw*sh))+1};
+            break;
+        }
+        const y = n*(h+24);
+        if (!place) { out.text(`${label} · ${tag} is not placed in ${id}`, 6, y+16, 14); continue; }
+        show(scene(pack, place.key));
+        const span = 2.6, box = [place.x-span, place.y-span, place.x+span, place.y+span];
+        out.text(`${label} · ${id} ${tag} · map ${place.key} floor ${place.level} at ${Math.floor(place.x)},${Math.floor(place.y)} · sprites, 3D 45°, 3D 225°, mesh 45°`, 6, y+16, 14);
+        [['classic', 45], ['model', 45], ['model', 225], ['mesh', 45]].forEach(([mode, turn], i) =>
+            out.cell({w, h, box, level: place.level, mode, yaw: turn*DEG, pitch: PITCH}, i*(w+4), y+22));
+    }
+    return out.save(name);
+}
+
+window.audit = {evidence, tile, captureLit, captureMap, captureTiles, closeUp};
