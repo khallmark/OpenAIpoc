@@ -44,6 +44,13 @@ Shares are percentages of the visible surface, or of the sprite for the last fou
 | `colour` | Mean colour difference where both are drawn |
 | `spriteBlack` | Black in the sprite, usually its dithered ground shadow |
 
+## Review and rank
+
+`node audit/assign.mjs` fails if any planned view is missing, then writes reading
+lists to `review/NAME/todo.txt`. Reviewers record faults in
+`review/NAME/findings.jsonl`, and `node audit/rank.mjs` merges them into
+`ranked.json`, one entry per tile model, by severity and number of placements.
+
 ## Look closer
 
 ```sh
