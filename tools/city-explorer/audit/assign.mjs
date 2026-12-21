@@ -1,24 +1,29 @@
 // Check that every planned view was captured, then split the sheets into
 // reading lists small enough for one reviewer to look at properly.
 //   node audit/assign.mjs [sheets per list]
+//   node audit/assign.mjs check
 import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {root} from './browser.mjs';
+import {out} from './browser.mjs';
+import {plan} from './plan.mjs';
 
-const out = join(root, 'build/audit'), size = Number(process.argv[2] ?? 32);
+const only = process.argv[2] === 'check', size = only ? 32 : Number(process.argv[2] ?? 32);
 const json = name => JSON.parse(readFileSync(join(out, name)));
-const sheets = json('sheets.json'), absent = sheets.filter(s => !existsSync(join(out, s)));
-const views = Map.groupBy(json('maps.json'), c => `${c.id}/${c.key}/${c.label}/${c.level}`);
-const partial = [...views].filter(([, v]) => new Set(v.map(c => c.turn)).size !== 9).map(([k]) => k);
-const catalog = JSON.parse(readFileSync(join(root, 'build/ground-explorer/catalog.json')));
-const seen = new Set(sheets.filter(s => s.startsWith('maps/')).map(s => s.split('/')[1]));
-const unseen = catalog.sets.filter(s => !seen.has(s.id)).map(s => s.id);
-const maps = new Set([...views.keys()].map(k => k.split('/').slice(0, 2).join('/')));
-console.log(`${sheets.length} sheets, ${maps.size} maps, ${views.size} floors or blocks seen from 9 directions`);
-if (absent.length || partial.length || unseen.length) {
-    console.error('Incomplete capture:', {absent, partial, unseen});
+const jobs = plan(), sheets = jobs.flatMap(j => j.sheets), stored = new Set(json('sheets.json'));
+const views = jobs.flatMap(j => j.views ?? []), turns = Map.groupBy(json('maps.json'), c => `${c.id}/${c.key}/${c.label}/${c.level}`);
+const scored = new Set(json('tiles.json').map(c => `${c.id}/${c.record}`));
+const missing = {
+    sheets: sheets.filter(s => !stored.has(s) || !existsSync(join(out, s))),
+    views: views.filter(v => new Set(turns.get(v)?.map(c => c.turn)).size !== 9),
+    tiles: jobs.flatMap(j => (j.tiles ?? []).map(t => `${j.set}/${t.record}`)).filter(t => !scored.has(t)),
+};
+const maps = new Set(views.map(v => v.split('/').slice(0, 2).join('/')));
+console.log(`Planned: ${sheets.length} sheets, ${maps.size} maps, ${views.length} floors or blocks from 9 directions, ${scored.size} tile models`);
+if (Object.values(missing).some(list => list.length)) {
+    for (const [kind, list] of Object.entries(missing)) if (list.length) console.error(`Missing ${kind}: ${list.length}, such as ${list.slice(0, 5).join(', ')}`);
     process.exit(1);
 }
+if (only) process.exit(0);
 
 // Reviewers read every tile, relit and city sheet and the corner-view map
 // sheets. A side-view sheet joins the list when a program saw a fault in it.

@@ -3,10 +3,10 @@
 //   node audit/rank.mjs [rows to print]
 import {existsSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {root} from './browser.mjs';
+import {out} from './browser.mjs';
 import {tags} from './tags.mjs';
 
-const out = join(root, 'build/audit'), review = join(out, 'review');
+const review = join(out, 'review');
 const models = Map.groupBy(JSON.parse(readFileSync(join(out, 'tiles.json'))), c => c.tag);
 
 const merged = new Map(), broken = [], unknown = new Set();
