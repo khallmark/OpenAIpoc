@@ -5,7 +5,7 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {root} from './browser.mjs';
 
-const out = join(root, 'build/audit'), size = Number(process.argv[2] ?? 50);
+const out = join(root, 'build/audit'), size = Number(process.argv[2] ?? 32);
 const json = name => JSON.parse(readFileSync(join(out, name)));
 const sheets = json('sheets.json'), absent = sheets.filter(s => !existsSync(join(out, s)));
 const views = Map.groupBy(json('maps.json'), c => `${c.id}/${c.key}/${c.label}/${c.level}`);
@@ -25,18 +25,19 @@ if (absent.length || partial.length || unseen.length) {
 const odd = new Set(json('maps.json').filter(c => typeof c.turn === 'number' && c.turn%90 === 0 && (c.specks > .3 || c.flicker > 1.5))
     .map(c => `maps/${c.id}/${c.key}${c.label === 'whole' ? '' : '-'+c.label}-b`));
 const wanted = sheets.filter(s => !s.includes('-mesh') && (!s.startsWith('maps/') || /-a\d*\.jpg$/.test(s) || odd.has(s.replace(/\d*\.jpg$/, ''))));
-const order = ['tiles', 'lit', 'maps'], lists = [];
-for (const [set, some] of Map.groupBy(wanted, s => s.startsWith('cities') ? `city-${s.split('/')[1]}` : s.split('/')[1])) {
-    some.sort((a, b) => order.indexOf(a.split('/')[0])-order.indexOf(b.split('/')[0]) || (a < b ? -1 : 1));
-    for (let i = 0; i < some.length; i += size) {
-        const part = some.slice(i, i+size), last = lists.at(-1);
-        // Small tilesets share a list; cities stay apart from ground.
-        if (last && last.sheets.length+part.length <= size && last.city === set.startsWith('city')) last.sheets.push(...part);
-        else lists.push({city: set.startsWith('city'), sheets: part});
-    }
+// Tiles, relit rooms and cities show most faults, so they are read first.
+const wave = s => s.startsWith('maps/') ? 'maps' : s.startsWith('cities/') ? 'city' : 'tiles', lists = [];
+for (const kind of ['tiles', 'city', 'maps']) {
+    const some = wanted.filter(s => wave(s) === kind);
+    const by = s => s.split('/')[1];
+    some.sort((a, b) => by(a) < by(b) ? -1 : by(a) > by(b) ? 1 : a < b ? -1 : 1);
+    const share = Math.ceil(some.length/Math.ceil(some.length/size));
+    for (let i = 0; i < some.length; i += share) lists.push({kind, sheets: some.slice(i, i+share)});
 }
-lists.forEach(({sheets}, i) => {
-    const name = `list-${String(i+1).padStart(2, '0')}`;
+const counts = {};
+lists.forEach(({kind, sheets}) => {
+    counts[kind] = (counts[kind] ?? 0)+1;
+    const name = `${kind}-${String(counts[kind]).padStart(2, '0')}`;
     mkdirSync(join(out, 'review', name), {recursive: true});
     writeFileSync(join(out, 'review', name, 'todo.txt'), sheets.join('\n')+'\n');
     console.log(name, sheets.length, [...new Set(sheets.map(s => s.split('/').slice(0, 2).join('/')))].join(' '));

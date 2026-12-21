@@ -295,4 +295,29 @@ export async function captureLit(id, key, box, label) {
     return {saved: [await out.save(`lit/${id}/${key}${label === 'whole' ? '' : '-'+label}.jpg`)], checks: []};
 }
 
-window.audit = {captureLit, captureMap, captureTiles, closeUp};
+// One tile model at a readable size: painted above, unpainted below.
+export async function tile(id, tag, name) {
+    await open(id);
+    const record = Number(Object.keys(pack.parts).find(r => pack.parts[r][3] === tag) ?? NaN);
+    if (Number.isNaN(record)) throw Error(`${id} has no tile ${tag}`);
+    show(single(record));
+    const w = 300, h = 300, out = sheet(5*(w+4), 4*(h+20));
+    ['sprite', ...TURNS, 'top'].forEach((angle, i) => ['model', 'mesh'].forEach((mode, row) => {
+        const x = (i%5)*(w+4), y = (Math.floor(i/5)+2*row)*(h+20);
+        const view = {w, h, box: [0, 0, 1, 1], level: 1, mode: angle === 'sprite' ? 'classic' : mode,
+            yaw: (angle === 'top' ? 90 : angle === 'sprite' ? 45 : angle)*DEG, pitch: angle === 'top' ? 90*DEG : PITCH};
+        out.cell(view, x, y+18);
+        out.text(`${tag} ${angle === 'sprite' ? '' : mode} ${typeof angle === 'number' ? angle+'°' : angle}`, x+4, y+13);
+    }));
+    // Up to three places to see it with its neighbours.
+    const places = [];
+    for (const [map, {records, size: [w, h]}] of Object.entries(pack.sectors)) {
+        const cell = map.startsWith('cap') ? undefined : records.find(c => (c & 1023) === record);
+        if (cell === undefined || places.length === 3) continue;
+        const i = cell >>> 10;
+        places.push({map, at: [i%w, Math.floor(i/w)%h], floor: Math.floor(i/(w*h))+1});
+    }
+    return {file: await out.save(name), places};
+}
+
+window.audit = {tile, captureLit, captureMap, captureTiles, closeUp};
