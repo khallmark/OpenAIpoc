@@ -1,0 +1,277 @@
+// node validate.mjs [id ...]
+// Checks every GLB in glb/ against spec.json. No dependencies: the same rules
+// must hold for three.js now and for a small C++ loader later.
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+export const SPEC = JSON.parse(readFileSync(join(HERE, "spec.json")));
+const STATUS = ["blockout", "pilot", "finished"];
+const TYPES = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+
+export function parse(buffer) {
+  const b = Buffer.from(buffer);
+  if (b.length < 20 || b.readUInt32LE(0) !== 0x46546c67) throw Error("not a GLB");
+  if (b.readUInt32LE(4) !== 2) throw Error("not glTF 2");
+  if (b.readUInt32LE(8) !== b.length) throw Error("GLB length does not match the file");
+  const size = b.readUInt32LE(12);
+  if (b.readUInt32LE(16) !== 0x4e4f534a) throw Error("first chunk is not JSON");
+  const json = JSON.parse(b.subarray(20, 20 + size).toString());
+  const at = 20 + size;
+  if (b.readUInt32LE(at + 4) !== 0x004e4942) throw Error("second chunk is not BIN");
+  return { json, bin: b.subarray(at + 8, at + 8 + b.readUInt32LE(at)) };
+}
+
+export function pack({ json, bin }) {
+  const pad = (b, fill) => Buffer.concat([b, Buffer.alloc((4 - (b.length % 4)) % 4, fill)]);
+  const j = pad(Buffer.from(JSON.stringify(json)), 32), d = pad(bin, 0);
+  const head = Buffer.alloc(20), mid = Buffer.alloc(8);
+  [0x46546c67, 2, 28 + j.length + d.length, j.length, 0x4e4f534a].forEach((v, i) => head.writeUInt32LE(v, i * 4));
+  mid.writeUInt32LE(d.length, 0);
+  mid.writeUInt32LE(0x004e4942, 4);
+  return Buffer.concat([head, j, mid, d]);
+}
+
+export function read({ json, bin }, index) {
+  const a = json.accessors[index], view = json.bufferViews[a.bufferView];
+  if (a.sparse || !view) throw Error(`accessor ${index} is sparse or empty`);
+  const Type = TYPES[a.componentType], n = WIDTH[a.type], step = view.byteStride ?? n * Type.BYTES_PER_ELEMENT;
+  const start = (view.byteOffset ?? 0) + (a.byteOffset ?? 0);
+  if (start + step * (a.count - 1) + n * Type.BYTES_PER_ELEMENT > Math.min(bin.length, (view.byteOffset ?? 0) + view.byteLength)) throw Error(`accessor ${index} runs past its buffer`);
+  const out = new Float64Array(a.count * n), scale = a.normalized ? { 5121: 255, 5123: 65535, 5120: 127, 5122: 32767 }[a.componentType] : 1;
+  const size = Type.BYTES_PER_ELEMENT, data = new DataView(bin.buffer, bin.byteOffset, bin.length);
+  const get = { 5120: "getInt8", 5121: "getUint8", 5122: "getInt16", 5123: "getUint16", 5125: "getUint32", 5126: "getFloat32" }[a.componentType];
+  for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) out[i * n + k] = data[get](start + i * step + k * size, true) / scale;
+  return { data: out, n, count: a.count };
+}
+
+// Column-major 4 x 4, as glTF stores them.
+const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const multiply = (a, b) => IDENTITY.map((_, i) => [0, 1, 2, 3].reduce((s, k) => s + a[k * 4 + (i % 4)] * b[(i >> 2) * 4 + k], 0));
+const local = (n) => {
+  if (n.matrix) return n.matrix;
+  const [x, y, z, w] = n.rotation ?? [0, 0, 0, 1], s = n.scale ?? [1, 1, 1], t = n.translation ?? [0, 0, 0];
+  return [(1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0,
+    2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0,
+    2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0, ...t, 1];
+};
+const apply = (m, [x, y, z]) => [0, 1, 2].map((i) => m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i]);
+const minus = (a, b) => a.map((v, i) => v - b[i]);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
+
+function jpeg(b) {
+  if (b.readUInt16BE(0) !== 0xffd8) return null;
+  for (let i = 2; i + 9 < b.length;) {
+    const m = b[i + 1];
+    if (m >= 0xc0 && m <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(m)) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)];
+    i += 2 + b.readUInt16BE(i + 2);
+  }
+  return null;
+}
+
+/** World matrices, named nodes and rest pose. */
+export function scene(json) {
+  const world = [], names = new Map(), parent = new Map();
+  const walk = (i, m, p) => {
+    world[i] = multiply(m, local(json.nodes[i]));
+    names.set(json.nodes[i].name, i);
+    parent.set(i, p);
+    for (const c of json.nodes[i].children ?? []) walk(c, world[i], i);
+  };
+  for (const r of json.scenes[json.scene ?? 0].nodes) walk(r, IDENTITY, null);
+  return { world, names, parent };
+}
+
+export function digest(sources, root = HERE) {
+  const names = [SPEC.format, ...Object.keys(SPEC.slots).sort(), ...Object.keys(SPEC.rigs).sort().flatMap((r) => SPEC.rigs[r])];
+  const h = createHash("sha256").update(names.join("\n"));
+  for (const f of [...new Set(sources)].sort()) h.update(f + "\0").update(readFileSync(join(root, "source", f), "utf8").replaceAll("\r\n", "\n")).update("\0");
+  return h.digest("hex");
+}
+
+/** Returns { errors, info }. */
+export function check(buffer, id, { stale = true } = {}) {
+  const errors = [], bad = (ok, text) => { if (!ok) errors.push(text); return ok; };
+  let file;
+  try { file = parse(buffer); } catch (e) { return { errors: [e.message], info: null }; }
+  const { json, bin } = file;
+  const info = json.scenes?.[json.scene ?? 0]?.extras?.openapoc;
+  if (!bad(info, "no scene extras.openapoc")) return { errors, info: null };
+  try {
+    inspect();
+  } catch (e) {
+    errors.push(`unreadable: ${e.message}`);
+  }
+  return { errors, info };
+
+  function inspect() {
+    const budget = SPEC.budgets[info.kind];
+    bad(info.format === SPEC.format, `format ${info.format}, expected ${SPEC.format}`);
+    bad(info.id === id, `id ${info.id} does not match the file name ${id}`);
+    bad(STATUS.includes(info.status), `unknown status ${info.status}`);
+    bad(SPEC.spaces[info.space], `unknown space ${info.space}`);
+    if (!bad(budget, `unknown kind ${info.kind}`)) return;
+    bad(info.covers?.length, "covers no game data entry");
+    if (stale) bad(info.digest === digest(info.sources), "stale: rebuild from the current source");
+    bad(json.buffers.length === 1 && !json.buffers[0].uri, "must have exactly one embedded buffer");
+    for (const e of [...(json.extensionsUsed ?? []), ...(json.extensionsRequired ?? [])]) bad(SPEC.extensions.includes(e), `extension ${e} is not allowed`);
+
+    // Materials and textures.
+    const sizes = (json.images ?? []).map((im) => {
+      bad(im.mimeType === "image/jpeg" && im.bufferView !== undefined, `image ${im.name} must be an embedded JPEG`);
+      const v = json.bufferViews[im.bufferView];
+      return jpeg(bin.subarray(v.byteOffset ?? 0, (v.byteOffset ?? 0) + v.byteLength));
+    });
+    sizes.forEach((s, i) => bad(s && s[0] === s[1] && s[0] <= budget.texture && Number.isInteger(Math.log2(s[0])), `image ${i} is ${s?.join(" x ")}, limit ${budget.texture} square`));
+    const materials = json.materials ?? [], slots = materials.map((m) => m.name.split(".").at(-1));
+    materials.forEach((m, i) => {
+      const slot = slots[i], p = m.pbrMetallicRoughness ?? {}, say = `material ${m.name}: `;
+      bad(SPEC.slots[slot], `${say}unknown slot ${slot}`);
+      bad(slot !== "clay" || info.status === "blockout", `${say}clay is for blockouts only`);
+      bad(!m.doubleSided, `${say}must be single sided`);
+      bad((m.alphaMode ?? "OPAQUE") === (slot === "glass" ? "BLEND" : "OPAQUE"), `${say}only glass blends`);
+      if (slot === "glow") return bad(m.emissiveFactor?.some((v) => v > 0) && !p.baseColorTexture, `${say}glow must emit and have no texture`);
+      bad(p.baseColorTexture && p.metallicRoughnessTexture && m.normalTexture && m.occlusionTexture, `${say}needs colour, roughness, metal, normal and occlusion maps`);
+      bad(m.occlusionTexture?.index === p.metallicRoughnessTexture?.index, `${say}occlusion must share the roughness texture`);
+    });
+
+    // Geometry.
+    const { world, names, parent } = scene(json);
+    bad(names.size === json.nodes.length, "node names must be unique");
+    for (const n of json.nodes) bad(n.name && !/[.[\]:/]/.test(n.name), `node name ${n.name} would be changed by three.js`);
+    let drawn = 0, volume = 0, against = 0, faces = 0, low = Infinity;
+    const edges = new Map(); // welded by position, so split corners still meet
+    const meshes = new Map();
+    json.nodes.forEach((node, index) => {
+      if (node.mesh === undefined) return;
+      const m = world[index], first = !meshes.has(node.mesh);
+      meshes.set(node.mesh, true);
+      const det = dot(m.slice(0, 3), cross(m.slice(4, 7), m.slice(8, 11)));
+      bad(Math.abs(det - 1) < 1e-3, `node ${node.name} is scaled or mirrored`);
+      for (const p of json.meshes[node.mesh].primitives) {
+        const say = `mesh ${json.meshes[node.mesh].name}: `;
+        bad((p.mode ?? 4) === 4 && p.indices !== undefined, `${say}must be indexed triangles`);
+        const at = read(file, p.attributes.POSITION), index_ = read(file, p.indices).data;
+        drawn += index_.length / 3;
+        const point = Array.from({ length: at.count }, (_, i) => apply(m, at.data.subarray(i * 3, i * 3 + 3)));
+        for (const q of point) low = Math.min(low, q[1]);
+        const normal = p.attributes.NORMAL !== undefined && read(file, p.attributes.NORMAL).data;
+        bad(normal, `${say}no normals`);
+        if (first) {
+          bad(at.data.every(Number.isFinite), `${say}position is not finite`);
+          bad(index_.every((i) => i < at.count), `${say}index out of range`);
+          bad(slots[p.material] === "glow" || p.attributes.TEXCOORD_0 !== undefined, `${say}no texture coordinates`);
+          if (p.attributes.TEXCOORD_0 !== undefined) bad(read(file, p.attributes.TEXCOORD_0).data.every((v) => v >= -1e-4 && v <= 1.0001), `${say}texture coordinates leave the atlas`);
+          if (node.skin !== undefined) {
+            const w = read(file, p.attributes.WEIGHTS_0), j = read(file, p.attributes.JOINTS_0).data, joints = json.skins[node.skin].joints.length;
+            let ok = true;
+            for (let i = 0; i < w.count; i++) ok &&= Math.abs(w.data[i * 4] + w.data[i * 4 + 1] + w.data[i * 4 + 2] + w.data[i * 4 + 3] - 1) < 0.01;
+            bad(ok, `${say}skin weights do not add up to 1`);
+            bad(j.every((v) => v < joints) && p.attributes.JOINTS_1 === undefined, `${say}at most four influences from the skeleton`);
+          }
+        }
+        const key = first && point.map((q) => q.map((v) => Math.round(v * 1e4)).join());
+        for (let i = 0; i + 2 < index_.length; i += 3) {
+          const [a, b, c] = [0, 1, 2].map((k) => point[index_[i + k]]);
+          if (!a || !b || !c) continue;
+          if (first) for (let k = 0; k < 3; k++) {
+            const u = key[index_[i + k]], v = key[index_[i + ((k + 1) % 3)]];
+            if (u === v) continue;
+            const e = u < v ? `${index}|${u}|${v}` : `${index}|${v}|${u}`, n = edges.get(e) ?? [0, 0];
+            n[u < v ? 0 : 1]++;
+            edges.set(e, n);
+          }
+          const face = cross(minus(b, a), minus(c, a));
+          volume += dot(a, face) / 6;
+          if (!normal || Math.hypot(...face) < 1e-9) continue;
+          faces++;
+          const mean = [0, 1, 2].map((k) => normal[index_[i] * 3 + k] + normal[index_[i + 1] * 3 + k] + normal[index_[i + 2] * 3 + k]);
+          const turned = minus(apply(m, mean), apply(m, [0, 0, 0]));
+          if (dot(face, turned) < 0) against++;
+        }
+      }
+    });
+    bad(drawn > 0, "no geometry");
+    bad(drawn <= budget.triangles, `${drawn} triangles, limit ${budget.triangles}`);
+    const torn = [...edges].filter(([, [f, b]]) => f + b === 2 && f !== b);
+    bad(torn.length === 0, `${torn.length} edges join faces that point opposite ways, near ${torn[0]?.[0].split("|")[1].split(",").map((v) => (v / 1e4).toFixed(2)).join(" ")}`);
+    bad(volume > 0, "inside out: faces point inwards");
+    bad(against / Math.max(1, faces) < 0.005, `${against} of ${faces} faces disagree with their normals`);
+
+    // Sockets, slots and axes.
+    const at = (name) => (names.has(name) ? world[names.get(name)].slice(12, 15) : null);
+    const sockets = [...SPEC.sockets[info.kind], ...Object.keys(info.slots ?? {})];
+    for (const s of sockets) {
+      if (!bad(names.has(s), `no socket ${s}`)) continue;
+      const m = world[names.get(s)];
+      bad(json.nodes[names.get(s)].mesh === undefined, `socket ${s} has a mesh`);
+      for (const c of [0, 4, 8]) bad(Math.abs(Math.hypot(...m.slice(c, c + 3)) - 1) < 1e-3, `socket ${s} is scaled`);
+    }
+    for (const n of Object.keys(info.slots ?? {})) bad(/^slot_\d\d$/.test(n), `slot ${n} must be named slot_00`);
+    if (info.kind === "weapon" && at("grip") && at("muzzle")) bad(at("muzzle")[2] - at("grip")[2] > 1, "muzzle must lie ahead of the grip, along +Z");
+    if (info.space === "ground" && ["agent", "alien"].includes(info.kind)) bad(low > -0.5 && low < 0.5, `lowest point is ${low.toFixed(2)}; feet belong at 0`);
+
+    // Rig, parts and clips.
+    const clips = (json.animations ?? []).map((a) => a.name);
+    const want = SPEC.rigs[info.rig];
+    bad(!info.rig || info.rig === "own" || want, `unknown rig ${info.rig}`);
+    if (want) {
+      const joints = json.skins?.[0]?.joints.map((j) => json.nodes[j].name) ?? [];
+      bad(json.skins?.length === 1, "parts must share one skeleton");
+      for (const b of want) bad(joints.includes(b), `no bone ${b}`);
+      for (const b of joints) bad(want.includes(b), `unexpected bone ${b}`);
+      for (const p of SPEC.parts) bad(json.nodes[names.get(p)]?.skin !== undefined || json.nodes[names.get(p)]?.children?.some((c) => json.nodes[c].skin !== undefined), `no skinned part ${p}`);
+      for (const c of SPEC.clips[info.rig]) bad(clips.includes(c), `no clip ${c}`);
+      if (at("hand_l") && at("hand_r")) bad(at("hand_l")[0] > 0 && at("hand_r")[0] < 0, "the left hand belongs at +X");
+    }
+    info.triangles = drawn;
+    info.clips = clips;
+    info.rest = want && Object.fromEntries(want.filter((b) => names.has(b)).map((b) => [b, [...world[names.get(b)], names.get(want[0]) === names.get(b) ? null : json.nodes[parent.get(names.get(b))]?.name]]));
+    info.socketsAt = Object.fromEntries(sockets.filter((s) => names.has(s)).map((s) => [s, world[names.get(s)]]));
+  }
+}
+
+const far = (a, b) => a.length !== b.length || a.some((v, i) => (typeof v === "number" ? Math.abs(v - b[i]) > 1e-3 : v !== b[i]));
+
+/** Rules that need more than one file. models: Map of id to info. */
+export function together(models) {
+  const errors = [];
+  const reference = {};
+  for (const [id, m] of models) {
+    if (m?.rest) {
+      const first = (reference[m.rig] ??= { id, rest: m.rest });
+      for (const b of Object.keys(first.rest)) if (!m.rest[b] || far(first.rest[b], m.rest[b])) errors.push(`${id}: bone ${b} rests differently from ${first.id}, so parts cannot be swapped`);
+    }
+    if (m?.variantOf) {
+      const base = models.get(m.variantOf);
+      if (!base) errors.push(`${id}: no base model ${m.variantOf}`);
+      else for (const s of Object.keys(base.socketsAt ?? {})) if (!m.socketsAt?.[s] || far(base.socketsAt[s], m.socketsAt[s])) errors.push(`${id}: socket ${s} moved from ${m.variantOf}`);
+    }
+  }
+  return errors;
+}
+
+export function all(folder = join(HERE, "glb"), wanted = []) {
+  const models = new Map(), errors = [];
+  for (const f of existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith(".glb")).sort() : []) {
+    const id = f.slice(0, -4), r = check(readFileSync(join(folder, f)), id);
+    models.set(id, r.info);
+    errors.push(...r.errors.map((e) => `${id}: ${e}`));
+  }
+  errors.push(...together(models));
+  for (const w of wanted) if (!models.has(w)) errors.push(`${w}: no such model`);
+  return { models, errors: wanted.length ? errors.filter((e) => wanted.some((w) => e.startsWith(w + ":"))) : errors };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { models, errors } = all(undefined, process.argv.slice(2));
+  for (const [id, m] of models) if (m) console.log(`${id.padEnd(30)} ${m.kind.padEnd(7)} ${m.status.padEnd(9)} ${String(m.triangles ?? "?").padStart(6)} triangles`);
+  if (!models.size) errors.push("no models found");
+  for (const e of errors) console.error(e);
+  console.log(errors.length ? `${errors.length} problems` : `${models.size} models valid`);
+  process.exitCode = errors.length ? 1 : 0;
+}
