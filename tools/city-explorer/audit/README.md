@@ -48,6 +48,7 @@ Shares are percentages of the visible surface, or of the sprite for the last fou
 
 ```sh
 node audit/view.mjs 02POLICE 13 out.jpg floor=2 at=26,4 span=6 yaw=135 pick=600,400
+node audit/view.mjs 02POLICE tile:02F73 out.jpg
 node audit/view.mjs city 3 out.jpg at=52,41 yaw=225 span=10
 ```
 
