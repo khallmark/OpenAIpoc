@@ -116,7 +116,7 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(STATUS.includes(info.status), `unknown status ${info.status}`);
     bad(SPEC.spaces[info.space], `unknown space ${info.space}`);
     if (!bad(budget, `unknown kind ${info.kind}`)) return;
-    bad(info.kind !== "agent" || info.rig, "an agent must name its rig");
+    bad(info.kind !== "agent" || SPEC.rigs[info.rig], "an agent must use a shared rig from spec.json");
     bad(id.endsWith(".damaged") === Boolean(info.variantOf) && (!info.variantOf || id === `${info.variantOf}.damaged`), "a damaged variant is named <base>.damaged and sets variantOf");
     bad(info.kind !== "pod" || FITS.includes(info.fits), `unknown mount kind ${info.fits}`);
     for (const f of Object.values(info.slots ?? {})) bad(FITS.includes(f), `unknown mount kind ${f}`);
@@ -151,8 +151,7 @@ export function check(buffer, id, { stale = true } = {}) {
     for (const n of json.nodes) bad(n.name && !/[\s.[\]:/]/.test(n.name), `node name ${n.name} would be changed by three.js`);
     let drawn = 0, volume = 0, against = 0, faces = 0, low = Infinity;
     const edges = new Map(); // welded by position, so split corners still meet
-    const parts = new Map(), root = (k) => { while (parts.get(k) !== k) k = parts.get(k); return k; };
-    const solid = []; // [any corner, signed volume]
+    const solid = []; // signed volume of each triangle
     const meshes = new Map();
     json.nodes.forEach((node, index) => {
       if (node.mesh === undefined) return;
@@ -188,17 +187,16 @@ export function check(buffer, id, { stale = true } = {}) {
           const [a, b, c] = [0, 1, 2].map((k) => point[index_[i + k]]);
           if (!a || !b || !c) continue;
           if (first) for (let k = 0; k < 3; k++) {
-            const [u, v] = [k, (k + 1) % 3].map((q) => `${index}|${key[index_[i + q]]}`);
-            for (const q of [u, v]) if (!parts.has(q)) parts.set(q, q);
-            if (root(u) !== root(v)) parts.set(root(u), root(v));
+            const u = `${index}|${key[index_[i + k]]}`, v = `${index}|${key[index_[i + ((k + 1) % 3)]]}`;
             if (u === v) continue;
-            const e = u < v ? `${u}#${v}` : `${v}#${u}`, n = edges.get(e) ?? [0, 0];
+            const e = u < v ? `${u}#${v}` : `${v}#${u}`, n = edges.get(e) ?? [0, 0, []];
             n[u < v ? 0 : 1]++;
+            n[2].push([solid.length, u < v ? 1 : -1]);
             edges.set(e, n);
           }
           const face = cross(minus(b, a), minus(c, a));
           volume += dot(a, face) / 6;
-          if (first) solid.push([`${index}|${key[index_[i]]}`, dot(a, face) / 6]);
+          if (first) solid.push(dot(a, face) / 6);
           if (!normal || Math.hypot(...face) < 1e-9) continue;
           faces++;
           const mean = [0, 1, 2].map((k) => normal[index_[i] * 3 + k] + normal[index_[i + 1] * 3 + k] + normal[index_[i + 2] * 3 + k]);
@@ -211,12 +209,23 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(drawn <= budget.triangles, `${drawn} triangles, limit ${budget.triangles}`);
     const torn = [...edges].filter(([, [f, b]]) => f + b === 2 && f !== b);
     bad(torn.length === 0, `${torn.length} edges join faces that point opposite ways, near ${torn[0]?.[0].split("#")[0].split("|")[1].split(",").map((v) => (v / 1e4).toFixed(2)).join(" ")}`);
-    // Every closed part must enclose space. An open sheet has no inside, so it
-    // can only be judged by eye: close a part whenever it can be seen from both sides.
-    const open = new Set([...edges].filter(([, [f, b]]) => f !== b).map(([e]) => root(e.split("#")[0]))), sums = new Map();
-    for (const [k, v] of solid) sums.set(root(k), (sums.get(root(k)) ?? 0) + v);
-    const inverted = [...sums].filter(([k, v]) => !open.has(k) && v < -1e-6);
-    bad(inverted.length === 0, `${inverted.length} closed parts are inside out, near ${inverted[0]?.[0].split("|")[1].split(",").map((v) => (v / 1e4).toFixed(2)).join(" ")}`);
+    // Every closed part must enclose space. Triangles belong together when just
+    // the two of them share an edge, so parts that only touch stay apart. An
+    // open sheet has no inside and can only be judged by eye. A deliberate
+    // cavity inside a closed part is not allowed.
+    const group = Int32Array.from(solid, (_, i) => i);
+    const root = (i) => { while (group[i] !== i) i = group[i] = group[group[i]]; return i; };
+    for (const [, , t] of edges.values()) if (t.length === 2) group[root(t[0][0])] = root(t[1][0]);
+    const open = new Set(), sums = new Map();
+    for (const [, , t] of edges.values()) {
+      // A part is closed only if its own triangles pair up along every edge.
+      const balance = new Map();
+      for (const [i, way] of t) balance.set(root(i), (balance.get(root(i)) ?? 0) + way);
+      for (const [k, v] of balance) if (v) open.add(k);
+    }
+    solid.forEach((v, i) => sums.set(root(i), (sums.get(root(i)) ?? 0) + v));
+    const inverted = [...sums].filter(([k, v]) => !open.has(k) && v < -1e-6).length;
+    bad(inverted === 0, `${inverted} closed parts are inside out`);
     bad(volume > 0, "inside out: faces point inwards");
     bad(against / Math.max(1, faces) < 0.005, `${against} of ${faces} faces disagree with their normals`);
 
