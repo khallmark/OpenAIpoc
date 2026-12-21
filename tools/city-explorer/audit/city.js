@@ -51,3 +51,27 @@ window.auditSpot = async (name, {at=[50, 50], z=30, yaw=45, pitch=30, span=8, mo
     await fetch(`/save/${name}`, {method: 'POST', body: await out.convertToBlob({type: 'image/jpeg', quality: .9})});
     return {file: name};
 };
+
+// Each fault as one row: sprites, 3D from the same angle, from behind, mesh.
+window.auditRows = async (rows, name) => {
+    spriteImage ??= await loadSprites();
+    const w = 470, h = 333, out = new OffscreenCanvas(4*(w+4), rows.length*(h+24)), g = out.getContext('2d');
+    g.fillStyle = '#15181c';
+    g.fillRect(0, 0, out.width, out.height);
+    g.imageSmoothingQuality = 'high';
+    rows.forEach(({n, name, city: number, at, span}, r) => {
+        const y = r*(h+24);
+        g.font = '14px Menlo, monospace';
+        g.fillStyle = '#fff';
+        g.fillText(`City fault ${n} · ${name} · city ${number} at ${at} · sprites, 3D 45°, 3D 225°, mesh 45°`, 6, y+16);
+        [['sprites', 45], ['upscale', 45], ['upscale', 225], ['mesh', 45]].forEach(([mode, turn], i) => {
+            setMode(modes.findIndex(b => b.id === mode));
+            fit = false;
+            [X, Y, Z, angle, tilt, s] = [at[0]*32, at[1]*32, 40, turn*Math.PI/180, Math.PI/6, innerWidth/(span*32*Math.SQRT2)];
+            window.renderStudy(null);
+            g.drawImage(mode === 'sprites' ? picture : city, i*(w+4), y+22, w, h);
+        });
+    });
+    await fetch(`/save/${name}`, {method: 'POST', body: await out.convertToBlob({type: 'image/jpeg', quality: .9})});
+    return name;
+};
