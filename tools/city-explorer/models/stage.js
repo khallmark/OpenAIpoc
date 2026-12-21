@@ -1,0 +1,114 @@
+// One scene used by the preview page and by the capture tool, so what is
+// checked against the sprites is exactly the exported GLB.
+import * as T from "three";
+import { GLTFLoader } from "./vendor/GLTFLoader.js";
+import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
+
+export { T };
+const loader = new GLTFLoader();
+
+export function createStage(canvas) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = T.NeutralToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  const scene = new T.Scene();
+  const pmrem = new T.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+  scene.environmentIntensity = 0.55;
+  // The sprites are lit from the upper left, slightly in front.
+  const key = new T.DirectionalLight(0xfff4e6, 2.6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.normalBias = 0.05;
+  const rim = new T.DirectionalLight(0xa9c4ff, 0.7);
+  scene.add(key, key.target, rim, rim.target);
+  const pivot = new T.Group();
+  scene.add(pivot);
+
+  function light(center, radius, yaw = 0) {
+    const at = (x, y, z) => new T.Vector3(x, y, z).applyAxisAngle(new T.Vector3(0, 1, 0), yaw).multiplyScalar(radius).add(center);
+    key.position.copy(at(-1.6, 2.2, 1.7));
+    rim.position.copy(at(1.5, 1.2, -1.8));
+    key.target.position.copy(center);
+    rim.target.position.copy(center);
+    Object.assign(key.shadow.camera, { left: -radius * 1.2, right: radius * 1.2, top: radius * 1.2, bottom: -radius * 1.2, near: 0.1, far: radius * 6 });
+    key.shadow.camera.updateProjectionMatrix();
+  }
+  return { renderer, scene, pivot, light };
+}
+
+export async function load(id, base = "glb/") {
+  const gltf = await loader.loadAsync(`${base}${id}.glb`);
+  gltf.scene.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = o.receiveShadow = !o.material.transparent;
+      o.frustumCulled = false;
+    }
+  });
+  const mixer = new T.AnimationMixer(gltf.scene);
+  return { id, root: gltf.scene, clips: gltf.animations, mixer, info: gltf.scene.userData.openapoc };
+}
+
+export function pose(model, name, time = 0) {
+  model.mixer.stopAllAction();
+  const clip = T.AnimationClip.findByName(model.clips, name);
+  if (!clip) return null;
+  const action = model.mixer.clipAction(clip).play();
+  model.mixer.setTime(time * clip.duration);
+  return action;
+}
+
+// Attach another model at a named socket. The child's own socket (grip or
+// mount) lands on the parent's.
+export function attach(parent, socketName, child, childSocket) {
+  const socket = parent.root.getObjectByName(socketName);
+  if (!socket) throw Error(`${parent.id} has no socket ${socketName}`);
+  child.root.updateMatrixWorld(true);
+  const from = childSocket && child.root.getObjectByName(childSocket);
+  const holder = new T.Group();
+  if (from) holder.applyMatrix4(new T.Matrix4().copy(from.matrixWorld).premultiply(new T.Matrix4().copy(child.root.matrixWorld).invert()).invert());
+  holder.add(child.root);
+  socket.add(holder);
+  return holder;
+}
+
+// Swap one armour part for the same part from another suit. Both files use
+// the same skeleton, so the donor mesh binds to the wearer's bones.
+export function wear(agent, donor, part) {
+  const meshes = (m) => {
+    const node = m.root.getObjectByName(part);
+    return node.isSkinnedMesh ? [node] : node.children.filter((c) => c.isSkinnedMesh);
+  };
+  const old = meshes(agent), next = meshes(donor);
+  const parent = old[0].parent;
+  const bones = next[0].skeleton.bones.map((b) => agent.root.getObjectByName(b.name));
+  if (bones.some((b) => !b)) throw Error("Skeletons differ");
+  for (const m of next) {
+    const copy = m.clone();
+    copy.bind(new T.Skeleton(bones, m.skeleton.boneInverses), m.bindMatrix);
+    copy.frustumCulled = false;
+    parent.add(copy);
+  }
+  old.forEach((m) => m.removeFromParent());
+}
+
+export function bounds(root) {
+  root.updateMatrixWorld(true);
+  const box = new T.Box3(), p = new T.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    const n = o.geometry.attributes.position.count;
+    for (let i = 0; i < n; i += 3) box.expandByPoint(o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld));
+  });
+  return box;
+}
+
+export function camera(yaw, pitch, center, span, aspect = 1) {
+  const c = new T.OrthographicCamera(-span * aspect, span * aspect, span, -span, -500, 1000);
+  const d = new T.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  c.position.copy(center).addScaledVector(d, 200);
+  if (pitch > 1.55) c.up.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  c.lookAt(center);
+  return c;
+}

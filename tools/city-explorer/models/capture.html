@@ -1,0 +1,41 @@
+<!doctype html><meta charset="utf-8"><title>Capture</title>
+<script type="importmap">{"imports":{"three":"../characters/three.module.min.js"}}</script>
+<canvas id="c"></canvas>
+<script type="module">
+// Driven by capture.mjs: fetch jobs, render each view, post the pixels back.
+import { T, createStage, load, pose, attach, wear, bounds, camera } from "./stage.js";
+const canvas = document.getElementById("c");
+const stage = createStage(canvas);
+stage.renderer.setPixelRatio(1);
+const say = (text) => fetch("/log", { method: "POST", body: text });
+addEventListener("unhandledrejection", (e) => say("FAILED " + (e.reason?.stack ?? e.reason)).then(() => fetch("/done", { method: "POST" })));
+for (const job of await (await fetch("/jobs")).json()) {
+  stage.pivot.clear();
+  const model = await load(job.model, job.base);
+  for (const [part, donor] of Object.entries(job.wear ?? {})) wear(model, await load(donor), part);
+  for (const [socket, id, own] of job.attach ?? []) attach(model, socket, await load(id), own);
+  if (job.hide) for (const n of job.hide) model.root.getObjectByName(n).visible = false;
+  if (job.clay) model.root.traverse((o) => { if (o.isMesh) o.material = new T.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.75, wireframe: job.clay === "wire" }); });
+  stage.pivot.add(model.root);
+  for (const view of job.views) {
+    if (view.clip) pose(model, view.clip, view.time ?? 0); else model.mixer.stopAllAction();
+    if (view.turn) for (const [bone, x, y, z] of view.turn) model.root.getObjectByName(bone).rotation.set(...[x, y, z].map(T.MathUtils.degToRad));
+    stage.pivot.rotation.set(0, T.MathUtils.degToRad(view.facing ?? 0), 0);
+    stage.pivot.updateMatrixWorld(true);
+    const box = bounds(stage.pivot);
+    const center = view.center ? new T.Vector3(...view.center) : box.getCenter(new T.Vector3());
+    const size = view.size ?? [512, 512];
+    stage.renderer.setSize(size[0], size[1], false);
+    const span = view.scale ? size[1] / 2 / view.scale : (view.span ?? box.getSize(new T.Vector3()).length() * 0.53);
+    const yaw = T.MathUtils.degToRad(view.yaw ?? 0);
+    stage.light(box.getCenter(new T.Vector3()), box.getSize(new T.Vector3()).length() * 0.6 + 1, yaw);
+    stage.renderer.setClearColor(view.background ?? 0x000000, view.background === undefined ? 0 : 1);
+    stage.renderer.render(stage.scene, camera(yaw, T.MathUtils.degToRad(view.pitch ?? 15), center, span, size[0] / size[1]));
+    const blob = await new Promise((r) => canvas.toBlob(r, "image/png"));
+    await fetch("/image/" + view.file, { method: "POST", body: blob });
+  }
+  const errors = stage.renderer.getContext().getError();
+  if (errors) await say(`${job.model}: GL error ${errors}`);
+}
+await fetch("/done", { method: "POST" });
+</script>
