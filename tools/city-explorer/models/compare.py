@@ -127,7 +127,7 @@ def lab(rgb):
 def main():
     reference, output, *wanted = sys.argv[1:]
     output = Path(output).resolve()
-    if HERE.parents[2] in output.parents:
+    if HERE.parents[2] in (output, *output.parents):
         raise SystemExit("Write comparisons outside the repository; they contain original art")
     output.mkdir(parents=True, exist_ok=True)
     os.chdir(reference)
