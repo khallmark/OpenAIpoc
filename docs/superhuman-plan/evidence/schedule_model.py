@@ -1037,17 +1037,18 @@ def main():
     band()
     print("\n## 5. One-at-a-time changes\n")
     sensitivity()
-    print("\n### The two Cult-raid stops of file 01 in variants b and c (with their cuts)\n")
+    print("\n### Cult raids are what pays variants b and c (with their cuts; 300-day horizon)\n")
     rows = []
     for vk in ("b", "c"):
-        for name, kw in (("no stop", {}), ("stop at Day 49", dict(cult_until_day=48)), ("stop after 16 raids", dict(cult_max=16)),
-                         ("stop at both, whichever is first", dict(cult_until_day=48, cult_max=16))):
-            p = dict(VARIANTS[vk]); p.update(ADAPTED[vk]); p.update(kw)
+        for name, kw in (("default", {}), ("raids stop at the tier-9 Monday, Day 49", dict(cult_until_day=48)),
+                         ("raids stop after 16 (4,000 score at 250 each)", dict(cult_max=16)),
+                         ("loot 20,000 a raid", dict(loot_gross=20000)), ("loot 15,000 a raid", dict(loot_gross=15000))):
+            p = dict(VARIANTS[vk]); p.update(ADAPTED[vk]); p.update(kw); p["horizon"] = 300
             s = run(p)
-            rows.append((vk, name, s.cult_total) + tuple(milestone(s, n) or "-" for n in ("First Bio-Transport hull built", "First hull sold",
+            rows.append((vk, name) + tuple(milestone(s, n) or "-" for n in ("Base 2 bought and garrisoned", "First Bio-Transport hull built",
                         "Raid 1 won: Sleeping Chamber", "VICTORY")) + (k(s.min_cash[0]), s.min_cash[1],
                         "none" if not s.breaks else "Day %d %s" % s.breaks[0][:2]))
-    print(md(["Variant", "Cult raids", "Flown", "Hull 1", "First hull sold", "Raid 1", "Victory", "Lowest cash", "on Day", "First break"], rows))
+    print(md(["Variant", "Change", "Base 2", "Hull 1", "Raid 1", "Victory", "Lowest cash", "on Day", "First break"], rows))
     print("\n## 6. Milestones (variant a, default inputs)\n")
     print(md(["Milestone", "Day", "Hour", "Condition"], [(m[0], m[1], "%02d:00" % m[2], m[3]) for m in res["a"].miles]))
     print("\n## 7. Supply checks\n")

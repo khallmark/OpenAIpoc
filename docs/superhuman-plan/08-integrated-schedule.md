@@ -181,7 +181,7 @@ Each row is a Monday: money moved since the previous row, and the state after th
 
 Lowest cash 26,050 (Day 35), most air budget owed 25,130, 36 Cult raids, 29 sweeps, 27 hulls, 42 killed. Until hull 1 on Day 49 Cult loot is nine tenths of income. Fixing G4 is worth 16 days and a full air budget.
 
-**This opening is observed, not inferred.** A new game built from this checkout at difficulty 4 (three seeds, no play) holds 180,000 with 10,000 a week, and each Monday then moves the balance by -12,700: funding 10,000 less the 22,700 of section 2.1.
+**This opening is observed, not inferred.** A new game built from this checkout at difficulty 4 (three seeds, no play) holds 180,000 with 10,000 a week. Running the weekly pass on it directly moves the balance by -12,700 each time: funding 10,000 less the 22,700 of section 2.1. No clock was run.
 
 ## 7. Variant c: original rules, funding cut at the third Monday
 
@@ -240,22 +240,24 @@ Same model; b and c with their cuts. Optimistic and late change only the inputs 
 | c | default | 15 | 10 | 30 | 48 | 42 | 50 | 52 | 61 | 84 | 103 | 33,070 | 49 | none |
 | c | late | 18 | 15 | - | - | - | - | - | - | - | - | -412,750 | 147 | Day 35 cash below floor |
 
-The late case does not finish in b or c: at 15,000 a raid, three raids a week do not carry the payroll to the first hull, and cash breaks the floor on Day 42 (b) and Day 35 (c). There the plan is 01's cut ladder (dismiss, sell), and this file gives no victory date.
+The late case does not finish in b or c. Loot is the reason: the same late inputs with loot at 30,000 finish on Days 146 and 156, with a base-2 garrison one soldier short for a time. At 15,000 a raid, three raids a week do not carry the payroll to the first hull, and cash breaks the floor on Day 42 (b) and Day 35 (c). There the plan is 01's cut ladder (dismiss, sell), and this file gives no victory date.
 
-**With little or no funding the Cult raids cannot stop.** File 01 limits raids by guard tier (EC-19) and lifetime score (EC-17). In variant a either stop costs nothing in this arithmetic. In b and c either one removes the victory:
+**With little or no funding, the Cult raids pay for everything.** File 01 limits raids by guard tier (EC-19) and lifetime score (EC-17). In variant a either limit costs no days. In b and c they are expensive, and so is poor loot. This table runs to Day 300; "-" means no victory by then:
 
-| Variant | Cult raids | Flown | Hull 1 | First hull sold | Raid 1 | Victory | Lowest cash | on Day | First break |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| b | no stop | 36 | 49 | 53 | 65 | 105 | 26,050 | 35 | none |
-| b | stop at Day 49 | 15 | 49 | 53 | - | - | -7,300 | 112 | Day 56 cash below floor |
-| b | stop after 16 raids | 16 | 49 | 53 | - | - | -9,700 | 112 | Day 79 cash below floor |
-| b | stop at both, whichever is first | 15 | 49 | 53 | - | - | -7,300 | 112 | Day 56 cash below floor |
-| c | no stop | 34 | 50 | 52 | 61 | 103 | 33,070 | 49 | none |
-| c | stop at Day 49 | 14 | 50 | 52 | 117 | - | 12,570 | 56 | Day 51 cash below floor |
-| c | stop after 16 raids | 16 | 50 | 52 | 110 | - | 32,840 | 63 | none |
-| c | stop at both, whichever is first | 14 | 50 | 52 | 117 | - | 12,570 | 56 | Day 51 cash below floor |
+| Variant | Change | Base 2 | Hull 1 | Raid 1 | Victory | Lowest cash | on Day | First break |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| b | default | 26 | 49 | 65 | 105 | 26,050 | 35 | none |
+| b | raids stop at the tier-9 Monday, Day 49 | 26 | 49 | - | - | -7,300 | 112 | Day 56 cash below floor |
+| b | raids stop after 16 (4,000 score at 250 each) | 26 | 49 | - | - | -9,700 | 112 | Day 79 cash below floor |
+| b | loot 20,000 a raid | 47 | 236 | 257 | 297 | 22,390 | 238 | Day 239 garrison short at B2 |
+| b | loot 15,000 a raid | 271 | - | - | - | 37,320 | 14 | Day 298 garrison short at B2 |
+| c | default | 30 | 50 | 61 | 103 | 33,070 | 49 | none |
+| c | raids stop at the tier-9 Monday, Day 49 | 30 | 50 | 117 | 194 | 12,570 | 56 | Day 51 cash below floor |
+| c | raids stop after 16 (4,000 score at 250 each) | 30 | 50 | 110 | 181 | 32,840 | 63 | none |
+| c | loot 20,000 a raid | 75 | - | - | - | 20,640 | 21 | none |
+| c | loot 15,000 a raid | - | - | - | - | -801,560 | 294 | Day 28 cash below floor |
 
-So while funding is intact the stops hold, and once it is gone they do not (01 EC-17, EC-39).
+In b either limit ends in debt about Day 112. In c the hull line does carry the roster, but victory slips by 78 to 91 days. Loot is the input that decides both: at 15,000 a raid, with nothing else changed, neither variant finishes. So once funding is gone the raids go on (01 EC-17, EC-39), and loot per raid is the first thing to measure.
 
 One change at a time, variant a:
 

@@ -109,7 +109,7 @@ Why these numbers `[DERIVED from 2.2]`: a Transporter-class Senate drop projects
 
 | Organisation | Why it matters | Act at |
 | --- | --- | --- |
-| Megapol, Marsec (speed 2) | Armour, guns, missiles, craft; a hostile maker sells nothing `[EXE F-M5]`. Megapol's five Police Stations are P = 6. In December's runs (older takeover rule) Megapol was lost in 13 of 14, most by Day 12, and arming stopped that day | DISPATCH thresholds; a located Megapol target ranks next after the Senate |
+| Megapol, Marsec (speed 2) | Armour, guns, missiles, craft; a hostile maker sells nothing `[EXE F-M5]`. Megapol's five Police Stations are P = 6. In December's runs (older takeover rule) Megapol was lost in 13 of 14, most by Day 12, and arming stopped that day | DISPATCH thresholds; served after located Government targets |
 | Superdynamics, Nanotech (2) | Cargo Modules, fuel, medi-kits | reading 35% |
 | Osiron, Diablo, Psyke (3); Mutant Alliance (1) | Raiders once hostile (7.2); hybrids. In the original a won Food Chamber raid frees the Alliance `[EXE F14]`; develop never does (T4/F14) | reading 35%, squad idle |
 | S.E.L.F. (0) | Cannot be infiltrated. Androids come while it is not hostile: never sweep it | never |

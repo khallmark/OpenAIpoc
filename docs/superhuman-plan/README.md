@@ -27,7 +27,7 @@ From [08](08-integrated-schedule.md), which books cash, beds, soldiers, guns, cl
 | Today's engine (180,000, then 10,000 a week), with cuts | 26 | 49 | 65 | **105** |
 | Original funding, lost at the third Monday, with cuts | 30 | 50 | 61 | **103** |
 
-In the last two cases the Cult raids carry the payroll. Stop them and the model finds no victory by Day 150; if a raid nets half what is assumed, neither case finishes. The inputs that matter most are guesses: loot per raid, casualties, clips per battle, and when the first UFO is recovered.
+In the last two cases the Cult raids carry the payroll. If a raid brings in 15,000 instead of the assumed 30,000, neither case finishes; stopping the raids early costs 78 days or more, or the campaign. The inputs that matter most are guesses: loot per raid, casualties, clips per battle, and when the first UFO is recovered.
 
 ## What is still wrong in the engine
 
@@ -47,7 +47,7 @@ A victory on today's engine is not yet a victory over the 1997 game. 04 names th
 
 From the December batch of 24 runs on an older build ([05](05-harness-ai.md), [06](06-benchmark.md)):
 
-- **It disarms itself.** One item from a taken-over maker cancels the whole kit order, and it retries for ever. 86% of loadout orders bought nothing. Megapol was lost in 13 of 14 runs, most by Day 12.
+- **It disarms itself.** A kit order with one item from a taken-over maker is cancelled whole, and it retries for ever. 86% of loadout orders bought nothing. Megapol was lost in 13 of 14 runs, most by Day 12.
 - **It buys an empty second base on Day 1,** in every run.
 - **It cannot execute the plan's pillars.** No action raids the Cult, builds for sale or staffs a second base, and none breaks a raid objective, so it cannot finish the game.
 - **It reads things a player cannot see,** such as exact alien counts. 05 lists each read and its replacement.
