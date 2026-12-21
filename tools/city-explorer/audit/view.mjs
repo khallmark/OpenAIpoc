@@ -14,12 +14,12 @@ const options = Object.fromEntries(rest.map(s => {
     return [name, value.includes(',') ? value.split(',').map(Number) : name === 'mode' ? value : Number(value)];
 }));
 const target = resolve(file), name = JSON.stringify(basename(target)), server = await serve(dirname(target));
-const page = await launch(id === 'city' ? {width: 1200, height: 850} : {});
+let page;
 try {
+    page = await launch(id === 'city' ? {width: 1200, height: 850} : {});
     let result;
     if (id === 'city') {
-        await page.go(`${server.url}/_site/?bench&map=${Number(key)}&view=1600,1600,40,0.78,0.52,1`);
-        for (let i = 0; i < 200 && !await page.run('Boolean(window.renderStudy)'); i++) await new Promise(r => setTimeout(r, 100));
+        await page.city(server.url, Number(key));
         result = await page.run(`auditSpot(${name},${JSON.stringify(options)})`);
     } else {
         await page.go(`${server.url}/audit/`);
@@ -29,6 +29,6 @@ try {
     console.log(JSON.stringify({...result, file: target}));
     if (page.errors.length) console.error(page.errors.join('\n'));
 } finally {
-    await page.close();
+    await page?.close();
     server.close();
 }

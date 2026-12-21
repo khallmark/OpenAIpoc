@@ -237,38 +237,41 @@ export async function closeUp(id, key, {floor, yaw=45, pitch=30, at, span=8, mod
     if (pick) {
         const [px, py] = pick, i = 4*(Math.round(py*RATIO)*Math.round(width*RATIO)+Math.round(px*RATIO));
         const colour = () => [...read(view).slice(i, i+4)];
-        const cells = full.batches.flatMap(b => Array.from({length: b.copies}, (_, j) => b.offset/2+4*j));
+        // Sprites are listed in drawing order, 3D parts by model.
+        const flat = mode === 'classic', parts = flat ? full.classic : full.instances;
+        const cells = Array.from({length: parts.length/4}, (_, j) => 4*j);
         const before = colour();
         const draw = keep => {
-            const instances = full.instances.slice();
-            for (const j of cells) if (!keep(j)) instances[j+2] = 60000;
-            show({...full, instances});
+            const some = parts.slice();
+            for (const j of cells) if (!keep(j)) some[j+2] = 60000;
+            show({...full, [flat ? 'classic' : 'instances']: some});
             return colour();
         };
-        const hidden = new Set();
-        let found = null;
-        // Hide half the candidates at a time; whichever half changes the
-        // pixel holds the tile. That can also be a tile casting a shadow
-        // there, so accept only one that covers the pixel by itself.
-        for (let tries = 0; tries < 12 && found === null; tries++) {
-            const base = draw(j => !hidden.has(j));
-            const matters = some => {
-                const gone = new Set(some);
-                return draw(j => !hidden.has(j) && !gone.has(j)).some((v, k) => Math.abs(v-base[k]) > 3);
-            };
-            let among = cells.filter(j => !hidden.has(j));
-            if (!matters(among)) break;
-            while (among.length > 1) {
-                const half = among.slice(0, among.length >> 1);
-                among = matters(half) ? half : among.slice(among.length >> 1);
-            }
-            if (draw(j => j === among[0])[3] > 8) [found] = among;
-            else hidden.add(among[0]);
-        }
+        // Halve the map until every tile that covers the pixel by itself is
+        // known. The front one has the colour seen; similar tiles stacked
+        // under each other are told apart by distance to the camera.
+        const covers = some => {
+            const keep = new Set(some), [r, g, b, a] = draw(j => keep.has(j));
+            return a > 8 && [r, g, b];
+        };
+        const found = [], search = some => {
+            const seen = some.length > 0 && covers(some);
+            if (!seen) return;
+            if (some.length === 1) found.push({at: some[0], off: Math.max(...seen.map((v, k) => Math.abs(v-before[k])))});
+            else for (const half of [some.slice(0, some.length >> 1), some.slice(some.length >> 1)]) search(half);
+        };
+        search(cells.filter(j => parts[j+2] < level));
+        const near = ({at}) => {
+            const [x, y, z] = parts.subarray(at, at+3);
+            if (flat) return at;
+            return 24*(x*Math.cos(view.yaw)+y*Math.sin(view.yaw))*Math.cos(view.pitch)+20*z*Math.sin(view.pitch);
+        };
+        const best = Math.min(...found.map(f => f.off));
+        const front = found.filter(f => f.off <= best+3).sort((a, b) => near(b)-near(a))[0];
         const names = new Map(Object.entries(pack.parts).map(([r, p]) => [p[0]*4+(r >> 8), p[3]]));
-        if (found === null) result.pick = null;
+        if (!front) result.pick = null;
         else {
-            const [x, y, z, value] = full.instances.subarray(found, found+4);
+            const [x, y, z, value] = parts.subarray(front.at, front.at+4);
             result.pick = {tile: [x, y, z+1], tag: names.get((value >> 3)*4+(value & 3)) ?? `sprite ${value >> 3}`, layer: 'GLRF'[value & 3]};
         }
         result.colour = before;

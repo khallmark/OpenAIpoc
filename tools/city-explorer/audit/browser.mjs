@@ -8,6 +8,8 @@ import {dirname, extname, join, normalize, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+// Set AUDIT_OUT to try something without touching results in use.
+export const out = resolve(process.env.AUDIT_OUT ?? join(root, 'build/audit'));
 const types = {'.html':'text/html', '.js':'text/javascript', '.mjs':'text/javascript', '.css':'text/css', '.json':'application/json'};
 
 export function chromium() {
@@ -62,60 +64,89 @@ export async function serve(out) {
 }
 
 export async function launch({width=1300, height=900, ratio=2}={}) {
-    const profile = mkdtempSync(join(tmpdir(), 'viewer-audit-'));
-    const child = spawn(chromium(), ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--use-angle=metal',
+    const program = chromium(), profile = mkdtempSync(join(tmpdir(), 'viewer-audit-'));
+    const child = spawn(program, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--use-angle=metal',
         '--enable-gpu', '--ignore-gpu-blocklist', '--no-first-run', '--mute-audio', 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
-    const endpoint = await new Promise((done, fail) => {
-        let log = '';
-        child.stderr.on('data', data => {
-            log += data;
-            const match = log.match(/ws:\/\/\S+/);
-            if (match) done(match[0]);
-        });
-        child.on('exit', () => fail(Error(`Chromium stopped.\n${log}`)));
-    });
-    const list = await (await fetch(endpoint.replace('ws:', 'http:').replace(/\/devtools.*/, '/json/list'))).json();
-    const socket = new WebSocket(list.find(t => t.type === 'page').webSocketDebuggerUrl);
-    await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
-    const waiting = new Map(), errors = [];
-    let next = 0, loaded = () => {};
-    socket.onmessage = ({data}) => {
-        const {id, result, error, method, params} = JSON.parse(data);
-        if (id) {
-            const {done, fail} = waiting.get(id);
-            waiting.delete(id);
-            error ? fail(Error(error.message)) : done(result);
-        } else if (method === 'Page.loadEventFired') loaded();
-        else if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
-        else if (method === 'Runtime.consoleAPICalled' && params.type === 'error') errors.push(params.args.map(a => a.value ?? a.description).join(' '));
+    // Safe to call at any time, also after Chromium has stopped by itself.
+    let socket;
+    const close = async () => {
+        socket?.close();
+        try {
+            if (child.pid && child.exitCode === null && child.signalCode === null) {
+                const gone = new Promise(done => child.once('exit', done));
+                child.kill();
+                await gone;
+            }
+        } finally {
+            rmSync(profile, {recursive: true, force: true, maxRetries: 5});
+        }
     };
-    child.on('exit', () => { for (const {fail} of waiting.values()) fail(Error('Chromium stopped.')); });
-    const send = (method, params={}) => new Promise((done, fail) => {
-        waiting.set(++next, {done, fail});
-        socket.send(JSON.stringify({id: next, method, params}));
-    });
-    await send('Page.enable');
-    await send('Runtime.enable');
-    await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: ratio, mobile: false});
-    await send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
-    return {
-        errors, send,
-        async go(url) {
-            const ready = new Promise(done => { loaded = done; });
-            await send('Page.navigate', {url});
-            await ready;
-        },
-        async run(expression) {
+    try {
+        const endpoint = await new Promise((done, fail) => {
+            child.on('error', fail);
+            let log = '';
+            child.stderr.on('data', data => {
+                log += data;
+                const match = log.match(/ws:\/\/\S+/);
+                if (match) done(match[0]);
+            });
+            child.on('exit', () => fail(Error(`Chromium stopped.\n${log}`)));
+        });
+        const list = await (await fetch(endpoint.replace('ws:', 'http:').replace(/\/devtools.*/, '/json/list'))).json();
+        socket = new WebSocket(list.find(t => t.type === 'page').webSocketDebuggerUrl);
+        await new Promise((done, fail) => { socket.onopen = done; socket.onerror = fail; });
+        const waiting = new Map(), errors = [];
+        let next = 0, loaded = () => {};
+        socket.onmessage = ({data}) => {
+            const {id, result, error, method, params} = JSON.parse(data);
+            if (id) {
+                const {done, fail} = waiting.get(id);
+                waiting.delete(id);
+                error ? fail(Error(error.message)) : done(result);
+            } else if (method === 'Page.loadEventFired') loaded();
+            else if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description ?? params.exceptionDetails.text);
+            else if (method === 'Runtime.consoleAPICalled' && params.type === 'error') errors.push(params.args.map(a => a.value ?? a.description).join(' '));
+        };
+        let stop;
+        const stopped = new Promise((_, fail) => { stop = () => fail(Error('Chromium stopped.')); });
+        stopped.catch(() => {});
+        socket.onclose = stop;
+        child.on('exit', stop);
+        const send = (method, params={}) => Promise.race([stopped, new Promise((done, fail) => {
+            waiting.set(++next, {done, fail});
+            socket.send(JSON.stringify({id: next, method, params}));
+        })]);
+        await send('Page.enable');
+        await send('Runtime.enable');
+        await send('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor: ratio, mobile: false});
+        await send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-reduced-motion', value: 'reduce'}]});
+        const run = async expression => {
             const {result, exceptionDetails} = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true});
             if (exceptionDetails) throw Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
             return result.value;
-        },
-        async close() {
-            socket.close();
-            const gone = new Promise(done => child.once('exit', done));
-            child.kill();
-            await gone;
-            rmSync(profile, {recursive: true, force: true, maxRetries: 5});
-        },
-    };
+        };
+        const go = async url => {
+            const ready = new Promise(done => { loaded = done; });
+            const {errorText} = await send('Page.navigate', {url});
+            if (errorText) throw Error(`${url}: ${errorText}`);
+            await Promise.race([stopped, ready]);
+            const {status, text} = await run("({status: performance.getEntriesByType('navigation')[0].responseStatus, text: document.body.innerText.slice(0, 300)})");
+            if (status >= 400) throw Error(`${url}: ${text}`);
+        };
+        return {
+            errors, send, go, run, close,
+            // The city page is ready once its study hook exists.
+            async city(url, number) {
+                await go(`${url}/_site/?bench&map=${number}&view=1600,1600,40,0.78,0.52,1`);
+                for (let i = 0; i < 200; i++) {
+                    if (await run('Boolean(window.renderStudy)')) return;
+                    await new Promise(done => setTimeout(done, 100));
+                }
+                throw Error(`City ${number} did not start. ${errors.splice(0).join(' ')}`);
+            },
+        };
+    } catch (e) {
+        await close();
+        throw e;
+    }
 }
