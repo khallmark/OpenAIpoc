@@ -12,6 +12,15 @@
   h1 { font-size: 1.1rem; margin: 0; }
   h2 { font-size: .8rem; margin: .8rem 0 .3rem; color: #a9b6c2; }
   nav button { display: block; width: 100%; text-align: left; }
+  nav > a { display: block; color: #ffce87; }
+  #gallery { position: absolute; inset: 0; z-index: 1; overflow: auto; padding: 1rem 1.2rem 2rem; background: #20262d; }
+  #gallery[hidden] { display: none; }
+  #gallery p { max-width: 46rem; margin: 0; }
+  #gallery h2 { font-size: 1rem; }
+  #gallery section { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .7rem; }
+  #gallery section button { display: flex; flex-direction: column; align-items: center; padding: 0 0 .4rem; overflow: hidden; text-align: center; }
+  #gallery img { display: block; width: 100%; aspect-ratio: 1; margin-bottom: .4rem; }
+  #gallery small { display: block; color: #a9b6c2; }
   button, select { font: inherit; color: inherit; background: #2a323b; border: 1px solid #46525f; border-radius: 5px; padding: .35rem .6rem; min-height: 2.1rem; }
   button[aria-pressed=true], button[aria-current=true] { background: #c9d6e2; color: #14181c; }
   :focus-visible { outline: 3px solid #ffb64d; outline-offset: 2px; }
@@ -19,6 +28,7 @@
   label.line { display: flex; gap: .5rem; align-items: center; }
   main { position: relative; min-width: 0; min-height: 0; }
   canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #site a { color: #ffce87; }
   #views { position: absolute; left: 1rem; bottom: 1rem; display: flex; flex-wrap: wrap; gap: .3rem; }
   #about { position: absolute; left: 1rem; top: 1rem; max-width: 34rem; margin: 0; background: #171b20d9; padding: .5rem .8rem; border-radius: 5px; }
   #was { position: absolute; right: 1rem; top: 1rem; max-width: calc(50% - 3rem); margin: 0; background: #171b20d9; padding: .5rem .8rem; border-radius: 5px; }
@@ -29,6 +39,8 @@
 <body>
 <aside>
   <h1>Model library</h1>
+  <div id="site"><a href="../">City</a> · <a href="../ground/">Ground</a></div>
+  <button id="all" aria-pressed="false">All models</button>
   <nav aria-label="Models"></nav>
   <section id="controls" aria-label="Model options"></section>
 </aside>
@@ -37,10 +49,11 @@
   <p id="about" role="status">Loading</p>
   <p id="was" role="status" hidden></p>
   <div id="views" role="group" aria-label="View direction"></div>
+  <div id="gallery" hidden></div>
 </main>
 <script type="module">
-import { T, createStage, load, play as start, release, attach, wear, bounds, camera } from "./stage.js";
-import { oldVersions, align, drawOld } from "./old.js";
+import { T, createStage, load, play as start, release, attach, steady, wear, bounds, camera } from "./stage.js";
+import { oldVersions, hulls, align, drawOld } from "./old.js";
 const $ = (q) => document.querySelector(q), canvas = $("canvas");
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const stage = createStage(canvas);
@@ -50,9 +63,9 @@ const rows = await fetch("checklist.json").then((r) => (r.ok ? r.json() : Promis
   $("#about").textContent = `The model list could not be loaded. ${error.message}`;
   throw error;
 });
-for (const r of rows) if (r.model && !names.has(r.model)) names.set(r.model, r);
+for (const r of rows) for (const id of r.looks ?? [r.model]) if (id && !names.has(id)) names.set(id, r);
 const agents = [...names.keys()].filter((id) => names.get(id).kind === "agent"), weapons = [...names.keys()].filter((id) => names.get(id).kind === "weapon");
-const called = (id) => ({ megapol: "Megapol armour", "xcom-agent": "X-COM agent" })[id] ?? names.get(id).name;
+const called = (id) => ({ megapol: "Megapol armour", "xcom-agent": "X-COM agent" })[id] ?? names.get(id).name + (names.get(id).looks ? ` ${names.get(id).looks.indexOf(id) + 1}` : "");
 const state = { id: [location.hash.slice(1), "megapol", ...names.keys()].find((id) => names.has(id)), yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "", over: "", compare: true, version: 0 };
 let model, old, versions = [], frame = null, tall = 10, wide = 10, job = 0;
 const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
@@ -101,7 +114,7 @@ async function build(mine) {
   stage.light(frame, size.length() * 0.6);
   versions = oldVersions(rows.find((r) => r.key === info.covers[0]), info);
   options(info, pods, hasDamage);
-  $("#about").textContent = `${names.get(state.id).name}: ${info.status}. ${measure(size)}.`;
+  $("#about").textContent = `${called(state.id)}: ${info.status}. ${measure(size)}.`;
   await compare(mine, box);
 }
 
@@ -115,7 +128,11 @@ async function compare(mine, box) {
   $("main").classList.toggle("split", state.compare);
   was.hidden = !state.compare;
   if (!state.compare) return;
-  if (!version) { was.textContent = "The old viewers have no model of this."; return; }
+  if (!version) {
+    $("main").classList.remove("split");
+    was.textContent = !hulls && ["craft", "ufo", "pod"].includes(model.info.kind) ? "The old model is painted with original art, so it is not on the public site." : "The old viewers have no model of this.";
+    return;
+  }
   was.textContent = "Loading the old model";
   try {
     const fitted = Object.fromEntries(Object.entries(state.slots).map(([slot, id]) => [+slot.slice(5), names.get(id)?.name ?? null]));
@@ -164,18 +181,35 @@ function options(info, pods, hasDamage) {
   if (old) document.getElementById(old)?.focus();
 }
 
-let group;
+// Every model as a picture. Models without a finished surface say so.
+function browse(open) {
+  $("#gallery").hidden = !open;
+  $("#all").ariaPressed = String(open);
+  if (open) history.replaceState(null, "", location.pathname + location.search);
+}
+$("#all").onclick = () => browse($("#gallery").hidden);
+const count = (s) => rows.filter((r) => r.state === s).length;
+$("#gallery").append(make("p", { textContent: `${names.size} models. Of the ${rows.length - count("no model needed")} things in the game that need one, ${count("finished") + count("pilot")} have finished surfaces, ${count("blockout")} have only a shape and ${count("missing")} are still to come. Choose a model to turn it and see it beside the old one.` }));
+
+let group, shelf;
 for (const [id, r] of names) {
-  if (r.group !== group) $("nav").append(make("h2", { textContent: title((group = r.group)) }));
+  if (r.group !== group) {
+    group = r.group;
+    $("nav").append(make("h2", { textContent: title(group) }));
+    $("#gallery").append(make("h2", { textContent: title(group) }), (shelf = make("section")));
+  }
   const b = make("button", { textContent: called(id), onclick: () => {
     Object.assign(state, { id, parts: {}, slots: {}, weapon: "", over: "", clip: "idle", damaged: false, zoom: 1, version: 0 });
+    browse(false);
     history.replaceState(null, "", `#${id}`);
     document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-current", x === b));
     show();
   } });
   b.setAttribute("aria-current", id === state.id);
   $("nav").append(b);
+  shelf.append(make("button", { onclick: () => { b.click(); canvas.focus(); } }, make("img", { src: `shots/${id}.webp`, alt: "", loading: "lazy" }), called(id), ...(r.state === "blockout" ? [make("small", { textContent: "Shape only" })] : [])));
 }
+browse(!names.has(location.hash.slice(1)));
 ["Front", "Front left", "Left", "Back left", "Back", "Back right", "Right", "Front right"].forEach((t, i) => look(t, (i * Math.PI) / 4, 0.3));
 look("Top", 0, 1.565);
 for (const [text, label, k] of [["−", "Zoom out", 1.25], ["+", "Zoom in", 0.8]]) $("#views").append(make("button", { textContent: text, ariaLabel: label, onclick: () => zoom(k) }));
@@ -206,12 +240,13 @@ function stride() {
 const clock = new T.Clock();
 stage.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta(), w = canvas.clientWidth, h = canvas.clientHeight;
-  if (!frame || !w || !h) return;
+  if (!frame || !w || !h || !$("#gallery").hidden) return;
   const ratio = Math.min(2, devicePixelRatio);
   if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) { stage.renderer.setPixelRatio(ratio); stage.renderer.setSize(w, h, false); }
   if (state.play) model.mixer.update(Math.min(dt, 0.1));
+  steady(model);
   // Fit the height as seen from this angle, or the width if that is tighter.
-  const half = state.compare ? Math.floor(w / 2) : w, aspect = half / h, { yaw, pitch } = state;
+  const split = state.compare && versions.length, half = split ? Math.floor(w / 2) : w, aspect = half / h, { yaw, pitch } = state;
   const up = tall * Math.cos(pitch) + wide * Math.abs(Math.sin(pitch)), span = Math.max(up * 1.14, wide / aspect) * state.zoom;
   // Sit a little low, clear of the labels.
   const center = frame.clone().setY(frame.y + 0.09 * span * Math.cos(pitch));
@@ -219,7 +254,7 @@ stage.renderer.setAnimationLoop(() => {
   stage.renderer.setScissorTest(true);
   side(0);
   stage.renderer.render(stage.scene, camera(yaw, pitch, center, span, aspect));
-  if (!state.compare) return;
+  if (!split) return;
   side(w - half);
   if (old) drawOld(stage.renderer, old, { yaw, pitch, center, span, aspect, cycle: stride(), surface: state.surface });
   else stage.renderer.clear();
