@@ -69,6 +69,22 @@ blender --background --factory-startup --python-exit-code 1 --python export.py -
   MPFB2/src/mpfb/data WORK heavy-man.megapol heavy-man.clips
 ```
 
+Each file records a digest of the sources it was built from, and `validate.mjs`
+fails once one of them has changed. CI runs it for every pull request that
+touches `tools/city-explorer`, so a change to these files outside this folder
+means exporting again in the same pull request:
+
+| Changed | Out of date |
+| --- | --- |
+| `glb/megapol.glb`, `glb/marsec.glb` or `glb/xcom-disruptor.glb` | That suit on all ten bodies |
+| `source/level_parts.py` | All 30 suits |
+| `source/humanoid_clips.py` | All 10 clip files and the Disruptors |
+| `source/floor_parts.py` | The Disruptors |
+| `source/kit.py`, `bodysuit_parts.py`, `suit_parts.py` or `humanoid_parts.py` | All 40 files |
+
+Leave out the names to export all 40. This needs Blender, the mpfb2 clone and
+the `WORK` pictures from above, none of which are in this repository.
+
 Play a person's own clips with that person's suits. The shared clips would
 tilt the pelvis, since each body stands a little differently.
 
