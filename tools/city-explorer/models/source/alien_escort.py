@@ -15,15 +15,18 @@ def build():
     c = COLOURS[R]
     skin, red, bag, dark, pale = f"{R}.hide", f"{R}.vein", f"{R}.sac.gill", f"{R}.gill", f"{R}.claw"
 
+    def tiles(n):
+        return n.cells(0.26, "DISTANCE_TO_EDGE", spread(n, n.pos, 1.0, 0.22), jitter=0.8)
+
     def pads(n):
-        """Soft pads, darker in the middle, with wrinkled seams."""
-        edge = n.cells(0.34, "DISTANCE_TO_EDGE", spread(n, n.pos, 1.3, 0.3))
-        seam = n.math("MULTIPLY", n.math("SUBTRACT", 1.0, n.ramp(edge, 0.0, 0.07)), n.ramp(n.noise(0.5, 3), 0.45, 0.6))
-        return n.math("MULTIPLY", seam, 0.55), n.math("ADD", n.ramp(edge, 0.0, 0.32), n.math("MULTIPLY", n.noise(1.8, 5), 0.35))
+        """Large sunken pads between soft, pale ridges, with a fine grain."""
+        sunk = n.ramp(tiles(n), 0.0, 0.42)
+        return None, n.math("ADD", n.math("MULTIPLY", n.math("SUBTRACT", 1.0, sunk), 1.3), n.math("MULTIPLY", n.noise(2.6, 4), 0.22))
 
     def hearts(n, col, r):
-        edge = n.cells(0.34, "DISTANCE_TO_EDGE", spread(n, n.pos, 1.3, 0.3))
-        col = n.mix(n.math("MULTIPLY", n.ramp(edge, 0.08, 0.34), 0.75), col, rgb(c["hide"][0]))
+        edge = tiles(n)
+        col = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, n.ramp(edge, 0.0, 0.2)), 0.42), col, rgb(c["hide"][3]))
+        col = n.mix(n.math("MULTIPLY", n.ramp(edge, 0.08, 0.48), 0.72), col, rgb(c["hide"][0]))
         # Both plate and sprite show a black hollow beside the snout.
         return n.mix(n.math("MULTIPLY", n.ramp(n.attr(), 0.1, 0.8), 0.93), col, rgb(HOLE)), r
 

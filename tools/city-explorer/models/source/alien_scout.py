@@ -29,13 +29,17 @@ def surface(turn, z, out=0.0):
 
 def paints():
     c = COLOURS[R]
+    gold = c["gold"]
     height = lambda n: n.new("SeparateXYZ", {0: n.pos}).outputs[2]
 
     def shoulder(n, c, r):
         """The shoulder catches a pale, stippled band on the plate."""
         z = height(n)
         band = n.math("MULTIPLY", n.ramp(z, 0.2, 2.0), n.math("SUBTRACT", 1.0, n.ramp(z, 2.0, 4.4)))
-        c = n.mix(n.math("MULTIPLY", n.math("MULTIPLY", band, n.ramp(n.noise(2.2, 4, rough=0.8), 0.40, 0.58)), 0.75), c, rgb(0xD2A848))
+        grain = n.math("SUBTRACT", 1.0, n.ramp(n.cells(4.2), 0.22, 0.46))
+        lit = n.math("MULTIPLY", n.ramp(n.noise(0.3, 4), 0.46, 0.66), n.ramp(z, -7.0, 0.0))
+        c = n.mix(n.math("MULTIPLY", n.math("MULTIPLY", lit, grain), 0.8), c, rgb(gold[0]))
+        c = n.mix(n.math("MULTIPLY", n.math("MULTIPLY", band, grain), 0.85), c, n.mix(n.ramp(n.noise(0.35, 3), 0.42, 0.62), rgb(gold[0]), rgb(gold[1])))
         return c, n.math("SUBTRACT", r, n.math("MULTIPLY", band, 0.14))
 
     hide(f"{R}.hide", c["hide"], shade=lambda n: n.ramp(height(n), -9.0, 5.5), after=shoulder)
@@ -46,10 +50,11 @@ def paints():
         return n.mix(n.math("MULTIPLY", n.ramp(s, 0.35, 0.7), 0.6), n.mix(x, rgb(0x9A4414), rgb(0x5E4A0C)), rgb(0x3C2507)), r, (s, 0.10)
 
     material(f"{R}.skin", 0x8A4A18, 0.3, 0.0, custom=cap, bevel=0)
-    gill(f"{R}.gill", c["gill"])
+    gill(f"{R}.gill", c["gill"], dark=(0.24, 0.52))
     material(f"{R}.lip.gill", c["lip"][0], 0.18, 0.0, vary=(c["lip"][1], 1.4, 0.7), bevel=0)
     sac(f"{R}.sac.gill", c["sac"])
     worm(f"{R}.vein", c["vein"])
+    worm(f"{R}.crack.gill", c["crack"])
     claw(f"{R}.claw")
 
 
@@ -149,6 +154,13 @@ def build():
     worm_along([(96, -2.0), (104, -4.0), (112, -3.0), (121, -5.4), (130, -4.6), (137, -7.0)], 0.5)
     worm_along([(-98, 0.6), (-106, -1.6), (-116, -0.6), (-124, -3.2), (-131, -2.4)], 0.5)
     worm_along([(164, 0.8), (168, -2.4), (178, -3.0), (186, -6.2), (196, -5.4), (203, -8.4)], 0.5)
+    # Dark cracks in the skirt: the first three are on the plate.
+    worm_along([(-58, -0.6), (-54, -2.4), (-57, -4.2), (-52, -5.6), (-53, -7.4)], 0.2, "crack.gill")
+    worm_along([(-54, -2.4), (-47, -3.0), (-43, -4.6)], 0.17, "crack.gill")
+    worm_along([(33, -6.4), (27, -5.2), (29, -3.4), (24, -2.2)], 0.17, "crack.gill")
+    worm_along([(74, 0.8), (79, -1.6), (75, -4.0), (82, -6.4), (79, -9.0)], 0.2, "crack.gill")
+    worm_along([(-108, -4.6), (-114, -6.2), (-110, -8.4), (-117, -10.4)], 0.2, "crack.gill")
+    worm_along([(143, 0.6), (147, -1.8), (142, -4.2), (149, -6.6)], 0.2, "crack.gill")
     bag(-6, -7.0, (2.1, 1.5, 3.1))
     bag(-84, -3.6, (1.5, 1.3, 1.6))
     bag(160, -6.0, (1.6, 1.3, 2.2))

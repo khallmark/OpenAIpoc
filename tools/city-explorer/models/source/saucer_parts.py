@@ -12,18 +12,18 @@ from kit import *
 # Every colour of the family, per ship and part. Hides are (shade, main,
 # blotch, fleck, line); the line colour fills cracks and the gaps of scales.
 COLOURS = {
-    "alien-scout": {"hide": (0x4A3A06, 0x80590A, 0x1E1703, 0xA87C1A), "gill": (0x0C0204, 0x5E0810, 0x9E1216, 0x8C5550),
-                    "lip": (0x5E0A12, 0xB0383A), "sac": (0x3A0212, 0xA60A30), "vein": (0x9A4418, 0xBC8030)},
-    "alien-probe": {"hide": (0x6A2C10, 0xDC6420, 0xB42A18, 0xF2A04A), "net": (0x5468B4, 0x8C86B8, 0x2A0626), "crease": (0x1E0806, 0x5A1610)},
-    "alien-destroyer": {"hide": (0x542E1C, 0x8A5036, 0x643822, 0xB07C5A, 0x20100A), "rim": (0x1C0F08, 0xD8BC98), "crease": (0x1E0E08, 0x4A2412), "vent": (0xB89878, 0xF0E0CC)},
-    "alien-mothership": {"hide": (0x4E4816, 0x8E8438, 0x5E541E, 0xBCB45C, 0x100C06), "vein": (0x7A0C12, 0xC4262C), "pod": (0xC44A58, 0xE08C90, 0x24060C)},
+    "alien-scout": {"hide": (0x4A3604, 0x865A06, 0x1E1502, 0xBC8416), "gold": (0xD89A20, 0xFFE9B0), "gill": (0x080103, 0x640810, 0x9E1216, 0x8C5550),
+                    "lip": (0x5E0A12, 0xB0383A), "sac": (0x3A0212, 0xA60A30), "vein": (0x9A4418, 0xBC8030), "crack": (0x160204, 0x4E0A12)},
+    "alien-probe": {"hide": (0x5A200C, 0xCE561C, 0xA02414, 0xEE9C48), "net": (0x5468B4, 0x8C86B8, 0x2A0626), "crease": (0x1E0806, 0x5A1610)},
+    "alien-destroyer": {"hide": (0x4E2412, 0x8E4826, 0x5E2E18, 0xB87446, 0x1C0D06), "rim": (0x1C0F08, 0xD8BC98), "crease": (0x1E0E08, 0x4A2412), "vent": (0xB89878, 0xF0E0CC)},
+    "alien-mothership": {"hide": (0x4A4210, 0x8A8030, 0x584C16, 0xBEB455, 0x0C0803), "vein": (0x7A0C12, 0xC4262C), "pod": (0xC44A58, 0xE08C90, 0x24060C)},
     "alien-transporter": {"hide": (0x561A40, 0x8E3468, 0x6C2050, 0xBE669E, 0x2A0A20), "vein": (0x7A1420, 0xC84838), "bubble": (0x220A1E, 0x541E48, 0x6C3468)},
-    "alien-fast-attack-ship": {"hide": (0x2C2408, 0x5A4C16, 0x3A300C, 0x887830), "vein": (0x34101F, 0x6A2C42), "gill": (0x14040A, 0x6A0A14, 0xB4141C, 0x5A2A34),
+    "alien-fast-attack-ship": {"hide": (0x342606, 0x6E520E, 0x463308, 0xA08028, 0x120D03), "vein": (0x34101F, 0x6A2C42), "gill": (0x14040A, 0x6A0A14, 0xB4141C, 0x5A2A34),
                                "rock": (0x5C444A, 0xD4B8B8), "shell": (0x4A383E, 0xA88E92)},
-    "alien-bomber": {"hide": (0x2C3E18, 0x5C7230, 0x3C4E24, 0x8A9C4E, 0x1C260E), "vein": (0x3E1A30, 0x7E4460), "bubble": (0x08201E, 0x12484A, 0x183654, 0x2C6236, 0x7E6A28), "yolk": (0x2E3206, 0x7A7E14, 0xA8A028),
+    "alien-bomber": {"hide": (0x2C4010, 0x647E26, 0x3E541A, 0x96AC42, 0x1A260A), "vein": (0x3E1A30, 0x7E4460), "bubble": (0x08201E, 0x12484A, 0x183654, 0x2C6236, 0x7E6A28), "yolk": (0x2E3206, 0x7A7E14, 0xA8A028),
                      "keel": (0x3A220E, 0x7A5428, 0x4E3416, 0xA87C48, 0x1C1006)},
-    "alien-escort": {"hide": (0x6A3260, 0xA4608F, 0x864678, 0xCE94BA, 0x4A2044), "vein": (0x4A0A10, 0x98201E), "sac": (0x4A040A, 0xB81C1C)},
-    "alien-battleship": {"hide": (0x44181A, 0x7E3432, 0x5C2426, 0xA85A4C, 0x140607), "vein": (0x5A0A0C, 0xB01C18), "petal": (0x140208, 0x64164C, 0xA82414, 0xD84A28), "gem": (0x0A4A14, 0x1E9A2C, 0x58C040)},
+    "alien-escort": {"hide": (0x5C2C56, 0x90507E, 0x74406A, 0xBC82AC, 0x3C1838), "vein": (0x4A0A10, 0x98201E), "sac": (0x4A040A, 0xB81C1C)},
+    "alien-battleship": {"hide": (0x46160F, 0x8C3A28, 0x602418, 0xBC6A44, 0x100405), "vein": (0x5A0A0C, 0xB01C18), "petal": (0x0C0206, 0x4E0E3A, 0xB01E10, 0xE85A30), "gem": (0x0A4A14, 0x1E9A2C, 0x58C040)},
     "alien-assault-ship": {"hide": (0x342A36, 0x665A6A, 0x483C4C, 0x948896), "vein": (0x4A1838, 0x8A3C64), "neck": (0x1C0C24, 0x5A2C72, 0x341444, 0x8456A0), "sac": (0x5A0410, 0xC41C34),
                            "collar": (0x3A3038, 0xA898A0), "window": 0xAEB81E, "frame": (0x2A0E34, 0x5E3470)},
 }
@@ -100,17 +100,18 @@ def hide(name, tones, relief=pebbles, depth=0.34, rough=0.5, size=1.0, shade=Non
     material(name, main, rough, 0.0, custom=custom, grime=(0x140D03, grime), bevel=0, grime_size=1.6)
 
 
-def gill(name, tones, strands=0):
+def gill(name, tones, strands=0, dark=(0.04, 0.42)):
     """Wet slit. The mask runs from 0 in the slit to 1 on the raised lip.
-    strands draws that many streaks round the ship's axis."""
+    strands draws that many streaks round the ship's axis. dark is where the
+    black of the slit begins and ends."""
     deep, inner, outer, lip = map(rgb, tones)
 
     def custom(n, c, r):
         k = n.math("ADD", n.attr(), n.math("MULTIPLY", n.math("SUBTRACT", n.noise(1.5, 4), 0.5), 0.22))
         if strands:
             s = streaks(n, strands, 0.05)
-            k = n.math("ADD", k, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 1.5))
-        c = n.mix(n.ramp(k, 0.04, 0.42), deep, inner)
+            k = n.math("ADD", k, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 2.6))
+        c = n.mix(n.ramp(k, *dark), deep, inner)
         c = n.mix(n.ramp(k, 0.45, 0.72), c, outer)
         c = n.mix(n.ramp(k, 0.80, 1.0), c, lip)
         return c, r, (s, 0.8) if strands else (n.noise(1.0, 4, n.scaled((2.4, 2.4, 0.7))), 0.12)

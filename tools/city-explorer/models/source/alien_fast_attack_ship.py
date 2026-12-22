@@ -22,12 +22,13 @@ def build():
         return n.mix(crust, col, n.mix(n.ramp(n.noise(2.2, 5), 0.35, 0.62), rgb(c["rock"][0]), rgb(c["rock"][1]))), n.math("SUBTRACT", r, n.math("MULTIPLY", crust, 0.12))
 
     def leather(n):
-        grain = n.cells(2.3, vector=spread(n, n.scaled((0.55, 0.55, 1.1)), 0.5, 0.8))
-        return None, n.math("ADD", n.math("MULTIPLY", n.math("SUBTRACT", 1.0, grain), 0.7), n.math("MULTIPLY", n.noise(0.8, 6, rough=0.65), 0.8))
+        """Close pebbles with dark gaps."""
+        grain = n.cells(1.0, vector=spread(n, n.scaled((1.5, 1.5, 2.2)), 0.3, 0.8), jitter=0.8)
+        return n.math("MULTIPLY", n.ramp(grain, 0.42, 0.66), 0.7), n.math("ADD", n.math("MULTIPLY", n.math("SUBTRACT", 1.0, grain), 1.1), n.math("MULTIPLY", n.noise(0.8, 6, rough=0.65), 0.8))
 
     hide(skin, c["hide"], relief=leather, depth=0.5, rough=0.42, size=1.5, after=stone)
     worm(purple, c["vein"])
-    gill(wound, c["gill"])
+    gill(wound, c["gill"], dark=(0.18, 0.45))
     hole(dark)
     claw(pale)
 
@@ -58,8 +59,8 @@ def build():
     # Open wound: a spindle with a raised lip, where the veins meet.
     m.xf = frame(hull, -34, 0.58, -8)
     rows = []
-    for k, (reach, z) in enumerate(((0.0, -0.35), (0.35, -0.3), (0.62, 0.05), (0.85, 0.32), (1.05, 0.2), (1.2, -0.25))):
-        rows.append([m.v((2.6 * reach * cos(i * TAU / 28), 0.85 * reach * sin(i * TAU / 28) * (1 - 0.35 * cos(i * TAU / 28) ** 2), z), mask=k / 5) for i in range(28 if k else 1)] * (1 if k else 28))
+    for k, (reach, z) in enumerate(((0.0, 0.2), (0.35, 0.22), (0.62, 0.3), (0.85, 0.5), (1.05, 0.34), (1.2, -0.3))):
+        rows.append([m.v((3.1 * reach * cos(i * TAU / 28), 1.25 * reach * sin(i * TAU / 28) * (1 - 0.35 * cos(i * TAU / 28) ** 2), z), mask=k / 5) for i in range(28 if k else 1)] * (1 if k else 28))
     m.grid(rows, wound, wrap=True, flip=True)
     m.xf = Matrix()
 
