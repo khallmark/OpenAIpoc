@@ -192,7 +192,7 @@ for (const {id, count} of sets) {
     const models = pack.meshes.slice(pack.shapes.length);
     assert(models.length > 0, `${id} has no matching scenery`);
     const vehicleParts = { '02POLICE':67, '12SHOPS':32, '23ROBOTS':43, '25FLYER':38 };
-    if (id in vehicleParts) assert.equal(models.filter(m=>m.texture).length,vehicleParts[id]);
+    if (id in vehicleParts) assert.equal(models.filter(m=>m.texture?.width>49).length,vehicleParts[id]);
     // Cityclean Two, sector 19: both the short foot and its extension
     // have open X braces on all four sides, absent from the solid mask.
     if (id==='19SEWAGE') for (const tag of ['02F221','02F222']) {
@@ -471,6 +471,67 @@ for (const {id, count} of sets) {
     assert.equal(keys.length, count, id);
     if (id === '05RESCUE') assert(!keys.includes('04') && keys.includes('05'));
     if (id === '37BASE') assert.equal(pack.layouts.length, 16);
+    if (id==='07CORPHQ' || /^5[1-8]UFO/.test(id)) {
+        const byTag=new Map(Object.values(pack.parts).map(p=>[p[3],pack.meshes[p[1]]]));
+        const hill=tag=>id==='07CORPHQ' ? /^07F(159|16\d|17[0-4]|17[89]|18[0-5])$/.test(tag) : /^51F(119|1[23]\d|14[0-2])$/.test(tag);
+        const corners=new Map();
+        for (const [tag,{start,count,texture}] of byTag) if (hill(tag)) {
+            const top=[0,0,0,0];
+            for (let i=start*8;i<(start+count)*8;i+=8) {
+                const [x,y,z]=vertices.subarray(i,i+3);
+                if (x%24===0 && y%24===0) top[x/24+y/12]=Math.max(top[x/24+y/12],z);
+            }
+            assert(top.every(z=>z===2 || z===12) || top.every(z=>z===12 || z===20),`${tag}: slope does not span its half level: ${top}`);
+            // Ground facing away from the original camera needs a borrowed sprite.
+            if (Math.max(top[0],top[1],top[2])<top[3]) assert.equal(texture?.height,130,`${tag}: no paint for its far side`);
+            corners.set(texture?.sprite ?? Object.values(pack.parts).find(p=>p[3]===tag)[0],top);
+        }
+        assert.equal(corners.size,{'56UFO6':12,'57UFO7':21}[id] ?? 24,`${id}: hill tiles`);
+        const gaps=[];
+        for (const key of keys) {
+            const {instances}=scene(pack,key), placed=new Map();
+            for (let i=0;i<instances.length;i+=4) {
+                const [x,y,z,w]=instances.subarray(i,i+4), top=corners.get(w>>3);
+                if (top) placed.set(`${x},${y},${z}`,top);
+            }
+            for (const [at,top] of placed) {
+                const [x,y,z]=at.split(',').map(Number);
+                for (const [dx,dy,mine,theirs] of [[1,0,[1,3],[0,2]],[0,1,[2,3],[0,1]]]) {
+                    const other=placed.get(`${x+dx},${y+dy},${z}`);
+                    // Lower and upper halves meet at mid-height, a level apart.
+                    if (!other || Math.max(...top)!==Math.max(...other)) continue;
+                    if (mine.some((c,n)=>top[c]!==other[theirs[n]])) gaps.push(`${id} ${key} ${at}`);
+                }
+            }
+        }
+        // The original maps have the wrong hill tile in these places. Most
+        // are out of the original camera's sight.
+        const known={
+            '07CORPHQ':['12 4,9,0','14 4,8,0'],
+            '51UFO1':['01 22,52,0','01 28,50,0','01 34,52,0','01 35,52,0','01 39,52,0','01 40,52,0'],
+            '57UFO7':['01 21,10,3'],
+            '58UFO8':['01 10,4,1','01 11,5,1','01 13,5,1','01 15,57,0','01 6,21,1','01 6,22,1'],
+        };
+        assert.deepEqual(gaps.sort(),(known[id] ?? []).map(at=>`${id} ${at}`),`${id}: slopes do not meet`);
+    }
+    if (id==='58UFO8') {
+        // Seen from behind, the plateau's far edge is one straight rock face.
+        const map=scene(pack,'01'), edge=[];
+        for (const {start,offset,copies} of map.batches) for (let i=offset/8;i<offset/8+copies;i++) {
+            const [x,y,z]=map.instances.subarray(4*i,4*i+3);
+            if (x===23 && z===1 && y<9 && (map.instances[4*i+3]&3)===3) edge.push(start);
+        }
+        assert.deepEqual(edge,Array(9).fill(pack.meshes[pack.faces['x+']].start),'plateau edge is not one face');
+    }
+    if (id==='51UFO1') for (const tag of ['51F94','51F95','51F96','51F97','51F98','51F99','51F100','51F101']) {
+        const {start,count}=pack.meshes[Object.values(pack.parts).find(p=>p[3]===tag)[1]];
+        let volume=0;
+        for (let i=start;i<start+count;i+=3) {
+            const [[a,b,c],[d,e,f],[g,h,k]]=[0,1,2].map(n=>vertices.subarray((i+n)*8,(i+n)*8+3));
+            volume+=(a*(e*k-f*h)+b*(f*g-d*k)+c*(d*h-e*g))/6;
+        }
+        assert(volume>20,`${tag}: rock is inside out`);
+    }
     for (const key of keys) {
         const map = scene(pack, key);
         assert(map.batches.some(b => b.count > 0), `${id} ${key} has no geometry`);
@@ -670,7 +731,8 @@ for (const {id, count} of sets) {
         if (id==='51UFO1' && i===0) {
             const battle=stage(map,{level:4,seed:18,atlas,vertices});
             assert.equal(battleFrame(battle,17.62).units[1].at[2],71);
-            assert.equal(battleFrame(battle,22).units[1].at[2],65,'land on the feature under the boots');
+            // The landing tile is a slope, six and a half units up at its middle.
+            assert(Math.abs(battleFrame(battle,22).units[1].at[2]-66)<.01,'land on the feature under the boots');
         }
         const [w,h,d] = map.size, covered = new Uint8Array(w*h*d);
         let expected = 0;
