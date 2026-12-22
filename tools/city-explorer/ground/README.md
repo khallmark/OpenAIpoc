@@ -115,6 +115,13 @@ Disruptor armour. The fourth agent wears a second Megapol suit. Each pose
 turns with its held item. Without the roster the same timeline plays with
 simple figures, including in the reduced offline viewer.
 
+**New models** switches between those figures and the finished suits and weapons
+of the [model library](../models/README.md). `units.js` picks them from
+`models/checklist.json`: a suit that is not finished borrows one that is, and a
+weapon that is not finished stays a box from `arms.js` in the new soldier's hand.
+**Line-up** stands every finished person and alien on open cells of the selected
+floor. Neither button appears in a build without the library.
+
 For reference frames, open the console and run `groundFx.load(7, 2)`, then
 `groundFx.focus([300,150,30], 3.2)` and `groundFx.seek(17.83)`.
 

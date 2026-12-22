@@ -134,23 +134,24 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
 #clock { width: clamp(90px, 15vw, 180px); accent-color: #ff9d4d; min-width: 0; }
 #clockText { width: 42px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #battle label { white-space: nowrap; }
+#battle [hidden] { display: none; }
 #battleNote { position: absolute; top: calc(100% + 5px); right: 0; background: #101e2d; color: #ffce87; border-radius: 6px; padding: 8px; }
 #seed { width: 58px; background: #0d1a27; color: inherit; border: 1px solid var(--line); border-radius: 5px; padding: 4px; }
 body #study a { display: none; }
 @media(max-width: 1390px) { #source { visibility: hidden; } }
-@media(max-width: 1080px) {
+@media(max-width: 1240px) {
   #battle { gap: 3px; padding: 4px; }
   #battle button { font-size: 12px; padding: 0 6px; }
   #fire { min-width: 61px; }
   #clock { width: 104px; }
   #seed { width: 47px; }
 }
-@media(max-width: 865px) {
+@media(max-width: 1030px) {
   #battle { left: 12px; right: auto; top: 75px; }
 }
 @media(max-width: 770px) {
-  #battle { top: 62px; left: 8px; width: min(440px, 100% - 16px); }
-  #clock { flex: 1; }
+  #battle { top: 62px; left: 8px; width: min(440px, 100% - 16px); flex-wrap: wrap; }
+  #clock { flex: 1 1 90px; }
   body #study { max-width: calc(100% - 8px); }
   body #study input { min-width: 0; }
 }

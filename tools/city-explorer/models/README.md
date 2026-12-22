@@ -16,7 +16,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `checklist.py` | Rebuilds the checklist from extracted game data |
 | `shots.py`, `shots/` | A picture of every model, for the gallery and the checklist |
 | `index.html` | Gallery and preview page |
-| `live.js` | Draws the models inside another viewer |
+| `live.js` | Draws the models inside the city and ground viewers |
 | `old.js` | The models the viewers draw today, shown beside the new ones |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
 | `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
@@ -47,9 +47,9 @@ python3 -m http.server --directory tools/city-explorer
 ## In the viewers
 
 `../pages.mjs` puts this page and the models into the public site. The city
-viewer flies the new craft, with a button that brings back the old ones. Only
-models with a finished surface appear there; a `blockout` keeps its old
-stand-in. The public site has no old vehicle hulls, because they are painted
+viewer flies the new craft, and the ground viewer fields the new people and
+weapons. Each has a button that brings back the old ones. Only models with a
+finished surface appear there; a `blockout` keeps its old stand-in. The public site has no old vehicle hulls, because they are painted
 with original art.
 
 A person's left hand follows the clip, which fits the M4000. `steady()` in
