@@ -822,7 +822,8 @@ void shade() {
     }
     if (frames && (cutout!=0 || metal==3 || framed(atlas,coord/size,log2(max(.001,span*(size.x/2048.))))<.9)) discard;
     if (mesh) { color=vec4(lightSurface(vec3(.65,.72,.78)),1.); return; }
-    if (effect>0 && effect<4) { color=propLight(pixel.rgb); return; }
+    // The debug passes show these parts like any other surface.
+    if (effect>0 && effect<4 && passView==0) { color=propLight(pixel.rgb); return; }
     if (coating>=0) { color=vec4(propSurface(coating==15 ? textureLod(atlas,coord/size,0.).rgb : pixel.rgb),1.); return; }
     if (finish>512) { color=vec4(lightSurface(pixel.rgb),1.); return; }
     if (finish<0) { color=vec4(liftFinish(pixel.rgb),1.); return; }
@@ -2280,7 +2281,7 @@ export function renderer(canvas) {
             gl.uniform1f(uniforms.clock,seconds%1000);
             for (const kind of ['spin','screen','lamp','beam']) {
                 const beam=kind==='beam';
-                if (beam && mode==='mesh') continue;
+                if (beam && (pass || mode==='mesh')) continue;
                 gl.uniform1i(uniforms.effect,{screen:1,lamp:2,beam:3,spin:4}[kind]);
                 if (beam) {
                     gl.enable(gl.BLEND);

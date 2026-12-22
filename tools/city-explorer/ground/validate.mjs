@@ -100,11 +100,21 @@ const chairTags=new Set(Object.values(chairRuns).flat().flatMap(run=>run.slice(1
 assert.equal(chairTags.size,37);
 const propTags=new Set([...chairTags,...families.flatMap(f=>Object.keys(f.tags))]);
 assert.equal(propTags.size,37+families.reduce((n,f)=>n+Object.keys(f.tags).length,0),'a tag has two models');
+assert.equal(propTags.size,415);
+function checkVertices(data,tag,bottom=0) {
+    for (let i=0;i<data.length;i+=8) {
+        const [x,y,z,u,v,w,ink,row]=data.slice(i,i+8);
+        assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=bottom && z<20,`${tag}: outside its cell at ${[x,y,z]}`);
+        assert(Math.abs(Math.hypot(u,v,w)-1)<1e-5,`${tag}: bad normal`);
+        assert(ink<0 ? -ink in inks : ink<49 && row>=0 && row<65,`${tag}: unknown ink ${-ink}`);
+    }
+}
 // Undo each copy's yaw and position. What is left must be one chair.
 let referenceChair;
 for (const tag of chairTags) {
     const mesh=[], points=[];
     placeChair(mesh,tag);
+    checkVertices(mesh,tag,2);
     const yaw=Math.atan2(mesh[9]-mesh[1],mesh[8]-mesh[0]);
     const c=Math.cos(yaw), s=Math.sin(yaw);
     for (let i=0;i<mesh.length;i+=8) {
@@ -122,12 +132,7 @@ for (const family of families) for (const tag of Object.keys(family.tags)) {
     for (const {data,motion} of parts) {
         assert(data.length && data.length%24===0,`${tag}: empty part`);
         if (motion) assert(['spin','screen','lamp','beam'].includes(motion.kind),tag);
-        for (let i=0;i<data.length;i+=8) {
-            const [x,y,z,u,v,w,ink,row]=data.slice(i,i+8);
-            assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=0 && z<20,`${tag}: outside its cell at ${[x,y,z]}`);
-            assert(Math.abs(Math.hypot(u,v,w)-1)<1e-5,`${tag}: bad normal`);
-            assert(ink<0 ? -ink in inks : ink<49 && row>=0 && row<65,`${tag}: unknown ink ${-ink}`);
-        }
+        checkVertices(data,tag);
     }
 }
 // The enhanced set keeps every tag and moving part, inside the same cell.
@@ -845,4 +850,5 @@ for (const {id, count} of sets) {
 assert.equal(sectors, 446);
 assert.equal(layouts, 63);
 assert.equal(pads,273);
+assert.equal(props,27077);
 console.log({tilesets: sets.length, sectors, layouts, total, decals, parts, detailed, props});
