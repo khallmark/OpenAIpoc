@@ -264,6 +264,8 @@ isometric scale the full atlas preserves the checkerboard of alien membranes.
 Glass is smooth at every scale. A pane without a frame takes the mean color of
 its sprite, so stray texels can't repeat on each tile. Panes with a frame, a
 grid or a picture in the original keep that paint.
+Nearby lights, such as a shot in flight, reflect on the clear part of a pane
+and move with the light. They add to the glass without making it more opaque.
 
 A shaft has one pad, at the bottom, and only the beam above it.
 The 273 lift pads share a beveled rim, twelve amber lenses and a domed hub.
