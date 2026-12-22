@@ -1,7 +1,8 @@
 """Alien Assault Ship: a blunt head with a row of lit windows on a folded,
-muscular neck. Follows the 07UFO-F plate and the city sprites; one shape was
-fitted to both outlines. The plate cuts off the foot, so its end follows the
-sprite."""
+muscular neck. One shape was fitted to the outlines of the 07UFO-F plate and
+the city sprites. The colours follow the sprites, whose twelve frames turn the
+ship right round; the plate gives the detail they are too small to show. The
+plate cuts off the foot, so its end follows the sprite."""
 
 from saucer_parts import *
 
@@ -9,6 +10,10 @@ R = "alien-assault-ship"
 USES = ["saucer_parts.py"]
 RINGS = [(0, 7.29), (3.79, 6.55), (7.83, 5.13), (11.12, 3.13), (12.31, 0.95), (12.07, -1.71), (11.39, -3.94), (9.38, -5.75), (9.01, -8.62), (7.95, -11.56), (6.07, -14.51), (4.27, -16.39), (3.84, -19.48), (0, -19.69)]
 LOBES = (0.0723, -0.0193, 0.0294, -0.0304)
+# Read from the city sprites. They stand here and not in COLOURS, which has the
+# plate's grey and purple.
+PAINT = {"hide": (0x74342A, 0x9C4A2C, 0x625A2E, 0xB47C4A), "under": (0x42241E, 0x5E3026), "neck": (0x0E2A20, 0x40443C, 0x1A3026, 0x5E4238), "plum": 0x54284E, "flesh": 0x542E26,
+         "vein": (0x5E0A08, 0xA81A10), "sac": (0x4E0606, 0xB01810), "collar": (0x544828, 0xA8986A), "window": 0x7C6A1C, "frame": (0x34120E, 0x6A2A1C)}
 K = 1 / 13  # places below count the rings of the fit
 
 
@@ -21,15 +26,25 @@ def cords(d, v):
 
 
 def build():
-    c = COLOURS[R]
+    c = PAINT
     head, neck, red, bag, dark, pale, lamp, rim, ring = (f"{R}.{k}" for k in ("hide", "neck.hide", "vein", "sac.gill", "gill", "claw", "glow", "frame.gill", "trim"))
-    hide(head, c["hide"], relief=lambda n: pebbles(n, 1.1), depth=0.2, rough=0.4, size=1.1)
+    height = lambda n: n.math("ADD", n.new("SeparateXYZ", {0: n.pos}).outputs[2], n.math("MULTIPLY", n.math("SUBTRACT", n.noise(0.5, 4), 0.5), 3.0))
+
+    def brow(n, col, r):
+        """The orange dome ends in a dark brow; everything below is red-brown."""
+        low = n.mix(n.ramp(n.noise(0.7, 5, rough=0.65), 0.35, 0.65), rgb(c["under"][0]), rgb(c["under"][1]))
+        return n.mix(n.ramp(height(n), 10.8, 9.0), col, low), r
+
+    hide(head, c["hide"], relief=lambda n: pebbles(n, 1.1), depth=0.2, rough=0.4, size=1.1, after=brow)
 
     def strands(n):
         s = n.noise(1.0, 5, n.scaled((1.1, 1.1, 0.16)), 0.6)
         return None, n.math("ADD", s, n.math("MULTIPLY", n.noise(1.5, 4), 0.3))
 
     def between(n, col, r):
+        z = height(n)
+        col = n.mix(n.math("MULTIPLY", n.ramp(z, -3.0, 0.5), 0.85), col, rgb(c["flesh"]))
+        col = n.mix(n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(z, -2.5, -5.0), n.ramp(n.noise(0.35, 3), 0.46, 0.58)), 0.85), col, rgb(c["plum"]))
         return n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, n.ramp(n.attr(), 0.1, 0.6)), 0.75), col, rgb(c["neck"][0])), r
 
     hide(neck, c["neck"], relief=strands, depth=0.7, rough=0.2, size=0.7, after=between)
@@ -37,7 +52,7 @@ def build():
     sac(bag, c["sac"])
     hole(dark)
     claw(pale)
-    material(lamp, c["window"], 0.4, glow=0.9)
+    material(lamp, c["window"], 0.4, glow=0.25)
     worm(rim, c["frame"])
     material(ring, c["collar"][1], 0.45, 0.0, vary=(c["collar"][0], 1.8, 0.9), grime=(0x140D10, 0.8), bevel=0)
 
