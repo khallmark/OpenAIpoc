@@ -63,7 +63,13 @@
 #include "game/state/stateobject.h"
 #include "library/strings_format.h"
 #include "library/voxel.h"
+#include <algorithm>
 #include <deque>
+#include <list>
+#include <map>
+#include <set>
+#include <utility>
+#include <vector>
 
 // Include the generated file last to ensure all types are defined
 #include "game/state/gamestate_serialize_generated.h"
@@ -73,7 +79,59 @@ namespace OpenApoc
 
 static const UString DELETE_OP_ATTRIBUTE = "delete";
 
-template <typename T> bool operator==(const StateRefMap<T> &a, const StateRefMap<T> &b)
+// Value comparison of serialized state: follows sp<>/up<> to the objects and compares containers
+// element by element with compare(). operator== on sp<> keeps its std meaning (pointer identity).
+// Every overload is declared before any is defined, so the recursion through nested containers
+// finds them all regardless of the element types' namespaces.
+template <typename T> bool compare(const T &a, const T &b);
+template <typename T> bool compare(const sp<T> &a, const sp<T> &b);
+template <typename T> bool compare(const up<T> &a, const up<T> &b);
+template <typename T> bool compare(const StateRefMap<T> &a, const StateRefMap<T> &b);
+template <typename A, typename B> bool compare(const std::pair<A, B> &a, const std::pair<A, B> &b);
+template <typename T, typename Alloc>
+bool compare(const std::vector<T, Alloc> &a, const std::vector<T, Alloc> &b);
+template <typename T, typename Alloc>
+bool compare(const std::list<T, Alloc> &a, const std::list<T, Alloc> &b);
+template <typename T, typename Compare, typename Alloc>
+bool compare(const std::set<T, Compare, Alloc> &a, const std::set<T, Compare, Alloc> &b);
+template <typename K, typename V, typename Compare, typename Alloc>
+bool compare(const std::map<K, V, Compare, Alloc> &a, const std::map<K, V, Compare, Alloc> &b);
+
+template <typename Range> bool compareRange(const Range &a, const Range &b)
+{
+	return std::equal(a.begin(), a.end(), b.begin(), b.end(),
+	                  [](const auto &x, const auto &y) { return compare(x, y); });
+}
+
+template <typename T> bool compare(const T &a, const T &b) { return a == b; }
+
+template <typename T> bool compare(const sp<T> &a, const sp<T> &b)
+{
+	if (a.get() == b.get())
+	{
+		return true;
+	}
+	if (!a || !b)
+	{
+		return false;
+	}
+	return compare(*a, *b);
+}
+
+template <typename T> bool compare(const up<T> &a, const up<T> &b)
+{
+	if (a.get() == b.get())
+	{
+		return true;
+	}
+	if (!a || !b)
+	{
+		return false;
+	}
+	return compare(*a, *b);
+}
+
+template <typename T> bool compare(const StateRefMap<T> &a, const StateRefMap<T> &b)
 {
 	if (a.size() != b.size())
 	{
@@ -91,7 +149,7 @@ template <typename T> bool operator==(const StateRefMap<T> &a, const StateRefMap
 		{
 			return false;
 		}
-		if (*itA->second != *itB->second)
+		if (!compare(*itA->second, *itB->second))
 		{
 			return false;
 		}
@@ -101,27 +159,34 @@ template <typename T> bool operator==(const StateRefMap<T> &a, const StateRefMap
 	return true;
 }
 
-template <typename T> bool operator!=(const StateRefMap<T> &a, const StateRefMap<T> &b)
-
+template <typename A, typename B> bool compare(const std::pair<A, B> &a, const std::pair<A, B> &b)
 {
-	return !(a == b);
+	return compare(a.first, b.first) && compare(a.second, b.second);
 }
 
-template <typename T> bool operator==(const sp<T> &a, const sp<T> &b)
+template <typename T, typename Alloc>
+bool compare(const std::vector<T, Alloc> &a, const std::vector<T, Alloc> &b)
 {
-	if (a.get() == b.get())
-	{
-		return true;
-	}
-	if (!a || !b)
-	{
-		return false;
-	}
-
-	return *a == *b;
+	return compareRange(a, b);
 }
 
-template <typename T> bool operator!=(const sp<T> &a, const sp<T> &b) { return !(a == b); }
+template <typename T, typename Alloc>
+bool compare(const std::list<T, Alloc> &a, const std::list<T, Alloc> &b)
+{
+	return compareRange(a, b);
+}
+
+template <typename T, typename Compare, typename Alloc>
+bool compare(const std::set<T, Compare, Alloc> &a, const std::set<T, Compare, Alloc> &b)
+{
+	return compareRange(a, b);
+}
+
+template <typename K, typename V, typename Compare, typename Alloc>
+bool compare(const std::map<K, V, Compare, Alloc> &a, const std::map<K, V, Compare, Alloc> &b)
+{
+	return compareRange(a, b);
+}
 
 void serializeIn(const GameState *, SerializationNode *node, UString &str);
 void serializeIn(const GameState *, SerializationNode *node, unsigned int &val);
@@ -577,7 +642,7 @@ void serializeOut(SerializationNode *node, const std::map<Key, Value> &map,
 		auto refIt = ref.find(pair.first);
 		if (refIt != ref.end())
 		{
-			if (refIt->second != pair.second)
+			if (!compare(refIt->second, pair.second))
 			{
 				auto entry = node->addNode("entry");
 				serializeOut(entry->addNode("key"), pair.first, defaultKey);
@@ -623,7 +688,7 @@ void serializeOut(SerializationNode *node, const StateRefMap<T> &map, const Stat
 		auto refIt = ref.find(pair.first);
 		if (refIt != ref.end())
 		{
-			if (*refIt->second != *pair.second)
+			if (!compare(*refIt->second, *pair.second))
 			{
 				auto entry = node->addNode("entry");
 				serializeOut(entry->addNode("key"), pair.first, defaultKey);
@@ -670,7 +735,7 @@ void serializeOutSectionMap(SerializationNode *node, const StateRefMap<Value> &m
 		auto refIt = ref.find(pair.first);
 		if (refIt != ref.end())
 		{
-			if (*refIt->second != *pair.second)
+			if (!compare(*refIt->second, *pair.second))
 			{
 				auto entry = node->addNode("entry");
 				serializeOut(entry->addNode("key"), pair.first, defaultKey);
@@ -782,11 +847,9 @@ void serializeIn(const GameState *, SerializationNode *node, sp<UnitAI> &ai);
 void serializeIn(const GameState *, SerializationNode *node, sp<TacticalAI> &ai);
 
 void serializeOut(SerializationNode *node, const sp<UnitAI> &ptr, const sp<UnitAI> &ref);
-bool operator==(const UnitAI &a, const UnitAI &b);
-bool operator!=(const UnitAI &a, const UnitAI &b);
+bool compare(const UnitAI &a, const UnitAI &b);
 
 void serializeOut(SerializationNode *node, const sp<TacticalAI> &ptr, const sp<TacticalAI> &ref);
-bool operator==(const TacticalAI &a, const TacticalAI &b);
-bool operator!=(const TacticalAI &a, const TacticalAI &b);
+bool compare(const TacticalAI &a, const TacticalAI &b);
 
 } // namespace OpenApoc

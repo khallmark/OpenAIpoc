@@ -551,7 +551,7 @@ void Builder::building(Model &m, const Rows &rows, int type)
 				for (int i = 0; i < n; i++)
 					std::copy_n(rows[z].begin() + 2 * i, 2, padded[z].begin() + n * i);
 			pitched(m, {{-32, 30}, {-27, 34}, {-16, 40}, {0, 44}, {16, 40}, {27, 34}, {32, 30}},
-			        16 * n, {composite(padded, n), 32 + 16 * n, 64 + 8 * n});
+			        16 * n, {composite(padded, n), 32. + 16 * n, 64. + 8 * n});
 			break;
 		}
 		case 234:
