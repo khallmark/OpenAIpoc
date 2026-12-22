@@ -38,7 +38,7 @@ def artifact():
     # The lip follows the whole skin, so find it before the slit is cut.
     (x0, y0), (x1, y1) = SLIT[0], SLIT[-1]
     rim = []
-    for k in range(17):
+    for k in range(16):
         a = TAU * k / 16
         along, across = 0.5 - 0.62 * cos(a), 2.0 * sin(a)
         rim.append(tuple(front(lerp(x0, x1, along) + 0.64 * across, lerp(y0, y1, along) + 0.77 * across)))
@@ -91,7 +91,14 @@ def artifact():
         m.tube(sweep(points, count), lambda t: r * U * min(1, lerp(ends[0], 1, t * 5), lerp(ends[1], 1, (1 - t) * 4)), strand, sides=6)
 
     # A smooth, paler lip round the slit.
-    m.tube(rim, 0.85 * U, lip, sides=5, caps=False)
+    rings = []
+    for k, p in enumerate(rim):
+        ahead = (Vector(rim[(k + 1) % 16]) - Vector(rim[k - 1])).normalized()
+        up = Vector((-1, 0, 0))
+        up = (up - ahead * up.dot(ahead)).normalized()
+        turn = [(cos(a), sin(a)) for a in (TAU * i / 5 for i in range(5))]
+        rings.append([m.v(Vector(p) + (ahead.cross(up) * c + up * s) * 0.85 * U) for c, s in turn])
+    m.grid([*rings, rings[0]], lip, wrap=True, flip=True)
 
     # One strand down the back and under the base, two across each flank.
     vein([at(8.4, 13.2), at(5.0, 17.2), at(2.8, 22.4), at(1.1, 28.0), at(1.2, 33.4), at(3.0, 38.0), at(7.6, 40.4), at(13.0, 40.2), at(19.6, 39.4)], 1.5, 14, (0.3, 0.35))
