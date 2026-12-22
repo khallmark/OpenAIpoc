@@ -50,7 +50,7 @@ const root=new URL('../build/ground-explorer/',import.meta.url);
 const {sets,palette}=JSON.parse(readFileSync(new URL('catalog.json',root)));
 for (const {id,title,group,count} of sets) {
     const pack=JSON.parse(gunzipSync(readFileSync(new URL(`${id}.gz`,root))));
-    const {vertices,atlas,rotor,finishes}=prepare(pack,palette);
+    const {vertices,atlas,rotor,finishes,tops}=prepare(pack,palette);
     const options=choices(pack), maps=options.map(o=>scene(pack,o.key));
     const colors=full ? atlas.pixels : surfaces(atlas,vertices,maps);
     const views=maps.map(({size,batches},i)=>({
@@ -61,14 +61,14 @@ for (const {id,title,group,count} of sets) {
             return batch;
         })
     }));
-    const metadata=Buffer.from(JSON.stringify({set:{id,title,group,count},views,rotor,finishes}));
+    const metadata=Buffer.from(JSON.stringify({set:{id,title,group,count},views,rotor,finishes,tops}));
     const header=new Uint32Array([full ? 0x32444e47 : 0x31444e47,vertices.length,full ? colors.length/4 : colors.length,metadata.length]);
     const draws=maps.flatMap(m=>full ? [m.instances,m.classic] : [m.instances]);
     const buffers=[header,vertices,colors,...draws].map(a=>Buffer.from(a.buffer));
     const data=Buffer.concat([...buffers,metadata]);
     const check=decode(data.buffer.slice(data.byteOffset,data.byteOffset+data.length));
     assert.deepEqual(check.rotor,rotor);
-    assert.deepEqual(check.finishes,finishes);
+    assert.deepEqual([check.finishes,check.tops],[finishes,tops]);
     if (full) assert.deepEqual(check.atlas,atlas);
     maps.forEach((map,i)=>{
         assert.deepEqual(check.views[i].instances,map.instances);

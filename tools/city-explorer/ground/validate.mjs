@@ -98,7 +98,7 @@ for (const {id, count} of sets) {
     const pack = JSON.parse(gunzipSync(readFileSync(new URL(`${id}.gz`, root))));
     const windows = Object.values(pack.parts).filter(part=>panes.has(part[3])).map(part=>part[0]);
     assert.deepEqual(windowSprites[id] ?? [], windows, `window art: ${id}`);
-    const {vertices, atlas, rotor, finishes} = prepare(pack, palette);
+    const {vertices, atlas, rotor, finishes, tops} = prepare(pack, palette);
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
     if (id==='15ACPOSH') {
         // Four domes share eight pane meshes. Reverse the camera without
@@ -119,12 +119,12 @@ for (const {id, count} of sets) {
     // another plain wall on the same axis. Doors and windows keep their own.
     const drawn=new Map(Object.values(pack.parts).map(([sprite,,,tag,door])=>[sprite,{tag,door}]));
     for (const key of [...Object.keys(pack.sectors).filter(k=>!k.startsWith('cap')).slice(0,3),'plan0']) {
-        const map=scene(pack,key), rear=rearFinishes(map,finishes,windowSprites[id]);
+        const map=scene(pack,key), rear=rearFinishes(map,finishes,windowSprites[id],tops);
         assert.equal(rear.length,map.instances.length/4);
         const plain=new Set(finishes), used=new Set();
         rear.forEach((back,i)=>{
             const own=map.instances[4*i+3]>>3, kind=map.instances[4*i+3]&3;
-            if (kind===3) assert.equal(back===65535,plain.has(own),`${id} ${key}: masonry`);
+            if (kind===3) assert.equal(back,plain.has(own) ? 65535 : tops.includes(own) ? 65534 : own,`${id} ${key}: object`);
             if (kind===0 || kind===3 || back===own) return;
             assert(plain.has(own) && plain.has(back) && !drawn.get(own).door && !drawn.get(back).door,`${id} ${key}: ${own} took ${back}`);
             assert.equal(drawn.get(back).tag[2],'LR'[kind-1]);
@@ -137,7 +137,19 @@ for (const {id, count} of sets) {
             assert.equal(back,(c&3)===3 ? 65535 : c>>3);
         });
         if (id==='28SLUMS' && key==='01') assert(used.size>0,'no rear brick');
+        const backs=(kind,x,y,z)=>[...rear].filter((_,i)=>{
+            const [a,b,c,cell]=map.instances.subarray(4*i,4*i+4);
+            return (cell&3)===kind && a===x && (y<0 || b===y) && (z<0 || c===z);
+        }).map(back=>drawn.get(back).tag);
+        // This room has no ceiling, but it is still a room.
+        if (id==='06OFFICE' && key==='plan0') assert.deepEqual(backs(2,37,32,2),['06R29']);
+        // This building runs off the map, but its whole rear is brick.
+        if (id==='28SLUMS' && key==='04') {
+            for (const tag of backs(1,2,-1,-1)) assert(['28L23','28L44','28L46','28L48','28L98'].includes(tag),`rear shows ${tag}`);
+        }
     }
+    // This staircase reaches the top of its wall along one edge only.
+    if (id==='01SENATE') assert(tops.some(sprite=>drawn.get(sprite).tag==='01F102'),'wall shows through the stairs');
     // Walls and floors drawn as a checkerboard are see-through in the game.
     const sheets=Buffer.from(pack.art,'base64');
     for (const [sprite,model,,tag] of Object.values(pack.parts)) {
