@@ -496,6 +496,13 @@ for (const {id, count} of sets) {
             }
         }
     }
+    // Both viewers draw the solid Offices floors with the first mesh, which
+    // has to be the full slab.
+    if (id==='06OFFICE') {
+        const slab=[0,1,2].map(k=>new Set(Array.from({length:36},(_,i)=>vertices[8*i+k])));
+        assert.deepEqual(slab,[new Set([0,24]),new Set([0,24]),new Set([0,2])],'06OFFICE: the first mesh is not the floor slab');
+        assert(pack.meshes.some(m=>m.start===0 && m.count===36),'06OFFICE: the first mesh is not a plain box');
+    }
     // Each two-cell Office bench must meet its other half with the same
     // seat and backrest section. 11+12 stand 0.5 units back to match art.
     if (id==='06OFFICE') for (const [a,b,axis,at] of [[11,12,1,23.5],[13,14,1,24],[15,16,0,24]]) {
