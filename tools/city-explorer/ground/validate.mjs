@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
+import {chairModels, chairRuns} from './chairs.js';
 import {canopyOrder, damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
 import {armourMesh} from './effects.js';
@@ -93,12 +94,24 @@ const panes = new Set([
     '20L19','20R19','20L30','20L31','20R30','20R31','26L31','26R33',
     '32L19','32R17','35L21','35R21'
 ]);
+const chairTags=new Set(Object.values(chairRuns).flat().flatMap(run=>run.slice(1)));
+assert.equal(chairTags.size,37);
+let chairCount=0;
 let sectors = 0, layouts = 0, total = 0, decals = 0, detailed = 0, parts = 0, pads = 0;
 for (const {id, count} of sets) {
     const pack = JSON.parse(gunzipSync(readFileSync(new URL(`${id}.gz`, root))));
     const windows = Object.values(pack.parts).filter(part=>panes.has(part[3])).map(part=>part[0]);
     assert.deepEqual(windowSprites[id] ?? [], windows, `window art: ${id}`);
     const {vertices, atlas, rotor, finishes, tops} = prepare(pack, palette);
+    const chairs=chairModels({set:{id},vertices,atlas});
+    const sprites=new Map(Object.values(pack.parts).filter(p=>chairTags.has(p[3])).map(p=>[p[0],p[3]]));
+    const runs=chairRuns[id.slice(0,2)] ?? [];
+    assert.deepEqual(runs.flatMap(([first,...tags])=>tags.map((tag,i)=>[first+i,tag])),[...sprites],id);
+    for (let i=vertices.length;i<chairs.vertices.length;i+=8) {
+        const [x,y,z,u,v,w,ink]=chairs.vertices.subarray(i,i+7);
+        assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=2 && z<20,`${id}: chair outside cell`);
+        assert(Math.abs(Math.hypot(u,v,w)-1)<1e-5 && ink<0,`${id}: invalid chair surface`);
+    }
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
     if (id==='15ACPOSH') {
         // Four domes share eight pane meshes. Reverse the camera without
@@ -536,6 +549,20 @@ for (const {id, count} of sets) {
         const map = scene(pack, key);
         assert(map.batches.some(b => b.count > 0), `${id} ${key} has no geometry`);
         assert.equal(map.instances.length, pack.sectors[key].records.length * 4);
+        const drawn=chairs.scene(map);
+        assert.equal(drawn.instances,map.instances);
+        assert.equal(drawn.classic,map.classic);
+        let offset=0;
+        for (const batch of drawn.batches) {
+            assert.equal(batch.offset,offset);
+            for (let n=0;n<batch.copies;n++,offset+=8) {
+                const cell=map.instances[offset/2+3];
+                const chair=(cell&3)===3 && sprites.has(cell>>3);
+                assert.equal(batch.start*8>=vertices.length && batch.count>0,chair,`${id}/${key}: ${cell>>3}`);
+                if (chair) chairCount++;
+            }
+        }
+        assert.equal(offset,map.instances.byteLength);
         if (['43SLEEP','44ORGAN','45FARM'].includes(id)) {
             // The orange quarters share the ordinary floor mask and its replay slots.
             const sprites = [208,209,210,211].map(n=>pack.parts[n][0]);
@@ -769,4 +796,5 @@ for (const {id, count} of sets) {
 assert.equal(sectors, 446);
 assert.equal(layouts, 63);
 assert.equal(pads,273);
-console.log({tilesets: sets.length, sectors, layouts, total, decals, parts, detailed});
+assert.equal(chairCount,2762);
+console.log({tilesets: sets.length, sectors, layouts, total, decals, parts, detailed, chairCount});
