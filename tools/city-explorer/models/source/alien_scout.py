@@ -5,11 +5,12 @@ degrees either side of the front, and the whole underside, is interpretation.
 Angles are degrees round the hull: 0 is the plate's face, positive to the
 viewer's right."""
 
-from kit import *
+from saucer_parts import *
 
 R = "alien-scout"
+USES = ["saucer_parts.py"]
 FOLDS, PER = 12, 12
-SCALE = 0.735  # the shape is authored 50 units wide, the sprites give 27
+SCALE = 0.70  # the shape is authored 40 units wide, the sprites give 27
 PROFILE = [(-13.8, 3.2), (-13.3, 7.4), (-12.2, 12.6), (-10, 16.4), (-7, 18.4), (-4, 18.6), (-1, 17.9), (0.9, 17.0), (1.9, 16.1),
            (2.6, 15.0), (3.5, 13.8), (5, 12.2), (7.5, 9.8), (10, 7.4), (11.6, 5.7), (12.4, 4.9)]
 
@@ -27,23 +28,17 @@ def surface(turn, z, out=0.0):
 
 
 def paints():
-    def hide(n, c, r):
-        z = n.new("SeparateXYZ", {0: n.pos}).outputs[2]
-        cells = n.cells(1.5)
-        blot = n.ramp(n.noise(0.33, 6, rough=0.62, distort=0.8), 0.36, 0.66)
-        fleck = n.ramp(n.noise(1.6, 5, rough=0.7), 0.42, 0.66)
-        high = n.ramp(z, -9.0, 5.5)
-        c = n.mix(high, rgb(0x4A3A06), rgb(0x80590A))
-        c = n.mix(n.math("MULTIPLY", blot, 0.9), c, rgb(0x1E1703))
-        c = n.mix(n.math("MULTIPLY", fleck, 0.6), c, rgb(0xA87C1A))
-        # The shoulder catches a pale, stippled band on the plate.
+    c = COLOURS[R]
+    height = lambda n: n.new("SeparateXYZ", {0: n.pos}).outputs[2]
+
+    def shoulder(n, c, r):
+        """The shoulder catches a pale, stippled band on the plate."""
+        z = height(n)
         band = n.math("MULTIPLY", n.ramp(z, 0.2, 2.0), n.math("SUBTRACT", 1.0, n.ramp(z, 2.0, 4.4)))
         c = n.mix(n.math("MULTIPLY", n.math("MULTIPLY", band, n.ramp(n.noise(2.2, 4, rough=0.8), 0.40, 0.58)), 0.75), c, rgb(0xD2A848))
-        r = n.math("SUBTRACT", r, n.math("MULTIPLY", band, 0.14))
-        pebble = n.math("ADD", n.math("MULTIPLY", n.math("SUBTRACT", 1.0, cells), 0.6), n.math("MULTIPLY", n.noise(0.9, 6, rough=0.65), 0.8))
-        return c, r, (pebble, 0.34)
+        return c, n.math("SUBTRACT", r, n.math("MULTIPLY", band, 0.14))
 
-    material(f"{R}.hide", 0x8A6A12, 0.5, 0.0, custom=hide, grime=(0x140D03, 0.85), bevel=0, grime_size=1.6)
+    hide(f"{R}.hide", c["hide"], shade=lambda n: n.ramp(height(n), -9.0, 5.5), after=shoulder)
 
     def cap(n, c, r):
         s = n.noise(1.0, 4, n.scaled((1.3, 1.3, 0.25)), 0.6)
@@ -51,30 +46,11 @@ def paints():
         return n.mix(n.math("MULTIPLY", n.ramp(s, 0.35, 0.7), 0.6), n.mix(x, rgb(0x9A4414), rgb(0x5E4A0C)), rgb(0x3C2507)), r, (s, 0.10)
 
     material(f"{R}.skin", 0x8A4A18, 0.3, 0.0, custom=cap, bevel=0)
-
-    def gill(n, c, r):
-        # mask: 0 in the central slit, 1 on the raised outer lip.
-        k = n.math("ADD", n.attr(), n.math("MULTIPLY", n.math("SUBTRACT", n.noise(1.5, 4), 0.5), 0.22))
-        c = n.mix(n.ramp(k, 0.04, 0.42), rgb(0x0C0204), rgb(0x5E0810))
-        c = n.mix(n.ramp(k, 0.45, 0.72), c, rgb(0x9E1216))
-        c = n.mix(n.ramp(k, 0.80, 1.0), c, rgb(0x8C5550))
-        return c, r, (n.noise(1.0, 4, n.scaled((2.4, 2.4, 0.7))), 0.12)
-
-    material(f"{R}.gill", 0xA01018, 0.2, 0.0, custom=gill, bevel=0)
-    material(f"{R}.lip.gill", 0x5E0A12, 0.18, 0.0, vary=(0xB0383A, 1.4, 0.7), bevel=0)
-
-    def sac(n, c, r):
-        h = n.math("SUBTRACT", 1.0, n.cells(3.0))
-        return n.mix(n.ramp(h, 0.35, 0.9), rgb(0x3A0212), rgb(0xA60A30)), r, (h, 0.22)
-
-    material(f"{R}.sac.gill", 0x8A0A28, 0.24, 0.0, custom=sac, bevel=0)
-
-    def worm(n, c, r):
-        k = n.noise(1.3, 4)
-        return n.mix(n.ramp(k, 0.35, 0.65), rgb(0x9A4418), rgb(0xBC8030)), r, (k, 0.14)
-
-    material(f"{R}.vein", 0xB4641E, 0.32, 0.0, custom=worm, grime=(0x3A1406, 0.8), bevel=0, grime_size=0.8)
-    material(f"{R}.claw", 0xEDE6DA, 0.22, 0.0, vary=(0xB9A98C, 2, 0.5), bevel=0)
+    gill(f"{R}.gill", c["gill"])
+    material(f"{R}.lip.gill", c["lip"][0], 0.18, 0.0, vary=(c["lip"][1], 1.4, 0.7), bevel=0)
+    sac(f"{R}.sac.gill", c["sac"])
+    worm(f"{R}.vein", c["vein"])
+    claw(f"{R}.claw")
 
 
 def build():
@@ -132,7 +108,7 @@ def build():
     m.grid([under[0], collar], f"{R}.hide", wrap=True, flip=False)
 
     # Raised worm-like veins. Each path is (degrees, height).
-    def vein(path, size=0.46, mat="vein"):
+    def worm_along(path, size=0.46, mat="vein"):
         pts = []
         for (a0, z0), (a1, z1) in zip(path, path[1:]):
             pts += [(lerp(a0, a1, s / 6), lerp(z0, z1, s / 6)) for s in range(6)]
@@ -144,7 +120,7 @@ def build():
         last = len(line) - 1
         m.tube(line, lambda t: size * (0.35 + 0.65 * min(1, 5 * t, 5 * (1 - t))) * (1 + 0.2 * sin(t * last * 1.9)), f"{R}.{mat}", sides=7)
 
-    def sac(a, z, r):
+    def bag(a, z, r):
         at = surface(math.radians(a), z, -0.3)
         frame = Matrix.Translation(at) @ Matrix.Rotation(math.radians(a), 4, "Z")
         m.xf = frame
@@ -164,18 +140,18 @@ def build():
         m.tube(line, lambda t: size * 0.62 * (1 - t) ** 0.7 + 0.01, f"{R}.claw", sides=9)
         m.tube([at - up * size * 0.6, at + n_ * 0.12 - up * size * 0.5], size * 0.95, f"{R}.hide", sides=9)
 
-    vein([(-6, -5.0), (-5, 0.4), (-1, 0.7), (4, -0.8), (9, -1.4), (14, -0.5), (21, 1.0)])
-    vein([(-12, -7.0), (-17, -6.6), (-19, -8.0), (-24, -7.2), (-29, -7.4), (-33, -4.8), (-40, -1.8), (-45, -3.4), (-51, -3.4)], 0.42)
-    vein([(-2, -7.8), (4, -8.7), (10, -10.2), (18, -11.6), (25, -10.2), (31, -9.0), (33, -6.4), (37, -5.4), (48, -5.2)])
-    vein([(19, -7.4), (22, -8.6), (24, -10.0)], 0.46)
-    vein([(39, 1.4), (45, 0.0), (54, 0.6), (62, -0.4)], 0.5)
+    worm_along([(-6, -5.0), (-5, 0.4), (-1, 0.7), (4, -0.8), (9, -1.4), (14, -0.5), (21, 1.0)])
+    worm_along([(-12, -7.0), (-17, -6.6), (-19, -8.0), (-24, -7.2), (-29, -7.4), (-33, -4.8), (-40, -1.8), (-45, -3.4), (-51, -3.4)], 0.42)
+    worm_along([(-2, -7.8), (4, -8.7), (10, -10.2), (18, -11.6), (25, -10.2), (31, -9.0), (33, -6.4), (37, -5.4), (48, -5.2)])
+    worm_along([(19, -7.4), (22, -8.6), (24, -10.0)], 0.46)
+    worm_along([(39, 1.4), (45, 0.0), (54, 0.6), (62, -0.4)], 0.5)
     # Continuation around the unseen back.
-    vein([(96, -2.0), (104, -4.0), (112, -3.0), (121, -5.4), (130, -4.6), (137, -7.0)], 0.5)
-    vein([(-98, 0.6), (-106, -1.6), (-116, -0.6), (-124, -3.2), (-131, -2.4)], 0.5)
-    vein([(164, 0.8), (168, -2.4), (178, -3.0), (186, -6.2), (196, -5.4), (203, -8.4)], 0.5)
-    sac(-6, -7.0, (2.1, 1.5, 3.1))
-    sac(-84, -3.6, (1.5, 1.3, 1.6))
-    sac(160, -6.0, (1.6, 1.3, 2.2))
+    worm_along([(96, -2.0), (104, -4.0), (112, -3.0), (121, -5.4), (130, -4.6), (137, -7.0)], 0.5)
+    worm_along([(-98, 0.6), (-106, -1.6), (-116, -0.6), (-124, -3.2), (-131, -2.4)], 0.5)
+    worm_along([(164, 0.8), (168, -2.4), (178, -3.0), (186, -6.2), (196, -5.4), (203, -8.4)], 0.5)
+    bag(-6, -7.0, (2.1, 1.5, 3.1))
+    bag(-84, -3.6, (1.5, 1.3, 1.6))
+    bag(160, -6.0, (1.6, 1.3, 2.2))
     for a, z, s in [(18, -6.4, 0.95), (-46, -8.0, 0.8), (-41, -9.6, 0.62), (118, -7.2, 0.8), (-142, -6.2, 0.8)]:
         tooth(a, z, s)
     m.verts = [p * SCALE for p in m.verts]

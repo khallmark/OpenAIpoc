@@ -6,7 +6,7 @@ from saucer_parts import *
 
 R = "alien-mothership"
 USES = ["saucer_parts.py"]
-RIM = [36.8, 36.1, 36.2, 36.5, 36.9, 38.0, 39.2, 38.9, 37.0, 35.5, 35.5, 36.6, 37.7, 38.5, 38.8, 38.0]
+RIM = [37.4, 36.1, 36.2, 36.5, 36.9, 38.4, 40.3, 40.0, 37.6, 35.5, 35.5, 36.6, 37.7, 38.9, 39.9, 39.1]
 PROFILE = [(0, 14.4), (0.14, 13.9), (0.26, 12.4), (0.4, 10.1), (0.55, 7.9), (0.7, 5.5), (0.84, 2.9), (0.94, 1.0), (1, 0.0)]
 SAG = (-0.9, 0.86, 0.03, 0.84)
 
@@ -50,7 +50,7 @@ def crown(m, hull, mat, dark):
             near = max(math.exp(-(((d - a + 180) % 360 - 180) / 15) ** 2) for a in trunks)
             v = t * (0.17 + 0.06 * near)
             p = hull(d, v)
-            high = 2.7 * (1 - t**2.4) + 0.35 * noise.noise(p * 0.5) - 0.35 * smoothstep(0.8, 1, t)
+            high = 3.5 * (1 - t**2.4) + 0.35 * noise.noise(p * 0.5) - 0.35 * smoothstep(0.8, 1, t)
             for a, w in holes:
                 high -= 2.6 * (1 - smoothstep(0.25, 1, (p - hull(a, w)).length / 1.9))
             row.append(m.v(p + Vector((0, 0, high))) if k else row[0] if row else m.v(p + Vector((0, 0, high))))
@@ -75,22 +75,23 @@ def pod(m, at, r, mat):
 
 
 def build():
-    hide, red, sac, dark = f"{R}.clay", f"{R}.vein.clay", f"{R}.pod.clay", f"{R}.hole.clay"
-    material(hide, 0xA9A58A, 0.8, bevel=0)
-    material(red, 0xA8584E, 0.7, bevel=0)
-    material(sac, 0xB08080, 0.7, bevel=0)
-    material(dark, 0x2A1A1A, 0.8, bevel=0)
+    c = COLOURS[R]
+    skin, red, bag, dark = f"{R}.hide", f"{R}.vein", f"{R}.pod.gill", f"{R}.gill"
+    hide(skin, c["hide"], relief=lambda n: scales(n, 0.42, 0.15), depth=0.6, rough=0.4, size=2.4)
+    worm(red, c["vein"], 2.0)
+    web(bag, c["pod"], 0.95)
+    hole(dark)
     hull = limpet(RIM, PROFILE, ripple=0.5, sag=SAG)
     m = Mesh(R)
-    shell(m, hull, hide, 1.3, [(0.90, -1.7), (0.6, -2.7), (0.3, -3.2), (0, -3.3)])
+    shell(m, hull, skin, 1.3, [(0.90, -1.7), (0.6, -2.7), (0.3, -3.2), (0, -3.3)])
     crown(m, hull, red, dark)
     for size, path in VEINS:
         vein(m, hull, path, size, red, tip=0.3)
     # Measured on the plate; how far they sit towards the front is a guess.
     for at, r in (((10.2, -10, -7.8), 5.4), ((-1.3, -10, -9.3), 6.2), ((-13.5, -10, -9.0), 4.2), ((-8.7, -11, -12.4), 1.5)):
-        pod(m, at, r, sac)
+        pod(m, at, r, bag)
     finish(m)
 
 
-MODELS = {R: (build, {"kind": "ufo", "space": "city", "status": "blockout", "covers": ["VEHICLETYPE_ALIEN_MOTHERSHIP"],
+MODELS = {R: (build, {"kind": "ufo", "space": "city", "status": "pilot", "covers": ["VEHICLETYPE_ALIEN_MOTHERSHIP"],
                       "inferred": ["belly, the depth of the pods below it and any pods on the far side", "branch veins behind the crown"]})}
