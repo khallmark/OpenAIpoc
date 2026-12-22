@@ -24,6 +24,7 @@ import humanoid_clips as clips
 import kit
 import refit
 from fit import fitted
+from level_parts import levels
 from moves import Moves
 from people import PEOPLE
 from shape import Base
@@ -149,6 +150,19 @@ def section(o, slots, k):
     return copy
 
 
+def seam(o):
+    """Mark where the undersuit was cut into parts, so that the closest level of
+    detail leaves those corners where the next part expects them."""
+    d = o.data
+    cloth = {k for k, m in enumerate(d.materials) if m.name.endswith(".cloth.suit")}
+    count = {}
+    for f in d.polygons:
+        if f.material_index in cloth:
+            for e in f.edge_keys:
+                count[e] = count.get(e, 0) + 1
+    o.vertex_groups.new(name="seam").add(list({v for e, n in count.items() if n == 1 for v in e}), 1.0, "REPLACE")
+
+
 def one_material(objects, suit, name):
     """Every part was loaded with its own copy of the suit's materials. Keep
     one, without its pictures: a viewer lends them from the suit's own file."""
@@ -262,7 +276,7 @@ def slim(path):
 
 SHAPE = [f"humans/{n}.py" for n in ("shape", "people", "fit")]
 CLIPS = [*SHAPE, "humans/moves.py", "humans/refit.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/kit.py", "source/humanoid_clips.py", "source/humanoid_parts.py"]
-SUIT = [*SHAPE, *(f"humans/{n}.py" for n in ("make", "relief", "refit", "fitting", "export")), "source/kit.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/humanoid_parts.py"]
+SUIT = [*SHAPE, *(f"humans/{n}.py" for n in ("make", "relief", "refit", "fitting", "export")), "source/kit.py", "source/level_parts.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/humanoid_parts.py"]
 
 
 def dressed(base, person, suit):
@@ -287,7 +301,12 @@ def dressed(base, person, suit):
         for a in list(o.data.attributes):
             if a.name in ("rest", "facing", "along"):
                 o.data.attributes.remove(a)
+        m = o.modifiers.new("faces", "TRIANGULATE")
+        bpy.ops.object.modifier_move_to_index(modifier=m.name, index=0)
+        bpy.ops.object.modifier_apply(modifier=m.name)
+        seam(o)
     bpy.data.objects.remove(cloth)
+    levels(worn, seam="seam")
     arm.name = arm.data.name = "rig"
     sockets(arm, fit)
     save(name, {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid", "body": person, "wears": suit}, [*SUIT, f"glb/{suit}.glb"])
