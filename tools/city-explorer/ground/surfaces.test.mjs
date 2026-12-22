@@ -166,6 +166,33 @@ async function glassFlash() {
     if (String(pixel())!==String(off) || gl.getError()) throw Error('Flash survived reset');
 }
 
+// Light a five-tile corridor from one side of a wall and read the floor on both.
+async function flashWalls() {
+    const {renderer}=await import('/ground/renderer.js');
+    const canvas=document.createElement('canvas');
+    canvas.style='width:360px;height:220px';
+    document.body.append(canvas);
+    const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
+    const width=2048, height=80, pixels=new Uint8Array(width*height*4).fill(128);
+    const face=(corners,n)=>corners.flatMap(p=>[...p,...n,32,40]);
+    const floor=face([[0,0,2],[24,0,2],[24,24,2],[0,0,2],[24,24,2],[0,24,2]],[0,0,1]);
+    const wall=face([[0,0,2],[0,24,2],[0,24,20],[0,0,2],[0,24,20],[0,0,20]],[1,0,0]);
+    const instances=new Uint16Array([0,1,2,3,4].flatMap(x=>[x,0,0,8]).concat([2,0,0,9]));
+    gpu.setAtlas({vertices:new Float32Array([...floor,...wall]),atlas:{width,height,pixels},set:{id:'TEST'}});
+    gpu.setMap({size:[5,1,1],instances,batches:[{start:0,count:6,copies:5,offset:0,z:0},{start:6,count:6,copies:1,offset:40,z:0}]});
+    function light(x,broken) {
+        const nearby=x ? [{position:[x,12,10],color:[1,1,1],radius:112,intensity:1}] : [];
+        gpu.draw({yaw:Math.PI/2,pitch:Math.PI/2,x:0,y:0,zoom:1.5,level:1,walls:true,mode:'model',lit:true,profile:'interior',
+            fx:{nearby,removed:new Set(broken ? [5] : []),lights:[],boxes:[],units:[],sprites:[],beams:[]}},null);
+        const row=new Uint8Array(canvas.width*4);
+        gl.readPixels(0,canvas.height/2,canvas.width,1,gl.RGBA,gl.UNSIGNED_BYTE,row);
+        return [...row].filter((_,i)=>i%4===1);
+    }
+    const dark=light(), shut=light(36), open=light(36,true), other=light(84);
+    if (gl.getError()) throw Error('WebGL error in the corridor');
+    return {dark,shut,open,other};
+}
+
 // Paint a carpet green, and both its lower right trim and the space around it
 // red. Any red on the slab would draw a line along every join.
 async function floorJoins() {
@@ -204,6 +231,7 @@ try {
     const [layers,church,access]=await page.run(`(${fields})()`);
     await page.run(`(${glassFlash})()`);
     const [floor,filler]=await page.run(`(${floorJoins})()`);
+    const corridor=await page.run(`(${flashWalls})()`);
     assert.deepEqual(page.errors,[]);
     const near=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<=3);
     const over=(top,below)=>top.map((v,i)=>i===3 ? 255 : v+below[i]);
@@ -236,6 +264,11 @@ try {
     assert(count(patterned,solid)>1000,'the frame of a patterned pane is gone');
     assert(count(patterned,c=>clear(c) && c[2]>2*c[0])>500 && count(patterned,c=>clear(c) && c[0]>2*c[2])>500,
         `the pattern beside a frame is gone: ${JSON.stringify(patterned)}`);
+    // The rows cross the wall, so each side of it has pixels the flash reaches.
+    const {dark,shut,open,other}=corridor, gain=row=>row.map((v,i)=>v-dark[i]);
+    const crossed=gain(open).map((v,i)=>v>20 && gain(shut)[i]<3).filter(Boolean).length, reached=gain(shut).filter(v=>v>20).length;
+    assert(crossed>40 && reached>40,`a flash must stop at a wall and pass once it breaks: ${crossed} blocked, ${reached} lit`);
+    assert(!gain(shut).some((v,i)=>v>8 && gain(other)[i]>8),'light from both sides of a wall reaches the same floor');
     // Each tile's top corner is one point between the carpet and the filler.
     assert(floor>10000 && filler<floor/1000,`${filler} of ${floor} floor pixels show the trim or filler around the carpet`);
     assert(church>.001,`distant church beams disappeared: ${church}`);

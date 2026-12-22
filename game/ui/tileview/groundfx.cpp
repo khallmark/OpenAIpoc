@@ -459,10 +459,13 @@ struct FxStage
 			return;
 		}
 		bool big = r > 40, dim = kind == Kind::dimension, blue = kind == Kind::disruptor,
-		     green = kind == Kind::plasma;
+		     pale = kind == Kind::plasma;
 		scene.lights.push_back({t, big ? 1.4 : .7, p + V{0, 0, 6}, c, big ? 6. : 3.2});
-		V core = dim ? V{.85, .6, 1} : blue ? V{.7, .75, 1} : green ? V{.7, 1, .6} : V{1, .95, .8};
-		V flame = dim ? V{.7, .3, 1} : blue ? V{.4, .45, 1} : green ? V{.4, 1, .3} : V{1, .55, .18};
+		V core = dim ? V{.85, .6, 1} : blue ? V{.9, .88, 1} : pale ? V{.95, .97, 1} : V{1, .95, .8};
+		V flame = dim    ? V{.7, .3, 1}
+		          : blue ? V{1, .4, .8}
+		          : pale ? V{.75, .78, .85}
+		                 : V{1, .55, .18};
 		particles.push_back(
 		    {t, big ? .45 : .25, p, V{0}, 0, 0, r * .4, r * 1.7, core, 1, Shape::Glow});
 		particles.push_back({t,

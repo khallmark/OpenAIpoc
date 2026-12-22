@@ -22,7 +22,9 @@ if (ground) {
     const declarations = source
         .split(/export function renderer\s*\(/)[0]
         .replace(/^import .*$/gm, '')
-        .replace(/^export /gm, '');
+        .replace(/^export /gm, '')
+        // The native viewer has no wall texture for shot light.
+        .replace(/^#define NEARBY_WALLS\n/gm, '');
     Object.assign(
         shaders,
         Function(

@@ -20,7 +20,9 @@ export function groundEffects(root, art) {
             .join(',') +
         '}';
     const cues = program.map(([name, index]) => {
-        const { kind, color, burst, gap, speed, power, radius = 0 } = weapons[name];
+        const { color, burst, gap, speed, power, radius = 0, ...weapon } = weapons[name];
+        // The native firefight has kinds of its own for these two.
+        const kind = weapon.throw ? 'grenade' : weapon.implode ? 'dimension' : weapon.kind;
         return `{${index},Kind::${kind},{${color}},${burst},${gap},${speed},${power},${radius},${blocks(arms[name])}}`;
     });
     writeFileSync(

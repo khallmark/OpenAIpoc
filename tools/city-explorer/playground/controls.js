@@ -42,7 +42,16 @@ export function controls(adapter) {
     </section>`;
     const $=s=>root.querySelector(s), panel=$('section'), svg=$('svg'), unit=$('#unit'), gun=$('#gun'), clock=$('[type=range]');
     const inputs=[...root.querySelectorAll('[type=number]')], markers=[...svg.querySelectorAll('g')];
-    const options=rows=>rows.map(([key,name])=>new Option(name,key));
+    // Rows are [key, name, group]; a list without groups stays flat.
+    function options(rows) {
+        const groups=new Map();
+        for (const [key,name,label] of rows) {
+            if (!groups.has(label)) groups.set(label,label ? Object.assign(document.createElement('optgroup'),{label}) : []);
+            const group=groups.get(label), option=new Option(name,key);
+            label ? group.append(option) : group.push(option);
+        }
+        return [...groups.values()].flat();
+    }
     unit.replaceChildren(...options(Object.entries(adapter.shooters)));
     let active=false, shot, frame, previous, t=0, picking, lights=[], at, aim, down, waiting=false;
     function refresh() {
@@ -59,7 +68,9 @@ export function controls(adapter) {
     function pause() {
         cancelAnimationFrame(frame);
         frame=null;
-        $('#fire').textContent=t && t<shot?.duration?'Resume':t?'Repeat':'Fire';
+        $('#fire').textContent=t && t<shot?.duration?'Resume':t?'Repeat':shot?.device?'Use':'Fire';
+        $('#flash').textContent=shot?.device?'Start':'Muzzle';
+        $('#impact').textContent=shot?.device?'Effect':'Impact';
     }
     function seek(time) {
         t=Math.min(time,shot.duration);
@@ -68,7 +79,7 @@ export function controls(adapter) {
         clock.value=t;
         $('time').textContent=`${t.toFixed(2)} s`;
         const blocked=Math.hypot(...aim.map((v,i)=>v-shot.to[i]))>2;
-        const label=t>=shot.impact?'Hit':blocked?'Blocked':'First contact';
+        const label=shot.device ? (t>=shot.fire?'In use':'Ready') : t>=shot.impact?'Hit':blocked?'Blocked':'First contact';
         $('output').textContent=`${label} · ${shot.hit} · ${shot.to.map(x=>+x.toFixed(1)).join(', ')}${t>=shot.impact && shot.result?' · '+shot.result:''}`;
         svg.querySelector('path').style.opacity=t<shot.fire ? .7 : 0;
         refresh();
@@ -108,6 +119,9 @@ export function controls(adapter) {
             if (at.every((x,i)=>x===aim[i])) throw Error('Choose a separate target.');
             shot=adapter.prepare(unit.value,gun.value,at,aim);
             waiting=false;
+            // A ground vehicle settles below the chosen point. The fields keep
+            // the typed height for the next ship.
+            if (shot.at) at=shot.at;
             for (const control of root.querySelectorAll(':disabled')) control.disabled=false;
             clock.max=shot.duration;
             svg.style.display='';

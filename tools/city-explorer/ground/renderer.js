@@ -1,4 +1,4 @@
-import {effects, sceneFx} from './effects.js';
+import {effects, sceneFx, LIGHT_WALLS} from './effects.js';
 import {RISE} from './battle.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
 
@@ -403,6 +403,7 @@ void main() {
 
 const fragment = `#version 300 es
 precision highp float;
+#define NEARBY_WALLS
 ${nearbyGLSL}
 ${lighting}
 in vec2 uv;
@@ -957,6 +958,7 @@ void main(){ gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.); }
 // pulse, puddle reflections and ripples, wall runoff, lightning and fog.
 const compositeFragment = `#version 300 es
 precision highp float;
+#define NEARBY_WALLS
 ${nearbyGLSL}
 uniform vec4 angle;
 uniform vec3 center;
@@ -1503,11 +1505,11 @@ export function renderer(canvas) {
     const flux = link(fluxFragment,fluxVertex,['beam']);
     const composite = link(compositeFragment, fullScreen, ['image','normals','sceneDepth','light','flashColor','fogColor',
         'skyColor','flash','fog','time','rain','front','profile','steps','weather','viewport','windows','splitPixel',
-        'fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches']);
+        'fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches','nearbyWalls']);
     const rain = link(rainFragment, rainVertex, ['normals','skyDepth','time','cut','top','area','pixel','wind','tint']);
     const bolt = link(boltFragment, boltVertex, ['normals','pixel','tint']);
     gl.useProgram(composite.program);
-    for (const [name, unit] of [['image',2],['normals',3],['sceneDepth',4],['windows',7]]) gl.uniform1i(composite[name], unit);
+    for (const [name, unit] of [['image',2],['normals',3],['sceneDepth',4],['windows',7],['nearbyWalls',LIGHT_WALLS]]) gl.uniform1i(composite[name], unit);
     gl.useProgram(bolt.program);
     gl.uniform1i(bolt.normals, 3);
     gl.useProgram(rain.program);
@@ -1535,6 +1537,7 @@ export function renderer(canvas) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.uniform1i(uniforms.sunDepth, 1);
     gl.uniform1i(gl.getUniformLocation(uniforms.program,'materials'),5);
+    gl.uniform1i(gl.getUniformLocation(uniforms.program,'nearbyWalls'),LIGHT_WALLS);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3);
@@ -1833,6 +1836,26 @@ export function renderer(canvas) {
         for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, axis, gl.CLAMP_TO_EDGE);
         gl.activeTexture(gl.TEXTURE0);
     }
+    // What stands in the way of a shot's light. A wall that breaks lets it out.
+    const wallTexture = gl.createTexture();
+    function lightWalls() {
+        const [w, h, d] = map.size, stops = new Uint8Array(w*h*d*4);
+        for (const {start, count, offset, copies, glass} of map.batches) {
+            if (glass) continue;
+            let top = 0;
+            for (let j = start*8+2; j < (start+count)*8; j += 8) top = Math.max(top, model[j]);
+            for (let i = offset/2; i < offset/2+4*copies; i += 4) {
+                const [x, y, z, c] = cells.subarray(i, i+4), kind = c&3;
+                if (z >= d) continue;
+                stops[4*(x+w*(y+h*z)) + kind] = kind === 3 ? Math.min(255, Math.round(top/20*255)) : panes.includes(c>>3) ? 60 : 255;
+            }
+        }
+        gl.activeTexture(gl.TEXTURE0+LIGHT_WALLS);
+        gl.bindTexture(gl.TEXTURE_3D, wallTexture);
+        gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, w, h, d, 0, gl.RGBA, gl.UNSIGNED_BYTE, stops);
+        for (const filter of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, filter, gl.NEAREST);
+        gl.activeTexture(gl.TEXTURE0);
+    }
     function setMap(scene) {
         map = scene;
         solid = scene.batches.filter(b=>!b.glass);
@@ -1865,6 +1888,7 @@ export function renderer(canvas) {
         upload(instances, cells);
         placePanes();
         buildWindows();
+        lightWalls();
         // Highest surface per tile for picking lightning targets, and the
         // raised tiles of a craft hull for its arcs.
         const [w, h] = map.size;
@@ -2244,8 +2268,9 @@ export function renderer(canvas) {
         cameraView(composite);
         const battle = !pass && cut<canvas.width && camera.fx;
         // Cache the opaque scene, never a flash. The native viewer still uses fxLight.
-        const lights = battle && (battle.nearby ?? battle.lights.map(({at,color,power}) =>
-            ({position:at, color, intensity:power, radius:112})));
+        const lights = battle && (battle.nearby ?? battle.lights.map(({at,color,power,tail}) =>
+            ({position:at, color, intensity:power, radius:112, tail})));
+        // Shots come first, so a lit prop never takes a blast's place.
         const near = lit && mode!=='mesh' ? glowsNear(camera) : [];
         const sceneLight = groundLight(lit ? rig : plain, RISE, [...lights || [], ...near].slice(0,8), wet);
         fx.scene(composite, {scorch:battle?.scorch});

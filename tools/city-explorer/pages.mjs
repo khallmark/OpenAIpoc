@@ -115,7 +115,7 @@ for(const [id,version] of Object.entries(firsts)){
 }
 files.set('models/versions.json',JSON.stringify(firsts));
 for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/aliens.js','characters/ground.js',
- 'vehicles/index.html','vehicles/loadouts.json','vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','craft.js'])files.set(file,source(file));
+ 'vehicles/index.html','vehicles/loadouts.json','vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','ground/looks.js','craft.js'])files.set(file,source(file));
 console.log(`Models: ${shelf.length} files, ${[...files.keys()].filter(f=>f.startsWith('models/first/')).length} earlier versions`);
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
 let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js'))
@@ -156,7 +156,7 @@ if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground ca
 console.log(`Ground (${full ? 'full' : 'reduced'}): ${sets.length} tilesets, ${sectors} sectors, ${plans} layouts`);
 files.set('ground/catalog.json',JSON.stringify({sets,full:!!full}));
 files.set('study.js',source('study.js'));
-for(const file of ['viewer.js','renderer.js','decode.js','chairs.js','props.js','enhanced.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url)).map(n=>`props/enhanced/${n}`),'arms.js','battle.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
+for(const file of ['viewer.js','renderer.js','decode.js','chairs.js','props.js','enhanced.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url)).map(n=>`props/enhanced/${n}`),'arms.js','arsenal.js','battle.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
 const groundPage=source('ground/index.html')
  .replace('<!-- city link -->','<a href="../" id="city" title="Return to city (Esc)"><span class="long">‹ Mega-Primus</span><span class="short">‹ City</span></a>'+'<a href="../models/?show=vehicles" id="vehicles">Vehicles</a><a href="../models/" id="library">Models</a>')
  .replace('<div>OpenApoc<strong>', '<div><strong>');

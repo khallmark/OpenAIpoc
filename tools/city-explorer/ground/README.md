@@ -107,6 +107,15 @@ time slider to scrub, **Replay** (B) starts over, and **Reset** restores the
 intact building. Damage stays when you orbit, change floor, toggle walls or
 solo a floor; effects above the cutaway are hidden with the geometry.
 
+`arsenal.js` adds the rest of the items for the weapons playground, and
+`looks.js` holds how each kind flies, goes off, lands or works.
+
+Light from shots, blasts, fires and devices stops at floors and walls, and
+passes once they break. `lightWalls` in `renderer.js` writes one texel per tile
+on texture unit 10, and each lit pixel follows one ray through it to each light.
+Panes let most of it through. An object shades by its height only. There are
+eight lights: shots come first, and lit props share what is left.
+
 The sequence uses eleven original weapons, from the Lawpistol to the Dimension
 Missile Launcher. `battle.js` lists each one's Equip Unit icon
 (`UFODATA/PEQUIP.PCK`) and UFOpaedia plate. Their damage and blast radii are
