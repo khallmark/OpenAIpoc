@@ -2011,14 +2011,18 @@
   "name": "Civilian Female",
   "group": "other people",
   "art": "nw1",
-  "state": "missing"
+  "state": "pilot",
+  "model": "civilian-female",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_CIVILIAN_FEMALE_1",
   "name": "Civilian Female 1",
   "group": "other people",
   "art": "nw2",
-  "state": "missing"
+  "state": "pilot",
+  "model": "civilian-female-1",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_CIVILIAN_FEMALE_2",
@@ -2052,7 +2056,9 @@
   "name": "Civilian Male 2",
   "group": "other people",
   "art": "nm3",
-  "state": "missing"
+  "state": "pilot",
+  "model": "civilian-male-2",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_CORPORATE_BOSS",
