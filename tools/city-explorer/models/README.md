@@ -50,13 +50,14 @@ pull requests and Pages.
 - **Axes:** +Z forward, +X the subject's left, +Y up. The origin is on the
   ground between the feet, at the middle of a craft, at the grip of a weapon
   and at the mount of vehicle equipment.
-- **Units:** models have natural proportions. One Ground tile is 24 units wide
-  and one level is 32.66 high. The Ground grid is 24 x 24 x 20, so a loader
-  multiplies height by sqrt(3/8). One city tile is 32 units wide.
-- **Ground loader:** `(x, y, z) = (z, -x, y * sqrt(3/8))`. This mirrors the
+- **Units:** models have natural proportions. One Ground tile is 21.33 units
+  wide and one level is 29.03 high, so a standing agent fills the 18 of 20
+  voxels that the original gives it. The Ground grid is 24 x 24 x 20, so a
+  loader multiplies everything by 1.125, and height also by sqrt(3/8). One city tile is 32 units wide.
+- **Ground loader:** `(x, y, z) = 1.125 * (z, -x, y * sqrt(3/8))`. This mirrors the
   model, so the loader must also reverse the triangle winding.
 - **City loader:** `craft.js` uses `(x, z, y)`, which is also a mirror; the
-  city view multiplies height by `sqrt(3/2)`.
+  city view multiplies height by `sqrt(3/2)`. Reverse the winding here too.
 - **Materials:** named `<model>.<slot>`, or `<model>.<detail>.<slot>` when a
   model needs two of one slot (`valkyrie-interceptor.wing.paint`). A damaged
   variant keeps the names of its base. All are single sided. Every slot has base
@@ -116,8 +117,13 @@ The original artists built many items from the same parts. Follow them:
 
 ## Scale of units and craft
 
-Unit sprites are drawn about 1.39 times larger than the collision height in
-the game data suggests. Models follow the sprites: an agent is 26 units tall,
-which is 16 in the Ground grid. The current Ground characters are 15 there, so
-the models stand about 7% taller.
-City craft match their sprites at sqrt(2) pixels per unit.
+The game's own numbers set the scale. Its hit box for a standing person is 36
+of 40 steps per level, which is 18 voxels, and shots leave at 32 steps, about
+eye height. A 26.1-unit agent therefore stands 18 voxels tall after the 1.125
+above. All units and hand weapons share that one factor, so they keep their
+proportions to each other. The original draws its unit sprites about 1.24
+times larger still.
+
+City craft match their sprites at sqrt(2) pixels per unit. The game's hit boxes
+for vehicles are coarse: a few shared outlines and a height that is often lower
+than the sprite. Hit tests must use the game data, not the mesh.

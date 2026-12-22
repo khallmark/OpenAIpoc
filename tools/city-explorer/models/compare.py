@@ -30,7 +30,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 K = 4  # render oversampling
 # Vehicle sprites use sqrt(2) pixels per city unit. Unit sprites are drawn
-# 1.39 times larger than their collision height suggests.
+# 1.39 times larger than the models, which fill the hit box; see README.md.
 CITY, UNIT = 2**0.5, 2**0.5 * 1.39
 
 
