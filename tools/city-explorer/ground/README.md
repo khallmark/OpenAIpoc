@@ -170,13 +170,14 @@ These shapes and the paint on hidden sides are approximations. Sprites still
 uses the untouched source artwork.
 
 `chairs.js` replaces the cantilever chairs at draw time in both baked formats
-and the private viewer. The 37 feature tags span 25 tilesets. Check the dark
-sled chairs and teal armchairs together in Police Station 03, floor 2, and the
+and the private viewer. All 37 feature tags across 25 tilesets use one mesh.
+Only cushion colors and placement vary. Check dark and teal upholstery
+together in Police Station 03, floor 2, and the
 tan chairs in X-COM Base 20, floor 1. The old geometry still determines fall
 heights. If the atlas order changes, run `node ground/validate.mjs` after
 extraction to check the sprite bindings against the original feature tags.
 
-![Sled and armchair models rendered without map artwork](../../../docs/ground-chairs.jpg)
+![One chair with three cushion colors, rendered without map artwork](../../../docs/ground-chairs.jpg)
 
 `vehicles.js` joins the original sprites in map order before projecting them
 onto five vehicle designs. It keeps a separate texture for each floor
