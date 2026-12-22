@@ -10,22 +10,25 @@ import {decode} from './decode.js';
 // Filter 2x2 texels into one RGB555 sample. Keep coverage only for
 // alpha-tested materials. Omit vehicle source fragments and unused inks.
 function surfaces({width,height,pixels},vertices,maps) {
-    const used=new Map(), cutout=new Set();
-    for (const {instances,batches} of maps) for (const {offset,copies,count,texture} of batches) {
+    const used=new Map(), cutout=new Set(), panes=new Set();
+    for (const {instances,batches} of maps) for (const {offset,copies,count,texture,glass,field} of batches) {
         for (let i=offset/2+3;i<offset/2+copies*4;i+=4) {
             const id=instances[i]>>3;
             used.set(id,texture);
             if (!count || instances[i]&4) cutout.add(id);
+            else if (glass && !field) panes.add(id);
         }
     }
     const inks=new Set();
     for (let i=6;i<vertices.length;i+=8) if (vertices[i]<0) inks.add(-vertices[i]);
     const data=new Uint16Array(width*Math.floor(height/2)/2);
-    function sample(x,y,alpha) {
+    function sample(x,y,alpha,pane) {
         const p=4*(x+y*width), q=p+width*4;
         const sum=c=>pixels[p+c]+pixels[p+4+c]+pixels[q+c]+pixels[q+4+c];
         const rgb=(sum(0)>>5)<<10 | (sum(1)>>5)<<5 | (sum(2)>>5);
-        data[y*width/4+x/2]=rgb | (!alpha || sum(3)>=510 ? 32768 : 0);
+        // A pane marks the solid parts of its frame with zero coverage.
+        const covered=pane ? sum(3)<1020 : !alpha || sum(3)>=510;
+        data[y*width/4+x/2]=rgb | (covered ? 32768 : 0);
     }
     // Even a constant UV can interpolate just below a texel boundary.
     for (const ink of inks) for (let y=0;y<8;y+=2) {
@@ -34,7 +37,7 @@ function surfaces({width,height,pixels},vertices,maps) {
     for (const [id,texture] of used) {
         const x0=(id%32)*64, y0=8+(id>>5)*80;
         const w=texture ? texture.width+15 : 64, h=texture ? texture.height+14 : 80;
-        for (let y=y0;y<y0+h;y+=2) for (let x=x0;x<x0+w;x+=2) sample(x,y,cutout.has(id));
+        for (let y=y0;y<y0+h;y+=2) for (let x=x0;x<x0+w;x+=2) sample(x,y,cutout.has(id),panes.has(id));
     }
     return data;
 }

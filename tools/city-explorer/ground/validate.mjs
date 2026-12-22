@@ -115,6 +115,24 @@ for (const {id, count} of sets) {
             assert.deepEqual(order(sign,0).map(p=>p.offset),indices.flatMap(dome));
         }
     }
+    // Walls and floors drawn as a checkerboard are see-through in the game.
+    const sheets=Buffer.from(pack.art,'base64');
+    for (const [sprite,model,,tag] of Object.values(pack.parts)) {
+        if (tag[2]==='F') continue;
+        const image=sheets.subarray(sprite*3185,(sprite+1)*3185);
+        let inked=0, dots=0;
+        for (let y=1;y<64;y++) for (let x=1;x<48;x++) {
+            const i=y*49+x;
+            if (!image[i]) continue;
+            inked++;
+            if ([1,49].every(d=>!image[i-d] && !image[i+d]) && [48,50].some(d=>image[i-d] || image[i+d])) dots++;
+        }
+        if (dots>60 && dots>.4*inked) assert(pack.meshes[model].glass,`${id}: ${tag} is see-through in the original`);
+    }
+    if (id==='40SPAWN') for (const tag of ['40L6','40R6']) {
+        const [,model]=Object.values(pack.parts).find(p=>p[3]===tag);
+        assert.equal(pack.meshes[model].count,4*36,'nest fence bars');
+    }
     const models = pack.meshes.slice(pack.shapes.length);
     assert(models.length > 0, `${id} has no matching scenery`);
     const vehicleParts = { '02POLICE':67, '12SHOPS':32, '23ROBOTS':43, '25FLYER':38 };

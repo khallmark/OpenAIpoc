@@ -69,7 +69,7 @@ layout(location=0) in vec3 position;
 layout(location=1) in vec3 surface;
 layout(location=3) in vec2 spriteUV;
 uniform vec2 floors;
-uniform bool walls, classic, decal, landing;
+uniform bool walls, classic, decal;
 uniform int metal;
 uniform float spin;
 out vec2 uv;
@@ -79,13 +79,13 @@ flat out vec3 normal;
 flat out int cutout;
 flat out int finish;
 void main() {
-    int kind = landing ? 0 : int(cell.w) & 3;
+    int kind = int(cell.w) & 3;
     bool curtain=glazing && spriteUV.x==-251.;
     if (cell.z<floors.x || cell.z>floors.y || (!walls && (kind==1 || kind==2 || curtain))) {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
     }
-    cutout = landing ? 0 : int(cell.w) & 4;
+    cutout = int(cell.w) & 4;
     float id = floor(cell.w/8.);
     vec2 base = vec2(mod(id,32.)*64.,floor(id/32.)*80.)+vec2(8.,16.);
     vec3 origin = cell.xyz*vec3(24.,24.,20.);
@@ -122,7 +122,8 @@ void main() {
         point.xy=24.+turn*(point.xy-24.);
         normal.xy=turn*normal.xy;
     }
-    if (glazing && !curtain && dot(normal,vec3(angle.xy*angle.w,angle.z))<0.) normal=-normal;
+    // Panes show both sides. A solid membrane shows only its near side.
+    if (glazing && !curtain && metal!=3 && dot(normal,vec3(angle.xy*angle.w,angle.z))<0.) normal=-normal;
     if (!overhead && dot(normal,casting ? sun*vec3(1.,1.,1.633) : vec3(angle.xy*angle.w,angle.z))<=0.) {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
@@ -309,6 +310,7 @@ in vec2 uv;
 in vec2 fieldUV;
 in vec2 padXY;
 in vec2 spindle;
+uniform highp int metal;
 in vec3 world;
 flat in vec3 normal;
 flat in int cutout;
@@ -569,14 +571,20 @@ void shade() {
         float facing=clamp(dot(normal,vec3(angle.xy*angle.w,angle.z)),0.,1.);
         float rim=pow(1.-facing,3.);
         vec3 sky=vec3(.62,.83,1.);
-        color.rgb=mix(color.rgb,sky,.14+.54*rim+.09*abs(normal.z));
-        color.a=.39+.34*rim;
+        vec4 frame=color;
+        // Alien tissue lets light through but doesn't reflect the sky.
+        if (metal!=3) color.rgb=mix(color.rgb,sky,.14+.54*rim+.09*abs(normal.z));
+        color.a=metal==3 ? .55 : .39+.34*rim;
         // The checkerboard leaves the lift dots exposed. Keep it near 1:1,
         // then return to smooth glazing on close-ups and oblique views.
         if (size.x==2048.) {
             float skew=max(length(dx-vec2(1.,0.)),length(dy+vec2(0.,1.)));
             color=mix(textureLod(atlas,coord/size,0.),color,smoothstep(0.,.45,skew));
         }
+        // Half the texels are clear in a pane, and none in its frame. The
+        // reduced atlas can't hold a checkerboard, so it clears the frame.
+        float filled=textureLod(atlas,coord/size,max(size.x==2048. ? 1. : 0.,log2(max(.001,footprint)))).a;
+        if (metal!=3) color=mix(color,frame,size.x==2048. ? smoothstep(.55,.85,filled) : 1.-filled);
     }
 }
 void main(){
@@ -1006,7 +1014,6 @@ export function renderer(canvas) {
         ['source','skyDepth','relit','profile','passView','skyLight','roomLight','keyLight','night','wet','glow']);
     for (const pass of [caster, uniforms]) {
         pass.spin = gl.getUniformLocation(pass.program,'spin');
-        pass.landing = gl.getUniformLocation(pass.program,'landing');
     }
     const fx = effects(gl);
     const flux = link(fluxFragment,fluxVertex,['beam']);
@@ -1222,12 +1229,6 @@ export function renderer(canvas) {
         solid = scene.batches.filter(b=>!b.glass);
         glass = scene.batches.filter(b=>b.glass && b.effect!=='joined');
         orderCanopies = apartments ? canopyOrder(scene,glass) : null;
-        // The shaft mesh has open ends. Rotate the fan's opaque quarter
-        // around its centre four times, using the shaft's own instance slot.
-        const pad = solid.find(b=>b.effect==='lift');
-        for (const b of glass) if (b.effect==='shaft') {
-            solid.push({...b, effect:'landing', start:pad.start, count:pad.count});
-        }
         parts = solid.concat(glass);
         storm.next = 0;
         storm.hullNext = 0;
@@ -1272,17 +1273,9 @@ export function renderer(canvas) {
             if (z >= level || (solo && z !== level-1)) continue;
             gl.uniform1i(pass.decal, !count);
             gl.vertexAttribPointer(2, 4, gl.UNSIGNED_SHORT, false, 0, offset);
-            const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : 0;
+            const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : effect==='membrane' ? 3 : 0;
             if (metal) gl.uniform1i(pass.metal,metal);
-            if (effect==='landing') {
-                gl.uniform1i(pass.landing,true);
-                for (let q=0;q<4;q++) {
-                    gl.uniform1f(pass.spin,q*Math.PI/2);
-                    gl.drawArraysInstanced(gl.TRIANGLES,start,count,copies);
-                }
-                gl.uniform1f(pass.spin,0);
-                gl.uniform1i(pass.landing,false);
-            } else if (count) gl.drawArraysInstanced(gl.TRIANGLES, start, count, copies);
+            if (count) gl.drawArraysInstanced(gl.TRIANGLES, start, count, copies);
             else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, copies);
             if (metal) gl.uniform1i(pass.metal,0);
         }

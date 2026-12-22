@@ -360,23 +360,41 @@ export function liftCollar(out,tag) {
     }
 }
 
+// Wall sprites with a checkerboard of clear pixels. In some only part of the
+// wall is clear: window grids, door lights, torn posters and base grilles.
+// The shader keeps their undithered frames solid.
+const panes=new Set(`01L50 01L71 01L72 01R35 01R55 01R56 02L36 02L37 02R36 02R37 03L1 03L2 03R1 03R2
+    08R9 08R10 08R13 08R14 15L78 15L80 15R61 15R63 20L30 20L31 20R30 20R31 21L4 25L3 26L6 27L3
+    35L4 35L5 35L6 35L8 35L9 35L18 35L21 35R4 35R7 35R8 35R9 35R17 35R21
+    37L82 37L83 37L85 37R84 37R85 37R87`.split(/\s+/));
+
 export function glazing(out,tag) {
     const n=Number(tag.slice(3));
-    if (['18G98','18G121','18G123'].includes(tag)) {
+    if (['18G98','18G121','18G123','03G85','15G6','15G7','15G9','15G10','15G11'].includes(tag)) {
         face(out,[[0,0,0],[24,0,0],[24,24,0],[0,24,0]],[12,12,-1]);
     } else if ((tag.startsWith('15F') && n>=23 && n<=34) ||
                (tag.startsWith('18F') && n>=143 && n<=170 && ![145,146,151,152].includes(n))) {
         curvedPane(out,n);
-    } else if (['03L1','03L2','03R1','03R2','15L78','15L80','15R61','15R63','35L21','35R21'].includes(tag)) {
+    } else if (panes.has(tag)) {
         // One surface keeps the Hospital's alternating clear pixels open.
         const orient=([x,y,z])=>tag[2]==='L'?[x,y,z]:[y,x,z];
-        face(out,[[0,0,0],[0,24,0],[0,24,20],[0,0,20]].map(orient),[12,12,10]);
+        // The Senate's gallery wall stops at its rail.
+        const top=tag==='01L50' || tag==='01R35' ? 13.5 : 20;
+        face(out,[[0,0,0],[0,24,0],[0,24,top],[0,0,top]].map(orient),[12,12,10]);
     } else if (tag.startsWith('35F') && n>=89 && n<=96) {
         const z=5*(n<=92?n-89:97-n), end=z+(n<=92?5:-5);
         face(out,[[0,0,z],[24,0,end],[24,24,end],[0,24,z]],[12,12,-1]);
     } else if (tag.startsWith('35F') && n>=108 && n<=135) atrium(out,n-108,true);
     else return false;
     return true;
+}
+
+// The dithered membranes inside two UFOs, and the slim glass posts at window
+// corners, keep their collision shape.
+export function membrane(tag) {
+    const n=Number(tag.slice(3));
+    return ['02L56','02L57','12L79','12L80','22L41','27L47','37L106'].includes(tag) || (tag.startsWith('53F') && n>=45 && n<=57) ||
+        (tag.startsWith('57F') && n>=21 && n<=27);
 }
 
 // Four orientations of the Astrodome's two-seat tiers, fitted to all 20
@@ -1573,6 +1591,11 @@ export function detail(out, tag) {
         const orient=([x,y,z])=>tag[2]==='L'?[x,y,z]:[y,x,z];
         for (const y of [0,22]) block(out,orient,0,y,0,2,y+2,20);
         for (const y of [1,23]) link(out,orient,235,.38,[1,y,1],[1,24-y,19]);
+    }
+    // Four separate bars stand in each length of the nest's fence.
+    else if (tag==='40L6' || tag==='40R6') {
+        const orient=([x,y,z])=>tag[2]==='L'?[x,y,z]:[y,x,z];
+        for (const y of [3,9,15,21]) block(out,orient,0,y,0,1.5,y+3,20);
     }
     else if (tag[2]!=='F') return;
     else if (tag==='06F31' || tag==='06F32') officeColumn(out,n===31);
