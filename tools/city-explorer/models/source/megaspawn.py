@@ -42,13 +42,13 @@ def cuff(m, at, to, w, h, bone, rings=3):
 
 
 def paints(eyes):
-    pebbled(HIDE, 0xB27C40, 0x6E4230, 0xE2BA70, 0x3E1E3E, 0x71518A, cell=2.0, height=(16, 44), patchy=(0.44, 0.56), sockets=[(eye, 1.25) for eye, _ in eyes])
+    leather(HIDE, 0xA06A46, 0x56283A, 0xD8A468, 0x4E2C5C, grain=2.5, folds=0.35, size=1.9, height=(4, 44), grime=(0x1E0D18, 0.95), rough=0.40, bump=0.6, web=(0x7C6A9C, 0.16, 0.055, (0.40, 0.52)), sockets=[(eye, 1.25) for eye, _ in eyes])
 
     def cord(n, c, r):
         ring = n.math("ADD", n.math("MULTIPLY", n.math("SINE", n.math("MULTIPLY", n.new("SeparateXYZ", {0: n.pos}).outputs[2], 9.0)), 0.5), 0.5)
-        c = n.mix(n.math("MULTIPLY", n.ramp(n.noise(0.9, 4), 0.38, 0.66), 0.7), c, rgb(0x9678AE))
+        c = n.mix(n.math("MULTIPLY", n.ramp(n.noise(0.9, 4), 0.38, 0.66), 0.7), c, rgb(0x8E84AA))
         return n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, ring), 0.35), c, rgb(0x241030)), r, (n.math("ADD", n.math("MULTIPLY", ring, 0.4), n.noise(2.4, 4)), 0.1)
-    material(VEIN, 0x5C3674, 0.34, 0.0, custom=cord, grime=(0x1C0A22, 0.8), bevel=0, grime_size=1.2)
+    material(VEIN, 0x5A4274, 0.34, 0.0, custom=cord, grime=(0x1C0A22, 0.8), bevel=0, grime_size=1.2)
 
     def horn(n, c, r):
         streak = n.noise(1.0, 5, n.scaled((2.6, 0.35, 2.6)), 0.65)
@@ -110,7 +110,7 @@ def build():
     eyes = [(p, (q - p).normalized()) for p, q in spots]
     paints(eyes)
     arm = rig("rig", BONES)
-    trunk = m.loft(TRUNK, HIDE, 32, 2, power=2.5, mask=lambda t: 0.6 * smoothstep(5.0, 1.0, t))
+    trunk = m.loft(TRUNK, HIDE, 32, 2, power=2.5, mask=lambda t: 0.12 + 0.6 * smoothstep(5.0, 1.0, t))
     first = len(m.verts)
     m.loft(SKULL, HIDE, 32, 3)
     for v in m.verts[first:]:
@@ -175,7 +175,7 @@ def build():
         m.vein(trunk, [(5.4, 48), (4.6, 62), (3.9, 50), (3.1, 66), (2.3, 58)], 0.32, VEIN)
         m.vein(leg, [(1.6, 285), (2.6, 268), (3.6, 288), (4.6, 270)], 0.3, VEIN)
         m.vein(leg, [(2.6, 268), (3.2, 240), (3.9, 246)], 0.24, VEIN)
-    bake([m.object(arm)], 1024, occlusion=3.0)
+    bared(bake([m.object(arm)], 2048, occlusion=3.0))
     # The game gives it a launcher on the left and a disruptor on the right.
     for s, x in (("l", 1), ("r", -1)):
         socket(f"muzzle_{s}", (13.05 * x, -15.4, 26.4), arm, aim=(0, -1, 0), bone=f"barrel_{s}")

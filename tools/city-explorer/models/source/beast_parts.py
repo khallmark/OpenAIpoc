@@ -1,37 +1,76 @@
 """Shared body building for the large aliens that walk on two legs: one loft
-for limbs and trunks, open tubes, mirrored bones and a beaded hide."""
+for limbs and trunks, open tubes, mirrored bones and a creased hide."""
 
 from kit import *
+import numpy as np
 
 
-def pebbled(name, base, blot, crown, flush, net, rough=0.42, cell=1.6, height=(20, 40), mesh=0.16, thin=0.05, patchy=(0.46, 0.60), grime=(0x1E0D18, 0.8), bump=0.5, sockets=()):
-    """Beaded hide with a net of raised cords. The colours are sRGB: the hide,
-    its blotches, its lit upper side, where mask is 1, and the cords. sockets
-    lists [(centre, radius), ...] of dark hollows with a raised rim."""
+def creases(n, stretch, size=1.0):
+    """Lines where skin folds: (deep folds, fine lines). stretch scales them
+    along each axis."""
+    def ridge(scale, detail):
+        wave = n.noise(scale / size, detail, n.scaled(stretch), 0.6, 0.5)
+        return n.math("SUBTRACT", 1.0, n.math("ABSOLUTE", n.math("SUBTRACT", n.math("MULTIPLY", wave, 2.0), 1.0)))
+    return n.ramp(ridge(0.7, 3), 0.88, 1.0), n.ramp(ridge(2.6, 4), 0.78, 1.0)
+
+
+def leather(name, base, shade, light, flush, grain=5.5, folds=1.0, stretch=(0.55, 0.55, 2.6), size=1.0, rough=0.46, bump=0.34, grime=(0x120C08, 0.8), height=None, web=None, sockets=()):
+    """Creased hide as the UFOpaedia paints it: fine grain, folds that run
+    across the body, stained hollows and a paler upper side. flush colours the
+    skin where mask is 1, and size is the body's scale beside a human's.
+    height is the (low, high) range over which the body turns lighter, and
+    web a net of raised cords: (colour, scale, width, (from, to)), the last
+    being the noise range in which they fade in. sockets lists
+    [(centre, radius), ...] of dark hollows."""
 
     def paint(n, c, r):
-        z = n.new("SeparateXYZ", {0: n.pos}).outputs[2]
-        bead, fine = n.cells(cell), n.cells(cell * 2.3)
-        c = n.mix(n.math("MULTIPLY", n.ramp(z, *height), 0.55), c, rgb(crown))
-        c = n.mix(n.math("MULTIPLY", n.ramp(n.noise(0.24, 6, rough=0.62, distort=0.5), 0.40, 0.66), 0.75), c, rgb(blot))
-        c = n.mix(n.math("MULTIPLY", n.ramp(n.noise(1.3, 5, rough=0.7), 0.46, 0.68), 0.4), c, rgb(crown))
-        # Thin the cords out, so they branch and stop instead of tiling.
-        warp = n.new("TexNoise", {"Vector": n.pos, "Scale": 0.33, "Detail": 3}).outputs[1]
-        bent = n.new("VectorMath", {0: warp, 1: (4.2, 4.2, 4.2), 2: n.pos}, operation="MULTIPLY_ADD").outputs[0]
-        cord = n.math("SUBTRACT", 1.0, n.ramp(n.cells(mesh, "DISTANCE_TO_EDGE", bent), thin * 0.25, thin))
-        cord = n.math("MULTIPLY", cord, n.ramp(n.noise(0.19, 3), *patchy))
-        c = n.mix(n.math("MULTIPLY", n.ramp(bead, 0.36, 0.78), 0.8), c, n.mix(1.0, c, (0.24, 0.15, 0.19), "MULTIPLY"))
-        c = n.mix(n.math("MULTIPLY", n.ramp(bead, 0.3, 0.05), 0.35), c, rgb(crown))
-        c = n.mix(n.math("MULTIPLY", n.ramp(n.math("ADD", n.attr(), n.math("MULTIPLY", n.math("SUBTRACT", n.noise(0.8, 4), 0.5), 0.5)), 0.15, 0.85), 0.9), c, rgb(flush))
-        c = n.mix(n.math("MULTIPLY", cord, 0.85), c, rgb(net))
-        for at, size in sockets:
-            far = n.math("DIVIDE", n.new("VectorMath", {0: n.pos, 1: tuple(at)}, operation="DISTANCE").outputs[1], size)
+        up = n.new("SeparateXYZ", {0: n.new("NewGeometry").outputs["Normal"]}).outputs[2]
+        blot = lambda scale, detail, **more: n.noise(scale / size, detail, **more)
+        fold, line = (n.math("MULTIPLY", x, folds) for x in creases(n, stretch, size))
+        bead, pore = n.cells(grain), n.cells(grain * 2.2)
+        c = n.mix(n.math("MULTIPLY", n.ramp(blot(0.22, 4, rough=0.5, distort=0.4), 0.34, 0.74), 0.70), c, rgb(shade))
+        c = n.mix(n.math("MULTIPLY", n.ramp(blot(0.45, 4, rough=0.5), 0.42, 0.78), 0.40), c, rgb(light))
+        if height:
+            z = n.new("SeparateXYZ", {0: n.pos}).outputs[2]
+            c = n.mix(n.math("MULTIPLY", n.ramp(z, *height), 0.55), c, rgb(light))
+            c = n.mix(n.math("MULTIPLY", n.ramp(z, height[1], height[0]), 0.45), c, rgb(shade))
+        c = n.mix(n.math("MULTIPLY", n.ramp(up, 0.1, 0.95), 0.40), c, rgb(light))
+        c = n.mix(n.math("MULTIPLY", n.ramp(up, -0.1, -0.9), 0.60), c, rgb(shade))
+        c = n.mix(n.math("MULTIPLY", n.ramp(n.math("ADD", n.attr(), n.math("MULTIPLY", n.math("SUBTRACT", blot(0.9, 5), 0.5), 0.6)), 0.15, 0.9), 0.85), c, rgb(flush))
+        c = n.mix(n.math("MULTIPLY", n.ramp(bead, 0.40, 0.80), 0.50), c, n.mix(1.0, c, (0.30, 0.24, 0.22), "MULTIPLY"))
+        c = n.mix(n.math("MULTIPLY", n.math("MAXIMUM", fold, n.math("MULTIPLY", line, 0.6)), 0.62), c, n.mix(1.0, c, (0.22, 0.17, 0.16), "MULTIPLY"))
+        # Hollows are dark. Skin buried in another part is not: a pose may bare it.
+        deep = n.cavity(3.0 * size)
+        deep = n.math("MULTIPLY", n.ramp(deep, 0.30, 0.85), n.ramp(deep, 0.97, 0.88))
+        c = n.mix(n.math("MULTIPLY", deep, grime[1]), c, rgb(grime[0]))
+        cord = 0.0
+        if web:
+            # Bend the cords and thin them out, so they branch and stop instead of tiling.
+            warp = n.new("TexNoise", {"Vector": n.pos, "Scale": 0.33, "Detail": 3}).outputs[1]
+            bent = n.new("VectorMath", {0: warp, 1: (4.2, 4.2, 4.2), 2: n.pos}, operation="MULTIPLY_ADD").outputs[0]
+            cord = n.math("SUBTRACT", 1.0, n.ramp(n.cells(web[1], "DISTANCE_TO_EDGE", bent), web[2] * 0.25, web[2]))
+            cord = n.math("MULTIPLY", cord, n.ramp(n.noise(0.19, 3), *web[3]))
+            c = n.mix(n.math("MULTIPLY", cord, 0.85), c, rgb(web[0]))
+        for at, wide in sockets:
+            far = n.math("DIVIDE", n.new("VectorMath", {0: n.pos, 1: tuple(at)}, operation="DISTANCE").outputs[1], wide)
             far = n.math("ADD", far, n.math("MULTIPLY", n.math("SUBTRACT", n.noise(0.9, 3), 0.5), 0.35))
-            c = n.mix(n.math("MULTIPLY", n.ramp(far, 1.5, 1.0), 0.75), c, rgb(net))
+            c = n.mix(n.math("MULTIPLY", n.ramp(far, 1.6, 1.0), 0.75), c, rgb(shade))
             c = n.mix(n.ramp(far, 0.95, 0.6), c, rgb(0x12060F))
-        up = n.math("ADD", n.math("MULTIPLY", n.math("SUBTRACT", 1.0, bead), 0.55), n.math("MULTIPLY", n.math("SUBTRACT", 1.0, fine), 0.2))
-        return c, n.math("ADD", r, n.math("MULTIPLY", bead, 0.18)), (n.math("ADD", up, n.math("MULTIPLY", cord, 0.9)), bump)
-    material(name, base, rough, 0.0, custom=paint, grime=grime, bevel=0, grime_size=2.4)
+        high = n.math("ADD", n.math("MULTIPLY", n.math("SUBTRACT", 1.0, bead), 0.40), n.math("MULTIPLY", n.math("SUBTRACT", 1.0, pore), 0.16))
+        high = n.math("SUBTRACT", high, n.math("ADD", n.math("MULTIPLY", fold, 0.60), n.math("MULTIPLY", line, 0.30)))
+        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("ADD", fold, bead), 0.12)), (n.math("ADD", high, n.math("MULTIPLY", cord, 0.9)), bump)
+    material(name, base, rough, 0.0, custom=paint, bevel=0)
+
+
+def bared(images, least=0.55):
+    """Lighten the baked occlusion. Parts sit inside each other at rest, where
+    it bakes black, and a pose then bares that skin."""
+    img = images["orm"]
+    px = np.empty(len(img.pixels), np.float32)
+    img.pixels.foreach_get(px)
+    px[0::4] = least + (1 - least) * px[0::4]
+    img.pixels.foreach_set(px)
+    img.update()
 
 
 def both(bones):
@@ -95,11 +134,13 @@ class Beast(Mesh):
         return fn
 
     def vein(self, fn, path, r, mat, sides=5):
-        """Raised cord on a skin, through [(t, degrees), ...], thinning out."""
+        """Raised cord on a skin, through [(t, degrees), ...]. It lies half sunk
+        and dives under at both ends."""
         keyed = [(k, *p) for k, p in enumerate(path)]
         n = 4 * (len(path) - 1)
-        spots = [fn(t, math.radians(a), lift=0.25 * r) for t, a in (curve(keyed, k / 4) for k in range(n + 1))]
-        self.tube([p for p, _ in spots], lambda t: r * (1 - 0.7 * t), mat, sides, weight=lambda t: spots[round(t * n)][1])
+        sink = lambda k: 0.05 * r - 0.95 * r * max(smoothstep(1.5, 0, k), smoothstep(n - 2, n, k))
+        spots = [fn(*(lambda t, a: (t, math.radians(a)))(*curve(keyed, k / 4)), lift=sink(k)) for k in range(n + 1)]
+        self.tube([p for p, _ in spots], lambda t: r * (1 - 0.65 * t) * (0.55 + 0.45 * smoothstep(0, 0.12, t)), mat, sides, weight=lambda t: spots[round(t * n)][1])
 
     def pipe(self, a, b, r, mat, bone, sides=10, inner=None):
         """Short open tube with a rounded lip, such as a toe or a barrel."""
