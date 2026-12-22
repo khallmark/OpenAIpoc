@@ -83,7 +83,7 @@ def coupling(m, M, a, b):
 def control(p, count):
     def make():
         M = coat(p, "steel", "graphite", "black", "chrome", "white", "label")
-        # Fine cast grain, and the joint between the shell's front and top.
+        # Plain metal, with the joint between the shell's front and top and a hatch on each cheek.
         M.steel = worked(p, "shell", "steel", seam(-0.36, 0.010), custom=None, grime=(0x3A3B40, 0.45))
         M.graphite = worked(p, "cheek", "graphite", hatch((-0.34, 0.42), (0.42, 1.28), (1, 2)), custom=None)
         module, parts, homes = box(M, count == 3), [], [Matrix()]
