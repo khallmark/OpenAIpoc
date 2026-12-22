@@ -13,14 +13,15 @@ def balloon_dress(name):
 
     def build():
         def sun(n, c):
-            # The brim tilts back, so its far half shows most: orange seen from
-            # the front, gold from behind. Yellow patches, rows of stitches.
+            # Inside of the turned-up brim: gold with yellow patches, a dark red
+            # one and rows of stitches. The wall at the back is orange like the
+            # outside, so the hat is orange from the front and gold from behind.
             d = Draw(n, c)
-            d.fill(n.ramp(n.math("ADD", d.y, n.math("MULTIPLY", n.noise(0.7, 3), 1.6)), 2.0, -0.6), 0xDC9E1C)
-            for a, b, r in ((-2.9, -1.7, 0.95), (3.1, 0.6, 1.0), (-1.7, 3.0, 1.15), (1.5, -3.2, 0.8)):
+            d.fill(n.ramp(n.math("ADD", d.y, n.math("MULTIPLY", n.noise(0.7, 3), 1.6)), 3.1, 2.1), 0xDC9E1C)
+            for a, b, r, ink in ((3.0, 0.2, 1.4, 0xEBD718), (1.2, -3.0, 1.1, 0xEBD718), (-1.9, -2.5, 0.75, 0x7E1C14)):
                 u, v = n.math("DIVIDE", n.math("SUBTRACT", d.x, a), r), n.math("DIVIDE", n.math("SUBTRACT", d.y, b), r * 0.8)
                 q = n.math("ADD", n.math("SQRT", n.math("ADD", n.math("MULTIPLY", u, u), n.math("MULTIPLY", v, v))), n.math("MULTIPLY", n.math("SUBTRACT", n.noise(1.2, 2), 0.5), 0.5))
-                d.fill(n.ramp(q, 1.04, 0.96), 0xEBD718, 0.4)
+                d.fill(n.ramp(q, 1.04, 0.96), ink, 0.4)
                 d.seam_at(n.math("ABSOLUTE", n.math("SUBTRACT", q, 1.0)), wide=0.05, k=0.5)
             y = n.math("SUBTRACT", d.y, 0.05)
             far = n.math("SQRT", n.math("ADD", n.math("MULTIPLY", d.x, d.x), n.math("MULTIPLY", y, y)))
@@ -42,6 +43,7 @@ def balloon_dress(name):
             "dress": ("suit", fabric, 0xEBD718, 0xA8520A, {"fold": 0.05, "sheen": 0.7, "pattern": drawn}),
             "lining": ("suit", fabric, 0xE2561A, 0x5A140A, {"fold": 0.05, "sheen": 0.5}),
             "brim": ("suit", fabric, 0xEB4D18, 0x8E2410, {"pattern": sun, "sheen": 0.4, "fold": 0.03}),
+            "under": ("suit", fabric, 0xEB4D18, 0x8E2410, {"sheen": 0.4, "fold": 0.03}),
             "crown": ("suit", fabric, 0xEBD718, 0xB06A10, {"sheen": 0.5, "fold": 0.03}),
             "shoes": ("paint", leather, 0xE8CE18, 0xFFF39A, {"rough": 0.25}),
             "shaft": ("paint", leather, 0xE2461A, 0xF28A2A, {"rough": 0.32}),
@@ -88,7 +90,7 @@ def balloon_dress(name):
             h = Head(m, c, WOMAN, 3.3, 0.96, 1.0, 22.0, bare=True)
             h.hair(m, c["hair"], lambda u, t: lerp(-0.12, 0.09 + 0.03 * strands(u, t, 7), hairline(u, t, 0.80, 0.46, 0.30)), 12, 24)
             earrings(m, h, c["pearl"], 0.34)
-            hat(m, (0, 0.05, 24.60), [(0.02, 0), (-0.04, 1.5), (-0.06, 2.6), (0.10, 3.5), (0.34, 3.98), (0.44, 4.08), (0.52, 4.04), (0.50, 3.90), (0.27, 3.42), (0.14, 2.6), (0.28, 1.66, c["crown"]), (0.95, 1.52, c["crown"]), (1.22, 1.10, c["crown"]), (1.28, 0, c["crown"])], c["brim"], tilt=11, sides=44)
+            hat(m, (0, 0.05, 24.60), [(0.02, 0), (-0.04, 1.5), (0.0, 2.5), (0.22, 3.1), (0.72, 3.66), (1.32, 4.02), (1.40, 4.08), (1.45, 4.02), (1.36, 3.92, c["brim"]), (0.80, 3.54, c["brim"]), (0.32, 3.0, c["brim"]), (0.12, 2.4, c["brim"]), (0.26, 1.66, c["crown"]), (0.95, 1.52, c["crown"]), (1.22, 1.10, c["crown"]), (1.28, 0, c["crown"])], c["under"], tilt=14, sides=40)
 
         def sleeve(s):
             def make(m):
