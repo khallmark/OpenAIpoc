@@ -138,6 +138,12 @@ def cult_arm(side):
 # ------------------------------------------------------------------- leader
 
 
+def shallow(m, y=-2.2, k=0.62):
+    """Press in what bulges in front of y above the thighs. Thick armour would
+    otherwise go deep into the floor when its wearer lies on it."""
+    m.verts = [Vector((p.x, y + (p.y - y) * k, p.z)) if p.y < y and p.z > 10 else p for p in m.verts]
+
+
 def leader_body(arm, M):
     m = Suit("body").on("l")
     skin = trunk(m, CUIRASS, M.shirt, 12.8, 21.1, 30)
@@ -178,6 +184,7 @@ def leader_body(arm, M):
             m.lathe([(z0, r0 - 0.16), (z0, r0), (z0 + 0.18, r0 + 0.03), (z0 + 0.95, r0 - 0.20 - 0.10 * z0)], M.plate, axis="z", sides=22, caps=False, squash=(1, 1.10), flow=1)
         m.xf = keep
         bend_with(m, first, lambda z: mix(f"clavicle_{s}", f"upperarm_{s}", smoothstep(20.9, 18.4, z)))
+    shallow(m)
     return m.object(arm)
 
 
@@ -208,6 +215,7 @@ def leader_legs(arm, M):
         # The plate bends with the leg, or its upper half hangs loose when kneeling.
         bend_with(m, first, lambda z, s=s: mix(f"thigh_{s}", f"shin_{s}", (8.24 - z) / 1.48))
         boot(m, shoe, M.sole, 1.05, -2.8, M.dark if s == "l" else M.plate, 1.0, heel=1.45)
+    shallow(m)
     return m.object(arm)
 
 
