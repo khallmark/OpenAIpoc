@@ -136,8 +136,9 @@ pull requests and Pages.
   motion is worked out by `source/skirt_parts.py` and stored in the model's own
   file, as clips named like the shared ones that turn only those bones; a
   loader must play both together. A body built unlike a human's, such as the
-  Skeletoid with its snout, may replace the turns of the shared bones that its
-  `turns` lists, so that it does not lie in the floor (`source/floor_parts.py`).
+  Skeletoid with its snout or Police with their knee pads, may replace the turns
+  of the shared bones that its `turns` lists, so that it does not lie in the
+  floor (`source/floor_parts.py`).
   Those tracks play instead of the shared ones. Creatures have their own rig and clips in their own file, whose
   clips may also move and scale bones; a loader must apply all three.
 - **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and

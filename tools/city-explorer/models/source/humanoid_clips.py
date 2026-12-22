@@ -16,6 +16,8 @@ A pose is a dictionary, and poses blend by blending their numbers:
                 the way the fingers point; press_l, 0 to 1, is how far it is there
   elbow_l       direction the elbow points while a hand is placed
   prop_l        how far that elbow rests on the ground instead, 0 to 1
+  pad           extra height of knees and elbows on the ground, for a body that
+                is thicker there than most (floor_parts.py)
 Forward is -Y and left is +X. The legs are solved from the feet, so a planted
 foot stays where it is while the body moves over it.
 """
@@ -25,7 +27,7 @@ from humanoid_parts import *
 SUPPORT = Vector((0, -7.3, -0.67))  # Of the M4000. Other weapons need the left arm to reach again.
 PALM = Vector((0.07, -0.13, -1.4))  # From the wrist to the grip socket of the right hand; mirrored on the left.
 TOE, HEEL, SOLE = 2.95, 0.8, 1.75  # Toe and heel from the ankle, and the ankle's height. The boots do not bend.
-KNEE, ELBOW = 1.25, 1.0  # Joints on the ground, with the skin and plates below them.
+KNEE, ELBOW = 1.28, 0.9  # Joints on the ground, with the skin and plates below them.
 STEP = 1 / 24
 WALK, RUN, SIDE, CRAWL = 24, 48, 6, 9  # Ground covered by one cycle, as in the original; its crawl covers 18.
 
@@ -52,35 +54,37 @@ def plant(foot, side):
     return Vector((x, y, SOLE + lift)) + yaw @ (pivot - turn(x=up) @ pivot), yaw @ turn(x=up)
 
 
-def grounded(hip, ankle, sole, l1, l2, point):
+def grounded(hip, ankle, sole, l1, l2, point, pad):
     """A raised foot and its knee kept out of the floor. A knee that would sink
-    stays on the ground and the foot slides along instead."""
+    stays on the ground and the foot slides along instead. A raised shin stands
+    on the point of the knee, where there is less below the joint."""
     low = min((sole @ Vector((0, y, -SOLE))).z for y in (-TOE, HEEL))
     ankle = Vector((ankle.x, ankle.y, max(ankle.z, -low)))
+    floor = KNEE + pad - 0.59 * smoothstep(1.2, 2.0, ankle.z - KNEE)
     far = ankle - hip
     d = min(far.length, (l1 + l2) * 0.9995)
     u = far.normalized()
     k = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
     knee = hip + u * k + (point - u * point.dot(u)).normalized() * math.sqrt(max(0, l1 * l1 - k * k))
-    if knee.z >= KNEE:
+    if knee.z >= floor:
         return ankle, point
     side = (point - u * point.dot(u)).normalized()
     out = Vector((knee.x - hip.x, knee.y - hip.y, 0)).normalized()
-    knee = Vector((hip.x, hip.y, KNEE)) + out * math.sqrt(max(0, l1 * l1 - (hip.z - KNEE) ** 2))
+    knee = Vector((hip.x, hip.y, floor)) + out * math.sqrt(max(0, l1 * l1 - (hip.z - floor) ** 2))
     along = Vector((ankle.x - knee.x, ankle.y - knee.y, 0)).normalized()
-    rise = ankle.z - KNEE
+    rise = ankle.z - floor
     moved = knee + along * math.sqrt(l2 * l2 - rise * rise) + Vector((0, 0, rise))
     u = (moved - hip).normalized()
     bent = (knee - hip) - u * (knee - hip).dot(u)
     if bent.dot(side) <= 0:
         # The leg is straight before the knee is up, so the foot comes up too.
-        ankle.z = max(ankle.z, hip.z + (KNEE - hip.z) * (l1 + l2) / l1)
+        ankle.z = max(ankle.z, hip.z + (floor - hip.z) * (l1 + l2) / l1)
         return hip + (ankle - hip).normalized() * (l1 + l2), point
     # A nearly straight leg keeps facing where it did.
     return moved, side.lerp(bent.normalized(), min(1, bent.length / 0.8))
 
 
-def propped(shoulder, wrist, l1, l2, point):
+def propped(shoulder, wrist, l1, l2, point, pad):
     """The direction in which an elbow meets the ground, on the side it already
     points to. An arm that is too far up or out gets about as low as it can, but
     always bends to its side, so it cannot swing across under the shoulder. A raised
@@ -91,7 +95,7 @@ def propped(shoulder, wrist, l1, l2, point):
     k = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
     down = u * u.z - Vector((0, 0, 1))
     fall = down.length * math.sqrt(max(0, l1 * l1 - k * k))
-    low = ELBOW - 0.8 * min(1, max(0, (wrist.z - ELBOW) / l2))
+    low = ELBOW + pad - 0.8 * min(1, max(0, (wrist.z - ELBOW) / l2))
     c = min(0.95, max(-1, (shoulder.z + u.z * k - low) / max(fall, 1e-6)))
     side = u.cross(down).normalized()
     return down.normalized() * c + side * math.copysign(math.sqrt(1 - c * c), side.dot(point))
@@ -160,7 +164,7 @@ class Body:
             toe = sole @ Vector((0, -1, 0))
             knee = Vector(pose[f"knee_{s}"]) if f"knee_{s}" in pose else Vector((toe.x, min(toe.y, -0.5), 0))
             hip = head["hips"] + world["hips"] @ (at[leg[0]] - at["hips"])
-            target, knee = grounded(hip, target, sole, (at[leg[1]] - at[leg[0]]).length, (at[leg[2]] - at[leg[1]]).length, knee)
+            target, knee = grounded(hip, target, sole, (at[leg[1]] - at[leg[0]]).length, (at[leg[2]] - at[leg[1]]).length, knee, pose.get("pad", 0))
             reach(leg, target, knee, Vector((0, -1, 0)), sole)
             put(f"clavicle_{s}")
             arm = [f"{n}_{s}" for n in ("upperarm", "forearm", "hand")]
@@ -189,7 +193,7 @@ class Body:
                 free = head[arm[1]] - (head[arm[0]] + head[arm[2]]) / 2
                 pole = free.normalized().lerp(Vector(pose[f"elbow_{s}"]).normalized(), placed)
                 if pose.get(f"prop_{s}"):
-                    low = propped(head[arm[0]], wrist, (at[arm[1]] - at[arm[0]]).length, (at[arm[2]] - at[arm[1]]).length, pole)
+                    low = propped(head[arm[0]], wrist, (at[arm[1]] - at[arm[0]]).length, (at[arm[2]] - at[arm[1]]).length, pole, pose.get("pad", 0))
                     pole = pole.lerp(low, pose[f"prop_{s}"])
                 reach(arm, wrist, pole, Vector((0, 1, 0)), palm, 0.45 * placed)
         return out
@@ -222,7 +226,7 @@ FORWARD = {"move": (0, 0, -0.55), "hips": (3, 0, 0), "foot_l": (1.6, -1.2, 5, 0,
 AIM_MOVING = {**AIM, **FORWARD, "spine": (3, 0, -26), "chest": (2, 0, -30)}
 AIM_MOVING_ONE = {**AIM_ONE, **FORWARD, "spine": (2, 0, 4), "chest": (2, 0, 14)}
 
-KNEES = {"move": (0, 1.2, -7.2), "hips": (6, 0, 2), "spine": (12, 0, 0), "chest": (10, 0, -3), "foot_r": (-1.75, -4.8, 6, 0, 0), "foot_l": (1.65, 8.2, 0, 80, 0.12),
+KNEES = {"move": (0, 1.2, -7.5), "hips": (6, 0, 2), "spine": (12, 0, 0), "chest": (10, 0, -3), "foot_r": (-1.75, -4.8, 6, 0, 0), "foot_l": (1.65, 8.2, 0, 80, 0.12),
          "knee_r": (-0.15, -1, 0.2), "knee_l": (0.12, -0.9, -0.5), "gaze": (2, 0, 0)}
 KNEEL = {**KNEES, "clavicle_l": (0, 4, 0), "clavicle_r": (0, -3, 0), "upperarm_l": (-12, -3, -10), "forearm_l": (-52, 0, 0), "upperarm_r": (-42, 5, 6), "forearm_r": (-54, 0, 0), "hand_r": (26, 0, 0)}
 KNEEL_LEFT = {k: KNEEL[k] for k in ("clavicle_l", "upperarm_l", "forearm_l")}
@@ -234,13 +238,13 @@ KNEEL_AIM_ONE = {**KNEES, **OUT, **KNEEL_LEFT, "chest": (8, 0, 12), "grip": (-2.
 # Face down with the chest up on the elbows.
 FLAT = {"move": (0, -0.2, -10.7), "hips": (82, 0, 3), "spine": (-13, 0, 0), "chest": (-14, 0, 0), "ankle_l": (2.5, 11.75, 1.6, 24, 130), "ankle_r": (-2.4, 11.8, 1.4, 22, 134),
         "knee_l": (0.35, 0, -1), "knee_r": (-0.35, 0, -1), "gaze": (8, 0, 0)}
-PRONE_LEFT = {"clavicle_l": (0, 0, -14), "upperarm_l": (-56, -6, -14), "forearm_l": (-76, 0, 0), "palm_l": (2.6, -9.9, 0.85, 0, -14), "press_l": 1, "elbow_l": (0.6, 0.5, -0.8), "prop_l": 1}
-PRONE = {**FLAT, **PRONE_LEFT, "clavicle_r": (0, 0, 14), "upperarm_r": (-52, 6, 16), "forearm_r": (-84, 0, 0), "palm_r": (-2.4, -9.6, 0.85, 0, -20), "press_r": 1, "elbow_r": (-0.6, 0.5, -0.8), "prop_r": 1}
-PRONE_CARRY = {**FLAT, "spine": (-13, -7, 0), "chest": (-8, -10, 0), "clavicle_l": (-4, 0, -20), "clavicle_r": (0, 0, 14), "grip": (-3.7, -7.9, 2.7, 0, 46, 0), "support": 1, "elbow_l": (1, 0, -0.6), "elbow_r": (-1, 0, -0.6), "prop_l": 1, "prop_r": 1}
-PRONE_CARRY_ONE = {**FLAT, **PRONE_LEFT, "clavicle_r": (0, 0, 14), "grip": (-3.3, -10.2, 2.4, 0, 6, 0), "elbow_r": (-0.6, 0.4, -1), "prop_r": 1}
-PRONE_AIM = {**FLAT, "hips": (82, 0, -14), "spine": (-12, -12, 0), "chest": (-5, -18, 0), "gaze": (2, 0, -5), "clavicle_l": (-6, 0, -30), "clavicle_r": (0, 5, 8), "grip": (-4.6, -5.9, 3.0, 0, 0, 0), "support": 1, "prop_l": 1, "prop_r": 1,
+PRONE_LEFT = {"clavicle_l": (0, 0, -18), "upperarm_l": (-56, -6, -14), "forearm_l": (-76, 0, 0), "palm_l": (2.6, -9.9, 0.85, 0, -14), "press_l": 1, "elbow_l": (0.6, 0.5, -0.8), "prop_l": 1}
+PRONE = {**FLAT, **PRONE_LEFT, "clavicle_r": (0, 0, 18), "upperarm_r": (-52, 6, 16), "forearm_r": (-84, 0, 0), "palm_r": (-2.4, -9.6, 0.85, 0, -20), "press_r": 1, "elbow_r": (-0.6, 0.5, -0.8), "prop_r": 1}
+PRONE_CARRY = {**FLAT, "spine": (-13, -7, 0), "chest": (-8, -10, 0), "clavicle_l": (-4, 0, -33), "clavicle_r": (0, 0, 20), "grip": (-3.7, -7.9, 2.7, 0, 46, 0), "support": 1, "elbow_l": (1, 0, -0.6), "elbow_r": (-1, 0, -0.6), "prop_l": 1, "prop_r": 1}
+PRONE_CARRY_ONE = {**FLAT, **PRONE_LEFT, "clavicle_r": (0, 0, 32), "grip": (-3.3, -10.2, 2.4, 0, 6, 0), "elbow_r": (-0.6, 0.4, -1), "prop_r": 1}
+PRONE_AIM = {**FLAT, "hips": (82, 0, -14), "spine": (-12, -12, 0), "chest": (-5, -18, 0), "gaze": (2, 0, -5), "clavicle_l": (-6, 0, -48), "clavicle_r": (0, 5, 11), "grip": (-4.6, -5.9, 3.0, 0, 0, 0), "support": 1, "prop_l": 1, "prop_r": 1,
              "ankle_l": (5.1, 11.0, 1.6, 34, 130), "ankle_r": (0.5, 11.95, 1.4, 12, 134), "elbow_l": (1, 0, -0.6), "elbow_r": (-1, 0, -0.6)}
-PRONE_AIM_ONE = {**FLAT, **PRONE_LEFT, "gaze": (3, 0, 0), "clavicle_r": (0, 4, 16), "grip": (-2.9, -11.1, 3.8, 0, 0, 0), "elbow_r": (-0.6, 0.2, -1), "prop_r": 1}
+PRONE_AIM_ONE = {**FLAT, **PRONE_LEFT, "gaze": (3, 0, 0), "clavicle_r": (0, 4, 38), "grip": (-2.9, -11.1, 3.2, 0, 0, 0), "elbow_r": (-0.6, 0.2, -1), "prop_r": 1}
 
 # In the air the legs trail behind a body that leans into the flight.
 AIR = {"move": (0, -0.6, 0.6), "hips": (30, 0, 0), "spine": (-9, 0, 0), "chest": (-10, 0, 0), "gaze": (3, 0, 0), "ankle_l": (1.75, 5.1, 4.1, 8, 58), "ankle_r": (-1.6, 5.9, 4.5, 6, 64)}
@@ -274,9 +278,10 @@ def sway(pose, breath, shift=0.0):
     return {k: tuple(p + q for p, q in zip(v, add.get(k, (0,) * len(v)))) if isinstance(v, tuple) else v for k, v in {**{k: (0, 0, 0) for k in add if k != "grip"}, **pose}.items()}
 
 
-def rest(seconds, breaths, drift, pose):
-    """A loop of breathing and slow weight shifts."""
-    return seconds, lambda t: sway(pose, 0.5 - 0.5 * cos(TAU * breaths * t), drift * sin(TAU * t) * (1 - 0.25 * cos(TAU * t)))
+def rest(seconds, breaths, drift, pose, depth=1.0):
+    """A loop of breathing and slow weight shifts. A body that rests on its elbows
+    breathes less deep, or they would leave the ground."""
+    return seconds, lambda t: sway(pose, depth * (0.5 - 0.5 * cos(TAU * breaths * t)), drift * sin(TAU * t) * (1 - 0.25 * cos(TAU * t)))
 
 
 def loose(pose):
@@ -349,13 +354,14 @@ def tilted(pose, up):
     return {**pose, "grip": (*at, down - up, left, tilt), "chest": lean("chest", 0.2), "spine": lean("spine", 0.15), "gaze": lean("gaze", 0.85)}
 
 
-def kick(pose, rise=7.0, back=0.7):
-    """One shot: the weapon jumps back and up, the shoulder gives, then settles."""
+def kick(pose, rise=7.0, back=0.7, give=1.0):
+    """One shot: the weapon jumps back and up, the shoulder gives, then settles.
+    A body that rests on its elbows gives less, or they would leave the ground."""
     def at(t):
         k = curve([(0, 0.0), (0.1, 1.0), (0.24, 0.62), (0.5, 0.1), (0.68, -0.05), (0.85, 0.0), (1, 0.0)], t)[0]
         x, y, z, down, left, tilt = pose["grip"]
         hit = {"grip": (x, y + back * k, z + 0.18 * k, down - rise * k, left, tilt - 1.5 * k)}
-        for bone, by in (("chest", (-3.2, 0, -2.5)), ("spine", (-1.2, 0, 0)), ("gaze", (-1.5, 0, 0)), ("move", (0, 0.12, 0))):
+        for bone, by in (("chest", (-3.2 * give, 0, -2.5 * give)), ("spine", (-1.2 * give, 0, 0)), ("gaze", (-1.5, 0, 0)), ("move", (0, 0.12, 0))):
             hit[bone] = tuple(p + q * k for p, q in zip(pose.get(bone, (0, 0, 0)), by))
         return {**pose, **hit}
     return 0.375, at
@@ -532,7 +538,7 @@ WALK_GRIP = {"_one_handed": (-3.5, -4.0, 14.9, 10, 8, 0), "_two_handed": (-3.5, 
 # fire are two-handed unless they say otherwise.
 CLIPS = {}
 for hands, (stand, kneel, prone, fly) in HANDS.items():
-    CLIPS |= {f"idle{hands}": rest(6, 2, 0.28 if hands == "_two_handed" else 0.34, stand), f"kneel{hands}": rest(4, 1, 0.06, kneel), f"prone{hands}": rest(4, 1, 0.0, prone),
+    CLIPS |= {f"idle{hands}": rest(6, 2, 0.28 if hands == "_two_handed" else 0.34, stand), f"kneel{hands}": rest(4, 1, 0.06, kneel), f"prone{hands}": rest(4, 1, 0.0, prone, 0.4),
               f"crawl{hands}": crawling(prone), f"fly{hands}": hovering(fly)}
     for name, (seconds, move) in MOVES.items():
         grip = (RUN_GRIP if name == "run" else WALK_GRIP).get(hands)
@@ -543,8 +549,8 @@ for hands, (stand, kneel, prone, fly) in HANDS.items():
 for hands, aims in AIMS.items():
     one, eased = bool(hands), HANDS[hands or "_two_handed"]
     for i, stance in enumerate(("", "_kneel", "_prone", "_fly", "_moving")):
-        CLIPS[f"aim{stance}{hands}"] = hovering(aims[i]) if stance == "_fly" else rest(4, 1, 0.03 if i < 2 else 0.0, aims[i])
-        CLIPS[f"fire{stance}{hands}"] = kick(aims[i], *((4.5, 0.6) if stance == "_prone" and not one else (11, 0.45) if one else ()))
+        CLIPS[f"aim{stance}{hands}"] = hovering(aims[i]) if stance == "_fly" else rest(4, 1, 0.03 if i < 2 else 0.0, aims[i], 0.4 if stance == "_prone" else 1)
+        CLIPS[f"fire{stance}{hands}"] = kick(aims[i], *((11, 0.45) if one else (3, 0.6) if stance == "_prone" else ()), give=0.2 if stance == "_prone" else 1)
         if stance != "_moving":
             CLIPS[f"raise{stance}{hands}"] = stepping(0.375, eased[i], aims[i])
             CLIPS[f"lower{stance}{hands}"] = back(CLIPS[f"raise{stance}{hands}"])
