@@ -75,7 +75,9 @@
   "name": "Alien Detector",
   "group": "weapons and equipment",
   "art": "item39",
-  "state": "missing"
+  "state": "pilot",
+  "model": "alien-detector",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_ALIEN_EGG_S_VOMIT_TUBE",
@@ -98,28 +100,36 @@
   "name": "Auto Cannon AP Clip",
   "group": "weapons and equipment",
   "art": "item12",
-  "state": "missing"
+  "state": "pilot",
+  "model": "auto-cannon-ap-clip",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_AUTO_CANNON_HE_CLIP",
   "name": "Auto Cannon HE Clip",
   "group": "weapons and equipment",
   "art": "item13",
-  "state": "missing"
+  "state": "pilot",
+  "model": "auto-cannon-he-clip",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_AUTO_CANNON_IN_CLIP",
   "name": "Auto Cannon IN Clip",
   "group": "weapons and equipment",
   "art": "item14",
-  "state": "missing"
+  "state": "pilot",
+  "model": "auto-cannon-in-clip",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_BOOMEROID",
   "name": "Boomeroid",
   "group": "weapons and equipment",
   "art": "item42",
-  "state": "missing"
+  "state": "pilot",
+  "model": "boomeroid",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_BRAINSUCKER_WEAPON",
@@ -133,14 +143,18 @@
   "name": "Brainsucker Launcher",
   "group": "weapons and equipment",
   "art": "item44",
-  "state": "missing"
+  "state": "pilot",
+  "model": "brainsucker-launcher",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_BRAINSUCKER_POD",
   "name": "Brainsucker Pod",
   "group": "weapons and equipment",
   "art": "item56",
-  "state": "missing"
+  "state": "pilot",
+  "model": "brainsucker-pod",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_ANTHROPOD_DEAD",
@@ -245,14 +259,16 @@
   "name": "Debugger Cannon",
   "group": "weapons and equipment",
   "art": "item31",
-  "state": "missing"
+  "state": "pilot",
+  "model": "debugger-cannon",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_DEVASTATOR_CANNON",
   "name": "Devastator Cannon",
   "group": "weapons and equipment",
   "art": "item41",
-  "state": "blockout",
+  "state": "pilot",
   "model": "devastator-cannon",
   "kind": "weapon"
  },
@@ -261,90 +277,116 @@
   "name": "Dimension Destabiliser",
   "group": "weapons and equipment",
   "art": "item36",
-  "state": "missing"
+  "state": "pilot",
+  "model": "dimension-destabiliser",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_DIMENSION_FORCE_FIELD",
   "name": "Dimension Force Field",
   "group": "weapons and equipment",
   "art": "item52",
-  "state": "missing"
+  "state": "pilot",
+  "model": "dimension-force-field",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_DIMENSION_MISSILE",
   "name": "Dimension Missile",
   "group": "weapons and equipment",
   "art": "item47",
-  "state": "missing"
+  "state": "pilot",
+  "model": "dimension-missile",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_DIMENSION_MISSILE_LAUNCHER",
   "name": "Dimension Missile Launcher",
   "group": "weapons and equipment",
   "art": "item46",
-  "state": "missing"
+  "state": "pilot",
+  "model": "dimension-missile-launcher",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_DISRUPTOR_GUN",
   "name": "Disruptor Gun",
   "group": "weapons and equipment",
   "art": "item40",
-  "state": "missing"
+  "state": "pilot",
+  "model": "disruptor-gun",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_ELERIUM",
   "name": "Elerium",
   "group": "weapons and equipment",
-  "state": "missing"
+  "state": "pilot",
+  "model": "elerium",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_ENERGY_POD",
   "name": "Energy Pod",
   "group": "weapons and equipment",
   "art": "item53",
-  "state": "missing"
+  "state": "pilot",
+  "model": "energy-pod",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_ENTROPY_LAUNCHER",
   "name": "Entropy Launcher",
   "group": "weapons and equipment",
   "art": "item45",
-  "state": "missing"
+  "state": "pilot",
+  "model": "entropy-launcher",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_ENTROPY_POD",
   "name": "Entropy Pod",
   "group": "weapons and equipment",
   "art": "item57",
-  "state": "missing"
+  "state": "pilot",
+  "model": "entropy-pod",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_FORCEWEB",
   "name": "ForceWeb",
   "group": "weapons and equipment",
   "art": "item31",
-  "state": "missing"
+  "state": "pilot",
+  "model": "forceweb",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_HEAVY_LAUNCHER_AG_MISSILE",
   "name": "Heavy Launcher AG Missile",
   "group": "weapons and equipment",
   "art": "item18",
-  "state": "missing"
+  "state": "pilot",
+  "model": "heavy-launcher-ag-missile",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_HEAVY_LAUNCHER_HE_MISSILE",
   "name": "Heavy Launcher HE Missile",
   "group": "weapons and equipment",
   "art": "item19",
-  "state": "missing"
+  "state": "pilot",
+  "model": "heavy-launcher-he-missile",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_HEAVY_LAUNCHER_IN_MISSILE",
   "name": "Heavy Launcher IN Missile",
   "group": "weapons and equipment",
   "art": "item20",
-  "state": "missing"
+  "state": "pilot",
+  "model": "heavy-launcher-in-missile",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_HYPERWORM_S_BITE",
@@ -485,7 +527,7 @@
   "name": "Marsec Heavy Launcher",
   "group": "weapons and equipment",
   "art": "item17",
-  "state": "blockout",
+  "state": "pilot",
   "model": "marsec-heavy-launcher",
   "kind": "weapon"
  },
@@ -494,7 +536,9 @@
   "name": "Marsec High Explosive",
   "group": "weapons and equipment",
   "art": "item4",
-  "state": "missing"
+  "state": "pilot",
+  "model": "marsec-high-explosive",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_LEFT_ARM_UNIT",
@@ -521,7 +565,9 @@
   "name": "Marsec M4000 Gun Clip",
   "group": "weapons and equipment",
   "art": "item8",
-  "state": "missing"
+  "state": "pilot",
+  "model": "marsec-m4000-gun-clip",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_M4000_MACHINE_GUN",
@@ -537,14 +583,18 @@
   "name": "Marsec MiniLauncher",
   "group": "weapons and equipment",
   "art": "item21",
-  "state": "missing"
+  "state": "pilot",
+  "model": "marsec-minilauncher",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_PROXIMITY_MINE",
   "name": "Marsec Proximity Mine",
   "group": "weapons and equipment",
   "art": "item3",
-  "state": "missing"
+  "state": "pilot",
+  "model": "marsec-proximity-mine",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_RIGHT_ARM_UNIT",
@@ -561,7 +611,9 @@
   "name": "Medi-kit",
   "group": "weapons and equipment",
   "art": "item54",
-  "state": "missing"
+  "state": "pilot",
+  "model": "medi-kit",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_AP_GRENADE",
@@ -577,7 +629,9 @@
   "name": "Megapol Auto Cannon",
   "group": "weapons and equipment",
   "art": "item11",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-auto-cannon",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_BODY_ARMOR",
@@ -604,14 +658,16 @@
   "name": "Megapol Laser Pod",
   "group": "weapons and equipment",
   "art": "item10",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-laser-pod",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LASER_SNIPER_GUN",
   "name": "Megapol Laser Sniper Gun",
   "group": "weapons and equipment",
   "art": "item9",
-  "state": "blockout",
+  "state": "pilot",
   "model": "megapol-laser-sniper",
   "kind": "weapon"
  },
@@ -620,14 +676,18 @@
   "name": "Megapol Lawpistol",
   "group": "weapons and equipment",
   "art": "item5",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-lawpistol",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LAWPISTOL_CLIP",
   "name": "Megapol Lawpistol Clip",
   "group": "weapons and equipment",
   "art": "item6",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-lawpistol-clip",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LEFT_ARM_ARMOR",
@@ -654,14 +714,18 @@
   "name": "Megapol Plasma Gun",
   "group": "weapons and equipment",
   "art": "item15",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-plasma-gun",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_PLASMA_POD",
   "name": "Megapol Plasma Pod",
   "group": "weapons and equipment",
   "art": "item16",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-plasma-pod",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_RIGHT_ARM_ARMOR",
@@ -687,7 +751,9 @@
   "name": "Megapol Stun Grapple",
   "group": "weapons and equipment",
   "art": "item25",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-stun-grapple",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_STUN_GRENADE",
@@ -717,14 +783,18 @@
   "name": "Mind Bender",
   "group": "weapons and equipment",
   "art": "item38",
-  "state": "missing"
+  "state": "pilot",
+  "model": "mind-bender",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_MIND_SHIELD",
   "name": "Mind Shield",
   "group": "weapons and equipment",
   "art": "item37",
-  "state": "missing"
+  "state": "pilot",
+  "model": "mind-shield",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MINILAUNCHER_AG_MISSILE",
@@ -758,7 +828,7 @@
   "name": "Motion Scanner",
   "group": "weapons and equipment",
   "art": "item55",
-  "state": "blockout",
+  "state": "pilot",
   "model": "motion-scanner",
   "kind": "item"
  },
@@ -767,7 +837,9 @@
   "name": "Multi-Tracker",
   "group": "weapons and equipment",
   "art": "item29",
-  "state": "missing"
+  "state": "pilot",
+  "model": "multi-tracker",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MULTIWORM_S_SPIT",
@@ -790,21 +862,27 @@
   "name": "Personal Cloaking Field",
   "group": "weapons and equipment",
   "art": "item51",
-  "state": "missing"
+  "state": "pilot",
+  "model": "personal-cloaking-field",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_PERSONAL_DISRUPTOR_SHIELD",
   "name": "Personal Disruptor Shield",
   "group": "weapons and equipment",
   "art": "item49",
-  "state": "missing"
+  "state": "pilot",
+  "model": "personal-disruptor-shield",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_PERSONAL_TELEPORTER",
   "name": "Personal Teleporter",
   "group": "weapons and equipment",
   "art": "item50",
-  "state": "missing"
+  "state": "pilot",
+  "model": "personal-teleporter",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_POPPER_S_BOMB",
@@ -818,13 +896,17 @@
   "name": "Power Sword",
   "group": "weapons and equipment",
   "art": "item43",
-  "state": "missing"
+  "state": "pilot",
+  "model": "power-sword",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_PSICLONE",
   "name": "Psiclone",
   "group": "weapons and equipment",
-  "state": "missing"
+  "state": "pilot",
+  "model": "psiclone",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_PSIMORPH_S_MINDBENDER",
@@ -859,49 +941,63 @@
   "name": "Toxigun",
   "group": "weapons and equipment",
   "art": "item32",
-  "state": "missing"
+  "state": "pilot",
+  "model": "toxigun",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_TOXIGUN_A-CLIP",
   "name": "Toxigun A-Clip",
   "group": "weapons and equipment",
   "art": "item33",
-  "state": "missing"
+  "state": "pilot",
+  "model": "toxigun-a-clip",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_TOXIGUN_B-CLIP",
   "name": "Toxigun B-Clip",
   "group": "weapons and equipment",
   "art": "item34",
-  "state": "missing"
+  "state": "pilot",
+  "model": "toxigun-b-clip",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_TOXIGUN_C-CLIP",
   "name": "Toxigun C-Clip",
   "group": "weapons and equipment",
   "art": "item35",
-  "state": "missing"
+  "state": "pilot",
+  "model": "toxigun-c-clip",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_TRACKER_GUN",
   "name": "Tracker Gun",
   "group": "weapons and equipment",
   "art": "item28",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-tracker-gun",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_TRACKER_GUN_CLIP",
   "name": "Tracker Gun Clip",
   "group": "weapons and equipment",
   "art": "item27",
-  "state": "missing"
+  "state": "pilot",
+  "model": "tracker-gun-clip",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_VORTEX_MINE",
   "name": "Vortex Mine",
   "group": "weapons and equipment",
   "art": "item48",
-  "state": "missing"
+  "state": "pilot",
+  "model": "vortex-mine",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_BODY_SHIELD",
@@ -1090,7 +1186,7 @@
   "key": "VEHICLETYPE_ANNIHILATOR",
   "name": "Annihilator",
   "group": "X-COM craft",
-  "state": "blockout",
+  "state": "pilot",
   "model": "annihilator",
   "kind": "craft"
  },
@@ -1098,31 +1194,39 @@
   "key": "VEHICLETYPE_BIOTRANS",
   "name": "Biotrans",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "pilot",
+  "model": "biotrans",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_BLAZER_TURBO_BIKE",
   "name": "Blazer Turbo Bike",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "pilot",
+  "model": "blazer-turbo-bike",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_DIMENSION_PROBE",
   "name": "Dimension Probe",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "pilot",
+  "model": "dimension-probe",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_EXPLORER",
   "name": "Explorer",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "pilot",
+  "model": "explorer",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_GRIFFON_AFV",
   "name": "Griffon AFV",
   "group": "X-COM craft",
-  "state": "blockout",
+  "state": "pilot",
   "model": "griffon-afv",
   "kind": "craft"
  },
@@ -1130,19 +1234,23 @@
   "key": "VEHICLETYPE_HAWK_AIR_WARRIOR",
   "name": "Hawk Air Warrior",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "pilot",
+  "model": "hawk-air-warrior",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_HOVERBIKE",
   "name": "Hoverbike",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "pilot",
+  "model": "hoverbike",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_PHOENIX_HOVERCAR",
   "name": "Phoenix Hovercar",
   "group": "X-COM craft",
-  "state": "blockout",
+  "state": "pilot",
   "model": "phoenix-hovercar",
   "kind": "craft"
  },
@@ -1150,13 +1258,17 @@
   "key": "VEHICLETYPE_RETALIATOR",
   "name": "Retaliator",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "pilot",
+  "model": "retaliator",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_STORMDOG",
   "name": "Stormdog",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "pilot",
+  "model": "stormdog",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_VALKYRIE_INTERCEPTOR",
@@ -1171,25 +1283,33 @@
   "key": "VEHICLETYPE_WOLFHOUND_APC",
   "name": "Wolfhound APC",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "pilot",
+  "model": "wolfhound-apc",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_ALIEN_ASSAULT_SHIP",
   "name": "Alien Assault Ship",
   "group": "alien ships",
-  "state": "missing"
+  "state": "pilot",
+  "model": "alien-assault-ship",
+  "kind": "ufo"
  },
  {
   "key": "VEHICLETYPE_ALIEN_BATTLESHIP",
   "name": "Alien Battleship",
   "group": "alien ships",
-  "state": "missing"
+  "state": "pilot",
+  "model": "alien-battleship",
+  "kind": "ufo"
  },
  {
   "key": "VEHICLETYPE_ALIEN_BOMBER",
   "name": "Alien Bomber",
   "group": "alien ships",
-  "state": "missing"
+  "state": "pilot",
+  "model": "alien-bomber",
+  "kind": "ufo"
  },
  {
   "key": "VEHICLETYPE_ALIEN_DESTROYER",
@@ -1203,13 +1323,17 @@
   "key": "VEHICLETYPE_ALIEN_ESCORT",
   "name": "Alien Escort",
   "group": "alien ships",
-  "state": "missing"
+  "state": "pilot",
+  "model": "alien-escort",
+  "kind": "ufo"
  },
  {
   "key": "VEHICLETYPE_ALIEN_FAST_ATTACK_SHIP",
   "name": "Alien Fast Attack Ship",
   "group": "alien ships",
-  "state": "missing"
+  "state": "pilot",
+  "model": "alien-fast-attack-ship",
+  "kind": "ufo"
  },
  {
   "key": "VEHICLETYPE_ALIEN_MOTHERSHIP",
@@ -1239,37 +1363,47 @@
   "key": "VEHICLETYPE_ALIEN_TRANSPORTER",
   "name": "Alien Transporter",
   "group": "alien ships",
-  "state": "missing"
+  "state": "pilot",
+  "model": "alien-transporter",
+  "kind": "ufo"
  },
  {
   "key": "VEHICLETYPE_AIRTAXI",
   "name": "Airtaxi",
   "group": "other vehicles",
-  "state": "missing"
+  "state": "pilot",
+  "model": "airtaxi",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_AIRTRANS",
   "name": "Airtrans",
   "group": "other vehicles",
-  "state": "missing"
+  "state": "pilot",
+  "model": "airtrans",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_AUTOTAXI",
   "name": "Autotaxi",
   "group": "other vehicles",
-  "state": "missing"
+  "state": "pilot",
+  "model": "autotaxi",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_AUTOTRANS",
   "name": "Autotrans",
   "group": "other vehicles",
-  "state": "missing"
+  "state": "pilot",
+  "model": "autotrans",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_CIVILIAN_CAR",
   "name": "Civilian Car",
   "group": "other vehicles",
-  "state": "blockout",
+  "state": "pilot",
   "model": "civilian-car",
   "kind": "craft"
  },
@@ -1277,19 +1411,23 @@
   "key": "VEHICLETYPE_CONSTRUCTION_VEHICLE",
   "name": "Construction Vehicle",
   "group": "other vehicles",
-  "state": "missing"
+  "state": "pilot",
+  "model": "construction-vehicle",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_POLICE_CAR",
   "name": "Police Car",
   "group": "other vehicles",
-  "state": "missing"
+  "state": "pilot",
+  "model": "police-car",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_POLICE_HOVERCAR",
   "name": "Police Hovercar",
   "group": "other vehicles",
-  "state": "blockout",
+  "state": "pilot",
   "model": "police-hovercar",
   "kind": "craft"
  },
@@ -1297,13 +1435,15 @@
   "key": "VEHICLETYPE_RESCUE_TRANSPORT",
   "name": "Rescue Transport",
   "group": "other vehicles",
-  "state": "missing"
+  "state": "pilot",
+  "model": "rescue-transport",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_SPACE_LINER",
   "name": "Space Liner",
   "group": "other vehicles",
-  "state": "blockout",
+  "state": "pilot",
   "model": "space-liner",
   "kind": "craft"
  },
@@ -1313,7 +1453,9 @@
   "group": "vehicle equipment",
   "art": "icon 8",
   "build": "gun pod: one body, different muzzles; twin versions carry two",
-  "state": "missing"
+  "state": "pilot",
+  "model": "40mm-auto-cannon",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_40MM_AUTO_CANNON_TURRET",
@@ -1353,7 +1495,9 @@
   "group": "vehicle equipment",
   "art": "icon 0",
   "build": "gun pod: one body, different muzzles; twin versions carry two",
-  "state": "missing"
+  "state": "pilot",
+  "model": "bolter-4000",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_CARGO_MODULE",
@@ -1410,7 +1554,9 @@
   "group": "vehicle equipment",
   "art": "icon 28",
   "build": "turret cannon: one cradle, three guns",
-  "state": "missing"
+  "state": "pilot",
+  "model": "glm-air-defense",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_GLM_ARRAY",
@@ -1482,7 +1628,9 @@
   "group": "vehicle equipment",
   "art": "icon 16",
   "build": "gun pod: one body, different muzzles; twin versions carry two",
-  "state": "missing"
+  "state": "pilot",
+  "model": "laser-defense-array",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_LIGHT_DISRUPTOR_BEAM",
@@ -1510,7 +1658,9 @@
   "group": "vehicle equipment",
   "art": "icon 3",
   "build": "gun pod: one body, different muzzles; twin versions carry two",
-  "state": "missing"
+  "state": "pilot",
+  "model": "lineage-plasma-cannon",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_MEDIUM_DISRUPTOR_BEAM",
@@ -1536,7 +1686,9 @@
   "group": "vehicle equipment",
   "art": "icon 34",
   "build": "engines: a turbine and a slim booster in different numbers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "metro-multipower-plus",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_METRO_POWERGRAV",
@@ -1544,7 +1696,9 @@
   "group": "vehicle equipment",
   "art": "icon 33",
   "build": "engines: a turbine and a slim booster in different numbers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "metro-powergrav",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_METRO_ROADGRAV",
@@ -1552,7 +1706,9 @@
   "group": "vehicle equipment",
   "art": "icon 31",
   "build": "engines: a turbine and a slim booster in different numbers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "metro-roadgrav",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_METRO_ROADHOG",
@@ -1560,7 +1716,9 @@
   "group": "vehicle equipment",
   "art": "icon 30",
   "build": "engines: a turbine and a slim booster in different numbers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "metro-roadhog",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_METRO_TURBOGRAV",
@@ -1568,7 +1726,9 @@
   "group": "vehicle equipment",
   "art": "icon 32",
   "build": "engines: a turbine and a slim booster in different numbers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "metro-turbograv",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_MISSILE_EVASION_MATRIX",
@@ -1592,7 +1752,9 @@
   "group": "vehicle equipment",
   "art": "icon 17",
   "build": "gun pod: one body, different muzzles; twin versions carry two",
-  "state": "missing"
+  "state": "pilot",
+  "model": "plasma-defense-array",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_PLASMA_MULTI-SYSTEM",
@@ -1608,7 +1770,9 @@
   "group": "vehicle equipment",
   "art": "icon 27",
   "build": "turret cannon: one cradle, three guns",
-  "state": "missing"
+  "state": "pilot",
+  "model": "plasma-turret-cannon",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_PROPHET_MISSILE_ARRAY",
@@ -1624,7 +1788,9 @@
   "group": "vehicle equipment",
   "art": "icon 2",
   "build": "gun pod: one body, different muzzles; twin versions carry two",
-  "state": "missing"
+  "state": "pilot",
+  "model": "rendor-plasma-gun",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_RETRIBUTION_MISSILE_LAUNCHER",
@@ -1640,7 +1806,7 @@
   "group": "vehicle equipment",
   "art": "icon 29",
   "build": "turret cannon: one cradle, three guns",
-  "state": "blockout",
+  "state": "pilot",
   "model": "rumble-cannon",
   "kind": "pod"
  },
@@ -1650,7 +1816,9 @@
   "group": "vehicle equipment",
   "art": "icon 19",
   "build": "engines: a turbine and a slim booster in different numbers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "sd-deluxe",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_ELITE",
@@ -1668,7 +1836,9 @@
   "group": "vehicle equipment",
   "art": "icon 23",
   "build": "engines: a turbine and a slim booster in different numbers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "sd-special",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_SPORTS",
@@ -1676,7 +1846,9 @@
   "group": "vehicle equipment",
   "art": "icon 20",
   "build": "engines: a turbine and a slim booster in different numbers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "sd-sports",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_STANDARD",
@@ -1684,7 +1856,9 @@
   "group": "vehicle equipment",
   "art": "icon 18",
   "build": "engines: a turbine and a slim booster in different numbers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "sd-standard",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_TURBO",
@@ -1725,7 +1899,15 @@
   "name": "Android",
   "group": "other people",
   "art": "robo1 robo2 robo3 robo4 robot",
-  "state": "missing"
+  "state": "pilot",
+  "model": "android-1",
+  "kind": "agent",
+  "looks": [
+   "android-1",
+   "android-2",
+   "android-3",
+   "android-4"
+  ]
  },
  {
   "key": "AGENTTYPE_BUILDING_SECURITY",
@@ -1733,7 +1915,9 @@
   "group": "other people",
   "art": "sec",
   "build": "five parts on the shared skeleton",
-  "state": "missing"
+  "state": "pilot",
+  "model": "security",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_CHIEF_OF_POLICE",
@@ -1741,7 +1925,9 @@
   "group": "other people",
   "art": "sec",
   "build": "five parts on the shared skeleton",
-  "state": "missing"
+  "state": "pilot",
+  "model": "security",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_CIVILIAN_FEMALE",
@@ -1810,7 +1996,9 @@
   "group": "other people",
   "art": "cultl",
   "build": "five parts on the shared skeleton",
-  "state": "missing"
+  "state": "pilot",
+  "model": "cult-leader",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_CULTIST",
@@ -1818,7 +2006,9 @@
   "group": "other people",
   "art": "cult",
   "build": "five parts on the shared skeleton",
-  "state": "missing"
+  "state": "pilot",
+  "model": "cultist",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_GANG_LEADER",
@@ -1826,7 +2016,9 @@
   "group": "other people",
   "art": "gangl",
   "build": "five parts on the shared skeleton",
-  "state": "missing"
+  "state": "pilot",
+  "model": "gang-leader",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_GANGSTER",
@@ -1834,7 +2026,13 @@
   "group": "other people",
   "art": "gang gang2",
   "build": "five parts on the shared skeleton",
-  "state": "missing"
+  "state": "pilot",
+  "model": "gangster-1",
+  "kind": "agent",
+  "looks": [
+   "gangster-1",
+   "gangster-2"
+  ]
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_FEMALE",
@@ -1884,7 +2082,9 @@
   "group": "other people",
   "art": "polic",
   "build": "five parts on the shared skeleton",
-  "state": "missing"
+  "state": "pilot",
+  "model": "police",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_POLITICIAN",

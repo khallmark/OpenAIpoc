@@ -14,7 +14,7 @@ import struct
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -37,6 +37,7 @@ MODULES = [
 ]
 # Weapons that are a limb, a mouth or an action of the creature.
 CREATURE_WEAPONS = re.compile(r"_S_|^BRAINSUCKER_WEAPON$|^MULTIWORM_BURST$")
+STATUS = ["blockout", "pilot", "finished"]
 ORDER = ["agents", "weapons and equipment", "aliens", "X-COM craft", "alien ships", "other vehicles", "vehicle equipment", "other people"]
 XCOM_CRAFT = {"ANNIHILATOR", "BIOTRANS", "DIMENSION_PROBE", "EXPLORER", "RETALIATOR", "HAWK_AIR_WARRIOR", "HOVERBIKE", "PHOENIX_HOVERCAR",
               "VALKYRIE_INTERCEPTOR", "BLAZER_TURBO_BIKE", "GRIFFON_AFV", "STORMDOG", "WOLFHOUND_APC"}
@@ -120,7 +121,7 @@ def collect(archive):
 
 
 def models():
-    found, damaged = {}, set()
+    found, damaged = defaultdict(list), set()
     for file in sorted((HERE / "glb").glob("*.glb")):
         data = file.read_bytes()
         info = json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])["scenes"][0]["extras"]["openapoc"]
@@ -130,8 +131,13 @@ def models():
             damaged.add(info["variantOf"])
         else:
             for key in info["covers"]:
-                found[key] = (file.stem, info["status"], info["kind"])
+                found[key].append((file.stem, info["status"], info["kind"]))
     return found, damaged
+
+
+def pictures(row):
+    looks = row.get("looks", [row["model"]] if "model" in row else [])
+    return " ".join(f'<img src="shots/{m}.webp" width="120" alt="{row["name"]}">' for m in looks)
 
 
 def main():
@@ -143,11 +149,15 @@ def main():
         raise SystemExit(f"Models cover keys the game does not have: {sorted(unknown)}")
     by_art = {(r["group"] == "weapons and equipment", r["art"]): built[r["key"]] for r in rows if r["key"] in built and "art" in r and not r["art"].startswith("icon")}
     for r in rows:
-        model = built.get(r["key"]) or by_art.get((r["group"] == "weapons and equipment", r.get("art")))
+        found = built.get(r["key"]) or by_art.get((r["group"] == "weapons and equipment", r.get("art")))
+        # An entry with several looks is only as far along as its worst one.
+        model = min(found, key=lambda m: STATUS.index(m[1])) if found else None
         r["state"] = "no model needed" if r.get("need") else model[1] if model else "missing"
         if model and not r.get("need"):
-            r["model"], r["kind"] = model[0], model[2]
-            if model[0] in damaged:
+            r["model"], r["kind"] = found[0][0], model[2]
+            if len(found) > 1:
+                r["looks"] = [m[0] for m in found]
+            if r["model"] in damaged:
                 r["damaged"] = True
     rows.sort(key=lambda r: (ORDER.index(r["group"]), r["name"], r["key"]))
     (HERE / "checklist.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False) + "\n")
@@ -169,8 +179,8 @@ def main():
     for family, _ in MODULES:
         text.append(f"| {family} | {', '.join(r['name'] for r in rows if r.get('build') == family)} |")
     for g in ORDER:
-        text += ["", f"## {g[0].upper() + g[1:]}", "", "| Name | State | Model | Original art | Build |", "| --- | --- | --- | --- | --- |"]
-        text += [f"| {r['name']} | {r['state']} | {r.get('model', '')} | {r.get('art', '')} | {r.get('need') or r.get('build', '')} |" for r in rows if r["group"] == g]
+        text += ["", f"## {g[0].upper() + g[1:]}", "", "| Name | Picture | State | Model | Original art | Build |", "| --- | --- | --- | --- | --- | --- |"]
+        text += [f"| {r['name']} | {pictures(r)} | {r['state']} | {' '.join(r.get('looks', [r.get('model', '')]))} | {r.get('art', '')} | {r.get('need') or r.get('build', '')} |" for r in rows if r["group"] == g]
     (HERE / "CHECKLIST.md").write_text("\n".join(text).replace("|  |", "| |").replace("|  |", "| |") + "\n")
     print(f"{len(rows)} entries, {looks} looks, {dict(count)}")
 
