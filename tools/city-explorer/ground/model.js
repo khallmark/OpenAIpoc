@@ -130,6 +130,24 @@ function paint(art, palette, cars, spritePalette=palette) {
     return {pixels: new Uint8Array(pixels.buffer), width, height};
 }
 
+// Parts whose solid paint fills their whole outline: plain walls, whose art
+// can finish the side of another wall, and masonry blocks. Crates and frames
+// leave gaps, and doors belong to just one wall.
+function finishes(pack, art) {
+    const plain=new Set();
+    const wall=[];
+    for (let i=1;i<24;i++) for (let z=1;z<20;z++) wall.push([i,z]);
+    const cube=wall.flatMap(([i,z])=>[[24,i,z],[i,24,z],[i,z*1.2,20]]);
+    const sides={L:wall.map(([y,z])=>[0,y,z]), R:wall.map(([x,z])=>[x,0,z]), F:cube};
+    for (const [sprite,,,tag,door] of Object.values(pack.parts)) {
+        const points=sides[tag[2]];
+        if (door || !points) continue;
+        const filled=points.filter(([x,y,z])=>art[sprite*3185+Math.floor(40+(x+y)/2-2*z)*49+Math.floor(24+x-y)]);
+        if (filled.length>=.97*points.length) plain.add(sprite);
+    }
+    return [...plain];
+}
+
 export function prepare(pack, palette) {
     const vertices = [];
     pack.meshes = pack.shapes.map(shape => mesh(bytes(shape), vertices));
@@ -188,7 +206,7 @@ export function prepare(pack, palette) {
     for (const sector of Object.values(pack.sectors)) {
         sector.records = new Uint32Array(bytes(sector.records).buffer);
     }
-    return {set: pack.set, vertices: new Float32Array(vertices), atlas: paint(art, palette, cars.images, pack.palette), rotor};
+    return {set: pack.set, finishes: finishes(pack,art), vertices: new Float32Array(vertices), atlas: paint(art, palette, cars.images, pack.palette), rotor};
 }
 
 export function choices(pack) {

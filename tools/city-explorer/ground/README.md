@@ -180,8 +180,16 @@ floor. Other scenery uses physical occupancy, then visibility masks, with
 The 3D shader follows the artwork's 2:1 diagonals at high zoom. A light-space
 depth pass casts shadows through openings and under walkways. Changing the
 layout, floor, Solo or Walls rebuilds that pass; rotating and zooming reuse it.
+The original draws only two sides of a building. `rearFinishes` paints the
+others when a map loads. Outdoors a wall takes the finish of the same
+building's front, or the map's usual front where the building is cut off.
+Indoors it takes the finish that the same room shows across from it. Lone
+posters and lamps are skipped. Doors, windows and partial walls keep their
+own paint. This is interpretation, not recovered art.
+
 Where an object and a wall share a surface, the wall wins on its outer face
-and top. Goods stacked against a wall stay hidden from outside.
+and top. Goods stacked against a wall stay hidden from outside. Masonry
+blocks fill their whole outline and keep their own faces.
 
 Walls, floors and canopies that the original draws as a checkerboard use a
 separate translucent pass for glazing. The undithered frame of a window or
