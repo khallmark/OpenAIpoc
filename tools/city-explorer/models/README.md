@@ -15,6 +15,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `validate.mjs` | Checks every GLB against `spec.json` |
 | `checklist.py` | Rebuilds the checklist from extracted game data |
 | `index.html` | Preview page |
+| `old.js` | The models the viewers draw today, shown beside the new ones |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
 | `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
 
@@ -38,6 +39,31 @@ repository root and open `http://localhost:8000/models/`:
 python3 -m http.server --directory tools/city-explorer
 ```
 
+## Old and new, side by side
+
+The preview shows today's model on the right half, at the same scale and from the
+same angle, with the same equipment and walk. It comes from the viewers' own code:
+
+| New model | Old model from |
+| --- | --- |
+| People and aliens | Characters viewer |
+| Craft | Vehicles viewer; the Scout, Valkyrie, Hawk and Hoverbike also from the city view |
+| Vehicle equipment | Vehicles viewer |
+| Eleven hand weapons | Ground viewer |
+
+Characters and vehicles need built art, which stays out of Git. Follow
+[Vehicles](../README.md#vehicles) to make `build/private`, then add this folder
+and `craft.js`, and open `/models/`:
+
+```sh
+cp -R models craft.js build/private/
+cp ground/battle.js ground/arms.js build/private/ground/
+```
+
+Take what is better from the old model, and let the original art decide between
+them. `compare.py --old` scores the old model against the same sprites. Copy
+shapes and proportions, not its textures: they are painted over original art.
+
 `compare.py` needs numpy, Pillow and a private reference folder; its header
 explains the inputs. Its sheets contain original art. Keep them out of Git,
 pull requests and Pages.
@@ -50,11 +76,10 @@ pull requests and Pages.
 - **Axes:** +Z forward, +X the subject's left, +Y up. The origin is on the
   ground between the feet, at the middle of a craft, at the grip of a weapon
   and at the mount of vehicle equipment.
-- **Units:** models have natural proportions. One Ground tile is 21.33 units
-  wide and one level is 29.03 high, so a standing agent fills the 18 of 20
-  voxels that the original gives it. The Ground grid is 24 x 24 x 20, so a
-  loader multiplies everything by 1.125, and height also by sqrt(3/8). One city tile is 32 units wide.
-- **Ground loader:** `(x, y, z) = 1.125 * (z, -x, y * sqrt(3/8))`. This mirrors the
+- **Units:** models have natural proportions. One Ground tile is 24 units wide
+  and one level is 32.66 high. The Ground grid is 24 x 24 x 20, so a loader
+  multiplies height by sqrt(3/8). One city tile is 32 units wide.
+- **Ground loader:** `(x, y, z) = (z, -x, y * sqrt(3/8))`. This mirrors the
   model, so the loader must also reverse the triangle winding.
 - **City loader:** `craft.js` uses `(x, z, y)`, which is also a mirror; the
   city view multiplies height by `sqrt(3/2)`. Reverse the winding here too.
@@ -117,11 +142,11 @@ The original artists built many items from the same parts. Follow them:
 
 ## Scale of units and craft
 
-The game's own numbers set the scale. Its hit box for a standing person is 36
-of 40 steps per level, which is 18 voxels, and shots leave at 32 steps, about
-eye height. A 26.1-unit agent therefore stands 18 voxels tall after the 1.125
-above. All units and hand weapons share that one factor, so they keep their
-proportions to each other. The original draws its unit sprites about 1.24
+The game's own numbers set the scale. `TACP.EXE` gives a standing person 32 of
+40 steps per level, which is 16 of 20 voxels, and a 26.1-unit agent stands 16
+voxels tall. OpenApoc's extractor adds 4 steps so that shots do not pass through
+units in front. Use its 18 voxels for hit tests only: a model that tall does not
+fit under the 19-voxel openings. The original draws its unit sprites about 1.39
 times larger still.
 
 City craft match their sprites at sqrt(2) pixels per unit. The game's hit boxes

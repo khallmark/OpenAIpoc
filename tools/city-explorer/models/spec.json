@@ -1,7 +1,7 @@
 {
   "format": 1,
   "spaces": {
-    "ground": { "unitsPerTile": [21.333, 21.333, 29.03], "note": "isotropic; multiply by 1.125, and height also by sqrt(3/8), for the 24 x 24 x 20 Ground grid" },
+    "ground": { "unitsPerTile": [24, 24, 32.66], "note": "isotropic; multiply height by sqrt(3/8) for the 24 x 24 x 20 Ground grid" },
     "city": { "unitsPerTile": [32, 32, 13.06], "note": "isotropic; multiply height by sqrt(3/2) for the 32 x 32 x 16 City grid" }
   },
   "slots": {
