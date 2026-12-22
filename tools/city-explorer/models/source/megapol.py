@@ -15,9 +15,11 @@ def paints():
         cloud = n.noise(0.55, 4)
         c = n.mix(n.ramp(s, 0.46, 0.68), c, rgb(0xE2DCD8))
         c = n.mix(n.math("MULTIPLY", n.ramp(cloud, 0.40, 0.70), 0.70), c, rgb(0x6F6864))
-        # Dark strokes, and brown shadow that pools between the plates.
+        # Dark strokes, and brown shadow that pools between the plates. The arm
+        # must not leave its shadow on the hip, because it moves away.
+        near = n.new("AmbientOcclusion", {"Distance": 2.6}, samples=8, only_local=True).outputs["AO"]
         c = n.mix(n.math("MULTIPLY", n.ramp(s, 0.46, 0.30), 0.60), c, rgb(0x453F3C))
-        c = n.mix(n.math("MULTIPLY", n.ramp(n.cavity(2.6), 0.12, 0.62), 0.80), c, rgb(0x252020))
+        c = n.mix(n.math("MULTIPLY", n.ramp(n.math("SUBTRACT", 1.0, near, clamp=True), 0.12, 0.62), 0.80), c, rgb(0x252020))
         return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.34)), (s, 0.05)
 
     material(P, 0xB4AEA9, 0.36, 0.88, custom=steel, grime=(0x15110E, 0.85), wear=(0xF2EEE6, 0.7), bevel=0.05, grime_size=0.7)
@@ -186,9 +188,20 @@ def legs(arm):
         # Hip guard hanging from the waist, with the folded cross plate.
         m.rigid("thigh")
         on_thigh = dict(scale=(0.0245, 5.7), step=0.6)
-        m.cut(th, [(-34, 0.12), (4, 0.03), (62, 0.02), (112, 0.10), (112, 0.50), (78, 0.57), (52, 0.48), (22, 0.48), (-6, 0.58), (-34, 0.46)], P, 0.32, edge=0.10, dome=0.08, **on_thigh)
+        m.cut(th, [(-34, 0.12), (4, 0.03), (62, 0.02), (112, 0.10), (112, 0.50), (78, 0.57), (52, 0.48), (22, 0.48), (-6, 0.58), (-34, 0.46)], P, 0.32, edge=0.10, **on_thigh)
         # The bright folded cross, its lower legs longer than the upper.
-        m.cut(th, [(-8, 0.02), (16, 0.00), (32, 0.12), (52, 0.00), (76, 0.04), (52, 0.20), (74, 0.38), (48, 0.44), (30, 0.29), (10, 0.45), (-14, 0.36), (10, 0.19)], P, 0.50, edge=0.05, **on_thigh)
+        # Each arm is two flat faces that meet in a fold along its middle.
+        cross = [(2, 0.11), (18, 0.05), (36, 0.155), (54, 0.05), (70, 0.11), (52, 0.23), (76, 0.37), (58, 0.44), (36, 0.315), (14, 0.44), (-4, 0.37), (20, 0.23)]
+        rim, foot = ([m.v(th(u, v, d)) for u, v in cross] for d in (0.52, 0.25))
+        mid = m.v(th(36, 0.23, 0.70))
+        for k in range(0, 12, 3):
+            (u0, v0), (u1, v1) = cross[k], cross[k + 1]
+            tip = m.v(th((u0 + u1) / 2, (v0 + v1) / 2, 0.62))
+            m.f([mid, tip, rim[k], rim[k - 1]], P, False)
+            m.f([mid, rim[k + 2], rim[k + 1], tip], P, False)
+            m.f([rim[k], tip, rim[k + 1]], P, False)
+        for k in range(12):
+            m.f([rim[k - 1], rim[k], foot[k], foot[k - 1]], P, False)
         m.cut(th, [(-44, 0.68), (0, 0.62), (60, 0.62), (100, 0.68), (96, 0.82), (-40, 0.82)], P, 0.24, edge=0.08, **on_thigh)
         # Thigh strap and rear plates; the sprites show red between them.
         m.shell(th, (0, 360, 17), 0.56, 0.62, D, 0.08, 4)
