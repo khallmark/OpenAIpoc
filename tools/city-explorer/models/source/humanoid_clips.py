@@ -226,7 +226,7 @@ FORWARD = {"move": (0, 0, -0.55), "hips": (3, 0, 0), "foot_l": (1.6, -1.2, 5, 0,
 AIM_MOVING = {**AIM, **FORWARD, "spine": (3, 0, -26), "chest": (2, 0, -30)}
 AIM_MOVING_ONE = {**AIM_ONE, **FORWARD, "spine": (2, 0, 4), "chest": (2, 0, 14)}
 
-KNEES = {"move": (0, 1.2, -7.5), "hips": (6, 0, 2), "spine": (12, 0, 0), "chest": (10, 0, -3), "foot_r": (-1.75, -4.8, 6, 0, 0), "foot_l": (1.65, 8.2, 0, 80, 0.12),
+KNEES = {"move": (0, 1.2, -7.3), "hips": (6, 0, 2), "spine": (12, 0, 0), "chest": (10, 0, -3), "foot_r": (-1.75, -4.8, 6, 0, 0), "foot_l": (1.65, 8.5, 0, 80, 0.12),
          "knee_r": (-0.15, -1, 0.2), "knee_l": (0.12, -0.9, -0.5), "gaze": (2, 0, 0)}
 KNEEL = {**KNEES, "clavicle_l": (0, 4, 0), "clavicle_r": (0, -3, 0), "upperarm_l": (-12, -3, -10), "forearm_l": (-52, 0, 0), "upperarm_r": (-42, 5, 6), "forearm_r": (-54, 0, 0), "hand_r": (26, 0, 0)}
 KNEEL_LEFT = {k: KNEEL[k] for k in ("clavicle_l", "upperarm_l", "forearm_l")}
@@ -242,7 +242,7 @@ PRONE_LEFT = {"clavicle_l": (0, 0, -18), "upperarm_l": (-56, -6, -14), "forearm_
 PRONE = {**FLAT, **PRONE_LEFT, "clavicle_r": (0, 0, 18), "upperarm_r": (-52, 6, 16), "forearm_r": (-84, 0, 0), "palm_r": (-2.4, -9.6, 0.85, 0, -20), "press_r": 1, "elbow_r": (-0.6, 0.5, -0.8), "prop_r": 1}
 PRONE_CARRY = {**FLAT, "spine": (-13, -7, 0), "chest": (-8, -10, 0), "clavicle_l": (-4, 0, -33), "clavicle_r": (0, 0, 20), "grip": (-3.7, -7.9, 2.7, 0, 46, 0), "support": 1, "elbow_l": (1, 0, -0.6), "elbow_r": (-1, 0, -0.6), "prop_l": 1, "prop_r": 1}
 PRONE_CARRY_ONE = {**FLAT, **PRONE_LEFT, "clavicle_r": (0, 0, 32), "grip": (-3.3, -10.2, 2.4, 0, 6, 0), "elbow_r": (-0.6, 0.4, -1), "prop_r": 1}
-PRONE_AIM = {**FLAT, "hips": (82, 0, -14), "spine": (-12, -12, 0), "chest": (-5, -18, 0), "gaze": (2, 0, -5), "clavicle_l": (-6, 0, -48), "clavicle_r": (0, 5, 11), "grip": (-4.6, -5.9, 3.0, 0, 0, 0), "support": 1, "prop_l": 1, "prop_r": 1,
+PRONE_AIM = {**FLAT, "hips": (82, 0, -14), "spine": (-12, -12, 0), "chest": (7, -22, 0), "gaze": (2, 0, -5), "clavicle_l": (-6, 0, -24), "clavicle_r": (0, 5, 11), "grip": (-4.6, -5.9, 2.6, 0, 0, 0), "support": 1, "prop_l": 1, "prop_r": 1,
              "ankle_l": (5.1, 11.0, 1.6, 34, 130), "ankle_r": (0.5, 11.95, 1.4, 12, 134), "elbow_l": (1, 0, -0.6), "elbow_r": (-1, 0, -0.6)}
 PRONE_AIM_ONE = {**FLAT, **PRONE_LEFT, "gaze": (3, 0, 0), "clavicle_r": (0, 4, 38), "grip": (-2.9, -11.1, 3.2, 0, 0, 0), "elbow_r": (-0.6, 0.2, -1), "prop_r": 1}
 
