@@ -17,27 +17,32 @@ def paints():
     def lacquer(n, c, r):
         # Cobalt glaze, mottled like hammered enamel, sinking to near black.
         spot = n.noise(3.4, 5, None, 0.72)
-        pool = n.ramp(n.noise(0.55, 3), 0.40, 0.66)
-        c = n.mix(n.math("MULTIPLY", n.ramp(spot, 0.50, 0.74), 0.8), c, rgb(0x2444E4))
+        pool = n.ramp(n.noise(0.62, 3), 0.36, 0.58)
+        c = n.mix(n.math("MULTIPLY", n.ramp(spot, 0.50, 0.74), 0.8), c, rgb(0x1C4CFF))
         c = n.mix(n.math("MULTIPLY", n.ramp(spot, 0.40, 0.24), 0.6), c, rgb(0x050A48))
-        c = n.mix(n.math("MULTIPLY", pool, 0.84), c, rgb(0x020524))
+        # Streaks of light along the plates, near black where they turn away.
+        streak = n.noise(1.0, 3, n.scaled((1.5, 1.5, 0.45)), 0.5, 0.5)
+        c = n.mix(n.math("MULTIPLY", pool, 0.88), c, rgb(0x01031A))
+        c = n.mix(n.math("MULTIPLY", n.ramp(streak, 0.52, 0.64), 0.90), c, rgb(0x1250FF))
+        c = n.mix(n.math("MULTIPLY", n.ramp(streak, 0.66, 0.78), 0.45), c, rgb(0x5C94FF))
+        c = n.mix(n.math("MULTIPLY", n.ramp(n.cavity(2.8), 0.12, 0.58), 0.92), c, rgb(0x01020E))
         return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", spot, 0.5), 0.22)), (spot, 0.012)
 
-    material(P, 0x0A1CA8, 0.20, 0.25, custom=lacquer, grime=(0x01020C, 1.0), wear=(0x7FA6FF, 0.7), bevel=0.07, grime_size=1.3)
+    material(P, 0x0A1EC4, 0.17, 0.25, custom=lacquer, grime=(0x01020C, 1.0), wear=(0x7FA6FF, 0.7), bevel=0.07, grime_size=1.3)
     material(T, 0xD4D8DE, 0.16, 1.0, vary=(0x8A8E9C, 1.6, 0.5), grime=(0x0A0C18, 0.8), wear=(0xFFFFFF, 0.5), bevel=0.03, grime_size=0.4)
     material(D, 0x07070B, 0.34, 0.1, vary=(0x15161E, 2.0, 0.6), bevel=0.03)
 
     def sinew(n, c, r):
         # Wet, tightly wound cords under the plates.
         x = n.new("SeparateXYZ", {0: n.pos}).outputs
-        way = n.math("ADD", n.math("MULTIPLY", x[2], 20.0), n.math("MULTIPLY", x[1], 5.0))
+        way = n.math("ADD", n.math("MULTIPLY", x[2], 24.0), n.math("MULTIPLY", x[1], 5.0))
         band = n.math("SINE", n.math("ADD", way, n.math("MULTIPLY", n.noise(0.8, 3), 9.0)))
-        h = n.math("ADD", n.math("MULTIPLY", band, 0.22), n.math("MULTIPLY", n.noise(2.4, 4), 0.95))
+        h = n.math("ADD", n.math("MULTIPLY", band, 0.30), n.math("MULTIPLY", n.noise(2.4, 4), 0.95))
         c = n.mix(n.ramp(h, 0.22, 0.58), rgb(0x160103), c)
-        c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.62, 0.86), 0.4), c, rgb(0xA83430))
+        c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.62, 0.86), 0.45), c, rgb(0xB23038))
         return c, r, (h, 0.08)
 
-    material(S, 0x560A0F, 0.32, 0.0, custom=sinew, grime=(0x0A0103, 0.85), wear=(0xB84A44, 0.35), bevel=0.03, grime_size=0.6)
+    material(S, 0x6E080E, 0.32, 0.0, custom=sinew, grime=(0x0A0103, 0.85), wear=(0xB84A44, 0.35), bevel=0.03, grime_size=0.6)
     material(V, 0x2FC4D8, 0.06, 0.1, vary=(0xB8F6FF, 2.0, 0.5), bevel=0)
 
 
@@ -114,8 +119,8 @@ def body(arm):
     loft(m, lambda u, z: skin(u, z, 0.035 * sin(z * 9)), zs, S, trunk_weight, 24)
     vest, front, rear = torso(VEST), facing(VEST), facing(VEST, True)
     m.rigid("chest")
-    # Dark sides show between the front and back plates.
-    m.band(vest, lambda u: 14.2, lambda u: 19.0, D, 0.02, -0.15, (0, 360, 28), 0.08)
+    # Sides in deep shadow between the front and back plates.
+    m.band(vest, lambda u: 14.2, lambda u: 19.0, P, 0.02, -0.15, (0, 360, 28), 0.08)
     # Front plate: V neck, a point towards each armpit, a pinched waist and two
     # tails over the hips.
     half = [(0.55, 19.75), (1.20, 21.1), (1.95, 21.15), (2.20, 20.55), (1.95, 19.85), (2.10, 19.35), (2.66, 19.0), (2.25, 18.35), (2.15, 17.3), (1.52, 16.35), (1.42, 15.3), (1.75, 14.3), (1.35, 13.35), (0.62, 14.15)]

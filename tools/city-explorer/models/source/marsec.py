@@ -15,31 +15,38 @@ TROUSERS = [(v, r * (1 + 0.13 * smoothstep(-0.05, 0.12, v) * (1 - smoothstep(0.4
 def paints():
     def lacquer(n, c, r):
         # The plate shows hard shards of shadow in a deep, wet red.
-        shard = n.ramp(n.cells(0.42, out="Color", vector=n.scaled((1, 1, 0.6))), 0.50, 0.55)
+        shard = n.ramp(n.cells(0.42, out="Color", vector=n.scaled((1, 1, 0.6))), 0.47, 0.52)
         cloud = n.ramp(n.noise(0.5, 3), 0.40, 0.66)
+        hot = n.ramp(n.noise(0.9, 4), 0.48, 0.66)
+        c = n.mix(n.math("MULTIPLY", hot, 0.65), c, rgb(0xE22A10))
         c = n.mix(n.math("MULTIPLY", n.math("MAXIMUM", shard, n.math("MULTIPLY", cloud, 0.55)), 0.93), c, rgb(0x1E0203))
-        hot = n.ramp(n.noise(0.9, 4), 0.56, 0.78)
-        c = n.mix(n.math("MULTIPLY", hot, 0.35), c, rgb(0xC8240E))
+        c = n.mix(n.math("MULTIPLY", n.ramp(n.cavity(2.6), 0.14, 0.62), 0.85), c, rgb(0x140102))
         fine = n.noise(5.0, 4)
         return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", fine, 0.5), 0.16)), (fine, 0.006)
 
-    material(P, 0x960B07, 0.24, 0.15, custom=lacquer, grime=(0x120202, 0.85), wear=(0xF0603A, 0.45), bevel=0.05, grime_size=0.7)
+    material(P, 0xA80D07, 0.24, 0.15, custom=lacquer, grime=(0x120202, 0.85), wear=(0xF0603A, 0.45), bevel=0.05, grime_size=0.7)
 
     def steel(n, c, r):
         # Turned metal: fine lines over soft, smoky bands.
         s = n.noise(1.6, 5, n.scaled((1.0, 1.0, 8.0)), 0.7)
         smoke = n.ramp(n.noise(0.7, 4), 0.42, 0.70)
-        c = n.mix(n.math("MULTIPLY", n.ramp(s, 0.36, 0.74), 0.7), c, rgb(0xCCCACE))
-        c = n.mix(n.math("MULTIPLY", smoke, 0.60), c, rgb(0x36363C))
+        c = n.mix(n.math("MULTIPLY", n.ramp(s, 0.36, 0.70), 0.8), c, rgb(0xE2DFE0))
+        c = n.mix(n.math("MULTIPLY", smoke, 0.72), c, rgb(0x232328))
+        # Bright and black bands of a polished cylinder.
+        flash = n.noise(1.0, 2, n.scaled((1.7, 1.7, 0.5)), 0.4, 0.3)
+        c = n.mix(n.math("MULTIPLY", n.ramp(flash, 0.52, 0.62), 0.85), c, rgb(0xFFFCF6))
+        c = n.mix(n.math("MULTIPLY", n.ramp(flash, 0.44, 0.33), 0.65), c, rgb(0x141418))
         return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.30)), (s, 0.010)
 
-    material(T, 0x8C8B90, 0.27, 0.95, custom=steel, grime=(0x0E0E12, 0.9), wear=(0xFFFFFF, 0.6), bevel=0.05, grime_size=0.7)
-    material(B, 0xB47A26, 0.28, 0.95, vary=(0x6E430F, 1.4, 0.7), grime=(0x1C0E02, 0.9), wear=(0xF6D27A, 0.7), bevel=0.04, grime_size=0.4)
+    material(T, 0xA2A0A2, 0.30, 0.85, custom=steel, grime=(0x0E0E12, 0.9), wear=(0xFFFFFF, 0.6), bevel=0.05, grime_size=0.7)
+    material(B, 0xDC9A40, 0.30, 0.85, vary=(0x8A5418, 1.4, 0.7), grime=(0x1C0E02, 0.9), wear=(0xF6D27A, 0.7), bevel=0.04, grime_size=0.4)
 
     def cloth(n, c, r):
         # Black fatigues broken up by grey-green shards.
         shard = n.ramp(n.cells(0.75, out="Color"), 0.53, 0.58)
         c = n.mix(n.math("MULTIPLY", shard, 0.8), c, rgb(0x2C302C))
+        facet = n.ramp(n.cells(1.15, out="Color", vector=n.scaled((1, 1, 0.7))), 0.60, 0.63)
+        c = n.mix(n.math("MULTIPLY", facet, 0.45), c, rgb(0x050506))
         weave = n.noise(1.0, 3, n.scaled((7, 7, 7)), 0.7)
         fold = n.noise(1.1, 3, n.scaled((1, 1, 1.8)))
         h = n.math("ADD", n.math("MULTIPLY", weave, 0.2), n.math("MULTIPLY", fold, 0.8))
@@ -127,8 +134,8 @@ def body(arm):
         m.hose([front(0.40, z, 0.36) for z in (21.1, 20.0, 18.8, 17.6, 16.8)], 0.13, B, 10)
         # Steel under the collar, red lapel, saw-toothed plate outside it.
         m.cut(front, [(0.62, 20.7), (0.62, 18.9), (1.0, 18.6), (1.5, 19.3), (1.25, 20.1), (1.45, 20.8)], T, 0.24, step=0.65)
-        m.cut(front, [(0.95, 21.05), (1.20, 20.0), (0.98, 19.3), (1.10, 18.2), (1.18, 16.2), (1.72, 17.6), (2.25, 19.05), (1.98, 19.55), (2.38, 20.2), (2.05, 21.0), (1.55, 21.2)], P, 0.42, step=0.65, dome=0.10)
-        m.cut(front, [(1.80, 20.3), (1.72, 18.7), (2.05, 18.05), (2.50, 18.25), (2.42, 18.62), (2.68, 18.85), (2.50, 19.22), (2.74, 19.5), (2.52, 19.85), (2.70, 20.2), (2.35, 20.5)], T, 0.26, step=0.6)
+        m.cut(front, [(0.95, 21.05), (1.20, 20.0), (0.98, 19.3), (1.10, 18.2), (1.18, 16.2), (1.60, 17.5), (1.92, 18.75), (1.52, 19.35), (2.00, 20.1), (1.95, 20.9), (1.55, 21.2)], P, 0.42, step=0.65, dome=0.10)
+        m.cut(front, [(1.45, 20.3), (1.35, 19.2), (1.62, 17.75), (2.35, 17.85), (2.20, 18.25), (2.62, 18.45), (2.36, 18.88), (2.72, 19.12), (2.42, 19.55), (2.72, 19.85), (2.40, 20.5)], T, 0.34, step=0.6)
         # Brass flask on the chest.
         at = front(0.98, 18.95, 0.30)
         m.can((at.x, at.y - 0.10, 19.05), (0, 0, -1), [(0, 0.24), (0.06, 0.34), (0.75, 0.35), (0.79, 0.31), (0.87, 0.31), (0.91, 0.35), (1.75, 0.35), (1.98, 0.27), (2.10, 0.10)], B, 12)
@@ -194,11 +201,11 @@ def legs(arm):
                 return Vector((cx + w * k * sin(a), 0.12 + y, z + (peak(u) if peak else 0)))
             return fn
         turn = lambda u: abs((u + 180) % 360 - 180)
-        notch = lambda u: 0.42 * math.exp(-(((turn(u) - 52) / 20) ** 2)) - 0.95 * max(0, 1 - turn(u) / 34) - 0.55 * smoothstep(110, 180, turn(u))
+        notch = lambda u: 0.42 * math.exp(-(((turn(u) - 52) / 20) ** 2)) - 1.7 * max(0, 1 - turn(u) / 38) - 0.55 * smoothstep(110, 180, turn(u))
         soft = lambda u: 0.6 * notch(u)
         corner = lambda u: 0.30 * math.exp(-(((turn(u) - 55) / 22) ** 2))
         m.hoop([ring(7.65, 1.16, 1.18, 1.10, notch), ring(7.45, 1.30, 1.32, 1.36, notch), ring(6.6, 1.46, 1.46, 1.75, soft), ring(5.5, 1.60, 1.56, 2.12), ring(5.05, 1.56, 1.52, 2.10), ring(4.72, 1.28, 1.26, 1.80, corner),
-                ring(4.62, 1.54, 1.48, 1.98, corner), ring(4.3, 1.56, 1.50, 1.96, corner), ring(3.2, 1.40, 1.30, 1.70), ring(2.35, 1.22, 1.05, 1.48), ring(2.2, 1.12, 0.95, 1.38)],
+                ring(4.62, 1.72, 1.66, 2.10, lambda u: 2.0 * corner(u)), ring(4.3, 1.58, 1.52, 1.98, corner), ring(3.2, 1.40, 1.30, 1.70), ring(2.35, 1.22, 1.05, 1.48), ring(2.2, 1.12, 0.95, 1.38)],
                [ring(7.55, 1.02, 1.02, 0.98, notch), ring(6.6, 0.95, 0.95, 1.0, soft), ring(2.3, 0.9, 0.75, 1.1)], P, (0, 360, 20))
         # Knee axle with ball ends, halfway between thigh and shin, and prongs
         # that bend with the knee.
