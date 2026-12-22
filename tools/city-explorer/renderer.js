@@ -276,8 +276,10 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
   }
  }else rgb*=1.-.8*night*windowLight;
  ivec2 cell=ivec2(world.xy/8.);
- vec4 lamp=texelFetch(street,cell,0)*255.;
- if(lamp.w>0.){
+ int lampSlots=textureSize(street,0).x/400;
+ for(int i=0;i<lampSlots;i++){
+  vec4 lamp=texelFetch(street,ivec2(cell.x*lampSlots+i,cell.y),0)*255.;
+  if(lamp.w==0.)break;
   vec3 delta=vec3(vec2(cell)*8.+4.+(lamp.xy-128.)*.5,lamp.z)-world;
   float dist=length(delta),spot=1.-smoothstep(12.,35.,dist);
   float beam=smoothstep(.34,.95,delta.z/max(.01,dist));
@@ -301,9 +303,12 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
   for(int i=0;i<samples;i++){
    vec3 pos=world+eye*(float(i)+.5)*stride;
    ivec2 index=ivec2(pos.xy/8.);
-   vec4 l=texelFetch(street,index,0)*255.;
-   float h=l.z-pos.z;
-   if(l.w>0. && h>0. && h<15.){
+   for(int j=0;j<lampSlots;j++){
+    vec4 l=texelFetch(street,ivec2(index.x*lampSlots+j,index.y),0)*255.;
+    // Lamps are sorted by distance, and a cone is at most 13.3 units wide.
+    if(l.w<155.)break;
+    float h=l.z-pos.z;
+    if(h<=0. || h>=15.)continue;
     vec2 off=vec2(index)*8.+4.+(l.xy-128.)*.5-pos.xy;
     scatter+=(1.-smoothstep(.1,1.,length(off)/(2.+h*.75)))*(1.-h/16.);
    }
@@ -634,7 +639,7 @@ for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.tex
 gl.uniform1i(uniform('bounce'),9);
 gl.uniform2f(uniform('beacon'),views[1][0],views[1][1]);
 gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,400,400,0,gl.RGBA,gl.UNSIGNED_BYTE,lights);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,400*lampSlots,400,0,gl.RGBA,gl.UNSIGNED_BYTE,lights);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.uniform1i(uniform('street'),7);
 let cityShade,comparisonShade;
 function createSun(){
