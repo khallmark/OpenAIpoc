@@ -39,7 +39,7 @@ function bust(k) {
 
 // Sculptures are read off the art: each limb lists [right, down, nearer,
 // radius] in sprite pixels from the middle of the plinth's foot.
-const pieces={
+export const pieces={
     curl:{plinth:[7.5,7.5,1.3],limbs:[[[8,-9.5,-1.5,4.4],[3.5,-8.8,0,6],[-3,-10,2,7.4],[-7,-15.8,2,4.2],[-9,-21,2,5.7],
         [-5.5,-24.3,1,3.8],[-.5,-25.5,0,4.6],[3.8,-21.5,-2,3.4],[3.5,-16.5,-3,3.6],[1,-12,-2,4]]]},
     crook:{plinth:[5.3,5.3,1.3],limbs:[[[-2,-3.4,0,3.6],[-3,-7,0,5],[-.8,-12.5,0,3.4],[-1.2,-17,0,3],[1.5,-22,-1,3.7],[4,-25.5,-1,4.6],
