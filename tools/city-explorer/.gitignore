@@ -29,6 +29,7 @@
 !/models/*.html
 !/models/checklist.py
 !/models/compare.py
+!/models/shots.py
 !/models/spec.json
 !/models/checklist.json
 !/models/source/
@@ -38,6 +39,10 @@
 /models/glb/*
 !/models/glb/*.glb
 !/models/vendor/
+!/models/shots/
+/models/shots/*
+!/models/shots/*.webp
+!/models/shots/shots.json
 !/characters/
 /characters/*
 !/characters/*.js
