@@ -5,7 +5,7 @@
   "group": "agents",
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
-  "state": "blockout",
+  "state": "pilot",
   "model": "xcom-agent",
   "kind": "agent"
  },
@@ -15,7 +15,7 @@
   "group": "agents",
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
-  "state": "blockout",
+  "state": "pilot",
   "model": "xcom-agent",
   "kind": "agent"
  },
@@ -25,7 +25,7 @@
   "group": "agents",
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
-  "state": "blockout",
+  "state": "pilot",
   "model": "xcom-agent",
   "kind": "agent"
  },
@@ -1485,7 +1485,9 @@
   "group": "vehicle equipment",
   "art": "icon 38",
   "build": "single devices",
-  "state": "missing"
+  "state": "pilot",
+  "model": "advanced-control-system",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_AIRGUARD_ANTI-AIR_CANNON",
@@ -1533,7 +1535,9 @@
   "group": "vehicle equipment",
   "art": "icon 45",
   "build": "single devices",
-  "state": "missing"
+  "state": "pilot",
+  "model": "cloaking-field",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_DIMENSION_SHIFTER",
@@ -1541,7 +1545,9 @@
   "group": "vehicle equipment",
   "art": "icon 47",
   "build": "single devices",
-  "state": "missing"
+  "state": "pilot",
+  "model": "dimension-shifter",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_DISRUPTOR_BOMB_LAUNCHER",
@@ -1549,7 +1555,9 @@
   "group": "vehicle equipment",
   "art": "icon 13",
   "build": "alien bombs: one organic casing",
-  "state": "missing"
+  "state": "pilot",
+  "model": "disruptor-bomb-launcher",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_FRAGMENT",
@@ -1564,7 +1572,9 @@
   "group": "vehicle equipment",
   "art": "icon 15",
   "build": "alien bombs: one organic casing",
-  "state": "missing"
+  "state": "pilot",
+  "model": "disruptor-multi-bomb-launcher",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_GLM_AIR_DEFENSE",
@@ -1642,7 +1652,9 @@
   "group": "vehicle equipment",
   "art": "icon 44",
   "build": "single devices",
-  "state": "missing"
+  "state": "pilot",
+  "model": "large-disruption-shield",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_LASER_DEFENSE_ARRAY",
@@ -1760,7 +1772,9 @@
   "group": "vehicle equipment",
   "art": "icon 42",
   "build": "single devices",
-  "state": "missing"
+  "state": "pilot",
+  "model": "missile-evasion-matrix",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_PASSENGER_MODULE",
@@ -1788,7 +1802,9 @@
   "group": "vehicle equipment",
   "art": "icon 4",
   "build": "defence dome: small gun balls on one housing",
-  "state": "missing"
+  "state": "pilot",
+  "model": "plasma-multi-system",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_PLASMA_TURRET_CANNON",
@@ -1906,7 +1922,9 @@
   "group": "vehicle equipment",
   "art": "icon 43",
   "build": "single devices",
-  "state": "missing"
+  "state": "pilot",
+  "model": "small-disruption-shield",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_STASIS_BOMB_LAUNCHER",
@@ -1914,7 +1932,9 @@
   "group": "vehicle equipment",
   "art": "icon 14",
   "build": "alien bombs: one organic casing",
-  "state": "missing"
+  "state": "pilot",
+  "model": "stasis-bomb-launcher",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_TELEPORTER",
@@ -1922,7 +1942,9 @@
   "group": "vehicle equipment",
   "art": "icon 46",
   "build": "single devices",
-  "state": "missing"
+  "state": "pilot",
+  "model": "teleporter",
+  "kind": "pod"
  },
  {
   "key": "AGENTTYPE_ANDROID",
@@ -2020,7 +2042,7 @@
   "group": "other people",
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
-  "state": "blockout",
+  "state": "pilot",
   "model": "xcom-agent",
   "kind": "agent"
  },
@@ -2126,7 +2148,7 @@
   "group": "other people",
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
-  "state": "blockout",
+  "state": "pilot",
   "model": "xcom-agent",
   "kind": "agent"
  },
