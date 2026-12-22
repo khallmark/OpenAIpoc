@@ -57,9 +57,9 @@ class Moves:
     @contextmanager
     def shoes(self):
         """This body's feet, knees and palms instead of the average's."""
-        names = "TOE", "HEEL", "SOLE", "KNEE", "PALM"
+        names = "TOE", "HEEL", "SOLE", "PALM"
         keep = [getattr(clips, n) for n in names]
-        for n, v in zip(names, (self.toe, self.heel, self.at["foot_l"].z, 2.15 * 0.95, keep[4] * self.fit.hand)):
+        for n, v in zip(names, (self.toe, self.heel, self.at["foot_l"].z, keep[3] * self.fit.hand)):
             setattr(clips, n, v)
         try:
             yield
@@ -86,20 +86,39 @@ class Moves:
             out[f"ankle_{s}"] = (ax, ay, az, *aim)
         free = {k: v for k, v in pose.items() if k not in ("grip", "support", "press_l", "press_r")}
         was = self.other.solve(free)
-        now = self.body.solve({**free, "move": out["move"]})
+        if rests := max(pose.get("prop_l", 0), pose.get("prop_r", 0)):
+            self.lower(out, free, was, rests)
+        now = self.body.solve({**free, **{k: out[k] for k in ("move", "spine", "chest") if k in out}})
         for key, s in (("grip", "r"), ("palm_l", "l"), ("palm_r", "r")):
             if key not in pose:
                 continue
             p, a, b = Vector(pose[key][:3]), shoulder(AVERAGE, was, s), shoulder(self.at, now, s)
             q = b + (p - a) * self.arms
             if key == "grip":
-                q.y -= self.clear * (1 if pose.get("support") else 0.3)
+                q.y -= self.clear * (1 if pose.get("support") else 0.3) * (1 - lying)  # Lying down, the weapon is beside the chest.
+                q.z += (p.z - q.z) * lying  # The elbows rest on the floor, not at the height of the shoulders.
             else:
                 q.z += (p.z - q.z) * (1 - smoothstep(1.6, 4.0, p.z))  # A hand on the floor stays there.
             if key == "grip" and pose.get("support"):
                 q += self.near(q, pose, now) * pose["support"]
             out[key] = (*q, *pose[key][3:])
         return out
+
+    def lower(self, out, free, was, rests):
+        """Arch the back less, until the elbows of these arms reach the floor."""
+        upper = lambda at: (at["upperarm_l"] - at["forearm_l"]).length
+        height = lambda at, solved: sum(shoulder(at, solved, s).z for s in "lr") / 2 - upper(at)
+        spine, chest = (out.get(b, (0, 0, 0)) for b in ("spine", "chest"))
+        bend, step, want = 0.0, 5.0, height(AVERAGE, was)
+        for _ in range(4):
+            tries = []
+            for b in (bend, bend + step):
+                out["spine"], out["chest"] = (spine[0] + b / 2, *spine[1:]), (chest[0] + b / 2, *chest[1:])
+                tries.append(height(self.at, self.body.solve({**free, **{k: out[k] for k in ("move", "spine", "chest")}})))
+            bend += step * (want - tries[0]) / (tries[1] - tries[0])
+            step = 1.0
+        bend *= rests
+        out["spine"], out["chest"] = (spine[0] + bend / 2, *spine[1:]), (chest[0] + bend / 2, *chest[1:])
 
     def near(self, grip, pose, out):
         """How far to bring a weapon in, so that the left hand reaches it."""
