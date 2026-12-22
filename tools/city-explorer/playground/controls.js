@@ -44,7 +44,7 @@ export function controls(adapter) {
     const inputs=[...root.querySelectorAll('[type=number]')], markers=[...svg.querySelectorAll('g')];
     const options=rows=>rows.map(([key,name])=>new Option(name,key));
     unit.replaceChildren(...options(Object.entries(adapter.shooters)));
-    let active=false, shot, frame, previous, t=0, picking, lights=[], at, aim, down;
+    let active=false, shot, frame, previous, t=0, picking, lights=[], at, aim, down, waiting=false;
     function refresh() {
         if (!active || !shot) return;
         const {left,top,width,height}=canvas.getBoundingClientRect();
@@ -85,7 +85,8 @@ export function controls(adapter) {
         for (const name of ['Place','Aim']) $('#'+name).setAttribute('aria-pressed',mode===name);
         canvas.style.cursor=mode?'crosshair':'';
     }
-    function error(message) {
+    function error(e) {
+        waiting=!!e.waiting;
         shot=null;
         lights=[];
         t=0;
@@ -93,7 +94,7 @@ export function controls(adapter) {
         $('time').textContent='0.00 s';
         pause();
         svg.style.display='none';
-        $('output').textContent=message;
+        $('output').textContent=e.message;
         adapter.exit();
         for (const control of [clock,$('#fire'),$('#reset'),$('#flash'),$('#impact'),$('#focus')]) control.disabled=true;
     }
@@ -106,11 +107,19 @@ export function controls(adapter) {
             if (![...at,...aim].every(Number.isFinite)) throw Error('Enter all six coordinates.');
             if (at.every((x,i)=>x===aim[i])) throw Error('Choose a separate target.');
             shot=adapter.prepare(unit.value,gun.value,at,aim);
+            waiting=false;
             for (const control of root.querySelectorAll(':disabled')) control.disabled=false;
             clock.max=shot.duration;
             svg.style.display='';
             seek(0);
-        } catch (e) { error(e.message); }
+        } catch (e) { error(e); }
+    }
+    // The viewer calls this once its optional models arrive.
+    function retry() {
+        if (!active || !waiting) return;
+        const mode=picking;
+        prepare();
+        pick(mode);
     }
     function setPoint(point,offset) {
         point.forEach((n,i)=>inputs[i+offset].value=+n.toFixed(6));
@@ -141,7 +150,7 @@ export function controls(adapter) {
             setPoint(a,0);setPoint(b,3);
             prepare();
             if (shot) adapter.focus(a,b);
-        } catch (e) { inputs.forEach(i=>i.value='');error(e.message); }
+        } catch (e) { inputs.forEach(i=>i.value='');error(e); }
     };
     $('#close').onclick=close;
     $('#focus').onclick=()=>adapter.focus(at,aim);
@@ -171,5 +180,5 @@ export function controls(adapter) {
     window.addEventListener('keydown',e=>{
         if (active && e.key==='Escape') {e.stopImmediatePropagation();close()}
     },true);
-    return {close,refresh,get active(){return active},get lights(){return lights}};
+    return {close,refresh,retry,get active(){return active},get lights(){return lights}};
 }
