@@ -59,6 +59,7 @@ const cases = [
   ["a misspelt mount kind on equipment", "lancer-7000", (j) => { info(j).fits = "wepon"; }, /unknown mount kind wepon/],
   ["a misspelt mount kind on a craft", "valkyrie-interceptor", (j) => { info(j).slots.slot_00 = "wepon"; }, /unknown mount kind wepon/],
   ["a badly named slot", "valkyrie-interceptor", (j) => { info(j).slots.nose = "weapon"; }, /must be named slot_00/],
+  ["a hidden mount that does not exist", "valkyrie-interceptor", (j) => { info(j).hidden = ["slot_09"]; }, /hidden mount slot_09/],
   ["a scaled socket", "lancer-7000", (j) => { node(j, "mount").scale = [2, 2, 2]; }, /socket mount is scaled/],
   ["a mirrored socket", "lancer-7000", (j) => { node(j, "mount").scale = [-1, 1, 1]; }, /socket mount is scaled or mirrored/],
   ["a socket with a mesh", "lancer-7000", (j) => { node(j, "mount").mesh = 0; }, /socket mount has a mesh/],
