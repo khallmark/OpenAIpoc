@@ -322,9 +322,13 @@ def build():
                 pose[f"tentacle{i}_{j}"] = (pose[f"tentacle{i}_{j}"][0] @ turn.to_matrix(),)
         return pose
 
+    def play(name, keys):
+        # clip() keys from frame 1, which would delay every clip by a frame.
+        clip(arm, name, [(t - 1 / 24, p) for t, p in keys])
+
     def loop(name, base, seconds, size):
         keys = [sway(base, k / 16, size) for k in range(16)]
-        clip(arm, name, [(k * seconds / 16, dry(arm, p)) for k, p in enumerate([*keys, keys[0]])])
+        play(name, [(k * seconds / 16, dry(arm, p)) for k, p in enumerate([*keys, keys[0]])])
     loop("idle", plate, 4.0, 0.8)
     # Each original facing is a loop of its own, in which only the head and
     # the tentacles move. The first key is the first frame.
@@ -352,8 +356,8 @@ def build():
             now.append([tuple(Vector(p).lerp(Vector(q), w) + Vector((sin(9 * t + i + j * 0.7), 0, 0.8 + sin(11 * t + 2 * i - j * 0.8))) * thrash * j / 10) for j, (p, q) in enumerate(zip(a, b))])
         drop = smoothstep(0.15, 0.85, t) + 0.12 * sin(pi * smoothstep(0.85, 1.25, t))
         fall.append((t, dry(arm, {**reach(arm, now, 0, 14 + 10 * sin(pi * min(1, t / 0.3)) - 34 * drop), "tail": (0, 0, 5 * sin(7 * t) * (1 - t / last))})))
-    clip(arm, "fall", fall)
-    clip(arm, "dead", [(0, fall[-1][1]), (0.1, fall[-1][1])])
+    play("fall", fall)
+    play("dead", [(0, fall[-1][1]), (0.1, fall[-1][1])])
 
 
 MODELS = {R: (build, {"kind": "alien", "space": "ground", "status": "pilot", "covers": ["AGENTTYPE_QUEENSPAWN"], "rig": "own",
