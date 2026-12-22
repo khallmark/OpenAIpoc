@@ -45,10 +45,20 @@ def lift(d):
 
 
 def build():
-    hide, net, crease = f"{R}.clay", f"{R}.net.clay", f"{R}.crease.clay"
-    material(hide, 0xB49A84, 0.75, bevel=0)
-    material(net, 0x8088A0, 0.6, bevel=0)
-    material(crease, 0x5A4238, 0.8, bevel=0)
+    c = COLOURS[R]
+    skin, net, crease = f"{R}.hide", f"{R}.net.gill", f"{R}.vein"
+
+    def pole(n):
+        """The left end and the back darken in long strands."""
+        x, y, _ = n.new("SeparateXYZ", {0: n.pos}).outputs
+        strands = n.noise(1.0, 4, n.scaled((0.16, 1.1, 1.1)), 0.6)
+        lit = n.math("MULTIPLY", n.ramp(x, -14.5, -8.5), n.math("SUBTRACT", 1.0, n.math("MULTIPLY", n.ramp(y, -1.0, 4.0), 0.75)))
+        return n.math("ADD", lit, n.math("MULTIPLY", n.ramp(strands, 0.52, 0.72), 0.7), clamp=True)
+
+    hide(skin, c["hide"], relief=lambda n: (None, n.math("ADD", n.math("MULTIPLY", n.noise(1.0, 4, n.scaled((0.2, 1.6, 1.6)), 0.6), 0.6), n.math("MULTIPLY", n.noise(2.2, 5), 0.5))),
+         depth=0.22, rough=0.34, size=1.3, shade=pole)
+    web(net, c["net"])
+    worm(crease, c["crease"])
     m = Mesh(R)
     # Rings spread from the middle of the mouth to its edge, then on round the
     # egg to the far side, so the lip is an edge loop of any shape.
@@ -67,7 +77,7 @@ def build():
             lip = curve(edge, f)[0]
             t = lip * s + (pi - lip) * beyond
             d = centre * cos(t) + (e1 * cos(f) + e2 * sin(f)) * sin(t)
-            p = place_on(d)
+            p, pit = place_on(d), 0.0
             if beyond:
                 out = {0.012: 0.26, 0.035: 0.24}.get(beyond, 0.2 * max(0, 1 - beyond * 6))
             elif s == 1:
@@ -78,14 +88,14 @@ def build():
                 # noise_vector is seeded from the clock, so take three samples.
                 q += 0.3 * Vector([noise.noise(q * 1.1 + Vector((9.1 * k, 4.7 * k, 0))) for k in range(3)])
                 near = noise.voronoi(q)[0]
-                pit = smoothstep(0.10, 0.24, near[1] - near[0]) * (1 - smoothstep(0.88, 0.96, s))
-                out = lerp(-0.1, -0.7, s**6) - 1.0 * pit
-            row.append(m.v(p + lift(d) * out))
+                pit = smoothstep(0.09, 0.27, near[1] - near[0]) * (1 - smoothstep(0.88, 0.96, s))
+                out = lerp(-0.1, -0.7, s**6) - 0.8 * pit
+            row.append(m.v(p + lift(d) * out, mask=pit))
         rows.append(row)
     for row, at in ((rows[0], 0), (rows[-1], -1)):
         rows[at] = [row[0]] * sides
     m.grid(rows[: inner + 1], net, wrap=True)
-    m.grid(rows[inner:], hide, wrap=True)
+    m.grid(rows[inner:], skin, wrap=True)
 
     # Dark creases of the hide, traced on the plate.
     for path in (
@@ -98,9 +108,9 @@ def build():
         [(46, 0.60), (39, 0.62), (32, 0.67), (23, 0.71)],
         [(40, 0.64), (47, 0.655), (52, 0.67), (60, 0.68)],
     ):
-        vein(m, egg, path, 0.15, crease, tip=0.7, sides=5)
+        vein(m, egg, path, 0.17, crease, tip=0.6, sides=5, jag=0.25)
     finish(m)
 
 
-MODELS = {R: (build, {"kind": "ufo", "space": "city", "status": "blockout", "covers": ["VEHICLETYPE_ALIEN_PROBE"],
+MODELS = {R: (build, {"kind": "ufo", "space": "city", "status": "pilot", "covers": ["VEHICLETYPE_ALIEN_PROBE"],
                       "inferred": ["lower edge of the mouth and the underside", "creases on the far side"]})}
