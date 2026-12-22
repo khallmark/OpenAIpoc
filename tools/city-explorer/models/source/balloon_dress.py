@@ -13,10 +13,10 @@ def balloon_dress(name):
 
     def build():
         def sun(n, c):
-            # Orange at the front of the brim, gold towards the back, with
-            # yellow patches and rows of stitches.
+            # The brim tilts back, so its far half shows most: orange seen from
+            # the front, gold from behind. Yellow patches, rows of stitches.
             d = Draw(n, c)
-            d.fill(n.ramp(n.math("ADD", d.y, n.math("MULTIPLY", n.noise(0.7, 3), 1.6)), -0.4, 2.2), 0xDC9E1C)
+            d.fill(n.ramp(n.math("ADD", d.y, n.math("MULTIPLY", n.noise(0.7, 3), 1.6)), 2.0, -0.6), 0xDC9E1C)
             for a, b, r in ((-2.9, -1.7, 0.95), (3.1, 0.6, 1.0), (-1.7, 3.0, 1.15), (1.5, -3.2, 0.8)):
                 u, v = n.math("DIVIDE", n.math("SUBTRACT", d.x, a), r), n.math("DIVIDE", n.math("SUBTRACT", d.y, b), r * 0.8)
                 q = n.math("ADD", n.math("SQRT", n.math("ADD", n.math("MULTIPLY", u, u), n.math("MULTIPLY", v, v))), n.math("MULTIPLY", n.math("SUBTRACT", n.noise(1.2, 2), 0.5), 0.5))
