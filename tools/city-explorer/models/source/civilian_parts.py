@@ -1,19 +1,66 @@
-"""Bodies, heads, clothes and shoes shared by the eighteen civilians.
+"""Bodies, heads, clothes, shoes and materials shared by the eighteen civilians.
 
-A civilian is two figures (man, woman), one head, one arm and one leg, all
-taking a few numbers, dressed with drape(): one closed sheet that makes every
-skirt, coat, shawl, bodice, sleeve band and boot shaft. A garment belongs to
-the part it hangs from, so a coat goes with the body and a skirt with the
-legs, and both still fit any other legs or body."""
+A civilian is one of two figures (man, woman) with one head, arm, hand, leg and
+shoe, all taking a few numbers, dressed with two tools: drape() hangs a closed
+sheet of cloth from the body and sweep() runs a sleeve or trouser leg along a
+limb. A garment belongs to the part it hangs from, so a coat goes with the body
+and a skirt with the legs, and both still fit any other legs or body.
+
+Colours and surfaces are at the end of this file: SKIN and HAIR name the tones,
+and fabric(), leather(), skin() and hair() make every material, so the whole
+family can be restyled here."""
 
 from humanoid_parts import *
 
 # (z, half width, half depth, centre y), like TRUNK but with the depth of a
 # clothed civilian built in.
 MAN = [(12.2, 1.75, 1.40, 0.15), (13.4, 2.10, 1.65, 0.15), (14.6, 1.95, 1.50, 0.10), (16.0, 1.92, 1.45, 0.05), (17.4, 2.25, 1.65, 0.0), (18.9, 2.60, 1.85, 0.05),
-       (19.9, 2.55, 1.70, 0.10), (20.6, 2.0, 1.35, 0.15), (21.1, 1.25, 1.10, 0.15), (21.7, 0.92, 0.95, 0.10), (22.6, 0.86, 0.92, 0.0), (23.4, 0.82, 0.88, 0.0)]
+       (19.9, 2.45, 1.62, 0.10), (20.5, 1.85, 1.30, 0.15), (21.0, 1.18, 1.08, 0.16), (21.6, 0.88, 0.92, 0.14), (22.4, 0.80, 0.87, 0.06), (23.2, 0.77, 0.83, 0.04)]
 WOMAN = [(12.2, 1.75, 1.45, 0.20), (13.3, 2.15, 1.65, 0.20), (14.4, 1.98, 1.50, 0.15), (16.2, 1.45, 1.12, 0.05), (17.4, 1.65, 1.25, 0.0), (18.9, 2.05, 1.40, 0.05),
-         (19.9, 2.20, 1.35, 0.10), (20.6, 1.75, 1.12, 0.15), (21.1, 1.0, 0.92, 0.15), (21.7, 0.72, 0.76, 0.10), (22.6, 0.66, 0.72, 0.0), (23.4, 0.62, 0.70, 0.0)]
+         (19.9, 2.15, 1.30, 0.10), (20.5, 1.65, 1.08, 0.15), (21.0, 0.98, 0.88, 0.16), (21.6, 0.68, 0.73, 0.14), (22.4, 0.61, 0.69, 0.06), (23.2, 0.58, 0.66, 0.04)]
+
+
+def bell(x, wide):
+    return math.exp(-(x / wide) ** 2)
+
+
+_torso, _around = torso, around
+
+
+def torso(keys):
+    """Trunk surface shared by bodies and clothes, so that both have the same
+    waist, sloping shoulders, chest, spine and shoulder blades."""
+    plain = _torso([(z, rx + 0.46 * bell(z - 20.8, 0.60) - 0.17 * bell(z - 15.7, 1.0), ry - 0.08 * bell(z - 15.7, 1.0), cy - 0.10 * smoothstep(13.0, 17.0, z)) for z, rx, ry, cy in _dense(keys)])
+
+    def fn(u, z, lift=0.0):
+        p = plain(u, z, lift)
+        d = abs(p.x)
+        if cos(math.radians(u)) > 0:
+            p.y -= 0.13 * bell(d - 0.95, 0.75) * bell(z - 18.9, 0.8) - 0.07 * bell(d, 0.3) * bell(z - 18.4, 1.6)
+        else:
+            p.y += 0.13 * bell(d - 1.15, 0.65) * bell(z - 19.0, 0.9) - 0.13 * bell(d, 0.38) * bell(z - 17.4, 2.4) + 0.16 * bell(d - 0.85, 0.7) * bell(z - 12.9, 0.9)
+        return p
+    return fn
+
+
+def _dense(keys):
+    """Keys with stations close enough to carry the shape of the shoulders."""
+    lo, hi = keys[0][0], keys[-1][0]
+    more = [z for z in (14.8, 15.7, 16.6, 19.9, 20.3, 20.75, 21.2, 21.7) if lo < z < hi and all(abs(z - k[0]) > 0.12 for k in keys)]
+    return sorted([*keys, *((z, *curve(keys, z)) for z in more)])
+
+
+def leg_set(v):
+    """How far the flesh of the leg lies behind the bones: thigh a little in
+    front, calf well behind, as the side views show."""
+    return curve([(-0.1, 0.06), (0.0, 0.05), (0.2, -0.05), (0.42, 0.04), (0.52, 0.10), (0.64, 0.36), (0.76, 0.36), (0.92, 0.24), (1.2, 0.22)], v)[0]
+
+
+def around(a, b, radius, front=(0, -1, 0)):
+    """Surface round a limb. On the leg it follows leg_set()."""
+    fn = _around(a, b, radius, front)
+    start = {LIMBS["thigh"][1]: 0.0, LIMBS["shin"][1]: 0.5}.get(tuple(a))
+    return fn if start is None else lambda u, v, lift=0.0: fn(u, v, lift) + Vector((0, leg_set(start + v / 2), 0))
 
 
 def figure(keys, bust=0.0, cloth=False):
@@ -30,25 +77,18 @@ def figure(keys, bust=0.0, cloth=False):
     return fn
 
 
-def scaled(keys, k):
-    """The same limb, thinner or thicker."""
-    return [(v, r * k) for v, r in keys]
-
-
-BARE = [(-0.075, 0.15), (-0.068, 0.45), (-0.045, 0.78), (-0.01, 1.0), (0.05, 1.08), *ARM[2:]]
-
-
 # ----------------------------------------------------------------- clothes
 
 
-def hang(p, follow=1.0, spread=1.5):
+def hang(p, follow=1.0, spread=0.9):
     """Weights of cloth that hangs from the waist: each side goes with its own
-    leg, the middle stretches between them and the top stays on the trunk.
-    A full skirt follows less and spreads the change over its whole width."""
+    leg, a strip in the middle joins them and the top stays on the trunk. A
+    full skirt follows less and spreads the change over its whole width."""
     if p.z > 14.0:
         w = trunk_weight(p.z)
         return {w: 1.0} if isinstance(w, str) else w
-    k = follow * smoothstep(13.8, 10.3, p.z)
+    # The strip between the legs lags behind them, like a deep fold.
+    k = follow * smoothstep(13.9, 11.3, p.z) * (1 - 0.22 * math.exp(-(p.x / spread) ** 2))
     left = smoothstep(-spread, spread, p.x)
     shin = smoothstep(8.6, 6.4, p.z)
     w = {"hips": 1 - k}
@@ -58,130 +98,487 @@ def hang(p, follow=1.0, spread=1.5):
     return {b: v for b, v in w.items() if v > 0}
 
 
-def drape(m, fn, top, hem, mat, weight=hang, arc=None, thick=0.16, sides=28, rows=9):
+def pleats(fn, amp, n, top, hem, sharp=0.0, phase=0.0, twist=0.0):
+    """Folds that start at height top and are deepest at the hem. twist runs
+    them round the body, in radians for each unit of height."""
+    def out(u, z, lift=0.0):
+        a = math.radians(u) * n + phase + twist * z + 0.9 * sin(math.radians(u) * 2 + phase)
+        wave = sin(a) + sharp * sin(2 * a + 0.7)
+        return fn(u, z, lift + amp * wave * smoothstep(top, hem, z))
+    return out
+
+
+def drape(m, fn, top, hem, mat, weight=hang, arc=None, thick=0.16, sides=28, rows=9, lining=None):
     """Closed sheet of cloth between top(u) and hem(u) on the surface fn(u, v, lift).
 
     It goes all the way round, or spans arc = (from, to) degrees; arc may be a
     function of t, 0 at the top and 1 at the hem. weight is a bone, a dict or
-    a function of the position."""
+    a function of the position. lining is the material of the inside."""
     top_ = top if callable(top) else lambda u: top
     hem_ = hem if callable(hem) else lambda u: hem
     arc_ = arc if callable(arc) else lambda t: arc or (0, 360)
     w = weight if callable(weight) else lambda p: weight
+    # A second row just above the hem keeps the edge crisp.
+    ts = [k / (rows - 1) for k in range(rows)]
+    ts = [0, 0.25 / rows, *ts[1:-1], 1 - 0.25 / rows, 1]
     rings = []
     for i in range(sides + 1 if arc else sides):
         face, back = [], []
-        for k in range(rows + 1):
-            t = k / rows
+        for t in ts:
             u = lerp(*arc_(t), i / sides)
             v = lerp(top_(u), hem_(u), t)
-            for row, lift in ((face, 0), (back, -thick)):
+            edge = t in (0, 1)
+            for row, lift in ((face, -0.35 * thick if edge else 0), (back, -0.75 * thick if edge else -thick)):
                 p = fn(u, v, lift)
                 row.append(m.v(p, w(p)))
-        rings.append(face + back[::-1])
+        rings.append((face, back))
+    n = len(ts)
     if not arc:
-        m.grid([*rings, rings[0]], mat, wrap=True)
-        return
-    m.grid(rings, mat, wrap=True)
-    for ring, flip in ((rings[0], False), (rings[-1], True)):
-        ids = [m.v(m.xf.inverted() @ m.verts[i], m.weights[i]) for i in ring]
-        n = len(ids)
-        m.grid([ids[: n // 2], ids[: n // 2 - 1 : -1]], mat, flip=not flip)
+        rings.append(rings[0])
+    m.grid([f for f, _ in rings], mat)
+    m.grid([[f[-1], b[-1]] for f, b in rings], mat)
+    m.grid([b[::-1] for _, b in rings], lining or mat)
+    m.grid([[b[0], f[0]] for f, b in rings], mat)
+    if arc:
+        for (f, b), flip in ((rings[0], False), (rings[-1], True)):
+            ids = [m.v(m.xf.inverted() @ m.verts[i], m.weights[i]) for i in f + b]
+            m.grid([ids[:n], ids[n:]], mat, flip=not flip)
+
+
+def sweep(m, stations, mat, sides=14, shape=None, hollow=False, start=True, mask=None):
+    """Run a round section along [(point, radius, weight), ...].
+
+    shape(t, a) scales the radius around the ring. hollow turns the far end
+    inwards, like the opening of a sleeve; otherwise both ends are capped."""
+    pts = [Vector(p) for p, *_ in stations]
+    n, up, rows = len(pts), None, []
+    for k, (p, (_, r, w)) in enumerate(zip(pts, stations)):
+        d = (pts[min(n - 1, k + 1)] - pts[max(0, k - 1)]).normalized()
+        if up is None:
+            up = Vector((0, -1, 0))
+        up = (up - d * up.dot(d)).normalized()
+        side = d.cross(up)
+        t = k / (n - 1)
+        ring = lambda r, back=0.0: [m.v(p - d * back + (side * cos(a) + up * sin(a)) * (r * (shape(t, a) if shape else 1)), w, mask) for a in (i * TAU / sides for i in range(sides))]
+        rows.append(ring(r))
+        if hollow and k == n - 1:
+            rows += [ring(r - 0.035, -0.03), ring(r - 0.11, -0.01), ring(r - 0.13, 0.5)]
+    m.grid(rows, mat, wrap=True, flip=True)
+    if start:
+        m.cap(rows[0], mat, flip=False)
+    if not hollow:
+        m.cap(rows[-1], mat, flip=True)
+    return rows
+
+
+def crumple(amp, seed=0.0, at=((0.5, 0.10), (0.9, 0.12))):
+    """Creases across a sleeve or trouser leg, strongest at the joints."""
+    def shape(t, a):
+        k = 0.35 + sum(math.exp(-((t - c) / w) ** 2) for c, w in at)
+        return 1 + amp * k * (sin(t * 47 + 1.7 * sin(a + seed) + seed) * 0.7 + 0.5 * sin(t * 23 - 2 * a + seed * 2))
+    return shape
+
+
+def band(m, fn, lo, hi, mat, lift=0.12, weight=None, sides=24, thick=0.22):
+    """Belt, collar or cuff round a surface."""
+    drape(m, lambda u, z, d=0.0: fn(u, z, d + lift), hi, lo, mat, weight=weight or (lambda p: trunk_weight(p.z)), sides=sides, rows=2, thick=thick)
+
+
+def strap(m, fn, path, width, mat, lift=0.12, thick=0.10, weight=None, n=18, ends=True):
+    """Flat ribbon over a surface through [(u, z), ...]: sash, strap, placket."""
+    w = weight if callable(weight) else (lambda p: weight) if weight else (lambda p: trunk_weight(p.z))
+    keys = [(i / (len(path) - 1), *q) for i, q in enumerate(path)]
+    wide = width if callable(width) else lambda t: width
+    rows = []
+    for i in range(n + 1):
+        t = i / n
+        here, ahead, behind = (curve(keys, max(0, min(1, x))) for x in (t, t + 0.02, t - 0.02))
+        p = fn(*here, 0.0)
+        out = (fn(*here, 0.5) - p).normalized()
+        d = fn(*ahead, 0.0) - fn(*behind, 0.0)
+        side = d.cross(out).normalized() * wide(t) / 2
+        row = [p + side * q + out * (lift + h) for q, h in ((-1, -thick), (-0.94, 0), (0, 0.02), (0.94, 0), (1, -thick))]
+        rows.append([m.v(q, w(q)) for q in row])
+    m.grid(rows, mat, wrap=True)
+    if ends:
+        m.cap(rows[0], mat, flip=True)
+        m.cap(rows[-1], mat)
 
 
 # -------------------------------------------------------------- body parts
 
 
-def trunk(m, skin, mat):
-    zs = [13.3, 13.8, 14.4, 15.0, 15.6, 16.2, 16.8, 17.5, 18.1, 18.7, 19.3, 19.9, 20.3, 20.6, 20.9, 21.2, 21.6, 22.1]
-    loft(m, skin, zs, mat, trunk_weight, 24)
+def trunk(m, skin, mat, top=21.4, bare=False, tuck=0.38):
+    """Chest and waist. A bare one carries the throat up to the jaw."""
+    zs = [13.3, 13.8, 14.4, 15.0, 15.6, 16.2, 16.8, 17.4, 17.9, 18.3, 18.7, 19.1, 19.5, 19.9, 20.2, 20.5, 20.8, 21.1, 21.4, 21.7, 22.0, 22.4, 22.7, 23.0]
+    # Tucked in below the waist, so it stays inside any trousers or skirt.
+    neck = 0.0 if bare else 0.14
+    loft(m, lambda u, z, d=0.0: skin(u, z, d - tuck * smoothstep(15.0, 14.2, z) - neck * smoothstep(21.0, 21.35, z)), [z for z in zs if bare or z <= top], mat, trunk_weight, 28)
 
 
-def hips(m, skin, mat):
+PELVIS = [(11.75, 1.9, 1.05, 0.10), (12.2, 2.38, 1.12, 0.08), (12.9, 2.58, 1.36, 0.10), (13.6, 2.46, 1.57, 0.12), (14.4, 2.14, 1.56, 0.12), (15.2, 1.98, 1.50, 0.08)]
+
+
+def hips(m, mat, k=1.0, top=15.1, slim=1.0):
+    """Seat of the trousers or bare hips; the thighs slide inside it."""
     m.on("l").rigid("hips")
-    rows = loft(m, skin, [12.35, 12.8, 13.4, 14.0, 14.6, 15.1], mat, trunk_weight, 24)
+
+    def weight(p):
+        side = 0.55 * smoothstep(0.7, 2.0, abs(p.x)) * smoothstep(13.8, 12.2, p.z)
+        w = trunk_weight(p.z)
+        w = {w: 1.0} if isinstance(w, str) else dict(w)
+        return {**{b: v * (1 - side) for b, v in w.items()}, f"thigh_{'l' if p.x > 0 else 'r'}": side} if side else w
+    fn = torso([(z, rx * k * lerp(slim, 1, smoothstep(13.0, 15.0, z)), ry * k, cy) for z, rx, ry, cy in PELVIS])
+    rows = [[m.v(p, weight(p)) for p in (fn(360 * i / 26, z) for i in range(26))] for z in (11.75, 11.95, 12.3, 12.7, 13.2, 13.7, 14.2, 14.7, top)]
+    m.grid(rows, mat, wrap=True)
     m.cap(rows[0], mat, flip=True)
 
 
-def shoe(m, s, mat, long=2.6, wide=0.76, high=1.15, point=0.35):
-    """Shoe or bare foot, heel to toe. point is the width left at the tip."""
+SHOULDER = [((0.9, 0.14, 20.70), 0.36, 0.0), ((1.54, 0.13, 20.58), 0.58, 0.25), ((2.16, 0.12, 20.24), 0.84, 0.6), ((2.68, 0.11, 19.76), 1.01, 1.0), ((3.02, 0.10, 19.16), 1.07, 1.35), ((3.16, 0.12, 18.54), 1.04, 1.8)]
+ARMS = [(0.2, 0.99), (0.26, 0.96), (0.34, 0.90), (0.42, 0.77), (0.49, 0.69), (0.55, 0.75), (0.62, 0.81), (0.70, 0.76), (0.80, 0.63), (0.90, 0.51), (1.0, 0.47)]
+
+
+def muscle(t, a):
+    """Section of a bare arm for sweep(): deltoid, biceps in front, triceps
+    behind and the flat of the wrist."""
+    f = sin(a)
+    return 1 + 0.07 * f * bell(t - 0.52, 0.10) - 0.09 * f * bell(t - 0.44, 0.10) + 0.08 * abs(cos(a)) * bell(t - 0.74, 0.08) - 0.10 * abs(cos(a)) * smoothstep(0.86, 1.0, t)
+
+
+def arm(m, s, mat, k=1.0, end=1.0, grow=None, shape=None, hollow=None, rows=22, wrist=None):
+    """Arm in one piece with the slope of the shoulder, bare or a sleeve.
+
+    end cuts a sleeve short and opens it. grow(v) adds to the radius, and
+    wrist is the radius a bare arm ends with, to meet its hand."""
     m.on(s)
-    ankle = Vector(LIMBS["foot"][1])
-    m.bone = f"foot_{s}"
-    m.tube([ankle + Vector((0, 0.05, 0.9)), ankle, ankle + Vector((0, -0.05, -0.9))], lambda t: wide * lerp(0.80, 0.90, t), mat, sides=12,
-           weight=lambda t: mix(f"shin_{s}", f"foot_{s}", t * 1.8))
-    rows = []
-    for t, w, h in [(0, 0.55, 0.80), (0.07, 0.90, 1.0), (0.26, 0.94, 1.08), (0.46, 1.0, 0.92), (0.68, 1.04, 0.72), (0.86, lerp(0.7, 0.95, point), 0.56), (1, point, 0.34)]:
-        y = lerp(1.25, -long, t)
-        x = 1.74 - 0.05 * y
-        rows.append([m.v((x + w * wide * cos(a), y, h * high * max(0, sin(a)) ** 0.72)) for a in [pi * i / 10 for i in range(11)]])
-    m.grid(rows, mat, wrap=True)
-    m.f(rows[0][::-1], mat)
-    m.f(rows[-1], mat)
-
-
-def leg(m, s, mat, k=1.0, start=0):
-    """Bare or trousered leg; start skips what a long skirt always hides."""
-    m.on(s)
-    limb(m, "thigh", "shin", scaled(LEG, k), mat, "hips", 22 if start == 0 else 14, 14, None, (start, 0.93))
-
-
-def shaft(m, s, fn, top, hem, mat, bone, **more):
-    """Band round a limb: boot shaft, cuff or cap sleeve."""
-    m.on(s)
-    drape(m, fn, top, hem, mat, weight=f"{bone}_{s}", sides=16, rows=more.pop("rows", 4), **more)
-
-
-def arm(m, s, mat, k=1.0, end=1):
-    """Arm with the shoulder that joins it to the trunk, bare or in a sleeve.
-    A shorter end makes a short sleeve to wear over a thinner arm."""
-    m.on(s)
-    limb(m, "upperarm", "forearm", scaled(BARE, k), mat, f"clavicle_{s}", round(28 * end) + 2, 12, None, (0, end))
-    m.tube([(x, 0.12, z - 0.45 - 0.5 * k) for x, z in ((0.9, 20.95), (1.5, 20.95), (2.1, 20.87), (2.6, 20.75), (2.95, 20.55), (3.1, 20.2))],
-           lambda t: k * lerp(0.92, 1.03, t), mat, sides=14, weight=lambda t: mix("chest", f"clavicle_{s}", t * 2.2))
+    names = ["chest", f"clavicle_{s}", f"upperarm_{s}"]
+    stations = []
+    for p, r, w in SHOULDER:
+        # A thinner arm keeps the height and the width of the shoulder.
+        x, y, z = p
+        i = min(1, int(w))
+        stations.append(((x + (1 - k) * 0.45 * min(1, w), y, z + (1 - k) * 0.30 * (1 - w / 1.8)), r * k + (grow(0.0) if grow else 0), mix(names[i], names[i + 1], w - i)))
+    at = chain("upperarm", "forearm")
+    for i in range(1, rows + 1):
+        v = lerp(0.20, end, i / rows)
+        r = curve(ARMS, v)[0] * k + (grow(v) if grow else 0)
+        stations.append((at(v), lerp(r, wrist, smoothstep(0.78, 0.96, v)) if wrist else r, mix(names[2], f"forearm_{s}", (v - 0.435) / 0.13)))
+    sweep(m, stations, mat, shape=shape or muscle, hollow=end < 1 if hollow is None else hollow)
 
 
 def hand(m, s, mat, k=1.0):
-    """The shared grip hand, made slimmer about the wrist."""
+    """Relaxed hand: flat palm, tapering fingers with knuckles that still close
+    round a grip 0.55 thick."""
+    m.on(s).rigid("hand")
+    w = Vector(LIMBS["hand"][1])
+    flat = lambda t, a: lerp(1.0, 0.62, smoothstep(0.15, 0.55, t)) + (1.02 - 0.62) * smoothstep(0.15, 0.55, t) * abs(sin(a))
+    at = lambda x, y, z: w + Vector((x, y, z)) * k
+    sweep(m, [(at(x, y, z), rad * k, mix(f"forearm_{s}", f"hand_{s}", (0.35 - z) * 1.4)) for x, y, z, rad in ((-0.02, 0.02, 0.35, 0.42), (0.0, 0.0, 0.0, 0.42), (0.03, -0.04, -0.35, 0.47), (0.08, -0.07, -0.70, 0.57), (0.12, -0.10, -1.02, 0.59), (0.15, -0.12, -1.28, 0.50))], mat, sides=12, shape=flat)
+    for i, long in enumerate((0.96, 1.08, 1.0, 0.82)):
+        y = -0.53 + 0.275 * i
+        bend = [(0.14, 0, -1.08), (0.25, -0.01, -1.34), (0.24, -0.02, -1.62), (0.10, -0.02, -1.92), (-0.12, -0.01, -2.02), (-0.36, 0.01, -1.94)]
+        pts = [at(x, y + dy, -1.08 + (z + 1.08) * long) for x, dy, z in bend]
+        m.tube(pts, lambda t: k * (0.165 - 0.055 * t + 0.016 * bell(t - 0.42, 0.10)), mat, sides=7)
+    m.tube([at(-0.02, -0.36, -0.42), at(-0.12, -0.64, -0.78), at(-0.24, -0.70, -1.14), at(-0.36, -0.60, -1.42)], lambda t: k * (0.20 - 0.075 * t), mat, sides=7)
+
+
+BARE_LEG = [(0.0, 1.20), (0.06, 1.34), (0.16, 1.34), (0.32, 1.13), (0.44, 0.90), (0.50, 0.86), (0.56, 0.90), (0.65, 1.02), (0.73, 0.93), (0.83, 0.68), (0.91, 0.54), (1.0, 0.54)]
+TROUSERS = [(0.0, 1.24), (0.06, 1.38), (0.16, 1.40), (0.32, 1.22), (0.45, 1.02), (0.52, 0.98), (0.63, 1.06), (0.73, 1.00), (0.86, 0.84), (1.0, 0.82)]
+
+
+def leg(m, s, mat, k=1.0, keys=BARE_LEG, span=(-0.05, 0.95), shape=None, hollow=False, rows=22, sides=16):
+    """Bare leg, tights or trousers. span starts below a skirt or ends short."""
     m.on(s)
-    first = len(m.verts)
-    glove(m, mat)
-    wrist = m.xf @ Vector(LIMBS["hand"][1])
-    for i in range(first, len(m.verts)):
-        m.verts[i] = wrist + (m.verts[i] - wrist) * k
+    at = chain("thigh", "shin")
+    stations = []
+    for i in range(rows + 1):
+        v = lerp(*span, i / rows)
+        p = at(max(0, v)) + Vector((0, leg_set(v), -11.45 * min(0, v)))
+        w = mix("hips", f"thigh_{s}", (v + 0.06) / 0.16) if v < 0.1 else mix(f"thigh_{s}", f"shin_{s}", (v - 0.435) / 0.13)
+        stations.append((p, curve(keys, max(0, v))[0] * k * (0.8 if v < -0.03 else 1), w))
+    sweep(m, stations, mat, sides=sides, shape=shape, hollow=hollow)
 
 
-HEAD = [(21.8, 0.86, 0.92, 0.05), (22.2, 0.92, 1.05, -0.06), (22.5, 1.02, 1.62, -0.26), (22.9, 1.22, 1.70, -0.18), (23.6, 1.42, 1.80, -0.04), (24.4, 1.48, 1.90, 0.08),
-        (25.1, 1.36, 1.78, 0.14), (25.7, 0.98, 1.32, 0.16), (26.0, 0.52, 0.72, 0.16), (26.12, 0.05, 0.06, 0.16)]
+def trousers(m, mat, section, seat=None, end=0.98, top=15.1, shape=None, hollow=True, fork=12.0, rows=20):
+    """Seat and both legs in one surface that forks between the legs, so no
+    seam shows and nothing stretches from one leg to the other in a step.
+
+    section(side, v, j) is point j of 16 round a leg: 0 at the front centre,
+    6 outside, 12 at the back centre, 13 to 15 on the inside."""
+    m.on("l")
+    seat = seat or torso(PELVIS)
+    zs = [top, *[lerp(top, fork, i / 7) for i in range(1, 7)], fork]
+
+    def weight(x, z):
+        w = trunk_weight(z)
+        w = {w: 1.0} if isinstance(w, str) else dict(w)
+        k = 0.62 * smoothstep(14.0, fork, z)
+        right = 1 - smoothstep(-0.9, 0.9, x)
+        w = {b: q * (1 - k) for b, q in w.items()}
+        w.update({"thigh_l": k * (1 - right), "thigh_r": k * right})
+        return {b: q for b, q in w.items() if q > 0}
+    ring = lambda z: [m.v(p, weight(p.x, z)) for p in (seat(15 * i, z) for i in range(24))]
+    waist = [ring(z) for z in zs[::-1]]
+    m.grid(waist, mat, wrap=True)
+    low = waist[0]
+    front, back = m.verts[low[0]], m.verts[low[12]]
+    inner = [m.v(back.lerp(front, i / 4) + Vector((0, 0, -0.22 * sin(pi * i / 4))), weight(0, fork)) for i in (1, 2, 3)]
+    for s, sign in (("l", 1), ("r", -1)):
+        first = [low[sign * j % 24] for j in range(13)] + inner
+        start = [m.verts[i].copy() for i in first]
+        rings = [first]
+        for i in range(1, rows + 1):
+            v = lerp(0.12, end, (i / rows))
+            w = mix("hips", f"thigh_{s}", 0.62 + (v - 0.12) / 0.20) if v < 0.2 else mix(f"thigh_{s}", f"shin_{s}", (v - 0.435) / 0.13)
+            c = chain("thigh", "shin")(v)
+            row = []
+            for j in range(16):
+                p = section(s, v, j)
+                if shape:
+                    q = Vector((c.x, c.y, p.z))
+                    p = q + (p - q) * shape(s)(v, TAU * j / 16)
+                p = Vector((p.x * sign, p.y, p.z))
+                p = start[j].lerp(p, smoothstep(0.06, 0.30, v)) if v < 0.30 else p
+                p.z = c.z
+                p.x = sign * max(0.03, p.x * sign)
+                row.append(m.v(p, w))
+            rings.append(row)
+        if hollow:
+            for r, dz in ((0.94, -0.02), (0.88, 0.02), (0.86, 0.5)):
+                c = chain("thigh", "shin")(end)
+                c.x *= sign
+                rings.append([m.v(c + (m.verts[i] - c) * r + Vector((0, 0, dz)), f"shin_{s}") for i in rings[rows]])
+        m.grid(rings, mat, wrap=True, flip=sign > 0)
 
 
-def head(m, mat, k=0.86, wide=1.0):
-    """Head and neck, k times the size of a helmet's; returns its surface
-    fn(u, z, lift) in unscaled heights, for hair, hats and masks."""
-    m.on("l").rigid("head")
-    base = torso([(z, rx * k * wide, ry * k, cy * k) for z, rx, ry, cy in HEAD])
-    size = lambda z: 21.8 + (z - 21.8) * k
+def round_leg(k=1.0, keys=TROUSERS):
+    """Section of an ordinary trouser leg for trousers()."""
+    at = chain("thigh", "shin")
 
-    def fn(u, z, lift=0.0):
-        p = base(u, z, lift)
-        return Vector((p.x, p.y, size(z)))
-    loft(m, fn, [z for z, *_ in HEAD], mat, lambda z: mix("neck", "head", (z - 21.8) / 0.8), 20)
-    m.prism([(fn(0, 24.5).y + 0.15, size(24.5)), (fn(0, 23.6).y - 0.42 * k, size(23.55)), (fn(0, 23.3).y + 0.15, size(23.3))], -0.24 * k, 0.24 * k, mat, bevel=0.09)
-    for s in (-1, 1):
-        m.ball((s * 1.42 * k * wide, 0.15, size(23.9)), (0.13, 0.30 * k, 0.45 * k), mat, sides=8, rings=6)
-    return fn
+    def section(s, v, j):
+        a = math.radians(22.5 * j - 45)
+        r = curve(keys, v)[0] * k
+        return at(v) + Vector((sin(a) * r, leg_set(v) - cos(a) * r, 0))
+    return section
 
 
-def hat(m, at, profile, mat, tilt=0.0, squash=(1, 1), sides=28):
-    """Hat turned from a closed profile, underside first. tilt raises the front."""
+# Heel to toe: (0..1 along the shoe, width, height of the upper).
+LAST = [(0, 0.42, 0.92), (0.05, 0.68, 1.14), (0.14, 0.78, 1.28), (0.28, 0.76, 1.30), (0.42, 0.76, 1.06), (0.56, 0.88, 0.80), (0.70, 0.95, 0.66), (0.83, 0.82, 0.56), (0.93, 0.56, 0.46), (1, 0.22, 0.30)]
+
+
+def shoe(m, s, upper, sole, long=2.6, wide=0.76, high=1.0, point=0.5, toe=None, heel=0.0, ankle=True):
+    """Shoe with a welted sole. point below 0.5 narrows the tip, toe is a cap
+    of another material and heel lifts the back by a block."""
+    m.on(s)
+    m.bone = f"foot_{s}"
+    a = Vector(LIMBS["foot"][1])
+    if ankle:
+        sweep(m, [(a + Vector((0, 0.18, z)), wide * r, mix(f"shin_{s}", f"foot_{s}", 0.6 - z * 0.8)) for z, r in ((0.95, 0.78), (0.5, 0.74), (0.0, 0.76), (-0.55, 0.84), (-0.95, 0.90))], upper, sides=14)
+    rows, under = [], []
+    for t, w, h in LAST:
+        y = lerp(1.36, 0.16 - long, t)
+        x = 1.74 - 0.05 * y
+        w *= wide * (1 if t < 0.6 else lerp(1, 0.55 + 0.9 * point, (t - 0.6) / 0.4))
+        lift = 0.24 + 0.05 * smoothstep(0.75, 1, t)
+        rows.append([m.v((x + w * cos(q), y, lift + h * high * max(0, sin(q)) ** 0.62)) for q in (pi * i / 12 for i in range(13))])
+        low = 0.0 + 0.10 * smoothstep(0.86, 1, t) + (0.12 if heel and 0.40 < t < 0.60 else 0)
+        under.append([m.v((x + (w + 0.06) * q, y + 0.05 * (1 - 2 * t), z)) for q, z in ((-1, lift + 0.03), (-1, low + 0.04), (-0.9, low), (0.9, low), (1, low + 0.04), (1, lift + 0.03))])
+    split = 7 if toe else len(rows)
+    m.grid(rows[:split], upper)
+    if toe:
+        m.grid(rows[split - 1:], toe)
+    m.f(rows[0][::-1], upper)
+    m.f(rows[-1], toe or upper)
+    m.grid(under, sole, wrap=True, smooth=False)
+    m.f(under[0][::-1], sole, False)
+    m.f(under[-1], sole, False)
+
+
+def leg_end(m, s, mat, k=0.46):
+    """Bare ankle that goes down into a low shoe."""
+    m.on(s)
+    a = Vector(LIMBS["foot"][1])
+    sweep(m, [(a + Vector((0, 0.20, z)), k * r, mix(f"shin_{s}", f"foot_{s}", 0.6 - z * 0.8)) for z, r in ((1.0, 0.98), (0.5, 0.96), (0.0, 1.06), (-0.45, 1.20), (-0.9, 1.30))], mat)
+
+
+def foot(m, s, mat, k=1.0):
+    """Bare foot with toes."""
+    m.on(s)
+    m.bone = f"foot_{s}"
+    a = Vector(LIMBS["foot"][1])
+    sweep(m, [(a + Vector((0, 0.20, z)), r * k, mix(f"shin_{s}", f"foot_{s}", 0.6 - z * 0.8)) for z, r in ((0.95, 0.60), (0.4, 0.60), (-0.1, 0.64), (-0.6, 0.66), (-1.1, 0.66))], mat, sides=14)
+    m.ball((a.x + 0.52 * k, 0.16, 1.55), (0.2, 0.26, 0.26), mat, sides=8, rings=6)
+    rows = []
+    for y, w, h in ((1.0, 0.36, 0.7), (0.8, 0.58, 1.0), (0.3, 0.62, 1.25), (-0.4, 0.66, 1.05), (-1.1, 0.78, 0.72), (-1.6, 0.78, 0.5), (-1.95, 0.6, 0.34)):
+        rows.append([m.v((1.74 - 0.05 * y + w * k * cos(q), y, 0.02 + h * max(0, sin(q)) ** 0.75)) for q in (pi * i / 12 for i in range(13))])
+    m.grid(rows, mat, wrap=True)
+    m.f(rows[0][::-1], mat)
+    m.f(rows[-1], mat)
+    for i, (x, y, r) in enumerate(((-0.52, -2.12, 0.22), (-0.18, -2.14, 0.16), (0.10, -2.05, 0.15), (0.36, -1.92, 0.14), (0.58, -1.74, 0.13))):
+        m.ball((1.84 + x * k, y, r * 0.95), (r * 0.95, r * 1.7, r), mat, sides=8, rings=6)
+
+
+# -------------------------------------------------------------------- head
+
+# In head heights, chin to crown: (height, front, back, half width).
+SKULL = [(-0.03, -0.27, -0.10, 0.05), (0.0, -0.345, 0.0, 0.135), (0.05, -0.40, 0.07, 0.190), (0.11, -0.388, 0.13, 0.232), (0.17, -0.383, 0.19, 0.262), (0.24, -0.388, 0.26, 0.280), (0.31, -0.383, 0.33, 0.294),
+         (0.40, -0.378, 0.41, 0.315), (0.50, -0.374, 0.45, 0.326), (0.58, -0.408, 0.465, 0.332), (0.70, -0.402, 0.46, 0.332), (0.80, -0.355, 0.42, 0.306), (0.90, -0.25, 0.32, 0.234), (0.97, -0.10, 0.17, 0.125), (1.0, 0.02, 0.05, 0.015)]
+ROWS = [-0.03, 0.0, 0.025, 0.05, 0.08, 0.11, 0.14, 0.162, 0.18, 0.194, 0.203, 0.212, 0.226, 0.243, 0.265, 0.285, 0.303, 0.322, 0.345, 0.37, 0.40, 0.43, 0.455, 0.478, 0.50, 0.52, 0.54, 0.565, 0.595, 0.64, 0.69, 0.74, 0.79, 0.84, 0.885, 0.925, 0.958, 0.983, 1.0]
+TURNS = [0, 3.5, 7, 10.5, 14.5, 19, 24, 30, 37, 46, 57, 72, 90, 110, 132, 156]
+TURNS = TURNS + [180] + [360 - u for u in TURNS[:0:-1]]
+NOSE = [(0.275, 0.0), (0.30, 0.055), (0.33, 0.100), (0.365, 0.093), (0.42, 0.068), (0.47, 0.042), (0.52, 0.018), (0.56, 0.0)]
+
+
+class Head:
+    """Face, neck and ears; at() gives its surface for hair, hats and masks.
+
+    size is the head's height, wide scales it sideways, soft (0..1) turns the
+    man's face into the woman's. bare leaves the throat to a bare trunk."""
+
+    def __init__(self, m, c, keys, size=3.25, wide=1.0, soft=0.0, chin=22.0, bare=False, brow="hair", nose=1.0, lids=0.0):
+        self.size, self.wide, self.chin, self.soft, self.nose = size, wide, chin, soft, nose
+        m.on("l").rigid("head")
+        neck = torso(keys)
+        throat = lambda u, z: neck(u, z, -0.16 if bare else -0.10 * smoothstep(21.6, 21.2, z))
+        loft(m, throat, [20.6, 20.95, 21.2, 21.5, 21.9, 22.3, 22.65, 23.0], c["skin"], lambda z: mix("neck", "head", (z - 21.8) / 0.8) if z > 21.8 else trunk_weight(z), 20)
+        rows = []
+        for t in ROWS:
+            row = []
+            for u in TURNS:
+                x = self.flat(u, t)[0]
+                lips = math.exp(-(x / 0.078) ** 4) * (smoothstep(0.152, 0.170, t) - smoothstep(0.228 + 0.012 * math.exp(-((abs(x) - 0.018) / 0.02) ** 2), 0.25, t))
+                row.append(m.v(self.at(u, t), mask=max(0.0, lips)))
+            rows.append(row)
+        m.grid(rows, c["skin"], wrap=True)
+        m.cap(rows[0], c["skin"], flip=True, smooth=True)
+        for s in "lr":
+            m.on(s).rigid("head")
+            self.eye(m, c, lids)
+            path = [self.at(self.turn(x, h), h, 0.012 * size) for x, h in ((0.045, 0.560), (0.095, 0.576), (0.150, 0.579), (0.205, 0.556))]
+            m.tube(path, lambda t: size * lerp(0.016, 0.007, t) * lerp(1, 0.6, soft), c[brow], sides=6)
+            self.ear(m, c["skin"])
+        m.on("l").rigid("head")
+
+    def flat(self, u, t, lift=0.0):
+        """Surface in head heights before scaling."""
+        front, back, w = curve(SKULL, t)
+        w *= 1 - self.soft * (0.13 * smoothstep(0.34, 0.06, t) - 0.03 * math.exp(-((t - 0.36) / 0.08) ** 2))
+        a = math.radians(u)
+        cu, su = cos(a), sin(a)
+        p = 2.2
+        q = (abs(cu) ** p + abs(su) ** p) ** (-1 / p)
+        x = w * su * q * (1 - 0.10 * max(0, cu) * smoothstep(0.65, 0.3, t))
+        y = (front + back) / 2 - (back - front) / 2 * cu * q
+        if cu > 0:
+            d = abs(x)
+            bump = lambda at, wx, h, wh: math.exp(-((d - at) / wx) ** 2 - ((t - h) / wh) ** 2)
+            y -= curve(NOSE, t)[0] * self.nose * lerp(1, 0.68, self.soft) * math.exp(-(x / lerp(0.042, 0.026, smoothstep(0.33, 0.46, t))) ** 2)
+            y -= 0.030 * self.nose * bump(0.046, 0.020, 0.316, 0.022)
+            y += lerp(0.060, 0.044, self.soft) * bump(0.122, 0.068, 0.490, 0.046) - lerp(0.020, 0.004, self.soft) * bump(0.11, 0.085, 0.585, 0.028)
+            y -= 0.026 * bump(0.185, 0.06, 0.385, 0.05) + 0.022 * bump(0, 0.07, 0.065, 0.045)
+            y += lerp(0.030, 0.002, self.soft) * bump(0.185, 0.055, 0.25, 0.07) + 0.010 * bump(0.105, 0.022, 0.26, 0.05)
+            mouth = math.exp(-(x / 0.078) ** 4)
+            full = lerp(0.016, 0.034, self.soft)
+            y -= full * mouth * (math.exp(-((t - 0.180) / 0.018) ** 2) + 0.9 * math.exp(-((t - 0.226) / 0.016) ** 2))
+            y += 0.016 * mouth * math.exp(-((t - 0.203) / 0.008) ** 2)
+        if lift:
+            n = Vector((x / 0.105, (y - 0.03) / 0.185, (t - 0.55) / 0.25 * (1 + 1.2 * smoothstep(0.80, 0.97, t)))).normalized() * lift
+            x, y, t = x + n.x, y + n.y, t + n.z
+        return x, y, t
+
+    def at(self, u, t, lift=0.0):
+        """Point at u degrees from the front and height t; lift is in units."""
+        x, y, z = self.flat(u, t, lift / self.size)
+        return Vector((x * self.size * self.wide, 0.08 + y * self.size, self.chin + z * self.size))
+
+    def turn(self, x, t):
+        lo, hi = 0.0, 80.0
+        for _ in range(24):
+            mid = (lo + hi) / 2
+            lo, hi = (mid, hi) if self.flat(mid, t)[0] < x else (lo, mid)
+        return lo
+
+    def eye(self, m, c, lids):
+        k = self.size * lerp(1, 1.14, self.soft)
+        p = self.at(self.turn(0.125, 0.495), 0.495) + Vector((0, 0.030 * k, 0))
+        ball = lambda az, el, r: p + Vector((sin(az) * cos(el), -cos(az) * cos(el), sin(el))) * r * k
+        out = 0.10
+        patch = lambda r, az, els, mat, n=10: m.grid([[m.v(ball(lerp(-az, az, i / n) + out, e, r)) for i in range(n + 1)] for e in els], mat)
+        patch(0.054, 1.35, [-0.9, -0.55, -0.2, 0.15, 0.5, 0.9], c["eye"])
+        # Iris and pupil: two small discs on the ball.
+        for r, w, mat in ((0.0555, 0.42, c["iris"]), (0.0565, 0.19, c["pupil"])):
+            disc = [[m.v(ball(0.02 + w * q * cos(a), 0.02 + w * q * sin(a), r)) for a in (i * TAU / 12 for i in range(12))] for q in (1, 0.5, 0.01)]
+            m.grid(disc, mat, wrap=True)
+        up = 0.36 - lids
+        patch(0.061, 1.45, [up, up + 0.12, 0.8, 1.2, 1.5], c["skin"])
+        patch(0.060, 1.45, [-1.5, -1.1, -0.7, -0.50, -0.40], c["skin"])
+        m.tube([ball(lerp(-1.15, 1.2, i / 8) + out, up - 0.02 - 0.16 * (2 * i / 8 - 1) ** 2, 0.061) for i in range(9)], 0.0065 * k * lerp(0.9, 1.6, self.soft), c["pupil"], sides=5)
+
+    def ear(self, m, mat):
+        k = self.size
+        p = self.at(96, 0.42, 0.0)
+        m.ball(p, (0.024 * k, 0.050 * k, 0.082 * k), mat, sides=10, rings=7)
+        rim = [p + Vector((0.022 * k, y * k, z * k)) for y, z in ((-0.030, 0.02), (-0.022, 0.066), (0.012, 0.084), (0.046, 0.060), (0.050, 0.010), (0.028, -0.045), (-0.005, -0.082), (-0.026, -0.06))]
+        m.tube(rim, 0.0125 * k, mat, sides=6)
+
+    def hair(self, m, mat, lift, rows=17, sides=28):
+        """Hair as a second surface: lift(u, t) in units; where it is negative
+        the hair dives under the skin, which draws the hairline."""
+        m.on("l").rigid("head")
+        ts = [lerp(0.12, 1.0, i / rows) for i in range(rows + 1)]
+        ring = [[m.v(self.at(360 * i / sides, t, lift(360 * i / sides, t))) for i in range(sides)] for t in ts]
+        m.grid(ring, mat, wrap=True)
+        m.cap(ring[0], mat, flip=True)
+        m.cap(ring[-1], mat)
+
+
+def hairline(u, t, front=0.80, side=0.50, back=0.20, soft=0.05):
+    """0 on the face to 1 in the hair, from the heights of the hairline."""
+    a = abs((u + 180) % 360 - 180)
+    if a < 70:
+        edge = lerp(front, side + 0.16, smoothstep(35, 70, a))
+    else:
+        edge = lerp(side + 0.16, back, smoothstep(98, 124, a))
+    return smoothstep(edge - soft, edge + soft, t)
+
+
+def strands(u, t, n=9, seed=0.0):
+    """-1..1, locks that run from the crown outwards."""
+    a = math.radians(u)
+    return 0.6 * sin(n * a + 2.2 * sin(3 * a + seed) + seed) + 0.4 * sin(2.3 * n * a + 5 * t + seed)
+
+
+def hat(m, at, profile, mat, tilt=0.0, squash=(1, 1), sides=32, warp=None):
+    """Hat turned from a closed profile, underside first; a profile station may
+    name its own material. tilt raises the front. warp moves each point."""
     m.on("l").rigid("head")
     m.xf = Matrix.Translation(at) @ Matrix.Rotation(math.radians(-tilt), 4, "X")
+    first = len(m.verts)
     m.lathe(profile, mat, axis="z", sides=sides, caps=False, squash=squash, flow=1)
+    if warp:
+        back = m.xf.inverted()
+        for i in range(first, len(m.verts)):
+            m.verts[i] = m.xf @ Vector(warp(back @ m.verts[i]))
     m.xf = Matrix()
 
 
-def person(make, size=512):
-    """Rig, bake and pose the five parts of one civilian."""
+def cap_peak(m, head, mat, t=0.66, reach=1.25, half=64, droop=0.22, lift=0.12):
+    """Peak of a cap, from the brow of a Head."""
+    m.on("l").rigid("head")
+    rows = []
+    for i in range(17):
+        q = -1 + i / 8
+        p = head.at(q * half, t, lift - 0.06)
+        out = Vector((sin(math.radians(q * half * 0.62)), -cos(math.radians(q * half * 0.62)), 0)) * reach * max(0.02, 1 - abs(q) ** 2.6) ** 0.6
+        ring = [(k, h) for h, ks in ((0.05, (0, 0.5, 0.96)), (-0.05, (1, 0.5, 0))) for k in ks]
+        rows.append([m.v(p + out * k + Vector((0, 0, h - droop * k * k - 0.16 * q * q * k))) for k, h in ring])
+    m.grid(rows, mat, wrap=True)
+    m.cap(rows[0], mat, flip=True)
+    m.cap(rows[-1], mat)
+
+
+def person(make, size=1024):
+    """Rig and bake the five parts of one civilian."""
     arm_ = skeleton()
     parts = []
     for name in SPEC["parts"]:
@@ -192,10 +589,118 @@ def person(make, size=512):
     sockets(arm_)
 
 
-def clay(name, tones):
-    """Blockout tones: grey values that separate the garments, not colours."""
-    made = {}
-    for key, value in tones.items():
-        made[key] = f"{name}.{key}.clay"
-        material(made[key], value * 0x10101, 0.75, 0.0)
-    return made
+def entry(build, covers, inferred):
+    return build, {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid", "covers": covers, "inferred": inferred}
+
+
+# --------------------------------------------------------------- materials
+
+SKIN = {"pale": (0xE6CBBC, 0xB07C6C), "fair": (0xD9B195, 0xA8705A), "tan": (0xB87F58, 0x7A4A30), "dark": (0x6B3325, 0x3A1812), "gold": (0xD9AE72, 0x8E5530), "porcelain": (0xE6E1DE, 0xB8A8A8)}
+HAIR = {"black": (0x17131A, 0x3A3340), "brown": (0x3A2416, 0x7A5432), "blonde": (0xA87A2A, 0xEBCF7C), "red": (0x5A1C10, 0xA84A22), "white": (0xB4B0AA, 0xF2EFE8), "teal": (0x0E5B50, 0x4FC4B0), "yellow": (0xB08A0C, 0xF6E03A), "platinum": (0xBDB08A, 0xF4EEDC), "wine": (0x1C0B0E, 0x6A1C22)}
+
+
+def skin(name, tone, lips=None):
+    """Skin painted like a face in soft light: shaded sockets, jaw and throat,
+    warm cheeks, a man's beard shadow; the lips come from the mask."""
+    base, deep = SKIN[tone]
+    lip = [lerp(a, b, 0.92) for a, b in zip(rgb(base), rgb(lips))] if lips else [lerp(a, b, 0.45) for a, b in zip(rgb(base), rgb(deep))]
+
+    def custom(n, c, r):
+        x, y, z = (n.new("SeparateXYZ", {0: n.pos}).outputs[i] for i in range(3))
+        x = n.math("ABSOLUTE", x)
+
+        def spot(cx, wx, cz, wz):
+            a, b = (n.math("DIVIDE", n.math("SUBTRACT", p, q), w) for p, q, w in ((x, cx, wx), (z, cz, wz)))
+            return n.math("MULTIPLY", n.math("EXPONENT", n.math("MULTIPLY", n.math("ADD", n.math("MULTIPLY", a, a), n.math("MULTIPLY", b, b)), -1.0)), n.ramp(y, -0.35, -0.7))
+        warm = [q * w for q, w in zip(rgb(base), (0.96, 0.62, 0.55))]
+        c = n.mix(n.math("MULTIPLY", n.ramp(n.noise(1.3, 4), 0.42, 0.72), 0.25), c, rgb(deep))
+        c = n.mix(n.math("MULTIPLY", spot(0.62, 0.30, 23.12, 0.32), 0.60 if lips else 0.42), c, warm)
+        c = n.mix(n.math("MULTIPLY", spot(0.40, 0.26, 23.60, 0.17), 0.62), c, rgb(deep))
+        c = n.mix(n.math("MULTIPLY", spot(0.0, 0.16, 22.86, 0.07), 0.45), c, rgb(deep))
+        c = n.mix(n.math("MULTIPLY", spot(0.72, 0.24, 22.72, 0.30), 0.12 if lips else 0.40), c, rgb(deep))
+        # Throat under the jaw and the hollow between the collar bones.
+        under = n.math("MULTIPLY", n.ramp(z, 22.35, 21.95), n.ramp(z, 21.0, 21.6))
+        c = n.mix(n.math("MULTIPLY", under, 0.45), c, rgb(deep))
+        if not lips:
+            beard = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(z, 22.98, 22.72), n.ramp(z, 21.9, 22.1)), n.ramp(y, 0.1, -0.4))
+            c = n.mix(n.math("MULTIPLY", beard, 0.22), c, n.mix(0.5, rgb(deep), (0.05, 0.05, 0.06)))
+        c = n.mix(n.math("MULTIPLY", n.attr(), 0.85), c, lip)
+        fine = n.noise(16, 3)
+        return c, n.math("SUBTRACT", r, n.math("MULTIPLY", n.attr(), 0.2)), (fine, 0.006)
+    return material(name, base, 0.50, 0.0, custom=custom, grime=(deep, 0.75), bevel=0.02, grime_size=0.7)
+
+
+def hair(name, tone):
+    """Locks run downwards; light tips over a dark root."""
+    base, light = HAIR[tone]
+
+    def custom(n, c, r):
+        s = n.noise(1.0, 5, n.scaled((6, 6, 0.8)), 0.7, 0.5)
+        lock = n.noise(1.0, 3, n.scaled((2.2, 2.2, 0.5)), 0.5, 1.2)
+        h = n.math("ADD", n.math("MULTIPLY", s, 0.45), n.math("MULTIPLY", lock, 0.55))
+        c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.50, 0.38), 0.6), c, (0.01, 0.008, 0.008))
+        c = n.mix(n.ramp(h, 0.48, 0.66), c, rgb(light))
+        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.3)), (h, 0.16)
+    return material(name, base, 0.46, 0.0, custom=custom, grime=(0x080608, 0.7), bevel=0.02, grime_size=0.6)
+
+
+def fabric(name, color, shade, rough=0.72, fold=0.05, weave=0.012, pattern=None, sheen=0.0, scale=1.0, bevel=0.03):
+    """Cloth with soft vertical folds and a weave. pattern(n, colour) paints on
+    it; sheen (0..1) makes it satin, with bright ridges."""
+    def custom(n, c, r):
+        if pattern:
+            c = pattern(n, c)
+        x, y, z = (n.new("SeparateXYZ", {0: n.pos}).outputs[i] for i in range(3))
+
+        def crease(turn, size, seed):
+            # Ridged noise stretched along a slanting line: long drapery folds.
+            co, si = cos(turn), sin(turn)
+            across = n.math("ADD", n.math("MULTIPLY", x, co), n.math("MULTIPLY", z, si))
+            along = n.math("SUBTRACT", n.math("MULTIPLY", z, co), n.math("MULTIPLY", x, si))
+            v = n.new("CombineXYZ", {0: n.math("MULTIPLY", across, 1.15 * size), 1: n.math("MULTIPLY", y, 0.95 * size), 2: n.math("ADD", n.math("MULTIPLY", along, 0.20 * size), seed)}).outputs[0]
+            q = n.noise(1.0, 1, v, 0.4, 0.35)
+            return n.math("SUBTRACT", 1.0, n.math("MULTIPLY", n.math("ABSOLUTE", n.math("SUBTRACT", q, 0.5)), 4.2), clamp=True)
+        ridge = n.math("ADD", n.math("MULTIPLY", crease(0.62, scale, 3.1), 0.55), n.math("MULTIPLY", crease(-0.5, scale * 0.85, 9.7), 0.45))
+        soft = n.noise(1.0, 2, n.scaled((0.9 * scale, 0.9 * scale, 0.35 * scale)), 0.5, 0.3)
+        h = n.math("ADD", n.math("MULTIPLY", ridge, 0.80), n.math("MULTIPLY", soft, 0.20))
+        c = n.mix(0.14, c, n.mix(0.72, c, rgb(shade)))
+        c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.62, 0.30), 0.62), c, n.mix(0.80, c, rgb(shade)))
+        c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.72, 0.90), 0.05 + 0.28 * sheen), c, n.mix(0.42, c, (1, 1, 1)))
+        fine = n.noise(1.0, 2, n.scaled((20, 20, 26)))
+        r = n.math("ADD", n.math("SUBTRACT", r, n.math("MULTIPLY", ridge, 0.10)), n.math("MULTIPLY", n.math("SUBTRACT", fine, 0.5), 0.12))
+        return c, r, (n.math("ADD", h, n.math("MULTIPLY", fine, 0.35 * weave / max(fold, 1e-3))), fold * 5.0)
+    return material(name, color, rough - 0.34 * sheen, 0.0, custom=custom, grime=(shade, 0.85), bevel=bevel, grime_size=1.0)
+
+
+def leather(name, color, light, rough=0.38, wear=0.6):
+    """Polished leather, straps and soles, rubbed on the edges."""
+    def custom(n, c, r):
+        s = n.cells(5.5)
+        soft = n.noise(1.6, 4)
+        c = n.mix(n.math("MULTIPLY", n.ramp(soft, 0.45, 0.75), 0.4), c, rgb(light))
+        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", soft, 0.5), 0.3)), (n.math("ADD", n.math("MULTIPLY", s, 0.25), soft), 0.025)
+    return material(name, color, rough, 0.0, custom=custom, grime=(0x0A0808, 0.6), wear=(light, wear), bevel=0.035, grime_size=0.6)
+
+
+def marble(*layers, size=1.0, stretch=(1.0, 1.0, 0.7)):
+    """Pattern of blotches: layers are (hex, scale, threshold)."""
+    def paint(n, c):
+        for i, (color, scale, cut) in enumerate(layers):
+            x = n.new("Mapping", {"Vector": n.pos, "Location": (3.1 * i + 1.7, 7.3 * i, 2.9 * i), "Scale": tuple(size * scale * s for s in stretch)}).outputs[0]
+            c = n.mix(n.ramp(n.noise(1.0, 3, x, 0.55, 0.8), cut, cut + 0.07), c, rgb(color))
+        return c
+    return paint
+
+
+def kinds(name, tone, tones, lips=None, eyes=0x3A2A1C, brow="brown"):
+    """The materials every person has, plus tones = {key: maker(name)}."""
+    c = {k: f"{name}.{k}.{slot}" for k, slot in (("skin", "skin"), ("eye", "visor"), ("iris", "visor"), ("pupil", "dark"), ("hair", "suit"))}
+    skin(c["skin"], tone, lips)
+    material(c["eye"], 0xCFC8BE, 0.12, bevel=0)
+    material(c["iris"], eyes, 0.08, bevel=0)
+    material(c["pupil"], 0x0B090A, 0.25, bevel=0)
+    hair(c["hair"], brow)
+    for key, (slot, make, *args) in tones.items():
+        c[key] = f"{name}.{key}.{slot}"
+        make(c[key], *args) if not (args and isinstance(args[-1], dict)) else make(c[key], *args[:-1], **args[-1])
+    return c
