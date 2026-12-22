@@ -369,8 +369,10 @@ async function remaster(fleet){
    if(k>=0){const [pod]=left.splice(k,1);if(!craft.info.hidden?.includes(slot))attach(craft,slot,pod,'mount')}
   }
   const size=new Box3().setFromObject(craft.root).getSize(new Vector3());
+  // Where the first item fires from, in this file's axes.
+  const tip=carried[0]?.root.parent&&carried[0].root.getObjectByName('muzzle')?.getWorldPosition(new Vector3());
   const effects=createEffects(craft,carried);
-  return {...pen.upload(craft.root),radius:size.length()*.56,effects};
+  return {...pen.upload(craft.root),radius:size.length()*.56,effects,muzzle:tip&&[-tip.x,tip.z,tip.y]};
  }
  // `device` is one more item for every craft, such as a cloak.
  let fitting=0;
@@ -384,7 +386,27 @@ async function remaster(fleet){
   }
  }
  await outfit();
- remastered={models,fitted,outfit,release:pen.release,
+ // Lend a craft other equipment. Returns the model once it has loaded, and
+ // calls `ready` when it does. Without a craft, everything goes back.
+ let loan,own;
+ function lend(key,name,pods,ready){
+  if(own){const [part,model]=own;model?models.set(part,model):models.delete(part);own=null}
+  if(!key)return;
+  const id=[name,...pods].join();
+  if(loan?.id!==id){
+   if(loan)loan.model?pen.release(loan.model):loan.stale=true;
+   const mine=loan={id};
+   fitted(name,pods).then(model=>{if(mine.stale)return pen.release(model);mine.model=model;ready()},
+    e=>{mine.error=e;ready()});
+  }
+  if(loan.error)throw Error(`${pods[0]} could not be loaded.`);
+  if(!loan.model)return;
+  fleet[key]??=[0,0,0,0];
+  own=[fleet[key],models.get(fleet[key])];
+  models.set(fleet[key],loan.model);
+  return loan.model;
+ }
+ remastered={models,fitted,outfit,lend,release:pen.release,
   devices:rows.filter(r=>devices.includes(r.model)).map(r=>r.name),
   others:finished.filter(r=>/craft|ships|vehicles$/.test(r.group)&&!Object.values(REMASTERED).includes(r.name)).map(r=>r.name),
   view({center,angle,flight,studio=false,sceneLight,...rest}){

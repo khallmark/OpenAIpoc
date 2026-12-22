@@ -64,6 +64,7 @@ function openFleet(){
   if(!hangar.hidden)nameEquipment();
   $('others').append(...remastered.others.map(name=>new Option(name)));
   $('deviceLabel').hidden=false;$('device').append(...remastered.devices.map(name=>new Option(name)));
+  range?.retry();
   if(flying)refreshFlight();else draw();
  }).catch(e=>console.warn('Using the older craft models.',e));
 }

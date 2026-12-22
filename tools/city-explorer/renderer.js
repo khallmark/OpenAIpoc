@@ -468,7 +468,8 @@ void main(){
   rgb+=vec3(1.,.36,.07)*ember*(.55+.45*sin(battleTime*6.+world.x*.7+world.z));
  }
  if(passView==0){
-  vec3 n=normalize(normal/vec3(1.,1.,.81649658)), local=nearbyLight(world,n);
+  // The painted color shapes the light a surface throws back.
+  vec3 n=normalize(normal/vec3(1.,1.,.81649658)), local=nearbyLight(world,n)*(.3+.7*min(rgb,1.));
   if(localGlass>0. && nearbyCount>0){
    vec3 eye=flight?normalize((center-world)*vec3(1.,1.,nearbyRise)):normalize(vec3(angle.xy*angle.w/nearbyRise,angle.z));
    local=max(local,localGlass*glassLight(world,n,eye));

@@ -107,6 +107,15 @@ time slider to scrub, **Replay** (B) starts over, and **Reset** restores the
 intact building. Damage stays when you orbit, change floor, toggle walls or
 solo a floor; effects above the cutaway are hidden with the geometry.
 
+`arsenal.js` adds the rest of the items for the weapons playground, and
+`looks.js` holds how each kind flies, goes off, lands or works.
+
+Light from shots, blasts, fires and devices stops at floors and walls, and
+passes once they break. `lightWalls` in `renderer.js` writes one texel per tile
+on texture unit 10, and each lit pixel follows one ray through it to each light.
+Panes let most of it through. An object shades by its height only. There are
+eight lights: shots come first, and lit props share what is left.
+
 The sequence uses eleven original weapons, from the Lawpistol to the Dimension
 Missile Launcher. `battle.js` lists each one's Equip Unit icon
 (`UFODATA/PEQUIP.PCK`) and UFOpaedia plate. Their damage and blast radii are
@@ -130,6 +139,24 @@ when the line-up goes. Neither button appears in a build without the library.
 
 For reference frames, open the console and run `groundFx.load(7, 2)`, then
 `groundFx.focus([300,150,30], 3.2)` and `groundFx.seek(17.83)`.
+
+## Lamps and glowing surfaces
+
+In Dynamic light, [lamps.js](lamps.js) lists the sprites that are painted as a
+light source: wall lamps, sconces, floodlights, consoles, slot machines, magma
+and alien growths. Each one lights the room around it in its own color.
+
+A map can hold over 1,700 lamps, so the viewer traces them once, when it
+first shows the map in Dynamic light, into a 3D texture with eight samples per tile. Walls, floors and solid
+blocks stop the light, glass dims it, and two short passes spread it around
+corners. When a shot breaks a wall, only the area within reach is traced again.
+Rooms with lamps have less even light, and their bare floors reflect them. Clear
+glass mirrors the lamp light around it. Each unit takes the eight lights that
+reach it best, counting shots, enhanced props and lamps.
+
+The list uses each tileset's own sprite numbers. Check it against the sprites if
+the atlas order changes. `node ground/lamps.test.mjs` checks shadows, doorways and
+relighting on made-up rooms. The native viewer doesn't use the lamps yet.
 
 ## What the layouts represent
 
