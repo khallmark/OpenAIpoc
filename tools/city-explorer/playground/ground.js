@@ -79,7 +79,8 @@ export function mountGround({canvas,camera,getMap,getUnits,getVertices,draw,ente
         prepare(kind,id,at,aim) {
             if (at[2]!==feet()) throw Error(`Floor ${camera.level} has feet at Z ${feet()}.`);
             const units=getUnits();
-            if (kind==='alien' && !units?.on) throw Error('Enable New models to place an alien.');
+            if (kind==='alien' && !units) throw Object.assign(Error('The alien model has not loaded yet.'),{waiting:true});
+            if (kind==='alien' && !units.on) throw Error('Enable New models to place an alien.');
             const shot=groundShot(getMap(),getVertices(),kind==='alien',id,at,aim,units?.on?units.muzzles[id]:null);
             return {...shot,render(t) {
                 camera.fx=shot.frame(t,[camera.solo?feet()-2:-Infinity,feet()+18]);

@@ -465,6 +465,7 @@ try {
     import('./units.js').then(async ({openUnits}) => {
         units = await openUnits(canvas.getContext('webgl2'), draw);
         gpu.setUnits(units);
+        range.retry();
         $('remaster').hidden = $('lineup').hidden = false;
         draw();
     }).catch(e => console.warn('Using the older Ground figures; model library unavailable.', e));
