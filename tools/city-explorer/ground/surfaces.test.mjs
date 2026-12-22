@@ -2,17 +2,6 @@
 // Uses the checked-in reduced packs, without an installation or a rebake.
 import assert from 'node:assert/strict';
 import {launch, out, serve} from '../audit/browser.mjs';
-import {canopyOrder} from './renderer.js';
-
-// A near and a far pane share a mesh. A second mesh sits between them,
-// and the upper floor must stay last regardless of the camera direction.
-const instances=new Uint16Array([8,1,0,1, 2,1,0,1, 5,1,0,2, 1,1,1,1]);
-const order=canopyOrder({size:[10,3,2],instances},[
-    {offset:0,copies:2,z:0}, {offset:16,copies:1,z:0}, {offset:24,copies:1,z:1}
-],false);
-for (const sign of [1,-1,1]) {
-    assert.deepEqual(order(sign,0).map(p=>p.offset),sign===1 ? [8,16,0,24] : [0,16,8,24]);
-}
 
 async function fields() {
     const {decode}=await import('/ground/decode.js');
@@ -56,6 +45,14 @@ async function fields() {
             return pixels;
         }
         const original=draw();
+        // Only the nearest pane shows. Several layers of glass must be as
+        // clear as one, apart from highlights and antialiased edges.
+        let glass=0, single=0;
+        for (let i=3;i<original.length;i+=4) if (original[i]) {
+            glass++;
+            if (Math.abs(original[i]-128)<3) single++;
+        }
+        if (single<.9*glass) throw Error(`Stacked glass builds up on ${id}: ${single} of ${glass}`);
         pack.atlas.pixels.fill(255);
         const white=draw();
         if (!original.some((v,i)=>i%4===3 && v>0 && v<255)) throw Error(`Missing curved glass on ${id}`);
