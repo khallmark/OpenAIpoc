@@ -2,23 +2,23 @@
 import {tall} from '../shapes.js';
 
 const mean=points=>[0,1,2].map(i=>points.reduce((n,p)=>n+p[i],0)/points.length);
-const up=v=>v/tall;
+export const up=v=>v/tall;
 
 // A rounded rectangle about the origin, n steps per corner.
-const oblong=(w,d,r,n=2)=>[[1,1],[-1,1],[-1,-1],[1,-1]].flatMap(([a,b],q)=>Array.from({length:n+1},(_,i)=>{
+export const oblong=(w,d,r,n=2)=>[[1,1],[-1,1],[-1,-1],[1,-1]].flatMap(([a,b],q)=>Array.from({length:n+1},(_,i)=>{
     const t=(q+i/n)*Math.PI/2;
     return [a*(w-r)+r*Math.cos(t),b*(d-r)+r*Math.sin(t)];
 }));
-const circle=(r,n)=>Array.from({length:n},(_,i)=>[r*Math.cos(i*2*Math.PI/n),r*Math.sin(i*2*Math.PI/n)]);
+export const circle=(r,n)=>Array.from({length:n},(_,i)=>[r*Math.cos(i*2*Math.PI/n),r*Math.sin(i*2*Math.PI/n)]);
 
 // A box with rounded corners in plan and a beveled top and bottom.
-function soft(k,[x,y,z],[X,Y,Z],r,ink,{e=.4,n=2}={}) {
+export function soft(k,[x,y,z],[X,Y,Z],r,ink,{e=.4,n=2}={}) {
     const ring=(h,i)=>oblong((X-x)/2-i,(Y-y)/2-i,Math.max(r-i,.05),n).map(([a,b])=>[(x+X)/2+a,(y+Y)/2+b,h]);
     k.loft([ring(z,e),ring(z+up(e),0),ring(Z-up(e),0),ring(Z,e)],ink);
 }
 
 // Join closed loops into a frame with a hole. The loops go round its section.
-function rim(k,loops,ink) {
+export function rim(k,loops,ink) {
     const pick=typeof ink==='function' ? ink : ()=>ink, n=loops[0].length;
     for (let j=0;j<n;j++) {
         const i=(j+1)%n, inside=mean(loops.flatMap(l=>[l[j],l[i]]));
@@ -28,30 +28,30 @@ function rim(k,loops,ink) {
 
 // Draw on a wall or slope. Local x runs right as seen from outside, y runs up
 // in cell units and z stands off the surface in height units.
-function on(k,[x,y,z],U,V,draw) {
+export function on(k,[x,y,z],U,V,draw) {
     const N=[V[1]*U[2]-V[2]*U[1],V[2]*U[0]-V[0]*U[2],V[0]*U[1]-V[1]*U[0]];
     k.within(([a,b,c])=>{
         const p=U.map((u,i)=>a*u+b*V[i]+c*tall*N[i]);
         return [x+p[0],y+p[1],z+up(p[2])];
     },draw);
 }
-const right=[0,-1,0], left=[0,1,0], over=[1,0,0], above=[0,0,1];
+export const right=[0,-1,0], left=[0,1,0], over=[1,0,0], above=[0,0,1];
 // The strip between two (y,z) points of a side profile, seen from the front.
-function slope(k,[y,z],[Y,Z],draw) {
+export function slope(k,[y,z],[Y,Z],draw) {
     const a=Y-y, b=(Z-z)*tall, n=Math.hypot(a,b);
     on(k,[0,(y+Y)/2,(z+Z)/2],over,[0,a/n,b/n],()=>draw(n/2));
 }
 // Things to put on such a surface.
-const flat=(k,points,ink,h=.06)=>k.face(points.map(([x,y])=>[x,y,up(h)]),[points[0][0],points[0][1],-1],ink);
-const quad=(k,x,y,X,Y,ink,h)=>flat(k,[[x,y],[X,y],[X,Y],[x,Y]],ink,h);
-const frame=(k,w,h,r,t,d,ink,n=1)=>rim(k,[[0,0],[.15,d],[t,d],[t+.1,0]].map(([i,e])=>oblong(w-i,h-i,Math.max(r-i,.1),n).map(([a,b])=>[a,b,up(e)])),ink);
-function picture(k,w,h,rows,inks,lift=.1) {
+export const flat=(k,points,ink,h=.06)=>k.face(points.map(([x,y])=>[x,y,up(h)]),[points[0][0],points[0][1],-1],ink);
+export const quad=(k,x,y,X,Y,ink,h)=>flat(k,[[x,y],[X,y],[X,Y],[x,Y]],ink,h);
+export const frame=(k,w,h,r,t,d,ink,n=1)=>rim(k,[[0,0],[.15,d],[t,d],[t+.1,0]].map(([i,e])=>oblong(w-i,h-i,Math.max(r-i,.1),n).map(([a,b])=>[a,b,up(e)])),ink);
+export function picture(k,w,h,rows,inks,lift=.1) {
     const dy=2*h/rows.length, dx=2*w/rows[0].length;
     rows.forEach((row,i)=>[...row].forEach((c,j)=>quad(k,j*dx-w,h-(i+1)*dy,(j+1)*dx-w,h-i*dy,inks[c],lift)));
 }
 const button=(k,x,y,r,ink,h=.35,sides=5)=>k.lathe([[r,0],[r*.85,up(h)],[0,up(h)]],ink,{at:[x,y],sides});
 // A square key without the hidden underside.
-function key(k,x,y,r,ink,h) {
+export function key(k,x,y,r,ink,h) {
     const ring=(r,z)=>[[-r,-r],[r,-r],[r,r],[-r,r]].map(([a,b])=>[x+a,y+b,up(z)]);
     k.loft([ring(r,0),ring(r*.85,h)],ink,{caps:false});
     quad(k,x-r*.85,y-r*.85,x+r*.85,y+r*.85,ink,h);
@@ -61,10 +61,10 @@ function joystick(k,x,y,ink) {
     k.ball([x,y,1.4],[.65,.65,up(.65)],ink,{sides:7,rows:4});
 }
 // Turn a [radius,forward] profile about a line running to the front.
-const turned=(k,[x,y,z],profile,ink,sides=12)=>k.within(([a,b,c])=>[x+a,y+c*tall,z+up(b)],()=>
+export const turned=(k,[x,y,z],profile,ink,sides=12)=>k.within(([a,b,c])=>[x+a,y+c*tall,z+up(b)],()=>
     k.lathe(profile.map(([r,f])=>[r,up(f)]),ink,{sides}));
 // Tip the front up about a line across the prop, in degrees.
-function tip(k,[y,z],angle,draw) {
+export function tip(k,[y,z],angle,draw) {
     const a=angle*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
     k.within(([u,v,w])=>[u,y+v*c-w*tall*s,z+w*c+up(v*s)],draw);
 }
@@ -295,7 +295,7 @@ const rear=(k,y,w,top)=>on(k,[0,y,0],[-1,0,0],above,()=>{
 });
 const sides=(k,x,draw)=>{ for (const [s,u] of [[1,right],[-1,left]]) on(k,[s*x,0,0],u,above,()=>draw(-s)); };
 
-function upright(k) {
+export function upright(k) {
     const line=[[-7.4,.3],[7,.3],[7,7.7],[8,8.2],[8,9],[4.3,10.4],[3.1,15],[4.9,15.5],[4.9,17.2],[4.2,17.6],[-6.6,17.6],[-7.4,17]];
     for (const s of [-1,1]) profile(k,line,s*7.2,s*8.1,235,234);
     const inner=[[-7,.6],[6.5,.6],[6.5,7.8],[7.6,8.3],[7.6,8.9],[4,10.2],[2.8,14.9],[4.6,15.5],[4.6,17.1],[4,17.3],[-6.5,17.3],[-7,17]];
@@ -331,7 +331,7 @@ function upright(k) {
     rear(k,-7.05,6.2,25);
 }
 
-function deck(k) {
+export function deck(k) {
     const line=[[-6.2,.3],[5.4,.3],[5.4,8.3],[6.2,8.7],[6.2,9.3],[2.4,10.7],[1.2,15],[6,15.7],[6.5,16.1],[6.5,17],[5.8,17.6],[-5.6,17.6],[-6.2,17.2]];
     for (const s of [-1,1]) profile(k,line,s*10.4,s*11.4,110,9);
     const inner=[[-5.9,.5],[5,.5],[5,8.4],[5.8,8.8],[5.8,9.2],[2.1,10.6],[.9,14.9],[5.8,15.7],[6.3,16.1],[6.3,16.9],[5.7,17.4],[-5.5,17.4],[-5.9,17.1]];
@@ -376,7 +376,7 @@ function deck(k) {
     rear(k,-5.95,8.6,25);
 }
 
-function hooded(k) {
+export function hooded(k) {
     const line=[[-7.6,.2],[7,.2],[7.2,7.4],[6.4,8.4],[2.4,9.9],[1.2,10.8],[1.2,13.3],[3.4,14],[4,14.6],[4,16.3],[3.4,17],[-6.8,17],[-7.6,16.3]];
     for (const s of [-1,1]) profile(k,line,s*5.9,s*7.1,99,98,.25);
     // Between the sides: a sloped deck, a recessed tube and a rolled hood.
