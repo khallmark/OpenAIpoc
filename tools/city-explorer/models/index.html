@@ -60,6 +60,7 @@ const title = (s) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase())
 
 async function show() {
   const mine = ++job;
+  $("#about").textContent = "Loading";
   try {
     await build(mine);
   } catch (error) {
