@@ -20,10 +20,10 @@ def paints():
         pool = n.ramp(n.noise(0.55, 3), 0.40, 0.66)
         c = n.mix(n.math("MULTIPLY", n.ramp(spot, 0.50, 0.74), 0.8), c, rgb(0x2444E4))
         c = n.mix(n.math("MULTIPLY", n.ramp(spot, 0.40, 0.24), 0.6), c, rgb(0x050A48))
-        c = n.mix(n.math("MULTIPLY", pool, 0.80), c, rgb(0x020524))
+        c = n.mix(n.math("MULTIPLY", pool, 0.84), c, rgb(0x020524))
         return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", spot, 0.5), 0.22)), (spot, 0.012)
 
-    material(P, 0x0A1CA8, 0.22, 0.25, custom=lacquer, grime=(0x01020C, 1.0), wear=(0x7FA6FF, 0.7), bevel=0.07, grime_size=1.3)
+    material(P, 0x0A1CA8, 0.20, 0.25, custom=lacquer, grime=(0x01020C, 1.0), wear=(0x7FA6FF, 0.7), bevel=0.07, grime_size=1.3)
     material(T, 0xD4D8DE, 0.16, 1.0, vary=(0x8A8E9C, 1.6, 0.5), grime=(0x0A0C18, 0.8), wear=(0xFFFFFF, 0.5), bevel=0.03, grime_size=0.4)
     material(D, 0x07070B, 0.34, 0.1, vary=(0x15161E, 2.0, 0.6), bevel=0.03)
 
@@ -127,15 +127,15 @@ def body(arm):
     for s in ("l", "r"):
         m.on(s).rigid("chest")
         # Raised folds: collar to sternum, armpit star, belly to tail.
-        m.cut(front, [(0.10, 18.6), (0.62, 19.7), (1.30, 21.0), (1.72, 21.0), (1.10, 19.5), (0.48, 17.9)], P, 0.46, step=0.65, dome=0.10)
-        m.cut(front, [(1.15, 18.9), (1.55, 19.35), (2.55, 18.98), (1.90, 18.55), (1.75, 17.7), (1.35, 18.25)], P, 0.42, step=0.65, dome=0.08)
-        m.cut(front, [(0.20, 16.9), (0.62, 16.6), (1.20, 14.9), (1.36, 13.6), (0.75, 14.4), (0.30, 15.4)], P, 0.44, step=0.65, dome=0.08)
+        m.cut(front, [(0.10, 18.6), (0.62, 19.7), (1.30, 21.0), (1.72, 21.0), (1.10, 19.5), (0.48, 17.9)], P, 0.56, step=0.65, dome=0.24)
+        m.cut(front, [(1.15, 18.9), (1.55, 19.35), (2.55, 18.98), (1.90, 18.55), (1.75, 17.7), (1.35, 18.25)], P, 0.50, step=0.65, dome=0.20)
+        m.cut(front, [(0.20, 16.9), (0.62, 16.6), (1.20, 14.9), (1.36, 13.6), (0.75, 14.4), (0.30, 15.4)], P, 0.52, step=0.65, dome=0.24)
         # Collar lobe, a saddle over the shoulder that stands off the neck.
         path = [(1.50, -1.66, 20.0), (1.88, -1.42, 20.95), (2.14, -0.70, 21.45), (2.20, 0.25, 21.55), (2.08, 1.02, 21.2), (1.75, 1.62, 20.2)]
         m.tube([curve([(i / 5, *p) for i, p in enumerate(path)], j / 11) for j in range(12)], lambda t: 0.30 + 0.38 * sin(pi * t) ** 0.8, P, sides=12,
                shape=lambda t, a: (abs(1.25 * cos(a)) ** 3 + abs(sin(a)) ** 3) ** (-1 / 3) * 1.15)
         # Silver bars beside the V, one on the plate and one on the neck.
-        m.hose([front(0.66, 18.75, 0.58), front(1.02, 19.7, 0.62), front(1.46, 20.75, 0.60)], 0.12, T, 8)
+        m.hose([front(0.66, 18.75, 0.82), front(1.02, 19.7, 0.92), front(1.46, 20.75, 0.78)], 0.12, T, 8)
         m.hose([front(0.22, 19.25, 0.12), front(0.62, 20.25, 0.24), front(1.02, 21.3, 0.26)], 0.10, T, 8)
         # Two silver pipes from the breast round the waist to the hip.
         for i, (x, z) in enumerate(((0.72, 17.15), (1.22, 17.35))):
@@ -171,18 +171,24 @@ def legs(arm):
         m.cut(th, [(-34, 0.10), (-10, -0.02), (22, -0.10), (44, -0.06), (50, 0.12), (46, 0.36), (44, 0.52), (34, 0.80), (20, 0.80), (24, 0.52), (16, 0.42), (-6, 0.40), (-22, 0.46), (-30, 0.62), (-32, 0.80), (-52, 0.80), (-50, 0.55), (-44, 0.30)], P, 0.40, size, 0.55, dome=0.10)
         m.cut(th, [(56, -0.06), (84, -0.10), (112, 0.0), (122, 0.22), (116, 0.45), (120, 0.80), (104, 0.80), (98, 0.52), (84, 0.44), (72, 0.52), (70, 0.80), (52, 0.80), (54, 0.45), (58, 0.12)], P, 0.44, size, 0.55, dome=0.10)
         m.cut(th, [(136, 0.02), (180, -0.02), (222, 0.04), (238, 0.24), (226, 0.50), (200, 0.62), (172, 0.62), (144, 0.50), (130, 0.24)], P, 0.36, size, 0.7, dome=0.10)
-        # Knee band, peaked in front.
+        # Knee band, peaked in front. Below it the greave shares the bend, so
+        # the knee stays covered when he kneels.
+        first = len(m.verts)
         turn = lambda u: abs((u + 180) % 360 - 180)
         m.band(th, lambda u: 0.76 - 0.10 * max(0, 1 - turn(u) / 40), lambda u: 0.93 + 0.03 * cos(math.radians(2 * u)), P, 0.46, us=(0, 360, 22))
+        bend = list(range(first, len(m.verts)))
         # Bent silver pipes on the hip guard.
         for u in (14, 74):
             m.hose([th(u + 10, 0.04, 0.48), th(u + 2, 0.24, 0.64), th(u - 6, 0.38, 0.64), th(u + 4, 0.50, 0.62), th(u + 6, 0.72, 0.58)], 0.10, T, 9)
         # Greave: three points on top, a flared lower edge.
         m.rigid("shin")
+        first = len(m.verts)
         peak = lambda u: -0.02 - 0.13 * max(0, 1 - turn(u) / 22) - 0.10 * max(0, 1 - abs(turn(u) - 70) / 24) + 0.10 * max(0, 1 - abs(turn(u) - 38) / 18)
         m.band(sh, lambda u: peak(u) + 0.06, lambda u: 0.44 + 0.07 * cos(math.radians(2 * u)), P, 0.46, us=(0, 360, 26), edge=0.10)
         m.cut(sh, [(-52, 0.38), (-26, 0.20), (0, 0.06), (28, 0.20), (54, 0.38), (48, 0.52), (20, 0.46), (0, 0.54), (-18, 0.46), (-46, 0.52)], P, 0.64, shin, 0.55, dome=0.06)
         m.cut(sh, [(60, 0.34), (92, 0.10), (124, 0.34), (118, 0.52), (92, 0.46), (66, 0.52)], P, 0.60, shin, 0.55, dome=0.06)
+        for i in [*bend, *range(first, len(m.verts))]:
+            m.weights[i] = mix(f"thigh_{s}", f"shin_{s}", 0.5 + (knee.z - m.verts[i].z) / 2.4)
         # Double silver loops that hang below it.
         for u in (30, 108):
             for g in (0, 11):
@@ -221,7 +227,7 @@ def sleeve(side):
         m.hose([up(34, 0.02, 0.44), up(26, 0.28, 0.48), up(24, 0.52, 0.46), up(34, 0.80, 0.42)], 0.10, T, 8)
         # Forearm shield: a second leaf, pointed behind the elbow, on two cuffs.
         m.rigid("forearm")
-        m.cut(fo, [(112, -0.36), (140, -0.10), (164, 0.22), (160, 0.62), (130, 0.94), (100, 1.06), (70, 0.92), (50, 0.62), (52, 0.24), (80, -0.10)], P, 0.22, (0.018, 3.3), 0.6, dome=0.10, under=0.05, closed=True)
+        m.cut(fo, [(112, -0.60), (138, -0.12), (164, 0.22), (160, 0.62), (130, 0.94), (100, 1.06), (70, 0.92), (50, 0.62), (52, 0.24), (82, -0.12)], P, 0.22, (0.018, 3.3), 0.6, dome=0.10, under=0.05, closed=True)
         m.band(fo, lambda u: 0.20 - 0.08 * cos(math.radians(u - 90)), lambda u: 0.42 + 0.06 * cos(math.radians(u - 90)), P, 0.24, us=(0, 360, 20))
         m.band(fo, lambda u: 0.72 - 0.06 * cos(math.radians(u - 90)), lambda u: 0.90 + 0.05 * cos(math.radians(u - 90)), P, 0.24, us=(0, 360, 20))
         glove(m, S)
