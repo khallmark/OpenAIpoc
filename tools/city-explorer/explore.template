@@ -34,7 +34,7 @@
       @media(max-width:420px){#title select{font-size:12px;padding:0 3px}#title button{padding:0 6px}}
       #fly{background:#ffc46e;color:#0b1a2d;display:flex;gap:6px;align-items:center}#fly:hover{background:#ffdc9b}
       #ground:not([hidden]){display:flex;gap:6px;align-items:center;color:#ffce87;padding:0 10px}#ground svg{margin:0}
-      #roster{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#ffce87;text-decoration:none;padding:0 10px;min-height:36px;border-radius:5px}#roster:hover{background:#2a465d}#roster svg{width:19px;stroke:currentColor;stroke-width:1.65;fill:none}
+      #roster,#library:not([hidden]){display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#ffce87;text-decoration:none;padding:0 10px;min-height:36px;border-radius:5px}#roster:hover{background:#2a465d}#roster svg{width:19px;stroke:currentColor;stroke-width:1.65;fill:none}
       @media(max-width:420px){#roster{padding:0 6px;font-size:12px}#roster svg{display:none}}
       #vehicles{color:#ffce87}
       @media(max-width:850px){#title h1{display:none}}
@@ -175,6 +175,7 @@
         </select>
         <button id="all" aria-label="Full city" title="Fit the entire city (Home)">Full city</button>
         <button id="vehicles" title="Inspect the flight vehicles">Vehicles</button>
+        <a id="library" href="models/" hidden>Models</a>
         <!-- roster link -->
       </div>
       <section>
@@ -186,6 +187,7 @@
         >
           Lighting
         </button>
+        <button class="bar" id="remaster" aria-pressed="true" title="Draw the remastered craft, or the older ones" hidden>New craft</button>
         <button class="bar" id="dusk" aria-pressed="false" title="Toggle the evening palette">Dusk</button>
         <div class="bar" id="styles" role="group" aria-label="Surface rendering">
           <button
@@ -316,6 +318,10 @@
           <button data-model="bike">Hoverbike</button><button data-model="valk">Valkyrie</button>
           <button data-model="hawk">Hawk</button><button data-model="scout">Scout</button>
         </div>
+        <select class="bar" id="others" aria-label="More craft from the model library" hidden><option value="" disabled selected>More craft…</option></select>
+        <div class="bar" id="versus" role="group" aria-label="Model version" hidden>
+          <button data-finish="new" aria-pressed="true">New</button><button data-finish="both" aria-pressed="false">New and old</button><button data-finish="old" aria-pressed="false">Old</button>
+        </div>
         <button class="bar" id="backFlight">Back to flight</button>
       </nav>
       <div id="fittings">
@@ -328,6 +334,7 @@
       </div>
     </div>
     <div id="loading" role="status">Building Mega-Primus…</div>
+    <script type="importmap">{"imports":{"three":"./characters/three.module.min.js"}}</script>
     <script>
       /*study*/
       const $=id=>document.getElementById(id), city=$('city'), map=$('map');
