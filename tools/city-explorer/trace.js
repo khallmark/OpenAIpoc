@@ -76,12 +76,12 @@ export function buildScene(vertices, {instances, batches}) {
 export const LAMPS=8;
 export function lampGrid([w,h,d], lamps) {
     const tiles=w*h*d, found=new Map(), data=new Float32Array((3*tiles+2*lamps.length)*4);
-    lamps.forEach(({position:[px,py,pz],color,radius,intensity},n)=>{
+    lamps.forEach(({position,color,radius,intensity},n)=>{
+        // Every lamp shines from the middle of its tile. A wall lamp's own casing
+        // surrounds it, and half a tile around the light casts no shadow.
+        const [px,py]=position.map(v=>(Math.floor(v/24)+.5)*24), pz=position[2];
         const size=Math.min(7,1.5+radius*.035), range=1.5*radius, power=color.map(c=>c*c*intensity*radius*7);
-        // A lamp in the middle of its tile stands inside its own fixture, which
-        // must not shade it. One on a wall is closer to that wall than this.
-        const middle=[px,py].every(v=>Math.abs(v/24%1-.5)<.01);
-        data.set([px,py,pz,middle ? -size : size,...power,range],4*(3*tiles+2*n));
+        data.set([px,py,pz,size,...power,range],4*(3*tiles+2*n));
         const span=(v,unit,far,last)=>[Math.max(0,Math.floor((v-far)/unit)),Math.min(last-1,Math.floor((v+far)/unit))];
         const [x0,x1]=span(px,24,range,w), [y0,y1]=span(py,24,range,h), [z0,z1]=span(pz,20,range/1.633,d);
         for (let z=z0;z<=z1;z++) for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++) {

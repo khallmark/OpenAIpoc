@@ -173,9 +173,9 @@ void lampAt(int i, vec3 at, out vec4 lamp, out vec4 glow) {
     vec4 place=rayTexel(rayLamps,own), tint=rayTexel(rayLamps,own+1);
     float level=floor(place.z/20.);
     if (level<floors.x || level>floors.y) return;
-    lamp=vec4(place.xyz*AXES,abs(place.w));
+    lamp=vec4(place.xyz*AXES,place.w);
     float fade=max(0.,1.-dot(lamp.xyz-at,lamp.xyz-at)/(tint.w*tint.w));
-    glow=vec4(tint.rgb*lampPower*rayTexel(rayLamps,first+2).x*fade*fade,place.w<0. ? 12. : 4.);
+    glow=vec4(tint.rgb*lampPower*rayTexel(rayLamps,first+2).x*fade*fade,11.);
 }`;
 
 // Full size: what each pixel shows. Colour and reflectance, then position and glow.
