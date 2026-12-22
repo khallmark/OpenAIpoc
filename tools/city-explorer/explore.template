@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Mega-Primus · City explorer</title>
+    <link rel="icon" href="data:," />
+    <style>
+      html,body{height:100%}
+      @media(max-width:375px){#title select{width:98px}#title button{padding:0 5px}#title h1{margin:0 2px;font-size:14px}}
+      *{box-sizing:border-box}body{margin:0;overflow:hidden;user-select:none;background:radial-gradient(ellipse at 50% 55%,#283f54,#101e30 71%,#0c1726);color:#f4f8ff;font:14px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--ice:#94e3f1;--line:#415568;--edge:max(18px,env(safe-area-inset-bottom));color-scheme:dark}
+      #city{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#city.turn{cursor:ew-resize}#city:active{cursor:grabbing}
+      header,footer{position:fixed;left:18px;right:18px;display:flex;justify-content:space-between;pointer-events:none;gap:8px}header{top:max(18px,env(safe-area-inset-top));align-items:flex-start}footer{bottom:var(--edge);align-items:flex-end}
+      .bar,aside,#loading{border:1px solid var(--line);border-radius:9px;background:rgba(10,24,40,.96);box-shadow:0 2px 12px #07101e5c;pointer-events:auto}.bar,section,h1{display:flex;align-items:center}.bar{padding:4px;gap:2px}section{gap:8px}h1{margin:0 6px;font-size:17px;letter-spacing:-.45px;gap:9px;white-space:nowrap}h1 svg{width:27px;height:25px}
+      button,select{font:inherit;font-size:13px;font-weight:550;cursor:pointer;color:#e1edf8;background:transparent;border:0;border-radius:5px;min-height:36px;padding:0 13px;touch-action:manipulation}select{width:138px;padding:0 6px;background:#1d354a}button:hover,select:hover{background:#2a465d;color:white}button:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid #ffd68a}button[aria-pressed=true]{color:#0d2535;background:var(--ice)}button:active{transform:translateY(1px)}button svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none;display:block;margin:auto}button.icon{width:38px;padding:0}i{height:21px;border-left:1px solid var(--line);margin:0 2px}
+      aside{padding:5px;width:164px}#map{width:100%;display:block;cursor:crosshair;touch-action:none;border-radius:4px}#coords{font:12px ui-monospace,monospace;display:flex;justify-content:space-between;padding:7px 3px 2px;color:#c8dfeb}#scale{color:var(--ice)}#hint{position:fixed;bottom:calc(var(--edge) + 4px);left:50%;transform:translateX(-50%);padding:9px 14px;white-space:nowrap;background:#081728e8;border-radius:6px;font-size:12px;color:#e1eaf3;pointer-events:none}#hint b{color:var(--ice);font-weight:600}#hint span{margin:0 10px;color:#89a2b6}#loading{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);padding:15px 22px;width:max-content;max-width:85%;line-height:1.6}#tools{flex-direction:column}#tools i{width:22px;height:1px;border:0;border-top:1px solid var(--line)}#pan,#orbit{display:flex;gap:7px;align-items:center;padding:0 10px}#mode{align-self:flex-end}#nav{align-items:flex-end}
+      @media(max-width:1040px){#hint{display:none}}@media(max-width:700px){header,footer{left:10px;right:10px}header{top:max(10px,env(safe-area-inset-top));flex-wrap:wrap;gap:5px}footer{bottom:max(10px,env(safe-area-inset-bottom))}aside{width:106px}#coords{font-size:10px;padding:5px 0 0}#mode{flex-direction:column}#mode button{width:100%}#mode svg{margin:0}h1{font-size:15px;gap:6px}h1 svg{width:22px}select{width:122px}button{font-size:12px;min-height:38px;padding:0 11px}#nav{gap:5px}#styles{margin-left:auto}#title{width:100%;justify-content:space-between}#title select{margin-left:auto}}@media(max-height:480px){aside{width:106px}#coords{font-size:10px}#tools{flex-direction:row}#tools i{width:1px;height:21px;border-left:1px solid var(--line)}#mode{flex-direction:row}#nav{flex-direction:column}#hint{display:none}}
+      #dusk,#lighting{padding:0 12px;min-height:44px}
+      #lighting:disabled{background:#0a1828;color:#8aa0b2;cursor:default}
+      footer button:disabled{opacity:.5;cursor:default}
+      #picture{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;background:inherit}
+      #divider{position:fixed;top:0;bottom:0;left:50%;width:44px;transform:translateX(-50%);cursor:ew-resize;touch-action:none;background:linear-gradient(90deg,transparent 21px,#f2fcff 21px 23px,transparent 23px);filter:drop-shadow(0 1px 3px #06162899)}
+      #divider button{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#f2fcff;color:#0d2535;width:40px;height:40px;border-radius:50%;cursor:inherit;font-size:20px;padding:0;touch-action:none}
+      #divider span{position:absolute;bottom:calc(50% + 29px);left:30px;padding:4px 9px;background:#0a1828ef;border-radius:5px;font-size:12px;pointer-events:none}
+      #divider span:first-child{left:auto;right:30px}
+      #spriteStatus{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);padding:10px 16px;background:#0a1828ef;border-radius:6px;pointer-events:none;text-align:center}
+      .locked #hint,.airborne #spriteStatus{display:none}
+      @media(max-width:1320px){#hint{display:none}}
+      header{flex-wrap:wrap}header section{margin-left:auto}
+      @media(max-width:600px){header section{width:100%;gap:5px;flex-wrap:wrap}#styles{order:-1;width:100%;justify-content:space-between}#styles button{padding:0 3px;flex:1}#lighting{margin-left:auto}#lighting,#dusk{padding:0 10px;min-height:34px}}
+      @media(max-width:395px){#styles button{font-size:11px}h1 svg{display:none}}
+      #district{width:136px;color:var(--ice)}
+      @media(max-width:760px){#title h1{display:none}#title{flex:1}#title select{flex:1;min-width:0}#title button{white-space:nowrap}header{flex-wrap:wrap}}
+      @media(max-width:420px){#title select{font-size:12px;padding:0 3px}#title button{padding:0 6px}}
+      #fly{background:#ffc46e;color:#0b1a2d;display:flex;gap:6px;align-items:center}#fly:hover{background:#ffdc9b}
+      #ground:not([hidden]){display:flex;gap:6px;align-items:center;color:#ffce87;padding:0 10px}#ground svg{margin:0}
+      #roster{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#ffce87;text-decoration:none;padding:0 10px;min-height:36px;border-radius:5px}#roster:hover{background:#2a465d}#roster svg{width:19px;stroke:currentColor;stroke-width:1.65;fill:none}
+      @media(max-width:420px){#roster{padding:0 6px;font-size:12px}#roster svg{display:none}}
+      #vehicles{color:#ffce87}
+      @media(max-width:850px){#title h1{display:none}}
+      @media(max-width:520px){#title #all{font-size:0;padding:0;width:32px}#all::after{content:'⛶';font-size:20px}#title #vehicles,#roster{padding:0 5px;font-size:12px}#roster svg{display:none}}
+      #battle{display:flex;gap:6px;align-items:center;color:#ff9f8a}#battle svg{margin:0;fill:currentColor;stroke:none}#battle[aria-pressed=true]{color:#2a0d08;background:#ff9f8a}
+      #battlePanel[hidden]{display:none}
+      #battlePanel{position:fixed;left:50%;transform:translateX(-50%);width:1080px;max-width:calc(100% - 20px);gap:4px;white-space:nowrap}
+      #battlePanel input{flex:1;min-width:0;margin:0;height:28px;accent-color:#ff9f8a;touch-action:manipulation}
+      #battlePanel select{width:auto;min-height:36px}#battlePlay{min-width:76px}
+      #battleTime{font:12px ui-monospace,monospace;min-width:30ch;color:#ffd3c8;padding:0 4px}#battleSeed{font-size:11px;color:#8aa0b2;padding:0 4px}
+      .fighting #hint{display:none}
+      @media(max-width:900px){
+        #battlePanel{display:grid;grid-template-columns:repeat(3,1fr) auto 1fr auto;width:540px}
+        #battlePanel button{padding:0 8px}#battlePlay{min-width:0}#battleSeed{display:none}
+        #battlePanel input{grid-area:2/1/3/4;width:100%}
+        #battleTime{grid-area:2/4/3/-1;text-align:center}
+      }
+      @media(max-width:479px){
+        #battlePanel{grid-template-columns:repeat(3,1fr) auto}
+        #battleExit{grid-area:1/4}#battlePanel input{grid-column:1/-1}
+        #battleTime{grid-area:3/1/4/-1}#battleCam{grid-column:1/3}#before{grid-column:3/-1}
+      }
+      @media(max-height:600px){
+        .fighting footer{display:none}
+        #nav #mode{flex-direction:row}
+        #nav{flex-direction:column}
+        #nav #tools{flex-direction:row}
+        #nav #tools i{width:1px;height:21px;border-left:1px solid var(--line)}
+        #mode button{padding:0 6px;gap:4px}
+        #mode svg{display:none}
+      }
+      @media(max-height:600px) and (max-width:540px){footer aside{display:none}#nav{margin-left:auto}}
+      /* Keep a clear lane for the comparison handle, including over the minimap. */
+      @media(max-height:800px){
+        .comparing #nav :is(button:disabled,i){display:none}
+      }
+      @media(max-height:580px){
+        .comparing footer aside{width:106px}
+      }
+      @media(max-height:440px){
+        .comparing header{top:5px;gap:4px}
+        .comparing header section{flex-wrap:nowrap;width:auto}
+        .comparing #styles{order:0;width:auto}
+        .comparing #styles button,.comparing #lighting,.comparing #dusk{padding:0 7px}
+        .comparing footer aside{display:none}
+        .comparing #nav{margin-left:auto;flex-direction:row}
+        .comparing footer:has(#map){bottom:58px}
+        .comparing #study{bottom:4px}
+        .comparing :is(header,footer) .bar{padding-block:2px}
+        #divider span{bottom:50%;transform:translateY(50%);left:48px;padding:4px 6px}
+        #divider span:first-child{left:auto;right:48px}
+      }
+      #fly svg{margin:0}.airborne :is(header,footer,#hint){display:none}
+      #cockpit{position:fixed;inset:0;touch-action:none;cursor:grab;background:linear-gradient(#08142350,transparent 18%,transparent 75%,#06132666)}
+      #cockpit:active{cursor:grabbing}#cockpit svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+      #cockpit:not(.carrier) #canopy,.carrier #handles{display:none}
+      #crew{position:absolute;top:max(14px,env(safe-area-inset-top));left:16px;right:16px;justify-content:space-between;pointer-events:none}
+      #report,#gauges,#manual{text-align:center;position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap;pointer-events:none}
+      #report{top:max(18px,env(safe-area-inset-top));background:#091929db;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,12px 100%);padding:8px 24px;font-size:13px}
+      #report b{color:#ffcd85;margin-right:12px}#gauges{bottom:calc(var(--edge) + 22px);font:600 14px ui-monospace,monospace;color:#aef9fa;padding:8px 16px;background:#031522;border:1px solid #527385;border-radius:4px;box-shadow:0 0 0 5px #091520}
+      #manual{bottom:var(--edge);font-size:12px;color:#cedee8;background:#0c1b2b;padding:0 6px}
+      #stick{display:none}#stick button{touch-action:none;width:48px;height:44px;padding:0;background:#0b2138e3;border:1px solid #749cad}
+      @media(max-width:920px),(pointer:coarse){#manual{display:none}#gauges{bottom:var(--edge);font-size:12px}#crew{left:8px;right:8px;top:max(8px,env(safe-area-inset-top))}#crew button{padding:0 8px;font-size:12px}#report{top:calc(max(8px,env(safe-area-inset-top)) + 50px);font-size:12px}#stick{display:flex;position:absolute;bottom:calc(var(--edge) + 48px);left:10px;right:10px;justify-content:space-between;pointer-events:none}#stick div{display:grid;gap:3px;pointer-events:auto}}
+      @media(max-width:430px){#crew{gap:2px}#crew button{padding:0 5px}#crew .bar{padding:2px}#fly svg{display:none}}
+      #report{padding:2px 16px 2px 22px}#inspect{pointer-events:auto;color:var(--ice);margin-left:10px}
+      #hangar{position:fixed;inset:0;cursor:grab;touch-action:none}#hangar:active{cursor:grabbing}
+      body:has(#hangar:not([hidden])) #rain{display:none}
+      #hangar nav,#fittings{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;gap:10px;pointer-events:none}
+      #hangar nav{top:max(12px,env(safe-area-inset-top))}#backFlight{color:#ffcd85;pointer-events:auto}
+      #fittings{bottom:var(--edge);flex-direction:column;text-align:center;padding:0 10px;color:#d3eff7}
+      #fittings small{color:#a4c5d7}#equipment{font-weight:550;text-wrap:balance}
+      @media(max-width:600px){#hangar button{font-size:12px;padding:0 6px}#hangar nav{gap:3px}#hangar .bar{padding:2px}#equipment{font-size:12px}}
+      @media(max-width:360px){#hangar button{padding:0 4px;font-size:11px}#report{padding:2px 12px}#inspect{padding:0 5px}}
+      @media(max-height:490px){#fittings small{display:none}#fittings{gap:5px;bottom:6px}#hangar nav{top:6px}}
+      #orders{position:absolute;left:16px;top:calc(max(14px,env(safe-area-inset-top)) + 52px);gap:5px}
+      #orders label{font-size:11px;color:var(--ice);padding:2px 4px}
+      #orders select{display:block;width:114px;min-height:30px;margin-top:3px;font-size:12px}
+      @media(max-width:920px),(pointer:coarse){#orders{left:50%;transform:translateX(-50%);top:calc(max(8px,env(safe-area-inset-top)) + 99px)}}
+      @media(max-height:490px){#report{top:55px}#orders{top:55px;left:8px;transform:none}#orders label{font-size:0}#orders select{margin:0;width:103px}#report b{display:none}}
+      @media(max-height:490px) and (max-width:600px){#report{right:8px;left:auto;transform:none}#phase{display:none}#inspect{margin:0}}
+    </style>
+  </head>
+  <body>
+    <canvas
+      id="city"
+      aria-label="Explore Mega-Primus in 3D. Use arrow keys to pan, Q and E to turn, W and S to tilt, plus and minus to zoom and Home to see the entire city."
+    ></canvas>
+    <canvas id="picture" hidden aria-hidden="true"></canvas>
+    <div id="divider" hidden>
+      <span>Sprites</span><span>3D</span>
+      <button role="slider" aria-label="Sprite share" aria-valuemin="8" aria-valuemax="92" aria-valuenow="50" title="Drag or use arrow keys to compare">‹ ›</button>
+    </div>
+    <div id="spriteStatus" role="status" hidden></div>
+    <header>
+      <div class="bar" id="title">
+        <h1>
+          <svg viewBox="0 0 28 26" aria-hidden="true">
+            <path fill="#8fdfe9" d="M0 25V11h7v14zm9 0V5h2V2h2V0h2v2h2v3h2v20zm12 0V14h7v11z" />
+            <path stroke="#1f465f" stroke-width="3" stroke-dasharray="2 2" d="M3 13v12m10-18v18m11-9v9" />
+            <path fill="#ffc46e" d="M19 12V7h2V4h2v8z" /></svg
+          >Mega-Primus
+        </h1>
+        <select id="district" aria-label="City map">
+          <option value="1">Novice</option>
+          <option value="2">Easy</option>
+          <option value="3">Medium</option>
+          <option value="4">Hard</option>
+          <option value="5">Superhuman</option>
+        </select>
+        <select id="go" aria-label="Jump to a landmark">
+          <option value="" disabled selected>Jump to…</option>
+          <option value="center">Downtown</option>
+          <option value="3">Fortress</option>
+          <option value="18">Courtyard homes</option>
+          <option value="38">Corner offices</option>
+          <option value="50">Copper domes</option>
+          <option value="52">Pipe works</option>
+          <option value="53">Red bays</option>
+          <option value="62">Green halls</option>
+          <option value="57">Twin stacks</option>
+          <option value="ramp">Road ramp</option>
+          <option value="park">Sculpture garden</option>
+          <option value="tubes">People tubes</option>
+          <option value="transfer">Transfer tower</option>
+          <option value="lift">Tube lift</option>
+          <option value="vents">Wall vent</option>
+          <option value="20">Cross tower</option>
+          <option value="25">Raised homes</option>
+          <option value="37">Golden dome</option>
+          <option value="2">Blue roofs</option>
+          <option value="9">Glass tower</option>
+          <option value="1">Senate</option>
+          <option value="44">Spaceport</option>
+          <option value="terminal">Terminal sign</option>
+          <option value="30">Twin galleries</option>
+          <option value="35">Gold spire</option>
+          <option value="4">Outer blocks</option>
+        </select>
+        <button id="all" aria-label="Full city" title="Fit the entire city (Home)">Full city</button>
+        <button id="vehicles" title="Inspect the flight vehicles">Vehicles</button>
+        <!-- roster link -->
+      </div>
+      <section>
+        <button
+          class="bar"
+          id="lighting"
+          aria-pressed="true"
+          title="Shared lighting and shadows in Upscaled and Filled modes"
+        >
+          Lighting
+        </button>
+        <button class="bar" id="dusk" aria-pressed="false" title="Toggle the evening palette">Dusk</button>
+        <div class="bar" id="styles" role="group" aria-label="Surface rendering">
+          <button
+            id="upscale"
+            aria-pressed="true"
+            title="Estimate intermediate pixels along sprite edges. Press F to compare with Filled."
+          >
+            Upscaled</button
+          ><button id="filled" aria-pressed="false" title="Reconstructed surfaces with original sampling (F)">
+            Filled</button
+          ><button class="source" id="projection" aria-pressed="false" title="Previous projection. Gray shows gaps.">Projection</button
+          ><button class="source" id="voxels" aria-pressed="false" title="Original occupancy without color">Voxels</button
+          ><button id="mesh" aria-pressed="false" title="Reconstructed geometry without textures">Mesh</button
+          ><button id="sprites" aria-pressed="false" title="Original city sprites at the classic angle">Sprites</button
+          ><button id="compare" aria-pressed="false" title="Slide between sprites and upscaled 3D">Compare</button>
+        </div>
+      </section>
+    </header>
+    <footer>
+      <aside>
+        <canvas
+          width="400"
+          height="400"
+          id="map"
+          aria-label="City map. Click or drag to move the camera."
+        ></canvas>
+        <div id="coords"><span id="xy"></span><span id="scale"></span></div>
+      </aside>
+      <section id="nav">
+        <div class="bar" id="mode">
+          <button aria-pressed="true" id="pan" title="Drag to move">
+            <svg viewBox="0 0 24 24">
+              <path d="M3 12h18M12 3v18M6 9l-3 3 3 3m12-6 3 3-3 3M9 6l3-3 3 3m-6 12 3 3 3-3" /></svg
+            >Pan</button
+          ><button id="orbit" aria-pressed="false" title="Drag to rotate and tilt">
+            <svg viewBox="0 0 24 24">
+              <path d="M5 8a9 5 0 1 1-2 4M3 5v5h5" />
+              <circle cx="12" cy="12" r="2" /></svg
+            >Orbit
+          </button>
+          <button id="fly" title="Ride a Hoverbike or Valkyrie in first person"><svg viewBox="0 0 24 24"><path d="M2 16 12 3l10 13-10-4zM8 18l4-2 4 2"/></svg>Fly</button>
+          <button id="battle" aria-pressed="false" title="Replay a city battle: ship weapons, explosions and building collapse"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.2L21 9l-5 4.3L17.5 20 12 16.6 6.5 20 8 13.3 3 9l6.6-.8z"/></svg>Battle</button>
+          <button id="ground" hidden title="Explore ground missions"><svg viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Ground</button>
+        </div>
+        <div class="bar" id="tools">
+          <button class="icon" id="reset" aria-label="Reset angle" title="Reset angle (R)">
+            <svg viewBox="0 0 24 24">
+              <path d="M12 2l6 18-6-4-6 4z" fill="#90e6f5" />
+              <path d="M12 3v13l6 4z" fill="#386e83" stroke="none" />
+            </svg></button
+          ><i></i
+          ><button class="icon" id="left" aria-label="Rotate left" title="Rotate left (Q)">
+            <svg viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 2 8M4 4v6h6" /></svg></button
+          ><button id="right" class="icon" aria-label="Rotate right" title="Rotate right (E)">
+            <svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-2 8M20 4v6h-6" /></svg></button
+          ><i></i
+          ><button id="plus" class="icon" aria-label="Zoom in" title="Zoom in (+)">
+            <svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16" /></svg></button
+          ><button id="minus" class="icon" aria-label="Zoom out" title="Zoom out (−)">
+            <svg viewBox="0 0 24 24"><path d="M4 12h16" /></svg>
+          </button>
+        </div>
+      </section>
+    </footer>
+    <div id="battlePanel" class="bar" hidden role="group" aria-label="City battle replay">
+      <button id="battlePlay" aria-pressed="false" title="Play or pause (Space)">Play</button
+      ><button id="replay" title="Replay from the start">Replay</button
+      ><button id="battleReset" title="Reset to the intact city at 0 s">Reset</button>
+      <input id="scrub" type="range" min="0" max="34" step="0.05" value="0" aria-label="Battle time">
+      <span id="battleTime" aria-live="off"></span>
+      <select id="battleCam" aria-label="Battle camera"><option value="wide">Wide</option><option value="close">Tower</option><option value="crash">Crash site</option><option value="free">Free</option></select>
+      <button id="before" aria-pressed="false" title="Toggle the undamaged city at the same moment (B)">Before</button>
+      <span id="battleSeed"></span>
+      <button id="battleExit" class="icon" aria-label="Close battle" title="Close battle (Esc)">✕</button>
+    </div>
+    <div id="hint">
+      <b>Drag</b> to pan<span>/</span><b>Right-drag</b> to orbit &amp; tilt<span>/</span><b>Scroll</b> to
+      zoom<span>/</span><b>Double-click</b> to focus<span>/</span><b>F</b> to compare
+    </div>
+    <div id="cockpit" hidden aria-label="First-person flight. Drag to steer, W and S to move, A and D to turn, Q and E to descend and climb. Escape exits.">
+      <svg viewBox="0 0 1200 700" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#65889f"/><stop offset=".2" stop-color="#344a60"/><stop offset="1" stop-color="#0c192b"/></linearGradient>
+          <linearGradient id="scarlet" x1="0" y1="0" x2=".18" y2="1">
+            <stop stop-color="#670810"/><stop offset=".19" stop-color="#ea2424"/><stop offset=".28" stop-color="#ff6554"/><stop offset=".42" stop-color="#c90009"/><stop offset=".84" stop-color="#710410"/><stop offset="1" stop-color="#280815"/>
+          </linearGradient>
+          <g id="strut" stroke="#0a1423" stroke-width="7" fill="url(#steel)">
+            <path d="M-25 500 150 -10H93L-25 310ZM-5 393 340 700H180L-5 484Z"/>
+            <path d="M0 420 285 676M20 348 123 4" fill="none" stroke="#bbd5e1" stroke-width="3"/>
+            <path d="M-5 492 215 665 372 700H-5Z" fill="url(#scarlet)"/>
+            <path d="M-5 494 214 669 371 704" stroke="#c0c9d1" fill="none"/>
+          </g>
+          <g id="grip" fill="url(#scarlet)" stroke="#180d16" stroke-width="5">
+            <path d="M35 720Q64 611 225 589Q300 570 371 653L422 718Z"/>
+            <path d="M130 665Q120 591 240 584Q305 583 305 628Z" fill="#101119"/>
+            <path d="M146 644L287 615M150 632L282 605M161 618L268 597M183 605L247 592" stroke="#36353c"/>
+            <path d="M50 719Q66 646 273 620Q333 609 391 710Z"/>
+            <path d="M248 622Q303 627 307 703" stroke="#770917" stroke-width="2" fill="none"/>
+          </g>
+        </defs>
+        <g id="canopy"><use href="#strut"/><use href="#strut" transform="translate(1200 0) scale(-1 1)"/></g>
+        <g id="handles"><use href="#grip"/><use href="#grip" transform="translate(1200 0) scale(-1 1)"/></g>
+        <path d="M212 704 408 613 483 597H717L792 613 988 704Z" fill="url(#steel)" stroke="#0a1423" stroke-width="7"/>
+        <path d="M267 704 420 634 489 616H711L780 634 933 704Z" fill="#0c1b2b"/>
+        <path d="M376 668 441 637M824 668 759 637" stroke="#6ce2f8" stroke-width="6"/>
+      </svg>
+      <section id="crew">
+        <div class="bar"><button id="bike" aria-pressed="true">Hoverbike</button><button id="valk" aria-pressed="false">Valkyrie</button></div>
+        <div class="bar"><button id="follow" aria-pressed="true" title="Follow the simulated battle (F)">Follow</button><button id="hold">Pause</button><button id="land" title="Return to city view (Esc)">Exit</button></div>
+      </section>
+      <div id="report"><b>Simulated battle</b><span id="phase"></span><button id="inspect">Hangar</button></div>
+      <div class="bar" id="orders">
+        <label>Flight level<select id="altitude" aria-label="Preferred flight level">
+          <option value="3">3 · Low</option><option value="6" selected>6 · Standard</option>
+          <option value="9">9 · High</option><option value="12">12 · Highest</option>
+        </select></label>
+        <label>Attack mode<select id="stance" aria-label="Attack mode">
+          <option>Aggressive</option><option selected>Standard</option><option>Defensive</option><option>Evasive</option>
+        </select></label>
+      </div>
+      <div id="stick"><div><button data-key="w">Go</button><button data-key="s">Back</button></div><div><button data-key="e">Up</button><button data-key="q">Down</button></div></div>
+      <div id="gauges"></div>
+      <div id="manual">Drag to steer · W/S move · A/D turn · Q/E altitude · F follow · Esc exit</div>
+    </div>
+    <div id="hangar" hidden>
+      <nav aria-label="Inspect craft">
+        <div class="bar" id="fleet">
+          <button data-model="bike">Hoverbike</button><button data-model="valk">Valkyrie</button>
+          <button data-model="hawk">Hawk</button><button data-model="scout">Scout</button>
+        </div>
+        <button class="bar" id="backFlight">Back to flight</button>
+      </nav>
+      <div id="fittings">
+        <div id="equipment" aria-live="polite"></div>
+        <div class="bar">
+          <button id="portrait">3D view</button><button id="plan">Top</button><button id="belly">Underside</button>
+          <i></i><button id="smaller" aria-label="Zoom out">−</button><button id="larger" aria-label="Zoom in">+</button>
+        </div>
+        <small>Drag or use arrow keys to rotate · Scroll to zoom · Esc to return</small>
+      </div>
+    </div>
+    <div id="loading" role="status">Building Mega-Primus…</div>
+    <script>
+      /*study*/
+      const $=id=>document.getElementById(id), city=$('city'), map=$('map');
+      const gl=city.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'});
+      const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+      async function start(number=1){
+       if(!gl)throw Error('This view needs WebGL 2. Enable hardware acceleration or try another browser.');
+       /*private*/
+       /*geometry*/
+       /*lighting*/
+       /*landmarks*/
+       /*renderer*/
+       /*craft*/
+       /*physics*/
+       /*flight*/
+       /*sprites*/
+       /*reflections*/
+       /*storm*/
+       /*battle*/
+       /*camera*/
+      }
+      const district=$('district'),url=new URL(location.href),choice=url.searchParams.get('map');
+      district.value=/^[1-5]$/.test(choice)?choice:'1';
+      const selected=district.value;
+      window.recoverViewer(city,$('loading'),()=>{
+        if(district.value===selected)location.reload();
+      });
+      const label=district.selectedOptions[0].textContent;
+      $('loading').textContent=`Building Mega-Primus · ${label}…`;
+      document.title=`Mega-Primus · ${label}`;
+      // A navigation releases the old map's WebGL buffers before allocating the next city.
+      district.onchange=()=>{url.searchParams.set('map',district.value);url.searchParams.delete('view');url.hash='';location.assign(url)};
+      start(+selected).catch(e=>{
+        if(gl?.isContextLost())return;
+        $('loading').hidden=false;$('loading').textContent=e.message;console.error(e);
+      });
+    </script>
+  </body>
+</html>

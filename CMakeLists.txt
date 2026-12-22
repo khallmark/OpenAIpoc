@@ -133,6 +133,7 @@ if(NOT IOS)
 endif()
 add_subdirectory(dependencies)
 add_subdirectory(data/mods/crashing_vehicles)
+add_subdirectory(data/mods/offroad_vehicles)
 
 if (WIN32)
 	set(sources ${sources} "apocicon.rc")
