@@ -384,7 +384,7 @@ async function remaster(fleet){
   }
  }
  await outfit();
- remastered={models,fitted,outfit,
+ remastered={models,fitted,outfit,release:pen.release,
   devices:rows.filter(r=>devices.includes(r.model)).map(r=>r.name),
   others:finished.filter(r=>/craft|ships|vehicles$/.test(r.group)&&!Object.values(REMASTERED).includes(r.name)).map(r=>r.name),
   view({center,angle,flight,studio=false,sceneLight,...rest}){
