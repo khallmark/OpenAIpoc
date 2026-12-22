@@ -175,13 +175,20 @@ def leader_body(arm, M):
     return m.object(arm)
 
 
+def hem(p, follow=0.45):
+    """Weights of a short stiff hem: it leans after the leg, but stays below
+    the belt and outside the seat when a thigh is raised."""
+    w = {b: v * follow for b, v in sway(p).items() if b != "hips"}
+    return {"hips": 1 - sum(w.values()), **w} if p.z <= 13.9 else sway(p)
+
+
 def leader_legs(arm, M):
     m = Suit("legs").on("l").rigid("hips")
     hips(m, CUIRASS, M.robe, 13.4)
     skin = torso(CUIRASS)
     # Short crimson skirt, split at both sides by its folds.
     pleat = lambda u, z: 0.10 + 0.08 * sin(math.radians(u) * 12) * smoothstep(12.9, 11.4, z) + 0.05 * (12.9 - z)
-    wrap(m, skin, [10.7, 10.9, 11.4, 11.9, 12.4, 12.9], M.shirt, lift=pleat, thick=0.16, weight=sway, sides=39)
+    wrap(m, skin, [10.7, 10.9, 11.4, 11.9, 12.4, 12.9], M.shirt, lift=pleat, thick=0.16, weight=hem, sides=39)
     shape = gait(0.12, 0.14)
     for s in ("l", "r"):
         # The left boot is black and the right one green with a pale toe.
