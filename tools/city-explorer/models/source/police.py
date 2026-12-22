@@ -7,7 +7,7 @@ from faction_parts import *
 
 TUNIC = [(12.2, 1.95, 1.6, 0.0), (13.4, 2.35, 1.85, -0.1), (14.6, 2.3, 1.75, -0.15), (16.0, 2.4, 1.85, -0.3), (17.4, 2.65, 2.0, -0.42), (18.9, 2.78, 2.05, -0.36),
          (19.9, 2.6, 1.8, -0.15), (20.6, 2.05, 1.5, 0.1), (21.1, 1.42, 1.42, 0.05), (21.9, 1.26, 1.42, -0.08)]
-SLEEVE = [(0.0, 1.02), (0.16, 1.02), (0.34, 0.95), (0.48, 0.84), (0.60, 0.80), (0.72, 0.78), (0.90, 0.62), (1.0, 0.54)]
+SLEEVE = [(0.0, 1.10), (0.12, 1.17), (0.24, 1.08), (0.36, 0.96), (0.48, 0.80), (0.60, 0.88), (0.72, 0.80), (0.90, 0.58), (1.0, 0.52)]
 # Breeches balloon at the thigh and gather above the knee.
 BREECHES = [(-0.09, 0.55), (-0.06, 1.05), (0.0, 1.30), (0.08, 1.38), (0.20, 1.42), (0.32, 1.38), (0.42, 1.18), (0.50, 1.0), (0.62, 1.05), (0.74, 1.04), (0.88, 0.86), (1.0, 0.80)]
 
@@ -44,25 +44,34 @@ def body(arm, M):
         m.shell(skin, (19, 49, 7), 16.85, 18.0, M.cloth, 0.17, 5, bulge=0.05)
         m.shell(skin, (18, 50, 7), lambda s: 17.72 - 0.22 * (1 - abs(2 * s - 1)), 18.15, M.cloth, 0.27, 4)
         buttons(m, skin, [(34, 17.70)], M.metal, 0.10, 0.26)
-        # Epaulettes: a board from the collar to past the shoulder, with ribs.
+        # Epaulettes: a flat board from the collar to past the shoulder.
         keep = turned(m, (2.74, 0.0, 21.0), y=15)
         m.box((-0.95, -0.92, -0.16), (0.98, 0.92, 0.12), M.board, 0.10)
-        for k in range(3):
-            m.box((-0.75 + 0.62 * k, -0.86, 0.06), (-0.40 + 0.62 * k, 0.86, 0.26), M.board, 0.08)
+        m.box((-0.80, -0.62, 0.06), (0.74, 0.62, 0.22), M.board, 0.07)
+        m.ball((-0.62, 0.0, 0.24), (0.15, 0.15, 0.09), M.metal, sides=8, rings=4)
         m.box((0.86, -0.98, -0.34), (1.10, 0.98, 0.14), M.trim, 0.08)
         m.xf = keep
     m.on("l").rigid("chest")
     m.shell(skin, (122, 238, 16), lambda s: 17.7 + 0.5 * abs(2 * s - 1), 20.1, M.yoke, 0.16, 6, bulge=0.05)
     # The sprites show one warm spot on the left breast.
     m.disc(skin(28, 19.05, 0.12), (0.42, -1, 0.10), 0.48, M.badge, high=0.18, sides=8, cross=M.metal)
+    # Strap of the Equip picture: right shoulder to left hip, with one buckle.
+    m.on("l").rigid("chest")
+    path = [(lerp(-62, 58, k / 9), lerp(20.35, 15.0, k / 9)) for k in range(10)]
+    ribbon(m, skin, path, 0.62, M.belt, 0.34, weight=trunk_weight)
+    m.shell(skin, (-42, -24, 4), 18.75, 19.5, M.metal, 0.44, 3)
+    # Pouches along the belt.
+    m.rigid("hips")
+    for u in ((74, 100, -74, -100) if guard else (72, 100, 150, -150, -100, -72)):
+        m.shell(skin, (u - 10, u + 10, 5), 13.95, 15.0, M.belt, 0.58, 5, bulge=0.05)
     if guard:
         band(m, skin, 20.35, 21.05, 0.16, M.yoke, 22, weight=trunk_weight)
     else:
-        band(m, skin, 20.95, 21.95, 0.16, M.yoke, 22, weight=trunk_weight, steps=2)
-        m.rigid("neck")
+        band(m, skin, 20.85, 21.45, 0.16, M.cloth, 22, weight=trunk_weight)
         for s in ("l", "r"):
-            m.on(s).rigid("neck")
-            m.disc(skin(38, 21.45, 0.12), (0.62, -1, 0.0), 0.17, M.metal, high=0.10, sides=8)
+            # Pointed shirt collar, as on the older viewer's officer.
+            m.on(s).rigid("chest")
+            m.shell(skin, (3, 58, 9), lambda q: 20.25 + 0.75 * abs(q - 0.35), lambda q: 21.35, M.cloth, 0.30, 5)
     return m.object(arm)
 
 
@@ -80,7 +89,7 @@ def legs(arm, M):
         m.ball(knee + Vector((0, 0.05, 0.05)), (1.08, 1.12, 1.0), M.pad, sides=16, rings=8)
         if M.guard:
             for z in (0.62, -0.62):
-                m.tube([knee + Vector((1.04 * cos(TAU * k / 14), 0.05 + 1.08 * sin(TAU * k / 14), z)) for k in range(15)], 0.13, M.edge, sides=6, caps=False)
+                hoop(m, [knee + Vector((1.04 * cos(TAU * k / 14), 0.05 + 1.08 * sin(TAU * k / 14), z)) for k in range(14)], 0.13, M.edge)
         kn = around(knee + Vector((0, 0, 1.0)), knee + Vector((0.02, 0.08, -1.15)), lambda u, v: 1.06 + 0.10 * sin(pi * v))
         m.shell(kn, (-72, 72, 11), lambda s: 0.12 + 0.16 * abs(2 * s - 1), lambda s: 0.92 - 0.16 * abs(2 * s - 1), M.pad, 0.26, 7, bulge=0.12)
         # Boot shaft with a turned cuff.
@@ -91,7 +100,7 @@ def legs(arm, M):
             band(m, sh, v, v + 0.055, 0.17, M.sole, 18)
             at = sh(78, v + 0.028, 0.15)
             m.box(at + Vector((-0.06, -0.20, -0.20)), at + Vector((0.12, 0.20, 0.20)), M.metal, 0.04)
-        boot(m, M.boot, M.sole, 1.0, -2.75, M.boot, heel=1.45)
+        boot(m, M.boot, M.sole, 1.08, -2.75, M.pad, heel=1.45)
     return m.object(arm)
 
 
@@ -102,6 +111,12 @@ def cap_low(arm, M):
     neck(m, M.skin, 19.9, 21.9, 1.12, 1.25, lean=0.30)
     skull = face(m, M, 0.90, (0, -0.55, -1.30), eyes=False, beard=0.2)
     m.rigid("head")
+    # The sprite is pale from the lip to the collar: a grey beard.
+    m.shell(skull, (-66, 66, 16), lambda s: 22.05, lambda s: 22.92 + 0.75 * abs(2 * s - 1) ** 2.5, M.beard, 0.15, 6, bulge=0.10)
+    for s in ("l", "r"):
+        m.on(s).rigid("head")
+        m.tube([skull(u, z, 0.10) for u, z in ((1, 23.38), (9, 23.38), (18, 23.24), (26, 22.95))], lambda t: 0.14 - 0.06 * t, M.beard, sides=6)
+    m.on("l").rigid("head")
     m.shell(skull, (-46, 46, 14), lambda s: 23.98 + 0.12 * (1 - abs(2 * s - 1)) ** 4, 24.46, M.lens, 0.16, 5)
     for s in ("l", "r"):
         m.on(s).rigid("head")
@@ -123,13 +138,17 @@ def cap_low(arm, M):
 def head(arm, M):
     m = Suit("helmet").on("l")
     neck(m, M.skin, wide=1.14, deep=1.3, lean=0.30)
-    skull = face(m, M, 1.0, (0, -0.45, 0))
+    skull = face(m, M, 1.0, (0, -0.45, 0), beard=0.5)
     m.rigid("head")
+    for s in ("l", "r"):
+        m.on(s).rigid("head")
+        m.tube([skull(u, z, 0.10) for u, z in ((1, 23.38), (9, 23.38), (17, 23.28), (22, 23.10))], lambda t: 0.13 - 0.06 * t, M.hair, sides=6)
+    m.on("l").rigid("head")
     m.shell(skull, (100, 260, 18), lambda s: 23.35 - 0.3 * sin(pi * s), 24.9, M.hair, 0.09, 5)
     # Tall cap. Its crown rises and leans forward: from the side it stands
     # well before the brow, from behind it is narrow and high.
     brim = lambda u, z, d=0.0: torso([(24.5, 1.48, 1.86, -0.40), (26.5, 1.48, 1.86, -0.40)])(u, z, d)
-    band(m, brim, 24.72, 25.42, 0.10, M.capband, 26, under=0.5)
+    band(m, brim, 24.88, 25.42, 0.10, M.capband, 26, under=0.5)
     rows = []
     for t, rx, ry, cy, rise in [(0, 1.54, 1.90, -0.42, 0.0), (0.25, 1.66, 2.08, -0.66, 0.12), (0.55, 1.78, 2.16, -1.02, 0.36), (0.80, 1.78, 2.05, -1.28, 0.55), (0.94, 1.58, 1.80, -1.38, 0.62), (1.0, 1.20, 1.42, -1.38, 0.62)]:
         row = []
@@ -142,24 +161,29 @@ def head(arm, M):
     m.cap(rows[0], M.cap, flip=True)
     m.cap(rows[-1], M.cap, smooth=True)
     # Peak over the eyes and the badge above it.
-    lip = lambda u, v, d=0.0: Vector(((1.50 + 0.10 * v) * sin(math.radians(u)), -0.44 - (1.86 + 0.90 * v * cos(math.radians(u)) ** 0.8) * cos(math.radians(u)), 24.86 - 0.42 * v + d))
+    lip = lambda u, v, d=0.0: Vector(((1.50 + 0.10 * v) * sin(math.radians(u)), -0.44 - (1.86 + 0.90 * v * cos(math.radians(u)) ** 0.8) * cos(math.radians(u)), 25.02 - 0.40 * v + d))
     m.shell(lip, (-66, 66, 16), 0.0, 1.0, M.peak, 0.12, 6, under=-0.06)
     m.disc((0, -3.06, 26.50), (0, -1, -0.38), 0.42, M.badge, high=0.20, sides=8, cross=M.metal)
     # Cord above the peak, held by a button at each temple.
-    m.tube([brim(u, 24.86, 0.16) for u in range(-66, 67, 12)], 0.07, M.metal, sides=6)
-    buttons(m, brim, [(-68, 24.90), (68, 24.90)], M.metal, 0.13, 0.14)
+    m.tube([brim(u, 25.02, 0.16) for u in range(-66, 67, 12)], 0.07, M.metal, sides=6)
+    buttons(m, brim, [(-68, 25.05), (68, 25.05)], M.metal, 0.13, 0.14)
     return m.object(arm)
 
 
 def arm_(side):
     def make(arm, M):
         m = Suit("left_arm" if side == "l" else "right_arm").on(side)
-        sleeve(m, SLEEVE, M.cloth, M.glove, (0.95, 1.1, 0.85))
+        sleeve(m, SLEEVE, M.cloth, M.glove, (1.12, 1.2, 0.95), bare=None if M.guard else M.skin)
         up, fo = along("upperarm", "forearm", SLEEVE)
         # Sleeve cuff at the elbow, then the long pale gauntlet below it.
         m.rigid("upperarm")
         band(m, up, 0.76, 0.93, 0.14, M.cuff, 16)
+        m.disc(up(92, 0.36, 0.02), (1, 0, 0.10), 0.52, M.metal, high=0.12, sides=10, cross=M.belt)
         m.rigid("forearm")
+        if not M.guard:
+            # Bare forearm and a short glove: the sprite's hands are dark.
+            band(m, fo, 0.80, 0.99, 0.12, M.glove, 14)
+            return m.object(arm)
         band(m, fo, 0.10, 0.98, 0.12, M.glove, 16, steps=5, edge=0.04)
         band(m, lambda u, v, d=0.0: fo(u, v, d + 0.10 * (0.28 - v) / 0.2), 0.08, 0.28, 0.18, M.glove, 16)
         return m.object(arm)
@@ -168,22 +192,22 @@ def arm_(side):
 
 def police():
     n = "police"
-    M = SimpleNamespace(guard=False, cloth=cloth(f"{n}.tunic.suit", 0x23241F, 0x4C4E42), yoke=cloth(f"{n}.yoke.suit", 0x4A4B46, 0x85857B), breeches=cloth(f"{n}.breeches.suit", 0x1B2F86, 0x4A6BD0, 0x070A1E, 0.12),
-                        belt=leather(f"{n}.belt.dark", 0x1A1614, 0x4A3E34), boot=leather(f"{n}.boot.grip", 0x2C211C, 0x6E5646, rough=0.34), sole=leather(f"{n}.sole.dark", 0x100E0E, 0x35302C, rough=0.7),
-                        glove=leather(f"{n}.gauntlet.grip", 0xA9A9A2, 0xE2E2DA, 0x2A2622, 0.5), pad=leather(f"{n}.knee.paint", 0x86A3BE, 0xC4DCEE, 0x1A2430, 0.42),
+    M = SimpleNamespace(guard=False, cloth=cloth(f"{n}.tunic.suit", 0x121317, 0x363840, 0x050507), yoke=cloth(f"{n}.yoke.suit", 0x26272C, 0x62646C, 0x08080A), breeches=cloth(f"{n}.breeches.suit", 0x10248C, 0x3650D8, 0x05081E, 0.13),
+                        belt=leather(f"{n}.belt.dark", 0x1A1614, 0x4A3E34), boot=leather(f"{n}.boot.grip", 0x171415, 0x574A48, rough=0.28), sole=leather(f"{n}.sole.dark", 0x100E0E, 0x35302C, rough=0.7),
+                        glove=leather(f"{n}.glove.grip", 0x181414, 0x4A4240), pad=leather(f"{n}.knee.paint", 0x7C97B0, 0xC4DCEE, 0x141C26, 0.42),
                         metal=metal(f"{n}.brass.trim", 0xA8762A, 0xF0CE84), badge=metal(f"{n}.badge.paint", 0xB0501A, 0xF09A4A, rough=0.3, shine=0.6), cap=cloth(f"{n}.cap.suit", 0x17171A, 0x3C3C44, fold=0.03),
-                        peak=leather(f"{n}.peak.dark", 0x0C0C0E, 0x3A3A40, rough=0.16), **people(n))
-    M.board, M.trim, M.capband, M.cuff = M.yoke, M.metal, M.yoke, M.yoke
+                        peak=leather(f"{n}.peak.dark", 0x0C0C0E, 0x3A3A40, rough=0.16), **people(n, 0xA97A5E, 0xD8AE90))
+    M.board, M.trim, M.capband, M.cuff = M.yoke, M.metal, M.peak, M.cloth
     assemble(M, head)
 
 
 def security():
     n = "security"
-    M = SimpleNamespace(guard=True, cloth=cloth(f"{n}.tunic.suit", 0x0F383D, 0x23707C, 0x030B0D), yoke=cloth(f"{n}.yoke.suit", 0x1B5862, 0x3E98A8, 0x05181C), breeches=cloth(f"{n}.breeches.suit", 0x4C222A, 0x7E4450, 0x120507, 0.12),
-                        belt=leather(f"{n}.belt.dark", 0x1C1614, 0x54463A), boot=leather(f"{n}.boot.grip", 0x3A2D28, 0x7C675A, rough=0.36), sole=leather(f"{n}.sole.dark", 0x100E0E, 0x35302C, rough=0.7),
+    M = SimpleNamespace(guard=True, cloth=cloth(f"{n}.tunic.suit", 0x0D3338, 0x25707A, 0x020A0C), yoke=cloth(f"{n}.yoke.suit", 0x1B5862, 0x3E98A8, 0x05181C), breeches=cloth(f"{n}.breeches.suit", 0x4C222A, 0x7E4450, 0x120507, 0.12),
+                        belt=leather(f"{n}.belt.dark", 0x1C1614, 0x54463A), boot=leather(f"{n}.boot.grip", 0x2A2220, 0x6E5C54, rough=0.32), sole=leather(f"{n}.sole.dark", 0x100E0E, 0x35302C, rough=0.7),
                         glove=leather(f"{n}.gauntlet.grip", 0x1E1817, 0x4E423E), pad=leather(f"{n}.knee.paint", 0xA8C2D2, 0xE4F2FA, 0x1C2A30, 0.42), edge=leather(f"{n}.piping.grip", 0x0C6A5C, 0x2FA692),
                         pack=leather(f"{n}.pack.grip", 0x7A431C, 0xC08048, 0x1C0E06, 0.45), metal=metal(f"{n}.brass.trim", 0xB08A4C, 0xF6DDA6), badge=metal(f"{n}.badge.paint", 0xB0601E, 0xF0A85A, rough=0.3, shine=0.6),
-                        cap=cloth(f"{n}.cap.suit", 0x2A2020, 0x5C4A46, fold=0.04), peak=leather(f"{n}.peak.dark", 0x120E0E, 0x40363A, rough=0.2), lens=gloss(f"{n}.lens.visor", 0x0A3A40, 0x1E7A80), **people(n, 0xA0683E, 0xD09A6C))
+                        cap=cloth(f"{n}.cap.suit", 0x2A2020, 0x5C4A46, fold=0.04), peak=leather(f"{n}.peak.dark", 0x120E0E, 0x40363A, rough=0.2), beard=cloth(f"{n}.beard.claw", 0x9C9C98, 0xD4D6D2, 0x3A3632, 0.14, 0.7), lens=gloss(f"{n}.lens.visor", 0x0A3A40, 0x1E7A80), **people(n, 0xA0683E, 0xD09A6C))
     M.board, M.trim, M.capband, M.cuff = M.yoke, M.cloth, M.peak, M.pack
     assemble(M, cap_low)
 
@@ -195,5 +219,5 @@ def assemble(M, top):
 
 USES = ["humanoid_parts.py", "faction_parts.py"]
 INFO = {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid"}
-MODELS = {"police": (police, {**INFO, "covers": ["AGENTTYPE_POLICE"], "inferred": ["face", "belt buckle", "tunic pockets and buttons", "cap badge", "boot straps and soles"]}),
-          "security": (security, {**INFO, "covers": ["AGENTTYPE_BUILDING_SECURITY", "AGENTTYPE_CHIEF_OF_POLICE"], "inferred": ["face", "glasses", "belt buckle", "tunic pockets and buttons", "boot straps and soles"]})}
+MODELS = {"police": (police, {**INFO, "covers": ["AGENTTYPE_POLICE"], "inferred": ["face", "belt buckle", "pockets, buttons and pouches", "arm patches", "cap badge", "boot straps and soles"]}),
+          "security": (security, {**INFO, "covers": ["AGENTTYPE_BUILDING_SECURITY", "AGENTTYPE_CHIEF_OF_POLICE"], "inferred": ["face", "glasses", "belt buckle", "pockets, buttons and pouches", "arm patches", "boot straps and soles"]})}
