@@ -12,6 +12,11 @@ const WORN = ['X-COM Agent (Human)', 'Megapol Body Armor', 'Marsec Body Unit', '
 // The default camera looks along this diagonal, so the line-up faces it.
 const YAW = Math.PI/4, TO_CAMERA = [Math.cos(YAW)*Math.cos(Math.PI/6), Math.sin(YAW)*Math.cos(Math.PI/6), Math.sin(Math.PI/6)/RISE];
 
+// Device pixels to a unit below which a soldier needs only the next level of
+// detail. A level holds until the zoom is a tenth past its limit, so a view at
+// the limit does not flicker between two.
+const SIMPLER = [9, 4.5];
+
 // The frame's light is that of a sheltered room. Scale it as the scene shader
 // lights a floor at the same point: under the sky or a roof, in sun or shadow.
 const shelter = `
@@ -149,8 +154,11 @@ export async function openUnits(gl, redraw) {
         muzzles[key] = [z, -x, y/RISE];
     }
 
+    let level = 0;
     function light({rig, hazy, front, angle, scale, pan, center, sceneLight = groundLight(rig, RISE, [])}) {
-        const [cos, sin, tilt, rise] = angle;
+        const [cos, sin, tilt, rise] = angle, size = scale[0]*gl.drawingBufferWidth/Math.SQRT2;
+        while (level < SIMPLER.length && size < SIMPLER[level]) level++;
+        while (level && size > SIMPLER[level-1]*1.1) level--;
         pen.use({angle, scale, pan, center, room: rig.room, open: rig.sky, key: rig.key, fog: rig.fog, haze: hazy ? rig.haze[0] : 0, front,
             sceneLight, ortho: true, eye: [cos*rise, sin*rise, tilt]});
     }
@@ -173,7 +181,7 @@ export async function openUnits(gl, redraw) {
             person.twoHanded = Boolean(hold);
             if (hold) { hold.getWorldPosition(person.support.position); steady(person); }
             const feet = [u.at[0], u.at[1], u.at[2]-9], place = stand(feet, yaw);
-            pen.draw(person, place);
+            pen.draw(person, place, level);
             view.spots.push([...feet, 9]);
             const hand = place.multiply(person.root.getObjectByName('grip_r').matrixWorld);
             // A weapon's origin is its grip.
@@ -245,7 +253,7 @@ export async function openUnits(gl, redraw) {
         light(view);
         cast.forEach(({model, at, spot}, i) => {
             pose(model, [['idle', (time ?? 0)/1000 + (time==null ? 0 : i*1.3), 1]]);
-            pen.draw(model, stand(at, YAW));
+            pen.draw(model, stand(at, YAW), level);
             view.spots.push(spot);
         });
         return true;

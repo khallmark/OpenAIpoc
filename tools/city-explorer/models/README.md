@@ -140,6 +140,14 @@ pull requests and Pages.
   `turns` lists, so that it does not lie in the floor (`source/floor_parts.py`).
   Those tracks play instead of the shared ones. Creatures have their own rig and clips in their own file, whose
   clips may also move and scale bones; a loader must apply all three.
+- **Levels of detail:** a model on a shared rig may carry simpler copies of its
+  parts: `body_lod1`, `body_lod2` and so on beside `body`. A level holds all
+  five parts, on the same skeleton and with the same materials and textures,
+  and has fewer triangles than the level before. Bones, sockets and clips are
+  shared, so a weapon or an aim fits every level. `stage.js` shows the closest
+  one; a viewer picks another with `pen.draw(craft, place, level)`. A loader
+  that ignores levels must skip nodes that end in `_lod` and a digit.
+  `levels()` in `source/level_parts.py` makes them from finished parts.
 - **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and
   `overhead` on agents; `grip`, `support` and `muzzle` on weapons;
   `slot_00` and up on craft, numbered as in the original equipment layout;

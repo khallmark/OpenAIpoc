@@ -3,6 +3,7 @@ Equip Unit icons show which part carries what, the eight-way unit sprites
 (packs xcom3a to xcom3e) give the back, the proportions and the poses."""
 
 from bodysuit_parts import *
+from level_parts import levels
 
 R = "marsec"
 # Red lacquer, bare steel, brass, dark fittings, black bodysuit, eye lens.
@@ -273,11 +274,13 @@ def sleeve(side):
 def build():
     paints()
     arm = skeleton()
-    bake([f(arm) for f in (body, legs, helmet, sleeve("l"), sleeve("r"))], 1024, occlusion=1.6)
+    parts = [f(arm) for f in (body, legs, helmet, sleeve("l"), sleeve("r"))]
+    bake(parts, 1024, occlusion=1.6)
+    levels(parts)
     sockets(arm)
 
 
-USES = ["humanoid_parts.py", "suit_parts.py", "bodysuit_parts.py"]
+USES = ["humanoid_parts.py", "suit_parts.py", "bodysuit_parts.py", "level_parts.py"]
 MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid",
                       "covers": [f"AEQUIPMENTTYPE_MARSEC_{x}" for x in ("BODY_UNIT", "HEAD_UNIT", "LEFT_ARM_UNIT", "RIGHT_ARM_UNIT", "LEG_UNITS")],
                       "inferred": ["inner faces of the arms and thighs", "soles", "exact shapes on the back pack, seen only at sprite size"]})}
