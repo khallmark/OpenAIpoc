@@ -22,8 +22,8 @@ def build():
     spine = Hull([(F(6.0), 3.0, -2.55, 3.7), (F(7.4), 2.95, -2.75, 4.5), (F(9.5), 2.6, -2.75, 4.95), (F(13), 2.4, -2.5, 4.75), (F(16.5), 2.25, -2.1, 4.1), (F(19.2), 2.1, -1.8, 3.3)])
     spine.skin(m, RED, F(19.2), F(6.0), 18)
     loft(m, [[spine.at(F(u), (i + 0.5) * TAU / 32, o) for i in range(32)] for u, o in ((6.5, -0.1), (6.3, 0.14), (5.75, 0.10), (5.6, -0.12))], RED, (False, False))
-    # Slatted chin.
-    mouth(m, R, 0, -2.25, 1.75, 1.15, F(2.9), F(9.5), lean=-0.35, bars=6, grow=0.75)
+    # Slatted chin, pale like the nose above it.
+    mouth(m, R, 0, -2.25, 1.75, 1.15, F(2.9), F(9.5), lean=-0.35, bars=6, grow=0.75, hood="white.paint")
 
     # Tail: chrome nozzle between two pipes, and a low fin.
     turned(m, [(F(18.9), 1.75), (F(19.6), 1.7), (F(20.1), 1.45), (F(20.1), 1.2), (F(19.5), 1.05)], CHROME, (0, 0, 0.6), 24, caps=False, flow=1)
@@ -58,7 +58,7 @@ def build():
     ob = m.object()
     bake([ob], 1024, occlusion=3)
     # Cells (7,1) 2x3 under the chin, (3,4) and (11,4) 2x4 under the nacelles.
-    mounts(ob, {0: (0, F(3.6), -3.35), 1: (5.0, F(7.8), -2.95), 2: (-5.0, F(7.8), -2.95)}, (0, F(20.1), 0.6))
+    mounts(ob, {0: (0, F(3.6), -3.35), 1: (5.0, F(7.8), -2.85), 2: (-5.0, F(7.8), -2.85)}, (0, F(20.1), 0.6))
 
 
 MODELS = {R: (build, {"kind": "craft", "space": "city", "status": "pilot", "covers": ["VEHICLETYPE_RETALIATOR"],

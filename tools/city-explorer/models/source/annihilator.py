@@ -6,6 +6,7 @@ from xcom_craft_parts import *
 
 R = "annihilator"
 RED, CHROME, DARK, VISOR = (f"{R}.{s}" for s in ("paint", "trim", "dark", "visor"))
+BAY = f"{R}.bay.paint"
 LONG, MID = 29.0, 7.0
 F = lambda u: LONG / 2 - u
 Z = lambda z: z - MID
@@ -85,7 +86,11 @@ def pod(m, s):
     row = lambda pts, u, k=1.0: [(x + s * a * k, F(lean(u, z) if u < 12 else u), Z(z)) for a, z in pts]
     small = [(a * 0.72, lerp(5.6, z, 0.72)) for a, z in outline]
     rows = [row(small, 21.8), row(outline, 18.5), row(mid, 6.2), row([(a * 0.97, lerp(5, z, 0.97)) for a, z in outline], 6.05), row([(a * 1.02, lerp(5, z, 1.02)) for a, z in inner], 6.05), row(inner, 6.3), row(inner, 12.1)]
+    first = len(m.mats)
     loft(m, rows, RED, smooth=False)
+    # The walls and the back of the bay: matt, as gloss glares in the rim light.
+    for k in [*range(first + 4 * len(outline), first + 6 * len(outline)), len(m.mats) - 1]:
+        m.mats[k] = m.slot(BAY)
     # Launch rails on the bay walls and a clamp under its roof.
     for t in (-1, 1):
         for z in (6.9, 5.4, 3.9):
@@ -95,6 +100,7 @@ def pod(m, s):
 
 def build():
     paints(R, seams=(3.4, 1.7))
+    lacquer(BAY, (0x240203, 0x4A0608), seams=None, rough=0.9, metal=0.0, wear=0.1)
     glow(f"{R}.glow")
     m = Mesh("hull")
     n = 36

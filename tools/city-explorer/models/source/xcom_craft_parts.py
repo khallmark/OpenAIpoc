@@ -71,7 +71,7 @@ def mounts(ob, slots, exhaust):
 # rebuild to restyle all of them.
 
 RED = (0x7A0306, 0xD50B10)      # shade and light of the X-COM lacquer
-RUST = (0x4A0D08, 0x96301C)     # the Wolfhound's weathered coat
+RUST = (0x3E0605, 0x901A12)     # the Wolfhound's weathered coat
 CREAM = (0xB9B196, 0xE6DFC6)
 WHITE = (0xB4B8C0, 0xF0F1F4)
 CHROME = 0xDADCE0
@@ -244,13 +244,14 @@ class Hull:
             m.tube([*path, path[0]], r, rim, sides=6, caps=False)
 
 
-def mouth(m, p, x, z, wide, high, f0, f1, lean=0.0, power=2.8, bars=6, grow=1.0):
+def mouth(m, p, x, z, wide, high, f0, f1, lean=0.0, power=2.8, bars=6, grow=1.0, hood="paint"):
     """Hooded intake that opens forward at f0 and runs back to f1, with bars.
-    lean carries the upper lip back; grow scales the hidden back end."""
+    lean carries the upper lip back; grow scales the hidden back end and
+    hood names the coat."""
     def lip(f, k, g=1.0):
         return [(x + a * k * g, f - lean * b, z + b * k * g) for a, b in ring(wide, high, power, 26)]
     rows = [lip(f1, 1.0, grow), lip(lerp(f0, f1, 0.3), 1.03), lip(f0 - 0.15, 1.04), lip(f0, 0.98), lip(f0, 0.88), lip(f0 - 0.9, 0.80)]
-    loft(m, rows[:5] + rows[5:], f"{p}.paint", ends=(True, False))
+    loft(m, rows[:5] + rows[5:], f"{p}.{hood}", ends=(True, False))
     turned_back = lip(f0 - 0.9, 0.805)
     m.f([m.v((a, -f, b)) for a, f, b in turned_back], f"{p}.dark", False)
     for k in range(bars):

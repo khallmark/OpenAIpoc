@@ -49,15 +49,24 @@ def build():
     c = COLOURS[R]
     skin, net, crease = f"{R}.hide", f"{R}.net.gill", f"{R}.vein"
 
-    def pole(n):
-        """The left end and the back darken in long strands."""
+    def charred(n, col, r):
+        """The left end and the back burn black in long strands."""
         x, y, _ = n.new("SeparateXYZ", {0: n.pos}).outputs
         strands = n.noise(1.0, 4, n.scaled((0.16, 1.1, 1.1)), 0.6)
-        lit = n.math("MULTIPLY", n.ramp(x, -14.5, -8.5), n.math("SUBTRACT", 1.0, n.math("MULTIPLY", n.ramp(y, -1.0, 4.0), 0.75)))
-        return n.math("ADD", lit, n.math("MULTIPLY", n.ramp(strands, 0.52, 0.72), 0.7), clamp=True)
+        lit = n.math("MULTIPLY", n.ramp(x, -14.5, -8.5), n.math("SUBTRACT", 1.0, n.ramp(y, -3.0, 3.5)))
+        lit = n.math("ADD", lit, n.math("MULTIPLY", n.ramp(strands, 0.48, 0.70), 0.7), clamp=True)
+        return n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, lit), 0.85), col, rgb(c["hide"][0])), r
 
-    hide(skin, c["hide"], relief=lambda n: (None, n.math("ADD", n.math("MULTIPLY", n.noise(1.0, 4, n.scaled((0.2, 1.6, 1.6)), 0.6), 0.6), n.math("MULTIPLY", n.noise(2.2, 5), 0.5))),
-         depth=0.22, rough=0.34, size=1.3, shade=pole)
+    def rind(n):
+        """Long fibres. The cracks traced below go on over the back as a net."""
+        line, h = crackle(n, 0.15, 0.035, 1.0)
+        back = n.ramp(n.new("SeparateXYZ", {0: n.pos}).outputs[1], 0.5, 2.5)
+        fibres = n.math("ADD", n.math("MULTIPLY", n.noise(1.0, 4, n.scaled((0.2, 1.6, 1.6)), 0.6), 0.6), n.math("MULTIPLY", n.noise(2.2, 5), 0.5))
+        line = n.math("MULTIPLY", line, back)
+        return line, n.math("SUBTRACT", fibres, line)
+
+    hide(skin, c["hide"], relief=rind,
+         depth=0.22, rough=0.34, size=1.3, after=charred)
     web(net, c["net"])
     worm(crease, c["crease"])
     m = Mesh(R)
@@ -85,7 +94,7 @@ def build():
                 out = -0.15
             else:
                 # Bean-shaped pits between the cords of the net.
-                q = Vector((p.x * 0.34, p.y * 0.46, p.z * 0.46))
+                q = Vector((p.x * 0.42, p.y * 0.58, p.z * 0.58))
                 # noise_vector is seeded from the clock, so take three samples.
                 q += 0.36 * Vector([noise.noise(q * 1.3 + Vector((9.1 * k, 4.7 * k, 0))) for k in range(3)])
                 near = noise.voronoi(q)[0]
@@ -109,7 +118,7 @@ def build():
         [(46, 0.60), (39, 0.62), (32, 0.67), (23, 0.71)],
         [(40, 0.64), (47, 0.655), (52, 0.67), (60, 0.68)],
     ):
-        vein(m, egg, path, 0.17, crease, tip=0.6, sides=5, jag=0.25)
+        vein(m, egg, path, 0.24, crease, tip=0.6, sides=5, jag=0.25)
     z = [p.z for p in m.verts]
     m.verts = [p - Vector((0, 0, (min(z) + max(z)) / 2)) for p in m.verts]
     bake_hide(m.object(), 1024, occlusion=4)  # its pits fold over in the kit's unwrap
