@@ -78,9 +78,8 @@
   "key": "AEQUIPMENTTYPE_ALIEN_ARTIFACT",
   "name": "Alien Artifact",
   "group": "weapons and equipment",
-  "state": "pilot",
-  "model": "alien-artifact",
-  "kind": "item"
+  "need": "left out: its only picture is the Vomit Tube's icon",
+  "state": "no model needed"
  },
  {
   "key": "AEQUIPMENTTYPE_ALIEN_DETECTOR",
