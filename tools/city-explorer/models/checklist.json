@@ -1068,7 +1068,9 @@
   "name": "Alien Grey",
   "group": "aliens",
   "art": "grey",
-  "state": "missing"
+  "state": "pilot",
+  "model": "alien-grey",
+  "kind": "alien"
  },
  {
   "key": "AGENTTYPE_ANTHROPOD",
@@ -1076,7 +1078,9 @@
   "group": "aliens",
   "art": "antrp",
   "build": "five parts on the shared skeleton",
-  "state": "missing"
+  "state": "pilot",
+  "model": "anthropod",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_BRAINSUCKER",
@@ -1158,7 +1162,9 @@
   "name": "Psimorph",
   "group": "aliens",
   "art": "psi",
-  "state": "missing"
+  "state": "pilot",
+  "model": "psimorph",
+  "kind": "alien"
  },
  {
   "key": "AGENTTYPE_QUEENSPAWN",
@@ -1175,7 +1181,9 @@
   "group": "aliens",
   "art": "skel",
   "build": "five parts on the shared skeleton",
-  "state": "missing"
+  "state": "pilot",
+  "model": "skeletoid",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_SPITTER",
