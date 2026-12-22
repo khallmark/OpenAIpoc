@@ -2125,16 +2125,21 @@ void GameState::updateItemMarket()
 
 void GameState::updateEndOfWeek(bool gameStart)
 {
-	updateOrgFinances();
+	// At startup initState warms up finances after initCity links buildings to their owners.
+	// Assessing funding here would cap the starting income against an untaxed Government.
+	if (!gameStart)
+	{
+		updateOrgFinances();
+	}
 
 	updateUfoGrowth();
 	updateItemMarket();
 
-	fw().pushEvent(new GameEvent(GameEventType::WeeklyReport));
-	weeklyPlayerUpdate();
-
 	if (!gameStart)
 	{
+		fw().pushEvent(new GameEvent(GameEventType::WeeklyReport));
+		weeklyPlayerUpdate();
+
 		int maxOrgTechLevel = 1;
 		for (auto &es : equipment_sets)
 		{

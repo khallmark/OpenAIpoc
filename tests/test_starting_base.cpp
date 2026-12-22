@@ -344,6 +344,27 @@ void checkManualPlan(GameState &state, const StateRef<Building> &building,
 	      "Editing, cancellation or validation mutated campaign property");
 }
 
+void checkNewGameFunding(GameState &state, int difficulty)
+{
+	// UFO2P.EXE (ISO non-4) sets these after its quiet startup passes, at 0x11BC47/0x11BC5D.
+	const int balance = 140000 - 10000 * difficulty;
+	const int income = 92000 - 3000 * difficulty;
+	const auto player = state.getPlayer();
+	check(player->balance == balance && player->income == income,
+	      "New game changed the difficulty's starting balance or income");
+	check(state.fundingAssessment.outcome == FundingAssessment::Outcome::None,
+	      "New game assessed funding before the first Monday");
+
+	// Jump to the first Monday without any intervening purchases or roster changes.
+	state.gameTime = GameTime(6 * TICKS_PER_DAY);
+	state.weekScore.reset();
+	state.updateEndOfWeek(false);
+	check(state.fundingAssessment.oldIncome == income && player->income == income,
+	      "A scoreless first week should pay and retain the starting income");
+	check(player->balance == balance + income - 18000 - 4700,
+	      "First payment should cover the default payroll and base upkeep exactly once");
+}
+
 void testDifficulty(int difficulty)
 {
 	auto normal = prepare(difficulty);
@@ -434,6 +455,7 @@ void testDifficulty(int difficulty)
 		    "Starting base checks passed for difficulty {0}, location {1}, layout {2}, random {3}",
 		    difficulty, mode.chooseLocation, mode.customLayout, mode.random);
 	}
+	checkNewGameFunding(*normal, difficulty);
 }
 
 } // namespace
