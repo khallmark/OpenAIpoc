@@ -89,7 +89,7 @@
   "name": "Alien Gas Grenade",
   "group": "weapons and equipment",
   "art": "item26",
-  "state": "blockout",
+  "state": "pilot",
   "model": "alien-gas-grenade",
   "kind": "item"
  },
@@ -358,7 +358,9 @@
   "name": "Incendiary Grenade",
   "group": "weapons and equipment",
   "art": "item58",
-  "state": "missing"
+  "state": "pilot",
+  "model": "incendiary-grenade",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_ANTHROPOD_ALIVE",
@@ -556,7 +558,9 @@
   "name": "Megapol AP Grenade",
   "group": "weapons and equipment",
   "art": "item0",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-ap-grenade",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_AUTO_CANNON",
@@ -664,7 +668,9 @@
   "name": "Megapol Smoke Grenade",
   "group": "weapons and equipment",
   "art": "item2",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-smoke-grenade",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_STUN_GRAPPLE",
@@ -678,7 +684,9 @@
   "name": "Megapol Stun Grenade",
   "group": "weapons and equipment",
   "art": "item1",
-  "state": "missing"
+  "state": "pilot",
+  "model": "megapol-stun-grenade",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGASPAWN_S_DISRUPTOR",
@@ -713,7 +721,7 @@
   "name": "MiniLauncher AG Missile",
   "group": "weapons and equipment",
   "art": "item22",
-  "state": "blockout",
+  "state": "pilot",
   "model": "minilauncher-ag-missile",
   "kind": "item"
  },
@@ -722,7 +730,7 @@
   "name": "MiniLauncher HE Missile",
   "group": "weapons and equipment",
   "art": "item23",
-  "state": "blockout",
+  "state": "pilot",
   "model": "minilauncher-he-missile",
   "kind": "item"
  },
@@ -731,7 +739,7 @@
   "name": "MiniLauncher IN Missile",
   "group": "weapons and equipment",
   "art": "item24",
-  "state": "blockout",
+  "state": "pilot",
   "model": "minilauncher-in-missile",
   "kind": "item"
  },
@@ -763,7 +771,9 @@
   "name": "PSI-Grenade",
   "group": "weapons and equipment",
   "art": "item30",
-  "state": "missing"
+  "state": "pilot",
+  "model": "psi-grenade",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_PERSONAL_CLOAKING_FIELD",

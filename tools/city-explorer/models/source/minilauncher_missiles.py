@@ -4,16 +4,17 @@ Authored nose up, as held, in W23 pixels from the tail end. The side views of
 W24 and W25 are drawn smaller; matching their fins to W23 gives their length.
 The fins are folded, as in the held sprites and the side views."""
 
-from kit import *
+from item_parts import *
+
+USES = ["item_parts.py"]
 
 U = 3.9 / 712  # the AG missile is 712 pixels long
 GRIP = 330  # where the tail meets the head, the same on all three
 
 
-def fin(c):
+def fin(look):
     """Drilled blade between two lugs, on the +X side of the tail."""
-    m = Mesh("fin_0")
-    m.xf = Matrix.Translation((0, 0, -GRIP * U)) @ Matrix.Scale(U, 4)
+    m = begin("fin_0", U, (0, 0, GRIP))
     r0, r1, t, hole = 67, 131, 6, 16
     mid = (r0 + r1) / 2
     bm = bmesh.new()
@@ -49,66 +50,53 @@ def fin(c):
         for i in range(seam, len(shape)):
             edge(shape[i], shape[(i + 1) % len(shape)])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    m.bm(bm, c, smooth=False)
+    m.bm(bm, look.steel, smooth=False)
     for s in (-1, 1):
         lo, hi = sorted((s * 7, s * 20))
-        m.prism([(40, 37), (118, 37), (129, 49), (129, 77), (118, 89), (40, 89)], lo, hi, c, axis="y", bevel=0)
-    m.lathe([(-25, 9), (25, 9)], c, axis="y", at=(108, 0, 63), sides=6)
+        m.prism([(40, 37), (118, 37), (129, 49), (129, 77), (118, 89), (40, 89)], lo, hi, look.black, axis="y", bevel=0)
+    m.lathe([(-25, 9), (25, 9)], look.chrome, axis="y", at=(108, 0, 63), sides=6)
     return m.object()
 
 
-def missile(p, head, extra=None):
+def missile(p, tail, head, extra):
     def make():
-        c = f"{p}.clay"
-        material(c, 0xB8B4AA, 0.75, bevel=0.02)
-        m = Mesh("body")
-        m.xf = Matrix.Translation((0, 0, -GRIP * U)) @ Matrix.Scale(U, 4)
-        m.lathe([(0, 58), (6, 64), (6, 64), head[0], *head[1:]], c, axis="z", sides=20)
-        if extra:
-            extra(m, c)
+        look = Look(p)
+        m = begin("body", U, (0, 0, GRIP))
+        skin = [(z, r, *(getattr(look, c) for c in paint)) for z, r, *paint in [(0, 58), (6, 64), (6, 64), head[0], *head[1:]]]
+        m.lathe(skin, getattr(look, tail), axis="z", sides=20)
+        extra(m, look)
         body = m.object()
-        blade = fin(c)
+        blade = fin(look)
         blade.matrix_world = Matrix.Rotation(TAU / 8, 4, "Z")
-        fins = [blade] + [place(blade, f"fin_{i}", turn=45 + 90 * i) for i in (1, 2, 3)]
-        bake([body, *fins], 512, occlusion=0.5)
-        socket("grip", (0, 0, 0), body, aim=(0, -1, 0))
+        done([body, blade] + [place(blade, f"fin_{i}", turn=45 + 90 * i) for i in (1, 2, 3)])
     return make
 
 
 def nut(z0, z1, r):
-    return lambda m, c: m.lathe([(z0, r), (z1 - 4, r), (z1, r - 4)], c, axis="z", sides=6)
+    return lambda m, look: m.lathe([(z0, r), (z1 - 4, r), (z1, r - 4)], look.chrome, axis="z", sides=6)
 
 
-def canards(m, c):
+def canards(m, look):
     """HE only: four wedge fins ahead and four strakes between them."""
-    base = m.xf.copy()
     for i in range(4):
-        m.xf = base @ Matrix.Rotation(i * TAU / 4, 4, "Z")
         corner = {(0, 0): (100, 593), (1, 0): (143, 603), (1, 1): (161, 749), (0, 1): (66, 796)}
 
         def wedge(v):
             r, z = corner[(round(v.x), round(v.z))]
             return (r, v.y * lerp(17, 11, (r - 66) / 95), z)
 
-        m.box((0, -1, 0), (1, 1, 1), c, 2.5, wedge)
-        m.xf = base @ Matrix.Rotation((i + 0.5) * TAU / 4, 4, "Z")
-        m.box((100, -14, 417), (134, 14, 603), c, 3, lambda v: (v.x, v.y, v.z + (0 if v.x < 120 else 14 if v.z < 500 else -22)))
-    m.xf = base
+        with moved(m, (90 * i, "Z")):
+            m.box((0, -1, 0), (1, 1, 1), look.steel, 2.5, wedge)
+        with moved(m, (90 * i + 45, "Z")):
+            m.box((100, -14, 417), (134, 14, 603), look.steel, 3, lambda v: (v.x, v.y, v.z + (0 if v.x < 120 else 14 if v.z < 500 else -22)))
 
 
-AG = [(332, 64), (332, 64), (350, 89), (365, 99), (380, 90), (380, 90), (427, 96), (474, 90), (474, 90), (490, 101), (505, 89), (505, 89), (662, 44), (662, 44), (690, 44), (695, 39)]
-HE = [(358, 64), (358, 64), (358, 85), (358, 85), (409, 85), (409, 85), (409, 116), (414, 121), (414, 121), (735, 121), (743, 113), (743, 113), (743, 83), (743, 83), (800, 73), (850, 58), (884, 34), (902, 0)]
+# (height, radius, colour from here up when it changes)
+AG = [(332, 64), (332, 64), (350, 89), (365, 99), (380, 90), (380, 90, "red"), (427, 96, "red"), (474, 90, "red"), (474, 90), (490, 101), (505, 89), (505, 89), (662, 44), (662, 44), (690, 44), (695, 39)]
+HE = [(358, 64), (358, 64), (358, 85), (358, 85), (409, 85), (409, 85), (409, 116), (414, 121), (414, 121), (735, 121), (743, 113), (743, 113), (743, 83, "red"), (743, 83, "red"), (800, 73, "red"), (850, 58, "red"), (884, 34, "red"), (902, 0, "red")]
 IN = [(370, 64), (370, 64), (384, 98), (399, 120), (419, 130), (524, 133), (629, 130), (664, 114), (692, 89), (692, 89), (741, 86), (772, 75), (793, 58), (803, 34)]
 
-
-def entry(p, kind, head, extra, guess):
-    return missile(p, head, extra), {
-        "kind": "item", "space": "ground", "status": "blockout", "covers": [f"AEQUIPMENTTYPE_MINILAUNCHER_{kind}_MISSILE"],
-        "inferred": ["tail end face", *guess],
-    }
-
-
 MODELS = {
-    f"minilauncher-{kind.lower()}-missile": entry(f"minilauncher-{kind.lower()}-missile", kind, head, extra, guess)
-    for kind, head, extra, guess in (("AG", AG, nut(690, 712, 21), []), ("HE", HE, canards, []), ("IN", IN, nut(775, 819, 25), []))
+    f"minilauncher-{kind.lower()}-missile": entry(missile(f"minilauncher-{kind.lower()}-missile", tail, head, extra), f"MINILAUNCHER_{kind}_MISSILE", "tail end face")
+    for kind, tail, head, extra in (("AG", "bottle", AG, nut(690, 712, 21)), ("HE", "gunmetal", HE, canards), ("IN", "orange", IN, nut(775, 819, 25)))
 }
