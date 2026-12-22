@@ -358,7 +358,8 @@
        /*camera*/
        if(!$('library').hidden){
         const {mountCity}=await import('./playground/city.js');
-        range=mountCity({canvas:city,instances,worldVertices,pick,pose,mount,trace,fittings,damageScene,
+        range=mountCity({canvas:city,instances,worldVertices,pick,pose,mount,trace,fittings,damageScene,weapon,
+         lend:(...loan)=>remastered?.lend(...loan),library:()=>!!remastered&&newCraft,
          view:()=>({X,Y,Z,angle,tilt,s}),
          focus:(x,y,z,zoom)=>{
           X=x;Y=y;Z=z;s=zoom;fit=false;
