@@ -190,7 +190,10 @@ def leader_legs(arm, M):
         m.rigid("shin")
         knee = Vector(LIMBS["shin"][1])
         kn = around(knee + Vector((0, 0, 0.8)), knee + Vector((0.02, 0.08, -0.9)), lambda u, v: 1.02 + 0.10 * sin(pi * v))
+        first = len(m.verts)
         m.shell(kn, (-50, 50, 9), lambda q: 0.10 + 0.24 * abs(2 * q - 1), lambda q: 0.92 - 0.24 * abs(2 * q - 1), M.plate, 0.22, 6, bulge=0.10)
+        # The plate bends with the leg, or its upper half hangs loose when kneeling.
+        bend_with(m, first, lambda z, s=s: mix(f"thigh_{s}", f"shin_{s}", (8.24 - z) / 1.48))
         boot(m, shoe, M.sole, 1.05, -2.8, M.dark if s == "l" else M.plate, 1.0, heel=1.45)
     return m.object(arm)
 
