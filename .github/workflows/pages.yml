@@ -30,6 +30,14 @@ jobs:
       - name: Verify runtime artwork and build all three viewers
         working-directory: tools/city-explorer
         run: node pages.mjs scenes _site
+      - name: Test the viewers
+        # After the build, which downloads the full ground maps for the slope tests.
+        working-directory: tools/city-explorer
+        env:
+          CHROMIUM: /usr/bin/google-chrome
+        run: >-
+          node --test scene-light.test.mjs playground/shot.test.mjs playground/controls.test.mjs
+          ground/lamps.test.mjs ground/slopes.test.mjs ground/stairs.test.mjs ground/surfaces.test.mjs
       - name: Check Pages availability
         # Another branch deploys only when someone starts this workflow for it
         # and the github-pages environment allows that branch.

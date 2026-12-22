@@ -182,7 +182,8 @@ export function controls(adapter) {
     $('#reset').onclick=()=>{pause();seek(0)};
     $('#flash').onclick=()=>{pause();seek(shot.fire+Math.min(.025,(shot.impact-shot.fire)/2))};
     $('#impact').onclick=()=>{pause();seek(shot.impact+.045)};
-    clock.oninput=()=>{pause();seek(clock.valueAsNumber)};
+    // The slider's last step can stop short of the end of the shot.
+    clock.oninput=()=>{pause();seek(shot.duration-clock.valueAsNumber<clock.step ? shot.duration : clock.valueAsNumber)};
     $('#fire').onclick=()=>{
         if (frame) return pause();
         if (t===shot.duration) seek(0);

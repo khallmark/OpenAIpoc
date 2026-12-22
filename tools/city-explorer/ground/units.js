@@ -296,6 +296,7 @@ export async function openUnits(gl, redraw) {
         cast.forEach(({model, at, spot}, i) => {
             pose(model, [['idle', (time ?? 0)/1000 + (time==null ? 0 : i*1.3), 1]]);
             if (view.lampLit) pen.use({sceneLight: view.lampLit([at[0], at[1], at[2]+9])});
+            veil(model, 1); // The firefight may have left it cloaked.
             pen.draw(model, stand(at, YAW), lod);
             view.spots.push(spot);
         });
