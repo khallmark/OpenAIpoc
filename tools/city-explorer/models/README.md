@@ -78,8 +78,9 @@ equipment and animation where a version has them:
   1.39 times larger than the models, so they are shown at 72%; a tick shows them
   at their own size.
 
-A view without anything to show says why. The public site has neither original
-art nor old vehicle hulls. `sprites.py` makes one file of the art from your own
+A view without anything to show says why. On the public site this
+page has neither original art nor old vehicle hulls; the City, Battlescape and
+Characters pages load original art of their own. `sprites.py` makes one file of the art from your own
 disc: save it as `sprites.json` beside the page of a private copy, or open it in
 the **Sprite** view, which keeps it in that browser. Never commit or publish it.
 

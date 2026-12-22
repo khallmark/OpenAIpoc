@@ -404,7 +404,7 @@ async function sprite(mine) {
       } catch (error) { tell("sprite", false, `${error.message} `, pick, button); }
     } });
     const button = make("button", { textContent: "Open my sprite file", onclick: () => pick.click() });
-    return tell("sprite", false, "The original art is not on this site. Make a file from your own disc with models/sprites.py. It stays in this browser. ", pick, button);
+    return tell("sprite", false, "This page does not include the original art. Make a file from your own disc with models/sprites.py. It stays in this browser. ", pick, button);
   }
   const views = pack.models[state.id] ?? [], view = views.find((v) => v.label === (state.view || posed())) ?? views[0];
   if (!view) return tell("sprite", false, "Your sprite file has no sprite of this.");
