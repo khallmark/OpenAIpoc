@@ -707,15 +707,14 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
         },
         draw({camera,time,view,viewport,center,rig,lights,lamps,carpet,battle,lifts,cells,walls,alien,texel}) {
             const [cos,sin,tilt,rise]=view.angle;
-            // Stage the demo on the floor in the middle of the view, once.
+            // Where the middle of the view meets the floor.
+            const z=(camera.level-1)*20+2, vz=(z-center[2])*2.30940108;
+            const sx=-view.pan[0]/view.scale[0], sy=-view.pan[1]/view.scale[1], near=(vz*rise-sy)/tilt;
+            const middle=[(near*cos+sx*sin)/Math.SQRT2+center[0],(near*sin-sx*cos)/Math.SQRT2+center[1],z];
+            // Stage the demo there, once.
             const spot=[state.show,state.stage,camera.level,tracer.scene.end].join();
             if (state.at) anchor=state.at;
-            else if (spot!==anchored) {
-                anchored=spot;
-                const z=(camera.level-1)*20+2, vz=(z-center[2])*2.30940108;
-                const sx=-view.pan[0]/view.scale[0], sy=-view.pan[1]/view.scale[1], near=(vz*rise-sy)/tilt;
-                anchor=[(near*cos+sx*sin)/Math.SQRT2+center[0],(near*sin-sx*cos)/Math.SQRT2+center[1],z];
-            }
+            else if (spot!==anchored) { anchored=spot; anchor=middle; }
             const clock=state.clock ?? time/1000, stage=staging(state.show,clock,anchor), look=shows[state.show];
             const list=stage.lights.map(l=>({...l,at:metric(l.at)}));
             const seen=tracer.seen(lights);
@@ -723,11 +722,16 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
                 if (intensity>.01) list.push({at:metric(at(i)),r:Math.min(7,1.5+radius*.035),rgb:color.map(c=>c*c*intensity*radius*7)});
             });
             lit(lights,i=>[...seen.subarray(3*i,3*i+3)]);
-            lit(lamps,i=>lamps[i].position);
             for (const {offset,copies,top,z} of lifts) for (let n=0;n<copies && list.length<LIGHTS;n++) {
                 const i=offset/2+4*n, floor=Math.min(camera.level,top)-1;
                 if (z<camera.level && floor===camera.level-1) list.push({at:metric([(cells[i]+1)*24,(cells[i+1]+1)*24,floor*20+9]),r:9,rgb:[30,380,420]});
             }
+            // The lamps nearest the middle fill what is left, fading at the cut.
+            const far=({position:p})=>Math.hypot(...p.map((v,k)=>v-middle[k]));
+            const nearest=lamps.filter(l=>l.position[2]>=view.floors[0]*20 && l.position[2]<camera.level*20).sort((a,b)=>far(a)-far(b));
+            const slots=Math.max(0,Math.min(8,LIGHTS-list.length)), edge=nearest[slots] ? far(nearest[slots]) : Infinity;
+            const chosen=nearest.slice(0,slots).map(l=>({...l,intensity:l.intensity*Math.min(1,(edge-far(l))/40)}));
+            lit(chosen,i=>chosen[i].position);
             const room=state.room ?? look.room;
             const balls=stage.balls.slice(0,BALLS).map(b=>({...b,at:metric(b.at)}));
             const puffs=(battle?.sprites ?? []).filter(s=>s.add && s.shape!=='ring' && s.alpha>.03)
