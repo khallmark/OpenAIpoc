@@ -72,6 +72,7 @@ layout(location=4) in float behind;
 uniform vec2 floors;
 uniform bool walls, classic, decal, frames;
 uniform int metal;
+uniform vec3 shell;
 uniform float spin;
 out vec2 uv;
 out vec2 padXY;
@@ -121,12 +122,22 @@ void main() {
     vec3 point=position;
     normal=surface;
     if (metal==4) {
-        // Quarter ellipses, 21 across and 19 high. Straight panels have
-        // no curvature along their extrusion. Keep the outward normals
+        // Quarter ellipses. Domes turn about the axis behind the glass,
+        // necks about the one in front of it. Straight panels have no
+        // curvature along their extrusion. Keep the outward normals
         // continuous across the seams before orienting them to the eye.
+        float radius=shell.x, rise=shell.y;
         vec2 side=sign(surface.xy);
         vec2 radial=(position.xy-12.+12.*side)*abs(side);
-        shellNormal=vec3(radial/21.,(position.z-1.)/19.*(21./(19.*1.633)));
+        if (shell.z>0.) {
+            vec2 axis=12.+12.*side-position.xy;
+            float reach=max(.001,length(axis));
+            radial=axis/reach*max(0.,24.-reach);
+        }
+        float height=surface.z<0. ? 20.-position.z : position.z-20.+rise;
+        shellNormal=vec3(radial/radius,sign(surface.z)*height/rise*radius/(rise*1.633));
+        // Flat gussets fill the corners beyond a neck.
+        if (abs(surface.z)>.999) shellNormal=surface;
     }
     if (spin!=0.) {
         float c=cos(spin), s=sin(spin);
@@ -569,9 +580,9 @@ vec3 liftFinish(vec3 base) {
     return rgb-.65*max(rgb-.87,vec3(0.));
 }
 void shade() {
-    if (metal==4) {
-        // The sprite includes the view through the dome. Projecting it
-        // here would paint the truss and the floor onto the curved shell.
+    if (metal==4 && !mesh) {
+        // The sprite holds one fixed view of the glass, and its clear texels
+        // hold filler. Projecting either would smear them over the shell.
         vec3 eye=vec3(angle.xy*angle.w,angle.z);
         vec3 n=normalize(shellNormal);
         shadingNormal=dot(n,eye)<0. ? -n : n;
@@ -996,9 +1007,12 @@ export function liftSpans({size,instances,batches}) {
     return groups;
 }
 
-function canopyPanel(cell) {
+// Radius, rise and whether the pane is a flared neck. The supports are
+// separate truss meshes, so the glass itself needs no paint.
+function curvedShell(id,cell) {
     const sprite=cell>>3;
-    return sprite>=174 && sprite<=185; // 15F23–34, supported by separate truss meshes
+    if (id==='15ACPOSH' && sprite>=174 && sprite<=185) return [21,19,+(sprite>=178 && sprite<=181)]; // 15F23–34
+    if (id==='18HYDRO' && sprite>=156 && sprite<=179) return [22,20,+(sprite>=164 && sprite<=171)]; // 18F143–170
 }
 
 // Floors already run bottom to top. Within a floor, sort by distance along
@@ -1016,12 +1030,10 @@ export function canopyOrder({size,instances}, glass, apartments=true) {
         const {tiles,slots,groups}=floors.get(batch.z);
         for (let i=0;i<batch.copies;i++) {
             const offset=batch.offset+8*i, x=instances[offset/2], y=instances[offset/2+1];
-            const cell=instances[offset/2+3], kind=cell&3;
+            const cell=instances[offset/2+3], sprite=cell>>3, kind=cell&3;
             const pane={...batch,offset,copies:1};
-            if (apartments && canopyPanel(cell)) {
-                pane.effect='canopy';
-                tiles.set(x+y*stride,pane);
-            } else groups.push({x:x-(kind===1 ? .5 : 0),y:y-(kind===2 ? .5 : 0),panes:[pane]});
+            if (apartments && sprite>=174 && sprite<=185) tiles.set(x+y*stride,pane); // 15F23–34
+            else groups.push({x:x-(kind===1 ? .5 : 0),y:y-(kind===2 ? .5 : 0),panes:[pane]});
             slots.push(draws.length);
             draws.push(null);
         }
@@ -1278,7 +1290,7 @@ export function renderer(canvas) {
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
         const uniforms = {program};
-        for (const name of ['angle','pan','scale','center','floors','walls','classic','decal','frames','casting','sunDepth','mesh','glazing','liftColor','phase','metal','overhead',...names]) {
+        for (const name of ['angle','pan','scale','center','floors','walls','classic','decal','frames','casting','sunDepth','mesh','glazing','liftColor','phase','metal','shell','overhead',...names]) {
             uniforms[name] = gl.getUniformLocation(program, name);
         }
         return uniforms;
@@ -1337,12 +1349,13 @@ export function renderer(canvas) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    let panes, rotor, apartments, orderCanopies, finishes, rims;
+    let panes, rotor, setId, apartments, orderCanopies, finishes, rims;
     function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops}) {
         rotor = fan;
         finishes = walls ?? [];
         rims = tops ?? [];
-        apartments = set.id==='15ACPOSH';
+        setId = set.id;
+        apartments = setId==='15ACPOSH';
         panes = windowSprites[set.id] ?? [];
         upload(vertices, data);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
@@ -1505,8 +1518,11 @@ export function renderer(canvas) {
     function setMap(scene) {
         map = scene;
         solid = scene.batches.filter(b=>!b.glass);
-        glass = scene.batches.filter(b=>b.glass && b.effect!=='joined');
-        framedGlass = apartments ? glass.filter(b=>!canopyPanel(scene.instances[b.offset/2+3])) : glass;
+        glass = scene.batches.filter(b=>b.glass && b.effect!=='joined').map(b=>{
+            const shell=curvedShell(setId,scene.instances[b.offset/2+3]);
+            return shell ? {...b,shell} : b;
+        });
+        framedGlass = glass.filter(b=>!b.shell);
         orderCanopies = canopyOrder(scene,glass,apartments);
         parts = solid.concat(glass);
         storm.next = 0;
@@ -1549,14 +1565,15 @@ export function renderer(canvas) {
         gl.uniform1i(pass.walls, walls);
     }
     function drawParts(pass, level, solo, batches=solid) {
-        for (const {z, count, start, offset, copies, effect} of batches) {
+        for (const {z, count, start, offset, copies, effect, shell} of batches) {
             if (z >= level || (solo && z !== level-1)) continue;
             gl.uniform1i(pass.decal, !count);
             gl.vertexAttribPointer(2, 4, gl.UNSIGNED_SHORT, false, 0, offset);
             gl.bindBuffer(gl.ARRAY_BUFFER, rears);
             gl.vertexAttribPointer(4, 1, gl.UNSIGNED_SHORT, false, 0, offset/4);
             gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-            const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : effect==='membrane' ? 3 : effect==='canopy' ? 4 : 0;
+            const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : effect==='membrane' ? 3 : shell ? 4 : 0;
+            if (shell) gl.uniform3fv(pass.shell,shell);
             if (metal) gl.uniform1i(pass.metal,metal);
             if (count) gl.drawArraysInstanced(gl.TRIANGLES, start, count, copies);
             else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, copies);
