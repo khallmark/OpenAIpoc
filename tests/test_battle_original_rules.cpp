@@ -13,6 +13,7 @@
 //   health, speed, stamina, reactions x(100+4D)%, inaccuracy x(100-4D)%, armour x(100+16D)%.
 
 #include "framework/configfile.h"
+#include "framework/filesystem.h"
 #include "framework/framework.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battledoor.h"
@@ -35,6 +36,12 @@
 #include "game/state/shared/organisation.h"
 #include "library/strings_format.h"
 #include "tests/test_helpers.h"
+#include <stdexcept>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
@@ -141,6 +148,7 @@ static bool test_armour_wears_on_hits_it_stops()
 	TEST_REQUIRE(armour->armor >= 42 && armour->armor <= 44,
 	             "armour {0} after one stopped hit of 15..45, expected 45 - (D' x 3 / 45)",
 	             armour->armor);
+	TEST_REQUIRE(unit->remainingNaturalArmour.empty(), "worn hit also wore natural armour");
 
 	// Stun does not wear armour.
 	dt->effectType = DamageType::EffectType::Stun;
@@ -149,6 +157,85 @@ static bool test_armour_wears_on_hits_it_stops()
 	TEST_REQUIRE(armour->armor == armourBefore, "stun damage wore armour {0} -> {1}", armourBefore,
 	             armour->armor);
 
+	state.current_battle = nullptr;
+	return true;
+}
+
+static bool test_natural_armour_wears()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
+	StateRef<AgentType> type{&state, "AGENTTYPE_SKELETOID"};
+	auto unit = makeUnit(state, battle, state.getAliens(), type);
+	unit->agent->applyBattleDifficulty(4);
+	auto dt = mksp<DamageType>();
+	dt->blockType = DamageType::BlockType::Gas;
+	state.damage_types["DAMAGETYPE_TEST_NATURAL_WEAR"] = dt;
+	StateRef<DamageType> damageType{&state, "DAMAGETYPE_TEST_NATURAL_WEAR"};
+	auto hit = [&](const sp<BattleUnit> &target, int roll, int percent = 100)
+	{
+		// Find the roll on this platform's uniform_int_distribution without consuming it.
+		for (unsigned seed = 0; seed < 1000; seed++)
+		{
+			state.rng.seed(seed);
+			auto probe = state.rng;
+			if (randDamage050150(probe, roll) == roll)
+			{
+				dt->modifiers[target->agent->type->damage_modifier] = percent;
+				const int before = target->agent->modified_stats.health;
+				target->applyDamage(state, roll, damageType, BodyPart::Body, DamageSource::Impact,
+				                    {});
+				return before - target->agent->modified_stats.health;
+			}
+		}
+		throw std::runtime_error("could not produce fixed damage roll");
+	};
+	TEST_REQUIRE(hit(unit, 8) == 0 && unit->getNaturalArmour(BodyPart::Body) == 26,
+	             "sub-threshold hit changed scaled Skeletoid armour or health");
+	const int first = hit(unit, 30);
+	const int remaining = unit->getNaturalArmour(BodyPart::Body);
+	const int second = hit(unit, 30);
+	TEST_REQUIRE(first == 4 && remaining == 23 && second == 7,
+	             "health losses {0}, {1}; armour after first hit {2}", first, second, remaining);
+	auto other = makeUnit(state, battle, state.getAliens(), type);
+	other->agent->applyBattleDifficulty(4);
+	TEST_REQUIRE(unit->getNaturalArmour(BodyPart::Body) == 20 &&
+	                 unit->getNaturalArmour(BodyPart::Legs) == 24 &&
+	                 other->getNaturalArmour(BodyPart::Body) == 26,
+	             "wear should affect only the struck unit and part");
+
+	auto mega = makeUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_MEGASPAWN"});
+	mega->agent->applyBattleDifficulty(4);
+	TEST_REQUIRE(hit(mega, 39, 50) == 0 && mega->getNaturalArmour(BodyPart::Body) == 60,
+	             "modified hit of 19 wore armour 60");
+	TEST_REQUIRE(hit(mega, 40, 50) == 0 && mega->getNaturalArmour(BodyPart::Body) == 59,
+	             "modified hit of 20 should wear exactly one point");
+	dt->effectType = DamageType::EffectType::Stun;
+	hit(mega, 40);
+	TEST_REQUIRE(mega->getNaturalArmour(BodyPart::Body) == 59, "stun wore natural armour");
+	dt->effectType = DamageType::EffectType::None;
+
+	for (int value : {3, 2})
+	{
+		other->remainingNaturalArmour[BodyPart::Body] = value;
+		TEST_REQUIRE(hit(other, 3) == 3 - value && other->getNaturalArmour(BodyPart::Body) == 0,
+		             "depletion from {0} did not protect against the current hit", value);
+	}
+	TEST_REQUIRE(hit(other, 6, 50) == 3, "depleted armour blocked modified damage");
+	auto soldier = makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+	TEST_REQUIRE(hit(soldier, 6) == 6, "unarmoured soldier did not take the full hit");
+
+	const auto path = fs::temp_directory_path() / format("openapoc-armour-{0}", getpid());
+	TEST_REQUIRE(state.saveGame(path.string()), "could not save battle armour");
+	GameState loaded;
+	const bool success = loaded.loadGame(path.string());
+	fs::remove(path);
+	auto restored = loaded.current_battle;
+	loaded.current_battle = nullptr;
+	TEST_REQUIRE(success && restored, "could not reload battle armour");
+	TEST_REQUIRE(restored->units.at(unit->id)->getNaturalArmour(BodyPart::Body) == 20 &&
+	                 restored->units.at(other->id)->getNaturalArmour(BodyPart::Body) == 0,
+	             "save restored worn or depleted armour");
 	state.current_battle = nullptr;
 	return true;
 }
@@ -452,6 +539,7 @@ int main(int argc, char **argv)
 
 	const int rc = runTestSuite({
 	    {"armour_wears_on_hits_it_stops", test_armour_wears_on_hits_it_stops},
+	    {"natural_armour_wears", test_natural_armour_wears},
 	    {"alien_raid_waits_for_objectives", test_alien_raid_waits_for_objectives},
 	    {"gate_victory_requires_last_generator", test_gate_victory_requires_last_generator},
 	    {"spawn_objectives_can_recover", test_spawn_objectives_can_recover},
