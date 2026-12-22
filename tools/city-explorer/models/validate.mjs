@@ -155,10 +155,14 @@ export function check(buffer, id, { stale = true } = {}) {
     });
 
     // Geometry.
+    const want = SPEC.rigs[info.rig];
     const { world, names, parent } = scene(json);
     bad(names.size === json.nodes.length, "node names must be unique");
     for (const n of json.nodes) bad(n.name && !/[\s.[\]:/]/.test(n.name), `node name ${n.name} would be changed by three.js`);
-    let drawn = 0, volume = 0, against = 0, faces = 0, low = Infinity;
+    const copies = [...names.keys()].map((n) => n?.match(/^(.+)_lod([1-9])$/)).filter(Boolean); // simpler levels of detail
+    const steps = [0]; // triangles of each level
+    const levelOf = json.nodes.map((n, i) => { for (let k = i; k != null; k = parent.get(k)) { const m = json.nodes[k].name?.match(/_lod([1-9])$/); if (m) return +m[1]; } return 0; });
+    let volume = 0, against = 0, faces = 0, low = Infinity;
     const edges = new Map(); // welded by position, so split corners still meet
     const solid = []; // signed volume of each triangle
     const meshes = new Map();
@@ -173,7 +177,7 @@ export function check(buffer, id, { stale = true } = {}) {
         bad(materials[p.material], `${say}no material`);
         bad((p.mode ?? 4) === 4 && p.indices !== undefined, `${say}must be indexed triangles`);
         const at = read(file, p.attributes.POSITION), index_ = read(file, p.indices).data;
-        drawn += index_.length / 3;
+        steps[levelOf[index]] = (steps[levelOf[index]] ?? 0) + index_.length / 3;
         const point = Array.from({ length: at.count }, (_, i) => apply(m, at.data.subarray(i * 3, i * 3 + 3)));
         for (const q of point) low = Math.min(low, q[1]);
         const normal = p.attributes.NORMAL !== undefined && read(file, p.attributes.NORMAL).data;
@@ -214,6 +218,7 @@ export function check(buffer, id, { stale = true } = {}) {
         }
       }
     });
+    const drawn = steps[0];
     bad(drawn > 0, "no geometry");
     bad(drawn <= budget.triangles, `${drawn} triangles, limit ${budget.triangles}`);
     const torn = [...edges].filter(([, [f, b]]) => f + b === 2 && f !== b);
@@ -238,6 +243,21 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(volume > 0, "inside out: faces point inwards");
     bad(against / Math.max(1, faces) < 0.005, `${against} of ${faces} faces disagree with their normals`);
 
+    // Levels of detail: the same parts, materials and skeleton, each simpler.
+    bad(!copies.length || want, "only a model on a shared rig may have levels of detail");
+    for (const [name, part] of copies) bad(SPEC.parts.includes(part), `${name} is not a level of a part`);
+    const pieces = (name) => { const n = json.nodes[names.get(name)]; return n ? [n, ...(n.children ?? []).map((c) => json.nodes[c])].filter((c) => c.mesh !== undefined) : []; };
+    const paints = (name) => pieces(name).flatMap((n) => json.meshes[n.mesh].primitives.map((p) => materials[p.material]?.name)).sort().join();
+    for (let k = 1; copies.length && k <= Math.max(...copies.map((c) => +c[2])); k++) {
+      for (const p of SPEC.parts) {
+        const name = `${p}_lod${k}`;
+        if (!bad(pieces(name).length, `level ${k} has no ${p}`)) continue;
+        bad(pieces(name).every((n) => n.skin !== undefined && n.skin === pieces(p)[0]?.skin), `${name} uses another skeleton than ${p}`);
+        bad(paints(name) === paints(p), `${name} uses other materials than ${p}`);
+      }
+      bad(steps[k] < steps[k - 1], `level ${k} has ${steps[k] ?? 0} triangles, level ${k - 1} has ${steps[k - 1]}`);
+    }
+
     // Sockets, slots and axes.
     const at = (name) => (names.has(name) ? world[names.get(name)].slice(12, 15) : null);
     const sockets = [...SPEC.sockets[info.kind], ...Object.keys(info.slots ?? {})];
@@ -253,7 +273,6 @@ export function check(buffer, id, { stale = true } = {}) {
 
     // Rig, parts and clips.
     const clips = (json.animations ?? []).map((a) => a.name);
-    const want = SPEC.rigs[info.rig];
     bad(!info.rig || info.rig === "own" || want, `unknown rig ${info.rig}`);
     if (want) {
       const joints = json.skins?.[0]?.joints.map((j) => json.nodes[j].name) ?? [];
@@ -287,6 +306,7 @@ export function check(buffer, id, { stale = true } = {}) {
       if (at("hand_l") && at("hand_r")) bad(at("hand_l")[0] > 0 && at("hand_r")[0] < 0, "the left hand belongs at +X");
     }
     info.triangles = drawn;
+    info.levels = steps;
     info.clips = clips;
     info.rest = want && rest(want, json, scene(json));
     info.socketsAt = Object.fromEntries(sockets.filter((s) => names.has(s)).map((s) => [s, world[names.get(s)]]));
@@ -354,7 +374,7 @@ export function all(folder = join(HERE, "glb"), wanted = []) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { models, errors } = all(undefined, process.argv.slice(2));
   const shown = process.argv.slice(2);
-  for (const [id, m] of models) if (m && (!shown.length || shown.includes(id))) console.log(`${id.padEnd(30)} ${m.kind.padEnd(7)} ${m.status.padEnd(9)} ${m.kind === "clips" ? `${String(m.clips?.length).padStart(6)} clips` : `${String(m.triangles ?? "?").padStart(6)} triangles`}`);
+  for (const [id, m] of models) if (m && (!shown.length || shown.includes(id))) console.log(`${id.padEnd(30)} ${m.kind.padEnd(7)} ${m.status.padEnd(9)} ${m.kind === "clips" ? `${String(m.clips?.length).padStart(6)} clips` : `${String(m.triangles ?? "?").padStart(6)} triangles${m.levels?.length > 1 ? `, then ${m.levels.slice(1).join(" and ")}` : ""}`}`);
   if (!models.size) errors.push("no models found");
   for (const e of errors) console.error(e);
   console.log(errors.length ? `${errors.length} problems` : `${models.size} models valid`);

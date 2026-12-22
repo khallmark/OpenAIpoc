@@ -4,7 +4,10 @@
 //   const pen = createPen(gl, { project, finish, shelter });
 //   const craft = pen.upload(root);          // any three.js scene from stage.js
 //   pen.use({ sceneLight, eye, ortho, night, ...yours });
-//   pen.draw(craft, place);                  // once per copy, after posing root
+//   pen.draw(craft, place, level);           // once per copy, after posing root
+//
+// `level` is the detail: 0, the default, is the closest. A model with fewer
+// levels draws its last.
 //
 // Glow, opacity and point lights are read again for every copy, so effects.js
 // can change them between two draws.
@@ -203,7 +206,7 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
       if (!mesh.isMesh) return;
       const m = mesh.material;
       if (mesh.isSkinnedMesh && mesh.skeleton.bones.length > BONES) throw Error(`${mesh.name} has more than ${BONES} bones`);
-      parts.push({ mesh, ...buffer(mesh.geometry), base: picture(m.map, gl.SRGB8_ALPHA8, size), surface: picture(m.roughnessMap, gl.RGBA8, size), bumps: picture(m.normalMap, gl.RGBA8, size),
+      parts.push({ mesh, levels: (mesh.geometry.levels ?? [mesh.geometry]).map(buffer), base: picture(m.map, gl.SRGB8_ALPHA8, size), surface: picture(m.roughnessMap, gl.RGBA8, size), bumps: picture(m.normalMap, gl.RGBA8, size),
         material: m, metalRough: [m.metalness, m.roughness], added: m.blending === T.AdditiveBlending });
     });
     const last = (p) => (p.added ? 2 : p.material.transparent ? 1 : 0), lamps = [];
@@ -215,8 +218,10 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
   /** Free what upload() made, once nothing draws the model. */
   function release({ parts }) {
     for (const p of parts) {
-      gl.deleteVertexArray(p.vao);
-      p.buffers.forEach((b) => gl.deleteBuffer(b));
+      for (const { vao, buffers } of p.levels) {
+        gl.deleteVertexArray(vao);
+        buffers.forEach((b) => gl.deleteBuffer(b));
+      }
       for (const t of [p.base, p.surface, p.bumps]) if (t) gl.deleteTexture(t);
     }
     const gone = new Set(parts.flatMap((p) => [p.base, p.surface, p.bumps]));
@@ -245,7 +250,7 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
 
   const rows = new Float32Array(BONES * 12), shown = (o) => !o || (o.visible && shown(o.parent)), bind = new T.Matrix4(), turn = new T.Matrix3();
   /** Draw one copy, after use(). */
-  function draw({ root, parts, lamps }, place) {
+  function draw({ root, parts, lamps }, place, level = 0) {
     root.updateMatrixWorld(true);
     // The brightest lamps, in the space with equal axes that the light uses.
     const burning = lamps.filter((l) => l.intensity > 0.01).sort((a, b) => b.intensity - a.intensity).slice(0, LAMPS);
@@ -286,8 +291,9 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
       if (open) gl.depthMask(false);
       const cull = p.added && gl.isEnabled(gl.CULL_FACE);
       if (cull) gl.disable(gl.CULL_FACE);
-      gl.bindVertexArray(p.vao);
-      gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_INT, 0);
+      const shape = p.levels[Math.min(level, p.levels.length - 1)];
+      gl.bindVertexArray(shape.vao);
+      gl.drawElements(gl.TRIANGLES, shape.count, gl.UNSIGNED_INT, 0);
       if (clear) gl.disable(gl.BLEND);
       if (open) gl.depthMask(true);
       if (cull) gl.enable(gl.CULL_FACE);
