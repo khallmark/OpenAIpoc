@@ -461,7 +461,8 @@ def test_refused_vehicle_order_returns_to_city_without_charge():
 def test_named_buyer_uses_each_quantity_and_cancels_unknown_preview():
     from unittest.mock import Mock
     for preview, commit, balance, expected in (("OK text=41000", True, 41000, 2),
-                                               ("OK text=41000", True, 42000, 0),
+                                               ("OK text=41000", True, 42000, 2),
+                                               ("OK text=41000", True, 50000, 0),
                                                ("OK text=39999", False, 50000, 0),
                                                ("ERR absent", False, 50000, 0)):
         d = Mock()
@@ -483,6 +484,8 @@ def test_named_buyer_uses_each_quantity_and_cancels_unknown_preview():
         d.h.send.assert_any_call("control LIST item 1 set -5")
         close.assert_called_once_with(d, commit=commit)
         assert count == expected
+        warned = any("differs from preview" in call.args[0] for call in d.say.call_args_list)
+        assert warned == (balance == 42000)
 
 
 def test_sell_named_keeps_the_existing_selling_path_working():
