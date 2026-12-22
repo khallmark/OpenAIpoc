@@ -87,6 +87,7 @@ out vec2 spindle;
 out vec3 shellNormal;
 flat out float dither;
 flat out vec3 tint;
+flat out int tissue;
 flat out vec3 normal;
 flat out int coating, upright;
 flat out vec3 grainway;
@@ -101,6 +102,8 @@ void main() {
     slab=vec2(-1.);
     dither=weave;
     tint=sheet;
+    // Slim glass wall posts share the membrane finish with alien tissue.
+    tissue=metal==3 && kind==3 ? 1 : 0;
     if (layer>0 && int(weave)+1!=layer) {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
@@ -410,6 +413,7 @@ in vec3 shellNormal;
 uniform vec3 shell;
 flat in float dither;
 flat in vec3 tint;
+flat in int tissue;
 uniform bool layered, under;
 uniform highp sampler2D oddGlass, evenGlass;
 uniform highp int metal;
@@ -442,7 +446,7 @@ uniform bool relit, animated;
 uniform int profile, passView;
 uniform vec3 skyLight, roomLight, keyLight;
 uniform float night, wet, glow;
-float exposure, reflectivity, emission, sunlit;
+float exposure, reflectivity, emission, sunlit, pane;
 // A carpet's painted diamond sits below the projected slab. Line them up, and
 // stay inside the diamond so its joins don't pick up the filler or the trim.
 vec2 paintUV() {
@@ -870,12 +874,17 @@ void shade() {
             color=mix(textureLod(atlas,coord/size,0.),color,smoothstep(0.,.45,skew));
         }
         // The frame is already in the opaque scene. Blend only its edge here.
-        if (metal!=3 && !plain) color=mix(color,frame,framed(atlas,coord/size,log2(max(.001,footprint))));
+        if (!plain && tissue==0) {
+            float solid=framed(atlas,coord/size,log2(max(.001,footprint)));
+            if (metal!=3) color=mix(color,frame,solid);
+            pane-=solid;
+        }
     }
 }
 void main(){
     shadingNormal=normal;
     exposure=reflectivity=emission=0.;
+    pane=layered && tissue==0 ? 1. : 0.; // How much of this is clear glass
     info=vec4(0.);
     shade();
     if (classic) return;
@@ -894,8 +903,14 @@ void main(){
         if (under) color.a=1.;
     }
 #ifdef NEARBY_LIGHT
-    if (animated && relit && passView==0 && !mesh)
-        color.rgb+=nearbyLight(world,shadingNormal)*(.16+.84*color.rgb);
+    vec3 local=vec3(0.);
+    if (animated && (relit || layered) && passView==0 && !mesh) {
+        local=nearbyLight(world,shadingNormal)*(.16+.84*color.rgb)*(layered ? color.a : 1.);
+        // Reflections add to a pane without making it more opaque.
+        if (pane>0. && nearbyCount>0) local=max(local,.58*pane*glassLight(world,shadingNormal,vec3(angle.xy*angle.w,angle.z)));
+    }
+    if (layered) color.rgb=min(color.rgb,1.)*color.a;
+    color.rgb+=local;
 #endif
     if (effect>0) { if (effect!=3) color.a=1.; return; }
     // Normal, sky exposure and puddle reflectivity for the composite.
@@ -2364,17 +2379,22 @@ export function renderer(canvas) {
                     gl.uniform1i(caster.casting, true);
                     gl.useProgram(uniforms.program);
                 }
+                // Layered panes come premultiplied, the rest do not.
+                function layer(on) {
+                    gl.uniform1i(uniforms.layered, on);
+                    gl.blendFuncSeparate(on ? gl.ONE : gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+                }
                 if (pairs) {
-                    gl.uniform1i(uniforms.layered, true);
+                    layer(true);
                     gl.uniform1i(uniforms.under, true);
                     drawPanes(uniforms, level, solo, sheets, visible);
                     gl.uniform1i(uniforms.under, false);
                 }
                 for (const run of paneRuns) {
-                    gl.uniform1i(uniforms.layered, !!run.vertices);
+                    layer(!!run.vertices);
                     drawPanes(uniforms, level, solo, [run], visible);
                 }
-                gl.uniform1i(uniforms.layered, false);
+                layer(false);
             }
             gl.uniform1i(uniforms.glazing, false);
             gl.depthMask(true);

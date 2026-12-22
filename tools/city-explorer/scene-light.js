@@ -45,6 +45,25 @@ vec3 nearbyLight(vec3 world, vec3 normal) {
         rgb+=nearbyColor[i].rgb*nearbyColor[i].w*fall*fall*(.3+.7*facing);
     }
     return rgb;
+}
+// Glass adds a highlight that moves with the light. The normal and the
+// direction to the eye use equal axes.
+vec3 glassLight(vec3 world, vec3 normal, vec3 eye) {
+    vec3 rgb=vec3(0.), ray=reflect(-eye,normal);
+    for(int i=0;i<${limit};i++) {
+        if(i>=nearbyCount) break;
+        vec3 delta=(nearbySource[i].xyz-world)*vec3(1.,1.,nearbyRise);
+        float d=length(delta), fall=max(0.,1.-d/nearbySource[i].w);
+        vec3 light=delta/max(d,.001);
+        // A light behind the pane shines through along the line of sight. On
+        // the viewer's side it follows the mirror direction instead.
+        float glint=pow(clamp(max(dot(ray,light),dot(-eye,light)),0.,1.),16.);
+        // A mirrored light keeps its size as it recedes, so it fades more
+        // slowly than the light it casts.
+        rgb+=nearbyColor[i].rgb*nearbyColor[i].w*fall*(fall*(.12+.32*abs(dot(normal,light)))+3.2*glint);
+    }
+    // A blast keeps its color, and the scene behind the glass still shows.
+    return rgb/(1.+max(rgb.r,max(rgb.g,rgb.b)));
 }`;
 
 const programs = new WeakMap();
