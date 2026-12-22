@@ -145,8 +145,9 @@ export async function openUnits(gl) {
     // it, across the screen. Returns what to frame and who found no room.
     async function gather(kind, map, level, near) {
         const mine = ++turn;
-        // The Overspawn is as large as a building, so it stays in the city.
-        const ids = new Set(finished.filter(r => r.kind===kind && r.build!=='city creature').flatMap(r => r.looks ?? [r.model])), models = [];
+        // Aliens on the shared skeleton are of the kind "agent", so the group
+        // decides. The Overspawn is as large as a building and stays in the city.
+        const ids = new Set(finished.filter(r => ['agent','alien'].includes(r.kind) && (r.group==='aliens')===(kind==='alien') && r.build!=='city creature').flatMap(r => r.looks ?? [r.model])), models = [];
         // One at a time, and at half size: together they are too much for a phone.
         for (const id of ids) {
             const model = await open(id, 512).catch(e => console.warn(`${id} is missing from the line-up.`, e));
