@@ -1165,7 +1165,9 @@
   "key": "VEHICLETYPE_ALIEN_DESTROYER",
   "name": "Alien Destroyer",
   "group": "alien ships",
-  "state": "missing"
+  "state": "blockout",
+  "model": "alien-destroyer",
+  "kind": "ufo"
  },
  {
   "key": "VEHICLETYPE_ALIEN_ESCORT",
@@ -1183,13 +1185,17 @@
   "key": "VEHICLETYPE_ALIEN_MOTHERSHIP",
   "name": "Alien Mothership",
   "group": "alien ships",
-  "state": "missing"
+  "state": "blockout",
+  "model": "alien-mothership",
+  "kind": "ufo"
  },
  {
   "key": "VEHICLETYPE_ALIEN_PROBE",
   "name": "Alien Probe",
   "group": "alien ships",
-  "state": "missing"
+  "state": "blockout",
+  "model": "alien-probe",
+  "kind": "ufo"
  },
  {
   "key": "VEHICLETYPE_ALIEN_SCOUT",
