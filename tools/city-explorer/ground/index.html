@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Ground missions · OpenApoc</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header>
@@ -49,15 +49,18 @@
       <button id="fire" title="Fire, pause or resume (F)">Fire</button>
       <button id="replay" title="Replay from the first shot (B)" disabled>Replay</button>
       <button id="intact" title="Restore the intact building" disabled>Reset</button>
+      <button id="remaster" aria-pressed="true" title="Draw the remastered soldiers and weapons, or the older ones" hidden>New models</button>
+      <button id="lineup" aria-pressed="false" title="Stand every finished person and alien on this floor" hidden>Line-up</button>
       <input id="clock" type="range" min="0" max="30" step="0.01" value="0" aria-label="Battle time" disabled>
       <output id="clockText"></output>
       <label title="Same seed, same floor: same shots, blasts and collapse">Seed <input id="seed" type="number" min="1" max="9999" value="7"></label>
-      <span id="battleNote" role="status" hidden>No room for a firefight here. Choose another floor or layout.</span>
+      <span id="battleNote" role="status" hidden></span>
     </div>
     <div id="message" role="status">Loading map…</div>
   </main>
   <footer><span id="hint"></span><span id="source"></span></footer>
   <script src="../study.js"></script>
-  <script type="module" src="viewer.js?v=2"></script>
+  <script type="importmap">{"imports":{"three":"../characters/three.module.min.js"}}</script>
+  <script type="module" src="viewer.js?v=3"></script>
 </body>
 </html>
