@@ -41,10 +41,12 @@ def paints(prefix, damaged=False):
     material(f"{prefix}.paint", 0xA8080E, 0.27, 0.35, custom=panels, wear=(0xB9B4B2, 0.55), grime=(0x240203, 0.55), bevel=0.06, grime_size=1.0)
     material(f"{prefix}.wing.paint", 0xA8080E, 0.27, 0.35, custom=lambda n, c, r: panels(n, c, r, True), wear=(0xB9B4B2, 0.55), grime=(0x240203, 0.55), bevel=0.06, grime_size=1.0)
     material(f"{prefix}.trim", 0xDADCE0, 0.24, 1.0, custom=bare, grime=(0x3A3A40, 0.6), bevel=0.06, grime_size=1.0)
+    white = lambda n, c, r: (*(scorch(n, c, r) if damaged else (c, r)), None)
+    material(f"{prefix}.edge.paint", 0xE4E5E8, 0.3, 0.1, custom=white, wear=(0x9A9CA2, 0.3), grime=(0x5A5552, 0.4), bevel=0.05, grime_size=0.8)
     material(f"{prefix}.dark", 0x1B1D21, 0.55, 0.7, vary=(0x2D3036, 2, 0.8), wear=(0x757A82, 0.6), bevel=0.04)
 
 
-def wing(m, root, tip, thick, mat_top, strip=0.75, rows=7):
+def wing(m, root, tip, thick, mat_top, strip=0.75, rows=7, edge=f"{R}.edge.paint"):
     """root and tip are ((x, y, z) leading, (x, y, z) trailing) pairs."""
     (rl, rt), (tl, tt) = [[Vector(p) for p in pair] for pair in (root, tip)]
     side = 1 if tl.x > rl.x else -1
@@ -63,16 +65,16 @@ def wing(m, root, tip, thick, mat_top, strip=0.75, rows=7):
         low = [m.v(a.lerp(b, c) - up * t * h) for c, h in prof]
         grids.append((top, low))
     for i in range(6):
-        mat = f"{R}.trim" if i < 2 else mat_top
+        mat = edge if i < 2 else mat_top
         if i == 2:
             continue
         m.grid([g[0][i:i + 2] for g in grids], mat, flip=side > 0)
         m.grid([g[1][i:i + 2] for g in grids], mat, flip=side < 0)
     m.grid([[g[0][-1], g[1][-1]] for g in grids], mat_top, flip=side > 0)
-    # Square bare-metal tip.
+    # Square tip in the colour of the edge.
     top, low = grids[-1]
     dup = lambda ids: [m.v(m.verts[i]) for i in ids]
-    m.grid([dup(top), dup(low)], f"{R}.trim", smooth=False, flip=side > 0)
+    m.grid([dup(top), dup(low)], edge, smooth=False, flip=side > 0)
 
 
 def build(damaged=False):
@@ -80,8 +82,9 @@ def build(damaged=False):
     m = Mesh("hull")
     y = lambda forward: -forward
 
-    # Fuselage: bare conical nose, painted tapering body, open tail duct.
-    keys = [(-14.6, 1.22, 1.18, 0.15), (-12, 1.55, 1.5, 0.12), (-8, 2.02, 2.0, 0.08), (-3, 2.42, 2.42, 0), (2, 2.56, 2.52, 0), (5.2, 2.38, 2.34, 0), (6.9, 2.08, 2.06, 0), (7.1, 2.03, 2.0, 0)]
+    # Fuselage: bare conical nose, painted tapering body, open tail duct. The
+    # tail is oval, so that it encloses the side boosters of an SD Elite.
+    keys = [(-14.6, 1.80, 1.18, 0.15), (-12, 1.92, 1.5, 0.12), (-8, 2.10, 2.0, 0.08), (-3, 2.42, 2.42, 0), (2, 2.56, 2.52, 0), (5.2, 2.38, 2.34, 0), (6.9, 2.08, 2.06, 0), (7.1, 2.03, 2.0, 0)]
     sides, body = 40, []
     for k in range(27):
         f = lerp(-14.6, 7.1, k / 26)
@@ -94,8 +97,8 @@ def build(damaged=False):
     m.grid(nose, f"{R}.trim", wrap=True, flip=False)
     # Tail duct lip and dark interior, hollow so the fitted engine shows.
     duct = []
-    for f, r, mat in [(-14.6, 1.22, "trim"), (-14.95, 1.24, "trim"), (-15.0, 1.12, "trim"), (-14.9, 1.05, "dark"), (-12.0, 1.10, "dark"), (-9.6, 1.1, "dark"), (-9.6, 0.0, "dark")]:
-        duct.append(([m.v((r * cos(i * TAU / 28), y(f), 0.15 + r * 0.97 * sin(i * TAU / 28))) for i in range(28)], mat))
+    for f, rx, rz, mat in [(-14.6, 1.80, 1.18, "trim"), (-14.95, 1.81, 1.20, "trim"), (-15.0, 1.71, 1.09, "trim"), (-14.9, 1.65, 1.02, "dark"), (-10.8, 1.67, 1.07, "dark"), (-9.6, 1.4, 1.07, "dark"), (-9.6, 0.0, 0.0, "dark")]:
+        duct.append(([m.v((rx * cos(i * TAU / 28), y(f), 0.15 + rz * sin(i * TAU / 28))) for i in range(28)], mat))
     for (a, mat), (b, _) in zip(duct, duct[1:]):
         m.grid([a, b], f"{R}.{mat}", wrap=True, flip=True)
 
@@ -130,10 +133,10 @@ def build(damaged=False):
             tip = ((s * 5.6, y(-1.9), -1.36), (s * 4.7, y(-9.3), -1.20))
         wing(m, ((s * 1.6, y(5.6), -0.70), (s * 1.3, y(-9.6), -0.70)), tip, 0.40, f"{R}.wing.paint")
         wing(m, ((s * 1.7, y(3.0), 0.45), (s * 1.3, y(-9.0), 0.45)), ((s * 7.05, y(-5.0), 1.60), (s * 7.05, y(-9.3), 1.60)), 0.28, f"{R}.wing.paint", strip=0.55)
-        fin = ((s * 6.0, y(-12.0), 4.75), (s * 5.6, y(-15.4), 4.35))
+        fin = ((s * 6.0, y(-12.0), 5.55), (s * 5.6, y(-15.4), 5.15))
         if damaged and s == 1:
             fin = ((s * 3.6, y(-10.2), 3.0), (s * 3.0, y(-14.2), 2.4))
-        wing(m, ((s * 0.9, y(-7.2), 1.05), (s * 0.7, y(-13.4), 1.0)), fin, 0.28, f"{R}.wing.paint", strip=0.45)
+        wing(m, ((s * 0.9, y(-7.2), 1.05), (s * 0.7, y(-13.4), 1.0)), fin, 0.28, f"{R}.wing.paint", strip=0.45, edge=f"{R}.wing.paint")
         # Weapon pylons under the delta.
         m.prism([(y(-1.2), -1.15), (y(-6.2), -1.15), (y(-5.6), -1.70), (y(-2.0), -1.70)], s * 5.1 - 0.17, s * 5.1 + 0.17, f"{R}.dark", bevel=0.05)
     if damaged:
