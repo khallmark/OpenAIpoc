@@ -26,7 +26,8 @@ import { nearbyGLSL, bindNearby } from "../scene-light.js";
 // uniform vectors that some phones allow.
 const BONES = 64;
 const LAMPS = 6; // a model's own point lights, such as an engine's fire
-// Clear of the units both viewers keep their own textures on.
+// The ground viewer leaves these free. The city's reflections share 11 and 12 and
+// bind their own textures again before they read them.
 const UNITS = { base: 11, surface: 12, bumps: 15 };
 
 const vertex = (project) => `#version 300 es
