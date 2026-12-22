@@ -279,7 +279,11 @@ void main() {
     } else if (kind==1) {
         float d=abs(q.x);
         float wave=.5+.5*cos(6.283185*(q.y*.82-2.*phase));
-        light=(.22*exp(-5.*d*d)+.45*exp(-90.*d*d))*(.16+.12*wave+.78*exp(-3.*q.y));
+        // The amber flare belongs at the foot. Keep a travelling core all
+        // the way up, including cutaways that don't show the landing.
+        float width=max(.11,fwidth(q.x));
+        float core=exp(-d*d/(width*width))*.11/width;
+        light=(.22*exp(-5.*d*d)+.56*core)*(.34+.36*wave+.48*exp(-3.*q.y));
         glow=mix(vec3(1.,.46,.04),glow,smoothstep(.0,.18,q.y));
     } else if (kind==3) {
         float d=abs(q.x);
@@ -354,7 +358,7 @@ uniform float phase;
 // 4 megastructure interior. Roofless top floors of an interior map are
 // cut off by the map, not open to the sky.
 uniform highp sampler2D skyDepth;
-uniform bool relit;
+uniform bool relit, animated;
 uniform int profile, passView;
 uniform vec3 skyLight, roomLight, keyLight;
 uniform float night, wet, glow;
@@ -421,7 +425,7 @@ vec3 lightSurface(vec3 paint) {
     vec3 albedo=paint;
     if(relit && finish==0 && !glazing){
         vec4 m=texture(materials,uv/vec2(2048.,float(textureSize(atlas,0).y)*2048./float(textureSize(atlas,0).x)));
-        shadingNormal=mappedNormal(normal,world,uv,(m.rg-.502)*1.25);
+        shadingNormal=mappedNormal(normal,world*vec3(1.,1.,1.633),uv,(m.rg-.502)*1.25);
         paint*=mix(1.,m.b*1.992,.6);
     }
     vec3 p=lightSpace(world);
@@ -434,16 +438,17 @@ vec3 lightSurface(vec3 paint) {
     vec3 keyColor=vec3(.36,.29,.19);
     float glass=smoothstep(.16,.44,paint.b-paint.r)*smoothstep(.25,.6,paint.b);
     float sheen=0.;
-    if (relit && !glazing) {
+    if (relit) {
         // Underground and alien interiors never see rain. Everywhere else
         // the overhead map decides between room light and the night sky.
         exposure=profile==1 || profile==4 ? 0. : skyExposure(normal);
         ambient=mix(roomLight,skyLight,exposure)+.05*shadingNormal.z;
         keyColor=keyLight;
-        float level=smoothstep(.6,.92,shadingNormal.z);
+        // Pool on level slabs, leave a thin wet sheen on inclined faces.
+        float level=glazing ? 0. : smoothstep(.88,.995,normal.z);
         float pool=puddles(world.xy)*level;
         // Organic alien floors glisten without rain.
-        float soak=profile==2 ? .55*level*(.35+.65*pool) : wet*exposure*(1.-glass);
+        float soak=profile==2 ? .55*level*(.35+.65*pool) : wet*exposure*(glazing ? 0. : 1.-glass);
         paint*=1.-soak*(.16+.32*pool);
         sheen=soak*(.25+.75*pool);
         reflectivity=wet*exposure*pool*(1.-glass)*.82+(profile==2 ? .42*pool*level : 0.);
@@ -535,7 +540,7 @@ vec3 liftFinish(vec3 base) {
         vec3 amber=mix(base*.72,vec3(1.,.41,.035),1.-smoothstep(.18,.97,r));
         return mix(amber,vec3(1.,1.,.76),hot)+vec3(.4,.68,.95)*glint;
     }
-    vec2 radial=padXY/r;
+    vec2 radial=padXY/max(.001,r);
     float detail=1.-smoothstep(.09,.24,fwidth(r));
     float brush=detail*(.035*sin(23.*r)+.023*sin(16.*r+radial.x));
     vec3 paint=lightSurface(base);
@@ -566,17 +571,25 @@ void shade() {
         // The original isometric UVs would shear the top and opposite side
         // in different directions on a quarter turn. At close range let
         // light through the lattice so the animated interior is visible.
-        float spacing=fwidth(fieldUV.x);
-        if (pixel.g-pixel.r>.45) {
+        float spacing=max(.001,fwidth(fieldUV.x));
+        if (finish==251 || pixel.g-pixel.r>.45) {
             vec2 dist=abs(mod(fieldUV-.5,2.)-1.);
             vec2 dotMask=clamp(.5+(.5-dist)/spacing,0.,1.);
             float coverage=mix(dotMask.x*dotMask.y,.25,smoothstep(1.,1.5,spacing));
             float close=mesh ? 0. : 1.-smoothstep(.2,.95,spacing);
             float wave=.5+.5*cos(6.283185*(world.z/10.-phase*2.));
             float soft=exp(-5.*dot(dist,dist));
-            coverage=mix(coverage,.036+soft*(.14+.27*wave),close);
+            coverage=mix(coverage,.048+soft*(.16+.32*wave),close);
+            // Square access shafts have only cap and side sprites, no fan
+            // or radial beam. Run a luminous wave along their actual faces.
+            if (!mesh && finish==0) {
+                float band=pow(wave,6.);
+                float strand=cos((world.x+world.y)*1.5707963);
+                coverage+=.055+.12*band+.08*strand*strand*close;
+            }
             if (coverage==0.) discard;
-            color=vec4(mesh ? vec3(.65,.72,.78) : vec3(0.,liftColor),coverage);
+            vec3 field=mix(vec3(0.,liftColor),vec3(.08,1.,.94),.34+.28*wave);
+            color=vec4(mesh ? vec3(.65,.72,.78) : field,min(1.,coverage));
             return;
         }
         if (pixel.a<.5) discard;
@@ -599,8 +612,16 @@ void shade() {
         vec3 sky=vec3(.62,.83,1.);
         vec4 frame=color;
         // Alien tissue lets light through but doesn't reflect the sky.
-        if (metal!=3) color.rgb=mix(color.rgb,sky,.14+.54*rim+.09*abs(normal.z));
-        color.a=metal==3 ? .55 : .39+.34*rim;
+        if (metal!=3) {
+            if (relit) {
+                vec3 ray=reflect(-vec3(angle.xy*angle.w,angle.z),normal);
+                vec3 environment=mix(roomLight,skyLight,exposure);
+                float horizon=smoothstep(-.28,.32,ray.z);
+                sky=environment*(.46+.68*horizon)+keyLight*pow(max(0.,dot(ray,normalize(sun*vec3(1.,1.,1.633)))),36.);
+            }
+            color.rgb=mix(color.rgb,sky,.14+.54*rim+.09*abs(normal.z));
+        }
+        color.a=metal==3 ? .55 : .31+.42*rim;
         // The checkerboard leaves the lift dots exposed. Keep it near 1:1,
         // then return to smooth glazing on close-ups and oblique views.
         if (size.x==2048.) {
@@ -617,12 +638,18 @@ void main(){
     info=vec4(0.);
     shade();
     if (classic) return;
+#ifdef NEARBY_LIGHT
+    if (animated && relit && passView==0 && !mesh)
+        color.rgb+=nearbyLight(world,shadingNormal)*(.16+.84*color.rgb);
+#endif
     // Normal, sky exposure and puddle reflectivity for the composite.
     info=vec4(octEncode(shadingNormal),exposure,reflectivity);
-    if (glazing) return;
+    // The rotor also draws straight to the canvas. Its alpha is opacity,
+    // never the spill or emission channel of the cached scene.
+    if (glazing || animated) return;
     // Without lift spill the same alpha carries emission for the pulse.
     if (relit && source.w==0.) color.a=(128.+126.*emission)/255.;
-    if(source.w>0. && !glazing){
+    if(source.w>0.){
         // Cache the response in opaque alpha. The lower half remains reserved for empty space.
         vec3 delta=(source.xyz-world)*vec3(1.,1.,1.633);
         float fall=1.-smoothstep(12.,153.,length(delta));
@@ -943,33 +970,30 @@ export function liftSpans({size,instances,batches}) {
     return groups;
 }
 
-// Apartment canopies share one draw per pane shape across the floor. Group
-// touching panes before sorting so the far dome can't tint a nearer one.
-// Keep the original slots for damage, and the baked order inside each dome.
-export function canopyOrder({size,instances}, glass) {
+// Floors already run bottom to top. Within a floor, sort by distance along
+// the camera axis, keeping the original instance slots for damage. A dome
+// must travel as a unit: its baked order handles the curved seams.
+export function canopyOrder({size,instances}, glass, apartments=true) {
     const stride=size[0]+1, floors=new Map(), draws=[];
-    // Only levels with multiple outer NW corners (15F32) need this pass.
-    // Long walkway strips on the other levels stay instanced.
-    for (const {offset,copies,z} of glass) {
-        if (copies>1 && instances[offset/2+3]>>3===183)
-            floors.set(z,{tiles:new Map(),slots:[],domes:[]});
-    }
-    if (!floors.size) return null;
     for (const batch of glass) {
-        const sprite=instances[batch.offset/2+3]>>3;
-        if (!floors.has(batch.z) || sprite<174 || sprite>185) { // 15F23–34
+        // Field layers share a tint and can stay instanced.
+        if (instances[batch.offset/2+3]&4) {
             draws.push(batch);
             continue;
         }
-        const {tiles,slots}=floors.get(batch.z);
+        if (!floors.has(batch.z)) floors.set(batch.z,{tiles:new Map(),slots:[],groups:[]});
+        const {tiles,slots,groups}=floors.get(batch.z);
         for (let i=0;i<batch.copies;i++) {
             const offset=batch.offset+8*i, x=instances[offset/2], y=instances[offset/2+1];
-            tiles.set(x+y*stride,{...batch,offset,copies:1,canopy:true});
+            const cell=instances[offset/2+3], sprite=cell>>3, kind=cell&3;
+            const pane={...batch,offset,copies:1};
+            if (apartments && sprite>=174 && sprite<=185) tiles.set(x+y*stride,pane); // 15F23–34
+            else groups.push({x:x-(kind===1 ? .5 : 0),y:y-(kind===2 ? .5 : 0),panes:[pane]});
             slots.push(draws.length);
             draws.push(null);
         }
     }
-    for (const {tiles,domes} of floors.values()) {
+    for (const {tiles,groups} of floors.values()) {
         for (const start of tiles.keys()) {
             const queue=[start], panes=[];
             let x=0,y=0;
@@ -982,14 +1006,18 @@ export function canopyOrder({size,instances}, glass) {
                 queue.push(key-1,key+1,key-stride,key+stride);
             }
             panes.sort((a,b)=>a.offset-b.offset);
-            domes.push({x:x/panes.length,y:y/panes.length,panes});
+            groups.push({x:x/panes.length,y:y/panes.length,panes});
         }
     }
+    let lastCos, lastSin;
     return (cos,sin)=>{
-        for (const {domes,slots} of floors.values()) {
-            domes.sort((a,b)=>(a.x-b.x)*cos+(a.y-b.y)*sin || a.panes[0].offset-b.panes[0].offset);
+        if (cos===lastCos && sin===lastSin) return draws;
+        lastCos=cos;
+        lastSin=sin;
+        for (const {groups,slots} of floors.values()) {
+            groups.sort((a,b)=>(a.x-b.x)*cos+(a.y-b.y)*sin || a.panes[0].offset-b.panes[0].offset);
             let i=0;
-            for (const dome of domes) for (const pane of dome.panes) draws[slots[i++]]=pane;
+            for (const group of groups) for (const pane of group.panes) draws[slots[i++]]=pane;
         }
         return draws;
     };
@@ -1223,7 +1251,7 @@ export function renderer(canvas) {
         return uniforms;
     }
     const caster = link(shadowFragment), uniforms = link(fragment, vertex,
-        ['source','skyDepth','relit','profile','passView','skyLight','roomLight','keyLight','night','wet','glow']);
+        ['source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow']);
     for (const pass of [caster, uniforms]) {
         pass.spin = gl.getUniformLocation(pass.program,'spin');
     }
@@ -1445,7 +1473,7 @@ export function renderer(canvas) {
         map = scene;
         solid = scene.batches.filter(b=>!b.glass);
         glass = scene.batches.filter(b=>b.glass && b.effect!=='joined');
-        orderCanopies = apartments ? canopyOrder(scene,glass) : null;
+        orderCanopies = canopyOrder(scene,glass,apartments);
         parts = solid.concat(glass);
         storm.next = 0;
         storm.hullNext = 0;
@@ -1714,7 +1742,8 @@ export function renderer(canvas) {
         const live = lit && !pass && cut < canvas.width;
         const wet = lit && rig.rain && camera.rain;
         const raining = live && wet;
-        const emit=close && lifts.some(visible);
+        // Freeze distant beams instead of dropping them with the animation.
+        const emit=mode!=='mesh' && cut<canvas.width && lifts.some(visible);
         const animate=time!=null && (live && (raining || (rig.storm && camera.storm) || rig.bio) ||
             close && (emit || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
         const spill=camera.spill && emit ? camera.spill : 0;
@@ -1843,13 +1872,14 @@ export function renderer(canvas) {
         cameraView(uniforms);
         // Test against the interior without occluding other panes.
         if (glass.length || lifts.length) {
-            gl.depthMask(mode==='mesh');
+            gl.uniform1i(uniforms.animated, true);
             if (fans.length) {
                 const spin=animate ? (time%30000)*2*Math.PI/30000 : 0;
                 gl.uniform1f(uniforms.spin,spin);
                 drawParts(uniforms,level,solo,fans);
                 gl.uniform1f(uniforms.spin,0);
             }
+            gl.depthMask(mode==='mesh');
             // Keep the two-second palette cycle in sync with the rising light.
             function field(pass) {
                 gl.uniform1f(pass.phase,phase);
@@ -1858,10 +1888,6 @@ export function renderer(canvas) {
             field(uniforms);
             gl.uniform1i(uniforms.glazing, true);
             gl.enable(gl.BLEND);
-            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            const panes = orderCanopies && mode!=='mesh' ? orderCanopies(cos,sin).filter(b=>!b.canopy || visible(b)) : glass;
-            drawParts(uniforms, level, solo, panes);
-            gl.uniform1i(uniforms.glazing, false);
             if (emit) {
                 gl.useProgram(flux.program);
                 cameraView(flux);
@@ -1878,7 +1904,12 @@ export function renderer(canvas) {
                 }
                 gl.useProgram(uniforms.program);
             }
+            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            const panes = mode==='mesh' ? glass : orderCanopies(cos,sin).filter(visible);
+            drawParts(uniforms, level, solo, panes);
+            gl.uniform1i(uniforms.glazing, false);
             gl.depthMask(true);
+            gl.uniform1i(uniforms.animated, false);
             gl.disable(gl.BLEND);
         }
         if (battle) {
