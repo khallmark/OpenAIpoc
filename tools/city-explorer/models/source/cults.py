@@ -1,7 +1,7 @@
 """Cultist and Cult Leader. No plate or portrait shows either, so the eight-way
 sprites (packs culta to culte and cultla to cultle) give every shape and
 colour: a tall green hood over an orange-red face, and a leader with the
-largest shoulders of any human and great horns on a bare crimson head."""
+largest shoulders of any human and great horns on a bare plum head."""
 
 from faction_parts import *
 
@@ -41,20 +41,22 @@ def cultist_body(arm, M):
     bend_with(m, first, trunk_weight)
     for s in ("l", "r"):
         m.on(s)
-        pad(m, (2.98, -0.38, 17.95), (1.0, 1.24, 0.86), M.plate)
-        shoulder_trim(m, (2.98, -0.38, 17.95), (1.0, 1.24, 0.86), M.plate, M.trim)
+        at, size = (2.98, -0.34, 18.25), (0.96, 1.12, 0.76)
+        pad(m, at, size, M.plate)
+        shoulder_trim(m, at, size, M.plate, M.trim)
     return m.object(arm)
 
 
-def shoulder_trim(m, at, size, edge, stud):
-    """Rolled rim, one raised rib over the top and studs along the rim."""
+def shoulder_trim(m, at, size, edge, stud, rise=0.0):
+    """Rolled rim, one rib over the top and studs along the rim. rise lifts
+    the rib over any lames."""
     s, first = m.side, len(m.verts)
     m.rigid("clavicle")
     keep = turned(m, at, y=-5)
     m.xf = m.xf @ Matrix.Diagonal((*size, 1))
     hoop(m, [(1.68 * cos(TAU * k / 22), 1.84 * sin(TAU * k / 22), 0.20) for k in range(22)], 0.13, edge)
     arc = [(1.70, 0.8), (1.68, 1.6), (1.52, 2.4), (1.16, 3.05), (0.68, 3.45), (0.0, 3.62)]
-    path = [(0, -r * 1.1, z) for r, z in arc] + [(0, r * 1.1, z) for r, z in arc[-2::-1]]
+    path = [(0, side * (r + rise * (r > 0)) * 1.1, z + rise * z / 3.62) for side, half in ((-1, arc), (1, arc[-2::-1])) for r, z in half]
     m.tube(path, 0.12, edge, sides=6)
     for k in range(6):
         a = math.radians(-90 + 36 * k)
@@ -154,6 +156,9 @@ def leader_body(arm, M):
     band(m, skin, 12.62, 13.34, 0.36, M.strap2, 30)
     band(m, skin, 14.90, 15.12, 0.46, M.trim, 30)
     bend_with(m, first, trunk_weight)
+    m.rigid("chest")
+    for u, z in ((22, 16.05), (44, 17.35)):
+        buttons(m, skin, [(u, z), (-u, z)], M.trim, 0.15, 0.40)
     m.rigid("hips")
     m.disc(skin(0, 14.18, 0.38), (0, -1, 0.05), 0.55, M.trim, high=0.20, cross=M.dark)
     m.box((-0.42, skin(0, 13.0).y - 0.54, 12.66), (0.42, skin(0, 13.0).y - 0.30, 13.30), M.trim, 0.07)
@@ -161,17 +166,18 @@ def leader_body(arm, M):
     band(m, skin, 20.45, 21.15, 0.20, M.shirt, 22, weight=trunk_weight)
     for s in ("l", "r"):
         m.on(s)
-        at, size = (3.72, -0.24, 17.25), (1.40, 1.55, 1.24)
-        pad(m, at, size, M.plate, low=17.6, high=20.4)
-        shoulder_trim(m, at, size, M.plate, M.trim)
+        # Wide and flat, so the plum upper arm shows below as in the sprite.
+        at, size = (3.52, -0.28, 18.35), (1.26, 1.30, 0.80)
+        pad(m, at, size, M.plate, low=18.4, high=20.9)
+        shoulder_trim(m, at, size, M.plate, M.trim, 0.14)
         # Two more lames ride over the dome towards the neck.
         first = len(m.verts)
         keep = turned(m, at, y=-5)
         m.xf = m.xf @ Matrix.Diagonal((*size, 1))
         for z0, r0 in ((1.15, 1.78), (2.15, 1.66)):
-            m.lathe([(z0, r0 - 0.16), (z0, r0), (z0 + 0.18, r0 + 0.03), (z0 + 0.95, r0 - 0.20 - 0.10 * z0)], M.plate, axis="z", sides=20, caps=False, squash=(1, 1.10), flow=1)
+            m.lathe([(z0, r0 - 0.16), (z0, r0), (z0 + 0.18, r0 + 0.03), (z0 + 0.95, r0 - 0.20 - 0.10 * z0)], M.plate, axis="z", sides=22, caps=False, squash=(1, 1.10), flow=1)
         m.xf = keep
-        bend_with(m, first, lambda z: mix(f"clavicle_{s}", f"upperarm_{s}", smoothstep(20.4, 17.6, z)))
+        bend_with(m, first, lambda z: mix(f"clavicle_{s}", f"upperarm_{s}", smoothstep(20.9, 18.4, z)))
     return m.object(arm)
 
 
@@ -206,12 +212,12 @@ def leader_legs(arm, M):
 
 
 def leader_head(arm, M):
-    """Bare crimson head with a ridged crown and a pair of great horns. From
-    the front the sprite shows them flat and 14 units across, sinking towards
-    the tips, with a shorter pair above."""
+    """Bare plum head with a ridged crown and a pair of great horns. From
+    the front the sprite shows them level and 14 units across, with a shorter
+    pair close above."""
     m = Suit("helmet").on("l")
     neck(m, M.skin, 19.9, 22.8, 1.12, 1.25, lean=0.42)
-    skull = face(m, M, 1.06, (0, -0.72, -0.35), beard=0.0)
+    skull = face(m, M, 1.06, (0, -0.72, -0.35), beard=0.0, lit=1.0)
     m.rigid("head")
     # Bone ridge from the brow to the nape; ribs either side of it.
     crown = [skull(0, z, 0.08) for z in (24.75, 25.2, 25.6, 25.95)] + [skull(0, 26.12, 0.0) + Vector((0, 0, 0.12))] + [skull(180, z, 0.08) for z in (25.95, 25.6, 25.1, 24.5, 23.8, 23.2)]
@@ -224,8 +230,8 @@ def leader_head(arm, M):
         m.tube([skull(u, z, 0.12) for u, z in ((5, 24.42), (16, 24.58), (30, 24.78), (46, 24.84))], lambda t: 0.17 - 0.07 * t, M.cowl, sides=7)
         # Iron collar at the root of the horns.
         m.shell(skull, (62, 122, 9), 23.9, 25.5, M.trim, 0.24, 5)
-        for path, thick in ((((1.1, -0.10, 24.75), (2.1, 0.10, 24.95), (3.4, 0.35, 24.75), (4.7, 0.55, 24.30), (5.9, 0.55, 23.85), (6.9, 0.40, 23.60)), 0.86),
-                            (((0.9, 0.05, 25.35), (1.8, 0.35, 25.95), (2.9, 0.60, 26.20), (4.0, 0.75, 26.15)), 0.46)):
+        for path, thick in ((((1.1, -0.10, 24.75), (2.1, 0.10, 25.00), (3.4, 0.35, 25.05), (4.7, 0.55, 24.95), (5.9, 0.55, 24.85), (6.9, 0.30, 24.90)), 0.80),
+                            (((0.9, 0.15, 25.45), (1.8, 0.50, 25.90), (2.9, 0.80, 26.00), (4.0, 0.95, 25.85)), 0.42)):
             pts = []
             for i in range(17):
                 t = i / 16 * (len(path) - 1)
@@ -234,17 +240,31 @@ def leader_head(arm, M):
                 q = t - k
                 pts.append(0.5 * ((2 * p[1]) + (p[2] - p[0]) * q + (2 * p[0] - 5 * p[1] + 4 * p[2] - p[3]) * q * q + (3 * p[1] - p[0] - 3 * p[2] + p[3]) * q ** 3))
             # Every other ring is pinched, which gives the growth ridges.
-            m.tube(pts, lambda t, r=thick: r * (1 - t ** 1.25) ** 0.85 * (0.90 if round(t * 16) % 2 else 1.04) + 0.04, M.horn, sides=10)
+            m.tube(pts, lambda t, r=thick: r * (1 - t ** 1.25) ** 0.85 * (0.90 if round(t * 16) % 2 else 1.04) + 0.04, M.horn, sides=10 if thick > 0.5 else 8)
     return m.object(arm)
 
 
 # ----------------------------------------------------------------- surfaces
 
 
+def horn(name, color, light, dark):
+    """Old horn: growth rings round it and splits along it."""
+    def rings(n, c, r):
+        x = n.new("SeparateXYZ", {0: n.pos}).outputs[0]
+        ring = n.math("SINE", n.math("ADD", n.math("MULTIPLY", x, 15.0), n.math("MULTIPLY", n.noise(1.2, 2), 5.0)))
+        split = n.ramp(n.noise(1.6, 3, n.scaled((0.35, 4.0, 4.0)), 0.6), 0.42, 0.56)
+        c = n.mix(n.math("MULTIPLY", n.ramp(ring, 0.1, 1.0), 0.6), c, rgb(light))
+        c = n.mix(n.math("MULTIPLY", n.ramp(ring, -0.3, -1.0), 0.6), c, rgb(dark))
+        c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, split), 0.5), c, rgb(dark))
+        return c, n.math("ADD", r, n.math("MULTIPLY", ring, -0.08)), (total(n, (ring, 0.03), (split, 0.05)), 1.0)
+    material(name, color, 0.48, 0.0, custom=rings, grime=(dark, 0.8), wear=(light, 0.4), grime_size=0.7)
+    return name
+
+
 def shared(n):
     """Green cloth, crimson quilting and pale plates: both ranks wear them."""
-    return dict(robe=cloth(f"{n}.robe.suit", 0x146C10, 0x2EB824, 0x051C04, 0.12), sash=leather(f"{n}.sash.grip", 0x8E8A84, 0xCFCBC2, 0x25211E, 0.6), strap=leather(f"{n}.strap.dark", 0x241E1C, 0x5E544C),
-                plate=metal(f"{n}.shoulder.plate", 0xA6A6A2, 0xE6E8E2, 0x3A3432, 0.42, 0.35), trim=metal(f"{n}.iron.trim", 0x6A6460, 0xC2BCB4), boot=leather(f"{n}.boot.grip", 0x186012, 0x48A83A, 0x061A04, 0.36), sole=leather(f"{n}.sole.dark", 0x100E0E, 0x35302C, rough=0.7))
+    return dict(robe=cloth(f"{n}.robe.suit", 0x115C0E, 0x2AA022, 0x041803, 0.12), sash=leather(f"{n}.sash.grip", 0x8E8A84, 0xCFCBC2, 0x25211E, 0.6), strap=leather(f"{n}.strap.dark", 0x241E1C, 0x5E544C),
+                plate=metal(f"{n}.shoulder.plate", 0x8A8884, 0xDCDED8, 0x2C2624, 0.42, 0.35), trim=metal(f"{n}.iron.trim", 0x6A6460, 0xC2BCB4), boot=leather(f"{n}.boot.grip", 0x186012, 0x48A83A, 0x061A04, 0.36), sole=leather(f"{n}.sole.dark", 0x100E0E, 0x35302C, rough=0.7))
 
 
 def cultist():
@@ -256,8 +276,8 @@ def cultist():
 
 def leader():
     n = "cult-leader"
-    M = SimpleNamespace(shirt=cloth(f"{n}.bodice.suit", 0x5E1418, 0x942A44, 0x1C0408, 0.12, quilt=1.5), edge=cloth(f"{n}.edge.suit", 0x3E0C14, 0x84203C, 0x140306), cowl=leather(f"{n}.ridge.grip", 0x6A0E14, 0xB43A3A, 0x1E0408, 0.34), strap2=leather(f"{n}.belt.grip", 0x8A5638, 0xD09A74, 0x23120A),
-                        dark=leather(f"{n}.leather.dark", 0x14100F, 0x453B38, rough=0.3), horn=metal(f"{n}.horn.claw", 0x4A423E, 0xB4ACA2, 0x140F0D, 0.42, 0.2), **shared(n), **people(n, 0x8E1216, 0xC8303C, 0x1A0405, lips=0x3A0608, shadow=0x240204))
+    M = SimpleNamespace(shirt=cloth(f"{n}.bodice.suit", 0x5E1418, 0x942A44, 0x1C0408, 0.12, quilt=1.5), edge=cloth(f"{n}.edge.suit", 0x3E0C14, 0x84203C, 0x140306), cowl=leather(f"{n}.ridge.grip", 0x8C2C5C, 0xE67CB2, 0x1C0410, 0.38), strap2=leather(f"{n}.belt.grip", 0x8A5638, 0xD09A74, 0x23120A),
+                        dark=leather(f"{n}.leather.dark", 0x14100F, 0x453B38, rough=0.3), horn=horn(f"{n}.horn.claw", 0x3E3430, 0x9A8E82, 0x120C0A), **shared(n), **people(n, 0x4A0E22, 0x742044, 0x1A0405, lips=0x20040A, shadow=0x16020A, scales=0.9, high=0xEC84BC))
     M.eye = gloss(f"{n}.gaze.visor", 0xB8E8F0, 0x6AB0D0, 0.1)
     M.hand = M.dark
     assemble(M, leader_body, leader_legs, leader_head)

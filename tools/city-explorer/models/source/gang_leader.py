@@ -61,7 +61,7 @@ def shoulder(m, M):
     rows = []
     for k in range(10):
         t = k / 9
-        c = Vector((lerp(1.75, 4.85, t), lerp(-0.12, 0.12, t), 20.35 + 0.30 * sin(pi * t) + 1.85 * t ** 2.2))
+        c = Vector((lerp(1.75, 4.50, t), lerp(-0.12, 0.12, t), 20.35 + 0.30 * sin(pi * t) + 1.85 * t ** 2.2))
         deep, thick = lerp(1.75, 0.42, t ** 1.4), lerp(0.58, 0.20, t)
         rows.append([m.v(c + Vector((x * thick, y * deep, z * thick - 0.30 * abs(y) ** 2 * deep))) for x, y, z in
                      ((0.3, -1, -0.5), (0.2, -0.92, 0.5), (0, -0.5, 1), (0, 0, 1.15), (0, 0.5, 1), (0.2, 0.92, 0.5), (0.3, 1, -0.5), (0.5, 0.5, -1), (0.5, 0, -1), (0.5, -0.5, -1))])
@@ -70,9 +70,9 @@ def shoulder(m, M):
     m.f(rows[-1][::-1], M.bright, False)
     # Ribs along the wing, and gold at the point.
     for y in (-0.55, 0.0, 0.55):
-        path = [Vector((lerp(1.9, 4.75, t), lerp(-0.12, 0.12, t) + y * lerp(1.75, 0.42, t ** 1.4), 20.35 + 0.30 * sin(pi * t) + 1.85 * t ** 2.2 + lerp(0.62, 0.20, t) - 0.30 * y * y * lerp(1.75, 0.42, t ** 1.4))) for t in (k / 5 for k in range(6))]
+        path = [Vector((lerp(1.9, 4.40, t), lerp(-0.12, 0.12, t) + y * lerp(1.75, 0.42, t ** 1.4), 20.35 + 0.30 * sin(pi * t) + 1.85 * t ** 2.2 + lerp(0.62, 0.20, t) - 0.30 * y * y * lerp(1.75, 0.42, t ** 1.4))) for t in (k / 5 for k in range(6))]
         m.tube(path, lambda t: 0.12 - 0.05 * t, M.red, sides=6)
-    m.ball((4.90, 0.12, 22.22), (0.20, 0.36, 0.26), M.gold, sides=10, rings=6)
+    m.ball((4.55, 0.12, 22.22), (0.20, 0.36, 0.26), M.gold, sides=10, rings=6)
     keep = turned(m, (3.05, 0.0, 18.55), y=-4)
     m.xf = m.xf @ Matrix.Diagonal((0.80, 0.86, 0.58, 1))
     m.lathe([(-0.02, 0.0), (0.0, 1.28), (0.0, 1.52), (0.12, 1.64), (0.8, 1.70), (1.6, 1.68), (2.4, 1.52), (3.05, 1.16), (3.45, 0.68), (3.62, 0.0)], M.red, axis="z", sides=16, caps=False, squash=(1, 1.10), flow=1)
@@ -114,7 +114,7 @@ def legs(arm, M):
 
 def build():
     n = R
-    M = SimpleNamespace(**people(n, 0xB98A6C, 0xE8C8AC), suit=cloth(f"{n}.under.suit", 0x3E4646, 0x73807E, 0x081214, 0.10), red=metal(f"{n}.plate.paint", 0x741410, 0xB62E1E, 0x1C0504, 0.26, 0.25), bright=metal(f"{n}.bright.paint", 0xB4200C, 0xF05A2A, 0x3E0A05, 0.24, 0.25),
+    M = SimpleNamespace(**people(n, 0xB98A6C, 0xE8C8AC), suit=cloth(f"{n}.under.suit", 0x3E4646, 0x73807E, 0x081214, 0.10), red=metal(f"{n}.plate.paint", 0x5E1410, 0x9E2C1E, 0x180403, 0.26, 0.25), bright=metal(f"{n}.bright.paint", 0x9C2410, 0xE65A2C, 0x300804, 0.24, 0.25),
                         black=leather(f"{n}.leather.dark", 0x191413, 0x4E403C, rough=0.32), gold=metal(f"{n}.gold.trim", 0xB88428, 0xF8DC8C), strap=leather(f"{n}.strap.grip", 0x8E5C34, 0xD0A070, 0x24140A), cap=cloth(f"{n}.cap.suit", 0xA01008, 0xE03A20, 0x260303, 0.05),
                         pad=leather(f"{n}.tails.claw", 0xC0A588, 0xEEE2D0, 0x3A281C, 0.5), sole=leather(f"{n}.sole.dark", 0x100E0E, 0x35302C, rough=0.7))
     M.belt, M.glove, M.metal, M.vest = M.black, M.black, M.gold, M.red

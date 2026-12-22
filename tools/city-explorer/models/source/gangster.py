@@ -45,8 +45,9 @@ def body(arm, M):
         m.f(rows[-1], M.pad)
         bend_with(m, first, trunk_weight)
         m.shell(skin, (96, 150, 9), lambda q: 18.7 + 0.9 * q, 20.6, M.pad, 0.34, 6)
-        at, size = (3.02, -0.10, 18.25), (1.06, 1.06, 0.72)
-        pad(m, at, size, M.pad, tilt=8)
+        # Dark leather: the sprite is pale only across the chest.
+        at, size = (2.94, -0.10, 18.45), (0.98, 1.0, 0.62)
+        pad(m, at, size, M.belt, tilt=8)
         first = len(m.verts)
         m.rigid("clavicle")
         keep = turned(m, at, y=8)
@@ -252,8 +253,8 @@ def brawler():
 
 def dandy():
     n = "gangster-2"
-    M = SimpleNamespace(**people(n, 0xC89478, 0xF0CDB4, lips=0x9C2430), coat=cloth(f"{n}.coat.suit", 0x642A6C, 0xB060A4, 0x180819), lapel=cloth(f"{n}.lapel.suit", 0xB04E98, 0xEC96D2, 0x32102C, 0.05), shirt=cloth(f"{n}.shirt.suit", 0xB4B2B0, 0xE4E6E2, 0x3A3038, 0.12), tie=cloth(f"{n}.silk.suit", 0x42144C, 0x80368C, 0x120416, 0.03, 0.45),
-                        trousers=cloth(f"{n}.trousers.suit", 0x7E727E, 0xACA2AC, 0x1E161E, 0.10, stripe=(0x4C1C56, 14)), hat=cloth(f"{n}.hat.suit", 0x77697A, 0xAE9CB0, 0x1E161E, 0.03), shoe=leather(f"{n}.shoe.grip", 0xBCBCB8, 0xECECE8, 0x302830, 0.30), sole=leather(f"{n}.sole.dark", 0x151014, 0x3A3038, rough=0.7),
+    M = SimpleNamespace(**people(n, 0xC89478, 0xF0CDB4, lips=0x9C2430), coat=cloth(f"{n}.coat.suit", 0x5A2E60, 0xA0629A, 0x180819), lapel=cloth(f"{n}.lapel.suit", 0xB04E98, 0xEC96D2, 0x32102C, 0.05), shirt=cloth(f"{n}.shirt.suit", 0xB4B2B0, 0xE4E6E2, 0x5E545C, 0.12), tie=cloth(f"{n}.silk.suit", 0x42144C, 0x80368C, 0x120416, 0.03, 0.45),
+                        trousers=cloth(f"{n}.trousers.suit", 0x7E727E, 0xACA2AC, 0x1E161E, 0.10, stripe=(0x4C1C56, 14)), hat=cloth(f"{n}.hat.suit", 0x77697A, 0xAE9CB0, 0x1E161E, 0.03), shoe=leather(f"{n}.shoe.grip", 0xBCBCB8, 0xECECE8, 0x6A6068, 0.30), sole=leather(f"{n}.sole.dark", 0x151014, 0x3A3038, rough=0.7),
                         brass=metal(f"{n}.brass.trim", 0xB08A3C, 0xF6DDA0))
     assemble(M, dandy_body, dandy_legs, dandy_head, dandy_arm)
 
