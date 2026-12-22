@@ -109,6 +109,8 @@ if(roster){
  files.set('characters/index.html',source('characters/index.html'));
  console.log(`Characters: ${catalog.length} appearances, ${need.size} files, ${(bytes/1048576).toFixed(1)} MiB`);
 }else console.log('Characters: disabled');
+files.set('scene-light.js',source('scene-light.js'));
+for(const file of ['city','ground','controls','shot'])files.set(`playground/${file}.js`,source(`playground/${file}.js`));
 // The model library, its page with old and new side by side, and the viewer
 // code that draws the old ones. Old vehicle hulls need art that is not public.
 const shelf=readdirSync(new URL('models/glb/',import.meta.url)).filter(f=>f.endsWith('.glb'));
@@ -121,6 +123,7 @@ console.log(`Models: ${shelf.length} files`);
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
 let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js'))
  .replace('/*study*/',()=>source('study.js'))
+ .replace('/*scene-light*/',"const {cityLight,nearbyGLSL,bindNearby}=await import('./scene-light.js');")
  .replace('id="ground" hidden','id="ground"')
  .replace('/*landmarks*/','').replace(/<button class="source"[^>]*>[^<]*<\/button\s*>/g,'')
  .replace('original sampling','point sampling');

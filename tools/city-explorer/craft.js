@@ -316,6 +316,7 @@ function makeFleet(){
  function view(values){
   this.last=values;activeProgram=shader;gl.useProgram(shader);gl.bindVertexArray(vao);
   for(const [name,v] of Object.entries(values)){
+   if(name==='sceneLight')continue;
    if(typeof v==='boolean')gl.uniform1i(uniform(name),v);
    else if(typeof v==='number')gl.uniform1f(uniform(name),v);
    else gl[`uniform${v.length}fv`](uniform(name),v);
@@ -359,7 +360,7 @@ async function remaster(fleet){
  }));
  remastered={models,fitted,
   others:finished.filter(r=>/craft|ships|vehicles$/.test(r.group)&&!Object.values(REMASTERED).includes(r.name)).map(r=>r.name),
-  view({center,angle,flight,studio=false,...rest}){
+  view({center,angle,flight,studio=false,sceneLight,...rest}){
    const [a,b,t,c]=angle,k=Math.sqrt(2/3);
    pen.use({...rest,center,angle,flight,squash:[1,1,k],ortho:!flight,
     eye:flight?[center[0],center[1],center[2]*k]:[a*c,b*c,t],

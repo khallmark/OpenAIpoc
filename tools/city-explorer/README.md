@@ -18,6 +18,8 @@ Select **Characters** on either map to inspect 52 appearances without losing you
 
 ## Lighting and replays
 
+Choose **Weapons** on either map to stage one shot. Pick a shooter and weapon, then use **Place** and **Aim** on the map or enter coordinates. **Frame** centers the shot. Use **Muzzle**, **Impact** or the time slider to inspect the light on nearby surfaces. **Reset** restores the scene. Press **Esc** to close the playground.
+
 Open [Battle](https://khallmark.github.io/OpenApoc/?map=1&battle=1&t=14&cam=close) to pause the city replay at 14 seconds. Select **Before** to compare the same frame without damage. **Dynamic** shows time and weather controls. **Current** returns to fixed lighting. In [Ground](https://khallmark.github.io/OpenApoc/ground/#02/plan0/2), select **Fire** to start a repeatable scene. This browser demo uses the mesh-order-independent replay timeline. Use the original preview build and matching render packs to reproduce older recordings.
 
 ## Vehicles

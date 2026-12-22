@@ -210,7 +210,8 @@ if(CITY_RENDERER_JS)
 	if(CITY_NODE AND TARGET OpenGL::EGL AND TARGET OpenGL::GLES3)
 		get_filename_component(city_dir "${CITY_RENDERER_JS}" DIRECTORY)
 		set(shader_baker "${CMAKE_SOURCE_DIR}/tools/bake_viewer_shaders.mjs")
-		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs")
+		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs"
+			"${city_dir}/scene-light.js")
 		if(EXISTS "${city_dir}/study.js")
 			list(APPEND shader_inputs "${city_dir}/study.js")
 		endif()
@@ -237,6 +238,7 @@ if(CITY_RENDERER_JS)
 			add_custom_command(OUTPUT "${fleet}" "${controls}"
 				COMMAND ${CITY_NODE} "${baker}" "${city_dir}" "${fleet}" "${controls}"
 				DEPENDS "${baker}" "${CITY_RENDERER_JS}" "${city_dir}/craft.js"
+					"${city_dir}/scene-light.js"
 					"${city_dir}/flight.js" "${city_dir}/explore.template" VERBATIM)
 			target_sources(OpenApoc_GameUI PRIVATE tileview/cityflight.cpp "${fleet}" "${controls}")
 			target_compile_definitions(OpenApoc_GameUI PUBLIC CITY_FLIGHT)
