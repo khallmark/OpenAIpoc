@@ -1083,7 +1083,7 @@
   "name": "Brainsucker",
   "group": "aliens",
   "art": "bsk",
-  "state": "blockout",
+  "state": "pilot",
   "model": "brainsucker",
   "kind": "alien"
  },
@@ -1099,7 +1099,9 @@
   "name": "Hyperworm",
   "group": "aliens",
   "art": "hypr",
-  "state": "missing"
+  "state": "pilot",
+  "model": "hyperworm",
+  "kind": "alien"
  },
  {
   "key": "AGENTTYPE_MEGASPAWN",
@@ -1122,7 +1124,7 @@
   "name": "Multiworm",
   "group": "aliens",
   "art": "multi",
-  "state": "blockout",
+  "state": "pilot",
   "model": "multiworm",
   "kind": "alien"
  },
@@ -1138,7 +1140,7 @@
   "name": "Overspawn",
   "group": "aliens",
   "build": "city creature",
-  "state": "blockout",
+  "state": "pilot",
   "model": "overspawn",
   "kind": "alien"
  },
@@ -1147,7 +1149,9 @@
   "name": "Popper",
   "group": "aliens",
   "art": "popper",
-  "state": "missing"
+  "state": "pilot",
+  "model": "popper",
+  "kind": "alien"
  },
  {
   "key": "AGENTTYPE_PSIMORPH",
