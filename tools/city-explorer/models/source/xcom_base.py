@@ -13,21 +13,78 @@ SHIN = [(0.0, 0.98), (0.12, 1.06), (0.34, 1.14), (0.60, 0.98), (0.85, 0.80), (1.
 CAP = [(24.05, 1.24, 1.56, 0.14), (24.35, 1.33, 1.68, 0.14), (25.0, 1.40, 1.74, 0.16), (25.6, 1.40, 1.72, 0.18), (25.95, 1.27, 1.56, 0.18), (26.13, 0.98, 1.22, 0.18), (26.22, 0.5, 0.6, 0.18), (26.24, 0.02, 0.02, 0.18)]
 
 
+def satin(n, c):
+    """Bright ridges and dark valleys of folds that hang down the vest."""
+    fold = n.noise(1.0, 2, n.scaled((1.5, 1.3, 0.22)), 0.45, 0.5)
+    c = n.mix(n.math("MULTIPLY", n.ramp(fold, 0.50, 0.34), 0.70), c, rgb(0x4A5153))
+    return n.mix(n.math("MULTIPLY", n.ramp(fold, 0.55, 0.68), 0.75), c, rgb(0xD6DCDB))
+
+
+def chaps(n, c):
+    """Grey breeches, pale along the inner cut (the mask) and down the back."""
+    y, z = (n.new("SeparateXYZ", {0: n.pos}).outputs[i] for i in (1, 2))
+    back = n.math("MULTIPLY", n.ramp(y, 0.35, 1.05), n.ramp(z, 7.6, 9.0))
+    pale = n.math("MAXIMUM", n.math("MULTIPLY", back, 0.75), n.math("MAXIMUM", n.attr(), 0.0))
+    return n.mix(pale, c, rgb(0x969E9E))
+
+
+def hide(name, color, light, rough=0.34):
+    """Polished leather, with highlights that run down the limb."""
+    def custom(n, c, r):
+        streak = n.noise(1.0, 3, n.scaled((2.3, 2.3, 0.26)), 0.5, 0.3)
+        c = n.mix(n.math("MULTIPLY", n.ramp(streak, 0.52, 0.74), 0.42), c, rgb(light))
+        c = n.mix(n.math("MULTIPLY", n.ramp(streak, 0.48, 0.30), 0.55), c, rgb(0x0B0A0C))
+        return c, n.math("SUBTRACT", r, n.math("MULTIPLY", n.math("SUBTRACT", streak, 0.5), 0.3)), (n.math("ADD", streak, n.math("MULTIPLY", n.cells(5.5), 0.25)), 0.025)
+    return material(name, color, rough, 0.0, custom=custom, grime=(0x0A0808, 0.7), wear=(light, 0.75), bevel=0.035, grime_size=0.6)
+
+
+def fur(name, color, light):
+    """Short curled fur of the winter cap."""
+    def custom(n, c, r):
+        tuft = n.noise(1.0, 4, n.scaled((5.5, 5.5, 3.6)), 0.65, 1.1)
+        c = n.mix(n.math("MULTIPLY", n.ramp(tuft, 0.50, 0.70), 0.75), c, rgb(light))
+        c = n.mix(n.math("MULTIPLY", n.ramp(tuft, 0.50, 0.34), 0.80), c, rgb(0x09080A))
+        return c, r, (tuft, 0.16)
+    return material(name, color, 0.85, 0.0, custom=custom, grime=(0x070608, 0.8), bevel=0.03, grime_size=0.7)
+
+
+def lines(name):
+    """The lined face of the Equip Unit screen, painted over the shared skin."""
+    n = Existing(bpy.data.materials[name])
+    x, y, z = (n.new("SeparateXYZ", {0: n.pos}).outputs[i] for i in range(3))
+    x, c = n.math("ABSOLUTE", x), PAINT[name]["color"]
+    front = n.ramp(y, 0.10, -0.35)
+    for cx, cz, turn, long, wide, amount, tone in (
+            (0.62, 23.20, 0.3, 0.26, 0.17, 0.60, 0xD6B080), (0.0, 24.05, 0.0, 0.40, 0.14, 0.40, 0xD6B080),
+            (0.47, 23.38, -0.25, 0.30, 0.09, 0.80, 0x4A2416), (0.42, 23.76, 0.1, 0.34, 0.11, 0.80, 0x4A2416),
+            (0.36, 22.82, -1.05, 0.30, 0.085, 0.85, 0x4A2416), (0.78, 22.78, -1.1, 0.42, 0.17, 0.75, 0x5A2E1C),
+            (0.0, 22.42, 0.0, 0.26, 0.07, 0.65, 0x5A2E1C), (0.10, 23.92, 1.4, 0.16, 0.06, 0.70, 0x4A2416)):
+        dx, dz = n.math("SUBTRACT", x, cx), n.math("SUBTRACT", z, cz)
+        a = n.math("DIVIDE", n.math("ADD", n.math("MULTIPLY", dx, cos(turn)), n.math("MULTIPLY", dz, sin(turn))), long)
+        b = n.math("DIVIDE", n.math("SUBTRACT", n.math("MULTIPLY", dz, cos(turn)), n.math("MULTIPLY", dx, sin(turn))), wide)
+        near = n.math("EXPONENT", n.math("MULTIPLY", n.math("ADD", n.math("MULTIPLY", a, a), n.math("MULTIPLY", b, b)), -1.0))
+        c = n.mix(n.math("MULTIPLY", n.math("MULTIPLY", near, front), amount), c, rgb(tone))
+    PAINT[name]["color"] = c
+
+
 def paints():
     camo = marble((0x8C190D, 1.5, 0.54), (0x3C0A08, 1.9, 0.56), size=1.0)
-    return kinds(R, "tan", {
+    c = kinds(R, "tan", {
         "shirt": ("suit", fabric, 0x6C100A, 0x200504, {"pattern": camo, "fold": 0.06, "rough": 0.8}),
-        "vest": ("plate", fabric, 0x949B9B, 0x3C4246, {"fold": 0.05, "sheen": 0.55, "scale": 0.8}),
+        "vest": ("plate", fabric, 0x868D8D, 0x343A3D, {"pattern": satin, "fold": 0.07, "sheen": 0.75, "scale": 0.8}),
         "sash": ("plate", fabric, 0x5A6265, 0x262B2E, {"fold": 0.05, "sheen": 0.4}),
-        "breeches": ("suit", fabric, 0x5C6464, 0x282D30, {"fold": 0.05, "sheen": 0.45, "scale": 0.8}),
-        "cap": ("dark", fabric, 0x2B292C, 0x0C0B0D, {"fold": 0.03}),
+        "breeches": ("suit", fabric, 0x3A3F3E, 0x1A1D1E, {"pattern": chaps, "fold": 0.05, "sheen": 0.45, "scale": 0.8}),
+        "cap": ("dark", fur, 0x2A282B, 0x5C5A5E),
         "web": ("dark", fabric, 0x242124, 0x0A090A, {"fold": 0.03, "scale": 2.5}),
-        "leather": ("dark", leather, 0x232024, 0x5E5A60, {"rough": 0.34}),
-        "shoe": ("trim", leather, 0x4B4B4F, 0xA9ADB0, {"rough": 0.32}),
-        "board": ("trim", leather, 0x55585B, 0xC9CDD0, {"rough": 0.34}),
+        "leather": ("dark", hide, 0x232024, 0x5E5A60),
+        "shoe": ("trim", hide, 0x3B3B3C, 0x8E9294),
+        "board": ("trim", hide, 0x55585B, 0xA9ADB0),
+        "rib": ("trim", hide, 0x888E90, 0xC9CDD0),
         "badge": ("paint", leather, 0x7C120E, 0xB02A1C, {"rough": 0.45}),
         "brass": ("trim", brass),
     }, eyes=0x2A1C12, brow="black")
+    lines(c["skin"])
+    return c
 
 
 def brass(name):
@@ -51,7 +108,7 @@ def bend(m, first, weight=lambda p: trunk_weight(p.z)):
     m.weights[first:] = [weight(p) for p in m.verts[first:]]
 
 
-def sheet(m, fn, top, hem, mat, weight, arc=None, sides=18, rows=8, sink=0.25):
+def sheet(m, fn, top, hem, mat, weight, arc=None, sides=18, rows=8, sink=0.25, mask=None):
     """Like drape(), for cloth that lies on a limb: its edges turn under and it
     has no lining, because nobody can look behind it."""
     top_ = top if callable(top) else lambda u: top
@@ -63,7 +120,7 @@ def sheet(m, fn, top, hem, mat, weight, arc=None, sides=18, rows=8, sink=0.25):
     grid = []
     for q, a in us:
         points = [fn(u, lerp(top_(u), hem, k), min(a, b)) for k, b in ts for u in (lerp(*arc_(k), q),)]
-        grid.append([m.v(p, weight(p)) for p in points])
+        grid.append([m.v(p, weight(p), mask(q, min(1, k)) if mask else None) for p, (k, _) in zip(points, ts)])
     if not arc:
         grid[-1] = grid[0]
     m.grid(grid, mat)
@@ -92,7 +149,7 @@ def body(m, c):
         stud(m, neck, 34, 21.35, c["brass"], 0.09, 0.02)
         # Dark webbing under the arms.
         first = len(m.verts)
-        m.shell(skin_, (38, 128, 13), lambda t: 15.0, lambda t: 17.9 - 0.5 * sin(pi * t), c["web"], 0.16, 7)
+        m.shell(skin_, (38, 181, 14), lambda t: 15.0, lambda t: 17.9 - 0.9 * smoothstep(0, 0.6, t), c["web"], 0.16, 7)
         bend(m, first)
         # The vest goes over the shoulder to the back.
         rows = []
@@ -107,7 +164,7 @@ def body(m, c):
                 q = max(0, min(10, k - 1)) / 10
                 p = (front if q < 0.5 else rear)(x, lerp(min(19.95, lo - 0.1), lo, sin(pi * q)))
                 out = (p - Vector((x, 0.1, 19.2))).normalized()
-                row.append(m.v(p + out * (-0.1 if i in (0, 7) or k in (0, 12) else 0.36), trunk_weight(20.0)))
+                row.append(m.v(p + out * (-0.1 if i in (0, 7) or k in (0, 12) else 0.14 + 0.24 * sin(pi * q)), trunk_weight(20.0)))
             rows.append(row)
         m.grid(rows, c["vest"], flip=True)
     m.on("l").rigid("chest")
@@ -117,9 +174,15 @@ def body(m, c):
     # Left breast: narrower, over a darker sash that crosses to the buckle.
     m.cut(front, [(2.30, 17.95), (2.22, 15.2), (0.35, 15.05), (-0.35, 15.2), (0.62, 17.2), (0.72, 18.4)], c["sash"], 0.15, step=0.6, edge=0.10, dome=0.06)
     m.cut(front, [(1.0, 20.55), (0.80, 19.6), (0.62, 18.6), (0.50, 17.0), (0.95, 17.75), (1.45, 18.1), (2.05, 17.6), (2.50, 17.95), (2.50, 19.3), (2.30, 20.35)], c["vest"], 0.26, step=0.55, edge=0.13, dome=0.16)
-    # The sprites show one broad pale panel on the back.
-    m.cut(rear, [(-2.25, 20.35), (-1.0, 20.75), (1.0, 20.75), (2.25, 20.35), (2.42, 18.8), (1.95, 16.6), (1.25, 15.5), (-1.25, 15.5), (-1.95, 16.6), (-2.42, 18.8)], c["vest"], 0.26, step=0.8, edge=0.13, dome=0.16)
     bend(m, first)
+    # The sprites show a broad pale back, darker down the spine, that ends
+    # above the waist.
+    for s in "lr":
+        m.on(s)
+        first = len(m.verts)
+        m.cut(rear, [(0.02, 20.75), (1.0, 20.75), (2.25, 20.35), (2.42, 18.8), (2.05, 17.0), (1.2, 16.35), (0.02, 16.2)], c["vest"], 0.26, step=0.8, edge=0.11, dome=0.16)
+        bend(m, first)
+    m.on("l")
     m.rigid("chest")
     for x, z in ((-2.16, 18.15), (2.16, 18.15)):
         stud(m, front, x, z, c["brass"], 0.14, 0.26)
@@ -141,11 +204,11 @@ def body(m, c):
     m.rigid("hips")
     for s in "lr":
         m.on(s).rigid("hips")
-        for lo, hi in ((46, 80), (88, 138)):
+        for lo, hi in ((46, 82), (87, 146)):
             m.shell(belt, (lo, hi, 7), 13.45, 15.25, c["web"], 0.46, 7)
             m.shell(belt, (lo - 1, hi + 1, 7), 14.62, 15.32, c["leather"], 0.54, 5)
     m.on("l").rigid("hips")
-    m.shell(belt, (158, 202, 7), 13.6, 15.2, c["web"], 0.50, 6)
+    m.shell(belt, (150, 210, 7), 13.6, 15.2, c["web"], 0.50, 6)
     plate = flat(belt)
     box = lambda w, h: [(-w, 14.73 - h), (w, 14.73 - h), (w, 14.73 + h), (-w, 14.73 + h)]
     x_ = lambda w, h: [(x * w, 14.73 + z * h) for x, z in CROSS]
@@ -178,17 +241,23 @@ def legs(m, c):
         def weight(p, s=s):
             v = (13.2 - p.z) / 11.4
             return mix("hips", f"thigh_{s}", 0.62 + (v - 0.12) / 0.20) if v < 0.2 else mix(f"thigh_{s}", f"shin_{s}", (v - 0.435) / 0.13)
-        sheet(m, lambda u, v, d=0.0: wide(u, v, d + 0.10), -0.06, 1.05, c["breeches"], weight, arc, 20, 16)
+        joint = lambda p, s=s, z=knee.z: mix(f"thigh_{s}", f"shin_{s}", 0.5 + (z - p.z) / 2.8)
+        rim = lambda q, k: 0.9 * smoothstep(0.24, 0.04, q) * smoothstep(0.62, 0.46, k)
+        sheet(m, lambda u, v, d=0.0: wide(u, v, d + 0.10), -0.06, 1.05, c["breeches"], weight, arc, 20, 16, mask=rim)
         # Black point above the boot, then the boot with its brass bar.
         m.rigid("shin")
         up = around(knee + Vector((0, 0, 1.5)), knee, lambda u, v: 1.04)
         first = len(m.verts)
         m.shell(up, (-40, 40, 9), lambda q: 0.95, lambda q: 0.15 + 0.75 * abs(2 * q - 1) ** 1.3, c["web"], 0.24, 6)
-        bend(m, first, weight)
-        sheet(m, sh, 0.02, 1.08, c["leather"], lambda p, s=s: f"shin_{s}", None, 18, 4)
-        drape(m, lambda u, v, d=0.0: sh(u, v, d + 0.17), lambda u: 0.0 - 0.02 * cos(math.radians(u)), 0.20, c["leather"], weight=f"shin_{s}", sides=18, rows=2, thick=0.2)
+        bend(m, first, joint)
+        sheet(m, sh, 0.02, 1.08, c["leather"], joint, None, 18, 4)
+        drape(m, lambda u, v, d=0.0: sh(u, v, d + 0.17), lambda u: 0.0 - 0.02 * cos(math.radians(u)), 0.20, c["leather"], weight=joint, sides=18, rows=2, thick=0.2)
+        first = len(m.verts)
         m.shell(sh, (-36, 36, 9), 0.065, 0.135, c["brass"], 0.30, 5)
+        bend(m, first, joint)
         m.shell(sh, (-24, 24, 7), lambda q: 0.88, lambda q: 0.24, c["leather"], 0.16, 8, bulge=0.08)
+        # The bright ridge down the front of the boot.
+        m.tube([sh(0, v, d) for v, d in ((0.26, 0.14), (0.32, 0.23), (0.56, 0.28), (0.80, 0.23), (0.87, 0.14))], lambda t: 0.03 + 0.05 * sin(pi * t), c["shoe"], sides=4)
         shoe(m, s, c["shoe"], c["leather"], 2.7, 0.80, 1.05, 0.55, heel=1, ankle=False)
         leg_end(m, s, c["leather"], 0.52)
         m.bone = f"foot_{s}"
@@ -200,7 +269,7 @@ def legs(m, c):
     drape(m, lambda u, v, d=0.0: wide(u, v, d + 0.24), 0.57, 0.68, c["leather"], weight="thigh_r", sides=18, rows=2, thick=0.2)
     for u in range(-60, 121, 36):
         a, b = wide(u, 0.49, 0.32), wide(u, 0.75, 0.32)
-        m.tube([a, a.lerp(b, 0.2), a.lerp(b, 0.8), b], lambda t: 0.11 if 0.1 < t < 0.95 else 0.07, c["brass"], sides=6)
+        m.tube([a, a.lerp(b, 0.2), a.lerp(b, 0.8), b], lambda t: 0.11 if 0.1 < t < 0.95 else 0.07, c["brass"], sides=5)
 
 
 def helmet(m, c):
@@ -244,7 +313,7 @@ def sleeve(m, c, s):
     m.cut(tray, [(-1.25, -0.72), (-1.05, -0.95), (1.05, -1.18), (1.38, -0.85), (1.38, 0.85), (1.05, 1.18), (-1.05, 0.95), (-1.25, 0.72)], c["leather"], 0.12, step=0.6, edge=0.10, under=-0.26, closed=True)
     m.cut(tray, [(-1.05, -0.70), (1.10, -0.86), (1.10, 0.86), (-1.05, 0.70)], c["board"], 0.22, step=0.6, edge=0.08)
     for y in (-0.42, 0.0, 0.42):
-        m.tube([tray(x, y, 0.25) for x in (-0.95, 0.1, 1.0)], 0.09, c["board"], sides=5)
+        m.tube([tray(x, y, 0.25) for x in (-0.95, 0.1, 1.0)], 0.09, c["rib"], sides=5)
     m.xf = keep
 
 
