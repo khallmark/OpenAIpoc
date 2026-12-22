@@ -1,7 +1,7 @@
 // Swaps repeated props for shared models at draw time, in the private viewer
 // and both baked formats. The original batches still decide damage and falls.
 import {build, place} from './shapes.js';
-import {chairRuns, placeChair} from './chairs.js';
+import {chairPose, chairRuns, placeChair} from './chairs.js';
 import office from './props/office.js';
 import tables from './props/tables.js';
 import seating from './props/seating.js';
@@ -9,6 +9,8 @@ import washroom from './props/washroom.js';
 import machines from './props/machines.js';
 import plants from './props/plants.js';
 import decor from './props/decor.js';
+import {enhance, glowOf} from './enhanced.js';
+import {kinds} from './props/enhanced/index.js';
 
 export const families=[office,tables,seating,washroom,machines,plants,decor].flat();
 const copies=new Map(families.flatMap(f=>Object.entries(f.tags).map(([tag,copy])=>[tag,{...copy,family:f}])));
@@ -130,35 +132,49 @@ export const inks={
 
 // Each shape is built once and shared by every copy.
 const shapes=new Map();
-export function shapeOf({family,shape}) {
-    const key=family.name+JSON.stringify(shape ?? null);
-    if (!shapes.has(key)) shapes.set(key,build(family.build,shape));
+export function shapeOf({family,shape}, style='vanilla') {
+    const key=style+family.name+JSON.stringify(shape ?? null), fine=style==='enhanced';
+    if (!shapes.has(key)) shapes.set(key,build(fine && kinds.get(family.name).build || family.build,shape,fine));
     return shapes.get(key);
 }
 export const copyOf=tag=>copies.get(tag);
 
-function model(tag) {
+function vanilla(tag) {
     const copy=copies.get(tag);
     if (copy) return place(shapeOf(copy),copy);
     const data=[];
     placeChair(data,tag);
     return [{data,motion:null}];
 }
+const chair={name:'Cantilever chair'};
+function enhanced(tag) {
+    const copy=copies.get(tag) ?? {...chairPose(tag),family:chair}, {name}=copy.family;
+    const plain=name===chair.name && !kinds.get(name).build;
+    return enhance(plain ? vanilla(tag) : place(shapeOf(copy,'enhanced'),copy),{name,yaw:copy.yaw});
+}
+// Two looks for the same props. Vanilla follows the sprites, enhanced goes past
+// them. Both share tags, poses, colors and moving parts.
+export const styles={vanilla,enhanced};
 
 // Only the GPU sees the extra geometry, once per sprite regardless of room size.
-export function propModels({set,vertices,atlas}) {
+export function propModels({set,vertices,atlas}, style='vanilla') {
     const list=bindings(set.id.slice(0,2));
     if (!list.length) return {vertices,scene:map=>map};
-    const models=new Map(), meshes=new Map(), chunks=[];
+    const models=new Map(), meshes=new Map(), glowing=new Map(), chunks=[];
     let size=vertices.length;
     for (const [index,tag] of list) {
-        if (!meshes.has(tag)) meshes.set(tag,model(tag).map(({data,motion})=>{
-            const mesh={start:size/8,count:data.length/8,motion};
-            chunks.push([size,data]);
-            size+=data.length;
-            return mesh;
-        }));
+        if (!meshes.has(tag)) {
+            const parts=styles[style](tag);
+            if (style==='enhanced') glowing.set(tag,glowOf(parts,inks));
+            meshes.set(tag,parts.map(({data,motion})=>{
+                const mesh={start:size/8,count:data.length/8,motion};
+                chunks.push([size,data]);
+                size+=data.length;
+                return mesh;
+            }));
+        }
         models.set(index,meshes.get(tag));
+        if (glowing.get(tag)) glowing.set(index,glowing.get(tag));
     }
     const data=new Float32Array(size);
     data.set(vertices);
@@ -170,7 +186,7 @@ export function propModels({set,vertices,atlas}) {
             atlas.pixels.set([rgb>>16,(rgb>>8)&255,rgb&255,255],4*(p+x+y*atlas.width));
     }
     function scene(map) {
-        const batches=[], moving=[];
+        const batches=[], moving=[], glows=[];
         for (const batch of map.batches) {
             // Generic masks can share a batch with unrelated features.
             const at=i=>{
@@ -184,11 +200,18 @@ export function propModels({set,vertices,atlas}) {
                 const run={...batch,offset:batch.offset+first*8,copies:i-first};
                 if (!parts) { batches.push(run); continue; }
                 const [still,...live]=parts;
+                for (let n=first;n<i;n++) {
+                    const at=batch.offset/2+n*4, glow=glowing.get(map.instances[at+3]>>3);
+                    if (glow) glows.push({...glow,cell:at,position:glow.at.map((v,k)=>v+map.instances[at+k]*[24,24,20][k])});
+                }
                 batches.push({...run,start:still.start,count:still.count});
                 for (const {start,count,motion} of live) moving.push({...run,start,count,motion});
             }
         }
-        return {...map,batches,moving};
+        // A row of lamps shares its light, or the overlap would wash out the room.
+        for (const glow of glows) glow.crowd=glows.reduce((sum,{position})=>
+            sum+Math.max(0,1-Math.hypot(...position.map((v,k)=>v-glow.position[k]))/glow.radius),0);
+        return {...map,batches,moving,glows};
     }
     return {vertices:data,scene};
 }

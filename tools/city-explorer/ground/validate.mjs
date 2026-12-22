@@ -5,7 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {chairRuns, placeChair} from './chairs.js';
-import {bindings, copyOf, families, inks, propModels, shapeOf} from './props.js';
+import {bindings, copyOf, families, inks, propModels, shapeOf, styles} from './props.js';
 import {place} from './shapes.js';
 import {damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
@@ -128,6 +128,17 @@ for (const family of families) for (const tag of Object.keys(family.tags)) {
             assert(Math.abs(Math.hypot(u,v,w)-1)<1e-5,`${tag}: bad normal`);
             assert(ink<0 ? -ink in inks : ink<49 && row>=0 && row<65,`${tag}: unknown ink ${-ink}`);
         }
+    }
+}
+// The enhanced set keeps every tag and moving part, inside the same cell.
+for (const tag of propTags) {
+    const plain=styles.vanilla(tag), rich=styles.enhanced(tag);
+    assert.deepEqual(rich.map(p=>p.motion?.kind),plain.map(p=>p.motion?.kind),`${tag}: enhanced parts differ`);
+    for (const {data} of rich) for (let i=0;i<data.length;i+=8) {
+        const [x,y,z,,,,look,packed]=data.slice(i,i+8);
+        assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=0 && z<20,`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
+        assert(packed>=128 && packed<2**22+128 && Math.abs(look)<2**21,`${tag}: bad enhanced surface`);
+        assert(look>0 || (-look&255) in inks,`${tag}: unknown enhanced ink ${-look&255}`);
     }
 }
 let props=0;

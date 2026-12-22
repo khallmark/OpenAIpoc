@@ -124,15 +124,19 @@ function buildChair() {
 }
 
 const chair=buildChair();
-export function placeChair(out,tag) {
+export function chairPose(tag) {
     const [fit,dx=0,dy=0]=aliases[tag] ?? [tag];
     const [cx,cy,yaw]=poses[fit];
     const dark=['02F47','02F48','02F49'].includes(fit);
     const [cloth,trim]=tag.startsWith('07') ? [222,123] : tag.startsWith('28') ? [242,45] :
         tag.startsWith('25') ? [68,45] : dark ? [tag==='30F85'?208:135,73] : sand.includes(fit) ? [19,92] : [70,83];
+    return {at:[cx+dx,cy+dy],yaw,look:{cloth,trim}};
+}
+export function placeChair(out,tag) {
+    const {at:[left,ahead],yaw,look:{cloth,trim}}=chairPose(tag);
     const a=yaw*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
     for (const [x,y,z,u,v,w,material] of chair) {
         const ink=material===fabric ? cloth : material===edge ? trim : material;
-        out.push(cx+dx+c*x-s*y,cy+dy+s*x+c*y,2+z,c*u-s*v,s*u+c*v,w,-ink,0);
+        out.push(left+c*x-s*y,ahead+s*x+c*y,2+z,c*u-s*v,s*u+c*v,w,-ink,0);
     }
 }

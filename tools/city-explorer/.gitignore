@@ -21,6 +21,9 @@
 !/ground/props/
 /ground/props/*
 !/ground/props/*.js
+!/ground/props/enhanced/
+/ground/props/enhanced/*
+!/ground/props/enhanced/*.js
 !/ground/*.mjs
 !/ground/assemble.py
 !/ground/reconstruct.py
