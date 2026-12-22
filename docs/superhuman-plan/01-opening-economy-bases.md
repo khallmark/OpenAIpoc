@@ -262,7 +262,7 @@ Order the Workshop first: nine midnights is the longest wait on the path. The Ad
 | Relations | The Cult starts at -70 to -50 toward X-COM. Launching a raid costs nothing lasting. Only the Aliens care about the Cult | [EXE F-M11]; [ENGINE organisations.xml, gamestate.cpp] |
 | **Planning figure** | **30,000 gross, 3,000 of clips and repairs, 0.5 soldiers killed** | Assumed; 08's band is 15,000 to 45,000 |
 
-Guards wear no armour items; their armour is natural, scaled to 26 on the body at Superhuman, with 46 to 58 health. **Engine today (NA-WEAR, open, harsher):** natural armour never wears, so a Lawpistol, M4000 or Laser Sniper needs 17 to 79 body hits on average to kill a Cultist [DERIVED 03 section 5.2]. The raid kit is an Auto Cannon with AP clips or a Plasma Gun for every raider. Guns first; grenades away from loot; launchers never, because explosions destroy loot.
+Guards wear no armour items; their armour is natural, scaled to 26 on the body at Superhuman, with 46 to 58 health. Natural armour wears since [#148](https://github.com/khallmark/OpenApoc/pull/148), so a Lawpistol, M4000 or Laser Sniper needs about 6 to 9 body hits to kill a Cultist, down from 17 to 79 [DERIVED 03 section 5.2]. The raid kit is an Auto Cannon with AP clips or a Plasma Gun for every raider. Guns first; grenades away from loot; launchers never, because explosions destroy loot.
 
 **Engine today (RAID-UNITS, open, mixed): a raid also fights the building's aliens.** The original's Raid fields guards only and moves any aliens next door [EXE, static reading]. Develop brings the building's aliens into the battle and deletes them afterwards [ENGINE battlemap.cpp `createBattle`; battle.cpp]. Raid a temple with no alien flag.
 
