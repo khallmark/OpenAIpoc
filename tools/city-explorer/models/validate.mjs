@@ -267,15 +267,18 @@ export function check(buffer, id, { stale = true } = {}) {
         bad(up === "hips" || isCloth(up), `cloth bone ${b} hangs from ${up}`);
       }
       for (const p of SPEC.parts) bad(json.nodes[names.get(p)]?.skin !== undefined || json.nodes[names.get(p)]?.children?.some((c) => json.nodes[c].skin !== undefined), `no skinned part ${p}`);
-      // Only cloth may bring clips, and it may only turn its own bones.
-      bad(!clips.length || cloth.length, `clips belong in ${SPEC.clipFiles[info.rig]}`);
+      // Only cloth may bring clips, and it may only turn its own bones. A body
+      // unlike a human's names the shared bones that it turns in its own way.
+      const replaced = info.turns ?? [];
+      for (const b of replaced) bad(want.includes(b), `turns ${b}, which is not in the rig`);
+      bad(!clips.length || cloth.length || replaced.length, `clips belong in ${SPEC.clipFiles[info.rig]}`);
       const seconds = {};
       for (const a of json.animations ?? []) {
         bad(SPEC.clips[info.rig].includes(a.name), `cloth moves in ${a.name}, which is not a shared clip`);
         seconds[a.name] = 0;
         for (const c of a.channels) {
           const bone = json.nodes[c.target.node].name, { input, output } = a.samplers[c.sampler], times = read(file, input).data, turns = read(file, output);
-          bad(isCloth(bone) && c.target.path === "rotation", `clip ${a.name} may only turn cloth, not move ${bone}`);
+          bad((isCloth(bone) || replaced.includes(bone)) && c.target.path === "rotation", `clip ${a.name} may only turn cloth, not move ${bone}`);
           bad(turns.count === times.length && turns.data.every(Number.isFinite), `clip ${a.name} has a broken track for ${bone}`);
           seconds[a.name] = Math.max(seconds[a.name], times.at(-1));
         }
