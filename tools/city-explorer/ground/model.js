@@ -1,6 +1,6 @@
 // Adapted from the city explorer's surface.js. A sector can contain four
 // overlapping parts per cell, each with its own 24 x 24 x 20 volume.
-import {detail, flyerPart, glazing, liftCollar, liftCone, liftField, liftRotor, liftTube, membrane, vertex} from './scenery.js';
+import {detail, flyerPart, glazing, liftCollar, liftCone, liftField, liftRotor, liftTube, membrane, rock, slope, slopeTwin, vertex} from './scenery.js';
 import {vehicles} from './vehicles.js';
 
 function bytes(encoded) {
@@ -80,7 +80,7 @@ function orangePad(vertices, floor, quarter) {
 // into transparent margins so filtering and reverse angles retain detail.
 function paint(art, palette, cars, spritePalette=palette) {
     const n = 49 * 65, width = 32 * 64;
-    const height = 8 + Math.ceil(art.length / n / 32) * 80 + Math.max(0,...cars.map(c=>c.height+15));
+    const height = 8 + Math.max(Math.ceil(art.length/n/32)*80,...cars.map(c=>(c.sprite>>5)*80+c.height+15));
     const pixels = new Uint32Array(width * height), colors = new Uint32Array(256);
     for (let i = 0; i < 256; i++) {
         colors[i] = palette[3*i] | (palette[3*i+1] << 8) | (palette[3*i+2] << 16);
@@ -171,18 +171,22 @@ export function prepare(pack, palette) {
     const vertices = [];
     pack.meshes = pack.shapes.map(shape => mesh(bytes(shape), vertices));
     const art=bytes(pack.art), cars=vehicles(pack.parts,art);
-    const models = new Map();
+    const models = new Map(), n=49*65;
+    const sprites=new Map(Object.values(pack.parts).map(part=>[part[3],part[0]]));
+    // Extra images start on a free row, below the cars.
+    let extra=32*(Math.ceil(art.length/n/32)+Math.ceil(Math.max(0,...cars.images.map(c=>c.height+15))/80));
     for (const part of Object.values(pack.parts)) {
         const tag = part[3];
         if (!models.has(tag)) {
             const start = vertices.length / 8;
-            const car=cars.models.get(tag);
+            const car=cars.models.get(tag), twin=slopeTwin(tag,[...sprites.keys()]);
             const field=liftField(vertices,tag);
             const glass=field || glazing(vertices,tag);
             const pad=/^4[34]G(208|209|210)$/.test(tag);
             if (pad) orangePad(vertices,pack.meshes[part[1]],Number(tag.slice(3)));
             else if (car) vertices.push(...car.vertices);
-            else if (!glass) detail(vertices, tag);
+            else if (!glass && !slope(vertices,tag,twin) &&
+                     !rock(vertices,tag,art.subarray(part[0]*n,(part[0]+1)*n))) detail(vertices, tag);
             const count = vertices.length / 8 - start;
             const mesh={start,count,glass,field};
             if (pad) mesh.group=part[1];
@@ -202,6 +206,12 @@ export function prepare(pack, palette) {
                 mesh.onPad=pack.meshes.push({start:first,count:vertices.length/8-first,glass:true,field:true})-1;
             }
             if (car) mesh.texture={sprite:car.sprite,width:car.width,height:car.height};
+            if (twin) {
+                const image=new Uint8Array(2*n);
+                [tag,twin.tag].forEach((t,i)=>image.set(art.subarray(sprites.get(t)*n,(sprites.get(t)+1)*n),i*n));
+                mesh.texture={sprite:extra++,width:49,height:130};
+                cars.images.push({image,...mesh.texture});
+            }
             if (car && tag.startsWith('25F') && Number(tag.slice(3))>=197) {
                 const start=vertices.length/8;
                 flyerPart(vertices,Number(tag.slice(3)));
@@ -211,6 +221,16 @@ export function prepare(pack, palette) {
             else if (count) models.set(tag, pack.meshes.push(mesh) - 1);
         }
         part[1] = models.get(tag) ?? part[1];
+    }
+    // The maps line up the corner rock faces along edges the original never
+    // showed. There they need a straight face, painted from the straight tile.
+    if (models.has('51F105') && (models.has('51F106') || models.has('51F108'))) {
+        pack.faces={};
+        for (const way of ['x+','y+','y-']) {
+            const start=vertices.length/8;
+            slope(vertices,'51F105',null,`2${way}`);
+            pack.faces[way]=pack.meshes.push({start,count:vertices.length/8-start,texture:{sprite:sprites.get('51F105'),width:49,height:65}})-1;
+        }
     }
     let rotor;
     if (models.has('01G131')) {
@@ -302,12 +322,23 @@ function liftSections(fields, fans, occupied, width, height) {
     return sections;
 }
 
+// Which way a corner rock face climbs when it stands in a straight run.
+// Tile 102 is solid earth and 105 the straight face.
+function rockRun(rocks, index, width, height) {
+    const x=index%width, y=Math.floor(index/width)%height;
+    const west=x>0 && rocks.get(index-1), east=x<width-1 && rocks.get(index+1);
+    const north=y>0 && rocks.get(index-width), south=y<height-1 && rocks.get(index+width);
+    if (rocks.get(index)===108) return (south===102 || west===108 || east===108) && 'y+';
+    if (east===105) return north===102 && 'y-';
+    return (east===102 || north===106 || south===106) && 'x+';
+}
+
 export function scene(pack, choice) {
     const layout = choice.startsWith('plan') ? pack.layouts[Number(choice.slice(4))] : null;
     const size = layout ? pack.chunk.map((n, i) => n * pack.size[i]) : pack.sectors[choice].size;
     const [width, height, levels] = size;
     const records = [];
-    const columns = new Set();
+    const columns = new Set(), rocks = new Map();
     const pads = new Map();
     const fans = new Set(), fields = new Set();
     const occupied = new Uint8Array(width*height*levels);
@@ -324,6 +355,7 @@ export function scene(pack, choice) {
             if (tag==='06F31' || tag==='06F32') columns.add(index);
             if (tag[2]==='G' && pack.meshes[model].onPad!=null) pads.set(index,pack.meshes[model].onPad);
             if (tag==='01G131') fans.add(index);
+            if (pack.faces && /^51F10[2568]$/.test(tag)) rocks.set(index,Number(tag.slice(3)));
             if (pack.meshes[model].field || ['15F60','15F61','15F62','15F64'].includes(tag))
                 fields.add(index*4+((cell>>8)&3));
             records.push(index * 1024 + (cell & 1023));
@@ -343,6 +375,7 @@ export function scene(pack, choice) {
         let shape=loose && loose.has(i) ? pack.meshes[model].loose ?? model : model;
         if (tag==='01G128' && columns.has(i)) shape=pack.meshes[model].underColumn;
         if (kind===3 && pads.has(i) && !columns.has(i)) shape=pads.get(i);
+        if (rocks.get(i)===106 || rocks.get(i)===108) shape=pack.faces[rockRun(rocks,i,width,height)] ?? shape;
         const section=sections.get(i*4+kind);
         if (section===-1) shape=pack.joined;
         else if (section!==undefined) {

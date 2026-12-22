@@ -180,6 +180,14 @@ floor. Other scenery uses physical occupancy, then visibility masks, with
 The 3D shader follows the artwork's 2:1 diagonals at high zoom. A light-space
 depth pass casts shadows through openings and under walkways. Changing the
 layout, floor, Solo or Walls rebuilds that pass; rotating and zooming reuse it.
+Hills climb one level across two tiles. The collision grid cuts them into steps,
+so `slope` builds the smooth planes that the sprites show, with folds at the
+corners. Slopes facing away from the original camera are thin slivers in their
+own sprites, so they borrow the sprite of a matching slope on the near side.
+`rock` gives each loose rock the outline of its sprite and a rounded back. The
+maps also line up corner rock faces along edges the camera never saw. `rockRun`
+finds those and uses a straight face there.
+
 The original draws only two sides of a building. `rearFinishes` paints the
 others when a map loads. Outdoors a wall takes the finish of the same
 building's front. If only part of a roofed building is on the map, the front

@@ -777,6 +777,170 @@ function stairs(out, direction, upper, solid) {
     }
 }
 
+// Hills and ramps climb one level across two tiles. The game's collision grid
+// cuts them into steps, but the original art draws them smooth. Each entry is
+// a direction of climb. Corners join two of them: & keeps the lower, | the
+// higher. A leading 1 marks the upper of the two tiles, and a leading 2 a
+// rock face that climbs the whole level by itself.
+const hills=['1x-','x-','y-','1y-','1x-|y-','x-|y-','y+','1y+','1x-|y+','x-|y+','x+','1x+',
+    'x+|y+','1x+|y+','x+|y-','1x+|y-','x-&y-','1x-&y-','x+&y-','1x+&y-','1x-&y+','x-&y+','x+&y+','1x+&y+'];
+const slopes={
+    '08F84':'y-','08F86':'1y-','08F87':'1x+','08F88':'x+','08F132':'x+',
+    '12F50':'y-','12F51':'1y-','12F52':'x-','12F53':'1x-','12F54':'1y+','12F55':'y+','12F56':'1x+','12F57':'x+',
+    '27F129':'1y+','27F130':'y+','27F131':'x+','27F132':'1x+','27F133':'1x-','27F134':'x-','27F135':'y-','27F136':'1y-',
+    '51F105':'2y-','51F106':'2x+&y-','52F107':'2x-','51F108':'2x-&y+',
+    '35F21':'y-','35F22':'1y-','35F24':'x-','35F26':'1x-','35F27':'1y+','35F28':'y+','35F41':'x+','35F44':'x-',
+};
+hills.forEach((hill,i)=>slopes[`51F${119+i}`]=hill);
+// Corporate HQ has them in the same order, with three other tiles between.
+hills.forEach((hill,i)=>slopes[`07F${(i<16 ? 159 : 162)+i}`]=hill);
+
+function triangle(out, points, paint) {
+    const [u,v,w]=sub(points[1],points[0]), [a,b,c]=sub(points[2],points[0]);
+    const n=[v*c-w*b,w*a-u*c,u*b-v*a], length=Math.hypot(...n);
+    if (length) points.forEach((p,i)=>{
+        vertex(out,p,n.map(k=>k/length),paint[i]);
+        out[out.length-1]+=paint[i][3] ?? 0;
+    });
+}
+
+// Slopes that face away from the original camera are thin slivers in their own
+// sprites. Find a slope in the same set that faces it, best match first.
+// Reflecting across the tile's diagonal turns one into the other.
+export function slopeTwin(tag, tags) {
+    const code=slopes[tag];
+    if (!code?.includes('+') || code.includes('-')) return;
+    const level=code[0]==='1' ? '1' : '', flip=code.replace(/([xy])\+/g,(_,axis)=>(axis==='x' ? 'y' : 'x')+'-');
+    const exact=[flip], parts=flip.replace(/^1/,'').split(/[&|]/);
+    if (parts.length===2) exact.push(level+parts[1]+flip.match(/[&|]/)[0]+parts[0]);
+    const other=level ? '' : '1';
+    for (const codes of [exact,[level+parts[0],level+'x-',level+'y-'],[other+'x-',other+'y-']]) for (const want of codes) {
+        const twin=tags.find(t=>t.slice(0,3)===tag.slice(0,3) && slopes[t]===want);
+        if (twin) return {tag:twin,way:/[&|]/.test(want) ? null : want.slice(-2),rise:want[0]==='1' ? 10 : 0};
+    }
+}
+
+export function slope(out, tag, twin, code=slopes[tag]) {
+    const capped=tag.startsWith('51');
+    if (!code) return false;
+    const upper=code[0]==='1', steep=code[0]==='2', [,first,join,second]=code.match(/[12]?(..)([&|]?)(.*)/);
+    // Both ends meet the two-unit floor slab. An upper tile stops at its own
+    // top. Where the art has a cap for the rest, the slope keeps its angle.
+    const rise=(way,x,y)=>{
+        const k=(way[0]==='x' ? x : y)/24;
+        return way[1]==='+' ? k : 1-k;
+    };
+    const climb=(way,x,y)=>{
+        const t=rise(way,x,y);
+        if (!upper) return 2+(steep ? 18 : 10)*t;
+        return capped && way[1]==='-' ? Math.min(20,12+10*t) : 12+8*t;
+    };
+    const blend=(of,x,y)=>{
+        const h=of(first,x,y);
+        return join ? Math[join==='&' ? 'min' : 'max'](h,of(second,x,y)) : h;
+    };
+    const height=(x,y)=>blend(climb,x,y);
+    // The art draws the ground one unit lower than the slab, always at the
+    // full angle, and cuts it off level at the top of the tile.
+    const inked=(x,y)=>steep ? height(x,y) : Math.min(20,(upper ? 11 : 1)+10*blend(rise,x,y));
+    const drawn=(x,y,z=inked(x,y))=>[x,y,z];
+    // Rock faces are uneven, but still meet their neighbors at the edges.
+    const rough=(x,y)=>steep && x%24 && y%24 ? 3*Math.abs(Math.sin(x*12.9+y*78.2)*437.5%1)-1.5 : 0;
+    const at=([x,y])=>[x,y,Math.min(20,height(x,y)+rough(x,y))];
+    // Paint for a point of ground on the side that climbs one way. The twin's
+    // sprite sits below this tile's own.
+    const ground=(way,x,y)=>{
+        if (way[1]==='-' || !(twin || steep || code.includes('-'))) return drawn(x,y);
+        let [X,Y]=code==='2y+' ? [x,24-y] : [24-y,24-x];
+        if (!twin) return drawn(X,Y,inked(x,y));
+        const t=rise(way,x,y);
+        if (twin.way && twin.way[0]===way[0]) [X,Y]=way[0]==='x' ? [24-x,y] : [x,24-y];
+        return [X,Y,Math.min(20,1+10*t+twin.rise),65];
+    };
+    const facing=(x,y)=>!join || climb(first,x,y)===height(x,y) ? first : second;
+    // Fold along the diagonal where two climbs are equal, and where the
+    // slope or its paint levels out.
+    const fold=join && first[1]!==second[1], cuts=steep ? [0,4,8,12,16,20,24] : !upper ? [0,24] : capped ? [0,2.4,4.8,19.2,21.6,24] : [0,2.4,21.6,24];
+    for (let i=1;i<cuts.length;i++) for (let j=1;j<cuts.length;j++) {
+        const [x,X,y,Y]=[cuts[i-1],cuts[i],cuts[j-1],cuts[j]];
+        for (const tri of fold ? [[[x,y],[X,y],[x,Y]],[[X,y],[X,Y],[x,Y]]] : [[[x,y],[X,y],[X,Y]],[[x,y],[X,Y],[x,Y]]]) {
+            const way=facing(...[0,1].map(n=>tri.reduce((sum,p)=>sum+p[n]/3,0)));
+            triangle(out,tri.map(at),tri.map(p=>ground(way,...p)));
+        }
+    }
+    // The original shows only the sides at x=24 and y=24. Hidden sides of an
+    // upper tile borrow earth from them. On a lower tile the grass folds down.
+    const wall=(a,b,shown,inward)=>{
+        const ends=cuts.map(c=>[a[0]+(b[0]-a[0])*c/24,a[1]+(b[1]-a[1])*c/24]);
+        const paint=(p,z)=>{
+            const [x,y]=p, h=height(x,y);
+            if (shown) return drawn(x,y,z*inked(x,y)/h);
+            if (!upper && !steep) return ground(facing(12,12),x+inward[0]*(h-z),y+inward[1]*(h-z));
+            const [X,Y]=inward[0] ? [24,y] : [x,24];
+            return [X,Y,z*inked(X,Y)/h];
+        };
+        for (let i=1;i<ends.length;i++) {
+            const [p,q]=[ends[i-1],ends[i]], P=[[...p,0],[...q,0],at(q),at(p)];
+            const Q=P.map(([x,y,z])=>paint([x,y],z));
+            triangle(out,[P[0],P[1],P[2]],[Q[0],Q[1],Q[2]]);
+            triangle(out,[P[0],P[2],P[3]],[Q[0],Q[2],Q[3]]);
+        }
+    };
+    wall([24,0],[24,24],true);
+    wall([24,24],[0,24],true);
+    wall([0,24],[0,0],false,[1,0]);
+    wall([0,0],[24,0],false,[0,1]);
+    return true;
+}
+
+// Loose rocks, whose collision is a generic pillar. Take the outline from the
+// sprite and give every slice of it a rounded ridge, as deep as it is tall.
+const rocks=/^51F(9[4-9]|10[01])$/;
+export function rock(out, tag, image) {
+    if (!rocks.test(tag)) return false;
+    let last;
+    for (let u=0;u<=48;u+=3) {
+        let top=65, bottom=-1;
+        for (let v=0;v<65;v++) for (let i=Math.max(0,u-1);i<=Math.min(48,u+1);i++) if (image[v*49+i]) {
+            top=Math.min(top,v);
+            bottom=v+1;
+        }
+        const k=u-24, near=Math.abs(k), fit=s=>Math.max(near,Math.min(48-near,s));
+        let slice;
+        if (bottom>top) {
+            const front=fit(2*(bottom-40)), deep=Math.max(3,Math.min(12,(bottom-top)*.6));
+            const ridge=fit(front-deep), back=fit(front-2*deep);
+            const high=Math.max(0,Math.min(20,(40+ridge/2-top)/2));
+            const point=(s,z)=>[(s+k)/2,(s-k)/2,z];
+            const mix=(a,b,t)=>a+(b-a)*t;
+            slice=[point(front,0),point(mix(front,ridge,.4),high*.65),point(ridge,high),point(mix(back,ridge,.4),high*.65),point(back,0)];
+        }
+        if (slice && last) for (let i=0;i<4;i++) {
+            // The back carries the paint of the front, mirrored at the ridge.
+            const a=[last[i],slice[i],slice[i+1],last[i+1]], j=i<2 ? [i,i,i+1,i+1] : [4-i,4-i,3-i,3-i];
+            const b=j.map((n,m)=>(m===0 || m===3 ? last : slice)[n]);
+            for (const t of [[0,2,1],[0,3,2]]) triangle(out,t.map(n=>a[n]),t.map(n=>b[n]));
+        }
+        last=slice;
+    }
+    return true;
+}
+
+// The last two units of a hill, drawn as part of the level above.
+function slopeCap(out, west, north) {
+    for (const [on,swap] of [[west,false],[north,true]]) {
+        if (!on) continue;
+        const orient=([x,y,z])=>swap ? [y,x,z] : [x,y,z];
+        const both=west && north;
+        const P=[[0,0,2],[4.8,both ? 4.8 : 0,0],[4.8,24,0],[0,24,2],[0,0,0],[0,24,0]];
+        const Q=P.map(([x,y,z])=>orient([x/2,y,z/2]));
+        for (const tri of [[0,1,2],[0,2,3],[5,4,0],[5,0,3],[3,2,5],[0,4,1]]) {
+            const order=swap ? tri.toReversed() : tri;
+            triangle(out,order.map(i=>orient(P[i])),order.map(i=>Q[i]));
+        }
+    }
+}
+
 // Alien vaults use quarter ellipses. Corner tiles have a hollow underside,
 // whereas straight runs have solid end walls and a flat floor.
 function vault(out, n, profile) {
@@ -1597,6 +1761,7 @@ export function detail(out, tag) {
         const orient=([x,y,z])=>tag[2]==='L'?[x,y,z]:[y,x,z];
         for (const y of [3,9,15,21]) block(out,orient,0,y,0,1.5,y+3,20);
     }
+    else if (tag==='51G38' || tag==='51G39' || tag==='51G40') slopeCap(out,n!==39,n!==38);
     else if (tag[2]!=='F') return;
     else if (tag==='06F31' || tag==='06F32') officeColumn(out,n===31);
     else if (set===35 && n>=52 && n<=79) atrium(out,n-52,false);
