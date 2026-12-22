@@ -136,7 +136,7 @@ async function vehicle(name, fitted, turn) {
     return item?.size[0] ? [placeModel(hull, v, slot, item, map, box)] : [];
   });
   const made = workshop([hull, ...mounts], { rise: v.hull.zScale / RISE, turn, look: (d) => material.uniforms.view.value.copy(d) });
-  return { ...made, dispose() { made.dispose(); material.uniforms.atlas.value.dispose(); material.dispose(); } };
+  return { ...made, dispose() { made.dispose(); material.userData.retire?.(); material.uniforms.atlas.value.dispose(); material.dispose(); } };
 }
 
 async function pod(name) {

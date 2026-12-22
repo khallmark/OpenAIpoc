@@ -43,7 +43,10 @@ function draw() {
         const shake = !reducedMotion.matches && camera.mode === 'model' && !camera.pass && camera.fx?.shake;
         const t = fight.time*90;
         const view = shake ? {...camera, x: camera.x+shake*6*Math.sin(t*1.7), y: camera.y+shake*5*Math.cos(t*2.3)} : camera;
-        if (gpu.draw(view, reducedMotion.matches ? null : time) || fight.playing) {
+        const moving = gpu.draw(view, reducedMotion.matches ? null : time);
+        $('zoom').value = `${Math.round(camera.zoom / fitZoom * 100)}%`;
+        if (moving || fight.playing) {
+            if (moving === 'traced') return draw();
             // Pace the effect at 30 Hz. Back off after a slow frame
             // without permanently freezing the lift after a map load.
             checkFrame = requestAnimationFrame(next => {
@@ -51,7 +54,6 @@ function draw() {
                 else pulse = setTimeout(draw, Math.min(250,(next-time)/2));
             });
         }
-        $('zoom').value = `${Math.round(camera.zoom / fitZoom * 100)}%`;
     });
 }
 
@@ -449,7 +451,19 @@ try {
     // The address keeps the city's camera for the way back.
     for (const id of ['city', 'library']) if ($(id)) $(id).href += location.search;
     if ($('vehicles')) $('vehicles').href += location.search.replace('?', '&');
-    gpu = renderer(canvas);
+    // An experiment that only ?lab turns on. See lab.js.
+    const lab = new URLSearchParams(location.search).has('lab') && await import('../lab.js').catch(() => null);
+    const trial = lab && lab.panel(['undither','mask','path'], () => draw(), () => {
+        // Turn a little each time, so the whole scene is drawn, as in play.
+        const gl = canvas.getContext('webgl2'), start = performance.now();
+        camera.yaw += .0004*(measured++ % 2 ? -1 : 1);
+        gpu.draw(camera, reducedMotion.matches ? null : start);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+        return performance.now()-start;
+    });
+    let measured = 0;
+    if (trial) window.lab = {...lab, ...trial};
+    gpu = renderer(canvas, lab ? lab.groundLab(trial.state) : null);
     if ($('library')) {
         import('../characters/ground.js').then(({createGroundCharacter}) => {
             gpu.setRoster(createGroundCharacter);
