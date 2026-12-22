@@ -86,6 +86,17 @@ for (const [format,root] of [['reduced',new URL('../scenes/',import.meta.url)],[
         assert.deepEqual(corners(after,middle),{'0,0':20,'24,0':20,'0,24':2,'24,24':2});
     });
 
+    test(`Port ${format}: refuse a pack whose sprites do not match the table`,{skip},()=>{
+        // 08F74 lends its paint, 08F84 is an ordinary slope and 08L45 a wall part.
+        for (const [sprite,tag] of [[220,'08F74'],[224,'08F84'],[112,'08L45']]) {
+            const raw=load('08'), pack=unpack(raw);
+            for (const {instances} of pack.views) for (let i=3;i<instances.length;i+=4) {
+                if (instances[i]>>3===sprite) instances[i]=instances[i]&7;
+            }
+            assert.throws(()=>repairSlopes(raw,pack),new RegExp(`08PORT: sprite ${sprite} is not drawn as ${tag}`));
+        }
+    });
+
     test(`Police ${format}: leave other packs alone`,{skip},()=>{
         const raw=load('02');
         assert.equal(repairSlopes(raw,unpack(raw)),undefined);
