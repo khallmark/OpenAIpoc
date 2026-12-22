@@ -3,10 +3,11 @@ Follows the 02UFO-F plate and the city sprites; one egg was fitted to both
 outlines. On this hull degrees run round the long axis (0 is the front, 90 is
 up) and v runs along it, from the end on the viewer's left (0) to the right (1)."""
 
+from creature_parts import bake_hide
 from saucer_parts import *
 
 R = "alien-probe"
-USES = ["saucer_parts.py"]
+USES = ["creature_parts.py", "saucer_parts.py"]
 LENGTH, DEPTH, HEIGHT, TAPER, SQUARE, HEADING = 14.23, 6.82, 7.73, -0.05, 1.12, math.radians(-14.3)
 # Edge of the mouth, traced on the plate from the left end over the top. The
 # last seven points close it underneath, where no art shows it.
@@ -109,7 +110,9 @@ def build():
         [(40, 0.64), (47, 0.655), (52, 0.67), (60, 0.68)],
     ):
         vein(m, egg, path, 0.17, crease, tip=0.6, sides=5, jag=0.25)
-    finish(m)
+    z = [p.z for p in m.verts]
+    m.verts = [p - Vector((0, 0, (min(z) + max(z)) / 2)) for p in m.verts]
+    bake_hide(m.object(), 1024, occlusion=4)  # its pits fold over in the kit's unwrap
 
 
 MODELS = {R: (build, {"kind": "ufo", "space": "city", "status": "pilot", "covers": ["VEHICLETYPE_ALIEN_PROBE"],
