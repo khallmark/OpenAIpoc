@@ -1096,7 +1096,13 @@
   "name": "Chrysalis",
   "group": "aliens",
   "art": "chrys",
-  "state": "missing"
+  "state": "pilot",
+  "model": "chrysalis-budded",
+  "kind": "alien",
+  "looks": [
+   "chrysalis-budded",
+   "chrysalis"
+  ]
  },
  {
   "key": "AGENTTYPE_HYPERWORM",
@@ -1121,7 +1127,9 @@
   "name": "Micronoid Aggregate",
   "group": "aliens",
   "art": "micro",
-  "state": "missing"
+  "state": "pilot",
+  "model": "micronoid-aggregate",
+  "kind": "alien"
  },
  {
   "key": "AGENTTYPE_MULTIWORM",
@@ -1137,7 +1145,13 @@
   "name": "Multiworm egg",
   "group": "aliens",
   "art": "mwegg",
-  "state": "missing"
+  "state": "pilot",
+  "model": "multiworm-egg-turned",
+  "kind": "alien",
+  "looks": [
+   "multiworm-egg-turned",
+   "multiworm-egg"
+  ]
  },
  {
   "key": "CITY_OVERSPAWN",
