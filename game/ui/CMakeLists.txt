@@ -250,7 +250,7 @@ if(CITY_RENDERER_JS)
 			if(EXISTS "${city_dir}/ground/effects.js")
 				set(fx_art "${CMAKE_CURRENT_BINARY_DIR}/groundart.h")
 				list(APPEND shader_inputs "${city_dir}/ground/effects.js" "${city_dir}/ground/arms.js"
-					"${city_dir}/ground/battle.js" "${city_dir}/ground/looks.js")
+					"${city_dir}/ground/battle.js" "${city_dir}/ground/looks.js" "${city_dir}/ground/lamps.js")
 				target_sources(OpenApoc_GameUI PRIVATE tileview/groundfx.cpp "${fx_art}")
 				target_compile_definitions(OpenApoc_GameUI INTERFACE GROUND_FX)
 				set_source_files_properties(tileview/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)
@@ -259,7 +259,7 @@ if(CITY_RENDERER_JS)
 				COMMAND ${CITY_NODE} "${shader_baker}" "${ground_js}" "${ground_shaders}" ground ${fx_art}
 				DEPENDS "${ground_js}" ${shader_inputs} VERBATIM)
 			target_sources(OpenApoc_GameUI PRIVATE tileview/groundgl.cpp tileview/groundmesh.cpp
-				tileview/groundmotion.cpp "${ground_shaders}")
+				tileview/groundmotion.cpp tileview/groundlighting.cpp "${ground_shaders}")
 			target_compile_definitions(OpenApoc_GameUI PUBLIC GROUND_GLES)
 		endif()
 		target_include_directories(OpenApoc_GameUI PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

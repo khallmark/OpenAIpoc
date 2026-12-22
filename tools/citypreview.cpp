@@ -14,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <future>
+#include <glm/geometric.hpp>
 #include <iomanip>
 #include <iostream>
 #include <set>

@@ -33,6 +33,8 @@ struct GroundMesh
 	std::vector<std::vector<float>> suits;
 	std::vector<Batch> batches;
 	std::vector<std::array<uint16_t, 4>> instances, sprites;
+	std::vector<int> finishes, tops;
+	std::vector<uint16_t> rearFinishes(const std::vector<int> &windows) const;
 	static GroundMesh decode(const std::vector<uint8_t> &data, size_t layout);
 	bool visibleEffect(const GroundCamera &camera, Vec2<int> viewport, bool lift) const;
 	void drawMotion(const GroundCamera &camera, Vec2<int> viewport, Colour *pixels) const;
