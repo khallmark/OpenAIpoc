@@ -33,8 +33,8 @@ def studded(n, c, r):
 
 
 def hammered(n, c, r):
-    d = n.cells(7.0)
-    return n.mix(n.ramp(d, 0.1, 0.7), c, n.mix(1.0, c, (0.55, 0.6, 0.58), "MULTIPLY")), r, (n.math("MULTIPLY", d, -1.0), 0.03)
+    d = n.cells(15.0)
+    return n.mix(n.ramp(d, 0.1, 0.7), c, n.mix(1.0, c, (0.55, 0.6, 0.58), "MULTIPLY")), r, (n.math("MULTIPLY", d, -1.0), 0.016)
 
 
 def pebbled(n, c, r):
@@ -47,9 +47,9 @@ def carved(scale, crack):
     def make(n, c, r):
         warp = n.new("VectorMath", {0: n.pos, 1: n.new("TexNoise", {"Vector": n.pos, "Scale": scale * 1.3, "Detail": 2}).outputs[1]}, operation="ADD").outputs[0]
         d = n.cells(scale, "DISTANCE_TO_EDGE", warp)
-        gap = n.math("SUBTRACT", 1.0, n.ramp(d, 0.0, 0.09))
+        gap = n.math("SUBTRACT", 1.0, n.ramp(d, 0.0, 0.06))
         h = n.math("ADD", n.math("MULTIPLY", gap, -1.0), n.math("MULTIPLY", n.noise(scale * 4, 4), 0.35))
-        return n.mix(n.math("MULTIPLY", gap, 0.8), c, rgb(crack)), r, (h, 0.035)
+        return n.mix(n.math("MULTIPLY", gap, 0.65), c, rgb(crack)), r, (h, 0.035)
     return make
 
 
@@ -66,7 +66,7 @@ def grained(dark, scale=1.6):
     """Red hide of the alien devices: long dark strokes."""
     def make(n, c, r):
         s = n.noise(scale, 5, n.scaled((1.0, 1.0, 3.4)), 0.6, 1.4)
-        t = n.ramp(s, 0.36, 0.56)
+        t = n.ramp(s, 0.32, 0.47)
         return n.mix(t, rgb(dark), c), r, (s, 0.035)
     return make
 
@@ -110,7 +110,7 @@ PALETTE = {
     "red": ("paint", 0xB4080A, 0.24, 0.1, dict(vary=(0x8C0406, 2.0, 0.5), grime=(0x220404, 0.6))),
     "green": ("paint", 0x3A7A08, 0.34, 0.1, dict(vary=(0x2A5E06, 1.6, 0.8), grime=(0x0E1A04, 0.6), wear=(0x7FA850, 0.35))),
     "bottle": ("paint", 0x1D3A0E, 0.28, 0.25, dict(vary=(0x14290A, 1.8, 0.7), grime=(0x070C04, 0.6), wear=(0x6E8A58, 0.45))),
-    "jade": ("paint", 0x2E7A54, 0.36, 0.15, dict(custom=hammered, grime=(0x08180F, 0.6), wear=(0x7CC0A0, 0.4))),
+    "jade": ("paint", 0x276A4E, 0.36, 0.15, dict(custom=hammered, grime=(0x08180F, 0.6), wear=(0x6CAE90, 0.3))),
     "yellow": ("paint", 0xD8D434, 0.36, 0.0, dict(vary=(0xB4AE22, 1.7, 0.7), grime=(0x4A4408, 0.5))),
     "olive": ("paint", 0x92982A, 0.36, 0.05, dict(vary=(0x74791C, 1.3, 0.8), grime=(0x24260A, 0.6), wear=(0xC4C878, 0.3))),
     "orange": ("paint", 0xE08410, 0.28, 0.05, dict(vary=(0xC46A08, 1.6, 0.7), grime=(0x3C1C04, 0.6), wear=(0xF6BC6A, 0.35))),
@@ -123,7 +123,7 @@ PALETTE = {
     "rubber": ("grip", 0x222224, 0.60, 0.0, dict(custom=studded)),
     "leather": ("grip", 0x101113, 0.62, 0.0, dict(custom=pebbled)),
     # Alien materials
-    "bone": ("claw", 0xB4B2A0, 0.50, 0.0, dict(custom=carved(1.1, 0x4A4A3E), grime=(0x2C2C22, 0.6), wear=(0xE2E0CE, 0.4))),
+    "bone": ("claw", 0xB4B2A0, 0.50, 0.0, dict(custom=carved(1.7, 0x6E6C5A), grime=(0x2C2C22, 0.6), wear=(0xE2E0CE, 0.4))),
     "hide": ("hide", 0x7E0E10, 0.34, 0.0, dict(custom=grained(0x220304), grime=(0x120202, 0.7))),
 }
 SMALL = dict(bevel=0.022, grime_size=0.22)
