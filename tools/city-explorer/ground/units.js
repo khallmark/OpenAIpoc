@@ -213,7 +213,8 @@ export async function openUnits(gl, redraw) {
         cast = [];
         for (const {model, size, offset} of troupe) {
             // Sample the footprint closely enough to touch every cell under it.
-            const nx = Math.ceil(size.x/10), nz = Math.ceil(size.z/10), under = [];
+            // Corners alone miss a wall that a small unit straddles.
+            const nx = Math.ceil(size.x/10)+1, nz = Math.ceil(size.z/10)+1, under = [];
             for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) under.push(turned((i/nx-.5)*size.x*.9, (j/nz-.5)*size.z*.9));
             let best = null;
             for (let gy = 1; gy < floor.height*2; gy++) for (let gx = 1; gx < floor.width*2; gx++) {
