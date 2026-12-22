@@ -582,6 +582,13 @@ struct GroundGL::State : ExplorerGL
 		if (!program || !caster)
 			return false;
 #ifdef GROUND_COMPOSITE
+		// Lift rotors and landing pads both turn upright about the shaft's center.
+		for (auto pass : {caster, program})
+		{
+			glUseProgram(pass);
+			glUniform3f(glGetUniformLocation(pass, "pivot"), 24, 24, 0);
+			glUniform3f(glGetUniformLocation(pass, "axle"), 0, 0, 1);
+		}
 		if (!initScene(map))
 			return false;
 		groupCanopies(map);
