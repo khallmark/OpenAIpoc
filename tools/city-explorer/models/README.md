@@ -40,6 +40,8 @@ node versions.mjs
 ```
 
 `shots.py` needs Pillow and Chrome, and redraws only the models that changed.
+`python3 shots.py --level 2 OUTPUT megapol` draws a model at one level of detail
+instead, to compare the levels.
 `versions.mjs` needs the whole Git history and a commit with the new model.
 
 Without a name after `--`, every model is built. To preview, run this from the
