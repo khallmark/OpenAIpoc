@@ -154,7 +154,7 @@ if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground ca
 console.log(`Ground (${full ? 'full' : 'reduced'}): ${sets.length} tilesets, ${sectors} sectors, ${plans} layouts`);
 files.set('ground/catalog.json',JSON.stringify({sets,full:!!full}));
 files.set('study.js',source('study.js'));
-for(const file of ['viewer.js','renderer.js','decode.js','arms.js','battle.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
+for(const file of ['viewer.js','renderer.js','decode.js','chairs.js','arms.js','battle.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
 const groundPage=source('ground/index.html')
  .replace('<!-- city link -->','<a href="../" id="city" title="Return to city (Esc)"><span class="long">‹ Mega-Primus</span><span class="short">‹ City</span></a>'+'<a href="../models/?show=vehicles" id="vehicles">Vehicles</a><a href="../models/" id="library">Models</a>')
  .replace('<div>OpenApoc<strong>', '<div><strong>');
