@@ -252,6 +252,9 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	BattleUnitExperience experience;
 	// Points earned for kills
 	int combatRating = 0;
+	// Unhit parts (and older saves) use the agent's difficulty-scaled starting value.
+	std::map<BodyPart, int> remainingNaturalArmour;
+	int getNaturalArmour(BodyPart part) const;
 	// Fatal wounds for each body part
 	std::map<BodyPart, int> fatalWounds;
 	// Which body part is medikit used on

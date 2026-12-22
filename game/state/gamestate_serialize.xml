@@ -868,6 +868,7 @@
     <member>brainSucker</member>
     <member>experience</member>
     <member>combatRating</member>
+    <member>remainingNaturalArmour</member>
     <member>fatalWounds</member>
     <member>healingBodyPart</member>
     <member>isHealing</member>

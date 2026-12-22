@@ -1760,6 +1760,12 @@ void BattleUnit::applyDamageDirect(GameState &state, int damage, bool generateFa
 	return;
 }
 
+int BattleUnit::getNaturalArmour(BodyPart part) const
+{
+	auto it = remainingNaturalArmour.find(part);
+	return it == remainingNaturalArmour.end() ? agent->getNaturalArmour(part) : it->second;
+}
+
 bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> damageType,
                              BodyPart bodyPart, DamageSource source, StateRef<BattleUnit> attacker)
 {
@@ -1820,7 +1826,7 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 	}
 	else
 	{
-		armorValue = agent->getNaturalArmour(bodyPart);
+		armorValue = getNaturalArmour(bodyPart);
 		damageModifier = agent->type->damage_modifier;
 	}
 
@@ -1909,13 +1915,16 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 	}
 	damage = damageType->dealDamage(damage, damageModifier);
 
-	// Smoke, fire and stun damage does not damage armor.
-	// Worn armor loses damage x 3 / its armor value on every hit, whether or not the hit gets
-	// through, so sustained fire wears it down (the original's damage routine)
-	if (damageType->dealsArmorDamage() && armor && armorValue > 0)
+	// TACP.EXE v1.0 file 0xBA588..0xBA623 (TACP4 0xB9D56..0xB9DF5): even a stopped hit
+	// wears armour. The current hit still has to penetrate the pre-wear value below.
+	if (damageType->dealsArmorDamage() && armorValue > 0)
 	{
 		const int armorDamage = damage * 3 / armorValue;
-		if (armorDamage < armorValue)
+		if (!armor)
+		{
+			remainingNaturalArmour[bodyPart] = std::max(0, armorValue - armorDamage);
+		}
+		else if (armorDamage < armorValue)
 		{
 			armor->armor -= armorDamage;
 		}
