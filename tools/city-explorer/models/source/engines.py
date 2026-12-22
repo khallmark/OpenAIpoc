@@ -8,99 +8,138 @@ numbers them alike.
 
 The icons decide what sits where. They are drawn at 16 pixels per cell, and all
 widths, lengths and distances here are read off them. The plates add the open
-fan, the ribs and the colours: SD engines are silver, Metro engines are brass."""
+fan, the ribs and the colours: SD engines are silver, Metro engines are brass.
+Blades, spinner and lip follow photographs of real turbofans."""
 
 from equipment_parts import *
 
 USES = ["equipment_parts.py"]
 
 
-def fan(m, M, q, k, y, hub, tip, blades):
-    """Swept blades in front of the station y, from the hub to the cowl. Three
-    are polished, so that the eye can follow the turning."""
+def crisp(profile, angle=0.5):
+    """Repeat the stations where a turned profile has a corner, so that smooth
+    curves stay smooth and real edges stay sharp."""
+    out = []
+    for k, at in enumerate(profile):
+        out.append(at)
+        if 0 < k < len(profile) - 1:
+            a, b = (Vector((y[0] - x[0], y[1] - x[1])) for x, y in ((profile[k - 1], at), (at, profile[k + 1])))
+            if a.length > 1e-6 and b.length > 1e-6 and a.angle(b) > angle:
+                out.append(at)
+    return out
+
+
+def arc(a, b, bulge, n=8):
+    """Stations of a half ellipse from a to b that swells forwards by bulge."""
+    (y0, r0), (y1, r1) = a, b
+    return [((y0 + y1) / 2 + (y0 - y1) / 2 * cos(t) - bulge * sin(t), (r0 + r1) / 2 + (r0 - r1) / 2 * cos(t)) for t in (pi * i / n for i in range(n + 1))]
+
+
+def rotor(M, q, k, y, hub, tip, deep, blades, sides, wheel, fine=True):
+    """Everything that turns, on one shaft: spinner, fan and turbine wheel.
+    After real turbofans: wide titanium blades that overlap, set along the
+    engine at the root and almost across it at the tip, round a smooth spinner
+    with a white swirl. y is the front of the blades and deep their depth."""
+    m = Mesh("fan")
+    at = lambda f, d, t: m.v((f * q * cos(t), (y + d) * k, f * q * sin(t)))
+    nose, rings = 1.55 * hub, 6 if fine else 4
+    m.lathe([((y + deep * 0.55) * k, hub * q)] + [((y - nose * sin(t)) * k, hub * q * cos(t)) for t in (pi / 2 * i / rings for i in range(rings + 1))], M.spinner, sides=sides, caps=False, flow=-1)
+    # The swirl lies just above the spinner and winds once towards its tip.
+    paint, turns = [], 8 if fine else 5
+    for i in range(turns + 1):
+        f = i / turns
+        t, u, wide = 0.35 + 0.95 * f, 2.8 * f, 0.30 * sin(pi * (f * 0.87 + 0.065))
+        paint.append([at(1.03 * hub * cos(t), -1.03 * nose * sin(t), u + w * wide) for w in (-1, 1)])
+    m.grid(paint, M.white)
+    step = TAU / blades
     for i in range(blades):
-        a, b = i * TAU / blades, (i + 0.75) * TAU / blades
-        ids = [m.v((f * q * cos(t), (y + d) * k, f * q * sin(t))) for t, f, d in ((a, hub, 0), (a, tip, 0), (b, tip, -0.18 * tip / 0.7), (b, hub, -0.10 * tip / 0.7))]
-        m.f(ids, M.chrome if i % (blades // 3) == 0 else M.graphite, smooth=False)
+        rows = []
+        for f in (0.0, 0.3, 0.65, 1.0) if fine else (0.0, 0.45, 1.0):
+            r = lerp(hub * 0.97, tip, f)
+            turn = lerp(0.75, 1.5, f) * step  # how far round one blade reaches
+            back = deep * lerp(1.0, 0.42, f)  # and how far along the engine
+            lead = i * step - 0.35 * step * sin(pi * f) + 0.25 * step * f
+            rows.append([at(r, back * (c + 0.35 * c * (1 - c)) + 0.10 * deep * (1 - f), lead + turn * c) for c in ((0.0, 0.33, 0.66, 1.0) if fine else (0.0, 0.5, 1.0))])
+        m.grid(rows, M.blade, flip=True)
+    # The wheel that the hot gas turns, with its round tail cone.
+    y1, r1, n1 = wheel
+    m.lathe([((y1 + r1 * 1.5 * sin(t)) * k, r1 * 0.45 * q * cos(t)) for t in (pi / 2 * i / 4 for i in range(5))], M.spinner, sides=12, caps=False, flow=1)
+    for i in range(n1):
+        a, b = i * TAU / n1, (i + 1.25) * TAU / n1
+        ids = [m.v((f * q * cos(t), (y1 + d) * k, f * q * sin(t))) for t, f, d in ((b, r1 * 0.40, -0.08), (b, r1, -0.05), (a, r1, 0.05), (a, r1 * 0.40, 0.02))]
+        m.f(ids, M.blade)
+    return m.object()
 
 
-def wheel(m, M, q, k, y, tip, blades=8):
-    """Turbine wheel at the other end of the fan's shaft, dark against the
-    fire. The blades are single triangles: one budget holds four engines."""
-    for i in range(blades):
-        a, b, c = (t * TAU / blades for t in (i + 0.3, i, i + 0.6))
-        ids = [m.v((f * q * cos(t), (y + d) * k, f * q * sin(t))) for t, f, d in ((a, 0.04, 0), (b, tip, 0.06), (c, tip, -0.02))]
-        m.f(ids[::-1], M.graphite, smooth=False)
-
-
-def turbine(M, r, k, cowl="steel", rib="copper", tail="steel", n=24):
+def turbine(M, r, k, cowl="steel", rib="copper", tail="steel", n=48):
     """The casing and, as its own node, the fan on the shaft that turns in it.
     r is the radius of the cowl and k stretches the length. n is the number of
-    sides: engines that carry several turbines use fewer."""
-    q = r / 0.90
+    sides. Engines that carry several turbines use fewer, and up to 40 also
+    leave out the pipes and the groove, so that the triangles go into round rims."""
+    q, fine = r / 0.90, n > 40
     m = Mesh("turbine")
     cowl, rib, tail = (getattr(M, x) for x in (cowl, rib, tail))
-    s = lambda pts: [(a * k, b * q, *c) for a, b, *c in pts]
-    # Fan cowl with a polished lip, open to the blades.
-    m.lathe(s([(-1.75, 0.70), (-2.2, 0.71), (-2.36, 0.78, M.chrome), (-2.42, 0.83, M.chrome), (-2.36, 0.88), (-1.52, 0.90), (-1.48, 0.83), (-1.38, 0.83), (-1.34, 0.90), (-1.20, 0.89), (-1.18, 0.95, M.copper), (-0.99, 0.95), (-0.96, 0.86), (-0.7, 0.85), (-0.68, 0.60)]), cowl, sides=n, caps=False, flow=1)
-    m.lathe(s([(-1.74, 0.0), (-1.75, 0.71)]), M.black, sides=n, caps=False, flow=-1)
-    f = Mesh("fan")
-    f.lathe(s([(-1.72, 0.17), (-1.9, 0.16), (-2.54, 0.0)]), M.graphite, sides=n // 2, caps=False, flow=-1)
-    fan(f, M, q, k, -1.80, 0.13, 0.69, n * 3 // 4)
-    wheel(f, M, q, k, 1.86, 0.41)
+    s = lambda pts: crisp([(a * k, b * q, *c) for a, b, *c in pts])
+    # The cowl runs in one curve from the fan round the polished lip and back.
+    lip = arc((-2.22, 0.715), (-2.20, 0.885), 0.24, 8 if fine else 6)
+    groove = [(-1.54, 0.90), (-1.52, 0.87), (-1.41, 0.87), (-1.39, 0.90)] if fine else []
+    m.lathe(s([(-1.30, 0.70), (-2.05, 0.703)] + [(*at, M.chrome) for at in lip[:-1]] + [lip[-1], (-1.88, 0.908)] + groove + [(-1.16, 0.895), (-1.14, 0.945, M.copper), (-1.02, 0.945, M.copper), (-0.99, 0.90), (-0.80, 0.84), (-0.69, 0.62)]), cowl, sides=n, caps=False, flow=1)
+    m.lathe(s([(-1.30, 0.71), (-1.29, 0.0)]), M.black, sides=n // 2, caps=False, flow=-1)
+    fan = rotor(M, q, k, -1.98, 0.23, 0.692, 0.50, 22 if fine else 18, n // 2, (1.92, 0.42, 16 if fine else 12), fine)
     # Core: ribs over black machinery, then a clamp ring.
     m.lathe(s([(-0.75, 0.62), (0.5, 0.62)]), M.black, sides=n // 2, caps=False)
-    ribs = 8 if n > 13 else 6
+    ribs = 8
     for i in range(ribs):
         a = (i + 0.5) * TAU / ribs
-        m.tube([(0.71 * q * cos(a), f * k, 0.71 * q * sin(a)) for f in (-0.8, -0.2, 0.55)], 0.055 * q, rib, sides=5 if n > 17 else 4, caps=False)
-    m.lathe(s([(-0.22, 0.60), (-0.20, 0.79), (-0.10, 0.79), (-0.08, 0.60)]), rib, sides=n, caps=False)
-    for i in range(4):
+        m.tube([(0.71 * q * cos(a), f * k, 0.71 * q * sin(a)) for f in (-0.8, 0.55)], 0.055 * q, rib, sides=6 if fine else 4, caps=False)
+    m.lathe(s([(-0.22, 0.60), (-0.19, 0.79), (-0.11, 0.79), (-0.08, 0.60)]), rib, sides=n if fine else 20, caps=False)
+    for i in range(4 if fine else 0):
         # Accessory boxes between the ribs, and a hose over each.
         keep = m.xf.copy()
         m.xf = Matrix.Rotation(i * TAU / 4, 4, "Y")
-        m.box((-0.17 * q, 0.02 * k, 0.58 * q), (0.17 * q, 0.40 * k, 0.76 * q), M.graphite, 0.03 if n > 20 else 0)
+        m.box((-0.17 * q, 0.02 * k, 0.58 * q), (0.17 * q, 0.40 * k, 0.76 * q), M.graphite, 0)
         m.xf = keep
-        if n > 20:
-            # Bright pipes looped over the ribs, and a ribbed hose.
-            t = (i + 0.72) * TAU / 4
-            m.tube([(0.80 * q * cos(t + u), f * k, 0.80 * q * sin(t + u)) for u, f in ((0, -0.72), (0.05, 0.16), (0.30, 0.30), (0.62, 0.30), (0.72, 0.52))], 0.035 * q, M.chrome, sides=5, caps=False)
-            m.tube([(w * q * cos(t - 0.35), f * k, w * q * sin(t - 0.35)) for w, f in ((0.80, -0.80), (0.86, -0.55), (0.84, -0.30), (0.70, -0.22))], 0.065 * q, M.rubber, sides=6, caps=False)
-    # Nozzle.
-    m.lathe(s([(0.45, 0.60), (0.45, 0.80), (0.55, 0.84), (0.72, 0.84), (0.74, 0.79), (1.3, 0.78), (2.1, 0.69), (2.75, 0.57), (2.78, 0.51), (2.5, 0.49), (1.7, 0.42), (1.7, 0.0)]), tail, sides=n, caps=False)
-    m.lathe(s([(1.75, 0.43), (1.72, 0.0)]), M.jet, sides=n * 2 // 3, caps=False, flow=1)
-    for i in range(n // 2):
-        m.xf = Matrix.Rotation((i + 0.5) * TAU / (n // 2), 4, "Y")
-        m.prism(s([(1.95, 0.66), (1.95, 0.745), (2.74, 0.615), (2.74, 0.54)]), -0.03 * q, 0.03 * q, M.black, bevel=0)
-        m.xf = Matrix()
-    return m.object(), f.object()
+        # Bright pipes looped over the ribs, and a ribbed hose.
+        t = (i + 0.72) * TAU / 4
+        m.tube([(0.80 * q * cos(t + u), f * k, 0.80 * q * sin(t + u)) for u, f in ((0, -0.72), (0.05, 0.12), (0.12, 0.27), (0.30, 0.31), (0.55, 0.31), (0.67, 0.37), (0.72, 0.52))], 0.035 * q, M.chrome, sides=6, caps=False)
+        m.tube([(w * q * cos(t - 0.35), f * k, w * q * sin(t - 0.35)) for w, f in ((0.80, -0.80), (0.86, -0.54), (0.83, -0.30), (0.70, -0.22))], 0.065 * q, M.rubber, sides=6, caps=False)
+    # Nozzle: a smooth taper, a thin rim, and a throat round the turbine wheel.
+    skin = [(0.74, 0.82), (1.3, 0.79), (1.9, 0.725), (2.4, 0.645), (2.76, 0.57), (2.79, 0.545)]
+    m.lathe(s([(0.45, 0.60), (0.47, 0.82), (0.54, 0.845), (0.70, 0.845)] + skin + [(2.74, 0.52), (1.9, 0.45), (1.7, 0.44), (1.7, 0.0)]), tail, sides=n, caps=False, flow=1)
+    m.lathe(s([(1.75, 0.44), (1.74, 0.0)]), M.jet, sides=n // 2, caps=False, flow=1)
+    slots = 12
+    for i in range(slots):
+        # Dark slots, laid on the taper.
+        t, w = (i + 0.5) * TAU / slots, 0.022
+        rows = [[m.v((b * q * cos(t + side * w / b), a * k, b * q * sin(t + side * w / b))) for side in (-1, 1)] for a, b in ((1.95, 0.725), (2.4, 0.653), (2.70, 0.591))]
+        m.grid(rows, M.black, flip=True)
+    return m.object(), fan
 
 
-def booster(M, q, k, cowl="steel", rib="copper", n=16):
-    m = Mesh("booster")
+def booster(M, q, k, cowl="steel", rib="copper", n=28):
+    """A slim turbine. Below 24 sides it loses its groove and its clamp."""
+    m, fine = Mesh("booster"), n >= 24
     cowl, rib = getattr(M, cowl), getattr(M, rib)
-    s = lambda pts: [(a * k, b * q) for a, b in pts]
-    m.lathe(s([(-0.72, 0.21), (-0.90, 0.215), (-0.95, 0.25), (-0.90, 0.28), (-0.50, 0.28), (-0.48, 0.22), (-0.38, 0.22), (-0.36, 0.28), (-0.10, 0.28), (-0.10, 0.20)]), cowl, sides=n, caps=False, flow=1)
-    m.lathe(s([(-0.72, 0.0), (-0.72, 0.215)]), M.black, sides=n, caps=False, flow=-1)
-    f = Mesh("fan")
-    f.lathe(s([(-0.71, 0.06), (-1.03, 0.0)]), M.graphite, sides=6, caps=False, flow=-1)
-    fan(f, M, q, k, -0.74, 0.05, 0.205, n * 3 // 4)
-    wheel(f, M, q, k, 1.70, 0.125)
-    m.lathe(s([(-0.12, 0.21), (0.75, 0.21)]), M.black, sides=n * 3 // 4, caps=False)
+    s = lambda pts: crisp([(a * k, b * q) for a, b in pts])
+    groove = [(-0.50, 0.28), (-0.48, 0.25), (-0.38, 0.25), (-0.36, 0.28)] if fine else []
+    m.lathe(s([(-0.55, 0.212), (-0.74, 0.212)] + arc((-0.84, 0.215), (-0.83, 0.278), 0.085, 7 if fine else 5) + [(-0.70, 0.284)] + groove + [(-0.14, 0.28), (-0.10, 0.20)]), cowl, sides=n, caps=False, flow=1)
+    m.lathe(s([(-0.55, 0.215), (-0.545, 0.0)]), M.black, sides=n // 2, caps=False, flow=-1)
+    fan = rotor(M, q, k, -0.77, 0.072, 0.208, 0.17, 14 if fine else 12, 16 if fine else 12, (1.74, 0.125, 9), fine)
+    m.lathe(s([(-0.12, 0.21), (0.75, 0.21)]), M.black, sides=n // 2, caps=False)
     for i in range(6):
         a = i * TAU / 6
-        m.tube([(0.235 * q * cos(a), f * k, 0.235 * q * sin(a)) for f in (-0.14, 0.3, 0.8)], 0.036 * q, rib, sides=5, caps=False)
-    m.lathe(s([(0.27, 0.20), (0.28, 0.33), (0.38, 0.33), (0.39, 0.20)]), M.graphite, sides=n, caps=False)
-    m.lathe(s([(0.70, 0.22), (0.72, 0.28), (1.35, 0.27), (2.1, 0.21), (2.12, 0.17), (1.6, 0.13), (1.6, 0.0)]), M.steel, sides=n, caps=False)
-    m.lathe(s([(1.64, 0.13), (1.62, 0.0)]), M.jet, sides=12, caps=False, flow=1)
-    return m.object(), f.object()
+        m.tube([(0.235 * q * cos(a), f * k, 0.235 * q * sin(a)) for f in (-0.14, 0.8)], 0.036 * q, rib, sides=6 if fine else 4, caps=False)
+    m.lathe(s([(0.27, 0.20), (0.29, 0.33), (0.37, 0.33), (0.39, 0.20)]), M.graphite, sides=n, caps=False)
+    m.lathe(s([(0.70, 0.22), (0.73, 0.275), (1.05, 0.28), (1.6, 0.253), (2.09, 0.205), (2.12, 0.188), (2.05, 0.168), (1.6, 0.13), (1.6, 0.0)]), M.steel, sides=n, caps=False, flow=1)
+    m.lathe(s([(1.64, 0.13), (1.63, 0.0)]), M.jet, sides=n // 2, caps=False, flow=1)
+    return m.object(), fan
 
 
 def flame(M, q, k):
     """The short blue-white flame of the city sprites; its own node, so a
     viewer can hide or animate it."""
     m = Mesh("flame")
-    m.lathe([(1.75 * k, 0.34 * q), (2.5 * k, 0.38 * q), (3.1 * k, 0.24 * q), (3.6 * k, 0.0)], M.jet, sides=14, caps=False)
+    m.lathe([((1.78 + 1.82 * u) * k, 0.31 * q * (1 - u ** 1.7)) for u in (i / 6 for i in range(7))], M.jet, sides=14, caps=False)
     return m.object()
 
 
@@ -136,12 +175,20 @@ def pipe(m, mat, path, r=0.09):
 SIDES = "l", "r", "top"  # the order of a row
 
 
-def engine(p, cores, extra=None, small=(), metro=False, cowl=None, tail="steel", sides=24, slim=16):
+def engine(p, cores, extra=None, small=(), metro=False, cowl=None, tail="steel", sides=48, slim=28):
     """cores: [(x, y, z, radius, stretch)]; small: the same for boosters, with
     a scale instead of a radius. Rows of one size share one mesh. slim is the
     number of sides of a booster, and of a turbine beside a larger one."""
     def make():
-        M = coat(p, "steel", "black", "copper", "jet", "chrome", "graphite", "rubber", *(["brass"] if metro else []))
+        M = coat(p, "black", "copper", "jet", "chrome", "graphite", "rubber", "white")
+        # Turned metal has an even polish. The shared steel and brass vary theirs,
+        # which bends the reflections on a surface this round.
+        for name, slot, *look in (
+            ("steel", "plate", 0xC6C8CC, 0.27, 0.95), ("blade", "blade.plate", 0xBFC1C7, 0.36, 0.45),
+            ("spinner", "spinner.dark", 0x2A2C32, 0.32, 0.45), ("brass", "brass.plate", 0xB9AE78, 0.29, 0.85),
+        )[:4 if metro else 3]:
+            material(f"{p}.{slot}", *look, bevel=0)
+            setattr(M, name, f"{p}.{slot}")
         ribs = "brass" if metro else "copper"
         big = max((row[3] for row in cores), default=0)
         built, parts, copies, aft = {}, [], [], []
@@ -171,7 +218,8 @@ def engine(p, cores, extra=None, small=(), metro=False, cowl=None, tail="steel",
         for n, ob in enumerate(parts if copies else []):
             ob.location.z += 50 * n
         main = aft[:len(cores)] or aft
-        finish(parts, exhaust=[sum(v) / len(main) for v in zip(*main)])
+        # Close-set blades would bake almost black at full strength.
+        finish(parts, occlusion=0.45, exhaust=[sum(v) / len(main) for v in zip(*main)])
         for ob, at in zip(parts, home):
             ob.matrix_world = at
         for ob, name, at in copies:
@@ -277,15 +325,15 @@ def multipower(m, M):
 K, L = 0.55, 1.06  # stretch for engines of two and of four cells
 SPEC = {
     "sd-standard": ("SD_STANDARD", [2, 2], dict(cores=[(0, 0, 0, 0.73, K)], extra=standard)),
-    "sd-deluxe": ("SD_DELUXE", [2, 2], dict(cores=[(0, 0, 0, 0.865, K)], extra=deluxe, sides=22)),
-    "sd-sports": ("SD_SPORTS", [2, 2], dict(cores=[(0.73, 0, 0, 0.69, K), (-0.73, 0, 0, 0.69, K)], extra=sports, sides=18)),
+    "sd-deluxe": ("SD_DELUXE", [2, 2], dict(cores=[(0, 0, 0, 0.865, K)], extra=deluxe)),
+    "sd-sports": ("SD_SPORTS", [2, 2], dict(cores=[(0.73, 0, 0, 0.69, K), (-0.73, 0, 0, 0.69, K)], extra=sports, sides=40)),
     "sd-turbo": ("SD_TURBO", [2, 4], dict(cores=[(0, 0, 0, 1.28, L)], extra=turbo)),
-    "sd-elite": ("SD_ELITE", [4, 4], dict(cores=[(0, 0, 0, 1.28, L)], small=[(1.73, 0.38, 0, 1.5, 1.04), (-1.73, 0.38, 0, 1.5, 1.04)], extra=elite, slim=12)),
-    "sd-special": ("SD_SPECIAL", [4, 4], dict(cores=[(1.46, 0, 0, 1.28, L), (-1.46, 0, 0, 1.28, L)], small=[(0.84, -0.41, 1.55, 1.55, 1.29), (-0.84, -0.41, 1.55, 1.55, 1.29)], extra=special, sides=14, slim=8)),
+    "sd-elite": ("SD_ELITE", [4, 4], dict(cores=[(0, 0, 0, 1.28, L)], small=[(1.73, 0.38, 0, 1.5, 1.04), (-1.73, 0.38, 0, 1.5, 1.04)], extra=elite, slim=18)),
+    "sd-special": ("SD_SPECIAL", [4, 4], dict(cores=[(1.46, 0, 0, 1.28, L), (-1.46, 0, 0, 1.28, L)], small=[(0.84, -0.41, 1.55, 1.55, 1.29), (-0.84, -0.41, 1.55, 1.55, 1.29)], extra=special, sides=30, slim=16)),
     "metro-roadhog": ("METRO_ROADHOG", [2, 2], dict(cores=[], small=[(0.73, -0.35, 0, 1.46, 0.92), (-0.73, -0.35, 0, 1.46, 0.92)], extra=roadhog, metro=True)),
     "metro-roadgrav": ("METRO_ROADGRAV", [2, 2], dict(cores=[(0.36, 0, 0, 1.05, K)], extra=roadgrav, metro=True)),
     "metro-turbograv": ("METRO_TURBOGRAV", [2, 3], dict(cores=[], small=[(0.87, -0.55, 0, 1.92, 1.32), (-0.87, -0.55, 0, 1.92, 1.32)], extra=turbograv, metro=True)),
     "metro-powergrav": ("METRO_POWERGRAV", [2, 4], dict(cores=[(0, 0, 0, 0.82, 1.08)], extra=powergrav, metro=True, cowl="steel")),
-    "metro-multipower-plus": ("METRO_MULTIPOWER_PLUS", [4, 4], dict(cores=[(1.28, 0, 0, 0.82, L), (-1.28, 0, 0, 0.82, L), (0, 0.42, 1.60, 1.23, 0.91)], extra=multipower, metro=True, cowl="steel", tail="brass", sides=14, slim=12)),
+    "metro-multipower-plus": ("METRO_MULTIPOWER_PLUS", [4, 4], dict(cores=[(1.28, 0, 0, 0.82, L), (-1.28, 0, 0, 0.82, L), (0, 0.42, 1.60, 1.23, 0.91)], extra=multipower, metro=True, cowl="steel", tail="brass", sides=32, slim=26)),
 }
 MODELS = {p: (engine(p, **how), pod(size, "engine", item, inferred=["underside"])) for p, (item, size, how) in SPEC.items()}
