@@ -787,7 +787,6 @@ function senateStep(out,orient,x,end,h,carpet,side) {
         const start=out.length;
         face(out,[[a,0,z],[a,24,z],[b,24,Z],[b,0,Z]].map(orient),center);
         tint(out,start,ink);
-        if (ink===18) plain(out,start);
     };
     strip(x,h-2,x,h-.45,riser);
     strip(x,h-.45,x,h,carpet ? 89 : 19);

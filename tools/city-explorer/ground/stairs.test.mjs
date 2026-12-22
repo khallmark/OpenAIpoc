@@ -41,17 +41,20 @@ for (const [id,runner,border] of [['01',252,261],['15',344,354]]) {
         // climb along y, so x tells the outer walls from the parapet.
         // Each wall is edged like its steps, to hide it where runners join.
         const cream=18, slate=229, carpet=165, stone=235, uphill=border, downhill=border+8;
-        const walls={};
+        const walls={}, treads=new Set();
         for (const view of after.views) for (const {start,count,offset} of view.batches) {
             const sprite=view.instances[offset/2+3]>>3;
             if (start*8<before.vertices.length || ![runner,uphill,downhill].includes(sprite)) continue;
             for (let k=start*8;k<(start+count)*8;k+=8) {
+                // Stone treads share the cream ink but keep their grain.
+                if (sprite!==runner && after.vertices[k+5]===1 && Math.abs(after.vertices[k]-12)>4 && after.vertices[k+6]===-cream) treads.add(after.vertices[k+7]);
                 if (Math.abs(after.vertices[k+3])<.9) continue;
                 const part=`${sprite} ${Math.abs(after.vertices[k]-12)>11 ? 'wall' : 'parapet'}`;
                 (walls[part]??=new Set()).add(-after.vertices[k+6]);
                 assert.equal(after.vertices[k+7],1,`${part} has a generated pattern`);
             }
         }
+        assert.deepEqual(treads,new Set([0]),'the stone treads lost their grain');
         assert.deepEqual(walls,{
             [`${runner} wall`]:new Set([cream,carpet]),
             [`${uphill} wall`]:new Set([slate,stone]), [`${uphill} parapet`]:new Set([cream]),

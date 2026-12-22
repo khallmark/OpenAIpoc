@@ -546,7 +546,7 @@ for (const {id, count} of sets) {
                 assert(x>=low && x<=24 && y>=low && y<=24 && z>=0 && z<=20, `${id} outside tile: ${x},${y},${z}`);
             }
             if (u<0) {
-                assert(!texture && Number.isInteger(u) && u>=-255 && Number.isInteger(v) && v>=-4 && v<=0, `${id} invalid swatch`);
+                assert(!texture && Number.isInteger(u) && u>=-255 && Number.isInteger(v) && v>=-4 && v<=1, `${id} invalid swatch`);
                 const pixel=(-8*u+4)*4;
                 assert.deepEqual([...atlas.pixels.slice(pixel,pixel+4)],[...palette.slice(-3*u,-3*u+3),255]);
             } else assert(u<=width-1 && v>=0 && v<=height-1, `${id} outside sprite`);
