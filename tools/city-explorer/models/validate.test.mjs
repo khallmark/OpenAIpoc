@@ -4,9 +4,10 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { all, check, pack, parse, read, scene, together } from "./validate.mjs";
 
-const file = (id) => readFileSync(new URL(`glb/${id}.glb`, import.meta.url));
+const file = (id) => readFileSync(new URL(`${id.includes(".") && !id.endsWith(".damaged") ? "humans/" : ""}glb/${id}.glb`, import.meta.url));
 const broken = (id, change, name = id) => {
   const f = parse(file(id));
   f.bin = Buffer.from(f.bin);
@@ -22,6 +23,12 @@ test("every committed model is valid and current", () => {
   assert.ok(models.size >= 15);
 });
 
+test("every suit cut to a body is valid and current", () => {
+  const { models, errors } = all(fileURLToPath(new URL("humans/glb/", import.meta.url)));
+  assert.deepEqual(errors, []);
+  assert.equal(models.size, 40);
+});
+
 test("packing and parsing keep a model valid", () => assert.equal(broken("lancer-7000", () => {}), ""));
 
 const cases = [
@@ -29,6 +36,7 @@ const cases = [
   ["an unknown slot", "lancer-7000", (j) => { j.materials[0].name = "lancer-7000.shiny"; }, /unknown slot shiny/],
   ["clay in a pilot", "lancer-7000", (j) => { j.materials[0].name = "lancer-7000.clay"; }, /clay is for blockouts/],
   ["double sided material", "lancer-7000", (j) => { j.materials[0].doubleSided = true; }, /single sided/],
+  ["a fitted suit whose pictures nobody lends", "heavy-man.megapol", (j) => { j.materials.find((m) => !m.name.endsWith("cloth.suit") && !m.name.endsWith("glow")).name = "heavy-man.megapol.other.plate"; }, /must borrow the pictures of megapol/],
   ["a missing normal map", "lancer-7000", (j) => { delete j.materials.find((m) => m.name.endsWith("plate")).normalTexture; }, /needs colour/],
   ["a forbidden extension", "lancer-7000", (j) => { j.extensionsUsed = ["KHR_draco_mesh_compression"]; }, /not allowed/],
   ["an external buffer", "lancer-7000", (j) => { j.buffers[0].uri = "x.bin"; }, /embedded buffer/],
@@ -186,6 +194,13 @@ test("suits must share one rest pose", () => {
   assert.deepEqual(together(new Map([["a", a], ["b", b]])), []);
   b.rest.forearm_l[13] += 0.1;
   assert.match(together(new Map([["a", a], ["b", b]])).join(), /forearm_l rests differently/);
+});
+
+test("one body holds a weapon in the same place in every suit", () => {
+  const read_ = (id) => check(file(id), id, { stale: false }).info, a = read_("heavy-man.megapol"), b = read_("heavy-man.xcom-disruptor"), pair = new Map([["a", a], ["b", b]]);
+  assert.deepEqual(together(pair), []);
+  b.socketsAt.grip_r[13] += 1;
+  assert.match(together(pair).join(), /socket grip_r is not where a has it/);
 });
 
 // Known joints that go deeper into the floor than FLOOR, in units, by clip. They

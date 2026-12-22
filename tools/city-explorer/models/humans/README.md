@@ -61,7 +61,8 @@ skeleton. `check=1` prints how much of the body shows from eight sides.
 ## Export
 
 `export.py` writes a person's suits and clips into `glb/`, and thins the suits
-with `level_parts.py`. It needs suits built by the same revision.
+with `level_parts.py`. It needs suits built by the same revision. The models
+page shows them under "Wearer (experimental)"; nothing else loads them.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python export.py -- \
