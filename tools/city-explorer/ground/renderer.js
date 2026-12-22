@@ -130,8 +130,11 @@ void main() {
         return;
     }
     gl_Position=project(origin+point);
-    // Break exact ties between coplanar features, walls and floors.
-    gl_Position.z-=float(kind)*.000001;
+    // Break exact ties between coplanar features, walls and floors. Decor
+    // wins on a wall's inner face. The wall wins on its outer face and top,
+    // so goods stacked against it don't show on the outside.
+    bool outer=kind==3 && ((normal.x<-.9 && point.x<.01) || (normal.y<-.9 && point.y<.01) || (normal.z>.5 && point.z>19.99));
+    gl_Position.z-=(outer ? .5 : float(kind))*.000001;
     finish=int(max(0.,-spriteUV.x));
     uv=finish>0 ? vec2(-8.*spriteUV.x+4.,4.) : base+spriteUV;
     // The stone plinth has square corners outside the turned metalwork.
