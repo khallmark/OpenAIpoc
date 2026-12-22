@@ -1,5 +1,7 @@
+import * as T from "./three.module.min.js";
+
 // Deform the mesh in character space while keeping the paint in bind space.
-export const vertexShader = `
+const vertexShader = `
 varying vec3 p,n;
 attribute vec4 confidence,frontSide,backSide;
 varying vec4 weights,uvA,uvB;
@@ -73,4 +75,76 @@ export function sampleGrid(frames, time, out) {
         (3 * (w - v) - 2 * start - end) * t * t +
         (2 * (v - w) + start + end) * t * t * t;
     }
+}
+
+export function characterMaterial() {
+  return new T.ShaderMaterial({
+    side: T.DoubleSide,
+    uniforms: {
+      atlas: { value: null },
+      painted: { value: false },
+      a: { value: new T.Vector4() },
+      b: { value: new T.Vector4() },
+      cells: { value: new T.Vector2() },
+      slots: { value: new T.Vector2() },
+      blend: { value: 0 },
+      mode: { value: 0 },
+      grid: { value: new Float32Array(81) },
+      gridScale: { value: 1 },
+      rig: { value: 0 },
+      phase: { value: 0 },
+      swing: { value: 0 },
+      height: { value: 1 },
+      floorY: { value: 0 },
+    },
+    vertexShader,
+    fragmentShader: `varying vec3 p,n;
+      varying vec4 weights,uvA,uvB;
+      uniform bool painted;
+      uniform sampler2D atlas;
+      uniform vec4 a,b;
+      uniform vec2 cells;
+      uniform float blend,mode;
+      vec3 projectArt(vec4 view,float cell){
+        vec2 uv=vec2(dot(p.xz,vec2(view.y,-view.x)),.5*dot(p.xz,view.xy)-.8660254*p.y);
+        uv=clamp(.5+(uv+view.zw)/cells.y,.001,.999);
+        return texture2D(atlas,vec2((cell+uv.x)/cells.x,uv.y)).rgb;
+      }
+      uniform vec2 slots;
+      void main(){
+        vec3 norm=normalize(n)*(gl_FrontFacing?1.:-1.);
+        float sun=max(0.,dot(norm,normalize(vec3(-.72,1.633,.46))));
+        float fill=max(0.,dot(norm,normalize(cameraPosition)));
+        vec3 color;
+        if(painted){
+          color=weights.x*texture2D(atlas,uvA.xy).rgb+weights.y*texture2D(atlas,uvA.zw).rgb
+               +weights.z*texture2D(atlas,uvB.xy).rgb+weights.w*texture2D(atlas,uvB.zw).rgb;
+        }else color=mix(projectArt(a,slots.x),projectArt(b,slots.y),blend);
+        color*=vec3(.71,.76,.84)+.055*norm.y+vec3(.36,.29,.19)*sun+.09*fill;
+        if(mode==1.)color=vec3(.74,.85,.94)*(.27+.56*sun+.24*fill)+.16*pow(1.-fill,3.);
+        if(mode==2.)color=vec3(.43,.95,.87)*(.25+.75*fill);
+        gl_FragColor=vec4(color,1.);
+      }`,
+  });
+}
+
+export function paintedGeometry(buffer) {
+  const count = new Uint32Array(buffer, 0, 1)[0];
+  const data = new T.InterleavedBuffer(
+    new Float32Array(buffer, 4, count * 15),
+    15,
+  );
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.InterleavedBufferAttribute(data, 3, 0));
+  for (const [i, name] of ["confidence", "frontSide", "backSide"].entries())
+    g.setAttribute(name, new T.InterleavedBufferAttribute(data, 4, 3 + 4 * i));
+  g.setIndex(
+    new T.BufferAttribute(
+      new Uint32Array(buffer, 4 + data.array.byteLength),
+      1,
+    ),
+  );
+  g.computeVertexNormals();
+  g.computeBoundingBox();
+  return g;
 }
