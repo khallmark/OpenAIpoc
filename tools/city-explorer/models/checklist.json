@@ -86,7 +86,8 @@
   "name": "Alien Gas Grenade",
   "group": "weapons and equipment",
   "art": "item26",
-  "state": "missing"
+  "state": "blockout",
+  "model": "alien-gas-grenade"
  },
  {
   "key": "AEQUIPMENTTYPE_AUTO_CANNON_AP_CLIP",
@@ -247,7 +248,8 @@
   "name": "Devastator Cannon",
   "group": "weapons and equipment",
   "art": "item41",
-  "state": "missing"
+  "state": "blockout",
+  "model": "devastator-cannon"
  },
  {
   "key": "AEQUIPMENTTYPE_DIMENSION_DESTABILISER",
@@ -472,7 +474,8 @@
   "name": "Marsec Heavy Launcher",
   "group": "weapons and equipment",
   "art": "item17",
-  "state": "missing"
+  "state": "blockout",
+  "model": "marsec-heavy-launcher"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE",
@@ -585,7 +588,8 @@
   "name": "Megapol Laser Sniper Gun",
   "group": "weapons and equipment",
   "art": "item9",
-  "state": "missing"
+  "state": "blockout",
+  "model": "megapol-laser-sniper"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LAWPISTOL",
@@ -696,28 +700,32 @@
   "name": "MiniLauncher AG Missile",
   "group": "weapons and equipment",
   "art": "item22",
-  "state": "missing"
+  "state": "blockout",
+  "model": "minilauncher-ag-missile"
  },
  {
   "key": "AEQUIPMENTTYPE_MINILAUNCHER_HE_MISSILE",
   "name": "MiniLauncher HE Missile",
   "group": "weapons and equipment",
   "art": "item23",
-  "state": "missing"
+  "state": "blockout",
+  "model": "minilauncher-he-missile"
  },
  {
   "key": "AEQUIPMENTTYPE_MINILAUNCHER_IN_MISSILE",
   "name": "MiniLauncher IN Missile",
   "group": "weapons and equipment",
   "art": "item24",
-  "state": "missing"
+  "state": "blockout",
+  "model": "minilauncher-in-missile"
  },
  {
   "key": "AEQUIPMENTTYPE_MOTION_SCANNER",
   "name": "Motion Scanner",
   "group": "weapons and equipment",
   "art": "item55",
-  "state": "missing"
+  "state": "blockout",
+  "model": "motion-scanner"
  },
  {
   "key": "AEQUIPMENTTYPE_MULTI-TRACKER",
@@ -932,7 +940,8 @@
   "name": "Brainsucker",
   "group": "aliens",
   "art": "bsk",
-  "state": "missing"
+  "state": "blockout",
+  "model": "brainsucker"
  },
  {
   "key": "AGENTTYPE_CHRYSALIS",
@@ -967,7 +976,8 @@
   "name": "Multiworm",
   "group": "aliens",
   "art": "multi",
-  "state": "missing"
+  "state": "blockout",
+  "model": "multiworm"
  },
  {
   "key": "AGENTTYPE_MULTIWORM_EGG",
@@ -981,7 +991,8 @@
   "name": "Overspawn",
   "group": "aliens",
   "build": "city creature",
-  "state": "missing"
+  "state": "blockout",
+  "model": "overspawn"
  },
  {
   "key": "AGENTTYPE_POPPER",
@@ -1189,7 +1200,8 @@
   "key": "VEHICLETYPE_CIVILIAN_CAR",
   "name": "Civilian Car",
   "group": "other vehicles",
-  "state": "missing"
+  "state": "blockout",
+  "model": "civilian-car"
  },
  {
   "key": "VEHICLETYPE_CONSTRUCTION_VEHICLE",
@@ -1207,7 +1219,8 @@
   "key": "VEHICLETYPE_POLICE_HOVERCAR",
   "name": "Police Hovercar",
   "group": "other vehicles",
-  "state": "missing"
+  "state": "blockout",
+  "model": "police-hovercar"
  },
  {
   "key": "VEHICLETYPE_RESCUE_TRANSPORT",
@@ -1219,7 +1232,8 @@
   "key": "VEHICLETYPE_SPACE_LINER",
   "name": "Space Liner",
   "group": "other vehicles",
-  "state": "missing"
+  "state": "blockout",
+  "model": "space-liner"
  },
  {
   "key": "VEQUIPMENTTYPE_40MM_AUTO_CANNON",
@@ -1275,7 +1289,8 @@
   "group": "vehicle equipment",
   "art": "icon 39",
   "build": "transport crate: one shell, three interiors",
-  "state": "missing"
+  "state": "blockout",
+  "model": "cargo-module"
  },
  {
   "key": "VEQUIPMENTTYPE_CLOAKING_FIELD",
@@ -1398,7 +1413,8 @@
   "group": "vehicle equipment",
   "art": "icon 5",
   "build": "disruptor beam: one tube used two, two and four times",
-  "state": "missing"
+  "state": "blockout",
+  "model": "light-disruptor-beam"
  },
  {
   "key": "VEQUIPMENTTYPE_LIGHT_WEAPONS_CONTROL",
@@ -1544,7 +1560,8 @@
   "group": "vehicle equipment",
   "art": "icon 29",
   "build": "turret cannon: one cradle, three guns",
-  "state": "missing"
+  "state": "blockout",
+  "model": "rumble-cannon"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_DELUXE",
@@ -1662,7 +1679,8 @@
   "name": "Civilian Female 2",
   "group": "other people",
   "art": "nw3",
-  "state": "missing"
+  "state": "blockout",
+  "model": "civilian-female-2"
  },
  {
   "key": "AGENTTYPE_CIVILIAN_MALE",
@@ -1811,7 +1829,8 @@
   "name": "Upper Class Female 2",
   "group": "other people",
   "art": "rw3",
-  "state": "missing"
+  "state": "blockout",
+  "model": "upper-class-female-2"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_MALE",
@@ -1825,7 +1844,8 @@
   "name": "Upper Class Male 1",
   "group": "other people",
   "art": "rm2",
-  "state": "missing"
+  "state": "blockout",
+  "model": "upper-class-male-1"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_MALE_2",
