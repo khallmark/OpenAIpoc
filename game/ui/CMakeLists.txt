@@ -202,12 +202,12 @@ if(NOT IOS)
 endif()
 
 # Build the optional city pass from the WebGL viewer's shader source. Keep the
-# CPU path available on platforms without EGL, including the Metal build.
+# CPU path available without EGL or Node, including the Metal build.
 find_file(CITY_RENDERER_JS renderer.js PATHS "${CMAKE_SOURCE_DIR}/tools/city-explorer" NO_DEFAULT_PATH)
 if(CITY_RENDERER_JS)
 	find_package(OpenGL QUIET COMPONENTS EGL GLES3)
-	if(TARGET OpenGL::EGL AND TARGET OpenGL::GLES3)
-		find_program(CITY_NODE node REQUIRED)
+	find_program(CITY_NODE node)
+	if(CITY_NODE AND TARGET OpenGL::EGL AND TARGET OpenGL::GLES3)
 		get_filename_component(city_dir "${CITY_RENDERER_JS}" DIRECTORY)
 		set(shader_baker "${CMAKE_SOURCE_DIR}/tools/bake_viewer_shaders.mjs")
 		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs")
