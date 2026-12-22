@@ -1,11 +1,13 @@
 """Police Hovercar. Side view from the 03POLIC2 blueprint, plan from its plate
-and the city sprites. Geometry only."""
+and the city sprites."""
 
 from city_vehicle_parts import *
 
 USES = ["city_vehicle_parts.py"]
 R = "police-hovercar"
-PAINT_, WHITE, TRIM, DARK, VISOR = (f"{R}.{n}.clay" for n in ("paint", "plate", "trim", "dark", "visor"))
+PAINT_, WHITE, TRIM, DARK, VISOR, LAMP, RED, BLUE = (f"{R}.{n}" for n in ("paint", "plate", "trim", "dark", "visor", "lamp.trim", "red.glow", "blue.glow"))
+SEAMS = [("f", 1.55, 0.2, 1.75), ("f", -2.9, 0.2, 1.75), ("f", -4.3, 1.62, 2.4)]
+WHITE_SEAMS = [("f", 5.55, 0.9, 2.0)]
 
 # f, half width, floor, fender (x, z), hood edge (x, z), centre z
 BODY = [
@@ -28,13 +30,13 @@ def section(f, shrink=1.0, push=0.0):
 
 
 def build():
-    clays(R, "paint", "plate", "trim", "dark", "visor")
+    finishes(R, "police", SEAMS, WHITE_SEAMS)
     m = Mesh("body")
     fs = [lerp(-7.40, 6.50, k / 21) for k in range(22)]
     rows = [section(-7.40, 0.78, -0.12), section(-7.40, 0.93, -0.08)] + [section(f) for f in fs] + [section(6.50, 0.93, 0.10), section(6.50, 0.80, 0.14)]
     n = len(rows[0])
-    # The hood panel is white from the canopy to the nose.
-    solid(m, rows, lambda i, j: WHITE if min(j, n - 1 - j) >= 24 and i >= 15 else PAINT_)
+    # White panels: the hood on the plate, the rear deck in the sprites.
+    solid(m, rows, lambda i, j: WHITE if min(j, n - 1 - j) >= 24 and (i >= 15 or i <= 6) else PAINT_)
 
     # Hood ridge that grows into the central intake.
     rows = []
@@ -56,10 +58,10 @@ def build():
         rows.append([m.v(p + d * 0.07 * cos(a) + Vector((0, 0, 0.07 * sin(a)))) for a in (i * TAU / 6 for i in range(6))])
     m.grid(rows + rows[:1], TRIM, wrap=True)
     m.lathe([(0.95, 0.30), (1.05, 0.34), (1.75, 0.30), (1.95, 0.16)], WHITE, at=(0, 0, 3.12), sides=16)
-    m.lathe([(0.96, 0.24), (0.92, 0.0)], TRIM, at=(0, 0, 3.12), sides=14, flow=-1)
+    m.lathe([(0.96, 0.24), (0.92, 0.0)], LAMP, at=(0, 0, 3.12), sides=14, flow=-1)
     for s in (-1, 1):
         m.tube([(s * 0.72, 1.45, 2.80), (s * 0.78, 1.45, 3.05)], 0.05, TRIM, 6)
-        egg(m, (s * 0.79, -1.45, 3.18), (0.17, 0.17, 0.17), DARK, 12, 8)
+        egg(m, (s * 0.79, -1.45, 3.18), (0.19, 0.19, 0.19), RED if s > 0 else BLUE, 12, 8)
 
         # Twin headlamps in a slanted oval pod: the outer lamp sits higher.
         tilt = s * math.radians(24)
@@ -68,7 +70,7 @@ def build():
         solid(m, rows, lambda i, j: TRIM if i < 4 else DARK)
         for d in (-0.38, 0.38):
             x, z = s * 1.72 + d * cos(tilt), 1.32 + d * sin(tilt)
-            lamp(m, (x, 7.20 - 0.55 * (z - 1.3), z), 0.35, TRIM, VISOR)
+            lamp(m, (x, 7.20 - 0.55 * (z - 1.3), z), 0.35, TRIM, LAMP)
 
         # Bumper overriders: a small pod above a large one, splayed outwards.
         egg(m, (s * 2.95, 6.30, 0.42), (0.50, 1.38, 0.42), TRIM, 16, 10, s * 9)
@@ -94,6 +96,11 @@ def build():
         plate(m, [(-3.7, 0.0), (-4.7, 0.62), (-6.6, 0.66), (-7.1, 0.0)], 0.12, PAINT_, (s * 2.90, 0, 0.85), s * 140)
         plate(m, [(-4.9, 0.0), (-5.6, 0.42), (-6.8, 0.42), (-6.9, 0.0)], 0.10, PAINT_, (s * 3.06, 0, 1.35), s * 62)
 
+    # Tail lamps, red in the rear sprites.
+    for s in (-1, 1):
+        m.lathe([(7.44, 0.21), (7.58, 0.21), (7.60, 0.17)], TRIM, at=(s * 1.02, 0, 1.12), sides=14)
+        m.lathe([(7.59, 0.17), (7.70, 0.0)], RED, at=(s * 1.02, 0, 1.12), sides=14, caps=False)
+
     # Chrome valance and the wide two-tier bumper.
     solid(m, [oval(0, f, z, a, b, 24, power=0.6) for f, a, b, z in [(5.6, 2.30, 0.36, 0.86), (6.7, 2.25, 0.36, 0.84), (7.05, 2.05, 0.28, 0.82)]], TRIM)
     for z, a, b, d in ((0.74, 0.30, 0.23, 0.0), (0.36, 0.48, 0.31, 0.14)):
@@ -102,7 +109,7 @@ def build():
         rail(m, [(-x, f, h) for x, f, h in reversed(path[1:])] + path, a, b, TRIM, 10)
 
     ob = m.object()
-    bake([ob], 512, occlusion=1.5)
+    bake([ob], 1024, occlusion=1.5)
     for i, s in ((0, 1), (1, -1)):
         socket(f"slot_{i:02d}", (s * 3.05, -2.80, 0.73), ob, aim=(0, -1, 0))
     # The engine bay is the 2 x 2 block under the hood.
@@ -112,6 +119,6 @@ def build():
 
 # General modules (slots 3 to 8) sit inside the hull and have no mount.
 MODELS = {R: (build, {
-    "kind": "craft", "space": "city", "status": "blockout", "covers": ["VEHICLETYPE_POLICE_HOVERCAR"],
+    "kind": "craft", "space": "city", "status": "pilot", "covers": ["VEHICLETYPE_POLICE_HOVERCAR"],
     "slots": {"slot_00": "weapon", "slot_01": "weapon", "slot_02": "engine"}, "hidden": ["slot_02"],
     "inferred": ["underside", "tail panel", "position of slot_02 inside the hull", "weapons hang from the canards"]})}
