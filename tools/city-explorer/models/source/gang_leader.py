@@ -11,13 +11,20 @@ SHELL = [(9.8, 2.2, 1.8, 0.0), (11.0, 2.55, 2.05, -0.1), (12.6, 2.75, 2.45, -0.3
 LEGS = [(-0.09, 0.55), (-0.06, 1.05), (0.0, 1.28), (0.08, 1.36), (0.20, 1.34), (0.34, 1.22), (0.46, 1.06), (0.52, 1.02), (0.62, 1.20), (0.74, 1.18), (0.88, 0.98), (1.0, 0.90)]
 
 
+def hem(p, follow=0.45):
+    """Weights of a short stiff hem: it leans after the leg, but stays below
+    the belt and outside the seat when a thigh is raised."""
+    w = {b: v * follow for b, v in sway(p).items() if b != "hips"}
+    return {"hips": 1 - sum(w.values()), **w} if p.z <= 13.9 else sway(p)
+
+
 def body(arm, M):
     m = Suit("body").on("l")
     skin = trunk(m, SHELL, M.suit, 12.9, 20.9, 24)
     away = lambda s: abs(2 * s - 1)
     # Flared hem in two layers under a belt.
-    wrap(m, skin, [11.6, 11.8, 12.3, 12.9, 13.5, 14.0], M.red, lift=lambda u, z: 0.18 + 0.12 * (14.0 - z), thick=0.18, weight=sway, sides=26)
-    wrap(m, skin, [12.7, 12.9, 13.3, 13.8, 14.2], M.bright, lift=lambda u, z: 0.36 + 0.14 * (14.2 - z), thick=0.16, weight=sway, sides=26)
+    wrap(m, skin, [11.6, 11.8, 12.3, 12.9, 13.5, 14.0], M.red, lift=lambda u, z: 0.18 + 0.12 * (14.0 - z), thick=0.18, weight=hem, sides=26)
+    wrap(m, skin, [12.7, 12.9, 13.3, 13.8, 14.2], M.bright, lift=lambda u, z: 0.36 + 0.14 * (14.2 - z), thick=0.16, weight=hem, sides=26)
     first = len(m.verts)
     band(m, skin, 14.05, 14.75, 0.40, M.black, 24)
     m.box((-0.55, skin(0, 14.4).y - 0.60, 13.98), (0.55, skin(0, 14.4).y - 0.34, 14.82), M.gold, 0.10)
