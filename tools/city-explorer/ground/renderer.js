@@ -1090,10 +1090,18 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
         // The wall that faces the first open air. A building that runs off the
         // map shows no front, unless a wall stands in the outermost cells.
         function front(a,b,z) {
+            // A building with a roof ends where the roof does. A gap of up to
+            // five tiles is a stairwell.
+            const roofed=roof[at(a,b,0)]>z;
+            const open=c=>{
+                if (!roofed) return outdoors(c,b,z);
+                for (let n=c;n<c+6 && n<long;n++) if (roof[at(n,b,0)]>z) return false;
+                return true;
+            };
             let c=a+1;
-            while (c<long && !outdoors(c,b,z)) c++;
+            while (c<long && !open(c)) c++;
             if (c===long) for (c=long-1;c>long-3 && c>a && wall[at(c,b,z)]===-1;) c--;
-            return c<=a || c<long-2 && !outdoors(c,b,z) || wall[at(c,b,z)]===-1 || blocks[at(c,b,z)]===2 ? -1 : c;
+            return c<=a || c<long-2 && !open(c) || wall[at(c,b,z)]===-1 || blocks[at(c,b,z)]===2 ? -1 : c;
         }
         const votes=Array.from({length:d},()=>new Map());
         const cut=[];
@@ -1120,13 +1128,25 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
                 }
                 run=[];
             };
+            // Decide once per wall whether the open floor behind it is a room.
+            // Behind a building with a roof it is not.
+            let open=false;
             for (let b=0;b<wide;b++) {
                 const i=wall[at(a,b,z)];
-                if (i===-1) settle();
+                if (i===-1) { settle(); continue; }
+                if (b===0 || wall[at(a,b-1,z)]===-1) {
+                    let yard=0, bare=0;
+                    for (let c=b;a>0 && c<wide && wall[at(a,c,z)]!==-1;c++) {
+                        if (roof[at(a-1,c,0)]>z) continue;
+                        bare++;
+                        if (met[at(a-1,c,z)]<3 || roof[at(a,c,0)]>z) yard++;
+                    }
+                    open=yard>=bare/2;
+                }
                 if (i<0 || !plain.has(own[i])) continue;
                 const plainer=finish(a,b,z);
                 if (plainer>=0) behind[i]=plainer;
-                if (outdoors(a-1,b,z)) {
+                if (a===0 || (open && roof[at(a-1,b,0)]<=z)) {
                     const c=front(a,b,z);
                     run.push([i,c<0 ? -1 : finish(c,b,z),b]);
                 } else for (let c=a-1;c>=0;c--) {

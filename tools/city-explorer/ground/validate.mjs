@@ -137,16 +137,25 @@ for (const {id, count} of sets) {
             assert.equal(back,(c&3)===3 ? 65535 : c>>3);
         });
         if (id==='28SLUMS' && key==='01') assert(used.size>0,'no rear brick');
-        const backs=(kind,x,y,z)=>[...rear].filter((_,i)=>{
+    }
+    function backs(key,kind,x,y,z) {
+        const map=scene(pack,key), rear=rearFinishes(map,finishes,windowSprites[id],tops);
+        const found=[...rear].filter((_,i)=>{
             const [a,b,c,cell]=map.instances.subarray(4*i,4*i+4);
-            return (cell&3)===kind && a===x && (y<0 || b===y) && (z<0 || c===z);
+            return (cell&3)===kind && a===x && b>=y[0] && b<=y[1] && (z<0 || c===z);
         }).map(back=>drawn.get(back).tag);
-        // This room has no ceiling, but it is still a room.
-        if (id==='06OFFICE' && key==='plan0') assert.deepEqual(backs(2,37,32,2),['06R29']);
-        // This building runs off the map, but its whole rear is brick.
-        if (id==='28SLUMS' && key==='04') {
-            for (const tag of backs(1,2,-1,-1)) assert(['28L23','28L44','28L46','28L48','28L98'].includes(tag),`rear shows ${tag}`);
-        }
+        assert(found.length>0,`${id} ${key}: no such wall`);
+        return found;
+    }
+    // This room has no ceiling, but it is still a room.
+    if (id==='06OFFICE') assert.deepEqual(backs('plan0',2,37,[32,32],2),['06R29']);
+    // This building runs off the map, but its whole rear is brick.
+    if (id==='28SLUMS') for (const tag of backs('04',1,2,[0,49],-1)) {
+        assert(['28L23','28L44','28L46','28L48','28L98'].includes(tag),`rear shows ${tag}`);
+    }
+    // Only the ends of this wall have other walls beyond them on three sides.
+    if (id==='21APPL') for (const tag of [0,1].flatMap(z=>backs('plan0',1,24,[68,81],z))) {
+        assert(['21L25','21L26'].includes(tag),`rear shows a band of ${tag}`);
     }
     // This staircase reaches the top of its wall along one edge only.
     if (id==='01SENATE') assert(tops.some(sprite=>drawn.get(sprite).tag==='01F102'),'wall shows through the stairs');
