@@ -6,9 +6,6 @@ from handheld_parts import *
 
 ID = "devastator-cannon"
 P = Plan(39.0, (216, 180))
-CLAY = f"{ID}.clay"
-# One clay for now; the finished surface gives each name its own slot.
-FLESH = LIP = HIDE = BONE = HAIR = CLAY
 SIDES = 40
 
 
@@ -30,7 +27,7 @@ def ring(px, top, low, wide, power=2.6, rough=0.0, pinch=0.0, shrink=1.0):
 
 
 def build():
-    material(CLAY, 0x9A9A96, 0.75, 0.0)
+    FLESH, LIP, HIDE, BONE, HAIR = paint(ID, "flesh", "lip", "fur", "bone", "hair")
     m = Mesh(ID)
 
     # Muzzle: a thick lip around two bores that meet in the middle.
@@ -45,8 +42,10 @@ def build():
     for px, top, low, wide in [(31, 120.5, 157, 34.5), (50, 120.5, 157, 35.5), (78, 119.5, 157, 37), (80, 118, 158, 39), (85, 117, 158.5, 40.5), (90, 117.5, 158, 40), (128, 116, 158.5, 43),
                                (131, 113.5, 159.5, 47), (136, 110.5, 160.5, 49.5), (142, 110.5, 160.5, 49.5), (165, 110, 160.5, 51), (184, 109, 161, 53)]:
         rows.append(ring(px, top, low, wide, rough=0.035))
+    # rows[0] continues the mouth; rows 3 to 6 and 8 to 11 are the pale steps.
     ids = [[m.v(p) for p in row] for row in rows]
-    m.grid(ids, FLESH, wrap=True, flip=True)
+    for k, (a, b) in enumerate(zip(ids, ids[1:])):
+        m.grid([a, b], LIP if k in (0, 3, 4, 5, 7, 8, 9) else FLESH, wrap=True, flip=True)
     m.cap(ids[-1], FLESH, flip=True)
 
     # Hide: a collar, then a swollen body that closes at the rear.
@@ -82,9 +81,9 @@ def build():
     m.tube([P.at(*p) for p in ((161, 156), (161, 166), (159, 178), (158, 190), (159, 199), (160, 204))], lambda t: lerp(0.27, 0.13, t) * (1 + 0.10 * sin(t * 22)), HAIR, sides=12)
     m.tube([P.at(*p) for p in ((214, 158), (215, 168), (216, 180), (217, 191), (217.5, 197), (218, 199.5))], lambda t: [0.36, 0.31, 0.30, 0.34, 0.33, 0.24][round(t * 5)], HAIR, sides=14)
 
-    finish(m, 512, P.at(159, 182), P.at(25, 139))
+    finish(m, P.at(159, 182), P.at(25, 139))
 
 
 USES = ["handheld_parts.py"]
-MODELS = {ID: (build, {"kind": "weapon", "space": "ground", "status": "blockout", "covers": ["AEQUIPMENTTYPE_DEVASTATOR_CANNON"],
+MODELS = {ID: (build, {"kind": "weapon", "space": "ground", "status": "pilot", "covers": ["AEQUIPMENTTYPE_DEVASTATOR_CANNON"],
                        "inferred": ["rear end of the hide", "underside between the handles", "depth of the bores"]})}
