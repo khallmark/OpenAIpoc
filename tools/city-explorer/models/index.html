@@ -479,7 +479,10 @@ function loadout() {
   if (!craft) return null;
   if (!loadouts.has(state.id)) {
     const pick = (type) => craft.slots.flatMap(([t, , , , , item], i) => ((t === "general") === type ? [[i, item]] : []));
-    loadouts.set(state.id, { craft, mounts: new Map(pick(false)), bay: pick(true).filter(([, item]) => item) });
+    const kept = { craft, mounts: new Map(pick(false)), bay: [] };
+    // Some alien ships carry more than their bay holds, or overlapping items. Move those that fit elsewhere.
+    for (const [slot, item] of pick(true)) if (item) { const free = room(kept, item, null, slot); kept.bay.push([free < 0 ? slot : free, item]); }
+    loadouts.set(state.id, kept);
   }
   return loadouts.get(state.id);
 }
@@ -490,17 +493,19 @@ function carried() {
   return Object.fromEntries(kept.craft.slots.map(([type], i) => [i, type === "general" ? kept.bay.find(([slot]) => slot === i)?.[1] ?? null : kept.mounts.get(i)]));
 }
 const usable = (craft, item) => ["both", craft.ground ? "ground" : "air"].includes(kit.items[item][1]);
-/** The first place in the module bay with room for an item, or -1. */
-function room({ craft, bay }, item, without) {
+/** The first place in the module bay with room for an item, or -1. Tries `slot` before the others. */
+function room({ craft, bay }, item, without, slot) {
   const free = new Map(), taken = new Set(), cells = (slot, name) => {
     const [, x, y] = craft.slots[slot], [, , w, h] = kit.items[name];
     return Array.from({ length: w * h }, (_, k) => `${x + (k % w)},${y + Math.floor(k / w)}`);
   };
   craft.slots.forEach(([type, x, y], i) => { if (type === "general") free.set(`${x},${y}`, i); });
   for (const entry of bay) if (entry !== without) cells(...entry).forEach((c) => taken.add(c));
-  return [...free.values()].find((slot) => cells(slot, item).every((c) => free.has(c) && !taken.has(c))) ?? -1;
+  return [...(slot === undefined ? [] : [slot]), ...free.values()].find((slot) => cells(slot, item).every((c) => free.has(c) && !taken.has(c))) ?? -1;
 }
-function plan({ craft, mounts, bay }) {
+const inBay = ({ craft, bay }) => bay.filter(([slot, item], k) => room({ craft, bay: bay.slice(0, k) }, item, null, slot) === slot);
+function plan(kept) {
+  const { craft, mounts } = kept;
   const xs = craft.slots.flatMap(([, x, , w]) => [x, x + w]), ys = craft.slots.flatMap(([, , y, , h]) => [y, y + h]);
   const left = Math.min(...xs), top = Math.min(...ys), w = Math.max(...xs) - left, h = Math.max(...ys) - top;
   const icon = (item) => pack?.models[modelOf.get(item)]?.find((v) => v.label === "Equipment screen")?.sheet;
@@ -511,7 +516,7 @@ function plan({ craft, mounts, bay }) {
   };
   const box = make("div", { id: "doll", role: "img", ariaLabel: "Layout of the mounts and the module bay, nose up" },
     ...craft.slots.map(([type, x, y, cw, ch], i) => cell(type, x, y, cw, ch, mounts.get(i))),
-    ...bay.map(([slot, item]) => cell("module", craft.slots[slot][1], craft.slots[slot][2], kit.items[item][2], kit.items[item][3], item)));
+    ...inBay(kept).map(([slot, item]) => cell("module", craft.slots[slot][1], craft.slots[slot][2], kit.items[item][2], kit.items[item][3], item)));
   box.style.aspectRatio = `${w} / ${h}`;
   box.style.width = `min(100%, ${(11 * w) / h}rem)`;
   return box;
@@ -532,7 +537,7 @@ function options(info) {
   }
   const kept = loadout();
   if (kept) {
-    const { craft, mounts, bay } = kept, items = Object.keys(kit.items).filter((n) => usable(craft, n)), count = {};
+    const { craft, mounts, bay } = kept, items = Object.keys(kit.items).filter((n) => usable(craft, n)), count = {}, placed = inBay(kept);
     carry.push(plan(kept));
     for (const [i, name] of mounts) {
       const [type, , , w, h] = craft.slots[i], fits = items.filter((n) => kit.items[n][0] === type && kit.items[n][2] <= w && kit.items[n][3] <= h);
@@ -542,7 +547,7 @@ function options(info) {
       carry.push(pick(socket(i), `${title(type)} ${count[type]}, ${w} × ${h}${drawn ? "" : ", inside the hull"}`, [["", "Empty"], ...fits.map((n) => [n, n])], name ?? "", (v) => { mounts.set(i, v || null); show(); }));
     }
     const modules = items.filter((n) => kit.items[n][0] === "general");
-    bay.forEach((entry, k) => carry.push(pick(`module-${k}`, `Module ${k + 1}, inside the hull`, [["", "Remove"], ...modules.filter((n) => n === entry[1] || room(kept, n, entry) >= 0).map((n) => [n, n])], entry[1], (v) => {
+    bay.forEach((entry, k) => carry.push(pick(`module-${k}`, `Module ${k + 1}, ${placed.includes(entry) ? "inside the hull" : "too large for the bay"}`, [["", "Remove"], ...modules.filter((n) => n === entry[1] || room(kept, n, entry) >= 0).map((n) => [n, n])], entry[1], (v) => {
       if (v) entry.splice(0, 2, v === entry[1] ? entry[0] : room(kept, v, entry), v); else bay.splice(k, 1);
       show();
     })));
