@@ -29,11 +29,11 @@ def paints():
         # Turned metal: fine lines over soft, smoky bands.
         s = n.noise(1.6, 5, n.scaled((1.0, 1.0, 8.0)), 0.7)
         smoke = n.ramp(n.noise(0.7, 4), 0.42, 0.70)
-        c = n.mix(n.math("MULTIPLY", n.ramp(s, 0.36, 0.74), 0.7), c, rgb(0xC4C2C6))
-        c = n.mix(n.math("MULTIPLY", smoke, 0.80), c, rgb(0x34343A))
+        c = n.mix(n.math("MULTIPLY", n.ramp(s, 0.36, 0.74), 0.7), c, rgb(0xCCCACE))
+        c = n.mix(n.math("MULTIPLY", smoke, 0.60), c, rgb(0x36363C))
         return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.30)), (s, 0.010)
 
-    material(T, 0x828288, 0.30, 0.95, custom=steel, grime=(0x0E0E12, 0.9), wear=(0xFFFFFF, 0.6), bevel=0.05, grime_size=0.7)
+    material(T, 0x8C8B90, 0.27, 0.95, custom=steel, grime=(0x0E0E12, 0.9), wear=(0xFFFFFF, 0.6), bevel=0.05, grime_size=0.7)
     material(B, 0xB47A26, 0.28, 0.95, vary=(0x6E430F, 1.4, 0.7), grime=(0x1C0E02, 0.9), wear=(0xF6D27A, 0.7), bevel=0.04, grime_size=0.4)
 
     def cloth(n, c, r):
@@ -144,7 +144,7 @@ def body(arm):
         # Shoulder pad between blade and back plate.
         m.cut(rear, [(0.70, 20.95), (0.75, 19.9), (1.35, 19.5), (2.45, 19.6), (2.42, 20.4), (1.9, 21.0)], P, 0.34, step=0.65, dome=0.08)
         # Back pack: a tall steel tank and a brass pipe on each side.
-        m.can((1.28, 2.80, 15.55), (0, 0, 1), [(0, 0.20), (0.12, 0.54), (0.35, 0.66), (1.9, 0.66), (1.95, 0.71), (2.15, 0.71), (2.2, 0.66), (3.65, 0.66), (4.0, 0.46), (4.15, 0.15)], T, 12)
+        m.can((1.28, 2.80, 15.55), (0, 0, 1), [(0, 0.30), (0.45, 0.62), (0.60, 0.80), (1.9, 0.80), (1.95, 0.86), (2.15, 0.86), (2.2, 0.80), (3.55, 0.80), (3.95, 0.55), (4.15, 0.20)], T, 14)
         m.hose([(0.46, 2.3, 19.6), (0.40, 2.95, 18.8), (0.40, 3.0, 17.3), (0.45, 2.85, 16.2), (0.95, 2.2, 15.3)], 0.15, B, 12)
         m.box((0.40, 1.6, 17.85), (2.1, 2.75, 18.2), D, 0.06)
         m.hose([(2.0, 2.0, 19.3), (2.35, 2.35, 18.4), (2.35, 2.3, 17.0), (2.05, 1.8, 15.7)], 0.13, B, 10)
@@ -200,10 +200,13 @@ def legs(arm):
         m.hoop([ring(7.65, 1.16, 1.18, 1.10, notch), ring(7.45, 1.30, 1.32, 1.36, notch), ring(6.6, 1.46, 1.46, 1.75, soft), ring(5.5, 1.60, 1.56, 2.12), ring(5.05, 1.56, 1.52, 2.10), ring(4.72, 1.28, 1.26, 1.80, corner),
                 ring(4.62, 1.54, 1.48, 1.98, corner), ring(4.3, 1.56, 1.50, 1.96, corner), ring(3.2, 1.40, 1.30, 1.70), ring(2.35, 1.22, 1.05, 1.48), ring(2.2, 1.12, 0.95, 1.38)],
                [ring(7.55, 1.02, 1.02, 0.98, notch), ring(6.6, 0.95, 0.95, 1.0, soft), ring(2.3, 0.9, 0.75, 1.1)], P, (0, 360, 20))
-        # Knee axle with ball ends, and prongs that bend with the knee.
+        # Knee axle with ball ends, halfway between thigh and shin, and prongs
+        # that bend with the knee.
+        first = len(m.verts)
         m.can((cx - 1.42, -1.12, 7.45), (1, 0, 0), [(0, 0.12), (0.08, 0.22), (0.22, 0.24), (0.30, 0.13), (0.52, 0.13), (0.54, 0.34), (2.30, 0.34), (2.32, 0.13), (2.62, 0.13), (2.70, 0.24), (2.84, 0.22), (2.92, 0.12)], T, 10)
+        m.weights[first:] = [mix(f"thigh_{s}", f"shin_{s}", 0.5)] * (len(m.verts) - first)
         for x in (-0.30, 0.30):
-            m.tube([(cx + x * 0.8, -1.46, 8.75), (cx + x, -1.60, 8.05), (cx + x, -1.60, 7.3), (cx + x * 1.1, -1.50, 6.45)], lambda t: 0.10 * (1 - 0.35 * abs(2 * t - 1)), T, sides=5, weight=lambda t: mix(f"thigh_{m.side}", f"shin_{m.side}", (t - 0.2) / 0.5))
+            m.tube([(cx + x * 0.8, -1.42, 8.70), (cx + x, -1.50, 8.05), (cx + x, -1.50, 7.3), (cx + x * 1.1, -1.46, 6.45)], lambda t: 0.10 * (1 - 0.35 * abs(2 * t - 1)), T, sides=5, weight=lambda t: mix(f"thigh_{m.side}", f"shin_{m.side}", (t - 0.1) / 0.8))
         # Hose down the outside of the greave.
         m.hose([(cx + 1.30, -0.2, 7.7), (cx + 1.95, -0.05, 6.6), (cx + 2.12, 0.05, 5.0), (cx + 1.85, 0.0, 3.2), (cx + 1.15, -0.2, 2.05)], 0.13, B)
         # Ankle roller: two drums on an axle, tied to greave and shoe.
@@ -243,7 +246,7 @@ def sleeve(side):
         m.rigid("upperarm")
         axis = Vector((1, 0, -0.10)).normalized()
         start = Vector((2.30, 0.05, 20.35))
-        m.can(start, axis, [(0, 0.90), (0.10, 1.26), (0.30, 1.32), (1.30, 1.32), (1.36, 1.25), (1.42, 1.32), (2.35, 1.32), (2.42, 1.22), (3.02, 0.70), (3.06, 0.24), (3.28, 0.22), (3.30, 0.10)], T, 16, {7: D, 8: D})
+        m.can(start, axis, [(0, 0.90), (0.10, 1.26), (0.30, 1.32), (1.30, 1.32), (1.36, 1.25), (1.42, 1.32), (2.35, 1.32), (2.42, 1.22), (3.02, 0.70), (3.06, 0.24), (3.28, 0.22), (3.30, 0.10)], T, 18)
         cap = start + axis * 3.22
         # Aerial behind the canister, as both arm icons show it.
         m.can(start + Vector((0.55, 0.35, 0.7)), (0.55, 0.12, 1), [(0, 0.17), (0.6, 0.17), (0.65, 0.12), (2.35, 0.11), (2.45, 0.05)], D, 10)
