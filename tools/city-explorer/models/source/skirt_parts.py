@@ -22,7 +22,7 @@ SUB = 4  # Steps of the cloth for each frame of a clip.
 GRAVITY = 147.0  # A metre is about 15 units.
 SWING = (0.0, 3.0, 2.1, 1.6)  # Swings each second, from the waist to the hem.
 ONCE = ("fall", "get_up", "jump", "land", "throw", "stand_to_kneel", "kneel_to_", "prone_to_")
-HELD = ("aim", "fire", "raise", "lower")
+HELD = ("aim", "fire", "raise", "lower")  # The legs stand still, unless they kneel or lie.
 
 
 def loops(name):
@@ -63,7 +63,7 @@ class Skirt:
                 e.parent = arm.data.edit_bones[self.bone(c, r - 1) if r else "hips"]
         bpy.ops.object.mode_set(mode="OBJECT")
         body = Body(arm)
-        self.clips = {n: self.swing(body, n, *CLIPS[n]) for n in sorted(CLIPS) if not n.endswith("_handed") and not n.startswith(HELD)}
+        self.clips = {n: self.swing(body, n, *CLIPS[n]) for n in sorted(CLIPS) if not n.endswith("_handed") and (not n.startswith(HELD) or "kneel" in n or "prone" in n)}
 
     def weight(self, p):
         """Weights of a point of the skirt, or of the bodice above it."""
