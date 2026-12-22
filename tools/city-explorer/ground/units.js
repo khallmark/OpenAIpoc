@@ -52,7 +52,7 @@ export async function openUnits(gl, redraw) {
     const program = gl.getParameter(gl.CURRENT_PROGRAM);
     for (const [name, slot] of [['sunDepth',1],['skyDepth',6],['nearbyWalls',LIGHT_WALLS]]) gl.uniform1i(gl.getUniformLocation(program, name), slot);
 
-    // The fight keeps its models at full detail. The line-up's go when it does.
+    // The fight keeps its models at full texture size. The line-up's go when it does.
     const shelf = new Map(), guests = new Map();
     function open(id, needed) {
         if (shelf.has(id)) return shelf.get(id);
