@@ -21,18 +21,19 @@ function plane(u,v,z=Z){
  return [X+b*u/s+a*d,Y-a*u/s+b*d];
 }
 let sunHour=21,lightingPass=0,raining=true,flightZoom,inMotion=false;
-function draw(moving=false){
+function draw(moving=false,scale=1){
  inMotion=moving;
  queued=false;
  if(fit)s=fitScale();
  if(battleOn)stageCity();
  bakeSun(sunHour,lastBake);
- const budget=window.touchGPU?(moving?360000:1600000):(moving?720000:3600000);
- const w=innerWidth,h=innerHeight,k=Math.min(moving?1:devicePixelRatio,Math.sqrt(budget/(w*h)));
- const fast=flying&&moving,density=fast?k*quality:k;
+ const animated=moving&&(flying||playing);
+ const budget=window.touchGPU?(animated?360000:1600000):(animated?720000:3600000);
+ const w=innerWidth,h=innerHeight,k=Math.min(animated?1:devicePixelRatio,Math.sqrt(budget/(w*h)));
+ const density=k*(flying&&moving?quality:scale);
  const width=Math.round(w*density),height=Math.round(h*density);
  if(!picture.hidden)drawSprites(width,height);
- if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,moving);
+ if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,animated||scale<1);
  if(flying)return;
  ctx.putImageData(mini,0,0);ctx.beginPath();
  for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
@@ -112,12 +113,37 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(activeProgram!==program){activeProgram=program;gl.useProgram(program)}
  if(reflective){flightZoom=focal;reflectScene(moving);repaintWeather()}
 }
+let cameraScale=1,nextDraw=0,samples=0,sampleTime=0,fastWindows=0;
+function cameraFrame(now){
+ if(!queued)return;
+ if(!inMotion){cameraScale=1;nextDraw=now;samples=sampleTime=fastWindows=0}
+ const interval=1000/60;
+ if(now<nextDraw-1){requestAnimationFrame(cameraFrame);return}
+ nextDraw=(now-nextDraw>=interval?now:nextDraw)+interval;
+ const scale=cameraScale;
+ draw(true,scale);
+ // Measure the next display frame, not the time between pointer events.
+ requestAnimationFrame(end=>{
+  if(!inMotion||flying||playing)return;
+  // Start the idle timer after rendering so a slow frame can't reset its own sample.
+  if(!queued)settle=setTimeout(()=>{if(scale<1)draw();else inMotion=false},150);
+  if(document.hidden)return;
+  sampleTime+=Math.min(100,end-now);
+  if(++samples<6)return;
+  // Six frames at 30 Hz take 200 ms. Allow for timestamp rounding and
+  // require headroom before increasing the size of the reflection buffers.
+  if(sampleTime>201)cameraScale=Math.max(.5,cameraScale-.25);
+  fastWindows=sampleTime<125&&cameraScale<1?fastWindows+1:0;
+  if(fastWindows===3){cameraScale+=.25;fastWindows=0}
+  samples=sampleTime=0;
+ });
+}
 function update(){
  if(flying)return;
  X=clamp(X,0,3200);Y=clamp(Y,0,3200);tilt=clamp(tilt,9*rad,Math.PI/2);
  // A late motion frame must not replace a full-resolution comparison or settled view.
- if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw(true)})}
- clearTimeout(settle);settle=setTimeout(()=>draw(),150);
+ clearTimeout(settle);
+ if(!queued){queued=true;requestAnimationFrame(cameraFrame)}
 }
 function jump(place){
  fit=place==='all';angle=30*rad;tilt=31*rad;
@@ -204,11 +230,14 @@ function setMode(i){
  requestedMode=null;spriteStatus.hidden=true;
  const mode=modes[i],mesh=mode.id==='mesh',compare=mode.id==='compare';
  const locked=compare||mode.id==='sprites',upscale=i===0||compare;
+ // The sprite views have no battle layer; choosing one ends the replay.
+ if(locked&&battleOn)closeBattle();
  if(locked){
   freeAngle??=[angle,tilt];angle=45*rad;tilt=30*rad;
   if(turn)$('pan').click();
  }else if(freeAngle&&!flying){[angle,tilt]=freeAngle;freeAngle=null}
  document.body.classList.toggle('locked',locked);
+ document.body.classList.toggle('comparing',compare);
  for(const id of ['orbit','reset','left','right'])$(id).disabled=locked;
  picture.hidden=!locked;divider.hidden=!compare;
  if(compare)slide(split);else picture.style.clipPath='';
@@ -240,8 +269,45 @@ document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&$('loading').hidden&&!gl.isContextLost())flying?refreshFlight():update();
 });
 for(const option of [...$('go').options])if(option.value&&option.value!=='center'&&!views[option.value])option.remove();
+function isLandmark(key){return key&&[...$('go').options].some(o=>o.value===key)}
+window.addEventListener('hashchange',()=>{
+ const key=location.hash.slice(1);
+ if(!flying && !battleOn && isLandmark(key))jump(key);
+});
 const initial=location.hash.slice(1);
-jump(initial&&[...$('go').options].some(o=>o.value===initial)?initial:'center');$('loading').hidden=true;
+jump(isLandmark(initial)?initial:'center');$('loading').hidden=true;
+
+// The city reload and the return link from Ground use the same camera. Save
+// the unlocked angle too: Compare will lock it again until the user leaves it.
+function saveView(target){
+ const params=target.searchParams;
+ params.set('map',number);
+ params.set('view',[X,Y,Z,...(freeAngle??[angle,tilt]),s].join(','));
+ const mode=modes[requestedMode]??modes.find(b=>b.getAttribute('aria-pressed')==='true');
+ params.set('mode',mode.id);
+ params.set('split',split);
+ params.set('hour',$('amount').value);
+ params.set('pass',lightingPass);
+ for(const id of ['fixed','weather','storm','lighting','dusk'])params.set(id,$(id).getAttribute('aria-pressed')==='true'?'1':'0');
+ if(fit)params.set('fit','1');else params.delete('fit');
+}
+city.addEventListener('webglcontextlost',()=>{
+ if(flying||battleOn||+district.value!==number)return;
+ // Replace only this history entry. A new city or landmark must take precedence.
+ const target=new URL(location.href);
+ target.hash='';target.searchParams.delete('battle');
+ saveView(target);
+ history.replaceState(null,'',target);
+});
+const params=url.searchParams,saved=params.get('view')?.split(',').map(Number);
+const resume=!initial && saved?.length===6 && saved.every(Number.isFinite) && saved[5]>0 && saved[5]<=18;
+if(resume){
+ [X,Y,Z,angle,tilt,s]=saved;fit=params.get('fit')==='1';
+ if(params.has('split')&&Number.isFinite(+params.get('split')))split=clamp(+params.get('split'),8,92);
+ if(params.get('lighting')==='0')lighting.click();
+ if(params.get('dusk')==='1')$('dusk').click();
+ update();
+}
 if (!$('ground').hidden) {
  // Landmark keys follow the Novice cameras, not lot indices on other maps.
  // Match the building function at each camera. Transit and park closeups
@@ -249,10 +315,6 @@ if (!$('ground').hidden) {
  const terrain={1:1,2:number===4?6:7,3:28,4:28,9:2,18:14,20:3,25:15,30:12,35:11,
   37:10,38:6,44:8,50:number===1?19:4,52:33,53:number===4?19:27,57:32,
   62:[25,22,25,25,26][number-1],park:11,terminal:8,tubes:35,transfer:35,lift:35};
- const saved=url.searchParams.get('view')?.split(',').map(Number);
- if (!initial && saved?.length===6 && saved.every(Number.isFinite) && saved[5]>0 && saved[5]<=18) {
-  [X,Y,Z,angle,tilt,s]=saved;update();
- }
  $('ground').onclick=()=>{
   let set=2,best=96;
   for(const [key,[x,y]] of Object.entries(views)){
@@ -260,9 +322,7 @@ if (!$('ground').hidden) {
    if(!fit && terrain[key] && distance<best){best=distance;set=terrain[key]}
   }
   const target=new URL('ground/',location.href);
-  target.searchParams.set('map',number);
-  if(!picture.hidden)target.searchParams.set('mode',divider.hidden?'sprites':'compare');
-  target.searchParams.set('view',[X,Y,Z,angle,tilt,s].map(n=>+n.toFixed(5)).join(','));
+  saveView(target);
   target.hash=String(set).padStart(2,'0');
   location.assign(target);
  };
@@ -276,7 +336,7 @@ const repaintWeather=window.study(true,(hour,pass,rain)=>{
  sunHour=hour;
  if(scrubbing && !flying){update();return}
  if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw()})}
-},stormFrame);
+},stormFrame,resume?params:null);
 if(url.searchParams.has('bench'))window.renderStudy=h=>{if(h!==undefined)sunHour=h;draw()};
 const requested=url.searchParams.get('mode');
 // ?battle=seed&t=seconds&cam=wide|close|crash|free opens a reproducible frame.
@@ -285,4 +345,5 @@ if(initial==='battle'||fight!==null){
  const at=url.searchParams.get('t');
  openBattle(Math.max(1,parseInt(fight)||1),+at||0,url.searchParams.get('cam')||'wide',at===null);
 }else if(initial==='fly')$('fly').click();
-else if(requested==='sprites'||requested==='compare')$(requested)?.click();
+else if(initial==='vehicles')$('vehicles').click();
+else if(requested)modes.find(b=>b.id===requested)?.click();

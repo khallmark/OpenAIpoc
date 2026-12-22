@@ -129,6 +129,8 @@ layout(location=1) out vec4 surfaceInfo;
 flat in vec3 harm;
 // Battle scars (center, radius), their bounds, and short-lived explosion lights.
 uniform vec4 blasts[64],blastBox,glows[8];
+// Up to eight scar indices + 1 per 32-voxel city cell, in two RGBA texels.
+uniform sampler2D scarCells;
 uniform vec3 glowColors[8];
 uniform int blastCount,glowCount;
 uniform float battleTime;
@@ -204,7 +206,7 @@ float shadowCoverage(float receiver){
  }
  return coverage;
 }
-vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size,float receiver){
+vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
  vec4 m=texture(materials,coord/size);
  bool flatColor=tile.z==1. || coord.y>size.y-1.;
  vec3 albedo=flatColor?paint:paint*m.b*1.992;
@@ -224,7 +226,7 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size,float receiver){
  vec3 indirect=texture(bounce,q).rgb;
  if(passView==6)return indirect;
  vec3 sun=normalize(toSun);
- vec3 p=lightSpace(vec3(world.xy,receiver));
+ vec3 p=lightSpace(world);
  float visibility=${moving || window.touchGPU?'texture(sunDepth,p)':`.25*(textureOffset(sunDepth,p,ivec2(-1,0))+textureOffset(sunDepth,p,ivec2(1,0))+
                        textureOffset(sunDepth,p,ivec2(0,-1))+textureOffset(sunDepth,p,ivec2(0,1)))`};
  // Sample along the longer pixel axis on steep receivers. Keep roof trim sharp.
@@ -333,10 +335,10 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size,float receiver){
  }
  return rgb;
 }
-vec3 lightSurface(vec3 paint,vec3 n,float receiver){
+vec3 lightSurface(vec3 paint,vec3 n){
  vec3 eye=flight?normalize(center-world):normalize(vec3(angle.xy*angle.w,angle.z));
  vec3 sun=normalize(toSun);
- vec3 p=lightSpace(vec3(world.xy,receiver));
+ vec3 p=lightSpace(world);
  float visible=.25*(textureOffset(sunDepth,p,ivec2(-1,0))+textureOffset(sunDepth,p,ivec2(1,0))+
                     textureOffset(sunDepth,p,ivec2(0,-1))+textureOffset(sunDepth,p,ivec2(0,1)));
  float direct=max(0.,dot(n,sun))*visible;
@@ -378,17 +380,28 @@ void main(){
  // Scorch marks follow the surface: walls use height, roofs use the plan.
  float scorch=0.,grain=0.;
  if(blastCount>0&&all(greaterThan(world.xy,blastBox.xy))&&all(lessThan(world.xy,blastBox.zw))){
+  // Test only the scars binned into this city cell; the noise shifts edges by 0.225.
+  ivec2 cell=clamp(ivec2(world.xy/32.),ivec2(0),ivec2(99));
+  vec4 lo=texelFetch(scarCells,ivec2(cell.x*2,cell.y),0)*255.+.5,hi=texelFetch(scarCells,ivec2(cell.x*2+1,cell.y),0)*255.+.5;
+  int near[8]=int[8](int(lo.x)-1,int(lo.y)-1,int(lo.z)-1,int(lo.w)-1,int(hi.x)-1,int(hi.y)-1,int(hi.z)-1,int(hi.w)-1);
+  float nearest=2.;
+  for(int i=0;i<8;i++){
+   if(near[i]<0)break;
+   nearest=min(nearest,length(world-blasts[near[i]].xyz)/blasts[near[i]].w);
+  }
+  if(nearest<1.23){
   vec2 q=abs(normal.z)>.7?world.xy:vec2(world.x+world.y,world.z);
   grain=.6*noise2(q*.45)+.4*noise2(q*1.7);
-  for(int i=0;i<64;i++){
-   if(i>=blastCount)break;
-   vec4 b=blasts[i];
+  for(int i=0;i<8;i++){
+   if(near[i]<0)break;
+   vec4 b=blasts[near[i]];
    vec3 d=world-b.xyz;
    float r=length(d)/b.w+.45*(grain-.5);
    if(r>1.)continue;
    scorch=max(scorch,1.-smoothstep(.3,1.,r));
    // Large hits punch through walls. Detail meshes are hollow shells.
    if(tile.y==-2.&&b.w>=7.&&abs(normal.z)<.6&&world.z>6.&&r<.3)discard;
+  }
   }
  }
  vec3 rgb;
@@ -404,14 +417,14 @@ void main(){
   // diagnostic projection, roads and every structure on top untouched.
   if(tile.y>=169.&&tile.y<=174.)
    sampleColor.rgb=mix(dusk?vec3(.16,.16,.22):vec3(.24,.30,.29),sampleColor.rgb,.09);
-  // Paved lots receive shadows at the sidewalk height in both lighting modes.
-  bool paving=tile.w==2.;
-  float receiver=world.z+(paving?2.:0.);
-  if(inMotion || evening>=0.)rgb=relight(sampleColor.rgb,normal,coord,size,receiver);
-  else if(lighting)rgb=lightSurface(sampleColor.rgb,normal,receiver);
+  if(inMotion || evening>=0.)rgb=relight(sampleColor.rgb,normal,coord,size);
+  else if(lighting)rgb=lightSurface(sampleColor.rgb,normal);
   else{
+   // Only the legacy skyline treats paved lots as raised sidewalks.
+   bool paving=tile.w==2.;
    float brightness=tile.y==-2.?tile.x:paving?1.:.56+.46*light;
    if(tile.w>0.){
+    float receiver=world.z+(paving?2.:0.);
     // Cancel the skyline's top-face bias on the vertical trim and piers.
     bool wall=tile.y==-2.&&abs(normal.z)<.01;
     brightness*=1.-.26*shadowCoverage(receiver-(wall?2.:0.));
@@ -472,8 +485,7 @@ void main(){
   if(tile.y>=169.&&tile.y<=174.)paint=mix(dusk?vec3(.16,.16,.22):vec3(.24,.30,.29),paint,.09);
   if(lighting){
    vec3 n=normalize(cross(dFdy(world),dFdx(world)));
-   vec3 receiver=world+vec3(0.,0.,tile.w==2.?2.:0.);
-   float sun=max(0.,dot(n,normalize(toSun)))*texture(sunDepth,lightSpace(receiver));
+   float sun=max(0.,dot(n,normalize(toSun)))*texture(sunDepth,lightSpace(world));
    vec3 light=vec3(.72,.77,.83)+.06*n.z+(dusk?vec3(.39,.22,.09):vec3(.34,.26,.17))*sun;
    paint*=mix(light,vec3(1.),smoothstep(.8,.97,min(paint.r,paint.g)));
   }else if(tile.y<0.)paint*=tile.x;
@@ -657,7 +669,7 @@ function createSun(){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  // The depth projection clips at 168. Some rooftop details exceed the 160-unit skyline.
  const ceiling=168,span=1024;
- let last,box,damage,wasLocal;
+ let last,box,damage,wasLocal,lastDirection;
  return (hour,collapseStep)=>{
  const corners=[];
  if(flying)corners.push([X-880,Y-880],[X+880,Y+880]);
@@ -666,21 +678,30 @@ function createSun(){
  const left=Math.min(...xs)-100,right=Math.max(...xs)+100,top=Math.min(...ys)-100,bottom=Math.max(...ys)+100;
  // Fit the cached region at every sun angle, with room for snapping and filtering.
  const local=hour!==null && right-left+ceiling*2.1<span-4 && bottom-top+ceiling*.53<span-4;
- if(last===hour && wasLocal===local && damage===collapseStep && corners.every(([x,y])=>x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom))return;
- wasLocal=local;
- last=hour;damage=collapseStep;
- box={left,right,top,bottom};
+ const covered=box && wasLocal===local && damage===collapseStep && corners.every(([x,y])=>x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom);
+ if(last===hour && covered)return;
+ last=hour;
  const t=hour===null?0:hour>19?1-(hour-19)*.43:clamp((hour-12)/5,-1,1);
  const sun=hour===null?[-1,.5,1]:[2.1*t,.37-.9*t*t,1];
+ // Leave the city program bound for the early return below.
+ for(const p of [depthProgram,travelProgram,program]){
+  gl.useProgram(p);
+  gl.uniform1f(gl.getUniformLocation(p,'night'),hour===null?0:clamp((hour-17)/2,0,1));
+  gl.uniform3fv(gl.getUniformLocation(p,'toSun'),sun);
+  gl.uniform1f(gl.getUniformLocation(p,'evening'),hour===null?-1:t*t);
+ }
+ // Dusk changes emission while the sun holds still from 17:00 to 19:00.
+ const direction=hour===null?null:t;
+ if(covered && direction===lastDirection)return;
+ lastDirection=direction;damage=collapseStep;wasLocal=local;
+ box={left,right,top,bottom};
  // Center the projected height range, snapping in the z=48 plane used by lightSpace.
+ // The origin must describe the depth map in use, so move it only with a new one.
  const snap=(center,slope)=>Math.round((center-(ceiling/2-48)*slope-span/2)*size/span)*span/size;
  const origin=local?[snap((left+right)/2,sun[0]),snap((top+bottom)/2,sun[1]),size]:[0,0,0];
  for(const p of [travelProgram,program,depthProgram]){
   gl.useProgram(p);
   gl.uniform3fv(gl.getUniformLocation(p,'localShadow'),origin);
-  gl.uniform1f(gl.getUniformLocation(p,'night'),hour===null?0:clamp((hour-17)/2,0,1));
-  gl.uniform3fv(gl.getUniformLocation(p,'toSun'),sun);
-  gl.uniform1f(gl.getUniformLocation(p,'evening'),hour===null?-1:t*t);
  }
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,null);
  gl.bindFramebuffer(gl.FRAMEBUFFER,frame);

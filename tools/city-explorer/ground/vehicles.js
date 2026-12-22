@@ -21,8 +21,10 @@ function panel(out, points, inside, coat, bottom, top, reverse) {
     face(data,points,inside,reverse);
     if (!data.length) return;
     const quad=[0,8,16,40].map(i=>data.slice(i,i+8));
-    for (const v of quad) {
-        if (coat) {
+    for (const [i,v] of quad.entries()) {
+        if (Array.isArray(coat)) {
+            [v[6],v[7]]=coat[i];
+        } else if (coat) {
             const h=Math.min(1,Math.max(0,(v[2]-bottom)/(top-bottom)));
             v[6]=16*Object.keys(finishes).indexOf(coat)+8;
             v[7]=out.strip+8.5+24*h;
@@ -192,8 +194,67 @@ function autotrans(out) {
     }
 }
 
+// Power Station fans use the same multi-tile projection as the vehicles.
+// Each storey repeats the cutaway. The red lid is a separate 5x5 layer.
+function fanLayer(first) {
+    return [Array.from({length:5},(_,y)=>Array.from({length:5},(_,x)=>first-5*x-y))];
+}
+
+function fanProfile(out,profile,sides=80) {
+    const point=(i,r,z)=>[60+r*Math.cos(i*2*Math.PI/sides),60+r*Math.sin(i*2*Math.PI/sides),z];
+    for (let j=1;j<profile.length;j++) {
+        const [r,z]=profile[j-1], [R,Z,coat]=profile[j];
+        for (let i=0;i<sides;i++) {
+            const strip=[point(i,r,z),point(i+1,r,z),point(i+1,R,Z),point(i,R,Z)];
+            const inside=point(i+.5,(r+R)/2-(Z-z),(z+Z)/2+(R-r));
+            // Keep the painted front arc. At grazing angles and inside
+            // the housing, repeat one unobscured bay instead of the blades.
+            let paint=coat;
+            if (coat==='grid') {
+                const facing=Math.cos((i+.5)*2*Math.PI/sides-Math.PI/4);
+                paint=Z>z && facing>.15 ? undefined : strip.map((p,k)=>[
+                    110+23.5*((i%4)+(k===1 || k===2 ? 1 : 0))/4,138-1.83*p[2]
+                ]);
+            }
+            panel(out,strip,inside,paint,0,20,strip.map(([x,y,h])=>[120-y,120-x,h]));
+        }
+    }
+}
+
+function powerFan(out) {
+    fanProfile(out,[[59,0],[56,5,'grid'],[55,10,'grid'],[56,15,'grid'],[59,19,'grid'],
+                    [59,20,'grid'],[55,20],[51,10,'grid'],[54,2,'grid'],[7,2,'rubber']]);
+    fanProfile(out,[[0,0],[7,0],[7,11,'rubber'],[8,12],[7,14],[3,16],[3,19],[0,19]],24);
+    // The back left blade is the only one clear of the foreground lip.
+    const paint=[[110,67],[97,43],[71,51],[60,61],[100,64]];
+    for (let i=0;i<4;i++) {
+        const blade=(x,y,z)=>{
+            for (let j=0;j<i;j++) [x,y]=[-y,x];
+            return [60+x,60+y,z];
+        };
+        const top=[blade(5,-5,12),blade(44,-20,10),blade(49,0,12),blade(44,20,14),blade(5,5,13)];
+        const base=top.map(([x,y,z])=>[x,y,z-1.6]);
+        const center=blade(28,0,11);
+        for (let j=0;j<5;j++) {
+            const k=(j+1)%5;
+            panel(out,[base[j],base[k],top[k],top[j]],center,'chrome',9,15);
+        }
+        for (const indices of [[0,1,3,4],[1,2,3,1]]) {
+            panel(out,indices.map(j=>top[j]),center,indices.map(j=>paint[j]));
+            panel(out,indices.map(j=>base[j]),center,'chrome',9,15);
+        }
+    }
+}
+
+function fanLid(out) {
+    fanProfile(out,[[0,0],[59,0,'rubber'],[58,3],[53,8],[36,12,'white'],[34,14,'chrome'],
+                    [38,16],[38,18],[35,19],[23,19],[20,20],[12,20],[10,19],[0,19]]);
+}
+
 // Feature indices in SMP order, including the separate upper canopy tiles.
 const cars = [
+    ['32F', powerFan, fanLayer(137)],
+    ['32F', fanLid, fanLayer(210)],
     ['02F', interceptor, [
         [[175,171,167,163,159,155,151,147],[174,170,166,162,158,154,150,146,143],
          [173,169,165,161,157,153,149,145,142],[172,168,164,160,156,152,148,144]],

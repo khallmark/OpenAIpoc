@@ -377,7 +377,7 @@ async function illustration(key) {
 function hasPlate(item) {
   return item.group === "Alien" && !["antrp", "skel", "bsk", "gun"].includes(item.key);
 }
-async function load() {
+async function load(newCharacter = false) {
   pause();
   play.disabled = studyButton.disabled = referenceButton.disabled = true;
   const next = pose.value === "Cycle" ? unit.clip : null;
@@ -415,12 +415,18 @@ async function load() {
         original.decode(),
         reference.decode(),
       ]);
-    if (token !== request) {
+    const mismatched = next && !next.pulse &&
+      (reference.naturalHeight !== 2 * next.size * next.length ||
+        reference.naturalWidth !== 2 * next.size * data.ids.length);
+    if (token !== request || mismatched) {
       neural.dispose();
       basic.dispose();
       if (surface) surface.dispose();
       models?.[name].dispose();
       sculpt?.dispose();
+      if (token === request)
+        $("output").textContent =
+          "Cycle sheet and catalogue do not match. Reload both from the same build.";
       return;
     }
     const pos = new Float32Array(buf, 0, data.count * 3);
@@ -461,8 +467,8 @@ async function load() {
       study = sculpt ?? models?.[name];
     }
     portrait = plate;
-    if (study) referenceView(articulated && !clip);
-    else if (showArt) referenceView(false);
+    // A pose change in sprite comparison should not reopen the portrait.
+    if (newCharacter || alien || showArt) referenceView(!!study && articulated && !clip);
     studyButton.textContent = detailed ? "Articulated" : "Painted";
     studyButton.disabled = studyButton.hidden = !study && !restored;
     referenceButton.disabled = referenceButton.hidden = !study;
@@ -520,9 +526,9 @@ function select(item) {
   updateAddress();
   zoom = 1;
   pan.set(0, 0);
-  load();
+  load(true);
 }
-pose.onchange = load;
+pose.onchange = () => load();
 const compare = $("#compare");
 compare.onclick = (e) => {
   const panel = $("#source");

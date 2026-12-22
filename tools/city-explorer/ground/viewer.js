@@ -11,7 +11,7 @@ const camera = {...iso, mode: 'model', walls: true, solo: false, split: .5};
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const fight = {timeline: null, time: 0, playing: false, start: 0, seed: 7};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let gpu, catalog, model, pack, map, atlas, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
+let gpu, catalog, model, pack, map, prepared, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
 const [initialSet, initialLayout, initialFloor] = location.hash.slice(1).split('/');
 
 reducedMotion.onchange = draw;
@@ -22,7 +22,8 @@ function draw() {
     frame = requestAnimationFrame(time => {
         frame = null;
         if (fight.playing) {
-            fight.time = clamp((time-fight.start)/1000, 0, fight.timeline.duration);
+            // A queued frame can predate the click that resumed playback.
+            fight.time = clamp((time-fight.start)/1000, fight.time, fight.timeline.duration);
             if (fight.time >= fight.timeline.duration) play(false);
         }
         if (fight.timeline) {
@@ -46,15 +47,20 @@ function draw() {
     });
 }
 
-function fit(top = false) {
-    if (!map) return;
+function fitScale(top) {
     const [w,h,d] = map.size;
     const width = canvas.clientWidth, height = canvas.clientHeight;
     const narrow = width <= 770 && innerHeight > 500;
     const pad = narrow ? 24 : 160;
     const sx = top ? w * 24 * Math.SQRT2 : (w+h)*24;
     const sy = top ? h * 24 * Math.SQRT2 : (w+h)*12 + d*40;
-    fitZoom = Math.max(.02, Math.min((width-pad)/sx, (height-(narrow ? 200 : 124))/sy));
+    return Math.max(.02, Math.min((width-pad)/sx, (height-(narrow ? 200 : 124))/sy));
+}
+
+function fit(top = false) {
+    if (!map) return;
+    liftView = false;
+    fitZoom = fitScale(top);
     const view = top ? {yaw: Math.PI/2, pitch: Math.PI/2} : iso;
     Object.assign(camera, view, {zoom: fitZoom, x: 0, y: -22});
     draw();
@@ -62,6 +68,7 @@ function fit(top = false) {
 
 function zoom(factor, x = 0, y = 0) {
     if (!map) return;
+    liftView = false;
     const target = clamp(camera.zoom*factor, fitZoom*.4, 10);
     camera.x = x + (camera.x-x)*target/camera.zoom;
     camera.y = y + (camera.y-y)*target/camera.zoom;
@@ -96,7 +103,7 @@ function floor(level) {
     $('levels').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
     $('solo').setAttribute('aria-pressed', camera.solo);
     $('walls').setAttribute('aria-pressed', camera.walls);
-    history.replaceState(null, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}`);
+    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}`);
     draw();
 }
 
@@ -158,9 +165,8 @@ async function load(choice,level) {
             next.set = set;
             next.views = model.choices(next);
         }
-        const prepared = model ? model.prepare(next, catalog.palette) : next;
+        prepared = model ? model.prepare(next, catalog.palette) : next;
         gpu.setAtlas(prepared);
-        atlas = prepared.atlas;
         pack = next;
         camera.profile = climate(set.id);
         configure?.(rigs[camera.profile]);
@@ -191,6 +197,7 @@ function step(delta) {
 // Pivot around the selected room in closeups, and the whole map at fit.
 function orbit(delta, pitch = camera.pitch) {
     if (!map) return;
+    if (delta || pitch !== camera.pitch) liftView = false;
     const {x, y} = camera;
     const focus = clamp(camera.zoom/fitZoom-1, 0, 1);
     const height = (camera.level-.5-map.size[2]/2)*20*2.30940108*camera.zoom*focus;
@@ -215,7 +222,8 @@ function clearFight() {
 // Bake once per map, floor and seed; every frame after that is a lookup.
 function arm() {
     if (fight.timeline) return true;
-    const timeline = stage(map, {seed: fight.seed, level: camera.level, atlas});
+    const {atlas, vertices} = prepared;
+    const timeline = stage(map, {seed: fight.seed, level: camera.level, atlas, vertices});
     if (!timeline.shots.length) {
         $('battleNote').hidden = false;
         return false;
@@ -239,7 +247,7 @@ function seek(time) {
 }
 $('fire').onclick = () => {
     if (!map || !arm()) return;
-    if (liftView) { liftView = false; fit(); }
+    if (liftView) fit();
     if (camera.mode === 'classic') changeMode('model');
     if (fight.time >= fight.timeline.duration) fight.time = 0;
     play(!fight.playing);
@@ -261,6 +269,7 @@ window.groundFx = {
     camera,
     // Fixed reference camera: centre a world point at a zoom relative to fit.
     focus(point, scale = 3, yaw = iso.yaw, pitch = iso.pitch) {
+        liftView = false;
         const v = [(point[0]-map.size[0]*12)*Math.SQRT2, (point[1]-map.size[1]*12)*Math.SQRT2, (point[2]-map.size[2]*10)*2.30940108];
         const depth = v[0]*Math.cos(yaw)+v[1]*Math.sin(yaw);
         const sx = v[0]*Math.sin(yaw)-v[1]*Math.cos(yaw), sy = v[2]*Math.cos(pitch)-depth*Math.sin(pitch);
@@ -277,7 +286,7 @@ layout.onchange = () => showLayout();
 for (const button of $('modes').children) button.onclick = () => changeMode(button.dataset.mode);
 $('solo').onclick = () => { camera.solo = !camera.solo; floor(camera.level); };
 $('walls').onclick = () => { camera.walls = !camera.walls; floor(camera.level); };
-$('reset').onclick = () => { liftView = false; fit(); };
+$('reset').onclick = () => fit();
 $('top').onclick = () => fit(true);
 $('minus').onclick = () => zoom(1/1.4);
 $('plus').onclick = () => zoom(1.4);
@@ -289,7 +298,19 @@ function closeUp() {
     Object.assign(camera,{zoom:scale,x:-48*scale,y:-62*scale-20});
     draw();
 }
-new ResizeObserver(() => { fit(); if (liftView) closeUp(); }).observe(canvas);
+new ResizeObserver(() => {
+    if (!map || !canvas.clientWidth || !canvas.clientHeight) return;
+    const scale = fitScale(camera.pitch === Math.PI/2);
+    const ratio = scale / fitZoom;
+    const fitted = camera.zoom === fitZoom && camera.x === 0 && camera.y === -22;
+    fitZoom = scale;
+    if (liftView) return closeUp();
+    // Keep the default framing inset in screen pixels. Otherwise preserve the
+    // world point under the canvas centre by scaling pan and zoom together.
+    if (!fitted) return zoom(ratio);
+    camera.zoom = scale;
+    draw();
+}).observe(canvas);
 window.onkeydown = e => {
     if (e.key==='Escape') $('city')?.click();
     if (e.target.matches('select,input') || e.ctrlKey || e.metaKey || e.altKey || !map) return;
@@ -305,7 +326,6 @@ const pointers = new Map();
 canvas.oncontextmenu = e => e.preventDefault();
 canvas.onwheel = e => {
     e.preventDefault();
-    liftView = false;
     zoom(Math.exp(-clamp(e.deltaY, -150, 150)*.002), e.offsetX-canvas.clientWidth/2, e.offsetY-canvas.clientHeight/2);
 };
 canvas.onpointerdown = e => {
@@ -345,6 +365,12 @@ divider.onpointermove = e => {
 try {
     if ($('city')) $('city').href = '../'+location.search;
     gpu = renderer(canvas);
+    if ($('roster')) {
+        import('../characters/ground.js').then(({createGroundCharacter}) => {
+            gpu.setRoster(createGroundCharacter);
+            if (fight.timeline) draw();
+        }).catch(e => console.warn('Using basic Ground figures; roster unavailable.', e));
+    }
     catalog = await (await fetch('catalog.json?v=2',{cache:'no-cache'})).json();
     if (catalog.palette) model = await import('./model.js');
     else if (!catalog.full) {

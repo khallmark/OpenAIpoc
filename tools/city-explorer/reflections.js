@@ -163,6 +163,8 @@ const sceneFrame=gl.createFramebuffer(),targets=[gl.createTexture(),gl.createTex
 let targetW,targetH;
 function beginReflections(w,h){
  gl.bindFramebuffer(gl.FRAMEBUFFER,sceneFrame);
+ // The battle pass narrows the draw buffers. Restore normals even without a resize.
+ gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
  if(w===targetW && h===targetH)return;
  for(const [i,texture] of targets.entries()){
   const depth=i===2;
@@ -171,7 +173,6 @@ function beginReflections(w,h){
   for(const name of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,name,i?gl.NEAREST:gl.LINEAR);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,depth?gl.DEPTH_ATTACHMENT:gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,texture,0);
  }
- gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Reflection buffer unavailable');
  gl.activeTexture(gl.TEXTURE0);targetW=w;targetH=h;
 }

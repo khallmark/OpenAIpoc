@@ -1,6 +1,6 @@
 // GPU side of the firefight. The scene shader gets two small hooks (lights
 // and scorch marks, see sceneFx); everything else draws after the scene into
-// the same depth buffer: debris and soldiers as lit boxes, then tracers,
+// the same depth buffer: debris and armoured soldiers, then tracers,
 // beams, fire, smoke and flashes as premultiplied additive or "over" quads.
 import {RISE} from './battle.js';
 import {arms, figure} from './arms.js';
@@ -181,13 +181,26 @@ function euler([a, b, c]) {
     return [[cb*cc, cb*sc, -sb], [sa*sb*cc-ca*sc, sa*sb*sc+ca*cc, sa*cb], [ca*sb*cc+sa*sc, ca*sb*sc-sa*cc, ca*cb]];
 }
 
-// Stand-in soldiers with the weapon they are firing, turned toward the aim.
-function soldiers(frame, out) {
-    for (const u of frame.units) {
+// The roster supplies a planted pose in Ground coordinates. Keep one mesh
+// per suit; only the feet and facing need to change during a firefight.
+export function armourMesh(rig) {
+    const vertices = [];
+    rig.update({}, (a, b, c, rgb) => {
+        const ab = b.map((v,i) => v-a[i]), ac = c.map((v,i) => v-a[i]);
+        const normal = unit(cross(ab, ac));
+        const color = [(rgb>>16)/255, ((rgb>>8)&255)/255, (rgb&255)/255];
+        for (const p of [a,b,c]) vertices.push(...p, ...normal, ...color, 0);
+    });
+    rig.dispose();
+    return vertices;
+}
+
+function soldiers(frame, out, suits) {
+    for (const [i,u] of frame.units.entries()) {
         if (!u.visible) continue;
         const yaw = Math.atan2(u.aim[1]-u.at[1], u.aim[0]-u.at[0]);
         const fx = [Math.cos(yaw), Math.sin(yaw), 0], fy = [-Math.sin(yaw), Math.cos(yaw), 0];
-        const feet = [u.at[0], u.at[1], Math.floor(u.at[2]/20)*20+2];
+        const feet = [u.at[0], u.at[1], u.at[2]-9];
         const place = (parts, origin, pitch = 0) => {
             const cp = Math.cos(pitch), sp = Math.sin(pitch);
             const ax = [fx[0]*cp, fx[1]*cp, sp], az = [-fx[0]*sp, -fx[1]*sp, cp];
@@ -197,7 +210,8 @@ function soldiers(frame, out) {
             }
         };
         const base = [feet[0], feet[1], feet[2]*RISE];
-        place(figure(u.suit), base);
+        if (suits.length) suits[i % suits.length].push(...feet, ...fx, ...fy, 0,0,1);
+        else place(figure(u.suit), base);
         const rise = (u.aim[2]-u.at[2])*RISE, run = Math.hypot(u.aim[0]-u.at[0], u.aim[1]-u.at[1]);
         const grip = [base[0]+fx[0]*(3.5-1.6*u.recoil)+fy[0]*1.2, base[1]+fx[1]*(3.5-1.6*u.recoil)+fy[1]*1.2, base[2]+14.5];
         place(arms[u.weapon] || arms.m4000, grip, Math.atan2(rise, run));
@@ -221,39 +235,46 @@ export function effects(gl) {
         for (const name of ['angle','scale','pan','center','viewport']) u[name] = gl.getUniformLocation(program, name);
         return u;
     }
-    function layout(shape, size, spec) {
+    function layout(shape, vertex, instance) {
         const vao = gl.createVertexArray(), base = gl.createBuffer(), data = gl.createBuffer();
         gl.bindVertexArray(vao);
+        function attributes(fields, divisor) {
+            const stride = Object.values(fields).reduce((a,b) => a+b, 0);
+            let offset = 0;
+            for (const [i,n] of Object.entries(fields)) {
+                gl.enableVertexAttribArray(i);
+                gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride*4, offset);
+                gl.vertexAttribDivisor(i, divisor);
+                offset += n*4;
+            }
+            return stride;
+        }
         gl.bindBuffer(gl.ARRAY_BUFFER, base);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(shape), gl.STATIC_DRAW);
-        const stride = spec.base.reduce((a, b) => a + b, 0) * 4;
-        let offset = 0;
-        spec.base.forEach((n, i) => {
-            gl.enableVertexAttribArray(i);
-            gl.vertexAttribPointer(i, n, gl.FLOAT, false, stride, offset);
-            offset += n*4;
-        });
+        const count = shape.length / attributes(vertex, 0);
         gl.bindBuffer(gl.ARRAY_BUFFER, data);
-        offset = 0;
-        spec.instance.forEach((n, j) => {
-            const i = spec.base.length + j;
-            gl.enableVertexAttribArray(i);
-            gl.vertexAttribPointer(i, n, gl.FLOAT, false, size*4, offset);
-            gl.vertexAttribDivisor(i, 1);
-            offset += n*4;
-        });
+        const size = attributes(instance, 1);
         gl.bindVertexArray(null);
-        return {vao, data, size, count: shape.length / stride * 4};
+        return {vao, data, size, count};
     }
     const quad = [-1,-1, 1,-1, -1,1, 1,1], strip = [0,-1, 1,-1, 0,1, 1,1];
+    const transform = {2:3, 3:3, 4:3, 5:3};
     const passes = {
-        box: {...link(boxVertex, boxFragment), ...layout(cube, 16, {base: [3,3], instance: [3,3,3,3,4]})},
-        sprite: {...link(spriteVertex, spriteFragment), ...layout(quad, 11, {base: [2], instance: [4,4,3]})},
-        beam: {...link(beamVertex, beamFragment), ...layout(strip, 12, {base: [2], instance: [4,4,4]})}
+        box: {...link(boxVertex, boxFragment), ...layout(cube, {0:3,1:3}, {...transform,6:4})},
+        sprite: {...link(spriteVertex, spriteFragment), ...layout(quad, {0:2}, {1:4,2:4,3:3})},
+        beam: {...link(beamVertex, beamFragment), ...layout(strip, {0:2}, {1:4,2:4,3:4})}
     };
+    // Armour shares the box shader, with paint at location 6 per vertex
+    // rather than per instance. Reduced builds have no roster module.
+    let armour = [];
+    function setRoster(createCharacter) {
+        armour = ['xcom2','xcom3','xcom4'].map(name => ({
+            ...passes.box, ...layout(armourMesh(createCharacter(name)), {0:3,1:3,6:4}, transform)
+        }));
+    }
     const shapes = {glow: 0, fire: 1, smoke: 2, star: 3, orb: 4, ring: 5};
 
-    function run(pass, values, view, primitive, vertices) {
+    function run(pass, values, view, primitive) {
         if (!values.length) return;
         gl.useProgram(pass.program);
         gl.uniform4fv(pass.angle, view.angle);
@@ -264,11 +285,11 @@ export function effects(gl) {
         gl.bindVertexArray(pass.vao);
         gl.bindBuffer(gl.ARRAY_BUFFER, pass.data);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(values), gl.STREAM_DRAW);
-        gl.drawArraysInstanced(primitive, 0, vertices, values.length / pass.size);
+        gl.drawArraysInstanced(primitive, 0, pass.count, values.length / pass.size);
         gl.bindVertexArray(null);
     }
 
-    function draw(frame, view) {
+    function opaque(frame, view) {
         const boxes = [];
         for (const b of frame.boxes) {
             let axes;
@@ -280,19 +301,23 @@ export function effects(gl) {
             }
             boxes.push(...b.at, ...axes.flatMap((a, i) => toWorld(a.map(v => v*b.half[i]))), ...b.color, b.glow);
         }
-        soldiers(frame, boxes);
+        const suits = armour.map(() => []);
+        soldiers(frame, boxes, suits);
+        armour.forEach((pass,i) => run(pass, suits[i], view, gl.TRIANGLES));
+        run(passes.box, boxes, view, gl.TRIANGLES);
+    }
+
+    function translucent(frame, view) {
         const sprites = [];
         for (const s of [...frame.sprites].sort((a, b) => a.add - b.add))
             sprites.push(...s.at, s.size, ...s.color, s.alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : 0);
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
-        gl.enable(gl.DEPTH_TEST);
-        run(passes.box, boxes, view, gl.TRIANGLES, 36);
         gl.depthMask(false);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        run(passes.sprite, sprites, view, gl.TRIANGLE_STRIP, 4);
-        run(passes.beam, beams, view, gl.TRIANGLE_STRIP, 4);
+        run(passes.sprite, sprites, view, gl.TRIANGLE_STRIP);
+        run(passes.beam, beams, view, gl.TRIANGLE_STRIP);
         gl.disable(gl.BLEND);
         gl.depthMask(true);
     }
@@ -311,5 +336,5 @@ export function effects(gl) {
         gl.uniform2fv(u.fxBurn, B);
         gl.uniform1i(u.fxScorches, marks.length);
     }
-    return {draw, scene};
+    return {opaque, translucent, scene, setRoster};
 }

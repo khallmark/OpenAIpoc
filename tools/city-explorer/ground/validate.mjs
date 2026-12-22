@@ -1,15 +1,49 @@
 // Run after assemble.py. No game data or pre-rendered fixtures live in Git.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
-import {damagedInstances, liftSpans, windowSprites} from './renderer.js';
+import {canopyOrder, damagedInstances, liftSpans, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
+import {armourMesh} from './effects.js';
 
 const root = new URL('../build/ground-explorer/', import.meta.url);
 const {sets, palette} = JSON.parse(readFileSync(new URL('catalog.json', root)));
 assert.equal(sets.length, 48);
 assert.equal(palette.length, 768);
+
+function checkShafts(map,vertices,label) {
+    const spans=liftSpans(map);
+    const panels=map.batches.filter(b=>b.field && b.effect!=='shaft');
+    for (const {z,top,offset,copies} of spans) for (let n=0;n<copies;n++) {
+        const i=offset/2+4*n, x=map.instances[i], y=map.instances[i+1];
+        // Adjacent pads can share a boundary. Each must cover the full
+        // circle on its own, with no overlapping faces or interior walls.
+        const sides=new Set();
+        for (const b of panels) {
+            if (b.z<z || b.z>=top) continue;
+            for (let j=b.offset/2;j<b.offset/2+4*b.copies;j+=4) {
+                const dx=map.instances[j]-x, dy=map.instances[j+1]-y;
+                const kind=map.instances[j+3]&3;
+                if (dx<0 || dx>(kind===1?2:1) || dy<0 || dy>(kind===2?2:1)) continue;
+                assert.equal(kind,3,`${label}: stray wall on shaft at ${x},${y},${b.z}`);
+                assert.equal(b.z,z,`${label}: stray field inside shaft at ${x},${y},${b.z}`);
+                for (let k=b.start*8;k<(b.start+b.count)*8;k+=48) {
+                    if (vertices[k+6]!==-251) continue;
+                    const a=Math.atan2(vertices[k+4],vertices[k+3]);
+                    const side=Math.floor(a*24/Math.PI);
+                    assert(!sides.has(side),`${label}: duplicate cone face at ${x},${y},${z}`);
+                    sides.add(side);
+                }
+            }
+        }
+        assert.equal(sides.size,48,`${label}: incomplete cone at ${x},${y},${z}`);
+    }
+    const sections=map.batches.filter(b=>b.effect==='shaft').reduce((n,b)=>n+b.copies,0);
+    assert.equal(spans.reduce((n,s)=>n+(s.top-s.z-1)*s.copies,0),sections,`${label} disconnected beam`);
+    return spans;
+}
 
 // Two separated posts in one mask: the short one's reverse side must not
 // project from the tip of the long one when looking into the room.
@@ -23,6 +57,15 @@ for (let i = 0; i < faces.length; i += 48) {
     if (faces[i+3] === -1) backs.push([faces[i+1], faces[i+6], faces[i+7]]);
 }
 assert.deepEqual(backs, [[0, 27, 41.5], [7, 25, 47.5]]);
+
+// A sloped plate checks winding, unit normals and the packed paint channel
+// shared with the held item's shader. Positions already use Ground z units.
+const plate = armourMesh({
+    update(pose, triangle) { triangle([1,2,3], [3,2,3], [1,5,7], 0x33ccff); },
+    dispose() {}
+});
+const finish = [0,-.8,.6, .2,.8,1,0];
+assert.deepEqual(plate, [1,2,3,...finish, 3,2,3,...finish, 1,5,7,...finish]);
 
 // Rails, panels and plain walls can share a mask. Only matching artwork
 // gets the continuous handrail, and changing the model must preserve Sprites.
@@ -57,10 +100,66 @@ for (const {id, count} of sets) {
     assert.deepEqual(windowSprites[id] ?? [], windows, `window art: ${id}`);
     const {vertices, atlas, rotor} = prepare(pack, palette);
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
+    if (id==='15ACPOSH') {
+        // Four domes share eight pane meshes. Reverse the camera without
+        // reversing the panes inside each dome or moving any damage slots.
+        const map=scene(pack,'01');
+        const roof=map.batches.filter(b=>{
+            const sprite=map.instances[b.offset/2+3]>>3;
+            return b.z===1 && sprite>=174 && sprite<=185;
+        });
+        const order=canopyOrder(map,roof);
+        const dome=i=>roof.map(b=>b.offset+8*i);
+        for (const sign of [1,-1,1]) {
+            const indices=sign===1 ? [0,1,2,3] : [3,2,1,0];
+            assert.deepEqual(order(sign,0).map(p=>p.offset),indices.flatMap(dome));
+        }
+    }
     const models = pack.meshes.slice(pack.shapes.length);
     assert(models.length > 0, `${id} has no matching scenery`);
     const vehicleParts = { '02POLICE':67, '12SHOPS':32, '23ROBOTS':43, '25FLYER':38 };
     if (id in vehicleParts) assert.equal(models.filter(m=>m.texture).length,vehicleParts[id]);
+    // Cityclean Two, sector 19: both the short foot and its extension
+    // have open X braces on all four sides, absent from the solid mask.
+    if (id==='19SEWAGE') for (const tag of ['02F221','02F222']) {
+        const [sprite,shape]=Object.values(pack.parts).find(p=>p[3]===tag);
+        const {start,count}=pack.meshes[shape];
+        // Project the braces into the two 13x25 openings from the DOS audit.
+        // Compare with the source sprite before shading or antialiasing.
+        const art=Buffer.from(pack.art,'base64');
+        const u=i=>24+vertices[i]-vertices[i+1];
+        const v=i=>40+(vertices[i]+vertices[i+1])/2-2*vertices[i+2];
+        for (const left of [7,28]) {
+            let overlap=0, union=0;
+            for (let y=14;y<39;y++) for (let x=left;x<left+13;x++) {
+                const ink=art[sprite*49*65+y*49+x];
+                const bright=ink && palette.slice(3*ink,3*ink+3).reduce((a,b)=>a+b)>3*145;
+                const edge=(a,b)=>(u(a)-x-.5)*(v(b)-y-.5)-(v(a)-y-.5)*(u(b)-x-.5);
+                let hit=false;
+                for (let i=start*8;i<(start+count)*8&&!hit;i+=24) {
+                    const sides=[edge(i,i+8),edge(i+8,i+16),edge(i+16,i)];
+                    hit=Math.min(...sides)>=0 || Math.max(...sides)<=0;
+                }
+                if (hit && bright) overlap++;
+                if (hit || bright) union++;
+            }
+            assert(overlap/union>.55,`${tag}: brace at ${left} overlaps ${overlap}/${union}`);
+        }
+        for (const axis of [0,1]) for (const side of [0,24]) {
+            const slopes=new Set();
+            for (let i=start*8;i<(start+count)*8;i+=48) {
+                if (Math.abs(vertices[i+1-axis]-side)>3) continue;
+                for (const j of [i+8,i+40]) {
+                    const dx=vertices[j+axis]-vertices[i+axis];
+                    if (Math.abs(dx)<18) continue;
+                    const slope=(vertices[j+2]-vertices[i+2])/dx;
+                    assert(Math.abs(slope)>.5,`${tag}: panel across truss opening`);
+                    slopes.add(Math.sign(slope));
+                }
+            }
+            assert.equal(slopes.size,2,`${tag}: missing cross brace on ${axis}/${side}`);
+        }
+    }
     if (id==='01SENATE') {
         // Rejoin the four independent meshes. Spokes on tile boundaries
         // must share one lamp, with no missing or double-width seam.
@@ -97,6 +196,33 @@ for (const {id, count} of sets) {
     }
     for (const [,shape,,tag] of Object.values(pack.parts)) {
         const {start,count,glass}=pack.meshes[shape];
+        if (id==='15ACPOSH' && panes.has(tag)) assert(glass && count===6,`${tag}: opaque truss wall`);
+        if (['03L1','03L2','03R1','03R2'].includes(tag)) {
+            assert(glass && count===6, `${tag}: one two-sided pane`);
+            for (let i=start*8;i<(start+count)*8;i+=8) {
+                const [x,y,z,,,,u,v]=vertices.subarray(i,i+8);
+                assert.deepEqual([u,v],[24+x-y,40+(x+y)/2-2*z],`${tag}: shifted checkerboard`);
+            }
+        }
+        if (['22F158','22F159','22F162','22F165','21F13','21F14'].includes(tag)) {
+            const top=tag==='22F165'?10:20;
+            const lid=[];
+            for (let i=start*8;i<(start+count)*8;i+=8) {
+                if (vertices[i+5]===1 && vertices[i+2]>top-1 && vertices[i+6]>=0) lid.push(vertices[i+6]);
+            }
+            assert(Math.max(...lid)-Math.min(...lid)>30,`${tag}: missing lid artwork`);
+        }
+        if (['01F147','01F148','01F149'].includes(tag)) {
+            const axis=tag==='01F148'?0:1, drawers=new Set();
+            // Count broad, upright textured quads, excluding handles and trim.
+            for (let i=start*8;i<(start+count)*8;i+=48) {
+                if (vertices[i+3+axis]!==1 || vertices[i+6]<0) continue;
+                const opposite=i+16;
+                if (Math.abs(vertices[i+6]-vertices[opposite+6])>10 &&
+                    Math.abs(vertices[i+2]-vertices[opposite+2])>3) drawers.add(vertices[i+2]);
+            }
+            assert.equal(drawers.size,3,`${tag}: missing drawer fronts`);
+        }
         if (tag==='01F126') {
             // Both the maskless Senate and the solid Space Port variants
             // must sample the entire diamond from above the lift pad.
@@ -153,9 +279,10 @@ for (const {id, count} of sets) {
             }
         }
     }
-    if (id==='18HYDRO') {
-        // Match the left dome to the long side at both heights.
-        for (const [corner,side] of [[163,144],[164,143]]) {
+    if (id==='15ACPOSH' || id==='18HYDRO') {
+        // Match the apartment canopy and both tiers of the greenhouse.
+        const joins=id==='15ACPOSH' ? [[31,23],[32,24]] : [[163,144],[164,143]];
+        for (const [corner,side] of joins) {
             const edge=(n,x)=>{
                 const {start,count,glass}=pack.meshes[pack.parts[768+n][1]];
                 assert(glass);
@@ -169,6 +296,22 @@ for (const {id, count} of sets) {
             assert(rim.size>2);
             assert.deepEqual(rim,edge(side,0));
         }
+    }
+    // Reassemble the Power Station cutaway and lid in CD order. Both
+    // rims must span the full circle, including all four corner tiles.
+    if (id==='32POWER') for (const [first,z] of [[137,20],[210,0]]) {
+        const sectors=new Set();
+        for (let x=0;x<5;x++) for (let y=0;y<5;y++) {
+            const {start,count}=pack.meshes[pack.parts[768+first-5*x-y][1]];
+            for (let i=start*8;i<(start+count)*8;i+=8) {
+                const u=24*x+vertices[i]-60, v=24*y+vertices[i+1]-60;
+                const r=Math.hypot(u,v);
+                assert(r<60,`32F${first}: square housing corner`);
+                if (vertices[i+2]===z && r>58)
+                    sectors.add((Math.round(Math.atan2(v,u)*24/Math.PI)+48)%48);
+            }
+        }
+        assert.equal(sectors.size,48,`32F${first}: incomplete fan rim`);
     }
     // A mirrored pose must not turn the crown inside out. The renderer
     // culls downward-facing surfaces when inspecting a floor from above.
@@ -200,8 +343,8 @@ for (const {id, count} of sets) {
         }
     }
     // Each two-cell Office bench must meet its other half with the same
-    // seat and backrest section. 11+12 stand 4.5 units back to match art.
-    if (id==='06OFFICE') for (const [a,b,axis,at] of [[11,12,1,19.5],[13,14,1,24],[15,16,0,24]]) {
+    // seat and backrest section. 11+12 stand 0.5 units back to match art.
+    if (id==='06OFFICE') for (const [a,b,axis,at] of [[11,12,1,23.5],[13,14,1,24],[15,16,0,24]]) {
         const edge=(n,at)=>{
             const {start,count}=pack.meshes[pack.parts[768+n][1]];
             const points=new Set();
@@ -238,7 +381,7 @@ for (const {id, count} of sets) {
                 if (z!==20) assert(Math.min(x,y)<=-4.5);
                 assert(Math.max(x,y)>=0 && Math.max(x,y)<=24);
             } else {
-                const low=backBench.has(start) ? -4.5 : 0;
+                const low=backBench.has(start) ? -.5 : 0;
                 assert(x>=low && x<=24 && y>=low && y<=24 && z>=0 && z<=20, `${id} outside tile: ${x},${y},${z}`);
             }
             if (u<0) {
@@ -258,15 +401,43 @@ for (const {id, count} of sets) {
         const map = scene(pack, key);
         assert(map.batches.some(b => b.count > 0), `${id} ${key} has no geometry`);
         assert.equal(map.instances.length, pack.sectors[key].records.length * 4);
+        if (['43SLEEP','44ORGAN','45FARM'].includes(id)) {
+            // The orange quarters share the ordinary floor mask and its replay slots.
+            const sprites = [208,209,210,211].map(n=>pack.parts[n][0]);
+            const floor = pack.parts[1][1];
+            const plain = {...pack, parts:{...pack.parts}};
+            for (const n of [208,209,210,211]) plain.parts[n]=[pack.parts[n][0],floor,false,'floor'];
+            assert.deepEqual(map.instances,scene(plain,key).instances,`${id} ${key} pad reordered cells`);
+            let quarters=0;
+            for (const {start,count,offset,copies} of map.batches) {
+                for (let j=offset/2;j<offset/2+copies*4;j+=4) {
+                    const q=sprites.indexOf(map.instances[j+3]>>3);
+                    if (q<0) continue;
+                    quarters++;
+                    let area=0;
+                    for (let i=start*8;i<(start+count)*8;i+=24) {
+                        if (vertices[i+5]!==1) continue;
+                        const x=vertices[i], y=vertices[i+1];
+                        area+=Math.abs((vertices[i+8]-x)*(vertices[i+17]-y)-(vertices[i+16]-x)*(vertices[i+9]-y))/2;
+                        for (let k=i;k<i+24;k+=8) {
+                            assert.equal(vertices[k+2],2,'pad clips boots');
+                            const u=vertices[k+6]-24, v=vertices[k+7]-36;
+                            if (!(q&1)) assert(v+u/2<18,'pad exposes the X seam');
+                            if (!(q&2)) assert(v-u/2<18,'pad exposes the Y seam');
+                        }
+                    }
+                    assert.equal(area,24*24,'incomplete pad');
+                }
+            }
+            assert.equal(quarters,16);
+        }
         const lifts=map.batches.filter(b=>b.effect==='lift');
-        const spans=liftSpans(map);
-        const sections=map.batches.filter(b=>b.effect==='shaft').reduce((n,b)=>n+b.copies,0);
-        assert.equal(spans.reduce((n,s)=>n+(s.top-s.z-1)*s.copies,0),sections,`${id} ${key} disconnected beam`);
+        const spans=checkShafts(map,vertices,`${id} ${key}`);
         if (id==='18HYDRO' && key==='01') assert.deepEqual(spans.map(s=>[s.z,s.top]),[[0,10]]);
         if (id==='02POLICE' && key==='13') {
             assert.deepEqual(spans.map(s=>s.top),[2],'beam through roof');
             const shaft=map.batches.find(b=>b.effect==='shaft');
-            const battle=stage(map,{level:2,seed:8,atlas});
+            const battle=stage(map,{level:2,seed:8,atlas,vertices});
             const at=t=>liftSpans({...map,instances:damagedInstances(map.instances,battleFrame(battle,t).removed)});
             assert.equal(shaft.z,1);
             assert(battleFrame(battle,18.28).removed.has(shaft.offset/8));
@@ -386,22 +557,46 @@ for (const {id, count} of sets) {
     }
     for (const [i, plan] of pack.layouts.entries()) {
         const map = scene(pack, `plan${i}`);
+        checkShafts(map,vertices,`${id} plan${i}`);
         if (id==='02POLICE' && i===0) {
             const original=map.instances.slice();
-            const battle=stage(map,{level:2,seed:7,atlas});
+            const battle=stage(map,{level:2,seed:7,atlas,vertices});
             const before=battleFrame(battle,3.73), after=battleFrame(battle,3.75);
-            assert.equal(before.removed.size,0);
-            assert.equal(after.removed.size,1);
-            const [slot]=after.removed;
-            assert.deepEqual([...original.slice(4*slot,4*slot+4)],[18,2,1,1274],'wrong wall');
+            const tiles=frame=>[...frame.removed].map(slot=>[...original.slice(4*slot,4*slot+4)]);
+            assert.deepEqual(tiles(before),[[8,8,1,1747],[9,9,1,1963]]);
+            assert.deepEqual(tiles(after),[...tiles(before),[18,2,1,1274]],'wrong wall');
             const expected=original.slice();
-            expected[4*slot+2]=65535;
+            for (const slot of after.removed) expected[4*slot+2]=65535;
             const hit=damagedInstances(map.instances,after.removed);
             assert.deepEqual(hit,expected);
             assert.deepEqual(liftSpans({...map,instances:hit}),liftSpans(map));
-            assert.deepEqual(damagedInstances(map.instances,before.removed),original);
+            assert.deepEqual(damagedInstances(map.instances,battleFrame(battle,0).removed),original);
             assert.deepEqual(battleFrame(battle,3.75,[0,20]).removed,after.removed,'cut lost damage');
             assert.equal(battleFrame(battle,3.75,[0,20]).beams.length,0,'laser leaked through cut');
+        }
+        if (id==='19SEWAGE' && i===0) {
+            const battle=stage(map,{level:3,seed:7,atlas,vertices});
+            const loss=battle.removals.find(r=>r.part===9192).t;
+            const eyes=t=>battleFrame(battle,t).units.map(u=>u.at[2]);
+            assert.deepEqual(eyes(loss),[51,51,51,51]);
+            assert(Math.abs(eyes(loss+.2)[0]-42.6)<1e-6);
+            assert.deepEqual(eyes(loss+.5),[11,51,51,11]);
+            assert.deepEqual(battleFrame(battle,loss+.5,[0,20]).units.map(u=>u.visible),[true,false,false,true]);
+            assert.deepEqual(eyes(loss+1.1),[11,51,11,11]);
+            assert.deepEqual(battleFrame(battle,loss+1.1,[0,20]).units.map(u=>u.visible),[true,false,true,true]);
+            assert.deepEqual(eyes(loss-.01),[51,51,51,51]);
+        }
+        if (id==='53UFO3' && i===0) {
+            const battle=stage(map,{level:2,seed:42,atlas,vertices});
+            const held=battleFrame(battle,20.89);
+            assert(held.removed.has(9281) && !held.removed.has(5095));
+            assert.equal(held.units[3].at[2],31,'surviving feature still supports the actor');
+            assert.equal(battleFrame(battle,21.3).units[3].at[2],11);
+        }
+        if (id==='51UFO1' && i===0) {
+            const battle=stage(map,{level:4,seed:18,atlas,vertices});
+            assert.equal(battleFrame(battle,17.62).units[1].at[2],71);
+            assert.equal(battleFrame(battle,22).units[1].at[2],65,'land on the feature under the boots');
         }
         const [w,h,d] = map.size, covered = new Uint8Array(w*h*d);
         let expected = 0;
@@ -418,6 +613,20 @@ for (const {id, count} of sets) {
         assert(covered.every(n => n === 1), `${id} plan ${i} contains gaps or overlaps`);
         assert.equal(map.classic.length, expected * 4);
         assert.equal(map.batches.reduce((n,b) => n+b.copies, 0), expected);
+        if (id==='15ACPOSH' && i===0) {
+            // Reverse the draw slots and their meshes. Only the renderer-facing
+            // removal indices may change, even for delayed collapses.
+            const instances=map.instances.slice();
+            for (let j=0;j<instances.length;j+=4)
+                instances.set(map.instances.subarray(j,j+4),instances.length-j-4);
+            const batches=map.batches.slice().reverse().map(b=>({...b,offset:instances.byteLength-b.offset-8*b.copies}));
+            const options={level:3,seed:1,atlas,vertices};
+            const battle=stage(map,options);
+            const reversed=stage({...map,instances,batches},options);
+            assert(battle.removals.some(r=>r.cause==='collapse'));
+            for (const r of reversed.removals) r.part=instances.length/4-1-r.part;
+            assert(isDeepStrictEqual(reversed,battle),'mesh batching changed the replay');
+        }
         layouts++;
     }
 }

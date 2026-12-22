@@ -253,6 +253,15 @@ output {
   text-align: center;
   pointer-events: none;
 }
+output:not(:empty) {
+  width: fit-content;
+  max-width: 90%;
+  margin: auto;
+  padding: 10px 16px;
+  background: #0d1926f5;
+  border: 1px solid #40556b;
+  border-radius: 6px;
+}
 footer {
   padding: 12px 24px 18px;
 }

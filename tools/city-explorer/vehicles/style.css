@@ -11,7 +11,8 @@ nav a img { width: 28px; height: 24px; object-fit: contain; image-rendering: pix
 nav a i { color: var(--accent); font-style: normal; margin-left: auto; }
 nav a[aria-current="true"] { background: #1d3550; }
 main { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; min-width: 0; height: 100vh; }
-header { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; }
+header a { color: #ffce87; text-decoration: none; }
 #badge { font-size: 12px; padding: 2px 8px; border-radius: 10px; }
 #badge.equip { background: #164a2e; color: #8df0b0; }
 #badge.fixed { background: #4a3416; color: #f0c88d; }
@@ -38,3 +39,17 @@ select { width: 100%; background: #0d1a27; color: var(--ink); border: 1px solid 
 .pair figure { margin: 0; flex: 1; text-align: center; }
 .pair canvas { max-width: 100%; image-rendering: pixelated; background: #1c3048; border-radius: 6px; }
 figcaption, #evidence { color: var(--dim); font-size: 12px; }
+@media (max-width: 1000px) {
+  body { display: block; overflow-y: auto; }
+  nav, nav ul { display: flex; align-items: center; white-space: nowrap; }
+  nav { overflow-x: auto; }
+  nav h2 { margin: 0 8px; }
+  main { height: clamp(380px, 64dvh, 620px); }
+  header { padding: 8px; gap: 6px; }
+  h1 { font-size: 16px; }
+  #facings { padding: 6px; flex-wrap: nowrap; overflow-x: auto; }
+  #facings img { width: clamp(28px, 9vw, 44px); }
+  aside { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px; }
+  .pair figure, #slots select { min-width: 0; }
+  .tabs button { padding: 6px; }
+}
