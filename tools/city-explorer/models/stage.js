@@ -10,6 +10,10 @@ const files = new Map(), sharedClips = new Map();
 // People share one skeleton, so their clips live in one file.
 const spec = fetch(new URL("spec.json", import.meta.url)).then((r) => r.json());
 
+/** How strongly lit windows (`*.window.glow`) shine, from full day (0) to full
+ *  night (1). Other lamps burn at all hours. */
+export const windowLight = (night) => 0.05 + 0.95 * night;
+
 export function createStage(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
   renderer.toneMapping = T.NeutralToneMapping;
@@ -38,7 +42,18 @@ export function createStage(canvas) {
     Object.assign(key.shadow.camera, { left: -radius * 1.2, right: radius * 1.2, top: radius * 1.2, bottom: -radius * 1.2, near: 0.1, far: radius * 6 });
     key.shadow.camera.updateProjectionMatrix();
   }
-  return { renderer, scene, pivot, light };
+  const [keys, rims] = [[0xfff4e6, 0x9db8f0], [0xa9c4ff, 0x6f8fd0]].map(([a, b]) => [a, b].map((c) => new T.Color(c)));
+  /** Dim the scene from day (0) to night (1) and light the windows. */
+  function hour(night) {
+    const mix = (day, dark) => day + (dark - day) * night;
+    scene.environmentIntensity = mix(0.55, 0.24);
+    key.intensity = mix(2.6, 0.9);
+    key.color.lerpColors(...keys, night);
+    rim.intensity = mix(0.7, 0.5);
+    rim.color.lerpColors(...rims, night);
+    pivot.traverse((o) => { if (o.material?.userData.window) o.material.emissiveIntensity = o.material.userData.window * windowLight(night); });
+  }
+  return { renderer, scene, pivot, light, hour };
 }
 
 async function open(id, base) {
@@ -58,6 +73,11 @@ export async function load(id, base = "glb/") {
     if (o.isMesh) {
       o.castShadow = o.receiveShadow = !o.material.transparent;
       o.frustumCulled = false;
+      const m = o.material;
+      if (m.name.endsWith(".window.glow") && !m.userData.window) {
+        m.userData.window = m.emissiveIntensity;
+        m.emissiveIntensity *= windowLight(0);
+      }
     }
   });
   const mixer = new T.AnimationMixer(gltf.scene);

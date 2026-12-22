@@ -27,7 +27,7 @@ def cords(d, v):
 
 def build():
     c = TONES
-    head, neck, red, bag, dark, pale, lamp, rim, ring = (f"{R}.{k}" for k in ("hide", "neck.hide", "vein", "sac.gill", "gill", "claw", "glow", "frame.gill", "trim"))
+    head, neck, red, bag, dark, pale, lamp, rim, ring = (f"{R}.{k}" for k in ("hide", "neck.hide", "vein", "sac.gill", "gill", "claw", "window.glow", "frame.gill", "trim"))
     height = lambda n: n.math("ADD", n.new("SeparateXYZ", {0: n.pos}).outputs[2], n.math("MULTIPLY", n.math("SUBTRACT", n.noise(0.5, 4), 0.5), 3.0))
 
     def brow(n, col, r):
@@ -52,7 +52,8 @@ def build():
     sac(bag, c["sac"])
     hole(dark)
     claw(pale)
-    material(lamp, c["window"], 0.4, glow=0.25)
+    # Full strength is for the dead of night. By day a viewer shows a twentieth.
+    material(lamp, c["window"], 0.4, glow=5)
     worm(rim, c["frame"])
     material(ring, c["collar"][1], 0.45, 0.0, vary=(c["collar"][0], 1.8, 0.9), grime=(0x140D10, 0.8), bevel=0)
 

@@ -339,7 +339,8 @@ async function remaster(fleet){
  uniform vec3 center;
  vec3 finish(vec3 rgb,vec3 n,vec3 world){
   if(dusk)rgb*=vec3(1.,.81,.79);
-  rgb=mix(rgb,rgb*vec3(.64,.77,.94),moonlight);
+  // Moonlight tints what it falls on, not what shines by itself.
+  rgb=mix(rgb,rgb*vec3(.64,.77,.94),moonlight*(1.-min(1.,max(glow.r,glow.g))));
   vec3 mist=mix(dusk?vec3(.99,.66,.49):vec3(.77,.89,.96),vec3(.105,.17,.29),moonlight);
   float far=flight?length((center-world)*vec3(1.,1.,sqrt(2./3.))):0.;
   return mix(rgb,mist,smoothstep(230.,820.,far));
@@ -361,7 +362,7 @@ async function remaster(fleet){
   others:finished.filter(r=>/craft|ships|vehicles$/.test(r.group)&&!Object.values(REMASTERED).includes(r.name)).map(r=>r.name),
   view({center,angle,flight,studio=false,...rest}){
    const [a,b,t,c]=angle,k=Math.sqrt(2/3);
-   pen.use({...rest,center,angle,flight,squash:[1,1,k],ortho:!flight,
+   pen.use({...rest,night:rest.moonlight,center,angle,flight,squash:[1,1,k],ortho:!flight,
     eye:flight?[center[0],center[1],center[2]*k]:[a*c,b*c,t],
     sun:[-.539,.27,.798],sunColor:studio?[1.5,1.46,1.38]:[1.8,1.7,1.55],
     sky:studio?[.4,.43,.49]:[.34,.4,.48],ground:studio?[.17,.165,.165]:[.12,.115,.11]});
