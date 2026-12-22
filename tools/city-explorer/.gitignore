@@ -50,6 +50,10 @@
 !/models/glb/
 /models/glb/*
 !/models/glb/*.glb
+!/models/humans/
+/models/humans/*
+!/models/humans/*.py
+!/models/humans/README.md
 !/models/vendor/
 !/models/shots/
 /models/shots/*

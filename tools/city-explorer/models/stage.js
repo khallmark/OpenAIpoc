@@ -66,7 +66,8 @@ async function open(id, base) {
 
 export async function load(id, base = "glb/") {
   const gltf = await open(id, base), info = gltf.scene.userData.openapoc;
-  const shared = (await spec).clipFiles[info.rig];
+  // A person with a body of their own also has clips solved for it.
+  const shared = info.body ? `${info.body}.clips` : (await spec).clipFiles[info.rig];
   if (shared && !sharedClips.has(shared)) sharedClips.set(shared, open(shared, base).then((g) => g.animations));
   let clips = shared ? await sharedClips.get(shared).catch((error) => { sharedClips.delete(shared); throw error; }) : gltf.animations;
   // A skirt brings its own motion for each shared clip. With a weapon in hand
@@ -167,6 +168,7 @@ export function attach(parent, socketName, child, childSocket) {
 // Swap one armour part for the same part from another suit. Both files use
 // the same skeleton, so the donor mesh binds to the wearer's bones.
 export function wear(agent, donor, part) {
+  if (agent.info.body !== donor.info.body) throw Error(`${donor.id} is not cut for the body of ${agent.id}`);
   const meshes = (m) => {
     const node = m.root.getObjectByName(part);
     return node.isSkinnedMesh ? [node] : node.children.filter((c) => c.isSkinnedMesh);
