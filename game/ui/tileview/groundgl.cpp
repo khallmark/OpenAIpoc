@@ -6,6 +6,7 @@
 #endif
 #include "groundshaders.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <iterator>
 #include <map>
@@ -76,6 +77,7 @@ struct GroundGL::State : ExplorerGL
 		float tint[3]{};
 	};
 	std::vector<Pane> panes;
+	std::vector<size_t> paneOrder;
 	bool pairs = false;
 
 	void initGlass(const GroundMesh &map)
@@ -101,6 +103,8 @@ struct GroundGL::State : ExplorerGL
 				glTexParameteri(GL_TEXTURE_2D, key, GL_NEAREST);
 		}
 		glActiveTexture(GL_TEXTURE0);
+		std::map<std::tuple<int, std::string, std::array<float, 3>>, size_t> groups;
+		std::vector<std::vector<size_t>> runs;
 		for (auto &b : map.batches)
 		{
 			if (!b.glass || b.effect == "joined")
@@ -148,8 +152,24 @@ struct GroundGL::State : ExplorerGL
 			if (sheet && texels)
 				for (int i = 0; i < 3; ++i)
 					p.tint[i] = std::round(257. * sum[i] / texels) / 65535.;
+
+			// Match expandPanes: windows blend at their group's first occurrence,
+			// while each field keeps its own position. Opaque frames stay in batch order.
+			size_t run = runs.size();
+			if (!p.field)
+			{
+				std::array<float, 3> shape{};
+				if (p.shell)
+					std::copy_n(p.shell, 3, shape.begin());
+				run = groups.emplace(std::make_tuple(b.floor, b.effect, shape), run).first->second;
+			}
+			if (run == runs.size())
+				runs.emplace_back();
+			runs[run].push_back(panes.size());
 			panes.push_back(p);
 		}
+		for (auto &run : runs)
+			paneOrder.insert(paneOrder.end(), run.begin(), run.end());
 	}
 
 	void placement(size_t offset)
@@ -173,8 +193,9 @@ struct GroundGL::State : ExplorerGL
 		bool frames = stage == GlassPass::Frames;
 		glUniform1i(glGetUniformLocation(pass, "frames"), frames);
 		glUniform1i(glGetUniformLocation(pass, "under"), stage == GlassPass::Under);
-		for (auto &p : panes)
+		for (size_t i = 0; i < panes.size(); ++i)
 		{
+			auto &p = panes[frames ? i : paneOrder[i]];
 			auto &b = p.batch;
 			if (b.floor >= camera.level || (camera.solo && b.floor != camera.level - 1) ||
 			    (frames && p.shell) || (p.field && !frames && stage != GlassPass::Front))
