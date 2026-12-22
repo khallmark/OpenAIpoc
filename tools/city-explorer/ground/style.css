@@ -134,6 +134,7 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
 #clock { width: clamp(90px, 15vw, 180px); accent-color: #ff9d4d; min-width: 0; }
 #clockText { width: 42px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #battle label { white-space: nowrap; }
+#battle select { width: auto; height: 32px; font-size: 13px; }
 #battle [hidden] { display: none; }
 #battleNote { position: absolute; top: calc(100% + 5px); right: 0; background: #101e2d; color: #ffce87; border-radius: 6px; padding: 8px; }
 #seed { width: 58px; background: #0d1a27; color: inherit; border: 1px solid var(--line); border-radius: 5px; padding: 4px; }

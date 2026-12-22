@@ -18,7 +18,7 @@ const get = async (path, as) => {
 const texture = (path) => new T.TextureLoader().loadAsync(at(path));
 // Pixels per library unit, as in compare.py, and the city's sprite height per unit.
 const CITY = Math.SQRT2, UNIT = CITY * 1.39, RISE = CITY * Math.cos(Math.PI / 6);
-const CELL = 1.46; // one equipment cell, as in source/pods.py
+const CELL = 1.46; // one equipment cell, as in source/equipment_parts.py
 const FLIGHT = { "alien-scout": "scout", "valkyrie-interceptor": "valk", "hawk-air-warrior": "hawk", hoverbike: "bike" };
 const MODES = { finished: 0, clay: 1, wire: 2 };
 
