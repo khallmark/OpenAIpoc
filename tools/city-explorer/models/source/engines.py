@@ -81,7 +81,7 @@ def turbine(M, r, k, cowl="steel", rib="copper", tail="steel", n=48):
     cowl, rib, tail = (getattr(M, x) for x in (cowl, rib, tail))
     s = lambda pts: crisp([(a * k, b * q, *c) for a, b, *c in pts])
     # The cowl runs in one curve from the fan round the polished lip and back.
-    lip = arc((-2.22, 0.715), (-2.20, 0.885), 0.24, 8 if fine else 6)
+    lip = arc((-2.30, 0.715), (-2.28, 0.885), 0.25, 8 if fine else 6)
     groove = [(-1.54, 0.90), (-1.52, 0.87), (-1.41, 0.87), (-1.39, 0.90)] if fine else []
     m.lathe(s([(-1.30, 0.70), (-2.05, 0.703)] + [(*at, M.chrome) for at in lip[:-1]] + [lip[-1], (-1.88, 0.908)] + groove + [(-1.16, 0.895), (-1.14, 0.945, M.copper), (-1.02, 0.945, M.copper), (-0.99, 0.90), (-0.80, 0.84), (-0.69, 0.62)]), cowl, sides=n, caps=False, flow=1)
     m.lathe(s([(-1.30, 0.71), (-1.29, 0.0)]), M.black, sides=n // 2, caps=False, flow=-1)
@@ -122,7 +122,7 @@ def booster(M, q, k, cowl="steel", rib="copper", n=28):
     cowl, rib = getattr(M, cowl), getattr(M, rib)
     s = lambda pts: crisp([(a * k, b * q) for a, b in pts])
     groove = [(-0.50, 0.28), (-0.48, 0.25), (-0.38, 0.25), (-0.36, 0.28)] if fine else []
-    m.lathe(s([(-0.55, 0.212), (-0.74, 0.212)] + arc((-0.84, 0.215), (-0.83, 0.278), 0.085, 7 if fine else 5) + [(-0.70, 0.284)] + groove + [(-0.14, 0.28), (-0.10, 0.20)]), cowl, sides=n, caps=False, flow=1)
+    m.lathe(s([(-0.55, 0.212), (-0.74, 0.212)] + arc((-0.94, 0.215), (-0.93, 0.278), 0.095, 7 if fine else 5) + [(-0.70, 0.284)] + groove + [(-0.14, 0.28), (-0.10, 0.20)]), cowl, sides=n, caps=False, flow=1)
     m.lathe(s([(-0.55, 0.215), (-0.545, 0.0)]), M.black, sides=n // 2, caps=False, flow=-1)
     fan = rotor(M, q, k, -0.77, 0.072, 0.208, 0.17, 14 if fine else 12, 16 if fine else 12, (1.74, 0.125, 9), fine)
     m.lathe(s([(-0.12, 0.21), (0.75, 0.21)]), M.black, sides=n // 2, caps=False)
