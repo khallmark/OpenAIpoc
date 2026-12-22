@@ -1,8 +1,8 @@
 // The model library in the battlescape: remastered soldiers and weapons for
 // the firefight, and a line-up of the finished people or aliens. The page
 // keeps its older figures when the library is missing.
-import {RISE, suits, weapons, openFloor} from './battle.js';
-import {project, build} from './effects.js';
+import {RISE, RELEASE, suits, weapons, openFloor} from './battle.js';
+import {project, build, LIGHT_WALLS} from './effects.js';
 import {arms} from './arms.js';
 import {groundLight} from '../scene-light.js';
 
@@ -15,6 +15,7 @@ const YAW = Math.PI/4, TO_CAMERA = [Math.cos(YAW)*Math.cos(Math.PI/6), Math.sin(
 // The frame's light is that of a sheltered room. Scale it as the scene shader
 // lights a floor at the same point: under the sky or a roof, in sun or shadow.
 const shelter = `
+#define NEARBY_WALLS
 uniform vec3 center, room, open, key;
 uniform highp sampler2D skyDepth;
 uniform highp sampler2DShadow sunDepth;
@@ -44,7 +45,7 @@ export async function openUnits(gl, redraw) {
     const pen = createPen(gl, {project, finish, shelter});
     pen.use({});
     const program = gl.getParameter(gl.CURRENT_PROGRAM);
-    for (const [name, slot] of [['sunDepth',1],['skyDepth',6]]) gl.uniform1i(gl.getUniformLocation(program, name), slot);
+    for (const [name, slot] of [['sunDepth',1],['skyDepth',6],['nearbyWalls',LIGHT_WALLS]]) gl.uniform1i(gl.getUniformLocation(program, name), slot);
 
     // The fight keeps its models at full detail. The line-up's go when it does.
     const shelf = new Map(), guests = new Map();
@@ -78,14 +79,21 @@ export async function openUnits(gl, redraw) {
     const worn = WORN.map(name => finished.find(r => r.name===name)?.model), spare = worn.find(Boolean);
     if (!spare) throw Error('No suit is finished.');
     const people = await Promise.all(worn.map(id => open(id ?? spare)));
-    const guns = Object.fromEntries(await Promise.all(Object.entries(weapons).map(async ([key, {icon}]) => {
-        const id = finished.find(r => r.art===`item${icon}`)?.model;
-        return [key, id && await open(id)];
-    })));
+    // Models of weapons, rounds and devices, by the number of their icon.
+    const stock = new Map();
+    async function fetchItems(items) {
+        await Promise.all(items.flatMap(({icon, ammo}) => [icon, ammo ?? icon]).map(async icon => {
+            const id = finished.find(r => r.art===`item${icon}`)?.model, model = id && await open(id);
+            model?.root.updateMatrixWorld(true);
+            stock.set(icon, model);
+        }));
+    }
+    await fetchItems(Object.values(weapons));
     // The game says which weapons take both hands. The rest use the clips that
     // leave the left arm free.
-    const both = new Set(Object.keys(weapons).filter(key => rows.find(r => r.art===`item${weapons[key].icon}`)?.hands===2));
-    const clip = (key, name) => both.has(key) ? name : `${name}_one_handed`;
+    const both = new Set(rows.filter(r => r.hands===2).map(r => r.art));
+    const twoHanded = item => both.has(`item${item.icon}`);
+    const clip = (item, name) => twoHanded(item) ? name : `${name}_one_handed`;
 
     // Blend clips given as [name, seconds, weight]. Nothing carries over from
     // the last call, so scrubbing and replays give the same pose.
@@ -137,16 +145,36 @@ export async function openUnits(gl, redraw) {
         }
         return invader ? alien : people[0];
     }
-    for (const gun of Object.values(guns)) if (gun) gun.root.updateMatrixWorld(true);
-
     // Where each weapon ends in the firing pose. The older weapons are boxes.
     const muzzles = {}, grip = people[0].root.getObjectByName('grip_r').matrixWorld;
-    for (const key in weapons) {
-        pose(people[0], [[clip(key, 'fire'), .04, 1]]);
-        const tip = guns[key]?.root.getObjectByName('muzzle')?.getWorldPosition(new T.Vector3())
-            ?? new T.Vector3(0, arms[key][0][2], Math.max(...arms[key].map(([x,,, half]) => x+half)));
+    function measure(key, item) {
+        const swung = item.throw || item.kind==='slash';
+        pose(people[0], [swung ? ['throw', RELEASE, 1] : [clip(item, 'fire'), .04, 1]]);
+        const tip = swung ? new T.Vector3() : stock.get(item.icon)?.root.getObjectByName('muzzle')?.getWorldPosition(new T.Vector3())
+            ?? (arms[key] ? new T.Vector3(0, arms[key][0][2], Math.max(...arms[key].map(([x,,, half]) => x+half))) : new T.Vector3(0, 0, 2));
         const {x, y, z} = tip.applyMatrix4(grip);
         muzzles[key] = [z, -x, y/RISE];
+    }
+    for (const key in weapons) measure(key, weapons[key]);
+    // Fetch an item the firefight does not use. Returns its muzzle, or nothing
+    // until it has loaded; `redraw` tells when to ask again.
+    const ordered = new Set();
+    function equip(key, item) {
+        if (!muzzles[key] && !ordered.has(key)) {
+            ordered.add(key);
+            fetchItems([item]).catch(e => console.warn(`${item.name} could not be loaded.`, e)).then(() => { measure(key, item); redraw(); });
+        }
+        return muzzles[key];
+    }
+    // Thin out a figure and what it holds; 1 is solid again.
+    function veil(model, see) {
+        if (see===1 && !model.veiled) return;
+        model.veiled = see<1;
+        model.root.traverse(({isMesh, material: m}) => {
+            if (!isMesh) return;
+            const {opacity, transparent} = m.userData.solid ??= {opacity: m.opacity, transparent: m.transparent};
+            Object.assign(m, {opacity: opacity*see, transparent: transparent || see<1});
+        });
     }
 
     function light({rig, hazy, front, angle, scale, pan, center, sceneLight = groundLight(rig, RISE, [])}) {
@@ -155,31 +183,44 @@ export async function openUnits(gl, redraw) {
             sceneLight, ortho: true, eye: [cos*rise, sin*rise, tilt]});
     }
 
-    function fight(soldiers, view, boxes) {
+    function fight({units: soldiers, items}, view, boxes) {
         light(view);
+        for (const {icon, at, dir, roll} of items) {
+            const model = stock.get(icon);
+            if (!model) continue;
+            // Missiles stand on their tails in the library. Lay them along the way.
+            const place = stand(at, Math.atan2(dir[1], dir[0]));
+            place.multiply(new T.Matrix4().makeRotationX(roll || Math.PI/2-Math.atan2(dir[2]*RISE, Math.hypot(dir[0], dir[1]))));
+            pen.draw(model, place);
+        }
         for (const u of soldiers) {
-            if (!u.visible) continue;
-            const person = u.alien ? enemy() : people[suits.indexOf(u.suit)], gun = guns[u.weapon];
+            const see = u.fade ?? 1;
+            if (!u.visible || see<.01) continue;
+            const person = u.alien ? enemy() : people[suits.indexOf(u.suit)], gun = !u.empty && stock.get(u.item.icon);
             if (!person) continue; // still loading
             const toward = to => Math.atan2(to[1]-u.at[1], to[0]-u.at[0]);
             const from = toward(u.turn.from ?? u.aim), swing = toward(u.aim)-from;
             const yaw = from + Math.atan2(Math.sin(swing), Math.cos(swing))*u.turn.done;
-            const firing = u.since < person.clips.find(c => c.name===clip(u.weapon, 'fire')).duration;
-            const idle = both.has(u.weapon) ? 'idle_two_handed' : 'idle_one_handed';
-            pose(person, [[idle, u.time, 1-u.ready], firing ? [clip(u.weapon, 'fire'), u.since, u.ready] : [clip(u.weapon, 'aim'), u.time, u.ready]]);
+            const firing = u.since < person.clips.find(c => c.name===clip(u.item, 'fire')).duration;
+            const idle = u.empty ? 'idle' : `idle_${twoHanded(u.item) ? 'two' : 'one'}_handed`;
+            // What is thrown or worn is not aimed.
+            const ready = u.item.throw || u.item.worn ? 0 : u.ready;
+            if (u.swing!==null) pose(person, [['throw', u.swing, 1]]);
+            else pose(person, [[idle, u.time, 1-ready], firing && !u.item.work ? [clip(u.item, 'fire'), u.since, ready] : [clip(u.item, 'aim'), u.time, ready]]);
             const run = Math.hypot(u.aim[0]-u.at[0], u.aim[1]-u.at[1]);
-            lean(person, u.ready*Math.max(-.6, Math.min(.6, Math.atan2((u.aim[2]-u.at[2])*RISE, run))));
-            const hold = both.has(u.weapon) && gun?.root.getObjectByName('support');
+            lean(person, (u.swing!==null || u.item.work ? 0 : ready)*Math.max(-.6, Math.min(.6, Math.atan2((u.aim[2]-u.at[2])*RISE, run))));
+            const hold = twoHanded(u.item) && gun?.root?.getObjectByName('support');
             person.twoHanded = Boolean(hold);
             if (hold) { hold.getWorldPosition(person.support.position); steady(person); }
             const feet = [u.at[0], u.at[1], u.at[2]-9], place = stand(feet, yaw);
             if (view.lampLit) pen.use({sceneLight: view.lampLit(u.at)});
+            veil(person, see);
             pen.draw(person, place);
             view.spots.push([...feet, 9]);
             const hand = place.multiply(person.root.getObjectByName('grip_r').matrixWorld);
             // A weapon's origin is its grip.
-            if (gun) pen.draw(gun, hand);
-            else {
+            if (gun) { veil(gun, see); pen.draw(gun, hand); }
+            else if (!u.empty && arms[u.weapon]) {
                 const [left, up, barrel, at] = [0,1,2,3].map(i => new T.Vector3().setFromMatrixColumn(hand, i).multiply(new T.Vector3(1,1,RISE)).toArray());
                 build(boxes, arms[u.weapon], at, barrel, left.map(v => -v), up);
             }
@@ -252,5 +293,5 @@ export async function openUnits(gl, redraw) {
         });
         return true;
     }
-    return {on: true, muzzles, fight, gather, parade, dismiss: () => { cast = []; turn++; release(); }};
+    return {on: true, muzzles, equip, has: icon => Boolean(stock.get(icon)), fight, gather, parade, dismiss: () => { cast = []; turn++; release(); }};
 }

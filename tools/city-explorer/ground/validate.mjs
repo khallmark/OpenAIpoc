@@ -842,7 +842,14 @@ for (const {id, count} of sets) {
             const reversed=stage({...map,instances,batches},options);
             assert(battle.removals.some(r=>r.cause==='collapse'));
             for (const r of reversed.removals) r.part=instances.length/4-1-r.part;
-            assert(isDeepStrictEqual(reversed,battle),'mesh batching changed the replay');
+            // Functions never compare equal, so compare what each act draws.
+            const drawn=tl=>({...tl,acts:tl.acts.map(({draw,...act})=>[.1,.5,.9].map(k=>{
+                const out={sprites:[],beams:[],lights:[],items:[]};
+                draw(act.life*k,out);
+                return {...act,out};
+            }))});
+            assert(battle.acts.length>0);
+            assert(isDeepStrictEqual(drawn(reversed),drawn(battle)),'mesh batching changed the replay');
         }
         layouts++;
     }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {lightsAt,projection} from './shot.js';
 import {firstSurface} from './city.js';
 import {groundShot} from './ground.js';
+import {arsenal,alienItems} from '../ground/arsenal.js';
 
 test('ground picks invert the camera including floor height, pan and zoom',()=>{
     const view=projection([120,72,30],Math.PI/4,Math.PI/6,2*Math.SQRT2,Math.sqrt(8/3),-11,25);
@@ -51,4 +52,31 @@ test('a wall stops both shooters, breaks on impact and returns after reset',()=>
     }
     assert.throws(()=>groundShot(map,null,false,'plasma',[46,12,2],[100,12,11]),/barrel/);
     assert.throws(()=>groundShot(map,null,false,'plasma',[-1,12,2],[100,12,11]),/floor/);
+});
+
+test('every item of the arsenal repeats exactly, resets clean and only live rounds break walls',()=>{
+    const cells=[];
+    for (let y=0;y<5;y++) for (let x=0;x<6;x++) cells.push(x,y,0,0);
+    const map={size:[6,5,1],instances:[...cells,4,2,0,1]};
+    const finite=v=>typeof v==='number' ? !Number.isNaN(v) : !v || typeof v!=='object' || Object.values(v).every(finite);
+    assert.deepEqual(alienItems.filter(id=>!arsenal[id]),[]);
+    for (const [id,item] of Object.entries(arsenal)) {
+        const use=()=>groundShot(map,null,false,id,[36,60,2],item.work ? [84,60,2] : [112,60,11],[8,0,9]);
+        const shot=use(), again=use();
+        let seen=0;
+        // Seek backwards: nothing may carry over from a later moment.
+        for (let t=shot.duration;t>0;t-=.31) {
+            const frame=shot.frame(t);
+            assert.ok(finite(frame),`${id} at ${t}`);
+            assert.deepEqual(again.frame(t),frame,id);
+            seen=Math.max(seen,frame.sprites.length+frame.beams.length);
+        }
+        assert.ok(seen>0,`${id} shows nothing`);
+        const start=shot.frame(0), end=shot.frame(shot.duration);
+        assert.equal(start.sprites.length+start.beams.length+start.removed.size,0,`${id} is not clean at rest`);
+        if (item.soft || item.work) assert.equal(end.removed.size,0,`${id} broke the building`);
+    }
+    assert.deepEqual([...groundShot(map,null,false,'grenade',[36,60,2],[112,60,11],[8,0,9]).frame(5).removed],[30]);
+    // A sword that reaches nothing leaves no mark.
+    assert.equal(groundShot(map,null,false,'sword',[12,60,2],[90,60,11],[8,0,9]).frame(1).scorch.length,0);
 });
