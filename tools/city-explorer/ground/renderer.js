@@ -71,19 +71,28 @@ layout(location=0) in vec3 position;
 layout(location=1) in vec3 surface;
 layout(location=3) in vec2 spriteUV;
 layout(location=4) in float behind;
+layout(location=5) in float weave;
 uniform vec2 floors;
 uniform bool walls, classic, decal, frames;
 uniform int metal;
+uniform vec3 shell;
+uniform int layer;
 uniform float spin;
 out vec2 uv;
 out vec2 padXY;
 out vec2 spindle;
 out vec3 shellNormal;
+flat out float dither;
 flat out vec3 normal;
 flat out int cutout;
 flat out int finish;
 void main() {
     int kind = int(cell.w) & 3;
+    dither=weave;
+    if (layer>0 && int(weave)+1!=layer) {
+        gl_Position=vec4(2.,2.,2.,1.);
+        return;
+    }
     bool curtain=glazing && spriteUV.x==-251.;
     if (cell.z<floors.x || cell.z>floors.y || (!walls && (kind==1 || kind==2 || curtain))) {
         gl_Position=vec4(2.,2.,2.,1.);
@@ -123,12 +132,24 @@ void main() {
     vec3 point=position;
     normal=surface;
     if (metal==4) {
-        // Quarter ellipses, 21 across and 19 high. Straight panels have
-        // no curvature along their extrusion. Keep the outward normals
+        // Quarter ellipses. Domes turn about the axis behind the glass,
+        // necks about the one in front of it. Straight panels have no
+        // curvature along their extrusion. Keep the outward normals
         // continuous across the seams before orienting them to the eye.
+        // Tiles are 24 texels square and 20 high, and heights are drawn
+        // 1.633 times taller on screen.
+        float radius=shell.x, rise=shell.y;
         vec2 side=sign(surface.xy);
         vec2 radial=(position.xy-12.+12.*side)*abs(side);
-        shellNormal=vec3(radial/21.,(position.z-1.)/19.*(21./(19.*1.633)));
+        if (shell.z==1.) {
+            vec2 axis=12.+12.*side-position.xy;
+            float reach=max(.001,length(axis));
+            radial=axis/reach*max(0.,24.-reach);
+        }
+        float height=surface.z<0. ? 20.-position.z : position.z-20.+rise;
+        shellNormal=vec3(radial/radius,sign(surface.z)*height/rise*radius/(rise*1.633));
+        // Flat gussets fill the corners beyond a neck.
+        if (abs(surface.z)>.999) shellNormal=surface;
     }
     if (spin!=0.) {
         float c=cos(spin), s=sin(spin);
@@ -351,6 +372,10 @@ in vec2 fieldUV;
 in vec2 padXY;
 in vec2 spindle;
 in vec3 shellNormal;
+uniform vec3 shell;
+flat in float dither;
+uniform bool layered, under;
+uniform highp sampler2D oddGlass, evenGlass;
 uniform highp int metal;
 in vec3 world;
 flat in vec3 normal;
@@ -572,20 +597,31 @@ vec3 liftFinish(vec3 base) {
     return rgb-.65*max(rgb-.87,vec3(0.));
 }
 void shade() {
-    if (metal==4) {
-        // The sprite includes the view through the dome. Projecting it
-        // here would paint the truss and the floor onto the curved shell.
+    if (metal==4 && !mesh) {
+        // The sprite holds one fixed view of the glass, and its clear texels
+        // hold filler. Projecting either would smear them over the shell.
         vec3 eye=vec3(angle.xy*angle.w,angle.z);
         vec3 n=normalize(shellNormal);
-        shadingNormal=dot(n,eye)<0. ? -n : n;
-        vec3 ray=reflect(-eye,n);
-        float rim=pow(1.-min(1.,abs(dot(n,eye))),3.);
-        float horizon=smoothstep(-.35,.45,ray.z);
-        float strip=1.-smoothstep(.0,.085,abs(ray.z-.62));
-        vec3 tint=lightSurface(vec3(.19,.52,.88));
-        vec3 environment=mix(roomLight,skyLight,exposure);
-        color=vec4(mix(tint,environment,.06+.2*horizon+.29*rim+.4*strip),
-                   .22+.43*rim+.11*horizon+.13*strip);
+        if (dot(n,eye)<0.) n=-n;
+        shadingNormal=n;
+        // Paint measured from the sprites against the normal on screen:
+        // right, up and toward the viewer. Both sides share one ramp.
+        vec3 v=vec3(dot(n.xy,vec2(angle.y,-angle.x)),n.z*angle.w-dot(n.xy,angle.xy)*angle.z,dot(n,eye));
+        float key=dot(v,vec3(-.34,.17,.925));
+        vec3 paint=mix(vec3(.08,.13,.13),vec3(.02,.45,.41),smoothstep(-.02,.18,key));
+        paint=mix(paint,vec3(.157,.38,.827),smoothstep(.24,.42,key));
+        paint=mix(paint,vec3(.302,.541,.859),smoothstep(.42,.58,key));
+        // Flat roofs are one color. Their sprites also draw a slab edge that
+        // the next tile covers, which would rule lines across the glass.
+        if (shell.z>1.) paint=vec3(.173,.51,.557);
+        float glint=shell.z>1. ? 0. : smoothstep(.965,.996,dot(v,vec3(-.247,.062,.967)));
+        // Only rounded corners glint. Along a straight side the normal stays
+        // the same, which would stretch the oval into a bar.
+        glint*=smoothstep(.1,.6,2.*abs(n.x*n.y)/max(.0001,dot(n.xy,n.xy)));
+        paint=mix(paint,vec3(1.),glint);
+        lightSurface(paint); // Finds the sky exposure.
+        vec3 level=relit ? min(vec3(1.),mix(roomLight,skyLight,exposure)+.5*keyLight) : vec3(1.);
+        color=vec4(paint*mix(level,vec3(1.),.35*glint),.5+.3*glint);
         return;
     }
     vec2 size=vec2(textureSize(atlas,0));
@@ -648,9 +684,9 @@ void shade() {
                 float horizon=smoothstep(-.28,.32,ray.z);
                 sky=environment*(.46+.68*horizon)+keyLight*pow(max(0.,dot(ray,normalize(sun*vec3(1.,1.,1.633)))),36.);
             }
-            color.rgb=mix(color.rgb,sky,.14+.54*rim+.09*abs(normal.z));
+            color.rgb=mix(color.rgb,sky,.04+.6*rim);
         }
-        color.a=metal==3 ? .55 : .31+.42*rim;
+        color.a=metal==3 ? .55 : layered ? .5+.23*rim : .31+.42*rim;
         // The checkerboard leaves the lift dots exposed. Keep it near 1:1,
         // then return to smooth glazing on close-ups and oblique views.
         if (size.x==2048.) {
@@ -667,6 +703,20 @@ void main(){
     info=vec4(0.);
     shade();
     if (classic) return;
+    if (layered) {
+        // Sprites dither glass on alternate pixels. Panes on the same pixels
+        // hide each other, so only the nearest shows. Panes on opposite
+        // pixels fill each other's gaps and hide what lies behind both.
+        float slack=fwidth(gl_FragCoord.z)+.0000005;
+        float odd=texelFetch(oddGlass,ivec2(gl_FragCoord.xy),0).r, even=texelFetch(evenGlass,ivec2(gl_FragCoord.xy),0).r;
+        if (gl_FragCoord.z>(dither>.5 ? even : odd)+slack) discard;
+        // One pane at most is left on each half. The one behind goes first
+        // and is opaque. Coplanar panes count the odd half as behind.
+        float other=dither>.5 ? odd : even;
+        bool behind=other<gl_FragCoord.z-slack || (dither<.5 && other<=gl_FragCoord.z+slack);
+        if (behind!=under) discard;
+        if (under) color.a=1.;
+    }
 #ifdef NEARBY_LIGHT
     if (animated && relit && passView==0 && !mesh)
         color.rgb+=nearbyLight(world,shadingNormal)*(.16+.84*color.rgb);
@@ -1003,64 +1053,17 @@ export function liftSpans({size,instances,batches}) {
     return groups;
 }
 
-function canopyPanel(cell) {
-    const sprite=cell>>3;
-    return sprite>=174 && sprite<=185; // 15F23–34, supported by separate truss meshes
-}
-
-// Floors already run bottom to top. Within a floor, sort by distance along
-// the camera axis, keeping the original instance slots for damage. A dome
-// must travel as a unit: its baked order handles the curved seams.
-export function canopyOrder({size,instances}, glass, apartments=true) {
-    const stride=size[0]+1, floors=new Map(), draws=[];
-    for (const batch of glass) {
-        // Field layers share a tint and can stay instanced.
-        if (instances[batch.offset/2+3]&4) {
-            draws.push(batch);
-            continue;
-        }
-        if (!floors.has(batch.z)) floors.set(batch.z,{tiles:new Map(),slots:[],groups:[]});
-        const {tiles,slots,groups}=floors.get(batch.z);
-        for (let i=0;i<batch.copies;i++) {
-            const offset=batch.offset+8*i, x=instances[offset/2], y=instances[offset/2+1];
-            const cell=instances[offset/2+3], kind=cell&3;
-            const pane={...batch,offset,copies:1};
-            if (apartments && canopyPanel(cell)) {
-                pane.effect='canopy';
-                tiles.set(x+y*stride,pane);
-            } else groups.push({x:x-(kind===1 ? .5 : 0),y:y-(kind===2 ? .5 : 0),panes:[pane]});
-            slots.push(draws.length);
-            draws.push(null);
-        }
-    }
-    for (const {tiles,groups} of floors.values()) {
-        for (const start of tiles.keys()) {
-            const queue=[start], panes=[];
-            let x=0,y=0;
-            for (const key of queue) {
-                if (!tiles.has(key)) continue;
-                panes.push(tiles.get(key));
-                tiles.delete(key);
-                x+=key%stride;
-                y+=Math.floor(key/stride);
-                queue.push(key-1,key+1,key-stride,key+stride);
-            }
-            panes.sort((a,b)=>a.offset-b.offset);
-            groups.push({x:x/panes.length,y:y/panes.length,panes});
-        }
-    }
-    let lastCos, lastSin;
-    return (cos,sin)=>{
-        if (cos===lastCos && sin===lastSin) return draws;
-        lastCos=cos;
-        lastSin=sin;
-        for (const {groups,slots} of floors.values()) {
-            groups.sort((a,b)=>(a.x-b.x)*cos+(a.y-b.y)*sin || a.panes[0].offset-b.panes[0].offset);
-            let i=0;
-            for (const group of groups) for (const pane of group.panes) draws[slots[i++]]=pane;
-        }
-        return draws;
-    };
+// Radius, rise and shape: 0 for a dome, 1 for a flared neck, 2 for a flat
+// roof. The supports are separate truss meshes, so the glass needs no paint.
+const shells = {
+    '15ACPOSH': {first:174, last:185, necks:[178,181], dome:[21,19,0], neck:[21,19,1]}, // 15F23–34
+    '18HYDRO': {first:156, last:179, necks:[164,171], dome:[22,20,0], neck:[22,20,1], roofs:[55,62,63], roof:[22,20,2]} // 18F143–170
+};
+function curvedShell(id,cell) {
+    const sprite=cell>>3, set=shells[id];
+    if (set?.roofs?.includes(sprite)) return set.roof;
+    if (!set || sprite<set.first || sprite>set.last) return;
+    return sprite>=set.necks[0] && sprite<=set.necks[1] ? set.neck : set.dome;
 }
 
 // Both GND formats keep the same local sprite numbers, but the reduced
@@ -1285,13 +1288,13 @@ export function renderer(canvas) {
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
         const uniforms = {program};
-        for (const name of ['angle','pan','scale','center','floors','walls','classic','decal','frames','casting','sunDepth','mesh','glazing','liftColor','phase','metal','overhead',...names]) {
+        for (const name of ['angle','pan','scale','center','floors','walls','classic','decal','frames','casting','sunDepth','mesh','glazing','liftColor','phase','metal','shell','layer','overhead',...names]) {
             uniforms[name] = gl.getUniformLocation(program, name);
         }
         return uniforms;
     }
     const caster = link(shadowFragment), uniforms = link(fragment, vertex,
-        ['source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow']);
+        ['layered','under','oddGlass','evenGlass','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow']);
     for (const pass of [caster, uniforms]) {
         pass.spin = gl.getUniformLocation(pass.program,'spin');
     }
@@ -1314,6 +1317,8 @@ export function renderer(canvas) {
     gl.uniform1i(caster.casting, true);
     gl.useProgram(uniforms.program);
     gl.uniform1i(uniforms.skyDepth, 6);
+    gl.uniform1i(uniforms.oddGlass, 8);
+    gl.uniform1i(uniforms.evenGlass, 9);
     const depth = gl.createTexture(), shadow = gl.createFramebuffer(), resolution = window.touchGPU ? 1024 : 1536;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, depth);
@@ -1344,12 +1349,14 @@ export function renderer(canvas) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    let panes, rotor, apartments, orderCanopies, finishes, rims;
+    let panes, rotor, model, art, setId, finishes, rims;
     function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops}) {
         rotor = fan;
         finishes = walls ?? [];
         rims = tops ?? [];
-        apartments = set.id==='15ACPOSH';
+        setId = set.id;
+        model = data;
+        art = atlas;
         panes = windowSprites[set.id] ?? [];
         upload(vertices, data);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
@@ -1447,6 +1454,21 @@ export function renderer(canvas) {
         } else attach(sceneFrame, sceneTextures, false);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
+    // Nearest glass on each half of the checkerboard. The scene keeps its own
+    // depth, so smoke, rain and units still sort against what they should.
+    const glassFrame = gl.createFramebuffer(), glassDepths = [gl.createTexture(), gl.createTexture()];
+    let glassW, glassH;
+    function sizeGlass(w, h) {
+        if (glassW===w && glassH===h) return;
+        [glassW, glassH] = [w, h];
+        glassDepths.forEach((texture, i) => {
+            gl.activeTexture(gl.TEXTURE8+i);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+            for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
+        });
+        gl.activeTexture(gl.TEXTURE0);
+    }
     function resolve() {
         if (!samples) return;
         gl.disable(gl.SCISSOR_TEST);
@@ -1473,6 +1495,85 @@ export function renderer(canvas) {
     }
     gl.bindVertexArray(null);
 
+    // Give each pane its own vertices, grouped by floor and finish, so a whole
+    // floor of glass takes a few draws. The shader inputs don't change.
+    const paneVAO = gl.createVertexArray(), paneVertices = gl.createBuffer(), paneCells = gl.createBuffer();
+    gl.bindVertexArray(paneVAO);
+    gl.bindBuffer(gl.ARRAY_BUFFER, paneVertices);
+    for (const [i, size, offset] of [[0,3,0],[1,3,12],[3,2,24]]) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, offset);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, paneCells);
+    for (const [i, size, offset] of [[2,4,0],[4,1,8],[5,1,10]]) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, size, gl.UNSIGNED_SHORT, false, 12, offset);
+    }
+    gl.bindVertexArray(null);
+    let paneFirst, paneTotal, paneRuns, rearSprites;
+    function expandPanes(behind) {
+        paneFirst = new Map();
+        paneRuns = [];
+        paneTotal = 0;
+        const groups = new Map();
+        for (const batch of glass) {
+            // Field layers share a tint and can stay instanced.
+            if (map.instances[batch.offset/2+3]&4) {
+                paneRuns.push(batch);
+                continue;
+            }
+            const key = [batch.z, batch.effect, batch.shell].join();
+            if (!groups.has(key)) {
+                const {z, effect, shell} = batch;
+                groups.set(key, {z, effect, shell, batches:[]});
+                paneRuns.push(groups.get(key));
+            }
+            groups.get(key).batches.push(batch);
+        }
+        for (const run of groups.values()) {
+            run.first = paneTotal;
+            for (const {offset, count, copies} of run.batches) {
+                for (let i=0; i<copies; i++, paneTotal+=count) paneFirst.set(offset+8*i, paneTotal);
+            }
+            run.vertices = paneTotal-run.first;
+        }
+        const data = new Float32Array(paneTotal*8);
+        for (const {offset, start, count, copies} of glass) {
+            for (let i=0; i<copies; i++) {
+                const first = paneFirst.get(offset+8*i);
+                if (first!==undefined) data.set(model.subarray(start*8, (start+count)*8), first*8);
+            }
+        }
+        upload(paneVertices, data);
+        rearSprites = behind;
+    }
+    // Tile steps keep the parity, so a sprite always paints the same half.
+    // Mostly clear or solid art counts as odd, like nearly every wall pane.
+    function evenDither(sprite) {
+        if (art.width!==2048) return false;
+        let even = 0, odd = 0;
+        for (let y=0; y<80; y++) for (let x=0; x<64; x++) {
+            const at = ((sprite>>5)*80+y)*2048+(sprite&31)*64+x;
+            if (art.pixels[4*at+3]>127) (x+y)&1 ? odd++ : even++;
+        }
+        return even>9*odd;
+    }
+    // Damage moves a pane's cell above every floor, as for instanced parts.
+    function placePanes() {
+        const data = new Uint16Array(paneTotal*6);
+        for (const {offset, count, copies, even} of glass) {
+            for (let i=0; i<copies; i++) {
+                const slot = offset/8+i, first = paneFirst.get(8*slot);
+                if (first===undefined) continue;
+                for (let v=first*6; v<(first+count)*6; v+=6) {
+                    for (let k=0; k<4; k++) data[v+k] = cells[4*slot+k];
+                    data[v+4] = rearSprites[slot];
+                    data[v+5] = +even;
+                }
+            }
+        }
+        upload(paneCells, data);
+    }
     let map, shadowKey, solid, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
     const intact = new Set();
     // Light from a storm reaches a room only near glazing in an outside wall:
@@ -1512,14 +1613,18 @@ export function renderer(canvas) {
     function setMap(scene) {
         map = scene;
         solid = scene.batches.filter(b=>!b.glass);
-        glass = scene.batches.filter(b=>b.glass && b.effect!=='joined');
-        framedGlass = apartments ? glass.filter(b=>!canopyPanel(scene.instances[b.offset/2+3])) : glass;
-        orderCanopies = canopyOrder(scene,glass,apartments);
+        glass = scene.batches.filter(b=>b.glass && b.effect!=='joined').map(b=>{
+            const shell=curvedShell(setId,scene.instances[b.offset/2+3]);
+            return {...b, shell, even:evenDither(scene.instances[b.offset/2+3]>>3)};
+        });
+        framedGlass = glass.filter(b=>!b.shell);
         parts = solid.concat(glass);
         storm.next = 0;
         storm.hullNext = 0;
         if (map.classic) upload(sprites, map.classic);
-        upload(rears, rearFinishes(map, finishes, panes, rims));
+        const behind = rearFinishes(map, finishes, panes, rims);
+        upload(rears, behind);
+        expandPanes(behind);
         hidden = null;
         hide(intact);
     }
@@ -1533,6 +1638,7 @@ export function renderer(canvas) {
         storm.strike = storm.hullArc = null;
         skyReady = false;
         upload(instances, cells);
+        placePanes();
         buildWindows();
         // Highest surface per tile for picking lightning targets, and the
         // raised tiles of a craft hull for its arcs.
@@ -1555,16 +1661,38 @@ export function renderer(canvas) {
         gl.uniform2f(pass.floors, solo ? level-1 : 0, level-1);
         gl.uniform1i(pass.walls, walls);
     }
+    function setFinish(pass, effect, shell) {
+        const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : effect==='membrane' ? 3 : shell ? 4 : 0;
+        if (shell) gl.uniform3fv(pass.shell,shell);
+        if (metal) gl.uniform1i(pass.metal,metal);
+        return metal;
+    }
+    function drawPanes(pass, level, solo, runs, visible) {
+        for (const run of runs) {
+            const {z, effect, shell, first, vertices} = run;
+            if (!vertices) {
+                if (visible(run)) drawParts(pass, level, solo, [run]);
+                continue;
+            }
+            if (!run.batches.some(visible)) continue;
+            if (z >= level || (solo && z !== level-1)) continue;
+            gl.uniform1i(pass.decal, false);
+            const metal=setFinish(pass, effect, shell);
+            gl.bindVertexArray(paneVAO);
+            gl.drawArrays(gl.TRIANGLES, first, vertices);
+            gl.bindVertexArray(null);
+            if (metal) gl.uniform1i(pass.metal,0);
+        }
+    }
     function drawParts(pass, level, solo, batches=solid) {
-        for (const {z, count, start, offset, copies, effect} of batches) {
+        for (const {z, count, start, offset, copies, effect, shell} of batches) {
             if (z >= level || (solo && z !== level-1)) continue;
             gl.uniform1i(pass.decal, !count);
             gl.vertexAttribPointer(2, 4, gl.UNSIGNED_SHORT, false, 0, offset);
             gl.bindBuffer(gl.ARRAY_BUFFER, rears);
             gl.vertexAttribPointer(4, 1, gl.UNSIGNED_SHORT, false, 0, offset/4);
             gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-            const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : effect==='membrane' ? 3 : effect==='canopy' ? 4 : 0;
-            if (metal) gl.uniform1i(pass.metal,metal);
+            const metal=setFinish(pass, effect, shell);
             if (count) gl.drawArraysInstanced(gl.TRIANGLES, start, count, copies);
             else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, copies);
             if (metal) gl.uniform1i(pass.metal,0);
@@ -1752,6 +1880,7 @@ export function renderer(canvas) {
             canvas.height = Math.round(h*ratio);
         }
         sizeTargets(canvas.width, canvas.height);
+        sizeGlass(canvas.width, canvas.height);
         if (!skyReady) {
             buildSky();
             skyReady = true;
@@ -1952,8 +2081,43 @@ export function renderer(canvas) {
                 gl.useProgram(uniforms.program);
             }
             gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            const panes = mode==='mesh' ? glass : orderCanopies(cos,sin).filter(visible);
-            drawParts(uniforms, level, solo, panes);
+            if (mode==='mesh') drawParts(uniforms, level, solo, glass);
+            else {
+                const sheets = paneRuns.filter(run=>run.vertices), pairs = glass.some(b=>b.even);
+                if (sheets.length) {
+                    gl.useProgram(caster.program);
+                    cameraView(caster);
+                    gl.uniform1i(caster.casting, false);
+                    gl.uniform1i(caster.glazing, true);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, glassFrame);
+                    gl.drawBuffers([gl.NONE]);
+                    gl.depthMask(true);
+                    glassDepths.forEach((texture, i) => {
+                        gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, texture, 0);
+                        gl.clear(gl.DEPTH_BUFFER_BIT);
+                        if (i && !pairs) return;
+                        gl.uniform1i(caster.layer, i+1);
+                        drawPanes(caster, level, solo, sheets, visible);
+                    });
+                    gl.depthMask(false);
+                    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+                    gl.uniform1i(caster.layer, 0);
+                    gl.uniform1i(caster.glazing, false);
+                    gl.uniform1i(caster.casting, true);
+                    gl.useProgram(uniforms.program);
+                }
+                if (pairs) {
+                    gl.uniform1i(uniforms.layered, true);
+                    gl.uniform1i(uniforms.under, true);
+                    drawPanes(uniforms, level, solo, sheets, visible);
+                    gl.uniform1i(uniforms.under, false);
+                }
+                for (const run of paneRuns) {
+                    gl.uniform1i(uniforms.layered, !!run.vertices);
+                    drawPanes(uniforms, level, solo, [run], visible);
+                }
+                gl.uniform1i(uniforms.layered, false);
+            }
             gl.uniform1i(uniforms.glazing, false);
             gl.depthMask(true);
             gl.uniform1i(uniforms.animated, false);

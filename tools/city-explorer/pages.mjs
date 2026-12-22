@@ -167,6 +167,9 @@ if(roster&&!groundPage.includes('id="roster"'))throw Error('Ground page layout c
 addPage('ground/',groundPage,'X-COM: Apocalypse | Explore the ground maps in 3D',
  'Step inside the police station, robot factory and X-COM base. Explore 48 ground tilesets floor by floor in your browser.',
  'A cutaway of the Mega-Primus police station with two patrol vehicles in the hangar.');
+// Temporary: original sprites beside the current models, from the same packs.
+if(!full)throw Error('The sprite comparison needs the full ground art');
+for(const file of ['index.html','compare.js'])files.set('glass-compare/'+file,source('glass-compare/'+file));
 // Refuse to reuse a folder that could contain a previous or private build.
 mkdirSync(output);
 for(const [name,data] of files){
