@@ -137,6 +137,35 @@ async function fields() {
     return [layers,await frame(36,'12',3,-36,52.8,.3),await frame(37,'16',4,0,31.5,1.05)];
 }
 
+async function glassFlash() {
+    const {decode}=await import('/ground/decode.js');
+    const {renderer}=await import('/ground/renderer.js');
+    const response=await fetch('/scenes/ground-15.bin');
+    const pack=decode(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const map=pack.views.find(v=>v.key==='01');
+    const canvas=document.querySelector('canvas');
+    canvas.style='width:360px;height:220px';
+    const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
+    gpu.setAtlas(pack);
+    // Look squarely at one apartment window without a lit wall behind it.
+    const window=map.batches.filter(b=>b.glass).flatMap(b=>Array.from({length:b.copies},(_,i)=>({...b,offset:b.offset+8*i,copies:1})))
+        .find(b=>[10,15,0,106<<3|1].every((v,i)=>map.instances[b.offset/2+i]===v));
+    gpu.setMap({...map,batches:[window]});
+    function pixel(position) {
+        const nearby=position ? [{position,color:[1,0,0],radius:36,intensity:.5}] : [];
+        gpu.draw({yaw:0,pitch:0,x:72*Math.SQRT2,y:-30*Math.sqrt(16/3),zoom:1,level:1,
+            walls:true,mode:'model',lit:true,profile:'interior',
+            fx:{nearby,lights:[],boxes:[],units:[],sprites:[],beams:[]}},null);
+        const rgba=new Uint8Array(4);
+        gl.readPixels(canvas.width/2,canvas.height/2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+        return [...rgba];
+    }
+    const off=pixel(), flash=pixel([248,372,10]), moved=pixel([240,380,10]);
+    if (!(off[3]>120 && off[3]<140 && flash[3]===off[3] && flash[0]>moved[0]+20))
+        throw Error(`Expected a directional glint without opacity change: ${off}; ${flash}; ${moved}`);
+    if (String(pixel())!==String(off) || gl.getError()) throw Error('Flash survived reset');
+}
+
 // Paint a carpet green, and both its lower right trim and the space around it
 // red. Any red on the slab would draw a line along every join.
 async function floorJoins() {
@@ -173,6 +202,7 @@ try {
     page=await launch({width:360,height:220,ratio:2});
     await page.go(server.url+'/audit/');
     const [layers,church,access]=await page.run(`(${fields})()`);
+    await page.run(`(${glassFlash})()`);
     const [floor,filler]=await page.run(`(${floorJoins})()`);
     assert.deepEqual(page.errors,[]);
     const near=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<=3);
