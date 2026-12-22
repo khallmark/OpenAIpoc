@@ -631,9 +631,9 @@ function shotParticles(t,lights){
 function equipmentAt(craft,t){
  const last=id=>scene.shots.reduce((a,s)=>s.source===craft&&s.w.id===id&&s.t0<=t?Math.min(a,t-s.t0):a,Infinity);
  const hit=craft===scene.scout?scene.effects.reduce((a,e)=>e.shield&&e.t<=t?Math.max(a,Math.exp((e.t-t)*5)):a,0):0;
- // The weapons playground has one hovering craft and no pursuit.
- const chase=scene.doom&&t<scene.doom;
- return {throttle:scene.doom?.7:.25,burner:chase&&craft!==scene.scout?1:0,shot:last,hit,active:!(t>=scene.doom)};
+ // The weapons playground has one hovering craft, no Scout and no pursuit.
+ const chase=scene.scout&&t<scene.doom;
+ return {throttle:scene.scout?.7:.25,burner:chase&&craft!==scene.scout?1:0,shot:last,hit,active:!(t>=scene.doom)};
 }
 // Called after the city draws, with the same camera.
 function drawBattle(a,b,tilt,c,w,h,width,height){
@@ -641,9 +641,10 @@ function drawBattle(a,b,tilt,c,w,h,width,height){
  gl.disable(gl.CULL_FACE);
  if(!intact){
   fleet.view({sceneLight,flight:false,dusk,studio:false,moonlight:sceneLight.night,time:t,center:[X,Y,Z],angle:[a,b,tilt,c],scale:[s*2/w,s*2/h]});
-  for(const craft of scene.crafts){
-   if(t<craft.from||t>=craft.to)continue;
-   const q=pose(craft,t);
+  // Far to near: flames, shields and cloaked hulls show what is already behind them.
+  const near=({q})=>q.x*a*c+q.y*b*c+q.z*tilt;
+  const flying=scene.crafts.filter(craft=>t>=craft.from&&t<craft.to).map(craft=>({craft,q:pose(craft,t)}));
+  for(const {craft,q} of flying.sort((m,n)=>near(m)-near(n))){
    remastered?.effects(fleet[craft.model])?.pose(t,equipmentAt(craft,t));
    fleet.place(fleet[craft.model],[q.x,q.y,q.z,q.angle+Math.PI/2],q.bank,q.pitch);
   }
