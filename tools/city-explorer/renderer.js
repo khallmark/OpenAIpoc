@@ -648,6 +648,8 @@ gl.uniform1i(uniform('materials'),5);
 gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_3D,gl.createTexture());
 gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,400,400,24,0,gl.RED,gl.UNSIGNED_BYTE,occupancy);
 gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAX_LEVEL,1);
+// The default picks the nearest texel in the coarse level, leaving hard-edged blocks.
+gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
 for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,axis,gl.CLAMP_TO_EDGE);
 gl.generateMipmap(gl.TEXTURE_3D);gl.uniform1i(uniform('voxels'),6);
 gl.activeTexture(gl.TEXTURE9);gl.bindTexture(gl.TEXTURE_3D,gl.createTexture());
