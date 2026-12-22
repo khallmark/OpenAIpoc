@@ -148,7 +148,7 @@ function legEnd(k, item) {
 const brushed=[236,25,220,236,28,25,236,235,220,25,236,28,220,236,25,220];
 const widths=[0,1.7,2.6,4.4,5.5,7.3,8.1,10.2,10.9,12.8,14.5,15.4,17.6,18.9,20.4,22.7,24];
 
-function steelTop(k, z, e) {
+export function steelTop(k, z, e) {
     const c=.06, xs=[c-e,-e*.55,-e*.1,e*.45,e-c];
     const y=(i,j)=>Math.max(c-e,Math.min(e-c,widths[j]*e/12-e+(i%4 && j%16 ? .4*Math.sin(i*2.1+j*1.7) : 0)));
     for (let i=0;i<4;i++) for (let j=0;j<16;j++)
