@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
-import {canopyOrder, damagedInstances, liftSpans, windowSprites} from './renderer.js';
+import {canopyOrder, damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
 import {armourMesh} from './effects.js';
 
@@ -98,7 +98,7 @@ for (const {id, count} of sets) {
     const pack = JSON.parse(gunzipSync(readFileSync(new URL(`${id}.gz`, root))));
     const windows = Object.values(pack.parts).filter(part=>panes.has(part[3])).map(part=>part[0]);
     assert.deepEqual(windowSprites[id] ?? [], windows, `window art: ${id}`);
-    const {vertices, atlas, rotor} = prepare(pack, palette);
+    const {vertices, atlas, rotor, finishes, tops} = prepare(pack, palette);
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
     if (id==='15ACPOSH') {
         // Four domes share eight pane meshes. Reverse the camera without
@@ -114,6 +114,80 @@ for (const {id, count} of sets) {
             const indices=sign===1 ? [0,1,2,3] : [3,2,1,0];
             assert.deepEqual(order(sign,0).map(p=>p.offset),indices.flatMap(dome));
         }
+    }
+    // Sides the original never drew: a plain wall may borrow the paint of
+    // another plain wall on the same axis. Doors and windows keep their own.
+    const drawn=new Map(Object.values(pack.parts).map(([sprite,,,tag,door])=>[sprite,{tag,door}]));
+    for (const key of [...Object.keys(pack.sectors).filter(k=>!k.startsWith('cap')).slice(0,3),'plan0']) {
+        const map=scene(pack,key), rear=rearFinishes(map,finishes,windowSprites[id],tops);
+        assert.equal(rear.length,map.instances.length/4);
+        const plain=new Set(finishes), used=new Set();
+        rear.forEach((back,i)=>{
+            const own=map.instances[4*i+3]>>3, kind=map.instances[4*i+3]&3;
+            if (kind===3) assert.equal(back,plain.has(own) ? 65535 : tops.includes(own) ? 65534 : own,`${id} ${key}: object`);
+            if (kind===0 || kind===3 || back===own) return;
+            assert(plain.has(own) && plain.has(back) && !drawn.get(own).door && !drawn.get(back).door,`${id} ${key}: ${own} took ${back}`);
+            assert.equal(drawn.get(back).tag[2],'LR'[kind-1]);
+            assert(!windowSprites[id]?.includes(own),'window lost its rear');
+            used.add(back);
+        });
+        // Older packs carry no finishes, so nothing about them changes.
+        rearFinishes(map,[]).forEach((back,i)=>{
+            const c=map.instances[4*i+3];
+            assert.equal(back,(c&3)===3 ? 65535 : c>>3);
+        });
+        if (id==='28SLUMS' && key==='01') assert(used.size>0,'no rear brick');
+    }
+    function backs(key,kind,x,y,z) {
+        const map=scene(pack,key), rear=rearFinishes(map,finishes,windowSprites[id],tops);
+        const found=[...rear].filter((_,i)=>{
+            const [a,b,c,cell]=map.instances.subarray(4*i,4*i+4);
+            return (cell&3)===kind && a>=x[0] && a<=x[1] && b>=y[0] && b<=y[1] && (z<0 || c===z);
+        }).map(back=>drawn.get(back).tag);
+        assert(found.length>0,`${id} ${key}: no such wall`);
+        return found;
+    }
+    // This room has no ceiling, but it is still a room.
+    if (id==='06OFFICE') assert.deepEqual(backs('plan0',2,[37,37],[32,32],2),['06R29']);
+    // This building runs off the map, but its whole rear is brick.
+    if (id==='28SLUMS') for (const tag of backs('04',1,[2,2],[0,49],-1)) {
+        assert(['28L23','28L44','28L46','28L48','28L98'].includes(tag),`rear shows ${tag}`);
+    }
+    // Only the ends of this wall have other walls beyond them on three sides.
+    if (id==='21APPL') for (const tag of [0,1].flatMap(z=>backs('plan0',1,[24,24],[68,81],z))) {
+        assert(['21L25','21L26'].includes(tag),`rear shows a band of ${tag}`);
+    }
+    // Both walls face a room across an open floor. Tiles that miss it match.
+    if (id==='21APPL') for (const x of [[25,38],[42,55]]) {
+        assert.equal(new Set(backs('plan0',2,x,[41,41],2)).size,1,'rear changes finish');
+    }
+    // The recesses in this facade are open to the sky, so they match the front.
+    if (id==='07CORPHQ') for (const x of [[8,10],[15,18],[23,24]]) {
+        for (const tag of backs('plan0',2,x,[2,2],5)) assert.equal(tag,'01R31','recess lost its front');
+    }
+    // Two stairwells behind this wall are gaps in the roof, not open air.
+    if (id==='10ASTRO') for (const tag of backs('plan0',1,[64,64],[0,49],0)) {
+        assert(['10L5','10L6','10L47','10L51'].includes(tag),`rear shows ${tag}`);
+    }
+    // This staircase reaches the top of its wall along one edge only.
+    if (id==='01SENATE') assert(tops.some(sprite=>drawn.get(sprite).tag==='01F102'),'wall shows through the stairs');
+    // Walls and floors drawn as a checkerboard are see-through in the game.
+    const sheets=Buffer.from(pack.art,'base64');
+    for (const [sprite,model,,tag] of Object.values(pack.parts)) {
+        if (tag[2]==='F') continue;
+        const image=sheets.subarray(sprite*3185,(sprite+1)*3185);
+        let inked=0, dots=0;
+        for (let y=1;y<64;y++) for (let x=1;x<48;x++) {
+            const i=y*49+x;
+            if (!image[i]) continue;
+            inked++;
+            if ([1,49].every(d=>!image[i-d] && !image[i+d]) && [48,50].some(d=>image[i-d] || image[i+d])) dots++;
+        }
+        if (dots>60 && dots>.4*inked) assert(pack.meshes[model].glass,`${id}: ${tag} is see-through in the original`);
+    }
+    if (id==='40SPAWN') for (const tag of ['40L6','40R6']) {
+        const [,model]=Object.values(pack.parts).find(p=>p[3]===tag);
+        assert.equal(pack.meshes[model].count,4*36,'nest fence bars');
     }
     const models = pack.meshes.slice(pack.shapes.length);
     assert(models.length > 0, `${id} has no matching scenery`);

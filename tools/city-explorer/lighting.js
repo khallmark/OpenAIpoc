@@ -1,5 +1,8 @@
 // Rasterize each rebuilt top into the same height field used by the map and shadows.
-const occupancy=new Uint8Array(400*400*24),lights=new Uint8Array(400*400*4);
+// Each 8-unit street cell lists every lamp in reach, nearest first, so pools of
+// light add up instead of cutting off where the nearest lamp changes.
+const lampSlots=8;
+const occupancy=new Uint8Array(400*400*24),lights=new Uint8Array(400*400*4*lampSlots);
 const rooftops=[];
 // Inject the luminous facade samples into a coarser RGB irradiance volume.
 const radiance=new Uint8Array(200*200*12*4);
@@ -10,7 +13,10 @@ function inject(x,y,z,r,g,b){
 }
 for(const item of instances){
  const v=worldVertices(item);
- rasterize(v);
+ // Separate lamp placements from vegetation.js: five pole faces and six head faces.
+ const lamp=v.length===528 && item.shape.low===2 && Math.abs(item.shape.high-15.6)<=.01;
+ // A pole is far thinner than an 8-unit cell, so it must not block the open sky.
+ rasterize(v,!lamp);
  if(sharedShapes && item.high>21){
   const raw=item.shape.vertices;
   for(let i=0;i<v.length;i+=24){
@@ -23,14 +29,18 @@ for(const item of instances){
    if(h>21)inject(p,q,h,warm?255:62,warm?145:109,warm?64:191);
   }
  }
- // Separate lamp placements from vegetation.js: five pole faces and six head faces.
- if(v.length!==528 || item.shape.low!==2 || Math.abs(item.shape.high-15.6)>.01)continue;
+ if(!lamp)continue;
  const x=(v[432]+v[448])/2,y=(v[433]+v[449])/2,z=item.z+15;
  inject(x,y,z-8,200,120,50);
  for(let j=Math.max(0,(y>>3)-5);j<=Math.min(399,(y>>3)+5);j++)for(let i=Math.max(0,(x>>3)-5);i<=Math.min(399,(x>>3)+5);i++){
-  const p=(j*400+i)*4,dx=x-8*i-4,dy=y-8*j-4,d=Math.hypot(dx,dy);
-  if(d>=40 || lights[p+3] && lights[p+3]>=255-d*5)continue;
-  lights.set([128+dx*2,128+dy*2,z,255-d*5],p);
+  const p=(j*400+i)*4*lampSlots,end=p+4*lampSlots,dx=x-8*i-4,dy=y-8*j-4,d=Math.hypot(dx,dy);
+  // 35 units of light plus the distance from a cell's center to its corner.
+  if(d>=41)continue;
+  let slot=p;
+  while(slot<end && lights[slot+3]>=255-d*5)slot+=4;
+  if(slot===end)continue;
+  lights.copyWithin(slot+4,slot,end-4);
+  lights.set([128+dx*2,128+dy*2,z,255-d*5],slot);
  }
 }
 // Diffuse across six neighbors, attenuating transmission through occupied cells.
@@ -46,7 +56,7 @@ for(let step=0;step<4;step++){
   for(let k=i;k<i+3;k++)dst[k]=Math.max(src[k],weight*(src[k-4]+src[k+4]+src[k-800]+src[k+800]+src[k-160000]+src[k+160000]));
  }
 }
-function rasterize(v){
+function rasterize(v,solid){
 let roof,score=0;
 for(let i=0;i<v.length;i+=24){
  const x=v[i],y=v[i+1],z=v[i+2],u=v[i+8],w=v[i+9],a=v[i+16],b=v[i+17];
@@ -61,7 +71,7 @@ for(let i=0;i<v.length;i+=24){
   if(r>=0&&t>=0&&r+t<=1){
    const p=j*3200+k,h=Math.round(z+(v[i+10]-z)*r+(v[i+18]-z)*t);
    height[p]=Math.max(height[p],h);
-   occupancy[(h>>3)*160000+(j>>3)*400+(k>>3)]=255;
+   if(solid)occupancy[(h>>3)*160000+(j>>3)*400+(k>>3)]=255;
   }
  }
 }

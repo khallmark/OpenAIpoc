@@ -1,6 +1,6 @@
 // Adapted from the city explorer's surface.js. A sector can contain four
 // overlapping parts per cell, each with its own 24 x 24 x 20 volume.
-import {detail, flyerPart, glazing, liftCollar, liftCone, liftField, liftRotor, liftTube, vertex} from './scenery.js';
+import {detail, flyerPart, glazing, liftCollar, liftCone, liftField, liftRotor, liftTube, membrane, vertex} from './scenery.js';
 import {vehicles} from './vehicles.js';
 
 function bytes(encoded) {
@@ -130,6 +130,43 @@ function paint(art, palette, cars, spritePalette=palette) {
     return {pixels: new Uint8Array(pixels.buffer), width, height};
 }
 
+// Parts whose solid paint fills their whole outline: plain walls, whose art
+// can finish the side of another wall, and masonry blocks. Crates and frames
+// leave gaps, and doors belong to just one wall. Stairs and other parts that
+// paint over the wall's top edge are listed as tops.
+function finishes(pack, art, vertices) {
+    const plain=new Set(), tops=new Set();
+    const wall=[];
+    for (let i=1;i<24;i++) for (let z=1;z<20;z++) wall.push([i,z]);
+    const cube=wall.flatMap(([i,z])=>[[24,i,z],[i,24,z],[i,z*1.2,20]]);
+    const sides={L:wall.map(([y,z])=>[0,y,z]), R:wall.map(([x,z])=>[x,0,z]), F:cube};
+    // The parts of an object's top that touch the walls of the same tile.
+    const rim=model=>{
+        const {start,count}=pack.meshes[model], points=[];
+        for (let i=start*8;i<(start+count)*8;i+=24) {
+            const [a,b,c]=[0,8,16].map(n=>vertices.slice(i+n,i+n+3));
+            if (vertices[i+5]<.5 || [a,b,c].some(p=>p[2]<19.99)) continue;
+            for (let u=.5;u<12;u++) for (let v=.5;u+v<12;v++) {
+                const [x,y]=[0,1].map(n=>a[n]+(b[n]-a[n])*u/12+(c[n]-a[n])*v/12);
+                if (x<2 || y<2) points.push([x,y,20]);
+            }
+        }
+        return points;
+    };
+    for (const [sprite,model,,tag,door] of Object.values(pack.parts)) {
+        const points=sides[tag[2]];
+        if (door || !points) continue;
+        const filled=points=>points.filter(([x,y,z])=>
+            art[sprite*3185+Math.floor(40+(x+y)/2-2*z)*49+Math.floor(24+x-y)]).length>=.97*points.length;
+        if (filled(points)) plain.add(sprite);
+        else if (tag[2]==='F') {
+            const edge=rim(model);
+            if (edge.length && filled(edge)) tops.add(sprite);
+        }
+    }
+    return {finishes:[...plain], tops:[...tops]};
+}
+
 export function prepare(pack, palette) {
     const vertices = [];
     pack.meshes = pack.shapes.map(shape => mesh(bytes(shape), vertices));
@@ -170,7 +207,8 @@ export function prepare(pack, palette) {
                 flyerPart(vertices,Number(tag.slice(3)));
                 mesh.loose=pack.meshes.push({start,count:vertices.length/8-start})-1;
             }
-            if (count) models.set(tag, pack.meshes.push(mesh) - 1);
+            if (membrane(tag)) models.set(tag, pack.meshes.push({...pack.meshes[part[1]],glass:true,effect:'membrane'}) - 1);
+            else if (count) models.set(tag, pack.meshes.push(mesh) - 1);
         }
         part[1] = models.get(tag) ?? part[1];
     }
@@ -187,7 +225,7 @@ export function prepare(pack, palette) {
     for (const sector of Object.values(pack.sectors)) {
         sector.records = new Uint32Array(bytes(sector.records).buffer);
     }
-    return {set: pack.set, vertices: new Float32Array(vertices), atlas: paint(art, palette, cars.images, pack.palette), rotor};
+    return {set: pack.set, ...finishes(pack,art,vertices), vertices: new Float32Array(vertices), atlas: paint(art, palette, cars.images, pack.palette), rotor};
 }
 
 export function choices(pack) {
