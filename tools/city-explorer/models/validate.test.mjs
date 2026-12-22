@@ -43,6 +43,9 @@ const cases = [
   ["a missing part", "megapol", (j) => { node(j, "helmet").name = "hat"; }, /no skinned part helmet/],
   ["a missing clip", "humanoid-clips", (j) => { j.animations.find((a) => a.name === "kneel").name = "sit"; }, /no clip kneel/],
   ["a suit with clips of its own", "megapol", (j) => { j.animations = [{ name: "idle", channels: [], samplers: [] }]; }, /clips belong in humanoid-clips/],
+  ["cloth that moves a leg", "civilian-female-2", (j) => { const w = j.animations.find((a) => a.name === "walk"); w.channels[0].target.node = j.nodes.findIndex((n) => n.name === "thigh_l"); }, /may only turn cloth, not move thigh_l/],
+  ["cloth that hangs from an arm", "civilian-female-2", (j) => { node(j, "hips").name = "x"; node(j, "hand_l").name = "hips"; node(j, "x").name = "hand_l"; }, /cloth bone skirt_00_0 hangs from hand_l/],
+  ["cloth for a clip nobody plays", "civilian-female-2", (j) => { j.animations[0].name = "waltz"; }, /waltz, which is not a shared clip/],
   ["a clip that stretches a bone", "humanoid-clips", (j) => { j.nodes.find((n) => n.name === "forearm_l").translation[1] += 1; }, /may only turn/],
   ["swapped hands", "megapol", (j) => { const l = node(j, "hand_l"), r = node(j, "hand_r"); l.name = "hand_r"; r.name = "hand_l"; }, /left hand belongs/],
   ["a name three.js would change", "sd-turbo", (j) => { node(j, "flame").name = "flame.001"; }, /would be changed/],
@@ -177,6 +180,13 @@ test("suits must share one rest pose", () => {
   assert.deepEqual(together(new Map([["a", a], ["b", b]])), []);
   b.rest.forearm_l[13] += 0.1;
   assert.match(together(new Map([["a", a], ["b", b]])).join(), /forearm_l rests differently/);
+});
+
+test("cloth lasts as long as its clip", () => {
+  const read_ = (id) => check(file(id), id, { stale: false }).info, dress = read_("civilian-female-2"), clips = read_("humanoid-clips");
+  assert.deepEqual(together(new Map([["humanoid-clips", clips], ["civilian-female-2", dress]])), []);
+  dress.seconds.walk *= 2;
+  assert.match(together(new Map([["humanoid-clips", clips], ["civilian-female-2", dress]])).join(), /cloth of walk lasts/);
 });
 
 test("a damaged variant keeps the sockets of its base", () => {
