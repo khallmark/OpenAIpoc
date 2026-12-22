@@ -172,6 +172,12 @@ const VERSIONS = { old: "Old model", new: "New model", current: "Current model",
 const state = { id: linked() ?? (cars ? "hawk-air-warrior" : "megapol"), yaw: Math.PI / 4, pitch: Math.PI / 6, zoom: 1, surface: "finished", light: "day", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, weapon: "", over: "", engine: "cruise", fire: false, active: false, shown: { old: true, new: true, current: true, sprite: true, plate: true }, version: 0, view: "", unscaled: false };
 let model, first, effects = [], fired = 0, worked = 0, old, versions = [], frame = null, middle = null, tall = 10, wide = 10, high = 10, job = 0, stale = true;
 const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
+// Ten posable bodies that the suits are cut to. Nothing of them is fetched
+// until one is chosen here or in the address, as in ?body=heavy-man#marsec.
+const FITTED = ["megapol", "marsec", "xcom-disruptor"];
+const BODIES = { "civilian-female": "Lean woman", "civilian-female-1": "Athletic woman", "civilian-female-2": "Fuller woman", "strong-woman": "Strong woman", "older-woman": "Older woman", "lean-man": "Lean man", "average-man": "Average man", "muscular-man": "Muscular man", "heavy-man": "Heavy man", "older-man": "Older man" };
+state.body = Object.hasOwn(BODIES, address.searchParams.get("body")) ? address.searchParams.get("body") : "";
+const worn = () => (FITTED.includes(state.id) ? state.body : "");
 const LIGHTS = { day: 0, dusk: 0.5, night: 1 };
 const ENGINES = { idle: { throttle: 0.05 }, cruise: { throttle: 0.7 }, afterburner: { throttle: 1, burner: 1 } };
 const RELOAD = 1.4; // seconds between two shots on this page
@@ -267,11 +273,12 @@ function clear() {
 
 /** Load a model with its loadout. `base` is the folder of the version; what it carries is always current. */
 async function equip(id, base, mine) {
-  const kept = loadout(), next = await load(id, base), { info } = next;
+  const kept = loadout(), body = base === "glb/" && worn(), suit = (name) => (body ? load(`${body}.${name}`, "humans/glb/") : load(name));
+  const next = body ? await suit(id) : await load(id, base), { info } = next;
   next.fitted = [];
   if (mine !== job) return next; // state now describes another model
   if (info.kind === "agent") {
-    for (const p of PARTS) if (state.parts[p] && state.parts[p] !== state.id) wear(next, await load(state.parts[p]), p);
+    for (const p of PARTS) if (state.parts[p] && state.parts[p] !== state.id) wear(next, await suit(state.parts[p]), p);
     if (state.weapon) attach(next, "grip_r", await load(state.weapon), "grip");
   }
   // What sits inside the hull is not drawn, but its light and fire are.
@@ -313,7 +320,7 @@ async function build(mine) {
   animate(model);
   options(info);
   work();
-  tell("current", true, `What the viewers draw now. ${measure(size)}.`);
+  tell("current", true, `${worn() ? `Fitted to the ${BODIES[worn()].toLowerCase()}. The other viewers still draw the shared body` : "What the viewers draw now"}. ${measure(size)}.`);
   if (state.shown.new) {
     if (was && !was.change) tell("new", false, "This copy of the site was built without it.");
     else if (!was || was.change === "none") tell("new", false, `The same as the current model. ${was ? `It has not changed since it was first finished on ${was.date}.` : "No earlier version is on record."}`);
@@ -537,7 +544,14 @@ function options(info) {
   if (info.kind === "agent") {
     // The clips named after no hand fit weapons that take both.
     carry.push(pick("weapon", "Weapon", [["", "None"], ...weapons.map((w) => [w, called(w)])], state.weapon, (v) => { state.weapon = v; state.clip = !v ? "idle" : names.get(v).hands === 2 ? "aim" : "aim_one_handed"; show(); }));
-    for (const p of PARTS) carry.push(pick(p, title(p), agents.map((a) => [a, called(a)]), state.parts[p] ?? state.id, (v) => { state.parts[p] = v; show(); }));
+    if (FITTED.includes(state.id)) carry.push(pick("wearer", "Wearer (experimental)", [["", "Shared by everyone"], ...Object.entries(BODIES)], state.body, (v) => {
+      state.body = v;
+      for (const p of PARTS) if (v && !FITTED.includes(state.parts[p])) delete state.parts[p];
+      if (v) address.searchParams.set("body", v); else address.searchParams.delete("body");
+      history.replaceState(null, "", address);
+      show();
+    }));
+    for (const p of PARTS) carry.push(pick(p, title(p), (worn() ? FITTED : agents).map((a) => [a, called(a)]), state.parts[p] ?? state.id, (v) => { state.parts[p] = v; show(); }));
   }
   const kept = loadout();
   if (kept) {
@@ -613,6 +627,7 @@ $(cars ? "#vehicles" : "#models").setAttribute("aria-current", "page");
 {
   const back = new URLSearchParams(location.search);
   back.delete("show");
+  back.delete("body");
   const search = (extra) => { const q = new URLSearchParams([...(extra ? [["show", extra]] : []), ...back]).toString(); return q && `?${q}`; };
   $("#city").href = `../${search()}`;
   $("#vehicles").href = `./${search("vehicles")}`;
