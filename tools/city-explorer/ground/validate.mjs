@@ -578,18 +578,22 @@ for (const {id, count} of sets) {
                 const [x,y,z]=at.split(',').map(Number);
                 for (const [dx,dy,mine,theirs] of [[1,0,[1,3],[0,2]],[0,1,[2,3],[0,1]]]) {
                     const other=placed.get(`${x+dx},${y+dy},${z}`);
-                    if (other && mine.some((c,n)=>top[c]!==other[theirs[n]])) gaps.push(`${id} ${key} ${at}`);
+                    if (other && mine.some((c,n)=>top[c]!==other[theirs[n]])) gaps.push(`${id} ${key} ${at} ${dx ? 'x+' : 'y+'}`);
                 }
             }
         }
-        // The original maps have the wrong hill tile in these places. Most
-        // are out of the original camera's sight.
+        // The original maps have the wrong hill tile in these places, listed
+        // with the edge that does not meet. Nearly all are out of the original
+        // camera's sight, such as the row at y=52 buried along the hull in 51.
+        // Any other direction for a tile breaks many more of its edges.
         const known={
-            '07CORPHQ':['00 21,6,1','12 4,9,0','14 4,8,0','14 4,8,0'],
-            '51UFO1':['01 22,52,0','01 22,52,0','01 28,50,0','01 29,49,0','01 29,50,0','01 33,52,0','01 34,52,0','01 34,52,0',
-                '01 35,52,0','01 35,52,0','01 36,52,0','01 39,52,0','01 39,52,0','01 40,52,0','01 40,52,0','01 41,52,0'],
-            '57UFO7':['01 21,10,3','01 21,10,3'],
-            '58UFO8':['01 10,4,1','01 10,4,1','01 11,5,1','01 13,5,1','01 13,5,1','01 15,57,0','01 5,22,1','01 6,21,1','01 6,22,1','01 6,22,1'],
+            '07CORPHQ':['00 21,6,1 y+','12 4,9,0 y+','14 4,8,0 x+','14 4,8,0 y+'],
+            '51UFO1':['01 22,52,0 x+','01 22,52,0 y+','01 28,50,0 x+','01 29,49,0 y+','01 29,50,0 y+','01 33,52,0 x+',
+                '01 34,52,0 x+','01 34,52,0 y+','01 35,52,0 x+','01 35,52,0 y+','01 36,52,0 y+',
+                '01 39,52,0 x+','01 39,52,0 y+','01 40,52,0 x+','01 40,52,0 y+','01 41,52,0 y+'],
+            '57UFO7':['01 21,10,3 x+','01 21,10,3 y+'],
+            '58UFO8':['01 10,4,1 x+','01 10,4,1 y+','01 11,5,1 x+','01 13,5,1 x+','01 13,5,1 y+','01 15,57,0 x+',
+                '01 5,22,1 x+','01 6,21,1 x+','01 6,22,1 x+','01 6,22,1 y+'],
         };
         assert.deepEqual(gaps.sort(),(known[id] ?? []).map(at=>`${id} ${at}`),`${id}: slopes do not meet`);
     }
@@ -631,7 +635,7 @@ for (const {id, count} of sets) {
         // Both rails of a ramp run unbroken from tile to tile and floor to
         // floor, on the brass pixels of the art and clear of the ramp.
         const sheet=Buffer.from(pack.art,'base64');
-        const rail=(tag,axis,inset)=>{
+        const rail=(tag,axis,inset,least=17)=>{
             const {start,count}=modelOf(tag), points=[];
             for (let i=start*8;i<(start+count)*8;i+=8) {
                 if (Math.abs(Math.abs(vertices[i+1-axis]-inset)-.9)<1e-3) points.push([vertices[i+axis],vertices[i+2]]);
@@ -648,12 +652,29 @@ for (const {id, count} of sets) {
                 const [x,y]=axis ? [inset,run] : [run,inset], u=Math.floor(24+x-y), v=Math.floor(40+(x+y)/2-2*z);
                 if ([v-1,v,v+1].some(row=>brass.has(sheet[spriteOf(tag)*3185+row*49+u]))) on++;
             }
-            assert(on>=12,`${tag}: handrail misses the art at ${19-on} of 19 points`);
+            assert(on>=least,`${tag}: handrail misses the art at ${19-on} of 19 points`);
             return {at:run=>new Set(points.filter(p=>p[0]===run).map(p=>p[1].toFixed(3))),
                 level:z=>new Set(points.filter(p=>Math.abs(p[1]-z)<1e-5).map(p=>p[0].toFixed(3)))};
         };
         const far=[rail('08F74',1,4),rail('08F76',1,4)], back=[rail('08F78',0,4),rail('08F77',0,4)];
-        const near=[rail('08L45',1,1),rail('08L47',1,1),rail('08L46',1,1)];
+        // Behind each far rail, a thin panel in one color of the ramp's own art.
+        for (const [tag,axis] of [['08F74',1],['08F76',1],['08F78',0],['08F77',0]]) {
+            const {start,count}=modelOf(tag), paint=new Set();
+            let area=0;
+            for (let i=start*8;i<(start+count)*8;i+=24) {
+                const tri=[i,i+8,i+16];
+                if (tri.some(j=>Math.abs(vertices[j+1-axis]-3.3)>1e-3)) continue;
+                const [[a,b],[c,d],[e,f]]=tri.map(j=>[vertices[j+axis],vertices[j+2]]);
+                area+=Math.abs((c-a)*(f-b)-(e-a)*(d-b))/2;
+                for (const j of tri) paint.add(`${vertices[j+6]},${vertices[j+7]}`);
+            }
+            assert(area>90,`${tag}: missing ramp panel`);
+            assert.equal(paint.size,1,`${tag}: ramp panel is not one color`);
+            const [u,v]=[...paint][0].split(',').map(Math.floor), ink=sheet[spriteOf(tag)*3185+v*49+u];
+            assert(ink && !brass.has(ink),`${tag}: ramp panel samples the wrong pixel`);
+        }
+        // 08L47 is a short stub whose brass bends away from the rail at its foot.
+        const near=[rail('08L45',1,1),rail('08L47',1,1,12),rail('08L46',1,1)];
         for (const [join,next] of [[far[0].at(0),far[1].at(24)],[back[0].at(24),back[1].at(0)],
                                    [near[0].at(0),near[1].at(24)],[near[1].level(20),near[2].level(0)]]) {
             assert.equal(join.size,2,'open handrail');
