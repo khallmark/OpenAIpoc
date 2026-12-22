@@ -980,7 +980,9 @@
   "name": "Megaspawn",
   "group": "aliens",
   "art": "mega",
-  "state": "missing"
+  "state": "blockout",
+  "model": "megaspawn",
+  "kind": "alien"
  },
  {
   "key": "AGENTTYPE_MICRONOID_AGGREGATE",
@@ -1050,7 +1052,9 @@
   "name": "Spitter",
   "group": "aliens",
   "art": "spitr",
-  "state": "missing"
+  "state": "blockout",
+  "model": "spitter",
+  "kind": "alien"
  },
  {
   "key": "VEHICLETYPE_ANNIHILATOR",
