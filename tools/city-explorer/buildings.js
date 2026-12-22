@@ -821,10 +821,16 @@ function spaceportFin(){
  const outline=[[-32,0],[-32,54],[-30,56],[-22,60],[-16,61],[-12,61],
                 [-8,60],[-5,58],[-2,54],[32,0]];
  extrusion(shape,-2,2,outline,[241,23,22,21,20,21,21,22,23],241);
- // The cantilever sits well above the two narrow rails on the plinth.
- extrusion(shape,2,16,[[-32,48],[-30,49],[-18,49],[-16,48]],[26,22,24],87);
- quad([2,-32,48],[16,-32,48],[16,-16,48],[2,-16,48],87);
  for(const side of [-1,1]){
+  // Both tailplanes sweep back and rise towards a thinner, clipped tip.
+  const root=2*side,tip=15*side;
+  const a=[root,-31,48],b=[tip,-32,50],c=[tip,-25,50],d=[root,-19,48];
+  const A=[root,-31,46],B=[tip,-32,49],C=[tip,-25,49],D=[root,-19,46];
+  quad(a,b,c,d,22);
+  quad(D,C,B,A,87);
+  quad(a,A,B,b,26);
+  quad(b,B,C,c,24);
+  quad(c,C,D,d,241);
   for(const u of [5,11]){
    extrusion(shape,side*u,side*(u+3),[[-27,32],[-25,34],[-5,34],[-3,32]],[26,21,24],147);
   }
