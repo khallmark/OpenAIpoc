@@ -192,7 +192,10 @@ void main() {
     if (seen.a==0.) return;
     Hit hit;
     vec3 c=seen.rgb, n=octDecode(texelFetch(normals,px,0).rg);
-    if (follow(at+eye*1.5,-eye,3.,false,true,hit)) {
+    // Smoothed edges leave the depth up to about a pixel off, which is many
+    // units when zoomed out. A miss would light the viewer's lit paint again.
+    float slack=1.5+texel;
+    if (follow(at+eye*slack,-eye,2.*slack,false,true,hit)) {
         vec2 size=vec2(textureSize(atlas,0)), coord=hit.uv*(size.x/2048.);
         float footprint=texel*size.x/2048.;
         c=textureLod(atlas,coord/size,log2(max(.001,footprint))).rgb;
