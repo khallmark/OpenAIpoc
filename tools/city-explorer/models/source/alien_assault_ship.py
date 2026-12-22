@@ -1,8 +1,8 @@
-"""Alien Assault Ship: a blunt head with a row of lit windows on a folded,
+"""Alien Assault Ship: a blunt head with a row of windows on a folded,
 muscular neck. One shape was fitted to the outlines of the 07UFO-F plate and
-the city sprites. The colours follow the sprites, whose twelve frames turn the
-ship right round; the plate gives the detail they are too small to show. The
-plate cuts off the foot, so its end follows the sprite."""
+the city sprites. The colours follow the sprites, and all twelve frames share
+them; the plate gives the detail they are too small to show. The plate cuts off
+the foot, so its end follows the sprite."""
 
 from saucer_parts import *
 
@@ -12,7 +12,7 @@ RINGS = [(0, 7.29), (3.79, 6.55), (7.83, 5.13), (11.12, 3.13), (12.31, 0.95), (1
 LOBES = (0.0723, -0.0193, 0.0294, -0.0304)
 # Read from the city sprites. They stand here and not in COLOURS, which has the
 # plate's grey and purple.
-PAINT = {"hide": (0x74342A, 0x9C4A2C, 0x625A2E, 0xB47C4A), "under": (0x42241E, 0x5E3026), "neck": (0x0E2A20, 0x40443C, 0x1A3026, 0x5E4238), "plum": 0x54284E, "flesh": 0x542E26,
+TONES = {"hide": (0x74342A, 0x9C4A2C, 0x625A2E, 0xB47C4A), "under": (0x42241E, 0x5E3026), "neck": (0x0E2A20, 0x40443C, 0x1A3026, 0x5E4238), "plum": 0x54284E, "flesh": 0x542E26,
          "vein": (0x5E0A08, 0xA81A10), "sac": (0x4E0606, 0xB01810), "collar": (0x544828, 0xA8986A), "window": 0x7C6A1C, "frame": (0x34120E, 0x6A2A1C)}
 K = 1 / 13  # places below count the rings of the fit
 
@@ -26,7 +26,7 @@ def cords(d, v):
 
 
 def build():
-    c = PAINT
+    c = TONES
     head, neck, red, bag, dark, pale, lamp, rim, ring = (f"{R}.{k}" for k in ("hide", "neck.hide", "vein", "sac.gill", "gill", "claw", "glow", "frame.gill", "trim"))
     height = lambda n: n.math("ADD", n.new("SeparateXYZ", {0: n.pos}).outputs[2], n.math("MULTIPLY", n.math("SUBTRACT", n.noise(0.5, 4), 0.5), 3.0))
 
