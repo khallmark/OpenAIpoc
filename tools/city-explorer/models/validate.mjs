@@ -247,13 +247,17 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(!copies.length || want, "only a model on a shared rig may have levels of detail");
     for (const [name, part] of copies) bad(SPEC.parts.includes(part), `${name} is not a level of a part`);
     const pieces = (name) => { const n = json.nodes[names.get(name)]; return n ? [n, ...(n.children ?? []).map((c) => json.nodes[c])].filter((c) => c.mesh !== undefined) : []; };
-    const paints = (name) => pieces(name).flatMap((n) => json.meshes[n.mesh].primitives.map((p) => materials[p.material]?.name)).sort().join();
+    const paints = (name) => pieces(name).flatMap((n) => json.meshes[n.mesh].primitives.map((p) => materials[p.material]?.name)).sort();
     for (let k = 1; copies.length && k <= Math.max(...copies.map((c) => +c[2])); k++) {
       for (const p of SPEC.parts) {
         const name = `${p}_lod${k}`;
         if (!bad(pieces(name).length, `level ${k} has no ${p}`)) continue;
         bad(pieces(name).every((n) => n.skin !== undefined && n.skin === pieces(p)[0]?.skin), `${name} uses another skeleton than ${p}`);
-        bad(paints(name) === paints(p), `${name} uses other materials than ${p}`);
+        // Viewers draw a level where the part stands and ignore its own node.
+        bad(!pieces(p).length || (parent.get(names.get(name)) === parent.get(names.get(p)) && pieces(name).every((n) => !far(world[json.nodes.indexOf(n)], world[json.nodes.indexOf(pieces(p)[0])]))), `${name} is not placed like ${p}`);
+        bad(paints(name).join() === paints(p).join(), `${name} uses other materials than ${p}`);
+        // A viewer pairs the meshes of two levels by material.
+        bad(new Set(paints(name)).size === paints(name).length, `${name} uses a material twice`);
       }
       bad(steps[k] < steps[k - 1], `level ${k} has ${steps[k] ?? 0} triangles, level ${k - 1} has ${steps[k - 1]}`);
     }

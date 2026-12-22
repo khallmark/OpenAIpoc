@@ -43,6 +43,8 @@ const cases = [
   ["a missing part", "megapol", (j) => { node(j, "helmet").name = "hat"; }, /no skinned part helmet/],
   ["a level of detail without a part", "megapol", (j) => { node(j, "helmet_lod1").name = "hat"; }, /level 1 has no helmet/],
   ["a level of detail that is not simpler", "megapol", (j) => { for (const p of ["body", "legs", "helmet", "left_arm", "right_arm"]) { const a = node(j, `${p}_lod1`), b = node(j, `${p}_lod2`); [a.name, b.name] = [b.name, a.name]; } }, /level 2 has \d+ triangles, level 1 has/],
+  ["a level of detail with a material used twice", "megapol", (j) => { for (const n of ["legs", "legs_lod1", "legs_lod2"]) { const at = [node(j, n), ...(node(j, n).children ?? []).map((c) => j.nodes[c])].find((c) => c.mesh !== undefined), all = j.meshes[at.mesh].primitives; all.push(structuredClone(all[0])); } }, /legs_lod1 uses a material twice/],
+  ["a level of detail in another place", "megapol", (j) => { node(j, "legs_lod1").translation = [0, 0, 1]; }, /legs_lod1 is not placed like legs/],
   ["a level of detail on another skeleton", "megapol", (j) => { node(j, "legs_lod2").skin = j.skins.push(structuredClone(j.skins[0])) - 1; }, /legs_lod2 uses another skeleton than legs/],
   ["a missing clip", "humanoid-clips", (j) => { j.animations.find((a) => a.name === "kneel").name = "sit"; }, /no clip kneel/],
   ["a suit with clips of its own", "megapol", (j) => { j.animations = [{ name: "idle", channels: [], samplers: [] }]; }, /clips belong in humanoid-clips/],
