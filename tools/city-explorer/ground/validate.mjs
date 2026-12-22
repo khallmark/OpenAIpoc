@@ -142,20 +142,28 @@ for (const {id, count} of sets) {
         const map=scene(pack,key), rear=rearFinishes(map,finishes,windowSprites[id],tops);
         const found=[...rear].filter((_,i)=>{
             const [a,b,c,cell]=map.instances.subarray(4*i,4*i+4);
-            return (cell&3)===kind && a===x && b>=y[0] && b<=y[1] && (z<0 || c===z);
+            return (cell&3)===kind && a>=x[0] && a<=x[1] && b>=y[0] && b<=y[1] && (z<0 || c===z);
         }).map(back=>drawn.get(back).tag);
         assert(found.length>0,`${id} ${key}: no such wall`);
         return found;
     }
     // This room has no ceiling, but it is still a room.
-    if (id==='06OFFICE') assert.deepEqual(backs('plan0',2,37,[32,32],2),['06R29']);
+    if (id==='06OFFICE') assert.deepEqual(backs('plan0',2,[37,37],[32,32],2),['06R29']);
     // This building runs off the map, but its whole rear is brick.
-    if (id==='28SLUMS') for (const tag of backs('04',1,2,[0,49],-1)) {
+    if (id==='28SLUMS') for (const tag of backs('04',1,[2,2],[0,49],-1)) {
         assert(['28L23','28L44','28L46','28L48','28L98'].includes(tag),`rear shows ${tag}`);
     }
     // Only the ends of this wall have other walls beyond them on three sides.
-    if (id==='21APPL') for (const tag of [0,1].flatMap(z=>backs('plan0',1,24,[68,81],z))) {
+    if (id==='21APPL') for (const tag of [0,1].flatMap(z=>backs('plan0',1,[24,24],[68,81],z))) {
         assert(['21L25','21L26'].includes(tag),`rear shows a band of ${tag}`);
+    }
+    // Both walls face a room across an open floor. Each gets one finish.
+    if (id==='21APPL') for (const x of [[25,38],[42,55]]) {
+        assert.equal(new Set(backs('plan0',2,x,[41,41],2)).size,1,'rear changes finish');
+    }
+    // Two stairwells behind this wall are gaps in the roof, not open air.
+    if (id==='10ASTRO') for (const tag of backs('plan0',1,[64,64],[0,49],0)) {
+        assert(['10L5','10L6','10L47','10L51'].includes(tag),`rear shows ${tag}`);
     }
     // This staircase reaches the top of its wall along one edge only.
     if (id==='01SENATE') assert(tops.some(sprite=>drawn.get(sprite).tag==='01F102'),'wall shows through the stairs');
