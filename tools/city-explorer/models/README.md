@@ -135,7 +135,10 @@ pull requests and Pages.
   those bones. A skirt may add up to 40 `skirt_*` bones below `hips`. Its
   motion is worked out by `source/skirt_parts.py` and stored in the model's own
   file, as clips named like the shared ones that turn only those bones; a
-  loader must play both together. Creatures have their own rig and clips in their own file, whose
+  loader must play both together. A body built unlike a human's, such as the
+  Skeletoid with its snout, may replace the turns of the shared bones that its
+  `turns` lists, so that it does not lie in the floor (`source/floor_parts.py`).
+  Those tracks play instead of the shared ones. Creatures have their own rig and clips in their own file, whose
   clips may also move and scale bones; a loader must apply all three.
 - **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and
   `overhead` on agents; `grip`, `support` and `muzzle` on weapons;
@@ -164,6 +167,7 @@ The scene's `extras.openapoc` describes the file:
 | `fits`, `cells` | Vehicle equipment: `weapon`, `engine` or `general`, and its size on the equipment screen |
 | `variantOf` | The base of a `.damaged` file |
 | `inferred` | Surfaces the original art never shows |
+| `turns` | Shared bones whose turns the model replaces in some clips |
 | `art` | The original look to compare with, when one game entry has several (`gang2`) |
 | `facing` | Degrees a saucer is turned in its city sprite; 31 when absent |
 | `sources`, `digest`, `blender` | What the file was built from; a changed source makes it stale |

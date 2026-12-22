@@ -3,6 +3,7 @@ between two tubes, the claws and the corded hide; the unit sprites give the
 proportions and the ridge down the back."""
 
 from beast_parts import *
+from floor_parts import keep, settle
 from humanoid_parts import skeleton, sockets
 
 R = "anthropod"
@@ -154,8 +155,21 @@ def build():
     arm = skeleton()
     bared(bake([f(arm) for f in (body, legs, helmet, sleeve("l"), sleeve("r"))], 2048, occlusion=1.8))
     sockets(arm)
+    # The feet are thicker than a boot, so they lie higher.
+    settle(arm, *(((f"foot_{s}",), LEG_TURNS[3 * i:3 * i + 3], raised(s)) for i, s in enumerate("lr")))
 
 
-USES = ["beast_parts.py", "humanoid_parts.py"]
-MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "covers": ["AGENTTYPE_ANTHROPOD"], "rig": "humanoid",
+def raised(s):
+    def change(pose, k):
+        if f"ankle_{s}" not in pose:
+            return pose
+        x, y, z, *way = pose[f"ankle_{s}"]
+        return {**pose, f"ankle_{s}": (x, y, z + 1.5 * k, *way)}
+    return change
+
+
+LEG_TURNS = [f"{b}_{s}" for s in "lr" for b in ("thigh", "shin", "foot")]
+build.finish = keep(LEG_TURNS)
+USES = ["beast_parts.py", "floor_parts.py", "humanoid_clips.py", "humanoid_parts.py"]
+MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "covers": ["AGENTTYPE_ANTHROPOD"], "rig": "humanoid", "turns": LEG_TURNS,
                       "inferred": ["inner sides of the arms and legs", "soles", "knobs of the back ridge, seen only at sprite size"]})}
