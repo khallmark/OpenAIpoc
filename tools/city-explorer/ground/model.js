@@ -78,6 +78,42 @@ function orangePad(vertices, floor, quarter) {
 
 // Preserve alpha for classic compositing. Fold the nearest painted region
 // into transparent margins so filtering and reverse angles retain detail.
+export function stamp(pixels, width, id, image, w, h, color) {
+    const nearest = new Int32Array(image.length).fill(-1), queue = new Int32Array(image.length);
+    const base = (id % 32) * 64 + ((id >> 5) * 80 + 8) * width;
+    let end = 0;
+    for (let i = 0; i < image.length; i++) if (image[i]) queue[end++] = nearest[i] = i;
+    function spread(i, j) {
+        if (nearest[j] !== -1) return;
+        nearest[j] = nearest[i];
+        queue[end++] = j;
+    }
+    for (let k = 0; k < end; k++) {
+        const i = queue[k];
+        if (i % w) spread(i, i-1);
+        if (i % w < w-1) spread(i, i+1);
+        if (i >= w) spread(i, i-w);
+        if (i+w < image.length) spread(i, i+w);
+    }
+    for (let y = 0; y < h+15; y++) for (let x = 0; x < w+15; x++) {
+        const u = Math.max(0, Math.min(w-1, x-8)), v = Math.max(0, Math.min(h-1, y-8));
+        const i = u + w*v, j = nearest[i];
+        let index = image[i];
+        if (!index && j >= 0) {
+            const col = j % w, row = Math.floor(j / w);
+            // Stop just inside a car's outline. A deep reflection can
+            // pull dark windshield pixels onto a bright fender.
+            const depth = w===49 ? 1 : Math.min(1,2/Math.hypot(col-u,row-v));
+            for (let k = depth; k >= depth*.25 && !index; k *= .5) {
+                const a = Math.round(col + (col-u)*k), b = Math.round(row + (row-v)*k);
+                if (a >= 0 && a < w && b >= 0 && b < h) index = image[a + w*b];
+            }
+            index ||= image[j];
+        }
+        pixels[base + y*width + x] = color(index) | (image[i] ? 0xff000000 : 0);
+    }
+}
+
 function paint(art, palette, cars, spritePalette=palette) {
     const n = 49 * 65, width = 32 * 64;
     const height = 8 + Math.max(Math.ceil(art.length/n/32)*80,...cars.map(c=>(c.sprite>>5)*80+c.height+15));
@@ -88,45 +124,8 @@ function paint(art, palette, cars, spritePalette=palette) {
         for (let p=i*8; p<8*width; p+=width) pixels.fill(colors[i] | 0xff000000,p,p+8);
         colors[i] = spritePalette[3*i] | (spritePalette[3*i+1] << 8) | (spritePalette[3*i+2] << 16);
     }
-    const size = Math.max(n,...cars.map(c=>c.image.length));
-    const nearest = new Int32Array(size), queue = new Int32Array(size);
-    function stamp(id, image, w, h) {
-        const base = (id % 32) * 64 + ((id >> 5) * 80 + 8) * width;
-        let end = 0;
-        nearest.fill(-1,0,image.length);
-        for (let i = 0; i < image.length; i++) if (image[i]) queue[end++] = nearest[i] = i;
-        function spread(i, j) {
-            if (nearest[j] !== -1) return;
-            nearest[j] = nearest[i];
-            queue[end++] = j;
-        }
-        for (let k = 0; k < end; k++) {
-            const i = queue[k];
-            if (i % w) spread(i, i-1);
-            if (i % w < w-1) spread(i, i+1);
-            if (i >= w) spread(i, i-w);
-            if (i+w < image.length) spread(i, i+w);
-        }
-        for (let y = 0; y < h+15; y++) for (let x = 0; x < w+15; x++) {
-            const u = Math.max(0, Math.min(w-1, x-8)), v = Math.max(0, Math.min(h-1, y-8));
-            const i = u + w*v, j = nearest[i];
-            let index = image[i];
-            if (!index && j >= 0) {
-                const col = j % w, row = Math.floor(j / w);
-                // Stop just inside a car's outline. A deep reflection can
-                // pull dark windshield pixels onto a bright fender.
-                const depth = w===49 ? 1 : Math.min(1,2/Math.hypot(col-u,row-v));
-                for (let k = depth; k >= depth*.25 && !index; k *= .5) {
-                    const a = Math.round(col + (col-u)*k), b = Math.round(row + (row-v)*k);
-                    if (a >= 0 && a < w && b >= 0 && b < h) index = image[a + w*b];
-                }
-                index ||= image[j];
-            }
-            pixels[base + y*width + x] = colors[index] | (image[i] ? 0xff000000 : 0);
-        }
-    }
-    for (let id = 0; id < art.length / n; id++) stamp(id,art.subarray(id*n,(id+1)*n),49,65);
-    for (const car of cars) stamp(car.sprite,car.image,car.width,car.height);
+    for (let id = 0; id < art.length / n; id++) stamp(pixels,width,id,art.subarray(id*n,(id+1)*n),49,65,i=>colors[i]);
+    for (const car of cars) stamp(pixels,width,car.sprite,car.image,car.width,car.height,i=>colors[i]);
     return {pixels: new Uint8Array(pixels.buffer), width, height};
 }
 
@@ -324,7 +323,7 @@ function liftSections(fields, fans, occupied, width, height) {
 
 // Which way a corner rock face climbs when it stands in a straight run.
 // Tile 102 is solid earth. 105 and 107 are the straight faces.
-function rockRun(rocks, index, width, height) {
+export function rockRun(rocks, index, width, height) {
     const x=index%width, y=Math.floor(index/width)%height;
     const west=x>0 && rocks.get(index-1), east=x<width-1 && rocks.get(index+1);
     const north=y>0 && rocks.get(index-width), south=y<height-1 && rocks.get(index+width);
