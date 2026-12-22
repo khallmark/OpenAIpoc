@@ -80,7 +80,25 @@ async function fields() {
         return [...pixel];
     }
     const [red,green,blue]=[1,2,3];
+    // At one texel per pixel the sprites themselves show, and the filler in
+    // their clear texels must not. These tiles cover the same pixels. Moving
+    // by a pixel swaps which half of the screen each one paints.
+    const filled=pixels.slice();
+    for (let i=0;i<filled.length;i+=4) if (!filled[i+3]) filled.set([255,0,255],i);
+    function native(rear,front,x) {
+        const instances=new Uint16Array([0,0,0,rear<<3, 5,5,3,front<<3]);
+        gpu.setAtlas({vertices,atlas:{width,height,pixels:filled},set:{id:'TEST'}});
+        gpu.setMap({size:[6,6,4],instances,batches:[[0,0],[8,3]].map(([offset,z])=>
+            ({start:0,count:6,copies:1,offset,z,glass:true}))});
+        const zoom=1/devicePixelRatio;
+        gpu.draw({yaw:Math.PI/4,pitch:Math.PI/6,x:x*zoom,y:-16*zoom,zoom,level:4,walls:true,mode:'model',lit:false,profile:'interior'},null);
+        const block=new Uint8Array(16);
+        gl.readPixels(canvas.width/2,canvas.height/2,2,2,gl.RGBA,gl.UNSIGNED_BYTE,block);
+        return [0,4,8,12].map(i=>[...block.slice(i,i+4)]);
+    }
+    const sprites=[[red,blue],[blue,red]].flatMap(([a,b])=>[0,1].map(x=>native(a,b,x)));
     const layers={
+        sprites,
         green:stack([green,1]), blue:stack([blue,1]), sameHalf:stack([red,0],[green,1]),
         bothHalves:stack([red,0],[blue,1]), swapped:stack([blue,0],[red,1]),
         three:stack([red,0],[green,1],[blue,2]), coplanar:stack([red,1],[blue,1])
@@ -107,6 +125,11 @@ try {
     assert(near(swapped,bothHalves),`either half can be in front: ${swapped}`);
     assert(near(three,over(blue,green)),`a third pane must stay hidden: ${three}`);
     assert(near(coplanar,bothHalves),`panes in one plane must both show: ${coplanar}`);
+    // Every pixel shows the red or the blue pane, two of each per block.
+    for (const block of layers.sprites) {
+        const paint=block.map(([r,g,b,a])=>a!==255 || g>60 ? 'other' : r>150 && b<60 ? 'red' : b>150 && r<60 ? 'blue' : 'other');
+        assert.deepEqual(paint.sort(),['blue','blue','red','red'],`filler shows at 1:1: ${JSON.stringify(layers.sprites)}`);
+    }
     assert(church>.001,`distant church beams disappeared: ${church}`);
     assert(access>.08,`square access field disappeared: ${access}`);
 } finally {
