@@ -11,6 +11,10 @@
 /scenes/*
 !/scenes/city-[1-5].bin
 !/scenes/ground-[0-5][0-9].bin
+!/playground/
+/playground/*
+!/playground/*.js
+!/playground/*.test.mjs
 !/ground/
 /ground/*
 !/ground/*.js

@@ -1,0 +1,173 @@
+import {lightsAt} from './shot.js';
+
+const coordinates = name => `<div><button id="${name}" aria-pressed="false">${name}</button>${['X','Y','Z'].map(axis=>
+    `<input type="number" step="any" required aria-label="${name} ${axis}" title="${axis} · world units">`).join('')}</div>`;
+
+export function controls(adapter) {
+    const {canvas}=adapter;
+    const host=document.createElement('div');
+    host.id='weapons';
+    document.body.append(host);
+    const root=host.attachShadow({mode:'open'});
+    root.innerHTML=`<style>
+    :host{position:fixed;inset:0;pointer-events:none;z-index:5;color:#edf6ff;font:13px system-ui;--ice:#8de8f6;--hot:#ffb47c}
+    *{box-sizing:border-box} [hidden]{display:none!important}
+    section,#open{pointer-events:auto;position:absolute;left:16px;top:50%;transform:translateY(-50%);background:#0c1b2af7;border:1px solid #39536a;border-radius:10px;box-shadow:0 6px 22px #00101e55}
+    section{width:294px;padding:13px;max-height:calc(100dvh - 24px);overflow:auto}
+    div{display:flex;align-items:center;gap:5px;margin-top:7px}div:first-child{margin:0 0 9px}
+    b{font-size:14px;margin-right:auto}small{display:block;color:#adc6d9;margin:12px 0 4px}
+    button,select,input{color:inherit;background:#192e42;border:1px solid #314c63;border-radius:5px;min-width:0;font:600 12px system-ui;padding:7px;cursor:pointer}
+    button:hover,select:hover{background:#284960}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ice)}
+    #open{font-size:14px;padding:11px 14px;color:var(--hot)}select{width:100%;font-size:13px}select+select{margin-top:5px}
+    input{flex:1;width:0;font:12px monospace;appearance:textfield;padding:7px 4px;text-align:center;cursor:text}
+    input::-webkit-inner-spin-button{appearance:none}input[type=range]{accent-color:var(--hot);cursor:pointer;padding:0}
+    #Place,#Aim{width:62px;color:var(--ice)}button[aria-pressed=true]{background:#295560;border-color:var(--ice)}
+    #fire{flex:1;background:var(--hot);color:#211409}#fire:hover{background:#ffd0a7}
+    output{display:block;color:var(--ice);min-height:44px;font:12px/18px monospace;margin:9px 0;border-bottom:1px solid #314c63;padding-bottom:7px}
+    time{font:12px monospace;color:#c6deec}svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 1px 2px #001)}
+    @media(max-width:680px){section{top:auto;bottom:8px;left:8px;transform:none;max-height:46dvh;padding:9px}#open{left:6px}}
+    </style>
+    <button id="open">⌖ Weapons</button>
+    <svg hidden fill="none" stroke-width="1.7"><path stroke="#d1faff" stroke-dasharray="4 5"/>
+    <g stroke="#8de8f6"><ellipse rx="12" ry="5"/></g><g stroke="#fff"><circle r="8"/><path d="M-13 0H13 M0 -13V13"/></g>
+    <g stroke="#ff995b"><circle r="14"/><path d="M-5 -5L5 5 M5 -5L-5 5"/></g></svg>
+    <section hidden aria-label="Weapons playground">
+    <div><b>Weapons playground</b><button id="focus">Frame</button><button id="close" aria-label="Close weapons">✕</button></div>
+    <select id="unit" aria-label="Shooter"></select><select id="gun" aria-label="Weapon"></select>
+    <small>Pick on map or enter X · Y · Z in world units</small>
+    ${coordinates('Place')}${coordinates('Aim')}
+    <output role="status"></output>
+    <div><button id="fire">Fire</button><button id="reset">Reset</button><button id="flash">Muzzle</button><button id="impact">Impact</button></div>
+    <div><input type="range" min="0" step="0.001" value="0" aria-label="Shot time"><time>0.00 s</time></div>
+    </section>`;
+    const $=s=>root.querySelector(s), panel=$('section'), svg=$('svg'), unit=$('#unit'), gun=$('#gun'), clock=$('[type=range]');
+    const inputs=[...root.querySelectorAll('[type=number]')], markers=[...svg.querySelectorAll('g')];
+    const options=rows=>rows.map(([key,name])=>new Option(name,key));
+    unit.replaceChildren(...options(Object.entries(adapter.shooters)));
+    let active=false, shot, frame, previous, t=0, picking, lights=[], at, aim, down;
+    function refresh() {
+        if (!active || !shot) return;
+        const {left,top,width,height}=canvas.getBoundingClientRect();
+        const points=[at,aim,shot.to,shot.from].map(p=>{
+            const [x,y]=adapter.screen(p);
+            return [left+width/2+x,top+height/2+y];
+        });
+        markers.forEach((m,i)=>m.setAttribute('transform',`translate(${points[i]})`));
+        svg.querySelector('path').setAttribute('d',`M${points[3]}L${points[2]}`);
+        svg.style.clipPath=`inset(${top}px 0 ${innerHeight-top-height}px 0)`;
+    }
+    function pause() {
+        cancelAnimationFrame(frame);
+        frame=null;
+        $('#fire').textContent=t && t<shot?.duration?'Resume':t?'Repeat':'Fire';
+    }
+    function seek(time) {
+        t=Math.min(time,shot.duration);
+        lights=lightsAt(shot,t);
+        shot.render(t);
+        clock.value=t;
+        $('time').textContent=`${t.toFixed(2)} s`;
+        const blocked=Math.hypot(...aim.map((v,i)=>v-shot.to[i]))>2;
+        const label=t>=shot.impact?'Hit':blocked?'Blocked':'First contact';
+        $('output').textContent=`${label} · ${shot.hit} · ${shot.to.map(x=>+x.toFixed(1)).join(', ')}${t>=shot.impact && shot.result?' · '+shot.result:''}`;
+        svg.querySelector('path').style.opacity=t<shot.fire ? .7 : 0;
+        refresh();
+        if (!frame || t===shot.duration) pause();
+    }
+    function tick(now) {
+        // Don't skip the entire flash on slow GPUs or after tab suspension.
+        seek(t+Math.min(.05,Math.max(0,now-previous)/1000));
+        previous=now;
+        if (frame) frame=requestAnimationFrame(tick);
+    }
+    function pick(mode) {
+        picking=mode;
+        for (const name of ['Place','Aim']) $('#'+name).setAttribute('aria-pressed',mode===name);
+        canvas.style.cursor=mode?'crosshair':'';
+    }
+    function error(message) {
+        shot=null;
+        lights=[];
+        t=0;
+        clock.value=0;
+        $('time').textContent='0.00 s';
+        pause();
+        svg.style.display='none';
+        $('output').textContent=message;
+        adapter.exit();
+        for (const control of [clock,$('#fire'),$('#reset'),$('#flash'),$('#impact'),$('#focus')]) control.disabled=true;
+    }
+    function prepare() {
+        pause();
+        pick(null);
+        at=inputs.slice(0,3).map(i=>i.valueAsNumber);
+        aim=inputs.slice(3).map(i=>i.valueAsNumber);
+        try {
+            if (![...at,...aim].every(Number.isFinite)) throw Error('Enter all six coordinates.');
+            if (at.every((x,i)=>x===aim[i])) throw Error('Choose a separate target.');
+            shot=adapter.prepare(unit.value,gun.value,at,aim);
+            for (const control of root.querySelectorAll(':disabled')) control.disabled=false;
+            clock.max=shot.duration;
+            svg.style.display='';
+            seek(0);
+        } catch (e) { error(e.message); }
+    }
+    function setPoint(point,offset) {
+        point.forEach((n,i)=>inputs[i+offset].value=+n.toFixed(6));
+    }
+    function close() {
+        if (!active) return;
+        active=false;
+        pause();
+        pick(null);
+        lights=[];
+        shot=null;
+        panel.hidden=true;
+        svg.setAttribute('hidden','');
+        $('#open').hidden=false;
+        adapter.exit();
+    }
+    $('#open').onclick=()=>{
+        adapter.enter();
+        active=true;
+        panel.hidden=false;
+        svg.removeAttribute('hidden');
+        $('#open').hidden=true;
+        gun.replaceChildren(...options(adapter.weapons(unit.value)));
+        try {
+            const [a,b]=adapter.initial();
+            setPoint(a,0);setPoint(b,3);
+            prepare();
+            if (shot) adapter.focus(a,b);
+        } catch (e) { inputs.forEach(i=>i.value='');error(e.message); }
+    };
+    $('#close').onclick=close;
+    $('#focus').onclick=()=>adapter.focus(at,aim);
+    unit.onchange=()=>{gun.replaceChildren(...options(adapter.weapons(unit.value)));prepare()};
+    gun.onchange=prepare;
+    inputs.forEach(i=>i.onchange=prepare);
+    for (const name of ['Place','Aim']) $('#'+name).onclick=()=>pick(picking===name?null:name);
+    canvas.addEventListener('pointerdown',e=>{down=picking && e.isPrimary ? e : null});
+    canvas.addEventListener('pointerup',e=>{
+        if (!picking || !down || down.pointerId!==e.pointerId || Math.hypot(e.clientX-down.clientX,e.clientY-down.clientY)>4) return;
+        const r=canvas.getBoundingClientRect();
+        setPoint(adapter.pick(e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2,picking==='Place'),picking==='Place'?0:3);
+        prepare();
+    });
+    $('#reset').onclick=()=>{pause();seek(0)};
+    $('#flash').onclick=()=>{pause();seek(shot.fire+Math.min(.025,(shot.impact-shot.fire)/2))};
+    $('#impact').onclick=()=>{pause();seek(shot.impact+.045)};
+    clock.oninput=()=>{pause();seek(clock.valueAsNumber)};
+    $('#fire').onclick=()=>{
+        if (frame) return pause();
+        if (t===shot.duration) seek(0);
+        previous=performance.now();
+        frame=requestAnimationFrame(tick);
+        $('#fire').textContent='Pause';
+    };
+    host.addEventListener('keydown',e=>e.stopPropagation());
+    window.addEventListener('keydown',e=>{
+        if (active && e.key==='Escape') {e.stopImmediatePropagation();close()}
+    },true);
+    return {close,refresh,get active(){return active},get lights(){return lights}};
+}
