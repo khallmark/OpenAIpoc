@@ -36,16 +36,18 @@ def paints(R, scars, sores, lip):
         s.over(s.near(lip, 0.3, 1.1), 0xC87C80, 0.55)
         fold = s.folds(s.add(s.x, s.mul(s.y, 0.7)), 5.0, 2.2, 0.55)
         # Fine veins join the raised ones, and the skin puckers between them.
-        web, pucker = net(s, 0.42, 0.070), net(s, 1.25, 0.075, 0.6)
-        s.over(s.mul(web, s.blot(0.5, 0.36, 0.52)), 0x6E2A66, 0.80)
+        web, pucker = net(s, 0.46, 0.085), net(s, 1.25, 0.075, 0.6)
+        web = s.mul(web, s.blot(0.5, 0.30, 0.44))
+        s.over(web, 0x7A2A70, 0.88)
         s.over(pucker, 0x6E2848, 0.25)
         s.aged(grain, 0x46142C, 0xEEB2B4)
-        s.raise_(web, 0.55)
+        s.raise_(web, 1.50)
         s.raise_(pucker, -0.35)
         s.raise_(grain, 0.40)
         s.raise_(lumps, 0.35)
         s.raise_(fold, 0.25)
-        s.gloss(s.blot(1.2, 0.45, 0.7), -0.10)
+        s.gloss(s.blot(1.2, 0.45, 0.7), -0.04)
+        s.scales(3.0, 0x4A1430, 0xFFE0DC, dark=0.36, lit=0.55, depth=0.45, where=s.inv(s.mul(web, 0.8)))
         return s.done(0.10)
 
     def vein(n, c, r):
@@ -63,7 +65,7 @@ def paints(R, scars, sores, lip):
         return s.done(0.08)
 
     material(HIDE, 0xBC607C, 0.40, custom=hide, grime=(0x240A14, 0.85), bevel=0, grime_size=0.9)
-    material(VEIN, 0x883A6C, 0.34, custom=vein, grime=(0x1E0614, 0.85), bevel=0, grime_size=0.5)
+    material(VEIN, 0x7E3468, 0.34, custom=vein, grime=(0x1E0614, 0.85), bevel=0, grime_size=0.5)
     material(WET, 0x802840, 0.16, custom=wet, grime=(0x1C020E, 0.75), bevel=0, grime_size=0.6)
     return HIDE, VEIN, WET
 
@@ -103,9 +105,9 @@ def egg(R, way):
     f.skin(m, HIDE, 0.115, 9600, soft=0.35, floor=0.0, inside=WET)
     skin = len(m.verts)
     for path, r in veins:
-        seam(f, m, path, r * 1.25, VEIN, sides=7, sink=0.52)
+        seam(f, m, path, r * 1.10, VEIN, sides=8, beads=0.07, sink=0.52)
     for p, q in sores:
-        pit(m, p, q, 0.13, HIDE, WET, 8)
+        pit(m, p, q, 0.12, HIDE, WET, 10)
     for i in range(4):  # gill slits on the tube, as in the plate
         p = line[7].lerp(line[9], i / 3.5)
         q, n_ = f.on(p, at((1, 0, 0.35)))
@@ -117,7 +119,7 @@ def egg(R, way):
     h.skin(m, WET, 0.24, 800, soft=0.5)
     rag_mesh(m, rags, FAR, HIDE, WET)
     ob = m.object(arm)
-    bake([ob], 1024, occlusion=1.4)
+    bake_hide(ob, 1024, occlusion=1.4)
 
     def solve(v):
         axis = turn @ Vector((1, 0, 0))

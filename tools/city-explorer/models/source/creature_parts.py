@@ -5,7 +5,11 @@ A clip is a function of time. It returns loose numbers such as a body height
 or the place of a foot; a solver turns those into bones. Feet are given in the
 world, so they stay planted while the body moves over them."""
 
+import heapq
+
 from mathutils import Quaternion
+
+import numpy as np
 
 from kit import *
 
@@ -84,16 +88,45 @@ def reach(bones, upper, lower, target, bend, body=None):
     return {upper: first, lower: first.inverted() @ second}
 
 
+def sunk(arm):
+    """Returns a function that tells how far the skin, as now posed, dips
+    below the ground. It is worked out here because reading it back from the
+    scene would first replace the pose by the keys already set."""
+    parts, order = [], [b.name for b in arm.data.bones]
+    for ob in bpy.context.scene.objects:
+        if ob.type != "MESH" or not any(k.type == "ARMATURE" and k.object == arm for k in ob.modifiers):
+            continue
+        names = {g.index: order.index(g.name) for g in ob.vertex_groups if g.name in order}
+        p, w = np.ones((len(ob.data.vertices), 4)), np.zeros((len(ob.data.vertices), len(order)))
+        for v in ob.data.vertices:
+            p[v.index, :3] = v.co
+            for g in v.groups:
+                if g.group in names:
+                    w[v.index, names[g.group]] += g.weight
+        parts.append((p, w / np.maximum(w.sum(1, keepdims=True), 1e-9)))
+
+    def low():
+        at = {}
+        for b in arm.data.bones:  # parents come before their children
+            q = arm.pose.bones[b.name]
+            rest = b.matrix_local if not b.parent else b.parent.matrix_local.inverted() @ b.matrix_local
+            at[b.name] = (at[b.parent.name] if b.parent else Matrix()) @ rest @ Matrix.LocRotScale(q.location, q.rotation_quaternion, q.scale)
+        rows = np.array([(at[n] @ arm.data.bones[n].matrix_local.inverted())[2][:] for n in order])
+        return max(0.0, -min(float(((p @ rows.T) * w).sum(1).min()) for p, w in parts)) if parts else 0.0
+    return low
+
+
 def act(arm, name, seconds, pose, loop=False):
     """Bake a clip. pose(x) takes the phase 0 to 1 of a loop, or the seconds of
     a single action, and maps a bone to a turn or to a dict of turn, move and
-    size. All three are given along the model axes."""
+    size. All three are given along the model axes. Whatever would sink into
+    the ground lifts the whole body until it rests on it."""
     action = bpy.data.actions.new(name)
     arm.animation_data_create()
     arm.animation_data.action = action
     fps = bpy.context.scene.render.fps
     n = max(1, round(seconds * fps))
-    last = {}
+    last, low = {}, sunk(arm)
     for i in range(n + 1):
         now = pose((i % n) / n if loop else i / fps)
         for p in arm.pose.bones:
@@ -108,6 +141,9 @@ def act(arm, name, seconds, pose, loop=False):
             p.location = rest.inverted() @ Vector(v.get("move", (0, 0, 0)))
             size = Vector(v.get("size", (1, 1, 1)))
             p.scale = [sum(rest[r][c] ** 2 * size[r] for r in range(3)) for c in range(3)]
+        root = arm.pose.bones["root"]
+        root.location += root.bone.matrix_local.to_3x3().inverted() @ Vector((0, 0, low()))
+        for p in arm.pose.bones:
             for path in ("location", "rotation_quaternion", "scale"):
                 p.keyframe_insert(path, frame=i)
     track_ = arm.animation_data.nla_tracks.new()
@@ -186,5 +222,171 @@ class Skin:
         top = self.add(0.45, self.mul(self.ramp(scale, 0.50, 0.85), 0.55))
         self.over(self.mul(self.ramp(up, 0.05, 0.95), top, self.blot(0.6, 0.30, 0.66)), light, high)
 
+    def scales(self, size, shade, light, dark=0.70, lit=0.45, where=None, depth=0.5, stretch=None):
+        """The plates' tight hide: small scales of two sizes with a dark line
+        round each, broken by fine creases. Paint it last, so that it shows
+        through every colour. size is the number of scales in a unit; stretch
+        above 1 along an axis flattens them into wrinkles across that axis."""
+        n = self.n
+        drift = n.new("VectorMath", {0: n.new("TexNoise", {"Vector": n.pos, "Scale": 1.1, "Detail": 2.0}).outputs[1], 1: (3.0 / size,) * 3}, operation="MULTIPLY").outputs[0]
+        at = n.new("VectorMath", {0: n.pos, 1: drift}, operation="ADD").outputs[0]
+        if stretch:
+            at = n.new("VectorMath", {0: at, 1: stretch}, operation="MULTIPLY").outputs[0]
+        big, small = n.cells(size * 0.55, "DISTANCE_TO_EDGE", at), n.cells(size, "DISTANCE_TO_EDGE", at)
+        mix = self.blot(0.07 * size, 0.42, 0.58)
+        gap = n.math("MAXIMUM", self.mul(self.ramp(big, 0.10, 0.02), mix), self.mul(self.ramp(small, 0.15, 0.03), self.inv(self.mul(mix, 0.6))))
+        line = n.math("ABSOLUTE", n.math("SUBTRACT", n.noise(size * 0.16, 4, vector=at, rough=0.6), 0.5))
+        gap = n.math("MAXIMUM", gap, self.ramp(line, 0.022, 0.004))
+        top = self.mul(self.ramp(small, 0.14, 0.36), self.blot(0.12 * size, 0.34, 0.62))
+        if where is not None:
+            gap, top = self.mul(gap, where), self.mul(top, where)
+        self.c = n.mix(1.0, self.c, (1.28, 1.28, 1.28), "MULTIPLY")  # makes up for the dark lines
+        self.over(gap, shade, dark)
+        self.c = n.mix(self.mul(top, lit), self.c, rgb(light), "SOFT_LIGHT")
+        self.raise_(gap, -depth)
+        self.raise_(top, depth * 0.5)
+        self.gloss(gap, 0.25)
+        self.gloss(top, -0.06)
+
     def done(self, depth):
         return self.c, self.r, (self.h, depth)
+
+
+# --------------------------------------------------------------- unwrapping
+
+
+def charts(me, bend):
+    """Seams that cut a creature into few, broad patches. The kit's projection
+    splits a lumpy hide into hundreds of single faces, and the border round
+    each one uses up the texture. Here every face starts alone and the two
+    neighbours that stay flattest and roundest together are joined, until no
+    pair can be. bend gives, for each face, how much of its patch must face
+    one way: 1 is flat and 0.64 is half a pipe. A limb keeps its own patches,
+    since it faces away from the body it grows out of. Returns the patch of
+    each face."""
+    count = len(me.polygons)
+    area = [max(f.area, 1e-9) for f in me.polygons]
+    face = [np.array(f.normal) * a for f, a in zip(me.polygons, area)]
+    sides = {}
+    for f in me.polygons:
+        for k in f.edge_keys:
+            sides.setdefault(k, []).append(f.index)
+    size = lambda k: (me.vertices[k[0]].co - me.vertices[k[1]].co).length
+    rim = [0.0] * count
+    near = [{} for _ in range(count)]
+    for k, fs in sides.items():
+        for f in fs:
+            rim[f] += size(k)
+        if len(fs) == 2:
+            a, b = fs
+            near[a][b] = near[b][a] = near[a].get(b, 0.0) + size(k)
+    age, into, bend = [0] * count, list(range(count)), list(bend)
+    speck = 4 * sum(area) / count
+
+    def offer(a, b):
+        both, whole, less = face[a] + face[b], area[a] + area[b], min(area[a], area[b])
+        way = float(np.linalg.norm(both))
+        if way < max(bend[a], bend[b]) * whole:
+            return
+        if less > speck and min(float(face[k] @ both) / float(np.linalg.norm(face[k])) for k in (a, b)) < 0.35 * way:
+            return
+        turn = (float(np.linalg.norm(face[a])) + float(np.linalg.norm(face[b])) - way) / less
+        edge = rim[a] + rim[b] - 2 * near[a][b]
+        heapq.heappush(heap, (turn + 0.012 * edge * edge / whole, a, b, age[a], age[b]))
+
+    heap = []
+    for a in range(count):
+        for b in sorted(near[a]):
+            if a < b:
+                offer(a, b)
+    while heap:
+        _, a, b, i, j = heapq.heappop(heap)
+        if age[a] != i or age[b] != j:
+            continue
+        rim[a] += rim[b] - 2 * near[a][b]
+        area[a] += area[b]
+        bend[a] = max(bend[a], bend[b])
+        face[a] = face[a] + face[b]
+        into[b] = a
+        age[a] += 1
+        age[b] = -1
+        for c, v in near[b].items():
+            del near[c][b]
+            if c != a:
+                near[a][c] = near[c][a] = near[a].get(c, 0.0) + v
+        near[b] = {}
+        for c in sorted(near[a]):
+            offer(min(a, c), max(a, c))
+
+    def top(f):
+        while into[f] != f:
+            f = into[f]
+        return f
+
+    out = [top(f) for f in range(count)]
+    for e in me.edges:
+        e.use_seam = len({out[f] for f in sides.get(e.key, ())}) > 1
+    return out
+
+
+def squeezed(me, patch):
+    """The patches that lie badly: a twentieth of the skin turned over or with
+    less than 60 percent of the usual paint along each side, or a part that
+    lies over another part of the same patch."""
+    uv = me.uv_layers[0].data
+    drawn, real, poor, flat = [], {}, {}, []
+    for f in me.polygons:
+        q = [uv[i].uv for i in f.loop_indices]
+        drawn.append(sum(a.x * b.y - b.x * a.y for a, b in zip(q, q[1:] + q[:1])) / 2)
+        flat += [(patch[f.index], q[0], b, c) for b, c in zip(q[1:], q[2:])]
+    usual = sum(map(abs, drawn)) / sum(f.area for f in me.polygons)
+    for f, d in zip(me.polygons, drawn):
+        k = patch[f.index]
+        real[k] = real.get(k, 0.0) + f.area
+        poor[k] = poor.get(k, 0.0) + (f.area if d < 0.36 * usual * f.area else 0.0)
+    # Lay a grid over the texture and look for points that a patch covers twice.
+    step, seen = math.sqrt(sum(map(abs, drawn)) / 400000), []
+    for k, a, b, c in flat:
+        a, b, c = (np.array(v) / step for v in (a, b, c))
+        whole = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])
+        if abs(whole) < 1e-9:
+            continue
+        lo, hi = np.ceil(np.minimum(np.minimum(a, b), c)), np.floor(np.maximum(np.maximum(a, b), c))
+        x, y = np.meshgrid(np.arange(lo[0], hi[0] + 1), np.arange(lo[1], hi[1] + 1))
+        u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / whole
+        v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / whole
+        inside = (u > 0.01) & (v > 0.01) & (u + v < 0.99)
+        seen.append(np.stack([np.full(inside.sum(), k), x[inside], y[inside]], 1).astype(np.int64))
+    spots, count = np.unique(np.concatenate(seen), axis=0, return_counts=True)
+    twice, much = np.unique(spots[count > 1, 0], return_counts=True)
+    return {k for k in real if poor[k] > 0.05 * real[k]} | {int(k) for k, n in zip(twice, much) if n > 6}
+
+
+def bake_hide(ob, size, occlusion):
+    """The kit's bake, on patches from charts(). The kit unwraps only what is
+    in view, so the finished layout is hidden from it."""
+    me = ob.data
+    bpy.context.view_layer.objects.active = ob
+    me.uv_layers.new(name="UVMap")
+    bend = [0.55] * len(me.polygons)
+    for _ in range(10):
+        patch = charts(me, bend)
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_all(action="SELECT")
+        bpy.ops.uv.unwrap(method="ANGLE_BASED", margin=0.0)
+        bpy.ops.uv.select_all(action="SELECT")
+        bpy.ops.uv.average_islands_scale()
+        bpy.ops.object.mode_set(mode="OBJECT")
+        bad = squeezed(me, patch)
+        if not bad:
+            break
+        bend = [min(0.97, b + 0.10) if k in bad else b for b, k in zip(bend, patch)]  # cut those finer
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.uv.pack_islands(rotate=True, margin_method="FRACTION", margin=4 / size, shape_method="CONCAVE")
+    bpy.ops.mesh.hide(unselected=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bake([ob], size, occlusion=occlusion, margin=4)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.reveal()
+    bpy.ops.object.mode_set(mode="OBJECT")
+    me.uv_layers.remove(me.uv_layers[1])  # the kit's empty layer

@@ -26,7 +26,7 @@ def nearest(x, y):
 def paints(cells):
     def hide(n, c, r):
         s = Skin(n, c, r)
-        s.over(s.blot(0.22, 0.36, 0.62), 0x021507, 0.92)
+        s.over(s.blot(0.22, 0.32, 0.56), 0x021507, 0.94)
         s.over(s.blot(0.55, 0.52, 0.70), 0x166428, 0.55)
         # Threads of light branch under the surface and meet in the cells.
         warp = n.new("VectorMath", {0: n.pos, 1: n.new("VectorMath", {0: n.new("TexNoise", {"Vector": n.pos, "Scale": 0.7, "Detail": 3.0}).outputs["Color"], 1: (2.4, 2.4, 2.4)}, operation="MULTIPLY").outputs[0]}, operation="ADD").outputs[0]
@@ -36,33 +36,36 @@ def paints(cells):
         s.aged(s.beads(1.6), 0x021007, 0x2A8C3C, high=0.22)
         s.over(s.mul(s.ramp(far, 0.20, 0.02), where), 0x146A26, 0.50)
         s.over(s.mul(s.ramp(thin, 0.034, 0.006), top, s.blot(0.45, 0.46, 0.60)), 0x4CB04A, 0.60)
-        s.over(s.mul(s.ramp(far, 0.030, 0.006), where), 0xA8E070, 0.90)
+        s.over(s.mul(s.ramp(far, 0.022, 0.004), where), 0x9CDC60, 0.85)
         for kind, color, ring in ((0, 0xC47CD8, 0x7A2E92), (1, 0xE08A34, 0x9A4A10), (2, 0xE8F4B8, 0x5FD45A)):
             mine = [p for p, k in cells if k == kind]
             k = s.near(mine, 0.10, 1.15)
+            s.over(s.mul(s.ramp(far, 0.030, 0.006), where, s.near(mine, 0.8, 2.6)), color, 0.85)  # each cell tints the threads it feeds
             s.over(s.mul(k, s.blot(2.2, 0.38, 0.60)), ring, 0.75)
             s.over(s.mul(s.near(mine, 0.10, 0.80), s.blot(4.0, 0.44, 0.58)), color, 0.80)
             s.over(s.near(mine, 0.16, 0.44), color, 0.90)
         # The thin edge: glassy white in front, rusty and violet flecks round it.
         rim = s.ramp(s.z, 1.10, 0.25)
-        s.over(s.mul(rim, s.blot(0.8, 0.46, 0.60)), 0x7A4620, 0.65)
-        s.over(s.mul(rim, s.ramp(s.y, -2.5, -5.5), s.blot(0.5, 0.46, 0.62)), 0xA8D8A8, 0.55)
+        s.over(s.mul(rim, s.blot(0.8, 0.50, 0.64)), 0x5E4A1C, 0.35)
+        s.over(s.mul(rim, s.ramp(s.y, -2.5, -5.5), s.blot(0.5, 0.44, 0.60)), 0x90F0A4, 0.60)
         ripple = s.folds(s.add(s.x, s.mul(s.y, 1.3)), 2.4, 2.4, 0.35)
         s.raise_(ripple, 1.0)
         s.raise_(s.beads(1.6), 0.45)
         s.raise_(s.mul(s.ramp(far, 0.07, 0.01), where), 0.55)
         s.gloss(s.blot(0.7, 0.45, 0.7), 0.10)
+        s.scales(3.0, 0x010A03, 0xB8FFB0, dark=0.65, lit=0.55, depth=0.35, where=top, stretch=(0.7, 2.2, 1.0))  # the plate's torn fibres
         return s.done(0.17)
 
     def nerve(n, c, r):
         s = Skin(n, c, r)
         for kind, color in ((0, 0xD89AE8), (1, 0xF0A048), (2, 0xE8F8C8)):
             s.over(s.near([p for p, k in cells if k == kind] or [(0, 0, -99)], 0.9, 1.6), color, 0.90)
-        s.over(s.blot(3.0, 0.45, 0.65), 0x3A5A2A, 0.45)
+        s.over(s.blot(3.0, 0.42, 0.62), 0x3A2A4A, 0.55)
+        s.over(s.ramp(s.beads(5.0), 0.55, 0.25), 0x1A2014, 0.45)
         s.raise_(s.beads(4.0), 0.7)
         return s.done(0.06)
 
-    material(HIDE, 0x0A4A1A, 0.10, custom=hide, grime=(0x021607, 0.85), bevel=0, grime_size=1.6)
+    material(HIDE, 0x0A4A1A, 0.20, custom=hide, grime=(0x021607, 0.85), bevel=0, grime_size=1.6)
     material(NERVE, 0x9AE070, 0.22, custom=nerve, bevel=0)
 
 
@@ -98,7 +101,7 @@ def build():
             m.tube(sweep(pts, 5), lambda t: 0.085 * (1 - t) ** 1.6 + 0.020, NERVE, sides=4)
     ride(f, m, skin, 1.1)
     ob = m.object(arm)
-    bake([ob], 1024, occlusion=2.2)
+    bake_hide(ob, 1024, occlusion=2.2)
 
     # Swellings travel through the jelly; each lobe has its own beat.
     def jelly(x, crawl=0.0, flat=1.0):

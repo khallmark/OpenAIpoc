@@ -6,11 +6,11 @@ from pod_parts import *
 
 R = "chrysalis"
 LOOKS = {
-    R: {"art": "chrys1", "pale": 0.80, "olive": 0.0, "sac": ((0, 7.4, 13.5), (4.4, 5.1, 4.1)), "swell": 0.64,
+    R: {"art": "chrys1", "sac": ((0, 7.4, 13.5), (4.4, 5.1, 4.1)), "swell": 0.64,
         "grub": ([(0, -11.0, 2.5), (-0.3, -8.4, 3.2), (0.2, -4.6, 3.8), (0.3, -0.6, 4.2), (0.1, 3.4, 4.5), (0, 6.6, 4.2)], (2.4, 3.4, 4.1, 4.2, 3.6, 2.3)),
         "buds": [((1.5, -9.2, 5.5), (2.3, 2.5, 2.1))], "maw": (-0.4, -4.9),
         "legs": [((2.8, 5.2, 11.6), (7.7, -6.7)), ((3.4, 7.2, 11.4), (8.8, -1.9)), ((2.9, 10.2, 11.8), (7.0, 15.5)), ((-3.2, 5.8, 11.5), (-8.4, -1.2)), ((-3.0, 9.8, 11.7), (-7.8, 13.4))]},
-    f"{R}-budded": {"art": "chrys2", "pale": 0.42, "olive": 0.55, "sac": ((0, 7.2, 12.4), (4.7, 5.5, 2.7)), "swell": 0.55,
+    f"{R}-budded": {"art": "chrys2", "sac": ((0, 7.2, 12.4), (4.7, 5.5, 2.7)), "swell": 0.55,
         "grub": ([(0, -9.4, 3.3), (-0.2, -6.6, 4.0), (0, -2.8, 4.2), (0.2, 1.2, 4.3), (0.1, 5.0, 4.7), (0, 8.0, 5.0)], (2.5, 3.2, 3.9, 4.1, 3.8, 2.9)),
         "buds": [((0.6, -10.4, 4.8), (2.5, 2.6, 2.4)), ((-0.5, -6.6, 10.4), (2.2, 2.5, 2.2)), ((1.8, -1.4, 7.0), (2.0, 2.3, 1.7))], "maw": (-1.9, -3.4),
         "legs": [((3.2, 4.4, 10.8), (6.2, -7.8)), ((3.7, 6.4, 10.6), (7.0, -2.0)), ((3.0, 10.4, 10.9), (4.4, 13.8)), ((-3.6, 5.2, 10.7), (-7.6, -3.4)), ((-3.2, 10.2, 10.9), (-8.8, 12.4))]},
@@ -27,16 +27,16 @@ def paints(R, look, spots, sores, maw):
     def toad(n, c, r):
         s = Skin(n, c, r)
         s.over(s.blot(0.24, 0.38, 0.62), 0x8A6A2C, 0.65)
-        s.over(s.ramp(s.y, -1.0, 3.0), 0x6E5A24, look["olive"])
-        # A pale front and belly, a dark warty back: on the big sac and on every bud.
-        up = s.add(s.z, s.mul(s.add(s.y, -cy), 0.60))
-        back = s.ramp(up, cz + 0.2, cz + rz * 0.95)
+        # A pale front and belly under a dark warty back, which starts at the
+        # crease over the front: on the big sac and on every bud.
+        up = s.add(s.add(s.z, s.mul(s.add(s.y, -cy), 0.32)), s.mul(s.add(n.noise(0.5, 3), -0.5), 2.2))
+        back = s.ramp(up, cz + rz * 0.08, cz + rz * 0.50)
         for (bx, by, bz), (_, _, br) in look["buds"]:
-            near = s.near([(bx, by + br * 0.4, bz + br)], br * 0.75, br * 1.7)
+            near = s.near([(bx, by + br * 0.4, bz + br)], br * 0.95, br * 1.55)
             back = n.math("MAXIMUM", back, near)
-        s.over(s.ramp(up, cz + rz * 0.35, cz - rz * 0.7), 0xE6CB94, look["pale"])
-        s.over(s.mul(back, s.add(0.55, s.mul(s.blot(0.5, 0.35, 0.62), 0.45))), 0x2E260A, 0.92)
-        grain, warts = s.beads(3.4), s.beads(1.15)
+        s.over(s.ramp(up, cz + rz * 0.35, cz - rz * 0.7), 0xE2CC88, 0.80)
+        s.over(s.mul(back, s.add(0.75, s.mul(s.blot(0.5, 0.35, 0.62), 0.25))), 0x2C2608, 0.94)
+        grain, warts = s.beads(2.3), s.beads(1.0)
         s.over(s.mul(back, s.ramp(warts, 0.74, 0.94)), 0x94803A, 0.50)
         s.over(s.ramp(grain, 0.55, 0.26), 0x3A2A0C, 0.25)
         s.over(s.mul(s.ramp(s.z, cz - rz - 0.2, cz - rz - 2.5), s.blot(0.5, 0.38, 0.58)), 0x7A602A, 0.75)
@@ -47,11 +47,13 @@ def paints(R, look, spots, sores, maw):
         fold = s.folds(s.add(s.z, s.mul(s.y, 0.45)), 2.7, 2.6, 0.35)
         s.over(s.ramp(fold, 0.24, 0.02), 0x4E3C12, 0.45)
         s.over(s.near(spots, 0.18, 0.62), 0x5A2014, 0.85)
-        s.aged(grain, 0x2C1E0A, 0xE8CC90, high=0.18)
+        s.aged(grain, 0x2C2006, 0xE4CC74, low=0.75, high=0.18)
+        s.over(s.mul(back, s.add(0.55, s.mul(s.blot(0.7, 0.35, 0.62), 0.45))), 0x2A2408, 0.62)  # the light must not wash out the back
         s.raise_(grain, 0.42)
         s.raise_(s.mul(warts, s.add(0.25, back)), 0.75)
         s.raise_(fold, 0.55)
-        s.gloss(s.blot(0.6, 0.45, 0.7), -0.10)
+        s.gloss(s.blot(0.6, 0.45, 0.7), -0.04)
+        s.scales(2.0, 0x3A2C0A, 0xFFF0B0, dark=0.45, lit=0.32, depth=0.6)
         return s.done(0.19)
 
     def grub(n, c, r):
@@ -66,10 +68,10 @@ def paints(R, look, spots, sores, maw):
         scale = s.beads(2.5)
         # Ochre cords lace the hide, with blisters between them.
         cord, blister = net(s, 0.34, 0.075, 1.6), s.beads(0.85)
-        s.over(s.mul(cord, s.blot(0.3, 0.36, 0.54)), 0xA0643C, 0.45)
+        s.over(s.mul(cord, s.blot(0.3, 0.34, 0.50)), 0xA84468, 0.60)
         s.over(s.ramp(blister, 0.72, 0.95), 0xC88878, 0.35)
-        s.raise_(cord, 0.55)
-        s.raise_(blister, 0.70)
+        s.raise_(cord, 1.30)
+        s.raise_(blister, 1.10)
         s.over(s.ramp(scale, 0.55, 0.26), 0x3E1810, 0.55)
         s.over(s.ramp(scale, 0.80, 0.97), 0xD89080, 0.28)
         s.over(s.near(sores, 0.18, 0.66), 0x3A0A0A, 0.85)
@@ -77,7 +79,8 @@ def paints(R, look, spots, sores, maw):
         s.aged(scale, 0x260A0C, 0xECA898)
         s.raise_(ring, 1.0)
         s.raise_(scale, 0.50)
-        s.gloss(s.blot(0.6, 0.46, 0.68), -0.12)
+        s.gloss(s.blot(0.6, 0.46, 0.68), -0.05)
+        s.scales(2.0, 0x2C080E, 0xFFD0C0, dark=0.60, lit=0.55, depth=0.7)
         return s.done(0.24)
 
     def wet(n, c, r):
@@ -87,8 +90,8 @@ def paints(R, look, spots, sores, maw):
         s.raise_(s.beads(2.2), 0.8)
         return s.done(0.14)
 
-    material(SAC, 0xB08A44, 0.44, custom=toad, grime=(0x1A1006, 0.85), bevel=0, grime_size=1.7)
-    material(GRUB, 0x98484A, 0.42, custom=grub, grime=(0x160606, 0.88), bevel=0, grime_size=1.9)
+    material(SAC, 0xA48C36, 0.44, custom=toad, grime=(0x1A1006, 0.85), bevel=0, grime_size=1.7)
+    material(GRUB, 0xA85048, 0.42, custom=grub, grime=(0x160606, 0.88), bevel=0, grime_size=1.9)
     material(WET, 0x9A2222, 0.16, custom=wet, grime=(0x180204, 0.80), bevel=0, grime_size=1.2)
     material(HORN, 0xC06048, 0.28, vary=(0xE8C8A0, 2.0, 0.7), grime=(0x3A120A, 0.80), bevel=0, grime_size=0.4)
     return SAC, GRUB, WET, HORN
@@ -163,8 +166,8 @@ def chrysalis(R):
 
     arm = rig("rig", bones)
     m = Mesh(R)
-    g.skin(m, GRUB, 0.24, 4300, soft=1.0, floor=0.0, inside=WET)
-    f.skin(m, SAC, 0.16, 5400, soft=0.45, floor=0.0)
+    g.skin(m, GRUB, 0.24, 4000, soft=1.0, floor=0.0, inside=WET)
+    f.skin(m, SAC, 0.16, 5000, soft=0.45, floor=0.0)
     b.skin(m, SAC, 0.17, 480 * len(look["buds"]), soft=0.5)
     h.skin(m, WET, 0.26, 700, soft=0.5)
     for i, (p, r) in enumerate(look["buds"]):  # the plate's frown on each sac
@@ -174,11 +177,11 @@ def chrysalis(R):
     for e, w in ((0.42, 1.20), (0.74, 0.80)):
         seam(f, m, [((0, cy - 0.5, cz), (sin(a), -cos(a), e - 0.34 * a * a)) for a in (-w, -w / 2, 0, w / 2, w)], 0.30, SAC, 6)
     for p, q in spots:
-        pit(m, p, q, 0.19, SAC, WET, 6)
+        pit(m, p, q, 0.15, SAC, WET, 9)
     ride(f, m, skin, 0.45)
     skin = len(m.verts)
     for p, q in sores:
-        pit(m, p, q, 0.26, GRUB, WET, 7)
+        pit(m, p, q, 0.20, GRUB, WET, 9)
     m.xf = Matrix.Translation(mouth) @ out.to_track_quat("Z", "Y").to_matrix().to_4x4()
     m.lathe([(-0.9, 1.75), (0.0, 1.62), (0.30, 1.35), (0.18, 1.08), (-0.5, 0.95)], GRUB, axis="z", sides=20, caps=False, flow=1, squash=(0.92, 1.12))
     m.xf = Matrix()
@@ -194,8 +197,7 @@ def chrysalis(R):
         horn(m, [p - d * 0.10 + Vector((0, 0, 0.02)), p + d * 0.32 + Vector((0, 0, 0.05)), p + d * 0.62 + Vector((0, 0, -0.18))], 0.15, HORN, 5)
     rag_mesh(m, RAGS, FAR, SAC, WET)
     ob = m.object(arm)
-    part_seams(ob)
-    bake([ob], 1024, occlusion=2.4)
+    bake_hide(ob, 1024, occlusion=2.4)
 
     def solve(v):
         body = carry(bones, "cradle", v["tilt"], v["hang"])

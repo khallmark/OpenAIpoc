@@ -2,8 +2,6 @@
 trunk grow out of the body. Shapes are given as swept limbs and swollen
 lumps, each tied to a bone; they flow into each other and share one surface."""
 
-import re
-
 import numpy as np
 
 from creature_parts import *
@@ -198,25 +196,3 @@ def horn(m, path, r, mat, sides=8, flat=1.0):
     """A closed, tapered claw or tooth through a few points."""
     line = sweep(path, 6)
     m.tube(line, lambda t: max(0.02 * r, r * (1 - t) ** 0.62 * (1 + 0.25 * t)), mat, sides=sides, shape=lambda t, a: 1 - (1 - flat) * abs(sin(a)))
-
-
-
-def part_seams(ob):
-    """Seams between the trunk and each limb. Without them the unwrap can lay
-    a limb over the body behind it, and both then share one patch of paint."""
-    names = {g.index: re.sub(r"^(thigh|shin|foot)_|_\d+$", "", g.name) for g in ob.vertex_groups}
-    me = ob.data
-    part = []
-    for f in me.polygons:
-        sums = {}
-        for i in f.vertices:
-            for g in me.vertices[i].groups:
-                k = names[g.group]
-                sums[k] = sums.get(k, 0) + g.weight
-        part.append(max(sorted(sums), key=sums.get) if sums else "")
-    sides = {}
-    for f in me.polygons:
-        for k in f.edge_keys:
-            sides.setdefault(k, set()).add(part[f.index])
-    for e in me.edges:
-        e.use_seam = len(sides.get(e.key, ())) > 1

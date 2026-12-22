@@ -39,7 +39,8 @@ def paints(sores):
         s.raise_(ridge, 0.8)
         s.raise_(warts, 0.55)
         s.raise_(grain, 0.30)
-        s.gloss(s.blot(0.8, 0.45, 0.7), -0.12)
+        s.gloss(s.blot(0.8, 0.45, 0.7), -0.06)
+        s.scales(2.5, 0x14160A, 0xF0E0A0, dark=0.80, lit=0.60, depth=0.7, stretch=(1.0, 1.0, 1.35))
         return s.done(0.34)
 
     def lip(n, c, r):
@@ -71,7 +72,7 @@ def paints(sores):
         s.raise_(k, 1.0)
         return s.done(0.03)
 
-    material(HIDE, 0x766834, 0.52, custom=hide, grime=(0x121006, 0.88), bevel=0, grime_size=2.0)
+    material(HIDE, 0x867838, 0.52, custom=hide, grime=(0x121006, 0.88), bevel=0, grime_size=2.0)
     material(LIP, 0x842640, 0.26, custom=lip, grime=(0x24040C, 0.8), bevel=0, grime_size=1.1)
     material(GULLET, 0x8E1A30, 0.38, custom=gullet, grime=(0x140206, 0.8), bevel=0, grime_size=2.2)
     material(FANG, 0xC09A74, 0.26, custom=horn, grime=(0x5A2A1C, 0.85), bevel=0, grime_size=0.9)
@@ -208,10 +209,10 @@ def build():
         m.bone = WORM.bone(y)
         back = m.xf.to_3x3().inverted() @ Vector((0, 1, 0))
         path = [Vector((0, 0, -0.8)), Vector((0, 0, long * 0.15)) + back * 0.05, Vector((0, 0, long * 0.55)) + back * lean * long * 0.35, Vector((0, 0, long)) + back * lean * long]
-        m.tube(path, lambda t: r * [2.3, 1.45, 0.98, 1.04][round(t * 3)], HIDE, sides=10, caps=False)
+        m.tube(path, lambda t: r * [2.3, 1.5, 1.05, 0.78][round(t * 3)], HIDE, sides=14, caps=False)
         tip, out = path[-1], (path[-1] - path[-2]).normalized()
         d = path[-1] - path[-2]
-        rim = m.verts[-10:]
+        rim = m.verts[-14:]
         inv = m.xf.inverted()
         rim = [inv @ p for p in rim]
         ring = lambda f, k: [m.v(tip + out * f * r + (p - tip) * k) for p in rim]
@@ -219,7 +220,7 @@ def build():
         m.xf = Matrix()
 
     for s in stubs:
-        stub(*s)
+        stub(s[0], s[1], s[2] * 0.82, s[3] * 0.62)  # low, as the sprites' smooth outline asks
     first = len(m.verts)
     for turn, y, r in craters:
         m.xf = WORM.frame(math.radians(turn), y)
@@ -232,7 +233,7 @@ def build():
         m.weights[i] = WORM.bone(m.verts[i].y)
 
     ob = m.object(arm)
-    bake([ob], 1024, occlusion=2.5)
+    bake_hide(ob, 1024, occlusion=2.5)
 
     act(arm, "idle", 3.4, idle, loop=True)
     act(arm, "walk", 1.0, walk, loop=True)
