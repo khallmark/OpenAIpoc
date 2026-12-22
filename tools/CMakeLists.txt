@@ -42,10 +42,11 @@ if("GROUND_GLES" IN_LIST ui_definitions AND "CITY_FLIGHT" IN_LIST ui_definitions
 	if(ZLIB_FOUND AND RSVG_FOUND)
 		add_executable(OpenApoc_Explorer EXCLUDE_FROM_ALL citypreview.cpp)
 		target_include_directories(OpenApoc_Explorer PRIVATE "${CMAKE_BINARY_DIR}/game/ui")
-		target_link_libraries(OpenApoc_Explorer PRIVATE OpenApoc_GameUI ZLIB::ZLIB PkgConfig::RSVG)
+		# Bind the explorer's GL calls to GLES before the framework pulls in desktop GL.
+		find_package(OpenGL REQUIRED COMPONENTS EGL GLES3)
+		target_link_libraries(OpenApoc_Explorer PRIVATE OpenApoc_GameUI OpenGL::GLES3 OpenGL::EGL ZLIB::ZLIB PkgConfig::RSVG)
 		set(CHARACTER_VIEWER_JS "" CACHE FILEPATH "Tactical roster viewer.js for the native explorer")
 		if(CHARACTER_VIEWER_JS)
-			find_package(OpenGL REQUIRED COMPONENTS EGL GLES3)
 			find_package(PNG REQUIRED)
 			pkg_check_modules(WEBP REQUIRED IMPORTED_TARGET libwebp)
 			get_filename_component(roster "${CHARACTER_VIEWER_JS}" DIRECTORY)
@@ -56,7 +57,7 @@ if("GROUND_GLES" IN_LIST ui_definitions AND "CITY_FLIGHT" IN_LIST ui_definitions
 			target_sources(OpenApoc_Explorer PRIVATE character.cpp characterstudy.cpp roster.cpp "${shaders}")
 			target_compile_definitions(OpenApoc_Explorer PRIVATE CHARACTER_VIEWER)
 			target_include_directories(OpenApoc_Explorer PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
-			target_link_libraries(OpenApoc_Explorer PRIVATE PNG::PNG PkgConfig::WEBP OpenGL::GLES3 OpenGL::EGL)
+			target_link_libraries(OpenApoc_Explorer PRIVATE PNG::PNG PkgConfig::WEBP)
 			add_custom_target(check_character_pixels
 				COMMAND ${CITY_NODE} "${CMAKE_CURRENT_SOURCE_DIR}/check_character_pixels.mjs" "${roster}" "$<TARGET_FILE:OpenApoc_Explorer>"
 				DEPENDS OpenApoc_Explorer USES_TERMINAL VERBATIM)

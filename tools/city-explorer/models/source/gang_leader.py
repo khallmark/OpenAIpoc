@@ -2,6 +2,7 @@
 shoulders over a grey-teal suit. The original draws the head and arms of the
 gang leader and of the first gangster from the same sprites, so both share them."""
 
+from cults import shallow
 from faction_parts import *
 from gangster import arm_, head
 
@@ -50,6 +51,7 @@ def body(arm, M):
     for s in ("l", "r"):
         m.on(s)
         shoulder(m, M)
+    shallow(m)
     return m.object(arm)
 
 
@@ -109,6 +111,7 @@ def legs(arm, M):
         boot(m, M.red, M.sole, 1.24, -2.95, M.bright, 1.16, heel=1.75)
         m.rigid("foot")
         m.shell(lambda u, v, d=0.0: Vector((1.78 + (0.92 + d) * sin(math.radians(u)), -0.35 - 1.5 * v, 0.30 + (1.36 - 0.42 * v + d) * cos(math.radians(u)))), (-62, 62, 10), 0.0, 0.62, M.bright, 0.12, 5)
+    shallow(m)
     return m.object(arm)
 
 
@@ -122,6 +125,6 @@ def build():
     finish(arm, [f(arm, M) for f in (body, legs, head, arm_("l"), arm_("r"))])
 
 
-USES = ["humanoid_parts.py", "faction_parts.py", "gangster.py"]
+USES = ["humanoid_parts.py", "faction_parts.py", "cults.py", "gangster.py"]
 MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid", "covers": ["AGENTTYPE_GANG_LEADER"],
                       "inferred": ["face", "tails of the scarf", "belt buckle", "belly bands", "knuckles", "boot soles"]})}

@@ -207,6 +207,7 @@ float shadowCoverage(float receiver){
  }
  return coverage;
 }
+float localGlass=0.;
 vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
  vec4 m=texture(materials,coord/size);
  bool flatColor=tile.z==1. || coord.y>size.y-1.;
@@ -242,6 +243,7 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
   }
  }
  float glass=smoothstep(.14,.43,paint.b-paint.r)*smoothstep(.26,.64,paint.b);
+ localGlass=glass;
  float leaf=smoothstep(.015,.12,paint.g-max(paint.r,paint.b));
  float road=smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,world.z))*(1.-leaf)*(1.-glass);
  float metal=max(smoothstep(.45,.85,min(paint.r,paint.b)),smoothstep(.24,.52,paint.r-paint.b))*(1.-road)*(1.-leaf)*(1.-glass);
@@ -370,6 +372,7 @@ vec3 lightSurface(vec3 paint,vec3 n){
  // No material IDs survive projection. Use soft palette families, so
  // blended texels and the same colors on a model respond alike.
  float glass=smoothstep(.16,.44,paint.b-paint.r)*smoothstep(.25,.6,paint.b);
+ localGlass=glass;
  float brass=smoothstep(.25,.58,paint.r-paint.b)*smoothstep(.07,.31,paint.g-paint.b);
  float chroma=max(abs(paint.b-paint.r),abs(paint.b-paint.g));
  float steel=(1.-smoothstep(.12,.25,chroma))*smoothstep(.28,.64,paint.b);
@@ -464,7 +467,15 @@ void main(){
   float ember=smoothstep(.6,.95,grain)*pow(scorch,3.);
   rgb+=vec3(1.,.36,.07)*ember*(.55+.45*sin(battleTime*6.+world.x*.7+world.z));
  }
- if(passView==0)rgb+=nearbyLight(world,normalize(normal/vec3(1.,1.,.81649658)));
+ if(passView==0){
+  // The painted color shapes the light a surface throws back.
+  vec3 n=normalize(normal/vec3(1.,1.,.81649658)), local=nearbyLight(world,n)*(.3+.7*min(rgb,1.));
+  if(localGlass>0. && nearbyCount>0){
+   vec3 eye=flight?normalize((center-world)*vec3(1.,1.,nearbyRise)):normalize(vec3(angle.xy*angle.w/nearbyRise,angle.z));
+   local=max(local,localGlass*glassLight(world,n,eye));
+  }
+  rgb+=local;
+ }
  if(flight && evening<0.){
   vec3 mist=dusk?vec3(.99,.66,.49):vec3(.77,.89,.96);
   rgb=mix(rgb,mist,smoothstep(60.,880.,length(world-center)));

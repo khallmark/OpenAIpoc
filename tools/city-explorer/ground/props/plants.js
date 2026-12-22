@@ -10,7 +10,7 @@ const turned=Math.PI*(3-Math.sqrt(5));
 
 // Paint a face with a small random patch of the sprite's own leaves. The box
 // holds only opaque pixels.
-const painted=([u0,v0,u1,v1],rnd)=>(corners,size)=>{
+export const painted=([u0,v0,u1,v1],rnd)=>(corners,size)=>{
     const w=Math.min(size,u1-u0), d=Math.min(size,v1-v0);
     const u=mix(u0+.2,u1+.45-w,rnd()), v=mix(v0+.2,v1+.45-d,rnd());
     return {uv:corners.map(([a,b])=>[u+a*w,v+b*d])};
@@ -23,7 +23,7 @@ const turning=(k,profile,ink,sides)=>k.loft(profile.map(([r,z])=>
 
 // Outlines from the ground up as [height,radius] shares of the whole plant.
 // The last number is how many boughs cover it.
-const forms={
+export const forms={
     ball:   {h:15.4,r:11.6,line:[[.03,.45],[.22,.88],[.5,1],[.8,.86],[1,.34]]},
     bush:   {h:12.8,r:9.6,line:[[0,.5],[.2,.9],[.5,1],[.8,.86],[1,.34]]},
     small:  {h:9.6,r:7.6,line:[[0,.55],[.2,.92],[.5,1],[.8,.85],[1,.32]]},

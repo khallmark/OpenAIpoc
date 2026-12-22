@@ -26,7 +26,9 @@ function draw() {
     frame = requestAnimationFrame(time => {
         frame = null;
         range?.refresh();
-        if (range?.active && camera.fx) camera.fx.nearby = range.lights;
+        // The shot's own light, then that of fires, gas and devices.
+        if (range?.active && camera.fx) camera.fx.nearby = [...range.lights, ...camera.fx.lights.filter(l => l.act)
+            .map(({at, color, power, radius}) => ({position: at, color, intensity: power, radius}))].slice(0, 8);
         if (fight.playing) {
             // A queued frame can predate the click that resumed playback.
             fight.time = clamp((time-fight.start)/1000, fight.time, fight.timeline.duration);
@@ -503,7 +505,7 @@ try {
         }});
     // The model library is optional. Fetch it after the map.
     import('./units.js').then(async ({openUnits}) => {
-        units = await openUnits(canvas.getContext('webgl2'), draw);
+        units = await openUnits(canvas.getContext('webgl2'), () => { range.retry(); draw(); });
         gpu.setUnits(units);
         range.retry();
         $('remaster').hidden = $('lineup').hidden = false;

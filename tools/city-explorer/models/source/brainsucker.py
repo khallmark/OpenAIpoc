@@ -80,8 +80,7 @@ def paints(pores, eyes):
     def rind(n, c, r):
         """The Brainsucker Pod of the UFOpaedia: a gold crown over dark green."""
         s = Skin(n, c, r)
-        s.over(s.ramp(s.add(s.z, s.mul(s.n.noise(0.9, 3), 1.8)), PARK[2] + 5.0, PARK[2] + 2.2), 0x15220E, 0.95)
-        s.over(s.blot(0.8, 0.45, 0.66), 0x6E5418, 0.45)
+        s.over(s.ramp(s.add(s.z, s.mul(s.n.noise(0.9, 3), 1.8)), PARK[2] + 8.2, PARK[2] + 4.1), 0x15220E, 1.0)
         s.raise_(s.beads(4.0), 0.5)
         s.scales(6.0, 0x0C1406, 0xFFE8A0, dark=0.60, lit=0.50)
         return s.done(0.08)

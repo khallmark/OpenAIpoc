@@ -7,6 +7,7 @@ file, under the name of the shared clip. stage.js plays them in place of the
 shared ones."""
 
 import json
+import re
 import struct
 
 import numpy as np
@@ -60,7 +61,7 @@ def settle(arm, *parts):
     """parts lists (skin, turned, change): the bones whose skin must stay above
     the floor, the bones that turn for it, and change(pose, k), which moves the
     pose further out of the floor as k grows from 0 to 1."""
-    body, parts = Body(arm), [(depth(arm, skin), turned, change) for skin, turned, change in parts]
+    body, stored, parts = Body(arm), set(), [(depth(arm, skin), turned, change) for skin, turned, change in parts]
     for name, (seconds, at) in CLIPS.items():
         n, most = round(seconds / STEP), 0
         poses = [at(i / n) for i in range(n + 1)]
@@ -77,8 +78,15 @@ def settle(arm, *parts):
             for key, pose, k in zip(keys, poses, eased(needs)):
                 turns = body.solve(change(pose, k) if k else pose)
                 key.update({b: turns[b] for b in turned})
-        if most > 0.2:
+        # Without turns of its own, a clip with a weapon plays the empty-handed ones.
+        if most > 0.2 or re.sub("_(one|two)_handed$", "", name) in stored:
+            stored.add(name)
             clip(arm, name, [((i - 1) * STEP, key) for i, key in enumerate(keys)])
+
+
+def padded(pose, k):
+    """A change for settle(): knees and elbows rest higher on the ground."""
+    return {**pose, "pad": k}
 
 
 def keep(turned):

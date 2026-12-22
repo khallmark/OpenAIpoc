@@ -46,7 +46,7 @@ def psiclone():
     m = begin("psiclone", 0.0075, (0, -60, 0))
     m.ball((0, 0, 0), 84, look.new("core.dark", 0x4A4846, 0.42, 0.3, custom=waffled), sides=18, rings=12)
     band, dark = look.gunmetal, look.new("stud.dark", 0x23272C, 0.14, 0.4)
-    lamp = look.glow("stud", 0xFF1230, 0.7)
+    lamp = look.glow("stud", 0xC4061C, 0.3)
     count = 0
     # Three bands of studs; red and dark ones follow each other unevenly.
     for turn, axis in ((0, "X"), (90, "X"), (90, "Y")):

@@ -30,6 +30,11 @@ function tint(out, start, ink) {
     }
 }
 
+// Skip the generated grain, for surfaces the art paints flat.
+function plain(out, start) {
+    for (let i=start; i<out.length; i+=8) out[i+7]=1;
+}
+
 function block(out, transform, x,y,z, X,Y,Z, ink) {
     const start=out.length;
     const pts = [];
@@ -775,7 +780,7 @@ for (const prefix of ['01F1','15F2']) {
 
 // The reverse sprites show mostly the stone backing. Carry the runner and
 // its trim across the full width instead of projecting that backing uphill.
-function senateStep(out,orient,x,end,h,carpet) {
+function senateStep(out,orient,x,end,h,carpet,side) {
     const center=orient([(x+end)/2,12,h-1]);
     const riser=carpet ? 165 : 235;
     const strip=(a,z,b,Z,ink)=>{
@@ -786,10 +791,19 @@ function senateStep(out,orient,x,end,h,carpet) {
     strip(x,h-2,x,h-.45,riser);
     strip(x,h-.45,x,h,carpet ? 89 : 19);
     strip(x,h,end,h,carpet ? 163 : 18);
-    for (const y of [0,24]) {
+    // Edge the walls like the steps they meet. Pale stone would show as a
+    // line where two runners join.
+    const edge=.5, low=h-2, wall=(y,a,z,b,Z,ink)=>{
         const start=out.length;
-        face(out,[[x,y,0],[end,y,0],[end,y,h],[x,y,h]].map(orient),center);
-        tint(out,start,riser);
+        face(out,[[a,y,z],[b,y,z],[b,y,Z],[a,y,Z]].map(orient),center);
+        tint(out,start,ink);
+        plain(out,start);
+    };
+    for (const y of [0,24]) {
+        if (low>0) wall(y,x,0,end,low,side);
+        wall(y,x+edge,low,end,h-edge,side);
+        wall(y,x,low,x+edge,h-edge,riser);
+        wall(y,x,h-edge,end,h,riser);
     }
     if (x===0 && h>2) strip(x,0,x,h-2,riser);
     if (end===24) strip(end,0,end,h,riser);
@@ -804,15 +818,20 @@ function stairs(out, direction, upper, style) {
     };
     const solid = style!=='open';
     const count = solid ? 5 : 6;
+    // The art paints the wall below the steps cream, except for slate below
+    // the stone borders in y- and x-.
+    const side = style==='stone' && direction[1]==='-' ? 229 : 18;
     for (let i=0; i<count; i++) {
         const h = base+(i+1)*10/count, x=i*24/count, end=(i+1)*24/count;
         if (style==='stone' || style==='cap') {
             const cap=style==='cap', bottom=cap ? 0 : h;
             // Split the parapet at floor height so the cutaway hides its cap.
             const top=cap ? Math.min(10,h+12-20) : Math.min(20,h+12);
-            if (!cap) senateStep(out,orient,x,end,h,false);
-            if (top>bottom) block(out,orient,x,8,bottom,end,16,top,234);
-        } else if (style==='carpet') senateStep(out,orient,x,end,h,true);
+            if (!cap) senateStep(out,orient,x,end,h,false,side);
+            const start=out.length;
+            if (top>bottom) block(out,orient,x,8,bottom,end,16,top,18);
+            plain(out,start);
+        } else if (style==='carpet') senateStep(out,orient,x,end,h,true,side);
         else block(out,orient,x,0,solid ? 0 : h-.85,end,24,h);
     }
     if (!solid) {
@@ -829,6 +848,8 @@ function stairs(out, direction, upper, style) {
 const hills=['1x-','x-','y-','1y-','1x-|y-','x-|y-','y+','1y+','1x-|y+','x-|y+','x+','1x+',
     'x+|y+','1x+|y+','x+|y-','1x+|y-','x-&y-','1x-&y-','x+&y-','1x+&y-','1x-&y+','x-&y+','x+&y+','1x+&y+'];
 const slopes={
+    '08F74':'y-','08F76':'1y-','08F77':'1x+','08F78':'x+',
+    '08F125':'x-','08F126':'1x-','08F127':'y-','08F128':'1y-','08F129':'1y+','08F130':'y+','08F131':'1x+',
     '08F84':'y-','08F86':'1y-','08F87':'1x+','08F88':'x+','08F132':'x+',
     '12F50':'y-','12F51':'1y-','12F52':'x-','12F53':'1x-','12F54':'1y+','12F55':'y+','12F56':'1x+','12F57':'x+',
     '27F129':'1y+','27F130':'y+','27F131':'x+','27F132':'1x+','27F133':'1x-','27F134':'x-','27F135':'y-','27F136':'1y-',
@@ -839,29 +860,70 @@ hills.forEach((hill,i)=>slopes[`51F${119+i}`]=hill);
 // Corporate HQ has them in the same order, with three other tiles between.
 hills.forEach((hill,i)=>slopes[`07F${(i<16 ? 159 : 162)+i}`]=hill);
 
+// Port's pedestrian ramps have a brass rail on both sides. The far one is part
+// of the ramp, on a panel against the wall. The near one is three wall parts.
+// Each entry is the uphill direction, the rail's distance from the edge of the
+// tile, and its height at the foot and head of the tile. Ramps add a pixel of
+// the panel in their sprite, and its [run,height] outline.
+const rampRails={
+    '08F74':['y-',4,9,19,[14.5,8.5],[[0,2],[24,12],[24,20],[9,20]]], '08F76':['y-',4,19,29,[14.5,5.5],[[0,12],[24,20],[0,20]]],
+    '08F78':['x+',4,8,18,[36.5,13.5],[[2,3],[24,12],[24,20],[14,20]]], '08F77':['x+',4,18,28,[30.5,10.5],[[0,12],[24,20],[0,20]]],
+    '08L45':['y-',1,8.2,18.2], '08L47':['y-',1,18.2,28.2], '08L46':['y-',1,-1.8,8.2],
+};
+
+function rampRail(out, tag) {
+    const [way,inset,low,high,pixel,panel]=rampRails[tag];
+    const along=([run,across,z])=>way==='x+' ? [run,across,z] : [across,24-run,z];
+    const incline=([run,across,z])=>along([run,across,Math.max(0,Math.min(20,low+(high-low)*run/24+z))]);
+    // Cut the rail level where it crosses a floor, so the next part joins it.
+    const cuts=[-.9,.9,19.1,20.9].map(z=>(z-low)*24/(high-low));
+    const ends=[...new Set([0,...cuts.filter(run=>run>0 && run<24),24])]
+        .filter(run=>run>=cuts[0]-1e-6 && run<=cuts[3]+1e-6);
+    for (let i=1;i<ends.length;i++) block(out,incline,ends[i-1],inset-.9,-.9,ends[i],inset+.9,.9);
+    if (!panel) return;
+    // A ramp with a borrowed sprite cannot use swatches, so repeat one pixel.
+    const start=out.length;
+    prism(out,along,panel,3,3.3);
+    for (let i=start;i<out.length;i+=8) [out[i+6],out[i+7]]=pixel;
+}
+
 function triangle(out, points, paint) {
     const [u,v,w]=sub(points[1],points[0]), [a,b,c]=sub(points[2],points[0]);
-    const n=[v*c-w*b,w*a-u*c,u*b-v*a], length=Math.hypot(...n);
+    const n=[v*c-w*b,w*a-u*c,u*b-v*a], length=Math.hypot(n[0],n[1],n[2]/1.633);
+    const normal=n.map((k,i)=>k/length/(i===2 ? 1.633 : 1));
     if (length) points.forEach((p,i)=>{
-        vertex(out,p,n.map(k=>k/length),paint[i]);
+        vertex(out,p,normal,paint[i]);
         out[out.length-1]+=paint[i][3] ?? 0;
     });
 }
 
-// Slopes that face away from the original camera are thin slivers in their own
-// sprites. Find a slope in the same set that faces it, best match first.
-// Reflecting across the tile's diagonal turns one into the other.
-export function slopeTwin(tag, tags) {
+export function climbsAway(tag) {
     const code=slopes[tag];
-    if (!code?.includes('+') || code.includes('-')) return;
+    return !!code?.includes('+') && !code.includes('-');
+}
+
+// Slopes that face away from the original camera are thin slivers in their own
+// sprites. Find a slope in the same set that faces it. Reflecting across the
+// tile's diagonal turns one into the other. Sets can hold several kinds of
+// ramp, numbered together, so a near neighbor beats a distant exact match.
+export function slopeTwin(tag, tags) {
+    if (!climbsAway(tag)) return;
+    const code=slopes[tag];
     const level=code[0]==='1' ? '1' : '', flip=code.replace(/([xy])\+/g,(_,axis)=>(axis==='x' ? 'y' : 'x')+'-');
     const exact=[flip], parts=flip.replace(/^1/,'').split(/[&|]/);
     if (parts.length===2) exact.push(level+parts[1]+flip.match(/[&|]/)[0]+parts[0]);
-    const other=level ? '' : '1';
-    for (const codes of [exact,[level+parts[0],level+'x-',level+'y-'],[other+'x-',other+'y-']]) for (const want of codes) {
-        const twin=tags.find(t=>t.slice(0,3)===tag.slice(0,3) && slopes[t]===want);
-        if (twin) return {tag:twin,way:/[&|]/.test(want) ? null : want.slice(-2),rise:want[0]==='1' ? 10 : 0};
+    let best, cost=Infinity;
+    for (const t of tags) {
+        const want=slopes[t];
+        if (t.slice(0,3)!==tag.slice(0,3) || !want) continue;
+        const straight=/^1?[xy]-$/.test(want);
+        if (!straight && !exact.includes(want)) continue;
+        const c=Math.abs(t.slice(3)-tag.slice(3))+(exact.includes(want) ? 0 : (want[0]==='1')===(level==='1') ? 10 : 100);
+        if (c<cost) [best,cost]=[t,c];
     }
+    if (!best) return;
+    const want=slopes[best];
+    return {tag:best,way:/[&|]/.test(want) ? null : want.slice(-2),rise:want[0]==='1' ? 10 : 0};
 }
 
 export function slope(out, tag, twin, code=slopes[tag]) {
@@ -934,6 +996,7 @@ export function slope(out, tag, twin, code=slopes[tag]) {
     wall([24,24],[0,24],true);
     wall([0,24],[0,0],false,[1,0]);
     wall([0,0],[24,0],false,[0,1]);
+    if (rampRails[tag]) rampRail(out,tag);
     return true;
 }
 
@@ -1787,6 +1850,7 @@ function cabinet(out, n) {
 export function detail(out, tag) {
     const set=Number(tag.slice(0,2)), n=Number(tag.slice(3));
     if (rails[tag]) railing(out,tag[2]==='L',rails[tag]);
+    else if (rampRails[tag]) rampRail(out,tag);
     else if (set===1 && tag[2]==='G' && n>=128 && n<=131) liftPad(out,n);
     else if (['01L1','01L3','01R1','01R2'].includes(tag)) shaftPanel(out,tag);
     // Collision stops at the pool floor. The ripple diamond starts at

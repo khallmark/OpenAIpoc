@@ -74,8 +74,8 @@ uniform vec3 lampColors[${LAMPS}];
 uniform int lampCount;
 layout(location=0) out vec4 result;
 layout(location=1) out vec4 surfaceInfo;
-${nearbyGLSL}
 ${shelter}
+${nearbyGLSL}
 ${finish}
 vec3 bumped(vec3 N, vec3 p) {
   vec3 dp=dFdx(p),dq=dFdy(p); vec2 du=dFdx(st),dv=dFdy(st);

@@ -2,12 +2,12 @@
 import {tall} from '../shapes.js';
 
 // A superellipse: power 1 is round, small powers approach a rectangle.
-const ring=(n,a,b,power=1)=>Array.from({length:n},(_,i)=>{
+export const ring=(n,a,b,power=1)=>Array.from({length:n},(_,i)=>{
     const t=(i+.5)*2*Math.PI/n;
     return [Math.cos(t),Math.sin(t)].map((v,j)=>[a,b][j]*Math.sign(v)*Math.abs(v)**power);
 });
 // Repeating the first ring closes a loop, so it needs no caps.
-const hoop=(k,rings,ink)=>k.loft([...rings,rings[0]],ink,{caps:false});
+export const hoop=(k,rings,ink)=>k.loft([...rings,rings[0]],ink,{caps:false});
 const sides=[-1,1];
 
 function sideChair(k,back='panel') {
@@ -77,7 +77,7 @@ function giltChair(k) {
 }
 
 // Mitered inset of a [y,z] outline that runs counterclockwise.
-function inset(outline,by) {
+export function inset(outline,by) {
     const p=outline.map(([y,z])=>[y,z*tall]), n=p.length;
     const normal=(a,b)=>{ const u=b[0]-a[0], v=b[1]-a[1], d=Math.hypot(u,v); return [-v/d,u/d]; };
     return p.map((q,i)=>{

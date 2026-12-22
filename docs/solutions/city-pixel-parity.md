@@ -111,9 +111,9 @@ node tools/check_ground_fx.mjs "$viewer/ground" "$site/ground/full-27.bin" \
 Use `full-15.bin` for the street-level squad under the apartment canopies.
 The check changes floors and rewinds with the ambient clock fixed at 700 ms.
 Build against the paired renderer and effects from #106 for depth-tested
-actors and far-to-near domes. The shader baker detects the draw contract;
-older viewer checkouts retain their original order. The sort changes only
-the glass draw list, not map slots or the scripted replay.
+actors and far-to-near domes. The shader baker also needs `ground/lamps.js`
+from #249, so it can't build against an older viewer checkout. The sort changes
+only the glass draw list, not map slots or the scripted replay.
 
 With the actor support revision (#104), also run the command with `full-19.bin`
 and `full-53.bin`. The first follows three actors off the walkway. The second

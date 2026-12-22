@@ -1,11 +1,13 @@
 """Power Sword. Proportions follow the UFOpaedia W44 blueprint; the length
 follows the held sprites. The hilt is a hollow sleeve that swallows the hand.
-The blade points along the muzzle direction, like the barrel of a gun."""
+The fist holds it upright: the blade stands 76 degrees above the way the
+knuckles point, as in the held sprites."""
 
 from handheld_parts import *
 
 ID = "power-sword"
 P = Plan(14.6, (393, 119))
+RAISED = math.radians(76)
 
 
 def build():
@@ -50,7 +52,12 @@ def build():
     # Inner bar for the fist.
     m.tube([(0, 0, -r(18.4)), (0, 0, r(18.4))], r(4.4), BLACK, sides=12)
 
-    finish(m, (0, y(420), -r(17)), (0, y(609.5), 0), CRADLE)
+    ob = m.object()
+    bake([ob], 1024, occlusion=1.2)
+    # Unlike a gun's, this grip does not point along the muzzle direction.
+    socket("grip", (0, 0, 0), ob, aim=(0, -cos(RAISED), -sin(RAISED)))
+    socket("support", (0, y(420), -r(17)), ob, aim=CRADLE[0], up=CRADLE[1])
+    socket("muzzle", (0, y(609.5), 0), ob, aim=(0, -1, 0))
 
 
 USES = ["handheld_parts.py"]

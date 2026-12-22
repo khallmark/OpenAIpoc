@@ -5,10 +5,11 @@ degrees either side of the front, and the whole underside, is interpretation.
 Angles are degrees round the hull: 0 is the plate's face, positive to the
 viewer's right."""
 
+from creature_parts import bake_hide
 from saucer_parts import *
 
 R = "alien-scout"
-USES = ["saucer_parts.py"]
+USES = ["creature_parts.py", "saucer_parts.py"]
 FOLDS, PER = 12, 12
 SCALE = 0.70  # the shape is authored 40 units wide, the sprites give 27
 PROFILE = [(-13.8, 3.2), (-13.3, 7.4), (-12.2, 12.6), (-10, 16.4), (-7, 18.4), (-4, 18.6), (-1, 17.9), (0.9, 17.0), (1.9, 16.1),
@@ -167,8 +168,7 @@ def build():
     for a, z, s in [(18, -6.4, 0.95), (-46, -8.0, 0.8), (-41, -9.6, 0.62), (118, -7.2, 0.8), (-142, -6.2, 0.8)]:
         tooth(a, z, s)
     m.verts = [p * SCALE for p in m.verts]
-    ob = m.object()
-    bake([ob], 1024, occlusion=4)
+    bake_hide(m.object(), 1024, occlusion=4)
 
 
 MODELS = {R: (build, {"kind": "ufo", "space": "city", "status": "pilot", "covers": ["VEHICLETYPE_ALIEN_SCOUT"],

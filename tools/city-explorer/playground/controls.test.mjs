@@ -20,7 +20,7 @@ async function scenarios() {
         $('#open').click();
         [12,12,2,104,12,11].forEach((n,i)=>set(coordinates[i],n));
         return {$,set,
-            load(on=true) { units={on,muzzles:{}}; range.retry(); },
+            load(on=true) { units={on,equip:()=>[9,0,9]}; range.retry(); },
             state:()=>({open:!$('section').hidden,unit:$('#unit').value,gun:$('#gun').value,at:coordinates.map(i=>+i.value),
                 fire:!$('#fire').disabled,time:+$('[type=range]').value,alien:camera.fx?.units[0].alien ?? null,
                 aiming:$('#Aim').getAttribute('aria-pressed'),text:$('output').textContent})};

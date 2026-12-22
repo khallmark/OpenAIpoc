@@ -3,14 +3,11 @@ and the details, the Equip Unit icons show which part carries what, the
 eight-way unit sprites (packs xcom4a to xcom4e) give the back, the proportions
 and the poses."""
 
-from suit_parts import *
+from bodysuit_parts import *
 
 R = "xcom-disruptor"
-# Blue lacquer, chrome, face hollow, ribbed red undersuit, brow gem.
+# Blue lacquer, chrome, face hollow, corded red bodysuit, brow gem.
 P, T, D, S, V = (f"{R}.{k}" for k in ("paint", "trim", "dark", "suit", "visor"))
-VEST = [(13.0, 2.25, 1.55, 0.15), (14.0, 2.28, 1.62, 0.13), (15.2, 2.06, 1.48, 0.08), (16.2, 2.06, 1.46, 0.05), (17.4, 2.3, 1.6, 0.0), (18.7, 2.7, 1.82, 0.05), (19.8, 2.75, 1.72, 0.1), (20.6, 2.35, 1.5, 0.15), (21.2, 1.7, 1.28, 0.15), (21.8, 1.25, 1.15, 0.1)]
-# The arm is bare at the shoulder, so it ends in a rounded muscle.
-BARE = [(-0.13, 0.15), (-0.12, 0.45), (-0.09, 0.78), (-0.03, 0.99), (0.05, 1.04), (0.16, 0.97), (0.34, 0.80), (0.50, 0.70), (0.60, 0.76), (0.72, 0.72), (0.90, 0.52), (1.0, 0.48)]
 
 
 def paints():
@@ -44,10 +41,6 @@ def paints():
 
     material(S, 0x6E080E, 0.32, 0.0, custom=sinew, grime=(0x0A0103, 0.85), wear=(0xB84A44, 0.35), bevel=0.03, grime_size=0.6)
     material(V, 0x2FC4D8, 0.06, 0.1, vary=(0xB8F6FF, 2.0, 0.5), bevel=0)
-
-
-def rib(count, depth=0.035):
-    return lambda v, a: 1 + depth * sin(v * count * TAU)
 
 
 def helmet(arm):
@@ -114,91 +107,87 @@ def helmet(arm):
 
 def body(arm):
     m = Armour("body").on("l").rigid("chest")
-    skin = torso(TRUNK)
-    zs = [13.3 + 8.8 * i / 26 for i in range(27)]
-    loft(m, lambda u, z: skin(u, z, 0.035 * sin(z * 9)), zs, S, trunk_weight, 24)
-    vest, front, rear = torso(VEST), facing(VEST), facing(VEST, True)
-    m.rigid("chest")
-    # Sides in deep shadow between the front and back plates.
-    m.band(vest, lambda u: 14.2, lambda u: 19.0, P, 0.02, -0.15, (0, 360, 28), 0.08)
-    # Front plate: V neck, a point towards each armpit, a pinched waist and two
-    # tails over the hips.
-    half = [(0.55, 19.75), (1.20, 21.1), (1.95, 21.15), (2.20, 20.55), (1.95, 19.85), (2.10, 19.35), (2.66, 19.0), (2.25, 18.35), (2.15, 17.3), (1.52, 16.35), (1.42, 15.3), (1.75, 14.3), (1.35, 13.35), (0.62, 14.15)]
-    m.cut(front, [(0, 18.75), *half, (0, 14.45), *((-x, z) for x, z in half[::-1])], P, 0.30, step=0.7, dome=0.12)
-    m.box((-0.05, front(0, 17.6, 0.40).y - 0.03, 17.0), (0.05, front(0, 17.6, 0.2).y, 18.1), D, 0.02)
-    # Back plate, with the loin strip the sprites show below the waist.
-    m.cut(rear, [(0, 20.7), (1.1, 21.2), (2.0, 21.1), (2.25, 20.3), (2.05, 19.6), (2.62, 18.8), (2.2, 17.8), (1.35, 16.9), (0.55, 16.3), (0.50, 14.6), (0, 14.1),
-                 (-0.50, 14.6), (-0.55, 16.3), (-1.35, 16.9), (-2.2, 17.8), (-2.62, 18.8), (-2.05, 19.6), (-2.25, 20.3), (-2.0, 21.1), (-1.1, 21.2)], P, 0.32, step=0.7, dome=0.14)
+    suit_trunk(m, S)
+    front, rear = panel(), panel(True)
+    both = lambda pts: pts + [(-x, z) for x, z in pts[::-1] if x]
+    first = len(m.verts)
+    # One smooth chest plate with a V neck and a point towards each armpit, then
+    # a pinched belly plate with a tail over each hip.
+    m.cut(front, both([(0, 18.55), (0.50, 19.50), (1.02, 20.55), (1.66, 20.55), (1.86, 19.85), (1.98, 19.35), (2.50, 19.00), (2.26, 18.30), (2.14, 17.45), (1.50, 16.78), (0.50, 16.55), (0, 16.70)]), P, 0.26, step=0.6, edge=0.07, dome=0.03)
+    m.cut(front, both([(0, 16.42), (0.50, 16.28), (1.42, 16.50), (1.30, 15.50), (1.62, 14.45), (1.20, 13.85), (0.62, 14.45), (0, 14.70)]), P, 0.26, step=0.6, edge=0.07, dome=0.03)
+    # Lozenges down the spine, which bend one over the other.
+    for z in (19.55, 18.25, 16.95, 15.65):
+        m.cut(rear, both([(0, z + 0.60), (0.42, z + 0.28), (0.52, z - 0.15), (0, z - 0.60)]), P, 0.26, step=0.6, edge=0.07, dome=0.04)
+    m.cut(rear, both([(0, 14.95), (1.05, 15.40), (1.62, 14.85), (0.95, 14.05), (0, 13.85)]), P, 0.24, step=0.6, edge=0.07, dome=0.04)
+    for s in ("l", "r"):
+        m.on(s)
+        # Raised folds: collar to sternum, armpit star, belly to tail.
+        m.cut(front, [(0.10, 18.45), (0.60, 19.45), (1.14, 20.45), (1.52, 20.45), (1.00, 19.25), (0.34, 17.20)], P, 0.36, step=0.6, edge=0.07, dome=0.05)
+        m.cut(front, [(1.12, 18.85), (1.52, 19.25), (2.38, 18.98), (1.90, 18.50), (1.74, 17.60), (1.30, 18.15)], P, 0.34, step=0.6, edge=0.07, dome=0.04)
+        m.cut(front, [(0.16, 16.10), (0.52, 15.95), (1.02, 15.10), (1.36, 14.25), (0.72, 14.70), (0.26, 15.05)], P, 0.36, step=0.6, edge=0.07, dome=0.05)
+        # Two ribs on the flank, and the shoulder blade behind.
+        m.shell(skin, (66, 116, 8), lambda s: 17.75 + 0.45 * s, lambda s: 18.55 + 0.35 * s, P, 0.18, 5)
+        m.shell(skin, (62, 122, 8), lambda s: 16.35 + 0.55 * s, lambda s: 17.10 + 0.55 * s, P, 0.18, 5)
+        m.cut(rear, [(0.52, 20.45), (1.50, 20.55), (1.98, 19.70), (2.46, 18.85), (2.10, 17.75), (1.40, 16.60), (0.66, 16.15), (0.72, 17.40), (0.64, 18.60), (0.52, 19.30)], P, 0.26, step=0.6, edge=0.08, dome=0.04)
+    flex(m, first)
     for s in ("l", "r"):
         m.on(s).rigid("chest")
-        # Raised folds: collar to sternum, armpit star, belly to tail.
-        m.cut(front, [(0.10, 18.6), (0.62, 19.7), (1.30, 21.0), (1.72, 21.0), (1.10, 19.5), (0.48, 17.9)], P, 0.56, step=0.65, dome=0.24)
-        m.cut(front, [(1.15, 18.9), (1.55, 19.35), (2.55, 18.98), (1.90, 18.55), (1.75, 17.7), (1.35, 18.25)], P, 0.50, step=0.65, dome=0.20)
-        m.cut(front, [(0.20, 16.9), (0.62, 16.6), (1.20, 14.9), (1.36, 13.6), (0.75, 14.4), (0.30, 15.4)], P, 0.52, step=0.65, dome=0.24)
         # Collar lobe, a saddle over the shoulder that stands off the neck.
-        path = [(1.50, -1.66, 20.0), (1.88, -1.42, 20.95), (2.14, -0.70, 21.45), (2.20, 0.25, 21.55), (2.08, 1.02, 21.2), (1.75, 1.62, 20.2)]
-        m.tube([curve([(i / 5, *p) for i, p in enumerate(path)], j / 11) for j in range(12)], lambda t: 0.30 + 0.38 * sin(pi * t) ** 0.8, P, sides=12,
+        path = [(1.38, -1.52, 20.0), (1.74, -1.30, 20.82), (1.98, -0.66, 21.22), (2.04, 0.25, 21.30), (1.94, 0.95, 21.0), (1.62, 1.48, 20.1)]
+        m.tube([curve([(i / 5, *p) for i, p in enumerate(path)], j / 11) for j in range(12)], lambda t: 0.22 + 0.28 * sin(pi * t) ** 0.8, P, sides=12,
                shape=lambda t, a: (abs(1.25 * cos(a)) ** 3 + abs(sin(a)) ** 3) ** (-1 / 3) * 1.15)
         # Silver bars beside the V, one on the plate and one on the neck.
-        m.hose([front(0.66, 18.75, 0.82), front(1.02, 19.7, 0.92), front(1.46, 20.75, 0.78)], 0.12, T, 8)
-        m.hose([front(0.22, 19.25, 0.12), front(0.62, 20.25, 0.24), front(1.02, 21.3, 0.26)], 0.10, T, 8)
+        m.hose([front(0.62, 18.70, 0.56), front(0.94, 19.55, 0.62), front(1.28, 20.35, 0.54)], 0.10, T, 8)
+        m.hose([front(0.18, 19.05, 0.08), front(0.52, 19.95, 0.12), front(0.86, 20.85, 0.14)], 0.09, T, 8)
         # Two silver pipes from the breast round the waist to the hip.
-        for i, (x, z) in enumerate(((0.72, 17.15), (1.22, 17.35))):
-            g = 0.26 * i
-            m.hose([front(x, z, 0.36), front(x + 0.10, z - 0.55, 0.62), Vector((1.78 + g, -1.62 + g, 15.95)), Vector((2.32 + g, -1.05 + g, 15.05)), Vector((2.40 + g, -0.75 + g, 14.4)), Vector((2.12 + 0.5 * g, -0.75 + g, 13.75))], 0.105, T, 11, 6,
-                   weight=lambda t: mix("chest", "hips", (t - 0.35) / 0.5))
-        # Matching pipes behind, where the sprites show a bright waist.
-        m.hose([rear(0.75, 17.2, 0.40), rear(1.2, 16.6, 0.45), Vector((2.05, 1.05, 15.6)), Vector((2.15, 0.85, 14.1))], 0.105, T, 10, 7, weight=lambda t: mix("chest", "hips", (t - 0.35) / 0.5))
-    m.on("l").rigid("chest")
-    return m.deepen(1.12).object(arm)
+        for i, (x, z) in enumerate(((0.72, 17.15), (1.22, 17.30))):
+            g = 13 * i
+            m.hose([front(x, z, 0.30), front(x + 0.12, z - 0.55, 0.36), skin(46 + g, 15.95, 0.32), skin(60 + g, 15.05, 0.34), skin(64 + g, 14.4, 0.32), skin(62 + g, 13.75, 0.26)], 0.095, T, 11, 6, weight=lambda t, z=z: trunk_weight(lerp(z, 13.75, t)))
+        # A matching pipe behind, where the sprites show a bright waist.
+        m.hose([rear(0.75, 17.2, 0.28), rear(1.2, 16.6, 0.30), skin(118, 15.6, 0.28), skin(112, 14.1, 0.28)], 0.095, T, 10, 7, weight=lambda t: trunk_weight(lerp(17.2, 14.1, t)))
+    return m.deepen(DEPTH).object(arm)
 
 
 def legs(arm):
     m = Armour("legs").on("l").rigid("hips")
-    skin = torso(TRUNK)
-    rows = loft(m, skin, [12.35, 12.8, 13.4, 14.0, 14.6, 15.1], S, trunk_weight, 24)
-    m.cap(rows[0], S, flip=True)
-    front, rear = facing(TRUNK), facing(TRUNK, True)
+    suit_hips(m, S)
     # Lobed codpiece with a centre fold, and a plate behind.
-    half = [(0.48, 14.35), (0.62, 13.75), (1.08, 13.70), (1.0, 13.15), (0.60, 12.95), (0.66, 12.6), (0.34, 11.75)]
-    m.cut(front, [(0, 14.25), *half, (0, 11.6), *((-x, z) for x, z in half[::-1])], P, 0.34, step=0.6, dome=0.18)
-    m.cut(rear, [(-0.55, 14.6), (0.55, 14.6), (0.95, 13.6), (0.45, 12.5), (0, 12.1), (-0.45, 12.5), (-0.95, 13.6)], P, 0.24, step=0.65, dome=0.10)
-    hip, knee, ankle = (Vector(LIMBS[b][1]) for b in ("thigh", "shin", "foot"))
+    half = [(0.46, 14.20), (0.58, 13.70), (0.92, 13.62), (0.86, 13.18), (0.54, 12.98), (0.56, 12.6), (0.30, 11.95)]
+    m.cut(panel(), [(0, 14.10), *half, (0, 11.8), *((-x, z) for x, z in half[::-1])], P, 0.26, step=0.55, dome=0.12)
+    m.cut(panel(True), [(-0.50, 13.75), (0.50, 13.75), (0.80, 13.3), (0.40, 12.6), (0, 12.35), (-0.40, 12.6), (-0.80, 13.3)], P, 0.18, step=0.6, dome=0.06)
+    th, sh, ankle = THIGH, SHIN, Vector(LIMBS["foot"][1])
     size, shin = (0.023, 5.7), (0.018, 5.8)
     for s in ("l", "r"):
         m.on(s)
-        limb(m, "thigh", "shin", LEG, S, "hips", 30, 12, rib(11, 0.03), (0, 0.93))
-        th = around(hip, knee, lambda u, v: curve(LEG, v / 2)[0])
-        sh = around(knee, ankle, lambda u, v: curve(LEG, 0.5 + v / 2)[0])
-        # Hip guard in two leaves with a slit between them; each runs down a
-        # rib to the knee band, which leaves a red window over the thigh.
+        suit_leg(m, S)
+        # Hip guard in two leaves with a slit between them, and a rib from each
+        # towards the knee. The suit shows in the window over the thigh.
         m.rigid("thigh")
-        m.cut(th, [(-34, 0.10), (-10, -0.02), (22, -0.10), (44, -0.06), (50, 0.12), (46, 0.36), (44, 0.52), (34, 0.80), (20, 0.80), (24, 0.52), (16, 0.42), (-6, 0.40), (-22, 0.46), (-30, 0.62), (-32, 0.80), (-52, 0.80), (-50, 0.55), (-44, 0.30)], P, 0.40, size, 0.55, dome=0.10)
-        m.cut(th, [(56, -0.06), (84, -0.10), (112, 0.0), (122, 0.22), (116, 0.45), (120, 0.80), (104, 0.80), (98, 0.52), (84, 0.44), (72, 0.52), (70, 0.80), (52, 0.80), (54, 0.45), (58, 0.12)], P, 0.44, size, 0.55, dome=0.10)
-        m.cut(th, [(136, 0.02), (180, -0.02), (222, 0.04), (238, 0.24), (226, 0.50), (200, 0.62), (172, 0.62), (144, 0.50), (130, 0.24)], P, 0.36, size, 0.7, dome=0.10)
-        # Knee band, peaked in front. Below it the greave shares the bend, so
+        m.cut(th, [(-30, 0.12), (-8, 0.04), (22, -0.02), (46, 0.0), (50, 0.14), (46, 0.34), (18, 0.40), (-6, 0.37), (-26, 0.40), (-42, 0.28)], P, 0.28, size, 0.6, edge=0.08, dome=0.03)
+        m.cut(th, [(58, 0.0), (84, -0.05), (112, 0.03), (122, 0.22), (112, 0.42), (84, 0.38), (56, 0.42), (60, 0.14)], P, 0.28, size, 0.6, edge=0.08, dome=0.03)
+        m.cut(th, [(-52, 0.38), (-30, 0.46), (-26, 0.78), (-54, 0.78)], P, 0.24, size, 0.6, edge=0.07, dome=0.03)
+        m.cut(th, [(30, 0.46), (52, 0.40), (80, 0.46), (112, 0.48), (120, 0.76), (30, 0.78), (18, 0.64)], P, 0.24, size, 0.6, edge=0.07, dome=0.03)
+        m.cut(th, [(136, 0.06), (180, 0.02), (222, 0.08), (236, 0.24), (222, 0.42), (180, 0.46), (144, 0.42), (130, 0.24)], P, 0.22, size, 0.6, edge=0.08, dome=0.03)
+        m.cut(th, [(136, 0.51), (180, 0.55), (226, 0.51), (222, 0.82), (180, 0.76), (138, 0.82)], P, 0.20, size, 0.6, edge=0.07, dome=0.03)
+        # Bent silver pipes on the hip guard.
+        for u in (14, 74):
+            m.hose([th(u + 10, 0.05, 0.32), th(u + 2, 0.22, 0.42), th(u - 4, 0.36, 0.40), th(u + 6, 0.52, 0.36), th(u + 22, 0.68, 0.30)], 0.09, T, 9)
+        # Knee cup and greave, open behind the knee. They share the bend, so
         # the knee stays covered when he kneels.
         first = len(m.verts)
         turn = lambda u: abs((u + 180) % 360 - 180)
-        m.band(th, lambda u: 0.76 - 0.10 * max(0, 1 - turn(u) / 40), lambda u: 0.93 + 0.03 * cos(math.radians(2 * u)), P, 0.46, us=(0, 360, 22))
-        bend = list(range(first, len(m.verts)))
-        # Bent silver pipes on the hip guard.
-        for u in (14, 74):
-            m.hose([th(u + 10, 0.04, 0.48), th(u + 2, 0.24, 0.64), th(u - 6, 0.38, 0.64), th(u + 4, 0.50, 0.62), th(u + 6, 0.72, 0.58)], 0.10, T, 9)
-        # Greave: three points on top, a flared lower edge.
+        m.shell(th, (-84, 96, 15), lambda s: 0.86 - 0.12 * (1 - abs(2 * s - 1)) ** 1.2, lambda s: 0.98 + 0.03 * sin(pi * s), P, 0.32, 5, bulge=0.06)
+        m.cut(sh, [(0, -0.05), (22, 0.04), (36, 0.10), (66, 0.00), (100, 0.10), (104, 0.42), (72, 0.60), (34, 0.50), (0, 0.66), (-32, 0.50), (-66, 0.60), (-96, 0.42), (-92, 0.10), (-60, 0.0), (-34, 0.10), (-20, 0.04)], P, 0.28, shin, 0.6, edge=0.08, dome=0.03)
+        m.cut(sh, [(-48, 0.36), (-24, 0.18), (0, 0.04), (26, 0.18), (50, 0.36), (42, 0.48), (18, 0.42), (0, 0.54), (-16, 0.42), (-40, 0.48)], P, 0.42, shin, 0.6, edge=0.07, dome=0.03)
+        flex_knee(m, first, 2.4)
+        # Calf plate.
         m.rigid("shin")
-        first = len(m.verts)
-        peak = lambda u: -0.02 - 0.13 * max(0, 1 - turn(u) / 22) - 0.10 * max(0, 1 - abs(turn(u) - 70) / 24) + 0.10 * max(0, 1 - abs(turn(u) - 38) / 18)
-        m.band(sh, lambda u: peak(u) + 0.06, lambda u: 0.44 + 0.07 * cos(math.radians(2 * u)), P, 0.46, us=(0, 360, 26), edge=0.10)
-        m.cut(sh, [(-52, 0.38), (-26, 0.20), (0, 0.06), (28, 0.20), (54, 0.38), (48, 0.52), (20, 0.46), (0, 0.54), (-18, 0.46), (-46, 0.52)], P, 0.64, shin, 0.55, dome=0.06)
-        m.cut(sh, [(60, 0.34), (92, 0.10), (124, 0.34), (118, 0.52), (92, 0.46), (66, 0.52)], P, 0.60, shin, 0.55, dome=0.06)
-        for i in [*bend, *range(first, len(m.verts))]:
-            m.weights[i] = mix(f"thigh_{s}", f"shin_{s}", 0.5 + (knee.z - m.verts[i].z) / 2.4)
-        # Double silver loops that hang below it.
-        for u in (30, 108):
+        m.cut(sh, [(116, 0.14), (180, 0.18), (244, 0.14), (252, 0.44), (214, 0.64), (180, 0.56), (146, 0.64), (110, 0.44)], P, 0.24, shin, 0.6, edge=0.07, dome=0.03)
+        # Double silver loops that hang below the greave.
+        for u in (50, 108):
             for g in (0, 11):
-                m.hose([sh(u - 14 + g, 0.36, 0.34), sh(u - 12 + g, 0.52, 0.40), sh(u + 6 + g, 0.60, 0.34), sh(u + 12 + g, 0.72 + g * 0.004, 0.22)], 0.085, T, 7, 5)
-        # Bare ribbed ankle and a long soft foot.
+                m.hose([sh(u - 14 + g, 0.44, 0.28), sh(u - 12 + g, 0.58, 0.30), sh(u + 6 + g, 0.66, 0.22), sh(u + 12 + g, 0.78 + g * 0.004, 0.10)], 0.08, T, 7, 5)
+        # Corded ankle and a long soft foot.
         m.bone = f"foot_{s}"
         m.tube([ankle + Vector((-0.02, 0.0, 1.55)), ankle + Vector((0, 0.03, 0.75)), ankle + Vector((0, 0.03, 0.2)), ankle + Vector((0, -0.03, -0.3)), ankle + Vector((0, -0.05, -0.75))], lambda t: 0.48 + 0.17 * min(1, t / 0.25) + 0.03 * t, S, sides=12, weight=lambda t: mix(f"shin_{m.side}", f"foot_{m.side}", (t - 0.3) * 1.8))
         rows = []
@@ -212,31 +201,29 @@ def legs(arm):
         m.grid(rows, S, wrap=True)
         m.f(rows[0][::-1], S)
         m.f(rows[-1], S)
-    return m.deepen(1.18).object(arm)
+    return m.deepen(DEPTH).object(arm)
 
 
 def sleeve(side):
     def make(arm):
         m = Armour("left_arm" if side == "l" else "right_arm").on(side)
-        limb(m, "upperarm", "forearm", BARE, S, f"clavicle_{side}", 32, 10, rib(12, 0.03), (0, 1))
-        sho, elb, wri = (Vector(LIMBS[b][1]) for b in ("upperarm", "forearm", "hand"))
-        m.rigid("clavicle")
-        m.ball(sho + Vector((-0.50, 0, -0.25)), (1.15, 1.08, 1.15), S, sides=12, rings=8)
-        up = around(sho, elb, lambda u, v: curve(BARE, max(0.03, v / 2))[0])
-        fo = around(elb, wri, lambda u, v: curve(BARE, 0.5 + max(0, v) / 2)[0])
+        suit_sleeve(m, S)
+        up, fo = UPPER, FORE
         size = (0.021, 3.9)
-        # Upper arm shield: a leaf that rises past the shoulder, held by a cuff.
+        # Upper arm shield: a leaf that rises past the shoulder, on two clips.
         m.rigid("upperarm")
-        m.cut(up, [(96, -0.44), (126, -0.22), (150, 0.10), (164, 0.45), (150, 0.80), (110, 0.98), (62, 0.94), (28, 0.78), (16, 0.52), (30, 0.18), (58, -0.14), (80, -0.36)], P, 0.22, size, 0.6, dome=0.10, under=0.05, closed=True)
-        m.band(up, lambda u: 0.62 - 0.05 * cos(math.radians(u - 90)), lambda u: 0.80 + 0.06 * cos(math.radians(u - 90)), P, 0.22, us=(0, 360, 20))
-        m.hose([up(34, 0.02, 0.44), up(26, 0.28, 0.48), up(24, 0.52, 0.46), up(34, 0.80, 0.42)], 0.10, T, 8)
+        m.cut(up, [(96, -0.44), (126, -0.22), (150, 0.10), (160, 0.45), (146, 0.78), (110, 0.92), (66, 0.88), (34, 0.74), (24, 0.50), (36, 0.18), (60, -0.14), (80, -0.36)], P, 0.18, size, 0.6, dome=0.07, under=0.03, closed=True)
+        m.shell(up, (-34, 30, 7), 0.62, 0.78, P, 0.16, 4)
+        m.shell(up, (152, 236, 8), 0.58, 0.78, P, 0.16, 4)
+        m.hose([up(38, 0.02, 0.30), up(34, 0.28, 0.32), up(34, 0.52, 0.32), up(44, 0.76, 0.30)], 0.09, T, 8)
         # Forearm shield: a second leaf, pointed behind the elbow, on two cuffs.
         m.rigid("forearm")
-        m.cut(fo, [(112, -0.60), (138, -0.12), (164, 0.22), (160, 0.62), (130, 0.94), (100, 1.06), (70, 0.92), (50, 0.62), (52, 0.24), (82, -0.12)], P, 0.22, (0.018, 3.3), 0.6, dome=0.10, under=0.05, closed=True)
-        m.band(fo, lambda u: 0.20 - 0.08 * cos(math.radians(u - 90)), lambda u: 0.42 + 0.06 * cos(math.radians(u - 90)), P, 0.24, us=(0, 360, 20))
-        m.band(fo, lambda u: 0.72 - 0.06 * cos(math.radians(u - 90)), lambda u: 0.90 + 0.05 * cos(math.radians(u - 90)), P, 0.24, us=(0, 360, 20))
+        m.cut(fo, [(112, -0.60), (138, -0.12), (160, 0.22), (156, 0.62), (130, 0.90), (100, 1.00), (72, 0.88), (54, 0.62), (56, 0.24), (82, -0.12)], P, 0.18, (0.018, 3.3), 0.6, dome=0.07, under=0.03, closed=True)
+        for lo, hi in ((0.20, 0.42), (0.70, 0.88)):
+            m.shell(fo, (-70, 62, 9), lambda s: lo + 0.04 * sin(pi * s), hi, P, 0.18, 4)
+            m.shell(fo, (150, 270, 9), lo, hi, P, 0.18, 4)
         glove(m, S)
-        return m.deepen(1.12).object(arm)
+        return m.deepen(DEPTH).object(arm)
     return make
 
 
@@ -247,7 +234,7 @@ def build():
     sockets(arm)
 
 
-USES = ["humanoid_parts.py", "suit_parts.py"]
+USES = ["humanoid_parts.py", "suit_parts.py", "bodysuit_parts.py"]
 MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid",
                       "covers": [f"AEQUIPMENTTYPE_X-COM_{x}" for x in ("BODY_SHIELD", "HEAD_SHIELD", "LEFT_ARM_SHIELD", "RIGHT_ARM_SHIELD", "LEG_SHIELDS")],
                       "inferred": ["back plate outline and rear waist pipes, seen only at sprite size", "back of the thighs and greaves", "inner faces of the arms"]})}
