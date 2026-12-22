@@ -1211,6 +1211,7 @@ class Driver:
         self.events: list[str] = []
         self.stages_seen: set[str] = set()
         self.dismissed: dict[str, int] = {}
+        self.kit_refused_on: dict[str, str] = {}
         self.checks: dict = {}
         self.responses: dict[str, int] = {}
         self.unknown_stages: dict[str, int] = {}
@@ -4341,7 +4342,11 @@ def close_buysell(d: Driver, commit: bool) -> bool:
         if st.stage == "CityView":
             return True
         if st.stage == "MessageBox":
-            d.h.key("Return")
+            # Escape also opens Confirm Sales/Purchases. Return would approve it.
+            if commit:
+                d.h.key("Return")
+            else:
+                d.h.send("control BUTTON_NO2")
         elif st.stage in ("BuyAndSellScreen", "BaseScreen"):
             d.click_id("BUTTON_OK", st)
         else:
@@ -4975,13 +4980,19 @@ def buy_named(d: Driver, wanted: list | dict, qty: int = 8, category: str = "BUT
         return 0
     requests = {_norm(w): int(n) for w, n in wanted.items()} if isinstance(wanted, dict) else {
         _norm(w): qty for w in wanted}
+    kit = category == "BUTTON_AGENTS"
+    day = d.h.gs("time").get("day") if kit else None
+    if day:
+        requests = {k: n for k, n in requests.items() if d.kit_refused_on.get(k) != day}
+        if not requests:
+            return 0
     if not open_buysell(d):
         return 0
     if not d.click_id(category, d.status()):
         close_buysell(d, commit=False)
         return 0
     time.sleep(0.8)
-    keys = {_norm(w) for w in wanted}
+    keys = set(requests)
     ordered = 0
     try:
         listing = d.h.send("controls LIST").split()
@@ -5004,7 +5015,8 @@ def buy_named(d: Driver, wanted: list | dict, qty: int = 8, category: str = "BUT
         if label:
             seen.append(label)
         key = _norm(label)
-        if key not in keys:
+        # Linked ammo rows share a scrollbar balance. Order each clip type once.
+        if key not in keys or (kit and key in matched):
             continue
         matched.add(key)
         idx = parts[0]
@@ -5017,23 +5029,39 @@ def buy_named(d: Driver, wanted: list | dict, qty: int = 8, category: str = "BUT
                 elif kv.startswith("min="):
                     low = int(kv.split("=")[1] or 0)
             target = max(low, have - requests[key])
-            if target != have and d.h.send(f"control LIST item {idx} set {target}").startswith("OK"):
+            if target >= have:
+                continue
+            reply = d.h.send(f"control LIST item {idx} set {target}")
+            if not reply.startswith("OK"):
+                continue
+            # TransactionControl resets a refused slider before SET returns OK.
+            # Acknowledge its single-button box before touching another row.
+            if kit and f"value={target}" not in reply.split() and d.status().stage == "MessageBox":
+                d.h.key("Return")
+                if d.status().stage != "BuyAndSellScreen":
+                    return 0
+                if day:
+                    d.kit_refused_on[key] = day
+                d.say(f"  [loadout-buy] refused row: {label}")
+                continue
+            if not kit or f"value={have}" not in reply.split():
                 ordered += 1
         except (HarnessError, OSError):
             break
-    affordable = False
+    projected = None
     try:
         preview = d.h.send("control TEXT_FUNDS get")
         if preview.startswith("OK") and "text=" in preview:
             projected = int(preview.split("text=", 1)[1].split()[0].replace(",", "").replace("$", ""))
-            affordable = reserve <= projected < funds_before
     except (HarnessError, OSError, ValueError, IndexError):
         pass
+    affordable = projected is not None and reserve <= projected < funds_before
     if ordered and not affordable:
         d.say("  [loadout-buy] order exceeds reserve or funds preview unavailable; cancelling")
     accepted = close_buysell(d, commit=ordered > 0 and affordable)
     funds_after = int(d.h.gs("funds").get("balance", "0") or 0)
-    ordered = ordered if accepted and affordable and funds_after < funds_before else 0
+    if not accepted or not affordable or funds_after >= funds_before or (kit and funds_after != projected):
+        ordered = 0
     d.say(f"  [buy] ordered {ordered} of {len(keys)} wanted lines, funds {funds_before}->{funds_after}")
     missing = keys - matched
     if missing:

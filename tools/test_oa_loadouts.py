@@ -323,11 +323,142 @@ def test_selected_squad_cannot_budget_another_soldiers_equipped_supply():
     assert policy.purchase_orders([plan], agents, cat, "B", 100000) == {"RIFLE": 1, "CLIP": 3}
 
 
+class KitMarket:
+    """Model TransactionControl's row reset and the two different buy/sell dialogs."""
+    prices = {"Rifle": 800, "Scanner": 400, "Clip": 75}
+
+    def __init__(self, refused):
+        self.h = self
+        self.kit_refused_on = {}
+        self.refused = refused
+        self.day = 1
+        self.balance = 50000
+        self.stock = Counter(Rifle=4, Scanner=3, Clip=5)
+        self.incoming = Counter()
+        self.pending = Counter()
+        self.attempts = Counter()
+        self.stage = "CityView"
+        self.dialog = None
+
+    def gs(self, query):
+        return {"funds": {"balance": str(self.balance)}, "time": {"day": str(self.day)}}[query]
+
+    def status(self):
+        return oa_play.Status(self.stage, 640, 480, "")
+
+    def say(self, message):
+        pass
+
+    def click_id(self, cid, st):
+        if cid == "BUTTON_AGENTS":
+            self.stage = "BuyAndSellScreen"
+        elif cid == "BUTTON_OK":
+            if self.stage == "BaseScreen":
+                self.stage = "CityView"
+            elif self.pending:
+                self.stage, self.dialog = "MessageBox", "confirm"
+            else:
+                self.stage = "BaseScreen"
+        else:
+            raise AssertionError(cid)
+        return True
+
+    def escape_key(self):
+        if self.stage == "BuyAndSellScreen":
+            self.click_id("BUTTON_OK", self.status())
+
+    def key(self, key):
+        assert key == "Return" and self.stage == "MessageBox"
+        if self.dialog == "refusal":
+            self.stage = "BuyAndSellScreen"
+        else:
+            for name, quantity in self.pending.items():
+                self.balance -= self.prices[name] * quantity
+                self.stock[name] -= quantity
+                self.incoming[name] += quantity
+            self.pending.clear()
+            self.stage = "BaseScreen"
+        self.dialog = None
+
+    def send(self, command):
+        if command == "control BUTTON_NO2" and self.dialog == "confirm":
+            self.pending.clear()
+            self.stage, self.dialog = "BaseScreen", None
+            return "OK clicked BUTTON_NO2"
+        # The live refusal hides both LIST and TEXT_FUNDS until acknowledged.
+        if self.dialog == "refusal":
+            return f'ERR unknown control "{command.split()[1]}"'
+        if command == "controls LIST":
+            return "OK parent=LIST items=4 " + " ".join(
+                f"{i}:ROW:text={name}" for i, name in enumerate([*self.prices, "Clip"]))
+        if command == "control TEXT_FUNDS get":
+            cost = sum(self.prices[n] * q for n, q in self.pending.items())
+            return f"OK TEXT_FUNDS text={self.balance - cost:,}"
+        _, _, _, index, verb, *args = command.split()
+        name = [*self.prices, "Clip"][int(index)]
+        if verb == "get":
+            return f"OK value={self.stock[name] - self.pending[name]} min=0 max=10"
+        self.attempts[name] += 1
+        if name in self.refused:
+            self.stage, self.dialog = "MessageBox", "refusal"
+        else:
+            self.pending[name] = self.stock[name] - int(args[0])
+        return f"OK LIST[{index}]/inner value={self.stock[name] - self.pending[name]}"
+
+    def buy(self, **items):
+        with patch.object(oa_play, "open_buysell", return_value=True), patch.object(oa_play.time, "sleep"):
+            count = oa_play.buy_named(self, items)
+        assert self.stage == "CityView"
+        return count
+
+
+def test_mixed_kit_order_keeps_both_sides_of_refused_row():
+    d = KitMarket({"Scanner"})
+    assert d.buy(Rifle=2, Scanner=1, Clip=7) == 2
+    assert d.balance == 48025
+    assert d.incoming == {"Rifle": 2, "Clip": 5}
+    assert d.stock == {"Rifle": 2, "Scanner": 3, "Clip": 0}
+
+
+def test_first_row_refused_and_linked_clip_rows():
+    d = KitMarket({"Rifle"})
+    assert d.buy(Rifle=1, Clip=2) == 1
+    assert d.balance == 49850 and d.incoming == {"Clip": 2}
+    assert d.stock == {"Rifle": 4, "Scanner": 3, "Clip": 3}
+
+
+def test_mixed_kit_order_preserves_reserve():
+    d = KitMarket({"Rifle"})
+    d.balance = 40149
+    assert d.buy(Rifle=1, Clip=2) == 0
+    assert d.balance == 40149 and not d.incoming and d.stock["Clip"] == 5
+    d.balance += 1
+    assert d.buy(Rifle=1, Clip=2) == 1
+    assert d.balance == 40000 and d.incoming == {"Clip": 2}
+
+
+def test_wholly_unavailable_kit_and_daily_retry():
+    d = KitMarket({"Rifle", "Scanner"})
+    d.stock["Clip"] = 0
+    before = d.stock.copy()
+    for _ in range(2):
+        assert d.buy(Rifle=1, Scanner=1, Clip=2) == 0
+        assert d.balance == 50000 and not d.incoming and d.stock == before
+    assert d.attempts == {"Rifle": 1, "Scanner": 1}
+    d.day += 1
+    d.refused.clear()
+    assert d.buy(Rifle=1) == 1
+    assert d.balance == 49200 and d.incoming == {"Rifle": 1}
+
+
 def test_named_buyer_uses_each_quantity_and_cancels_unknown_preview():
     from unittest.mock import Mock
-    for preview, commit in (("OK text=41000", True), ("OK text=39999", False), ("ERR absent", False)):
+    for preview, commit, balance, expected in (("OK text=41000", True, 41000, 2),
+                                               ("OK text=41000", True, 42000, 0),
+                                               ("OK text=39999", False, 50000, 0),
+                                               ("ERR absent", False, 50000, 0)):
         d = Mock()
-        d.h.gs.side_effect = [{"balance": "50000"}, {"balance": "41000" if commit else "50000"}]
+        d.h.gs.side_effect = [{"balance": "50000"}, {"day": "1"}, {"balance": str(balance)}]
         def send(command):
             if command == "controls LIST":
                 return "OK LIST 0:ROW:text=Rifle 1:ROW:text=Clip"
@@ -344,7 +475,7 @@ def test_named_buyer_uses_each_quantity_and_cancels_unknown_preview():
         d.h.send.assert_any_call("control LIST item 0 set -2")
         d.h.send.assert_any_call("control LIST item 1 set -5")
         close.assert_called_once_with(d, commit=commit)
-        assert count == (2 if commit else 0)
+        assert count == expected
 
 
 def test_sell_named_keeps_the_existing_selling_path_working():
