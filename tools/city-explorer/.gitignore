@@ -18,6 +18,9 @@
 !/ground/
 /ground/*
 !/ground/*.js
+!/ground/props/
+/ground/props/*
+!/ground/props/*.js
 !/ground/*.mjs
 !/ground/assemble.py
 !/ground/reconstruct.py
