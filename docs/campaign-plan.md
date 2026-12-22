@@ -1,5 +1,16 @@
 # X-COM: Apocalypse — Unified Campaign Plan
 
+> **Older document: Novice difficulty, engine as of mid-2026.** For Superhuman, dates and current
+> engine behaviour use [superhuman-plan/](superhuman-plan/README.md). Known wrong below:
+>
+> - **Takeover (sections 2.2, 2.7, 13).** It is a threshold: no roll can succeed while an organisation
+>   reads 49% or less, and each is tested every 5 hours, not every 125 minutes at any reading.
+> - **Security Stations (section 9) are not inert.** Each places four turrets in a base defence.
+> - **UFO growth (section 3.7).** The original stops it when the Control Chamber falls; only this
+>   engine uses the Organic Factory.
+> - **Alien buildings (section 10).** The order is right but counted from 0; the superhuman plan counts
+>   from 1. A raid is won by destroying the building's objectives, not by killing everyone.
+
 A single end-to-end plan for winning X-COM: Apocalypse **as OpenApoc implements it**, merged
 from three community guides and reconciled against this repository's source and data.
 

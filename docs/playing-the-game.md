@@ -281,9 +281,10 @@ driver already sends `QUIT` and waits before killing anything, so a clean shutdo
 
 > **See also [campaign-plan.md](campaign-plan.md)** — the same ground re-derived from the recovered
 > `UFO2P` / `TACP` tables rather than from player guides, with a week-by-week campaign calendar.
-> It corrects several things the guides get wrong (the alien AI does not learn; destroying the
-> alien Organic Factory permanently stops UFO growth; the first incursion is 24-72h out, not on
-> day 0), and it carries this file's base-defence findings forward. This file remains the
+> **For Superhuman strategy, dates and current engine behaviour use
+> [superhuman-plan/](superhuman-plan/README.md) instead;** it supersedes both files on those.
+> Corrected there: the first incursion attempt comes at 22:00 to 24:00 on Day 1, and in the original
+> UFO growth stops with the Control Chamber (this engine still stops it with the Organic Factory). This file remains the
 > authority on driving the harness; that one on what the engine and the original data do.
 
 The driver kept losing for reasons that are not harness defects at all. Distilled from UFOpaedia
@@ -307,10 +308,10 @@ agent from day one; it is cheap and immediately available. "Under no circumstanc
 be sent into combat without armour." Marsec body armour (grants flight) is worth switching to
 later.
 
-**Security Stations do not work in OpenApoc — ignore that advice.** The guides make much of them,
-but checking this codebase: `FacilityType` (game/state/rules/city/facilitytype.h) has no weapon,
-turret or defence field at all, and grepping "security" across base.cpp / facility.cpp finds
-nothing. `FACILITYTYPE_SECURITY_STATION` exists as a buildable tile and is otherwise inert here.
+**Security Stations work: four turrets each in a base defence.** An earlier version of this file
+called them inert. The turrets are placed when the battle map is built
+(game/state/rules/battle/battlemap.cpp), not in the base code. Build two per base; see
+[superhuman-plan/03](superhuman-plan/03-military-doctrine.md) section 7.
 
 **You also cannot position your defenders.** `Battle::initialUnitSpawn()` picks each defending
 unit's starting tile with `pickRandom` over the map's spawn blocks, and `BaseDefenseScreen` just
@@ -318,11 +319,11 @@ calls `beginBattle()` with the base roster — there is no pre-placement screen,
 plan is drivable. `fillMap()` also notes base defences "never prevent entrance or exit from any
 vector", so the single-breach-corridor idea does not apply.
 
-Which leaves *arming people* as the one base-defence lever that actually exists here.
+Which leaves arming people and building two stations as the levers that exist here.
 
 **Squad**: cap around six combat agents. Standard early loadout is a weapon plus two spare clips,
-two AP grenades, two stun grenades, and a medi-kit. Early weapons: Megapol Lawpistol or Marsec
-M4000 Machine Gun.
+two AP grenades, two stun grenades, and a medi-kit. Early weapons on Superhuman: Megapol Auto
+Cannon or Plasma Gun; a Lawpistol or M4000 barely hurts armoured targets.
 
 **Turn-based is safer for a scripted player** on ordinary missions; real-time is preferable for
 base defence, where Security Stations fire on their own regardless.

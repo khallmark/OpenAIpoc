@@ -1,5 +1,9 @@
 # Adjudications of refuted/contested findings
 
+> **Status note, 2026-12-21.** Engine-status text in this file (engine verdicts, "engine today", HEAD/LIVE, fix sketches, line numbers) is as of October 2026 and is not maintained here; the original-game (EXE) findings stand.
+> For the engine at develop `874a5700` read `../04-engine-fidelity.md`; `resolved-facts.md` carries the current per-rule summary.
+> Two notes to entries below. **VC-1:** the "Queen check" covers the eggs as well. **F-M11:** upstream pull request 1738 reads the raid's -60 in the other direction; `../04-engine-fidelity.md` section 5 says why this ruling is kept.
+
 Final word on each disputed validation finding. Supersedes the validator verdict in _validation_register.md for these IDs.
 
 | key | id | final verdict | final impact | confidence | target tree | disputed point |

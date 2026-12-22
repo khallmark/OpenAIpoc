@@ -1,5 +1,9 @@
 # Validation register (consolidated)
 
+> **Status note, 2026-12-21.** Engine-status text in this file (engine verdicts, "engine today", HEAD/LIVE, fix sketches, line numbers) is as of October 2026 and is not maintained here; the original-game (EXE) findings stand.
+> For the engine at develop `874a5700` read `../04-engine-fidelity.md`; `resolved-facts.md` carries the current per-rule summary.
+> **Settled since:** rows F-M13 and F10 below say the source of `worth` is unbound. It is bound: `worth` counts map parts destroyed in the battle (`../04-engine-fidelity.md` section 3.2, `BD14b`).
+
 Generated from the apoc-exe-validation workflow: 11 validators + adversarial refuters (engine lens, EXE lens).
 Review status: survived = all refuters failed to refute; refuted = all refuters refuted (see corrected claim); contested = split; not_refuted_by_policy = exe_unbound or low impact (no refuter run).
 FINAL VERDICT rule: if refuted/contested and a refuter supplied verdict_should_be != unchanged, the corrected claim must be read before relying on the original.
