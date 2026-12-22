@@ -1,6 +1,6 @@
 """Compare finished models with the original sprites, facing by facing.
 
-python compare.py REFERENCE OUTPUT [id ...]
+python compare.py REFERENCE OUTPUT [--old] [id ...]
 
 REFERENCE is the private folder described in characters/README.md (cd.iso and
 data/), plus the output of `python vehicles/assemble.py cd.iso --output
@@ -11,6 +11,9 @@ Every facing of one model shares one scale. One whole-pixel offset is fitted
 for a pose, never per facing, so a facing that does not match shows up. The
 held weapon is the exception: each of its sprites is placed by its own hand
 position, so each view is fitted alone and only the shape is compared.
+
+--old measures the models that today's viewers draw instead, standing only, so
+the two can be judged by the same sprites. It needs the art in README.md.
 """
 
 import importlib.util
@@ -30,7 +33,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 K = 4  # render oversampling
 # Vehicle sprites use sqrt(2) pixels per city unit. Unit sprites are drawn
-# 1.39 times larger than the models, which fill the hit box; see README.md.
+# 1.39 times larger than the models, which have the game's own height; see README.md.
 CITY, UNIT = 2**0.5, 2**0.5 * 1.39
 
 
@@ -164,7 +167,8 @@ def lab(rgb):
 
 
 def main():
-    reference, output, *wanted = sys.argv[1:]
+    old = "--old" in sys.argv
+    reference, output, *wanted = [a for a in sys.argv[1:] if a != "--old"]
     output = Path(output).resolve()
     if HERE.parents[2] in (output, *output.parents):
         raise SystemExit("Write comparisons outside the repository; they contain original art")
@@ -172,6 +176,8 @@ def main():
     os.chdir(reference)
     size, work, todo, loose = 256, [], [], set()
     for name, job, scale, views in jobs(characters(), wanted):
+        if old:
+            job["old"], views = True, [v for v in views if v[0] in ("Idle", "flat", "held")]
         if not views:
             print(f"{name}: no sprites to compare")
             continue
