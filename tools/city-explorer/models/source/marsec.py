@@ -5,12 +5,49 @@ Equip Unit icons show which part carries what, the eight-way unit sprites
 from suit_parts import *
 
 R = "marsec"
-# Clay tones keep the finished slots apart: red lacquer, bare steel, brass,
-# dark cloth and rubber, undersuit, eye lens.
-P, T, B, D, S, V = (f"{R}.{k}.clay" for k in ("paint", "trim", "brass", "dark", "suit", "visor"))
+# Red lacquer, bare steel, brass, dark cloth and rubber, undersuit, eye lens.
+P, T, B, D, S, V = (f"{R}.{k}" for k in ("paint", "plate", "trim", "dark", "suit", "visor"))
 # A stiff jacket stands clear of the undersuit.
 JACKET = [(14.2, 2.25, 1.75, 0.15), (15.2, 2.25, 1.8, 0.12), (16.4, 2.35, 1.9, 0.1), (17.6, 2.6, 2.1, 0.08), (18.9, 2.8, 2.25, 0.1), (20.0, 2.8, 2.1, 0.12), (20.8, 2.45, 1.75, 0.15), (21.3, 1.75, 1.45, 0.15), (21.6, 1.3, 1.2, 0.12)]
 TROUSERS = [(v, r * (1 + 0.13 * smoothstep(-0.05, 0.12, v) * (1 - smoothstep(0.42, 0.56, v)))) for v, r in LEG]
+
+
+def paints():
+    def lacquer(n, c, r):
+        # The plate shows hard shards of shadow in a deep, wet red.
+        shard = n.ramp(n.cells(0.42, out="Color", vector=n.scaled((1, 1, 0.6))), 0.50, 0.55)
+        cloud = n.ramp(n.noise(0.5, 3), 0.40, 0.66)
+        c = n.mix(n.math("MULTIPLY", n.math("MAXIMUM", shard, n.math("MULTIPLY", cloud, 0.55)), 0.93), c, rgb(0x1E0203))
+        hot = n.ramp(n.noise(0.9, 4), 0.56, 0.78)
+        c = n.mix(n.math("MULTIPLY", hot, 0.35), c, rgb(0xC8240E))
+        fine = n.noise(5.0, 4)
+        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", fine, 0.5), 0.16)), (fine, 0.006)
+
+    material(P, 0x960B07, 0.24, 0.15, custom=lacquer, grime=(0x120202, 0.85), wear=(0xF0603A, 0.45), bevel=0.05, grime_size=0.7)
+
+    def steel(n, c, r):
+        # Turned metal: fine lines over soft, smoky bands.
+        s = n.noise(1.6, 5, n.scaled((1.0, 1.0, 8.0)), 0.7)
+        smoke = n.ramp(n.noise(0.7, 4), 0.42, 0.70)
+        c = n.mix(n.math("MULTIPLY", n.ramp(s, 0.36, 0.74), 0.7), c, rgb(0xC4C2C6))
+        c = n.mix(n.math("MULTIPLY", smoke, 0.80), c, rgb(0x34343A))
+        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.30)), (s, 0.010)
+
+    material(T, 0x828288, 0.30, 0.95, custom=steel, grime=(0x0E0E12, 0.9), wear=(0xFFFFFF, 0.6), bevel=0.05, grime_size=0.7)
+    material(B, 0xB47A26, 0.28, 0.95, vary=(0x6E430F, 1.4, 0.7), grime=(0x1C0E02, 0.9), wear=(0xF6D27A, 0.7), bevel=0.04, grime_size=0.4)
+
+    def cloth(n, c, r):
+        # Black fatigues broken up by grey-green shards.
+        shard = n.ramp(n.cells(0.75, out="Color"), 0.53, 0.58)
+        c = n.mix(n.math("MULTIPLY", shard, 0.8), c, rgb(0x2C302C))
+        weave = n.noise(1.0, 3, n.scaled((7, 7, 7)), 0.7)
+        fold = n.noise(1.1, 3, n.scaled((1, 1, 1.8)))
+        h = n.math("ADD", n.math("MULTIPLY", weave, 0.2), n.math("MULTIPLY", fold, 0.8))
+        return n.mix(n.math("MULTIPLY", n.ramp(fold, 0.52, 0.8), 0.35), c, rgb(0x4C4E48)), r, (h, 0.10)
+
+    material(D, 0x121214, 0.62, 0.0, custom=cloth, grime=(0x040405, 0.7), wear=(0x5A5A58, 0.3), bevel=0.04)
+    material(S, 0x260A0A, 0.5, 0.0, vary=(0x4A1210, 2.2, 0.6), grime=(0x080202, 0.7), bevel=0)
+    material(V, 0x1A2CC0, 0.08, 0.0, vary=(0x4A66FF, 2.0, 0.6), bevel=0)
 
 
 def helmet(arm):
@@ -68,7 +105,8 @@ def helmet(arm):
 
 def body(arm):
     m = Armour("body").on("l").rigid("chest")
-    loft(m, torso(TRUNK), [13.3, 13.8, 14.4, 15.0, 16.0, 17.2, 18.4, 19.6, 20.6, 21.2, 21.6, 22.1], S, trunk_weight, 20)
+    loft(m, torso(TRUNK), [13.3, 13.8, 14.4], D, trunk_weight, 20)
+    loft(m, torso(TRUNK), [14.4, 15.0, 16.0, 17.2, 18.4, 19.6, 20.6, 21.2, 21.6, 22.1], S, trunk_weight, 20)
     # Sleeveless dark jacket.
     rows = loft(m, torso(JACKET), [14.2, 15.0, 15.9, 16.8, 17.7, 18.6, 19.4, 20.1, 20.7, 21.2, 21.6], D, trunk_weight, 24)
     m.cap(rows[0], D, flip=True)
@@ -101,7 +139,7 @@ def body(arm):
         out = (out - lean * out.dot(lean)).normalized()
         n_ = out.cross(lean)
         n_ = n_ if n_.y < 0 else -n_
-        blade = lambda a, b, d=0.0: base + out * a + lean * (1.6 + b) + n_ * (d + 0.05 - 0.30 * abs(a))
+        blade = lambda a, b, d=0.0: base + out * a + lean * (1.6 + b) + n_ * d
         m.cut(blade, [(-0.42, 0), (0.42, 0), (0.62, 2.35), (0.30, 2.45), (0.02, 1.85), (-0.34, 2.55), (-0.60, 2.45)], T, 0.12, step=0.7, edge=0.05, under=-0.12, closed=True, smooth=False)
         # Shoulder pad between blade and back plate.
         m.cut(rear, [(0.70, 20.95), (0.75, 19.9), (1.35, 19.5), (2.45, 19.6), (2.42, 20.4), (1.9, 21.0)], P, 0.34, step=0.65, dome=0.08)
@@ -240,18 +278,13 @@ def sleeve(side):
 
 
 def build():
-    material(P, 0xA0625C, 0.55, 0.0)
-    material(T, 0xB9BABC, 0.5, 0.0)
-    material(B, 0xA08C68, 0.55, 0.0)
-    material(D, 0x4A4A4C, 0.8, 0.0)
-    material(S, 0x5C4846, 0.8, 0.0)
-    material(V, 0x4A5484, 0.4, 0.0)
+    paints()
     arm = skeleton()
-    bake([f(arm) for f in (body, legs, helmet, sleeve("l"), sleeve("r"))], 512, occlusion=1.6)
+    bake([f(arm) for f in (body, legs, helmet, sleeve("l"), sleeve("r"))], 1024, occlusion=1.6)
     sockets(arm)
 
 
 USES = ["humanoid_parts.py", "suit_parts.py"]
-MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "blockout", "rig": "humanoid",
+MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid",
                       "covers": [f"AEQUIPMENTTYPE_MARSEC_{x}" for x in ("BODY_UNIT", "HEAD_UNIT", "LEFT_ARM_UNIT", "RIGHT_ARM_UNIT", "LEG_UNITS")],
                       "inferred": ["inner faces of the arms and thighs", "soles", "exact shapes on the back pack, seen only at sprite size"]})}
