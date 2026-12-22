@@ -1467,7 +1467,9 @@
   "group": "vehicle equipment",
   "art": "icon 24",
   "build": "ball turret: one shield, one or two guns",
-  "state": "missing"
+  "state": "pilot",
+  "model": "40mm-auto-cannon-turret",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_ADVANCED_CONTROL_SYSTEM",
@@ -1483,7 +1485,9 @@
   "group": "vehicle equipment",
   "art": "icon 25",
   "build": "ball turret: one shield, one or two guns",
-  "state": "missing"
+  "state": "pilot",
+  "model": "airguard-anti-air-cannon",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_BIO-TRANSPORT_MODULE",
@@ -1491,7 +1495,9 @@
   "group": "vehicle equipment",
   "art": "icon 41",
   "build": "transport crate: one shell, three interiors",
-  "state": "missing"
+  "state": "pilot",
+  "model": "bio-transport-module",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_BOLTER_4000_LASER_GUN",
@@ -1509,7 +1515,7 @@
   "group": "vehicle equipment",
   "art": "icon 39",
   "build": "transport crate: one shell, three interiors",
-  "state": "blockout",
+  "state": "pilot",
   "model": "cargo-module",
   "kind": "pod"
  },
@@ -1568,7 +1574,9 @@
   "group": "vehicle equipment",
   "art": "icon 26",
   "build": "missile launchers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "glm-array",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_HEAVY_DISRUPTOR_BEAM",
@@ -1576,7 +1584,9 @@
   "group": "vehicle equipment",
   "art": "icon 7",
   "build": "disruptor beam: one tube used two, two and four times",
-  "state": "missing"
+  "state": "pilot",
+  "model": "heavy-disruptor-beam",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_HEAVY_WEAPONS_CONTROL",
@@ -1584,7 +1594,7 @@
   "group": "vehicle equipment",
   "art": "icon 37",
   "build": "control box: one box used once, twice or three times",
-  "state": "blockout",
+  "state": "pilot",
   "model": "heavy-weapons-control",
   "kind": "pod"
  },
@@ -1642,7 +1652,7 @@
   "group": "vehicle equipment",
   "art": "icon 5",
   "build": "disruptor beam: one tube used two, two and four times",
-  "state": "blockout",
+  "state": "pilot",
   "model": "light-disruptor-beam",
   "kind": "pod"
  },
@@ -1652,7 +1662,7 @@
   "group": "vehicle equipment",
   "art": "icon 35",
   "build": "control box: one box used once, twice or three times",
-  "state": "blockout",
+  "state": "pilot",
   "model": "light-weapons-control",
   "kind": "pod"
  },
@@ -1672,7 +1682,9 @@
   "group": "vehicle equipment",
   "art": "icon 6",
   "build": "disruptor beam: one tube used two, two and four times",
-  "state": "missing"
+  "state": "pilot",
+  "model": "medium-disruptor-beam",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_MEDIUM_WEAPONS_CONTROL",
@@ -1680,7 +1692,7 @@
   "group": "vehicle equipment",
   "art": "icon 36",
   "build": "control box: one box used once, twice or three times",
-  "state": "blockout",
+  "state": "pilot",
   "model": "medium-weapons-control",
   "kind": "pod"
  },
@@ -1748,7 +1760,9 @@
   "group": "vehicle equipment",
   "art": "icon 40",
   "build": "transport crate: one shell, three interiors",
-  "state": "missing"
+  "state": "pilot",
+  "model": "passenger-module",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_PLASMA_DEFENSE_ARRAY",
@@ -1784,7 +1798,9 @@
   "group": "vehicle equipment",
   "art": "icon 11",
   "build": "missile launchers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "prophet-missile-array",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_RENDOR_PLASMA_GUN",
@@ -1802,7 +1818,9 @@
   "group": "vehicle equipment",
   "art": "icon 12",
   "build": "missile launchers",
-  "state": "missing"
+  "state": "pilot",
+  "model": "retribution-missile-launcher",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_RUMBLE_CANNON",
