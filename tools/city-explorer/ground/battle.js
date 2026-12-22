@@ -26,7 +26,7 @@ export const weapons = {
 // Marsec and Disruptor suits (UFODATA/ARMOUR.PCK, TACDATA/EQUIP.PAL).
 export const suits = [[.42,.45,.5],[.55,.57,.6],[.72,.16,.12],[.16,.28,.78]];
 
-function random(seed) {
+export function random(seed) {
     let a = seed >>> 0;
     return () => {
         a = (a + 0x6d2b79f5) >>> 0;
@@ -41,7 +41,7 @@ const length = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], (a[2]-b[2])*RISE);
 const mix = (a, b, t) => a.map((v, i) => v + (b[i]-v)*t);
 
 // Index tile parts by cell, then answer the solid queries shots need.
-function world(map) {
+export function world(map) {
     const [W, H, D] = map.size, cells = new Map(), parts = [];
     const n = map.instances.length / 4;
     for (let i = 0; i < n; i++) {
@@ -63,7 +63,7 @@ function world(map) {
 
 // March a segment through the tile grid. Walls are planes at a cell's low
 // x (kind 1) or y (kind 2) edge, floors sit at its base, features fill it.
-function trace(w, from, to) {
+export function trace(w, from, to) {
     const steps = Math.ceil(length(from, to) / 2);
     let prev = from;
     for (let s = 1; s <= steps; s++) {
@@ -95,7 +95,7 @@ function trace(w, from, to) {
 // feature is free. A cell falls only when its span grows past what the
 // intact building already needed, so crude support rules never drop
 // geometry before anything is hit.
-function spans(w) {
+export function spans(w) {
     const {W, H, D} = w, n = W*H*D, dist = new Float32Array(n).fill(Infinity);
     const occupied = new Uint8Array(n), structure = new Uint8Array(n);
     for (const [key, list] of w.cells) for (const i of list) {
@@ -194,7 +194,7 @@ function featureTop(vertices, {start, count, effect}) {
     return top;
 }
 
-function stageFalls(unit, w, batches, vertices, loss) {
+export function stageFalls(unit, w, batches, vertices, loss) {
     const [x,y,z] = unit.at.map((p,i) => Math.floor(p/(i===2 ? 20 : 24)));
     const floor = w.cell(x,y,z).find(i => w.parts[i].kind===0);
     let t = loss.get(floor), feet = unit.at[2]-9;
@@ -304,7 +304,7 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
     return timeline;
 }
 
-function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fallen, plan) {
+export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fallen, plan) {
     const p = hit.point, n = hit.normal, c = weapon.color;
     tl.hits.push({t, at: p, weapon: id});
     const burst = (count, make) => { for (let i = 0; i < count; i++) tl.particles.push(make(i)); };
