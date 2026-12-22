@@ -11,6 +11,7 @@ from mathutils import Matrix, Vector
 
 import humanoid_clips as clips
 from kit import smoothstep
+from refit import ROOM
 
 AVERAGE = {b: Vector(p) for b, p in (("hips", (0, 0.1, 13.5)), ("spine", (0, 0.1, 15.0)), ("chest", (0, 0.1, 17.2)))}
 for s, x in (("l", 1), ("r", -1)):
@@ -18,6 +19,7 @@ for s, x in (("l", 1), ("r", -1)):
         px, py, pz = clips.LIMBS[b][1]
         AVERAGE[f"{b}_{s}"] = Vector((px * x, py, pz))
 CHEST = 2.25  # How far the average undersuit's chest lies before the shoulders.
+BELLY = 2.2  # And its stomach before the hips.
 STEPS = re.compile("walk|run|strafe")
 ALOFT = re.compile("fly|jump|land")
 
@@ -42,6 +44,11 @@ class Moves:
         self.legs, self.arms = self.at["thigh_l"].z / 13.2, size(self.at) / size(AVERAGE)
         bust = fit.trunk(0.45, fit.marks["bust"]) - fit.trunk.centre(fit.marks["bust"])[1] + self.at["upperarm_l"].y
         self.clear = max(0.0, float(bust) - CHEST)
+        # Lying down, a deeper body rests higher off the floor, and so does a
+        # man's groin plate, which stands further out.
+        front = [float(fit.trunk(0.0, z) - fit.trunk.centre(z)[1]) + self.at["hips"].y for z in (fit.marks["crotch"] + 1, fit.marks["waist"], fit.marks["bust"])]
+        room = ROOM["groin"]
+        self.deep = max(0.0, max(front) - BELLY) + room[fit.person["sex"]] - room["female"]
 
     @contextmanager
     def shoes(self):
@@ -61,8 +68,8 @@ class Moves:
     def adapt(self, name, pose):
         out = dict(pose)
         x, y, z = pose["move"]
-        out["move"] = (x, y, z * self.legs)
         lying = smoothstep(40, 75, pose.get("hips", (0,))[0])
+        out["move"] = (x, y, z * self.legs + self.deep * lying)
         for s in "lr":
             if f"ankle_{s}" not in pose or STEPS.search(name):
                 continue
@@ -85,8 +92,19 @@ class Moves:
                 q.y -= self.clear * (1 if pose.get("support") else 0.3)
             else:
                 q.z += (p.z - q.z) * (1 - smoothstep(1.6, 4.0, p.z))  # A hand on the floor stays there.
+            if key == "grip" and pose.get("support"):
+                q += self.near(q, pose, now) * pose["support"]
             out[key] = (*q, *pose[key][3:])
         return out
+
+    def near(self, grip, pose, out):
+        """How far to bring a weapon in, so that the left hand reaches it."""
+        aim = clips.facing(*pose["grip"][3:])
+        hand = aim @ clips.turn(x=-62) @ clips.turn(y=38)
+        wrist = grip + aim @ clips.SUPPORT - hand @ Vector((-clips.PALM.x, clips.PALM.y, clips.PALM.z))
+        way = shoulder(self.at, out, "l") - wrist
+        arm = sum((self.at[a] - self.at[b]).length for a, b in (("upperarm_l", "forearm_l"), ("forearm_l", "hand_l")))
+        return way.normalized() * max(0.0, way.length - 0.97 * arm)
 
     def solve(self, name, time):
         with self.shoes():
