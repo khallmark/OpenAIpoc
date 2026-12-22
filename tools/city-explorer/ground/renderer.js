@@ -681,7 +681,7 @@ void shade() {
                 float horizon=smoothstep(-.28,.32,ray.z);
                 sky=environment*(.46+.68*horizon)+keyLight*pow(max(0.,dot(ray,normalize(sun*vec3(1.,1.,1.633)))),36.);
             }
-            color.rgb=mix(color.rgb,sky,.04+.6*rim);
+            color.rgb=mix(color.rgb,sky,layered ? .04+.6*rim : .14+.54*rim+.09*abs(normal.z));
         }
         color.a=metal==3 ? .55 : layered ? .5+.23*rim : .31+.42*rim;
         // The checkerboard leaves the lift dots exposed. Keep it near 1:1,
