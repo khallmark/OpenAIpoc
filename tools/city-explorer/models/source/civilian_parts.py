@@ -195,6 +195,61 @@ def band(m, fn, lo, hi, mat, lift=0.12, weight=None, sides=24, thick=0.22):
     drape(m, lambda u, z, d=0.0: fn(u, z, d + lift), hi, lo, mat, weight=weight or (lambda p: trunk_weight(p.z)), sides=sides, rows=2, thick=thick)
 
 
+def slanted(m, fn, centre, half, top, hem, mat, lift=0.10, sides=6, rows=8, thick=0.14, weight=None):
+    """Flat fold of cloth, such as a lapel, that follows the body. centre(t)
+    and half(t) are degrees, t runs from the top to the hem."""
+    drape(m, lambda u, z, d=0.0: fn(u, z, d + lift), top, hem, mat, weight=weight or (lambda p: trunk_weight(p.z)), arc=lambda t: (centre(t) - half(t), centre(t) + half(t)), sides=sides, rows=rows, thick=thick)
+
+
+def buckle(m, fn, u, z, wide, high, frame, heart, lift=0.2):
+    """Rounded buckle with a raised heart, on a belt."""
+    m.on("l").rigid("hips")
+    p, q = fn(u, z, lift), fn(u, z, lift + 1)
+    keep = m.xf
+    m.xf = keep @ Matrix.Translation(p) @ (q - p).to_track_quat("Z", "Y").to_matrix().to_4x4()
+    m.lathe([(-0.12, 1.0), (0.05, 1.0), (0.10, 0.90), (0.10, 0.72), (0.03, 0.62)], frame, axis="z", sides=12, caps=False, power=1.5, squash=(wide, high), flow=1)
+    m.lathe([(0.03, 0.62), (0.09, 0.42), (0.13, 0.0)], heart, axis="z", sides=12, caps=False, power=1.5, squash=(wide, high), flow=1)
+    m.xf = keep
+
+
+def jewel(m, fn, u, z, wide, high, setting, stone, lift=0.0):
+    """Oval stone in a raised setting. The caller chooses the bone."""
+    p, q = fn(u, z, lift), fn(u, z, lift + 1)
+    keep = m.xf
+    m.xf = keep @ Matrix.Translation(p) @ (q - p).to_track_quat("Z", "Y").to_matrix().to_4x4()
+    m.lathe([(-0.15, 1.22), (0.05, 1.18), (0.10, 1.06), (0.05, 0.96)], setting, axis="z", sides=12, caps=False, squash=(wide, high), flow=1)
+    m.lathe([(0.05, 0.96), (0.14, 0.72), (0.20, 0.36), (0.21, 0.0)], stone, axis="z", sides=12, caps=False, squash=(wide, high), flow=1)
+    m.xf = keep
+
+
+def tufts(m, at, mat, count, long=0.6, thick=0.10, seed=1):
+    """Fur or feathers: at(k) gives (root, direction, weight) for k in 0..1."""
+    dice = random.Random(seed)
+    for i in range(count):
+        p, d, w = at((i + dice.random()) / count)
+        d = (Vector(d).normalized() + Vector([dice.uniform(-0.45, 0.45) for _ in range(3)])).normalized()
+        n = long * dice.uniform(0.7, 1.25)
+        m.tube([p - d * 0.06, p + d * n * 0.5, p + d * n + Vector((0, 0, -0.18 * n))], lambda t: thick * (1 - 0.85 * t), mat, sides=4, weight=w, caps=False)
+
+
+def rose(m, at, normal, r, mat):
+    """Flower of rolled cloth. The caller chooses the bone."""
+    keep = m.xf
+    m.xf = keep @ Matrix.Translation(at) @ Vector(normal).to_track_quat("Z", "Y").to_matrix().to_4x4()
+    turns = 2.4 * TAU
+    m.tube([(cos(a) * q, sin(a) * q, 0.16 * r + 0.30 * (r - q)) for a, q in ((turns * i / 22, r * (0.12 + 0.88 * i / 22)) for i in range(23))], lambda t: r * lerp(0.16, 0.24, t), mat, sides=6)
+    m.xf = keep
+
+
+def earrings(m, head, mat, drop=0.30):
+    for s in "lr":
+        m.on(s).rigid("head")
+        p = head.at(96, 0.325, 0.06)
+        m.ball(p, 0.055, mat, sides=6, rings=4)
+        m.ball(p - Vector((0, 0, drop * 0.62)), (0.075, 0.075, drop * 0.5), mat, sides=7, rings=5)
+    m.on("l").rigid("head")
+
+
 def strap(m, fn, path, width, mat, lift=0.12, thick=0.10, weight=None, n=18, ends=True):
     """Flat ribbon over a surface through [(u, z), ...]: sash, strap, placket."""
     w = weight if callable(weight) else (lambda p: weight) if weight else (lambda p: trunk_weight(p.z))
@@ -626,9 +681,12 @@ def cap_peak(m, head, mat, t=0.66, reach=1.25, half=64, droop=0.22, lift=0.12):
     m.cap(rows[-1], mat)
 
 
-def person(make, size=1024):
-    """Rig and bake the five parts of one civilian."""
+def person(make, size=1024, skirt=None):
+    """Rig and bake the five parts of one civilian. skirt is a Skirt of
+    skirt_parts.py that some of them hang on."""
     arm_ = skeleton()
+    if skirt:
+        skirt.hang(arm_)
     parts = []
     for name in SPEC["parts"]:
         m = Suit(name).on("l")
@@ -696,18 +754,137 @@ def hair(name, tone):
         h = n.math("ADD", n.math("MULTIPLY", s, 0.45), n.math("MULTIPLY", lock, 0.55))
         c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.50, 0.38), 0.6), c, (0.01, 0.008, 0.008))
         c = n.mix(n.ramp(h, 0.48, 0.66), c, rgb(light))
-        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.3)), (h, 0.16)
+        thread = n.noise(1.0, 2, n.scaled((17, 17, 1.3)), 0.6, 0.4)
+        c = n.mix(n.math("MULTIPLY", n.ramp(thread, 0.50, 0.36), 0.45), c, (0.01, 0.008, 0.008))
+        c = n.mix(n.math("MULTIPLY", n.ramp(thread, 0.55, 0.70), 0.35), c, rgb(light))
+        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.3)), (n.math("ADD", h, n.math("MULTIPLY", thread, 0.4)), 0.16)
     return material(name, base, 0.46, 0.0, custom=custom, grime=(0x080608, 0.7), bevel=0.02, grime_size=0.6)
 
 
-def fabric(name, color, shade, rough=0.72, fold=0.05, weave=0.012, pattern=None, sheen=0.0, scale=1.0, bevel=0.03, value=1.0):
+class Draw:
+    """Seams, ribs, panels and embroidery on a cloth, for the pattern of
+    fabric(). Shapes are given in the plane they are seen in: "front" and
+    "back" as (x, z), "side" as (y, z) on both outsides. Every shape may also
+    stand out of the cloth or sink into it."""
+
+    def __init__(self, n, c):
+        self.n, self.c, self.high = n, c, 0.0
+        self.x, self.y, self.z = (n.new("SeparateXYZ", {0: n.pos}).outputs[i] for i in range(3))
+        self.out = n.math("ABSOLUTE", self.x)
+
+    def facing(self, side):
+        n = self.n
+        return {"front": lambda: n.ramp(self.y, 0.25, -0.05), "back": lambda: n.ramp(self.y, 0.15, 0.45), "all": lambda: 1.0}[side]()
+
+    def across(self, side):
+        return self.y if side == "side" else self.x
+
+    def both(self, *masks):
+        out = masks[0]
+        for m in masks[1:]:
+            out = self.n.math("MULTIPLY", out, m)
+        return out
+
+    def path(self, pts, across):
+        """Distance to a line through pts."""
+        n, best = self.n, None
+        for (a, b), (e, f) in zip(pts, pts[1:]):
+            du, dv = e - a, f - b
+            u, v = n.math("SUBTRACT", across, a), n.math("SUBTRACT", self.z, b)
+            t = n.math("DIVIDE", n.math("ADD", n.math("MULTIPLY", u, du), n.math("MULTIPLY", v, dv)), du * du + dv * dv, clamp=True)
+            u, v = n.math("SUBTRACT", u, n.math("MULTIPLY", t, du)), n.math("SUBTRACT", v, n.math("MULTIPLY", t, dv))
+            d = n.math("SQRT", n.math("ADD", n.math("MULTIPLY", u, u), n.math("MULTIPLY", v, v)))
+            best = d if best is None else n.math("MINIMUM", best, d)
+        return best
+
+    def oval(self, a, z, ra, rz, across):
+        """0 in the centre of an oval, 1 on its edge."""
+        n = self.n
+        u, v = n.math("DIVIDE", n.math("SUBTRACT", across, a), ra), n.math("DIVIDE", n.math("SUBTRACT", self.z, z), rz)
+        return n.math("SQRT", n.math("ADD", n.math("MULTIPLY", u, u), n.math("MULTIPLY", v, v)))
+
+    def fill(self, mask, color=None, high=0.0, k=1.0):
+        n = self.n
+        if color is not None:
+            self.c = n.mix(n.math("MULTIPLY", mask, k), self.c, color if not isinstance(color, int) else rgb(color))
+        if high:
+            self.high = n.math("ADD", self.high, n.math("MULTIPLY", mask, high))
+
+    def dark(self, mask, k):
+        self.c = self.n.mix(self.n.math("MULTIPLY", mask, k), self.c, self.n.mix(1.0, self.c, (0.12, 0.11, 0.13), "MULTIPLY"))
+
+    def seam_at(self, d, where=1.0, wide=0.05, k=0.75):
+        """A sewn seam where the distance d is 0: a dark groove between two
+        raised edges."""
+        n = self.n
+        groove = n.math("MULTIPLY", n.ramp(d, wide * 1.5, wide * 0.4), where)
+        edge = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(d, wide * 4.2, wide * 2.2), n.ramp(d, wide, wide * 2)), where)
+        self.dark(groove, k)
+        self.c = n.mix(n.math("MULTIPLY", edge, 0.22), self.c, n.mix(0.55, self.c, (1, 1, 1)))
+        self.high = n.math("ADD", self.high, n.math("SUBTRACT", n.math("MULTIPLY", edge, 0.6), n.math("MULTIPLY", groove, 0.8)))
+
+    def seam(self, pts, side="front", mirror=False, where=None, **look):
+        a = self.out if mirror else self.across(side)
+        face = self.n.ramp(self.out, *where) if where else 1.0 if side == "side" else self.facing(side)
+        self.seam_at(self.path(pts, a), face, **look)
+
+    def ribs(self, mask, along, count, high=0.7, k=0.45):
+        """Quilted ribs, count for each unit of along."""
+        n = self.n
+        wave = n.math("ABSOLUTE", n.math("SINE", n.math("MULTIPLY", along, count * pi)))
+        self.dark(n.math("MULTIPLY", n.ramp(wave, 0.45, 0.05), mask), k)
+        self.fill(n.math("MULTIPLY", n.math("POWER", wave, 0.6), mask), None, high)
+
+    def shoulders(self, count=3.4, lo=18.0, hi=19.9):
+        """Ribs over both shoulders, as on a flying suit."""
+        n = self.n
+        mask = self.both(n.ramp(self.out, 3.05, 3.35), n.ramp(self.z, lo - 0.1, lo + 0.1), n.ramp(self.z, hi + 0.1, hi - 0.1))
+        self.ribs(mask, n.math("ADD", self.z, n.math("MULTIPLY", self.out, 0.45)), count)
+        for z in (lo, hi):
+            self.seam_at(n.math("ABSOLUTE", n.math("SUBTRACT", self.z, z)), n.ramp(self.out, 3.0, 3.3))
+
+    def scrolls(self, mask, color, size=1.0, high=0.6, seed=0.0, thin=0.030):
+        """Embroidered tendrils: the level lines of a swirling noise."""
+        n = self.n
+        v = n.new("Mapping", {"Vector": n.pos, "Location": (seed, 2.3 * seed, 1.7 * seed), "Scale": (size, size, size)}).outputs[0]
+        q = n.noise(1.0, 1, v, 0.3, 2.6)
+        d = n.math("MINIMUM", n.math("ABSOLUTE", n.math("SUBTRACT", q, 0.44)), n.math("ABSOLUTE", n.math("SUBTRACT", q, 0.60)))
+        line = n.math("MULTIPLY", n.ramp(d, thin, thin * 0.4), mask)
+        self.dark(n.math("MULTIPLY", n.ramp(d, thin * 2.2, thin), mask), 0.4)
+        self.fill(line, color, high)
+
+    def flowers(self, mask, colors, size=1.0, high=1.0):
+        """Printed roses: petals wind out from the middle of scattered cells."""
+        n = self.n
+        v = n.new("Mapping", {"Vector": n.pos, "Scale": (size, size, size)}).outputs[0]
+        cell = n.new("TexVoronoi", {"Vector": v, "Scale": 1.0, "Randomness": 0.8}, feature="F1")
+        d = n.math("ADD", cell.outputs["Distance"], n.math("MULTIPLY", n.math("SUBTRACT", n.noise(2.2 * size, 2), 0.5), 0.16))
+        pick = n.new("SeparateColor", {"Color": cell.outputs["Color"]}).outputs
+        some = n.math("MULTIPLY", mask, n.ramp(pick[0], 0.30, 0.34))
+        leaf = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(d, 0.58, 0.52), n.ramp(n.noise(2.6 * size, 1), 0.50, 0.56)), some)
+        self.fill(leaf, colors[2], 0.3, 0.85)
+        inside = n.math("MULTIPLY", n.ramp(d, 0.42, 0.37), some)
+        self.fill(inside, n.mix(n.ramp(pick[1], 0.45, 0.55), rgb(colors[0]), rgb(colors[1])), high * 0.4)
+        petal = n.math("ABSOLUTE", n.math("SINE", n.math("MULTIPLY", d, 24.0)))
+        self.dark(n.math("MULTIPLY", n.ramp(petal, 0.40, 0.05), inside), 0.50)
+        self.fill(n.math("MULTIPLY", n.ramp(petal, 0.7, 1.0), inside), (1.0, 0.85, 0.85), high * 0.5, 0.25)
+
+    def done(self):
+        return self.c, self.high
+
+
+def fabric(name, color, shade, rough=0.72, fold=0.05, weave=0.012, pattern=None, sheen=0.0, scale=1.0, bevel=0.03, value=1.0, crinkle=0.0):
     """Cloth whose folds follow the body: it hangs straight down, gathers at the
     waist, and creases across a limb where joints() marks an elbow or a knee.
-    pattern(n, colour) paints on it; sheen (0..1) makes it satin, with bright
-    ridges; value scales the light it returns."""
+    pattern(n, colour) paints on it, and may return a height as well, see Draw;
+    sheen (0..1) makes it satin, with bright ridges; value scales the light it
+    returns; crinkle (0..1) adds fine slanting wrinkles."""
     def custom(n, c, r):
+        high = None
         if pattern:
             c = pattern(n, c)
+            if isinstance(c, tuple):
+                c, high = c
         x, y, z = (n.new("SeparateXYZ", {0: n.pos}).outputs[i] for i in range(3))
 
         def crease(sx, sy, sz, seed, slant=0.0, wobble=0.35):
@@ -730,11 +907,24 @@ def fabric(name, color, shade, rough=0.72, fold=0.05, weave=0.012, pattern=None,
         wave = n.math("ABSOLUTE", n.math("SINE", n.math("ADD", n.math("MULTIPLY", z, 3.6), bend)))
         across = swing(n.math("SUBTRACT", 1.0, n.math("POWER", wave, 0.7)), n.math("MULTIPLY", n.ramp(mark, 0.15, 0.95), 1.25))
         ridge = n.math("ADD", n.math("ADD", 0.50, hang_), n.math("ADD", gather, across), clamp=True)
+        small = None
+        if crinkle:
+            # Two crossing sets of fine wrinkles that come and go in patches.
+            some = n.ramp(n.noise(0.55, 2), 0.36, 0.60)
+            one = n.math("MULTIPLY", crease(1.5, 1.4, 1.35, 21.3, 0.75, 0.6), some)
+            two = n.math("MULTIPLY", crease(1.3, 1.6, 1.75, 5.9, -0.55, 0.6), n.math("SUBTRACT", 1.0, some))
+            small = n.math("MAXIMUM", one, two)
         soft = n.noise(1.0, 2, n.scaled((0.9 * scale, 0.9 * scale, 0.35 * scale)), 0.5, 0.3)
         h = n.math("ADD", n.math("MULTIPLY", ridge, 0.80), n.math("MULTIPLY", soft, 0.20))
         c = n.mix(0.14, c, n.mix(0.72, c, rgb(shade)))
         c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.62, 0.30), 0.62), c, n.mix(0.80, c, rgb(shade)))
         c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.72, 0.90), 0.05 + 0.28 * sheen), c, n.mix(0.42, c, (1, 1, 1)))
+        if crinkle:
+            c = n.mix(n.math("MULTIPLY", n.ramp(small, 0.30, 0.02), 0.34 * crinkle), c, n.mix(0.85, c, rgb(shade)))
+            c = n.mix(n.math("MULTIPLY", n.ramp(small, 0.62, 0.95), (0.20 + 0.25 * sheen) * crinkle), c, n.mix(0.5, c, (1, 1, 1)))
+            h = n.math("ADD", h, n.math("MULTIPLY", n.math("SUBTRACT", small, 0.4), 0.22 * crinkle * 0.05 / fold))
+        if high is not None:
+            h = n.math("ADD", h, n.math("MULTIPLY", high, 0.012 / fold))
         if value != 1:
             c = n.mix(1.0, c, (value, value, value), "MULTIPLY")
         fine = n.noise(1.0, 2, n.scaled((20, 20, 26)))
@@ -763,9 +953,9 @@ def marble(*layers, size=1.0, stretch=(1.0, 1.0, 0.7)):
     return paint
 
 
-def kinds(name, tone, tones, lips=None, eyes=0x3A2A1C, brow="brown", value=1.0):
+def kinds(name, tone, tones, lips=None, eyes=0x3A2A1C, brow="brown", value=1.0, crinkle=0.0):
     """The materials every person has, plus tones = {key: maker(name)}. value
-    scales the brightness of all the cloth."""
+    scales the brightness of all the cloth, crinkle its fine wrinkles."""
     c = {k: f"{name}.{k}.{slot}" for k, slot in (("skin", "skin"), ("eye", "visor"), ("iris", "visor"), ("pupil", "dark"), ("hair", "suit"))}
     skin(c["skin"], tone, lips)
     material(c["eye"], 0xCFC8BE, 0.12, bevel=0)
@@ -777,5 +967,6 @@ def kinds(name, tone, tones, lips=None, eyes=0x3A2A1C, brow="brown", value=1.0):
         look = dict(args.pop()) if args and isinstance(args[-1], dict) else {}
         if make is fabric:
             look.setdefault("value", value)
+            look.setdefault("crinkle", crinkle)
         make(c[key], *args, **look)
     return c
