@@ -134,6 +134,8 @@ void main() {
         // necks about the one in front of it. Straight panels have no
         // curvature along their extrusion. Keep the outward normals
         // continuous across the seams before orienting them to the eye.
+        // Tiles are 24 texels square and 20 high, and heights are drawn
+        // 1.633 times taller on screen.
         float radius=shell.x, rise=shell.y;
         vec2 side=sign(surface.xy);
         vec2 radial=(position.xy-12.+12.*side)*abs(side);
@@ -679,7 +681,7 @@ void shade() {
                 float horizon=smoothstep(-.28,.32,ray.z);
                 sky=environment*(.46+.68*horizon)+keyLight*pow(max(0.,dot(ray,normalize(sun*vec3(1.,1.,1.633)))),36.);
             }
-            color.rgb=mix(color.rgb,sky,.14+.54*rim+.09*abs(normal.z));
+            color.rgb=mix(color.rgb,sky,.04+.6*rim);
         }
         color.a=metal==3 ? .55 : layered ? .5+.23*rim : .31+.42*rim;
         // The checkerboard leaves the lift dots exposed. Keep it near 1:1,
@@ -1540,6 +1542,7 @@ export function renderer(canvas) {
     }
     // Tile steps keep the parity, so a sprite always paints the same half.
     // Mostly clear or solid art counts as odd, like nearly every wall pane.
+    // Reduced packs lose the pattern, so they only ever show the nearest pane.
     function evenDither(sprite) {
         if (art.width!==2048) return false;
         let even = 0, odd = 0;
@@ -1665,6 +1668,7 @@ export function renderer(canvas) {
                 if (visible(run)) drawParts(pass, level, solo, [run]);
                 continue;
             }
+            if (!run.batches.some(visible)) continue;
             if (z >= level || (solo && z !== level-1)) continue;
             gl.uniform1i(pass.decal, false);
             const metal=setFinish(pass, effect, shell);
