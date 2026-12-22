@@ -194,7 +194,7 @@ def police():
     n = "police"
     M = SimpleNamespace(guard=False, cloth=cloth(f"{n}.tunic.suit", 0x121317, 0x363840, 0x050507), yoke=cloth(f"{n}.yoke.suit", 0x26272C, 0x62646C, 0x08080A), breeches=cloth(f"{n}.breeches.suit", 0x10248C, 0x3650D8, 0x05081E, 0.13),
                         belt=leather(f"{n}.belt.dark", 0x1A1614, 0x4A3E34), boot=leather(f"{n}.boot.grip", 0x171415, 0x574A48, rough=0.28), sole=leather(f"{n}.sole.dark", 0x100E0E, 0x35302C, rough=0.7),
-                        glove=leather(f"{n}.glove.grip", 0x181414, 0x4A4240), pad=leather(f"{n}.knee.paint", 0x7C97B0, 0xC4DCEE, 0x141C26, 0.42),
+                        glove=leather(f"{n}.glove.grip", 0x181414, 0x4A4240), pad=leather(f"{n}.knee.paint", 0x7C97B0, 0xC4DCEE, 0x34424E, 0.42),
                         metal=metal(f"{n}.brass.trim", 0xA8762A, 0xF0CE84), badge=metal(f"{n}.badge.paint", 0xB0501A, 0xF09A4A, rough=0.3, shine=0.6), cap=cloth(f"{n}.cap.suit", 0x17171A, 0x3C3C44, fold=0.03),
                         peak=leather(f"{n}.peak.dark", 0x0C0C0E, 0x3A3A40, rough=0.16), **people(n, 0xA97A5E, 0xD8AE90))
     M.board, M.trim, M.capband, M.cuff = M.yoke, M.metal, M.peak, M.cloth
@@ -205,7 +205,7 @@ def security():
     n = "security"
     M = SimpleNamespace(guard=True, cloth=cloth(f"{n}.tunic.suit", 0x0D3338, 0x25707A, 0x020A0C), yoke=cloth(f"{n}.yoke.suit", 0x1B5862, 0x3E98A8, 0x05181C), breeches=cloth(f"{n}.breeches.suit", 0x4C222A, 0x7E4450, 0x120507, 0.12),
                         belt=leather(f"{n}.belt.dark", 0x1C1614, 0x54463A), boot=leather(f"{n}.boot.grip", 0x2A2220, 0x6E5C54, rough=0.32), sole=leather(f"{n}.sole.dark", 0x100E0E, 0x35302C, rough=0.7),
-                        glove=leather(f"{n}.gauntlet.grip", 0x1E1817, 0x4E423E), pad=leather(f"{n}.knee.paint", 0xA8C2D2, 0xE4F2FA, 0x1C2A30, 0.42), edge=leather(f"{n}.piping.grip", 0x0C6A5C, 0x2FA692),
+                        glove=leather(f"{n}.gauntlet.grip", 0x1E1817, 0x4E423E), pad=leather(f"{n}.knee.paint", 0xA8C2D2, 0xE4F2FA, 0x4A5C64, 0.42), edge=leather(f"{n}.piping.grip", 0x0C6A5C, 0x2FA692),
                         pack=leather(f"{n}.pack.grip", 0x7A431C, 0xC08048, 0x1C0E06, 0.45), metal=metal(f"{n}.brass.trim", 0xB08A4C, 0xF6DDA6), badge=metal(f"{n}.badge.paint", 0xB0601E, 0xF0A85A, rough=0.3, shine=0.6),
                         cap=cloth(f"{n}.cap.suit", 0x2A2020, 0x5C4A46, fold=0.04), peak=leather(f"{n}.peak.dark", 0x120E0E, 0x40363A, rough=0.2), beard=cloth(f"{n}.beard.claw", 0x9C9C98, 0xD4D6D2, 0x3A3632, 0.14, 0.7), lens=gloss(f"{n}.lens.visor", 0x0A3A40, 0x1E7A80), **people(n, 0xA0683E, 0xD09A6C))
     M.board, M.trim, M.capband, M.cuff = M.yoke, M.cloth, M.peak, M.pack

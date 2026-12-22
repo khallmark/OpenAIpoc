@@ -15,10 +15,26 @@ from humanoid_parts import *
 # edges, dark the tone of dirt; the sprites give both.
 
 
-def cloth(name, color, light, dark=0x0A090B, fold=0.10, rough=0.88, stripe=None, fade=0.6, quilt=0):
+def across(n):
+    """Sideways position on the surface: x in front and behind, y at the
+    flanks. With z it lays threads and panel seams without smearing them."""
+    p, q = (n.new("SeparateXYZ", {0: v}).outputs for v in (n.pos, n.new("NewGeometry").outputs["Normal"]))
+    side = n.math("GREATER_THAN", n.math("ABSOLUTE", q[0]), n.math("ABSOLUTE", q[1]))
+    return n.math("ADD", n.math("MULTIPLY", p[1], side), n.math("MULTIPLY", p[0], n.math("SUBTRACT", 1.0, side))), p[2]
+
+
+def total(n, *terms):
+    """Sum of (socket, height) pairs."""
+    out = 0.0
+    for socket, k in terms:
+        out = n.math("ADD", out, n.math("MULTIPLY", socket, k))
+    return out
+
+
+def cloth(name, color, light, dark=0x0A090B, fold=0.10, rough=0.88, stripe=None, fade=0.6, quilt=0, thread=5.0):
     """Heavy woven cloth: sagging creases, faded crowns and dust in the seams.
-    stripe = (hex, count) adds that many pinstripes round each leg;
-    quilt sews that many diamonds to a unit."""
+    stripe = (hex, count) adds that many pinstripes round each leg; quilt sews
+    that many padded diamonds to a unit; thread is the twill, ribs per unit."""
     def weave(n, c, r):
         soft = n.noise(0.8, 2, n.scaled((1.6, 1.6, 0.45)), 0.5, 0.2)
         fine = n.noise(6.5, 2, rough=0.7)
@@ -34,48 +50,97 @@ def cloth(name, color, light, dark=0x0A090B, fold=0.10, rough=0.88, stripe=None,
         if quilt:
             p = n.new("SeparateXYZ", {0: n.pos})
             a, b = (n.math("ABSOLUTE", n.math("SINE", n.math("MULTIPLY", n.math(op, p.outputs[0], p.outputs[2]), quilt * pi / 2))) for op in ("ADD", "SUBTRACT"))
-            crease = n.ramp(n.math("MINIMUM", a, b), 0.0, 0.45)
+            seam = n.math("MINIMUM", a, b)
+            crease = n.ramp(seam, 0.0, 0.70)
+            stitch = n.math("MULTIPLY", n.ramp(seam, 0.12, 0.04), n.ramp(n.math("SINE", n.math("MULTIPLY", p.outputs[2], 24.0)), -0.2, 0.4))
         c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, crease), 0.5), c, rgb(dark))
-        h = n.math("ADD", n.math("ADD", soft, n.math("MULTIPLY", fine, 0.10)), n.math("MULTIPLY", crease, 0.7))
-        return c, r, (h, fold)
+        if quilt:
+            c = n.mix(n.math("MULTIPLY", stitch, 0.6), c, rgb(light))
+        h = [(soft, 1.0), (fine, 0.10), (crease, 1.5 if quilt else 0.9)]
+        if thread:
+            # Twill: fine slanting ribs, broken up where the cloth has worn.
+            u, z = across(n)
+            rib = n.math("SINE", n.math("MULTIPLY", n.math("ADD", n.math("MULTIPLY", u, 0.75), z), TAU * thread))
+            rib = n.math("ADD", 0.5, n.math("MULTIPLY", rib, n.math("MULTIPLY", n.ramp(n.noise(1.4, 2), 0.30, 0.62), 0.5)))
+            c = n.mix(n.math("MULTIPLY", n.ramp(rib, 0.5, 0.0), 0.30), c, rgb(dark))
+            h.append((rib, 0.16))
+        return c, r, (total(n, *h), fold)
     material(name, color, rough, 0.0, custom=weave, grime=(dark, 0.65), wear=(light, 0.5), bevel=0.04, grime_size=0.8)
     return name
 
 
 def leather(name, color, light, dark=0x070505, rough=0.40):
-    """Polished leather: fine cracks, scuffed edges, uneven shine."""
+    """Polished leather: pebbled grain, creases, scuffs and uneven shine."""
     def hide(n, c, r):
         cloud = n.noise(1.1, 4)
-        grain = n.cells(4.2, "DISTANCE_TO_EDGE")
+        grain = n.ramp(n.cells(5.5, "DISTANCE_TO_EDGE"), 0.0, 0.16)
+        crack = n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", n.noise(1.5, 3, n.scaled((0.8, 0.8, 1.7)), 0.55, 0.6), 0.5)), 0.0, 0.035)
+        scuff = n.ramp(n.noise(2.2, 4, n.scaled((0.5, 0.5, 3.0)), 0.7), 0.56, 0.80)
+        c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, grain), 0.28), c, rgb(dark))
+        c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, crack), 0.55), c, rgb(dark))
+        c = n.mix(n.math("MULTIPLY", scuff, 0.18), c, rgb(light))
         c = n.mix(n.math("MULTIPLY", n.ramp(cloud, 0.44, 0.74), 0.6), c, rgb(light))
-        r = n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", cloud, 0.5), 0.5))
-        return c, r, (n.math("ADD", n.math("MINIMUM", grain, 0.10), n.math("MULTIPLY", cloud, 0.25)), 0.08)
+        r = n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", cloud, 0.5), 0.3))
+        r = n.math("ADD", r, n.math("MULTIPLY", scuff, 0.25))
+        return c, r, (total(n, (grain, 0.012), (crack, 0.025), (cloud, 0.03)), 1.0)
     material(name, color, rough, 0.0, custom=hide, grime=(dark, 0.8), wear=(light, 0.75), bevel=0.05, grime_size=0.7)
     return name
 
 
-def metal(name, color, light, dark=0x120C08, rough=0.34, shine=0.9):
-    """Hand-brushed metal like the Megapol plates; a low shine is lacquer."""
+def metal(name, color, light, dark=0x120C08, rough=0.34, shine=0.9, etch=None):
+    """Hand-brushed metal like the Megapol plates, with dents, scratches and
+    pits; a low shine is lacquer. etch = (width, height) cuts panel seams."""
     def brushed(n, c, r):
         x = n.new("Mapping", {"Vector": n.pos, "Rotation": (0.5, 0.6, 0.3), "Scale": (1.0, 7.0, 7.0)}).outputs[0]
         s = n.noise(1.7, 5, x, 0.72)
         c = n.mix(n.math("MULTIPLY", n.ramp(s, 0.34, 0.72), 0.7), c, rgb(light))
         c = n.mix(n.math("MULTIPLY", n.ramp(n.noise(0.6, 4), 0.44, 0.74), 0.5), c, rgb(dark))
-        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.32)), (s, 0.012)
+        r = n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.32))
+        cuts = 0.0
+        for turn_ in ((0.9, 0.3, 0.7), (-0.6, 0.8, -0.5)):
+            x = n.new("Mapping", {"Vector": n.pos, "Rotation": turn_, "Scale": (0.35, 6.0, 6.0)}).outputs[0]
+            cuts = n.math("MAXIMUM", cuts, n.ramp(n.noise(1.3, 1, x), 0.70, 0.76))
+        pit = n.math("MULTIPLY", n.ramp(n.cells(3.4), 0.20, 0.10), n.ramp(n.noise(0.9, 2), 0.50, 0.60))
+        c = n.mix(n.math("MULTIPLY", cuts, 0.55), c, rgb(light))
+        c = n.mix(n.math("MULTIPLY", pit, 0.75), c, rgb(dark))
+        r = n.math("ADD", r, n.math("MULTIPLY", pit, 0.3))
+        h = [(s, 0.012), (n.noise(1.2, 1), 0.10), (cuts, -0.012), (pit, -0.03)]
+        if etch:
+            u, z = across(n)
+            brick = n.new("TexBrick", {"Vector": n.new("CombineXYZ", {0: u, 1: z}).outputs[0], "Scale": 1.0, "Mortar Size": 0.028, "Mortar Smooth": 0.3, "Brick Width": etch[0], "Row Height": etch[1]}, offset=0.31, squash=0.62)
+            seam = brick.outputs["Fac"]
+            c = n.mix(n.math("MULTIPLY", seam, 0.85), c, rgb(dark))
+            r = n.math("ADD", r, n.math("MULTIPLY", seam, 0.3))
+            h.append((seam, -0.05))
+        return c, r, (total(n, *h), 1.0)
     material(name, color, rough, shine, custom=brushed, grime=(dark, 0.85), wear=(light, 0.8), bevel=0.05, grime_size=0.7)
     return name
 
 
-def skin(name, color, light, lips=0x8A4A3C, shadow=0x4A2418, stubble=0x3A2A24):
-    """Bare skin. The face mask paints it: up to half is stubble, one is lips."""
+def skin(name, color, light, lips=0x8A4A3C, shadow=0x4A2418, stubble=0x3A2A24, scales=0.0, high=None):
+    """Bare skin with pores and fine lines. The face mask paints it: up to
+    half is stubble, one is lips, and below zero it lifts the skin to high.
+    scales is the strength of a scaly hide."""
     def pores(n, c, r):
         cloud = n.noise(0.8, 3)
         mask = n.attr()
         c = n.mix(n.ramp(cloud, 0.30, 0.80), c, rgb(light))
+        if high is not None:
+            c = n.mix(n.math("MULTIPLY", mask, -1.0, clamp=True), c, rgb(high))
         c = n.mix(n.math("MULTIPLY", n.ramp(mask, 0.0, 0.5), 0.45), c, rgb(stubble))
         c = n.mix(n.math("MULTIPLY", n.ramp(mask, 0.6, 1.0), 0.6), c, rgb(lips))
-        return c, r, (n.noise(5.0, 3), 0.03)
-    material(name, color, 0.52, 0.0, custom=pores, grime=(shadow, 0.95), bevel=0, grime_size=0.45)
+        pore = n.ramp(n.cells(7.0), 0.10, 0.32)
+        line = n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", n.noise(1.6, 3, n.scaled((0.7, 0.7, 2.2)), 0.6, 0.5), 0.5)), 0.0, 0.04)
+        c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, pore), 0.22 if scales else 0.08), c, rgb(shadow))
+        c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, line), 0.25 if scales else 0.10), c, rgb(shadow))
+        r = n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", cloud, 0.5), 0.35))
+        h = [(n.noise(5.0, 3), 0.03), (pore, 0.012), (line, 0.018)]
+        if scales:
+            plate = n.ramp(n.cells(3.2, "DISTANCE_TO_EDGE"), 0.0, 0.16)
+            c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, plate), 0.7 * scales), c, rgb(shadow))
+            h.append((plate, 0.05 * scales))
+        return c, r, (total(n, *h), 1.0)
+    material(name, color, 0.52 + 0.16 * scales, 0.0, custom=pores, grime=(shadow, 0.95), bevel=0, grime_size=0.45)
     return name
 
 
@@ -87,7 +152,7 @@ def gloss(name, color, light, rough=0.10):
 
 def people(n, tone=0xB57F5C, light=0xE0B08C, hair=0x1C1512, **paint):
     """Skin, eyes and hair, the same for every human of the family."""
-    return dict(skin=skin(f"{n}.skin", tone, light, **paint), eye=gloss(f"{n}.eye.skin", 0xD8D4C8, 0xB8A898, 0.2), iris=gloss(f"{n}.iris.visor", 0x120C0A, 0x3A2A1C, 0.08), hair=cloth(f"{n}.hair.dark", hair, 0x4A3A30, fold=0.12, rough=0.6))
+    return dict(skin=skin(f"{n}.skin", tone, light, **paint), eye=gloss(f"{n}.eye.skin", 0xD8D4C8, 0xB8A898, 0.2), iris=gloss(f"{n}.iris.visor", 0x120C0A, 0x3A2A1C, 0.08), hair=cloth(f"{n}.hair.dark", hair, 0x4A3A30, fold=0.12, rough=0.6, thread=0))
 
 
 # ---------------------------------------------------------------- modelling
@@ -133,10 +198,11 @@ FACE_Z = [21.95, 22.2, 22.45, 22.65, 22.84, 22.95, 23.04, 23.13, 23.22, 23.31, 2
 SKULL = [(21.9, 0.72, 0.85, 0.02), (22.3, 0.92, 1.3, -0.22), (22.75, 1.08, 1.5, -0.2), (23.3, 1.22, 1.62, -0.1), (24.1, 1.36, 1.72, 0.0), (24.9, 1.36, 1.74, 0.08), (25.6, 1.1, 1.46, 0.12), (26.0, 0.6, 0.85, 0.12), (26.13, 0.05, 0.05, 0.12)]
 
 
-def face(m, M, size=1.0, at=(0, 0, 0), eyes=True, beard=0.35):
+def face(m, M, size=1.0, at=(0, 0, 0), eyes=True, beard=0.35, lit=0.0):
     """Bare head. size scales it about the neck joint, at then moves it, beard
-    is the strength of the stubble. Returns the skull surface in the same
-    frame, for hats and hair."""
+    is the strength of the stubble, lit that of the highlights on brow, nose,
+    cheeks and chin. Returns the skull surface in the same frame, for hats and
+    hair."""
     joint = Vector((0, 0, 22.3))
     place_ = Matrix.Translation(joint + Vector(at)) @ Matrix.Scale(size, 4) @ Matrix.Translation(-joint)
     keep, m.xf = m.xf, m.xf @ place_
@@ -151,6 +217,8 @@ def face(m, M, size=1.0, at=(0, 0, 0), eyes=True, beard=0.35):
         side = abs((u + 180) % 360 - 180)
         if side < 12 and 23.0 < z < 23.25:
             return 1.0
+        if lit:
+            return -lit * min(1.0, sum(math.exp(-((side - a) / b) ** 2 - ((z - c) / e) ** 2) for a, b, c, e in ((0, 9, 24.0, 0.55), (26, 22, 24.72, 0.21), (46, 18, 23.82, 0.28), (0, 15, 22.60, 0.22))))
         return beard * smoothstep(125, 85, side) * smoothstep(23.75, 23.35, z)
     rows = strip(m, skin_, FACE_U, FACE_Z, M.skin, paint)
     m.cap(rows[0], M.skin, flip=True)

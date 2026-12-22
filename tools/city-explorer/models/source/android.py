@@ -19,6 +19,8 @@ def body(arm, M):
         # Breast plates meet in the middle and sweep up to the shoulder.
         m.shell(skin, (2, 88, 14), lambda s: 17.35 + 1.0 * s ** 1.5, lambda s: 20.2 - 0.25 * sin(pi * s), M.plate, 0.26, 9, bulge=0.20)
         m.shell(skin, (92, 178, 13), lambda s: 18.2 - 0.9 * s, 20.25, M.plate, 0.24, 8, bulge=0.14)
+        for u, z in ((74, 19.75), (66, 18.55), (110, 19.75), (165, 19.75)):
+            m.ball(skin(u, z, 0.36), 0.12, M.plate, sides=6, rings=4)
         # Ribs of the bare waist.
         m.rigid("spine")
         for k in range(3):
@@ -36,7 +38,7 @@ def body(arm, M):
                 a = pi * i / 16
                 y, z = -deep * cos(a), tall * sin(a) ** 0.6
                 rows.append([m.v(p) for p in ((-0.34, y * 0.96, -0.42), (-0.34, y * 0.96, z * 0.88), (0.0, y, z), (0.36, y * 0.96, z * 0.84), (0.36, y * 0.96, -0.42))])
-            m.grid(rows, M.plate, wrap=True, smooth=False)
+            m.grid(rows, M.plate, wrap=True)
             m.f(rows[0][::-1], M.plate, False)
             m.f(rows[-1], M.plate, False)
             m.xf = keep
@@ -155,26 +157,30 @@ def hood(m, M):
     """Portrait 72: a tent-shaped cowl round a globe visor."""
     def cowl(u, v, d=0.0):
         t = math.radians(u)
-        wide, deep = 3.15 * (1 - v ** 1.5) ** 0.9 + 0.12, 1.92 * (1 - v ** 2.6) ** 0.6 + 0.12
+        wide, deep = 2.80 * (1 - v ** 1.5) ** 0.9 + 0.12, 1.80 * (1 - v ** 2.6) ** 0.6 + 0.12
         flat = abs(sin(t)) ** 1.25 * (1 if sin(t) >= 0 else -1)
-        return Vector(((wide + d) * flat, 0.05 - (deep + d) * cos(t), 21.95 + 4.8 * v + 0.35 * d - 0.45 * (1 - v) * abs(sin(t)) ** 3))
+        return Vector(((wide + d) * flat, 0.05 - (deep + d) * cos(t), 22.75 + 3.95 * v + 0.35 * d - 0.45 * (1 - v) * abs(sin(t)) ** 3))
     us = [360 * i / 32 for i in range(32)]
     rows = [[m.v(cowl(u, v)) for u in us] for v in (0, 0.03, 0.10, 0.2, 0.32, 0.45, 0.58, 0.70, 0.81, 0.90, 0.96, 0.995)]
     m.grid(rows, M.plate, wrap=True)
     m.cap(rows[0], M.plate, flip=True)
     m.cap(rows[-1], M.plate, smooth=True)
     # Raised rim, then the globe with a dark band across its brow.
-    ring = lambda a, r, y: Vector((r * 1.02 * cos(a), y, 23.97 + r * 1.08 * sin(a)))
+    ring = lambda a, r, y: Vector((r * 0.84 * cos(a), y, 24.32 + r * 0.88 * sin(a)))
     loop = [TAU * i / 26 for i in range(26)]
     m.grid([[m.v(ring(a, r, y)) for a in loop] for r, y in ((1.66, -1.10), (1.62, -1.92), (1.48, -2.10), (1.34, -2.06), (1.24, -1.40))], M.plate, wrap=True)
-    m.ball((0, -1.66, 23.97), (1.36, 0.66, 1.46), M.eye, sides=20, rings=12)
-    m.shell(lambda u, v, d=0.0: Vector((0, -1.66, 23.97)) + Vector(((1.36 + d) * cos(math.radians(v)) * sin(math.radians(u)), -(0.66 + d) * cos(math.radians(v)) * cos(math.radians(u)), (1.46 + d) * sin(math.radians(v)))), (-50, 50, 12), 26, 42, M.plate, 0.09, 4)
+    m.ball((0, -1.66, 24.32), (1.12, 0.62, 1.19), M.eye, sides=20, rings=12)
+    m.shell(lambda u, v, d=0.0: Vector((0, -1.66, 24.32)) + Vector(((1.12 + d) * cos(math.radians(v)) * sin(math.radians(u)), -(0.62 + d) * cos(math.radians(v)) * cos(math.radians(u)), (1.19 + d) * sin(math.radians(v)))), (-50, 50, 12), 26, 42, M.plate, 0.09, 4)
     # Chin block and the pleats at both lower corners.
-    m.prism([(-1.45, 22.75), (-2.12, 22.65), (-2.0, 21.9), (-1.2, 21.85)], -0.62, 0.62, M.plate, bevel=0.10)
+    m.prism([(-1.35, 23.3), (-2.0, 23.1), (-1.85, 22.55), (-1.1, 22.5)], -0.72, 0.72, M.plate, bevel=0.10)
     for s in ("l", "r"):
         m.on(s).rigid("head")
         for u, top in ((44, 0.20), (58, 0.26), (74, 0.30), (92, 0.28)):
             m.tube([cowl(u, v, 0.02) for v in (0.0, top * 0.35, top * 0.7, top)], lambda t: 0.17 - 0.07 * t, M.plate, sides=7)
+        # The portrait's cowl has a raised edge from each corner to the peak.
+        m.tube([cowl(66, v, 0.0) for v in (0.24, 0.36, 0.5, 0.64, 0.78, 0.89, 0.96, 0.99)], lambda t: 0.13 - 0.08 * t ** 3, M.plate, sides=7)
+        for u, v in ((104, 0.12), (140, 0.12), (172, 0.12), (118, 0.42), (160, 0.42)):
+            m.ball(cowl(u, v, 0.02), 0.10, M.plate, sides=6, rings=4)
     m.on("l").rigid("head")
 
 
@@ -211,24 +217,31 @@ HEADS = {"robo1": (hood, 1.03), "robo2": (pith, 1.06), "robo3": (mask, 1.07), "r
 def head(shape, size):
     def make(arm, M):
         m = Suit("helmet").on("l")
-        neck(m, M.joint, 20.3, 22.5, 0.98, 1.05)
+        neck(m, M.neck, 20.3, 22.9, 0.98, 1.05)
+        # Ringed neck, as every portrait shows it.
+        for z in (21.35, 21.68, 22.01, 22.34):
+            first = len(m.verts)
+            hoop(m, [(1.02 * cos(TAU * i / 16), 0.03 + 1.09 * sin(TAU * i / 16), z) for i in range(16)], 0.13, M.neck)
+            bend_with(m, first, trunk_weight)
         m.rigid("head")
         joint, first = Vector((0, 0, 22.0)), len(m.verts)
-        shape(m, SimpleNamespace(plate=M.helm, joint=M.joint, eye=M.eye))
+        shape(m, SimpleNamespace(plate=M.helm, joint=M.neck, eye=M.eye))
         m.verts[first:] = [joint + (v - joint) * size for v in m.verts[first:]]
         return m.object(arm)
     return make
 
 
 # Gold body; the sprites give each head a metal of its own.
-HELMS = {"robo2": (0x24262C, 0xB4BAC2, 0x060709), "robo3": (0x20243C, 0x9AA4C4, 0x05060E), "robo4": (0x1C2A4C, 0x58A8A8, 0x04070E)}
+HELMS = {"robo2": (0x24262C, 0xB4BAC2, 0x060709), "robo3": (0x20243C, 0x8C96B4, 0x05060E), "robo4": (0x222C3E, 0x7C98A8, 0x05080E)}
 EYES = {"robo1": (0x0B0A0C, 0x3A2A22), "robo2": (0x2A0804, 0xA83018), "robo3": (0x2A0804, 0xC83818), "robo4": (0x04504E, 0x3CE0D0)}
 
 
 def build(name, look, shape, size):
     def make():
-        M = SimpleNamespace(plate=metal(f"{name}.gold.plate", 0xD69A1C, 0xFFF0A0, 0x5A1E06, 0.22, 0.80), joint=metal(f"{name}.joint.dark", 0x241412, 0x6A2A1C, 0x070303, 0.42, 0.45), panel=metal(f"{name}.panel.paint", 0x6E1612, 0xB8401E, 0x180403, 0.28, 0.45), eye=gloss(f"{name}.eye.visor", *EYES[look], 0.06))
+        M = SimpleNamespace(plate=metal(f"{name}.gold.plate", 0xC98E1A, 0xFFF0A0, 0x481604, 0.24, 0.80, etch=(3.4, 1.9)), joint=metal(f"{name}.joint.dark", 0x241412, 0x6A2A1C, 0x070303, 0.42, 0.45), panel=metal(f"{name}.panel.paint", 0x4C100E, 0x9A3418, 0x120302, 0.30, 0.45, etch=(3.0, 1.7)), eye=gloss(f"{name}.eye.visor", *EYES[look], 0.06))
         M.helm = metal(f"{name}.helm.trim", *HELMS[look], 0.24, 0.92) if look in HELMS else M.plate
+        # Under a dark helmet the sprites show a black neck.
+        M.neck = metal(f"{name}.neck.dark", 0x15131A, 0x4A4854, 0x050407, 0.42, 0.45) if look in HELMS else M.joint
         arm = skeleton()
         finish(arm, [f(arm, M) for f in (body, legs, head(shape, size), arm_("l"), arm_("r"))])
     return make
