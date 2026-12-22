@@ -2077,7 +2077,9 @@
   "name": "Corporate Boss",
   "group": "other people",
   "art": "rm1",
-  "state": "missing"
+  "state": "pilot",
+  "model": "upper-class-male",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_CORPORATE_HOOD",
@@ -2200,14 +2202,18 @@
   "name": "Upper Class Female",
   "group": "other people",
   "art": "rw1",
-  "state": "missing"
+  "state": "pilot",
+  "model": "upper-class-female",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_FEMALE_1",
   "name": "Upper Class Female 1",
   "group": "other people",
   "art": "rw2",
-  "state": "missing"
+  "state": "pilot",
+  "model": "upper-class-female-1",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_FEMALE_2",
@@ -2223,7 +2229,9 @@
   "name": "Upper Class Male",
   "group": "other people",
   "art": "rm1",
-  "state": "missing"
+  "state": "pilot",
+  "model": "upper-class-male",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_MALE_1",
@@ -2239,6 +2247,8 @@
   "name": "Upper Class Male 2",
   "group": "other people",
   "art": "rm3",
-  "state": "missing"
+  "state": "pilot",
+  "model": "upper-class-male-2",
+  "kind": "agent"
  }
 ]
