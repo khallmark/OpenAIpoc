@@ -21,6 +21,9 @@
   canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
   #views { position: absolute; left: 1rem; bottom: 1rem; display: flex; flex-wrap: wrap; gap: .3rem; }
   #about { position: absolute; left: 1rem; top: 1rem; max-width: 34rem; margin: 0; background: #171b20d9; padding: .5rem .8rem; border-radius: 5px; }
+  #was { position: absolute; right: 1rem; top: 1rem; max-width: calc(50% - 3rem); margin: 0; background: #171b20d9; padding: .5rem .8rem; border-radius: 5px; }
+  main.split #about { max-width: calc(50% - 3rem); }
+  main.split::after { content: ""; position: absolute; inset: 0 auto 0 50%; border-left: 1px solid #46525f; pointer-events: none; }
   @media (max-width: 700px) { body { grid-template: 45dvh 1fr / 1fr; } main { order: -1; } }
 </style>
 <body>
@@ -32,10 +35,12 @@
 <main>
   <canvas tabindex="0" role="application" aria-label="Model view. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
   <p id="about" role="status">Loading</p>
+  <p id="was" role="status" hidden></p>
   <div id="views" role="group" aria-label="View direction"></div>
 </main>
 <script type="module">
 import { T, createStage, load, play as start, release, attach, wear, bounds, camera } from "./stage.js";
+import { oldVersions, align, drawOld } from "./old.js";
 const $ = (q) => document.querySelector(q), canvas = $("canvas");
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const stage = createStage(canvas);
@@ -48,8 +53,8 @@ const rows = await fetch("checklist.json").then((r) => (r.ok ? r.json() : Promis
 for (const r of rows) if (r.model && !names.has(r.model)) names.set(r.model, r);
 const agents = [...names.keys()].filter((id) => names.get(id).kind === "agent"), weapons = [...names.keys()].filter((id) => names.get(id).kind === "weapon");
 const called = (id) => ({ megapol: "Megapol armour", "xcom-agent": "X-COM agent" })[id] ?? names.get(id).name;
-const state = { id: names.has("megapol") ? "megapol" : [...names.keys()][0], yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "", over: "" };
-let model, frame = null, tall = 10, wide = 10, job = 0;
+const state = { id: [location.hash.slice(1), "megapol", ...names.keys()].find((id) => names.has(id)), yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "", over: "", compare: true, version: 0 };
+let model, old, versions = [], frame = null, tall = 10, wide = 10, job = 0;
 const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
 const title = (s) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
@@ -80,12 +85,12 @@ async function build(mine) {
     if (state.slots[slot] && !info.hidden?.includes(slot)) attach(next, slot, await load(state.slots[slot]), "mount");
   }
   if (mine !== job) return release(next.root);
-  const old = [...stage.pivot.children];
+  const shown = [...stage.pivot.children];
   model = next;
   if (state.surface !== "finished") model.root.traverse((o) => { if (o.isMesh) o.material = new T.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.75, wireframe: state.surface === "wire" }); });
   stage.pivot.clear();
   stage.pivot.add(model.root);
-  old.forEach(release);
+  shown.forEach(release);
   play();
   const box = bounds(model.root);
   frame = box.getCenter(new T.Vector3());
@@ -93,8 +98,36 @@ async function build(mine) {
   tall = size.y * 0.58;
   wide = Math.hypot(size.x, size.z) * 0.53;
   stage.light(frame, size.length() * 0.6);
+  versions = oldVersions(rows.find((r) => r.key === info.covers[0]), info);
   options(info, pods, hasDamage);
-  $("#about").textContent = `${names.get(state.id).name}: ${info.status}.` + (info.inferred ? ` Not shown in the original art: ${info.inferred.join("; ")}.` : "");
+  $("#about").textContent = `${names.get(state.id).name}: ${info.status}. ${measure(size)}.`;
+  await compare(mine, box);
+}
+
+const measure = (s) => `${s.y.toFixed(1)} high, ${s.x.toFixed(1)} wide, ${s.z.toFixed(1)} long`;
+
+// The old viewers' model, with the same equipment, on the other half of the page.
+async function compare(mine, box) {
+  old?.dispose();
+  old = null;
+  const version = versions[state.version] ?? versions[0], was = $("#was");
+  $("main").classList.toggle("split", state.compare);
+  was.hidden = !state.compare;
+  if (!state.compare) return;
+  if (!version) { was.textContent = "The old viewers have no model of this."; return; }
+  was.textContent = "Loading the old model";
+  try {
+    const fitted = Object.fromEntries(Object.entries(state.slots).map(([slot, id]) => [+slot.slice(5), names.get(id)?.name ?? null]));
+    const next = await version.load(stage.renderer, fitted);
+    if (mine !== job) return next.dispose();
+    align(next, box);
+    old = next;
+    was.textContent = `Old model, from the ${version.label}. ${measure(old.size)}, ${Math.round(old.triangles).toLocaleString()} triangles.`;
+  } catch (error) {
+    if (mine !== job) return;
+    console.error(error);
+    was.textContent = `The old model could not be loaded. ${error.message}`;
+  }
 }
 
 function play() {
@@ -110,6 +143,8 @@ function options(info, pods, hasDamage) {
   };
   const tick = (id, label, checked, set) => { const i = make("input", { id, type: "checkbox", checked, onchange: () => set(i.checked) }); return make("label", { className: "line" }, i, label); };
   const list = [pick("surface", "Surface", [["finished", "Finished"], ["clay", "Clay"], ["wire", "Wireframe"]], state.surface, (v) => { state.surface = v; show(); })];
+  list.push(tick("compare", "Show the old model", state.compare, (v) => { state.compare = v; show(); }));
+  if (state.compare && versions.length > 1) list.push(pick("version", "Old model from", versions.map((v, i) => [i, v.label]), Math.min(state.version, versions.length - 1), (v) => { state.version = +v; show(); }));
   if (model.clips.length) {
     const current = model.clips.some((c) => c.name === state.clip) ? state.clip : model.clips[0].name;
     list.push(pick("clip", "Animation", model.clips.map((c) => [c.name, title(c.name)]), current, (v) => { state.clip = v; play(); }));
@@ -123,6 +158,7 @@ function options(info, pods, hasDamage) {
   for (const [slot, fits] of Object.entries(info.slots ?? {}))
     list.push(pick(slot, `${title(fits)} mount ${+slot.slice(5) + 1}`, [["", "Empty"], ...pods.filter((p) => p.fits === fits).map((p) => [p.id, names.get(p.id).name])], state.slots[slot], (v) => { state.slots[slot] = v; show(); }));
   if (hasDamage) list.push(tick("damaged", "Damaged", state.damaged, (v) => { state.damaged = v; show(); }));
+  if (info.inferred) list.push(make("p", { textContent: `Not shown in the original art: ${info.inferred.join("; ")}.` }));
   box.replaceChildren(make("h2", { textContent: "Options" }), ...list);
   if (old) document.getElementById(old)?.focus();
 }
@@ -131,7 +167,8 @@ let group;
 for (const [id, r] of names) {
   if (r.group !== group) $("nav").append(make("h2", { textContent: title((group = r.group)) }));
   const b = make("button", { textContent: called(id), onclick: () => {
-    Object.assign(state, { id, parts: {}, slots: {}, weapon: "", over: "", clip: "idle", damaged: false, zoom: 1 });
+    Object.assign(state, { id, parts: {}, slots: {}, weapon: "", over: "", clip: "idle", damaged: false, zoom: 1, version: 0 });
+    history.replaceState(null, "", `#${id}`);
     document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-current", x === b));
     show();
   } });
@@ -160,6 +197,11 @@ canvas.onkeydown = (e) => {
   if (move) turn(...move); else if (e.key === "+" || e.key === "=") zoom(0.85); else if (e.key === "-") zoom(1.18); else return;
   e.preventDefault();
 };
+// The old characters only stand or walk; step them with the new model's legs.
+function stride() {
+  const clip = model.clips.find((c) => c.name === state.clip) ?? model.clips[0];
+  return clip && /walk|run|mov|crawl/.test(clip.name) ? (model.mixer.time / clip.duration) % 1 : null;
+}
 const clock = new T.Clock();
 stage.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta(), w = canvas.clientWidth, h = canvas.clientHeight;
@@ -168,8 +210,18 @@ stage.renderer.setAnimationLoop(() => {
   if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) { stage.renderer.setPixelRatio(ratio); stage.renderer.setSize(w, h, false); }
   if (state.play) model.mixer.update(Math.min(dt, 0.1));
   // Fit the height as seen from this angle, or the width if that is tighter.
-  const up = tall * Math.cos(state.pitch) + wide * Math.abs(Math.sin(state.pitch));
-  stage.renderer.render(stage.scene, camera(state.yaw, state.pitch, frame, Math.max(up, (wide * h) / w) * state.zoom, w / h));
+  const half = state.compare ? Math.floor(w / 2) : w, aspect = half / h, { yaw, pitch } = state;
+  const up = tall * Math.cos(pitch) + wide * Math.abs(Math.sin(pitch)), span = Math.max(up * 1.14, wide / aspect) * state.zoom;
+  // Sit a little low, clear of the labels.
+  const center = frame.clone().setY(frame.y + 0.09 * span * Math.cos(pitch));
+  const side = (x) => { stage.renderer.setViewport(x, 0, half, h); stage.renderer.setScissor(x, 0, half, h); };
+  stage.renderer.setScissorTest(true);
+  side(0);
+  stage.renderer.render(stage.scene, camera(yaw, pitch, center, span, aspect));
+  if (!state.compare) return;
+  side(w - half);
+  if (old) drawOld(stage.renderer, old, { yaw, pitch, center, span, aspect, cycle: stride(), surface: state.surface });
+  else stage.renderer.clear();
 });
 await show();
 </script>
