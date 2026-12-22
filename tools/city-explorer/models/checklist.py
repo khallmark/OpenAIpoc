@@ -101,6 +101,8 @@ def collect(archive):
             need = "part of the creature that carries it"
         elif short.startswith("X-COM_BASE_TURRET"):
             need = "part of the base turret model"
+        elif short == "ALIEN_ARTIFACT":
+            need = "left out: its only picture is the Vomit Tube's icon"
         else:
             art = body.replace("BATTLEUNITIMAGEPACK_", "") if body else held if held != "item59" else None
         add("weapons and equipment", key, name, art=art, need=need,
