@@ -1,7 +1,7 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {dirname,join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {decode as ground} from './ground/decode.js';
 
@@ -109,6 +109,15 @@ if(roster){
  files.set('characters/index.html',source('characters/index.html'));
  console.log(`Characters: ${catalog.length} appearances, ${need.size} files, ${(bytes/1048576).toFixed(1)} MiB`);
 }else console.log('Characters: disabled');
+// The model library, its page with old and new side by side, and the viewer
+// code that draws the old ones. Old vehicle hulls need art that is not public.
+const shelf=readdirSync(new URL('models/glb/',import.meta.url)).filter(f=>f.endsWith('.glb'));
+for(const file of ['index.html','stage.js','live.js','old.js','spec.json','checklist.json',...readdirSync(new URL('models/vendor/',import.meta.url)).map(f=>'vendor/'+f)])files.set('models/'+file,source('models/'+file));
+for(const file of readdirSync(new URL('models/shots/',import.meta.url)).filter(f=>f.endsWith('.webp')))files.set('models/shots/'+file,readFileSync(new URL('models/shots/'+file,import.meta.url)));
+for(const file of shelf)files.set('models/glb/'+file,readFileSync(new URL('models/glb/'+file,import.meta.url)));
+for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/aliens.js',
+ 'vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','craft.js'])files.set(file,source(file));
+console.log(`Models: ${shelf.length} files`);
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
 let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js'))
  .replace('/*study*/',()=>source('study.js'))
@@ -116,6 +125,7 @@ let page=source('explore.template').replace('/*private*/',()=>source('decode.js'
  .replace('/*landmarks*/','').replace(/<button class="source"[^>]*>[^<]*<\/button\s*>/g,'')
  .replace('original sampling','point sampling');
 if(roster)page=page.replace('<!-- roster link -->','<a id="roster" href="characters/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.5"/><path d="M5 22v-5a7 7 0 0 1 14 0v5"/></svg>Characters</a>');
+page=page.replace('id="library" href="models/" hidden','id="library" href="models/"');
 if(roster&&!page.includes('id="roster"'))throw Error('City page layout changed');
 if(!sprites)page=page.replace(/<button id="(sprites|compare)"[^>]*>[^<]*<\/button\s*>/g,'');
 for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','storm','battle','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
@@ -156,6 +166,7 @@ addPage('ground/',groundPage,'X-COM: Apocalypse | Explore the ground maps in 3D'
  'A cutaway of the Mega-Primus police station with two patrol vehicles in the hangar.');
 // Refuse to reuse a folder that could contain a previous or private build.
 mkdirSync(output);
-mkdirSync(join(output,'ground'));
-if(roster)mkdirSync(join(output,'characters'));
-for(const [name,data] of files)writeFileSync(join(output,name),data);
+for(const [name,data] of files){
+ mkdirSync(dirname(join(output,name)),{recursive:true});
+ writeFileSync(join(output,name),data);
+}

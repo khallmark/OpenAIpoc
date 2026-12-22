@@ -24,11 +24,16 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 24
+      - name: Check the model library
+        working-directory: tools/city-explorer/models
+        run: node validate.mjs && node --test validate.test.mjs
       - name: Verify runtime artwork and build all three viewers
         working-directory: tools/city-explorer
         run: node pages.mjs scenes _site
       - name: Check Pages availability
-        if: github.ref == 'refs/heads/develop' && github.repository == 'khallmark/OpenApoc'
+        # Another branch deploys only when someone starts this workflow for it
+        # and the github-pages environment allows that branch.
+        if: (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') && github.repository == 'khallmark/OpenApoc'
         id: site
         env:
           GH_TOKEN: ${{ github.token }}
