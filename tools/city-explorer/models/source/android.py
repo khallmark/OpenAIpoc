@@ -22,7 +22,8 @@ def body(arm, M):
         # Ribs of the bare waist.
         m.rigid("spine")
         for k in range(3):
-            m.shell(skin, (4, 84, 9), 15.25 + 0.62 * k, 15.70 + 0.62 * k, M.plate, 0.14, 4)
+            m.shell(skin, (3, 34, 6), 15.05 + 0.72 * k, 15.70 + 0.72 * k, M.plate, 0.20, 4, bulge=0.08)
+            m.shell(skin, (44, 88, 7), 15.25 + 0.66 * k, 15.62 + 0.66 * k, M.panel, 0.14, 4)
         # Pleated shoulder: five upright flutes, shrinking to a thin tip.
         m.rigid("clavicle")
         for k in range(6):
@@ -62,16 +63,19 @@ def legs(arm, M):
         limb(m, "thigh", "shin", LEG_, M.joint, "hips", 28, 14, gait(0, 0.14), (0, 0.97))
         th, sh = along("thigh", "shin", LEG_, gait(0, 0.14))
         m.rigid("thigh")
-        # Long bright plates in front and behind, dark along the sides.
-        m.shell(th, (-52, 58, 10), lambda s: 0.06 + 0.10 * abs(2 * s - 1), lambda s: 0.80 - 0.12 * abs(2 * s - 1), M.plate, 0.22, 8, bulge=0.08)
+        # The sprite is gold from behind and at the flanks, dark red in front.
+        m.shell(th, (-52, 58, 10), lambda s: 0.06 + 0.10 * abs(2 * s - 1), lambda s: 0.80 - 0.12 * abs(2 * s - 1), M.panel, 0.20, 8, bulge=0.08)
+        m.shell(th, (62, 118, 8), lambda s: 0.10 + 0.10 * abs(2 * s - 1), lambda s: 0.86 - 0.12 * abs(2 * s - 1), M.plate, 0.26, 7, bulge=0.05)
         m.shell(th, (124, 236, 10), lambda s: 0.08 + 0.08 * abs(2 * s - 1), lambda s: 0.78 - 0.10 * abs(2 * s - 1), M.plate, 0.22, 7, bulge=0.08)
         m.rigid("shin")
         knee = Vector(LIMBS["shin"][1])
         m.lathe([(-0.92, 0.0), (-0.92, 0.42), (-0.80, 0.54), (0.80, 0.54), (0.92, 0.42), (0.92, 0.0)], M.joint, axis="x", at=knee, sides=14, caps=False)
         kn = around(knee + Vector((0, 0, 0.85)), knee + Vector((0.02, 0.05, -0.95)), lambda u, v: 0.78 + 0.10 * sin(pi * v))
         m.shell(kn, (-60, 60, 9), lambda s: 0.08 + 0.2 * abs(2 * s - 1), lambda s: 0.94 - 0.2 * abs(2 * s - 1), M.plate, 0.22, 6, bulge=0.08)
-        m.shell(sh, (-66, 70, 10), lambda s: 0.20 + 0.06 * abs(2 * s - 1), 0.86, M.plate, 0.20, 8, bulge=0.06)
-        m.shell(sh, (112, 248, 10), lambda s: 0.12 + 0.06 * abs(2 * s - 1), 0.72, M.plate, 0.24, 7, bulge=0.12)
+        m.shell(sh, (-50, 50, 9), lambda s: 0.20 + 0.06 * abs(2 * s - 1), 0.86, M.panel, 0.18, 8, bulge=0.06)
+        m.shell(sh, (56, 106, 7), 0.22, 0.80, M.plate, 0.22, 6, bulge=0.05)
+        m.disc(knee + Vector((0.80, 0.02, 0)), (1, 0, 0), 0.46, M.plate, high=0.18, sides=12)
+        m.shell(sh, (114, 246, 10), lambda s: 0.12 + 0.06 * abs(2 * s - 1), 0.72, M.plate, 0.24, 7, bulge=0.12)
         band(m, sh, 0.86, 1.06, 0.26, M.joint, 16)
         boot(m, M.plate, M.joint, 1.06, -2.95, None, 1.05, heel=1.5, x0=1.82)
     return m.object(arm)
@@ -87,6 +91,7 @@ def arm_(side):
         m.shell(up, (-10, 190, 13), lambda s: 0.14 + 0.05 * abs(2 * s - 1), lambda s: 0.76 - 0.08 * abs(2 * s - 1), M.plate, 0.18, 7, bulge=0.06)
         m.rigid("forearm")
         m.lathe([(-0.56, 0.0), (-0.56, 0.32), (-0.46, 0.42), (0.46, 0.42), (0.56, 0.32), (0.56, 0.0)], M.plate, axis="x", at=elbow, sides=12, caps=False)
+        m.disc(elbow + Vector((0.52, 0, 0)), (1, 0, 0), 0.34, M.panel, high=0.14, sides=10)
         m.shell(fo, (-50, 230, 15), lambda s: 0.16 + 0.05 * abs(2 * s - 1), 0.90, M.plate, 0.18, 8, bulge=0.06)
         band(m, fo, 0.88, 0.99, 0.12, M.plate, 14)
         return m.object(arm)
@@ -222,7 +227,7 @@ EYES = {"robo1": (0x0B0A0C, 0x3A2A22), "robo2": (0x2A0804, 0xA83018), "robo3": (
 
 def build(name, look, shape, size):
     def make():
-        M = SimpleNamespace(plate=metal(f"{name}.gold.plate", 0xC08A2C, 0xFFE9A8, 0x4A1606, 0.27, 0.92), joint=metal(f"{name}.joint.dark", 0x4C1410, 0x9A3A20, 0x0E0302, 0.44, 0.55), eye=gloss(f"{name}.eye.visor", *EYES[look], 0.06))
+        M = SimpleNamespace(plate=metal(f"{name}.gold.plate", 0xD69A1C, 0xFFF0A0, 0x5A1E06, 0.22, 0.80), joint=metal(f"{name}.joint.dark", 0x241412, 0x6A2A1C, 0x070303, 0.42, 0.45), panel=metal(f"{name}.panel.paint", 0x6E1612, 0xB8401E, 0x180403, 0.28, 0.45), eye=gloss(f"{name}.eye.visor", *EYES[look], 0.06))
         M.helm = metal(f"{name}.helm.trim", *HELMS[look], 0.24, 0.92) if look in HELMS else M.plate
         arm = skeleton()
         finish(arm, [f(arm, M) for f in (body, legs, head(shape, size), arm_("l"), arm_("r"))])

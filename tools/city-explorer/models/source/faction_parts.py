@@ -15,11 +15,12 @@ from humanoid_parts import *
 # edges, dark the tone of dirt; the sprites give both.
 
 
-def cloth(name, color, light, dark=0x0A090B, fold=0.10, rough=0.88, stripe=None, fade=0.6):
+def cloth(name, color, light, dark=0x0A090B, fold=0.10, rough=0.88, stripe=None, fade=0.6, quilt=0):
     """Heavy woven cloth: sagging creases, faded crowns and dust in the seams.
-    stripe = (hex, count) adds that many pinstripes round each leg."""
+    stripe = (hex, count) adds that many pinstripes round each leg;
+    quilt sews that many diamonds to a unit."""
     def weave(n, c, r):
-        soft = n.noise(0.95, 3, n.scaled((1.6, 1.6, 0.6)), 0.55, 0.25)
+        soft = n.noise(0.8, 2, n.scaled((1.6, 1.6, 0.45)), 0.5, 0.2)
         fine = n.noise(6.5, 2, rough=0.7)
         if stripe:
             x = n.new("SeparateXYZ", {0: n.pos})
@@ -27,8 +28,17 @@ def cloth(name, color, light, dark=0x0A090B, fold=0.10, rough=0.88, stripe=None,
             c = n.mix(n.ramp(n.math("SINE", n.math("MULTIPLY", turn, stripe[1])), 0.35, 0.75), c, rgb(stripe[0]))
         c = n.mix(n.math("MULTIPLY", n.ramp(soft, 0.36, 0.78), fade), c, rgb(light))
         c = n.mix(n.math("MULTIPLY", n.ramp(fine, 0.46, 0.80), 0.22), c, rgb(dark))
-        return c, r, (n.math("ADD", soft, n.math("MULTIPLY", fine, 0.10)), fold)
-    material(name, color, rough, 0.0, custom=weave, grime=(dark, 0.8), wear=(light, 0.5), bevel=0.04, grime_size=0.8)
+        # Folds hang down: they run where a tall, slow noise crosses its middle.
+        slow = n.noise(0.62, 1, n.scaled((1.5, 1.5, 0.42)), 0.4, 0.5)
+        crease = n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", slow, 0.5)), 0.0, 0.085)
+        if quilt:
+            p = n.new("SeparateXYZ", {0: n.pos})
+            a, b = (n.math("ABSOLUTE", n.math("SINE", n.math("MULTIPLY", n.math(op, p.outputs[0], p.outputs[2]), quilt * pi / 2))) for op in ("ADD", "SUBTRACT"))
+            crease = n.ramp(n.math("MINIMUM", a, b), 0.0, 0.45)
+        c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, crease), 0.5), c, rgb(dark))
+        h = n.math("ADD", n.math("ADD", soft, n.math("MULTIPLY", fine, 0.10)), n.math("MULTIPLY", crease, 0.7))
+        return c, r, (h, fold)
+    material(name, color, rough, 0.0, custom=weave, grime=(dark, 0.65), wear=(light, 0.5), bevel=0.04, grime_size=0.8)
     return name
 
 
@@ -65,7 +75,7 @@ def skin(name, color, light, lips=0x8A4A3C, shadow=0x4A2418, stubble=0x3A2A24):
         c = n.mix(n.math("MULTIPLY", n.ramp(mask, 0.0, 0.5), 0.45), c, rgb(stubble))
         c = n.mix(n.math("MULTIPLY", n.ramp(mask, 0.6, 1.0), 0.6), c, rgb(lips))
         return c, r, (n.noise(5.0, 3), 0.03)
-    material(name, color, 0.52, 0.0, custom=pores, grime=(shadow, 0.75), bevel=0, grime_size=0.6)
+    material(name, color, 0.52, 0.0, custom=pores, grime=(shadow, 0.95), bevel=0, grime_size=0.45)
     return name
 
 
@@ -119,7 +129,7 @@ def turned(m, at, x=0.0, y=0.0, z=0.0):
 # ------------------------------------------------------------------- people
 
 FACE_U = [0, 5, 10, 16, 22, 29, 37, 47, 60, 78, 98, 120, 145, 180, 215, 240, 262, 282, 300, 313, 323, 331, 338, 344, 350, 355]
-FACE_Z = [21.95, 22.12, 22.35, 22.6, 22.8, 22.95, 23.1, 23.25, 23.45, 23.65, 23.85, 24.05, 24.25, 24.45, 24.65, 24.9, 25.2, 25.5, 25.8, 26.0, 26.1]
+FACE_Z = [21.95, 22.2, 22.45, 22.65, 22.84, 22.95, 23.04, 23.13, 23.22, 23.31, 23.45, 23.57, 23.68, 23.84, 24.0, 24.15, 24.3, 24.45, 24.58, 24.72, 24.95, 25.3, 25.7, 26.0, 26.1]
 SKULL = [(21.9, 0.72, 0.85, 0.02), (22.3, 0.92, 1.3, -0.22), (22.75, 1.08, 1.5, -0.2), (23.3, 1.22, 1.62, -0.1), (24.1, 1.36, 1.72, 0.0), (24.9, 1.36, 1.74, 0.08), (25.6, 1.1, 1.46, 0.12), (26.0, 0.6, 0.85, 0.12), (26.13, 0.05, 0.05, 0.12)]
 
 
@@ -132,12 +142,14 @@ def face(m, M, size=1.0, at=(0, 0, 0), eyes=True, beard=0.35):
     keep, m.xf = m.xf, m.xf @ place_
     m.rigid("head")
     skull = torso(SKULL)
-    skin_ = carve(skull, (26, 24.22, 10, 0.26, -0.26), (0, 24.62, 34, 0.16, 0.12), (0, 24.05, 6, 0.34, 0.17), (0, 23.62, 8, 0.24, 0.42),
-                  (42, 23.75, 15, 0.30, 0.08), (0, 23.12, 16, 0.07, -0.08), (0, 23.24, 13, 0.07, 0.07), (0, 22.98, 12, 0.07, 0.08), (0, 22.45, 18, 0.22, 0.12))
+    # Eye sockets, brow, nose, cheekbones over hollow cheeks, lips, chin, jaw.
+    skin_ = carve(skull, (26, 24.20, 10, 0.22, -0.32), (24, 24.60, 17, 0.13, 0.17), (0, 24.52, 7, 0.14, 0.07), (0, 24.08, 5, 0.34, 0.22), (0, 23.64, 6.5, 0.17, 0.46), (10, 23.57, 5, 0.10, 0.15),
+                  (46, 23.86, 13, 0.20, 0.17), (52, 23.28, 15, 0.26, -0.13), (17, 23.36, 5, 0.16, -0.05), (0, 23.24, 12, 0.055, 0.12), (0, 23.13, 14, 0.045, -0.11), (0, 23.03, 10, 0.065, 0.13),
+                  (0, 22.86, 11, 0.07, -0.08), (0, 22.58, 14, 0.18, 0.20), (62, 22.92, 14, 0.26, 0.13))
 
     def paint(u, z):
         side = abs((u + 180) % 360 - 180)
-        if side < 11 and 23.0 < z < 23.2:
+        if side < 12 and 23.0 < z < 23.25:
             return 1.0
         return beard * smoothstep(125, 85, side) * smoothstep(23.75, 23.35, z)
     rows = strip(m, skin_, FACE_U, FACE_Z, M.skin, paint)
@@ -227,12 +239,13 @@ def wrap(m, fn, zs, mat, gap=None, lift=0.0, thick=0.16, weight=None, sides=30):
 
 
 def sway(p):
-    """Weights of cloth hanging from the waist: each side goes with its leg."""
+    """Weights of cloth hanging from the waist: each side goes with its leg,
+    and the middle hangs from the hips."""
     if p.z > 13.9:
         w = trunk_weight(p.z)
         return {w: 1.0} if isinstance(w, str) else w
-    k = smoothstep(13.9, 11.7, p.z)
-    left = smoothstep(-0.8, 0.8, p.x)
+    k = smoothstep(13.9, 12.2, p.z) * lerp(0.4, 1, smoothstep(0, 1.6, abs(p.x)))
+    left = smoothstep(-1.75, 1.75, p.x)
     return {b: v for b, v in (("hips", 1 - k), ("thigh_l", k * left), ("thigh_r", k * (1 - left))) if v > 0}
 
 
@@ -246,6 +259,33 @@ def pad(m, at, size, mat, tilt=-5, low=18.9, high=20.9):
     m.lathe([(-0.02, 0.0), (0.0, 1.28), (0.0, 1.52), (0.12, 1.64), (0.8, 1.70), (1.6, 1.68), (2.4, 1.52), (3.05, 1.16), (3.45, 0.68), (3.62, 0.0)], mat, axis="z", sides=22, caps=False, squash=(1, 1.10), flow=1)
     m.xf = keep
     bend_with(m, first, lambda z: mix(f"clavicle_{s}", f"upperarm_{s}", smoothstep(high, low, z)))
+
+
+def ribbon(m, fn, path, wide, mat, lift=0.18, thick=0.14, weight=None):
+    """Strap or sash laid on a surface along (u, z) points, wide in units."""
+    rows = []
+    for k, (u, z) in enumerate(path):
+        a, b = path[max(0, k - 1)], path[min(len(path) - 1, k + 1)]
+        along_ = (fn(*b, lift) - fn(*a, lift)).normalized()
+        middle = fn(u, z, lift)
+        out = (fn(u, z, lift + 0.1) - middle).normalized()
+        side = along_.cross(out).normalized() * wide / 2
+        points = [middle - side - out * thick, middle - side, middle + out * thick * 0.4, middle + side, middle + side - out * thick]
+        rows.append([m.v(p, weight(p.z) if weight else None) for p in points])
+    m.grid(rows, mat, wrap=True)
+    m.f(rows[0][::-1], mat)
+    m.f(rows[-1], mat)
+
+
+def hoop(m, points, r, mat, sides=6, up=(0, 0, 1)):
+    """Closed roll through points, without the slit a tube leaves where its
+    ends meet. up is any direction the roll never runs along."""
+    rows, n = [], len(points)
+    for k, p in enumerate(points):
+        d = (Vector(points[(k + 1) % n]) - Vector(points[k - 1])).normalized()
+        side = d.cross(Vector(up)).normalized()
+        rows.append([m.v(Vector(p) + (side * cos(TAU * i / sides) + side.cross(d) * sin(TAU * i / sides)) * r) for i in range(sides)])
+    m.grid([*rows, rows[0]], mat, wrap=True, flip=True)
 
 
 def buttons(m, fn, spots, mat, r=0.13, lift=0.16):
@@ -290,11 +330,16 @@ def gait(inner=0.0, calf=0.10):
     return lambda v, a: 1 + inner * max(0, -sin(a)) * smoothstep(0.46, 0.30, v) * smoothstep(-0.02, 0.10, v) - calf * cos(a) * smoothstep(0.52, 0.66, v)
 
 
-def sleeve(m, keys, mat, hand, shoulder=(1.05, 1.15, 1.1), knuckle=None, top=1.0, rows=28, sides=14):
+def sleeve(m, keys, mat, hand, shoulder=(1.05, 1.15, 1.1), knuckle=None, top=1.0, rows=28, sides=14, bare=None):
     """Arm with a closed, rounded shoulder and a glove or bare hand. A lower top
-    keeps the shoulder inside a pad."""
-    s = m.side
+    keeps the shoulder inside a pad; bare is the skin of the forearm under a
+    short sleeve."""
+    s, first = m.side, len(m.faces)
     limb(m, "upperarm", "forearm", [(-0.13 * top, 0.15), (-0.12 * top, 0.45), (-0.09 * top, 0.78), (-0.03 * top, 0.98), *keys], mat, f"clavicle_{s}", rows, sides)
+    if bare:
+        for i in range(first, len(m.faces)):
+            if max(m.verts[k].z for k in m.faces[i]) < 16.9:
+                m.mats[i] = m.slot(bare)
     m.rigid("clavicle")
     m.ball(Vector(LIMBS["upperarm"][1]) + Vector((-0.45, 0, -0.2)), shoulder, mat, sides=12, rings=8)
     glove(m, hand, knuckle)
