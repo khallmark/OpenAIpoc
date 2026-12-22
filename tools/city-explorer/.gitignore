@@ -37,3 +37,8 @@
 !/vehicles/index.html
 !/vehicles/style.css
 !/vehicles/README.md
+!/audit/
+/audit/*
+!/audit/*.js
+!/audit/*.mjs
+!/audit/README.md

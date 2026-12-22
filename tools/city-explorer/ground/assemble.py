@@ -99,7 +99,7 @@ def tiles(cd, name, sectors, masks, originals):
             # The same object has different part numbers in different buildings.
             # Name identical art after its first CD occurrence, within its layer.
             tag = originals.setdefault((layer, image.tobytes()), f'{name[:2]}{sheet[0]}{index}')
-            parts[layer * 256 + index] = [len(arts), shapes.setdefault(key, len(shapes)), transparent == 1, tag]
+            parts[layer * 256 + index] = [len(arts), shapes.setdefault(key, len(shapes)), transparent == 1, tag, door == 1]
             arts.append(image)
     return dict(parts=parts, shapes=list(shapes), art=encode(np.stack(arts)))
 
