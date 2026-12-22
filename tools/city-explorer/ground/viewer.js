@@ -41,8 +41,10 @@ function draw() {
         const shake = !reducedMotion.matches && camera.mode === 'model' && !camera.pass && camera.fx?.shake;
         const t = fight.time*90;
         const view = shake ? {...camera, x: camera.x+shake*6*Math.sin(t*1.7), y: camera.y+shake*5*Math.cos(t*2.3)} : camera;
-        if (gpu.draw(view, reducedMotion.matches ? null : time) || fight.playing) {
-            if (window.lab?.state.path) return draw();
+        const moving = gpu.draw(view, reducedMotion.matches ? null : time);
+        $('zoom').value = `${Math.round(camera.zoom / fitZoom * 100)}%`;
+        if (moving || fight.playing) {
+            if (moving === 'traced') return draw();
             // Pace the effect at 30 Hz. Back off after a slow frame
             // without permanently freezing the lift after a map load.
             checkFrame = requestAnimationFrame(next => {
@@ -50,7 +52,6 @@ function draw() {
                 else pulse = setTimeout(draw, Math.min(250,(next-time)/2));
             });
         }
-        $('zoom').value = `${Math.round(camera.zoom / fitZoom * 100)}%`;
     });
 }
 

@@ -110,7 +110,7 @@ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
 /** The Ground map as textures, and where its lights shine from. */
 export function createTracer(gl) {
     const textures=[0,1,2].map(()=>gl.createTexture()), seen=new Float32Array(24);
-    let scene, intact, corners, paint, version=0;
+    let scene, map, placement, intact, corners, paint, version=0;
     function upload(texture,data) {
         const height=Math.max(1,Math.ceil(data.length/4/WIDTH)), padded=new Float32Array(WIDTH*height*4);
         padded.set(data);
@@ -124,36 +124,46 @@ export function createTracer(gl) {
         gl.activeTexture(unit);
         return texture;
     }
+    // Trees and placements wait until something is traced.
+    function ready() {
+        if (!scene) {
+            scene=buildScene(corners,map);
+            upload(textures[0],scene.nodes);
+            upload(textures[1],scene.triangles);
+        }
+        if (placement) {
+            const {cells,behind}=placement, data=new Float32Array(scene.placed.length*8);
+            scene.placed.forEach(({slot,root,end},i)=>data.set([...cells.subarray(4*slot,4*slot+4),root,end,behind?.[slot] ?? 65535],8*i));
+            upload(textures[2],data);
+            placement=null;
+        }
+    }
     return {
-        textures,
-        get scene() { return scene; },
+        get textures() { ready(); return textures; },
+        get scene() { ready(); return scene; },
         get version() { return version; },
         seen(lights) {
             // An impact glows on the surface it struck. Aim just in front of it.
             lights.slice(0,8).forEach(({position,from},i)=>{
                 const length=from ? Math.hypot(...from.map((v,k)=>v-position[k])) : 0;
-                const at=length>.001 ? Math.max(0,surfaceBefore(scene,intact,from,position)-3/length) : 1;
+                const at=length>.001 ? Math.max(0,surfaceBefore(this.scene,intact,from,position)-3/length) : 1;
                 seen.set(position.map((v,k)=>from ? from[k]+(v-from[k])*at : v),3*i);
             });
             return seen;
         },
         /** Every vertex as uploaded, eight floats each, once something asks. */
         vertices:()=>paint??=upload(gl.createTexture(),corners),
-        load(vertices,map) {
+        load(vertices,next) {
             if (corners!==vertices) { corners=vertices; gl.deleteTexture(paint ?? null); paint=null; }
-            scene=buildScene(vertices,map);
-            intact=null;
-            upload(textures[0],scene.nodes);
-            upload(textures[1],scene.triangles);
+            map=next;
+            scene=placement=intact=null;
         },
         // Only the placements change when a shot destroys a wall.
         place(cells, behind) {
             version++;
             // The first placement is the undamaged map, which stops every shot.
             intact??=Float32Array.from(cells);
-            const data=new Float32Array(scene.placed.length*8);
-            scene.placed.forEach(({slot,root,end},i)=>data.set([...cells.subarray(4*slot,4*slot+4),root,end,behind?.[slot] ?? 65535],8*i));
-            upload(textures[2],data);
+            placement={cells,behind};
         }
     };
 }

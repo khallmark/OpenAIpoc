@@ -110,8 +110,12 @@ export async function spriteAtlas(v, material, image) {
     if (lab) {
       const twin = lab.twins(tex, (show) => pack(ims.map((im) => lab.undithered(im, show))));
       const choose = () => { u.atlas.value = twin(trial.state); };
-      removeEventListener("lab", material.userData.choose);
-      addEventListener("lab", (material.userData.choose = choose));
+      material.userData.retire?.();
+      material.userData.retire = () => {
+        removeEventListener("lab", choose);
+        for (const made of twin.made) made?.dispose();
+      };
+      addEventListener("lab", choose);
       choose();
     }
     u.atlasSize.value.set(c.width, c.height);

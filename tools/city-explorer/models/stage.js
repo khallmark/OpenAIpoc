@@ -98,7 +98,7 @@ export function release(root) {
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.geometry.dispose();
-    for (const v of Object.values(o.material)) if (v?.isTexture) { v.dispose(); v.source.data?.close?.(); }
+    for (const v of [...Object.values(o.material), ...(o.material.userData.twin?.made ?? [])]) if (v?.isTexture) { v.dispose(); v.source.data?.close?.(); }
     o.material.dispose();
   });
 }

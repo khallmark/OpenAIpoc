@@ -132,7 +132,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(activeProgram!==program){activeProgram=program;gl.useProgram(program)}
  if(traced){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  cityPath??=lab.cityLab(gl,trial.state,{instances,tube:tubeMaterial,fragment:fs(false)});
+  cityPath??=lab.cityLab(gl,trial.state,{instances,tube:tubeMaterial,fragment:fs(false),lampSlots});
   const drawn=cityPath.draw({camera:[X,Y,Z,angle,tilt,s],size:[w,h],viewport:[pixelWidth,pixelHeight],light:sceneLight,targets});
   gl.useProgram(program);
   // Without the tracer, show the picture the viewer already has.

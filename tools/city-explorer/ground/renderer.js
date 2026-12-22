@@ -1535,7 +1535,7 @@ export function renderer(canvas, lab = null) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    const trial = lab?.open(gl, fragment), artwork = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    const trial = lab?.open(gl, fragment), artwork = lab && gl.getParameter(gl.TEXTURE_BINDING_2D);
     let moving=[], panes, rotor, model, art, setId, finishes, rims, carpet;
     function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops}) {
         rotor = fan;
@@ -2106,7 +2106,8 @@ export function renderer(canvas, lab = null) {
         // Phones and tablets keep about 2.2 million shaded pixels. That is
         // full resolution on an iPhone and close to it on an iPad.
         // Rays cost by the pixel. A large screen gets a coarser picture instead.
-        const ratio = Math.min(devicePixelRatio, 2, trial?.path?.on ? Math.sqrt(1100000/(w*h)) : 2, window.touchGPU ? Math.sqrt(2200000/(w*h)) : 2);
+        const traced = !!trial?.path?.on && mode === 'model' && !!camera.lit && !camera.pass;
+        const ratio = Math.min(devicePixelRatio, 2, traced ? Math.sqrt(1100000/(w*h)) : 2, window.touchGPU ? Math.sqrt(2200000/(w*h)) : 2);
         if (canvas.width !== Math.round(w*ratio) || canvas.height !== Math.round(h*ratio)) {
             canvas.width = Math.round(w*ratio);
             canvas.height = Math.round(h*ratio);
@@ -2242,7 +2243,6 @@ export function renderer(canvas, lab = null) {
         const lights = battle && (battle.nearby ?? battle.lights.map(({at,color,power}) =>
             ({position:at, color, intensity:power, radius:112})));
         const near = lit && mode!=='mesh' ? glowsNear(camera) : [];
-        const traced = live && trial?.path?.on;
         const shown = lit ? traced ? trial.path.rig(rig) : rig : plain;
         const orbs = traced ? trial.path.nearby((now ?? 0)/1000) : [];
         const sceneLight = groundLight(shown, RISE, [...lights || [], ...orbs, ...near].slice(0,8), wet);

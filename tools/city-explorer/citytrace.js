@@ -8,13 +8,14 @@
 // ripples. A building keeps its undamaged shape for rays while it collapses.
 import {tree, WIDTH, FIRST} from './trace.js';
 import {createCore, staging} from './pathtrace.js';
-const RISE=Math.sqrt(2/3), SLOTS=8;
+const RISE=Math.sqrt(2/3);
 
 const rays=`
 vec4 rayTexel(highp sampler2D data, int i) { return texelFetch(data,ivec2(i%${WIDTH},i/${WIDTH}),0); }
 uniform sampler2D rayNodes, rayTriangles, rayParts, rayPaint, atlas, materials, street;
 uniform ivec2 raySpan;
 uniform float night;
+int lampSlots() { return textureSize(street,0).x/400; }
 struct Hit { float t; vec3 normal; vec2 uv; float plain, tube, height; };
 bool boxMet(vec3 from, vec3 inverse, vec3 low, vec3 high, float far) {
     vec3 a=(low-from)*inverse, b=(high-from)*inverse, n=min(a,b), f=max(a,b);
@@ -81,7 +82,7 @@ vec4 litOf(vec3 c, float mask, Hit hit, vec3 p, float blur) {
     }
     ivec2 cell=clamp(ivec2(p.xy/8.),ivec2(0),ivec2(399));
     for (int i=0;i<2;i++) {
-        vec4 l=texelFetch(street,ivec2(cell.x*${SLOTS}+i,cell.y),0)*255.;
+        vec4 l=texelFetch(street,ivec2(cell.x*lampSlots()+i,cell.y),0)*255.;
         if (l.w==0.) break;
         vec3 v=vec3(vec2(cell)*8.+4.+(l.xy-128.)*.5,l.z)-p;
         if (length(v.xy)<3.5 && abs(v.z)<1.1) return vec4(1.,.8,.5,3.);
@@ -108,7 +109,7 @@ void lampAt(int i, vec3 at, out vec4 lamp, out vec3 glow) {
     ivec2 cell=ivec2(floor(at.xy/8.));
     lamp=vec4(at+vec3(0.,0.,40.),1.); glow=vec3(0.);
     if (night<=0. || any(lessThan(cell,ivec2(0))) || any(greaterThan(cell,ivec2(399)))) return;
-    vec4 l=texelFetch(street,ivec2(cell.x*${SLOTS}+i,cell.y),0)*255.;
+    vec4 l=texelFetch(street,ivec2(cell.x*lampSlots()+i,cell.y),0)*255.;
     if (l.w<1.) return;
     // Just under the lamp head, or its own housing would shade it.
     vec3 p=vec3(vec2(cell)*8.+4.+(l.xy-128.)*.5,l.z-1.6), v=p-at/AXES;
@@ -131,7 +132,7 @@ vec3 clipOf(vec3 p, vec4 turn, vec2 size, vec2 shift) {
     return vec3(vec2(dot(v.xy,vec2(turn.y,-turn.x)),v.z*c-depth*turn.z)*size+shift,-(depth*c+v.z*turn.z)/5000.);
 }`;
 
-const world={rise:RISE, projection, rays, lamps:SLOTS, rough:'.012', strips:false, normals:true, sky:`
+const world={rise:RISE, projection, rays, rough:'.012', strips:false, normals:true, sky:`
 vec3 skyAt(vec3 d, bool seen) {
     vec3 c=mix(sky*2.2+night*vec3(.05,.04,.06),sky*.8,pow(clamp(d.z,0.,1.),.45));
     if (d.z<0.) c*=.3;
@@ -249,12 +250,12 @@ function build(instances, tube) {
     return {nodes,triangles,paint,parts,span:[top,nodes.length/8]};
 }
 
-export function createCityTracer(gl, state, {instances,tube,fragment,tools}) {
+export function createCityTracer(gl, state, {instances,tube,fragment,lampSlots,tools}) {
     const {head,balls}=tools, reconstruct=fragment.match(/vec3 reconstruct\([^]*?\n}/)[0];
-    const core=createCore(gl,state,world,surface(head,balls,reconstruct),{atlas:0,materials:5,street:7});
+    const core=createCore(gl,state,{...world,lamps:lampSlots},surface(head,balls,reconstruct),{atlas:0,materials:5,street:7});
     let scene, anchor, anchored, frames=0;
     function upload(data) {
-        const height=Math.max(1,Math.ceil(data.length/4/WIDTH)), padded=new Float32Array(WIDTH*height*4), texture=gl.createTexture();
+        const height=Math.max(1,Math.ceil(data.length/4/WIDTH)), padded=new Float32Array(WIDTH*height*4), texture=gl.createTexture(), unit=gl.getParameter(gl.ACTIVE_TEXTURE);
         padded.set(data);
         gl.activeTexture(gl.TEXTURE0+FIRST);
         gl.bindTexture(gl.TEXTURE_2D,texture);
@@ -262,6 +263,8 @@ export function createCityTracer(gl, state, {instances,tube,fragment,tools}) {
         gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,WIDTH,height,gl.RGBA,gl.FLOAT,padded);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
         gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+        gl.bindTexture(gl.TEXTURE_2D,null);
+        gl.activeTexture(unit);
         return texture;
     }
     const metric=([x,y,z])=>[x,y,z*RISE];

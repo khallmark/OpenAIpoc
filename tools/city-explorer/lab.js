@@ -129,10 +129,11 @@ export function artSwitch(gl) {
     };
 }
 
-/** The same choice for a three.js texture. `picture` makes the changed image. */
+/** The same choice for a three.js texture. `picture` makes the changed image.
+ *  `made` lists the textures to dispose of. */
 export function twins(texture, picture=show=>undithered(texture.image,show)) {
     const made=[texture];
-    return ({undither,mask})=>{
+    return Object.assign(({undither,mask})=>{
         const next=mask ? 2 : undither ? 1 : 0;
         if (!made[next]) {
             made[next]=texture.clone();
@@ -140,7 +141,7 @@ export function twins(texture, picture=show=>undithered(texture.image,show)) {
             made[next].needsUpdate=true;
         }
         return made[next];
-    };
+    },{made});
 }
 
 /** What Ground's renderer needs: its switches and the tracer. */

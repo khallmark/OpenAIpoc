@@ -605,8 +605,12 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
     }
     return {
         get samples() { return count; },
-        /** False if this device cannot trace. The viewer then keeps its own picture. */
+        /** False if this device cannot trace. The viewer then keeps its own picture.
+         *  Leaves the GL state as it was, except for its own units, now empty. */
         draw(frame) {
+            const flags=[gl.BLEND,gl.DEPTH_TEST].map(flag=>[flag,gl.isEnabled(flag)]);
+            const [program,array,to,from,viewport,unit,depth]=[gl.CURRENT_PROGRAM,gl.VERTEX_ARRAY_BINDING,gl.DRAW_FRAMEBUFFER_BINDING,
+                gl.READ_FRAMEBUFFER_BINDING,gl.VIEWPORT,gl.ACTIVE_TEXTURE,gl.DEPTH_FUNC].map(name=>gl.getParameter(name));
             try {
                 if (state.refuse) throw Error('Refused for a test.');
                 trace(frame);
@@ -617,11 +621,14 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
                 return false;
             } finally {
                 for (let i=0;i<8;i++) { gl.activeTexture(gl.TEXTURE0+first+i); gl.bindTexture(gl.TEXTURE_2D,null); }
-                gl.activeTexture(gl.TEXTURE0);
-                gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-                gl.bindVertexArray(null);
-                gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
-                gl.viewport(0,0,...frame.viewport);
+                gl.activeTexture(unit);
+                gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,to);
+                gl.bindFramebuffer(gl.READ_FRAMEBUFFER,from);
+                gl.bindVertexArray(array);
+                gl.useProgram(program);
+                for (const [flag,on] of flags) gl[on ? 'enable' : 'disable'](flag);
+                gl.depthFunc(depth);
+                gl.viewport(...viewport);
             }
         }
     };
@@ -656,9 +663,10 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
         turn++;
         run(programs.surface,now,{...trees,...picture},{...shared,...scene,polish});
         const [paintMap,placeMap,facing]=now.textures, normals=facing ? {normals:facing} : {};
-        if (samples>1) {
+        const blending=samples>1 && [gl.BLEND_SRC_RGB,gl.BLEND_DST_RGB,gl.BLEND_SRC_ALPHA,gl.BLEND_DST_ALPHA,gl.BLEND_COLOR].map(name=>gl.getParameter(name));
+        if (blending) {
             gl.bindFramebuffer(gl.FRAMEBUFFER,raw.frame);
-            gl.clearColor(0,0,0,0); gl.clear(gl.COLOR_BUFFER_BIT);
+            raw.textures.forEach((_,i)=>gl.clearBufferfv(gl.COLOR,i,[0,0,0,0]));
             gl.enable(gl.BLEND); gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE); gl.blendColor(0,0,0,1/samples);
         }
         for (let i=0;i<samples;i++) {
@@ -668,7 +676,10 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
             // Wait, so a long capture never looks like a hung GPU.
             if (samples>4) gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,new Float32Array(4));
         }
-        gl.disable(gl.BLEND);
+        if (blending) {
+            const tint=blending.pop();
+            gl.disable(gl.BLEND); gl.blendFuncSeparate(...blending); gl.blendColor(...tint);
+        }
         const keep=samples>1 ? [1,1] : settled ? [400,400] : moving ? [turned ? 14 : 18,turned ? 4 : 8] : [40,6];
         run(programs.blend,next,{diffuseMap:raw.textures[0],mirrorMap:raw.textures[1],oldDiffuse:last.textures[0],oldMirror:last.textures[1],placeMap,oldPlace:before.textures[1]},
             {...shared,keep,fresh:{int:+(!past || samples>1)},oldAngle:past?.angle ?? view.angle,oldCenter:past?.center ?? center,oldScale:past?.scale ?? view.scale,oldPan:past?.pan ?? view.pan});

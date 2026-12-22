@@ -51,7 +51,7 @@ The first build downloads [city and character artwork](https://github.com/khallm
 
 ## Lab experiment
 
-`LAB=1 node pages.mjs …` adds an anti-dither filter and a path tracer to a private build. Open City or Ground with `?lab` in the address to get the switches. The Models page gets only the filter. A build without `LAB=1`, such as the public site, contains none of it, and a page without `?lab` draws as before. If a device can't run the tracer, the viewer goes back to its normal picture and says why.
+`LAB=1 node pages.mjs …` adds an anti-dither filter and a path tracer to a private build. Open City or Ground with `?lab` in the address to get the switches. The Models page gets only the filter. A build without `LAB=1`, such as the public site, contains none of it, so `?lab` does nothing there beyond a failed request for `lab.js`. A page without `?lab` draws as before. If a device can't run the tracer, the viewer goes back to its normal picture and says why.
 
 In **Settings → Pages**, select **GitHub Actions** as the source. **Publish OpenApoc viewers** builds viewer pull requests, then deploys only `_site` when viewer changes land on `develop` or you run the workflow manually on `develop`. If a download fails or its checksum changes, the build stops and the previous deployment stays online. Removing a release does not unpublish the site.
 
