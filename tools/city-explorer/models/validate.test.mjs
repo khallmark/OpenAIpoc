@@ -290,6 +290,26 @@ for (const clips of listed("humans/glb").filter((id) => id.endsWith(".clips"))) 
   test(`knees and elbows of the ${body} rest on the floor`, () => assert.deepEqual(floating(listed("humans/glb").filter((id) => id.startsWith(`${body}.`)), clips, FITTED_DEEPER, FITTED_HIGHER), []));
 }
 
+// The same stance ends one clip and starts the next, so nobody may jump between them.
+const JOINS = ["", "_one_handed", "_two_handed"].flatMap((h) => [["idle", "stand_to_kneel"], ["stand_to_kneel", "kneel"], ["kneel", "kneel_to_prone"], ["kneel_to_prone", "prone"]].map((pair) => pair.map((n) => n + h)));
+JOINS.push(["raise", "aim"], ["raise_kneel", "aim_kneel"], ["aim_kneel", "fire_kneel"], ["kneel", "fall_kneel"], ["idle", "fall"], ["get_up", "idle"]);
+for (const id of ["humanoid-clips", ...listed("humans/glb").filter((n) => n.endsWith(".clips"))]) test(`the clips of ${id} meet`, () => {
+  const f = parse(file(id)), { json } = f;
+  const joints = (name, last) => {
+    const nodes = json.nodes.map((n) => ({ ...n })), { channels, samplers } = json.animations.find((a) => a.name === name);
+    for (const { sampler, target } of channels) {
+      const { data, n } = read(f, samplers[sampler].output);
+      nodes[target.node][target.path] = last ? data.slice(-n) : data.slice(0, n);
+    }
+    return scene({ ...json, nodes }).world.map((m) => [m[12], m[13], m[14]]);
+  };
+  const apart = JOINS.map(([a, b]) => {
+    const [p, q] = [joints(a, true), joints(b, false)], most = Math.max(...p.map((at, i) => Math.hypot(...at.map((v, k) => v - q[i][k]))));
+    return most > 0.05 && `${a} ends ${most.toFixed(2)} from where ${b} starts`;
+  });
+  assert.deepEqual(apart.filter(Boolean), []);
+});
+
 test("the page offers every body that has files", () => {
   const [, bodies] = readFileSync(new URL("index.html", import.meta.url), "utf8").match(/^const BODIES = \{(.*)\};$/m);
   assert.deepEqual([...bodies.matchAll(/"([^"]+)":/g)].map(([, id]) => `${id}.clips`).sort(), listed("humans/glb").filter((id) => id.endsWith(".clips")).sort());
