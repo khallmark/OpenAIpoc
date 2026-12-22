@@ -137,7 +137,8 @@ void main() {
     // wins on a wall's inner face. The wall wins on its outer face and top,
     // so goods stacked against it don't show on the outside. Masonry blocks
     // are part of the building and keep their own faces.
-    bool outer=kind==3 && behind<65535. && ((normal.x<-.9 && point.x<.01) || (normal.y<-.9 && point.y<.01) || (normal.z>.5 && point.z>19.99));
+    bool outer=kind==3 && ((behind<65535. && ((normal.x<-.9 && point.x<.01) || (normal.y<-.9 && point.y<.01))) ||
+                           (behind<65534. && normal.z>.5 && point.z>19.99));
     gl_Position.z-=(outer ? .5 : float(kind))*.000001;
     finish=int(max(0.,-spriteUV.x));
     uv=finish>0 ? vec2(-8.*spriteUV.x+4.,4.) : base+spriteUV;
@@ -1015,10 +1016,11 @@ export const windowSprites = {
 // it takes the finish of the wall that the same room shows across from it.
 // Doors, windows and partial walls keep their own paint on both sides.
 // Masonry blocks, and every object in packs without finishes, are marked 65535.
-export function rearFinishes({size,instances,batches}, finishes, windows=[]) {
+// Objects that cover just the top edge of a wall are marked 65534.
+export function rearFinishes({size,instances,batches}, finishes, windows=[], tops=[]) {
     const [w,h,d]=size, plane=w*h, n=instances.length/4;
     const behind=Uint16Array.from({length:n},(_,i)=>instances[4*i+3]>>3);
-    const plain=new Set(finishes);
+    const plain=new Set(finishes), rims=new Set(tops);
     for (const id of windows) plain.delete(id);
     // 1: an object stands here and may cover the wall behind it. 2: masonry.
     const blocks=new Uint8Array(plane*d);
@@ -1027,6 +1029,7 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[]) {
         if ((c&3)!==3) continue;
         const masonry=!plain.size || plain.has(c>>3);
         if (masonry) behind[i]=65535;
+        else if (rims.has(c>>3)) behind[i]=65534;
         if (x<w && y<h && z<d) blocks[x+y*w+z*plane]=masonry ? 2 : 1;
     }
     if (!plain.size) return behind;
@@ -1038,72 +1041,112 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[]) {
         if (kind===0) roof[x+y*w]=Math.max(roof[x+y*w],z);
         else if (kind<3) walls[kind-1][x+y*w+z*plane]=glass ? -2 : i;
     }
+    // Many rooms have no ceiling tiles, so also count the directions in which
+    // a cell meets a wall on its own floor. Streets and yards on the edge of
+    // the map stay open on two sides or more.
+    const met=new Uint8Array(plane*d);
+    for (let z=0;z<d;z++) for (const [wall,long,wide,step,row] of [[walls[0],w,h,1,w],[walls[1],h,w,w,1]]) {
+        for (let b=0;b<wide;b++) {
+            const start=b*row+z*plane;
+            let seen=0;
+            for (let a=0;a<long;a++) {
+                const i=start+a*step;
+                if (wall[i]!==-1 || blocks[i]===2) seen=1;
+                met[i]+=seen;
+            }
+            seen=0;
+            for (let a=long-1;a>=0;a--) {
+                const i=start+a*step;
+                met[i]+=seen;
+                if (wall[i]!==-1 || blocks[i]===2) seen=1;
+            }
+        }
+    }
     const own=behind.slice();
     for (const kind of [1,2]) {
         const wall=walls[kind-1], long=kind===1 ? w : h, wide=kind===1 ? h : w;
         const at=(a,b,z)=>(kind===1 ? a+b*w : b+a*w)+z*plane;
-        const outdoors=(a,b,z)=>a<0 || a>=long || roof[at(a,b,0)]<=z;
+        const outdoors=(a,b,z)=>a<0 || a>=long || (roof[at(a,b,0)]<=z && met[at(a,b,z)]<3);
         // Skip lone posters and lamps, but keep a repeating pattern in step.
+        const runs=new Map();
         function finish(a,b,z) {
-            const counts=new Map();
-            const add=b=>{
-                const i=wall[at(a,b,z)];
-                if (i===-1) return false;
-                if (i>=0 && plain.has(own[i]) && !blocks[at(a,b,z)]) counts.set(own[i],(counts.get(own[i])??0)+1);
-                return true;
-            };
-            let total=0, best=-1;
-            for (let i=b;i>=0 && add(i);i--);
-            for (let i=b+1;i<wide && add(i);i++);
-            for (const [id,count] of counts) {
-                total+=count;
-                if (best<0 || count>counts.get(best)) best=id;
+            let first=b;
+            const cell=at(a,b,z), i=wall[cell];
+            if (!runs.has(cell)) {
+                const run={counts:new Map(),total:0,best:-1};
+                while (first>0 && wall[at(a,first-1,z)]!==-1) first--;
+                for (let c=first;c<wide && wall[at(a,c,z)]!==-1;c++) {
+                    const key=at(a,c,z), i=wall[key];
+                    runs.set(key,run);
+                    if (i<0 || !plain.has(own[i]) || blocks[key]) continue;
+                    run.total++;
+                    run.counts.set(own[i],(run.counts.get(own[i])??0)+1);
+                }
+                for (const [id,count] of run.counts) if (count>(run.counts.get(run.best)??0)) run.best=id;
             }
-            const i=wall[at(a,b,z)], id=i>=0 ? own[i] : -1;
+            const {counts,total,best}=runs.get(cell), id=i>=0 ? own[i] : -1;
             return counts.get(id)>=total/4 ? id : best;
         }
-        // The last wall before open air. A building that runs off the map
-        // shows no front, unless a wall stands in the outermost cells.
+        // The wall that faces the first open air. A building that runs off the
+        // map shows no front, unless a wall stands in the outermost cells.
         function front(a,b,z) {
-            let last=-1;
-            for (let c=a+1;c<long;c++) {
-                if (wall[at(c,b,z)]!==-1) last=c;
-                if (outdoors(c,b,z)) break;
-                if (c===long-1 && last<long-2) return -1;
-            }
-            return last<0 || blocks[at(last,b,z)]===2 ? -1 : last;
+            let c=a+1;
+            while (c<long && !outdoors(c,b,z)) c++;
+            if (c===long) for (c=long-1;c>long-3 && c>a && wall[at(c,b,z)]===-1;) c--;
+            return c<=a || c<long-2 && !outdoors(c,b,z) || wall[at(c,b,z)]===-1 || blocks[at(c,b,z)]===2 ? -1 : c;
         }
-        const usual=new Map(), vote=(z,id)=>{
-            if (!usual.has(z)) usual.set(z,new Map());
-            usual.get(z).set(id,(usual.get(z).get(id)??0)+1);
-        };
-        const top=z=>[...usual.get(z) ?? []].sort((p,q)=>q[1]-p[1])[0]?.[0] ?? -1;
+        const votes=Array.from({length:d},()=>new Map());
         const cut=[];
-        for (let z=0;z<d;z++) for (let b=0;b<wide;b++) for (let a=0;a<long;a++) {
-            const i=wall[at(a,b,z)];
-            if (i<0 || !plain.has(own[i])) continue;
-            let id=-1;
-            if (outdoors(a-1,b,z)) {
-                const c=front(a,b,z);
-                if (c>=0) id=finish(c,b,z);
-                if (id>=0) {
-                    vote(z,id);
-                    vote(-1,id);
-                } else cut.push([i,z]);
-            } else for (let c=a-1;c>=0;c--) {
-                if (blocks[at(c,b,z)]===2) break;
-                if (wall[at(c,b,z)]===-1) continue;
-                id=finish(c,b,z);
-                break;
+        for (let z=0;z<d;z++) for (let a=0;a<long;a++) {
+            // Judge a rear wall as a whole. A front that faces only part of
+            // it is a staircase or a pillar further inside, unless a roof
+            // shows that this is a building which partly runs off the map.
+            let run=[];
+            const settle=()=>{
+                const matched=new Map();
+                let count=0, roofed=0;
+                for (const [,id,b] of run) {
+                    if (roof[at(a,b,0)]>z) roofed++;
+                    if (id<0) continue;
+                    count++;
+                    matched.set(id,(matched.get(id)??0)+1);
+                }
+                const whole=count && count>=(roofed>=run.length/2 ? .4 : .6)*run.length;
+                const [most]=[...matched].sort((p,q)=>q[1]-p[1])[0] ?? [-1];
+                for (const [i,id] of run) {
+                    if (!whole) { cut.push([i,z]); continue; }
+                    if (id>=0) votes[z].set(id,(votes[z].get(id)??0)+1);
+                    behind[i]=id<0 ? most : id;
+                }
+                run=[];
+            };
+            for (let b=0;b<wide;b++) {
+                const i=wall[at(a,b,z)];
+                if (i===-1) settle();
+                if (i<0 || !plain.has(own[i])) continue;
+                const plainer=finish(a,b,z);
+                if (plainer>=0) behind[i]=plainer;
+                if (outdoors(a-1,b,z)) {
+                    const c=front(a,b,z);
+                    run.push([i,c<0 ? -1 : finish(c,b,z),b]);
+                } else for (let c=a-1;c>=0;c--) {
+                    if (blocks[at(c,b,z)]===2 || outdoors(c,b,z)) break;
+                    if (wall[at(c,b,z)]===-1) continue;
+                    const id=finish(c,b,z);
+                    if (id>=0) behind[i]=id;
+                    break;
+                }
             }
-            if (id<0) id=finish(a,b,z);
-            if (id>=0) behind[i]=id;
+            settle();
         }
-        // Where the front is missing, borrow the usual one from this map.
-        for (const [i,z] of cut) {
-            const id=top(z)>=0 ? top(z) : top(-1);
-            if (id>=0) behind[i]=id;
-        }
+        // Where the front is missing, borrow it from the rest of the floor if
+        // that clearly has one. Otherwise the wall keeps its own plain paint.
+        const usual=votes.map((floor,z)=>{
+            const [id,count]=[...floor].sort((p,q)=>q[1]-p[1])[0] ?? [-1,0];
+            const total=[...floor.values()].reduce((n,c)=>n+c,0);
+            return count>=.6*total && count>=cut.filter(c=>c[1]===z).length ? id : -1;
+        });
+        for (const [i,z] of cut) if (usual[z]>=0) behind[i]=usual[z];
     }
     return behind;
 }
@@ -1184,10 +1227,11 @@ export function renderer(canvas) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    let panes, rotor, apartments, orderCanopies, finishes;
-    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls}) {
+    let panes, rotor, apartments, orderCanopies, finishes, rims;
+    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops}) {
         rotor = fan;
         finishes = walls ?? [];
+        rims = tops ?? [];
         apartments = set.id==='15ACPOSH';
         panes = windowSprites[set.id] ?? [];
         upload(vertices, data);
@@ -1357,7 +1401,7 @@ export function renderer(canvas) {
         storm.next = 0;
         storm.hullNext = 0;
         if (map.classic) upload(sprites, map.classic);
-        upload(rears, rearFinishes(map, finishes, panes));
+        upload(rears, rearFinishes(map, finishes, panes, rims));
         hidden = null;
         hide(intact);
     }
