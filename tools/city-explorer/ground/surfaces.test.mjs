@@ -21,9 +21,12 @@ async function fields() {
     canvas.style='width:360px;height:220px';
     document.body.append(canvas);
     const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
-    async function frame(id,key,level,x,y,zoom) {
+    async function load(id) {
         const response=await fetch(`/scenes/ground-${id}.bin`);
-        const pack=decode(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+        return decode(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    }
+    async function frame(id,key,level,x,y,zoom) {
+        const pack=await load(id);
         gpu.setAtlas(pack);
         gpu.setMap(pack.views.find(v=>v.key===key));
         gpu.draw({yaw:Math.PI/4,pitch:Math.PI/6,x,y,zoom,level,walls:true,mode:'model',lit:true,
@@ -35,6 +38,27 @@ async function fields() {
         for (let i=0;i<data.length;i+=4) if (data[i+1]-data[i]>95 && data[i+2]-data[i]>55) cyan++;
         return cyan/(data.length/4);
     }
+    // Isolate the dome. Even a fully opaque sprite must not put a second
+    // set of supports onto the glass when seen from behind.
+    const pack=await load(15), map=pack.views.find(v=>v.key==='01');
+    const batches=map.batches.filter(b=>{
+        const sprite=map.instances[b.offset/2+3]>>3;
+        return b.glass && sprite>=174 && sprite<=185;
+    });
+    function dome() {
+        gpu.setAtlas(pack);
+        gpu.setMap({...map,batches});
+        gpu.draw({yaw:5*Math.PI/4,pitch:Math.PI/6,x:-432,y:-20,zoom:1,level:2,
+            walls:true,mode:'model',lit:true,profile:'interior'},null);
+        const pixels=new Uint8Array(canvas.width*canvas.height*4);
+        gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+        return pixels;
+    }
+    const original=dome();
+    pack.atlas.pixels.fill(255);
+    const white=dome();
+    if (!original.some((v,i)=>i%4===3 && v>0 && v<255)) throw Error('Missing translucent dome');
+    if (!original.every((v,i)=>v===white[i])) throw Error('Sprite projected onto dome');
     return [await frame(36,'12',3,-36,52.8,.3),await frame(37,'16',4,0,31.5,1.05)];
 }
 
