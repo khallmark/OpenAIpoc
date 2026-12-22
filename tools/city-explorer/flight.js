@@ -241,8 +241,10 @@ function working(v){
  const fired=battle.pulses.findLast(p=>p.source===v),fast=v.action==='Pursuit'||v.action==='Dodging';
  const k=1-Math.exp((v.eased??-Infinity)/36-battle.ticks/36),ease=(now,goal)=>(now??goal)+(goal-(now??goal))*k;
  v.throttle=ease(v.throttle,v.goal?.7:.25);v.burner=ease(v.burner,v.goal&&fast?1:0);v.eased=battle.ticks;
+ // Kept after the pulse is gone, because a cloak returns 1.5 s after the shot.
+ if(fired)v.fired=fired.end-72;
  const near=Math.min(...battle.pulses.filter(p=>p.target===v).map(p=>p.end-battle.ticks));
- return {throttle:v.throttle,burner:v.burner,shot:fired?(battle.ticks-fired.end+72)/144:Infinity,hit:clamp(1-near/14,0,1)};
+ return {throttle:v.throttle,burner:v.burner,shot:(battle.ticks-(v.fired??-Infinity))/144,hit:clamp(1-near/14,0,1)};
 }
 function drawPatrol(focal){
  const horizon=Math.round(innerHeight/2-focal*Math.tan(tilt)),dusk=$('dusk').getAttribute('aria-pressed')==='true';
@@ -261,8 +263,9 @@ function drawPatrol(focal){
  }
  const scene=activeProgram;
  useFleet(X,Y,Z,angle,tilt,focal,dusk);
- for(const v of battle.actors){
-  if(v===rider)continue;
+ // Far to near: flames, shields and cloaked hulls show what is already behind them.
+ const away=v=>Math.hypot(v.x-X,v.y-Y,v.z-Z);
+ for(const v of battle.actors.filter(v=>v!==rider).sort((m,n)=>away(n)-away(m))){
   remastered?.effects(fleet[v.model])?.pose(clock,working(v));
   fleet.place(fleet[v.model],[v.x,v.y,v.z,v.angle+Math.PI/2],v.bank,v.pitch);
  }

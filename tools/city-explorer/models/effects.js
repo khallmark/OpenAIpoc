@@ -239,7 +239,8 @@ export function createEffects(model, fitted = []) {
   }
   const solid = new Map([...hull].map((m) => [m, { opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite, dull: m.emissive.getHex() === 0 }]));
 
-  const covers = new Set(guns.map((g) => g.covers)), cloaked = working.some((d) => d.look === "cloak");
+  // Every weapon counts for the cloak, also one that the hull hides.
+  const covers = new Set(items.filter((m) => m.info.fits === "weapon").map((m) => m.info.covers[0])), cloaked = working.some((d) => d.look === "cloak");
   function pose(time, { throttle = 0.3, burner = 0, shot = Infinity, active = 1, hit = 0 } = {}) {
     const since = (id) => (typeof shot === "function" ? shot(id) : shot), power = Number(active);
     throttle = Math.max(throttle, burner);
