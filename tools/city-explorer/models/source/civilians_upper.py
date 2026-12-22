@@ -1,6 +1,7 @@
 """Upper class civilians. Only the eight-way unit sprites show them."""
 
 from civilian_parts import *
+from floor_parts import keep, padded, settle
 
 
 def coat_man(name):
@@ -213,11 +214,16 @@ def long_skirt(name):
                 hand(m, s, c["skin"], 0.80)
             return make
         person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")})
+        # The skirt round her knee would go through the floor when she falls.
+        settle(bpy.data.objects["rig"], (TURNS[:2], TURNS, padded))
+    build.finish = keep(TURNS)
     return build
 
 
-USES = ["civilian_parts.py", "humanoid_parts.py"]
+TURNS = ["thigh_l", "shin_l", "foot_l"]
+USES = ["civilian_parts.py", "floor_parts.py", "humanoid_clips.py", "humanoid_parts.py"]
 MODELS = {
     "upper-class-male-1": entry(coat_man("upper-class-male-1"), ["AGENTTYPE_UPPER_CLASS_MALE_1"], ["face above the mouth, under the hat"]),
     "upper-class-female-2": entry(long_skirt("upper-class-female-2"), ["AGENTTYPE_UPPER_CLASS_FEMALE_2"], ["face and hair under the hat", "legs under the skirt"]),
 }
+MODELS["upper-class-female-2"][1]["turns"] = TURNS
