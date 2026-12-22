@@ -168,8 +168,8 @@ def long_tube(M, y, R):
     turned([(1170, 95), (1310, 95)])
     turned([(1305, 28), (1350, 26)], sides=6, caps=False)
     # The growths in the open bay, and the rods that cross it.
-    turned([(735, 62), (795, 80), (850, 62), (905, 80), (975, 62)], M.shag, sides=8, caps=False)
-    turned([(1125, 78), (1175, 78)], M.shag, sides=8, caps=False)
+    turned([(735, 62), (795, 80), (850, 62), (905, 80), (975, 62)], M.shag, sides=6, caps=False)
+    turned([(1125, 78), (1175, 78)], M.shag, sides=6, caps=False)
     for i in range(8):
         m.xf = Matrix.Rotation(i * TAU / 8, 4, "Y")
         m.tube([(0, y(a), r * R) for a, r in ((205, 40), (212, 90), (590, 90))], 4.5 * R, M.chrome, sides=3, caps=False)
@@ -185,6 +185,8 @@ def long_tube(M, y, R):
     for a in (1445, 1540, 1642):
         hoop(a, 90, 6)
     growth(m, M, y(1490), 146 * A4, 78 * R, rings=6, sides=8, drop=0.05, light=0)
+    # The light inside the growth, as in the smaller beams but plainer.
+    turned([(1385, 0), (1440, 72), (1540, 72), (1595, 0)], M.toxic, sides=5, caps=False, flow=1)
     return m.object()
 
 
