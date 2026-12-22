@@ -195,7 +195,6 @@ const DEEPER = {
   megapol: { knee_r: [[/^(kneel_to_prone|prone_to_kneel)/, 0.52]] },
   "xcom-disruptor": {
     elbow_l: [[/^crawl_two/, 0.79], [/^fire_prone$/, 0.88], [/^(aim|raise|lower)_prone$|prone.*_two_handed$/, 0.71]],
-    elbow_r: [[/^crawl_two/, 1.37], [/^crawl_one/, 0.97], [/^(raise|lower)_prone$|prone.*_two_handed$/, 1.19], [/^(aim|fire|raise|lower)_prone_one/, 1.05], [/^(prone|kneel_to_prone|prone_to_kneel)_one/, 0.73]],
   },
 };
 test("kneeling knees and prone elbows rest on the floor", () => {
