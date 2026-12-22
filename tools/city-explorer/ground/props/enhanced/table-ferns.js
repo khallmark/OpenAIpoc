@@ -26,7 +26,7 @@ function fern(k) {
         const c=Math.cos(a), s=Math.sin(a), drop=mix(3.6,1.1,t), ink=inks[i%6];
         const p=(q,side,up=0)=>{ const d=.5+l*q*mix(1,.72,t); return [c*d-s*side,s*d+c*side,Math.min(17.9,12.3+high*2.1*q-(high*1.1+drop)*q*q+up)]; };
         // A stalk, then pairs of leaflets, longest in the middle, swept toward the tip.
-        for (let q=0;q<.9;q+=.3) k.sheet([p(q,-.08),p(q+.3,-.06),p(q+.3,.06),p(q,.08)],ink);
+        for (let n=0;n<3;n++) k.sheet([p(n*.3,-.08),p(n*.3+.3,-.06),p(n*.3+.3,.06),p(n*.3,.08)],ink);
         for (let q=.12;q<.97;q+=.07) {
             const long=w*Math.sin(Math.PI*mix(.12,1,q))*mix(.9,1.1,rnd());
             for (const side of [-1,1]) k.sheet([p(q-.035,0),p(q+.08,side*long,-.15*long),p(q+.04,0)],ink);
