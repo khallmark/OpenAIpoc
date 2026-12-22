@@ -150,7 +150,10 @@ for(let i=1;i<=58;i++){
  plans+=views.filter(v=>v.key.startsWith('plan')).length;
  const file=full ? `full-${id}.bin` : name;
  sets.push({...set,file});
- files.set('ground/'+file,repairStairs(raw,pack) ?? repairSlopes(raw,pack) ?? data);
+ // Each upgrade starts from the published file, so no tileset may need both.
+ const stairs=repairStairs(raw,pack),slopes=repairSlopes(raw,pack);
+ if(stairs&&slopes)throw Error(`${set.id} needs both the stair and slope upgrades`);
+ files.set('ground/'+file,stairs ?? slopes ?? data);
 }
 const sectors=sets.reduce((n,s)=>n+s.count,0);
 if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground catalog');

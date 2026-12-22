@@ -1,6 +1,6 @@
 import {gzipSync} from 'node:zlib';
 import {rockRun, stamp} from './model.js';
-import {detail, rock, slope, slopeTwin} from './scenery.js';
+import {climbsAway, detail, rock, slope, slopeTwin} from './scenery.js';
 
 // The v4 release and checked-in reduced packs predate the smooth hills, ramps
 // and rock faces. Reuse the baker's geometry, and build the borrowed paint from
@@ -38,9 +38,19 @@ export function repairSlopes(raw, {set,views,vertices,atlas}) {
     for (const [sprite,tag] of tags) {
         const twin=slopeTwin(tag,[...sprites.keys()]);
         if (twin) twins.set(sprite,twin);
+        else if (climbsAway(tag)) throw Error(`${set.id}: no slope in the table can lend paint to ${tag}`);
     }
+    // One atlas row holds the borrowed sprites.
+    if (twins.size>32) throw Error(`${set.id}: ${twins.size} slopes borrow paint, but only 32 fit`);
+    const drawn=new Set();
+    for (const {instances} of views) for (let i=3;i<instances.length;i+=4) drawn.add(instances[i]&~4);
+    const check=(sprite,tag)=>{
+        if (!drawn.has(sprite*8+'GLRF'.indexOf(tag[2]))) throw Error(`${set.id}: sprite ${sprite} is not drawn as ${tag}`);
+    };
+    for (const {tag} of twins.values()) check(sprites.get(tag),tag);
     // Fresh bakes draw these tiles with a borrowed sprite instead of their own.
     if (!views.some(v=>v.instances.some((cell,i)=>i%4===3 && twins.has(cell>>3)))) return;
+    for (const [sprite,tag] of tags) check(sprite,tag);
 
     const full=!!views[0].classic, scale=full ? 1 : 2, width=atlas.width, texel=full ? 4 : 2;
     const pixels=16+vertices.byteLength, draws=pixels+width*atlas.height*texel;
@@ -69,6 +79,8 @@ export function repairSlopes(raw, {set,views,vertices,atlas}) {
         // The reduced atlas has no outline to give loose rocks a shape.
         const mesh=add(out=>slope(out,tag,twin) || (full && rock(out,tag,image)) || detail(out,tag));
         if (mesh) meshes.set(sprite,mesh);
+        // Solid earth, 51F102, is listed only because rock faces look for it.
+        else if (tag!=='51F102' && (full || !/^51F(9[4-9]|10[01])$/.test(tag))) throw Error(`${set.id}: no shape for ${tag}`);
         if (!twin) continue;
         const id=32*row+borrowed.size, from=sprites.get(twin.tag);
         borrowed.set(sprite,id);
@@ -83,12 +95,15 @@ export function repairSlopes(raw, {set,views,vertices,atlas}) {
         } else {
             // Sprites are 65 pixels tall, which falls between two reduced
             // rows. Start the twin's art one pixel higher and shift its paint.
+            // That replaces the last row, v=64, of the tile's own art. Only
+            // the tip of a slope reaches it. Keep both halves a pixel from the
+            // seam, so filtering does not mix them.
             for (let y=0;y<72;y++) for (let x=0;x<32;x++) {
                 const at=y<36 ? corner(sprite)+y*width : corner(from)+(y-32)*width;
                 colors[corner(id)+y*width+x]=colors[at+x] | 0x8000;
             }
             const start=8*mesh[0]-vertices.length;
-            for (let i=start+7;i<extra.length;i+=8) if (extra[i]>=65) extra[i]--;
+            for (let i=start+7;i<extra.length;i+=8) extra[i]=extra[i]<65 ? Math.min(63,extra[i]) : Math.max(65,extra[i]-1);
         }
     }
     // The straight faces that corner rocks need where they stand in a row.

@@ -878,13 +878,18 @@ function triangle(out, points, paint) {
     });
 }
 
+export function climbsAway(tag) {
+    const code=slopes[tag];
+    return !!code?.includes('+') && !code.includes('-');
+}
+
 // Slopes that face away from the original camera are thin slivers in their own
 // sprites. Find a slope in the same set that faces it. Reflecting across the
 // tile's diagonal turns one into the other. Sets can hold several kinds of
 // ramp, numbered together, so a near neighbor beats a distant exact match.
 export function slopeTwin(tag, tags) {
+    if (!climbsAway(tag)) return;
     const code=slopes[tag];
-    if (!code?.includes('+') || code.includes('-')) return;
     const level=code[0]==='1' ? '1' : '', flip=code.replace(/([xy])\+/g,(_,axis)=>(axis==='x' ? 'y' : 'x')+'-');
     const exact=[flip], parts=flip.replace(/^1/,'').split(/[&|]/);
     if (parts.length===2) exact.push(level+parts[1]+flip.match(/[&|]/)[0]+parts[0]);
