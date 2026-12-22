@@ -463,7 +463,7 @@ try {
         }});
     // The model library is optional, like the roster. Fetch it after the map.
     import('./units.js').then(async ({openUnits}) => {
-        units = await openUnits(canvas.getContext('webgl2'));
+        units = await openUnits(canvas.getContext('webgl2'), draw);
         gpu.setUnits(units);
         $('remaster').hidden = $('lineup').hidden = false;
         draw();

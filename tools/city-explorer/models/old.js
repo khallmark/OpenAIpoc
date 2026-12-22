@@ -8,6 +8,7 @@ import { itemModel } from "../vehicles/equipment.js";
 import { hullMaterial, spriteAtlas, loadHull, dollMap, placeModel } from "../vehicles/hull.js";
 import { arms } from "../ground/arms.js";
 import { weapons } from "../ground/battle.js";
+import { nearbyGLSL } from "../scene-light.js";
 
 const at = (path) => new URL(`../${path}`, import.meta.url).href;
 const get = async (path, as) => {
@@ -150,7 +151,7 @@ async function flight(name) {
   const source = await get("craft.js", "text");
   let fragment, vertices;
   const gl = new Proxy({}, { get: (_, k) => (k === "bufferData" ? (_, d) => { if (d instanceof Float32Array) vertices = d; } : () => ({})) });
-  const fleet = new Function("gl", "link", "sunlight", "projection", "clamp", `${source}\nreturn makeFleet();`)(gl, (_, f) => (fragment = f), "", "", T.MathUtils.clamp);
+  const fleet = new Function("gl", "link", "sunlight", "projection", "clamp", "nearbyGLSL", `${source}\nreturn makeFleet();`)(gl, (_, f) => (fragment = f), "", "", T.MathUtils.clamp, nearbyGLSL);
   const [first, count] = fleet[name], data = new T.InterleavedBuffer(vertices.slice(first * 7, (first + count) * 7), 7);
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.InterleavedBufferAttribute(data, 3, 0));
@@ -162,10 +163,10 @@ async function flight(name) {
       in float finish;
       uniform mat4 modelViewMatrix,projectionMatrix;
       uniform vec3 toward;
-      out vec3 p,n,eye;
+      out vec3 p,n,eye,world;
       flat out int material;
       void main(){
-        p=position;n=normal;eye=100.*toward;material=int(finish);
+        p=position;n=normal;world=p;eye=100.*toward;material=int(finish);
         gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
       }` });
   const made = workshop([new T.Mesh(geometry, material)], { mirrored: true, look(d) { uniforms.toward.value.copy(d); uniforms.time.value = performance.now() / 1000; } });

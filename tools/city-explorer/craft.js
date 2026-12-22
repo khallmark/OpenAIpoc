@@ -9,24 +9,25 @@ function makeFleet(){
  layout(location=1) in vec3 normal;
  uniform mat3 pose;
  uniform vec3 origin;
- out vec3 p,n,eye;
+ out vec3 p,n,eye,world;
  flat out int material;
  void main(){
   p=vertex.xyz;material=int(vertex.w);
   n=pose*normal;
-  vec3 world=origin+pose*p*vec3(1.,1.,sqrt(1.5));
+  world=origin+pose*p*vec3(1.,1.,sqrt(1.5));
   eye=flight?(center-world)*vec3(1.,1.,sqrt(2./3.)):vec3(angle.xy*angle.w,angle.z)*100.;
   gl_Position=project(world);
  }`,`#version 300 es
  precision highp float;
  precision highp int;
- in vec3 p,n,eye;
+ in vec3 p,n,eye,world;
  flat in int material;
  layout(location=0) out vec4 color;
  layout(location=1) out vec4 surfaceInfo;
  uniform float moonlight;
  uniform bool dusk,studio;
  uniform float time;
+ ${nearbyGLSL}
  float grain(vec3 v){
   v=fract(floor(v)*vec3(.1031,.11369,.13787));
   v+=dot(v,v.yzx+19.19);
@@ -97,6 +98,7 @@ function makeFleet(){
   rgb+=spec*(.14*pow(shine,16.)+.88*pow(shine,115.)+strip)+vec3(.23,.27,.33)*rim;
   if(dusk)rgb*=vec3(1.,.81,.79);
   rgb=mix(rgb,rgb*vec3(.64,.77,.94)+vec3(.06,.13,.24)*rim,moonlight);
+  rgb+=nearbyLight(world,N)*(.16+.84*paint);
   vec3 mist=mix(dusk?vec3(.99,.66,.49):vec3(.77,.89,.96),vec3(.105,.17,.29),moonlight);
   color=vec4(mix(rgb,mist,smoothstep(230.,820.,length(eye))),1.);
  }`);
@@ -312,9 +314,11 @@ function makeFleet(){
   if(hangar.hidden&&!paused&&quality<.8)gl.drawElements(gl.TRIANGLES,compact,gl.UNSIGNED_INT,offset*4);
   else gl.drawArrays(gl.TRIANGLES,first,count);
  }
- // Set the camera and light of every craft, old and new.
+ // Set the camera and light of every craft, old and new. `sceneLight` is a
+ // frame of scene-light.js; without one, craft keep the light of the hangar.
  function view(values){
   this.last=values;activeProgram=shader;gl.useProgram(shader);gl.bindVertexArray(vao);
+  bindNearby(gl,shader,values.sceneLight);
   for(const [name,v] of Object.entries(values)){
    if(name==='sceneLight')continue;
    if(typeof v==='boolean')gl.uniform1i(uniform(name),v);
@@ -324,6 +328,14 @@ function makeFleet(){
   remastered?.view(values);
  }
  return {shader,vao,view,place,scout,valk,hawk,bike};
+}
+// The city multiplies its paint by a frame's colours as they are shown on the
+// screen. The library's models add light in linear colours, so convert the
+// shaded and the sunlit level. After dark, street lamps light them from below.
+function craftLight(frame){
+ const linear=c=>c**2.2,sky=frame.sky.map(linear);
+ return {...frame,sky,sunColor:frame.sunColor.map((c,i)=>linear(frame.sky[i]+c)-sky[i]),
+  ground:sky.map((c,i)=>c*.38+frame.night*[.075,.058,.036][i])};
 }
 // The model library's craft, with the fittings the hangar names. They replace
 // the hulls above as soon as they have loaded.
@@ -339,9 +351,12 @@ async function remaster(fleet){
  uniform bool dusk,flight;
  uniform vec3 center;
  vec3 finish(vec3 rgb,vec3 n,vec3 world){
-  if(dusk)rgb*=vec3(1.,.81,.79);
-  // Moonlight tints what it falls on, not what shines by itself.
-  rgb=mix(rgb,rgb*vec3(.64,.77,.94),moonlight*(1.-min(1.,max(glow.r,glow.g))));
+  // The scene's own light already carries the hour.
+  if(!staged){
+   if(dusk)rgb*=vec3(1.,.81,.79);
+   // Moonlight tints what it falls on, not what shines by itself.
+   rgb=mix(rgb,rgb*vec3(.64,.77,.94),moonlight*(1.-min(1.,max(glow.r,glow.g))));
+  }
   vec3 mist=mix(dusk?vec3(.99,.66,.49):vec3(.77,.89,.96),vec3(.105,.17,.29),moonlight);
   float far=flight?length((center-world)*vec3(1.,1.,sqrt(2./3.))):0.;
   return mix(rgb,mist,smoothstep(230.,820.,far));
@@ -363,7 +378,7 @@ async function remaster(fleet){
   others:finished.filter(r=>/craft|ships|vehicles$/.test(r.group)&&!Object.values(REMASTERED).includes(r.name)).map(r=>r.name),
   view({center,angle,flight,studio=false,sceneLight,...rest}){
    const [a,b,t,c]=angle,k=Math.sqrt(2/3);
-   pen.use({...rest,night:rest.moonlight,center,angle,flight,squash:[1,1,k],ortho:!flight,
+   pen.use({...rest,night:rest.moonlight,sceneLight:sceneLight?craftLight(sceneLight):null,center,angle,flight,squash:[1,1,k],ortho:!flight,
     eye:flight?[center[0],center[1],center[2]*k]:[a*c,b*c,t],
     sun:[-.539,.27,.798],sunColor:studio?[1.5,1.46,1.38]:[1.8,1.7,1.55],
     sky:studio?[.4,.43,.49]:[.34,.4,.48],ground:studio?[.17,.165,.165]:[.12,.115,.11]});
