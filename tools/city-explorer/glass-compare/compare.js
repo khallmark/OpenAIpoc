@@ -9,6 +9,7 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const PITCH=Math.PI/6, HOME=45;
 
 // Set, map, floor, then the point to look at in tile texels, and the zoom.
+// Daylight haze would hide the UFO art, so those open in flat light.
 const presets={
     'Greenhouse':['18','11',4,204,204,45,1.1],
     'Greenhouse, close':['18','11',4,120,300,30,2.4],
@@ -16,7 +17,8 @@ const presets={
     'Flared necks':['15','02',2,492,240,20,2.4],
     'Senate':['01','01',2,240,240,30,1],
     'People tubes':['35','00',8,300,300,60,.8],
-    'UFO membrane':['58','plan0',3,1008,1008,48,1.8],
+    'UFO membrane':['53','plan0',5,396,792,90,1.8,'flat'],
+    'UFO lift':['58','plan0',3,1008,1008,48,1.8,'flat'],
     'Church lift':['36','12',3,192,72,44,1.65],
     'Base lift':['37','16',4,192,192,65,1.05]
 };
@@ -219,7 +221,11 @@ $('#copy').onclick=async e=>{
 new ResizeObserver(draw).observe($('#stage'));
 fill($('#set'),sets.map(s=>[s.id.slice(0,2),`${s.id.slice(0,2)} ${s.title}`]));
 for (const [name,place] of Object.entries(presets)) {
-    $('#presets').append(make('button',{textContent:name,onclick:()=>{setTurn(0);go(...place)}}));
+    $('#presets').append(make('button',{textContent:name,onclick:()=>{
+        setTurn(0);
+        state.light=$('#light').value=place[7] ?? 'lit';
+        go(...place);
+    }}));
 }
 
 // Every sprite alone on one tile, next to the model that replaces it.
