@@ -137,8 +137,8 @@ In Dynamic light, [lamps.js](lamps.js) lists the sprites that are painted as a
 light source: wall lamps, sconces, floodlights, consoles, slot machines, magma
 and alien growths. Each one lights the room around it in its own color.
 
-A map can hold over 1,700 lamps, so the viewer traces them once, when it loads
-the map, into a 3D texture with eight samples per tile. Walls, floors and solid
+A map can hold over 1,700 lamps, so the viewer traces them once, when it
+first shows the map in Dynamic light, into a 3D texture with eight samples per tile. Walls, floors and solid
 blocks stop the light, glass dims it, and two short passes spread it around
 corners. When a shot breaks a wall, only the area within reach is traced again.
 Rooms with lamps have less even light, and their bare floors reflect them. Clear

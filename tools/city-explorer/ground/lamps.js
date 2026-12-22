@@ -12,13 +12,17 @@ export const lampGLSL = `
 #define FIXED_LAMPS
 uniform highp sampler3D lampLight;
 uniform highp sampler2D lampGlow;
-uniform vec4 lampRoom; // Map size, and how far the lamps replace the even room light
+uniform vec4 lampRoom; // Map size, and how strong the lamps are
 // Sample the open air in front of a surface, clear of the wall behind it.
 vec3 lampsAt(vec3 at, vec3 n) {
     vec3 s=texture(lampLight,(at+n*vec3(6.,6.,5.))/lampRoom.xyz).rgb*1.417;
     s*=s;
     // Rows of lamps add up. Roll them off so the paint under them survives.
     return s/(1.+.7*max(s.r,max(s.g,s.b)));
+}
+// How much of the even room light the lamps replace here: none far from any.
+float lampRoomAt(vec3 at, vec3 n) {
+    return lampRoom.w*texture(lampLight,(at+n*vec3(6.,6.,5.))/lampRoom.xyz).a;
 }
 // A pane mirrors the lit air in front of it: a few steps along the mirrored
 // ray, wider each time, since the light it finds there is soft anyway.
@@ -45,14 +49,14 @@ ${project}
 layout(location=0) in vec4 lamp;
 layout(location=1) in vec3 tint;
 uniform vec2 cut;
-uniform float time;
+uniform float time, strength;
 out vec2 q;
 flat out vec3 glow;
 flat out float size;
 void main() {
     q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
     size=lamp.w*1.414;
-    glow=tint*(.94+.06*sin(time*2.3+dot(lamp.xy,vec2(.31,.17))));
+    glow=tint*strength*(.94+.06*sin(time*2.3+dot(lamp.xy,vec2(.31,.17))));
     if (lamp.z<cut.x || lamp.z>=cut.y) { gl_Position=vec4(2.,2.,2.,1.); return; }
     gl_Position=project(lamp.xyz);
     gl_Position.xy+=q*size*scale;
@@ -234,6 +238,28 @@ export function traceLamps(size, stops, lamps) {
         }
     }
     return bounce(size, stops, light);
+}
+
+// How lamplit each tile is, 0 to 255. Rooms far from any lamp keep their even
+// light. Ask once, for the undamaged map: a room whose lamps break goes dark.
+export function lampRooms([w, h, d], lamps) {
+    const rooms = new Uint8Array(w*h*d);
+    for (const {position:[px, py, pz], radius} of lamps) {
+        const wide = 3*radius/24, cx = px/24-.5, cy = py/24-.5, cz = Math.floor(pz/20);
+        for (let z = 0; z < d; z++) for (let y = Math.max(0, Math.ceil(cy-wide)); y <= Math.min(h-1, cy+wide); y++)
+            for (let x = Math.max(0, Math.ceil(cx-wide)); x <= Math.min(w-1, cx+wide); x++) {
+                const far = Math.hypot(x-cx, y-cy, 2*(z-cz))*24/radius, i = x+w*(y+h*z);
+                rooms[i] = Math.max(rooms[i], 255*Math.min(1, (3-far)/1.6));
+            }
+    }
+    return rooms;
+}
+
+// Store that beside the light it belongs to, in the fourth channel.
+export function markRooms([w, h], rooms, {origin, size, light}) {
+    let i = 3;
+    for (let z = 0; z < size[2]; z++) for (let y = 0; y < size[1]; y++) for (let x = 0; x < size[0]; x++, i += 4)
+        light[i] = rooms[((origin[0]+x)/detail|0)+w*(((origin[1]+y)/detail|0)+h*((origin[2]+z)/detail|0))];
 }
 
 // After damage, trace again only where light can have changed: the longest reach

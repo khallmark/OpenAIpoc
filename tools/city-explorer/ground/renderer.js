@@ -1,7 +1,7 @@
 import {effects, sceneFx} from './effects.js';
 import {RISE} from './battle.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
-import {LAMP_LIGHT, LAMP_GLOW, lampGLSL, haloVertex, haloFragment, clearPath, detail, findLamps, glowTable, lampSprites, retraceLamps, sealBlock, traceLamps} from './lamps.js';
+import {LAMP_LIGHT, LAMP_GLOW, lampGLSL, haloVertex, haloFragment, clearPath, detail, findLamps, glowTable, lampRooms, lampSprites, markRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
 
 // City explorer's light projection, fitted to the current tactical map.
 // Tactical z steps project to twice the height of a horizontal texel.
@@ -556,7 +556,7 @@ vec3 lightSurface(vec3 paint) {
         // them, dark ones most: a mirror would only gray a white floor. Woven
         // floors and the open sky keep their own light. So do alien grounds,
         // where rock arches cut away from the view would leave dark patches.
-        float lamplit=profile==2 ? 0. : lampRoom.w*(1.-exposure);
+        float lamplit=profile==2 ? 0. : lampRoomAt(world,normal)*(1.-exposure);
         ambient*=1.-.42*lamplit;
         keyColor*=1.-.45*lamplit;
         float neutral=1.-smoothstep(.1,.3,max(albedo.r,max(albedo.g,albedo.b))-min(albedo.r,min(albedo.g,albedo.b)));
@@ -1587,7 +1587,7 @@ export function renderer(canvas) {
     }
     const materials = gl.createTexture();
     const lampTexture = gl.createTexture(), lampSpriteTexture = gl.createTexture();
-    const halo = link(haloFragment, haloVertex, ['sceneDepth','cut','time']);
+    const halo = link(haloFragment, haloVertex, ['sceneDepth','cut','time','strength']);
     gl.useProgram(halo.program);
     gl.uniform1i(halo.sceneDepth, 4);
     const haloVAO = gl.createVertexArray(), haloBuffer = gl.createBuffer();
@@ -1599,7 +1599,7 @@ export function renderer(canvas) {
         gl.vertexAttribDivisor(i, 1);
     }
     gl.bindVertexArray(null);
-    let lampShare = 0, lamps = [], stops;
+    let lampShare = 0, lamps = [], stops, rooms, broken = null;
     let moving=[], panes, rotor, model, art, setId, finishes, rims;
     function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops}) {
         rotor = fan;
@@ -1912,25 +1912,35 @@ export function renderer(canvas) {
         }
         return area > 500;
     }
-    // Trace the fixed lamps once per map. A room without any keeps its even
-    // light, and the fewer lamps a map has, the less they take over.
-    function buildLamps(changed) {
-        const before = lamps.length;
+    // Trace the fixed lamps once per map, then only around damage. Only Dynamic
+    // light needs them, so this waits for the first frame that shows it.
+    // `broken` holds the tiles that changed since, or null for a new map.
+    function buildLamps() {
+        if (broken && !broken.length) return;
+        if (!broken) {
+            const whole = findLamps(setId, map.size, map.instances);
+            // The fewer lamps a map has, the weaker they are.
+            lampShare = whole.length && Math.min(1, .45+whole.length*70/(map.size[0]*map.size[1]));
+            rooms = lampRooms(map.size, whole);
+        }
+        const changed = broken;
+        broken = [];
         lamps = findLamps(setId, map.size, cells);
-        const lit = lamps.length > 0;
-        // The last lamp can break and be restored. Trace in full again then.
-        const patch = changed && lit && before > 0;
-        if (lit) stops = lampWalls();
+        if (!lampShare) return;
         upload(haloBuffer, new Float32Array(lamps.flatMap(({position, color, radius, halo}) => [...position, radius*.24, ...color.map(c => c*halo)])));
-        lampShare = lit ? Math.min(1, .45+lamps.length*70/(map.size[0]*map.size[1])) : 0;
+        // Drawing the still parts expects their own buffer.
+        gl.bindBuffer(gl.ARRAY_BUFFER, instances);
         gl.activeTexture(gl.TEXTURE0+LAMP_LIGHT);
         gl.bindTexture(gl.TEXTURE_3D, lampTexture);
-        if (patch) {
-            const {origin, size, light} = retraceLamps(map.size, stops, lamps, changed);
-            gl.texSubImage3D(gl.TEXTURE_3D, 0, ...origin, ...size, gl.RGBA, gl.UNSIGNED_BYTE, light);
+        stops = lampWalls();
+        if (changed) {
+            const part = retraceLamps(map.size, stops, lamps, changed);
+            markRooms(map.size, rooms, part);
+            gl.texSubImage3D(gl.TEXTURE_3D, 0, ...part.origin, ...part.size, gl.RGBA, gl.UNSIGNED_BYTE, part.light);
         } else {
-            const light = lit ? traceLamps(map.size, stops, lamps) : new Uint8Array(4);
-            gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, ...(lit ? map.size.map(n => n*detail) : [1,1,1]), 0, gl.RGBA, gl.UNSIGNED_BYTE, light);
+            const whole = {origin:[0,0,0], size:map.size.map(n => n*detail), light:traceLamps(map.size, stops, lamps)};
+            markRooms(map.size, rooms, whole);
+            gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, ...whole.size, 0, gl.RGBA, gl.UNSIGNED_BYTE, whole.light);
         }
         for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_3D, side, gl.LINEAR);
         for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, axis, gl.CLAMP_TO_EDGE);
@@ -1971,7 +1981,7 @@ export function renderer(canvas) {
         upload(instances, cells);
         placePanes();
         buildWindows();
-        if (!changed || changed.length) buildLamps(changed);
+        broken = changed && broken && [...broken, ...changed];
         // Highest surface per tile for picking lightning targets, and the
         // raised tiles of a craft hull for its arcs.
         const [w, h] = map.size;
@@ -2216,12 +2226,12 @@ export function renderer(canvas) {
     }
 
     // The models take eight lights each. Give a unit the ones that reach it
-    // best, and none from a lamp behind a wall.
+    // best, as strong as on the floor, and none from a lamp behind a wall.
     function lampsOn(at, frame, glow) {
         const reach = ({position:[x, y, z], radius, intensity}) =>
             intensity*Math.max(0, 1-Math.hypot(at[0]-x, at[1]-y, RISE*(at[2]-z))/radius)**2;
         const near = lamps.filter(lamp => reach(lamp) > .01)
-            .map(lamp => ({...lamp, intensity:lamp.intensity*lampShare*glow*clearPath(map.size, stops, lamp.position, at)}));
+            .map(lamp => ({...lamp, intensity:1.5*lamp.intensity*lampShare*glow*clearPath(map.size, stops, lamp.position, at)}));
         return {...frame, lights:[...frame.lights, ...near].sort((a, b) => reach(b)-reach(a)).slice(0, 8)};
     }
 
@@ -2268,6 +2278,7 @@ export function renderer(canvas) {
         const rig = (camera.day && dayRigs[camera.profile]) || rigs[camera.profile] || rigs.city;
         const pass = lit ? camera.pass || 0 : 0;
         const live = lit && !pass && cut < canvas.width;
+        if (lit) buildLamps();
         const wet = lit && rig.rain && camera.rain;
         const raining = live && wet;
         // Freeze distant beams instead of dropping them with the animation.
@@ -2401,20 +2412,6 @@ export function renderer(canvas) {
         const fxView = {units, sceneLight, lampLit, spots: [], rig: lit ? rig : plain, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
             viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
         if (battle) fx.opaque(battle, fxView);
-        if (live && lamps.length && mode!=='mesh') {
-            gl.useProgram(halo.program);
-            cameraView(halo);
-            gl.uniform2f(halo.cut, solo ? (level-1)*20 : 0, level*20);
-            gl.uniform1f(halo.time, (now ?? 0)/1000);
-            gl.enable(gl.BLEND);
-            gl.blendFunc(gl.ONE, gl.ONE);
-            gl.depthMask(false);
-            gl.bindVertexArray(haloVAO);
-            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lamps.length);
-            gl.bindVertexArray(null);
-            gl.depthMask(true);
-            gl.disable(gl.BLEND);
-        }
         const parade = !pass && units?.parade(fxView, time);
         fx.shadows(fxView);
         gl.useProgram(uniforms.program);
@@ -2453,16 +2450,33 @@ export function renderer(canvas) {
             gl.depthMask(true);
             gl.disable(gl.BLEND);
         }
+        if (fans.length) {
+            const spin=animate ? (time%30000)*2*Math.PI/30000 : 0;
+            gl.uniform3f(uniforms.pivot,24,24,0);
+            gl.uniform3f(uniforms.axle,0,0,1);
+            gl.uniform1f(uniforms.spin,spin);
+            drawParts(uniforms,level,solo,fans);
+            gl.uniform1f(uniforms.spin,0);
+        }
+        // Every solid part is drawn by now, so none can cover a glow in front of it.
+        if (live && glow && lamps.length && mode!=='mesh') {
+            gl.useProgram(halo.program);
+            cameraView(halo);
+            gl.uniform2f(halo.cut, solo ? (level-1)*20 : 0, level*20);
+            gl.uniform1f(halo.time, (now ?? 0)/1000);
+            gl.uniform1f(halo.strength, Math.min(1, glow));
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE);
+            gl.depthMask(false);
+            gl.bindVertexArray(haloVAO);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lamps.length);
+            gl.bindVertexArray(null);
+            gl.depthMask(true);
+            gl.disable(gl.BLEND);
+            gl.useProgram(uniforms.program);
+        }
         // Test against the interior without occluding other panes.
         if (glass.length || lifts.length) {
-            if (fans.length) {
-                const spin=animate ? (time%30000)*2*Math.PI/30000 : 0;
-                gl.uniform3f(uniforms.pivot,24,24,0);
-                gl.uniform3f(uniforms.axle,0,0,1);
-                gl.uniform1f(uniforms.spin,spin);
-                drawParts(uniforms,level,solo,fans);
-                gl.uniform1f(uniforms.spin,0);
-            }
             gl.depthMask(mode==='mesh');
             // Keep the two-second palette cycle in sync with the rising light.
             function field(pass) {

@@ -1,7 +1,7 @@
 // node ground/lamps.test.mjs
 // Small made-up rooms, so no game data is needed.
 import assert from 'node:assert/strict';
-import {detail, findLamps, retraceLamps, sealBlock, traceLamps} from './lamps.js';
+import {detail, findLamps, lampRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
 
 const size = [16,6,2], [w, h] = size;
 const slot = (x, y, z) => 4*(x+w*(y+h*z));
@@ -28,19 +28,42 @@ assert(at(split,5,1,0) > 60, 'the lamp still lights its own side');
 assert(at(split,7,1,0) < at(lit,7,1,0)/3, 'a wall casts a shadow');
 assert(at(split,6,5,0) > at(split,6,1,0), 'light gets out through the doorway');
 
+// Even light stays wherever no lamp is near.
+const wide = [40,6,2], rooms = lampRooms(wide, lamps);
+assert.equal(rooms[4+40*2], 255, 'the room around a lamp is lamplit');
+assert.equal(rooms[30+40*2], 0, 'a far room keeps its even light');
+
 const buried = room();
 sealBlock(size, buried, 4, 2, 0);
 const sealed = traceLamps(size, buried, lamps);
 assert([[3,2],[5,2],[4,1],[4,3]].every(([x, y]) => at(sealed,x,y,0) === 0), 'a lamp inside solid rock stays dark');
 
-// Breaking the wall must give the same light as tracing the open room.
-const two = [...lamps, lamp(12,3,0)], patched = traceLamps(size, walled, two);
-const {origin, size:part, light} = retraceLamps(size, open, two, [0,1,2,3,4].map(y => [6,y,0]));
-for (let z = 0; z < part[2]; z++) for (let y = 0; y < part[1]; y++) {
-    const row = 4*part[0]*(y+part[1]*z);
-    patched.set(light.subarray(row, row+4*part[0]), 4*(origin[0]+w*detail*(origin[1]+y+h*detail*(origin[2]+z))));
+// Relighting around damage must match tracing the whole map again.
+function relights([w, h, d], before, after, changed) {
+    const whole = [w, h, d], patched = traceLamps(whole, ...before), {origin, size:part, light} = retraceLamps(whole, ...after, changed);
+    for (let z = 0; z < part[2]; z++) for (let y = 0; y < part[1]; y++) {
+        const row = 4*part[0]*(y+part[1]*z);
+        patched.set(light.subarray(row, row+4*part[0]), 4*(origin[0]+w*detail*(origin[1]+y+h*detail*(origin[2]+z))));
+    }
+    assert.deepEqual(patched, traceLamps(whole, ...after), 'damage relights exactly what changed');
+    return part;
 }
-assert.deepEqual(patched, traceLamps(size, open, two), 'damage relights exactly what changed');
+const two = [...lamps, lamp(12,3,0)];
+relights(size, [walled, two], [open, two], [0,1,2,3,4].map(y => [6,y,0]));
+
+// On a large map only a box around the damage is traced. Walls and lamps lie
+// inside it, across its edges and beyond them, and one lamp breaks.
+const large = [40,30,30], tile = (x, y, z) => 4*(x+40*(y+30*z)), intact = new Uint8Array(40*30*30*4);
+for (let z = 0; z < 30; z++) for (let y = 0; y < 30; y++) for (let x = 0; x < 40; x++) {
+    if (z%3 === 0) intact[tile(x,y,z)] = 255;
+    if (x%7 === 2 && y%5) intact[tile(x,y,z)+1] = 255;
+    if (y%6 === 1 && x%4) intact[tile(x,y,z)+2] = 60;
+}
+const holed = intact.slice(), hole = [[20,15,15],[21,15,15],[23,16,15]];
+for (const [x, y, z] of hole) holed.fill(0, tile(x,y,z), tile(x,y,z)+3);
+const standing = [[17,14,15],[26,18,16],[9,15,15],[31,12,14],[20,4,15],[21,27,16],[20,15,3],[22,14,27],[2,2,2],[38,28,28]].map(at => lamp(...at));
+const patch = relights(large, [intact, [...standing, lamp(20,15,15)]], [holed, standing], hole);
+assert(patch.every((n, k) => n < large[k]*detail), 'only part of a large map is traced again');
 
 // 37BASE sprite 119 is a wall lamp. Broken parts move out of the map.
 const cells = Uint16Array.of(3,2,0,119<<3|1, 5,2,65535,119<<3|1, 6,2,0,7<<3|1);
