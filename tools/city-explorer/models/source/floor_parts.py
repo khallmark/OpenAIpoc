@@ -15,6 +15,7 @@ from humanoid_clips import CLIPS, STEP, Body
 from humanoid_parts import *
 
 DEEP = 0.2  # Soft skin may press this far into the floor, as a human's does.
+EASE = 0.4  # Seconds over which a part moves out of the way.
 
 
 def depth(arm, bones):
@@ -42,29 +43,42 @@ def depth(arm, bones):
     return below
 
 
+def eased(needs):
+    """Spread each frame's need over the time before and after it, so a part
+    starts to move before it meets the floor. No frame gets less than it needs,
+    and the first and last keep theirs, where another clip takes over."""
+    last, out = len(needs) - 1, list(needs)
+    for j, need in enumerate(needs):
+        for way, room in ((-1, j), (1, last - j)):
+            room = min(EASE / STEP, room)
+            for d in range(1, math.ceil(room)):
+                out[j + way * d] = max(out[j + way * d], need * smoothstep(room, 0, d))
+    return out
+
+
 def settle(arm, *parts):
     """parts lists (skin, turned, change): the bones whose skin must stay above
     the floor, the bones that turn for it, and change(pose, k), which moves the
     pose further out of the floor as k grows from 0 to 1."""
     body, parts = Body(arm), [(depth(arm, skin), turned, change) for skin, turned, change in parts]
     for name, (seconds, at) in CLIPS.items():
-        n, keys, most = round(seconds / STEP), [], 0
-        for i in range(n + 1):
-            pose, key = at(i / n), {}
-            for below, turned, change in parts:
-                low, high = 0.0, 1.0
-                turns = body.solve(pose)
-                deep = below(turns) - DEEP
-                if deep > 0:
-                    most = max(most, deep)
-                    for _ in range(9):
-                        k = (low + high) / 2
-                        low, high = (k, high) if below(body.solve(change(pose, k))) > DEEP else (low, k)
-                    turns = body.solve(change(pose, high))
+        n, most = round(seconds / STEP), 0
+        poses = [at(i / n) for i in range(n + 1)]
+        keys = [{} for _ in poses]
+        for below, turned, change in parts:
+            needs = []
+            for pose in poses:
+                deep, low, high = below(body.solve(pose)) - DEEP, 0.0, 1.0
+                most = max(most, deep)
+                for _ in range(9 if deep > 0 else 0):
+                    k = (low + high) / 2
+                    low, high = (k, high) if below(body.solve(change(pose, k))) > DEEP else (low, k)
+                needs.append(high if deep > 0 else 0.0)
+            for key, pose, k in zip(keys, poses, eased(needs)):
+                turns = body.solve(change(pose, k) if k else pose)
                 key.update({b: turns[b] for b in turned})
-            keys.append(((i - 1) * STEP, key))
         if most > 0.2:
-            clip(arm, name, keys)
+            clip(arm, name, [((i - 1) * STEP, key) for i, key in enumerate(keys)])
 
 
 def keep(turned):
