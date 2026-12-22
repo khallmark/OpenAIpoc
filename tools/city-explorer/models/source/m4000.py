@@ -1,6 +1,6 @@
 """Marsec M4000 machine gun. Proportions follow the UFOpaedia W08 blueprint."""
 
-from kit import *
+from handheld_parts import *
 
 U = 69.0  # blueprint pixels per unit; the grip is the origin
 
@@ -11,21 +11,7 @@ def at(x, y):
 
 
 def build():
-    material("m4000.dark", 0x1B1C21, 0.36, 0.6, vary=(0x24262C, 1.8, 0.7), wear=(0x71757D, 0.75), bevel=0.05)
-    material("m4000.trim", 0xB4B8C2, 0.27, 1.0, vary=(0x8E95A4, 1.5, 0.6), grime=(0x26262C, 0.7), wear=(0xF0F2F6, 0.6), scratch=0.35, grime_size=0.5)
-    material("m4000.plate", 0x9A845A, 0.32, 1.0, grime=(0x1A140A, 0.8), grime_size=0.3)
-
-    def knurl(n, c, r):
-        p = n.scaled((1, 1, 1))
-        x = n.new("SeparateXYZ", {0: p})
-        a = n.math("ADD", n.math("MULTIPLY", x.outputs[0], 7.0), n.math("MULTIPLY", x.outputs[1], 7.0))
-        d = n.math("SUBTRACT", n.math("MULTIPLY", x.outputs[0], 7.0), n.math("MULTIPLY", x.outputs[1], 7.0))
-        z = n.math("MULTIPLY", x.outputs[2], 7.0)
-        ridge = lambda v: n.math("ABSOLUTE", n.math("SUBTRACT", n.math("FRACT", v), 0.5))
-        h = n.math("MULTIPLY", ridge(n.math("ADD", a, z)), ridge(n.math("SUBTRACT", d, z)))
-        return n.mix(n.ramp(h, 0.0, 0.2), rgb(0x0B0B0D), c), r, (h, 0.12)
-
-    material("m4000.grip", 0x26272B, 0.72, 0.0, custom=knurl, bevel=0.04)
+    paint("m4000", "black", "steel", "brass", "knurl")
     m = Mesh("m4000")
     y = lambda px: at(px, 0)[0]
     z = lambda py: at(0, py)[1]
@@ -124,11 +110,8 @@ def build():
     m.tube([down(-0.02), down(0.04)], 0.31, "m4000.trim", sides=14)
     m.tube([down(0.93), down(0.97), down(1.03), down(1.07)], lambda t: [0.29, 0.34, 0.34, 0.27][round(t * 3)], "m4000.trim", sides=14)
 
-    ob = m.object()
-    bake([ob], 1024, occlusion=1.2)
-    socket("grip", (0, 0, 0), ob, aim=(0, -1, 0))
-    socket("support", down(0.5), ob, aim=(0, -1, 0))
-    socket("muzzle", (0, y(65), axis), ob, aim=(0, -1, 0))
+    finish(m, down(0.5), (0, y(65), axis))
 
 
+USES = ["handheld_parts.py"]
 MODELS = {"m4000": (build, {"kind": "weapon", "space": "ground", "status": "pilot", "covers": ["AEQUIPMENTTYPE_MARSEC_M4000_MACHINE_GUN"]})}

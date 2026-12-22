@@ -4,13 +4,10 @@ from handheld_parts import *
 
 ID = "marsec-heavy-launcher"
 P = Plan(21.8, (488, 155))
-CLAY = f"{ID}.clay"
-# One clay for now; the finished surface gives each name its own slot.
-DARK = TRIM = PLATE = IVORY = GRIP = WARHEAD = CLAY
 
 
 def build():
-    material(CLAY, 0x9A9A96, 0.7, 0.0)
+    DARK, TRIM, BODY, IVORY, GRIP, WARHEAD = paint(ID, "black", "steel", "blued", "ribbed", "knurl", "red")
     m = Mesh(ID)
     y, z, r = P.y, P.z, P.r
     axis = z(112)
@@ -45,7 +42,8 @@ def build():
             h = r(112 - top) if sin(a) > 0 else r(low - 112)
             row.append((r(wide) * cos(a), y(px), axis + h * sin(a)))
         rows.append(row)
-    loft(m, rows, DARK)
+    # A bare metal band behind the neck, as worn on the plate.
+    loft(m, rows, lambda k, i: TRIM if k in (2, 3) else BODY)
 
     # Curved cover over the body, flaring to the rear.
     flare = []
@@ -79,17 +77,17 @@ def build():
         q = 16 + 5.6 * (1 - (1 - (k + 0.5) / 5) ** 2)
         bell += [(px, q - 0.7), (px + 1, q + 0.6), (px + 3, q + 0.6)]
     bell += [(606, 22), (608, 21), (607, 19), (598, 17.5), (588, 12), (586, 0)]
-    m.lathe([(y(px), r(q)) for px, q in bell], IVORY, at=mid, sides=28, caps=False, flow=1)
+    m.lathe([(y(px), r(q)) for px, q in bell], IVORY, at=mid, sides=24, caps=False, flow=1)
 
     # Grips, trigger and guard under a flat housing.
     m.prism(P.outline([(436, 137), (438, 143), (452, 146), (490, 146), (499, 140), (499, 134), (440, 131)]), -r(5.5), r(5.5), DARK, bevel=0.05)
-    pistol_grip(m, P.at(484, 143), P.at(491.5, 166), 0.40, IVORY, base=DARK)
+    ribbed_grip(m, P, [(476, 143, 493, 141, 6), (478, 150, 493, 148, 6.5), (480, 157, 497, 154, 7), (480, 163, 498, 160, 7.5), (478, 168, 498, 164, 8)], IVORY, DARK, ribs=9)
     trigger(m, [P.at(*p) for p in ((451, 144), (458, 147), (466, 150.5), (476, 151), (483, 148))], [P.at(*p) for p in ((470, 143), (469, 146.5), (472, 149.5))], TRIM, TRIM)
     fore_handle(m, P.at(444, 141), P.at(439.5, 160), 0.27, GRIP, TRIM)
 
-    finish(m, 512, P.at(441.5, 151.5), P.at(352, 112))
+    finish(m, P.at(441.5, 151.5), P.at(352, 112))
 
 
 USES = ["handheld_parts.py"]
-MODELS = {ID: (build, {"kind": "weapon", "space": "ground", "status": "blockout", "covers": ["AEQUIPMENTTYPE_MARSEC_HEAVY_LAUNCHER"],
+MODELS = {ID: (build, {"kind": "weapon", "space": "ground", "status": "pilot", "covers": ["AEQUIPMENTTYPE_MARSEC_HEAVY_LAUNCHER"],
                        "inferred": ["number of lugs around the tail", "inside of the rear bell", "clamps of the upper tube"]})}

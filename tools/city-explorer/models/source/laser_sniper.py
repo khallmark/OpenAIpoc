@@ -4,13 +4,10 @@ from handheld_parts import *
 
 ID = "megapol-laser-sniper"
 P = Plan(12.0, (555, 156))
-CLAY = f"{ID}.clay"
-# One clay for now; the finished surface gives each name its own slot.
-DARK = TRIM = LENS = RUBBER = CLAY
 
 
 def build():
-    material(CLAY, 0x9A9A96, 0.7, 0.0)
+    DARK, TRIM, LENS, RUBBER, BLACK = paint(ID, "blued", "steel", "lens", "rubber", "black")
     m = Mesh(ID)
     y, z, r = P.y, P.z, P.r
     axis = z(133)
@@ -48,14 +45,14 @@ def build():
     m.lathe([(y(449), 1.42), (y(446), 1.40), (y(441), 1.22), (y(437), 0.88), (y(434.5), 0.45), (y(434), 0.0)], LENS, at=eye, sides=28, caps=False, flow=-1)
     m.lathe([(y(462), 1.52), (y(458), 1.58), (y(446), 1.60), (y(442), 1.56), (y(441), 1.48), (y(442), 1.40), (y(450), 1.38)], TRIM, at=eye, sides=28)
     m.lathe([(y(476), 1.62), (y(474), 1.77), (y(463), 1.79), (y(461), 1.74), (y(461), 1.50)], TRIM, at=eye, sides=28)
-    m.lathe([(y(517), 1.00), (y(500), 1.03), (y(484), 1.05), (y(480), 1.30), (y(475), 1.62)], DARK, at=eye, sides=28)
+    m.lathe([(y(517), 1.00), (y(500), 1.03), (y(484), 1.05), (y(480), 1.30), (y(475), 1.62)], BLACK, at=eye, sides=28)
     m.lathe([(y(508), 1.04), (y(507), 1.14), (y(500), 1.14), (y(499), 1.04)], TRIM, at=eye, sides=28)
     # The rear half drops to a small eyepiece below the axis.
     rows = []
     for px, top, low in [(516, 87.2, 111.8), (519, 89, 114.5), (523, 94, 117.5), (529, 99.5, 119), (537, 103.5, 119), (545, 107, 119), (566, 107, 119), (567.5, 107.8, 118.2)]:
         rad = r(low - top) / 2
         rows.append([(rad * cos(i * TAU / 20), y(px), z((top + low) / 2) + rad * sin(i * TAU / 20)) for i in range(20)])
-    loft(m, rows, DARK)
+    loft(m, rows, BLACK)
     m.lathe([(y(568), 0.45), (y(566), 0.54), (y(561), 0.54), (y(559), 0.47)], RUBBER, at=(0, 0, z(113)), sides=18)
 
     # Ribbed grip, trigger and guard.
@@ -71,9 +68,9 @@ def build():
     m.prism(P.outline([(562, 149), (562, 152.5), (588, 153), (591.5, 160), (599.5, 160), (599.5, 149)]), -0.26, 0.26, DARK, bevel=0.05)
 
     # Near the rear of the fore-end, within reach of a shouldered rifle.
-    finish(m, 512, P.at(496, 148), P.at(351, 133), CRADLE)
+    finish(m, P.at(496, 148), P.at(351, 133), CRADLE)
 
 
 USES = ["handheld_parts.py"]
-MODELS = {ID: (build, {"kind": "weapon", "space": "ground", "status": "blockout", "covers": ["AEQUIPMENTTYPE_MEGAPOL_LASER_SNIPER_GUN"],
+MODELS = {ID: (build, {"kind": "weapon", "space": "ground", "status": "pilot", "covers": ["AEQUIPMENTTYPE_MEGAPOL_LASER_SNIPER_GUN"],
                        "inferred": ["left side of the receiver", "butt plate from behind"]})}
