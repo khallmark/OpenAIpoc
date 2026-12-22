@@ -18,15 +18,15 @@ MAW = [(-8.36, 1.75, 1.58, 1.58), (-8.34, 1.75, 1.44, 1.44), (-8.05, 1.75, 1.34,
 def paints(pits, knobs, eyes):
     def hide(n, c, r):
         s = Skin(n, c, r)
-        s.over(s.blot(0.9, 0.42, 0.66), 0x8E4A48, 0.55)
-        s.over(s.mul(s.ramp(s.z, 1.3, 2.4), s.blot(1.4, 0.42, 0.60)), 0xB47C9C, 0.62)  # and their mauve back
-        s.over(s.blot(1.9, 0.52, 0.68), 0xE0A08C, 0.60)
-        s.over(s.ramp(s.z, 1.5, 0.35), 0xA0622E, 0.75)  # the sprites' brown belly
+        s.over(s.blot(0.9, 0.42, 0.66), 0x744048, 0.55)
+        s.over(s.mul(s.ramp(s.z, 1.3, 2.4), s.blot(1.4, 0.42, 0.60)), 0x94647E, 0.60)  # and their mauve back
+        s.over(s.blot(1.9, 0.52, 0.68), 0xC08C88, 0.55)
+        s.over(s.ramp(s.z, 1.5, 0.35), 0x744236, 0.70)  # the sprites' brown belly
         ridge = s.folds(s.add(s.mul(s.y, 0.7), s.mul(s.n.noise(0.8, 3), 4.0)), 5.5, 1.8, 0.8)
-        s.over(s.ramp(ridge, 0.45, 0.08), 0x5A2428, 0.45)
+        s.over(s.ramp(ridge, 0.45, 0.08), 0x42181F, 0.50)
         warts, grain = s.beads(3.0), s.beads(8.5)
         s.over(s.ramp(grain, 0.55, 0.26), 0x4E1C22, 0.50)
-        s.over(s.ramp(warts, 0.72, 0.95), 0xD88C80, 0.40)
+        s.over(s.ramp(warts, 0.72, 0.95), 0xB87E7C, 0.40)
         s.over(s.near(knobs, 0.16, 0.46), 0x6E6878, 0.85)
         s.over(s.near(pits, 0.10, 0.34), 0x3A1826, 0.85)
         s.over(s.near(eyes, 0.15, 0.42), 0x4A1E2C, 0.80)
@@ -34,6 +34,7 @@ def paints(pits, knobs, eyes):
         # Close-set rings, deeper towards the tail.
         band = s.folds(s.add(s.y, s.mul(s.n.noise(0.5, 3), 0.9)), 6.2, 0.5, 0.4)
         s.over(s.ramp(band, 0.28, 0.02), 0x4A1E2C, 0.60)
+        s.aged(grain, 0x240C14, 0xDEB0A8)
         s.raise_(s.ramp(band, 0.0, 0.5), 0.9)
         s.raise_(ridge, 0.7)
         s.raise_(warts, 0.55)
@@ -66,10 +67,10 @@ def paints(pits, knobs, eyes):
         s.raise_(k, 1.0)
         return s.done(0.012)
 
-    material(HIDE, 0xB87470, 0.40, custom=hide, grime=(0x220A12, 0.75), bevel=0, grime_size=0.7)
-    material(RING, 0xA0A2AA, 0.28, custom=ring, grime=(0x16121E, 0.8), bevel=0, grime_size=0.35)
-    material(GULLET, 0x7C6CB0, 0.18, custom=gullet, grime=(0x08040E, 0.8), bevel=0, grime_size=0.8)
-    material(FANG, 0xE8CDB0, 0.24, custom=horn, grime=(0x4A2A26, 0.8), bevel=0, grime_size=0.3)
+    material(HIDE, 0x98646A, 0.40, custom=hide, grime=(0x18070D, 0.88), bevel=0, grime_size=0.7)
+    material(RING, 0x8C8C98, 0.28, custom=ring, grime=(0x16121E, 0.8), bevel=0, grime_size=0.35)
+    material(GULLET, 0x665898, 0.18, custom=gullet, grime=(0x08040E, 0.8), bevel=0, grime_size=0.8)
+    material(FANG, 0xC6A286, 0.24, custom=horn, grime=(0x4A2A26, 0.8), bevel=0, grime_size=0.3)
     material(EYE, 0x3A3E5C, 0.08, vary=(0x10101C, 4.0, 0.9), bevel=0)
 
 

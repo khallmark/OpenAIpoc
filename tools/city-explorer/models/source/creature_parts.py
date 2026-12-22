@@ -176,5 +176,15 @@ class Skin:
             out = d if out is None else self.n.math("MINIMUM", out, d)
         return self.ramp(out, outer, inner)
 
+    def aged(self, scale, shade, light, low=0.60, high=0.45):
+        """Paint the light into the hide, as the game's plates do: gaps between
+        the scales and undersides in shadow, warm tops on what faces up. scale
+        comes from beads(). Colours painted after it stay as they are."""
+        up = self.n.new("SeparateXYZ", {0: self.n.new("NewGeometry").outputs["Normal"]}).outputs[2]
+        self.over(self.ramp(up, 0.25, -0.80), shade, low)
+        self.over(self.ramp(scale, 0.58, 0.28), shade, 0.30)
+        top = self.add(0.45, self.mul(self.ramp(scale, 0.50, 0.85), 0.55))
+        self.over(self.mul(self.ramp(up, 0.05, 0.95), top, self.blot(0.6, 0.30, 0.66)), light, high)
+
     def done(self, depth):
         return self.c, self.r, (self.h, depth)

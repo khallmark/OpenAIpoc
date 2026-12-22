@@ -26,15 +26,16 @@ def nearest(x, y):
 def paints(cells):
     def hide(n, c, r):
         s = Skin(n, c, r)
-        s.over(s.blot(0.22, 0.36, 0.62), 0x06300F, 0.80)
-        s.over(s.blot(0.55, 0.52, 0.70), 0x24963A, 0.60)
+        s.over(s.blot(0.22, 0.36, 0.62), 0x021507, 0.92)
+        s.over(s.blot(0.55, 0.52, 0.70), 0x166428, 0.55)
         # Threads of light branch under the surface and meet in the cells.
         warp = n.new("VectorMath", {0: n.pos, 1: n.new("VectorMath", {0: n.new("TexNoise", {"Vector": n.pos, "Scale": 0.7, "Detail": 3.0}).outputs["Color"], 1: (2.4, 2.4, 2.4)}, operation="MULTIPLY").outputs[0]}, operation="ADD").outputs[0]
         top = s.ramp(s.z, 0.9, 1.8)
         far, thin = n.cells(0.42, "DISTANCE_TO_EDGE", vector=warp), n.cells(1.05, "DISTANCE_TO_EDGE", vector=warp)
         where = s.mul(top, s.blot(0.34, 0.36, 0.50))
-        s.over(s.mul(s.ramp(far, 0.20, 0.02), where), 0x1A8A30, 0.70)
-        s.over(s.mul(s.ramp(thin, 0.034, 0.006), top, s.blot(0.45, 0.46, 0.60)), 0x4FC04C, 0.65)
+        s.aged(s.beads(1.6), 0x021007, 0x2A8C3C, high=0.22)
+        s.over(s.mul(s.ramp(far, 0.20, 0.02), where), 0x146A26, 0.50)
+        s.over(s.mul(s.ramp(thin, 0.034, 0.006), top, s.blot(0.45, 0.46, 0.60)), 0x4CB04A, 0.60)
         s.over(s.mul(s.ramp(far, 0.030, 0.006), where), 0xA8E070, 0.90)
         for kind, color, ring in ((0, 0xC47CD8, 0x7A2E92), (1, 0xE08A34, 0x9A4A10), (2, 0xE8F4B8, 0x5FD45A)):
             mine = [p for p, k in cells if k == kind]
@@ -44,8 +45,8 @@ def paints(cells):
             s.over(s.near(mine, 0.16, 0.44), color, 0.90)
         # The thin edge: glassy white in front, rusty and violet flecks round it.
         rim = s.ramp(s.z, 1.10, 0.25)
-        s.over(s.mul(rim, s.blot(0.8, 0.46, 0.60)), 0x9A5A28, 0.70)
-        s.over(s.mul(rim, s.ramp(s.y, -2.5, -5.5), s.blot(0.5, 0.46, 0.62)), 0xCDEFC8, 0.75)
+        s.over(s.mul(rim, s.blot(0.8, 0.46, 0.60)), 0x7A4620, 0.65)
+        s.over(s.mul(rim, s.ramp(s.y, -2.5, -5.5), s.blot(0.5, 0.46, 0.62)), 0xA8D8A8, 0.55)
         ripple = s.folds(s.add(s.x, s.mul(s.y, 1.3)), 2.4, 2.4, 0.35)
         s.raise_(ripple, 1.0)
         s.raise_(s.beads(1.6), 0.45)
@@ -61,7 +62,7 @@ def paints(cells):
         s.raise_(s.beads(4.0), 0.7)
         return s.done(0.06)
 
-    material(HIDE, 0x10702A, 0.10, custom=hide, grime=(0x04200C, 0.70), bevel=0, grime_size=1.6)
+    material(HIDE, 0x0A4A1A, 0.10, custom=hide, grime=(0x021607, 0.85), bevel=0, grime_size=1.6)
     material(NERVE, 0x9AE070, 0.22, custom=nerve, bevel=0)
 
 
