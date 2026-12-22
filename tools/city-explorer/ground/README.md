@@ -115,10 +115,9 @@ the held-weapon meshes in grip space (+X down the barrel, one tile = 24), and
 `effects.js` draws them along with tracers, fire, smoke, flashes, scorch marks
 and debris.
 
-Builds with the Characters panel use the roster's Megapol, Marsec and
-Disruptor armour. The fourth agent wears a second Megapol suit. Each pose
-turns with its held item. Without the roster the same timeline plays with
-simple figures, including in the reduced offline viewer.
+Pages builds use the Characters viewer's Megapol, Marsec and Disruptor armour.
+The fourth agent wears a second Megapol suit. Each pose turns with its held
+item. The private offline viewer plays the same timeline with simple figures.
 
 **New models** switches between those figures and the finished suits and weapons
 of the [model library](../models/README.md). `units.js` picks them from

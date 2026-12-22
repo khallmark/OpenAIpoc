@@ -2,15 +2,13 @@ import * as T from "./three.module.min.js";
 import { characterMaterial, paintedGeometry, sampleGrid } from "./rig.js";
 import { createStudies } from "./studies.js";
 
-const root = document.getElementById("character-panel")?.shadowRoot ?? document;
-const $ = (s) => root.querySelector(s);
-const panel = $("dialog");
+const $ = (s) => document.querySelector(s);
 const asset = (name) => new URL(name, import.meta.url).href;
 const roster = $(".roster");
-const address = new URL(panel ? asset("./") : location.href);
+const address = new URL(location.href);
 function updateAddress() {
-  if (panel) $("#demos a").href = address;
-  else history.replaceState(null, "", address);
+  $("#models").href = `../models/#${unit?.key ?? ""}`;
+  history.replaceState(null, "", address);
 }
 const stage = $("article canvas"),
   source = $("#source canvas"),
@@ -74,7 +72,6 @@ function pause() {
   paused = true;
   play.textContent = clip ? "▶ Resume" : "▶ Play cycle";
 }
-panel?.addEventListener("close", pause);
 function animate() {
   paused = false;
   play.textContent = "Ⅱ Pause";
@@ -420,7 +417,7 @@ async function load(newCharacter = false) {
       match(data.ids[0] * 45);
     else draw();
     stage.dataset.model = clip ? unit.key + "-cycle" : data.path;
-    if (clip && (!panel || panel.open)) animate();
+    if (clip) animate();
     else pause();
   } catch (error) {
     if (token === request)
@@ -452,7 +449,7 @@ function select(item) {
   if (hasPlate(item)) pose.add(new Option("Static plate", "Plate"));
   if (item.poses[old] || (old === "Cycle" && item.clip)) pose.value = old;
   pose.disabled = pose.length === 1;
-  root
+  document
     .querySelectorAll("nav button")
     .forEach((b) => b.setAttribute("aria-pressed", b.id === item.key));
   address.hash = item.key;
@@ -492,7 +489,7 @@ if (address.searchParams.get("view") === "studio")
   setStudio(true);
 
 function stepCharacter(direction) {
-  const buttons = [...root.querySelectorAll("nav button")];
+  const buttons = [...document.querySelectorAll("nav button")];
   const index = buttons.findIndex(
     (b) => b.getAttribute("aria-pressed") === "true",
   );
@@ -508,7 +505,6 @@ function stepCharacter(direction) {
 $("#previous").onclick = () => stepCharacter(-1);
 $("#next").onclick = () => stepCharacter(1);
 document.addEventListener("keydown", (e) => {
-  if (panel && !panel.open) return;
   if (!roster.classList.contains("studio")) return;
   if (e.key === "Escape") {
     e.preventDefault();
@@ -558,7 +554,7 @@ studyButton.onclick = () => {
   updateMode();
   draw();
 };
-root.querySelectorAll("#mode button").forEach(
+document.querySelectorAll("#mode button").forEach(
   (button, i) =>
     (button.onclick = () => {
       if (i < 2) {

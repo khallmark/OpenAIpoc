@@ -282,6 +282,8 @@ window.addEventListener('hashchange',()=>{
  if(!flying && !battleOn && isLandmark(key))jump(key);
 });
 const initial=location.hash.slice(1);
+// The hangar that #vehicles used to open is now a page of its own.
+if(initial==='vehicles'&&!$('vehicles').hidden)location.replace($('vehicles').href);
 jump(isLandmark(initial)?initial:'center');$('loading').hidden=true;
 
 // The city reload and the return link from Ground use the same camera. Save
@@ -315,6 +317,11 @@ if(resume){
  if(params.get('dusk')==='1')$('dusk').click();
  update();
 }
+for(const link of [$('vehicles'),$('library')])link.addEventListener('click',()=>{
+ const target=new URL(link.href);
+ saveView(target);
+ link.href=target;
+});
 if (!$('ground').hidden) {
  // Landmark keys follow the Novice cameras, not lot indices on other maps.
  // Match the building function at each camera. Transit and park closeups
@@ -352,5 +359,4 @@ if(initial==='battle'||fight!==null){
  const at=url.searchParams.get('t');
  openBattle(Math.max(1,parseInt(fight)||1),+at||0,url.searchParams.get('cam')||'wide',at===null);
 }else if(initial==='fly')$('fly').click();
-else if(initial==='vehicles')$('vehicles').click();
 else if(requested)modes.find(b=>b.id===requested)?.click();

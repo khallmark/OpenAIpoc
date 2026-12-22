@@ -1,6 +1,6 @@
 # Tactical roster
 
-Open **Characters** from either map or visit `characters/` in the [full browser build](../README.md). Compare the 52 appearances with the original sprites and illustrations. **Studio** focuses on a single character. Use the arrows to browse and Esc to return. Drag to orbit, scroll or pinch to zoom, and Shift-drag or use two fingers to pan. On narrow screens select **Compare** to show the reference.
+Visit `characters/` in the [full browser build](../README.md), or follow **Open there** above an old character on the **Models** page. Compare the 52 appearances with the original sprites and illustrations. **Studio** focuses on a single character. Use the arrows to browse. Drag to orbit, scroll or pinch to zoom, and Shift-drag or use two fingers to pan. On narrow screens select **Compare** to show the reference.
 
 ## Ground adapter
 
