@@ -59,9 +59,10 @@ weapons. Each has a button that brings back the old ones. Only models with a
 finished surface appear there; a `blockout` keeps its old stand-in.
 
 A person's left hand follows the clip, which fits the M4000. `steady()` in
-`stage.js` moves it to the `support` point of whatever weapon is held. The
-checklist marks weapons that take both hands with `hands: 2`; for the others
-the ground viewer plays the `_one_handed` clips.
+`stage.js` moves it to the `support` point of whatever weapon is held. It then
+lifts the Disruptor's elbow if the long fin behind it would go into the floor.
+The checklist marks weapons that take both hands with `hands: 2`; for the
+others the ground viewer plays the `_one_handed` clips.
 
 ## Every version, side by side
 

@@ -161,6 +161,28 @@ export function pose(model, name, time = 0, over) {
   steady(model);
 }
 
+const DEEP = 0.2; // Skin may press this far into the floor, as in floor_parts.py.
+
+/** The tip of a fin that reaches more than a unit behind the left elbow, in the
+ *  forearm's space. Only the Disruptor's arm has one, on any body. */
+function fin(root, fore, hand) {
+  for (const mesh of skinned(root.getObjectByName("left_arm") ?? root)) {
+    const shape = mesh.geometry.levels?.[0] ?? mesh.geometry, { position, skinIndex, skinWeight } = shape.attributes;
+    if (shape.fin === undefined) {
+      const bone = mesh.skeleton.bones.indexOf(fore), back = hand.position.clone().normalize().negate(), p = new T.Vector3();
+      const toBone = new T.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[bone], mesh.bindMatrix);
+      let far = 1;
+      shape.fin = null;
+      for (let i = 0; i < position.count; i++) {
+        if (skinIndex.getX(i) !== bone || skinWeight.getX(i) < 0.99) continue;
+        const reach = p.fromBufferAttribute(position, i).applyMatrix4(toBone).dot(back);
+        if (reach > far) { far = reach; shape.fin = p.clone(); }
+      }
+    }
+    if (shape.fin) return shape.fin;
+  }
+}
+
 /** Bring the left hand to the support point of the weapon in the right hand.
  *  The clips place it for the M4000. Call after every step of the mixer. */
 export function steady(model) {
@@ -185,6 +207,17 @@ export function steady(model) {
   };
   swing(upper, e.clone().sub(s), elbow.clone().sub(s));
   swing(fore, at(hand).sub(at(fore)), s.clone().addScaledVector(dir, d).sub(at(fore)));
+  // Turn the arm about the line from shoulder to hand, no further than it takes
+  // to bring a fin out of the floor.
+  const tip = fin(model.root, fore, hand);
+  if (tip) {
+    const from = fore.localToWorld(tip.clone()).sub(s), side = from.clone().projectOnPlane(dir), high = side.y, turned = dir.clone().cross(side).y;
+    const need = model.root.localToWorld(new T.Vector3(0, -DEEP, 0)).y - s.y - from.y + high;
+    if (high < need) {
+      const top = Math.atan2(turned, high), rest = Math.acos(Math.min(1, need / Math.hypot(high, turned)));
+      face(upper, new T.Quaternion().setFromAxisAngle(dir, top - Math.sign(top) * rest).multiply(upper.getWorldQuaternion(new T.Quaternion())));
+    }
+  }
   face(hand, facing);
 }
 
