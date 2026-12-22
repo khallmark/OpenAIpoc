@@ -76,7 +76,7 @@ async function build(mine) {
   if (info.slots) for (const id of names.keys()) if (rows.find((r) => r.model === id && r.group === "vehicle equipment")) pods.push((await load(id)).info);
   for (const [slot, fits] of Object.entries(info.slots ?? {})) {
     state.slots[slot] ??= pods.find((p) => p.fits === fits)?.id ?? "";
-    if (state.slots[slot]) attach(next, slot, await load(state.slots[slot]), "mount");
+    if (state.slots[slot] && !info.hidden?.includes(slot)) attach(next, slot, await load(state.slots[slot]), "mount");
   }
   if (mine !== job) return release(next.root);
   const old = [...stage.pivot.children];

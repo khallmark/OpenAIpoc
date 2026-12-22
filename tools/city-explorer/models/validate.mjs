@@ -121,6 +121,7 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(info.kind !== "pod" || FITS.includes(info.fits), `unknown mount kind ${info.fits}`);
     for (const f of Object.values(info.slots ?? {})) bad(FITS.includes(f), `unknown mount kind ${f}`);
     bad(info.covers?.length, "covers no game data entry");
+    for (const s of info.hidden ?? []) bad(info.slots?.[s], `hidden mount ${s} is not in slots`);
     if (stale) bad(info.digest === digest(info.sources), "stale: rebuild from the current source");
     bad(json.buffers.length === 1 && !json.buffers[0].uri, "must have exactly one embedded buffer");
     for (const e of [...(json.extensionsUsed ?? []), ...(json.extensionsRequired ?? [])]) bad(SPEC.extensions.includes(e), `extension ${e} is not allowed`);
