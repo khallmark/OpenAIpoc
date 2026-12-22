@@ -1536,8 +1536,11 @@ export function renderer(canvas) {
         }
         return uniforms;
     }
-    const caster = link(shadowFragment), uniforms = link(fragment, vertex,
-        ['pivot','axle','effect','clock','layered','under','oddGlass','evenGlass','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow','carpet','lampRoom','lampLight','lampGlow']);
+    const names = ['pivot','axle','effect','clock','layered','under','oddGlass','evenGlass','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow','carpet','lampRoom','lampLight','lampGlow'];
+    const caster = link(shadowFragment), uniforms = link(fragment, vertex, names);
+    // The still scene gets its shot light in the composite. Leave the walk
+    // through the walls out of it: even unused, it doubles the frame time.
+    const still = link(fragment.replace('#define NEARBY_WALLS', ''), vertex, names);
     for (const pass of [caster, uniforms]) {
         pass.spin = gl.getUniformLocation(pass.program,'spin');
     }
@@ -1558,12 +1561,17 @@ export function renderer(canvas) {
     gl.uniform1i(rain.skyDepth, 6);
     gl.useProgram(caster.program);
     gl.uniform1i(caster.casting, true);
-    gl.useProgram(uniforms.program);
-    gl.uniform1i(uniforms.skyDepth, 6);
-    gl.uniform1i(uniforms.oddGlass, 8);
-    gl.uniform1i(uniforms.evenGlass, 9);
-    gl.uniform1i(uniforms.lampLight, LAMP_LIGHT);
-    gl.uniform1i(uniforms.lampGlow, LAMP_GLOW);
+    for (const pass of [still, uniforms]) {
+        gl.useProgram(pass.program);
+        gl.uniform1i(pass.sunDepth, 1);
+        gl.uniform1i(pass.skyDepth, 6);
+        gl.uniform1i(pass.oddGlass, 8);
+        gl.uniform1i(pass.evenGlass, 9);
+        gl.uniform1i(pass.lampLight, LAMP_LIGHT);
+        gl.uniform1i(pass.lampGlow, LAMP_GLOW);
+        gl.uniform1i(gl.getUniformLocation(pass.program,'materials'),5);
+        gl.uniform1i(gl.getUniformLocation(pass.program,'nearbyWalls'),LIGHT_WALLS);
+    }
     const depth = gl.createTexture(), shadow = gl.createFramebuffer(), resolution = window.touchGPU ? 1024 : 1536;
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, depth);
@@ -1578,9 +1586,6 @@ export function renderer(canvas) {
     gl.readBuffer(gl.NONE);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('Cannot create shadow map.');
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.uniform1i(uniforms.sunDepth, 1);
-    gl.uniform1i(gl.getUniformLocation(uniforms.program,'materials'),5);
-    gl.uniform1i(gl.getUniformLocation(uniforms.program,'nearbyWalls'),LIGHT_WALLS);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3);
@@ -1618,8 +1623,10 @@ export function renderer(canvas) {
         model = data;
         art = atlas;
         panes = windowSprites[set.id] ?? [];
-        gl.useProgram(uniforms.program);
-        gl.uniform4iv(uniforms.carpet, [0,1,2,3].map(i => (carpetSprites[set.id]?.[i] ?? -1)+1));
+        for (const pass of [still, uniforms]) {
+            gl.useProgram(pass.program);
+            gl.uniform4iv(pass.carpet, [0,1,2,3].map(i => (carpetSprites[set.id]?.[i] ?? -1)+1));
+        }
         upload(vertices, data);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
         gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
@@ -2098,7 +2105,7 @@ export function renderer(canvas) {
         drawFrames(caster, level, solo);
         gl.disable(gl.POLYGON_OFFSET_FILL);
         gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFrame);
-        gl.useProgram(uniforms.program);
+        gl.useProgram(still.program);
         gl.viewport(0, 0, canvas.width, canvas.height);
         gl.enable(gl.SCISSOR_TEST);
         shadowKey = key;
@@ -2344,19 +2351,6 @@ export function renderer(canvas) {
             gl.clearColor(0, 0, 0, 0);
             gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
             gl.enable(gl.SCISSOR_TEST);
-            gl.useProgram(uniforms.program);
-            cameraView(uniforms);
-            gl.uniform1i(uniforms.relit, lit);
-            gl.uniform1i(uniforms.profile, profiles.indexOf(camera.profile) < 0 ? 0 : profiles.indexOf(camera.profile));
-            gl.uniform1i(uniforms.passView, pass);
-            gl.uniform3fv(uniforms.skyLight, rig.sky);
-            gl.uniform3fv(uniforms.roomLight, rig.room);
-            gl.uniform3fv(uniforms.keyLight, rig.key);
-            gl.uniform1f(uniforms.night, rig.night);
-            gl.uniform1f(uniforms.wet, wet ? 1 : 0);
-            gl.uniform1f(uniforms.glow, glow);
-            gl.uniform4f(uniforms.lampRoom, map.size[0]*24, map.size[1]*24, map.size[2]*20, lampShare*Math.min(1, glow));
-            gl.uniform2f(uniforms.liftColor,(101+122*pulse)/255,(182-81*pulse)/255);
             // Spill from the highest lit landing in view. It stays on that floor.
             let i=0, landing=-1;
             if (spill) for (const span of lifts) {
@@ -2370,12 +2364,28 @@ export function renderer(canvas) {
                     break;
                 }
             }
-            gl.uniform4f(uniforms.source,(cells[i]+1)*24,(cells[i+1]+1)*24,landing*20+13,spill);
-            gl.uniform1i(uniforms.mesh, mode==='mesh');
+            // Moving parts and glass keep these until the view changes.
+            for (const target of [uniforms, still]) {
+                gl.useProgram(target.program);
+                cameraView(target);
+                gl.uniform1i(target.relit, lit);
+                gl.uniform1i(target.profile, profiles.indexOf(camera.profile) < 0 ? 0 : profiles.indexOf(camera.profile));
+                gl.uniform1i(target.passView, pass);
+                gl.uniform3fv(target.skyLight, rig.sky);
+                gl.uniform3fv(target.roomLight, rig.room);
+                gl.uniform3fv(target.keyLight, rig.key);
+                gl.uniform1f(target.night, rig.night);
+                gl.uniform1f(target.wet, wet ? 1 : 0);
+                gl.uniform1f(target.glow, glow);
+                gl.uniform4f(target.lampRoom, map.size[0]*24, map.size[1]*24, map.size[2]*20, lampShare*Math.min(1, glow));
+                gl.uniform2f(target.liftColor,(101+122*pulse)/255,(182-81*pulse)/255);
+                gl.uniform4f(target.source,(cells[i]+1)*24,(cells[i+1]+1)*24,landing*20+13,spill);
+                gl.uniform1i(target.mesh, mode==='mesh');
+            }
             if (cut) {
                 gl.disable(gl.DEPTH_TEST);
                 gl.scissor(0, 0, cut, canvas.height);
-                gl.uniform1i(uniforms.classic, true);
+                gl.uniform1i(still.classic, true);
                 gl.disableVertexAttribArray(0);
                 gl.disableVertexAttribArray(1);
                 gl.disableVertexAttribArray(3);
@@ -2389,14 +2399,14 @@ export function renderer(canvas) {
             if (cut < canvas.width) {
                 gl.enable(gl.DEPTH_TEST);
                 gl.scissor(cut, 0, canvas.width-cut, canvas.height);
-                gl.uniform1i(uniforms.classic, false);
+                gl.uniform1i(still.classic, false);
                 gl.enableVertexAttribArray(0);
                 gl.enableVertexAttribArray(1);
                 gl.enableVertexAttribArray(3);
                 gl.bindBuffer(gl.ARRAY_BUFFER, instances);
                 castShadows(level, solo, walls);
-                drawParts(uniforms, level, solo);
-                if (mode!=='mesh') drawFrames(uniforms, level, solo);
+                drawParts(still, level, solo);
+                if (mode!=='mesh') drawFrames(still, level, solo);
             }
             resolve();
             savedView=view;
