@@ -8,6 +8,7 @@ from skirt_parts import Skirt
 
 # Slender under the cloth, so that only the knees and the calves touch it.
 UNDER = [(0.0, 0.50), (0.16, 0.54), (0.32, 0.58), (0.44, 0.56), (0.50, 0.56), (0.56, 0.58), (0.65, 0.66), (0.73, 0.70), (0.83, 0.62), *BARE_LEG[10:]]
+FLOOR = 0.65  # Height of a chain that lies down, for the folds below it.
 
 
 class Wrap(Skirt):
@@ -29,6 +30,50 @@ class Wrap(Skirt):
             if above is not None:
                 need = np.minimum(need, ((above - p - line * np.clip(along, 0, 1)[..., None]) * n).sum(axis=2, keepdims=True) + 0.85 * long)
             x += n * np.where((along[..., None] > 0) & (along[..., None] < 1.1), np.maximum(0, need - high), 0)
+
+    def swing(self, body, name, seconds, at):
+        """Lying down, she would crawl out of free cloth: there the skirt goes
+        with the legs, and it comes loose again as she rises."""
+        times, poses = super().swing(body, name, seconds, at)
+        if "prone" not in name and not name.startswith("crawl"):
+            return times, poses
+        for i, (time, loose) in enumerate(zip(times, poses)):
+            k = time / seconds
+            share = smoothstep(0.35, 0.8, k) if name.startswith("kneel_to") else smoothstep(0.65, 0.2, k) if name.startswith("prone_to") else 1.0
+            held = self.turns(*self.follow(body, body.solve(at(k))))
+            poses[i] = {b: q.slerp(held[b], share) for b, q in loose.items()}
+        return times, poses
+
+    def follow(self, body, pose):
+        """The joints of the chains as the hips and the legs carry them."""
+        world, head = {}, {}
+        for b in ("root", "hips", "thigh_l", "shin_l", "thigh_r", "shin_r"):
+            up = body.up[b]
+            base = world[up] if up else Matrix.Identity(3)
+            head[b] = head[up] + base @ (body.at[b] - body.at[up]) if up else body.at[b].copy()
+            if b == "hips":
+                head[b] = head[b] + Vector(pose["move"])
+            world[b] = base @ pose[b][0]
+        x = self.rest.copy()
+        for c, chain_ in enumerate(self.rest):
+            for r, p in enumerate(map(Vector, chain_)):
+                parts = hang(p, 1.0, 1.7) if r else {"hips": 1.0}
+                x[c][r] = sum((w * (head[b] + world[b] @ (p - body.at[b])) for b, w in parts.items()), Vector())
+        return x, np.array(world["hips"])
+
+    def turns(self, x, hips):
+        """The floor comes last: a chain that ends below it slopes less."""
+        was, x = x, x.copy()
+        for r in range(1, x.shape[1]):
+            long = np.linalg.norm(self.rest[:, r] - self.rest[:, r - 1], axis=1)
+            d = was[:, r] - was[:, r - 1]
+            d = d * (long / np.linalg.norm(d, axis=1))[:, None]
+            low = np.clip(np.maximum(d[:, 2], FLOOR - x[:, r - 1, 2]), -long, 0.9 * long)
+            flat = np.linalg.norm(d[:, :2], axis=1)
+            d[:, :2] *= (np.sqrt(long ** 2 - low ** 2) / np.maximum(flat, 1e-6))[:, None]
+            d[:, 2] = low
+            x[:, r] = x[:, r - 1] + d
+        return super().turns(x, hips)
 
 
 def relax(m, first, centre, reach, turns=8):

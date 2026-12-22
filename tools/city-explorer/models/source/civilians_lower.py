@@ -288,9 +288,10 @@ def long_hair(name):
 
 
 def patch_jacket(name):
-    """sm3: cropped red hair, a patched purple leather jacket with a high
+    """sm3: cropped red hair, a bulky patched purple leather jacket with a high
     collar and studded shoulders over a white shirt, hide flaps at the hips,
-    black and blue trousers, pale cuffs, and red boots with orange toes."""
+    wide black and blue trousers, pale cuffs, and heavy red boots with orange
+    toes."""
     def build():
         cloth = stains((0x8E8C88, 0.8, 0.58), (0xA06C9C, 1.2, 0.62), (0x3A4CC0, 1.4, 0.68))
 
@@ -374,14 +375,15 @@ def patch_jacket(name):
             "locks": locks("red"),
         }, eyes=0x3A2E20, brow="red", value=0.52, crinkle=0.3)
         skin_ = figure(MAN)
-        jacket = pleats(torso([(13.6, 2.46, 1.92, 0.12), (14.6, 2.36, 1.86, 0.08), (16.0, 2.40, 1.84, 0.04), (17.4, 2.58, 1.92, 0.02), (18.9, 2.88, 2.08, 0.05), (19.9, 2.68, 1.84, 0.10), (20.6, 2.00, 1.50, 0.16), (21.3, 1.36, 1.32, 0.15)]), 0.10, 7, 18.5, 14.5, 0.4)
-        collar = torso([(20.2, 2.20, 1.66, 0.12), (20.8, 1.72, 1.50, 0.16), (21.4, 1.42, 1.42, 0.20), (22.4, 1.62, 1.66, 0.30)])
-        gap = lambda t: 24 + 14 * sin(pi * t)
-        seat = torso([(11.0, 2.96, 2.12, 0.12), (12.4, 2.84, 1.98, 0.12), (13.6, 2.62, 1.82, 0.12), (14.6, 2.26, 1.72, 0.10)])
+        jacket = pleats(torso([(13.6, 2.90, 2.32, 0.12), (14.6, 2.80, 2.22, 0.08), (15.6, 3.02, 2.36, 0.04), (17.4, 3.10, 2.38, 0.02), (18.9, 3.20, 2.40, 0.05), (19.9, 2.86, 2.06, 0.10), (20.6, 2.10, 1.62, 0.16), (21.3, 1.42, 1.38, 0.15)]), 0.13, 7, 18.5, 14.5, 0.4)
+        collar = torso([(20.2, 2.32, 1.80, 0.12), (20.8, 1.84, 1.62, 0.16), (21.4, 1.52, 1.50, 0.20), (22.4, 1.86, 1.86, 0.30)])
+        gap = lambda t: 19 + 11 * sin(pi * t)
+        seat = torso([(11.0, 3.40, 2.62, 0.12), (12.4, 3.26, 2.50, 0.12), (13.6, 3.06, 2.38, 0.12), (14.6, 2.82, 2.24, 0.10)])
+        baggy = [(0.0, 1.30), (0.06, 1.50), (0.16, 1.66), (0.32, 1.64), (0.45, 1.52), (0.52, 1.50), (0.60, 1.56), (0.68, 1.46), (0.76, 1.16), (1.0, 1.0)]
 
         def body(m):
             trunk(m, skin_, c["skin"], bare=True)
-            blouse = lambda u, z, d=0.0: skin_(u, z, d + 0.18 + 0.05 * sin(8 * math.radians(u)))
+            blouse = lambda u, z, d=0.0: skin_(u, z, d + 0.18 + 0.30 * smoothstep(20.0, 18.0, z) + 0.05 * sin(8 * math.radians(u)))
             drape(m, blouse, lambda u: 20.9 - 2.3 * max(0, cos(math.radians(u))) ** 9, 14.3, c["shirt"], weight=chest, arc=(-60, 60), sides=16, rows=7, thick=0.12)
             drape(m, jacket, 21.2, ragged(14.3, 0.5, 9, 0.4), c["jacket"], weight=chest, arc=lambda t: (gap(t), 360 - gap(t)), sides=30, rows=8)
             for s in "lr":
@@ -391,7 +393,7 @@ def patch_jacket(name):
             drape(m, collar, lambda u: 22.35 - 0.7 * abs(cos(math.radians(u) / 2)) ** 6, 20.5, c["jacket"], weight=lambda p: trunk_weight(min(21.4, p.z)), arc=(38, 322), sides=22, rows=4, thick=0.18)
 
         def legs(m):
-            trousers(m, c["trousers"], round_leg(0.96), end=0.72, rows=14, shape=lambda s: crumple(0.055, 0.6 if s == "l" else 2.0))
+            trousers(m, c["trousers"], round_leg(1.0, baggy), end=0.74, rows=14, shape=lambda s: crumple(0.075, 0.6 if s == "l" else 2.0))
             sway = lambda p: hang(p, 0.9, 1.4)
             for a, b, low in ((-66, -3, 11.9), (3, 66, 11.7), (112, 176, 11.8), (184, 248, 12.0)):
                 drape(m, seat, 14.4, lambda u, a=a, b=b, low=low: low + 1.5 * abs((u - a) / (b - a) - 0.45) ** 1.3 + 0.10 * sin(u / 4), c["hide"], weight=sway, arc=(a, b), sides=8, rows=5, thick=0.16)
@@ -399,9 +401,9 @@ def patch_jacket(name):
             buckle(m, seat, 2, 14.3, 0.44, 0.34, c["metal"], c["belt"], 0.26)
             pouch(m, seat, 90, 13.3, 14, 0.55, c["belt"], c["metal"])
             for s in "lr":
-                shoe(m, s, c["boots"], c["belt"], 2.9, 0.86, 1.15, 0.6, toe=c["toe"], heel=1, ankle=False)
+                shoe(m, s, c["boots"], c["belt"], 3.0, 1.0, 1.2, 0.5, toe=c["toe"], heel=1, ankle=False)
                 m.on(s)
-                shaft = around(LIMBS["shin"][1], LIMBS["foot"][1], lambda u, v: curve([(0, 1.12), (0.4, 1.08), (0.75, 0.92), (1.1, 0.88)], v)[0] + 0.03 * sin(v * 30 + math.radians(u)))
+                shaft = around(LIMBS["shin"][1], LIMBS["foot"][1], lambda u, v: curve([(0, 1.36), (0.4, 1.34), (0.75, 1.16), (1.1, 1.06)], v)[0] + 0.03 * sin(v * 30 + math.radians(u)))
                 drape(m, shaft, lambda u: 0.32 - 0.05 * cos(math.radians(u)), 1.18, c["boots"], weight=lambda p, s=s: mix(f"shin_{s}", f"foot_{s}", (2.3 - p.z) / 1.2), sides=16, rows=7)
                 for v in (0.42, 0.64, 0.86):
                     drape(m, lambda u, w, d=0.0: shaft(u, w, d + 0.08), v, v + 0.075, c["belt"], weight=f"shin_{s}", sides=14, rows=2, thick=0.10)
@@ -415,10 +417,10 @@ def patch_jacket(name):
 
         def sleeve(s):
             def make(m):
-                arm(m, s, c["arm"], 1.04, 0.80, rows=17, shape=crumple(0.07, 0.9 if s == "l" else 2.3))
-                arm(m, s, c["plate"], 1.18, 0.29, rows=5, grow=lambda v: 0.08 * sin(pi * min(1, v / 0.3)))
+                arm(m, s, c["arm"], 1.18, 0.80, rows=17, shape=crumple(0.08, 0.9 if s == "l" else 2.3), grow=lambda v: 0.24 * smoothstep(0.25, 0.5, v))
+                arm(m, s, c["plate"], 1.32, 0.29, rows=5, grow=lambda v: 0.08 * sin(pi * min(1, v / 0.3)))
                 m.on(s)
-                drape(m, around(LIMBS["forearm"][1], LIMBS["hand"][1], lambda u, v: 1.02 - 0.22 * v), 0.36, 0.98, c["cuff"], weight=f"forearm_{s}", sides=16, rows=5, thick=0.14)
+                drape(m, around(LIMBS["forearm"][1], LIMBS["hand"][1], lambda u, v: 1.28 - 0.30 * v), 0.36, 0.98, c["cuff"], weight=f"forearm_{s}", sides=16, rows=5, thick=0.14)
                 hand(m, s, c["gloves"], 1.0)
             return make
         person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")})
