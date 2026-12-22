@@ -139,7 +139,9 @@ pull requests and Pages.
   Skeletoid with its snout or Police with their knee pads, may replace the turns
   of the shared bones that its `turns` lists, so that it does not lie in the
   floor (`source/floor_parts.py`).
-  Those tracks play instead of the shared ones. Creatures have their own rig and clips in their own file, whose
+  Those tracks play instead of the shared ones. `validate.test.mjs` keeps
+  kneeling knees and prone elbows within half a unit of the floor and lists the
+  models that may go deeper. Creatures have their own rig and clips in their own file, whose
   clips may also move and scale bones; a loader must apply all three.
 - **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and
   `overhead` on agents; `grip`, `support` and `muzzle` on weapons;
