@@ -105,18 +105,20 @@ def paints():
         y = n.new("SeparateXYZ", {0: n.pos}).outputs[1]
         rear = n.ramp(y, -7.0, 6.0)
         cells = n.cells(1.35)
-        fine = n.cells(2.9)
+        fine, pore = n.cells(2.9), n.cells(6.2)
         blot = n.ramp(n.noise(0.34, 5, rough=0.6), 0.40, 0.64)
         c = n.mix(n.math("MULTIPLY", blot, 0.7), c, rgb(0x565E08))
         c = n.mix(n.math("MULTIPLY", rear, 0.55), c, rgb(0x5C6410))
-        # The sprites mottle the grub with purple-red; the plate's head is clean.
-        spot = n.math("MULTIPLY", n.ramp(n.noise(0.85, 5, rough=0.72, distort=0.6), 0.45, 0.58), n.math("ADD", n.math("MULTIPLY", rear, 0.85), 0.05))
+        # A trace of the purple-red that the sprites mottle the grub with.
+        spot = n.math("MULTIPLY", n.ramp(n.noise(0.85, 5, rough=0.72, distort=0.6), 0.45, 0.58), n.math("MULTIPLY", rear, 0.3))
         c = n.mix(spot, c, rgb(0x6A2431))
         lime = n.math("MULTIPLY", n.ramp(n.noise(1.1, 4, rough=0.7), 0.52, 0.66), n.math("ADD", n.math("MULTIPLY", rear, 0.35), 0.2))
         c = n.mix(lime, c, rgb(0x5E8A14))
         c = n.mix(n.math("MULTIPLY", n.ramp(cells, 0.55, 0.95), 0.55), c, rgb(0x2C2E04))
+        c = n.mix(n.math("MULTIPLY", n.ramp(pore, 0.40, 0.85), 0.40), c, rgb(0x3E4206))
         bead = n.math("ADD", n.math("MULTIPLY", n.math("SUBTRACT", 1.0, cells), 0.8), n.math("MULTIPLY", n.math("SUBTRACT", 1.0, fine), 0.35))
         depth = n.math("MULTIPLY", bead, n.math("ADD", n.math("MULTIPLY", n.ramp(y, -13, -4), 0.85), 0.15))
+        depth = n.math("ADD", depth, n.math("MULTIPLY", n.math("SUBTRACT", 1.0, pore), 0.22))
         return c, n.math("ADD", r, n.math("MULTIPLY", rear, 0.16)), (depth, 0.32)
 
     material(HIDE, 0x8F9610, 0.38, 0.0, custom=hide, grime=(0x15160A, 0.7), bevel=0.9, grime_size=2.2)
@@ -129,7 +131,9 @@ def paints():
         c = n.mix(n.math("MULTIPLY", n.ramp(n.noise(0.5, 4), 0.42, 0.66), 0.5), c, rgb(0x68700A))
         c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, ring), n.math("MULTIPLY", n.ramp(t, 0.03, 0.13), 0.28)), c, rgb(0x4A5206))
         c = n.mix(n.math("MULTIPLY", n.ramp(t, 0.89, 0.94), 0.92), c, rgb(0x6E3A3C))
-        return c, r, (ring, 0.075)
+        pore = n.cells(6.2)
+        c = n.mix(n.math("MULTIPLY", n.ramp(pore, 0.40, 0.85), 0.40), c, rgb(0x3E4206))
+        return c, r, (n.math("ADD", ring, n.math("MULTIPLY", n.math("SUBTRACT", 1.0, pore), 0.5)), 0.09)
 
     material(SKIN, 0x8F9610, 0.36, 0.0, custom=skin, grime=(0x1C1E06, 0.5), bevel=0.9, grime_size=1.6)
     material(VEIN, 0x5A3444, 0.42, 0.0, vary=(0x7A5058, 1.6, 0.8), bevel=0)
@@ -307,7 +311,7 @@ def build():
         pore(4 * sin(k * 2.2), 4.2 + 2.3 * k, 0.55 - 0.035 * k)
 
     ob = m.object(arm)
-    bake([ob], 1024, occlusion=3.5)
+    bake([ob], 2048, occlusion=3.5)
 
     plate = reach(arm, [[HEAD + Vector((left, -forward, up)) for forward, left, up in p] for p in PLATE])
 

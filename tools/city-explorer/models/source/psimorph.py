@@ -34,25 +34,25 @@ WOUNDS = [(6.9, 112, .62, 10), (7.0, 84, .72, -6), (6.5, 66, .66, 12), (6.2, 140
 
 
 def paints():
-    pebbled(HIDE, 0x5F8E3E, 0x2E5A34, 0xCCDE66, 0x5E3A2A, 0x3E9A5A, cell=2.6, height=(11, 26), mesh=0.24, thin=0.05, patchy=(0.47, 0.60), grime=(0x10200E, 0.8), bump=0.42)
+    leather(HIDE, 0x4E7A40, 0x1C4230, 0xBCD070, 0x5E3A2A, height=(9, 26), grain=4.4, folds=0.9, stretch=(1.0, 1.0, 1.3), size=1.3, grime=(0x0C180C, 0.9), bump=0.5)
 
     def rib(n, c, r):
         t = n.attr()
         ring = n.math("ADD", n.math("MULTIPLY", n.math("SINE", n.math("ADD", n.math("MULTIPLY", t, 62.0), n.math("MULTIPLY", n.noise(0.8, 2), 2.0))), 0.5), 0.5)
-        c = n.mix(n.math("MULTIPLY", n.ramp(t, 0.36, 0.08), 0.85), c, rgb(0x4C5A2A))
-        c = n.mix(n.math("MULTIPLY", n.ramp(t, 0.6, 1.0), 0.55), c, rgb(0xC87A66))
-        c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, ring), 0.45), c, rgb(0x54201E))
+        c = n.mix(n.math("MULTIPLY", n.ramp(t, 0.58, 0.16), 0.9), c, rgb(0x3E5A30))
+        c = n.mix(n.math("MULTIPLY", n.ramp(t, 0.6, 1.0), 0.55), c, rgb(0xB8685A))
+        c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, ring), 0.35), c, rgb(0x4A1E1C))
         return c, r, (ring, 0.13)
-    material(SKIN, 0xA44A44, 0.28, 0.0, custom=rib, grime=(0x2A0E0E, 0.75), bevel=0, grime_size=0.9)
+    material(SKIN, 0x94403C, 0.28, 0.0, custom=rib, grime=(0x2A0E0E, 0.75), bevel=0, grime_size=0.9)
 
     def lip(n, c, r):
         bead = n.cells(2.6)
-        return n.mix(n.math("MULTIPLY", n.ramp(bead, 0.4, 0.85), 0.6), c, rgb(0x4A2028)), r, (n.math("SUBTRACT", 1.0, bead), 0.16)
-    material(VEIN, 0xA86A66, 0.3, 0.0, custom=lip, grime=(0x2C1014, 0.8), bevel=0, grime_size=0.5)
+        return n.mix(n.math("MULTIPLY", n.ramp(bead, 0.4, 0.85), 0.6), c, rgb(0x3A2824)), r, (n.math("SUBTRACT", 1.0, bead), 0.16)
+    material(VEIN, 0x7C5650, 0.3, 0.0, custom=lip, grime=(0x2C1014, 0.8), bevel=0, grime_size=0.5)
     def ridge(n, c, r):
         knot = n.noise(1.6, 5, rough=0.65)
         return n.mix(n.math("MULTIPLY", n.ramp(knot, 0.44, 0.68), 0.7), c, rgb(0x8AD084)), r, (knot, 0.14)
-    material(CORD, 0x3C8A50, 0.34, 0.0, custom=ridge, grime=(0x10301C, 0.8), bevel=0, grime_size=0.9)
+    material(CORD, 0x3E8450, 0.34, 0.0, custom=ridge, grime=(0x10301C, 0.8), bevel=0, grime_size=0.9)
     material(GILL, 0x1A080C, 0.25, 0.0, vary=(0x3C141A, 1.1, 0.7), bevel=0)
 
 
@@ -138,7 +138,7 @@ def build():
     for v in m.verts:
         v.z -= SINK
     ob = m.object(arm)
-    bake([ob], 1024, occlusion=3.0)
+    bared(bake([ob], 2048, occlusion=3.0))
     for s, x in (("l", 1), ("r", -1)):
         socket(f"muzzle_{s}", (15.0 * x, 0, 12.6 - SINK), arm, aim=(x, 0, -0.8), bone=f"fingers_{s}")
     clips(Motion(arm, m, BONES))

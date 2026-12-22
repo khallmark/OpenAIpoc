@@ -34,14 +34,18 @@ HEAD = [
 def paints():
     def flesh(n, c, r):
         z = n.new("SeparateXYZ", {0: n.pos}).outputs[2]
-        pore, blot = n.cells(3.4), n.noise(0.55, 5, rough=0.6)
+        pore, blot = n.cells(9.0), n.noise(0.55, 5, rough=0.6)
+        fold, line = creases(n, (0.55, 0.55, 2.2), 0.6)
         c = n.mix(n.math("MULTIPLY", n.ramp(z, 13, 21), 0.6), c, rgb(0xBFC0BD))
         c = n.mix(n.math("MULTIPLY", n.ramp(blot, 0.42, 0.66), 0.8), c, rgb(0x524E4C))
         c = n.mix(n.math("MULTIPLY", n.ramp(n.noise(1.7, 4), 0.55, 0.75), 0.3), c, rgb(0x72625F))
         # The mask darkens joints, eye hollows and the inside of the limbs.
         c = n.mix(n.math("MULTIPLY", n.ramp(n.attr(), 0.1, 0.9), 0.75), c, rgb(0x2C292A))
-        up = n.math("ADD", n.math("MULTIPLY", n.math("SUBTRACT", 1.0, pore), 0.35), n.math("MULTIPLY", n.noise(1.5, 5, rough=0.65), 0.9))
-        return c, r, (up, 0.10)
+        wrinkle = n.math("ADD", n.math("MULTIPLY", fold, 0.5), n.math("MULTIPLY", line, 0.35))
+        c = n.mix(n.math("MULTIPLY", wrinkle, 0.35), c, rgb(0x2E2A2C))
+        c = n.mix(n.math("MULTIPLY", n.ramp(pore, 0.40, 0.85), 0.35), c, rgb(0x3A3636))
+        up = n.math("ADD", n.math("MULTIPLY", n.math("SUBTRACT", 1.0, pore), 0.45), n.math("MULTIPLY", n.noise(1.5, 5, rough=0.65), 0.6))
+        return c, r, (n.math("SUBTRACT", up, n.math("MULTIPLY", wrinkle, 0.7)), 0.05)
     material(SKIN, 0x72706E, 0.33, 0.0, custom=flesh, grime=(0x211C1E, 0.8), bevel=0, grime_size=1.1)
     material(EYE, 0x0A0A0E, 0.08, 0.0, vary=(0x1A1C26, 0.8, 0.5), bevel=0)
     material(MAW, 0x2A1E20, 0.4, 0.0, vary=(0x140C0E, 1.4, 0.6), bevel=0)
@@ -131,7 +135,7 @@ def build():
         m.loft([(1.0, 1.0, 0.36, 0.1, 0.1, "foot_l"), (1.0, 0.85, 0.40, 0.32, 0.34, "foot_l"), (1.02, 0.1, 0.52, 0.40, 0.46, "foot_l"), (1.06, -0.9, 0.34, 0.48, 0.32, "foot_l"), (1.08, -1.35, 0.26, 0.42, 0.24, "foot_l"), (1.08, -1.5, 0.24, 0.2, 0.12, "foot_l")], SKIN, 14, 2, mask=0.2)
         for x, long in ((-0.28, 0.72), (0.0, 0.78), (0.27, 0.62)):
             m.loft([(1.08 + x, -1.1, 0.22, 0.15, 0.17, "foot_l"), (1.10 + 1.15 * x, -1.35 - long * 0.5, 0.2, 0.14, 0.16, "foot_l"), (1.11 + 1.25 * x, -1.35 - long, 0.15, 0.04, 0.05, "foot_l")], SKIN, 7, 2, mask=0.3)
-    bake([m.object(arm)], 1024, occlusion=1.2)
+    bared(bake([m.object(arm)], 2048, occlusion=1.2))
     clips(Motion(arm, m, BONES))
 
 
