@@ -171,9 +171,12 @@ $('others').onchange=async()=>{
  $('equipment').textContent=`Loading ${name}…`;
  try{
   const model=await remastered.fitted(name);
-  if($('others').value!==name)return;
+  if($('others').value!==name)return remastered.release(model);
   portraits.other=[150,24,model.radius,`${name} · new model only`];
-  fleet.other=[0,0,0,0];remastered.models.set(fleet.other,model);
+  fleet.other??=[0,0,0,0];
+  const old=remastered.models.get(fleet.other);
+  remastered.models.set(fleet.other,model);
+  if(old)remastered.release(old);
   selectedCraft='other';$('equipment').textContent=portraits.other[3];$('portrait').click();
  }catch(e){console.error(e);$('equipment').textContent=`${name} could not be loaded.`}
 };
