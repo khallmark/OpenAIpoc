@@ -439,7 +439,7 @@ void main(){
  color=vec4(col.rgb*(.7+.6*n)*a,a);
 }`;
 let scene,battleOn=false,battleT=0,playing=false,battleLoop,lastBattle,intact=false,cameraName='wide';
-let particles,glowCount=0,lastBake=-1;
+let particles,lastBake=-1;
 const harmCache=new Map();
 let scarTexture,scarKey=-1;
 const scarCells=new Uint8Array(200*100*4);
@@ -587,10 +587,7 @@ function stageCity(){
   shotParticles(t,lights);
  }
  lights.sort((a,b)=>b[3]*Math.max(...b[4])-a[3]*Math.max(...a[4]));
- glowCount=Math.min(8,lights.length);
- const glow=new Float32Array(32),tint=new Float32Array(24);
- for(let i=0;i<glowCount;i++){glow.set(lights[i].slice(0,4),i*4);tint.set(lights[i][4],i*3)}
- gl.uniform4fv(uniform('glows'),glow);gl.uniform3fv(uniform('glowColors'),tint);gl.uniform1i(uniform('glowCount'),glowCount);
+ return lights.slice(0,8).map(([x,y,z,radius,color])=>({position:[x,y,z],radius,color,intensity:1}));
 }
 function shotParticles(t,lights){
  for(const shot of scene.shots){
@@ -632,7 +629,7 @@ function drawBattle(a,b,tilt,c,w,h,width,height){
  const t=intact?0:battleT,dusk=$('dusk').getAttribute('aria-pressed')==='true';
  gl.disable(gl.CULL_FACE);
  if(!intact){
-  fleet.view({flight:false,dusk,studio:false,moonlight:clamp((sunHour-17)/2,0,1),time:t,center:[X,Y,Z],angle:[a,b,tilt,c],scale:[s*2/w,s*2/h]});
+  fleet.view({sceneLight,flight:false,dusk,studio:false,moonlight:sceneLight.night,time:t,center:[X,Y,Z],angle:[a,b,tilt,c],scale:[s*2/w,s*2/h]});
   for(const craft of scene.crafts){
    if(t<craft.from||t>=craft.to)continue;
    const q=pose(craft,t);
@@ -773,7 +770,7 @@ function closeBattle(keepPanel=false){
   gl.texSubImage2D(gl.TEXTURE_2D,0,index%2048,index>>11,1,1,gl.RGBA,gl.FLOAT,texel);
  }
  harmCache.clear();lastBake=-1;scarKey=-1;
- gl.uniform1i(uniform('blastCount'),0);gl.uniform1i(uniform('glowCount'),0);
+ gl.uniform1i(uniform('blastCount'),0);
  alphaCount=addCount=0;update();
 }
 function battleKey(e){

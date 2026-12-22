@@ -24,7 +24,7 @@
       #divider span{position:absolute;bottom:calc(50% + 29px);left:30px;padding:4px 9px;background:#0a1828ef;border-radius:5px;font-size:12px;pointer-events:none}
       #divider span:first-child{left:auto;right:30px}
       #spriteStatus{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);padding:10px 16px;background:#0a1828ef;border-radius:6px;pointer-events:none;text-align:center}
-      .locked #hint,.airborne #spriteStatus{display:none}
+      .locked #hint,.airborne #spriteStatus,:is(.locked,.airborne,.fighting) #weapons{display:none}
       @media(max-width:1320px){#hint{display:none}}
       header{flex-wrap:wrap}header section{margin-left:auto}
       @media(max-width:600px){header section{width:100%;gap:5px;flex-wrap:wrap}#styles{order:-1;width:100%;justify-content:space-between}#styles button{padding:0 3px;flex:1}#lighting{margin-left:auto}#lighting,#dusk{padding:0 10px;min-height:34px}}
@@ -346,6 +346,7 @@
        /*geometry*/
        /*lighting*/
        /*landmarks*/
+       /*scene-light*/
        /*renderer*/
        /*craft*/
        /*physics*/
@@ -354,7 +355,29 @@
        /*reflections*/
        /*storm*/
        /*battle*/
+       let range;
        /*camera*/
+       if(!$('library').hidden){
+        const {mountCity}=await import('./playground/city.js');
+        range=mountCity({canvas:city,instances,worldVertices,pick,pose,mount,trace,fittings,damageScene,
+         view:()=>({X,Y,Z,angle,tilt,s}),
+         focus:(x,y,z,zoom)=>{
+          X=x;Y=y;Z=z;s=zoom;fit=false;
+          if(matchMedia('(max-width:680px)').matches)[X,Y]=plane(0,innerHeight*.17);
+          update();
+         },
+         enter:()=>{
+          if(flying)$('land').click();
+          modes[0].click();closeBattle();openFleet();
+          if(lightingPass){$('passes').selectedIndex=0;$('passes').onchange()}
+         },
+         show:(next,t)=>{
+          if(scene!==next){closeBattle(true);scene=next}
+          battleOn=!!next;battleT=t;intact=false;cameraName='free';update();
+         }});
+        for(const button of [...modes,$('battle'),$('fly'),$('vehicles'),$('remaster')])
+         button.addEventListener('click',()=>range.close(),true);
+       }
       }
       const district=$('district'),url=new URL(location.href),choice=url.searchParams.get('map');
       district.value=/^[1-5]$/.test(choice)?choice:'1';

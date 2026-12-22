@@ -2,6 +2,7 @@
 // both triangle streams and shader strings byte-identical to WebGL uploads.
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {nearbyGLSL} from './city-explorer/scene-light.js';
 
 const [, , root, output, controls] = process.argv;
 const read = name => readFileSync(join(root, name), 'utf8');
@@ -14,8 +15,8 @@ const gl = {
  enableVertexAttribArray(){}, vertexAttribPointer(){},
  bufferData(_, data){buffers.push(Buffer.from(data.buffer,data.byteOffset,data.byteLength))}
 };
-const fleet = Function('gl','link','sunlight','projection','clamp',read('craft.js')+'\nreturn makeFleet()')(
- gl,(v,f)=>shaders.push(v,f),sunlight,projection,(v,min,max)=>Math.max(min,Math.min(max,v)));
+const fleet = Function('gl','link','sunlight','projection','clamp','nearbyGLSL',read('craft.js')+'\nreturn makeFleet()')(
+ gl,(v,f)=>shaders.push(v,f),sunlight,projection,(v,min,max)=>Math.max(min,Math.min(max,v)),nearbyGLSL);
 const names = ['bike','valk','hawk','scout'];
 if (buffers.length!==2 || shaders.length!==2 || names.some(n=>fleet[n]?.length!==4)) throw Error('Unknown fleet format');
 const literal = data => data.toString('hex').match(/.{1,128}/g).map(row=>'"'+row.replace(/../g,'\\x$&')+'"').join('\n');

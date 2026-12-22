@@ -229,7 +229,7 @@ function drawHangar(){
  activeProgram=program;gl.useProgram(program);gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
 }
 function useFleet(x,y,z,a,t,focal,dusk){
- fleet.view({flight:true,dusk,studio:!hangar.hidden,moonlight:hangar.hidden?clamp((sunHour-17)/2,0,1):0,time:clock,
+ fleet.view({sceneLight:hangar.hidden?sceneLight:null,flight:true,dusk,studio:!hangar.hidden,moonlight:hangar.hidden?sceneLight.night:0,time:clock,
   center:[x,y,z],angle:[Math.cos(a),Math.sin(a),Math.sin(t),Math.cos(t)],scale:[2*focal/innerWidth,2*focal/innerHeight]});
 }
 function drawPatrol(focal){

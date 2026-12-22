@@ -62,11 +62,12 @@ export function mountGround({canvas,camera,getMap,getUnits,getVertices,draw,ente
         screen:p=>view().screen(p),
         focus(a,b) {
             const [u0,v0]=view().screen(a), [u1,v1]=view().screen(b);
+            const phone=matchMedia('(max-width:680px)').matches;
             camera.zoom=Math.min(6,canvas.clientWidth*.54/(Math.abs(u1-u0)/camera.zoom+30),
-                canvas.clientHeight*.58/(Math.abs(v1-v0)/camera.zoom+32));
+                canvas.clientHeight*(phone?.32:.58)/(Math.abs(v1-v0)/camera.zoom+32));
             const [u,v]=view().screen(mix(a,b,.5));
-            camera.x+=Math.min(135,canvas.clientWidth*.12)-u;
-            camera.y-=v;
+            camera.x+=(phone?0:Math.min(135,canvas.clientWidth*.12))-u;
+            camera.y-=(phone?canvas.clientHeight*.17:0)+v;
             draw();
         },
         pick(u,v,place) {

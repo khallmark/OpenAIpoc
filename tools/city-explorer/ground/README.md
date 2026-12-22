@@ -66,6 +66,11 @@ locks the two views to the same isometric camera. Drag the divider across a
 detail, or drag the map to pan both views. Try Police Station floor 2,
 X-COM Base sector 25 (vehicle repair bay), or the Megapod Chamber.
 
+On outdoor maps **Day** switches between daylight and night. Compare starts
+with dry daylight to match the sprite reference. You can still change the
+weather or lighting on the 3D side. Leaving Compare restores the previous
+day and weather settings.
+
 For closeups, try the four-way staircase in Police Station sector 15 on floor 3,
 the benches in sector 04 on floor 2, the chairs in X-COM Base sector 20 on
 floor 1, and the pods in Megapod Chamber sector 03 on floor 2. Zooming in

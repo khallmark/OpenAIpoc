@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { groundEffects } from './bake_ground_fx.mjs';
+import { nearbyGLSL } from './city-explorer/scene-light.js';
 
 const [, , renderer, header, mode, art] = process.argv;
 const ground = mode === 'ground';
@@ -28,6 +29,7 @@ if (ground) {
             'window',
             'globalThis',
             'sceneFx',
+            'nearbyGLSL',
             declarations +
                 `
         return {groundVertex:vertex, groundShadow:shadowFragment, groundFragment:fragment,
@@ -35,7 +37,7 @@ if (ground) {
             compositeFragment:typeof compositeFragment==='undefined'?'':compositeFragment,
             fluxVertex:typeof fluxVertex==='undefined'?'':fluxVertex,
             fluxFragment:typeof fluxFragment==='undefined'?'':fluxFragment}`,
-        )(window, window, sceneFx),
+        )(window, window, sceneFx, nearbyGLSL),
         passes,
     );
     if (art) {
@@ -48,8 +50,9 @@ if (ground) {
             'window',
             'globalThis',
             'sceneFx',
+            'nearbyGLSL',
             declarations + '\nreturn profiles.map(name => rigs[name])',
-        )(window, window, sceneFx);
+        )(window, window, sceneFx, nearbyGLSL);
         const rows = lights.map(
             ({ sky, room, key, night, fog, haze, skyColor, bio = [0, 0, 0] }) =>
                 `{{${sky}},{${room}},{${key}},${night},{${fog}},{${haze}},{${skyColor}},{${bio}}}`,
@@ -63,7 +66,7 @@ if (ground) {
     extra += `constexpr bool opaqueBeforeGlass=${source.includes('fx.opaque(')};\n`;
 } else {
     const declarations = source.split(/^function link\s*\(|^const program\s*=/m)[0];
-    const { vs, fs } = Function('window', declarations + '\nreturn {vs,fs}')(window);
+    const { vs, fs } = Function('window', 'nearbyGLSL', declarations + '\nreturn {vs,fs}')(window, nearbyGLSL);
     shaders.cityVertex = vs;
     shaders.cityFragment = typeof fs === 'function' ? fs(false) : fs;
     if (mode === 'layers') {
