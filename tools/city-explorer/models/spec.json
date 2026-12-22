@@ -40,7 +40,8 @@
   },
   "upper": { "humanoid": ["spine", "chest", "neck", "head", "clavicle_l", "upperarm_l", "forearm_l", "hand_l", "clavicle_r", "upperarm_r", "forearm_r", "hand_r"] },
   "clipFiles": { "humanoid": "humanoid-clips" },
-  "clips": { "humanoid": ["idle", "walk", "kneel", "prone", "aim"] },
+  "clips": { "humanoid": ["idle", "idle_two_handed", "walk", "walk_two_handed", "run", "run_two_handed", "kneel", "kneel_two_handed", "prone",
+    "aim", "aim_kneel", "aim_prone", "aim_moving", "fire", "fire_kneel", "fire_prone", "fire_moving"] },
   "sockets": {
     "agent": ["grip_r", "grip_l", "back", "overhead"],
     "weapon": ["grip", "support", "muzzle"],
