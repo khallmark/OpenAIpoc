@@ -180,6 +180,9 @@ floor. Other scenery uses physical occupancy, then visibility masks, with
 The 3D shader follows the artwork's 2:1 diagonals at high zoom. A light-space
 depth pass casts shadows through openings and under walkways. Changing the
 layout, floor, Solo or Walls rebuilds that pass; rotating and zooming reuse it.
+Where an object and a wall share a surface, the wall wins on its outer face
+and top. Goods stacked against a wall stay hidden from outside.
+
 Walls, floors and canopies that the original draws as a checkerboard use a
 separate translucent pass for glazing. The undithered frame of a window or
 grille is drawn with the opaque scene, so it hides what is behind it and
