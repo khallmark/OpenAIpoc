@@ -452,7 +452,7 @@ uniform bool relit, animated;
 uniform int profile, passView;
 uniform vec3 skyLight, roomLight, keyLight;
 uniform float night, wet, glow;
-float exposure, reflectivity, emission, sunlit, pane;
+float exposure, reflectivity, emission, sunlit, pane, span;
 // A carpet's painted diamond sits below the projected slab. Line them up, and
 // stay inside the diamond so its joins don't pick up the filler or the trim.
 vec2 paintUV() {
@@ -523,7 +523,10 @@ float skyExposure(vec3 n) {
 vec3 lightSurface(vec3 paint) {
     vec3 albedo=paint;
     if(relit && finish==0 && !glazing){
-        vec4 m=texture(materials,paintUV()/vec2(2048.,float(textureSize(atlas,0).y)*2048./float(textureSize(atlas,0).x)));
+        // Name the mip level. An automatic one also reads the neighboring
+        // pixels, which have no value here once they are discarded.
+        vec2 size=vec2(textureSize(atlas,0));
+        vec4 m=textureLod(materials,paintUV()*(size.x/2048.)/size,log2(max(.001,span*(size.x/2048.))));
         shadingNormal=mappedNormal(normal,world*vec3(1.,1.,1.633),uv,(m.rg-.502)*1.25);
         paint*=mix(1.,m.b*1.992,.6);
     }
@@ -791,6 +794,9 @@ vec4 propLight(vec3 paint) {
     return vec4(paint,.12*facing*(.9+.1*sin(t*2.2)));
 }
 void shade() {
+    // Measure the paint before any pixel is discarded.
+    vec2 dx=dFdx(uv), dy=dFdy(uv);
+    span=sqrt(max(dot(dx,dx),dot(dy,dy)));
     if (metal==4 && !mesh) {
         // The sprite holds one fixed view of the glass, and its clear texels
         // hold filler. Projecting either would smear them over the shell.
@@ -823,8 +829,6 @@ void shade() {
     vec4 pixel=texelFetch(atlas,ivec2(coord),0);
     if ((classic || decal || (cutout!=0 && !glazing)) && pixel.a<.5) discard;
     if (classic) { color=pixel; return; }
-    vec2 dx=dFdx(uv), dy=dFdy(uv);
-    float span=sqrt(max(dot(dx,dx),dot(dy,dy)));
     if (glazing && cutout!=0) {
         // Project one odd/odd dot per 2x2 square across the whole shaft.
         // The original isometric UVs would shear the top and opposite side
