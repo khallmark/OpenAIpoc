@@ -1010,7 +1010,7 @@
   "name": "Megaspawn",
   "group": "aliens",
   "art": "mega",
-  "state": "blockout",
+  "state": "pilot",
   "model": "megaspawn",
   "kind": "alien"
  },
@@ -1082,7 +1082,7 @@
   "name": "Spitter",
   "group": "aliens",
   "art": "spitr",
-  "state": "blockout",
+  "state": "pilot",
   "model": "spitter",
   "kind": "alien"
  },
