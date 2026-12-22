@@ -23,7 +23,7 @@ BONES = {
 
 TRUNK = [
     (0, 0.20, 10.2, 0.3, 0.3, "hips"), (0, 0.15, 10.7, 1.5, 1.15, "hips"), (0, 0.10, 12.0, 2.15, 1.6, "hips"), (0, -0.10, 13.6, 2.1, 1.65, "hips"),
-    (0, -0.25, 15.7, 1.95, 1.6, "chest"), (0, -0.55, 17.6, 2.5, 1.9, "chest"), (0, -0.40, 19.3, 3.1, 2.0, "chest"), (0, -0.20, 20.7, 2.85, 1.85, "chest"),
+    (0, -0.25, 15.7, 1.95, 1.6, "chest"), (0, -0.55, 17.6, 2.75, 2.0, "chest"), (0, -0.40, 19.3, 3.45, 2.15, "chest"), (0, -0.20, 20.7, 3.2, 1.95, "chest"),
     (0, -0.55, 22.0, 1.95, 1.5, "neck"), (0, -1.70, 22.75, 1.45, 1.3, "neck"), (0, -3.30, 22.95, 1.16, 1.12, "funnel"), (0, -5.00, 22.9, 1.2, 1.18, "funnel"),
     (0, -6.10, 22.85, 1.42, 1.4, "funnel"), (0, -6.55, 22.8, 1.72, 1.68, "funnel"), (0, -6.85, 22.8, 1.66, 1.62, "funnel"),
 ]
@@ -41,13 +41,13 @@ BONES_ALL = both(BONES)
 
 
 def paints():
-    pebbled(HIDE, 0xA474BC, 0x6A4286, 0xE6C4F2, 0x3E2A4C, 0x2C4632, cell=5.6, height=(6, 24), mesh=0.34, thin=0.045, patchy=(0.50, 0.62), grime=(0x140C1C, 0.8), bump=0.32)
+    leather(HIDE, 0xA070BE, 0x5C3A80, 0xC092DA, 0x32243E, grain=6.4, folds=0.2, height=(3, 25), grime=(0x140C1C, 0.9), rough=0.40, bump=0.36, web=(0x345E42, 0.34, 0.045, (0.44, 0.56)))
 
     def gnarl(n, c, r):
         knot = n.noise(3.4, 5, rough=0.65)
-        c = n.mix(n.math("MULTIPLY", n.ramp(knot, 0.48, 0.70), 0.7), c, rgb(0x8CB890))
-        return n.mix(n.math("MULTIPLY", n.ramp(knot, 0.46, 0.30), 0.6), c, rgb(0x22342C)), r, (knot, 0.12)
-    material(CORD, 0x567E5E, 0.36, 0.0, custom=gnarl, grime=(0x0E1612, 0.8), bevel=0, grime_size=0.7)
+        c = n.mix(n.math("MULTIPLY", n.ramp(knot, 0.48, 0.70), 0.7), c, rgb(0x649A6C))
+        return n.mix(n.math("MULTIPLY", n.ramp(knot, 0.46, 0.30), 0.6), c, rgb(0x3A2A4A)), r, (knot, 0.12)
+    material(CORD, 0x345E42, 0.36, 0.0, custom=gnarl, grime=(0x0E1612, 0.8), bevel=0, grime_size=0.7)
     material(CLAW, 0xC9BBCB, 0.28, 0.0, vary=(0x8E7C94, 1.6, 0.6), grime=(0x2E2036, 0.7), bevel=0, grime_size=0.5)
 
     def gullet(n, c, r):
@@ -119,32 +119,34 @@ def build():
     paints()
     arm = rig("rig", BONES_ALL)
     m = Beast(R)
-    trunk = m.loft(TRUNK, HIDE, 28, bore=((-0.06, 0.93), (0.05, 0.86), (0.45, 0.80), (1.8, 0.62), (3.4, 0.38)), inner=MAW)
+    trunk = m.loft(TRUNK, HIDE, 28, bore=((-0.06, 0.93), (0.05, 0.86), (0.45, 0.72), (1.8, 0.50), (3.4, 0.34)), inner=MAW)
     for path in VEINS:
-        m.vein(trunk, path, 0.19, CORD, 6)
+        m.vein(trunk, path, 0.17, CORD, 6)
     for s in ("l", "r"):
         m.on(s)
-        sleeve = m.loft([(1.6, 0.15, 20.7, 0.3, 0.3, "chest"), (2.0, 0.15, 20.65, 1.0, 1.1, "chest"), (2.9, 0.1, 20.0, 1.05, 1.15, "upperarm_l"), (3.4, 0.2, 18.2, 0.88, 1.0, "upperarm_l"),
+        # The plate's limbs are heavier than the sprites'.
+        heavy = lambda keys, k: [(x, y, z, k * w, k * h, bone) for x, y, z, w, h, bone in keys]
+        sleeve = m.loft(heavy([(1.6, 0.15, 20.7, 0.3, 0.3, "chest"), (2.0, 0.15, 20.65, 1.0, 1.1, "chest"), (2.9, 0.1, 20.0, 1.05, 1.15, "upperarm_l"), (3.4, 0.2, 18.2, 0.88, 1.0, "upperarm_l"),
                 (3.72, 0.35, 16.2, 0.72, 0.8, "upperarm_l"), (3.9, 0.15, 14.8, 0.95, 1.05, "forearm_l"), (4.02, -0.2, 13.2, 0.62, 0.68, "forearm_l"),
-                (4.08, -0.35, 12.3, 0.55, 0.62, "hand_l"), (4.1, -0.5, 11.4, 0.55, 0.72, "hand_l"), (4.08, -0.6, 10.9, 0.3, 0.45, "hand_l")], HIDE, 16, mask=lambda t: 0.9 * smoothstep(4.2, 7.5, t))
+                (4.08, -0.35, 12.3, 0.55, 0.62, "hand_l"), (4.1, -0.5, 11.4, 0.55, 0.72, "hand_l"), (4.08, -0.6, 10.9, 0.3, 0.45, "hand_l")], 1.2), HIDE, 16, mask=lambda t: 0.95 * smoothstep(3.6, 7.0, t))
         for k in range(3):
             # Three hooked claws.
             y = -1.05 + 0.48 * k
             m.loft([(4.1, y + 0.1, 11.3, 0.24, 0.24, "hand_l"), (4.12, y - 0.05, 10.6, 0.22, 0.22, "hand_l"), (4.0, y - 0.12, 10.0, 0.15, 0.15, "hand_l"), (3.75, y - 0.12, 9.55, 0.02, 0.02, "hand_l")], CLAW, 8, 2)
-        leg = m.loft([(1.2, 0.3, 12.8, 0.3, 0.3, "hips"), (1.25, 0.3, 12.2, 1.0, 1.2, "hips"), (1.38, 0.3, 10.4, 1.25, 1.45, "thigh_l"), (1.42, 0.45, 8.3, 1.08, 1.2, "thigh_l"), (1.45, 0.7, 6.6, 0.86, 0.95, "thigh_l"),
-                (1.5, 1.05, 4.7, 0.92, 1.02, "shin_l"), (1.52, 1.35, 2.7, 0.68, 0.78, "shin_l"), (1.55, 1.4, 1.4, 0.74, 0.9, "foot_l"), (1.55, 1.35, 0.7, 0.6, 0.8, "foot_l")], HIDE, 18, mask=lambda t: 0.9 * smoothstep(4.0, 7.5, t))
+        leg = m.loft(heavy([(1.2, 0.3, 12.8, 0.3, 0.3, "hips"), (1.25, 0.3, 12.2, 1.0, 1.2, "hips"), (1.38, 0.3, 10.4, 1.25, 1.45, "thigh_l"), (1.42, 0.45, 8.3, 1.08, 1.2, "thigh_l"), (1.45, 0.7, 6.6, 0.86, 0.95, "thigh_l"),
+                (1.5, 1.05, 4.7, 0.92, 1.02, "shin_l"), (1.52, 1.35, 2.7, 0.68, 0.78, "shin_l"), (1.55, 1.4, 1.4, 0.74, 0.9, "foot_l"), (1.55, 1.35, 0.7, 0.6, 0.8, "foot_l")], 1.14), HIDE, 18, mask=lambda t: 0.95 * smoothstep(3.0, 6.6, t))
         for path in ([(1.6, 200), (2.4, 150), (3.0, 90), (3.6, 60)], [(4.6, 200), (5.0, 140), (4.7, 80), (5.2, 20)], [(2.2, 330), (2.8, 280), (3.5, 300), (4.2, 250)], [(5.4, 330), (5.8, 270), (5.4, 210)]):
-            m.vein(sleeve, path, 0.14, CORD)
+            m.vein(sleeve, path, 0.12, CORD)
         for path in ([(1.8, 180), (2.3, 240), (2.0, 300), (2.5, 350)], [(4.0, 190), (4.4, 250), (4.1, 310), (4.8, 350)], [(4.4, 250), (5.2, 262), (6.0, 280)],
                      [(2.6, 60), (3.1, 100), (2.8, 150), (3.3, 185)], [(3.6, 20), (4.0, 70), (3.7, 120), (4.1, 170)], [(5.0, 30), (5.4, 90), (5.0, 150)]):
-            m.vein(leg, path, 0.15, CORD)
+            m.vein(leg, path, 0.13, CORD)
         m.loft([(1.55, 2.45, 0.55, 0.2, 0.2, "foot_l"), (1.55, 2.2, 0.62, 0.6, 0.55, "foot_l"), (1.58, 1.2, 0.85, 0.82, 0.82, "foot_l"), (1.62, -0.2, 0.72, 0.92, 0.7, "foot_l"),
                 (1.66, -1.0, 0.55, 0.95, 0.53, "foot_l"), (1.68, -1.4, 0.45, 0.7, 0.38, "foot_l")], HIDE, 16, mask=0.9)
         for k in (-1, 1):
             # Two thick toes, split like a hoof.
             x = 1.68 + 0.44 * k
             m.loft([(x, -0.6, 0.55, 0.4, 0.45, "foot_l"), (x + 0.05 * k, -1.6, 0.52, 0.52, 0.5, "foot_l"), (x + 0.09 * k, -2.15, 0.42, 0.42, 0.38, "foot_l"), (x + 0.1 * k, -2.5, 0.25, 0.06, 0.06, "foot_l")], HIDE, 10, mask=0.9)
-    bake([m.object(arm)], 1024, occlusion=1.6)
+    bared(bake([m.object(arm)], 2048, occlusion=1.6))
     socket("muzzle", (0, -6.8, 22.8), arm, aim=(0, -1, 0), bone="funnel")
     clips(Motion(arm, m, BONES_ALL))
 
