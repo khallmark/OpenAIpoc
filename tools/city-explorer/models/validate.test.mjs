@@ -193,9 +193,6 @@ test("suits must share one rest pose", () => {
 const FLOOR = 0.5;
 const DEEPER = {
   megapol: { knee_r: [[/^(kneel_to_prone|prone_to_kneel)/, 0.52]] },
-  "xcom-disruptor": {
-    elbow_l: [[/^crawl_two/, 0.79], [/^fire_prone$/, 0.88], [/^(aim|raise|lower)_prone$|prone.*_two_handed$/, 0.71]],
-  },
 };
 test("kneeling knees and prone elbows rest on the floor", () => {
   const clips = parse(file("humanoid-clips")), bones = scene(clips.json).names, wrong = [];

@@ -4,6 +4,7 @@ eight-way unit sprites (packs xcom4a to xcom4e) give the back, the proportions
 and the poses."""
 
 from bodysuit_parts import *
+from floor_parts import keep, padded, settle
 from level_parts import levels
 
 R = "xcom-disruptor"
@@ -237,9 +238,13 @@ def build():
     bake(parts, 1024, occlusion=1.6)
     levels(parts)
     sockets(arm)
+    # The long point behind the left elbow would go through the floor.
+    settle(arm, (TURNS[:2], TURNS, padded))
 
 
-USES = ["humanoid_parts.py", "suit_parts.py", "bodysuit_parts.py", "level_parts.py"]
-MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid",
+TURNS = ["upperarm_l", "forearm_l", "hand_l"]
+build.finish = keep(TURNS)
+USES = ["bodysuit_parts.py", "floor_parts.py", "humanoid_clips.py", "humanoid_parts.py", "level_parts.py", "suit_parts.py"]
+MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid", "turns": TURNS,
                       "covers": [f"AEQUIPMENTTYPE_X-COM_{x}" for x in ("BODY_SHIELD", "HEAD_SHIELD", "LEFT_ARM_SHIELD", "RIGHT_ARM_SHIELD", "LEG_SHIELDS")],
                       "inferred": ["back plate outline and rear waist pipes, seen only at sprite size", "back of the thighs and greaves", "inner faces of the arms"]})}
