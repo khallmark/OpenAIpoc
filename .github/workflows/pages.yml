@@ -26,7 +26,7 @@ jobs:
           node-version: 24
       - name: Check the model library
         working-directory: tools/city-explorer/models
-        run: node validate.mjs && node --test validate.test.mjs
+        run: node validate.mjs && node --test validate.test.mjs && node --test ../trace.test.mjs
       - name: Verify runtime artwork and build all three viewers
         working-directory: tools/city-explorer
         run: node pages.mjs scenes _site
