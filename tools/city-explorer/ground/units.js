@@ -1,5 +1,5 @@
 // The model library in the battlescape: remastered soldiers and weapons for
-// the firefight, and a line-up of every finished person and alien. The page
+// the firefight, and a line-up of the finished people or aliens. The page
 // keeps its older figures when the library is missing.
 import {RISE, suits, weapons, openFloor} from './battle.js';
 import {project, build, sceneFx} from './effects.js';
@@ -42,8 +42,8 @@ export async function openUnits(gl) {
     const flashes = Object.fromEntries(['fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches'].map(name => [name, gl.getUniformLocation(program, name)]));
 
     const shelf = new Map();
-    function open(id) {
-        if (!shelf.has(id)) shelf.set(id, load(id, `${LIBRARY}glb/`).then(model => Object.assign(model, pen.upload(model.root)))
+    function open(id, size) {
+        if (!shelf.has(id)) shelf.set(id, load(id, `${LIBRARY}glb/`).then(model => Object.assign(model, pen.upload(model.root, size)))
             .catch(e => { shelf.delete(id); throw e; }));
         return shelf.get(id);
     }
@@ -140,12 +140,19 @@ export async function openUnits(gl) {
         }
     }
 
-    let cast = [];
+    let cast = [], turn = 0;
     // Stand the line-up near a point: the largest first and the rest beside
     // it, across the screen. Returns what to frame and who found no room.
-    async function gather(map, level, near) {
-        const ids = new Set(finished.filter(r => r.kind==='agent' || r.kind==='alien').map(r => r.model));
-        const models = (await Promise.all([...ids].map(id => open(id).catch(e => console.warn(`${id} is missing from the line-up.`, e))))).filter(Boolean);
+    async function gather(kind, map, level, near) {
+        const mine = ++turn;
+        // The Overspawn is as large as a building, so it stays in the city.
+        const ids = new Set(finished.filter(r => r.kind===kind && r.build!=='city creature').flatMap(r => r.looks ?? [r.model])), models = [];
+        // One at a time, and at half size: together they are too much for a phone.
+        for (const id of ids) {
+            const model = await open(id, 512).catch(e => console.warn(`${id} is missing from the line-up.`, e));
+            if (model) models.push(model);
+        }
+        if (mine !== turn) return null; // replaced or dismissed meanwhile
         if (!models.length) throw Error('No unit could be loaded.');
         const floor = openFloor(map, level), taken = new Set(), missing = [];
         const c = Math.cos(YAW), s = Math.sin(YAW), turned = (x, z) => [x*s+z*c, z*s-x*c];
@@ -173,7 +180,7 @@ export async function openUnits(gl) {
                 if (!floor.seen([x+c*size.z*.45, y+s*size.z*.45, floor.z+1], TO_CAMERA)) score += 400;
                 if (!best || score < best.score) best = {score, x, y, cells, frame};
             }
-            if (!best) { missing.push(rows.find(r => r.model===model.id).name); continue; }
+            if (!best) { missing.push(rows.find(r => (r.looks ?? [r.model]).includes(model.id)).name); continue; }
             if (!cast.length) near = [best.x, best.y];
             best.cells.forEach(cell => taken.add(cell));
             const {x, y, frame} = best;
@@ -193,5 +200,5 @@ export async function openUnits(gl) {
         });
         return true;
     }
-    return {on: true, muzzles, fight, gather, parade, dismiss: () => { cast = []; }};
+    return {on: true, muzzles, fight, gather, parade, dismiss: () => { cast = []; turn++; }};
 }

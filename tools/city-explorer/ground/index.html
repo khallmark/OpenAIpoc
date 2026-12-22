@@ -50,7 +50,9 @@
       <button id="replay" title="Replay from the first shot (B)" disabled>Replay</button>
       <button id="intact" title="Restore the intact building" disabled>Reset</button>
       <button id="remaster" aria-pressed="true" title="Draw the remastered soldiers and weapons, or the older ones" hidden>New models</button>
-      <button id="lineup" aria-pressed="false" title="Stand every finished person and alien on this floor" hidden>Line-up</button>
+      <select id="lineup" aria-label="Line-up" title="Stand the finished people or aliens on this floor" hidden>
+        <option value="">No line-up</option><option value="agent">People</option><option value="alien">Aliens</option>
+      </select>
       <input id="clock" type="range" min="0" max="30" step="0.01" value="0" aria-label="Battle time" disabled>
       <output id="clockText"></output>
       <label title="Same seed, same floor: same shots, blasts and collapse">Seed <input id="seed" type="number" min="1" max="9999" value="7"></label>

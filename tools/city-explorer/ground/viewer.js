@@ -104,7 +104,7 @@ function floor(level) {
     $('solo').setAttribute('aria-pressed', camera.solo);
     $('walls').setAttribute('aria-pressed', camera.walls);
     history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}`);
-    if (pressed('lineup')) gather();
+    if ($('lineup').value) gather();
     draw();
 }
 
@@ -213,7 +213,6 @@ function note(text = '') {
     $('battleNote').textContent = text;
     $('battleNote').hidden = !text;
 }
-const pressed = id => $(id).getAttribute('aria-pressed')==='true';
 // Stand the line-up on this floor, near the middle of the view.
 async function gather(show) {
     const here = map, {level, yaw, pitch} = camera, side = -camera.x/camera.zoom;
@@ -222,24 +221,23 @@ async function gather(show) {
                   map.size[1]*12+(depth*Math.sin(yaw)-side*Math.cos(yaw))/Math.SQRT2];
     if (show) note('Loading the line-up…');
     try {
-        const {missing, middle, width, height} = await units.gather(map, level, near);
-        if (!pressed('lineup')) return units.dismiss();
-        if (map !== here || camera.level !== level) return;
-        note(missing.length ? `No room on this floor for: ${missing.join(', ')}.` : '');
+        const found = await units.gather($('lineup').value, map, level, near);
+        if (!found || map !== here) return;
+        const {missing, middle, width, height} = found;
+        note(!(width > 0) ? 'No room for a line-up here. Choose another floor or layout.' : missing.length ? `No room on this floor for: ${missing.join(', ')}.` : '');
         if (show && width > 0) focus(middle, Math.min(canvas.clientWidth*.75/width, canvas.clientHeight*.5/height)/Math.SQRT2/fitZoom);
         draw();
     } catch (e) {
         console.warn('The line-up could not be loaded.', e);
-        lineUp(false);
+        lineUp('');
         note('The line-up could not be loaded. Try again.');
     }
 }
-function lineUp(on) {
-    if (pressed('lineup') === on) return;
-    $('lineup').setAttribute('aria-pressed', on);
+function lineUp(kind) {
+    $('lineup').value = kind;
     note();
-    if (on) gather(true);
-    else units.dismiss();
+    units?.dismiss();
+    if (kind) gather(true);
     draw();
 }
 function clearFight() {
@@ -256,7 +254,7 @@ function clearFight() {
 // Bake once per map, floor and seed; every frame after that is a lookup.
 function arm() {
     if (fight.timeline) return true;
-    lineUp(false);
+    lineUp('');
     const {atlas, vertices} = prepared;
     const timeline = stage(map, {seed: fight.seed, level: camera.level, atlas, vertices});
     if (!timeline.shots.length) {
@@ -295,13 +293,13 @@ $('remaster').onclick = () => {
     $('remaster').setAttribute('aria-pressed', units.on);
     draw();
 };
-$('lineup').onclick = () => {
-    if (!map) return;
-    if (!pressed('lineup')) {
+$('lineup').onchange = () => {
+    if (!map) return lineUp('');
+    if ($('lineup').value) {
         clearFight();
         if (camera.mode === 'classic') changeMode('model');
     }
-    lineUp(!pressed('lineup'));
+    lineUp($('lineup').value);
 };
 $('seed').onchange = () => {
     fight.seed = clamp(Math.floor(Number($('seed').value)), 1, 9999);
