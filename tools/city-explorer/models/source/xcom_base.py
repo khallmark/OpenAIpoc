@@ -1,7 +1,9 @@
-"""The plain X-COM agent: peaked cap, red shirt, pale vest and breeches, black
-gauntlets and boots. The Equip Unit screen draws him from the front in colour,
-the agent photos show the cap, and the unit sprites (packs xcom1a to xcom1e)
-give the back, the sides and the proportions."""
+"""The plain X-COM agent: peaked cap, pale vest over a black undershirt, red
+sleeves, dark breeches, black gauntlets and boots. The title picture of the
+UFOpaedia's staff pages shows his chest and sleeves, the Equip Unit screen the
+rest of his front, and the unit sprites (packs xcom1a to xcom1e) give the back,
+the sides and the proportions. The Equip Unit screen has red between the halves
+of the vest; the UFOpaedia and the sprites have it on the sleeves only."""
 
 import humanoid_parts as base
 from civilian_parts import *
@@ -21,11 +23,13 @@ def satin(n, c):
 
 
 def chaps(n, c):
-    """Grey breeches, pale along the inner cut (the mask) and down the back."""
+    """Dark breeches, paler along the inner cut (the mask), with pale patches
+    down the back."""
     y, z = (n.new("SeparateXYZ", {0: n.pos}).outputs[i] for i in (1, 2))
     back = n.math("MULTIPLY", n.ramp(y, 0.35, 1.05), n.ramp(z, 7.6, 9.0))
-    pale = n.math("MAXIMUM", n.math("MULTIPLY", back, 0.75), n.math("MAXIMUM", n.attr(), 0.0))
-    return n.mix(pale, c, rgb(0x969E9E))
+    patch = n.ramp(n.noise(1.0, 2, n.scaled((0.8, 0.8, 0.35)), 0.4, 0.2), 0.42, 0.62)
+    c = n.mix(n.math("MAXIMUM", n.attr(), 0.0), c, rgb(0x6E7576))
+    return n.mix(n.math("MULTIPLY", n.math("MULTIPLY", back, patch), 0.75), c, rgb(0x858C8C))
 
 
 def hide(name, color, light, rough=0.34):
@@ -71,9 +75,10 @@ def paints():
     camo = marble((0x8C190D, 1.5, 0.54), (0x3C0A08, 1.9, 0.56), size=1.0)
     c = kinds(R, "tan", {
         "shirt": ("suit", fabric, 0x6C100A, 0x200504, {"pattern": camo, "fold": 0.06, "rough": 0.8}),
-        "vest": ("plate", fabric, 0x868D8D, 0x343A3D, {"pattern": satin, "fold": 0.07, "sheen": 0.75, "scale": 0.8}),
-        "sash": ("plate", fabric, 0x5A6265, 0x262B2E, {"fold": 0.05, "sheen": 0.4}),
-        "breeches": ("suit", fabric, 0x3A3F3E, 0x1A1D1E, {"pattern": chaps, "fold": 0.05, "sheen": 0.45, "scale": 0.8}),
+        "under": ("dark", fabric, 0x141315, 0x070607, {"fold": 0.03, "scale": 2.0}),
+        "vest": ("plate", fabric, 0x949B9C, 0x434A4D, {"pattern": satin, "fold": 0.07, "sheen": 0.75, "scale": 0.8}),
+        "sash": ("plate", fabric, 0x474D50, 0x202427, {"fold": 0.05, "sheen": 0.4}),
+        "breeches": ("suit", fabric, 0x3B3D3E, 0x1A1C1D, {"pattern": chaps, "fold": 0.05, "sheen": 0.45, "scale": 0.8}),
         "cap": ("dark", fur, 0x2A282B, 0x5C5A5E),
         "web": ("dark", fabric, 0x242124, 0x0A090A, {"fold": 0.03, "scale": 2.5}),
         "leather": ("dark", hide, 0x232024, 0x5E5A60),
@@ -138,11 +143,11 @@ def body(m, c):
     skin_ = figure(MAN)
     cloth_ = lambda u, z, d=0.0: skin_(u, z, d + 0.06)
     front, rear = flat(skin_), flat(skin_, True)
-    loft(m, cloth_, [13.8, 14.7, 15.4, 16.1, 16.9, 17.7, 18.5, 19.2, 19.8, 20.3, 20.75, 21.1], c["shirt"], trunk_weight, 22)
+    loft(m, cloth_, [13.8, 14.7, 15.4, 16.1, 16.9, 17.7, 18.5, 19.2, 19.8, 20.3, 20.75, 21.1], c["under"], trunk_weight, 22)
     # Open collar with a brass pin on each point, and the zip.
     soft = lambda p: trunk_weight(min(21.4, p.z))
     neck = torso([(20.6, 1.75, 1.36, 0.15), (21.0, 1.28, 1.20, 0.14), (21.5, 1.10, 1.12, 0.10), (22.2, 1.16, 1.20, 0.08)])
-    drape(m, neck, lambda u: 21.95 - 0.30 * cos(math.radians(u)), 20.75, c["shirt"], weight=soft, arc=lambda t: (lerp(24, 4, t), 360 - lerp(24, 4, t)), sides=18, rows=3, thick=0.13)
+    drape(m, neck, lambda u: 21.95 - 0.30 * cos(math.radians(u)), 20.75, c["under"], weight=soft, arc=lambda t: (lerp(24, 4, t), 360 - lerp(24, 4, t)), sides=18, rows=3, thick=0.13)
     strap(m, cloth_, [(0, 20.95), (0, 18.0), (0, 15.2)], 0.13, c["leather"], 0.05, 0.07, n=10)
     for s in "lr":
         m.on(s).rigid("chest")
@@ -168,12 +173,16 @@ def body(m, c):
             rows.append(row)
         m.grid(rows, c["vest"], flip=True)
     m.on("l").rigid("chest")
-    # Right breast: one broad panel with a notch in its lower edge.
+    # The vest: two broad halves that close to a point under the breastbone and
+    # reach the belt, each with a flap at the side.
+    half = [(0.98, 20.55), (0.74, 19.9), (0.62, 19.0), (0.36, 17.9), (0.03, 16.9), (0.03, 15.05), (1.95, 15.05), (2.30, 16.4), (2.50, 17.7), (2.50, 19.3), (2.30, 20.35)]
+    flap = [(1.72, 19.0), (2.42, 18.75), (2.48, 17.45), (1.86, 17.2), (1.70, 17.6)]
     first = len(m.verts)
-    m.cut(front, [(-1.0, 20.55), (-0.62, 20.0), (-0.42, 19.2), (-0.46, 18.3), (-0.72, 17.95), (-1.20, 18.12), (-1.50, 18.0), (-1.95, 17.55), (-2.45, 17.95), (-2.50, 19.3), (-2.30, 20.35)], c["vest"], 0.24, step=0.55, edge=0.13, dome=0.22)
-    # Left breast: narrower, over a darker sash that crosses to the buckle.
-    m.cut(front, [(2.30, 17.95), (2.22, 15.2), (0.35, 15.05), (-0.35, 15.2), (0.62, 17.2), (0.72, 18.4)], c["sash"], 0.15, step=0.6, edge=0.10, dome=0.06)
-    m.cut(front, [(1.0, 20.55), (0.80, 19.6), (0.62, 18.6), (0.50, 17.0), (0.95, 17.75), (1.45, 18.1), (2.05, 17.6), (2.50, 17.95), (2.50, 19.3), (2.30, 20.35)], c["vest"], 0.26, step=0.55, edge=0.13, dome=0.16)
+    for lift, outline, dome in ((0.25, half, 0.16), (0.40, flap, 0.03)):
+        m.cut(front, [(-x, z) for x, z in outline], c["vest"], lift, step=0.8, edge=0.11, dome=dome)
+        m.cut(front, outline[::-1], c["vest"], lift, step=0.8, edge=0.11, dome=dome)
+    # A darker sash crosses from the left side to the buckle.
+    m.cut(front, [(2.32, 16.9), (2.22, 15.2), (0.35, 15.05), (-0.35, 15.2), (0.95, 16.35), (1.6, 17.0)], c["sash"], 0.52, step=0.8, edge=0.08, dome=0.05)
     bend(m, first)
     # The sprites show a broad pale back, darker down the spine, that ends
     # above the waist.
@@ -185,7 +194,7 @@ def body(m, c):
     m.on("l")
     m.rigid("chest")
     for x, z in ((-2.16, 18.15), (2.16, 18.15)):
-        stud(m, front, x, z, c["brass"], 0.14, 0.26)
+        stud(m, front, x, z, c["brass"], 0.14, 0.42)
     # Radio: brass speaker in a dark case, with its aerial.
     p = front(1.32, 19.35, 0.36)
     n = Vector((0.16, -1, 0.10)).normalized()
