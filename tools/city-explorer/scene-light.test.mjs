@@ -27,13 +27,16 @@ test('each program gets only the active lights, including an empty frame after r
     const gl = {getUniformLocation: (_, name) => name,
         uniform1i: (name, value) => values.set(name, value),
         uniform1f: (name, value) => values.set(name, value),
+        uniform3fv: (name, value) => values.set(name, [...value]),
         uniform4fv: (name, value) => values.set(name, [...value])};
-    const lights = Array.from({length:10}, (_, i) => ({position:[i,8,12], color:[.25,.5,1], radius:36, intensity:2}));
+    const lights = Array.from({length:10}, (_, i) => ({position:[i,8,12], color:[.25,.5,1], radius:36, intensity:2,
+        ...(i===6 && {tail:[-9,4,2]})}));
     bindNearby(gl, program, {rise:1.633, lights});
     assert.equal(values.get('nearbyCount'), 8);
     assert.equal(values.get('nearbyRise'), 1.633);
     assert.deepEqual(values.get('nearbySource[0]').slice(-4), [7,8,12,36]);
     assert.deepEqual(values.get('nearbyColor[0]').slice(-4), [.25,.5,1,2]);
+    assert.deepEqual(values.get('nearbyTail[0]').slice(-6), [-9,4,2,0,0,0]);
     bindNearby(gl, program, {rise:1.633, lights:[]});
     assert.equal(values.get('nearbyCount'), 0);
 });
