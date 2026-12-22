@@ -785,7 +785,8 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
             const [nodes,triangles,parts]=tracer.textures;
             const sky=rig.room.map((c,i)=>((c+rig.sky[i])*.5)**2.2*room*.52), sun=rig.key.map(c=>c**1.4*room*.96);
             const s=[-.72,.46,1.633], long=Math.hypot(...s);
-            core.draw({view,viewport,center,texel,lights:list,balls,moving,stamp:[room,camera.level,camera.solo,walls,fixed.power,tracer.version],
+            // The low ground mist and the spores of alien rooms are left out, as for units.
+            return core.draw({view,viewport,center,texel,lights:list,balls,moving,stamp:[room,camera.level,camera.solo,walls,fixed.power,tracer.version],
                 trees:{rayNodes:nodes,rayTriangles:triangles,rayParts:parts,rayVertices:tracer.vertices(),rayLamps:tracer.lamps(fixed.lamps)},polish:state.polish ?? look.polish,
                 sky,sun:s.map(v=>v/long),sunTint:sun,haze:[rig.haze[0],front],fogColor:this.rig(rig).fog,
                 values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,lampTiles:{ints3:fixed.size},lampPower:fixed.power,rayWalls:{int:+walls},alien,carpet,

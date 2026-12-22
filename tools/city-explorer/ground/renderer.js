@@ -2487,7 +2487,7 @@ export function renderer(canvas, lab = null) {
         } else if (live && rig.bio) gl.uniform3fv(composite.light, rig.bio.map(c => c*.9*glow));
         else gl.uniform3f(composite.light, 0, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
-        if (traced) trial.path.draw({camera, time:now ?? 0, viewport:[canvas.width,canvas.height], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10],
+        const drawn = traced && trial.path.draw({camera, time:now ?? 0, viewport:[canvas.width,canvas.height], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10],
             view:{angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h], floors:[solo ? level-1 : 0, level-1]},
             front, rig, lights:lights || [], lamps:near, fixed:{lamps, size:map.size, power:1.5*lampShare*Math.min(1,glow)}, carpet, battle, lifts, cells, walls, alien:profiles.indexOf(camera.profile)===2 || profiles.indexOf(camera.profile)===3 ? 1 : 0, texel:1/(zoom*ratio)});
         gl.depthFunc(gl.LESS);
@@ -2677,7 +2677,7 @@ export function renderer(canvas, lab = null) {
             gl.depthMask(true);
             gl.disable(gl.BLEND);
         }
-        return traced || animate || (parade && time!=null);
+        return drawn ? 'traced' : traced || animate || (parade && time!=null);
     }
     return {setAtlas, setMap, setRoster: fx.setRoster, setUnits: u => { units = u; }, draw};
 }
