@@ -40,9 +40,12 @@ PARTS = ("body", "legs", "helmet", "left_arm", "right_arm")
 
 
 def load(name):
-    """The objects of one finished model."""
-    before = set(bpy.data.objects)
+    """The objects of one finished model, without its clips: a suit may turn
+    the shared body's arms its own way, which would be wrong on another body."""
+    before, clips_before = set(bpy.data.objects), set(bpy.data.actions)
     bpy.ops.import_scene.gltf(filepath=str(HERE.parent / "glb" / f"{name}.glb"))
+    for a in set(bpy.data.actions) - clips_before:
+        bpy.data.actions.remove(a)
     return {o.name.split(".")[0]: o for o in set(bpy.data.objects) - before}
 
 
