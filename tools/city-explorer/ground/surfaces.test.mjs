@@ -137,6 +137,32 @@ async function fields() {
     return [layers,await frame(36,'12',3,-36,52.8,.3),await frame(37,'16',4,0,31.5,1.05)];
 }
 
+// Offices floors and the real grate share a mesh, and can share a batch. Count
+// the pixels each covers from straight above.
+async function solidFloors() {
+    const {decode}=await import('/ground/decode.js');
+    const {renderer}=await import('/ground/renderer.js');
+    const response=await fetch('/scenes/ground-06.bin');
+    const pack=decode(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    pack.atlas.pixels.fill(255);
+    const map=pack.views.find(v=>v.key==='01');
+    const grate=map.batches.find(b=>map.instances[b.offset/2+3]>>3===15);
+    const canvas=document.createElement('canvas');
+    canvas.style='width:360px;height:220px';
+    document.body.append(canvas);
+    const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
+    return [[3],[15],[35],[36],[47],[48],[15,3,3,48],[3,15,48,3],[3,3,3,3],[15,48,15,48]].map(sprites=>{
+        const instances=new Uint16Array(sprites.flatMap((sprite,i)=>[map.size[0]/2+2*(i&1),map.size[1]/2+(i&2),0,8*sprite]));
+        gpu.setAtlas(pack);
+        gpu.setMap({...map,instances,classic:undefined,moving:[],batches:[{...grate,offset:0,copies:sprites.length}]});
+        gpu.draw({yaw:0,pitch:Math.PI/2,x:0,y:0,zoom:1,level:1,walls:true,mode:'model',lit:false,profile:'interior'},null);
+        const data=new Uint8Array(canvas.width*canvas.height*4);
+        gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
+        if (gl.getError()) throw Error('WebGL error on Offices floors');
+        return data.filter((v,i)=>i%4===3 && v>127).length;
+    });
+}
+
 async function glassFlash() {
     const {decode}=await import('/ground/decode.js');
     const {renderer}=await import('/ground/renderer.js');
@@ -281,6 +307,7 @@ try {
     page=await launch({width:360,height:220,ratio:2});
     await page.go(server.url+'/audit/');
     const [layers,church,access]=await page.run(`(${fields})()`);
+    const [grate,...floors]=await page.run(`(${solidFloors})()`), mixed=floors.splice(5);
     await page.run(`(${glassFlash})()`);
     const [floor,filler]=await page.run(`(${floorJoins})()`);
     const corridor=await page.run(`(${flashWalls})()`);
@@ -303,6 +330,10 @@ try {
         assert(block.every(pixel=>near(pixel,block[0])) && a===255 && g>50 && Math.min(r,b)>100 && Math.max(r,b)<180,
             `glass is not smooth at 1:1: ${JSON.stringify(layers.sprites)}`);
     }
+    assert(grate>500 && grate<.8*floors[0],`the Offices grate lost its holes: ${grate} of ${floors[0]}`);
+    assert(floors.every(n=>n===floors[0]),`an Offices floor has holes: ${floors}`);
+    // Opposite mixes cover the same as a batch of each.
+    assert.equal(mixed[0]+mixed[1],mixed[2]+mixed[3],`a shared batch mixes up floors and grates: ${mixed}`);
     const {specked,framed,patterned}=layers.panes;
     const clear=([,,,a])=>Math.abs(a-132)<8;
     for (const colors of specked) {

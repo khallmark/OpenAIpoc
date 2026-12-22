@@ -30,6 +30,11 @@ function tint(out, start, ink) {
     }
 }
 
+// Skip the generated grain, for surfaces the art paints flat.
+function plain(out, start) {
+    for (let i=start; i<out.length; i+=8) out[i+7]=1;
+}
+
 function block(out, transform, x,y,z, X,Y,Z, ink) {
     const start=out.length;
     const pts = [];
@@ -775,7 +780,7 @@ for (const prefix of ['01F1','15F2']) {
 
 // The reverse sprites show mostly the stone backing. Carry the runner and
 // its trim across the full width instead of projecting that backing uphill.
-function senateStep(out,orient,x,end,h,carpet) {
+function senateStep(out,orient,x,end,h,carpet,side) {
     const center=orient([(x+end)/2,12,h-1]);
     const riser=carpet ? 165 : 235;
     const strip=(a,z,b,Z,ink)=>{
@@ -786,10 +791,19 @@ function senateStep(out,orient,x,end,h,carpet) {
     strip(x,h-2,x,h-.45,riser);
     strip(x,h-.45,x,h,carpet ? 89 : 19);
     strip(x,h,end,h,carpet ? 163 : 18);
-    for (const y of [0,24]) {
+    // Edge the walls like the steps they meet. Pale stone would show as a
+    // line where two runners join.
+    const edge=.5, low=h-2, wall=(y,a,z,b,Z,ink)=>{
         const start=out.length;
-        face(out,[[x,y,0],[end,y,0],[end,y,h],[x,y,h]].map(orient),center);
-        tint(out,start,riser);
+        face(out,[[a,y,z],[b,y,z],[b,y,Z],[a,y,Z]].map(orient),center);
+        tint(out,start,ink);
+        plain(out,start);
+    };
+    for (const y of [0,24]) {
+        if (low>0) wall(y,x,0,end,low,side);
+        wall(y,x+edge,low,end,h-edge,side);
+        wall(y,x,low,x+edge,h-edge,riser);
+        wall(y,x,h-edge,end,h,riser);
     }
     if (x===0 && h>2) strip(x,0,x,h-2,riser);
     if (end===24) strip(end,0,end,h,riser);
@@ -804,15 +818,20 @@ function stairs(out, direction, upper, style) {
     };
     const solid = style!=='open';
     const count = solid ? 5 : 6;
+    // The art paints the wall below the steps cream, except for slate below
+    // the stone borders in y- and x-.
+    const side = style==='stone' && direction[1]==='-' ? 229 : 18;
     for (let i=0; i<count; i++) {
         const h = base+(i+1)*10/count, x=i*24/count, end=(i+1)*24/count;
         if (style==='stone' || style==='cap') {
             const cap=style==='cap', bottom=cap ? 0 : h;
             // Split the parapet at floor height so the cutaway hides its cap.
             const top=cap ? Math.min(10,h+12-20) : Math.min(20,h+12);
-            if (!cap) senateStep(out,orient,x,end,h,false);
-            if (top>bottom) block(out,orient,x,8,bottom,end,16,top,234);
-        } else if (style==='carpet') senateStep(out,orient,x,end,h,true);
+            if (!cap) senateStep(out,orient,x,end,h,false,side);
+            const start=out.length;
+            if (top>bottom) block(out,orient,x,8,bottom,end,16,top,18);
+            plain(out,start);
+        } else if (style==='carpet') senateStep(out,orient,x,end,h,true,side);
         else block(out,orient,x,0,solid ? 0 : h-.85,end,24,h);
     }
     if (!solid) {

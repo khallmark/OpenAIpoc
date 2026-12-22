@@ -1309,6 +1309,26 @@ const carpetSprites = {
     '15ACPOSH': [19,20,21,48]
 };
 
+// The game gives these floors the collision shape of the Offices grate,
+// sprite 3, but the art paints them solid. Draw them with the plain slab.
+const solidFloors = {'06OFFICE': [15,35,36,47,48]};
+function plainFloors(scene, id) {
+    const floors = solidFloors[id];
+    if (!floors) return scene.batches;
+    // A grate can share a batch with them. Split it in place so every part
+    // keeps its instance, for damage and Classic.
+    return scene.batches.flatMap(batch => {
+        const runs = [];
+        for (let offset=batch.offset; offset<batch.offset+8*batch.copies; offset+=8) {
+            const plain = floors.includes(scene.instances[offset/2+3]>>3);
+            if (runs.at(-1)?.plain===plain) runs.at(-1).copies++;
+            // The first mesh in the pack is the slab.
+            else runs.push({...batch, offset, copies:1, plain, ...(plain && {start:0, count:36})});
+        }
+        return runs;
+    });
+}
+
 // Both GND formats keep the same local sprite numbers, but the reduced
 // atlas loses checkerboard transparency. Use the identified wall panes,
 // not blue paint (also used on handrails, doors and striped wallpaper).
@@ -1989,7 +2009,7 @@ export function renderer(canvas) {
     }
     function setMap(scene) {
         map = scene;
-        solid = scene.batches.filter(b=>!b.glass);
+        solid = plainFloors(scene, setId).filter(b=>!b.glass);
         glass = scene.batches.filter(b=>b.glass && b.effect!=='joined').map(b=>{
             const shell=curvedShell(setId,scene.instances[b.offset/2+3]);
             const sprite = scene.instances[b.offset/2+3]>>3;

@@ -1,4 +1,5 @@
 #include "game/ui/tileview/groundgl.h"
+#include <algorithm>
 #include <boost/property_tree/json_parser.hpp>
 #include <cmath>
 #include <cstring>
@@ -27,6 +28,45 @@ std::array<int, N> numbers(const boost::property_tree::ptree &row, size_t extra 
 		values[i++] = value;
 	}
 	return values;
+}
+
+// Keep in step with plainFloors in ground/renderer.js. These Offices floors
+// have the collision shape of the grate, sprite 3, but the art paints them
+// solid. Draw them with the slab, the first mesh in the pack.
+void plainFloors(GroundMesh &map)
+{
+	if (map.tileset != "06OFFICE")
+		return;
+	constexpr std::array<int, 5> floors{15, 35, 36, 47, 48};
+	constexpr int slab = 36;
+	if (map.vertices.size() < slab * 8)
+		throw std::runtime_error("Missing floor slab");
+	std::vector<GroundMesh::Batch> runs;
+	for (const auto &batch : map.batches)
+	{
+		bool last = false;
+		for (int i = 0; i < batch.copies; i++)
+		{
+			size_t offset = batch.offset + i * sizeof(map.instances[0]);
+			int sprite = map.instances[offset / sizeof(map.instances[0])][3] >> 3;
+			bool plain = std::find(floors.begin(), floors.end(), sprite) != floors.end();
+			if (i && plain == last)
+			{
+				runs.back().copies++;
+				continue;
+			}
+			runs.push_back(batch);
+			runs.back().offset = offset;
+			runs.back().copies = 1;
+			if (plain)
+			{
+				runs.back().start = 0;
+				runs.back().count = slab;
+			}
+			last = plain;
+		}
+	}
+	map.batches = std::move(runs);
 }
 } // namespace
 
@@ -126,6 +166,7 @@ GroundMesh GroundMesh::decode(const std::vector<uint8_t> &data, size_t layout)
 		read(map.instances, copies);
 		if (full)
 			read(map.sprites, copies);
+		plainFloors(map);
 	}
 	if (cursor != end || map.instances.empty())
 		throw std::runtime_error("Invalid ground layout");
