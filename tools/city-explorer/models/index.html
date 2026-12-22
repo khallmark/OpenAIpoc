@@ -116,6 +116,7 @@
     <a id="ground" href="../ground/">Battlescape</a>
   </div>
   <div id="versions" role="group" aria-label="Versions to compare"><span>Compare</span></div>
+  <button id="lights" aria-pressed="false" title="Smooth the dithered paint">Anti-dither</button>
 </header>
 <aside id="selector" class="panel">
   <h2><button aria-controls="list" aria-expanded="true">Models</button></h2>
@@ -141,7 +142,7 @@
 import { T, createStage, load, play as start, release, attach, steady, wear, bounds, camera } from "./stage.js";
 import { oldVersions, hulls, align, drawOld } from "./old.js";
 import { createEffects } from "./effects.js";
-import { lab, trial } from "../vehicles/hull.js";
+import { lab, trial, openLab } from "../vehicles/hull.js";
 const $ = (q) => document.querySelector(q), canvas = $("canvas");
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const stage = createStage(canvas);
@@ -348,7 +349,7 @@ async function build(mine) {
   if (mine === job) await plate(mine);
 }
 
-// The ?lab experiment: swap each base texture for its changed twin.
+// The anti-dither filter: swap each base texture for its changed twin.
 function retouch() {
   stage.pivot.traverse((o) => {
     const m = o.isMesh && o.material;
@@ -357,7 +358,7 @@ function retouch() {
     m.map = m.userData.twin(trial.state);
   });
 }
-if (lab) addEventListener("lab", retouch);
+addEventListener("lab", retouch);
 
 const measure = (s) => `${s.y.toFixed(1)} high, ${s.x.toFixed(1)} wide, ${s.z.toFixed(1)} long`;
 function fit(box) {
@@ -797,4 +798,14 @@ browse(!cars && !linked());
 document.querySelector(`nav [data-id="${state.id}"]`)?.scrollIntoView({ block: "center" });
 if ($("#gallery").hidden) await choose(state.id);
 else await show();
+// Its code loads on the first press, and the old hulls need another build.
+$("#lights").onclick = async ({ currentTarget: button }) => {
+  if (lab) return void (button.ariaPressed = String(trial.toggle()));
+  button.disabled = true;
+  try { await openLab(); button.ariaPressed = "true"; }
+  catch (error) { console.warn(error); button.title = "Unavailable on this device"; return; }
+  button.disabled = false;
+  await show();
+};
+if (address.searchParams.has("lab")) $("#lights").click();
 </script>

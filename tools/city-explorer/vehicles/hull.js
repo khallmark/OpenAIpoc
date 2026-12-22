@@ -6,10 +6,14 @@ import { itemModel, emptyModel } from "./equipment.js";
 
 const data = (f) => new URL(`data/${f}`, import.meta.url).href;
 
-// The ?lab experiment, for this viewer and the model library. See lab.js.
-export const lab = new URLSearchParams(location.search).has("lab") ? await import("../lab.js").catch(() => null) : null;
-export const trial = lab?.panel(["undither", "mask"], () => dispatchEvent(new Event("lab")));
-if (trial) window.lab = { ...lab, ...trial };
+// The anti-dither filter, for hulls and the model library. See lab.js.
+export let lab, trial;
+export async function openLab() {
+  const next = await import("../lab.js");
+  trial = next.panel(["undither", "mask"], () => dispatchEvent(new Event("lab")));
+  lab = next;
+  window.lab = { ...lab, ...trial };
+}
 
 // Paint each pixel from the sprite facing that sees it most squarely, using
 // the same projection and anchors as carve.py. Vertex colours only fill in

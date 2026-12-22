@@ -113,7 +113,6 @@ def assemble(cd):
     # Keep the private single-file viewer usable without a module server.
     light = (root / "scene-light.js").read_text(encoding="utf-8")
     page = page.replace("/*scene-light*/", light.replace("export ", ""))
-    page = page.replace("/*lab*/", "const lab=null;")
     for name in ("study", "private", "surface", "modules", "buildings", "districts", "vegetation", "transit",
                  "landmarks", "geometry", "lighting", "renderer", "craft", "physics", "flight", "sprites",
                  "reflections", "storm", "battle", "camera"):

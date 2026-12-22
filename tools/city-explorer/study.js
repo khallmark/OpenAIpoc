@@ -97,7 +97,7 @@ function thunder(audio,delay,deep){
  sound.connect(filter).connect(gain).connect(audio.destination);sound.start(start);
  return sound;
 }
-window.study=(city,refresh,stormFrame,saved)=>{
+window.study=(city,refresh,stormFrame,saved,openLab)=>{
  const panel=document.createElement('div');
  panel.id='study';
  panel.innerHTML=`<style>
@@ -242,6 +242,21 @@ window.study=(city,refresh,stormFrame,saved)=>{
   if(!rain.hidden)drops(performance.now());
  }
  fixed.onclick=()=>change(false);dynamic.onclick=slider.oninput=()=>change(true);
+ // The lab's code loads on the first press. After that, the button shows and
+ // hides its panel, and the chosen effects stay on.
+ const lights=document.createElement('button');
+ let lab;
+ lights.id='lights';lights.textContent='Lighting';lights.title='Ray tracing and anti-dither';lights.setAttribute('aria-pressed','false');
+ lights.onclick=async()=>{
+  lights.disabled=true;
+  try{
+   const shown=lab?lab.toggle():!!(lab=await openLab());
+   lights.setAttribute('aria-pressed',shown);
+  }catch(e){console.warn('The lighting effects are unavailable.',e);lights.title='Unavailable on this device';return}
+  lights.disabled=false;
+ };
+ panel.append(lights);
+ if(new URLSearchParams(location.search).has('lab'))lights.click();
  change(saved?.get('fixed')!=='1');
  // City: repaint the still frame. Ground: enable only the weather a setting can have.
  if(city)return ()=>{

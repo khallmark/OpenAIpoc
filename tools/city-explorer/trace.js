@@ -1,4 +1,4 @@
-// Experiment, loaded only by ?lab. Search trees over the solid triangles of a
+// For the Lighting button. Search trees over the solid triangles of a
 // map, for the path tracers. WebGL has no ray tracing hardware interface, so
 // the trees live in ordinary textures.
 export const WIDTH=2048;

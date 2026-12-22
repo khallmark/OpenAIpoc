@@ -184,7 +184,7 @@
           aria-pressed="true"
           title="Shared lighting and shadows in Upscaled and Filled modes"
         >
-          Lighting
+          Shading
         </button>
         <button class="bar" id="remaster" aria-pressed="true" title="Draw the remastered craft, or the older ones" hidden>New craft</button>
         <button class="bar" id="dusk" aria-pressed="false" title="Toggle the evening palette">Dusk</button>
@@ -346,7 +346,6 @@
        /*lighting*/
        /*landmarks*/
        /*scene-light*/
-       /*lab*/
        /*renderer*/
        /*craft*/
        /*physics*/

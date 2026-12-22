@@ -1,4 +1,4 @@
-// Experiment, loaded only by ?lab. A path tracer for Ground. The viewer's own
+// For the Lighting button. A path tracer for Ground. The viewer's own
 // depth and normals say what each pixel sees; every light, reflection and
 // bounce after that is a ray against the same triangles as trace.js.
 //

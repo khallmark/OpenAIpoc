@@ -451,19 +451,25 @@ try {
     // The address keeps the city's camera for the way back.
     for (const id of ['city', 'library']) if ($(id)) $(id).href += location.search;
     if ($('vehicles')) $('vehicles').href += location.search.replace('?', '&');
-    // An experiment that only ?lab turns on. See lab.js.
-    const lab = new URLSearchParams(location.search).has('lab') && await import('../lab.js').catch(() => null);
-    const trial = lab && lab.panel(['undither','mask','path'], () => draw(), () => {
-        // Turn a little each time, so the whole scene is drawn, as in play.
-        const gl = canvas.getContext('webgl2'), start = performance.now();
-        camera.yaw += .0004*(measured++ % 2 ? -1 : 1);
-        gpu.draw(camera, reducedMotion.matches ? null : start);
-        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-        return performance.now()-start;
-    });
+    gpu = renderer(canvas);
+    // The Lighting button opens these. See lab.js.
     let measured = 0;
-    if (trial) window.lab = {...lab, ...trial};
-    gpu = renderer(canvas, lab ? lab.groundLab(trial.state) : null);
+    async function openLab() {
+        const lab = await import('../lab.js');
+        const trial = lab.panel(['undither','mask','path'], () => draw(), () => {
+            // Turn a little each time, so the whole scene is drawn, as in play.
+            const gl = canvas.getContext('webgl2'), start = performance.now();
+            camera.yaw += .0004*(measured++ % 2 ? -1 : 1);
+            gpu.draw(camera, reducedMotion.matches ? null : start);
+            gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+            return performance.now()-start;
+        });
+        try { gpu.setLab(lab.groundLab(trial.state)); }
+        catch (e) { trial.remove(); throw e; }
+        window.lab = {...lab, ...trial};
+        if (map) draw();
+        return trial;
+    }
     if ($('library')) {
         import('../characters/ground.js').then(({createGroundCharacter}) => {
             gpu.setRoster(createGroundCharacter);
@@ -488,7 +494,7 @@ try {
     configure = window.study(false, (value, pass, rain, storm, day) => {
         Object.assign(camera, {lit: value != null, spill: value != null ? value/100 : 0, glow: (value ?? 100)/100, pass, rain, storm, day});
         draw();
-    });
+    }, null, null, openLab);
     // Without a link, open on the police lift close-up from the city study.
     const lift = !location.hash || location.hash.startsWith('#02/13/');
     if (initialLook === 'enhanced') chooseLook(initialLook);

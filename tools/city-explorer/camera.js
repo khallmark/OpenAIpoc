@@ -49,15 +49,24 @@ function draw(moving=false,scale=1){
  $('scale').textContent=(s/fitScale(30*rad,27*rad)).toFixed(1)+'×';
  $('reset').firstElementChild.style.transform=`rotate(${45-angle/rad}deg)`;
 }
-const trial=lab?.panel(['undither','mask','path'],()=>update(),()=>{
- const start=performance.now();
- angle+=4e-4*(measured++%2?-1:1);draw(true);
- gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
- return performance.now()-start;
-},lab.cityShows);
-let measured=0,cityPath;
+// The Lighting button opens these. See lab.js.
+let lab,trial,art,measured=0,cityPath;
+async function openLab(){
+ const next=await import('./lab.js'),paint=next.artSwitch(gl);
+ // The last row holds loose palette entries, not a picture.
+ paint.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});
+ lab=next;art=paint;
+ trial=lab.panel(['undither','mask','path'],()=>update(),()=>{
+  const start=performance.now();
+  angle+=4e-4*(measured++%2?-1:1);draw(true);
+  gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+  return performance.now()-start;
+ },lab.cityShows);
+ window.lab=Object.defineProperty({...lab,...trial,view(v){[X,Y,Z,angle,tilt,s]=v;fit=false}},"frames",{get:()=>cityPath?.frames??0});
+ update();
+ return trial;
+}
 const tracing=()=>trial?.state.path&&!flying&&!style&&sunHour!==null&&!lightingPass&&$('mesh')?.getAttribute('aria-pressed')!=='true';
-if(trial)window.lab=Object.defineProperty({...lab,...trial,view(v){[X,Y,Z,angle,tilt,s]=v;fit=false}},"frames",{get:()=>cityPath?.frames??0});
 function drawCity(w,h,pixelWidth,pixelHeight,moving){
  const fast=flying && moving;
  art?.bind(trial.state);
@@ -374,7 +383,7 @@ const repaintWeather=window.study(true,(hour,pass,rain)=>{
  sunHour=hour;
  if(scrubbing && !flying){update();return}
  if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw()})}
-},stormFrame,resume?params:null);
+},stormFrame,resume?params:null,openLab);
 if(url.searchParams.has('bench'))window.renderStudy=h=>{if(h!==undefined)sunHour=h;draw()};
 const requested=url.searchParams.get('mode');
 // ?battle=seed&t=seconds&cam=wide|close|crash|free opens a reproducible frame.

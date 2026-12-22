@@ -48,9 +48,9 @@ python3 -m http.server --directory _site --bind 127.0.0.1 8000
 
 The first build downloads [city and character artwork](https://github.com/khallmark/OpenApoc/releases/tag/viewer-assets-v1), the [original sprites, UFOpaedia pictures and old vehicle hulls](https://github.com/khallmark/OpenApoc/releases/tag/viewer-originals-v1) and [Ground renders](https://github.com/khallmark/OpenApoc/releases/tag/viewer-ground-v4). It verifies each archive's SHA-256 before extraction. To reuse the extracted files, run `node pages.mjs scenes build/site build/viewer-ground-v4-ground-full build/viewer-assets-v1-city-sprites build/viewer-assets-v1-characters build/viewer-originals-v1-originals` and serve `build/site`. For an offline preview without sprite comparisons or characters, omit `FULL_VIEWER=1` and use the reduced scenes in Git.
 
-## Lab experiment
+## Lighting lab
 
-`LAB=1 node pages.mjs …` adds an anti-dither filter and a path tracer to a private build. Open City or Ground with `?lab` in the address to get the switches. The Models page gets only the filter. A build without `LAB=1`, such as the public site, contains none of it, so `?lab` does nothing there beyond a failed request for `lab.js`. A page without `?lab` draws as before. If a device can't run the tracer, the viewer goes back to its normal picture and says why.
+**Lighting** in City and Battlescape opens a panel with an anti-dither filter and full ray tracing. Both start off. Ray tracing needs **Dynamic** lighting and the full 3D view, so ticking it selects Dynamic. The Models page has the filter alone, under **Anti-dither**. The code loads on the first press; until then a page draws as before. Press the button again to hide the panel and keep the effects. Add `?lab` to an address to open the panel at once, or `?lab=undither,path` to start with both on. If a device can't run the tracer, the viewer goes back to its normal picture and says why.
 
 In **Settings → Pages**, select **GitHub Actions** as the source. **Publish OpenApoc viewers** builds viewer pull requests, then deploys only `_site` when viewer changes land on `develop` or you run the workflow manually on `develop`. If a download fails or its checksum changes, the build stops and the previous deployment stays online. Removing a release does not unpublish the site.
 
