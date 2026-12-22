@@ -74,7 +74,15 @@ def helmet(arm):
     # The plate gives it a head half as wide again as the sprites do.
     for v in m.verts:
         v.x, v.y, v.z = 1.24 * v.x, 0.9 + 1.18 * (v.y - 0.4), 22.3 + 1.18 * (v.z - 22.3)
-    return m.object(arm)
+    ob = m.object(arm)
+    # Cut the skin where the mouth meets the hide, or the unwrap can lay one over the other.
+    me, sides = ob.data, {}
+    for f in me.polygons:
+        for k in f.edge_keys:
+            sides.setdefault(k, set()).add(f.material_index)
+    for e in me.edges:
+        e.use_seam = len(sides[e.key]) > 1
+    return ob
 
 
 def body(arm):
