@@ -40,7 +40,9 @@ const cases = [
   ["a mirrored node", "sd-elite", (j) => { node(j, "booster_l").scale = [-1, 1, 1]; }, /scaled or mirrored/],
   ["a missing bone", "megapol", (j) => { node(j, "forearm_l").name = "elbow_l"; }, /no bone forearm_l/],
   ["a missing part", "megapol", (j) => { node(j, "helmet").name = "hat"; }, /no skinned part helmet/],
-  ["a missing clip", "megapol", (j) => { j.animations.find((a) => a.name === "kneel").name = "sit"; }, /no clip kneel/],
+  ["a missing clip", "humanoid-clips", (j) => { j.animations.find((a) => a.name === "kneel").name = "sit"; }, /no clip kneel/],
+  ["a suit with clips of its own", "megapol", (j) => { j.animations = [{ name: "idle", channels: [], samplers: [] }]; }, /clips belong in humanoid-clips/],
+  ["a clip that stretches a bone", "humanoid-clips", (j) => { j.nodes.find((n) => n.name === "forearm_l").translation[1] += 1; }, /may only turn/],
   ["swapped hands", "megapol", (j) => { const l = node(j, "hand_l"), r = node(j, "hand_r"); l.name = "hand_r"; r.name = "hand_l"; }, /left hand belongs/],
   ["a name three.js would change", "sd-turbo", (j) => { node(j, "flame").name = "flame.001"; }, /would be changed/],
   ["an old format", "lancer-7000", (j) => { info(j).format = 0; }, /format 0, expected/],
@@ -189,7 +191,7 @@ test("repeated modules share one mesh", () => {
 
 test("the checklist agrees with the models", () => {
   const rows = JSON.parse(readFileSync(new URL("checklist.json", import.meta.url))), { models } = all();
-  for (const [id, m] of models) if (!m.variantOf) for (const key of m.covers) {
+  for (const [id, m] of models) if (!m.variantOf && m.kind !== "clips") for (const key of m.covers) {
     const row = rows.find((r) => r.key === key);
     assert.equal(row?.model, id, `${key}: run checklist.py again`);
     assert.equal(row.state, m.status, `${key}: run checklist.py again`);

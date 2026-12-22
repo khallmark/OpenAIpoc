@@ -64,9 +64,12 @@ pull requests and Pages.
   metal (blue). `glow` only emits and has no texture. `glass` is the only
   blended slot. `clay` marks a blockout.
 - **Skeleton:** all people share the `humanoid` rig, with identical bones and
-  rest pose. Clips are `idle`, `walk`, `kneel`, `prone` and `aim`. Creatures
-  have their own rig, whose clips may also move and scale bones; a loader must
-  apply all three.
+  rest pose. Their clips are in one file without geometry,
+  `humanoid-clips.glb`, and turn bones by name; only `root` and `hips` may
+  also move. `spec.json` lists the clips, and the bones above the hips: to aim
+  or fire on the move, play a moving clip for the legs and another clip for
+  those bones. Creatures have their own rig and clips in their own file, whose
+  clips may also move and scale bones; a loader must apply all three.
 - **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and
   `overhead` on agents; `grip`, `support` and `muzzle` on weapons;
   `slot_00` and up on craft, numbered as in the original equipment layout;
@@ -83,7 +86,7 @@ The scene's `extras.openapoc` describes the file:
 
 | Key | Meaning |
 | --- | --- |
-| `format`, `id`, `kind`, `space` | Format version, file name, type from `spec.json`, `ground` or `city` |
+| `format`, `id`, `kind`, `space` | Format version, file name, type from `spec.json` (`clips` for a file of shared animations), `ground` or `city` |
 | `status` | `blockout`, `pilot` or `finished` |
 | `covers` | Game entries this model serves |
 | `rig` | `humanoid` for people (required), `own` for creatures |

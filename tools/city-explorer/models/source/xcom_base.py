@@ -69,7 +69,6 @@ def build():
     arm = skeleton()
     bake([f(arm) for f in (body, legs, head, sleeve("l"), sleeve("r"))], 512, occlusion=1.6)
     sockets(arm)
-    animate(arm)
 
 
 USES = ["humanoid_parts.py"]

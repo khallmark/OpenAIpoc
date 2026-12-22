@@ -190,7 +190,6 @@ def person(make, size=512):
         parts.append(m.object(arm_))
     bake(parts, size, occlusion=1.6)
     sockets(arm_)
-    animate(arm_)
 
 
 def clay(name, tones):
