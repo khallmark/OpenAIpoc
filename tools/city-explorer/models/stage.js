@@ -121,7 +121,7 @@ export function detail(root, level) {
 export function release(root) {
   root.traverse((o) => {
     if (!o.isMesh) return;
-    o.geometry.dispose();
+    for (const g of o.geometry.levels ?? [o.geometry]) g.dispose();
     for (const v of Object.values(o.material)) if (v?.isTexture) { v.dispose(); v.source.data?.close?.(); }
     o.material.dispose();
   });
