@@ -18,7 +18,7 @@ for (const job of await (await fetch("/jobs")).json()) {
   if (job.clay) model.root.traverse((o) => { if (o.isMesh) o.material = new T.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.75, wireframe: job.clay === "wire" }); });
   stage.pivot.add(model.root);
   for (const view of job.views) {
-    if (view.clip) pose(model, view.clip, view.time ?? 0); else model.mixer.stopAllAction();
+    if (view.clip) pose(model, view.clip, view.time ?? 0, view.over); else model.mixer.stopAllAction();
     if (view.turn) for (const [bone, x, y, z] of view.turn) model.root.getObjectByName(bone).rotation.set(...[x, y, z].map(T.MathUtils.degToRad));
     stage.pivot.rotation.set(0, T.MathUtils.degToRad(view.facing ?? 0), 0);
     stage.pivot.updateMatrixWorld(true);

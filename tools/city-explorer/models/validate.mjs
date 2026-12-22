@@ -94,6 +94,9 @@ export function digest(sources, root = HERE) {
   return h.digest("hex");
 }
 
+const rest = (want, json, { world, names, parent }) =>
+  Object.fromEntries(want.filter((b) => names.has(b)).map((b) => [b, [...world[names.get(b)], b === want[0] ? null : json.nodes[parent.get(names.get(b))]?.name]]));
+
 /** Returns { errors, info }. */
 export function check(buffer, id, { stale = true } = {}) {
   const errors = [], bad = (ok, text) => { if (!ok) errors.push(text); return ok; };
@@ -115,6 +118,8 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(info.id === id, `id ${info.id} does not match the file name ${id}`);
     bad(STATUS.includes(info.status), `unknown status ${info.status}`);
     bad(SPEC.spaces[info.space], `unknown space ${info.space}`);
+    if (stale) bad(info.digest === digest(info.sources), "stale: rebuild from the current source");
+    if (info.kind === "clips") return motion();
     if (!bad(budget, `unknown kind ${info.kind}`)) return;
     bad(info.kind !== "agent" || SPEC.rigs[info.rig], "an agent must use a shared rig from spec.json");
     bad(id.endsWith(".damaged") === Boolean(info.variantOf) && (!info.variantOf || id === `${info.variantOf}.damaged`), "a damaged variant is named <base>.damaged and sets variantOf");
@@ -122,7 +127,6 @@ export function check(buffer, id, { stale = true } = {}) {
     for (const f of Object.values(info.slots ?? {})) bad(FITS.includes(f), `unknown mount kind ${f}`);
     bad(info.covers?.length, "covers no game data entry");
     for (const s of info.hidden ?? []) bad(info.slots?.[s], `hidden mount ${s} is not in slots`);
-    if (stale) bad(info.digest === digest(info.sources), "stale: rebuild from the current source");
     bad(json.buffers.length === 1 && !json.buffers[0].uri, "must have exactly one embedded buffer");
     for (const e of [...(json.extensionsUsed ?? []), ...(json.extensionsRequired ?? [])]) bad(SPEC.extensions.includes(e), `extension ${e} is not allowed`);
 
@@ -253,13 +257,34 @@ export function check(buffer, id, { stale = true } = {}) {
       for (const b of want) bad(joints.includes(b), `no bone ${b}`);
       for (const b of joints) bad(want.includes(b), `unexpected bone ${b}`);
       for (const p of SPEC.parts) bad(json.nodes[names.get(p)]?.skin !== undefined || json.nodes[names.get(p)]?.children?.some((c) => json.nodes[c].skin !== undefined), `no skinned part ${p}`);
-      for (const c of SPEC.clips[info.rig]) bad(clips.includes(c), `no clip ${c}`);
+      bad(!clips.length, `clips belong in ${SPEC.clipFiles[info.rig]}`);
       if (at("hand_l") && at("hand_r")) bad(at("hand_l")[0] > 0 && at("hand_r")[0] < 0, "the left hand belongs at +X");
     }
     info.triangles = drawn;
     info.clips = clips;
-    info.rest = want && Object.fromEntries(want.filter((b) => names.has(b)).map((b) => [b, [...world[names.get(b)], names.get(want[0]) === names.get(b) ? null : json.nodes[parent.get(names.get(b))]?.name]]));
+    info.rest = want && rest(want, json, scene(json));
     info.socketsAt = Object.fromEntries(sockets.filter((s) => names.has(s)).map((s) => [s, world[names.get(s)]]));
+  }
+
+  // The clips of a shared rig: bones and animations, nothing to draw.
+  function motion() {
+    const want = SPEC.rigs[info.rig];
+    if (!bad(want && SPEC.clipFiles[info.rig] === id, `${id} is not the clip file of a shared rig`)) return;
+    bad(!json.meshes?.length && !json.materials?.length && !json.images?.length, "a clip file holds no geometry");
+    const at = scene(json);
+    for (const b of want) bad(at.names.has(b), `no bone ${b}`);
+    info.clips = (json.animations ?? []).map((a) => a.name);
+    for (const c of SPEC.clips[info.rig]) bad(info.clips.includes(c), `no clip ${c}`);
+    for (const a of json.animations ?? []) for (const c of a.channels) {
+      const bone = json.nodes[c.target.node].name, { input, output } = a.samplers[c.sampler];
+      bad(want.includes(bone), `clip ${a.name} moves ${bone}, which is not in the rig`);
+      for (const s of [input, output]) bad(read(file, s).data.every(Number.isFinite), `clip ${a.name} has a value that is not a number`);
+      // Blender also writes the channels that never change. They must equal the rest pose.
+      if (c.target.path === "rotation" || (c.target.path === "translation" && ["root", "hips"].includes(bone))) continue;
+      const still = json.nodes[c.target.node][c.target.path] ?? (c.target.path === "scale" ? [1, 1, 1] : [0, 0, 0]);
+      bad(read(file, output).data.every((v, i) => Math.abs(v - still[i % 3]) < 1e-3), `clip ${a.name} may only turn ${bone}`);
+    }
+    info.rest = rest(want, json, at);
   }
 }
 
@@ -290,6 +315,7 @@ export function all(folder = join(HERE, "glb"), wanted = []) {
     models.set(id, r.info);
     errors.push(...r.errors.map((e) => `${id}: ${e}`));
   }
+  for (const f of new Set([...models.values()].map((m) => SPEC.clipFiles[m?.rig]))) if (f && !models.has(f)) errors.push(`no clip file ${f}`);
   errors.push(...together(models));
   for (const w of wanted) if (!models.has(w)) errors.push(`${w}: no such model`);
   return { models, errors };
@@ -298,7 +324,7 @@ export function all(folder = join(HERE, "glb"), wanted = []) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { models, errors } = all(undefined, process.argv.slice(2));
   const shown = process.argv.slice(2);
-  for (const [id, m] of models) if (m && (!shown.length || shown.includes(id))) console.log(`${id.padEnd(30)} ${m.kind.padEnd(7)} ${m.status.padEnd(9)} ${String(m.triangles ?? "?").padStart(6)} triangles`);
+  for (const [id, m] of models) if (m && (!shown.length || shown.includes(id))) console.log(`${id.padEnd(30)} ${m.kind.padEnd(7)} ${m.status.padEnd(9)} ${m.kind === "clips" ? `${String(m.clips?.length).padStart(6)} clips` : `${String(m.triangles ?? "?").padStart(6)} triangles`}`);
   if (!models.size) errors.push("no models found");
   for (const e of errors) console.error(e);
   console.log(errors.length ? `${errors.length} problems` : `${models.size} models valid`);

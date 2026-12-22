@@ -38,6 +38,8 @@
       "clavicle_r", "upperarm_r", "forearm_r", "hand_r",
       "thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"]
   },
+  "upper": { "humanoid": ["spine", "chest", "neck", "head", "clavicle_l", "upperarm_l", "forearm_l", "hand_l", "clavicle_r", "upperarm_r", "forearm_r", "hand_r"] },
+  "clipFiles": { "humanoid": "humanoid-clips" },
   "clips": { "humanoid": ["idle", "walk", "kneel", "prone", "aim"] },
   "sockets": {
     "agent": ["grip_r", "grip_l", "back", "overhead"],
