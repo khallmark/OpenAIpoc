@@ -49,7 +49,10 @@ def paints(eyes, lips):
         s.raise_(wrinkle, 0.30)
         s.raise_(vein, 1.15)
         s.raise_(small, 0.45)
-        s.gloss(vein, -0.08)
+        s.gloss(vein, 0.04)
+        # Pebbled in the hollows and below, and smooth where the light falls.
+        up = n.new("SeparateXYZ", {0: n.new("NewGeometry").outputs["Normal"]}).outputs[2]
+        s.scales(6.0, 0x031A1E, 0xD8FFF4, dark=0.80, lit=0.60, depth=0.8, where=s.mul(s.inv(s.mul(vein, 0.7)), s.add(0.30, s.mul(s.ramp(up, 0.75, -0.10), 0.70))))
         return s.done(0.13)
 
     def wet(n, c, r):
@@ -231,8 +234,7 @@ def build():
         horn(m, [p - q * 0.25, p + q * long * 0.5, p + w * long + Vector((0, 0.35 * long, -0.1 * long))], r, HIDE, 9)
 
     ob = m.object(arm)
-    part_seams(ob)
-    bake([ob], 1024, occlusion=1.6)
+    bake_hide(ob, 1024, occlusion=1.6)
 
     act(arm, "idle", 3.4, idle, loop=True)
     act(arm, "walk", 0.70, walk, loop=True)
