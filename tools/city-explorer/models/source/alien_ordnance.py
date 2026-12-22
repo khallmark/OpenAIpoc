@@ -62,15 +62,34 @@ def vortex():
 def missile():
     look = Look("dimension-missile")
 
-    def rind(n, c, r):
-        """Orange bark with raw red sores."""
-        s = n.noise(9.0, 5, n.scaled((1.0, 1.0, 0.45)), 0.6, 0.8)
-        d = n.cells(2.3, vector=n.scaled((1.0, 1.0, 0.55)))
-        c = n.mix(n.ramp(s, 0.38, 0.62), rgb(0x8E4C20), c)
-        return n.mix(n.math("SUBTRACT", 1.0, n.ramp(d, 0.24, 0.42)), c, rgb(0xB01008)), r, (s, 0.02)
+    # Angle, height, radius of the body there and half width of each sore.
+    sores = [(10, 285, 65, 0.13), (130, 300, 64, 0.12), (245, 280, 65, 0.13), (70, 375, 51, 0.10), (190, 385, 48, 0.10), (310, 370, 52, 0.11), (20, 450, 29, 0.07), (0, 85, 50, 0.08), (145, 90, 50, 0.08), (285, 80, 50, 0.08)]
 
-    bark = look.new("bark.hide", 0xD89A62, 0.32, 0.0, custom=rind, grime=(0x2A0C04, 0.5))
-    moss = look.new("moss.skin", 0x64825A, 0.5, 0.0, custom=carved(6.5, 0x2E2014), grime=(0x140E08, 0.6))
+    def rind(n, c, r):
+        """Pale orange bark, pitted all over, with large raw red sores that swell."""
+        s = n.noise(7.0, 4, n.scaled((1.0, 1.0, 0.6)), 0.5, 0.5)
+        edge = n.math("MULTIPLY", n.math("SUBTRACT", n.noise(3.4, 4), 0.5), 0.26)
+        d, at = 9.0, n.scaled((1.0, 1.0, 0.55))
+        for a, z, wide, size in sores:
+            a = math.radians(a)
+            spot = (wide * sin(a) * 0.004, -wide * cos(a) * 0.004, (z - 190) * 0.004 * 0.55)
+            d = n.math("MINIMUM", d, n.math("DIVIDE", n.new("VectorMath", {0: at, 1: spot}, operation="DISTANCE").outputs["Value"], size))
+        sore = n.math("SUBTRACT", 1.0, n.ramp(n.math("ADD", d, edge), 0.55, 1.05))
+        raw = n.mix(n.ramp(s, 0.36, 0.60), rgb(0x3E0403), rgb(0x9C140C))
+        c = n.mix(sore, n.mix(n.ramp(s, 0.36, 0.58), rgb(0x6E3416), c), raw)
+        h = n.math("ADD", n.noise(15.0, 3, n.scaled((1.0, 1.0, 0.5))), n.math("MULTIPLY", sore, 0.4))
+        return c, r, (h, 0.10)
+
+    def gnarled(n, c, r):
+        """Knobs like bark or brain coral, parted by deep dark cracks."""
+        warp = n.new("VectorMath", {0: n.pos, 1: n.new("TexNoise", {"Vector": n.pos, "Scale": 4.0, "Detail": 3}).outputs[1]}, operation="ADD").outputs[0]
+        d = n.ramp(n.cells(4.2, "DISTANCE_TO_EDGE", warp), 0.0, 0.16)
+        s = n.noise(13.0, 4)
+        c = n.mix(n.ramp(s, 0.35, 0.65), rgb(0x4C6A40), c)
+        return n.mix(d, rgb(0x100C06), c), r, (n.math("ADD", d, n.math("MULTIPLY", s, 0.3)), 0.11)
+
+    bark = look.new("bark.hide", 0xE0A878, 0.42, 0.0, custom=rind, grime=(0x2A0C04, 0.5))
+    moss = look.new("moss.skin", 0x86A074, 0.55, 0.0, custom=gnarled, grime=(0x140E08, 0.6))
     m = begin("missile", 0.0040, (0, 0, 190))
     m.lathe([(30, 34), (24, 46), (24, 46), (60, 50), (110, 50), (200, 56), (262, 66), (310, 64), (370, 52), (430, 35), (490, 16), (540, 0)], bark, axis="z", sides=18, caps=False, flow=1)
     m.lathe([(30, 34), (52, 26), (52, 0)], look.void, axis="z", sides=12, caps=False, flow=1)

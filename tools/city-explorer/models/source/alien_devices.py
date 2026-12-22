@@ -23,7 +23,7 @@ def disruptor():
     look = Look("personal-disruptor-shield")
     bone, hide = look.bone, look.hide
     m = begin("shield", 0.0131, (0, 180, 0))
-    beam = look.glow("beam", 0xFF1028, 0.75)
+    beam = look.glow("beam", 0xC4061C, 0.3)
     # The hoop leans over, as in the front view.
     with moved(m, (13, "Y")):
         for k in range(4):
@@ -81,7 +81,7 @@ def teleporter():
         m.ball((-114, -156 * cos(t), 156 * sin(t)), 8, bone, sides=8, rings=5)
     shell(look.gunmetal, -90, 100, -22, 37, 150, 118, 5)
     shell(look.new("screen.paint", 0x5E9EDC, 0.18, 0.0, vary=(0x3A74C4, 1.2, 0.8)), -82, 92, -19, 34, 155, 146, 5)
-    mark = look.glow("mark", 0xF80C18, 0.65)
+    mark = look.glow("mark", 0xC00810, 0.3)
     for tri in (((0.10, 0.14), (0.47, 0.78), (0.76, 0.26)), ((0.52, 0.80), (0.90, 0.88), (0.76, 0.34))):
         (a, b, c), n = tri, 4
 

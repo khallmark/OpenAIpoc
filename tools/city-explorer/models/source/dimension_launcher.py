@@ -8,7 +8,11 @@ P = Plan(21.07, (268, 32))  # heights are pixels below the middle of the body
 
 
 def build():
-    IVORY, HIDE, HAIR, BLACK = paint(ID, "ivory", "spotted", "hair", "black")
+    IVORY, HAIR, BLACK = paint(ID, "ivory", "hair", "black")
+    # The shared spotted hide in the darker red brown of the plate.
+    slot, _, rough, metal, more = PALETTE["spotted"]
+    HIDE = f"{ID}.{slot}"
+    material(HIDE, 0x5E2E1A, rough, metal, **{**more, "vary": (0x8C3A20, 0.9, 0.6)})
     m = Mesh(ID)
 
     # Long flat blade with a raised spine.
