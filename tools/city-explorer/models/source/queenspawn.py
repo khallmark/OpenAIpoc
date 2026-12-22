@@ -22,11 +22,11 @@ ROOTS = [((-56, 8), (-34, 2)), ((-24, 38), (-18, 13)), ((-36, -24), (-9, -5)), (
 # The gestures of the plate, as (forward, left, up) from the head centre.
 PLATE = [
     [(4, -6, 0), (9, -10, 1.5), (15, -12, 3), (21, -12, 2), (27, -14, -0.5), (32, -18, -1), (36, -21, 1.5)],
-    [(6, -3.5, 4), (11, -5, 7.5), (17, -6, 9), (23, -6, 7), (28, -6.5, 3), (31, -8, -1.5), (34, -9, -3.4), (38, -9, -3.4)],
-    [(6, -3, -3), (11, -4, -3.4), (17, -4.5, -3.4), (23, -2, -3.4), (25, 2, -3.4), (22, 4.5, -3.4), (17, 4.5, -2), (13, 3, -1)],
-    [(6, 4, 3.5), (11, 6, 6.5), (17, 8, 7), (22, 11, 5), (27, 13, 1.5), (31, 13.5, -3), (35, 12, -3.4)],
-    [(6, 3, -3), (11, 5, -3.4), (17, 6, -3.4), (23, 8, -3.4), (29, 7, -3.4), (34, 3, -3.4), (38, 0, -3.4)],
-    [(3, 7, 0), (6, 12, 1), (11, 16, 0.5), (17, 18, -1.5), (23, 18, -3.4), (28, 16, -3.4), (33, 12, -3.4)],
+    [(6, -3.5, 4), (11, -5, 7.5), (17, -6, 9), (23, -6, 7), (28, -6.5, 3), (31, -8, -1.5), (34, -9, -5), (38, -9, -7)],
+    [(4.5, -5, -4), (7.5, -7, -6.6), (12, -8, -7.5), (17, -7, -7.6), (20.5, -4, -7.6), (21.5, 0, -7.6), (20, 4, -7.6), (16.5, 6, -7.6), (12.5, 5.5, -7.4)],
+    [(6, 4, 3.5), (11, 6, 6.5), (17, 8, 7), (22, 11, 5), (27, 13, 1.5), (31, 13.5, -3), (35, 12, -6.5)],
+    [(4.5, 5, -4), (8, 8, -6.6), (13, 10, -7.5), (19, 11, -7.6), (25, 9.5, -7.6), (30, 6, -7.6), (34, 2, -7.6), (38, -1, -7.4)],
+    [(3, 7, 0), (6, 12, 1), (11, 16, 0.5), (17, 18, -1.5), (23, 18, -5), (28, 16, -7), (33, 12, -7.5)],
 ]
 
 # Where the tentacles go in each original facing, in model axes. A sprite fixes
@@ -131,7 +131,7 @@ def paints():
         c = n.mix(n.math("MULTIPLY", n.ramp(t, 0.89, 0.94), 0.92), c, rgb(0x6E3A3C))
         return c, r, (ring, 0.075)
 
-    material(SKIN, 0x8F9610, 0.27, 0.0, custom=skin, grime=(0x1C1E06, 0.5), bevel=0.9, grime_size=1.6)
+    material(SKIN, 0x8F9610, 0.36, 0.0, custom=skin, grime=(0x1C1E06, 0.5), bevel=0.9, grime_size=1.6)
     material(VEIN, 0x5A3444, 0.42, 0.0, vary=(0x7A5058, 1.6, 0.8), bevel=0)
     material(CLAW, 0x5DA486, 0.2, 0.0, vary=(0x9CD2B0, 0.8, 0.8), grime=(0x18382E, 0.8), bevel=0.05, grime_size=0.5)
     material(GILL, 0x3C1024, 0.22, 0.0, vary=(0x0C0208, 0.9, 0.8), bevel=0)
@@ -181,6 +181,33 @@ def reach(arm, targets, yaw=0, lift=0):
     return pose
 
 
+def dry(arm, pose):
+    """Bend tentacles upwards wherever they would sink into the ground."""
+    bones = arm.data.bones
+    turn = {b.name: (Matrix(pose[b.name][0]) if len(pose.get(b.name, (0, 0, 0))) == 1 else Euler([math.radians(a) for a in pose.get(b.name, (0, 0, 0))]).to_matrix()) for b in bones}
+    for i in range(1, 7):
+        # Bones run outwards, so each one only has to clear its own end.
+        for j in range(1, JOINTS + 1):
+            name = f"tentacle{i}_{j}"
+            at, now, chain = Vector(), Matrix.Identity(3), [bones[name]]
+            while chain[0].parent:
+                chain.insert(0, chain[0].parent)
+            for b in chain[:-1]:
+                step = now @ turn[b.name]
+                at, now = at + now @ b.head_local - step @ b.head_local, step
+            b = bones[name]
+            start, along = at + now @ b.head_local, now @ turn[name] @ (b.tail_local - b.head_local)
+            clear = 2.2 if j == JOINTS else 1.0 + 0.3 * (j == JOINTS - 1)
+            if j == JOINTS:
+                along = along * 1.75  # the claw reaches past the last bone
+            if start.z + along.z < clear and along.length > 0:
+                rise = min(0.95, max(-0.95, (clear - start.z) / along.length))
+                flat = Vector((along.x, along.y, 0)).normalized()
+                want = flat * math.sqrt(1 - rise * rise) + Vector((0, 0, rise))
+                turn[name] = now.inverted() @ along.rotation_difference(want).to_matrix() @ now @ turn[name]
+    return {**pose, **{f"tentacle{i}_{j}": (turn[f"tentacle{i}_{j}"],) for i in range(1, 7) for j in range(1, JOINTS + 1)}}
+
+
 def build():
     paints()
     paths = centre_lines()
@@ -209,6 +236,8 @@ def build():
         def radius(t):
             r = lerp(1.1, 0.74, min(1, t * 1.6))
             r += 1.5 * (1 - smoothstep(0.0, 0.15, t))
+            # Start narrow, so the buried end never breaks the back of the head.
+            r *= lerp(0.3, 1.0, smoothstep(0.0, 0.055, t))
             # The sprites end every tentacle in a club twice its width.
             return r + 0.55 * smoothstep(0.885, 0.945, t) - 0.12 * smoothstep(0.97, 1.0, t)
         m.tube(p, radius, SKIN, sides=10, weight=weight, mask=lambda t: t, caps=False)
@@ -223,18 +252,18 @@ def build():
 
     # Mouth: short ribbed trunk, dark throat and two rings of teal teeth.
     m.bone = "head"
-    aim = Vector((0, -0.80, -0.60)).normalized()
-    start = HEAD + aim * 2.6
+    aim = Vector((0, -0.93, -0.36)).normalized()
+    start = HEAD + Vector((0, 0, -1.0)) + aim * 2.4
     side, up = Vector((1, 0, 0)), Vector((1, 0, 0)).cross(aim).normalized()
     at = lambda f, a, r: start + aim * f + (side * cos(a) + up * sin(a)) * r
     n = 24
-    outer = [(0, 4.0, 0), (1.0, 3.1, 0.02), (2.0, 2.6, 0.04), (3.0, 2.45, 0.3), (3.9, 2.5, 0.7), (4.6, 2.66, 0.92), (4.95, 2.6, 1.0), (5.0, 2.35, 1.0)]
+    outer = [(0, 4.2, 0.02), (1.2, 3.5, 0.045), (2.4, 3.1, 0.07), (3.6, 2.95, 0.095), (4.5, 3.05, 0.12), (5.1, 3.3, 0.95), (5.5, 3.25, 1.0), (5.6, 2.95, 1.0)]
     rings = [[m.v(at(f, i * TAU / n, r), mask=t) for i in range(n)] for f, r, t in outer]
     m.grid(rings, SKIN, wrap=True, flip=True)
-    inner = [(5.0, 2.35), (4.6, 2.05), (3.6, 1.8), (2.2, 1.3), (1.2, 0.6), (1.0, 0.02)]
+    inner = [(5.6, 2.95), (5.2, 2.6), (4.0, 2.3), (2.4, 1.6), (1.2, 0.7), (1.0, 0.02)]
     throat = [[m.v(at(f, i * TAU / n, r)) for i in range(n)] for f, r in inner]
     m.grid(throat, GILL, wrap=True, flip=True)
-    for count, f, r, size in ((13, 4.65, 2.02, 1.0), (10, 3.6, 1.75, 0.8)):
+    for count, f, r, size in ((13, 5.2, 2.55, 1.25), (10, 4.0, 2.2, 1.0)):
         for i in range(count):
             a = (i + 0.5 * (count == 10)) * TAU / count
             m.tube([at(f, a, r + 0.1), at(f + 0.1, a, r - 0.55 * size), at(f + 0.45, a, r - 1.05 * size)], lambda t: [0.30, 0.19, 0.015][round(t * 2)] * size, CLAW, sides=6, caps=False)
@@ -282,19 +311,49 @@ def build():
 
     plate = reach(arm, [[HEAD + Vector((left, -forward, up)) for forward, left, up in p] for p in PLATE])
 
-    def sway(phase):
-        pose = {**plate, "tail": (0, 0, 3.5 * sin(phase * TAU))}
+    def sway(base, phase, size, tail=3.5):
+        """Waves that run out along every tentacle, starting on the base pose."""
+        pose = {**base, "tail": (0, 0, tail * sin(phase * TAU))}
         for i in range(1, 7):
             for j in range(1, JOINTS + 1):
-                w = phase * TAU + i * 1.9 - j * 0.55
-                turn = Euler((math.radians((1.0 + 0.45 * j) * sin(w)), 0, math.radians((1.0 + 0.5 * j) * sin(w + 1.3 + i))))
+                w = i * 1.9 - j * 0.55
+                wave = lambda x: sin(phase * TAU + x) - sin(x)
+                turn = Euler((math.radians(size * (1.0 + 0.45 * j) * wave(w)), 0, math.radians(size * (1.0 + 0.5 * j) * wave(w + 1.3 + i))))
                 pose[f"tentacle{i}_{j}"] = (pose[f"tentacle{i}_{j}"][0] @ turn.to_matrix(),)
         return pose
-    clip(arm, "idle", [(k * 0.5, sway(k / 8)) for k in range(9)])
-    # The five facings of the original only swing the head and tentacles.
+
+    def loop(name, base, seconds, size):
+        keys = [sway(base, k / 16, size) for k in range(16)]
+        clip(arm, name, [(k * seconds / 16, dry(arm, p)) for k, p in enumerate([*keys, keys[0]])])
+    loop("idle", plate, 4.0, 0.8)
+    # Each original facing is a loop of its own, in which only the head and
+    # the tentacles move. The first key is the first frame.
     for d, targets in SWINGS.items():
-        still = reach(arm, targets, {0: 45, 1: 0, 2: -45, 3: -78, 7: 78}[d], 14)
-        clip(arm, f"swing_{d}", [(0, still), (1 / 24, still)])
+        loop(f"swing_{d}", reach(arm, targets, {0: 45, 1: 0, 2: -45, 3: -78, 7: 78}[d], 14), 2.8, 1.5)
+
+    # One fall serves all facings: the head drops, and the tentacles thrash,
+    # hit the ground one after another and go slack.
+    def slack(yaw, curl, high):
+        at, out = Vector((0.12 * yaw, -20.0, 5.0)), []
+        for k in range(11):
+            out.append(tuple(at))
+            a = math.radians(yaw + curl * k)
+            at = at + Vector((sin(a), -cos(a), 0)) * 3.9
+            at.z = max(1.35 + high, at.z - 2.4)
+        return out
+    down = [slack(*p) for p in ((-40, 1, 0), (-34, 27, 1.6), (-10, -31, 0), (6, 34, 1.6), (18, -4, 0), (36, -36, 0))]
+    fall, last = [], 1.7
+    for k in range(18):
+        t = k / 17 * last
+        now = []
+        for i, (a, b) in enumerate(zip(SWINGS[1], down)):
+            w = smoothstep(0.10 + 0.07 * i, 0.72 + 0.09 * i, t) ** 1.6
+            thrash = 3.6 * sin(pi * min(1, t / 0.8)) * (1 - w)
+            now.append([tuple(Vector(p).lerp(Vector(q), w) + Vector((sin(9 * t + i + j * 0.7), 0, 0.8 + sin(11 * t + 2 * i - j * 0.8))) * thrash * j / 10) for j, (p, q) in enumerate(zip(a, b))])
+        drop = smoothstep(0.15, 0.85, t) + 0.12 * sin(pi * smoothstep(0.85, 1.25, t))
+        fall.append((t, dry(arm, {**reach(arm, now, 0, 14 + 10 * sin(pi * min(1, t / 0.3)) - 34 * drop), "tail": (0, 0, 5 * sin(7 * t) * (1 - t / last))})))
+    clip(arm, "fall", fall)
+    clip(arm, "dead", [(0, fall[-1][1]), (0.1, fall[-1][1])])
 
 
 MODELS = {R: (build, {"kind": "alien", "space": "ground", "status": "pilot", "covers": ["AGENTTYPE_QUEENSPAWN"], "rig": "own",
