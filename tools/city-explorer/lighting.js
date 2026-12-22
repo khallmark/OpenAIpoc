@@ -1,5 +1,8 @@
 // Rasterize each rebuilt top into the same height field used by the map and shadows.
-const occupancy=new Uint8Array(400*400*24),lights=new Uint8Array(400*400*4);
+// Each 8-unit street cell lists every lamp in reach, nearest first, so pools of
+// light add up instead of cutting off where the nearest lamp changes.
+const lampSlots=8;
+const occupancy=new Uint8Array(400*400*24),lights=new Uint8Array(400*400*4*lampSlots);
 const rooftops=[];
 // Inject the luminous facade samples into a coarser RGB irradiance volume.
 const radiance=new Uint8Array(200*200*12*4);
@@ -28,9 +31,14 @@ for(const item of instances){
  const x=(v[432]+v[448])/2,y=(v[433]+v[449])/2,z=item.z+15;
  inject(x,y,z-8,200,120,50);
  for(let j=Math.max(0,(y>>3)-5);j<=Math.min(399,(y>>3)+5);j++)for(let i=Math.max(0,(x>>3)-5);i<=Math.min(399,(x>>3)+5);i++){
-  const p=(j*400+i)*4,dx=x-8*i-4,dy=y-8*j-4,d=Math.hypot(dx,dy);
-  if(d>=40 || lights[p+3] && lights[p+3]>=255-d*5)continue;
-  lights.set([128+dx*2,128+dy*2,z,255-d*5],p);
+  const p=(j*400+i)*4*lampSlots,end=p+4*lampSlots,dx=x-8*i-4,dy=y-8*j-4,d=Math.hypot(dx,dy);
+  // 35 units of light plus the distance from a cell's center to its corner.
+  if(d>=41)continue;
+  let slot=p;
+  while(slot<end && lights[slot+3]>=255-d*5)slot+=4;
+  if(slot===end)continue;
+  lights.copyWithin(slot+4,slot,end-4);
+  lights.set([128+dx*2,128+dy*2,z,255-d*5],slot);
  }
 }
 // Diffuse across six neighbors, attenuating transmission through occupied cells.
