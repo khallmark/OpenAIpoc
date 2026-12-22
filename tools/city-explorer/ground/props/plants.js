@@ -1,7 +1,7 @@
 // Shrubs, hedges, pines, planter boxes and table ferns.
 
 // Repeatable scatter. The same seed always grows the same plant.
-const random=seed=>()=>{
+export const random=seed=>()=>{
     seed=(seed*1103515245+12345)%2147483648;
     return seed/2147483648;
 };
@@ -241,7 +241,7 @@ function planter(k) {
 }
 
 const greens=['leaf','leaf','young','shade'];
-const plants={
+export const plants={
     // A bushy ficus on a clean trunk.
     ficus(k,rnd) {
         k.tube([[0,0,5.6],[.3,.2,7.6],[-.2,.1,9.6],[0,0,14]],[.5,.42,.36,.15],'stem',5);

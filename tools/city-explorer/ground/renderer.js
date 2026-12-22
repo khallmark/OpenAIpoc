@@ -67,6 +67,7 @@ vec4 project(vec3 p) {
 
 const vertex = `#version 300 es
 ${projection}
+${weatherNoise}
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 surface;
 layout(location=3) in vec2 spriteUV;
@@ -87,6 +88,10 @@ out vec3 shellNormal;
 flat out float dither;
 flat out vec3 tint;
 flat out vec3 normal;
+flat out int coating, upright;
+flat out vec3 grainway;
+out vec3 smoothed;
+out float openness;
 flat out int cutout;
 flat out int finish;
 flat out vec2 slab;
@@ -183,8 +188,26 @@ void main() {
     gl_Position.z-=(outer ? .5 : float(kind))*.000001;
     finish=int(max(0.,-spriteUV.x));
     uv=finish>0 ? vec2(-8.*spriteUV.x+4.,4.) : base+spriteUV;
+    coating=-1;
+    if (spriteUV.y>127.5) {
+        // Enhanced props. enhanced.js packs the surface into the two numbers.
+        int bits=int(spriteUV.y)-128, look=int(abs(spriteUV.x));
+        smoothed=octDecode(vec2(bits&511,(bits>>9)&511)/510.);
+        if (spin!=0.) smoothed=smoothed*cos(spin)+cross(axle,smoothed)*sin(spin)+axle*dot(axle,smoothed)*(1.-cos(spin));
+        openness=float(bits>>18)/15.;
+        finish=1023;
+        if (spriteUV.x>0.) {
+            coating=15;
+            uv=base+vec2(look&511,look>>9)/8.;
+        } else {
+            coating=(look>>8)&15;
+            upright=look>>20;
+            float turn=float((look>>12)&255)*.0245436926;
+            grainway=vec3(cos(turn),sin(turn),0.);
+            uv=vec2(8*(look&255)+4,4.);
+        }
     // Painted props: a plain coat, without the generated grain.
-    if (finish>0 && spriteUV.y>.5) finish+=512;
+    } else if (finish>0 && spriteUV.y>.5) finish+=512;
     if (kind==0 && finish==0 && surface.z>.9 && any(equal(ivec4(id)+1,carpet))) slab=base;
     // The stone plinth has square corners outside the turned metalwork.
     if (metal==2 || (metal==1 && length(position.xy-12.)<12.)) {
@@ -392,6 +415,10 @@ uniform highp sampler2D oddGlass, evenGlass;
 uniform highp int metal;
 in vec3 world;
 flat in vec3 normal;
+flat in int coating, upright;
+flat in vec3 grainway;
+in vec3 smoothed;
+in float openness;
 flat in int cutout;
 flat in int finish;
 flat in vec2 slab;
@@ -415,7 +442,7 @@ uniform bool relit, animated;
 uniform int profile, passView;
 uniform vec3 skyLight, roomLight, keyLight;
 uniform float night, wet, glow;
-float exposure, reflectivity, emission;
+float exposure, reflectivity, emission, sunlit;
 // A carpet's painted diamond sits below the projected slab. Line them up, and
 // stay inside the diamond so its joins don't pick up the filler or the trim.
 vec2 paintUV() {
@@ -493,6 +520,7 @@ vec3 lightSurface(vec3 paint) {
     vec3 p=lightSpace(world);
     float visible=.25*(textureOffset(sunDepth,p,ivec2(-1,0))+textureOffset(sunDepth,p,ivec2(1,0))+
                        textureOffset(sunDepth,p,ivec2(0,-1))+textureOffset(sunDepth,p,ivec2(0,1)));
+    sunlit=visible;
     vec3 key=normalize(sun*vec3(1.,1.,1.633));
     vec3 eye=vec3(angle.xy*angle.w,angle.z);
     float direct=max(0.,dot(shadingNormal,key))*visible;
@@ -620,6 +648,95 @@ vec3 liftFinish(vec3 base) {
     // Roll off bright reflections so the brushed surface stays visible.
     return rgb-.65*max(rgb-.87,vec3(0.));
 }
+// What a polished prop mirrors: a dim floor, paler walls and two rows of
+// ceiling lights. Rough surfaces blur it.
+vec3 roomMirror(vec3 ray, float rough) {
+    vec3 room=relit ? mix(roomLight,skyLight,exposure) : vec3(.74);
+    float soft=mix(.05,.6,rough);
+    vec3 view=room*mix(.3,.92,smoothstep(-.55-soft,.5+soft,ray.z));
+    vec2 q=ray.xy/max(.12,ray.z+.18);
+    float across=abs(abs(dot(q,vec2(.8,-.6)))-.75);
+    // Tall windows on two walls put a bright line down a turned side.
+    float level=smoothstep(-.75,-.35,ray.z)*(1.-smoothstep(.35,.8,ray.z));
+    float bay=max(dot(normalize(ray.xy+.0001),vec2(.35,-.94)),dot(normalize(ray.xy+.0001),vec2(-.98,.2)));
+    float window=level*smoothstep(.93-.5*rough,.97+.03*rough,bay);
+    float strip=(1.-smoothstep(.2-.15*rough,.2+soft,across))*smoothstep(-.1,.25,ray.z)*(1.-smoothstep(2.2,4.,abs(dot(q,vec2(.6,.8)))));
+    return view+(room+.25)*(strip*mix(1.25,.25,rough)+window*mix(1.1,.22,rough));
+}
+// Real materials for the enhanced props, in the order of enhanced.js.
+vec3 propSurface(vec3 paint) {
+    vec3 eye=vec3(angle.xy*angle.w,angle.z), n=normalize(smoothed);
+    if (dot(n,eye)<.02) n=normalize(n+eye*(.02-dot(n,eye)));
+    // Anchor the pattern to the prop, so a turned copy carries its grain along.
+    vec3 p=(world-vec3(floor((world.xy-.01*normal.xy)/24.)*24.+12.,0.))*vec3(1.,1.,1.633);
+    vec3 side=vec3(-grainway.y,grainway.x,0.);
+    float along=upright>0 ? p.z : dot(p,grainway);
+    float over=dot(p,side)+(upright>0 ? dot(p,grainway) : p.z);
+    float pixelSize=max(length(dFdx(p)),length(dFdy(p)));
+    float detail=1.-smoothstep(.12,.7,pixelSize), micro=1.-smoothstep(.04,.2,pixelSize);
+    float blot=noise(p.xy*.35+p.z*.21)-.5, speck=noise(p.xy*5.+p.z*3.7)-.5;
+    // rough, mirror at the center, metal, velvet edge
+    vec4 m=vec4(.85,.02,0.,0.);
+    if (coating==1) {
+        // Powder coat with a faint orange peel.
+        m=vec4(.26,.1,0.,0.);
+        n=normalize(n+.035*micro*(vec3(noise(p.xy*7.+p.z*7.),noise(p.yx*7.+p.z*6.+9.),noise(p.xy*6.-p.z*7.+4.))-.5));
+        paint*=1.+.05*blot;
+    } else if (coating==2) m=vec4(.1,.62,1.,0.);
+    else if (coating==3) {
+        float hair=noise(vec2(along*.35,over*9.))*.6+noise(vec2(along*1.1,over*23.))*.4-.5;
+        m=vec4(.38+.25*hair*detail,.42,1.,0.);
+        paint*=1.+.2*hair*detail;
+    } else if (coating==4) {
+        // Growth rings drift along the board, with pores between them.
+        float drift=noise(vec2(along*.09,over*.5))*3.2;
+        float ring=.5+.5*sin((over*1.5+drift)*3.1);
+        float pore=noise(vec2(along*.5,over*11.));
+        paint*=1.+detail*(.2*(ring-.5)-.16*smoothstep(.62,.95,pore))+.1*blot+.05;
+        paint.b*=.95;
+        m=vec4(.24+.2*(1.-ring),.085,0.,0.);
+    } else if (coating==5) {
+        vec2 t=vec2(along,over)*5.5;
+        float weave=sin(t.x*3.14159)*sin(t.y*3.14159);
+        paint*=1.+.13*weave*micro+.09*blot;
+        m=vec4(.95,.01,0.,.42);
+    } else if (coating==6) {
+        float a=noise(vec2(along,over)*3.1), b=noise(vec2(over,along)*6.3+7.);
+        float crack=smoothstep(.36,.5,abs(a-b)+.25);
+        paint*=1.+.13*(crack-.7)*micro+.1*blot;
+        n=normalize(n+.1*micro*vec3(a-.5,b-.5,a-b));
+        m=vec4(.34,.09,0.,.08);
+    } else if (coating==7) m=vec4(.24,.09,0.,0.);
+    else if (coating==8) { m=vec4(.05,.2,0.,0.); paint*=1.+.04*blot; }
+    else if (coating==9) m=vec4(.03,.26,0.,0.);
+    else if (coating==10) paint*=1.+.24*speck*detail+.16*blot;
+    else if (coating==11) paint*=1.+.03*speck;
+    else if (coating==12) { m=vec4(.24,.55,1.,0.); paint=mix(paint,vec3(.86,.62,.27),.35)*(1.+.1*blot); }
+    else if (coating==13) { m=vec4(.42,.05,0.,.12); paint*=1.+.22*blot; }
+    else if (coating==14) {
+        float vein=abs(noise(p.xy*.5+p.z*.4)+.5*noise(p.yx*1.3-p.z*.9)-.75);
+        paint*=mix(.93,1.,smoothstep(0.,.16,vein));
+        m=vec4(.12,.14,0.,0.);
+    } else if (coating==15) m=vec4(.7,.02,0.,.1);
+    shadingNormal=n;
+    float shade=mix(.5,1.,openness);
+    float facing=clamp(dot(n,eye),0.,1.), rim=pow(1.-facing,5.);
+    vec3 body=lightSurface(paint)*shade;
+    if (passView>0) return body;
+    vec3 key=normalize(sun*vec3(1.,1.,1.633)), mirror=reflect(-eye,n);
+    float power=2./max(.004,pow(m.x,4.)), lobe=pow(max(0.,dot(n,normalize(key+eye))),min(power,400.));
+    vec3 light=relit ? keyLight : vec3(.3);
+    float fresnel=m.y+(1.-m.x)*(1.-m.y)*rim;
+    vec3 tint=mix(vec3(1.),paint/max(.35,max(paint.r,max(paint.g,paint.b)))*1.08,m.z);
+    // Corners hide the room from the mirror as well.
+    vec3 seen=roomMirror(mirror,m.x)*mix(.12,1.,openness*openness);
+    vec3 rgb=body*mix(1.-fresnel*.35,.42,m.z)+seen*tint*fresnel*mix(1.,1.15,m.z);
+    rgb+=light*tint*lobe*sunlit*mix(1.4,.1,sqrt(m.x))*(m.z>.5 ? 1.3 : 1.);
+    rgb+=paint*m.w*pow(1.-facing,2.5)*shade*(relit ? roomLight : vec3(.75));
+    // Leaves glow a little where the light comes through them.
+    if (coating==13 || coating==15) rgb+=paint*vec3(.5,.62,.2)*light*max(0.,-dot(n,key)+.35)*.5;
+    return rgb-.6*max(rgb-.94,vec3(0.));
+}
 // Screens, lamps and light cones on the reusable props. Neighbors start at
 // different points in the cycle.
 vec4 propLight(vec3 paint) {
@@ -631,7 +748,10 @@ vec4 propLight(vec3 paint) {
         float swap=hash(block+floor(t*2.5)+tile);
         vec3 rgb=mix(paint,paint.brg,step(.72,swap))*(.86+.28*step(.4,swap));
         float roll=fract(world.z*.09+t*.35);
-        return vec4(rgb*1.18+.13*exp(-40.*roll*roll)+.03*sin(world.z*18.),1.);
+        rgb=rgb*1.18+.13*exp(-40.*roll*roll)+.03*sin(world.z*18.);
+        // Enhanced screens sit behind curved glass.
+        if (coating>=0) rgb=rgb*1.08+.2*roomMirror(reflect(-vec3(angle.xy*angle.w,angle.z),normalize(smoothed+vec3(0.,0.,.18*sin(world.z*.9)))),.1);
+        return vec4(rgb,1.);
     }
     if (effect==2) return vec4(paint*(1.16+.1*sin(t*2.2))+.05,1.);
     float facing=abs(dot(normal,vec3(angle.xy*angle.w,angle.z)));
@@ -703,6 +823,7 @@ void shade() {
     if (frames && (cutout!=0 || metal==3 || framed(atlas,coord/size,log2(max(.001,span*(size.x/2048.))))<.9)) discard;
     if (mesh) { color=vec4(lightSurface(vec3(.65,.72,.78)),1.); return; }
     if (effect>0 && effect<4) { color=propLight(pixel.rgb); return; }
+    if (coating>=0) { color=vec4(propSurface(coating==15 ? textureLod(atlas,coord/size,0.).rgb : pixel.rgb),1.); return; }
     if (finish>512) { color=vec4(lightSurface(pixel.rgb),1.); return; }
     if (finish<0) { color=vec4(liftFinish(pixel.rgb),1.); return; }
     if (finish>0 && finish<=255) {
@@ -1956,6 +2077,20 @@ export function renderer(canvas) {
                 Math.min(map.size[0]*24, Math.max(...xs)), Math.min(map.size[1]*24, Math.max(...ys))];
     }
 
+    // Enhanced lamps and screens light the room. The shaders take eight lights,
+    // so the ones nearest the middle of the view win and fade in on the way.
+    function glowsNear({yaw,pitch,zoom,x,y,level,solo}) {
+        if (!map.glows?.length) return [];
+        const cos=Math.cos(yaw), sin=Math.sin(yaw), tilt=Math.max(.05,Math.sin(pitch));
+        const rise=((level-.7)*20-map.size[2]*10)*2.30940108, a=(rise*Math.cos(pitch)-y/zoom)/tilt, b=-x/zoom;
+        const u=(a*cos+b*sin)/Math.SQRT2+map.size[0]*12, v=(a*sin-b*cos)/Math.SQRT2+map.size[1]*12;
+        const list=map.glows.filter(({cell})=>cells[cell+2]<level && (!solo || cells[cell+2]===level-1))
+            .map(g=>({...g,far:Math.hypot(g.position[0]-u,g.position[1]-v)+(level-1-cells[g.cell+2])*60})).sort((p,q)=>p.far-q.far);
+        const edge=list[8]?.far ?? Infinity;
+        return list.slice(0,8).map(({position,color,power,crowd,radius,far})=>
+            ({position,color,radius,intensity:power/crowd*Math.min(1,(edge-far)/40)}));
+    }
+
     function draw(camera, time) {
         if (!map) return;
         hide(camera.fx?.removed ?? intact);
@@ -2096,7 +2231,8 @@ export function renderer(canvas) {
         // Cache the opaque scene, never a flash. The native viewer still uses fxLight.
         const lights = battle && (battle.nearby ?? battle.lights.map(({at,color,power}) =>
             ({position:at, color, intensity:power, radius:112})));
-        const sceneLight = groundLight(lit ? rig : plain, RISE, lights || [], wet);
+        const near = lit && mode!=='mesh' ? glowsNear(camera) : [];
+        const sceneLight = groundLight(lit ? rig : plain, RISE, [...lights || [], ...near].slice(0,8), wet);
         fx.scene(composite, {scorch:battle?.scorch});
         bindNearby(gl, composite.program, sceneLight);
         gl.uniform1f(composite.splitPixel,cut);

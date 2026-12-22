@@ -10,7 +10,8 @@ const mean=points=>[0,1,2].map(i=>points.reduce((n,p)=>n+p[i],0)/points.length);
 // An ink is a palette index, a name for each copy to fill in, or
 // {uv:[[u,v],...]} to paint a face from the original sprite.
 // Every face is flat: the renderer culls each vertex by its own normal.
-export function build(make, shape) {
+// `fine` rounds the turned parts further and takes the edge off plain boxes.
+export function build(make, shape, fine=false) {
     const parts=[{motion:null,faces:[]}];
     let out=parts[0].faces, place=p=>p;
 
@@ -55,6 +56,8 @@ export function build(make, shape) {
     }
 
     function box([x,y,z],[X,Y,Z],ink,bevel=0) {
+        const least=Math.min(X-x,Y-y,(Z-z)*tall);
+        if (fine && !bevel && least>.5) bevel=Math.min(.16,least*.2);
         if (!bevel) {
             const ring=h=>[[x,y,h],[X,y,h],[X,Y,h],[x,Y,h]];
             return loft([ring(z),ring(Z)],ink);
@@ -67,7 +70,10 @@ export function build(make, shape) {
     // Turn a [radius,height] profile. It may double back to hollow a bowl,
     // so each band faces the side its direction of travel puts outside.
     function lathe(profile, ink, {at=[0,0],sides=16,squash=[1,1],phase=0}={}) {
-        const pick=typeof ink==='function' ? ink : ()=>ink;
+        const more=!fine || sides>20 ? 1 : sides<9 ? 3 : 2;
+        const pick=typeof ink==='function' ? (band,j)=>ink(band,Math.floor(j/more)) : ()=>ink;
+        sides*=more;
+        phase*=more;
         const point=(r,z,j)=>{
             const a=(j+phase)*2*Math.PI/sides;
             return [at[0]+r*squash[0]*Math.cos(a),at[1]+r*squash[1]*Math.sin(a),z];
@@ -86,6 +92,7 @@ export function build(make, shape) {
 
     // A round bar through any path. Radii may vary along it.
     function tube(path, radius, ink, sides=6) {
+        if (fine && Math.max(...[radius].flat())>.15) sides=Math.max(sides,Math.min(12,sides*2));
         const real=path.map(([x,y,z])=>[x,y,z*tall]);
         const unit=v=>{ const n=Math.hypot(...v)||1; return v.map(k=>k/n); };
         let side;
@@ -115,6 +122,7 @@ export function build(make, shape) {
     }
 
     function ball([x,y,z],[a,b,c],ink,{sides=12,rows=7}={}) {
+        if (fine) { sides=Math.max(sides,16); rows=Math.max(rows,9); }
         const rings=Array.from({length:rows+1},(_,i)=>{
             const t=(i/rows-.5)*Math.PI;
             return Array.from({length:sides},(_,j)=>{
@@ -181,12 +189,13 @@ function rigid({at=[12,12],yaw=0,lean=[0,0],scale=1}) {
 export function place(parts, copy) {
     const {turn,move}=rigid(copy), look=copy.look ?? {}, coat=copy.family?.grain ? 0 : 1;
     return parts.map(({motion,faces})=>{
-        const data=[];
+        const data=[], keys=[];
         for (const {points,normal,ink} of faces) {
             const n=turn(normal), index=typeof ink==='string' ? look[ink] : ink;
+            keys.push(ink);
             if (index===undefined) throw Error(`No ink for ${ink}`);
             points.forEach((p,i)=>data.push(...move(p),...n,...(index.uv ? index.uv[i] : [-index,coat])));
         }
-        return {data,motion:motion && {...motion,...(motion.pivot && {pivot:move(motion.pivot),axis:turn(motion.axis)})}};
+        return {data,keys,motion:motion && {...motion,...(motion.pivot && {pivot:move(motion.pivot),axis:turn(motion.axis)})}};
     });
 }

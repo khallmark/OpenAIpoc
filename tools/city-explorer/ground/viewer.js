@@ -14,8 +14,9 @@ const camera = {...iso, mode: 'model', walls: true, solo: false, split: .5};
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const fight = {timeline: null, time: 0, playing: false, start: 0, seed: 7};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let look = 'vanilla';
 let gpu, units, catalog, model, pack, map, prepared, props, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
-const [initialSet, initialLayout, initialFloor] = location.hash.slice(1).split('/');
+const [initialSet, initialLayout, initialFloor, initialLook] = location.hash.slice(1).split('/');
 
 reducedMotion.onchange = draw;
 function draw() {
@@ -111,7 +112,7 @@ function floor(level) {
     $('levels').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
     $('solo').setAttribute('aria-pressed', camera.solo);
     $('walls').setAttribute('aria-pressed', camera.walls);
-    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}`);
+    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}${look==='enhanced' ? '/enhanced' : ''}`);
     if ($('lineup').value) gather();
     draw();
 }
@@ -126,11 +127,28 @@ function climate(id) {
     return n === 37 ? 'base' : n >= 39 && n <= 48 ? 'alien' : n >= 51 ? 'ufo' : n === 11 || n === 28 ? 'city' : 'interior';
 }
 
+// Vanilla and enhanced props share everything but their meshes, so the camera,
+// the floor and a running firefight all carry over.
+function dress() {
+    props[look] ??= propModels(prepared, look);
+    gpu.setAtlas({...prepared, vertices: props[look].vertices});
+}
+function chooseLook(name) {
+    if (name === look) return;
+    look = name;
+    for (const button of $('looks').children) button.setAttribute('aria-pressed', button.dataset.look === look);
+    if (!map) return;
+    dress();
+    gpu.setMap(props[look].scene(map));
+    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${camera.level}${look==='enhanced' ? '/enhanced' : ''}`);
+    draw();
+}
+
 function showLayout(level) {
     liftView = false;
     const view = pack.views[layout.selectedIndex];
     map = model ? model.scene(pack, view.key) : view;
-    gpu.setMap(props.scene(map));
+    gpu.setMap(props[look].scene(map));
     clearFight();
     const [w,h,d] = map.size;
     $('dimensions').textContent = `${view.label} · ${w} × ${h} × ${d} tiles`;
@@ -175,8 +193,8 @@ async function load(choice,level) {
             next.views = model.choices(next);
         }
         prepared = model ? model.prepare(next, catalog.palette) : next;
-        props = propModels(prepared);
-        gpu.setAtlas({...prepared, vertices: props.vertices});
+        props = {};
+        dress();
         pack = next;
         camera.profile = climate(set.id);
         configure?.(rigs[camera.profile], camera.mode === 'compare');
@@ -337,6 +355,7 @@ window.groundFx = {
     load: (seed = 7, level = camera.level) => { fight.seed = seed; $('seed').value = seed; floor(level); clearFight(); arm(); draw(); return fight.timeline; },
     get timeline() { return fight.timeline; },
     camera,
+    look: chooseLook,
     focus
 };
 $('prev').onclick = () => step(-1);
@@ -344,6 +363,7 @@ $('next').onclick = () => step(1);
 tileset.onchange = () => load();
 layout.onchange = () => showLayout();
 for (const button of $('modes').children) button.onclick = () => changeMode(button.dataset.mode);
+for (const button of $('looks').children) button.onclick = () => chooseLook(button.dataset.look);
 $('solo').onclick = () => { camera.solo = !camera.solo; floor(camera.level); };
 $('walls').onclick = () => { camera.walls = !camera.walls; floor(camera.level); };
 $('reset').onclick = () => fit();
@@ -376,6 +396,7 @@ window.onkeydown = e => {
     if (e.target.matches('select,input') || e.ctrlKey || e.metaKey || e.altKey || !map) return;
     const id = {q:'turnLeft',e:'turnRight',r:'reset',t:'top',w:'walls',i:'solo',f:'fire',b:'replay','+':'plus','=':'plus','-':'minus'}[e.key.toLowerCase()];
     if (id) $(id).click();
+    if (e.key.toLowerCase() === 'v') chooseLook(look === 'vanilla' ? 'enhanced' : 'vanilla');
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         floor(camera.level + (e.key === 'ArrowUp' ? 1 : -1));
@@ -454,6 +475,7 @@ try {
     });
     // Without a link, open on the police lift close-up from the city study.
     const lift = !location.hash || location.hash.startsWith('#02/13/');
+    if (initialLook === 'enhanced') chooseLook(initialLook);
     await load(lift ? '13' : initialLayout, lift ? Number(initialFloor) || 1 : Number(initialFloor));
     liftView = lift;
     if (lift) closeUp();
