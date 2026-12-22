@@ -124,11 +124,13 @@ def models():
     for file in sorted((HERE / "glb").glob("*.glb")):
         data = file.read_bytes()
         info = json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])["scenes"][0]["extras"]["openapoc"]
+        if info["kind"] == "clips":
+            continue
         if "variantOf" in info:
             damaged.add(info["variantOf"])
         else:
             for key in info["covers"]:
-                found[key] = (file.stem, info["status"])
+                found[key] = (file.stem, info["status"], info["kind"])
     return found, damaged
 
 
@@ -144,7 +146,7 @@ def main():
         model = built.get(r["key"]) or by_art.get((r["group"] == "weapons and equipment", r.get("art")))
         r["state"] = "no model needed" if r.get("need") else model[1] if model else "missing"
         if model and not r.get("need"):
-            r["model"] = model[0]
+            r["model"], r["kind"] = model[0], model[2]
             if model[0] in damaged:
                 r["damaged"] = True
     rows.sort(key=lambda r: (ORDER.index(r["group"]), r["name"], r["key"]))

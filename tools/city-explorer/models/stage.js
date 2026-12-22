@@ -7,6 +7,8 @@ import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
 export { T };
 const loader = new GLTFLoader();
 const files = new Map();
+// People share one skeleton, so their clips live in one file.
+const spec = fetch(new URL("spec.json", import.meta.url)).then((r) => r.json());
 
 export function createStage(canvas) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -39,12 +41,18 @@ export function createStage(canvas) {
   return { renderer, scene, pivot, light };
 }
 
-export async function load(id, base = "glb/") {
+async function open(id, base) {
   // Keep the files, not the decoded textures: each caller changes its copy.
   const url = `${base}${id}.glb`;
   if (!files.has(url)) files.set(url, fetch(url).then((r) => { if (!r.ok) throw Error(`${id}: ${r.status}`); return r.arrayBuffer(); }));
   const buffer = await files.get(url).catch((error) => { files.delete(url); throw error; });
-  const gltf = await loader.parseAsync(buffer, base);
+  return loader.parseAsync(buffer, base);
+}
+
+export async function load(id, base = "glb/") {
+  const gltf = await open(id, base), info = gltf.scene.userData.openapoc;
+  const shared = (await spec).clipFiles[info.rig];
+  const clips = shared ? (await open(shared, base)).animations : gltf.animations;
   gltf.scene.traverse((o) => {
     if (o.isMesh) {
       o.castShadow = o.receiveShadow = !o.material.transparent;
@@ -52,7 +60,7 @@ export async function load(id, base = "glb/") {
     }
   });
   const mixer = new T.AnimationMixer(gltf.scene);
-  return { id, root: gltf.scene, clips: gltf.animations, mixer, info: gltf.scene.userData.openapoc };
+  return { id, root: gltf.scene, clips, mixer, info, upper: new Set((await spec).upper[info.rig]) };
 }
 
 /** Free a model's GPU memory once nothing shows it. */
@@ -65,13 +73,22 @@ export function release(root) {
   });
 }
 
-export function pose(model, name, time = 0) {
+/** Start a clip. `over` names a second clip for the body above the hips, such
+ *  as aiming while the legs run. Returns the first clip's duration. */
+export function play(model, name, over) {
   model.mixer.stopAllAction();
-  const clip = T.AnimationClip.findByName(model.clips, name);
-  if (!clip) return null;
-  const action = model.mixer.clipAction(clip).play();
-  model.mixer.setTime(time * clip.duration);
-  return action;
+  const find = (n) => T.AnimationClip.findByName(model.clips, n);
+  const cut = (clip, high) => new T.AnimationClip(`${clip.name}|${high ? "upper" : "lower"}`, clip.duration, clip.tracks.filter((t) => model.upper.has(t.name.split(".")[0]) === high));
+  const base = find(name), top = over && over !== name && model.upper.size && find(over);
+  if (!base) return 0;
+  for (const clip of top ? [cut(base, false), cut(top, true)] : [base]) model.mixer.clipAction(clip).play();
+  model.mixer.update(0);
+  return base.duration;
+}
+
+export function pose(model, name, time = 0, over) {
+  const duration = play(model, name, over);
+  if (duration) model.mixer.setTime(time * duration);
 }
 
 // Attach another model at a named socket. The child's own socket (grip or

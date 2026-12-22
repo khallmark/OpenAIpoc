@@ -35,7 +35,7 @@
   <div id="views" role="group" aria-label="View direction"></div>
 </main>
 <script type="module">
-import { T, createStage, load, release, attach, wear, bounds, camera } from "./stage.js";
+import { T, createStage, load, play as start, release, attach, wear, bounds, camera } from "./stage.js";
 const $ = (q) => document.querySelector(q), canvas = $("canvas");
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const stage = createStage(canvas);
@@ -46,9 +46,10 @@ const rows = await fetch("checklist.json").then((r) => (r.ok ? r.json() : Promis
   throw error;
 });
 for (const r of rows) if (r.model && !names.has(r.model)) names.set(r.model, r);
-const agents = [...names.keys()].filter((id) => /agent|megapol/.test(id));
-const state = { id: names.has("megapol") ? "megapol" : [...names.keys()][0], yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "" };
-let model, action, frame = null, tall = 10, wide = 10, job = 0;
+const agents = [...names.keys()].filter((id) => names.get(id).kind === "agent"), weapons = [...names.keys()].filter((id) => names.get(id).kind === "weapon");
+const called = (id) => ({ megapol: "Megapol armour", "xcom-agent": "X-COM agent" })[id] ?? names.get(id).name;
+const state = { id: names.has("megapol") ? "megapol" : [...names.keys()][0], yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "", over: "" };
+let model, frame = null, tall = 10, wide = 10, job = 0;
 const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
 const title = (s) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
@@ -97,11 +98,8 @@ async function build(mine) {
 }
 
 function play() {
-  model.mixer.stopAllAction();
   const clip = model.clips.find((c) => c.name === state.clip) ?? model.clips[0];
-  if (!clip) return (action = null);
-  action = model.mixer.clipAction(clip).play();
-  model.mixer.update(0);
+  if (clip) start(model, clip.name, state.over);
 }
 
 function options(info, pods, hasDamage) {
@@ -114,11 +112,13 @@ function options(info, pods, hasDamage) {
   const list = [pick("surface", "Surface", [["finished", "Finished"], ["clay", "Clay"], ["wire", "Wireframe"]], state.surface, (v) => { state.surface = v; show(); })];
   if (model.clips.length) {
     const current = model.clips.some((c) => c.name === state.clip) ? state.clip : model.clips[0].name;
-    list.push(pick("clip", "Animation", model.clips.map((c) => [c.name, title(c.name)]), current, (v) => { state.clip = v; play(); }), tick("play", "Play", state.play, (v) => (state.play = v)));
+    list.push(pick("clip", "Animation", model.clips.map((c) => [c.name, title(c.name)]), current, (v) => { state.clip = v; play(); }));
+    if (model.upper.size) list.push(pick("over", "Upper body", [["", "Same animation"], ...model.clips.map((c) => [c.name, title(c.name)])], state.over, (v) => { state.over = v; play(); }));
+    list.push(tick("play", "Play", state.play, (v) => (state.play = v)));
   }
   if (info.kind === "agent") {
-    for (const p of PARTS) list.push(pick(p, title(p), agents.map((a) => [a, names.get(a).model === "megapol" ? "Megapol" : "Plain"]), state.parts[p] ?? state.id, (v) => { state.parts[p] = v; show(); }));
-    list.push(pick("weapon", "Weapon", [["", "None"], ["m4000", "Marsec M4000"]], state.weapon, (v) => { state.weapon = v; state.clip = v ? "aim" : "idle"; show(); }));
+    for (const p of PARTS) list.push(pick(p, title(p), agents.map((a) => [a, called(a)]), state.parts[p] ?? state.id, (v) => { state.parts[p] = v; show(); }));
+    list.push(pick("weapon", "Weapon", [["", "None"], ...weapons.map((w) => [w, called(w)])], state.weapon, (v) => { state.weapon = v; state.clip = v ? "aim" : "idle"; show(); }));
   }
   for (const [slot, fits] of Object.entries(info.slots ?? {}))
     list.push(pick(slot, `${title(fits)} mount ${+slot.slice(5) + 1}`, [["", "Empty"], ...pods.filter((p) => p.fits === fits).map((p) => [p.id, names.get(p.id).name])], state.slots[slot], (v) => { state.slots[slot] = v; show(); }));
@@ -130,8 +130,8 @@ function options(info, pods, hasDamage) {
 let group;
 for (const [id, r] of names) {
   if (r.group !== group) $("nav").append(make("h2", { textContent: title((group = r.group)) }));
-  const b = make("button", { textContent: id === "megapol" ? "Megapol armour" : id === "xcom-agent" ? "X-COM agent" : r.name, onclick: () => {
-    Object.assign(state, { id, parts: {}, slots: {}, weapon: "", clip: "idle", damaged: false, zoom: 1 });
+  const b = make("button", { textContent: called(id), onclick: () => {
+    Object.assign(state, { id, parts: {}, slots: {}, weapon: "", over: "", clip: "idle", damaged: false, zoom: 1 });
     document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-current", x === b));
     show();
   } });
@@ -166,7 +166,7 @@ stage.renderer.setAnimationLoop(() => {
   if (!frame || !w || !h) return;
   const ratio = Math.min(2, devicePixelRatio);
   if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) { stage.renderer.setPixelRatio(ratio); stage.renderer.setSize(w, h, false); }
-  if (action && state.play) model.mixer.update(Math.min(dt, 0.1));
+  if (state.play) model.mixer.update(Math.min(dt, 0.1));
   // Fit the height as seen from this angle, or the width if that is tighter.
   const up = tall * Math.cos(state.pitch) + wide * Math.abs(Math.sin(state.pitch));
   stage.renderer.render(stage.scene, camera(state.yaw, state.pitch, frame, Math.max(up, (wide * h) / w) * state.zoom, w / h));
