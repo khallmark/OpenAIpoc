@@ -2,9 +2,9 @@
 // Most cases break a good model on purpose and expect the matching error.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { all, check, pack, parse, read, together } from "./validate.mjs";
+import { all, check, pack, parse, read, scene, together } from "./validate.mjs";
 
 const file = (id) => readFileSync(new URL(`glb/${id}.glb`, import.meta.url));
 const broken = (id, change, name = id) => {
@@ -41,6 +41,11 @@ const cases = [
   ["a mirrored node", "sd-elite", (j) => { node(j, "booster_l").scale = [-1, 1, 1]; }, /scaled or mirrored/],
   ["a missing bone", "megapol", (j) => { node(j, "forearm_l").name = "elbow_l"; }, /no bone forearm_l/],
   ["a missing part", "megapol", (j) => { node(j, "helmet").name = "hat"; }, /no skinned part helmet/],
+  ["a level of detail without a part", "megapol", (j) => { node(j, "helmet_lod1").name = "hat"; }, /level 1 has no helmet/],
+  ["a level of detail that is not simpler", "megapol", (j) => { for (const p of ["body", "legs", "helmet", "left_arm", "right_arm"]) { const a = node(j, `${p}_lod1`), b = node(j, `${p}_lod2`); [a.name, b.name] = [b.name, a.name]; } }, /level 2 has \d+ triangles, level 1 has/],
+  ["a level of detail with a material used twice", "megapol", (j) => { for (const n of ["legs", "legs_lod1", "legs_lod2"]) { const at = [node(j, n), ...(node(j, n).children ?? []).map((c) => j.nodes[c])].find((c) => c.mesh !== undefined), all = j.meshes[at.mesh].primitives; all.push(structuredClone(all[0])); } }, /legs_lod1 uses a material twice/],
+  ["a level of detail in another place", "megapol", (j) => { node(j, "legs_lod1").translation = [0, 0, 1]; }, /legs_lod1 is not placed like legs/],
+  ["a level of detail on another skeleton", "megapol", (j) => { node(j, "legs_lod2").skin = j.skins.push(structuredClone(j.skins[0])) - 1; }, /legs_lod2 uses another skeleton than legs/],
   ["a missing clip", "humanoid-clips", (j) => { j.animations.find((a) => a.name === "kneel").name = "sit"; }, /no clip kneel/],
   ["a suit with clips of its own", "megapol", (j) => { j.animations = [{ name: "idle", channels: [], samplers: [] }]; }, /clips belong in humanoid-clips/],
   ["cloth that moves a leg", "civilian-female-2", (j) => { const w = j.animations.find((a) => a.name === "walk"); w.channels[0].target.node = j.nodes.findIndex((n) => n.name === "thigh_l"); }, /may only turn cloth, not move thigh_l/],
@@ -181,6 +186,78 @@ test("suits must share one rest pose", () => {
   assert.deepEqual(together(new Map([["a", a], ["b", b]])), []);
   b.rest.forearm_l[13] += 0.1;
   assert.match(together(new Map([["a", a], ["b", b]])).join(), /forearm_l rests differently/);
+});
+
+// Known joints that go deeper into the floor than FLOOR, in units, by clip. They
+// may not get worse. Lower or drop a value when its model gets better.
+const FLOOR = 0.5;
+const DEEPER = {
+  megapol: { knee_r: [[/^(kneel_to_prone|prone_to_kneel)/, 0.52]] },
+  "xcom-disruptor": {
+    elbow_l: [[/^crawl_two/, 0.79], [/^fire_prone$/, 0.88], [/^(aim|raise|lower)_prone$|prone.*_two_handed$/, 0.71]],
+  },
+};
+test("kneeling knees and prone elbows rest on the floor", () => {
+  const clips = parse(file("humanoid-clips")), bones = scene(clips.json).names, wrong = [];
+  const tracks = (f, name) => {
+    const a = f.json.animations?.find((a) => a.name === name);
+    return (a?.channels ?? []).map((c) => {
+      const { input, output } = a.samplers[c.sampler], bone = f.json.nodes[c.target.node].name;
+      return { node: bones.get(bone), path: c.target.path, times: read(f, input).data, ...read(f, output) };
+    }).filter((t) => t.node !== undefined); // without cloth
+  };
+  // The height row of each bone's matrix in every frame. All people share one
+  // rest pose, and their tracks have a key for each frame.
+  const play = (all) => Array.from({ length: Math.round(Math.max(...all.map((t) => t.times.at(-1))) * 24) + 1 }, (_, frame) => {
+    const nodes = clips.json.nodes.map((n) => ({ ...n }));
+    for (const { node, path, times, data, n } of all) {
+      const i = Math.max(0, times.findLastIndex((t) => t < (frame + 0.5) / 24));
+      nodes[node][path] = data.subarray(i * n, i * n + n);
+    }
+    return scene({ ...clips.json, nodes }).world.map((m) => [m[1], m[5], m[9], m[13]]);
+  });
+  const shared = new Map(clips.json.animations.filter((a) => /kneel|prone|crawl|fall|get_up/.test(a.name)).map(({ name }) => {
+    const base = tracks(clips, name);
+    return [name, { base, frames: play(base) }];
+  }));
+  for (const name of readdirSync(new URL("glb", import.meta.url))) {
+    const id = name.slice(0, -4), f = parse(file(id)), { json } = f;
+    if (info(json).rig !== "humanoid" || info(json).kind === "clips") continue;
+    const skin = json.skins[0], bind = read(f, skin.inverseBindMatrices).data;
+    const joints = skin.joints.map((j) => json.nodes[j].name), skins = { knee_l: new Map(), knee_r: new Map(), elbow_l: new Map(), elbow_r: new Map() };
+    for (const p of json.nodes.filter((n) => n.skin !== undefined).flatMap((n) => json.meshes[n.mesh].primitives)) {
+      const [at, joint, weight] = ["POSITION", "JOINTS_0", "WEIGHTS_0"].map((k) => read(f, p.attributes[k]).data);
+      for (let i = 0; i < at.length / 3; i++) {
+        const w = weight.subarray(i * 4, i * 4 + 4), j = joint.subarray(i * 4, i * 4 + 4), [, limb, side] = joints[j[w.indexOf(Math.max(...w))]].match(/^(thigh|shin|upperarm|forearm)_([lr])$/) ?? [];
+        if (limb) skins[`${limb.endsWith("arm") ? "elbow" : "knee"}_${side}`].set(at.subarray(i * 3, i * 3 + 3).join(), { at: at.subarray(i * 3, i * 3 + 3), j, w });
+      }
+    }
+    for (const [name, { base, frames }] of shared) {
+      const own = [name, name.replace(/_(one|two)_handed$/, "")].map((n) => tracks(f, n)).find((t) => t.length);
+      const rows = (own ? play([...base, ...own]) : frames).map((world) => joints.map((bone, i) => {
+        const row = world[bones.get(bone)];
+        return row && [0, 1, 2, 3].map((c) => row[0] * bind[i * 16 + c * 4] + row[1] * bind[i * 16 + c * 4 + 1] + row[2] * bind[i * 16 + c * 4 + 2] + row[3] * bind[i * 16 + c * 4 + 3]);
+      }));
+      for (const [part, points] of Object.entries(skins)) {
+        const low = rows.map((row) => {
+          let least = Infinity;
+          for (const { at, j, w } of points.values()) {
+            let y = 0;
+            for (let k = 0; k < 4; k++) if (w[k]) { const r = row[j[k]]; y += w[k] * (r[0] * at[0] + r[1] * at[1] + r[2] * at[2] + r[3]); }
+            if (y < least) least = y;
+          }
+          return least;
+        });
+        const deep = -Math.min(...low), limit = DEEPER[id]?.[part]?.find(([clip]) => clip.test(name))?.[1] ?? FLOOR;
+        if (deep > limit) wrong.push(`${id} ${name}: ${part} is ${deep.toFixed(2)} in the floor, limit ${limit}`);
+        // The joints that carry the body also have to reach the floor.
+        const rests = part === "knee_l" ? /^((aim|fire)_)?kneel(_(one|two)_handed)?$/ : part.startsWith("elbow") ? /^((aim|fire)_)?prone(_(one|two)_handed)?$/ : null;
+        const high = Math.max(...low);
+        if (rests?.test(name) && high > FLOOR) wrong.push(`${id} ${name}: ${part} is ${high.toFixed(2)} above the floor, limit ${FLOOR}`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("cloth lasts as long as its clip", () => {

@@ -1,41 +1,56 @@
-"""More upper class civilians. Only the eight-way unit sprites show them."""
+"""More upper class civilians. One wears the clothes of his UFOpaedia portrait;
+only the eight-way unit sprites show the others."""
 
-from civilian_parts import *
+from drapery_parts import *
 
 HAIR["silver"] = (0xB2B4BE, 0xF6F6FA)
 
 
-def cavalier(name):
-    """rm1, also the Corporate Boss: black hat with a drooping brim, white
-    jabot, gold shoulders, purple doublet worked in gold, a crossed sash with a
-    round clasp and tall laced russet boots."""
+def patron(name):
+    """rm1, also the Corporate Boss, dressed as in his portrait, VIPTTL.PCX:
+    blue hat, blue tunic with a yellow leather-bound panel and a dark stone,
+    stiff shoulder boards that carry darts, white arm wraps and a heavy chain
+    over grey trousers. The portrait ends at the hips; the tall russet boots
+    are those of the sprite."""
     def build():
-        GOLD = 0xC89A40
-
-        def worked(n, c):
-            d = Draw(n, silk(n, c))
-            back, wide = d.facing("back"), d.out
-            # A V of tendrils down the back, and a border round the tails.
-            d.scrolls(d.both(back, n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", wide, n.math("MULTIPLY", n.math("SUBTRACT", d.z, 14.6), 0.40))), 0.62, 0.56), n.ramp(d.z, 14.9, 15.1)), GOLD, 0.55, seed=0.7, thin=0.030)
-            d.scrolls(d.both(n.ramp(d.z, 14.3, 14.1), n.ramp(wide, 0.35, 0.5)), GOLD, 0.55, seed=1.9, thin=0.030)
+        def tunic(n, c):
+            d = Tailor(n, c)
+            back, front = d.facing("back"), d.facing("front")
+            # Cloth pulls across the body towards the buttons.
+            wave = n.math("SINE", n.math("ADD", n.math("MULTIPLY", n.math("ADD", d.z, n.math("MULTIPLY", d.out, 0.28)), 6.0), n.math("MULTIPLY", n.noise(0.45, 2), 7.0)))
+            low = d.both(front, n.ramp(d.z, 18.8, 17.0))
+            d.dark(n.math("MULTIPLY", n.ramp(wave, -0.1, -0.95), low), 0.75)
+            d.fill(n.math("MULTIPLY", n.ramp(wave, 0.4, 1.0), low), 0x5C62E8, 1.6, 0.5)
+            # Out of the portrait's sight: gold work down the back and round the tails.
+            d.scrolls(d.both(back, n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", d.out, n.math("MULTIPLY", n.math("SUBTRACT", d.z, 14.6), 0.40))), 0.62, 0.56), n.ramp(d.z, 14.9, 15.1)), 0xE8BC62, 0.42, 0.9, 0.7, thin=0.034)
+            d.scrolls(d.both(back, n.ramp(d.z, 13.4, 13.2)), 0xE8BC62, 0.42, 0.9, 1.9, thin=0.034)
+            d.seam([(0.0, 16.6), (0.0, 13.0)], "front")
             d.seam([(0.0, 18.4), (0.0, 11.5)], "back")
             d.seam([(1.75, 18.6), (1.45, 15.4), (1.75, 11.6)], "back", mirror=True)
-            d.seam([(1.9, 18.0), (1.5, 15.4)], "front", mirror=True)
             return d.done()
 
-        def braid(n, c):
-            d = Draw(n, c)
-            d.scrolls(1.0, GOLD, 0.55, seed=0.3, thin=0.030)
+        def quilt(n, c):
+            d = Tailor(n, c)
+            d.scrolls(1.0, 0xB8861C, 0.55, 0.5, 0.3, thin=0.020)
             return d.done()
 
-        def cuffed(n, c):
-            d = Draw(n, silk(n, c))
-            d.scrolls(d.both(n.ramp(d.z, 15.6, 15.4), n.ramp(d.out, 3.0, 3.2)), GOLD, 0.55, seed=2.6, thin=0.030)
+        def stitched(n, c):
+            d = Tailor(n, c)
+            d.fill(n.ramp(n.noise(1.6, 4), 0.50, 0.66), 0x9A6650, 0.4, 0.45)
+            return d.done()
+
+        def linen(n, c):
+            d = Tailor(n, c)
+            wave = n.math("SINE", n.math("ADD", n.math("MULTIPLY", n.math("ADD", d.z, n.math("MULTIPLY", d.y, 0.5)), 8.0), n.math("MULTIPLY", n.noise(0.7, 2), 6.0)))
+            d.dark(n.ramp(wave, -0.3, -1.0), 0.5)
             return d.done()
 
         def laced(n, c):
-            # Crossed laces up the front of the shaft.
-            d = Draw(n, c)
+            # Sagging folds, and crossed laces up the front of the shaft.
+            d = Tailor(n, c)
+            wave = n.math("SINE", n.math("ADD", n.math("MULTIPLY", n.math("ADD", d.z, n.math("MULTIPLY", d.y, 0.5)), 5.2), n.math("MULTIPLY", n.noise(0.8, 2), 5.0)))
+            d.dark(n.ramp(wave, -0.2, -0.95), 0.8)
+            d.fill(n.ramp(wave, 0.55, 1.0), 0xF09048, 2.0, 0.55)
             front = n.ramp(d.y, -0.05, -0.35)
             u = n.math("SUBTRACT", d.out, 1.67)
             for k in (1, -1):
@@ -44,79 +59,105 @@ def cavalier(name):
                 d.dark(d.both(front, n.ramp(w, 0.45, 0.24), n.ramp(n.math("ABSOLUTE", u), 0.46, 0.42), n.ramp(d.z, 1.9, 2.1), n.ramp(d.z, 6.2, 6.0)), 0.5)
                 d.fill(line, 0xD89848, 1.2)
             return d.done()
-        silk = marble((0xA862A0, 0.45, 0.58), (0x2A329C, 0.55, 0.57), (0x7C92DC, 0.7, 0.67))
 
         def hose(n, c):
-            d = Draw(n, silk(n, c))
-            # Gold tendrils on a gilt ground over the front of the thighs.
-            gilt = n.math("MULTIPLY", n.ramp(d.y, -0.60, -0.95), n.ramp(n.noise(0.7, 2), 0.44, 0.50))
-            d.fill(gilt, 0xC9A650, 0.4)
-            d.scrolls(n.math("SUBTRACT", 1.0, gilt), GOLD, 0.55, seed=3.1, thin=0.030)
+            d = Tailor(n, stains((0x8E8A90, 0.8, 0.58), much=0.6)(n, c))
             d.seam([(0.1, 13.5), (0.05, 7.5)], "side", where=(1.95, 2.10))
+            d.seam([(0.75, 13.4), (1.3, 12.4), (2.2, 12.1)], "front", mirror=True)
+            d.seam([(0.0, 13.4), (0.0, 12.2)], "front")
             return d.done()
-        c = kinds(name, "tan", {
-            "doublet": ("suit", fabric, 0x8A3A80, 0x2A1048, {"pattern": worked, "fold": 0.06, "sheen": 0.5}),
-            "arm": ("suit", fabric, 0x8A3A80, 0x2A1048, {"pattern": cuffed, "fold": 0.06, "sheen": 0.5}),
-            "hose": ("suit", fabric, 0x8A3A80, 0x1C1450, {"pattern": hose, "sheen": 0.4}),
-            "gold": ("trim", fabric, 0xD8B850, 0x8A5A18, {"sheen": 0.7, "scale": 1.6}),
-            "collar": ("suit", fabric, 0xF0ECE2, 0xA89E90, {"fold": 0.05, "sheen": 0.4, "value": 0.62, "crinkle": 0.2, "pattern": braid}),
-            "lace": ("suit", fabric, 0xE8E7E6, 0x9A96A0, {"fold": 0.06, "sheen": 0.2}),
-            "felt": ("dark", fabric, 0x161314, 0x050405, {"rough": 0.85, "fold": 0.02}),
-            "sash": ("suit", fabric, 0x94402E, 0x40140E, {"sheen": 0.4, "pattern": braid}),
-            "clasp": ("trim", leather, 0xB88A38, 0xF4D890, {"rough": 0.25}),
-            "gloves": ("grip", leather, 0x151214, 0x4E4848, {"rough": 0.42}),
-            "boots": ("paint", leather, 0x842A20, 0xC0643C, {"rough": 0.36}),
-            "shaft": ("paint", fabric, 0x842A20, 0x30100C, {"rough": 0.36, "fold": 0.03, "weave": 0.0, "sheen": 0.5, "pattern": laced}),
+        c = kinds(name, "gold", {
+            "tunic": ("suit", fabric, 0x2A2EB4, 0x0A0A3C, {"pattern": relief(tunic, 0.9, 0.6, 1.7, seed=6.3), "rough": 0.72, "fold": 0.06, "sheen": 0.4}),
+            "arm": ("suit", fabric, 0x2A2EB4, 0x0A0A3C, {"pattern": relief(None, 0.9, 0.6, 1.5, seed=3.7, hang=0.0), "rough": 0.72, "fold": 0.06, "sheen": 0.4}),
+            "panel": ("trim", fabric, 0xE0C030, 0x8A6414, {"pattern": relief(quilt, 0.5, 0.5, 1.6, seed=2.2), "sheen": 0.5, "fold": 0.03, "value": 0.72}),
+            "hide": ("dark", fabric, 0x6A4034, 0x241210, {"pattern": relief(stitched, 0.6, 0.5, 1.2, seed=5.0), "weave": 0.0, "sheen": 0.4, "fold": 0.03, "value": 0.85}),
+            "stone": ("dark", leather, 0x7A4638, 0xC08A70, {"rough": 0.35}),
+            "pod": ("paint", leather, 0x3A38C8, 0x8A8CF0, {"rough": 0.3}),
+            "dart": ("paint", leather, 0x3EA4CC, 0xA8E4F4, {"rough": 0.25}),
+            "chain": ("trim", leather, 0x4A2C24, 0xB08070, {"rough": 0.32}),
+            "button": ("trim", leather, 0x8E9098, 0xE8E8EC, {"rough": 0.25}),
+            "wrap": ("suit", fabric, 0xDCD4DA, 0x7A6E80, {"pattern": relief(linen, 0.6, 0.4, 1.2, seed=6.1), "value": 0.78, "fold": 0.06}),
+            "felt": ("suit", fabric, 0x2A2A8E, 0x0A0A30, {"rough": 0.8, "fold": 0.02, "crinkle": 0.0, "value": 0.7, "pattern": relief(None, 0.6, 0.4, 2.4, seed=1.2)}),
+            "hose": ("suit", fabric, 0x68646C, 0x1C181E, {"pattern": relief(hose, 0.9, 0.8, seed=4.3), "fold": 0.07, "sheen": 0.3}),
+            "sole": ("dark", leather, 0x1C1412, 0x5A4840),
+            "boots": cobbled(0x96401C, 0x2C0A04, 0xD89848),
+            "shaft": ("paint", fabric, 0x96401C, 0x2C0A04, {"rough": 0.55, "fold": 0.04, "weave": 0.0, "sheen": 0.8, "value": 0.9, "crinkle": 0.0, "pattern": relief(laced, 0.7, 0.7, 1.2, seed=7.7)}),
             "toe": ("trim", leather, 0xC8952C, 0xF0CC70, {"rough": 0.3}),
-        }, eyes=0x3A2A1C, brow="brown", value=0.52, crinkle=0.6)
+        }, lips=0x94584E, eyes=0x3A2A1C, brow="brown", value=0.62, crinkle=0.2)
         skin_ = figure(MAN)
-        doublet = pleats(torso([(11.3, 2.95, 2.10, 0.16), (12.8, 2.82, 1.96, 0.15), (14.2, 2.32, 1.72, 0.10), (15.2, 2.10, 1.60, 0.07), (16.4, 2.14, 1.62, 0.04), (17.4, 2.36, 1.76, 0.02), (18.9, 2.70, 1.96, 0.05), (19.9, 2.50, 1.72, 0.10),
-                                (20.5, 1.88, 1.36, 0.15), (21.0, 1.28, 1.18, 0.15), (21.4, 1.10, 1.10, 0.14)]), 0.08, 9, 14.6, 11.5)
+        coat = pleats(torso([(11.3, 2.95, 2.10, 0.16), (12.8, 2.82, 1.96, 0.15), (14.2, 2.36, 1.76, 0.10), (15.2, 2.18, 1.68, 0.07), (16.4, 2.20, 1.68, 0.04), (17.4, 2.38, 1.78, 0.02), (18.9, 2.70, 1.96, 0.05), (19.9, 2.50, 1.72, 0.10),
+                             (20.5, 1.88, 1.36, 0.15), (21.0, 1.28, 1.18, 0.15), (21.4, 1.10, 1.10, 0.14)]), 0.07, 9, 14.0, 11.5)
         chest = lambda p: trunk_weight(p.z)
-        cape = pleats(torso([(17.3, 2.96, 2.32, 0.06), (18.6, 2.92, 2.28, 0.08), (19.8, 2.66, 2.02, 0.12), (20.6, 1.96, 1.62, 0.16), (21.2, 1.32, 1.30, 0.16)]), 0.05, 14, 20.8, 18.0)
+        collar = torso([(20.3, 2.10, 1.62, 0.12), (20.9, 1.52, 1.40, 0.15), (21.6, 1.12, 1.18, 0.14)])
+        half = lambda t: curve([(0, 23), (0.14, 31), (0.55, 19), (1, 1.5)], t)[0]
+
+        def board(y, x, d=0.0):
+            """Stiff plate from the neck past the shoulder; y runs from front to back."""
+            deep = curve([(1.0, 1.30), (2.2, 1.45), (3.4, 1.25), (4.3, 0.85)], x)[0]
+            return Vector((x, 0.12 + y * deep, curve([(1.0, 21.20), (2.0, 21.32), (2.8, 21.22), (3.6, 21.0), (4.3, 20.72)], x)[0] - 0.22 * y * y + d))
 
         def body(m):
-            trunk(m, skin_, c["lace"], 21.1)
-            drape(m, doublet, 20.9, lambda u: 11.9 + 0.5 * cos(math.radians(u) * 2), c["doublet"], sides=32, rows=9)
-            band(m, doublet, 14.5, 15.2, c["sash"], 0.10, thick=0.2)
-            # The sash crosses the chest to a clasp, and its end falls at the hip.
-            strap(m, doublet, [(-46, 17.0), (-14, 15.6), (16, 14.8)], lambda t: 0.75 - 0.2 * t, c["sash"], 0.14, 0.10, n=9)
-            strap(m, doublet, [(16, 14.8), (20, 13.6), (23, 12.2)], lambda t: 0.55 + 0.35 * t, c["sash"], 0.16, 0.10, n=8)
-            m.on("l").rigid("hips")
-            jewel(m, doublet, 16, 14.85, 0.36, 0.36, c["clasp"], c["gloves"], 0.32)
-            # White collar with a gold edge, over the shoulder blades.
-            drape(m, cape, 21.0, lambda u: 18.5 + 0.5 * cos(math.radians(u)), c["collar"], weight=chest, arc=(38, 322), sides=26, rows=4)
-            strap(m, cape, [(u, 18.62 + 0.5 * cos(math.radians(u))) for u in range(40, 321, 20)], 0.62, c["gold"], 0.05, 0.10, n=22)
-            band(m, skin_, 20.9, 21.95, c["lace"], 0.22, thick=0.16)
-            for z, half, long in ((18.9, 25, 1.75), (20.0, 34, 1.75), (21.1, 44, 1.75)):
-                tier = lambda u, w, d=0.0, z=z: skin_(u, w, d + 0.34 + 0.34 * (z - w) / 1.75 + 0.10 * sin(math.radians(u) * 13) * (z - w) / 1.75)
-                drape(m, tier, z, lambda u, z=z, long=long, half=half: z - long * (1 - 0.35 * (u / half) ** 2), c["lace"], weight=chest, arc=(-half, half), sides=14, rows=3, thick=0.12)
+            trunk(m, skin_, c["skin"], bare=True, tuck=0.18)
+            # The tails part below the chain and show the skin.
+            drape(m, coat, 20.9, lambda u: 11.9 + 0.4 * cos(math.radians(u) * 2) + 2.6 * math.exp(-((((u + 180) % 360) - 180) / 26) ** 2), c["tunic"], sides=34, rows=9)
+            drape(m, lambda u, z, d=0.0: coat(u, z, d + 0.14), 21.05, 16.7, c["panel"], weight=chest, arc=lambda t: (-half(t), half(t)), sides=8, rows=8, thick=0.12)
+            drape(m, lambda u, z, d=0.0: collar(u, z, d + 0.16), 21.65, lambda u: 20.75 - 0.25 * cos(math.radians(u)), c["panel"], weight=chest, arc=(16, 344), sides=24, rows=3, thick=0.14)
+            strap(m, collar, [(u, 20.72 - 0.25 * cos(math.radians(u))) for u in range(48, 313, 24)], 0.34, c["hide"], 0.24, 0.14, weight=chest, n=20)
+            for s in "lr":
+                m.on(s)
+                strap(m, coat, [(22, 20.75), (half(0.14), 20.1), (half(0.55), 18.5), (0.5, 16.45)], 0.44, c["hide"], 0.22, 0.16, n=12)
+                at = lambda p, s=s: mix("chest", f"clavicle_{s}", 0.7 * smoothstep(1.2, 2.6, abs(p.x)))
+                drape(m, board, 1.05, 4.3, c["hide"], weight=at, arc=(-1, 1), sides=8, rows=7, thick=0.24)
+                a, b = board(-0.15, 1.9, 0.24), board(-0.15, 4.15, 0.30)
+                w = at(a.lerp(b, 0.5))
+                m.tube([a.lerp(b, t) for t in (0, 0.03, 0.55, 0.72, 0.88, 1.0)], lambda t: 0.20 * curve([(0, 0.8), (0.03, 1), (0.6, 1), (0.8, 0.72), (1, 0.08)], t)[0], c["dart"], sides=8, weight=w)
+                sweep(m, [(a.lerp(b, t), r, w) for t, r in ((0.26, 0.26), (0.28, 0.30), (0.46, 0.30), (0.48, 0.26))], c["hide"], sides=8)
+            m.on("l").rigid("chest")
+            # The dark stone runs to a point below.
+            p, first = coat(0, 19.05, 0.20), len(m.verts)
+            m.ball(p, (0.60, 0.24, 0.62), c["stone"], sides=12, rings=8)
+            for k in range(first, len(m.verts)):
+                v = m.verts[k]
+                v.x *= 1 - 0.8 * smoothstep(0.05, -0.62, v.z - p.z)
+            m.ball((0.0, -1.42, 21.42), (0.40, 0.34, 0.50), c["pod"], sides=12, rings=8)
+            m.ball((0.0, -1.78, 21.48), (0.13, 0.08, 0.13), c["stone"], sides=8, rings=5)
+            for z in (16.0, 15.5):
+                m.ball(coat(3, z, 0.05), (0.10, 0.07, 0.10), c["button"], sides=8, rings=4)
+            # Heavy links lie flat, tilted by turns.
+            for k in range(15):
+                u, z = 24 * k, 14.55 - 0.12 * cos(math.radians(24 * k))
+                q, out = coat(u, z, 0.18 + 0.07 * (k % 2)), (coat(u, z, 1.0) - coat(u, z, 0.0)).normalized()
+                along = Vector((0, 0, 1)).cross(out).normalized()
+                up, tilt = out.cross(along), 0.30 * (-1) ** k
+                along, up = along * cos(tilt) + up * sin(tilt), up * cos(tilt) - along * sin(tilt)
+                ring = [q + along * (0.58 * cos(a) * (abs(cos(a)) ** -0.35 if abs(cos(a)) > 0.1 else 1)) + up * 0.27 * sin(a) for a in (TAU * (i + 0.5) / 8 for i in range(9))]
+                w = trunk_weight(z)
+                m.tube(ring, 0.12, c["chain"], sides=4, weight={w: 1.0} if isinstance(w, str) else w, caps=False)
 
         def legs(m):
-            trousers(m, c["hose"], round_leg(0.90), end=0.60, rows=13, shape=lambda s: crumple(0.03, 0.6 if s == "l" else 2.0))
+            trousers(m, c["hose"], round_leg(0.90), end=0.60, rows=13, top=13.45, shape=lambda s: crumple(0.05, 0.6 if s == "l" else 2.0))
             for s in "lr":
-                shoe(m, s, c["boots"], c["felt"], 2.75, 0.74, 1.05, 0.35, toe=c["toe"], heel=1)
+                shoe(m, s, c["boots"], c["sole"], 2.75, 0.74, 1.05, 0.35, toe=c["toe"], heel=1)
                 m.on(s)
-                shaft = around(LIMBS["shin"][1], LIMBS["foot"][1], lambda u, v: curve([(-0.1, 1.16), (0.1, 1.04), (0.4, 1.00), (0.75, 0.80), (1.1, 0.78)], v)[0])
-                drape(m, shaft, lambda u: 0.06 - 0.06 * cos(math.radians(u)), 1.10, c["shaft"], weight=f"shin_{s}", sides=16, rows=8)
+                shaft = around(LIMBS["shin"][1], LIMBS["foot"][1], lambda u, v: curve([(-0.1, 1.16), (0.1, 1.04), (0.4, 1.00), (0.75, 0.80), (1.1, 0.78)], v)[0] + 0.035 * sin(v * 26 + math.radians(u)))
+                drape(m, shaft, lambda u: 0.06 - 0.06 * cos(math.radians(u)), 1.10, c["shaft"], weight=f"shin_{s}", sides=16, rows=9)
                 drape(m, lambda u, v, d=0.0: shaft(u, v, d + 0.12), lambda u: 0.03 - 0.06 * cos(math.radians(u)), lambda u: 0.20 - 0.05 * cos(math.radians(u)), c["boots"], weight=f"shin_{s}", sides=18, rows=3, thick=0.14)
 
         def helmet(m):
-            h = Head(m, c, MAN)
+            h = Head(m, c, MAN, bare=True)
             h.hair(m, c["hair"], lambda u, t: lerp(-0.14, 0.12 + 0.04 * strands(u, t), hairline(u, t, 0.78, 0.42, 0.13)), 9, 22)
-            droop = lambda p: (p.x, p.y, p.z - (0.50 + 0.10 * sin(2 * math.atan2(p.y, p.x) + 0.4)) * smoothstep(1.5, 2.9, math.hypot(p.x, p.y)))
-            hat(m, (0, 0.12, 24.40), [(0.12, 0), (0.06, 1.4), (0.0, 2.2), (0.02, 2.74), (0.10, 2.82), (0.19, 2.70), (0.16, 2.0), (0.24, 1.70), (0.60, 1.72), (1.15, 1.58), (1.55, 1.18), (1.72, 0.60), (1.74, 0)], c["felt"], tilt=3, sides=26, warp=droop)
-            m.xf = Matrix.Translation((0, 0.12, 24.40)) @ Matrix.Rotation(math.radians(-3), 4, "X")
-            m.lathe([(0.20, 1.72), (0.24, 1.82), (0.50, 1.80), (0.54, 1.70)], c["gloves"], axis="z", sides=32, caps=False)
+            droop = lambda p: (p.x, p.y, p.z - 0.24 * smoothstep(1.5, 2.9, math.hypot(p.x, p.y)))
+            hat(m, (0, 0.12, 24.40), [(0.12, 0), (0.06, 1.4), (0.0, 2.2), (0.02, 2.74), (0.10, 2.82), (0.19, 2.70), (0.16, 2.0), (0.24, 1.70), (0.60, 1.72), (1.15, 1.58), (1.55, 1.18), (1.72, 0.60), (1.74, 0)], c["felt"], tilt=5, sides=28, warp=droop)
+            m.xf = Matrix.Translation((0, 0.12, 24.40)) @ Matrix.Rotation(math.radians(-5), 4, "X")
+            m.lathe([(0.20, 1.72), (0.24, 1.82), (0.50, 1.80), (0.54, 1.70)], c["hide"], axis="z", sides=28, caps=False)
             m.xf = Matrix()
 
         def sleeve(s):
             def make(m):
-                arm(m, s, c["arm"], 0.92, 0.96, shape=crumple(0.05, 0.9 if s == "l" else 2.3))
-                arm(m, s, c["gold"], 1.08, 0.27, rows=7, shape=lambda t, a: 1 + 0.025 * sin(11 * a))
+                arm(m, s, c["arm"], 1.0, 0.66, rows=15, grow=lambda v: 0.12 * smoothstep(0.52, 0.66, v), shape=crumple(0.06, 0.9 if s == "l" else 2.3))
                 m.on(s)
-                drape(m, around(LIMBS["forearm"][1], LIMBS["hand"][1], lambda u, v: 0.98 - 0.42 * smoothstep(0.62, 1.0, v)), 0.62, 1.02, c["gloves"], weight=f"forearm_{s}", sides=18, rows=5, thick=0.12)
-                hand(m, s, c["gloves"], 1.0)
+                drape(m, around(LIMBS["forearm"][1], LIMBS["hand"][1], lambda u, v: 0.84 - 0.27 * v + 0.02 * sin(v * 22)), 0.16, lambda u: 1.10 + 0.04 * sin(u / 20), c["wrap"], weight=f"forearm_{s}", sides=16, rows=7, thick=0.10)
+                hand(m, s, c["skin"], 1.0)
             return make
         person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")})
     return build
@@ -250,102 +291,6 @@ def tall_hood(name):
     return build
 
 
-def wrap_skirt(name):
-    """rw1: teal turban wound to a coil behind, black laced bandeau, bare waist
-    and a draped teal wrap skirt, short at the front and long at the back."""
-    def build():
-        def draped(n, c):
-            # Folds sweep from the knot at the left hip, and across behind.
-            d = Draw(n, c)
-            for side, (a, b), rate in (("front", (1.7, 13.8), 17.0), ("back", (-2.2, 14.6), 15.0)):
-                u, v = n.math("SUBTRACT", d.x, a), n.math("SUBTRACT", d.z, b)
-                t = n.math("ARCTAN2", v, u)
-                far = n.math("SQRT", n.math("ADD", n.math("MULTIPLY", u, u), n.math("MULTIPLY", v, v)))
-                wave = n.math("SINE", n.math("ADD", n.math("MULTIPLY", t, rate), n.math("MULTIPLY", n.noise(0.45, 2), 6.0)))
-                here = n.math("MULTIPLY", d.facing(side), n.ramp(far, 9.5, 5.0))
-                d.dark(n.math("MULTIPLY", n.ramp(wave, -0.2, -0.95), here), 0.55)
-                d.fill(n.math("MULTIPLY", n.ramp(wave, 0.3, 0.95), here), 0x7ADCCB, 1.3, 0.35)
-            return d.done()
-
-        def wound(n, c):
-            # Bands of cloth cross over the brow and circle to the coil behind.
-            d = Draw(n, c)
-            v = n.math("SUBTRACT", d.z, 24.3)
-            far = n.math("SQRT", n.math("ADD", n.math("MULTIPLY", d.x, d.x), n.math("MULTIPLY", v, v)))
-            back = n.ramp(d.y, 0.3, 0.6)
-            slope = n.math("ADD", v, n.math("MULTIPLY", d.out, 0.75))
-            wave = n.math("SINE", n.math("ADD", n.math("MULTIPLY", n.math("ADD", n.math("MULTIPLY", slope, n.math("SUBTRACT", 1.0, back)), n.math("MULTIPLY", far, back)), 11.0), n.math("MULTIPLY", n.noise(0.8, 2), 2.0)))
-            d.dark(n.ramp(wave, -0.4, -0.95), 0.6)
-            d.fill(n.ramp(wave, 0.3, 0.95), 0x7ADCCB, 1.6, 0.3)
-            return d.done()
-
-        def boned(n, c):
-            d = Draw(n, c)
-            for a in (0.75, 1.5):
-                d.seam([(a, 19.4), (a * 0.92, 17.0)], "front", mirror=True)
-                d.seam([(a, 19.4), (a * 0.92, 17.0)], "back", mirror=True)
-            for k in (1, -1):
-                w = n.math("ABSOLUTE", n.math("SINE", n.math("MULTIPLY", n.math("ADD", d.z, n.math("MULTIPLY", d.x, 0.8 * k)), pi * 2.3)))
-                d.fill(n.math("MULTIPLY", n.ramp(w, 0.22, 0.10), n.ramp(d.out, 0.24, 0.21)), 0xA08868, 1.0)
-            return d.done()
-        c = kinds(name, "fair", {
-            "wrap": ("suit", fabric, 0x3CB4A4, 0x12585A, {"fold": 0.05, "sheen": 0.55, "value": 0.68, "pattern": draped}),
-            "knot": ("suit", fabric, 0x3CB4A4, 0x12585A, {"sheen": 0.55, "value": 0.68}),
-            "cap": ("suit", fabric, 0x3CB4A4, 0x12585A, {"sheen": 0.6, "fold": 0.03, "value": 0.68, "crinkle": 0, "pattern": wound}),
-            "pearl": ("trim", leather, 0xD8D4CC, 0xFFFFFF, {"rough": 0.2}),
-            "trim": ("trim", fabric, 0x8EAEE0, 0x30589A, {"sheen": 0.8}),
-            "bandeau": ("dark", fabric, 0x141114, 0x050405, {"sheen": 0.45, "pattern": boned}),
-            "shoes": ("dark", leather, 0x141214, 0x4A4648, {"rough": 0.22}),
-        }, lips=0xA04038, eyes=0x3A4A3A, brow="black", value=0.5, crinkle=0.5)
-        skin_, over = figure(WOMAN, 0.75), figure(WOMAN, 0.75, cloth=True)
-        cone = pleats(torso([(3.6, 2.76, 1.42, 0.42), (7.0, 2.80, 1.66, 0.34), (11.0, 2.74, 1.98, 0.25), (12.8, 2.46, 1.84, 0.22), (13.9, 2.20, 1.66, 0.18)]), 0.10, 7, 12.5, 6.0, 0.3)
-
-        def hem(u):
-            f = cos(math.radians(u))
-            # A notch at the middle of the front shows the knees.
-            return lerp(4.5, 6.6, smoothstep(-0.3, 0.8, f)) + 1.2 * math.exp(-((((u + 188) % 360) - 180) / 17) ** 2)
-
-        def body(m):
-            trunk(m, skin_, c["skin"], bare=True, tuck=0.0)
-            drape(m, lambda u, z, d=0.0: over(u, z, d + 0.13), lambda u: 19.3 + 0.12 * cos(math.radians(u) * 2), lambda u: 17.2 + 0.25 * cos(math.radians(u)), c["bandeau"], weight=lambda p: trunk_weight(p.z), sides=36, rows=6, thick=0.12)
-
-        def legs(m):
-            hips(m, c["skin"], 0.72)
-            drape(m, cone, lambda u: 13.75 + 0.2 * cos(math.radians(u)), hem, c["wrap"], weight=lambda p: hang(p, 1.0, 1.7), sides=46, rows=14, thick=0.14)
-            m.on("l")
-            strap(m, cone, [(u, 13.62 + 0.2 * cos(math.radians(u))) for u in range(0, 361, 24)], 0.42, c["knot"], 0.08, 0.12, n=36, ends=False)
-            # The end of the wrap falls from a knot at the hip.
-            strap(m, cone, [(52, 13.7), (46, 11.5), (40, 9.0), (36, 7.2)], lambda t: 0.45 + 0.75 * t, c["knot"], 0.12, 0.10, weight=lambda p: hang(p, 1.0, 1.7), n=12)
-            m.ball(cone(52, 13.6, 0.22), (0.30, 0.26, 0.30), c["trim"], sides=10, rings=7)
-            for s in "lr":
-                leg(m, s, c["skin"], 0.73, span=(0.18, 0.95))
-                m.on(s)
-                drape(m, around(LIMBS["shin"][1], LIMBS["foot"][1], 0.58), 0.92, 0.985, c["shoes"], weight=f"shin_{s}", sides=14, rows=2, thick=0.10)
-                shoe(m, s, c["shoes"], c["shoes"], 2.6, 0.62, 0.66, 0.15, heel=1, ankle=False)
-                leg_end(m, s, c["skin"])
-
-        def helmet(m):
-            h = Head(m, c, WOMAN, 3.3, 0.96, 1.0, 22.0, bare=True)
-            edge = lambda u, t: hairline(u, t, 0.70, 0.40, 0.20, 0.05)
-            h.hair(m, c["cap"], lambda u, t: lerp(-0.14, 0.17 + 0.10 * smoothstep(0.7, 1.0, t), edge(u, t)), rows=20, sides=30)
-            rim = lambda u, w, d=0.0: h.at(u, w, d + 0.22)
-            low = lambda u: lerp(0.70, 0.66, smoothstep(35, 70, abs((u + 180) % 360 - 180)))
-            drape(m, rim, lambda u: low(u) + 0.045, low, c["trim"], weight="head", arc=(-70, 70), sides=18, rows=3, thick=0.10)
-            m.ball(h.at(0, 0.78, 0.26), (0.20, 0.10, 0.22), c["trim"], sides=12, rings=7)
-            # The end of the turban winds to a coil behind.
-            at = h.at(180, 0.72, 0.16)
-            m.tube([(at.x + cos(a) * q, at.y + 0.16 * (1 - q / 0.75), at.z + sin(a) * q) for a, q in ((TAU * 1.9 * i / 20, 0.75 * (1 - i / 21)) for i in range(21))], lambda t: lerp(0.10, 0.20, t), c["knot"], sides=6)
-            earrings(m, h, c["pearl"])
-
-        def sleeve(s):
-            def make(m):
-                arm(m, s, c["skin"], 0.62, 0.97, rows=22, hollow=False, wrist=0.385, slim=True, onto=skin_)
-                hand(m, s, c["skin"], 0.80)
-            return make
-        person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")})
-    return build
-
-
 def bolero(name):
     """rw2: crested yellow hair, glossy black bolero with a yellow yoke that
     runs to a round clasp, bare waist, yellow breeches with black sides, cream
@@ -354,7 +299,7 @@ def bolero(name):
         BLACK = 0x141114
 
         def facing(n, c):
-            d = Draw(n, c)
+            d = Tailor(n, c)
             front, back = d.facing("front"), d.facing("back")
             # In front a yellow stripe slopes from each shoulder to the clasp.
             mid = n.math("ADD", 18.25, n.math("MULTIPLY", d.out, 0.38))
@@ -371,8 +316,8 @@ def bolero(name):
             return d.done()
 
         def sides(n, c):
-            d = Draw(n, c)
-            q = d.oval(0.05, 11.4, 0.42, 2.7, d.y)
+            d = Tailor(n, c)
+            q = d.oval(0.05, 11.0, 0.55, 3.4, d.y)
             out = n.ramp(d.out, 1.95, 2.10)
             d.fill(n.math("MULTIPLY", n.ramp(q, 1.02, 0.98), out), BLACK)
             d.seam_at(n.math("MULTIPLY", n.math("ABSOLUTE", n.math("SUBTRACT", q, 1.0)), 0.45), out)
@@ -385,26 +330,27 @@ def bolero(name):
 
         def turned(n, c):
             # The collar is black in front and yellow behind.
-            d = Draw(n, c)
-            d.fill(n.ramp(d.y, 0.62, 0.68), 0xEBD718)
+            d = Tailor(n, c)
+            d.fill(n.ramp(d.y, 0.62, 0.68), 0xE4B410)
             d.seam_at(n.math("ABSOLUTE", n.math("SUBTRACT", d.y, 0.65)), wide=0.045)
             return d.done()
 
         def inside(n, c):
-            d = Draw(n, c)
+            d = Tailor(n, c)
             d.fill(d.both(n.ramp(d.y, 0.10, 0.25), n.ramp(d.z, 18.6, 18.4)), BLACK)
             return d.done()
         c = kinds(name, "fair", {
-            "jacket": ("suit", fabric, 0xEBD718, 0x4A3208, {"pattern": facing, "sheen": 0.6, "rough": 0.5}),
-            "yellow": ("suit", fabric, 0xEBD718, 0x4A3208, {"sheen": 0.6, "fold": 0.06, "rough": 0.5, "pattern": sides}),
-            "arm": ("suit", fabric, 0xEBD718, 0x4A3208, {"sheen": 0.6, "fold": 0.06, "rough": 0.5, "pattern": inside}),
-            "black": ("dark", fabric, 0x161314, 0x050405, {"sheen": 0.6, "rough": 0.42}),
-            "collar": ("suit", fabric, 0x161314, 0x050405, {"sheen": 0.6, "rough": 0.45, "crinkle": 0.2, "pattern": turned}),
+            "jacket": ("suit", fabric, 0xE4B410, 0x2A1402, {"pattern": relief(facing, 0.9, 1.0, seed=1.1), "sheen": 0.95, "rough": 0.55}),
+            "yellow": ("suit", fabric, 0xE4B410, 0x2A1402, {"sheen": 0.95, "fold": 0.05, "rough": 0.55, "pattern": relief(sides, 0.75, 1.0, 2.6, seed=4.0)}),
+            "arm": ("suit", fabric, 0xE4B410, 0x2A1402, {"sheen": 0.95, "fold": 0.05, "rough": 0.55, "pattern": relief(inside, 0.9, 1.0, seed=6.6)}),
+            "black": ("dark", fabric, 0x161314, 0x050405, {"sheen": 0.95, "rough": 0.5, "pattern": relief(None, 0.8, 1.0, 1.4, seed=2.0)}),
+            "collar": ("suit", fabric, 0x161314, 0x050405, {"sheen": 0.6, "rough": 0.45, "crinkle": 0.0, "pattern": relief(turned, 0.8, 0.9, 1.4, seed=8.0)}),
             "ring": ("trim", leather, 0x8E9096, 0xF0F0F4, {"rough": 0.22}),
-            "stocking": ("suit", fabric, 0xDCD0B4, 0x86AE4E, {"fold": 0.02}),
-            "boots": ("dark", leather, 0x141214, 0x5A5454),
+            "stocking": ("suit", fabric, 0xDCD0B4, 0x86AE4E, {"fold": 0.02, "pattern": relief(None, 0.5, 0.3, 1.2, seed=3.3)}),
+            "boots": cobbled(0x201C1E, 0x080607, 0x5A5454),
+            "locks": locks("yellow"),
             "stud": ("paint", leather, 0xE04A1C, 0xFFB080, {"rough": 0.2}),
-        }, lips=0xB03A48, eyes=0x4A6A3C, brow="yellow", crinkle=0.7)
+        }, lips=0xB03A48, eyes=0x4A6A3C, brow="yellow", crinkle=0.1)
         skin_, over = figure(WOMAN, 0.75), figure(WOMAN, 0.75, cloth=True)
         coat = figure([(z, rx + 0.14, ry + 0.14, cy) for z, rx, ry, cy in WOMAN], 0.75, cloth=True)
         gap = lambda t: 5 + 13 * abs(2 * t - 1.1) ** 1.3
@@ -420,12 +366,12 @@ def bolero(name):
             jewel(m, coat, 0, 18.25, 0.36, 0.36, c["ring"], c["black"], 0.10)
 
         def legs(m):
-            trousers(m, c["yellow"], round_leg(0.90), end=0.66, shape=lambda s: crumple(0.03, 0.6 if s == "l" else 2.0))
-            band(m, torso(PELVIS), 14.75, 15.3, c["yellow"], 0.10, thick=0.24)
+            trousers(m, c["yellow"], round_leg(0.90, BARE_LEG), end=0.66, shape=lambda s: crumple(0.018, 0.6 if s == "l" else 2.0))
+            band(m, torso(PELVIS), 14.80, 15.2, c["black"], 0.05, thick=0.14)
             for s in "lr":
                 leg(m, s, c["stocking"], 0.80, span=(0.55, 0.95), rows=9)
                 m.on(s)
-                drape(m, around(LIMBS["shin"][1], LIMBS["foot"][1], 0.98), 0.24, 0.35, c["yellow"], weight=f"shin_{s}", sides=16, rows=3, thick=0.16)
+                drape(m, around(LIMBS["shin"][1], LIMBS["foot"][1], 0.95), 0.27, 0.35, c["black"], weight=f"shin_{s}", sides=16, rows=2, thick=0.10)
                 shoe(m, s, c["boots"], c["boots"], 2.8, 0.80, 1.25, 0.65, heel=1)
                 m.on(s)
                 drape(m, around(LIMBS["shin"][1], LIMBS["foot"][1], lambda u, v: 0.84 - 0.06 * v), 0.68, 1.08, c["boots"], weight=f"shin_{s}", sides=16, rows=4)
@@ -439,7 +385,7 @@ def bolero(name):
                 across = (x * CREST[0] + (y - 0.03) * CREST[1]) / 0.11
                 crest = 1.75 * math.exp(-across ** 2) * smoothstep(0.66, 0.98, t)
                 return lerp(-0.12, 0.20 + crest + 0.04 * strands(u, t, 10), hairline(u, t, 0.76, 0.40, 0.14))
-            h.hair(m, c["hair"], lift, 20, 36)
+            h.hair(m, c["locks"], lift, 20, 36)
             for s in "lr":
                 m.on(s).rigid("head")
                 m.ball(h.at(96, 0.33, 0.10), (0.09, 0.09, 0.13), c["stud"], sides=8, rings=6)
@@ -457,10 +403,9 @@ def bolero(name):
 CREST = (0.71, 0.71)
 
 
-USES = ["civilian_parts.py", "humanoid_parts.py"]
+USES = ["civilian_parts.py", "drapery_parts.py", "humanoid_parts.py"]
 MODELS = {
-    "upper-class-male": entry(cavalier("upper-class-male"), ["AGENTTYPE_UPPER_CLASS_MALE", "AGENTTYPE_CORPORATE_BOSS"], ["face under the hat", "folds of the jabot"]),
+    "upper-class-male": entry(patron("upper-class-male"), ["AGENTTYPE_UPPER_CLASS_MALE", "AGENTTYPE_CORPORATE_BOSS"], ["eyes and crown of the hat", "back of the tunic", "legs and boots, which the portrait does not show"]),
     "upper-class-male-2": entry(tall_hood("upper-class-male-2"), ["AGENTTYPE_UPPER_CLASS_MALE_2"], ["the features of the face", "pendant"]),
-    "upper-class-female": entry(wrap_skirt("upper-class-female"), ["AGENTTYPE_UPPER_CLASS_FEMALE"], ["the features of the face", "knot of the skirt"]),
     "upper-class-female-1": entry(bolero("upper-class-female-1"), ["AGENTTYPE_UPPER_CLASS_FEMALE_1"], ["the features of the face"]),
 }

@@ -3,7 +3,7 @@
 <canvas id="c"></canvas>
 <script type="module">
 // Driven by capture.mjs: fetch jobs, render each view, post the pixels back.
-import { T, createStage, load, pose, attach, wear, bounds, camera } from "./stage.js";
+import { T, createStage, load, detail, pose, attach, wear, bounds, camera } from "./stage.js";
 import { oldVersions, align, drawOld } from "./old.js";
 import { createEffects } from "./effects.js";
 const canvas = document.getElementById("c");
@@ -20,6 +20,7 @@ for (const job of await (await fetch("/jobs")).json()) {
     fitted.push(await load(id));
     attach(model, socket, fitted.at(-1), own);
   }
+  if (job.level) detail(model.root, job.level);
   if (job.hide) for (const n of job.hide) model.root.getObjectByName(n).visible = false;
   if (job.clay) model.root.traverse((o) => { if (o.isMesh) o.material = new T.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.75, wireframe: job.clay === "wire" }); });
   stage.pivot.add(model.root);

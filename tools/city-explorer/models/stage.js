@@ -89,15 +89,39 @@ export async function load(id, base = "glb/") {
       }
     }
   });
+  levels(gltf.scene);
   const mixer = new T.AnimationMixer(gltf.scene);
   return { id, root: gltf.scene, clips, mixer, info, upper: new Set((await spec).upper[info.rig]) };
+}
+
+const skinned = (node) => (node.isSkinnedMesh ? [node] : node.children.filter((c) => c.isSkinnedMesh));
+
+// `body_lod1` is a simpler copy of `body` for a smaller size on screen. Keep
+// its geometry with the full one and take it out of the scene, so the closest
+// level is all that anyone sees who does not ask, and wear() moves them all.
+function levels(root) {
+  const copies = [];
+  root.traverse((o) => { if (/_lod[1-9]$/.test(o.name)) copies.push(o); });
+  for (const copy of copies) {
+    const [, part, level] = copy.name.match(/^(.+)_lod(\d)$/);
+    for (const mesh of skinned(copy)) {
+      const full = skinned(root.getObjectByName(part)).find((m) => m.material.name === mesh.material.name);
+      (full.geometry.levels ??= [full.geometry])[level] = mesh.geometry;
+    }
+    copy.removeFromParent();
+  }
+}
+
+/** Show another level of detail: 0 is the closest. */
+export function detail(root, level) {
+  root.traverse((o) => { const all = o.geometry?.levels; if (all) (o.geometry = all[Math.min(level, all.length - 1)]).levels = all; });
 }
 
 /** Free a model's GPU memory once nothing shows it. */
 export function release(root) {
   root.traverse((o) => {
     if (!o.isMesh) return;
-    o.geometry.dispose();
+    for (const g of o.geometry.levels ?? [o.geometry]) g.dispose();
     for (const v of [...Object.values(o.material), ...(o.material.userData.twin?.made ?? [])]) if (v?.isTexture) { v.dispose(); v.source.data?.close?.(); }
     o.material.dispose();
   });
@@ -167,10 +191,7 @@ export function attach(parent, socketName, child, childSocket) {
 // Swap one armour part for the same part from another suit. Both files use
 // the same skeleton, so the donor mesh binds to the wearer's bones.
 export function wear(agent, donor, part) {
-  const meshes = (m) => {
-    const node = m.root.getObjectByName(part);
-    return node.isSkinnedMesh ? [node] : node.children.filter((c) => c.isSkinnedMesh);
-  };
+  const meshes = (m) => skinned(m.root.getObjectByName(part));
   const old = meshes(agent), next = meshes(donor);
   const parent = old[0].parent;
   const cloth = next[0].skeleton.bones.filter((b) => !agent.root.getObjectByName(b.name));
