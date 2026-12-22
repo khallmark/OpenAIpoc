@@ -33,6 +33,7 @@ function cabinet(k) {
 export default {
     name:'Filing cabinet',
     surface:pick({41:'steel',230:'paper',240:'chrome',236:'chrome',241:'matte'},'paint'),
-    // The leaning copies only just fit their cells.
+    // The leaning copies only just fit their cells. Nothing on the front may
+    // stand farther out than the drawer pulls, about 7.4 before this scale.
     build:k=>k.within(([x,y,z])=>[x*.99,y*.99,z*.99],()=>cabinet(k)),
 };
