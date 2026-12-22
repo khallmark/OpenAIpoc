@@ -76,6 +76,7 @@ uniform float spin;
 out vec2 uv;
 out vec2 padXY;
 out vec2 spindle;
+out vec3 shellNormal;
 flat out vec3 normal;
 flat out int cutout;
 flat out int finish;
@@ -119,6 +120,14 @@ void main() {
     }
     vec3 point=position;
     normal=surface;
+    if (metal==4) {
+        // Quarter ellipses, 21 across and 19 high. Straight panels have
+        // no curvature along their extrusion. Keep the outward normals
+        // continuous across the seams before orienting them to the eye.
+        vec2 side=sign(surface.xy);
+        vec2 radial=(position.xy-12.+12.*side)*abs(side);
+        shellNormal=vec3(radial/21.,(position.z-1.)/19.*(21./(19.*1.633)));
+    }
     if (spin!=0.) {
         float c=cos(spin), s=sin(spin);
         mat2 turn=mat2(c,s,-s,c);
@@ -338,6 +347,7 @@ in vec2 uv;
 in vec2 fieldUV;
 in vec2 padXY;
 in vec2 spindle;
+in vec3 shellNormal;
 uniform highp int metal;
 in vec3 world;
 flat in vec3 normal;
@@ -559,6 +569,22 @@ vec3 liftFinish(vec3 base) {
     return rgb-.65*max(rgb-.87,vec3(0.));
 }
 void shade() {
+    if (metal==4) {
+        // The sprite includes the view through the dome. Projecting it
+        // here would paint the truss and the floor onto the curved shell.
+        vec3 eye=vec3(angle.xy*angle.w,angle.z);
+        vec3 n=normalize(shellNormal);
+        shadingNormal=dot(n,eye)<0. ? -n : n;
+        vec3 ray=reflect(-eye,n);
+        float rim=pow(1.-min(1.,abs(dot(n,eye))),3.);
+        float horizon=smoothstep(-.35,.45,ray.z);
+        float strip=1.-smoothstep(.0,.085,abs(ray.z-.62));
+        vec3 tint=lightSurface(vec3(.19,.52,.88));
+        vec3 environment=mix(roomLight,skyLight,exposure);
+        color=vec4(mix(tint,environment,.06+.2*horizon+.29*rim+.4*strip),
+                   .22+.43*rim+.11*horizon+.13*strip);
+        return;
+    }
     vec2 size=vec2(textureSize(atlas,0));
     vec2 coord=uv*(size.x/2048.);
     vec4 pixel=texelFetch(atlas,ivec2(coord),0);
@@ -970,6 +996,11 @@ export function liftSpans({size,instances,batches}) {
     return groups;
 }
 
+function canopyPanel(cell) {
+    const sprite=cell>>3;
+    return sprite>=174 && sprite<=185; // 15F23–34, supported by separate truss meshes
+}
+
 // Floors already run bottom to top. Within a floor, sort by distance along
 // the camera axis, keeping the original instance slots for damage. A dome
 // must travel as a unit: its baked order handles the curved seams.
@@ -985,10 +1016,12 @@ export function canopyOrder({size,instances}, glass, apartments=true) {
         const {tiles,slots,groups}=floors.get(batch.z);
         for (let i=0;i<batch.copies;i++) {
             const offset=batch.offset+8*i, x=instances[offset/2], y=instances[offset/2+1];
-            const cell=instances[offset/2+3], sprite=cell>>3, kind=cell&3;
+            const cell=instances[offset/2+3], kind=cell&3;
             const pane={...batch,offset,copies:1};
-            if (apartments && sprite>=174 && sprite<=185) tiles.set(x+y*stride,pane); // 15F23–34
-            else groups.push({x:x-(kind===1 ? .5 : 0),y:y-(kind===2 ? .5 : 0),panes:[pane]});
+            if (apartments && canopyPanel(cell)) {
+                pane.effect='canopy';
+                tiles.set(x+y*stride,pane);
+            } else groups.push({x:x-(kind===1 ? .5 : 0),y:y-(kind===2 ? .5 : 0),panes:[pane]});
             slots.push(draws.length);
             draws.push(null);
         }
@@ -1433,7 +1466,7 @@ export function renderer(canvas) {
     }
     gl.bindVertexArray(null);
 
-    let map, shadowKey, solid, glass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
+    let map, shadowKey, solid, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
     const intact = new Set();
     // Light from a storm reaches a room only near glazing in an outside wall:
     // on the map edge or facing a column open to the sky.
@@ -1473,6 +1506,7 @@ export function renderer(canvas) {
         map = scene;
         solid = scene.batches.filter(b=>!b.glass);
         glass = scene.batches.filter(b=>b.glass && b.effect!=='joined');
+        framedGlass = apartments ? glass.filter(b=>!canopyPanel(scene.instances[b.offset/2+3])) : glass;
         orderCanopies = canopyOrder(scene,glass,apartments);
         parts = solid.concat(glass);
         storm.next = 0;
@@ -1522,7 +1556,7 @@ export function renderer(canvas) {
             gl.bindBuffer(gl.ARRAY_BUFFER, rears);
             gl.vertexAttribPointer(4, 1, gl.UNSIGNED_SHORT, false, 0, offset/4);
             gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-            const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : effect==='membrane' ? 3 : 0;
+            const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : effect==='membrane' ? 3 : effect==='canopy' ? 4 : 0;
             if (metal) gl.uniform1i(pass.metal,metal);
             if (count) gl.drawArraysInstanced(gl.TRIANGLES, start, count, copies);
             else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, copies);
@@ -1532,7 +1566,7 @@ export function renderer(canvas) {
     // Window frames hide and shade like any solid part. Their panes blend later.
     function drawFrames(pass, level, solo) {
         gl.uniform1i(pass.frames, true);
-        drawParts(pass, level, solo, glass);
+        drawParts(pass, level, solo, framedGlass);
         gl.uniform1i(pass.frames, false);
     }
     // A cutaway removes shadow casters too. Orbiting and sliding Compare
