@@ -161,7 +161,7 @@ export function pose(model, name, time = 0, over) {
   steady(model);
 }
 
-const DEEP = 0.2; // Skin may press this far into the floor, as in floor_parts.py.
+export const DEEP = 0.2; // Skin may press this far into the floor, as in floor_parts.py.
 
 /** The skin of the left arm that is fixed to one bone and reaches more than
  *  0.6 units past the elbow: the Disruptor's fin and the rim of Marsec's upper

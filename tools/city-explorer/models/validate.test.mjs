@@ -316,30 +316,51 @@ test("the page offers every body that has files", () => {
   assert.deepEqual([...bodies.matchAll(/"([^"]+)":/g)].map(([, id]) => `${id}.clips`).sort(), listed("humans/glb").filter((id) => id.endsWith(".clips")).sort());
 });
 
-test("the left elbows of the Disruptor and Marsec stay out of the floor with every weapon", async () => {
+test("the left elbows of the Disruptor and Marsec stay out of the floor with every weapon", async (t) => {
   // stage.js is written for a page. Read its files from disk and skip the pictures.
   const three = new URL("../characters/three.module.min.js", import.meta.url).href, web = fetch;
-  registerHooks({ resolve: (name, context, next) => next(name === "three" ? three : name, context) });
-  Object.assign(globalThis, { self: globalThis, createImageBitmap: async () => ({}), fetch: async (url) => (String(url).startsWith("blob:") ? web(url) : new Response(readFileSync(new URL(url, import.meta.url)))) });
-  const { T, load, attach, pose } = await import("./stage.js"), wrong = [], p = new T.Vector3(), q = new T.Vector3();
+  const hooks = registerHooks({ resolve: (name, context, next) => next(name === "three" ? three : name, context) });
+  const page = { self: globalThis, createImageBitmap: async () => ({}), fetch: async (url) => (String(url).startsWith("blob:") ? web(url) : new Response(readFileSync(new URL(url, import.meta.url)))) };
+  const before = Object.keys(page).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+  t.after(() => {
+    hooks.deregister();
+    for (const [name, own] of before) own ? Object.defineProperty(globalThis, name, own) : delete globalThis[name];
+  });
+  Object.assign(globalThis, page);
+  const { T, DEEP, load, attach, pose, wear } = await import("./stage.js"), wrong = [], p = new T.Vector3(), q = new T.Vector3();
   const weapons = listed("glb").filter((id) => ["grip", "support"].every((s) => node(parse(file(id)).json, s)));
   assert.ok(weapons.length >= 18);
   const suits = ["glb/", "humans/glb/"].flatMap((folder) => listed(folder).filter((id) => /^(.+\.)?(xcom-disruptor|marsec)$/.test(id)).map((id) => [id, folder]));
   assert.equal(suits.length, 22);
-  for (const [id, folder] of suits) {
-    const model = await load(id, folder), arm = [];
+  // The same arms on another suit, which does not have the Disruptor's own arm turns.
+  for (const suit of ["xcom-disruptor", "marsec"]) suits.push(["megapol", "glb/", suit], ["average-man.megapol", "humans/glb/", `average-man.${suit}`]);
+  for (const [wearer, folder, donor] of suits) {
+    const model = await load(wearer, folder), id = donor ? `${wearer} in the arm of ${donor}` : wearer, arm = [];
+    if (donor) wear(model, await load(donor, folder), "left_arm");
     model.root.getObjectByName("left_arm").traverse((o) => { if (o.isMesh) arm.push(o); });
+    // The point of hard skin that reaches furthest past the elbow, which steady() should find.
+    model.root.updateMatrixWorld(true);
+    const [shoulder, elbow, wrist] = ["upperarm_l", "forearm_l", "hand_l"].map((n) => model.root.getObjectByName(n).getWorldPosition(new T.Vector3()));
+    const past = { upperarm_l: elbow.clone().sub(shoulder).normalize(), forearm_l: elbow.clone().sub(wrist).normalize() }, tip = { reach: 0 };
+    for (const mesh of arm) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) {
+      const { skinIndex, skinWeight } = mesh.geometry.attributes, along = past[mesh.skeleton.bones[skinIndex.getX(i)].name];
+      const reach = along && skinWeight.getX(i) > 0.99 ? mesh.localToWorld(mesh.getVertexPosition(i, p)).sub(elbow).dot(along) : 0;
+      if (reach > tip.reach) Object.assign(tip, { reach, mesh, i });
+    }
+    if (tip.reach < 0.7) wrong.push(`${id}: the edge past the elbow reaches ${tip.reach.toFixed(2)}, which steady() may not lift`);
     for (const name of weapons) {
       const weapon = await load(name), held = attach(model, "grip_r", weapon, "grip");
       for (const clip of ["prone_two_handed", "raise_prone", "aim_prone", "fire_prone", "lower_prone", "crawl_two_handed"]) {
-        let low = 0, gap = 0;
+        let low = 0, deep = 0, gap = 0;
         for (const time of [0, 0.25, 0.5, 0.75]) {
           pose(model, clip, time);
           model.root.updateMatrixWorld(true);
           for (const mesh of arm) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) low = Math.min(low, mesh.localToWorld(mesh.getVertexPosition(i, p)).y);
+          if (tip.mesh) deep = Math.max(deep, -tip.mesh.localToWorld(tip.mesh.getVertexPosition(tip.i, p)).y);
           gap = Math.max(gap, model.root.getObjectByName("grip_l").getWorldPosition(p).distanceTo(weapon.root.getObjectByName("support").getWorldPosition(q)));
         }
         if (-low > FLOOR) wrong.push(`${id} ${clip} with ${name}: ${(-low).toFixed(2)} in the floor, limit ${FLOOR}`);
+        if (deep > DEEP + 0.001) wrong.push(`${id} ${clip} with ${name}: the edge past the elbow is ${deep.toFixed(3)} in the floor, limit ${DEEP}`);
         if (gap > 0.01) wrong.push(`${id} ${clip} with ${name}: the left hand is ${gap.toFixed(2)} from the weapon`);
       }
       held.removeFromParent();
