@@ -346,6 +346,7 @@
        /*lighting*/
        /*landmarks*/
        /*scene-light*/
+       /*lab*/
        /*renderer*/
        /*craft*/
        /*physics*/
