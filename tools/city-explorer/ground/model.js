@@ -323,12 +323,12 @@ function liftSections(fields, fans, occupied, width, height) {
 }
 
 // Which way a corner rock face climbs when it stands in a straight run.
-// Tile 102 is solid earth and 105 the straight face.
+// Tile 102 is solid earth. 105 and 107 are the straight faces.
 function rockRun(rocks, index, width, height) {
     const x=index%width, y=Math.floor(index/width)%height;
     const west=x>0 && rocks.get(index-1), east=x<width-1 && rocks.get(index+1);
     const north=y>0 && rocks.get(index-width), south=y<height-1 && rocks.get(index+width);
-    if (rocks.get(index)===108) return (south===102 || west===108 || east===108) && 'y+';
+    if (rocks.get(index)===108) return south!==107 && (south===102 || west===108 || east===108) && 'y+';
     if (east===105) return north===102 && 'y-';
     return (east===102 || north===106 || south===106) && 'x+';
 }
@@ -355,7 +355,7 @@ export function scene(pack, choice) {
             if (tag==='06F31' || tag==='06F32') columns.add(index);
             if (tag[2]==='G' && pack.meshes[model].onPad!=null) pads.set(index,pack.meshes[model].onPad);
             if (tag==='01G131') fans.add(index);
-            if (pack.faces && /^51F10[2568]$/.test(tag)) rocks.set(index,Number(tag.slice(3)));
+            if (pack.faces && /^(51F10[2568]|52F107)$/.test(tag)) rocks.set(index,Number(tag.slice(3)));
             if (pack.meshes[model].field || ['15F60','15F61','15F62','15F64'].includes(tag))
                 fields.add(index*4+((cell>>8)&3));
             records.push(index * 1024 + (cell & 1023));
@@ -375,7 +375,7 @@ export function scene(pack, choice) {
         let shape=loose && loose.has(i) ? pack.meshes[model].loose ?? model : model;
         if (tag==='01G128' && columns.has(i)) shape=pack.meshes[model].underColumn;
         if (kind===3 && pads.has(i) && !columns.has(i)) shape=pads.get(i);
-        if (rocks.get(i)===106 || rocks.get(i)===108) shape=pack.faces[rockRun(rocks,i,width,height)] ?? shape;
+        if (kind===3 && (rocks.get(i)===106 || rocks.get(i)===108)) shape=pack.faces[rockRun(rocks,i,width,height)] ?? shape;
         const section=sections.get(i*4+kind);
         if (section===-1) shape=pack.joined;
         else if (section!==undefined) {
