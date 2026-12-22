@@ -1,0 +1,249 @@
+"""Write people in fitted armour as game models, and the shared clips solved
+for their skeletons, into `glb/`.
+
+blender --background --factory-startup --python-exit-code 1 --python export.py -- DATA WORK [person ...]
+
+Each person gets `<person>.<suit>.glb` for every suit and `<person>.clips.glb`.
+The parts of a person's three suits can be swapped: their undersuits are cut
+from one mesh."""
+
+import hashlib
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent / "source")]
+sys.dont_write_bytecode = True
+
+import bpy
+import numpy as np
+
+import fitting
+import humanoid_clips as clips
+import kit
+import refit
+from fit import fitted
+from moves import Moves
+from people import PEOPLE
+from shape import Base
+
+SUITS = ("megapol", "marsec", "xcom-disruptor")
+# The parts of any mix of suits take up to 16,157 of a person's 20,000 triangles.
+CLOTH, SIZE = 3800, 1024
+PARTS = ("body", "legs", "left_arm", "right_arm")
+
+
+def triangles(o):
+    return sum(len(p.vertices) - 2 for p in o.data.polygons)
+
+
+def active(*objects):
+    for o in bpy.context.scene.objects:
+        o.select_set(o in objects)
+    bpy.context.view_layer.objects.active = objects[0]
+
+
+def thin(o):
+    """Fewer triangles, but none lost along the seams between parts, where the
+    sections of two suits meet."""
+    d = o.data
+    part = [set() for _ in d.vertices]
+    for f in d.polygons:
+        for v in f.vertices:
+            part[v].add(f.material_index)
+    seam = {v for v, p in enumerate(part) if len(p) > 1}
+    seam |= {v for e in d.edges if seam & set(e.vertices) for v in e.vertices}
+    count = {}
+    for f in d.polygons:
+        for e in f.edge_keys:
+            count[e] = count.get(e, 0) + 1
+    seam |= {v for e, n in count.items() if n == 1 for v in e}
+    free = o.vertex_groups.new(name="free")
+    free.add([v for v in range(len(d.vertices)) if v not in seam], 1.0, "REPLACE")
+    active(o)
+    for _ in range(4):
+        have = triangles(o)
+        if have <= CLOTH:
+            break
+        m = o.modifiers.new("thin", "DECIMATE")
+        m.ratio, m.vertex_group, m.use_collapse_triangulate = CLOTH / have, "free", True
+        bpy.ops.object.modifier_move_to_index(modifier=m.name, index=0)
+        bpy.ops.object.modifier_apply(modifier=m.name)
+    o.vertex_groups.remove(o.vertex_groups["free"])
+
+
+def bake(o, name, around):
+    """Turn the undersuit's fabric into one set of textures."""
+    d = o.data
+    active(o)
+    d.uv_layers.new(name="UVMap")
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=0.004, area_weight=0.2)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    scene = bpy.context.scene
+    scene.cycles.samples, scene.cycles.use_denoising = 16, False
+    scene.world = scene.world or bpy.data.worlds.new("w")
+    scene.world.light_settings.distance = 1.2
+    images, pixels = {}, {}
+    used = list(d.materials)
+    for key, kind in (("color", "DIFFUSE"), ("rough", "ROUGHNESS"), ("ao", "AO"), ("normal", "NORMAL")):
+        im = images[key] = bpy.data.images.new(f"{name}-cloth-{key}", SIZE, SIZE, alpha=False)
+        im.colorspace_settings.name = "sRGB" if key == "color" else "Non-Color"
+        for m in used:
+            n = m.node_tree.nodes.new("ShaderNodeTexImage")
+            n.image, n.name = im, "target"
+            m.node_tree.nodes.active = n
+        for other in around:
+            other.hide_render = key != "ao"
+        bpy.ops.object.bake(type=kind, margin=6, use_clear=True, **({"pass_filter": {"COLOR"}} if key == "color" else {}))
+        for m in used:
+            m.node_tree.nodes.remove(m.node_tree.nodes["target"])
+        pixels[key] = np.array(im.pixels[:]).reshape(-1, 4)
+    orm = images["orm"] = bpy.data.images.new(f"{name}-cloth-orm", SIZE, SIZE, alpha=False)
+    orm.colorspace_settings.name = "Non-Color"
+    # Plates slide over the cloth, so their shade is kept light.
+    both = np.stack([0.45 + 0.55 * pixels["ao"][:, 0], pixels["rough"][:, 0], 0 * pixels["ao"][:, 0], 1 + 0 * pixels["ao"][:, 0]], 1)
+    orm.pixels = both.astype("f4").ravel()
+    for im in images.values():
+        im.pack()
+    mat = bpy.data.materials.new(f"{name}.cloth.suit")
+    mat.use_nodes = True
+    kit.publish(mat, {"glow": 0, "alpha": 1}, images)
+    slots = np.empty(len(d.polygons), "i4")
+    d.polygons.foreach_get("material_index", slots)
+    d.materials.clear()
+    d.materials.append(mat)
+    d.polygons.foreach_set("material_index", np.zeros(len(slots), "i4"))
+    for other in around:
+        other.hide_render = False
+    return slots
+
+
+def section(o, slots, k):
+    """One part's share of the undersuit, with the whole one's normals, so the
+    seam between two parts does not show."""
+    d = o.data
+    normal = np.empty(3 * len(d.loops), "f4")
+    d.corner_normals.foreach_get("vector", normal)
+    at = np.zeros((len(d.vertices), 3))
+    index = np.empty(len(d.loops), "i4")
+    d.loops.foreach_get("vertex_index", index)
+    at[index] = normal.reshape(-1, 3)
+    copy = o.copy()
+    copy.data = d.copy()
+    bpy.context.scene.collection.objects.link(copy)
+    copy.data.normals_split_custom_set_from_vertices(at.tolist())
+    copy.data.polygons.foreach_set("select", slots != k)
+    copy.data.vertices.foreach_set("select", np.zeros(len(d.vertices), bool))
+    copy.data.edges.foreach_set("select", np.zeros(len(d.edges), bool))
+    active(copy)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.context.tool_settings.mesh_select_mode = (False, False, True)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    copy.data.polygons.foreach_set("select", slots != k)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.delete(type="FACE")
+    bpy.ops.object.mode_set(mode="OBJECT")
+    return copy
+
+
+def one_material(objects, suit, name):
+    """Every part was loaded with its own copy of the suit's materials."""
+    first = {}
+    for o in objects:
+        for slot in o.material_slots:
+            key = slot.material.name
+            if key.startswith(f"{suit}."):
+                stem = key[len(suit) + 1 :]
+                stem = stem[:-4] if stem[-4:-3] == "." and stem[-3:].isdigit() else stem
+                slot.material = first.setdefault(stem, slot.material)
+    pictures = {}
+    for stem, m in first.items():
+        m.name = f"{name}.{stem}"
+        for n in m.node_tree.nodes:
+            if n.type == "TEX_IMAGE":
+                n.image = pictures.setdefault(n.image.name.split(".")[0], n.image)
+
+
+def sockets(arm, fit):
+    cut = refit.Refit(fit)
+    for s, x in (("r", -1), ("l", 1)):
+        at = cut.on_hand(np.array([[x * 3.98, -0.28, 11.5]]), s)[0]
+        kit.socket(f"grip_{s}", at, arm, aim=(0, 0, -1), up=(0, -1, 0), bone=f"hand_{s}")
+    kit.socket("back", cut.on_trunk(np.array([[0, 1.95, 18.6]]))[0], arm, aim=(0, -1, 0), bone="chest")
+    kit.socket("overhead", (0, 0, fit.crown + 2.4), arm, aim=(0, -1, 0), bone="root")
+
+
+def save(name, extras, sources):
+    """kit.export() for a file that lives here. `sources` are paths from the
+    model library's folder, and validate.mjs hashes them the same way."""
+    sources = sorted(sources)
+    h = hashlib.sha256("\n".join([str(kit.SPEC["format"]), *sorted(kit.SPEC["slots"]), *(b for r in sorted(kit.SPEC["rigs"]) for b in kit.SPEC["rigs"][r])]).encode())
+    for f in sources:
+        data = (HERE.parent / f).read_bytes()
+        h.update(f.encode() + b"\0" + (data if f.endswith(".glb") else data.replace(b"\r\n", b"\n")) + b"\0")
+    root, kit.ROOT = kit.ROOT, HERE
+    try:
+        kit.export(name, {**extras, "sources": sources, "digest": h.hexdigest()}, [])
+    finally:
+        kit.ROOT = root
+
+
+SHAPE = [f"humans/{n}.py" for n in ("shape", "people", "fit")]
+CLIPS = [*SHAPE, "humans/moves.py", "source/kit.py", "source/humanoid_clips.py", "source/humanoid_parts.py"]
+SUIT = [*SHAPE, *(f"humans/{n}.py" for n in ("make", "relief", "refit", "fitting", "export")), "source/kit.py", "source/bodysuit_parts.py"]
+
+
+def dressed(base, person, suit):
+    kit.reset()
+    name = f"{person}.{suit}"
+    fit = fitted(base, PEOPLE[person])
+    arm, worn, colors = fitting.dress(person, [suit] * 5, fit)
+    cloth = fitting.undersuit("cloth", base, fit, arm, colors)
+    thin(cloth)
+    slots = bake(cloth, name, worn)
+    one_material(worn, suit, name)
+    for o in worn:
+        part = o.name.split()[-1].split(".")[0]
+        if part in PARTS:
+            piece = section(cloth, slots, PARTS.index(part))
+            active(o, piece)
+            bpy.ops.object.join()
+        o.name = o.data.name = part
+        active(o)
+        bpy.ops.object.vertex_group_limit_total(group_select_mode="ALL", limit=4)
+        bpy.ops.object.vertex_group_normalize_all(group_select_mode="ALL", lock_active=False)
+        for a in list(o.data.attributes):
+            if a.name in ("rest", "facing", "along"):
+                o.data.attributes.remove(a)
+    bpy.data.objects.remove(cloth)
+    arm.name = arm.data.name = "rig"
+    sockets(arm, fit)
+    save(name, {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid", "body": person, "wears": suit}, [*SUIT, f"glb/{suit}.glb"])
+
+
+def moving(base, person):
+    kit.reset()
+    bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
+    fit = fitted(base, PEOPLE[person])
+    arm = kit.rig("rig", {k: (p, tuple(h), tuple(t)) for k, (p, h, t) in fit.bones.items()})
+    moves = Moves(arm, fit)
+    for name, (seconds, _) in clips.CLIPS.items():
+        n = round(seconds / clips.STEP)
+        kit.clip(arm, name, [((k - 1) * clips.STEP, moves.solve(name, k / n)) for k in range(n + 1)])
+    save(f"{person}.clips", {"kind": "clips", "space": "ground", "status": "pilot", "rig": "humanoid", "body": person}, CLIPS)
+
+
+def main():
+    data, work, *wanted = sys.argv[sys.argv.index("--") + 1 :]
+    fitting.WORK = work
+    base = Base(data)
+    for person in wanted or [p for p in PEOPLE]:
+        moving(base, person)
+        for suit in SUITS:
+            dressed(base, person, suit)
+
+
+if __name__ == "__main__":
+    main()
