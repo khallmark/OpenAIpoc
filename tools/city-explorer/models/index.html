@@ -57,7 +57,6 @@ import { oldVersions, hulls, align, drawOld } from "./old.js";
 const $ = (q) => document.querySelector(q), canvas = $("canvas");
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const stage = createStage(canvas);
-stage.renderer.setClearColor(0x3b444e);
 const names = new Map();
 const rows = await fetch("checklist.json").then((r) => (r.ok ? r.json() : Promise.reject(Error(r.status)))).catch((error) => {
   $("#about").textContent = `The model list could not be loaded. ${error.message}`;
@@ -66,9 +65,14 @@ const rows = await fetch("checklist.json").then((r) => (r.ok ? r.json() : Promis
 for (const r of rows) for (const id of r.looks ?? [r.model]) if (id && !names.has(id)) names.set(id, r);
 const agents = [...names.keys()].filter((id) => names.get(id).kind === "agent"), weapons = [...names.keys()].filter((id) => names.get(id).kind === "weapon");
 const called = (id) => ({ megapol: "Megapol armour", "xcom-agent": "X-COM agent" })[id] ?? names.get(id).name + (names.get(id).looks ? ` ${names.get(id).looks.indexOf(id) + 1}` : "");
-const state = { id: [location.hash.slice(1), "megapol", ...names.keys()].find((id) => names.has(id)), yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "", over: "", compare: true, version: 0 };
+const state = { id: [location.hash.slice(1), "megapol", ...names.keys()].find((id) => names.has(id)), yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", light: "day", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "", over: "", compare: true, version: 0 };
 let model, old, versions = [], frame = null, tall = 10, wide = 10, job = 0;
 const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
+const LIGHTS = { day: 0, dusk: 0.5, night: 1 };
+function daylight() {
+  stage.hour(LIGHTS[state.light]);
+  stage.renderer.setClearColor(new T.Color(0x3b444e).lerp(new T.Color(0x0c1119), LIGHTS[state.light]));
+}
 const title = (s) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
 async function show() {
@@ -112,6 +116,7 @@ async function build(mine) {
   tall = size.y * 0.58;
   wide = Math.hypot(size.x, size.z) * 0.53;
   stage.light(frame, size.length() * 0.6);
+  daylight();
   versions = oldVersions(rows.find((r) => r.key === info.covers[0]), info);
   options(info, pods, hasDamage);
   $("#about").textContent = `${called(state.id)}: ${info.status}. ${measure(size)}.`;
@@ -161,6 +166,7 @@ function options(info, pods, hasDamage) {
   };
   const tick = (id, label, checked, set) => { const i = make("input", { id, type: "checkbox", checked, onchange: () => set(i.checked) }); return make("label", { className: "line" }, i, label); };
   const list = [pick("surface", "Surface", [["finished", "Finished"], ["clay", "Clay"], ["wire", "Wireframe"]], state.surface, (v) => { state.surface = v; show(); })];
+  list.push(pick("light", "Light", Object.keys(LIGHTS).map((k) => [k, title(k)]), state.light, (v) => { state.light = v; daylight(); }));
   list.push(tick("compare", "Show the old model", state.compare, (v) => { state.compare = v; show(); }));
   if (state.compare && versions.length > 1) list.push(pick("version", "Old model from", versions.map((v, i) => [i, v.label]), Math.min(state.version, versions.length - 1), (v) => { state.version = +v; show(); }));
   if (model.clips.length) {
