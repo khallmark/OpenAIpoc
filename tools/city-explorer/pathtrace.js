@@ -468,6 +468,8 @@ void main() {
 const show=world=>`${head(world)}
 uniform sampler2D diffuseMap, mirrorMap, placeMap, paintMap, sceneDepth;
 uniform float shrink, texel, exposure;
+uniform vec2 haze; // Density, and where it starts. City leaves it at zero.
+uniform vec3 fogColor;
 uniform int view;
 out vec4 color;
 void main() {
@@ -497,7 +499,10 @@ void main() {
     if (view==2) c=mirror*paint.a*2.;
     c*=exposure;
     c=clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);
-    color=vec4(pow(c,vec3(1./2.2)),1.);
+    c=pow(c,vec3(1./2.2));
+    // The viewer's own haze across a tactical map, in the same units.
+    float near=dot(place.xy-center.xy,angle.xy)*1.41421356;
+    color=vec4(mix(c,fogColor,min(.75,1.-exp(-max(0.,haze.y-near)*haze.x))),1.);
     bool solid=paint.a>.99 || abs(place.w-2.6)<1e-4;
     gl_FragDepth=solid ? clipOf(place.xyz,angle,scale,pan).z*.5+.5 : texelFetch(sceneDepth,px,0).r;
 }`;
@@ -505,12 +510,13 @@ void main() {
 const ground={rise:RISE, projection:groundProjection, rays, lamps:0, rough:'.07', strips:true,
     sky:'vec3 skyAt(vec3 d, bool seen) { return sky*(d.z>0. ? .55+.5*d.z : .15); }'};
 
-/** The demo scenes: what glows, what mirrors and how dark the room is. */
+/** The demo scenes: what glows, what mirrors and how lit the room is, where 1
+ *  is about as bright as the viewer's own picture. */
 export const shows={
-    orbs:{name:'Drifting lights', room:.05, polish:.3},
-    mirrors:{name:'Chrome and glass', room:.2, polish:.25},
-    shots:{name:'Shots and blasts only', room:.12, polish:.3},
-    day:{name:'Room light', room:.5, polish:.14}
+    orbs:{name:'Drifting lights', room:.125, polish:.3},
+    mirrors:{name:'Chrome and glass', room:.5, polish:.25},
+    shots:{name:'Shots and blasts only', room:.3, polish:.3},
+    day:{name:'Room light', room:1, polish:.14}
 };
 const hot=[[1,.34,.08],[.12,.5,1],[1,.12,.45],[.2,1,.45]];
 export function staging(show, t, [x,y,z], k=1, rise=RISE) {
@@ -619,7 +625,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
             }
         }
     };
-    function trace({view,viewport,center,texel,lights,balls,moving,stamp,trees,screen:picture={},values,polish,sky,sun,sunTint}) {
+    function trace({view,viewport,center,texel,lights,balls,moving,stamp,trees,screen:picture={},values,polish,sky,sun,sunTint,haze=[0,0],fogColor=[0,0,0]}) {
         const used=lights.slice(0,LIGHTS);
         if (!programs && !gl.getExtension('EXT_color_buffer_float')) throw Error('This device cannot draw to float textures.');
         programs??=Object.fromEntries(Object.entries({surface:surfaceSource,light:light(world),blend:blend(world),smooth:smooth_(world),show:show(world)}).map(([k,v])=>[k,link(v)]));
@@ -675,7 +681,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
         }
         gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS);
         gl.viewport(0,0,w,h);
-        run(programs.show,null,{diffuseMap:from.textures[0],mirrorMap:from.textures[1],placeMap,paintMap,...picture.sceneDepth && {sceneDepth:picture.sceneDepth}},{...shared,exposure:state.exposure ?? 1.5,view:{int:state.only ?? 0}});
+        run(programs.show,null,{diffuseMap:from.textures[0],mirrorMap:from.textures[1],placeMap,paintMap,...picture.sceneDepth && {sceneDepth:picture.sceneDepth}},{...shared,haze,fogColor,exposure:state.exposure ?? 1.5,view:{int:state.only ?? 0}});
     }
 }
 
@@ -692,7 +698,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
         rig(rig) {
             if (!state.path) return rig;
             const k=.25+.75*(state.room ?? shows[state.show].room);
-            return {...rig,room:rig.room.map(c=>c*k),key:rig.key.map(c=>c*k),sky:rig.sky.map(c=>c*k)};
+            return {...rig,fog:rig.fog.map(c=>c*k),room:rig.room.map(c=>c*k),key:rig.key.map(c=>c*k),sky:rig.sky.map(c=>c*k)};
         },
         nearby(time) {
             if (!state.path || !anchor) return [];
@@ -705,7 +711,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
             const eye=[cos*rise,sin*rise,tilt/RISE];
             return {...battle,sprites:battle.sprites.map(s=>s.add && s.shape!=='ring' ? {...s,at:s.at.map((v,i)=>v+eye[i]*s.size*1.2)} : s)};
         },
-        draw({camera,time,view,viewport,center,rig,lights,lamps,carpet,battle,lifts,cells,walls,alien,texel}) {
+        draw({camera,time,view,viewport,center,front,rig,lights,lamps,carpet,battle,lifts,cells,walls,alien,texel}) {
             const [cos,sin,tilt,rise]=view.angle;
             // Where the middle of the view meets the floor.
             const z=(camera.level-1)*20+2, vz=(z-center[2])*2.30940108;
@@ -739,11 +745,11 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
             const people=(battle?.units ?? []).filter(u=>u.visible!==false).slice(0,PEOPLE);
             const moving=stage.lights.length>0 || lights.length>0 || puffs.length>0;
             const [nodes,triangles,parts]=tracer.textures;
-            const sky=rig.room.map((c,i)=>((c+rig.sky[i])*.5)**2.2*room*1.3), sun=rig.key.map(c=>c**1.4*room*2.4);
+            const sky=rig.room.map((c,i)=>((c+rig.sky[i])*.5)**2.2*room*.52), sun=rig.key.map(c=>c**1.4*room*.96);
             const s=[-.72,.46,1.633], long=Math.hypot(...s);
             core.draw({view,viewport,center,texel,lights:list,balls,moving,stamp:[room,camera.level,camera.solo,walls,tracer.version],
                 trees:{rayNodes:nodes,rayTriangles:triangles,rayParts:parts,rayVertices:tracer.vertices()},polish:state.polish ?? look.polish,
-                sky,sun:s.map(v=>v/long),sunTint:sun,
+                sky,sun:s.map(v=>v/long),sunTint:sun,haze:[rig.haze[0],front],fogColor:this.rig(rig).fog,
                 values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,rayWalls:{int:+walls},alien,carpet,
                     puffCount:{int:puffs.length},peopleCount:{int:people.length},
                     'puffAt[0]':{list:puffs.map(p=>[...metric(p.at),Math.max(1,p.size*.8)])},

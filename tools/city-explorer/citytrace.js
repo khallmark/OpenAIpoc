@@ -91,7 +91,11 @@ vec4 litOf(vec3 c, float mask, Hit hit, vec3 p, float blur) {
     float inner=(1.-smoothstep(.33,.46,edge.x))*(1.-smoothstep(.25,.38,edge.y));
     float seed=fract(sin(dot(floor(pane),vec2(17.37,35.2)))*413.7);
     float panes=mix(inner*step(.38,seed),.21,blur);
-    float on=max(mask,glassOf(c)*.8)*panes*(1.-smoothstep(.08,.35,abs(n.z)))*step(21.,p.z);
+    // Weakly blue wall paint is not a pane. The viewer hardly lights it, but
+    // here it would glow like one.
+    float source=max(mask,glassOf(c)*.8);
+    source*=smoothstep(.3,.65,source);
+    float on=source*panes*(1.-smoothstep(.08,.35,abs(n.z)))*step(21.,p.z);
     return vec4(mix(vec3(1.,.38,.06),vec3(1.,.81,.37),seed),2.2*on);
 }
 void look(Hit hit, vec3 at, out vec3 albedo, out vec3 glow) {
