@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { registerHooks } from "node:module";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { all, check, pack, parse, read, scene, together } from "./validate.mjs";
@@ -293,6 +294,36 @@ for (const clips of listed("humans/glb").filter((id) => id.endsWith(".clips"))) 
 test("the page offers every body that has files", () => {
   const [, bodies] = readFileSync(new URL("index.html", import.meta.url), "utf8").match(/^const BODIES = \{(.*)\};$/m);
   assert.deepEqual([...bodies.matchAll(/"([^"]+)":/g)].map(([, id]) => `${id}.clips`).sort(), listed("humans/glb").filter((id) => id.endsWith(".clips")).sort());
+});
+
+test("the Disruptor's elbow fin stays out of the floor with every weapon", async () => {
+  // stage.js is written for a page. Read its files from disk and skip the pictures.
+  const three = new URL("../characters/three.module.min.js", import.meta.url).href, web = fetch;
+  registerHooks({ resolve: (name, context, next) => next(name === "three" ? three : name, context) });
+  Object.assign(globalThis, { self: globalThis, createImageBitmap: async () => ({}), fetch: async (url) => (String(url).startsWith("blob:") ? web(url) : new Response(readFileSync(new URL(url, import.meta.url)))) });
+  const { T, load, attach, pose } = await import("./stage.js"), wrong = [], p = new T.Vector3(), q = new T.Vector3();
+  const weapons = listed("glb").filter((id) => ["grip", "support"].every((s) => node(parse(file(id)).json, s)));
+  assert.ok(weapons.length >= 18);
+  for (const [id, folder] of [["xcom-disruptor", "glb/"], ...listed("humans/glb").filter((id) => id.endsWith(".xcom-disruptor")).map((id) => [id, "humans/glb/"])]) {
+    const model = await load(id, folder), arm = [];
+    model.root.getObjectByName("left_arm").traverse((o) => { if (o.isMesh) arm.push(o); });
+    for (const name of weapons) {
+      const weapon = await load(name), held = attach(model, "grip_r", weapon, "grip");
+      for (const clip of ["prone_two_handed", "raise_prone", "aim_prone", "fire_prone", "lower_prone", "crawl_two_handed"]) {
+        let low = 0, gap = 0;
+        for (const time of [0, 0.25, 0.5, 0.75]) {
+          pose(model, clip, time);
+          model.root.updateMatrixWorld(true);
+          for (const mesh of arm) for (let i = 0; i < mesh.geometry.attributes.position.count; i++) low = Math.min(low, mesh.localToWorld(mesh.getVertexPosition(i, p)).y);
+          gap = Math.max(gap, model.root.getObjectByName("grip_l").getWorldPosition(p).distanceTo(weapon.root.getObjectByName("support").getWorldPosition(q)));
+        }
+        if (-low > FLOOR) wrong.push(`${id} ${clip} with ${name}: ${(-low).toFixed(2)} in the floor, limit ${FLOOR}`);
+        if (gap > 0.01) wrong.push(`${id} ${clip} with ${name}: the left hand is ${gap.toFixed(2)} from the weapon`);
+      }
+      held.removeFromParent();
+    }
+  }
+  assert.deepEqual(wrong, []);
 });
 
 test("cloth lasts as long as its clip", () => {
