@@ -48,9 +48,9 @@ export function repairStairs(raw, {set,views,vertices}) {
     }
     const atlas=16+vertices.byteLength;
     if (!views[0].classic) {
-        // GND1 omitted unused RGB555 swatches. Restore only the seven
+        // GND1 omitted unused RGB555 swatches. Restore only the eight
         // missing flat colours for the new stone and carpet surfaces.
-        const inks={18:0xf396,19:0xe6f4,21:0xd6b3,89:0xbce4,163:0xcc61,165:0xb063,235:0xd294};
+        const inks={18:0xf396,19:0xe6f4,21:0xd6b3,89:0xbce4,163:0xcc61,165:0xb063,229:0xa52a,235:0xd294};
         const pixels=new Uint16Array(raw.buffer,raw.byteOffset+atlas,4*1024);
         for (const [ink,color] of Object.entries(inks)) for (let y=0;y<4;y++) {
             const x=y*1024+ink*4;
