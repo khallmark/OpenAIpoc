@@ -18,22 +18,23 @@ MAW = [(-19.35, 4.0, 5.35, 2.95), (-19.2, 4.0, 4.75, 2.45), (-18.4, 4.0, 4.4, 2.
 def paints(sores):
     def hide(n, c, r):
         s = Skin(n, c, r)
-        s.over(s.blot(0.42, 0.40, 0.62), 0x4E5A12, 0.75)
-        s.over(s.blot(0.95, 0.50, 0.66, distort=0.8), 0xA8B030, 0.65)
+        s.over(s.blot(0.42, 0.40, 0.62), 0x424416, 0.75)
+        s.over(s.blot(0.95, 0.50, 0.66, distort=0.8), 0x8E8236, 0.60)
         # The sprites are flecked with red all over, most at both ends.
         ends = s.n.math("MAXIMUM", s.ramp(s.y, -14.6, -17.6), s.ramp(s.y, 8.4, 11.2))
-        s.over(s.mul(s.blot(1.15, 0.53, 0.62, 0.7, 0.9), s.ramp(s.z, 0.6, 2.5)), 0x8E2A1C, 0.92)
-        s.over(ends, 0x92301F, 0.80)
-        s.over(s.ramp(s.z, 1.9, 0.3), 0x4A4C1C, 0.55)
+        s.over(s.mul(s.blot(1.15, 0.53, 0.62, 0.7, 0.9), s.ramp(s.z, 0.6, 2.5)), 0x7A281C, 0.85)
+        s.over(ends, 0x782A1E, 0.80)
+        s.over(s.ramp(s.z, 1.9, 0.3), 0x3C3818, 0.60)
         ridge = s.folds(s.add(s.mul(s.y, 0.55), s.mul(s.n.noise(0.35, 3), 5.0)), 3.2, 1.8, 0.32)
         s.over(s.ramp(ridge, 0.42, 0.10), 0x2E300C, 0.62)
         warts, grain = s.beads(1.25), s.beads(3.6)
         s.over(s.ramp(grain, 0.55, 0.28), 0x2A2C0A, 0.50)
-        s.over(s.ramp(warts, 0.72, 0.95), 0xB49A50, 0.40)
+        s.over(s.ramp(warts, 0.72, 0.95), 0xA0844A, 0.40)
         s.over(s.near(sores, 0.35, 1.05), 0x96362A, 0.75)
         # Shallow rings, as the bunched body shows them.
         band = s.folds(s.add(s.y, s.mul(s.n.noise(0.18, 3), 2.4)), 2.05, 0.5, 0.2)
         s.over(s.ramp(band, 0.26, 0.02), 0x3A300C, 0.55)
+        s.aged(grain, 0x1C1808, 0xC4AA66)
         s.raise_(s.ramp(band, 0.0, 0.45), 0.9)
         s.raise_(ridge, 0.8)
         s.raise_(warts, 0.55)
@@ -44,7 +45,7 @@ def paints(sores):
     def lip(n, c, r):
         s = Skin(n, c, r)
         s.over(s.blot(1.3, 0.44, 0.64), 0x6A1A18, 0.75)
-        s.over(s.blot(2.6, 0.54, 0.68), 0xD8705E, 0.6)
+        s.over(s.blot(2.6, 0.54, 0.68), 0xB8545C, 0.6)
         s.over(s.ramp(s.n.attr(), -18.9, -18.1), 0x7A3A22, 0.75)
         k = s.folds(s.add(s.mul(s.x, 0.9), s.mul(s.z, 0.5)), 8.0, 2.4, 0.9)
         s.over(s.inv(k), 0x4A0A16, 0.40)
@@ -70,10 +71,10 @@ def paints(sores):
         s.raise_(k, 1.0)
         return s.done(0.03)
 
-    material(HIDE, 0x868232, 0.52, custom=hide, grime=(0x16180A, 0.75), bevel=0, grime_size=2.0)
-    material(LIP, 0xA83A30, 0.26, custom=lip, grime=(0x24040C, 0.8), bevel=0, grime_size=1.1)
+    material(HIDE, 0x766834, 0.52, custom=hide, grime=(0x121006, 0.88), bevel=0, grime_size=2.0)
+    material(LIP, 0x842640, 0.26, custom=lip, grime=(0x24040C, 0.8), bevel=0, grime_size=1.1)
     material(GULLET, 0x8E1A30, 0.38, custom=gullet, grime=(0x140206, 0.8), bevel=0, grime_size=2.2)
-    material(FANG, 0xE0C8A4, 0.26, custom=horn, grime=(0x5A2A1C, 0.85), bevel=0, grime_size=0.9)
+    material(FANG, 0xC09A74, 0.26, custom=horn, grime=(0x5A2A1C, 0.85), bevel=0, grime_size=0.9)
 
 
 # ------------------------------------------------------------------- motion

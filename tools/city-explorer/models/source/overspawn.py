@@ -47,45 +47,46 @@ for _k, _path in STALKS.items():
 def paints(cuffs, scars, lips, snouts, pits, creases, toes):
     def hide(n, c, r):
         s = Skin(n, c, r)
-        s.over(s.blot(0.10, 0.36, 0.62), 0xC27A26, 0.60)
-        s.over(s.blot(0.22, 0.50, 0.68), 0xF2C468, 0.65)
+        s.over(s.blot(0.10, 0.36, 0.62), 0xA06022, 0.60)
+        s.over(s.blot(0.22, 0.50, 0.68), 0xC08636, 0.50)
         rust = s.blot(0.30, 0.46, 0.60)
-        s.over(rust, 0xA8481A, 0.70)
+        s.over(rust, 0x8E3C18, 0.70)
         s.over(s.mul(rust, s.blot(0.8, 0.50, 0.62)), 0x6A220C, 0.55)
-        s.over(s.ramp(s.z, 15, 3), 0xA8651C, 0.35)
+        s.over(s.ramp(s.z, 15, 3), 0x7A4818, 0.45)
         # The sprites are threaded with mauve veins over the back and legs.
         warp = n.new("VectorMath", {0: n.pos, 1: n.new("VectorMath", {0: n.new("TexNoise", {"Vector": n.pos, "Scale": 0.16, "Detail": 2.0}).outputs["Color"], 1: (9.0, 9.0, 9.0)}, operation="MULTIPLY").outputs[0]}, operation="ADD").outputs[0]
         vein = s.mul(s.ramp(n.cells(0.13, "DISTANCE_TO_EDGE", vector=warp), 0.040, 0.012), s.blot(0.10, 0.42, 0.55))
-        s.over(vein, 0x8E3E4E, 0.50)
+        s.over(vein, 0x6E2C30, 0.55)
         grain, lumps = s.beads(1.9), s.beads(0.62)
-        s.over(s.ramp(grain, 0.55, 0.26), 0x6A380A, 0.48)
+        s.over(s.ramp(grain, 0.55, 0.26), 0x5A2E0C, 0.30)
         s.over(s.ramp(grain, 0.82, 0.97), 0xFFDC82, 0.25)
+        s.aged(grain, 0x2A1208, 0xE6A85C, low=0.85)
         # Pores of two sizes, each with a sore rim.
-        for size, keep, k in ((0.62, 0.46, 0.0), (1.15, 0.52, 3.0)):
+        for size, keep, k in ((0.62, 0.40, 0.0), (1.15, 0.42, 3.0)):
             spot = n.cells(size, vector=n.new("VectorMath", {0: n.pos, 1: (k, k, k)}, operation="ADD").outputs[0])
             where = s.blot(0.21, keep, keep + 0.10)
-            s.over(s.mul(s.ramp(spot, 0.40, 0.24), where), 0x9A3812, 0.75)
+            s.over(s.mul(s.ramp(spot, 0.40, 0.24), where), 0x7E2C10, 0.85)
             hole = s.mul(s.ramp(spot, 0.24, 0.13), where)
-            s.over(hole, 0x2A0A08, 0.92)
+            s.over(hole, 0x1C0806, 0.96)
             s.raise_(hole, -1.3)
             s.raise_(s.mul(s.ramp(spot, 0.42, 0.28), where), 0.45)
         s.over(s.near(creases, 0.35, 1.5), 0x8A3410, 0.80)
         s.over(s.near(creases, 0.10, 0.55), 0x40140A, 0.75)
         wrinkle = s.folds(s.add(s.z, s.mul(n.noise(0.12, 3), 9.0)), 1.9, 1.6, 0.20)
-        s.over(s.ramp(wrinkle, 0.30, 0.02), 0x5E300C, 0.40)
+        s.over(s.ramp(wrinkle, 0.40, 0.04), 0x34160A, 0.62)
         scar = s.near(scars, 0.65, 1.7)
-        s.over(scar, 0xB0501E, 0.75)
+        s.over(scar, 0x94421C, 0.75)
         raw = s.near(cuffs, 1.9, 3.9)
         s.over(raw, 0x9A3A16, 0.85)
         ring = s.folds(s.add(s.y, s.mul(s.z, 0.35)), 4.6, 1.2, 0.35)
         s.over(s.mul(raw, s.inv(ring)), 0x4A1408, 0.65)
         s.over(s.near(lips, 0.45, 1.35), 0x8A2E20, 0.85)
-        s.over(s.near(snouts, 0.8, 2.0), 0xDACFA6, 0.80)  # pale beaks
+        s.over(s.near(snouts, 0.8, 2.0), 0xC0B48A, 0.75)  # pale beaks
         s.over(s.near(pits, 0.45, 1.5), 0x6A2410, 0.80)
         s.over(s.ramp(s.z, 1.6, 0.2), 0x5A3410, 0.60)
         s.raise_(grain, 0.55)
         s.raise_(lumps, 0.30)
-        s.raise_(wrinkle, 0.35)
+        s.raise_(wrinkle, 0.60)
         s.raise_(vein, 0.35)
         s.raise_(s.mul(raw, ring), 0.8)
         s.gloss(s.blot(0.3, 0.45, 0.7), -0.10)
@@ -95,7 +96,7 @@ def paints(cuffs, scars, lips, snouts, pits, creases, toes):
         s = Skin(n, c, r)
         s.over(s.blot(0.7, 0.42, 0.64), 0x3A0A0C, 0.80)
         k = s.folds(s.add(s.x, s.z), 5.0, 2.0, 0.5)
-        s.over(s.ramp(k, 0.7, 1.0), 0xB0463C, 0.40)
+        s.over(s.ramp(k, 0.7, 1.0), 0x8E3A2C, 0.40)
         s.raise_(k, 0.6)
         s.raise_(s.beads(2.4), 0.5)
         return s.done(0.14)
@@ -111,9 +112,9 @@ def paints(cuffs, scars, lips, snouts, pits, creases, toes):
         s.raise_(k, 1.0)
         return s.done(0.05)
 
-    material(HIDE, 0xE6A84A, 0.50, custom=hide, grime=(0x3A1806, 0.66), bevel=0, grime_size=3.2)
-    material(WET, 0x7A1E1A, 0.18, custom=wet, grime=(0x100202, 0.90), bevel=0, grime_size=2.4)
-    material(HORN, 0xCFC498, 0.28, custom=horn, grime=(0x2E1E0A, 0.80), bevel=0, grime_size=1.2)
+    material(HIDE, 0xB87830, 0.50, custom=hide, grime=(0x260E05, 0.85), bevel=0, grime_size=3.2)
+    material(WET, 0x561812, 0.18, custom=wet, grime=(0x100202, 0.90), bevel=0, grime_size=2.4)
+    material(HORN, 0xB8AE84, 0.28, custom=horn, grime=(0x2E1E0A, 0.80), bevel=0, grime_size=1.2)
 
 
 # ------------------------------------------------------------------- motion
