@@ -65,7 +65,8 @@ pull requests and Pages.
   blended slot. `clay` marks a blockout.
 - **Skeleton:** all people share the `humanoid` rig, with identical bones and
   rest pose. Clips are `idle`, `walk`, `kneel`, `prone` and `aim`. Creatures
-  have their own rig.
+  have their own rig, whose clips may also move and scale bones; a loader must
+  apply all three.
 - **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and
   `overhead` on agents; `grip`, `support` and `muzzle` on weapons;
   `slot_00` and up on craft, numbered as in the original equipment layout;
@@ -87,6 +88,7 @@ The scene's `extras.openapoc` describes the file:
 | `covers` | Game entries this model serves |
 | `rig` | `humanoid` for people (required), `own` for creatures |
 | `slots` | Craft mounts and the kind of equipment each takes |
+| `hidden` | Mounts inside a closed hull, such as an engine under a hood. They keep their point and their item, but a viewer does not draw the item |
 | `fits`, `cells` | Vehicle equipment: `weapon`, `engine` or `general`, and its size on the equipment screen |
 | `variantOf` | The base of a `.damaged` file |
 | `inferred` | Surfaces the original art never shows |
