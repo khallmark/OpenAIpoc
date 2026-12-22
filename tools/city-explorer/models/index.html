@@ -47,6 +47,7 @@
   #controls p { margin: .5rem 0; color: var(--soft); font-size: .87rem; }
   nav button { display: block; width: 100%; text-align: left; margin-bottom: 2px; }
   nav small { float: right; color: var(--soft); }
+  nav small.also { float: none; display: block; line-height: 1.3; }
   nav button[aria-current=true] small { color: inherit; }
   #doll { position: relative; margin: .5rem 0; background: #0f1a26; border-radius: 5px; }
   #doll span { position: absolute; border: 1px solid; border-radius: 2px; display: grid; place-items: center; overflow: hidden; }
@@ -163,6 +164,8 @@ const linked = () => {
   const key = location.hash.slice(1);
   return [key, LOOKS[key], key && [...names].find(([, r]) => r.art?.replace(/^(xcom\d)[a-e]$/, "$1") === key)?.[0]].find((id) => names.has(id));
 };
+/** The other game entries that this model serves, such as Upper Class Male for the Corporate Boss. */
+const shared = (id) => rows.filter((r) => r.model === id && !r.looks && r.name !== called(id)).map((r) => r.name).join(", ");
 const agents = [...names.keys()].filter((id) => names.get(id).kind === "agent"), weapons = [...names.keys()].filter((id) => names.get(id).kind === "weapon");
 const called = (id) => ({ megapol: "Megapol armour", "xcom-agent": "X-COM agent" })[id] ?? names.get(id).name + (names.get(id).looks ? ` ${names.get(id).looks.indexOf(id) + 1}` : "");
 const VERSIONS = { old: "Old model", new: "New model", current: "Current model", sprite: "Sprite", plate: "UFOpaedia" };
@@ -651,13 +654,14 @@ for (const [id, r] of names) {
     $("nav").append(make("h2", { textContent: title(group) }));
     $("#gallery").append(make("h2", { textContent: title(group) }), (shelf = make("section")));
   }
+  const also = () => (shared(id) ? [make("small", { className: "also", textContent: `Also ${shared(id)}` })] : []);
   const missing = r.state === "missing", b = make("button", { textContent: called(id), onclick: () => {
     choose(id);
     if (matchMedia("(max-width: 760px)").matches && !$("#selector").classList.contains("closed")) $("#selector h2 button").click();
-  } }, ...(missing ? [make("small", { textContent: "old only" })] : []));
+  } }, ...(missing ? [make("small", { textContent: "old only" })] : []), ...also());
   b.dataset.id = id;
   $("nav").append(b);
-  shelf.append(make("button", { onclick: () => { b.click(); canvas.focus(); } }, missing ? make("i", { textContent: "Not built yet" }) : make("img", { src: `shots/${id}.webp`, alt: "", loading: "lazy" }), called(id), ...(r.state === "blockout" ? [make("small", { textContent: "Shape only" })] : [])));
+  shelf.append(make("button", { onclick: () => { b.click(); canvas.focus(); } }, missing ? make("i", { textContent: "Not built yet" }) : make("img", { src: `shots/${id}.webp`, alt: "", loading: "lazy" }), called(id), ...(r.state === "blockout" ? [make("small", { textContent: "Shape only" })] : []), ...also()));
 }
 $("#list input").oninput = (e) => {
   const words = e.target.value.toLowerCase().trim();
