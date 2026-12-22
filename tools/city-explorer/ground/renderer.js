@@ -75,6 +75,7 @@ uniform vec2 floors;
 uniform bool walls, classic, decal, frames;
 uniform int metal;
 uniform float spin;
+uniform vec3 pivot, axle;
 out vec2 uv;
 out vec2 padXY;
 out vec2 spindle;
@@ -131,10 +132,12 @@ void main() {
         shellNormal=vec3(radial/21.,(position.z-1.)/19.*(21./(19.*1.633)));
     }
     if (spin!=0.) {
+        // Turn in real space: a vertical unit is 1.633 horizontal ones.
         float c=cos(spin), s=sin(spin);
-        mat2 turn=mat2(c,s,-s,c);
-        point.xy=24.+turn*(point.xy-24.);
-        normal.xy=turn*normal.xy;
+        vec3 r=(point-pivot)*vec3(1.,1.,1.633);
+        r=r*c+cross(axle,r)*s+axle*dot(axle,r)*(1.-c);
+        point=pivot+r/vec3(1.,1.,1.633);
+        normal=normal*c+cross(axle,normal)*s+axle*dot(axle,normal)*(1.-c);
     }
     // Panes show both sides. A solid membrane shows only its near side.
     vec3 toward=casting ? sun*vec3(1.,1.,1.633) : vec3(angle.xy*angle.w,angle.z);
@@ -153,6 +156,8 @@ void main() {
     gl_Position.z-=(outer ? .5 : float(kind))*.000001;
     finish=int(max(0.,-spriteUV.x));
     uv=finish>0 ? vec2(-8.*spriteUV.x+4.,4.) : base+spriteUV;
+    // Painted props: a plain coat, without the generated grain.
+    if (finish>0 && spriteUV.y>.5) finish+=512;
     // The stone plinth has square corners outside the turned metalwork.
     if (metal==2 || (metal==1 && length(position.xy-12.)<12.)) {
         spindle=position.xy-12.;
@@ -365,7 +370,8 @@ ${globalThis.relief}
 ${weatherNoise}
 vec3 shadingNormal;
 uniform vec2 liftColor;
-uniform float phase;
+uniform float phase, clock;
+uniform int effect;
 // Dynamic lighting rig, chosen per setting: 0 open-air city block,
 // 1 underground base, 2 alien dimension, 3 crashed craft in the city,
 // 4 megastructure interior. Roofless top floors of an interior map are
@@ -571,6 +577,23 @@ vec3 liftFinish(vec3 base) {
     // Roll off bright reflections so the brushed surface stays visible.
     return rgb-.65*max(rgb-.87,vec3(0.));
 }
+// Screens, lamps and light cones on the reusable props. Neighbors start at
+// different points in the cycle.
+vec4 propLight(vec3 paint) {
+    vec2 tile=floor(world.xy/24.);
+    float t=clock+7.*hash(tile);
+    if (effect==1) {
+        // Blocks of the picture trade colors, with a scan line rolling down.
+        vec2 block=floor(vec2(world.x-world.y,world.z*1.633)*.9);
+        float swap=hash(block+floor(t*2.5)+tile);
+        vec3 rgb=mix(paint,paint.brg,step(.72,swap))*(.86+.28*step(.4,swap));
+        float roll=fract(world.z*.09+t*.35);
+        return vec4(rgb*1.18+.13*exp(-40.*roll*roll)+.03*sin(world.z*18.),1.);
+    }
+    if (effect==2) return vec4(paint*(1.16+.1*sin(t*2.2))+.05,1.);
+    float facing=abs(dot(normal,vec3(angle.xy*angle.w,angle.z)));
+    return vec4(paint,.12*facing*(.9+.1*sin(t*2.2)));
+}
 void shade() {
     if (metal==4) {
         // The sprite includes the view through the dome. Projecting it
@@ -625,6 +648,8 @@ void shade() {
     }
     if (frames && (cutout!=0 || metal==3 || framed(atlas,coord/size,log2(max(.001,span*(size.x/2048.))))<.9)) discard;
     if (mesh) { color=vec4(lightSurface(vec3(.65,.72,.78)),1.); return; }
+    if (effect>0 && effect<4) { color=propLight(pixel.rgb); return; }
+    if (finish>512) { color=vec4(lightSurface(pixel.rgb),1.); return; }
     if (finish<0) { color=vec4(liftFinish(pixel.rgb),1.); return; }
     if (finish>0 && finish<=255) {
         float detail=1.-smoothstep(.2,1.,length(fwidth(world)));
@@ -671,6 +696,7 @@ void main(){
     if (animated && relit && passView==0 && !mesh)
         color.rgb+=nearbyLight(world,shadingNormal)*(.16+.84*color.rgb);
 #endif
+    if (effect>0) { if (effect!=3) color.a=1.; return; }
     // Normal, sky exposure and puddle reflectivity for the composite.
     info=vec4(octEncode(shadingNormal),exposure,reflectivity);
     // The rotor also draws straight to the canvas. Its alpha is opacity,
@@ -1291,7 +1317,7 @@ export function renderer(canvas) {
         return uniforms;
     }
     const caster = link(shadowFragment), uniforms = link(fragment, vertex,
-        ['source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow']);
+        ['pivot','axle','effect','clock','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow']);
     for (const pass of [caster, uniforms]) {
         pass.spin = gl.getUniformLocation(pass.program,'spin');
     }
@@ -1344,7 +1370,7 @@ export function renderer(canvas) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    let panes, rotor, apartments, orderCanopies, finishes, rims;
+    let moving=[], panes, rotor, apartments, orderCanopies, finishes, rims;
     function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops}) {
         rotor = fan;
         finishes = walls ?? [];
@@ -1516,6 +1542,7 @@ export function renderer(canvas) {
         framedGlass = apartments ? glass.filter(b=>!canopyPanel(scene.instances[b.offset/2+3])) : glass;
         orderCanopies = canopyOrder(scene,glass,apartments);
         parts = solid.concat(glass);
+        moving = scene.moving ?? [];
         storm.next = 0;
         storm.hullNext = 0;
         if (map.classic) upload(sprites, map.classic);
@@ -1786,7 +1813,7 @@ export function renderer(canvas) {
         // Freeze distant beams instead of dropping them with the animation.
         const emit=mode!=='mesh' && cut<canvas.width && lifts.some(visible);
         const animate=time!=null && (live && (raining || (rig.storm && camera.storm) || rig.bio) ||
-            close && (emit || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
+            close && (emit || moving.some(visible) || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
         const spill=camera.spill && emit ? camera.spill : 0;
         const glow = camera.glow ?? 1;
         const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,rig.night,wet,pass,glow].join(':');
@@ -1916,12 +1943,45 @@ export function renderer(canvas) {
         gl.useProgram(uniforms.program);
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
         cameraView(uniforms);
+        // Flashes and tracers light the moving parts and the glass here, and
+        // the cached scene in the composite.
+        bindNearby(gl, uniforms.program, sceneLight);
+        gl.uniform1i(uniforms.animated, true);
+        // The cached scene holds only the still parts of the props.
+        if (moving.length) {
+            const seconds=(time ?? 0)/1000;
+            gl.uniform1f(uniforms.clock,seconds%1000);
+            for (const kind of ['spin','screen','lamp','beam']) {
+                const beam=kind==='beam';
+                if (beam && mode==='mesh') continue;
+                gl.uniform1i(uniforms.effect,{screen:1,lamp:2,beam:3,spin:4}[kind]);
+                if (beam) {
+                    gl.enable(gl.BLEND);
+                    gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+                    gl.depthMask(false);
+                }
+                for (const batch of moving) {
+                    const {motion}=batch;
+                    if (motion.kind!==kind) continue;
+                    if (kind==='spin') {
+                        gl.uniform3fv(uniforms.pivot,motion.pivot);
+                        gl.uniform3fv(uniforms.axle,motion.axis);
+                        gl.uniform1f(uniforms.spin,seconds*motion.rate%1*2*Math.PI);
+                    }
+                    drawParts(uniforms,level,solo,[batch]);
+                }
+                gl.uniform1f(uniforms.spin,0);
+            }
+            gl.uniform1i(uniforms.effect,0);
+            gl.depthMask(true);
+            gl.disable(gl.BLEND);
+        }
         // Test against the interior without occluding other panes.
         if (glass.length || lifts.length) {
-            bindNearby(gl, uniforms.program, sceneLight);
-            gl.uniform1i(uniforms.animated, true);
             if (fans.length) {
                 const spin=animate ? (time%30000)*2*Math.PI/30000 : 0;
+                gl.uniform3f(uniforms.pivot,24,24,0);
+                gl.uniform3f(uniforms.axle,0,0,1);
                 gl.uniform1f(uniforms.spin,spin);
                 drawParts(uniforms,level,solo,fans);
                 gl.uniform1f(uniforms.spin,0);
@@ -1956,9 +2016,9 @@ export function renderer(canvas) {
             drawParts(uniforms, level, solo, panes);
             gl.uniform1i(uniforms.glazing, false);
             gl.depthMask(true);
-            gl.uniform1i(uniforms.animated, false);
             gl.disable(gl.BLEND);
         }
+        gl.uniform1i(uniforms.animated, false);
         if (battle) {
             fx.translucent(battle, fxView);
             gl.useProgram(uniforms.program);
