@@ -286,7 +286,7 @@ def build(cd, out):
     (out / 'playground').mkdir(exist_ok=True)
     for name in ('controls.js', 'shot.js', 'ground.js'):
         source = (HERE.parent / 'playground' / name).read_text()
-        (out / 'playground' / name).write_text(source.replace('../ground/battle.js', '../battle.js'))
+        (out / 'playground' / name).write_text(source.replace('../ground/', '../'))
     viewer = out / 'viewer.js'
     viewer.write_text(viewer.read_text().replace('../playground/', './playground/'))
     shutil.copyfile(HERE.parent / 'study.js', out / 'study.js')
