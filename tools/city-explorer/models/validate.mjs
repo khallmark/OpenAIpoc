@@ -112,6 +112,10 @@ export function check(buffer, id, { stale = true } = {}) {
   }
   return { errors, info };
 
+  function isCloth(bone) {
+    return new RegExp(SPEC.cloth[info.rig]?.bones ?? "^$").test(bone);
+  }
+
   function inspect() {
     const budget = SPEC.budgets[info.kind];
     bad(info.format === SPEC.format, `format ${info.format}, expected ${SPEC.format}`);
@@ -255,9 +259,28 @@ export function check(buffer, id, { stale = true } = {}) {
       const joints = json.skins?.[0]?.joints.map((j) => json.nodes[j].name) ?? [];
       bad(json.skins?.length === 1, "parts must share one skeleton");
       for (const b of want) bad(joints.includes(b), `no bone ${b}`);
-      for (const b of joints) bad(want.includes(b), `unexpected bone ${b}`);
+      const cloth = joints.filter(isCloth);
+      for (const b of joints) bad(want.includes(b) || isCloth(b), `unexpected bone ${b}`);
+      bad(cloth.length <= SPEC.cloth[info.rig].limit, `${cloth.length} cloth bones, limit ${SPEC.cloth[info.rig].limit}`);
+      for (const b of cloth) {
+        const up = json.nodes[parent.get(names.get(b))]?.name;
+        bad(up === "hips" || isCloth(up), `cloth bone ${b} hangs from ${up}`);
+      }
       for (const p of SPEC.parts) bad(json.nodes[names.get(p)]?.skin !== undefined || json.nodes[names.get(p)]?.children?.some((c) => json.nodes[c].skin !== undefined), `no skinned part ${p}`);
-      bad(!clips.length, `clips belong in ${SPEC.clipFiles[info.rig]}`);
+      // Only cloth may bring clips, and it may only turn its own bones.
+      bad(!clips.length || cloth.length, `clips belong in ${SPEC.clipFiles[info.rig]}`);
+      const seconds = {};
+      for (const a of json.animations ?? []) {
+        bad(SPEC.clips[info.rig].includes(a.name), `cloth moves in ${a.name}, which is not a shared clip`);
+        seconds[a.name] = 0;
+        for (const c of a.channels) {
+          const bone = json.nodes[c.target.node].name, { input, output } = a.samplers[c.sampler], times = read(file, input).data, turns = read(file, output);
+          bad(isCloth(bone) && c.target.path === "rotation", `clip ${a.name} may only turn cloth, not move ${bone}`);
+          bad(turns.count === times.length && turns.data.every(Number.isFinite), `clip ${a.name} has a broken track for ${bone}`);
+          seconds[a.name] = Math.max(seconds[a.name], times.at(-1));
+        }
+      }
+      info.seconds = seconds;
       if (at("hand_l") && at("hand_r")) bad(at("hand_l")[0] > 0 && at("hand_r")[0] < 0, "the left hand belongs at +X");
     }
     info.triangles = drawn;
@@ -274,6 +297,7 @@ export function check(buffer, id, { stale = true } = {}) {
     const at = scene(json);
     for (const b of want) bad(at.names.has(b), `no bone ${b}`);
     info.clips = (json.animations ?? []).map((a) => a.name);
+    info.seconds = Object.fromEntries((json.animations ?? []).map((a) => [a.name, Math.max(...a.samplers.map((s) => read(file, s.input).data.at(-1)))]));
     for (const c of SPEC.clips[info.rig]) bad(info.clips.includes(c), `no clip ${c}`);
     for (const a of json.animations ?? []) for (const c of a.channels) {
       const bone = json.nodes[c.target.node].name, { input, output } = a.samplers[c.sampler];
@@ -299,6 +323,9 @@ export function together(models) {
       const first = (reference[m.rig] ??= { id, rest: m.rest });
       for (const b of Object.keys(first.rest)) if (!m.rest[b] || far(first.rest[b], m.rest[b])) errors.push(`${id}: bone ${b} rests differently from ${first.id}, so parts cannot be swapped`);
     }
+    // Cloth that ends before or after its clip would jump when the clip repeats.
+    const clips = m?.kind !== "clips" && models.get(SPEC.clipFiles[m?.rig])?.seconds;
+    if (clips) for (const [c, t] of Object.entries(m.seconds ?? {})) if (Math.abs(t - clips[c]) > 1e-3) errors.push(`${id}: cloth of ${c} lasts ${t.toFixed(2)} s, the clip ${clips[c]?.toFixed(2)} s`);
     if (m?.variantOf) {
       const base = models.get(m.variantOf);
       if (!base) errors.push(`${id}: no base model ${m.variantOf}`);

@@ -15,9 +15,12 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `validate.mjs` | Checks every GLB against `spec.json` |
 | `checklist.py` | Rebuilds the checklist from extracted game data |
 | `shots.py`, `shots/` | A picture of every model, for the gallery and the checklist |
-| `index.html` | Gallery and preview page |
+| `index.html` | Gallery and comparison page, for models and with `?show=vehicles` for vehicles |
+| `versions.mjs`, `versions.json` | The first finished version of every model, as a place in Git history |
+| `sprites.py` | Private file with the original sprites and UFOpaedia pictures for the page |
 | `live.js` | Draws the models inside the city and ground viewers |
-| `old.js` | The models the viewers draw today, shown beside the new ones |
+| `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
+| `old.js` | The models the viewers drew before this library, shown beside the new ones |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
 | `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
 
@@ -33,9 +36,11 @@ node validate.mjs
 node --test validate.test.mjs
 python3 shots.py
 python3 checklist.py ../../../data/mods/base/base_gamestate
+node versions.mjs
 ```
 
 `shots.py` needs Pillow and Chrome, and redraws only the models that changed.
+`versions.mjs` needs the whole Git history and a commit with the new model.
 
 Without a name after `--`, every model is built. To preview, run this from the
 repository root and open `http://localhost:8000/models/`:
@@ -57,10 +62,29 @@ A person's left hand follows the clip, which fits the M4000. `steady()` in
 checklist marks weapons that take both hands with `hands: 2`; for the others
 the ground viewer plays the `_one_handed` clips.
 
-## Old and new, side by side
+## Every version, side by side
 
-The preview shows today's model on the right half, at the same scale and from the
-same angle, with the same equipment and walk. It comes from the viewers' own code:
+The page shows up to five views at one scale and from one angle, with the same
+equipment and animation where a version has them:
+
+- **Old model:** what the viewers drew before this library, by their own code.
+- **New model:** the first remaster with a finished surface, taken from Git
+  history by `../pages.mjs`. When it looks the same as the current one, the page
+  says so instead of drawing it twice. A plain file server has no history, so
+  this view needs a build.
+- **Current model:** the file in `glb/`.
+- **Sprite** and **UFOpaedia:** the original art. Where the two differ, the
+  UFOpaedia picture decides how a model should look. People's sprites are drawn
+  1.39 times larger than the models, so they are shown at 72%; a tick shows them
+  at their own size.
+
+A view without anything to show says why. On the public site this
+page has neither original art nor old vehicle hulls; the City, Battlescape and
+Characters pages load original art of their own. `sprites.py` makes one file of the art from your own
+disc: save it as `sprites.json` beside the page of a private copy, or open it in
+the **Sprite** view, which keeps it in that browser. Never commit or publish it.
+
+The old models come from:
 
 | New model | Old model from |
 | --- | --- |
@@ -69,14 +93,8 @@ same angle, with the same equipment and walk. It comes from the viewers' own cod
 | Vehicle equipment | Vehicles viewer |
 | Eleven hand weapons | Ground viewer |
 
-Characters and vehicles need built art, which stays out of Git. Follow
-[Vehicles](../README.md#vehicles) to make `build/private`, then add this folder
-and `craft.js`, and open `/models/`:
-
-```sh
-cp -R models craft.js build/private/
-cp ground/battle.js ground/arms.js build/private/ground/
-```
+Old characters and vehicles need built art, which stays out of Git. Follow
+[Vehicles](../README.md#vehicles) to make a private copy with every view.
 
 Take what is better from the old model, and let the original art decide between
 them. `compare.py --old` scores the old model against the same sprites. Copy
@@ -114,7 +132,10 @@ pull requests and Pages.
   `humanoid-clips.glb`, and turn bones by name; only `root` and `hips` may
   also move. `spec.json` lists the clips, and the bones above the hips: to aim
   or fire on the move, play a moving clip for the legs and another clip for
-  those bones. Creatures have their own rig and clips in their own file, whose
+  those bones. A skirt may add up to 40 `skirt_*` bones below `hips`. Its
+  motion is worked out by `source/skirt_parts.py` and stored in the model's own
+  file, as clips named like the shared ones that turn only those bones; a
+  loader must play both together. Creatures have their own rig and clips in their own file, whose
   clips may also move and scale bones; a loader must apply all three.
 - **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and
   `overhead` on agents; `grip`, `support` and `muzzle` on weapons;

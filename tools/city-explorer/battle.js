@@ -44,15 +44,16 @@ function weapon(id){
  return armory[id]={id,row,speed:speed*16,step:speed/9,guided:!!guided,turn,explosion,damage,range:range/2,ttl,steps,runs};
 }
 // Default fittings and muzzles in craft.js axes (+X starboard, +Y nose, +Z
-// up, voxels). The vehicles branch can replace them with fleet.loadouts and
-// fleet.hardpoints, one VEQUIPMENTTYPE_* ID and muzzle list per slot.
+// up, voxels), measured on the model library's craft. A launcher fires one
+// missile from each of its points. The vehicles branch can replace them with
+// fleet.loadouts and fleet.hardpoints, one VEQUIPMENTTYPE_* ID and muzzle list per slot.
 const FITTINGS={
- bike:[['40MM_AUTO_CANNON',[[1.45,3.53,-.68]]]],
- valk:[['LANCER_7000_LASER_GUN',[[-4.81,2.8,-2.99]]],
-  ['JANITOR_MISSILE_ARRAY',[[4.03,-1.65,-3.2],[4.81,-1.65,-3.2],[5.59,-1.65,-3.2]]]],
- hawk:[['RENDOR_PLASMA_GUN',[[0,10.6,-3.23]]],
-  ['PROPHET_MISSILE_ARRAY',[[-5.8,-2.91,-3.44],[-4.03,-2.91,-3.44],[-5.8,-2.91,-4.13],[-4.03,-2.91,-4.13]]],
-  ['JANITOR_MISSILE_ARRAY',[[3.97,-3.85,-3.6],[4.75,-3.85,-3.6],[5.53,-3.85,-3.6]]]],
+ bike:[['40MM_AUTO_CANNON',[[1.62,3.21,-2.41]]]],
+ valk:[['LANCER_7000_LASER_GUN',[[-5.1,-.68,-2.61]]],
+  ['JANITOR_MISSILE_ARRAY',[[4.32,-1.41,-2.68],[5.1,-1.41,-2.68],[5.88,-1.41,-2.68]]]],
+ hawk:[['RENDOR_PLASMA_GUN',[[0,12.76,-2.81]]],
+  ['PROPHET_MISSILE_ARRAY',[[-6.08,4.69,-1.76],[-4.32,4.69,-1.76],[-6.08,4.69,-2.44],[-4.32,4.69,-2.44]]],
+  ['JANITOR_MISSILE_ARRAY',[[4.42,4.69,-2.1],[5.2,4.69,-2.1],[5.98,4.69,-2.1]]]],
  scout:[['LIGHT_DISRUPTOR_BEAM',[[1.46,10.1,-13],[-1.46,10.1,-13]]]]
 };
 function fittings(model){
@@ -458,7 +459,9 @@ function burst(e,age,lights){
  const B=e.blast,r=B.r*e.scale,L=B.life,p=e.pos,s=e.seed;
  if(age<L*1.3)lights.push([...p,r*6,B.light.map(c=>c*1.6*(1-age/(L*1.3)))]);
  if(age<.3)sprite(true,p,r*(1.6+3*age),18,B.flash,1-age/.3,0);
- if(e.shield&&age<.5)sprite(true,p,24,10,[.3,1,.6],.8*(1-age/.5),4);
+ // Blue like the shield in models/effects.js. Its reference is the battlescape's
+ // DOODAD_27_SHIELD; no City sprite of a shield is known.
+ if(e.shield&&age<.5)sprite(true,p,24,10,[.24,.61,1],.8*(1-age/.5),4);
  for(let i=0;i<(B.fire||0);i++){
   const d=sphere(s,i),life=L*(.55+.5*rnd(s,i,3)),a=age/life;if(a>=1)continue;
   const reach=r*(.25+.85*rnd(s,i,4))*(1-Math.exp(-age*6));
@@ -624,15 +627,26 @@ function shotParticles(t,lights){
   else sprite(false,[q.x+age*4,q.y-age*2,q.z+age*5],3+age*4,3,[.15,.14,.14],.6*(1-age/3),2,0,k%71,k);
  }
 }
+// The state of a craft's equipment, worked out from the moment alone, because
+// the battle can be scrubbed and two craft can share one model.
+function equipmentAt(craft,t){
+ const last=id=>scene.shots.reduce((a,s)=>s.source===craft&&s.w.id===id&&s.t0<=t?Math.min(a,t-s.t0):a,Infinity);
+ const hit=craft===scene.scout?scene.effects.reduce((a,e)=>e.shield&&e.t<=t?Math.max(a,Math.exp((e.t-t)*5)):a,0):0;
+ // The weapons playground has one hovering craft, no Scout and no pursuit.
+ const chase=scene.scout&&t<scene.doom;
+ return {throttle:scene.scout?.7:.25,burner:chase&&craft!==scene.scout?1:0,shot:last,hit,active:!(t>=scene.doom)};
+}
 // Called after the city draws, with the same camera.
 function drawBattle(a,b,tilt,c,w,h,width,height){
  const t=intact?0:battleT,dusk=$('dusk').getAttribute('aria-pressed')==='true';
  gl.disable(gl.CULL_FACE);
  if(!intact){
   fleet.view({sceneLight,flight:false,dusk,studio:false,moonlight:sceneLight.night,time:t,center:[X,Y,Z],angle:[a,b,tilt,c],scale:[s*2/w,s*2/h]});
-  for(const craft of scene.crafts){
-   if(t<craft.from||t>=craft.to)continue;
-   const q=pose(craft,t);
+  // Far to near: flames, shields and cloaked hulls show what is already behind them.
+  const near=({q})=>q.x*a*c+q.y*b*c+q.z*tilt;
+  const flying=scene.crafts.filter(craft=>t>=craft.from&&t<craft.to).map(craft=>({craft,q:pose(craft,t)}));
+  for(const {craft,q} of flying.sort((m,n)=>near(m)-near(n))){
+   remastered?.effects(fleet[craft.model])?.pose(t,equipmentAt(craft,t));
    fleet.place(fleet[craft.model],[q.x,q.y,q.z,q.angle+Math.PI/2],q.bank,q.pitch);
   }
  }

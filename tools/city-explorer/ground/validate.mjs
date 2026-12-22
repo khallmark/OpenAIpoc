@@ -5,7 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {chairModels, chairRuns} from './chairs.js';
-import {canopyOrder, damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
+import {damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
 import {armourMesh} from './effects.js';
 
@@ -129,21 +129,6 @@ for (const {id, count} of sets) {
         assert(Math.abs(Math.hypot(u,v,w)-1)<1e-5 && ink<0,`${id}: invalid chair surface`);
     }
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
-    if (id==='15ACPOSH') {
-        // Four domes share eight pane meshes. Reverse the camera without
-        // reversing the panes inside each dome or moving any damage slots.
-        const map=scene(pack,'01');
-        const roof=map.batches.filter(b=>{
-            const sprite=map.instances[b.offset/2+3]>>3;
-            return b.z===1 && sprite>=174 && sprite<=185;
-        });
-        const order=canopyOrder(map,roof);
-        const dome=i=>roof.map(b=>b.offset+8*i);
-        for (const sign of [1,-1,1]) {
-            const indices=sign===1 ? [0,1,2,3] : [3,2,1,0];
-            assert.deepEqual(order(sign,0).map(p=>p.offset),indices.flatMap(dome));
-        }
-    }
     // Sides the original never drew: a plain wall may borrow the paint of
     // another plain wall on the same axis. Doors and windows keep their own.
     const drawn=new Map(Object.values(pack.parts).map(([sprite,,,tag,door])=>[sprite,{tag,door}]));

@@ -27,9 +27,9 @@ def thrusters(m, M, at, y, r, out, long, wide, count=4, turn=0.5):
 
 
 def rail(m, M, front, back, z):
-    """Open launch rail over a single missile."""
+    """Open, pierced launch rail over a single missile."""
     for s in (-1, 1):
-        m.box((s * 0.21 - 0.04, -front, z - 0.10), (s * 0.21 + 0.04, -back, z + 0.10), M.graphite, 0.02)
+        m.box((s * 0.21 - 0.04, -front, z - 0.10), (s * 0.21 + 0.04, -back, z + 0.10), M.rail, 0.02)
     n = 5
     for k in range(n):
         y = -lerp(front - 0.2, back + 0.2, k / (n - 1))
@@ -122,7 +122,7 @@ def glm(m, M):
     r = h / 2
     arc = [(-1.12 - r * sin(a), foot + r - r * cos(a)) for a in (pi * k / 10 for k in range(11))]
     m.prism([(-0.86, foot), *arc, (-0.86, foot + h)], x0, x1, M.red, bevel=0.02)
-    m.prism([(-0.86, foot), (-0.86, foot + h), (0.95, foot + h), (1.10, foot + h - 0.10), (1.10, foot + 0.22), (0.80, foot)], x0, x1, M.white, bevel=0.03)
+    m.prism([(-0.86, foot), (-0.86, foot + h), (0.95, foot + h), (1.10, foot + h - 0.10), (1.10, foot + 0.22), (0.80, foot)], x0, x1, M.case, bevel=0.03)
     for i in range(3):
         for k in range(3):
             at = (lerp(x0 + 0.35, x1 - 0.35, i / 2), lerp(-0.55, 0.62, k / 2), 0)
@@ -147,9 +147,25 @@ def glm(m, M):
     return -0.82, -1.50, 0.60
 
 
+# Joints, hatches and rivets of each launcher, as the plates draw them.
+MARKS = {
+    "janitor": (seam(-1.86), rivets(-1.95, 24, 0.60, 0.022, -1.02), seam(-0.62), rivets(-0.52, 24, 0.60, 0.022, -1.02), panel(-1.72, -0.80, -28, 22, 0.60, -1.02)),
+    "justice": (seam(-0.36), rivets(-0.43, 20, 0.33, 0.017, -0.66), seam(0.64), rivets(0.71, 20, 0.33, 0.017, -0.66), panel(-0.22, 0.46, -30, 12, 0.33, -0.66)),
+    "prophet": tuple(seam(y) for y in (-1.10, 0.60, 1.30)),
+    "retribution": (seam(0.98), rivets(1.07, 24, 0.50, 0.020, -0.93), seam(2.22), rivets(2.14, 24, 0.50, 0.020, -0.93), panel(1.2, 2.0, -30, 12, 0.50, -0.93), seam(0.42, 0.010)),
+    "glm": (),
+}
+
+
 def launcher(p, shape, *names):
     def make():
         M = coat(p, "steel", "black", "graphite", *names)
+        if MARKS[shape.__name__]:
+            M.steel = worked(p, "body", "steel", *MARKS[shape.__name__])
+        if shape in (justice, retribution):
+            M.rail = worked(p, "rail", "graphite", pierced(0.26, 0.055, -0.22 if shape is justice else -0.30), ink=0x08090B)
+        if shape is glm:
+            M.case = worked(p, "case", "white", hatch((-0.60, 0.34), (0.90, 0.78), (1, 2)), pierced(0.25, 0.018, 0.29), pierced(0.25, 0.018, 0.85))
         m = Mesh(p)
         tip = shape(m, M)
         finish([m.object()], tip)

@@ -5,6 +5,7 @@
 // Driven by capture.mjs: fetch jobs, render each view, post the pixels back.
 import { T, createStage, load, pose, attach, wear, bounds, camera } from "./stage.js";
 import { oldVersions, align, drawOld } from "./old.js";
+import { createEffects } from "./effects.js";
 const canvas = document.getElementById("c");
 const stage = createStage(canvas);
 stage.renderer.setPixelRatio(1);
@@ -14,10 +15,16 @@ for (const job of await (await fetch("/jobs")).json()) {
   stage.pivot.clear();
   const model = await load(job.model, job.base);
   for (const [part, donor] of Object.entries(job.wear ?? {})) wear(model, await load(donor), part);
-  for (const [socket, id, own] of job.attach ?? []) attach(model, socket, await load(id), own);
+  const fitted = [];
+  for (const [socket, id, own] of job.attach ?? []) {
+    fitted.push(await load(id));
+    attach(model, socket, fitted.at(-1), own);
+  }
   if (job.hide) for (const n of job.hide) model.root.getObjectByName(n).visible = false;
   if (job.clay) model.root.traverse((o) => { if (o.isMesh) o.material = new T.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.75, wireframe: job.clay === "wire" }); });
   stage.pivot.add(model.root);
+  // `inside` lists devices without a mount; a view's `effects` is a state of effects.js.
+  const still = bounds(model.root), effects = job.views.some((v) => v.effects) ? createEffects(model, [...fitted, ...(await Promise.all((job.inside ?? []).map((id) => load(id))))]) : null;
   // "old" draws the model from today's viewers instead, in the same place.
   let old = null;
   if (job.old) {
@@ -31,7 +38,9 @@ for (const job of await (await fetch("/jobs")).json()) {
     if (view.turn) for (const [bone, x, y, z] of view.turn) model.root.getObjectByName(bone).rotation.set(...[x, y, z].map(T.MathUtils.degToRad));
     stage.pivot.rotation.set(0, T.MathUtils.degToRad(view.facing ?? 0), 0);
     stage.pivot.updateMatrixWorld(true);
-    const box = bounds(stage.pivot);
+    effects?.pose(view.time ?? 0, view.effects);
+    stage.hour(view.night ?? 0);
+    const box = effects ? still : bounds(stage.pivot);
     const center = view.center ? new T.Vector3(...view.center) : box.getCenter(new T.Vector3());
     const size = view.size ?? [512, 512];
     stage.renderer.setSize(size[0], size[1], false);
