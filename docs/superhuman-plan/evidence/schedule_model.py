@@ -127,7 +127,7 @@ def variant(**kw):
 
 VARIANTS = {
     "a": variant(name="a  ORIGINAL RULES (fix G4): 100,000 opening, 80,000 a week"),
-    "b": variant(name="b  TODAY'S ENGINE: 180,000 opening, 10,000 a week", opening=180000, funding=10000),
+    "b": variant(name="b  BEFORE FIX G4: 180,000 opening, 10,000 a week", opening=180000, funding=10000),
     "c": variant(name="c  ORIGINAL RULES, funding cut at the third Monday (Day 21)", cut_day=21),
 }
 # Levers pulled when a variant is not feasible as designed (sections 6 and 7 of the document).

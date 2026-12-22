@@ -6,7 +6,7 @@ Baseline: develop `874a5700`, checked 2026-12-21; data values were read from tha
 
 **The plan in ten lines**
 
-1. The original opens with 100,000 and 80,000 a week; start pay and upkeep are 22,700, so the first Monday nets +57,300 [DERIVED 2.1]. **Engine today (G4, open):** 180,000 and 10,000 a week. Read the first funding screen and play the matching variant of 08.
+1. The original opens with 100,000 and 80,000 a week; start pay and upkeep are 22,700, so the first Monday nets +57,300 [DERIVED 2.1]. The engine matches since fix G4; builds before it open at 180,000 with 10,000 a week. Read the first funding screen and play the matching variant of 08.
 2. Day 1 buys one committed list (EC-1) and ends at 72,440. No second base, no extra labs, no technicians.
 3. One spending rule (EC-2): keep 20,000 always; from the first Monday a purchase must also leave one Monday of pay and upkeep. Income is never counted.
 4. Guns are scarcer than cash. The market sells about four Auto Cannons a week, and Lawpistols, M4000s and Laser Snipers barely hurt armoured guards on this build. Hire to 14 on Day 2, then as fast as armour, beds and applicants allow; lethal primaries follow each Monday's restock.
@@ -66,9 +66,9 @@ The pass credits the stored income F, then tests the cut (section 9.1), then cha
 | 0 to 400 | none | 0 |
 | below 0 / -400 / -800 / -1,600 | -F/15 / -F/10 / -F/5 / -F/4 | -5,333 / -8,000 / -16,000 / -20,000 |
 
-The result is stored, so tiers compound: four weeks below -1,600 take 80,000 to about 25,300 [DERIVED]. F is also capped at half the Government's balance [EXE G5]; a new game leaves it 2,319,503 (observed), so the cap does not bind once G4 is fixed. A Government with no money sets F to 0 without the permanent cut, and F then stays 0 because every tier is a fraction of F [ENGINE `weeklyPlayerUpdate`]. 08 holds funding flat.
+The result is stored, so tiers compound: four weeks below -1,600 take 80,000 to about 25,300 [DERIVED]. F is also capped at half the Government's balance [EXE G5]; a new game leaves it 2,319,503 (observed), so the cap does not bind. A Government with no money sets F to 0 without the permanent cut, and F then stays 0 because every tier is a fraction of F [ENGINE `weeklyPlayerUpdate`]. 08 holds funding flat.
 
-**Engine today (G4, open, harsher).** `GameState::startGame` runs the weekly pass once at new game, before the city has given the Government its buildings. X-COM is credited 80,000 and the next income is capped at half of the Government's 20,000 [ENGINE gamestate.cpp `startGame`, `weeklyPlayerUpdate`]. Observed at the baseline: new games on three seeds open at 180,000 with 10,000 a week, and each weekly pass, run directly, moves the balance by -12,700. The 10,000 moves only by the tier table: regaining 80,000 takes at least ten weeks above 12,800 [DERIVED 1.25^10]. Until G4 is fixed the plan is 08's variant b: no Hoverbikes on Day 1, half the air budget, three Cult raids a week.
+**Engine today.** Matches since fix G4 ([#151](https://github.com/khallmark/OpenApoc/pull/151)): a new game opens at 100,000 with 80,000 a week, and the first scoreless Monday leaves 157,300 on the starting payroll with nothing bought [ENGINE gamestate.cpp `updateEndOfWeek`; `test_starting_base`]. Before the fix the weekly pass ran once at new game, so campaigns opened at 180,000 with 10,000 a week and lost 12,700 each Monday. Saves started on such a build keep that economy; for them the plan is 08's variant b: no Hoverbikes on Day 1, half the air budget, three Cult raids a week.
 
 **Engine today (G8, open, softer).** The original ends the game at the first Monday that leaves the balance below -5,000 [EXE G8]. Develop has no such rule; `GameLost` fires only when the last base dies. The harness must apply the -5,000 rule itself, or its survival days are not the original's.
 
@@ -84,7 +84,7 @@ A lab or workshop produces the sum of its seated skills each hour. Skill is fixe
 
 ## 3. The spending rule
 
-**EC-1 Day-1 list.** These purchases are committed before any income is seen. The list and its arithmetic are 08 section 3. The Stormdog is priced as develop pays it; at the original's 6,000 the balance is 67,610. Under G4 the Hoverbike row is dropped (EC-5).
+**EC-1 Day-1 list.** These purchases are committed before any income is seen. The list and its arithmetic are 08 section 3. The Stormdog is priced as develop pays it; at the original's 6,000 the balance is 67,610. On a build before fix G4 the Hoverbike row is dropped (EC-5).
 
 | Day 1 | Amount |
 | --- | --- |
@@ -111,7 +111,7 @@ A lab or workshop produces the sum of its seated skills each hour. Skill is fixe
 
 **EC-4 Sunday check.** Every Sunday 12:00: if the balance is below Monday's pay and upkeep plus 20,000, sell loot and surplus stock in full (EC-27), then a spare Phoenix. Never the Valkyrie or the Wolfhound.
 
-**EC-5 Which economy is this.** At Day 1 12:00 read the funds, and at the first Monday read the Weekly Funding screen. 100,000 then 80,000 is the original: play 08's variant a. About 180,000 then 10,000 is G4: play variant b with its cuts from Day 1. Record both numbers with the run.
+**EC-5 Which economy is this.** At Day 1 12:00 read the funds, and at the first Monday read the Weekly Funding screen. 100,000 then 80,000 is the original: play 08's variant a. About 180,000 then 10,000 is a build before fix G4, or a save started on one: play variant b with its cuts from Day 1. Record both numbers with the run.
 
 From milestone **First hull sold** 08's cash grows by about 100,000 a week and is not spent. Files 02 and 03 may claim it through the "everything else" row: Marsec armour, replacement soldiers, the full air budget, kit research.
 
@@ -273,7 +273,7 @@ The original also bills the raided owner 50 for each map part destroyed and, fro
 | ID | Rule |
 | --- | --- |
 | EC-16 | **Start.** The first raid flies when eight raiders carry lethal primaries, the Wolfhound with its Cargo Module can reach a temple, and every base keeps its garrison with lethal kit. That is 08's milestone **First Cult raid**. Before it the guns sold cannot arm a raid squad and a recovery squad at once |
-| EC-17 | **Score cap, while funding lasts.** No lethal Cult raid starts when the Score screen's lifetime Tactical Missions total is 4,000 or more, unless cash is inside the EC-4 line. Lifted when funding is cut or opens at 10,000 (G4): there 08 shows the stop costing a month in variant b, and in c two to three months or the campaign. See 7.3 |
+| EC-17 | **Score cap, while funding lasts.** No lethal Cult raid starts when the Score screen's lifetime Tactical Missions total is 4,000 or more, unless cash is inside the EC-4 line. Lifted when funding is cut or opens at 10,000 (a build before fix G4): there 08 shows the stop costing a month in variant b, and in c two to three months or the campaign. See 7.3 |
 | EC-18 | **Window.** Raid only while the Cult's infiltration reads 49% or less. At 50% a takeover roll may already be live [ENGINE organisation.cpp `takeOver`]. A temple is one of the Senate's four spread neighbours, so alien drops on the Senate shorten the window (03 section 2.2). After a takeover, stop: guards join the aliens and nothing can be bought back |
 | EC-19 | **Guard tier.** Guard kit rises one tier each Monday. From the seventh Monday an un-taken Cult is at tier 9: Disruptor Guns on four weapon rows in ten and a Personal Disruptor Shield on every guard as extracted [ENGINE equipment_sets.xml `HUMAN_9`; gamestate.cpp `updateEndOfWeek`]. Disruptor Guns enter guard kit at tier 6 and Devastator Cannons at tier 8. 03 section 6.3 has the kit for shielded guards. The first tier-9 raid is a probe by squad A [MEASURE]. With funding intact, raids go on only if it passes EC-22; stopping there costs no days in 08. Without funding they go on unless raids lose more than they earn. **Engine today (T10, open, softer):** develop omits the original's +3 tiers after a takeover |
 | EC-20 | **Pace.** Two a week, Tuesday and Friday, one sortie a day for the whole force. Three a week when EC-4 applies or funding is cut. Squad B raids when it has eight; until then squad A |
@@ -296,7 +296,7 @@ Aliens draw their kit by the lifetime tactical score [ENGINE game/state/shared/a
 
 Every battle adds to this score; sweeps, recoveries and alien-building raids are not optional, Cult raids are. At +250 a raid the cap allows 16 raids if nothing else scored, fewer in practice [DERIVED]. The first step cannot be avoided and brings the first Disruptor Gun specimens. The 4,000 step puts Devastator Cannons on five weapon rows in ten, and the squads will meet them in the alien dimension. Discretionary raids must not be what carries the score across it.
 
-In 08's variant a the tier-9 Monday (EC-19) falls nine days after the first hull sale, and even at three raids a week from the first raid the Cult alone adds 3,750 by then [DERIVED]. Where the cap falls earlier depends on what sweeps and recoveries add [MEASURE]. In variant a stopping at either limit costs no days, and a window that closes on Day 35 costs six. Without funding a stop is expensive (08 section 9): about a month in variant b, less if the air budget is cut to a quarter first; two to three months in variant c, or the campaign. There the squads accept Devastators early. That is one more reason to fix G4 and hold the Government. Above the cap a bad score week is repaired with research and UFO kills (9.2), not raids.
+In 08's variant a the tier-9 Monday (EC-19) falls nine days after the first hull sale, and even at three raids a week from the first raid the Cult alone adds 3,750 by then [DERIVED]. Where the cap falls earlier depends on what sweeps and recoveries add [MEASURE]. In variant a stopping at either limit costs no days, and a window that closes on Day 35 costs six. Without funding a stop is expensive (08 section 9): about a month in variant b, less if the air budget is cut to a quarter first; two to three months in variant c, or the campaign. There the squads accept Devastators early. That is one more reason to hold the Government. Above the cap a bad score week is repaired with research and UFO kills (9.2), not raids.
 
 Stun-first raids are a probe arm, not doctrine. A Stun Grapple (400) knocks out a Cultist in one hit about six times in ten [DERIVED from the engine's damage code] and scores about a quarter as much. Whether armour reduces stun in the original is [UNBOUND].
 
