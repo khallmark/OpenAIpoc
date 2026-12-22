@@ -169,13 +169,30 @@ across buildings without changing unrelated parts that use the same mask.
 These shapes and the paint on hidden sides are approximations. Sprites still
 uses the untouched source artwork.
 
-`chairs.js` replaces the cantilever chairs at draw time in both baked formats
-and the private viewer. All 37 feature tags across 25 tilesets use one mesh.
-Only cushion colors and placement vary. Check dark and teal upholstery
-together in Police Station 03, floor 2, and the
-tan chairs in X-COM Base 20, floor 1. The old geometry still determines fall
-heights. If the atlas order changes, run `node ground/validate.mjs` after
-extraction to check the sprite bindings against the original feature tags.
+`props.js` swaps repeated props for shared models at draw time, in the private
+viewer and both baked formats. It covers 415 feature tags: filing cabinets,
+desks, tables, stools, chairs, bookcases, washroom fixtures, kitchens, office
+machines, arcade cabinets, floodlights, crates, urns, sculptures, planters,
+hedges and pines. Cardboard boxes are left as they were. The original batches
+still decide damage and fall heights.
+
+Each file in `props/` describes its families once. A tag there only sets the
+position, turn, colors and, where the art shows a real difference, the variant.
+`shapes.js` holds the geometry kit. Model each prop to its sprite's outline, but
+keep it under 20 units tall, where the next storey starts. A color is a palette
+index, so props carry no artwork, except that shrubs and pines paint their
+leaves from the original sprite. `chairs.js` holds the cantilever chair: 37 tags
+across 25 tilesets use one mesh, and only cushion color and placement vary.
+
+Parts drawn with `moving` animate: fan blades, screens, and lamps with their
+light beams. The renderer adds them after the cached still image, so a room
+without them costs nothing extra. Reduced motion holds them still.
+
+If the atlas order changes, run `node ground/validate.mjs` after extraction.
+It checks the sprite bindings against the original feature tags, that every
+copy stays inside its cell, and that the 37 chairs share one shape.
+
+![Repeated props sharing one set of models, rendered without map artwork](../../../docs/ground-props.jpg)
 
 ![One chair with three cushion colors, rendered without map artwork](../../../docs/ground-chairs.jpg)
 

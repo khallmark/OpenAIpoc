@@ -41,12 +41,6 @@ const aliases={
     '28F96':['01F176'], '28F97':['01F177'], '30F85':['02F47']
 };
 
-// The reduced bake omits unused palette entries. Restore only missing
-// swatches in its reserved first row, never pixels in a sprite.
-const inks={19:0xcfbaa6,31:0x717986,41:0x616161,45:0x595151,
-    68:0x2c2828,70:0x283030,73:0x413838,83:0x304541,92:0x928669,123:0x8a968e,
-    135:0x201818,208:0x181818,222:0xbebebe,234:0xb6b6b6,242:0x303034};
-
 const circle=n=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n),Math.sin(i*2*Math.PI/n)]);
 const round=circle(8), cushion=circle(24).map(p=>p.map(v=>Math.sign(v)*Math.abs(v)**.36));
 const aspect=1.633;
@@ -130,7 +124,7 @@ function buildChair() {
 }
 
 const chair=buildChair();
-function placeChair(out,tag) {
+export function placeChair(out,tag) {
     const [fit,dx=0,dy=0]=aliases[tag] ?? [tag];
     const [cx,cy,yaw]=poses[fit];
     const dark=['02F47','02F48','02F49'].includes(fit);
@@ -141,44 +135,4 @@ function placeChair(out,tag) {
         const ink=material===fabric ? cloth : material===edge ? trim : material;
         out.push(cx+dx+c*x-s*y,cy+dy+s*x+c*y,2+z,c*u-s*v,s*u+c*v,w,-ink,0);
     }
-}
-
-// Keep the original batches for damage indices and fall heights. Only the
-// GPU sees the extra geometry, once per sprite regardless of room size.
-export function chairModels({set,vertices,atlas}) {
-    const runs=chairRuns[set.id.slice(0,2)];
-    if (!runs) return {vertices,scene:map=>map};
-    const models=new Map(), extra=[];
-    for (const [first,...tags] of runs) tags.forEach((tag,i)=>{
-        const start=(vertices.length+extra.length)/8;
-        placeChair(extra,tag);
-        models.set(first+i,{start,count:(vertices.length+extra.length)/8-start});
-    });
-    const data=new Float32Array(vertices.length+extra.length);
-    data.set(vertices);
-    data.set(extra,vertices.length);
-    if (atlas.width===1024) for (const [index,rgb] of Object.entries(inks)) {
-        const p=index*4;
-        if (atlas.pixels[p*4+3]) continue;
-        for (let y=0;y<4;y++) for (let x=0;x<4;x++)
-            atlas.pixels.set([rgb>>16,(rgb>>8)&255,rgb&255,255],4*(p+x+y*atlas.width));
-    }
-    function scene(map) {
-        const batches=[];
-        for (const batch of map.batches) {
-            // Generic masks can share a batch with unrelated features.
-            const at=i=>{
-                const cell=map.instances[batch.offset/2+i*4+3];
-                return (cell&3)===3 ? models.get(cell>>3) : undefined;
-            };
-            for (let i=0;i<batch.copies;) {
-                const mesh=at(i), first=i++;
-                while (i<batch.copies && at(i)===mesh) i++;
-                batches.push(!mesh && i-first===batch.copies ? batch :
-                    {...batch,...mesh,offset:batch.offset+first*8,copies:i-first});
-            }
-        }
-        return {...map,batches};
-    }
-    return {vertices:data,scene};
 }
