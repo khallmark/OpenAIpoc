@@ -1060,7 +1060,9 @@
   "key": "VEHICLETYPE_ANNIHILATOR",
   "name": "Annihilator",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "blockout",
+  "model": "annihilator",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_BIOTRANS",
@@ -1090,7 +1092,9 @@
   "key": "VEHICLETYPE_GRIFFON_AFV",
   "name": "Griffon AFV",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "blockout",
+  "model": "griffon-afv",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_HAWK_AIR_WARRIOR",
@@ -1108,7 +1112,9 @@
   "key": "VEHICLETYPE_PHOENIX_HOVERCAR",
   "name": "Phoenix Hovercar",
   "group": "X-COM craft",
-  "state": "missing"
+  "state": "blockout",
+  "model": "phoenix-hovercar",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_RETALIATOR",
