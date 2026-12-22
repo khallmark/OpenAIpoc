@@ -1,6 +1,7 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
+import {chairModels} from './chairs.js';
 import {mountGround} from '../playground/ground.js';
 let range;
 
@@ -13,7 +14,7 @@ const camera = {...iso, mode: 'model', walls: true, solo: false, split: .5};
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const fight = {timeline: null, time: 0, playing: false, start: 0, seed: 7};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let gpu, units, catalog, model, pack, map, prepared, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
+let gpu, units, catalog, model, pack, map, prepared, chairs, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
 const [initialSet, initialLayout, initialFloor] = location.hash.slice(1).split('/');
 
 reducedMotion.onchange = draw;
@@ -129,7 +130,7 @@ function showLayout(level) {
     liftView = false;
     const view = pack.views[layout.selectedIndex];
     map = model ? model.scene(pack, view.key) : view;
-    gpu.setMap(map);
+    gpu.setMap(chairs.scene(map));
     clearFight();
     const [w,h,d] = map.size;
     $('dimensions').textContent = `${view.label} · ${w} × ${h} × ${d} tiles`;
@@ -174,7 +175,8 @@ async function load(choice,level) {
             next.views = model.choices(next);
         }
         prepared = model ? model.prepare(next, catalog.palette) : next;
-        gpu.setAtlas(prepared);
+        chairs = chairModels(prepared);
+        gpu.setAtlas({...prepared, vertices: chairs.vertices});
         pack = next;
         camera.profile = climate(set.id);
         configure?.(rigs[camera.profile], camera.mode === 'compare');
