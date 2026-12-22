@@ -34,6 +34,9 @@ def shield(m, M, inner):
         m.grid(rows, M.chrome, smooth=False, flip=s < 0)
         x = lerp(inner, R, 0.52)
         m.ball((s * x, 0, surf(x, 0) + 0.03), (0.075, 0.075, 0.045), M.white, sides=10, rings=5)
+        for x_ in (inner + 0.05, R * 0.90):
+            for y in (-0.10, 0.10):
+                m.lathe([(0.0, 0.030), (0.045, 0.026), (0.045, 0.0)], M.black, axis="z", at=(s * x_, y, surf(x_, y) + 0.015), sides=6, caps=False, flow=1)
         # Cooling slots over the rear quarter.
         for k in range(6):
             x = lerp(inner + 0.07, R * 0.90, k / 5)
@@ -68,6 +71,7 @@ def gun(m, M, x, w, sight):
 def turret(p, places, w, sight):
     def make():
         M = coat(p, "steel", "black", "chrome", "white")
+        M.steel = worked(p, "shell", "steel", custom=None)
         m = Mesh(p)
         m.xf = Matrix.Translation((0, BACK, 0))
         shield(m, M, max(places) + w)
