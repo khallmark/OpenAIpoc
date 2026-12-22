@@ -80,9 +80,9 @@ async function fields() {
         return [...pixel];
     }
     const [red,green,blue]=[1,2,3];
-    // At one texel per pixel the sprites themselves show, and the filler in
-    // their clear texels must not. These tiles cover the same pixels. Moving
-    // by a pixel swaps which half of the screen each one paints.
+    // Glass stays smooth at one texel per pixel, and the filler in its clear
+    // texels must not show. These tiles cover the same pixels. Moving by a
+    // pixel swaps which half of the screen each sprite would paint.
     const filled=pixels.slice();
     for (let i=0;i<filled.length;i+=4) if (!filled[i+3]) filled.set([255,0,255],i);
     function native(rear,front,x) {
@@ -97,8 +97,37 @@ async function fields() {
         return [0,4,8,12].map(i=>[...block.slice(i,i+4)]);
     }
     const sprites=[[red,blue],[blue,red]].flatMap(([a,b])=>[0,1].map(x=>native(a,b,x)));
+    // A stray texel must not mark a plain pane. A solid bar makes a frame,
+    // which stays opaque, and leaves the pattern on the glass beside it.
+    // One tile, seen at the sprite's own angle, fills the middle of the view.
+    function pane(paint,zoom) {
+        const art=filled.slice();
+        for (let y=0;y<height;y++) for (let x=0;x<64;x++) {
+            const at=4*(y*width+64+x), rgb=paint(x-8,y-16);
+            if (rgb) art.set([...rgb,255],at);
+        }
+        gpu.setAtlas({vertices,atlas:{width,height,pixels:art},set:{id:'TEST'}});
+        gpu.setMap({size:[1,1,1],instances:new Uint16Array([0,0,0,red<<3]),
+            batches:[{start:0,count:6,copies:1,offset:0,z:0,glass:true}]});
+        gpu.draw({yaw:Math.PI/4,pitch:Math.PI/6,x:0,y:-8*zoom,zoom,level:1,walls:true,mode:'model',lit:false,profile:'interior'},null);
+        const all=new Uint8Array(canvas.width*canvas.height*4), seen={};
+        gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,all);
+        for (let i=0;i<all.length;i+=4) if (all[i+3]) {
+            const key=all.slice(i,i+4).join();
+            seen[key]=(seen[key]??0)+1;
+        }
+        return Object.entries(seen).map(([key,n])=>[...key.split(',').map(Number),n]);
+    }
+    const painted=(x,y)=>(x+y)&1;
+    const speck=(x,y)=>x>18 && x<30 && y===52 && painted(x,y) ? [32,224,32] : null;
+    const bar=(x,y)=>x>=20 && x<28 ? [224,224,32] : null;
+    const pattern=(x,y)=>bar(x,y) ?? (x>=28 && painted(x,y) ? [32,32,224] : null);
+    const panes={
+        specked:[1/devicePixelRatio,1,4].map(zoom=>pane(speck,zoom)),
+        framed:pane(bar,4), patterned:pane(pattern,4)
+    };
     const layers={
-        sprites,
+        sprites, panes,
         green:stack([green,1]), blue:stack([blue,1]), sameHalf:stack([red,0],[green,1]),
         bothHalves:stack([red,0],[blue,1]), swapped:stack([blue,0],[red,1]),
         three:stack([red,0],[green,1],[blue,2]), coplanar:stack([red,1],[blue,1])
@@ -125,11 +154,27 @@ try {
     assert(near(swapped,bothHalves),`either half can be in front: ${swapped}`);
     assert(near(three,over(blue,green)),`a third pane must stay hidden: ${three}`);
     assert(near(coplanar,bothHalves),`panes in one plane must both show: ${coplanar}`);
-    // Every pixel shows the red or the blue pane, two of each per block.
+    // Every pixel mixes both panes alike, with neither dots nor filler. The
+    // filler has no green, so it would turn the mix toward magenta.
     for (const block of layers.sprites) {
-        const paint=block.map(([r,g,b,a])=>a!==255 || g>60 ? 'other' : r>150 && b<60 ? 'red' : b>150 && r<60 ? 'blue' : 'other');
-        assert.deepEqual(paint.sort(),['blue','blue','red','red'],`filler shows at 1:1: ${JSON.stringify(layers.sprites)}`);
+        const [r,g,b,a]=block[0];
+        assert(block.every(pixel=>near(pixel,block[0])) && a===255 && g>50 && Math.min(r,b)>100 && Math.max(r,b)<180,
+            `glass is not smooth at 1:1: ${JSON.stringify(layers.sprites)}`);
     }
+    const {specked,framed,patterned}=layers.panes;
+    const clear=([,,,a])=>Math.abs(a-132)<8;
+    for (const colors of specked) {
+        // Fainter pixels are the antialiased outline.
+        const inside=colors.filter(c=>c[3]>125), main=inside.reduce((a,b)=>a[4]>b[4] ? a : b);
+        assert(main[4]>200 && clear(main) && inside.every(c=>near(c.slice(0,4),main)),`a stray texel marks smooth glass: ${JSON.stringify(colors)}`);
+    }
+    const count=(colors,test)=>colors.filter(test).reduce((n,c)=>n+c[4],0);
+    const solid=([r,g,b,a])=>a>250 && r>150 && g>150 && b<90;
+    assert(count(framed,solid)>1000,`the frame is gone: ${JSON.stringify(framed)}`);
+    assert(count(framed,clear)>1000,`framed glass is not clear: ${JSON.stringify(framed)}`);
+    assert(count(patterned,solid)>1000,'the frame of a patterned pane is gone');
+    assert(count(patterned,c=>clear(c) && c[2]>2*c[0])>500 && count(patterned,c=>clear(c) && c[0]>2*c[2])>500,
+        `the pattern beside a frame is gone: ${JSON.stringify(patterned)}`);
     assert(church>.001,`distant church beams disappeared: ${church}`);
     assert(access>.08,`square access field disappeared: ${access}`);
 } finally {

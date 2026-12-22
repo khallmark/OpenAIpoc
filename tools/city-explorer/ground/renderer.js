@@ -72,6 +72,7 @@ layout(location=1) in vec3 surface;
 layout(location=3) in vec2 spriteUV;
 layout(location=4) in float behind;
 layout(location=5) in float weave;
+layout(location=6) in vec3 sheet; // Smooth color of an unframed pane, or black
 uniform vec2 floors;
 uniform bool walls, classic, decal, frames;
 uniform int metal;
@@ -83,12 +84,14 @@ out vec2 padXY;
 out vec2 spindle;
 out vec3 shellNormal;
 flat out float dither;
+flat out vec3 tint;
 flat out vec3 normal;
 flat out int cutout;
 flat out int finish;
 void main() {
     int kind = int(cell.w) & 3;
     dither=weave;
+    tint=sheet;
     if (layer>0 && int(weave)+1!=layer) {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
@@ -374,6 +377,7 @@ in vec2 spindle;
 in vec3 shellNormal;
 uniform vec3 shell;
 flat in float dither;
+flat in vec3 tint;
 uniform bool layered, under;
 uniform highp sampler2D oddGlass, evenGlass;
 uniform highp int metal;
@@ -668,8 +672,11 @@ void shade() {
         return;
     }
     float footprint=span*(size.x/2048.);
-    vec3 rgb=textureLod(atlas,coord/size,log2(max(.001,footprint))).rgb;
-    if (footprint<1.) rgb=mix(reconstruct(coord),rgb,smoothstep(.4,1.,footprint));
+    // An unframed pane has nothing to draw but its color. Projecting its
+    // dithered sprite would repeat stray specks and filler on every tile.
+    bool plain=tint!=vec3(0.);
+    vec3 rgb=plain ? tint : textureLod(atlas,coord/size,log2(max(.001,footprint))).rgb;
+    if (!plain && footprint<1.) rgb=mix(reconstruct(coord),rgb,smoothstep(.4,1.,footprint));
     color=vec4(finish>255 ? columnFinish(rgb) : lightSurface(rgb),1.);
     if (glazing && cutout==0) {
         float facing=clamp(dot(normal,vec3(angle.xy*angle.w,angle.z)),0.,1.);
@@ -687,14 +694,14 @@ void shade() {
             color.rgb=mix(color.rgb,sky,layered ? .04+.6*rim : .14+.54*rim+.09*abs(normal.z));
         }
         color.a=metal==3 ? .55 : layered ? .5+.23*rim : .31+.42*rim;
-        // The checkerboard leaves the lift dots exposed. Keep it near 1:1,
-        // then return to smooth glazing on close-ups and oblique views.
-        if (size.x==2048.) {
+        // Alien tissue keeps its sprite's pattern near 1:1. Glass stays smooth,
+        // except in the native viewer, which does not layer its panes.
+        if ((metal==3 || !layered) && size.x==2048.) {
             float skew=max(length(dx-vec2(1.,0.)),length(dy+vec2(0.,1.)));
             color=mix(textureLod(atlas,coord/size,0.),color,smoothstep(0.,.45,skew));
         }
         // The frame is already in the opaque scene. Blend only its edge here.
-        if (metal!=3) color=mix(color,frame,framed(atlas,coord/size,log2(max(.001,footprint))));
+        if (metal!=3 && !plain) color=mix(color,frame,framed(atlas,coord/size,log2(max(.001,footprint))));
     }
 }
 void main(){
@@ -1505,9 +1512,9 @@ export function renderer(canvas) {
         gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, offset);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, paneCells);
-    for (const [i, size, offset] of [[2,4,0],[4,1,8],[5,1,10]]) {
+    for (const [i, size, offset] of [[2,4,0],[4,1,8],[5,1,10],[6,3,12]]) {
         gl.enableVertexAttribArray(i);
-        gl.vertexAttribPointer(i, size, gl.UNSIGNED_SHORT, false, 12, offset);
+        gl.vertexAttribPointer(i, size, gl.UNSIGNED_SHORT, i===6, 18, offset);
     }
     gl.bindVertexArray(null);
     let paneFirst, paneTotal, paneRuns, rearSprites;
@@ -1559,17 +1566,37 @@ export function renderer(canvas) {
         }
         return even>9*odd;
     }
+    // The mean paint of a pane that is glass from edge to edge, or black for one
+    // with a frame, a grid or a picture. Those have solid paint in the full art
+    // and clear texels in the reduced art, and a plain pane has neither.
+    function sheetColor(sprite) {
+        const {width, pixels} = art, scale = width/2048, sum = [0,0,0];
+        const left = ((sprite&31)*64+8)*scale, top = ((sprite>>5)*80+16)*scale;
+        const painted = (x,y) => pixels[4*((top+y)*width+left+x)+3]>127;
+        let texels = 0;
+        for (let y=0; y<64*scale; y++) for (let x=0; x<48*scale; x++) {
+            if (!painted(x,y)) {
+                if (scale<1) return [0,0,0];
+                continue;
+            }
+            if (scale===1 && (painted(x+1,y) || painted(x,y+1))) return [0,0,0];
+            for (let k=0; k<3; k++) sum[k] += pixels[4*((top+y)*width+left+x)+k];
+            texels++;
+        }
+        return sum.map(v => texels ? Math.round(257*v/texels) : 0);
+    }
     // Damage moves a pane's cell above every floor, as for instanced parts.
     function placePanes() {
-        const data = new Uint16Array(paneTotal*6);
-        for (const {offset, count, copies, even} of glass) {
+        const data = new Uint16Array(paneTotal*9);
+        for (const {offset, count, copies, even, sheet} of glass) {
             for (let i=0; i<copies; i++) {
                 const slot = offset/8+i, first = paneFirst.get(8*slot);
                 if (first===undefined) continue;
-                for (let v=first*6; v<(first+count)*6; v+=6) {
+                for (let v=first*9; v<(first+count)*9; v+=9) {
                     for (let k=0; k<4; k++) data[v+k] = cells[4*slot+k];
                     data[v+4] = rearSprites[slot];
                     data[v+5] = +even;
+                    data.set(sheet, v+6);
                 }
             }
         }
@@ -1616,7 +1643,8 @@ export function renderer(canvas) {
         solid = scene.batches.filter(b=>!b.glass);
         glass = scene.batches.filter(b=>b.glass && b.effect!=='joined').map(b=>{
             const shell=curvedShell(setId,scene.instances[b.offset/2+3]);
-            return {...b, shell, even:evenDither(scene.instances[b.offset/2+3]>>3)};
+            const sprite = scene.instances[b.offset/2+3]>>3;
+            return {...b, shell, even:evenDither(sprite), sheet:b.effect==='membrane' ? [0,0,0] : sheetColor(sprite)};
         });
         framedGlass = glass.filter(b=>!b.shell);
         parts = solid.concat(glass);
