@@ -124,8 +124,8 @@ addPage('',page,'X-COM: Apocalypse | Explore Mega-Primus in 3D',
  'Fly a Hoverbike through Mega-Primus, follow the people tubes and explore all five city maps in your browser.',
  'Blue glass buildings and elevated people tubes in a 3D view of Mega-Primus.');
 files.set('.nojekyll','');
-const full=fullDirectory || await releaseScenes('viewer-ground-v3','ground-full',
- 'fd19152508145724b4a3b08bc8251b6f18f99d2519b79782d7493983ea3de82a');
+const full=fullDirectory || await releaseScenes('viewer-ground-v4','ground-full',
+ 'b17fc5f85657b410dbb554eda5690033ceb44db74e5f6a3450fabdbb60d660d6');
 const sets=[];
 let plans=0;
 for(let i=1;i<=58;i++){

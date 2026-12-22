@@ -44,7 +44,7 @@ FULL_VIEWER=1 node pages.mjs scenes _site
 python3 -m http.server --directory _site --bind 127.0.0.1 8000
 ```
 
-The first build downloads [city and character artwork](https://github.com/khallmark/OpenApoc/releases/tag/viewer-assets-v1) and [Ground renders](https://github.com/khallmark/OpenApoc/releases/tag/viewer-ground-v3). It verifies each archive's SHA-256 before extraction. To reuse the extracted files, run `node pages.mjs scenes build/site build/viewer-ground-v3-ground-full build/viewer-assets-v1-city-sprites build/viewer-assets-v1-characters` and serve `build/site`. For an offline preview without sprite comparisons or characters, omit `FULL_VIEWER=1` and use the reduced scenes in Git.
+The first build downloads [city and character artwork](https://github.com/khallmark/OpenApoc/releases/tag/viewer-assets-v1) and [Ground renders](https://github.com/khallmark/OpenApoc/releases/tag/viewer-ground-v4). It verifies each archive's SHA-256 before extraction. To reuse the extracted files, run `node pages.mjs scenes build/site build/viewer-ground-v4-ground-full build/viewer-assets-v1-city-sprites build/viewer-assets-v1-characters` and serve `build/site`. For an offline preview without sprite comparisons or characters, omit `FULL_VIEWER=1` and use the reduced scenes in Git.
 
 In **Settings → Pages**, select **GitHub Actions** as the source. **Publish OpenApoc viewers** builds viewer pull requests, then deploys only `_site` when viewer changes land on `develop` or you run the workflow manually on `develop`. If a download fails or its checksum changes, the build stops and the previous deployment stays online. Removing a release does not unpublish the site.
 
