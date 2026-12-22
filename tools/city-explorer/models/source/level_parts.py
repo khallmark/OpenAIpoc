@@ -88,6 +88,27 @@ def _pieces(me):
     return list(out.values())
 
 
+def _fan(b):
+    """Close the openings that holes_fill() leaves. A part that stays open has
+    no inside, and the voxel remesh would drop most of it."""
+    left = {e for e in b.edges if e.is_boundary}
+    while left:
+        todo, ring = [left.pop()], []
+        while todo:
+            e = todo.pop()
+            ring.append(e)
+            for v in e.verts:
+                for other in v.link_edges:
+                    if other in left:
+                        left.remove(other)
+                        todo.append(other)
+        corners = {v for e in ring for v in e.verts}
+        middle = b.verts.new(sum((v.co for v in corners), Vector()) / len(corners))
+        for e in ring:
+            loop = e.link_loops[0]
+            b.faces.new((loop.link_loop_next.vert, loop.vert, middle))
+
+
 def _repaint(full, thin, buried=()):
     """Give a thinned mesh the materials, texture coordinates and normals of
     the full one, without those of faces that a plate covers."""
@@ -155,7 +176,10 @@ def _unfold(me):
 def _thin(ob, full, share, seam):
     """Drop faces that no view reaches and details too small to see, then thin."""
     small = [f for fs in _pieces(full) for f in fs if _middle(full, fs) < 0.12]
-    _drop(ob.data, {*_hidden(full, 1.2, 0.05, corners=True), *small})
+    # The undersuit of a fitted suit shows once the plates move, so it stays.
+    cloth = {k for k, m in enumerate(full.materials) if m.name.endswith(".cloth.suit")}
+    buried = {f for f in _hidden(full, 1.2, 0.05, corners=True) if full.polygons[f].material_index not in cloth}
+    _drop(ob.data, buried.union(small))
     keep = {"vertex_group": seam, "invert_vertex_group": True} if seam else {}
     _apply(ob, "DECIMATE", ratio=min(1, share / len(ob.data.polygons)), use_collapse_triangulate=True, **keep)
     ob.data.validate()
@@ -189,6 +213,7 @@ def _wrap(ob, full, share, voxel, weights, arm):
     def close(b):
         bmesh.ops.remove_doubles(b, verts=b.verts, dist=1e-4)
         bmesh.ops.holes_fill(b, edges=[e for e in b.edges if e.is_boundary], sides=0)
+        _fan(b)
 
     apart, everything, skin = _loose(ob, full, weights, arm), set(range(len(full.polygons))), bmesh.new()
     for gone in (apart, everything - apart):
