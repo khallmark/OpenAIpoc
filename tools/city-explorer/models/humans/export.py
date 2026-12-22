@@ -193,11 +193,40 @@ def save(name, extras, sources):
 
 def slim(path):
     """Store turns, skin weights and texture coordinates as whole numbers,
-    which glTF allows without an extension. Halves a file of clips."""
+    which glTF allows without an extension, and leave out the bones that a clip
+    does not move. A file of clips shrinks by more than half."""
     data = path.read_bytes()
     size = int.from_bytes(data[12:16], "little")
     doc, body = json.loads(data[20 : 20 + size]), data[28 + size :]
-    want = {}
+    want, still = {}, {"translation": (0, 0, 0), "rotation": (0, 0, 0, 1), "scale": (1, 1, 1)}
+
+    def moves(a, c):
+        """False for a channel that only repeats the bone's rest pose."""
+        path, k = c["target"]["path"], doc["accessors"][a["samplers"][c["sampler"]]["output"]]
+        start = doc["bufferViews"][k["bufferView"]].get("byteOffset", 0) + k.get("byteOffset", 0)
+        rest = doc["nodes"][c["target"]["node"]].get(path, still[path])
+        v = np.frombuffer(body, "<f4", k["count"] * len(rest), start).reshape(-1, len(rest))
+        return np.abs(v - rest).max() > 1e-4
+
+    for a in doc.get("animations", []):
+        a["channels"] = [c for c in a["channels"] if moves(a, c)]
+        used = sorted({c["sampler"] for c in a["channels"]})
+        for c in a["channels"]:
+            c["sampler"] = used.index(c["sampler"])
+        a["samplers"] = [a["samplers"][k] for k in used]
+    refs = [(s, end) for a in doc.get("animations", []) for s in a["samplers"] for end in ("input", "output")]
+    refs += [(s, "inverseBindMatrices") for s in doc.get("skins", [])]
+    refs += [(p["attributes"], k) for m in doc.get("meshes", []) for p in m["primitives"] for k in p["attributes"]]
+    refs += [(p, "indices") for m in doc.get("meshes", []) for p in m["primitives"]]
+    keep = sorted({d[k] for d, k in refs})
+    for d, k in refs:
+        d[k] = keep.index(d[k])
+    doc["accessors"] = [doc["accessors"][k] for k in keep]
+    shown = [*doc["accessors"], *(i for i in doc.get("images", []) if "bufferView" in i)]
+    keep = sorted({d["bufferView"] for d in shown})
+    for d in shown:
+        d["bufferView"] = keep.index(d["bufferView"])
+    doc["bufferViews"] = [doc["bufferViews"][k] for k in keep]
     for a in doc.get("animations", []):
         for c in a["channels"]:
             if c["target"]["path"] == "rotation":

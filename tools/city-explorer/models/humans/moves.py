@@ -4,6 +4,7 @@ A pose is written for the average trooper. Feet stay where it puts them, so a
 stride still covers the ground the game moves a person. Hips, hands and weapon
 follow this body's legs, shoulders and arms."""
 
+import math
 import re
 from contextlib import contextmanager
 
@@ -20,6 +21,7 @@ for s, x in (("l", 1), ("r", -1)):
         AVERAGE[f"{b}_{s}"] = Vector((px * x, py, pz))
 CHEST = 2.25  # How far the average undersuit's chest lies before the shoulders.
 BELLY = 2.2  # And its stomach before the hips.
+TOE = clips.TOE  # Kept here, because shoes() replaces it.
 STEPS = re.compile("walk|run|strafe")
 ALOFT = re.compile("fly|jump|land")
 
@@ -44,6 +46,8 @@ class Moves:
         self.legs, self.arms = self.at["thigh_l"].z / 13.2, size(self.at) / size(AVERAGE)
         bust = fit.trunk(0.45, fit.marks["bust"]) - fit.trunk.centre(fit.marks["bust"])[1] + self.at["upperarm_l"].y
         self.clear = max(0.0, float(bust) - CHEST)
+        self.heel = fit.foot["heel"] - self.at["foot_l"].y
+        self.toe = fit.foot["length"] - self.heel
         # Lying down, a deeper body rests higher off the floor, and so does a
         # man's groin plate, which stands further out.
         front = [float(fit.trunk(0.0, z) - fit.trunk.centre(z)[1]) + self.at["hips"].y for z in (fit.marks["crotch"] + 1, fit.marks["waist"], fit.marks["bust"])]
@@ -55,9 +59,7 @@ class Moves:
         """This body's feet, knees and palms instead of the average's."""
         names = "TOE", "HEEL", "SOLE", "KNEE", "PALM"
         keep = [getattr(clips, n) for n in names]
-        ankle, foot = self.at["foot_l"], self.fit.foot
-        heel = foot["heel"] - ankle.y
-        for n, v in zip(names, (foot["length"] - heel, heel, ankle.z, 2.15 * 0.95, keep[4] * self.fit.hand)):
+        for n, v in zip(names, (self.toe, self.heel, self.at["foot_l"].z, 2.15 * 0.95, keep[4] * self.fit.hand)):
             setattr(clips, n, v)
         try:
             yield
@@ -79,6 +81,8 @@ class Moves:
                 ax, ay, az = now + (Vector((ax, ay, az)) - was) * self.legs
             else:
                 ay += (self.legs - 1) * (10.5 * lying + 5 * (1 - lying))
+                # A foot on its toes stands as high as this boot is long.
+                az += (self.toe - TOE) * math.sin(math.radians(aim[1])) * smoothstep(70, 110, aim[1])
             out[f"ankle_{s}"] = (ax, ay, az, *aim)
         free = {k: v for k, v in pose.items() if k not in ("grip", "support", "press_l", "press_r")}
         was = self.other.solve(free)
