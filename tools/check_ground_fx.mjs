@@ -129,19 +129,19 @@ try {
     const page = await browser.newPage();
     await page.setRequestInterception(true);
     page.on('request', (request) => {
+        // Ground modules import shared ones from the folder above.
         const name = new URL(request.url()).pathname.slice(1);
-        if (!name)
+        if (name === 'ground/')
             return request.respond({
                 contentType: 'text/html',
                 body: '<style>body{margin:0}canvas{width:100%;height:100%}</style><canvas></canvas>',
             });
-        if (name === 'map') return request.respond({ body: map });
-        if (armour && /^characters\/[\w.]+\.js$/.test(name))
-            return request.respond({ contentType: 'text/javascript', body: readFileSync(join(root, '..', name)) });
-        if (!/^\w+\.js$/.test(name)) return request.abort();
-        return request.respond({ contentType: 'text/javascript', body: readFileSync(join(root, name)) });
+        if (name === 'ground/map') return request.respond({ body: map });
+        const path = name.startsWith('ground/') ? join(root, name.slice(7)) : join(root, '..', name);
+        if (!/^([\w-]+\/)*[\w.-]+\.js$/.test(name) || !existsSync(path)) return request.abort();
+        return request.respond({ contentType: 'text/javascript', body: readFileSync(path) });
     });
-    await page.goto('https://ground.test/');
+    await page.goto('https://ground.test/ground/');
     await page.addScriptTag({ path: join(root, '..', 'study.js') });
     await page.evaluate(async (armour) => {
         window.touchGPU = true;
@@ -152,7 +152,7 @@ try {
         const canvas = document.querySelector('canvas'),
             gpu = renderer(canvas);
         gpu.setAtlas(data);
-        if (armour) gpu.setRoster((await import('./characters/ground.js')).createGroundCharacter);
+        if (armour) gpu.setRoster((await import('../characters/ground.js')).createGroundCharacter);
         const gl = canvas.getContext('webgl2');
         let scene, camera;
         window.selectScene = (settings) => {
