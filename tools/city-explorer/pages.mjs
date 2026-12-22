@@ -10,8 +10,8 @@ import {change,history} from './models/versions.mjs';
 
 // Build from the viewer sources and checked render files only. A
 // private offline page must never be an input to the Pages assembly step.
-const [, , scenes,output,fullDirectory,spriteDirectory,characterDirectory]=process.argv;
-if(!scenes||!output)throw Error('Usage: node pages.mjs scenes output [full-ground-directory] [city-sprites-directory] [characters-directory]');
+const [, , scenes,output,fullDirectory,spriteDirectory,characterDirectory,originalDirectory]=process.argv;
+if(!scenes||!output)throw Error('Usage: node pages.mjs scenes output [full-ground-directory] [city-sprites-directory] [characters-directory] [originals-directory]');
 
 // A missing or changed archive must never silently publish the reduced viewer.
 async function releaseScenes(tag,name,digest){
@@ -98,11 +98,26 @@ if(roster){
  files.set('characters/index.html',source('characters/index.html'));
  console.log(`Characters: ${catalog.length} appearances, ${need.size} files, ${(bytes/1048576).toFixed(1)} MiB`);
 }else console.log('Characters: disabled');
+// The original sprites and UFOpaedia pictures of every model, and the old
+// vehicle hulls painted with them, for the comparisons on the model page.
+const originals=originalDirectory || await releaseScenes('viewer-originals-v1','originals',
+ '0dd5808350f13e2905cb83d464cc05c8aaa3f55aa0001f5e843920ad69ac2d18');
+if(originals){
+ const pack=readFileSync(join(originals,'sprites.json')),{format,models,plates}=JSON.parse(pack);
+ const looks=Object.keys(models).length,paintings=Object.keys(plates).length;
+ if(format!==1||looks!==195||paintings!==162)throw Error(`Incomplete originals: ${looks} models, ${paintings} UFOpaedia pictures`);
+ files.set('models/sprites.json',pack);
+ const catalog=readFileSync(join(originals,'vehicles/catalog.json')),{vehicles,items}=JSON.parse(catalog);
+ const need=new Set(JSON.stringify([vehicles,items]).match(/[\w-]+\.(?:png|bin)(?=")/g));
+ if(vehicles.length!==33||need.size!==407)throw Error(`Incomplete old vehicles: ${vehicles.length} vehicles, ${need.size} files`);
+ files.set('vehicles/data/catalog.json',catalog);
+ for(const name of need)files.set('vehicles/data/'+name,readFileSync(join(originals,'vehicles',name)));
+ console.log(`Originals: sprites of ${looks} models, ${paintings} UFOpaedia pictures, ${vehicles.length} old vehicles`);
+}else console.log('Originals: disabled');
 files.set('scene-light.js',source('scene-light.js'));
 for(const file of ['city','ground','controls','shot'])files.set(`playground/${file}.js`,source(`playground/${file}.js`));
 // The model library, its page with every version side by side, and the viewer
-// code that draws the old ones. Old vehicle hulls and the original sprites need
-// art that is not public; the page says so in their place.
+// code that draws the old ones.
 const shelf=readdirSync(new URL('models/glb/',import.meta.url)).filter(f=>f.endsWith('.glb'));
 for(const file of ['index.html','stage.js','live.js','effects.js','old.js','spec.json','checklist.json',...readdirSync(new URL('models/vendor/',import.meta.url)).map(f=>'vendor/'+f)])files.set('models/'+file,source('models/'+file));
 for(const file of readdirSync(new URL('models/shots/',import.meta.url)).filter(f=>f.endsWith('.webp')))files.set('models/shots/'+file,readFileSync(new URL('models/shots/'+file,import.meta.url)));

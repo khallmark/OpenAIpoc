@@ -357,7 +357,7 @@ async function compare(mine, box) {
   if (!state.shown.old && box) return;
   if (!version) {
     const art = !hulls && (CRAFT.includes(row.group) || row.group === "vehicle equipment");
-    return tell("old", false, art ? "Painted with original art, so it is not on the public site." : "The old viewers never had a model of this.");
+    return tell("old", false, art ? "Painted with original art, which this copy of the site was built without." : "The old viewers never had a model of this.");
   }
   try {
     const next = await version.load(stage.renderer, carried());
@@ -382,8 +382,8 @@ async function compare(mine, box) {
 }
 
 // ---- Original sprites ----------------------------------------------------
-// They are never part of the public site. A private copy has them in
-// sprites.json; anyone else can open the file sprites.py makes from their disc.
+// The site has them in sprites.json. A build without that file lets the reader
+// open the one sprites.py makes from their disc.
 const STORE = "original-sprites";
 let pack = null;
 const opened = (data) => { if (data?.format !== 1 || !data.models) throw Error("This is not a file made by sprites.py."); return data; };
@@ -407,10 +407,10 @@ async function sprite(mine) {
       } catch (error) { tell("sprite", false, `${error.message} `, pick, button); }
     } });
     const button = make("button", { textContent: "Open my sprite file", onclick: () => pick.click() });
-    return tell("sprite", false, "This page does not include the original art. Make a file from your own disc with models/sprites.py. It stays in this browser. ", pick, button);
+    return tell("sprite", false, "This copy of the site was built without the original art. Make a file from your own disc with models/sprites.py. It stays in this browser. ", pick, button);
   }
   const views = pack.models[state.id] ?? [], view = views.find((v) => v.label === (state.view || posed())) ?? views[0];
-  if (!view) return tell("sprite", false, "Your sprite file has no sprite of this.");
+  if (!view) return tell("sprite", false, "There is no original sprite of this.");
   const image = Object.assign(new Image(), { src: view.sheet });
   await image.decode();
   if (mine !== job) return;

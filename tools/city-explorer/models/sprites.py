@@ -1,12 +1,13 @@
-"""Cut the original sprites and UFOpaedia pictures of the whole catalog into one private file.
+"""Cut the original sprites and UFOpaedia pictures of the whole catalog into one file.
 
 python sprites.py REFERENCE OUTPUT
 
 REFERENCE is the folder compare.py uses, plus data/mods/base from an OpenApoc
 extraction. OUTPUT is the file the model page asks for. It contains original
-art: keep it out of Git, pull requests and Pages. On a private copy of the site
-save it as models/sprites.json. On the public site choose it in the Sprite view;
-the browser keeps it and never sends it anywhere.
+art, so keep it out of Git and pull requests. The public site takes it from the
+viewer-originals-v1 release. In a build without it, save it as
+models/sprites.json or choose it in the Sprite view; the browser keeps it and
+never sends it anywhere.
 """
 
 import base64
@@ -184,7 +185,7 @@ def main():
             models[named[v["name"]]].append(view("Equipment screen", [(0, [read(v["equip"])])], fit=True))
     paintings = dict(plates(rows))
     output.write_text(json.dumps({"format": 1, "models": models, "plates": paintings}, separators=(",", ":")))
-    print(f"{len(models)} models, {sum(map(len, models.values()))} views, {len(paintings)} UFOpaedia pictures, {output.stat().st_size / 1e6:.1f} MB in {output} (contains original game art; keep private)")
+    print(f"{len(models)} models, {sum(map(len, models.values()))} views, {len(paintings)} UFOpaedia pictures, {output.stat().st_size / 1e6:.1f} MB in {output} (contains original game art; keep out of Git)")
 
 
 if __name__ == "__main__":
