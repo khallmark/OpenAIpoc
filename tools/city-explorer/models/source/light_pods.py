@@ -42,7 +42,7 @@ def laser():
     look = Look("megapol-laser-pod")
 
     def core(m, low, high):
-        m.lathe([(low, 19), (high, 19)], look.glow("beam", 0xFF5A20, 0.8), axis="z", sides=10, caps=False)
+        m.lathe([(low, 19), (high, 19)], look.glow("beam", 0xC8221E, 0.35), axis="z", sides=10, caps=False)
         m.ball((-22, -44, lerp(low, high, 0.52)), 8, look.glow("spark", 0xFFB030, 1.6), sides=7, rings=5)
         m.ball((-34, -40, lerp(low, high, 0.2)), 7, look.glow("arc", 0x7CB4FF, 1.4), sides=7, rings=5)
 
