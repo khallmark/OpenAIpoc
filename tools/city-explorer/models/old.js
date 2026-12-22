@@ -22,15 +22,18 @@ const CELL = 1.46; // one equipment cell, as in source/pods.py
 const FLIGHT = { "alien-scout": "scout", "valkyrie-interceptor": "valk", "hawk-air-warrior": "hawk", hoverbike: "bike" };
 const MODES = { finished: 0, clay: 1, wire: 2 };
 
+// The public site leaves out the old hulls, which are painted with original art.
+export const hulls = await fetch(at("vehicles/data/catalog.json"), { method: "HEAD" }).then((r) => r.ok, () => false);
+
 /** The old versions of a model: [{ label, load }]. `row` is its checklist row. */
 export function oldVersions(row, info) {
   if (info.kind === "craft" || info.kind === "ufo") {
     // A saucer was carved from its one sprite as if that showed facing 0, a turn of 135 degrees.
     const turn = info.kind === "ufo" ? T.MathUtils.degToRad(135 - (info.facing ?? 31)) : 0;
     const carved = { label: "Vehicles viewer", load: (_, fitted) => vehicle(row.name, fitted, turn) };
-    return FLIGHT[info.id] ? [{ label: "City view", load: () => flight(FLIGHT[info.id]) }, carved] : [carved];
+    return [...(FLIGHT[info.id] ? [{ label: "City view", load: () => flight(FLIGHT[info.id]) }] : []), ...(hulls ? [carved] : [])];
   }
-  if (info.kind === "pod") return [{ label: "Vehicles viewer", load: () => pod(row.name) }];
+  if (info.kind === "pod") return !hulls ? [] : [{ label: "Vehicles viewer", load: () => pod(row.name) }];
   const art = info.art ?? (row.key === "CITY_OVERSPAWN" ? "over" : row.art ?? "");
   if (art.startsWith("item")) {
     const held = Object.keys(weapons).find((k) => weapons[k].icon === +art.slice(4));

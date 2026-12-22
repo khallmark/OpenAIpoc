@@ -14,7 +14,9 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `glb/*.glb` | Built models |
 | `validate.mjs` | Checks every GLB against `spec.json` |
 | `checklist.py` | Rebuilds the checklist from extracted game data |
-| `index.html` | Preview page |
+| `shots.py`, `shots/` | A picture of every model, for the gallery and the checklist |
+| `index.html` | Gallery and preview page |
+| `live.js` | Draws the models inside another viewer |
 | `old.js` | The models the viewers draw today, shown beside the new ones |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
 | `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
@@ -29,8 +31,11 @@ cd tools/city-explorer/models
 blender --background --factory-startup --python-exit-code 1 --python source/build.py -- megapol
 node validate.mjs
 node --test validate.test.mjs
+python3 shots.py
 python3 checklist.py ../../../data/mods/base/base_gamestate
 ```
+
+`shots.py` needs Pillow and Chrome, and redraws only the models that changed.
 
 Without a name after `--`, every model is built. To preview, run this from the
 repository root and open `http://localhost:8000/models/`:
@@ -38,6 +43,17 @@ repository root and open `http://localhost:8000/models/`:
 ```sh
 python3 -m http.server --directory tools/city-explorer
 ```
+
+## In the viewers
+
+`../pages.mjs` puts this page and the models into the public site. The city
+viewer flies the new craft, with a button that brings back the old ones. Only
+models with a finished surface appear there; a `blockout` keeps its old
+stand-in. The public site has no old vehicle hulls, because they are painted
+with original art.
+
+A person's left hand follows the clip, which fits the M4000. `steady()` in
+`stage.js` moves it to the `support` point of whatever weapon is held.
 
 ## Old and new, side by side
 
