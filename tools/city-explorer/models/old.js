@@ -40,7 +40,7 @@ export function oldVersions(row, info) {
     return held ? [{ label: "Ground viewer", load: () => weapon(held) }] : [];
   }
   const key = art.replace(/^(xcom\d)[a-e]$/, "$1").replace(/^(mwegg|chrys)$/, "$11");
-  return key && ["agent", "alien"].includes(info.kind) ? [{ label: "Characters viewer", load: (renderer) => character(renderer, key) }] : [];
+  return key && ["agent", "alien", "turret"].includes(info.kind) ? [{ label: "Characters viewer", load: (renderer) => character(renderer, key) }] : [];
 }
 
 /** Stand an old model where the new one stands: same middle, same floor. */
