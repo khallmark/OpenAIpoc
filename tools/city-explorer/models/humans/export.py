@@ -1,13 +1,14 @@
 """Write people in fitted armour as game models, and the shared clips solved
 for their skeletons, into `glb/`.
 
-blender --background --factory-startup --python-exit-code 1 --python export.py -- DATA WORK [person ...]
+blender --background --factory-startup --python-exit-code 1 --python export.py -- DATA WORK [person.suit or person.clips ...]
 
 Each person gets `<person>.<suit>.glb` for every suit and `<person>.clips.glb`.
 The parts of a person's three suits can be swapped: their undersuits are cut
 from one mesh."""
 
 import hashlib
+import json
 import sys
 from pathlib import Path
 
@@ -29,7 +30,7 @@ from shape import Base
 
 SUITS = ("megapol", "marsec", "xcom-disruptor")
 # The parts of any mix of suits take up to 16,157 of a person's 20,000 triangles.
-CLOTH, SIZE = 3800, 1024
+CLOTH, SIZE = 3800, 512
 PARTS = ("body", "legs", "left_arm", "right_arm")
 
 
@@ -149,7 +150,8 @@ def section(o, slots, k):
 
 
 def one_material(objects, suit, name):
-    """Every part was loaded with its own copy of the suit's materials."""
+    """Every part was loaded with its own copy of the suit's materials. Keep
+    one, without its pictures: a viewer lends them from the suit's own file."""
     first = {}
     for o in objects:
         for slot in o.material_slots:
@@ -158,12 +160,10 @@ def one_material(objects, suit, name):
                 stem = key[len(suit) + 1 :]
                 stem = stem[:-4] if stem[-4:-3] == "." and stem[-3:].isdigit() else stem
                 slot.material = first.setdefault(stem, slot.material)
-    pictures = {}
     for stem, m in first.items():
         m.name = f"{name}.{stem}"
-        for n in m.node_tree.nodes:
-            if n.type == "TEX_IMAGE":
-                n.image = pictures.setdefault(n.image.name.split(".")[0], n.image)
+        for n in [n for n in m.node_tree.nodes if n.type == "TEX_IMAGE"]:
+            m.node_tree.nodes.remove(n)
 
 
 def sockets(arm, fit):
@@ -188,11 +188,52 @@ def save(name, extras, sources):
         kit.export(name, {**extras, "sources": sources, "digest": h.hexdigest()}, [])
     finally:
         kit.ROOT = root
+    slim(HERE / "glb" / f"{name}.glb")
+
+
+def slim(path):
+    """Store turns, skin weights and texture coordinates as whole numbers,
+    which glTF allows without an extension. Halves a file of clips."""
+    data = path.read_bytes()
+    size = int.from_bytes(data[12:16], "little")
+    doc, body = json.loads(data[20 : 20 + size]), data[28 + size :]
+    want = {}
+    for a in doc.get("animations", []):
+        for c in a["channels"]:
+            if c["target"]["path"] == "rotation":
+                want[a["samplers"][c["sampler"]]["output"]] = (5122, "<i2", 32767)
+    for m in doc.get("meshes", []):
+        for p in m["primitives"]:
+            want[p["attributes"]["WEIGHTS_0"]] = (5121, "u1", 255)
+            want[p["attributes"]["TEXCOORD_0"]] = (5123, "<u2", 65535)
+    out, views = bytearray(), {}
+    for k, a in enumerate(doc["accessors"]):
+        view = doc["bufferViews"][a["bufferView"]]
+        chunk = body[view.get("byteOffset", 0) : view.get("byteOffset", 0) + view["byteLength"]]
+        if k in want and a["componentType"] == 5126:
+            kind, dtype, top = want[k]
+            v = np.frombuffer(chunk, "<f4").reshape(a["count"], -1)
+            q = np.rint(v * top)
+            if kind == 5121:  # Four rounded weights must still add up to one.
+                q[np.arange(len(q)), v.argmax(1)] += top - q.sum(1)
+            chunk = q.clip(-top if kind == 5122 else 0, top).astype(dtype).tobytes()
+            a.update(componentType=kind, normalized=True)
+            a.pop("min", None), a.pop("max", None)
+        views[a["bufferView"]] = chunk
+    for k, view in enumerate(doc["bufferViews"]):
+        chunk = views.get(k) or body[view.get("byteOffset", 0) : view.get("byteOffset", 0) + view["byteLength"]]
+        view.update(byteOffset=len(out), byteLength=len(chunk))
+        out += chunk + bytes(-len(chunk) % 4)
+    doc["buffers"][0]["byteLength"] = len(out)
+    text = json.dumps(doc, separators=(",", ":")).encode()
+    text += b" " * (-len(text) % 4)
+    whole = 28 + len(text) + len(out)
+    path.write_bytes(b"glTF" + b"".join(n.to_bytes(4, "little") for n in (2, whole, len(text))) + b"JSON" + text + len(out).to_bytes(4, "little") + b"BIN\0" + bytes(out))
 
 
 SHAPE = [f"humans/{n}.py" for n in ("shape", "people", "fit")]
-CLIPS = [*SHAPE, "humans/moves.py", "source/kit.py", "source/humanoid_clips.py", "source/humanoid_parts.py"]
-SUIT = [*SHAPE, *(f"humans/{n}.py" for n in ("make", "relief", "refit", "fitting", "export")), "source/kit.py", "source/bodysuit_parts.py"]
+CLIPS = [*SHAPE, "humans/moves.py", "humans/refit.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/kit.py", "source/humanoid_clips.py", "source/humanoid_parts.py"]
+SUIT = [*SHAPE, *(f"humans/{n}.py" for n in ("make", "relief", "refit", "fitting", "export")), "source/kit.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/humanoid_parts.py"]
 
 
 def dressed(base, person, suit):
@@ -239,10 +280,12 @@ def main():
     data, work, *wanted = sys.argv[sys.argv.index("--") + 1 :]
     fitting.WORK = work
     base = Base(data)
-    for person in wanted or [p for p in PEOPLE]:
-        moving(base, person)
-        for suit in SUITS:
-            dressed(base, person, suit)
+    names = [f"{person}.{kind}" for person in PEOPLE for kind in ("clips", *SUITS)]
+    if missing := set(wanted) - set(names):
+        raise SystemExit(f"Unknown models: {sorted(missing)}")
+    for name in wanted or names:
+        person, kind = name.split(".")
+        moving(base, person) if kind == "clips" else dressed(base, person, kind)
 
 
 if __name__ == "__main__":
