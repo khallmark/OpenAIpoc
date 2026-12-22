@@ -222,8 +222,10 @@ casts a shadow. The reduced atlas marks frames with zero coverage. Two
 UFOs' membranes keep their collision shape and skip the sky tint. Panes draw after actors and do not
 cast shadows. Sprites keeps the original dither.
 The People Tubes slope color still needs a matched DOS reference. Near native
-isometric scale the full atlas preserves the original glass checkerboard.
-The reduced atlas retains smooth translucent panes.
+isometric scale the full atlas preserves the checkerboard of alien membranes.
+Glass is smooth at every scale. A pane without a frame takes the mean color of
+its sprite, so stray texels can't repeat on each tile. Panes with a frame, a
+grid or a picture in the original keep that paint.
 
 A shaft has one pad, at the bottom, and only the beam above it.
 The 273 lift pads share a beveled rim, twelve amber lenses and a domed hub.
