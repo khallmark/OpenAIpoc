@@ -2140,42 +2140,54 @@
   "name": "Lower Class Female",
   "group": "other people",
   "art": "sw1",
-  "state": "missing"
+  "state": "pilot",
+  "model": "lower-class-female",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_FEMALE_1",
   "name": "Lower Class Female 1",
   "group": "other people",
   "art": "sw2",
-  "state": "missing"
+  "state": "pilot",
+  "model": "lower-class-female-1",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_FEMALE_2",
   "name": "Lower Class Female 2",
   "group": "other people",
   "art": "sw3",
-  "state": "missing"
+  "state": "pilot",
+  "model": "lower-class-female-2",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_MALE",
   "name": "Lower Class Male",
   "group": "other people",
   "art": "sm1",
-  "state": "missing"
+  "state": "pilot",
+  "model": "lower-class-male",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_MALE_1",
   "name": "Lower Class Male 1",
   "group": "other people",
   "art": "sm2",
-  "state": "missing"
+  "state": "pilot",
+  "model": "lower-class-male-1",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_LOWER_CLASS_MALE_2",
   "name": "Lower Class Male 2",
   "group": "other people",
   "art": "sm3",
-  "state": "missing"
+  "state": "pilot",
+  "model": "lower-class-male-2",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_POLICE",
