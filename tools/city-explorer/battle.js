@@ -628,11 +628,7 @@ function drawBattle(a,b,tilt,c,w,h,width,height){
  const t=intact?0:battleT,dusk=$('dusk').getAttribute('aria-pressed')==='true';
  gl.disable(gl.CULL_FACE);
  if(!intact){
-  activeProgram=fleet.shader;gl.useProgram(activeProgram);gl.bindVertexArray(fleet.vao);
-  gl.uniform1i(uniform('flight'),0);gl.uniform1i(uniform('dusk'),dusk);gl.uniform1i(uniform('studio'),0);
-  gl.uniform1f(uniform('moonlight'),clamp((sunHour-17)/2,0,1));
-  gl.uniform1f(uniform('time'),t);gl.uniform3f(uniform('center'),X,Y,Z);
-  gl.uniform4f(uniform('angle'),a,b,tilt,c);gl.uniform2f(uniform('scale'),s*2/w,s*2/h);
+  fleet.view({flight:false,dusk,studio:false,moonlight:clamp((sunHour-17)/2,0,1),time:t,center:[X,Y,Z],angle:[a,b,tilt,c],scale:[s*2/w,s*2/h]});
   for(const craft of scene.crafts){
    if(t<craft.from||t>=craft.to)continue;
    const q=pose(craft,t);
@@ -749,7 +745,7 @@ function openBattle(seed=1,t=0,camera='wide',autoplay=true){
  // Also drop a Sprites or Compare request still waiting for its image.
  requestedMode=null;clearTimeout(statusTimer);spriteStatus.hidden=true;
  if(!picture.hidden)modes[0].click();
- fleet??=makeFleet();
+ openFleet();
  if(!scene||scene.seed!==seed){closeBattle(true);scene=stage(seed)}
  battleOn=true;battlePanel.hidden=false;document.body.classList.add('fighting');
  $('battle').setAttribute('aria-pressed',true);$('battleSeed').textContent=`Seed ${seed}`;

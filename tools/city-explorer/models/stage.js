@@ -77,6 +77,7 @@ export function release(root) {
  *  as aiming while the legs run. Returns the first clip's duration. */
 export function play(model, name, over) {
   model.mixer.stopAllAction();
+  model.twoHanded = /two_handed|^(aim|fire|raise|lower)(?!.*one_handed)/.test(over || name);
   const find = (n) => T.AnimationClip.findByName(model.clips, n);
   const cut = (clip, high) => new T.AnimationClip(`${clip.name}|${high ? "upper" : "lower"}`, clip.duration, clip.tracks.filter((t) => model.upper.has(t.name.split(".")[0]) === high));
   const base = find(name), top = over && over !== name && model.upper.size && find(over);
@@ -89,6 +90,34 @@ export function play(model, name, over) {
 export function pose(model, name, time = 0, over) {
   const duration = play(model, name, over);
   if (duration) model.mixer.setTime(time * duration);
+  steady(model);
+}
+
+/** Bring the left hand to the support point of the weapon in the right hand.
+ *  The clips place it for the M4000. Call after every step of the mixer. */
+export function steady(model) {
+  const support = model.twoHanded && model.root.getObjectByName("grip_r")?.getObjectByName("support");
+  if (!support) return;
+  model.root.updateMatrixWorld(true);
+  const [upper, fore, hand, grip] = ["upperarm_l", "forearm_l", "hand_l", "grip_l"].map((n) => model.root.getObjectByName(n));
+  const at = (o) => o.getWorldPosition(new T.Vector3()), facing = hand.getWorldQuaternion(new T.Quaternion());
+  const s = at(upper), e = at(fore), h = at(hand), goal = at(support).sub(at(grip)).add(h);
+  const a = s.distanceTo(e), b = e.distanceTo(h), reach = goal.clone().sub(s), dir = reach.clone().normalize();
+  const d = Math.min(reach.length(), (a + b) * 0.999), along = (a * a - b * b + d * d) / (2 * d);
+  // Keep the elbow on the side where the clip has it.
+  const out = e.clone().sub(s).projectOnPlane(dir).normalize();
+  const elbow = s.clone().addScaledVector(dir, along).addScaledVector(out, Math.sqrt(Math.max(0, a * a - along * along)));
+  const swing = (bone, from, to) => {
+    const turn = new T.Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
+    face(bone, turn.multiply(bone.getWorldQuaternion(new T.Quaternion())));
+  };
+  const face = (bone, world) => {
+    bone.quaternion.copy(bone.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(world));
+    bone.updateMatrixWorld(true);
+  };
+  swing(upper, e.clone().sub(s), elbow.clone().sub(s));
+  swing(fore, at(hand).sub(at(fore)), s.clone().addScaledVector(dir, d).sub(at(fore)));
+  face(hand, facing);
 }
 
 // Attach another model at a named socket. The child's own socket (grip or
