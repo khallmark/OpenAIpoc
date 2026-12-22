@@ -17,6 +17,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `shots.py`, `shots/` | A picture of every model, for the gallery and the checklist |
 | `index.html` | Gallery and preview page |
 | `live.js` | Draws the models inside the city and ground viewers |
+| `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
 | `old.js` | The models the viewers draw today, shown beside the new ones |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
 | `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |

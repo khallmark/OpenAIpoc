@@ -1,0 +1,343 @@
+// Moving parts and light of vehicle equipment, for every viewer that shows it.
+//
+//   const effects = createEffects(craft, [...fitted equipment]);
+//   effects.pose(time, { throttle, burner, shot, active, hit });   // each frame
+//
+// Nothing is remembered between two calls: the same time and state always give
+// the same frame, so a battle can be scrubbed and copies of one craft can take
+// turns. A viewer that wants smooth changes eases the numbers it passes in.
+// `throttle`, `burner`, `active` (shields and devices) and `hit` (a struck
+// shield) run from 0 to 1. `shot` is the seconds since the last shot, or a
+// function that returns them for an equipment ID of the game data.
+//
+// Models need no clips. Nodes named `fan*` turn about their Z axis, `flame*`
+// nodes grow and shrink, and the light of a `glow` material pulses. The rest is
+// made here. The original art shows equipment at rest only, so most working
+// looks are this project's own. Taken from the game: a cloaked craft is drawn
+// at 95/255 opacity, 1.5 s after its last shot; a muzzle flashes in the colour
+// of its shot; and shields are blue, like the one of the battlescape.
+import { T } from "./stage.js";
+
+const CLOAK = { opacity: 95 / 255, delay: 1.5 };
+// One turn a second. A fan has up to 22 equal blades, so at 60 frames a second it
+// would seem to turn backwards from about 1.4 turns on.
+const SPIN = 2 * Math.PI;
+const FIRE = 0xff7208, JET = 0x58a8ff, POWDER = 0xffb050;
+// The shots' trails in UFO2P.EXE, as battle.js lists them. Disruptors and alien
+// bombs leave 9B628D, brightened here because light only adds.
+const SHOTS = [[/disruptor|stasis/, 0xd788c4], [/bolter|lancer|laser|plasma/, 0xfcfcbc]];
+const SHIELD = 0x3c9cff;
+// Weapons that launch something: a slower flash than a gun, and no recoil.
+const LAUNCHERS = /missile|bomb|glm|multi-system/;
+// What a device does to its craft, and the materials that light up while it
+// works. Those have no lamps in the plates.
+const DEVICES = {
+  "small-disruption-shield": { look: "shield", color: SHIELD },
+  "large-disruption-shield": { look: "shield", color: SHIELD },
+  "cloaking-field": { look: "cloak", color: 0x20ff08, lit: ["crystal.claw"] },
+  "teleporter": { look: "jump", color: 0x5affc0, lit: ["vein"] },
+  "dimension-shifter": { look: "jump", color: 0xb060ff, lit: ["web.hide", "vein"] },
+  "missile-evasion-matrix": { look: "waves", color: 0x40ffd0, lit: ["web.plate"] },
+  "advanced-control-system": { look: "lamps", color: 0x4aa0ff, lit: ["label.paint"] },
+  "light-weapons-control": { look: "sight", color: 0x4060ff, lit: ["label.paint"] },
+  "medium-weapons-control": { look: "sight", color: 0x4060ff, lit: ["label.paint"] },
+  "heavy-weapons-control": { look: "sight", color: 0x4060ff, lit: ["label.paint"] },
+  "bio-transport-module": { look: "lamps", color: 0xdde8ff },
+  "cargo-module": { look: "lamps", color: 0xffc070, lit: ["white.plate"] },
+  "passenger-module": { look: "lamps", color: 0xffe0b0, lit: ["white.plate"] },
+};
+/** Model ids of everything that works from inside a craft. */
+export const devices = Object.keys(DEVICES);
+const JUMP = 4; // seconds from one jump to the next, while the device stays on
+
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+// Uneven but repeatable, so that a capture can be made again.
+const flicker = (t, k) => 0.5 + 0.25 * Math.sin(t * 37 + k * 2.1) + 0.15 * Math.sin(t * 61 + k * 4.7) + 0.1 * Math.sin(t * 97 + k);
+
+/** A white picture whose opacity is shade(u, v), both from 0 to 1. */
+function picture(width, height, shade) {
+  const canvas = Object.assign(document.createElement("canvas"), { width, height }), c = canvas.getContext("2d");
+  const image = c.createImageData(width, height);
+  for (let y = 0, i = 0; y < height; y++) for (let x = 0; x < width; x++, i += 4) image.data.set([255, 255, 255, 255 * clamp(shade((x + 0.5) / width, (y + 0.5) / height))], i);
+  c.putImageData(image, 0, 0);
+  const map = new T.CanvasTexture(canvas);
+  map.colorSpace = T.SRGBColorSpace;
+  map.flipY = false;
+  map.wrapS = map.wrapT = T.ClampToEdgeWrapping;
+  return map;
+}
+const PICTURES = {
+  // Along v from the nozzle to the tip, narrowing, with a hot root.
+  plume: () => picture(64, 128, (u, v) => {
+    const wide = 0.42 * (1 - v) ** 0.6 * (0.72 + 0.28 * smooth(0, 0.18, v)) + 0.01, x = Math.abs(u - 0.5) / wide;
+    return (1 - smooth(0.15, 1, x)) * (1 - v) ** 1.2 * smooth(0, 0.03, v);
+  }),
+  spot: () => picture(64, 64, (u, v) => (1 - smooth(0, 1, Math.hypot(u - 0.5, v - 0.5) * 2)) ** 1.5),
+  ring: () => picture(128, 128, (u, v) => { const r = Math.hypot(u - 0.5, v - 0.5) * 2; return smooth(0.62, 0.92, r) * (1 - smooth(0.92, 1, r)); }),
+  // Rows of hexagons round a ball, faint inside and bright along the seams.
+  net: () => picture(512, 256, (u, v) => {
+    const x = u * 28, y = v * 14 * 1.1547, near = [];
+    for (let j = Math.floor(y / 0.866) - 1; j <= y / 0.866 + 2; j++) for (let i = -1; i <= 1; i++) near.push(Math.hypot(Math.round(x - (j & 1) / 2) + i + (j & 1) / 2 - x, j * 0.866 - y));
+    near.sort((a, b) => a - b);
+    return (0.1 + 0.9 * (1 - smooth(0.02, 0.14, near[1] - near[0]))) * smooth(0, 0.12, v) * smooth(0, 0.12, 1 - v);
+  }),
+};
+
+/** Flat pieces that face several ways, so a soft picture fills a volume. */
+function planes(list) {
+  const position = [], uv = [], normal = [], index = [];
+  for (const corners of list) {
+    const n = position.length / 3, [a, b, , d] = corners.map((p) => new T.Vector3(...p)), up = b.sub(a).cross(d.sub(a)).normalize();
+    corners.forEach((p, i) => { position.push(...p); uv.push(...[[0, 0], [1, 0], [1, 1], [0, 1]][i]); normal.push(...up); });
+    index.push(n, n + 1, n + 2, n, n + 2, n + 3);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
+  g.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
+  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+// A jet from the origin along -Z, one unit long and one in radius.
+const jet = () => planes([0, 1, 2].map((k) => {
+  const x = Math.cos((k * Math.PI) / 3), y = Math.sin((k * Math.PI) / 3);
+  return [[-x, -y, 0], [x, y, 0], [x, y, -1], [-x, -y, -1]];
+}));
+const burst = () => planes([[[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], [[0, -1, -1], [0, -1, 1], [0, 1, 1], [0, 1, -1]], [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]]]);
+const disc = () => planes([[[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]]]);
+const ball = () => new T.SphereGeometry(1, 32, 20);
+
+export function createEffects(model, fitted = []) {
+  const root = model.root, items = [model, ...fitted].filter((m) => m.info.kind === "pod"), maps = {};
+  root.updateMatrixWorld(true);
+  const home = new T.Matrix4().copy(root.matrixWorld).invert();
+  // Measured in the craft's own axes, however its parent is turned: its size,
+  // and the outermost points, where lamps and the sight sit.
+  const box = new T.Box3(), hull = new Set(), ends = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, 0, 1]].map((way) => ({ way: new T.Vector3(...way), far: -Infinity, at: new T.Vector3() })), p = new T.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    hull.add(o.material);
+    for (let i = 0; i < o.geometry.attributes.position.count; i++) {
+      o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld).applyMatrix4(home);
+      box.expandByPoint(p);
+      for (const e of ends) if (p.dot(e.way) > e.far) { e.far = p.dot(e.way); e.at.copy(p); }
+    }
+  });
+  const middle = box.getCenter(new T.Vector3()), half = box.getSize(new T.Vector3()).multiplyScalar(0.5);
+
+  /** A piece of light. Its strength is set each step; at 0 it is not drawn. */
+  function light(parent, shape, map, color) {
+    const m = new T.MeshStandardMaterial({ name: "effect", color: 0, emissive: color, emissiveIntensity: 1, roughness: 1, metalness: 0, map: (maps[map] ??= PICTURES[map]()), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
+    const mesh = new T.Mesh(shape, m);
+    mesh.frustumCulled = mesh.visible = false;
+    parent.add(mesh);
+    mesh.show = (opacity, power = 1) => { mesh.visible = opacity > 0.004; m.opacity = clamp(opacity); m.emissiveIntensity = power; };
+    return mesh;
+  }
+  function lamp(parent, color, reach) {
+    const l = new T.PointLight(color, 0, reach, 2);
+    parent.add(l);
+    return l;
+  }
+
+  const fans = [], jets = [], glows = [], halos = [], guns = [], working = [];
+  const shapes = { jet: jet(), burst: burst() };
+  /** A flame at `at` along -Z of its parent, for a nozzle of radius r. */
+  function burn(parent, at, r, core) {
+    const j = { r, core, hot: light(parent, shapes.jet, "plume", JET), fire: light(parent, shapes.jet, "plume", FIRE), rim: light(parent, shapes.burst, "spot", JET), lamp: lamp(parent, JET, r * 26) };
+    for (const part of [j.hot, j.fire, j.rim]) part.position.copy(at);
+    j.lamp.position.copy(at).z -= r * 3;
+    jets.push(j);
+  }
+  for (const item of items) {
+    const { id, fits } = item.info, own = [], shown = item === model || Boolean(item.root.parent);
+    item.root.traverse((o) => { if (o.isMesh) own.push(o); });
+    const lit = [...new Set(own.map((o) => o.material))].filter((m) => m.name.endsWith("glow"));
+    const at = (name) => item.root.getObjectByName(name);
+    // Named nodes only: three.js adds a child of its own for every material.
+    const nodes = item.root.children, called = (what) => nodes.filter((o) => what.test(o.name));
+    if (fits === "engine") {
+      // A flame node keeps its shape and loses its place: it grows from its root.
+      const flames = called(/^flame/);
+      fans.push(...called(/^fan/));
+      if (shown) for (const f of flames) {
+        f.geometry.computeBoundingBox();
+        const { max } = f.geometry.boundingBox;
+        // The soft flame starts at the mouth of the nozzle, a little inside.
+        burn(f.parent, f.position.clone().add(new T.Vector3(0, 0, max.z * 1.3)), max.x * 1.3, { node: f, root: max.z, from: f.position.z });
+      } else if (root.getObjectByName("exhaust")) {
+        // The hull hides this engine; its fire leaves by the craft's nozzle.
+        const out = root.getObjectByName("exhaust"), r = Math.max(...flames.map((f) => (f.geometry.computeBoundingBox(), f.geometry.boundingBox.max.x))) * 1.3;
+        burn(root, out.getWorldPosition(new T.Vector3()).applyMatrix4(home), r);
+      }
+      for (const m of lit) glows.push({ m, rest: m.emissiveIntensity, drive: true });
+    } else if (fits === "weapon") {
+      const color = lit[0]?.emissive.getHex() ?? POWDER, spark = SHOTS.find(([name]) => name.test(id))?.[1] ?? POWDER, launcher = LAUNCHERS.test(id), beam = lit.length > 0;
+      const gun = item.info.covers[0];
+      for (const m of lit) glows.push({ m, rest: m.emissiveIntensity, gun });
+      // The fibres of a disruptor carry the light of the core they grow on.
+      for (const m of new Set(own.map((o) => o.material))) if (m.name === `${id}.shag.hide`) {
+        m.emissive.setHex(color);
+        glows.push({ m, rest: 0.55, gun });
+      }
+      if (!shown) continue;
+      for (const o of own.filter((o) => lit.includes(o.material))) {
+        o.geometry.computeBoundingSphere();
+        const { center, radius } = o.geometry.boundingSphere, halo = light(o, shapes.burst, "spot", color);
+        halo.position.copy(center);
+        halo.scale.setScalar(Math.max(0.3, radius * 1.5));
+        halos.push({ halo, gun });
+      }
+      // Twin guns share one muzzle point between their barrels.
+      const barrels = called(/^(tube|gun)_/), tip = at("muzzle");
+      const across = barrels.length ? barrels.map((o) => o.position.x) : [tip.position.x];
+      const moving = launcher || beam ? [] : nodes.filter((o) => o.name === "gun" || (o.name === id && called(/^saddle$/).length));
+      const size = 0.5 + 0.055 * Math.abs(tip.position.z) + (launcher ? 0.25 : 0);
+      const flashes = across.map((x) => {
+        const f = { ball: light(tip.parent, shapes.burst, "spot", spark), jet: light(tip.parent, shapes.jet, "plume", spark) };
+        for (const part of Object.values(f)) part.position.set(x, tip.position.y, tip.position.z);
+        f.jet.rotation.y = Math.PI; // forwards
+        return f;
+      });
+      const l = lamp(tip.parent, spark, size * 16);
+      l.position.copy(tip.position).z += size;
+      guns.push({ covers: gun, size, launcher, beam, flashes, lamp: l, recoil: moving.map((node) => ({ node, from: node.position.z })) });
+    } else {
+      const d = DEVICES[id];
+      if (!d) continue;
+      for (const m of lit) glows.push({ m, rest: m.emissiveIntensity, device: true });
+      for (const m of new Set(own.map((o) => o.material))) if (d.lit?.some((n) => m.name === `${id}.${n}`)) {
+        m.emissive.setHex(d.color);
+        glows.push({ m, rest: 0, device: true, power: /lamps|sight/.test(d.look) ? 1.6 : 0.5 });
+      }
+      const parts = { ...d, item };
+      const cover = half.clone().multiplyScalar(1.28).max(new T.Vector3(1, 1, 1).multiplyScalar(half.length() * 0.42));
+      if (d.look === "shield") {
+        parts.shell = light(root, ball(), "net", d.color);
+        parts.shell.position.copy(middle);
+        parts.shell.scale.copy(cover);
+      } else if (d.look === "jump") {
+        parts.star = light(root, shapes.burst, "spot", d.color);
+        parts.ring = light(root, disc(), "ring", d.color);
+        for (const p of [parts.star, parts.ring]) p.position.copy(middle);
+      } else if (d.look === "waves") {
+        parts.rings = [0, 1, 2].map(() => light(root, disc(), "ring", d.color));
+        for (const p of parts.rings) p.position.copy(middle);
+      } else if (d.look === "lamps") {
+        parts.lamps = ends.slice(0, 3).map((e) => light(root, shapes.burst, "spot", d.color));
+        parts.lamps.forEach((l, k) => { l.position.copy(ends[k].at); l.scale.setScalar(0.35 + half.length() * 0.07); });
+      } else if (d.look === "sight") {
+        parts.sight = light(root, shapes.jet, "plume", d.color);
+        parts.sight.position.copy(ends[3].at);
+        parts.dot = light(root, shapes.burst, "spot", d.color);
+        parts.dot.position.copy(ends[3].at);
+      }
+      parts.size = half.length();
+      working.push(parts);
+    }
+  }
+  const solid = new Map([...hull].map((m) => [m, { opacity: m.opacity, transparent: m.transparent, depthWrite: m.depthWrite, dull: m.emissive.getHex() === 0 }]));
+
+  const covers = new Set(guns.map((g) => g.covers)), cloaked = working.some((d) => d.look === "cloak");
+  function pose(time, { throttle = 0.3, burner = 0, shot = Infinity, active = 1, hit = 0 } = {}) {
+    const since = (id) => (typeof shot === "function" ? shot(id) : shot), power = Number(active);
+    throttle = Math.max(throttle, burner);
+    // One speed for every throttle: an angle worked out from the time alone
+    // would jump whenever the speed changed.
+    const turn = (time * SPIN) % (2 * Math.PI);
+    const quiet = Math.min(Infinity, ...[...covers].map(since)), veil = cloaked ? power * smooth(CLOAK.delay, CLOAK.delay + 0.6, quiet) : 0;
+    for (const f of fans) f.rotation.z = turn;
+    jets.forEach(({ r, core, hot, fire, rim, lamp }, k) => {
+      const wave = flicker(time, k), long = r * (2 + 11 * throttle - 5 * burner) * (0.9 + 0.2 * wave);
+      if (core) {
+        const s = Math.max(0.05, 0.75 * throttle * (0.9 + 0.2 * wave) + 0.45 * burner);
+        core.node.visible = throttle > 0.12;
+        core.node.scale.set(0.55 + 0.3 * throttle, 0.55 + 0.3 * throttle, s);
+        core.node.position.z = core.from + core.root * (1 - s);
+      }
+      hot.scale.set(r * 1.7, r * 1.7, long);
+      hot.show(0.25 + 0.65 * throttle - 0.35 * burner, 1.6 + 0.8 * throttle);
+      fire.scale.set(r * (3.7 + 0.5 * wave), r * (3.7 + 0.5 * wave), r * (6 + 22 * burner) * (0.88 + 0.24 * wave));
+      fire.show(burner * 0.8, 1.3);
+      lamp.color.setHex(JET).lerp(new T.Color(FIRE), burner * 0.85);
+      rim.scale.setScalar(r * (1.6 + 1.8 * burner));
+      rim.material.emissive.copy(lamp.color);
+      rim.show(0.15 + 0.3 * throttle + 0.25 * burner, 1.5);
+      lamp.intensity = r * r * (10 + 50 * throttle + 170 * burner) * (0.8 + 0.4 * wave);
+    });
+
+    // Energy weapons breathe, dip as they discharge and gather again.
+    const breath = 0.5 + 0.5 * Math.sin(time * 3.4) ** 3;
+    const charge = (shot) => (0.12 + 1.15 * breath) * smooth(-0.25, 0.7, shot) + 2.5 * Math.exp(-shot * 9);
+    for (const g of glows) {
+      const shot = g.gun && since(g.gun);
+      if (g.gun) g.m.emissiveIntensity = g.rest * charge(shot);
+      else if (g.drive) g.m.emissiveIntensity = g.rest * (0.3 + 0.7 * throttle + 0.5 * burner);
+      else g.m.emissiveIntensity = g.rest * (0.15 + power * (0.65 + 0.7 * breath)) + (g.power ?? 0) * power * (0.45 + 0.55 * breath);
+    }
+    for (const { halo, gun } of halos) halo.show(0.3 * charge(since(gun)), 1);
+    for (const { covers, size, launcher, beam, flashes, lamp, recoil } of guns) {
+      const shot = since(covers), life = launcher ? 0.45 : beam ? 0.22 : 0.12, a = shot < life ? (1 - shot / life) ** 1.4 : 0;
+      for (const { ball, jet } of flashes) {
+        ball.scale.setScalar(size * (launcher ? 1.6 - 0.7 * a : 0.7 + 0.6 * a));
+        ball.show(a, 1.3);
+        jet.scale.set(size * 0.7, size * 0.7, size * (beam ? 7 : 3.2));
+        jet.show(a, 1.3);
+      }
+      lamp.intensity = a * size * size * 90;
+      const back = shot < 0.5 ? Math.min(shot / 0.03, 1) * (1 - smooth(0.05, 0.5, shot)) * size * 0.45 : 0;
+      for (const { node, from } of recoil) node.position.z = from - back;
+    }
+
+    let hidden = 0, bright = 0, tint;
+    for (const d of working) {
+      if (d.look === "shield") d.shell.show(power * (0.15 + 0.08 * breath) + hit * 0.6, 0.9 + 1.6 * hit);
+      // Two short flashes, then dark, like the lamps of an aircraft.
+      if (d.look === "lamps") for (const l of d.lamps) l.show(power * (0.12 + 0.88 * Math.max(...[0.1, 0.34].map((t) => Math.exp(-((((time + 1.1) % 1.5 - t) / 0.07) ** 2))))), 1.6);
+      if (d.look === "sight") {
+        // A thin beam that searches ahead of the nose.
+        d.sight.rotation.set(0.10 * Math.sin(time * 1.7), Math.PI + 0.22 * Math.sin(time * 1.1), 0);
+        d.sight.scale.set(0.12 + d.size * 0.02, 0.12 + d.size * 0.02, 2 + d.size * 2.2);
+        d.sight.show(power * (0.55 + 0.25 * breath), 1.4);
+        d.dot.scale.setScalar(0.3 + d.size * 0.06);
+        d.dot.show(power * (0.4 + 0.4 * breath), 1.2);
+      }
+      if (d.look === "waves") d.rings.forEach((ring, k) => {
+        const s = (time * 0.55 + k / 3) % 1;
+        ring.scale.setScalar(d.size * (0.35 + 1.25 * s));
+        ring.show(power * 0.55 * (1 - s) * smooth(0, 0.15, s), 1.2);
+      });
+      if (d.look === "jump") {
+        // Gather light, vanish, and come back in a second flash.
+        const s = time % JUMP, gone = smooth(2.35, 2.45, s) * (1 - smooth(3.0, 3.1, s));
+        const flash = Math.exp(-(((s - 2.4) / 0.14) ** 2)) + 0.8 * Math.exp(-(((s - 3.05) / 0.12) ** 2)), gather = smooth(1.2, 2.3, s) * (1 - smooth(2.35, 2.5, s));
+        bright = power * Math.max(0.5 * gather, 1.6 * flash);
+        tint = d.color;
+        d.star.scale.setScalar(d.size * (0.6 + 0.5 * flash));
+        d.star.show(power * Math.max(0.2 * gather, 0.7 * flash), 0.8);
+        d.ring.scale.setScalar(d.size * (s < 2.4 ? 1.7 - 1.4 * smooth(1.2, 2.4, s) : 0.4 + 1.6 * smooth(3.0, 3.6, s)));
+        d.ring.show(power * (s < 2.4 ? 0.8 * smooth(1.2, 1.8, s) : 0.8 * smooth(3.0, 3.05, s) * (1 - smooth(3.1, 3.6, s))), 1.8);
+        hidden = Math.max(hidden, gone * power);
+      }
+    }
+    // Light up or fade the craft and what it carries, not the effects.
+    const see = (1 - (1 - CLOAK.opacity) * veil) * (1 - hidden);
+    for (const [m, was] of solid) {
+      const thin = see < 0.995;
+      if (m.transparent !== (thin || was.transparent)) { m.transparent = thin || was.transparent; m.needsUpdate = true; }
+      m.opacity = was.opacity * see;
+      if (was.dull) { if (tint) m.emissive.setHex(tint); m.emissiveIntensity = bright; }
+      m.visible = see > 0.01; // else it would still hide what is behind it
+      // A craft that jumps lets the flash inside it shine through.
+      m.userData.fading = hidden > 0.01;
+      m.depthWrite = was.depthWrite && !m.userData.fading;
+    }
+    if (hidden > 0.5) {
+      for (const { core, hot, fire, rim } of jets) { if (core) core.node.visible = false; for (const p of [hot, fire, rim]) p.visible = false; }
+      for (const { halo } of halos) halo.visible = false;
+    }
+  }
+  pose(0);
+  return { pose, has: { engine: jets.length > 0 || fans.length > 0, weapon: guns.length > 0, device: working.length > 0 } };
+}

@@ -624,6 +624,15 @@ function shotParticles(t,lights){
   else sprite(false,[q.x+age*4,q.y-age*2,q.z+age*5],3+age*4,3,[.15,.14,.14],.6*(1-age/3),2,0,k%71,k);
  }
 }
+// The state of a craft's equipment, worked out from the moment alone, because
+// the battle can be scrubbed and two craft can share one model.
+function equipmentAt(craft,t){
+ const last=id=>scene.shots.reduce((a,s)=>s.source===craft&&s.w.id===id&&s.t0<=t?Math.min(a,t-s.t0):a,Infinity);
+ const hit=craft===scene.scout?scene.effects.reduce((a,e)=>e.shield&&e.t<=t?Math.max(a,Math.exp((e.t-t)*5)):a,0):0;
+ // The weapons playground has one hovering craft and no pursuit.
+ const chase=scene.doom&&t<scene.doom;
+ return {throttle:scene.doom?.7:.25,burner:chase&&craft!==scene.scout?1:0,shot:last,hit,active:!(t>=scene.doom)};
+}
 // Called after the city draws, with the same camera.
 function drawBattle(a,b,tilt,c,w,h,width,height){
  const t=intact?0:battleT,dusk=$('dusk').getAttribute('aria-pressed')==='true';
@@ -633,6 +642,7 @@ function drawBattle(a,b,tilt,c,w,h,width,height){
   for(const craft of scene.crafts){
    if(t<craft.from||t>=craft.to)continue;
    const q=pose(craft,t);
+   remastered?.effects(fleet[craft.model])?.pose(t,equipmentAt(craft,t));
    fleet.place(fleet[craft.model],[q.x,q.y,q.z,q.angle+Math.PI/2],q.bank,q.pitch);
   }
  }
