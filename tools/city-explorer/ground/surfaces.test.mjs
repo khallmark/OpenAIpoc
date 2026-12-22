@@ -239,7 +239,8 @@ try {
     // Each tile's top corner is one point between the carpet and the filler.
     assert(floor>10000 && filler<floor/1000,`${filler} of ${floor} floor pixels show the trim or filler around the carpet`);
     assert(church>.001,`distant church beams disappeared: ${church}`);
-    assert(access>.08,`square access field disappeared: ${access}`);
+    // About .06 of the view is this cyan without the wave along the sides.
+    assert(access>.07,`square access field disappeared: ${access}`);
 } finally {
     await page?.close();
     server.close();

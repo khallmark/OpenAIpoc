@@ -839,8 +839,9 @@ void shade() {
             float soft=exp(-5.*dot(dist,dist));
             coverage=mix(coverage,.048+soft*(.16+.32*wave),close);
             // Square access shafts have only cap and side sprites, no fan
-            // or radial beam. Run a luminous wave along their actual faces.
-            if (!mesh && finish==0) {
+            // or radial beam. Run a luminous wave along their actual sides.
+            // Caps lie over each other and would hide the shaft below.
+            if (!mesh && finish==0 && abs(normal.z)<.5) {
                 float band=pow(wave,6.);
                 float strand=cos((world.x+world.y)*1.5707963);
                 coverage+=.055+.12*band+.08*strand*strand*close;
