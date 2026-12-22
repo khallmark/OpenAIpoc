@@ -88,8 +88,11 @@ flat out vec3 tint;
 flat out vec3 normal;
 flat out int cutout;
 flat out int finish;
+flat out vec2 slab;
+uniform ivec4 carpet; // Sprites plus one. The native viewer leaves it at zero.
 void main() {
     int kind = int(cell.w) & 3;
+    slab=vec2(-1.);
     dither=weave;
     tint=sheet;
     if (layer>0 && int(weave)+1!=layer) {
@@ -177,6 +180,7 @@ void main() {
     gl_Position.z-=(outer ? .5 : float(kind))*.000001;
     finish=int(max(0.,-spriteUV.x));
     uv=finish>0 ? vec2(-8.*spriteUV.x+4.,4.) : base+spriteUV;
+    if (kind==0 && finish==0 && surface.z>.9 && any(equal(ivec4(id)+1,carpet))) slab=base;
     // The stone plinth has square corners outside the turned metalwork.
     if (metal==2 || (metal==1 && length(position.xy-12.)<12.)) {
         spindle=position.xy-12.;
@@ -385,6 +389,7 @@ in vec3 world;
 flat in vec3 normal;
 flat in int cutout;
 flat in int finish;
+flat in vec2 slab;
 uniform sampler2D atlas;
 uniform highp sampler2DShadow sunDepth;
 uniform bool classic, decal, mesh, frames;
@@ -405,6 +410,15 @@ uniform int profile, passView;
 uniform vec3 skyLight, roomLight, keyLight;
 uniform float night, wet, glow;
 float exposure, reflectivity, emission;
+// A carpet's painted diamond sits below the projected slab. Line them up, and
+// stay inside the diamond so its joins don't pick up the filler or the trim.
+vec2 paintUV() {
+    if (slab.x<0. || classic) return uv;
+    vec2 p=uv-slab-vec2(24.,36.);
+    // A reduced texel is twice as wide, so it reaches the trim sooner.
+    p=clamp(vec2(p.y+.5*p.x,p.y-.5*p.x),.5,textureSize(atlas,0).x==2048 ? 23.5 : 22.5);
+    return slab+vec2(24.+p.x-p.y,36.+1.5+.5*(p.x+p.y));
+}
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 info;
 // City explorer renderer.js: use the lower-contrast diagonal when enlarging
@@ -466,7 +480,7 @@ float skyExposure(vec3 n) {
 vec3 lightSurface(vec3 paint) {
     vec3 albedo=paint;
     if(relit && finish==0 && !glazing){
-        vec4 m=texture(materials,uv/vec2(2048.,float(textureSize(atlas,0).y)*2048./float(textureSize(atlas,0).x)));
+        vec4 m=texture(materials,paintUV()/vec2(2048.,float(textureSize(atlas,0).y)*2048./float(textureSize(atlas,0).x)));
         shadingNormal=mappedNormal(normal,world*vec3(1.,1.,1.633),uv,(m.rg-.502)*1.25);
         paint*=mix(1.,m.b*1.992,.6);
     }
@@ -629,7 +643,7 @@ void shade() {
         return;
     }
     vec2 size=vec2(textureSize(atlas,0));
-    vec2 coord=uv*(size.x/2048.);
+    vec2 coord=paintUV()*(size.x/2048.);
     vec4 pixel=texelFetch(atlas,ivec2(coord),0);
     if ((classic || decal || (cutout!=0 && !glazing)) && pixel.a<.5) discard;
     if (classic) { color=pixel; return; }
@@ -676,7 +690,16 @@ void shade() {
     // dithered sprite would repeat stray specks and filler on every tile.
     bool plain=tint!=vec3(0.);
     vec3 rgb=plain ? tint : textureLod(atlas,coord/size,log2(max(.001,footprint))).rgb;
-    if (!plain && footprint<1.) rgb=mix(reconstruct(coord),rgb,smoothstep(.4,1.,footprint));
+    if (!plain && footprint<1.) {
+        vec3 near;
+        if (slab.x>=0. && size.x==2048.) {
+            // Edge reconstruction joins woven speckle into diagonal streaks.
+            // Keep each texel whole and antialias only its border.
+            vec2 seam=floor(coord+.5), width=max(vec2(.001),fwidth(uv)*(size.x/2048.));
+            near=textureLod(atlas,(seam+clamp((coord-seam)/width,-.5,.5))/size,0.).rgb;
+        } else near=reconstruct(coord);
+        rgb=mix(near,rgb,smoothstep(.4,1.,footprint));
+    }
     color=vec4(finish>255 ? columnFinish(rgb) : lightSurface(rgb),1.);
     if (glazing && cutout==0) {
         float facing=clamp(dot(normal,vec3(angle.xy*angle.w,angle.z)),0.,1.);
@@ -1073,6 +1096,14 @@ function curvedShell(id,cell) {
     return sprite>=set.necks[0] && sprite<=set.necks[1] ? set.neck : set.dome;
 }
 
+// Woven floors whose pattern has to join across tiles. Up to four per set.
+const carpetSprites = {
+    '01SENATE': [35,36,37],
+    '06OFFICE': [15,16,17,18],
+    '07CORPHQ': [40],
+    '15ACPOSH': [19,20,21,48]
+};
+
 // Both GND formats keep the same local sprite numbers, but the reduced
 // atlas loses checkerboard transparency. Use the identified wall panes,
 // not blue paint (also used on handrails, doors and striped wallpaper).
@@ -1301,7 +1332,7 @@ export function renderer(canvas) {
         return uniforms;
     }
     const caster = link(shadowFragment), uniforms = link(fragment, vertex,
-        ['layered','under','oddGlass','evenGlass','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow']);
+        ['layered','under','oddGlass','evenGlass','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow','carpet']);
     for (const pass of [caster, uniforms]) {
         pass.spin = gl.getUniformLocation(pass.program,'spin');
     }
@@ -1365,6 +1396,8 @@ export function renderer(canvas) {
         model = data;
         art = atlas;
         panes = windowSprites[set.id] ?? [];
+        gl.useProgram(uniforms.program);
+        gl.uniform4iv(uniforms.carpet, [0,1,2,3].map(i => (carpetSprites[set.id]?.[i] ?? -1)+1));
         upload(vertices, data);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
         gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);

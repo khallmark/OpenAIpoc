@@ -137,12 +137,43 @@ async function fields() {
     return [layers,await frame(36,'12',3,-36,52.8,.3),await frame(37,'16',4,0,31.5,1.05)];
 }
 
+// Paint a carpet green, and both its lower right trim and the space around it
+// red. Any red on the slab would draw a line along every join.
+async function floorJoins() {
+    const {decode}=await import('/ground/decode.js');
+    const {renderer}=await import('/ground/renderer.js');
+    const response=await fetch('/scenes/ground-15.bin');
+    const pack=decode(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const map=pack.views.find(v=>v.key==='01'), sprite=21;
+    const width=2048, height=pack.atlas.height*width/pack.atlas.width, pixels=new Uint8Array(width*height*4);
+    for (let i=0;i<pixels.length;i+=4) pixels.set([255,0,0,255],i);
+    const left=sprite%32*64+8, top=(sprite>>5)*80+16;
+    for (let y=38;y<=63;y++) for (let x=0;x<48;x++)
+        if (Math.abs(x-23.5)<2+2*Math.min(y-38,63-y) && x+2*y<147)
+            pixels.set([0,255,0,255],4*((top+y)*width+left+x));
+    const canvas=document.createElement('canvas');
+    canvas.style='width:360px;height:220px';
+    document.body.append(canvas);
+    const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
+    gpu.setAtlas({...pack,atlas:{width,height,pixels}});
+    const batches=map.batches.filter(b=>!b.z).flatMap(b=>Array.from({length:b.copies},(_,i)=>({...b,offset:b.offset+8*i,copies:1})))
+        .filter(b=>map.instances[b.offset/2+3]===sprite*8);
+    gpu.setMap({...map,batches});
+    gpu.draw({yaw:Math.PI/4,pitch:Math.PI/2,x:0,y:0,zoom:3,level:1,walls:true,mode:'model',lit:false,profile:'interior'},null);
+    const data=new Uint8Array(canvas.width*canvas.height*4);
+    gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
+    let floor=0, filler=0;
+    for (let i=0;i<data.length;i+=4) if (data[i+3]) { floor++; if (data[i]>data[i+1]) filler++; }
+    return [floor,filler];
+}
+
 const server=await serve(out);
 let page;
 try {
     page=await launch({width:360,height:220,ratio:2});
     await page.go(server.url+'/audit/');
     const [layers,church,access]=await page.run(`(${fields})()`);
+    const [floor,filler]=await page.run(`(${floorJoins})()`);
     assert.deepEqual(page.errors,[]);
     const near=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<=3);
     const over=(top,below)=>top.map((v,i)=>i===3 ? 255 : v+below[i]);
@@ -175,6 +206,8 @@ try {
     assert(count(patterned,solid)>1000,'the frame of a patterned pane is gone');
     assert(count(patterned,c=>clear(c) && c[2]>2*c[0])>500 && count(patterned,c=>clear(c) && c[0]>2*c[2])>500,
         `the pattern beside a frame is gone: ${JSON.stringify(patterned)}`);
+    // Each tile's top corner is one point between the carpet and the filler.
+    assert(floor>10000 && filler<floor/1000,`${filler} of ${floor} floor pixels show the trim or filler around the carpet`);
     assert(church>.001,`distant church beams disappeared: ${church}`);
     assert(access>.08,`square access field disappeared: ${access}`);
 } finally {
