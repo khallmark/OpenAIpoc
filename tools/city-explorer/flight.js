@@ -55,29 +55,39 @@ function follow(on){
 function pause(on){
  paused=on;$('hold').textContent=paused?'Resume':'Pause';refreshFlight();
 }
-function enterFlight(inspect){
+function openFleet(){
+ if(fleet)return;
+ fleet=makeFleet();
+ // The private page is one offline file and keeps the older models.
+ if(location.protocol!=='file:')remaster(fleet).then(()=>{
+  $('remaster').hidden=$('versus').hidden=$('others').hidden=false;
+  if(!hangar.hidden)nameEquipment();
+  $('others').append(...remastered.others.map(name=>new Option(name)));
+  $('deviceLabel').hidden=false;$('device').append(...remastered.devices.map(name=>new Option(name)));
+  range?.retry();
+  if(flying)refreshFlight();else draw();
+ }).catch(e=>console.warn('Using the older craft models.',e));
+}
+function enterFlight(){
  if(battleOn)closeBattle();
  if(lightingPass){$('passes').selectedIndex=0;$('passes').onchange()}
- fleet??=makeFleet();frames=frameTime=0;
+ openFleet();frames=frameTime=0;
  previousView=[X,Y,Z,angle,tilt,s,fit,modes.findIndex(b=>b.getAttribute('aria-pressed')==='true')];
  clearTimeout(settle);queued=fit=false;flying=true;pointers.clear();lastTap=null;
  setMode(previousView[7]===0?0:1);
  document.body.classList.add('airborne');clock=0;
- fromCity=inspect;
- if(inspect)return openHangar();
  cockpit.hidden=false;
  battle=encounter(height,downtown);
  $(carrier?'valk':'bike').click();pause(matchMedia('(prefers-reduced-motion: reduce)').matches);
  $('follow').focus({preventScroll:true});
 }
-$('fly').onclick=()=>enterFlight(false);
-$('vehicles').onclick=()=>enterFlight(true);
+$('fly').onclick=enterFlight;
 $('land').onclick=()=>{
  cancelAnimationFrame(animation);keys.clear();drag=null;flying=false;
  document.body.classList.remove('airborne');cockpit.hidden=hangar.hidden=true;city.style.background='';
  [X,Y,Z,angle,tilt,s,fit]=previousView;setMode(previousView[7]);draw();
- $(fromCity?'vehicles':'fly').focus({preventScroll:true});
- if(location.hash==='#fly'||location.hash==='#vehicles')history.replaceState(null,'',location.href.split('#')[0]);
+ $('fly').focus({preventScroll:true});
+ if(location.hash==='#fly')history.replaceState(null,'',location.href.split('#')[0]);
 };
 for(const id of ['bike','valk'])$(id).onclick=()=>{
  carrier=id==='valk';cockpit.classList.toggle('carrier',carrier);
@@ -87,6 +97,7 @@ for(const id of ['bike','valk'])$(id).onclick=()=>{
 };
 $('altitude').onchange=()=>{rider.altitude=+$('altitude').value;follow(true)};
 $('stance').onchange=()=>{rider.mode=$('stance').selectedIndex;follow(true)};
+$('device').onchange=()=>remastered.outfit($('device').value).then(refreshFlight,e=>console.warn('The device could not be loaded.',e));
 $('follow').onclick=()=>follow(!following);
 $('hold').onclick=()=>pause(!paused);
 function flightKey(e){
@@ -138,28 +149,56 @@ const portraits={
  hawk:[36,30,34,'Rendor Plasma Gun · Prophet Missile Array · Janitor Missile Array · SD Elite'],
  scout:[-60,24,43,'Light Disruptor Beam · Small Disruption Shield']
 };
-let selectedCraft,yaw,pitch,magnification,fromCity=false;
+let selectedCraft,yaw,pitch,magnification,finish='new';
 function rotateModel(a,t){yaw=a;pitch=clamp(t,-90,90);refreshFlight()}
 function modelView(a,t){magnification=1;rotateModel(a,t)}
 function magnify(k){magnification=clamp(k*magnification,.5,3);refreshFlight()}
 for(const button of models)button.onclick=()=>{
- selectedCraft=button.dataset.model;
+ selectedCraft=button.dataset.model;$('others').selectedIndex=0;
  for(const other of models)other.setAttribute('aria-pressed',button===other);
- $('equipment').textContent=portraits[selectedCraft][3];$('portrait').click();
+ nameEquipment();$('portrait').click();
 };
+function nameEquipment(){
+ const waiting=remastered&&newCraft&&selectedCraft!=='other'&&!remastered.models.has(fleet[selectedCraft]);
+ $('equipment').textContent=portraits[selectedCraft][3]+(waiting?' · no new model yet':'');
+}
+// The library also has craft that never flew in this viewer.
+$('others').onchange=async()=>{
+ const name=$('others').value;
+ for(const other of models)other.setAttribute('aria-pressed',false);
+ $('equipment').textContent=`Loading ${name}…`;
+ try{
+  const model=await remastered.fitted(name);
+  if($('others').value!==name)return remastered.release(model);
+  portraits.other=[150,24,model.radius,`${name} · new model only`];
+  fleet.other??=[0,0,0,0];
+  const old=remastered.models.get(fleet.other);
+  remastered.models.set(fleet.other,model);
+  if(old)remastered.release(old);
+  selectedCraft='other';$('equipment').textContent=portraits.other[3];$('portrait').click();
+ }catch(e){console.error(e);$('equipment').textContent=`${name} could not be loaded.`}
+};
+// New models everywhere, or the older ones, or in the hangar both at once.
+function chooseFinish(which){
+ finish=which;newCraft=which!=='old';
+ $('remaster').setAttribute('aria-pressed',newCraft);
+ for(const b of $('versus').children)b.setAttribute('aria-pressed',b.dataset.finish===which);
+ if(flying)refreshFlight();else draw();
+ if(!hangar.hidden)nameEquipment();
+}
+$('remaster').onclick=()=>chooseFinish(newCraft?'old':'new');
+for(const b of $('versus').children)b.onclick=()=>chooseFinish(b.dataset.finish);
 $('portrait').onclick=()=>modelView(portraits[selectedCraft][0],portraits[selectedCraft][1]);
 $('plan').onclick=()=>modelView(-90,90);
 $('belly').onclick=()=>modelView(90,-90);
 $('smaller').onclick=()=>magnify(.8);$('larger').onclick=()=>magnify(1.25);
 function openHangar(){
- $('backFlight').textContent=fromCity?'Back to city':'Back to flight';
  keys.clear();drag=null;cockpit.hidden=true;hangar.hidden=false;
  city.style.background='linear-gradient(#8fd8ff0c 1px,transparent 1px) center/32px 32px,linear-gradient(90deg,#8fd8ff0c 1px,transparent 1px) center/32px 32px,radial-gradient(ellipse,#21516d,#0c2035 75%)';
  const selected=models[carrier?1:0];selected.click();selected.focus();
 }
 $('inspect').onclick=openHangar;
 $('backFlight').onclick=()=>{
- if(fromCity)return $('land').click();
  drag=null;hangar.hidden=true;cockpit.hidden=false;$('inspect').focus();refreshFlight();
 };
 hangar.onwheel=e=>{e.preventDefault();magnify(Math.exp(-clamp(e.deltaY*.002,-.4,.4)))};
@@ -176,22 +215,35 @@ function drawHangar(){
  const width=Math.round(w*k),height=Math.round(h*k);
  if(city.width!==width||city.height!==height){city.width=width;city.height=height}
  const top=$('fleet').getBoundingClientRect().bottom,bottom=$('fittings').getBoundingClientRect().top;
- gl.viewport(0,Math.round((h-top-bottom)*k/2),width,height);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ const both=finish==='both'&&selectedCraft!=='other'&&remastered.models.has(fleet[selectedCraft]),half=both?w/2:w,lift=Math.round((h-top-bottom)*k/2);
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.disable(gl.CULL_FACE);
  const a=yaw*rad,t=pitch*rad,r=portraits[selectedCraft][2],d=3*r;
- const extent=Math.min(w*.92,(bottom-top)*(selectedCraft==='scout'?.96:.91+.34*Math.cos(t)**2));
+ const extent=Math.min(half*.92,(bottom-top)*(selectedCraft==='scout'?.96:.91+.34*Math.cos(t)**2));
  useFleet(d*Math.cos(a)*Math.cos(t),d*Math.sin(a)*Math.cos(t),d*Math.sin(t)*Math.sqrt(1.5),a,t,d*extent*magnification/r,false);
- fleet.place(fleet[selectedCraft],[0,0,0,0],0,0);
+ for(const [i,isNew] of (both?[true,false]:[newCraft||selectedCraft==='other']).entries()){
+  // Shift the whole view, so both halves keep the same camera.
+  gl.viewport(both?Math.round((i-.5)*width/2):0,lift,width,height);
+  newCraft=isNew;fleet.view(fleet.last);remastered?.effects(fleet[selectedCraft])?.pose(.46,{throttle:.7});fleet.place(fleet[selectedCraft],[0,0,0,0],0,0);
+ }
+ newCraft=finish!=='old';
  activeProgram=program;gl.useProgram(program);gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
 }
 function useFleet(x,y,z,a,t,focal,dusk){
- activeProgram=fleet.shader;gl.useProgram(activeProgram);gl.bindVertexArray(fleet.vao);
- gl.uniform1i(uniform('flight'),1);gl.uniform1i(uniform('dusk'),dusk);
- gl.uniform1i(uniform('studio'),!hangar.hidden);
- gl.uniform1f(uniform('moonlight'),hangar.hidden?clamp((sunHour-17)/2,0,1):0);
- gl.uniform1f(uniform('time'),clock);gl.uniform3f(uniform('center'),x,y,z);
- gl.uniform4f(uniform('angle'),Math.cos(a),Math.sin(a),Math.sin(t),Math.cos(t));
- gl.uniform2f(uniform('scale'),2*focal/innerWidth,2*focal/innerHeight);
+ fleet.view({sceneLight:hangar.hidden?sceneLight:null,flight:true,dusk,studio:!hangar.hidden,moonlight:hangar.hidden?sceneLight.night:0,time:clock,
+  center:[x,y,z],angle:[Math.cos(a),Math.sin(a),Math.sin(t),Math.cos(t)],scale:[2*focal/innerWidth,2*focal/innerHeight]});
+}
+// What the equipment of a craft in the simulated battle is doing. Pursuit and
+// dodging use the afterburner; the engine takes a moment to answer. A pulse
+// lives for 72 ticks and then hits.
+function working(v){
+ const fired=battle.pulses.findLast(p=>p.source===v),fast=v.action==='Pursuit'||v.action==='Dodging';
+ const k=1-Math.exp((v.eased??-Infinity)/36-battle.ticks/36),ease=(now,goal)=>(now??goal)+(goal-(now??goal))*k;
+ v.throttle=ease(v.throttle,v.goal?.7:.25);v.burner=ease(v.burner,v.goal&&fast?1:0);v.eased=battle.ticks;
+ // Kept after the pulse is gone, because a cloak returns 1.5 s after the shot.
+ if(fired)v.fired=fired.end-72;
+ const near=Math.min(...battle.pulses.filter(p=>p.target===v).map(p=>p.end-battle.ticks));
+ return {throttle:v.throttle,burner:v.burner,shot:(battle.ticks-(v.fired??-Infinity))/144,hit:clamp(1-near/14,0,1)};
 }
 function drawPatrol(focal){
  const horizon=Math.round(innerHeight/2-focal*Math.tan(tilt)),dusk=$('dusk').getAttribute('aria-pressed')==='true';
@@ -210,8 +262,11 @@ function drawPatrol(focal){
  }
  const scene=activeProgram;
  useFleet(X,Y,Z,angle,tilt,focal,dusk);
- for(const v of battle.actors){
-  if(v!==rider)fleet.place(fleet[v.model],[v.x,v.y,v.z,v.angle+Math.PI/2],v.bank,v.pitch);
+ // Far to near: flames, shields and cloaked hulls show what is already behind them.
+ const away=v=>Math.hypot(v.x-X,v.y-Y,v.z-Z);
+ for(const v of battle.actors.filter(v=>v!==rider).sort((m,n)=>away(n)-away(m))){
+  remastered?.effects(fleet[v.model])?.pose(clock,working(v));
+  fleet.place(fleet[v.model],[v.x,v.y,v.z,v.angle+Math.PI/2],v.bank,v.pitch);
  }
  activeProgram=scene;gl.useProgram(scene);
  for(const {from,to,source,end} of battle.pulses){

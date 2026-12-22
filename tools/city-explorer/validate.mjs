@@ -40,6 +40,7 @@ function checkBuildings(number,{layout,isPart,footprints,modules,replaced,instan
   if(z<16||z>=32)exposed.add(rectangles[i]+100*rectangles[i+1]+10000*(z%16));
  }
  let modeled=0,outside=0;
+ const fins=new Set();
  for(let p=10000;p<layout.length;p++){
   if(!isPart(p))continue;
   const owner=modules.get(p),lot=footprints[p%10000],t=layout[p];
@@ -58,6 +59,11 @@ function checkBuildings(number,{layout,isPart,footprints,modules,replaced,instan
   }
   modeled++;
   if(!lot)outside++;
+  if(t===478){
+   for(const offset of [100,10000,10100,20000])assert.equal(modules.get(p+offset),owner,'split spaceport fin');
+   assert.equal(owner.high-z,61,'spaceport fin crest');
+   fins.add(owner.shape);
+  }
   if(t===195||t===196||t>=884&&t<=889){
    assert.deepEqual([owner.x,owner.y],[x,y],`map ${number}: tower axis shifted at ${p}`);
    assert(owner.low<=z&&owner.high>=z+(t===195?8:16),`map ${number}: tower gap at ${p}`);
@@ -98,6 +104,7 @@ function checkBuildings(number,{layout,isPart,footprints,modules,replaced,instan
   }
  }
  console.log({number,modeled,outside,beds:beds.size});
+ assert.equal(fins.size,1,`map ${number}: expected one shared spaceport fin`);
  assert.equal(modeled,[4527,6075,5859,6496,9421][number-1],`map ${number}: building census changed`);
  assert.equal(beds.size,layout.filter(t=>t===246).length,'one assembly per copper bed');
  const [x,y,,width,depth]=views[50];
@@ -333,7 +340,15 @@ if(fallback.has(1)||fallback.has(44))throw Error('incomplete Senate or spaceport
 // wall join, terminal lettering, concourse and both wings of the Senate.
 for(const [x,y,h] of [
  [1872,248,31],[1884,248,24],[2204,267,131],[2224,272,114],
- [1424,1654,78],[1410,1654,62],[1438,1654,62],[1424,1439.9,62],[1424,1440.1,62],
+ [1424,1654,92.5],
+ // Upper plate, exposed lower step, then bare plinth on both sides.
+ [1417,1654,68],[1431,1654,68],[1414,1654,66],[1434,1654,66],
+ [1410,1654,64],[1438,1654,64],[1417,1658,66],[1431,1658,66],
+ // Both tailplanes rise outwards.
+ [1415.5,1637,81],[1432.5,1637,81],[1410,1637,81.85],[1438,1637,81.85],
+ [1632,1637,64], // Adjacent tips must not form a bridge.
+ [1412,1645,66],[1436,1645,66],
+ [1424,1439.9,64],[1424,1440.1,64],
  [1632,1376,151],[1594,1376,151],[1670,1376,151],[1523,1360,158],
  [1840,1200,45.5],[464,528,142],[518,528,104],[566,436,53],[566,620,53]
 ]){

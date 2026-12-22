@@ -1,0 +1,230 @@
+// One scene used by the preview page and by the capture tool, so what is
+// checked against the sprites is exactly the exported GLB.
+import * as T from "three";
+import { GLTFLoader } from "./vendor/GLTFLoader.js";
+import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
+
+export { T };
+const loader = new GLTFLoader();
+const files = new Map(), sharedClips = new Map();
+// People share one skeleton, so their clips live in one file.
+const spec = fetch(new URL("spec.json", import.meta.url)).then((r) => r.json());
+
+/** How strongly lit windows (`*.window.glow`) shine, from full day (0) to full
+ *  night (1). Other lamps burn at all hours. */
+export const windowLight = (night) => 0.05 + 0.95 * night;
+
+export function createStage(canvas) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
+  renderer.toneMapping = T.NeutralToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFSoftShadowMap;
+  const scene = new T.Scene();
+  const pmrem = new T.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+  scene.environmentIntensity = 0.55;
+  // The sprites are lit from the upper left, slightly in front.
+  const key = new T.DirectionalLight(0xfff4e6, 2.6);
+  key.castShadow = true;
+  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.normalBias = 0.05;
+  const rim = new T.DirectionalLight(0xa9c4ff, 0.7);
+  scene.add(key, key.target, rim, rim.target);
+  const pivot = new T.Group();
+  scene.add(pivot);
+
+  function light(center, radius, yaw = 0) {
+    const at = (x, y, z) => new T.Vector3(x, y, z).applyAxisAngle(new T.Vector3(0, 1, 0), yaw).multiplyScalar(radius).add(center);
+    key.position.copy(at(-1.6, 2.2, 1.7));
+    rim.position.copy(at(1.5, 1.2, -1.8));
+    key.target.position.copy(center);
+    rim.target.position.copy(center);
+    Object.assign(key.shadow.camera, { left: -radius * 1.2, right: radius * 1.2, top: radius * 1.2, bottom: -radius * 1.2, near: 0.1, far: radius * 6 });
+    key.shadow.camera.updateProjectionMatrix();
+  }
+  const [keys, rims] = [[0xfff4e6, 0x9db8f0], [0xa9c4ff, 0x6f8fd0]].map(([a, b]) => [a, b].map((c) => new T.Color(c)));
+  /** Dim the scene from day (0) to night (1) and light the windows. */
+  function hour(night) {
+    const mix = (day, dark) => day + (dark - day) * night;
+    scene.environmentIntensity = mix(0.55, 0.24);
+    key.intensity = mix(2.6, 0.9);
+    key.color.lerpColors(...keys, night);
+    rim.intensity = mix(0.7, 0.5);
+    rim.color.lerpColors(...rims, night);
+    pivot.traverse((o) => { if (o.material?.userData.window) o.material.emissiveIntensity = o.material.userData.window * windowLight(night); });
+  }
+  return { renderer, scene, pivot, light, hour };
+}
+
+async function open(id, base) {
+  // Keep the files, not the decoded textures: each caller changes its copy.
+  const url = `${base}${id}.glb`;
+  if (!files.has(url)) files.set(url, fetch(url).then((r) => { if (!r.ok) throw Error(`${id}: ${r.status}`); return r.arrayBuffer(); }));
+  const buffer = await files.get(url).catch((error) => { files.delete(url); throw error; });
+  return loader.parseAsync(buffer, base);
+}
+
+export async function load(id, base = "glb/") {
+  const gltf = await open(id, base), info = gltf.scene.userData.openapoc;
+  const shared = (await spec).clipFiles[info.rig];
+  if (shared && !sharedClips.has(shared)) sharedClips.set(shared, open(shared, base).then((g) => g.animations));
+  let clips = shared ? await sharedClips.get(shared).catch((error) => { sharedClips.delete(shared); throw error; }) : gltf.animations;
+  // A skirt brings its own motion for each shared clip. With a weapon in hand
+  // it moves as without one. A body unlike a human's replaces a few turns.
+  if (shared && gltf.animations.length) {
+    const cloth = new Map(gltf.animations.map((a) => [a.name, a.tracks]));
+    clips = clips.map((c) => {
+      const own = cloth.get(c.name) ?? cloth.get(c.name.replace(/_(one|two)_handed$/, "")) ?? [], names = new Set(own.map((t) => t.name));
+      return new T.AnimationClip(c.name, c.duration, [...c.tracks.filter((t) => !names.has(t.name)), ...own]);
+    });
+  }
+  gltf.scene.traverse((o) => {
+    if (o.isMesh) {
+      o.castShadow = o.receiveShadow = !o.material.transparent;
+      o.frustumCulled = false;
+      const m = o.material;
+      if (m.name.endsWith(".window.glow") && !m.userData.window) {
+        m.userData.window = m.emissiveIntensity;
+        m.emissiveIntensity *= windowLight(0);
+      }
+    }
+  });
+  levels(gltf.scene);
+  const mixer = new T.AnimationMixer(gltf.scene);
+  return { id, root: gltf.scene, clips, mixer, info, upper: new Set((await spec).upper[info.rig]) };
+}
+
+const skinned = (node) => (node.isSkinnedMesh ? [node] : node.children.filter((c) => c.isSkinnedMesh));
+
+// `body_lod1` is a simpler copy of `body` for a smaller size on screen. Keep
+// its geometry with the full one and take it out of the scene, so the closest
+// level is all that anyone sees who does not ask, and wear() moves them all.
+function levels(root) {
+  const copies = [];
+  root.traverse((o) => { if (/_lod[1-9]$/.test(o.name)) copies.push(o); });
+  for (const copy of copies) {
+    const [, part, level] = copy.name.match(/^(.+)_lod(\d)$/);
+    for (const mesh of skinned(copy)) {
+      const full = skinned(root.getObjectByName(part)).find((m) => m.material.name === mesh.material.name);
+      (full.geometry.levels ??= [full.geometry])[level] = mesh.geometry;
+    }
+    copy.removeFromParent();
+  }
+}
+
+/** Show another level of detail: 0 is the closest. */
+export function detail(root, level) {
+  root.traverse((o) => { const all = o.geometry?.levels; if (all) (o.geometry = all[Math.min(level, all.length - 1)]).levels = all; });
+}
+
+/** Free a model's GPU memory once nothing shows it. */
+export function release(root) {
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const g of o.geometry.levels ?? [o.geometry]) g.dispose();
+    for (const v of Object.values(o.material)) if (v?.isTexture) { v.dispose(); v.source.data?.close?.(); }
+    o.material.dispose();
+  });
+}
+
+/** Start a clip. `over` names a second clip for the body above the hips, such
+ *  as aiming while the legs run. Returns the first clip's duration. */
+export function play(model, name, over) {
+  model.mixer.stopAllAction();
+  model.twoHanded = /two_handed|^(aim|fire|raise|lower)(?!.*one_handed)/.test(over || name);
+  const find = (n) => T.AnimationClip.findByName(model.clips, n);
+  const cut = (clip, high) => new T.AnimationClip(`${clip.name}|${high ? "upper" : "lower"}`, clip.duration, clip.tracks.filter((t) => model.upper.has(t.name.split(".")[0]) === high));
+  const base = find(name), top = over && over !== name && model.upper.size && find(over);
+  if (!base) return 0;
+  for (const clip of top ? [cut(base, false), cut(top, true)] : [base]) model.mixer.clipAction(clip).play();
+  model.mixer.update(0);
+  return base.duration;
+}
+
+export function pose(model, name, time = 0, over) {
+  const duration = play(model, name, over);
+  if (duration) model.mixer.setTime(time * duration);
+  steady(model);
+}
+
+/** Bring the left hand to the support point of the weapon in the right hand.
+ *  The clips place it for the M4000. Call after every step of the mixer. */
+export function steady(model) {
+  const support = model.twoHanded && model.root.getObjectByName("grip_r")?.getObjectByName("support");
+  if (!support) return;
+  model.root.updateMatrixWorld(true);
+  const [upper, fore, hand, grip] = ["upperarm_l", "forearm_l", "hand_l", "grip_l"].map((n) => model.root.getObjectByName(n));
+  const at = (o) => o.getWorldPosition(new T.Vector3()), facing = hand.getWorldQuaternion(new T.Quaternion());
+  const s = at(upper), e = at(fore), h = at(hand), goal = at(support).sub(at(grip)).add(h);
+  const a = s.distanceTo(e), b = e.distanceTo(h), reach = goal.clone().sub(s), dir = reach.clone().normalize();
+  const d = Math.min(reach.length(), (a + b) * 0.999), along = (a * a - b * b + d * d) / (2 * d);
+  // Keep the elbow on the side where the clip has it.
+  const out = e.clone().sub(s).projectOnPlane(dir).normalize();
+  const elbow = s.clone().addScaledVector(dir, along).addScaledVector(out, Math.sqrt(Math.max(0, a * a - along * along)));
+  const swing = (bone, from, to) => {
+    const turn = new T.Quaternion().setFromUnitVectors(from.normalize(), to.normalize());
+    face(bone, turn.multiply(bone.getWorldQuaternion(new T.Quaternion())));
+  };
+  const face = (bone, world) => {
+    bone.quaternion.copy(bone.parent.getWorldQuaternion(new T.Quaternion()).invert().multiply(world));
+    bone.updateMatrixWorld(true);
+  };
+  swing(upper, e.clone().sub(s), elbow.clone().sub(s));
+  swing(fore, at(hand).sub(at(fore)), s.clone().addScaledVector(dir, d).sub(at(fore)));
+  face(hand, facing);
+}
+
+// Attach another model at a named socket. The child's own socket (grip or
+// mount) lands on the parent's.
+export function attach(parent, socketName, child, childSocket) {
+  const socket = parent.root.getObjectByName(socketName);
+  if (!socket) throw Error(`${parent.id} has no socket ${socketName}`);
+  child.root.updateMatrixWorld(true);
+  const from = childSocket && child.root.getObjectByName(childSocket);
+  const holder = new T.Group();
+  if (from) holder.applyMatrix4(new T.Matrix4().copy(from.matrixWorld).premultiply(new T.Matrix4().copy(child.root.matrixWorld).invert()).invert());
+  holder.add(child.root);
+  socket.add(holder);
+  return holder;
+}
+
+// Swap one armour part for the same part from another suit. Both files use
+// the same skeleton, so the donor mesh binds to the wearer's bones.
+export function wear(agent, donor, part) {
+  const meshes = (m) => skinned(m.root.getObjectByName(part));
+  const old = meshes(agent), next = meshes(donor);
+  const parent = old[0].parent;
+  const cloth = next[0].skeleton.bones.filter((b) => !agent.root.getObjectByName(b.name));
+  if (cloth.length && donor.info.rig !== agent.info.rig) throw Error("Skeletons differ");
+  // The bones of a skirt and their motion come along with its part.
+  for (const b of cloth) agent.root.getObjectByName(b.parent.name).add(b.clone(false));
+  if (cloth.length) agent.clips = donor.clips;
+  const bones = next[0].skeleton.bones.map((b) => agent.root.getObjectByName(b.name));
+  for (const m of next) {
+    const copy = m.clone();
+    copy.bind(new T.Skeleton(bones, m.skeleton.boneInverses), m.bindMatrix);
+    copy.frustumCulled = false;
+    parent.add(copy);
+  }
+  old.forEach((m) => m.removeFromParent());
+}
+
+export function bounds(root) {
+  root.updateMatrixWorld(true);
+  const box = new T.Box3(), p = new T.Vector3();
+  root.traverse((o) => {
+    if (!o.isMesh || !o.visible) return;
+    const n = o.geometry.attributes.position.count;
+    for (let i = 0; i < n; i += 3) box.expandByPoint(o.getVertexPosition(i, p).applyMatrix4(o.matrixWorld));
+  });
+  return box;
+}
+
+export function camera(yaw, pitch, center, span, aspect = 1) {
+  const c = new T.OrthographicCamera(-span * aspect, span * aspect, span, -span, -500, 1000);
+  const d = new T.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+  c.position.copy(center).addScaledVector(d, 200);
+  if (pitch > 1.55) c.up.set(-Math.sin(yaw), 0, -Math.cos(yaw));
+  c.lookAt(center);
+  return c;
+}

@@ -1,0 +1,301 @@
+// node --test validate.test.mjs
+// Most cases break a good model on purpose and expect the matching error.
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import test from "node:test";
+import { all, check, pack, parse, read, scene, together } from "./validate.mjs";
+
+const file = (id) => readFileSync(new URL(`glb/${id}.glb`, import.meta.url));
+const broken = (id, change, name = id) => {
+  const f = parse(file(id));
+  f.bin = Buffer.from(f.bin);
+  change(f.json, f.bin, f);
+  return check(pack(f), name, { stale: false }).errors.join("\n");
+};
+const info = (json) => json.scenes[0].extras.openapoc;
+const node = (json, name) => json.nodes.find((n) => n.name === name);
+
+test("every committed model is valid and current", () => {
+  const { models, errors } = all();
+  assert.deepEqual(errors, []);
+  assert.ok(models.size >= 15);
+});
+
+test("packing and parsing keep a model valid", () => assert.equal(broken("lancer-7000", () => {}), ""));
+
+const cases = [
+  ["a wrong file name", "lancer-7000", () => {}, /does not match the file name/, "other"],
+  ["an unknown slot", "lancer-7000", (j) => { j.materials[0].name = "lancer-7000.shiny"; }, /unknown slot shiny/],
+  ["clay in a pilot", "lancer-7000", (j) => { j.materials[0].name = "lancer-7000.clay"; }, /clay is for blockouts/],
+  ["double sided material", "lancer-7000", (j) => { j.materials[0].doubleSided = true; }, /single sided/],
+  ["a missing normal map", "lancer-7000", (j) => { delete j.materials.find((m) => m.name.endsWith("plate")).normalTexture; }, /needs colour/],
+  ["a forbidden extension", "lancer-7000", (j) => { j.extensionsUsed = ["KHR_draco_mesh_compression"]; }, /not allowed/],
+  ["an external buffer", "lancer-7000", (j) => { j.buffers[0].uri = "x.bin"; }, /embedded buffer/],
+  ["too many triangles", "megapol", (j) => { info(j).kind = "pod"; }, /triangles, limit/],
+  ["a large texture", "megapol", (j) => { info(j).kind = "pod"; }, /1024 x 1024, limit 512/],
+  ["no game entry", "m4000", (j) => { info(j).covers = []; }, /covers no game data/],
+  ["a missing socket", "m4000", (j) => { node(j, "muzzle").name = "barrel"; }, /no socket muzzle/],
+  ["a weapon that points backwards", "m4000", (j) => { node(j, "muzzle").translation[2] *= -1; }, /along \+Z/],
+  ["a missing craft slot", "valkyrie-interceptor", (j) => { node(j, "slot_01").name = "slot_09"; }, /no socket slot_01/],
+  ["a mirrored node", "sd-elite", (j) => { node(j, "booster_l").scale = [-1, 1, 1]; }, /scaled or mirrored/],
+  ["a missing bone", "megapol", (j) => { node(j, "forearm_l").name = "elbow_l"; }, /no bone forearm_l/],
+  ["a missing part", "megapol", (j) => { node(j, "helmet").name = "hat"; }, /no skinned part helmet/],
+  ["a level of detail without a part", "megapol", (j) => { node(j, "helmet_lod1").name = "hat"; }, /level 1 has no helmet/],
+  ["a level of detail that is not simpler", "megapol", (j) => { for (const p of ["body", "legs", "helmet", "left_arm", "right_arm"]) { const a = node(j, `${p}_lod1`), b = node(j, `${p}_lod2`); [a.name, b.name] = [b.name, a.name]; } }, /level 2 has \d+ triangles, level 1 has/],
+  ["a level of detail with a material used twice", "megapol", (j) => { for (const n of ["legs", "legs_lod1", "legs_lod2"]) { const at = [node(j, n), ...(node(j, n).children ?? []).map((c) => j.nodes[c])].find((c) => c.mesh !== undefined), all = j.meshes[at.mesh].primitives; all.push(structuredClone(all[0])); } }, /legs_lod1 uses a material twice/],
+  ["a level of detail in another place", "megapol", (j) => { node(j, "legs_lod1").translation = [0, 0, 1]; }, /legs_lod1 is not placed like legs/],
+  ["a level of detail on another skeleton", "megapol", (j) => { node(j, "legs_lod2").skin = j.skins.push(structuredClone(j.skins[0])) - 1; }, /legs_lod2 uses another skeleton than legs/],
+  ["a missing clip", "humanoid-clips", (j) => { j.animations.find((a) => a.name === "kneel").name = "sit"; }, /no clip kneel/],
+  ["a suit with clips of its own", "megapol", (j) => { j.animations = [{ name: "idle", channels: [], samplers: [] }]; }, /clips belong in humanoid-clips/],
+  ["cloth that moves a leg", "civilian-female-2", (j) => { const w = j.animations.find((a) => a.name === "walk"); w.channels[0].target.node = j.nodes.findIndex((n) => n.name === "thigh_l"); }, /may only turn cloth, not move thigh_l/],
+  ["cloth that hangs from an arm", "civilian-female-2", (j) => { node(j, "hips").name = "x"; node(j, "hand_l").name = "hips"; node(j, "x").name = "hand_l"; }, /cloth bone skirt_00_0 hangs from hand_l/],
+  ["a body that turns a bone it does not name", "skeletoid", (j) => { info(j).turns = ["neck"]; }, /not move head/],
+  ["cloth for a clip nobody plays", "civilian-female-2", (j) => { j.animations[0].name = "waltz"; }, /waltz, which is not a shared clip/],
+  ["a clip that stretches a bone", "humanoid-clips", (j) => { j.nodes.find((n) => n.name === "forearm_l").translation[1] += 1; }, /may only turn/],
+  ["swapped hands", "megapol", (j) => { const l = node(j, "hand_l"), r = node(j, "hand_r"); l.name = "hand_r"; r.name = "hand_l"; }, /left hand belongs/],
+  ["a name three.js would change", "sd-turbo", (j) => { node(j, "flame").name = "flame.001"; }, /would be changed/],
+  ["an old format", "lancer-7000", (j) => { info(j).format = 0; }, /format 0, expected/],
+  ["an unknown status", "lancer-7000", (j) => { info(j).status = "done"; }, /unknown status/],
+  ["an unknown space", "lancer-7000", (j) => { info(j).space = "sea"; }, /unknown space/],
+  ["an unknown kind", "lancer-7000", (j) => { info(j).kind = "boat"; }, /unknown kind/],
+  ["missing extras", "lancer-7000", (j) => { delete j.scenes[0].extras; }, /no scene extras/],
+  ["an agent without a rig", "megapol", (j) => { delete info(j).rig; }, /must use a shared rig/],
+  ["an agent with its own rig", "megapol", (j) => { info(j).rig = "own"; }, /must use a shared rig/],
+  ["an unknown rig", "megapol", (j) => { info(j).rig = "dog"; }, /unknown rig dog/],
+  ["an extra bone", "megapol", (j) => { node(j, "neck").name = "collar"; }, /unexpected bone collar/],
+  ["two skeletons", "megapol", (j) => { j.skins.push(j.skins[0]); }, /share one skeleton/],
+  ["feet off the ground", "megapol", (j) => { node(j, "rig").translation = [0, 3, 0]; }, /feet belong at 0/],
+  ["a damaged file with no base", "valkyrie-interceptor.damaged", (j) => { delete info(j).variantOf; }, /sets variantOf/],
+  ["a base that claims to be a variant", "valkyrie-interceptor", (j) => { info(j).variantOf = "x"; }, /sets variantOf/],
+  ["a misspelt mount kind on equipment", "lancer-7000", (j) => { info(j).fits = "wepon"; }, /unknown mount kind wepon/],
+  ["a misspelt mount kind on a craft", "valkyrie-interceptor", (j) => { info(j).slots.slot_00 = "wepon"; }, /unknown mount kind wepon/],
+  ["a badly named slot", "valkyrie-interceptor", (j) => { info(j).slots.nose = "weapon"; }, /must be named slot_00/],
+  ["a hidden mount that does not exist", "valkyrie-interceptor", (j) => { info(j).hidden = ["slot_09"]; }, /hidden mount slot_09/],
+  ["a scaled socket", "lancer-7000", (j) => { node(j, "mount").scale = [2, 2, 2]; }, /socket mount is scaled/],
+  ["a mirrored socket", "lancer-7000", (j) => { node(j, "mount").scale = [-1, 1, 1]; }, /socket mount is scaled or mirrored/],
+  ["a socket with a mesh", "lancer-7000", (j) => { node(j, "mount").mesh = 0; }, /socket mount has a mesh/],
+  ["repeated node names", "lancer-7000", (j) => { node(j, "muzzle").name = "mount"; }, /must be unique/],
+  ["a space in a node name", "sd-turbo", (j) => { node(j, "flame").name = "the flame"; }, /would be changed/],
+  ["another model's material", "lancer-7000", (j) => { j.materials[0].name = "megapol.plate"; }, /must be named <model>/],
+  ["a face without a material", "lancer-7000", (j) => { delete j.meshes[0].primitives[0].material; }, /no material/],
+  ["see-through metal", "lancer-7000", (j) => { j.materials[0].alphaMode = "BLEND"; }, /only glass blends/],
+  ["a dark glow", "sd-turbo", (j) => { delete j.materials.find((m) => m.name.endsWith("glow")).emissiveFactor; }, /glow must emit/],
+  ["a separate occlusion texture", "lancer-7000", (j) => { j.materials.find((m) => m.name.endsWith("plate")).occlusionTexture.index = j.materials.find((m) => m.name.endsWith("plate")).normalTexture.index; }, /occlusion must share/],
+  ["a PNG texture", "lancer-7000", (j) => { j.images[0].mimeType = "image/png"; }, /embedded JPEG/],
+  ["missing normals", "lancer-7000", (j) => { delete j.meshes[0].primitives[0].attributes.NORMAL; }, /no normals/],
+  ["missing texture coordinates", "lancer-7000", (j) => { delete j.meshes[0].primitives.find((p) => !j.materials[p.material].name.endsWith("glow")).attributes.TEXCOORD_0; }, /no texture coordinates/],
+  ["lines instead of triangles", "lancer-7000", (j) => { j.meshes[0].primitives[0].mode = 1; }, /indexed triangles/],
+  ["a truncated accessor", "lancer-7000", (j) => { j.accessors[0].count += 100000; }, /runs past its buffer/],
+];
+for (const [title, id, change, expected, name] of cases) test(`rejects ${title}`, () => assert.match(broken(id, change, name), expected));
+
+const rewind = (j, bin, count) => {
+  // Swap two corners of the first triangles of the first mesh.
+  const p = j.meshes[node(j, "alien-scout").mesh].primitives[0], a = j.accessors[p.indices], v = j.bufferViews[a.bufferView];
+  const size = a.componentType === 5125 ? 4 : 2, at = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+  for (let i = 0; i < Math.min(count, a.count / 3); i++) {
+    const t = at + i * 3 * size, keep = Buffer.from(bin.subarray(t, t + size));
+    bin.copy(bin, t, t + size, t + 2 * size);
+    keep.copy(bin, t + size);
+  }
+};
+test("rejects one inside-out face", () => assert.match(broken("alien-scout", (j, b) => rewind(j, b, 1)), /point opposite ways/));
+test("rejects an inside-out hull", () => assert.match(broken("alien-scout", (j, b) => rewind(j, b, Infinity)), /disagree with their normals/));
+
+const poke = (id, find, value) => broken(id, (j, bin) => {
+  const p = j.meshes[node(j, id === "megapol" ? "body" : id)?.mesh ?? 0].primitives[0], a = j.accessors[find(p)], v = j.bufferViews[a.bufferView];
+  const at = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+  if (a.componentType === 5126) bin.writeFloatLE(value, at); else if (a.componentType === 5123) bin.writeUInt16LE(value, at); else bin.writeUInt32LE(value, at);
+});
+test("rejects a position that is not a number", () => assert.match(poke("lancer-7000", (p) => p.attributes.POSITION, NaN), /not finite/));
+test("rejects an index past the last vertex", () => assert.match(poke("lancer-7000", (p) => p.indices, 65000), /index out of range/));
+test("rejects texture coordinates outside the atlas", () => assert.match(poke("lancer-7000", (p) => p.attributes.TEXCOORD_0, 3), /leave the atlas/));
+test("rejects skin weights that do not add up", () => assert.match(poke("megapol", (p) => p.attributes.WEIGHTS_0, 7), /do not add up to 1/));
+
+// Turn whole parts round together with their normals, so that winding and
+// normals still agree. choose(part) picks the parts to turn.
+const inside = (id, choose) => broken(id, (j, bin, f) => {
+  for (const mesh of j.meshes) for (const p of mesh.primitives) {
+    const at = read(f, p.attributes.POSITION).data, idx = read(f, p.indices).data, up = new Map();
+    const key = (i) => [0, 1, 2].map((k) => Math.round(at[i * 3 + k] * 1e4)).join(), root = (k) => { while (up.get(k) !== k) k = up.get(k); return k; };
+    for (const i of idx) up.set(key(i), up.get(key(i)) ?? key(i));
+    for (let i = 0; i < idx.length; i += 3) for (const k of [1, 2]) if (root(key(idx[i])) !== root(key(idx[i + k]))) up.set(root(key(idx[i])), root(key(idx[i + k])));
+    const turned = choose([...new Set([...up.keys()].map(root))]);
+    const a = j.accessors[p.indices], v = j.bufferViews[a.bufferView], size = a.componentType === 5125 ? 4 : 2, start = (v.byteOffset ?? 0) + (a.byteOffset ?? 0);
+    for (let i = 0; i < idx.length; i += 3) if (turned.has(root(key(idx[i])))) {
+      const t = start + i * size, keep = Buffer.from(bin.subarray(t, t + size));
+      bin.copy(bin, t, t + size, t + 2 * size);
+      keep.copy(bin, t + size);
+    }
+    const n = j.accessors[p.attributes.NORMAL], nv = j.bufferViews[n.bufferView], from = (nv.byteOffset ?? 0) + (n.byteOffset ?? 0);
+    for (let i = 0; i < n.count; i++) if (up.has(key(i)) && turned.has(root(key(i)))) for (let k = 0; k < 3; k++) bin.writeFloatLE(-bin.readFloatLE(from + (i * 3 + k) * 4), from + (i * 3 + k) * 4);
+  }
+});
+test("rejects parts turned inside out with matching normals", () => {
+  let done = false;
+  const errors = inside("light-weapons-control", (parts) => { if (done) return new Set(); done = true; return new Set(parts.slice(0, 1)); });
+  assert.match(errors, /^1 closed parts are inside out/);
+});
+// Two boxes in one mesh; the second, small one is inside out.
+const boxes = (at, size = 1) => {
+  const position = [], index = [];
+  for (const [o, s, turn] of [[[0, 0, 0], 4, false], [at, size, true]]) {
+    const n = position.length / 3;
+    for (let i = 0; i < 8; i++) position.push(o[0] + s * (i & 1), o[1] + s * ((i >> 1) & 1), o[2] + s * (i >> 2));
+    for (const [a, b, c, d] of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) for (const t of [[a, b, c], [a, c, d]]) index.push(...(turn ? t.reverse() : t).map((i) => i + n));
+  }
+  const bin = Buffer.concat([Buffer.from(Float32Array.from(position).buffer), Buffer.from(Uint32Array.from(index).buffer)]), split = position.length * 4;
+  const json = { asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0], extras: { openapoc: { kind: "pod" } } }], nodes: [{ name: "x", mesh: 0 }], materials: [{ name: "x.glow", emissiveFactor: [1, 1, 1] }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }], buffers: [{ byteLength: bin.length }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: split }, { buffer: 0, byteOffset: split, byteLength: index.length * 4 }],
+    accessors: [{ bufferView: 0, componentType: 5126, type: "VEC3", count: position.length / 3 }, { bufferView: 1, componentType: 5125, type: "SCALAR", count: index.length }] };
+  return check(pack({ json, bin }), "x", { stale: false }).errors.join("\n");
+};
+for (const [title, at, size] of [["apart", [9, 9, 9]], ["sharing a corner", [4, 4, 4]], ["sharing part of an edge", [4, 4, 0]], ["of equal size sharing a whole edge", [4, 4, 0], 4]])
+  test(`finds an inside-out box ${title}`, () => assert.match(boxes(at, size), /^1 closed parts are inside out/m));
+
+test("rejects a whole model turned inside out", () => assert.match(inside("light-weapons-control", (parts) => new Set(parts)), /inside out: faces point inwards/));
+test("rejects a model whose source changed", () => {
+  const f = parse(file("lancer-7000"));
+  info(f.json).digest = "0";
+  assert.match(check(pack(f), "lancer-7000").errors.join(), /stale: rebuild/);
+});
+test("rejects files that are not GLB", () => {
+  assert.match(check(Buffer.from("no"), "x").errors.join(), /not a GLB/);
+  assert.match(check(file("lancer-7000").subarray(0, 5000), "lancer-7000").errors.join(), /length does not match/);
+});
+
+test("axes: +Z is forward, +X is the left side, +Y is up", () => {
+  // The two Queenspawn ends differ, so a flipped axis cannot pass.
+  const f = parse(file("queenspawn")), mesh = f.json.meshes[node(f.json, "queenspawn").mesh];
+  let front = -Infinity, back = Infinity;
+  for (const p of mesh.primitives) {
+    const { data } = read(f, p.attributes.POSITION);
+    for (let i = 2; i < data.length; i += 3) { front = Math.max(front, data[i]); back = Math.min(back, data[i]); }
+  }
+  assert.ok(front > 30 && back < -30 && back > -36, `${back} to ${front}`);
+  const m4000 = check(file("m4000"), "m4000").info.socketsAt;
+  assert.ok(m4000.muzzle[14] > 9 && m4000.support[13] < 0);
+  const hands = check(file("megapol"), "megapol").info.socketsAt;
+  assert.ok(hands.grip_l[12] > 3 && hands.grip_r[12] < -3 && hands.overhead[13] > 26);
+});
+
+test("suits must share one rest pose", () => {
+  const a = check(file("megapol"), "megapol").info, b = check(file("xcom-agent"), "xcom-agent").info;
+  assert.deepEqual(together(new Map([["a", a], ["b", b]])), []);
+  b.rest.forearm_l[13] += 0.1;
+  assert.match(together(new Map([["a", a], ["b", b]])).join(), /forearm_l rests differently/);
+});
+
+// Known joints that go deeper into the floor than FLOOR, in units, by clip. They
+// may not get worse. Lower or drop a value when its model gets better.
+const FLOOR = 0.5;
+const DEEPER = {
+  megapol: { knee_r: [[/^(kneel_to_prone|prone_to_kneel)/, 0.52]] },
+  "xcom-disruptor": {
+    elbow_l: [[/^crawl_two/, 0.79], [/^fire_prone$/, 0.88], [/^(aim|raise|lower)_prone$|prone.*_two_handed$/, 0.71]],
+  },
+};
+test("kneeling knees and prone elbows rest on the floor", () => {
+  const clips = parse(file("humanoid-clips")), bones = scene(clips.json).names, wrong = [];
+  const tracks = (f, name) => {
+    const a = f.json.animations?.find((a) => a.name === name);
+    return (a?.channels ?? []).map((c) => {
+      const { input, output } = a.samplers[c.sampler], bone = f.json.nodes[c.target.node].name;
+      return { node: bones.get(bone), path: c.target.path, times: read(f, input).data, ...read(f, output) };
+    }).filter((t) => t.node !== undefined); // without cloth
+  };
+  // The height row of each bone's matrix in every frame. All people share one
+  // rest pose, and their tracks have a key for each frame.
+  const play = (all) => Array.from({ length: Math.round(Math.max(...all.map((t) => t.times.at(-1))) * 24) + 1 }, (_, frame) => {
+    const nodes = clips.json.nodes.map((n) => ({ ...n }));
+    for (const { node, path, times, data, n } of all) {
+      const i = Math.max(0, times.findLastIndex((t) => t < (frame + 0.5) / 24));
+      nodes[node][path] = data.subarray(i * n, i * n + n);
+    }
+    return scene({ ...clips.json, nodes }).world.map((m) => [m[1], m[5], m[9], m[13]]);
+  });
+  const shared = new Map(clips.json.animations.filter((a) => /kneel|prone|crawl|fall|get_up/.test(a.name)).map(({ name }) => {
+    const base = tracks(clips, name);
+    return [name, { base, frames: play(base) }];
+  }));
+  for (const name of readdirSync(new URL("glb", import.meta.url))) {
+    const id = name.slice(0, -4), f = parse(file(id)), { json } = f;
+    if (info(json).rig !== "humanoid" || info(json).kind === "clips") continue;
+    const skin = json.skins[0], bind = read(f, skin.inverseBindMatrices).data;
+    const joints = skin.joints.map((j) => json.nodes[j].name), skins = { knee_l: new Map(), knee_r: new Map(), elbow_l: new Map(), elbow_r: new Map() };
+    for (const p of json.nodes.filter((n) => n.skin !== undefined).flatMap((n) => json.meshes[n.mesh].primitives)) {
+      const [at, joint, weight] = ["POSITION", "JOINTS_0", "WEIGHTS_0"].map((k) => read(f, p.attributes[k]).data);
+      for (let i = 0; i < at.length / 3; i++) {
+        const w = weight.subarray(i * 4, i * 4 + 4), j = joint.subarray(i * 4, i * 4 + 4), [, limb, side] = joints[j[w.indexOf(Math.max(...w))]].match(/^(thigh|shin|upperarm|forearm)_([lr])$/) ?? [];
+        if (limb) skins[`${limb.endsWith("arm") ? "elbow" : "knee"}_${side}`].set(at.subarray(i * 3, i * 3 + 3).join(), { at: at.subarray(i * 3, i * 3 + 3), j, w });
+      }
+    }
+    for (const [name, { base, frames }] of shared) {
+      const own = [name, name.replace(/_(one|two)_handed$/, "")].map((n) => tracks(f, n)).find((t) => t.length);
+      const rows = (own ? play([...base, ...own]) : frames).map((world) => joints.map((bone, i) => {
+        const row = world[bones.get(bone)];
+        return row && [0, 1, 2, 3].map((c) => row[0] * bind[i * 16 + c * 4] + row[1] * bind[i * 16 + c * 4 + 1] + row[2] * bind[i * 16 + c * 4 + 2] + row[3] * bind[i * 16 + c * 4 + 3]);
+      }));
+      for (const [part, points] of Object.entries(skins)) {
+        const low = rows.map((row) => {
+          let least = Infinity;
+          for (const { at, j, w } of points.values()) {
+            let y = 0;
+            for (let k = 0; k < 4; k++) if (w[k]) { const r = row[j[k]]; y += w[k] * (r[0] * at[0] + r[1] * at[1] + r[2] * at[2] + r[3]); }
+            if (y < least) least = y;
+          }
+          return least;
+        });
+        const deep = -Math.min(...low), limit = DEEPER[id]?.[part]?.find(([clip]) => clip.test(name))?.[1] ?? FLOOR;
+        if (deep > limit) wrong.push(`${id} ${name}: ${part} is ${deep.toFixed(2)} in the floor, limit ${limit}`);
+        // The joints that carry the body also have to reach the floor.
+        const rests = part === "knee_l" ? /^((aim|fire)_)?kneel(_(one|two)_handed)?$/ : part.startsWith("elbow") ? /^((aim|fire)_)?prone(_(one|two)_handed)?$/ : null;
+        const high = Math.max(...low);
+        if (rests?.test(name) && high > FLOOR) wrong.push(`${id} ${name}: ${part} is ${high.toFixed(2)} above the floor, limit ${FLOOR}`);
+      }
+    }
+  }
+  assert.deepEqual(wrong, []);
+});
+
+test("cloth lasts as long as its clip", () => {
+  const read_ = (id) => check(file(id), id, { stale: false }).info, dress = read_("civilian-female-2"), clips = read_("humanoid-clips");
+  assert.deepEqual(together(new Map([["humanoid-clips", clips], ["civilian-female-2", dress]])), []);
+  dress.seconds.walk *= 2;
+  assert.match(together(new Map([["humanoid-clips", clips], ["civilian-female-2", dress]])).join(), /cloth of walk lasts/);
+});
+
+test("a damaged variant keeps the sockets of its base", () => {
+  const a = check(file("valkyrie-interceptor"), "valkyrie-interceptor").info, b = check(file("valkyrie-interceptor.damaged"), "valkyrie-interceptor.damaged").info;
+  b.socketsAt.slot_00[12] += 1;
+  assert.match(together(new Map([["valkyrie-interceptor", a], ["b", b]])).join(), /slot_00 moved/);
+});
+
+test("repeated modules share one mesh", () => {
+  const { json } = parse(file("heavy-weapons-control"));
+  assert.equal(new Set(["module", "module_2", "module_3"].map((n) => node(json, n).mesh)).size, 1);
+});
+
+test("every model has a picture of its current file", () => {
+  const taken = JSON.parse(readFileSync(new URL("shots/shots.json", import.meta.url)));
+  for (const [id, m] of all().models) if (m.kind !== "clips") {
+    assert.equal(taken[id], createHash("sha256").update(file(id)).digest("hex").slice(0, 16), `${id}: run shots.py`);
+    assert.ok(existsSync(new URL(`shots/${id}.webp`, import.meta.url)), `${id}: run shots.py`);
+  }
+});
+
+test("the checklist agrees with the models", () => {
+  const rows = JSON.parse(readFileSync(new URL("checklist.json", import.meta.url))), { models } = all();
+  for (const [id, m] of models) if (!m.variantOf && m.kind !== "clips") for (const key of m.covers) {
+    const row = rows.find((r) => r.key === key);
+    const looks = row?.looks ?? [row?.model];
+    assert.ok(looks.includes(id), `${key}: run checklist.py again`);
+    assert.ok(looks.length > 1 || row.state === m.status, `${key}: run checklist.py again`);
+  }
+  for (const r of rows) {
+    for (const id of r.looks ?? [r.model ?? "megapol"]) assert.ok(models.has(id), r.key);
+    assert.equal(Boolean(r.damaged), models.has(`${r.model}.damaged`), r.key);
+  }
+});

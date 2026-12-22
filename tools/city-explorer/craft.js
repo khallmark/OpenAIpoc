@@ -9,24 +9,25 @@ function makeFleet(){
  layout(location=1) in vec3 normal;
  uniform mat3 pose;
  uniform vec3 origin;
- out vec3 p,n,eye;
+ out vec3 p,n,eye,world;
  flat out int material;
  void main(){
   p=vertex.xyz;material=int(vertex.w);
   n=pose*normal;
-  vec3 world=origin+pose*p*vec3(1.,1.,sqrt(1.5));
+  world=origin+pose*p*vec3(1.,1.,sqrt(1.5));
   eye=flight?(center-world)*vec3(1.,1.,sqrt(2./3.)):vec3(angle.xy*angle.w,angle.z)*100.;
   gl_Position=project(world);
  }`,`#version 300 es
  precision highp float;
  precision highp int;
- in vec3 p,n,eye;
+ in vec3 p,n,eye,world;
  flat in int material;
  layout(location=0) out vec4 color;
  layout(location=1) out vec4 surfaceInfo;
  uniform float moonlight;
  uniform bool dusk,studio;
  uniform float time;
+ ${nearbyGLSL}
  float grain(vec3 v){
   v=fract(floor(v)*vec3(.1031,.11369,.13787));
   v+=dot(v,v.yzx+19.19);
@@ -97,6 +98,7 @@ function makeFleet(){
   rgb+=spec*(.14*pow(shine,16.)+.88*pow(shine,115.)+strip)+vec3(.23,.27,.33)*rim;
   if(dusk)rgb*=vec3(1.,.81,.79);
   rgb=mix(rgb,rgb*vec3(.64,.77,.94)+vec3(.06,.13,.24)*rim,moonlight);
+  rgb+=nearbyLight(world,N)*(.16+.84*paint);
   vec3 mist=mix(dusk?vec3(.99,.66,.49):vec3(.77,.89,.96),vec3(.105,.17,.29),moonlight);
   color=vec4(mix(rgb,mist,smoothstep(230.,820.,length(eye))),1.);
  }`);
@@ -302,12 +304,126 @@ function makeFleet(){
   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4-i,gl.FLOAT,false,28,i*16);
  }
  gl.bindVertexArray(null);
- function place([first,count,offset,compact],[x,y,z,a],roll,pitch){
+ function place(part,[x,y,z,a],roll,pitch){
+  const [first,count,offset,compact]=part,next=remastered?.models.get(part);
   const u=Math.cos(a),v=Math.sin(a),c=Math.cos(roll),s=Math.sin(roll),b=Math.cos(pitch),t=Math.sin(pitch);
+  const pose=[u*c-v*s*t,v*c+u*s*t,-s*b,-v*b,u*b,t,u*s+v*c*t,v*s-u*c*t,c*b];
+  if(next&&newCraft)return remastered.draw(next,[x,y,z],pose);
   gl.uniform3f(uniform('origin'),x,y,z);
-  gl.uniformMatrix3fv(uniform('pose'),false,[u*c-v*s*t,v*c+u*s*t,-s*b,-v*b,u*b,t,u*s+v*c*t,v*s-u*c*t,c*b]);
+  gl.uniformMatrix3fv(uniform('pose'),false,pose);
   if(hangar.hidden&&!paused&&quality<.8)gl.drawElements(gl.TRIANGLES,compact,gl.UNSIGNED_INT,offset*4);
   else gl.drawArrays(gl.TRIANGLES,first,count);
  }
- return {shader,vao,place,scout,valk,hawk,bike};
+ // Set the camera and light of every craft, old and new. `sceneLight` is a
+ // frame of scene-light.js; without one, craft keep the light of the hangar.
+ function view(values){
+  this.last=values;activeProgram=shader;gl.useProgram(shader);gl.bindVertexArray(vao);
+  bindNearby(gl,shader,values.sceneLight);
+  for(const [name,v] of Object.entries(values)){
+   if(name==='sceneLight')continue;
+   if(typeof v==='boolean')gl.uniform1i(uniform(name),v);
+   else if(typeof v==='number')gl.uniform1f(uniform(name),v);
+   else gl[`uniform${v.length}fv`](uniform(name),v);
+  }
+  remastered?.view(values);
+ }
+ return {shader,vao,view,place,scout,valk,hawk,bike};
+}
+// The city multiplies its paint by a frame's colours as they are shown on the
+// screen. The library's models add light in linear colours, so convert the
+// shaded and the sunlit level. After dark, street lamps light them from below.
+function craftLight(frame){
+ const linear=c=>c**2.2,sky=frame.sky.map(linear);
+ return {...frame,sky,sunColor:frame.sunColor.map((c,i)=>linear(frame.sky[i]+c)-sky[i]),
+  ground:sky.map((c,i)=>c*.38+frame.night*[.075,.058,.036][i])};
+}
+// The model library's craft, with the fittings the hangar names. They replace
+// the hulls above as soon as they have loaded.
+let remastered,newCraft=true;
+const REMASTERED={bike:'Hoverbike',valk:'Valkyrie Interceptor',hawk:'Hawk Air Warrior',scout:'Alien Scout'};
+async function remaster(fleet){
+ const restore=()=>{gl.useProgram(fleet.shader);gl.bindVertexArray(fleet.vao)};
+ const [{T:{Box3,Matrix4,Vector3},load,attach},{createPen},{createEffects,devices},rows]=await Promise.all([import('./models/stage.js'),import('./models/live.js'),import('./models/effects.js'),
+  fetch('models/checklist.json').then(r=>r.json())]);
+ const finished=rows.filter(r=>r.model&&r.state!=='blockout'),named=new Map(finished.map(r=>[r.name,r.model])),models=new Map();
+ const pen=createPen(gl,{project:sunlight+projection,finish:`
+ uniform float moonlight;
+ uniform bool dusk,flight;
+ uniform vec3 center;
+ vec3 finish(vec3 rgb,vec3 n,vec3 world){
+  // The scene's own light already carries the hour.
+  if(!staged){
+   if(dusk)rgb*=vec3(1.,.81,.79);
+   // Moonlight tints what it falls on, not what shines by itself.
+   rgb=mix(rgb,rgb*vec3(.64,.77,.94),moonlight*(1.-min(1.,max(glow.r,glow.g))));
+  }
+  vec3 mist=mix(dusk?vec3(.99,.66,.49):vec3(.77,.89,.96),vec3(.105,.17,.29),moonlight);
+  float far=flight?length((center-world)*vec3(1.,1.,sqrt(2./3.))):0.;
+  return mix(rgb,mist,smoothstep(230.,820.,far));
+ }`});
+ async function fitted(name,pods=[]){
+  const open=n=>load(named.get(n),'models/glb/');
+  const craft=await open(name),left=await Promise.all(pods.filter(p=>named.has(p)).map(open)),carried=[...left];
+  for(const [slot,fits] of Object.entries(craft.info.slots??{})){
+   const k=left.findIndex(p=>p.info.fits===fits);
+   if(k>=0){const [pod]=left.splice(k,1);if(!craft.info.hidden?.includes(slot))attach(craft,slot,pod,'mount')}
+  }
+  const size=new Box3().setFromObject(craft.root).getSize(new Vector3());
+  // Where the first item fires from, in this file's axes.
+  const tip=carried[0]?.root.parent&&carried[0].root.getObjectByName('muzzle')?.getWorldPosition(new Vector3());
+  const effects=createEffects(craft,carried);
+  return {...pen.upload(craft.root),radius:size.length()*.56,effects,muzzle:tip&&[-tip.x,tip.z,tip.y]};
+ }
+ // `device` is one more item for every craft, such as a cloak.
+ let fitting=0;
+ async function outfit(device){
+  const mine=++fitting,next=await Promise.all(Object.entries(REMASTERED).filter(([,name])=>named.has(name)).map(async([key,name])=>
+   [fleet[key],await fitted(name,[...portraits[key][3].split(' · '),...device?[device]:[]])]));
+  for(const [part,craft] of next){
+   const old=mine===fitting?models.get(part):craft;
+   if(mine===fitting)models.set(part,craft);
+   if(old)pen.release(old);
+  }
+ }
+ await outfit();
+ // Lend a craft other equipment. Returns the model once it has loaded, and
+ // calls `ready` when it does. Without a craft, everything goes back.
+ let loan,own;
+ function lend(key,name,pods,ready){
+  if(own){const [part,model]=own;model?models.set(part,model):models.delete(part);own=null}
+  if(!key)return;
+  const id=[name,...pods].join();
+  if(loan?.id!==id){
+   if(loan)loan.model?pen.release(loan.model):loan.stale=true;
+   const mine=loan={id};
+   fitted(name,pods).then(model=>{if(mine.stale)return pen.release(model);mine.model=model;ready()},
+    e=>{mine.error=e;ready()});
+  }
+  if(loan.error)throw Error(`${pods[0]} could not be loaded.`);
+  if(!loan.model)return;
+  fleet[key]??=[0,0,0,0];
+  own=[fleet[key],models.get(fleet[key])];
+  models.set(fleet[key],loan.model);
+  return loan.model;
+ }
+ remastered={models,fitted,outfit,lend,release:pen.release,
+  devices:rows.filter(r=>devices.includes(r.model)).map(r=>r.name),
+  others:finished.filter(r=>/craft|ships|vehicles$/.test(r.group)&&!Object.values(REMASTERED).includes(r.name)).map(r=>r.name),
+  view({center,angle,flight,studio=false,sceneLight,...rest}){
+   const [a,b,t,c]=angle,k=Math.sqrt(2/3);
+   pen.use({...rest,night:rest.moonlight,sceneLight:sceneLight?craftLight(sceneLight):null,center,angle,flight,squash:[1,1,k],ortho:!flight,
+    eye:flight?[center[0],center[1],center[2]*k]:[a*c,b*c,t],
+    sun:[-.539,.27,.798],sunColor:studio?[1.5,1.46,1.38]:[1.8,1.7,1.55],
+    sky:studio?[.4,.43,.49]:[.34,.4,.48],ground:studio?[.17,.165,.165]:[.12,.115,.11]});
+   restore();
+  },
+  // Move the fans, fire and lights of a craft; see models/effects.js.
+  effects:part=>models.get(part)?.effects,
+  // Library axes are X to port, Y up and the nose along Z.
+  draw(model,[x,y,z],p){
+   const r=Math.sqrt(1.5);
+   pen.use({});
+   pen.draw(model,new Matrix4().set(p[0],p[6],p[3],x, p[1],p[7],p[4],y, p[2]*r,p[8]*r,p[5]*r,z, 0,0,0,1));
+   restore();
+  }};
 }

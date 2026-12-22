@@ -1,16 +1,14 @@
 import * as T from "./three.module.min.js";
-import { vertexShader, sampleGrid } from "./rig.js";
+import { characterMaterial, paintedGeometry, sampleGrid } from "./rig.js";
 import { createStudies } from "./studies.js";
 
-const root = document.getElementById("character-panel")?.shadowRoot ?? document;
-const $ = (s) => root.querySelector(s);
-const panel = $("dialog");
+const $ = (s) => document.querySelector(s);
 const asset = (name) => new URL(name, import.meta.url).href;
 const roster = $(".roster");
-const address = new URL(panel ? asset("./") : location.href);
+const address = new URL(location.href);
 function updateAddress() {
-  if (panel) $("#demos a").href = address;
-  else history.replaceState(null, "", address);
+  $("#models").href = `../models/#${unit?.key ?? ""}`;
+  history.replaceState(null, "", address);
 }
 const stage = $("article canvas"),
   source = $("#source canvas"),
@@ -25,54 +23,7 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000),
   scene = new T.Scene();
-const material = new T.ShaderMaterial({
-  side: T.DoubleSide,
-  uniforms: {
-    atlas: { value: null },
-    painted: { value: false },
-    a: { value: new T.Vector4() },
-    b: { value: new T.Vector4() },
-    cells: { value: new T.Vector2() },
-    slots: { value: new T.Vector2() },
-    blend: { value: 0 },
-    mode: { value: 0 },
-    grid: { value: new Float32Array(81) },
-    gridScale: { value: 1 },
-    rig: { value: 0 },
-    phase: { value: 0 },
-    swing: { value: 0 },
-    height: { value: 1 },
-    floorY: { value: 0 },
-  },
-  vertexShader,
-  fragmentShader: `varying vec3 p,n;
-    varying vec4 weights,uvA,uvB;
-    uniform bool painted;
-    uniform sampler2D atlas;
-    uniform vec4 a,b;
-    uniform vec2 cells;
-    uniform float blend,mode;
-    vec3 projectArt(vec4 view,float cell){
-      vec2 uv=vec2(dot(p.xz,vec2(view.y,-view.x)),.5*dot(p.xz,view.xy)-.8660254*p.y);
-      uv=clamp(.5+(uv+view.zw)/cells.y,.001,.999);
-      return texture2D(atlas,vec2((cell+uv.x)/cells.x,uv.y)).rgb;
-    }
-    uniform vec2 slots;
-    void main(){
-      vec3 norm=normalize(n)*(gl_FrontFacing?1.:-1.);
-      float sun=max(0.,dot(norm,normalize(vec3(-.72,1.633,.46))));
-      float fill=max(0.,dot(norm,normalize(cameraPosition)));
-      vec3 color;
-      if(painted){
-        color=weights.x*texture2D(atlas,uvA.xy).rgb+weights.y*texture2D(atlas,uvA.zw).rgb
-             +weights.z*texture2D(atlas,uvB.xy).rgb+weights.w*texture2D(atlas,uvB.zw).rgb;
-      }else color=mix(projectArt(a,slots.x),projectArt(b,slots.y),blend);
-      color*=vec3(.71,.76,.84)+.055*norm.y+vec3(.36,.29,.19)*sun+.09*fill;
-      if(mode==1.)color=vec3(.74,.85,.94)*(.27+.56*sun+.24*fill)+.16*pow(1.-fill,3.);
-      if(mode==2.)color=vec3(.43,.95,.87)*(.25+.75*fill);
-      gl_FragColor=vec4(color,1.);
-    }`,
-});
+const material = characterMaterial();
 const u = material.uniforms;
 const mesh = new T.Mesh(new T.BufferGeometry(), material);
 let hull = mesh.geometry,
@@ -121,7 +72,6 @@ function pause() {
   paused = true;
   play.textContent = clip ? "▶ Resume" : "▶ Play cycle";
 }
-panel?.addEventListener("close", pause);
 function animate() {
   paused = false;
   play.textContent = "Ⅱ Pause";
@@ -290,26 +240,6 @@ function thumbnail(img, index) {
   c.width = c.height = img.height;
   c.getContext("2d").drawImage(img, -index * c.width, 0);
   return c;
-}
-function paintedGeometry(buffer) {
-  const count = new Uint32Array(buffer, 0, 1)[0];
-  const data = new T.InterleavedBuffer(
-    new Float32Array(buffer, 4, count * 15),
-    15,
-  );
-  const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.InterleavedBufferAttribute(data, 3, 0));
-  for (const [i, name] of ["confidence", "frontSide", "backSide"].entries())
-    g.setAttribute(name, new T.InterleavedBufferAttribute(data, 4, 3 + 4 * i));
-  g.setIndex(
-    new T.BufferAttribute(
-      new Uint32Array(buffer, 4 + data.array.byteLength),
-      1,
-    ),
-  );
-  g.computeVertexNormals();
-  g.computeBoundingBox();
-  return g;
 }
 async function illustration(key) {
   const [buffer, map, back] = await Promise.all([
@@ -487,7 +417,7 @@ async function load(newCharacter = false) {
       match(data.ids[0] * 45);
     else draw();
     stage.dataset.model = clip ? unit.key + "-cycle" : data.path;
-    if (clip && (!panel || panel.open)) animate();
+    if (clip) animate();
     else pause();
   } catch (error) {
     if (token === request)
@@ -519,7 +449,7 @@ function select(item) {
   if (hasPlate(item)) pose.add(new Option("Static plate", "Plate"));
   if (item.poses[old] || (old === "Cycle" && item.clip)) pose.value = old;
   pose.disabled = pose.length === 1;
-  root
+  document
     .querySelectorAll("nav button")
     .forEach((b) => b.setAttribute("aria-pressed", b.id === item.key));
   address.hash = item.key;
@@ -559,7 +489,7 @@ if (address.searchParams.get("view") === "studio")
   setStudio(true);
 
 function stepCharacter(direction) {
-  const buttons = [...root.querySelectorAll("nav button")];
+  const buttons = [...document.querySelectorAll("nav button")];
   const index = buttons.findIndex(
     (b) => b.getAttribute("aria-pressed") === "true",
   );
@@ -575,7 +505,6 @@ function stepCharacter(direction) {
 $("#previous").onclick = () => stepCharacter(-1);
 $("#next").onclick = () => stepCharacter(1);
 document.addEventListener("keydown", (e) => {
-  if (panel && !panel.open) return;
   if (!roster.classList.contains("studio")) return;
   if (e.key === "Escape") {
     e.preventDefault();
@@ -625,7 +554,7 @@ studyButton.onclick = () => {
   updateMode();
   draw();
 };
-root.querySelectorAll("#mode button").forEach(
+document.querySelectorAll("#mode button").forEach(
   (button, i) =>
     (button.onclick = () => {
       if (i < 2) {

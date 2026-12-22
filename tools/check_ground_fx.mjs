@@ -76,6 +76,18 @@ let cases =
                   ],
               },
           ];
+if (set.id === '27CONSTR') {
+    // Through the lift shaft at the west window: panes and lift fields share one order.
+    const yaw = 0.14, pitch = 0.2, zoom = 3;
+    const u = (63.5 - 36) * 24 * Math.SQRT2, v = (6.5 - 36) * 24 * Math.SQRT2;
+    cases.push({
+        key: 'plan0', level: 3, seed: 7, width: 384, height: 240, solo: true,
+        yaw, pitch, zoom,
+        x: zoom * (v * Math.cos(yaw) - u * Math.sin(yaw)),
+        y: zoom * (-10 * 2.30940108 * Math.cos(pitch) - (u * Math.cos(yaw) + v * Math.sin(yaw)) * Math.sin(pitch)),
+        frames: [[0, 3]],
+    });
+}
 if (set.id === '15ACPOSH') {
     // Stage at street level, then reveal the glass above the same actors and rewind.
     const yaw = 175 * Math.PI / 180, pitch = 7 * Math.PI / 180, zoom = 1.7;
@@ -129,19 +141,19 @@ try {
     const page = await browser.newPage();
     await page.setRequestInterception(true);
     page.on('request', (request) => {
+        // Ground modules import shared ones from the folder above.
         const name = new URL(request.url()).pathname.slice(1);
-        if (!name)
+        if (name === 'ground/')
             return request.respond({
                 contentType: 'text/html',
                 body: '<style>body{margin:0}canvas{width:100%;height:100%}</style><canvas></canvas>',
             });
-        if (name === 'map') return request.respond({ body: map });
-        if (armour && /^characters\/[\w.]+\.js$/.test(name))
-            return request.respond({ contentType: 'text/javascript', body: readFileSync(join(root, '..', name)) });
-        if (!/^\w+\.js$/.test(name)) return request.abort();
-        return request.respond({ contentType: 'text/javascript', body: readFileSync(join(root, name)) });
+        if (name === 'ground/map') return request.respond({ body: map });
+        const path = name.startsWith('ground/') ? join(root, name.slice(7)) : join(root, '..', name);
+        if (!/^([\w-]+\/)*[\w.-]+\.js$/.test(name) || !existsSync(path)) return request.abort();
+        return request.respond({ contentType: 'text/javascript', body: readFileSync(path) });
     });
-    await page.goto('https://ground.test/');
+    await page.goto('https://ground.test/ground/');
     await page.addScriptTag({ path: join(root, '..', 'study.js') });
     await page.evaluate(async (armour) => {
         window.touchGPU = true;
@@ -152,7 +164,7 @@ try {
         const canvas = document.querySelector('canvas'),
             gpu = renderer(canvas);
         gpu.setAtlas(data);
-        if (armour) gpu.setRoster((await import('./characters/ground.js')).createGroundCharacter);
+        if (armour) gpu.setRoster((await import('../characters/ground.js')).createGroundCharacter);
         const gl = canvas.getContext('webgl2');
         let scene, camera;
         window.selectScene = (settings) => {

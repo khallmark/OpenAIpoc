@@ -121,10 +121,16 @@ window.study=(city,refresh,stormFrame,saved)=>{
  @media(max-width:770px) and (min-height:501px){aside.tool{bottom:115px}}
  #passes{background:#0b1c30;color:#a8ecf5;border:1px solid #507184}
  @media(max-width:460px){#study{flex-wrap:wrap;width:calc(100% - 20px);justify-content:center}#study input{width:23vw}footer:has(#map){bottom:106px}#camera{bottom:94px}aside.tool{bottom:148px}}
+ @media(max-width:680px){
+  body:has(#weapons[data-open]) #study{top:6px;bottom:auto}
+  body:has(#weapons[data-open]) :is(header,footer,#battle,#info,#camera,aside.tool){display:none}
+ }
  </style><button id="fixed">Current</button><button id="dynamic">Dynamic</button><label for="amount">${city?'Time':'Glow'}</label><input aria-label="${city?'Time of day':'Lift spill and lamp glow'}" id="amount" type="range" min="${city?6:0}" max="${city?22:150}" step="${city?.25:5}" value="${city?21:100}"><output></output><a href="${city?'ground/#02/13/1':'../#57'}">${city?'Lift':'City'} ↗</a>`;
  document.body.append(panel);
  const [fixed,dynamic,slider,out]=panel.querySelectorAll('button,input,output');
  const passes=document.createElement('select');
+ const day=document.createElement('button');
+ let beforeCompare;
  const weather=document.createElement('button'),rain=document.createElement('canvas');
  const storm=document.createElement('button');
  let animation,audio,sound,started,paintStrike,next=0,last=0;
@@ -169,6 +175,10 @@ window.study=(city,refresh,stormFrame,saved)=>{
  if(!city){
   // Ground maps draw their own rain and lightning in 3D. Each setting
   // decides which weather it can have.
+  day.id='day';day.textContent='Day';day.title='Daylight on outdoor surfaces';
+  day.setAttribute('aria-pressed','false');
+  day.onclick=()=>{day.setAttribute('aria-pressed',day.getAttribute('aria-pressed')!=='true');change(true)};
+  panel.append(day);
   for(const name of ['Lit','Base color','Normals','Sky exposure','Wet surfaces'])passes.add(new Option(name));
   storm.title='Localized lightning, arcs and thunder';
   storm.onclick=()=>{
@@ -222,7 +232,7 @@ window.study=(city,refresh,stormFrame,saved)=>{
   const wet=weather.getAttribute('aria-pressed')==='true';
   if(!city){
    const ok=b=>!b.disabled && b.getAttribute('aria-pressed')==='true';
-   refresh(on?n:null,passes.selectedIndex,ok(weather),ok(storm));
+   refresh(on?n:null,passes.selectedIndex,ok(weather),ok(storm),ok(day));
    return;
   }
   cancelAnimationFrame(animation);rain.hidden=!wet || !on || passes.selectedIndex!==0;
@@ -240,7 +250,18 @@ window.study=(city,refresh,stormFrame,saved)=>{
    paintStrike?.(ctx,0);
   }
  };
- return rig=>{
+ return (rig,compare)=>{
+  // Compare starts dry and bright beside the untinted sprite reference.
+  // Leave the controls live, and restore the previous scene on exit.
+  if(compare && !beforeCompare){
+   beforeCompare=[day,weather,storm].map(b=>b.getAttribute('aria-pressed'));
+   day.setAttribute('aria-pressed','true');
+   for(const b of [weather,storm])b.setAttribute('aria-pressed','false');
+  }else if(!compare && beforeCompare){
+   [day,weather,storm].forEach((b,i)=>b.setAttribute('aria-pressed',beforeCompare[i]));
+   beforeCompare=null;
+  }
+  day.hidden=day.disabled=!rig.rain;
   weather.disabled=!rig.rain;storm.disabled=!rig.storm;
   weather.title=rig.rain?'Rain with puddles, ripples and runoff':rig.indoor?'Sheltered indoors':'No rain here';
   storm.textContent=rig.psi?'ϟ Psi storm':'ϟ Storm';

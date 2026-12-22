@@ -24,7 +24,7 @@
       #divider span{position:absolute;bottom:calc(50% + 29px);left:30px;padding:4px 9px;background:#0a1828ef;border-radius:5px;font-size:12px;pointer-events:none}
       #divider span:first-child{left:auto;right:30px}
       #spriteStatus{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);padding:10px 16px;background:#0a1828ef;border-radius:6px;pointer-events:none;text-align:center}
-      .locked #hint,.airborne #spriteStatus{display:none}
+      .locked #hint,.airborne #spriteStatus,:is(.locked,.airborne,.fighting) #weapons{display:none}
       @media(max-width:1320px){#hint{display:none}}
       header{flex-wrap:wrap}header section{margin-left:auto}
       @media(max-width:600px){header section{width:100%;gap:5px;flex-wrap:wrap}#styles{order:-1;width:100%;justify-content:space-between}#styles button{padding:0 3px;flex:1}#lighting{margin-left:auto}#lighting,#dusk{padding:0 10px;min-height:34px}}
@@ -34,11 +34,10 @@
       @media(max-width:420px){#title select{font-size:12px;padding:0 3px}#title button{padding:0 6px}}
       #fly{background:#ffc46e;color:#0b1a2d;display:flex;gap:6px;align-items:center}#fly:hover{background:#ffdc9b}
       #ground:not([hidden]){display:flex;gap:6px;align-items:center;color:#ffce87;padding:0 10px}#ground svg{margin:0}
-      #roster{display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#ffce87;text-decoration:none;padding:0 10px;min-height:36px;border-radius:5px}#roster:hover{background:#2a465d}#roster svg{width:19px;stroke:currentColor;stroke-width:1.65;fill:none}
-      @media(max-width:420px){#roster{padding:0 6px;font-size:12px}#roster svg{display:none}}
-      #vehicles{color:#ffce87}
+      :is(#vehicles,#library):not([hidden]){display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#ffce87;text-decoration:none;padding:0 10px;min-height:36px;border-radius:5px}:is(#vehicles,#library):hover{background:#2a465d}
+      @media(max-width:700px){#title{flex-wrap:wrap}#title select{min-width:104px}#title :is(#vehicles,#library,#ground):not([hidden]){flex:1;justify-content:center;font-size:13px}#title #ground svg{display:none}}
       @media(max-width:850px){#title h1{display:none}}
-      @media(max-width:520px){#title #all{font-size:0;padding:0;width:32px}#all::after{content:'⛶';font-size:20px}#title #vehicles,#roster{padding:0 5px;font-size:12px}#roster svg{display:none}}
+      @media(max-width:520px){#title #all{font-size:0;padding:0;width:32px}#all::after{content:'⛶';font-size:20px}}
       #battle{display:flex;gap:6px;align-items:center;color:#ff9f8a}#battle svg{margin:0;fill:currentColor;stroke:none}#battle[aria-pressed=true]{color:#2a0d08;background:#ff9f8a}
       #battlePanel[hidden]{display:none}
       #battlePanel{position:fixed;left:50%;transform:translateX(-50%);width:1080px;max-width:calc(100% - 20px);gap:4px;white-space:nowrap}
@@ -174,8 +173,9 @@
           <option value="4">Outer blocks</option>
         </select>
         <button id="all" aria-label="Full city" title="Fit the entire city (Home)">Full city</button>
-        <button id="vehicles" title="Inspect the flight vehicles">Vehicles</button>
-        <!-- roster link -->
+        <a id="vehicles" href="models/?show=vehicles" title="Every craft with its loadout, old, new and original" hidden>Vehicles</a>
+        <a id="library" href="models/" title="Every model, old, new and original" hidden>Models</a>
+        <button id="ground" hidden title="Explore the ground missions"><svg viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Battlescape</button>
       </div>
       <section>
         <button
@@ -186,6 +186,7 @@
         >
           Lighting
         </button>
+        <button class="bar" id="remaster" aria-pressed="true" title="Draw the remastered craft, or the older ones" hidden>New craft</button>
         <button class="bar" id="dusk" aria-pressed="false" title="Toggle the evening palette">Dusk</button>
         <div class="bar" id="styles" role="group" aria-label="Surface rendering">
           <button
@@ -228,7 +229,6 @@
           </button>
           <button id="fly" title="Ride a Hoverbike or Valkyrie in first person"><svg viewBox="0 0 24 24"><path d="M2 16 12 3l10 13-10-4zM8 18l4-2 4 2"/></svg>Fly</button>
           <button id="battle" aria-pressed="false" title="Replay a city battle: ship weapons, explosions and building collapse"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.2L21 9l-5 4.3L17.5 20 12 16.6 6.5 20 8 13.3 3 9l6.6-.8z"/></svg>Battle</button>
-          <button id="ground" hidden title="Explore ground missions"><svg viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Ground</button>
         </div>
         <div class="bar" id="tools">
           <button class="icon" id="reset" aria-label="Reset angle" title="Reset angle (R)">
@@ -305,6 +305,7 @@
         <label>Attack mode<select id="stance" aria-label="Attack mode">
           <option>Aggressive</option><option selected>Standard</option><option>Defensive</option><option>Evasive</option>
         </select></label>
+        <label id="deviceLabel" hidden>Extra device<select id="device" aria-label="Extra device on every craft"><option value="">None</option></select></label>
       </div>
       <div id="stick"><div><button data-key="w">Go</button><button data-key="s">Back</button></div><div><button data-key="e">Up</button><button data-key="q">Down</button></div></div>
       <div id="gauges"></div>
@@ -315,6 +316,10 @@
         <div class="bar" id="fleet">
           <button data-model="bike">Hoverbike</button><button data-model="valk">Valkyrie</button>
           <button data-model="hawk">Hawk</button><button data-model="scout">Scout</button>
+        </div>
+        <select class="bar" id="others" aria-label="More craft from the model library" hidden><option value="" disabled selected>More craft…</option></select>
+        <div class="bar" id="versus" role="group" aria-label="Model version" hidden>
+          <button data-finish="new" aria-pressed="true">New</button><button data-finish="both" aria-pressed="false">New and old</button><button data-finish="old" aria-pressed="false">Old</button>
         </div>
         <button class="bar" id="backFlight">Back to flight</button>
       </nav>
@@ -328,6 +333,7 @@
       </div>
     </div>
     <div id="loading" role="status">Building Mega-Primus…</div>
+    <script type="importmap">{"imports":{"three":"./characters/three.module.min.js"}}</script>
     <script>
       /*study*/
       const $=id=>document.getElementById(id), city=$('city'), map=$('map');
@@ -339,6 +345,7 @@
        /*geometry*/
        /*lighting*/
        /*landmarks*/
+       /*scene-light*/
        /*renderer*/
        /*craft*/
        /*physics*/
@@ -347,7 +354,30 @@
        /*reflections*/
        /*storm*/
        /*battle*/
+       let range;
        /*camera*/
+       if(!$('library').hidden){
+        const {mountCity}=await import('./playground/city.js');
+        range=mountCity({canvas:city,instances,worldVertices,pick,pose,mount,trace,fittings,damageScene,weapon,
+         lend:(...loan)=>remastered?.lend(...loan),library:()=>!!remastered&&newCraft,
+         view:()=>({X,Y,Z,angle,tilt,s}),
+         focus:(x,y,z,zoom)=>{
+          X=x;Y=y;Z=z;s=zoom;fit=false;
+          if(matchMedia('(max-width:680px)').matches)[X,Y]=plane(0,innerHeight*.17);
+          update();
+         },
+         enter:()=>{
+          if(flying)$('land').click();
+          modes[0].click();closeBattle();openFleet();
+          if(lightingPass){$('passes').selectedIndex=0;$('passes').onchange()}
+         },
+         show:(next,t)=>{
+          if(scene!==next){closeBattle(true);scene=next}
+          battleOn=!!next;battleT=t;intact=false;cameraName='free';update();
+         }});
+        for(const button of [...modes,$('battle'),$('fly'),$('remaster')])
+         button.addEventListener('click',()=>range.close(),true);
+       }
       }
       const district=$('district'),url=new URL(location.href),choice=url.searchParams.get('map');
       district.value=/^[1-5]$/.test(choice)?choice:'1';

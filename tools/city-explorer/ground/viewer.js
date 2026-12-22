@@ -1,6 +1,9 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
+import {propModels} from './props.js';
+import {mountGround} from '../playground/ground.js';
+let range;
 
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
@@ -11,8 +14,9 @@ const camera = {...iso, mode: 'model', walls: true, solo: false, split: .5};
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const fight = {timeline: null, time: 0, playing: false, start: 0, seed: 7};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let gpu, catalog, model, pack, map, prepared, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
-const [initialSet, initialLayout, initialFloor] = location.hash.slice(1).split('/');
+let look = 'vanilla';
+let gpu, units, catalog, model, pack, map, prepared, props, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
+const [initialSet, initialLayout, initialFloor, initialLook] = location.hash.slice(1).split('/');
 
 reducedMotion.onchange = draw;
 function draw() {
@@ -21,6 +25,10 @@ function draw() {
     cancelAnimationFrame(checkFrame);
     frame = requestAnimationFrame(time => {
         frame = null;
+        range?.refresh();
+        // The shot's own light, then that of fires, gas and devices.
+        if (range?.active && camera.fx) camera.fx.nearby = [...range.lights, ...camera.fx.lights.filter(l => l.act)
+            .map(({at, color, power, radius}) => ({position: at, color, intensity: power, radius}))].slice(0, 8);
         if (fight.playing) {
             // A queued frame can predate the click that resumed playback.
             fight.time = clamp((time-fight.start)/1000, fight.time, fight.timeline.duration);
@@ -28,7 +36,7 @@ function draw() {
         }
         if (fight.timeline) {
             const cut = [camera.solo ? (camera.level-1)*20 : -Infinity, camera.level*20];
-            camera.fx = sample(fight.timeline, fight.time, cut);
+            camera.fx = sample(fight.timeline, fight.time, cut, units?.on && units.muzzles);
             $('clock').value = fight.time;
             $('clockText').textContent = `${fight.time.toFixed(1)} s`;
         }
@@ -77,11 +85,13 @@ function zoom(factor, x = 0, y = 0) {
 }
 
 function changeMode(mode) {
+    range?.close();
     camera.mode = mode;
     const locked = mode === 'classic' || mode === 'compare';
     for (const button of $('modes').children) button.setAttribute('aria-pressed', button.dataset.mode === mode);
     for (const id of ['turnLeft','turnRight','top']) $(id).disabled = locked;
     divider.hidden = mode !== 'compare';
+    if (camera.profile) configure?.(rigs[camera.profile], mode === 'compare');
     if (locked) orbit(iso.yaw - camera.yaw, iso.pitch);
     $('hint').textContent = matchMedia('(pointer: coarse)').matches
         ? (locked ? 'Drag to pan · Pinch to zoom' : 'Drag to rotate · Two fingers to pan and zoom')
@@ -90,8 +100,9 @@ function changeMode(mode) {
 }
 
 function floor(level) {
+    range?.close();
     if (!map) return;
-    $('battleNote').hidden = true;
+    note();
     const direction = Math.sign(level - camera.level);
     while (direction && level > 0 && level <= map.size[2] && !map.occupied.has(level)) level += direction;
     if (!map.occupied.has(level)) return;
@@ -103,7 +114,8 @@ function floor(level) {
     $('levels').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
     $('solo').setAttribute('aria-pressed', camera.solo);
     $('walls').setAttribute('aria-pressed', camera.walls);
-    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}`);
+    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}${look==='enhanced' ? '/enhanced' : ''}`);
+    if ($('lineup').value) gather();
     draw();
 }
 
@@ -117,11 +129,28 @@ function climate(id) {
     return n === 37 ? 'base' : n >= 39 && n <= 48 ? 'alien' : n >= 51 ? 'ufo' : n === 11 || n === 28 ? 'city' : 'interior';
 }
 
+// Vanilla and enhanced props share everything but their meshes, so the camera,
+// the floor and a running firefight all carry over.
+function dress() {
+    props[look] ??= propModels(prepared, look);
+    gpu.setAtlas({...prepared, vertices: props[look].vertices});
+}
+function chooseLook(name) {
+    if (name === look) return;
+    look = name;
+    for (const button of $('looks').children) button.setAttribute('aria-pressed', button.dataset.look === look);
+    if (!map) return;
+    dress();
+    gpu.setMap(props[look].scene(map));
+    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${camera.level}${look==='enhanced' ? '/enhanced' : ''}`);
+    draw();
+}
+
 function showLayout(level) {
     liftView = false;
     const view = pack.views[layout.selectedIndex];
     map = model ? model.scene(pack, view.key) : view;
-    gpu.setMap(map);
+    gpu.setMap(props[look].scene(map));
     clearFight();
     const [w,h,d] = map.size;
     $('dimensions').textContent = `${view.label} · ${w} × ${h} × ${d} tiles`;
@@ -166,12 +195,13 @@ async function load(choice,level) {
             next.views = model.choices(next);
         }
         prepared = model ? model.prepare(next, catalog.palette) : next;
-        gpu.setAtlas(prepared);
+        props = {};
+        dress();
         pack = next;
         camera.profile = climate(set.id);
-        configure?.(rigs[camera.profile]);
+        configure?.(rigs[camera.profile], camera.mode === 'compare');
         $('name').textContent = set.title;
-        document.title = `${set.title} · Ground missions`;
+        document.title = `${set.title} · Battlescape`;
         $('source').textContent = `${set.group} · ${set.id} · ${set.count} sector${set.count === 1 ? '' : 's'}`;
         layout.replaceChildren();
         const group = document.createElement('optgroup');
@@ -208,9 +238,42 @@ function orbit(delta, pitch = camera.pitch) {
     camera.pitch = pitch;
     draw();
 }
+function note(text = '') {
+    $('battleNote').textContent = text;
+    $('battleNote').hidden = !text;
+}
+// Stand the line-up on this floor, near the middle of the view.
+async function gather(show) {
+    const here = map, {level, yaw, pitch} = camera, side = -camera.x/camera.zoom;
+    const depth = ((level-1-map.size[2]/2)*20*2.30940108*Math.cos(pitch) - camera.y/camera.zoom)/Math.sin(pitch);
+    const near = [map.size[0]*12+(depth*Math.cos(yaw)+side*Math.sin(yaw))/Math.SQRT2,
+                  map.size[1]*12+(depth*Math.sin(yaw)-side*Math.cos(yaw))/Math.SQRT2];
+    if (show) note('Loading the line-up…');
+    try {
+        const found = await units.gather($('lineup').value, map, level, near);
+        if (!found || map !== here) return;
+        const {missing, middle, width, height} = found;
+        note(!(width > 0) ? 'No room for a line-up here. Choose another floor or layout.' : missing.length ? `No room on this floor for: ${missing.join(', ')}.` : '');
+        if (show && width > 0) focus(middle, Math.min(canvas.clientWidth*.75/width, canvas.clientHeight*.5/height)/Math.SQRT2/fitZoom);
+        draw();
+    } catch (e) {
+        console.warn('The line-up could not be loaded.', e);
+        lineUp('');
+        note('The line-up could not be loaded. Try again.');
+    }
+}
+function lineUp(kind) {
+    range?.close();
+    $('lineup').value = kind;
+    note();
+    units?.dismiss();
+    if (kind) gather(true);
+    draw();
+}
 function clearFight() {
+    range?.close();
     camera.fx = null;
-    $('battleNote').hidden = true;
+    note();
     fight.timeline = null;
     fight.playing = false;
     fight.time = 0;
@@ -221,11 +284,13 @@ function clearFight() {
 }
 // Bake once per map, floor and seed; every frame after that is a lookup.
 function arm() {
+    range?.close();
     if (fight.timeline) return true;
+    lineUp('');
     const {atlas, vertices} = prepared;
     const timeline = stage(map, {seed: fight.seed, level: camera.level, atlas, vertices});
     if (!timeline.shots.length) {
-        $('battleNote').hidden = false;
+        note('No room for a firefight here. Choose another floor or layout.');
         return false;
     }
     fight.timeline = timeline;
@@ -255,35 +320,52 @@ $('fire').onclick = () => {
 $('replay').onclick = () => { seek(0); play(true); };
 $('intact').onclick = () => { clearFight(); draw(); };
 $('clock').oninput = () => seek(Number($('clock').value));
+$('remaster').onclick = () => {
+    range?.close();
+    units.on = !units.on;
+    $('remaster').setAttribute('aria-pressed', units.on);
+    draw();
+};
+$('lineup').onchange = () => {
+    if (!map) return lineUp('');
+    if ($('lineup').value) {
+        clearFight();
+        if (camera.mode === 'classic') changeMode('model');
+    }
+    lineUp($('lineup').value);
+};
 $('seed').onchange = () => {
     fight.seed = clamp(Math.floor(Number($('seed').value)), 1, 9999);
     $('seed').value = fight.seed;
     clearFight();
     draw();
 };
+// Fixed reference camera: centre a world point at a zoom relative to fit.
+function focus(point, scale = 3, yaw = iso.yaw, pitch = iso.pitch) {
+    liftView = false;
+    const v = [(point[0]-map.size[0]*12)*Math.SQRT2, (point[1]-map.size[1]*12)*Math.SQRT2, (point[2]-map.size[2]*10)*2.30940108];
+    const depth = v[0]*Math.cos(yaw)+v[1]*Math.sin(yaw);
+    const sx = v[0]*Math.sin(yaw)-v[1]*Math.cos(yaw), sy = v[2]*Math.cos(pitch)-depth*Math.sin(pitch);
+    Object.assign(camera, {yaw, pitch, zoom: fitZoom*scale});
+    camera.x = -sx*camera.zoom;
+    camera.y = sy*camera.zoom;
+    draw();
+}
 // Reproducible captures: groundFx.load(seed, floor) then groundFx.seek(seconds).
 window.groundFx = {
     seek,
     load: (seed = 7, level = camera.level) => { fight.seed = seed; $('seed').value = seed; floor(level); clearFight(); arm(); draw(); return fight.timeline; },
     get timeline() { return fight.timeline; },
     camera,
-    // Fixed reference camera: centre a world point at a zoom relative to fit.
-    focus(point, scale = 3, yaw = iso.yaw, pitch = iso.pitch) {
-        liftView = false;
-        const v = [(point[0]-map.size[0]*12)*Math.SQRT2, (point[1]-map.size[1]*12)*Math.SQRT2, (point[2]-map.size[2]*10)*2.30940108];
-        const depth = v[0]*Math.cos(yaw)+v[1]*Math.sin(yaw);
-        const sx = v[0]*Math.sin(yaw)-v[1]*Math.cos(yaw), sy = v[2]*Math.cos(pitch)-depth*Math.sin(pitch);
-        Object.assign(camera, {yaw, pitch, zoom: fitZoom*scale});
-        camera.x = -sx*camera.zoom;
-        camera.y = sy*camera.zoom;
-        draw();
-    }
+    look: chooseLook,
+    focus
 };
 $('prev').onclick = () => step(-1);
 $('next').onclick = () => step(1);
 tileset.onchange = () => load();
 layout.onchange = () => showLayout();
 for (const button of $('modes').children) button.onclick = () => changeMode(button.dataset.mode);
+for (const button of $('looks').children) button.onclick = () => chooseLook(button.dataset.look);
 $('solo').onclick = () => { camera.solo = !camera.solo; floor(camera.level); };
 $('walls').onclick = () => { camera.walls = !camera.walls; floor(camera.level); };
 $('reset').onclick = () => fit();
@@ -316,6 +398,7 @@ window.onkeydown = e => {
     if (e.target.matches('select,input') || e.ctrlKey || e.metaKey || e.altKey || !map) return;
     const id = {q:'turnLeft',e:'turnRight',r:'reset',t:'top',w:'walls',i:'solo',f:'fire',b:'replay','+':'plus','=':'plus','-':'minus'}[e.key.toLowerCase()];
     if (id) $(id).click();
+    if (e.key.toLowerCase() === 'v') chooseLook(look === 'vanilla' ? 'enhanced' : 'vanilla');
     if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
         e.preventDefault();
         floor(camera.level + (e.key === 'ArrowUp' ? 1 : -1));
@@ -363,13 +446,15 @@ divider.onpointermove = e => {
 };
 
 try {
-    if ($('city')) $('city').href = '../'+location.search;
+    // The address keeps the city's camera for the way back.
+    for (const id of ['city', 'library']) if ($(id)) $(id).href += location.search;
+    if ($('vehicles')) $('vehicles').href += location.search.replace('?', '&');
     gpu = renderer(canvas);
-    if ($('roster')) {
+    if ($('library')) {
         import('../characters/ground.js').then(({createGroundCharacter}) => {
             gpu.setRoster(createGroundCharacter);
             if (fight.timeline) draw();
-        }).catch(e => console.warn('Using basic Ground figures; roster unavailable.', e));
+        }).catch(e => console.warn('Using basic Ground figures; the detailed ones are unavailable.', e));
     }
     catalog = await (await fetch('catalog.json?v=2',{cache:'no-cache'})).json();
     if (catalog.palette) model = await import('./model.js');
@@ -386,14 +471,31 @@ try {
     }
     tileset.value = catalog.sets.find(s=>s.id.slice(0,2)===initialSet)?.id ?? '02POLICE';
     changeMode('model');
-    configure = window.study(false, (value, pass, rain, storm) => {
-        Object.assign(camera, {lit: value != null, spill: value != null ? value/100 : 0, glow: (value ?? 100)/100, pass, rain, storm});
+    configure = window.study(false, (value, pass, rain, storm, day) => {
+        Object.assign(camera, {lit: value != null, spill: value != null ? value/100 : 0, glow: (value ?? 100)/100, pass, rain, storm, day});
         draw();
     });
     // Without a link, open on the police lift close-up from the city study.
     const lift = !location.hash || location.hash.startsWith('#02/13/');
+    if (initialLook === 'enhanced') chooseLook(initialLook);
     await load(lift ? '13' : initialLayout, lift ? Number(initialFloor) || 1 : Number(initialFloor));
     liftView = lift;
     if (lift) closeUp();
+    range = mountGround({canvas, camera, getMap:()=>map, getUnits:()=>units, getVertices:()=>prepared.vertices, draw,
+        enter:()=>{
+            liftView=false;
+            clearFight();
+            lineUp('');
+            if (camera.pass) $('passes').selectedIndex=0;
+            changeMode('model');
+        }});
+    // The model library is optional. Fetch it after the map.
+    import('./units.js').then(async ({openUnits}) => {
+        units = await openUnits(canvas.getContext('webgl2'), () => { range.retry(); draw(); });
+        gpu.setUnits(units);
+        range.retry();
+        $('remaster').hidden = $('lineup').hidden = false;
+        draw();
+    }).catch(e => console.warn('Using the older Ground figures; model library unavailable.', e));
     if(location.search.includes('bench'))window.renderStudy=(spill,time)=>gpu.draw({...camera,spill},time);
 } catch (e) { error(e); }

@@ -210,7 +210,8 @@ if(CITY_RENDERER_JS)
 	if(CITY_NODE AND TARGET OpenGL::EGL AND TARGET OpenGL::GLES3)
 		get_filename_component(city_dir "${CITY_RENDERER_JS}" DIRECTORY)
 		set(shader_baker "${CMAKE_SOURCE_DIR}/tools/bake_viewer_shaders.mjs")
-		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs")
+		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs"
+			"${city_dir}/scene-light.js")
 		if(EXISTS "${city_dir}/study.js")
 			list(APPEND shader_inputs "${city_dir}/study.js")
 		endif()
@@ -237,6 +238,7 @@ if(CITY_RENDERER_JS)
 			add_custom_command(OUTPUT "${fleet}" "${controls}"
 				COMMAND ${CITY_NODE} "${baker}" "${city_dir}" "${fleet}" "${controls}"
 				DEPENDS "${baker}" "${CITY_RENDERER_JS}" "${city_dir}/craft.js"
+					"${city_dir}/scene-light.js"
 					"${city_dir}/flight.js" "${city_dir}/explore.template" VERBATIM)
 			target_sources(OpenApoc_GameUI PRIVATE tileview/cityflight.cpp "${fleet}" "${controls}")
 			target_compile_definitions(OpenApoc_GameUI PUBLIC CITY_FLIGHT)
@@ -248,7 +250,7 @@ if(CITY_RENDERER_JS)
 			if(EXISTS "${city_dir}/ground/effects.js")
 				set(fx_art "${CMAKE_CURRENT_BINARY_DIR}/groundart.h")
 				list(APPEND shader_inputs "${city_dir}/ground/effects.js" "${city_dir}/ground/arms.js"
-					"${city_dir}/ground/battle.js")
+					"${city_dir}/ground/battle.js" "${city_dir}/ground/looks.js" "${city_dir}/ground/lamps.js")
 				target_sources(OpenApoc_GameUI PRIVATE tileview/groundfx.cpp "${fx_art}")
 				target_compile_definitions(OpenApoc_GameUI INTERFACE GROUND_FX)
 				set_source_files_properties(tileview/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)
@@ -257,7 +259,7 @@ if(CITY_RENDERER_JS)
 				COMMAND ${CITY_NODE} "${shader_baker}" "${ground_js}" "${ground_shaders}" ground ${fx_art}
 				DEPENDS "${ground_js}" ${shader_inputs} VERBATIM)
 			target_sources(OpenApoc_GameUI PRIVATE tileview/groundgl.cpp tileview/groundmesh.cpp
-				tileview/groundmotion.cpp "${ground_shaders}")
+				tileview/groundmotion.cpp tileview/groundlighting.cpp "${ground_shaders}")
 			target_compile_definitions(OpenApoc_GameUI PUBLIC GROUND_GLES)
 		endif()
 		target_include_directories(OpenApoc_GameUI PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")

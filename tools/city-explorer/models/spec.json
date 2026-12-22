@@ -1,0 +1,70 @@
+{
+  "format": 1,
+  "spaces": {
+    "ground": { "unitsPerTile": [24, 24, 32.66], "note": "isotropic; multiply height by sqrt(3/8) for the 24 x 24 x 20 Ground grid" },
+    "city": { "unitsPerTile": [32, 32, 13.06], "note": "isotropic; multiply height by sqrt(3/2) for the 32 x 32 x 16 City grid" }
+  },
+  "slots": {
+    "plate": "hard armour or bare structural metal",
+    "trim": "secondary metal, edging, chrome",
+    "dark": "black metal, polymer, straps",
+    "paint": "coloured lacquer; the slot to recolour for another owner",
+    "suit": "fabric or flexible undersuit",
+    "grip": "rubber, knurling",
+    "visor": "opaque dark lens or canopy",
+    "glass": "see-through; alpha blended",
+    "glow": "emissive only, no textures",
+    "skin": "human or alien skin",
+    "hide": "thick alien hide or ship hull",
+    "vein": "raised veins and scars",
+    "gill": "wet internal tissue",
+    "claw": "horn, teeth, claws, bone",
+    "clay": "blockout only; never in a finished model"
+  },
+  "budgets": {
+    "agent": { "triangles": 20000, "texture": 2048 },
+    "weapon": { "triangles": 8000, "texture": 1024 },
+    "item": { "triangles": 2000, "texture": 512 },
+    "alien": { "triangles": 18000, "texture": 2048 },
+    "turret": { "triangles": 8000, "texture": 1024 },
+    "craft": { "triangles": 12000, "texture": 1024 },
+    "ufo": { "triangles": 16000, "texture": 1024 },
+    "pod": { "triangles": 8000, "texture": 512 }
+  },
+  "parts": ["body", "legs", "helmet", "left_arm", "right_arm"],
+  "rigs": {
+    "humanoid": ["root", "hips", "spine", "chest", "neck", "head",
+      "clavicle_l", "upperarm_l", "forearm_l", "hand_l",
+      "clavicle_r", "upperarm_r", "forearm_r", "hand_r",
+      "thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"]
+  },
+  "upper": { "humanoid": ["spine", "chest", "neck", "head", "clavicle_l", "upperarm_l", "forearm_l", "hand_l", "clavicle_r", "upperarm_r", "forearm_r", "hand_r"] },
+  "cloth": { "humanoid": { "bones": "^skirt_\\d\\d_\\d$", "limit": 40, "note": "hang from the hips; their clips stay in the model's own file and only turn them" } },
+  "clipFiles": { "humanoid": "humanoid-clips" },
+  "clips": { "humanoid": [
+    "idle", "idle_two_handed", "walk", "walk_two_handed", "run", "run_two_handed", "kneel", "kneel_two_handed", "prone", "aim", "aim_kneel",
+    "aim_prone", "aim_moving", "fire", "fire_kneel", "fire_prone", "fire_moving", "aim_down", "aim_down_one_handed", "aim_fly",
+    "aim_fly_one_handed", "aim_kneel_one_handed", "aim_moving_one_handed", "aim_one_handed", "aim_prone_one_handed", "aim_up", "aim_up_one_handed",
+    "crawl", "crawl_one_handed", "crawl_two_handed", "dead", "downed", "fall", "fall_fly", "fall_kneel", "fall_prone", "fire_down",
+    "fire_down_one_handed", "fire_fly", "fire_fly_one_handed", "fire_kneel_one_handed", "fire_moving_one_handed", "fire_one_handed",
+    "fire_prone_one_handed", "fire_up", "fire_up_one_handed", "fly", "fly_back", "fly_forward", "fly_left", "fly_one_handed", "fly_right",
+    "fly_two_handed", "get_up", "idle_one_handed", "jump", "jump_air", "kneel_one_handed", "kneel_to_prone", "kneel_to_prone_one_handed",
+    "kneel_to_prone_two_handed", "kneel_to_stand", "kneel_to_stand_one_handed", "kneel_to_stand_two_handed", "land", "lower", "lower_fly",
+    "lower_fly_one_handed", "lower_kneel", "lower_kneel_one_handed", "lower_one_handed", "lower_prone", "lower_prone_one_handed",
+    "prone_one_handed", "prone_to_kneel", "prone_to_kneel_one_handed", "prone_to_kneel_two_handed", "prone_two_handed", "raise", "raise_fly",
+    "raise_fly_one_handed", "raise_kneel", "raise_kneel_one_handed", "raise_one_handed", "raise_prone", "raise_prone_one_handed", "run_one_handed",
+    "stand_to_kneel", "stand_to_kneel_one_handed", "stand_to_kneel_two_handed", "strafe_left", "strafe_left_one_handed", "strafe_left_two_handed",
+    "strafe_right", "strafe_right_one_handed", "strafe_right_two_handed", "throw", "walk_back", "walk_back_one_handed", "walk_back_two_handed",
+    "walk_one_handed"] },
+  "sockets": {
+    "agent": ["grip_r", "grip_l", "back", "overhead"],
+    "weapon": ["grip", "support", "muzzle"],
+    "item": ["grip"],
+    "alien": [],
+    "turret": ["muzzle"],
+    "craft": ["exhaust"],
+    "ufo": [],
+    "pod": ["mount"]
+  },
+  "extensions": ["KHR_materials_emissive_strength"]
+}

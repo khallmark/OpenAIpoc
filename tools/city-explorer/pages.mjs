@@ -1,9 +1,12 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {dirname,join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {decode as ground} from './ground/decode.js';
+import {repairStairs} from './ground/stairs.mjs';
+import {repairSlopes} from './ground/slopes.mjs';
+import {change,history} from './models/versions.mjs';
 
 // Build from the viewer sources and checked render files only. A
 // private offline page must never be an input to the Pages assembly step.
@@ -32,20 +35,6 @@ const files=new Map();
 function addPage(path,html,title,description,alt){
  const url=`https://khallmark.github.io/OpenApoc/${path}`;
  const image=`${path}preview.jpg`;
- if(roster){
-  const dir=path?'../characters/':'characters/';
-  const controls=source('characters/index.html').match(/<aside>[\s\S]*<\/main>/)[0]
-   .replace(/<div id="demos">[\s\S]*?<\/div>/,`<div id="demos">
-     <button id="return" title="Back to the map (Esc)"></button>
-     <a href="${dir}" target="_blank" aria-label="Open this character in a new tab" title="Open this character in a new tab">↗</a>
-    </div>`);
-  html=html.replace('</body>',()=>`<div id="character-panel"><template shadowrootmode="open">
-     <style>${source('characters/style.css')}</style>
-     <dialog aria-label="Tactical roster" closedby="any"><div class="roster">${controls}</div></dialog>
-    </template></div>
-    <script type="module" src="${dir}panel.js"></script>
-  </body>`);
- }
  files.set(image,readFileSync(new URL(image,import.meta.url)));
  files.set(`${path}index.html`,html.replace(/<title>.*?<\/title>/,`<title>${title}</title>
     <meta name="description" content="${description}">
@@ -105,18 +94,39 @@ if(roster){
   bytes+=data.length;
   files.set('characters/'+name,data);
  }
- for(const file of ['panel.js','viewer.js','rig.js','studies.js','ground.js','aliens.js','style.css','three.module.min.js','three.LICENSE.txt'])files.set('characters/'+file,source('characters/'+file));
+ for(const file of ['viewer.js','style.css'])files.set('characters/'+file,source('characters/'+file));
  files.set('characters/index.html',source('characters/index.html'));
  console.log(`Characters: ${catalog.length} appearances, ${need.size} files, ${(bytes/1048576).toFixed(1)} MiB`);
 }else console.log('Characters: disabled');
+files.set('scene-light.js',source('scene-light.js'));
+for(const file of ['city','ground','controls','shot'])files.set(`playground/${file}.js`,source(`playground/${file}.js`));
+// The model library, its page with every version side by side, and the viewer
+// code that draws the old ones. Old vehicle hulls and the original sprites need
+// art that is not public; the page says so in their place.
+const shelf=readdirSync(new URL('models/glb/',import.meta.url)).filter(f=>f.endsWith('.glb'));
+for(const file of ['index.html','stage.js','live.js','effects.js','old.js','spec.json','checklist.json',...readdirSync(new URL('models/vendor/',import.meta.url)).map(f=>'vendor/'+f)])files.set('models/'+file,source('models/'+file));
+for(const file of readdirSync(new URL('models/shots/',import.meta.url)).filter(f=>f.endsWith('.webp')))files.set('models/shots/'+file,readFileSync(new URL('models/shots/'+file,import.meta.url)));
+for(const file of shelf)files.set('models/glb/'+file,readFileSync(new URL('models/glb/'+file,import.meta.url)));
+// First finished versions come from Git history, and only where they differ.
+const firsts=JSON.parse(source('models/versions.json')),before=history(Object.values(firsts).map(v=>v.blob));
+for(const [id,version] of Object.entries(firsts)){
+ const glb=before(version.blob);
+ version.change=change(glb,files.get(`models/glb/${id}.glb`));
+ if(version.change!=='none')files.set(`models/first/${id}.glb`,glb);
+}
+files.set('models/versions.json',JSON.stringify(firsts));
+for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/aliens.js','characters/ground.js',
+ 'vehicles/index.html','vehicles/loadouts.json','vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','ground/looks.js','craft.js'])files.set(file,source(file));
+console.log(`Models: ${shelf.length} files, ${[...files.keys()].filter(f=>f.startsWith('models/first/')).length} earlier versions`);
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
 let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js'))
  .replace('/*study*/',()=>source('study.js'))
+ .replace('/*scene-light*/',"const {cityLight,nearbyGLSL,bindNearby}=await import('./scene-light.js');")
  .replace('id="ground" hidden','id="ground"')
  .replace('/*landmarks*/','').replace(/<button class="source"[^>]*>[^<]*<\/button\s*>/g,'')
  .replace('original sampling','point sampling');
-if(roster)page=page.replace('<!-- roster link -->','<a id="roster" href="characters/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.5"/><path d="M5 22v-5a7 7 0 0 1 14 0v5"/></svg>Characters</a>');
-if(roster&&!page.includes('id="roster"'))throw Error('City page layout changed');
+page=page.replace(/(<a id="(?:vehicles|library)"[^>]*) hidden>/g,'$1>');
+if(/id="(vehicles|library|ground)"[^>]* hidden/.test(page))throw Error('City page layout changed');
 if(!sprites)page=page.replace(/<button id="(sprites|compare)"[^>]*>[^<]*<\/button\s*>/g,'');
 for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','storm','battle','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
 if(/atob\(|CITY_CATALOG|CITY_MAPS|class="source"|\/\*private\*\//.test(page))throw Error('Unexpected source in public build');
@@ -133,29 +143,34 @@ for(let i=1;i<=58;i++){
  const id=String(i).padStart(2,'0'),name=`ground-${id}.bin`;
  const data=readFileSync(join(full || scenes,name));
  const raw=gunzipSync(data,{maxOutputLength:96*1024*1024});
- const {set,views}=ground(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+ const pack=ground(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+ const {set,views}=pack;
  if(set.id.slice(0,2)!==id)throw Error(`Wrong tileset in ${name}`);
  if(!!views[0].classic!==!!full)throw Error(`Unexpected texture format in ${name}`);
  plans+=views.filter(v=>v.key.startsWith('plan')).length;
  const file=full ? `full-${id}.bin` : name;
  sets.push({...set,file});
- files.set('ground/'+file,data);
+ // Each upgrade starts from the published file, so no tileset may need both.
+ const stairs=repairStairs(raw,pack),slopes=repairSlopes(raw,pack);
+ if(stairs&&slopes)throw Error(`${set.id} needs both the stair and slope upgrades`);
+ files.set('ground/'+file,stairs ?? slopes ?? data);
 }
 const sectors=sets.reduce((n,s)=>n+s.count,0);
 if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground catalog');
 console.log(`Ground (${full ? 'full' : 'reduced'}): ${sets.length} tilesets, ${sectors} sectors, ${plans} layouts`);
 files.set('ground/catalog.json',JSON.stringify({sets,full:!!full}));
 files.set('study.js',source('study.js'));
-for(const file of ['viewer.js','renderer.js','decode.js','arms.js','battle.js','effects.js','style.css'])files.set('ground/'+file,source('ground/'+file));
+for(const file of ['viewer.js','renderer.js','lamps.js','decode.js','chairs.js','props.js','enhanced.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url)).map(n=>`props/enhanced/${n}`),'arms.js','arsenal.js','battle.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
 const groundPage=source('ground/index.html')
- .replace('<!-- city link -->','<a href="../" id="city" title="Return to city (Esc)"><span class="long">‹ Mega-Primus</span><span class="short">‹ City</span></a>'+(roster?'<a href="../characters/" id="roster">Characters</a>':''))
+ .replace('<!-- city link -->','<a href="../" id="city" title="Return to city (Esc)"><span class="long">‹ Mega-Primus</span><span class="short">‹ City</span></a>'+'<a href="../models/?show=vehicles" id="vehicles">Vehicles</a><a href="../models/" id="library">Models</a>')
  .replace('<div>OpenApoc<strong>', '<div><strong>');
-if(roster&&!groundPage.includes('id="roster"'))throw Error('Ground page layout changed');
+if(!groundPage.includes('id="library"'))throw Error('Ground page layout changed');
 addPage('ground/',groundPage,'X-COM: Apocalypse | Explore the ground maps in 3D',
  'Step inside the police station, robot factory and X-COM base. Explore 48 ground tilesets floor by floor in your browser.',
  'A cutaway of the Mega-Primus police station with two patrol vehicles in the hangar.');
 // Refuse to reuse a folder that could contain a previous or private build.
 mkdirSync(output);
-mkdirSync(join(output,'ground'));
-if(roster)mkdirSync(join(output,'characters'));
-for(const [name,data] of files)writeFileSync(join(output,name),data);
+for(const [name,data] of files){
+ mkdirSync(dirname(join(output,name)),{recursive:true});
+ writeFileSync(join(output,name),data);
+}

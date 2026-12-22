@@ -104,6 +104,8 @@ const fs=moving=>`#version 300 es
 precision highp float;
 precision highp int;
 ${sunlight}
+${nearbyGLSL}
+uniform vec3 sceneSky, sceneKey, sceneSun;
 uniform highp sampler2DShadow sunDepth;
 uniform vec4 angle;
 uniform vec3 center;
@@ -128,11 +130,10 @@ layout(location=0) out vec4 color;
 layout(location=1) out vec4 surfaceInfo;
 flat in vec3 harm;
 // Battle scars (center, radius), their bounds, and short-lived explosion lights.
-uniform vec4 blasts[64],blastBox,glows[8];
+uniform vec4 blasts[64],blastBox;
 // Up to eight scar indices + 1 per 32-voxel city cell, in two RGBA texels.
 uniform sampler2D scarCells;
-uniform vec3 glowColors[8];
-uniform int blastCount,glowCount;
+uniform int blastCount;
 uniform float battleTime;
 float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise2(vec2 p){
@@ -206,6 +207,7 @@ float shadowCoverage(float receiver){
  }
  return coverage;
 }
+float localGlass=0.;
 vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
  vec4 m=texture(materials,coord/size);
  bool flatColor=tile.z==1. || coord.y>size.y-1.;
@@ -225,7 +227,7 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
  vec3 eye=flight?normalize(center-world):normalize(vec3(angle.xy*angle.w,angle.z));
  vec3 indirect=texture(bounce,q).rgb;
  if(passView==6)return indirect;
- vec3 sun=normalize(toSun);
+ vec3 sun=sceneSun;
  vec3 p=lightSpace(world);
  float visibility=${moving || window.touchGPU?'texture(sunDepth,p)':`.25*(textureOffset(sunDepth,p,ivec2(-1,0))+textureOffset(sunDepth,p,ivec2(1,0))+
                        textureOffset(sunDepth,p,ivec2(0,-1))+textureOffset(sunDepth,p,ivec2(0,1)))`};
@@ -241,24 +243,34 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
   }
  }
  float glass=smoothstep(.14,.43,paint.b-paint.r)*smoothstep(.26,.64,paint.b);
+ localGlass=glass;
  float leaf=smoothstep(.015,.12,paint.g-max(paint.r,paint.b));
- float road=step(.96,n.z)*(1.-smoothstep(20.,25.,world.z))*(1.-leaf);
- float metal=max(smoothstep(.45,.85,min(paint.r,paint.b)),smoothstep(.24,.52,paint.r-paint.b))*(1.-road);
- float puddles=wet*road*(inMotion?.81:.81+.12*sin(world.x*.72+sin(world.y*.6))+.07*sin(world.y*2.7));
- albedo*=1.-.21*puddles;
+ float road=smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,world.z))*(1.-leaf)*(1.-glass);
+ float metal=max(smoothstep(.45,.85,min(paint.r,paint.b)),smoothstep(.24,.52,paint.r-paint.b))*(1.-road)*(1.-leaf)*(1.-glass);
+ // Water drains off ramps. They catch a long highlight, but only level
+ // paving carries the ripple flag in the reflection buffer.
+ float film=wet*road;
+ float puddles=film*step(.96,n.z)*(inMotion?.81:.81+.12*sin(world.x*.72+sin(world.y*.6))+.07*sin(world.y*2.7));
+ albedo*=1.-.09*film-.12*puddles;
  N=normalize(mix(N,n,.68*puddles));
  if(passView==7)return vec3(metal+road*.6,leaf,glass+road*.6);
  // Reserve the upper half of alpha for wet paving, leaving roofs and vegetation dry.
- surfaceInfo=vec4(N*.5+.5,puddles>0.?.5+.38*puddles:.29*glass+.13*metal);
- float gloss=max(glass,.68*metal);
- vec3 sky=mix(vec3(.57,.63,.73),vec3(.36,.41,.59),evening)+.09*N.z;
- vec3 key=mix(vec3(.54,.45,.32),vec3(1.18,.62,.23),evening);
+ float fresnel=pow(1.-clamp(dot(eye,N),0.,1.),3.);
+ float mirror=max(glass*(.17+.26*fresnel+.05*wet),max(.14*metal,.18*film));
+ surfaceInfo=vec4(N*.5+.5,puddles>0.?.5+.38*puddles:mirror);
+ float gloss=max(glass,max(.68*metal,.76*film));
+ vec3 sky=sceneSky+.09*N.z*(1.-night);
+ vec3 key=sceneKey;
  vec3 halfWay=normalize(eye+sun);
  float shine=inMotion?0.:pow(max(0.,dot(N,halfWay)),mix(10.,56.,gloss));
- vec3 day=albedo*sky*ao+key*visibility*(albedo*max(0.,dot(N,sun))+shine*(.06+.55*gloss));
- vec3 moon=albedo*(vec3(.16,.225,.39)*ao+vec3(.16,.21,.32)*visibility*max(0.,dot(N,sun)));
- float fresnel=pow(1.-clamp(dot(eye,N),0.,1.),3.);
- vec3 rgb=mix(day,moon,night)+vec3(.38,.68,1.)*gloss*(.07+.42*fresnel);
+ vec3 lit=albedo*sky*ao+key*visibility*(albedo*max(0.,dot(N,sun))+shine*(1.-night)*(.06+.55*gloss));
+ // Where a reflected ray leaves the screen, the horizon still follows
+ // the sun and the weather instead of staying daylight blue at night.
+ vec3 ray=reflect(-eye,N);
+ vec3 horizon=mix(sky,vec3(.13,.19,.34),night);
+ horizon=mix(horizon,vec3(.42,.49,.58)*(1.-.65*night),wet*.6);
+ horizon+=key*(1.-night)*visibility*pow(max(0.,dot(ray,sun)),12.)*.35;
+ vec3 rgb=lit+horizon*gloss*(.06+.46*fresnel)*(.65+.55*smoothstep(-.25,.32,ray.z));
  rgb+=night*indirect*(.14+.46*albedo)*ao;
  // Only use the warm dusk ramp on vertical glazing. Break up large continuous panes by floor.
  float u=abs(n.x)>abs(n.y)?world.y:world.x;
@@ -360,6 +372,7 @@ vec3 lightSurface(vec3 paint,vec3 n){
  // No material IDs survive projection. Use soft palette families, so
  // blended texels and the same colors on a model respond alike.
  float glass=smoothstep(.16,.44,paint.b-paint.r)*smoothstep(.25,.6,paint.b);
+ localGlass=glass;
  float brass=smoothstep(.25,.58,paint.r-paint.b)*smoothstep(.07,.31,paint.g-paint.b);
  float chroma=max(abs(paint.b-paint.r),abs(paint.b-paint.g));
  float steel=(1.-smoothstep(.12,.25,chroma))*smoothstep(.28,.64,paint.b);
@@ -454,11 +467,14 @@ void main(){
   float ember=smoothstep(.6,.95,grain)*pow(scorch,3.);
   rgb+=vec3(1.,.36,.07)*ember*(.55+.45*sin(battleTime*6.+world.x*.7+world.z));
  }
- for(int i=0;i<8;i++){
-  if(i>=glowCount)break;
-  vec3 l=glows[i].xyz-world;
-  float d=length(l),f=max(0.,1.-d/glows[i].w);
-  rgb+=glowColors[i]*f*f*(.3+.7*max(0.,dot(normal,l/max(d,.001))));
+ if(passView==0){
+  // The painted color shapes the light a surface throws back.
+  vec3 n=normalize(normal/vec3(1.,1.,.81649658)), local=nearbyLight(world,n)*(.3+.7*min(rgb,1.));
+  if(localGlass>0. && nearbyCount>0){
+   vec3 eye=flight?normalize((center-world)*vec3(1.,1.,nearbyRise)):normalize(vec3(angle.xy*angle.w/nearbyRise,angle.z));
+   local=max(local,localGlass*glassLight(world,n,eye));
+  }
+  rgb+=local;
  }
  if(flight && evening<0.){
   vec3 mist=dusk?vec3(.99,.66,.49):vec3(.77,.89,.96);
@@ -676,30 +692,23 @@ function createSun(){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  // The depth projection clips at 168. Some rooftop details exceed the 160-unit skyline.
  const ceiling=168,span=1024;
- let last,box,damage,wasLocal,lastDirection;
- return (hour,collapseStep)=>{
+ let box,damage,wasLocal,lastDirection;
+ return ({toSun:sun,direction},collapseStep)=>{
  const corners=[];
  if(flying)corners.push([X-880,Y-880],[X+880,Y+880]);
  else for(const x of [-.5,.5])for(const y of [-.5,.5])for(const z of [0,ceiling])corners.push(plane(x*innerWidth,y*innerHeight,z));
  const xs=corners.map(p=>p[0]),ys=corners.map(p=>p[1]);
  const left=Math.min(...xs)-100,right=Math.max(...xs)+100,top=Math.min(...ys)-100,bottom=Math.max(...ys)+100;
  // Fit the cached region at every sun angle, with room for snapping and filtering.
- const local=hour!==null && right-left+ceiling*2.1<span-4 && bottom-top+ceiling*.53<span-4;
+ const local=direction!==null && right-left+ceiling*2.1<span-4 && bottom-top+ceiling*.53<span-4;
  const covered=box && wasLocal===local && damage===collapseStep && corners.every(([x,y])=>x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom);
- if(last===hour && covered)return;
- last=hour;
- const t=hour===null?0:hour>19?1-(hour-19)*.43:clamp((hour-12)/5,-1,1);
- const sun=hour===null?[-1,.5,1]:[2.1*t,.37-.9*t*t,1];
- // Leave the city program bound for the early return below.
+ // Dusk changes emission while the shadow direction holds steady.
+ if(covered && direction===lastDirection)return;
  for(const p of [depthProgram,travelProgram,program]){
   gl.useProgram(p);
-  gl.uniform1f(gl.getUniformLocation(p,'night'),hour===null?0:clamp((hour-17)/2,0,1));
   gl.uniform3fv(gl.getUniformLocation(p,'toSun'),sun);
-  gl.uniform1f(gl.getUniformLocation(p,'evening'),hour===null?-1:t*t);
+  gl.uniform1f(gl.getUniformLocation(p,'evening'),direction===null?-1:direction*direction);
  }
- // Dusk changes emission while the sun holds still from 17:00 to 19:00.
- const direction=hour===null?null:t;
- if(covered && direction===lastDirection)return;
  lastDirection=direction;damage=collapseStep;wasLocal=local;
  box={left,right,top,bottom};
  // Center the projected height range, snapping in the z=48 plane used by lightSpace.

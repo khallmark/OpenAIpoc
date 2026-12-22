@@ -3,16 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Ground missions · OpenApoc</title>
+  <title>Battlescape · OpenApoc</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <header>
     <!-- city link -->
     <div id="brand">
       <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M2 11 18 3l16 8-16 8Z" fill="currentColor"/><path d="m2 17 16 8 16-8M2 24l16 8 16-8" stroke-width="3"/></svg>
-      <div>OpenApoc<strong>Ground missions</strong></div>
+      <div>OpenApoc<strong>Battlescape</strong></div>
     </div>
     <div id="location">
       <button id="prev" aria-label="Previous tileset">‹</button>
@@ -20,6 +20,10 @@
       <button id="next" aria-label="Next tileset">›</button>
     </div>
     <select id="layout" aria-label="Layout or sector"></select>
+    <div id="looks" class="tool" role="group" aria-label="Prop models">
+      <button data-look="vanilla" aria-pressed="true" title="Props that follow the original sprites (V)">Vanilla</button>
+      <button data-look="enhanced" aria-pressed="false" title="Props with finer shapes and real materials (V)">Enhanced</button>
+    </div>
     <div id="modes" class="tool">
       <button data-mode="model" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 7 12 2l10 5v10l-10 5-10-5ZM2 7l10 5 10-5M12 12v10"/></svg>3D</button>
       <button data-mode="mesh">Mesh</button>
@@ -28,7 +32,7 @@
     </div>
   </header>
   <main>
-    <canvas aria-label="Ground mission map" tabindex="0"></canvas>
+    <canvas aria-label="Battlescape map" tabindex="0"></canvas>
     <div id="info"><strong id="name"></strong><span id="dimensions"></span></div>
     <div id="divider" hidden><span>Sprites</span><span>3D</span><button aria-label="Slide comparison" title="Drag to compare">‹ ›</button></div>
     <aside class="tool">
@@ -49,15 +53,20 @@
       <button id="fire" title="Fire, pause or resume (F)">Fire</button>
       <button id="replay" title="Replay from the first shot (B)" disabled>Replay</button>
       <button id="intact" title="Restore the intact building" disabled>Reset</button>
+      <button id="remaster" aria-pressed="true" title="Draw the remastered soldiers and weapons, or the older ones" hidden>New models</button>
+      <select id="lineup" aria-label="Line-up" title="Stand the finished people or aliens on this floor" hidden>
+        <option value="">No line-up</option><option value="agent">People</option><option value="alien">Aliens</option>
+      </select>
       <input id="clock" type="range" min="0" max="30" step="0.01" value="0" aria-label="Battle time" disabled>
       <output id="clockText"></output>
       <label title="Same seed, same floor: same shots, blasts and collapse">Seed <input id="seed" type="number" min="1" max="9999" value="7"></label>
-      <span id="battleNote" role="status" hidden>No room for a firefight here. Choose another floor or layout.</span>
+      <span id="battleNote" role="status" hidden></span>
     </div>
     <div id="message" role="status">Loading map…</div>
   </main>
   <footer><span id="hint"></span><span id="source"></span></footer>
   <script src="../study.js"></script>
-  <script type="module" src="viewer.js?v=2"></script>
+  <script type="importmap">{"imports":{"three":"../characters/three.module.min.js"}}</script>
+  <script type="module" src="viewer.js?v=3"></script>
 </body>
 </html>

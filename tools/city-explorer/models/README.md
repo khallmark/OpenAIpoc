@@ -1,0 +1,214 @@
+# Model library
+
+Remastered 3D models for the browser viewers and, later, the C++ renderer.
+Geometry and materials are authored from scratch. The original sprites and
+UFOpaedia art are only used to check shape and colour, and never enter Git.
+
+[CHECKLIST.md](CHECKLIST.md) lists every model the game needs and its state.
+
+| File | Role |
+| --- | --- |
+| `spec.json` | Units, material slots, bones, clips, sockets, budgets |
+| `source/*.py` | One script per model or family; the only thing to edit |
+| `source/kit.py` | Shared modelling, baking, rigging and export |
+| `glb/*.glb` | Built models |
+| `validate.mjs` | Checks every GLB against `spec.json` |
+| `checklist.py` | Rebuilds the checklist from extracted game data |
+| `shots.py`, `shots/` | A picture of every model, for the gallery and the checklist |
+| `index.html` | Gallery and comparison page, for models and with `?show=vehicles` for vehicles |
+| `versions.mjs`, `versions.json` | The first finished version of every model, as a place in Git history |
+| `sprites.py` | Private file with the original sprites and UFOpaedia pictures for the page |
+| `live.js` | Draws the models inside the city and ground viewers |
+| `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
+| `old.js` | The models the viewers drew before this library, shown beside the new ones |
+| `compare.py`, `capture.mjs` | Private comparison with the original sprites |
+| `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
+
+## Build and check
+
+Blender 5.3.0 is required. A build is repeatable on the same machine and
+Blender version; `extras.openapoc.digest` ties each GLB to its source.
+
+```sh
+cd tools/city-explorer/models
+blender --background --factory-startup --python-exit-code 1 --python source/build.py -- megapol
+node validate.mjs
+node --test validate.test.mjs
+python3 shots.py
+python3 checklist.py ../../../data/mods/base/base_gamestate
+node versions.mjs
+```
+
+`shots.py` needs Pillow and Chrome, and redraws only the models that changed.
+`python3 shots.py --level 2 OUTPUT megapol` draws a model at one level of detail
+instead, to compare the levels.
+`versions.mjs` needs the whole Git history and a commit with the new model.
+
+Without a name after `--`, every model is built. To preview, run this from the
+repository root and open `http://localhost:8000/models/`:
+
+```sh
+python3 -m http.server --directory tools/city-explorer
+```
+
+## In the viewers
+
+`../pages.mjs` puts this page and the models into the public site. The city
+viewer flies the new craft, and the ground viewer fields the new people and
+weapons. Each has a button that brings back the old ones. Only models with a
+finished surface appear there; a `blockout` keeps its old stand-in. The public site has no old vehicle hulls, because they are painted
+with original art.
+
+A person's left hand follows the clip, which fits the M4000. `steady()` in
+`stage.js` moves it to the `support` point of whatever weapon is held. The
+checklist marks weapons that take both hands with `hands: 2`; for the others
+the ground viewer plays the `_one_handed` clips.
+
+## Every version, side by side
+
+The page shows up to five views at one scale and from one angle, with the same
+equipment and animation where a version has them:
+
+- **Old model:** what the viewers drew before this library, by their own code.
+- **New model:** the first remaster with a finished surface, taken from Git
+  history by `../pages.mjs`. When it looks the same as the current one, the page
+  says so instead of drawing it twice. A plain file server has no history, so
+  this view needs a build.
+- **Current model:** the file in `glb/`.
+- **Sprite** and **UFOpaedia:** the original art. Where the two differ, the
+  UFOpaedia picture decides how a model should look. People's sprites are drawn
+  1.39 times larger than the models, so they are shown at 72%; a tick shows them
+  at their own size.
+
+A view without anything to show says why. On the public site this
+page has neither original art nor old vehicle hulls; the City, Battlescape and
+Characters pages load original art of their own. `sprites.py` makes one file of the art from your own
+disc: save it as `sprites.json` beside the page of a private copy, or open it in
+the **Sprite** view, which keeps it in that browser. Never commit or publish it.
+
+The old models come from:
+
+| New model | Old model from |
+| --- | --- |
+| People and aliens | Characters viewer |
+| Craft | Vehicles viewer; the Scout, Valkyrie, Hawk and Hoverbike also from the city view |
+| Vehicle equipment | Vehicles viewer |
+| Eleven hand weapons | Ground viewer |
+
+Old characters and vehicles need built art, which stays out of Git. Follow
+[Vehicles](../README.md#vehicles) to make a private copy with every view.
+
+Take what is better from the old model, and let the original art decide between
+them. `compare.py --old` scores the old model against the same sprites. Copy
+shapes and proportions, not its textures: they are painted over original art.
+
+`compare.py` needs numpy, Pillow and a private reference folder; its header
+explains the inputs. Its sheets contain original art. Keep them out of Git,
+pull requests and Pages.
+
+## Format
+
+- **File:** binary glTF 2.0 with embedded JPEG textures. No Draco, meshopt or
+  KTX2, so a small C++ loader is enough. The only extension allowed is
+  `KHR_materials_emissive_strength`.
+- **Axes:** +Z forward, +X the subject's left, +Y up. The origin is on the
+  ground between the feet, at the middle of a craft, at the grip of a weapon
+  and at the mount of vehicle equipment.
+- **Units:** models have natural proportions. One Ground tile is 24 units wide
+  and one level is 32.66 high. The Ground grid is 24 x 24 x 20, so a loader
+  multiplies height by sqrt(3/8). One city tile is 32 units wide.
+- **Ground loader:** `(x, y, z) = (z, -x, y * sqrt(3/8))`. This mirrors the
+  model, so the loader must also reverse the triangle winding.
+- **City loader:** `craft.js` uses `(x, z, y)`, which is also a mirror; the
+  city view multiplies height by `sqrt(3/2)`. Reverse the winding here too.
+- **Materials:** named `<model>.<slot>`, or `<model>.<detail>.<slot>` when a
+  model needs two of one slot (`valkyrie-interceptor.wing.paint`). A damaged
+  variant keeps the names of its base. All are single sided. Every slot has base
+  colour, normal, and one texture for occlusion (red), roughness (green) and
+  metal (blue). `glow` only emits and has no texture.
+  `<model>.window.glow` is a lit window: its strength is for full night, and
+  `windowLight()` in `stage.js` turns it down to a twentieth by day. `glass` is the only
+  blended slot. `clay` marks a blockout.
+- **Skeleton:** all people share the `humanoid` rig, with identical bones and
+  rest pose. Their clips are in one file without geometry,
+  `humanoid-clips.glb`, and turn bones by name; only `root` and `hips` may
+  also move. `spec.json` lists the clips, and the bones above the hips: to aim
+  or fire on the move, play a moving clip for the legs and another clip for
+  those bones. A skirt may add up to 40 `skirt_*` bones below `hips`. Its
+  motion is worked out by `source/skirt_parts.py` and stored in the model's own
+  file, as clips named like the shared ones that turn only those bones; a
+  loader must play both together. A body built unlike a human's, such as the
+  Skeletoid with its snout or Police with their knee pads, may replace the turns
+  of the shared bones that its `turns` lists, so that it does not lie in the
+  floor (`source/floor_parts.py`).
+  Those tracks play instead of the shared ones. `validate.test.mjs` keeps
+  kneeling knees and prone elbows within half a unit of the floor and lists the
+  models that may go deeper. Creatures have their own rig and clips in their own file, whose
+  clips may also move and scale bones; a loader must apply all three.
+- **Levels of detail:** a model on a shared rig may carry simpler copies of its
+  parts: `body_lod1`, `body_lod2` and so on beside `body`. A level holds all
+  five parts, on the same skeleton and with the same materials and textures,
+  and has fewer triangles than the level before. Bones, sockets and clips are
+  shared, so a weapon or an aim fits every level. `stage.js` shows the closest
+  one; a viewer picks another with `pen.draw(craft, place, level)`. A loader
+  that ignores levels must skip nodes that end in `_lod` and a digit.
+  `levels()` in `source/level_parts.py` makes them from finished parts.
+- **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and
+  `overhead` on agents; `grip`, `support` and `muzzle` on weapons;
+  `slot_00` and up on craft, numbered as in the original equipment layout;
+  `mount` on vehicle equipment. A child is placed so its `grip` or `mount`
+  meets the parent's socket.
+- **Blood:** models leave it out. The sprites of a falling and dead Queenspawn
+  include a purple pool on the floor, which a viewer has to draw itself.
+- **Damage:** a second file named `<model>.damaged` with the same sockets.
+- **Names:** no spaces, `.`, `[`, `]`, `:` or `/` in node names; three.js
+  changes them.
+- **Closed parts:** faces point outwards. The validator checks every closed
+  part, but it cannot judge an open sheet, so close any part that can be seen
+  from both sides. Do not put a separate hollow inside a closed part.
+
+The scene's `extras.openapoc` describes the file:
+
+| Key | Meaning |
+| --- | --- |
+| `format`, `id`, `kind`, `space` | Format version, file name, type from `spec.json` (`clips` for a file of shared animations), `ground` or `city` |
+| `status` | `blockout`, `pilot` or `finished` |
+| `covers` | Game entries this model serves |
+| `rig` | `humanoid` for people (required), `own` for creatures |
+| `slots` | Craft mounts and the kind of equipment each takes |
+| `hidden` | Mounts inside a closed hull, such as an engine under a hood. They keep their point and their item, but a viewer does not draw the item |
+| `fits`, `cells` | Vehicle equipment: `weapon`, `engine` or `general`, and its size on the equipment screen |
+| `variantOf` | The base of a `.damaged` file |
+| `inferred` | Surfaces the original art never shows |
+| `turns` | Shared bones whose turns the model replaces in some clips |
+| `art` | The original look to compare with, when one game entry has several (`gang2`) |
+| `facing` | Degrees a saucer is turned in its city sprite; 31 when absent |
+| `sources`, `digest`, `blender` | What the file was built from; a changed source makes it stale |
+
+## Reuse before modelling
+
+The original artists built many items from the same parts. Follow them:
+
+- **People** are a base body in five parts: `body`, `legs`, `helmet`,
+  `left_arm`, `right_arm`. The sprites are split the same way. Any part of one
+  suit fits any other suit, and each undersuit runs past its seam.
+- **Engines** are a turbine and a slim booster in different numbers. Weapons
+  Control is one box used once, twice or three times. The checklist lists the
+  other families, grouped by the original equipment pictures.
+- **Repeated modules** use `place()` from `kit.py`: the GLB stores one mesh and
+  several nodes. Position every copy before baking, so shading sees it.
+- **Symmetry:** build the left side, then mirror it with `Suit.on("r")` or a
+  loop over `s in (-1, 1)`. A node may not be mirrored; mirror the geometry.
+
+## Scale of units and craft
+
+The game's own numbers set the scale. `TACP.EXE` gives a standing person 32 of
+40 steps per level, which is 16 of 20 voxels, and a 26.1-unit agent stands 16
+voxels tall. OpenApoc's extractor adds 4 steps so that shots do not pass through
+units in front. Use its 18 voxels for hit tests only: a model that tall does not
+fit under the 19-voxel openings. The original draws its unit sprites about 1.39
+times larger still.
+
+City craft match their sprites at sqrt(2) pixels per unit. The game's hit boxes
+for vehicles are coarse: a few shared outlines and a height that is often lower
+than the sprite. Hit tests must use the game data, not the mesh.

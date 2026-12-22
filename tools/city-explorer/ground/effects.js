@@ -6,6 +6,8 @@ import {RISE} from './battle.js';
 import {arms, figure} from './arms.js';
 
 export const LIGHTS = 8, SCORCH = 48;
+// Texture unit of the walls that stop a shot's light.
+export const LIGHT_WALLS = 10;
 
 // Appended to the scene fragment shader. Bright surfaces stay readable:
 // soot darkens paint, flashes add colour scaled by how the surface faces them.
@@ -16,13 +18,22 @@ uniform int fxLights;
 uniform vec4 fxScorch[${SCORCH}];
 uniform vec2 fxBurn[${SCORCH}];
 uniform int fxScorches;
+float fxHash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float fxNoise(vec2 p) {
+    vec2 i=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(fxHash(i),fxHash(i+vec2(1,0)),f.x),mix(fxHash(i+vec2(0,1)),fxHash(i+1.),f.x),f.y);
+}
 vec3 fxSurface(vec3 lit, vec3 paint, vec3 world, vec3 normal) {
     vec3 rgb=lit;
+    vec2 grain=world.xy+world.z*vec2(.7,1.1);
+    float n=fxScorches>0 ? .5+.35*fxNoise(grain*.16)+.25*fxNoise(grain*.55) : 1.;
     for (int i=0;i<${SCORCH};i++) {
         if (i>=fxScorches) break;
         vec3 d=(world-fxScorch[i].xyz)*vec3(1.,1.,1.633);
         float r=fxScorch[i].w, k=1.-smoothstep(r*.25,r,length(d));
-        float n=.75+.25*sin(world.x*.9+world.y*1.3+world.z*.7)*sin(world.y*.7-world.x*.4);
+        // The far side of the wall that was hit stays clean.
+        k*=smoothstep(-3.,-1.,dot(normal,fxScorch[i].xyz-world));
         rgb*=1.-.72*fxBurn[i].x*k*n;
         rgb+=vec3(1.,.38,.08)*fxBurn[i].y*k*k*n*.9;
     }
@@ -35,7 +46,7 @@ vec3 fxSurface(vec3 lit, vec3 paint, vec3 world, vec3 normal) {
     return rgb;
 }`;
 
-const project = `
+export const project = `
 uniform vec4 angle;
 uniform vec2 scale, pan, viewport;
 uniform vec3 center;
@@ -87,17 +98,31 @@ layout(location=3) in vec3 info;
 out vec2 q;
 out vec4 col;
 flat out vec3 kind;
+flat out float ground;
 void main() {
     q=corner;
+    ground=-9.;
     col=tint;
     kind=info;
-    if (info.x==5.) {
+    if (info.x>=5. && info.x<9.) {
         gl_Position=project(place.xyz+vec3(corner*place.w,0.));
         return;
     }
     gl_Position=project(place.xyz);
+    if (info.x==13.) {
+        // A flame stands on its base.
+        gl_Position.xy+=vec2(corner.x*1.15,corner.y+.8)*place.w*1.41421356*scale;
+        gl_Position.z-=.6*place.w/6000.;
+        return;
+    }
     gl_Position.xy+=corner*place.w*1.41421356*scale;
-    gl_Position.z-=place.w*.8/6000.;
+    // Pull round sprites toward the camera so a floor does not slice them.
+    // A cloud stays put, or it would show in front of the wall that holds it.
+    float pull=place.w*(info.z<0. ? .2 : .8);
+    gl_Position.z-=pull/6000.;
+    // Where the square meets the floor of its storey, to fade out above it.
+    float above=place.z-floor(place.z/20.)*20.-1.5;
+    ground=-(max(0.,above)*2.30940108+pull*angle.z)/(max(.2,angle.w)*place.w*1.41421356);
 }`;
 
 const spriteFragment = `#version 300 es
@@ -105,6 +130,7 @@ precision highp float;
 in vec2 q;
 in vec4 col;
 flat in vec3 kind;
+flat in float ground;
 out vec4 result;
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
@@ -121,9 +147,51 @@ void main() {
     else if (kind.x==2.) a=smoothstep(1.,.15,r+.55*(n-.45))*.9;
     else if (kind.x==3.) a=exp(-r*r*14.)+.9*(max(0.,1.-abs(q.y)*12.)+max(0.,1.-abs(q.x)*12.))*(1.-r);
     else if (kind.x==4.) { a=exp(-r*r*9.)+.45*exp(-r*r*2.); rgb=mix(rgb,vec3(1.),exp(-r*r*30.)); }
-    else a=exp(-pow((r-.82)*8.,2.))*(.7+.3*n);
-    a=clamp(a,0.,1.)*col.a;
-    result=vec4(rgb*a,kind.z>.5 ? 0. : a);
+    else if (kind.x==5.) a=exp(-pow((r-.82)*8.,2.))*(.7+.3*n);
+    else if (kind.x==6.) a=max(0.,exp(-r*r*3.)-.05);
+    else if (kind.x==7. || kind.x==8.) {
+        // Scanners draw on the floor: rings, then a turning hand or a fan.
+        float turn=atan(q.y,q.x)/6.2831853, line=0.;
+        for (float i=1.;i<4.;i++) line+=exp(-pow((r-i*.323)*70.,2.));
+        if (kind.x==7.) {
+            float behind=fract(s/6.2831853-turn);
+            a=line*.45+(exp(-behind*7.)*.5+exp(-behind*90.))*step(r,.97);
+        } else {
+            float off=abs(fract(turn-floor(s)/62.831853+.5)-.5)*6.2831853, fan=smoothstep(.52,.49,off);
+            a=fan*(.1+line*.4+1.1*exp(-pow((r-fract(s))*11.,2.))+.5*smoothstep(.45,.5,off))*step(r,.98);
+        }
+    }
+    else if (kind.x==9.) {
+        // A ball seen from outside: clear in the middle, bright at the rim.
+        float z=sqrt(max(0.,1.-r*r)), rim=pow(1.-z,2.2);
+        vec2 p=q/(.55+.45*z)*3.2;
+        a=(rim*1.2+.16*noise(p+s)+.5*pow(noise(p*1.4-s),6.)+.1)*step(r,1.);
+    }
+    else if (kind.x==10.) {
+        vec2 b=abs(q);
+        a=smoothstep(.27,.2,min(b.x,b.y))*smoothstep(.8,.72,max(b.x,b.y))+.25*exp(-r*r*5.);
+    }
+    else if (kind.x==11.) a=exp(-pow((r-.82)*13.,2.))+.12*smoothstep(1.,.5,r);
+    else if (kind.x==13.) {
+        // A tongue of fire: wide at the foot, licking and tearing at the tip.
+        float y=(q.y+1.)*.5, lick=noise(vec2(q.x*1.3+floor(s)*7.,y*2.6-fract(s)*60.))-.5, tear=noise(vec2(q.x*4.+floor(s)*3.,y*5.-fract(s)*110.));
+        float x=q.x+lick*y*1.5, wide=.8*pow(max(0.,1.-y),1.3)+.12*(1.-y);
+        float in_=1.-abs(x)/max(.02,wide), heat=clamp(in_,0.,1.)*(1.-y*.75);
+        a=smoothstep(0.,.6,in_-tear*y*.9)*smoothstep(0.,.22,y);
+        rgb=mix(mix(vec3(.8,.13,.02),col.rgb,smoothstep(.05,.4,heat)),vec3(1.,.93,.62),smoothstep(.42,.85,heat));
+        r=0.;
+    }
+    else {
+        // A net: eight spokes and rings that sag between them.
+        float turn=atan(q.y,q.x)*1.27323954, spoke=abs(fract(turn)-.5), sag=r*(1.+.18*(.25-spoke*spoke));
+        a=smoothstep(.06,.0,(.5-spoke)*r)+smoothstep(.1,.02,abs(fract(sag*4.2)-.5))*.85;
+        a*=step(r,.98);
+    }
+    // Fade every shape out before the edge of its square.
+    a=clamp(a,0.,1.)*smoothstep(1.,kind.x>6.5 ? .97 : .7,r)*smoothstep(ground,ground+.35,q.y)*col.a;
+    // Overlapping fire hides some of what is behind it. Purely added light
+    // would pile up to flat white.
+    result=vec4(rgb*a,kind.z<.5 ? a : kind.x==1. || kind.x==13. ? a*.85 : a*.4);
 }`;
 
 const beamVertex = `#version 300 es
@@ -156,8 +224,21 @@ flat in float style;
 out vec4 result;
 void main() {
     float a=exp(-q.y*q.y*3.)*col.a;
-    if (style==0.) a*=1.-q.x;
     vec3 rgb=mix(col.rgb,vec3(1.),exp(-q.y*q.y*18.));
+    if (style==0.) {
+        // Sparks and tracers run to a point behind a rounded head.
+        float y=abs(q.y)/max(.1,1.-q.x*.85);
+        a=exp(-y*y*3.)*(1.-q.x)*smoothstep(-.02,.1,q.x)*smoothstep(1.,.8,abs(q.y))*col.a;
+        rgb=mix(col.rgb,vec3(1.),exp(-y*y*18.));
+    }
+    if (style>2.5) {
+        // Bolts: a narrow hot core in a wide sheath that narrows and reddens
+        // toward the tail. Heavy bolts carry beads of light along it.
+        float y=abs(q.y)/max(.05,1.-q.x), bead=style>3.5 ? .55+.45*cos(q.x*44.) : 1.;
+        float core=exp(-y*y*26.), sheath=exp(-y*y*4.)*.55;
+        a=(core+sheath*bead)*(1.-q.x)*smoothstep(1.,.75,abs(q.y))*col.a;
+        rgb=mix(mix(col.rgb,vec3(1.,.3,.08),style>3.5 ? 0. : q.x*.8),vec3(1.),core*(1.-q.x));
+    }
     result=vec4(rgb*a,0.);
 }`;
 
@@ -195,6 +276,14 @@ export function armourMesh(rig) {
     return vertices;
 }
 
+// Stand the boxes of a figure or weapon on three unit axes, in physical units.
+export function build(out, parts, origin, ax, ay, az) {
+    for (const [x, y, z, hx, hy, hz, color, glow = 0] of parts) {
+        const c = [0,1,2].map(i => origin[i] + ax[i]*x + ay[i]*y + az[i]*z);
+        out.push(...toWorld(c), ...toWorld(ax.map(v => v*hx)), ...toWorld(ay.map(v => v*hy)), ...toWorld(az.map(v => v*hz)), ...color, glow);
+    }
+}
+
 function soldiers(frame, out, suits) {
     for (const [i,u] of frame.units.entries()) {
         if (!u.visible) continue;
@@ -203,11 +292,7 @@ function soldiers(frame, out, suits) {
         const feet = [u.at[0], u.at[1], u.at[2]-9];
         const place = (parts, origin, pitch = 0) => {
             const cp = Math.cos(pitch), sp = Math.sin(pitch);
-            const ax = [fx[0]*cp, fx[1]*cp, sp], az = [-fx[0]*sp, -fx[1]*sp, cp];
-            for (const [x, y, z, hx, hy, hz, color, glow = 0] of parts) {
-                const c = [0,1,2].map(i => origin[i] + ax[i]*x + fy[i]*y + az[i]*z);
-                out.push(...toWorld(c), ...toWorld(ax.map(v => v*hx)), ...toWorld(fy.map(v => v*hy)), ...toWorld(az.map(v => v*hz)), ...color, glow);
-            }
+            build(out, parts, origin, [fx[0]*cp, fx[1]*cp, sp], fy, [-fx[0]*sp, -fx[1]*sp, cp]);
         };
         const base = [feet[0], feet[1], feet[2]*RISE];
         if (suits.length) suits[i % suits.length].push(...feet, ...fx, ...fy, 0,0,1);
@@ -272,7 +357,7 @@ export function effects(gl) {
             ...passes.box, ...layout(armourMesh(createCharacter(name)), {0:3,1:3,6:4}, transform)
         }));
     }
-    const shapes = {glow: 0, fire: 1, smoke: 2, star: 3, orb: 4, ring: 5};
+    const shapes = {glow: 0, fire: 1, smoke: 2, star: 3, orb: 4, ring: 5, spot: 6, scan: 7, cone: 8, dome: 9, plus: 10, halo: 11, web: 12, flame: 13};
 
     function run(pass, values, view, primitive) {
         if (!values.length) return;
@@ -302,15 +387,31 @@ export function effects(gl) {
             boxes.push(...b.at, ...axes.flatMap((a, i) => toWorld(a.map(v => v*b.half[i]))), ...b.color, b.glow);
         }
         const suits = armour.map(() => []);
-        soldiers(frame, boxes, suits);
+        // Rounds and grenades are boxes until their models have loaded.
+        for (const item of frame.items ?? []) if (!view.units?.on || !view.units.has(item.icon)) {
+            const x = unit([item.dir[0], item.dir[1], item.dir[2]*RISE]), y = unit(cross([0,0,1], x));
+            build(boxes, [[0,0,0, item.roll ? 1.8 : 4,1.4,1.4, [.5,.5,.42]]], [item.at[0], item.at[1], item.at[2]*RISE], x, y, cross(x, y));
+        }
+        if (view.units?.on) view.units.fight(frame, view, boxes);
+        else soldiers(frame, boxes, suits);
         armour.forEach((pass,i) => run(pass, suits[i], view, gl.TRIANGLES));
         run(passes.box, boxes, view, gl.TRIANGLES);
+    }
+
+    // Soften the floor under the feet of the new models.
+    function shadows(view) {
+        gl.depthMask(false);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        run(passes.sprite, view.spots.flatMap(([x, y, z, r]) => [x,y,z+.2,r, 0,0,0,.6, 6,0,0]), view, gl.TRIANGLE_STRIP);
+        gl.disable(gl.BLEND);
+        gl.depthMask(true);
     }
 
     function translucent(frame, view) {
         const sprites = [];
         for (const s of [...frame.sprites].sort((a, b) => a.add - b.add))
-            sprites.push(...s.at, s.size, ...s.color, s.alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : 0);
+            sprites.push(...s.at, s.size, ...s.color, s.alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0);
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
         gl.depthMask(false);
@@ -336,5 +437,5 @@ export function effects(gl) {
         gl.uniform2fv(u.fxBurn, B);
         gl.uniform1i(u.fxScorches, marks.length);
     }
-    return {opaque, translucent, scene, setRoster};
+    return {opaque, shadows, translucent, scene, setRoster};
 }

@@ -3,30 +3,34 @@
 // evaluates that timeline at any time, so replays, scrubbing and reference
 // frames all match exactly. Positions are world units: 24 per tile across,
 // 20 per floor. Physical heights multiply z by RISE before measuring distance.
+import {flying, firing, landing} from './looks.js';
+
 export const RISE = 1.633;
 
 // Original items from Equip Unit (UFODATA/PEQUIP.PCK sprite index) and
 // UFOpaedia (XCOM3/UFOPAEDI/Wnn.PCX). Damage and radius are readable
 // approximations for rendering, not the original weapon tables.
+// How each looks in flight, as it goes off and where it lands is in looks.js,
+// chosen by `kind` and `hit`.
 export const weapons = {
-    lawpistol:  {name:'Megapol Lawpistol',         icon:5,  plate:'W06', kind:'bullet',   color:[1,.82,.45], burst:2, gap:.22, speed:1400, power:14},
-    m4000:      {name:'Marsec M4000 Machine Gun',  icon:7,  plate:'W08', kind:'bullet',   color:[1,.7,.32],  burst:6, gap:.08, speed:1600, power:20},
-    sniper:     {name:'Megapol Laser Sniper Gun',  icon:9,  plate:'W10', kind:'laser',    color:[1,.18,.12], burst:1, gap:.5,  speed:0,    power:38},
-    autocannon: {name:'Megapol Auto Cannon (HE)',  icon:11, plate:'W12', kind:'shell',    color:[1,.62,.25], burst:3, gap:.28, speed:900,  power:62, radius:30},
-    plasma:     {name:'Megapol Plasma Gun',        icon:15, plate:'W16', kind:'plasma',   color:[.45,1,.35], burst:3, gap:.18, speed:700,  power:40, radius:14},
-    launcher:   {name:'Marsec Heavy Launcher (HE)',icon:17, plate:'W19', kind:'missile',  color:[1,.55,.2],  burst:1, gap:1,   speed:420,  power:130, radius:62},
-    toxigun:    {name:'Toxigun',                   icon:32, plate:'W33', kind:'toxin',    color:[.55,1,.2],  burst:5, gap:.1,  speed:500,  power:6},
-    disruptor:  {name:'Disruptor Gun',             icon:40, plate:'W41', kind:'disruptor',color:[.55,.45,1], burst:2, gap:.35, speed:800,  power:70, radius:22},
-    devastator: {name:'Devastator Cannon',         icon:41, plate:'W42', kind:'devastator',color:[1,.45,.12],burst:2, gap:.45, speed:650,  power:95, radius:34},
-    grenade:    {name:'Marsec High Explosive',     icon:4,  plate:'W05', kind:'grenade',  color:[1,.6,.25],  burst:1, gap:1,   speed:0,    power:120, radius:52},
-    dimension:  {name:'Dimension Missile Launcher',icon:46, plate:'W47', kind:'dimension',color:[.75,.35,1], burst:1, gap:1,   speed:300,  power:190, radius:84}
+    lawpistol:  {name:'Megapol Lawpistol',         icon:5,  plate:'W06', kind:'bullet',   color:[1,.8,.4],   burst:2, gap:.22, speed:1400, power:14, tracer:20, width:1.1, casing:.8},
+    m4000:      {name:'Marsec M4000 Machine Gun',  icon:7,  plate:'W08', kind:'bullet',   color:[1,.62,.2],  burst:6, gap:.08, speed:1600, power:20, tracer:46, width:1.5, tip:[1,.97,.85], casing:1},
+    sniper:     {name:'Megapol Laser Sniper Gun',  icon:9,  plate:'W10', kind:'laser',    color:[1,.78,.16], burst:1, gap:.5,  speed:0,    power:38, hit:'melt'},
+    autocannon: {name:'Megapol Auto Cannon (HE)',  icon:11, plate:'W12', kind:'shell',    color:[1,.7,.3],   burst:3, gap:.28, speed:900,  power:62, radius:30, tracer:34, width:2.4, tip:[.62,.92,1], casing:1.7},
+    plasma:     {name:'Megapol Plasma Gun',        icon:15, plate:'W16', kind:'plasma',   color:[.93,.95,1], burst:3, gap:.18, speed:700,  power:40, radius:14, core:[.95,.97,1], burn:[.75,.78,.85], charge:.12},
+    launcher:   {name:'Marsec Heavy Launcher (HE)',icon:17, plate:'W19', kind:'missile',  color:[1,.55,.2],  burst:1, gap:1,   speed:420,  power:130, radius:62, ammo:19, size:1, flame:24, exhaust:[.6,.88,1]},
+    toxigun:    {name:'Toxigun',                   icon:32, plate:'W33', kind:'toxin',    color:[.55,1,.2],  burst:5, gap:.1,  speed:500,  power:6, spark:[.5,1,.2], puff:[.35,.6,.15], hit:'toxin'},
+    disruptor:  {name:'Disruptor Gun',             icon:40, plate:'W41', kind:'disruptor',color:[.72,.62,1], burst:2, gap:.35, speed:800,  power:70, radius:22, core:[.9,.88,1], burn:[1,.4,.8], charge:.18, hit:'rift'},
+    devastator: {name:'Devastator Cannon',         icon:41, plate:'W42', kind:'devastator',color:[1,.3,.74],burst:2, gap:.45, speed:650,  power:95, radius:34, core:[1,.8,.95], burn:[1,.25,.65], charge:.28, hit:'plume'},
+    grenade:    {name:'Marsec High Explosive',     icon:4,  plate:'W05', kind:'thrown',   color:[1,.6,.25],  burst:1, gap:1,   speed:0,    power:120, radius:52, throw:true},
+    dimension:  {name:'Dimension Missile Launcher',icon:46, plate:'W47', kind:'missile',  color:[.85,.35,1], burst:1, gap:1,   speed:300,  power:190, radius:84, ammo:47, size:1.1, flame:30, exhaust:[1,.45,.85], core:[.85,.6,1], burn:[.7,.3,1], soot:[.3,.2,.4], implode:true}
 };
 
 // Armour colours follow the Equip Unit paper doll: unarmoured, Megapol,
 // Marsec and Disruptor suits (UFODATA/ARMOUR.PCK, TACDATA/EQUIP.PAL).
-const suits = [[.42,.45,.5],[.55,.57,.6],[.72,.16,.12],[.16,.28,.78]];
+export const suits = [[.42,.45,.5],[.55,.57,.6],[.72,.16,.12],[.16,.28,.78]];
 
-function random(seed) {
+export function random(seed) {
     let a = seed >>> 0;
     return () => {
         a = (a + 0x6d2b79f5) >>> 0;
@@ -41,7 +45,7 @@ const length = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], (a[2]-b[2])*RISE);
 const mix = (a, b, t) => a.map((v, i) => v + (b[i]-v)*t);
 
 // Index tile parts by cell, then answer the solid queries shots need.
-function world(map) {
+export function world(map) {
     const [W, H, D] = map.size, cells = new Map(), parts = [];
     const n = map.instances.length / 4;
     for (let i = 0; i < n; i++) {
@@ -63,7 +67,7 @@ function world(map) {
 
 // March a segment through the tile grid. Walls are planes at a cell's low
 // x (kind 1) or y (kind 2) edge, floors sit at its base, features fill it.
-function trace(w, from, to) {
+export function trace(w, from, to) {
     const steps = Math.ceil(length(from, to) / 2);
     let prev = from;
     for (let s = 1; s <= steps; s++) {
@@ -95,7 +99,7 @@ function trace(w, from, to) {
 // feature is free. A cell falls only when its span grows past what the
 // intact building already needed, so crude support rules never drop
 // geometry before anything is hit.
-function spans(w) {
+export function spans(w) {
     const {W, H, D} = w, n = W*H*D, dist = new Float32Array(n).fill(Infinity);
     const occupied = new Uint8Array(n), structure = new Uint8Array(n);
     for (const [key, list] of w.cells) for (const i of list) {
@@ -119,15 +123,29 @@ function spans(w) {
     return dist;
 }
 
+// A cell with a floor and nothing on it or hanging just above it.
+const standable = (w, x, y, z) => w.alive(x, y, z, 0) !== undefined && w.alive(x, y, z, 3) === undefined
+    && !(z+1 < w.D && w.alive(x, y, z+1, 3) !== undefined);
+
+// What the line-up needs to know about one floor of the intact building.
+export function openFloor(map, level) {
+    const w = world(map), z = level-1;
+    return {
+        width: w.W, height: w.H, z: z*20+2,
+        // True when these cells are free and no wall runs between them.
+        clear: cells => cells.every(([x, y]) => standable(w, x, y, z))
+            && !cells.some(([x, y]) => cells.some(([a, b]) => a===x-1 && b===y && w.alive(x, y, z, 1) !== undefined
+                || a===x && b===y-1 && w.alive(x, y, z, 2) !== undefined)),
+        // True when no part of this floor hides the point from that direction.
+        seen: (at, dir) => trace(w, at, at.map((v, i) => v + dir[i]*(z*20+19-at[2])/dir[2])).part === null
+    };
+}
+
 // Choose standing cells and lines of fire through walls on one floor.
 function deploy(w, level, rng) {
     const z = Math.min(Math.max(0, level-1), w.D-1);
     const stand = [];
-    for (let y = 0; y < w.H; y++) for (let x = 0; x < w.W; x++) {
-        if (w.alive(x, y, z, 0) === undefined || w.alive(x, y, z, 3) !== undefined) continue;
-        if (z+1 < w.D && w.alive(x, y, z+1, 3) !== undefined) continue;
-        stand.push([x, y]);
-    }
+    for (let y = 0; y < w.H; y++) for (let x = 0; x < w.W; x++) if (standable(w, x, y, z)) stand.push([x, y]);
     if (stand.length < 8) return null;
     const middle = [w.W/2, w.H/2];
     // Anchor the squad toward one end so shots cross the building.
@@ -180,7 +198,7 @@ function featureTop(vertices, {start, count, effect}) {
     return top;
 }
 
-function stageFalls(unit, w, batches, vertices, loss) {
+export function stageFalls(unit, w, batches, vertices, loss) {
     const [x,y,z] = unit.at.map((p,i) => Math.floor(p/(i===2 ? 20 : 24)));
     const floor = w.cell(x,y,z).find(i => w.parts[i].kind===0);
     let t = loss.get(floor), feet = unit.at[2]-9;
@@ -216,9 +234,10 @@ function eyeHeight(unit, t) {
 }
 
 export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
-    const rng = random(seed), w = world(map);
+    // Looks have their own numbers, so they never change what breaks.
+    const rng = random(seed), looks = random(seed+1), w = world(map);
     const plan = deploy(w, level, rng);
-    const timeline = {seed, level, duration: 0, units: [], shots: [], blasts: [], debris: [], removals: [], particles: [], beams: [], lights: [], scorch: [], hits: []};
+    const timeline = {seed, level, duration: 0, units: [], shots: [], blasts: [], debris: [], removals: [], particles: [], beams: [], lights: [], scorch: [], hits: [], acts: []};
     if (!plan) return timeline;
     const baseline = spans(w);
     const colorOf = part => {
@@ -256,7 +275,7 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
             const aim = [target.at[0]+(rng()-.5)*spread*2, target.at[1]+(rng()-.5)*spread*2, target.at[2]+(rng()-.5)*spread];
             const dir = aim.map((v, i) => v - unit.at[i]), dl = Math.hypot(...dir) || 1;
             const muzzle = unit.at.map((v, i) => v + dir[i]/dl*(i===2 ? 0 : 9));
-            const lob = weapon.kind === 'grenade';
+            const lob = weapon.throw;
             // Grenades arc over cover; everything else flies straight.
             let end = lob ? [aim[0], aim[1], plan.z*20+3] : aim.map((v, i) => muzzle[i] + (v-muzzle[i])*2.2);
             // Stop overshooting rounds at the map edge rather than in the void.
@@ -271,9 +290,10 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
             const distance = length(muzzle, hit.point);
             const flight = lob ? 1.1 : weapon.speed ? distance / weapon.speed : .02;
             const impact = fire + flight;
-            timeline.shots.push({weapon: id, unit: timeline.units.indexOf(unit), fire, impact, from: muzzle, to: hit.point, lob});
+            timeline.shots.push({weapon: id, unit: timeline.units.indexOf(unit), fire, impact, from: muzzle, to: hit.point, lob: lob && 46});
             timeline.lights.push({t: fire, life: .09, at: muzzle, color: weapon.color, power: weapon.kind==='bullet' ? 1.4 : 2});
-            impactAt(timeline, w, weapon, id, impact, hit, rng, colorOf, baseline, fallen, plan);
+            firing(timeline, weapon, {fire, impact, from: muzzle, to: hit.point, feet: plan.z*20+2, rand: looks});
+            impactAt(timeline, w, weapon, id, impact, hit, rng, colorOf, baseline, fallen, plan, muzzle);
         }
         t += weapon.burst*weapon.gap + (weapon.radius > 40 ? 2.2 : 1.1);
     }
@@ -290,33 +310,54 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
     return timeline;
 }
 
-function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fallen, plan) {
+// The top of the first floor below a point.
+export function floorUnder(w, [x, y, z]) {
+    for (let level = Math.min(w.D-1, Math.floor(z/20)); level > 0; level--)
+        if (w.alive(Math.floor(x/24), Math.floor(y/24), level, 0) !== undefined) return level*20+2;
+    return 2;
+}
+
+// Gas and fire spread from in front of a surface and stop at the next wall,
+// leaving `room` for their own size.
+function spread(w, p, n, to, room = 2) {
+    const from = p.map((v, i) => v + n[i]*2);
+    const {point, part} = trace(w, from, to);
+    return part === null ? to : mix(from, point, Math.max(0, 1 - room/(length(from, point) || 1)));
+}
+
+export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fallen, plan, from) {
     const p = hit.point, n = hit.normal, c = weapon.color;
+    // Light from the surface itself would be stopped by it.
+    const glow = p.map((v, i) => v + n[i]*5);
     tl.hits.push({t, at: p, weapon: id});
+    if (weapon.hit) landing[weapon.hit]({tl, w: weapon, t, p, n, floor: floorUnder(w, p), rand: random(t*1000), clip: (to, room) => spread(w, p, n, to, room)});
+    if (weapon.soft) return;
     const burst = (count, make) => { for (let i = 0; i < count; i++) tl.particles.push(make(i)); };
     const away = s => [n[0]*s + (rng()-.5)*s*1.6, n[1]*s + (rng()-.5)*s*1.6, Math.abs(n[2])*s + rng()*s*.8];
     if (!weapon.radius) {
         // Small arms: sparks, a dust puff, a scorch dot, light damage.
-        tl.lights.push({t, life: .12, at: p, color: c, power: 1.2});
-        burst(weapon.kind==='toxin' ? 10 : 7, () => ({t, life: .35+rng()*.3, at: p, v: away(160), g: 380, size: [1.6, .6], color: weapon.kind==='toxin' ? [.5,1,.2] : [1,.85,.5], alpha: 1, shape: 'spark', add: true}));
-        burst(2, () => ({t, life: .9+rng()*.6, at: p, v: away(16), g: -6, size: [4, 11], color: weapon.kind==='toxin' ? [.35,.6,.15] : [.5,.47,.42], alpha: .55, shape: 'smoke'}));
-        if (weapon.kind === 'laser') burst(4, () => ({t, life: .6, at: p, v: away(10), g: -8, size: [5, 12], color: [.9,.2,.1], alpha: .5, shape: 'smoke'}));
+        tl.lights.push({t, life: .12, at: glow, color: c, power: 1.2});
+        if (weapon.kind==='laser') tl.lights.push({t, life: .2, at: glow, color: c, power: 2, tail: from && from.map((v, i) => v-glow[i])});
+        burst(weapon.kind==='toxin' ? 10 : 7, () => ({t, life: .35+rng()*.3, at: p, v: away(160), g: 380, size: [1.6, .6], color: weapon.spark ?? [1,.85,.5], alpha: 1, shape: 'spark', add: true}));
+        burst(2, () => ({t, life: .9+rng()*.6, at: p, v: away(16), g: -6, size: [4, 11], color: weapon.puff ?? [.5,.47,.42], alpha: .55, shape: 'smoke'}));
+        if (weapon.kind === 'laser') burst(4, () => ({t, life: .6, at: p, v: away(10), g: -8, size: [5, 12], color: [.42,.34,.27], alpha: .5, shape: 'smoke'}));
         tl.scorch.push({t, at: p, radius: 7, power: weapon.kind==='laser' ? .8 : .45});
         if (hit.part !== null) damage(tl, w, t, [hit.part], weapon.power * (1 + rng()), rng, colorOf, baseline, fallen, plan);
         return;
     }
-    const r = weapon.radius, big = r > 40;
+    // Fire and smoke start above the floor, or it would slice them.
+    const r = weapon.radius, big = r > 40, floor = Math.floor(p[2]/20)*20+2;
     tl.blasts.push({t, at: p, radius: r, weapon: id});
-    tl.lights.push({t, life: big ? 1.4 : .7, at: [p[0], p[1], p[2]+6], color: c, power: big ? 6 : 3.2});
-    const core = weapon.kind==='dimension' ? [.85,.6,1] : weapon.kind==='disruptor' ? [.7,.75,1] : weapon.kind==='plasma' ? [.7,1,.6] : [1,.95,.8];
-    tl.particles.push({t, life: big ? .45 : .25, at: p, v: [0,0,0], g: 0, size: [r*.4, r*1.7], color: core, alpha: 1, shape: 'glow', add: true});
+    tl.lights.push({t, life: big ? 1.4 : .7, at: [glow[0], glow[1], glow[2]+6], color: c, power: big ? 6 : 3.2});
+    const core = weapon.core ?? [1,.95,.8];
+    tl.particles.push({t, life: big ? .3 : .16, at: p, v: [0,0,0], g: 0, size: [r*.5, r], color: core, alpha: .7, shape: 'glow', add: true});
     tl.particles.push({t, life: big ? .5 : .32, at: [p[0], p[1], Math.floor(p[2]/20)*20+1.5], v: [0,0,0], g: 0, size: [r*.2, r*2.1], color: c, alpha: .9, shape: 'ring', add: true});
-    burst(big ? 26 : 12, () => ({t: t + rng()*.06, life: .55+rng()*.6, at: p.map((v, i) => v + (rng()-.5)*r*.35),
-        v: [(rng()-.5)*r*4, (rng()-.5)*r*4, rng()*r*2.2], g: -40, drag: 3.2, size: [r*.25, r*.75], color: weapon.kind==='dimension' ? [.7,.3,1] : weapon.kind==='disruptor' ? [.4,.45,1] : weapon.kind==='plasma' ? [.4,1,.3] : [1,.55,.18], alpha: 1, shape: 'fire', add: true}));
-    burst(big ? 22 : 9, () => ({t: t + .12 + rng()*.25, life: 2.4+rng()*2.6, at: p.map((v, i) => v + (rng()-.5)*r*.5),
-        v: [(rng()-.5)*r*1.2, (rng()-.5)*r*1.2, 8+rng()*r*.5], g: -10, drag: 1.4, size: [r*.25, r*.9], color: weapon.kind==='dimension' ? [.3,.2,.4] : [.24,.22,.21], alpha: .75, shape: 'smoke'}));
+    burst(big ? 26 : 12, () => ({t: t + rng()*.06, life: .55+rng()*.6, at: p.map((v, i) => v + (rng()-.5)*r*.35).map((v, i) => i===2 ? Math.max(floor, v) : v),
+        v: [(rng()-.5)*r*4, (rng()-.5)*r*4, rng()*r*2.2], g: -40, drag: 3.2, size: [r*.25, r*.75], color: weapon.burn ?? [1,.55,.18], alpha: .8, shape: 'fire', add: true}));
+    burst(big ? 22 : 9, () => ({t: t + .12 + rng()*.25, life: 2.4+rng()*2.6, at: p.map((v, i) => v + (rng()-.5)*r*.5).map((v, i) => i===2 ? Math.max(floor, v) : v),
+        v: [(rng()-.5)*r*1.2, (rng()-.5)*r*1.2, 8+rng()*r*.5], g: -10, drag: 1.4, size: [r*.25, r*.9], color: weapon.soot ?? [.24,.22,.21], alpha: .75, shape: 'smoke'}));
     burst(big ? 46 : 20, () => ({t, life: .5+rng()*.8, at: p, v: [(rng()-.5)*520, (rng()-.5)*520, rng()*360], g: 420, size: [2, .8], color: [1,.8,.45], alpha: 1, shape: 'spark', add: true}));
-    if (weapon.kind === 'dimension') burst(30, i => {
+    if (weapon.implode) burst(30, i => {
         const a = i/30*Math.PI*2, d = r*1.4;
         return {t: t - .5, life: .5, at: [p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, p[2]+(rng()-.5)*20], v: [-Math.cos(a)*d*2, -Math.sin(a)*d*2, 0], g: 0, size: [3, 6], color: [.8,.5,1], alpha: 1, shape: 'glow', add: true};
     });
@@ -386,11 +427,22 @@ function shatter(tl, w, part, t, rng, colorOf, count, size) {
     }
 }
 
+// When the hand lets go, in seconds of the library's `throw` clip.
+export const RELEASE = .572;
+
 // Evaluate the timeline at time t. Everything is a pure function of t.
-export function sample(tl, t, cut) {
+// `muzzles` gives each weapon's muzzle as [forward, right, height] from the
+// feet, for figures that hold it elsewhere than the baked shot assumes.
+export function sample(tl, t, cut, muzzles) {
+    const origin = ({unit, weapon, from}) => {
+        if (!muzzles) return from;
+        const [x, y] = tl.units[unit].at, [ahead, right, height] = muzzles[weapon];
+        const c = (from[0]-x)/9, s = (from[1]-y)/9;
+        return [x + c*ahead - s*right, y + s*ahead + c*right, from[2]-9+height];
+    };
     const removed = new Set();
     for (const r of tl.removals) { if (r.t > t) break; removed.add(r.part); }
-    const out = {removed, sprites: [], beams: [], boxes: [], lights: [], shake: 0, scorch: [], units: []};
+    const out = {removed, sprites: [], beams: [], boxes: [], items: [], lights: [], shake: 0, scorch: [], units: []};
     const visible = z => !cut || (z < cut[1] && z >= cut[0]);
     for (const p of tl.particles) {
         const age = t - p.t;
@@ -401,50 +453,45 @@ export function sample(tl, t, cut) {
         const at = p.at.map((v, i) => v + p.v[i]*travel - (i===2 ? .5*p.g*age*age : 0));
         if (!visible(at[2])) continue;
         const fade = p.shape==='smoke' ? Math.min(1, age*4) * (1-k)*(1-k) : (1-k);
-        const color = p.shape==='fire' ? mix([1,.95,.7], p.color, Math.min(1, k*2.5)).map(v => v*(1-k*.6)) : p.color;
+        const color = p.shape==='fire' ? mix([1,.95,.7], p.color, Math.min(1, k*8)).map(v => v*(1-k*.6)) : p.color;
         if (p.shape === 'spark') {
             const vel = p.v.map((v, i) => v*(d ? Math.exp(-d*age) : 1) - (i===2 ? p.g*age : 0));
-            out.beams.push({from: at, to: at.map((v, i) => v - vel[i]*.02), width: p.size[0], color, alpha: fade, style: 0});
+            out.beams.push({from: at, to: at.map((v, i) => v - vel[i]*.02), width: p.size[0]*(.55-.35*k), color, alpha: fade, style: 0});
         } else out.sprites.push({at, size: p.size[0] + (p.size[1]-p.size[0])*Math.sqrt(k), color, alpha: p.alpha*fade, shape: p.shape, add: !!p.add, seed: p.t*13.7 + p.at[0]});
     }
     for (const s of tl.shots) {
-        const w = weapons[s.weapon], age = t - s.fire;
+        const w = s.gun ?? weapons[s.weapon], age = t - s.fire;
         if (age < -0.001 || t > s.impact + .25) continue;
-        const muzzleAge = age;
-        if (muzzleAge < .07 && visible(s.from[2])) out.sprites.push({at: s.from, size: w.kind==='bullet' ? 10 : 16, color: w.color, alpha: 1-muzzleAge/.07, shape: 'star', add: true, seed: s.fire*31});
+        const muzzleAge = age, from = origin(s);
+        if (muzzleAge < .07 && visible(from[2]) && !w.throw && w.kind !== 'slash') out.sprites.push({at: from, size: w.kind==='bullet' ? 10 : 16, color: w.color, alpha: 1-muzzleAge/.07, shape: 'star', add: true, seed: s.fire*31});
         if (t > s.impact) {
-            if (w.kind==='laser' && visible(s.from[2]) && t < s.impact + .18) out.beams.push({from: s.from, to: s.to, width: 2.5*(1-(t-s.impact)/.18), color: w.color, alpha: 1, style: 1});
+            if (w.kind==='laser' && visible(from[2]) && t < s.impact + .18) out.beams.push({from, to: s.to, width: 2.5*(1-(t-s.impact)/.18), color: w.color, alpha: 1, style: 1});
             continue;
         }
         const k = (t - s.fire) / Math.max(.001, s.impact - s.fire);
-        let head = mix(s.from, s.to, k);
-        if (s.lob) head[2] += Math.sin(k*Math.PI) * 46;
+        let head = mix(from, s.to, k);
+        if (s.lob) head[2] += Math.sin(k*Math.PI) * s.lob;
         if (!visible(head[2])) continue;
-        const dir = s.to.map((v, i) => v - s.from[i]), dl = Math.hypot(...dir) || 1;
-        const tail = len => head.map((v, i) => v - dir[i]/dl*len);
-        if (w.kind === 'bullet') out.beams.push({from: head, to: tail(26), width: 1.3, color: w.color, alpha: 1, style: 0});
-        else if (w.kind === 'laser') out.beams.push({from: s.from, to: s.to, width: 2.5, color: w.color, alpha: 1, style: 1});
-        else if (w.kind === 'toxin') for (let j = 0; j < 3; j++) out.sprites.push({at: tail(j*7), size: 5+j*2, color: w.color, alpha: .8-.2*j, shape: 'glow', add: true, seed: j});
-        else if (w.kind === 'disruptor') {
-            out.sprites.push({at: head, size: 14, color: w.color, alpha: 1, shape: 'orb', add: true, seed: s.fire});
-            out.beams.push({from: s.from, to: head, width: 1.2, color: w.color, alpha: .7, style: 2, seed: Math.floor(t*30)});
-        } else if (w.kind === 'missile' || w.kind === 'dimension') {
-            out.boxes.push({at: head, half: [5, 1.4, 1.4], dir, color: w.kind==='dimension' ? [.4,.25,.55] : [.45,.48,.42], glow: 0});
-            out.sprites.push({at: tail(6), size: 10, color: w.color, alpha: 1, shape: 'glow', add: true, seed: 1});
-        } else if (s.lob) out.boxes.push({at: head, half: [2.2, 2.2, 2.2], dir: [Math.cos(t*14), Math.sin(t*14), .3], color: [.55,.5,.3], glow: 0});
-        else out.sprites.push({at: head, size: w.kind==='devastator' ? 20 : 13, color: w.color, alpha: 1, shape: 'orb', add: true, seed: s.fire});
-        if (w.kind === 'missile' || w.kind === 'dimension') out.lights.push({at: head, color: w.color, power: 1.2});
+        const dir = s.to.map((v, i) => v - from[i]), dl = Math.hypot(...dir) || 1;
+        // A trail must not start behind the muzzle.
+        const tail = len => head.map((v, i) => v - dir[i]/dl*Math.min(len, k*dl));
+        if (w.throw || w.ammo) out.items.push({icon: w.ammo ?? w.icon, at: head, dir, roll: w.throw ? age*13 : w.kind==='pod' ? age*7 : 0});
+        flying[w.kind](out, {w, s, t, k, from, to: s.to, head, tail, step: dir.map(v => v/dl)});
+        // Every round lights what it passes, back along its trail.
+        if (w.speed) out.lights.push({at: head, color: w.color, power: 1.2, tail: tail(44).map((v, i) => v-head[i])});
     }
     // Missile smoke trails are evaluated from the shot, not stored.
     for (const s of tl.shots) {
-        const w = weapons[s.weapon];
-        if (w.kind !== 'missile' && w.kind !== 'dimension') continue;
-        for (let j = 0; j < 24; j++) {
-            const born = s.fire + (s.impact - s.fire) * j/24, age = t - born;
+        const w = s.gun ?? weapons[s.weapon], from = origin(s);
+        if (w.kind !== 'missile') continue;
+        // A short flight leaves fewer puffs, so they never stack up solid.
+        const count = Math.max(4, Math.min(24, Math.round(length(from, s.to)/9)));
+        for (let j = 0; j < count; j++) {
+            const born = s.fire + (s.impact - s.fire) * j/count, age = t - born;
             if (age < 0 || age > 2.2) continue;
-            const at = mix(s.from, s.to, j/24);
+            const at = mix(from, s.to, j/count);
             at[2] += age*7;
-            if (visible(at[2])) out.sprites.push({at, size: 5 + age*9, color: [.55,.53,.5], alpha: .45*(1-age/2.2), shape: 'smoke', add: false, seed: j + s.fire});
+            if (visible(at[2])) out.sprites.push({at, size: (5 + age*9)*w.size, color: [.66,.65,.63], alpha: .36*(1-age/2.2)*Math.min(1, age*12), shape: 'smoke', add: false, seed: j + s.fire});
         }
     }
     for (const b of tl.debris) {
@@ -461,7 +508,7 @@ export function sample(tl, t, cut) {
         const age = t - l.t;
         if (age < 0 || age > l.life || !visible(l.at[2])) continue;
         const k = age / l.life;
-        out.lights.push({at: l.at, color: l.color, power: l.power * (k < .1 ? k*10 : (1-k)*(1-k)*1.1)});
+        out.lights.push({at: l.at, color: l.color, tail: l.tail, power: l.power * (k < .1 ? k*10 : (1-k)*(1-k)*1.1)});
     }
     for (const bl of tl.blasts) {
         const age = t - bl.t;
@@ -471,14 +518,27 @@ export function sample(tl, t, cut) {
         const age = t - s.t;
         if (age >= 0 && visible(s.at[2])) out.scorch.push({at: s.at, radius: s.radius, power: s.power, heat: Math.max(0, 1-age/3.5)});
     }
-    out.lights.sort((a, b) => b.power - a.power).splice(8);
     tl.units.forEach((u, i) => {
         const aim = u.aims.find(a => t >= a.t && t <= a.until) || u.aims.filter(a => a.t <= t).pop() || u.aims[0];
         const weapon = aim?.weapon ?? u.weapon;
-        let recoil = 0;
-        for (const s of tl.shots) if (s.unit === i && t >= s.fire && t < s.fire + .12) recoil = 1 - (t - s.fire)/.12;
+        // The new models raise the weapon and turn before a burst, then lower it.
+        const ready = aim ? Math.max(0, Math.min(1, (t-aim.t)/.3, (aim.until+.3-t)/.3)) : 0;
+        const turn = {from: u.aims[u.aims.indexOf(aim)-1]?.to ?? aim?.to, done: aim ? Math.min(1, Math.max(0, (t-aim.t)/.3)) : 1};
+        let recoil = 0, since = Infinity, swing = null, empty = false;
+        for (const s of tl.shots) if (s.unit === i) {
+            const {throw: thrown, kind} = s.gun ?? weapons[s.weapon], age = t - s.fire;
+            if (age >= 0) { since = age; empty = Boolean(thrown) && s.weapon === weapon; }
+            // The arm comes over for a throw and for a sword.
+            if ((thrown || kind === 'slash') && age > -RELEASE && age < .53) swing = age + RELEASE;
+        }
+        if (since < .12) recoil = 1 - since/.12;
         const at = [u.at[0], u.at[1], eyeHeight(u,t)];
-        out.units.push({at, suit: u.suit, weapon, aim: aim ? aim.to : [at[0]+24, at[1], at[2]], recoil, visible: visible(at[2])});
+        out.units.push({at, suit: u.suit, weapon, item: u.item ?? weapons[weapon], swing, empty, aim: aim ? aim.to : [at[0]+24, at[1], at[2]], recoil, ready, turn, since, time: t, visible: visible(at[2])});
     });
+    for (const a of tl.acts) {
+        const age = t - a.t;
+        if (age >= 0 && age <= a.life && visible(a.at[2])) a.draw(age, out);
+    }
+    out.lights.sort((a, b) => b.power - a.power).splice(8);
     return out;
 }

@@ -24,7 +24,16 @@ const WEAPONS={
  VEQUIPMENTTYPE_STASIS_BOMB_LAUNCHER:[14,24,1,34,7,0,500,1600,'4c50541 a85f969*6 9844945 - 9844945 - 9844945 - 7838705 - 7838705 - 9844941 - 9844941 - 9844941 -*2'],
  'VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_LAUNCHER':[15,12,1,24,0,98,500,1600,'7838705 a85f969*10 9844945 - 9844945 - 9844945 - 9844945 - 7838705 - 7838705 - 7838705 - 9844941 - 9844941 - 9844941 -*2 9844941 -*2'],
  VEQUIPMENTTYPE_LASER_DEFENSE_ARRAY:[16,38,0,0,8,8,128,280,'a0ecfc1 fcfcfc1*2 fcfcd81*2 fcfcbc1*2 f8fc981*2 f4d8741'],
- VEQUIPMENTTYPE_PLASMA_DEFENSE_ARRAY:[17,38,0,0,9,12,168,360,'3cc4fc1 fcfcfc1*4 fcfcbc1 fcfcfc1 fcfcbc1 fcfcfc1 fcfcbc1*3']
+ VEQUIPMENTTYPE_PLASMA_DEFENSE_ARRAY:[17,38,0,0,9,12,168,360,'3cc4fc1 fcfcfc1*4 fcfcbc1 fcfcfc1 fcfcbc1 fcfcfc1 fcfcbc1*3'],
+ // Turrets of ground vehicles. They share the trails above.
+ VEQUIPMENTTYPE_40MM_AUTO_CANNON_TURRET:[18,20,0,0,1,14,300,800,'e84c181 e13e209 fcfcbc1 f8fc981 f4d8741 f0a8541 -'],
+ 'VEQUIPMENTTYPE_AIRGUARD_ANTI-AIR_CANNON':[19,15,0,0,2,16,360,1000,'e84c181 e13e209 fcfcbc1 f8fc981 f4d8741 f0a8541 -'],
+ VEQUIPMENTTYPE_GLM_ARRAY:[20,17,1,12,7,26,450,1100,'b743435 a0ecfc1*3 4dbcfc9 3cc4fc1*2 32a4fc5 fcfcfc1 f9ebb15 ee8e415 ea5e245 d9190a5 c832285 - b743435 - a666665 -'],
+ VEQUIPMENTTYPE_PLASMA_TURRET_CANNON:[21,38,0,0,9,30,800,2000,'7838705 fcfcfc9*10 fcfcbc5 - fcfcbc5 - fcfcbc5 - fcfcbc5 - fcfcbc5 - f8fc985 - f8fc985 - f8fc985 - f8fc985 fcfcbc1*7'],
+ VEQUIPMENTTYPE_GLM_AIR_DEFENSE:[22,18,1,14,7,28,650,2000,'7838705 a0ecfc1*3 4dbcfc9*6 32a4fc5 fcfcfc1 f9ebb15 ee8e415 ea5e245 d9190a5 c832285 - b743435 - a666665 - 7a6e6e5 - 6c74741 - 6c74741 - 5c60641 -*2 4c50541 -*3'],
+ VEQUIPMENTTYPE_RUMBLE_CANNON:[23,20,0,0,2,34,500,1300,'e84c181 e13e209 fcfcbc1 f8fc981 f4d8741 f0a8541 -'],
+ // What a multi-bomb splits into (its split column names row 24).
+ 'VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_FRAGMENT':[24,20,1,34,0,30,400,1200,'a666665 a85f969*3 9844945 - 9844945 - 7838705 - 7838705 9844941*3 - 9844941 - 9844941 -*2']
 };
 // OpenApoc moves speed * 4 voxels per quarter second, 144 ticks per second.
 const armory={};
@@ -44,15 +53,16 @@ function weapon(id){
  return armory[id]={id,row,speed:speed*16,step:speed/9,guided:!!guided,turn,explosion,damage,range:range/2,ttl,steps,runs};
 }
 // Default fittings and muzzles in craft.js axes (+X starboard, +Y nose, +Z
-// up, voxels). The vehicles branch can replace them with fleet.loadouts and
-// fleet.hardpoints, one VEQUIPMENTTYPE_* ID and muzzle list per slot.
+// up, voxels), measured on the model library's craft. A launcher fires one
+// missile from each of its points. The vehicles branch can replace them with
+// fleet.loadouts and fleet.hardpoints, one VEQUIPMENTTYPE_* ID and muzzle list per slot.
 const FITTINGS={
- bike:[['40MM_AUTO_CANNON',[[1.45,3.53,-.68]]]],
- valk:[['LANCER_7000_LASER_GUN',[[-4.81,2.8,-2.99]]],
-  ['JANITOR_MISSILE_ARRAY',[[4.03,-1.65,-3.2],[4.81,-1.65,-3.2],[5.59,-1.65,-3.2]]]],
- hawk:[['RENDOR_PLASMA_GUN',[[0,10.6,-3.23]]],
-  ['PROPHET_MISSILE_ARRAY',[[-5.8,-2.91,-3.44],[-4.03,-2.91,-3.44],[-5.8,-2.91,-4.13],[-4.03,-2.91,-4.13]]],
-  ['JANITOR_MISSILE_ARRAY',[[3.97,-3.85,-3.6],[4.75,-3.85,-3.6],[5.53,-3.85,-3.6]]]],
+ bike:[['40MM_AUTO_CANNON',[[1.62,3.21,-2.41]]]],
+ valk:[['LANCER_7000_LASER_GUN',[[-5.1,-.68,-2.61]]],
+  ['JANITOR_MISSILE_ARRAY',[[4.32,-1.41,-2.68],[5.1,-1.41,-2.68],[5.88,-1.41,-2.68]]]],
+ hawk:[['RENDOR_PLASMA_GUN',[[0,12.76,-2.81]]],
+  ['PROPHET_MISSILE_ARRAY',[[-6.08,4.69,-1.76],[-4.32,4.69,-1.76],[-6.08,4.69,-2.44],[-4.32,4.69,-2.44]]],
+  ['JANITOR_MISSILE_ARRAY',[[4.42,4.69,-2.1],[5.2,4.69,-2.1],[5.98,4.69,-2.1]]]],
  scout:[['LIGHT_DISRUPTOR_BEAM',[[1.46,10.1,-13],[-1.46,10.1,-13]]]]
 };
 function fittings(model){
@@ -71,9 +81,18 @@ const BLASTS={
  8:{r:5,life:.55,scar:5,flash:[1,.72,.38],fire:3,spark:12,light:[1,.55,.25]},
  9:{r:7,life:.7,scar:7,flash:[.55,.8,1],plasma:10,spark:8,light:[.3,.55,1]},
  10:{r:9,life:.85,scar:8,flash:[.62,.55,1],plasma:5,ring:2,ringColor:[.35,.45,1],light:[.45,.35,1]},
+ // Alien bombs share the missiles' doodads in the game. Their light follows
+ // their own purple trails here, so a bomb never reads as a missile.
+ rift:{r:17,life:1.5,scar:17,flash:[.9,.55,1],plasma:26,smoke:5,debris:12,ring:1,ringColor:[.75,.35,1],spark:14,tint:[.8,.35,.85],light:[.8,.35,1]},
+ shard:{r:8,life:.9,scar:8,flash:[.8,.42,.95],plasma:8,spark:8,tint:[.8,.35,.85],light:[.8,.35,1]},
+ stasis:{r:16,life:4,scar:0,flash:[.8,.75,1],field:1,ringColor:[.62,.5,1],light:[.5,.4,1]},
  crash:{r:42,life:4,scar:44,flash:[1,.86,.62],fire:46,smoke:28,debris:56,ring:2,light:[1,.5,.18]}
 };
 BLASTS[3]=BLASTS[0];
+// The original trails all burn white at the core. A sheath of light tells the
+// kinds apart: cannon, laser, plasma, disruptor. Missiles have their exhaust.
+const SHEATHS={1:[1,.5,.06],2:[1,.5,.06],8:[1,.17,.04],9:[.08,.4,1],10:[.62,.14,.95]};
+const BOMBS={13:'rift',14:'stasis',15:'rift',24:'shard'};
 const rnd=(s,k,j=0)=>{
  let h=Math.imul(s^Math.imul(k+1,0x9e3779b1)^Math.imul(j+7,0x85ebca77),0xc2b2ae3d);
  h^=h>>>15;h=Math.imul(h,0x27d4eb2f);h^=h>>>13;return (h>>>0)/4294967296;
@@ -163,52 +182,8 @@ function along({points:P,d},s){
 }
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 
-// Script the engagement: a Scout bombards the tallest downtown tower until
-// it falls, interceptors arrive, stray fire chews the skyline, and the downed
-// Scout ploughs into a second tower.
-function stage(seed){
+function damageScene(rng,aId=-1,bId=-1,crash=0,scout=null){
  cells??=buildCells();
- let state=seed>>>0||1;
- const rng=()=>(state=Math.imul(state^state>>>15,0x2c1b3c6d)+0x6d2b79f5>>>0,rnd(state,0));
- const [dx,dy]=downtown,cx=32*dx+16,cy=32*dy+16;
- const near=(id,r)=>Math.hypot(instances[id].x-cx,instances[id].y-cy)<r;
- let tall=instances.map((_,id)=>id).filter(id=>span(instances[id])>=40&&near(id,560));
- if(tall.length<3)tall=instances.map((_,id)=>id).filter(id=>span(instances[id])>=16&&near(id,700));
- tall.sort((a,b)=>instances[b].high-instances[a].high);
- const aId=tall[0],A=instances[aId];
- const bId=tall.find(id=>{const d=Math.hypot(instances[id].x-A.x,instances[id].y-A.y);return d>180&&d<480})??tall[1],B=instances[bId];
- const gap=Math.hypot(B.x-A.x,B.y-A.y),ux=(B.x-A.x)/gap,uy=(B.y-A.y)/gap;
- const P=(a,b,z)=>[A.x+ux*a-uy*b,A.y+uy*a+ux*b,z];
- const doom=21,crash=25,wreckage=[B.x,B.y,B.low+span(B)*.6];
- const route=spline([[0,...P(-650,260,150)],[2.5,...P(-260,120,125)],[5,...P(-40,150,115)],[7.5,...P(130,60,115)],
-  [10,...P(60,-140,120)],[12.5,...P(-120,-90,125)],[15,...P(-80,130,120)],[17.5,...P(gap*.45,190,120)],
-  [20,...P(gap*.75,-60,115)],[22.5,...P(gap+130,40,130)],[23.8,...P(gap+60,-60,B.high+25)],[crash,...wreckage]]);
- const crafts=[];
- function craft(model,path,from,to,radius,until=Infinity){
-  const c={model,from,to,radius,facing:Math.atan2(-uy,-ux),track:fly(path,radius,until),
-   slots:fittings(model).map((s,i)=>({...s,next:0,shot:0,index:i}))};
-  crafts.push(c);return c;
- }
- const scout=craft('scout',route,0,crash,21,23.8);scout.doom=doom;
- function escort(lag,o,enter,orbit){
-  const far=P(-900,o[1]*6,170);
-  const follow=t=>{const s=route(Math.min(t,crash)-lag);return [s[0]+ux*o[0]-uy*o[1],s[1]+uy*o[0]+ux*o[1],s[2]+o[2]]};
-  const start=follow(crash),phase=Math.atan2(start[1]-B.y,start[0]-B.x);
-  return t=>{
-   let p=follow(t);
-   if(t<enter){const k=smooth((t-enter+4)/4);p=p.map((v,i)=>far[i]+(v-far[i])*k)}
-   if(t>crash){
-    const a=phase+(t-crash)*.35,target=[B.x+Math.cos(a)*orbit,B.y+Math.sin(a)*orbit,150],k=smooth((t-crash)/3);
-    p=p.map((v,i)=>v+(target[i]-v)*k);
-   }
-   return p;
-  };
- }
- const valk=craft('valk',escort(1.1,[-30,-50,18],10,170),6,Infinity,17);
- const hawk=craft('hawk',escort(1.5,[-40,60,30],10.6,210),6.6,Infinity,17);
- const bike=craft('bike',escort(.8,[-10,10,6],11.2,140),7.2,Infinity,5);
- const xcom=[valk,hawk,bike];
-
  const shots=[],effects=[],scars=[],fires=[],falls=[],ruin=new Map();
  function wreck(id){
   let b=ruin.get(id);
@@ -259,12 +234,60 @@ function stage(seed){
   if(b.total>=b.hp&&b.fall===Infinity)topple(b,t+.25);
  }
  function impact(t,pos,w,hit,preset){
-  const blast=preset??BLASTS[w.explosion];
-  effects.push({t,pos,blast,seed:rng()*1e9|0,scale:hit.craft?.8:1,shield:hit.craft===scout});
+  const blast=preset??BLASTS[BOMBS[w.row]??w.explosion];
+  effects.push({t,pos,blast,seed:rng()*1e9|0,scale:hit.craft?.8:1,shield:hit.craft===scout||hit.shield});
   if(hit.craft)return;
-  scars.push({t,pos,r:blast.scar});
+  if(blast.scar)scars.push({t,pos,r:blast.scar});
   if(hit.id>=0)damage(hit.id,t,w.damage,pos);
  }
+ return {shots,effects,scars,fires,falls,ruin,impact,damage,wreck,topple,solid};
+}
+// Script the engagement: a Scout bombards the tallest downtown tower until
+// it falls, interceptors arrive, stray fire chews the skyline, and the downed
+// Scout ploughs into a second tower.
+function stage(seed){
+ let state=seed>>>0||1;
+ const rng=()=>(state=Math.imul(state^state>>>15,0x2c1b3c6d)+0x6d2b79f5>>>0,rnd(state,0));
+ const [dx,dy]=downtown,cx=32*dx+16,cy=32*dy+16;
+ const near=(id,r)=>Math.hypot(instances[id].x-cx,instances[id].y-cy)<r;
+ let tall=instances.map((_,id)=>id).filter(id=>span(instances[id])>=40&&near(id,560));
+ if(tall.length<3)tall=instances.map((_,id)=>id).filter(id=>span(instances[id])>=16&&near(id,700));
+ tall.sort((a,b)=>instances[b].high-instances[a].high);
+ const aId=tall[0],A=instances[aId];
+ const bId=tall.find(id=>{const d=Math.hypot(instances[id].x-A.x,instances[id].y-A.y);return d>180&&d<480})??tall[1],B=instances[bId];
+ const gap=Math.hypot(B.x-A.x,B.y-A.y),ux=(B.x-A.x)/gap,uy=(B.y-A.y)/gap;
+ const P=(a,b,z)=>[A.x+ux*a-uy*b,A.y+uy*a+ux*b,z];
+ const doom=21,crash=25,wreckage=[B.x,B.y,B.low+span(B)*.6];
+ const route=spline([[0,...P(-650,260,150)],[2.5,...P(-260,120,125)],[5,...P(-40,150,115)],[7.5,...P(130,60,115)],
+  [10,...P(60,-140,120)],[12.5,...P(-120,-90,125)],[15,...P(-80,130,120)],[17.5,...P(gap*.45,190,120)],
+  [20,...P(gap*.75,-60,115)],[22.5,...P(gap+130,40,130)],[23.8,...P(gap+60,-60,B.high+25)],[crash,...wreckage]]);
+ const crafts=[];
+ function craft(model,path,from,to,radius,until=Infinity){
+  const c={model,from,to,radius,facing:Math.atan2(-uy,-ux),track:fly(path,radius,until),
+   slots:fittings(model).map((s,i)=>({...s,next:0,shot:0,index:i}))};
+  crafts.push(c);return c;
+ }
+ const scout=craft('scout',route,0,crash,21,23.8);scout.doom=doom;
+ function escort(lag,o,enter,orbit){
+  const far=P(-900,o[1]*6,170);
+  const follow=t=>{const s=route(Math.min(t,crash)-lag);return [s[0]+ux*o[0]-uy*o[1],s[1]+uy*o[0]+ux*o[1],s[2]+o[2]]};
+  const start=follow(crash),phase=Math.atan2(start[1]-B.y,start[0]-B.x);
+  return t=>{
+   let p=follow(t);
+   if(t<enter){const k=smooth((t-enter+4)/4);p=p.map((v,i)=>far[i]+(v-far[i])*k)}
+   if(t>crash){
+    const a=phase+(t-crash)*.35,target=[B.x+Math.cos(a)*orbit,B.y+Math.sin(a)*orbit,150],k=smooth((t-crash)/3);
+    p=p.map((v,i)=>v+(target[i]-v)*k);
+   }
+   return p;
+  };
+ }
+ const valk=craft('valk',escort(1.1,[-30,-50,18],10,170),6,Infinity,17);
+ const hawk=craft('hawk',escort(1.5,[-40,60,30],10.6,210),6.6,Infinity,17);
+ const bike=craft('bike',escort(.8,[-10,10,6],11.2,140),7.2,Infinity,5);
+ const xcom=[valk,hawk,bike];
+
+ const {shots,effects,scars,fires,falls,ruin,impact,damage,wreck,topple,solid}=damageScene(rng,aId,bId,crash,scout);
  function launch(c,slot,t0,target,forced=false){
   const w=slot.weapon,q=pose(c,t0),m=mount(q,slot.muzzles[slot.shot++%slot.muzzles.length]);
   let aim,hits=false;
@@ -413,7 +436,7 @@ void main(){
  int kind=int(meta.x+.5);
  float r=length(q);
  if(kind==0){float a=exp(-r*r*3.5)*col.a;color=vec4(col.rgb*a,0.);return;}
- if(kind==3){float a=exp(-q.y*q.y*4.)*col.a;color=vec4(col.rgb*a*(1.+1.5*exp(-q.y*q.y*25.)),0.);return;}
+ if(kind==3){float a=exp(-q.y*q.y*4.)*col.a;color=vec4(col.rgb*a*(1.+1.5*exp(-q.y*q.y*25.)*(1.-meta.y)),min(1.,a)*meta.y);return;}
  if(kind==4){float a=exp(-pow((r-.78)*9.,2.))*col.a;color=vec4(col.rgb*a,0.);return;}
  vec2 p=mat2(cos(meta.w),sin(meta.w),-sin(meta.w),cos(meta.w))*q;
  if(kind==5){
@@ -425,17 +448,18 @@ void main(){
  float n=fbm(p*1.7+meta.z*17.);
  float d=r+(n-.5)*.8;
  if(kind==1){
-  float a=smoothstep(1.,.25,d)*col.a;
+  float a=smoothstep(1.,.25,d)*smoothstep(1.,.65,meta.y)*col.a;
   float heat=clamp(1.-meta.y*1.1+(n-.5)*.5-r*.35,0.,1.);
-  vec3 fire=mix(vec3(.4,.05,.02),mix(vec3(1.,.42,.07),vec3(1.,.95,.75),smoothstep(.55,.95,heat)),smoothstep(.05,.5,heat));
+  vec3 fire=mix(vec3(.5,.11,.02),mix(vec3(1.,.45,.07),vec3(1.,.9,.55),smoothstep(.5,.95,heat)),smoothstep(.05,.45,heat));
   float soot=smoothstep(.55,1.,meta.y)*.5;
-  color=vec4(fire*col.rgb*a*(1.-soot)*1.5,a*soot);return;
+  // Fire hides most of what is behind it, or a cluster adds up to flat white.
+  color=vec4(fire*col.rgb*a*(1.-soot)*1.25,a*.85);return;
  }
  float a=smoothstep(1.,.15,d)*col.a;
  color=vec4(col.rgb*(.7+.6*n)*a,a);
 }`;
 let scene,battleOn=false,battleT=0,playing=false,battleLoop,lastBattle,intact=false,cameraName='wide';
-let particles,glowCount=0,lastBake=-1;
+let particles,lastBake=-1;
 const harmCache=new Map();
 let scarTexture,scarKey=-1;
 const scarCells=new Uint8Array(200*100*4);
@@ -448,13 +472,16 @@ function put(add,ax,ay,az,w,bx,by,bz,px,r,g,b,a,kind,age,seed,rot){
  if(add)addCount++;else alphaCount++;
 }
 const sprite=(add,p,w,px,rgb,a,kind,age=0,seed=0,rot=0)=>put(add,p[0],p[1],p[2],w,p[0],p[1],p[2],px,rgb[0],rgb[1],rgb[2],a,kind,age,seed,rot);
-const streak=(p,o,w,px,rgb,a)=>put(true,p[0],p[1],p[2],w,o[0],o[1],o[2],px,rgb[0],rgb[1],rgb[2],a,3,0,0,0);
+// `cover` hides some of what is behind, so a colour survives on a bright road.
+const streak=(p,o,w,px,rgb,a,cover=0)=>put(true,p[0],p[1],p[2],w,o[0],o[1],o[2],px,rgb[0],rgb[1],rgb[2],a,3,cover,0,0);
 function sphere(s,i){const z=rnd(s,i,1)*1.5-.5,a=rnd(s,i,2)*6.2832,r=Math.sqrt(1-z*z);return [r*Math.cos(a),r*Math.sin(a),z]}
 function burst(e,age,lights){
  const B=e.blast,r=B.r*e.scale,L=B.life,p=e.pos,s=e.seed;
  if(age<L*1.3)lights.push([...p,r*6,B.light.map(c=>c*1.6*(1-age/(L*1.3)))]);
- if(age<.3)sprite(true,p,r*(1.6+3*age),18,B.flash,1-age/.3,0);
- if(e.shield&&age<.5)sprite(true,p,24,10,[.3,1,.6],.8*(1-age/.5),4);
+ if(age<.2)sprite(true,p,r*(1.3+3*age),18,B.flash,.8*(1-age/.2),0);
+ // Blue like the shield in models/effects.js. Its reference is the battlescape's
+ // DOODAD_27_SHIELD; no City sprite of a shield is known.
+ if(e.shield&&age<.5)sprite(true,p,e.shield===true?24:e.shield,10,[.24,.61,1],.8*(1-age/.5),4);
  for(let i=0;i<(B.fire||0);i++){
   const d=sphere(s,i),life=L*(.55+.5*rnd(s,i,3)),a=age/life;if(a>=1)continue;
   const reach=r*(.25+.85*rnd(s,i,4))*(1-Math.exp(-age*6));
@@ -463,7 +490,20 @@ function burst(e,age,lights){
  for(let i=0;i<(B.plasma||0);i++){
   const d=sphere(s,i),a=age/L;if(a>=1)continue;
   const reach=r*(.2+.9*rnd(s,i,4))*Math.sqrt(a);
-  sprite(true,[p[0]+d[0]*reach,p[1]+d[1]*reach,p[2]+d[2]*reach],r*(.3+.3*rnd(s,i,5)),3,B.flash,1.2*(1-a),0);
+  sprite(true,[p[0]+d[0]*reach,p[1]+d[1]*reach,p[2]+d[2]*reach],r*(.3+.3*rnd(s,i,5)),3,B.tint??B.flash,(B.tint?.55:1.2)*(1-a),0);
+ }
+ if(B.field){
+  // Stasis breaks nothing. It holds what it catches in a slow shell of light.
+  const a=age/L,open=smooth(age/.35),left=open*smooth((1-a)*4);
+  if(a<1){
+   sprite(true,p,r*(1.1-.1*open),8,B.ringColor,.9*left,4);
+   sprite(true,p,r*1.1,8,B.ringColor,.16*left,0);
+   for(let i=0;i<3;i++){const k=(age*.7+i/3)%1;sprite(true,p,r*(1-k),4,B.flash,.7*left*k,4)}
+   for(let i=0;i<34;i++){
+    const d=sphere(s,i),turn=age*(.5+rnd(s,i,3))*(i%2?1:-1),c=Math.cos(turn),n=Math.sin(turn);
+    sprite(true,[p[0]+(d[0]*c-d[1]*n)*r,p[1]+(d[0]*n+d[1]*c)*r,p[2]+d[2]*r],.9,2.5,i%3?B.ringColor:[1,1,1],left*(.5+.5*Math.sin(age*6+i)),0);
+   }
+  }
  }
  for(let i=0;i<(B.smoke||0);i++){
   const life=L*2.5+2,a=age-L*(.25+.3*rnd(s,i,7));if(a<0||a>life)continue;
@@ -483,7 +523,7 @@ function burst(e,age,lights){
  }
  for(let i=0;i<(B.ring||0);i++){
   const a=age/(L*.6);if(a>=1)continue;
-  sprite(true,p,r*(1+(i+1)*3*Math.sqrt(a)),12,B.ringColor||[1,.75,.45],.9*(1-a),4);
+  sprite(true,p,r*(1+(i+1)*3*Math.sqrt(a)),12,B.ringColor||[1,.65,.3],.6*(1-a),4);
  }
 }
 function burn(f,t,lights){
@@ -581,19 +621,22 @@ function stageCity(){
   for(const f of scene.fires)burn(f,t,lights);
   for(const b of scene.falls)topple(b,t,lights);
   shotParticles(t,lights);
+  scene.draw?.(t,sprite,streak,lights);
  }
  lights.sort((a,b)=>b[3]*Math.max(...b[4])-a[3]*Math.max(...a[4]));
- glowCount=Math.min(8,lights.length);
- const glow=new Float32Array(32),tint=new Float32Array(24);
- for(let i=0;i<glowCount;i++){glow.set(lights[i].slice(0,4),i*4);tint.set(lights[i][4],i*3)}
- gl.uniform4fv(uniform('glows'),glow);gl.uniform3fv(uniform('glowColors'),tint);gl.uniform1i(uniform('glowCount'),glowCount);
+ return lights.slice(0,8).map(([x,y,z,radius,color])=>({position:[x,y,z],radius,color,intensity:1}));
 }
 function shotParticles(t,lights){
  for(const shot of scene.shots){
   const {w,t0,path,end}=shot,tail=w.steps.length*w.step;
   if(t<t0||t>shot.t1+tail/w.speed)continue;
   const s=(t-t0)*w.speed;
-  if(t<t0+.08)sprite(true,shot.muzzle,3,8,w.runs[0]?.rgb.map(c=>Math.min(1,c+.3))??[1,1,1],1-(t-t0)/.08,0);
+  if(t<t0+.08&&!shot.quiet)sprite(true,shot.muzzle,3,8,w.runs[0]?.rgb.map(c=>Math.min(1,c+.3))??[1,1,1],1-(t-t0)/.08,0);
+  const sheath=BOMBS[w.row]?SHEATHS[10]:SHEATHS[w.explosion],back=Math.max(0,s-tail);
+  if(sheath&&Math.min(end,s)>back){
+   const heavy=w.runs.some(run=>run.px>=9);
+   streak(along(path,Math.min(end,s)),along(path,back),heavy?3.4:2.3,heavy?7:5,sheath,.9,.8);
+  }
   for(const run of w.runs){
    const a=Math.min(end,s-run.from*w.step),b=Math.max(0,s-run.to*w.step);
    if(a<=b)continue;
@@ -602,14 +645,27 @@ function shotParticles(t,lights){
   }
   if(s<end){
    const head=along(path,s),color=w.guided?[1,.6,.25]:w.runs[0]?.rgb??[1,1,1];
-   sprite(true,head,w.guided?2.5:1.8,w.guided?7:5,color,1,0);
-   if(w.explosion>=8)lights.push([...head,28,color.map(c=>c*.5)]);
+   const alien=BOMBS[w.row],size=shot.w.explosion===0?1.5:1;
+   if(!alien)sprite(true,head,(w.guided?2.5:1.8)*size,(w.guided?7:5)*size,color,1,0);
+   if(w.explosion===9)sprite(true,head,2.6,8,[.55,.8,1],.9,0);
+   if(w.explosion===10||alien){
+    // Alien fire carries a violet core with sparks winding round it.
+    const reach=alien?3.2:2,tint=alien==='stasis'?[.55,.5,1]:[.85,.4,1];
+    sprite(true,head,reach*1.5,alien?13:9,tint,1,0);sprite(true,head,reach*.5,4,[1,.92,1],1,0);
+    for(let j=0;j<8;j++){
+     const p=along(path,Math.max(0,s-j*2.2)),turn=t*30-j*.9,q=reach*(1-j*.08);
+     sprite(true,[p[0]+Math.cos(turn)*q,p[1]+Math.sin(turn)*q,p[2]+Math.cos(turn*1.3)*q],.7,3,tint,1-j*.11,0);
+    }
+   }
+   if(w.explosion>=8||BOMBS[w.row])lights.push([...head,28,(BOMBS[w.row]?[.8,.4,1]:color).map(c=>c*.5)]);
   }
   if(w.guided){
    const life=1.6,first=Math.max(0,Math.ceil((s-life*w.speed)/5));
    for(let k=first;k<=Math.floor(Math.min(s,end)/5);k++){
     const age=t-t0-k*5/w.speed;if(age<0||age>life)continue;
     const p=along(path,k*5);
+    // Bombs have no motor, so they leave cooling light and no smoke.
+    if(BOMBS[w.row]){if(age<.7)sprite(true,p,1.2+age*2,2,[.6,.27,.62],.5*(1-age/.7),0);continue}
     sprite(false,[p[0]+age*3,p[1]-age*2,p[2]+age*5],1.1+age*3.4,2,[.78,.77,.75],.45*(1-age/life),2,0,k%61,k);
    }
   }
@@ -623,19 +679,29 @@ function shotParticles(t,lights){
   else sprite(false,[q.x+age*4,q.y-age*2,q.z+age*5],3+age*4,3,[.15,.14,.14],.6*(1-age/3),2,0,k%71,k);
  }
 }
+// The state of a craft's equipment, worked out from the moment alone, because
+// the battle can be scrubbed and two craft can share one model.
+function equipmentAt(craft,t){
+ const last=id=>scene.shots.reduce((a,s)=>s.source===craft&&s.w.id===id&&s.t0<=t?Math.min(a,t-s.t0):a,Infinity);
+ // The weapons playground runs one item: an engine through its throttle, or a
+ // device from the moment it is switched on.
+ if(scene.trial&&craft===scene.crafts[0])return scene.trial(t,last);
+ const hit=craft===scene.scout?scene.effects.reduce((a,e)=>e.shield&&e.t<=t?Math.max(a,Math.exp((e.t-t)*5)):a,0):0;
+ // The weapons playground has one hovering craft, no Scout and no pursuit.
+ const chase=scene.scout&&t<scene.doom;
+ return {throttle:scene.scout?.7:.25,burner:chase&&craft!==scene.scout?1:0,shot:last,hit,active:!(t>=scene.doom)};
+}
 // Called after the city draws, with the same camera.
 function drawBattle(a,b,tilt,c,w,h,width,height){
  const t=intact?0:battleT,dusk=$('dusk').getAttribute('aria-pressed')==='true';
  gl.disable(gl.CULL_FACE);
  if(!intact){
-  activeProgram=fleet.shader;gl.useProgram(activeProgram);gl.bindVertexArray(fleet.vao);
-  gl.uniform1i(uniform('flight'),0);gl.uniform1i(uniform('dusk'),dusk);gl.uniform1i(uniform('studio'),0);
-  gl.uniform1f(uniform('moonlight'),clamp((sunHour-17)/2,0,1));
-  gl.uniform1f(uniform('time'),t);gl.uniform3f(uniform('center'),X,Y,Z);
-  gl.uniform4f(uniform('angle'),a,b,tilt,c);gl.uniform2f(uniform('scale'),s*2/w,s*2/h);
-  for(const craft of scene.crafts){
-   if(t<craft.from||t>=craft.to)continue;
-   const q=pose(craft,t);
+  fleet.view({sceneLight,flight:false,dusk,studio:false,moonlight:sceneLight.night,time:t,center:[X,Y,Z],angle:[a,b,tilt,c],scale:[s*2/w,s*2/h]});
+  // Far to near: flames, shields and cloaked hulls show what is already behind them.
+  const near=({q})=>q.x*a*c+q.y*b*c+q.z*tilt;
+  const flying=scene.crafts.filter(craft=>t>=craft.from&&t<craft.to).map(craft=>({craft,q:pose(craft,t)}));
+  for(const {craft,q} of flying.sort((m,n)=>near(m)-near(n))){
+   remastered?.effects(fleet[craft.model])?.pose(t,equipmentAt(craft,t));
    fleet.place(fleet[craft.model],[q.x,q.y,q.z,q.angle+Math.PI/2],q.bank,q.pitch);
   }
  }
@@ -749,7 +815,7 @@ function openBattle(seed=1,t=0,camera='wide',autoplay=true){
  // Also drop a Sprites or Compare request still waiting for its image.
  requestedMode=null;clearTimeout(statusTimer);spriteStatus.hidden=true;
  if(!picture.hidden)modes[0].click();
- fleet??=makeFleet();
+ openFleet();
  if(!scene||scene.seed!==seed){closeBattle(true);scene=stage(seed)}
  battleOn=true;battlePanel.hidden=false;document.body.classList.add('fighting');
  $('battle').setAttribute('aria-pressed',true);$('battleSeed').textContent=`Seed ${seed}`;
@@ -773,7 +839,7 @@ function closeBattle(keepPanel=false){
   gl.texSubImage2D(gl.TEXTURE_2D,0,index%2048,index>>11,1,1,gl.RGBA,gl.FLOAT,texel);
  }
  harmCache.clear();lastBake=-1;scarKey=-1;
- gl.uniform1i(uniform('blastCount'),0);gl.uniform1i(uniform('glowCount'),0);
+ gl.uniform1i(uniform('blastCount'),0);
  alphaCount=addCount=0;update();
 }
 function battleKey(e){

@@ -66,6 +66,11 @@ locks the two views to the same isometric camera. Drag the divider across a
 detail, or drag the map to pan both views. Try Police Station floor 2,
 X-COM Base sector 25 (vehicle repair bay), or the Megapod Chamber.
 
+On outdoor maps **Day** switches between daylight and night. Compare starts
+with dry daylight to match the sprite reference. You can still change the
+weather or lighting on the 3D side. Leaving Compare restores the previous
+day and weather settings.
+
 For closeups, try the four-way staircase in Police Station sector 15 on floor 3,
 the benches in sector 04 on floor 2, the chairs in X-COM Base sector 20 on
 floor 1, and the pods in Megapod Chamber sector 03 on floor 2. Zooming in
@@ -102,6 +107,15 @@ time slider to scrub, **Replay** (B) starts over, and **Reset** restores the
 intact building. Damage stays when you orbit, change floor, toggle walls or
 solo a floor; effects above the cutaway are hidden with the geometry.
 
+`arsenal.js` adds the rest of the items for the weapons playground, and
+`looks.js` holds how each kind flies, goes off, lands or works.
+
+Light from shots, blasts, fires and devices stops at floors and walls, and
+passes once they break. `lightWalls` in `renderer.js` writes one texel per tile
+on texture unit 10, and each lit pixel follows one ray through it to each light.
+Panes let most of it through. An object shades by its height only. There are
+eight lights: shots come first, and lit props share what is left.
+
 The sequence uses eleven original weapons, from the Lawpistol to the Dimension
 Missile Launcher. `battle.js` lists each one's Equip Unit icon
 (`UFODATA/PEQUIP.PCK`) and UFOpaedia plate. Their damage and blast radii are
@@ -110,13 +124,39 @@ the held-weapon meshes in grip space (+X down the barrel, one tile = 24), and
 `effects.js` draws them along with tracers, fire, smoke, flashes, scorch marks
 and debris.
 
-Builds with the Characters panel use the roster's Megapol, Marsec and
-Disruptor armour. The fourth agent wears a second Megapol suit. Each pose
-turns with its held item. Without the roster the same timeline plays with
-simple figures, including in the reduced offline viewer.
+Pages builds use the Characters viewer's Megapol, Marsec and Disruptor armour.
+The fourth agent wears a second Megapol suit. Each pose turns with its held
+item. The private offline viewer plays the same timeline with simple figures.
+
+**New models** switches between those figures and the finished suits and weapons
+of the [model library](../models/README.md). `units.js` picks them from
+`models/checklist.json`: a suit that is not finished borrows one that is, and a
+weapon that is not finished stays a box from `arms.js` in the new soldier's hand.
+The **Line-up** list stands the finished people or aliens on open cells of the
+selected floor. Its textures are only as wide as the closest view can show, ten
+texels to a unit of skin, and less for a large group or a phone. They are freed
+when the line-up goes. Neither button appears in a build without the library.
 
 For reference frames, open the console and run `groundFx.load(7, 2)`, then
 `groundFx.focus([300,150,30], 3.2)` and `groundFx.seek(17.83)`.
+
+## Lamps and glowing surfaces
+
+In Dynamic light, [lamps.js](lamps.js) lists the sprites that are painted as a
+light source: wall lamps, sconces, floodlights, consoles, slot machines, magma
+and alien growths. Each one lights the room around it in its own color.
+
+A map can hold over 1,700 lamps, so the viewer traces them once, when it
+first shows the map in Dynamic light, into a 3D texture with eight samples per tile. Walls, floors and solid
+blocks stop the light, glass dims it, and two short passes spread it around
+corners. When a shot breaks a wall, only the area within reach is traced again.
+Rooms with lamps have less even light, and their bare floors reflect them. Clear
+glass mirrors the lamp light around it. Each unit takes the eight lights that
+reach it best, counting shots, enhanced props and lamps.
+
+The list uses each tileset's own sprite numbers. Check it against the sprites if
+the atlas order changes. `node ground/lamps.test.mjs` checks shadows, doorways and
+relighting on made-up rooms. The native viewer doesn't use the lamps yet.
 
 ## What the layouts represent
 
@@ -157,6 +197,42 @@ the first occurrence (tileset 02, left wall, index 8). This shares a model
 across buildings without changing unrelated parts that use the same mask.
 These shapes and the paint on hidden sides are approximations. Sprites still
 uses the untouched source artwork.
+
+`props.js` swaps repeated props for shared models at draw time, in the private
+viewer and both baked formats. It covers 415 feature tags: filing cabinets,
+desks, tables, stools, chairs, bookcases, washroom fixtures, kitchens, office
+machines, arcade cabinets, floodlights, crates, urns, sculptures, planters,
+hedges and pines. Cardboard boxes are left as they were. The original batches
+still decide damage and fall heights.
+
+Each file in `props/` describes its families once. A tag there only sets the
+position, turn, colors and, where the art shows a real difference, the variant.
+`shapes.js` holds the geometry kit. Model each prop to its sprite's outline, but
+keep it under 20 units tall, where the next storey starts. A color is a palette
+index, so props carry no artwork, except that shrubs and pines paint their
+leaves from the original sprite. `chairs.js` holds the cantilever chair: 37 tags
+across 25 tilesets use one mesh, and only cushion color and placement vary.
+
+Every prop comes in two sets, picked with **Vanilla** and **Enhanced** in the header
+or the V key. Vanilla follows the sprites. Enhanced goes past them: `enhanced.js`
+smooths the edges, shades the corners and gives each ink a material such as wood,
+leather, chrome or porcelain, and lit screens and lamps light the room.
+`props/enhanced` has a file for each kind, with its materials and, where it has
+one, its finer shape. Both sets share tags, positions, colors and moving parts,
+so switching never changes the map or a firefight. Add `/enhanced` to a map link
+to open it that way.
+
+Parts drawn with `moving` animate: fan blades, screens, and lamps with their
+light beams. The renderer adds them after the cached still image, so a room
+without them costs nothing extra. Reduced motion holds them still.
+
+If the atlas order changes, run `node ground/validate.mjs` after extraction.
+It checks the sprite bindings against the original feature tags, that every
+copy stays inside its cell, and that the 37 chairs share one shape.
+
+![Repeated props sharing one set of models, rendered without map artwork](../../../docs/ground-props.jpg)
+
+![One chair with three cushion colors, rendered without map artwork](../../../docs/ground-chairs.jpg)
 
 `vehicles.js` joins the original sprites in map order before projecting them
 onto five vehicle designs. It keeps a separate texture for each floor
@@ -211,8 +287,12 @@ casts a shadow. The reduced atlas marks frames with zero coverage. Two
 UFOs' membranes keep their collision shape and skip the sky tint. Panes draw after actors and do not
 cast shadows. Sprites keeps the original dither.
 The People Tubes slope color still needs a matched DOS reference. Near native
-isometric scale the full atlas preserves the original glass checkerboard.
-The reduced atlas retains smooth translucent panes.
+isometric scale the full atlas preserves the checkerboard of alien membranes.
+Glass is smooth at every scale. A pane without a frame takes the mean color of
+its sprite, so stray texels can't repeat on each tile. Panes with a frame, a
+grid or a picture in the original keep that paint.
+Nearby lights, such as a shot in flight, reflect on the clear part of a pane
+and move with the light. They add to the glass without making it more opaque.
 
 A shaft has one pad, at the bottom, and only the beam above it.
 The 273 lift pads share a beveled rim, twelve amber lenses and a domed hub.

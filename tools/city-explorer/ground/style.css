@@ -19,39 +19,42 @@ button:disabled { opacity: .35; cursor: default; }
 button[aria-pressed=true], button[aria-pressed=true]:hover:not(:disabled) { background: #204451; color: var(--cyan); }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
 #location button, #minus, #plus { font-size: 23px; font-weight: 400; }
-#modes { margin-left: auto; }
-#city, #roster { display: flex; align-items: center; color: #ffce87; font-weight: 600; text-decoration: none; padding: 10px; white-space: nowrap; border-radius: 6px; }
+#looks { margin-left: auto; }
+#city, #vehicles, #library { display: flex; align-items: center; color: #ffce87; font-weight: 600; text-decoration: none; padding: 10px; white-space: nowrap; border-radius: 6px; }
 #city .short { display: none; }
-#city:hover, #roster:hover { background: #25394c; }
+#city:hover, #vehicles:hover, #library:hover { background: #25394c; }
 #city ~ #brand { border-left: 1px solid var(--line); padding-left: 20px; }
 #city ~ #modes [aria-pressed=true] { color: #0d2535; background: #94e3f1; }
 @media(max-width: 770px) {
-  #city, #roster { order: 1; }
+  #city, #vehicles, #library { order: 1; }
   #city ~ #modes { order: 2; margin: 0 0 0 auto; }
+  #city ~ #looks { order: 3; margin: 0 auto; }
   #city ~ #layout { width: 39%; }
 }
 @media(max-width: 770px) and (min-height: 501px) {
   #city ~ #location { flex-basis: 50%; }
 }
-@media(max-width: 1450px) {
+@media(max-width: 1550px) {
   #city ~ #brand { display: none; }
 }
-@media(max-width: 1140px) {
+@media(max-width: 1400px) {
   #modes svg { display: none; }
-  #modes button, #city, #roster { padding: 0 6px; font-size: 12px; min-height: 34px; }
+  #modes button, #looks button, #city, #vehicles, #library { padding: 0 6px; font-size: 12px; min-height: 34px; }
 }
-@media(max-width: 920px) {
+@media(max-width: 1120px) {
   #city .short { display: inline; }
   #city .long { display: none; }
-  #city ~ #location { min-width: 0; flex-grow: 1; }
+  #city ~ #location { min-width: 0; flex: 1 1 200px; }
+  header { flex-wrap: wrap; }
+  #city ~ #looks { order: 3; margin: 0 auto; }
   #city ~ #location select { min-width: 0; flex: 1; }
   #city ~ #layout { min-width: 0; }
 }
-@media(max-width: 390px) {
-  #modes button, #city, #roster { padding: 0 3px; }
+@media(max-width: 420px) {
+  #modes button, #city, #vehicles, #library { padding: 0 3px; font-size: 11px; }
+  #modes button { min-width: 0; }
 }
 @media(max-width: 350px) {
-  #modes button, #city, #roster { font-size: 11px; }
   #camera button { gap: 3px; }
   #camera i { margin: 0; }
 }
@@ -96,7 +99,7 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
   #brand { margin-right: 0; }
   header { padding: 10px; gap: 6px; }
   #tileset { width: 185px; }
-  #layout { width: 165px; }
+  #layout { width: 140px; }
 }
 @media(max-width: 770px) {
   header { flex-wrap: wrap; }
@@ -124,6 +127,8 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
 @media(max-height: 500px) {
   #brand, footer { display: none; }
   header { flex-wrap: nowrap; }
+  /* A phone on its side has no room left. Turn it upright to switch. */
+  #city ~ #looks { display: none; }
   #modes svg { display: none; }
   #layout, #tileset { width: 20vw; }
   aside.tool { max-height: 96%; }
@@ -134,23 +139,26 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
 #clock { width: clamp(90px, 15vw, 180px); accent-color: #ff9d4d; min-width: 0; }
 #clockText { width: 42px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #battle label { white-space: nowrap; }
+#battle select { width: auto; height: 32px; font-size: 13px; }
+#battle [hidden] { display: none; }
 #battleNote { position: absolute; top: calc(100% + 5px); right: 0; background: #101e2d; color: #ffce87; border-radius: 6px; padding: 8px; }
 #seed { width: 58px; background: #0d1a27; color: inherit; border: 1px solid var(--line); border-radius: 5px; padding: 4px; }
 body #study a { display: none; }
+body:has(#modes :is([data-mode=classic],[data-mode=compare])[aria-pressed=true]) #weapons { display: none; }
 @media(max-width: 1390px) { #source { visibility: hidden; } }
-@media(max-width: 1080px) {
+@media(max-width: 1240px) {
   #battle { gap: 3px; padding: 4px; }
   #battle button { font-size: 12px; padding: 0 6px; }
   #fire { min-width: 61px; }
   #clock { width: 104px; }
   #seed { width: 47px; }
 }
-@media(max-width: 865px) {
+@media(max-width: 1030px) {
   #battle { left: 12px; right: auto; top: 75px; }
 }
 @media(max-width: 770px) {
-  #battle { top: 62px; left: 8px; width: min(440px, 100% - 16px); }
-  #clock { flex: 1; }
+  #battle { top: 62px; left: 8px; width: min(440px, 100% - 16px); flex-wrap: wrap; }
+  #clock { flex: 1 1 90px; }
   body #study { max-width: calc(100% - 8px); }
   body #study input { min-width: 0; }
 }
