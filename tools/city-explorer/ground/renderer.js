@@ -1087,14 +1087,17 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
             const {counts,total,best}=runs.get(cell), id=i>=0 ? own[i] : -1;
             return counts.get(id)>=total/4 ? id : best;
         }
-        // Whether a cell has no roof. A gap of up to five tiles between roofed
-        // ones is a stairwell, which is still indoors.
+        // Whether a cell is open to the sky. A gap of up to five tiles with
+        // roof on all four sides is a stairwell, which is still indoors.
         function bare(a,b,z) {
             if (roof[at(a,b,0)]>z) return false;
-            let low=b-1, high=b+1;
-            while (low>=0 && high-low<7 && roof[at(a,low,0)]<=z) low--;
-            while (high<wide && high-low<7 && roof[at(a,high,0)]<=z) high++;
-            return high-low>6 || low<0 || high>=wide;
+            const gap=(n,size,cell)=>{
+                let low=n-1, high=n+1;
+                while (low>=0 && high-low<7 && roof[cell(low)]<=z) low--;
+                while (high<size && high-low<7 && roof[cell(high)]<=z) high++;
+                return high-low<7 && low>=0 && high<size;
+            };
+            return !gap(b,wide,n=>at(a,n,0)) || !gap(a,long,n=>at(n,b,0));
         }
         // The wall that faces the first open air. A building that runs off the
         // map shows no front, unless a wall stands in the outermost cells.
@@ -1120,8 +1123,9 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
             // shows that this is a building which partly runs off the map.
             let run=[], room=[];
             const settle=()=>{
-                // The open floor of a room gives the wall one finish, if most
-                // of the wall faces another. Otherwise it keeps its own.
+                // Across the open floor of a room, tiles that face no wall take
+                // the usual finish of those that do. If most face none, the
+                // whole wall keeps its own.
                 const across=new Map();
                 for (const [,id] of room) if (id>=0) across.set(id,(across.get(id)??0)+1);
                 const faced=[...across.values()].reduce((n,c)=>n+c,0);

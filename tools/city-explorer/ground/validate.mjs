@@ -157,9 +157,13 @@ for (const {id, count} of sets) {
     if (id==='21APPL') for (const tag of [0,1].flatMap(z=>backs('plan0',1,[24,24],[68,81],z))) {
         assert(['21L25','21L26'].includes(tag),`rear shows a band of ${tag}`);
     }
-    // Both walls face a room across an open floor. Each gets one finish.
+    // Both walls face a room across an open floor. Tiles that miss it match.
     if (id==='21APPL') for (const x of [[25,38],[42,55]]) {
         assert.equal(new Set(backs('plan0',2,x,[41,41],2)).size,1,'rear changes finish');
+    }
+    // The recesses in this facade are open to the sky, so they match the front.
+    if (id==='07CORPHQ') for (const x of [[8,10],[15,18],[23,24]]) {
+        for (const tag of backs('plan0',2,x,[2,2],5)) assert.equal(tag,'01R31','recess lost its front');
     }
     // Two stairwells behind this wall are gaps in the roof, not open air.
     if (id==='10ASTRO') for (const tag of backs('plan0',1,[64,64],[0,49],0)) {
