@@ -7,7 +7,7 @@ import {loadModel} from './model.mjs';
 
 // Turn exposed voxel patches into the same kind of quads as the buildings.
 // Discard the alternate collision hull and bake reflected UVs here, not in the client.
-function exteriors({rectangles:r,model,instances}){
+function exteriors({rectangles:r,model,instances,apronPaint}){
  const shapes=new Map();
  for(let i=0;i<r.length;){
   const start=i,x=r[i],y=r[i+1],z=r[i+2]%16;
@@ -16,7 +16,8 @@ function exteriors({rectangles:r,model,instances}){
    if(r[i+2]<16||r[i+2]>=32)keys.push(i);
   }
   if(!keys.length)continue;
-  const key=r.subarray(start,i).filter((_,j)=>j%8>=3||j%8===2).join();
+  const apron=apronPaint(x+100*y+10000*z);
+  const key=(apron?'deck:':'')+r.subarray(start,i).filter((_,j)=>j%8>=3||j%8===2).join();
   if(!shapes.has(key)){
    const shape=model();
    for(const j of keys){
@@ -24,6 +25,7 @@ function exteriors({rectangles:r,model,instances}){
     const rear=r[j+7],id=rear%1024;
     const at=(a,b)=>dir<2?[d,a,b]:dir<4?[a,d,b]:[a,b,d];
     function paint(a,b,c){
+     if(apron&&dir===4)return apron(33+a-b,17+(a+b)/2-c);
      if(id>=169&&id<=174)return [-1,-1];
      if(rear>=32768){a=32-a;b=32-b}
      if(dir===1)a=1+(rear>>10)%32;

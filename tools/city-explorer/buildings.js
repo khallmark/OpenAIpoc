@@ -1,6 +1,6 @@
 // Each shape is keyed by the actual tiles, never by a parcel number.
 const architecture=new Set(),patterns=new Map();
-function rebuild(p,n,m,h,build,include){
+function rebuild(p,n,m,h,build,include,finish){
  if(p<10000||p%100+n>100||Math.floor(p/100)%100+m>100||p+10000*(h-1)>=layout.length)return;
  const cells=[],rows=[];
  for(let z=0;z<h;z++){
@@ -15,7 +15,7 @@ function rebuild(p,n,m,h,build,include){
  }
  if(!cells.length)return;
  const key=rows.join('|');
- if(!patterns.has(key))patterns.set(key,clad(build(rows)));
+ if(!patterns.has(key))patterns.set(key,clad(build(rows),finish));
  const item=place(patterns.get(key),p,0,0,16*Math.hypot(n,m)+2);
  item.x+=16*(n-1);item.y+=16*(m-1);
  for(const q of cells){architecture.add(q);replaced.add(q);modules.set(q,item)}
@@ -798,24 +798,50 @@ function extrusion({quad},x,X,profile,skin,end){
   if(y!==Y)for(const a of [x,X])quad([a,y,profile[0][1]],[a,Y,profile[0][1]],[a,Y,Z],[a,y,z],end);
  }
 }
+// Smooth enamel has a few cool highlights, unlike the brown masonry
+// normally used for palette 87. Use the fleck spacing from the fin cheek.
+const enamels=new Map();
+function enamel(c){
+ if(!enamels.has(c)){
+  const image=new Uint8Array(panelSize*panelSize),w=11,h=12;
+  const highlight=c===87?241:[6,16,66].includes(c)?c+1:c-1;
+  for(let y=0;y<panelSize;y++)for(let x=0;x<panelSize;x++){
+   const fleck=art[474*3185+65*(12+y%h)+24+x%w]===146;
+   image[y*panelSize+x]=fleck?highlight:c;
+  }
+  enamels.set(c,{image,w,h,sample:sheet(image,panelSize,panelSize,8)});
+ }
+ return enamels.get(c);
+}
+// 478 is the exposed rubble layer, covered by 476. Read the profile from
+// the assembled 474–478 silhouette: u=48+x-y, v=72+(x+y)/2-z.
 function spaceportFin(){
- const shape=model(),{frustum}=shape;
- frustum(0,-16,16,0,0,-16,16,30,[87,87,146,87],slateRoof);
- frustum(0,-16,10,30,0,-16,9,32,147,steelRoof);
- const outline=[[-31,0],[-31,35],[-20,42],[-10,46],[-3,46],[3,40],[32,0]];
- extrusion(shape,-2,2,outline,[26,22,21,21,22,23],slateRoof);
+ const shape=model(),{quad}=shape;
+ extrusion(shape,-16,16,[[-32,0],[-32,32],[0,32],[0,0]],[241,23,241],241);
+ const outline=[[-32,0],[-32,54],[-30,56],[-22,60],[-16,61],[-12,61],
+                [-8,60],[-5,58],[-2,54],[32,0]];
+ extrusion(shape,-2,2,outline,[241,23,22,21,20,21,21,22,23],241);
+ // The cantilever sits well above the two narrow rails on the plinth.
+ extrusion(shape,2,16,[[-32,48],[-30,49],[-18,49],[-16,48]],[26,22,24],87);
+ quad([2,-32,48],[16,-32,48],[16,-16,48],[2,-16,48],87);
+ for(const side of [-1,1]){
+  for(const u of [5,11]){
+   extrusion(shape,side*u,side*(u+3),[[-27,32],[-25,34],[-5,34],[-3,32]],[26,21,24],147);
+  }
+ }
  return shape;
 }
 function dish([[t]]){
  const shape=model(),{frustum,quad}=shape;
- frustum(0,0,16,0,0,0,16,2,147,slateRoof);
- frustum(0,0,7,2,0,0,4,7,[147,27,25,146],26);
+ frustum(0,0,16,0,0,0,16,2,87,241);
+ frustum(0,0,14,2,0,0,14,3,27,24);
+ rings(shape,0,0,[[10,3],[9,5,87],[5,8,241],[0,8,87]],20);
  const point=(i,r)=>{
   const a=i*Math.PI/10,u=r*Math.cos(a),h=r*r/18;
   return [...turnXY(u*.8+h*.6,r*Math.sin(a),t===497?0:2),9+h*.8-u*.6];
  };
  for(let i=0;i<20;i++)for(const r of [0,4])
-  quad(point(i,r),point(i+1,r),point(i+1,r+4),point(i,r+4),i<10?19:26);
+  quad(point(i,r),point(i+1,r),point(i+1,r+4),point(i,r+4),t===497?(i<10?16:19):(i<10?241:87));
  frustum(0,0,1,9,t===497?3:-3,0,.7,14,87,19);
  return shape;
 }
@@ -905,25 +931,25 @@ function apronWall([[t]]){
  const steps=corner?12:1;
  for(let i=0;i<steps;i++){
   const a=i*32/steps-16,b=(i+1)*32/steps-16;
-  for(const side of [-1,1])panel(a,b,side*7,0,side*7,21,across?steelRoof:87);
+  for(const side of [-1,1])panel(a,b,side*7,0,side*7,21,across||corner?23:87);
   for(let j=0;j<10;j++){
-   const arc=k=>[-8*Math.cos(k*Math.PI/10),21+9*Math.sin(k*Math.PI/10)];
-   panel(a,b,...arc(j),...arc(j+1),[11,10,9,8,7,6,7,8,9,11][j]);
+   const arc=k=>[-8*Math.cos(k*Math.PI/10),21+11*Math.sin(k*Math.PI/10)];
+   panel(a,b,...arc(j),...arc(j+1),[11,10,9,7,6,7,8,9,10,11][j]);
   }
  }
  if(east&&!across&&!corner)for(const a of [-16,0]){
   panel(a,a+2,7.2,0,7.2,21,74);
   for(let j=0;j<8;j++){
-   const arc=k=>[-8.4*Math.cos(k*Math.PI/8),21+9.5*Math.sin(k*Math.PI/8)];
+   const arc=k=>[-8.4*Math.cos(k*Math.PI/8),21+11.5*Math.sin(k*Math.PI/8)];
    panel(a,a+2,...arc(j),...arc(j+1),[74,71,68,66,67,70,72,74][j]);
   }
  }
  if(t===484||t===492){
   const sign=east?-1:1;
-  for(const [l,r,radius] of [[7,19,16],[19,27,12]]){
+  for(const [l,r,radius] of [[7,19,16],[19,29,11]]){
    const point=(x,j)=>[(east?0:-16)+sign*x,radius*Math.cos(j*Math.PI/12),radius*Math.sin(j*Math.PI/12)];
    for(let j=0;j<12;j++){
-    quad(point(l,j),point(r,j),point(r,j+1),point(l,j+1),[72,71,70,69,68,67,66,66,67,68,69,70][j]);
+    quad(point(l,j),point(r,j),point(r,j+1),point(l,j+1),[74,72,70,68,66,66,66,67,68,69,71,73][j]);
     quad(point(r,j),point(r,j+1),point(r,0),point(r,0),l===7?74:87);
    }
   }
@@ -1167,6 +1193,27 @@ function arboretum(rows){
  extrusion(shape,-11,11,[[-12,35],[-12,54],[-10,59],[-6,62],[0,63],[6,62],[10,59],[12,54],[12,35]], [156,violetRoof,151,149,150,151,violetRoof,155],(x,y,z)=>front(11,y,z));
  return shape;
 }
+// The same paving and shafts occur all over the city. Only the floor
+// directly under a lot's fins belongs to the spaceport apron.
+const aprons=new Set(),deck=new Map();
+const apronLevel=p=>Math.floor(p/10000)*256+footprints[p%10000];
+function apronPaint(p){
+ const t=layout[p];
+ if(!(t===941||t===942||t===934||t>=875&&t<=883)||!aprons.has(apronLevel(p)))return;
+ if(!deck.has(t)){
+  // Reserve one step of the blue-grey ramp for daylight. Keep the guide
+  // lights, crosshairs and dither dots in their original positions.
+  const image=new Uint8Array(67*35);
+  for(let y=0;y<=32;y++)for(let x=0;x<=64;x++){
+   // Extend the diamond without pulling soil into the filtered seams.
+   const edge=Math.ceil(Math.abs(x-32)/2),v=Math.max(edge,Math.min(y,32-edge));
+   const c=art[t*3185+65*v+x]||(t===941?22:24);
+   image[(y+1)*67+x+1]=c===22||c===24?c+1:c;
+  }
+  deck.set(t,sheet(image,67,35));
+ }
+ return deck.get(t);
+}
 // Match large assemblies after the small modules so sheets stay packed.
 for(let p=10000;p<layout.length;p++){
  const t=layout[p];if(!t||replaced.has(p))continue;
@@ -1175,9 +1222,12 @@ for(let p=10000;p<layout.length;p++){
   const shape=model();shape.frustum(0,0,16,0,0,0,16,32,[27,27,25,25],87);return shape;
  });
  if([484,486,487,488,492,494,495,496].includes(t)&&layout[p+10000]>=481&&layout[p+10000]<=493)
-  rebuild(p,t===484?2:1,1,2,apronWall,v=>v>=481&&v<=496);
- if(t===478&&layout[p+100]===477&&layout[p+20000]===474)rebuild(p,1,2,3,spaceportFin,v=>v>=474&&v<=478);
- if(t===497||t===506)rebuild(p,1,1,1,dish);
+  rebuild(p,t===484?2:1,1,2,apronWall,v=>v>=481&&v<=496,enamel);
+ if(t===478&&layout[p+100]===477&&layout[p+20000]===474){
+  rebuild(p,1,2,3,spaceportFin,v=>v>=474&&v<=478,enamel);
+  if(footprints[p%10000])aprons.add(apronLevel(p-10000));
+ }
+ if(t===497||t===506)rebuild(p,1,1,1,dish,null,enamel);
  if(t===504&&layout[p+7]===516&&layout[p+60002]===518&&layout[p+60105]===527)
   rebuild(p,8,2,7,starport,v=>debris(v)||v>=498&&v<=564&&v!==506);
  if(t===498||t===509)rebuild(p,1,1,1,()=>{
