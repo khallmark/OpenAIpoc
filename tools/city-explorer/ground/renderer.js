@@ -1009,10 +1009,14 @@ export function liftSpans({size,instances,batches}) {
 
 // Radius, rise and whether the pane is a flared neck. The supports are
 // separate truss meshes, so the glass itself needs no paint.
+const shells = {
+    '15ACPOSH': {first:174, last:185, necks:[178,181], dome:[21,19,0], neck:[21,19,1]}, // 15F23–34
+    '18HYDRO': {first:156, last:179, necks:[164,171], dome:[22,20,0], neck:[22,20,1]} // 18F143–170
+};
 function curvedShell(id,cell) {
-    const sprite=cell>>3;
-    if (id==='15ACPOSH' && sprite>=174 && sprite<=185) return [21,19,+(sprite>=178 && sprite<=181)]; // 15F23–34
-    if (id==='18HYDRO' && sprite>=156 && sprite<=179) return [22,20,+(sprite>=164 && sprite<=171)]; // 18F143–170
+    const sprite=cell>>3, set=shells[id];
+    if (!set || sprite<set.first || sprite>set.last) return;
+    return sprite>=set.necks[0] && sprite<=set.necks[1] ? set.neck : set.dome;
 }
 
 // Floors already run bottom to top. Within a floor, sort by distance along
@@ -1054,11 +1058,7 @@ export function canopyOrder({size,instances}, glass, apartments=true) {
             groups.push({x:x/panes.length,y:y/panes.length,panes});
         }
     }
-    let lastCos, lastSin;
     return (cos,sin)=>{
-        if (cos===lastCos && sin===lastSin) return draws;
-        lastCos=cos;
-        lastSin=sin;
         for (const {groups,slots} of floors.values()) {
             groups.sort((a,b)=>(a.x-b.x)*cos+(a.y-b.y)*sin || a.panes[0].offset-b.panes[0].offset);
             let i=0;
@@ -1349,12 +1349,13 @@ export function renderer(canvas) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    let panes, rotor, setId, apartments, orderCanopies, finishes, rims;
+    let panes, rotor, model, setId, apartments, orderCanopies, finishes, rims;
     function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops}) {
         rotor = fan;
         finishes = walls ?? [];
         rims = tops ?? [];
         setId = set.id;
+        model = data;
         apartments = setId==='15ACPOSH';
         panes = windowSprites[set.id] ?? [];
         upload(vertices, data);
@@ -1479,6 +1480,83 @@ export function renderer(canvas) {
     }
     gl.bindVertexArray(null);
 
+    // Sorted panes can't share instanced draws, since neighbours in depth
+    // rarely share a mesh. Give each pane its own vertices instead, and sort
+    // an index buffer when the camera turns. The shader inputs don't change.
+    const paneVAO = gl.createVertexArray(), paneVertices = gl.createBuffer(), paneCells = gl.createBuffer(), paneIndices = gl.createBuffer();
+    gl.bindVertexArray(paneVAO);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, paneIndices);
+    gl.bindBuffer(gl.ARRAY_BUFFER, paneVertices);
+    for (const [i, size, offset] of [[0,3,0],[1,3,12],[3,2,24]]) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, size, gl.FLOAT, false, 32, offset);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, paneCells);
+    for (const [i, size, offset] of [[2,4,0],[4,1,8]]) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribPointer(i, size, gl.UNSIGNED_SHORT, false, 12, offset);
+    }
+    gl.bindVertexArray(null);
+    let paneFirst, paneOrder, paneRuns, paneTurn, rearSprites;
+    function expandPanes(behind) {
+        paneFirst = new Map();
+        paneTurn = null;
+        let total = 0;
+        for (const {offset, count, copies} of glass) {
+            if (map.instances[offset/2+3]&4) continue;
+            for (let i=0; i<copies; i++, total+=count) paneFirst.set(offset+8*i, total);
+        }
+        const data = new Float32Array(total*8);
+        paneOrder = new Uint32Array(total);
+        for (const {offset, start, count, copies} of glass) {
+            for (let i=0; i<copies; i++) {
+                const first = paneFirst.get(offset+8*i);
+                if (first!==undefined) data.set(model.subarray(start*8, (start+count)*8), first*8);
+            }
+        }
+        upload(paneVertices, data);
+        rearSprites = behind;
+    }
+    // Damage moves a pane's cell above every floor, as for instanced parts.
+    function placePanes() {
+        const data = new Uint16Array(paneOrder.length*6);
+        for (const {offset, count, copies} of glass) {
+            for (let i=0; i<copies; i++) {
+                const slot = offset/8+i, first = paneFirst.get(8*slot);
+                if (first===undefined) continue;
+                for (let v=first*6; v<(first+count)*6; v+=6) {
+                    for (let k=0; k<4; k++) data[v+k] = cells[4*slot+k];
+                    data[v+4] = rearSprites[slot];
+                }
+            }
+        }
+        upload(paneCells, data);
+    }
+    function sortPanes(cos, sin) {
+        if (paneTurn?.[0]===cos && paneTurn[1]===sin) return paneRuns;
+        paneTurn = [cos, sin];
+        paneRuns = [];
+        let n = 0, run;
+        for (const pane of orderCanopies(cos, sin)) {
+            const first = paneFirst.get(pane.offset);
+            if (first===undefined) {
+                paneRuns.push(pane);
+                run = null;
+                continue;
+            }
+            if (!run || run.z!==pane.z || run.effect!==pane.effect || run.shell!==pane.shell) {
+                run = {z:pane.z, effect:pane.effect, shell:pane.shell, first:n, indices:0};
+                paneRuns.push(run);
+            }
+            for (let v=first; v<first+pane.count; v++) paneOrder[n++] = v;
+            run.indices += pane.count;
+        }
+        gl.bindVertexArray(paneVAO);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, paneOrder, gl.DYNAMIC_DRAW);
+        gl.bindVertexArray(null);
+        return paneRuns;
+    }
+
     let map, shadowKey, solid, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
     const intact = new Set();
     // Light from a storm reaches a room only near glazing in an outside wall:
@@ -1528,7 +1606,9 @@ export function renderer(canvas) {
         storm.next = 0;
         storm.hullNext = 0;
         if (map.classic) upload(sprites, map.classic);
-        upload(rears, rearFinishes(map, finishes, panes, rims));
+        const behind = rearFinishes(map, finishes, panes, rims);
+        upload(rears, behind);
+        expandPanes(behind);
         hidden = null;
         hide(intact);
     }
@@ -1542,6 +1622,7 @@ export function renderer(canvas) {
         storm.strike = storm.hullArc = null;
         skyReady = false;
         upload(instances, cells);
+        placePanes();
         buildWindows();
         // Highest surface per tile for picking lightning targets, and the
         // raised tiles of a craft hull for its arcs.
@@ -1564,6 +1645,28 @@ export function renderer(canvas) {
         gl.uniform2f(pass.floors, solo ? level-1 : 0, level-1);
         gl.uniform1i(pass.walls, walls);
     }
+    function setFinish(pass, effect, shell) {
+        const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : effect==='membrane' ? 3 : shell ? 4 : 0;
+        if (shell) gl.uniform3fv(pass.shell,shell);
+        if (metal) gl.uniform1i(pass.metal,metal);
+        return metal;
+    }
+    function drawPanes(pass, level, solo, runs, visible) {
+        for (const run of runs) {
+            const {z, effect, shell, first, indices} = run;
+            if (!indices) {
+                if (visible(run)) drawParts(pass, level, solo, [run]);
+                continue;
+            }
+            if (z >= level || (solo && z !== level-1)) continue;
+            gl.uniform1i(pass.decal, false);
+            const metal=setFinish(pass, effect, shell);
+            gl.bindVertexArray(paneVAO);
+            gl.drawElements(gl.TRIANGLES, indices, gl.UNSIGNED_INT, 4*first);
+            gl.bindVertexArray(null);
+            if (metal) gl.uniform1i(pass.metal,0);
+        }
+    }
     function drawParts(pass, level, solo, batches=solid) {
         for (const {z, count, start, offset, copies, effect, shell} of batches) {
             if (z >= level || (solo && z !== level-1)) continue;
@@ -1572,9 +1675,7 @@ export function renderer(canvas) {
             gl.bindBuffer(gl.ARRAY_BUFFER, rears);
             gl.vertexAttribPointer(4, 1, gl.UNSIGNED_SHORT, false, 0, offset/4);
             gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-            const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : effect==='membrane' ? 3 : shell ? 4 : 0;
-            if (shell) gl.uniform3fv(pass.shell,shell);
-            if (metal) gl.uniform1i(pass.metal,metal);
+            const metal=setFinish(pass, effect, shell);
             if (count) gl.drawArraysInstanced(gl.TRIANGLES, start, count, copies);
             else gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, copies);
             if (metal) gl.uniform1i(pass.metal,0);
@@ -1956,8 +2057,8 @@ export function renderer(canvas) {
                 gl.useProgram(uniforms.program);
             }
             gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-            const panes = mode==='mesh' ? glass : orderCanopies(cos,sin).filter(visible);
-            drawParts(uniforms, level, solo, panes);
+            if (mode==='mesh') drawParts(uniforms, level, solo, glass);
+            else drawPanes(uniforms, level, solo, sortPanes(cos,sin), visible);
             gl.uniform1i(uniforms.glazing, false);
             gl.depthMask(true);
             gl.uniform1i(uniforms.animated, false);
