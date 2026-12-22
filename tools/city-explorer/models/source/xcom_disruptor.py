@@ -6,12 +6,39 @@ and the poses."""
 from suit_parts import *
 
 R = "xcom-disruptor"
-# Clay tones keep the finished slots apart: blue lacquer, chrome, face hollow,
-# ribbed red undersuit, brow gem.
-P, T, D, S, V = (f"{R}.{k}.clay" for k in ("paint", "trim", "dark", "suit", "visor"))
+# Blue lacquer, chrome, face hollow, ribbed red undersuit, brow gem.
+P, T, D, S, V = (f"{R}.{k}" for k in ("paint", "trim", "dark", "suit", "visor"))
 VEST = [(13.0, 2.25, 1.55, 0.15), (14.0, 2.28, 1.62, 0.13), (15.2, 2.06, 1.48, 0.08), (16.2, 2.06, 1.46, 0.05), (17.4, 2.3, 1.6, 0.0), (18.7, 2.7, 1.82, 0.05), (19.8, 2.75, 1.72, 0.1), (20.6, 2.35, 1.5, 0.15), (21.2, 1.7, 1.28, 0.15), (21.8, 1.25, 1.15, 0.1)]
 # The arm is bare at the shoulder, so it ends in a rounded muscle.
 BARE = [(-0.13, 0.15), (-0.12, 0.45), (-0.09, 0.78), (-0.03, 0.99), (0.05, 1.04), (0.16, 0.97), (0.34, 0.80), (0.50, 0.70), (0.60, 0.76), (0.72, 0.72), (0.90, 0.52), (1.0, 0.48)]
+
+
+def paints():
+    def lacquer(n, c, r):
+        # Cobalt glaze, mottled like hammered enamel, sinking to near black.
+        spot = n.noise(3.4, 5, None, 0.72)
+        pool = n.ramp(n.noise(0.55, 3), 0.40, 0.66)
+        c = n.mix(n.math("MULTIPLY", n.ramp(spot, 0.50, 0.74), 0.8), c, rgb(0x2444E4))
+        c = n.mix(n.math("MULTIPLY", n.ramp(spot, 0.40, 0.24), 0.6), c, rgb(0x050A48))
+        c = n.mix(n.math("MULTIPLY", pool, 0.80), c, rgb(0x020524))
+        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", spot, 0.5), 0.22)), (spot, 0.012)
+
+    material(P, 0x0A1CA8, 0.22, 0.25, custom=lacquer, grime=(0x01020C, 1.0), wear=(0x7FA6FF, 0.7), bevel=0.07, grime_size=1.3)
+    material(T, 0xD4D8DE, 0.16, 1.0, vary=(0x8A8E9C, 1.6, 0.5), grime=(0x0A0C18, 0.8), wear=(0xFFFFFF, 0.5), bevel=0.03, grime_size=0.4)
+    material(D, 0x07070B, 0.34, 0.1, vary=(0x15161E, 2.0, 0.6), bevel=0.03)
+
+    def sinew(n, c, r):
+        # Wet, tightly wound cords under the plates.
+        x = n.new("SeparateXYZ", {0: n.pos}).outputs
+        way = n.math("ADD", n.math("MULTIPLY", x[2], 20.0), n.math("MULTIPLY", x[1], 5.0))
+        band = n.math("SINE", n.math("ADD", way, n.math("MULTIPLY", n.noise(0.8, 3), 9.0)))
+        h = n.math("ADD", n.math("MULTIPLY", band, 0.22), n.math("MULTIPLY", n.noise(2.4, 4), 0.95))
+        c = n.mix(n.ramp(h, 0.22, 0.58), rgb(0x160103), c)
+        c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.62, 0.86), 0.4), c, rgb(0xA83430))
+        return c, r, (h, 0.08)
+
+    material(S, 0x560A0F, 0.32, 0.0, custom=sinew, grime=(0x0A0103, 0.85), wear=(0xB84A44, 0.35), bevel=0.03, grime_size=0.6)
+    material(V, 0x2FC4D8, 0.06, 0.1, vary=(0xB8F6FF, 2.0, 0.5), bevel=0)
 
 
 def rib(count, depth=0.035):
@@ -203,17 +230,13 @@ def sleeve(side):
 
 
 def build():
-    material(P, 0x66749E, 0.5, 0.0)
-    material(T, 0xC6C8CA, 0.45, 0.0)
-    material(D, 0x34363C, 0.8, 0.0)
-    material(S, 0x74524E, 0.75, 0.0)
-    material(V, 0x7FC4C8, 0.4, 0.0)
+    paints()
     arm = skeleton()
-    bake([f(arm) for f in (body, legs, helmet, sleeve("l"), sleeve("r"))], 512, occlusion=1.6)
+    bake([f(arm) for f in (body, legs, helmet, sleeve("l"), sleeve("r"))], 1024, occlusion=1.6)
     sockets(arm)
 
 
 USES = ["humanoid_parts.py", "suit_parts.py"]
-MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "blockout", "rig": "humanoid",
+MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid",
                       "covers": [f"AEQUIPMENTTYPE_X-COM_{x}" for x in ("BODY_SHIELD", "HEAD_SHIELD", "LEFT_ARM_SHIELD", "RIGHT_ARM_SHIELD", "LEG_SHIELDS")],
                       "inferred": ["back plate outline and rear waist pipes, seen only at sprite size", "back of the thighs and greaves", "inner faces of the arms"]})}
