@@ -695,7 +695,7 @@ void shade() {
         if (slab.x>=0. && size.x==2048.) {
             // Edge reconstruction joins woven speckle into diagonal streaks.
             // Keep each texel whole and antialias only its border.
-            vec2 seam=floor(coord+.5), width=max(vec2(.001),fwidth(uv)*(size.x/2048.));
+            vec2 seam=floor(coord+.5), width=max(vec2(.001),(abs(dx)+abs(dy))*(size.x/2048.));
             near=textureLod(atlas,(seam+clamp((coord-seam)/width,-.5,.5))/size,0.).rgb;
         } else near=reconstruct(coord);
         rgb=mix(near,rgb,smoothstep(.4,1.,footprint));
