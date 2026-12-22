@@ -129,6 +129,31 @@ for (const {id, count} of sets) {
         assert(Math.abs(Math.hypot(u,v,w)-1)<1e-5 && ink<0,`${id}: invalid chair surface`);
     }
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
+    if (id==='01SENATE' || id==='15ACPOSH') {
+        // Each row is a lower/upper runner pair and its flanking stone steps.
+        // Across a double-width flight both edges must have the same finish.
+        for (const [axis,sign,...parts] of [[1,-1,100,102,111,113],[0,-1,103,105,115,117],
+                                            [1,1,107,106,121,119],[0,1,109,108,124,123]]) {
+            for (const [i,n] of parts.entries()) {
+                const stone=i>=2, base=i%2 ? 10 : 0;
+                const tag=stone && id==='15ACPOSH' ? `15F${n+100}` : `01F${n}`;
+                const [,model]=Object.values(pack.parts).find(p=>p[3]===tag);
+                const {start,count}=pack.meshes[model];
+                const treads=new Set();
+                for (let j=start*8;j<(start+count)*8;j+=8) {
+                    const z=vertices[j+2], edge=vertices[j+1-axis];
+                    if (vertices[j+5]!==1 || (edge!==0 && edge!==24)) continue;
+                    assert.equal(vertices[j+6],stone ? -18 : -163,`${id} ${tag}: backing on tread`);
+                    const run=sign>0 ? vertices[j+axis] : 24-vertices[j+axis];
+                    treads.add(`${edge}:${z}:${Math.round(run*5/24)}`);
+                }
+                for (const edge of [0,24]) for (let step=1;step<=5;step++) {
+                    for (const x of [step-1,step])
+                        assert(treads.has(`${edge}:${base+2*step}:${x}`),`${tag}: misaligned step ${step}`);
+                }
+            }
+        }
+    }
     // Sides the original never drew: a plain wall may borrow the paint of
     // another plain wall on the same axis. Doors and windows keep their own.
     const drawn=new Map(Object.values(pack.parts).map(([sprite,,,tag,door])=>[sprite,{tag,door}]));
