@@ -71,7 +71,8 @@ export async function serve(out) {
 
 export async function launch({width=1300, height=900, ratio=2}={}) {
     const program = chromium(), profile = mkdtempSync(join(tmpdir(), 'viewer-audit-'));
-    const child = spawn(program, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--use-angle=metal',
+    const child = spawn(program, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
+        ...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
         '--enable-gpu', '--ignore-gpu-blocklist', '--no-first-run', '--mute-audio', 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
     // Safe to call at any time, also after Chromium has stopped by itself.
     let socket;
