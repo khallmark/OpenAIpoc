@@ -1,15 +1,22 @@
 // Draw the library's models inside another viewer: in its WebGL context, its
 // depth buffer and its light. three.js only reads and poses the files here.
 //
-//   const pen = createPen(gl, { project, finish });
+//   const pen = createPen(gl, { project, finish, shelter });
 //   const craft = pen.upload(root);          // any three.js scene from stage.js
-//   pen.use({ sun, sunColor, sky, ground, squash, eye, ortho, ...yours });
+//   pen.use({ sceneLight, eye, ortho, ...yours });
 //   pen.draw(craft, place);                  // once per copy, after posing root
 //
 // `project` is GLSL that declares `vec4 project(vec3 world)`. `finish` declares
 // `vec3 finish(vec3 rgb, vec3 normal, vec3 world)` for haze and the hour.
+// `shelter`, if given, declares `vec3 shelter(vec3 world, vec3 normal, out
+// float outside)`: how much sun and sky light arrives, and 1 for `outside`
+// where rain can fall. Nearby lights ignore it, so a shot is as bright under a
+// roof. `sceneLight` is a frame of scene-light.js. With null the pen keeps the
+// `sun`, `sunColor`, `sky`, `ground` and `squash` it is given, and the GLSL
+// above sees `staged` as false.
 // `place` turns library units (Y up, nose along +Z) into the viewer's world.
 import { T } from "./stage.js";
+import { nearbyGLSL, bindNearby } from "../scene-light.js";
 
 // Bones are sent as three rows each: 64 whole matrices would not fit the 256
 // uniform vectors that some phones allow.
@@ -45,7 +52,8 @@ void main() {
   gl_Position=project(world);
 }`;
 
-const fragment = (finish) => `#version 300 es
+const OPEN = `vec3 shelter(vec3 world, vec3 normal, out float outside) { outside=1.; return vec3(1.); }`;
+const fragment = (finish, shelter) => `#version 300 es
 precision highp float;
 in vec3 world,n;
 in vec2 st;
@@ -53,9 +61,12 @@ uniform sampler2D base,surface,bumps;
 uniform vec4 color;
 uniform vec3 glow,sun,sunColor,sky,ground,squash,eye;
 uniform vec2 metalRough;
-uniform bool textured,bumpy,ortho;
+uniform float wet;
+uniform bool textured,bumpy,ortho,staged;
 layout(location=0) out vec4 result;
 layout(location=1) out vec4 surfaceInfo;
+${nearbyGLSL}
+${shelter}
 ${finish}
 vec3 bumped(vec3 N, vec3 p) {
   vec3 dp=dFdx(p),dq=dFdy(p); vec2 du=dFdx(st),dv=dFdy(st);
@@ -77,7 +88,10 @@ void main() {
     vec3 s=texture(surface,st).rgb; rough*=s.g; metal*=s.b;
   }
   if (bumpy) N=bumped(N,p);
-  rough=clamp(rough,.08,1.);
+  float outside; vec3 reach=shelter(world,N,outside);
+  // Rain darkens and smooths what faces the sky.
+  float soaked=wet*outside*smoothstep(-.2,.7,N.z)*(1.-.6*metal);
+  paint.rgb*=1.-.22*soaked; rough=clamp(rough*(1.-.45*soaked),.08,1.);
   float up=.5+.5*N.z,k=max(0.,dot(N,V));
   vec3 H=normalize(sun+V),R=reflect(-V,N),f0=mix(vec3(.04),paint.rgb,metal);
   float a=rough*rough,d=dot(N,H)*dot(N,H)*(a*a-1.)+1.;
@@ -88,16 +102,20 @@ void main() {
   float h=mix(R.z,N.z,rough),band=smoothstep(-.25,.55,h);
   vec3 room=mix(ground,sky,band)*(1.+1.3*(1.-rough)*smoothstep(.45,.75,h));
   vec3 lit=paint.rgb*(1.-metal)*(mix(ground,sky,up)+sunColor*max(0.,dot(N,sun)));
-  lit+=fresnel*room+f0*sunColor*lobe*max(0.,dot(N,sun))+glow;
+  lit+=fresnel*room+f0*sunColor*lobe*max(0.,dot(N,sun));
+  lit=lit*reach+glow;
   lit=lit/(1.+.06*lit)*1.04;
   vec3 rgb=mix(12.92*lit,1.055*pow(max(lit,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,lit));
+  // Shots and fires add to the shown colour, as they do on the scenery, so a
+  // figure brightens as much as the wall behind it. Metal mirrors them.
+  rgb+=nearbyLight(world,normalize(mix(N,R,metal*(1.-rough))))*(.16+.84*pow(paint.rgb,vec3(1./2.2)));
   result=vec4(finish(clamp(rgb,0.,1.),N,world),paint.a);
   surfaceInfo=vec4(N*.5+.5,metal*(1.-rough)*.25);
 }`;
 
-export function createPen(gl, { project, finish }) {
+export function createPen(gl, { project, finish, shelter = OPEN }) {
   const program = gl.createProgram();
-  for (const [type, source] of [[gl.VERTEX_SHADER, vertex(project)], [gl.FRAGMENT_SHADER, fragment(finish)]]) {
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertex(project)], [gl.FRAGMENT_SHADER, fragment(finish, shelter)]]) {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, source);
     gl.compileShader(shader);
@@ -176,9 +194,15 @@ export function createPen(gl, { project, finish }) {
 
   let squash = [1, 1, 1];
   /** Select the program and set uniforms by name: the light, and those of the
-   *  viewer's own GLSL. `squash` turns its world into one with equal axes. */
-  function use(values) {
+   *  viewer's own GLSL. `squash` turns its world into one with equal axes.
+   *  Everything stays set until it is named again, `sceneLight` too. */
+  function use({ sceneLight: frame, ...values }) {
     gl.useProgram(program);
+    if (frame !== undefined) {
+      bindNearby(gl, program, frame);
+      Object.assign(values, { staged: !!frame, wet: +(frame?.wet ?? 0) });
+      if (frame) Object.assign(values, { sun: frame.sun, sunColor: frame.sunColor, sky: frame.sky, ground: frame.ground, squash: [1, 1, frame.rise] });
+    }
     squash = values.squash ?? squash;
     for (const [name, v] of Object.entries(values)) {
       if (typeof v === "boolean") gl.uniform1i(at(name), v ? 1 : 0);
