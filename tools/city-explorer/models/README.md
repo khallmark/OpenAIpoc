@@ -53,7 +53,9 @@ finished surface appear there; a `blockout` keeps its old stand-in. The public s
 with original art.
 
 A person's left hand follows the clip, which fits the M4000. `steady()` in
-`stage.js` moves it to the `support` point of whatever weapon is held.
+`stage.js` moves it to the `support` point of whatever weapon is held. The
+checklist marks weapons that take both hands with `hands: 2`; for the others
+the ground viewer plays the `_one_handed` clips.
 
 ## Old and new, side by side
 

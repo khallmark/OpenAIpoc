@@ -59,6 +59,10 @@ export async function openUnits(gl, redraw) {
         const id = finished.find(r => r.art===`item${icon}`)?.model;
         return [key, id && await open(id)];
     })));
+    // The game says which weapons take both hands. The rest use the clips that
+    // leave the left arm free.
+    const both = new Set(Object.keys(weapons).filter(key => rows.find(r => r.art===`item${weapons[key].icon}`)?.hands===2));
+    const clip = (key, name) => both.has(key) ? name : `${name}_one_handed`;
 
     // Blend clips given as [name, seconds, weight]. Nothing carries over from
     // the last call, so scrubbing and replays give the same pose.
@@ -113,9 +117,9 @@ export async function openUnits(gl, redraw) {
     for (const gun of Object.values(guns)) if (gun) gun.root.updateMatrixWorld(true);
 
     // Where each weapon ends in the firing pose. The older weapons are boxes.
-    pose(people[0], [['fire', .04, 1]]);
     const muzzles = {}, grip = people[0].root.getObjectByName('grip_r').matrixWorld;
     for (const key in weapons) {
+        pose(people[0], [[clip(key, 'fire'), .04, 1]]);
         const tip = guns[key]?.root.getObjectByName('muzzle')?.getWorldPosition(new T.Vector3())
             ?? new T.Vector3(0, arms[key][0][2], Math.max(...arms[key].map(([x,,, half]) => x+half)));
         const {x, y, z} = tip.applyMatrix4(grip);
@@ -137,11 +141,12 @@ export async function openUnits(gl, redraw) {
             const toward = to => Math.atan2(to[1]-u.at[1], to[0]-u.at[0]);
             const from = toward(u.turn.from ?? u.aim), swing = toward(u.aim)-from;
             const yaw = from + Math.atan2(Math.sin(swing), Math.cos(swing))*u.turn.done;
-            const firing = u.since < person.clips.find(c => c.name==='fire').duration;
-            pose(person, [['idle_two_handed', u.time, 1-u.ready], firing ? ['fire', u.since, u.ready] : ['aim', u.time, u.ready]]);
+            const firing = u.since < person.clips.find(c => c.name===clip(u.weapon, 'fire')).duration;
+            const idle = both.has(u.weapon) ? 'idle_two_handed' : 'idle_one_handed';
+            pose(person, [[idle, u.time, 1-u.ready], firing ? [clip(u.weapon, 'fire'), u.since, u.ready] : [clip(u.weapon, 'aim'), u.time, u.ready]]);
             const run = Math.hypot(u.aim[0]-u.at[0], u.aim[1]-u.at[1]);
             lean(person, u.ready*Math.max(-.6, Math.min(.6, Math.atan2((u.aim[2]-u.at[2])*RISE, run))));
-            const hold = gun?.root.getObjectByName('support');
+            const hold = both.has(u.weapon) && gun?.root.getObjectByName('support');
             person.twoHanded = Boolean(hold);
             if (hold) { hold.getWorldPosition(person.support.position); steady(person); }
             const feet = [u.at[0], u.at[1], u.at[2]-9], place = stand(feet, yaw);
