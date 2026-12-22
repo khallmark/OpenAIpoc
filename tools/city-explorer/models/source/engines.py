@@ -8,9 +8,8 @@ numbers them alike.
 
 The icons decide what sits where. They are drawn at 16 pixels per cell, and all
 widths, lengths and distances here are read off them. The plates add the open
-fan and the ribs. The icons also decide the finish: dark, sooty iron on every
-engine. Metro ribs and pipes keep a trace of the brass on their plates. The shapes
-of blades, spinner and lip follow photographs of real turbofans."""
+fan, the ribs and the brass of the Metro engines. The icons decide the wear: dark,
+sooty metal on every engine, iron or brass. The shapes of blades, spinner and lip follow photographs of real turbofans."""
 
 from equipment_parts import *
 
@@ -170,9 +169,13 @@ def booster(M, q, k, cowl, rib, n=28):
     """A slim turbine. Below 24 sides it loses its groove and its clamp."""
     m, fine = Mesh("booster"), n >= 24
     cowl, rib = getattr(M, cowl), getattr(M, rib)
-    s = lambda pts: crisp([(a * k, b * q) for a, b in pts])
+    s = lambda pts: crisp([(a * k, b * q, *c) for a, b, *c in pts])
+    # A brass cowl has a bare steel lip.
+    lip = arc((-0.94, 0.215), (-0.93, 0.278), 0.095, 7 if fine else 5)
+    if cowl == getattr(M, "brass", None):
+        lip = [(*at, M.chrome) for at in lip[:-1]] + lip[-1:]
     groove = [(-0.50, 0.28), (-0.48, 0.25), (-0.38, 0.25), (-0.36, 0.28)] if fine else []
-    m.lathe(s([(-0.55, 0.212), (-0.74, 0.212)] + arc((-0.94, 0.215), (-0.93, 0.278), 0.095, 7 if fine else 5) + [(-0.70, 0.284)] + groove + [(-0.14, 0.28), (-0.10, 0.20)]), cowl, sides=n, caps=False, flow=1)
+    m.lathe(s([(-0.55, 0.212), (-0.74, 0.212)] + lip + [(-0.70, 0.284)] + groove + [(-0.14, 0.28), (-0.10, 0.20)]), cowl, sides=n, caps=False, flow=1)
     m.lathe(s([(-0.55, 0.215), (-0.545, 0.0)]), M.black, sides=n // 2, caps=False, flow=-1)
     fan = rotor(M, q, k, -0.77, 0.072, 0.208, 0.17, 14 if fine else 12, 16 if fine else 12, (1.74, 0.125, 9), fine)
     m.lathe(s([(-0.12, 0.21), (0.75, 0.21)]), M.works, sides=n // 2, caps=False)
@@ -231,20 +234,23 @@ def pipe(m, mat, path, r=0.09):
 SIDES = "l", "r", "top"  # the order of a row
 
 
-def engine(p, cores, extra=None, small=(), metro=False, sides=48, slim=28, busy=False):
+def engine(p, cores, extra=None, small=(), metro=False, cowl="steel", tail="steel", sides=48, slim=28, busy=False):
     """cores: [(x, y, z, radius, stretch)]; small: the same for boosters, with
-    a scale instead of a radius. Rows of one size share one mesh. slim is the
+    a scale instead of a radius. cowl and tail are the metal of the casings; the
+    tail of the largest turbine is always steel. Rows of one size share one mesh. slim is the
     number of sides of a booster, and of a turbine beside a larger one."""
     def make():
         M = coat(p, "black", "jet", "graphite", "rubber")
-        # The sprites show dark, used iron with hardly any colour in it. Only
-        # the Metro fittings keep a trace of the brass on their plates.
-        dirt = dict(grime=(0x0E0D0C, 0.85), grime_size=0.8, wear=(0xB4B4B0, 0.55), bevel=0.03)
-        for name, slot, hue, rough, metal, light, soot in (
-            ("steel", "plate", 0x868687, 0.36, 0.9, 0xA2A2A0, 0x1E1C1A), ("copper", "rust.trim", 0x453A32, 0.55, 0.7, 0x5E5046, 0x14110F),
-            ("chrome", "worn.trim", 0xAFB0B1, 0.32, 0.92, 0xC8C8C6, 0x2C2A28), ("brass", "brass.plate", 0x747062, 0.44, 0.85, 0x918B76, 0x1B1812),
+        # The sprites show dark, used metal: iron, and on the Metro engines the
+        # dull brass of their plates under the same soot.
+        dirt = lambda edge: dict(grime=(0x0E0D0C, 0.85), grime_size=0.8, wear=(edge, 0.55), bevel=0.03)
+        iron = 0x868687, 0.36, 0.9, 0xA2A2A0, 0x1E1C1A, 0xB4B4B0
+        brass = 0x99946F, 0.44, 0.85, 0xB3AD86, 0x1B180F, 0xCDC9A6
+        for name, slot, hue, rough, metal, light, soot, edge in (
+            ("steel", "plate", *iron), ("copper", "rust.trim", 0x453A32, 0.55, 0.7, 0x5E5046, 0x14110F, 0xB4B4B0),
+            ("chrome", "worn.trim", 0xAFB0B1, 0.32, 0.92, 0xC8C8C6, 0x2C2A28, 0xB4B4B0), ("brass", "brass.plate", *brass),
         )[:4 if metro else 3]:
-            material(f"{p}.{slot}", hue, rough, metal, custom=sooty(light, soot), **dirt)
+            material(f"{p}.{slot}", hue, rough, metal, custom=sooty(light, soot), **dirt(edge))
             setattr(M, name, f"{p}.{slot}")
         for name, slot, *look in (("blade", "blade.plate", 0x4A4B4E, 0.46, 0.7), ("spinner", "spinner.dark", 0x1C1D20, 0.45, 0.45), ("white", "swirl.paint", 0x8A8986, 0.6, 0.0)):
             material(f"{p}.{slot}", *look, bevel=0)
@@ -252,9 +258,10 @@ def engine(p, cores, extra=None, small=(), metro=False, sides=48, slim=28, busy=
         # Joints, a hatch and rivets on the casings of the turbines.
         if cores:
             q, k = cores[0][3] / 0.90, cores[0][4]
-            COATS["iron"] = ("plate", 0x868687, 0.36, 0.9, dict(custom=sooty(0xA2A2A0, 0x1E1C1A), **dirt))
-            M.casing = worked(p, "casing", "iron", seam(-1.72 * k, 0.014), rivets(-1.66 * k, 32, 0.90 * q, 0.020), seam(0.98 * k, 0.014), rivets(1.05 * k, 28, 0.82 * q, 0.020), panel(1.12 * k, 1.72 * k, 20, 62, 0.77 * q), deep=0.004)
-        material(f"{p}.works.dark", 0x343435, 0.55, 0.3, custom=machinery(0xA8A390 if metro else 0xACACAB), bevel=0)
+            for name, slot, (hue, rough, metal, light, soot, edge) in (("steel", "plate", iron), ("brass", "brass.plate", brass))[:2 if "brass" in (cowl, tail) else 1]:
+                COATS[f"cast {name}"] = (slot, hue, rough, metal, dict(custom=sooty(light, soot), **dirt(edge)))
+                setattr(M, f"{name}_casing", worked(p, f"{name}.casing", f"cast {name}", seam(-1.72 * k, 0.014), rivets(-1.66 * k, 32, 0.90 * q, 0.020), seam(0.98 * k, 0.014), rivets(1.05 * k, 28, 0.82 * q, 0.020), panel(1.12 * k, 1.72 * k, 20, 62, 0.77 * q), deep=0.004))
+        material(f"{p}.works.dark", 0x343435, 0.55, 0.3, custom=machinery(0xA8A278 if metro else 0xACACAB), bevel=0)
         M.works = f"{p}.works.dark"
         ribs = "brass" if metro else "copper"
         big = max((row[3] for row in cores), default=0)
@@ -268,10 +275,10 @@ def engine(p, cores, extra=None, small=(), metro=False, sides=48, slim=28, busy=
                     copies += zip(built[kind, r, k], (name, jet, blades), (at, at, at))
                     continue
                 if kind == "turbine":
-                    ob, spin = turbine(M, r, k, "casing", ribs, "casing", sides if r == big else slim, busy)
+                    ob, spin = turbine(M, r, k, f"{cowl}_casing", ribs, f"{tail if r < big else 'steel'}_casing", sides if r == big else slim, busy)
                     fire = flame(M, r / 0.90, k)
                 else:
-                    (ob, spin), fire = booster(M, r, k, "steel", ribs, slim), flame(M, r * 0.36, k * 0.72)
+                    (ob, spin), fire = booster(M, r, k, cowl, ribs, slim), flame(M, r * 0.36, k * 0.72)
                 built[kind, r, k] = ob, fire, spin
                 for part, called in zip(built[kind, r, k], (name, jet, blades)):
                     part.name, part.matrix_world = called, Matrix.Translation(at)
@@ -397,10 +404,10 @@ SPEC = {
     "sd-turbo": ("SD_TURBO", [2, 4], dict(cores=[(0, 0, 0, 1.28, L)], extra=turbo, busy=True)),
     "sd-elite": ("SD_ELITE", [4, 4], dict(cores=[(0, 0, 0, 1.28, L)], small=[(1.73, 0.38, 0, 1.5, 1.04), (-1.73, 0.38, 0, 1.5, 1.04)], extra=elite, slim=18)),
     "sd-special": ("SD_SPECIAL", [4, 4], dict(cores=[(1.46, 0, 0, 1.28, L), (-1.46, 0, 0, 1.28, L)], small=[(0.84, -0.41, 1.55, 1.55, 1.29), (-0.84, -0.41, 1.55, 1.55, 1.29)], extra=special, sides=30, slim=16)),
-    "metro-roadhog": ("METRO_ROADHOG", [2, 2], dict(cores=[], small=[(0.73, -0.35, 0, 1.46, 0.92), (-0.73, -0.35, 0, 1.46, 0.92)], extra=roadhog, metro=True)),
-    "metro-roadgrav": ("METRO_ROADGRAV", [2, 2], dict(cores=[(0.36, 0, 0, 1.05, K)], extra=roadgrav, metro=True, busy=True)),
-    "metro-turbograv": ("METRO_TURBOGRAV", [2, 3], dict(cores=[], small=[(0.87, -0.55, 0, 1.92, 1.32), (-0.87, -0.55, 0, 1.92, 1.32)], extra=turbograv, metro=True)),
+    "metro-roadhog": ("METRO_ROADHOG", [2, 2], dict(cores=[], small=[(0.73, -0.35, 0, 1.46, 0.92), (-0.73, -0.35, 0, 1.46, 0.92)], extra=roadhog, metro=True, cowl="brass")),
+    "metro-roadgrav": ("METRO_ROADGRAV", [2, 2], dict(cores=[(0.36, 0, 0, 1.05, K)], extra=roadgrav, metro=True, cowl="brass", busy=True)),
+    "metro-turbograv": ("METRO_TURBOGRAV", [2, 3], dict(cores=[], small=[(0.87, -0.55, 0, 1.92, 1.32), (-0.87, -0.55, 0, 1.92, 1.32)], extra=turbograv, metro=True, cowl="brass")),
     "metro-powergrav": ("METRO_POWERGRAV", [2, 4], dict(cores=[(0, 0, 0, 0.82, 1.08)], extra=powergrav, metro=True, busy=True)),
-    "metro-multipower-plus": ("METRO_MULTIPOWER_PLUS", [4, 4], dict(cores=[(1.28, 0, 0, 0.82, L), (-1.28, 0, 0, 0.82, L), (0, 0.42, 1.60, 1.23, 0.91)], extra=multipower, metro=True, sides=32, slim=26)),
+    "metro-multipower-plus": ("METRO_MULTIPOWER_PLUS", [4, 4], dict(cores=[(1.28, 0, 0, 0.82, L), (-1.28, 0, 0, 0.82, L), (0, 0.42, 1.60, 1.23, 0.91)], extra=multipower, metro=True, tail="brass", sides=32, slim=26)),
 }
 MODELS = {p: (engine(p, **how), pod(size, "engine", item, inferred=["underside"])) for p, (item, size, how) in SPEC.items()}
