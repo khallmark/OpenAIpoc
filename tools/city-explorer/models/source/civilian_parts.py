@@ -16,8 +16,8 @@ from humanoid_parts import *
 # clothed civilian built in.
 MAN = [(12.2, 1.75, 1.40, 0.15), (13.4, 2.10, 1.65, 0.15), (14.6, 1.95, 1.50, 0.10), (16.0, 1.92, 1.45, 0.05), (17.4, 2.25, 1.65, 0.0), (18.9, 2.60, 1.85, 0.05),
        (19.9, 2.45, 1.62, 0.10), (20.5, 1.85, 1.30, 0.15), (21.0, 1.18, 1.08, 0.16), (21.6, 0.88, 0.92, 0.14), (22.4, 0.80, 0.87, 0.06), (23.2, 0.77, 0.83, 0.04)]
-WOMAN = [(12.2, 1.75, 1.45, 0.20), (13.3, 2.15, 1.65, 0.20), (14.4, 1.98, 1.50, 0.15), (16.2, 1.45, 1.12, 0.05), (17.4, 1.65, 1.25, 0.0), (18.9, 2.05, 1.40, 0.05),
-         (19.9, 2.15, 1.30, 0.10), (20.5, 1.65, 1.08, 0.15), (21.0, 0.98, 0.88, 0.16), (21.6, 0.68, 0.73, 0.14), (22.4, 0.61, 0.69, 0.06), (23.2, 0.58, 0.66, 0.04)]
+WOMAN = [(12.2, 1.75, 1.45, 0.20), (13.3, 2.15, 1.65, 0.20), (14.4, 1.98, 1.50, 0.15), (16.2, 1.45, 1.12, 0.05), (17.4, 1.65, 1.25, 0.0), (18.9, 1.98, 1.40, 0.05),
+         (19.9, 1.98, 1.28, 0.10), (20.5, 1.50, 1.06, 0.15), (21.0, 0.98, 0.88, 0.16), (21.6, 0.68, 0.73, 0.14), (22.4, 0.61, 0.69, 0.06), (23.2, 0.58, 0.66, 0.04)]
 
 
 def bell(x, wide):
@@ -149,7 +149,8 @@ def sweep(m, stations, mat, sides=14, shape=None, hollow=False, start=True, mask
     """Run a round section along [(point, radius, weight), ...].
 
     shape(t, a) scales the radius around the ring. hollow turns the far end
-    inwards, like the opening of a sleeve; otherwise both ends are capped."""
+    inwards, like the opening of a sleeve; otherwise both ends are capped.
+    mask(t) marks where cloth gathers, see joints()."""
     pts = [Vector(p) for p, *_ in stations]
     n, up, rows = len(pts), None, []
     for k, (p, (_, r, w)) in enumerate(zip(pts, stations)):
@@ -159,7 +160,7 @@ def sweep(m, stations, mat, sides=14, shape=None, hollow=False, start=True, mask
         up = (up - d * up.dot(d)).normalized()
         side = d.cross(up)
         t = k / (n - 1)
-        ring = lambda r, back=0.0: [m.v(p - d * back + (side * cos(a) + up * sin(a)) * (r * (shape(t, a) if shape else 1)), w, mask) for a in (i * TAU / sides for i in range(sides))]
+        ring = lambda r, back=0.0: [m.v(p - d * back + (side * cos(a) + up * sin(a)) * (r * (shape(t, a) if shape else 1)), w, mask(t) if mask else None) for a in (i * TAU / sides for i in range(sides))]
         rows.append(ring(r))
         if hollow and k == n - 1:
             rows += [ring(r - 0.035, -0.03), ring(r - 0.11, -0.01), ring(r - 0.13, 0.5)]
@@ -177,6 +178,16 @@ def crumple(amp, seed=0.0, at=((0.5, 0.10), (0.9, 0.12))):
         k = 0.35 + sum(math.exp(-((t - c) / w) ** 2) for c, w in at)
         return 1 + amp * k * (sin(t * 47 + 1.7 * sin(a + seed) + seed) * 0.7 + 0.5 * sin(t * 23 - 2 * a + seed * 2))
     return shape
+
+
+def joints(*at):
+    """Mask for fabric(): below zero on a limb, down to -1 where the cloth
+    gathers. at lists (place along the limb, width, strength)."""
+    return lambda v: -min(1.0, 0.12 + sum(k * bell(v - c, w) for c, w, k in at))
+
+
+ELBOW = joints((0.02, 0.10, 0.45), (0.49, 0.12, 0.9), (0.93, 0.07, 0.6))
+KNEE = joints((0.10, 0.08, 0.5), (0.50, 0.11, 0.9), (0.95, 0.07, 0.6))
 
 
 def band(m, fn, lo, hi, mat, lift=0.12, weight=None, sides=24, thick=0.22):
@@ -236,6 +247,15 @@ def hips(m, mat, k=1.0, top=15.1, slim=1.0):
 
 SHOULDER = [((0.9, 0.14, 20.70), 0.36, 0.0), ((1.54, 0.13, 20.58), 0.58, 0.25), ((2.16, 0.12, 20.24), 0.84, 0.6), ((2.68, 0.11, 19.76), 1.01, 1.0), ((3.02, 0.10, 19.16), 1.07, 1.35), ((3.16, 0.12, 18.54), 1.04, 1.8)]
 ARMS = [(0.2, 0.99), (0.26, 0.96), (0.34, 0.90), (0.42, 0.77), (0.49, 0.69), (0.55, 0.75), (0.62, 0.81), (0.70, 0.76), (0.80, 0.63), (0.90, 0.51), (1.0, 0.47)]
+# A woman's arm: little deltoid, and a shoulder this much closer to the body.
+SLIM_ARMS = [(0.2, 0.76), (0.26, 0.75), (0.34, 0.71), (0.42, 0.66), (0.49, 0.62), (0.55, 0.66), (0.62, 0.70), (0.70, 0.66), (0.80, 0.57), (0.90, 0.49), (1.0, 0.46)]
+NARROW = 0.42
+
+
+def arm_line(slim=False):
+    """Centre line and radius of an arm for v in 0..1, elbow at 0.5."""
+    at = chain("upperarm", "forearm")
+    return lambda v: at(v) - Vector((NARROW * max(0.0, 1 - 2 * v) if slim else 0.0, 0, 0)), lambda v: curve(SLIM_ARMS if slim else ARMS, v)[0]
 
 
 def muscle(t, a):
@@ -245,25 +265,54 @@ def muscle(t, a):
     return 1 + 0.07 * f * bell(t - 0.52, 0.10) - 0.09 * f * bell(t - 0.44, 0.10) + 0.08 * abs(cos(a)) * bell(t - 0.74, 0.08) - 0.10 * abs(cos(a)) * smoothstep(0.86, 1.0, t)
 
 
-def arm(m, s, mat, k=1.0, end=1.0, grow=None, shape=None, hollow=None, rows=22, wrist=None):
+def arm(m, s, mat, k=1.0, end=1.0, grow=None, shape=None, hollow=None, rows=22, wrist=None, slim=False, onto=None):
     """Arm in one piece with the slope of the shoulder, bare or a sleeve.
 
     end cuts a sleeve short and opens it. grow(v) adds to the radius, and
-    wrist is the radius a bare arm ends with, to meet its hand."""
+    wrist is the radius a bare arm ends with, to meet its hand. slim is a
+    woman's arm. onto is the surface of a bare trunk: the shoulder then flares
+    out until it lies on that skin, so that no seam shows."""
     m.on(s)
     names = ["chest", f"clavicle_{s}", f"upperarm_{s}"]
-    stations = []
-    for p, r, w in SHOULDER:
+    at, size = arm_line(slim)
+    stations, vs = [], []
+    for p, r, w in () if onto else SHOULDER:
         # A thinner arm keeps the height and the width of the shoulder.
         x, y, z = p
         i = min(1, int(w))
-        stations.append(((x + (1 - k) * 0.45 * min(1, w), y, z + (1 - k) * 0.30 * (1 - w / 1.8)), r * k + (grow(0.0) if grow else 0), mix(names[i], names[i + 1], w - i)))
-    at = chain("upperarm", "forearm")
-    for i in range(1, rows + 1):
+        v = max(0.0, (20.1 - z) / 7.8)
+        side = -NARROW * min(1, w) * (1 - 2 * v) if slim else (1 - k) * 0.45 * min(1, w)
+        stations.append(((x + side, y, z + (1 - k) * 0.30 * (1 - w / 1.8)), r * k * (0.78 if slim else 1) + (grow(0.0) if grow else 0), mix(names[i], names[i + 1], w - i)))
+        vs.append(v)
+    for i in range(0 if onto else 1, rows + 1):
         v = lerp(0.20, end, i / rows)
-        r = curve(ARMS, v)[0] * k + (grow(v) if grow else 0)
-        stations.append((at(v), lerp(r, wrist, smoothstep(0.78, 0.96, v)) if wrist else r, mix(names[2], f"forearm_{s}", (v - 0.435) / 0.13)))
-    sweep(m, stations, mat, shape=shape or muscle, hollow=end < 1 if hollow is None else hollow)
+        r = size(v) * k + (grow(v) if grow else 0)
+        stations.append((at(v), lerp(r, wrist, smoothstep(0.78, 0.96, v)) if wrist else r, mix(names[1], names[2], 0.8 + 4 * (v - 0.2)) if v < 0.25 else mix(names[2], f"forearm_{s}", (v - 0.435) / 0.13)))
+        vs.append(v)
+    n = len(vs) - 1
+    tube = sweep(m, stations, mat, shape=shape or muscle, hollow=end < 1 if hollow is None else hollow, start=not onto, mask=lambda t: ELBOW(vs[round(t * n)]))
+    if onto:
+        flare(m, tube[0], (at(0.24) - at(0.20)).normalized(), onto, mat, names)
+
+
+def flare(m, ring, along, onto, mat, names):
+    """Skin from the first ring of a bare arm to the trunk. Its edge
+    lies flat on the trunk, which hides the join."""
+    back = m.xf.inverted()
+    n = len(ring)
+    rim = lambda a, q, lift: onto(90 - 33 * q * sin(a), 19.42 - 1.02 * q * cos(a), lift)
+    cols = []
+    for i, end in enumerate(ring):
+        a = i * TAU / n
+        p0, p3 = rim(a, 1.0, 0.05), back @ m.verts[end]
+        reach = 0.42 * (p3 - p0).length
+        p1, p2 = p0 + (rim(a, 0.8, 0.05) - p0).normalized() * reach, p3 - along * reach
+        col = [(rim(a, 1.32, 0.012), 0.0), (rim(a, 1.16, 0.028), 0.0), (p0, 0.0)]
+        for j in range(1, 8):
+            t = j / 8
+            col.append((p0 * (1 - t) ** 3 + p1 * 3 * t * (1 - t) ** 2 + p2 * 3 * t * t * (1 - t) + p3 * t ** 3, t))
+        cols.append([m.v(p, mix(names[0], names[1], 2.2 * t) if t < 0.45 else mix(names[1], names[2], (t - 0.45) * 1.45)) for p, t in col] + [end])
+    m.grid(list(zip(*cols)), mat, wrap=True, flip=True)
 
 
 def hand(m, s, mat, k=1.0):
@@ -296,7 +345,7 @@ def leg(m, s, mat, k=1.0, keys=BARE_LEG, span=(-0.05, 0.95), shape=None, hollow=
         p = at(max(0, v)) + Vector((0, leg_set(v), -11.45 * min(0, v)))
         w = mix("hips", f"thigh_{s}", (v + 0.06) / 0.16) if v < 0.1 else mix(f"thigh_{s}", f"shin_{s}", (v - 0.435) / 0.13)
         stations.append((p, curve(keys, max(0, v))[0] * k * (0.8 if v < -0.03 else 1), w))
-    sweep(m, stations, mat, sides=sides, shape=shape, hollow=hollow)
+    sweep(m, stations, mat, sides=sides, shape=shape, hollow=hollow, mask=lambda t: KNEE(lerp(*span, t)))
 
 
 def trousers(m, mat, section, seat=None, end=0.98, top=15.1, shape=None, hollow=True, fork=12.0, rows=20):
@@ -341,7 +390,7 @@ def trousers(m, mat, section, seat=None, end=0.98, top=15.1, shape=None, hollow=
                 p = start[j].lerp(p, smoothstep(0.06, 0.30, v)) if v < 0.30 else p
                 p.z = c.z
                 p.x = sign * max(0.03, p.x * sign)
-                row.append(m.v(p, w))
+                row.append(m.v(p, w, KNEE(v)))
             rings.append(row)
         if hollow:
             for r, dz in ((0.94, -0.02), (0.88, 0.02), (0.86, 0.5)):
@@ -624,10 +673,17 @@ def skin(name, tone, lips=None):
         if not lips:
             beard = n.math("MULTIPLY", n.math("MULTIPLY", n.ramp(z, 22.98, 22.72), n.ramp(z, 21.9, 22.1)), n.ramp(y, 0.1, -0.4))
             c = n.mix(n.math("MULTIPLY", beard, 0.22), c, n.mix(0.5, rgb(deep), (0.05, 0.05, 0.06)))
-        c = n.mix(n.math("MULTIPLY", n.attr(), 0.85), c, lip)
+        mouth = n.math("MAXIMUM", n.attr(), 0.0)
+        c = n.mix(n.math("MULTIPLY", mouth, 0.85), c, lip)
+        # Dark in the hollows, but not where a bare arm lies on the trunk.
+        far = n.new("VectorMath", {0: n.new("CombineXYZ", {0: n.math("DIVIDE", n.math("SUBTRACT", x, 2.0), 1.25), 1: n.math("DIVIDE", y, 1.7), 2: n.math("DIVIDE", n.math("SUBTRACT", z, 19.4), 1.8)}).outputs[0]}, operation="LENGTH").outputs["Value"]
+        dirt = n.ramp(n.math("ADD", n.cavity(0.7), n.math("MULTIPLY", n.math("SUBTRACT", n.noise(1.7), 0.5), 0.35)), 0.3, 0.85)
+        dirt = n.math("MULTIPLY", dirt, n.ramp(far, 0.85, 1.15))
+        c = n.mix(n.math("MULTIPLY", dirt, 0.75), c, rgb(deep))
+        r = n.math("ADD", r, n.math("MULTIPLY", dirt, 0.19))
         fine = n.noise(16, 3)
-        return c, n.math("SUBTRACT", r, n.math("MULTIPLY", n.attr(), 0.2)), (fine, 0.006)
-    return material(name, base, 0.50, 0.0, custom=custom, grime=(deep, 0.75), bevel=0.02, grime_size=0.7)
+        return c, n.math("SUBTRACT", r, n.math("MULTIPLY", mouth, 0.2)), (fine, 0.006)
+    return material(name, base, 0.50, 0.0, custom=custom, bevel=0.02)
 
 
 def hair(name, tone):
@@ -644,28 +700,43 @@ def hair(name, tone):
     return material(name, base, 0.46, 0.0, custom=custom, grime=(0x080608, 0.7), bevel=0.02, grime_size=0.6)
 
 
-def fabric(name, color, shade, rough=0.72, fold=0.05, weave=0.012, pattern=None, sheen=0.0, scale=1.0, bevel=0.03):
-    """Cloth with soft vertical folds and a weave. pattern(n, colour) paints on
-    it; sheen (0..1) makes it satin, with bright ridges."""
+def fabric(name, color, shade, rough=0.72, fold=0.05, weave=0.012, pattern=None, sheen=0.0, scale=1.0, bevel=0.03, value=1.0):
+    """Cloth whose folds follow the body: it hangs straight down, gathers at the
+    waist, and creases across a limb where joints() marks an elbow or a knee.
+    pattern(n, colour) paints on it; sheen (0..1) makes it satin, with bright
+    ridges; value scales the light it returns."""
     def custom(n, c, r):
         if pattern:
             c = pattern(n, c)
         x, y, z = (n.new("SeparateXYZ", {0: n.pos}).outputs[i] for i in range(3))
 
-        def crease(turn, size, seed):
-            # Ridged noise stretched along a slanting line: long drapery folds.
-            co, si = cos(turn), sin(turn)
-            across = n.math("ADD", n.math("MULTIPLY", x, co), n.math("MULTIPLY", z, si))
-            along = n.math("SUBTRACT", n.math("MULTIPLY", z, co), n.math("MULTIPLY", x, si))
-            v = n.new("CombineXYZ", {0: n.math("MULTIPLY", across, 1.15 * size), 1: n.math("MULTIPLY", y, 0.95 * size), 2: n.math("ADD", n.math("MULTIPLY", along, 0.20 * size), seed)}).outputs[0]
-            q = n.noise(1.0, 1, v, 0.4, 0.35)
+        def crease(sx, sy, sz, seed, slant=0.0, wobble=0.35):
+            # Ridged noise, stretched along the axis with the smallest scale.
+            up = n.math("ADD", z, n.math("MULTIPLY", n.math("ADD", x, y), slant)) if slant else z
+            v = n.new("CombineXYZ", {0: n.math("MULTIPLY", x, sx * scale), 1: n.math("MULTIPLY", y, sy * scale), 2: n.math("ADD", n.math("MULTIPLY", up, sz * scale), seed)}).outputs[0]
+            q = n.noise(1.0, 1, v, 0.4, wobble)
             return n.math("SUBTRACT", 1.0, n.math("MULTIPLY", n.math("ABSOLUTE", n.math("SUBTRACT", q, 0.5)), 4.2), clamp=True)
-        ridge = n.math("ADD", n.math("MULTIPLY", crease(0.62, scale, 3.1), 0.55), n.math("MULTIPLY", crease(-0.5, scale * 0.85, 9.7), 0.45))
+
+        def swing(h, amount):
+            return n.math("MULTIPLY", n.math("SUBTRACT", h, 0.45), amount)
+        mark = n.math("MULTIPLY", n.attr(), -1.0)
+        limb = n.ramp(mark, 0.02, 0.10)
+        at = n.math("DIVIDE", n.math("SUBTRACT", z, 15.6), 1.5)
+        waist = n.math("MULTIPLY", n.math("EXPONENT", n.math("MULTIPLY", n.math("MULTIPLY", at, at), -1.0)), n.math("SUBTRACT", 1.0, limb))
+        hang_ = swing(crease(0.85, 0.75, 0.13, 3.1), n.math("SUBTRACT", 0.70, n.math("MULTIPLY", limb, 0.35)))
+        gather = swing(crease(1.45, 1.35, 0.16, 9.7, 0.0, 0.1), n.math("MULTIPLY", waist, 0.70))
+        # Creases round the joint: a wave down the limb, bent by slow noise.
+        bend = n.math("ADD", n.math("MULTIPLY", n.noise(0.55, 2), 9.0), n.math("MULTIPLY", y, 1.6))
+        wave = n.math("ABSOLUTE", n.math("SINE", n.math("ADD", n.math("MULTIPLY", z, 3.6), bend)))
+        across = swing(n.math("SUBTRACT", 1.0, n.math("POWER", wave, 0.7)), n.math("MULTIPLY", n.ramp(mark, 0.15, 0.95), 1.25))
+        ridge = n.math("ADD", n.math("ADD", 0.50, hang_), n.math("ADD", gather, across), clamp=True)
         soft = n.noise(1.0, 2, n.scaled((0.9 * scale, 0.9 * scale, 0.35 * scale)), 0.5, 0.3)
         h = n.math("ADD", n.math("MULTIPLY", ridge, 0.80), n.math("MULTIPLY", soft, 0.20))
         c = n.mix(0.14, c, n.mix(0.72, c, rgb(shade)))
         c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.62, 0.30), 0.62), c, n.mix(0.80, c, rgb(shade)))
         c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.72, 0.90), 0.05 + 0.28 * sheen), c, n.mix(0.42, c, (1, 1, 1)))
+        if value != 1:
+            c = n.mix(1.0, c, (value, value, value), "MULTIPLY")
         fine = n.noise(1.0, 2, n.scaled((20, 20, 26)))
         r = n.math("ADD", n.math("SUBTRACT", r, n.math("MULTIPLY", ridge, 0.10)), n.math("MULTIPLY", n.math("SUBTRACT", fine, 0.5), 0.12))
         return c, r, (n.math("ADD", h, n.math("MULTIPLY", fine, 0.35 * weave / max(fold, 1e-3))), fold * 5.0)
@@ -692,8 +763,9 @@ def marble(*layers, size=1.0, stretch=(1.0, 1.0, 0.7)):
     return paint
 
 
-def kinds(name, tone, tones, lips=None, eyes=0x3A2A1C, brow="brown"):
-    """The materials every person has, plus tones = {key: maker(name)}."""
+def kinds(name, tone, tones, lips=None, eyes=0x3A2A1C, brow="brown", value=1.0):
+    """The materials every person has, plus tones = {key: maker(name)}. value
+    scales the brightness of all the cloth."""
     c = {k: f"{name}.{k}.{slot}" for k, slot in (("skin", "skin"), ("eye", "visor"), ("iris", "visor"), ("pupil", "dark"), ("hair", "suit"))}
     skin(c["skin"], tone, lips)
     material(c["eye"], 0xCFC8BE, 0.12, bevel=0)
@@ -702,5 +774,8 @@ def kinds(name, tone, tones, lips=None, eyes=0x3A2A1C, brow="brown"):
     hair(c["hair"], brow)
     for key, (slot, make, *args) in tones.items():
         c[key] = f"{name}.{key}.{slot}"
-        make(c[key], *args) if not (args and isinstance(args[-1], dict)) else make(c[key], *args[:-1], **args[-1])
+        look = dict(args.pop()) if args and isinstance(args[-1], dict) else {}
+        if make is fabric:
+            look.setdefault("value", value)
+        make(c[key], *args, **look)
     return c

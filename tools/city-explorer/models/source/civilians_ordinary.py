@@ -170,7 +170,7 @@ def balloon_dress(name):
 
         def sleeve(s):
             def make(m):
-                arm(m, s, c["skin"], 0.62, 0.97, rows=22, hollow=False, wrist=0.385)
+                arm(m, s, c["skin"], 0.62, 0.97, rows=22, hollow=False, wrist=0.385, slim=True, onto=skin_)
                 hand(m, s, c["skin"], 0.80)
             return make
         person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")})
@@ -197,7 +197,7 @@ def pillbox(name):
             "trousers": ("suit", fabric, 0x125236, 0x07180F, {"pattern": stripe, "fold": 0.06}),
             "boots": ("trim", leather, 0xD6D4D0, 0xFFFFFF, {"rough": 0.42}),
             "strap": ("dark", leather, 0x282022, 0x6A6462),
-        }, lips=0x7A2E24, eyes=0x20140E, brow="black")
+        }, lips=0x7A2E24, eyes=0x20140E, brow="black", value=0.5)
         skin_ = figure(MAN)
         tunic = pleats(torso([(10.6, 2.86, 2.16, 0.22), (12.2, 2.80, 2.06, 0.18), (13.8, 2.52, 1.90, 0.14), (15.2, 2.34, 1.80, 0.08), (16.6, 2.30, 1.76, 0.03), (17.4, 2.42, 1.80, 0.02), (18.9, 2.72, 1.98, 0.05), (19.9, 2.52, 1.74, 0.10),
                               (20.5, 1.90, 1.38, 0.15), (21.0, 1.30, 1.20, 0.15), (21.4, 1.12, 1.12, 0.14)]), 0.08, 8, 17.0, 12.0, 0.3)
@@ -292,7 +292,7 @@ def visor_dress(name):
 
         def sleeve(s):
             def make(m):
-                arm(m, s, c["skin"], 0.62, 0.97, rows=22, hollow=False, wrist=0.385)
+                arm(m, s, c["skin"], 0.62, 0.97, rows=22, hollow=False, wrist=0.385, slim=True, onto=skin_)
                 m.on(s)
                 drape(m, around(LIMBS["forearm"][1], LIMBS["hand"][1], 0.52), 0.66, 0.86, c["pink"], weight=f"forearm_{s}", sides=16, rows=3, thick=0.10)
                 hand(m, s, c["skin"], 0.80)
@@ -363,9 +363,9 @@ def beehive(name):
 
         def sleeve(s):
             def make(m):
-                arm(m, s, c["sleeve"], 0.74, 0.94, shape=crumple(0.05, 1.0 if s == "l" else 2.4))
-                arm(m, s, c["puff"], 0.92, 0.30, rows=8, grow=lambda v: 0.10 * sin(pi * min(1, v / 0.30)), shape=lambda t, a: 1 + 0.03 * sin(9 * a))
-                arm(m, s, c["skin"], 0.64, 0.97, rows=18, hollow=False, wrist=0.385)
+                arm(m, s, c["sleeve"], 0.74, 0.94, shape=crumple(0.05, 1.0 if s == "l" else 2.4), slim=True)
+                arm(m, s, c["puff"], 0.92, 0.30, rows=8, grow=lambda v: 0.10 * sin(pi * min(1, v / 0.30)), shape=lambda t, a: 1 + 0.03 * sin(9 * a), slim=True)
+                arm(m, s, c["skin"], 0.64, 0.97, rows=18, hollow=False, wrist=0.385, slim=True)
                 hand(m, s, c["skin"], 0.80)
             return make
         person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")})
