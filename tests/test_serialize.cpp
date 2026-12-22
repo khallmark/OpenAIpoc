@@ -12,17 +12,6 @@
 #include <thread>
 #include <unistd.h>
 
-// We can't just use 'using namespace OpenApoc;' as:
-// On windows VS it says
-/* Error	C2678	binary '==': no operator found which takes a left - hand operand of type
-'Concurrency::details::_Task_impl<_ReturnType>'
-(or there is no acceptable conversion)	test_serialize	E :
-\Projects\GitHub\OpenApoc\game\state\gamestate_serialize.h	106
-
-My (JonnyH) assumption is that some part of the system library is defining some operator== for
-std::shared_ptr<SomeInternalConcurrencyType>, but it resolves to our OpenApoc operator== instead.
-*/
-
 namespace OpenApoc
 {
 // Exercise SaveManager's replacement path with an archive that fails partway through writing.
@@ -86,14 +75,14 @@ bool test_unpacked_save()
 	const auto slot = (dir / "slot.save").string();
 	TEST_REQUIRE(state.saveGame(slot, false), "Failed to save unpacked state");
 	GameState loaded;
-	TEST_REQUIRE(loaded.loadGame(slot) && loaded == state, "Unpacked roundtrip failed");
+	TEST_REQUIRE(loaded.loadGame(slot) && compare(loaded, state), "Unpacked roundtrip failed");
 	auto replacement = SerializationArchive::createArchive();
 	replacement->newRoot("", "gamestate");
 	// The first document is a file, so it can't also be the second document's parent.
 	replacement->newRoot("gamestate.xml/", "nested");
 	TEST_CHECK(!writeArchiveWithBackup(replacement.get(), slot, false), "Accepted a partial save");
 	GameState restored;
-	TEST_CHECK(restored.loadGame(slot) && restored == state,
+	TEST_CHECK(restored.loadGame(slot) && compare(restored, state),
 	           "Failed overwrite lost the previous save");
 	for (bool pack : {true, true, false})
 	{
@@ -103,7 +92,8 @@ bool test_unpacked_save()
 		                 writeArchiveWithBackup(archive.get(), slot, pack),
 		             "Failed to replace the existing save");
 		GameState updated;
-		TEST_CHECK(updated.loadGame(slot) && updated == state, "Loaded stale data after overwrite");
+		TEST_CHECK(updated.loadGame(slot) && compare(updated, state),
+		           "Loaded stale data after overwrite");
 	}
 	for (const auto &entry : fs::directory_iterator(dir))
 	{
@@ -134,7 +124,7 @@ bool test_gamestate_serialization_roundtrip(OpenApoc::sp<OpenApoc::GameState> st
 	// Disabled from 2017 (d55b7216) as unreliable. The flake was ctest -j processes sharing one
 	// temp file - the name used only the thread id, which repeats across processes - not the
 	// comparison itself.
-	if (*state != *read_gamestate)
+	if (!OpenApoc::compare(*state, *read_gamestate))
 	{
 		LogWarning("Gamestate changed over serialization");
 
@@ -201,7 +191,7 @@ int main(int argc, char **argv)
 
 	{
 		auto state2 = OpenApoc::mksp<OpenApoc::GameState>();
-		if (*state != *state2)
+		if (!OpenApoc::compare(*state, *state2))
 		{
 			LogError("Empty gamestate failed comparison");
 			return EXIT_FAILURE;
