@@ -1455,7 +1455,8 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
     return behind;
 }
 
-export function renderer(canvas) {
+// `lab` is the ?lab experiment. Without it nothing here changes.
+export function renderer(canvas, lab = null) {
     // The opaque scene is cached offscreen. Animated frames redraw only the
     // composite, glass, lift light, rain and lightning on top of it.
     const gl = canvas.getContext('webgl2', {alpha:true, antialias:!window.touchGPU});
@@ -1534,7 +1535,8 @@ export function renderer(canvas) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    let moving=[], panes, rotor, model, art, setId, finishes, rims;
+    const trial = lab?.open(gl, fragment), artwork = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    let moving=[], panes, rotor, model, art, setId, finishes, rims, carpet;
     function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops}) {
         rotor = fan;
         finishes = walls ?? [];
@@ -1544,16 +1546,19 @@ export function renderer(canvas) {
         art = atlas;
         panes = windowSprites[set.id] ?? [];
         gl.useProgram(uniforms.program);
-        gl.uniform4iv(uniforms.carpet, [0,1,2,3].map(i => (carpetSprites[set.id]?.[i] ?? -1)+1));
+        carpet = [0,1,2,3].map(i => (carpetSprites[set.id]?.[i] ?? -1)+1);
+        gl.uniform4iv(uniforms.carpet, carpet);
         upload(vertices, data);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
         gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
         gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 32, 24);
+        if (lab) gl.bindTexture(gl.TEXTURE_2D, artwork);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, atlas.width, atlas.height, 0,
                       gl.RGBA, gl.UNSIGNED_BYTE, null);
         window.uploadRows(gl, atlas.width, atlas.height, gl.RGBA, gl.UNSIGNED_BYTE, atlas.pixels);
         gl.generateMipmap(gl.TEXTURE_2D);
         window.materialMap(gl,atlas.width,atlas.height,atlas.pixels,null,materials);
+        trial?.art.adopt(artwork,materials,atlas.width,atlas.height);
     }
 
     // Overhead depth for shelter. One texel covers about three units, a
@@ -1836,6 +1841,7 @@ export function renderer(canvas) {
         upload(rears, behind);
         expandPanes(behind);
         hidden = null;
+        trial?.tracer.load(model, scene);
         hide(intact);
     }
     function hide(removed) {
@@ -1849,6 +1855,7 @@ export function renderer(canvas) {
         skyReady = false;
         upload(instances, cells);
         placePanes();
+        trial?.tracer.place(cells, rearSprites);
         buildWindows();
         // Highest surface per tile for picking lightning targets, and the
         // raised tiles of a craft hull for its arcs.
@@ -2098,7 +2105,8 @@ export function renderer(canvas) {
         const w = canvas.clientWidth, h = canvas.clientHeight;
         // Phones and tablets keep about 2.2 million shaded pixels. That is
         // full resolution on an iPhone and close to it on an iPad.
-        const ratio = Math.min(devicePixelRatio, 2, window.touchGPU ? Math.sqrt(2200000/(w*h)) : 2);
+        // Rays cost by the pixel. A large screen gets a coarser picture instead.
+        const ratio = Math.min(devicePixelRatio, 2, trial?.path?.on ? Math.sqrt(1100000/(w*h)) : 2, window.touchGPU ? Math.sqrt(2200000/(w*h)) : 2);
         if (canvas.width !== Math.round(w*ratio) || canvas.height !== Math.round(h*ratio)) {
             canvas.width = Math.round(w*ratio);
             canvas.height = Math.round(h*ratio);
@@ -2142,7 +2150,7 @@ export function renderer(canvas) {
             close && (emit || moving.some(visible) || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
         const spill=camera.spill && emit ? camera.spill : 0;
         const glow = camera.glow ?? 1;
-        const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,rig.night,wet,pass,glow].join(':');
+        const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,rig.night,wet,pass,glow,lab?.state.undither,lab?.state.mask].join(':');
         const reuse=view===savedView;
         const phase=time!=null && animate ? time%2000/2000 : .28;
         const pulse=.5-.5*Math.cos(phase*2*Math.PI);
@@ -2190,6 +2198,7 @@ export function renderer(canvas) {
                 gl.disable(gl.DEPTH_TEST);
                 gl.scissor(0, 0, cut, canvas.height);
                 gl.uniform1i(uniforms.classic, true);
+                trial?.art.bind({});
                 gl.disableVertexAttribArray(0);
                 gl.disableVertexAttribArray(1);
                 gl.disableVertexAttribArray(3);
@@ -2204,6 +2213,7 @@ export function renderer(canvas) {
                 gl.enable(gl.DEPTH_TEST);
                 gl.scissor(cut, 0, canvas.width-cut, canvas.height);
                 gl.uniform1i(uniforms.classic, false);
+                trial?.art.bind(lab.state);
                 gl.enableVertexAttribArray(0);
                 gl.enableVertexAttribArray(1);
                 gl.enableVertexAttribArray(3);
@@ -2232,7 +2242,10 @@ export function renderer(canvas) {
         const lights = battle && (battle.nearby ?? battle.lights.map(({at,color,power}) =>
             ({position:at, color, intensity:power, radius:112})));
         const near = lit && mode!=='mesh' ? glowsNear(camera) : [];
-        const sceneLight = groundLight(lit ? rig : plain, RISE, [...lights || [], ...near].slice(0,8), wet);
+        const traced = live && trial?.path?.on;
+        const shown = lit ? traced ? trial.path.rig(rig) : rig : plain;
+        const orbs = traced ? trial.path.nearby((now ?? 0)/1000) : [];
+        const sceneLight = groundLight(shown, RISE, [...lights || [], ...orbs, ...near].slice(0,8), wet);
         fx.scene(composite, {scorch:battle?.scorch});
         bindNearby(gl, composite.program, sceneLight);
         gl.uniform1f(composite.splitPixel,cut);
@@ -2257,12 +2270,15 @@ export function renderer(canvas) {
         } else if (live && rig.bio) gl.uniform3fv(composite.light, rig.bio.map(c => c*.9*glow));
         else gl.uniform3f(composite.light, 0, 0, 0);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        if (traced) trial.path.draw({camera, time:now ?? 0, viewport:[canvas.width,canvas.height], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10],
+            view:{angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h], floors:[solo ? level-1 : 0, level-1]},
+            rig, lights:lights || [], lamps:near, carpet, battle, lifts, cells, walls, alien:profiles.indexOf(camera.profile)===2 || profiles.indexOf(camera.profile)===3 ? 1 : 0, texel:1/(zoom*ratio)});
         gl.depthFunc(gl.LESS);
         if (cut >= canvas.width) return false;
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(cut, 0, canvas.width-cut, canvas.height);
         // Let the glass depth-test against actors and debris as well as scenery.
-        const fxView = {units, sceneLight, spots: [], rig: lit ? rig : plain, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
+        const fxView = {units, sceneLight, spots: [], rig: shown, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
             viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
         if (battle) fx.opaque(battle, fxView);
         const parade = !pass && units?.parade(fxView, time);
@@ -2382,7 +2398,7 @@ export function renderer(canvas) {
         }
         gl.uniform1i(uniforms.animated, false);
         if (battle) {
-            fx.translucent(battle, fxView);
+            fx.translucent(traced ? trial.path.clear(battle, fxView.angle) : battle, fxView);
             gl.useProgram(uniforms.program);
         }
         if (raining || sky.segments.length) {
@@ -2421,7 +2437,7 @@ export function renderer(canvas) {
             gl.depthMask(true);
             gl.disable(gl.BLEND);
         }
-        return animate || (parade && time!=null);
+        return traced || animate || (parade && time!=null);
     }
     return {setAtlas, setMap, setRoster: fx.setRoster, setUnits: u => { units = u; }, draw};
 }

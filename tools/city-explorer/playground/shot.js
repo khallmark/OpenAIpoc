@@ -22,11 +22,11 @@ export function lightsAt({fire, impact, from, to, color, radius}, t) {
     const lights = [];
     function flash(position, start, life, size, power) {
         const age = (t-start)/life;
-        if (age >= 0 && age < 1) lights.push({position, color, radius:size, intensity:power*(1-age)**2});
+        if (age >= 0 && age < 1) lights.push({position, from, color, radius:size, intensity:power*(1-age)**2});
     }
     flash(from, fire, .16, 48, 3);
     if (t >= fire && t < impact) {
-        lights.push({position:mix(from,to,(t-fire)/(impact-fire)), color, radius:36, intensity:1.5});
+        lights.push({position:mix(from,to,(t-fire)/(impact-fire)), from, color, radius:36, intensity:1.5});
     }
     flash(to, impact, radius ? 1.2 : .32, 42+radius, radius ? 6 : 2);
     return lights.sort((a,b) => b.intensity-a.intensity);

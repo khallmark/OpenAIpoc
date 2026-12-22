@@ -141,6 +141,7 @@
 import { T, createStage, load, play as start, release, attach, steady, wear, bounds, camera } from "./stage.js";
 import { oldVersions, hulls, align, drawOld } from "./old.js";
 import { createEffects } from "./effects.js";
+import { lab, trial } from "../vehicles/hull.js";
 const $ = (q) => document.querySelector(q), canvas = $("canvas");
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const stage = createStage(canvas);
@@ -304,6 +305,7 @@ async function build(mine) {
   clear();
   model = next;
   stage.pivot.add(model.root);
+  if (lab) retouch();
   play();
   const box = bounds(model.root);
   fit(box);
@@ -324,6 +326,7 @@ async function build(mine) {
       else {
         first = before;
         stage.pivot.add(first.root);
+        if (lab) retouch();
         play();
         const size = bounds(first.root).getSize(new T.Vector3());
         animate(first);
@@ -337,6 +340,17 @@ async function build(mine) {
   if (mine === job) await sprite(mine);
   if (mine === job) await plate(mine);
 }
+
+// The ?lab experiment: swap each base texture for its changed twin.
+function retouch() {
+  stage.pivot.traverse((o) => {
+    const m = o.isMesh && o.material;
+    if (!m?.map) return;
+    m.userData.twin ??= lab.twins(m.map);
+    m.map = m.userData.twin(trial.state);
+  });
+}
+if (lab) addEventListener("lab", retouch);
 
 const measure = (s) => `${s.y.toFixed(1)} high, ${s.x.toFixed(1)} wide, ${s.z.toFixed(1)} long`;
 function fit(box) {

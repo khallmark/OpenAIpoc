@@ -6,6 +6,11 @@ import { itemModel, emptyModel } from "./equipment.js";
 
 const data = (f) => new URL(`data/${f}`, import.meta.url).href;
 
+// The ?lab experiment, for this viewer and the model library. See lab.js.
+export const lab = new URLSearchParams(location.search).has("lab") ? await import("../lab.js").catch(() => null) : null;
+export const trial = lab?.panel(["undither", "mask"], () => dispatchEvent(new Event("lab")));
+if (trial) window.lab = { ...lab, ...trial };
+
 // Paint each pixel from the sprite facing that sees it most squarely, using
 // the same projection and anchors as carve.py. Vertex colours only fill in
 // where no facing sees the surface. Outputs raw palette colours, unconverted.
@@ -87,11 +92,14 @@ export async function spriteAtlas(v, material, image) {
   })));
   const cell = Math.max(...ims.map((im) => im.naturalWidth));
   const H = Math.max(...ims.map((im) => im.naturalHeight));
-  const c = document.createElement("canvas");
-  c.width = cell * 8; c.height = H;
-  const g = c.getContext("2d");
-  ims.forEach((im, k) => g.drawImage(im, k * cell, 0));
-  const tex = new T.CanvasTexture(c);
+  const pack = (pictures) => {
+    const c = document.createElement("canvas");
+    c.width = cell * 8; c.height = H;
+    const g = c.getContext("2d");
+    pictures.forEach((im, k) => g.drawImage(im, k * cell, 0));
+    return c;
+  };
+  const c = pack(ims), tex = new T.CanvasTexture(c);
   tex.magFilter = tex.minFilter = T.NearestFilter;
   tex.generateMipmaps = false;
   tex.flipY = false;
@@ -99,6 +107,13 @@ export async function spriteAtlas(v, material, image) {
     const u = material.uniforms;
     u.atlas.value?.dispose();
     u.atlas.value = tex;
+    if (lab) {
+      const twin = lab.twins(tex, (show) => pack(ims.map((im) => lab.undithered(im, show))));
+      const choose = () => { u.atlas.value = twin(trial.state); };
+      removeEventListener("lab", material.userData.choose);
+      addEventListener("lab", (material.userData.choose = choose));
+      choose();
+    }
     u.atlasSize.value.set(c.width, c.height);
     u.cell.value = cell;
     u.zs.value = v.hull.zScale;

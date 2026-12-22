@@ -666,6 +666,11 @@ gl.uniform2f(uniform('beacon'),views[1][0],views[1][1]);
 gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,400*lampSlots,400,0,gl.RGBA,gl.UNSIGNED_BYTE,lights);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.uniform1i(uniform('street'),7);
+gl.activeTexture(gl.TEXTURE5);
+const art=lab?.artSwitch(gl),reliefMap=lab&&gl.getParameter(gl.TEXTURE_BINDING_2D);
+gl.activeTexture(gl.TEXTURE0);
+// The last row holds loose palette entries, not a picture.
+art?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});
 let cityShade,comparisonShade;
 function createSun(){
  const size=window.touchGPU?2048:3376,depth=gl.createTexture(),frame=gl.createFramebuffer();

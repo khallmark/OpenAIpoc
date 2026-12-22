@@ -98,6 +98,7 @@ if(roster){
  console.log(`Characters: ${catalog.length} appearances, ${need.size} files, ${(bytes/1048576).toFixed(1)} MiB`);
 }else console.log('Characters: disabled');
 files.set('scene-light.js',source('scene-light.js'));
+if(process.env.LAB==='1')for(const file of ['lab.js','undither.js','trace.js','pathtrace.js','citytrace.js'])files.set(file,source(file));
 for(const file of ['city','ground','controls','shot'])files.set(`playground/${file}.js`,source(`playground/${file}.js`));
 // The model library, its page with every version side by side, and the viewer
 // code that draws the old ones. Old vehicle hulls and the original sprites need
@@ -121,6 +122,8 @@ console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
 let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js'))
  .replace('/*study*/',()=>source('study.js'))
  .replace('/*scene-light*/',"const {cityLight,nearbyGLSL,bindNearby}=await import('./scene-light.js');")
+ // LAB=1 adds the ?lab experiment to a private build. The public site has none.
+ .replace('/*lab*/',process.env.LAB==='1'?"const lab=new URLSearchParams(location.search).has('lab')?await import('./lab.js'):null;":'const lab=null;')
  .replace('id="ground" hidden','id="ground"')
  .replace('/*landmarks*/','').replace(/<button class="source"[^>]*>[^<]*<\/button\s*>/g,'')
  .replace('original sampling','point sampling');
