@@ -101,6 +101,9 @@ export function digest(sources, root = HERE) {
 const rest = (want, json, { world, names, parent }) =>
   Object.fromEntries(want.filter((b) => names.has(b)).map((b) => [b, [...world[names.get(b)], b === want[0] ? null : json.nodes[parent.get(names.get(b))]?.name]]));
 
+/** The materials whose pictures a suit in glb/ lends to its copies for one body. */
+const lent = (suit) => new Set(parse(readFileSync(join(HERE, "glb", `${suit}.glb`))).json.materials.map((m) => m.name.slice(suit.length + 1)));
+
 /** Returns { errors, info }. */
 export function check(buffer, id, { stale = true } = {}) {
   const errors = [], bad = (ok, text) => { if (!ok) errors.push(text); return ok; };
@@ -154,6 +157,8 @@ export function check(buffer, id, { stale = true } = {}) {
       bad(!m.doubleSided, `${say}must be single sided`);
       bad((m.alphaMode ?? "OPAQUE") === (slot === "glass" ? "BLEND" : "OPAQUE"), `${say}only glass blends`);
       if (slot === "glow") return bad(m.emissiveFactor?.some((v) => v > 0) && !p.baseColorTexture, `${say}glow must emit and have no texture`);
+      const stem = m.name.slice(id.length + 1);
+      if (info.wears && stem !== "cloth.suit") return bad(!p.baseColorTexture && lent(info.wears).has(stem), `${say}must borrow the pictures of ${info.wears}`);
       bad(p.baseColorTexture && p.metallicRoughnessTexture && m.normalTexture && m.occlusionTexture, `${say}needs colour, roughness, metal, normal and occlusion maps`);
       bad(m.occlusionTexture?.index === p.metallicRoughnessTexture?.index, `${say}occlusion must share the roughness texture`);
     });
