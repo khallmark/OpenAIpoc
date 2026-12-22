@@ -92,7 +92,7 @@
  "light-weapons-control": "994e74dd80714262",
  "lineage-plasma-cannon": "2824b8cf1227e7db",
  "m4000": "11dd07b8e577df5e",
- "marsec": "27f7468115128d6e",
+ "marsec": "892f3886674f8660",
  "marsec-heavy-launcher": "3c5422347364be32",
  "marsec-high-explosive": "d134c36096453bb0",
  "marsec-m4000-gun-clip": "17b3c3d4b1c8a51d",
@@ -101,7 +101,7 @@
  "medi-kit": "784c4cbf522c3db4",
  "medium-disruptor-beam": "3230814f4c22085d",
  "medium-weapons-control": "15aeb5aaebe2c38f",
- "megapol": "5da88f4fc4a67e79",
+ "megapol": "132a216cb8376ca4",
  "megapol-ap-grenade": "69abe0c7fa0a5e0c",
  "megapol-auto-cannon": "2f2d814ab9de3dda",
  "megapol-laser-pod": "0050da184f1199b2",
@@ -183,6 +183,6 @@
  "wolfhound-apc": "60f5eb9a685a9c51",
  "xcom-agent": "a3d13aa7ccae809a",
  "xcom-base-turret": "0a85b93c02063fa2",
- "xcom-disruptor": "f36e111fc4bbe0a0",
+ "xcom-disruptor": "06241f6336577f31",
  "xcom-scientist": "ae771c92ba991d65"
 }
