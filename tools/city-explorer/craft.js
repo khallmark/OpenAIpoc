@@ -302,12 +302,76 @@ function makeFleet(){
   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4-i,gl.FLOAT,false,28,i*16);
  }
  gl.bindVertexArray(null);
- function place([first,count,offset,compact],[x,y,z,a],roll,pitch){
+ function place(part,[x,y,z,a],roll,pitch){
+  const [first,count,offset,compact]=part,next=remastered?.models.get(part);
   const u=Math.cos(a),v=Math.sin(a),c=Math.cos(roll),s=Math.sin(roll),b=Math.cos(pitch),t=Math.sin(pitch);
+  const pose=[u*c-v*s*t,v*c+u*s*t,-s*b,-v*b,u*b,t,u*s+v*c*t,v*s-u*c*t,c*b];
+  if(next&&newCraft)return remastered.draw(next,[x,y,z],pose);
   gl.uniform3f(uniform('origin'),x,y,z);
-  gl.uniformMatrix3fv(uniform('pose'),false,[u*c-v*s*t,v*c+u*s*t,-s*b,-v*b,u*b,t,u*s+v*c*t,v*s-u*c*t,c*b]);
+  gl.uniformMatrix3fv(uniform('pose'),false,pose);
   if(hangar.hidden&&!paused&&quality<.8)gl.drawElements(gl.TRIANGLES,compact,gl.UNSIGNED_INT,offset*4);
   else gl.drawArrays(gl.TRIANGLES,first,count);
  }
- return {shader,vao,place,scout,valk,hawk,bike};
+ // Set the camera and light of every craft, old and new.
+ function view(values){
+  this.last=values;activeProgram=shader;gl.useProgram(shader);gl.bindVertexArray(vao);
+  for(const [name,v] of Object.entries(values)){
+   if(typeof v==='boolean')gl.uniform1i(uniform(name),v);
+   else if(typeof v==='number')gl.uniform1f(uniform(name),v);
+   else gl[`uniform${v.length}fv`](uniform(name),v);
+  }
+  remastered?.view(values);
+ }
+ return {shader,vao,view,place,scout,valk,hawk,bike};
+}
+// The model library's craft, with the fittings the hangar names. They replace
+// the hulls above as soon as they have loaded.
+let remastered,newCraft=true;
+const REMASTERED={bike:'Hoverbike',valk:'Valkyrie Interceptor',hawk:'Hawk Air Warrior',scout:'Alien Scout'};
+async function remaster(fleet){
+ const restore=()=>{gl.useProgram(fleet.shader);gl.bindVertexArray(fleet.vao)};
+ const [{T:{Box3,Matrix4,Vector3},load,attach},{createPen},rows]=await Promise.all([import('./models/stage.js'),import('./models/live.js'),
+  fetch('models/checklist.json').then(r=>r.json())]);
+ const finished=rows.filter(r=>r.model&&r.state!=='blockout'),named=new Map(finished.map(r=>[r.name,r.model])),models=new Map();
+ const pen=createPen(gl,{project:sunlight+projection,finish:`
+ uniform float moonlight;
+ uniform bool dusk,flight;
+ uniform vec3 center;
+ vec3 finish(vec3 rgb,vec3 n,vec3 world){
+  if(dusk)rgb*=vec3(1.,.81,.79);
+  rgb=mix(rgb,rgb*vec3(.64,.77,.94),moonlight);
+  vec3 mist=mix(dusk?vec3(.99,.66,.49):vec3(.77,.89,.96),vec3(.105,.17,.29),moonlight);
+  float far=flight?length((center-world)*vec3(1.,1.,sqrt(2./3.))):0.;
+  return mix(rgb,mist,smoothstep(230.,820.,far));
+ }`});
+ async function fitted(name,pods=[]){
+  const open=n=>load(named.get(n),'models/glb/');
+  const craft=await open(name),left=await Promise.all(pods.filter(p=>named.has(p)).map(open));
+  for(const [slot,fits] of Object.entries(craft.info.slots??{})){
+   const k=left.findIndex(p=>p.info.fits===fits);
+   if(k>=0){const [pod]=left.splice(k,1);if(!craft.info.hidden?.includes(slot))attach(craft,slot,pod,'mount')}
+  }
+  const size=new Box3().setFromObject(craft.root).getSize(new Vector3());
+  return {...pen.upload(craft.root),radius:size.length()*.56};
+ }
+ await Promise.all(Object.entries(REMASTERED).map(async([key,name])=>{
+  if(named.has(name))models.set(fleet[key],await fitted(name,portraits[key][3].split(' · ')));
+ }));
+ remastered={models,fitted,
+  others:finished.filter(r=>/craft|ships|vehicles$/.test(r.group)&&!Object.values(REMASTERED).includes(r.name)).map(r=>r.name),
+  view({center,angle,flight,studio=false,...rest}){
+   const [a,b,t,c]=angle,k=Math.sqrt(2/3);
+   pen.use({...rest,center,angle,flight,squash:[1,1,k],ortho:!flight,
+    eye:flight?[center[0],center[1],center[2]*k]:[a*c,b*c,t],
+    sun:[-.539,.27,.798],sunColor:studio?[1.5,1.46,1.38]:[1.8,1.7,1.55],
+    sky:studio?[.4,.43,.49]:[.34,.4,.48],ground:studio?[.17,.165,.165]:[.12,.115,.11]});
+   restore();
+  },
+  // Library axes are X to port, Y up and the nose along Z.
+  draw(model,[x,y,z],p){
+   const r=Math.sqrt(1.5);
+   pen.use({});
+   pen.draw(model,new Matrix4().set(p[0],p[6],p[3],x, p[1],p[7],p[4],y, p[2]*r,p[8]*r,p[5]*r,z, 0,0,0,1));
+   restore();
+  }};
 }
