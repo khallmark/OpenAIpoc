@@ -16,7 +16,7 @@ def coat_man(name):
             "felt": ("dark", fabric, 0x141114, 0x050405, {"rough": 0.85, "fold": 0.02}),
             "boots": ("dark", leather, 0x121012, 0x4A4444),
             "toe": ("trim", leather, 0xD8D5CC, 0xFFFFFF),
-        }, lips=0xA8505A, eyes=0x4A6A8C, brow="black")
+        }, lips=0xA8505A, eyes=0x4A6A8C, brow="black", value=0.5)
         skin_ = figure(MAN)
         # The tails flare a little and stay outside the tunic.
         coat = pleats(torso([(8.0, 3.12, 2.45, 0.40), (10.5, 3.05, 2.38, 0.35), (12.4, 2.95, 2.25, 0.30), (14.2, 2.80, 2.05, 0.25), (15.8, 2.72, 1.92, 0.20), (17.4, 2.72, 1.96, 0.15), (18.9, 2.82, 2.08, 0.12),
@@ -82,7 +82,7 @@ def long_skirt(name):
             "hat": ("suit", fabric, 0xAC3468, 0x5C1230, {"rough": 0.8, "scale": 1.5}),
             "lace": ("trim", fabric, 0xC9CBC9, 0x6D6969, {"scale": 3.0}),
             "shoes": ("dark", leather, 0xB83A66, 0xE88AB0, {"rough": 0.3}),
-        }, lips=0xB02A50, eyes=0x3C5A48, brow="black")
+        }, lips=0xB02A50, eyes=0x3C5A48, brow="black", value=0.5)
         skin_ = figure(WOMAN, 0.85)
         # The bodice hangs loose where the body narrows.
         over = figure([(z, max(rx, 1.95) if z < 19.5 else rx, max(ry, 1.32) if z < 19.5 else ry, cy) for z, rx, ry, cy in WOMAN], 0.85, cloth=True)
@@ -117,8 +117,8 @@ def long_skirt(name):
 
         def sleeve(s):
             def make(m):
-                arm(m, s, c["shawl"], 0.84, 0.90, grow=lambda v: 0.16 * smoothstep(0.36, 0.2, v), shape=crumple(0.05, 1.0 if s == "l" else 2.4))
-                arm(m, s, c["skin"], 0.64, 0.97, rows=18, hollow=False, wrist=0.385)
+                arm(m, s, c["shawl"], 0.84, 0.90, grow=lambda v: 0.16 * smoothstep(0.36, 0.2, v), shape=crumple(0.05, 1.0 if s == "l" else 2.4), slim=True)
+                arm(m, s, c["skin"], 0.64, 0.97, rows=18, hollow=False, wrist=0.385, slim=True)
                 hand(m, s, c["skin"], 0.80)
             return make
         person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")})
@@ -145,7 +145,7 @@ def cavalier(name):
             "gloves": ("grip", leather, 0x151214, 0x4E4848, {"rough": 0.42}),
             "boots": ("paint", leather, 0x842A20, 0xC0643C, {"rough": 0.36}),
             "toe": ("trim", leather, 0xC8952C, 0xF0CC70, {"rough": 0.3}),
-        }, eyes=0x3A2A1C, brow="brown")
+        }, eyes=0x3A2A1C, brow="brown", value=0.52)
         skin_ = figure(MAN)
         doublet = pleats(torso([(11.3, 2.95, 2.10, 0.16), (12.8, 2.82, 1.96, 0.15), (14.2, 2.32, 1.72, 0.10), (15.2, 2.10, 1.60, 0.07), (16.4, 2.14, 1.62, 0.04), (17.4, 2.36, 1.76, 0.02), (18.9, 2.70, 1.96, 0.05), (19.9, 2.50, 1.72, 0.10),
                                 (20.5, 1.88, 1.36, 0.15), (21.0, 1.28, 1.18, 0.15), (21.4, 1.10, 1.10, 0.14)]), 0.08, 9, 14.6, 11.5)
@@ -215,7 +215,7 @@ def tall_hood(name):
             "cuff": ("suit", fabric, 0xB03A68, 0x5E1220, {"sheen": 0.4}),
             "shoes": ("trim", leather, 0xDCDCE0, 0xFFFFFF, {"rough": 0.35}),
             "sole": ("dark", leather, 0x2A2426, 0x6A6462),
-        }, lips=0xB08088, eyes=0x6A7C94, brow="white")
+        }, lips=0xB08088, eyes=0x6A7C94, brow="white", value=0.55)
         skin_ = figure(MAN)
         vest = pleats(torso([(11.6, 2.78, 1.98, 0.14), (13.0, 2.68, 1.90, 0.14), (14.4, 2.22, 1.68, 0.10), (15.4, 2.08, 1.58, 0.06), (16.6, 2.16, 1.62, 0.03), (17.6, 2.42, 1.80, 0.02), (18.9, 2.68, 1.95, 0.05), (19.9, 2.48, 1.70, 0.10), (20.8, 1.55, 1.25, 0.15)]), 0.05, 8, 15.0, 12.0)
         cape = pleats(torso([(16.6, 2.88, 2.24, 0.10), (18.6, 2.86, 2.18, 0.10), (19.8, 2.56, 1.92, 0.12), (20.6, 1.86, 1.54, 0.16), (21.2, 1.38, 1.36, 0.16), (21.7, 1.30, 1.36, 0.16)]), 0.07, 9, 20.6, 17.0, 0.3)
@@ -264,7 +264,7 @@ def wrap_skirt(name):
             "trim": ("trim", fabric, 0x8EAEE0, 0x30589A, {"sheen": 0.8}),
             "bandeau": ("dark", fabric, 0x141114, 0x050405, {"sheen": 0.45}),
             "shoes": ("dark", leather, 0x141214, 0x4A4648, {"rough": 0.22}),
-        }, lips=0xA04038, eyes=0x3A4A3A, brow="black")
+        }, lips=0xA04038, eyes=0x3A4A3A, brow="black", value=0.5)
         skin_, over = figure(WOMAN, 0.75), figure(WOMAN, 0.75, cloth=True)
         cone = pleats(torso([(3.6, 2.76, 1.42, 0.42), (7.0, 2.80, 1.66, 0.34), (11.0, 2.74, 1.98, 0.25), (12.8, 2.46, 1.84, 0.22), (13.9, 2.20, 1.66, 0.18)]), 0.10, 7, 12.5, 6.0, 0.3)
 
@@ -301,7 +301,7 @@ def wrap_skirt(name):
 
         def sleeve(s):
             def make(m):
-                arm(m, s, c["skin"], 0.62, 0.97, rows=22, hollow=False, wrist=0.385)
+                arm(m, s, c["skin"], 0.62, 0.97, rows=22, hollow=False, wrist=0.385, slim=True, onto=skin_)
                 hand(m, s, c["skin"], 0.80)
             return make
         person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")})
@@ -365,8 +365,8 @@ def bolero(name):
 
         def sleeve(s):
             def make(m):
-                arm(m, s, c["yellow"], 0.84, 0.74, rows=18, shape=crumple(0.04, 1.0 if s == "l" else 2.4))
-                arm(m, s, c["skin"], 0.64, 0.97, rows=18, hollow=False, wrist=0.385)
+                arm(m, s, c["yellow"], 0.84, 0.74, rows=18, shape=crumple(0.04, 1.0 if s == "l" else 2.4), slim=True)
+                arm(m, s, c["skin"], 0.64, 0.97, rows=18, hollow=False, wrist=0.385, slim=True)
                 hand(m, s, c["skin"], 0.80)
             return make
         person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")})
