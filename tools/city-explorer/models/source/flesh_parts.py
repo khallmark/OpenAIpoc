@@ -2,9 +2,11 @@
 trunk grow out of the body. Shapes are given as swept limbs and swollen
 lumps, each tied to a bone; they flow into each other and share one surface."""
 
+import re
+
 import numpy as np
 
-from kit import *
+from creature_parts import *
 
 
 class Flesh:
@@ -81,10 +83,10 @@ class Flesh:
             out.append({b: v / total for b, v in top if v / total > 0.01})
         return out
 
-    def skin(self, m, mat, cell, triangles, soft=0.35, floor=None, inside=None):
+    def skin(self, m, mat, cell, triangles, soft=0.35, floor=None, inside=None, mask=None):
         """Add the surface to Mesh m. cell is the sampling step; the result is
         reduced to the given number of triangles. inside is the material of
-        the pressed hollows."""
+        the pressed hollows, and mask(points) paints the mask attribute."""
         lo, hi = np.full(3, 1e9), np.full(3, -1e9)
         for kind, d, *_ in self.shapes:
             if kind == "lump":
@@ -158,7 +160,8 @@ class Flesh:
             p = p - self.normal(p) * np.clip(self.field(p), -cell, cell)[:, None] * 0.9
         if floor is not None:
             p[:, 2] = np.maximum(p[:, 2], floor)
-        ids = [m.v(q, w) for q, w in zip(p.tolist(), self.weights(p, soft))]
+        paint = mask(p) if mask else np.zeros(len(p))
+        ids = [m.v(q, w, float(k)) for q, w, k in zip(p.tolist(), self.weights(p, soft), paint)]
         mid = np.array([p[list(f)].mean(0) for f in faces])
         hollow = np.zeros(len(faces), bool)
         for d, _ in self.cuts:
@@ -197,25 +200,23 @@ def horn(m, path, r, mat, sides=8, flat=1.0):
     m.tube(line, lambda t: max(0.02 * r, r * (1 - t) ** 0.62 * (1 + 0.25 * t)), mat, sides=sides, shape=lambda t, a: 1 - (1 - flat) * abs(sin(a)))
 
 
-def turn_to(rest, want):
-    """The smallest rotation from one direction to another."""
-    return Vector(rest).normalized().rotation_difference(Vector(want).normalized()).to_matrix()
 
-
-def reach(bones, upper, lower, target, bend, move=(0, 0, 0)):
-    """Pose entries that put the tip of a two-bone limb on target, with its
-    joint towards bend. move is the shift of the hips in the same pose."""
-    hip, knee, tip = Vector(bones[upper][1]), Vector(bones[lower][1]), Vector(bones[lower][2])
-    a, b = (knee - hip).length, (tip - knee).length
-    root = hip + Vector(move)
-    d = Vector(target) - root
-    far = min(max(d.length, abs(a - b) + 1e-3), a + b - 1e-3)
-    d.normalize()
-    side = Vector(bend) - d * d.dot(Vector(bend))
-    side.normalize()
-    x = (a * a - b * b + far * far) / (2 * far)
-    joint = root + d * x + side * math.sqrt(max(0, a * a - x * x))
-    end = root + d * far
-    first = turn_to(knee - hip, joint - root)
-    second = turn_to(tip - knee, end - joint)
-    return {upper: (first,), lower: (first.inverted() @ second,)}
+def part_seams(ob):
+    """Seams between the trunk and each limb. Without them the unwrap can lay
+    a limb over the body behind it, and both then share one patch of paint."""
+    names = {g.index: re.sub(r"^(thigh|shin|foot)_|_\d+$", "", g.name) for g in ob.vertex_groups}
+    me = ob.data
+    part = []
+    for f in me.polygons:
+        sums = {}
+        for i in f.vertices:
+            for g in me.vertices[i].groups:
+                k = names[g.group]
+                sums[k] = sums.get(k, 0) + g.weight
+        part.append(max(sorted(sums), key=sums.get) if sums else "")
+    sides = {}
+    for f in me.polygons:
+        for k in f.edge_keys:
+            sides.setdefault(k, set()).add(part[f.index])
+    for e in me.edges:
+        e.use_seam = len(sides.get(e.key, ())) > 1
