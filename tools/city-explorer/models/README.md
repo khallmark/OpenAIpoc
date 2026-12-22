@@ -101,6 +101,8 @@ pull requests and Pages.
   `slot_00` and up on craft, numbered as in the original equipment layout;
   `mount` on vehicle equipment. A child is placed so its `grip` or `mount`
   meets the parent's socket.
+- **Blood:** models leave it out. The sprites of a falling and dead Queenspawn
+  include a purple pool on the floor, which a viewer has to draw itself.
 - **Damage:** a second file named `<model>.damaged` with the same sockets.
 - **Names:** no spaces, `.`, `[`, `]`, `:` or `/` in node names; three.js
   changes them.
