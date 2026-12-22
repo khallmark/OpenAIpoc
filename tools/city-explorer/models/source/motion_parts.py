@@ -168,17 +168,17 @@ class Motion:
                     q.negate()
                 last[b] = q
                 p.rotation_quaternion = q
-                p.keyframe_insert("rotation_quaternion", frame=1 + f)
+                p.keyframe_insert("rotation_quaternion", frame=f)
                 if b in moving:
                     p.location = r.inverted() @ move.get(b, Vector())
-                    p.keyframe_insert("location", frame=1 + f)
+                    p.keyframe_insert("location", frame=f)
                 if b in scaled:
                     p.scale = (size[b],) * 3
-                    p.keyframe_insert("scale", frame=1 + f)
+                    p.keyframe_insert("scale", frame=f)
         print(f"CLIP {name}: {end:.2f} s, legs short by {self.short:.2f}, deepest {deep:.2f}")
         track = self.arm.animation_data.nla_tracks.new()
         track.name = name
-        track.strips.new(name, 1, action).name = name
+        track.strips.new(name, 0, action).name = name
         self.arm.animation_data.action = None
         for p in self.arm.pose.bones:
             p.matrix_basis = Matrix()
