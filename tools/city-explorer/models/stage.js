@@ -80,7 +80,8 @@ export async function load(id, base = "glb/") {
   if (info.wears) await lend(gltf.scene, info.wears, base.replace("humans/glb/", "glb/"));
   // A person with a body of their own also has clips solved for it.
   const shared = info.body ? `${info.body}.clips` : (await spec).clipFiles[info.rig];
-  if (shared && !sharedClips.has(shared)) sharedClips.set(shared, open(shared, base).then((g) => g.animations));
+  // Earlier versions in first/ play the clips of today, which are only in glb/.
+  if (shared && !sharedClips.has(shared)) sharedClips.set(shared, open(shared, base.replace("first/", "glb/")).then((g) => g.animations));
   let clips = shared ? await sharedClips.get(shared).catch((error) => { sharedClips.delete(shared); throw error; }) : gltf.animations;
   // A skirt brings its own motion for each shared clip. With a weapon in hand
   // it moves as without one. A body unlike a human's replaces a few turns.
