@@ -123,7 +123,7 @@ def jobs(a, wanted):
                 continue
             keys = {r["name"]: r["key"] for r in rows.values() if r["group"] == "vehicle equipment"}
             fitted = {s: pods.get(keys.get(items.get(v["slots"][int(s[5:])]["item"]))) for s in info.get("slots", {})}
-            job = {"attach": [[s, pod, "mount"] for s, pod in fitted.items() if pod]}
+            job = {"attach": [[s, pod, "mount"] for s, pod in fitted.items() if pod and s not in info.get("hidden", [])]}
             yield name, job, CITY, [("flat", f"frame {k}", read(f), turn((k - 3) % 8)) for k, f in enumerate(v["sprites"])]
         elif info["kind"] in ("weapon", "item") and art.startswith("item"):
             yield name, {}, UNIT, [("held", f"held {k}", s, {"facing": k}) for k, s in held(a, int(art[4:]))]
