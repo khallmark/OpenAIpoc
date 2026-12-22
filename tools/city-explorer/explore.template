@@ -307,6 +307,7 @@
         <label>Attack mode<select id="stance" aria-label="Attack mode">
           <option>Aggressive</option><option selected>Standard</option><option>Defensive</option><option>Evasive</option>
         </select></label>
+        <label id="deviceLabel" hidden>Extra device<select id="device" aria-label="Extra device on every craft"><option value="">None</option></select></label>
       </div>
       <div id="stick"><div><button data-key="w">Go</button><button data-key="s">Back</button></div><div><button data-key="e">Up</button><button data-key="q">Down</button></div></div>
       <div id="gauges"></div>
