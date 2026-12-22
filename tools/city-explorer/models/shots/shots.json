@@ -5,6 +5,7 @@
  "airguard-anti-air-cannon": "db8f17b2cc314cd6",
  "airtaxi": "586192ebb605532b",
  "airtrans": "8a54040d2dffbd27",
+ "alien-artifact": "29dec276cfa1787b",
  "alien-assault-ship": "31c1f2e7ecfc92e8",
  "alien-battleship": "4231aa3bc3c06080",
  "alien-bomber": "0986f65fe2b0b7ec",
@@ -179,5 +180,7 @@
  "vortex-mine": "3f7a05eab2983e4c",
  "wolfhound-apc": "60f5eb9a685a9c51",
  "xcom-agent": "c5f86ec1e43eb57f",
- "xcom-disruptor": "9a9cd6a95a777ab6"
+ "xcom-base-turret": "9ebfff588ceba60b",
+ "xcom-disruptor": "9a9cd6a95a777ab6",
+ "xcom-scientist": "b363791a5f5df4d7"
 }

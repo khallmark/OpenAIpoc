@@ -34,41 +34,53 @@
   "name": "X-COM Biochemist",
   "group": "agents",
   "art": "scntst",
-  "state": "missing"
+  "state": "pilot",
+  "model": "xcom-scientist",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_X-COM_BASE_TURRET_DISRUPTOR",
   "name": "X-COM Disruptor Base Turret",
   "group": "agents",
   "art": "gun",
-  "state": "missing"
+  "state": "pilot",
+  "model": "xcom-base-turret",
+  "kind": "turret"
  },
  {
   "key": "AGENTTYPE_X-COM_BASE_TURRET_LASER",
   "name": "X-COM Laser Base Turret",
   "group": "agents",
   "art": "gun",
-  "state": "missing"
+  "state": "pilot",
+  "model": "xcom-base-turret",
+  "kind": "turret"
  },
  {
   "key": "AGENTTYPE_X-COM_MECHANIC",
   "name": "X-COM Mechanic",
   "group": "agents",
   "art": "scntst",
-  "state": "missing"
+  "state": "pilot",
+  "model": "xcom-scientist",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_X-COM_QUANTUM_PHYSICIST",
   "name": "X-COM Quantum Physicist",
   "group": "agents",
   "art": "scntst",
-  "state": "missing"
+  "state": "pilot",
+  "model": "xcom-scientist",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_ALIEN_ARTIFACT",
   "name": "Alien Artifact",
   "group": "weapons and equipment",
-  "state": "missing"
+  "state": "pilot",
+  "model": "alien-artifact",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_ALIEN_DETECTOR",
