@@ -5,7 +5,6 @@
  "airguard-anti-air-cannon": "db8f17b2cc314cd6",
  "airtaxi": "586192ebb605532b",
  "airtrans": "8a54040d2dffbd27",
- "alien-artifact": "29dec276cfa1787b",
  "alien-assault-ship": "0ff87ed990d3aa7e",
  "alien-battleship": "4231aa3bc3c06080",
  "alien-bomber": "0986f65fe2b0b7ec",
@@ -99,7 +98,7 @@
  "medi-kit": "784c4cbf522c3db4",
  "medium-disruptor-beam": "d21ba1db1c77a911",
  "medium-weapons-control": "15aeb5aaebe2c38f",
- "megapol": "843e771abd661b49",
+ "megapol": "5da88f4fc4a67e79",
  "megapol-ap-grenade": "69abe0c7fa0a5e0c",
  "megapol-auto-cannon": "2f2d814ab9de3dda",
  "megapol-laser-pod": "0050da184f1199b2",
@@ -180,7 +179,7 @@
  "vortex-mine": "3f7a05eab2983e4c",
  "wolfhound-apc": "60f5eb9a685a9c51",
  "xcom-agent": "c5f86ec1e43eb57f",
- "xcom-base-turret": "9ebfff588ceba60b",
+ "xcom-base-turret": "0a85b93c02063fa2",
  "xcom-disruptor": "9a9cd6a95a777ab6",
- "xcom-scientist": "b363791a5f5df4d7"
+ "xcom-scientist": "0bad06d53b585f9b"
 }
