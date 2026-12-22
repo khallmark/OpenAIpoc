@@ -21,17 +21,12 @@ export const chairRuns={
     '37':[[343,...sand]], '50':[[206,'01F170','01F175','01F177']]
 };
 
-// Centre, yaw, half width/depth, seat height, back rise, rake. The taller
-// oxblood chairs have separate sleds and a grab rail instead of arms.
-const fits={
-    '01F170':[13,12,0,6,7,5.75,4.75,.05], '01F171':[14.5,13,105,6,5.63,6.13,4,.03],
-    '01F172':[12.5,15,-155,4.75,6.5,5.63,5.5,.45], '01F173':[14,14,142.5,6.25,6.57,5.75,5.5,.28],
-    '01F174':[14.25,13,100,6.63,5.38,6.63,4,.22], '01F175':[11.38,12.88,-150,5.69,6.75,5.38,5,.35],
-    '01F176':[13,13,145,6.25,6.13,5.38,6.13,.02], '01F177':[13,12.75,2.5,6.13,6.25,6.75,4.25,.12],
-    '02F47':[16.13,17.5,180,6.94,4.25,5.5,7,.2], '02F48':[13.5,14.13,315,6.48,6.06,4.25,10.25,.06],
-    '02F49':[18.5,13.5,90,6.93,5.23,4.63,6.5,.02],
-    '02F54':[12,11.5,10,6.38,6.5,6.75,3.75,.08], '02F55':[12,15,-152.5,4.88,6.63,6.25,5,.45],
-    '02F66':[13,11,140,6.5,6.5,6.13,5.5,.12], '02F67':[12,12,0,6,6.5,6.63,4.75,.15]
+// Sprite fits determine only the centre and yaw, never the chair dimensions.
+const poses={
+    '01F170':[13,12,0], '01F171':[14.5,13,105], '01F172':[12.5,15,-155], '01F173':[14,14,142.5],
+    '01F174':[14.25,13,100], '01F175':[11.38,12.88,-150], '01F176':[13,13,145], '01F177':[13,12.75,2.5],
+    '02F47':[16.13,17.5,180], '02F48':[13.5,14.13,315], '02F49':[18.5,13.5,90],
+    '02F54':[12,11.5,10], '02F55':[12,15,-152.5], '02F66':[13,11,140], '02F67':[12,12,0]
 };
 // Shifted copies: invert the sprite displacement (x-y, (x+y)/2), keeping
 // the lateral offset when the full depth shift would cross the cell edge.
@@ -56,26 +51,21 @@ const circle=n=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n),Math.sin(i
 const round=circle(8), cushion=circle(24).map(p=>p.map(v=>Math.sign(v)*Math.abs(v)**.36));
 const aspect=1.633;
 
-function chair(out,tag) {
-    const [fit,dx=0,dy=0]=aliases[tag] ?? [tag];
-    const [cx,cy,yaw,w,d,h,rise,rake]=fits[fit];
-    const tall=['02F47','02F48','02F49'].includes(fit);
-    const [fabric,edge]=tag.startsWith('07') ? [222,123] : tag.startsWith('28') ? [242,45] :
-        tag.startsWith('25') ? [68,45] : tall ? [tag==='30F85'?208:135,73] : sand.includes(fit) ? [19,92] : [70,83];
-    const a=yaw*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
-    const point=([x,y,z])=>[cx+dx+c*x-s*y,cy+dy+s*x+c*y,2+z];
-    function quad(points,inside,ink) {
-        const [p,q,r,t]=points.map(point);
+const fabric=Symbol('fabric'), edge=Symbol('piping');
+function buildChair() {
+    const out=[];
+    const w=6, d=5.5, h=6, rise=5.25, rake=.13;
+    function quad(points,center,ink) {
+        const [p,q,r,t]=points;
         const [x,y,z]=r.map((v,i)=>v-p[i]), [u,v,b]=t.map((k,i)=>k-q[i]);
         const n=[y*b-z*v,z*u-x*b,x*v-y*u];
-        const center=point(inside);
         const sign=n.reduce((sum,k,i)=>sum+k*(p[i]-center[i]),0)<0 ? -1 : 1;
         n[2]/=aspect;
         const length=Math.hypot(...n);
         const normal=n.map(k=>sign*k/length);
         // Each end of a sweep collapses one ring to its centre.
         const vertices=points[0]===points[1] ? [p,r,t] : points[2]===points[3] ? [p,q,r] : [p,q,r,p,r,t];
-        for (const vertex of vertices) out.push(...vertex,...normal,-ink,0);
+        for (const vertex of vertices) out.push([...vertex,...normal,ink]);
     }
     function join(first,last,inside,ink) {
         for (let i=0;i<first.length;i++) {
@@ -95,11 +85,11 @@ function chair(out,tag) {
             prev=ring;
         }
     }
-    const top=h+rise, bottom=tall ? Math.max(h+.75,top-6) : h+1.15;
+    const top=h+rise, bottom=h+1.15;
     const back=z=>d-.7+(z-h)*rake;
     pad((x,y,z)=>[x*w,y*d,h-.8+.8*z+.28*x*x-.18*y]);
     pad((x,y,z)=>{
-        const level=bottom+(top-bottom-(tall ? 1.25 : 0))*(y+1)/2;
+        const level=bottom+(top-bottom)*(y+1)/2;
         return [x*w*(.97+.03*y),back(level)-.8*z-.7*x*x-.2*(1-y*y),level];
     });
 
@@ -123,20 +113,34 @@ function chair(out,tag) {
             prev=ring;
         });
     }
-    const arm=h+Math.min(3,rise*.6);
+    const arm=h+3;
     for (const x of [-side,side]) {
         tube(x,[[rear,.3],[front+1,.3],[front+.3,.5],[front,.95],[front,rail-.6],
             [front+.3,rail-.17],[front+1,rail],[rear-1,rail],[rear-.25,rail+.2],
             [rear,rail+.7],[back(h),h],[back(top),top]],radius,234);
-        if (!tall) tube(x,[[front,rail-.6],[front,arm-.72],[front+.3,arm-.2],
+        tube(x,[[front,rail-.6],[front,arm-.72],[front+.3,arm-.2],
             [front+1,arm],[back(arm),arm]],.42,123);
         for (const y of [front+1.5,rear-1]) tube(x,[[y-.62,.34],[y+.62,.34]],.34*aspect,41);
     }
     for (const y of [front+1.4,rear-1.2]) cross(y,rail,side,.58,31);
     cross(back(top),top,side+.35,radius,234);
     cross(back(bottom+.55)+.56,bottom+.55,side+.25,.47,123);
-    if (tall) cross(back(top-1.9)+.56,top-1.9,side+.25,.47,123);
-    if (!tall) cross(rear,.3,side+radius,radius,234);
+    cross(rear,.3,side+radius,radius,234);
+    return out;
+}
+
+const chair=buildChair();
+function placeChair(out,tag) {
+    const [fit,dx=0,dy=0]=aliases[tag] ?? [tag];
+    const [cx,cy,yaw]=poses[fit];
+    const dark=['02F47','02F48','02F49'].includes(fit);
+    const [cloth,trim]=tag.startsWith('07') ? [222,123] : tag.startsWith('28') ? [242,45] :
+        tag.startsWith('25') ? [68,45] : dark ? [tag==='30F85'?208:135,73] : sand.includes(fit) ? [19,92] : [70,83];
+    const a=yaw*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
+    for (const [x,y,z,u,v,w,material] of chair) {
+        const ink=material===fabric ? cloth : material===edge ? trim : material;
+        out.push(cx+dx+c*x-s*y,cy+dy+s*x+c*y,2+z,c*u-s*v,s*u+c*v,w,-ink,0);
+    }
 }
 
 // Keep the original batches for damage indices and fall heights. Only the
@@ -147,7 +151,7 @@ export function chairModels({set,vertices,atlas}) {
     const models=new Map(), extra=[];
     for (const [first,...tags] of runs) tags.forEach((tag,i)=>{
         const start=(vertices.length+extra.length)/8;
-        chair(extra,tag);
+        placeChair(extra,tag);
         models.set(first+i,{start,count:(vertices.length+extra.length)/8-start});
     });
     const data=new Float32Array(vertices.length+extra.length);
