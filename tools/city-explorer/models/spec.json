@@ -26,6 +26,7 @@
     "weapon": { "triangles": 8000, "texture": 1024 },
     "item": { "triangles": 2000, "texture": 512 },
     "alien": { "triangles": 18000, "texture": 1024 },
+    "turret": { "triangles": 8000, "texture": 1024 },
     "craft": { "triangles": 12000, "texture": 1024 },
     "ufo": { "triangles": 16000, "texture": 1024 },
     "pod": { "triangles": 4000, "texture": 512 }
@@ -43,6 +44,7 @@
     "weapon": ["grip", "support", "muzzle"],
     "item": ["grip"],
     "alien": [],
+    "turret": ["muzzle"],
     "craft": ["exhaust"],
     "ufo": [],
     "pod": ["mount"]

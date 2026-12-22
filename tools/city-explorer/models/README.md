@@ -90,6 +90,8 @@ The scene's `extras.openapoc` describes the file:
 | `fits`, `cells` | Vehicle equipment: `weapon`, `engine` or `general`, and its size on the equipment screen |
 | `variantOf` | The base of a `.damaged` file |
 | `inferred` | Surfaces the original art never shows |
+| `art` | The original look to compare with, when one game entry has several (`gang2`) |
+| `facing` | Degrees a saucer is turned in its city sprite; 31 when absent |
 | `sources`, `digest`, `blender` | What the file was built from; a changed source makes it stale |
 
 ## Reuse before modelling
@@ -110,5 +112,7 @@ The original artists built many items from the same parts. Follow them:
 ## Scale of units and craft
 
 Unit sprites are drawn about 1.39 times larger than the collision height in
-the game data suggests. Models follow the sprites: an agent is 26 units tall.
+the game data suggests. Models follow the sprites: an agent is 26 units tall,
+which is 16 in the Ground grid. The current Ground characters are 15 there, so
+the models stand about 7% taller.
 City craft match their sprites at sqrt(2) pixels per unit.
