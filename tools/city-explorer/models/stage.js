@@ -6,7 +6,7 @@ import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
 
 export { T };
 const loader = new GLTFLoader();
-const files = new Map();
+const files = new Map(), sharedClips = new Map();
 // People share one skeleton, so their clips live in one file.
 const spec = fetch(new URL("spec.json", import.meta.url)).then((r) => r.json());
 
@@ -52,7 +52,8 @@ async function open(id, base) {
 export async function load(id, base = "glb/") {
   const gltf = await open(id, base), info = gltf.scene.userData.openapoc;
   const shared = (await spec).clipFiles[info.rig];
-  const clips = shared ? (await open(shared, base)).animations : gltf.animations;
+  if (shared && !sharedClips.has(shared)) sharedClips.set(shared, open(shared, base).then((g) => g.animations));
+  const clips = shared ? await sharedClips.get(shared).catch((error) => { sharedClips.delete(shared); throw error; }) : gltf.animations;
   gltf.scene.traverse((o) => {
     if (o.isMesh) {
       o.castShadow = o.receiveShadow = !o.material.transparent;

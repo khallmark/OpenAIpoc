@@ -82,7 +82,8 @@ void main() {
   vec3 H=normalize(sun+V),R=reflect(-V,N),f0=mix(vec3(.04),paint.rgb,metal);
   float a=rough*rough,d=dot(N,H)*dot(N,H)*(a*a-1.)+1.;
   float lobe=min(12.,a*a/(3.1416*d*d))*.25/mix(.25,1.,a);
-  vec3 fresnel=f0+(max(vec3(1.-rough),f0)-f0)*pow(1.-k,5.);
+  // Weaker than physical: small figures would get a pale outline.
+  vec3 fresnel=f0+.3*(max(vec3(1.-rough),f0)-f0)*pow(1.-k,5.);
   // A soft room: bright above, dark at the horizon, warm below.
   float h=mix(R.z,N.z,rough),band=smoothstep(-.25,.55,h);
   vec3 room=mix(ground,sky,band)*(1.+1.3*(1.-rough)*smoothstep(.45,.75,h));
@@ -116,15 +117,21 @@ export function createPen(gl, { project, finish }) {
   gl.useProgram(before);
 
   const textures = new Map();
-  function picture(map, format) {
+  function picture(map, format, size) {
     if (!map) return null;
     if (textures.has(map.uuid)) return textures.get(map.uuid);
     const t = gl.createTexture();
+    let image = map.image;
+    if (image.width > size) {
+      image = new OffscreenCanvas(size, size * map.image.height / map.image.width);
+      image.getContext("2d").drawImage(map.image, 0, 0, image.width, image.height);
+    }
     gl.activeTexture(gl.TEXTURE0 + UNITS.base);
     gl.bindTexture(gl.TEXTURE_2D, t);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texImage2D(gl.TEXTURE_2D, 0, format, gl.RGBA, gl.UNSIGNED_BYTE, map.image);
+    gl.texImage2D(gl.TEXTURE_2D, 0, format, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    map.image.close?.(); // the decoded copy is as large as the texture
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.activeTexture(gl.TEXTURE0);
@@ -152,14 +159,15 @@ export function createPen(gl, { project, finish }) {
     return { vao, count: geometry.index.count };
   }
 
-  /** Copy a loaded model to this context. Upload once; pose `root` freely after. */
-  function upload(root) {
+  /** Copy a loaded model to this context. Upload once; pose `root` freely after.
+   *  `size` limits the width of its textures, for models that stay small. */
+  function upload(root, size = Infinity) {
     const parts = [];
     root.traverse((mesh) => {
       if (!mesh.isMesh) return;
       const m = mesh.material;
       if (mesh.isSkinnedMesh && mesh.skeleton.bones.length > BONES) throw Error(`${mesh.name} has more than ${BONES} bones`);
-      parts.push({ mesh, ...buffer(mesh.geometry), base: picture(m.map, gl.SRGB8_ALPHA8), surface: picture(m.roughnessMap, gl.RGBA8), bumps: picture(m.normalMap, gl.RGBA8),
+      parts.push({ mesh, ...buffer(mesh.geometry), base: picture(m.map, gl.SRGB8_ALPHA8, size), surface: picture(m.roughnessMap, gl.RGBA8, size), bumps: picture(m.normalMap, gl.RGBA8, size),
         color: [...m.color.toArray(), m.opacity], glow: m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray(), metalRough: [m.metalness, m.roughness], clear: m.transparent });
     });
     parts.sort((a, b) => a.clear - b.clear);
