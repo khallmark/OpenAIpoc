@@ -84,6 +84,11 @@ def rumble_gun(M):
     m.lathe(along(((235, 62), (262, 74), (300, 74), (306, 60), (338, 59), (340, 54), (346, 54), (348, 58), (366, 57), (368, 52), (374, 52),
                    (376, 56), (430, 53), (486, 47), (489, 41), (516, 39), (521, 36), (521, 20, M.black), (516, 18, M.black), (450, 18, M.black), (450, 0))), M.gunmetal, sides=24, caps=False)
     m.lathe(along(((436, 9), (446, 13), (520, 13), (625, 0))), M.bronze, at=(0, 0, 32 * U), sides=12, caps=False)
+    for i in range(6):
+        # Long vents in the first step of the barrel.
+        m.xf = Matrix.Rotation((i + 0.5) * TAU / 6, 4, "Y")
+        m.box((-6 * U, -336 * U, 55 * U), (6 * U, -310 * U, 62 * U), M.chrome, 0)
+    m.xf = Matrix()
     lamp(m, M, 425, 63, 95)
     return m.object()
 

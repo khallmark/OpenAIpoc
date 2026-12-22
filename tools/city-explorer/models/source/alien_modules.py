@@ -72,7 +72,9 @@ def teleporter():
     n = 24
     flute = lambda i: 1 - 0.13 * (i % 3 == 0)
     rows = []
-    for z, r, k in ((0.03, 0.34, 0), (0.06, 0.45, 1), (0.60, 0.50, 1), (1.28, 0.52, 1), (2.0, 0.50, 1), (2.48, 0.47, 1), (2.60, 0.40, 1), (2.62, 0.30, 0), (2.50, 0.24, 0)):
+    # Above the ring the column rises in thorny tiers.
+    tiers = [(1.40 + 0.18 * i + up, w, 1) for i in range(6) for up, w in ((0.0, 0.47), (0.12, 0.55))]
+    for z, r, k in ((0.03, 0.34, 0), (0.06, 0.45, 1), (0.60, 0.50, 1), (1.28, 0.52, 1), *tiers, (2.50, 0.46, 1), (2.60, 0.40, 1), (2.62, 0.30, 0), (2.50, 0.24, 0)):
         rows.append([m.v((r * (flute(i) if k else 1) * cos(i * TAU / n), r * (flute(i) if k else 1) * sin(i * TAU / n), z)) for i in range(n)])
     m.grid(rows, M.green_hide, wrap=True)
     m.cap(rows[0], M.green_hide, flip=True)

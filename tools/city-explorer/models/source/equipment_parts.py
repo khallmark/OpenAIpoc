@@ -58,8 +58,8 @@ def printed(ink, base):
     """Rows of tiny lettering on a maker's plate."""
     def paint(n, c, r):
         x = n.new("SeparateXYZ", {0: n.pos}).outputs
-        row = n.math("GREATER_THAN", n.math("FRACT", n.math("MULTIPLY", x[2], 14)), 0.52)
-        word = n.math("GREATER_THAN", n.noise(1.0, 1, n.scaled((22, 22, 0.1))), 0.47)
+        row = n.math("GREATER_THAN", n.math("FRACT", n.math("MULTIPLY", x[2], 24)), 0.62)
+        word = n.math("GREATER_THAN", n.noise(1.0, 1, n.scaled((26, 26, 40))), 0.5)
         return n.mix(n.math("MULTIPLY", n.math("MULTIPLY", row, word), 0.75), c, rgb(ink)), r, (row, 0.0005)
     return paint
 
@@ -74,14 +74,14 @@ COATS = {
     "copper": ("trim", 0x77593A, 0.4, 1.0, dict(grime=(0x1C1510, 0.6), bevel=0.03)),
     "chrome": ("chrome.trim", 0xDFE2E9, 0.16, 1.0, dict(grime=(0x3A3C44, 0.5), grime_size=0.4, bevel=0.03)),
     "brass": ("brass.plate", 0xA9A06E, 0.38, 0.75, dict(custom=pebbled(0xC8C092, 22, 0.004), grime=(0x2A230E, 0.75), grime_size=0.6, wear=(0xF3EDB4, 0.6), bevel=0.035)),
-    "bronze": ("bronze.plate", 0x9C6526, 0.27, 0.95, dict(custom=brushed(0x6E4216, 1.4), grime=(0x1E1006, 0.75), grime_size=0.8, wear=(0xF0BE6A, 0.65), bevel=0.05)),
-    "umber": ("umber.plate", 0x5A3A16, 0.34, 0.9, dict(custom=brushed(0x3B240C, 1.4), grime=(0x120A04, 0.75), grime_size=0.8, wear=(0xC98F48, 0.6), bevel=0.05)),
+    "bronze": ("bronze.plate", 0x9C6526, 0.27, 0.95, dict(custom=pebbled(0xA8702E, 9, 0.002), grime=(0x1E1006, 0.75), grime_size=0.8, wear=(0xF0BE6A, 0.65), bevel=0.05)),
+    "umber": ("umber.plate", 0x5A3A16, 0.34, 0.9, dict(custom=pebbled(0x6E4A1E, 9, 0.003), grime=(0x120A04, 0.75), grime_size=0.8, wear=(0xC98F48, 0.6), bevel=0.05)),
     "gunmetal": ("gun.dark", 0x24272B, 0.24, 0.85, dict(vary=(0x3B4046, 1.6, 0.6), wear=(0xA5ABB2, 0.55), bevel=0.05)),
     "graphite": ("frame.dark", 0x4A4C52, 0.48, 0.75, dict(vary=(0x5E6067, 2.2, 0.7), wear=(0x9EA2AA, 0.6), bevel=0.03, **SOOT)),
     "olive": ("paint", 0x33491F, 0.5, 0.2, dict(vary=(0x263716, 2, 0.8), wear=(0x8C937F, 0.4), bevel=0.03)),
     "red": ("red.paint", 0xA5080B, 0.26, 0.3, dict(vary=(0x7E0507, 1.2, 0.7), grime=(0x240203, 0.6), grime_size=0.8, wear=(0xD9A9A0, 0.45), bevel=0.05)),
     "blue": ("blue.paint", 0x1620B4, 0.26, 0.3, dict(vary=(0x0E1684, 1.2, 0.7), grime=(0x04062A, 0.6), wear=(0xA9B2E2, 0.45), bevel=0.03)),
-    "jade": ("jade.paint", 0x3E8F69, 0.5, 0.25, dict(custom=pebbled(0x6CC49A), grime=(0x0C2B1D, 0.7), grime_size=0.7, wear=(0xA9E0C4, 0.35), bevel=0.03)),
+    "jade": ("jade.paint", 0x3E8F69, 0.5, 0.25, dict(custom=pebbled(0x62B88F, 28, 0.008), grime=(0x0C2B1D, 0.7), grime_size=0.7, wear=(0xA9E0C4, 0.35), bevel=0.03)),
     "warhead": ("claw", 0xC01A14, 0.38, 0.1, dict(bevel=0)),
     "amber": ("amber.claw", 0xD8861A, 0.36, 0.15, dict(vary=(0xB4640E, 1.5, 0.5), bevel=0)),
     "ochre": ("claw", 0xC98A24, 0.45, 0.3, {}),
@@ -98,7 +98,7 @@ COATS = {
     "scales": ("hide", 0x4B4C4C, 0.44, 0.3, dict(custom=cells(0x7D7A1E, 6.5, 0.12, 0.03), grime=(0x0A0C06, 0.7), grime_size=0.6)),
     "amberweb": ("web.hide", 0x4A3A10, 0.45, 0.2, dict(custom=cells(0xB87A24, 7.0, 0.10, 0.02), bevel=0.02)),
     "vein": ("vein", 0xB9681F, 0.38, 0.2, dict(vary=(0x8A4712, 4, 0.7), grime=(0x2A1405, 0.6), grime_size=0.3, bevel=0.02)),
-    "shag": ("shag.hide", 0x1E5A0A, 0.75, 0.0, dict(custom=shaggy(0x59D61E, 0xC8FF5A), bevel=0)),
+    "shag": ("shag.hide", 0x123F08, 0.75, 0.0, dict(custom=shaggy(0x5FE01E, 0xE6FF7A), bevel=0)),
 }
 # name: (colour, strength)
 LIGHTS = {
@@ -121,6 +121,89 @@ def coat(p, *names):
             material(f"{p}.{slot}", hue, rough, metal, **more)
         setattr(made, name, f"{p}.{slot}")
     return made
+
+
+# ------------------------------------------------------------------ workmanship
+# Seams, rivets and vents are drawn into the maps in the coordinates of their
+# object: they cost no triangles, and copies that share a map share them too.
+
+
+def axes(n):
+    """The object's own x, y and z."""
+    return n.new("SeparateXYZ", {0: n.new("TexCoord").outputs["Object"]}).outputs
+
+
+def _line(n, d, half):
+    return n.math("SUBTRACT", 1.0, n.ramp(n.math("ABSOLUTE", d), half * 0.6, half * 1.6))
+
+
+def seam(at, half=0.012, axis=1):
+    """An engraved line across the item at one station."""
+    return lambda n, x: (_line(n, n.math("SUBTRACT", x[axis], at), half), -1.0)
+
+
+def panel(y0, y1, a0, a1, r, z=0.0, half=0.012):
+    """The outline of a hatch on both flanks of a round body: a0 and a1 are
+    degrees above the horizon, r its radius and z the height of its axis."""
+    def mark(n, x):
+        a = n.math("ARCTAN2", n.math("SUBTRACT", x[2], z), n.math("ABSOLUTE", x[0]))
+        u = n.math("SUBTRACT", n.math("ABSOLUTE", n.math("SUBTRACT", x[1], (y0 + y1) / 2)), abs(y1 - y0) / 2)
+        v = n.math("SUBTRACT", n.math("ABSOLUTE", n.math("MULTIPLY", n.math("SUBTRACT", a, math.radians((a0 + a1) / 2)), r)), math.radians(a1 - a0) / 2 * r)
+        return _line(n, n.math("MAXIMUM", u, v), half), -1.0
+    return mark
+
+
+def hatch(lo, hi, axes_=(0, 1), half=0.014):
+    """The outline of a hatch on a flat face, on two of the three axes."""
+    def mark(n, x):
+        d = [n.math("SUBTRACT", n.math("ABSOLUTE", n.math("SUBTRACT", x[k], (a + b) / 2)), (b - a) / 2) for k, a, b in zip(axes_, lo, hi)]
+        return _line(n, n.math("MAXIMUM", *d), half), -1.0
+    return mark
+
+
+def rivets(at, count, r, size=0.022, z=0.0):
+    """A ring of round heads about the item's long axis."""
+    def mark(n, x):
+        a = n.math("ARCTAN2", n.math("SUBTRACT", x[2], z), x[0])
+        u = n.math("MULTIPLY", n.math("SUBTRACT", n.math("FRACT", n.math("MULTIPLY", a, count / TAU)), 0.5), TAU * r / count)
+        v = n.math("SUBTRACT", x[1], at)
+        d = n.math("SQRT", n.math("ADD", n.math("MULTIPLY", u, u), n.math("MULTIPLY", v, v)))
+        return n.math("SUBTRACT", 1.0, n.ramp(d, size * 0.6, size * 1.3)), 1.0
+    return mark
+
+
+def pierced(pitch, size, at, axes_=(1, 2)):
+    """A row of round holes along the first axis; at is where the row lies on
+    the second."""
+    def mark(n, x):
+        u = n.math("MULTIPLY", n.math("SUBTRACT", n.math("FRACT", n.math("DIVIDE", x[axes_[0]], pitch)), 0.5), pitch)
+        v = n.math("SUBTRACT", x[axes_[1]], at)
+        d = n.math("SQRT", n.math("ADD", n.math("MULTIPLY", u, u), n.math("MULTIPLY", v, v)))
+        return n.math("SUBTRACT", 1.0, n.ramp(d, size * 0.85, size * 1.15)), -1.0
+    return mark
+
+
+def worked(p, name, base, *marks, ink=0x17181C, deep=0.02, **over):
+    """A coat with marks worked into it; returns the material's name. A mark
+    gives (mask, +1 for raised or -1 for sunken)."""
+    slot, hue, rough, metal, more = COATS[base]
+    more = {**more, **over}
+    under = more.pop("custom", None)
+
+    def paint(n, c, r):
+        h = 0.0
+        if under:
+            c, r, (s, d) = under(n, c, r)
+            h = n.math("MULTIPLY", s, d / deep)
+        x = axes(n)
+        for mark in marks:
+            k, way = mark(n, x)
+            c = n.mix(n.math("MULTIPLY", k, 0.85 if way < 0 else 0.35), c, rgb(ink))
+            h = n.math("ADD", h, n.math("MULTIPLY", k, way))
+        return c, r, (h, deep)
+    full = f"{p}.{name}.{slot.split('.')[-1]}"
+    material(full, hue, rough, metal, custom=paint, **more)
+    return full
 
 
 # ------------------------------------------------------------------ fittings
