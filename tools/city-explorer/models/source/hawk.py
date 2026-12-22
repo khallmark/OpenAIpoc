@@ -51,10 +51,10 @@ def build():
         h = math.sqrt(1.1 - x * x)
         m.box((x - 0.05, -F(15.72), top - h), (x + 0.05, -F(16.1), top + h), RED, 0.01)
     turned(m, [(F(28.1), 0.24), (F(28.3), 0.26), (F(28.5), 0.12), (F(28.5), 0)], CHROME, (0, 0, top), 12, caps=False, flow=1)
-    upright(m, 0, [(F(22.4), top + 1.0), (F(26.6), top + 2.25), (F(28.0), top + 2.25), (F(27.2), top + 0.4)], 0.13, RED)
+    upright(m, 0, [(F(22.4), top + 1.0), (F(26.7), top + 3.0), (F(28.0), top + 3.0), (F(27.2), top + 0.4)], 0.13, RED)
     upright(m, 0, [(F(18.0), 4.2), (F(27.0), 4.2), (F(27.0), 5.3), (F(17.2), 5.3)], 0.5, RED, 0.08)
     # Ventral keel.
-    upright(m, 0, [(F(22.2), -5.2), (F(26.8), -5.2), (F(27.6), -7.4), (F(26.3), -7.4)], 0.16, RED)
+    upright(m, 0, [(F(22.2), -5.2), (F(26.8), -5.2), (F(27.8), -9.5), (F(26.7), -9.5)], 0.16, RED)
 
     for s in (-1, 1):
         # Forward-swept wing with a white leading edge and tip.
@@ -72,7 +72,7 @@ def build():
                 turned(m, [(F(u + a), 0.34), (F(u + a + 0.03), 0.40), (F(u + b - 0.03), 0.40), (F(u + b), 0.34)], PALE, at, 12, caps=False, flow=1)
             turned(m, [(F(u + 3.4), 0.36), (F(u + 3.42), 0.2), (F(u + 3.2), 0)], DARK, at, 12, caps=False, flow=1)
         # Swept tail planes low on the drum.
-        foil(m, [(s * 4.9, F(20.2), F(25.4), -1.5, 0.34), (s * 7.0, F(22.0), F(26.2), -2.5, 0.26), (s * 8.8, F(23.8), F(26.8), -3.4, 0.17), (s * 9.0, F(24.3), F(26.7), -3.48, 0.05)], RED)
+        foil(m, [(s * 4.9, F(20.2), F(25.4), -1.5, 0.34), (s * 7.0, F(22.0), F(26.2), -1.32, 0.26), (s * 8.8, F(23.8), F(26.8), -1.21, 0.17), (s * 9.0, F(24.3), F(26.7), -1.18, 0.05)], RED)
 
     ob = m.object()
     bake([ob], 1024, occlusion=3)
