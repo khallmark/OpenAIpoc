@@ -180,7 +180,12 @@ function reflectScene(moving=false){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  gl.useProgram(mirrors);
  const loc=name=>gl.getUniformLocation(mirrors,name);
- for(const [i,name] of ['image','normals','depthMap'].entries())gl.uniform1i(loc(name),10+i);
+ // Craft bind their own textures on some of these units; see models/live.js.
+ for(const [i,name] of ['image','normals','depthMap'].entries()){
+  gl.activeTexture(gl.TEXTURE10+i);gl.bindTexture(gl.TEXTURE_2D,targets[i]);
+  gl.uniform1i(loc(name),10+i);
+ }
+ gl.activeTexture(gl.TEXTURE0);
  if(flying && waterTime>=0.)clouds??=cloudTile();
  gl.uniform1i(loc('cloudMap'),13);gl.uniform1f(loc('night'),clamp((sunHour-16)/3,0,1));
  gl.uniform1i(loc('flight'),flying);gl.uniform1i(loc('debugHits'),lightingPass===8);
