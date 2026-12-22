@@ -242,23 +242,33 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
  }
  float glass=smoothstep(.14,.43,paint.b-paint.r)*smoothstep(.26,.64,paint.b);
  float leaf=smoothstep(.015,.12,paint.g-max(paint.r,paint.b));
- float road=step(.96,n.z)*(1.-smoothstep(20.,25.,world.z))*(1.-leaf);
- float metal=max(smoothstep(.45,.85,min(paint.r,paint.b)),smoothstep(.24,.52,paint.r-paint.b))*(1.-road);
- float puddles=wet*road*(inMotion?.81:.81+.12*sin(world.x*.72+sin(world.y*.6))+.07*sin(world.y*2.7));
- albedo*=1.-.21*puddles;
+ float road=smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,world.z))*(1.-leaf)*(1.-glass);
+ float metal=max(smoothstep(.45,.85,min(paint.r,paint.b)),smoothstep(.24,.52,paint.r-paint.b))*(1.-road)*(1.-leaf)*(1.-glass);
+ // Water drains off ramps. They catch a long highlight, but only level
+ // paving carries the ripple flag in the reflection buffer.
+ float film=wet*road;
+ float puddles=film*step(.96,n.z)*(inMotion?.81:.81+.12*sin(world.x*.72+sin(world.y*.6))+.07*sin(world.y*2.7));
+ albedo*=1.-.09*film-.12*puddles;
  N=normalize(mix(N,n,.68*puddles));
  if(passView==7)return vec3(metal+road*.6,leaf,glass+road*.6);
  // Reserve the upper half of alpha for wet paving, leaving roofs and vegetation dry.
- surfaceInfo=vec4(N*.5+.5,puddles>0.?.5+.38*puddles:.29*glass+.13*metal);
- float gloss=max(glass,.68*metal);
+ float fresnel=pow(1.-clamp(dot(eye,N),0.,1.),3.);
+ float mirror=max(glass*(.17+.26*fresnel+.05*wet),max(.14*metal,.18*film));
+ surfaceInfo=vec4(N*.5+.5,puddles>0.?.5+.38*puddles:mirror);
+ float gloss=max(glass,max(.68*metal,.76*film));
  vec3 sky=mix(vec3(.57,.63,.73),vec3(.36,.41,.59),evening)+.09*N.z;
  vec3 key=mix(vec3(.54,.45,.32),vec3(1.18,.62,.23),evening);
  vec3 halfWay=normalize(eye+sun);
  float shine=inMotion?0.:pow(max(0.,dot(N,halfWay)),mix(10.,56.,gloss));
  vec3 day=albedo*sky*ao+key*visibility*(albedo*max(0.,dot(N,sun))+shine*(.06+.55*gloss));
  vec3 moon=albedo*(vec3(.16,.225,.39)*ao+vec3(.16,.21,.32)*visibility*max(0.,dot(N,sun)));
- float fresnel=pow(1.-clamp(dot(eye,N),0.,1.),3.);
- vec3 rgb=mix(day,moon,night)+vec3(.38,.68,1.)*gloss*(.07+.42*fresnel);
+ // Where a reflected ray leaves the screen, the horizon still follows
+ // the sun and the weather instead of staying daylight blue at night.
+ vec3 ray=reflect(-eye,N);
+ vec3 horizon=mix(sky,vec3(.13,.19,.34),night);
+ horizon=mix(horizon,vec3(.42,.49,.58)*(1.-.65*night),wet*.6);
+ horizon+=key*(1.-night)*visibility*pow(max(0.,dot(ray,sun)),12.)*.35;
+ vec3 rgb=mix(day,moon,night)+horizon*gloss*(.06+.46*fresnel)*(.65+.55*smoothstep(-.25,.32,ray.z));
  rgb+=night*indirect*(.14+.46*albedo)*ao;
  // Only use the warm dusk ramp on vertical glazing. Break up large continuous panes by floor.
  float u=abs(n.x)>abs(n.y)?world.y:world.x;
