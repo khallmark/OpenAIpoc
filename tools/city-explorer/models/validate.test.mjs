@@ -45,6 +45,7 @@ const cases = [
   ["a suit with clips of its own", "megapol", (j) => { j.animations = [{ name: "idle", channels: [], samplers: [] }]; }, /clips belong in humanoid-clips/],
   ["cloth that moves a leg", "civilian-female-2", (j) => { const w = j.animations.find((a) => a.name === "walk"); w.channels[0].target.node = j.nodes.findIndex((n) => n.name === "thigh_l"); }, /may only turn cloth, not move thigh_l/],
   ["cloth that hangs from an arm", "civilian-female-2", (j) => { node(j, "hips").name = "x"; node(j, "hand_l").name = "hips"; node(j, "x").name = "hand_l"; }, /cloth bone skirt_00_0 hangs from hand_l/],
+  ["a body that turns a bone it does not name", "skeletoid", (j) => { info(j).turns = ["neck"]; }, /not move head/],
   ["cloth for a clip nobody plays", "civilian-female-2", (j) => { j.animations[0].name = "waltz"; }, /waltz, which is not a shared clip/],
   ["a clip that stretches a bone", "humanoid-clips", (j) => { j.nodes.find((n) => n.name === "forearm_l").translation[1] += 1; }, /may only turn/],
   ["swapped hands", "megapol", (j) => { const l = node(j, "hand_l"), r = node(j, "hand_r"); l.name = "hand_r"; r.name = "hand_l"; }, /left hand belongs/],

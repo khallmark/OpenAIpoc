@@ -70,10 +70,13 @@ export async function load(id, base = "glb/") {
   if (shared && !sharedClips.has(shared)) sharedClips.set(shared, open(shared, base).then((g) => g.animations));
   let clips = shared ? await sharedClips.get(shared).catch((error) => { sharedClips.delete(shared); throw error; }) : gltf.animations;
   // A skirt brings its own motion for each shared clip. With a weapon in hand
-  // it moves as without one.
+  // it moves as without one. A body unlike a human's replaces a few turns.
   if (shared && gltf.animations.length) {
     const cloth = new Map(gltf.animations.map((a) => [a.name, a.tracks]));
-    clips = clips.map((c) => new T.AnimationClip(c.name, c.duration, [...c.tracks, ...(cloth.get(c.name) ?? cloth.get(c.name.replace(/_(one|two)_handed$/, "")) ?? [])]));
+    clips = clips.map((c) => {
+      const own = cloth.get(c.name) ?? cloth.get(c.name.replace(/_(one|two)_handed$/, "")) ?? [], names = new Set(own.map((t) => t.name));
+      return new T.AnimationClip(c.name, c.duration, [...c.tracks.filter((t) => !names.has(t.name)), ...own]);
+    });
   }
   gltf.scene.traverse((o) => {
     if (o.isMesh) {

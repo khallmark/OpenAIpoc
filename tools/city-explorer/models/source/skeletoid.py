@@ -3,6 +3,7 @@ mouth, the open shoulder stumps, the pierced legs and the shell in the hand;
 its colour and its creased, veined hide. The unit sprites give the back."""
 
 from beast_parts import *
+from floor_parts import keep, settle
 from humanoid_parts import skeleton, sockets
 
 R = "skeletoid"
@@ -147,8 +148,12 @@ def build():
     arm = skeleton()
     bared(bake([f(arm) for f in (body, legs, helmet, sleeve("l"), sleeve("r"))], 2048, occlusion=1.6))
     sockets(arm)
+    # Face down, the snout would go through the floor. It lies on a cheek.
+    settle(arm, (("neck", "head"), HEAD_TURNS, lambda pose, k: {**pose, "gaze": tuple(lerp(a, b, k) for a, b in zip(pose["gaze"], (0, 40, 75)))}))
 
 
-USES = ["beast_parts.py", "humanoid_parts.py"]
-MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "covers": ["AGENTTYPE_SKELETOID"], "rig": "humanoid",
+HEAD_TURNS = ["neck", "head"]
+build.finish = keep(HEAD_TURNS)
+USES = ["beast_parts.py", "floor_parts.py", "humanoid_clips.py", "humanoid_parts.py"]
+MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "covers": ["AGENTTYPE_SKELETOID"], "rig": "humanoid", "turns": HEAD_TURNS,
                       "inferred": ["back of the head", "inside of the hands and shoulder stumps", "soles", "gaps in the left leg, which the plate shows solid"]})}
