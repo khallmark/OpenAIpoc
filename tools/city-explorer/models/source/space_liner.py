@@ -1,11 +1,11 @@
 """Space Liner. Side view from the 06SPACE blueprint, plan and engines from its
-plate and the city sprites. Geometry only."""
+plate and the city sprites."""
 
 from city_vehicle_parts import *
 
 USES = ["city_vehicle_parts.py"]
 R = "space-liner"
-HULL, TRIM, DARK, VISOR = (f"{R}.{n}.clay" for n in ("plate", "trim", "dark", "visor"))
+HULL, RIM, TRIM, DARK, VISOR, JET = (f"{R}.{n}" for n in ("hull.plate", "rim.plate", "engine.trim", "dark", "visor", "jet.glow"))
 
 # f, floor, rim top, deck centre
 DECK = [(19.0, 0.62, 1.66, 1.68), (17.5, 0.30, 1.84, 2.0), (14.5, 0.05, 2.0, 2.5), (10.0, 0.0, 2.0, 2.8), (4.0, 0.0, 2.0, 3.0), (-9.0, 0.0, 2.0, 3.0), (-14.0, 0.1, 2.0, 2.9), (-17.0, 0.4, 1.9, 2.6)]
@@ -15,8 +15,51 @@ BACK = [(17.5, 2.6, 2.50, 2.90), (16.9, 3.7, 2.90, 3.55), (15.0, 4.8, 3.40, 4.35
         (-6.0, 7.0, 4.90, 7.40), (-11.0, 6.3, 4.80, 7.30), (-15.0, 5.2, 4.40, 6.60), (-16.6, 4.6, 4.10, 6.10)]
 
 
+def plating(name, rim=False):
+    """The plate's mosaic: large panels in uneven rows, most of them split,
+    some with a second line inside the edge. Panels run along the hull and down
+    over its sides."""
+    wide, high = (5.0, 1.9) if rim else (5.4, 2.7)
+
+    def custom(n, c, r):
+        def op(kind, a, b=0.0):
+            return n.math(kind, a, b)
+
+        x, y, z = n.new("SeparateXYZ", {0: n.pos}).outputs
+        u, v = (op("MULTIPLY", op("ARCTAN2", x, op("ADD", y, 4.0)), 11.0), op("ADD", z, 0.2)) if rim else (y, op("ADD", op("SUBTRACT", op("ABSOLUTE", x), z), 40.0))
+        dice = lambda a, b, k: n.new("SeparateColor", {"Color": n.new("TexWhiteNoise", {"Vector": n.new("CombineXYZ", {0: a, 1: b, 2: k}).outputs[0]}).outputs["Color"]}).outputs
+        row = op("FLOOR", op("DIVIDE", v, high))
+        u = op("ADD", u, op("MULTIPLY", dice(row, 0.5, 3.5)[0], wide))
+        col = op("FLOOR", op("DIVIDE", u, wide))
+        lu, lv = op("SUBTRACT", u, op("MULTIPLY", col, wide)), op("SUBTRACT", v, op("MULTIPLY", row, high))
+        pick, at, tint = dice(row, col, 7.5)
+        # One cut along the panel, then one across the upper half or both halves.
+        s, t = op("MULTIPLY", op("ADD", op("MULTIPLY", at, 0.4), 0.3), wide), op("MULTIPLY", op("ADD", op("MULTIPLY", tint, 0.3), 0.35), high)
+        along, upper = op("GREATER_THAN", pick, 0.30), op("GREATER_THAN", lv, t)
+        across = op("MAXIMUM", op("GREATER_THAN", pick, 0.82), op("MULTIPLY", upper, op("GREATER_THAN", pick, 0.48)))
+        far = lambda d, on: op("ADD", d, op("MULTIPLY", op("SUBTRACT", 1.0, on), 9.0))
+        edge = op("MINIMUM", op("MINIMUM", lu, op("SUBTRACT", wide, lu)), op("MINIMUM", lv, op("SUBTRACT", high, lv)))
+        edge = op("MINIMUM", edge, op("MINIMUM", far(op("ABSOLUTE", op("SUBTRACT", lv, t)), along), far(op("ABSOLUTE", op("SUBTRACT", lu, s)), across)))
+        gap = op("SUBTRACT", 1.0, n.ramp(edge, 0.035, 0.085))
+        inner = op("MULTIPLY", op("SUBTRACT", 1.0, n.ramp(op("ABSOLUTE", op("SUBTRACT", edge, 0.24)), 0.012, 0.045)), op("GREATER_THAN", tint, 0.62))
+        side = op("ADD", op("MULTIPLY", op("MULTIPLY", upper, along), 2.0), op("MULTIPLY", op("GREATER_THAN", lu, s), across))
+        tone = dice(op("ADD", row, op("MULTIPLY", side, 0.13)), col, 11.5)[1]
+        streak = n.noise(1.0, 5, n.scaled((1.6, 0.35, 1.6)), 0.65)
+        k = op("ADD", op("MULTIPLY", tone, 0.55), op("MULTIPLY", n.ramp(streak, 0.3, 0.7), 0.45))
+        c = n.mix(k, rgb(0xA4AAAF), rgb(0xE2E5E7))
+        lines = op("MAXIMUM", op("MULTIPLY", gap, 0.92), op("MULTIPLY", inner, 0.55))
+        c = n.mix(lines, c, rgb(0x202327))
+        r = op("ADD", r, op("MULTIPLY", op("SUBTRACT", tone, 0.5), 0.16))
+        return c, r, (op("ADD", op("SUBTRACT", 1.0, lines), op("MULTIPLY", tone, 0.25)), 0.10)
+
+    material(name, *STYLE["hull"], custom=custom, wear=(0xF2F2F0, 0.4), grime=(0x1C1C1E, 0.6), bevel=0.07, grime_size=1.6)
+
+
 def build():
-    clays(R, "plate", "trim", "dark", "visor")
+    finishes(R)
+    chrome(TRIM, 0xDADDE2, 0.34, 0.6)
+    plating(HULL)
+    plating(RIM, True)
     m = Mesh("hull")
     # Broad lower hull with a thick rim, blunt at the nose.
     rows = []
@@ -24,11 +67,12 @@ def build():
         # A superellipse in plan up to the widest station, then the stern.
         t = min(1, k / 19) * pi / 2
         f = 22 * cos(t) - 3 if k < 20 else lerp(-3, -17, (k - 19) / 9)
-        w = max(0.06, 12.1 * sin(t) ** 0.6) if k < 20 else curve([(-a, r) for a, r in STERN], -f)[0]
+        w = max(0.0, 12.1 * sin(t) ** 0.6) if k < 20 else curve([(-a, r) for a, r in STERN], -f)[0]
         low, rim, deck = curve([(-a, *r) for a, *r in DECK], -f)
         half = [(0, low), (w * 0.80, low), (w * 0.94, low + 0.20), (w * 0.995, low + 0.55), (w, rim - 0.22), (w * 0.99, rim - 0.04), (w * 0.965, rim), (w * 0.72, lerp(rim, deck, 0.45)), (w * 0.4, lerp(rim, deck, 0.85)), (0, deck)]
         rows.append(ring([(x, f, z) for x, z in half]))
-    solid(m, rows, HULL)
+    n = len(rows[0])
+    solid(m, rows, lambda i, j: RIM if 2 <= min(j, n - 1 - j) <= 4 else HULL)
 
     # Passenger carapace: steep sides with one row of windows, domed roof.
     rows = []
@@ -101,6 +145,8 @@ def build():
         nozzle(e, 1.55, -15.5, -18.6)
         rows = [oval(e[0], f, z, a, b, 18) for f, a, b, z in [(-1.8, 0.05, 0.05, 2.35), (-2.4, 0.50, 0.42, 2.30), (-4.0, 1.05, 0.80, 2.20), (-6.4, 1.45, 1.05, 2.05), (-10.0, 1.50, 1.05, 2.0), (-14.0, 1.0, 0.8, 2.0), (-16.0, 0.4, 0.4, 2.1)]]
         solid(m, rows, HULL)
+        # The side engines belong to the hull, so their jets do too.
+        m.lathe([(17.96, 1.05), (18.05, 0.7), (18.08, 0.0)], JET, at=(e[0], 0, e[1]), sides=20, caps=False, flow=1)
         # Ribbed booster between the housing and the main engine.
         b = (s * 6.15, 5.35)
         fan(b, 1.0, -0.3, -4.4, deep=0.7, sides=18)
@@ -116,12 +162,12 @@ def build():
         m.tube([(s * 7.2, 12.2, 5.6), (s * 8.0, 11.4, 7.9)], lambda t: 0.10 - 0.07 * t, DARK, 6)
 
     ob = m.object()
-    bake([ob], 512, occlusion=4)
+    bake([ob], 1024, occlusion=3)
     # The 4 x 4 engine bay is centred at the tail.
     socket("slot_00", (0, 16.2, c[1]), ob, aim=(0, -1, 0))
     socket("exhaust", (0, 19.0, c[1]), ob, aim=(0, 1, 0))
 
 
 MODELS = {R: (build, {
-    "kind": "craft", "space": "city", "status": "blockout", "covers": ["VEHICLETYPE_SPACE_LINER"], "slots": {"slot_00": "engine"},
+    "kind": "craft", "space": "city", "status": "pilot", "covers": ["VEHICLETYPE_SPACE_LINER"], "slots": {"slot_00": "engine"},
     "inferred": ["underside", "tail panel under the central engine"]})}
