@@ -83,11 +83,11 @@ function wallPanel({image,w,h}){
 }
 // Finish each unique model before instancing. Project along the dominant normal
 // (including triangle fans), keeping adjacent panels in the same local phase.
-function clad(shape){
+function clad(shape,finishFor=material){
  const v=shape.vertices;
  for(let i=0;i<v.length;i+=48){
   if(!v[i+6])continue;
-  const c=Math.floor(v[i+4]),finish=material(c);
+  const c=Math.floor(v[i+4]),finish=finishFor(c);
   if(!finish)continue;
   const {w,h}=finish;
   const a=[0,1,2].map(j=>v[i+16+j]-v[i+j]),b=[0,1,2].map(j=>v[i+40+j]-v[i+8+j]);
