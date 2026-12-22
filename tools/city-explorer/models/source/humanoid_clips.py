@@ -15,6 +15,7 @@ A pose is a dictionary, and poses blend by blending their numbers:
   palm_l        a free hand put somewhere: (x, y, z, down, left) of the wrist and
                 the way the fingers point; press_l, 0 to 1, is how far it is there
   elbow_l       direction the elbow points while a hand is placed
+  prop_l        how far that elbow rests on the ground instead, 0 to 1
 Forward is -Y and left is +X. The legs are solved from the feet, so a planted
 foot stays where it is while the body moves over it.
 """
@@ -24,7 +25,7 @@ from humanoid_parts import *
 SUPPORT = Vector((0, -7.3, -0.67))  # Of the M4000. Other weapons need the left arm to reach again.
 PALM = Vector((0.07, -0.13, -1.4))  # From the wrist to the grip socket of the right hand; mirrored on the left.
 TOE, HEEL, SOLE = 2.95, 0.8, 1.75  # Toe and heel from the ankle, and the ankle's height. The boots do not bend.
-KNEE = 2.15  # A knee on the ground, with its plate.
+KNEE, ELBOW = 1.25, 1.0  # Joints on the ground, with the skin and plates below them.
 STEP = 1 / 24
 WALK, RUN, SIDE, CRAWL = 24, 48, 6, 9  # Ground covered by one cycle, as in the original; its crawl covers 18.
 
@@ -77,6 +78,23 @@ def grounded(hip, ankle, sole, l1, l2, point):
         return hip + (ankle - hip).normalized() * (l1 + l2), point
     # A nearly straight leg keeps facing where it did.
     return moved, side.lerp(bent.normalized(), min(1, bent.length / 0.8))
+
+
+def propped(shoulder, wrist, l1, l2, point):
+    """The direction in which an elbow meets the ground, on the side it already
+    points to. An arm that is too far up or out gets about as low as it can, but
+    always bends to its side, so it cannot swing across under the shoulder. A raised
+    forearm stands on the point of the elbow, where there is less below the joint."""
+    far = wrist - shoulder
+    d = min(far.length, (l1 + l2) * 0.9995)
+    u = far.normalized()
+    k = (l1 * l1 - l2 * l2 + d * d) / (2 * d)
+    down = u * u.z - Vector((0, 0, 1))
+    fall = down.length * math.sqrt(max(0, l1 * l1 - k * k))
+    low = ELBOW - 0.8 * min(1, max(0, (wrist.z - ELBOW) / l2))
+    c = min(0.95, max(-1, (shoulder.z + u.z * k - low) / max(fall, 1e-6)))
+    side = u.cross(down).normalized()
+    return down.normalized() * c + side * math.copysign(math.sqrt(1 - c * c), side.dot(point))
 
 
 class Body:
@@ -170,6 +188,9 @@ class Body:
                 # The elbow leaves its free direction as the hand leaves its own.
                 free = head[arm[1]] - (head[arm[0]] + head[arm[2]]) / 2
                 pole = free.normalized().lerp(Vector(pose[f"elbow_{s}"]).normalized(), placed)
+                if pose.get(f"prop_{s}"):
+                    low = propped(head[arm[0]], wrist, (at[arm[1]] - at[arm[0]]).length, (at[arm[2]] - at[arm[1]]).length, pole)
+                    pole = pole.lerp(low, pose[f"prop_{s}"])
                 reach(arm, wrist, pole, Vector((0, 1, 0)), palm, 0.45 * placed)
         return out
 
@@ -183,9 +204,9 @@ class Body:
 # the hips, as in the sprites, which puts the body over the middle of the feet.
 LEGS = {"move": (-0.55, -0.1, -0.17), "hips": (1, 4.4, 5), "spine": (2, -4.6, -3), "chest": (3, -1.6, -4), "gaze": (3, 3, 0),
         "foot_l": (2.6, -0.15, 24, 0, 0), "foot_r": (-2.15, 0.9, 14, 0, 0)}
-LEFT = {"clavicle_l": (0, 5, 0), "upperarm_l": (0, -6, -16), "forearm_l": (-37, 0, 0), "hand_l": (-6, 0, -14)}
-STAND = {**LEGS, **LEFT, "clavicle_r": (0, -3, 0), "upperarm_r": (7, 5, 14), "forearm_r": (-24, 0, 0), "hand_r": (-6, 0, 12)}
-BOTH = {"support": 1, "clavicle_l": (0, 4, -10), "clavicle_r": (0, -2, 0), "elbow_l": (0.8, 0.1, -1), "elbow_r": (-0.75, 0.9, -0.5)}
+LEFT = {"clavicle_l": (0, 5, 0), "upperarm_l": (4, -5, -12), "forearm_l": (-20, 0, 0), "hand_l": (-4, 0, -10)}
+STAND = {**LEGS, **LEFT, "clavicle_r": (0, -3, 0), "upperarm_r": (8, 5, 12), "forearm_r": (-18, 0, 0), "hand_r": (-4, 0, 10)}
+BOTH = {"support": 1, "clavicle_l": (0, 4, -10), "clavicle_r": (0, -2, 0), "elbow_l": (0.5, 0.1, -1), "elbow_r": (-0.35, 0.9, -0.9)}
 ONE = {"clavicle_r": (0, -2, 4), "elbow_r": (-0.45, 1, -0.6)}
 CARRY = {**LEGS, **BOTH, "chest": (2, -1.6, -13), "gaze": (3, 2, 0), "grip": (-3.55, -1.6, 15.4, 8, 44, 0)}
 CARRY_ONE = {**LEGS, **LEFT, **ONE, "grip": (-3.5, -3.5, 14.9, 12, 8, 0)}
@@ -201,25 +222,25 @@ FORWARD = {"move": (0, 0, -0.55), "hips": (3, 0, 0), "foot_l": (1.6, -1.2, 5, 0,
 AIM_MOVING = {**AIM, **FORWARD, "spine": (3, 0, -26), "chest": (2, 0, -30)}
 AIM_MOVING_ONE = {**AIM_ONE, **FORWARD, "spine": (2, 0, 4), "chest": (2, 0, 14)}
 
-KNEES = {"move": (0, 1.2, -7.2), "hips": (6, 0, 2), "spine": (12, 0, 0), "chest": (10, 0, -3), "foot_r": (-1.75, -4.8, 6, 0, 0), "foot_l": (1.65, 7.4, 0, 80, 0),
+KNEES = {"move": (0, 1.2, -7.2), "hips": (6, 0, 2), "spine": (12, 0, 0), "chest": (10, 0, -3), "foot_r": (-1.75, -4.8, 6, 0, 0), "foot_l": (1.65, 8.2, 0, 80, 0.12),
          "knee_r": (-0.15, -1, 0.2), "knee_l": (0.12, -0.9, -0.5), "gaze": (2, 0, 0)}
-KNEEL = {**KNEES, "clavicle_l": (0, 4, 0), "clavicle_r": (0, -3, 0), "upperarm_l": (-12, -3, -10), "forearm_l": (-52, 0, 0), "upperarm_r": (-37, 0, 6), "forearm_r": (-44, 0, 0), "hand_r": (14, 0, 0)}
+KNEEL = {**KNEES, "clavicle_l": (0, 4, 0), "clavicle_r": (0, -3, 0), "upperarm_l": (-12, -3, -10), "forearm_l": (-52, 0, 0), "upperarm_r": (-42, 5, 6), "forearm_r": (-54, 0, 0), "hand_r": (26, 0, 0)}
 KNEEL_LEFT = {k: KNEEL[k] for k in ("clavicle_l", "upperarm_l", "forearm_l")}
-KNEEL_CARRY = {**KNEES, **BOTH, "chest": (8, 0, -13), "gaze": (3, 0, 0), "grip": (-3.5, -2.2, 10.4, 0, 44, 0), "elbow_r": (-0.8, 0.9, -0.4)}
+KNEEL_CARRY = {**KNEES, **BOTH, "chest": (8, 0, -13), "gaze": (3, 0, 0), "grip": (-3.5, -2.2, 10.4, 0, 44, 0)}
 KNEEL_CARRY_ONE = {**KNEES, **KNEEL_LEFT, **ONE, "grip": (-3.7, -4.4, 9.9, 8, 6, 0)}
 KNEEL_AIM = {**KNEES, **SHOULDER, "hips": (6, 0, -8), "spine": (8, 0, -22), "chest": (6, 0, -26), "grip": (-2.8, -3.0, 10.7, 0, 0, 0)}
 KNEEL_AIM_ONE = {**KNEES, **OUT, **KNEEL_LEFT, "chest": (8, 0, 12), "grip": (-2.3, -8.4, 11.6, 0, 0, 0)}
 
 # Face down with the chest up on the elbows.
-FLAT = {"move": (0, -0.2, -10.7), "hips": (82, 0, 3), "spine": (-17, 0, 0), "chest": (-17, 0, 0), "ankle_l": (2.5, 11.75, 1.6, 24, 130), "ankle_r": (-2.4, 11.8, 1.4, 22, 134),
+FLAT = {"move": (0, -0.2, -10.7), "hips": (82, 0, 3), "spine": (-13, 0, 0), "chest": (-14, 0, 0), "ankle_l": (2.5, 11.75, 1.6, 24, 130), "ankle_r": (-2.4, 11.8, 1.4, 22, 134),
         "knee_l": (0.35, 0, -1), "knee_r": (-0.35, 0, -1), "gaze": (8, 0, 0)}
-PRONE_LEFT = {"clavicle_l": (0, 0, -6), "upperarm_l": (-56, -6, -14), "forearm_l": (-76, 0, 0)}
-PRONE = {**FLAT, **PRONE_LEFT, "clavicle_r": (0, 0, 6), "upperarm_r": (-52, 6, 16), "forearm_r": (-84, 0, 0)}
-PRONE_CARRY = {**FLAT, "clavicle_l": (-4, 0, -4), "clavicle_r": (0, 0, 6), "grip": (-3.3, -7.6, 3.4, 0, 46, 0), "support": 1, "elbow_l": (0.7, 0.3, -1), "elbow_r": (-0.9, 0.5, -0.6)}
-PRONE_CARRY_ONE = {**FLAT, **PRONE_LEFT, "clavicle_r": (0, 0, 6), "grip": (-3.3, -10.2, 2.5, 0, 6, 0), "elbow_r": (-0.6, 0.4, -1)}
-PRONE_AIM = {**FLAT, "hips": (82, 0, -14), "spine": (-17, -10, 0), "chest": (-20, -13, 0), "gaze": (2, 0, -5), "clavicle_l": (-6, 0, -12), "clavicle_r": (0, 5, 8), "grip": (-4.8, -6.5, 4.4, 0, 0, 0), "support": 1,
-             "ankle_l": (5.1, 11.0, 1.6, 34, 130), "ankle_r": (0.5, 11.95, 1.4, 12, 134), "elbow_l": (0.5, 0.2, -1), "elbow_r": (-0.75, 0.3, -1)}
-PRONE_AIM_ONE = {**FLAT, **PRONE_LEFT, "gaze": (3, 0, 0), "clavicle_r": (0, 4, 10), "grip": (-2.9, -12.6, 6.0, 0, 0, 0), "elbow_r": (-0.6, 0.2, -1)}
+PRONE_LEFT = {"clavicle_l": (0, 0, -14), "upperarm_l": (-56, -6, -14), "forearm_l": (-76, 0, 0), "palm_l": (2.6, -9.9, 0.85, 0, -14), "press_l": 1, "elbow_l": (0.6, 0.5, -0.8), "prop_l": 1}
+PRONE = {**FLAT, **PRONE_LEFT, "clavicle_r": (0, 0, 14), "upperarm_r": (-52, 6, 16), "forearm_r": (-84, 0, 0), "palm_r": (-2.4, -9.6, 0.85, 0, -20), "press_r": 1, "elbow_r": (-0.6, 0.5, -0.8), "prop_r": 1}
+PRONE_CARRY = {**FLAT, "spine": (-13, -7, 0), "chest": (-8, -10, 0), "clavicle_l": (-4, 0, -20), "clavicle_r": (0, 0, 14), "grip": (-3.7, -7.9, 2.7, 0, 46, 0), "support": 1, "elbow_l": (1, 0, -0.6), "elbow_r": (-1, 0, -0.6), "prop_l": 1, "prop_r": 1}
+PRONE_CARRY_ONE = {**FLAT, **PRONE_LEFT, "clavicle_r": (0, 0, 14), "grip": (-3.3, -10.2, 2.4, 0, 6, 0), "elbow_r": (-0.6, 0.4, -1), "prop_r": 1}
+PRONE_AIM = {**FLAT, "hips": (82, 0, -14), "spine": (-12, -12, 0), "chest": (-5, -18, 0), "gaze": (2, 0, -5), "clavicle_l": (-6, 0, -30), "clavicle_r": (0, 5, 8), "grip": (-4.6, -5.9, 3.0, 0, 0, 0), "support": 1, "prop_l": 1, "prop_r": 1,
+             "ankle_l": (5.1, 11.0, 1.6, 34, 130), "ankle_r": (0.5, 11.95, 1.4, 12, 134), "elbow_l": (1, 0, -0.6), "elbow_r": (-1, 0, -0.6)}
+PRONE_AIM_ONE = {**FLAT, **PRONE_LEFT, "gaze": (3, 0, 0), "clavicle_r": (0, 4, 16), "grip": (-2.9, -11.1, 3.8, 0, 0, 0), "elbow_r": (-0.6, 0.2, -1), "prop_r": 1}
 
 # In the air the legs trail behind a body that leans into the flight.
 AIR = {"move": (0, -0.6, 0.6), "hips": (30, 0, 0), "spine": (-9, 0, 0), "chest": (-10, 0, 0), "gaze": (3, 0, 0), "ankle_l": (1.75, 5.1, 4.1, 8, 58), "ankle_r": (-1.6, 5.9, 4.5, 6, 64)}
@@ -362,8 +383,8 @@ def walking(t):
         y, z, up = stride(q, 0.60, WALK, -5.7, (-20, 0.5, 48), [(0.72, 4.3, 4.35, 58), (0.84, -1.6, 3.5, 18), (0.94, -5.9, 2.75, -16)])
         pose[f"ankle_{s}"] = (x * 1.3, y, z, 7, up)
         lead = cos(TAU * (q + 0.02))  # 1 when this leg is in front.
-        pose[f"upperarm_{s}"] = (19 * lead - 1, 0, x * -7)
-        pose[f"forearm_{s}"] = (-29 + 9 * lead, 0, 0)
+        pose[f"upperarm_{s}"] = (15 * lead + 5, x * -3, x * -7)
+        pose[f"forearm_{s}"] = (-20 + 4 * lead, 0, 0)
         pose[f"clavicle_{s}"] = (0, x * 3, 0)
     lead, carry = cos(TAU * (p + 0.02)), sin(TAU * p)  # carry is 1 with the weight on the left leg.
     pose.update({"move": (0.38 * carry, 0, -0.72 - 0.5 * cos(2 * TAU * p)), "hips": (3, -2.4 * carry, -6 * lead), "spine": (2, 2.6 * carry, 5 * lead), "chest": (2, 0.8 * carry, 7 * lead), "gaze": (3, 0, 0)})
@@ -426,7 +447,8 @@ def crawling(pose):
                 continue
             out.update({f"palm_{s}": (x * 2.7, -9.7 - CRAWL / 2 * ahead, 0.95 + up, 0, -14), f"press_{s}": 1, f"elbow_{s}": (x * 0.6, 0.5, -0.8)})
         roll = sin(TAU * t)
-        out["hips"], out["chest"] = (82, 0, 3 + 4 * roll), (-17, 3 * roll, -7 * roll)
+        down, side, left = pose["chest"]
+        out["hips"], out["chest"] = (82, 0, 3 + 4 * roll), (down, side + 3 * roll, left - 7 * roll)
         if "grip" in pose:
             x, y, z, *aim = pose["grip"]
             out["grip"] = (x, y - 0.9 * sin(TAU * t), z + 0.25 * abs(cos(TAU * t)), *aim)
