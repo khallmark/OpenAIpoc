@@ -1533,8 +1533,7 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
     return behind;
 }
 
-// `lab` is the ?lab experiment. Without it nothing here changes.
-export function renderer(canvas, lab = null) {
+export function renderer(canvas) {
     // The opaque scene is cached offscreen. Animated frames redraw only the
     // composite, glass, lift light, rain and lightning on top of it.
     const gl = canvas.getContext('webgl2', {alpha:true, antialias:!window.touchGPU});
@@ -1621,7 +1620,9 @@ export function renderer(canvas, lab = null) {
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    const trial = lab?.open(gl, fragment), artwork = lab && gl.getParameter(gl.TEXTURE_BINDING_2D);
+    const artwork = gl.getParameter(gl.TEXTURE_BINDING_2D);
+    // The Lighting button brings these. Until then nothing here changes.
+    let lab, trial;
     const lampTexture = gl.createTexture(), lampSpriteTexture = gl.createTexture();
     const halo = link(haloFragment, haloVertex, ['sceneDepth','cut','time','strength']);
     gl.useProgram(halo.program);
@@ -1654,7 +1655,7 @@ export function renderer(canvas, lab = null) {
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
         gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
         gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 32, 24);
-        if (lab) gl.bindTexture(gl.TEXTURE_2D, artwork);
+        if (trial) gl.bindTexture(gl.TEXTURE_2D, artwork);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, atlas.width, atlas.height, 0,
                       gl.RGBA, gl.UNSIGNED_BYTE, null);
         window.uploadRows(gl, atlas.width, atlas.height, gl.RGBA, gl.UNSIGNED_BYTE, atlas.pixels);
@@ -2679,5 +2680,16 @@ export function renderer(canvas, lab = null) {
         }
         return drawn ? 'traced' : traced || animate || (parade && time!=null);
     }
-    return {setAtlas, setMap, setRoster: fx.setRoster, setUnits: u => { units = u; }, draw};
+    /** Add the lab's filter and tracer, with the map already on screen if any. */
+    function setLab(next) {
+        const opened = next.open(gl, fragment);
+        if (art) opened.art.adopt(artwork, materials, art.width, art.height);
+        if (map) {
+            opened.tracer.load(model, map);
+            opened.tracer.place(cells, rearSprites);
+        }
+        lab = next;
+        trial = opened;
+    }
+    return {setLab, setAtlas, setMap, setRoster: fx.setRoster, setUnits: u => { units = u; }, draw};
 }

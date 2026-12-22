@@ -1,5 +1,6 @@
-// Experiment. A viewer imports this file only when its address has ?lab, and
-// draws exactly as before without it. ?lab=undither,path starts with both on.
+// The effects behind the Lighting button. A viewer imports this file on the
+// first press and draws exactly as before until then. An address with ?lab
+// opens the panel at once, and ?lab=undither,path starts with both on.
 import {createUndither, undithered} from './undither.js';
 import {createTracer} from './trace.js';
 import {createPathTracer, shows, tools} from './pathtrace.js';
@@ -18,18 +19,26 @@ export function panel(allowed, redraw, measure, scenes=shows) {
     document.body.append(host);
     const root=host.attachShadow({mode:'open'});
     root.innerHTML=`<style>
-        :host{position:fixed;z-index:20;right:96px;top:156px;background:#091929f2;border:1px solid #c98a4b;border-radius:9px;padding:8px 10px;font:600 13px/1.4 system-ui;color:#fff;max-width:230px}
+        :host{position:fixed;z-index:20;right:96px;top:156px;background:#091929f2;border:1px solid #c98a4b;border-radius:9px;padding:8px 10px;font:600 13px/1.4 system-ui;color:#fff;max-width:230px;max-height:calc(100dvh - 250px);overflow:auto}
+        :host([hidden]){display:none}
+        @media(max-width:770px){:host{right:10px;top:auto;bottom:112px;max-height:42dvh}}
         b{display:block;color:#ffce87;margin-bottom:4px}label{display:flex;gap:7px;align-items:center;min-height:30px;cursor:pointer}input{accent-color:#ffb15e;width:17px;height:17px;margin:0}
         button{font:inherit;color:#fff;background:#24415a;border:1px solid #507184;border-radius:6px;padding:6px 9px;cursor:pointer}button:disabled{opacity:.5}select{font:inherit;color:#fff;background:#24415a;border:1px solid #507184;border-radius:6px;padding:5px;width:100%;margin:3px 0}
         pre{font:11px/1.45 ui-monospace,monospace;white-space:pre-wrap;margin:6px 0 0;color:#c6deec}pre:empty{display:none}
         :focus-visible{outline:2px solid #8de8f6}
-        </style><b>Lab experiment</b>`;
+        </style><b>Lighting lab</b>`;
     for (const key of allowed) {
         const box=Object.assign(document.createElement('input'),{type:'checkbox',id:key,checked:state[key]});
         const label=document.createElement('label');
         label.append(box,names[key]);
         root.append(label);
-        box.onchange=()=>{state[key]=box.checked;redraw()};
+        box.onchange=()=>{
+            state[key]=box.checked;
+            // Only the Dynamic lighting can be traced.
+            const dynamic=document.getElementById('dynamic');
+            if (key==='path' && box.checked && dynamic?.getAttribute('aria-pressed')==='false') dynamic.click();
+            redraw();
+        };
     }
     if (allowed.includes('path')) {
         const pick=document.createElement('select'), size=document.createElement('select');
@@ -69,7 +78,10 @@ export function panel(allowed, redraw, measure, scenes=shows) {
             redraw();
         };
     }
-    return {state, set(values) {
+    return {state, remove:()=>host.remove(), toggle() {
+        host.hidden=!host.hidden;
+        return !host.hidden;
+    }, set(values) {
         Object.assign(state,values);
         for (const key of allowed) root.getElementById(key).checked=!!state[key];
         redraw();

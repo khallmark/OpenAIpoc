@@ -1,4 +1,4 @@
-// Experiment, loaded only by ?lab. Rebuild the tone that the 1997 artists
+// For the Lighting button. Rebuild the tone that the 1997 artists
 // dithered between palette entries. It runs once per texture, in texels, so it
 // can't shimmer with the camera, and it never sees screen edges or effects.
 //

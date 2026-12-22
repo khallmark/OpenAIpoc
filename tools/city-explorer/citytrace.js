@@ -1,4 +1,4 @@
-// Experiment, loaded only by ?lab. The path tracer of pathtrace.js for City.
+// For the Lighting button. The path tracer of pathtrace.js for City.
 //
 // Traced: every triangle of the map, for the sun or moon, the street lamps the
 // viewer already lists, shots, bounced light and reflections in wet paving,

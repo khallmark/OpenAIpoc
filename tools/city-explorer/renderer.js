@@ -661,6 +661,8 @@ function uploadShadow(unit,bytes){
 }
 window.materialMap(gl,atlasWidth,atlasHeight,repaint(colors),sharedShapes?surface:null);
 gl.uniform1i(uniform('materials'),5);
+// Craft borrow this unit later, so note the city's own map for the lab.
+gl.activeTexture(gl.TEXTURE5);const reliefMap=gl.getParameter(gl.TEXTURE_BINDING_2D);
 gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_3D,gl.createTexture());
 gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,400,400,24,0,gl.RED,gl.UNSIGNED_BYTE,occupancy);
 gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAX_LEVEL,1);
@@ -677,14 +679,6 @@ gl.uniform2f(uniform('beacon'),views[1][0],views[1][1]);
 gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,400*lampSlots,400,0,gl.RGBA,gl.UNSIGNED_BYTE,lights);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.uniform1i(uniform('street'),7);
-const art=lab?.artSwitch(gl);
-if(lab){
- gl.activeTexture(gl.TEXTURE5);
- const reliefMap=gl.getParameter(gl.TEXTURE_BINDING_2D);
- gl.activeTexture(gl.TEXTURE0);
- // The last row holds loose palette entries, not a picture.
- art.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});
-}
 let cityShade,comparisonShade;
 function createSun(){
  const size=window.touchGPU?2048:3376,depth=gl.createTexture(),frame=gl.createFramebuffer();
