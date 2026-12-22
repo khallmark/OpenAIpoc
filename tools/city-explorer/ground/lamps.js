@@ -45,7 +45,8 @@ float lampShine(int sprite, vec3 paint) {
 // A soft halo in the air around each lamp. It shows through the haze, and fades
 // where a surface cuts into it instead of ending on a hard line. Units and
 // moving props are not in the scene's depth, so the glow comes in slices from
-// front to back, and each hides only the ones behind it.
+// front to back. A unit hides the ones behind it. Each slice holds a quarter of
+// the light, so they lie close to the lamp, where the glow is densest.
 export const haloSlices = 4;
 export const haloVertex = `#version 300 es
 ${project}
@@ -57,7 +58,7 @@ out vec2 q;
 flat out vec3 glow;
 flat out float size, behind;
 void main() {
-    behind=(float(gl_InstanceID%${haloSlices})+.5)/${haloSlices}.;
+    behind=.6+.27*float(gl_InstanceID%${haloSlices});
     q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.;
     size=lamp.w*1.414;
     glow=tint*strength/${haloSlices}.*(.94+.06*sin(time*2.3+dot(lamp.xy,vec2(.31,.17))));
