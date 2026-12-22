@@ -831,9 +831,9 @@ function spaceportFin(){
   quad(a,A,B,b,26);
   quad(b,B,C,c,24);
   quad(c,C,D,d,241);
-  for(const u of [5,11]){
-   extrusion(shape,side*u,side*(u+3),[[-27,32],[-25,34],[-5,34],[-3,32]],[26,21,24],147);
-  }
+  // The shorter plate sits inboard, leaving a step along the outer edge.
+  extrusion(shape,side*4,side*13,[[-27,32],[-26,34],[-5,34],[-4,32]],[26,22,24],147);
+  extrusion(shape,side*4,side*9,[[-25,34],[-24,36],[-8,36],[-7,34]],[26,20,23],147);
  }
  return shape;
 }
