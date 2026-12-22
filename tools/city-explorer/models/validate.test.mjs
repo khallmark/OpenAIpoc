@@ -212,8 +212,9 @@ const DEEPER = {
     elbow_l: [[/^crawl_two/, 0.79], [/^fire_prone$/, 0.88], [/^(aim|raise|lower)_prone$|prone.*_two_handed$/, 0.71]],
   },
 };
-test("kneeling knees and prone elbows rest on the floor", () => {
-  const clips = parse(file("humanoid-clips")), bones = scene(clips.json).names, wrong = [];
+/** The knees and elbows of these models that rest too deep or too high, each model in the clips it plays. */
+const floating = (ids, clipsOf, deeper = DEEPER, higher = {}) => {
+  const clips = parse(file(clipsOf)), bones = scene(clips.json).names, wrong = [];
   const tracks = (f, name) => {
     const a = f.json.animations?.find((a) => a.name === name);
     return (a?.channels ?? []).map((c) => {
@@ -221,8 +222,8 @@ test("kneeling knees and prone elbows rest on the floor", () => {
       return { node: bones.get(bone), path: c.target.path, times: read(f, input).data, ...read(f, output) };
     }).filter((t) => t.node !== undefined); // without cloth
   };
-  // The height row of each bone's matrix in every frame. All people share one
-  // rest pose, and their tracks have a key for each frame.
+  // The height row of each bone's matrix in every frame. These models share one
+  // rest pose, and their tracks have a key for each frame, or one if they rest.
   const play = (all) => Array.from({ length: Math.round(Math.max(...all.map((t) => t.times.at(-1))) * 24) + 1 }, (_, frame) => {
     const nodes = clips.json.nodes.map((n) => ({ ...n }));
     for (const { node, path, times, data, n } of all) {
@@ -235,8 +236,8 @@ test("kneeling knees and prone elbows rest on the floor", () => {
     const base = tracks(clips, name);
     return [name, { base, frames: play(base) }];
   }));
-  for (const name of readdirSync(new URL("glb", import.meta.url))) {
-    const id = name.slice(0, -4), f = parse(file(id)), { json } = f;
+  for (const id of ids) {
+    const f = parse(file(id)), { json } = f;
     if (info(json).rig !== "humanoid" || info(json).kind === "clips") continue;
     const skin = json.skins[0], bind = read(f, skin.inverseBindMatrices).data;
     const joints = skin.joints.map((j) => json.nodes[j].name), skins = { knee_l: new Map(), knee_r: new Map(), elbow_l: new Map(), elbow_r: new Map() };
@@ -263,17 +264,34 @@ test("kneeling knees and prone elbows rest on the floor", () => {
           }
           return least;
         });
-        const deep = -Math.min(...low), limit = DEEPER[id]?.[part]?.find(([clip]) => clip.test(name))?.[1] ?? FLOOR;
+        const deep = -Math.min(...low), allowed = (by) => by[id]?.[part]?.find(([clip]) => clip.test(name))?.[1] ?? FLOOR, limit = allowed(deeper);
         if (deep > limit) wrong.push(`${id} ${name}: ${part} is ${deep.toFixed(2)} in the floor, limit ${limit}`);
         // The joints that carry the body also have to reach the floor.
         const rests = part === "knee_l" ? /^((aim|fire)_)?kneel(_(one|two)_handed)?$/ : part.startsWith("elbow") ? /^((aim|fire)_)?prone(_(one|two)_handed)?$/ : null;
-        const high = Math.max(...low);
-        if (rests?.test(name) && high > FLOOR) wrong.push(`${id} ${name}: ${part} is ${high.toFixed(2)} above the floor, limit ${FLOOR}`);
+        const high = Math.max(...low), most = allowed(higher);
+        if (rests?.test(name) && high > most) wrong.push(`${id} ${name}: ${part} is ${high.toFixed(2)} above the floor, limit ${most}`);
       }
     }
   }
-  assert.deepEqual(wrong, []);
-});
+  return wrong;
+};
+const listed = (folder) => readdirSync(new URL(folder, import.meta.url)).filter((n) => n.endsWith(".glb")).map((n) => n.slice(0, -4));
+test("kneeling knees and prone elbows rest on the floor", () => assert.deepEqual(floating(listed("glb"), "humanoid-clips"), []));
+// The same for suits cut to a body: Megapol's knee trim, and Marsec's left elbow.
+const FITTED_DEEPER = {
+  "civilian-female-2.megapol": { knee_l: [[/^(kneel_to_prone|prone_to_kneel)/, 0.52]] },
+  "older-man.megapol": { knee_l: [[/prone/, 0.53]], knee_r: [[/_prone$/, 0.52]] },
+  "strong-woman.megapol": { knee_r: [[/^(kneel_to_prone|prone_to_kneel)/, 0.53]] },
+};
+const FITTED_HIGHER = {
+  "civilian-female-1.marsec": { elbow_l: [[/^(aim|fire)_prone$/, 0.57]] },
+  "civilian-female-2.marsec": { elbow_l: [[/^aim_prone$/, 0.54]] },
+  "older-woman.marsec": { elbow_l: [[/^aim_prone$/, 0.54]] },
+};
+for (const clips of listed("humans/glb").filter((id) => id.endsWith(".clips"))) {
+  const body = clips.slice(0, -6);
+  test(`knees and elbows of the ${body} rest on the floor`, () => assert.deepEqual(floating(listed("humans/glb").filter((id) => id.startsWith(`${body}.`)), clips, FITTED_DEEPER, FITTED_HIGHER), []));
+}
 
 test("cloth lasts as long as its clip", () => {
   const read_ = (id) => check(file(id), id, { stale: false }).info, dress = read_("civilian-female-2"), clips = read_("humanoid-clips");
