@@ -92,7 +92,8 @@ The Disruptor's long elbow fin would go through the floor when its wearer lies
 down. `export.py` rests those elbows higher and stores the arm turns in the
 suit's own file. They play only when the Disruptor is the suit that the other
 parts are put on. With a weapon in both hands, `steady()` in `stage.js` moves
-the left hand afterwards and lifts the elbow again if the fin needs it.
+the left hand afterwards and lifts the elbow again if the fin needs it. It does
+the same for the rim of Marsec's upper arm.
 
 `unsimplified.py` builds the same suits without thinning them, both before and
 after the fitting, so that a check can see what the simpler levels lose.

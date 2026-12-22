@@ -296,7 +296,7 @@ test("the page offers every body that has files", () => {
   assert.deepEqual([...bodies.matchAll(/"([^"]+)":/g)].map(([, id]) => `${id}.clips`).sort(), listed("humans/glb").filter((id) => id.endsWith(".clips")).sort());
 });
 
-test("the Disruptor's elbow fin stays out of the floor with every weapon", async () => {
+test("the left elbows of the Disruptor and Marsec stay out of the floor with every weapon", async () => {
   // stage.js is written for a page. Read its files from disk and skip the pictures.
   const three = new URL("../characters/three.module.min.js", import.meta.url).href, web = fetch;
   registerHooks({ resolve: (name, context, next) => next(name === "three" ? three : name, context) });
@@ -304,7 +304,9 @@ test("the Disruptor's elbow fin stays out of the floor with every weapon", async
   const { T, load, attach, pose } = await import("./stage.js"), wrong = [], p = new T.Vector3(), q = new T.Vector3();
   const weapons = listed("glb").filter((id) => ["grip", "support"].every((s) => node(parse(file(id)).json, s)));
   assert.ok(weapons.length >= 18);
-  for (const [id, folder] of [["xcom-disruptor", "glb/"], ...listed("humans/glb").filter((id) => id.endsWith(".xcom-disruptor")).map((id) => [id, "humans/glb/"])]) {
+  const suits = ["glb/", "humans/glb/"].flatMap((folder) => listed(folder).filter((id) => /^(.+\.)?(xcom-disruptor|marsec)$/.test(id)).map((id) => [id, folder]));
+  assert.equal(suits.length, 22);
+  for (const [id, folder] of suits) {
     const model = await load(id, folder), arm = [];
     model.root.getObjectByName("left_arm").traverse((o) => { if (o.isMesh) arm.push(o); });
     for (const name of weapons) {

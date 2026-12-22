@@ -163,24 +163,24 @@ export function pose(model, name, time = 0, over) {
 
 const DEEP = 0.2; // Skin may press this far into the floor, as in floor_parts.py.
 
-/** The tip of a fin that reaches more than a unit behind the left elbow, in the
- *  forearm's space. Only the Disruptor's arm has one, on any body. */
-function fin(root, fore, hand) {
-  for (const mesh of skinned(root.getObjectByName("left_arm") ?? root)) {
+/** The skin of the left arm that is fixed to one bone and reaches more than
+ *  0.6 units past the elbow: the Disruptor's fin and the rim of Marsec's upper
+ *  arm. Each comes as 0 for the upper arm or 1 for the forearm, and the point
+ *  in that bone's space. The shortest rim reaches 0.85 and everyone else's skin
+ *  0.47 at most. A shorter edge would not be lifted; the test looks for that. */
+function edges(root, upper, fore, hand) {
+  return skinned(root.getObjectByName("left_arm") ?? root).flatMap((mesh) => {
     const shape = mesh.geometry.levels?.[0] ?? mesh.geometry, { position, skinIndex, skinWeight } = shape.attributes;
-    if (shape.fin === undefined) {
-      const bone = mesh.skeleton.bones.indexOf(fore), back = hand.position.clone().normalize().negate(), p = new T.Vector3();
-      const toBone = new T.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[bone], mesh.bindMatrix);
-      let far = 1;
-      shape.fin = null;
+    return (shape.edges ??= [[upper, fore.position.clone().normalize(), fore.position.length()], [fore, hand.position.clone().normalize().negate(), 0]].flatMap(([node, along, end], joint) => {
+      const bone = mesh.skeleton.bones.indexOf(node), toBone = new T.Matrix4().multiplyMatrices(mesh.skeleton.boneInverses[bone], mesh.bindMatrix), found = [];
       for (let i = 0; i < position.count; i++) {
         if (skinIndex.getX(i) !== bone || skinWeight.getX(i) < 0.99) continue;
-        const reach = p.fromBufferAttribute(position, i).applyMatrix4(toBone).dot(back);
-        if (reach > far) { far = reach; shape.fin = p.clone(); }
+        const p = new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(toBone);
+        if (p.dot(along) - end > 0.6) found.push([joint, p]);
       }
-    }
-    if (shape.fin) return shape.fin;
-  }
+      return found;
+    }));
+  });
 }
 
 /** Bring the left hand to the support point of the weapon in the right hand.
@@ -208,15 +208,20 @@ export function steady(model) {
   swing(upper, e.clone().sub(s), elbow.clone().sub(s));
   swing(fore, at(hand).sub(at(fore)), s.clone().addScaledVector(dir, d).sub(at(fore)));
   // Turn the arm about the line from shoulder to hand, no further than it takes
-  // to bring a fin out of the floor.
-  const tip = fin(model.root, fore, hand);
-  if (tip) {
-    const from = fore.localToWorld(tip.clone()).sub(s), side = from.clone().projectOnPlane(dir), high = side.y, turned = dir.clone().cross(side).y;
-    const need = model.root.localToWorld(new T.Vector3(0, -DEEP, 0)).y - s.y - from.y + high;
-    if (high < need) {
-      const top = Math.atan2(turned, high), rest = Math.acos(Math.min(1, need / Math.hypot(high, turned)));
-      face(upper, new T.Quaternion().setFromAxisAngle(dir, top - Math.sign(top) * rest).multiply(upper.getWorldQuaternion(new T.Quaternion())));
-    }
+  // to bring its hard edges out of the floor. Each is out within `rest` of the
+  // angle `top`, where it is highest.
+  const floor = model.root.localToWorld(new T.Vector3(0, -DEEP, 0)).y - s.y;
+  const limits = edges(model.root, upper, fore, hand).map(([joint, p]) => {
+    const from = [upper, fore][joint].localToWorld(p.clone()).sub(s), side = from.clone().projectOnPlane(dir), turned = dir.clone().cross(side).y;
+    return [Math.atan2(turned, side.y), Math.acos(T.MathUtils.clamp((floor - from.y + side.y) / Math.hypot(side.y, turned), -1, 1))];
+  });
+  const clear = (turn) => limits.every(([top, rest]) => Math.cos(turn - top) > Math.cos(rest) - 1e-6);
+  if (!clear(0)) {
+    // Outwards if that is under 50 degrees, as with every two-handed weapon: the
+    // shortest way can change sides within a clip, and the elbow would jump.
+    const turns = limits.flatMap(([top, rest]) => [top - rest, top + rest]).map((a) => Math.atan2(Math.sin(a), Math.cos(a))).filter(clear).sort((a, b) => Math.abs(a) - Math.abs(b));
+    const turn = turns.find((a) => a > 0 && a < T.MathUtils.degToRad(50)) ?? turns[0] ?? 0;
+    face(upper, new T.Quaternion().setFromAxisAngle(dir, turn).multiply(upper.getWorldQuaternion(new T.Quaternion())));
   }
   face(hand, facing);
 }
