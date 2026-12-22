@@ -8,12 +8,26 @@ numbers them alike.
 
 The icons decide what sits where. They are drawn at 16 pixels per cell, and all
 widths, lengths and distances here are read off them. The plates add the open
-fan, the ribs and the colours: SD engines are silver, Metro engines are brass.
-Blades, spinner and lip follow photographs of real turbofans."""
+fan and the ribs. The icons also decide the finish: dark, sooty iron on every
+engine. Metro ribs and pipes keep a trace of the brass on their plates. The shapes
+of blades, spinner and lip follow photographs of real turbofans."""
 
 from equipment_parts import *
 
 USES = ["equipment_parts.py"]
+
+
+def sooty(light, soot, heavy=0.62):
+    """Used metal: a cast grain, thin scratches along the engine and a film of
+    soot that is thickest in the scratches."""
+    def paint(n, c, r):
+        film = n.ramp(n.noise(3.2, 6, rough=0.75), 0.42, 0.72)
+        scratch = n.ramp(n.noise(1.0, 5, n.scaled((30, 2.2, 30)), 0.75), 0.50, 0.66)
+        grain = n.noise(48, 2, rough=0.6)
+        k = n.math("MULTIPLY", n.math("ADD", n.math("MULTIPLY", film, 0.45), n.math("MULTIPLY", scratch, 0.55)), heavy)
+        c = n.mix(n.math("MULTIPLY", n.ramp(grain, 0.40, 0.65), 0.5), c, rgb(light))
+        return n.mix(k, c, rgb(soot)), n.math("ADD", r, n.math("MULTIPLY", k, 0.3)), (grain, 0.004)
+    return paint
 
 
 def machinery(bright):
@@ -25,7 +39,7 @@ def machinery(bright):
         row = n.math("FRACT", n.math("MULTIPLY", turn, 40.0))
         pipe_ = n.math("SINE", n.math("MULTIPLY", row, pi))
         clamp = n.math("GREATER_THAN", n.math("FRACT", n.math("MULTIPLY", x[1], 4.5)), 0.80)
-        some = n.math("GREATER_THAN", n.noise(1.0, 0, n.new("CombineXYZ", {0: n.math("FLOOR", n.math("MULTIPLY", turn, 40.0)), 1: n.math("FLOOR", n.math("MULTIPLY", x[1], 4.5))}).outputs[0]), 0.47)
+        some = n.math("GREATER_THAN", n.noise(1.0, 0, n.new("CombineXYZ", {0: n.math("FLOOR", n.math("MULTIPLY", turn, 40.0)), 1: n.math("FLOOR", n.math("MULTIPLY", x[1], 4.5))}).outputs[0]), 0.36)
         k = n.math("MULTIPLY", n.ramp(pipe_, 0.35, 0.8), n.math("MAXIMUM", some, clamp))
         return n.mix(n.math("MULTIPLY", k, 0.8), c, rgb(bright)), r, (n.math("ADD", pipe_, clamp), 0.03)
     return paint
@@ -105,7 +119,7 @@ def cans(m, M, q, k, skin):
     m.xf = Matrix()
 
 
-def turbine(M, r, k, cowl="steel", rib="copper", tail="steel", n=48, busy=False):
+def turbine(M, r, k, cowl, rib, tail, n=48, busy=False):
     """The casing and, as its own node, the fan on the shaft that turns in it.
     r is the radius of the cowl and k stretches the length. n is the number of
     sides. Engines that carry several turbines use fewer, and up to 40 also
@@ -152,7 +166,7 @@ def turbine(M, r, k, cowl="steel", rib="copper", tail="steel", n=48, busy=False)
     return m.object(), fan
 
 
-def booster(M, q, k, cowl="steel", rib="copper", n=28):
+def booster(M, q, k, cowl, rib, n=28):
     """A slim turbine. Below 24 sides it loses its groove and its clamp."""
     m, fine = Mesh("booster"), n >= 24
     cowl, rib = getattr(M, cowl), getattr(M, rib)
@@ -217,21 +231,30 @@ def pipe(m, mat, path, r=0.09):
 SIDES = "l", "r", "top"  # the order of a row
 
 
-def engine(p, cores, extra=None, small=(), metro=False, cowl=None, tail="steel", sides=48, slim=28, busy=False):
+def engine(p, cores, extra=None, small=(), metro=False, sides=48, slim=28, busy=False):
     """cores: [(x, y, z, radius, stretch)]; small: the same for boosters, with
     a scale instead of a radius. Rows of one size share one mesh. slim is the
     number of sides of a booster, and of a turbine beside a larger one."""
     def make():
-        M = coat(p, "black", "copper", "jet", "chrome", "graphite", "rubber", "white")
-        # Turned metal has an even polish. The shared steel and brass vary theirs,
-        # which bends the reflections on a surface this round.
-        for name, slot, *look in (
-            ("steel", "plate", 0xC6C8CC, 0.27, 0.95), ("blade", "blade.plate", 0xBFC1C7, 0.36, 0.45),
-            ("spinner", "spinner.dark", 0x2A2C32, 0.32, 0.45), ("brass", "brass.plate", 0xB9AE78, 0.29, 0.85),
+        M = coat(p, "black", "jet", "graphite", "rubber")
+        # The sprites show dark, used iron with hardly any colour in it. Only
+        # the Metro fittings keep a trace of the brass on their plates.
+        dirt = dict(grime=(0x0E0D0C, 0.85), grime_size=0.8, wear=(0xB4B4B0, 0.55), bevel=0.03)
+        for name, slot, hue, rough, metal, light, soot in (
+            ("steel", "plate", 0x868687, 0.36, 0.9, 0xA2A2A0, 0x1E1C1A), ("copper", "rust.trim", 0x453A32, 0.55, 0.7, 0x5E5046, 0x14110F),
+            ("chrome", "worn.trim", 0xAFB0B1, 0.32, 0.92, 0xC8C8C6, 0x2C2A28), ("brass", "brass.plate", 0x747062, 0.44, 0.85, 0x918B76, 0x1B1812),
         )[:4 if metro else 3]:
+            material(f"{p}.{slot}", hue, rough, metal, custom=sooty(light, soot), **dirt)
+            setattr(M, name, f"{p}.{slot}")
+        for name, slot, *look in (("blade", "blade.plate", 0x4A4B4E, 0.46, 0.7), ("spinner", "spinner.dark", 0x1C1D20, 0.45, 0.45), ("white", "swirl.paint", 0x8A8986, 0.6, 0.0)):
             material(f"{p}.{slot}", *look, bevel=0)
             setattr(M, name, f"{p}.{slot}")
-        material(f"{p}.works.dark", 0x24262B, 0.42, 0.75, custom=machinery(0xA79A5C if metro else 0x9A9DA3), bevel=0)
+        # Joints, a hatch and rivets on the casings of the turbines.
+        if cores:
+            q, k = cores[0][3] / 0.90, cores[0][4]
+            COATS["iron"] = ("plate", 0x868687, 0.36, 0.9, dict(custom=sooty(0xA2A2A0, 0x1E1C1A), **dirt))
+            M.casing = worked(p, "casing", "iron", seam(-1.72 * k, 0.014), rivets(-1.66 * k, 32, 0.90 * q, 0.020), seam(0.98 * k, 0.014), rivets(1.05 * k, 28, 0.82 * q, 0.020), panel(1.12 * k, 1.72 * k, 20, 62, 0.77 * q), deep=0.004)
+        material(f"{p}.works.dark", 0x343435, 0.55, 0.3, custom=machinery(0xA8A390 if metro else 0xACACAB), bevel=0)
         M.works = f"{p}.works.dark"
         ribs = "brass" if metro else "copper"
         big = max((row[3] for row in cores), default=0)
@@ -245,10 +268,10 @@ def engine(p, cores, extra=None, small=(), metro=False, cowl=None, tail="steel",
                     copies += zip(built[kind, r, k], (name, jet, blades), (at, at, at))
                     continue
                 if kind == "turbine":
-                    ob, spin = turbine(M, r, k, cowl or ("brass" if metro else "steel"), ribs, tail if r < big else "steel", sides if r == big else slim, busy)
+                    ob, spin = turbine(M, r, k, "casing", ribs, "casing", sides if r == big else slim, busy)
                     fire = flame(M, r / 0.90, k)
                 else:
-                    (ob, spin), fire = booster(M, r, k, "brass" if metro else "steel", ribs, slim), flame(M, r * 0.36, k * 0.72)
+                    (ob, spin), fire = booster(M, r, k, "steel", ribs, slim), flame(M, r * 0.36, k * 0.72)
                 built[kind, r, k] = ob, fire, spin
                 for part, called in zip(built[kind, r, k], (name, jet, blades)):
                     part.name, part.matrix_world = called, Matrix.Translation(at)
@@ -377,7 +400,7 @@ SPEC = {
     "metro-roadhog": ("METRO_ROADHOG", [2, 2], dict(cores=[], small=[(0.73, -0.35, 0, 1.46, 0.92), (-0.73, -0.35, 0, 1.46, 0.92)], extra=roadhog, metro=True)),
     "metro-roadgrav": ("METRO_ROADGRAV", [2, 2], dict(cores=[(0.36, 0, 0, 1.05, K)], extra=roadgrav, metro=True, busy=True)),
     "metro-turbograv": ("METRO_TURBOGRAV", [2, 3], dict(cores=[], small=[(0.87, -0.55, 0, 1.92, 1.32), (-0.87, -0.55, 0, 1.92, 1.32)], extra=turbograv, metro=True)),
-    "metro-powergrav": ("METRO_POWERGRAV", [2, 4], dict(cores=[(0, 0, 0, 0.82, 1.08)], extra=powergrav, metro=True, cowl="steel", busy=True)),
-    "metro-multipower-plus": ("METRO_MULTIPOWER_PLUS", [4, 4], dict(cores=[(1.28, 0, 0, 0.82, L), (-1.28, 0, 0, 0.82, L), (0, 0.42, 1.60, 1.23, 0.91)], extra=multipower, metro=True, cowl="steel", tail="brass", sides=32, slim=26)),
+    "metro-powergrav": ("METRO_POWERGRAV", [2, 4], dict(cores=[(0, 0, 0, 0.82, 1.08)], extra=powergrav, metro=True, busy=True)),
+    "metro-multipower-plus": ("METRO_MULTIPOWER_PLUS", [4, 4], dict(cores=[(1.28, 0, 0, 0.82, L), (-1.28, 0, 0, 0.82, L), (0, 0.42, 1.60, 1.23, 0.91)], extra=multipower, metro=True, sides=32, slim=26)),
 }
 MODELS = {p: (engine(p, **how), pod(size, "engine", item, inferred=["underside"])) for p, (item, size, how) in SPEC.items()}
