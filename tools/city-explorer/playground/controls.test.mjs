@@ -36,6 +36,14 @@ async function scenarios() {
     p.load();
     result.loaded=p.state();
 
+    const clock=p.$('[type=range]');
+    clock.value=clock.max;
+    clock.dispatchEvent(new Event('input'));
+    result.end=p.$('#fire').textContent;
+    p.$('#fire').click();
+    result.again={text:p.$('#fire').textContent,time:+clock.value};
+    p.$('#fire').click();
+
     p=mount();
     alien(p);
     p.set(p.$('#unit'),'agent');
@@ -75,6 +83,9 @@ test('an alien picked before its model loads becomes ready without disturbing ot
         assert.equal(r.loaded.gun,'devastator');
         assert.deepEqual(r.loaded.at,[12,12,2,100,12,11]);
         assert.equal(r.loaded.aiming,'true');
+
+        assert.equal(r.end,'Repeat');
+        assert.deepEqual(r.again,{text:'Pause',time:0},'one press replays a shot dragged to its end');
 
         assert.ok(r.agent.time>0);
         assert.deepEqual(r.agentAfter,r.agent);
