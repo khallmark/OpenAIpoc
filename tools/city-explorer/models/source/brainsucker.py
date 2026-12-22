@@ -5,6 +5,7 @@ from flesh_parts import *
 
 R = "brainsucker"
 HIDE, WET, EYE = f"{R}.hide", f"{R}.gill", f"{R}.eye.gill"
+RIND, CREEPER = f"{R}.pod.hide", f"{R}.pod.vein"
 
 # hip, knee and tip of each leg in the plate's stance
 LEGS = {
@@ -13,9 +14,13 @@ LEGS = {
     "rl": ((1.7, 1.5, 4.1), (3.5, 2.1, 4.2), (3.8, 2.5, 0.0)),
     "rr": ((-1.7, 1.5, 4.1), (-3.5, 2.1, 4.2), (-3.8, 2.5, 0.0)),
 }
+# The pod it hatches from, as height and radius. The rest pose parks it clear of the
+# body, and only the hatch clip brings it in.
+POD, PARK = [(0.0, 2.75), (0.35, 3.30), (1.0, 3.55), (1.9, 3.50), (3.0, 3.05), (4.3, 2.35), (5.5, 1.60), (6.4, 0.95), (6.9, 0.45), (7.05, 0.05)], (0, 0, 20)
 TRUNK = [(0, -4.35, 4.75), (0, -5.0, 3.8), (0, -5.15, 2.9), (0, -5.0, 1.8)]
 BONES = {"root": (None, (0, 0, 0), (0, 0, 1)), "hips": ("root", (0, 0.4, 4.6), (0, 0.4, 6.6)), "dome": ("hips", (0, 0.4, 4.6), (0, 0.4, 7.6)),
          "head": ("hips", (0, -1.8, 5.4), (0, -4.3, 5.0)), "trunk_1": ("head", TRUNK[0], TRUNK[1]), "trunk_2": ("trunk_1", TRUNK[1], TRUNK[2]), "trunk_3": ("trunk_2", TRUNK[2], TRUNK[3])}
+BONES["pod"] = ("root", PARK, (0, 0, 22))
 for _k, (_hip, _knee, _tip) in LEGS.items():
     BONES[f"thigh_{_k}"] = ("hips", _hip, _knee)
     BONES[f"shin_{_k}"] = (f"thigh_{_k}", _knee, _tip)
@@ -51,22 +56,37 @@ def paints(pores, eyes):
         fine = s.folds(s.add(s.mul(s.z, 0.75), s.mul(s.y, 0.65)), 19.0, 3.4, 0.8)
         rest = s.mul(s.inv(rib), s.inv(leg))
         s.over(s.mul(rest, s.inv(fine)), 0x4E240C, 0.34)
-        s.aged(grain, 0x2E0F08, 0xE6B05A, low=0.25, high=0.15)
-        s.over(crown, 0x1E0E09, 0.92)
-        s.over(s.mul(crown, s.ramp(grain, 0.62, 0.95)), 0x5E2C14, 0.50)
+        s.aged(grain, 0x2E0F08, 0xF0C06A, low=0.70, high=0.40)
+        s.over(crown, 0x140A06, 0.95)
+        s.over(s.mul(crown, s.ramp(grain, 0.62, 0.95)), 0x4A2010, 0.40)
         s.over(gold, 0xA86C2A, 0.50)
         s.over(s.ramp(grain, 0.55, 0.25), 0x4A220C, 0.35)
         sore = s.near(pores, 0.30, 0.78)
-        s.over(sore, 0x7A2C18, 0.72)
+        s.over(sore, 0x8E3018, 0.72)
         s.over(s.near(eyes, 0.40, 0.80), 0x4A1C0E, 0.80)
         s.raise_(s.mul(rib, ribs), 1.0)
         s.raise_(s.mul(leg, legs), 0.45)
         s.raise_(s.mul(rest, fine), 0.5)
         s.raise_(grain, 0.30)
         s.gloss(s.blot(1.3, 0.4, 0.7), 0.12)
+        s.gloss(crown, 0.34)
+        s.scales(5.0, 0x1C0905, 0xF4CC84, dark=0.80, lit=0.55, where=s.inv(s.mul(rib, 0.75)), depth=0.8, stretch=(0.8, 0.8, 2.3))
+        s.over(s.mul(trunk, s.ramp(s.z, 3.2, 4.8), s.ramp(s.z, 6.1, 5.3), s.blot(1.1, 0.30, 0.62)), 0x8A3814, 0.45)
+        s.over(crown, 0x120805, 0.62)  # still nearly black under the scales
         return s.done(0.13)
 
-    material(HIDE, 0xB4662A, 0.40, custom=hide, grime=(0x200A05, 0.85), bevel=0, grime_size=0.9)
+    def rind(n, c, r):
+        """The Brainsucker Pod of the UFOpaedia: a gold crown over dark green."""
+        s = Skin(n, c, r)
+        s.over(s.ramp(s.add(s.z, s.mul(s.n.noise(0.9, 3), 1.8)), PARK[2] + 5.0, PARK[2] + 2.2), 0x15220E, 0.95)
+        s.over(s.blot(0.8, 0.45, 0.66), 0x6E5418, 0.45)
+        s.raise_(s.beads(4.0), 0.5)
+        s.scales(6.0, 0x0C1406, 0xFFE8A0, dark=0.60, lit=0.50)
+        return s.done(0.08)
+
+    material(RIND, 0xB48A34, 0.36, custom=rind, grime=(0x060A04, 0.4), bevel=0, grime_size=0.6)
+    material(CREEPER, 0x9A6228, 0.36, vary=(0x5E3812, 1.4, 0.6), grime=(0x120A04, 0.6), bevel=0, grime_size=0.4)
+    material(HIDE, 0xC87028, 0.40, custom=hide, grime=(0x200A05, 0.85), bevel=0, grime_size=0.9)
     material(WET, 0x4A1410, 0.25, vary=(0x120404, 1.6, 0.8), grime=(0x080202, 0.9), bevel=0, grime_size=0.5)
     material(EYE, 0x8E2E40, 0.08, vary=(0x64162A, 1.6, 0.9), grime=(0x120408, 0.9), bevel=0, grime_size=0.5)
 
@@ -75,6 +95,8 @@ def solve(v):
     """Turn one moment of a clip into bones; feet are planted in the world."""
     body = carry(BONES, "hips", v["tilt"], v["body"])
     pose = {"hips": {"turn": v["tilt"], "move": v["body"]}, "dome": {"turn": v.get("sway", (0, 0, 0)), "size": v.get("dome", (1, 1, 1))}, "head": {"turn": v["head"], "size": v.get("face", (1, 1, 1))}}
+    wide, tall, x, y, lean = v.get("pod", (0, 0, 0, 0, 0))
+    pose["pod"] = {"size": (max(0.002, wide), max(0.002, wide), max(0.002, tall)), "turn": (lean, 0.6 * lean, 0), "move": (x - PARK[0], y - PARK[1], 0.05 - PARK[2])}
     for i, a in enumerate(v["trunk"], 1):
         pose[f"trunk_{i}"] = {"turn": (a, 0, v.get("curl", 0) * i * 0.5), "size": v.get(f"gulp{i}", (1, 1, 1))}
     for k in LEGS:
@@ -174,13 +196,14 @@ DOWN = track([
 # Out of the pod: folded flat, one shove, then it shakes itself upright.
 PACK = LOW | {"body": (0, 0, -2.0), "tilt": (6, 0, 0), "head": (14, 0, 0), "trunk": (24, 26, 28), "dome": (0.90, 0.92, 0.86), "fl": (1.7, -2.4, 0.5), "fr": (-1.7, -2.4, 0.5), "rl": (1.9, 1.9, 0.5), "rr": (-1.9, 1.9, 0.5)}
 HATCH = track([
-    (0.00, "l", PACK),
-    (0.16, "s", {"body": (0, 0.1, -2.25), "dome": (0.96, 0.96, 0.76)}),
-    (0.36, "o", {"body": (0, -0.5, 0.35), "tilt": (-9, 0, 0), "head": (-4, 0, 0), "dome": (0.95, 0.96, 1.10), "fl": (2.4, -3.2, 0), "fr": (-2.3, -3.0, 0), "rl": (2.6, 2.8, 0), "rr": (-2.5, 2.7, 0)}),
-    (0.52, "i", {"body": (0.1, -0.45, -0.95), "tilt": (3, 3, 0), "dome": (1.04, 1.04, 0.94), "trunk": (4, -4, -8)}),
-    (0.64, "s", {"tilt": (0, -5, -5), "head": (-18, 0, 9)}),
+    (0.00, "l", PACK | {"pod": (1.0, 1.0, 1.6, 0.6, 0)}),
+    (0.16, "s", {"body": (0, 0.1, -2.25), "dome": (0.96, 0.96, 0.76), "pod": (1.10, 0.92, 1.7, 0.7, 2)}),
+    (0.36, "o", {"pod": (1.12, 0.46, 3.9, 2.6, 6), "body": (0, -0.5, 0.35), "tilt": (-9, 0, 0), "head": (-4, 0, 0), "dome": (0.95, 0.96, 1.10), "fl": (2.4, -3.2, 0), "fr": (-2.3, -3.0, 0), "rl": (2.6, 2.8, 0), "rr": (-2.5, 2.7, 0)}),
+    (0.52, "i", {"pod": (0.95, 0.16, 4.2, 2.9, 0), "body": (0.1, -0.45, -0.95), "tilt": (3, 3, 0), "dome": (1.04, 1.04, 0.94), "trunk": (4, -4, -8)}),
+    (0.64, "s", {"pod": (0.90, 0.14, 4.2, 2.9, 0), "tilt": (0, -5, -5), "head": (-18, 0, 9)}),
     (0.76, "s", {"tilt": (0, 4, 4), "head": (-18, 0, -8)}),
-    (1.10, "s", LOW)], lag={"trunk": 0.05, "dome": 0.02})
+    (0.94, "s", {"pod": (0.55, 0.12, 3.9, 2.7, 0)}),
+    (1.12, "s", LOW | {"pod": (0.0, 0.0, 3.7, 2.6, 0)})], lag={"trunk": 0.05, "dome": 0.02})
 
 
 def build():
@@ -235,9 +258,15 @@ def build():
         m.xf = Matrix.Translation(p) @ q.to_track_quat("Z", "Y").to_matrix().to_4x4() @ Matrix.Rotation(math.radians(-28 if p.x > 0 else 28), 4, "Z")
         m.lathe([(-0.24, 0.66), (0.02, 0.53), (0.12, 0.44), (0.10, 0.36), (-0.08, 0.30)], HIDE, axis="z", sides=16, caps=False, flow=1, squash=(1.12, 0.80))
         m.xf = Matrix()
+    m.bone, m.xf = "pod", Matrix.Translation(PARK)
+    m.lathe(POD, RIND, axis="z", sides=24, caps=True, flow=1)
+    on = lambda a, z: Vector((sin(math.radians(a)), -cos(math.radians(a)), 0)) * (curve(POD, z)[0] + 0.02) + Vector((0, 0, z))
+    for turn in (20, 140, 255):  # creepers climb it and fork
+        for path, r in (([(4, 0.3), (8, 1.4), (0, 2.6), (6, 3.8), (-4, 5.2)], 0.15), ([(2, 2.4), (18, 3.2), (24, 4.2)], 0.10), ([(7, 1.2), (-14, 1.9), (-22, 3.0)], 0.10)):
+            m.tube([on(a + turn, z) for a, z in path], lambda t, r=r: r * (1 - 0.75 * t), CREEPER, sides=6)
+    m.xf = Matrix()
     ob = m.object(arm)
-    part_seams(ob)
-    bake([ob], 1024, occlusion=1.2)
+    bake_hide(ob, 1024, occlusion=1.2)
 
     act(arm, "idle", 3.2, idle, loop=True)
     act(arm, "walk", 0.62, walk, loop=True)
@@ -251,5 +280,5 @@ def build():
 
 
 MODELS = {R: (build, {"kind": "alien", "space": "ground", "status": "pilot", "covers": ["AGENTTYPE_BRAINSUCKER"], "rig": "own",
-                      "inferred": ["back of the dome", "motion between the original frames"]})}
+                      "inferred": ["back of the dome", "inside of the pod", "motion between the original frames"]})}
 USES = ["creature_parts.py", "flesh_parts.py"]

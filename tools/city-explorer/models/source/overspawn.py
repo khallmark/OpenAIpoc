@@ -57,7 +57,7 @@ def paints(cuffs, scars, lips, snouts, pits, creases, toes):
         warp = n.new("VectorMath", {0: n.pos, 1: n.new("VectorMath", {0: n.new("TexNoise", {"Vector": n.pos, "Scale": 0.16, "Detail": 2.0}).outputs["Color"], 1: (9.0, 9.0, 9.0)}, operation="MULTIPLY").outputs[0]}, operation="ADD").outputs[0]
         vein = s.mul(s.ramp(n.cells(0.13, "DISTANCE_TO_EDGE", vector=warp), 0.040, 0.012), s.blot(0.10, 0.42, 0.55))
         s.over(vein, 0x6E2C30, 0.55)
-        grain, lumps = s.beads(1.9), s.beads(0.62)
+        grain, lumps = s.beads(1.35), s.beads(0.62)
         s.over(s.ramp(grain, 0.55, 0.26), 0x5A2E0C, 0.30)
         s.over(s.ramp(grain, 0.82, 0.97), 0xFFDC82, 0.25)
         s.aged(grain, 0x2A1208, 0xE6A85C, low=0.85)
@@ -75,13 +75,13 @@ def paints(cuffs, scars, lips, snouts, pits, creases, toes):
         wrinkle = s.folds(s.add(s.z, s.mul(n.noise(0.12, 3), 9.0)), 1.9, 1.6, 0.20)
         s.over(s.ramp(wrinkle, 0.40, 0.04), 0x34160A, 0.62)
         scar = s.near(scars, 0.65, 1.7)
-        s.over(scar, 0x94421C, 0.75)
+        s.over(scar, 0xA0401A, 0.80)
         raw = s.near(cuffs, 1.9, 3.9)
         s.over(raw, 0x9A3A16, 0.85)
         ring = s.folds(s.add(s.y, s.mul(s.z, 0.35)), 4.6, 1.2, 0.35)
         s.over(s.mul(raw, s.inv(ring)), 0x4A1408, 0.65)
         s.over(s.near(lips, 0.45, 1.35), 0x8A2E20, 0.85)
-        s.over(s.near(snouts, 0.8, 2.0), 0xC0B48A, 0.75)  # pale beaks
+        s.over(s.near(snouts, 0.8, 2.0), 0xB07A34, 0.55)
         s.over(s.near(pits, 0.45, 1.5), 0x6A2410, 0.80)
         s.over(s.ramp(s.z, 1.6, 0.2), 0x5A3410, 0.60)
         s.raise_(grain, 0.55)
@@ -90,6 +90,7 @@ def paints(cuffs, scars, lips, snouts, pits, creases, toes):
         s.raise_(vein, 0.35)
         s.raise_(s.mul(raw, ring), 0.8)
         s.gloss(s.blot(0.3, 0.45, 0.7), -0.10)
+        s.scales(1.25, 0x3A1606, 0xFFDC96, dark=0.60, lit=0.62, depth=0.8)
         return s.done(0.36)
 
     def wet(n, c, r):
@@ -112,7 +113,7 @@ def paints(cuffs, scars, lips, snouts, pits, creases, toes):
         s.raise_(k, 1.0)
         return s.done(0.05)
 
-    material(HIDE, 0xB87830, 0.50, custom=hide, grime=(0x260E05, 0.85), bevel=0, grime_size=3.2)
+    material(HIDE, 0xC6802E, 0.50, custom=hide, grime=(0x260E05, 0.85), bevel=0, grime_size=3.2)
     material(WET, 0x561812, 0.18, custom=wet, grime=(0x100202, 0.90), bevel=0, grime_size=2.4)
     material(HORN, 0xB8AE84, 0.28, custom=horn, grime=(0x2E1E0A, 0.80), bevel=0, grime_size=1.2)
 
@@ -190,7 +191,10 @@ def walk(x):
         if u < 0.60:
             return -5.0 + 10.0 * u / 0.60, 0, 0
         q = (u - 0.60) / 0.40
-        return 5.0 - 10.0 * EASE["s"](q), 3.4 * sin(pi * q) ** 1.1, 16 * sin(TAU * q) * (1 - 0.3 * q)
+        pitch = 16 * sin(TAU * q) * (1 - 0.3 * q)
+        # It rolls off over the claws and lands on the heel, so neither digs in.
+        roll = sin(math.radians(abs(pitch))) * (10.5 if pitch > 0 else 5.0)
+        return 5.0 - 10.0 * EASE["s"](q), 2.4 * sin(pi * q) ** 1.1 + roll, pitch
     l, r = foot((x + 0.30) % 1), foot((x + 0.80) % 1)
     return solve(sway(REST, x, 0.8) | {"body": (1.5 * w(1, 0.0), -0.3, -1.45 + 0.45 * w(2, 0.10)), "tilt": (2.0 + 1.0 * w(2, 0.3), 3.2 * w(1, 0.0), 6.0 * w(1, 0.25)), "chest": (1.6 * w(2, 0.18), 2.2 * w(1, -0.10), -7.0 * w(1, 0.17)),
                                        "gape": 5 + 5 * w(2), "pinch": 5 + 5 * w(1), "foot_l": (6.4, *l), "foot_r": (-6.4, *r)})
@@ -201,33 +205,46 @@ def both(name, dirs):
     return {f"{name}_l": flat(*dirs), f"{name}_r": flat(*((-x, y, z) for x, y, z in dirs))}
 
 
-WIDE = REST | both("pincer", [(0.95, -0.15, 0.35), (0.80, -0.35, 0.50), (0.62, -0.45, 0.66)]) | {"pinch": 26.0, "gape": 12.0}
 CLOSE = REST | both("pincer", [(0.75, -0.40, 0.55), (-0.05, -0.75, 0.68), (-0.62, -0.50, 0.62)]) | {"pinch": -8.0, "gape": 20.0, "chest": (5, 0, 0),
         "beak_1": flat((-0.75, -0.65, 0.05), (-0.20, -0.75, 0.60), (0.55, -0.15, 0.85)), "beak_2": flat((-0.2, -0.95, 0.25), (-0.10, -0.45, 0.90), (0.10, 0.10, 1.0)),
         "beak_3": flat((0.55, -0.80, 0.25), (0.10, -0.45, 0.90), (-0.45, 0.05, 0.90)), "beak_4": flat((0.3, -0.92, 0.30), (0.05, -0.35, 0.95), (-0.10, 0.15, 1.0))}
-# The pincers open wide, sweep together over the mouth and open again.
+# Where each arm points in the city sprites, segment by segment, solved from all
+# their views at once. To grab, it stretches the pincers out, snaps them up over
+# its shoulders and lets them down again.
+GRABS = [
+    {"pincer_l": (.71, -.15, .69, .66, -.3, .69, .35, -.81, .47), "pincer_r": (-.74, 0, .67, -.67, -.26, .7, -.29, -.83, .48), "beak_1": (-.28, -.7, .65, -.32, -.72, .62, -.18, -.86, .47), "beak_2": (.04, -.72, .69, .06, -.71, .7, -.07, -.73, .68), "beak_3": (.12, -.7, .71, .23, -.55, .8, -.15, -.76, .63), "beak_4": (.25, -.92, .3, .22, -.9, .37, .05, -.82, .57)},
+    {"pincer_l": (.66, .15, .73, .61, .01, .79, .26, -.59, .76), "pincer_r": (-.73, .28, .63, -.68, .09, .72, -.3, -.56, .77), "beak_1": (-.32, -.61, .73, -.33, -.58, .74, -.24, -.67, .7), "beak_2": (.12, -.65, .75, .13, -.63, .76, .09, -.61, .79), "beak_3": (.23, -.58, .78, .33, -.41, .85, .1, -.59, .8), "beak_4": (.25, -.86, .45, .22, -.8, .55, .05, -.7, .71)},
+    {"pincer_l": (.64, .51, .57, .61, .38, .7, .12, -.19, .97), "pincer_r": (-.74, .52, .42, -.69, .34, .64, -.06, -.07, 1), "beak_1": (-.34, -.48, .81, -.32, -.4, .86, -.18, -.39, .91), "beak_2": (.15, -.61, .78, .17, -.59, .79, .16, -.61, .78), "beak_3": (.19, -.44, .88, .27, -.33, .91, .12, -.35, .93), "beak_4": (.24, -.75, .62, .2, -.68, .7, .05, -.55, .83)},
+    {"pincer_l": (.65, .63, .43, .62, .49, .62, .07, -.21, .97), "pincer_r": (-.76, .6, .26, -.66, .35, .67, .19, -.09, .98), "beak_1": (-.33, -.55, .77, -.32, -.48, .82, -.07, -.45, .89), "beak_2": (.21, -.61, .77, .22, -.59, .77, .33, -.6, .73), "beak_3": (.23, -.4, .89, .31, -.32, .89, .1, -.39, .91), "beak_4": (.24, -.75, .62, .2, -.68, .7, .08, -.58, .81)},
+    {"pincer_l": (.59, .14, .79, .46, -.15, .88, .07, -.65, .75), "pincer_r": (-.72, .27, .64, -.56, -.07, .83, .02, -.76, .65), "beak_1": (-.33, -.6, .73, -.34, -.57, .74, .04, -.67, .74), "beak_2": (-.04, -.69, .73, -.02, -.67, .74, -.06, -.74, .67), "beak_3": (.26, -.5, .83, .35, -.45, .82, -.04, -.68, .73), "beak_4": (.25, -.84, .48, .22, -.8, .55, .05, -.74, .67)},
+]
+# To slam, every arm rears up before the mouth and then lashes out and down.
+SLAMS = [
+    {"pincer_l": (.82, .17, .55, .62, -.52, .58, .07, -.93, .35), "pincer_r": (-.94, -.13, .32, -.49, -.7, .52, .28, -.24, .93), "beak_1": (-.44, -.81, .37, -.39, -.89, .23, .06, -.89, .45), "beak_2": (-.01, -.93, .36, .09, -.91, .4, .27, -.85, .45), "beak_3": (.03, -.46, .89, -.08, -.36, .93, -.33, -.16, .93), "beak_4": (.44, -.57, .69, .48, -.54, .69, .57, -.47, .67)},
+    {"pincer_l": (.75, .37, .55, .63, -.29, .73, .04, -.72, .7), "pincer_r": (-.9, .17, .4, -.56, -.45, .69, .28, -.01, .96), "beak_1": (-.4, -.65, .65, -.37, -.72, .58, .02, -.64, .77), "beak_2": (-.04, -.75, .66, .04, -.73, .68, .14, -.59, .8), "beak_3": (.15, -.3, .94, .1, -.24, .97, -.23, -.07, .97), "beak_4": (.37, -.44, .82, .39, -.43, .81, .4, -.22, .89)},
+    {"pincer_l": (.71, .49, .52, .64, -.06, .77, -.03, -.38, .92), "pincer_r": (-.84, .39, .39, -.7, -.19, .69, .15, -.13, .98), "beak_1": (-.31, -.37, .88, -.31, -.47, .83, .02, -.33, .94), "beak_2": (-.13, -.51, .85, -.06, -.49, .87, .05, -.19, .98), "beak_3": (.26, -.28, .92, .27, -.26, .93, .01, -.19, .98), "beak_4": (.11, -.37, .92, .12, -.33, .94, .02, -.07, 1)},
+    {"pincer_l": (.75, .38, .55, .64, -.19, .74, .04, -.77, .63), "pincer_r": (-.83, .43, .36, -.71, -.28, .64, .01, -.63, .78), "beak_1": (-.43, -.54, .72, -.41, -.63, .66, -.04, -.69, .72), "beak_2": (-.18, -.56, .81, -.09, -.53, .84, .19, -.18, .96), "beak_3": (.29, -.4, .87, .35, -.38, .86, 0, -.49, .87), "beak_4": (.07, -.47, .88, .1, -.41, .91, .03, -.07, 1)},
+    {"pincer_l": (.78, .11, .62, .57, -.48, .67, -.07, -.9, .42), "pincer_r": (-.86, .27, .43, -.62, -.53, .58, -.1, -.93, .34), "beak_1": (-.48, -.77, .42, -.44, -.86, .26, .01, -.97, .22), "beak_2": (-.23, -.91, .35, -.13, -.91, .39, .33, -.9, .29), "beak_3": (.24, -.67, .7, .28, -.67, .69, -.15, -.85, .5), "beak_4": (.11, -.92, .39, .17, -.85, .49, .33, -.78, .54)},
+]
 GRAB = track([
     (0.00, "l", REST),
-    (0.28, "s", WIDE | {"chest": (-4, 0, 0), "body": (0, 0.5, 0)}),
-    (0.42, "s", {"pinch": 30.0}),
-    (0.66, "i", CLOSE | {"body": (0, -0.9, -0.25), "pinch": 10.0, "foot_l": (6.6, 0.4, 0, 0)}),
-    (0.76, "o", CLOSE | {"body": (0, -0.8, -0.35), "chest": (7, 0, 0)}),
-    (0.92, "s", {"pinch": -4.0, "chest": (4, 4, 0)}),
-    (1.08, "s", CLOSE | {"chest": (6, -4, 0), "gape": 4.0}),
-    (1.40, "s", WIDE | {"pinch": 14.0, "chest": (-1, 0, 0)}),
-    (1.85, "s", REST)], lag={"pincer_l": 0.02, "pincer_r": 0.05, "beak_1": 0.06, "beak_3": 0.03, "stalk_l": 0.08, "stalk_r": 0.08})
-# All arms curl up before the mouth, then lash out and down together.
-CURLED = CLOSE | both("pincer", [(0.80, -0.35, 0.50), (0.25, -0.60, 0.75), (-0.30, -0.35, 0.90)]) | {"beak_1": flat((-0.65, -0.75, 0.10), (-0.05, -0.55, 0.83), (0.35, 0.05, 0.94)), "beak_3": flat((0.50, -0.82, 0.28), (0.05, -0.40, 0.92), (-0.30, 0.10, 0.95)), "chest": (-6, 0, 0), "gape": 0.0, "pinch": 4.0}
-LASH = REST | both("pincer", [(0.82, -0.50, 0.25), (0.45, -0.88, 0.05), (0.15, -0.98, -0.10)]) | {"beak_1": flat((-0.80, -0.60, 0.05), (-0.65, -0.75, 0.05), (-0.45, -0.88, 0.0)), "beak_2": flat((-0.25, -0.96, 0.05), (-0.22, -0.97, 0.05), (-0.18, -0.97, -0.05)),
-        "beak_3": flat((0.60, -0.80, 0.10), (0.50, -0.86, 0.08), (0.35, -0.92, 0.0)), "beak_4": flat((0.28, -0.95, 0.10), (0.25, -0.97, 0.02), (0.20, -0.95, -0.12)), "chest": (3, 0, 0), "gape": 30.0, "pinch": 30.0}
+    (0.30, "s", GRABS[0] | {"pinch": 26.0, "gape": 12.0, "body": (0, -0.3, -0.1)}),
+    (0.52, "s", GRABS[1] | {"pinch": 30.0}),
+    (0.74, "s", GRABS[2] | {"pinch": 4.0, "gape": 20.0, "body": (0, 0.4, -0.2)}),
+    (0.82, "o", {"pinch": -8.0}),
+    (0.96, "s", GRABS[3] | {"pinch": -6.0, "gape": 6.0}),
+    (1.18, "s", GRABS[4] | {"pinch": 8.0}),
+    (1.40, "s", GRABS[0] | {"pinch": 22.0, "gape": 10.0, "body": (0, -0.2, 0)}),
+    (1.85, "s", REST)], lag={"stalk_l": 0.08, "stalk_r": 0.08})
 SLAM = track([
     (0.00, "l", REST),
-    (0.34, "s", CURLED | {"body": (0, 0.7, -0.2)}),
-    (0.50, "s", {"chest": (-8, 0, 0)}),
-    (0.66, "i", LASH | {"body": (0, -1.4, -0.7)}),
-    (0.74, "o", LASH | {"chest": (6, 0, 0), "body": (0, -1.4, -0.8), "gape": 34.0}),
-    (0.98, "s", {"gape": 6.0, "pinch": 0.0, "chest": (2, 0, 0)}),
-    (1.55, "s", REST)], lag={"beak_1": 0.03, "beak_4": 0.03, "beak_2": 0.05, "stalk_l": 0.09, "stalk_r": 0.09, "pinch": 0.03})
+    (0.20, "s", SLAMS[0] | {"pinch": 10.0, "gape": 8.0}),
+    (0.36, "s", SLAMS[1] | {"pinch": 6.0}),
+    (0.52, "s", SLAMS[2] | {"pinch": 2.0, "gape": 0.0, "body": (0, 0.5, 0)}),
+    (0.68, "s", SLAMS[3] | {"gape": 14.0}),
+    (0.82, "i", SLAMS[4] | {"pinch": 28.0, "gape": 32.0, "body": (0, -0.8, -0.5)}),
+    (0.98, "s", SLAMS[0] | {"pinch": 14.0, "gape": 16.0, "body": (0, -0.4, -0.2)}),
+    (1.55, "s", REST)], lag={"stalk_l": 0.09, "stalk_r": 0.09, "pinch": 0.03})
 HUGGED = REST | both("pincer", [(0.90, -0.30, 0.35), (0.45, -0.75, 0.50), (-0.10, -0.80, 0.60)]) | {"beak_1": flat((-0.70, -0.70, 0.10), (-0.40, -0.85, 0.35), (0.0, -0.80, 0.60)), "beak_3": flat((0.55, -0.80, 0.20), (0.30, -0.85, 0.40), (0.0, -0.75, 0.65)), "beak_2": flat((-0.2, -0.95, 0.2), (-0.15, -0.90, 0.40), (0, -0.8, 0.6)), "beak_4": flat((0.2, -0.95, 0.2), (0.15, -0.90, 0.40), (0, -0.8, 0.6))}
 SPREAD = REST | both("pincer", [(0.86, -0.10, 0.48), (0.68, 0.05, 0.72), (0.70, 0.05, 0.70)]) | both("stalk", [(0.10, 0.35, 0.93), (0.22, 0.10, 0.97)]) | {"topple": 90.0, "spin": 45.0, "pinch": 12.0, "gape": 16.0, "girth": (1.06, 0.94, 1.0),
         "beak_1": flat((-0.82, -0.50, 0.25), (-0.78, 0.05, 0.60), (-0.66, 0.20, 0.72)), "beak_2": flat((-0.55, -0.80, 0.10), (-0.80, -0.20, 0.45), (-0.62, 0.10, 0.76)),
@@ -329,7 +346,7 @@ def build():
         side = (p - lips - Vector((0, 5, 0))).cross(d).cross(d).normalized()
         up = d.cross(side)
         rows.append([m.v(p + (side * cos(j * TAU / 7) + up * sin(j * TAU / 7)) * (0.55 + 0.07 * sin(i * 2.7))) for j in range(7)])
-    m.grid([*rows, rows[0]], WET, wrap=True)
+    m.grid([*rows, rows[0]], HIDE, wrap=True)
     for i in range(22):  # thin teeth all round, pointing inwards
         t = i * 20 / 22
         p = ring[int(t)].lerp(ring[(int(t) + 1) % 20], t % 1)
@@ -393,8 +410,7 @@ def build():
         horn(m, [p - d * 0.3 + Vector((0, 0, 0.25)), p + d * (r + 0.7) + Vector((0, 0, 0.25)), p + d * (r + 2.4) + Vector((0, 0, -0.95))], r * 0.82, HORN, 9)
 
     ob = m.object(arm)
-    part_seams(ob)
-    bake([ob], 1024, occlusion=4)
+    bake_hide(ob, 1024, occlusion=4)
 
     act(arm, "idle", 3.2, idle, loop=True)
     act(arm, "walk", 1.9, walk, loop=True)

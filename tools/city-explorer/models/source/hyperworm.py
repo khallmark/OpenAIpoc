@@ -18,7 +18,7 @@ MAW = [(-8.36, 1.75, 1.58, 1.58), (-8.34, 1.75, 1.44, 1.44), (-8.05, 1.75, 1.34,
 def paints(pits, knobs, eyes):
     def hide(n, c, r):
         s = Skin(n, c, r)
-        s.over(s.blot(0.9, 0.42, 0.66), 0x744048, 0.55)
+        s.over(s.blot(0.9, 0.46, 0.70), 0x7C4448, 0.50)
         s.over(s.mul(s.ramp(s.z, 1.3, 2.4), s.blot(1.4, 0.42, 0.60)), 0x94647E, 0.60)  # and their mauve back
         s.over(s.blot(1.9, 0.52, 0.68), 0xC08C88, 0.55)
         s.over(s.ramp(s.z, 1.5, 0.35), 0x744236, 0.70)  # the sprites' brown belly
@@ -27,7 +27,7 @@ def paints(pits, knobs, eyes):
         warts, grain = s.beads(3.0), s.beads(8.5)
         s.over(s.ramp(grain, 0.55, 0.26), 0x4E1C22, 0.50)
         s.over(s.ramp(warts, 0.72, 0.95), 0xB87E7C, 0.40)
-        s.over(s.near(knobs, 0.16, 0.46), 0x6E6878, 0.85)
+        s.over(s.near(knobs, 0.20, 0.58), 0x5E5262, 0.80)
         s.over(s.near(pits, 0.10, 0.34), 0x3A1826, 0.85)
         s.over(s.near(eyes, 0.15, 0.42), 0x4A1E2C, 0.80)
         s.over(s.ramp(s.y, -7.25, -7.90), 0x9CA2A4, 0.80)
@@ -36,10 +36,12 @@ def paints(pits, knobs, eyes):
         s.over(s.ramp(band, 0.28, 0.02), 0x4A1E2C, 0.60)
         s.aged(grain, 0x240C14, 0xDEB0A8)
         s.raise_(s.ramp(band, 0.0, 0.5), 0.9)
-        s.raise_(ridge, 0.7)
+        s.raise_(ridge, 1.3)
         s.raise_(warts, 0.55)
         s.raise_(grain, 0.35)
         s.gloss(s.near(knobs, 0.16, 0.4), -0.14)
+        s.scales(5.5, 0x3E161C, 0xFFE4D8, dark=0.52, lit=0.70, depth=0.7, stretch=(1.0, 1.4, 1.0))
+        s.over(s.near([p + (p - Vector((0, p.y, 1.2))).normalized() * 0.2 for p in knobs], 0.10, 0.30), 0xB4AEBC, 0.80)
         return s.done(0.13)
 
     def ring(n, c, r):
@@ -67,7 +69,7 @@ def paints(pits, knobs, eyes):
         s.raise_(k, 1.0)
         return s.done(0.012)
 
-    material(HIDE, 0x98646A, 0.40, custom=hide, grime=(0x18070D, 0.88), bevel=0, grime_size=0.7)
+    material(HIDE, 0xC48078, 0.42, custom=hide, grime=(0x18070D, 0.88), bevel=0, grime_size=0.7)
     material(RING, 0x8C8C98, 0.28, custom=ring, grime=(0x16121E, 0.8), bevel=0, grime_size=0.35)
     material(GULLET, 0x665898, 0.18, custom=gullet, grime=(0x08040E, 0.8), bevel=0, grime_size=0.8)
     material(FANG, 0xC6A286, 0.24, custom=horn, grime=(0x4A2A26, 0.8), bevel=0, grime_size=0.3)
@@ -127,13 +129,16 @@ def lay_in(line):
 
 ONES, ZERO = (1.0,) * N, (0.0,) * N
 BASE = {"side": ZERO, "wide": ONES, "tall": ONES, "gape": 0.0, "nod": 0.0, "roll": 0.0}
-# Side views read off the sprites: five frames of the crawl, then the bite.
-READY = BASE | lay_on([(-7.4, 3.6), (-4.8, 4.0), (-1.0, 2.9), (3.2, 1.3), (7.6, 0.75)]) | {"side": (0.9, 0.3, -0.5, -0.9, -0.7, 0.0, 0.8, 1.4)}
-CRAWL = [READY,
-         BASE | lay_on([(-7.2, 3.0), (-4.2, 4.1), (-0.4, 3.7), (3.6, 2.2), (7.8, 0.8)]) | {"side": (0.7, 0.6, 0.1, -0.6, -0.9, -0.5, 0.3, 1.1)},
-         BASE | lay_on([(-7.2, 2.0), (-4.4, 3.8), (-0.4, 4.3), (3.8, 3.0), (7.2, 0.9)]) | {"side": (0.2, 0.7, 0.6, 0.0, -0.6, -0.8, -0.2, 0.7)},
-         BASE | lay_on([(-7.4, 1.75), (-4.6, 2.9), (-0.6, 4.1), (3.6, 4.0), (7.4, 2.0)]) | {"side": (-0.3, 0.4, 0.8, 0.6, 0.0, -0.6, -0.6, 0.2)},
-         BASE | lay_on([(-7.6, 1.75), (-4.8, 1.9), (-1.0, 2.9), (3.2, 3.7), (7.8, 3.6)]) | {"side": (0.4, -0.1, 0.3, 0.6, 0.5, 0.0, -0.4, 0.1)}]
+# Lips to tail tip, measured from all eight views of the sprites at once: the
+# five frames of the crawl, a wave that runs down the body.
+CRAWL = [BASE | lay_in(line) for line in (
+    [(-1.3, -5.8, 2.4), (-1.8, -2.7, 2.3), (-1.1, -0.1, 1.6), (0.1, 2.2, 1.1), (1.2, 4.6, 1), (1.6, 6.8, 1.3), (2.6, 8.7, 1.1)],
+    [(0.8, -5.5, 2.6), (-1, -2.6, 3.1), (-1.9, 0.2, 2.7), (-2, 2.6, 1.9), (-1.1, 4.5, 1), (-0.1, 6.3, 0.7), (1.5, 7.9, 0.9)],
+    [(1.3, -5.8, 1.7), (0.9, -2.8, 2.9), (-0.2, -0.1, 3.1), (-1.5, 2.4, 2.9), (-2.2, 4.8, 2.3), (-2, 6.8, 1.5), (-0.8, 8.2, 0.6)],
+    [(0.5, -5.8, 1.6), (1.7, -3, 2.2), (1.9, -0.4, 2.5), (1, 2.2, 2.7), (-0.4, 4.5, 2.6), (-1.6, 6.5, 2.4), (-1.7, 8.4, 1.5)],
+    [(-1.8, -5.8, 1.9), (-0.4, -2.8, 1.8), (1.1, -0.4, 1.6), (1.7, 2.1, 1.9), (1.8, 4.4, 2.1), (1.4, 6.6, 2), (0.3, 8.7, 1.9)],
+)]
+READY = CRAWL[0]
 
 
 def cycle(poses, x):
@@ -163,14 +168,14 @@ def walk(x):
     return solve(v | {"gape": 0.04 * sin(TAU * x)})
 
 
-# The jaws bore into the ground while the raised tail scythes from its right
-# side to its left and back. Each pose is measured from all eight facings.
+# It springs off the ground and hangs by its jaws, at one spot, while the
+# raised tail scythes from its right side to its left and back.
 SWEEP = [BASE | lay_in(line) for line in (
-    [(3.2, -3.6, 1.3), (1.6, -2, 3), (-0.1, -0.5, 4.6), (-2, 1.1, 5.9), (-4, 2.6, 6.9), (-5.2, 4.7, 8.2)],
-    [(1.4, -5.4, 1.3), (1.2, -3.3, 3.1), (1.1, -0.9, 4.9), (1, 1.5, 6.2), (1, 4, 7.3), (1, 6.5, 8.4)],
-    [(0, -5.3, 1.3), (0.1, -3.1, 3.3), (0.5, -0.8, 5), (0.9, 1.5, 6.5), (1.9, 3.9, 7.7), (3, 6.1, 8.7)],
-    [(-0.8, -5.4, 1.3), (-1, -3.2, 3.3), (-1.1, -0.9, 5.1), (-1.2, 1.5, 6.6), (-1.2, 3.9, 7.8), (-1.2, 6.5, 9)],
-    [(0.5, -5.3, 1.3), (0.5, -3.1, 3.1), (-0.1, -0.7, 4.8), (-1, 1.7, 6.2), (-2.3, 3.9, 7.3), (-3.9, 5.7, 8)],
+    [(0, -0.5, 4.1), (-1.3, 1.2, 6), (-3, 2.3, 8.3), (-3.6, 4.7, 9.3), (-4.9, 6.7, 10.2), (-6.7, 7.8, 11.2), (-9.1, 7.5, 11.5)],
+    [(0.1, -0.4, 4.2), (0.4, 2, 5.7), (0.5, 4.4, 7.1), (0.5, 6.4, 8.8), (0.6, 8.6, 9.5), (0.5, 10.8, 10.4), (0.5, 12.7, 12.2)],
+    [(0.2, -0.3, 3.5), (0.2, 1.7, 5.7), (0.9, 4.2, 7.3), (1.2, 5.5, 9.4), (2.3, 7.6, 9.6), (3, 9.4, 11), (3.8, 11.5, 11.8)],
+    [(0.1, -0.3, 3.7), (0.6, 1.8, 5.6), (0.4, 4.1, 7.5), (0.4, 6.3, 9), (0.6, 8.5, 10.1), (0.6, 10.6, 11.2), (-1.3, 11.4, 12.2)],
+    [(0.1, -0.5, 3.9), (0.2, 1.6, 5.7), (-0.2, 4, 7.4), (-0.9, 6.3, 9), (-2, 8.2, 10.6), (-3.6, 8.7, 12), (-5.3, 10.1, 12.2)],
 )]
 BITE = track([
     (0.00, "l", READY),
@@ -187,9 +192,9 @@ SHRUNK = BASE | {"along": (-2.6, -1.7, -0.9, -0.1, 0.9, 1.9, 3.0, 4.2), "up": (1
                  "wide": (1.02, 1.08, 1.12, 1.10, 1.02, 0.95, 0.90, 0.85), "tall": (0.72, 0.74, 0.78, 0.76, 0.72, 0.70, 0.70, 0.70), "gape": 0.05, "roll": 24.0}
 DIE = track([
     (0.00, "l", READY),
-    (0.12, "o", with_(CRAWL[2], up=lambda i, a: a + 1.0 * max(0, 1 - i / 3)) | {"gape": 0.5, "nod": -16.0}),
-    (0.28, "s", with_(CRAWL[2], up=lambda i, a: a + 0.8 * max(0, 1 - i / 3)) | {"gape": 0.35, "nod": -6.0, "roll": 4.0}),
-    (0.54, "s", with_(READY, side=lambda i, a: 0.4 * a) | {"gape": 0.45, "nod": -6.0, "roll": 10.0}),
+    (0.12, "o", with_(CRAWL[3], up=lambda i, a: a + 1.0 * max(0, 1 - i / 3)) | {"gape": 0.5, "nod": -16.0}),
+    (0.28, "s", with_(CRAWL[3], up=lambda i, a: a + 0.8 * max(0, 1 - i / 3)) | {"gape": 0.35, "nod": -6.0, "roll": 4.0}),
+    (0.54, "s", CRAWL[1] | {"gape": 0.45, "nod": -6.0, "roll": 10.0}),
     (0.72, "i", BASE | lay_on([(-6.4, 1.6), (-3.6, 1.5), (-0.4, 1.3), (3.0, 1.0), (6.8, 0.7)]) | {"side": (1.2, -0.2, -1.2, -0.8, 0.6, 1.2, 0.3, -0.8), "roll": 18.0, "gape": 0.1}),
     (0.84, "o", BASE | lay_on([(-5.4, 1.9), (-2.6, 1.8), (0.2, 1.7), (2.8, 1.1), (5.8, 0.8)]) | {"side": (0.4, 0.5, -0.8, -1.3, -0.1, 1.1, 1.0, 0.0), "roll": 20.0, "gape": 0.25}),
     (1.60, "s", SHRUNK)])
@@ -210,10 +215,10 @@ def build():
 
     # The lip is a ring of fine ribs, like a drawn-up purse.
     m.bone = "spine_1"
-    for i in range(66):
-        a = (i + 0.25 * sin(i * 4.3)) * TAU / 66
+    for i in range(84):
+        a = (i + 0.25 * sin(i * 4.3)) * TAU / 84
         m.xf = Matrix.Translation((0, 0, 1.75)) @ Matrix.Rotation(a, 4, "Y")
-        m.ball((0, -8.27, 1.62), (0.092, 0.16 + 0.03 * sin(i * 7.7), 0.205 + 0.03 * sin(i * 3.1)), RING, 7, 5)
+        m.ball((0, -8.24, 1.61), (0.070, 0.14 + 0.02 * sin(i * 7.7), 0.165 + 0.02 * sin(i * 3.1)), RING, 6, 5)
     m.xf = Matrix()
     # The plate's fangs: long hooks hang from above, short ones stand below.
     rows = [(k * 17 + 4 * sin(k * 2.9), 1.42 * (1 - 0.055 * abs(k)) * (1 + 0.16 * sin(k * 4.1 + 1)), 0.165) for k in range(-4, 5)]
@@ -233,7 +238,7 @@ def build():
 
     for turn, y, r in knobs:  # grey nodules with a dimple
         m.xf, m.bone = WORM.frame(math.radians(turn), y), WORM.bone(y)
-        m.lathe([(-0.14, r * 1.7), (r * 0.35, r * 1.18), (r * 0.82, r * 0.86), (r * 1.02, r * 0.52), (r * 0.94, r * 0.28), (r * 0.70, 0.0)], HIDE, axis="z", sides=10, caps=False, flow=1)
+        m.lathe([(-0.14, r * 1.7), (r * 0.35, r * 1.18), (r * 0.82, r * 0.86), (r * 1.02, r * 0.52), (r * 0.94, r * 0.28), (r * 0.70, 0.0)], HIDE, axis="z", sides=14, caps=False, flow=1)
     for turn, y, r in pits:
         m.xf, m.bone = WORM.frame(math.radians(turn), y), WORM.bone(y)
         m.lathe([(-0.10, r * 2.0), (r * 0.30, r * 1.4), (r * 0.42, r * 1.05), (r * 0.1, r * 0.7)], HIDE, axis="z", sides=9, caps=False, flow=1)
@@ -245,7 +250,7 @@ def build():
     m.xf = Matrix()
 
     ob = m.object(arm)
-    bake([ob], 1024, occlusion=1.0)
+    bake_hide(ob, 1024, occlusion=1.0)
 
     act(arm, "idle", 3.0, idle, loop=True)
     act(arm, "walk", 0.72, walk, loop=True)
