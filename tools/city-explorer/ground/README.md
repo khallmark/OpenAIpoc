@@ -182,7 +182,8 @@ depth pass casts shadows through openings and under walkways. Changing the
 layout, floor, Solo or Walls rebuilds that pass; rotating and zooming reuse it.
 Walls, floors and canopies that the original draws as a checkerboard use a
 separate translucent pass for glazing. The undithered frame of a window or
-grille stays solid. The reduced atlas marks frames with zero coverage. Two
+grille is drawn with the opaque scene, so it hides what is behind it and
+casts a shadow. The reduced atlas marks frames with zero coverage. Two
 UFOs' membranes keep their collision shape and skip the sky tint. Panes draw after actors and do not
 cast shadows. Sprites keeps the original dither.
 The People Tubes slope color still needs a matched DOS reference. Near native

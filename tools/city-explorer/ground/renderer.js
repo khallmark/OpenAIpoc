@@ -69,7 +69,7 @@ layout(location=0) in vec3 position;
 layout(location=1) in vec3 surface;
 layout(location=3) in vec2 spriteUV;
 uniform vec2 floors;
-uniform bool walls, classic, decal;
+uniform bool walls, classic, decal, frames;
 uniform int metal;
 uniform float spin;
 out vec2 uv;
@@ -123,8 +123,9 @@ void main() {
         normal.xy=turn*normal.xy;
     }
     // Panes show both sides. A solid membrane shows only its near side.
-    if (glazing && !curtain && metal!=3 && dot(normal,vec3(angle.xy*angle.w,angle.z))<0.) normal=-normal;
-    if (!overhead && dot(normal,casting ? sun*vec3(1.,1.,1.633) : vec3(angle.xy*angle.w,angle.z))<=0.) {
+    vec3 toward=casting ? sun*vec3(1.,1.,1.633) : vec3(angle.xy*angle.w,angle.z);
+    if ((glazing || frames) && !curtain && metal!=3 && dot(normal,toward)<0.) normal=-normal;
+    if (!overhead && dot(normal,toward)<=0.) {
         gl_Position=vec4(2.,2.,2.,1.);
         return;
     }
@@ -290,6 +291,15 @@ void main() {
     color=vec4(glow*min(1.,light*strength),opacity);
 }`;
 
+// Half the texels are clear in a pane, and none in its frame. The reduced
+// atlas can't hold a checkerboard, so it clears the frame instead.
+const paneFrame = `
+float framed(sampler2D atlas, vec2 at, float lod) {
+    bool full=textureSize(atlas,0).x==2048;
+    float filled=textureLod(atlas,at,max(full ? 1. : 0.,lod)).a;
+    return full ? smoothstep(.55,.85,filled) : 1.-filled;
+}`;
+
 // Keep the expensive color filter out of the depth pass, including on
 // drivers that evaluate both branches of a uniform conditional.
 const shadowFragment = `#version 300 es
@@ -297,9 +307,15 @@ precision highp float;
 in vec2 uv;
 flat in int cutout;
 uniform sampler2D atlas;
-uniform bool decal;
+uniform bool decal, frames;
+uniform highp int metal;
+${paneFrame}
 void main() {
     vec2 p=uv*(float(textureSize(atlas,0).x)/2048.);
+    if (frames) {
+        if (cutout!=0 || metal==3 || framed(atlas,p/vec2(textureSize(atlas,0)),0.)<.9) discard;
+        return;
+    }
     if ((decal || cutout!=0) && texelFetch(atlas,ivec2(p),0).a<.5) discard;
 }`;
 
@@ -317,7 +333,8 @@ flat in int cutout;
 flat in int finish;
 uniform sampler2D atlas;
 uniform highp sampler2DShadow sunDepth;
-uniform bool classic, decal, mesh;
+uniform bool classic, decal, mesh, frames;
+${paneFrame}
 uniform vec4 source;
 ${globalThis.relief}
 ${weatherNoise}
@@ -556,6 +573,7 @@ void shade() {
         }
         if (pixel.a<.5) discard;
     }
+    if (frames && (cutout!=0 || metal==3 || framed(atlas,coord/size,log2(max(.001,span*(size.x/2048.))))<.9)) discard;
     if (mesh) { color=vec4(lightSurface(vec3(.65,.72,.78)),1.); return; }
     if (finish<0) { color=vec4(liftFinish(pixel.rgb),1.); return; }
     if (finish>0 && finish<=255) {
@@ -581,10 +599,8 @@ void shade() {
             float skew=max(length(dx-vec2(1.,0.)),length(dy+vec2(0.,1.)));
             color=mix(textureLod(atlas,coord/size,0.),color,smoothstep(0.,.45,skew));
         }
-        // Half the texels are clear in a pane, and none in its frame. The
-        // reduced atlas can't hold a checkerboard, so it clears the frame.
-        float filled=textureLod(atlas,coord/size,max(size.x==2048. ? 1. : 0.,log2(max(.001,footprint)))).a;
-        if (metal!=3) color=mix(color,frame,size.x==2048. ? smoothstep(.55,.85,filled) : 1.-filled);
+        // The frame is already in the opaque scene. Blend only its edge here.
+        if (metal!=3) color=mix(color,frame,framed(atlas,coord/size,log2(max(.001,footprint))));
     }
 }
 void main(){
@@ -1005,7 +1021,7 @@ export function renderer(canvas) {
         gl.linkProgram(program);
         if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
         const uniforms = {program};
-        for (const name of ['angle','pan','scale','center','floors','walls','classic','decal','casting','sunDepth','mesh','glazing','liftColor','phase','metal','overhead',...names]) {
+        for (const name of ['angle','pan','scale','center','floors','walls','classic','decal','frames','casting','sunDepth','mesh','glazing','liftColor','phase','metal','overhead',...names]) {
             uniforms[name] = gl.getUniformLocation(program, name);
         }
         return uniforms;
@@ -1280,6 +1296,12 @@ export function renderer(canvas) {
             if (metal) gl.uniform1i(pass.metal,0);
         }
     }
+    // Window frames hide and shade like any solid part. Their panes blend later.
+    function drawFrames(pass, level, solo) {
+        gl.uniform1i(pass.frames, true);
+        drawParts(pass, level, solo, glass);
+        gl.uniform1i(pass.frames, false);
+    }
     // A cutaway removes shadow casters too. Orbiting and sliding Compare
     // only move the observer, so both can reuse the same light-space depth.
     function castShadows(level, solo, walls) {
@@ -1294,6 +1316,7 @@ export function renderer(canvas) {
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(1.5, 6);
         drawParts(caster, level, solo);
+        drawFrames(caster, level, solo);
         gl.disable(gl.POLYGON_OFFSET_FILL);
         gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFrame);
         gl.useProgram(uniforms.program);
@@ -1556,6 +1579,7 @@ export function renderer(canvas) {
                 gl.bindBuffer(gl.ARRAY_BUFFER, instances);
                 castShadows(level, solo, walls);
                 drawParts(uniforms, level, solo);
+                if (mode!=='mesh') drawFrames(uniforms, level, solo);
             }
             resolve();
             savedView=view;
