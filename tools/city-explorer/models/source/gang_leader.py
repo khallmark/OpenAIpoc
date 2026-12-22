@@ -91,7 +91,10 @@ def legs(arm, M):
         m.rigid("shin")
         knee = Vector(LIMBS["shin"][1])
         kn = around(knee + Vector((0, 0, 0.95)), knee + Vector((0.02, 0.08, -1.1)), lambda u, v: 1.06 + 0.10 * sin(pi * v))
+        first = len(m.verts)
         m.shell(kn, (-62, 66, 10), lambda q: 0.08 + 0.20 * abs(2 * q - 1), lambda q: 0.94 - 0.20 * abs(2 * q - 1), M.bright, 0.26, 7, bulge=0.12)
+        # The plate bends with the leg, or its upper half hangs loose when kneeling.
+        bend_with(m, first, lambda z, s=s: mix(f"thigh_{s}", f"shin_{s}", (8.24 - z) / 1.48))
         band(m, sh, 0.20, 0.99, 0.13, M.red, 18, steps=3, edge=0.03)
         band(m, sh, 0.17, 0.27, 0.26, M.bright, 18)
         m.shell(sh, (85, 99, 5), 0.30, 0.94, M.black, 0.20, 7)
