@@ -83,7 +83,8 @@ def long_skirt(name):
             "lace": ("trim", fabric, 0xC9CBC9, 0x6D6969, {"scale": 3.0}),
             "shoes": ("dark", leather, 0xB83A66, 0xE88AB0, {"rough": 0.3}),
         }, lips=0xB02A50, eyes=0x3C5A48, brow="black", value=0.5)
-        skin_ = figure(WOMAN, 0.85)
+        # Flatter than the bodice over it, so no skin comes through the cloth.
+        skin_ = figure(WOMAN, 0.55)
         # The bodice hangs loose where the body narrows.
         over = figure([(z, max(rx, 1.95) if z < 19.5 else rx, max(ry, 1.32) if z < 19.5 else ry, cy) for z, rx, ry, cy in WOMAN], 0.85, cloth=True)
         below = torso([(9.5, 2.95, 2.12, 0.18), (11.5, 2.85, 2.05, 0.18), (13.3, 2.50, 1.90, 0.18), (14.6, 2.22, 1.66, 0.15), (15.6, 2.07, 1.45, 0.08)])
