@@ -90,7 +90,8 @@ bool test_loaded_defaults()
 
 void addLegacyDefinitions(GameState &state)
 {
-	auto add = [&](const UString &org, Mission mission) {
+	auto add = [&](const UString &org, Mission mission)
+	{
 		state.organisations.at(org)->recurring_missions[{&state, "CITYMAP_HUMAN"}].push_back(
 		    mission);
 	};

@@ -18,6 +18,10 @@ check_ignore "depot_7661/cd.iso"
 check_ignore "depot_7661/dummy.EXE"
 check_ignore "data/cd.iso"
 check_ignore "docs/original-game/.local/notes.md"
+check_ignore "tools/voyager/city-1175040.save"
+check_ignore "tools/voyager/city.jsonl"
+check_ignore "tools/voyager/strategy/latest.json"
+check_ignore "tools/private-novice-901/latest.json"
 
 tracked="$(git ls-files -- 'depot_7661' 'data/cd.iso' '*.iso' '*.EXE' '*.exe' '*.rep' '*.gpr' || true)"
 if [[ -n "${tracked}" ]]; then
