@@ -20,13 +20,15 @@ function plane(u,v,z=Z){
  const a=Math.cos(angle),b=Math.sin(angle),d=(v/s+(z-Z)*vertical(tilt))/Math.sin(tilt);
  return [X+b*u/s+a*d,Y-a*u/s+b*d];
 }
-let sunHour=21,lightingPass=0,raining=true,flightZoom,inMotion=false;
+let sunHour=21,lightingPass=0,raining=true,flightZoom,inMotion=false,sceneLight;
 function draw(moving=false,scale=1){
  inMotion=moving;
  queued=false;
  if(fit)s=fitScale();
- if(battleOn)stageCity();
- bakeSun(sunHour,lastBake);
+ range?.refresh();
+ const lights=battleOn?stageCity():[];
+ sceneLight=cityLight(sunHour,raining,range?.active?range.lights:lights);
+ bakeSun(sceneLight,lastBake);
  const animated=moving&&(flying||playing);
  const budget=window.touchGPU?(animated?360000:1600000):(animated?720000:3600000);
  const w=innerWidth,h=innerHeight,k=Math.min(animated?1:devicePixelRatio,Math.sqrt(budget/(w*h)));
@@ -58,6 +60,11 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
   activeProgram=travelProgram;gl.useProgram(activeProgram);
  }
  gl.uniform1f(uniform('wet'),raining?1:0);
+ gl.uniform1f(uniform('night'),sceneLight.night);
+ gl.uniform3fv(uniform('sceneSun'),sceneLight.sun);
+ gl.uniform3fv(uniform('sceneSky'),sceneLight.sky);
+ gl.uniform3fv(uniform('sceneKey'),sceneLight.sunColor);
+ bindNearby(gl,activeProgram,sceneLight);
  if(fast && sunHour===null){
   activeProgram=movingProgram;gl.useProgram(activeProgram);
   gl.uniform3f(uniform('toSun'),-1,.5,1);gl.uniform1f(uniform('evening'),-1);
@@ -257,7 +264,7 @@ $('plus').onclick=()=>zoom(1.45);$('minus').onclick=()=>zoom(1/1.45);
 window.onkeydown=e=>{
  if(flying)return flightKey(e);
  if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
- if(battleOn&&battleKey(e))return;
+ if(battleOn&&!range?.active&&battleKey(e))return;
  if(e.key.toLowerCase()==='f'&&!e.repeat)modes[modes[0].getAttribute('aria-pressed')==='true'?1:0].click();
  const act={arrowup:()=>pan(0,45),arrowdown:()=>pan(0,-45),arrowleft:()=>pan(45,0),arrowright:()=>pan(-45,0),
   w:()=>orbit(0,4),s:()=>orbit(0,-4),q:()=>orbit(-6,0),e:()=>orbit(6,0),r:$('reset').onclick,home:$('all').onclick,
