@@ -42,7 +42,7 @@ def cuff(m, at, to, w, h, bone, rings=3):
 
 
 def paints(eyes):
-    pebbled(HIDE, 0xAE7440, 0x74402E, 0xD2A468, 0x4C2648, 0x71518A, cell=2.0, height=(16, 44), patchy=(0.44, 0.56), sockets=[(eye, 1.25) for eye, _ in eyes])
+    pebbled(HIDE, 0xB27C40, 0x6E4230, 0xE2BA70, 0x3E1E3E, 0x71518A, cell=2.0, height=(16, 44), patchy=(0.44, 0.56), sockets=[(eye, 1.25) for eye, _ in eyes])
 
     def cord(n, c, r):
         ring = n.math("ADD", n.math("MULTIPLY", n.math("SINE", n.math("MULTIPLY", n.new("SeparateXYZ", {0: n.pos}).outputs[2], 9.0)), 0.5), 0.5)
@@ -94,8 +94,8 @@ def clips(act):
         return {**{f"move:thigh_{s}": (0, 6.5 * slide, 2.0 * slide) for s in "lr"}, "hips": (hips, 0, 0), "chest": (chest, 0, turn), "neck": (neck, 0, 0), "move": (0, back, 0), "thigh_l": (thigh - 2, -5, 0), "thigh_r": (thigh + 2, 5, 0), "shin_l": (shin, 0, 0), "shin_r": (shin - 4, 0, 0), "foot_l": (foot, 0, 0), "foot_r": (foot, 0, 0),
                 "claw_l": (claw, 0, 0), "claw_r": (claw + 3, 0, 0), "barrel_l": (barrel, 0, 0), "barrel_r": (barrel + 4, 0, 0)}
     fall = [(0, rest), (0.18, down(-1, -3, -5, -5, -4, -7, 14, -7, 0.3)), (0.36, down(1, 0, 2, 0, 0, -11, 26, -14, 0.8)), (0.54, down(3, 1, 4, 0, 0, -20, 58, -8, 1.2, 2)), (0.70, down(4, 1, 4, -2, -3, -36, 98, 10, 1.4, 2)),
-            (0.86, down(3, 3, 7, 6, 6, -50, 138, 34, 1.2)), (0.98, down(3, 2, 3, 2, 2, -52, 141, 34, 1.0)), (1.12, down(3, 3, 5, 4, 4, -52, 141, 34, 1.0)), (1.42, down(6, 14, 14, 22, 14, -62, 150, 32, 0.6)),
-            (1.76, down(10, 34, 22, 28, -4, -70, 158, 28, 0.2)), (1.88, down(9, 31, 18, 25, -6, -68, 156, 28, 0.2)), (2.1, down(10, 34, 22, 28, -4, -70, 158, 28, 0.2))]
+            (0.86, down(3, 3, 7, 6, 6, -50, 138, 34, 1.2)), (0.98, down(3, 2, 3, 2, 2, -52, 141, 34, 1.0)), (1.12, down(3, 3, 5, 4, 4, -52, 141, 34, 1.0)), (1.42, down(6, 14, 14, 30, 24, -62, 150, 32, -0.6)),
+            (1.76, down(10, 32, 26, 38, 29, -70, 158, 28, -3.0)), (1.88, down(9, 29, 22, 34, 25, -68, 156, 28, -3.2)), (2.1, down(10, 32, 26, 38, 29, -70, 158, 28, -3.0))]
     act.play("fall", fall, legs=False, floor="rest", lag={"barrel_l": 0.03, "barrel_r": 0.05, "neck": 0.04})
     end = fall[-1][1]
     act.play("dead", [(0, end), (0.1, end)], legs=False, floor="rest")
@@ -110,7 +110,7 @@ def build():
     eyes = [(p, (q - p).normalized()) for p, q in spots]
     paints(eyes)
     arm = rig("rig", BONES)
-    trunk = m.loft(TRUNK, HIDE, 32, 2, power=2.5)
+    trunk = m.loft(TRUNK, HIDE, 32, 2, power=2.5, mask=lambda t: 0.6 * smoothstep(5.0, 1.0, t))
     first = len(m.verts)
     m.loft(SKULL, HIDE, 32, 3)
     for v in m.verts[first:]:
@@ -150,7 +150,7 @@ def build():
 
         # Legs like pillars; every toe is an open tube.
         leg = m.loft([(5.0, 0.8, 22.5, 1.5, 1.5, "hips"), (5.4, 1.0, 21.0, 4.2, 5.6, "hips"), (5.9, 1.2, 17.0, 5.1, 6.7, "thigh_l"), (6.1, 1.5, 12.0, 4.9, 6.4, "thigh_l"), (6.2, 1.5, 8.0, 4.7, 6.1, "shin_l"),
-                      (6.25, 0.9, 4.6, 5.1, 7.0, "foot_l"), (6.25, 0.6, 2.0, 5.3, 7.5, "foot_l"), (6.25, 0.6, 0.6, 4.9, 7.0, "foot_l"), (6.25, 0.6, 0.0, 4.2, 6.2, "foot_l")], HIDE, 28, 2, power=2.3, mask=lambda t: 0.25 + 0.5 * smoothstep(3.8, 6.0, t))
+                      (6.25, 0.9, 4.6, 5.1, 7.0, "foot_l"), (6.25, 0.6, 2.0, 5.3, 7.5, "foot_l"), (6.25, 0.6, 0.6, 4.9, 7.0, "foot_l"), (6.25, 0.6, 0.0, 4.2, 6.2, "foot_l")], HIDE, 28, 2, power=2.3, mask=lambda t: 0.55 - 0.35 * smoothstep(1.0, 3.0, t) + 0.5 * smoothstep(3.8, 6.0, t))
         for k in (-1, 0, 1):
             m.pipe((6.25 + 3.0 * k, -3.6, 2.6), (6.25 + 3.25 * k, -8.6 + 0.8 * abs(k), 1.85), 1.72, VEIN, "foot_l", 14, GILL)
         # The plate shows more stubs on the left leg than on the right.
