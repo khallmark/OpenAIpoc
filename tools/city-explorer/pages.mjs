@@ -5,6 +5,7 @@ import {dirname,join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {decode as ground} from './ground/decode.js';
 import {repairStairs} from './ground/stairs.mjs';
+import {repairSlopes} from './ground/slopes.mjs';
 import {change,history} from './models/versions.mjs';
 
 // Build from the viewer sources and checked render files only. A
@@ -149,7 +150,7 @@ for(let i=1;i<=58;i++){
  plans+=views.filter(v=>v.key.startsWith('plan')).length;
  const file=full ? `full-${id}.bin` : name;
  sets.push({...set,file});
- files.set('ground/'+file,repairStairs(raw,pack) ?? data);
+ files.set('ground/'+file,repairStairs(raw,pack) ?? repairSlopes(raw,pack) ?? data);
 }
 const sectors=sets.reduce((n,s)=>n+s.count,0);
 if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground catalog');
