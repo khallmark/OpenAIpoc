@@ -228,7 +228,9 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
         const by = (Math.floor(id/32)*80 + 16 + 12 + Math.floor(rng()*40))*scale;
         for (let k = 0; k < 6; k++) {
             const o = (Math.floor(by + k*3*scale)*atlas.width + Math.floor(bx))*4;
-            if (atlas.pixels[o+3] > 128) return [0,1,2].map(j => atlas.pixels[o+j]/255);
+            const rgb = [0,1,2].map(j => atlas.pixels[o+j]/255);
+            // Reduced packs clear the alpha of a window's solid frame.
+            if (atlas.pixels[o+3] > 128 || (scale < 1 && rgb.some(c => c > 0))) return rgb;
         }
         return [.45,.42,.38];
     };
