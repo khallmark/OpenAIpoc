@@ -13,11 +13,14 @@ def paints():
         x = n.new("Mapping", {"Vector": n.pos, "Rotation": (0.5, 0.6, 0.3), "Scale": (1.3, 11.0, 11.0)}).outputs[0]
         s = n.noise(1.7, 5, x, 0.72)
         cloud = n.noise(0.55, 4)
-        c = n.mix(n.ramp(s, 0.40, 0.64), c, rgb(0xE2DED6))
-        c = n.mix(n.math("MULTIPLY", n.ramp(cloud, 0.40, 0.70), 0.62), c, rgb(0x7B736A))
-        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.34)), (s, 0.03)
+        c = n.mix(n.ramp(s, 0.46, 0.68), c, rgb(0xE2DCD8))
+        c = n.mix(n.math("MULTIPLY", n.ramp(cloud, 0.40, 0.70), 0.70), c, rgb(0x6F6864))
+        # Dark strokes, and brown shadow that pools between the plates.
+        c = n.mix(n.math("MULTIPLY", n.ramp(s, 0.46, 0.30), 0.60), c, rgb(0x453F3C))
+        c = n.mix(n.math("MULTIPLY", n.ramp(n.cavity(2.6), 0.12, 0.62), 0.80), c, rgb(0x252020))
+        return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", s, 0.5), 0.34)), (s, 0.05)
 
-    material(P, 0xB2ACA3, 0.40, 0.88, custom=steel, grime=(0x15110E, 0.85), wear=(0xF2EEE6, 0.7), bevel=0.05, grime_size=0.7)
+    material(P, 0xB4AEA9, 0.36, 0.88, custom=steel, grime=(0x15110E, 0.85), wear=(0xF2EEE6, 0.7), bevel=0.05, grime_size=0.7)
     material(T, 0xC9CED4, 0.22, 1.0, grime=(0x1A1A1E, 0.7), wear=(0xFFFFFF, 0.5), bevel=0.035, grime_size=0.4)
     material(D, 0x17171A, 0.42, 0.25, vary=(0x2A2A2E, 3, 0.7), wear=(0x6A6A70, 0.55), bevel=0.04)
 
@@ -31,7 +34,10 @@ def paints():
         h = n.math("ADD", n.math("MULTIPLY", band, 0.42), n.math("MULTIPLY", fine, 0.85))
         c = n.mix(n.ramp(h, 0.34, 0.74), rgb(0x240202), rgb(0x8A0A05))
         c = n.mix(n.math("MULTIPLY", n.ramp(h, 0.76, 1.0), 0.6), c, rgb(0xC8380F))
-        return c, r, (h, 0.07)
+        # Fine glowing threads over the bands, as on the plate's neck and gloves.
+        thread = n.ramp(n.noise(1.0, 3, n.scaled((5.0, 5.0, 15.0)), 0.6, 0.6), 0.60, 0.72)
+        c = n.mix(n.math("MULTIPLY", n.math("MULTIPLY", thread, n.ramp(h, 0.45, 0.8)), 0.75), c, rgb(0xE0561A))
+        return c, r, (h, 0.09)
 
     material(S, 0x8A0D08, 0.34, 0.0, custom=fibre, grime=(0x0C0202, 0.7), bevel=0, grime_size=0.9)
     material(V, 0x34060A, 0.10, 0.1, vary=(0x100204, 1.5, 0.8), bevel=0)
