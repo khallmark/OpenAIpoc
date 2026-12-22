@@ -1874,7 +1874,7 @@ export function renderer(canvas) {
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(cut, 0, canvas.width-cut, canvas.height);
         // Let the glass depth-test against actors and debris as well as scenery.
-        const fxView = {units, sceneLight, spots: [], flash: u => fx.scene(u, {lights: battle?.lights}), rig: lit ? rig : plain, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
+        const fxView = {units, sceneLight, spots: [], rig: lit ? rig : plain, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
             viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
         if (battle) fx.opaque(battle, fxView);
         const parade = !pass && units?.parade(fxView, time);

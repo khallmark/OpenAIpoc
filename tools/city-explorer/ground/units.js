@@ -2,8 +2,9 @@
 // the firefight, and a line-up of the finished people or aliens. The page
 // keeps its older figures when the library is missing.
 import {RISE, suits, weapons, openFloor} from './battle.js';
-import {project, build, sceneFx} from './effects.js';
+import {project, build} from './effects.js';
 import {arms} from './arms.js';
+import {groundLight} from '../scene-light.js';
 
 const LIBRARY = '../models/';
 // Checklist names of the four suits in battle.js, in the same order.
@@ -11,35 +12,39 @@ const WORN = ['X-COM Agent (Human)', 'Megapol Body Armor', 'Marsec Body Unit', '
 // The default camera looks along this diagonal, so the line-up faces it.
 const YAW = Math.PI/4, TO_CAMERA = [Math.cos(YAW)*Math.cos(Math.PI/6), Math.sin(YAW)*Math.cos(Math.PI/6), Math.sin(Math.PI/6)/RISE];
 
-// The model's own light assumes an open room. Scale it as the scene shader
+// The frame's light is that of a sheltered room. Scale it as the scene shader
 // lights a floor at the same point: under the sky or a roof, in sun or shadow.
-const finish = `
-uniform vec4 angle;
-uniform vec3 center, room, open, key, fog;
-uniform float haze, front;
+const shelter = `
+uniform vec3 center, room, open, key;
 uniform highp sampler2D skyDepth;
 uniform highp sampler2DShadow sunDepth;
-${sceneFx}
-vec3 finish(vec3 rgb, vec3 n, vec3 world) {
+vec3 shelter(vec3 world, vec3 n, out float outside) {
     vec3 p=world-center;
     vec3 above=.5+.5*vec3(p.xy/(center.xy+4.),-(p.z+.5)/(center.z+1.));
     vec3 lit=.5+.5*vec3((p.xy-p.z*vec2(-.72,.46))/(center.xy+center.z*vec2(.72,.46)+4.),-p.z/(center.z+1.));
     vec3 direct=key*max(0.,dot(n,sun));
-    rgb*=(mix(room,open,step(above.z,texture(skyDepth,above.xy).r))+direct*texture(sunDepth,lit))/(room+direct);
-    rgb=fxSurface(rgb,rgb,world,n);
-    float far=max(0.,front-1.41421356*dot(p.xy,angle.xy));
+    outside=step(above.z,texture(skyDepth,above.xy).r);
+    // The scene mixes display colours; this scales linear light.
+    return pow((mix(room,open,outside)+direct*texture(sunDepth,lit))/(room+direct),vec3(2.2));
+}`;
+const finish = `
+uniform vec4 angle;
+uniform vec3 fog;
+uniform float haze, front;
+vec3 finish(vec3 rgb, vec3 n, vec3 world) {
+    float far=max(0.,front-1.41421356*dot(world.xy-center.xy,angle.xy));
     return mix(rgb,fog,min(.75,1.-exp(-far*haze)));
 }`;
 
-export async function openUnits(gl) {
+// `redraw` is called when a unit that was left out has loaded.
+export async function openUnits(gl, redraw) {
     const [{T, load, bounds, steady}, {createPen}, rows] = await Promise.all([import('../models/stage.js'), import('../models/live.js'),
         fetch(`${LIBRARY}checklist.json`).then(r => r.ok ? r.json() : Promise.reject(Error(`Model checklist: ${r.status}`)))]);
     const finished = rows.filter(r => r.model && !['missing','blockout','no model needed'].includes(r.state));
-    const pen = createPen(gl, {project, finish});
+    const pen = createPen(gl, {project, finish, shelter});
     pen.use({});
     const program = gl.getParameter(gl.CURRENT_PROGRAM);
     for (const [name, slot] of [['sunDepth',1],['skyDepth',6]]) gl.uniform1i(gl.getUniformLocation(program, name), slot);
-    const flashes = Object.fromEntries(['fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches'].map(name => [name, gl.getUniformLocation(program, name)]));
 
     const shelf = new Map();
     function open(id, size) {
@@ -86,9 +91,24 @@ export async function openUnits(gl) {
 
     // The weapons are drawn apart from the soldiers, so give each soldier a
     // point where the left hand should reach.
-    for (const person of new Set(people)) {
+    function arm(person) {
         person.support = Object.assign(new T.Object3D(), {name: 'support'});
         person.root.getObjectByName('grip_r').add(person.support);
+        return person;
+    }
+    new Set(people).forEach(arm);
+    // The aliens' own soldier stands in for units with `alien: true`. It shares
+    // the human skeleton, clips and hands. Fetched when the first one appears;
+    // a soldier takes its place only if it cannot be had.
+    const invader = finished.find(r => r.name==='Anthropod')?.model;
+    let alien = null, called = !invader;
+    function enemy() {
+        if (!called) {
+            called = true;
+            open(invader).then(arm).catch(e => { console.warn('The Anthropod could not be loaded.', e); return people[0]; })
+                .then(model => { alien = model; redraw(); });
+        }
+        return invader ? alien : people[0];
     }
     for (const gun of Object.values(guns)) if (gun) gun.root.updateMatrixWorld(true);
 
@@ -102,21 +122,18 @@ export async function openUnits(gl) {
         muzzles[key] = [z, -x, y/RISE];
     }
 
-    function light({rig, hazy, front, flash, angle, scale, pan, center}) {
-        const linear = (rgb, k) => rgb.map((v, i) => (v + k*.05)**2.2);
-        const sky = linear(rig.room, 1), [cos, sin, tilt, rise] = angle;
+    function light({rig, hazy, front, angle, scale, pan, center, sceneLight = groundLight(rig, RISE, [])}) {
+        const [cos, sin, tilt, rise] = angle;
         pen.use({angle, scale, pan, center, room: rig.room, open: rig.sky, key: rig.key, fog: rig.fog, haze: hazy ? rig.haze[0] : 0, front,
-            sky, ground: linear(rig.room, -1), sun: [-.391,.25,.886],
-            sunColor: linear(rig.room.map((v, i) => v+rig.key[i]), 1).map((v, i) => v-sky[i]),
-            squash: [1,1,RISE], ortho: true, eye: [cos*rise, sin*rise, tilt]});
-        flash(flashes);
+            sceneLight, ortho: true, eye: [cos*rise, sin*rise, tilt]});
     }
 
     function fight(soldiers, view, boxes) {
         light(view);
         for (const u of soldiers) {
             if (!u.visible) continue;
-            const person = people[suits.indexOf(u.suit)], gun = guns[u.weapon];
+            const person = u.alien ? enemy() : people[suits.indexOf(u.suit)], gun = guns[u.weapon];
+            if (!person) continue; // still loading
             const toward = to => Math.atan2(to[1]-u.at[1], to[0]-u.at[0]);
             const from = toward(u.turn.from ?? u.aim), swing = toward(u.aim)-from;
             const yaw = from + Math.atan2(Math.sin(swing), Math.cos(swing))*u.turn.done;
