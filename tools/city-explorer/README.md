@@ -26,16 +26,15 @@ Open [Battle](https://khallmark.github.io/OpenApoc/?map=1&battle=1&t=14&cam=clos
 
 Select [Vehicles](https://khallmark.github.io/OpenApoc/models/?show=vehicles) to inspect all 33 vehicles and change their loadouts. Slots, sizes and standard equipment are the game's, from `vehicles/loadouts.json`, which `vehicles/assemble.py` writes. The four flight models are in the hangar under **Fly**.
 
-The public page leaves out the old vehicle hulls, the original sprites and the UFOpaedia pictures. For a private copy with all of them, first build the public version below, then make the reference folder that `models/compare.py` describes and run these commands from `tools/city-explorer` with your own CD. Serve only on loopback and never upload `build/private`.
+The page shows the old vehicle hulls, the original sprites and the UFOpaedia pictures beside the models. The site build takes them from the [originals release](https://github.com/khallmark/OpenApoc/releases/tag/viewer-originals-v1). To make them again, make the reference folder that `models/compare.py` describes and run these commands from `tools/city-explorer` with your own CD. Then pass `build/originals` to `pages.mjs` as its last argument.
 
 ```sh
-cp -R _site build/private
+mkdir -p build/originals
 uv run vehicles/assemble.py /path/to/cd.iso --output /path/to/reference/vehicles
 node vehicles/bodies.js > build/bodies.json
 uv run vehicles/carve.py /path/to/reference/vehicles --bodies build/bodies.json
-cp -R /path/to/reference/vehicles build/private/vehicles/data
-uv run --with numpy --with pillow --with pycdlib models/sprites.py /path/to/reference build/private/models/sprites.json
-python3 -m http.server --directory build/private --bind 127.0.0.1 8000
+cp -R /path/to/reference/vehicles build/originals/vehicles
+uv run --with numpy --with pillow --with pycdlib models/sprites.py /path/to/reference build/originals/sprites.json
 ```
 
 ## Run the public version locally
@@ -47,13 +46,13 @@ FULL_VIEWER=1 node pages.mjs scenes _site
 python3 -m http.server --directory _site --bind 127.0.0.1 8000
 ```
 
-The first build downloads [city and character artwork](https://github.com/khallmark/OpenApoc/releases/tag/viewer-assets-v1) and [Ground renders](https://github.com/khallmark/OpenApoc/releases/tag/viewer-ground-v4). It verifies each archive's SHA-256 before extraction. To reuse the extracted files, run `node pages.mjs scenes build/site build/viewer-ground-v4-ground-full build/viewer-assets-v1-city-sprites build/viewer-assets-v1-characters` and serve `build/site`. For an offline preview without sprite comparisons or characters, omit `FULL_VIEWER=1` and use the reduced scenes in Git.
+The first build downloads [city and character artwork](https://github.com/khallmark/OpenApoc/releases/tag/viewer-assets-v1), the [original sprites, UFOpaedia pictures and old vehicle hulls](https://github.com/khallmark/OpenApoc/releases/tag/viewer-originals-v1) and [Ground renders](https://github.com/khallmark/OpenApoc/releases/tag/viewer-ground-v4). It verifies each archive's SHA-256 before extraction. To reuse the extracted files, run `node pages.mjs scenes build/site build/viewer-ground-v4-ground-full build/viewer-assets-v1-city-sprites build/viewer-assets-v1-characters build/viewer-originals-v1-originals` and serve `build/site`. For an offline preview without sprite comparisons or characters, omit `FULL_VIEWER=1` and use the reduced scenes in Git.
 
 In **Settings → Pages**, select **GitHub Actions** as the source. **Publish OpenApoc viewers** builds viewer pull requests, then deploys only `_site` when viewer changes land on `develop` or you run the workflow manually on `develop`. If a download fails or its checksum changes, the build stops and the previous deployment stays online. Removing a release does not unpublish the site.
 
 ## What's public
 
-The WebGL viewer comes from [OpenApoc](https://github.com/khallmark/OpenApoc). The city scenes contain exterior shapes, placements, reduced day and dusk colors sampled per face, a minimap boundary and camera presets. Ground scenes contain triangles, draw batches and placements. Git stores half-resolution RGB555 materials. The separate full release includes full-resolution RGBA textures with the original sprite artwork and drawing order. Anything rendered by a browser can be copied. Neither build includes the CD image, original map files, collision tables, executables or building records. Some hidden faces are inferred from symmetry. The flight demo runs independently of OpenApoc and uses the skyline for clearance.
+The WebGL viewer comes from [OpenApoc](https://github.com/khallmark/OpenApoc). The city scenes contain exterior shapes, placements, reduced day and dusk colors sampled per face, a minimap boundary and camera presets. Ground scenes contain triangles, draw batches and placements. Git stores half-resolution RGB555 materials. The separate full release includes full-resolution RGBA textures with the original sprite artwork and drawing order. The originals release holds the sprites, equipment screens and UFOpaedia pictures of the models, and the old vehicle hulls painted with them. Anything rendered by a browser can be copied. Neither build includes the CD image, original map files, collision tables, executables or building records. Some hidden faces are inferred from symmetry. The flight demo runs independently of OpenApoc and uses the skyline for clearance.
 
 ## Rebuild geometry privately
 

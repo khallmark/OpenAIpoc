@@ -17,7 +17,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `shots.py`, `shots/` | A picture of every model, for the gallery and the checklist |
 | `index.html` | Gallery and comparison page, for models and with `?show=vehicles` for vehicles |
 | `versions.mjs`, `versions.json` | The first finished version of every model, as a place in Git history |
-| `sprites.py` | Private file with the original sprites and UFOpaedia pictures for the page |
+| `sprites.py` | File with the original sprites and UFOpaedia pictures for the page |
 | `live.js` | Draws the models inside the city and ground viewers |
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
 | `old.js` | The models the viewers drew before this library, shown beside the new ones |
@@ -56,8 +56,7 @@ python3 -m http.server --directory tools/city-explorer
 `../pages.mjs` puts this page and the models into the public site. The city
 viewer flies the new craft, and the ground viewer fields the new people and
 weapons. Each has a button that brings back the old ones. Only models with a
-finished surface appear there; a `blockout` keeps its old stand-in. The public site has no old vehicle hulls, because they are painted
-with original art.
+finished surface appear there; a `blockout` keeps its old stand-in.
 
 A person's left hand follows the clip, which fits the M4000. `steady()` in
 `stage.js` moves it to the `support` point of whatever weapon is held. The
@@ -80,11 +79,11 @@ equipment and animation where a version has them:
   1.39 times larger than the models, so they are shown at 72%; a tick shows them
   at their own size.
 
-A view without anything to show says why. On the public site this
-page has neither original art nor old vehicle hulls; the City, Battlescape and
-Characters pages load original art of their own. `sprites.py` makes one file of the art from your own
-disc: save it as `sprites.json` beside the page of a private copy, or open it in
-the **Sprite** view, which keeps it in that browser. Never commit or publish it.
+A view without anything to show says why. The site build takes the original art
+and the old vehicle hulls from the `viewer-originals-v1` release. For a build
+without it, `sprites.py` makes one file of the art from your own disc: save it as
+`sprites.json` beside the page, or open it in the **Sprite** view, which keeps it
+in that browser. Never commit it.
 
 The old models come from:
 
@@ -96,7 +95,7 @@ The old models come from:
 | Eleven hand weapons | Ground viewer |
 
 Old characters and vehicles need built art, which stays out of Git. Follow
-[Vehicles](../README.md#vehicles) to make a private copy with every view.
+[Vehicles](../README.md#vehicles) to build them.
 
 Take what is better from the old model, and let the original art decide between
 them. `compare.py --old` scores the old model against the same sprites. Copy

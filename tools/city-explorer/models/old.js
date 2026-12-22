@@ -23,7 +23,7 @@ const CELL = 1.46; // one equipment cell, as in source/equipment_parts.py
 const FLIGHT = { "alien-scout": "scout", "valkyrie-interceptor": "valk", "hawk-air-warrior": "hawk", hoverbike: "bike" };
 const MODES = { finished: 0, clay: 1, wire: 2 };
 
-// The public site leaves out the old hulls, which are painted with original art.
+// A build without the original art has no old hulls, which are painted with it.
 export const hulls = await fetch(at("vehicles/data/catalog.json"), { method: "HEAD" }).then((r) => r.ok, () => false);
 
 /** The old versions of a model: [{ label, load }]. `row` is its checklist row. */
