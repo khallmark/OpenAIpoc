@@ -181,6 +181,7 @@ The scene's `extras.openapoc` describes the file:
 | `variantOf` | The base of a `.damaged` file |
 | `inferred` | Surfaces the original art never shows |
 | `turns` | Shared bones whose turns the model replaces in some clips |
+| `body`, `wears` | A suit in `humans/glb` cut to one body: that body, whose `<body>.clips` it plays, and the suit in `glb` that it was cut from and whose pictures it borrows |
 | `art` | The original look to compare with, when one game entry has several (`gang2`) |
 | `facing` | Degrees a saucer is turned in its city sprite; 31 when absent |
 | `sources`, `digest`, `blender` | What the file was built from; a changed source makes it stale |

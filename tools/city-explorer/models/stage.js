@@ -64,9 +64,22 @@ async function open(id, base) {
   return loader.parseAsync(buffer, base);
 }
 
+/** A suit cut to one body has only its new undersuit's pictures. The others
+ *  are those of the suit it was cut from, so ten bodies do not store them ten times. */
+async function lend(scene, suit, base) {
+  const own = new Map(), stem = (name, id) => name.slice(id.length + 1);
+  (await open(suit, base)).scene.traverse((o) => { if (o.isMesh) own.set(stem(o.material.name, suit), o.material); });
+  scene.traverse((o) => {
+    const from = o.isMesh && !o.material.map && own.get(stem(o.material.name, scene.userData.openapoc.id));
+    if (from?.map) o.material = Object.assign(from.clone(), { name: o.material.name });
+  });
+}
+
 export async function load(id, base = "glb/") {
   const gltf = await open(id, base), info = gltf.scene.userData.openapoc;
-  const shared = (await spec).clipFiles[info.rig];
+  if (info.wears) await lend(gltf.scene, info.wears, base.replace("humans/glb/", "glb/"));
+  // A person with a body of their own also has clips solved for it.
+  const shared = info.body ? `${info.body}.clips` : (await spec).clipFiles[info.rig];
   if (shared && !sharedClips.has(shared)) sharedClips.set(shared, open(shared, base).then((g) => g.animations));
   let clips = shared ? await sharedClips.get(shared).catch((error) => { sharedClips.delete(shared); throw error; }) : gltf.animations;
   // A skirt brings its own motion for each shared clip. With a weapon in hand
@@ -191,6 +204,7 @@ export function attach(parent, socketName, child, childSocket) {
 // Swap one armour part for the same part from another suit. Both files use
 // the same skeleton, so the donor mesh binds to the wearer's bones.
 export function wear(agent, donor, part) {
+  if (agent.info.body !== donor.info.body) throw Error(`${donor.id} is not cut for the body of ${agent.id}`);
   const meshes = (m) => skinned(m.root.getObjectByName(part));
   const old = meshes(agent), next = meshes(donor);
   const parent = old[0].parent;
