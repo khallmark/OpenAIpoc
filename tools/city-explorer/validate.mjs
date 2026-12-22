@@ -340,11 +340,14 @@ if(fallback.has(1)||fallback.has(44))throw Error('incomplete Senate or spaceport
 // wall join, terminal lettering, concourse and both wings of the Senate.
 for(const [x,y,h] of [
  [1872,248,31],[1884,248,24],[2204,267,131],[2224,272,114],
- [1424,1654,92.5],[1411,1654,66],[1437,1654,66],[1434,1654,64],
- // Both tailplanes rise outwards. The swept tips leave the rails exposed.
+ [1424,1654,92.5],
+ // Upper plate, exposed lower step, then bare plinth on both sides.
+ [1417,1654,68],[1431,1654,68],[1414,1654,66],[1434,1654,66],
+ [1410,1654,64],[1438,1654,64],[1417,1658,66],[1431,1658,66],
+ // Both tailplanes rise outwards.
  [1415.5,1637,81],[1432.5,1637,81],[1410,1637,81.85],[1438,1637,81.85],
  [1632,1637,64], // Adjacent tips must not form a bridge.
- [1411,1645,66],[1437,1645,66],
+ [1412,1645,66],[1436,1645,66],
  [1424,1439.9,64],[1424,1440.1,64],
  [1632,1376,151],[1594,1376,151],[1670,1376,151],[1523,1360,158],
  [1840,1200,45.5],[464,528,142],[518,528,104],[566,436,53],[566,620,53]
