@@ -173,6 +173,7 @@ export async function openUnits(gl, redraw) {
             person.twoHanded = Boolean(hold);
             if (hold) { hold.getWorldPosition(person.support.position); steady(person); }
             const feet = [u.at[0], u.at[1], u.at[2]-9], place = stand(feet, yaw);
+            if (view.lampLit) pen.use({sceneLight: view.lampLit(u.at)});
             pen.draw(person, place);
             view.spots.push([...feet, 9]);
             const hand = place.multiply(person.root.getObjectByName('grip_r').matrixWorld);
@@ -245,6 +246,7 @@ export async function openUnits(gl, redraw) {
         light(view);
         cast.forEach(({model, at, spot}, i) => {
             pose(model, [['idle', (time ?? 0)/1000 + (time==null ? 0 : i*1.3), 1]]);
+            if (view.lampLit) pen.use({sceneLight: view.lampLit([at[0], at[1], at[2]+9])});
             pen.draw(model, stand(at, YAW));
             view.spots.push(spot);
         });
