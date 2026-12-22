@@ -110,6 +110,9 @@ def assemble(cd):
     raw = b"".join(a.tobytes() for a in (day, masks, art, dusk, rows[:, [0, 11, 12]]))
     root = Path(__file__).resolve().parent
     page = (root / "explore.template").read_text(encoding="utf-8")
+    # Keep the private single-file viewer usable without a module server.
+    light = (root / "scene-light.js").read_text(encoding="utf-8")
+    page = page.replace("/*scene-light*/", light.replace("export ", ""))
     for name in ("study", "private", "surface", "modules", "buildings", "districts", "vegetation", "transit",
                  "landmarks", "geometry", "lighting", "renderer", "craft", "physics", "flight", "sprites",
                  "reflections", "storm", "battle", "camera"):

@@ -1,6 +1,8 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
+import {mountGround} from '../playground/ground.js';
+let range;
 
 const $ = id => document.getElementById(id);
 const canvas = document.querySelector('canvas');
@@ -21,6 +23,8 @@ function draw() {
     cancelAnimationFrame(checkFrame);
     frame = requestAnimationFrame(time => {
         frame = null;
+        range?.refresh();
+        if (range?.active && camera.fx) camera.fx.nearby = range.lights;
         if (fight.playing) {
             // A queued frame can predate the click that resumed playback.
             fight.time = clamp((time-fight.start)/1000, fight.time, fight.timeline.duration);
@@ -77,11 +81,13 @@ function zoom(factor, x = 0, y = 0) {
 }
 
 function changeMode(mode) {
+    range?.close();
     camera.mode = mode;
     const locked = mode === 'classic' || mode === 'compare';
     for (const button of $('modes').children) button.setAttribute('aria-pressed', button.dataset.mode === mode);
     for (const id of ['turnLeft','turnRight','top']) $(id).disabled = locked;
     divider.hidden = mode !== 'compare';
+    if (camera.profile) configure?.(rigs[camera.profile], mode === 'compare');
     if (locked) orbit(iso.yaw - camera.yaw, iso.pitch);
     $('hint').textContent = matchMedia('(pointer: coarse)').matches
         ? (locked ? 'Drag to pan · Pinch to zoom' : 'Drag to rotate · Two fingers to pan and zoom')
@@ -90,6 +96,7 @@ function changeMode(mode) {
 }
 
 function floor(level) {
+    range?.close();
     if (!map) return;
     note();
     const direction = Math.sign(level - camera.level);
@@ -170,7 +177,7 @@ async function load(choice,level) {
         gpu.setAtlas(prepared);
         pack = next;
         camera.profile = climate(set.id);
-        configure?.(rigs[camera.profile]);
+        configure?.(rigs[camera.profile], camera.mode === 'compare');
         $('name').textContent = set.title;
         document.title = `${set.title} · Ground missions`;
         $('source').textContent = `${set.group} · ${set.id} · ${set.count} sector${set.count === 1 ? '' : 's'}`;
@@ -234,6 +241,7 @@ async function gather(show) {
     }
 }
 function lineUp(kind) {
+    range?.close();
     $('lineup').value = kind;
     note();
     units?.dismiss();
@@ -241,6 +249,7 @@ function lineUp(kind) {
     draw();
 }
 function clearFight() {
+    range?.close();
     camera.fx = null;
     note();
     fight.timeline = null;
@@ -253,6 +262,7 @@ function clearFight() {
 }
 // Bake once per map, floor and seed; every frame after that is a lookup.
 function arm() {
+    range?.close();
     if (fight.timeline) return true;
     lineUp('');
     const {atlas, vertices} = prepared;
@@ -289,6 +299,7 @@ $('replay').onclick = () => { seek(0); play(true); };
 $('intact').onclick = () => { clearFight(); draw(); };
 $('clock').oninput = () => seek(Number($('clock').value));
 $('remaster').onclick = () => {
+    range?.close();
     units.on = !units.on;
     $('remaster').setAttribute('aria-pressed', units.on);
     draw();
@@ -433,8 +444,8 @@ try {
     }
     tileset.value = catalog.sets.find(s=>s.id.slice(0,2)===initialSet)?.id ?? '02POLICE';
     changeMode('model');
-    configure = window.study(false, (value, pass, rain, storm) => {
-        Object.assign(camera, {lit: value != null, spill: value != null ? value/100 : 0, glow: (value ?? 100)/100, pass, rain, storm});
+    configure = window.study(false, (value, pass, rain, storm, day) => {
+        Object.assign(camera, {lit: value != null, spill: value != null ? value/100 : 0, glow: (value ?? 100)/100, pass, rain, storm, day});
         draw();
     });
     // Without a link, open on the police lift close-up from the city study.
@@ -442,6 +453,14 @@ try {
     await load(lift ? '13' : initialLayout, lift ? Number(initialFloor) || 1 : Number(initialFloor));
     liftView = lift;
     if (lift) closeUp();
+    range = mountGround({canvas, camera, getMap:()=>map, getUnits:()=>units, getVertices:()=>prepared.vertices, draw,
+        enter:()=>{
+            liftView=false;
+            clearFight();
+            lineUp('');
+            if (camera.pass) $('passes').selectedIndex=0;
+            changeMode('model');
+        }});
     // The model library is optional, like the roster. Fetch it after the map.
     import('./units.js').then(async ({openUnits}) => {
         units = await openUnits(canvas.getContext('webgl2'));

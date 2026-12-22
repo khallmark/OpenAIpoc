@@ -25,7 +25,7 @@ export function controls(adapter) {
     #fire{flex:1;background:var(--hot);color:#211409}#fire:hover{background:#ffd0a7}
     output{display:block;color:var(--ice);min-height:44px;font:12px/18px monospace;margin:9px 0;border-bottom:1px solid #314c63;padding-bottom:7px}
     time{font:12px monospace;color:#c6deec}svg{position:absolute;inset:0;width:100%;height:100%;filter:drop-shadow(0 1px 2px #001)}
-    @media(max-width:680px){section{top:auto;bottom:8px;left:8px;transform:none;max-height:46dvh;padding:9px}#open{left:6px}}
+    @media(max-width:680px){section{top:auto;bottom:8px;left:50%;transform:translateX(-50%);width:min(390px,100% - 16px);max-height:46dvh;padding:9px}#open{left:6px}}
     </style>
     <button id="open">⌖ Weapons</button>
     <svg hidden fill="none" stroke-width="1.7"><path stroke="#d1faff" stroke-dasharray="4 5"/>
@@ -118,6 +118,7 @@ export function controls(adapter) {
     function close() {
         if (!active) return;
         active=false;
+        host.removeAttribute('data-open');
         pause();
         pick(null);
         lights=[];
@@ -130,6 +131,7 @@ export function controls(adapter) {
     $('#open').onclick=()=>{
         adapter.enter();
         active=true;
+        host.setAttribute('data-open','');
         panel.hidden=false;
         svg.removeAttribute('hidden');
         $('#open').hidden=true;

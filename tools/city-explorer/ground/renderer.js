@@ -1,4 +1,6 @@
 import {effects, sceneFx} from './effects.js';
+import {RISE} from './battle.js';
+import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
 
 // City explorer's light projection, fitted to the current tactical map.
 // Tactical z steps project to twice the height of a horizontal texel.
@@ -342,6 +344,7 @@ void main() {
 
 const fragment = `#version 300 es
 precision highp float;
+${nearbyGLSL}
 ${lighting}
 in vec2 uv;
 in vec2 fieldUV;
@@ -712,6 +715,7 @@ void main(){ gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.); }
 // pulse, puddle reflections and ripples, wall runoff, lightning and fog.
 const compositeFragment = `#version 300 es
 precision highp float;
+${nearbyGLSL}
 uniform vec4 angle;
 uniform vec3 center;
 ${viewMath}
@@ -828,7 +832,8 @@ void main() {
         haze+=fog.y*exp(-max(0.,world.z)/26.)*(profile==2 ? .6+.8*noise(world.xy*.011+vec2(time*.05,time*.031)) : open);
         rgb=mix(rgb,fogColor+flashColor*flash.w*n4.b*.15,clamp(haze,0.,.75));
     }
-    color.rgb=fxSurface(rgb,c.rgb,world,octDecode(n4.rg));
+    vec3 normal=octDecode(n4.rg);
+    color.rgb=fxSurface(rgb,c.rgb,world,normal)+nearbyLight(world,normal)*(.16+.84*c.rgb);
 }`;
 
 // Streaks fall to the first surface the overhead map finds. A drop above
@@ -959,6 +964,8 @@ export const rigs = {
 // The fixed light of the Current view, for units that stand in it.
 const plain = {sky:[.71,.76,.84], room:[.71,.76,.84], key:[.36,.29,.19], fog:[0,0,0], haze:[0,0]};
 const profiles = ['city','base','alien','ufo','interior'];
+const daylight = {sky:[.79,.84,.91], key:[.42,.36,.26], night:0, fog:[.58,.69,.78], skyColor:[.68,.8,.92]};
+const dayRigs = {city:{...rigs.city,...daylight}, ufo:{...rigs.ufo,...daylight}};
 
 // Batch offsets, lift spans and hits all refer to the same baked slots.
 // Hide a destroyed part above every floor without changing its neighbours.
@@ -1771,7 +1778,7 @@ export function renderer(canvas) {
             return false;
         }
         const lit = !!camera.lit && mode !== 'classic';
-        const rig = rigs[camera.profile] ?? rigs.city;
+        const rig = (camera.day && dayRigs[camera.profile]) || rigs[camera.profile] || rigs.city;
         const pass = lit ? camera.pass || 0 : 0;
         const live = lit && !pass && cut < canvas.width;
         const wet = lit && rig.rain && camera.rain;
@@ -1782,7 +1789,7 @@ export function renderer(canvas) {
             close && (emit || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
         const spill=camera.spill && emit ? camera.spill : 0;
         const glow = camera.glow ?? 1;
-        const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,wet,pass,glow].join(':');
+        const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,rig.night,wet,pass,glow].join(':');
         const reuse=view===savedView;
         const phase=time!=null && animate ? time%2000/2000 : .28;
         const pulse=.5-.5*Math.cos(phase*2*Math.PI);
@@ -1868,7 +1875,12 @@ export function renderer(canvas) {
         gl.useProgram(composite.program);
         cameraView(composite);
         const battle = !pass && cut<canvas.width && camera.fx;
-        fx.scene(composite, battle);
+        // Cache the opaque scene, never a flash. The native viewer still uses fxLight.
+        const lights = battle && (battle.nearby ?? battle.lights.map(({at,color,power}) =>
+            ({position:at, color, intensity:power, radius:112})));
+        const sceneLight = groundLight(lit ? rig : plain, RISE, lights || [], wet);
+        fx.scene(composite, {scorch:battle?.scorch});
+        bindNearby(gl, composite.program, sceneLight);
         gl.uniform1f(composite.splitPixel,cut);
         gl.uniform2f(composite.viewport, canvas.width, canvas.height);
         gl.uniform1i(composite.weather, live);
@@ -1896,7 +1908,7 @@ export function renderer(canvas) {
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(cut, 0, canvas.width-cut, canvas.height);
         // Let the glass depth-test against actors and debris as well as scenery.
-        const fxView = {units, spots: [], flash: u => fx.scene(u, {lights: battle?.lights}), rig: lit ? rig : plain, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
+        const fxView = {units, sceneLight, spots: [], flash: u => fx.scene(u, {lights: battle?.lights}), rig: lit ? rig : plain, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
             viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
         if (battle) fx.opaque(battle, fxView);
         const parade = !pass && units?.parade(fxView, time);
@@ -1906,6 +1918,7 @@ export function renderer(canvas) {
         cameraView(uniforms);
         // Test against the interior without occluding other panes.
         if (glass.length || lifts.length) {
+            bindNearby(gl, uniforms.program, sceneLight);
             gl.uniform1i(uniforms.animated, true);
             if (fans.length) {
                 const spin=animate ? (time%30000)*2*Math.PI/30000 : 0;
