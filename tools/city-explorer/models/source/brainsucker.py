@@ -70,9 +70,11 @@ def paints(pores, eyes):
         s.raise_(grain, 0.30)
         s.gloss(s.blot(1.3, 0.4, 0.7), 0.12)
         s.gloss(crown, 0.34)
-        s.scales(5.0, 0x1C0905, 0xF4CC84, dark=0.80, lit=0.55, where=s.inv(s.mul(rib, 0.75)), depth=0.8, stretch=(0.8, 0.8, 2.3))
-        s.over(s.mul(trunk, s.ramp(s.z, 3.2, 4.8), s.ramp(s.z, 6.1, 5.3), s.blot(1.1, 0.30, 0.62)), 0x8A3814, 0.45)
-        s.over(crown, 0x120805, 0.62)  # still nearly black under the scales
+        s.scales(5.0, 0x1C0905, 0xFFE0A0, dark=0.72, lit=0.95, where=s.inv(s.mul(rib, 0.75)), depth=0.8, stretch=(0.8, 0.8, 2.3))
+        s.over(s.mul(trunk, s.ramp(s.z, 3.2, 4.8), s.ramp(s.z, 6.1, 5.3), s.blot(1.1, 0.30, 0.62)), 0x8A3814, 0.35)
+        # Bright gold wherever the crown does not cover it, as lit in the plate.
+        s.c = n.mix(s.inv(crown), s.c, (1.75, 1.70, 1.60), "MULTIPLY")
+        s.over(crown, 0x120805, 0.40)  # still nearly black under the scales
         return s.done(0.13)
 
     def rind(n, c, r):
