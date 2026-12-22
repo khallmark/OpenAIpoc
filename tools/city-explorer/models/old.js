@@ -25,7 +25,9 @@ const MODES = { finished: 0, clay: 1, wire: 2 };
 /** The old versions of a model: [{ label, load }]. `row` is its checklist row. */
 export function oldVersions(row, info) {
   if (info.kind === "craft" || info.kind === "ufo") {
-    const carved = { label: "Vehicles viewer", load: (_, fitted) => vehicle(row.name, fitted) };
+    // A saucer was carved from its one sprite as if that showed facing 0, a turn of 135 degrees.
+    const turn = info.kind === "ufo" ? T.MathUtils.degToRad(135 - (info.facing ?? 31)) : 0;
+    const carved = { label: "Vehicles viewer", load: (_, fitted) => vehicle(row.name, fitted, turn) };
     return FLIGHT[info.id] ? [{ label: "City view", load: () => flight(FLIGHT[info.id]) }, carved] : [carved];
   }
   if (info.kind === "pod") return [{ label: "Vehicles viewer", load: () => pod(row.name) }];
@@ -102,11 +104,11 @@ async function spriteSize({ poses: { Idle } }) {
 }
 
 // Vehicle parts are drawn with Z up and the nose along +Y.
-function workshop(parts, { mirrored = false, rise = 1, look } = {}) {
+function workshop(parts, { mirrored = false, rise = 1, turn = 0, look } = {}) {
   const scene = new T.Scene(), sun = new T.DirectionalLight(0xffffff, 1.6), fill = new T.DirectionalLight(0xbcd2ff, 0.5);
   const turned = new T.Group().add(...parts);
   const side = mirrored ? 1 : -1;
-  turned.applyMatrix4(new T.Matrix4().set(side, 0, 0, 0, 0, 0, rise, 0, 0, 1, 0, 0, 0, 0, 0, 1));
+  turned.applyMatrix4(new T.Matrix4().set(side, 0, 0, 0, 0, 0, rise, 0, 0, 1, 0, 0, 0, 0, 0, 1).premultiply(new T.Matrix4().makeRotationY(turn)));
   sun.position.set(40, 80, 30);
   fill.position.set(-50, -20, -60);
   scene.add(new T.AmbientLight(0xffffff, 1.1), sun, fill, turned);
@@ -114,10 +116,10 @@ function workshop(parts, { mirrored = false, rise = 1, look } = {}) {
   let triangles = 0;
   turned.traverse((o) => { if (o.isMesh) triangles += (o.geometry.index ?? o.geometry.attributes.position).count / 3; });
   return { scale: 1, scene, triangles, dispose: () => { free(scene); plain[1].dispose(); plain[2].dispose(); },
-    update(cycle, mode, d) { scene.overrideMaterial = plain[mode]; look?.(new T.Vector3(side * d.x, d.z, d.y / rise).normalize()); } };
+    update(cycle, mode, d) { scene.overrideMaterial = plain[mode]; d.applyAxisAngle(T.Object3D.DEFAULT_UP, -turn); look?.(new T.Vector3(side * d.x, d.z, d.y / rise).normalize()); } };
 }
 
-async function vehicle(name, fitted) {
+async function vehicle(name, fitted, turn) {
   const catalog = await get("vehicles/data/catalog.json", "json"), v = catalog.vehicles.find((c) => c.name === name);
   if (!v?.hull) throw Error(`The Vehicles viewer has no hull for ${name}.`);
   const material = hullMaterial(), image = (f) => Object.assign(new Image(), { src: at(`vehicles/data/${f}`) });
@@ -129,7 +131,7 @@ async function vehicle(name, fitted) {
     const choice = fitted?.[i], item = choice === undefined ? catalog.items[slot.item] : catalog.items.find((x) => x.name === choice);
     return item?.size[0] ? [placeModel(hull, v, slot, item, map, box)] : [];
   });
-  const made = workshop([hull, ...mounts], { rise: v.hull.zScale / RISE, look: (d) => material.uniforms.view.value.copy(d) });
+  const made = workshop([hull, ...mounts], { rise: v.hull.zScale / RISE, turn, look: (d) => material.uniforms.view.value.copy(d) });
   return { ...made, dispose() { made.dispose(); material.uniforms.atlas.value.dispose(); material.dispose(); } };
 }
 
