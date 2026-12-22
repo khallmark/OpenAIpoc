@@ -1087,6 +1087,15 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
             const {counts,total,best}=runs.get(cell), id=i>=0 ? own[i] : -1;
             return counts.get(id)>=total/4 ? id : best;
         }
+        // Whether a cell has no roof. A gap of up to five tiles between roofed
+        // ones is a stairwell, which is still indoors.
+        function bare(a,b,z) {
+            if (roof[at(a,b,0)]>z) return false;
+            let low=b-1, high=b+1;
+            while (low>=0 && high-low<7 && roof[at(a,low,0)]<=z) low--;
+            while (high<wide && high-low<7 && roof[at(a,high,0)]<=z) high++;
+            return high-low>6 || low<0 || high>=wide;
+        }
         // The wall that faces the first open air. A building that runs off the
         // map shows no front, unless a wall stands in the outermost cells.
         function front(a,b,z) {
@@ -1109,8 +1118,16 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
             // Judge a rear wall as a whole. A front that faces only part of
             // it is a staircase or a pillar further inside, unless a roof
             // shows that this is a building which partly runs off the map.
-            let run=[];
+            let run=[], room=[];
             const settle=()=>{
+                // The open floor of a room gives the wall one finish, if most
+                // of the wall faces another. Otherwise it keeps its own.
+                const across=new Map();
+                for (const [,id] of room) if (id>=0) across.set(id,(across.get(id)??0)+1);
+                const faced=[...across.values()].reduce((n,c)=>n+c,0);
+                const [main]=[...across].sort((p,q)=>q[1]-p[1])[0] ?? [-1];
+                if (faced && faced>=room.length/2) for (const [i,id] of room) behind[i]=id<0 ? main : id;
+                room=[];
                 const matched=new Map();
                 let count=0, roofed=0;
                 for (const [,id,b] of run) {
@@ -1135,26 +1152,31 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
                 const i=wall[at(a,b,z)];
                 if (i===-1) { settle(); continue; }
                 if (b===0 || wall[at(a,b-1,z)]===-1) {
-                    let yard=0, bare=0;
+                    let yard=0, total=0;
                     for (let c=b;a>0 && c<wide && wall[at(a,c,z)]!==-1;c++) {
-                        if (roof[at(a-1,c,0)]>z) continue;
-                        bare++;
+                        if (!bare(a-1,c,z)) continue;
+                        total++;
                         if (met[at(a-1,c,z)]<3 || roof[at(a,c,0)]>z) yard++;
                     }
-                    open=yard>=bare/2;
+                    open=yard>=total/2;
                 }
                 if (i<0 || !plain.has(own[i])) continue;
                 const plainer=finish(a,b,z);
                 if (plainer>=0) behind[i]=plainer;
-                if (a===0 || (open && roof[at(a-1,b,0)]<=z)) {
+                if (a===0 || (open && bare(a-1,b,z))) {
                     const c=front(a,b,z);
                     run.push([i,c<0 ? -1 : finish(c,b,z),b]);
-                } else for (let c=a-1;c>=0;c--) {
-                    if (blocks[at(c,b,z)]===2 || outdoors(c,b,z)) break;
-                    if (wall[at(c,b,z)]===-1) continue;
-                    const id=finish(c,b,z);
-                    if (id>=0) behind[i]=id;
-                    break;
+                } else {
+                    let id=-1;
+                    for (let c=a-1;c>=0;c--) {
+                        if (blocks[at(c,b,z)]===2 || (bare(c,b,z) && met[at(c,b,z)]<3)) break;
+                        if (wall[at(c,b,z)]===-1) continue;
+                        id=finish(c,b,z);
+                        break;
+                    }
+                    // Rooms under a roof are separate. Open floor is one room.
+                    if (roof[at(a-1,b,0)]<=z) room.push([i,id]);
+                    else if (id>=0) behind[i]=id;
                 }
             }
             settle();
