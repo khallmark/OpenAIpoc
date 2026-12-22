@@ -141,7 +141,7 @@ def jobs(a, wanted):
                 yield name, {}, UNIT, [("Idle", f"swing {d}", s, {"facing": -45, "clip": f"swing_{d}", "time": 0}) for _, d, s in unit(a, key, ["Idle"])]
                 continue
             used = [p for p, c in clips.items() if c in have or not have and p == "Idle"]
-            yield name, {}, CITY if key == "over" else UNIT, [(pose, f"{pose} {d}", s, {**turn(d), **({"clip": clips[pose], "time": 0} if have else {})}) for pose, d, s in unit(a, key, used)]
+            yield name, {}, CITY if key == "over" else UNIT, [(pose, f"{pose} {d}", s, {**turn(d), **({"clip": clips[pose], "time": 1 / 16 if pose == "Stride" else 0} if have else {})}) for pose, d, s in unit(a, key, used)]
 
 
 def overlap(a, b):

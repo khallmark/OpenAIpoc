@@ -105,7 +105,7 @@ def collect(archive):
             need = "left out: its only picture is the Vomit Tube's icon"
         else:
             art = body.replace("BATTLEUNITIMAGEPACK_", "") if body else held if held != "item59" else None
-        add("weapons and equipment", key, name, art=art, need=need,
+        add("weapons and equipment", key, name, art=art, need=need, hands=2 if value.findtext("two_handed") == "true" else None,
             build="armour part on the shared skeleton" if kind == "Armor" else None)
 
     for key, value in load(archive, "vehicle_types").items():
