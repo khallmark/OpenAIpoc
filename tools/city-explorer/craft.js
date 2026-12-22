@@ -343,7 +343,7 @@ let remastered,newCraft=true;
 const REMASTERED={bike:'Hoverbike',valk:'Valkyrie Interceptor',hawk:'Hawk Air Warrior',scout:'Alien Scout'};
 async function remaster(fleet){
  const restore=()=>{gl.useProgram(fleet.shader);gl.bindVertexArray(fleet.vao)};
- const [{T:{Box3,Matrix4,Vector3},load,attach},{createPen},rows]=await Promise.all([import('./models/stage.js'),import('./models/live.js'),
+ const [{T:{Box3,Matrix4,Vector3},load,attach},{createPen},{createEffects,devices},rows]=await Promise.all([import('./models/stage.js'),import('./models/live.js'),import('./models/effects.js'),
   fetch('models/checklist.json').then(r=>r.json())]);
  const finished=rows.filter(r=>r.model&&r.state!=='blockout'),named=new Map(finished.map(r=>[r.name,r.model])),models=new Map();
  const pen=createPen(gl,{project:sunlight+projection,finish:`
@@ -363,18 +363,29 @@ async function remaster(fleet){
  }`});
  async function fitted(name,pods=[]){
   const open=n=>load(named.get(n),'models/glb/');
-  const craft=await open(name),left=await Promise.all(pods.filter(p=>named.has(p)).map(open));
+  const craft=await open(name),left=await Promise.all(pods.filter(p=>named.has(p)).map(open)),carried=[...left];
   for(const [slot,fits] of Object.entries(craft.info.slots??{})){
    const k=left.findIndex(p=>p.info.fits===fits);
    if(k>=0){const [pod]=left.splice(k,1);if(!craft.info.hidden?.includes(slot))attach(craft,slot,pod,'mount')}
   }
   const size=new Box3().setFromObject(craft.root).getSize(new Vector3());
-  return {...pen.upload(craft.root),radius:size.length()*.56};
+  const effects=createEffects(craft,carried);
+  return {...pen.upload(craft.root),radius:size.length()*.56,effects};
  }
- await Promise.all(Object.entries(REMASTERED).map(async([key,name])=>{
-  if(named.has(name))models.set(fleet[key],await fitted(name,portraits[key][3].split(' · ')));
- }));
- remastered={models,fitted,
+ // `device` is one more item for every craft, such as a cloak.
+ let fitting=0;
+ async function outfit(device){
+  const mine=++fitting,next=await Promise.all(Object.entries(REMASTERED).filter(([,name])=>named.has(name)).map(async([key,name])=>
+   [fleet[key],await fitted(name,[...portraits[key][3].split(' · '),...device?[device]:[]])]));
+  for(const [part,craft] of next){
+   const old=mine===fitting?models.get(part):craft;
+   if(mine===fitting)models.set(part,craft);
+   if(old)pen.release(old);
+  }
+ }
+ await outfit();
+ remastered={models,fitted,outfit,
+  devices:rows.filter(r=>devices.includes(r.model)).map(r=>r.name),
   others:finished.filter(r=>/craft|ships|vehicles$/.test(r.group)&&!Object.values(REMASTERED).includes(r.name)).map(r=>r.name),
   view({center,angle,flight,studio=false,sceneLight,...rest}){
    const [a,b,t,c]=angle,k=Math.sqrt(2/3);
@@ -384,6 +395,8 @@ async function remaster(fleet){
     sky:studio?[.4,.43,.49]:[.34,.4,.48],ground:studio?[.17,.165,.165]:[.12,.115,.11]});
    restore();
   },
+  // Move the fans, fire and lights of a craft; see models/effects.js.
+  effects:part=>models.get(part)?.effects,
   // Library axes are X to port, Y up and the nose along Z.
   draw(model,[x,y,z],p){
    const r=Math.sqrt(1.5);

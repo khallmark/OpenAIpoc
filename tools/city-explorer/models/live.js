@@ -6,6 +6,9 @@
 //   pen.use({ sceneLight, eye, ortho, night, ...yours });
 //   pen.draw(craft, place);                  // once per copy, after posing root
 //
+// Glow, opacity and point lights are read again for every copy, so effects.js
+// can change them between two draws.
+//
 // `project` is GLSL that declares `vec4 project(vec3 world)`. `finish` declares
 // `vec3 finish(vec3 rgb, vec3 normal, vec3 world)` for haze and the hour.
 // `shelter`, if given, declares `vec3 shelter(vec3 world, vec3 normal, out
@@ -22,6 +25,7 @@ import { nearbyGLSL, bindNearby } from "../scene-light.js";
 // Bones are sent as three rows each: 64 whole matrices would not fit the 256
 // uniform vectors that some phones allow.
 const BONES = 64;
+const LAMPS = 6; // a model's own point lights, such as an engine's fire
 // Clear of the units both viewers keep their own textures on.
 const UNITS = { base: 11, surface: 12, bumps: 15 };
 
@@ -63,7 +67,10 @@ uniform vec4 color;
 uniform vec3 glow,sun,sunColor,sky,ground,squash,eye;
 uniform vec2 metalRough;
 uniform float wet;
-uniform bool textured,bumpy,ortho,staged;
+uniform bool textured,bumpy,ortho,staged,added;
+uniform vec4 lamps[${LAMPS}];
+uniform vec3 lampColors[${LAMPS}];
+uniform int lampCount;
 layout(location=0) out vec4 result;
 layout(location=1) out vec4 surfaceInfo;
 ${nearbyGLSL}
@@ -105,12 +112,20 @@ void main() {
   vec3 lit=paint.rgb*(1.-metal)*(mix(ground,sky,up)+sunColor*max(0.,dot(N,sun)));
   lit+=fresnel*room+f0*sunColor*lobe*max(0.,dot(N,sun));
   lit=lit*reach+glow;
+  // The craft's own fire and muzzle flashes, on the craft itself.
+  for (int i=0;i<lampCount;i++) {
+    vec3 to=lamps[i].xyz-p; float d2=dot(to,to),near=max(0.,1.-d2*d2/pow(lamps[i].w,4.));
+    lit+=paint.rgb*(1.-.5*metal)*lampColors[i]*max(0.,dot(N,to)*inversesqrt(d2))*near*near/max(d2,.01)/3.1416;
+  }
   lit=lit/(1.+.06*lit)*1.04;
   vec3 rgb=mix(12.92*lit,1.055*pow(max(lit,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,lit));
   // Shots and fires add to the shown colour, as they do on the scenery, so a
   // figure brightens as much as the wall behind it. Metal mirrors them.
   rgb+=nearbyLight(world,normalize(mix(N,R,metal*(1.-rough))))*(.16+.84*pow(paint.rgb,vec3(1./2.2)));
-  result=vec4(finish(clamp(rgb,0.,1.),N,world),paint.a);
+  vec3 seen=finish(clamp(rgb,0.,1.),N,world);
+  // Haze hides a flame, but a flame must not add the haze a second time.
+  if (added) seen=max(vec3(0.),seen-finish(vec3(0.),N,world));
+  result=vec4(seen,paint.a);
   surfaceInfo=vec4(N*.5+.5,metal*(1.-rough)*.25);
 }`;
 
@@ -161,21 +176,22 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
   function buffer(geometry) {
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
-    const fields = [["position", 3], ["normal", 3], ["uv", 2], ["skinIndex", 4], ["skinWeight", 4]];
+    const buffers = [gl.createBuffer()], fields = [["position", 3], ["normal", 3], ["uv", 2], ["skinIndex", 4], ["skinWeight", 4]];
     fields.forEach(([name, n], slot) => {
       const from = geometry.attributes[name];
       if (!from) return;
       const data = new Float32Array(from.count * n);
       for (let i = 0; i < from.count; i++) for (let k = 0; k < n; k++) data[i * n + k] = from.getComponent(i, k);
-      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      buffers.push(gl.createBuffer());
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.at(-1));
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
       gl.enableVertexAttribArray(slot);
       gl.vertexAttribPointer(slot, n, gl.FLOAT, false, 0, 0);
     });
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[0]);
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(geometry.index.array), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    return { vao, count: geometry.index.count };
+    return { vao, buffers, count: geometry.index.count };
   }
 
   /** Copy a loaded model to this context. Upload once; pose `root` freely after.
@@ -187,10 +203,23 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
       const m = mesh.material;
       if (mesh.isSkinnedMesh && mesh.skeleton.bones.length > BONES) throw Error(`${mesh.name} has more than ${BONES} bones`);
       parts.push({ mesh, ...buffer(mesh.geometry), base: picture(m.map, gl.SRGB8_ALPHA8, size), surface: picture(m.roughnessMap, gl.RGBA8, size), bumps: picture(m.normalMap, gl.RGBA8, size),
-        color: [...m.color.toArray(), m.opacity], glow: m.emissive.clone().multiplyScalar(m.userData.window ?? m.emissiveIntensity).toArray(), window: Boolean(m.userData.window), metalRough: [m.metalness, m.roughness], clear: m.transparent });
+        material: m, metalRough: [m.metalness, m.roughness], added: m.blending === T.AdditiveBlending });
     });
-    parts.sort((a, b) => a.clear - b.clear);
-    return { root, parts };
+    const last = (p) => (p.added ? 2 : p.material.transparent ? 1 : 0), lamps = [];
+    parts.sort((a, b) => last(a) - last(b));
+    root.traverse((o) => { if (o.isPointLight) lamps.push(o); });
+    return { root, parts, lamps };
+  }
+
+  /** Free what upload() made, once nothing draws the model. */
+  function release({ parts }) {
+    for (const p of parts) {
+      gl.deleteVertexArray(p.vao);
+      p.buffers.forEach((b) => gl.deleteBuffer(b));
+      for (const t of [p.base, p.surface, p.bumps]) if (t) gl.deleteTexture(t);
+    }
+    const gone = new Set(parts.flatMap((p) => [p.base, p.surface, p.bumps]));
+    for (const [id, t] of textures) if (gone.has(t)) textures.delete(id);
   }
 
   let squash = [1, 1, 1], windows = windowLight(0);
@@ -215,13 +244,22 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
 
   const rows = new Float32Array(BONES * 12), shown = (o) => !o || (o.visible && shown(o.parent)), bind = new T.Matrix4(), turn = new T.Matrix3();
   /** Draw one copy, after use(). */
-  function draw({ root, parts }, place) {
+  function draw({ root, parts, lamps }, place) {
     root.updateMatrixWorld(true);
+    // The brightest lamps, in the space with equal axes that the light uses.
+    const burning = lamps.filter((l) => l.intensity > 0.01).sort((a, b) => b.intensity - a.intensity).slice(0, LAMPS);
+    gl.uniform1i(at("lampCount"), burning.length);
+    if (burning.length) {
+      const flat = new T.Matrix4().makeScale(...squash).multiply(place), size = flat.getMaxScaleOnAxis();
+      gl.uniform4fv(at("lamps[0]"), burning.flatMap((l) => [...new T.Vector3().setFromMatrixPosition(l.matrixWorld).applyMatrix4(flat), l.distance * size]));
+      gl.uniform3fv(at("lampColors[0]"), burning.flatMap((l) => l.color.toArray().map((v) => v * l.intensity * size * size)));
+    }
     gl.uniformMatrix4fv(at("place"), false, place.elements);
     turn.setFromMatrix4(new T.Matrix4().makeScale(...squash).multiply(place));
     gl.uniformMatrix3fv(at("upright"), false, turn.elements);
     for (const p of parts) {
-      if (!shown(p.mesh)) continue;
+      const m = p.material, clear = m.transparent;
+      if (!m.visible || !shown(p.mesh)) continue;
       const skin = p.mesh.isSkinnedMesh && p.mesh.skeleton;
       gl.uniform1i(at("skinned"), skin ? 1 : 0);
       if (skin) {
@@ -231,22 +269,30 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
         gl.uniform4fv(at("bones"), rows);
       }
       gl.uniformMatrix4fv(at("local"), false, (skin ? bind.copy(p.mesh.bindMatrix) : p.mesh.matrixWorld).elements);
-      gl.uniform4fv(at("color"), p.color);
-      gl.uniform3fv(at("glow"), p.window ? p.glow.map((v) => v * windows) : p.glow);
+      gl.uniform4f(at("color"), m.color.r, m.color.g, m.color.b, m.opacity);
+      const bright = m.userData.window ? m.userData.window * windows : m.emissiveIntensity;
+      gl.uniform3f(at("glow"), m.emissive.r * bright, m.emissive.g * bright, m.emissive.b * bright);
       gl.uniform2fv(at("metalRough"), p.metalRough);
       gl.uniform1i(at("textured"), p.base ? 1 : 0);
+      gl.uniform1i(at("added"), p.added ? 1 : 0);
       gl.uniform1i(at("bumpy"), p.bumps ? 1 : 0);
       for (const [name, unit] of Object.entries(UNITS)) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, p[name]);
       }
-      if (p.clear) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
+      if (clear) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, p.added ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA, p.added ? gl.ZERO : gl.ONE, p.added ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA); }
+      const open = p.added || p.material.userData.fading;
+      if (open) gl.depthMask(false);
+      const cull = p.added && gl.isEnabled(gl.CULL_FACE);
+      if (cull) gl.disable(gl.CULL_FACE);
       gl.bindVertexArray(p.vao);
       gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_INT, 0);
-      if (p.clear) gl.disable(gl.BLEND);
+      if (clear) gl.disable(gl.BLEND);
+      if (open) gl.depthMask(true);
+      if (cull) gl.enable(gl.CULL_FACE);
     }
     gl.bindVertexArray(null);
     gl.activeTexture(gl.TEXTURE0);
   }
-  return { use, upload, draw };
+  return { use, upload, release, draw };
 }

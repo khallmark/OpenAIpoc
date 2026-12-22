@@ -114,7 +114,7 @@ for(const file of ['city','ground','controls','shot'])files.set(`playground/${fi
 // The model library, its page with old and new side by side, and the viewer
 // code that draws the old ones. Old vehicle hulls need art that is not public.
 const shelf=readdirSync(new URL('models/glb/',import.meta.url)).filter(f=>f.endsWith('.glb'));
-for(const file of ['index.html','stage.js','live.js','old.js','spec.json','checklist.json',...readdirSync(new URL('models/vendor/',import.meta.url)).map(f=>'vendor/'+f)])files.set('models/'+file,source('models/'+file));
+for(const file of ['index.html','stage.js','live.js','effects.js','old.js','spec.json','checklist.json',...readdirSync(new URL('models/vendor/',import.meta.url)).map(f=>'vendor/'+f)])files.set('models/'+file,source('models/'+file));
 for(const file of readdirSync(new URL('models/shots/',import.meta.url)).filter(f=>f.endsWith('.webp')))files.set('models/shots/'+file,readFileSync(new URL('models/shots/'+file,import.meta.url)));
 for(const file of shelf)files.set('models/glb/'+file,readFileSync(new URL('models/glb/'+file,import.meta.url)));
 for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/aliens.js',
