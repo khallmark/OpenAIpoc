@@ -361,7 +361,10 @@ void checkNewGameFunding(GameState &state, int difficulty)
 	state.updateEndOfWeek(false);
 	check(state.fundingAssessment.oldIncome == income && player->income == income,
 	      "A scoreless first week should pay and retain the starting income");
-	check(player->balance == balance + income - 18000 - 4700,
+	// Update these if the default roster, agent_salary, starting rooms or their weeklyCost change.
+	const int payroll = 10 * 600 + 15 * 800; // 10 soldiers and 15 technicians
+	const int upkeep = 4700;                 // The default base's rooms, including its lift
+	check(player->balance == balance + income - payroll - upkeep,
 	      "First payment should cover the default payroll and base upkeep exactly once");
 }
 
