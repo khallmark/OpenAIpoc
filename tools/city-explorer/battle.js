@@ -458,7 +458,9 @@ function burst(e,age,lights){
  const B=e.blast,r=B.r*e.scale,L=B.life,p=e.pos,s=e.seed;
  if(age<L*1.3)lights.push([...p,r*6,B.light.map(c=>c*1.6*(1-age/(L*1.3)))]);
  if(age<.3)sprite(true,p,r*(1.6+3*age),18,B.flash,1-age/.3,0);
- if(e.shield&&age<.5)sprite(true,p,24,10,[.3,1,.6],.8*(1-age/.5),4);
+ // Blue like the shield in models/effects.js. Its reference is the battlescape's
+ // DOODAD_27_SHIELD; no City sprite of a shield is known.
+ if(e.shield&&age<.5)sprite(true,p,24,10,[.24,.61,1],.8*(1-age/.5),4);
  for(let i=0;i<(B.fire||0);i++){
   const d=sphere(s,i),life=L*(.55+.5*rnd(s,i,3)),a=age/life;if(a>=1)continue;
   const reach=r*(.25+.85*rnd(s,i,4))*(1-Math.exp(-age*6));
