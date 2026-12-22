@@ -68,6 +68,7 @@ ${projection}
 layout(location=0) in vec3 position;
 layout(location=1) in vec3 surface;
 layout(location=3) in vec2 spriteUV;
+layout(location=4) in float behind;
 uniform vec2 floors;
 uniform bool walls, classic, decal, frames;
 uniform int metal;
@@ -86,7 +87,9 @@ void main() {
         return;
     }
     cutout = int(cell.w) & 4;
-    float id = floor(cell.w/8.);
+    // The original never drew the north and west sides of a wall.
+    bool rear=!classic && !decal && ((kind==1 && surface.x<-.9) || (kind==2 && surface.y<-.9));
+    float id = rear ? behind : floor(cell.w/8.);
     vec2 base = vec2(mod(id,32.)*64.,floor(id/32.)*80.)+vec2(8.,16.);
     vec3 origin = cell.xyz*vec3(24.,24.,20.);
     normal=vec3(0.,0.,1.);
@@ -132,8 +135,9 @@ void main() {
     gl_Position=project(origin+point);
     // Break exact ties between coplanar features, walls and floors. Decor
     // wins on a wall's inner face. The wall wins on its outer face and top,
-    // so goods stacked against it don't show on the outside.
-    bool outer=kind==3 && ((normal.x<-.9 && point.x<.01) || (normal.y<-.9 && point.y<.01) || (normal.z>.5 && point.z>19.99));
+    // so goods stacked against it don't show on the outside. Masonry blocks
+    // are part of the building and keep their own faces.
+    bool outer=kind==3 && behind<65535. && ((normal.x<-.9 && point.x<.01) || (normal.y<-.9 && point.y<.01) || (normal.z>.5 && point.z>19.99));
     gl_Position.z-=(outer ? .5 : float(kind))*.000001;
     finish=int(max(0.,-spriteUV.x));
     uv=finish>0 ? vec2(-8.*spriteUV.x+4.,4.) : base+spriteUV;
@@ -1006,6 +1010,104 @@ export const windowSprites = {
     '35TUBES': [82,120]
 };
 
+// Choose the paint for the side of each wall that the original never drew.
+// Outdoors it takes the finish of the same building's visible front. Indoors
+// it takes the finish of the wall that the same room shows across from it.
+// Doors, windows and partial walls keep their own paint on both sides.
+// Masonry blocks, and every object in packs without finishes, are marked 65535.
+export function rearFinishes({size,instances,batches}, finishes, windows=[]) {
+    const [w,h,d]=size, plane=w*h, n=instances.length/4;
+    const behind=Uint16Array.from({length:n},(_,i)=>instances[4*i+3]>>3);
+    const plain=new Set(finishes);
+    for (const id of windows) plain.delete(id);
+    // 1: an object stands here and may cover the wall behind it. 2: masonry.
+    const blocks=new Uint8Array(plane*d);
+    for (let i=0;i<n;i++) {
+        const [x,y,z,c]=instances.subarray(4*i,4*i+4);
+        if ((c&3)!==3) continue;
+        const masonry=!plain.size || plain.has(c>>3);
+        if (masonry) behind[i]=65535;
+        if (x<w && y<h && z<d) blocks[x+y*w+z*plane]=masonry ? 2 : 1;
+    }
+    if (!plain.size) return behind;
+    // Slot of each opaque wall, by direction, and the highest floor per column.
+    const walls=[1,2].map(()=>new Int32Array(plane*d).fill(-1)), roof=new Int16Array(plane).fill(-1);
+    for (const {offset,copies,glass} of batches) for (let i=offset/8;i<offset/8+copies;i++) {
+        const [x,y,z,c]=instances.subarray(4*i,4*i+4), kind=c&3;
+        if (x>=w || y>=h || z>=d) continue;
+        if (kind===0) roof[x+y*w]=Math.max(roof[x+y*w],z);
+        else if (kind<3) walls[kind-1][x+y*w+z*plane]=glass ? -2 : i;
+    }
+    const own=behind.slice();
+    for (const kind of [1,2]) {
+        const wall=walls[kind-1], long=kind===1 ? w : h, wide=kind===1 ? h : w;
+        const at=(a,b,z)=>(kind===1 ? a+b*w : b+a*w)+z*plane;
+        const outdoors=(a,b,z)=>a<0 || a>=long || roof[at(a,b,0)]<=z;
+        // Skip lone posters and lamps, but keep a repeating pattern in step.
+        function finish(a,b,z) {
+            const counts=new Map();
+            const add=b=>{
+                const i=wall[at(a,b,z)];
+                if (i===-1) return false;
+                if (i>=0 && plain.has(own[i]) && !blocks[at(a,b,z)]) counts.set(own[i],(counts.get(own[i])??0)+1);
+                return true;
+            };
+            let total=0, best=-1;
+            for (let i=b;i>=0 && add(i);i--);
+            for (let i=b+1;i<wide && add(i);i++);
+            for (const [id,count] of counts) {
+                total+=count;
+                if (best<0 || count>counts.get(best)) best=id;
+            }
+            const i=wall[at(a,b,z)], id=i>=0 ? own[i] : -1;
+            return counts.get(id)>=total/4 ? id : best;
+        }
+        // The last wall before open air. A building that runs off the map
+        // shows no front, unless a wall stands in the outermost cells.
+        function front(a,b,z) {
+            let last=-1;
+            for (let c=a+1;c<long;c++) {
+                if (wall[at(c,b,z)]!==-1) last=c;
+                if (outdoors(c,b,z)) break;
+                if (c===long-1 && last<long-2) return -1;
+            }
+            return last<0 || blocks[at(last,b,z)]===2 ? -1 : last;
+        }
+        const usual=new Map(), vote=(z,id)=>{
+            if (!usual.has(z)) usual.set(z,new Map());
+            usual.get(z).set(id,(usual.get(z).get(id)??0)+1);
+        };
+        const top=z=>[...usual.get(z) ?? []].sort((p,q)=>q[1]-p[1])[0]?.[0] ?? -1;
+        const cut=[];
+        for (let z=0;z<d;z++) for (let b=0;b<wide;b++) for (let a=0;a<long;a++) {
+            const i=wall[at(a,b,z)];
+            if (i<0 || !plain.has(own[i])) continue;
+            let id=-1;
+            if (outdoors(a-1,b,z)) {
+                const c=front(a,b,z);
+                if (c>=0) id=finish(c,b,z);
+                if (id>=0) {
+                    vote(z,id);
+                    vote(-1,id);
+                } else cut.push([i,z]);
+            } else for (let c=a-1;c>=0;c--) {
+                if (blocks[at(c,b,z)]===2) break;
+                if (wall[at(c,b,z)]===-1) continue;
+                id=finish(c,b,z);
+                break;
+            }
+            if (id<0) id=finish(a,b,z);
+            if (id>=0) behind[i]=id;
+        }
+        // Where the front is missing, borrow the usual one from this map.
+        for (const [i,z] of cut) {
+            const id=top(z)>=0 ? top(z) : top(-1);
+            if (id>=0) behind[i]=id;
+        }
+    }
+    return behind;
+}
+
 export function renderer(canvas) {
     // The opaque scene is cached offscreen. Animated frames redraw only the
     // composite, glass, lift light, rain and lightning on top of it.
@@ -1072,17 +1174,20 @@ export function renderer(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    const vertices = gl.createBuffer(), sprites = gl.createBuffer(), instances = gl.createBuffer();
-    gl.enableVertexAttribArray(2);
-    gl.vertexAttribDivisor(2, 1);
+    const vertices = gl.createBuffer(), sprites = gl.createBuffer(), instances = gl.createBuffer(), rears = gl.createBuffer();
+    for (const i of [2, 4]) {
+        gl.enableVertexAttribArray(i);
+        gl.vertexAttribDivisor(i, 1);
+    }
     function upload(buffer, data) {
         gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
         gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     }
     const materials = gl.createTexture();
-    let panes, rotor, apartments, orderCanopies;
-    function setAtlas({vertices: data, atlas, rotor: fan, set}) {
+    let panes, rotor, apartments, orderCanopies, finishes;
+    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls}) {
         rotor = fan;
+        finishes = walls ?? [];
         apartments = set.id==='15ACPOSH';
         panes = windowSprites[set.id] ?? [];
         upload(vertices, data);
@@ -1252,6 +1357,7 @@ export function renderer(canvas) {
         storm.next = 0;
         storm.hullNext = 0;
         if (map.classic) upload(sprites, map.classic);
+        upload(rears, rearFinishes(map, finishes, panes));
         hidden = null;
         hide(intact);
     }
@@ -1292,6 +1398,9 @@ export function renderer(canvas) {
             if (z >= level || (solo && z !== level-1)) continue;
             gl.uniform1i(pass.decal, !count);
             gl.vertexAttribPointer(2, 4, gl.UNSIGNED_SHORT, false, 0, offset);
+            gl.bindBuffer(gl.ARRAY_BUFFER, rears);
+            gl.vertexAttribPointer(4, 1, gl.UNSIGNED_SHORT, false, 0, offset/4);
+            gl.bindBuffer(gl.ARRAY_BUFFER, instances);
             const metal=effect==='bronze' ? 1 : effect==='gilt' ? 2 : effect==='membrane' ? 3 : 0;
             if (metal) gl.uniform1i(pass.metal,metal);
             if (count) gl.drawArraysInstanced(gl.TRIANGLES, start, count, copies);
@@ -1570,6 +1679,9 @@ export function renderer(canvas) {
                 gl.disableVertexAttribArray(3);
                 gl.bindBuffer(gl.ARRAY_BUFFER, sprites);
                 gl.vertexAttribPointer(2, 4, gl.UNSIGNED_SHORT, false, 0, 0);
+                // Unused here, but it must still cover every sprite.
+                gl.bindBuffer(gl.ARRAY_BUFFER, rears);
+                gl.vertexAttribPointer(4, 1, gl.UNSIGNED_SHORT, false, 0, 0);
                 gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, map.classic.length/4);
             }
             if (cut < canvas.width) {

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
-import {canopyOrder, damagedInstances, liftSpans, windowSprites} from './renderer.js';
+import {canopyOrder, damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
 import {armourMesh} from './effects.js';
 
@@ -98,7 +98,7 @@ for (const {id, count} of sets) {
     const pack = JSON.parse(gunzipSync(readFileSync(new URL(`${id}.gz`, root))));
     const windows = Object.values(pack.parts).filter(part=>panes.has(part[3])).map(part=>part[0]);
     assert.deepEqual(windowSprites[id] ?? [], windows, `window art: ${id}`);
-    const {vertices, atlas, rotor} = prepare(pack, palette);
+    const {vertices, atlas, rotor, finishes} = prepare(pack, palette);
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
     if (id==='15ACPOSH') {
         // Four domes share eight pane meshes. Reverse the camera without
@@ -114,6 +114,29 @@ for (const {id, count} of sets) {
             const indices=sign===1 ? [0,1,2,3] : [3,2,1,0];
             assert.deepEqual(order(sign,0).map(p=>p.offset),indices.flatMap(dome));
         }
+    }
+    // Sides the original never drew: a plain wall may borrow the paint of
+    // another plain wall on the same axis. Doors and windows keep their own.
+    const drawn=new Map(Object.values(pack.parts).map(([sprite,,,tag,door])=>[sprite,{tag,door}]));
+    for (const key of [...Object.keys(pack.sectors).filter(k=>!k.startsWith('cap')).slice(0,3),'plan0']) {
+        const map=scene(pack,key), rear=rearFinishes(map,finishes,windowSprites[id]);
+        assert.equal(rear.length,map.instances.length/4);
+        const plain=new Set(finishes), used=new Set();
+        rear.forEach((back,i)=>{
+            const own=map.instances[4*i+3]>>3, kind=map.instances[4*i+3]&3;
+            if (kind===3) assert.equal(back===65535,plain.has(own),`${id} ${key}: masonry`);
+            if (kind===0 || kind===3 || back===own) return;
+            assert(plain.has(own) && plain.has(back) && !drawn.get(own).door && !drawn.get(back).door,`${id} ${key}: ${own} took ${back}`);
+            assert.equal(drawn.get(back).tag[2],'LR'[kind-1]);
+            assert(!windowSprites[id]?.includes(own),'window lost its rear');
+            used.add(back);
+        });
+        // Older packs carry no finishes, so nothing about them changes.
+        rearFinishes(map,[]).forEach((back,i)=>{
+            const c=map.instances[4*i+3];
+            assert.equal(back,(c&3)===3 ? 65535 : c>>3);
+        });
+        if (id==='28SLUMS' && key==='01') assert(used.size>0,'no rear brick');
     }
     // Walls and floors drawn as a checkerboard are see-through in the game.
     const sheets=Buffer.from(pack.art,'base64');
