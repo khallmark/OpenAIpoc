@@ -147,6 +147,19 @@ for (const tag of propTags) {
     }
 }
 let props=0;
+// Every ramp and hill, by the edge it climbs to, read from the original art.
+// The upper half of each climb is listed second.
+const ramps={
+    '08PORT':{'y-':[[74,84,127],[76,86,128]],'x-':[[125],[126]],'x+':[[78,88,132],[77,87,131]],'y+':[[130],[129]]},
+    '12SHOPS':{'y-':[[50],[51]],'x-':[[52],[53]],'y+':[[55],[54]],'x+':[[57],[56]]},
+    '27CONSTR':{'y-':[[135],[136]],'x-':[[134],[133]],'y+':[[130],[129]],'x+':[[131],[132]]},
+    '35TUBES':{'y-':[[21],[22]],'x-':[[24,44],[26]],'y+':[[28],[27]],'x+':[[41],[]]},
+};
+// Climbs away from the original camera, and the ramp of the same kind that
+// faces it. Port and People Tubes each hold several kinds.
+const paintedBy={'08F77':'08F76','08F78':'08F74','08F87':'08F86','08F88':'08F84','08F129':'08F126',
+    '08F130':'08F125','08F131':'08F128','08F132':'08F127','35F27':'35F26','35F28':'35F24','35F41':'35F44'};
+const brass=new Set([18,94,95,114,116,119,137,143,148,171,175]);
 let sectors = 0, layouts = 0, total = 0, decals = 0, detailed = 0, parts = 0, pads = 0;
 for (const {id, count} of sets) {
     const pack = JSON.parse(gunzipSync(readFileSync(new URL(`${id}.gz`, root))));
@@ -565,21 +578,110 @@ for (const {id, count} of sets) {
                 const [x,y,z]=at.split(',').map(Number);
                 for (const [dx,dy,mine,theirs] of [[1,0,[1,3],[0,2]],[0,1,[2,3],[0,1]]]) {
                     const other=placed.get(`${x+dx},${y+dy},${z}`);
-                    // Lower and upper halves meet at mid-height, a level apart.
-                    if (!other || Math.max(...top)!==Math.max(...other)) continue;
-                    if (mine.some((c,n)=>top[c]!==other[theirs[n]])) gaps.push(`${id} ${key} ${at}`);
+                    if (other && mine.some((c,n)=>top[c]!==other[theirs[n]])) gaps.push(`${id} ${key} ${at}`);
                 }
             }
         }
         // The original maps have the wrong hill tile in these places. Most
         // are out of the original camera's sight.
         const known={
-            '07CORPHQ':['12 4,9,0','14 4,8,0'],
-            '51UFO1':['01 22,52,0','01 28,50,0','01 34,52,0','01 35,52,0','01 39,52,0','01 40,52,0'],
-            '57UFO7':['01 21,10,3'],
-            '58UFO8':['01 10,4,1','01 11,5,1','01 13,5,1','01 15,57,0','01 6,21,1','01 6,22,1'],
+            '07CORPHQ':['00 21,6,1','12 4,9,0','14 4,8,0','14 4,8,0'],
+            '51UFO1':['01 22,52,0','01 22,52,0','01 28,50,0','01 29,49,0','01 29,50,0','01 33,52,0','01 34,52,0','01 34,52,0',
+                '01 35,52,0','01 35,52,0','01 36,52,0','01 39,52,0','01 39,52,0','01 40,52,0','01 40,52,0','01 41,52,0'],
+            '57UFO7':['01 21,10,3','01 21,10,3'],
+            '58UFO8':['01 10,4,1','01 10,4,1','01 11,5,1','01 13,5,1','01 13,5,1','01 15,57,0','01 5,22,1','01 6,21,1','01 6,22,1','01 6,22,1'],
         };
         assert.deepEqual(gaps.sort(),(known[id] ?? []).map(at=>`${id} ${at}`),`${id}: slopes do not meet`);
+    }
+    const modelOf=tag=>pack.meshes[Object.values(pack.parts).find(p=>p[3]===tag)[1]];
+    const spriteOf=tag=>Object.values(pack.parts).find(p=>p[3]===tag)[0];
+    for (const [edge,halves] of Object.entries(ramps[id] ?? {})) for (const [upper,list] of halves.entries()) for (const n of list) {
+        const tag=`${id.slice(0,2)}F${n}`, {start,count,texture}=modelOf(tag), ends=[new Set(),new Set()];
+        const high=edge[1]==='+' ? 24 : 0, top=new Map();
+        for (let i=start*8;i<(start+count)*8;i+=8) {
+            const [x,y,z]=vertices.subarray(i,i+3), run=edge[0]==='x' ? x : y;
+            if (x%24===0 && y%24===0) top.set(`${x},${y}`,[run,Math.max(top.get(`${x},${y}`)?.[1] ?? 0,z)]);
+        }
+        for (const [run,z] of top.values()) ends[Number(run===high)].add(z);
+        assert.deepEqual(ends,upper ? [new Set([12]),new Set([20])] : [new Set([2]),new Set([12])],`${tag}: not a smooth ramp to ${edge}`);
+        // Shade the slope as steep as it looks: a level is 1.633 times as tall as its mask.
+        let sloped=0;
+        for (let i=start*8;i<(start+count)*8;i+=24) {
+            const [nx,ny,nz]=vertices.subarray(i+3,i+6);
+            if (nz<.1 || nz>.99) continue;
+            sloped++;
+            for (const j of [i+8,i+16]) {
+                const [dx,dy,dz]=[0,1,2].map(k=>vertices[j+k]-vertices[i+k]);
+                assert(Math.abs(nx*dx+ny*dy+1.633*nz*dz)<1e-3,`${tag}: slope lit at the wrong angle`);
+            }
+        }
+        assert(sloped>0,`${tag}: no sloping surface`);
+        if (edge[1]==='+') assert.equal(texture?.height,130,`${tag}: no paint for its far side`);
+    }
+    for (const [tag,lender] of Object.entries(paintedBy)) if (tag.startsWith(id.slice(0,2))) {
+        const {sprite}=modelOf(tag).texture, from=spriteOf(lender);
+        const pixel=(s,u,v)=>4*((s%32)*64+8+u+((s>>5)*80+16+v)*atlas.width);
+        for (let v=0;v<65;v++) for (let u=0;u<49;u++) {
+            const a=pixel(sprite,u,65+v), b=pixel(from,u,v);
+            if (atlas.pixels[b+3]) assert.deepEqual(atlas.pixels.slice(a,a+4),atlas.pixels.slice(b,b+4),`${tag}: not painted by ${lender}`);
+        }
+    }
+    assert(models.filter(m=>m.texture?.height===130).length<=32,`${id}: borrowed sprites overflow their row`);
+    if (id==='08PORT') {
+        // Both rails of a ramp run unbroken from tile to tile and floor to
+        // floor, on the brass pixels of the art and clear of the ramp.
+        const sheet=Buffer.from(pack.art,'base64');
+        const rail=(tag,axis,inset)=>{
+            const {start,count}=modelOf(tag), points=[];
+            for (let i=start*8;i<(start+count)*8;i+=8) {
+                if (Math.abs(Math.abs(vertices[i+1-axis]-inset)-.9)<1e-3) points.push([vertices[i+axis],vertices[i+2]]);
+            }
+            assert(points.length>0,`${tag}: missing handrail`);
+            const runs=points.map(p=>p[0]), low=Math.min(...runs), high=Math.max(...runs);
+            const middle=run=>{
+                const heights=points.filter(p=>p[0]===run).map(p=>p[1]);
+                return (Math.min(...heights)+Math.max(...heights))/2;
+            };
+            let on=0;
+            for (let k=1;k<20;k++) {
+                const run=low+(high-low)*k/20, z=middle(low)+(middle(high)-middle(low))*k/20;
+                const [x,y]=axis ? [inset,run] : [run,inset], u=Math.floor(24+x-y), v=Math.floor(40+(x+y)/2-2*z);
+                if ([v-1,v,v+1].some(row=>brass.has(sheet[spriteOf(tag)*3185+row*49+u]))) on++;
+            }
+            assert(on>=12,`${tag}: handrail misses the art at ${19-on} of 19 points`);
+            return {at:run=>new Set(points.filter(p=>p[0]===run).map(p=>p[1].toFixed(3))),
+                level:z=>new Set(points.filter(p=>Math.abs(p[1]-z)<1e-5).map(p=>p[0].toFixed(3)))};
+        };
+        const far=[rail('08F74',1,4),rail('08F76',1,4)], back=[rail('08F78',0,4),rail('08F77',0,4)];
+        const near=[rail('08L45',1,1),rail('08L47',1,1),rail('08L46',1,1)];
+        for (const [join,next] of [[far[0].at(0),far[1].at(24)],[back[0].at(24),back[1].at(0)],
+                                   [near[0].at(0),near[1].at(24)],[near[1].level(20),near[2].level(0)]]) {
+            assert.equal(join.size,2,'open handrail');
+            assert.deepEqual(next,join,'handrail breaks between tiles');
+        }
+    }
+    if (pack.faces) {
+        // A straight rock face replaces only the rock, never the ground or wall in its cell.
+        const straight=new Set(Object.values(pack.faces).map(m=>pack.meshes[m].start));
+        const map=scene(pack,'01'), shapes=new Map();
+        let faces=0;
+        for (const {start,offset,copies} of map.batches) for (let i=offset/2;i<offset/2+4*copies;i+=4) {
+            const [x,y,z,cell]=map.instances.subarray(i,i+4);
+            if ((cell&3)===3) shapes.set(`${x},${y},${z}`,start);
+            if (!straight.has(start)) continue;
+            assert.equal(cell&3,3,`${id}: rock face replaced the floor or wall at ${x},${y},${z}`);
+            faces++;
+        }
+        assert(faces>0,`${id}: no straight rock faces`);
+        if (id==='52UFO2') {
+            // The run along y=16 ends at x=33, where 52F107 turns it south.
+            assert.equal(shapes.get('32,16,1'),pack.meshes[pack.faces['y+']].start,'rock run is not straight');
+            assert.equal(shapes.get('33,16,1'),modelOf('51F108').start,'rock corner was flattened');
+        }
+    }
+    // Loose rocks need their own shape. Their collision is a square pillar.
+    for (const [,model,,tag] of Object.values(pack.parts)) if (/^51F(9[4-9]|10[01])$/.test(tag)) {
+        assert(model>=pack.shapes.length,`${id}: ${tag} is a collision pillar`);
     }
     if (id==='58UFO8') {
         // Seen from behind, the plateau's far edge is one straight rock face.
@@ -812,7 +914,7 @@ for (const {id, count} of sets) {
         if (id==='51UFO1' && i===0) {
             const battle=stage(map,{level:4,seed:18,atlas,vertices});
             assert.equal(battleFrame(battle,17.62).units[1].at[2],71);
-            // The landing tile is a slope, six and a half units up at its middle.
+            // The landing tile is a slope, 17 units up at its middle.
             assert(Math.abs(battleFrame(battle,22).units[1].at[2]-66)<.01,'land on the feature under the boots');
         }
         const [w,h,d] = map.size, covered = new Uint8Array(w*h*d);
