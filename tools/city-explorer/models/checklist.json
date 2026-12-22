@@ -466,7 +466,9 @@
   "group": "weapons and equipment",
   "art": "xcom3a",
   "build": "armour part on the shared skeleton",
-  "state": "missing"
+  "state": "blockout",
+  "model": "marsec",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_HEAD_UNIT",
@@ -474,7 +476,9 @@
   "group": "weapons and equipment",
   "art": "xcom3c",
   "build": "armour part on the shared skeleton",
-  "state": "missing"
+  "state": "blockout",
+  "model": "marsec",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_HEAVY_LAUNCHER",
@@ -498,7 +502,9 @@
   "group": "weapons and equipment",
   "art": "xcom3d",
   "build": "armour part on the shared skeleton",
-  "state": "missing"
+  "state": "blockout",
+  "model": "marsec",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_LEG_UNITS",
@@ -506,7 +512,9 @@
   "group": "weapons and equipment",
   "art": "xcom3b",
   "build": "armour part on the shared skeleton",
-  "state": "missing"
+  "state": "blockout",
+  "model": "marsec",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_M4000_GUN_CLIP",
@@ -544,7 +552,9 @@
   "group": "weapons and equipment",
   "art": "xcom3e",
   "build": "armour part on the shared skeleton",
-  "state": "missing"
+  "state": "blockout",
+  "model": "marsec",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_MEDI-KIT",
@@ -899,7 +909,9 @@
   "group": "weapons and equipment",
   "art": "xcom4a",
   "build": "armour part on the shared skeleton",
-  "state": "missing"
+  "state": "blockout",
+  "model": "xcom-disruptor",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_HEAD_SHIELD",
@@ -907,7 +919,9 @@
   "group": "weapons and equipment",
   "art": "xcom4c",
   "build": "armour part on the shared skeleton",
-  "state": "missing"
+  "state": "blockout",
+  "model": "xcom-disruptor",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_LEFT_ARM_SHIELD",
@@ -915,7 +929,9 @@
   "group": "weapons and equipment",
   "art": "xcom4d",
   "build": "armour part on the shared skeleton",
-  "state": "missing"
+  "state": "blockout",
+  "model": "xcom-disruptor",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_LEG_SHIELDS",
@@ -923,7 +939,9 @@
   "group": "weapons and equipment",
   "art": "xcom4b",
   "build": "armour part on the shared skeleton",
-  "state": "missing"
+  "state": "blockout",
+  "model": "xcom-disruptor",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_RIGHT_ARM_SHIELD",
@@ -931,7 +949,9 @@
   "group": "weapons and equipment",
   "art": "xcom4e",
   "build": "armour part on the shared skeleton",
-  "state": "missing"
+  "state": "blockout",
+  "model": "xcom-disruptor",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_BASE_TURRET_DISRUPTOR",
