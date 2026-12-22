@@ -175,7 +175,20 @@ def assemble(disc, out):
         raise ValueError("Unexpected vehicle roster")
     catalog = {"doll": DOLL, "items": items, "vehicles": vehicles}
     (out / "catalog.json").write_text(json.dumps(catalog, separators=(",", ":")), encoding="utf-8")
+    (out / "loadouts.json").write_text(loadouts(catalog), encoding="utf-8")
     return catalog
+
+
+def loadouts(catalog):
+    """What fits where, in names and sizes only. The copy in Git serves the public site.
+
+    A slot is its type, x, y, width, height and default item, in equipment cells."""
+    line = lambda name, value: f"{json.dumps(name)}:{json.dumps(value, separators=(',', ':'))}"
+    names = {i["id"]: i["name"] for i in catalog["items"]}
+    items = [line(i["name"], [i["type"], i["usable"], *i["size"]]) for i in catalog["items"] if i["type"] != "empty"]
+    craft = [line(v["name"], {"ground": v["kind"] == "ground", "refit": v["equippable"],
+                              "slots": [[s["type"], *s["rect"], names.get(s["item"])] for s in v["slots"]]}) for v in catalog["vehicles"]]
+    return '{"items":{\n' + ",\n".join(items) + '\n},"vehicles":{\n' + ",\n".join(craft) + "\n}}\n"
 
 
 if __name__ == "__main__":

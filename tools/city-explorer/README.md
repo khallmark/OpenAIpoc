@@ -10,30 +10,31 @@ Choose [Twin stacks](https://khallmark.github.io/OpenApoc/#57) to see the recons
 
 Select [Fly](https://khallmark.github.io/OpenApoc/#fly) to ride a Hoverbike or Valkyrie. Drag to steer, use W/S to move, A/D to turn and Q/E to change altitude. **F** toggles Follow, **P** pauses the encounter and **Esc** returns to the city. **Hangar** lets you rotate and inspect all four craft.
 
-Choose **Jump to → Senate**, then **Ground** to explore a Senate mission. Ground uses the nearest mapped landmark within three city tiles and defaults to Police Station elsewhere. These are representative Skirmish layouts, not exact interiors fitted to the city footprint. Click **Mega-Primus** or press **Esc** to return to your city camera.
+Choose **Jump to → Senate**, then **Battlescape** to explore a Senate mission. Battlescape uses the nearest mapped landmark within three city tiles and defaults to Police Station elsewhere. These are representative Skirmish layouts, not exact interiors fitted to the city footprint. Click **Mega-Primus** or press **Esc** to return to your city camera.
 
 Browse [48 ground tilesets](ground/README.md), including [Robot Factory](https://khallmark.github.io/OpenApoc/ground/#23/01/3), [Procreation Park](https://khallmark.github.io/OpenApoc/ground/#11/11/3) and [X-COM Base](https://khallmark.github.io/OpenApoc/ground/#37/plan0/4). Drag to rotate, Shift-drag to pan and use the floor buttons to cut away roofs. **Mesh** shows the models without their paint. **Compare** lets you slide between the original sprites and the 3D reconstruction. The URL tracks the tileset, layout and floor.
 
-Select **Characters** on either map to inspect 52 appearances without losing your camera or floor. Press Esc or select the map name to return. Reopen the roster to resume where you left off. The ↗ link opens the selected character in a new tab for sharing. Try [Anthropod in Studio](https://khallmark.github.io/OpenApoc/characters/?view=studio#antrp) to orbit, zoom in and play a walk cycle. See [the roster guide](characters/README.md) for controls and reconstruction details.
+Select **Models** or **Vehicles** on any page to see the [model library](models/README.md#every-version-side-by-side): old model, first remaster and current model, side by side. The list on the left picks the model and the panel on the right its loadout; each folds away on its own. **Open there** above an old character leads to the older roster. Try [Anthropod in Studio](https://khallmark.github.io/OpenApoc/characters/?view=studio#antrp) to orbit, zoom in and play a walk cycle. See [the roster guide](characters/README.md) for controls and reconstruction details.
 
 ## Lighting and replays
 
 Choose **Weapons** on either map to stage one shot. Pick a shooter and weapon, then use **Place** and **Aim** on the map or enter coordinates. **Frame** centers the shot. Use **Muzzle**, **Impact** or the time slider to inspect the light on nearby surfaces. **Reset** restores the scene. Press **Esc** to close the playground.
 
-Open [Battle](https://khallmark.github.io/OpenApoc/?map=1&battle=1&t=14&cam=close) to pause the city replay at 14 seconds. Select **Before** to compare the same frame without damage. **Dynamic** shows time and weather controls. **Current** returns to fixed lighting. In [Ground](https://khallmark.github.io/OpenApoc/ground/#02/plan0/2), select **Fire** to start a repeatable scene. This browser demo uses the mesh-order-independent replay timeline. Use the original preview build and matching render packs to reproduce older recordings.
+Open [Battle](https://khallmark.github.io/OpenApoc/?map=1&battle=1&t=14&cam=close) to pause the city replay at 14 seconds. Select **Before** to compare the same frame without damage. **Dynamic** shows time and weather controls. **Current** returns to fixed lighting. In [Battlescape](https://khallmark.github.io/OpenApoc/ground/#02/plan0/2), select **Fire** to start a repeatable scene. This browser demo uses the mesh-order-independent replay timeline. Use the original preview build and matching render packs to reproduce older recordings.
 
 ## Vehicles
 
-Select [Vehicles](https://khallmark.github.io/OpenApoc/#vehicles) to inspect the four flight models and return directly to the city. The full 33-vehicle loadout viewer uses a private catalog. To add it to the hangar, first build the public version below, then run these commands from `tools/city-explorer` with your own CD. Serve only on loopback and never upload `build/private`.
+Select [Vehicles](https://khallmark.github.io/OpenApoc/models/?show=vehicles) to inspect all 33 vehicles and change their loadouts. Slots, sizes and standard equipment are the game's, from `vehicles/loadouts.json`, which `vehicles/assemble.py` writes. The four flight models are in the hangar under **Fly**.
+
+The public page leaves out the old vehicle hulls, the original sprites and the UFOpaedia pictures. For a private copy with all of them, first build the public version below, then make the reference folder that `models/compare.py` describes and run these commands from `tools/city-explorer` with your own CD. Serve only on loopback and never upload `build/private`.
 
 ```sh
 cp -R _site build/private
-mkdir build/private/vehicles
-cp vehicles/*.js vehicles/index.html vehicles/style.css build/private/vehicles/
-uv run vehicles/assemble.py /path/to/cd.iso --output build/private/vehicles/data
+uv run vehicles/assemble.py /path/to/cd.iso --output /path/to/reference/vehicles
 node vehicles/bodies.js > build/bodies.json
-uv run vehicles/carve.py build/private/vehicles/data --bodies build/bodies.json
-sed 's|<div id="fittings">|&<a class="bar" style="color:#ffce87" href="vehicles/">All 33 vehicles</a>|' _site/index.html > build/private/index.html
+uv run vehicles/carve.py /path/to/reference/vehicles --bodies build/bodies.json
+cp -R /path/to/reference/vehicles build/private/vehicles/data
+uv run --with numpy --with pillow --with pycdlib models/sprites.py /path/to/reference build/private/models/sprites.json
 python3 -m http.server --directory build/private --bind 127.0.0.1 8000
 ```
 
