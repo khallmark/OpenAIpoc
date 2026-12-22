@@ -11,7 +11,7 @@ const camera = {...iso, mode: 'model', walls: true, solo: false, split: .5};
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const fight = {timeline: null, time: 0, playing: false, start: 0, seed: 7};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-let gpu, catalog, model, pack, map, prepared, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
+let gpu, units, catalog, model, pack, map, prepared, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
 const [initialSet, initialLayout, initialFloor] = location.hash.slice(1).split('/');
 
 reducedMotion.onchange = draw;
@@ -28,7 +28,7 @@ function draw() {
         }
         if (fight.timeline) {
             const cut = [camera.solo ? (camera.level-1)*20 : -Infinity, camera.level*20];
-            camera.fx = sample(fight.timeline, fight.time, cut);
+            camera.fx = sample(fight.timeline, fight.time, cut, units?.on && units.muzzles);
             $('clock').value = fight.time;
             $('clockText').textContent = `${fight.time.toFixed(1)} s`;
         }
@@ -91,7 +91,7 @@ function changeMode(mode) {
 
 function floor(level) {
     if (!map) return;
-    $('battleNote').hidden = true;
+    note();
     const direction = Math.sign(level - camera.level);
     while (direction && level > 0 && level <= map.size[2] && !map.occupied.has(level)) level += direction;
     if (!map.occupied.has(level)) return;
@@ -104,6 +104,7 @@ function floor(level) {
     $('solo').setAttribute('aria-pressed', camera.solo);
     $('walls').setAttribute('aria-pressed', camera.walls);
     history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}`);
+    if (pressed('lineup')) gather();
     draw();
 }
 
@@ -208,9 +209,42 @@ function orbit(delta, pitch = camera.pitch) {
     camera.pitch = pitch;
     draw();
 }
+function note(text = '') {
+    $('battleNote').textContent = text;
+    $('battleNote').hidden = !text;
+}
+const pressed = id => $(id).getAttribute('aria-pressed')==='true';
+// Stand the line-up on this floor, near the middle of the view.
+async function gather(show) {
+    const here = map, {level, yaw, pitch} = camera, side = -camera.x/camera.zoom;
+    const depth = ((level-1-map.size[2]/2)*20*2.30940108*Math.cos(pitch) - camera.y/camera.zoom)/Math.sin(pitch);
+    const near = [map.size[0]*12+(depth*Math.cos(yaw)+side*Math.sin(yaw))/Math.SQRT2,
+                  map.size[1]*12+(depth*Math.sin(yaw)-side*Math.cos(yaw))/Math.SQRT2];
+    if (show) note('Loading the line-up…');
+    try {
+        const {missing, middle, width, height} = await units.gather(map, level, near);
+        if (!pressed('lineup')) return units.dismiss();
+        if (map !== here || camera.level !== level) return;
+        note(missing.length ? `No room on this floor for: ${missing.join(', ')}.` : '');
+        if (show && width > 0) focus(middle, Math.min(canvas.clientWidth*.75/width, canvas.clientHeight*.5/height)/Math.SQRT2/fitZoom);
+        draw();
+    } catch (e) {
+        console.warn('The line-up could not be loaded.', e);
+        lineUp(false);
+        note('The line-up could not be loaded. Try again.');
+    }
+}
+function lineUp(on) {
+    if (pressed('lineup') === on) return;
+    $('lineup').setAttribute('aria-pressed', on);
+    note();
+    if (on) gather(true);
+    else units.dismiss();
+    draw();
+}
 function clearFight() {
     camera.fx = null;
-    $('battleNote').hidden = true;
+    note();
     fight.timeline = null;
     fight.playing = false;
     fight.time = 0;
@@ -222,10 +256,11 @@ function clearFight() {
 // Bake once per map, floor and seed; every frame after that is a lookup.
 function arm() {
     if (fight.timeline) return true;
+    lineUp(false);
     const {atlas, vertices} = prepared;
     const timeline = stage(map, {seed: fight.seed, level: camera.level, atlas, vertices});
     if (!timeline.shots.length) {
-        $('battleNote').hidden = false;
+        note('No room for a firefight here. Choose another floor or layout.');
         return false;
     }
     fight.timeline = timeline;
@@ -255,29 +290,43 @@ $('fire').onclick = () => {
 $('replay').onclick = () => { seek(0); play(true); };
 $('intact').onclick = () => { clearFight(); draw(); };
 $('clock').oninput = () => seek(Number($('clock').value));
+$('remaster').onclick = () => {
+    units.on = !units.on;
+    $('remaster').setAttribute('aria-pressed', units.on);
+    draw();
+};
+$('lineup').onclick = () => {
+    if (!map) return;
+    if (!pressed('lineup')) {
+        clearFight();
+        if (camera.mode === 'classic') changeMode('model');
+    }
+    lineUp(!pressed('lineup'));
+};
 $('seed').onchange = () => {
     fight.seed = clamp(Math.floor(Number($('seed').value)), 1, 9999);
     $('seed').value = fight.seed;
     clearFight();
     draw();
 };
+// Fixed reference camera: centre a world point at a zoom relative to fit.
+function focus(point, scale = 3, yaw = iso.yaw, pitch = iso.pitch) {
+    liftView = false;
+    const v = [(point[0]-map.size[0]*12)*Math.SQRT2, (point[1]-map.size[1]*12)*Math.SQRT2, (point[2]-map.size[2]*10)*2.30940108];
+    const depth = v[0]*Math.cos(yaw)+v[1]*Math.sin(yaw);
+    const sx = v[0]*Math.sin(yaw)-v[1]*Math.cos(yaw), sy = v[2]*Math.cos(pitch)-depth*Math.sin(pitch);
+    Object.assign(camera, {yaw, pitch, zoom: fitZoom*scale});
+    camera.x = -sx*camera.zoom;
+    camera.y = sy*camera.zoom;
+    draw();
+}
 // Reproducible captures: groundFx.load(seed, floor) then groundFx.seek(seconds).
 window.groundFx = {
     seek,
     load: (seed = 7, level = camera.level) => { fight.seed = seed; $('seed').value = seed; floor(level); clearFight(); arm(); draw(); return fight.timeline; },
     get timeline() { return fight.timeline; },
     camera,
-    // Fixed reference camera: centre a world point at a zoom relative to fit.
-    focus(point, scale = 3, yaw = iso.yaw, pitch = iso.pitch) {
-        liftView = false;
-        const v = [(point[0]-map.size[0]*12)*Math.SQRT2, (point[1]-map.size[1]*12)*Math.SQRT2, (point[2]-map.size[2]*10)*2.30940108];
-        const depth = v[0]*Math.cos(yaw)+v[1]*Math.sin(yaw);
-        const sx = v[0]*Math.sin(yaw)-v[1]*Math.cos(yaw), sy = v[2]*Math.cos(pitch)-depth*Math.sin(pitch);
-        Object.assign(camera, {yaw, pitch, zoom: fitZoom*scale});
-        camera.x = -sx*camera.zoom;
-        camera.y = sy*camera.zoom;
-        draw();
-    }
+    focus
 };
 $('prev').onclick = () => step(-1);
 $('next').onclick = () => step(1);
@@ -395,5 +444,12 @@ try {
     await load(lift ? '13' : initialLayout, lift ? Number(initialFloor) || 1 : Number(initialFloor));
     liftView = lift;
     if (lift) closeUp();
+    // The model library is optional, like the roster. Fetch it after the map.
+    import('./units.js').then(async ({openUnits}) => {
+        units = await openUnits(canvas.getContext('webgl2'));
+        gpu.setUnits(units);
+        $('remaster').hidden = $('lineup').hidden = false;
+        draw();
+    }).catch(e => console.warn('Using the older Ground figures; model library unavailable.', e));
     if(location.search.includes('bench'))window.renderStudy=(spill,time)=>gpu.draw({...camera,spill},time);
 } catch (e) { error(e); }

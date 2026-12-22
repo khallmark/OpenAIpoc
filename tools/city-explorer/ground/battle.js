@@ -24,7 +24,7 @@ export const weapons = {
 
 // Armour colours follow the Equip Unit paper doll: unarmoured, Megapol,
 // Marsec and Disruptor suits (UFODATA/ARMOUR.PCK, TACDATA/EQUIP.PAL).
-const suits = [[.42,.45,.5],[.55,.57,.6],[.72,.16,.12],[.16,.28,.78]];
+export const suits = [[.42,.45,.5],[.55,.57,.6],[.72,.16,.12],[.16,.28,.78]];
 
 function random(seed) {
     let a = seed >>> 0;
@@ -119,15 +119,29 @@ function spans(w) {
     return dist;
 }
 
+// A cell with a floor and nothing on it or hanging just above it.
+const standable = (w, x, y, z) => w.alive(x, y, z, 0) !== undefined && w.alive(x, y, z, 3) === undefined
+    && !(z+1 < w.D && w.alive(x, y, z+1, 3) !== undefined);
+
+// What the line-up needs to know about one floor of the intact building.
+export function openFloor(map, level) {
+    const w = world(map), z = level-1;
+    return {
+        width: w.W, height: w.H, z: z*20+2,
+        // True when these cells are free and no wall runs between them.
+        clear: cells => cells.every(([x, y]) => standable(w, x, y, z))
+            && !cells.some(([x, y]) => cells.some(([a, b]) => a===x-1 && b===y && w.alive(x, y, z, 1) !== undefined
+                || a===x && b===y-1 && w.alive(x, y, z, 2) !== undefined)),
+        // True when no part of this floor hides the point from that direction.
+        seen: (at, dir) => trace(w, at, at.map((v, i) => v + dir[i]*(z*20+19-at[2])/dir[2])).part === null
+    };
+}
+
 // Choose standing cells and lines of fire through walls on one floor.
 function deploy(w, level, rng) {
     const z = Math.min(Math.max(0, level-1), w.D-1);
     const stand = [];
-    for (let y = 0; y < w.H; y++) for (let x = 0; x < w.W; x++) {
-        if (w.alive(x, y, z, 0) === undefined || w.alive(x, y, z, 3) !== undefined) continue;
-        if (z+1 < w.D && w.alive(x, y, z+1, 3) !== undefined) continue;
-        stand.push([x, y]);
-    }
+    for (let y = 0; y < w.H; y++) for (let x = 0; x < w.W; x++) if (standable(w, x, y, z)) stand.push([x, y]);
     if (stand.length < 8) return null;
     const middle = [w.W/2, w.H/2];
     // Anchor the squad toward one end so shots cross the building.
@@ -387,7 +401,15 @@ function shatter(tl, w, part, t, rng, colorOf, count, size) {
 }
 
 // Evaluate the timeline at time t. Everything is a pure function of t.
-export function sample(tl, t, cut) {
+// `muzzles` gives each weapon's muzzle as [forward, right, height] from the
+// feet, for figures that hold it elsewhere than the baked shot assumes.
+export function sample(tl, t, cut, muzzles) {
+    const origin = ({unit, weapon, from}) => {
+        if (!muzzles) return from;
+        const [x, y] = tl.units[unit].at, [ahead, right, height] = muzzles[weapon];
+        const c = (from[0]-x)/9, s = (from[1]-y)/9;
+        return [x + c*ahead - s*right, y + s*ahead + c*right, from[2]-9+height];
+    };
     const removed = new Set();
     for (const r of tl.removals) { if (r.t > t) break; removed.add(r.part); }
     const out = {removed, sprites: [], beams: [], boxes: [], lights: [], shake: 0, scorch: [], units: []};
@@ -410,24 +432,25 @@ export function sample(tl, t, cut) {
     for (const s of tl.shots) {
         const w = weapons[s.weapon], age = t - s.fire;
         if (age < -0.001 || t > s.impact + .25) continue;
-        const muzzleAge = age;
-        if (muzzleAge < .07 && visible(s.from[2])) out.sprites.push({at: s.from, size: w.kind==='bullet' ? 10 : 16, color: w.color, alpha: 1-muzzleAge/.07, shape: 'star', add: true, seed: s.fire*31});
+        const muzzleAge = age, from = origin(s);
+        if (muzzleAge < .07 && visible(from[2])) out.sprites.push({at: from, size: w.kind==='bullet' ? 10 : 16, color: w.color, alpha: 1-muzzleAge/.07, shape: 'star', add: true, seed: s.fire*31});
         if (t > s.impact) {
-            if (w.kind==='laser' && visible(s.from[2]) && t < s.impact + .18) out.beams.push({from: s.from, to: s.to, width: 2.5*(1-(t-s.impact)/.18), color: w.color, alpha: 1, style: 1});
+            if (w.kind==='laser' && visible(from[2]) && t < s.impact + .18) out.beams.push({from, to: s.to, width: 2.5*(1-(t-s.impact)/.18), color: w.color, alpha: 1, style: 1});
             continue;
         }
         const k = (t - s.fire) / Math.max(.001, s.impact - s.fire);
-        let head = mix(s.from, s.to, k);
+        let head = mix(from, s.to, k);
         if (s.lob) head[2] += Math.sin(k*Math.PI) * 46;
         if (!visible(head[2])) continue;
-        const dir = s.to.map((v, i) => v - s.from[i]), dl = Math.hypot(...dir) || 1;
-        const tail = len => head.map((v, i) => v - dir[i]/dl*len);
+        const dir = s.to.map((v, i) => v - from[i]), dl = Math.hypot(...dir) || 1;
+        // A tracer from a real muzzle must not start behind it.
+        const tail = len => head.map((v, i) => v - dir[i]/dl*(muzzles ? Math.min(len, k*dl) : len));
         if (w.kind === 'bullet') out.beams.push({from: head, to: tail(26), width: 1.3, color: w.color, alpha: 1, style: 0});
-        else if (w.kind === 'laser') out.beams.push({from: s.from, to: s.to, width: 2.5, color: w.color, alpha: 1, style: 1});
+        else if (w.kind === 'laser') out.beams.push({from, to: s.to, width: 2.5, color: w.color, alpha: 1, style: 1});
         else if (w.kind === 'toxin') for (let j = 0; j < 3; j++) out.sprites.push({at: tail(j*7), size: 5+j*2, color: w.color, alpha: .8-.2*j, shape: 'glow', add: true, seed: j});
         else if (w.kind === 'disruptor') {
             out.sprites.push({at: head, size: 14, color: w.color, alpha: 1, shape: 'orb', add: true, seed: s.fire});
-            out.beams.push({from: s.from, to: head, width: 1.2, color: w.color, alpha: .7, style: 2, seed: Math.floor(t*30)});
+            out.beams.push({from, to: head, width: 1.2, color: w.color, alpha: .7, style: 2, seed: Math.floor(t*30)});
         } else if (w.kind === 'missile' || w.kind === 'dimension') {
             out.boxes.push({at: head, half: [5, 1.4, 1.4], dir, color: w.kind==='dimension' ? [.4,.25,.55] : [.45,.48,.42], glow: 0});
             out.sprites.push({at: tail(6), size: 10, color: w.color, alpha: 1, shape: 'glow', add: true, seed: 1});
@@ -437,12 +460,12 @@ export function sample(tl, t, cut) {
     }
     // Missile smoke trails are evaluated from the shot, not stored.
     for (const s of tl.shots) {
-        const w = weapons[s.weapon];
+        const w = weapons[s.weapon], from = origin(s);
         if (w.kind !== 'missile' && w.kind !== 'dimension') continue;
         for (let j = 0; j < 24; j++) {
             const born = s.fire + (s.impact - s.fire) * j/24, age = t - born;
             if (age < 0 || age > 2.2) continue;
-            const at = mix(s.from, s.to, j/24);
+            const at = mix(from, s.to, j/24);
             at[2] += age*7;
             if (visible(at[2])) out.sprites.push({at, size: 5 + age*9, color: [.55,.53,.5], alpha: .45*(1-age/2.2), shape: 'smoke', add: false, seed: j + s.fire});
         }
@@ -475,10 +498,14 @@ export function sample(tl, t, cut) {
     tl.units.forEach((u, i) => {
         const aim = u.aims.find(a => t >= a.t && t <= a.until) || u.aims.filter(a => a.t <= t).pop() || u.aims[0];
         const weapon = aim?.weapon ?? u.weapon;
-        let recoil = 0;
-        for (const s of tl.shots) if (s.unit === i && t >= s.fire && t < s.fire + .12) recoil = 1 - (t - s.fire)/.12;
+        // The new models raise the weapon and turn before a burst, then lower it.
+        const ready = aim ? Math.max(0, Math.min(1, (t-aim.t)/.3, (aim.until+.3-t)/.3)) : 0;
+        const turn = {from: u.aims[u.aims.indexOf(aim)-1]?.to ?? aim?.to, done: aim ? Math.min(1, Math.max(0, (t-aim.t)/.3)) : 1};
+        let recoil = 0, since = Infinity;
+        for (const s of tl.shots) if (s.unit === i && t >= s.fire) since = t - s.fire;
+        if (since < .12) recoil = 1 - since/.12;
         const at = [u.at[0], u.at[1], eyeHeight(u,t)];
-        out.units.push({at, suit: u.suit, weapon, aim: aim ? aim.to : [at[0]+24, at[1], at[2]], recoil, visible: visible(at[2])});
+        out.units.push({at, suit: u.suit, weapon, aim: aim ? aim.to : [at[0]+24, at[1], at[2]], recoil, ready, turn, since, time: t, visible: visible(at[2])});
     });
     return out;
 }

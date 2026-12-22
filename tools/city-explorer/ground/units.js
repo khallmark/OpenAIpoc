@@ -1,0 +1,197 @@
+// The model library in the battlescape: remastered soldiers and weapons for
+// the firefight, and a line-up of every finished person and alien. The page
+// keeps its older figures when the library is missing.
+import {RISE, suits, weapons, openFloor} from './battle.js';
+import {project, build, sceneFx} from './effects.js';
+import {arms} from './arms.js';
+
+const LIBRARY = '../models/';
+// Checklist names of the four suits in battle.js, in the same order.
+const WORN = ['X-COM Agent (Human)', 'Megapol Body Armor', 'Marsec Body Unit', 'X-COM Body Shield'];
+// The default camera looks along this diagonal, so the line-up faces it.
+const YAW = Math.PI/4, TO_CAMERA = [Math.cos(YAW)*Math.cos(Math.PI/6), Math.sin(YAW)*Math.cos(Math.PI/6), Math.sin(Math.PI/6)/RISE];
+
+// The model's own light assumes an open room. Scale it as the scene shader
+// lights a floor at the same point: under the sky or a roof, in sun or shadow.
+const finish = `
+uniform vec4 angle;
+uniform vec3 center, room, open, key, fog;
+uniform float haze, front;
+uniform highp sampler2D skyDepth;
+uniform highp sampler2DShadow sunDepth;
+${sceneFx}
+vec3 finish(vec3 rgb, vec3 n, vec3 world) {
+    vec3 p=world-center;
+    vec3 above=.5+.5*vec3(p.xy/(center.xy+4.),-(p.z+.5)/(center.z+1.));
+    vec3 lit=.5+.5*vec3((p.xy-p.z*vec2(-.72,.46))/(center.xy+center.z*vec2(.72,.46)+4.),-p.z/(center.z+1.));
+    vec3 direct=key*max(0.,dot(n,sun));
+    rgb*=(mix(room,open,step(above.z,texture(skyDepth,above.xy).r))+direct*texture(sunDepth,lit))/(room+direct);
+    rgb=fxSurface(rgb,rgb,world,n);
+    float far=max(0.,front-1.41421356*dot(p.xy,angle.xy));
+    return mix(rgb,fog,min(.75,1.-exp(-far*haze)));
+}`;
+
+export async function openUnits(gl) {
+    const [{T, load, bounds, steady}, {createPen}, rows] = await Promise.all([import('../models/stage.js'), import('../models/live.js'),
+        fetch(`${LIBRARY}checklist.json`).then(r => r.ok ? r.json() : Promise.reject(Error(`Model checklist: ${r.status}`)))]);
+    const finished = rows.filter(r => r.model && !['missing','blockout','no model needed'].includes(r.state));
+    const pen = createPen(gl, {project, finish});
+    pen.use({});
+    const program = gl.getParameter(gl.CURRENT_PROGRAM);
+    for (const [name, slot] of [['sunDepth',1],['skyDepth',6]]) gl.uniform1i(gl.getUniformLocation(program, name), slot);
+    const flashes = Object.fromEntries(['fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches'].map(name => [name, gl.getUniformLocation(program, name)]));
+
+    const shelf = new Map();
+    function open(id) {
+        if (!shelf.has(id)) shelf.set(id, load(id, `${LIBRARY}glb/`).then(model => Object.assign(model, pen.upload(model.root)))
+            .catch(e => { shelf.delete(id); throw e; }));
+        return shelf.get(id);
+    }
+    const worn = WORN.map(name => finished.find(r => r.name===name)?.model), spare = worn.find(Boolean);
+    if (!spare) throw Error('No suit is finished.');
+    const people = await Promise.all(worn.map(id => open(id ?? spare)));
+    const guns = Object.fromEntries(await Promise.all(Object.entries(weapons).map(async ([key, {icon}]) => {
+        const id = finished.find(r => r.art===`item${icon}`)?.model;
+        return [key, id && await open(id)];
+    })));
+
+    // Blend clips given as [name, seconds, weight]. Nothing carries over from
+    // the last call, so scrubbing and replays give the same pose.
+    function pose(model, mix) {
+        model.mixer.stopAllAction();
+        for (const [name, time, weight] of mix) {
+            const clip = model.clips.find(c => c.name===name) ?? model.clips[0];
+            if (!clip || !weight) continue;
+            const action = model.mixer.clipAction(clip).play();
+            action.time = time % clip.duration;
+            action.setEffectiveWeight(weight);
+        }
+        model.mixer.update(0);
+        model.root.updateMatrixWorld(true);
+    }
+    // Ground is left-handed, so the subject's left (+X) is mirrored back here.
+    function stand([x, y, z], yaw) {
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        return new T.Matrix4().set(s,0,c,x, -c,0,s,y, 0,1/RISE,0,z, 0,0,0,1);
+    }
+    const across = new T.Vector3(1,0,0), parent = new T.Quaternion();
+    // Lean the body above the hips toward a higher or lower target.
+    function lean(model, pitch) {
+        const spine = model.root.getObjectByName('spine');
+        spine.parent.getWorldQuaternion(parent);
+        const axis = across.clone().applyQuaternion(parent.invert());
+        spine.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis, -pitch));
+        model.root.updateMatrixWorld(true);
+    }
+
+    // The weapons are drawn apart from the soldiers, so give each soldier a
+    // point where the left hand should reach.
+    for (const person of new Set(people)) {
+        person.support = Object.assign(new T.Object3D(), {name: 'support'});
+        person.root.getObjectByName('grip_r').add(person.support);
+    }
+    for (const gun of Object.values(guns)) if (gun) gun.root.updateMatrixWorld(true);
+
+    // Where each weapon ends in the firing pose. The older weapons are boxes.
+    pose(people[0], [['fire', .04, 1]]);
+    const muzzles = {}, grip = people[0].root.getObjectByName('grip_r').matrixWorld;
+    for (const key in weapons) {
+        const tip = guns[key]?.root.getObjectByName('muzzle')?.getWorldPosition(new T.Vector3())
+            ?? new T.Vector3(0, arms[key][0][2], Math.max(...arms[key].map(([x,,, half]) => x+half)));
+        const {x, y, z} = tip.applyMatrix4(grip);
+        muzzles[key] = [z, -x, y/RISE];
+    }
+
+    function light({rig, hazy, front, flash, angle, scale, pan, center}) {
+        const linear = (rgb, k) => rgb.map((v, i) => (v + k*.05)**2.2);
+        const sky = linear(rig.room, 1), [cos, sin, tilt, rise] = angle;
+        pen.use({angle, scale, pan, center, room: rig.room, open: rig.sky, key: rig.key, fog: rig.fog, haze: hazy ? rig.haze[0] : 0, front,
+            sky, ground: linear(rig.room, -1), sun: [-.391,.25,.886],
+            sunColor: linear(rig.room.map((v, i) => v+rig.key[i]), 1).map((v, i) => v-sky[i]),
+            squash: [1,1,RISE], ortho: true, eye: [cos*rise, sin*rise, tilt]});
+        flash(flashes);
+    }
+
+    function fight(soldiers, view, boxes) {
+        light(view);
+        for (const u of soldiers) {
+            if (!u.visible) continue;
+            const person = people[suits.indexOf(u.suit)], gun = guns[u.weapon];
+            const toward = to => Math.atan2(to[1]-u.at[1], to[0]-u.at[0]);
+            const from = toward(u.turn.from ?? u.aim), swing = toward(u.aim)-from;
+            const yaw = from + Math.atan2(Math.sin(swing), Math.cos(swing))*u.turn.done;
+            const firing = u.since < person.clips.find(c => c.name==='fire').duration;
+            pose(person, [['idle_two_handed', u.time, 1-u.ready], firing ? ['fire', u.since, u.ready] : ['aim', u.time, u.ready]]);
+            const run = Math.hypot(u.aim[0]-u.at[0], u.aim[1]-u.at[1]);
+            lean(person, u.ready*Math.max(-.6, Math.min(.6, Math.atan2((u.aim[2]-u.at[2])*RISE, run))));
+            const hold = gun?.root.getObjectByName('support');
+            person.twoHanded = Boolean(hold);
+            if (hold) { hold.getWorldPosition(person.support.position); steady(person); }
+            const feet = [u.at[0], u.at[1], u.at[2]-9], place = stand(feet, yaw);
+            pen.draw(person, place);
+            view.spots.push([...feet, 9]);
+            const hand = place.multiply(person.root.getObjectByName('grip_r').matrixWorld);
+            // A weapon's origin is its grip.
+            if (gun) pen.draw(gun, hand);
+            else {
+                const [left, up, barrel, at] = [0,1,2,3].map(i => new T.Vector3().setFromMatrixColumn(hand, i).multiply(new T.Vector3(1,1,RISE)).toArray());
+                build(boxes, arms[u.weapon], at, barrel, left.map(v => -v), up);
+            }
+        }
+    }
+
+    let cast = [];
+    // Stand the line-up near a point: the largest first and the rest beside
+    // it, across the screen. Returns what to frame and who found no room.
+    async function gather(map, level, near) {
+        const ids = new Set(finished.filter(r => r.kind==='agent' || r.kind==='alien').map(r => r.model));
+        const models = (await Promise.all([...ids].map(id => open(id).catch(e => console.warn(`${id} is missing from the line-up.`, e))))).filter(Boolean);
+        if (!models.length) throw Error('No unit could be loaded.');
+        const floor = openFloor(map, level), taken = new Set(), missing = [];
+        const c = Math.cos(YAW), s = Math.sin(YAW), turned = (x, z) => [x*s+z*c, z*s-x*c];
+        const troupe = models.map(model => {
+            pose(model, [['idle', 0, 1]]);
+            const box = bounds(model.root), size = box.getSize(new T.Vector3()), {x, z} = box.getCenter(new T.Vector3());
+            return {model, size, offset: turned(x, z)};
+        }).sort((a, b) => b.size.x*b.size.z - a.size.x*a.size.z);
+        cast = [];
+        for (const {model, size, offset} of troupe) {
+            // Sample the footprint closely enough to touch every cell under it.
+            const nx = Math.ceil(size.x/10), nz = Math.ceil(size.z/10), under = [];
+            for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) under.push(turned((i/nx-.5)*size.x*.9, (j/nz-.5)*size.z*.9));
+            let best = null;
+            for (let gy = 1; gy < floor.height*2; gy++) for (let gx = 1; gx < floor.width*2; gx++) {
+                const x = gx*12, y = gy*12, dx = x-near[0], dy = y-near[1];
+                let score = Math.hypot(dx*s-dy*c, 3*(dx*c+dy*s));
+                if (best && score >= best.score || !floor.clear([[gx>>1, gy>>1]])) continue;
+                const cells = [...new Set(under.map(([a, b]) => `${Math.floor((x+a)/24)},${Math.floor((y+b)/24)}`))];
+                if (cells.some(cell => taken.has(cell)) || !floor.clear(cells.map(cell => cell.split(',').map(Number)))) continue;
+                // Its outline on screen: left, right, bottom and top.
+                const side = x*s-y*c, depth = (x*c+y*s)/2;
+                const frame = [side-size.x/2, side+size.x/2, -depth-size.z/4, -depth+size.z/4+size.y*.866];
+                if (cast.some(({frame: [l, r, b, t]}) => frame[0]<r && frame[1]>l && frame[2]<t && frame[3]>b)) score += 200;
+                if (!floor.seen([x+c*size.z*.45, y+s*size.z*.45, floor.z+1], TO_CAMERA)) score += 400;
+                if (!best || score < best.score) best = {score, x, y, cells, frame};
+            }
+            if (!best) { missing.push(rows.find(r => r.model===model.id).name); continue; }
+            if (!cast.length) near = [best.x, best.y];
+            best.cells.forEach(cell => taken.add(cell));
+            const {x, y, frame} = best;
+            cast.push({model, frame, at: [x-offset[0], y-offset[1], floor.z], spot: [x, y, floor.z, Math.min(size.x, size.z)*.75]});
+        }
+        const [l, r, b, t] = [0,1,2,3].map(i => Math[i%2 ? 'max' : 'min'](...cast.map(u => u.frame[i])));
+        return {missing, width: r-l, height: t-b, middle: [-(b+t)*c+(l+r)/2*s, -(b+t)*s-(l+r)/2*c, floor.z]};
+    }
+    // Draw the line-up. Without a time, everyone holds the first frame.
+    function parade(view, time) {
+        if (!cast.length) return false;
+        light(view);
+        cast.forEach(({model, at, spot}, i) => {
+            pose(model, [['idle', (time ?? 0)/1000 + (time==null ? 0 : i*1.3), 1]]);
+            pen.draw(model, stand(at, YAW));
+            view.spots.push(spot);
+        });
+        return true;
+    }
+    return {on: true, muzzles, fight, gather, parade, dismiss: () => { cast = []; }};
+}

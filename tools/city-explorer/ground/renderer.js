@@ -903,6 +903,8 @@ export const rigs = {
     ufo: {sky:[.42,.48,.66], room:[.84,.84,.82], key:[.26,.3,.42], night:1, fog:[.1,.15,.25], haze:[.00032,.1],
           flash:[.72,.84,1], bolt:[.6,.74,1], skyColor:[.2,.27,.42], rain:true, storm:true, bio:[.35,.9,1], arcs:true},
 };
+// The fixed light of the Current view, for units that stand in it.
+const plain = {sky:[.71,.76,.84], room:[.71,.76,.84], key:[.36,.29,.19], fog:[0,0,0], haze:[0,0]};
 const profiles = ['city','base','alien','ufo','interior'];
 
 // Batch offsets, lift spans and hits all refer to the same baked slots.
@@ -1226,6 +1228,7 @@ export function renderer(canvas) {
         pass.spin = gl.getUniformLocation(pass.program,'spin');
     }
     const fx = effects(gl);
+    let units;
     const flux = link(fluxFragment,fluxVertex,['beam']);
     const composite = link(compositeFragment, fullScreen, ['image','normals','sceneDepth','light','flashColor','fogColor',
         'skyColor','flash','fog','time','rain','front','profile','steps','weather','viewport','windows','splitPixel',
@@ -1817,7 +1820,8 @@ export function renderer(canvas) {
         if (sky.flash && rig.arcs && !storm.strike) gl.uniform3f(composite.flashColor, .55, .85, 1);
         gl.uniform2fv(composite.fog, rig.haze);
         // Depth of the map's nearest corner: fog grows with distance from it.
-        gl.uniform1f(composite.front, 12*Math.SQRT2*(map.size[0]*Math.abs(cos)+map.size[1]*Math.abs(sin)));
+        const front = 12*Math.SQRT2*(map.size[0]*Math.abs(cos)+map.size[1]*Math.abs(sin));
+        gl.uniform1f(composite.front, front);
         if (spill) {
             const power=1.6*spill*(.8+.5*pulse);
             gl.uniform3f(composite.light,.015*power,(101+122*pulse)/255*power,((182-81*pulse)/255+.18)*power);
@@ -1829,9 +1833,11 @@ export function renderer(canvas) {
         gl.enable(gl.SCISSOR_TEST);
         gl.scissor(cut, 0, canvas.width-cut, canvas.height);
         // Let the glass depth-test against actors and debris as well as scenery.
-        const fxView = battle && {angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
+        const fxView = {units, spots: [], flash: u => fx.scene(u, {lights: battle?.lights}), rig: lit ? rig : plain, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
             viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
         if (battle) fx.opaque(battle, fxView);
+        const parade = !pass && units?.parade(fxView, time);
+        fx.shadows(fxView);
         gl.useProgram(uniforms.program);
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);
         cameraView(uniforms);
@@ -1915,7 +1921,7 @@ export function renderer(canvas) {
             gl.depthMask(true);
             gl.disable(gl.BLEND);
         }
-        return animate;
+        return animate || (parade && time!=null);
     }
-    return {setAtlas, setMap, setRoster: fx.setRoster, draw};
+    return {setAtlas, setMap, setRoster: fx.setRoster, setUnits: u => { units = u; }, draw};
 }

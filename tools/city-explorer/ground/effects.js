@@ -35,7 +35,7 @@ vec3 fxSurface(vec3 lit, vec3 paint, vec3 world, vec3 normal) {
     return rgb;
 }`;
 
-const project = `
+export const project = `
 uniform vec4 angle;
 uniform vec2 scale, pan, viewport;
 uniform vec3 center;
@@ -91,7 +91,7 @@ void main() {
     q=corner;
     col=tint;
     kind=info;
-    if (info.x==5.) {
+    if (info.x>=5.) {
         gl_Position=project(place.xyz+vec3(corner*place.w,0.));
         return;
     }
@@ -121,7 +121,8 @@ void main() {
     else if (kind.x==2.) a=smoothstep(1.,.15,r+.55*(n-.45))*.9;
     else if (kind.x==3.) a=exp(-r*r*14.)+.9*(max(0.,1.-abs(q.y)*12.)+max(0.,1.-abs(q.x)*12.))*(1.-r);
     else if (kind.x==4.) { a=exp(-r*r*9.)+.45*exp(-r*r*2.); rgb=mix(rgb,vec3(1.),exp(-r*r*30.)); }
-    else a=exp(-pow((r-.82)*8.,2.))*(.7+.3*n);
+    else if (kind.x==5.) a=exp(-pow((r-.82)*8.,2.))*(.7+.3*n);
+    else a=max(0.,exp(-r*r*3.)-.05);
     a=clamp(a,0.,1.)*col.a;
     result=vec4(rgb*a,kind.z>.5 ? 0. : a);
 }`;
@@ -195,6 +196,14 @@ export function armourMesh(rig) {
     return vertices;
 }
 
+// Stand the boxes of a figure or weapon on three unit axes, in physical units.
+export function build(out, parts, origin, ax, ay, az) {
+    for (const [x, y, z, hx, hy, hz, color, glow = 0] of parts) {
+        const c = [0,1,2].map(i => origin[i] + ax[i]*x + ay[i]*y + az[i]*z);
+        out.push(...toWorld(c), ...toWorld(ax.map(v => v*hx)), ...toWorld(ay.map(v => v*hy)), ...toWorld(az.map(v => v*hz)), ...color, glow);
+    }
+}
+
 function soldiers(frame, out, suits) {
     for (const [i,u] of frame.units.entries()) {
         if (!u.visible) continue;
@@ -203,11 +212,7 @@ function soldiers(frame, out, suits) {
         const feet = [u.at[0], u.at[1], u.at[2]-9];
         const place = (parts, origin, pitch = 0) => {
             const cp = Math.cos(pitch), sp = Math.sin(pitch);
-            const ax = [fx[0]*cp, fx[1]*cp, sp], az = [-fx[0]*sp, -fx[1]*sp, cp];
-            for (const [x, y, z, hx, hy, hz, color, glow = 0] of parts) {
-                const c = [0,1,2].map(i => origin[i] + ax[i]*x + fy[i]*y + az[i]*z);
-                out.push(...toWorld(c), ...toWorld(ax.map(v => v*hx)), ...toWorld(fy.map(v => v*hy)), ...toWorld(az.map(v => v*hz)), ...color, glow);
-            }
+            build(out, parts, origin, [fx[0]*cp, fx[1]*cp, sp], fy, [-fx[0]*sp, -fx[1]*sp, cp]);
         };
         const base = [feet[0], feet[1], feet[2]*RISE];
         if (suits.length) suits[i % suits.length].push(...feet, ...fx, ...fy, 0,0,1);
@@ -302,9 +307,20 @@ export function effects(gl) {
             boxes.push(...b.at, ...axes.flatMap((a, i) => toWorld(a.map(v => v*b.half[i]))), ...b.color, b.glow);
         }
         const suits = armour.map(() => []);
-        soldiers(frame, boxes, suits);
+        if (view.units?.on) view.units.fight(frame.units, view, boxes);
+        else soldiers(frame, boxes, suits);
         armour.forEach((pass,i) => run(pass, suits[i], view, gl.TRIANGLES));
         run(passes.box, boxes, view, gl.TRIANGLES);
+    }
+
+    // Soften the floor under the feet of the new models.
+    function shadows(view) {
+        gl.depthMask(false);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        run(passes.sprite, view.spots.flatMap(([x, y, z, r]) => [x,y,z+.2,r, 0,0,0,.6, 6,0,0]), view, gl.TRIANGLE_STRIP);
+        gl.disable(gl.BLEND);
+        gl.depthMask(true);
     }
 
     function translucent(frame, view) {
@@ -336,5 +352,5 @@ export function effects(gl) {
         gl.uniform2fv(u.fxBurn, B);
         gl.uniform1i(u.fxScorches, marks.length);
     }
-    return {opaque, translucent, scene, setRoster};
+    return {opaque, shadows, translucent, scene, setRoster};
 }

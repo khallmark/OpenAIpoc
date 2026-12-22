@@ -11,7 +11,9 @@
 // `place` turns library units (Y up, nose along +Z) into the viewer's world.
 import { T } from "./stage.js";
 
-const BONES = 48;
+// Bones are sent as three rows each: 64 whole matrices would not fit the 256
+// uniform vectors that some phones allow.
+const BONES = 64;
 // Clear of the units both viewers keep their own textures on.
 const UNITS = { base: 11, surface: 12, bumps: 15 };
 
@@ -22,16 +24,20 @@ layout(location=1) in vec3 normal;
 layout(location=2) in vec2 uv;
 layout(location=3) in vec4 joints;
 layout(location=4) in vec4 weights;
-uniform mat4 place,local,bones[${BONES}];
+uniform mat4 place,local;
+uniform vec4 bones[${BONES * 3}];
 uniform mat3 upright;
 uniform bool skinned;
 out vec3 world,n;
 out vec2 st;
+mat4 bone(float joint) {
+  int i=int(joint)*3;
+  return transpose(mat4(bones[i],bones[i+1],bones[i+2],vec4(0.,0.,0.,1.)));
+}
 void main() {
   mat4 m=local;
   if (skinned) {
-    ivec4 j=ivec4(joints);
-    m=(bones[j.x]*weights.x+bones[j.y]*weights.y+bones[j.z]*weights.z+bones[j.w]*weights.w)*local;
+    m=(bone(joints.x)*weights.x+bone(joints.y)*weights.y+bone(joints.z)*weights.z+bone(joints.w)*weights.w)*local;
   }
   world=(place*(m*vec4(position,1.))).xyz;
   n=upright*(mat3(m)*normal);
@@ -57,7 +63,9 @@ vec3 bumped(vec3 N, vec3 p) {
   float s=max(dot(t,t),dot(u,u));
   if (s<1e-12) return N;
   vec3 m=texture(bumps,st).xyz*2.-1.;
-  return normalize((t*m.x+u*m.y)*inversesqrt(s)+N*m.z);
+  // Both viewers' worlds are mirrored, which turns the texture's axes round.
+  float hand=dot(cross(dp,dq),N)<0.?-1.:1.;
+  return normalize((t*m.x-u*m.y)*hand*inversesqrt(s)+N*m.z);
 }
 void main() {
   vec4 paint=color; float metal=metalRough.x,rough=metalRough.y;
@@ -171,7 +179,7 @@ export function createPen(gl, { project, finish }) {
     }
   }
 
-  const shown = (o) => !o || (o.visible && shown(o.parent)), bind = new T.Matrix4(), turn = new T.Matrix3();
+  const rows = new Float32Array(BONES * 12), shown = (o) => !o || (o.visible && shown(o.parent)), bind = new T.Matrix4(), turn = new T.Matrix3();
   /** Draw one copy, after use(). */
   function draw({ root, parts }, place) {
     root.updateMatrixWorld(true);
@@ -184,7 +192,9 @@ export function createPen(gl, { project, finish }) {
       gl.uniform1i(at("skinned"), skin ? 1 : 0);
       if (skin) {
         skin.update();
-        gl.uniformMatrix4fv(at("bones"), false, skin.boneMatrices.subarray(0, skin.bones.length * 16));
+        const m = skin.boneMatrices;
+        for (let i = 0; i < skin.bones.length; i++) for (let row = 0; row < 3; row++) for (let k = 0; k < 4; k++) rows[i * 12 + row * 4 + k] = m[i * 16 + k * 4 + row];
+        gl.uniform4fv(at("bones"), rows);
       }
       gl.uniformMatrix4fv(at("local"), false, (skin ? bind.copy(p.mesh.bindMatrix) : p.mesh.matrixWorld).elements);
       gl.uniform4fv(at("color"), p.color);
@@ -196,7 +206,7 @@ export function createPen(gl, { project, finish }) {
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, p[name]);
       }
-      if (p.clear) { gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); }
+      if (p.clear) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
       gl.bindVertexArray(p.vao);
       gl.drawElements(gl.TRIANGLES, p.count, gl.UNSIGNED_INT, 0);
       if (p.clear) gl.disable(gl.BLEND);
