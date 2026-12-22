@@ -67,7 +67,7 @@ function openFleet(){
   if(flying)refreshFlight();else draw();
  }).catch(e=>console.warn('Using the older craft models.',e));
 }
-function enterFlight(inspect){
+function enterFlight(){
  if(battleOn)closeBattle();
  if(lightingPass){$('passes').selectedIndex=0;$('passes').onchange()}
  openFleet();frames=frameTime=0;
@@ -75,21 +75,18 @@ function enterFlight(inspect){
  clearTimeout(settle);queued=fit=false;flying=true;pointers.clear();lastTap=null;
  setMode(previousView[7]===0?0:1);
  document.body.classList.add('airborne');clock=0;
- fromCity=inspect;
- if(inspect)return openHangar();
  cockpit.hidden=false;
  battle=encounter(height,downtown);
  $(carrier?'valk':'bike').click();pause(matchMedia('(prefers-reduced-motion: reduce)').matches);
  $('follow').focus({preventScroll:true});
 }
-$('fly').onclick=()=>enterFlight(false);
-$('vehicles').onclick=()=>enterFlight(true);
+$('fly').onclick=enterFlight;
 $('land').onclick=()=>{
  cancelAnimationFrame(animation);keys.clear();drag=null;flying=false;
  document.body.classList.remove('airborne');cockpit.hidden=hangar.hidden=true;city.style.background='';
  [X,Y,Z,angle,tilt,s,fit]=previousView;setMode(previousView[7]);draw();
- $(fromCity?'vehicles':'fly').focus({preventScroll:true});
- if(location.hash==='#fly'||location.hash==='#vehicles')history.replaceState(null,'',location.href.split('#')[0]);
+ $('fly').focus({preventScroll:true});
+ if(location.hash==='#fly')history.replaceState(null,'',location.href.split('#')[0]);
 };
 for(const id of ['bike','valk'])$(id).onclick=()=>{
  carrier=id==='valk';cockpit.classList.toggle('carrier',carrier);
@@ -151,7 +148,7 @@ const portraits={
  hawk:[36,30,34,'Rendor Plasma Gun · Prophet Missile Array · Janitor Missile Array · SD Elite'],
  scout:[-60,24,43,'Light Disruptor Beam · Small Disruption Shield']
 };
-let selectedCraft,yaw,pitch,magnification,fromCity=false,finish='new';
+let selectedCraft,yaw,pitch,magnification,finish='new';
 function rotateModel(a,t){yaw=a;pitch=clamp(t,-90,90);refreshFlight()}
 function modelView(a,t){magnification=1;rotateModel(a,t)}
 function magnify(k){magnification=clamp(k*magnification,.5,3);refreshFlight()}
@@ -195,14 +192,12 @@ $('plan').onclick=()=>modelView(-90,90);
 $('belly').onclick=()=>modelView(90,-90);
 $('smaller').onclick=()=>magnify(.8);$('larger').onclick=()=>magnify(1.25);
 function openHangar(){
- $('backFlight').textContent=fromCity?'Back to city':'Back to flight';
  keys.clear();drag=null;cockpit.hidden=true;hangar.hidden=false;
  city.style.background='linear-gradient(#8fd8ff0c 1px,transparent 1px) center/32px 32px,linear-gradient(90deg,#8fd8ff0c 1px,transparent 1px) center/32px 32px,radial-gradient(ellipse,#21516d,#0c2035 75%)';
  const selected=models[carrier?1:0];selected.click();selected.focus();
 }
 $('inspect').onclick=openHangar;
 $('backFlight').onclick=()=>{
- if(fromCity)return $('land').click();
  drag=null;hangar.hidden=true;cockpit.hidden=false;$('inspect').focus();refreshFlight();
 };
 hangar.onwheel=e=>{e.preventDefault();magnify(Math.exp(-clamp(e.deltaY*.002,-.4,.4)))};

@@ -179,7 +179,7 @@ async function load(choice,level) {
         camera.profile = climate(set.id);
         configure?.(rigs[camera.profile], camera.mode === 'compare');
         $('name').textContent = set.title;
-        document.title = `${set.title} · Ground missions`;
+        document.title = `${set.title} · Battlescape`;
         $('source').textContent = `${set.group} · ${set.id} · ${set.count} sector${set.count === 1 ? '' : 's'}`;
         layout.replaceChildren();
         const group = document.createElement('optgroup');
@@ -421,13 +421,15 @@ divider.onpointermove = e => {
 };
 
 try {
-    if ($('city')) $('city').href = '../'+location.search;
+    // The address keeps the city's camera for the way back.
+    for (const id of ['city', 'library']) if ($(id)) $(id).href += location.search;
+    if ($('vehicles')) $('vehicles').href += location.search.replace('?', '&');
     gpu = renderer(canvas);
-    if ($('roster')) {
+    if ($('library')) {
         import('../characters/ground.js').then(({createGroundCharacter}) => {
             gpu.setRoster(createGroundCharacter);
             if (fight.timeline) draw();
-        }).catch(e => console.warn('Using basic Ground figures; roster unavailable.', e));
+        }).catch(e => console.warn('Using basic Ground figures; the detailed ones are unavailable.', e));
     }
     catalog = await (await fetch('catalog.json?v=2',{cache:'no-cache'})).json();
     if (catalog.palette) model = await import('./model.js');
@@ -461,7 +463,7 @@ try {
             if (camera.pass) $('passes').selectedIndex=0;
             changeMode('model');
         }});
-    // The model library is optional, like the roster. Fetch it after the map.
+    // The model library is optional. Fetch it after the map.
     import('./units.js').then(async ({openUnits}) => {
         units = await openUnits(canvas.getContext('webgl2'), draw);
         gpu.setUnits(units);

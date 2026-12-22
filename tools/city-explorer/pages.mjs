@@ -4,6 +4,7 @@ import {mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {decode as ground} from './ground/decode.js';
+import {change,history} from './models/versions.mjs';
 
 // Build from the viewer sources and checked render files only. A
 // private offline page must never be an input to the Pages assembly step.
@@ -32,20 +33,6 @@ const files=new Map();
 function addPage(path,html,title,description,alt){
  const url=`https://khallmark.github.io/OpenApoc/${path}`;
  const image=`${path}preview.jpg`;
- if(roster){
-  const dir=path?'../characters/':'characters/';
-  const controls=source('characters/index.html').match(/<aside>[\s\S]*<\/main>/)[0]
-   .replace(/<div id="demos">[\s\S]*?<\/div>/,`<div id="demos">
-     <button id="return" title="Back to the map (Esc)"></button>
-     <a href="${dir}" target="_blank" aria-label="Open this character in a new tab" title="Open this character in a new tab">↗</a>
-    </div>`);
-  html=html.replace('</body>',()=>`<div id="character-panel"><template shadowrootmode="open">
-     <style>${source('characters/style.css')}</style>
-     <dialog aria-label="Tactical roster" closedby="any"><div class="roster">${controls}</div></dialog>
-    </template></div>
-    <script type="module" src="${dir}panel.js"></script>
-  </body>`);
- }
  files.set(image,readFileSync(new URL(image,import.meta.url)));
  files.set(`${path}index.html`,html.replace(/<title>.*?<\/title>/,`<title>${title}</title>
     <meta name="description" content="${description}">
@@ -105,21 +92,30 @@ if(roster){
   bytes+=data.length;
   files.set('characters/'+name,data);
  }
- for(const file of ['panel.js','viewer.js','rig.js','studies.js','ground.js','aliens.js','style.css','three.module.min.js','three.LICENSE.txt'])files.set('characters/'+file,source('characters/'+file));
+ for(const file of ['viewer.js','style.css'])files.set('characters/'+file,source('characters/'+file));
  files.set('characters/index.html',source('characters/index.html'));
  console.log(`Characters: ${catalog.length} appearances, ${need.size} files, ${(bytes/1048576).toFixed(1)} MiB`);
 }else console.log('Characters: disabled');
 files.set('scene-light.js',source('scene-light.js'));
 for(const file of ['city','ground','controls','shot'])files.set(`playground/${file}.js`,source(`playground/${file}.js`));
-// The model library, its page with old and new side by side, and the viewer
-// code that draws the old ones. Old vehicle hulls need art that is not public.
+// The model library, its page with every version side by side, and the viewer
+// code that draws the old ones. Old vehicle hulls and the original sprites need
+// art that is not public; the page says so in their place.
 const shelf=readdirSync(new URL('models/glb/',import.meta.url)).filter(f=>f.endsWith('.glb'));
 for(const file of ['index.html','stage.js','live.js','effects.js','old.js','spec.json','checklist.json',...readdirSync(new URL('models/vendor/',import.meta.url)).map(f=>'vendor/'+f)])files.set('models/'+file,source('models/'+file));
 for(const file of readdirSync(new URL('models/shots/',import.meta.url)).filter(f=>f.endsWith('.webp')))files.set('models/shots/'+file,readFileSync(new URL('models/shots/'+file,import.meta.url)));
 for(const file of shelf)files.set('models/glb/'+file,readFileSync(new URL('models/glb/'+file,import.meta.url)));
-for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/aliens.js',
- 'vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','craft.js'])files.set(file,source(file));
-console.log(`Models: ${shelf.length} files`);
+// First finished versions come from Git history, and only where they differ.
+const firsts=JSON.parse(source('models/versions.json')),before=history(Object.values(firsts).map(v=>v.blob));
+for(const [id,version] of Object.entries(firsts)){
+ const glb=before(version.blob);
+ version.change=change(glb,files.get(`models/glb/${id}.glb`));
+ if(version.change!=='none')files.set(`models/first/${id}.glb`,glb);
+}
+files.set('models/versions.json',JSON.stringify(firsts));
+for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/aliens.js','characters/ground.js',
+ 'vehicles/index.html','vehicles/loadouts.json','vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','craft.js'])files.set(file,source(file));
+console.log(`Models: ${shelf.length} files, ${[...files.keys()].filter(f=>f.startsWith('models/first/')).length} earlier versions`);
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
 let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js'))
  .replace('/*study*/',()=>source('study.js'))
@@ -127,9 +123,8 @@ let page=source('explore.template').replace('/*private*/',()=>source('decode.js'
  .replace('id="ground" hidden','id="ground"')
  .replace('/*landmarks*/','').replace(/<button class="source"[^>]*>[^<]*<\/button\s*>/g,'')
  .replace('original sampling','point sampling');
-if(roster)page=page.replace('<!-- roster link -->','<a id="roster" href="characters/"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="6" r="3.5"/><path d="M5 22v-5a7 7 0 0 1 14 0v5"/></svg>Characters</a>');
-page=page.replace('id="library" href="models/" hidden','id="library" href="models/"');
-if(roster&&!page.includes('id="roster"'))throw Error('City page layout changed');
+page=page.replace(/(<a id="(?:vehicles|library)"[^>]*) hidden>/g,'$1>');
+if(/id="(vehicles|library|ground)"[^>]* hidden/.test(page))throw Error('City page layout changed');
 if(!sprites)page=page.replace(/<button id="(sprites|compare)"[^>]*>[^<]*<\/button\s*>/g,'');
 for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','storm','battle','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
 if(/atob\(|CITY_CATALOG|CITY_MAPS|class="source"|\/\*private\*\//.test(page))throw Error('Unexpected source in public build');
@@ -161,9 +156,9 @@ files.set('ground/catalog.json',JSON.stringify({sets,full:!!full}));
 files.set('study.js',source('study.js'));
 for(const file of ['viewer.js','renderer.js','decode.js','arms.js','battle.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
 const groundPage=source('ground/index.html')
- .replace('<!-- city link -->','<a href="../" id="city" title="Return to city (Esc)"><span class="long">‹ Mega-Primus</span><span class="short">‹ City</span></a>'+(roster?'<a href="../characters/" id="roster">Characters</a>':''))
+ .replace('<!-- city link -->','<a href="../" id="city" title="Return to city (Esc)"><span class="long">‹ Mega-Primus</span><span class="short">‹ City</span></a>'+'<a href="../models/?show=vehicles" id="vehicles">Vehicles</a><a href="../models/" id="library">Models</a>')
  .replace('<div>OpenApoc<strong>', '<div><strong>');
-if(roster&&!groundPage.includes('id="roster"'))throw Error('Ground page layout changed');
+if(!groundPage.includes('id="library"'))throw Error('Ground page layout changed');
 addPage('ground/',groundPage,'X-COM: Apocalypse | Explore the ground maps in 3D',
  'Step inside the police station, robot factory and X-COM base. Explore 48 ground tilesets floor by floor in your browser.',
  'A cutaway of the Mega-Primus police station with two patrol vehicles in the hangar.');

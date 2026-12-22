@@ -2,55 +2,140 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Model library · X-COM Apocalypse</title>
+<title>Models · X-COM Apocalypse</title>
 <link rel="icon" href="data:,">
 <script type="importmap">{"imports":{"three":"../characters/three.module.min.js"}}</script>
 <style>
-  :root { color-scheme: dark; font: 15px/1.45 system-ui, sans-serif; background: #20262d; color: #e8ecef; }
-  body { margin: 0; height: 100dvh; display: grid; grid-template-columns: 17rem 1fr; }
-  aside { overflow: auto; padding: 1rem; background: #171b20; display: flex; flex-direction: column; gap: 1rem; }
-  h1 { font-size: 1.1rem; margin: 0; }
-  h2 { font-size: .8rem; margin: .8rem 0 .3rem; color: #a9b6c2; }
-  nav button { display: block; width: 100%; text-align: left; }
-  nav > a { display: block; color: #ffce87; }
-  #gallery { position: absolute; inset: 0; z-index: 1; overflow: auto; padding: 1rem 1.2rem 2rem; background: #20262d; }
-  #gallery[hidden] { display: none; }
-  #gallery p { max-width: 46rem; margin: 0; }
-  #gallery h2 { font-size: 1rem; }
-  #gallery section { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: .7rem; }
-  #gallery section button { display: flex; flex-direction: column; align-items: center; padding: 0 0 .4rem; overflow: hidden; text-align: center; }
-  #gallery img { display: block; width: 100%; aspect-ratio: 1; margin-bottom: .4rem; }
-  #gallery small { display: block; color: #a9b6c2; }
-  button, select { font: inherit; color: inherit; background: #2a323b; border: 1px solid #46525f; border-radius: 5px; padding: .35rem .6rem; min-height: 2.1rem; }
+  :root { color-scheme: dark; font: 15px/1.45 system-ui, sans-serif; background: #20262d; color: #e8ecef; --line: #46525f; --panel: #171b20; --soft: #a9b6c2; --warm: #ffce87; }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  body { margin: 0; height: 100dvh; display: grid; grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr) auto; }
+  h1, h2, h3 { margin: 0; }
+  button, select, input[type=search] { font: inherit; color: inherit; background: #2a323b; border: 1px solid var(--line); border-radius: 5px; padding: .35rem .6rem; min-height: 2.1rem; }
+  select { width: 100%; min-width: 0; }
   button[aria-pressed=true], button[aria-current=true] { background: #c9d6e2; color: #14181c; }
   :focus-visible { outline: 3px solid #ffb64d; outline-offset: 2px; }
   label { display: grid; gap: .2rem; margin: .4rem 0; }
   label.line { display: flex; gap: .5rem; align-items: center; }
-  main { position: relative; min-width: 0; min-height: 0; }
-  canvas { width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
-  #site a { color: #ffce87; }
-  #views { position: absolute; left: 1rem; bottom: 1rem; display: flex; flex-wrap: wrap; gap: .3rem; }
-  #about { position: absolute; left: 1rem; top: 1rem; max-width: 34rem; margin: 0; background: #171b20d9; padding: .5rem .8rem; border-radius: 5px; }
-  #was { position: absolute; right: 1rem; top: 1rem; max-width: calc(50% - 3rem); margin: 0; background: #171b20d9; padding: .5rem .8rem; border-radius: 5px; }
-  main.split #about { max-width: calc(50% - 3rem); }
-  main.split::after { content: ""; position: absolute; inset: 0 auto 0 50%; border-left: 1px solid #46525f; pointer-events: none; }
-  @media (max-width: 700px) { body { grid-template: 45dvh 1fr / 1fr; } main { order: -1; } }
+  label input[type=checkbox] { width: 1.1rem; height: 1.1rem; }
+
+  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; padding: .5rem .8rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+  #site, #versions, #views { display: flex; flex-wrap: wrap; gap: .3rem; }
+  #site a { color: var(--warm); text-decoration: none; padding: .35rem .6rem; border-radius: 5px; }
+  #site a:hover { background: #2a323b; }
+  #site a[aria-current] { background: var(--warm); color: #14181c; }
+  #versions { margin-left: auto; align-items: center; }
+  #versions span { color: var(--soft); margin-right: .3rem; }
+
+  .panel { min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
+  .panel > h2 { font-size: 1rem; }
+  .panel > h2 button { display: flex; justify-content: space-between; align-items: center; gap: .6rem; width: 100%; min-height: 2.75rem; padding: .4rem .8rem; border: 0; border-radius: 0; background: #232a31; text-align: left; font-weight: 600; }
+  .panel > h2 button::after { content: "‹"; font-size: 1.3em; line-height: 1; }
+  #loadout > h2 button::after { content: "›"; }
+  .panel > div { overflow: auto; padding: .7rem .8rem 1rem; }
+  #selector { width: 16rem; border-right: 1px solid var(--line); }
+  /* Upper right: no taller than its controls. */
+  #loadout { width: 17rem; align-self: start; max-height: 100%; border: solid var(--line); border-width: 0 0 1px 1px; border-radius: 0 0 0 8px; }
+  #selector.closed, #loadout.closed { width: 2.75rem; }
+  .panel.closed > div { display: none; }
+  .panel.closed > h2 button { justify-content: flex-start; padding: .8rem .4rem; writing-mode: vertical-rl; white-space: nowrap; min-height: 9rem; }
+  .panel.closed > h2 button::after { content: "›"; writing-mode: horizontal-tb; order: -1; }
+  #loadout.closed > h2 button::after { content: "‹"; }
+  #selector input, #all { width: 100%; margin-bottom: .5rem; }
+  nav h2, #controls h3, #gallery h2 { font-size: .8rem; margin: .8rem 0 .3rem; color: var(--soft); }
+  #controls h3:first-child { margin-top: 0; }
+  #controls p { margin: .5rem 0; color: var(--soft); font-size: .87rem; }
+  nav button { display: block; width: 100%; text-align: left; margin-bottom: 2px; }
+  nav small { float: right; color: var(--soft); }
+  nav button[aria-current=true] small { color: inherit; }
+  #doll { position: relative; margin: .5rem 0; background: #0f1a26; border-radius: 5px; }
+  #doll span { position: absolute; border: 1px solid; border-radius: 2px; display: grid; place-items: center; overflow: hidden; }
+  #doll .weapon { border-color: #ff7a6b; } #doll .engine { border-color: #ffe070; } #doll .general { border-color: #ff80ff59; } #doll .module { border-color: #ff80ff; background: #ff80ff33; }
+  #doll .on { background: #ffffff1f; }
+  #doll img { width: 100%; height: 100%; object-fit: contain; image-rendering: pixelated; }
+
+  main { position: relative; min-width: 0; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+  #stage { position: relative; min-height: 0; }
+  #stage > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+  #panes { position: absolute; inset: 0; display: grid; pointer-events: none; }
+  figure { position: relative; margin: 0; min-width: 0; min-height: 0; overflow: hidden; outline: 1px solid var(--line); }
+  figure canvas, figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  figure img { inset: 3.8rem 0 0; height: calc(100% - 3.8rem); }
+  figure.none img { display: none; }
+  figcaption { position: absolute; inset: 0 0 auto; padding: .45rem .65rem; background: linear-gradient(#171b20e6, #171b2099); font-size: .82rem; line-height: 1.35; }
+  figcaption b { display: block; font-size: .95rem; }
+  figure.none { background: #1b2026; color: var(--soft); }
+  figure.none figcaption { position: static; background: none; }
+  figure.none b { color: #e8ecef; }
+  figcaption a, figcaption button { pointer-events: auto; }
+  /* Too small for more than a name. */
+  figure:not(.none) { container-type: size; }
+  @container (max-width: 150px) or (max-height: 210px) { figcaption span { display: none; } figure img { inset: 2rem 0 0; height: calc(100% - 2rem); } }
+  figcaption a { color: var(--warm); }
+  figcaption button { margin-top: .4rem; }
+  #views { padding: .5rem .8rem; border-top: 1px solid var(--line); background: var(--panel); }
+  #gallery { position: absolute; inset: 0; z-index: 1; overflow: auto; padding: 1rem 1.2rem 2rem; background: #20262d; }
+  #gallery p { max-width: 46rem; margin: 0; }
+  #gallery h2 { font-size: 1rem; }
+  #gallery section { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(11rem, 45%), 1fr)); gap: .7rem; }
+  #gallery section button { display: flex; flex-direction: column; align-items: center; padding: 0 0 .4rem; overflow: hidden; text-align: center; }
+  #gallery img, #gallery i { display: block; width: 100%; aspect-ratio: 1; margin-bottom: .4rem; }
+  #gallery i { display: grid; place-items: center; font-style: normal; color: var(--soft); background: #1b2026; }
+  #gallery small { display: block; color: var(--soft); }
+
+  @media (pointer: coarse) { button, select, input[type=search], #site a { min-height: 2.75rem; } #site a { display: flex; align-items: center; } }
+  @media (max-width: 760px) {
+    /* Both panel headers stay on screen; an open one takes the full width. */
+    body { grid-template: auto auto auto minmax(16rem, 1fr) / 1fr 1fr; overflow: auto; }
+    header { padding: .4rem; gap: .3rem; }
+    #site, #versions { width: 100%; flex-wrap: nowrap; }
+    #site a, #versions button { flex: 1 1 auto; justify-content: center; padding: .3rem .35rem; font-size: .88rem; white-space: nowrap; text-align: center; }
+    #versions span { display: none; }
+    #selector, #loadout, #selector.closed, #loadout.closed { width: auto; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
+    .panel:not(.closed) { grid-column: 1 / -1; }
+    .panel > div { max-height: 30dvh; }
+    .panel.closed > h2 button { justify-content: space-between; padding: .4rem .8rem; writing-mode: horizontal-tb; min-height: 2.75rem; }
+    .panel > h2 button::after, #loadout > h2 button::after { content: "⌃"; }
+    .panel.closed > h2 button::after, #loadout.closed > h2 button::after { content: "⌄"; order: 0; }
+    #loadout { order: 1; }
+    main { order: 2; grid-column: 1 / -1; grid-row-end: -1; }
+    #views { flex-wrap: nowrap; overflow-x: auto; padding: .35rem; }
+    #views button { flex: none; }
+    figcaption { font-size: .75rem; padding: .3rem .4rem; }
+    figcaption b { font-size: .82rem; white-space: nowrap; }
+  }
+  @media (max-height: 500px) { #views { flex-wrap: nowrap; overflow-x: auto; } #views button { flex: none; } header { flex-wrap: nowrap; gap: .3rem; padding: .2rem .4rem; } #site, #versions { flex-wrap: nowrap; white-space: nowrap; } #site a, #versions button { padding-inline: .4rem; font-size: .85rem; } #versions span { display: none; } }
 </style>
 <body>
-<aside>
-  <h1>Model library</h1>
-  <div id="site"><a href="../">City</a> · <a href="../ground/">Ground</a></div>
-  <button id="all" aria-pressed="false">All models</button>
-  <nav aria-label="Models"></nav>
-  <section id="controls" aria-label="Model options"></section>
+<header>
+  <div id="site" role="navigation" aria-label="Viewers">
+    <a id="city" href="../">‹ Mega-Primus</a>
+    <a id="vehicles" href="?show=vehicles">Vehicles</a>
+    <a id="models" href="./">Models</a>
+    <a id="ground" href="../ground/">Battlescape</a>
+  </div>
+  <div id="versions" role="group" aria-label="Versions to compare"><span>Compare</span></div>
+</header>
+<aside id="selector" class="panel">
+  <h2><button aria-controls="list" aria-expanded="true">Models</button></h2>
+  <div id="list">
+    <input type="search" placeholder="Find by name" aria-label="Find by name">
+    <button id="all" aria-pressed="false">All models</button>
+    <nav aria-label="Models"></nav>
+  </div>
 </aside>
 <main>
-  <canvas tabindex="0" role="application" aria-label="Model view. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
-  <p id="about" role="status">Loading</p>
-  <p id="was" role="status" hidden></p>
+  <div id="stage">
+    <canvas tabindex="0" role="application" aria-label="Model view. Drag or use the arrow keys to turn it, plus and minus to zoom."></canvas>
+    <div id="panes"></div>
+  </div>
   <div id="views" role="group" aria-label="View direction"></div>
   <div id="gallery" hidden></div>
 </main>
+<aside id="loadout" class="panel">
+  <h2><button aria-controls="controls" aria-expanded="true">Loadout and view</button></h2>
+  <div id="controls"></div>
+</aside>
 <script type="module">
 import { T, createStage, load, play as start, release, attach, steady, wear, bounds, camera } from "./stage.js";
 import { oldVersions, hulls, align, drawOld } from "./old.js";
@@ -58,182 +143,501 @@ import { createEffects } from "./effects.js";
 const $ = (q) => document.querySelector(q), canvas = $("canvas");
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const stage = createStage(canvas);
-const names = new Map();
-const rows = await fetch("checklist.json").then((r) => (r.ok ? r.json() : Promise.reject(Error(r.status)))).catch((error) => {
-  $("#about").textContent = `The model list could not be loaded. ${error.message}`;
+const read = (path) => fetch(path).then((r) => (r.ok ? r.json() : Promise.reject(Error(`${path}: ${r.status}`))));
+const [rows, firsts, kit] = await Promise.all([read("checklist.json"), read("versions.json"), read("../vehicles/loadouts.json")]).catch((error) => {
+  $("#panes").textContent = `The model list could not be loaded. ${error.message}`;
   throw error;
 });
-for (const r of rows) for (const id of r.looks ?? [r.model]) if (id && !names.has(id)) names.set(id, r);
+const address = new URL(location.href), cars = address.searchParams.get("show") === "vehicles";
+const CRAFT = ["X-COM craft", "alien ships", "other vehicles"];
+const names = new Map(), modelOf = new Map(rows.filter((r) => r.group === "vehicle equipment").map((r) => [r.name, r.model]));
+for (const r of rows) {
+  if (cars && !CRAFT.includes(r.group)) continue;
+  // An entry without a model still has an old model and a sprite to show.
+  const ids = r.state === "missing" ? [r.name.toLowerCase().replace(/\W+/g, "-")] : r.looks ?? [r.model];
+  for (const id of ids) if (id && !names.has(id)) names.set(id, r);
+}
+// Links to the Characters viewer used the names of the original art.
+const LOOKS = { over: "overspawn", gang: "gangster-1", gang2: "gangster-2", robo1: "android-1", robo2: "android-2", robo3: "android-3", robo4: "android-4", chrys1: "chrysalis", chrys2: "chrysalis-budded", mwegg1: "multiworm-egg", mwegg2: "multiworm-egg-turned" };
+const linked = () => {
+  const key = location.hash.slice(1);
+  return [key, LOOKS[key], key && [...names].find(([, r]) => r.art?.replace(/^(xcom\d)[a-e]$/, "$1") === key)?.[0]].find((id) => names.has(id));
+};
 const agents = [...names.keys()].filter((id) => names.get(id).kind === "agent"), weapons = [...names.keys()].filter((id) => names.get(id).kind === "weapon");
 const called = (id) => ({ megapol: "Megapol armour", "xcom-agent": "X-COM agent" })[id] ?? names.get(id).name + (names.get(id).looks ? ` ${names.get(id).looks.indexOf(id) + 1}` : "");
-const state = { id: [location.hash.slice(1), "megapol", ...names.keys()].find((id) => names.has(id)), yaw: -0.5, pitch: 0.3, zoom: 1, surface: "finished", light: "day", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, slots: {}, weapon: "", over: "", engine: "cruise", fire: false, device: "", active: true, compare: true, version: 0 };
-let model, effects = null, fired = 0, worked = 0, old, versions = [], frame = null, tall = 10, wide = 10, job = 0;
+const VERSIONS = { old: "Old model", new: "New model", current: "Current model", sprite: "Sprite", plate: "UFOpaedia" };
+const state = { id: linked() ?? (cars ? "hawk-air-warrior" : "megapol"), yaw: Math.PI / 4, pitch: Math.PI / 6, zoom: 1, surface: "finished", light: "day", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, weapon: "", over: "", engine: "cruise", fire: false, active: false, shown: { old: true, new: true, current: true, sprite: true, plate: true }, version: 0, view: "", unscaled: false };
+let model, first, effects = [], fired = 0, worked = 0, old, versions = [], frame = null, middle = null, tall = 10, wide = 10, high = 10, job = 0, stale = true;
 const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
 const LIGHTS = { day: 0, dusk: 0.5, night: 1 };
 const ENGINES = { idle: { throttle: 0.05 }, cruise: { throttle: 0.7 }, afterburner: { throttle: 1, burner: 1 } };
 const RELOAD = 1.4; // seconds between two shots on this page
-const wanted = () => ({ throttle: 0, burner: 0, ...ENGINES[state.engine], active: +state.active });
-const eased = wanted();
+const working = () => ({ throttle: 0, burner: 0, ...ENGINES[state.engine], active: +state.active });
+const eased = working();
 /** Move the equipment on by dt seconds, or show the state at once without dt. */
 function work(dt) {
-  for (const [k, v] of Object.entries(wanted())) eased[k] = dt ? eased[k] + (v - eased[k]) * (1 - Math.exp(-4 * dt)) : v;
+  for (const [k, v] of Object.entries(working())) eased[k] = dt ? eased[k] + (v - eased[k]) * (1 - Math.exp(-4 * dt)) : v;
   worked += dt ?? 0;
   fired += dt ?? 0;
   // The still picture shows glows at their brightest.
-  effects?.pose(state.play ? worked : 0.46, { ...eased, shot: state.fire ? fired % RELOAD : Infinity });
+  for (const e of effects) e.pose(state.play ? worked : 0.46, { ...eased, shot: state.fire ? fired % RELOAD : Infinity });
+  stale = true;
+}
+/** Give a finished craft or piece of equipment its light and moving parts. */
+function animate(item) {
+  if (state.surface === "finished" && ["craft", "ufo", "pod"].includes(item.info.kind)) effects.push(createEffects(item, item.fitted));
 }
 function daylight() {
   stage.hour(LIGHTS[state.light]);
   stage.renderer.setClearColor(new T.Color(0x3b444e).lerp(new T.Color(0x0c1119), LIGHTS[state.light]));
+  stale = true;
 }
 const title = (s) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
-// What each piece of equipment fits, read once from the head of its file.
-// Loading 48 whole models for that would take longer than the craft itself.
-let equipped;
-const equipment = () => (equipped ??= Promise.all([...names.keys()].filter((id) => rows.some((r) => r.model === id && r.group === "vehicle equipment")).map(async (id) => {
-  const r = await fetch(`glb/${id}.glb`);
-  if (!r.ok) throw Error(`${id}: ${r.status}`);
-  const file = await r.arrayBuffer(), json = new Uint8Array(file, 20, new DataView(file).getUint32(12, true));
-  return JSON.parse(new TextDecoder().decode(json)).scenes[0].extras.openapoc;
-})).catch((error) => { equipped = null; throw error; }));
-const carries = (info) => ["craft", "ufo"].includes(info.kind);
+// ---- The four views ------------------------------------------------------
+const panes = Object.fromEntries(Object.entries(VERSIONS).map(([key, name]) => {
+  const note = make("span"), figure = make("figure", { className: "none" }, make("figcaption", {}, make("b", { textContent: name }), note));
+  if (key === "sprite") figure.prepend(make("canvas"));
+  if (key === "plate") figure.prepend(make("img", { alt: "" }));
+  figure.dataset.version = key;
+  $("#panes").append(figure);
+  const button = make("button", { textContent: name.replace(" model", ""), ariaPressed: "true", onclick: () => {
+    state.shown[key] = !state.shown[key];
+    button.ariaPressed = String(state.shown[key]);
+    show();
+  } });
+  $("#versions").append(button);
+  return [key, { figure, note }];
+}));
+/** Say what a view shows, or why it is empty. An empty one takes less room. */
+function tell(key, live, ...text) {
+  panes[key].figure.classList.toggle("none", !live);
+  panes[key].note.replaceChildren(...text);
+  arrange();
+}
+// Without original art one view says so for both.
+const visible = (key) => state.shown[key] && (key !== "plate" || Boolean(pack));
+function arrange() {
+  const shown = Object.keys(VERSIONS).filter(visible), live = shown.filter((k) => !panes[k].figure.classList.contains("none"));
+  const { clientWidth: w, clientHeight: h } = $("#stage"), n = Math.max(1, live.length), spare = shown.length - live.length;
+  // As many columns as draw this model largest. The labels take 50 pixels.
+  // Empty views stand beside the others where there is room, else below them.
+  const beside = w > 700, below = beside ? 0 : spare * 60, size = (across, down) => Math.min(across / wide, (down - 50) / high);
+  const row = size((w - (beside ? spare * 150 : 0)) / n, h - below), best = Array.from({ length: n - 1 }, (_, i) => [size(w / (i + 1), (h - spare * 60) / Math.ceil(n / (i + 1))), i + 1]).sort((a, b) => b[0] - a[0])[0];
+  const wrap = best?.[0] > row, columns = wrap ? best[1] : n;
+  const under = wrap || !beside, grid = $("#panes").style;
+  for (const k of Object.keys(VERSIONS)) {
+    const empty = !live.includes(k), { figure } = panes[k];
+    figure.hidden = !visible(k);
+    figure.style.order = under && empty ? 1 : 0;
+    figure.style.gridColumn = under && empty ? "1 / -1" : k === live.at(-1) ? `span ${columns * Math.ceil(n / columns) - n + 1}` : "";
+  }
+  grid.gridTemplateColumns = under ? `repeat(${columns}, minmax(0, 1fr))` : shown.map((k) => (live.includes(k) || !live.length ? "minmax(0, 1fr)" : "150px")).join(" ");
+  grid.gridTemplateRows = under && live.length ? `repeat(${Math.ceil(n / columns)}, minmax(0, 1fr))` : "minmax(0, 1fr)";
+  grid.gridAutoRows = "auto";
+  stale = true;
+}
+new ResizeObserver(arrange).observe($("#stage"));
 
 async function show() {
   const mine = ++job;
-  $("#about").textContent = "Loading";
+  for (const k of Object.keys(VERSIONS)) if (visible(k)) panes[k].note.textContent = "Loading";
+  arrange();
   try {
     await build(mine);
   } catch (error) {
     if (mine !== job) return;
     console.error(error);
-    stage.pivot.clear();
+    clear();
     $("#controls").replaceChildren();
-    $("#about").textContent = `${names.get(state.id).name} could not be loaded. ${error.message ?? ""}`;
+    for (const k of Object.keys(VERSIONS)) tell(k, false, `${called(state.id)} could not be loaded. ${error.message ?? ""}`);
   }
 }
+function clear() {
+  const shown = [...stage.pivot.children];
+  stage.pivot.clear();
+  shown.forEach(release);
+  model = first = frame = null;
+  effects = [];
+}
 
-async function build(mine) {
-  const hasDamage = names.get(state.id).damaged;
-  const next = await load(hasDamage && state.damaged ? `${state.id}.damaged` : state.id), info = next.info;
+/** Load a model with its loadout. `base` is the folder of the version; what it carries is always current. */
+async function equip(id, base, mine) {
+  const kept = loadout(), next = await load(id, base), { info } = next;
+  next.fitted = [];
+  if (mine !== job) return next; // state now describes another model
   if (info.kind === "agent") {
     for (const p of PARTS) if (state.parts[p] && state.parts[p] !== state.id) wear(next, await load(state.parts[p]), p);
     if (state.weapon) attach(next, "grip_r", await load(state.weapon), "grip");
   }
-  const fitted = [], carrier = carries(info), pods = info.slots || carrier ? await equipment() : [];
-  for (const [slot, fits] of Object.entries(info.slots ?? {})) {
-    state.slots[slot] ??= pods.find((p) => p.fits === fits)?.id ?? "";
-    if (!state.slots[slot]) continue;
-    fitted.push(await load(state.slots[slot]));
-    if (!info.hidden?.includes(slot)) attach(next, slot, fitted.at(-1), "mount");
+  // What sits inside the hull is not drawn, but its light and fire are.
+  for (const [i, name] of kept?.mounts ?? []) {
+    const slot = socket(i);
+    if (!name) continue;
+    next.fitted.push(await load(modelOf.get(name)));
+    if (info.slots?.[slot] && !info.hidden?.includes(slot)) attach(next, slot, next.fitted.at(-1), "mount");
   }
-  // Devices sit inside the hull, so only what they do can be seen.
-  if (carrier && state.device) fitted.push(await load(state.device));
+  for (const name of new Set(kept?.bay.map(([, item]) => item))) next.fitted.push(await load(modelOf.get(name)));
+  if (state.surface !== "finished") next.root.traverse((o) => { if (o.isMesh) o.material = new T.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.75, wireframe: state.surface === "wire" }); });
+  return next;
+}
+
+async function build(mine) {
+  await packed;
+  const row = names.get(state.id), file = row.damaged && state.damaged ? `${state.id}.damaged` : state.id, was = firsts[file];
+  if (row.state === "missing") {
+    clear();
+    versions = oldVersions(row, { id: state.id, kind: "agent" });
+    options({ kind: "none" });
+    tell("new", false, "Not built yet.");
+    tell("current", false, "Not built yet. The viewers still draw the old model.");
+    await compare(mine);
+    await sprite(mine);
+    return plate(mine);
+  }
+  const next = await equip(file, "glb/", mine);
   if (mine !== job) return release(next.root);
-  const shown = [...stage.pivot.children];
+  clear();
   model = next;
-  if (state.surface !== "finished") model.root.traverse((o) => { if (o.isMesh) o.material = new T.MeshStandardMaterial({ color: 0xb8b4aa, roughness: 0.75, wireframe: state.surface === "wire" }); });
-  stage.pivot.clear();
   stage.pivot.add(model.root);
-  shown.forEach(release);
   play();
   const box = bounds(model.root);
-  frame = box.getCenter(new T.Vector3());
-  effects = state.surface === "finished" && (carrier || info.kind === "pod") ? createEffects(model, fitted) : null;
-  work();
-  const size = box.getSize(new T.Vector3());
-  tall = size.y * 0.58;
-  wide = Math.hypot(size.x, size.z) * 0.53;
-  stage.light(frame, size.length() * 0.6);
+  fit(box);
   daylight();
-  versions = oldVersions(rows.find((r) => r.key === info.covers[0]), info);
-  options(info, pods, hasDamage);
-  $("#about").textContent = `${called(state.id)}: ${info.status}. ${measure(size)}.`;
+  const { info } = model, size = box.getSize(new T.Vector3());
+  versions = oldVersions(row, info);
+  animate(model);
+  options(info);
+  work();
+  tell("current", true, `What the viewers draw now. ${measure(size)}.`);
+  if (state.shown.new) {
+    if (was && !was.change) tell("new", false, "This copy of the site was built without it.");
+    else if (!was || was.change === "none") tell("new", false, `The same as the current model. ${was ? `It has not changed since it was first finished on ${was.date}.` : "No earlier version is on record."}`);
+    else {
+      const before = await equip(file, "first/", mine).catch((error) => { console.error(error); return null; });
+      if (mine !== job) return before && release(before.root);
+      if (!before) tell("new", false, "The first version could not be loaded.");
+      else {
+        first = before;
+        stage.pivot.add(first.root);
+        play();
+        const size = bounds(first.root).getSize(new T.Vector3());
+        animate(first);
+        work();
+        daylight();
+        tell("new", true, `First finished remaster, ${was.date}. ${measure(size)}.`);
+      }
+    }
+  }
   await compare(mine, box);
+  if (mine === job) await sprite(mine);
+  if (mine === job) await plate(mine);
 }
 
 const measure = (s) => `${s.y.toFixed(1)} high, ${s.x.toFixed(1)} wide, ${s.z.toFixed(1)} long`;
+function fit(box) {
+  const size = box.getSize(new T.Vector3());
+  frame = box.getCenter(new T.Vector3());
+  middle = frame.clone();
+  tall = size.y * 0.58;
+  wide = Math.hypot(size.x, size.z) * 0.53;
+  high = names.get(state.id).group === "vehicle equipment" ? wide : tall; // equipment is first seen from above
+  stage.light(frame, size.length() * 0.6);
+}
 
-// The old viewers' model, with the same equipment, on the other half of the page.
+// The old viewers' model, with the same equipment.
 async function compare(mine, box) {
   old?.dispose();
   old = null;
-  const version = versions[state.version] ?? versions[0], was = $("#was");
-  $("main").classList.toggle("split", state.compare);
-  was.hidden = !state.compare;
-  if (!state.compare) return;
+  const version = versions[state.version] ?? versions[0], row = names.get(state.id), kitted = loadout();
+  if (!state.shown.old && box) return;
   if (!version) {
-    $("main").classList.remove("split");
-    was.textContent = !hulls && ["craft", "ufo", "pod"].includes(model.info.kind) ? "The old model is painted with original art, so it is not on the public site." : "The old viewers have no model of this.";
-    return;
+    const art = !hulls && (CRAFT.includes(row.group) || row.group === "vehicle equipment");
+    return tell("old", false, art ? "Painted with original art, so it is not on the public site." : "The old viewers never had a model of this.");
   }
-  was.textContent = "Loading the old model";
   try {
-    const fitted = Object.fromEntries(Object.entries(state.slots).map(([slot, id]) => [+slot.slice(5), names.get(id)?.name ?? null]));
-    const next = await version.load(stage.renderer, fitted);
+    const next = await version.load(stage.renderer, carried());
     if (mine !== job) return next.dispose();
+    if (!box) {
+      const was = bounds(next.scene), size = was.getSize(new T.Vector3()).divideScalar(next.scale);
+      box = new T.Box3(new T.Vector3(-size.x / 2, 0, -size.z / 2), new T.Vector3(size.x / 2, size.y, size.z / 2));
+      fit(box);
+      daylight();
+    }
     align(next, box);
     old = next;
-    was.textContent = `Old model, from the ${version.label}. ${measure(old.size)}, ${Math.round(old.triangles).toLocaleString()} triangles.`;
+    const key = version.label === "Characters viewer" && (row.art?.replace(/^(xcom\d)[a-e]$/, "$1") ?? "");
+    const look = key && (Object.keys(LOOKS).find((k) => LOOKS[k] === state.id) ?? key);
+    const fixed = version.label !== "Vehicles viewer" && (kitted || row.kind === "agent") ? "It cannot change its loadout. " : "";
+    tell("old", true, `From the ${version.label}. ${measure(old.size)}. ${fixed}`, ...(look ? [make("a", { href: `../characters/#${look}`, textContent: "Open there" })] : []));
   } catch (error) {
     if (mine !== job) return;
     console.error(error);
-    was.textContent = `The old model could not be loaded. ${error.message}`;
+    tell("old", false, `The old model could not be loaded. ${error.message}`);
   }
 }
 
-function play() {
-  const clip = model.clips.find((c) => c.name === state.clip) ?? model.clips[0];
-  if (clip) start(model, clip.name, state.over);
+// ---- Original sprites ----------------------------------------------------
+// They are never part of the public site. A private copy has them in
+// sprites.json; anyone else can open the file sprites.py makes from their disc.
+const STORE = "original-sprites";
+let pack = null;
+const opened = (data) => { if (data?.format !== 1 || !data.models) throw Error("This is not a file made by sprites.py."); return data; };
+const packed = read("sprites.json").catch(async () => (await globalThis.caches?.match("sprites.json", { cacheName: STORE }))?.json()).then((data) => { pack = data ? opened(data) : null; }).catch((error) => console.warn(error));
+let sheet = null;
+const POSES = [[/prone|crawl/, "Prone"], [/kneel/, "Kneeling"], [/walk|run|mov|strafe/, "Walking"], [/jump/, "Jumping"]];
+const posed = () => POSES.find(([test]) => model?.clips.length && test.test(state.clip))?.[1] ?? "Standing";
+
+async function sprite(mine) {
+  sheet = null;
+  if (!state.shown.sprite) return;
+  await packed;
+  if (mine !== job) return;
+  if (!pack) {
+    const pick = make("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
+      try {
+        const file = pick.files[0];
+        pack = opened(JSON.parse(await file.text()));
+        await (await globalThis.caches?.open(STORE))?.put("sprites.json", new Response(file));
+        show();
+      } catch (error) { tell("sprite", false, `${error.message} `, pick, button); }
+    } });
+    const button = make("button", { textContent: "Open my sprite file", onclick: () => pick.click() });
+    return tell("sprite", false, "The original art is not on this site. Make a file from your own disc with models/sprites.py. It stays in this browser. ", pick, button);
+  }
+  const views = pack.models[state.id] ?? [], view = views.find((v) => v.label === (state.view || posed())) ?? views[0];
+  if (!view) return tell("sprite", false, "Your sprite file has no sprite of this.");
+  const image = Object.assign(new Image(), { src: view.sheet });
+  await image.decode();
+  if (mine !== job) return;
+  sheet = { view, image, views };
+  tell("sprite", true, "");
+}
+/** The UFOpaedia's picture, which decides how a model should look. */
+async function plate(mine) {
+  if (!visible("plate")) return;
+  const found = pack.plates?.[state.id];
+  if (!found) return tell("plate", false, "The UFOpaedia has no picture of this.");
+  const image = panes.plate.figure.querySelector("img");
+  image.src = found;
+  await image.decode();
+  if (mine === job) tell("plate", true, "The game's own painting. It leads where it differs from the sprite.");
+}
+/** The column of the sheet drawn from nearest this angle, and how far off it is. */
+function facing({ angles }) {
+  if (typeof angles[0] === "string") return [Math.max(0, angles.indexOf(state.clip)), 0];
+  const turn = T.MathUtils.radToDeg(state.yaw), off = angles.map((a) => Math.abs(T.MathUtils.euclideanModulo(turn - a + 180, 360) - 180));
+  const best = off.indexOf(Math.min(...off));
+  return [best, off[best]];
+}
+/** Look from where the nearest sprite was drawn. */
+function lineUp() {
+  if (!sheet || sheet.view.fit) return;
+  const { angles, pitch } = sheet.view, [column] = facing(sheet.view);
+  Object.assign(state, { yaw: T.MathUtils.degToRad(typeof angles[0] === "string" ? 45 : angles[column]), pitch: T.MathUtils.degToRad(pitch) });
+  pressed(null);
+}
+const UNITS = Math.SQRT2 * 1.39;
+function drawSprite(eye, scale) {
+  const target = panes.sprite.figure.querySelector("canvas"), g = target.getContext("2d"), k = Math.min(2, devicePixelRatio), w = target.clientWidth, h = target.clientHeight;
+  if (target.width !== Math.round(w * k) || target.height !== Math.round(h * k)) Object.assign(target, { width: Math.round(w * k), height: Math.round(h * k) });
+  g.setTransform(k, 0, 0, k, 0, 0);
+  g.clearRect(0, 0, w, h);
+  g.fillStyle = `#${stage.renderer.getClearColor(new T.Color()).getHexString()}`;
+  g.fillRect(0, 0, w, h);
+  if (!sheet) return;
+  const { view, image } = sheet, [cw, ch] = view.cell, [column, off] = facing(view), person = Math.abs((view.px ?? 0) - UNITS) < 0.01;
+  g.imageSmoothingEnabled = false;
+  const cycle = view.label === "Walking" ? stride() ?? 0 : 0, row = Math.floor(cycle * view.frames[column]) % view.frames[column];
+  const size = view.fit ? Math.min(w / cw, h / ch) * 0.8 / state.zoom : scale / (person && state.unscaled ? Math.SQRT2 : view.px);
+  const at = view.fit ? [w / 2 - (cw * size) / 2, h * 0.55 - (ch * size) / 2] : (() => {
+    const p = middle.clone().project(eye);
+    return [((p.x + 1) * w) / 2 - view.at[column][0] * size, ((1 - p.y) * h) / 2 - view.at[column][1] * size];
+  })();
+  g.drawImage(image, column * cw, row * ch, cw, ch, ...at, cw * size, ch * size);
+  const away = !view.fit && (off > 4 || Math.abs(T.MathUtils.radToDeg(state.pitch) - view.pitch) > 4);
+  const wanted = state.view || posed(), same = !["Standing", view.label].includes(wanted) && !state.view ? ` There is no ${wanted.toLowerCase()} sprite.` : "";
+  const text = `${view.label}.${same}${view.fit ? " Not to scale." : away ? " Drawn from another angle; choose Match sprite." : ""}${person ? (state.unscaled ? " Own size: people are drawn 1.39 times larger than the models." : " Scaled to 72% to compare shapes.") : ""}`;
+  if (panes.sprite.note.textContent !== text) panes.sprite.note.textContent = text;
 }
 
-function options(info, pods, hasDamage) {
-  const box = $("#controls"), old = document.activeElement?.id;
+function play() {
+  for (const m of [model, first]) {
+    const clip = m?.clips.find((c) => c.name === state.clip) ?? m?.clips[0];
+    if (clip) start(m, clip.name, state.over);
+    if (m) steady(m);
+  }
+  if (model?.clips.length && frame) middle = bounds(model.root).getCenter(new T.Vector3());
+  stale = true;
+}
+
+// ---- Loadout of a craft --------------------------------------------------
+// Slots, sizes and default items are the game's. Changes last while the page is open.
+const loadouts = new Map(), socket = (i) => `slot_${String(i).padStart(2, "0")}`;
+function loadout() {
+  const craft = CRAFT.includes(names.get(state.id).group) && kit.vehicles[names.get(state.id).name];
+  if (!craft) return null;
+  if (!loadouts.has(state.id)) {
+    const pick = (type) => craft.slots.flatMap(([t, , , , , item], i) => ((t === "general") === type ? [[i, item]] : []));
+    loadouts.set(state.id, { craft, mounts: new Map(pick(false)), bay: pick(true).filter(([, item]) => item) });
+  }
+  return loadouts.get(state.id);
+}
+/** Item names by slot number, as the old Vehicles viewer takes them. */
+function carried() {
+  const kept = loadout();
+  if (!kept) return {};
+  return Object.fromEntries(kept.craft.slots.map(([type], i) => [i, type === "general" ? kept.bay.find(([slot]) => slot === i)?.[1] ?? null : kept.mounts.get(i)]));
+}
+const usable = (craft, item) => ["both", craft.ground ? "ground" : "air"].includes(kit.items[item][1]);
+/** The first place in the module bay with room for an item, or -1. */
+function room({ craft, bay }, item, without) {
+  const free = new Map(), taken = new Set(), cells = (slot, name) => {
+    const [, x, y] = craft.slots[slot], [, , w, h] = kit.items[name];
+    return Array.from({ length: w * h }, (_, k) => `${x + (k % w)},${y + Math.floor(k / w)}`);
+  };
+  craft.slots.forEach(([type, x, y], i) => { if (type === "general") free.set(`${x},${y}`, i); });
+  for (const entry of bay) if (entry !== without) cells(...entry).forEach((c) => taken.add(c));
+  return [...free.values()].find((slot) => cells(slot, item).every((c) => free.has(c) && !taken.has(c))) ?? -1;
+}
+function plan({ craft, mounts, bay }) {
+  const xs = craft.slots.flatMap(([, x, , w]) => [x, x + w]), ys = craft.slots.flatMap(([, , y, , h]) => [y, y + h]);
+  const left = Math.min(...xs), top = Math.min(...ys), w = Math.max(...xs) - left, h = Math.max(...ys) - top;
+  const icon = (item) => pack?.models[modelOf.get(item)]?.find((v) => v.label === "Equipment screen")?.sheet;
+  const cell = (type, x, y, cw, ch, item) => {
+    const e = make("span", { className: `${type}${item ? " on" : ""}`, title: item ?? "Empty" }, ...(item && icon(item) ? [make("img", { src: icon(item), alt: "" })] : []));
+    e.style.cssText = `left:${((x - left) / w) * 100}%;top:${((y - top) / h) * 100}%;width:${(cw / w) * 100}%;height:${(ch / h) * 100}%`;
+    return e;
+  };
+  const box = make("div", { id: "doll", role: "img", ariaLabel: "Layout of the mounts and the module bay, nose up" },
+    ...craft.slots.map(([type, x, y, cw, ch], i) => cell(type, x, y, cw, ch, mounts.get(i))),
+    ...bay.map(([slot, item]) => cell("module", craft.slots[slot][1], craft.slots[slot][2], kit.items[item][2], kit.items[item][3], item)));
+  box.style.aspectRatio = `${w} / ${h}`;
+  box.style.width = `min(100%, ${(11 * w) / h}rem)`;
+  return box;
+}
+
+function options(info) {
+  const box = $("#controls"), held = document.activeElement?.id;
   const pick = (id, label, values, value, set) => {
     const s = make("select", { id, onchange: () => set(s.value) }, ...values.map(([v, t]) => make("option", { value: v, textContent: t, selected: v === value })));
     return make("label", { textContent: label }, s);
   };
   const tick = (id, label, checked, set) => { const i = make("input", { id, type: "checkbox", checked, onchange: () => set(i.checked) }); return make("label", { className: "line" }, i, label); };
-  const list = [pick("surface", "Surface", [["finished", "Finished"], ["clay", "Clay"], ["wire", "Wireframe"]], state.surface, (v) => { state.surface = v; show(); })];
+  const carry = [], list = [];
+  if (info.kind === "agent") {
+    // The clips named after no hand fit weapons that take both.
+    carry.push(pick("weapon", "Weapon", [["", "None"], ...weapons.map((w) => [w, called(w)])], state.weapon, (v) => { state.weapon = v; state.clip = !v ? "idle" : names.get(v).hands === 2 ? "aim" : "aim_one_handed"; show(); }));
+    for (const p of PARTS) carry.push(pick(p, title(p), agents.map((a) => [a, called(a)]), state.parts[p] ?? state.id, (v) => { state.parts[p] = v; show(); }));
+  }
+  const kept = loadout();
+  if (kept) {
+    const { craft, mounts, bay } = kept, items = Object.keys(kit.items).filter((n) => usable(craft, n)), count = {};
+    carry.push(plan(kept));
+    for (const [i, name] of mounts) {
+      const [type, , , w, h] = craft.slots[i], fits = items.filter((n) => kit.items[n][0] === type && kit.items[n][2] <= w && kit.items[n][3] <= h);
+      const drawn = info.slots?.[socket(i)] && !info.hidden?.includes(socket(i));
+      count[type] = (count[type] ?? 0) + 1;
+      if (name && !fits.includes(name)) fits.unshift(name);
+      carry.push(pick(socket(i), `${title(type)} ${count[type]}, ${w} × ${h}${drawn ? "" : ", inside the hull"}`, [["", "Empty"], ...fits.map((n) => [n, n])], name ?? "", (v) => { mounts.set(i, v || null); show(); }));
+    }
+    const modules = items.filter((n) => kit.items[n][0] === "general");
+    bay.forEach((entry, k) => carry.push(pick(`module-${k}`, `Module ${k + 1}, inside the hull`, [["", "Remove"], ...modules.filter((n) => n === entry[1] || room(kept, n, entry) >= 0).map((n) => [n, n])], entry[1], (v) => {
+      if (v) entry.splice(0, 2, v === entry[1] ? entry[0] : room(kept, v, entry), v); else bay.splice(k, 1);
+      show();
+    })));
+    if (craft.slots.some(([type]) => type === "general")) {
+      const more = modules.filter((n) => room(kept, n) >= 0), add = pick("module-add", "Add a module", [["", more.length ? "Choose" : "The bay is full"], ...more.map((n) => [n, n])], "", (v) => { bay.push([room(kept, v), v]); state.active = true; show(); });
+      add.querySelector("select").disabled = !more.length;
+      carry.push(add);
+    }
+    if (!craft.refit) carry.push(make("p", { textContent: "In the game X-COM cannot change this loadout. Here you can try others." }));
+  }
+  list.push(pick("surface", "Surface", [["finished", "Finished"], ["clay", "Clay"], ["wire", "Wireframe"]], state.surface, (v) => { state.surface = v; show(); }));
   list.push(pick("light", "Light", Object.keys(LIGHTS).map((k) => [k, title(k)]), state.light, (v) => { state.light = v; daylight(); }));
-  list.push(tick("compare", "Show the old model", state.compare, (v) => { state.compare = v; show(); }));
-  if (state.compare && versions.length > 1) list.push(pick("version", "Old model from", versions.map((v, i) => [i, v.label]), Math.min(state.version, versions.length - 1), (v) => { state.version = +v; show(); }));
-  if (model.clips.length) {
+  if (state.shown.old && versions.length > 1) list.push(pick("version", "Old model from", versions.map((v, i) => [String(i), v.label]), String(Math.min(state.version, versions.length - 1)), (v) => { state.version = +v; show(); }));
+  const drawings = pack?.models[state.id] ?? [];
+  if (state.shown.sprite && drawings.length > 1) list.push(pick("view", "Sprite", [["", "Same pose as the model"], ...drawings.map((v) => [v.label, v.label])], state.view, (v) => { state.view = v; show(); }));
+  if (state.shown.sprite && drawings.some((v) => Math.abs((v.px ?? 0) - UNITS) < 0.01)) list.push(tick("unscaled", "Sprite at its own size", state.unscaled, (v) => { state.unscaled = v; stale = true; }));
+  if (model?.clips.length) {
     const current = model.clips.some((c) => c.name === state.clip) ? state.clip : model.clips[0].name;
-    list.push(pick("clip", "Animation", model.clips.map((c) => [c.name, title(c.name)]), current, (v) => { state.clip = v; play(); }));
+    state.clip = current;
+    list.push(pick("clip", "Animation", model.clips.map((c) => [c.name, title(c.name)]), current, (v) => { state.clip = v; play(); sprite(job); }));
     if (model.upper.size) list.push(pick("over", "Upper body", [["", "Same animation"], ...model.clips.map((c) => [c.name, title(c.name)])], state.over, (v) => { state.over = v; play(); }));
     list.push(tick("play", "Play", state.play, (v) => (state.play = v)));
   }
-  if (effects) {
-    const now = (key) => (v) => { state[key] = v; if (!state.play) work(); };
-    if (carries(info)) list.push(pick("device", "Device inside", [["", "None"], ...pods.filter((p) => p.fits === "general").map((p) => [p.id, names.get(p.id).name])], state.device, (v) => { state.device = v; show(); }));
-    if (effects.has.engine) list.push(pick("engine", "Engine", Object.keys(ENGINES).map((k) => [k, title(k)]), state.engine, now("engine")));
-    if (effects.has.weapon) list.push(tick("fire", "Fire", state.fire, (v) => { fired = 0; now("fire")(v); }));
-    if (effects.has.device) list.push(tick("active", "Device switched on", state.active, now("active")));
+  if (effects[0]) {
+    const { has } = effects[0], now = (key) => (v) => { state[key] = v; if (!state.play) work(); };
+    if (has.engine) list.push(pick("engine", "Engine", Object.keys(ENGINES).map((k) => [k, title(k)]), state.engine, now("engine")));
+    if (has.weapon) list.push(tick("fire", "Fire", state.fire, (v) => { fired = 0; now("fire")(v); }));
+    if (has.device) list.push(tick("active", "Devices switched on", state.active, now("active")));
     if (!model.clips.length) list.push(tick("play", "Play", state.play, (v) => { state.play = v; if (!v) work(); }));
   }
-  if (info.kind === "agent") {
-    for (const p of PARTS) list.push(pick(p, title(p), agents.map((a) => [a, called(a)]), state.parts[p] ?? state.id, (v) => { state.parts[p] = v; show(); }));
-    list.push(pick("weapon", "Weapon", [["", "None"], ...weapons.map((w) => [w, called(w)])], state.weapon, (v) => { state.weapon = v; state.clip = v ? "aim" : "idle"; show(); }));
-  }
-  for (const [slot, fits] of Object.entries(info.slots ?? {}))
-    list.push(pick(slot, `${title(fits)} mount ${+slot.slice(5) + 1}`, [["", "Empty"], ...pods.filter((p) => p.fits === fits).map((p) => [p.id, names.get(p.id).name])], state.slots[slot], (v) => { state.slots[slot] = v; show(); }));
-  if (hasDamage) list.push(tick("damaged", "Damaged", state.damaged, (v) => { state.damaged = v; show(); }));
+  if (names.get(state.id).damaged) list.push(tick("damaged", "Damaged", state.damaged, (v) => { state.damaged = v; show(); }));
   if (info.inferred) list.push(make("p", { textContent: `Not shown in the original art: ${info.inferred.join("; ")}.` }));
-  box.replaceChildren(make("h2", { textContent: "Options" }), ...list);
-  if (old) document.getElementById(old)?.focus();
+  const heading = (textContent) => make("h3", { textContent });
+  box.replaceChildren(...(carry.length ? [heading(info.kind === "agent" ? "Armament and armour" : "Loadout"), ...carry] : []), heading("View"), ...list);
+  if (held) document.getElementById(held)?.focus();
+}
+
+// ---- Panels and the list -------------------------------------------------
+for (const [id, small] of [["selector", false], ["loadout", true]]) {
+  const panel = $(`#${id}`), button = panel.querySelector("h2 button"), key = `viewer-${id}`;
+  const set = (open) => { panel.classList.toggle("closed", !open); button.ariaExpanded = String(open); };
+  let kept = null;
+  try { kept = localStorage.getItem(key); } catch { /* storage can be blocked */ }
+  set(kept ? kept === "open" : !matchMedia("(max-width: 760px), (max-height: 500px)").matches);
+  button.onclick = () => {
+    const open = panel.classList.contains("closed");
+    set(open);
+    try { localStorage.setItem(key, open ? "open" : "closed"); } catch { /* as above */ }
+  };
+}
+if (cars) {
+  document.title = document.title.replace("Models", "Vehicles");
+  $("#selector h2 button").textContent = "Vehicles";
+  $("#all").textContent = "All vehicles";
+  $("nav").ariaLabel = "Vehicles";
+}
+$(cars ? "#vehicles" : "#models").setAttribute("aria-current", "page");
+// The city keeps its camera in the address, so carry it from page to page.
+{
+  const back = new URLSearchParams(location.search);
+  back.delete("show");
+  const search = (extra) => { const q = new URLSearchParams([...(extra ? [["show", extra]] : []), ...back]).toString(); return q && `?${q}`; };
+  $("#city").href = `../${search()}`;
+  $("#vehicles").href = `./${search("vehicles")}`;
+  $("#models").href = `./${search()}`;
+  $("#ground").href = `../ground/${search()}`;
 }
 
 // Every model as a picture. Models without a finished surface say so.
 function browse(open) {
   $("#gallery").hidden = !open;
   $("#all").ariaPressed = String(open);
-  if (open) history.replaceState(null, "", location.pathname + location.search);
+  if (open) { address.hash = ""; history.replaceState(null, "", address); }
+  stale = true;
 }
 $("#all").onclick = () => browse($("#gallery").hidden);
-const count = (s) => rows.filter((r) => r.state === s).length;
-$("#gallery").append(make("p", { textContent: `${names.size} models. Of the ${rows.length - count("no model needed")} things in the game that need one, ${count("finished") + count("pilot")} have finished surfaces, ${count("blockout")} have only a shape and ${count("missing")} are still to come. Choose a model to turn it and see it beside the old one.` }));
+const listed = [...new Set(names.values())], count = (...s) => listed.filter((r) => s.includes(r.state)).length;
+$("#gallery").append(make("p", { textContent: `${names.size} ${cars ? "vehicles" : "looks"}, ${count("missing") ? `${count("missing")} of them without a remastered model yet` : "all of them with a remastered model"}. Choose one to see its old, new and current model beside the original sprite.` }));
 
+let aside = null; // the angle to go back to after one that suited a single sprite
+function choose(id) {
+  if (aside) { const { button, ...angle } = aside; Object.assign(state, angle); pressed(button); }
+  Object.assign(state, { id, parts: {}, weapon: "", over: "", clip: "idle", damaged: false, zoom: 1, version: 0, view: "", active: names.get(id).group === "vehicle equipment" });
+  browse(false);
+  address.hash = id;
+  history.replaceState(null, "", address);
+  document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.id === id));
+  return show().then(() => {
+    // Saucers and equipment were drawn from one side only. Start there.
+    if (state.id !== id || sheet?.view.angles.length !== 1) return;
+    const now = { yaw: state.yaw, pitch: state.pitch, button: $("#views [aria-pressed=true]") };
+    lineUp();
+    aside = now;
+  });
+}
 let group, shelf;
 for (const [id, r] of names) {
   if (r.group !== group) {
@@ -241,34 +645,53 @@ for (const [id, r] of names) {
     $("nav").append(make("h2", { textContent: title(group) }));
     $("#gallery").append(make("h2", { textContent: title(group) }), (shelf = make("section")));
   }
-  const b = make("button", { textContent: called(id), onclick: () => {
-    Object.assign(state, { id, parts: {}, slots: {}, weapon: "", over: "", device: "", clip: "idle", damaged: false, zoom: 1, version: 0 });
-    browse(false);
-    history.replaceState(null, "", `#${id}`);
-    document.querySelectorAll("nav button").forEach((x) => x.setAttribute("aria-current", x === b));
-    show();
-  } });
-  b.setAttribute("aria-current", id === state.id);
+  const missing = r.state === "missing", b = make("button", { textContent: called(id), onclick: () => {
+    choose(id);
+    if (matchMedia("(max-width: 760px)").matches && !$("#selector").classList.contains("closed")) $("#selector h2 button").click();
+  } }, ...(missing ? [make("small", { textContent: "old only" })] : []));
+  b.dataset.id = id;
   $("nav").append(b);
-  shelf.append(make("button", { onclick: () => { b.click(); canvas.focus(); } }, make("img", { src: `shots/${id}.webp`, alt: "", loading: "lazy" }), called(id), ...(r.state === "blockout" ? [make("small", { textContent: "Shape only" })] : [])));
+  shelf.append(make("button", { onclick: () => { b.click(); canvas.focus(); } }, missing ? make("i", { textContent: "Not built yet" }) : make("img", { src: `shots/${id}.webp`, alt: "", loading: "lazy" }), called(id), ...(r.state === "blockout" ? [make("small", { textContent: "Shape only" })] : [])));
 }
-browse(!names.has(location.hash.slice(1)));
-["Front", "Front left", "Left", "Back left", "Back", "Back right", "Right", "Front right"].forEach((t, i) => look(t, (i * Math.PI) / 4, 0.3));
+$("#list input").oninput = (e) => {
+  const words = e.target.value.toLowerCase().trim();
+  let heading;
+  for (const e of $("nav").children) {
+    if (e.tagName === "H2") { heading = e; e.hidden = true; continue; }
+    e.hidden = !`${e.textContent} ${names.get(e.dataset.id).art ?? ""}`.toLowerCase().includes(words);
+    if (!e.hidden) heading.hidden = false;
+  }
+};
+
+// ---- Camera --------------------------------------------------------------
+["Front", "Front left", "Left", "Back left", "Back", "Back right", "Right", "Front right"].forEach((t, i) => look(t, (i * Math.PI) / 4, Math.PI / 6));
 look("Top", 0, 1.565);
+$("#views").append(make("button", { textContent: "Match sprite", title: "Look from where the nearest sprite was drawn", onclick: lineUp }));
 for (const [text, label, k] of [["−", "Zoom out", 1.25], ["+", "Zoom in", 0.8]]) $("#views").append(make("button", { textContent: text, ariaLabel: label, onclick: () => zoom(k) }));
 
 function look(text, yaw, pitch) {
-  const b = make("button", { textContent: text, ariaPressed: "false", onclick: () => { Object.assign(state, { yaw, pitch }); pressed(b); } });
+  const b = make("button", { textContent: text, ariaPressed: String(yaw === state.yaw && pitch === state.pitch), onclick: () => { Object.assign(state, { yaw, pitch }); pressed(b); } });
   $("#views").append(b);
 }
 function pressed(button) {
+  aside = null;
   document.querySelectorAll("#views [aria-pressed]").forEach((b) => (b.ariaPressed = String(b === button)));
 }
 
 const turn = (x, y) => { pressed(null); state.yaw -= x; state.pitch = Math.max(-1.5, Math.min(1.5, state.pitch + y)); };
 const zoom = (k) => (state.zoom = Math.max(0.15, Math.min(4, state.zoom * k)));
-canvas.onpointerdown = (e) => canvas.setPointerCapture(e.pointerId);
-canvas.onpointermove = (e) => { if (canvas.hasPointerCapture(e.pointerId)) turn(e.movementX * 0.01, e.movementY * 0.01); };
+const fingers = new Map();
+canvas.onpointerdown = (e) => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.clientX, e.clientY]); };
+canvas.onlostpointercapture = (e) => fingers.delete(e.pointerId);
+canvas.onpointermove = (e) => {
+  const from = fingers.get(e.pointerId);
+  if (!from) return;
+  const to = [e.clientX, e.clientY], other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+  fingers.set(e.pointerId, to);
+  if (!other) return turn((to[0] - from[0]) * 0.01, (to[1] - from[1]) * 0.01);
+  const apart = (p) => Math.max(20, Math.hypot(p[0] - other[0], p[1] - other[1]));
+  zoom(apart(from) / apart(to));
+};
 canvas.addEventListener("wheel", (e) => { e.preventDefault(); zoom(Math.exp(e.deltaY * 0.001)); }, { passive: false });
 canvas.onkeydown = (e) => {
   const move = { ArrowLeft: [0.15, 0], ArrowRight: [-0.15, 0], ArrowUp: [0, 0.1], ArrowDown: [0, -0.1] }[e.key];
@@ -277,34 +700,62 @@ canvas.onkeydown = (e) => {
 };
 // The old characters only stand or walk; step them with the new model's legs.
 function stride() {
-  const clip = model.clips.find((c) => c.name === state.clip) ?? model.clips[0];
+  const clip = model?.clips.find((c) => c.name === state.clip) ?? model?.clips[0];
   return clip && /walk|run|mov|crawl/.test(clip.name) ? (model.mixer.time / clip.duration) % 1 : null;
 }
 const clock = new T.Clock();
+let seen = "";
 stage.renderer.setAnimationLoop(() => {
   const dt = clock.getDelta(), w = canvas.clientWidth, h = canvas.clientHeight;
   if (!frame || !w || !h || !$("#gallery").hidden) return;
-  const ratio = Math.min(2, devicePixelRatio);
-  if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) { stage.renderer.setPixelRatio(ratio); stage.renderer.setSize(w, h, false); }
-  if (state.play) {
-    const step = Math.min(dt, 0.1);
-    model.mixer.update(step);
-    work(step);
+  const ratio = Math.min(2, devicePixelRatio), { yaw, pitch } = state;
+  if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) { stage.renderer.setPixelRatio(ratio); stage.renderer.setSize(w, h, false); stale = true; }
+  // Draw only when something moved: up to four views are a lot for a phone.
+  const moving = state.play && (model?.clips.length || effects.length), now = [yaw, pitch, state.zoom, ratio].join();
+  if (!moving && !stale && now === seen) return;
+  seen = now;
+  stale = false;
+  if (moving) {
+    for (const m of [model, first]) if (m) { m.mixer.update(Math.min(dt, 0.1)); steady(m); }
+    work(Math.min(dt, 0.1));
+    stale = false;
   }
-  steady(model);
-  // Fit the height as seen from this angle, or the width if that is tighter.
-  const split = state.compare && versions.length, half = split ? Math.floor(w / 2) : w, aspect = half / h, { yaw, pitch } = state;
-  const up = tall * Math.cos(pitch) + wide * Math.abs(Math.sin(pitch)), span = Math.max(up * 1.14, wide / aspect) * state.zoom;
+  const origin = canvas.getBoundingClientRect(), views = [];
+  for (const [key, { figure }] of Object.entries(panes)) {
+    if (key === "plate" || figure.hidden || figure.classList.contains("none")) continue;
+    const r = figure.getBoundingClientRect();
+    views.push([key, r.left - origin.left, origin.bottom - r.bottom, r.width, r.height]);
+  }
+  const { renderer } = stage;
+  renderer.setScissorTest(false);
+  renderer.clear();
+  if (!views.length) return;
+  // Every view has the same scale. Fit the height as seen from this angle, or the width if that is tighter.
+  const narrow = Math.min(...views.map((v) => v[3])), low = Math.min(...views.map((v) => v[4]));
+  const up = tall * Math.cos(pitch) + wide * Math.abs(Math.sin(pitch)), label = low > 210 ? 50 : 28;
+  const scale = Math.min((low - label) / (up * 1.08), narrow / (wide * 1.04)) / 2 / state.zoom;
   // Sit a little low, clear of the labels.
-  const center = frame.clone().setY(frame.y + 0.09 * span * Math.cos(pitch));
-  const side = (x) => { stage.renderer.setViewport(x, 0, half, h); stage.renderer.setScissor(x, 0, half, h); };
-  stage.renderer.setScissorTest(true);
-  side(0);
-  stage.renderer.render(stage.scene, camera(yaw, pitch, center, span, aspect));
-  if (!split) return;
-  side(w - half);
-  if (old) drawOld(stage.renderer, old, { yaw, pitch, center, span, aspect, cycle: stride(), surface: state.surface });
-  else stage.renderer.clear();
+  const center = new T.Vector3(0, label / 2 / scale, 0).applyQuaternion(camera(yaw, pitch, frame, 1).quaternion).add(frame);
+  renderer.setScissorTest(true);
+  for (const [key, x, y, width, height] of views) {
+    const aspect = width / height, span = height / 2 / scale;
+    const eye = camera(yaw, pitch, center, span, aspect);
+    if (key === "sprite") { eye.updateMatrixWorld(); drawSprite(eye, scale); continue; }
+    renderer.setViewport(x, y, width, height);
+    renderer.setScissor(x, y, width, height);
+    if (key === "old") {
+      if (old) drawOld(renderer, old, { yaw, pitch, center, span, aspect, cycle: stride(), surface: state.surface });
+      else renderer.clear();
+      continue;
+    }
+    if (model) model.root.visible = key === "current";
+    if (first) first.root.visible = key === "new";
+    renderer.render(stage.scene, eye);
+  }
 });
-await show();
+addEventListener("hashchange", () => { const id = linked(); if (id && id !== state.id) choose(id); });
+browse(!cars && !linked());
+document.querySelector(`nav [data-id="${state.id}"]`)?.scrollIntoView({ block: "center" });
+if ($("#gallery").hidden) await choose(state.id);
+else await show();
 </script>
