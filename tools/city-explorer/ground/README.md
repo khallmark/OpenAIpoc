@@ -173,20 +173,23 @@ fins and trim are interpretations drawn with the tactical palette. These
 references aren't required at runtime.
 
 The 446 source sectors have 1,772,234 sprite placements. The 3D view draws
-219,455 detailed model instances, counting a shared lift section once per
+236,406 detailed model instances, counting a shared lift section once per
 floor. Other scenery uses physical occupancy, then visibility masks, with
 2,740 placements falling back to textured planes when neither mask exists.
 
 The 3D shader follows the artwork's 2:1 diagonals at high zoom. A light-space
 depth pass casts shadows through openings and under walkways. Changing the
 layout, floor, Solo or Walls rebuilds that pass; rotating and zooming reuse it.
-Hospital dividers, Luxury Apartments, Hydro-Farm and People Tubes use a
-separate translucent pass for glazing. Panes draw after actors and do not
+Walls, floors and canopies that the original draws as a checkerboard use a
+separate translucent pass for glazing. The undithered frame of a window or
+grille stays solid. The reduced atlas marks frames with zero coverage. Two
+UFOs' membranes keep their collision shape and skip the sky tint. Panes draw after actors and do not
 cast shadows. Sprites keeps the original dither.
 The People Tubes slope color still needs a matched DOS reference. Near native
 isometric scale the full atlas preserves the original glass checkerboard.
 The reduced atlas retains smooth translucent panes.
 
+A shaft has one pad, at the bottom, and only the beam above it.
 The 273 lift pads share a beveled rim, twelve amber lenses and a domed hub.
 The twelve fan blades turn once every 30 seconds inside the fixed lenses.
 All four quarters use one center for the brushed metal grain. Reflections
