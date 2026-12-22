@@ -46,11 +46,34 @@ export async function openUnits(gl, redraw) {
     const program = gl.getParameter(gl.CURRENT_PROGRAM);
     for (const [name, slot] of [['sunDepth',1],['skyDepth',6]]) gl.uniform1i(gl.getUniformLocation(program, name), slot);
 
-    const shelf = new Map();
-    function open(id, size) {
-        if (!shelf.has(id)) shelf.set(id, load(id, `${LIBRARY}glb/`).then(model => Object.assign(model, pen.upload(model.root, size)))
-            .catch(e => { shelf.delete(id); throw e; }));
-        return shelf.get(id);
+    // The fight keeps its models at full detail. The line-up's go when it does.
+    const shelf = new Map(), guests = new Map();
+    function open(id, needed) {
+        if (shelf.has(id)) return shelf.get(id);
+        const from = needed ? guests : shelf;
+        if (!from.has(id)) from.set(id, load(id, `${LIBRARY}glb/`).then(model => Object.assign(model, pen.upload(model.root, needed && width(model.root, needed))))
+            .catch(e => { from.delete(id); throw e; }));
+        return from.get(id);
+    }
+    // The narrowest texture with this many texels to a unit of the model's skin.
+    function width(root, needed) {
+        const corners = [0,1,2].map(() => new T.Vector3()), spots = [0,1,2].map(() => new T.Vector2());
+        let skin = 0, sheet = 0;
+        root.traverse(({isMesh, geometry, material}) => {
+            if (!isMesh || !material.map) return;
+            const {index, attributes: {position, uv}} = geometry;
+            for (let i = 0; i < index.count; i += 3) {
+                const [a, b, c] = corners.map((v, k) => v.fromBufferAttribute(position, index.getX(i+k)));
+                const [d, e, f] = spots.map((v, k) => v.fromBufferAttribute(uv, index.getX(i+k)));
+                skin += b.sub(a).cross(c.sub(a)).length();
+                sheet += Math.abs(e.sub(d).cross(f.sub(d)));
+            }
+        });
+        return 2**Math.max(9, Math.ceil(Math.log2(needed*Math.sqrt(skin/sheet))));
+    }
+    function release() {
+        for (const model of guests.values()) model.then(pen.release, () => {});
+        guests.clear();
     }
     const worn = WORN.map(name => finished.find(r => r.name===name)?.model), spare = worn.find(Boolean);
     if (!spare) throw Error('No suit is finished.');
@@ -170,12 +193,15 @@ export async function openUnits(gl, redraw) {
         // Aliens on the shared skeleton are of the kind "agent", so the group
         // decides. The Overspawn is as large as a building and stays in the city.
         const ids = new Set(finished.filter(r => ['agent','alien'].includes(r.kind) && (r.group==='aliens')===(kind==='alien') && r.build!=='city creature').flatMap(r => r.looks ?? [r.model])), models = [];
-        // One at a time, and at half size: together they are too much for a phone.
+        // The closest view shows ten pixels to a unit. Together, that much
+        // detail is too much memory for a large group or a phone.
+        const needed = Math.min(10, 160/ids.size) / (window.touchGPU ? 2 : 1);
+        // One at a time, so only one is ever unpacked at full size.
         for (const id of ids) {
-            const model = await open(id, 512).catch(e => console.warn(`${id} is missing from the line-up.`, e));
+            const model = await open(id, needed).catch(e => console.warn(`${id} is missing from the line-up.`, e));
+            if (mine !== turn) return null; // replaced or dismissed meanwhile
             if (model) models.push(model);
         }
-        if (mine !== turn) return null; // replaced or dismissed meanwhile
         if (!models.length) throw Error('No unit could be loaded.');
         const floor = openFloor(map, level), taken = new Set(), missing = [];
         const c = Math.cos(YAW), s = Math.sin(YAW), turned = (x, z) => [x*s+z*c, z*s-x*c];
@@ -223,5 +249,5 @@ export async function openUnits(gl, redraw) {
         });
         return true;
     }
-    return {on: true, muzzles, fight, gather, parade, dismiss: () => { cast = []; turn++; }};
+    return {on: true, muzzles, fight, gather, parade, dismiss: () => { cast = []; turn++; release(); }};
 }
