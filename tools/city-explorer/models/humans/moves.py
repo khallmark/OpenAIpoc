@@ -21,10 +21,11 @@ for s, x in (("l", 1), ("r", -1)):
         AVERAGE[f"{b}_{s}"] = Vector((px * x, py, pz))
 CHEST = 2.25  # How far the average undersuit's chest lies before the shoulders.
 BELLY = 2.2  # And its stomach before the hips.
-TOE = clips.TOE  # Kept here, because shoes() replaces it.
+TOE, HEEL, SOLE = clips.TOE, clips.HEEL, clips.SOLE  # Kept here, because shoes() replaces them.
 NEAR = 0.15  # A knee this close to where it rests is down.
 STEPS = re.compile("walk|run|strafe")
 ALOFT = re.compile("fly|jump|land")
+KNEELS = [n for n in clips.CLIPS if re.fullmatch("(aim_)?kneel(_one_handed|_two_handed)?", n)]
 
 
 def shoulder(at, out, side):
@@ -61,6 +62,10 @@ class Moves:
         front = [float(fit.trunk(0.0, z) - fit.trunk.centre(z)[1]) + self.at["hips"].y for z in (fit.marks["crotch"] + 1, fit.marks["waist"], fit.marks["bust"])]
         room = ROOM["groin"]
         self.deep = max(0.0, max(front) - BELLY) + room[fit.person["sex"]] - room["female"]
+        # One value for every kneeling pose, so that the hips move evenly and clips meet.
+        self.drop = 0.0
+        with self.shoes():
+            self.drop = max(self.kneel(clips.CLIPS[n][1](k / 4)) for n in KNEELS for k in range(4))
 
     @contextmanager
     def shoes(self):
@@ -79,22 +84,27 @@ class Moves:
         out = dict(pose)
         x, y, z = pose["move"]
         lying = smoothstep(40, 75, pose.get("hips", (0,))[0])
-        out["move"] = (x, y, z * self.legs + self.deep * lying)
+        low = smoothstep(1.5, 7.0, -z) * (1 - lying) if "kneel" in name else 0
+        out["move"] = (x, y, z * self.legs + self.deep * lying - self.drop * low)
         for s in "lr":
             if f"ankle_{s}" not in pose or STEPS.search(name):
                 continue
             ax, ay, az, *aim = pose[f"ankle_{s}"]
-            if ALOFT.search(name) and not lying:
+            aloft = ALOFT.search(name)
+            if aloft and not lying:
                 was, now = AVERAGE["hips"] + Vector(pose["move"]), self.at["hips"] + Vector(out["move"])
                 ax, ay, az = now + (Vector((ax, ay, az)) - was) * self.legs
             else:
-                ay += (self.legs - 1) * (10.5 * lying + 5 * (1 - lying))
-                # A foot on its toes stands as high as this boot is long.
-                az += (self.toe - TOE) * math.sin(math.radians(aim[1])) * smoothstep(70, 110, aim[1])
+                stands = 0 if aloft else 1 - lying
+                # Longer shins reach further back along the floor.
+                ay += (self.legs - 1) * (10.5 * lying + 5 * (1 - lying) * (1 if aloft else smoothstep(85, 115, aim[1])))
+                x_, y_, z_ = self.boot(s, *aim) * stands
+                # Otherwise a foot on its toes only stands as high as this boot is long.
+                z_ += (self.toe - TOE) * math.sin(math.radians(aim[1])) * smoothstep(70, 110, aim[1]) * (1 - stands)
+                ax, ay, az = ax + x_, ay + y_, az + z_
             out[f"ankle_{s}"] = (ax, ay, az, *aim)
         free = {k: v for k, v in pose.items() if k not in ("grip", "support", "press_l", "press_r")}
         was = self.other.solve(free)
-        self.kneel(out, free, was, lying)
         if rests := max(pose.get("prop_l", 0), pose.get("prop_r", 0)):
             self.lower(out, free, was, rests)
         now = self.body.solve({**free, **{k: out[k] for k in ("move", "spine", "chest") if k in out}})
@@ -113,26 +123,27 @@ class Moves:
             out[key] = (*q, *pose[key][3:])
         return out
 
-    def kneel(self, out, free, was, lying):
-        """Lower the hips until a knee that rests on the floor does so here
-        too: the foot stays in place, so a longer leg would hold its knee up."""
-        x, y, z = out["move"]
-        free = {**free, **{k: out[k] for k in ("ankle_l", "ankle_r") if k in out}}
-        for s in "lr":
-            want = knee(self.other.at, was, s)
-            rests = (1 - smoothstep(clips.KNEE + 0.1, clips.KNEE + 1.5, want)) * (1 - lying)
-            if not rests:
-                continue
-            height = lambda drop: knee(self.at, self.body.solve({**free, "move": (x, y, z - drop)}), s)
-            low, far = 0.0, 1.5
-            want = max(want, height(far)) + NEAR  # A knee on the floor cannot go lower.
-            if height(0) <= want:
-                continue
-            for _ in range(8):
-                half = (low + far) / 2
-                low, far = (half, far) if height(half) > want else (low, half)
-            z -= far * rests
-        out["move"] = (x, y, z)
+    def boot(self, side, left, up):
+        """How far this body's ankle is from the average one, in boots that
+        touch the floor at the same place."""
+        yaw = clips.turn(z=left if side == "l" else -left)
+        pivot = Vector((0, TOE - self.toe if up > 0 else self.heel - HEEL, SOLE - self.at["foot_l"].z))
+        return yaw @ (pivot - clips.turn(x=up) @ pivot) - Vector((0, 0, pivot.z))
+
+    def kneel(self, pose):
+        """How far to lower the hips until the knee that rests on the floor does
+        so here too: the foot stays in place, so a longer leg would hold it up."""
+        free = {k: v for k, v in pose.items() if k not in ("grip", "support")}
+        x, y, z = pose["move"]
+        height = lambda drop: knee(self.at, self.body.solve({**free, "move": (x, y, z * self.legs - drop)}), "l")
+        low, far = 0.0, 1.5
+        want = max(knee(self.other.at, self.other.solve(free), "l"), height(far)) + NEAR  # A knee on the floor cannot go lower.
+        if height(0) <= want:
+            return 0.0
+        for _ in range(8):
+            half = (low + far) / 2
+            low, far = (half, far) if height(half) > want else (low, half)
+        return far
 
     def lower(self, out, free, was, rests):
         """Arch the back less, until the elbows of these arms reach the floor."""
