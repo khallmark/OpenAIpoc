@@ -187,6 +187,7 @@ that is there finishes the whole wall. With no front at all, the wall takes
 the usual front of that floor, or keeps its own plain paint if there is none.
 Indoors it takes the finish that the same room shows across from it. Many
 rooms have no ceiling tiles, so walls on three sides also count as indoors.
+That is decided once per wall, and never behind a building that has a roof.
 Lone posters and lamps are skipped. Doors, windows and partial walls keep
 their own paint. This is interpretation, not recovered art.
 
