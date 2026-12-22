@@ -30,12 +30,14 @@ function draw(moving=false,scale=1){
  sceneLight=cityLight(sunHour,raining,range?.active?range.lights:lights);
  bakeSun(sceneLight,lastBake);
  const animated=moving&&(flying||playing);
- const budget=window.touchGPU?(animated?360000:1600000):(animated?720000:3600000);
+ const budget=tracing()?1100000:window.touchGPU?(animated?360000:1600000):(animated?720000:3600000);
  const w=innerWidth,h=innerHeight,k=Math.min(animated?1:devicePixelRatio,Math.sqrt(budget/(w*h)));
  const density=k*(flying&&moving?quality:scale);
  const width=Math.round(w*density),height=Math.round(h*density);
  if(!picture.hidden)drawSprites(width,height);
  if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,animated||scale<1);
+ // Lights drift and noise settles, so keep drawing. A replay has its own loop.
+ if(tracing()&&!playing&&!queued){queued=true;requestAnimationFrame(cameraFrame)}
  if(flying)return;
  ctx.putImageData(mini,0,0);ctx.beginPath();
  for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
@@ -47,10 +49,20 @@ function draw(moving=false,scale=1){
  $('scale').textContent=(s/fitScale(30*rad,27*rad)).toFixed(1)+'×';
  $('reset').firstElementChild.style.transform=`rotate(${45-angle/rad}deg)`;
 }
+const trial=lab?.panel(['undither','mask','path'],()=>update(),()=>{
+ const start=performance.now();
+ angle+=4e-4*(measured++%2?-1:1);draw(true);
+ gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+ return performance.now()-start;
+},lab.cityShows);
+let measured=0,cityPath;
+const tracing=()=>trial?.state.path&&!flying&&!style&&sunHour!==null&&!lightingPass&&$('mesh')?.getAttribute('aria-pressed')!=='true';
+if(trial)window.lab=Object.defineProperty({...lab,...trial,view(v){[X,Y,Z,angle,tilt,s]=v;fit=false}},"frames",{get:()=>cityPath?.frames??0});
 function drawCity(w,h,pixelWidth,pixelHeight,moving){
  const fast=flying && moving;
+ art?.bind(trial.state);
  if(city.width!==pixelWidth||city.height!==pixelHeight){city.width=pixelWidth;city.height=pixelHeight}
- const reflective=sunHour!==null && (!lightingPass || lightingPass===8);
+ const reflective=sunHour!==null && (!lightingPass || lightingPass===8),traced=tracing();
  if(reflective)beginReflections(pixelWidth,pixelHeight);
  gl.viewport(0,0,pixelWidth,pixelHeight); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const a=Math.cos(angle),b=Math.sin(angle),t=Math.sin(tilt),c=flying?Math.cos(tilt):vertical(tilt);
@@ -111,14 +123,24 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
   finish();
   if(flying)drawPatrol(focal);
   gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),0);
-  if(battleOn){
+  if(battleOn&&!traced){
    // Fleet and particle shaders only write color, not the reflection material.
    if(reflective)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
    drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
   }
  }
  if(activeProgram!==program){activeProgram=program;gl.useProgram(program)}
- if(reflective){flightZoom=focal;reflectScene(moving);repaintWeather()}
+ if(traced){
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  cityPath??=lab.cityLab(gl,trial.state,{instances,tube:tubeMaterial,fragment:fs(false),lampSlots});
+  const drawn=cityPath.draw({camera:[X,Y,Z,angle,tilt,s],size:[w,h],viewport:[pixelWidth,pixelHeight],light:sceneLight,targets});
+  gl.useProgram(program);
+  // Without the tracer, show the picture the viewer already has.
+  if(!drawn){flightZoom=focal;reflectScene(moving)}
+  if(battleOn)drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
+  if(drawn&&sceneLight.night)bloom(.6*sceneLight.night);
+  repaintWeather();
+ }else if(reflective){flightZoom=focal;reflectScene(moving);repaintWeather()}
 }
 let cameraScale=1,nextDraw=0,samples=0,sampleTime=0,fastWindows=0;
 function cameraFrame(now){
@@ -127,7 +149,7 @@ function cameraFrame(now){
  const interval=1000/60;
  if(now<nextDraw-1){requestAnimationFrame(cameraFrame);return}
  nextDraw=(now-nextDraw>=interval?now:nextDraw)+interval;
- const scale=cameraScale;
+ const scale=tracing()?1:cameraScale;
  draw(true,scale);
  // Measure the next display frame, not the time between pointer events.
  requestAnimationFrame(end=>{
@@ -225,7 +247,8 @@ $('dusk').onclick=()=>{
  const dusk=$('dusk').getAttribute('aria-pressed')!=='true';
  $('dusk').setAttribute('aria-pressed',dusk);
  gl.uniform1i(uniform('dusk'),dusk);
- repaint(dusk?evening:colors);update();
+ repaint(dusk?evening:colors);
+ art?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});update();
 };
 for(const id of ['pan','orbit'])$(id).onclick=()=>{
  turn=id==='orbit';city.classList.toggle('turn',turn);
@@ -253,6 +276,7 @@ function setMode(i){
  gl.uniform1i(uniform('unpainted'),mesh);
  gl.uniform1i(uniform('upscale'),upscale);
  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,atlas);
+ art?.bind({});
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,upscale?gl.LINEAR:gl.NEAREST);
  modes.forEach((el,j)=>el.setAttribute('aria-pressed',i===j));
 }
