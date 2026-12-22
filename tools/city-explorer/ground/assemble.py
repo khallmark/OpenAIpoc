@@ -279,6 +279,7 @@ def build(cd, out):
     for pattern in ('*.js', '*.html', '*.css'):
         for source in HERE.glob(pattern):
             shutil.copyfile(source, out / source.name)
+    shutil.copytree(HERE / 'props', out / 'props', dirs_exist_ok=True)
     shutil.copyfile(HERE.parent / 'scene-light.js', out / 'scene-light.js')
     renderer = out / 'renderer.js'
     renderer.write_text(renderer.read_text().replace('../scene-light.js', './scene-light.js'))

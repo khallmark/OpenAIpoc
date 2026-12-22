@@ -1,0 +1,194 @@
+// Swaps repeated props for shared models at draw time, in the private viewer
+// and both baked formats. The original batches still decide damage and falls.
+import {build, place} from './shapes.js';
+import {chairRuns, placeChair} from './chairs.js';
+import office from './props/office.js';
+import tables from './props/tables.js';
+import seating from './props/seating.js';
+import washroom from './props/washroom.js';
+import machines from './props/machines.js';
+import plants from './props/plants.js';
+import decor from './props/decor.js';
+
+export const families=[office,tables,seating,washroom,machines,plants,decor].flat();
+const copies=new Map(families.flatMap(f=>Object.entries(f.tags).map(([tag,copy])=>[tag,{...copy,family:f}])));
+
+// GND1 and GND2 keep the atlas index, not the feature tag. Each entry is the
+// first index and the consecutive tags that follow it; validate.mjs checks
+// them against assemble.py.
+//@runs
+const packed={
+    '01':'286:01F136-141 294:01F146-149 299:01F151 304:01F158-161 324:01F178-179 327:01F183-185 331:01F187-192 '+
+        '339:01F195-199 344:01F201 345:01F203-206 349:01F209-222 363:01F234-236',
+    '02':'214:02F13-17 247:01F151 251:02F51-53 256:01F234 257:01F236 258:02F59-65 276:02F78-79 278:01F191 '+
+        '279:02F81 292:02F94-95 306:02F110-114',
+    '03':'105:03F96-100 113:03F104 115:01F151 117:01F146 118:01F148-149 160:03F162-163 166:03F168-169 '+
+        '181:03F190 182:01F185 183:01F187-188 185:01F191 186:02F81 189:03F201-203 200:03F234-237',
+    '04':'175:04F18-21 187:04F30 188:02F110 189:04F33-38 219:01F234-236 222:02F59-62 226:02F64-65 232:04F78-79 '+
+        '234:01F160-161 236:04F82 242:01F146 243:02F51-53 258:04F105-108 262:04F113-116 266:04F119 267:04F122 '+
+        '276:04F151 277:01F183 278:03F190 279:01F185 281:04F158-161 308:04F192-196 315:04F199',
+    '05':'173:05F39 174:02F110 175:05F41 176:02F112 177:05F43 197:03F168-169 221:04F151 222:05F96-97 224:03F190 '+
+        '225:01F185 227:01F187-188',
+    '06':'211:06F1 213:06F3-4 217:06F7-10 227:06F17 230:01F146-149 248:06F38 252:06F42 253:06F45-50 '+
+        '276:06F68-70 279:03F98 280:06F72-73 288:06F80-81 300:06F92-95 305:06F98 306:03F202 334:03F190 '+
+        '335:01F187-188 337:06F139-140 339:01F191 340:02F81 341:06F143-146 362:06F172-182',
+    '07':'230:07F23 232:06F3 233:07F26 278:02F110 279:07F75 280:04F35 281:07F77 282:06F72 283:07F79-80 '+
+        '291:01F151 294:01F146-148 297:07F100 317:07F121-122 319:01F160-161 325:01F183 326:03F190 '+
+        '328:01F187-188 330:01F191 331:02F81 332:01F195-199 337:07F143-145 340:01F203 341:07F147 342:01F204 '+
+        '343:07F149-152 347:01F209-210 373:04F105-108 377:07F190-191 379:04F119 380:07F193-194 382:04F114-116 '+
+        '385:07F198-210',
+    '08':'176:08F22 177:02F110 178:08F24-25 180:03F98 181:01F139 291:08F158-161 300:08F167 317:08F186-187 '+
+        '334:08F206-209 356:03F162-163 364:03F168-169',
+    '10':'294:10F102-106 300:08F22 306:10F120 307:01F147-149 321:01F160-161 323:10F142-143 357:04F151 '+
+        '358:01F183 359:03F190 360:01F185 362:01F187-188 364:10F186-187 366:01F191 367:02F81 372:10F196-197 '+
+        '381:10F206-207',
+    '11':'131:11F51 132:05F41 133:11F53-54 135:06F72 136:01F139 141:11F63 144:01F146-149 148:02F59 149:02F61-65 '+
+        '168:01F160-161 170:01F185 172:01F187-188 174:10F186 175:11F114 176:04F105-106 178:04F108 '+
+        '179:07F198-199 181:07F208 182:11F124-125 184:04F114 185:11F129 186:11F131-141 213:11F166 243:03F162 '+
+        '244:11F197',
+    '12':'242:11F51 243:12F59 245:03F98 246:06F72 247:01F139 267:01F183-185 270:01F187-188 272:01F191 273:02F81 '+
+        '314:08F186-187 393:12F241-245 398:07F198-199',
+    '14':'126:14F58',
+    '15':'207:06F72 208:15F59 217:08F22 219:15F70-71 223:02F110 224:05F41 235:01F187-188 237:05F96-97 '+
+        '241:01F183 242:03F190 243:01F185 272:15F125 332:15F188-195',
+    '18':'200:04F105 201:12F242 202:07F198-199 204:11F125 205:04F114-116 208:11F131-133 211:18F214 212:11F135 '+
+        '213:18F216 214:11F139 215:18F220 216:12F244 217:18F230-233 225:18F238-241',
+    '19':'137:01F146-149 141:10F142-143 145:19F60-61 147:02F64-65 149:01F234 150:01F236 151:02F59 152:19F74-75 '+
+        '239:01F160-161',
+    '20':'115:20F45-48 121:20F65',
+    '21':'124:21F11-15 131:21F18 132:21F20 166:01F146-149 170:01F151 171:01F234-236 174:02F60-65 184:05F96-97 '+
+        '186:01F187-188 218:06F7 254:03F234-235',
+    '22':'120:04F151 121:01F183 122:03F190 123:01F185 124:01F187-188 126:05F96-97 128:01F234-235 130:02F59-65 '+
+        '141:10F196 142:22F25 173:06F68-69 178:08F22 215:01F151 217:01F146-149 268:22F158-159 270:21F13-14 '+
+        '272:22F162 275:22F165',
+    '23':'161:23F44 162:15F71 163:02F112-113 166:08F22 220:01F147-149 223:01F151 226:01F234-236 229:02F59 '+
+        '230:02F61-65 242:23F128-129 244:01F187-188 316:22F158-159 318:21F13-14 320:22F162 323:22F165',
+    '25':'100:10F102 101:10F104 102:25F27 123:01F151 124:01F147-149 127:02F62-65',
+    '26':'140:01F151 145:01F146 146:01F148-149 148:01F234-236 151:02F59-63 156:02F65 163:04F151 164:26F87-89 '+
+        '168:01F187-188 170:26F93-94 299:22F158-159 301:21F13-14 303:22F162 306:22F165',
+    '27':'163:02F110 193:01F147-149 196:01F151 202:01F234-235 204:02F59 205:02F61-63 210:27F87-88 213:05F96-97 '+
+        '219:03F203 220:27F101 256:22F158-159 258:21F13-14 260:27F141 262:22F165',
+    '28':'314:19F60-61 322:28F98-99 324:01F234-236 327:02F60-65 333:04F107-108 335:28F118-119 337:04F116 '+
+        '338:28F125 339:04F122 340:28F128-129 342:28F132-134 364:28F166-167',
+    '30':'65:30F56 66:03F203 67:30F58 72:30F64 73:01F159 74:10F196 75:30F67 78:01F234-236 81:02F59-65 88:30F82 '+
+        '94:01F151 95:01F146-149 106:30F112-113 108:30F115-119 124:22F158-159 126:21F13-14 128:22F162 '+
+        '131:22F165 145:08F186-187 149:02F110 150:07F75 151:30F196-197 154:03F98 155:01F139 158:04F151 '+
+        '159:01F183 160:03F190 161:01F185',
+    '32':'125:01F139 126:10F120 127:01F147-148 147:32F74-77 160:01F187-188',
+    '33':'72:03F162 73:33F4 140:19F61 143:08F159-161 146:01F234-235 148:02F60-61 150:02F64-65',
+    '36':'101:06F3 102:36F3 109:06F17 117:06F42 118:36F28 119:06F45 120:36F31 121:06F50 132:15F70 133:04F35 '+
+        '134:06F72 139:01F161 140:01F178-179 158:01F185 159:01F187-188 161:06F172 162:06F175-177',
+    '37':'352:37F95-96',
+    '50':'195:07F77 196:06F72 197:50F27 198:11F51 199:01F137 222:50F63-64 224:50F66 226:50F70 227:04F107-108 '+
+        '232:50F80-83 236:04F115-116 265:50F127 266:15F189 267:50F129-130 340:50F223-224',
+};
+//@end
+
+function unpack(set) {
+    const out=[];
+    for (const run of (packed[set] ?? '').split(' ').filter(Boolean)) {
+        const [first,from,to]=run.match(/^(\d+):(\w+)(?:-(\d+))?$/).slice(1);
+        const prefix=from.slice(0,3), n=Number(from.slice(3));
+        for (let i=0;i<=(to ? to-n : 0);i++) out.push([Number(first)+i,prefix+(n+i)]);
+    }
+    return out;
+}
+export const bindings=set=>[
+    ...(chairRuns[set] ?? []).flatMap(([first,...tags])=>tags.map((tag,i)=>[first+i,tag])),
+    ...unpack(set)
+].sort((a,b)=>a[0]-b[0]);
+
+// The reduced bake omits unused palette entries. Restore only missing
+// swatches in its reserved first row, never pixels in a sprite.
+//@inks
+export const inks={
+    6:0xa2efff, 7:0x71dbff, 8:0x3cc7ff, 9:0x309eff, 10:0x2479ff, 13:0x08824d, 14:0x185151, 17:0xdfdfdf,
+    19:0xcfbaa6, 20:0xbeba9a, 21:0xaeae9a, 22:0xa6a69e, 24:0x8a9aa2, 25:0x8e8e8e, 27:0x86867d,
+    28:0x828282, 31:0x717986, 36:0x717169, 39:0x696971, 41:0x616161, 45:0x595151, 51:0x713c61,
+    52:0x4d4d4d, 58:0x514941, 59:0x495141, 60:0x49384d, 63:0x492030, 64:0x512830, 65:0x453428,
+    66:0x453420, 68:0x2c2828, 70:0x283030, 73:0x413838, 75:0x384120, 77:0x1c2014, 78:0x1c1810,
+    80:0x1c2828, 83:0x304541, 84:0x0c3c28, 85:0x143010, 88:0x410804, 89:0x7d3c20, 90:0x924134,
+    91:0x9a5d2c, 92:0x928669, 93:0xaa9a86, 94:0xbaa28a, 97:0x9abea6, 98:0x8aaedb, 99:0x758ecf,
+    100:0x4d8adb, 101:0x4d69a6, 102:0x59829a, 103:0x418a71, 105:0x305d92, 106:0x344171, 107:0x007969,
+    110:0x82cbff, 113:0xc7928a, 114:0xbe8651, 115:0x967149, 116:0x8a654d, 117:0x866138, 118:0x71593c,
+    119:0x61513c, 120:0xdbc7b6, 121:0xb6b2ae, 122:0x9ea69e, 123:0x8a968e, 124:0x828e82, 125:0x6d8271,
+    126:0x657565, 127:0x55695d, 128:0x495d55, 129:0x495149, 130:0x414941, 132:0x383830, 133:0x303028,
+    134:0x282020, 135:0x201818, 141:0x8a9245, 142:0x86863c, 145:0x596130, 150:0x18cf18, 151:0x0c9e38,
+    152:0x349251, 153:0x008a30, 154:0x18714d, 155:0x206d08, 156:0x20614d, 158:0xe7cf5d, 159:0xcbaa2c,
+    160:0x696130, 161:0xc37528, 162:0xba6128, 163:0x9e180c, 164:0x82201c, 165:0x651818, 166:0x551c14,
+    167:0x412414, 168:0x301810, 169:0xcfaa5d, 170:0xba9669, 171:0xa68a71, 172:0xa67961, 173:0x967159,
+    174:0x966949, 176:0x8a5d20, 179:0x794930, 180:0x654934, 181:0x614128, 182:0x65381c, 183:0x5d2c34,
+    187:0xdf75ba, 190:0xc7517d, 191:0xc33892, 192:0xa2008a, 199:0x456dcf, 200:0x2861d3, 201:0x3449cb,
+    203:0x79551c, 204:0x0c1879, 205:0x34344d, 206:0x382c41, 208:0x181818, 213:0xf3aa55, 214:0xef7d34,
+    215:0xeb4d18, 216:0xcb1c0c, 217:0xbe2424, 218:0xa66555, 219:0xa26d82, 220:0x929292, 221:0xa2aeae,
+    222:0xbebebe, 223:0xc3dbeb, 224:0x65c3aa, 225:0x38aa9a, 226:0x2c828e, 227:0x516979, 229:0x494951,
+    230:0xefefef, 231:0xdbdfe7, 232:0xd7d7db, 233:0xc7cbc7, 234:0xb6b6b6, 235:0xa6a6a6, 236:0x969696,
+    237:0x798686, 238:0x717171, 239:0x616569, 240:0x515555, 241:0x414141, 242:0x303034, 243:0x202020,
+    244:0x101010, 246:0x929a61, 247:0x8e7928, 249:0xc78a20,
+};
+//@end
+
+// Each shape is built once and shared by every copy.
+const shapes=new Map();
+export function shapeOf({family,shape}) {
+    const key=family.name+JSON.stringify(shape ?? null);
+    if (!shapes.has(key)) shapes.set(key,build(family.build,shape));
+    return shapes.get(key);
+}
+export const copyOf=tag=>copies.get(tag);
+
+function model(tag) {
+    const copy=copies.get(tag);
+    if (copy) return place(shapeOf(copy),copy);
+    const data=[];
+    placeChair(data,tag);
+    return [{data,motion:null}];
+}
+
+// Only the GPU sees the extra geometry, once per sprite regardless of room size.
+export function propModels({set,vertices,atlas}) {
+    const list=bindings(set.id.slice(0,2));
+    if (!list.length) return {vertices,scene:map=>map};
+    const models=new Map(), meshes=new Map(), chunks=[];
+    let size=vertices.length;
+    for (const [index,tag] of list) {
+        if (!meshes.has(tag)) meshes.set(tag,model(tag).map(({data,motion})=>{
+            const mesh={start:size/8,count:data.length/8,motion};
+            chunks.push([size,data]);
+            size+=data.length;
+            return mesh;
+        }));
+        models.set(index,meshes.get(tag));
+    }
+    const data=new Float32Array(size);
+    data.set(vertices);
+    for (const [at,values] of chunks) data.set(values,at);
+    if (atlas.width===1024) for (const [index,rgb] of Object.entries(inks)) {
+        const p=index*4;
+        if (atlas.pixels[p*4+3]) continue;
+        for (let y=0;y<4;y++) for (let x=0;x<4;x++)
+            atlas.pixels.set([rgb>>16,(rgb>>8)&255,rgb&255,255],4*(p+x+y*atlas.width));
+    }
+    function scene(map) {
+        const batches=[], moving=[];
+        for (const batch of map.batches) {
+            // Generic masks can share a batch with unrelated features.
+            const at=i=>{
+                const cell=map.instances[batch.offset/2+i*4+3];
+                return (cell&3)===3 ? models.get(cell>>3) : undefined;
+            };
+            for (let i=0;i<batch.copies;) {
+                const parts=at(i), first=i++;
+                while (i<batch.copies && at(i)===parts) i++;
+                if (!parts && i-first===batch.copies) { batches.push(batch); continue; }
+                const run={...batch,offset:batch.offset+first*8,copies:i-first};
+                if (!parts) { batches.push(run); continue; }
+                const [still,...live]=parts;
+                batches.push({...run,start:still.start,count:still.count});
+                for (const {start,count,motion} of live) moving.push({...run,start,count,motion});
+            }
+        }
+        return {...map,batches,moving};
+    }
+    return {vertices:data,scene};
+}

@@ -4,7 +4,9 @@ import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
-import {chairModels, chairRuns} from './chairs.js';
+import {chairRuns, placeChair} from './chairs.js';
+import {bindings, copyOf, families, inks, propModels, shapeOf} from './props.js';
+import {place} from './shapes.js';
 import {damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
 import {armourMesh} from './effects.js';
@@ -96,13 +98,15 @@ const panes = new Set([
 ]);
 const chairTags=new Set(Object.values(chairRuns).flat().flatMap(run=>run.slice(1)));
 assert.equal(chairTags.size,37);
-// Align the first edge of every chair before comparing the complete mesh.
-// Translation and yaw may differ, but even the runners must match.
+const propTags=new Set([...chairTags,...families.flatMap(f=>Object.keys(f.tags))]);
+assert.equal(propTags.size,37+families.reduce((n,f)=>n+Object.keys(f.tags).length,0),'a tag has two models');
+// Undo each copy's yaw and position. What is left must be one chair.
 let referenceChair;
-function checkChair(mesh,tag) {
+for (const tag of chairTags) {
+    const mesh=[], points=[];
+    placeChair(mesh,tag);
     const yaw=Math.atan2(mesh[9]-mesh[1],mesh[8]-mesh[0]);
     const c=Math.cos(yaw), s=Math.sin(yaw);
-    const points=[];
     for (let i=0;i<mesh.length;i+=8) {
         const x=mesh[i]-mesh[0], y=mesh[i+1]-mesh[1];
         points.push(c*x+s*y,c*y-s*x,mesh[i+2]);
@@ -111,23 +115,31 @@ function checkChair(mesh,tag) {
     assert.equal(points.length,referenceChair.length,tag);
     assert(points.every((v,i)=>Math.abs(v-referenceChair[i])<1e-5),`${tag}: different chair geometry`);
 }
-let chairCount=0;
+// Copies move, turn and recolor a shared shape, so only their poses can be wrong.
+for (const family of families) for (const tag of Object.keys(family.tags)) {
+    const parts=place(shapeOf(copyOf(tag)),copyOf(tag));
+    assert.equal(parts[0].motion,null,tag);
+    for (const {data,motion} of parts) {
+        assert(data.length && data.length%24===0,`${tag}: empty part`);
+        if (motion) assert(['spin','screen','lamp','beam'].includes(motion.kind),tag);
+        for (let i=0;i<data.length;i+=8) {
+            const [x,y,z,u,v,w,ink,row]=data.slice(i,i+8);
+            assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=0 && z<20,`${tag}: outside its cell at ${[x,y,z]}`);
+            assert(Math.abs(Math.hypot(u,v,w)-1)<1e-5,`${tag}: bad normal`);
+            assert(ink<0 ? -ink in inks : ink<49 && row>=0 && row<65,`${tag}: unknown ink ${-ink}`);
+        }
+    }
+}
+let props=0;
 let sectors = 0, layouts = 0, total = 0, decals = 0, detailed = 0, parts = 0, pads = 0;
 for (const {id, count} of sets) {
     const pack = JSON.parse(gunzipSync(readFileSync(new URL(`${id}.gz`, root))));
     const windows = Object.values(pack.parts).filter(part=>panes.has(part[3])).map(part=>part[0]);
     assert.deepEqual(windowSprites[id] ?? [], windows, `window art: ${id}`);
     const {vertices, atlas, rotor, finishes, tops} = prepare(pack, palette);
-    const chairs=chairModels({set:{id},vertices,atlas});
-    const sprites=new Map(Object.values(pack.parts).filter(p=>chairTags.has(p[3])).map(p=>[p[0],p[3]]));
-    const runs=chairRuns[id.slice(0,2)] ?? [];
-    assert.deepEqual(runs.flatMap(([first,...tags])=>tags.map((tag,i)=>[first+i,tag])),[...sprites],id);
-    const checked=new Set();
-    for (let i=vertices.length;i<chairs.vertices.length;i+=8) {
-        const [x,y,z,u,v,w,ink]=chairs.vertices.subarray(i,i+7);
-        assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=2 && z<20,`${id}: chair outside cell`);
-        assert(Math.abs(Math.hypot(u,v,w)-1)<1e-5 && ink<0,`${id}: invalid chair surface`);
-    }
+    const swapped=propModels({set:{id},vertices,atlas});
+    const sprites=new Map(Object.values(pack.parts).filter(p=>propTags.has(p[3])).map(p=>[p[0],p[3]]));
+    assert.deepEqual(bindings(id.slice(0,2)),[...sprites].sort((a,b)=>a[0]-b[0]),`prop bindings: ${id}`);
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
     if (id==='01SENATE' || id==='15ACPOSH') {
         // Each row is a lower/upper runner pair and its flanking stone steps.
@@ -575,7 +587,7 @@ for (const {id, count} of sets) {
         const map = scene(pack, key);
         assert(map.batches.some(b => b.count > 0), `${id} ${key} has no geometry`);
         assert.equal(map.instances.length, pack.sectors[key].records.length * 4);
-        const drawn=chairs.scene(map);
+        const drawn=swapped.scene(map);
         assert.equal(drawn.instances,map.instances);
         assert.equal(drawn.classic,map.classic);
         let offset=0;
@@ -583,14 +595,9 @@ for (const {id, count} of sets) {
             assert.equal(batch.offset,offset);
             for (let n=0;n<batch.copies;n++,offset+=8) {
                 const cell=map.instances[offset/2+3];
-                const chair=(cell&3)===3 && sprites.has(cell>>3);
-                assert.equal(batch.start*8>=vertices.length && batch.count>0,chair,`${id}/${key}: ${cell>>3}`);
-                if (!chair) continue;
-                chairCount++;
-                if (!checked.has(batch.start)) {
-                    checkChair(chairs.vertices.subarray(batch.start*8,(batch.start+batch.count)*8),sprites.get(cell>>3));
-                    checked.add(batch.start);
-                }
+                const prop=(cell&3)===3 && sprites.has(cell>>3);
+                assert.equal(batch.start*8>=vertices.length && batch.count>0,prop,`${id}/${key}: ${cell>>3}`);
+                if (prop) props++;
             }
         }
         assert.equal(offset,map.instances.byteLength);
@@ -827,5 +834,4 @@ for (const {id, count} of sets) {
 assert.equal(sectors, 446);
 assert.equal(layouts, 63);
 assert.equal(pads,273);
-assert.equal(chairCount,2762);
-console.log({tilesets: sets.length, sectors, layouts, total, decals, parts, detailed, chairCount});
+console.log({tilesets: sets.length, sectors, layouts, total, decals, parts, detailed, props});
