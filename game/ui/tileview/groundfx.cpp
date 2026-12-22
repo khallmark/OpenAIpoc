@@ -51,6 +51,8 @@ struct Cue
 	int count;
 	double gap, speed, power, radius;
 	std::vector<Block> prop;
+	double tracer, width, casing, size, flame, charge;
+	V tip, exhaust, core, burn;
 };
 #include "groundart.h"
 
@@ -76,7 +78,7 @@ Cell cell(V p) { return Cell(glm::floor(p / V{24, 24, 20})); }
 
 struct Part
 {
-	int kind, sprite, floor;
+	int kind, sprite, floor, id;
 	V center;
 	double until = std::numeric_limits<double>::infinity();
 	bool removed() const { return std::isfinite(until); }
@@ -107,18 +109,23 @@ struct Grid
 			if (!inside({x, y, z}))
 				throw std::runtime_error("Ground FX placement outside map");
 			int k = key({x, y, z}), kind = w & 3;
-			// Collapse order follows JS Map insertion order, not linear tile order.
+			// A mesh rebake can reorder draw slots. Damage uses cell and kind instead.
 			if (cells[k].empty())
 				order.push_back(k);
 			cells[k].push_back(parts.size());
 			parts.push_back({kind,
 			                 w >> 3,
 			                 z,
+			                 k * 4 + kind,
 			                 {x * 24 + (kind == 1 ? 0 : 12), y * 24 + (kind == 2 ? 0 : 12),
 			                  z * 20 + (kind == 0   ? 1
 			                            : kind == 3 ? 9
 			                                        : 10)}});
 		}
+		std::sort(order.begin(), order.end());
+		for (int k : order)
+			std::stable_sort(cells[k].begin(), cells[k].end(),
+			                 [&](int a, int b) { return parts[a].kind < parts[b].kind; });
 		baseline = spans();
 	}
 	int find(Cell c, int kind) const
@@ -258,6 +265,8 @@ struct Flash
 	double start, life;
 	V at, color;
 	double power;
+	V tail{0};
+	double radius = 112;
 };
 struct Mark
 {
@@ -278,6 +287,12 @@ struct Fragment
 {
 	double start, land, rest;
 	V at, velocity, size, spin, color;
+	double gravity = 420;
+};
+struct Puff
+{
+	V to;
+	double wait, size, seed, shade;
 };
 struct FxEvent
 {
@@ -286,6 +301,8 @@ struct FxEvent
 	const Cue *cue;
 	int actor;
 	size_t light;
+	V normal, step;
+	std::vector<Puff> cloud;
 };
 } // namespace
 
@@ -308,7 +325,7 @@ struct FxStage
 {
 	const GroundMesh &map;
 	Grid grid;
-	Random rng;
+	Random rng, looks;
 	GroundFx::Timeline &scene;
 	struct Target
 	{
@@ -425,12 +442,110 @@ struct FxStage
 		auto &part = grid.parts[i];
 		if (!part.kind && !part.floor)
 			return;
-		if (power >= (part.kind == 0 ? 58 : part.kind == 3 ? 30 : 46) * (.7 + .6 * hash(i, 3)))
+		if (power >= (part.kind == 0   ? 58
+		              : part.kind == 3 ? 30
+		                               : 46) *
+		                 (.7 + .6 * hash(part.id, 3)))
 			remove(i, t, false);
+	}
+	// Decorative draws must never advance the stream that selects targets and damage.
+	void firing(FxEvent &s, double feet)
+	{
+		const Cue &w = *s.cue;
+		V step = s.step;
+		if (w.casing)
+		{
+			V at = s.from - step * 6.;
+			double flat = std::hypot(step.x, step.y);
+			V v = V{step.y, -step.x, 0} * ((26 + looks() * 16) / (flat ? flat : 1));
+			v += V{looks() * 8 - 4, looks() * 8 - 4, 34 + looks() * 14};
+			double land = (v.z + sqrt(v.z * v.z + 520 * std::max(0., at.z - feet))) / 260;
+			scene.fragments.push_back({s.start + .02,
+			                           land,
+			                           feet,
+			                           at,
+			                           v,
+			                           V{.85, .28, .28} * w.casing,
+			                           {0, looks() * 20, 12 + looks() * 16},
+			                           {.8, .58, .24},
+			                           260});
+			for (int i = 0; i < 1 + round(w.casing); i++)
+			{
+				double start = s.start + looks() * .04, life = .5 * (.7 + looks() * .6),
+				       size = 3 + 3 * w.casing;
+				V velocity;
+				for (int k = 0; k < 3; k++)
+				{
+					double speed = 30 * (.4 + looks());
+					velocity[k] = step[k] * speed + (looks() - .5) * 14 + (k == 2 ? 5 : 0);
+				}
+				scene.particles.push_back({start,
+				                           life,
+				                           s.from,
+				                           velocity,
+				                           -6,
+				                           3,
+				                           size * .4,
+				                           size,
+				                           {.62, .6, .57},
+				                           .28,
+				                           Shape::Smoke});
+			}
+		}
+		if (w.flame)
+			for (int i = 0; i < 16 * w.size; i++)
+			{
+				double start = s.start + looks() * .05, life = .8 + looks() * .9;
+				V velocity;
+				for (int k = 0; k < 3; k++)
+				{
+					double speed = 60 + looks() * 90;
+					velocity[k] = -step[k] * speed + (looks() - .5) * 34 + (k == 2 ? 6 : 0);
+				}
+				scene.particles.push_back({start,
+				                           life,
+				                           s.from - step * 16.,
+				                           velocity,
+				                           -8,
+				                           3.4,
+				                           3 * w.size,
+				                           13 * w.size,
+				                           {.66, .65, .62},
+				                           .5,
+				                           Shape::Smoke});
+			}
+	}
+	void landing(FxEvent &s)
+	{
+		Random rand{uint32_t(s.end * 1000)};
+		bool toxin = s.cue->kind == Kind::toxin;
+		if (toxin || s.cue->kind == Kind::laser)
+			for (int i = 0; i < (toxin ? 8 : 14); i++)
+			{
+				double life = (toxin ? .6 : .5) * (.6 + rand() * .8), speed = toxin ? 90 : 150;
+				V v = s.normal * (speed * .5) + rand.jitter(speed) + V{0, 0, speed * .35};
+				scene.particles.push_back({s.end, life, s.to, v, 300, 0, 1.3, .4,
+				                           toxin ? s.cue->color : V{1, .62, .2}, 1, Shape::Spark});
+			}
+		if (!toxin && s.cue->kind != Kind::disruptor)
+			return;
+		V p = s.to;
+		for (int i = 0; i < (toxin ? 7 : 9); i++)
+		{
+			double radius = toxin ? 11 : 14, angle = rand() * 2 * pi, d = sqrt(rand()) * radius;
+			double size = radius * (.2 + rand() * .26), room = size * .6;
+			V to = p + V{cos(angle) * (d + room), sin(angle) * (d + room), 2 + rand() * 9};
+			V far = grid.trace(p + s.normal * 2., to).point;
+			double flat = std::hypot(far.x - p.x, far.y - p.y);
+			V end = p + (far - p) * std::max(0., 1 - room / (flat ? flat : 1));
+			end.z = far.z;
+			s.cloud.push_back({end, rand() * .1, size, rand() * 90, .45 + rand() * .95});
+		}
 	}
 	void impact(const Cue &cue, Hit hit, double t)
 	{
 		V p = hit.point, n = hit.normal, c = cue.color;
+		V glow = p + n * 5.;
 		auto &particles = scene.particles;
 		auto kind = cue.kind;
 		double r = cue.radius;
@@ -442,7 +557,9 @@ struct FxStage
 				         std::abs(n.z) * s + rng() * s * .8};
 			};
 			bool green = kind == Kind::toxin, laser = kind == Kind::laser;
-			scene.lights.push_back({t, .12, p, c, 1.2});
+			scene.lights.push_back({t, .12, glow, c, 1.2});
+			if (laser)
+				scene.lights.push_back({t, .2, glow, c, 2, scene.events.back().from - glow});
 			for (int i = 0; i < (green ? 10 : 7); i++)
 				particles.push_back({t, .35 + rng() * .3, p, away(160), 380, 0, 1.6, .6,
 				                     green ? V{.5, 1, .2} : V{1, .85, .5}, 1, Shape::Spark});
@@ -452,19 +569,22 @@ struct FxStage
 			if (laser)
 				for (int i = 0; i < 4; i++)
 					particles.push_back(
-					    {t, .6, p, away(10), -8, 0, 5, 12, {.9, .2, .1}, .5, Shape::Smoke});
+					    {t, .6, p, away(10), -8, 0, 5, 12, {.42, .34, .27}, .5, Shape::Smoke});
 			scene.marks.push_back({t, p, 7, laser ? .8 : .45});
 			if (hit.part >= 0)
 				damage(hit.part, t, cue.power * (1 + rng()));
 			return;
 		}
-		bool big = r > 40, dim = kind == Kind::dimension, blue = kind == Kind::disruptor,
-		     green = kind == Kind::plasma;
-		scene.lights.push_back({t, big ? 1.4 : .7, p + V{0, 0, 6}, c, big ? 6. : 3.2});
-		V core = dim ? V{.85, .6, 1} : blue ? V{.7, .75, 1} : green ? V{.7, 1, .6} : V{1, .95, .8};
-		V flame = dim ? V{.7, .3, 1} : blue ? V{.4, .45, 1} : green ? V{.4, 1, .3} : V{1, .55, .18};
+		bool big = r > 40, dim = kind == Kind::dimension;
+		scene.lights.push_back({t, big ? 1.4 : .7, glow + V{0, 0, 6}, c, big ? 6. : 3.2});
+		auto origin = [&](double scale)
+		{
+			V at = p + rng.jitter(r) * scale;
+			at.z = std::max(at.z, floor(p.z / 20) * 20 + 2);
+			return at;
+		};
 		particles.push_back(
-		    {t, big ? .45 : .25, p, V{0}, 0, 0, r * .4, r * 1.7, core, 1, Shape::Glow});
+		    {t, big ? .3 : .16, p, V{0}, 0, 0, r * .5, r, cue.core, .7, Shape::Glow});
 		particles.push_back({t,
 		                     big ? .5 : .32,
 		                     {p.x, p.y, floor(p.z / 20) * 20 + 1.5},
@@ -479,20 +599,20 @@ struct FxStage
 		for (int i = 0; i < (big ? 26 : 12); i++)
 			particles.push_back({t + rng() * .06,
 			                     .55 + rng() * .6,
-			                     p + rng.jitter(r) * .35,
+			                     origin(.35),
 			                     {(rng() - .5) * r * 4, (rng() - .5) * r * 4, rng() * r * 2.2},
 			                     -40,
 			                     3.2,
 			                     r * .25,
 			                     r * .75,
-			                     flame,
-			                     1,
+			                     cue.burn,
+			                     .8,
 			                     Shape::Fire});
 		for (int i = 0; i < (big ? 22 : 9); i++)
 			particles.push_back(
 			    {t + .12 + rng() * .25,
 			     2.4 + rng() * 2.6,
-			     p + rng.jitter(r) * .5,
+			     origin(.5),
 			     {(rng() - .5) * r * 1.2, (rng() - .5) * r * 1.2, 8 + rng() * r * .5},
 			     -10,
 			     1.4,
@@ -530,15 +650,16 @@ struct FxStage
 				                     Shape::Glow});
 			}
 		scene.marks.push_back({t, p, r * 1.3, 1});
-		for (size_t i = 0; i < grid.parts.size(); i++)
-		{
-			auto &part = grid.parts[i];
-			if (part.removed())
-				continue;
-			double d = distance3(part.center - p);
-			if (d < r)
-				damage(i, t, cue.power * (1 - pow(d / r, 1.5)));
-		}
+		for (int key : grid.order)
+			for (int i : grid.cells[key])
+			{
+				auto &part = grid.parts[i];
+				if (part.removed())
+					continue;
+				double d = distance3(part.center - p);
+				if (d < r)
+					damage(i, t, cue.power * (1 - pow(d / r, 1.5)));
+			}
 		auto now = grid.spans();
 		for (int key : grid.order)
 			if (now[key] > std::max(5, grid.baseline[key]))
@@ -629,8 +750,19 @@ struct FxStage
 				double finish = start + (lob         ? 1.1
 				                         : cue.speed ? distance3(hit.point - from) / cue.speed
 				                                     : .02);
-				scene.events.push_back(
-				    {start, finish, from, hit.point, &cue, who, scene.lights.size()});
+				double distance = distance3(hit.point - from);
+				scene.events.push_back({start,
+				                        finish,
+				                        from,
+				                        hit.point,
+				                        &cue,
+				                        who,
+				                        scene.lights.size(),
+				                        hit.normal,
+				                        (hit.point - from) / (distance ? distance : 1),
+				                        {}});
+				firing(scene.events.back(), z * 20 + 2);
+				landing(scene.events.back());
 				scene.lights.push_back(
 				    {start, .09, from, cue.color, cue.kind == Kind::bullet ? 1.4 : 2.});
 				impact(cue, hit, finish);
@@ -658,7 +790,7 @@ sp<const GroundFx::Timeline> GroundFx::stage(const GroundMesh &map, int level, u
 {
 	auto scene = mksp<Timeline>();
 	scene->suitCount = map.suits.size();
-	FxStage{map, Grid(map), Random{seed}, *scene, {}}.run(level);
+	FxStage{map, Grid(map), Random{seed}, Random{seed + 1}, *scene, {}}.run(level);
 	return scene;
 }
 double GroundFx::duration(const Timeline &scene) { return scene.duration; }
@@ -743,15 +875,16 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 	auto visible = [&](V p)
 	{ return p.z < camera.level * 20 && (!camera.solo || p.z >= (camera.level - 1) * 20); };
 	std::vector<float> additive;
-	auto sprite = [&](V at, double size, V color, double alpha, Shape shape, double seed)
+	auto sprite = [&](V at, double size, V color, double alpha, Shape shape, double seed = 0,
+	                  bool inside = false)
 	{
 		bool add = shape != Shape::Smoke;
 		auto &buffer = add ? additive : out.sprites;
 		append(buffer, at);
 		buffer.push_back(size);
 		append(buffer, color);
-		buffer.insert(buffer.end(),
-		              {float(alpha), float(shape), float(fmod(seed, 97.)), float(add)});
+		buffer.insert(buffer.end(), {float(alpha), float(shape), float(fmod(seed, 97.)),
+		                             inside ? -1.f : float(add)});
 	};
 	auto beam = [&](V from, V to, double width, V color, double alpha, int style)
 	{
@@ -779,7 +912,7 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		{
 			V velocity = p.velocity * exp(-p.drag * age);
 			velocity.z -= p.gravity * age;
-			beam(at, at - velocity * .02, p.size, p.color, fade, 0);
+			beam(at, at - velocity * .02, p.size * (.55 - .35 * k), p.color, fade, 0);
 		}
 		else
 		{
@@ -787,13 +920,20 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 			if (p.shape == Shape::Fire)
 			{
 				V hot{1, .95, .7};
-				color = (hot + (color - hot) * std::min(1., k * 2.5)) * (1 - k * .6);
+				color = (hot + (color - hot) * std::min(1., k * 8)) * (1 - k * .6);
 			}
 			sprite(at, p.size + (p.endSize - p.size) * sqrt(k), color, p.alpha * fade, p.shape,
 			       p.start * 13.7 + p.at.x);
 		}
 	}
 	std::vector<Flash> lights;
+	auto noise = [](double a, double b = 0.)
+	{
+		double n = sin(a * 127.1 + b * 311.7) * 43758.5453;
+		return n - floor(n);
+	};
+	const V white{1, .98, .94}, fire{1, .42, .1};
+	std::vector<float> items;
 	double shake = 0;
 	std::vector<double> recoil(scene.actors.size());
 	for (auto &s : scene.events)
@@ -807,7 +947,7 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 			continue;
 		auto kind = s.cue->kind;
 		V c = s.cue->color;
-		if (age < .07 && visible(s.from))
+		if (age < .07 && visible(s.from) && kind != Kind::grenade)
 			sprite(s.from, kind == Kind::bullet ? 10 : 16, c, 1 - age / .07, Shape::Star,
 			       s.start * 31);
 		if (after > 0)
@@ -822,67 +962,101 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 			head.z += sin(k * pi) * 46;
 		if (!visible(head))
 			continue;
-		auto tail = [head, dir](double length) { return head - glm::normalize(dir) * length; };
+		double dl = glm::length(dir);
+		if (!dl)
+			dl = 1;
+		auto tail = [&](double length) { return head - dir / dl * std::min(length, k * dl); };
+		const auto &w = *s.cue;
+		if (w.speed)
+			lights.push_back({0, 0, head, c, 1.2, tail(44) - head});
 		switch (kind)
 		{
 			case Kind::bullet:
-				beam(head, tail(26), 1.3, c, 1, 0);
+				beam(head, tail(w.tracer), w.width, c, 1, 0);
+				if (w.tip != V{0})
+					beam(head, tail(w.tracer * .3), w.width * 1.25, w.tip, 1, 0);
+				break;
+			case Kind::shell:
+				beam(head, tail(w.tracer), w.width, c, 1, 3);
+				beam(head, tail(9), w.width * .8, w.tip, 1, 0);
 				break;
 			case Kind::laser:
-				beam(s.from, s.to, 2.5, c, 1, 1);
+				beam(s.from, s.to, 2.2, c, 1, 1);
 				break;
 			case Kind::toxin:
-				for (int j = 0; j < 3; j++)
-					sprite(tail(j * 7), 5 + j * 2, c, .8 - .2 * j, Shape::Glow, j);
+				beam(head, tail(14), 1, c, 1, 0);
+				for (int j = 0; j < 4; j++)
+					sprite(tail(j * 6), 3.4 + j * 1.5, c, .8 - .18 * j, Shape::Glow);
 				break;
 			case Kind::disruptor:
-				sprite(head, 14, c, 1, Shape::Orb, s.start);
-				beam(s.from, head, 1.2, c, .7, 2);
+			{
+				beam(head, tail(60), 2.6, {1, .3, .85}, 1, 4);
+				beam(head, tail(60), .8, white, .9, 0);
+				sprite(head, 9, c, 1, Shape::Orb, s.start);
+				V way = tail(26) - head, from = head;
+				double flat = std::hypot(way.x, way.y), far = distance3(way),
+				       seed = floor(t * 30) + s.start;
+				V side = V{-way.y, way.x, 0} / (flat ? flat : 1);
+				int steps = std::clamp(int(ceil(far / 3)), 2, 7);
+				for (int i = 1; i <= steps; i++)
+				{
+					double f = double(i) / steps,
+					       wild = i == steps ? 0 : 3.5 * std::min(1., far / 18) * sqrt(sin(f * pi));
+					V to = head + way * f + side * ((noise(seed, i) - .5) * 2 * wild);
+					to.z += (noise(seed, i + 40) - .5) * 2 * wild / rise;
+					beam(from, to, .5, c, .8, 1);
+					from = to;
+				}
 				break;
+			}
+			case Kind::plasma:
+			case Kind::devastator:
+			{
+				bool heavy = kind == Kind::devastator;
+				beam(head, tail(heavy ? 52 : 44), heavy ? 3.4 : 2.2, c, 1, heavy ? 4 : 3);
+				sprite(head, heavy ? 9 : 6, c, .9, Shape::Orb, s.start);
+				break;
+			}
 			case Kind::grenade:
 			case Kind::missile:
 			case Kind::dimension:
 			{
-				bool lob = kind == Kind::grenade;
-				if (lob)
-					dir = {cos(t * 14), sin(t * 14), .3};
-				dir.z *= rise;
-				V x = glm::normalize(dir),
-				  y = std::abs(x.z) > .95 ? V{0, 1, 0} : glm::normalize(V{-x.y, x.x, 0});
-				box(out, head, {x, y, glm::cross(x, y)}, lob ? V{2.2} : V{5, 1.4, 1.4},
-				    lob                       ? V{.55, .5, .3}
-				    : kind == Kind::dimension ? V{.4, .25, .55}
-				                              : V{.45, .48, .42},
-				    0);
-				if (!lob)
+				// Orient the model in physical units, but keep the exhaust in map units.
+				V x = dir == V{0} ? dir : glm::normalize(dir * V{1, 1, rise}), y{-x.y, x.x, 0};
+				if (y != V{0})
+					y = glm::normalize(y);
+				box(out, head, {x, y, glm::cross(x, y)},
+				    {kind == Kind::grenade && age ? 1.8 : 4., 1.4, 1.4}, {.5, .5, .42}, 0);
+				if (w.flame)
 				{
-					sprite(tail(6), 10, c, 1, Shape::Glow, 1);
-					lights.push_back({0, 0, head, c, 1.2});
+					double flare = .85 + .15 * sin(t * 90);
+					beam(tail(4), tail(4 + w.flame * flare), 2.6, w.exhaust, 1, 3);
+					sprite(tail(5), 8 * flare, w.exhaust, .8, Shape::Glow);
+					sprite(tail(8), 5, c, .9, Shape::Glow);
 				}
 				break;
 			}
-			default:
-				sprite(head, kind == Kind::devastator ? 20 : 13, c, 1, Shape::Orb, s.start);
-				break;
 		}
 	}
+	items.swap(out.boxes);
 	out.shake = {shake * 6 * sin(t * 90 * 1.7), shake * 5 * cos(t * 90 * 2.3)};
 	for (auto &s : scene.events)
 		if (s.cue->kind == Kind::missile || s.cue->kind == Kind::dimension)
 		{
-			for (int j = 0; j < 24; j++)
+			int count = std::clamp(int(round(distance3(s.to - s.from) / 9)), 4, 24);
+			for (int j = 0; j < count; j++)
 			{
-				double age = t - (s.start + (s.end - s.start) * j / 24);
+				double age = t - (s.start + (s.end - s.start) * j / count);
 				if (age < 0 || age > 2.2)
 					continue;
-				V at = s.from + (s.to - s.from) * (j / 24.);
+				V at = s.from + (s.to - s.from) * (double(j) / count);
 				at.z += age * 7;
 				if (visible(at))
-					sprite(at, 5 + age * 9, {.55, .53, .5}, .45 * (1 - age / 2.2), Shape::Smoke,
+					sprite(at, (5 + age * 9) * s.cue->size, {.66, .65, .63},
+					       .36 * (1 - age / 2.2) * std::min(1., age * 12), Shape::Smoke,
 					       j + s.start);
 			}
 		}
-	out.sprites.insert(out.sprites.end(), additive.begin(), additive.end());
 	for (auto &b : scene.fragments)
 	{
 		double age = t - b.start;
@@ -890,11 +1064,13 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 			continue;
 		double a = std::min(age, b.land);
 		V at = b.at + b.velocity * a;
-		at.z = age > b.land ? b.rest + b.size.z * .5 : std::max(b.rest, at.z - 210 * a * a);
+		at.z =
+		    age > b.land ? b.rest + b.size.z * .5 : std::max(b.rest, at.z - .5 * b.gravity * a * a);
 		if (visible(at))
 			box(out, at, rotation(b.spin * a), b.size, b.color, std::max(0., 1 - age * 1.2) * .5);
 	}
 	out.debrisCount = out.boxes.size() / 16;
+	out.boxes.insert(out.boxes.end(), items.begin(), items.end());
 	out.suits.resize(scene.suitCount);
 	for (size_t i = 0; i < scene.actors.size(); i++)
 		if (auto eye = scene.actors[i].eye(t); visible(eye))
@@ -908,6 +1084,101 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		l.power *= k < .1 ? k * 10 : (1 - k) * (1 - k) * 1.1;
 		lights.push_back(l);
 	}
+	// The viewer appends these time-dependent effects after the staged particles.
+	for (const auto &s : scene.events)
+	{
+		const auto &w = *s.cue;
+		auto dot = [&](V at, double size, V color, double alpha, Shape shape, double seed = 0)
+		{
+			if (alpha > .004)
+				sprite(at, size, color, alpha, shape, seed, shape == Shape::Smoke);
+		};
+		auto light = [&](V at, V color, double power, double radius)
+		{
+			if (power > .01)
+				lights.push_back({0, 0, at, color, power, V{0}, radius});
+		};
+		double age = t - s.start, after = t - s.end;
+		if (visible(s.from))
+		{
+			double before = w.kind == Kind::laser ? .22 : w.charge,
+			       elapsed = t - (s.start - before);
+			if (before && elapsed >= 0 && elapsed <= before + .05)
+			{
+				double k = std::min(1., elapsed / before), size = w.radius ? 7 : 5;
+				dot(s.from, size * (1.5 - k), w.color, k * k, Shape::Orb);
+				for (int j = 0; j < 6; j++)
+				{
+					double a = j / 6. * 2 * pi + elapsed * 9, r = size * 1.3 * (1 - k);
+					dot(s.from + V{cos(a) * r, sin(a) * r, sin(a * 2) * r * .4}, 1.6, w.color, k,
+					    Shape::Glow);
+				}
+				light(s.from, w.color, k * .8, 40);
+			}
+			if (w.kind == Kind::laser && after >= 0 && after <= .55)
+			{
+				double k = 1 - after / .55;
+				if (k * k * .8 > .004)
+					beam(s.from, s.to, .5 + 1.7 * pow(k, 4),
+					     k > .7 ? w.color : fire + (w.color - fire) * k, k * k * .8, 1);
+			}
+			if (w.flame && age >= 0 && age <= .16)
+			{
+				double k = 1 - age / .16;
+				if (k > .004)
+					beam(s.from - s.step * 14., s.from - s.step * (14 + 20 * w.size), 4 * w.size,
+					     fire, k, 3);
+				dot(s.from - s.step * 15., 12 * w.size, {1, .7, .35}, k, Shape::Glow);
+			}
+		}
+		if (after < 0 || !visible(s.to))
+			continue;
+		V p = s.to, glow = p + s.normal * 5.;
+		if (w.kind == Kind::laser && after <= 1.6)
+		{
+			double k = 1 - after / 1.6;
+			V at = p + s.normal * .6;
+			dot(at, 3 + 3 * k, V{.9, .12, .02} + V{.1, .73, .38} * (k * k), k, Shape::Glow);
+			dot(at, 1.8, white, pow(k, 4), Shape::Orb);
+			light(glow, {1, .45, .12}, k * k * .9, 36);
+		}
+		if (w.kind == Kind::devastator && after <= .8)
+		{
+			double k = after / .8;
+			for (int j = 0; j < 9; j++)
+				dot(p + V{(noise(j) - .5) * 9, (noise(j, 1) - .5) * 9, j * 2.6 * sqrt(k)},
+				    (9 - j * .5) * (1 - k * .6),
+				    V{1, .95, .6} + V{0, -.6, .15} * std::min(1., k * 2 + j * .06), 1 - k,
+				    Shape::Fire, j * 5);
+		}
+		bool rift = w.kind == Kind::disruptor;
+		if (rift && after <= .18)
+		{
+			double k = 1 - after / .18;
+			dot(p, 18 * (1.25 - .5 * k), white, k, Shape::Orb);
+			light(glow, white, 3 * k, 96);
+		}
+		double life = rift ? 1.5 : 1.6;
+		if (after <= life)
+			for (auto &q : s.cloud)
+			{
+				double a = after - q.wait;
+				if (a < 0)
+					continue;
+				double g = 1 - exp(-a * 2.6), fade = std::min(1., (life - after) / (life * .4));
+				V at = p + (q.to - p) * g +
+				       V{sin(after * .5 + q.seed) * 2.5, cos(after * .4 + q.seed * 2) * 2.5, 0};
+				dot(at, q.size * (.35 + .65 * g), (rift ? V{.3, .1, .27} : w.color * .6) * q.shade,
+				    (rift ? .6 : .4) * std::min(1., a * 3) * fade * fade * (3 - 2 * fade),
+				    Shape::Smoke, q.seed);
+			}
+		double delay = t - (s.end + .05);
+		if (rift && delay >= 0 && delay <= .7)
+			for (int j = 0; j < 6; j++)
+				dot(p + V{(noise(j) - .5) * 22, (noise(j, 1) - .5) * 22, noise(j, 2) * 10},
+				    8 * (1 - delay / .7), {1, .4, .85}, 1 - delay / .7, Shape::Fire, j * 9);
+	}
+	out.sprites.insert(out.sprites.end(), additive.begin(), additive.end());
 	std::stable_sort(lights.begin(), lights.end(),
 	                 [](auto &a, auto &b) { return a.power > b.power; });
 	for (auto &l : lights)
@@ -915,8 +1186,10 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		if (out.lights.size() >= 8 * 4)
 			break;
 		append(out.lights, l.at);
-		out.lights.push_back(l.power);
+		out.lights.push_back(l.radius);
 		append(out.tints, l.color);
+		out.tints.push_back(l.power);
+		append(out.tails, l.tail);
 	}
 	for (auto &m : scene.marks)
 		if (t >= m.start && visible(m.at))
