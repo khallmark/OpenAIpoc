@@ -39,6 +39,7 @@
       "thigh_l", "shin_l", "foot_l", "thigh_r", "shin_r", "foot_r"]
   },
   "upper": { "humanoid": ["spine", "chest", "neck", "head", "clavicle_l", "upperarm_l", "forearm_l", "hand_l", "clavicle_r", "upperarm_r", "forearm_r", "hand_r"] },
+  "cloth": { "humanoid": { "bones": "^skirt_\\d\\d_\\d$", "limit": 40, "note": "hang from the hips; their clips stay in the model's own file and only turn them" } },
   "clipFiles": { "humanoid": "humanoid-clips" },
   "clips": { "humanoid": [
     "idle", "idle_two_handed", "walk", "walk_two_handed", "run", "run_two_handed", "kneel", "kneel_two_handed", "prone", "aim", "aim_kneel",

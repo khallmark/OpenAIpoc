@@ -114,7 +114,10 @@ pull requests and Pages.
   `humanoid-clips.glb`, and turn bones by name; only `root` and `hips` may
   also move. `spec.json` lists the clips, and the bones above the hips: to aim
   or fire on the move, play a moving clip for the legs and another clip for
-  those bones. Creatures have their own rig and clips in their own file, whose
+  those bones. A skirt may add up to 40 `skirt_*` bones below `hips`. Its
+  motion is worked out by `source/skirt_parts.py` and stored in the model's own
+  file, as clips named like the shared ones that turn only those bones; a
+  loader must play both together. Creatures have their own rig and clips in their own file, whose
   clips may also move and scale bones; a loader must apply all three.
 - **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and
   `overhead` on agents; `grip`, `support` and `muzzle` on weapons;

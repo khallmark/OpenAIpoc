@@ -68,7 +68,13 @@ export async function load(id, base = "glb/") {
   const gltf = await open(id, base), info = gltf.scene.userData.openapoc;
   const shared = (await spec).clipFiles[info.rig];
   if (shared && !sharedClips.has(shared)) sharedClips.set(shared, open(shared, base).then((g) => g.animations));
-  const clips = shared ? await sharedClips.get(shared).catch((error) => { sharedClips.delete(shared); throw error; }) : gltf.animations;
+  let clips = shared ? await sharedClips.get(shared).catch((error) => { sharedClips.delete(shared); throw error; }) : gltf.animations;
+  // A skirt brings its own motion for each shared clip. With a weapon in hand
+  // it moves as without one.
+  if (shared && gltf.animations.length) {
+    const cloth = new Map(gltf.animations.map((a) => [a.name, a.tracks]));
+    clips = clips.map((c) => new T.AnimationClip(c.name, c.duration, [...c.tracks, ...(cloth.get(c.name) ?? cloth.get(c.name.replace(/_(one|two)_handed$/, "")) ?? [])]));
+  }
   gltf.scene.traverse((o) => {
     if (o.isMesh) {
       o.castShadow = o.receiveShadow = !o.material.transparent;
@@ -164,8 +170,12 @@ export function wear(agent, donor, part) {
   };
   const old = meshes(agent), next = meshes(donor);
   const parent = old[0].parent;
+  const cloth = next[0].skeleton.bones.filter((b) => !agent.root.getObjectByName(b.name));
+  if (cloth.length && donor.info.rig !== agent.info.rig) throw Error("Skeletons differ");
+  // The bones of a skirt and their motion come along with its part.
+  for (const b of cloth) agent.root.getObjectByName(b.parent.name).add(b.clone(false));
+  if (cloth.length) agent.clips = donor.clips;
   const bones = next[0].skeleton.bones.map((b) => agent.root.getObjectByName(b.name));
-  if (bones.some((b) => !b)) throw Error("Skeletons differ");
   for (const m of next) {
     const copy = m.clone();
     copy.bind(new T.Skeleton(bones, m.skeleton.boneInverses), m.bindMatrix);

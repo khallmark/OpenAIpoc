@@ -27,5 +27,8 @@ for file in sorted(HERE.glob("*.py")):
         kit.PAINT.clear()
         build()
         kit.export(name, extras, [file.name, *getattr(module, "USES", [])])
+        # A model may add to its finished file, such as the motion of a skirt.
+        if finish := getattr(build, "finish", None):
+            finish(kit.ROOT / "glb" / f"{name}.glb")
 if set(wanted) - seen:
     raise SystemExit(f"Unknown models: {sorted(set(wanted) - seen)}")
