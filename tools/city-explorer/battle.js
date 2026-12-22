@@ -163,52 +163,8 @@ function along({points:P,d},s){
 }
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 
-// Script the engagement: a Scout bombards the tallest downtown tower until
-// it falls, interceptors arrive, stray fire chews the skyline, and the downed
-// Scout ploughs into a second tower.
-function stage(seed){
+function damageScene(rng,aId=-1,bId=-1,crash=0,scout=null){
  cells??=buildCells();
- let state=seed>>>0||1;
- const rng=()=>(state=Math.imul(state^state>>>15,0x2c1b3c6d)+0x6d2b79f5>>>0,rnd(state,0));
- const [dx,dy]=downtown,cx=32*dx+16,cy=32*dy+16;
- const near=(id,r)=>Math.hypot(instances[id].x-cx,instances[id].y-cy)<r;
- let tall=instances.map((_,id)=>id).filter(id=>span(instances[id])>=40&&near(id,560));
- if(tall.length<3)tall=instances.map((_,id)=>id).filter(id=>span(instances[id])>=16&&near(id,700));
- tall.sort((a,b)=>instances[b].high-instances[a].high);
- const aId=tall[0],A=instances[aId];
- const bId=tall.find(id=>{const d=Math.hypot(instances[id].x-A.x,instances[id].y-A.y);return d>180&&d<480})??tall[1],B=instances[bId];
- const gap=Math.hypot(B.x-A.x,B.y-A.y),ux=(B.x-A.x)/gap,uy=(B.y-A.y)/gap;
- const P=(a,b,z)=>[A.x+ux*a-uy*b,A.y+uy*a+ux*b,z];
- const doom=21,crash=25,wreckage=[B.x,B.y,B.low+span(B)*.6];
- const route=spline([[0,...P(-650,260,150)],[2.5,...P(-260,120,125)],[5,...P(-40,150,115)],[7.5,...P(130,60,115)],
-  [10,...P(60,-140,120)],[12.5,...P(-120,-90,125)],[15,...P(-80,130,120)],[17.5,...P(gap*.45,190,120)],
-  [20,...P(gap*.75,-60,115)],[22.5,...P(gap+130,40,130)],[23.8,...P(gap+60,-60,B.high+25)],[crash,...wreckage]]);
- const crafts=[];
- function craft(model,path,from,to,radius,until=Infinity){
-  const c={model,from,to,radius,facing:Math.atan2(-uy,-ux),track:fly(path,radius,until),
-   slots:fittings(model).map((s,i)=>({...s,next:0,shot:0,index:i}))};
-  crafts.push(c);return c;
- }
- const scout=craft('scout',route,0,crash,21,23.8);scout.doom=doom;
- function escort(lag,o,enter,orbit){
-  const far=P(-900,o[1]*6,170);
-  const follow=t=>{const s=route(Math.min(t,crash)-lag);return [s[0]+ux*o[0]-uy*o[1],s[1]+uy*o[0]+ux*o[1],s[2]+o[2]]};
-  const start=follow(crash),phase=Math.atan2(start[1]-B.y,start[0]-B.x);
-  return t=>{
-   let p=follow(t);
-   if(t<enter){const k=smooth((t-enter+4)/4);p=p.map((v,i)=>far[i]+(v-far[i])*k)}
-   if(t>crash){
-    const a=phase+(t-crash)*.35,target=[B.x+Math.cos(a)*orbit,B.y+Math.sin(a)*orbit,150],k=smooth((t-crash)/3);
-    p=p.map((v,i)=>v+(target[i]-v)*k);
-   }
-   return p;
-  };
- }
- const valk=craft('valk',escort(1.1,[-30,-50,18],10,170),6,Infinity,17);
- const hawk=craft('hawk',escort(1.5,[-40,60,30],10.6,210),6.6,Infinity,17);
- const bike=craft('bike',escort(.8,[-10,10,6],11.2,140),7.2,Infinity,5);
- const xcom=[valk,hawk,bike];
-
  const shots=[],effects=[],scars=[],fires=[],falls=[],ruin=new Map();
  function wreck(id){
   let b=ruin.get(id);
@@ -265,6 +221,54 @@ function stage(seed){
   scars.push({t,pos,r:blast.scar});
   if(hit.id>=0)damage(hit.id,t,w.damage,pos);
  }
+ return {shots,effects,scars,fires,falls,ruin,impact,damage,wreck,topple,solid};
+}
+// Script the engagement: a Scout bombards the tallest downtown tower until
+// it falls, interceptors arrive, stray fire chews the skyline, and the downed
+// Scout ploughs into a second tower.
+function stage(seed){
+ let state=seed>>>0||1;
+ const rng=()=>(state=Math.imul(state^state>>>15,0x2c1b3c6d)+0x6d2b79f5>>>0,rnd(state,0));
+ const [dx,dy]=downtown,cx=32*dx+16,cy=32*dy+16;
+ const near=(id,r)=>Math.hypot(instances[id].x-cx,instances[id].y-cy)<r;
+ let tall=instances.map((_,id)=>id).filter(id=>span(instances[id])>=40&&near(id,560));
+ if(tall.length<3)tall=instances.map((_,id)=>id).filter(id=>span(instances[id])>=16&&near(id,700));
+ tall.sort((a,b)=>instances[b].high-instances[a].high);
+ const aId=tall[0],A=instances[aId];
+ const bId=tall.find(id=>{const d=Math.hypot(instances[id].x-A.x,instances[id].y-A.y);return d>180&&d<480})??tall[1],B=instances[bId];
+ const gap=Math.hypot(B.x-A.x,B.y-A.y),ux=(B.x-A.x)/gap,uy=(B.y-A.y)/gap;
+ const P=(a,b,z)=>[A.x+ux*a-uy*b,A.y+uy*a+ux*b,z];
+ const doom=21,crash=25,wreckage=[B.x,B.y,B.low+span(B)*.6];
+ const route=spline([[0,...P(-650,260,150)],[2.5,...P(-260,120,125)],[5,...P(-40,150,115)],[7.5,...P(130,60,115)],
+  [10,...P(60,-140,120)],[12.5,...P(-120,-90,125)],[15,...P(-80,130,120)],[17.5,...P(gap*.45,190,120)],
+  [20,...P(gap*.75,-60,115)],[22.5,...P(gap+130,40,130)],[23.8,...P(gap+60,-60,B.high+25)],[crash,...wreckage]]);
+ const crafts=[];
+ function craft(model,path,from,to,radius,until=Infinity){
+  const c={model,from,to,radius,facing:Math.atan2(-uy,-ux),track:fly(path,radius,until),
+   slots:fittings(model).map((s,i)=>({...s,next:0,shot:0,index:i}))};
+  crafts.push(c);return c;
+ }
+ const scout=craft('scout',route,0,crash,21,23.8);scout.doom=doom;
+ function escort(lag,o,enter,orbit){
+  const far=P(-900,o[1]*6,170);
+  const follow=t=>{const s=route(Math.min(t,crash)-lag);return [s[0]+ux*o[0]-uy*o[1],s[1]+uy*o[0]+ux*o[1],s[2]+o[2]]};
+  const start=follow(crash),phase=Math.atan2(start[1]-B.y,start[0]-B.x);
+  return t=>{
+   let p=follow(t);
+   if(t<enter){const k=smooth((t-enter+4)/4);p=p.map((v,i)=>far[i]+(v-far[i])*k)}
+   if(t>crash){
+    const a=phase+(t-crash)*.35,target=[B.x+Math.cos(a)*orbit,B.y+Math.sin(a)*orbit,150],k=smooth((t-crash)/3);
+    p=p.map((v,i)=>v+(target[i]-v)*k);
+   }
+   return p;
+  };
+ }
+ const valk=craft('valk',escort(1.1,[-30,-50,18],10,170),6,Infinity,17);
+ const hawk=craft('hawk',escort(1.5,[-40,60,30],10.6,210),6.6,Infinity,17);
+ const bike=craft('bike',escort(.8,[-10,10,6],11.2,140),7.2,Infinity,5);
+ const xcom=[valk,hawk,bike];
+
+ const {shots,effects,scars,fires,falls,ruin,impact,damage,wreck,topple,solid}=damageScene(rng,aId,bId,crash,scout);
  function launch(c,slot,t0,target,forced=false){
   const w=slot.weapon,q=pose(c,t0),m=mount(q,slot.muzzles[slot.shot++%slot.muzzles.length]);
   let aim,hits=false;
