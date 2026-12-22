@@ -1,7 +1,8 @@
 // node --test validate.test.mjs
 // Most cases break a good model on purpose and expect the matching error.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { all, check, pack, parse, read, together } from "./validate.mjs";
 
@@ -189,15 +190,24 @@ test("repeated modules share one mesh", () => {
   assert.equal(new Set(["module", "module_2", "module_3"].map((n) => node(json, n).mesh)).size, 1);
 });
 
+test("every model has a picture of its current file", () => {
+  const taken = JSON.parse(readFileSync(new URL("shots/shots.json", import.meta.url)));
+  for (const [id, m] of all().models) if (m.kind !== "clips") {
+    assert.equal(taken[id], createHash("sha256").update(file(id)).digest("hex").slice(0, 16), `${id}: run shots.py`);
+    assert.ok(existsSync(new URL(`shots/${id}.webp`, import.meta.url)), `${id}: run shots.py`);
+  }
+});
+
 test("the checklist agrees with the models", () => {
   const rows = JSON.parse(readFileSync(new URL("checklist.json", import.meta.url))), { models } = all();
   for (const [id, m] of models) if (!m.variantOf && m.kind !== "clips") for (const key of m.covers) {
     const row = rows.find((r) => r.key === key);
-    assert.equal(row?.model, id, `${key}: run checklist.py again`);
-    assert.equal(row.state, m.status, `${key}: run checklist.py again`);
+    const looks = row?.looks ?? [row?.model];
+    assert.ok(looks.includes(id), `${key}: run checklist.py again`);
+    assert.ok(looks.length > 1 || row.state === m.status, `${key}: run checklist.py again`);
   }
   for (const r of rows) {
-    assert.ok(!r.model || models.has(r.model), r.key);
+    for (const id of r.looks ?? [r.model ?? "megapol"]) assert.ok(models.has(id), r.key);
     assert.equal(Boolean(r.damaged), models.has(`${r.model}.damaged`), r.key);
   }
 });
