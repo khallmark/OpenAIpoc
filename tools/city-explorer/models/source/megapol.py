@@ -2,6 +2,7 @@
 eight-way unit sprites give the back, the proportions and the poses."""
 
 from bodysuit_parts import *
+from level_parts import levels
 
 R = "megapol"
 P, T, D, S, V = (f"{R}.{k}" for k in ("plate", "trim", "dark", "suit", "visor"))
@@ -290,8 +291,9 @@ def build():
     arm = skeleton()
     parts = [f(arm) for f in (body, legs, helmet, sleeve("l"), sleeve("r"))]
     bake(parts, 1024, occlusion=1.6)
+    levels(parts)
     sockets(arm)
 
 
-USES = ["humanoid_parts.py", "suit_parts.py", "bodysuit_parts.py"]
+USES = ["humanoid_parts.py", "suit_parts.py", "bodysuit_parts.py", "level_parts.py"]
 MODELS = {R: (build, {"kind": "agent", "space": "ground", "status": "pilot", "covers": [f"AEQUIPMENTTYPE_MEGAPOL_{x}" for x in ("BODY_ARMOR", "HELMET", "LEFT_ARM_ARMOR", "RIGHT_ARM_ARMOR", "LEG_ARMOR")], "rig": "humanoid"})}
