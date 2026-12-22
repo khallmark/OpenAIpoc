@@ -58,9 +58,36 @@ async function fields() {
         if (!original.some((v,i)=>i%4===3 && v>0 && v<255)) throw Error(`Missing curved glass on ${id}`);
         if (!original.every((v,i)=>v===white[i])) throw Error(`Sprite projected onto curved glass on ${id}`);
     }
+    // The reduced packs lose the checkerboard, so draw flat panes with it.
+    // Look straight down on a stack, listed from the bottom up.
+    const paints=[[0,[224,32,32]],[0,[32,224,32]],[1,[32,32,224]]]; // Which half, color
+    const width=2048, height=80, pixels=new Uint8Array(width*height*4);
+    paints.forEach(([half,rgb],i)=>{
+        for (let y=0;y<height;y++) for (let x=0;x<64;x++) {
+            if ((x+y+half)&1) pixels.set([...rgb,255],4*(y*width+64*(i+1)+x));
+        }
+    });
+    const corners=[[0,0],[24,0],[24,24],[0,0],[24,24],[0,24]];
+    const vertices=new Float32Array(corners.flatMap(([x,y])=>[x,y,2,0,0,1,24+x-y,40+(x+y)/2]));
+    function stack(...panes) {
+        const instances=new Uint16Array(panes.flatMap(([sprite,z])=>[0,0,z,sprite<<3]));
+        gpu.setAtlas({vertices,atlas:{width,height,pixels},set:{id:'TEST'}});
+        gpu.setMap({size:[1,1,3],instances,batches:panes.map(([,z],i)=>
+            ({start:0,count:6,copies:1,offset:8*i,z,glass:true}))});
+        gpu.draw({yaw:Math.PI/4,pitch:Math.PI/2,x:0,y:0,zoom:4,level:3,walls:true,mode:'model',lit:false,profile:'interior'},null);
+        const pixel=new Uint8Array(4);
+        gl.readPixels(canvas.width/2,canvas.height/2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+        return [...pixel];
+    }
+    const [red,green,blue]=[1,2,3];
+    const layers={
+        green:stack([green,1]), blue:stack([blue,1]), sameHalf:stack([red,0],[green,1]),
+        bothHalves:stack([red,0],[blue,1]), swapped:stack([blue,0],[red,1]),
+        three:stack([red,0],[green,1],[blue,2]), coplanar:stack([red,1],[blue,1])
+    };
     await shell(15,'01',2,174,185,-432,-20);
     await shell(18,'11',4,156,179,0,0);
-    return [await frame(36,'12',3,-36,52.8,.3),await frame(37,'16',4,0,31.5,1.05)];
+    return [layers,await frame(36,'12',3,-36,52.8,.3),await frame(37,'16',4,0,31.5,1.05)];
 }
 
 const server=await serve(out);
@@ -68,8 +95,18 @@ let page;
 try {
     page=await launch({width:360,height:220,ratio:2});
     await page.go(server.url+'/audit/');
-    const [church,access]=await page.run(`(${fields})()`);
+    const [layers,church,access]=await page.run(`(${fields})()`);
     assert.deepEqual(page.errors,[]);
+    const near=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<=3);
+    const over=(top,below)=>top.map((v,i)=>i===3 ? 255 : v+below[i]);
+    const {green,blue,sameHalf,bothHalves,swapped,three,coplanar}=layers, red=[green[1],green[0],green[2],green[3]];
+    assert(Math.abs(green[3]-128)<3 && green[1]>4*green[0],`one pane is half clear: ${green}`);
+    assert(near(sameHalf,green),`a pane on the same pixels must hide the one behind: ${sameHalf}`);
+    // Each half shows its own pane, and nothing shows through both.
+    assert(near(bothHalves,over(blue,red)),`panes on opposite pixels must mix and close: ${bothHalves}`);
+    assert(near(swapped,bothHalves),`either half can be in front: ${swapped}`);
+    assert(near(three,over(blue,green)),`a third pane must stay hidden: ${three}`);
+    assert(near(coplanar,bothHalves),`panes in one plane must both show: ${coplanar}`);
     assert(church>.001,`distant church beams disappeared: ${church}`);
     assert(access>.08,`square access field disappeared: ${access}`);
 } finally {
