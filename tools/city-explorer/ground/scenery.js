@@ -785,6 +785,8 @@ function stairs(out, direction, upper, solid) {
 const hills=['1x-','x-','y-','1y-','1x-|y-','x-|y-','y+','1y+','1x-|y+','x-|y+','x+','1x+',
     'x+|y+','1x+|y+','x+|y-','1x+|y-','x-&y-','1x-&y-','x+&y-','1x+&y-','1x-&y+','x-&y+','x+&y+','1x+&y+'];
 const slopes={
+    '08F74':'y-','08F76':'1y-','08F77':'1x+','08F78':'x+',
+    '08F125':'x-','08F126':'1x-','08F127':'y-','08F128':'1y-','08F129':'1y+','08F130':'y+','08F131':'1x+',
     '08F84':'y-','08F86':'1y-','08F87':'1x+','08F88':'x+','08F132':'x+',
     '12F50':'y-','12F51':'1y-','12F52':'x-','12F53':'1x-','12F54':'1y+','12F55':'y+','12F56':'1x+','12F57':'x+',
     '27F129':'1y+','27F130':'y+','27F131':'x+','27F132':'1x+','27F133':'1x-','27F134':'x-','27F135':'y-','27F136':'1y-',
@@ -797,27 +799,36 @@ hills.forEach((hill,i)=>slopes[`07F${(i<16 ? 159 : 162)+i}`]=hill);
 
 function triangle(out, points, paint) {
     const [u,v,w]=sub(points[1],points[0]), [a,b,c]=sub(points[2],points[0]);
-    const n=[v*c-w*b,w*a-u*c,u*b-v*a], length=Math.hypot(...n);
+    const n=[v*c-w*b,w*a-u*c,u*b-v*a], length=Math.hypot(n[0],n[1],n[2]/1.633);
+    const normal=n.map((k,i)=>k/length/(i===2 ? 1.633 : 1));
     if (length) points.forEach((p,i)=>{
-        vertex(out,p,n.map(k=>k/length),paint[i]);
+        vertex(out,p,normal,paint[i]);
         out[out.length-1]+=paint[i][3] ?? 0;
     });
 }
 
 // Slopes that face away from the original camera are thin slivers in their own
-// sprites. Find a slope in the same set that faces it, best match first.
-// Reflecting across the tile's diagonal turns one into the other.
+// sprites. Find a slope in the same set that faces it. Reflecting across the
+// tile's diagonal turns one into the other. Sets can hold several kinds of
+// ramp, numbered together, so a near neighbor beats a distant exact match.
 export function slopeTwin(tag, tags) {
     const code=slopes[tag];
     if (!code?.includes('+') || code.includes('-')) return;
     const level=code[0]==='1' ? '1' : '', flip=code.replace(/([xy])\+/g,(_,axis)=>(axis==='x' ? 'y' : 'x')+'-');
     const exact=[flip], parts=flip.replace(/^1/,'').split(/[&|]/);
     if (parts.length===2) exact.push(level+parts[1]+flip.match(/[&|]/)[0]+parts[0]);
-    const other=level ? '' : '1';
-    for (const codes of [exact,[level+parts[0],level+'x-',level+'y-'],[other+'x-',other+'y-']]) for (const want of codes) {
-        const twin=tags.find(t=>t.slice(0,3)===tag.slice(0,3) && slopes[t]===want);
-        if (twin) return {tag:twin,way:/[&|]/.test(want) ? null : want.slice(-2),rise:want[0]==='1' ? 10 : 0};
+    let best, cost=Infinity;
+    for (const t of tags) {
+        const want=slopes[t];
+        if (t.slice(0,3)!==tag.slice(0,3) || !want) continue;
+        const straight=/^1?[xy]-$/.test(want);
+        if (!straight && !exact.includes(want)) continue;
+        const c=Math.abs(t.slice(3)-tag.slice(3))+(exact.includes(want) ? 0 : (want[0]==='1')===(level==='1') ? 10 : 100);
+        if (c<cost) [best,cost]=[t,c];
     }
+    if (!best) return;
+    const want=slopes[best];
+    return {tag:best,way:/[&|]/.test(want) ? null : want.slice(-2),rise:want[0]==='1' ? 10 : 0};
 }
 
 export function slope(out, tag, twin, code=slopes[tag]) {
