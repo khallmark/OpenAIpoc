@@ -4,6 +4,7 @@ and colour. The Equip picture shared by all outsiders (EQUIPPIC/GENERIC)
 explains four of them: epaulettes, chest badge, knee pads and high boots."""
 
 from faction_parts import *
+from floor_parts import keep, padded, settle
 
 TUNIC = [(12.2, 1.95, 1.6, 0.0), (13.4, 2.35, 1.85, -0.1), (14.6, 2.3, 1.75, -0.15), (16.0, 2.4, 1.85, -0.3), (17.4, 2.65, 2.0, -0.42), (18.9, 2.78, 2.05, -0.36),
          (19.9, 2.6, 1.8, -0.15), (20.6, 2.05, 1.5, 0.1), (21.1, 1.42, 1.42, 0.05), (21.9, 1.26, 1.42, -0.08)]
@@ -215,9 +216,13 @@ def security():
 def assemble(M, top):
     arm = skeleton()
     finish(arm, [f(arm, M) for f in (body, legs, top, arm_("l"), arm_("r"))])
+    # The knee pad is thick, so the knee on the ground is higher.
+    settle(arm, (TURNS[:2], TURNS, padded))
 
 
-USES = ["humanoid_parts.py", "faction_parts.py"]
-INFO = {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid"}
+TURNS = ["thigh_l", "shin_l", "foot_l"]
+police.finish = security.finish = keep(TURNS)
+USES = ["humanoid_parts.py", "humanoid_clips.py", "faction_parts.py", "floor_parts.py"]
+INFO = {"kind": "agent", "space": "ground", "status": "pilot", "rig": "humanoid", "turns": TURNS}
 MODELS = {"police": (police, {**INFO, "covers": ["AGENTTYPE_POLICE"], "inferred": ["face", "belt buckle", "pockets, buttons and pouches", "arm patches", "cap badge", "boot straps and soles"]}),
           "security": (security, {**INFO, "covers": ["AGENTTYPE_BUILDING_SECURITY", "AGENTTYPE_CHIEF_OF_POLICE"], "inferred": ["face", "glasses", "belt buckle", "pockets, buttons and pouches", "arm patches", "boot straps and soles"]})}
