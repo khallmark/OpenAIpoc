@@ -760,16 +760,60 @@ const lowerFlights = {
     'x+': ['02F121','05F169','10F158','19F183','22F89','37F43','01F109'],
 };
 
-function stairs(out, direction, upper, solid) {
+// Luxury Apartments reuse the Senate runner, but have their own stone
+// borders. The two cap pieces are separate objects on the floor above.
+export const stairBorders = new Map();
+for (const prefix of ['01F1','15F2']) {
+    for (const [dir,low,high,tip,cap] of [['y-',11,13,10,12],['x-',15,17,14,16],
+                                         ['y+',21,19,20,18],['x+',24,23,25,22]]) {
+        stairBorders.set(prefix+low,[dir,false,'stone']);
+        stairBorders.set(prefix+high,[dir,true,'stone']);
+        stairBorders.set(prefix+tip,[dir,false,'cap']);
+        stairBorders.set(prefix+cap,[dir,true,'cap']);
+    }
+}
+
+// The reverse sprites show mostly the stone backing. Carry the runner and
+// its trim across the full width instead of projecting that backing uphill.
+function senateStep(out,orient,x,end,h,carpet) {
+    const center=orient([(x+end)/2,12,h-1]);
+    const riser=carpet ? 165 : 235;
+    const strip=(a,z,b,Z,ink)=>{
+        const start=out.length;
+        face(out,[[a,0,z],[a,24,z],[b,24,Z],[b,0,Z]].map(orient),center);
+        tint(out,start,ink);
+    };
+    strip(x,h-2,x,h-.45,riser);
+    strip(x,h-.45,x,h,carpet ? 89 : 19);
+    strip(x,h,end,h,carpet ? 163 : 18);
+    for (const y of [0,24]) {
+        const start=out.length;
+        face(out,[[x,y,0],[end,y,0],[end,y,h],[x,y,h]].map(orient),center);
+        tint(out,start,riser);
+    }
+    if (x===0 && h>2) strip(x,0,x,h-2,riser);
+    if (end===24) strip(end,0,end,h,riser);
+    strip(x,0,end,0,21);
+}
+
+function stairs(out, direction, upper, style) {
     const base = upper ? 10 : 0;
     const orient = ([x,y,z]) => {
         if (direction[1]==='-') x=24-x;
         return direction[0]==='x' ? [x,y,z] : [y,x,z];
     };
+    const solid = style!=='open';
     const count = solid ? 5 : 6;
     for (let i=0; i<count; i++) {
-        const h = base+(i+1)*10/count;
-        block(out,orient,i*24/count,0,solid ? 0 : h-.85, (i+1)*24/count,24,h);
+        const h = base+(i+1)*10/count, x=i*24/count, end=(i+1)*24/count;
+        if (style==='stone' || style==='cap') {
+            const cap=style==='cap', bottom=cap ? 0 : h;
+            // Split the parapet at floor height so the cutaway hides its cap.
+            const top=cap ? Math.min(10,h+12-20) : Math.min(20,h+12);
+            if (!cap) senateStep(out,orient,x,end,h,false);
+            if (top>bottom) block(out,orient,x,8,bottom,end,16,top,234);
+        } else if (style==='carpet') senateStep(out,orient,x,end,h,true);
+        else block(out,orient,x,0,solid ? 0 : h-.85,end,24,h);
     }
     if (!solid) {
         const incline = ([x,y,z]) => orient([x,y,Math.min(20,Math.max(0,base+x*10/24+z))]);
@@ -1848,11 +1892,12 @@ export function detail(out, tag) {
     } else if (set===48 && n>=143 && n<=146) {
         vault(out,[18,19,17,20][n-143],[[0,21],[3,20],[6,18],[10,16],[13,13],[15,10],[17,9],[19,5],[20,0]]);
     } else if (set>=51 && set<=58 && n<=20) hull(out,n);
+    else if (stairBorders.has(tag)) stairs(out,...stairBorders.get(tag));
     else {
         for (const dir of Object.keys(flights)) {
             const upper = flights[dir].includes(tag);
             if (upper || lowerFlights[dir].includes(tag)) {
-                stairs(out,dir,upper,set===1 || set===37);
+                stairs(out,dir,upper,set===1 ? 'carpet' : set===37 ? 'solid' : 'open');
                 break;
             }
         }
