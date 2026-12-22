@@ -54,6 +54,9 @@
 /models/humans/*
 !/models/humans/*.py
 !/models/humans/README.md
+!/models/humans/glb/
+/models/humans/glb/*
+!/models/humans/glb/*.glb
 !/models/vendor/
 !/models/shots/
 /models/shots/*
