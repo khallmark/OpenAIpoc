@@ -17,8 +17,10 @@ import importlib.util
 import itertools
 import json
 import os
+import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from struct import unpack_from
 
@@ -68,6 +70,8 @@ def held(a, item):
     for k in range(8):
         p = int(tab[8 * item + k]) * step
         mode, _, _, w, _, h = unpack_from("<6H", data, p)
+        if not w * h:
+            continue
         p, image = p + 12, np.zeros((h, w), "u1")
         if mode != 3:
             raise ValueError(f"Unexpected PCK mode {mode}")
@@ -82,24 +86,58 @@ def held(a, item):
         yield k, palette[image]
 
 
-def jobs(a):
-    """id -> (job, scale, [(pose, label, sprite, view)])."""
+def built():
+    """Yield (id, scene extras, clip names) of every base model."""
+    for file in sorted((HERE / "glb").glob("*.glb")):
+        data = file.read_bytes()
+        gltf = json.loads(data[20:20 + unpack_from("<I", data, 12)[0]])
+        info = gltf["scenes"][0]["extras"]["openapoc"]
+        if "variantOf" not in info:
+            yield file.stem, info, {c["name"] for c in gltf.get("animations", [])}
+
+
+def jobs(a, wanted):
+    """Yield (id, job, scale, [(pose, label, sprite, view)]) from each model's own data.
+
+    extras.art names the original look when a game entry has several, and
+    extras.facing turns a saucer, whose sprites show one direction only."""
+    rows = {r["key"]: r for r in json.loads((HERE / "checklist.json").read_text())}
+    catalog = json.loads(Path("vehicles/catalog.json").read_text())
+    vehicles, items = {v["name"]: v for v in catalog["vehicles"]}, {i["id"]: i["name"] for i in catalog["items"]}
+    looks = {r[1] for r in a.roster()}
     turn = lambda d: {"facing": -45 * d}
-    clips = {"Idle": ("idle", 0), "Kneeling": ("kneel", 0), "Prone": ("prone", 0), "Stride": ("walk", 0)}
-    agent = [(pose, f"{pose} {d}", s, {**turn(d), "clip": clips[pose][0], "time": clips[pose][1]})
-             for pose, d, s in unit(a, "xcom2", clips)]
-    yield "megapol", {}, UNIT, agent
-    queen = [("Idle", f"swing {d}", s, {"facing": -45, "clip": f"swing_{d}", "time": 0}) for _, d, s in unit(a, "queen", ["Idle"])]
-    yield "queenspawn", {}, UNIT, queen
-    weapon = [("held", f"held {k}", s, {"facing": k}) for k, s in held(a, 7)]
-    yield "m4000", {}, UNIT, weapon
-    vehicles = lambda key: sorted(Path("vehicles").glob(f"sprite-{key}-[0-9].png"))
-    read = lambda f: np.array(Image.open(f).convert("RGBA"))
-    pods = [["slot_00", "lancer-7000", "mount"], ["slot_01", "janitor-missile-array", "mount"], ["slot_02", "sd-turbo", "mount"]]
-    craft = [("flat", f"frame {k}", read(f), turn((k - 3) % 8)) for k, f in enumerate(vehicles("valkyrie-interceptor"))]
-    yield "valkyrie-interceptor", {"attach": pods}, CITY, craft
-    # The six saucer frames animate one facing. The plate's face is turned to the viewer's right.
-    yield "alien-scout", {}, CITY, [("flat", "frame 0", read(vehicles("alien-scout")[0]), {"facing": 31})]
+    clips = {"Idle": "idle", "Kneeling": "kneel", "Prone": "prone", "Stride": "walk", "Jumping": "jump"}
+    models = list(built())
+    pods = {c: name for name, info, _ in models if info["kind"] == "pod" for c in info["covers"]}
+    for name, info, have in models:
+        if wanted and name not in wanted:
+            continue
+        row = rows[info["covers"][0]]
+        art = info.get("art") or ("over" if row["key"] == "CITY_OVERSPAWN" else row.get("art", ""))
+        if info["kind"] in ("craft", "ufo"):
+            v = vehicles[row["name"]]
+            read = lambda f: np.array(Image.open(Path("vehicles") / f).convert("RGBA"))
+            if info["kind"] == "ufo":
+                # The frames animate one facing, with the face turned to the viewer's right.
+                yield name, {}, CITY, [("flat", "frame 0", read(v["sprites"][0]), {"facing": info.get("facing", 31)})]
+                continue
+            keys = {r["name"]: r["key"] for r in rows.values() if r["group"] == "vehicle equipment"}
+            fitted = {s: pods.get(keys.get(items.get(v["slots"][int(s[5:])]["item"]))) for s in info.get("slots", {})}
+            job = {"attach": [[s, pod, "mount"] for s, pod in fitted.items() if pod]}
+            yield name, job, CITY, [("flat", f"frame {k}", read(f), turn((k - 3) % 8)) for k, f in enumerate(v["sprites"])]
+        elif info["kind"] in ("weapon", "item") and art.startswith("item"):
+            yield name, {}, UNIT, [("held", f"held {k}", s, {"facing": k}) for k, s in held(a, int(art[4:]))]
+        elif info["kind"] in ("agent", "alien", "turret"):
+            key = re.sub(r"^(xcom\d)[a-e]$", r"\1", art)
+            key = key if key in looks else f"{key}1"
+            if key not in looks:
+                print(f"{name}: no original look {art}")
+                continue
+            if "swing_0" in have:  # The body never turns; each facing is a clip.
+                yield name, {}, UNIT, [("Idle", f"swing {d}", s, {"facing": -45, "clip": f"swing_{d}", "time": 0}) for _, d, s in unit(a, key, ["Idle"])]
+                continue
+            used = [p for p, c in clips.items() if c in have or not have and p == "Idle"]
+            yield name, {}, CITY if key == "over" else UNIT, [(pose, f"{pose} {d}", s, {**turn(d), **({"clip": clips[pose], "time": 0} if have else {})}) for pose, d, s in unit(a, key, used)]
 
 
 def overlap(a, b):
@@ -131,31 +169,34 @@ def main():
         raise SystemExit("Write comparisons outside the repository; they contain original art")
     output.mkdir(parents=True, exist_ok=True)
     os.chdir(reference)
-    size, work, todo = 256, [], []
-    for name, job, scale, views in jobs(characters()):
-        if (wanted and name not in wanted) or not (HERE / "glb" / f"{name}.glb").exists():
+    size, work, todo, loose = 256, [], [], set()
+    for name, job, scale, views in jobs(characters(), wanted):
+        if not views:
+            print(f"{name}: no sprites to compare")
             continue
-        if name == "m4000":
+        if views[0][0] == "held":
+            loose.add(name)
             # The order of the held sprites is not documented; try all eight.
-            views = [(p, l, s, {"facing": -45 * d, "slot": d}) for (p, l, s, _), d in zip(views, range(8))]
+            views = [(p, l, s, turned) for (p, l, s, _), turned in zip(views, ({"facing": -45 * d} for d in range(8)))]
         rows = []
         for i, (pose, label, sprite, view) in enumerate(views):
             canvas = np.zeros((size, size, 4), "u1")
             canvas[:sprite.shape[0], :sprite.shape[1]] = sprite
             file = f"{name}-{i:02}.png"
             rows.append((pose, label, canvas, file))
-            view = {k: v for k, v in view.items() if k != "slot"}
             work_view = {"file": file, "yaw": 0, "pitch": 30, "size": [size * K, size * K], "scale": scale * K, "center": [0, 8, 0], **view}
             job.setdefault("views", []).append(work_view)
         todo.append({"model": name, **job})
         work.append((name, rows))
-    # Independent browsers keep a full comparison well under a minute.
-    running = []
-    for k, job in enumerate(todo):
-        (output / f"jobs-{k}.json").write_text(json.dumps([job]))
-        running.append(subprocess.Popen(["node", str(HERE / "capture.mjs"), str(output / f"jobs-{k}.json"), str(output)], stdout=subprocess.DEVNULL))
-    if any(p.wait() for p in running):
-        raise SystemExit("Capture failed")
+
+    def capture(k):
+        (output / f"jobs-{k}.json").write_text(json.dumps([todo[k]]))
+        return subprocess.run(["node", str(HERE / "capture.mjs"), str(output / f"jobs-{k}.json"), str(output)], stdout=subprocess.DEVNULL).returncode
+
+    # One browser for every two cores: without a GPU they compete for the CPU.
+    with ThreadPoolExecutor(max(1, (os.cpu_count() or 2) // 2)) as pool:
+        if any(pool.map(capture, range(len(todo)))):
+            raise SystemExit("Capture failed")
     report = {}
     for name, rows in work:
         renders = []
@@ -170,14 +211,14 @@ def main():
             group = list(group)
             masks = [rows[i][2][..., 3] > 0 for i in group]
             order = group
-            if name == "m4000":
+            if name in loose:
                 best = max(((r, f) for r in range(8) for f in (1, -1)), key=lambda rf: _fit(masks, [renders[(rf[0] + rf[1] * i) % 8][1] for i in group]))
                 order = [(best[0] + best[1] * i) % 8 for i in group]
                 print(f"{name}: held sprite k shows facing ({best[0]} {'+' if best[1] > 0 else '-'} k) mod 8")
             models = [renders[i][1] for i in order]
             shift = place(masks, models)
             for i, o, mask, model in zip(group, order, masks, models):
-                if name == "m4000":
+                if name in loose:
                     shift = place([mask], [model])
                 moved, colour = np.roll(model, shift, (0, 1)), np.roll(renders[o][0], shift, (0, 1))
                 both = mask & moved
