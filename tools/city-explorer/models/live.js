@@ -3,13 +3,14 @@
 //
 //   const pen = createPen(gl, { project, finish });
 //   const craft = pen.upload(root);          // any three.js scene from stage.js
-//   pen.use({ sun, sunColor, sky, ground, squash, eye, ortho, ...yours });
+//   pen.use({ sun, sunColor, sky, ground, squash, eye, ortho, night, ...yours });
 //   pen.draw(craft, place);                  // once per copy, after posing root
 //
 // `project` is GLSL that declares `vec4 project(vec3 world)`. `finish` declares
 // `vec3 finish(vec3 rgb, vec3 normal, vec3 world)` for haze and the hour.
+// `night` runs from 0 by day to 1 and lights the windows; it starts at 0.
 // `place` turns library units (Y up, nose along +Z) into the viewer's world.
-import { T } from "./stage.js";
+import { T, windowLight } from "./stage.js";
 
 // Bones are sent as three rows each: 64 whole matrices would not fit the 256
 // uniform vectors that some phones allow.
@@ -168,18 +169,19 @@ export function createPen(gl, { project, finish }) {
       const m = mesh.material;
       if (mesh.isSkinnedMesh && mesh.skeleton.bones.length > BONES) throw Error(`${mesh.name} has more than ${BONES} bones`);
       parts.push({ mesh, ...buffer(mesh.geometry), base: picture(m.map, gl.SRGB8_ALPHA8, size), surface: picture(m.roughnessMap, gl.RGBA8, size), bumps: picture(m.normalMap, gl.RGBA8, size),
-        color: [...m.color.toArray(), m.opacity], glow: m.emissive.clone().multiplyScalar(m.emissiveIntensity).toArray(), metalRough: [m.metalness, m.roughness], clear: m.transparent });
+        color: [...m.color.toArray(), m.opacity], glow: m.emissive.clone().multiplyScalar(m.userData.window ?? m.emissiveIntensity).toArray(), window: Boolean(m.userData.window), metalRough: [m.metalness, m.roughness], clear: m.transparent });
     });
     parts.sort((a, b) => a.clear - b.clear);
     return { root, parts };
   }
 
-  let squash = [1, 1, 1];
+  let squash = [1, 1, 1], windows = windowLight(0);
   /** Select the program and set uniforms by name: the light, and those of the
    *  viewer's own GLSL. `squash` turns its world into one with equal axes. */
-  function use(values) {
+  function use({ night, ...values }) {
     gl.useProgram(program);
     squash = values.squash ?? squash;
+    if (night !== undefined) windows = windowLight(night);
     for (const [name, v] of Object.entries(values)) {
       if (typeof v === "boolean") gl.uniform1i(at(name), v ? 1 : 0);
       else if (typeof v === "number") gl.uniform1f(at(name), v);
@@ -206,7 +208,7 @@ export function createPen(gl, { project, finish }) {
       }
       gl.uniformMatrix4fv(at("local"), false, (skin ? bind.copy(p.mesh.bindMatrix) : p.mesh.matrixWorld).elements);
       gl.uniform4fv(at("color"), p.color);
-      gl.uniform3fv(at("glow"), p.glow);
+      gl.uniform3fv(at("glow"), p.window ? p.glow.map((v) => v * windows) : p.glow);
       gl.uniform2fv(at("metalRough"), p.metalRough);
       gl.uniform1i(at("textured"), p.base ? 1 : 0);
       gl.uniform1i(at("bumpy"), p.bumps ? 1 : 0);

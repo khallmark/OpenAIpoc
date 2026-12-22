@@ -103,7 +103,9 @@ pull requests and Pages.
   model needs two of one slot (`valkyrie-interceptor.wing.paint`). A damaged
   variant keeps the names of its base. All are single sided. Every slot has base
   colour, normal, and one texture for occlusion (red), roughness (green) and
-  metal (blue). `glow` only emits and has no texture. `glass` is the only
+  metal (blue). `glow` only emits and has no texture.
+  `<model>.window.glow` is a lit window: its strength is for full night, and
+  `windowLight()` in `stage.js` turns it down to a twentieth by day. `glass` is the only
   blended slot. `clay` marks a blockout.
 - **Skeleton:** all people share the `humanoid` rig, with identical bones and
   rest pose. Their clips are in one file without geometry,
