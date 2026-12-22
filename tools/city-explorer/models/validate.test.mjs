@@ -290,6 +290,11 @@ for (const clips of listed("humans/glb").filter((id) => id.endsWith(".clips"))) 
   test(`knees and elbows of the ${body} rest on the floor`, () => assert.deepEqual(floating(listed("humans/glb").filter((id) => id.startsWith(`${body}.`)), clips, FITTED_DEEPER, FITTED_HIGHER), []));
 }
 
+test("the page offers every body that has files", () => {
+  const [, bodies] = readFileSync(new URL("index.html", import.meta.url), "utf8").match(/^const BODIES = \{(.*)\};$/m);
+  assert.deepEqual([...bodies.matchAll(/"([^"]+)":/g)].map(([, id]) => `${id}.clips`).sort(), listed("humans/glb").filter((id) => id.endsWith(".clips")).sort());
+});
+
 test("cloth lasts as long as its clip", () => {
   const read_ = (id) => check(file(id), id, { stale: false }).info, dress = read_("civilian-female-2"), clips = read_("humanoid-clips");
   assert.deepEqual(together(new Map([["humanoid-clips", clips], ["civilian-female-2", dress]])), []);
