@@ -186,7 +186,8 @@ void Builder::twinPlant(Model &m, const Rows &rows)
 		                       {70, 1},    {70, .88}, {65, .83}, {47, .75}};
 		int skin[] = {87, 147, 244, 110, 244, 87, 86, 145, 85, 86, 87, 244, 87, 87, 146, 87};
 		double stackY = (lo + hi) / 2 + s * reach;
-		auto ring = [&](int j, double r, double z) {
+		auto ring = [&](int j, double r, double z)
+		{
 			return Point{linkX + s * 11 * r * cos(j * pi / 16),
 			             stackY + s * 17 * r * sin(j * pi / 16), z};
 		};

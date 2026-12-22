@@ -1,23 +1,33 @@
 PROJECT (OpenApoc_Tests CXX C)
 
+# Linked into every test: keeps win32 debug-CRT assert/RTC dialogs from blocking headless runs
+# An empty file (#ifdef'd out) on non-win32
+set(TEST_SUPPORT_SOURCES test_windows_report_mode.cpp)
+
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
 		test_unicode test_colour test_backtrace test_strings
 		test_gravlift_lineoffire test_gravlift_floor_overlap test_zero_cost_map_part
-		test_squad_assignment test_battle_reinforcements)
+		test_squad_assignment test_battle_reinforcements test_starting_base)
 
 foreach(TEST ${TEST_LIST})
-		add_executable(${TEST} ${TEST}.cpp)
+		add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
 		# Just add all libs?
 		target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 				OpenApoc_GameState)
 		target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
+		set(test_args)
+		if("${TEST}" STREQUAL "test_starting_base")
+				list(APPEND test_args --Game.ModPath=${CMAKE_SOURCE_DIR}/data/mods --Game.Mods=base
+						--Game.Save.Directory=${CMAKE_CURRENT_BINARY_DIR}/starting-base-saves
+						--OpenApoc.NewFeature.SeedRng=false --Config.Read=false --Config.Save=false)
+		endif()
 		add_test(NAME ${TEST} COMMAND ${TEST}
-				--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data)
+				--Framework.CD=${CD_PATH} --Framework.Data=${CMAKE_SOURCE_DIR}/data ${test_args})
 endforeach()
 
 # test_serialize requires args so needs to be slightly separate
 set(TEST test_serialize)
-add_executable(${TEST} ${TEST}.cpp)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
 # Just add all libs?
 target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 		OpenApoc_GameState)
@@ -29,7 +39,7 @@ add_test(NAME ${TEST}_difficulty0 COMMAND ${TEST}
 
 # test_lab_assignment requires args (same as test_serialize)
 set(TEST test_lab_assignment)
-add_executable(${TEST} ${TEST}.cpp)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
 target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 		OpenApoc_GameState)
 target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
@@ -40,7 +50,7 @@ add_test(NAME ${TEST} COMMAND ${TEST}
 
 function(add_openapoc_test NAME)
 	cmake_parse_arguments(AOT "" "" "ARGS" ${ARGN})
-	add_executable(${NAME} ${NAME}.cpp)
+	add_executable(${NAME} ${NAME}.cpp ${TEST_SUPPORT_SOURCES})
 	target_link_libraries(${NAME} OpenApoc_Library OpenApoc_Framework
 			OpenApoc_GameState)
 	target_compile_definitions(${NAME} PRIVATE -DUNIT_TEST)
@@ -80,6 +90,7 @@ add_openapoc_test(test_line)
 add_openapoc_test(test_enum_traits)
 add_openapoc_test(test_damage_predicates)
 add_openapoc_test(test_tactical_ai_retreat)
+add_openapoc_test(test_battle_ai_model)
 add_openapoc_test(test_economy)
 add_openapoc_test(test_organisation)
 add_openapoc_test(test_equipment_catalog)
@@ -169,12 +180,12 @@ add_openapoc_test(test_battle_original_rules ARGS
 # deliberately not add_test()-ed; build and run them by hand (see the header
 # comment in each .cpp for arguments).
 set(TEST test_gravlift_lof)
-add_executable(${TEST} ${TEST}.cpp)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
 target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework OpenApoc_GameState)
 target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
 
 set(TEST test_gravlift_ai_battle)
-add_executable(${TEST} ${TEST}.cpp)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
 target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework OpenApoc_GameState)
 
 # Manual diagnostic harness for issue #647, run by hand against its
@@ -182,7 +193,7 @@ target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework OpenApoc_GameS
 
 # Standalone harness, run by hand against a savegame; deliberately not add_test'd.
 set(TEST test_mission_end_recheck)
-add_executable(${TEST} ${TEST}.cpp)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
 target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 		OpenApoc_GameState)
 target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
@@ -190,7 +201,7 @@ target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
 # Standalone harness for crashed vehicle recovery throughput. Not wired to
 # add_test: it is a manually-run before/after comparison, not a regression gate.
 set(TEST test_crashed_vehicle_recovery)
-add_executable(${TEST} ${TEST}.cpp)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
 target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 		OpenApoc_GameState)
 target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
@@ -202,7 +213,7 @@ target_compile_definitions(traffic_census PRIVATE -DUNIT_TEST)
 
 # test_city_dimension_gate requires args (same as test_serialize)
 set(TEST test_city_dimension_gate)
-add_executable(${TEST} ${TEST}.cpp)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
 target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 		OpenApoc_GameState)
 target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
@@ -213,7 +224,7 @@ add_test(NAME ${TEST} COMMAND ${TEST}
 
 # test_org_relations requires args (same as test_serialize)
 set(TEST test_org_relations)
-add_executable(${TEST} ${TEST}.cpp)
+add_executable(${TEST} ${TEST}.cpp ${TEST_SUPPORT_SOURCES})
 target_link_libraries(${TEST} OpenApoc_Library OpenApoc_Framework
 		OpenApoc_GameState)
 target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)

@@ -98,7 +98,8 @@ void crossTower(Model &m, Sheet view)
 		auto p = turn(32, 32, k);
 		m.frustum(p.x, p.y, 8, 128, p.x, p.y, 9, 142, {26, 85, 24, 146}, 17);
 		m.frustum(p.x, p.y, 9, 142, p.x, p.y, 10, 144, 19,
-		          [&](double u, double v, double) {
+		          [&](double u, double v, double)
+		          {
 			          return view(96 + .82 * ((u - p.x) - (v - p.y)),
 			                      16 + .41 * ((u - p.x) + (v - p.y)));
 		          });
@@ -309,10 +310,9 @@ void Builder::modules()
 				auto a = c[i], b = c[(i + 1) % 4];
 				int sign = i == 0 || i == 3 ? -1 : 1;
 				if (a.z || b.z)
-					m->quad(a, b, {b.x, b.y, 0}, {a.x, a.y, 0},
-					        [&](double x, double y, double z) {
-						        return tileUV(2, 32 + sign * (x - y), 32 + sign * (x + y) * .5 - z);
-					        });
+					m->quad(
+					    a, b, {b.x, b.y, 0}, {a.x, a.y, 0}, [&](double x, double y, double z)
+					    { return tileUV(2, 32 + sign * (x - y), 32 + sign * (x + y) * .5 - z); });
 			}
 		}
 		place(m, p);

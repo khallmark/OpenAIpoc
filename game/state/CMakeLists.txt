@@ -12,6 +12,7 @@ endif()
 
 set (GAMESTATE_SOURCE_FILES
 	battle/ai/aidecision.cpp
+	battle/ai/brainmodel.cpp
 	battle/ai/tacticalai.cpp
 	battle/ai/tacticalaivanilla.cpp
 	battle/ai/unitai.cpp
@@ -41,6 +42,7 @@ set (GAMESTATE_SOURCE_FILES
 	city/facility.cpp
 	city/research.cpp
 	city/scenery.cpp
+	city/startingbaselayout.cpp
 	city/vehicle.cpp
 	city/vehiclemission.cpp
 	city/vequipment.cpp
@@ -101,6 +103,7 @@ set (GAMESTATE_SOURCE_FILES
 source_group(gamestate\\sources FILES ${GAMESTATE_SOURCE_FILES})
 set (GAMESTATE_HEADER_FILES
 	battle/ai/aidecision.h
+	battle/ai/brainmodel.h
 	battle/ai/tacticalai.h
 	battle/ai/tacticalaivanilla.h
 	battle/ai/unitai.h
@@ -130,6 +133,7 @@ set (GAMESTATE_HEADER_FILES
 	city/facility.h
 	city/research.h
 	city/scenery.h
+	city/startingbaselayout.h
 	city/vehicle.h
 	city/vehiclemission.h
 	city/vequipment.h

@@ -124,7 +124,8 @@ void Scene::skyline(const CityMesh &mesh)
 				if (!sun.empty())
 					cast(a, b, c);
 				raster({3200, 3200}, a, b, c,
-				       [&](int i, double r, double t) {
+				       [&](int i, double r, double t)
+				       {
 					       height[i] = std::max<int>(
 					           height[i], int(a.z + (b.z - a.z) * r + (c.z - a.z) * t + .5));
 				       });
@@ -437,7 +438,8 @@ void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vecto
 					    for (auto offset : {UV{-1, 0}, UV{1, 0}, UV{0, -1}, UV{0, 1}})
 						    visible +=
 						        .25f * linear(pos + offset, sunSize, sunSize,
-						                      [&](int k) {
+						                      [&](int k)
+						                      {
 							                      return float((world.z + 24) * 65535 / 192 >=
 							                                   scene.sun[k]);
 						                      });
