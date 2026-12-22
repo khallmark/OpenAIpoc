@@ -34,8 +34,10 @@ def panel(back=False):
     flat = facing(TRUNK, back)
 
     def fn(x, z, d=0.0):
-        p = flat(x, z)
-        u = math.degrees(math.atan2(p.x, curve(TRUNK, z)[2] - p.y))
+        # The same angle that skin() uses: that of the trunk before it is
+        # stretched to its width and depth.
+        p, (rx, ry, cy) = flat(x, z), curve(TRUNK, z)
+        u = math.degrees(math.atan2(p.x / rx, (cy - p.y) / ry))
         return flat(x, z, d + tone(u, z))
     return fn
 
@@ -68,7 +70,7 @@ THIGH, SHIN = (surface("thigh", "shin", STOCKING, leg_tone, k) for k in (0, 0.5)
 
 
 def suit_trunk(m, mat):
-    loft(m, skin, [13.3, 13.8, 14.4, 15.0, 15.6, 16.2, 16.8, 17.4, 18.0, 18.6, 19.2, 19.8, 20.3, 20.8, 21.2, 21.6, 22.1], mat, trunk_weight, 28)
+    loft(m, skin, [13.3, 13.8, 14.4, 15.0, 15.6, 16.2, 16.8, 17.4, 18.0, 18.6, 19.2, 19.8, 20.3, 20.7, 20.85, 21.0, 21.2, 21.6, 22.1], mat, trunk_weight, 28)
 
 
 def suit_hips(m, mat):
