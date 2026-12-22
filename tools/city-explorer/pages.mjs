@@ -107,6 +107,9 @@ const shelf=readdirSync(new URL('models/glb/',import.meta.url)).filter(f=>f.ends
 for(const file of ['index.html','stage.js','live.js','effects.js','old.js','spec.json','checklist.json',...readdirSync(new URL('models/vendor/',import.meta.url)).map(f=>'vendor/'+f)])files.set('models/'+file,source('models/'+file));
 for(const file of readdirSync(new URL('models/shots/',import.meta.url)).filter(f=>f.endsWith('.webp')))files.set('models/shots/'+file,readFileSync(new URL('models/shots/'+file,import.meta.url)));
 for(const file of shelf)files.set('models/glb/'+file,readFileSync(new URL('models/glb/'+file,import.meta.url)));
+// The suits cut to ten bodies. The page fetches one only when its wearer is chosen.
+const fitted=readdirSync(new URL('models/humans/glb/',import.meta.url)).filter(f=>f.endsWith('.glb'));
+for(const file of fitted)files.set('models/humans/glb/'+file,readFileSync(new URL('models/humans/glb/'+file,import.meta.url)));
 // First finished versions come from Git history, and only where they differ.
 const firsts=JSON.parse(source('models/versions.json')),before=history(Object.values(firsts).map(v=>v.blob));
 for(const [id,version] of Object.entries(firsts)){
@@ -117,7 +120,7 @@ for(const [id,version] of Object.entries(firsts)){
 files.set('models/versions.json',JSON.stringify(firsts));
 for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/aliens.js','characters/ground.js',
  'vehicles/index.html','vehicles/loadouts.json','vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','ground/looks.js','craft.js'])files.set(file,source(file));
-console.log(`Models: ${shelf.length} files, ${[...files.keys()].filter(f=>f.startsWith('models/first/')).length} earlier versions`);
+console.log(`Models: ${shelf.length} files, ${fitted.length} for fitted bodies, ${[...files.keys()].filter(f=>f.startsWith('models/first/')).length} earlier versions`);
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
 let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js'))
  .replace('/*study*/',()=>source('study.js'))
