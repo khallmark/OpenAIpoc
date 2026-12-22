@@ -138,7 +138,7 @@ Soldiers that must be present to field the garrison target after staff dilution.
 - **Hull line.** After the gate craft, the Advanced Workshop builds hulls for sale: 3.8 a week at 22,000 margin each, more than the funding. A craft sale writes no market stock in the original either, so its price does not fall [EXE F-M6; `evidence/resolved-facts.md` 10.3]. If it did, selling at the 17,000 floor would cost 7 days in variant a (Day 91, the same as no hull line), 48 in b and 59 in c.
 - **Buy out the AP clip and plasma pod rows every Monday.** At one clip a soldier a battle the plan spends 478 of them and has bought out the market by Day 54; HE and IN clips (87 used) carry the rest. At two clips a battle every clip row is empty on Day 62. Clip use per battle is the first thing to measure in a raid.
 
-## 5. Variant a: original rules (after fix G4)
+## 5. Variant a: original rules, and the engine since fix G4
 
 Each row is a Monday: money moved since the previous row, and the state after that Monday's funding, payroll and purchases. Week 1 also has 26,830 of sales. "B1/B2/A/B/spare" is soldiers by duty; before base 2 exists its staged garrison shows as spare. Seats and technicians are Physics / Biochemistry / Engineering.
 
@@ -159,7 +159,7 @@ Each row is a Monday: money moved since the previous row, and the state after th
 
 **Nothing breaks; five things bind.** Up to 10,400 of air budget is paid a week late. (1) Weapon stock: on Day 15 the plan wants 30 lethal kits (two garrisons of 10 and squad A) and owns 26, so base 2's garrison is armed on Day 21. (2) Cash in weeks 4-6: base 2 waits two days, the Advanced Quantum Lab order two days, the Advanced Biochemistry Lab order 7 days, and technician hires a few days each. (3) Beds and dilution at base 2: from Day 32 to Day 36 the workshop has 5 engineers of 10 (section 4). (4) Lethal kit and soldiers for squads A and B: 16 are ready on Day 44, the day of raid 1. (5) AP clips and plasma pods from Day 54. From week 7 pay and upkeep are 66,900 and the air budget 15,000 against 80,000 of funding: without raids and hulls the plan stands still (section 9).
 
-## 6. Variant b: today's engine (180,000 opening, 10,000 a week)
+## 6. Variant b: the engine before fix G4 (180,000 opening, 10,000 a week)
 
 **As designed it is not feasible.** The air budget goes unpaid from Day 14 and the debt reaches 172,900, so in effect there is no air arm. Base 2 slips to Day 40, hull 1 to Day 67, raid 1 to Day 107 and victory to Day 147. Cuts that make it feasible: no Hoverbikes on Day 1 (the three starting air craft only), half the air budget, three Cult raids a week from Day 15.
 
@@ -180,9 +180,9 @@ Each row is a Monday: money moved since the previous row, and the state after th
 | 91 | 288,220 | 10,000 | 90,000 (3) | 136,000 | 66,900 | 7,500 (0) | 73,930 | 45 (45) | 10/17/10/8/0 | 15/15/10 | 15/15/15 | 2 | raid 8 |
 | 97 | 358,490 | 0 | 30,000 (1) | 102,000 | 0 | 0 (0) | 61,730 | 44 (45) | 10/17/10/7/0 | 15/15/10 | 15/15/15 | 2 | raid 9; raid 10; VICTORY |
 
-Lowest cash 41,120 (Day 14), most air budget owed 35,400, 28 Cult raids, 27 sweeps, 28 hulls, 37 killed. Until hull 1 on Day 44 Cult loot is nine tenths of income. Fixing G4 is worth 13 days, a full air budget, the Day-1 bikes, and a raid pace that can keep to 01's score cap. With the same cuts in both economies the gap is 18 days (Day 79 against 97).
+Lowest cash 41,120 (Day 14), most air budget owed 35,400, 28 Cult raids, 27 sweeps, 28 hulls, 37 killed. Until hull 1 on Day 44 Cult loot is nine tenths of income. The G4 fix is worth 13 days, a full air budget, the Day-1 bikes, and a raid pace that can keep to 01's score cap. With the same cuts in both economies the gap is 18 days (Day 79 against 97).
 
-**This opening is observed, not inferred.** A new game built from this checkout at difficulty 4 (three seeds, no play) holds 180,000 with 10,000 a week. Running the weekly pass on it directly moves the balance by -12,700 each time: funding 10,000 less the 22,700 of section 2.1. No clock was run.
+**This opening is observed, not inferred.** A new game built from the baseline, `874a5700`, at difficulty 4 (three seeds, no play) holds 180,000 with 10,000 a week. Running the weekly pass on it directly moves the balance by -12,700 each time: funding 10,000 less the 22,700 of section 2.1. No clock was run.
 
 ## 7. Variant c: original rules, funding cut at the third Monday
 
@@ -302,7 +302,7 @@ Left out of the model, each a way the real calendar can be later:
 - Score: funding tiers, and the effect of Cult raids on relations. The cap at half the Government's balance is not a worry at the start: a new game leaves the Government 2,319,503 (observed), so the cap stands at over a million.
 - Purchase delivery time and the transfer of soldiers between bases.
 
-The measurements that would replace inputs (01 section 11 has the full list and order): (1) funding and opening balance after G4; (2) one Cult raid: loot, casualties, clips spent, road access for the Wolfhound, weapons recovered; (3) the Monday stock of the weapon, armour and clip rows over three weeks; (4) sweeps flown per week under the containment ladder, and their casualties; (5) the day the first manned UFO is recovered; (6) one hull built and sold, and its price the week after.
+The measurements that would replace inputs (01 section 11 has the full list and order): (1) funding over the first Mondays of a played campaign (the opening balance and first payment are pinned by `test_starting_base`); (2) one Cult raid: loot, casualties, clips spent, road access for the Wolfhound, weapons recovered; (3) the Monday stock of the weapon, armour and clip rows over three weeks; (4) sweeps flown per week under the containment ladder, and their casualties; (5) the day the first manned UFO is recovered; (6) one hull built and sold, and its price the week after.
 
 ## 11. Milestones (variant a, default inputs)
 

@@ -89,7 +89,7 @@ A campaign whose soldiers hold no loaded weapon measures nothing else, so the pu
 
 ## 3. Steps A to G
 
-Order across the plan: A and B, alongside 06's baseline on the current build and engine fix G4; then D (C can land any time after A); then E and F; then the softer-engine fixes, re-baselined; then G.
+Order across the plan: A and B, alongside 06's baseline; then D (C can land any time after A); then E and F; then the softer-engine fixes, re-baselined; then G.
 
 ### Step A - Attributable runs
 
@@ -126,7 +126,7 @@ Edits in `oa_victory.py`, `oa_play.py` and `oa_loadouts.py`, each with a seam te
 
 Operational acceptance, four runs to Day 14 on one binary (counts from logs and checkpoint saves; the thresholds are proposals): fewer than 1 in 10 loadout orders that contain a sellable row buy nothing; every soldier counted toward the garrison holds a loaded weapon at the Day-7 and Day-14 checkpoints; no base owned without armed people present; no offer dismissed unread.
 
-Engine keys: **G4** is fixed alongside (04). Until it lands the campaign opens at 180,000 with 10,000 a week and the schedule's variant b applies, not its default; A2 records both numbers per run.
+Engine keys: **G4** has landed (04), so the schedule's default, variant a, applies. On a build before it the campaign opens at 180,000 with 10,000 a week and variant b applies; A2 records both numbers per run.
 
 **Baselines.** 06 runs one on `874a5700` as it stands. The harness with the loadout fix is the control arm from then on. 06 compares H-2 as its experiment 2 and G4 as a parent and child pair, whose child arm becomes the baseline after.
 

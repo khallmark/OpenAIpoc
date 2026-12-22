@@ -11,7 +11,7 @@
 ### 1.1 The batch
 
 - **Build.** Commit `dad57abd`, 2026-12-14, one binary (sha256 `9311c064...`), default genome, Superhuman. 8 seeds (801-808) x 2 identical arms = 16 runs. A third arm (8 runs, another genome) was stopped after 11-15 wall minutes and gives no rates. Artifacts: `mac-candidate:validation/dad57abd/pairs`.
-- **Rules in that build.** Takeover possible at any infiltration above 0, tested every 125 minutes; hostile units unscaled; start 180,000 with 10,000 a week (G4 open, as today).
+- **Rules in that build.** Takeover possible at any infiltration above 0, tested every 125 minutes; hostile units unscaled; start 180,000 with 10,000 a week (G4 open; fixed since).
 - **Harness.** Close to today's: `tools/oa_learn.py` and `oa_victory.py` differ from `874a5700` by 7 and 8 lines, `oa_play.py` by 125.
 
 ### 1.2 Survival
@@ -98,7 +98,7 @@ done
 - Each run gets a directory `victory-<stamp>-seed<seed>-<id>` under `$B` with `provenance.json`, `events.jsonl`, `terminal.json`, `final.json` and `victory.save` (rewritten every 300 wall seconds and at shutdown); the log is beside it.
 - `--hours 1.0` is a wall cap, not a game-day budget: about Day 22-33 at the December alive rate. The batch takes up to 18 wall hours. Run 1 is the timing probe: its last `progress` line gives the day reached.
 - Do not rebuild, re-extract data or edit `tools/` mid-batch. Each run keeps a 29 MB copy of the app; delete it once the batch is read.
-- After run 1 check that the first `[sell]` line shows the opening balance (180,000 while G4 is open).
+- After run 1 check that the first `[sell]` line shows the opening balance (100,000; 180,000 on a build before fix G4, such as `874a5700`).
 
 ### 2.3 Provenance
 
@@ -218,7 +218,7 @@ Under the rule one experiment is one and a half to three days and the three of s
 | BM-6 | Bases gone | Base entries lost between rows, with or without a battle | save; row |
 | BM-7 | Engine-raised base defences | Battles entered through `BaseDefenseScreen`: held / lost / undecided. Read the stage sequence, not the mission header | log |
 | BM-8 | Own-building sweeps | Battles typed base defence that the harness opened from an alert | log |
-| BM-9 | Start fingerprint | Balance / stored weekly income at the first sample: 180,000 / 10,000 while G4 is open, 100,000 / 80,000 once fixed [ENGINE data/difficulty4_patch/gamestate/organisations.xml] | log; save |
+| BM-9 | Start fingerprint | Balance / stored weekly income at the first sample: 100,000 / 80,000; 180,000 / 10,000 on a build before fix G4 [ENGINE data/difficulty4_patch/gamestate/organisations.xml] | log; save |
 | BM-10 | Armed share | Soldiers holding a loaded weapon / soldiers, per base by presence | save |
 | BM-11 | Loadout failure rate | `[loadout-buy] mission` orders whose `[buy]` line reads "ordered 0" / orders with a `[buy]` line; split by whether a taken-over maker was in the order | log, save |
 | BM-12 | Base-2 state | Day bought; agents present at each midnight, and those with a loaded weapon | save; row |
@@ -289,7 +289,7 @@ Questions for the owner:
 
 **Before them, and not an experiment: the loadout fix** (05 steps A1 and B). In December one refused line cancelled whole kit orders, so most soldiers stayed unarmed once Megapol was lost, and every comparison measures that. The baseline of 2.2 runs without the fix and shows how often it still bites (BM-11). The fixed harness is the control arm below; every experiment reports BM-10 and BM-11.
 
-Each experiment runs under 2.8 on the newest develop binary, with D from 2.7. If the G4 fix has landed, experiments 1 and 2 run on the fixed binary, design unchanged.
+Each experiment runs under 2.8 on the newest develop binary, with D from 2.7. The G4 fix has landed, so experiments 1 and 2 run on the fixed binary, design unchanged.
 
 ### Experiment 1: land-and-leave containment
 
@@ -312,7 +312,7 @@ Each experiment runs under 2.8 on the newest develop binary, with D from 2.7. If
 
 ### Experiment 3: the G4 fix
 
-- **Why.** G4 is the largest known economy difference: 180,000 with 10,000 a week against the original's 100,000 with 80,000. The fix is adopted on its own test (04), not on this result; the experiment measures how far the baseline moves, so later gains are not credited to the harness.
+- **Why.** G4 was the largest known economy difference: 180,000 with 10,000 a week against the original's 100,000 with 80,000. The fix was adopted on its own test (04), not on this result; the experiment measures how far the baseline moves, so later gains are not credited to the harness.
 - **Arms.** Parent and child binary of the fix commit, in two build directories selected by `OA_BUILD_DIR`. Same harness, same data hash.
 - **Check that it acted.** BM-9 reads 100,000 / 80,000 in every child run and 180,000 / 10,000 in every parent run; any other reading voids the run.
 - **Read.** `healthy@D`; balance after each roll; BM-3 by cause; BM-10.

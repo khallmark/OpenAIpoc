@@ -24,18 +24,17 @@ From [08](08-integrated-schedule.md), which books cash, beds, soldiers, guns, cl
 | Case | Base 2 | First hull | Raid 1 | Victory |
 | --- | --- | --- | --- | --- |
 | Original funding (100,000, then 80,000 a week) | Day 23 | 38 | 44 | **84** (68 to 130) |
-| Today's engine (180,000, then 10,000 a week), with cuts | 26 | 44 | 55 | **97** |
+| Engine before fix G4 (180,000, then 10,000 a week), with cuts | 26 | 44 | 55 | **97** |
 | Original funding, lost at the third Monday, with cuts | 30 | 48 | 62 | **102** |
 
 In the last two cases the Cult raids carry the payroll. If a raid brings in 15,000 instead of the assumed 30,000, neither case finishes; stopping the raids early costs a month in the first and months, or the campaign, in the second. Trust the order of events more than any single date: even with full funding, small policy changes move victory by about ten days. The inputs that matter most are guesses: loot per raid, casualties, clips per battle, and when the first UFO is recovered.
 
 ## What is still wrong in the engine
 
-The December work fixed the takeover rule, alien stat scaling, raid objectives, the alien-building research order, alien spread and detection. What remains, in fix order, is in [04](04-engine-fidelity.md). The ones that change play most:
+The opening economy (G4) is fixed in [#151](https://github.com/khallmark/OpenApoc/pull/151): a new game opens with 100,000 and 80,000 a week. The December work fixed the takeover rule, alien stat scaling, raid objectives, the alien-building research order, alien spread and detection. What remains, in fix order, is in [04](04-engine-fidelity.md). The ones that change play most:
 
 | Fix | Today | Original |
 | --- | --- | --- |
-| **G4** | Opens at 180,000 with 10,000 a week. Observed in a real new game | 100,000 and 80,000 a week |
 | **NA-WEAR** (found this month) | The natural armour of aliens and guards never wears, so light guns bounce for ever | It wears away hit by hit |
 | **BD14a+BD16** | A lost base kills everyone and every craft in it | People and craft move to the next base |
 | **BD08, BD04, G8** | Organisation raids on bases need a reload; staff do not dilute the garrison; no bankruptcy | All three apply, so fixing them makes the game harder |
@@ -57,7 +56,7 @@ Survival in those runs did not improve on October. The takeover rule has since c
 ## Do next
 
 1. Run the baseline: 18 runs, up to 18 hours one at a time. The commands are in [06 section 2.2](06-benchmark.md). The checkout needs the CD image at `data/cd.iso`.
-2. Fix G4, then NA-WEAR (04 section 3.1).
+2. Fix NA-WEAR (04 section 3.1). G4 is done.
 3. Fix the harness survival defects: split kit orders by maker, stop the Day-1 base, stop holding fire (05 steps A and B).
 4. Probe land-and-leave from one save, then run it as experiment 1.
 5. Probe one Cult raid and one hull sale. They replace the largest guesses in 08.

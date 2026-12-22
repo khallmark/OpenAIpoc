@@ -4,7 +4,7 @@
 
 **Know first.**
 
-1. The two largest remaining differences make the engine *harder* than the original: the opening economy (`G4`: 180,000 once and 10,000 a week instead of 100,000 and 80,000 a week) and armour that never wears on aliens and guards (`NA-WEAR`). They are the first two fixes. 06 takes its first baseline on the build as it stands and measures `G4` as a parent and child pair.
+1. The opening economy (`G4`) landed after this baseline, in [#151](https://github.com/khallmark/OpenApoc/pull/151): a new game opens with 100,000 and 80,000 a week, as the original does. 06 measures it as a parent and child pair. At the baseline the other large difference that makes the engine *harder* is armour that never wears on aliens and guards (`NA-WEAR`).
 2. Nothing here is measured in a campaign at this baseline. Statuses come from reading code, data and tests.
 3. An original value that is not bound in the binary is never written into the engine; it goes to section 6.
 
@@ -22,6 +22,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | --- | --- | --- | --- | --- | --- |
 | `BD01` | Alien movement and detection never start a base defence. | `game/state/city/building.cpp` `Building::detect`, `alienMovement` | `test_city_rules` `aliens_reaching_a_base_do_not_start_a_defence` | `879d0d73` | The test forces a detection and checks only that the base survives. |
 | `G2` (`G1`, `G3`, `G9`, `SCORE-C7`) | Monday funding: old income credited; cut for good if the Government is hostile or earlier weeks sum below -2,400; score tier; stored cap at half the Government balance. | `game/state/gamestate.cpp` `GameState::weeklyPlayerUpdate` | `test_weekly_funding` `credit_cap_and_debit`, `cutoff_uses_the_previous_weeks`, `cutoff_boundaries` | `879d0d73` | "Hostile" is a float test below -50 (`BD09`). |
+| `G4` | A new game keeps the difficulty's opening balance and weekly income: 100,000 and 80,000 (140,000 - 10,000 x difficulty and 92,000 - 3,000 x difficulty). Nothing is paid or charged before the first Monday. [EXE `FUN_000b94c0`, file `0x11BC47` and `0x11BC5D`; resolved-facts 3.3] | `game/state/gamestate.cpp` `GameState::updateEndOfWeek` | `test_starting_base` `checkNewGameFunding`, all five difficulties | [#151](https://github.com/khallmark/OpenApoc/pull/151) | The original's two quiet Government debits are not reproduced: a new game leaves the Government 2,319,503 (observed), so its cap does not bind. Saves from older builds keep their old balance and income. |
 | `T1` | Takeover only if `rand(0..100) < raw - 100`; raw is twice the displayed percentage. Nothing flips at raw 100 or less: "displayed 49 or less" is safe. | `game/state/shared/organisation.cpp` `Organisation::takeOver` | `test_organisation` `takeover_roll_ufo2p_rules` | `dc0a0409` | No rate check at raw 200; nothing at 0, 1, 50. |
 | `T2` | Each organisation is tested once every 5 hours. | `organisation.h` `TICKS_PER_TAKEOVER_ATTEMPT` | same | `dc0a0409` | Random phase per organisation instead of the original's slot order; not limited to the human city. Fidelity only; no fix planned. |
 | `SCORE-C2` (`BD07`, `T12`) | The original's detection roll; crew weight x100 on Day 1 before 16:00; no forced detection of X-COM buildings. | `building.cpp` `Building::detect`, `updateDetection` | `test_city_rules` `detection_ufo2p_rules`, `detection_weights_from_exe` | `bc4bf2c5` | A timer per building (110 minutes at Superhuman) instead of five buildings every 5 minutes. |
@@ -42,7 +43,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
-| harsher | `G4`; `NA-WEAR`; `BD14a+BD16`; `F02+F05` (`F01`, `F06`, `T13`); `BD03` (`BD05`); `F11b` (`F12`); `SCORE-C6`; `SCORE-C1` | 3.1 |
+| harsher | `NA-WEAR`; `BD14a+BD16`; `F02+F05` (`F01`, `F06`, `T13`); `BD03` (`BD05`); `F11b` (`F12`); `SCORE-C6`; `SCORE-C1` | 3.1 |
 | softer | `G8` (`VC-14`); `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `V-AG-01` (`V-AG-02`, `V-AG-04`); `RR-09+RR-10+F-M12`; `F-M1+F-M2+F-M3` (`F-M4`, `G12`); `F-M7`; `T10`; `F9`; `F6` reset; `F15b`; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
 | harsher, endgame | `TD12` (`TD13`); `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
@@ -69,16 +70,7 @@ Each block has up to six parts. **Original:** the 1997 rule. **Engine:** what de
 
 ### 3.1 First group: the engine is harsher than the original
 
-Order: `G4`, `NA-WEAR`, `BD14a+BD16`, `F02+F05`, `BD03`, then the three small ones. Then re-baseline.
-
-#### `G4` - new-game funding
-
-- **Original.** New game runs the funding routine twice without a report and then overwrites X-COM: balance 140,000 - 10,000 x difficulty and income 92,000 - 3,000 x difficulty, so 100,000 and 80,000. No pay or upkeep is charged at new game. The two quiet passes still debit the Government. [EXE `FUN_000b94c0`, file `0x11BC47` and `0x11BC5D`; resolved-facts 3.3]
-- **Engine.** `GameState::startGame` ends with `updateEndOfWeek(true)`, which runs `updateOrgFinances` and `weeklyPlayerUpdate` before `initState` has let `City::initCity` fill `Organisation::buildings`. The Government therefore has only its data balance of 20,000. The pass credits X-COM's 80,000 and caps the next income at half that balance: **180,000 in the bank and a stored income of 10,000**. The stored income then moves only by the weekly score tier (nothing for a week score of 0 to 400, at most +25% above 12,800): ten top-tier weeks to pass 80,000 [DERIVED 10,000 x 1.25^10 = 93,000]. Observed at the baseline: a real new game at difficulty 4 opens at 180,000 with 10,000, and three weekly passes, called directly without running the clock, leave 167,300, 154,600 and 141,900 (three seeds, identical; the other four difficulties also fall to 10,000). No test pins it. [ENGINE `game/state/gamestate.cpp` `startGame`, `updateEndOfWeek`, `weeklyPlayerUpdate`; `data/difficulty4_patch/gamestate/organisations.xml`]
-- **Change.** In `updateEndOfWeek`, skip `updateOrgFinances()` and `weeklyPlayerUpdate()` when `gameStart` is true; keep `updateUfoGrowth()` and `updateItemMarket()`. X-COM keeps the patch values. The two `updateOrgFinances()` calls in `initState` stay. The Government's two quiet debits are not reproduced: a new game leaves it 2,319,503 (observed), so they are immaterial and its cap no longer binds.
-- **Test first.** `new_game_funding` in `tests/test_weekly_funding.cpp`: `startGame`, `initState` and `fillPlayerStartingProperty` at difficulty 4 with the default layout. Assert 100,000 and 80,000 at the start. Zero the week score, roll one Monday, assert income 80,000 and balance 157,300 [DERIVED 100,000 + 80,000 - 18,000 pay - 4,700 upkeep]. Today it reads 180,000 and 10,000.
-- **Play.** Weekly net goes from -12,700 to +57,300 on the starting payroll, and opening cash from 180,000 to 100,000. 08 carries both: original funding reaches victory on Day 84; today's funding needs the cuts of its variant b and reaches Day 97. 01's cash tables assume the fix. Until then the harness reads funds and income from the game.
-- **Risk.** It moves every benchmark number. 06 measures it as the parent and child binaries of this commit (its experiment 3); the child arm is the baseline afterwards. The test pins the default base layout.
+Order: `NA-WEAR`, `BD14a+BD16`, `F02+F05`, `BD03`, then the three small ones. Then re-baseline.
 
 #### `NA-WEAR` - natural armour wears, and hits on X-COM are capped
 
@@ -254,7 +246,7 @@ Order: `TD12`, `T4/F14`, then the growth stop and the wave in one commit, then `
 ## 4. Traps
 
 1. **The Corporate Boss exemption is the turret record.** `Agent::applyBattleDifficulty` skips the type `AGENTTYPE_CORPORATE_BOSS`. That record (record 5, image id 0x15) *is* the base turret: the data gives it health 500, armour 35 and the gun-emplacement damage modifier. In the original the tactical program creates and scales turrets, so the exemption never reaches them. Today it does nothing: no code spawns that type, and turrets are separate patch types. If the turret fix spawns record 5 as the turret, turrets will skip scaling and stay at 500 and 35. Keep distinct turret type ids, or remove the exemption, and let `turret_record` prove it; the existing scaling test leaves that type out and would not notice.
-2. **`G8` at new game.** While `G4` is open, `weeklyPlayerUpdate` runs once at new game. A bankruptcy test added to it must be guarded by the game-start flag, or land after `G4`.
+2. **`G8` at new game.** Since `G4` landed, `weeklyPlayerUpdate` does not run at new game, so a bankruptcy test added to it needs no guard. Keep it inside that function: `updateEndOfWeek(true)` still runs at new game.
 3. **Tests that assert the wrong rule.** Each passes today and must change with its fix:
 
 | Test | File | Asserts | Fix |
