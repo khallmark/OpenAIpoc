@@ -44,15 +44,16 @@ function weapon(id){
  return armory[id]={id,row,speed:speed*16,step:speed/9,guided:!!guided,turn,explosion,damage,range:range/2,ttl,steps,runs};
 }
 // Default fittings and muzzles in craft.js axes (+X starboard, +Y nose, +Z
-// up, voxels). The vehicles branch can replace them with fleet.loadouts and
-// fleet.hardpoints, one VEQUIPMENTTYPE_* ID and muzzle list per slot.
+// up, voxels), measured on the model library's craft. A launcher fires one
+// missile from each of its points. The vehicles branch can replace them with
+// fleet.loadouts and fleet.hardpoints, one VEQUIPMENTTYPE_* ID and muzzle list per slot.
 const FITTINGS={
- bike:[['40MM_AUTO_CANNON',[[1.45,3.53,-.68]]]],
- valk:[['LANCER_7000_LASER_GUN',[[-4.81,2.8,-2.99]]],
-  ['JANITOR_MISSILE_ARRAY',[[4.03,-1.65,-3.2],[4.81,-1.65,-3.2],[5.59,-1.65,-3.2]]]],
- hawk:[['RENDOR_PLASMA_GUN',[[0,10.6,-3.23]]],
-  ['PROPHET_MISSILE_ARRAY',[[-5.8,-2.91,-3.44],[-4.03,-2.91,-3.44],[-5.8,-2.91,-4.13],[-4.03,-2.91,-4.13]]],
-  ['JANITOR_MISSILE_ARRAY',[[3.97,-3.85,-3.6],[4.75,-3.85,-3.6],[5.53,-3.85,-3.6]]]],
+ bike:[['40MM_AUTO_CANNON',[[1.62,3.21,-2.41]]]],
+ valk:[['LANCER_7000_LASER_GUN',[[-5.1,-.68,-2.61]]],
+  ['JANITOR_MISSILE_ARRAY',[[4.32,-1.41,-2.68],[5.1,-1.41,-2.68],[5.88,-1.41,-2.68]]]],
+ hawk:[['RENDOR_PLASMA_GUN',[[0,12.76,-2.81]]],
+  ['PROPHET_MISSILE_ARRAY',[[-6.08,4.69,-1.76],[-4.32,4.69,-1.76],[-6.08,4.69,-2.44],[-4.32,4.69,-2.44]]],
+  ['JANITOR_MISSILE_ARRAY',[[4.42,4.69,-2.1],[5.2,4.69,-2.1],[5.98,4.69,-2.1]]]],
  scout:[['LIGHT_DISRUPTOR_BEAM',[[1.46,10.1,-13],[-1.46,10.1,-13]]]]
 };
 function fittings(model){
