@@ -186,6 +186,15 @@ index, so props carry no artwork, except that shrubs and pines paint their
 leaves from the original sprite. `chairs.js` holds the cantilever chair: 37 tags
 across 25 tilesets use one mesh, and only cushion color and placement vary.
 
+Every prop comes in two sets, picked with **Vanilla** and **Enhanced** in the header
+or the V key. Vanilla follows the sprites. Enhanced goes past them: `enhanced.js`
+smooths the edges, shades the corners and gives each ink a material such as wood,
+leather, chrome or porcelain, and lit screens and lamps light the room.
+`props/enhanced` has a file for each kind, with its materials and, where it has
+one, its finer shape. Both sets share tags, positions, colors and moving parts,
+so switching never changes the map or a firefight. Add `/enhanced` to a map link
+to open it that way.
+
 Parts drawn with `moving` animate: fan blades, screens, and lamps with their
 light beams. The renderer adds them after the cached still image, so a room
 without them costs nothing extra. Reduced motion holds them still.

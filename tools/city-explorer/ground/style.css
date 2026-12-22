@@ -19,7 +19,7 @@ button:disabled { opacity: .35; cursor: default; }
 button[aria-pressed=true], button[aria-pressed=true]:hover:not(:disabled) { background: #204451; color: var(--cyan); }
 :focus-visible { outline: 2px solid var(--cyan); outline-offset: -2px; }
 #location button, #minus, #plus { font-size: 23px; font-weight: 400; }
-#modes { margin-left: auto; }
+#looks { margin-left: auto; }
 #city, #vehicles, #library { display: flex; align-items: center; color: #ffce87; font-weight: 600; text-decoration: none; padding: 10px; white-space: nowrap; border-radius: 6px; }
 #city .short { display: none; }
 #city:hover, #vehicles:hover, #library:hover { background: #25394c; }
@@ -28,22 +28,25 @@ button[aria-pressed=true], button[aria-pressed=true]:hover:not(:disabled) { back
 @media(max-width: 770px) {
   #city, #vehicles, #library { order: 1; }
   #city ~ #modes { order: 2; margin: 0 0 0 auto; }
+  #city ~ #looks { order: 3; margin: 0 auto; }
   #city ~ #layout { width: 39%; }
 }
 @media(max-width: 770px) and (min-height: 501px) {
   #city ~ #location { flex-basis: 50%; }
 }
-@media(max-width: 1450px) {
+@media(max-width: 1550px) {
   #city ~ #brand { display: none; }
 }
-@media(max-width: 1140px) {
+@media(max-width: 1400px) {
   #modes svg { display: none; }
-  #modes button, #city, #vehicles, #library { padding: 0 6px; font-size: 12px; min-height: 34px; }
+  #modes button, #looks button, #city, #vehicles, #library { padding: 0 6px; font-size: 12px; min-height: 34px; }
 }
-@media(max-width: 920px) {
+@media(max-width: 1120px) {
   #city .short { display: inline; }
   #city .long { display: none; }
-  #city ~ #location { min-width: 0; flex-grow: 1; }
+  #city ~ #location { min-width: 0; flex: 1 1 200px; }
+  header { flex-wrap: wrap; }
+  #city ~ #looks { order: 3; margin: 0 auto; }
   #city ~ #location select { min-width: 0; flex: 1; }
   #city ~ #layout { min-width: 0; }
 }
@@ -96,7 +99,7 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
   #brand { margin-right: 0; }
   header { padding: 10px; gap: 6px; }
   #tileset { width: 185px; }
-  #layout { width: 165px; }
+  #layout { width: 140px; }
 }
 @media(max-width: 770px) {
   header { flex-wrap: wrap; }
@@ -124,6 +127,8 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
 @media(max-height: 500px) {
   #brand, footer { display: none; }
   header { flex-wrap: nowrap; }
+  /* A phone on its side has no room left. Turn it upright to switch. */
+  #city ~ #looks { display: none; }
   #modes svg { display: none; }
   #layout, #tileset { width: 20vw; }
   aside.tool { max-height: 96%; }
