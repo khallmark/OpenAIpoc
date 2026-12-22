@@ -15,8 +15,8 @@ D=$PWD/.amp/in/orb-backup/release-audit
 mkdir -p "$D/web"
 uv run "$V/ground/assemble.py" "$ISO" "$PWD"
 node "$V/ground/validate.mjs"
-gh release download viewer-ground-v3 -R khallmark/OpenApoc -p ground-full.tar -D "$D"
-echo "fd19152508145724b4a3b08bc8251b6f18f99d2519b79782d7493983ea3de82a  $D/ground-full.tar" | sha256sum -c -
+gh release download viewer-ground-v4 -R khallmark/OpenApoc -p ground-full.tar -D "$D"
+echo "b17fc5f85657b410dbb554eda5690033ceb44db74e5f6a3450fabdbb60d660d6  $D/ground-full.tar" | sha256sum -c -
 mkdir "$D/web/full"
 tar xf "$D/ground-full.tar" -C "$D/web/full"
 REDUCED=$V/scenes
