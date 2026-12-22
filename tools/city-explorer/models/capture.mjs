@@ -21,7 +21,8 @@ const types = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/ja
 const profile = mkdtempSync(join(tmpdir(), "models-"));
 let child, images = 0, failed = false;
 const finish = (code) => { clearTimeout(timer); child.once("exit", () => { rmSync(profile, { recursive: true, force: true, maxRetries: 5 }); console.log(`${images} images in ${output}`); process.exit(code); }); child.kill(); };
-const timer = setTimeout(() => { console.error("Timed out"); finish(1); }, 110000);
+// Software rendering on a machine without a GPU takes seconds per view.
+const timer = setTimeout(() => { console.error("Timed out"); finish(1); }, 900000);
 const server = createServer((req, res) => {
   const url = new URL(req.url, "http://x"), path = normalize(decodeURIComponent(url.pathname));
   if (req.method === "POST") {
@@ -41,6 +42,6 @@ const server = createServer((req, res) => {
   res.setHeader("content-type", types[extname(file)] ?? "application/octet-stream");
   res.end(readFileSync(file));
 }).listen(0, "127.0.0.1", () => {
-  child = spawn(chrome, ["--headless=new", `--user-data-dir=${profile}`, "--use-angle=metal", "--ignore-gpu-blocklist", "--no-first-run", "--hide-scrollbars",
+  child = spawn(chrome, ["--headless=new", `--user-data-dir=${profile}`, ...(process.platform === "darwin" ? ["--use-angle=metal"] : ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--no-sandbox"]), "--ignore-gpu-blocklist", "--no-first-run", "--hide-scrollbars",
     `http://127.0.0.1:${server.address().port}/models/capture.html`], { stdio: "ignore" });
 });
