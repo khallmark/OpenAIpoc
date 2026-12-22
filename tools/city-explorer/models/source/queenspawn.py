@@ -6,24 +6,73 @@ from kit import *
 
 R = "queenspawn"
 HIDE, SKIN, VEIN, CLAW, GILL = (f"{R}.{s}" for s in ("hide", "skin", "vein", "claw", "gill"))
-JOINTS = 7
+JOINTS = 10
+ROOT = 5  # the first steps of each tentacle belong to the head
+LENGTH = 43.0  # the same in all five sprites
 HEAD = Vector((0, -13.5, 8.8))
-REACH = 1.55  # the sprites show longer, thinner tentacles than the plate
 
 # distance along the body, centre height, half width, half height
 BODY = [(-18.5, 8.7, 0.05, 0.05), (-18.3, 8.7, 1.5, 1.4), (-17.5, 8.7, 2.9, 2.8), (-15.6, 8.8, 4.5, 4.4), (-12.4, 8.8, 5.1, 5.1), (-6.5, 9.0, 6.5, 6.8),
         (0, 8.6, 7.9, 7.9), (6, 7.6, 7.9, 7.0), (12, 6.4, 6.8, 5.9), (18, 5.0, 5.2, 4.6), (23, 3.8, 3.7, 3.4), (28.5, 3.2, 2.5, 2.4), (32.5, 3.2, 1.4, 1.4), (35, 3.5, 0.05, 0.05)]
 
-# Root direction on the head (degrees left, degrees up), then the path as
-# (forward, left, up) offsets from the head centre.
-TENTACLES = [
-    ((46, 30), [(6.0, 4.6, 3.4), (9.5, 6.2, 5.6), (13.5, 6.6, 5.0), (16.5, 7.6, 2.4), (19.5, 9.0, 1.4), (22.0, 9.4, 2.6)]),
-    ((-40, 34), [(6.0, -4.0, 4.0), (9.0, -4.6, 6.8), (12.5, -4.4, 7.0), (15.5, -5.2, 4.2), (18.0, -7.0, 2.2), (20.8, -7.6, 2.8)]),
-    ((78, 2), [(4.0, 7.0, -0.4), (6.5, 9.8, 0.6), (9.5, 11.4, -0.8), (12.0, 11.6, -3.6), (14.5, 12.6, -4.8), (17.0, 13.8, -4.2)]),
-    ((-76, 0), [(4.2, -7.0, -0.6), (7.0, -9.4, 0.2), (10.4, -10.2, -1.4), (13.0, -11.2, -4.0), (15.6, -12.8, -4.8), (18.2, -13.0, -3.8)]),
-    ((34, -30), [(5.8, 3.6, -3.0), (8.6, 4.6, -5.2), (12.0, 4.2, -6.4), (15.4, 3.2, -6.0), (18.6, 3.0, -4.6), (21.0, 4.0, -3.4)]),
-    ((-32, -30), [(5.8, -3.4, -3.0), (8.8, -3.8, -5.4), (12.4, -3.0, -6.6), (16.0, -2.2, -5.6), (19.0, -2.4, -4.4), (21.6, -1.6, -4.4)]),
+# Root direction on the head (degrees left, degrees up), from the creature's
+# right to its left, and the direction each tentacle rests in.
+ROOTS = [((-56, 8), (-34, 2)), ((-24, 38), (-18, 13)), ((-36, -24), (-9, -5)), ((24, 38), (10, 14)), ((36, -24), (18, -5)), ((56, 8), (34, 2))]
+
+# The gestures of the plate, as (forward, left, up) from the head centre.
+PLATE = [
+    [(4, -6, 0), (9, -10, 1.5), (15, -12, 3), (21, -12, 2), (27, -14, -0.5), (32, -18, -1), (36, -21, 1.5)],
+    [(6, -3.5, 4), (11, -5, 7.5), (17, -6, 9), (23, -6, 7), (28, -6.5, 3), (31, -8, -1.5), (34, -9, -3.4), (38, -9, -3.4)],
+    [(6, -3, -3), (11, -4, -3.4), (17, -4.5, -3.4), (23, -2, -3.4), (25, 2, -3.4), (22, 4.5, -3.4), (17, 4.5, -2), (13, 3, -1)],
+    [(6, 4, 3.5), (11, 6, 6.5), (17, 8, 7), (22, 11, 5), (27, 13, 1.5), (31, 13.5, -3), (35, 12, -3.4)],
+    [(6, 3, -3), (11, 5, -3.4), (17, 6, -3.4), (23, 8, -3.4), (29, 7, -3.4), (34, 3, -3.4), (38, 0, -3.4)],
+    [(3, 7, 0), (6, 12, 1), (11, 16, 0.5), (17, 18, -1.5), (23, 18, -3.4), (28, 16, -3.4), (33, 12, -3.4)],
 ]
+
+# Where the tentacles go in each original facing, in model axes. A sprite fixes
+# two directions; the constant length and the ground settle the third.
+SWINGS = {
+    0: [
+        [(-0.5, -20, 10), (1, -23.5, 11.5), (2.5, -26, 14), (4, -28, 17.5), (5.5, -30, 20.5), (7, -32, 24), (9, -35, 25.5), (11.5, -38, 26), (14, -41, 26.5), (17, -44, 26.5)],
+        [(0.5, -21, 10), (1.5, -24.5, 11), (3.5, -28, 11.5), (6, -31.5, 11.5), (8, -35, 11.5), (10, -38.5, 12), (11.5, -41.5, 14), (12.5, -44.5, 16.5), (15, -47.5, 17), (17.5, -51, 17)],
+        [(0.5, -21, 9.5), (1.5, -25, 10), (3.5, -28.5, 9.5), (6, -31.5, 9.5), (8.5, -35, 9), (11, -38.5, 8.5), (13.5, -41.5, 8), (16, -45, 8), (17, -48.5, 8.5), (17.5, -52, 11)],
+        [(4, -20.5, 7.5), (7, -23, 7), (10, -25.5, 6.5), (13, -28.5, 5.5), (16, -31, 5), (19, -33.5, 4), (22.5, -36, 3.5), (25.5, -38.5, 2.5), (28.5, -41.5, 2), (32, -43.5, 1)],
+        [(3.5, -20, 8), (6, -23, 9), (9, -25.5, 9.5), (12, -28.5, 10), (15, -31, 10.5), (18.5, -33.5, 11.5), (21.5, -35.5, 12), (25, -38, 12.5), (28, -40.5, 13.5), (31, -43, 14)],
+        [(3.5, -19.5, 8.5), (5.5, -22.5, 10), (8.5, -25.5, 11), (11.5, -28, 12), (14.5, -30.5, 13), (17.5, -33, 14), (20.5, -35.5, 15), (24, -38, 16.5), (27, -40, 17.5), (30, -42.5, 18.5)],
+    ],
+    1: [
+        [(-5.5, -16, 10.5), (-9.5, -16, 10.5), (-13.5, -16, 10), (-17, -16.5, 8.5), (-21, -16.5, 7.5), (-24, -15, 9), (-24.5, -15.5, 13), (-24.5, -18.5, 16), (-23.5, -22.5, 16), (-22.5, -26.5, 15.5)],
+        [(-3, -19, 12), (-4.5, -22.5, 14), (-5.5, -26, 15.5), (-5.5, -30, 16), (-6, -34, 15.5), (-6.5, -38, 16), (-7, -41.5, 17.5), (-8, -44, 20.5), (-8, -48.5, 21.5), (-8, -52.5, 21.5)],
+        [(-3, -19.5, 11.5), (-4.5, -23, 13.5), (-5.5, -27, 14.5), (-5.5, -31, 14), (-5, -34.5, 13), (-4.5, -38.5, 12), (-4, -42.5, 11), (-4.5, -46.5, 11.5), (-6, -49.5, 14), (-7.5, -52.5, 16)],
+        [(-1.5, -19, 11.5), (-0.5, -22, 13.5), (0, -25.5, 16), (1, -29, 18), (2, -32.5, 20), (3, -36, 21.5), (4.5, -39.5, 22.5), (6, -43.5, 23.5), (8, -46.5, 24), (9.5, -50, 25.5)],
+        [(-1.5, -20, 11), (-1.5, -24, 12.5), (-0.5, -27.5, 13), (1, -31.5, 13), (2, -35.5, 13), (4.5, -39, 12.5), (7, -41.5, 11.5), (10, -44.5, 11), (11.5, -48.5, 10.5), (13, -52, 10)],
+        [(-0.5, -20, 11), (0, -23.5, 12.5), (1.5, -27, 14), (3.5, -30.5, 14.5), (5.5, -34, 15), (7, -38, 16), (9, -41, 16.5), (11.5, -44.5, 16.5), (14.5, -46.5, 18), (17, -47.5, 21)],
+    ],
+    2: [
+        [(-6, -16.5, 11), (-10, -18, 12.5), (-13, -20.5, 13.5), (-16.5, -22.5, 14), (-20, -24.5, 15), (-23.5, -25.5, 17), (-26, -24, 20.5), (-29, -24, 23), (-32, -27, 22.5), (-34.5, -30, 21.5)],
+        [(-5.5, -17.5, 11), (-9, -19.5, 12.5), (-12, -22, 13), (-15, -25, 13), (-18, -28, 13), (-21, -30.5, 13), (-24.5, -32.5, 13.5), (-28, -34, 15.5), (-31.5, -34.5, 17), (-34.5, -36.5, 16.5)],
+        [(-5, -17.5, 11.5), (-7.5, -20.5, 13.5), (-10.5, -23, 14.5), (-13.5, -25.5, 15.5), (-16.5, -28, 16), (-20, -30.5, 16.5), (-23, -33, 15), (-26, -35, 13), (-29.5, -36, 13.5), (-33.5, -37, 14)],
+        [(-5.5, -18, 10.5), (-8.5, -20.5, 11), (-11, -23.5, 10.5), (-13.5, -26.5, 8.5), (-16.5, -28, 8), (-20.5, -29, 9), (-23.5, -31.5, 7.5), (-26.5, -33.5, 5.5), (-30, -35, 6.5), (-33.5, -37.5, 6.5)],
+        [(-4, -18.5, 11), (-5.5, -22, 13), (-7, -25.5, 14.5), (-8.5, -29.5, 15), (-10.5, -33, 14.5), (-13, -35.5, 12.5), (-16.5, -37, 11), (-19.5, -37, 8.5), (-19.5, -34.5, 5.5), (-18.5, -30.5, 5)],
+        [(-5.5, -18, 10), (-9, -20.5, 10.5), (-11.5, -23.5, 10), (-14, -27, 9), (-16.5, -30, 8.5), (-19, -33.5, 8.5), (-19.5, -37, 7.5), (-18, -40, 5.5), (-19, -43.5, 3.5), (-20.5, -47, 2)],
+    ],
+    3: [
+        [(-7.5, -15, 10), (-11.5, -17, 11), (-15, -19, 12.5), (-18.5, -20.5, 14), (-22, -21.5, 16), (-25.5, -22, 18.5), (-27.5, -20.5, 22), (-30, -19, 25.5), (-33, -21, 26.5), (-36.5, -23.5, 27)],
+        [(-7.5, -15.5, 9.5), (-11, -17.5, 10.5), (-14.5, -19, 11.5), (-18, -20.5, 13), (-22, -21.5, 15), (-25.5, -23, 16.5), (-29, -24, 18), (-32, -23.5, 20.5), (-36, -25, 22), (-39.5, -27, 22.5)],
+        [(-7, -16, 9.5), (-10.5, -18, 10.5), (-14, -20, 11.5), (-18, -22, 13), (-21.5, -23.5, 14.5), (-25, -25, 16.5), (-28.5, -26, 18.5), (-32, -28, 19.5), (-35, -30.5, 20), (-38.5, -32, 22)],
+        [(-7, -15.5, 8.5), (-11, -17, 8.5), (-15, -18.5, 8.5), (-19, -20, 8.5), (-22.5, -21.5, 7.5), (-26, -23, 7), (-30, -23, 7.5), (-34, -23, 9.5), (-37.5, -22.5, 11), (-41.5, -23, 12)],
+        [(-7, -16.5, 9.5), (-10, -19, 10.5), (-13.5, -21.5, 11.5), (-17, -24, 12), (-20, -27, 12), (-23.5, -29, 13.5), (-26.5, -30.5, 15.5), (-30, -33.5, 15.5), (-29, -35, 12.5), (-26, -32.5, 11)],
+        [(-6.5, -16.5, 9), (-10, -19, 10), (-13.5, -21.5, 10.5), (-16.5, -24, 11), (-20, -26.5, 10.5), (-23.5, -28.5, 10.5), (-27, -30, 10), (-28.5, -31.5, 7), (-32, -33.5, 6), (-35.5, -35.5, 6.5)],
+    ],
+    7: [
+        [(3.5, -18, 8), (7.5, -19, 7.5), (11.5, -20, 7.5), (15.5, -20.5, 7.5), (19.5, -21.5, 7), (23.5, -22, 7), (27.5, -22.5, 7.5), (31.5, -23, 8), (36, -23, 8.5), (40, -23.5, 9)],
+        [(4.5, -17, 8), (8.5, -17.5, 7.5), (12.5, -18.5, 7), (16.5, -19, 7.5), (20, -18.5, 9.5), (24, -19, 10), (27.5, -20.5, 9), (31, -22, 8), (35, -22.5, 7.5), (39, -23, 7)],
+        [(5, -15.5, 8.5), (9, -16, 8.5), (13, -17, 8.5), (17, -17.5, 8.5), (21, -18, 9), (25, -18.5, 9), (29, -19.5, 9), (33, -20.5, 8.5), (37, -21, 9), (41, -21.5, 9)],
+        [(5.5, -15, 8.5), (9.5, -15.5, 8.5), (13.5, -16, 8.5), (17.5, -16.5, 8.5), (21.5, -17, 8.5), (25.5, -17.5, 9), (29.5, -17.5, 10), (33.5, -18.5, 10), (37.5, -19.5, 9.5), (41, -21.5, 8.5)],
+        [(5.5, -14, 8), (9.5, -14.5, 7), (13.5, -14, 6.5), (18, -14, 6.5), (21.5, -13.5, 7.5), (25.5, -12.5, 8.5), (29, -13.5, 7.5), (33, -14.5, 6.5), (37, -15, 5.5), (41, -15, 4.5)],
+        [(5.5, -14, 9), (9.5, -13.5, 9.5), (13.5, -12.5, 10), (17.5, -12, 10.5), (21.5, -11, 11), (25.5, -11, 11), (29.5, -11.5, 10.5), (33.5, -12, 10), (37, -11, 12.5), (40.5, -10, 14)],
+    ],
+}
 
 
 def surface(turn, y, lift=0.0):
@@ -42,7 +91,7 @@ def surface(turn, y, lift=0.0):
 
 
 def trunk(y):
-    t = smoothstep(-8.0, -13.5, y)
+    t = smoothstep(-6.0, -13.5, y)
     if t >= 1:
         return "head"
     if y < 4:
@@ -75,11 +124,11 @@ def paints():
     def skin(n, c, r):
         # mask runs from the head (0) to the wrist (1): rings, then a purple cuff.
         t = n.attr()
-        ring = n.math("ADD", n.math("MULTIPLY", n.math("SINE", n.math("ADD", n.math("MULTIPLY", t, 340.0), n.math("MULTIPLY", n.noise(0.7, 2), 5.0))), 0.5), 0.5)
-        ring = n.math("MULTIPLY", ring, n.ramp(t, 0.05, 0.22))
+        ring = n.math("ADD", n.math("MULTIPLY", n.math("SINE", n.math("ADD", n.math("MULTIPLY", t, 557.0), n.math("MULTIPLY", n.noise(0.7, 2), 5.0))), 0.5), 0.5)
+        ring = n.math("MULTIPLY", ring, n.ramp(t, 0.03, 0.13))
         c = n.mix(n.math("MULTIPLY", n.ramp(n.noise(0.5, 4), 0.42, 0.66), 0.5), c, rgb(0x68700A))
-        c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, ring), n.math("MULTIPLY", n.ramp(t, 0.05, 0.22), 0.28)), c, rgb(0x4A5206))
-        c = n.mix(n.math("MULTIPLY", n.ramp(t, 0.84, 0.95), 0.92), c, rgb(0x6E3A3C))
+        c = n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, ring), n.math("MULTIPLY", n.ramp(t, 0.03, 0.13), 0.28)), c, rgb(0x4A5206))
+        c = n.mix(n.math("MULTIPLY", n.ramp(t, 0.89, 0.94), 0.92), c, rgb(0x6E3A3C))
         return c, r, (ring, 0.075)
 
     material(SKIN, 0x8F9610, 0.27, 0.0, custom=skin, grime=(0x1C1E06, 0.5), bevel=0.9, grime_size=1.6)
@@ -93,31 +142,43 @@ def skeleton(paths):
              "head": ("body", tuple(HEAD), tuple(HEAD + Vector((0, -4, 0))))}
     for i, p in enumerate(paths, 1):
         for j in range(JOINTS):
-            a, b = p[round(j * (len(p) - 1) / JOINTS)], p[round((j + 1) * (len(p) - 1) / JOINTS)]
+            a, b = p[ROOT + j * (len(p) - 1 - ROOT) // JOINTS], p[ROOT + (j + 1) * (len(p) - 1 - ROOT) // JOINTS]
             bones[f"tentacle{i}_{j + 1}"] = ("head" if j == 0 else f"tentacle{i}_{j}", tuple(a), tuple(b))
     return rig("rig", bones)
 
 
 def centre_lines():
+    """Rest pose: an open fan, so that every pose bends the skin evenly."""
     out = []
-    for (left, up), points in TENTACLES:
-        a, b = math.radians(left), math.radians(up)
-        d = Vector((sin(a) * cos(b), -cos(a) * cos(b), sin(b)))
-        keys = [HEAD + d * 1.8, HEAD + d * 4.4] + [HEAD + Vector((x * (1 + 0.012 * f), -5 - (f - 5) * REACH, z * 1.15 + 0.13 * f)) for f, x, z in points]
-        keyed = [(k, *p) for k, p in enumerate(keys)]
-        line = [Vector(curve(keyed, k * (len(keys) - 1) / 60)) for k in range(61)]
-        # Even spacing keeps rings and joints regular.
-        length = [0]
-        for p, q in zip(line, line[1:]):
-            length.append(length[-1] + (q - p).length)
-        even = []
-        for k in range(43):
-            want, j = length[-1] * k / 42, 0
-            while j < 59 and length[j + 1] < want:
-                j += 1
-            even.append(line[j].lerp(line[j + 1], (want - length[j]) / max(1e-6, length[j + 1] - length[j])))
-        out.append(even)
+    for (left, up), (yaw, rise) in ROOTS:
+        d, f = (Vector((sin(a) * cos(b), -cos(a) * cos(b), sin(b))) for a, b in ((math.radians(left), math.radians(up)), (math.radians(yaw), math.radians(rise))))
+        line, step = [HEAD + d * 1.8], LENGTH / 65
+        for k in range(65):
+            line.append(line[-1] + d.lerp(f, smoothstep(1.5, 11, k * step)).normalized() * step)
+        out.append(line)
     return out
+
+
+def reach(arm, targets, yaw=0, lift=0):
+    """Turn the head and lay every tentacle along its target points."""
+    head = Matrix.Rotation(math.radians(yaw), 3, "Z") @ Matrix.Rotation(math.radians(-lift), 3, "X")
+    pose = {"head": (head,)}
+    for i, points in enumerate(targets, 1):
+        bones = [arm.data.bones[f"tentacle{i}_{j}"] for j in range(1, JOINTS + 1)]
+        at, turned = HEAD + head @ (bones[0].head_local - HEAD), head
+        points = [p for p in points if (Vector(p) - HEAD).length > (at - HEAD).length + 2]
+        keyed = [(k, *p) for k, p in enumerate([at, *points])]
+        line = [Vector(curve(keyed, k / 40)) for k in range(40 * len(points) + 1)]
+        k = 0
+        for b in bones:
+            rest = b.tail_local - b.head_local
+            while k < len(line) - 1 and (line[k] - at).length < rest.length:
+                k += 1
+            aim = (line[k] - at if (line[k] - at).length > 0.5 * rest.length else line[-1] - line[-20]).normalized()
+            now = (turned @ rest).rotation_difference(aim).to_matrix() @ turned
+            pose[b.name] = (turned.inverted() @ now,)
+            at, turned = at + aim * rest.length, now
+    return pose
 
 
 def build():
@@ -135,28 +196,30 @@ def build():
     # Tentacles: a flared root that leaves the head on a tangent.
     for i, p in enumerate(paths, 1):
         def weight(t, i=i):
-            if t < 0.10:
-                k = smoothstep(0.02, 0.10, t)
+            x = (t * 65 - ROOT) / 6
+            if x < 0.5:
+                k = smoothstep(-0.4, 0.5, x)
                 return {"head": 1 - k, f"tentacle{i}_1": k} if k else "head"
-            x = t * JOINTS - 0.5
+            x -= 0.5
             j = min(JOINTS - 1, max(0, math.floor(x)))
             k = min(1, max(0, x - j))
             a, b = f"tentacle{i}_{j + 1}", f"tentacle{i}_{min(JOINTS, j + 2)}"
             return {a: 1 - k, b: k} if a != b and k else a
 
         def radius(t):
-            r = lerp(1.02, 0.66, min(1, t * 1.15))
-            r += 1.8 * (1 - smoothstep(0.0, 0.17, t))
-            return r + 0.24 * smoothstep(0.80, 0.92, t) - 0.30 * smoothstep(0.93, 1.0, t)
-        m.tube(p, radius, SKIN, sides=12, weight=weight, mask=lambda t: t, caps=False)
+            r = lerp(1.1, 0.74, min(1, t * 1.6))
+            r += 1.5 * (1 - smoothstep(0.0, 0.15, t))
+            # The sprites end every tentacle in a club twice its width.
+            return r + 0.55 * smoothstep(0.885, 0.945, t) - 0.12 * smoothstep(0.97, 1.0, t)
+        m.tube(p, radius, SKIN, sides=10, weight=weight, mask=lambda t: t, caps=False)
         # Two-pronged claw, like a cloven hoof.
         m.bone = f"tentacle{i}_{JOINTS}"
         end, d = p[-1], (p[-1] - p[-4]).normalized()
         flat = d.cross(Vector((0, 0, 1))).normalized()
-        m.tube([end - d * 0.25, end + d * 0.18], 0.68, CLAW, sides=12)
+        m.tube([end - d * 0.4, end + d * 0.25], 1.13, CLAW, sides=12)
         for s in (-1, 1):
-            tip = [end + flat * s * o + d * f for o, f in ((0.30, -0.2), (0.44, 0.45), (0.46, 1.10), (0.30, 1.75), (0.10, 2.15))]
-            m.tube(tip, lambda t: [0.50, 0.52, 0.42, 0.22, 0.02][round(t * 4)], CLAW, sides=9, shape=lambda t, a: 1.0 + 0.22 * abs(sin(a)))
+            tip = [end + flat * s * o + d * f for o, f in ((0.50, -0.3), (0.72, 0.7), (0.76, 1.7), (0.52, 2.7), (0.18, 3.3))]
+            m.tube(tip, lambda t: [0.82, 0.86, 0.70, 0.37, 0.03][round(t * 4)], CLAW, sides=9, shape=lambda t, a: 1.0 + 0.22 * abs(sin(a)))
 
     # Mouth: short ribbed trunk, dark throat and two rings of teal teeth.
     m.bone = "head"
@@ -217,18 +280,20 @@ def build():
     ob = m.object(arm)
     bake([ob], 1024, occlusion=3.5)
 
-    # The five facings of the original only swing the head and tentacles.
-    def curl(phase, yaw=0.0, sway=1.0):
-        pose = {"head": (0, 0, yaw)}
+    plate = reach(arm, [[HEAD + Vector((left, -forward, up)) for forward, left, up in p] for p in PLATE])
+
+    def sway(phase):
+        pose = {**plate, "tail": (0, 0, 3.5 * sin(phase * TAU))}
         for i in range(1, 7):
             for j in range(1, JOINTS + 1):
-                w = phase * TAU + i * 1.9 - j * 0.75
-                pose[f"tentacle{i}_{j}"] = ((2.0 + 1.1 * j) * sin(w) * sway, 0, (1.6 + 1.2 * j) * sin(w * 1 + 1.3 + i) * sway)
-        pose["tail"] = (0, 0, 3.5 * sin(phase * TAU) * sway)
+                w = phase * TAU + i * 1.9 - j * 0.55
+                turn = Euler((math.radians((1.0 + 0.45 * j) * sin(w)), 0, math.radians((1.0 + 0.5 * j) * sin(w + 1.3 + i))))
+                pose[f"tentacle{i}_{j}"] = (pose[f"tentacle{i}_{j}"][0] @ turn.to_matrix(),)
         return pose
-    clip(arm, "idle", [(k * 0.5, curl(k / 8)) for k in range(9)])
-    for d in (0, 1, 2, 3, 7):
-        still = curl(0, -45 * ((d + 4) % 8 - 5) - (14 if d in (1, 2, 3) else 0), 0)
+    clip(arm, "idle", [(k * 0.5, sway(k / 8)) for k in range(9)])
+    # The five facings of the original only swing the head and tentacles.
+    for d, targets in SWINGS.items():
+        still = reach(arm, targets, {0: 45, 1: 0, 2: -45, 3: -78, 7: 78}[d], 14)
         clip(arm, f"swing_{d}", [(0, still), (1 / 24, still)])
 
 
