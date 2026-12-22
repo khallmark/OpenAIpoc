@@ -350,7 +350,7 @@ class KitMarket:
         pass
 
     def click_id(self, cid, st):
-        if cid == "BUTTON_AGENTS":
+        if cid in ("BUTTON_AGENTS", "BUTTON_VEHICLES"):
             self.stage = "BuyAndSellScreen"
         elif cid == "BUTTON_OK":
             if self.stage == "BaseScreen":
@@ -405,9 +405,9 @@ class KitMarket:
             self.pending[name] = self.stock[name] - int(args[0])
         return f"OK LIST[{index}]/inner value={self.stock[name] - self.pending[name]}"
 
-    def buy(self, **items):
+    def buy(self, category="BUTTON_AGENTS", **items):
         with patch.object(oa_play, "open_buysell", return_value=True), patch.object(oa_play.time, "sleep"):
-            count = oa_play.buy_named(self, items)
+            count = oa_play.buy_named(self, items, category=category)
         assert self.stage == "CityView"
         return count
 
@@ -449,6 +449,13 @@ def test_wholly_unavailable_kit_and_daily_retry():
     d.refused.clear()
     assert d.buy(Rifle=1) == 1
     assert d.balance == 49200 and d.incoming == {"Rifle": 1}
+
+
+def test_refused_vehicle_order_returns_to_city_without_charge():
+    for order in (dict(Rifle=1), dict(Rifle=1, Scanner=1), dict(Scanner=1, Clip=1)):
+        d = KitMarket({"Rifle", "Clip"})
+        assert d.buy(category="BUTTON_VEHICLES", **order) == 0  # also asserts CityView
+        assert d.balance == 50000 and not d.incoming
 
 
 def test_named_buyer_uses_each_quantity_and_cancels_unknown_preview():

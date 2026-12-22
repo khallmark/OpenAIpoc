@@ -4342,11 +4342,10 @@ def close_buysell(d: Driver, commit: bool) -> bool:
         if st.stage == "CityView":
             return True
         if st.stage == "MessageBox":
-            # Escape also opens Confirm Sales/Purchases. Return would approve it.
-            if commit:
+            # Abandoning a cart raises Confirm Sales/Purchases, where Return would approve it, so
+            # answer No. A refusal box has only OK; there No is unknown and Return is safe.
+            if commit or not d.h.send("control BUTTON_NO2").startswith("OK"):
                 d.h.key("Return")
-            else:
-                d.h.send("control BUTTON_NO2")
         elif st.stage in ("BuyAndSellScreen", "BaseScreen"):
             d.click_id("BUTTON_OK", st)
         else:
@@ -5038,7 +5037,9 @@ def buy_named(d: Driver, wanted: list | dict, qty: int = 8, category: str = "BUT
             # Acknowledge its single-button box before touching another row.
             if kit and f"value={target}" not in reply.split() and d.status().stage == "MessageBox":
                 d.h.key("Return")
+                time.sleep(0.3)
                 if d.status().stage != "BuyAndSellScreen":
+                    close_buysell(d, commit=False)
                     return 0
                 if day:
                     d.kit_refused_on[key] = day
