@@ -19,7 +19,7 @@ function bin(k) {
     for (let i=0;i<8;i++) for (let j=0;j<sides;j++) if (i>=mouth || j<from || j>=to) patch(i,i+1,j,j+1,'dome');
     k.lathe([[.62,9.86],[.6,9.96],[.38,10.05],[0,10.05]],'collar',{sides:12});
 
-    // The opening: a dark reveal and back, framed by a rolled edge.
+    // The opening: a dark reveal and back in the flap's color, framed by a rolled edge.
     const rim=[];
     for (let j=from;j<=to;j++) rim.push([0,j]);
     for (let u=1;u<=mouth;u++) rim.push([u,to]);
@@ -29,9 +29,9 @@ function bin(k) {
     rim.forEach(([u,j],i)=>{
         const [U,J]=rim[(i+1)%rim.length], a=point(u,j), b=point(U,J);
         // The reveal faces the middle of the opening.
-        k.face([a,b,point(U,J,.9),point(u,j,.9)],[0,1,2].map(n=>a[n]+b[n]-center[n]),242);
+        k.face([a,b,point(U,J,.9),point(u,j,.9)],[0,1,2].map(n=>a[n]+b[n]-center[n]),'flap');
     });
-    for (let u=0;u<mouth;u++) for (let j=from;j<to;j++) patch(u,u+1,j,j+1,242,()=>.9);
+    for (let u=0;u<mouth;u++) for (let j=from;j<to;j++) patch(u,u+1,j,j+1,'flap',()=>.9);
     k.tube([...rim,rim[0]].map(([u,j])=>point(u,j,-.04)),.2,'collar',4);
 
     // The flap hangs from a pin under the top of the frame and swings in at the foot.
@@ -49,6 +49,6 @@ function bin(k) {
 
 export default {
     name:'Litter bin',
-    surface:(key,ink)=>key==='flap' || key===242 ? 'matte' : [159,169].includes(ink) ? 'gold' : [9,10].includes(ink) ? 'paint' : 'steel',
+    surface:(key,ink)=>key==='flap' ? 'matte' : [159,169].includes(ink) ? 'gold' : [9,10].includes(ink) ? 'paint' : 'steel',
     build:bin,
 };
