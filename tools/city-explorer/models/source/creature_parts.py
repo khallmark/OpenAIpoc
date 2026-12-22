@@ -109,10 +109,10 @@ def act(arm, name, seconds, pose, loop=False):
             size = Vector(v.get("size", (1, 1, 1)))
             p.scale = [sum(rest[r][c] ** 2 * size[r] for r in range(3)) for c in range(3)]
             for path in ("location", "rotation_quaternion", "scale"):
-                p.keyframe_insert(path, frame=1 + i)
+                p.keyframe_insert(path, frame=i)
     track_ = arm.animation_data.nla_tracks.new()
     track_.name = name
-    track_.strips.new(name, 1, action).name = name
+    track_.strips.new(name, 0, action).name = name
     arm.animation_data.action = None
     for p in arm.pose.bones:
         p.matrix_basis = Matrix()
