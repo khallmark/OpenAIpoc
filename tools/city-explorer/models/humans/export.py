@@ -297,7 +297,7 @@ def slim(path):
 
 
 SHAPE = [f"humans/{n}.py" for n in ("shape", "people", "fit")]
-CLIPS = [*SHAPE, "humans/moves.py", "humans/refit.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/kit.py", "source/humanoid_clips.py", "source/humanoid_parts.py"]
+CLIPS = [*SHAPE, "humans/export.py", "humans/moves.py", "humans/refit.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/kit.py", "source/humanoid_clips.py", "source/humanoid_parts.py"]
 SUIT = [*SHAPE, *(f"humans/{n}.py" for n in ("make", "relief", "refit", "fitting", "export")), "source/kit.py", "source/level_parts.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/humanoid_parts.py"]
 LIFT = ["humans/moves.py", "source/floor_parts.py", "source/humanoid_clips.py"]
 
