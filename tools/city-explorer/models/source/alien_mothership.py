@@ -77,7 +77,7 @@ def pod(m, at, r, mat):
 def build():
     c = COLOURS[R]
     skin, red, bag, dark = f"{R}.hide", f"{R}.vein", f"{R}.pod.gill", f"{R}.gill"
-    hide(skin, c["hide"], relief=lambda n: scales(n, 0.42, 0.15), depth=0.6, rough=0.4, size=2.4)
+    hide(skin, c["hide"], relief=lambda n: scales(n, 0.42, 0.21), depth=0.75, rough=0.4, size=2.4)
     worm(red, c["vein"], 2.0)
     web(bag, c["pod"], 0.95)
     hole(dark)
