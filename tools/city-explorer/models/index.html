@@ -207,7 +207,7 @@ const panes = Object.fromEntries(Object.entries(VERSIONS).map(([key, name]) => {
     show();
   } });
   $("#versions").append(button);
-  return [key, { figure, note }];
+  return [key, { figure, note, button }];
 }));
 /** Say what a view shows, or why it is empty. An empty one takes less room. */
 function tell(key, live, ...text) {
@@ -235,6 +235,7 @@ function arrange() {
   grid.gridTemplateColumns = under ? `repeat(${columns}, minmax(0, 1fr))` : shown.map((k) => (live.includes(k) || !live.length ? "minmax(0, 1fr)" : "150px")).join(" ");
   grid.gridTemplateRows = under && live.length ? `repeat(${Math.ceil(n / columns)}, minmax(0, 1fr))` : "minmax(0, 1fr)";
   grid.gridAutoRows = "auto";
+  panes.plate.button.hidden = !pack;
   stale = true;
 }
 new ResizeObserver(arrange).observe($("#stage"));
