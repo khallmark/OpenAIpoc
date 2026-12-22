@@ -2,6 +2,10 @@
 hover pads bolted on (plates V09 to V25; VEHEQUIP icons 18 to 23 and 30 to 34).
 The origin is the mount, on the engine's axis; the nozzle points aft.
 
+`fan` nodes turn about their own Z axis in the exported file and `flame` nodes
+follow the throttle. `effects.js` finds both by name; an engine with several
+numbers them alike.
+
 The icons decide what sits where. They are drawn at 16 pixels per cell, and all
 widths, lengths and distances here are read off them. The plates add the open
 fan, the ribs and the colours: SD engines are silver, Metro engines are brass."""
@@ -12,16 +16,27 @@ USES = ["equipment_parts.py"]
 
 
 def fan(m, M, q, k, y, hub, tip, blades):
-    """Swept blades in front of the station y, from the hub to the cowl."""
+    """Swept blades in front of the station y, from the hub to the cowl. Three
+    are polished, so that the eye can follow the turning."""
     for i in range(blades):
         a, b = i * TAU / blades, (i + 0.75) * TAU / blades
         ids = [m.v((f * q * cos(t), (y + d) * k, f * q * sin(t))) for t, f, d in ((a, hub, 0), (a, tip, 0), (b, tip, -0.18 * tip / 0.7), (b, hub, -0.10 * tip / 0.7))]
-        m.f(ids, M.graphite, smooth=False)
+        m.f(ids, M.chrome if i % (blades // 3) == 0 else M.graphite, smooth=False)
+
+
+def wheel(m, M, q, k, y, tip, blades=8):
+    """Turbine wheel at the other end of the fan's shaft, dark against the
+    fire. The blades are single triangles: one budget holds four engines."""
+    for i in range(blades):
+        a, b, c = (t * TAU / blades for t in (i + 0.3, i, i + 0.6))
+        ids = [m.v((f * q * cos(t), (y + d) * k, f * q * sin(t))) for t, f, d in ((a, 0.04, 0), (b, tip, 0.06), (c, tip, -0.02))]
+        m.f(ids[::-1], M.graphite, smooth=False)
 
 
 def turbine(M, r, k, cowl="steel", rib="copper", tail="steel", n=24):
-    """r is the radius of the cowl and k stretches the length. n is the number
-    of sides: engines that carry several turbines use fewer."""
+    """The casing and, as its own node, the fan on the shaft that turns in it.
+    r is the radius of the cowl and k stretches the length. n is the number of
+    sides: engines that carry several turbines use fewer."""
     q = r / 0.90
     m = Mesh("turbine")
     cowl, rib, tail = (getattr(M, x) for x in (cowl, rib, tail))
@@ -29,8 +44,10 @@ def turbine(M, r, k, cowl="steel", rib="copper", tail="steel", n=24):
     # Fan cowl with a polished lip, open to the blades.
     m.lathe(s([(-1.75, 0.70), (-2.2, 0.71), (-2.36, 0.78, M.chrome), (-2.42, 0.83, M.chrome), (-2.36, 0.88), (-1.52, 0.90), (-1.48, 0.83), (-1.38, 0.83), (-1.34, 0.90), (-1.20, 0.89), (-1.18, 0.95, M.copper), (-0.99, 0.95), (-0.96, 0.86), (-0.7, 0.85), (-0.68, 0.60)]), cowl, sides=n, caps=False, flow=1)
     m.lathe(s([(-1.74, 0.0), (-1.75, 0.71)]), M.black, sides=n, caps=False, flow=-1)
-    m.lathe(s([(-1.72, 0.17), (-1.9, 0.16), (-2.54, 0.0)]), M.graphite, sides=n // 2, caps=False, flow=-1)
-    fan(m, M, q, k, -1.80, 0.13, 0.70, n * 3 // 4)
+    f = Mesh("fan")
+    f.lathe(s([(-1.72, 0.17), (-1.9, 0.16), (-2.54, 0.0)]), M.graphite, sides=n // 2, caps=False, flow=-1)
+    fan(f, M, q, k, -1.80, 0.13, 0.69, n * 3 // 4)
+    wheel(f, M, q, k, 1.86, 0.41)
     # Core: ribs over black machinery, then a clamp ring.
     m.lathe(s([(-0.75, 0.62), (0.5, 0.62)]), M.black, sides=n // 2, caps=False)
     ribs = 8 if n > 13 else 6
@@ -56,7 +73,7 @@ def turbine(M, r, k, cowl="steel", rib="copper", tail="steel", n=24):
         m.xf = Matrix.Rotation((i + 0.5) * TAU / (n // 2), 4, "Y")
         m.prism(s([(1.95, 0.66), (1.95, 0.745), (2.74, 0.615), (2.74, 0.54)]), -0.03 * q, 0.03 * q, M.black, bevel=0)
         m.xf = Matrix()
-    return m.object()
+    return m.object(), f.object()
 
 
 def booster(M, q, k, cowl="steel", rib="copper", n=16):
@@ -65,8 +82,10 @@ def booster(M, q, k, cowl="steel", rib="copper", n=16):
     s = lambda pts: [(a * k, b * q) for a, b in pts]
     m.lathe(s([(-0.72, 0.21), (-0.90, 0.215), (-0.95, 0.25), (-0.90, 0.28), (-0.50, 0.28), (-0.48, 0.22), (-0.38, 0.22), (-0.36, 0.28), (-0.10, 0.28), (-0.10, 0.20)]), cowl, sides=n, caps=False, flow=1)
     m.lathe(s([(-0.72, 0.0), (-0.72, 0.215)]), M.black, sides=n, caps=False, flow=-1)
-    m.lathe(s([(-0.71, 0.06), (-1.03, 0.0)]), M.graphite, sides=6, caps=False, flow=-1)
-    fan(m, M, q, k, -0.74, 0.05, 0.21, n * 3 // 4)
+    f = Mesh("fan")
+    f.lathe(s([(-0.71, 0.06), (-1.03, 0.0)]), M.graphite, sides=6, caps=False, flow=-1)
+    fan(f, M, q, k, -0.74, 0.05, 0.205, n * 3 // 4)
+    wheel(f, M, q, k, 1.70, 0.125)
     m.lathe(s([(-0.12, 0.21), (0.75, 0.21)]), M.black, sides=n * 3 // 4, caps=False)
     for i in range(6):
         a = i * TAU / 6
@@ -74,7 +93,7 @@ def booster(M, q, k, cowl="steel", rib="copper", n=16):
     m.lathe(s([(0.27, 0.20), (0.28, 0.33), (0.38, 0.33), (0.39, 0.20)]), M.graphite, sides=n, caps=False)
     m.lathe(s([(0.70, 0.22), (0.72, 0.28), (1.35, 0.27), (2.1, 0.21), (2.12, 0.17), (1.6, 0.13), (1.6, 0.0)]), M.steel, sides=n, caps=False)
     m.lathe(s([(1.64, 0.13), (1.62, 0.0)]), M.jet, sides=12, caps=False, flow=1)
-    return m.object()
+    return m.object(), f.object()
 
 
 def flame(M, q, k):
@@ -129,20 +148,20 @@ def engine(p, cores, extra=None, small=(), metro=False, cowl=None, tail="steel",
         for kind, rows in (("turbine", cores), ("booster", small)):
             for n, (x, y, z, r, k) in enumerate(rows):
                 at, name = (x, y, z), kind if len(rows) == 1 else f"{kind}_{SIDES[n]}"
-                jet = "flame" if len(cores) + len(small) == 1 else f"flame_{len(aft) + 1}"
+                jet, blades = (f if len(cores) + len(small) == 1 else f"{f}_{len(aft) + 1}" for f in ("flame", "fan"))
                 aft.append((x, y + k * (2.78 if kind == "turbine" else 2.12), z))
                 if (kind, r, k) in built:
-                    copies += zip(built[kind, r, k], (name, jet), (at, at))
+                    copies += zip(built[kind, r, k], (name, jet, blades), (at, at, at))
                     continue
                 if kind == "turbine":
-                    ob = turbine(M, r, k, cowl or ("brass" if metro else "steel"), ribs, tail if r < big else "steel", sides if r == big else slim)
+                    ob, spin = turbine(M, r, k, cowl or ("brass" if metro else "steel"), ribs, tail if r < big else "steel", sides if r == big else slim)
                     fire = flame(M, r / 0.90, k)
                 else:
-                    ob, fire = booster(M, r, k, "brass" if metro else "steel", ribs, slim), flame(M, r * 0.36, k * 0.72)
-                ob.name, fire.name = name, jet
-                ob.matrix_world = fire.matrix_world = Matrix.Translation(at)
-                built[kind, r, k] = ob, fire
-                parts += [ob, fire]
+                    (ob, spin), fire = booster(M, r, k, "brass" if metro else "steel", ribs, slim), flame(M, r * 0.36, k * 0.72)
+                built[kind, r, k] = ob, fire, spin
+                for part, called in zip(built[kind, r, k], (name, jet, blades)):
+                    part.name, part.matrix_world = called, Matrix.Translation(at)
+                    parts.append(part)
         if extra:
             m = Mesh("fittings")
             extra(m, M)
