@@ -4,7 +4,7 @@
 
 **Know first.**
 
-1. The opening economy (`G4`) landed after this baseline, in [#151](https://github.com/khallmark/OpenApoc/pull/151): a new game opens with 100,000 and 80,000 a week, as the original does. 06 measures it as a parent and child pair. At the baseline the other large difference that makes the engine *harder* is armour that never wears on aliens and guards (`NA-WEAR`).
+1. The opening economy (`G4`) landed after this baseline, in [#151](https://github.com/khallmark/OpenApoc/pull/151): a new game opens with 100,000 and 80,000 a week, as the original does. 06 measures it as a parent and child pair. The other large difference that made the engine *harder*, armour that never wore on aliens and guards, landed in [#148](https://github.com/khallmark/OpenApoc/pull/148) (`NA-WEAR` part 1).
 2. Nothing here is measured in a campaign at this baseline. Statuses come from reading code, data and tests.
 3. An original value that is not bound in the binary is never written into the engine; it goes to section 6.
 
@@ -34,7 +34,8 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | `VC-1` | An alien-building raid succeeds when the objective is destroyed, not when every alien is dead; the battle stays open until then. | `game/state/battle/battle.cpp` `Battle::checkMissionEnd`, `tryDisableBuilding`; `tools/extractors/extractors.cpp` | `test_battle_original_rules` `alien_raid_waits_for_objectives`, `gate_victory_requires_last_generator`, `spawn_objectives_can_recover`, `stunned_objective_unit_is_neutralised`; `test_city_rules` `alien_building_objectives_from_exe` | `d1dc14fe`, `bce143fa`, `c5e0657f` | Unlock, collapse and score credit are not asserted. The Spawning Chamber objective is units: the Queenspawn and every egg dead or stunned. An objective tile breaks on one hit above its constitution, with no accumulation [ENGINE `battlemappart.cpp` `BattleMapPart::applyDamage`]; the original's tile rule is [UNBOUND]. |
 | `VC-2+VC-3+RR-14` | Topics bind by building function; each won raid unlocks the next: Sleeping, Food, Farm, Maintenance, Incubator, Control, Spawning, Organic Factory, Megapod, Gate. | `tools/extractors/extract_buildings.cpp`; `data/common_patch/gamestate/research.xml` | `test_city_rules` `alien_raid_research_chain`, `alien_building_exe_rows` | `c4d00155` | The Alien Dimension topic appears at the first midnight with a player craft in the alien city (`game/ui/tileview/cityview.cpp`), not at the crossing; untested. |
 | Post-battle aliens | Aliens that spawn into a building battle are deleted whatever the result; the crew beyond the 36 that spawn moves to one neighbour. | `battle.cpp` `Battle::finishBattle`; `building.cpp` `Building::relocateAliens` | `test_battle_original_rules` `building_battle_aliens_do_not_return` | `77e30ed7` | Tested for a lost battle only. Raids differ: `RAID-UNITS`. |
-| Worn-armour wear | A worn piece loses `3 x hit / armour` on every hit of a type that damages armour and is destroyed when the loss reaches its value. A collapsing shield lets the whole hit through. | `game/state/battle/battleunit.cpp` `BattleUnit::applyDamage` | `test_battle_original_rules` `armour_wears_on_hits_it_stops`; `test_battle_disruptor_shield` | `9c234392` | Natural armour: `NA-WEAR`. |
+| Worn-armour wear | A worn piece loses `3 x hit / armour` on every hit of a type that damages armour and is destroyed when the loss reaches its value. A collapsing shield lets the whole hit through. | `game/state/battle/battleunit.cpp` `BattleUnit::applyDamage` | `test_battle_original_rules` `armour_wears_on_hits_it_stops`; `test_battle_disruptor_shield` | `9c234392` | The wearer's own modifier: `NA-WEAR` part 2. |
+| `NA-WEAR` part 1 | Natural armour wears per unit and body part by `3 x hit / armour`, tested against its value before the hit. Saves keep the remaining value. | `game/state/battle/battleunit.cpp` `BattleUnit::applyDamage`, `getNaturalArmour` | `test_battle_original_rules` `natural_armour_wears` | [#148](https://github.com/khallmark/OpenApoc/pull/148) | Parts 2 and 3, section 3.1. |
 | Reinforcement pad guard | No crash when the reinforcement pads run out. | `battle.cpp` `Battle::spawnReinforcements` | `test_battle_reinforcements` | `d6be90a5` | Count per expiry: `TD12`. |
 
 ### 1.2 Open
@@ -43,7 +44,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
-| harsher | `NA-WEAR`; `BD14a+BD16`; `F02+F05` (`F01`, `F06`, `T13`); `BD03` (`BD05`); `F11b` (`F12`); `SCORE-C6`; `SCORE-C1` | 3.1 |
+| harsher | `NA-WEAR` parts 2 and 3; `BD14a+BD16`; `F02+F05` (`F01`, `F06`, `T13`); `BD03` (`BD05`); `F11b` (`F12`); `SCORE-C6`; `SCORE-C1` | 3.1 |
 | softer | `G8` (`VC-14`); `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `V-AG-01` (`V-AG-02`, `V-AG-04`); `RR-09+RR-10+F-M12`; `F-M1+F-M2+F-M3` (`F-M4`, `G12`); `F-M7`; `T10`; `F9`; `F6` reset; `F15b`; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
 | harsher, endgame | `TD12` (`TD13`); `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
@@ -70,7 +71,7 @@ Each block has up to six parts. **Original:** the 1997 rule. **Engine:** what de
 
 ### 3.1 First group: the engine is harsher than the original
 
-Order: `NA-WEAR`, `BD14a+BD16`, `F02+F05`, `BD03`, then the three small ones. Then re-baseline.
+Order: `NA-WEAR` parts 2 and 3, `BD14a+BD16`, `F02+F05`, `BD03`, then the three small ones. Then re-baseline.
 
 #### `NA-WEAR` - natural armour wears, and hits on X-COM are capped
 
@@ -79,15 +80,15 @@ Order: `NA-WEAR`, `BD14a+BD16`, `F02+F05`, `BD03`, then the three small ones. Th
   - *Any other kind (aliens, human guards, the base turret):* the word is that unit's own natural armour for the part. With N the armour before the hit and H the hit after the unit's damage modifier: the armour loses `3 x H / N` (integer division), or drops to 0 if that loss is N or more; the unit takes `H - N` if H is larger than N, else nothing. A hit below a third of the armour wears nothing. The value is per unit, so the scaled x1.64 value is what wears. [`0x5fae4` to `0x5fb7f`]
   - *Cap:* for kinds below 2, a hit on body part 0, 2 or 3 is cut to a third of maximum health (word +0x62). Kind 0 is X-COM, so the cap protects agents for certain. Whether aliens and guards are kind 1 (capped too) is [UNBOUND]: only the turret's value, 2, is in evidence. Which body parts 0, 2 and 3 are is also [UNBOUND]. [`0x5fc40` to `0x5fc74`]
   - *Own modifier:* what passes a worn piece is scaled by the wearer's own damage modifier. [`0x5fac2`, then `0x5fb8d`]
-- **Engine.** Natural armour is a constant: type value times the scaling percentage. Wear runs only for a worn item. There is no cap and no own modifier after a worn piece. [ENGINE `game/state/shared/agent.cpp` `Agent::getNaturalArmour`; `game/state/battle/battleunit.cpp` `BattleUnit::applyDamage`, the `armor && armorValue > 0` test] Guards wear no armour items; their armour is natural (body: Cultist 16, Building Security 20, Police 25, Gangster 22, each x1.64). With scaling landed and wear missing, a weapon whose largest roll does not exceed the armour can never hurt the target.
-- **Change.** Three commits.
-  1. *Wear.* Give each battle unit a saved natural-armour value per body part, set at creation to `type->armor x naturalArmourPercent / 100`. In the no-item branch of `applyDamage`, when that value is above 0 and the damage type damages armour, subtract `3 x H / N` (to 0 when the loss is N or more) and test the hit against N as it was before the hit. Old saves load the type value.
+- **Engine.** Natural armour wears since [#148](https://github.com/khallmark/OpenApoc/pull/148). There is no cap and no own modifier after a worn piece. [ENGINE `game/state/battle/battleunit.cpp` `BattleUnit::applyDamage`, `getNaturalArmour`] Guards wear no armour items; their armour is natural (body: Cultist 16, Building Security 20, Police 25, Gangster 22, each x1.64).
+- **Change.** Three parts; the first has landed.
+  1. *Wear.* Landed in #148. Each battle unit saves what remains of its natural armour per body part. A hit is tested against the value before it. Old saves start from the scaled type value.
   2. *Own modifier after worn armour.* Scale what passes a worn piece by the unit type's damage modifier.
   3. *Cap.* Only once the body-part numbering is bound (section 6): cut a hit on those three parts of a playable unit to a third of maximum health.
-- **Test first.** `natural_armour_wears` in `tests/test_battle_original_rules.cpp`, through `applyDamage` with fixed hits. A scaled Skeletoid body (16 x 1.64 = 26): a hit of 30 leaves armour 23 and deals 4; a following hit of 30 deals 7; a hit of 8 on a fresh unit changes nothing. A scaled Megaspawn body (60): a hit of 19 wears nothing, a hit of 20 wears 1. An X-COM agent with no armour item on the part takes the full hit. Today the Skeletoid's armour stays 26 for ever.
-- **Play.** This decides what counts as a lethal kit. Mean hits to kill at Superhuman, every hit on the body:
+- **Tests.** `natural_armour_wears` in `tests/test_battle_original_rules.cpp` covers part 1. Parts 2 and 3 need their own.
+- **Play.** Wear decides what counts as a lethal kit. Mean hits to kill at Superhuman, every hit on the body:
 
-| Weapon and target (health, scaled body armour) | Engine now | Original rule |
+| Weapon and target (health, scaled body armour) | Before #148 | Original rule, now in the engine |
 | --- | --- | --- |
 | Lawpistol on a Cultist (46 to 58, 26) | 22 to 28 | 7 to 8 |
 | M4000 on a Cultist | 70 to 87 | 9 |
@@ -99,7 +100,7 @@ Order: `NA-WEAR`, `BD14a+BD16`, `F02+F05`, `BD03`, then the three small ones. Th
 | Megapol Plasma Gun on a Megaspawn (301, 60) | never | 29 |
 | Auto Cannon AP on a Megaspawn | never | 24 |
 
-  [DERIVED: 20,000 simulated kills per row; roll 50 to 150% of the clip's damage (Lawpistol 24, M4000 21, Auto Cannon AP 40, Plasma 35); "never" means the largest roll does not exceed the armour. Hits spread over body parts wear each part more slowly, so the right-hand column is a best case.] Until the fix, 03's minimum lethal kit stands: Auto Cannon AP or Plasma Gun, plus AP grenades. After it, pistols and rifles are slow but workable against guards and Skeletoids, and sustained fire can bring down a Megaspawn. The cap makes a one-hit kill of an agent less likely.
+  [DERIVED: 20,000 simulated kills per row; roll 50 to 150% of the clip's damage (Lawpistol 24, M4000 21, Auto Cannon AP 40, Plasma 35); "never" means the largest roll does not exceed the armour. Hits spread over body parts wear each part more slowly, so the right-hand column is a best case.] Pistols and rifles are now slow but workable against guards and Skeletoids, and sustained fire can bring down a Megaspawn. 03's minimum lethal kit (Auto Cannon AP or Plasma Gun, plus AP grenades) stands until the build is re-baselined. The cap would make a one-hit kill of an agent less likely.
 - **Risk.** Which damage types wear natural armour in the original is not mapped; keep the engine's "damages armour" set. Stun-class damage uses a separate routine that is not analysed (`0x5FEA0`); do not change stun. If aliens are kind 1 the cap makes them tougher too, so part 3 waits for that answer.
 
 #### `BD14a+BD16` - losing a base does not kill its people
@@ -274,7 +275,7 @@ Upstream's December specifications were written from the same binaries (SHA-1 `6
 | #1730 UFO growth stops with the Organic Factory | merged, in develop | Its `spawnsUfos` gate beside this fork's older gate | The binary says Control Chamber. Replace both gates (3.3), state the evidence, offer it upstream. |
 | #1738 first infestation, incursions, building battles | open | The same rules for seeding, first timer, growth, movement, detection, takeover and post-battle aliens. Not taken: target picker (`BD15`), base attackers (`BD03`), the 60-unit cap, raid units (`RAID-UNITS`), battle-map size by unit count | Agreement on every shared rule but three. Do not port its hunk that makes the raided owner's view of X-COM a lasting -60. |
 | #1740 learning battle AI | open | Nothing | Confirms `V-AG-14`. Do not port. If it arrives, the benchmark must reset its learning directory for every run. |
-| #1741 damage to battle units | open | Worn-armour wear (cherry-picked); the shield rule was already here | Its three remaining differences are `NA-WEAR`. |
+| #1741 damage to battle units | open | Worn-armour wear (cherry-picked); the shield rule was already here | Natural-armour wear landed in #148. The two remaining differences are `NA-WEAR` parts 2 and 3. |
 | #1752 organisation raid launches | open | Only "destroyed buildings launch nothing" | Take the rest when upstream merges. |
 | #1756 objectives before a raid ends | open | Landed and extended (`VC-1`) | None. |
 
