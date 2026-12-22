@@ -25,8 +25,8 @@ def build():
     def pitted(n):
         """Fine cracks, with pits stretched along the rim."""
         line, h = crackle(n, 0.34, 0.045, 0.7)
-        pits = n.math("SUBTRACT", 1.0, n.ramp(n.cells(1.0, vector=n.scaled((0.6, 0.6, 1.6))), 0.20, 0.34))
-        pits = n.math("MULTIPLY", pits, n.ramp(n.noise(0.16, 3), 0.42, 0.56))
+        pits = n.math("SUBTRACT", 1.0, n.ramp(n.cells(0.9, vector=n.scaled((0.6, 0.6, 1.6))), 0.26, 0.40))
+        pits = n.math("MULTIPLY", pits, n.ramp(n.noise(0.16, 3), 0.36, 0.50))
         return n.math("MAXIMUM", line, pits), n.math("SUBTRACT", h, pits)
 
     hide(top, c["hide"], relief=pitted, depth=0.45, rough=0.36, size=2.0)

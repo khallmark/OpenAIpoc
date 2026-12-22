@@ -15,7 +15,9 @@ K = 1 / 13  # places below count the rings of the fit
 def cords(d, v):
     """Bundles of muscle down the neck: 1 on a cord, 0 between two."""
     a = math.radians(d)
-    return 0.5 + 0.5 * sin(9 * a + 1.6 * sin(2 * a) + 0.9 * sin(3 * a + 1) + 1.2 * v)
+    p = Vector((1.7 * sin(a), 1.7 * cos(a), 7.0 * v))
+    twist = 2.6 * noise.noise(p) + 1.2 * noise.noise(p * 2.1 + Vector((5, 0, 0)))
+    return 0.5 + 0.5 * sin(8 * a + 1.6 * sin(2 * a) + 0.9 * sin(3 * a + 1) + 1.2 * v + twist)
 
 
 def build():
@@ -39,7 +41,7 @@ def build():
     worm(rim, c["frame"])
     material(ring, c["collar"][1], 0.45, 0.0, vary=(c["collar"][0], 1.8, 0.9), grime=(0x140D10, 0.8), bevel=0)
 
-    hull = turned(RINGS, LOBES, lambda d, v: 1 + 0.07 * (cords(d, v) - 0.6) * smoothstep(6.6 * K, 8.2 * K, v) * smoothstep(12 * K, 10.6 * K, v))
+    hull = turned(RINGS, LOBES, lambda d, v: 1 + 0.10 * (cords(d, v) - 0.6) * smoothstep(6.6 * K, 8.2 * K, v) * smoothstep(12 * K, 10.6 * K, v))
     m = Mesh(R)
     skin(m, hull, [(head, 0, 7 * K, 26), (neck, 7 * K, 11.2 * K, 16), (ring, 11.2 * K, 1, 7)], sides=90, mask=cords)
 

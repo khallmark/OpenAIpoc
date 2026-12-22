@@ -86,9 +86,9 @@ def build():
                 # Bean-shaped pits between the cords of the net.
                 q = Vector((p.x * 0.34, p.y * 0.46, p.z * 0.46))
                 # noise_vector is seeded from the clock, so take three samples.
-                q += 0.3 * Vector([noise.noise(q * 1.1 + Vector((9.1 * k, 4.7 * k, 0))) for k in range(3)])
+                q += 0.36 * Vector([noise.noise(q * 1.3 + Vector((9.1 * k, 4.7 * k, 0))) for k in range(3)])
                 near = noise.voronoi(q)[0]
-                pit = smoothstep(0.09, 0.27, near[1] - near[0]) * (1 - smoothstep(0.88, 0.96, s))
+                pit = smoothstep(0.07, 0.21, near[1] - near[0]) * (1 - smoothstep(0.46, 0.66, near[0])) * (1 - smoothstep(0.88, 0.96, s))
                 out = lerp(-0.1, -0.7, s**6) - 0.8 * pit
             row.append(m.v(p + lift(d) * out, mask=pit))
         rows.append(row)
