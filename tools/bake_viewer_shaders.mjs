@@ -30,6 +30,7 @@ if (ground) {
             'globalThis',
             'sceneFx',
             'nearbyGLSL',
+            'lampGLSL',
             declarations +
                 `
         return {groundVertex:vertex, groundShadow:shadowFragment, groundFragment:fragment,
@@ -37,7 +38,7 @@ if (ground) {
             compositeFragment:typeof compositeFragment==='undefined'?'':compositeFragment,
             fluxVertex:typeof fluxVertex==='undefined'?'':fluxVertex,
             fluxFragment:typeof fluxFragment==='undefined'?'':fluxFragment}`,
-        )(window, window, sceneFx, nearbyGLSL),
+        )(window, window, sceneFx, nearbyGLSL, ''),
         passes,
     );
     if (art) {
@@ -51,8 +52,9 @@ if (ground) {
             'globalThis',
             'sceneFx',
             'nearbyGLSL',
+            'lampGLSL',
             declarations + '\nreturn profiles.map(name => rigs[name])',
-        )(window, window, sceneFx, nearbyGLSL);
+        )(window, window, sceneFx, nearbyGLSL, '');
         const rows = lights.map(
             ({ sky, room, key, night, fog, haze, skyColor, bio = [0, 0, 0] }) =>
                 `{{${sky}},{${room}},{${key}},${night},{${fog}},{${haze}},{${skyColor}},{${bio}}}`,

@@ -131,6 +131,24 @@ when the line-up goes. Neither button appears in a build without the library.
 For reference frames, open the console and run `groundFx.load(7, 2)`, then
 `groundFx.focus([300,150,30], 3.2)` and `groundFx.seek(17.83)`.
 
+## Lamps and glowing surfaces
+
+In Dynamic light, [lamps.js](lamps.js) lists the sprites that are painted as a
+light source: wall lamps, sconces, floodlights, consoles, slot machines, magma
+and alien growths. Each one lights the room around it in its own color.
+
+A map can hold over 1,700 lamps, so the viewer traces them once, when it loads
+the map, into a 3D texture with eight samples per tile. Walls, floors and solid
+blocks stop the light, glass dims it, and two short passes spread it around
+corners. When a shot breaks a wall, only the area within reach is traced again.
+Rooms with lamps have less even light, and their bare floors reflect them. Clear
+glass mirrors the lamp light around it. Each unit takes the eight lights that
+reach it best, counting shots, enhanced props and lamps.
+
+The list uses each tileset's own sprite numbers. Check it against the sprites if
+the atlas order changes. `node ground/lamps.test.mjs` checks shadows, doorways and
+relighting on made-up rooms. The native viewer doesn't use the lamps yet.
+
 ## What the layouts represent
 
 The menu groups the 48 nonempty `battleMapPaths` by the location classes in
