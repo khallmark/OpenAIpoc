@@ -11,7 +11,7 @@
 //
 // Lengths, normals and rays use equal axes ("metric"): Z is RISE times taller
 // than in map units.
-import {WIDTH, FIRST} from './trace.js';
+import {LAMPS, WIDTH, FIRST} from './trace.js';
 const RISE=1.633, LIGHTS=12, BALLS=6, PUFFS=16, PEOPLE=4;
 
 const screen=`#version 300 es
@@ -158,6 +158,24 @@ void look(Hit hit, vec3 at, out vec3 albedo, out vec3 glow) {
     vec3 c=texelFetch(atlas,ivec2(hit.uv*float(textureSize(atlas,0).x)/2048.),0).rgb;
     albedo=linear(c);
     glow=albedo*glowOf(c);
+}
+uniform sampler2D rayLamps;
+uniform ivec3 lampTiles;
+uniform float lampPower;
+void lampAt(int i, vec3 at, out vec4 lamp, out vec4 glow) {
+    vec3 p=at/AXES;
+    ivec3 tile=ivec3(floor(p/vec3(24.,24.,20.)));
+    lamp=vec4(at+vec3(0.,0.,40.),1.); glow=vec4(0.);
+    if (lampPower<=0. || any(lessThan(tile,ivec3(0))) || any(greaterThanEqual(tile,lampTiles))) return;
+    int first=3*(tile.x+lampTiles.x*(tile.y+lampTiles.y*tile.z)), n=int(rayTexel(rayLamps,first+i/4)[i%4]);
+    if (n==0) return;
+    int own=3*lampTiles.x*lampTiles.y*lampTiles.z+2*(n-1);
+    vec4 place=rayTexel(rayLamps,own), tint=rayTexel(rayLamps,own+1);
+    float level=floor(place.z/20.);
+    if (level<floors.x || level>floors.y) return;
+    lamp=vec4(place.xyz*AXES,abs(place.w));
+    float fade=max(0.,1.-dot(lamp.xyz-at,lamp.xyz-at)/(tint.w*tint.w));
+    glow=vec4(tint.rgb*lampPower*rayTexel(rayLamps,first+2).x*fade*fade,place.w<0. ? 12. : 4.);
 }`;
 
 // Full size: what each pixel shows. Colour and reflectance, then position and glow.
@@ -217,6 +235,7 @@ uniform sampler2D normals, paintMap, placeMap;
 uniform float seed, shrink;
 uniform int lightCount, puffCount, peopleCount, bounces;
 uniform vec4 lightAt[${LIGHTS}], lightTint[${LIGHTS}], puffAt[${PUFFS}], puffTint[${PUFFS}], people[${PEOPLE}];
+uniform vec3 lightTail[${LIGHTS}]; // To the far end of a trail or beam; zero for a point.
 uniform vec3 sky, sun, sunTint;
 ${world.sky}
 layout(location=0) out vec4 diffuse;
@@ -252,20 +271,22 @@ vec3 direct(vec3 at, vec3 n) {
     for (int i=0;i<=lightCount;i++) {
         if (i==lightCount) weight[i]=dot(sunTint,vec3(.33))*max(0.,dot(n,sun));
         else {
-            vec3 v=lightAt[i].xyz-at;
+            vec3 v=lightAt[i].xyz-at, tail=lightTail[i], far=v+tail;
+            float high=max(dot(n,v)/length(v),dot(n,far)/length(far));
+            v+=tail*clamp(-dot(v,tail)/max(dot(tail,tail),1e-3),0.,1.);
             float d2=dot(v,v), r=lightAt[i].w;
-            weight[i]=dot(lightTint[i].rgb,vec3(.33))*max(0.,dot(n,v)/sqrt(d2)+r/sqrt(d2+r*r))/(d2+r*r);
+            weight[i]=dot(lightTint[i].rgb,vec3(.33))*max(0.,max(high,dot(n,v)/sqrt(d2))+r/sqrt(d2+r*r))/(d2+r*r);
         }
         total+=weight[i];
     }
-${world.lamps ? `    // Street lamps come from the viewer's own list for this patch of ground.
+${world.lamps ? `    // Fixed lamps come from the viewer's own list for this patch of ground.
     vec4 lamp[${world.lamps}];
-    vec3 glow[${world.lamps}];
+    vec4 glow[${world.lamps}]; // And how far from the lamp its own fixture reaches.
     for (int i=0;i<${world.lamps};i++) {
         lampAt(i,at,lamp[i],glow[i]);
         vec3 v=lamp[i].xyz-at;
         float d2=dot(v,v)+lamp[i].w*lamp[i].w;
-        weight[lightCount+1+i]=dot(glow[i],vec3(.33))*max(0.,dot(n,v)/sqrt(d2))/d2;
+        weight[lightCount+1+i]=dot(glow[i].rgb,vec3(.33))*max(0.,dot(n,v)/sqrt(d2))/d2;
         total+=weight[lightCount+1+i];
     }
 ` : ''}    if (total<1e-6) return vec3(0.);
@@ -274,16 +295,18 @@ ${world.lamps ? `    // Street lamps come from the viewer's own list for this pa
     int chosen=0;
     for (;chosen<lightCount${world.lamps ? `+${world.lamps}` : ''};chosen++) { pick-=weight[chosen]; if (pick<0.) break; }
     vec3 d, tint;
-    float reach;
+    float reach, skip=.6;
 ${world.lamps ? `    if (chosen>lightCount) {
         vec4 one=lamp[chosen-lightCount-1];
         vec3 v=one.xyz+one.w*onSphere(r.xy)-at;
         reach=length(v); d=v/reach;
-        tint=glow[chosen-lightCount-1]/(reach*reach+one.w*one.w);
+        tint=glow[chosen-lightCount-1].rgb/(reach*reach+one.w*one.w);
+        skip=glow[chosen-lightCount-1].w;
     } else` : ''}
     if (chosen==lightCount) { d=normalize(sun+.03*onSphere(r.xy)); reach=900.; tint=sunTint; }
     else {
-        vec3 v=lightAt[chosen].xyz+lightAt[chosen].w*onSphere(r.xy)-at;
+        // What is left of the pick is even again, and says where along the trail.
+        vec3 v=lightAt[chosen].xyz+lightTail[chosen]*clamp(1.+pick/weight[chosen],0.,1.)+lightAt[chosen].w*onSphere(r.xy)-at;
         reach=length(v); d=v/reach;
         tint=lightTint[chosen].rgb/(reach*reach+lightAt[chosen].w*lightAt[chosen].w);
     }
@@ -295,7 +318,7 @@ ${world.lamps ? `    if (chosen>lightCount) {
         if (t>0. && t<reach) open*=ballTint[i].w>.5 ? .75 : 0.;
     }
     Hit unused;
-    if (open==0. || personBlocks(at,d,reach) || follow(at,d,reach-.6,true,false,unused)) return vec3(0.);
+    if (open==0. || personBlocks(at,d,reach) || (reach>skip && follow(at,d,reach-skip,true,false,unused))) return vec3(0.);
     return tint*facing*open*total/weight[chosen];
 }
 vec3 puffs(vec3 o, vec3 d, float reach) {
@@ -510,7 +533,7 @@ void main() {
     gl_FragDepth=solid ? clipOf(place.xyz,angle,scale,pan).z*.5+.5 : texelFetch(sceneDepth,px,0).r;
 }`;
 
-const ground={rise:RISE, projection:groundProjection, rays, lamps:0, rough:'.07', strips:true,
+const ground={rise:RISE, projection:groundProjection, rays, lamps:LAMPS, rough:'.07', strips:true,
     sky:'vec3 skyAt(vec3 d, bool seen) { return sky*(d.z>0. ? .55+.5*d.z : .15); }'};
 
 /** The demo scenes: what glows, what mirrors and how lit the room is, where 1
@@ -600,7 +623,9 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
             if (where===null) continue;
             if (Array.isArray(v)) gl[`uniform${v.length}fv`](where,v);
             else if (v.ints) gl.uniform2i(where,...v.ints);
+            else if (v.ints3) gl.uniform3i(where,...v.ints3);
             else if (v.list) { if (v.list.length) gl.uniform4fv(where,new Float32Array(v.list.flat())); }
+            else if (v.list3) { if (v.list3.length) gl.uniform3fv(where,new Float32Array(v.list3.flat())); }
             else if (v.int!==undefined) gl.uniform1i(where,v.int);
             else gl.uniform1f(where,v);
         }
@@ -675,7 +700,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
         for (let i=0;i<samples;i++) {
             run(programs.light,raw,{...trees,paintMap,placeMap,...normals},{...shared,...scene,seed:(state.clock!==undefined && samples>1 ? 0 : turn*7)+i*131+1,
                 bounces:{int:state.bounces ?? 2},lightCount:{int:used.length},
-                'lightAt[0]':{list:used.map(l=>[...l.at,l.r])},'lightTint[0]':{list:used.map(l=>[...l.rgb,0])},sky,sun,sunTint});
+                'lightAt[0]':{list:used.map(l=>[...l.at,l.r])},'lightTint[0]':{list:used.map(l=>[...l.rgb,0])},'lightTail[0]':{list3:used.map(l=>l.tail ?? [0,0,0])},sky,sun,sunTint});
             // Wait, so a long capture never looks like a hung GPU.
             if (samples>4) gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,new Float32Array(4));
         }
@@ -725,7 +750,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
             const eye=[cos*rise,sin*rise,tilt/RISE];
             return {...battle,sprites:battle.sprites.map(s=>s.add && s.shape!=='ring' ? {...s,at:s.at.map((v,i)=>v+eye[i]*s.size*1.2)} : s)};
         },
-        draw({camera,time,view,viewport,center,front,rig,lights,lamps,carpet,battle,lifts,cells,walls,alien,texel}) {
+        draw({camera,time,view,viewport,center,front,rig,lights,lamps,fixed,carpet,battle,lifts,cells,walls,alien,texel}) {
             const [cos,sin,tilt,rise]=view.angle;
             // Where the middle of the view meets the floor.
             const z=(camera.level-1)*20+2, vz=(z-center[2])*2.30940108;
@@ -737,11 +762,10 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
             else if (spot!==anchored) { anchored=spot; anchor=middle; }
             const clock=state.clock ?? time/1000, stage=staging(state.show,clock,anchor), look=shows[state.show];
             const list=stage.lights.map(l=>({...l,at:metric(l.at)}));
-            const seen=tracer.seen(lights);
-            const lit=(from,at)=>from.slice(0,8).forEach(({color,intensity,radius},i)=>{
-                if (intensity>.01) list.push({at:metric(at(i)),r:Math.min(7,1.5+radius*.035),rgb:color.map(c=>c*c*intensity*radius*7)});
+            const lit=from=>from.slice(0,8).forEach(({position,tail,color,intensity,radius})=>{
+                if (intensity>.01) list.push({at:metric(position),tail:tail && metric(tail),r:Math.min(7,1.5+radius*.035),rgb:color.map(c=>c*c*intensity*radius*7)});
             });
-            lit(lights,i=>[...seen.subarray(3*i,3*i+3)]);
+            lit(lights);
             for (const {offset,copies,top,z} of lifts) for (let n=0;n<copies && list.length<LIGHTS;n++) {
                 const i=offset/2+4*n, floor=Math.min(camera.level,top)-1;
                 if (z<camera.level && floor===camera.level-1) list.push({at:metric([(cells[i]+1)*24,(cells[i+1]+1)*24,floor*20+9]),r:9,rgb:[30,380,420]});
@@ -751,7 +775,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
             const nearest=lamps.filter(l=>l.position[2]>=view.floors[0]*20 && l.position[2]<camera.level*20).sort((a,b)=>far(a)-far(b));
             const slots=Math.max(0,Math.min(8,LIGHTS-list.length)), edge=nearest[slots] ? far(nearest[slots]) : Infinity;
             const chosen=nearest.slice(0,slots).map(l=>({...l,intensity:l.intensity*Math.min(1,(edge-far(l))/40)}));
-            lit(chosen,i=>chosen[i].position);
+            lit(chosen);
             const room=state.room ?? look.room;
             const balls=stage.balls.slice(0,BALLS).map(b=>({...b,at:metric(b.at)}));
             const puffs=(battle?.sprites ?? []).filter(s=>s.add && s.shape!=='ring' && s.alpha>.03)
@@ -761,10 +785,10 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
             const [nodes,triangles,parts]=tracer.textures;
             const sky=rig.room.map((c,i)=>((c+rig.sky[i])*.5)**2.2*room*.52), sun=rig.key.map(c=>c**1.4*room*.96);
             const s=[-.72,.46,1.633], long=Math.hypot(...s);
-            core.draw({view,viewport,center,texel,lights:list,balls,moving,stamp:[room,camera.level,camera.solo,walls,tracer.version],
-                trees:{rayNodes:nodes,rayTriangles:triangles,rayParts:parts,rayVertices:tracer.vertices()},polish:state.polish ?? look.polish,
+            core.draw({view,viewport,center,texel,lights:list,balls,moving,stamp:[room,camera.level,camera.solo,walls,fixed.power,tracer.version],
+                trees:{rayNodes:nodes,rayTriangles:triangles,rayParts:parts,rayVertices:tracer.vertices(),rayLamps:tracer.lamps(fixed.lamps)},polish:state.polish ?? look.polish,
                 sky,sun:s.map(v=>v/long),sunTint:sun,haze:[rig.haze[0],front],fogColor:this.rig(rig).fog,
-                values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,rayWalls:{int:+walls},alien,carpet,
+                values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,lampTiles:{ints3:fixed.size},lampPower:fixed.power,rayWalls:{int:+walls},alien,carpet,
                     puffCount:{int:puffs.length},peopleCount:{int:people.length},
                     'puffAt[0]':{list:puffs.map(p=>[...metric(p.at),Math.max(1,p.size*.8)])},
                     'puffTint[0]':{list:puffs.map(p=>[...p.color.map(c=>c*c*p.alpha*2.2),0])},

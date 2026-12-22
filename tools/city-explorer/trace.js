@@ -70,47 +70,42 @@ export function buildScene(vertices, {instances, batches}) {
     return {nodes,triangles,placed,top,end:nodes.length/8};
 }
 
-// The game stops a shot at its collision voxels. The wall drawn there can be a
-// few units nearer, which would bury the light. Return where the last stretch
-// of the shot first meets a drawn wall, from 0 at the muzzle to 1 at `to`.
-function surfaceBefore({nodes,triangles,placed,top,end}, cells, from, to, stretch=12) {
-    const ray=to.map((v,k)=>v-from[k]), start=Math.max(0,1-stretch/Math.max(.001,Math.hypot(...ray)));
-    let best=1;
-    function walk(node,last,at,leaf) {
-        while (node<last) {
-            let near=start, far=best;
-            for (let k=0;k<3;k++) {
-                const a=(nodes[8*node+k]-at[k])/(ray[k]||1e-5), b=(nodes[8*node+k+4]-at[k])/(ray[k]||1e-5);
-                near=Math.max(near,Math.min(a,b));
-                far=Math.min(far,Math.max(a,b));
-            }
-            if (near>far) { node=nodes[8*node+3]; continue; }
-            if (nodes[8*node+7]>=0) leaf(nodes[8*node+7],at);
-            node++;
+/** Which fixed lamps light each tile. Three texels a tile: the eight strongest
+ *  lamps there, counted from 1, and what to scale them by to stand in for the
+ *  rest. Then two a lamp: place and size, color and range. */
+export const LAMPS=8;
+export function lampGrid([w,h,d], lamps) {
+    const tiles=w*h*d, found=new Map(), data=new Float32Array((3*tiles+2*lamps.length)*4);
+    lamps.forEach(({position:[px,py,pz],color,radius,intensity},n)=>{
+        const size=Math.min(7,1.5+radius*.035), range=1.5*radius, power=color.map(c=>c*c*intensity*radius*7);
+        // A lamp in the middle of its tile stands inside its own fixture, which
+        // must not shade it. One on a wall is closer to that wall than this.
+        const middle=[px,py].every(v=>Math.abs(v/24%1-.5)<.01);
+        data.set([px,py,pz,middle ? -size : size,...power,range],4*(3*tiles+2*n));
+        const span=(v,unit,far,last)=>[Math.max(0,Math.floor((v-far)/unit)),Math.min(last-1,Math.floor((v+far)/unit))];
+        const [x0,x1]=span(px,24,range,w), [y0,y1]=span(py,24,range,h), [z0,z1]=span(pz,20,range/1.633,d);
+        for (let z=z0;z<=z1;z++) for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++) {
+            // From the nearest point of the tile, so no lamp starts at an edge.
+            const away=[[px,x*24,24,1],[py,y*24,24,1],[pz,z*20,20,1.633]].map(([v,low,size,k])=>Math.max(low-v,0,v-low-size)*k);
+            const far=Math.hypot(...away);
+            if (far>=range) continue;
+            const i=x+w*(y+h*z), share=Math.max(...power)*(1-(far/range)**2)**2/(far*far+144);
+            if (!found.has(i)) found.set(i,[]);
+            found.get(i).push([share,n+1]);
         }
-    }
-    walk(top,end,from,part=>{
-        const {slot,root,end:last}=placed[part];
-        walk(root,last,from.map((v,k)=>v-cells[4*slot+k]*[24,24,20][k]),(value,at)=>{
-            const first=value>>3;
-            for (let i=first;i<first+value%8;i++) {
-                const v=n=>triangles.slice(12*i+4*n,12*i+4*n+3), a=v(0), u=v(1).map((x,k)=>x-a[k]), w=v(2).map((x,k)=>x-a[k]);
-                const p=cross(ray,w), det=dot(u,p);
-                if (Math.abs(det)<1e-7) continue;
-                const s=at.map((x,k)=>(x-a[k])/det), q=cross(s,u), x=dot(s,p), y=dot(ray,q), t=dot(w,q);
-                if (x>=0 && y>=0 && x+y<=1 && t>start && t<best) best=t;
-            }
-        });
     });
-    return best;
+    for (const [i,list] of found) {
+        const sum=rows=>rows.reduce((s,[share])=>s+share,0), best=list.sort((a,b)=>b[0]-a[0]).slice(0,LAMPS);
+        best.forEach(([,n],k)=>{ data[12*i+k]=n; });
+        data[12*i+8]=sum(list)/sum(best);
+    }
+    return data;
 }
-const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 
-/** The Ground map as textures, and where its lights shine from. */
+/** The Ground map as textures. */
 export function createTracer(gl) {
-    const textures=[0,1,2].map(()=>gl.createTexture()), seen=new Float32Array(24);
-    let scene, map, placement, intact, corners, paint, version=0;
+    const textures=[0,1,2].map(()=>gl.createTexture());
+    let scene, map, placement, lit, lampMap, corners, paint, version=0;
     function upload(texture,data) {
         const height=Math.max(1,Math.ceil(data.length/4/WIDTH)), padded=new Float32Array(WIDTH*height*4);
         padded.set(data);
@@ -142,27 +137,22 @@ export function createTracer(gl) {
         get textures() { ready(); return textures; },
         get scene() { ready(); return scene; },
         get version() { return version; },
-        seen(lights) {
-            // An impact glows on the surface it struck. Aim just in front of it.
-            lights.slice(0,8).forEach(({position,from},i)=>{
-                const length=from ? Math.hypot(...from.map((v,k)=>v-position[k])) : 0;
-                const at=length>.001 ? Math.max(0,surfaceBefore(this.scene,intact,from,position)-3/length) : 1;
-                seen.set(position.map((v,k)=>from ? from[k]+(v-from[k])*at : v),3*i);
-            });
-            return seen;
-        },
         /** Every vertex as uploaded, eight floats each, once something asks. */
         vertices:()=>paint??=upload(gl.createTexture(),corners),
+        /** The lamps of this map, again after damage changes the list. */
+        lamps(lamps) {
+            lampMap??=gl.createTexture();
+            if (lit!==lamps) { lit=lamps; upload(lampMap,lampGrid(map.size,lamps)); }
+            return lampMap;
+        },
         load(vertices,next) {
             if (corners!==vertices) { corners=vertices; gl.deleteTexture(paint ?? null); paint=null; }
             map=next;
-            scene=placement=intact=null;
+            scene=placement=null;
         },
         // Only the placements change when a shot destroys a wall.
         place(cells, behind) {
             version++;
-            // The first placement is the undamaged map, which stops every shot.
-            intact??=Float32Array.from(cells);
             placement={cells,behind};
         }
     };

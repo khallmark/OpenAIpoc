@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {tree, buildScene} from './trace.js';
+import {tree, buildScene, lampGrid, LAMPS} from './trace.js';
 
 // Boxes of uneven size and spacing, so a wrong split or link shows.
 const boxes=Float32Array.from({length:37},(_,i)=>i).reduce((out,i)=>{
@@ -48,4 +48,17 @@ test('a scene shares one mesh between its copies and leaves out glass', () => {
     assert.deepEqual(nodes.slice(8*top,8*top+3),[24,0,20]);
     assert.deepEqual(nodes.slice(8*top+4,8*top+7),[120,72,65]);
     assert.equal(nodes[8*top+3],end);
+});
+
+test('each tile lists its strongest lamps and makes up for the rest', () => {
+    const lamp=(x,y,intensity)=>({position:[x,y,10],color:[1,.5,0],radius:48,intensity});
+    const size=[9,7,2], lamps=[lamp(36,36,.2),lamp(84,36,1),...Array.from({length:LAMPS},()=>lamp(12,156,1))];
+    const data=lampGrid(size,lamps), tile=(x,y,z)=>[...data.subarray(12*(x+9*(y+7*z)),12*(x+9*(y+7*z))+12)];
+    assert.deepEqual(tile(3,1,0).slice(0,3),[2,1,0]);
+    assert.equal(tile(1,1,0)[0],1);
+    // Range is one and a half times the radius: three tiles, not five.
+    assert.equal(tile(8,1,0)[0],0);
+    assert.equal(tile(3,1,0)[8],1);
+    const crowd=lampGrid(size,[...lamps,lamp(12,156,1)]), at=12*(9*6);
+    assert.ok(Math.abs(crowd[at+8]-(LAMPS+1)/LAMPS)<1e-6);
 });

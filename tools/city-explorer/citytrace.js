@@ -105,9 +105,9 @@ void look(Hit hit, vec3 at, out vec3 albedo, out vec3 glow) {
     albedo=linear(hit.plain>0. ? c : min(vec3(1.),c*m.b*1.992));
     glow=night*lit.rgb*lit.rgb*lit.w*2.4;
 }
-void lampAt(int i, vec3 at, out vec4 lamp, out vec3 glow) {
+void lampAt(int i, vec3 at, out vec4 lamp, out vec4 glow) {
     ivec2 cell=ivec2(floor(at.xy/8.));
-    lamp=vec4(at+vec3(0.,0.,40.),1.); glow=vec3(0.);
+    lamp=vec4(at+vec3(0.,0.,40.),1.); glow=vec4(0.);
     if (night<=0. || any(lessThan(cell,ivec2(0))) || any(greaterThan(cell,ivec2(399)))) return;
     vec4 l=texelFetch(street,ivec2(cell.x*lampSlots()+i,cell.y),0)*255.;
     if (l.w<1.) return;
@@ -115,7 +115,7 @@ void lampAt(int i, vec3 at, out vec4 lamp, out vec3 glow) {
     vec3 p=vec3(vec2(cell)*8.+4.+(l.xy-128.)*.5,l.z-1.6), v=p-at/AXES;
     float far=length(v);
     lamp=vec4(p*AXES,.7);
-    glow=night*vec3(1.,.47,.15)*105.*smoothstep(.15,.85,v.z/max(.01,far))*(1.-smoothstep(18.,35.,far));
+    glow=vec4(night*vec3(1.,.47,.15)*105.*smoothstep(.15,.85,v.z/max(.01,far))*(1.-smoothstep(18.,35.,far)),.6);
 }`;
 
 const projection=`
@@ -283,8 +283,8 @@ export function createCityTracer(gl, state, {instances,tube,fragment,lampSlots,t
             else if (spot!==anchored) { anchored=spot; anchor=[x,y,Math.max(17,z-20)]; }
             const stage=staging(state.show,state.clock ?? performance.now()/1000,anchor,1.7,RISE);
             const lights=stage.lights.map(l=>({...l,at:metric(l.at),rgb:l.rgb.map(c=>c*.45)}));
-            for (const {position,color,radius,intensity} of light.lights)
-                if (intensity>.01) lights.push({at:metric(position),r:Math.min(8,2+radius*.04),rgb:color.map(c=>c*c*intensity*radius*32)});
+            for (const {position,tail,color,radius,intensity} of light.lights)
+                if (intensity>.01) lights.push({at:metric(position),tail:tail && metric(tail),r:Math.min(8,2+radius*.04),rgb:color.map(c=>c*c*intensity*radius*32)});
             const night=light.night, dim=state.room ?? 1;
             const view={angle:[Math.cos(yaw),Math.sin(yaw),Math.sin(tilt),Math.cos(tilt)],scale:[2*zoom/w,2*zoom/h],pan:[0,0]};
             gl.disable(gl.CULL_FACE);
