@@ -21,8 +21,13 @@ COLUMNS, ROWS = 12, 3
 SUB = 4  # Steps of the cloth for each frame of a clip.
 GRAVITY = 147.0  # A metre is about 15 units.
 SWING = (0.0, 3.0, 2.1, 1.6)  # Swings each second, from the waist to the hem.
+FOLD = 0.7  # Cosine of the sharpest bend between two bones of a chain.
 ONCE = ("fall", "get_up", "jump", "land", "throw", "stand_to_kneel", "kneel_to_", "prone_to_")
 HELD = ("aim", "fire", "raise", "lower")  # The legs stand still, unless they kneel or lie.
+
+
+def unit(v):
+    return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-6)
 
 
 def loops(name):
@@ -188,12 +193,18 @@ class Skirt:
             for r in range(1, ROWS + 1):
                 long = np.linalg.norm(self.rest[:, r] - self.rest[:, r - 1], axis=1, keepdims=True)
                 # Cloth resists a sharp fold, so it leans to its resting line.
-                x[:, r] += 0.22 * (x[:, r - 1] + goal[:, r] - goal[:, r - 1] - x[:, r])
+                x[:, r] += 0.35 * (x[:, r - 1] + goal[:, r] - goal[:, r - 1] - x[:, r])
                 for k in range(5):
                     if k:
                         self.push(x[:, r:r + 1], legs, away, x[:, r - 1:r], long[:, None])
-                    d = x[:, r] - x[:, r - 1]
-                    x[:, r] = x[:, r - 1] + d * long / np.maximum(np.linalg.norm(d, axis=1, keepdims=True), 1e-6)
+                    d = unit(x[:, r] - x[:, r - 1])
+                    if r > 1:
+                        # Nor does it turn back under a knee: from one bone to
+                        # the next it bends by 45 degrees at most.
+                        way = unit(x[:, r - 1] - x[:, r - 2])
+                        along = (d * way).sum(axis=1, keepdims=True)
+                        d = np.where(along < FOLD, way * FOLD + unit(d - way * along) * math.sqrt(1 - FOLD * FOLD), d)
+                    x[:, r] = x[:, r - 1] + d * long
             # Contact stops the cloth but does not throw it back.
             v = v + np.clip((x - free) / dt, -np.abs(v), np.abs(v)) + 0.25 * (moving - v) * (np.linalg.norm(x - free, axis=2, keepdims=True) > 0.05)
         state[0], state[1] = x, v
