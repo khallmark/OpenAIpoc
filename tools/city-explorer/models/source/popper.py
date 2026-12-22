@@ -23,22 +23,23 @@ def paints(eyes, lips):
     def hide(n, c, r):
         s = Skin(n, c, r)
         side = n.math("ABSOLUTE", s.x)
-        s.over(s.blot(0.45, 0.38, 0.64), 0x1F7E7C, 0.70)
-        s.over(s.blot(1.1, 0.50, 0.68), 0x78C6CC, 0.55)
-        s.over(s.ramp(s.z, 7.2, 4.6), 0x17605F, 0.55)
-        s.over(s.mul(s.ramp(s.z, 3.0, 0.4), s.blot(1.2, 0.4, 0.6)), 0x9C8AB8, 0.45)  # the sprites' mauve shins
-        s.over(s.mul(s.ramp(s.z, 9.6, 11.2), s.blot(0.8, 0.40, 0.62)), 0xB9EDE4, 0.45)
+        s.over(s.blot(0.45, 0.38, 0.64), 0x1A6C6A, 0.70)
+        s.over(s.blot(1.1, 0.50, 0.68), 0x5EAEAA, 0.50)
+        s.over(s.ramp(s.z, 7.2, 4.6), 0x124C4C, 0.60)
+        s.over(s.mul(s.ramp(s.z, 3.0, 0.4), s.blot(1.2, 0.4, 0.6)), 0x7A7098, 0.40)  # the sprites' mauve shins
+        s.over(s.mul(s.ramp(s.z, 9.6, 11.2), s.blot(0.8, 0.40, 0.62)), 0x94D0C6, 0.35)
         # Swollen veins wander over the hide and branch.
         warp = n.new("VectorMath", {0: n.pos, 1: n.new("VectorMath", {0: n.new("TexNoise", {"Vector": n.pos, "Scale": 0.55, "Detail": 2.0}).outputs["Color"], 1: (2.6, 2.6, 2.6)}, operation="MULTIPLY").outputs[0]}, operation="ADD").outputs[0]
         far = n.cells(0.36, "DISTANCE_TO_EDGE", vector=warp)
         where = s.blot(0.38, 0.40, 0.52)
         vein, halo = s.mul(s.ramp(far, 0.052, 0.020), where), s.mul(s.ramp(far, 0.18, 0.04), where)
         small = s.mul(s.ramp(n.cells(0.85, "DISTANCE_TO_EDGE", vector=warp), 0.040, 0.014), s.blot(0.5, 0.50, 0.62))
-        s.over(halo, 0x0E3E4A, 0.70)
+        s.over(halo, 0x0A3038, 0.80)
         grain = s.beads(7.5)
-        s.over(s.ramp(grain, 0.55, 0.26), 0x0C4246, 0.55)
+        s.over(s.ramp(grain, 0.55, 0.26), 0x0C3C40, 0.35)
         s.over(s.ramp(grain, 0.80, 0.97), 0xA8F0E4, 0.22)
-        s.over(small, 0x7C4460, 0.75)
+        s.aged(grain, 0x06262A, 0x9CDCD0, low=0.80)
+        s.over(small, 0x6A3A54, 0.80)
         s.over(vein, 0x7A3E58, 0.92)
         s.over(s.mul(vein, s.ramp(far, 0.035, 0.005)), 0xC98A9C, 0.38)
         s.over(s.near(eyes, 0.42, 0.72), 0x5C2A44, 0.85)
@@ -55,7 +56,7 @@ def paints(eyes, lips):
         s = Skin(n, c, r)
         s.over(s.blot(1.8, 0.42, 0.64), 0x4A0A1C, 0.75)
         s.over(s.ramp(s.y, -8.6, -7.4), 0x120208, 0.92)
-        s.over(s.near(lips, 0.20, 0.55), 0x7E4A5A, 0.70)  # the plate's dull, fleshy lips
+        s.over(s.near(lips, 0.20, 0.55), 0x74424E, 0.90)  # the plate's dull, fleshy lips
         k = s.folds(s.add(s.x, s.mul(s.z, 0.5)), 16.0, 2.0, 1.4)
         s.raise_(k, 0.6)
         s.raise_(s.beads(7.0), 0.5)
@@ -79,8 +80,8 @@ def paints(eyes, lips):
         s.over(s.ramp(m, 1.05, 1.30), 0x1A0C10, 0.95)
         return s.done(0.01)
 
-    material(HIDE, 0x3B9EAA, 0.38, custom=hide, grime=(0x04201F, 0.78), bevel=0, grime_size=0.9)
-    material(WET, 0x84283E, 0.20, custom=wet, grime=(0x160208, 0.85), bevel=0, grime_size=0.6)
+    material(HIDE, 0x348E8E, 0.38, custom=hide, grime=(0x031817, 0.90), bevel=0, grime_size=0.9)
+    material(WET, 0x702238, 0.20, custom=wet, grime=(0x160208, 0.85), bevel=0, grime_size=0.6)
     material(FANG, 0xE4D2B2, 0.26, custom=horn, grime=(0x4A2620, 0.85), bevel=0, grime_size=0.3)
     material(EYE, 0xC8B01E, 0.08, custom=eye, bevel=0)
 

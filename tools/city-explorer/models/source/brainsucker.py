@@ -28,31 +28,33 @@ def paints(pores, eyes):
         leg = s.mul(s.ramp(side, 2.3, 3.0), s.ramp(s.z, 5.2, 4.6))
         trunk = s.mul(s.ramp(s.y, -3.3, -4.3), s.ramp(side, 2.2, 1.5))
         # Dark on the crown, ochre on the flanks, pale below.
-        s.over(s.mul(s.ramp(s.z, 4.9, 3.0), s.inv(leg)), 0xDDA548, 0.8)
-        # The plate's crown is nearly black from the brow to the top. The sprites
-        # look down on a golden dome, so the dark breaks up into gold behind.
-        crown = s.mul(s.ramp(s.add(s.z, s.mul(s.y, 0.30)), 4.3, 5.3), s.ramp(s.add(s.y, s.mul(s.n.noise(0.7, 4), 2.6)), 2.4, -0.4), s.add(0.80, s.mul(s.blot(0.8, 0.25, 0.60), 0.20)))
-        gold = s.mul(s.ramp(s.add(s.z, s.mul(s.y, 0.20)), 6.2, 7.8), s.ramp(s.add(s.y, s.mul(s.n.noise(0.9, 3), 1.6)), -0.2, 2.0), s.blot(0.55, 0.30, 0.52))
+        s.over(s.mul(s.ramp(s.z, 4.9, 3.0), s.inv(leg)), 0xBE8638, 0.8)
+        # The plate's crown is nearly black from the brow over the whole dome, and
+        # breaks up into red brown above the gold flanks. The sprites look down
+        # on gold, so a few patches show through behind.
+        crown = s.mul(s.ramp(s.add(s.add(s.z, s.mul(s.y, 0.14)), s.mul(s.n.noise(0.8, 4), 1.6)), 5.1, 6.7), s.add(0.80, s.mul(s.blot(0.8, 0.25, 0.60), 0.20)))
+        gold = s.mul(s.ramp(s.add(s.z, s.mul(s.y, 0.20)), 6.2, 7.8), s.ramp(s.add(s.y, s.mul(s.n.noise(0.9, 3), 1.6)), -0.2, 2.0), s.blot(0.55, 0.48, 0.62))
         skirt = s.mul(s.ramp(s.add(s.z, s.mul(s.y, 0.16)), 3.9, 5.4), s.inv(leg), s.inv(trunk), s.blot(0.6, 0.30, 0.58))
-        s.over(skirt, 0x7E3212, 0.70)
-        s.over(s.blot(0.9, 0.46, 0.66), 0x8A4214, 0.6)
-        s.over(s.mul(s.blot(1.7, 0.52, 0.70), s.ramp(s.z, 7.5, 5.5)), 0xE8B04C, 0.55)
-        s.over(s.mul(trunk, s.ramp(s.z, 5.2, 2.2)), 0xE2B058, 0.75)
-        s.over(s.mul(leg, s.ramp(s.z, 2.4, 4.6)), 0x7A2E12, 0.85)
-        s.over(s.mul(s.ramp(side, 1.9, 2.4), s.ramp(s.add(s.z, s.mul(s.n.noise(1.4, 3), 0.9)), 2.3, 1.2)), 0xEBC58C, 0.90)
+        s.over(skirt, 0x742A12, 0.85)
+        s.over(s.blot(0.9, 0.46, 0.66), 0x763612, 0.6)
+        s.over(s.mul(s.blot(1.7, 0.52, 0.70), s.ramp(s.z, 7.5, 5.5)), 0xCC9440, 0.50)
+        s.over(s.mul(trunk, s.ramp(s.z, 5.2, 2.2)), 0xC8924A, 0.75)
+        s.over(s.mul(leg, s.ramp(s.z, 1.7, 3.9)), 0x66260F, 0.88)
+        s.over(s.mul(s.ramp(side, 1.9, 2.4), s.ramp(s.add(s.z, s.mul(s.n.noise(1.4, 3), 0.9)), 2.3, 1.2)), 0xCEA268, 0.85)
         # Ribs cross the trunk; finer wrinkles run round the legs and brow.
         ribs = s.folds(s.add(s.z, s.mul(s.mul(s.x, s.x), 0.16)), 31.0, 1.7, 1.3)
         rib = s.mul(trunk, s.ramp(s.z, 1.6, 2.4), s.ramp(s.z, 5.4, 4.6))
-        s.over(s.mul(rib, s.inv(ribs), s.add(0.45, s.mul(s.blot(1.6, 0.35, 0.65), 0.55))), 0x5E2C10, 0.48)
+        s.over(s.mul(rib, s.inv(ribs), s.add(0.45, s.mul(s.blot(1.6, 0.35, 0.65), 0.55))), 0x4E200C, 0.62)
         legs = s.folds(s.z, 26.0, 1.9, 1.1)
-        s.over(s.mul(leg, s.inv(legs), s.ramp(s.z, 0.4, 1.4)), 0x5A280C, 0.32)
+        s.over(s.mul(leg, s.inv(legs), s.ramp(s.z, 0.4, 1.4)), 0x44180A, 0.45)
         grain = s.beads(5.2)
         fine = s.folds(s.add(s.mul(s.z, 0.75), s.mul(s.y, 0.65)), 19.0, 3.4, 0.8)
         rest = s.mul(s.inv(rib), s.inv(leg))
         s.over(s.mul(rest, s.inv(fine)), 0x4E240C, 0.34)
-        s.over(crown, 0x1E0E09, 0.94)
-        s.over(s.mul(crown, s.ramp(grain, 0.62, 0.95)), 0x6E3A1C, 0.55)
-        s.over(gold, 0xE0A040, 0.75)
+        s.aged(grain, 0x2E0F08, 0xE6B05A, low=0.25, high=0.15)
+        s.over(crown, 0x1E0E09, 0.92)
+        s.over(s.mul(crown, s.ramp(grain, 0.62, 0.95)), 0x5E2C14, 0.50)
+        s.over(gold, 0xA86C2A, 0.50)
         s.over(s.ramp(grain, 0.55, 0.25), 0x4A220C, 0.35)
         sore = s.near(pores, 0.30, 0.78)
         s.over(sore, 0x7A2C18, 0.72)
@@ -64,9 +66,9 @@ def paints(pores, eyes):
         s.gloss(s.blot(1.3, 0.4, 0.7), 0.12)
         return s.done(0.13)
 
-    material(HIDE, 0xC8782A, 0.40, custom=hide, grime=(0x2A0E06, 0.72), bevel=0, grime_size=0.9)
+    material(HIDE, 0xB4662A, 0.40, custom=hide, grime=(0x200A05, 0.85), bevel=0, grime_size=0.9)
     material(WET, 0x4A1410, 0.25, vary=(0x120404, 1.6, 0.8), grime=(0x080202, 0.9), bevel=0, grime_size=0.5)
-    material(EYE, 0xA83A4C, 0.08, vary=(0x64162A, 1.6, 0.9), grime=(0x120408, 0.9), bevel=0, grime_size=0.5)
+    material(EYE, 0x8E2E40, 0.08, vary=(0x64162A, 1.6, 0.9), grime=(0x120408, 0.9), bevel=0, grime_size=0.5)
 
 
 def solve(v):
