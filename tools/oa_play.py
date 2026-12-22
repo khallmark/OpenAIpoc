@@ -5061,8 +5061,10 @@ def buy_named(d: Driver, wanted: list | dict, qty: int = 8, category: str = "BUT
         d.say("  [loadout-buy] order exceeds reserve or funds preview unavailable; cancelling")
     accepted = close_buysell(d, commit=ordered > 0 and affordable)
     funds_after = int(d.h.gs("funds").get("balance", "0") or 0)
-    if not accepted or not affordable or funds_after >= funds_before or (kit and funds_after != projected):
+    if not accepted or not affordable or funds_after >= funds_before:
         ordered = 0
+    elif kit and funds_after != projected:
+        d.say(f"  [loadout-buy] charge differs from preview: expected funds {projected}, got {funds_after}")
     d.say(f"  [buy] ordered {ordered} of {len(keys)} wanted lines, funds {funds_before}->{funds_after}")
     missing = keys - matched
     if missing:
