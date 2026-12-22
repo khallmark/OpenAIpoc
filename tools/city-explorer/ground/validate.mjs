@@ -96,6 +96,21 @@ const panes = new Set([
 ]);
 const chairTags=new Set(Object.values(chairRuns).flat().flatMap(run=>run.slice(1)));
 assert.equal(chairTags.size,37);
+// Align the first edge of every chair before comparing the complete mesh.
+// Translation and yaw may differ, but even the runners must match.
+let referenceChair;
+function checkChair(mesh,tag) {
+    const yaw=Math.atan2(mesh[9]-mesh[1],mesh[8]-mesh[0]);
+    const c=Math.cos(yaw), s=Math.sin(yaw);
+    const points=[];
+    for (let i=0;i<mesh.length;i+=8) {
+        const x=mesh[i]-mesh[0], y=mesh[i+1]-mesh[1];
+        points.push(c*x+s*y,c*y-s*x,mesh[i+2]);
+    }
+    referenceChair ??= points;
+    assert.equal(points.length,referenceChair.length,tag);
+    assert(points.every((v,i)=>Math.abs(v-referenceChair[i])<1e-5),`${tag}: different chair geometry`);
+}
 let chairCount=0;
 let sectors = 0, layouts = 0, total = 0, decals = 0, detailed = 0, parts = 0, pads = 0;
 for (const {id, count} of sets) {
@@ -107,6 +122,7 @@ for (const {id, count} of sets) {
     const sprites=new Map(Object.values(pack.parts).filter(p=>chairTags.has(p[3])).map(p=>[p[0],p[3]]));
     const runs=chairRuns[id.slice(0,2)] ?? [];
     assert.deepEqual(runs.flatMap(([first,...tags])=>tags.map((tag,i)=>[first+i,tag])),[...sprites],id);
+    const checked=new Set();
     for (let i=vertices.length;i<chairs.vertices.length;i+=8) {
         const [x,y,z,u,v,w,ink]=chairs.vertices.subarray(i,i+7);
         assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=2 && z<20,`${id}: chair outside cell`);
@@ -559,7 +575,12 @@ for (const {id, count} of sets) {
                 const cell=map.instances[offset/2+3];
                 const chair=(cell&3)===3 && sprites.has(cell>>3);
                 assert.equal(batch.start*8>=vertices.length && batch.count>0,chair,`${id}/${key}: ${cell>>3}`);
-                if (chair) chairCount++;
+                if (!chair) continue;
+                chairCount++;
+                if (!checked.has(batch.start)) {
+                    checkChair(chairs.vertices.subarray(batch.start*8,(batch.start+batch.count)*8),sprites.get(cell>>3));
+                    checked.add(batch.start);
+                }
             }
         }
         assert.equal(offset,map.instances.byteLength);
