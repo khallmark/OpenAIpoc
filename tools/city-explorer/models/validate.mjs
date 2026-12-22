@@ -90,7 +90,11 @@ export function scene(json) {
 export function digest(sources, root = HERE) {
   const names = [SPEC.format, ...Object.keys(SPEC.slots).sort(), ...Object.keys(SPEC.rigs).sort().flatMap((r) => SPEC.rigs[r])];
   const h = createHash("sha256").update(names.join("\n"));
-  for (const f of [...new Set(sources)].sort()) h.update(f + "\0").update(readFileSync(join(root, "source", f), "utf8").replaceAll("\r\n", "\n")).update("\0");
+  for (const f of [...new Set(sources)].sort()) {
+    // A path is from this folder, as for the bodies in humans/; a bare name is in source/.
+    const file = readFileSync(join(root, f.includes("/") ? "" : "source", f));
+    h.update(f + "\0").update(f.endsWith(".glb") ? file : file.toString().replaceAll("\r\n", "\n")).update("\0");
+  }
   return h.digest("hex");
 }
 
@@ -129,7 +133,7 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(id.endsWith(".damaged") === Boolean(info.variantOf) && (!info.variantOf || id === `${info.variantOf}.damaged`), "a damaged variant is named <base>.damaged and sets variantOf");
     bad(info.kind !== "pod" || FITS.includes(info.fits), `unknown mount kind ${info.fits}`);
     for (const f of Object.values(info.slots ?? {})) bad(FITS.includes(f), `unknown mount kind ${f}`);
-    bad(info.covers?.length, "covers no game data entry");
+    bad(info.covers?.length || (info.body && info.wears), "covers no game data entry");
     for (const s of info.hidden ?? []) bad(info.slots?.[s], `hidden mount ${s} is not in slots`);
     bad(json.buffers.length === 1 && !json.buffers[0].uri, "must have exactly one embedded buffer");
     for (const e of [...(json.extensionsUsed ?? []), ...(json.extensionsRequired ?? [])]) bad(SPEC.extensions.includes(e), `extension ${e} is not allowed`);
@@ -315,7 +319,7 @@ export function check(buffer, id, { stale = true } = {}) {
   // The clips of a shared rig: bones and animations, nothing to draw.
   function motion() {
     const want = SPEC.rigs[info.rig];
-    if (!bad(want && SPEC.clipFiles[info.rig] === id, `${id} is not the clip file of a shared rig`)) return;
+    if (!bad(want && clipFile(info) === id, `${id} is not the clip file of a shared rig`)) return;
     bad(!json.meshes?.length && !json.materials?.length && !json.images?.length, "a clip file holds no geometry");
     const at = scene(json);
     for (const b of want) bad(at.names.has(b), `no bone ${b}`);
@@ -335,6 +339,8 @@ export function check(buffer, id, { stale = true } = {}) {
   }
 }
 
+/** The file with the clips of a model: its own body's, or those of its rig. */
+const clipFile = (m) => (m?.body ? `${m.body}.clips` : SPEC.clipFiles[m?.rig]);
 const far = (a, b) => a.length !== b.length || a.some((v, i) => (typeof v === "number" ? Math.abs(v - b[i]) > 1e-3 : v !== b[i]));
 
 /** Rules that need more than one file. models: Map of id to info. */
@@ -343,11 +349,11 @@ export function together(models) {
   const reference = {};
   for (const [id, m] of models) {
     if (m?.rest) {
-      const first = (reference[m.rig] ??= { id, rest: m.rest });
+      const first = (reference[m.body ?? m.rig] ??= { id, rest: m.rest });
       for (const b of Object.keys(first.rest)) if (!m.rest[b] || far(first.rest[b], m.rest[b])) errors.push(`${id}: bone ${b} rests differently from ${first.id}, so parts cannot be swapped`);
     }
     // Cloth that ends before or after its clip would jump when the clip repeats.
-    const clips = m?.kind !== "clips" && models.get(SPEC.clipFiles[m?.rig])?.seconds;
+    const clips = m?.kind !== "clips" && models.get(clipFile(m))?.seconds;
     if (clips) for (const [c, t] of Object.entries(m.seconds ?? {})) if (Math.abs(t - clips[c]) > 1e-3) errors.push(`${id}: cloth of ${c} lasts ${t.toFixed(2)} s, the clip ${clips[c]?.toFixed(2)} s`);
     if (m?.variantOf) {
       const base = models.get(m.variantOf);
@@ -365,15 +371,16 @@ export function all(folder = join(HERE, "glb"), wanted = []) {
     models.set(id, r.info);
     errors.push(...r.errors.map((e) => `${id}: ${e}`));
   }
-  for (const f of new Set([...models.values()].map((m) => SPEC.clipFiles[m?.rig]))) if (f && !models.has(f)) errors.push(`no clip file ${f}`);
+  for (const f of new Set([...models.values()].map(clipFile))) if (f && !models.has(f)) errors.push(`no clip file ${f}`);
   errors.push(...together(models));
   for (const w of wanted) if (!models.has(w)) errors.push(`${w}: no such model`);
   return { models, errors };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const { models, errors } = all(undefined, process.argv.slice(2));
-  const shown = process.argv.slice(2);
+  const shown = process.argv.slice(2), { models, errors } = all(), fitted = all(join(HERE, "humans", "glb"));
+  for (const [id, m] of fitted.models) models.set(id, m);
+  errors.push(...fitted.errors, ...shown.filter((id) => !models.has(id)).map((id) => `${id}: no such model`));
   for (const [id, m] of models) if (m && (!shown.length || shown.includes(id))) console.log(`${id.padEnd(30)} ${m.kind.padEnd(7)} ${m.status.padEnd(9)} ${m.kind === "clips" ? `${String(m.clips?.length).padStart(6)} clips` : `${String(m.triangles ?? "?").padStart(6)} triangles${m.levels?.length > 1 ? `, then ${m.levels.slice(1).join(" and ")}` : ""}`}`);
   if (!models.size) errors.push("no models found");
   for (const e of errors) console.error(e);
