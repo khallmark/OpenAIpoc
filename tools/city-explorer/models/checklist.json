@@ -6,7 +6,8 @@
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
   "state": "blockout",
-  "model": "xcom-agent"
+  "model": "xcom-agent",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_X-COM_AGENT_HUMAN",
@@ -15,7 +16,8 @@
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
   "state": "blockout",
-  "model": "xcom-agent"
+  "model": "xcom-agent",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_X-COM_AGENT_HYBRID",
@@ -24,7 +26,8 @@
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
   "state": "blockout",
-  "model": "xcom-agent"
+  "model": "xcom-agent",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_X-COM_BIOCHEMIST",
@@ -87,7 +90,8 @@
   "group": "weapons and equipment",
   "art": "item26",
   "state": "blockout",
-  "model": "alien-gas-grenade"
+  "model": "alien-gas-grenade",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_AUTO_CANNON_AP_CLIP",
@@ -249,7 +253,8 @@
   "group": "weapons and equipment",
   "art": "item41",
   "state": "blockout",
-  "model": "devastator-cannon"
+  "model": "devastator-cannon",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_DIMENSION_DESTABILISER",
@@ -475,7 +480,8 @@
   "group": "weapons and equipment",
   "art": "item17",
   "state": "blockout",
-  "model": "marsec-heavy-launcher"
+  "model": "marsec-heavy-launcher",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE",
@@ -513,7 +519,8 @@
   "group": "weapons and equipment",
   "art": "item7",
   "state": "pilot",
-  "model": "m4000"
+  "model": "m4000",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_MINILAUNCHER",
@@ -565,7 +572,8 @@
   "art": "xcom2a",
   "build": "armour part on the shared skeleton",
   "state": "pilot",
-  "model": "megapol"
+  "model": "megapol",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_HELMET",
@@ -574,7 +582,8 @@
   "art": "xcom2c",
   "build": "armour part on the shared skeleton",
   "state": "pilot",
-  "model": "megapol"
+  "model": "megapol",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LASER_POD",
@@ -589,7 +598,8 @@
   "group": "weapons and equipment",
   "art": "item9",
   "state": "blockout",
-  "model": "megapol-laser-sniper"
+  "model": "megapol-laser-sniper",
+  "kind": "weapon"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LAWPISTOL",
@@ -612,7 +622,8 @@
   "art": "xcom2d",
   "build": "armour part on the shared skeleton",
   "state": "pilot",
-  "model": "megapol"
+  "model": "megapol",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LEG_ARMOR",
@@ -621,7 +632,8 @@
   "art": "xcom2b",
   "build": "armour part on the shared skeleton",
   "state": "pilot",
-  "model": "megapol"
+  "model": "megapol",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_PLASMA_GUN",
@@ -644,7 +656,8 @@
   "art": "xcom2e",
   "build": "armour part on the shared skeleton",
   "state": "pilot",
-  "model": "megapol"
+  "model": "megapol",
+  "kind": "agent"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_SMOKE_GRENADE",
@@ -701,7 +714,8 @@
   "group": "weapons and equipment",
   "art": "item22",
   "state": "blockout",
-  "model": "minilauncher-ag-missile"
+  "model": "minilauncher-ag-missile",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MINILAUNCHER_HE_MISSILE",
@@ -709,7 +723,8 @@
   "group": "weapons and equipment",
   "art": "item23",
   "state": "blockout",
-  "model": "minilauncher-he-missile"
+  "model": "minilauncher-he-missile",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MINILAUNCHER_IN_MISSILE",
@@ -717,7 +732,8 @@
   "group": "weapons and equipment",
   "art": "item24",
   "state": "blockout",
-  "model": "minilauncher-in-missile"
+  "model": "minilauncher-in-missile",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MOTION_SCANNER",
@@ -725,7 +741,8 @@
   "group": "weapons and equipment",
   "art": "item55",
   "state": "blockout",
-  "model": "motion-scanner"
+  "model": "motion-scanner",
+  "kind": "item"
  },
  {
   "key": "AEQUIPMENTTYPE_MULTI-TRACKER",
@@ -941,7 +958,8 @@
   "group": "aliens",
   "art": "bsk",
   "state": "blockout",
-  "model": "brainsucker"
+  "model": "brainsucker",
+  "kind": "alien"
  },
  {
   "key": "AGENTTYPE_CHRYSALIS",
@@ -977,7 +995,8 @@
   "group": "aliens",
   "art": "multi",
   "state": "blockout",
-  "model": "multiworm"
+  "model": "multiworm",
+  "kind": "alien"
  },
  {
   "key": "AGENTTYPE_MULTIWORM_EGG",
@@ -992,7 +1011,8 @@
   "group": "aliens",
   "build": "city creature",
   "state": "blockout",
-  "model": "overspawn"
+  "model": "overspawn",
+  "kind": "alien"
  },
  {
   "key": "AGENTTYPE_POPPER",
@@ -1014,7 +1034,8 @@
   "group": "aliens",
   "art": "queen",
   "state": "pilot",
-  "model": "queenspawn"
+  "model": "queenspawn",
+  "kind": "alien"
  },
  {
   "key": "AGENTTYPE_SKELETOID",
@@ -1103,6 +1124,7 @@
   "group": "X-COM craft",
   "state": "pilot",
   "model": "valkyrie-interceptor",
+  "kind": "craft",
   "damaged": true
  },
  {
@@ -1164,7 +1186,8 @@
   "name": "Alien Scout",
   "group": "alien ships",
   "state": "pilot",
-  "model": "alien-scout"
+  "model": "alien-scout",
+  "kind": "ufo"
  },
  {
   "key": "VEHICLETYPE_ALIEN_TRANSPORTER",
@@ -1201,7 +1224,8 @@
   "name": "Civilian Car",
   "group": "other vehicles",
   "state": "blockout",
-  "model": "civilian-car"
+  "model": "civilian-car",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_CONSTRUCTION_VEHICLE",
@@ -1220,7 +1244,8 @@
   "name": "Police Hovercar",
   "group": "other vehicles",
   "state": "blockout",
-  "model": "police-hovercar"
+  "model": "police-hovercar",
+  "kind": "craft"
  },
  {
   "key": "VEHICLETYPE_RESCUE_TRANSPORT",
@@ -1233,7 +1258,8 @@
   "name": "Space Liner",
   "group": "other vehicles",
   "state": "blockout",
-  "model": "space-liner"
+  "model": "space-liner",
+  "kind": "craft"
  },
  {
   "key": "VEQUIPMENTTYPE_40MM_AUTO_CANNON",
@@ -1290,7 +1316,8 @@
   "art": "icon 39",
   "build": "transport crate: one shell, three interiors",
   "state": "blockout",
-  "model": "cargo-module"
+  "model": "cargo-module",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_CLOAKING_FIELD",
@@ -1362,7 +1389,8 @@
   "art": "icon 37",
   "build": "control box: one box used once, twice or three times",
   "state": "blockout",
-  "model": "heavy-weapons-control"
+  "model": "heavy-weapons-control",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_JANITOR_MISSILE_ARRAY",
@@ -1371,7 +1399,8 @@
   "art": "icon 9",
   "build": "missile launchers",
   "state": "pilot",
-  "model": "janitor-missile-array"
+  "model": "janitor-missile-array",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_JUSTICE_MISSILE_LAUNCHER",
@@ -1380,7 +1409,8 @@
   "art": "icon 10",
   "build": "missile launchers",
   "state": "pilot",
-  "model": "justice-missile-launcher"
+  "model": "justice-missile-launcher",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_LANCER_7000_LASER_GUN",
@@ -1389,7 +1419,8 @@
   "art": "icon 1",
   "build": "gun pod: one body, different muzzles; twin versions carry two",
   "state": "pilot",
-  "model": "lancer-7000"
+  "model": "lancer-7000",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_LARGE_DISRUPTION_SHIELD",
@@ -1414,7 +1445,8 @@
   "art": "icon 5",
   "build": "disruptor beam: one tube used two, two and four times",
   "state": "blockout",
-  "model": "light-disruptor-beam"
+  "model": "light-disruptor-beam",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_LIGHT_WEAPONS_CONTROL",
@@ -1423,7 +1455,8 @@
   "art": "icon 35",
   "build": "control box: one box used once, twice or three times",
   "state": "blockout",
-  "model": "light-weapons-control"
+  "model": "light-weapons-control",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_LINEAGE_PLASMA_CANNON",
@@ -1448,7 +1481,8 @@
   "art": "icon 36",
   "build": "control box: one box used once, twice or three times",
   "state": "blockout",
-  "model": "medium-weapons-control"
+  "model": "medium-weapons-control",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_METRO_MULTIPOWER_PLUS",
@@ -1561,7 +1595,8 @@
   "art": "icon 29",
   "build": "turret cannon: one cradle, three guns",
   "state": "blockout",
-  "model": "rumble-cannon"
+  "model": "rumble-cannon",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_DELUXE",
@@ -1578,7 +1613,8 @@
   "art": "icon 22",
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
-  "model": "sd-elite"
+  "model": "sd-elite",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_SPECIAL",
@@ -1611,7 +1647,8 @@
   "art": "icon 21",
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
-  "model": "sd-turbo"
+  "model": "sd-turbo",
+  "kind": "pod"
  },
  {
   "key": "VEQUIPMENTTYPE_SMALL_DISRUPTION_SHIELD",
@@ -1680,7 +1717,8 @@
   "group": "other people",
   "art": "nw3",
   "state": "blockout",
-  "model": "civilian-female-2"
+  "model": "civilian-female-2",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_CIVILIAN_MALE",
@@ -1717,7 +1755,8 @@
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
   "state": "blockout",
-  "model": "xcom-agent"
+  "model": "xcom-agent",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_CULT_LEADER",
@@ -1808,7 +1847,8 @@
   "art": "xcom1",
   "build": "five parts on the shared skeleton",
   "state": "blockout",
-  "model": "xcom-agent"
+  "model": "xcom-agent",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_FEMALE",
@@ -1830,7 +1870,8 @@
   "group": "other people",
   "art": "rw3",
   "state": "blockout",
-  "model": "upper-class-female-2"
+  "model": "upper-class-female-2",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_MALE",
@@ -1845,7 +1886,8 @@
   "group": "other people",
   "art": "rm2",
   "state": "blockout",
-  "model": "upper-class-male-1"
+  "model": "upper-class-male-1",
+  "kind": "agent"
  },
  {
   "key": "AGENTTYPE_UPPER_CLASS_MALE_2",

@@ -88,12 +88,13 @@ def held(a, item):
 
 def built():
     """Yield (id, scene extras, clip names) of every base model."""
+    shared = json.loads((HERE / "spec.json").read_text())["clips"]
     for file in sorted((HERE / "glb").glob("*.glb")):
         data = file.read_bytes()
         gltf = json.loads(data[20:20 + unpack_from("<I", data, 12)[0]])
         info = gltf["scenes"][0]["extras"]["openapoc"]
-        if "variantOf" not in info:
-            yield file.stem, info, {c["name"] for c in gltf.get("animations", [])}
+        if "variantOf" not in info and info["kind"] != "clips":
+            yield file.stem, info, set(shared.get(info.get("rig"), [])) or {c["name"] for c in gltf.get("animations", [])}
 
 
 def jobs(a, wanted):
