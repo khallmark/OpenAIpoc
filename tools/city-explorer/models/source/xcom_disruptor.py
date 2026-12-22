@@ -218,8 +218,10 @@ def sleeve(side):
         m.shell(up, (152, 236, 8), 0.58, 0.78, P, 0.16, 4)
         m.hose([up(38, 0.02, 0.30), up(34, 0.28, 0.32), up(34, 0.52, 0.32), up(44, 0.76, 0.30)], 0.09, T, 8)
         # Forearm shield: a second leaf, pointed behind the elbow, on two cuffs.
+        # The UFOpaedia shows a long point on the left arm only. On the right it
+        # would also go into the floor when he aims lying down.
         m.rigid("forearm")
-        m.cut(fo, [(112, -0.60), (138, -0.12), (160, 0.22), (156, 0.62), (130, 0.90), (100, 1.00), (72, 0.88), (54, 0.62), (56, 0.24), (82, -0.12)], P, 0.18, (0.018, 3.3), 0.6, dome=0.07, under=0.03, closed=True)
+        m.cut(fo, [(112, -0.60 if side == "l" else -0.22), (138, -0.12), (160, 0.22), (156, 0.62), (130, 0.90), (100, 1.00), (72, 0.88), (54, 0.62), (56, 0.24), (82, -0.12)], P, 0.18, (0.018, 3.3), 0.6, dome=0.07, under=0.03, closed=True)
         for lo, hi in ((0.20, 0.42), (0.70, 0.88)):
             m.shell(fo, (-70, 62, 9), lambda s: lo + 0.04 * sin(pi * s), hi, P, 0.18, 4)
             m.shell(fo, (150, 270, 9), lo, hi, P, 0.18, 4)
