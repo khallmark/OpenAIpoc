@@ -4,6 +4,7 @@ import {mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {decode as ground} from './ground/decode.js';
+import {repairStairs} from './ground/stairs.mjs';
 import {change,history} from './models/versions.mjs';
 
 // Build from the viewer sources and checked render files only. A
@@ -141,13 +142,14 @@ for(let i=1;i<=58;i++){
  const id=String(i).padStart(2,'0'),name=`ground-${id}.bin`;
  const data=readFileSync(join(full || scenes,name));
  const raw=gunzipSync(data,{maxOutputLength:96*1024*1024});
- const {set,views}=ground(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+ const pack=ground(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+ const {set,views}=pack;
  if(set.id.slice(0,2)!==id)throw Error(`Wrong tileset in ${name}`);
  if(!!views[0].classic!==!!full)throw Error(`Unexpected texture format in ${name}`);
  plans+=views.filter(v=>v.key.startsWith('plan')).length;
  const file=full ? `full-${id}.bin` : name;
  sets.push({...set,file});
- files.set('ground/'+file,data);
+ files.set('ground/'+file,repairStairs(raw,pack) ?? data);
 }
 const sectors=sets.reduce((n,s)=>n+s.count,0);
 if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground catalog');

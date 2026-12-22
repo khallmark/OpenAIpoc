@@ -1,6 +1,6 @@
 // Adapted from the city explorer's surface.js. A sector can contain four
 // overlapping parts per cell, each with its own 24 x 24 x 20 volume.
-import {detail, flyerPart, glazing, liftCollar, liftCone, liftField, liftRotor, liftTube, membrane, rock, slope, slopeTwin, vertex} from './scenery.js';
+import {detail, flyerPart, glazing, liftCollar, liftCone, liftField, liftRotor, liftTube, membrane, rock, slope, slopeTwin, stairBorders, vertex} from './scenery.js';
 import {vehicles} from './vehicles.js';
 
 function bytes(encoded) {
@@ -189,7 +189,7 @@ export function prepare(pack, palette) {
                      !rock(vertices,tag,art.subarray(part[0]*n,(part[0]+1)*n))) detail(vertices, tag);
             const count = vertices.length / 8 - start;
             const mesh={start,count,glass,field};
-            if (pad) mesh.group=part[1];
+            if (pad || stairBorders.has(tag)) mesh.group=part[1];
             // Only the north-west quarter emits a field for the whole pad.
             // The cap artwork also appears by itself on open shaft floors.
             if (tag==='01G131') mesh.effect='lift';
