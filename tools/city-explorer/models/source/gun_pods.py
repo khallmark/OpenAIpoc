@@ -12,17 +12,19 @@ def body(m, M, front, back, r, c, sides=22):
     L = front - back
     at = lambda t: -(front - t * L)
     m.lathe([(at(0), r * 0.70), (at(0.005), r * 0.78), (at(0.03), r * 0.84), (at(0.18), r * 0.94), (at(0.45), r), (at(0.78), r * 0.98), (at(0.925), r * 0.92),
-             (at(0.935), r * 0.80), (at(0.94), r * 0.80), (at(0.945), r * 0.86), (at(0.99), r * 0.85), (at(1.0), r * 0.78)], M.steel, at=c, sides=sides, flow=1)
-    m.lathe([(at(0.99), r * 0.55), (at(1.004), r * 0.55), (at(1.004), r * 0.30)], M.black, at=c, sides=14, flow=1)
+             (at(0.935), r * 0.80), (at(0.94), r * 0.80), (at(0.945), r * 0.86), (at(0.99), r * 0.85), (at(1.0), r * 0.78)], M.shell, at=c, sides=sides, flow=1)
+    # Stepped tail with a black plug, as on the plates.
+    m.lathe([(at(0.995), r * 0.70), (at(1.012), r * 0.66), (at(1.012), r * 0.46), (at(1.0), r * 0.44), (at(1.0), r * 0.40, M.black), (at(1.02), r * 0.36, M.black), (at(1.02), 0.0, M.black)], M.steel, at=c, sides=sides, caps=False, flow=1)
     for s in (-1, 1):
         for t, turn, k in ((0.19, -10, 0.93), (0.77, 34, 0.97), (0.77, -32, 0.97)):
-            bolt(m, M.steel, (r * k, front - t * L, c[2]), r * 0.11, turn, r * 0.07, 7, s)
+            bolt(m, M.black, (r * k, front - t * L, c[2]), r * 0.145, turn, r * 0.02, 12, s)
+            bolt(m, M.steel, (r * k, front - t * L, c[2]), r * 0.11, turn, r * 0.08, 10, s)
         keep = m.xf.copy()
         base = Matrix.Translation((0, 0, c[2]))
         # Name plate, and the comb of cooling fins above it.
-        m.xf = base @ Matrix.Rotation(s * math.radians(29), 4, "Y")
+        m.xf = base @ Matrix.Rotation(s * math.radians(24), 4, "Y")
         lo, hi = sorted((s * r * 0.90, s * r * 1.012))
-        m.box((lo, at(0.29), -r * 0.15), (hi, at(0.55), r * 0.15), M.white, r * 0.02)
+        m.box((lo, at(0.29), -r * 0.15), (hi, at(0.55), r * 0.15), M.nameplate, 0)
         m.xf = base @ Matrix.Rotation(-s * math.radians(10), 4, "Y")
         lo, hi = sorted((s * r * 0.92, s * r * 1.04))
         m.box((lo, at(0.41), -r * 0.03), (hi, at(0.66), r * 0.03), M.steel, 0)
@@ -94,11 +96,16 @@ def cannon(m, M, tip, front, r, c):
 
 def gun(p, barrel, light, tip, front, back, r, pitch=0.0):
     def make():
-        M = coat(p, "steel", "black", "chrome", "white", "graphite", *([light] if light else []))
+        M = coat(p, "steel", "black", "chrome", "graphite", *([light] if light else []))
         c = (0, 0, -r - 0.33)
+        at = lambda t: -(front - t * (front - back))
+        # The long hatch over the cooling comb and the ring behind it.
+        M.shell = worked(p, "shell", "steel", panel(at(0.05), at(0.74), 13, 52, r, c[2], 0.010), seam(at(0.88), 0.008), rivets(at(0.905), 18, r * 0.93, r * 0.03, c[2]), custom=None, wear=None)
+        material(f"{p}.nameplate.paint", 0xF2F3F6, 0.5, 0.0, bevel=0)
+        M.nameplate = f"{p}.nameplate.paint"
         m = Mesh(p)
         m.name = "gun_l" if pitch else p
-        body(m, M, front, back, r, c, 18 if pitch else 22)
+        body(m, M, front, back, r, c, 28 if pitch else 36)
         barrel(m, M, tip, front, r, c)
         ob = m.object()
         parts = [ob]

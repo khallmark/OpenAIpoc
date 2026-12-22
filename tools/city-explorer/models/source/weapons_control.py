@@ -35,7 +35,7 @@ def box(M, lean):
         m.box((-0.52, -0.10, lo), (0.52, 0.05, hi), M.chrome, edge(0.025))
     n = 9
     for i in range(n):
-        x, w = -0.47 + i * 0.94 / (n - 1), 0.05 if i in (0, n - 1) else 0.032
+        x, w = -0.47 + i * 0.94 / (n - 1), 0.05 if i in (0, n - 1) else 0.038
         zs = [0.04 + 0.49 * k / 4 for k in range(5)]
         outline = [(bow(z), z) for z in zs] + [(0.02, z) for z in (zs[-1], zs[0])]
         m.prism(outline, x - w, x + w, M.chrome, bevel=0)
@@ -83,6 +83,9 @@ def coupling(m, M, a, b):
 def control(p, count):
     def make():
         M = coat(p, "steel", "graphite", "black", "chrome", "white", "label")
+        # Fine cast grain, and the joint between the shell's front and top.
+        M.steel = worked(p, "shell", "steel", seam(-0.36, 0.010), custom=None, grime=(0x3A3B40, 0.45))
+        M.graphite = worked(p, "cheek", "graphite", hatch((-0.34, 0.42), (0.42, 1.28), (1, 2)), custom=None)
         module, parts, homes = box(M, count == 3), [], [Matrix()]
         parts.append(module)
         top, low, line = 1.575 * TALL, -0.055, 1.02 * TALL

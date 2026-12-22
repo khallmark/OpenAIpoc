@@ -44,10 +44,10 @@ def small_shield():
     m = Mesh(p)
     for i in range(4):
         a = i * TAU / 4
-        petal(m, M, a - 0.66, a + 0.66, [(1.30, 0.0, 0.0), (1.00, 0.86, 0.0), (0.68, 1.78, 0.0)], 0.05, WEB)
+        petal(m, M, a - 0.60, a + 0.60, [(1.34, 0.0, 0.0), (1.10, 0.45, 0.0), (0.90, 0.95, 0.0), (0.76, 1.45, 0.0), (0.68, 1.78, 0.0)], 0.05, WEB)
         # Grey web between two petals.
         m.xf = Matrix.Rotation(a + TAU / 8, 4, "Z")
-        m.prism([(0.30, 0.10), (1.22, 0.10), (0.66, 1.76), (0.30, 1.76)], -0.025, 0.025, WEB, axis="y", bevel=0)
+        m.prism([(0.30, 0.02), (1.42, 0.02), (1.08, 0.60), (0.80, 1.20), (0.66, 1.76), (0.30, 1.76)], -0.025, 0.025, WEB, axis="y", bevel=0)
         m.xf = Matrix()
     m.lathe([(0.05, 0.98), (1.76, 0.55)], M.graphite, axis="z", sides=16)
     m.lathe([(1.74, 0.66), (1.76, 0.72), (1.84, 0.72), (1.86, 0.66), (1.86, 0.40)], M.black, axis="z", sides=24, caps=False, flow=1)
@@ -83,14 +83,18 @@ def large_shield():
         m.lathe([(s * 0.20, 1.20), (s * 0.20, 1.37), (s * 0.27, 1.42), (s * 0.40, 1.42), (s * 0.50, 1.34), (s * 0.50, 1.26)], M.steel, axis="x", at=c, sides=32, caps=False, flow=s)
         m.lathe([(s * 0.48, 1.30), (s * 0.56, 1.26), (s * 1.10, 0.76), (s * 1.50, 0.38)], M.jade, axis="x", at=c, sides=32, caps=False, flow=s)
         m.lathe([(s * 1.46, 0.42), (s * 1.54, 0.40), (s * 1.56, 0.30), (s * 1.74, 0.30)], M.steel, axis="x", at=c, sides=20, caps=False, flow=s)
-        n, rows = 32, []
+        n, rows = 48, []
         for x, r, k in ((1.72, 0.30, 0), (1.73, 0.42, 1), (1.78, 0.46, 1), (2.10, 0.46, 1), (2.15, 0.42, 1), (2.16, 0.34, 0), (2.19, 0.30, 0), (2.19, 0.0, 0)):
             rows.append([m.v((s * x, (r - 0.03 * k * (i % 2)) * cos(i * TAU / n), c[2] + (r - 0.03 * k * (i % 2)) * sin(i * TAU / n))) for i in range(n)])
         m.grid(rows, M.steel, wrap=True, smooth=False, flip=s < 0)
     for i in range(10):
         m.xf = Matrix.Translation(c) @ Matrix.Rotation((i + 0.5) * TAU / 10, 4, "X")
-        m.lathe([(1.20, 0.265), (1.36, 0.265), (1.38, 0.24), (1.38, 0.17), (1.30, 0.16)], M.steel, axis="z", sides=16, caps=False, flow=1)
+        m.lathe([(1.20, 0.265), (1.36, 0.265), (1.38, 0.255), (1.38, 0.155), (1.30, 0.15)], M.steel, axis="z", sides=16, caps=False, flow=1)
         m.box((-0.115, -0.115, 1.22), (0.115, 0.115, 1.315), M.coal, 0)
+        for j in range(4):
+            # Notches that cut the ring into four, as on the plate.
+            a = (j + 0.5) * TAU / 4
+            m.grid([[m.v((d * cos(a) - w * sin(a), d * sin(a) + w * cos(a), 1.386)) for w in (-0.034, 0.034)] for d in (0.165, 0.245)], M.black, flip=True)
         m.xf = m.xf @ Matrix.Rotation(TAU / 20, 4, "X")
         for x in (-0.09, 0.0, 0.09):
             m.box((x - 0.025, -0.16, 1.24), (x + 0.025, 0.16, 1.29), M.graphite, 0)
@@ -135,7 +139,6 @@ def advanced():
     plugged in round it. The small view on the plate gives the plan."""
     p, S, H = "advanced-control-system", 0.0308, 1.48
     M = coat(p, "steel", "black", "chrome", "label")
-    material(f"{p}.satin.plate", 0x8C878D, 0.45, 0.45, vary=(0x7B7479, 1.0, 0.7), grime=(0x2A282C, 0.4), wear=(0xD8D8DE, 0.6), bevel=0.05)
 
     def studs(n, c, r):
         x = n.new("SeparateXYZ", {0: n.pos}).outputs
@@ -143,7 +146,8 @@ def advanced():
         k = n.math("SUBTRACT", 1.0, n.ramp(n.math("SQRT", n.math("ADD", n.math("MULTIPLY", a, a), n.math("MULTIPLY", b, b))), 0.22, 0.36))
         return n.mix(n.math("MULTIPLY", k, 0.5), c, rgb(0x33343A)), r, (k, 0.015)
     material(f"{p}.unit.dark", 0x121215, 0.55, 0.4, custom=studs, wear=(0x55575E, 0.5), bevel=0.03)
-    SATIN, UNIT = f"{p}.satin.plate", f"{p}.unit.dark"
+    COATS["satin"] = ("satin.plate", 0x8C878D, 0.45, 0.45, dict(vary=(0x7B7479, 1.0, 0.7), grime=(0x2A282C, 0.4), wear=(0xD8D8DE, 0.6), bevel=0.05))
+    SATIN, UNIT = worked(p, "case", "satin", seam(0.0, 0.010, 0), seam(0.16, 0.014, 2), seam(H - 0.36, 0.012, 2)), f"{p}.unit.dark"
     m = Mesh(p)
     at = lambda px, py: ((px - 1296) * S, (py - 148) * S)
     plan = [at(*q) for q in ((1279, 107), (1313, 107), (1327, 138), (1327, 164), (1316, 181), (1276, 181), (1265, 164), (1265, 138))]

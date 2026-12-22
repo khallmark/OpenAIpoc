@@ -30,7 +30,7 @@ def holes(rows, across, first, pitch, skip=0, x0=GAP):
             row = n.math("FLOORED_MODULO", n.math("FLOOR", n.math("ADD", n.math("MULTIPLY", turn, across / TAU), 0.5)), float(skip))
             inside = n.math("MULTIPLY", inside, n.math("GREATER_THAN", row, 0.5))
         k = n.math("MULTIPLY", n.math("SUBTRACT", 1.0, n.ramp(d, 0.27, 0.35)), inside)
-        return n.mix(k, c, rgb(0x141414)), r, (n.math("SUBTRACT", 1.0, k), 0.02)
+        return n.mix(k, c, rgb(0x050506)), n.math("ADD", r, n.math("MULTIPLY", k, 0.5)), (n.math("SUBTRACT", 1.0, k), 0.035)
     return paint
 
 
@@ -41,12 +41,12 @@ def surfaces(p, x0, sleeves, brake, coils=None):
     for name, (first, pitch, skip) in sleeves.items():
         material(f"{p}.{name}.plate", 0xB4B7BC, 0.34, 0.9, custom=holes(5, 24, first, pitch, skip, x0), wear=(0xF0F1F4, 0.5), bevel=0.03)
         setattr(M, name, f"{p}.{name}.plate")
-    material(f"{p}.brake.dark", 0x25272B, 0.42, 0.75, custom=holes(3, 6, *brake, x0=x0), wear=(0x8A8F97, 0.6), bevel=0.03)
+    material(f"{p}.brake.dark", 0x3E4147, 0.40, 0.8, custom=holes(3, 6, *brake, x0=x0), wear=(0x8A8F97, 0.6), bevel=0.03)
     M.brake = f"{p}.brake.dark"
     return M
 
 
-def growth(m, M, at, long, r, rings=9, sides=14, drop=8 * R, light=0.80):
+def growth(m, M, at, long, r, rings=9, sides=14, drop=8 * R, light=0.80, strands=70):
     """A lump of glowing fibres, longest underneath. The light inside it shows
     between the strands."""
     rows = []
@@ -61,6 +61,16 @@ def growth(m, M, at, long, r, rings=9, sides=14, drop=8 * R, light=0.80):
             ring.append(m.v((d * cos(a), at - long * cos(t), d * sin(a) - drop * low * sin(t))) if 0 < j < rings - 1 else None)
         rows.append([m.v((0, at - long * cos(t), 0))] * sides if ring[0] is None else ring)
     m.grid(rows, M.shag, wrap=True, flip=True)
+    # Loose strands that hang out of the lump, as on the plates.
+    for i in range(strands):
+        t, a = pi * (0.16 + 0.68 * (i * 0.618 % 1)), -pi * (0.02 + 0.96 * (i * 0.377 % 1))
+        d, y = r * sin(t) ** 0.7 * 1.02, at - long * cos(t)
+        x, z = d * cos(a), d * sin(a) + drop * 0.6 * sin(a) * sin(t)
+        reach, w = r * (0.30 + 0.28 * (i * 0.83 % 1)), r * 0.055
+        foot = [m.v((x + w * cos(b), y + w * 1.6 * sin(b), z + 0.12 * r)) for b in (0, TAU / 3, 2 * TAU / 3)]
+        tip = m.v((x * 1.12, y, z - reach))
+        for q in range(3):
+            m.f([foot[(q + 1) % 3], foot[q], tip], M.shag)
     if light:
         m.lathe([(at - long * light * cos(pi * j / 6), r * light * 1.16 * sin(pi * j / 6)) for j in range(7)], M.toxic, sides=8, caps=False, flow=1)
 
@@ -184,7 +194,7 @@ def long_tube(M, y, R):
         m.xf = Matrix()
     for a in (1445, 1540, 1642):
         hoop(a, 90, 6)
-    growth(m, M, y(1490), 146 * A4, 78 * R, rings=6, sides=8, drop=0.05, light=0)
+    growth(m, M, y(1490), 146 * A4, 78 * R, rings=6, sides=8, drop=0.05, light=0, strands=30)
     # The light inside the growth, as in the smaller beams but plainer.
     turned([(1385, 0), (1440, 72), (1540, 72), (1595, 0)], M.toxic, sides=5, caps=False, flow=1)
     return m.object()
