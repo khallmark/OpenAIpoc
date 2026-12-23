@@ -25,13 +25,11 @@ import humanoid_clips as clips
 import kit
 import refit
 from fit import fitted
-from level_parts import levels
 from moves import Moves
 from people import PEOPLE
 from shape import Base
 
 SUITS = ("megapol", "marsec", "xcom-disruptor")
-# The parts of any mix of suits take up to 16,157 of a person's 20,000 triangles.
 CLOTH, SIZE = 3800, 512
 PARTS = ("body", "legs", "left_arm", "right_arm")
 ARMS = [[f"{b}_{s}" for b in ("upperarm", "forearm", "hand")] for s in "lr"]
@@ -150,19 +148,6 @@ def section(o, slots, k):
     bpy.ops.mesh.delete(type="FACE")
     bpy.ops.object.mode_set(mode="OBJECT")
     return copy
-
-
-def seam(o):
-    """Mark where the undersuit was cut into parts, so that the closest level of
-    detail leaves those corners where the next part expects them."""
-    d = o.data
-    cloth = {k for k, m in enumerate(d.materials) if m.name.endswith(".cloth.suit")}
-    count = {}
-    for f in d.polygons:
-        if f.material_index in cloth:
-            for e in f.edge_keys:
-                count[e] = count.get(e, 0) + 1
-    o.vertex_groups.new(name="seam").add(list({v for e, n in count.items() if n == 1 for v in e}), 1.0, "REPLACE")
 
 
 def one_material(objects, suit, name):
@@ -298,7 +283,7 @@ def slim(path):
 
 SHAPE = [f"humans/{n}.py" for n in ("shape", "people", "fit")]
 CLIPS = [*SHAPE, "humans/export.py", "humans/moves.py", "humans/refit.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/kit.py", "source/humanoid_clips.py", "source/humanoid_parts.py"]
-SUIT = [*SHAPE, *(f"humans/{n}.py" for n in ("make", "relief", "refit", "fitting", "export")), "source/kit.py", "source/level_parts.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/humanoid_parts.py"]
+SUIT = [*SHAPE, *(f"humans/{n}.py" for n in ("make", "relief", "refit", "fitting", "export")), "source/kit.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/humanoid_parts.py"]
 LIFT = ["humans/moves.py", "source/floor_parts.py", "source/humanoid_clips.py"]
 
 
@@ -327,9 +312,7 @@ def dressed(base, person, suit):
         m = o.modifiers.new("faces", "TRIANGULATE")
         bpy.ops.object.modifier_move_to_index(modifier=m.name, index=0)
         bpy.ops.object.modifier_apply(modifier=m.name)
-        seam(o)
     bpy.data.objects.remove(cloth)
-    levels(worn, seam="seam")
     sockets(arm, fit)  # Before lift(), which leaves the arms in a pose.
     if suit == "xcom-disruptor":
         lift(arm, fit)
