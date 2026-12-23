@@ -8,7 +8,9 @@
 #include "game/state/rules/city/citycommonimagelist.h"
 #include "game/state/rules/doodadtype.h"
 #include "game/state/shared/organisation.h"
+#include "game/state/shared/projectile.h"
 #include "tests/test_helpers.h"
+#include <algorithm>
 #include <array>
 
 using namespace OpenApoc;
@@ -193,6 +195,70 @@ static bool test_boxed_in_flyer_releases_tow()
 	return true;
 }
 
+// Where an idle flyer dodges to when these shots threaten it, fired in the given order.
+static Vec3<float> dodgeFrom(const std::vector<int> &shots, bool firstHasLowerAddress)
+{
+	GameState state;
+	state.city_common_image_list = mksp<CityCommonImageList>();
+	auto city = mksp<City>();
+	city->id = "CITYMAP_TEST";
+	state.cities[city->id] = city;
+	state.current_city = {&state, city->id};
+	city->size = {9, 9, 9};
+	city->initCity(state);
+	auto type = mksp<VehicleType>();
+	type->type = VehicleType::Type::Flying;
+	type->size[0.0f] = {1, 1, 1};
+	type->health = 100;
+	type->top_speed = 10;
+	type->weight = 1;
+	type->aggressiveness = 1;
+	state.vehicle_types["VEHICLETYPE_FLYER"] = type;
+	StateRef<VehicleType> flyer{&state, "VEHICLETYPE_FLYER"};
+	auto firer = city->placeVehicle(state, flyer, {}, {0.5f, 0.5f, 2.5f}, 0.0f);
+	auto target = city->placeVehicle(state, flyer, {}, {4.5f, 4.5f, 6.5f}, 0.0f);
+	target->attackMode = Vehicle::AttackMode::Evasive;
+
+	// Shot 0 comes from the west, shot 1 from the east.
+	std::vector<sp<Projectile>> made;
+	for (size_t i = 0; i < shots.size(); i++)
+	{
+		made.push_back(mksp<Projectile>());
+	}
+	std::sort(made.begin(), made.end());
+	if (!firstHasLowerAddress)
+	{
+		std::reverse(made.begin(), made.end());
+	}
+	for (size_t i = 0; i < shots.size(); i++)
+	{
+		auto &shot = *made[i];
+		shot.firerVehicle = {&state, firer};
+		const float heading = shots[i] == 0 ? 1.0f : -1.0f;
+		shot.position = target->position + Vec3<float>{-2 * heading, 0, 0.1f};
+		shot.velocity = {100 * heading, 0, 0};
+		shot.lifetime = 1000;
+		city->projectiles.insert(city->projectiles.end(), made[i]);
+	}
+	target->update(state, 1);
+	return target->missions.empty() ? target->position
+	                                : Vec3<float>(target->missions.front().targetLocation);
+}
+
+static bool test_dodges_first_fired_shot()
+{
+	const auto west = dodgeFrom({0}, true), east = dodgeFrom({1}, true);
+	TEST_REQUIRE(west != east, "the two shots must call for different dodges");
+	for (bool lower : {true, false})
+	{
+		TEST_CHECK(dodgeFrom({0, 1}, lower) == west,
+		           "western shot was fired first, but the craft dodged the later one");
+		TEST_CHECK(dodgeFrom({1, 0}, lower) == east,
+		           "eastern shot was fired first, but the craft dodged the later one");
+	}
+	return true;
+}
+
 static bool test_alien_exposure_threshold()
 {
 	// UFO2P uses inclusive rand16(100) < moved_count * 5.
@@ -289,6 +355,7 @@ int main(int argc, char **argv)
 	     test_subversion_completion_exposes_base_without_takeover},
 	    {"ground_footprint_tiles", test_ground_footprint_tiles},
 	    {"boxed_in_flyer_releases_tow", test_boxed_in_flyer_releases_tow},
+	    {"dodges_first_fired_shot", test_dodges_first_fired_shot},
 	    {"alien_exposure_threshold", test_alien_exposure_threshold},
 	    {"known_base_slot_selection", test_known_base_slot_selection},
 	    {"ufo2p_base_slot_allocation", test_ufo2p_base_slot_allocation},

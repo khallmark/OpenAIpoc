@@ -99,7 +99,9 @@ class City : public StateObject<City>, public std::enable_shared_from_this<City>
 	std::vector<sp<Doodad>> portals;
 	std::list<Vec3<float>> curPortalPosList;
 
-	std::set<sp<Projectile>> projectiles;
+	// In the order they were fired. Dodging, point defence and hits depend on it, so it must not
+	// follow memory addresses.
+	std::list<sp<Projectile>> projectiles;
 
 	up<TileMap> map;
 
