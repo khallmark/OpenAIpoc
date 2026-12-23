@@ -24,14 +24,13 @@ class Set:
             self.got[key] = self.make[key]()
         return self.got[key]
 
-    def plate(self, r, t, ink, hub, axis="y", s=1, at=(0, 0, 0), sides=14):
+    def plate(self, r, t, ink, hub, axis="y", s=1, at=(0, 0, 0), sides=16):
         """Round weight whose outer side, towards s, has a raised rim and hub."""
         h = t / 2
+        # Doubled stations keep the edges crisp, so that few bands still look round.
+        line = [(-h, r), (h, r), (h, r), (h, r * 0.84), (h, r * 0.84), (h - 0.3, r * 0.76)]
         if r < 5:
-            line = [(-h, r - 0.25), (-h + 0.25, r), (h - 0.3, r), (h, r * 0.86), (h, r * 0.86), (h - 0.18, r * 0.4)]
-            sides = min(sides, 12)
-        else:
-            line = [(-h, r - 0.3), (0.3 - h, r), (h - 0.3, r), (h, r - 0.35), (h, r * 0.82), (h - 0.3, r * 0.74), (h - 0.3, r * 0.4)]
+            sides = min(sides, 14)
         self.m.lathe([(s * a, q) for a, q in line], self[ink], axis=axis, at=at, sides=sides, flow=s)
         c = list(at)
         c["xyz".index(axis)] += s * (h - 0.35)
@@ -44,19 +43,19 @@ class Set:
             self.m.lathe([(-half, max(0.45, r * 0.1)), (half, max(0.45, r * 0.1))], self[bar], axis="y", sides=6)
             for s in (-1, 1):
                 self.plate(r, t, ink, bar, s=s, at=(0, s * (half - t / 2 - 0.5), 0))
-                self.m.lathe([(s * (half - t - 1.5), r * 0.22), (s * (half - t - 0.4), r * 0.22)], self[bar], axis="y", sides=8, flow=s)
+                self.m.lathe([(s * (half - t - 1.5), r * 0.22), (s * (half - t - 0.4), r * 0.22)], self[bar], axis="y", sides=6, flow=s)
 
 
 def spoked():
     k = Set("spoked-dumbbell")
     m, r = k.m, 8
-    m.lathe([(-6.2, 1.55), (6.2, 1.55)], k["web"], axis="y", at=(0, 0, r), sides=10, caps=False)
+    m.lathe([(-6.2, 1.55), (6.2, 1.55)], k["web"], axis="y", at=(0, 0, r), sides=8, caps=False)
     for s in (-1, 1):
         with moved(m, Matrix.Translation((0, s * 7, r))):
             m.lathe([(-1.7, 6.0), (-1.7, 7.6), (-1.35, r), (1.35, r), (1.7, 7.6), (1.7, 6.0), (1.7, 6.0), (0.4, 6.0), (0.4, 6.0), (-0.4, 6.0), (-0.4, 6.0), (-1.7, 6.0)],
-                    k["iron"], axis="y", sides=18, caps=False, flow=1)
+                    k["iron"], axis="y", sides=14, caps=False, flow=1)
             m.lathe([(-0.45, 6.1), (0.45, 6.1)], k["web"], axis="y", sides=12)
-            m.lathe([(-1.8, 1.7), (-1.5, 2.1), (1.5, 2.1), (1.8, 1.7)], k["iron"], axis="y", sides=10)
+            m.lathe([(-1.8, 1.7), (-1.5, 2.1), (1.5, 2.1), (1.8, 1.7)], k["iron"], axis="y", sides=8)
             for i in range(5):
                 with moved(m, turn(i * 72 + 18, "Y")):
                     slab(m, (-1.0, -1.15, 1.6), (1.0, 1.15, 6.2), k["iron"])

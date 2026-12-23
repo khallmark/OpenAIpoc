@@ -17,30 +17,30 @@ def bike(name, rounded):
         seat = mat("saddle", "suit", 0x8A9AA2, 0.5, vary=(0x98A6AE, 0.6, 0.5), bevel=0.2)
         m = Mesh(name)
         s = 1 if rounded == "saddle" else -1
-        line = [(-6.4, 0.9), (-6.6, 1.6), (-6.6, 5.7), (-5.6, 6.7), (-2, 6.8), (2.6, 6.6), (4.7, 5.9), (6.1, 4.3), (6.5, 2.7), (6, 1.3), (5.4, 0.8)]
+        line = [(-6.5, 0.9), (-6.6, 5.7), (-5.6, 6.7), (2.6, 6.6), (4.7, 5.9), (6.1, 4.3), (6.5, 2.7), (5.7, 0.9)]
         m.prism([(s * x, z * H) for x, z in line], -3.1, 3.1, body, axis="y", bevel=0.35)
         for t in (-1, 1):
             # A steel rail follows the top edge; the legs stand outside it.
-            m.tube([(s * -6.3, t * 3.1, 6.2 * H), (s * 1.8, t * 3.2, 6.1 * H), (s * 5.6, t * 3.1, 3.6 * H)], 0.38, rail, sides=5)
+            m.tube([(s * -6.3, t * 3.1, 6.2 * H), (s * 1.8, t * 3.2, 6.1 * H), (s * 5.6, t * 3.1, 3.6 * H)], 0.4, rail, sides=4)
             for x in (-4.9, 4.3):
-                m.lathe([(0, 1.45), (0.8, 1.3), (0.8, 1.3)], foot, axis="z", at=(s * x, t * 3.4, 0), sides=8, caps=False)
-                m.lathe([(0.8, 1.26), (7.6, 1.2), (8.5, 0.55)], bronze, axis="z", at=(s * x, t * 3.4, 0), sides=8)
+                m.lathe([(0, 1.5), (0.8, 1.35)], foot, axis="z", at=(s * x, t * 3.4, 0), sides=6, caps=False)
+                m.lathe([(0.8, 1.32), (8.3, 1.2)], bronze, axis="z", at=(s * x, t * 3.4, 0), sides=6)
             y = t * 3.0
-            m.lathe([(y, 1.6), (y + t * 0.7, 1.55), (y + t * 0.95, 0.9)], bronze, axis="y", at=(-0.6 * s, 0, 5.9), sides=10, flow=t)
+            m.lathe([(y, 1.6), (y + t * 0.9, 1.45)], bronze, axis="y", at=(-0.6 * s, 0, 5.9), sides=8, flow=t)
             # The cranks point opposite ways.
             c = (-0.6 * s + t * 1.2, 5.9 - t * 2.1)
-            m.tube([(-0.6 * s, t * 4.1, 5.9), (c[0], t * 4.2, c[1])], 0.34, rail, sides=5)
+            m.tube([(-0.6 * s, t * 4.1, 5.9), (c[0], t * 4.2, c[1])], 0.36, rail, sides=4)
             slab(m, (c[0] - 0.85, min(t * 4.1, t * 5.6), c[1] - 0.35), (c[0] + 0.85, max(t * 4.1, t * 5.6), c[1] + 0.35), foot)
         # Handlebars on a raked stem.
-        m.tube([(-2.6, 0, 10.6), (-4.3, 0, 15.0), (-5.4, 0, 18.6)], lambda t: 0.62 - 0.15 * t, rail, sides=7)
-        m.tube([(-4.5, -5.8, 18.8), (-5.4, -4.2, 18.8), (-5.4, 4.2, 18.8), (-4.5, 5.8, 18.8)], 0.46, rail, sides=6)
+        m.tube([(-2.6, 0, 10.6), (-4.3, 0, 15.0), (-5.4, 0, 18.6)], lambda t: 0.64 - 0.15 * t, rail, sides=5)
+        m.tube([(-4.5, -5.8, 18.8), (-5.4, -4.2, 18.8), (-5.4, 4.2, 18.8), (-4.5, 5.8, 18.8)], 0.48, rail, sides=5)
         for t in (-1, 1):
-            m.tube([(-4.95, t * 5.0, 18.8), (-4.1, t * 6.5, 18.8)], 0.66, grip, sides=7)
-        m.lathe([(10.5, 0.62), (14.4, 0.58)], rail, axis="z", at=(3.7, 0, 0), sides=7, caps=False)
+            m.tube([(-4.95, t * 5.0, 18.8), (-4.1, t * 6.5, 18.8)], 0.68, grip, sides=5)
+        m.lathe([(10.5, 0.62), (14.4, 0.58)], rail, axis="z", at=(3.7, 0, 0), sides=6, caps=False)
         # The saddle is broad behind and narrow in front.
-        half = [(-0.2, 0.5), (1.0, 0.95), (2.6, 1.4), (4.4, 2.5), (5.9, 2.6), (6.6, 1.5)]
+        half = [(-0.2, 0.6), (2.6, 1.4), (4.4, 2.5), (5.9, 2.6), (6.6, 1.5)]
         ring = lambda z, g: [(3.4 + (x - 3.4) * g, -w * g, z) for x, w in half] + [(3.4 + (x - 3.4) * g, w * g, z) for x, w in half[::-1]]
-        smooth_loft(m, [ring(14.0, 0.62), ring(14.9, 0.98), ring(15.8, 1.0), ring(16.5, 0.74)], seat)
+        smooth_loft(m, [ring(14.1, 0.7), ring(15.4, 1.02), ring(16.4, 0.78)], seat)
         finish(m)
     return build
 
@@ -63,14 +63,14 @@ def treadmill():
     for s in (-1, 1):
         x0, x1 = sorted((s * 3.6, s * 6.0))
         m.prism([(-11.2, 0.8), (-11.2, 5.7), (-9.8, 7.3), (6.4, 8.6), (9.2, 10.4), (11.2, 10.1), (11.2, 0.8)], x0, x1, wall, axis="x", bevel=0)
-        m.tube([(s * 4.8, -11.15, 5.9), (s * 4.8, -9.8, 7.45), (s * 4.8, 6.4, 8.75)], 0.5, trim, sides=6)
+        m.tube([(s * 4.8, -11.15, 5.9), (s * 4.8, -9.8, 7.45), (s * 4.8, 6.4, 8.75)], 0.52, trim, sides=4)
         slab(m, (x0 - 0.12, -11.75, 1.1), (x1 + 0.12, -10.9, 2.4), trim)
         slab(m, (x0 + 0.25, -11.6, 2.4), (x1 - 0.25, -10.9, 4.0), yellow)
         slab(m, (x0 + 0.25, -11.6, 4.0), (x1 - 0.25, -10.9, 5.6), red)
         # A grip block stands on the far end of each wall.
-        m.box((x0, 8.4, 9.9), (x1, 10.9, 13.0), trim, 0.35)
+        slab(m, (x0, 8.4, 9.9), (x1, 10.9, 13.0), trim)
         quad_front(m, (x0 + 0.4, x1 - 0.4), 8.36, (10.6, 11.9), yellow)
-    m.tube([(-3.2, 7, 4.9), (-3.2, 7, 21), (-2.6, 7, 22.7), (-1.3, 7, 23.6), (1.3, 7, 23.6), (2.6, 7, 22.7), (3.2, 7, 21), (3.2, 7, 4.9)], 0.66, hoop, sides=7)
+    m.tube([(-3.2, 7, 4.9), (-3.2, 7, 21), (-2.6, 7, 22.7), (-1.3, 7, 23.6), (1.3, 7, 23.6), (2.6, 7, 22.7), (3.2, 7, 21), (3.2, 7, 4.9)], 0.68, hoop, sides=5)
     finish(m)
 
 

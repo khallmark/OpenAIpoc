@@ -45,7 +45,7 @@ def table(name, look, game=None, runners=False):
         balls = GAMES.get(game, [])
         made = {k: mat(f"{k}-ball", "paint", inks[k], 0.12) for k in sorted({b[2] for b in balls})}
         for x, y, k in balls:
-            m.ball((x, y, CLOTH + 0.76), 0.78, made[k], sides=8, rings=5)
+            m.ball((x, y, CLOTH + 0.76), 0.78, made[k], sides=6, rings=4)
         for s in (-1, 1):
             path = [(-1, 7.6), (-1, 1.5), (-0.93, 0.75), (0.93, 0.75), (1, 1.5), (1, 7.6)]
             m.tube([(s * 9.6, u * 17, q) if runners else (u * 9.6, s * 17, q) for u, q in path], 0.7, leg, sides=7, caps=False)
