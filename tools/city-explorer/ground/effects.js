@@ -521,13 +521,13 @@ export function effects(gl) {
             for (const [name, pass] of pieces.passes) run(pass, loose.get(name), view, gl.TRIANGLES);
         }
         const suits = armour.map(() => []);
-        // Rounds and grenades are boxes until their models have loaded.
-        for (const item of frame.items ?? []) if (!view.units?.has(item.icon)) {
+        // Rounds and grenades without a model are boxes. False means that the
+        // models are on their way, so draw nothing yet.
+        for (const item of frame.items ?? []) if (view.units!==false && !view.units?.has(item.icon)) {
             const x = unit([item.dir[0], item.dir[1], item.dir[2]*RISE]), y = unit(cross([0,0,1], x));
             build(boxes, [[0,0,0, item.roll ? 1.8 : 4,1.4,1.4, [.5,.5,.42]]], [item.at[0], item.at[1], item.at[2]*RISE], x, y, cross(x, y));
         }
         if (view.units) view.units.fight(frame, view, boxes);
-        // False means that they are on their way.
         else if (view.units!==false) soldiers(frame, boxes, suits);
         armour.forEach((pass,i) => run(pass, suits[i], view, gl.TRIANGLES));
         run(passes.box, boxes, view, gl.TRIANGLES);

@@ -77,6 +77,7 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
 #battle select { width: auto; height: 32px; font-size: 13px; }
 #battle [hidden] { display: none; }
 #battleNote { position: absolute; top: calc(100% + 5px); right: 0; background: #101e2d; color: #ffce87; border-radius: 6px; padding: 8px; }
+#battleNote button { display: inline; min-height: 0; padding: 0; color: var(--cyan); text-decoration: underline; }
 #seed { width: 58px; background: #0d1a27; color: inherit; border: 1px solid var(--line); border-radius: 5px; padding: 4px; }
 body:has(#modes :is([data-mode=classic],[data-mode=compare])[aria-pressed=true]) #weapons { display: none; }
 @media(max-width: 1390px) { #source { visibility: hidden; } }

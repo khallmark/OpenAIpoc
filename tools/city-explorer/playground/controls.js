@@ -163,7 +163,7 @@ export function controls(adapter) {
             const [a,b]=adapter.initial();
             setPoint(a,0);setPoint(b,3);
             prepare();
-            if (shot) adapter.focus(a,b);
+            if (shot || waiting) adapter.focus(a,b);
         } catch (e) { inputs.forEach(i=>i.value='');error(e); }
     };
     $('#close').onclick=close;
