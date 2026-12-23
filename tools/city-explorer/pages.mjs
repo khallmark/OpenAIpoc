@@ -149,7 +149,7 @@ let page=source('explore.template').replace('/*private*/',()=>source('decode.js'
  .replace('original sampling','point sampling');
 if(page.includes('data-only="'))throw Error('City page layout changed');
 if(!sprites)page=page.replace(/<button id="(sprites|compare)"[^>]*>[^<]*<\/button\s*>/g,'');
-for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','storm','battle','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
+for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','storm','battle','portals','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
 if(/atob\(|CITY_CATALOG|CITY_MAPS|class="source"|\/\*private\*\//.test(page))throw Error('Unexpected source in public build');
 addPage('',page,'X-COM: Apocalypse | Explore Mega-Primus in 3D',
  'Fly a Hoverbike through Mega-Primus, follow the people tubes and explore all five city maps in your browser.',

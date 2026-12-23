@@ -18,6 +18,43 @@ Your display style, lighting, time, weather and lab effects stay on when you mov
 
 Select **Models** on any page to see the [model library](models/README.md#every-version-side-by-side): the original sprite, the UFOpaedia picture and the 3D model, side by side. The top bar picks vehicles, equipment or models, and who has them. The list on the left picks the model and the panel on the right its loadout; each folds away on its own. **Open there** above an old character leads to the older roster. Try [Anthropod in Studio](https://khallmark.github.io/OpenApoc/characters/?view=studio#antrp) to orbit, zoom in and play a walk cycle. See [the roster guide](characters/README.md) for controls and reconstruction details.
 
+## Dimension gate
+
+Choose **Jump to → Dimension gate (demo)** in Upscaled with Dynamic lighting, or open `?weather=0#portal`. It is the game's gate in 3D: a red four-sided pyramid spinning in blue and white sparks, inside the thin bubble from its UFOpaedia picture. Right-drag to orbit it. Press **P** or **Pause gate** to freeze it. A Scout emerges four seconds into each 12-second loop. Zoom out to see the other two gates. Jump elsewhere to end the demo. Reduced motion starts paused.
+
+This is staged. The maps have no live vehicles, campaign clock or weekly gate rolls. The human city uses three clear locations near downtown. The alien positions come from `extract_city_map.cpp` and `City::generatePortals`: add half a tile to the three integer tiles, then convert the resulting centers with `(position - [20,20,1]) * [32,32,16]`. The Alien Dimension requires the city map from #279. The demo does not run in Sprites, Compare, Mesh, flight, battles, tours, diagnostic passes or the path tracer.
+
+### Porting the effect
+
+[`models/glb/dimension-gate.glb`](models/glb/dimension-gate.glb) holds every shape, texture, color and opacity. Edit it in `models/source/dimension_gate.py`. `portals.js` adds only what moves, and any other renderer should load the same file. Its origin is the gate's map position, and the city loader rules in the [model guide](models/README.md#format) apply.
+
+| Node | Drawn as |
+| --- | --- |
+| `bubble` | Once, before the rest. Its rim bends the city behind it. A crossing draws it again, larger, as a wave. |
+| `pyramid` | Once, turning clockwise every 16/9 seconds like the 32 frames of `DOODAD_6_DIMENSION_GATE`. Writes depth. |
+| `edges` | Twice with the pyramid's turn: faintly without a depth test, then with one. The bars fade toward their outline, so they also smooth the pyramid's edges. |
+| `halo`, `ember`, `star` | Instanced: 420 halos, 350 embers and 70 stars. Each finds its place from its index and the time, then turns to the camera. |
+
+Nodes that end in a number, such as `ember_001`, show the cloud at rest in the model library. Skip them.
+
+`portalFrame(seconds, positions, transits)` takes any number of viewer-space centers. Use simulation seconds (ticks plus step fraction divided by 144), independent of weather. Wrap on the CPU at 12 seconds before float conversion. The pyramid and the sparks repeat on that period without a seam. Transit records are `{gate, direction, age, radius}`. Match the center by value, use +1 for exits and −1 for entries, age in unwrapped simulation seconds and craft radius in viewer units. Keep events for half a second. Capture the last visible pose before removal, ignore never-visible invaders and clear on load, map change or time discontinuity. The pass never moves or delays a ship.
+
+| Uniform | Meaning |
+| --- | --- |
+| `seconds`, `pulse` | [0,12) seconds and [0,1] four-second pulse, phased by gate X |
+| `origin`, `scale` | Projected center in clip XY, positive clip units per world unit on each axis |
+| `basis` | cos yaw, sin yaw, sin pitch, cos pitch × √(2/3) |
+| `depth` | Signed depth from camera center in projected map units, positive toward the eye, clip range ±5000 |
+| `count`, `waves[4]` | 0–4 simultaneous waves: outward progress (reversed on entry) and fading strength, each [0,1] |
+| `tint`, `strength` | Emission color and opacity from the file's material |
+| `image`, `depthMap`, `base` | The finished opaque scene, its depth, and the material's texture. Web units 10, 12 and 11. |
+
+Draw after reflection and bloom, far to near, with premultiplied `ONE, ONE_MINUS_SRC_ALPHA`. The shaders reject pixels behind the scene and never bend a nearer object into the glass. Clear the target's own depth first: it sorts only the parts of the gates.
+
+The gate lights itself and needs no light slot. When one is free, append a scene light at the center, RGB (0.21, 0.54, 1), radius 88, intensity 0.32–0.49 plus up to 0.52 during transit. Give combat lights priority. The web viewer fades this light in from 40 to 80 CSS pixels per tile. Below that it takes no slot, since a light costs work on every building pixel.
+
+Without the file nothing is drawn. The private offline page has no model library, so it leaves the gate out of **Jump to**.
+
 ## Demo tour
 
 Select **Demo** in the city for a one-minute tour of Novice and Superhuman. It uses your display style, time and weather, and you can change them while it plays. **Space** pauses, **←** and **→** move between shots, and **Replay** starts again. Moving the map yourself pauses the tour. **Leave** or **Esc** returns to the city and camera you started from. A link like `?tour=superhuman-flight` starts at one shot.

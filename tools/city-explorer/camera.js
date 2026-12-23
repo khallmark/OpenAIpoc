@@ -21,21 +21,75 @@ function plane(u,v,z=Z){
  return [X+b*u/s+a*d,Y-a*u/s+b*d];
 }
 let sunHour=21,lightingPass=0,raining=true,flightZoom,inMotion=false,sceneLight;
+// The public maps have no saved campaign. Stage three tile centers in clear
+// air around each skyline, with a Scout emerging every twelve seconds.
+const gates=typeof sites!=='undefined'&&sites?[[2320,816,136],[2384,752,136],[2416,832,136]]:
+ [[2,0],[-7,5],[5,-8]].map(([dx,dy])=>{
+ const x=(downtown[0]+dx)*32+16;
+ for(const step of [0,1,-1,2,-2,3,-3,4,-4]){
+  const y=(downtown[1]+dy+step)*32+16;
+  if(roof(x,y,22)<=64)return [x,y,88];
+ }
+ return [x,(downtown[1]+dy)*32+16,120];
+});
+let gateDemo=false,gatePaused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let gateTime=0,gateLast,gateLoop,gateFile,drawGates;
+// The gate is a library model, so nothing shows until its file has arrived.
+async function loadGate(){
+ const {load}=await import('./models/stage.js'),{root}=await load('dimension-gate','models/glb/');
+ // The copies only show the sparks at rest; portals.js moves its own.
+ for(const node of [...root.children])if(/_\d+$/.test(node.name))node.removeFromParent();
+ drawGates=portalRenderer(gl,link,remastered.upload(root));
+ gl.useProgram(program);update();
+}
+const gatePlay=$('gatePlay');
+function tickGate(now){
+ gateLoop=0;
+ if(gatePaused||!gateDemo||gl.isContextLost())return;
+ if(!gateLast||now-gateLast>=33){
+  if(gateLast)gateTime=(gateTime+Math.min(100,now-gateLast)/1000)%12;
+  gateLast=now;
+  if(!queued)draw(true,cameraScale);
+ }else gateLoop=requestAnimationFrame(tickGate);
+}
+gatePlay.onclick=()=>{gatePaused=!gatePaused;update()};
+function stageGates(){
+ if(!gateDemo&&gatePlay.hidden)return [];
+ if(gateDemo&&remastered)gateFile??=loadGate().catch(e=>console.warn('The dimension gate could not be loaded.',e));
+ const active=drawGates&&gateDemo&&!flying&&!battleOn&&!document.body.classList.contains('touring')&&
+  picture.hidden&&!style&&!lightingPass&&sunHour!==null&&!tracing()&&$('mesh')?.getAttribute('aria-pressed')!=='true';
+ gatePlay.hidden=!active;
+ const label=gatePaused?'Play gate':'Pause gate';
+ if(gatePlay.textContent!==label)gatePlay.textContent=label;
+ if(!active||gatePaused){cancelAnimationFrame(gateLoop);gateLoop=gateLast=0}
+ if(!active)return [];
+ const age=gateTime-4;
+ const transits=age>=0&&age<.5?[{gate:gates[0],direction:1,age,radius:18}]:[];
+ const frame=portalFrame(gateTime,gates,transits);
+ const basis=[Math.cos(angle),Math.sin(angle),Math.sin(tilt),vertical(tilt)];
+ const visible=projectPortals(frame,[X,Y,Z],basis,[2*s/innerWidth,2*s/innerHeight]);
+ if(visible.length&&!gatePaused&&!gateLoop)gateLoop=requestAnimationFrame(tickGate);
+ return visible;
+}
 function draw(moving=false,scale=1){
  inMotion=moving;
  queued=false;
  if(fit)s=fitScale();
  range?.refresh();
- const lights=battleOn?stageCity():[];
+ const portals=stageGates();
+ // Each local light costs a loop on every city fragment. The gate lights itself
+ // at any distance, so its spill only fades in from 40 to 80 pixels per tile.
+ const spill=clamp((32*s-40)/40,0,1);
+ const lights=battleOn?stageCity():spill?portals.map(({light})=>({...light,intensity:light.intensity*spill})):[];
  sceneLight=cityLight(sunHour,raining,range?.active?range.lights:lights);
  bakeSun(sceneLight,lastBake);
- const animated=moving&&(flying||playing);
+ const animated=moving&&(flying||playing||portals.length&&!gatePaused);
  const budget=tracing()?1100000:window.touchGPU?(animated?360000:1600000):(animated?720000:3600000);
  const w=innerWidth,h=innerHeight,k=Math.min(animated?1:devicePixelRatio,Math.sqrt(budget/(w*h)));
  const density=k*(flying&&moving?quality:scale);
  const width=Math.round(w*density),height=Math.round(h*density);
  if(!picture.hidden)drawSprites(width,height);
- if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,animated||scale<1);
+ if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,animated||scale<1,portals);
  // Lights drift and noise settles, so keep drawing. A replay has its own loop.
  if(tracing()&&!playing&&!queued){queued=true;requestAnimationFrame(cameraFrame)}
  if(flying)return;
@@ -67,7 +121,7 @@ async function openLab(){
  return trial;
 }
 const tracing=()=>trial?.state.path&&!flying&&!style&&sunHour!==null&&!lightingPass&&$('mesh')?.getAttribute('aria-pressed')!=='true';
-function drawCity(w,h,pixelWidth,pixelHeight,moving){
+function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  const fast=flying && moving;
  art?.bind(trial.state);
  if(city.width!==pixelWidth||city.height!==pixelHeight){city.width=pixelWidth;city.height=pixelHeight}
@@ -151,6 +205,16 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(!style){
   if(flying)drawPatrol(focal);
   gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),0);
+  if(portals.length&&gateTime>=4&&gateTime<9){
+   const [x,y,z]=gates[0],distance=(gateTime-4)*44;
+   gl.disable(gl.CULL_FACE);
+   gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+   fleet.view({sceneLight,flight:false,dusk:false,studio:false,moonlight:sceneLight.night,time:gateTime,center:[X,Y,Z],angle:[a,b,t,c],scale:[s*2/w,s*2/h]});
+   remastered?.effects(fleet.scout)?.pose(gateTime,{active:false});
+   fleet.place(fleet.scout,[x-distance,y-distance*1.28,z+distance*.17,2.48],0,.12);
+   gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
+   activeProgram=program;gl.useProgram(program);
+  }
   if(battleOn&&!traced){
    // Fleet and particle shaders only write color, not the reflection material.
    if(reflective)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
@@ -168,7 +232,13 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
   if(battleOn)drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
   if(drawn&&sceneLight.night)bloom(.6*sceneLight.night);
   repaintWeather();
- }else if(reflective){flightZoom=focal;reflectScene(moving);repaintWeather()}
+ }else if(reflective){
+  flightZoom=focal;reflectScene(moving);
+  if(portals.length){
+   drawGates(portals,[a,b,t,c],[2*s/w,2*s/h]);gl.useProgram(program);
+  }
+  repaintWeather();
+ }
 }
 let cameraScale=1,nextDraw=0,samples=0,sampleTime=0,fastWindows=0;
 function cameraFrame(now){
@@ -203,9 +273,14 @@ function update(){
  if(!queued){queued=true;requestAnimationFrame(cameraFrame)}
 }
 function jump(place){
+ gateDemo=place==='portal';
  fit=place==='all';angle=30*rad;tilt=31*rad;
  if(fit){X=Y=1600;Z=26;tilt=27*rad;s=fitScale()}
- else if(place==='center'){
+ else if(gateDemo){
+  gateTime=0;openFleet();
+  [X,Y,Z]=gates[0];Z+=6;angle=206*rad;tilt=26*rad;
+  s=Math.min(innerWidth/84,innerHeight/84);
+ }else if(place==='center'){
   // The Novice skyline falls on open ground on Easy and Medium.
   const [x,y]=downtown;
   X=x*32;Y=y*32;Z=54;s=Math.min(Math.max(innerWidth/1050,innerHeight/1080),innerHeight/620);angle=33*rad;
@@ -318,6 +393,7 @@ window.onkeydown=e=>{
  if(flying)return flightKey(e);
  if(e.altKey||e.ctrlKey||e.metaKey||e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;
  if(battleOn&&!range?.active&&battleKey(e))return;
+ if(!gatePlay.hidden&&e.key.toLowerCase()==='p'&&!e.repeat)gatePlay.click();
  if(e.key.toLowerCase()==='f'&&!e.repeat)modes[modes[0].getAttribute('aria-pressed')==='true'?1:0].click();
  const act={arrowup:()=>pan(0,45),arrowdown:()=>pan(0,-45),arrowleft:()=>pan(45,0),arrowright:()=>pan(-45,0),
   w:()=>orbit(0,4),s:()=>orbit(0,-4),q:()=>orbit(-6,0),e:()=>orbit(6,0),r:$('reset').onclick,home:$('all').onclick,
@@ -329,6 +405,8 @@ document.addEventListener('visibilitychange',()=>{
  if(!document.hidden&&$('loading').hidden&&!gl.isContextLost())flying?refreshFlight():update();
 });
 for(const option of [...$('go').options])if(option.value&&option.value!=='center'&&!views[option.value])option.remove();
+// The private page is one offline file without the model library.
+if(location.protocol!=='file:')$('go').add(new Option('Dimension gate (demo)','portal'),1);
 function isLandmark(key){return key&&[...$('go').options].some(o=>o.value===key)}
 window.addEventListener('hashchange',()=>{
  const key=location.hash.slice(1);
