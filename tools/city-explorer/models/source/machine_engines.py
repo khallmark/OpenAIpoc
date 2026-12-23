@@ -1,7 +1,9 @@
 """The vehicle engines that lie and stand in the warehouse: the library's Metro
 Powergrav and SD Turbo as light props, and one engine that the library lacks.
 
-The proportions, metals and soot are those of engines.py. What a map never shows
+The proportions are those of engines.py. The sprites show dull gunmetal, nearly
+black, with bright rims, so the metals here are darker and rougher than the
+engines that hang under a craft. What a map never shows
 is left out: the flame, the mount, the turning fan and the ends on the floor.
 An engine is built and painted at the library's size with its nose to -Y, and
 only then turned and enlarged to stand on the map."""
@@ -14,6 +16,8 @@ from machine_prop_parts import *
 
 USES = ["engines.py", "equipment_parts.py", "machine_prop_parts.py"]
 SIDES = 12
+SURFACES["gunmetal"] = ("plate", 0.88, 0.12)
+SURFACES["rim"] = ("trim", 0.45, 0.5)
 
 
 def blades(q):
@@ -23,7 +27,7 @@ def blades(q):
         far = n.math("SQRT", n.math("ADD", n.math("MULTIPLY", x[0], x[0]), n.math("MULTIPLY", x[2], x[2])))
         turn = n.math("ADD", n.math("MULTIPLY", n.math("ARCTAN2", x[2], x[0]), 18 / TAU), n.math("MULTIPLY", far, 1.2 / q))
         lit = n.math("MULTIPLY", n.math("FRACT", turn), n.ramp(far, 0.18 * q, 0.62 * q))
-        return n.mix(lit, c, rgb(0x6A6C70)), r, None
+        return n.mix(lit, c, rgb(0x46484C)), r, None
     return paint
 
 
@@ -31,16 +35,16 @@ def metals(p, q, k, metro):
     """The surfaces that engine() in engines.py gives a real engine."""
     M = coat(p, "black")
     dirt = lambda edge: dict(grime=(0x0E0D0C, 0.6), grime_size=0.5, wear=(edge, 0.45), bevel=0.03)
-    COATS["cast steel"] = ("plate", 0x868687, 0.36, 0.9, dict(custom=sooty(0xA2A2A0, 0x1E1C1A), **dirt(0xB4B4B0)))
+    COATS["cast steel"] = ("plate", 0x3C3C3F, 0.86, 0.12, dict(custom=sooty(0x55555A, 0x141416), **dirt(0x7C7E86)))
     M.casing = worked(p, "steel.casing", "cast steel", seam(-1.72 * k, 0.014), rivets(-1.66 * k, 32, 0.90 * q, 0.020), seam(0.98 * k, 0.014), rivets(1.05 * k, 28, 0.82 * q, 0.020), deep=0.004)
     for name, slot, hue, rough, metal, light, soot, edge in (
-        ("chrome", "worn.trim", 0xAFB0B1, 0.32, 0.92, 0xC8C8C6, 0x2C2A28, 0xB4B4B0),
-        ("rib", "brass.plate", 0x99946F, 0.44, 0.85, 0xB3AD86, 0x1B180F, 0xCDC9A6) if metro else ("rib", "rust.trim", 0x453A32, 0.55, 0.7, 0x5E5046, 0x14110F, 0xB4B4B0),
+        ("chrome", "worn.trim", 0x7A808C, 0.45, 0.45, 0x949CAC, 0x26262A, 0xA8B0C0),
+        ("rib", "iron.plate", 0x434449, 0.8, 0.2, 0x60636C, 0x121214, 0x8C92A0) if metro else ("rib", "rust.trim", 0x38322E, 0.8, 0.2, 0x5A4C42, 0x14110F, 0x8C92A0),
     ):
         material(f"{p}.{slot}", hue, rough, metal, custom=sooty(light, soot), **dirt(edge))
         setattr(M, name, f"{p}.{slot}")
-    material(f"{p}.works.dark", 0x343435, 0.55, 0.3, custom=machinery(0xA8A278 if metro else 0xACACAB), bevel=0)
-    material(f"{p}.fan.dark", 0x17181A, 0.46, 0.6, custom=blades(q), bevel=0)
+    material(f"{p}.works.dark", 0x1C1D20, 0.85, 0.1, custom=machinery(0x5C5E66), bevel=0)
+    material(f"{p}.fan.dark", 0x121315, 0.8, 0.1, custom=blades(q), bevel=0)
     M.works, M.fan = f"{p}.works.dark", f"{p}.fan.dark"
     return M
 
@@ -121,7 +125,7 @@ def booster_engine():
     """A broad engine with a slim booster above and below. No library engine has
     this layout. It lies across two tiles, its bell to the front."""
     p = "warehouse-booster-engine"
-    M = surfaces(p, drum=("steel", 0x55575A), works=("black", 0x26282A), band=("steel", 0x696971), bell=("steel", 0x8A95A8), throat=("black", 0x34383A), pod=("steel", 0x4A4E50))
+    M = surfaces(p, drum=("gunmetal", 0x3A3B3E), works=("black", 0x17181A), band=("gunmetal", 0x4C4E55), bell=("rim", 0x5E6676), throat=("black", 0x1E2022), pod=("gunmetal", 0x36383A))
     z = 11.8
     m = Mesh(p)
     turn = lambda pts, mat, sides, h=z: m.lathe(crisp(pts), mat, axis="y", at=(0, 0, h), sides=sides, caps=False, flow=-1)
