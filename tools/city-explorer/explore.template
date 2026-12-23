@@ -389,7 +389,7 @@
         // It shows the human cities only.
         let demo;
         const openDemo=async shot=>{
-         demo??=import('./tour/city.js').then(({mountTour})=>mountTour({
+         demo??=import('./tour/city.js').then(({mountCityTour})=>mountCityTour({
           number,views,trace,along,url,carry,button:$('demo'),
           name:map=>district.options[map-1].text,
           fitScale:(yaw,pitch)=>freeAngle?fitScale():fitScale(yaw,pitch),
