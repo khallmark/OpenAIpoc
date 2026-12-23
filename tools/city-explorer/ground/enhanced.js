@@ -57,7 +57,7 @@ const oct=([x,y,z])=>{
 
 // Repack finished parts. The two texture numbers of each vertex carry the
 // surface instead; the vertex shader in renderer.js takes them apart:
-//   first   -(ink + 256*material + 4096*turn + 2^20*upright), or +(u + 512*v)
+//   first   -(ink + 256*material + 4096*turn + 2^20*upright + 2^21*dull), or +(u + 512*v)
 //           in eighths of a texel for leaves cut from the sprite
 //   second  128 + normal (9+9 bits) + openness (4 bits)
 // Clipping blends numbers, so an object is shaded whole, cut, and packed last.
@@ -120,13 +120,13 @@ function shadeModel({faces}, {name,yaw=0,span}) {
         return size>1e-9 ? n.map(e=>-e/size) : null;
     });
     const solid=faces.map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
-    const open=openness([{data:solid}],span,kinds.get(name)), seen=new Map(), parts=new Map();
+    const kind=kinds.get(name), open=openness([{data:solid}],span,kind), seen=new Map(), parts=new Map();
     faces.forEach(({corners,ink,surface,coated,shine,rough,moves=null},f)=>{
         const flat=flats[f];
         if (!flat) return;
         if (!parts.has(moves)) parts.set(moves,[]);
         const data=parts.get(moves);
-        const look=-(ink+256*code[surface]+4096*(Math.round(((yaw%360+360)%360)*256/360)%256));
+        const look=-(ink+256*code[surface]+4096*(Math.round(((yaw%360+360)%360)*256/360)%256)+(kind.dull ? 2**21 : 0));
         for (const {at,normal,uv} of corners) {
             const key=[...at,...normal].map(v=>Math.round(v*200)).join();
             if (!seen.has(key)) seen.set(key,Math.round(15*open(...at,normal)));
