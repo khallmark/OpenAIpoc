@@ -290,7 +290,8 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
     data.set(vertices);
     for (const [at,values] of chunks) data.set(values,at);
     // Twelve bits for each place on a layer, and the layer above them, from 1.
-    // Layer 0 has no picture, and holds how much a part shines and its roughness.
+    // Layer 0 has no picture, and holds how much a part shines and its roughness. The
+    // last layers stand for casino games, with the place on the screen.
     let coat=null;
     if (places.length) {
         coat=new Uint16Array(size/4);
@@ -300,9 +301,11 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
                 coat[at+i+1]=Math.min(4095,Math.round((-1-uv[i+1])*4095));
             }
             if (uv[i]<-.5) continue;
-            const [u,v]=[x+uv[i]*side,y+uv[i+1]*side].map(p=>Math.max(0,Math.min(4095,Math.round(p/coats.side*4095))));
-            coat[at+i]=u|(layer+1&15)<<12;
-            coat[at+i+1]=v|(layer+1>>4)<<12;
+            const game=uv[i]>1.5 ? Math.floor((uv[i]-1.5)/2) : -1, on=game<0 ? layer+1 : 255-game;
+            const [u,v]=(game<0 ? [(x+uv[i]*side)/coats.side,(y+uv[i+1]*side)/coats.side] : [uv[i]-2*game-2,uv[i+1]])
+                .map(p=>Math.max(0,Math.min(4095,Math.round(p*4095))));
+            coat[at+i]=u|(on&15)<<12;
+            coat[at+i+1]=v|(on>>4)<<12;
         }
     }
     if (atlas.width===1024) for (const [index,rgb] of Object.entries(inks)) {

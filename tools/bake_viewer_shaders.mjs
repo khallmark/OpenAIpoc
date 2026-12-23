@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { groundEffects } from './bake_ground_fx.mjs';
 import { nearbyGLSL } from './city-explorer/scene-light.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
+import { casinoGLSL, GAME_CODES } from './city-explorer/ground/casino.js';
 
 const [, , renderer, header, mode, art] = process.argv;
 const ground = mode === 'ground';
@@ -35,6 +36,8 @@ if (ground) {
             'sceneFx',
             'nearbyGLSL',
             'lampGLSL',
+            'casinoGLSL',
+            'GAME_CODES',
             ...Object.keys(surfaceLight),
             declarations +
                 `
@@ -43,7 +46,7 @@ if (ground) {
             compositeFragment:typeof compositeFragment==='undefined'?'':compositeFragment,
             fluxVertex:typeof fluxVertex==='undefined'?'':fluxVertex,
             fluxFragment:typeof fluxFragment==='undefined'?'':fluxFragment}`,
-        )(window, window, sceneFx, nearbyGLSL, lampGLSL, ...Object.values(surfaceLight)),
+        )(window, window, sceneFx, nearbyGLSL, lampGLSL, casinoGLSL, GAME_CODES, ...Object.values(surfaceLight)),
         {haloVertex, haloFragment},
         passes,
     );
@@ -59,9 +62,11 @@ if (ground) {
             'sceneFx',
             'nearbyGLSL',
             'lampGLSL',
+            'casinoGLSL',
+            'GAME_CODES',
             ...Object.keys(surfaceLight),
             declarations + '\nreturn {lights:profiles.map(name => rigs[name]),windowSprites,carpetSprites,shells,curvedShell}',
-        )(window, window, sceneFx, nearbyGLSL, lampGLSL, ...Object.values(surfaceLight));
+        )(window, window, sceneFx, nearbyGLSL, lampGLSL, casinoGLSL, GAME_CODES, ...Object.values(surfaceLight));
         const sources = [];
         for (let id = 1; id <= 58; id++) {
             const set = String(id).padStart(2,'0'), table = glowTable(set);

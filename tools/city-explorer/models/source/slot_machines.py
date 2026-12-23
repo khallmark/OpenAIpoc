@@ -3,14 +3,17 @@ player's right. One facing has a white door below and the other a dark grille; t
 People Tubes have both in maroon."""
 
 from arcade_gym_parts import *
+from casino_parts import Screens
 
-USES = ["arcade_gym_parts.py"]
+USES = ["arcade_gym_parts.py", "casino_parts.py"]
 W = 7.5
-LOOK = dict(case=0x641508, streak=0x460D06, console=0xC7CBC7, inset=0xD7D7DB, bezel=0xB6B6B6, button=0xBE8651, back=0x647CC4, bright=0xDDE4F2, dim=0x4A4F6A, sign=0xE7CF5D)
+LOOK = dict(case=0x641508, streak=0x460D06, console=0xC7CBC7, inset=0xD7D7DB, bezel=0xB6B6B6, button=0xBE8651)
 MAROON = dict(case=0x580402, streak=0x3E0201)
+# The main colour of each game lights the room.
+GAMES = dict(poker=0x3C5CB4, blackjack=0x349251, reels=0xDBC7B6)
 
 
-def machine(name, grille=False, **change):
+def machine(name, game, grille=False, **change):
     look = LOOK | change
 
     def build():
@@ -23,8 +26,8 @@ def machine(name, grille=False, **change):
         panel = mat("panel", "dark", 0x1C1810, 0.6, bevel=0)
         arm = mat("arm", "trim", 0x2C7080, 0.28, 0.7, bevel=0.06)
         red = mat("knob", "paint", 0xCB1C0C, 0.2)
-        inks = {k: mat(f"screen-{key}", "glow", look[key], glow=g) for k, key, g in (("b", "back", 0.8), ("w", "bright", 1.0), ("d", "dim", 0.6), ("y", "sign", 1.0))}
         m = Mesh(name)
+        screens = Screens(m, mat)
         m.prism([(6.8, 0), (-5, 0), (-5, 28.1), (-4.4, 28.9), (6.4, 28.9), (6.8, 28.1)], -W, W, case, axis="x", bevel=0)
         slab(m, (-W, -6.2, 0), (W, -4.9, 9.1), trim)
         m.prism([(-4.8, 9), (-6.2, 9), (-8, 10.3), (-8, 12.9), (-5.4, 16.3), (-4.8, 16.3)], -W - 0.25, W + 0.25, console, axis="x", bevel=0)
@@ -48,20 +51,20 @@ def machine(name, grille=False, **change):
         xf, n = slope((-5, 16.5), (-5, 27.9))
         with moved(m, xf):
             rim(m, W - 0.1, n - 0.1, 1.1, 0.7, trim)
-            picture(m, 6.3, n - 1.1, ["bbwbbb", "bwwbyb", "bdbbwb", "dbybbd"], inks, 0.2)
+            screens.add(game, GAMES[game], 0.9, 6.3, n - 1.1, 0.6)
         # The lever runs in a dark panel.
         with moved(m, Matrix(((0, 0, 1, W), (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 0, 1)))):
             quad(m, -4.2, 3, 6, 26.5, panel, 0.06)
         slab(m, (W, -1.6, 10.3), (W + 0.75, 1, 13.4), arm)
         m.tube([(W + 0.95, -0.3, 11.8), (W + 1.1, -0.5, 21.2)], 0.42, arm, sides=7)
         m.ball((W + 1.1, -0.5, 21.9), 1.2, red, sides=10, rings=7)
-        finish(m)
+        screens.finish()
     return build
 
 
 MODELS = {
-    "slot-machine": entry(machine("slot-machine"), ["08F190", "10F210", "28F164"], "back", "left side"),
-    "slot-machine-grille": entry(machine("slot-machine-grille", True, console=0x969696, button=0xCB1C0C), ["05F149", "08F191", "28F165"], "back", "right side"),
-    "maroon-slot-machine": entry(machine("maroon-slot-machine", inset=0xDBC7B6, **MAROON), ["35F188"], "back", "left side"),
-    "maroon-slot-machine-grille": entry(machine("maroon-slot-machine-grille", True, console=0x305D92, bezel=0x344171, button=0xCB1C0C, back=0x24283A, bright=0x6E7080, dim=0x14161E, sign=0x8A7A44, **MAROON), ["35F189"], "back", "right side"),
+    "slot-machine": entry(machine("slot-machine", "poker"), ["08F190", "10F210", "28F164"], "back", "left side"),
+    "slot-machine-grille": entry(machine("slot-machine-grille", "blackjack", True, console=0x969696, button=0xCB1C0C), ["05F149", "08F191", "28F165"], "back", "right side"),
+    "maroon-slot-machine": entry(machine("maroon-slot-machine", "reels", inset=0xDBC7B6, **MAROON), ["35F188"], "back", "left side"),
+    "maroon-slot-machine-grille": entry(machine("maroon-slot-machine-grille", "poker", True, console=0x305D92, bezel=0x344171, button=0xCB1C0C, **MAROON), ["35F189"], "back", "right side"),
 }
