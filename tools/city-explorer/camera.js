@@ -374,17 +374,23 @@ $('dusk').onclick=()=>{
 // surface is made of. The private page has no material files, and the Alien
 // Dimension already names its own. Its hidden buttons keep the city's choice.
 $('looks').parentElement.hidden=!sharedShapes||!!sites;
+let nextLook,changingLook=false;
 async function chooseLook(name){
- const buttons=[...$('looks').children],enhanced=name==='enhanced';
- for(const button of buttons)button.disabled=true;
+ const buttons=[...$('looks').children];
+ nextLook=name;
+ // Enhanced takes a while to load. Another choice may come before it is ready.
+ for(const button of buttons)button.disabled=button.dataset.look===name;
+ if(changingLook)return;
+ changingLook=true;
  try{
-  await useSurfaces(enhanced);
+  do await useSurfaces((name=nextLook)==='enhanced');while(name!==nextLook);
   for(const button of buttons)button.setAttribute('aria-pressed',button.dataset.look===name);
   repaint($('dusk').getAttribute('aria-pressed')==='true'?evening:colors);
   art?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});
   gl.uniform1i(uniform('passView'),lightingPass);
   update();
  }catch(e){console.warn('Enhanced surfaces are unavailable.',e);$('looks').title='Enhanced is unavailable. Reload to try again.'}
+ changingLook=false;
  for(const button of buttons)button.disabled=false;
 }
 for(const button of $('looks').children)button.onclick=()=>chooseLook(button.dataset.look);
