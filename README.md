@@ -318,6 +318,23 @@ Simple steps to play OpenApoc on Windows right now
 
 Linux and macOS users: After compiling (see [Building on Linux](#building-on-linux) or [Building on macOS](#building-on-macos) above), copy `cd.iso` into the `data/` directory and run the executable from the repository root.
 
+### Optional native tile renderers
+
+Classic is the default. The standard build includes hooks for City and Battlescape views, without a renderer module, models or extra graphics dependencies. **Only select a module you trust.** It runs native code with the same permissions as the game.
+
+Install a compatible module and its assets beside its `modinfo.xml` under `Game.ModPath` (normally `data/mods`). The library must be named `tiles` with the platform's CMake module suffix, for example `tiles.so` on Linux. Enable the mod and explicitly select its folder name, for example:
+
+```sh
+./build/bin/OpenApoc --Game.Mods=base:live3d --Game.TileRenderer=live3d
+```
+
+Enabling the mod alone does not load native code. Clear `Game.TileRenderer` to disable it. The game keeps its normal directional scrolling, map limits and selection controls. Check the module's instructions for additional controls.
+
+Export [openapoc_tile_renderer_v4](game/ui/tileview/tilerenderer.h), [openapoc_battle_renderer_v3](game/ui/tileview/battlerenderer.h), or both. Use the matching headers and platform ABI. Each view calls `create` once and `destroy` on close. OpenApoc supplies a read-only scene and the game center in tiles. The module owns the camera. Its optional `input` callback receives key presses, releases, wheel steps and cancellation. Apply changes at the next `scene` call so the controls always match the displayed image.
+
+Implement `project` for overlays, `unproject` for picking and `scroll` for converting screen displacements into tile deltas. These callbacks use game tiles and viewport pixels, regardless of scene asset units. Return a near-to-far segment for each pick, including for perspective views. OpenApoc clips it to the map and checks visible objects. Return zero for pixels without a ray or points behind the camera. See the [test module](tests/renderer_fixture.cpp) for a perspective example.
+
+Use sprites, models or any other drawing technique. Return a complete viewport-sized RGBA image from `scene`, or return zero to use Classic for that frame. A missing or incompatible entry leaves that view in Classic. Check `log.txt` for `City renderer returned` or `Battle renderer returned` to confirm the game accepted a frame.
 
 ## Contact us
 

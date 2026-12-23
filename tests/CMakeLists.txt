@@ -4,6 +4,20 @@ PROJECT (OpenApoc_Tests CXX C)
 # An empty file (#ifdef'd out) on non-win32
 set(TEST_SUPPORT_SOURCES test_windows_report_mode.cpp)
 
+if(NOT IOS AND NOT EMSCRIPTEN)
+	add_library(renderer_fixture MODULE renderer_fixture.cpp)
+	target_include_directories(renderer_fixture PRIVATE ${CMAKE_SOURCE_DIR})
+	set_target_properties(renderer_fixture PROPERTIES PREFIX "" OUTPUT_NAME tiles
+		LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}/mods/fixture>"
+		RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}/mods/fixture>")
+	add_executable(test_renderer_hooks test_renderer_hooks.cpp ${TEST_SUPPORT_SOURCES})
+	target_link_libraries(test_renderer_hooks OpenApoc_GameUI)
+	add_dependencies(test_renderer_hooks renderer_fixture)
+	add_test(NAME test_renderer_hooks COMMAND test_renderer_hooks
+		--Config.Read=false --Config.Save=false --Game.ModPath=${CMAKE_CURRENT_BINARY_DIR}/mods
+		--Game.Mods=base:fixture)
+endif()
+
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
 		test_unicode test_colour test_backtrace test_strings
 		test_gravlift_lineoffire test_squad_assignment test_starting_base)
