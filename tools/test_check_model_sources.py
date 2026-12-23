@@ -32,6 +32,23 @@ class ModelSources(unittest.TestCase):
                         self.assertEqual(len(list(additions(before, source + ';\n' + call, name))), 1)
                         self.assertEqual(len(list(additions(before, source.replace(call, call[:-1] + ',1)'), name))), 1)
 
+    def test_native_shield_mesh(self):
+        sphere = '''
+            const glm::vec3 point(-cos(lon) * sin(lat), cos(lat), sin(lon) * sin(lat));
+            vertex(point, point, float(i) / columns, 1 - float(j) / rows);
+        '''
+        self.assertEqual([2], [line for line, _ in additions('', sphere)])
+        self.assertFalse(list(additions(sphere, sphere.replace(' * ', '*\n'))))
+        self.assertEqual(1, len(list(additions(sphere, sphere + sphere))))
+        self.assertFalse(list(additions('', '''
+            const glm::vec3 direction(-cos(a) * sin(b), cos(b), sin(a) * sin(b));
+            move(hull.place, direction);
+            add(Ball, net, size(move(hull.place, middle), half), color, hit, breath());
+            const glm::vec3 p = model.positions[i];
+            vertex(p, p, float(i) / across, 1 - float(j) / down);
+            indices.insert(indices.end(), {n, under, n + 1, n + 1, under, under + 1});
+        ''')))
+
     def test_runtime(self):
         self.assertFalse(list(additions('', '''
             // old: k.box(a,b,c)
