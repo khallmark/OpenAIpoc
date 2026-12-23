@@ -17,7 +17,8 @@ export function createPlayer({ticksPerSecond,scenes}){
   /** Advance by elapsed time. A long stall slows the tour and skips nothing. */
   step(seconds){
    if(!player.playing||!player.ready)return;
-   player.tick+=Math.max(0,Math.min(LONGEST_STEP,seconds))*ticksPerSecond;
+   // Sums of frame times drift in the last digits. Rounding keeps a cut on its tick at any frame rate.
+   player.tick=Math.round((player.tick+Math.max(0,Math.min(LONGEST_STEP,seconds))*ticksPerSecond)*1e6)/1e6;
    if(player.tick>=player.scene.ticks)player.skip();
   }
  };

@@ -68,7 +68,7 @@ Without the file nothing is drawn. The private offline page has no model library
 
 Select **Demo** in the city for a one-minute tour of Novice and Superhuman. It uses your display style, time and weather, and you can change them while it plays. **Space** pauses, **←** and **→** move between shots, and **Replay** starts again. Moving the map yourself pauses the tour. **Leave** or **Esc** returns to the city and camera you started from. A link like `?tour=superhuman-flight` starts at one shot.
 
-The shots are in `tour/showcase.json`. A tick is 1/144 second, as in the game. Each camera key names a landmark or the whole city. `tour/player.js` keeps the time and `tour/city.js` moves the camera.
+The shots are in `tour/showcase.json`. A tick is 1/144 second, as in the game. Each camera key names a landmark or the whole city. `tour/player.js` keeps the time, `tour/tour.js` runs the controls and `tour/city.js` moves the camera. [The audit](audit/README.md#demo-tour) checks that every run is the same.
 
 ## Lighting and replays
 
