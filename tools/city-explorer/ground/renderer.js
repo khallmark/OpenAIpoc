@@ -212,7 +212,7 @@ void main() {
             uv=base+vec2(look&511,look>>9)/8.;
         } else {
             coating=(look>>8)&15;
-            upright=look>>20;
+            upright=look>>20&1;
             float turn=float((look>>12)&255)*.0245436926;
             grainway=vec3(cos(turn),sin(turn),0.);
             uv=vec2(8*(look&255)+4,4.);
@@ -220,7 +220,7 @@ void main() {
         int layer=int(coat.x>>12u|(coat.y>>12u)<<4u);
         if (layer>0) {
             coating=16;
-            grainway=vec3(float(layer-1));
+            grainway=vec3(float(layer-1),spriteUV.x<0. ? float(look>>21) : 0.,0.);
             padXY=vec2(coat&4095u)/4095.;
         } else if (coat.x>0u) {
             coating=16;
@@ -739,8 +739,9 @@ vec3 lightMaterial(vec3 paint, int number) {
         vec3 roomGlow=mix(vec3(1.,.63,.27),vec3(.78,.9,1.),step(.5,fract(sin(dot(floor(world/vec3(24.,24.,20.)),vec3(12.9,78.2,37.7)))*437.6)));
         rgb=mix(rgb,roomGlow*(.55+.45*paint.b),pane*.72*glow);
         // Saturated cells on alien tissue and craft hulls glow and pulse
-        // in the composite pass.
-        emission=(profile==2 || profile==3) ? vividOf(paint)*(profile==2 ? 1. : .7) : 0.;
+        // in the composite pass. A library model marked `dull` is only painted so.
+        bool dull=coating==16 && grainway.x>=0. && grainway.y>0.;
+        emission=!dull && (profile==2 || profile==3) ? vividOf(paint)*(profile==2 ? 1. : .7) : 0.;
         emission=max(emission,lamp*night);
         rgb=mix(rgb,paint*(1.+.5*glow*night),lamp);
 #ifdef FIXED_LAMPS
