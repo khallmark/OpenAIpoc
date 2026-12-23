@@ -175,13 +175,14 @@ export function modelsOf(set) {
 }
 // An object's library model, moved to its place on the maps. `scale` is the map
 // units for one unit of the model. Where the maps repeat a part of a larger model,
-// `tile` is the low corner of that part and `size` the tiles of the whole.
+// `tile` is the low corner of that part and `size` the tiles of the whole. `exchange`
+// names two plain materials that trade places on the model's front half.
 export function bodyOf({model,family,span,tile,...copy}) {
     const scale=copy.scale ?? family.scale, size=copy.size ?? family.size ?? span, [i,j,k]=tile ?? [0,0,0];
     const {turn,move}=rigid({at:[12*size[0]-24*i,12*size[1]-24*j,2-20*k],...copy,scale});
     // A turn leaves tiny errors that would push a face on a tile's edge out of it.
     const snap=v=>Math.round(v*1e6)/1e6;
-    let faces=modelFaces(model).map(face=>({...face,corners:face.corners.map(({at:[x,y,z],normal,uv})=>
+    let faces=modelFaces(model,family.exchange).map(face=>({...face,corners:face.corners.map(({at:[x,y,z],normal,uv})=>
         ({at:move([x,y,z/tall]).map(snap),normal:turn(normal),uv}))}));
     if (tile) faces=faces.flatMap(face=>{
         let poly=face.corners.map(({at,normal,uv})=>[...at,...normal,...uv]);

@@ -147,7 +147,7 @@ light source: wall lamps, sconces, floodlights, consoles, slot machines, magma
 and alien growths. Each one lights the room around it in its own color. The film
 studio's lamps and hanging spotlights throw a beam instead. `beams` gives each
 one its direction and the place of its lens. **Full ray tracing** follows the
-same beams.
+same beams, and paints Blender models from their own pictures.
 
 A map can hold over 1,700 lamps, so the viewer traces them once, when it
 first shows the map in Dynamic light, into a 3D texture with eight samples per tile. Walls, floors and solid
@@ -261,8 +261,9 @@ loaded. Until then the object's place is empty, and the page says when a file co
 be loaded. Parts without a picture that shine, such as lamps, keep the file's emission
 and roughness. Start the name of a `glow` material with `screen`, such as
 `slot-machine.screen-bright.glow`, and its faces play like a screen. With `blink` they
-pulse like a lamp. Both also light the room.
-**Full ray tracing** paints a model from its own pictures too.
+pulse like a lamp. Both also light the room. `exchange` names two materials without a
+picture that trade places on the front half, for sprites that have a craft's beacons the
+other way round.
 
 A kind that Vanilla draws too, from `props/*.js` or `chairs.js`, can also set `model`.
 `models` names other files by tag, such as `'04F78'` for one in another color, or by
