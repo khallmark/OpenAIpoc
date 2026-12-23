@@ -45,12 +45,13 @@ const at = (map, sprite, x, y, scale=1) => names[map[((sprite>>5)*80+8+y)*scale*
 test('glass, frame, wall and trim keep their own number', () => {
     // Police Station: 108 is 02L36, glass in a painted grid. 97 is 02L25, wood
     // under paint in palette blocks 2 and 7. 82 is all paint, and 0 has no name.
-    const width = 2048, height = 8+80*4, pixels = new Uint8Array(4*width*height), ink = i => [i, 255-i, i>>1];
+    const width = 2048, height = 8+80*5, pixels = new Uint8Array(4*width*height), ink = i => [i, 255-i, i>>1];
     for (let i=0;i<256;i++) for (let y=0;y<8;y++) for (let x=0;x<8;x++) pixels.set([...ink(i),255], 4*(y*width+8*i+x));
     const place = (sprite, x, y, i, a=255) => pixels.set([...ink(i),a], 4*(((sprite>>5)*80+8+y)*width+(sprite&31)*64+x));
     for (let y=0;y<40;y++) for (let x=0;x<40;x++) {
         place(108, x, y, x<4 ? 230 : y<20 ? 0x62 : 231, x<4 || (x+y)&1 ? 255 : 0);
         place(97, x, y, y<20 ? 0x25 : 0xb2);
+        place(143, x, y, [0x21,243,244,245][x/10|0]);
     }
     const map = surfaceMap({set:{id:'02POLICE'}, atlas:{width,height,pixels}}).numbers;
     assert.equal(at(map,108,2,10), 'paint');
@@ -62,6 +63,8 @@ test('glass, frame, wall and trim keep their own number', () => {
     assert.equal(at(map,97,10,30), 'wood');
     assert.equal(at(map,82,10,10), 'paint');
     assert.equal(at(map,0,10,10), null);
+    // 143 is 02L99, a lift field over a white rim in inks 240 to 244 and block 2.
+    assert.deepEqual([5,15,25,35].map(x => at(map,143,x,10)), ['plastic','plastic','plastic','light'], 'a run names single inks');
     assert.equal(map.slice(0, 2048*8).some(Boolean), false, 'swatches belong to no picture');
 });
 test('the reduced packs keep the material of every named picture', () => {
@@ -70,6 +73,8 @@ test('the reduced packs keep the material of every named picture', () => {
         return decode(raw.buffer.slice(raw.byteOffset, raw.byteOffset+raw.byteLength));
     };
     const police = surfaceMap(load('02')).numbers, flats = surfaceMap(load('15')).numbers;
+    // 404 is 01F130, a lift field over a plastic rim.
+    assert.equal(at(police,404,20,30,.5), 'light');
     assert.equal(at(flats,106,20,30,.5), 'glass');
     assert.equal(at(flats,59,20,30,.5), 'paint');
     assert.equal(at(flats,45,24,48,.5), 'fabric');
@@ -77,8 +82,8 @@ test('the reduced packs keep the material of every named picture', () => {
     assert.equal(surfaceMap({...load('40'), set:{id:'00NONE'}}), null);
 });
 test('every name is a real material', () => {
-    for (const [tag, {main, frame, blocks}] of surfaces)
-        for (const n of [main, frame, ...blocks.values()]) assert(names[n], `${tag}: ${n}`);
+    for (const [tag, {main, frame, blocks, inks}] of surfaces)
+        for (const n of [main, frame, ...blocks.values(), ...inks.values()]) assert(names[n], `${tag}: ${n}`);
 });
 test('every City map has a material for its shapes, and all of the first street', () => {
     const open = file => { const raw = gunzipSync(readFileSync(new URL(`../scenes/${file}.bin`, import.meta.url))); return raw.buffer.slice(raw.byteOffset, raw.byteOffset+raw.byteLength); };

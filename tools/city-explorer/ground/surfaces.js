@@ -8,7 +8,10 @@ import {unpack} from './props.js';
 function parse(text) {
     const [first,...rest]=text.split(' '), [main,frame=main]=first.split('/');
     return {main:number(main),frame:number(frame),
-        blocks:new Map(rest.map(rule=>rule.split(':')).map(([block,name])=>[Number(block),number(name)]))};
+        blocks:new Map(rest.filter(rule=>!rule.includes('-')).map(rule=>rule.split(':')).map(([block,name])=>[Number(block),number(name)])),
+        // "209-217:light" lists single inks, as in City, and wins over their block.
+        inks:new Map(rest.filter(rule=>rule.includes('-')).map(rule=>rule.split(/[-:]/)).flatMap(([from,to,name])=>
+            Array.from({length:to-from+1},(_,i)=>[Number(from)+i,number(name)])))};
 }
 export const surfaces=once(gather('ground').flatMap(([text,tags])=>{
     const surface=parse(text);
@@ -29,11 +32,12 @@ export function surfaceMap({set,atlas:{width,height,pixels}}) {
     const index=new Map();
     if (full) for (let i=255;i>=0;i--) index.set(pixels[32*i]<<16|pixels[32*i+1]<<8|pixels[32*i+2],i);
     for (const [sprite,tag] of list) {
-        const {main,frame,blocks}=surfaces.get(tag);
+        const {main,frame,blocks,inks}=surfaces.get(tag);
         const left=(sprite&31)*64*scale, top=((sprite>>5)*80+8)*scale, wide=64*scale, high=80*scale;
         for (let y=top;y<top+high;y++) for (let x=left;x<left+wide;x++) {
             const p=y*width+x, [r,g,b,a]=pixels.subarray(4*p,4*p+4);
-            const ink=full && blocks.size ? blocks.get(index.get(r<<16|g<<8|b)>>4) : 0;
+            const entry=full && blocks.size+inks.size ? index.get(r<<16|g<<8|b) : 0;
+            const ink=full ? inks.get(entry) ?? blocks.get(entry>>4) : 0;
             // Glass leaves every other texel clear. The reduced atlas mixes those
             // in, and clears the frame instead.
             numbers[p]=frame===main ? ink || main : (a<128)===full ? main : ink || frame;

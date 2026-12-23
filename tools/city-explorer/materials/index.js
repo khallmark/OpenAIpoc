@@ -5,10 +5,11 @@
 //   ground  Battlescape pictures by art tag, see ground/assemble.py
 //   city    City pictures by CITY number, or a sheet such as "street"
 // The first name in a rule covers the whole picture, and the rest gives another
-// material to some of its inks. In Ground, "10:wood" is one block of 16 palette
-// entries, here 160 to 175. In City, "160-175:wood" lists the entries. Ground's
-// "glass/paint" is a pane in a painted frame: clear texels are glass, and every ink
-// that isn't listed is frame. A picture belongs to the file of its first name.
+// material to some of its inks. "209-217:light" lists palette entries. In Ground,
+// "10:wood" is one block of 16 entries, here 160 to 175, and listed entries win over
+// their block. Ground's "glass/paint" is a pane in a painted frame: clear texels are
+// glass, and every ink that isn't listed is frame. A picture belongs to the file of
+// its first name.
 import stone from './stone.js';
 import wood from './wood.js';
 import metal from './metal.js';
