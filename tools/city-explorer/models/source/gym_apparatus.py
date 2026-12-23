@@ -7,8 +7,8 @@ USES = ["arcade_gym_parts.py"]
 
 def vaulting_box():
     mat = surface("vaulting-box")
-    wood = mat("tier", "paint", 0x9A714E, 0.5, custom=grain(0x7E5636, (2.2, 0.2, 2.6)), bevel=0.12)
-    deep = mat("batten", "paint", 0x8A6040, 0.52, custom=grain(0x6E4A2E, (2.6, 2.6, 0.2)), bevel=0.1)
+    wood = mat("tier", "paint", 0xA87E5C, 0.5, custom=grain(0x8C6242, (2.2, 0.2, 2.6)), bevel=0.12)
+    deep = mat("batten", "paint", 0x986C4A, 0.52, custom=grain(0x7C5436, (2.6, 2.6, 0.2)), bevel=0.1)
     seam = mat("seam", "dark", 0x4A3022, 0.7, bevel=0)
     pad = mat("pad", "suit", 0x8A9AA2, 0.62, vary=(0x96A6AE, 0.35, 0.5), bevel=0.35)
     m = Mesh("vaulting-box")
@@ -24,6 +24,8 @@ def vaulting_box():
         for t in (-1, 1):
             y0, y1 = sorted((t * 10.9, t * 11.72))
             slab(m, (s * 4.9 - 0.45, y0, 0.2), (s * 4.9 + 0.45, y1, 16.3), deep)
+    # A dark ledge closes the gap between the top tier and the pad.
+    slab(m, (-5.9, -10.75, 15.8), (5.9, 10.75, 16.9), seam)
     m.box((-6.6, -11.5, 16.4), (6.6, 11.5, 19.6), pad, 0.85)
     finish(m)
 
@@ -37,9 +39,9 @@ def parallel_bars():
     m.box((-5.7, -11.7, 0), (5.7, 11.7, 1.8), blue, 0.55)
     for x in (-3.8, 3.8):
         for y in (-9.2, 9.2):
-            m.lathe([(1.7, 1.15), (2.2, 1.0), (2.5, 0.55), (18.3, 0.55)], post, axis="z", at=(x, y, 0), sides=8, caps=False)
+            m.lathe([(1.7, 1.15), (2.3, 0.58), (18.3, 0.58)], post, axis="z", at=(x, y, 0), sides=6, caps=False)
             slab(m, (x - 0.72, y - 0.95, 17.7), (x + 0.72, y + 0.95, 19.0), post)
-        m.lathe([(-11.7, 0.7), (-11.45, 0.92), (11.45, 0.92), (11.7, 0.7)], rail, axis="y", at=(x, 0, 19.45), sides=10)
+        m.lathe([(-11.7, 0.7), (-11.45, 0.92), (11.45, 0.92), (11.7, 0.7)], rail, axis="y", at=(x, 0, 19.45), sides=8)
     finish(m)
 
 
@@ -55,11 +57,11 @@ def gym_rings():
     ring = mat("ring", "trim", 0xC7CBC7, 0.25, 0.6)
     m = Mesh("gym-rings")
     # Hung in the middle of the ceiling, under the 18 steps that a floor leaves free.
-    rope_pair(m, rope, 21.6, 29.35)
+    rope_pair(m, rope, 23.8, 29.35)
     for y in (-4.2, 4.2):
         n = 16
-        m.tube([(0, y + 3.5 * sin(i * TAU / n), 16.4 + 4.3 * cos(i * TAU / n)) for i in range(n + 1)], 0.58, ring, sides=6, caps=False)
-        m.lathe([(19.7, 0.5), (19.9, 0.85), (21.4, 0.85), (22.0, 0.45)], strap, axis="z", at=(0, y, 0), sides=6)
+        m.tube([(0, y + 3.5 * sin(i * TAU / n), 18.6 + 4.3 * cos(i * TAU / n)) for i in range(n + 1)], 0.58, ring, sides=6, caps=False)
+        m.lathe([(21.9, 0.5), (22.1, 0.85), (23.6, 0.85), (24.2, 0.45)], strap, axis="z", at=(0, y, 0), sides=6)
     finish(m)
 
 
