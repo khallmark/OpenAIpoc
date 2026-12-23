@@ -139,16 +139,16 @@ function keyWall(k) {
     });
 }
 
-const dark={body:241,neck:242,hood:102,sign:159,mark:244,metal:24,glass:31,lamp:216,pipe:222};
-const brown={case:243,side:45,edge:45,foot:238,lamp:249,door:243,pane:208,slot:244};
-const drinks={shell:102,top:99,trim:227,badge:240,panel:230,blue:200,cream:120,pale:223,pink:113};
-const lampLook={foot:58,waist:241,rib:127,body:129,frame:22,glass:36,glare:120,dark:243,patch:85};
+const dark={body:241,neck:71,hood:102,sign:159,mark:244,metal:24,glass:30,lamp:216,pipe:222};
+const brown={case:243,side:50,edge:50,foot:238,lamp:249,door:81,pane:208,slot:244};
+const drinks={shell:102,top:99,trim:227,badge:228,panel:16,blue:200,cream:18,pale:223,pink:113};
+const lampLook={foot:58,waist:241,rib:127,body:129,frame:22,glass:36,glare:18,dark:243,patch:85};
 
 export default [
     {
         name:'Warning pylon',placed:221,
         copies:[
-            {cells:{'01F15':[0,0,0]},at:[12,8.6],yaw:FRONT,look:{...dark,sign:141,mark:163}},
+            {cells:{'01F15':[0,0,0]},at:[12,8.6],yaw:FRONT,look:{...dark,sign:175,mark:163}},
             {cells:{'02F105':[0,0,0]},at:[12,8.6],yaw:FRONT},
             ...['02F104','28F74','30F177'].map(tag=>({cells:{[tag]:[0,0,0]},at:[8.6,12],yaw:SIDE})),
         ],
@@ -161,7 +161,7 @@ export default [
         copies:[
             {cells:{'03F158':[0,0,0]},at:[4,12],yaw:SIDE},
             ...['03F159','05F77','11F191','33F2'].map(tag=>({cells:{[tag]:[0,0,0]},at:[12,4],yaw:FRONT,
-                look:{side:233,dark:135,band:17,drawer:159,pull:158,rim:39,gauge:165,one:161,two:213,three:110}})),
+                look:{side:233,dark:135,band:17,drawer:138,pull:158,rim:39,gauge:165,one:161,two:213,three:110}})),
         ],
         look:{side:233,dark:135,band:22,drawer:115,pull:171,rim:39,gauge:191,one:187,two:216,three:158},
         surface:pick({dark:'matte',rim:'steel',gauge:'glass',one:'glass',two:'glass',three:'glass'},'paint'),
@@ -213,11 +213,11 @@ export default [
         name:'Key wall',placed:72,
         copies:[
             {cells:{'32F99':[0,0,0]},at:[6,12],yaw:SIDE},
-            {cells:{'32F100':[0,0,0]},at:[6,12],yaw:FAR,look:{back:222,cap:70,board:241,white:233,green:151,red:216,yellow:159,amber:161,dial:236}},
-            {cells:{'32F101':[0,0,0]},at:[12,6],yaw:BACK,look:{back:222,cap:70,board:241,white:233,green:151,red:216,yellow:159,amber:161,dial:236}},
+            {cells:{'32F100':[0,0,0]},at:[6,12],yaw:FAR,look:{back:222,cap:72,board:241,white:233,green:151,red:216,yellow:159,amber:161,dial:236}},
+            {cells:{'32F101':[0,0,0]},at:[12,6],yaw:BACK,look:{back:222,cap:72,board:241,white:233,green:151,red:216,yellow:159,amber:161,dial:236}},
             {cells:{'32F102':[0,0,0]},at:[12,6],yaw:FRONT},
         ],
-        look:{back:98,cap:70,board:241,white:233,green:151,red:216,yellow:159,amber:161,dial:236},
+        look:{back:98,cap:72,board:241,white:233,green:151,red:216,yellow:159,amber:161,dial:236},
         surface:pick({board:'matte',back:'paint',cap:'paint',dial:'steel'},'glaze'),
         build:keyWall,
     },

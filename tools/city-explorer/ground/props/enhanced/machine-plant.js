@@ -226,7 +226,7 @@ export default [
     {
         name:'Dark floor unit',placed:205,
         copies:[one('28F154',[12,12],FRONT,{shape:{h:4.6}}),one('28F155',[12,12],FRONT,{shape:{h:10.6}})],
-        look:{side:167,top:241,trim:119,panel:66,rim:233},surface:pick({top:'stone',rim:'steel'},'paint'),build:floorUnit,
+        look:{side:67,top:241,trim:58,panel:77,rim:233},surface:pick({top:'stone',rim:'steel'},'paint'),build:floorUnit,
     },
     {
         name:'Bed scanner',placed:121,
