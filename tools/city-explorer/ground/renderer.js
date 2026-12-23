@@ -1988,6 +1988,17 @@ export function renderer(canvas) {
         for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, axis, gl.CLAMP_TO_EDGE);
         gl.activeTexture(gl.TEXTURE0);
     }
+    // A post stands on the edge of its tile like a wall, but light and soot pass
+    // it. It covers at most half of the edge.
+    function narrow(start, count, kind) {
+        if (kind !== 1 && kind !== 2) return false;
+        let low = 24, high = 0;
+        for (let j = start*8+2-kind; j < (start+count)*8; j += 8) {
+            low = Math.min(low, model[j]);
+            high = Math.max(high, model[j]);
+        }
+        return count > 0 && high-low <= 12;
+    }
     // What stands in the way of a shot's light. A wall that breaks lets it out.
     const wallTexture = gl.createTexture();
     function lightWalls() {
@@ -1995,6 +2006,7 @@ export function renderer(canvas) {
         for (const {start, count, offset, copies} of solid) {
             let top = 0;
             for (let j = start*8+2; j < (start+count)*8; j += 8) top = Math.max(top, model[j]);
+            if (narrow(start, count, cells[offset/2+3]&3)) continue;
             for (let i = offset/2; i < offset/2+4*copies; i += 4) {
                 const [x, y, z, c] = cells.subarray(i, i+4), kind = c&3;
                 if (z >= d) continue;
