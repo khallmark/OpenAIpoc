@@ -5,6 +5,7 @@
 import {RISE} from './battle.js';
 import {arms, figure} from './arms.js';
 import {nearbyGLSL} from '../scene-light.js';
+import {createFields} from '../fields.js';
 
 export const LIGHTS = 8, SCORCH = 48;
 // Texture unit of the walls that stop a shot's light.
@@ -474,6 +475,8 @@ export function effects(gl) {
     gl.useProgram(passes.sprite.program);
     gl.uniform1i(gl.getUniformLocation(passes.sprite.program, 'sceneDepth'), 4);
     const soot = Object.fromEntries(['fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches'].map(name => [name, gl.getUniformLocation(passes.piece.program, name)]));
+    // Shields and the lens of a cloak bend what is behind them, so they come last.
+    const fields = createFields(gl, {project});
     // Broken pieces wait for their model. Until then the fight plays without them.
     let pieces = null;
     function setPieces({shapes, pictures}) {
@@ -571,7 +574,7 @@ export function effects(gl) {
         gl.depthMask(false);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        run(passes.sprite, view.spots.flatMap(([x, y, z, r]) => [x,y,z+.2,r, 0,0,0,.6, 6,0,0, ...near(view)]), view, gl.TRIANGLE_STRIP);
+        run(passes.sprite, view.spots.flatMap(([x, y, z, r, k = 1]) => [x,y,z+.2,r, 0,0,0,.6*k, 6,0,0, ...near(view)]), view, gl.TRIANGLE_STRIP);
         gl.disable(gl.BLEND);
         gl.depthMask(true);
     }
@@ -589,6 +592,10 @@ export function effects(gl) {
         run(passes.beam, beams, view, gl.TRIANGLE_STRIP);
         gl.disable(gl.BLEND);
         gl.depthMask(true);
+        if (!frame.fields?.length) return;
+        const [cos, sin, tilt, rise] = view.angle;
+        fields.trace(view.mirror ?? null);
+        fields.draw(frame.fields, {angle:view.angle, scale:view.scale, pan:view.pan, center:view.center, squash:[1,1,RISE], eye:[cos*rise,sin*rise,tilt]});
     }
 
     // Upload lights and scorch marks to the scene program before it draws.
@@ -605,5 +612,5 @@ export function effects(gl) {
         gl.uniform2fv(u.fxBurn, B);
         gl.uniform1i(u.fxScorches, marks.length);
     }
-    return {opaque, shadows, translucent, scene, setRoster, setPieces};
+    return {opaque, shadows, translucent, scene, setRoster, setPieces, setShell: fields.shape};
 }

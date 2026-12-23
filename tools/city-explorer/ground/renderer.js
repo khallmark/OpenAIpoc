@@ -2879,7 +2879,7 @@ export function renderer(canvas) {
         gl.scissor(cut, 0, canvas.width-cut, canvas.height);
         // Let the glass depth-test against actors and debris as well as scenery.
         const lampLit = live && lamps.length ? at => lampsOn(at, sceneLight, Math.min(1, glow)) : null;
-        const fxView = {units, sceneLight, lampLit, spots: [], rig: shown, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
+        const fxView = {units, sceneLight, lampLit, spots: [], mirror: drawn ? trial.path.mirror : null, rig: shown, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
             viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
         if (battle) fx.opaque(battle, fxView);
         const parade = !pass && units && units.parade(fxView, time);
@@ -3075,5 +3075,5 @@ export function renderer(canvas) {
         lab = next;
         trial = opened;
     }
-    return {setLab, setAtlas, setMap, setRoster: fx.setRoster, setPieces: fx.setPieces, setUnits: u => { units = u; }, draw};
+    return {setLab, setAtlas, setMap, setRoster: fx.setRoster, setPieces: fx.setPieces, setShell: fx.setShell, setUnits: u => { units = u; }, draw};
 }

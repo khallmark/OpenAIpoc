@@ -14,6 +14,7 @@
 // its alien gas purple. It draws no working look for most devices, so those
 // are this project's own.
 import {RISE, inside} from './battle.js';
+import {LOOKS, fieldLight} from '../fields.js';
 
 const TAU = Math.PI*2;
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -30,6 +31,17 @@ const beam = (out, from, to, width, color, alpha = 1, style = 1) =>
     alpha > .004 && out.beams.push({from, to, width, color, alpha, style});
 // Acts outlive the shot, so the viewer keeps their light apart from its own.
 const light = (out, at, color, power, radius = 80) => power > .01 && out.lights.push({at, color, power, radius, act: true});
+// A shell of ../fields.js round a point, with its light and that of its blows.
+// `hits` are { way, t }: a direction with equal axes, and when it was struck.
+function shell(out, look, at, radius, {t, power = 1, open = 1, hits = [], shine = 1, ...rest}) {
+    const struck = hits.filter(h => h.t <= t && t-h.t < 2).map(h => ({way: h.way, age: t-h.t}));
+    const field = {look, time: t, power, open, hits: struck, place: [radius,0,0,0, 0,radius,0,0, 0,0,radius/RISE,0, ...at,1], ...rest};
+    out.fields.push(field);
+    const glow = fieldLight(field);
+    // The whole shell shines, so its light has no hard shadows. A blow is a point.
+    if (glow.rest.power*shine > .01) out.lights.push({at, color: look.color, power: glow.rest.power*shine, radius: radius*4.2, act: true, size: radius*.8});
+    for (const b of glow.blows) light(out, at.map((v, i) => v+b.way[i]*radius*1.12/(i === 2 ? RISE : 1)), b.color, b.power, radius*5);
+}
 const act = (tl, t, life, at, draw) => tl.acts.push({t, life, at, draw});
 
 // Two directions across a line, in map units.
@@ -478,7 +490,11 @@ export function waiting(tl, w, {t, at, rand}) {
     });
 }
 
-// A device in use. `c.user` is the wearer's middle, `c.feet` the floor.
+// A device in use. `c.user` is the wearer's middle, `c.feet` the floor and
+// `c.alien` tells whose device it is: each side has its own shields and cloaks.
+const lookOf = (c, name) => LOOKS[name][c.alien ? 'alien' : 'xcom'];
+// Where on a ball around the wearer something from the target lands.
+const facing = c => { const way = c.aim.map((v, i) => (v-c.user[i])*(i === 2 ? RISE : 1)), far = Math.hypot(...way) || 1; return way.map(v => v/far); };
 const START = .5;
 const ramp = (age, life, rise = .4, end = .6) => smooth(age/rise)*smooth((life-age)/end);
 // Something comes in from the target and breaks on a shield.
@@ -491,10 +507,10 @@ function incoming(c, color, when, reach, style) {
         light(out, head, color, 1.4, 56);
     });
     act(c.tl, when, .5, c.user, (age, out) => {
+        // The shell itself shows the blow running round it.
         const k = 1-age/.5;
-        sprite(out, edge, 6+16*(1-k), color, k, 'halo');
-        sprite(out, edge, 9*k, WHITE, k, 'orb');
-        light(out, edge, color, 3*k, 90);
+        sprite(out, edge, 8*k, WHITE, k, 'orb');
+        sprite(out, edge, 13, color, k*k*.7, 'glow');
     });
     return edge;
 }
@@ -506,48 +522,37 @@ const spot = (out, at, color, k) => {
 
 export const working = {
     shield(c) {
-        const life = 4.2, hits = [START+1.2, START+2.2];
+        const life = 4.2, look = lookOf(c, 'shield'), way = facing(c), hits = [START+1.2, START+2.2].map(t => ({t, way}));
         act(c.tl, START, life, c.user, (age, out) => {
-            const on = ramp(age, life), t = age+START, struck = Math.max(0, ...hits.map(h => t < h ? 0 : Math.exp((h-t)*5)));
-            sprite(out, c.user, 21, c.w.color, on*(.38+.62*struck), 'dome', {seed: age*2.2});
+            const t = age+START;
+            shell(out, look, c.user, 20, {t, open: ramp(age, life, .8, .7), hits, floor: c.feet});
             // The original shows a struck shield as blue current over a ball.
-            const n = Math.floor(age*20), ball = (a, b) => add(c.user, [Math.cos(a)*Math.cos(b)*20, Math.sin(a)*Math.cos(b)*20, Math.sin(b)*20/RISE]);
-            for (let j = 0; j < 2+8*struck; j++) {
-                let a = noise(n, j)*TAU, b = noise(n, j+30)*2.2-1.1, from = ball(a, b);
-                for (let i = 0; i < 6; i++) { a += (noise(n+i, j+3)-.5)*.9; b += (noise(n+i, j+7)-.5)*.8; const to = ball(a, b); beam(out, from, to, .7, [.42,.85,1], on*(.35+.65*struck)); from = to; }
+            const struck = Math.max(0, ...hits.map(h => t < h.t ? 0 : Math.exp((h.t-t)*4))), n = Math.floor(age*20);
+            const ball = (a, b) => add(c.user, [Math.cos(a)*Math.cos(b)*20, Math.sin(a)*Math.cos(b)*20, Math.sin(b)*20/RISE]);
+            if (struck > .05) for (let j = 0; j < 7; j++) {
+                let a = Math.atan2(way[1], way[0]), b = Math.asin(way[2]), from = ball(a, b);
+                const da = (noise(n, j)-.5)*1.1, db = (noise(n, j+30)-.5)*1.1;
+                for (let i = 0; i < 6; i++) { a += da*.6+(noise(n+i, j+3)-.5)*.5; b += db*.6+(noise(n+i, j+7)-.5)*.4; const to = ball(a, b); beam(out, from, to, .5, look.hot, struck*(1-i/7)); from = to; }
             }
-            light(out, c.user, c.w.color, on*(.7+2*struck), 70);
         });
-        for (const h of hits) incoming(c, [1,.55,.85], h, 20);
+        for (const h of hits) incoming(c, c.alien ? [1,.62,.3] : [1,.55,.85], h.t, 20);
     },
+    // A curved wall in front of the user, facing the target.
     barrier(c) {
-        const life = 4.4, hits = [START+1.4, START+2.5], way = c.aim.map((v, i) => v-c.user[i]), yaw = Math.atan2(way[1], way[0]);
-        // A curved wall of panels in front of the user, facing the target.
-        const at = (i, j) => [c.user[0]+Math.cos(yaw+(i-4)*.2)*26, c.user[1]+Math.sin(yaw+(i-4)*.2)*26, c.feet+j*4.6];
+        const life = 4.4, look = lookOf(c, 'barrier'), way = facing(c), flat = Math.hypot(way[0], way[1]) || 1, hits = [START+1.4, START+2.5].map(t => ({t, way}));
         act(c.tl, START, life, c.user, (age, out) => {
-            const t = age+START, struck = Math.max(0, ...hits.map(h => t < h ? 0 : Math.exp((h-t)*4))), on = ramp(age, life);
-            for (let i = 0; i <= 8; i++) for (let j = 0; j <= 4; j++) {
-                const up = clamp(age*4-j*.25)*smooth((life-age)/.6), glow = up*(.34+.2*Math.sin(age*5-i*.9+j)+.7*struck*Math.exp(-((i-4)**2+(j-2)**2)*.12));
-                if (i < 8) beam(out, at(i, j), at(i+1, j), .7, c.w.color, glow);
-                if (j < 4) beam(out, at(i, j), at(i, j+1), .7, c.w.color, glow);
-                if (i < 8 && j < 4) sprite(out, mix(at(i, j), at(i+1, j+1), .5), 5, c.w.color, glow*.35, 'glow');
-            }
-            light(out, at(4, 2), c.w.color, on*(.9+2*struck), 80);
+            shell(out, look, c.user, 26, {t: age+START, open: ramp(age, life, .9, .7), hits, floor: c.feet, cap: [way[0]/flat, way[1]/flat, 0, .62]});
         });
-        for (const h of hits) incoming(c, [1,.6,.25], h, 26);
+        for (const h of hits) incoming(c, [1,.6,.25], h.t, 26);
     },
     cloak(c) {
-        const life = 5;
+        const life = 5, look = lookOf(c, 'cloak');
         act(c.tl, START, life, c.user, (age, out) => {
-            const veil = smooth((age-.2)/.9)*smooth((life-.3-age)/.7), edge = 4*veil*(1-veil);
+            const veil = smooth((age-.2)/1.1)*smooth((life-.2-age)/1), edge = 4*veil*(1-veil), t = age+START;
             // The game draws a cloaked craft at 95/255; the wearer follows it.
-            out.units[0].fade = 1-(1-95/255)*veil;
-            sprite(out, c.user, 15, c.w.color, .75*edge+.06*veil, 'dome', {seed: age*3});
-            for (let j = 0; j < 26; j++) {
-                const k = (noise(j)+age*.7)%1, a = noise(j, 1)*TAU+age, r = 6+2*noise(j, 2);
-                sprite(out, [c.user[0]+Math.cos(a)*r, c.user[1]+Math.sin(a)*r, c.feet+k*15], 1.3, c.w.color, edge*Math.sin(k*Math.PI), 'glow');
-            }
-            light(out, c.user, c.w.color, 1.2*edge, 60);
+            out.units[0].cloak = {look, veil, time: t, size: 9};
+            // The lens closes round the wearer and is then as good as gone.
+            if (edge > .01) shell(out, look, c.user, 16, {t, open: smooth(veil/.7), power: .6*edge, shine: 2.4, floor: c.feet});
         });
     },
     // Light gathers, the user is gone, and stands at the target.
@@ -625,18 +630,9 @@ export const working = {
         });
     },
     mindshield(c) {
-        const life = 4.4, head = add(c.user, [0, 0, 5]), hits = [START+1.1, START+1.9, START+2.7];
-        act(c.tl, START, life, c.user, (age, out) => {
-            const on = ramp(age, life), t = age+START, struck = Math.max(0, ...hits.map(h => t < h ? 0 : Math.exp((h-t)*5)));
-            sprite(out, head, 11, c.w.color, on*(.5+.5*struck), 'dome', {seed: age*2});
-            for (let j = 0; j < 3; j++) for (let i = 0; i < 16; i++) {
-                // Tilted rings of light around the head.
-                const a = i/16*TAU+age*(2+j)*(j%2 ? -1 : 1), tilt = j*1.05, r = 10;
-                sprite(out, add(head, [Math.cos(a)*r, Math.sin(a)*Math.cos(tilt)*r, Math.sin(a)*Math.sin(tilt)*r/RISE]), 1.1, i%4 ? c.w.color : WHITE, on*(i%4 ? .5 : .9), 'glow');
-            }
-            light(out, head, c.w.color, on*(.7+1.4*struck), 60);
-        });
-        for (const h of hits) incoming({...c, user: head}, [1,.45,.9], h, 11, 'halo');
+        const life = 4.4, head = add(c.user, [0, 0, 5]), look = lookOf(c, 'mind'), hits = [START+1.1, START+1.9, START+2.7].map(t => ({t, way: facing({...c, user: head})}));
+        act(c.tl, START, life, c.user, (age, out) => shell(out, look, head, 11, {t: age+START, open: ramp(age, life), hits, shine: 1.4}));
+        for (const h of hits) incoming({...c, user: head}, [1,.45,.9], h.t, 11, 'halo');
     },
     heal(c) {
         const life = 3.2;
