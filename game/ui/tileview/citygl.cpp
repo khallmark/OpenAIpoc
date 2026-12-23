@@ -10,6 +10,7 @@
 #include <glm/common.hpp>
 #include <glm/vector_relational.hpp>
 #include <iostream>
+#include <map>
 #include <unordered_map>
 
 namespace OpenApoc
@@ -50,10 +51,10 @@ bool attach(GLuint program, GLenum kind, const char *source)
 	return compiled;
 }
 
-template <typename T> void buffer(GLenum target, const std::vector<T> &data)
+template <typename T> void buffer(GLenum target, GLuint &name, const std::vector<T> &data)
 {
-	GLuint name;
-	glGenBuffers(1, &name);
+	if (!name)
+		glGenBuffers(1, &name);
 	glBindBuffer(target, name);
 	glBufferData(target, data.size() * sizeof(T), data.data(), GL_STATIC_DRAW);
 }
@@ -80,6 +81,25 @@ GLuint ExplorerGL::link(const char *vertex, const char *fragment)
 	glGetProgramiv(program, GL_LINK_STATUS, &linked);
 	return linked ? program : 0;
 }
+
+namespace
+{
+// Keep or leave out the surfaces of some cells. `toward` points to the viewer or the sun. A
+// surface belongs to the cell just behind it, or to the one in front when seen from inside.
+constexpr char cellFragment[] = R"(#version 300 es
+precision highp float;
+precision highp usampler3D;
+in vec3 world;
+uniform usampler3D cells;
+uniform vec3 toward;
+uniform uint wanted;
+uniform bool keep;
+uint cell(vec3 at){return texelFetch(cells,clamp(ivec3(floor(at/vec3(32,32,16))),ivec3(0),ivec3(99,99,9)),0).r;}
+void main(){
+ uint behind=cell(world-.5*toward);
+ if((behind==wanted||(behind==0u&&cell(world+.5*toward)==wanted))!=keep)discard;
+})";
+} // namespace
 
 ExplorerGL::~ExplorerGL()
 {
@@ -226,12 +246,21 @@ bool ExplorerGL::read(Colour *pixels)
 
 struct CityGL::State : ExplorerGL
 {
-	GLuint program = 0, detail = 0;
+	GLuint program = 0, detail = 0, modelTexture = 0;
+	std::array<GLuint, 3> buffers{};
+	const CityMesh *city = nullptr;
 	GLuint fast = 0, fleet = 0, craft = 0, effects = 0, trails = 0;
 	std::vector<Colour> colours;
 	int swatchShift = -1;
 	// For dynamic light only.
-	GLuint caster = 0, sunFrame = 0, sunMap = 0, lit = 0;
+	GLuint caster = 0, holed = 0, fallen = 0, sunFrame = 0, sunMap = 0, lit = 0;
+	// What the cells hold, once for the tiles' own faces and once for hand-made surfaces: for
+	// the camera, for the sun and for the parts that fall.
+	using Cells = std::array<GLuint, 2>;
+	Cells goneCells{}, sunCells{}, fallCells{};
+	const Cells *cells = nullptr; // for the next draw(), on unit 8
+	std::vector<uint8_t> sunGone;
+	bool sunHoles = false;
 	std::array<GLuint, 3> targets{};
 	Vec2<int> litSize{};
 	GLuint backdrop = 0, screen = 0, upright = 0, uprightColor = 0;
@@ -300,6 +329,8 @@ struct CityGL::State : ExplorerGL
 
 	void geometry(const CityMesh &mesh, bool compact)
 	{
+		chunks.clear();
+		instances.clear();
 		// Match the JS order as well as the geometry: coplanar faces use GL_LESS.
 		std::array<std::vector<const CityMesh::Face *>, 400> groups;
 		for (auto &f : mesh.faces)
@@ -330,10 +361,11 @@ struct CityGL::State : ExplorerGL
 				               uint16_t(f.rear)});
 			}
 		}
-		buffer(GL_ARRAY_BUFFER, vertices);
-		buffer(GL_ELEMENT_ARRAY_BUFFER, indices);
+		buffer(GL_ARRAY_BUFFER, buffers[0], vertices);
+		buffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1], indices);
 		attributes(GL_UNSIGNED_SHORT, sizeof(RectVertex));
-		glGenVertexArrays(1, &detail);
+		if (!detail)
+			glGenVertexArrays(1, &detail);
 		glBindVertexArray(detail);
 		const auto &items = mesh.scene.instances;
 		// MPD3 uses the viewer's model texture. Each vertex carries only a placement
@@ -343,7 +375,12 @@ struct CityGL::State : ExplorerGL
 		bool shared = (!mesh.scene.swatches.empty() || (compact && items.size() <= 65536)) &&
 		              uniform("sharedShapes") >= 0;
 		std::vector<Vertex> data(shared ? items.size() : 0);
-		std::unordered_map<const Model *, int> starts;
+		struct Shape
+		{
+			int first;
+			double low = INFINITY, high = -INFINITY;
+		};
+		std::unordered_map<const Model *, Shape> shapes;
 		std::vector<uint16_t> ids;
 		size_t count = 0;
 		for (auto &item : items)
@@ -356,21 +393,22 @@ struct CityGL::State : ExplorerGL
 		{
 			int first = shared ? ids.size() : data.size();
 			int n = item.model->quads.size() * 6;
-			double low = INFINITY, high = -INFINITY;
-			for (auto &q : item.model->quads)
-				for (auto p : q.points)
-				{
-					low = std::min(low, p.z);
-					high = std::max(high, p.z);
-				}
-			instances.push_back(
-			    {item.center, item.radius, first, n, item.center.z + low, item.center.z + high});
+			auto [it, inserted] = shapes.emplace(item.model.get(), Shape{int(data.size())});
+			auto &known = it->second;
+			if (inserted)
+				for (auto &q : item.model->quads)
+					for (auto p : q.points)
+					{
+						known.low = std::min(known.low, p.z);
+						known.high = std::max(known.high, p.z);
+					}
+			instances.push_back({item.center, item.radius, first, n, item.center.z + known.low,
+			                     item.center.z + known.high});
 			if (shared)
 			{
 				auto id = instances.size() - 1;
-				auto [it, inserted] = starts.emplace(item.model.get(), data.size());
 				Vec3<float> p = item.center;
-				data[id] = {p.x, p.y, p.z, float(item.rotation), float(it->second - first)};
+				data[id] = {p.x, p.y, p.z, float(item.rotation), float(known.first - first)};
 				ids.insert(ids.end(), n, id);
 				if (!inserted)
 					continue;
@@ -389,13 +427,13 @@ struct CityGL::State : ExplorerGL
 		}
 		if (shared)
 		{
-			buffer(GL_ARRAY_BUFFER, ids);
+			buffer(GL_ARRAY_BUFFER, buffers[2], ids);
 			glEnableVertexAttribArray(0);
 			glVertexAttribPointer(0, 1, GL_UNSIGNED_SHORT, GL_FALSE, 0, nullptr);
-			GLuint models;
-			glGenTextures(1, &models);
+			glDeleteTextures(1, &modelTexture);
+			glGenTextures(1, &modelTexture);
 			glActiveTexture(GL_TEXTURE4);
-			glBindTexture(GL_TEXTURE_2D, models);
+			glBindTexture(GL_TEXTURE_2D, modelTexture);
 			int rows = std::max<int>(1, (data.size() + 1023) / 1024);
 			data.resize(rows * 1024);
 			glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, 2048, rows);
@@ -407,7 +445,7 @@ struct CityGL::State : ExplorerGL
 		}
 		else
 		{
-			buffer(GL_ARRAY_BUFFER, data);
+			buffer(GL_ARRAY_BUFFER, buffers[2], data);
 			attributes(GL_FLOAT, sizeof(Vertex));
 		}
 		glBindVertexArray(0);
@@ -473,6 +511,12 @@ struct CityGL::State : ExplorerGL
 				break;
 			glBindVertexArray(custom ? detail : 0);
 			glUniform1i(uniform("detail"), custom);
+			if (cells)
+			{
+				glActiveTexture(GL_TEXTURE8);
+				glBindTexture(GL_TEXTURE_3D, (*cells)[custom]);
+				glActiveTexture(GL_TEXTURE0);
+			}
 			if (!custom && camera)
 				glEnable(GL_CULL_FACE);
 			else
@@ -636,12 +680,21 @@ struct CityGL::State : ExplorerGL
 		if (lightMap)
 			return true;
 		caster = link(cityVertex, "#version 300 es\nvoid main(){}");
-		if (!caster)
+		holed = link(cityVertex, cellFragment);
+		fallen = link(cityVertex, cellFragment);
+		if (!caster || !holed || !fallen)
 			return false;
-		glUseProgram(caster);
-		for (auto [name, value] :
-		     {std::pair{"casting", 1}, {"models", 4}, {"sharedShapes", int(compact)}})
-			glUniform1i(glGetUniformLocation(caster, name), value);
+		for (auto p : {caster, holed, fallen})
+		{
+			glUseProgram(p);
+			for (auto [name, value] : {std::pair{"casting", int(p != fallen)},
+			                           {"models", 4},
+			                           {"sharedShapes", int(compact)},
+			                           {"cells", 8},
+			                           {"keep", int(p == fallen)}})
+				glUniform1i(glGetUniformLocation(p, name), value);
+			glUniform1ui(glGetUniformLocation(p, "wanted"), 2);
+		}
 		texture(5, GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 3);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA,
@@ -649,15 +702,9 @@ struct CityGL::State : ExplorerGL
 		glGenerateMipmap(GL_TEXTURE_2D);
 		texture(6, GL_TEXTURE_3D, GL_LINEAR_MIPMAP_LINEAR);
 		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAX_LEVEL, 1);
-		glTexImage3D(GL_TEXTURE_3D, 0, GL_R8, 400, 400, 24, 0, GL_RED, GL_UNSIGNED_BYTE,
-		             map.occupancy.data());
-		glGenerateMipmap(GL_TEXTURE_3D);
 		texture(7, GL_TEXTURE_2D, GL_NEAREST);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 400 * CityLightMap::lampSlots, 400, 0, GL_RGBA,
-		             GL_UNSIGNED_BYTE, map.lamps.data());
 		texture(9, GL_TEXTURE_3D, GL_LINEAR);
-		glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, 200, 200, 12, 0, GL_RGBA, GL_UNSIGNED_BYTE,
-		             map.radiance.data());
+		fill(map);
 		glUseProgram(program);
 		for (auto [name, unit] :
 		     {std::pair{"materials", 5}, {"voxels", 6}, {"street", 7}, {"bounce", 9}})
@@ -667,6 +714,67 @@ struct CityGL::State : ExplorerGL
 		glActiveTexture(GL_TEXTURE0);
 		lightMap = &map;
 		return glGetError() == GL_NO_ERROR;
+	}
+
+	// Upload what fills the space between the buildings.
+	static void fill(const CityLightMap &map)
+	{
+		glActiveTexture(GL_TEXTURE6);
+		glTexImage3D(GL_TEXTURE_3D, 0, GL_R8, 400, 400, 24, 0, GL_RED, GL_UNSIGNED_BYTE,
+		             map.occupancy.data());
+		glGenerateMipmap(GL_TEXTURE_3D);
+		glActiveTexture(GL_TEXTURE7);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 400 * CityLightMap::lampSlots, 400, 0, GL_RGBA,
+		             GL_UNSIGNED_BYTE, map.lamps.data());
+		glActiveTexture(GL_TEXTURE9);
+		glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, 200, 200, 12, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+		             map.radiance.data());
+	}
+
+	// Show another city with the same tiles and palettes. The last one must still exist. The
+	// city's textures stay bound to their units, so this only fills them again.
+	void replace(const CityMesh &next, const CityLightMap &map)
+	{
+		glUseProgram(program);
+		glBindVertexArray(0);
+		geometry(next, compact);
+		glActiveTexture(GL_TEXTURE1);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 3200, 3200, 0, GL_RED, GL_UNSIGNED_BYTE,
+		             next.scene.shade.data());
+		fill(map);
+		// The atlas holds only the tiles in use, but most are in use in both cities.
+		constexpr int rows = 64;
+		bool changed = false;
+		for (int y = 0; y < atlasHeight; y += rows)
+		{
+			const auto first = next.scene.atlas.begin() + size_t(y) * atlasWidth;
+			if (std::equal(first, first + rows * atlasWidth,
+			               city->scene.atlas.begin() + size_t(y) * atlasWidth))
+				continue;
+			changed = true;
+			glActiveTexture(GL_TEXTURE0);
+			ink(next, y, rows);
+			// The relief looks up to four texels around each.
+			const int top = std::max(0, y - 4), bottom = std::min(atlasHeight, y + rows + 4);
+			glActiveTexture(GL_TEXTURE5);
+			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, top, atlasWidth, bottom - top, GL_RGBA,
+			                GL_UNSIGNED_BYTE, &map.relief[size_t(top) * atlasWidth * 4]);
+		}
+		for (int unit : {5, 0})
+		{
+			glActiveTexture(GL_TEXTURE0 + unit);
+			if (changed)
+				glGenerateMipmap(GL_TEXTURE_2D);
+		}
+		city = &next;
+		lightMap = &map;
+		// Nothing drawn of the last city is of use: neither its shadows nor its picture.
+		sunDirection = INFINITY;
+		sunGone.clear();
+#ifdef CITY_DEPTH
+		gone.clear();
+		last.clear();
+#endif
 	}
 
 	// Follow the sun, see createSun() in renderer.js. Close views get a sharper map of
@@ -704,9 +812,10 @@ struct CityGL::State : ExplorerGL
 			sunShadow = local ? Vec3<float>{snap((area.left + area.right) / 2, toSun.x),
 			                                snap((area.top + area.bottom) / 2, toSun.y), side}
 			                  : Vec3<float>{0, 0, 0};
-			for (auto p : {program, caster})
+			for (auto p : {program, caster, holed})
 			{
 				glUseProgram(p);
+				glUniform3f(glGetUniformLocation(p, "toward"), toSun.x, toSun.y, toSun.z);
 				glUniform3f(glGetUniformLocation(p, "toSun"), toSun.x, toSun.y, toSun.z);
 				glUniform1f(glGetUniformLocation(p, "evening"), light ? direction * direction : -1);
 				glUniform3f(glGetUniformLocation(p, "localShadow"), sunShadow.x, sunShadow.y,
@@ -725,10 +834,15 @@ struct CityGL::State : ExplorerGL
 			glClear(GL_DEPTH_BUFFER_BIT);
 			glEnable(GL_POLYGON_OFFSET_FILL);
 			glPolygonOffset(1.25, 6);
-			std::swap(program, caster);
+			auto &pass = sunHoles ? holed : caster;
+			glUseProgram(pass);
+			std::swap(program, pass);
+			cells = sunHoles ? &sunCells : nullptr;
 			draw(nullptr, false, nullptr, 0, local ? &casters : nullptr);
-			std::swap(program, caster);
+			cells = nullptr;
+			std::swap(program, pass);
 			glDisable(GL_POLYGON_OFFSET_FILL);
+			glActiveTexture(GL_TEXTURE2);
 			glBindTexture(GL_TEXTURE_2D, sunMap);
 			glActiveTexture(GL_TEXTURE0);
 			glUseProgram(program);
@@ -902,30 +1016,104 @@ void main(){
 		return same;
 	}
 
+	// Upload a value for each cell, and for the hand-made surfaces in it that of their owner.
+	void upload(Cells &to, const std::vector<uint8_t> &values, const std::vector<int> &owner)
+	{
+		std::vector<uint8_t> owned(values.size());
+		for (size_t i = 0; i < owned.size(); i++)
+			owned[i] = owner[i] < 0 ? 0 : values[owner[i]];
+		for (int i = 0; i < 2; i++)
+		{
+			if (!to[i])
+				to[i] = texture(8, GL_TEXTURE_3D, GL_NEAREST);
+			glActiveTexture(GL_TEXTURE8);
+			glBindTexture(GL_TEXTURE_3D, to[i]);
+			glTexImage3D(GL_TEXTURE_3D, 0, GL_R8UI, 100, 100, 10, 0, GL_RED_INTEGER,
+			             GL_UNSIGNED_BYTE, (i ? owned : values).data());
+		}
+		glActiveTexture(GL_TEXTURE0);
+	}
+
 	// Leave out the cells that are gone. Returns whether that changed.
 	std::vector<uint8_t> gone;
-	GLuint goneCells = 0;
-	bool pierce(const std::vector<uint8_t> &now)
+	bool pierce(const std::vector<uint8_t> &now, const std::vector<int> &owner, bool falling)
 	{
-		if (now == gone)
-			return false;
 		const bool any = std::find(now.begin(), now.end(), 2) != now.end();
-		if (any)
+		const bool changed = now != gone;
+		if (changed)
 		{
-			if (!goneCells)
-				goneCells = texture(8, GL_TEXTURE_3D, GL_NEAREST);
-			glActiveTexture(GL_TEXTURE8);
-			glBindTexture(GL_TEXTURE_3D, goneCells);
-			glTexImage3D(GL_TEXTURE_3D, 0, GL_R8UI, 100, 100, 10, 0, GL_RED_INTEGER,
-			             GL_UNSIGNED_BYTE, now.data());
-			glActiveTexture(GL_TEXTURE0);
+			if (any)
+				upload(goneCells, now, owner);
+			glUseProgram(nearest);
+			glUniform1i(glGetUniformLocation(nearest, "gone"), 8);
+			glUniform1i(glGetUniformLocation(nearest, "pierced"), any);
+			glUseProgram(program);
+			gone = now;
 		}
-		glUseProgram(nearest);
-		glUniform1i(glGetUniformLocation(nearest, "gone"), 8);
-		glUniform1i(glGetUniformLocation(nearest, "pierced"), any);
-		glUseProgram(program);
-		gone = now;
+		// The shadow goes when the last part is down.
+		if (falling || now == sunGone)
+			return changed;
+		if (any)
+			upload(sunCells, now, owner);
+		if (any || sunHoles)
+			sunDirection = INFINITY;
+		sunGone = now;
+		sunHoles = any;
 		return true;
+	}
+
+	// Draw parts of the city some way below where they stood.
+	void fall(const CityCamera &camera, const std::vector<Falling> &parts,
+	          const std::vector<int> &owner)
+	{
+		// What came loose together falls together.
+		std::map<float, std::vector<int>> groups;
+		for (const auto &part : parts)
+			groups[part.drop].push_back(part.cell);
+		std::vector<uint8_t> values(gone.size());
+		for (size_t i = 0; i < values.size(); i++)
+			values[i] = gone[i] != 0;
+		int id = 1;
+		for (const auto &[drop, group] : groups)
+		{
+			id = std::min(id + 1, 255);
+			for (int cell : group)
+				values[cell] = id;
+		}
+		upload(fallCells, values, owner);
+		const auto toward = camera.toward();
+		glUseProgram(fallen);
+		glUniform3f(glGetUniformLocation(fallen, "toward"), toward.x, toward.y, toward.z);
+		id = 1;
+		for (const auto &[drop, group] : groups)
+		{
+			id = std::min(id + 1, 255);
+			Area area{INFINITY, INFINITY, -INFINITY, -INFINITY};
+			for (int cell : group)
+			{
+				const double x = cell % 100 * 32, y = cell / 100 % 100 * 32;
+				area = {std::min(area.left, x), std::min(area.top, y), std::max(area.right, x + 32),
+				        std::max(area.bottom, y + 32)};
+			}
+			auto from = camera;
+			from.center.z += drop;
+			glUseProgram(fallen);
+			look(fallen, from, viewport, false);
+			glUniform1ui(glGetUniformLocation(fallen, "wanted"), id);
+			std::swap(program, fallen);
+			cells = &fallCells;
+			glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+			draw(&from, false, nullptr, 0, &area);
+			glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+			cells = nullptr;
+			std::swap(program, fallen);
+			glUseProgram(program);
+			look(program, from, viewport, false);
+			glDepthFunc(GL_EQUAL);
+			draw(&from, false, nullptr, 0, &area);
+			glDepthFunc(GL_LESS);
+		}
+		look(program, camera, viewport, false);
 	}
 
 	// Find the nearest surface of each pixel first, so that the costly light is worked out
@@ -939,7 +1127,9 @@ void main(){
 		glUniform3f(glGetUniformLocation(nearest, "toward"), toward.x, toward.y, toward.z);
 		std::swap(program, nearest);
 		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+		cells = goneCells[0] ? &goneCells : nullptr;
 		draw(&camera, false, nullptr, 0, nullptr, part);
+		cells = nullptr;
 		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
 		std::swap(program, nearest);
 		glUseProgram(program);
@@ -1062,6 +1252,7 @@ void main(){
 	bool init(const CityMesh &mesh, bool compact)
 	{
 		this->compact = compact;
+		city = &mesh;
 		program = link(cityVertex, cityFragment);
 		if (!program)
 			return false;
@@ -1137,6 +1328,31 @@ void main(){
 		return glGetError() == GL_NO_ERROR;
 	}
 
+	// Colour rows of the atlas.
+	void ink(const CityMesh &mesh, int top, int rows)
+	{
+		auto indexed = colours;
+		indexed.resize(256);
+		indexed[0] = COLOUR_BLACK;
+		std::vector<Colour> data(size_t(rows) * atlasWidth);
+		const auto from = mesh.scene.atlas.begin() + size_t(top) * atlasWidth;
+		for (size_t i = 0; i < data.size(); i++)
+			data[i] = indexed[from[i]];
+		// Raw projection distinguishes original sprite pixels from filled gaps.
+		for (size_t t = 0; t < mesh.tiles.size(); t++)
+			for (int y = 0; y < 49; y++)
+			{
+				const int row = int(t) / 32 * 64 + y + 8 - top;
+				if (row < 0 || row >= rows)
+					continue;
+				for (int x = 0; x < 65; x++)
+					data[row * atlasWidth + t % 32 * 80 + x + 8].a =
+					    mesh.tiles[t].sprite[y * 65 + x] ? 255 : 0;
+			}
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, top, atlasWidth, rows, GL_RGBA, GL_UNSIGNED_BYTE,
+		                data.data());
+	}
+
 	// Whether the picture changed.
 	bool paint(const CityMesh &mesh, const std::vector<Colour> &palette, bool dusk)
 	{
@@ -1160,21 +1376,11 @@ void main(){
 		}
 		if (colours == palette)
 			return false;
+		if (colours.empty())
+			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA,
+			             GL_UNSIGNED_BYTE, nullptr);
 		colours = palette;
-		auto indexed = palette;
-		indexed.resize(256);
-		indexed[0] = COLOUR_BLACK;
-		std::vector<Colour> data(mesh.scene.atlas.size());
-		for (size_t i = 0; i < data.size(); i++)
-			data[i] = indexed[mesh.scene.atlas[i]];
-		// Raw projection distinguishes original sprite pixels from filled gaps.
-		for (size_t t = 0; t < mesh.tiles.size(); t++)
-			for (int y = 0; y < 49; y++)
-				for (int x = 0; x < 65; x++)
-					data[(t / 32 * 64 + y + 8) * atlasWidth + t % 32 * 80 + x + 8].a =
-					    mesh.tiles[t].sprite[y * 65 + x] ? 255 : 0;
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA,
-		             GL_UNSIGNED_BYTE, data.data());
+		ink(mesh, 0, atlasHeight);
 		glGenerateMipmap(GL_TEXTURE_2D);
 		return true;
 	}
@@ -1206,8 +1412,8 @@ bool CityGL::renderCraft(int model, int facing, double bank, double pitch, Vec2<
 bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> size,
                     const std::vector<Colour> &palette, Colour *pixels, Settings settings)
 {
-	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish, opaque, gone] =
-	    settings;
+	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish, opaque, gone,
+	            owner, falling] = settings;
 	if (mesh.scene.swatches.empty() && mesh.scene.atlas.size() != atlasWidth * atlasHeight)
 		return false;
 	RestoreContext restore;
@@ -1222,13 +1428,20 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		s.hold(*light);
 	const auto parts = light ? s.reach(*light, camera, size) : std::vector<State::Area>{};
 #endif
-	if (map && (!s.prepareLight(*map) || !s.castSun(camera, size, light)))
+	if (map && s.city != &mesh)
+		s.replace(mesh, *map);
+	if (map && !s.prepareLight(*map))
+		return false;
+#ifdef CITY_DEPTH
+	const bool pierced = gone && s.pierce(*gone, *owner, !falling->empty());
+#endif
+	if (map && !s.castSun(camera, size, light))
 		return false;
 	glBindFramebuffer(GL_FRAMEBUFFER, s.frame);
 	if (light && !s.beginLit(size))
 		return false;
 #ifdef CITY_DEPTH
-	const bool painted = s.paint(mesh, palette, dusk), pierced = gone && s.pierce(*gone);
+	const bool painted = s.paint(mesh, palette, dusk);
 	const bool same = s.seen(camera, size, focus, light, dusk) && !painted && !pierced;
 #else
 	s.paint(mesh, palette, dusk);
@@ -1265,6 +1478,8 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		glUniform1i(s.uniform("nearbyCount"), 0);
 #ifdef CITY_DEPTH
 	s.scenery(camera, light, parts, same);
+	if (gone && !falling->empty())
+		s.fall(camera, *falling, *owner);
 	// Start on the city while the objects are still being worked out.
 	glFlush();
 #else
