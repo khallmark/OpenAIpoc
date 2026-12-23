@@ -193,9 +193,9 @@ const row=(part,z,y,...tags)=>Object.fromEntries(tags.flatMap((tag,x)=>tag ? [[t
 const metal={under:70,fin:130,frame:233,foot:234};
 const looks={
     trough:{...metal,body:230,plate:230,rim:232,lining:123,floor:121,foot:230},
-    copper:{...metal,body:91,plate:91,window:244,foot:230},
+    copper:{...metal,body:250,plate:250,window:244,foot:230},
     steel:{...metal,body:36,plate:27,strap:31,lamp:17,frame:235,foot:39},
-    gas:{...metal,body:97,plate:97,cap:223,seam:233,warning:158,ink:208,foot:230},
+    gas:{...metal,body:97,plate:97,cap:223,seam:233,warning:245,ink:208,foot:230},
     silver:{...metal,body:234,plate:97,trim:154,foot:230},
 };
 const set=(style,...lists)=>pieces(Object.assign({},...lists),looks[style]);
