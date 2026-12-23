@@ -2,8 +2,10 @@
 
 #include "game/ui/tileview/battlerenderer.h"
 #include "game/ui/tileview/groundgl.h"
+#include <boost/property_tree/ptree_fwd.hpp>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace OpenApoc
@@ -14,8 +16,8 @@ namespace OpenApoc
 class BattleTiles
 {
   public:
-	// Throws when the pack is missing or damaged.
-	explicit BattleTiles(const std::string &pack);
+	// Throws when the pack is missing or damaged. The pictures are those of all props.
+	BattleTiles(const std::string &pack, const std::string &pictures);
 	// Place these parts. Changes only what a layout holds: size, instances and batches.
 	void place(const OABattleFrame &frame);
 	// The parts between tiles, which change on every frame.
@@ -23,6 +25,34 @@ class BattleTiles
 	GroundMesh map;
 
   private:
+	// What a prop draws in one tile.
+	struct Piece
+	{
+		std::vector<GroundMesh::Level> levels;
+		std::vector<std::pair<GroundMesh::Motion, GroundMesh::Level>> moving;
+		int shared;
+	};
+	// A prop over several tiles, as wholes() in ground/props.js knows them.
+	struct Whole
+	{
+		struct Tile
+		{
+			Vec3<int> origin;
+			bool optional;
+			std::unordered_set<std::string> tags;
+			int piece;
+		};
+		std::vector<Tile> tiles;
+		size_t anchor = 0;
+	};
+	std::vector<Piece> pieces;
+	std::vector<Whole> wholes;
+	std::unordered_map<std::string, int> singles;
+	int piece(const boost::property_tree::ptree &levels, const boost::property_tree::ptree &moving,
+	          int shared);
+	void loadProps(const boost::property_tree::ptree &props, const std::string &pictures);
+	// The piece that each tile's feature belongs to.
+	std::unordered_map<int, int> props(const std::vector<uint32_t> &records, Vec3<int> size) const;
 	struct Shape
 	{
 		int start, count;

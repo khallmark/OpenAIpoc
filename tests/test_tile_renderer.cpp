@@ -373,17 +373,45 @@ static void writeBattle(const std::filesystem::path &directory)
 	for (int i : corners)
 		for (float value : {i % 2 * 24.f, i / 2 * 24.f, 2.f, 0.f, 0.f, 1.f, 24.f, 50.f})
 			floor.push_back(value);
+	// A prop: the same square a little higher, with a smooth normal that points up. Its picture
+	// is blue on the left, for the full shape, and white on the right, for the simpler one.
+	std::vector<uint16_t> coat(12);
+	for (int left : {1024, 3072})
+		for (int i : corners)
+		{
+			for (float value : {i % 2 * 24.f, i / 2 * 24.f, 4.f, 0.f, 0.f, 1.f, -1.f,
+			                    128.f + 255 + 512 * 255 + (15 << 18)})
+				floor.push_back(value);
+			coat.push_back(uint16_t(left | 1 << 12));
+			coat.push_back(2048);
+		}
 	const std::vector<uint32_t> atlas(2048 * 80, 0xff28a028);
 	const std::string tileset = R"({"set":"09TEST","finishes":[],"tops":[],)"
 	                            R"("meshes":[[0,6,0,0,-1,-1,-1,-1,-1,""]],)"
-	                            R"("parts":[[1,0,0,0,0,"09G1"]],)"
-	                            R"("tube":-1,"joined":-1,"faces":[-1,-1,-1]})";
+	                            R"("parts":[[1,0,0,0,0,"09G1"],[769,0,0,0,0,"09F1"],)"
+	                            R"([770,0,0,0,0,"09F2"]],)"
+	                            R"("tube":-1,"joined":-1,"faces":[-1,-1,-1],)"
+	                            R"("props":{"whole":[[[0,0,0,0,["09F1"],[[6,6,0],[12,6,0.5]],[]],)"
+	                            R"([0,1,0,0,["09F2"],[[6,6,0],[12,6,0.5]],[]]]],)"
+	                            R"("single":[],"old":[],"layers":1,)"
+	                            R"("pictures":[["test",0,0,0,1024]]}})";
 	std::ofstream tiles(directory / "battle/09test.bin", std::ios::binary);
-	write(tiles, std::vector<uint32_t>{0x4c444e47, uint32_t(floor.size()), 2048, 80,
+	write(tiles, std::vector<uint32_t>{0x324c4e47, uint32_t(floor.size()), 2048, 80,
 	                                   uint32_t(tileset.size())});
 	write(tiles, floor);
+	write(tiles, coat);
 	write(tiles, atlas);
 	write(tiles, tileset);
+
+	const std::string place = R"({"test":[0,512]})";
+	std::vector<uint32_t> color(512 * 512), form(512 * 512, 0xff008080);
+	for (size_t i = 0; i < color.size(); i++)
+		color[i] = i % 512 < 256 ? 0xffc82020 : 0xffe0e0e0;
+	std::ofstream pictures(directory / "battle/props.dat", std::ios::binary);
+	write(pictures, std::vector<uint32_t>{uint32_t(place.size())});
+	write(pictures, place);
+	write(pictures, color);
+	write(pictures, form);
 
 	const std::string unit =
 	    R"({"format":2,"names":["root"],"clips":{},"models":{"test":{"kind":"alien","art":"",)"
@@ -490,6 +518,43 @@ static bool checkBattle(const char *path)
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image), "A shot must draw");
 		TEST_REQUIRE(at(30, 60)[0] > before + 10, "A red light must reach the floor: {0} {1}",
 		             before, at(30, 60)[0]);
+
+		frame.shotCount = frame.cloudCount = frame.lightCount = 0;
+		// Whether the pixel at the middle of a tile of the prop is blue, white or neither.
+		const auto look = [&](int y)
+		{
+			const float across = 5.5f - 4 - (y + .5f - 4), down = 5.5f - 4 + (y + .5f - 4);
+			const float step = 24 * std::sqrt(.5f) * float(frame.scale);
+			const auto pixel =
+			    at(int(80 + across * step), int(60 + down * step / 2 - 2.8f * float(frame.scale)));
+			return pixel[2] > 3 * pixel[0] / 2 && pixel[2] > 3 * pixel[1] / 2   ? "blue"
+			       : pixel[0] > 3 * pixel[1] / 4 && pixel[2] > 3 * pixel[1] / 4 ? "white"
+			                                                                    : "neither";
+		};
+		const auto expect = [&](double scale, std::string first, std::string second)
+		{
+			frame.scale = scale;
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image), "A prop must draw");
+			TEST_REQUIRE(look(3) == first && look(4) == second,
+			             "Expected {0} and {1} at {2} pixels to a unit: {3} {4}", first, second,
+			             scale, look(3), look(4));
+			return true;
+		};
+		parts.push_back({5, 3, 0, OA_FEATURE, 1});
+		parts.push_back({5, 4, 0, OA_FEATURE, 2});
+		frame.parts = parts.data();
+		frame.partCount = int(parts.size());
+		frame.revision = 2;
+		// The rule of models/tiers.js, for an error of half a unit.
+		if (!expect(2, "blue", "blue") || !expect(1.4, "blue", "blue") ||
+		    !expect(1.2, "white", "white") || !expect(1.4, "white", "white") ||
+		    !expect(1.6, "blue", "blue"))
+			return false;
+		// Half a prop is none: what is left has its original shape.
+		frame.partCount--;
+		frame.revision = 3;
+		if (!expect(2, "neither", "neither"))
+			return false;
 	}
 	return true;
 }

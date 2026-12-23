@@ -131,7 +131,8 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 		return false;
 	if (!tiles)
 	{
-		tiles = mkup<BattleTiles>(directory + "/battle/" + frame.tileset + ".bin");
+		tiles = mkup<BattleTiles>(directory + "/battle/" + frame.tileset + ".bin",
+		                          directory + "/battle/props.dat");
 		people = mkup<People>(directory + "/battle/models.dat");
 		// Without models the classic view shows more than an empty map would.
 		if (people->empty())
