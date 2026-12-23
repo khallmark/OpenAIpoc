@@ -97,10 +97,10 @@ module or its models are missing. A vehicle without a model keeps its sprite.
 
 Dynamic light follows the game's clock: the sun and its shadows move, then street
 lamps and windows take over. Shots, blasts and full engine flames light what is around
-them, eight at most. The game has no weather, so rain and lightning are only a look. They run on
-real time, never use the game's random numbers and are not saved. The shaders come
-from `tools/city-explorer`, so a change there reaches both. Not ported: ray tracing,
-thunder and headlights.
+them, eight at most, and one of those places is kept for the strongest flame. The game
+has no weather, so rain and lightning are only a look. They run on real time, never use
+the game's random numbers and are not saved. The shaders come from `tools/city-explorer`,
+so a change there reaches both. Not ported: ray tracing, thunder and headlights.
 
 The player's own craft work as in the web viewer, a port of `models/effects.js`. Each
 look follows the game's state, on the game's clock:
