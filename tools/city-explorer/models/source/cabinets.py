@@ -53,17 +53,17 @@ def vanity(p, M, name):
         curve = [(12.5 + (10 - e) * sin(a), (D - e) * cos(a)) for a in (math.radians(v) for v in (18, 36, 54, 72, 90))]
         return [(-20.6 + e, 0), (-20.6 + e, D - 4), (-19.6 + e, D - 1.4), (-17 + e, D - e), (12.5, D - e), *curve]
     p.slice(plan(0.5), 0, 0.9, M.dark, "h", "lh")
-    p.slice(plan(0.2), 0.9, 1.3, M.marble, "h")
+    p.slice(plan(0.2), 0.9, 1.3, M.marble, "h", "l")
     p.board((-15, 0.6, 1.3), (12.4, D - 1, 7.7), M.case, "btf")
     p.patch(-15, 1.3, 12.4, 7.7, D - 1, M.tile)
     for x in (-15, -1.55, 11.9):
         p.board((x, D - 1, 1.3), (x + 0.5, D - 0.75, 7.7), M.gilt, "kbt")
     p.board((12.4, 0.6, 1.3), (21.4, 1.2, 7.7), M.dark, "lbt")
     p.slice(plan(0.5), 7.7, 8.1, M.dark, "h", "h")
-    p.slice(plan(0), 8.1, 8.6, M.marble, "h")
+    p.slice(plan(0), 8.1, 8.6, M.marble, "h", "l")
     # The mirror stands on the marble against the wall.
     rise = lambda x: 11.4 + 5.7 * math.sqrt(max(0, 1 - (x / 20.5) ** 2))
-    arch = [(-20.2 * cos(pi * i / 10), rise(20.2 * cos(pi * i / 10))) for i in range(11)]
+    arch = [(-20.2 * cos(pi * i / 8), rise(20.2 * cos(pi * i / 8))) for i in range(9)]
     outline = [(-20.2, 8.6), *arch, (20.2, 8.6)]
     p.face([(x, 1, z) for x, z in outline], (0, 0, 12), M.mirror)
     p.face([(x, 0.2, z) for x, z in outline], (0, 1, 12), M.case)
@@ -73,7 +73,7 @@ def vanity(p, M, name):
     for x in (-21.6, 21.6):
         p.board((x - 0.35, 1.05, 0), (x + 0.35, 1.75, 14.6), M.case, "bt")
         p.loft([[(x + r * cos(i * TAU / 8), 1.4 + r * sin(i * TAU / 8), z) for i in range(8)] for z, r in ((14.4, 0.6), (14.8, 1.3), (15.5, 1.35), (16, 0.7))],
-               M.lamp, (True, True), True)
+               M.lamp, (False, True), True)
 
 
 def mosaic(way):
