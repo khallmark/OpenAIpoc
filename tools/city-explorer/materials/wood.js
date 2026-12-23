@@ -10,12 +10,12 @@ const fibre=at=>`
         bool lying=abs(n.z)>.7;
         float fibre=grain3((${at})*vec3(.22,2.6,2.6))-.5;
         paint*=1.+.32*fibre*near;
-        // Lamps still shine in the varnish, but a mirrored room would gray dark boards.
+        // Lamps leave a faint worn sheen, but a mirrored room would gray dark boards.
         // Varnish is thinner over open grain.
         m.x=.8-.12*fibre*near;`;
 
 export default {
-    finish: {wood: [.24,.085,0,0], crosswood: [.24,.085,0,0]},
+    finish: {wood: [.4,.04,0,0], crosswood: [.4,.04,0,0]},
     detail: {
         wood: fibre('lying ? p : p.zxy'),
         crosswood: fibre('lying || abs(n.x)>abs(n.y) ? p.yxz : p')
