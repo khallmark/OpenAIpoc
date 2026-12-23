@@ -63,7 +63,7 @@ def dome(p, shallow):
         # The maps also place each half alone, so the cut between them is closed.
         for s in (-1, 1):
             m.face(arc(0.875, 13 + s * 0.05), (x, 24 + s, LOW), shell)
-    bake([m.object()], 1024, occlusion=5)
+    bake([m.object()], 1024, occlusion=5, margin=16)
 
 
 MODELS = {

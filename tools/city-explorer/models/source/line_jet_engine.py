@@ -141,7 +141,7 @@ def engine():
             a, b, c, d = half(x, 4) / TALL, half(u, 4) / TALL, half(x, 3.5 * TALL), half(u, 3.5 * TALL)
             m.face([(x, y, Z - a), (u, y, Z - b), (u, y, Z + b), (x, y, Z + a)], (x, y + way * 5, Z), mats["cut"])
             m.face([(x, Y - c, z), (u, Y - d, z), (u, Y + d, z), (x, Y + c, z)], (x, Y, z + way * 5), mats["cut"])
-    bake([m.object()], 1024, occlusion=5)
+    bake([m.object()], 1024, occlusion=5, margin=16)
 
 
 MODELS = {"line-jet-engine": (engine, prop(["26F155-178"], "intake", "cut faces", "far side"))}

@@ -30,9 +30,9 @@ def wet(axis):
     def pattern(n, c, r):
         ridge = looped(n, 0.16, along=5.2, detail=4, rough=0.6, axis=axis)
         lump = looped(n, 0.5, along=1.3, detail=3, axis=axis)
-        c = n.mix(n.ramp(ridge, 0.50, 0.36), c, rgb(0x451C2E))
-        c = n.mix(n.math("MULTIPLY", n.ramp(ridge, 0.54, 0.70), 0.7), c, rgb(0xBC827E))
-        c = n.mix(n.math("MULTIPLY", n.ramp(lump, 0.55, 0.72), 0.5), c, rgb(0x7C3A62))
+        c = n.mix(n.ramp(ridge, 0.50, 0.36), c, rgb(0x3A1424))
+        c = n.mix(n.math("MULTIPLY", n.ramp(ridge, 0.54, 0.70), 0.7), c, rgb(0xCC8680))
+        c = n.mix(n.math("MULTIPLY", n.ramp(lump, 0.55, 0.72), 0.5), c, rgb(0x8A3A6E))
         return c, r, (n.math("ADD", ridge, n.math("MULTIPLY", lump, 0.4)), 1.6)
     return pattern
 
@@ -44,7 +44,7 @@ def tray(p, across):
     shell = look("paint", 0x8C978E, 0.42, 0.2, tint=0x848F87, edge=0xB8C2B8)
     bed = look("nutrient.visor", 0x3A5688 if across else 0x4A86D4, 0.1, 0.0, soot=0.3, bevel=0)
     chrome = look("trim", 0xD0D4D8, 0.15, 0.95)
-    flesh = look("gill", 0x945450, 0.24, 0.0, soot=0.5, bevel=0, pattern=wet(axis))
+    flesh = look("gill", 0xA04A48, 0.24, 0.0, soot=0.5, bevel=0, pattern=wet(axis))
     gold = look("bulb.paint", 0xE8902C if across else 0xF0B428, 0.14, 0.1, soot=0.1, bevel=0)
     pipe = look("pipe.paint", 0xE2C440, 0.3, 0.1, soot=0.1, bevel=0)
 
@@ -89,7 +89,7 @@ def tray(p, across):
     pod = [(24.3, 0.1), (24.6, 1.5), (26.4, 2.9), (29, 3.5), (31.6, 3.1), (33.8, 1.9), (34.9, 0.6)]
     m.sheet([[(lx + r * cos(i * TAU / 12), ly + r * sin(i * TAU / 12), z) for i in range(12)] for z, r in pod], (lx, ly, 29), gold, wrap=True, test=(3, 0))
     m.pipe([(lx, ly, 34.4), (lx, ly, 37.2), (lx, ly + 1.4, 38.4), (lx, 17.2, 38.4), (lx, 18.6, 37.2), (lx, 18.6, 17)], 0.75, pipe, sides=6)
-    bake([m.object()], 1024, occlusion=4)
+    bake([m.object()], 1024, occlusion=4, margin=16)
 
 
 GUESSES = ["back of the headboard", "underside"]
