@@ -1233,7 +1233,7 @@ void main() {
     color.rgb=fxSurface(rgb,c.rgb,world,normal)+nearbyLight(world,normal)*(.16+.84*c.rgb);
 #ifdef SURFACES
     vec4 m=texelFetch(traits,px,0);
-    if (m.a>.5 && nearbyCount>0) color.rgb=toDisplay(toLinear(color.rgb)+nearbySheen(world,normal,vec3(angle.xy*angle.w,angle.z),toLinear(c.rgb),vec4(1.-m.x,m.yz,0.)));
+    if (m.a>.5 && nearbyCount>0) color.rgb=toDisplay(toLinear(color.rgb)+(1.-fxBurnt)*nearbySheen(world,normal,vec3(angle.xy*angle.w,angle.z),toLinear(c.rgb),vec4(1.-m.x,m.yz,0.)));
 #endif
 }`;
 
