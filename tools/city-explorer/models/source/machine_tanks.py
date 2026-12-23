@@ -171,7 +171,9 @@ def pipe_length():
 def pipe_post(p, foot):
     M = surfaces(p, post=("steel", 0x55695D), **({"foot": ("steel", 0x8A9AA2)} if foot else {}))
     m = Mesh(p)
-    block(m, (-0.7, -0.7, 0), (0.7, 0.7, 29.2), M.post)
+    # Posts stack. The one with a foot starts on the floor slab and the others at
+    # the bottom of their level, so each ends where the next begins.
+    block(m, (-0.7, -0.7, 0), (0.7, 0.7, 29.38 if foot else LEVEL - 0.02), M.post)
     if foot:
         turned(m, [(2.8, 0), (2.8, 0.7), (0.9, 1.3)], M.foot, sides=10)
     done(m, size=256)
