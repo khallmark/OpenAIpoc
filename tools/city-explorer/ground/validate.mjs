@@ -172,7 +172,8 @@ for (const object of objects) {
     for (const [i,parts] of piecesOf(object).entries()) {
         const {tag,tags,origin:[x,y,z]}=tiles[i];
         for (const t of tags) assert(!propTags.has(t),`${t}: also a shared prop`);
-        checkEnhanced(parts,tag,trim>0 || tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1));
+        const {tile,size=object.family.size}=object, above=tile && size && tile[2]+z+1<size[2];
+        checkEnhanced(parts,tag,trim>0 || above || tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1));
         for (const {data} of parts) pieces+=surface(Array.from({length:data.length/24},(_,f)=>[0,8,16].map(j=>data.slice(f*24+j,f*24+j+3))));
     }
     const {family}=object, scale=object.scale ?? 1;
