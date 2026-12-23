@@ -117,6 +117,7 @@ if(originals){
 files.set('scene-light.js',source('scene-light.js'));
 // The Lighting button loads these on the first press.
 for(const file of ['lab.js','undither.js','trace.js','pathtrace.js','citytrace.js'])files.set(file,source(file));
+for(const file of ['player.js','city.js','showcase.json'])files.set('tour/'+file,source('tour/'+file));
 for(const file of ['city','ground','controls','shot'])files.set(`playground/${file}.js`,source(`playground/${file}.js`));
 // The model library, its page with every version side by side, and the viewer
 // code that draws the old ones.
