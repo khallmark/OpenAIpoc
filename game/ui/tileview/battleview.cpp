@@ -626,8 +626,16 @@ BattleView::BattleView(sp<GameState> gameState)
 		baseForm->findControlTyped<RadioButton>("BUTTON_MOVE_INDIVIDUALLY")->setChecked(true);
 	}
 
-	std::function<void(int index)> clickedSquad = [this](int index)
+	std::function<void(FormsEvent * e, int index)> clickedSquad = [this](FormsEvent *e, int index)
 	{
+		if (Event::isPressed(e->forms().MouseInfo.Button, Event::MouseButton::Right))
+		{
+			for (auto &u : this->battle.forces[this->battle.currentPlayer].squads[index].units)
+			{
+				this->battle.battleViewSelectedUnits.remove({&*this->state, u->id});
+			}
+			return;
+		}
 		if (baseForm->findControlTyped<CheckBox>("BUTTON_SQUAD_ASSIGN")->isChecked())
 		{
 			baseForm->findControlTyped<CheckBox>("BUTTON_SQUAD_ASSIGN")->setChecked(false);
@@ -687,18 +695,18 @@ BattleView::BattleView(sp<GameState> gameState)
 		}
 	};
 
-	std::function<void(FormsEvent * e)> clickedSquad1 = [clickedSquad](FormsEvent *)
-	{ clickedSquad(0); };
-	std::function<void(FormsEvent * e)> clickedSquad2 = [clickedSquad](FormsEvent *)
-	{ clickedSquad(1); };
-	std::function<void(FormsEvent * e)> clickedSquad3 = [clickedSquad](FormsEvent *)
-	{ clickedSquad(2); };
-	std::function<void(FormsEvent * e)> clickedSquad4 = [clickedSquad](FormsEvent *)
-	{ clickedSquad(3); };
-	std::function<void(FormsEvent * e)> clickedSquad5 = [clickedSquad](FormsEvent *)
-	{ clickedSquad(4); };
-	std::function<void(FormsEvent * e)> clickedSquad6 = [clickedSquad](FormsEvent *)
-	{ clickedSquad(5); };
+	std::function<void(FormsEvent * e)> clickedSquad1 = [clickedSquad](FormsEvent *e)
+	{ clickedSquad(e, 0); };
+	std::function<void(FormsEvent * e)> clickedSquad2 = [clickedSquad](FormsEvent *e)
+	{ clickedSquad(e, 1); };
+	std::function<void(FormsEvent * e)> clickedSquad3 = [clickedSquad](FormsEvent *e)
+	{ clickedSquad(e, 2); };
+	std::function<void(FormsEvent * e)> clickedSquad4 = [clickedSquad](FormsEvent *e)
+	{ clickedSquad(e, 3); };
+	std::function<void(FormsEvent * e)> clickedSquad5 = [clickedSquad](FormsEvent *e)
+	{ clickedSquad(e, 4); };
+	std::function<void(FormsEvent * e)> clickedSquad6 = [clickedSquad](FormsEvent *e)
+	{ clickedSquad(e, 5); };
 	baseForm->findControlTyped<Graphic>("SQUAD_1_OVERLAY")
 	    ->addCallback(FormEventType::MouseClick, clickedSquad1);
 	baseForm->findControlTyped<Graphic>("SQUAD_2_OVERLAY")
