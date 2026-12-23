@@ -4,6 +4,11 @@
 export const trim = '6-11:glass 124-135:glass 224-229:glass';
 export default {
     finish: {glass: [.03,.26,0,0], glaze: [.05,.2,0,0]},
+    detail: {
+        // The even mirror of the room would gray dark tiles, so they shine less.
+        glaze: `
+        m.xy=mix(vec2(.75,.08),m.xy,smoothstep(.3,.5,dot(paint,vec3(.3,.59,.11))));`
+    },
     inks: {glass: '6-11 124-135 224-229'},
     city: {
         // The vaulted glass roof on its orange base.
