@@ -608,12 +608,13 @@ float vividOf(vec3 paint) {
 }
 vec3 lightSurface(vec3 paint) {
     vec3 albedo=paint;
-    bool guess=true, glows=false;
+    bool guess=true, lifted=true;
 #ifdef SURFACES
     guess=known==0;
-    glows=known==17; // Shows its own paint.
+    // The lift dims bright paint, which chrome needs. Painted lights show their own.
+    lifted=known!=3 && known!=17;
 #endif
-    if(relit && finish==0 && !glazing && !glows){
+    if(relit && finish==0 && !glazing && lifted){
         // Name the mip level. An automatic one also reads the neighboring
         // pixels, which have no value here once they are discarded.
         vec2 size=vec2(textureSize(atlas,0));
