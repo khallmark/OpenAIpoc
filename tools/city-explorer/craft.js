@@ -304,10 +304,10 @@ function makeFleet(){
   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4-i,gl.FLOAT,false,28,i*16);
  }
  gl.bindVertexArray(null);
- function place(part,[x,y,z,a],roll,pitch){
+ function place(part,[x,y,z,a],roll,pitch,size=1){
   const [first,count,offset,compact]=part,next=remastered?.models.get(part);
   const u=Math.cos(a),v=Math.sin(a),c=Math.cos(roll),s=Math.sin(roll),b=Math.cos(pitch),t=Math.sin(pitch);
-  const pose=[u*c-v*s*t,v*c+u*s*t,-s*b,-v*b,u*b,t,u*s+v*c*t,v*s-u*c*t,c*b];
+  const pose=[u*c-v*s*t,v*c+u*s*t,-s*b,-v*b,u*b,t,u*s+v*c*t,v*s-u*c*t,c*b].map(v=>v*size);
   if(arriving)return;
   if(next)return remastered.draw(next,[x,y,z],pose);
   gl.uniform3f(uniform('origin'),x,y,z);

@@ -209,12 +209,12 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   // The Scout leaves along a clear line, and the Valkyrie later arrives on it.
   const out=gateTime>=gateExit&&gateTime<9,into=gateTime>=9&&gateTime<gateEntry;
   if(portals.length&&(out||into)){
-   const [x,y,z]=gates[0],distance=(out?gateTime-gateExit:gateEntry-gateTime)*44,craft=out?fleet.scout:fleet.valk;
+   const [x,y,z]=gates[0],{size,flown}=portalShip(out?gateTime-gateExit:gateEntry-gateTime),distance=flown*44,craft=out?fleet.scout:fleet.valk;
    gl.disable(gl.CULL_FACE);
    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
    fleet.view({sceneLight,flight:false,dusk:false,studio:false,moonlight:sceneLight.night,time:gateTime,center:[X,Y,Z],angle:[a,b,t,c],scale:[s*2/w,s*2/h]});
    remastered?.effects(craft)?.pose(gateTime,{active:false});
-   fleet.place(craft,[x-distance,y-distance*1.28,z+distance*.17,out?2.48:2.48+Math.PI],0,out?.12:-.12);
+   fleet.place(craft,[x-distance,y-distance*1.28,z+distance*.17,out?2.48:2.48+Math.PI],0,out?.12:-.12,size);
    gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
    activeProgram=program;gl.useProgram(program);
   }
