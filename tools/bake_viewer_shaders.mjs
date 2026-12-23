@@ -197,8 +197,11 @@ void main(){
         // Lower what stands in front of that point to the street, and let it rise again behind
         // it. Each tile keeps its own roof, so a building never shows its inside, and moves as
         // one piece. TileView::clickRay() follows the same heights.
+        // For a part of a falling building the center moves up by `drop`, see State::fall(). The cut
+        // stays where it was, so the part sinks behind it with its roof on.
         const surface = `
-float level(){return clamp(center.z,24.,60.)+4.*max(0.,center.z-200.);}
+uniform float drop;
+float level(){float z=center.z-drop;return clamp(z,24.,60.)+4.*max(0.,z-200.)+drop;}
 float slope(vec2 p){return center.z-4.*(dot(p-center.xy,angle.xy)+48.);}`;
         edit('cityVertex', 'gl_Position=project(world);', 'gl_Position=lowered(world);');
         edit('cityVertex', 'void main(){', `out float sunk; // how far below its own height this is drawn
@@ -241,10 +244,22 @@ ${inputs}
 uniform vec4 angle;
 uniform sampler3D voxels;
 uniform vec3 toward;${surface}
-uint cell(usampler3D cells,vec3 at){return texelFetch(cells,clamp(ivec3(floor(at/vec3(32,32,16))),ivec3(0),ivec3(99,99,9)),0).r;}
+float shown(){return max(level(),slope(column.z==1.?column.xy:world.xy));}
+uvec2 cell(usampler3D cells,vec3 at){return texelFetch(cells,clamp(ivec3(floor(at/vec3(32,32,16))),ivec3(0),ivec3(99,99,9)),0).rg;}
+// The value of the part that this surface belongs to. That is the cell just behind it, or the one
+// in front when seen from inside. The second value counts where the cutaway lowers a building, see
+// closed() in citygl.cpp. There a far wall must not pass for the road behind it, so ask its tile.
+uint part(usampler3D cells){
+ bool low=shown()-drop<160.;
+ vec3 back=world-.5*toward,front=world+.5*toward;
+ if(low && column.z==1.){back=vec3(column.xy,world.z-.5);front=vec3(column.xy,world.z+.5);}
+ uvec2 value=cell(cells,back);
+ if((low?value.g:value.r)==0u)value=cell(cells,front);
+ return low?value.g:value.r;
+}
 bool leftOut(){
  if(column.z==2.)return false;
- if(sunk==0.)return world.z>max(level(),slope(column.z==1.?column.xy:world.xy))+.01;
+ if(sunk==0.)return world.z>shown()+.01;
  // A tube, a bridge, a tree or a lamp over open ground would only cover the street. Low walls
  // around the lots reach up to 30 and have nothing below them.
  return world.z>30.1 && textureLod(voxels,vec3(world.xy/3200.,2.5/24.),0.).r>.5 &&
@@ -254,20 +269,14 @@ bool leftOut(){
 uniform usampler3D gone;
 uniform bool pierced;
 void main(){
- // A surface belongs to the cell just behind it, or to the one in front when seen from inside.
- if(pierced){
-  uint behind=cell(gone,world-.5*toward);
-  if(behind==2u || (behind==0u && cell(gone,world+.5*toward)==2u))discard;
- }
- if(leftOut())discard;
+ if((pierced && part(gone)==2u) || leftOut())discard;
 }`;
         // The parts that fall together, by the same rule.
         shaders.cityFallen = `${cutaway}
 uniform usampler3D cells;
 uniform uint wanted;
 void main(){
- uint behind=cell(cells,world-.5*toward);
- if((behind!=wanted && (behind!=0u || cell(cells,world+.5*toward)!=wanted)) || leftOut())discard;
+ if(part(cells)!=wanted || leftOut())discard;
 }`;
         edit('cityFragment', 'in vec3 world;', `${inputs}${surface}`);
         // A wide model meets the slope in one plain face with a line for each storey.
