@@ -238,6 +238,10 @@ the file when Enhanced opens a tileset that needs it, `debris.js` picks a versio
 and decides its size, paint and path, and `effects.js` draws it. Without the file a
 fight shows the holes and a note, but no pieces.
 
+Robots are the exception: in every tileset they break into casings, limbs, plates and
+collars in their own colors, from the same file. Put `breaks:'metal'` in a `group-*.js`
+file to break its objects the same way.
+
 Whole objects, such as the four-poster bed, the red car and the two-floor park
 statue, are in the enhanced set only. Each file lists its `copies`: the tag and
 offset of every tile in `cells`, and a `yaw` when the same object also faces another

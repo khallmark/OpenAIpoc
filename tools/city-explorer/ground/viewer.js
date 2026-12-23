@@ -2,7 +2,7 @@ import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
 import {breakage, breaks, loose} from './debris.js';
-import {inks, modelsOf, propModels} from './props.js';
+import {inks, metalOf, modelsOf, propModels} from './props.js';
 import {loadModels} from './library.js';
 import {surfaceMap} from './surfaces.js';
 import {mountGround} from '../playground/ground.js';
@@ -45,7 +45,7 @@ function draw() {
             const cut = [camera.solo ? (camera.level-1)*20 : -Infinity, camera.level*20];
             // Both looks play the same fight. Enhanced only draws what breaks differently.
             const {timeline} = fight, enhanced = look === 'enhanced';
-            if (enhanced) fight.broken ??= breakage(map, timeline, {set: pack.set.id, atlas: prepared.atlas});
+            if (enhanced) fight.broken ??= breakage(map, timeline, {set: pack.set.id, atlas: prepared.atlas, metal: metalOf(pack.set.id)});
             // Without its soldiers and weapons, a fight shows only the intact map.
             camera.fx = units ? sample(enhanced ? fight.broken : timeline, fight.time, cut, units.muzzles) : null;
             if (enhanced && units) camera.fx.pieces = loose(fight.broken.pieces ?? [], fight.time, cut);
@@ -205,14 +205,14 @@ function dress() {
     const {vertices, coat, coats} = props[look];
     gpu.setAtlas({...prepared, vertices, coat, coats, surfaces: look === 'enhanced' ? surfaceMap(prepared) : null});
     if (look === 'enhanced') fetchProps(prepared);
-    if (look === 'enhanced' && breaks(prepared.set.id)) pieces ??= fetchPieces();
+    if (look === 'enhanced' && (breaks(prepared.set.id) || metalOf(prepared.set.id).size)) pieces ??= fetchPieces();
 }
 // Library models arrive after the map. Their places stay empty until then, and
 // when one cannot be loaded the page says so.
 async function fetchProps(wanted) {
     const {added, failed} = await loadModels(modelsOf(wanted.set.id), inks);
     if (prepared !== wanted) return;
-    if (added) delete props.enhanced;
+    if (added) { delete props.enhanced; fight.broken = null; } // Robots break in their models' colors.
     if (look !== 'enhanced') return;
     if (failed.length) error(Error(`Could not load ${failed.length} prop model${failed.length === 1 ? '' : 's'}, so ${failed.length === 1 ? 'its place is' : 'their places are'} empty. Reload to try again.`));
     if (!added) return;

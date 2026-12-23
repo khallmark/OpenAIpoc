@@ -211,6 +211,80 @@ def strip(quad, seed):
     quad((-1, 1, -1), (-1, -1, -1), (-1, -1, 1), (-1, 1, 1), 1)
 
 
+def tube(quad, seed):
+    """A length of a limb, with a collar where it was jointed and a torn end
+    that shows the hollow inside."""
+    rand, n = randoms(seed), 12
+    bend = .25 * (rand() - .5)
+
+    def ring(x, r, rough=0):
+        out = []
+        for i in range(n):
+            a = (i + .5) / n * 2 * math.pi
+            out.append((x - rough * rand(), cos(a) * r, sin(a) * r + bend * x * x))
+        return out
+
+    def join(a, b, bare):
+        for i in range(n):
+            j = (i + 1) % n
+            quad(a[i], b[i], b[j], a[j], bare)
+
+    torn = ring(1, .72, .45)
+    inner = [(x - .02, y * .78, z * .78) for x, y, z in torn]
+    rings, deep = [ring(-1, .6), ring(-1, 1), ring(-.72, 1), ring(-.72, .72), torn], ring(.1, .5)
+    for k, (a, b) in enumerate(zip(rings, rings[1:])):
+        join(b, a, .5 if k == 1 else 0)
+    join(inner, torn, 1)
+    join(deep, inner, 1)
+    for i in range(1, n - 1):
+        quad(rings[0][0], rings[0][i + 1], rings[0][i], rings[0][i], .8)
+        quad(deep[0], deep[i], deep[i + 1], deep[i + 1], 1)
+
+
+def casing(quad, seed):
+    """Half of a rounded shell, split along its seam, with a ragged edge."""
+    rand, n, m, outer = randoms(seed), 14, 6, []
+    for i in range(n + 1):
+        a, row = math.pi * i / n, []
+        for j in range(m + 1):
+            x = 2 * j / m - 1
+            wide = math.sqrt(1 - .6 * x * x)
+            row.append((x, cos(a) * wide, 2 * sin(a) * wide - 1))
+        outer.append(row)
+    for i in (0, n):
+        outer[i] = [(x, y, z + .5 * rand()) for x, y, z in outer[i]]
+    inner = [[(x * .93, y * .86, (z + 1) * .86 - 1) for x, y, z in row] for row in outer]
+    for i in range(n):
+        for j in range(m):
+            quad(outer[i][j], outer[i + 1][j], outer[i + 1][j + 1], outer[i][j + 1], 0)
+            quad(inner[i][j], inner[i][j + 1], inner[i + 1][j + 1], inner[i + 1][j], 1)
+        quad(outer[i][0], inner[i][0], inner[i + 1][0], outer[i + 1][0], .7)
+        quad(inner[i][m], outer[i][m], outer[i + 1][m], inner[i + 1][m], .7)
+    for j in range(m):
+        quad(inner[0][j], outer[0][j], outer[0][j + 1], inner[0][j + 1], .7)
+        quad(outer[n][j], inner[n][j], inner[n][j + 1], outer[n][j + 1], .7)
+
+
+def joint(quad, seed):
+    """A collar with teeth round it, open in the middle."""
+    n = 16
+
+    def ring(r, z, teeth=False):
+        out = []
+        for i in range(n):
+            a, far = (i + seed) / n * 2 * math.pi, r * .8 if teeth and i & 2 else r
+            out.append((cos(a) * far, sin(a) * far, z))
+        return out
+
+    top, low, hole, under = ring(1, 1, True), ring(1, -1, True), ring(.45, 1), ring(.45, -1)
+    for i in range(n):
+        j = (i + 1) % n
+        quad(low[i], low[j], top[j], top[i], .3)
+        quad(top[i], top[j], hole[j], hole[i], 0)
+        quad(hole[i], hole[j], under[j], under[i], 1)
+        quad(under[i], under[j], low[j], low[i], .5)
+
+
 def shard(quad, seed):
     rand = randoms(seed)
     p = [(-1, -.7 + .5 * rand()), (.2 + .6 * rand(), -1), (1, .1 + .5 * rand()), (-.4 + .4 * rand(), 1)]
@@ -294,6 +368,11 @@ KINDS = {
     "rod": (strip, 2, (7, .3, .3), "rust"),
     "shard": (shard, 2, (2.2, 1.5, .25), "glass"),
     "cloth": (cloth, 2, (4.5, 3.2, 1.3), "cloth"),
+    # What a robot leaves, with strips for its plates.
+    "tube": (tube, 3, (6, 1.3, 1.3), "steel"),
+    "casing": (casing, 3, (5, 4, 2.5), "steel"),
+    "joint": (joint, 2, (2.75, 2.75, .9), "steel"),
+    "scrap": (handful(11, True), 2, (7, 5.6, 1.6), "steel"),
 }
 
 

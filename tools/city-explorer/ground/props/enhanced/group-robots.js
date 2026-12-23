@@ -5,6 +5,7 @@
 const front=(tag,at,model)=>({cells:{[tag]:[0,0,0]},at,...(model && {model})}), side=(...copy)=>({...front(...copy),yaw:-90});
 
 export default {
+    breaks:'metal',
     runs:{
         '3':'110:03F101-102 151:03F151',
         '4':'246:04F93-96',
