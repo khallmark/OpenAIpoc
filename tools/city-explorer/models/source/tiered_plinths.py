@@ -47,8 +47,8 @@ def plinth(name, part, top, step, lip, gap):
             return material(f"{name}.{piece}", *args, **options).name
 
         ink = {
-            "top": look("top.paint", top, 0.55, bevel=0),
-            "step": look("tread.plate", step, 0.42, 0.35, bevel=0.1),
+            "top": look("top.paint", top, 0.85, bevel=0),
+            "step": look("tread.plate", step, 0.85, bevel=0.1),
             "lip": look("lip.trim", lip, 0.32, 0.45, bevel=0.15),
             "gap": look("slot.dark", gap, 0.85, bevel=0),
         }
