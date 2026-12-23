@@ -1,6 +1,9 @@
+#include "citymodels.h"
 #include "game/ui/tileview/citymesh.h"
 #include <algorithm>
+#include <cstring>
 #include <glm/geometric.hpp>
+#include <stdexcept>
 
 namespace OpenApoc::City3D
 {
@@ -33,6 +36,50 @@ void Model::frustum(double x, double y, double w, double z, double X, double Y, 
 	}
 	if (cap.index >= 0 || cap.project)
 		quad(u[0], u[1], u[2], u[3], cap);
+}
+
+sp<Model> authored(const std::string &name)
+{
+	auto model = mksp<Model>();
+	for (const auto &part : cityParts)
+	{
+		if (part.name != name)
+			continue;
+		const auto read = [&](int offset, auto &value)
+		{ std::memcpy(&value, part.file + offset, sizeof(value)); };
+		const auto corner = [&](int vertex)
+		{
+			// The file has equal axes and Y up. The map's levels are lower than its tiles are wide.
+			std::array<float, 3> p;
+			read(part.points + vertex * 12, p);
+			const auto exact = [](double v) { return std::round(v * 65536) / 65536; };
+			return Point{exact(p[0]), exact(p[2]), exact(p[1] * std::sqrt(1.5))};
+		};
+		std::vector<uint16_t> indices(part.count);
+		std::memcpy(indices.data(), part.file + part.indices, part.count * 2);
+		for (int i = 0; i < part.count; i += 3)
+		{
+			const int a = indices[i], b = indices[i + 1], c = indices[i + 2];
+			// A triangle without a partner repeats its last corner.
+			int d = c;
+			if (i + 5 < part.count && indices[i + 3] == a && indices[i + 4] == c)
+			{
+				d = indices[i + 5];
+				i += 3;
+			}
+			uint16_t light;
+			read(part.light + a * 8, light);
+			// As with any flat paint, clad() turns the ink into a material.
+			const Vec2<float> ink(part.ink + .5f, atlasHeight - .5f);
+			model->quads.push_back({{corner(a), corner(b), corner(c), corner(d)},
+			                        {ink, ink, ink, ink},
+			                        light / 65535.f,
+			                        part.ink});
+		}
+	}
+	if (model->quads.empty())
+		throw std::out_of_range("The City's GLB models have no " + name);
+	return model;
 }
 
 int Builder::tile(int p) const { return p < 0 || p >= 100000 ? 0 : mesh.layout[p]; }

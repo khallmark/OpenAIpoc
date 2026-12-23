@@ -5,47 +5,6 @@ namespace OpenApoc::City3D
 {
 namespace
 {
-sp<Model> wall(bool bend, bool inside, bool top)
-{
-	auto shape = mksp<Model>();
-	double stripe = inside ? 6 : 26;
-	UV profile[] = {{2, -2},
-	                {0, 3},
-	                {0, 11},
-	                {2, 14},
-	                {stripe - 1.5, 14},
-	                {stripe - 1.5, 13.5},
-	                {stripe, 13.5},
-	                {stripe + 1, 13.5},
-	                {stripe + 1, 14},
-	                {30, 14},
-	                {31, 13},
-	                {32, 11},
-	                {32, 3},
-	                {30, -2}};
-	int shades[] = {26, 24, 20, 22, 27, 182, 35, 26, 22, 21, 22, 25, 27};
-	int steps = bend ? 12 : 1;
-	auto point = [&](int i, UV p)
-	{
-		double a = i * pi / (2 * steps);
-		return bend ? Point{-16 + p.x * cos(a), -16 + p.x * sin(a), p.y}
-		            : Point{p.x - 16, 32 * i - 16, p.y};
-	};
-	for (int i = 0; i < steps; i++)
-		for (int j = 0; j < 13; j++)
-		{
-			if (!top && j > 3 && j < 9)
-				continue;
-			auto a = profile[j], b = profile[!top && j == 3 ? 9 : j + 1];
-			shape->quad(point(i, a), point(i + 1, a), point(i + 1, b), point(i, b), shades[j],
-			            j >= 10 ? .82 + .12 * sin(i * pi / steps) : 1);
-		}
-	for (int i : {0, steps})
-		shape->quad(point(i, {2, -2}), point(i, {30, -2}), point(i, {30, 13.5}),
-		            point(i, {2, 13.5}), 26);
-	return shape;
-}
-
 void crossTower(Model &m, Sheet view)
 {
 	auto front = [&](double x, double, double z) { return view(58 + x * .92, 210 + .46 * x - z); };
@@ -109,7 +68,7 @@ void crossTower(Model &m, Sheet view)
 
 void Builder::modules()
 {
-	auto vent = wall(false, false, true);
+	auto vent = authored("wall-straight-outer-top");
 	Sheet views[] = {stack({132, 126, 122}), stack({133, 127, 123}), stack({131, 128, 124}),
 	                 stack({130, 129, 125})};
 	auto sample = [&](int k, int u, int v)
@@ -184,7 +143,8 @@ void Builder::modules()
 		auto &m = walls[4 * bend + 2 * inside + top];
 		if (!m)
 		{
-			m = wall(bend, inside, top);
+			m = authored(std::string("wall-") + (bend ? "bent" : "straight") +
+			             (inside ? "-inner" : "-outer") + (top ? "-top" : "-lower"));
 			clad(*m);
 		}
 		place(m, p, rotation[(t - 110) % 4]);

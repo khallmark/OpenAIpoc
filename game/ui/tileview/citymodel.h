@@ -6,6 +6,7 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <string>
 #include <vector>
 
 namespace OpenApoc
@@ -69,6 +70,8 @@ struct Model
 		frustum(x, y, w, z, X, Y, W, Z, {side, side, side, side}, cap);
 	}
 };
+// A shape from the City's GLB models, by its name there. See cmake/CityModels.cmake.
+sp<Model> authored(const std::string &name);
 UV paint(int t, double x, double y, double z);
 Paint elevation(int t, int k);
 void extrusion(Model &m, double x, double X, const std::vector<UV> &profile,
