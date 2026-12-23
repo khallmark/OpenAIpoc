@@ -576,6 +576,10 @@ vec3 surfaceLight(vec3 paint, vec3 even, vec3 key, float direct, vec3 lamps) {
     return rgb-.6*max(rgb-.94,vec3(0.));
 }
 #endif
+float vividOf(vec3 paint) {
+    float hi=max(paint.r,max(paint.g,paint.b)), lo=min(paint.r,min(paint.g,paint.b));
+    return smoothstep(.3,.55,hi-lo)*smoothstep(.5,.85,hi);
+}
 vec3 lightSurface(vec3 paint) {
     vec3 albedo=paint;
     bool guess=true;
@@ -666,6 +670,11 @@ vec3 lightSurface(vec3 paint) {
 #ifdef FIXED_LAMPS
         if (relit) rgb=mix(rgb,min(vec3(1.),albedo*1.4+.08),lampShine(sprite,albedo)*min(1.,glow));
 #endif
+        // Alien and craft lights keep the glow and pulse of the composite pass.
+        if (relit && known==17 && (profile==2 || profile==3)) {
+            emission=vividOf(paint)*(profile==2 ? 1. : .7);
+            rgb=mix(rgb,paint*(1.+.4*glow),emission*glow*.55);
+        }
         return rgb;
     }
 #endif
@@ -688,9 +697,7 @@ vec3 lightSurface(vec3 paint) {
         rgb=mix(rgb,roomGlow*(.55+.45*paint.b),pane*.72*glow);
         // Saturated cells on alien tissue and craft hulls glow and pulse
         // in the composite pass.
-        float hi=max(paint.r,max(paint.g,paint.b)), lo=min(paint.r,min(paint.g,paint.b));
-        float vivid=smoothstep(.3,.55,hi-lo)*smoothstep(.5,.85,hi);
-        emission=(profile==2 || profile==3) ? vivid*(profile==2 ? 1. : .7) : 0.;
+        emission=(profile==2 || profile==3) ? vividOf(paint)*(profile==2 ? 1. : .7) : 0.;
         emission=max(emission,lamp*night);
         rgb=mix(rgb,paint*(1.+.5*glow*night),lamp);
 #ifdef FIXED_LAMPS
