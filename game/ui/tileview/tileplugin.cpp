@@ -398,7 +398,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	}
 
 	std::vector<OASceneObject> objects;
-	std::vector<OALight> lights;
+	std::vector<OALight> lights, flames;
 	auto shine = [&](Vec3<float> from, Vec3<float> to, const OASprite &sprite, float radius)
 	{
 		const auto color = glow(sprite);
@@ -477,8 +477,10 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		++count.vehicles;
 		object->id = id.c_str();
 		object->road = v->type->isGround();
-		const float speed = glm::length(v->velocity), top = std::max(1.f, v->getSpeed());
-		object->thrust = speed > 0 ? .3f + .6f * std::min(1.f, speed / top) : 0;
+		// The engines of aircraft reach 10 to 15. All burn small and blue at low speed.
+		const float speed = glm::length(v->velocity);
+		object->thrust = speed > 0 ? .3f + .6f * std::min(1.f, speed / 15) : 0;
+		object->burner = v->type->isGround() ? 0 : glm::smoothstep(7.f, 14.f, speed);
 		object->health = float(v->getHealth()) / std::max(1, v->getMaxHealth());
 		object->facing = v->facing;
 		if (v->type->isGround())
@@ -571,6 +573,19 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		}
 		object->mounts = list.data();
 		object->mountCount = int(list.size());
+		// The full flame lights the city behind the craft. Other owners' would tell their engine.
+		if (object->burner > 0 &&
+		    std::any_of(v->equipment.begin(), v->equipment.end(), [](const auto &item)
+		                { return item->type->type == EquipmentSlotType::VehicleEngine; }))
+		{
+			const auto at = object->position;
+			const float x = -std::sin(v->facing) * tile.x, y = std::cos(v->facing) * tile.y,
+			            power = object->burner * (1 + 2 * object->burner) * object->tint[3] / 255;
+			flames.push_back({{at[0] + x * .5f, at[1] + y * .5f, at[2]},
+			                  {x * .7f, y * .7f, 0},
+			                  {1.8f * power, .8f * power, .18f * power},
+			                  140 + 80 * object->burner});
+		}
 	}
 	headings = std::move(shown);
 	shields = std::move(held);
@@ -621,8 +636,12 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		return std::max({light.color[0], light.color[1], light.color[2]}) * light.radius /
 		       (100 + std::hypot(away.x, away.y));
 	};
-	std::sort(lights.begin(), lights.end(),
-	          [&](const OALight &a, const OALight &b) { return strength(a) > strength(b); });
+	const auto brighter = [&](const OALight &a, const OALight &b)
+	{ return strength(a) > strength(b); };
+	std::sort(lights.begin(), lights.end(), brighter);
+	// Engines burn all the time, so they only take what shots and blasts leave.
+	std::sort(flames.begin(), flames.end(), brighter);
+	lights.insert(lights.end(), flames.begin(), flames.end());
 	if (lights.size() > 8)
 		lights.resize(8);
 	count.lights = int(lights.size());

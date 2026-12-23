@@ -96,8 +96,8 @@ four detail levels by their size on screen. The view stays Classic while the cit
 module or its models are missing. A vehicle without a model keeps its sprite.
 
 Dynamic light follows the game's clock: the sun and its shadows move, then street
-lamps and windows take over. Shots and blasts light what is around them, eight at
-most. The game has no weather, so rain and lightning are only a look. They run on
+lamps and windows take over. Shots, blasts and full engine flames light what is around
+them, eight at most. The game has no weather, so rain and lightning are only a look. They run on
 real time, never use the game's random numbers and are not saved. The shaders come
 from `tools/city-explorer`, so a change there reaches both. Not ported: ray tracing,
 thunder and headlights.
@@ -108,6 +108,7 @@ look follows the game's state, on the game's clock:
 | Look | State |
 | --- | --- |
 | Fans, flames, jet plumes | Speed |
+| Full flame of aircraft, and its light on the city | Speed: none below 7, full from 14. Aircraft engines reach 10 to 15 |
 | Muzzle flash, recoil, energy weapons that dip and gather | Time since the shot, from the reload |
 | Shield | Shield left. It flares when that drops between two frames |
 | Cloak | Time without a shot. It ends at the same moment and opacity as in Classic |
@@ -115,8 +116,8 @@ look follows the game's state, on the game's clock:
 | Blinking lamps of modules and the control system | They are fitted |
 
 Other owners' craft show only what Classic shows: the hull, its damage and a finished
-cloak. The game has no afterburner, keeps no moment of a teleport or dimension shift and
-does not use the missile evasion matrix, so those looks are left out.
+cloak. The game keeps no moment of a teleport or dimension shift and does not use the
+missile evasion matrix, so those looks are left out.
 
 Close to the street, what stands between the viewer and the street dissolves.
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
