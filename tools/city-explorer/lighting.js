@@ -2,7 +2,9 @@
 // Each 8-unit street cell lists every lamp in reach, nearest first, so pools of
 // light add up instead of cutting off where the nearest lamp changes.
 const lampSlots=8;
-const occupancy=new Uint8Array(400*400*24),lights=new Uint8Array(400*400*4*lampSlots);
+// `solids` fills each building from its lowest surface to its top, so that it
+// stops the light of an explosion. Occupancy only has the surfaces themselves.
+const occupancy=new Uint8Array(400*400*24),solids=new Uint8Array(400*400*24),lights=new Uint8Array(400*400*4*lampSlots);
 const rooftops=[];
 // Inject the luminous facade samples into a coarser RGB irradiance volume.
 const radiance=new Uint8Array(200*200*12*4);
@@ -17,6 +19,7 @@ for(const item of instances){
  const lamp=v.length===528 && item.shape.low===2 && Math.abs(item.shape.high-15.6)<=.01;
  // A pole is far thinner than an 8-unit cell, so it must not block the open sky.
  rasterize(v,!lamp);
+ if(item.high-item.low>=12&&item.radius>=8)fill(v,item);
  if(sharedShapes && item.high>21){
   const raw=item.shape.vertices;
   for(let i=0;i<v.length;i+=24){
@@ -54,6 +57,34 @@ for(let step=0;step<4;step++){
  for(let z=1;z<11;z++)for(let y=1;y<199;y++)for(let x=1;x<199;x++){
   const i=4*(x+y*200+z*40000),weight=src[i+3]?.115:.156;
   for(let k=i;k<i+3;k++)dst[k]=Math.max(src[k],weight*(src[k-4]+src[k+4]+src[k-800]+src[k+800]+src[k-160000]+src[k+160000]));
+ }
+}
+// Trees and poles cover too little of a cell to count.
+function fill(v,item){
+ const x0=Math.max(0,Math.floor((item.x-item.radius)/8)-1),y0=Math.max(0,Math.floor((item.y-item.radius)/8)-1);
+ const w=Math.min(400,Math.ceil((item.x+item.radius)/8)+1)-x0,d=Math.min(400,Math.ceil((item.y+item.radius)/8)+1)-y0;
+ if(w<=0||d<=0)return;
+ // Per cell: samples hit by a surface that faces up, the lowest and highest surface, and whether the lowest faces up.
+ const hits=new Uint8Array(w*d*16),low=new Float32Array(w*d).fill(1e9),high=new Float32Array(w*d),up=new Uint8Array(w*d);
+ for(let i=0;i<v.length;i+=24){
+  const x=v[i],y=v[i+1],z=v[i+2],u=v[i+8]-x,s=v[i+9]-y,a=v[i+16]-x,b=v[i+17]-y,det=u*b-a*s;
+  if(Math.abs(det)<1e-5)continue;
+  // Four by four samples per cell.
+  for(let k=Math.max(y0*4,Math.floor((y+Math.min(0,s,b))/2));k<Math.min((y0+d)*4,(y+Math.max(0,s,b))/2);k++)
+   for(let j=Math.max(x0*4,Math.floor((x+Math.min(0,u,a))/2));j<Math.min((x0+w)*4,(x+Math.max(0,u,a))/2);j++){
+    const px=2*j+1-x,py=2*k+1-y,r=(px*b-py*a)/det,t=(u*py-s*px)/det;
+    if(r<0||t<0||r+t>1)continue;
+    const c=((k>>2)-y0)*w+(j>>2)-x0,h=z+(v[i+10]-z)*r+(v[i+18]-z)*t;
+    if(h<low[c]){low[c]=h;up[c]=+(det>0)}
+    high[c]=Math.max(high[c],h);hits[c*16+(k&3)*4+(j&3)]=1;
+   }
+ }
+ for(let c=0;c<w*d;c++){
+  let n=0;for(let i=0;i<16;i++)n+=hits[c*16+i];
+  if(n<8)continue;
+  // Nothing closes the bottom of a building that stands on the ground.
+  const p=(y0+(c/w|0))*400+x0+c%w,from=up[c]?item.low:low[c];
+  for(let z=Math.max(0,Math.round(from/8));z<Math.min(24,Math.round(high[c]/8));z++)solids[z*160000+p]=255;
  }
 }
 function rasterize(v,solid){

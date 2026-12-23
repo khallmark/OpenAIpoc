@@ -104,6 +104,7 @@ const fs=moving=>`#version 300 es
 precision highp float;
 precision highp int;
 ${sunlight}
+#define NEARBY_BLOCKS
 ${nearbyGLSL}
 uniform vec3 sceneSky, sceneKey, sceneSun;
 uniform highp sampler2DShadow sunDepth;
@@ -135,6 +136,29 @@ uniform vec4 blasts[64],blastBox;
 uniform sampler2D scarCells;
 uniform int blastCount;
 uniform float battleTime;
+// Towers that broke open or fell: middle, radius and foot. Light passes them.
+uniform vec4 opened[8];
+uniform int openedCount;
+// How much of a light gets past the buildings, from the solid cells in green.
+float nearbyPath(vec3 from,vec3 to){
+ // Cells are coarse, so skip what is right at the light or at this surface.
+ vec3 way=to-from;
+ float far=length(way),reach=far-20.;
+ if(reach<=0.)return 1.;
+ int count=int(${window.touchGPU?'min(12.,ceil(reach/20.))':'min(24.,ceil(reach/10.))'});
+ float open=1.;
+ for(int i=0;i<count;i++){
+  vec3 p=from+way*(8.+(float(i)+.5)*reach/float(count))/far;
+  if(any(lessThan(p.xy,vec2(0.)))||any(greaterThan(p.xy,vec2(3200.)))||p.z>192.)continue;
+  float solid=textureLod(voxels,p/vec3(3200.,3200.,192.),0.).g;
+  if(solid<.3)continue;
+  bool gone=false;
+  for(int j=0;j<openedCount;j++)if(length(p.xy-opened[j].xy)<opened[j].z&&p.z>opened[j].w)gone=true;
+  if(!gone)open=min(open,1.-smoothstep(.3,.7,solid));
+  if(open<.02)return 0.;
+ }
+ return open;
+}
 float hash2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise2(vec2 p){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
@@ -664,7 +688,9 @@ gl.uniform1i(uniform('materials'),5);
 // Craft borrow this unit later, so note the city's own map for the lab.
 gl.activeTexture(gl.TEXTURE5);const reliefMap=gl.getParameter(gl.TEXTURE_BINDING_2D);
 gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_3D,gl.createTexture());
-gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,400,400,24,0,gl.RED,gl.UNSIGNED_BYTE,occupancy);
+const cells3d=new Uint8Array(occupancy.length*2);
+for(let i=0;i<occupancy.length;i++){cells3d[2*i]=occupancy[i];cells3d[2*i+1]=solids[i]}
+gl.texImage3D(gl.TEXTURE_3D,0,gl.RG8,400,400,24,0,gl.RG,gl.UNSIGNED_BYTE,cells3d);
 gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MAX_LEVEL,1);
 // The default picks the nearest texel in the coarse level, leaving hard-edged blocks.
 gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
