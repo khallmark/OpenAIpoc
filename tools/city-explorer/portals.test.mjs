@@ -29,10 +29,10 @@ test('a crossing flashes at once, holds its bubble and leaves the gate bare',()=
  assert.deepEqual([bare.flash,bare.open],[0,0]);
  for(const direction of [1,-1]){
   assert.equal(at(0,direction).flash,1);
-  assert.deepEqual([at(.7,direction).flash,at(.7,direction).open],[0,1]);
+  assert.deepEqual([at(1.9,direction).flash,at(1.9,direction).open],[0,1]);
  }
- assert.ok(at(1.4).open>0&&at(1.4).open<.1);
- for(const age of [-.01,1.5])assert.deepEqual(at(age),bare);
+ assert.ok(at(2.7).open>0&&at(2.7).open<.1);
+ for(const age of [-.01,2.8])assert.deepEqual(at(age),bare);
 });
 
 test('projection keeps a partially visible rim and draws the far gate first',()=>{

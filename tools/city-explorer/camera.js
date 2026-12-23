@@ -34,7 +34,7 @@ const gates=typeof sites!=='undefined'&&sites?[[2320,816,136],[2384,752,136],[24
  return [x,(downtown[1]+dy)*32+16,120];
 });
 let gateDemo=false,gatePaused=matchMedia('(prefers-reduced-motion: reduce)').matches;
-const gateExit=4,gateEntry=11.6;
+const gateExit=4,gateEntry=11.2;
 let gateTime=0,gateLast,gateLoop,gateFile,drawGates;
 // The gate is a library model, so nothing shows until its file has arrived.
 async function loadGate(){

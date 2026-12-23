@@ -20,7 +20,7 @@ Select **Models** on any page to see the [model library](models/README.md#every-
 
 ## Dimension gate
 
-Choose **Jump to → Dimension gate (demo)** in Upscaled with Dynamic lighting, or open `?weather=0#portal`. It is the game's gate in 3D: a dusty red four-sided pyramid that spins in a swirl of blue and white sparks. When a ship crosses, the gate flashes and the marbled bubble from its UFOpaedia picture opens for a moment. Right-drag to orbit it. Press **P** or **Pause gate** to freeze it. In each 14.2-second loop a Scout comes out at 4 seconds and a Valkyrie goes in at 11.6. Zoom out to see the other two gates. Jump elsewhere to end the demo. Reduced motion starts paused.
+Choose **Jump to → Dimension gate (demo)** in Upscaled with Dynamic lighting, or open `?weather=0#portal`. It is the game's gate in 3D: a dusty red four-sided pyramid that spins in a swirl of blue and white sparks. When a ship crosses, the gate flashes and the marbled bubble from its UFOpaedia picture opens for a moment. Right-drag to orbit it. Press **P** or **Pause gate** to freeze it. In each 14.2-second loop a Scout comes out at 4 seconds and a Valkyrie goes in at 11.2. Zoom out to see the other two gates. Jump elsewhere to end the demo. Reduced motion starts paused.
 
 This is staged. The maps have no live vehicles, campaign clock or weekly gate rolls. The human city uses three clear locations near downtown. The alien positions come from `extract_city_map.cpp` and `City::generatePortals`: add half a tile to the three integer tiles, then convert the resulting centers with `(position - [20,20,1]) * [32,32,16]`. The Alien Dimension requires the city map from #279. The demo does not run in Sprites, Compare, Mesh, flight, battles, tours, diagnostic passes or the path tracer.
 
@@ -37,7 +37,7 @@ This is staged. The maps have no live vehicles, campaign clock or weekly gate ro
 
 Nodes that end in a number, such as `cool_002`, show the cloud at rest in the model library. Skip them.
 
-`portalFrame(seconds, positions, transits)` takes any number of viewer-space centers. Use simulation seconds (ticks plus step fraction divided by 144), independent of weather. Wrap on the CPU at `portalLoop`, 128/9 seconds, before float conversion. That is eight turns of the pyramid and four of the sparks, so it has no seam. Transit records are `{gate, direction, age, radius}`. Match the center by value, use +1 for exits and −1 for entries, age in unwrapped simulation seconds and craft radius in viewer units. Keep events for `portalCrossing`, 1.5 seconds. Capture the last visible pose before removal, ignore never-visible invaders and clear on load, map change or time discontinuity. The pass never moves or delays a ship.
+`portalFrame(seconds, positions, transits)` takes any number of viewer-space centers. Use simulation seconds (ticks plus step fraction divided by 144), independent of weather. Wrap on the CPU at `portalLoop`, 128/9 seconds, before float conversion. That is eight turns of the pyramid and four of the sparks, so it has no seam. Transit records are `{gate, direction, age, radius}`. Match the center by value, use +1 for exits and −1 for entries, age in unwrapped simulation seconds and craft radius in viewer units. Keep events for `portalCrossing`, 2.8 seconds. Capture the last visible pose before removal, ignore never-visible invaders and clear on load, map change or time discontinuity. The pass never moves or delays a ship.
 
 | Uniform | Meaning |
 | --- | --- |
@@ -45,7 +45,7 @@ Nodes that end in a number, such as `cool_002`, show the cloud at rest in the mo
 | `origin`, `scale` | Projected center in clip XY, positive clip units per world unit on each axis |
 | `basis` | cos yaw, sin yaw, sin pitch, cos pitch × √(2/3) |
 | `depth` | Signed depth from camera center in projected map units, positive toward the eye, clip range ±5000 |
-| `flash`, open | From `portalFrame`, each [0,1]. The flash is full at age 0 and gone by 0.45 seconds. The bubble is open by 0.22, holds until 0.8 and is gone at 1.5. |
+| `flash`, open | From `portalFrame`, each [0,1]. The flash is full at age 0 and gone by 0.45 seconds. The bubble is open by 0.22, holds until 2 and is gone at 2.8. |
 | `count`, `waves[4]` | 0–4 simultaneous waves: outward progress (reversed on entry) and fading strength, each [0,1] |
 | `tint`, `strength` | Emission color and opacity from the file's material |
 | `image`, `depthMap`, `base` | The finished opaque scene, its depth, and the material's texture. Web units 10, 12 and 11. |

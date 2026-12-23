@@ -1,7 +1,7 @@
 // Eight turns of the pyramid, 32 sprite frames of 1/18 second each, and four of
 // the sparks, so the loop has no seam.
 const portalLoop=128/9;
-const portalCrossing=1.5; // seconds from the flash until the bubble is gone
+const portalCrossing=2.8; // seconds from the flash until the bubble is gone
 // Map-space centers, not array indices: a new week can replace every gate.
 function portalFrame(seconds,positions,transits){
  const time=seconds*9%128/9;
@@ -12,7 +12,7 @@ function portalFrame(seconds,positions,transits){
    if(age<0||age>=portalCrossing||!position.every((v,i)=>v===gate[i]))continue;
    // A flash hides the moment the ship appears or goes. The bubble bursts out of
    // it, holds, and falls back into the pyramid.
-   const size=Math.min(1,radius/12),fall=Math.max(0,(age-.8)/(portalCrossing-.8));
+   const size=Math.min(1,radius/12),fall=Math.max(0,(age-2)/(portalCrossing-2));
    flash=Math.max(flash,size*Math.max(0,1-age/.45)**2);
    open=Math.max(open,(1-(1-Math.min(1,age/.22))**3)*(1-fall*fall*(3-2*fall)));
    if(age>=.5)continue;
