@@ -214,7 +214,8 @@ float localGlass=0.;${named?`
 // keeps the color rules below. The top bit marks a texel painted in a plain ink.
 uniform highp usampler2D surfaceNumbers;
 int known=0;
-${named.finishGLSL}${named.sheenGLSL}${named.nearbySheenGLSL}${named.chartGLSL}
+#define grain2 noise2
+${named.finishGLSL}${named.detailGLSL}${named.sheenGLSL}${named.nearbySheenGLSL}${named.chartGLSL}
 // Two numbers have no average. Far away, whole blocks of texels share one, so it
 // stays put on the building instead of flickering with the camera.
 int numberAt(vec2 coord){
@@ -228,13 +229,7 @@ vec3 surfaceLight(vec3 paint,vec3 n,vec3 sky,vec3 key,float visibility,float mir
  vec4 m=finishes[known-1];
  // Highlights need equal axes. The city squeezes its heights.
  vec3 even=vec3(1.,1.,.81649658),N=normalize(n/even),eye=flight?normalize((center-world)*even):normalize(vec3(angle.xy*angle.w/even.z,angle.z));
- float detail=1.-smoothstep(.2,1.,length(fwidth(world)));
- if(known==4){
-  vec2 brush=vec2(world.x+world.y,abs(N.z)>.7?world.x-world.y:world.z);
-  float hair=noise2(brush*vec2(.35,9.))*.6+noise2(brush*vec2(1.1,23.))*.4-.5;
-  paint*=1.+.1*hair*detail;
-  m.x+=.25*hair*detail;
- }
+ materialDetail(known,world,N,1.-smoothstep(.2,1.,length(fwidth(world))),paint,m);
  vec3 base=toLinear(paint),dim=toLinear(sky),sun1=toLinear(sky+key)-dim;
  vec3 body=base*(dim+sun1*max(0.,dot(n,sceneSun))*visibility);
  float facing=max(.001,dot(N,eye)),rim=pow(1.-min(1.,facing),5.);

@@ -16,6 +16,9 @@
 /playground/*
 !/playground/*.js
 !/playground/*.test.mjs
+!/materials/
+/materials/*
+!/materials/*.js
 !/ground/
 /ground/*
 !/ground/*.js

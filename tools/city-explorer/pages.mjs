@@ -117,6 +117,7 @@ if(originals){
 }else console.log('Originals: disabled');
 files.set('scene-light.js',source('scene-light.js'));
 files.set('surface-light.js',source('surface-light.js'));
+for(const file of readdirSync(new URL('materials/',import.meta.url)))files.set(`materials/${file}`,source(`materials/${file}`));
 // The Lighting button loads these on the first press.
 for(const file of ['lab.js','undither.js','trace.js','pathtrace.js','citytrace.js'])files.set(file,source(file));
 for(const file of ['city','ground','controls','shot'])files.set(`playground/${file}.js`,source(`playground/${file}.js`));
@@ -182,7 +183,7 @@ if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground ca
 console.log(`Ground (${full ? 'full' : 'reduced'}): ${sets.length} tilesets, ${sectors} sectors, ${plans} layouts`);
 files.set('ground/catalog.json',JSON.stringify({sets,full:!!full}));
 for(const file of ['nav.js','study.js'])files.set(file,source(file));
-for(const file of ['viewer.js','renderer.js','lamps.js','decode.js','chairs.js','props.js','enhanced.js','surfaces.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url)).map(n=>`props/enhanced/${n}`),'arms.js','arsenal.js','battle.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
+for(const file of ['viewer.js','renderer.js','lamps.js','decode.js','chairs.js','props.js','enhanced.js','surfaces.js','packed.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url)).map(n=>`props/enhanced/${n}`),'arms.js','arsenal.js','battle.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
 const groundPage=source('ground/index.html')
  .replace(' data-only="alien battlescape"','');
 if(groundPage.includes('data-only="'))throw Error('Ground page layout changed');

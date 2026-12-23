@@ -26,7 +26,7 @@ Open [Battle](https://khallmark.github.io/OpenApoc/?map=1&battle=1&t=14&cam=clos
 
 **Display → Vanilla** draws the city as before. **Enhanced** gives named walls, roofs and glass their own material, so highlights follow the sun, lamps and shots. The first press downloads about 90 KB for the current map. Add `look=enhanced` to an address to start with it. Choose **Materials** under **Lighting pass** in the same menu to see which material each surface has. Magenta surfaces have no name yet and keep the old color rules.
 
-`citysurfaces.mjs` names the City materials and `ground/surfaces.js` those of Battlescape. [The coverage report](audit/README.md#material-coverage) lists every picture without a name.
+`materials/` has one file per material, with its finish, its grain and the pictures it covers. [The coverage report](audit/README.md#material-coverage) lists every picture without a name.
 
 ## Vehicles
 
