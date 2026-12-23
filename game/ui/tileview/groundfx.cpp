@@ -53,6 +53,7 @@ struct Cue
 	std::vector<Block> prop;
 	double tracer, width, casing, size, flame, charge;
 	V tip, exhaust, core, burn;
+	double brisk, fume; // how long the fire lasts, and how much smoke it makes
 };
 #include "groundart.h"
 
@@ -283,6 +284,8 @@ struct Particle
 	double alpha;
 	Shape shape;
 	int room = -1;
+	double thin = 2; // how fast smoke clears
+	V hot{-1};       // the fire inside new smoke
 };
 // The solid sides round a blast, infinite where open.
 struct Room
@@ -615,7 +618,7 @@ struct FxStage
 			return at;
 		};
 		particles.push_back(
-		    {t, big ? .3 : .16, p, V{0}, 0, 0, r * .5, r, cue.core, .7, Shape::Glow});
+		    {t, big ? .14 : .1, p, V{0}, 0, 0, r * .5, r, cue.core, .7, Shape::Glow});
 		particles.push_back({t,
 		                     big ? .5 : .32,
 		                     {p.x, p.y, floor(p.z / 20) * 20 + 3.2},
@@ -629,7 +632,7 @@ struct FxStage
 		                     Shape::Ring});
 		for (int i = 0; i < (big ? 26 : 12); i++)
 			particles.push_back({t + rng() * .06,
-			                     .55 + rng() * .6,
+			                     (.5 + rng() * .5) * cue.brisk,
 			                     origin(.35),
 			                     {(rng() - .5) * r * 4, (rng() - .5) * r * 4, rng() * r * 2.2},
 			                     -40,
@@ -639,19 +642,26 @@ struct FxStage
 			                     cue.burn,
 			                     .8,
 			                     Shape::Fire});
-		for (int i = 0; i < (big ? 22 : 9); i++)
-			particles.push_back(
-			    {t + .12 + rng() * .25,
-			     2.4 + rng() * 2.6,
-			     origin(.5),
-			     {(rng() - .5) * r * 1.2, (rng() - .5) * r * 1.2, 8 + rng() * r * .5},
-			     -10,
-			     1.4,
-			     r * .25,
-			     r * .9,
-			     dim ? V{.3, .2, .4} : V{.24, .22, .21},
-			     .75,
-			     Shape::Smoke});
+		for (int i = 0, count = big ? 22 : 9; i < count; i++)
+		{
+			// Draw every puff from the numbers that decide damage, even if it is not kept.
+			Particle puff{t + .12 + rng() * .25,
+			              2.4 + rng() * 2.6,
+			              origin(.5),
+			              {(rng() - .5) * r * 1.2, (rng() - .5) * r * 1.2, 8 + rng() * r * .5},
+			              -10,
+			              1.4,
+			              r * .25,
+			              r * .9,
+			              (dim ? V{.3, .2, .4} : V{.31, .29, .28}) * (.5 + hash(i, 7)),
+			              .8,
+			              Shape::Smoke,
+			              -1,
+			              1.6,
+			              cue.burn};
+			if (i < count * cue.fume)
+				particles.push_back(puff);
+		}
 		for (int i = 0; i < (big ? 46 : 20); i++)
 			particles.push_back({t,
 			                     .5 + rng() * .8,
@@ -955,7 +965,7 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		// Smoke that began on a floor in view may rise above the cut.
 		if (!visible(p.shape == Shape::Smoke ? p.at : at))
 			continue;
-		double fade = p.shape == Shape::Smoke ? std::min(1., age * 4) * (1 - k) * (1 - k) : 1 - k;
+		double fade = p.shape == Shape::Smoke ? std::min(1., age * 4) * pow(1 - k, p.thin) : 1 - k;
 		if (p.shape == Shape::Spark)
 		{
 			V velocity = p.velocity * exp(-p.drag * age);
@@ -970,6 +980,8 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 				V hot{1, .95, .7};
 				color = (hot + (color - hot) * std::min(1., k * 8)) * (1 - k * .6);
 			}
+			else if (p.hot.x >= 0)
+				color = p.hot * .6 + (color - p.hot * .6) * std::min(1., age * 1.4);
 			sprite(at, p.size + (p.endSize - p.size) * sqrt(k), color, p.alpha * fade, p.shape,
 			       p.start * 13.7 + p.at.x, false, room);
 		}
@@ -1129,8 +1141,8 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		double age = t - l.start;
 		if (age < 0 || age > l.life || !visible(l.at))
 			continue;
-		double k = age / l.life;
-		l.power *= k < .1 ? k * 10 : (1 - k) * (1 - k) * 1.1;
+		double k = age / l.life, rise = std::min(.1, .04 / l.life);
+		l.power *= k < rise ? k / rise : (1 - k) * (1 - k) * 1.1;
 		lights.push_back(l);
 	}
 	// The viewer appends these time-dependent effects after the staged particles.

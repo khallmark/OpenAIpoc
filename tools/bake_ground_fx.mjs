@@ -24,9 +24,9 @@ export function groundEffects(root, art) {
         // The native firefight has kinds of its own for these two.
         const kind = weapon.throw ? 'grenade' : weapon.implode ? 'dimension' : weapon.kind;
         const {tracer = 0, width = 0, casing = 0, size = 1, flame = 0, charge = 0,
-            tip = [0,0,0], exhaust = [0,0,0], core = [1,.95,.8], burn = [1,.55,.18]} = weapon;
+            tip = [0,0,0], exhaust = [0,0,0], core = [1,.95,.8], burn = [1,.55,.18], brisk = 1, fume = 1} = weapon;
         return `{${index},Kind::${kind},{${color}},${burst},${gap},${speed},${power},${radius},${blocks(arms[name])},
-            ${tracer},${width},${casing},${size},${flame},${charge},{${tip}},{${exhaust}},{${core}},{${burn}}}`;
+            ${tracer},${width},${casing},${size},${flame},${charge},{${tip}},{${exhaust}},{${core}},{${burn}},${brisk},${fume}}`;
     });
     writeFileSync(
         art,
