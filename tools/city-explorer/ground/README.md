@@ -236,10 +236,6 @@ pieces than boxes, and they can't change what breaks or when: `debris.test.mjs`
 checks both. All other tilesets still break into boxes. To add one, list its
 sprites by material at the top of `debris.js`.
 
-Robots are the exception: in every tileset they break into casings, limbs, plates and
-collars in their own colors. Put `breaks:'metal'` in a `group-*.js` file to break its
-objects the same way.
-
 Whole objects, such as the four-poster bed, the red car and the two-floor park
 statue, are in the enhanced set only. Each file lists its `copies`: the tag and
 offset of every tile in `cells`, and a `yaw` when the same object also faces another
