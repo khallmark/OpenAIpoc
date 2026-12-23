@@ -79,6 +79,7 @@ set (GAMEUI_SOURCE_FILES
 	skirmish/selectforces.cpp
 	skirmish/mapselector.cpp
 
+	tileview/battleplugin.cpp
 	tileview/battletileview.cpp
 	tileview/battleview.cpp
 	${CITY_MODEL_SOURCES}
@@ -275,6 +276,24 @@ if(CITY_RENDERER_JS)
 			set_target_properties(OpenApoc_Live3d PROPERTIES OUTPUT_NAME tiles PREFIX ""
 				LIBRARY_OUTPUT_DIRECTORY "$<1:${live3d_dir}>")
 			configure_file(tileview/live3d/modinfo.xml "${live3d_dir}/modinfo.xml" COPYONLY)
+			# The live battle, from the ground viewer's renderer.
+			file(GLOB ground_inputs CONFIGURE_DEPENDS "${city_dir}/ground/*.js")
+			set(battle_baker "${CMAKE_SOURCE_DIR}/tools/bake_battle_shaders.mjs")
+			set(battle_out "${CMAKE_CURRENT_BINARY_DIR}/live3d")
+			add_custom_command(OUTPUT "${battle_out}/groundshaders.h" "${battle_out}/groundart.h"
+				COMMAND ${CITY_NODE} "${shader_baker}" "${city_dir}/ground/renderer.js"
+					"${battle_out}/groundshaders.h" ground "${battle_out}/groundart.h"
+				DEPENDS ${shader_inputs} ${ground_inputs} VERBATIM)
+			add_custom_command(OUTPUT "${battle_out}/unitshaders.h"
+				COMMAND ${CITY_NODE} "${battle_baker}" "${city_dir}" "${battle_out}/unitshaders.h"
+				DEPENDS "${battle_baker}" ${shader_inputs} ${ground_inputs}
+					"${city_dir}/models/live.js" VERBATIM)
+			target_sources(OpenApoc_Live3d PRIVATE tileview/live3d/battle.cpp
+				tileview/live3d/battletiles.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
+				tileview/groundmesh.cpp tileview/groundfx.cpp tileview/groundlighting.cpp
+				tileview/groundmotion.cpp "${battle_out}/groundshaders.h"
+				"${battle_out}/groundart.h" "${battle_out}/unitshaders.h")
+			set_source_files_properties(tileview/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)
 		endif()
 		if(NOT APPLE AND EXISTS "${city_dir}/craft.js")
 			set(fleet "${CMAKE_CURRENT_BINARY_DIR}/cityfleet.h")

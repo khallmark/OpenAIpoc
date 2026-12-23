@@ -1,0 +1,73 @@
+#pragma once
+
+#include "game/state/rules/battle/battlemapparttype.h"
+#include "game/ui/tileview/battlerenderer.h"
+#include "library/sp.h"
+#include "library/vec.h"
+#include <map>
+#include <unordered_map>
+#include <vector>
+
+namespace OpenApoc
+{
+class Battle;
+class BattleUnit;
+class CityCamera;
+class GameState;
+class Image;
+class Palette;
+class Renderer;
+
+// The live 3D battle of the trusted module the player chose, see battlerenderer.h. Collects what
+// the current player may see and nothing else. Reads the game and never changes it.
+class BattlePlugin
+{
+  public:
+	struct Look
+	{
+		int bottom, top; // the floors shown, from bottom up to but not including top
+		bool walls;
+		bool reveal; // the cheat that shows the whole map
+	};
+	struct Count
+	{
+		int parts = 0, moving = 0, units = 0, items = 0, models = 0, clouds = 0, shots = 0,
+		    lights = 0;
+	};
+
+	// Null when there is no such module.
+	static up<BattlePlugin> load();
+	~BattlePlugin();
+	// Draw the battle through this camera, or return false and draw nothing.
+	bool scene(Renderer &r, GameState &state, Vec2<int> size, const CityCamera &camera,
+	           const Look &look, const Palette &palette, Count &count);
+	// The classic view's rule for units, shared by the picture, the overlays and the mouse.
+	static bool shows(const Battle &battle, const BattleUnit &unit, bool reveal);
+
+  private:
+	void *library = nullptr, *instance = nullptr;
+	const OABattleRendererV1 *api = nullptr;
+
+	struct Part
+	{
+		int set, kind, number;
+	};
+	std::unordered_map<const BattleMapPartType *, Part> types;
+	std::vector<UString> tilesets;
+	const Part &identify(const BattleMapPartType &type, const UString &id);
+
+	std::vector<OABattlePart> parts;
+	uint64_t partsRevision = 0;
+	bool failed = false;
+
+	// What a picture's opaque pixels look like together.
+	struct Hue
+	{
+		Vec3<float> color{1, 1, 1}; // the strongest of the three is 1
+		float light = 1;            // how bright they are, 0 to 1
+		float radius = 0;           // of a disc with as many pixels
+	};
+	std::map<sp<Image>, Hue> hues;
+	Hue hue(const sp<Image> &image, const Palette &palette);
+};
+} // namespace OpenApoc

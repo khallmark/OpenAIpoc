@@ -130,6 +130,54 @@ last frame really was 3D. `gs trace`, `gs fence` and
 [`oa_city_compare.py`](../../tools/oa_city_compare.py) compare the simulation of
 two runs, such as Classic and 3D.
 
+## The live battle in 3D
+
+The same module and mod draw the Battlescape. The game owns turns, orders, line of
+fire, vision, random numbers and saves. The renderer gets a list of what the current
+player may see, drawn with the ground scene of `tools/city-explorer` and its people,
+alien and weapon models. Bake the two private packs beside the city's:
+
+```sh
+uv run tools/bake_battle3d.py cd.iso build/mods/live3d/battle
+uv run tools/bake_battle_models.py build/mods/live3d/battle/models.dat
+```
+
+Z and X turn the view, R and F tilt it, the wheel zooms, T restores the classic angle,
+B hides the walls and G switches to Classic and back within a battle. E still ends the
+turn. The view stays Classic when a tileset or model is missing. A
+unit, its armour, what it holds or an item on the ground without a model turns 3D off for
+that battle, because whatever is missing from the picture could still shoot or be shot at.
+
+`battleplugin.cpp` decides what is passed on, and is the only place that does:
+
+| Thing | Passed when |
+| --- | --- |
+| Map parts, items, smoke, fire, blasts, shots | Their tile is discovered |
+| Units | They are the player's, are in `visibleUnits`, or are down |
+| Lights and shadows | What casts them is passed |
+
+A tile nobody discovered is left out, where Classic paints it black. A click takes the
+first map part on the way through the game's own voxels, never through a mesh, and skips
+undiscovered tiles. Units a little in front of it win. If a flying unit is selected, a
+click past the current floor means the air on that floor.
+
+Poses, strides, doors and blasts follow the game's counters, not a clock of their own.
+An open door slides behind the wall beside it. Units on a lift are drawn over its beam,
+as in Classic.
+
+`gs view3d`, `gs pick X Y` and `gs centre X Y Z` report the last frame, the tile a click
+means, and move the camera. `gs trace` and `gs fence` work in battles too. Without a
+fixed order, two Classic runs from one save can differ once fire spreads: the game keeps
+some battle objects in sets ordered by memory address. Rule that out before blaming a
+renderer for a difference.
+
+A battle needs far more memory than its save's size suggests. In a base defense the game
+peaked at 1.6 GB in Classic and at up to 2.5 GB in 3D while saving. A machine that runs out
+kills the game and leaves a short, broken file.
+
+The module exports `openapoc_battle_renderer_v1` from
+[`battlerenderer.h`](../../game/ui/tileview/battlerenderer.h).
+
 ## Replacing the module
 
 Implement `openapoc_tile_renderer_v1` from
