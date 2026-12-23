@@ -85,24 +85,23 @@ export function mountCity(host) {
         scene.shots.push(shot);
         return {...shot, fire:t0, impact:shot.t1, from:points[0], to:points.at(-1), color:w.runs.at(-1).rgb, radius:0, quiet:!source};
     }
-    function use(name,craft,model,radius,scene,at,aim) {
+    function use(name,craft,effects,radius,scene,at,aim) {
         const engine=/^(SD|Metro)/.test(name), rounds=[], away=at.map((v,i)=>(aim[i]-v)/far(at,aim));
         const pulse=host.weapon(idOf('Rendor Plasma Gun')), start=.5, end=5.4;
-        let hits=[], impact=1.7, to=at;
+        let impact=1.7, to=at;
         if (engine) {
             // Idle, cruise, then full burn.
             scene.trial=(t,last)=>({shot:last,active:0,hit:0,throttle:.12+.6*ramp(t,.6,5.6),burner:ramp(t,2.8,5.4)});
             return {rounds,impact:3.8,duration:6.2,to,says:'Idle · cruise · full burn'};
         }
         if (/Shield/.test(name)) {
-            const from=approach(at,aim,190), edge=mix(at,from,radius/far(at,from));
+            const from=approach(at,aim,190), edge=mix(at,from,effects.reach(host.bearing(host.pose(craft,0),from)));
             for (const t0 of [1.35,2.5]) {
                 const shot=round(scene,pulse,[from,edge],t0,null,{quiet:true});
                 rounds.push(shot);
-                hits.push(shot.impact);
                 scene.impact(shot.impact,edge,pulse,{craft,shield:radius*1.05});
             }
-            impact=hits[0]+.02;
+            impact=rounds[0].impact+.02;
         }
         if (name==='Missile Evasion Matrix') {
             const w=host.weapon(idOf('Janitor Missile Array')), from=approach(at,aim,210), dir=at.map((v,i)=>(v-from[i])/far(at,from));
@@ -196,9 +195,7 @@ export function mountCity(host) {
                 lights.push([...foot,46,lift.map(v=>v*on*1.2)],[...bay,40,lift.map(v=>v*on*.7)]);
             };
         }
-        scene.trial=(t,last)=>({shot:last,throttle:.25,burner:0,active:/Teleporter|Shifter/.test(name)?+(t>.3 && t<3.8):ramp(t,start,end),
-            // Lift a resting shield a little, or it is lost over a lit street.
-            hit:Math.max(hits.length ? .22*ramp(t,start,end) : 0,...hits.map(h=>t<h?0:Math.exp((h-t)*5)))});
+        scene.trial=(t,last)=>({shot:last,throttle:.25,burner:0,active:/Teleporter|Shifter/.test(name)?+(t>.3 && t<3.8):ramp(t,start,end)});
         return {rounds,impact,duration:name==='Teleporter'||name==='Dimension Shifter'?4.4:end+.8,to,says:SAYS[name]??'Working'};
     }
     const panel = controls({canvas, enter:host.enter, exit:()=>{host.lend();show(null,0)},
@@ -238,7 +235,7 @@ export function mountCity(host) {
                 return {at,...shot,render:t=>show(scene,t)};
             };
             if (!weapon) {
-                const {rounds,impact,duration,to,says}=use(name,craft,model,(loan.radius/.56)*.62,scene,at,aim);
+                const {rounds,impact,duration,to,says}=use(name,craft,loan.effects,(loan.radius/.56)*.62,scene,at,aim);
                 return finish({from:at,to,fire:.5,impact,rounds,color:[1,1,1],radius:0,duration,hit:name,result:says,device:true});
             }
             const w=host.weapon(idOf(name)), from=host.mount(host.pose(craft,0),loan?.muzzle ?? fittings(model)[0].muzzles[0]);

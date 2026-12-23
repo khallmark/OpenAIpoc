@@ -9,6 +9,7 @@ const [, , root, header] = process.argv;
 const load = (file) => import(pathToFileURL(join(root, file)));
 const { project } = await load('ground/effects.js');
 const { nearbyGLSL } = await load('scene-light.js');
+const { uncloakedGLSL } = await load('fields.js');
 const units = readFileSync(join(root, 'ground/units.js'), 'utf8');
 const piece = (name) => {
     const found = units.match(new RegExp(`^const ${name} = \`([^\`]*)\`;`, 'm'));
@@ -18,7 +19,7 @@ const piece = (name) => {
 const models = readFileSync(join(root, 'models/live.js'), 'utf8')
     .split(/export function createPen/)[0]
     .replace(/^import .*$/gm, '');
-const { vertex, fragment, BONES } = Function('nearbyGLSL', models + '\nreturn {vertex,fragment,BONES}')(nearbyGLSL);
+const { vertex, fragment, BONES } = Function('nearbyGLSL', 'cloakGLSL', models + '\nreturn {vertex,fragment,BONES}')(nearbyGLSL, uncloakedGLSL);
 // A unit is some 35 pixels high in play and has to stand out from the floor, as the drawn
 // sprites do. So take a finer texture level, or its stripes blur, and add colour and contrast.
 function legible(source) {

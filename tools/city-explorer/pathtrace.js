@@ -6,13 +6,16 @@
 // bounces between surfaces with the colour of the art. Invented for the demo:
 // the glowing orbs, the balls and how polished a floor is. The 1997 art has no
 // such data. Approximated: a person is a capsule that only casts shadows, and a
-// fireball is a soft glow in reflections. Not traced: map glass, sprites used
+// fireball is a soft glow in reflections. A shield of fields.js lights the room
+// from its whole surface, shows in every mirror and mirrors the scene itself; a
+// cloaked person lets most light through. Not traced: map glass, sprites used
 // as decoration, lift beams and flying debris, which the viewer draws on top.
 //
 // Lengths, normals and rays use equal axes ("metric"): Z is RISE times taller
 // than in map units.
 import {LAMPS, WIDTH, FIRST} from './trace.js';
-const RISE=1.633, LIGHTS=12, BALLS=6, PUFFS=16, PEOPLE=4;
+import {SEEN, shellGLSL, shellValues} from './fields.js';
+const RISE=1.633, LIGHTS=12, BALLS=6, PUFFS=16, PEOPLE=4, SHELLS=4;
 
 const screen=`#version 300 es
 void main(){ gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.); }`;
@@ -295,6 +298,10 @@ uniform sampler2D normals, paintMap, placeMap;
 uniform float seed, shrink;
 uniform int lightCount, puffCount, peopleCount, bounces;
 uniform vec4 lightAt[${LIGHTS}], lightTint[${LIGHTS}], puffAt[${PUFFS}], puffTint[${PUFFS}], people[${PEOPLE}];
+uniform vec4 peopleSolid; // How much light each person stops.
+uniform mat4 fieldInto[${SHELLS}]; // From the world to the ball of each shell.
+uniform int fieldCount;
+${shellGLSL(SHELLS)}
 uniform vec3 lightTail[${LIGHTS}]; // To the far end of a trail or beam; zero for a point.
 uniform vec3 sky, sun, sunTint;
 vec3 fill;       // The even light that reaches this pixel's surroundings,
@@ -322,7 +329,7 @@ bool personBlocks(vec3 o, vec3 d, float reach) {
         float t=clamp(dot(foot.xy-o.xy,d.xy)/max(flat2,1e-5),0.,reach);
         vec3 p=o+d*t;
         p.z-=clamp(p.z,foot.z+3.,foot.z+people[i].w-3.);
-        if (t>.5 && length(vec3(p.xy-foot.xy,p.z))<3.6) return true;
+        if (t>.5 && length(vec3(p.xy-foot.xy,p.z))<3.6 && (peopleSolid[i]>.99 || random().x<peopleSolid[i])) return true;
     }
     return false;
 }
@@ -400,6 +407,22 @@ vec3 puffs(vec3 o, vec3 d, float reach) {
     Hit unused;
     return far>2. && follow(from/all,way/far,far-2.,true,false,unused) ? vec3(0.) : sum;
 }
+// Both walls of every shell on the way.
+vec3 shells(vec3 o, vec3 d, float reach) {
+    vec3 sum=vec3(0.);
+    for (int i=0;i<fieldCount;i++) {
+        vec3 a=(fieldInto[i]*vec4(o,1.)).xyz, b=mat3(fieldInto[i])*d;
+        float q=dot(b,b), h=dot(a,b), k=h*h-q*(dot(a,a)-1.), wave;
+        if (k<=0.) continue;
+        for (float side=-1.;side<2.;side+=2.) {
+            float t=(side*sqrt(k)-h)/q;
+            if (t<.5 || t>reach) continue;
+            vec3 p=normalize(a+b*t), c=fieldGlow(i,p,dot(p,b)/sqrt(q),wave).rgb;
+            sum+=c*c*2.4;
+        }
+    }
+    return sum;
+}
 vec3 clampTo(vec3 c, float top) { return c*min(1.,top/max(1e-4,max(c.r,max(c.g,c.b)))); }
 void main() {
     ivec2 px=ivec2(gl_FragCoord.xy), full=ivec2(gl_FragCoord.xy/shrink);
@@ -458,7 +481,7 @@ ${world.ambient}
                 float t=ballHit(o,d,ballAt[i]);
                 if (t>.01 && t<reach) { reach=t; ball=i; }
             }
-            if (sees) sum+=through*puffs(o,d,reach);
+            if (sees) sum+=through*(puffs(o,d,reach)+shells(o,d,reach));
             if (ball>=0) {
                 if (ballTint[ball].w>1.5) { if (sees) sum+=through*ballTint[ball].rgb*4.; break; }
                 o+=d*reach;
@@ -565,14 +588,7 @@ void main() {
     if (wM>0.) mirror.rgb=sumM/wM;
 }`;
 
-const show=world=>`${head(world)}
-uniform sampler2D diffuseMap, mirrorMap, placeMap, paintMap, sceneDepth;
-uniform float shrink, texel, exposure;
-uniform vec2 haze; // Density, and where it starts. City leaves it at zero.
-uniform vec3 fogColor;
-uniform int view;
-out vec4 color;
-// Paint in full light keeps its own color. Shadows deepen a little, and light
+const film=`// Paint in full light keeps its own color. Shadows deepen a little, and light
 // beyond that rolls off halfway between two curves: one keeps the hue, the other
 // lets orange run to yellow. Lamps, panes and lava stay amber but still look hot.
 vec3 develop(vec3 c) {
@@ -582,7 +598,16 @@ vec3 develop(vec3 c) {
     if (peak<.7) return c;
     vec3 each=mix(c,1.-.09/max(vec3(.3),c-.4),step(.7,c));
     return mix(each,c*(1.-.09/(peak-.4))/peak,.55);
-}
+}`;
+
+const show=world=>`${head(world)}
+uniform sampler2D diffuseMap, mirrorMap, placeMap, paintMap, sceneDepth;
+uniform float shrink, texel, exposure;
+uniform vec2 haze; // Density, and where it starts. City leaves it at zero.
+uniform vec3 fogColor;
+uniform int view;
+out vec4 color;
+${film}
 void main() {
     ivec2 px=ivec2(gl_FragCoord.xy), size=textureSize(diffuseMap,0);
     vec4 place=texelFetch(placeMap,px,0), paint=texelFetch(paintMap,px,0);
@@ -615,6 +640,50 @@ void main() {
     color=vec4(mix(c,fogColor,min(.75,1.-exp(-max(0.,haze.y-near)*haze.x))),1.);
     bool solid=paint.a>.99 || abs(place.w-2.6)<1e-4;
     gl_FragDepth=solid ? clipOf(place.xyz,angle,scale,pan).z*.5+.5 : texelFetch(sceneDepth,px,0).r;
+}`;
+
+// What a shell mirrors: one ray against the scene, lit by the sky, the fixed lamps,
+// the sun or moon behind a shadow ray, and the shell's own light. Shown as show() does.
+const mirrorOf=world=>`${head(world)}${world.rays}
+uniform vec3 sky, sun, sunTint;
+uniform float exposure;
+uniform sampler2D normals;
+vec3 fill;
+float open=1.;
+${world.sky}
+${film}
+// The light of a place, by the same rules as for a pixel. How open to the sky it
+// is comes from the pixel behind the shell.
+void surround(vec3 at, vec3 n) {
+    ivec2 full=ivec2(gl_FragCoord.xy);
+    vec3 place=at/AXES;
+    fill=sky;
+${world.ambient}
+}
+vec3 traced(vec3 o, vec3 d, vec3 own) {
+    Hit hit, unused;
+    vec3 c;
+    surround(o,d);
+    if (!follow(o,d,1400.,false,false,hit)) c=skyAt(d,true);
+    else {
+        vec3 paint, shines, at=o+d*hit.t, n=dot(hit.normal,d)>0. ? -hit.normal : hit.normal;
+        look(hit,at,paint,shines);
+        at+=n*.7;
+        surround(at,n);
+        vec3 sum=fill*.7+own*own*390.*max(0.,-dot(n,d))/(60.+hit.t*hit.t);
+        float high=dot(n,sun);
+        if (high>0. && dot(sunTint,vec3(1.))>.01 && !follow(at,sun,900.,true,false,unused)) sum+=open*sunTint*high;
+${world.lamps ? `        for (int i=0;i<${world.lamps};i++) {
+            vec4 lamp;
+            vec3 glow;
+            lampAt(i,at,lamp,glow);
+            vec3 v=lamp.xyz-at;
+            float d2=dot(v,v)+lamp.w*lamp.w;
+            sum+=glow*max(0.,dot(n,v))/(sqrt(d2)*d2);
+        }
+` : ''}        c=shines*${world.seen}+paint*sum;
+    }
+    return pow(develop(c*exposure),vec3(1./2.2));
 }`;
 
 // The cut-away roof opens every room to the sky, which would light them all
@@ -667,7 +736,7 @@ export const tools={head,balls};
 /** The passes and buffers, for any world. `units` are the viewer's own textures;
  *  the tracer binds its own from FIRST up and lets go after each frame. */
 export function createCore(gl, state, world, surfaceSource, units, first=FIRST) {
-    let programs, targets, full='', half='', count=0, past, turn=0, still='';
+    let seen, programs, targets, full='', half='', count=0, past, turn=0, still='';
     const vao=gl.createVertexArray();
     function link(source) {
         const program=gl.createProgram();
@@ -708,6 +777,10 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
         gl.useProgram(program);
         gl.bindFramebuffer(gl.FRAMEBUFFER,to?.frame ?? null);
         if (to) gl.viewport(0,0,to.width,to.height);
+        assign(at,textures,values);
+        gl.drawArrays(gl.TRIANGLES,0,3);
+    }
+    function assign(at,textures,values) {
         for (const [name,unit] of Object.entries(units)) gl.uniform1i(at(name),unit);
         Object.entries(textures).forEach(([name,texture],i)=>{
             gl.activeTexture(gl.TEXTURE0+first+i);
@@ -724,12 +797,22 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
             else if (v.list) { if (v.list.length) gl.uniform4fv(where,new Float32Array(v.list.flat())); }
             else if (v.list3) { if (v.list3.length) gl.uniform3fv(where,new Float32Array(v.list3.flat())); }
             else if (v.int!==undefined) gl.uniform1i(where,v.int);
+            else if (v.turns) { if (v.turns.length) gl.uniformMatrix4fv(where,false,new Float32Array(v.turns.flat())); }
             else gl.uniform1f(where,v);
         }
-        gl.drawArrays(gl.TRIANGLES,0,3);
+    }
+    // The place of a shell is its ball in the world, with its axes square. Undo it.
+    function into({place:m}) {
+        const rows=[0,4,8].map(i=>{
+            const v=[m[i],m[i+1],m[i+2]*world.rise], long=v[0]**2+v[1]**2+v[2]**2;
+            return v.map(c=>c/long);
+        }), at=[m[12],m[13],m[14]*world.rise];
+        return [...[0,1,2].flatMap(k=>[rows[0][k],rows[1][k],rows[2][k],0]),...rows.map(r=>-r[0]*at[0]-r[1]*at[1]-r[2]*at[2]),1];
     }
     return {
         get samples() { return count; },
+        /** The scene of the last frame for the shells that are drawn over it; see fields.js. */
+        mirror:{glsl:mirrorOf(world),bind:at=>assign(at,seen.trees,seen.values)},
         /** False if this device cannot trace. The viewer then keeps its own picture.
          *  Leaves the GL state as it was, except for its own units, now empty. */
         draw(frame) {
@@ -757,7 +840,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
             }
         }
     };
-    function trace({view,viewport,center,texel,lights,balls,moving,stamp,trees,screen:picture={},values,polish,sky,sun,sunTint,haze=[0,0],fogColor=[0,0,0]}) {
+    function trace({view,viewport,center,texel,lights,balls,fields=[],moving,stamp,trees,screen:picture={},values,polish,sky,sun,sunTint,haze=[0,0],fogColor=[0,0,0]}) {
         const used=lights.slice(0,LIGHTS);
         if (!programs && !gl.getExtension('EXT_color_buffer_float')) throw Error('This device cannot draw to float textures.');
         programs??=Object.fromEntries(Object.entries({surface:surfaceSource,light:light(world),blend:blend(world),smooth:smooth_(world),show:show(world)}).map(([k,v])=>[k,link(v)]));
@@ -783,6 +866,9 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
         count=settled && samples===1 ? count+1 : samples;
         const shared={angle:view.angle,center,scale:view.scale,pan:view.pan,viewport,shrink,texel};
         const scene={...values,ballCount:{int:balls.length},'ballAt[0]':{list:balls.map(b=>[...b.at,b.r])},'ballTint[0]':{list:balls.map(b=>[...b.rgb,b.kind])}};
+        const shown=fields.filter(f=>f.power*f.open>.004).slice(0,SHELLS), shells={fieldCount:{int:shown.length},'fieldInto[0]':{turns:shown.map(into)}};
+        if (shown.length) for (const [name,v] of Object.entries(shellValues(shown,SHELLS))) shells[`${name}[0]`]={list:[v]};
+        seen={trees,values:{...values,sky,sun,sunTint,exposure:state.exposure ?? 1}};
         const now=targets.full[turn&1], before=targets.full[(turn+1)&1];
         const [raw,histA,histB,ping,pong]=targets.half, next=turn&1 ? histA : histB, last=turn&1 ? histB : histA;
         turn++;
@@ -795,7 +881,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
             gl.enable(gl.BLEND); gl.blendFunc(gl.CONSTANT_ALPHA,gl.ONE); gl.blendColor(0,0,0,1/samples);
         }
         for (let i=0;i<samples;i++) {
-            run(programs.light,raw,{...trees,paintMap,placeMap,...normals},{...shared,...scene,seed:(state.clock!==undefined && samples>1 ? 0 : turn*7)+i*131+1,
+            run(programs.light,raw,{...trees,paintMap,placeMap,...normals},{...shared,...scene,...shells,seed:(state.clock!==undefined && samples>1 ? 0 : turn*7)+i*131+1,
                 bounces:{int:state.bounces ?? 2},lightCount:{int:used.length},
                 'lightAt[0]':{list:used.map(l=>[...l.at,l.r])},'lightTint[0]':{list:used.map(l=>[...l.rgb,0])},'lightTail[0]':{list3:used.map(l=>l.tail ?? [0,0,0])},sky,sun,sunTint});
             // Wait, so a long capture never looks like a hung GPU.
@@ -829,6 +915,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
     return {
         get on() { return !!state.path; },
         get samples() { return core.samples; },
+        get mirror() { return core.mirror; },
         get anchor() { return anchor; },
         /** The viewer lights its people and debris; give them the demo's room. */
         rig(rig) {
@@ -859,8 +946,8 @@ export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
             else if (spot!==anchored) { anchored=spot; anchor=middle; }
             const clock=state.clock ?? time/1000, stage=staging(state.show,clock,anchor), look=shows[state.show];
             const list=stage.lights.map(l=>({...l,at:metric(l.at),rgb:l.rgb.map(c=>c*2)}));
-            const lit=from=>from.slice(0,8).forEach(({position,tail,color,intensity,radius})=>{
-                if (intensity>.01) list.push({at:metric(position),tail:tail && metric(tail),r:Math.min(7,1.5+radius*.035),rgb:color.map(c=>c*c*intensity*radius*10.5)});
+            const lit=from=>from.slice(0,8).forEach(({position,tail,color,intensity,radius,size})=>{
+                if (intensity>.01) list.push({at:metric(position),tail:tail && metric(tail),r:size ?? Math.min(7,1.5+radius*.035),rgb:color.map(c=>c*c*intensity*radius*(size ? 85 : 10.5))}); // A shell is spread wide, so it needs more.
             });
             lit(lights);
             for (const {offset,copies,top,z} of lifts) for (let n=0;n<copies && list.length<LIGHTS;n++) {
@@ -878,17 +965,18 @@ export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
             const puffs=(battle?.sprites ?? []).filter(s=>s.add && s.shape!=='ring' && s.alpha>.03)
                 .sort((a,b)=>b.size*b.alpha-a.size*a.alpha).slice(0,PUFFS);
             const people=(battle?.units ?? []).filter(u=>u.visible!==false).slice(0,PEOPLE);
-            const moving=stage.lights.length>0 || lights.length>0 || puffs.length>0;
+            const moving=stage.lights.length>0 || lights.length>0 || puffs.length>0 || battle?.fields?.length>0;
             const [nodes,triangles,parts]=tracer.textures;
             const cool=[.86,.97,1.16], fill=(from,k)=>from.map((c,i)=>c**2.2*cool[i]*room*k);
             const sky=fill(rig.sky,rig.night ? .7 : .42), sun=rig.key.map(c=>c**1.4*room*(rig.night ? 3.2 : 4.4));
             const s=[-.72,.46,1.633], long=Math.hypot(...s);
             // The low ground mist and the spores of alien rooms are left out, as for units.
-            return core.draw({view,viewport,center,texel,lights:list,balls,moving,stamp:[room,camera.level,camera.solo,walls,fixed.power,tracer.version],
+            return core.draw({view,viewport,center,texel,lights:list,balls,fields:battle?.fields,moving,stamp:[room,camera.level,camera.solo,walls,fixed.power,tracer.version],
                 trees:{rayNodes:nodes,rayTriangles:triangles,rayParts:parts,rayVertices:tracer.vertices(),rayCoats:tracer.coats(),rayLamps:tracer.lamps(fixed.lamps)},polish:state.polish ?? look.polish,
                 sky,sun:s.map(v=>v/long),sunTint:sun,haze:[rig.haze[0],front],fogColor:this.rig(rig).fog,
                 values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,lampTiles:{ints3:fixed.size},lampPower:2.5*fixed.power,indoors:fill(rig.room,.56),rayWalls:{int:+walls},alien,carpet,
                     puffCount:{int:puffs.length},peopleCount:{int:people.length},
+                    peopleSolid:Array.from({length:PEOPLE},(_,i)=>1-(1-SEEN)*(people[i]?.cloak?.veil ?? 0)),
                     'puffAt[0]':{list:puffs.map(p=>[...metric(p.at),Math.max(1,p.size*.8)])},
                     'puffTint[0]':{list:puffs.map(p=>[...p.color.map(c=>c*c*p.alpha*2.2),0])},
                     'people[0]':{list:people.map(u=>[u.at[0],u.at[1],(u.at[2]-9)*RISE,26])}}});

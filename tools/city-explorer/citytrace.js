@@ -293,9 +293,10 @@ export function createCityTracer(gl, state, {instances,tube,alien,fragment,lampS
     const metric=([x,y,z])=>[x,y,z*RISE];
     return {
         get samples() { return core.samples; },
+        get mirror() { return core.mirror; },
         get frames() { return frames; },
         get built() { return scene?.took; },
-        draw({camera:[x,y,z,yaw,tilt,zoom],size:[w,h],viewport,light,targets:[image,seenNormals,sceneDepth],surfaceNumbers,lampOn}) {
+        draw({camera:[x,y,z,yaw,tilt,zoom],size:[w,h],viewport,light,targets:[image,seenNormals,sceneDepth],surfaceNumbers,lampOn,fields}) {
             if (!scene) {
                 const start=performance.now(), {nodes,triangles,paint,parts,span}=build(instances,tube);
                 scene={span,trees:{rayNodes:upload(nodes),rayTriangles:upload(triangles),rayParts:upload(parts),rayPaint:upload(paint)},took:performance.now()-start};
@@ -316,13 +317,14 @@ export function createCityTracer(gl, state, {instances,tube,alien,fragment,lampS
             else if (spot!==anchored) { anchored=spot; anchor=[x,y,Math.max(17,z-20)]; }
             const stage=staging(state.show,state.clock ?? performance.now()/1000,anchor,1.7,RISE);
             const lights=stage.lights.map(l=>({...l,at:metric(l.at),rgb:l.rgb.map(c=>c*.6)}));
-            for (const {position,tail,color,radius,intensity} of light.lights)
-                if (intensity>.01) lights.push({at:metric(position),tail:tail && metric(tail),r:Math.min(8,2+radius*.04),rgb:color.map(c=>c*c*intensity*radius*48)});
+            // A shield or a closing cloak lasts, so it must not outshine the street lamps as a blast does.
+            for (const {position,tail,color,radius,intensity,aura} of light.lights)
+                if (intensity>.01) lights.push({at:metric(position),tail:tail && metric(tail),r:Math.min(8,2+radius*.04),rgb:color.map(c=>c*c*intensity*radius*(aura ? 18 : 48))});
             const night=light.night, dim=state.room ?? 1;
             const view={angle:[Math.cos(yaw),Math.sin(yaw),Math.sin(tilt),Math.cos(tilt)],scale:[2*zoom/w,2*zoom/h],pan:[0,0]};
             gl.disable(gl.CULL_FACE);
-            const drawn=core.draw({view:{...view,center:[x,y,z]},viewport,center:[x,y,z],texel:w/(zoom*viewport[0]),lights,balls:stage.balls.map(b=>({...b,at:metric(b.at)})),
-                moving:lights.length>0,stamp:[light.night,light.wet,light.sun],trees:scene.trees,screen:{image,seenNormals,sceneDepth,surfaceNumbers:surfaceNumbers ?? unnamed},polish:state.polish ?? 1,
+            const drawn=core.draw({view:{...view,center:[x,y,z]},viewport,center:[x,y,z],texel:w/(zoom*viewport[0]),lights,fields,balls:stage.balls.map(b=>({...b,at:metric(b.at)})),
+                moving:lights.length>0 || fields?.length>0,stamp:[light.night,light.wet,light.sun],trees:scene.trees,screen:{image,seenNormals,sceneDepth,surfaceNumbers:surfaceNumbers ?? unnamed},polish:state.polish ?? 1,
                 sky:light.sky.map((c,i)=>(c**2.2+(alien ? night*[.12,.085,.21][i] : 0))*dim*(.62+.7*night)*(light.wet ? 1.2 : 1)),sun:light.sun,
                 sunTint:light.sunColor.map(c=>c**(alien ? 1 : 1.4)*dim*(3.1-2.2*night)*(light.wet ? .55 : 1)),
                 values:{raySpan:{ints:scene.span},night,alienMap:+!!alien,wet:+!!light.wet,lampOn,puffCount:{int:0},peopleCount:{int:0}}});
