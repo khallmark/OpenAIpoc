@@ -272,6 +272,9 @@ pulse like a lamp. Both also light the room. `exchange` names two materials with
 picture that trade places on the front half, for sprites that have a craft's beacons the
 other way round.
 
+On alien maps and in craft, bright saturated paint glows and pulses like living tissue. Set
+`dull:true` on a kind whose library model is only painted that way. Its lamps still shine.
+
 A kind that Vanilla draws too, from `props/*.js` or `chairs.js`, can also set `model`.
 `models` names other files by tag, such as `'04F78'` for one in another color, or by
 shape. The kind needs no `copies`, `build` or `surface`: every tag keeps its place and
