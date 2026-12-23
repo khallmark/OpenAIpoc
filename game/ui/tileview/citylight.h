@@ -34,10 +34,12 @@ struct CityLight
 struct CityLightMap
 {
 	static constexpr int lampSlots = 8;
-	std::vector<uint8_t> occupancy; // 400 x 400 x 24
-	std::vector<uint8_t> lamps;     // 400 x 400 cells of lampSlots RGBA texels
-	std::vector<uint8_t> radiance;  // 200 x 200 x 12 RGBA
-	std::vector<uint8_t> relief;    // the atlas's slopes, tone and evening glow, RGBA
+	// 400 x 400 x 24 cells: the surfaces, and the buildings filled from their lowest surface to
+	// their top, which stop the light of a blast or an engine.
+	std::vector<uint8_t> occupancy, solids;
+	std::vector<uint8_t> lamps;    // 400 x 400 cells of lampSlots RGBA texels
+	std::vector<uint8_t> radiance; // 200 x 200 x 12 RGBA
+	std::vector<uint8_t> relief;   // the atlas's slopes, tone and evening glow, RGBA
 	std::vector<Vec3<float>> rooftops;
 
 	CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
