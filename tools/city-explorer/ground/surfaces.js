@@ -61,6 +61,14 @@ export function surfaceMap({set,atlas:{width,height,pixels}}) {
         for (let v=0;v<h;v++) for (let u=0;u<w;u++) if (!isGlass(u,v) && isGlass(u,v-1) && isGlass(u,v+1) &&
             [-1,1].some(side=>[-1,0,1].every(step=>isGlass(u+side,v+step)))) teeth.push((y+v)*width+x+u);
         for (const p of teeth) numbers[p]=0;
+        // A row that ends in frame has no glass past it. The renderer reads a texel
+        // or two out there along a door's upright edges.
+        for (let v=0;v<h;v++) for (const step of [1,-1]) {
+            let u=step>0 ? 0 : w-1;
+            while (u>=0 && u<w && !solid(u,v)) u+=step;
+            const edge=u>=0 && u<w ? numbers[(y+v)*width+x+u] : glass;
+            if (edge && edge!==glass) while ((u-=step)>=0 && u<w) numbers[(y+v)*width+x+u]=edge;
+        }
         let n=0;
         for (let q=0;q<w*h;q++) {
             const p=(y+Math.floor(q/w))*width+x+q%w, texel=pixels.subarray(4*p,4*p+4);
