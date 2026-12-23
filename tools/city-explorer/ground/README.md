@@ -231,13 +231,20 @@ pieces than boxes, and they can't change what breaks or when: `debris.test.mjs`
 checks both. All other tilesets still break into boxes. To add one, list its
 sprites by material at the top of `debris.js`.
 
+An object that spans several tiles, such as the four-poster bed, is in the enhanced
+set only. Its file lists the tag and offset of each tile in `cells`. The object is
+built and shaded whole, then cut at the tile edges, so damage and floor cutaways
+still work tile by tile. `wholes` in `props.js` checks the neighbors on the map, and
+an incomplete object keeps its original shape.
+
 Parts drawn with `moving` animate: fan blades, screens, and lamps with their
 light beams. The renderer adds them after the cached still image, so a room
 without them costs nothing extra. Reduced motion holds them still.
 
 If the atlas order changes, run `node ground/validate.mjs` after extraction.
 It checks the sprite bindings against the original feature tags, that every
-copy stays inside its cell, and that the 37 chairs share one shape.
+copy stays inside its cell, that the 37 chairs share one shape, and that the pieces
+of a large object add up to the whole.
 
 ![Repeated props sharing one set of models, rendered without map artwork](../../../docs/ground-props.jpg)
 
