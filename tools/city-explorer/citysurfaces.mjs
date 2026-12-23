@@ -12,9 +12,9 @@ export const cityPictures=once(gather('city').flatMap(([text,list])=>{
     const picture={main:number(first),inks:new Map(rest.map(rule=>rule.split(':')).flatMap(([run,name])=>span(run).map(ink=>[ink,number(name)])))};
     return span(list).map(name=>[name,picture]);
 }));
-// Metal and glass make their own highlights, so Enhanced lays their plain ink
-// without the pattern that stands for one.
-const even=new Set(['glass','steel','gold','chrome'].map(number));
+// Gold, chrome and glass make their own highlights, so Enhanced lays their plain ink
+// without the pattern that stands for one. Steel keeps its mottling.
+const even=new Set(['glass','gold','chrome'].map(number));
 
 // The material number of a texel, and whether it should be the plain ink.
 export function cityMaterial({picture,plain},ink) {
