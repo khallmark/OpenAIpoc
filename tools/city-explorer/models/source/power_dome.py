@@ -1,26 +1,16 @@
-"""A Power Station reactor: a half dome whose flat side steps inward through
-ribbed arches to a lit core. It is three Ground tiles wide and two deep. The
-sprites that show it from behind fill one tile of depth, so they have a shallow
-version. Its arches face a wall and repeat the ones that can be seen."""
+"""A Power Station reactor: a quarter of an egg. From its flat side a nest of
+hoops slides outward around a lit core, each a little further than the one
+around it. It stands on three by two Ground tiles. The sprites that show it from
+behind have one tile of depth, which cuts its back off flat, so they have a
+shallow version. Its hoops face a wall and repeat the ones that can be seen."""
 
 from vat_parts import *
 
 USES = ["vat_parts.py"]
-X, FACE, LOW, SIDES = 36, 40, 2, 16
-RIBS = [(1.0, 0.92, 0.80), (0.80, 0.735, 0.62), (0.62, 0.56, 0.46), (0.46, 0.405, 0.31)]
-
-
-def arc(f, y):
-    return [(X + 35.4 * f * cos(a), y, LOW + 31.8 * f * sin(a)) for a in (pi * i / SIDES for i in range(SIDES + 1))]
-
-
-class Dome(Plan):
-    """The arches face up the map's y axis; shallow turns and flattens them."""
-    shallow = False
-
-    def spot(self, p):
-        x, y, z = p
-        return super().spot((x, 1 + (FACE - y) * 22 / 36, z) if self.shallow else p)
+LOW, SIDES = 2, 16
+HOOPS = [(0.87, 0.835, 1), (0.71, 0.675, 2), (0.54, 0.505, 3), (0.40, 0.355, 4)]  # outside, inside, steps out
+WALL = 3.5  # the dark wall between the hoops, steps behind the face
+TURN = [0, 0.12, 0.285, 0.44, 0.60, 0.75, 0.88, 0.96, 1]
 
 
 def satin(n, c, r):
@@ -28,33 +18,45 @@ def satin(n, c, r):
 
 
 def dome(p, shallow):
-    m = Dome("dome", (3, 1 if shallow else 2))
-    m.shallow = shallow
+    # Middle, face, half width, depth and height in map steps; the shallow one
+    # turns its back to the front of the map and is cut at the edge of its tile.
+    x, face, wide, deep, tall, way = (32, 13.5, 26, 28, 32, 1) if shallow else (39, 37, 24, 30, 33, -1)
+    m = Plan("dome", (3, 1 if shallow else 2))
     look = lambda slot, *a, **k: coat(f"{p}.{slot}", *a, **k)
     shell = look("paint", 0xBDB8B3, 0.26, 0.2, bevel=0.5, pattern=satin)
-    recess = look("recess.dark", 0x37322F, 0.6, 0.1)
-    # The back swells out from the front edge.
-    rows = []
-    for t in (0, 0.12, 0.28, 0.44, 0.60, 0.75, 0.88, 0.96, 1):
-        v = t * pi / 2
-        rows.append(arc(max(0.004, cos(v)) ** 0.8, FACE - 36 * sin(v)))
-    m.sheet(rows, (X, 24, LOW + 5), shell, test=(3, SIDES // 2))
-    y = FACE
-    for out, lip, inner in RIBS:
-        m.sheet([arc(out, y), arc(lip, y)], (X, y - 5, LOW), shell)
-        # Each wall runs back from its lip and looks toward the core.
-        m.sheet([arc(lip, y), arc(lip, y - 3.4)], (X, y - 1.7, LOW + 60), recess, test=(0, SIDES // 2))
-        y -= 3.4
-        m.sheet([arc(lip, y), arc(inner, y)], (X, y - 5, LOW), recess)
-    m.face(arc(0.32, y - 0.01), (X, y - 5, LOW), look("core.visor", 0x5C96BC, 0.15, 0.1, bevel=0))
+    recess = look("recess.dark", 0x2A2624, 0.6, 0.1)
+
+    def arc(f, back):
+        """An arch at a share of the full size, that far behind the face."""
+        return [(x + wide * f * cos(a), face + way * back, max(LOW, (0 if shallow else LOW) + tall * f * sin(a))) for a in (pi * i / SIDES for i in range(SIDES + 1))]
+
+    inside = (x, face + way * 5, LOW + 2)
+    turns = [t * pi / 2 for t in TURN]
+    if shallow:
+        end = math.asin((23.95 - face) / deep)
+        turns = [end * t for t in (0, 0.35, 0.7, 1)]
+        m.face(arc(cos(end), deep * sin(end)), inside, shell)
+    m.sheet([arc(max(0.004, cos(v)), deep * sin(v)) for v in turns], inside, shell, test=(1, SIDES // 2))
+    behind, above = (x, face + way * 20, LOW), (x, face, LOW + 60)
+    m.sheet([arc(1, 0), arc(0.945, 0)], behind, shell)
+    m.sheet([arc(0.945, 0), arc(0.945, WALL)], above, recess, test=(0, SIDES // 2))
+    m.face(arc(0.95, WALL), behind, recess)
+    for out, lip, reach in HOOPS:
+        m.sheet([arc(out, WALL), arc(out, -reach)], (x, face, LOW), shell, test=(0, SIDES // 2))
+        m.sheet([arc(out, -reach), arc(lip, -reach)], behind, shell)
+        m.sheet([arc(lip, -reach), arc(lip, WALL)], above, recess, test=(0, SIDES // 2))
+    # The core is a round-fronted window with two light bars across it.
+    visor = look("core.visor", 0x4F88B4, 0.15, 0.1, bevel=0)
     light = f"{p}.glow"
     material(light, 0xE4F2FA, glow=1.6)
-    for z in (3.4, 6.6, 9.3):
-        m.face([(X - 6, y + 0.2, z), (X + 6, y + 0.2, z), (X + 6, y + 0.2, z + 1.1), (X - 6, y + 0.2, z + 1.1)], (X, y - 5, z), light)
+    m.sheet([arc(0.30, WALL), arc(0.30, 0), arc(0.25, -1.6), arc(0.15, -2.4), arc(0.004, -2.6)], behind, visor, test=(3, SIDES // 2))
+    y = face - way * 2.75
+    for z in (3.0, 7.0):
+        m.face([(x - 3.6, y, z), (x + 3.6, y, z), (x + 3.6, y, z + 1.6), (x - 3.6, y, z + 1.6)], behind, light)
     if not shallow:
         # The maps also place each half alone, so the cut between them is closed.
-        for way in (-1, 1):
-            m.face(arc(0.896, 24 - way * 0.05), (X, 24 - way, LOW), shell)
+        for s in (-1, 1):
+            m.face(arc(0.895, 13 + s * 0.05), (x, 24 + s, LOW), shell)
     bake([m.object()], 1024, occlusion=5)
 
 

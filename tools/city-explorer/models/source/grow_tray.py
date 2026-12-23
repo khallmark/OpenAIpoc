@@ -10,6 +10,16 @@ X, W, BACK, FRONT = 24.5, 20.5, 2.0, 69.0
 LOW, RIM, BED = 6.3, 12.0, 10.7
 
 
+class Bed(Plan):
+    """Settles the tray and lifts the lamp to where the sprites show them."""
+
+    def spot(self, p):
+        keys = ((0, 0), (4, 0), (6, -1), (21.2, -1), (36, 1), (40, 1))
+        z = p[2]
+        a, b = next((a, b) for a, b in zip(keys, keys[1:]) if z <= b[0])
+        return super().spot((p[0], p[1], z + lerp(a[1], b[1], (z - a[0]) / (b[0] - a[0]))))
+
+
 def folds(y, a):
     """The outline of the flesh; it repeats every tile."""
     return 1 + 0.075 * sin(y * pi / 4 + 2 * a) + 0.055 * sin(y * pi * 5 / 12 - 3 * a + 1) + 0.03 * sin(y * pi / 12 + 7 * a)
@@ -30,7 +40,7 @@ def wet(axis):
 def tray(p, across):
     axis = "x" if across else "y"
     look = lambda slot, *a, **k: coat(f"{p}.{slot}", *a, axis=axis, **k)
-    m = Plan("tray", (3, 2) if across else (2, 3), across)
+    m = Bed("tray", (3, 2) if across else (2, 3), across)
     shell = look("paint", 0x8C978E, 0.42, 0.2, tint=0x848F87, edge=0xB8C2B8)
     bed = look("nutrient.visor", 0x3A5688 if across else 0x4A86D4, 0.1, 0.0, soot=0.3, bevel=0)
     chrome = look("trim", 0xD0D4D8, 0.15, 0.95)
@@ -74,7 +84,7 @@ def tray(p, across):
     for row in (rows[0], rows[-1]):
         m.face(row, (24, 38, BED), flesh, True)
     # The feeding lamp: a gold pod on a chrome stem, and the pipe to the bed.
-    lx, ly = 28.4, 5.2
+    lx, ly = 26.4, 5.2
     m.pipe([(lx, ly, 21.2), (lx, ly, 25)], 1.4, chrome, sides=8, caps=False)
     pod = [(24.3, 0.1), (24.6, 1.5), (26.4, 2.9), (29, 3.5), (31.6, 3.1), (33.8, 1.9), (34.9, 0.6)]
     m.sheet([[(lx + r * cos(i * TAU / 12), ly + r * sin(i * TAU / 12), z) for i in range(12)] for z, r in pod], (lx, ly, 29), gold, wrap=True, test=(3, 0))
