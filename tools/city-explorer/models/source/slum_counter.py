@@ -28,7 +28,9 @@ def counter(name, shape):
         post(10, 9.6)
     else:
         # The end of a run along y, with the open corner to the south-east.
-        m.plate(outline((-4, -12, 12, 12), round="se", r=4, steps=4), UNDER, TOP, edge, bevel=0.22, ends=(edge, top))
+        # Drawn in the same turn when mirrored, so the cut edge takes the dark color on both ends.
+        lid = outline((-4, -12, 12, 12), round="se", r=4, steps=4)
+        m.plate(lid[::-1] if shape == "left" else lid, UNDER, TOP, edge, bevel=0.22, ends=(edge, top))
         block(-2.8, -12, 4.5, 8.8, side)
         block(-2.8, 8.7, 4.4, 9.3, board)
         block(4.4, -12, 10.4, 3.4, side)
