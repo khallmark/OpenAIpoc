@@ -5,6 +5,7 @@
 #include <cmath>
 #include <glm/common.hpp>
 #include <map>
+#include <set>
 
 namespace OpenApoc
 {
@@ -47,7 +48,14 @@ void CityFade::findModels(const CityInput &input)
 			return bridge[cell % 10000] && cell >= 20000 ? Bridge : None;
 		if (input.walls[part])
 			return tall[cell % 10000] ? Gate : Wall;
-		return input.tiles[part].building ? Building : None;
+		if (input.tiles[part].building)
+			return Building;
+		// The catalogue does not count every part of a building as one: masts, the scaffolds
+		// beside it, and entrances, which are roads with the building on top. Pits stay.
+		if (!input.closed[part] || part == 13 || part == 177)
+			return None;
+		const int above = cell < 90000 ? input.layout[cell + 10000] : 0;
+		return input.tiles[part].general || input.tiles[above].building ? Building : None;
 	};
 	models.assign(100000, 0);
 	int count = *std::max_element(input.mass.begin(), input.mass.end());
@@ -103,10 +111,12 @@ void CityFade::update(const CityInput &input, const CityCamera &camera, const Ve
 	// make it flicker.
 	constexpr float AWAY = .3f, BACK = .5f, WAIT = .3f;
 	constexpr float LEAST = .28f; // how solid a model stays
+	constexpr float COVER = .4f;  // and how much several in a row may cover together
 	const auto now = std::chrono::steady_clock::now();
 	const float dt = std::min(.1f, std::chrono::duration<float>(now - last).count());
 	last = now;
 	std::map<int, double> blocks;
+	size_t row = 1; // the most models on one line
 	if (subject)
 	{
 		// The city changes, but keep the numbers of what is still fading.
@@ -124,6 +134,7 @@ void CityFade::update(const CityInput &input, const CityCamera &camera, const Ve
 				                                  ahead * std::sin(yaw) - side * std::cos(yaw), 6};
 				// Of what this point lies in, only the vehicle's own place counts.
 				int inside = -1;
+				std::set<int> line;
 				for (int i = 0; at.x >= 0 && at.y >= 0 && at.z >= 0 && at.x < 3200 && at.y < 3200 &&
 				                at.z < 160;
 				     i++, at += step)
@@ -139,7 +150,9 @@ void CityFade::update(const CityInput &input, const CityCamera &camera, const Ve
 						continue;
 					const auto known = blocks.try_emplace(model, i).first;
 					known->second = std::min(known->second, double(i));
+					line.insert(model);
 				}
+				row = std::max(row, line.size());
 			}
 		for (int cell : falling)
 			blocks.erase(models[cell - 1]);
@@ -194,10 +207,13 @@ void CityFade::update(const CityInput &input, const CityCamera &camera, const Ve
 			order.push_back(&slot);
 	std::sort(order.begin(), order.end(), [](const Model *a, const Model *b)
 	          { return a->distance != b->distance ? a->distance < b->distance : a < b; });
+	// Many layers in a row would hide the vehicle again, so draw each of them thinner.
+	layers = glm::mix(layers, float(row), std::min(1.f, 10 * dt));
+	const float least = std::min(LEAST, 1 - std::pow(1 - COVER, 1 / layers));
 	fades.clear();
 	for (const auto *slot : order)
 		fades.push_back({int32_t(slot - slots) + 1,
-		                 glm::mix(1.f, LEAST, glm::smoothstep(0.f, 1.f, slot->hidden))});
+		                 glm::mix(1.f, least, glm::smoothstep(0.f, 1.f, slot->hidden))});
 }
 
 bool CityFade::open(Vec3<int> part) const

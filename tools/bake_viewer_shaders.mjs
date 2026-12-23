@@ -234,7 +234,8 @@ void main(){
    vec3 a=modelData(corner).xyz,b=modelData(corner+2).xyz,c=modelData(corner+4).xyz,n=cross(b-a,c-a);
    upright=abs(n.z)<.2*length(n);
    vec2 reach=max(max(abs(a.xy),abs(b.xy)),abs(c.xy)),middle=floor(pose.xy/32.)*32.+16.;
-   if(max(reach.x,reach.y)<17. && distance(pose.xy,middle)<.1)column=vec3(middle,1.);
+   // Up to a voxel past the tile, like the fins of tile 889 in citybuildings.cpp.
+   if(max(reach.x,reach.y)<17.5 && distance(pose.xy,middle)<.1)column=vec3(middle,1.);
    else if(building(pose.xy)>0.)column=vec3(middle,3.);
    // The banks of the hills in citymodules.cpp, by their size and their grass or soil.
    vec2 page=floor(modelData(index+1).xy/vec2(80.,64.));
@@ -262,14 +263,23 @@ uvec2 cell(usampler3D cells,vec3 at){return texelFetch(cells,clamp(ivec3(floor(a
 // in front when seen from inside. A model within one tile asks that tile, or its far wall would pass
 // for the road behind it, and an underside must not pass for the roof below. The second value counts
 // where the cutaway lowers a building, see closed() in citygl.cpp.
-uint part(usampler3D cells){
+// Looks some voxels \`inward\` from the surface of a wide model.
+uint part(usampler3D cells,float inward){
  bool low=shown()-drop<160.;
  vec3 back=world-.5*toward,front=world+.5*toward;
  if(column.z==1.){back=vec3(column.xy,world.z-.5);front=vec3(column.xy,world.z+.5);}
+ if(column.z==3.)back.xy+=clamp(column.xy-back.xy,-inward,inward);
  back.z=max(back.z,base+.01);
  uvec2 value=cell(cells,back);
  if((low?value.g:value.r)==0u)value=cell(cells,front);
  return low?value.g:value.r;
+}
+// The same for what fades, whose values start at \`least\`. A wide model fades as one, but its walls
+// and awnings may lie in the cells of the road or grass beside it, up to 21 voxels from its parts.
+uint hazy(usampler3D cells,uint least){
+ uint value=part(cells,4.);
+ for(float inward=8.;column.z==3. && value<least && inward<=32.;inward*=2.)value=part(cells,inward);
+ return value;
 }
 bool leftOut(){
  if(column.z==2.)return false;
@@ -285,14 +295,15 @@ bool leftOut(){
 uniform usampler3D gone;
 uniform bool pierced;
 void main(){
- if((pierced && part(gone)>1u) || leftOut())discard; // gone, or faded and drawn later
+ if(pierced && (part(gone,0.)==2u || hazy(gone,3u)==3u))discard; // gone, or faded and drawn later
+ if(leftOut())discard;
 }`;
         // The parts that fall together, by the same rule.
         shaders.cityFallen = `${cutaway}
 uniform usampler3D cells;
 uniform uint wanted;
 void main(){
- if(part(cells)!=wanted || leftOut())discard;
+ if((drop==0.?hazy(cells,2u):part(cells,0.))!=wanted || leftOut())discard; // see haze() and fall()
 }`;
         edit('cityFragment', 'in vec3 world;', `${inputs}${surface}`);
         // A wide model meets the slope in one plain face with a line for each storey.

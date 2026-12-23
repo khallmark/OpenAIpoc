@@ -23,6 +23,14 @@ std::vector<int> owners(const CityMesh &mesh)
 {
 	std::vector<int> owner(100000, -1), reach(100000, INT_MAX);
 	std::vector<int> touched;
+	const auto own = [&](int cell)
+	{ return mesh.layout[cell] && mesh.scene.parts[cell] != City3D::Part::Original; };
+	for (int cell = 0; cell < 100000; cell++)
+		if (own(cell))
+		{
+			owner[cell] = cell;
+			reach[cell] = 0;
+		}
 	for (const auto &item : mesh.scene.instances)
 	{
 		touched.clear();
@@ -56,16 +64,13 @@ std::vector<int> owners(const CityMesh &mesh)
 		}
 		std::sort(touched.begin(), touched.end());
 		touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
-		const auto own = [&](int cell)
-		{ return mesh.layout[cell] && mesh.scene.parts[cell] != City3D::Part::Original; };
 		for (int cell : touched)
 			for (int other : touched)
 			{
 				if (!own(other))
 					continue;
 				const int x = cell % 100 - other % 100, y = cell / 100 % 100 - other / 100 % 100,
-				          z = cell / 10000 - other / 10000,
-				          distance = own(cell) ? cell != other : x * x + y * y + z * z;
+				          z = cell / 10000 - other / 10000, distance = x * x + y * y + z * z;
 				if (distance < reach[cell])
 				{
 					reach[cell] = distance;

@@ -140,12 +140,14 @@ see below it.
 While Follow Vehicle is on, also on pause, nothing is lowered. What stands between the
 camera and the vehicle or the street beside it turns transparent instead, and comes back
 when the view is clear. `CityFade` looks along lines from the vehicle to the camera and
-fades whole models: a building, a walkway, a stretch of people tube, a bridge, or a gate,
-tower or stretch of the city wall. Ground, hills, single trees and roads on the ground
-stay. The module leaves those models out of its solid pass and blends their outer surface
-over the finished scene (`CityGL::State::haze()`), so no inside shows. Their shadows stay.
-A click goes through a model that is more than half faded. A building that starts to fall
-turns solid again.
+fades whole models: a building with its entrances and scaffolds, a walkway, a stretch of
+people tube, a bridge, or a gate, tower or stretch of the city wall. Ground, hills,
+single trees and roads on the ground stay. The module leaves those models out of its
+solid pass and blends their outer surface over the finished scene
+(`CityGL::State::haze()`), so no inside shows. Their shadows stay. The more of them
+stand in a row, the thinner each is drawn, so the vehicle stays clear. A click goes
+through a model that is more than half faded. A building that starts to fall turns solid
+again.
 
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 

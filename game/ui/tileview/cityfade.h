@@ -28,6 +28,7 @@ class CityFade
 	std::vector<uint8_t> parts;
 	std::vector<OAFade> fades;
 	bool watching = false;
+	float layers = 1; // how many fading models stand in a row, following changes smoothly
 	std::chrono::steady_clock::time_point last{};
 	void findModels(const CityInput &input);
 

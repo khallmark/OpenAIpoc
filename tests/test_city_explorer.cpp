@@ -55,7 +55,9 @@ static bool followFade()
 	CityInput input;
 	input.tiles.resize(960);
 	input.walls.assign(960, false);
-	for (int id : {1, 200, 209})
+	input.closed.assign(960, false);
+	input.closed[300] = true;
+	for (int id : {1, 104, 200, 209, 300})
 		std::memset(input.tiles[id].solid, 1, sizeof(input.tiles[id].solid));
 	input.tiles[200].general = input.tiles[200].building = 1;
 	input.lots = {40, 40, 60, 60};
@@ -64,6 +66,9 @@ static bool followFade()
 	std::fill_n(input.layout.begin(), 10000, 1);
 	for (int z = 1; z < 8; z++)
 		input.layout[cell(47, 47, z)] = input.layout[cell(53, 53, z)] = 200;
+	// The far tower has an entrance, which is a road and no part of a building, and a tree.
+	input.layout[cell(53, 53, 1)] = 300;
+	input.layout[cell(54, 53, 1)] = 104;
 	for (int x = 45; x < 56; x++)
 		input.layout[cell(x, 30, 2)] = 209;
 	input.findMasses();
@@ -92,7 +97,18 @@ static bool followFade()
 	for (int z = 1; z < 8; z++)
 		TEST_REQUIRE(fade.open({53, 53, z}) && !fade.open({47, 47, z}),
 		             "All of that tower must fade, and nothing of the one behind, at {0}", z);
-	TEST_REQUIRE(!fade.open({53, 53, 0}), "The ground must stay");
+	TEST_REQUIRE(!fade.open({53, 53, 0}) && !fade.open({54, 53, 1}),
+	             "The ground and the tree must stay");
+	const Vec3<double> behind{44.5 * 32, 44.5 * 32, 16};
+	camera.pitch = 12;
+	watch(&behind, .5f);
+	float clear = 1;
+	for (const auto &layer : fade.list())
+		clear *= 1 - layer.opacity;
+	TEST_REQUIRE(fade.list().size() == 2 && clear > .59f,
+	             "Two towers must not cover the car more than 40%, but {0} leave {1}",
+	             fade.list().size(), clear);
+	camera.pitch = 20;
 	watch(&under, 1.2f);
 	TEST_REQUIRE(fade.open({45, 30, 2}) && fade.open({55, 30, 2}) && !fade.open({53, 53, 3}) &&
 	                 fade.list().size() == 1,
