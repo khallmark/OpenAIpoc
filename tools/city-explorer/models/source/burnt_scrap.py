@@ -179,7 +179,7 @@ def burnt(name, base, ribbed):
         across = n.new("VectorMath", {0: n.pos, 1: (1, 1, 0)}, operation="DOT_PRODUCT").outputs["Value"]
         rib = n.ramp(n.math("SINE", n.math("MULTIPLY", across, TAU / 1.7)), -0.6, 0.6)
         return n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, rib), 0.6), c, rgb(dark)), r, (rib, 0.35)
-    material(name, base, 0.5, 0.45, custom=paint, wear=(0xA39C90, 0.6), bevel=0)
+    material(name, base, 0.7, 0.3, custom=paint, wear=(0x8A8378, 0.4), bevel=0)
     return name
 
 
