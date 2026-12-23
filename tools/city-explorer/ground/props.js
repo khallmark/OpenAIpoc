@@ -86,9 +86,9 @@ const packed={
 };
 //@end
 
-function unpack(set) {
+export function unpack(runs='') {
     const out=[];
-    for (const run of (packed[set] ?? '').split(' ').filter(Boolean)) {
+    for (const run of runs.split(' ').filter(Boolean)) {
         const [first,from,to]=run.match(/^(\d+):(\w+)(?:-(\d+))?$/).slice(1);
         const prefix=from.slice(0,3), n=Number(from.slice(3));
         for (let i=0;i<=(to ? to-n : 0);i++) out.push([Number(first)+i,prefix+(n+i)]);
@@ -97,7 +97,7 @@ function unpack(set) {
 }
 export const bindings=set=>[
     ...(chairRuns[set] ?? []).flatMap(([first,...tags])=>tags.map((tag,i)=>[first+i,tag])),
-    ...unpack(set)
+    ...unpack(packed[set])
 ].sort((a,b)=>a[0]-b[0]);
 
 // The reduced bake omits unused palette entries. Restore only missing

@@ -80,6 +80,10 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(moving && !battleOn && !lightingPass && sunHour!==null && !style && picture.hidden && $('mesh')?.getAttribute('aria-pressed')!=='true'){
   activeProgram=travelProgram;gl.useProgram(activeProgram);
  }
+ if(surfaceLook){
+  // The craft borrow this unit.
+  gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,surfaceLook.numbers);gl.activeTexture(gl.TEXTURE0);
+ }
  gl.uniform1f(uniform('wet'),raining?1:0);
  gl.uniform1f(uniform('night'),sceneLight.night);
  gl.uniform3fv(uniform('sceneSun'),sceneLight.sun);
@@ -259,6 +263,23 @@ $('dusk').onclick=()=>{
  repaint(dusk?evening:colors);
  art?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});update();
 };
+// Vanilla lights the original paint by its color. Enhanced knows what each
+// surface is made of. The private page has no material files.
+$('looks').parentElement.hidden=!sharedShapes;
+async function chooseLook(name){
+ const buttons=[...$('looks').children],enhanced=name==='enhanced';
+ for(const button of buttons)button.disabled=true;
+ try{
+  await useSurfaces(enhanced);
+  for(const button of buttons)button.setAttribute('aria-pressed',button.dataset.look===name);
+  repaint($('dusk').getAttribute('aria-pressed')==='true'?evening:colors);
+  art?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});
+  gl.uniform1i(uniform('passView'),lightingPass);
+  update();
+ }catch(e){console.warn('Enhanced surfaces are unavailable.',e);$('looks').title='Enhanced is unavailable. Reload to try again.'}
+ for(const button of buttons)button.disabled=false;
+}
+for(const button of $('looks').children)button.onclick=()=>chooseLook(button.dataset.look);
 for(const id of ['pan','orbit'])$(id).onclick=()=>{
  turn=id==='orbit';city.classList.toggle('turn',turn);
  const labels=$('hint').querySelectorAll('b');labels[0].textContent=turn?'Right-drag':'Drag';labels[1].textContent=turn?'Drag':'Right-drag';
@@ -331,6 +352,7 @@ function saveView(target){
  params.set('split',split);
  params.set('hour',$('amount').value);
  params.set('pass',lightingPass);
+ if(surfaceLook)params.set('look','enhanced');else params.delete('look');
  for(const id of ['fixed','weather','storm','lighting','dusk'])params.set(id,$(id).getAttribute('aria-pressed')==='true'?'1':'0');
  if(fit)params.set('fit','1');else params.delete('fit');
 }
@@ -389,6 +411,7 @@ const repaintWeather=window.study(true,(hour,pass,rain)=>{
  if(scrubbing && !flying){update();return}
  if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw()})}
 },stormFrame,resume?params:null,openLab);
+if(params.get('look')==='enhanced'&&sharedShapes)chooseLook('enhanced');
 if(url.searchParams.has('bench'))window.renderStudy=h=>{if(h!==undefined)sunHour=h;draw()};
 const requested=url.searchParams.get('mode');
 // ?battle=seed&t=seconds&cam=wide|close|crash|free opens a reproducible frame.

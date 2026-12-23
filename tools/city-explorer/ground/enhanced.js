@@ -4,8 +4,9 @@
 import {tall} from './shapes.js';
 import {kinds} from './props/enhanced/index.js';
 
-// The order is shared with propSurface() in renderer.js.
-const materials=['matte','paint','chrome','steel','wood','fabric','leather','plastic','glaze','glass',
+// The order is shared with finishes[] in renderer.js. Walls and floors use the
+// same list, see surfaces.js.
+export const materials=['matte','paint','chrome','steel','wood','fabric','leather','plastic','glaze','glass',
     'stone','paper','gold','leaf','marble','foliage'];
 const code=Object.fromEntries(materials.map((name,i)=>[name,i]));
 

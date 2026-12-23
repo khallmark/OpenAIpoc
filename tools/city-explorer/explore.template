@@ -145,6 +145,13 @@
                 ><button id="sprites" aria-pressed="false" title="Original city sprites at the classic angle">Sprites</button
                 ><button id="compare" aria-pressed="false" title="Slide between sprites and upscaled 3D">Compare</button>
               </div>
+              <div hidden>
+                <h2>Materials</h2>
+                <div id="looks" role="group" aria-label="Surface materials">
+                  <button data-look="vanilla" aria-pressed="true" title="Light the original paint by its color">Vanilla</button
+                  ><button data-look="enhanced" aria-pressed="false" title="Light each surface as the material it is made of">Enhanced</button>
+                </div>
+              </div>
               <button id="lighting" aria-pressed="true" title="Shared lighting and shadows in Upscaled and Filled modes">Shading</button>
               <button id="dusk" aria-pressed="false" title="Toggle the evening palette">Dusk</button>
             </div>

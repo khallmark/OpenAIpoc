@@ -22,6 +22,12 @@ Choose **Weapons** on either map to stage one shot. The list holds every hand we
 
 Open [Battle](https://khallmark.github.io/OpenApoc/?map=1&battle=1&t=14&cam=close) to pause the city replay at 14 seconds. Select **Before** to compare the same frame without damage. **Dynamic** shows time and weather controls. **Current** returns to fixed lighting. In [Battlescape](https://khallmark.github.io/OpenApoc/ground/#02/plan0/2), select **Fire** to start a repeatable scene. This browser demo uses the mesh-order-independent replay timeline. Use the original preview build and matching render packs to reproduce older recordings.
 
+## Vanilla and Enhanced materials
+
+**Display → Vanilla** draws the city as before. **Enhanced** gives named walls, roofs and glass their own material, so highlights follow the sun, lamps and shots. The first press downloads about 90 KB for the current map. Add `look=enhanced` to an address to start with it. Choose **Materials** under **Lighting pass** in the same menu to see which material each surface has. Magenta surfaces have no name yet and keep the old color rules.
+
+`citysurfaces.mjs` names the City materials and `ground/surfaces.js` those of Battlescape. [The coverage report](audit/README.md#material-coverage) lists every picture without a name.
+
 ## Vehicles
 
 Select [Vehicles](https://khallmark.github.io/OpenApoc/models/?show=vehicles) to inspect all 33 vehicles and change their loadouts. Slots, sizes and standard equipment are the game's, from `vehicles/loadouts.json`, which `vehicles/assemble.py` writes. The four flight models are in the hangar under **Fly**.
@@ -70,6 +76,6 @@ cp scenes/ground-*.bin build/review/
 node pages.mjs build/review build/preview '' build/review
 ```
 
-Never serve or upload `build/city-explorer/index.html`. It contains original data for the offline projection and voxel diagnostics. Serve only `build/preview` to review the new scenes. After review, replace only the five `scenes/city-*.bin` files. GitHub Actions never needs access to the source material.
+Never serve or upload `build/city-explorer/index.html`. It contains original data for the offline projection and voxel diagnostics. Serve only `build/preview` to review the new scenes. After review, replace only the five `scenes/city-*.bin` and five `scenes/materials-*.bin` files. GitHub Actions never needs access to the source material.
 
 The code is licensed under GPL-3.0 (see LICENSE). This is an unofficial fan project. Original game art and trademarks belong to their respective owners.

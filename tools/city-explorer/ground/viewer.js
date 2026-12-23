@@ -2,6 +2,7 @@ import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
 import {propModels} from './props.js';
+import {surfaceMap} from './surfaces.js';
 import {mountGround} from '../playground/ground.js';
 let range;
 
@@ -167,11 +168,11 @@ function climate(id) {
     return n === 37 ? 'base' : n >= 39 && n <= 48 ? 'alien' : n >= 51 ? 'ufo' : n === 11 || n === 28 ? 'city' : 'interior';
 }
 
-// Vanilla and enhanced props share everything but their meshes, so the camera,
-// the floor and a running firefight all carry over.
+// Enhanced changes the props' meshes and names what walls and floors are made
+// of. The camera, the floor and a running firefight all carry over.
 function dress() {
     props[look] ??= propModels(prepared, look);
-    gpu.setAtlas({...prepared, vertices: props[look].vertices});
+    gpu.setAtlas({...prepared, vertices: props[look].vertices, surfaces: look === 'enhanced' ? surfaceMap(prepared) : null});
 }
 function chooseLook(name) {
     if (name === look) return;
@@ -519,6 +520,8 @@ try {
     changeMode('model');
     configure = window.study(false, (value, pass, rain, storm, day) => {
         Object.assign(camera, {lit: value != null, spill: value != null ? value/100 : 0, glow: (value ?? 100)/100, pass, rain, storm, day});
+        // Only Enhanced knows what surfaces are made of.
+        if (pass === 5) chooseLook('enhanced');
         draw();
     }, null, null, openLab);
     // Back, Forward and the two links that stay on this page.
