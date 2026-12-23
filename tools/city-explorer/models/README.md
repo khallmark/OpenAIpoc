@@ -176,8 +176,8 @@ pull requests and Pages.
   (`tiers.js`); a simpler one must stay 15% below that to take
   over, so a view at the limit does not flicker. Corners where two parts of a suit
   meet never move, so parts of any two suits meet at any two levels. A model that
-  cannot lose a fifth of its triangles keeps full detail and is listed with the
-  reason under `fullOnly` in `spec.json`.
+  keeps more than 80% of its triangles in every trial of `tiers.py` stays at full
+  detail and is listed with the reason under `fullOnly` in `spec.json`.
 - **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and
   `overhead` on agents; `grip`, `support` and `muzzle` on weapons;
   `slot_00` and up on craft, numbered as in the original equipment layout;
