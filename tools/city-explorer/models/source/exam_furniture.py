@@ -4,6 +4,8 @@ Wards repeat both many times, so they are light: seams, vents and soft edges
 are in the textures, and pads that rest on a frame have no underside. Faces
 that overhang the floor are closed, or light would leak through their shadow.
 The foot of each is towards -Y.
+The pedestals are satin, because polished ones mirror the map viewer's ceiling
+lights as pleats.
 """
 
 from item_parts import *
@@ -73,7 +75,7 @@ def tray_paint(n, c, r):
 def treatment_bed(name, mirrored=False):
     def build():
         look = Look(name)
-        steel = look.new("drum.plate", 0xBEBEC2, 0.36, 0.45, bevel=0.3)
+        steel = look.new("drum.plate", 0xBEBEC2, 0.6, 0.2, bevel=0.3)
         blue = look.new("tray.paint", 0x305D92, 0.38, 0.1, custom=tray_paint, bevel=0.12)
         frame = look.new("frame.plate", 0x93A3AB, 0.42, 0.3, bevel=0.14)
         chrome = look.new("rail.trim", 0xA9C8B4, 0.25, 0.9, bevel=0)
@@ -134,7 +136,7 @@ def vented(n, c, r):
 
 def operating_table():
     look = Look("operating-table")
-    steel = look.new("column.plate", 0xC7CBC7, 0.36, 0.45, bevel=0.2)
+    steel = look.new("column.plate", 0xC7CBC7, 0.6, 0.2, bevel=0.2)
     bright = look.new("fittings.trim", 0xB4BEBE, 0.28, 0.85, bevel=0)
     dark = look.new("frame.dark", 0x3A3A3C, 0.6, bevel=0.1)
     box = look.new("control.paint", 0x515555, 0.5, 0.2, custom=vented, bevel=0.15)
