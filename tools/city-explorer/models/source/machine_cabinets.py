@@ -13,27 +13,27 @@ def pylon(p, sign, mark):
     M = surfaces(p, body=("black", 0x34383A), hood=("enamel", 0x59829A), sign=("enamel", sign), mark=("plastic", mark),
                  metal=("steel", 0x9AA6AE), pipe=("chrome", 0xC4CCD4), pane=("lens", 0x4E7488), lamp=("light", 0xC82414, 0.8))
     m = Mesh(p)
-    block(m, (-5, -5, 0), (5, 8, 9.2), M.body)
-    block(m, (-4.6, -4.4, 9), (4.6, 7.6, 18.8), M.body)
-    m.prism([(8.2, 18.2), (-6.4, 18.2), (-8.2, 19.2), (-8.2, 26.4), (8.2, 26.8)], -5.8, 5.8, M.body, bevel=0.3)
+    block(m, (-5.4, -6, 0), (5.4, 8, 9.2), M.body)
+    block(m, (-4.9, -4.8, 9), (4.9, 7.6, 18.8), M.body)
+    m.prism([(7.6, 18.2), (-4.9, 18.2), (-6, 19), (-6, 26.4), (7.6, 26.8)], -5.4, 5.4, M.body, bevel=0.3)
     # The hood is a bent sheet over the head.
-    m.prism([(8.5, 26.6), (-8.5, 26.2), (-8.5, 26.9), (-7, 28.2), (6.4, 29.4), (8.5, 28.4)], -6.2, 6.2, M.hood, bevel=0.3)
-    with on(m, "front", 8.2):
-        plate(m, -5.2, 19.4, 5.2, 25.9, 0.3, M.sign)
+    m.prism([(7.9, 26.6), (-6.3, 26.2), (-6.3, 26.9), (-5, 28.2), (6, 29.4), (7.9, 28.4)], -5.8, 5.8, M.hood, bevel=0.3)
+    with on(m, "front", 6):
+        plate(m, -4.8, 19.4, 4.8, 25.9, 0.3, M.sign)
         m.prism([(2.4, 25.4), (-1.8, 22.3), (-0.1, 22.4), (-2.4, 19.9), (1.9, 23.1), (0.2, 23.0)], 0.25, 0.42, M.mark, axis="z", bevel=0)
-    with on(m, "front", 4.4):
+    with on(m, "front", 4.8):
         plate(m, -1.4, 9.9, 1.2, 17.2, 0.6, M.metal)
         plate(m, 1.9, 12, 3.0, 17.6, 0.4, M.pane)
         plate(m, -3.6, 15.4, -1.9, 17, 0.4, M.metal)
-    with on(m, "front", 5):
-        plate(m, -4.7, 1.2, 4.7, 8.2, 1.1, M.metal)
+    with on(m, "front", 6):
+        plate(m, -5.1, 1.2, 5.1, 8.2, 1.1, M.metal)
         plate(m, -3.9, 2.2, 0.4, 7.2, 1.3, M.pane)
         patch(m, 1.1, 2.4, 3.9, 7.0, 1.3, M.lamp)
     for s in (-1, 1):
         for y in (4.4, -1.6):
             m.tube([(s * 4.6, y, 9.8), (s * 6.1, y, 9.4), (s * 7.0, y, 8.2), (s * 7.3, y, 6.2), (s * 7.3, y, 0.7)], 1.0, M.pipe, sides=5, caps=False)
             m.lathe([(0, 1.6), (0.7, 1.5), (0.8, 1.1)], M.body, axis="z", at=(s * 7.3, y, 0), sides=6, caps=False)
-        block(m, (min(s * 4.5, s * 5.0), 2, 10.4), (max(s * 4.5, s * 5.0), 5.8, 17.6), M.metal)
+        block(m, (min(s * 4.8, s * 5.3), 2, 10.4), (max(s * 4.8, s * 5.3), 5.8, 17.6), M.metal)
     done(m)
 
 

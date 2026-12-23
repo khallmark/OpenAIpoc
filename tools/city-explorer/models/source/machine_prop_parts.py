@@ -22,7 +22,7 @@ def shade(color, k):
 # kind: (material slot, roughness, metal)
 SURFACES = {
     "enamel": ("paint", 0.36, 0.1), "steel": ("plate", 0.38, 0.9), "chrome": ("trim", 0.18, 1.0),
-    "black": ("dark", 0.5, 0.4), "rubber": ("grip", 0.75, 0.0), "lens": ("visor", 0.12, 0.2),
+    "black": ("dark", 0.85, 0.0), "rubber": ("grip", 0.75, 0.0), "lens": ("visor", 0.12, 0.2),
     "plastic": ("claw", 0.42, 0.0), "cloth": ("suit", 0.85, 0.0),
 }
 
