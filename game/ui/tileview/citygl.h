@@ -1,6 +1,8 @@
 #pragma once
 
+#include "game/ui/tileview/citylight.h"
 #include "game/ui/tileview/citymesh.h"
+#include <array>
 #include <functional>
 #include <iosfwd>
 #include <string>
@@ -44,7 +46,17 @@ class CityGL
 		// Draw more into the scene, with its depth buffer and its sun shadows (texture
 		// unit 2) in place. It may change any GL state except the frame buffer.
 		const std::function<void()> *extra = nullptr;
+		// The viewer's Dynamic light. Needs the map of the same mesh and the day palette.
+		CityLight *light = nullptr;
+		const CityLightMap *map = nullptr;
+		// Haze and street lamps follow the point looked at, wherever the camera is.
+		Vec3<double> focus{};
+		// With dynamic light: draw the finished picture from the scene's colour, normal and
+		// depth textures. The target has no depth of its own yet.
+		const std::function<void(const std::array<unsigned, 3> &)> *finish = nullptr;
 	};
+	// Tell a shader with NEARBY_LIGHT about the frame's shots and blasts.
+	static void nearby(unsigned program, const CityLight &light);
 	bool render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> size,
 	            const std::vector<Colour> &palette, Colour *pixels, Settings settings);
 #ifdef CITY_FLIGHT

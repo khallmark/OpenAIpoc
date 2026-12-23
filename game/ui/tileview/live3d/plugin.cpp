@@ -1,5 +1,6 @@
 #include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/cityinput.h"
+#include "game/ui/tileview/live3d/air.h"
 #include "game/ui/tileview/live3d/fleet.h"
 #include <chrono>
 #include <cstring>
@@ -11,6 +12,14 @@ namespace
 using namespace OpenApoc;
 using namespace std::chrono_literals;
 
+// A built city and what is worked out from it.
+struct City
+{
+	CityMesh mesh;
+	up<CityLightMap> light;
+	up<Ground> ground;
+};
+
 struct View
 {
 	std::string directory;
@@ -18,19 +27,22 @@ struct View
 	std::vector<int> lots;
 	std::vector<Colour> palette, pixels;
 	std::vector<int> requested;
-	up<CityMesh> mesh;
+	std::vector<Colour> day, dusk;
+	up<City> city;
 	up<CityGL> gpu;
 	up<Fleet> fleet;
-	// Only the worker touches a mesh that is being built.
-	std::future<up<CityMesh>> pending;
+	up<Air> air;
+	// Only the worker touches a city that is being built.
+	std::future<up<City>> pending;
 	bool failed = false;
 
 	explicit View(const char *directory) : directory(directory) {}
 
 	// Rebuilding takes longer than a frame. Until the new city is ready the game draws
 	// the classic one, which is always right.
-	bool ready(const OACityFrame &city)
+	bool ready(const OASceneFrame &frame)
 	{
+		const auto &city = frame.city;
 		if (requested.empty() || !std::equal(requested.begin(), requested.end(), city.layout))
 		{
 			if (pending.valid() && pending.wait_for(0ms) != std::future_status::ready)
@@ -39,53 +51,83 @@ struct View
 			{
 				tiles.assign(city.tiles, city.tiles + 960);
 				lots.assign(city.lots, city.lots + city.lotCount * 4);
+				day.resize(256);
+				dusk.resize(256);
+				std::memcpy(day.data(), frame.dayPalette, 256 * 4);
+				std::memcpy(dusk.data(), frame.duskPalette, 256 * 4);
 			}
 			requested.assign(city.layout, city.layout + 100000);
-			pending = std::async(std::launch::async,
-			                     [this, layout = requested]
-			                     {
-				                     auto next = mkup<CityMesh>();
-				                     loadCityTiles(*next, tiles.data(), lots.data(),
-				                                   int(lots.size() / 4));
-				                     next->layout = layout;
-				                     next->build();
-				                     return next;
-			                     });
+			pending =
+			    std::async(std::launch::async,
+			               [this, layout = requested]
+			               {
+				               auto next = mkup<City>();
+				               auto &mesh = next->mesh;
+				               loadCityTiles(mesh, tiles.data(), lots.data(), int(lots.size() / 4));
+				               mesh.layout = layout;
+				               mesh.build();
+				               next->light = mkup<CityLightMap>(mesh, day, dusk);
+				               next->ground = mkup<Ground>(mesh);
+				               return next;
+			               });
 		}
 		if (pending.valid())
 		{
 			if (pending.wait_for(0ms) != std::future_status::ready)
 				return false;
-			mesh = pending.get();
-			// Both keep their GPU resources in the old city's context.
+			this->city = pending.get();
+			// They keep their GPU resources in the old city's context.
 			gpu = mkup<CityGL>();
 			fleet = mkup<Fleet>(directory + "/models.dat");
+			air = mkup<Air>();
 			// Without models the classic view shows more than a city of sprites.
 			failed = fleet->empty();
 		}
-		return mesh && !failed;
+		return this->city && !failed;
 	}
 
 	bool scene(OASceneFrame &frame, OATileImage &image)
 	{
-		if (failed || !ready(frame.city))
+		if (failed || !ready(frame))
 			return false;
-		const auto &city = frame.city;
-		const Vec2<int> size{city.width, city.height};
+		const auto &view = frame.city;
+		const Vec2<int> size{view.width, view.height};
 		CityCamera camera;
 		camera.yaw = frame.yaw;
 		camera.pitch = frame.pitch;
 		camera.scale = frame.scale;
-		camera.center = {frame.center[0], frame.center[1], frame.center[2]};
+		const Vec3<double> focus{frame.center[0], frame.center[1], frame.center[2]};
+		// The renderer clips 5000 units before the center. Moving the center along the
+		// view does not change the picture otherwise.
+		camera.center = focus + camera.toward() * (frame.cut - 5000);
+		CityLight light;
+		const bool dynamic = frame.dynamic;
+		if (dynamic)
+		{
+			light = CityLight::at(frame.hour, frame.weather != OA_CLEAR);
+			for (int i = 0; i < frame.lightCount; i++)
+			{
+				const auto &shot = frame.lights[i];
+				const auto point = [](const float *v) { return Vec3<float>{v[0], v[1], v[2]}; };
+				light.sources.push_back(
+				    {point(shot.position), point(shot.tail), shot.radius, point(shot.color), 1});
+			}
+		}
 		// The last four entries pulse for UI indicators. A change repaints every texture.
 		palette.resize(256);
-		std::memcpy(palette.data(), city.palette, 252 * 4);
+		std::memcpy(palette.data(), dynamic ? frame.dayPalette : view.palette, 252 * 4);
 		pixels.resize(size_t(size.x) * size.y);
 		bool drawn = false;
-		const std::function<void()> objects = [&] { drawn = fleet->draw(frame); };
-		if (!gpu->render(*mesh, camera, size, palette, pixels.data(),
-		                 {CityMesh::Style::Upscaled, true, bool(city.dusk), nullptr, &objects}) ||
-		    !drawn)
+		const std::function<void()> objects = [&]
+		{ drawn = fleet->draw(frame, camera, dynamic ? &light : nullptr, *city->ground); };
+		bool finished = true;
+		const std::function<void(const std::array<unsigned, 3> &)> finish =
+		    [&](const std::array<unsigned, 3> &targets)
+		{ finished = air->draw(targets, camera, frame, light, *city->light); };
+		if (!gpu->render(city->mesh, camera, size, palette, pixels.data(),
+		                 {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
+		                  dynamic ? &light : nullptr, city->light.get(), focus, &finish}) ||
+		    !drawn || !finished)
 		{
 			std::cerr << "Live 3D: GLES3 pass unavailable, using the classic view\n";
 			failed = true;

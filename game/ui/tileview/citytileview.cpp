@@ -118,7 +118,8 @@ CityTileView::CityTileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratT
 CityTileView::~CityTileView() = default;
 
 // Q and E turn the 3D view, R and F tilt it, the wheel zooms, T restores the classic angle
-// and G switches between the two views.
+// and G switches between the two views. L switches between dynamic and plain light, and K
+// changes the weather.
 bool CityTileView::sceneKey(int key, bool down)
 {
 	switch (key)
@@ -142,6 +143,14 @@ bool CityTileView::sceneKey(int key, bool down)
 			if (down)
 				want3d = !want3d;
 			return true;
+		case SDLK_l:
+			if (down)
+				dynamicLight = !dynamicLight;
+			return true;
+		case SDLK_k:
+			if (down)
+				weather = (weather + 1) % 3;
+			return true;
 	}
 	return false;
 }
@@ -162,7 +171,7 @@ void CityTileView::applyOrbit()
 	if (zoomBy == 1)
 		return;
 	// Keep what is under the pointer where it is.
-	const auto local = [&]() { return Vec2<float>(zoomAt - this->getScreenOffset()); };
+	const auto local = [&]() { return Vec2<float>(zoomAt) - this->viewOffset(); };
 	const auto before = this->screenToTileCoords(local(), centerPos.z);
 	orbit.scale = clamp(orbit.scale * zoomBy, CLASSIC_SCALE / 4, 18.0);
 	zoomBy = 1;
@@ -396,6 +405,10 @@ void CityTileView::render()
 		map.stepFraction = std::clamp(fraction, 0.0f, 1.0f);
 	}
 
+	// The vehicle glides between two simulation steps, so the 3D view follows what is drawn.
+	if (scene3d && followed && followed->tileObject)
+		centerPos = followed->tileObject->getDrawCenter();
+
 	int vehiclesDrawn = 0;
 
 	// Rotate Icons, at the speed they were written for whatever the frame rate.
@@ -431,14 +444,11 @@ void CityTileView::render()
 			          !DEBUG_SHOW_TUBES && maxZDraw == map.size.z;
 			if (scene3d)
 			{
-				// Undo the projection's rounding to whole pixels, so that the picture and
-				// everything placed over it use the same camera.
 				auto camera = this->sceneCamera(centerPos.z);
 				camera.center -= Vec3<double>{20, 20, 1} * Vec3<double>(map.voxelMapSize);
-				// The renderer clips 5000 units before the center. Moving the center along
-				// the view does not change the picture otherwise.
-				camera.center += camera.toward() * (this->sceneCut() - 5000);
-				scene3d = tilePlugin->scene(r, state, dpySize, camera, *pal, sceneCount);
+				scene3d = tilePlugin->scene(
+				    r, state, dpySize, camera, this->sceneCut(), *pal,
+				    {dynamicLight, weather, *day_palette, *twilight_palette}, sceneCount);
 				vehiclesDrawn = scene3d ? sceneCount.vehicles : 0;
 			}
 			bool modeled = tilePlugin && !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&

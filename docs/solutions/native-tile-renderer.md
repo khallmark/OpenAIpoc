@@ -90,9 +90,20 @@ without it, and a module that cannot find it leaves the view Classic.
 Copy `build/mods/live3d` beside `base/` under `Game.ModPath` and launch with
 `--Game.Mods=base:live3d --Game.TileRenderer=live3d`. Q and E turn the view, R
 and F tilt it, the wheel zooms, T restores the classic angle and G switches to
-Classic and back. Models switch between four detail levels by their size on
-screen. The view stays Classic while the city mesh builds, and whenever the
+Classic and back. L switches between the web viewer's dynamic light and its plain
+daylight, and K steps through rain, storm and clear sky. Models switch between
+four detail levels by their size on screen. The view stays Classic while the city mesh builds, and whenever the
 module or its models are missing. A vehicle without a model keeps its sprite.
+
+Dynamic light follows the game's clock: the sun and its shadows move, then street
+lamps and windows take over. Shots and blasts light what is around them, eight at
+most. The game has no weather, so rain and lightning are only a look. They run on
+real time, never use the game's random numbers and are not saved. The shaders come
+from `tools/city-explorer`, so a change there reaches both. Not ported: ray tracing,
+thunder, headlights and engine fire.
+
+Close to the street, what stands between the viewer and the street dissolves.
+Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 
 The module exports `openapoc_tile_renderer_v2`. The host rejects a module whose
 structure sizes differ, so build both from the same checkout.

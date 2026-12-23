@@ -38,6 +38,8 @@ class TilePlugin
 	std::map<sp<Image>, std::pair<uint64_t, sp<RGBImage>>> pictures;
 	std::vector<uint8_t> picturePalette;
 	uint64_t lastPicture = 0;
+	std::map<uint64_t, Vec3<float>> glows; // average colour of a picture's bright pixels
+	Vec3<float> glow(const OASprite &sprite);
 	OASprite picture(const sp<Image> &image, Vec2<float> offset, const Palette &palette);
 	// Ground vehicles turn on the spot between two updates. Ease only what is shown.
 	struct Heading
@@ -50,7 +52,14 @@ class TilePlugin
   public:
 	struct SceneCount
 	{
-		int vehicles = 0, models = 0, sprites = 0;
+		int vehicles = 0, models = 0, sprites = 0, lights = 0;
+	};
+	// How the 3D view is lit. The palettes are the city's fixed ones, not the fading one.
+	struct SceneLook
+	{
+		bool dynamic;
+		int weather;
+		const Palette &day, &dusk;
 	};
 	static up<TilePlugin> load();
 	~TilePlugin();
@@ -60,6 +69,6 @@ class TilePlugin
 	bool hasScene() const { return api2 != nullptr; }
 	// Draw the live city through this camera, or return false and draw nothing.
 	bool scene(Renderer &r, const GameState &state, Vec2<int> size, const CityCamera &camera,
-	           const Palette &palette, SceneCount &count);
+	           double cut, const Palette &palette, const SceneLook &look, SceneCount &count);
 };
 } // namespace OpenApoc
