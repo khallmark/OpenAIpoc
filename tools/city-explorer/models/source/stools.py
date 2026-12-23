@@ -54,26 +54,38 @@ def sled(k):
     k.turned([*DRUM, (0, 7.9)], lambda band, i: "band" if band == 1 else "pad", 14)
 
 
+# The torn seat, fitted to the sprite: the angle round the drum, how far the rim
+# is pushed in or out there, and the edge of the hole in its middle.
+TORN = [(176, 0.96, -1.9, 0.3), (205, 1.03, -0.9, -0.5), (232, 1.06, 0.2, -1.1), (254, 0.86, 0.6, -1.2), (274, 0.8, 1.3, -0.9), (298, 0.92, 2, -0.5),
+        (325, 1.16, 2.6, 0), (352, 1.2, 2.9, 0.6), (380, 1.1, 2.8, 1.3), (405, 1, 2.3, 1.9), (432, 1, 1.4, 2.1), (460, 1.02, 0.4, 2), (490, 1.02, -0.5, 1.8), (516, 0.95, -1, 1.6)]
+# Its frame is bent: the posts lean together where the seat was fixed.
+BENT = [(0.4, 0.7, 6.75), (-2.9, -3.1, 4.6), (-3.3, -3.7, 3.6), (-3.3, -3.7, 0.7), (-3.6, -3, 0.35), (-4.7, 1.5, 0.35), (1, 1.8, 0.35), (1.5, 1.1, 0.35), (2, -1.4, 0.7), (2, -1.4, 5), (1.6, -1.2, 5.6), (0.4, 0.7, 6.75)]
+
+
 def sled_broken(k):
-    """The frame still stands. The torn seat, drawn larger, has slid off it."""
-    k.tube(FRAME, 0.42, "chrome", 4)
+    """The frame still stands. The seat, drawn larger, has tipped off its mount
+    and is split from the rim to a hole in the middle."""
+    k.tube(BENT, 0.42, "chrome", 4, (False, False))
     m, base = k.m, k.m.xf.copy()
-    m.xf = (base @ Matrix.Translation((-3, -2.2, 6.8 * TALL)) @ Matrix.Rotation(math.radians(30), 4, "X")
-            @ Matrix.Scale(1.35, 4) @ Matrix.Translation((0, 0, -7 * TALL)))
-    # The drum is swept round, short of the tear. Foam shows on both sides of it.
-    gap, turn, outline = 0.62, -2.2, [(0.05, 6.2), *DRUM, (1.8, 7.92), (0.05, 7.95)]
-    full = TAU - gap
-    steps = [0, 0.3, *[0.3 + (full - 0.6) * i / 11 for i in range(1, 11)], full - 0.3, full]
-    ring = lambda a: [(r * cos(a), r * sin(a), z) for r, z in outline]
+    m.xf = (base @ Matrix.Translation((-5.16, -1.29, 6.59 * TALL)) @ Matrix.Rotation(math.radians(-25.3), 4, "Y")
+            @ Matrix.Rotation(math.radians(34.2), 4, "X") @ Matrix.Scale(1.484, 4) @ Matrix.Translation((0, 0, -7 * TALL)))
+    # The drum is swept round the hole from one side of the split to the other.
+    rings = []
+    for turn, push, x, y in TORN:
+        c, s = cos(math.radians(turn)), sin(math.radians(turn))
+        rings.append([(x, y, 6.2), *[(r * push * c, r * push * s, z) for r, z in DRUM], (x, y, 7.9)])
 
     def ink(band, side):
-        if side < 0 or (band in (0, len(steps) - 2) and side in (6, 7)):
+        # Stuffing shows in the split, along the upper lip and where the cover left the rim.
+        if side < 0 or (side == 7 and band < 3) or (side == 2 and band in (4, 6)):
             return "foam"
         return "band" if side == 2 else "pad"
 
-    k.skin([ring(gap / 2 + turn + s) for s in steps], ink)
-    out = lambda r: (r * cos(turn), r * sin(turn), 6.95)
-    k.stick([out(1.0), out(3.5)], 0.9, 0.7 * TALL, "chrome")
+    k.skin(rings, ink, lambda band, side: side != 7)
+    # Through the hole: the dark base, and the steel plate that held the seat.
+    k.sheet([(x, y, 6.6) for _, _, x, y in TORN], (0, 0, 1), "pad")
+    k.stick([(-1.7, 1.3, 7.7), (2.2, 2, 7.75)], 0.7, 0.5, "chrome")
+    k.stick([(1.1, -0.7, 7.2), (2.7, 0.4, 7.2)], 0.5, 0.5, "chrome")
     m.xf = base
 
 

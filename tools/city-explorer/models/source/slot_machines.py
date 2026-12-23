@@ -6,7 +6,7 @@ from arcade_gym_parts import *
 
 USES = ["arcade_gym_parts.py"]
 W = 7.5
-LOOK = dict(case=0x641508, streak=0x460D06, console=0xC7CBC7, inset=0xD7D7DB, bezel=0xB6B6B6, button=0xBE8651, screen=0x647CC4, bright=0xDDE4F2, dim=0x4A4F6A, sign=0xE7CF5D)
+LOOK = dict(case=0x641508, streak=0x460D06, console=0xC7CBC7, inset=0xD7D7DB, bezel=0xB6B6B6, button=0xBE8651, back=0x647CC4, bright=0xDDE4F2, dim=0x4A4F6A, sign=0xE7CF5D)
 MAROON = dict(case=0x580402, streak=0x3E0201)
 
 
@@ -23,8 +23,7 @@ def machine(name, grille=False, **change):
         panel = mat("panel", "dark", 0x1C1810, 0.6, bevel=0)
         arm = mat("arm", "trim", 0x2C7080, 0.28, 0.7, bevel=0.06)
         red = mat("knob", "paint", 0xCB1C0C, 0.2)
-        inks = {k: mat(f"{key}", "glow", look[key], glow=g) for k, key, g in (("b", "screen", 0.8), ("w", "bright", 1.0), ("d", "dim", 0.6))}
-        inks["y"] = mat("sign", "glow", look["sign"], glow=1.0)
+        inks = {k: mat(f"screen-{key}", "glow", look[key], glow=g) for k, key, g in (("b", "back", 0.8), ("w", "bright", 1.0), ("d", "dim", 0.6), ("y", "sign", 1.0))}
         m = Mesh(name)
         m.prism([(6.8, 0), (-5, 0), (-5, 28.1), (-4.4, 28.9), (6.4, 28.9), (6.8, 28.1)], -W, W, case, axis="x", bevel=0)
         slab(m, (-W, -6.2, 0), (W, -4.9, 9.1), trim)
@@ -64,5 +63,5 @@ MODELS = {
     "slot-machine": entry(machine("slot-machine"), ["08F190", "10F210", "28F164"], "back", "left side"),
     "slot-machine-grille": entry(machine("slot-machine-grille", True, console=0x969696, button=0xCB1C0C), ["05F149", "08F191", "28F165"], "back", "right side"),
     "maroon-slot-machine": entry(machine("maroon-slot-machine", inset=0xDBC7B6, **MAROON), ["35F188"], "back", "left side"),
-    "maroon-slot-machine-grille": entry(machine("maroon-slot-machine-grille", True, console=0x305D92, bezel=0x344171, button=0xCB1C0C, screen=0x24283A, bright=0x6E7080, dim=0x14161E, sign=0x8A7A44, **MAROON), ["35F189"], "back", "right side"),
+    "maroon-slot-machine-grille": entry(machine("maroon-slot-machine-grille", True, console=0x305D92, bezel=0x344171, button=0xCB1C0C, back=0x24283A, bright=0x6E7080, dim=0x14161E, sign=0x8A7A44, **MAROON), ["35F189"], "back", "right side"),
 }

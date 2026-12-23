@@ -144,7 +144,10 @@ For reference frames, open the console and run `groundFx.load(7, 2)`, then
 
 In Dynamic light, [lamps.js](lamps.js) lists the sprites that are painted as a
 light source: wall lamps, sconces, floodlights, consoles, slot machines, magma
-and alien growths. Each one lights the room around it in its own color.
+and alien growths. Each one lights the room around it in its own color. The film
+studio's lamps and hanging spotlights throw a beam instead. `beams` gives each
+one its direction and the place of its lens. **Full ray tracing** follows the
+same beams, and paints Blender models from their own pictures.
 
 A map can hold over 1,700 lamps, so the viewer traces them once, when it
 first shows the map in Dynamic light, into a 3D texture with eight samples per tile. Walls, floors and solid
@@ -156,7 +159,8 @@ reach it best, counting shots, enhanced props and lamps.
 
 The list uses each tileset's own sprite numbers. Check it against the sprites if
 the atlas order changes. `node ground/lamps.test.mjs` checks shadows, doorways and
-relighting on made-up rooms. The native viewer doesn't use the lamps yet.
+relighting on made-up rooms. The native renderer bakes in the same list and
+traces it in `groundlighting.cpp`, so a change to the light belongs in both.
 
 ## What the layouts represent
 
@@ -242,8 +246,9 @@ own `group-*.js`, which lists its objects and where their sprites sit in each at
 The maps don't always repeat an object exactly. In `cells`, a sprite used more than
 once lists every offset, and `grid` in `parts.js` reads them from a plan. `swaps`
 names a sprite that may stand in for another, and `optional` names those that may be
-missing. A sprite can belong to several objects, because its neighbors decide which
-one it is part of. `loose` counts the ones the maps also place on their own.
+missing. `rises:1` lets an object stand into the storey above without a sprite there.
+Use it only where that storey is open. A sprite can belong to several objects, because
+its neighbors decide which one it is part of. `loose` counts the ones the maps also place on their own.
 
 Files in `models/glb` stand on the maps with their own pictures. A kind sets `model`
 to the file's name, and a copy may name another one. `scale` is the map units for one
@@ -254,7 +259,16 @@ the tiles of the whole. `build` is optional then, and adds shapes the file lacks
 as the cargo bed in `autotrans.js`. `library.js` reads the files after the map has
 loaded. Until then the object's place is empty, and the page says when a file could not
 be loaded. Parts without a picture that shine, such as lamps, keep the file's emission
-and roughness.
+and roughness. Start the name of a `glow` material with `screen`, such as
+`slot-machine.screen-bright.glow`, and its faces play like a screen. With `blink` they
+pulse like a lamp. Both also light the room. `exchange` names two materials without a
+picture that trade places on the front half, for sprites that have a craft's beacons the
+other way round.
+
+A kind that Vanilla draws too, from `props/*.js` or `chairs.js`, can also set `model`.
+`models` names other files by tag, such as `'04F78'` for one in another color, or by
+shape. The kind needs no `copies`, `build` or `surface`: every tag keeps its place and
+turn, and Vanilla keeps its shape. The whole model must fit in the tile.
 
 Older kinds use `import_model.py`, which simplifies a GLB to a triangle budget and
 palette colors, and `props/enhanced/library.js`, which draws the result. New ones should
