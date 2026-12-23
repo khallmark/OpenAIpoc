@@ -71,6 +71,9 @@ class TilePlugin
 		int weather;
 		const Palette &day, &dusk;
 	};
+	// Open the trusted module the player chose and set path to its mod folder, or return null.
+	// The caller unloads it.
+	static void *open(UString &path);
 	static up<TilePlugin> load();
 	~TilePlugin();
 	bool city(const GameState &state, Vec2<int> size, Vec2<int> origin, const Palette &palette);
