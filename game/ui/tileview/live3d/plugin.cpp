@@ -144,8 +144,12 @@ struct View
 			latest.assign(city.layout, city.layout + 100000);
 			changed = now;
 		}
-		// A collapse changes the city many times. Build it once, when that is over.
-		if (requested != latest && !pending.valid() && (!this->city || now - changed > 1s))
+		// A collapse changes the city many times. Build it once, when that is over. A paused game
+		// may hold a building up long after the hit that brings it down.
+		const bool falls = std::any_of(frame.objects, frame.objects + frame.objectCount,
+		                               [](const OASceneObject &object) { return object.cell; });
+		if (requested != latest && !pending.valid() &&
+		    (!this->city || (!falls && now - changed > 1s)))
 		{
 			if (tiles.empty())
 			{
@@ -174,8 +178,6 @@ struct View
 			               });
 		}
 		// The new city lacks the parts that are still falling.
-		const bool falls = std::any_of(frame.objects, frame.objects + frame.objectCount,
-		                               [](const OASceneObject &object) { return object.cell; });
 		if (!falls && pending.valid() && pending.wait_for(0ms) == std::future_status::ready)
 		{
 			last = std::exchange(this->city, pending.get());
