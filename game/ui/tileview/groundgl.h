@@ -4,6 +4,8 @@
 #include "library/sp.h"
 #include "library/vec.h"
 #include <array>
+#include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -34,10 +36,26 @@ struct GroundMesh
 	std::vector<Batch> batches;
 	std::vector<std::array<uint16_t, 4>> instances, sprites;
 	std::vector<int> finishes, tops;
+	// A live map: count up after changing the instances and batches.
+	uint64_t revision = 0;
+	// Parts between tiles, such as a sliding door. Like an instance, but not rounded.
+	struct Loose
+	{
+		std::array<float, 4> cell;
+		int start, count;
+	};
+	std::vector<Loose> loose;
 	std::vector<uint16_t> rearFinishes(const std::vector<int> &windows) const;
 	static GroundMesh decode(const std::vector<uint8_t> &data, size_t layout);
 	bool visibleEffect(const GroundCamera &camera, Vec2<int> viewport, bool lift) const;
 	void drawMotion(const GroundCamera &camera, Vec2<int> viewport, Colour *pixels) const;
+};
+
+// How the scenery is lit, for what else is drawn into it.
+struct GroundStage
+{
+	const float *sky, *room, *key, *fog;
+	float haze;
 };
 
 struct GroundCamera
@@ -51,6 +69,11 @@ struct GroundCamera
 	const GroundFx *effects = nullptr;
 	bool lit = false;
 	bool spill = true;
+	// Called with the opaque scenery drawn and glass still to come. It may change any state
+	// but the frame buffer.
+	const std::function<void(const GroundStage &)> *actors = nullptr;
+	// The same after the glass, for whoever must not get lost behind the beam of a lift.
+	const std::function<void(const GroundStage &)> *riders = nullptr;
 };
 
 // One renderer per static layout. Floor cuts also change the shadow casters.

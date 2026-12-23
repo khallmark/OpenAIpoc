@@ -80,14 +80,19 @@ struct GroundGL::State : ExplorerGL
 	std::vector<size_t> paneOrder;
 	bool pairs = false;
 
-	void initGlass(const GroundMesh &map)
+	std::vector<uint16_t> finishes(const GroundMesh &map) const
 	{
 		int set = std::atoi(map.tileset.c_str());
 		std::vector<int> windows;
 		for (auto &row : paneIds)
 			if (row[0] == set)
 				windows.push_back(row[1]);
-		rears = upload(map.rearFinishes(windows));
+		return map.rearFinishes(windows);
+	}
+
+	void initGlass(const GroundMesh &map)
+	{
+		rears = upload(finishes(map));
 		glEnableVertexAttribArray(4);
 		glVertexAttribDivisor(4, 1);
 		glVertexAttribPointer(4, 1, GL_UNSIGNED_SHORT, false, 0, nullptr);
@@ -103,55 +108,76 @@ struct GroundGL::State : ExplorerGL
 				glTexParameteri(GL_TEXTURE_2D, key, GL_NEAREST);
 		}
 		glActiveTexture(GL_TEXTURE0);
+		glaze(map);
+	}
+
+	// What a pane's picture alone decides. Reading it takes far longer than placing the pane,
+	// and a live map places all of them again after every hit.
+	std::map<std::pair<int, bool>, Pane> looks;
+	const Pane &pane(const GroundMesh &map, int set, int id, bool sheet)
+	{
+		auto [found, fresh] = looks.try_emplace({id, sheet});
+		auto &p = found->second;
+		if (!fresh)
+			return p;
+		for (auto &curve : curves)
+			if (curve.set == set && curve.sprite == id)
+				p.shell = curve.shape;
+		// Full art alternates painted texels. Adjacent paint marks a frame,
+		// which must retain its texture instead of using a uniform tint.
+		int step = 2048 / map.atlasSize.x;
+		auto pixel = [&](int x, int y)
+		{
+			size_t index =
+			    ((id / 32 * 80 + y) / step) * map.atlasSize.x + (id % 32 * 64 + x) / step;
+			return index < map.atlas.size() ? map.atlas[index] : Colour(0, 0, 0, 0);
+		};
+		int parity[2]{}, texels = 0, sum[3]{};
+		for (int y = 0; y < 80; y += step)
+			for (int x = 0; x < 64; x += step)
+			{
+				auto c = pixel(x, y);
+				if (c.a > 127)
+					++parity[(x + y) % 2];
+				if (x < 8 || x >= 56 || y < 16)
+					continue;
+				if (c.a <= 127)
+				{
+					if (step > 1)
+						sheet = false;
+					continue;
+				}
+				if (step == 1 && (pixel(x + 1, y).a > 127 || pixel(x, y + 1).a > 127))
+					sheet = false;
+				++texels;
+				sum[0] += c.r;
+				sum[1] += c.g;
+				sum[2] += c.b;
+			}
+		p.even = step == 1 && parity[0] > 9 * parity[1];
+		if (sheet && texels)
+			for (int i = 0; i < 3; ++i)
+				p.tint[i] = std::round(257. * sum[i] / texels) / 65535.;
+		return p;
+	}
+
+	void glaze(const GroundMesh &map)
+	{
+		panes.clear();
+		paneOrder.clear();
+		pairs = false;
+		int set = std::atoi(map.tileset.c_str());
 		std::map<std::tuple<int, std::string, std::array<float, 3>>, size_t> groups;
 		std::vector<std::vector<size_t>> runs;
 		for (auto &b : map.batches)
 		{
 			if (!b.glass || b.effect == "joined")
 				continue;
-			Pane p{b};
-			int code = map.instances[b.offset / 8][3], id = code >> 3;
+			const int code = map.instances[b.offset / 8][3];
+			Pane p = pane(map, set, code >> 3, b.effect != "membrane");
+			p.batch = b;
 			p.field = code & 4;
-			for (auto &curve : curves)
-				if (curve.set == set && curve.sprite == id)
-					p.shell = curve.shape;
-			// Full art alternates painted texels. Adjacent paint marks a frame,
-			// which must retain its texture instead of using a uniform tint.
-			int step = 2048 / map.atlasSize.x;
-			auto pixel = [&](int x, int y)
-			{
-				size_t index =
-				    ((id / 32 * 80 + y) / step) * map.atlasSize.x + (id % 32 * 64 + x) / step;
-				return index < map.atlas.size() ? map.atlas[index] : Colour(0, 0, 0, 0);
-			};
-			int parity[2]{}, texels = 0, sum[3]{};
-			bool sheet = b.effect != "membrane";
-			for (int y = 0; y < 80; y += step)
-				for (int x = 0; x < 64; x += step)
-				{
-					auto c = pixel(x, y);
-					if (c.a > 127)
-						++parity[(x + y) % 2];
-					if (x < 8 || x >= 56 || y < 16)
-						continue;
-					if (c.a <= 127)
-					{
-						if (step > 1)
-							sheet = false;
-						continue;
-					}
-					if (step == 1 && (pixel(x + 1, y).a > 127 || pixel(x, y + 1).a > 127))
-						sheet = false;
-					++texels;
-					sum[0] += c.r;
-					sum[1] += c.g;
-					sum[2] += c.b;
-				}
-			p.even = step == 1 && parity[0] > 9 * parity[1];
 			pairs |= p.even;
-			if (sheet && texels)
-				for (int i = 0; i < 3; ++i)
-					p.tint[i] = std::round(257. * sum[i] / texels) / 65535.;
 
 			// Match expandPanes: windows blend at their group's first occurrence,
 			// while each field keeps its own position. Opaque frames stay in batch order.
@@ -728,6 +754,29 @@ struct GroundGL::State : ExplorerGL
 	}
 #endif
 
+	uint64_t revision = 0;
+	// Take over the instances and batches of a live map.
+	void replace(const GroundMesh &map)
+	{
+		revision = map.revision;
+		auto store = [](GLuint buffer, const auto &data)
+		{
+			glBindBuffer(GL_ARRAY_BUFFER, buffer);
+			glBufferData(GL_ARRAY_BUFFER, data.size() * sizeof(data[0]), data.data(),
+			             GL_DYNAMIC_DRAW);
+		};
+#ifdef GROUND_COMPOSITE
+		store(rears, finishes(map));
+		glaze(map);
+		trackLifts(map, map.instances);
+		skyReady = false;
+		lightsReady = false;
+#endif
+		store(instances, map.instances);
+		shadowKey = {-1, false, false};
+		savedView = {};
+	}
+
 	template <typename T> GLuint upload(const T &data)
 	{
 		GLuint name;
@@ -849,6 +898,7 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		glEnableVertexAttribArray(2);
 		glVertexAttribDivisor(2, 1);
 		instances = upload(map.instances);
+		revision = map.revision;
 		if (!map.sprites.empty())
 			sprites = upload(map.sprites);
 		return glGetError() == GL_NO_ERROR;
@@ -902,6 +952,8 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 
 	void draw(const GroundMesh &map, GroundCamera camera)
 	{
+		if (revision != map.revision)
+			replace(map);
 #ifdef GROUND_FX
 		static const GroundFx empty;
 		const auto &fx = camera.effects ? *camera.effects : empty;
@@ -1011,6 +1063,13 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 				glActiveTexture(GL_TEXTURE0);
 			}
 		}
+#ifdef GROUND_COMPOSITE
+		const auto stage = [&]() -> GroundStage
+		{
+			const auto &rig = groundRigs[profile];
+			return {rig.sky, rig.room, rig.key, rig.fog, camera.lit ? rig.haze[0] : 0};
+		};
+#endif
 		double phase = animate ? fmod(camera.milliseconds, 2000.) / 2000. : .28;
 		double pulse = .5 - .5 * cos(phase * 2 * acos(-1.));
 #ifdef GROUND_COMPOSITE
@@ -1019,6 +1078,14 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		compose(map, camera, cut, emit, pulse);
 		if (cut == w)
 			return;
+		if (camera.actors)
+		{
+			(*camera.actors)(stage());
+			glBindVertexArray(0);
+			glBindBuffer(GL_ARRAY_BUFFER, instances);
+			glActiveTexture(GL_TEXTURE0);
+			glUseProgram(program);
+		}
 #endif
 #ifdef GROUND_FX
 		// Glass must test against solid actors and debris, including on a cached frame.
@@ -1037,6 +1104,19 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 				continue;
 			placement(span.slot * 8);
 			glDrawArraysInstanced(GL_TRIANGLES, map.rotorStart, map.rotorCount, 1);
+		}
+		if (!map.loose.empty())
+		{
+			glDisableVertexAttribArray(2);
+			glDisableVertexAttribArray(4);
+			for (const auto &part : map.loose)
+			{
+				glVertexAttrib4fv(2, part.cell.data());
+				glVertexAttrib1f(4, std::floor(part.cell[3] / 8));
+				glDrawArrays(GL_TRIANGLES, part.start, part.count);
+			}
+			glEnableVertexAttribArray(2);
+			glEnableVertexAttribArray(4);
 		}
 		glUniform1f(glGetUniformLocation(program, "spin"), 0);
 		if (camera.lit && !camera.mesh && haloCount)
@@ -1106,6 +1186,8 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		else
 			glassLayers(map, camera);
 		glUniform1i(glGetUniformLocation(program, "glazing"), 0);
+		if (camera.riders)
+			(*camera.riders)(stage());
 #endif
 		glDepthMask(GL_TRUE);
 		glDisable(GL_BLEND);
