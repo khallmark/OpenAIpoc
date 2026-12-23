@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # /// script
-# dependencies = ["numpy", "pillow", "meshoptimizer"]
+# dependencies = ["numpy", "pillow"]
 # ///
 """Pack the model library's people, aliens and hand-held items for the live 3D battle.
 

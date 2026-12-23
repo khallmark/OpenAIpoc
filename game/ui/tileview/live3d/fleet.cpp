@@ -20,6 +20,9 @@ constexpr int SMALL_PICTURE = 128;
 constexpr int CLOSE_MODELS = 8;
 // Where the simpler shape would show: its error in pixels.
 constexpr double VISIBLE_ERROR = .75;
+// A simpler shape must beat that by this much, so that a view at the limit does not flicker.
+// Keep both as they are in models/tiers.js.
+constexpr double HOLD_LEVEL = 1.15;
 
 // The shapes of light. Jet is one unit long and points along -Z from the origin.
 enum Shape
@@ -422,13 +425,25 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 			hull = damaged;
 	if (!hull)
 		return false;
-	auto level = [scale](const Model &model)
+	auto &known = levels[object.id ? object.id : ""];
+	known.first = frames;
+	// The hull is mount -1. Another model on the same mount starts afresh.
+	auto level = [&](const Model &model, int mount)
 	{
-		int best = 0;
-		for (const auto &part : model.parts)
-			if (part.error * scale <= VISIBLE_ERROR)
-				best = std::max(best, part.level);
-		return best;
+		const auto simplest = [&](double limit)
+		{
+			int best = 0;
+			for (const auto &part : model.parts)
+				if (part.error * scale <= limit)
+					best = std::max(best, part.level);
+			return best;
+		};
+		int best = simplest(VISIBLE_ERROR);
+		auto &[drawn, last] = known.second[mount];
+		if (object.id && drawn == &model && best > last)
+			best = std::max(last, simplest(VISIBLE_ERROR / HOLD_LEVEL));
+		drawn = &model;
+		return last = best;
 	};
 	// Library axes: X to port, Y up and the nose along Z. See craft.js.
 	const float a = object.facing + float(City3D::pi), u = cos(a), v = sin(a);
@@ -467,7 +482,7 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 	                      object.position[0], object.position[1], z, 1);
 	const auto before = pieces.size();
 	const float burner = object.burner, thrust = std::max(object.thrust, burner);
-	pieces.push_back({hull, place, level(*hull), thrust, burner, INFINITY});
+	pieces.push_back({hull, place, level(*hull, -1), thrust, burner, INFINITY});
 	for (int i = 0; i < object.mountCount; i++)
 	{
 		if (object.mounts[i].slot < 0)
@@ -485,7 +500,7 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 			return false;
 		}
 		const float shot = object.mounts[i].shot;
-		pieces.push_back({item, place * slot->second.place, level(*item), thrust, burner,
+		pieces.push_back({item, place * slot->second.place, level(*item, i), thrust, burner,
 		                  shot < 0 ? INFINITY : shot});
 	}
 	return true;
@@ -986,6 +1001,8 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 		else
 			++it;
 	}
+	for (auto it = levels.begin(); it != levels.end();)
+		it = it->second.first == frames ? std::next(it) : levels.erase(it);
 	std::vector<Model *> close;
 	for (auto &[key, model] : models)
 		if (model.full[0])

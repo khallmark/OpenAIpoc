@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 # /// script
-# dependencies = ["numpy", "pillow", "meshoptimizer"]
+# dependencies = ["numpy", "pillow"]
 # ///
 """Pack the model library's vehicles and vehicle equipment for the live3d mod.
 
   uv run tools/bake_live3d.py build/mods/live3d/models.dat
 
 The GLB files stay the only source. Every model keeps its full detail as level
-0 and gains simpler levels. Each level states its largest error in model units,
-so the renderer can pick one from the size on screen. Equipment is stored apart
-from the hulls and joins them at the sockets named by the game's layout slot.
+0, and its simpler levels are the ones that models/tiers.py put into the same
+GLB. Each level states its largest error in model units, so the renderer can
+pick one from the size on screen. Equipment is stored apart from the hulls and
+joins them at the sockets named by the game's layout slot.
 
 The header is text, one record per line, and ends at a blank line. Offsets are
 in bytes from there. All binary data is little endian:
@@ -48,14 +49,12 @@ import struct
 import sys
 from pathlib import Path
 
-import meshoptimizer
 import numpy as np
 from PIL import Image
 
 LIBRARY = Path(__file__).parent / "city-explorer/models/glb"
 EFFECTS = LIBRARY.parent / "effects.glb"
 SHAPES = ("flame", "flash", "shield")  # Its ring is for looks that the game does not draw.
-RATIOS = (0.35, 0.1, 0.03)
 SHARP_ZOOM = 12  # Pixels per unit up to which the colour stays sharp
 TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
@@ -134,20 +133,25 @@ def corners(glb: Glb, primitive: dict, world: np.ndarray) -> np.ndarray:
     return np.hstack([points, normals, uv]).astype("<f4")
 
 
-def simplify(indices: np.ndarray, vertices: np.ndarray, ratio: float) -> tuple[np.ndarray, float]:
-    """Return fewer triangles over the same vertices and the error in units."""
-    positions = np.ascontiguousarray(vertices[:, :3], np.float32)
-    target = max(12, int(len(indices) * ratio) // 3 * 3)
-    out, error = np.zeros(len(indices), np.uint32), np.zeros(1, np.float32)
-    count = meshoptimizer.simplify(out, indices, positions, target_index_count=target,
-                                   target_error=0.2, result_error=error,
-                                   options=meshoptimizer.SIMPLIFY_PRUNE)
-    # Many small closed parts can stop the careful method early. Far away only
-    # the silhouette matters, so let the other method merge them.
-    if count > target * 2:
-        count = meshoptimizer.simplify_sloppy(out, indices, positions, target_index_count=target,
-                                              target_error=0.2, result_error=error)
-    return out[:count].copy(), float(error[0]) * float(meshoptimizer.simplify_scale(positions))
+def errors(glb: Glb) -> list[float]:
+    """The largest error of each simpler level. A new model has none until models/tiers.py ran."""
+    return glb.info.get("levels", {}).get("errors", [])
+
+
+def simpler(glb: Glb, node: dict, part: int) -> list[np.ndarray]:
+    """The triangles of one primitive at each simpler level that models/tiers.py put into the GLB."""
+    nodes, meshes = glb.json["nodes"], glb.json["meshes"]
+    full = meshes[node["mesh"]]["primitives"][part]
+    ids = node.get("extensions", {}).get("MSFT_lod", {}).get("ids")
+    if not ids:  # A node without levels never changes.
+        return [glb.array(full["indices"])] * len(errors(glb))
+    out = []
+    for step in ids:
+        # A level may not need a material at all.
+        same = [p for p in meshes[nodes[step]["mesh"]]["primitives"]
+                if p["attributes"]["POSITION"] == full["attributes"]["POSITION"]]
+        out.append(glb.array(same[0]["indices"]) if same else np.zeros(0, np.uint32))
+    return out
 
 
 def material(glb: Glb, index: int) -> tuple:
@@ -227,7 +231,7 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
     for node, world in glb.nodes():
         if node.get("name") == "mount":
             mount = np.linalg.inv(world)
-    groups: dict[tuple, list[np.ndarray]] = {}
+    groups: dict[tuple, list[list[np.ndarray]]] = {}  # by paint, then by level
     vertices, base, records, moves = [], 0, [], 0
     slots = glb.info.get("slots") or {}
     model, everything = glb.info["id"], []
@@ -260,10 +264,10 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
             top = np.max([points.max(axis=0) for points in shape], axis=0)
             records.append(row("move", kind, top[2], top[0], *world.T.reshape(-1)))
             world = np.eye(4)
-        for p in glb.json["meshes"][node["mesh"]]["primitives"]:
+        for k, p in enumerate(glb.json["meshes"][node["mesh"]]["primitives"]):
             vertices.append(corners(glb, p, world))
             points = vertices[-1][:, :3]
-            faces = glb.array(p["indices"]).astype(np.uint32) + base
+            faces = [glb.array(p["indices"]), *simpler(glb, node, k)]
             paint, called = material(glb, p["material"]), names[p["material"]]
             working = pod and called.endswith("glow")
             if working and glb.info["fits"] == "weapon":
@@ -273,20 +277,18 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
             # The fibres of a disruptor carry the light of the core they grow on.
             if core is not None and called == f"{model}.shag.hide":
                 paint, working = (*paint[:6], *(core * 0.55)), True
-            groups.setdefault((*paint, int(working), move), []).append(faces)
+            groups.setdefault((*paint, int(working), move), []).append(
+                [f.astype(np.uint32) + base for f in faces])
             base += len(points)
     vertex, points = np.vstack(vertices), np.vstack(everything)
     records.append(row("size", *points.min(axis=0), *points.max(axis=0)))
     for way in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 0, 1)):
         records.append(row("end", *points[(points @ way).argmax()]))
-    shapes = {key: np.concatenate(faces) for key, faces in groups.items()}
+    shapes = {key: [np.concatenate(level) for level in zip(*faces)] for key, faces in groups.items()}
     index, first = [], 0
-    for level, ratio in enumerate((1.0, *RATIOS)):
-        # Lamps are a few triangles each and set the colour of a distant craft.
-        made = {k: simplify(f, vertex, ratio) if level and k[0] else (f, 0.0)
-                for k, f in shapes.items()}
-        error = max(e for _, e in made.values())
-        for key, (faces, _) in made.items():
+    for level, error in enumerate((0, *errors(glb))):
+        for key, made in shapes.items():
+            faces = made[level]
             if len(faces):
                 values = " ".join(f"{v:.6g}" for v in key)
                 records.append(f"part {level} {error:.6g} {first} {len(faces)} {values}")
@@ -294,7 +296,7 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
                 first += len(faces)
     pictures, pixels, size = maps(glb), b"", 0
     if pictures:
-        painted = np.concatenate([f for k, f in shapes.items() if k[0]])
+        painted = np.concatenate([f[0] for k, f in shapes.items() if k[0]])
         size = texture_size(vertex, painted, max(i.width for i in pictures.values()))
         for name, side in (("color", size), ("surface", size // 2), ("normal", size // 2)):
             picture = pictures[name]
