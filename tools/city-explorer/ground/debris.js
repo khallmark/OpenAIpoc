@@ -32,6 +32,9 @@ const materials = Object.fromEntries(Object.entries({
     }
 }).map(([set, names]) => [set, new Map(Object.entries(names).flatMap(([name, ids]) => range(ids).map(id => [id, name])))]));
 
+// Whether a tileset breaks into pieces. All others keep their boxes.
+export const breaks = set => set in materials;
+
 // Pieces wanted per part. They shrink together to stay inside the budget.
 const wanted = {wood: 5, streaked: 5, slab: 6, carpet: 6, wall: 6, panel: 6, rail: 6, fill: 10, metal: 4, glass: 6, fitting: 5};
 // Paint for faces that have none of their own.

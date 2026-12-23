@@ -233,9 +233,9 @@ sprites by material at the top of `debris.js`.
 
 The pieces are models: `../models/source/debris.py` builds several versions of each
 kind and bakes their materials into `../models/glb/debris.glb`. `pieces.js` loads
-the file, `debris.js` picks a version and decides its size, paint and path, and
-`effects.js` draws it. Without the file a fight shows the holes and a note, but no
-pieces.
+the file when Enhanced opens a tileset that needs it, `debris.js` picks a version
+and decides its size, paint and path, and `effects.js` draws it. Without the file a
+fight shows the holes and a note, but no pieces.
 
 Whole objects, such as the four-poster bed, the red car and the two-floor park
 statue, are in the enhanced set only. Each file lists its `copies`: the tag and
