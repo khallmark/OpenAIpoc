@@ -93,7 +93,7 @@ def gleam(name):
     height = n.new("SeparateXYZ", {0: n.pos}).outputs["Z"]
     across = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", height, 2.6 * TALL), 3.3 * TALL))
     band = n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", across, 0.76)), 0.34, 0.14)
-    PAINT[name].update(color=n.mix(band, rgb(0x596161), rgb(0xFFFFFF)), metal=band, rough=0.32)
+    PAINT[name].update(color=n.mix(band, rgb(0x596161), rgb(0xE2E6EA)), metal=n.math("MULTIPLY", band, 0.7), rough=0.36)
 
 
 def drum(k):
