@@ -79,8 +79,12 @@ class TileView : public Stage, public TileTransform
 	// The segment under a screen position, from the top of the map to the bottom, and
 	// clipped to it: at a low angle the ends lie far outside.
 	std::pair<Vec3<float>, Vec3<float>> clickRay(Vec2<float> screen) const;
-	// How far along a line down into the map the 3D view starts to show buildings.
-	float shownFrom(Vec3<double> start, Vec3<double> way, double from, double to) const;
+	// The next stretch of a line down into the map that the 3D view does not leave out.
+	std::pair<float, float> shown(Vec3<double> start, Vec3<double> way, double from,
+	                              double to) const;
+	// How high the 3D view shows this point of the map, in voxels, when what stands there rises
+	// this far behind the cut. A whole building follows its lowest tile, see OASceneFrame::tops.
+	double openTop(Vec3<double> cut, Vec2<double> at, double back) const;
 	// The camera in voxels, centered on the middle of the screen at this height.
 	CityCamera sceneCamera(float z) const;
 	// How far in front of the middle of the screen the 3D view starts to lower buildings, which

@@ -139,6 +139,9 @@ extern "C"
 		// farther than `cut` toward the viewer may be drawn: buildings that would hide the
 		// street from a low camera. See CityCamera::depth.
 		double yaw, pitch, scale, center[3], cut;
+		// 100 x 100. How high the building on this tile may stand, above zero, so that all of
+		// it is lowered as one. Zero where there is no building and the cutaway decides.
+		const float *tops;
 		OASceneObject *objects;
 		int32_t objectCount;
 		// Light the city by the game's clock instead of by its fading palette. The weather

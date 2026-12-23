@@ -195,23 +195,31 @@ void main(){
         };
         shaders.cityFragment = shaders.cityFragment.replace(/\bcenter\b/g, 'focus');
         // Lower what stands in front of that point to the street, and let it rise again behind
-        // it. Each tile keeps its own roof, so a building never shows its inside, and moves as
-        // one piece. TileView::clickRay() follows the same heights.
+        // it. Each tile keeps its own roof, and all tiles of a building end at one height, so it
+        // never shows its inside. TileView::shown() follows the same heights.
         // For a part of a falling building the center moves up by `drop`, see State::fall(). The cut
         // stays where it was, so the part sinks behind it with its roof on.
         const surface = `
 uniform float drop;
+uniform highp sampler2D tops; // see OASceneFrame::tops
 float level(){float z=center.z-drop;return clamp(z,24.,60.)+4.*max(0.,z-200.)+drop;}
-float slope(vec2 p){return center.z-4.*(dot(p-center.xy,angle.xy)+48.);}`;
+float slope(vec2 p){return center.z-4.*(dot(p-center.xy,angle.xy)+48.);}
+float building(vec2 p){return texelFetch(tops,clamp(ivec2(floor(p/32.)),ivec2(0),ivec2(99)),0).r;}
+float top(vec2 p){
+ float own=building(p);
+ return own>0.?own+drop:max(level(),slope(p));
+}`;
         edit('cityVertex', 'gl_Position=project(world);', 'gl_Position=lowered(world);');
         edit('cityVertex', 'void main(){', `out float sunk; // how far below its own height this is drawn
-flat out vec3 column; // the middle of the tile, and 1 for a model, 2 for terrain or 0 if wider${surface}
+// The middle of a tile, and 1 for its own model, 3 for a wider one of its building, 2 for
+// terrain or 0 for the rest.
+flat out vec3 column;${surface}
 bool upright=false;
 vec4 lowered(vec3 p){
  // Walls end at that height instead. Lowering one would squeeze its windows. Hills are lowered
  // point by point, or neighbours would come apart: they have no walls in between.
- float top=max(level(),slope(column.z==1.?column.xy:p.xy));
- sunk=casting||upright?0.:max(0.,p.z-top);
+ float most=column.z==2.?max(level(),slope(p.xy)):top(column.z>0.?column.xy:p.xy);
+ sunk=casting||upright?0.:max(0.,p.z-most);
  vec4 at=project(vec3(p.xy,p.z-sunk));
  // What was highest stays on top.
  at.z-=sunk*8e-7;
@@ -225,6 +233,7 @@ void main(){
    upright=abs(n.z)<.2*length(n);
    vec2 reach=max(max(abs(a.xy),abs(b.xy)),abs(c.xy)),middle=floor(pose.xy/32.)*32.+16.;
    if(max(reach.x,reach.y)<17. && distance(pose.xy,middle)<.1)column=vec3(middle,1.);
+   else if(building(pose.xy)>0.)column=vec3(middle,3.);
    // The banks of the hills in citymodules.cpp, by their size and their grass or soil.
    vec2 page=floor(modelData(index+1).xy/vec2(80.,64.));
    if(reach==vec2(16.) && (page==vec2(2.,0.)||page==vec2(28.,1.)||page==vec2(29.,1.))){column.z=2.;upright=false;}`);
@@ -244,7 +253,7 @@ ${inputs}
 uniform vec4 angle;
 uniform sampler3D voxels;
 uniform vec3 toward;${surface}
-float shown(){return max(level(),slope(column.z==1.?column.xy:world.xy));}
+float shown(){return top(column.z>0.?column.xy:world.xy);}
 uvec2 cell(usampler3D cells,vec3 at){return texelFetch(cells,clamp(ivec3(floor(at/vec3(32,32,16))),ivec3(0),ivec3(99,99,9)),0).rg;}
 // The value of the part that this surface belongs to. That is the cell just behind it, or the one
 // in front when seen from inside. The second value counts where the cutaway lowers a building, see
@@ -260,6 +269,8 @@ uint part(usampler3D cells){
 bool leftOut(){
  if(column.z==2.)return false;
  if(sunk==0.)return world.z>shown()+.01;
+ // Halls and domes are hollow, and keep their roofs.
+ if(building(column.z>0.?column.xy:world.xy)>0.)return false;
  // A tube, a bridge, a tree or a lamp over open ground would only cover the street. Low walls
  // around the lots reach up to 30 and have nothing below them.
  return world.z>30.1 && textureLod(voxels,vec3(world.xy/3200.,2.5/24.),0.).r>.5 &&

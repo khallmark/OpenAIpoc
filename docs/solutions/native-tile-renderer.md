@@ -122,10 +122,13 @@ missile evasion matrix, so those looks are left out.
 The flame, flash and shield shapes come from `tools/city-explorer/models/effects.glb`,
 which the pack also holds. The module refuses a pack without them.
 
-Close to the street, buildings in front of the point looked at are lowered to it, each
-tile with its own roof, and rise again behind it. The classic angle and zoom lower
-nothing. `TileView::sceneCut()` places this cutaway, `lowered()` in
-`tools/bake_viewer_shaders.mjs` draws it and `TileView::shownFrom()` keeps clicks to what
+Close to the street, buildings in front of the point looked at are lowered to it with
+their roofs on, and rise again behind it. The classic angle and zoom lower nothing. A
+building has one height, that of its lowest tile (`OASceneFrame::tops`), since many
+models are hollow and a step would show their insides. `CityInput::findMasses()` decides
+what one building is: the parts of a lot, or of the city wall, that join above the second
+storey. `TileView::sceneCut()` places this cutaway, `lowered()` in
+`tools/bake_viewer_shaders.mjs` draws it and `TileView::shown()` keeps clicks to what
 is shown. Change their numbers together. Only the depth passes (`cityDepth`, `cityFallen`)
 discard what is left out. Hills are lowered point by point, since they have no walls to
 fill a step. A building that collapses there sinks behind the same cut with its roof on. Each
