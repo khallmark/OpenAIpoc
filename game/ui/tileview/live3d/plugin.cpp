@@ -31,8 +31,7 @@ std::vector<int> owners(const CityMesh &mesh)
 			Point p[4];
 			for (int i = 0; i < 4; i++)
 				p[i] = item.world(q.points[i]);
-			const auto steps = [](Point a, Point b)
-			{
+			const auto steps = [](Point a, Point b) {
 				return 1 + int(std::max({std::abs(a.x - b.x), std::abs(a.y - b.y),
 				                         std::abs(a.z - b.z)}) /
 				               8);
@@ -91,6 +90,54 @@ void cover(CityMesh &mesh)
 		    mesh.scene.parts[p + 10000] == City3D::Part::Original)
 			mesh.faces.push_back(
 			    {{p % 100, p / 100 % 100, p / 10000}, id, 4, 16, 0, 0, 32, 32, id});
+	}
+}
+
+// Paint the paving under a Space Port's fins in its own bluer shades, over the usual one, which
+// other places share. buildings.js does the same for the published scenes.
+void pave(CityMesh &mesh, std::vector<int> &owner)
+{
+	std::map<int, sp<City3D::Model>> floors;
+	for (const int p : mesh.scene.decks)
+	{
+		const int t = mesh.layout[p];
+		auto &floor = floors[t];
+		if (!floor)
+		{
+			// To the right of the tiles' own pictures the atlas is empty.
+			constexpr int width = 67, height = 35;
+			const int left = 32 * 80 + 8 + (int(floors.size()) - 1) * 80, top = 8;
+			for (int y = 0; y <= 32; y++)
+				for (int x = 0; x <= 64; x++)
+				{
+					// Reach past the diamond without pulling soil into the filtered seams.
+					const int edge = (std::abs(x - 32) + 1) / 2;
+					const int v = std::max(edge, std::min(y, 32 - edge));
+					int c = mesh.tiles[t].sprite[65 * v + x];
+					if (!c)
+						c = t == 941 ? 22 : 24;
+					// Keep the guide lights, crosshairs and dots as they are.
+					mesh.scene.atlas[(top + y + 1) * City3D::atlasWidth + left + x + 1] =
+					    c == 22 || c == 24 ? c + 1 : c;
+				}
+			const City3D::Sheet sheet{left, top, width, height};
+			floor = mksp<City3D::Model>();
+			City3D::Quad quad{
+			    {Point{-16, -16, 16.04}, {16, -16, 16.04}, {16, 16, 16.04}, {-16, 16, 16.04}},
+			    {},
+			    1,
+			    -1,
+			    uint8_t(t >= 941 ? 2 : 0)};
+			for (int i = 0; i < 4; i++)
+				quad.uv[i] = sheet(33 + quad.points[i].x - quad.points[i].y,
+				                   17 + (quad.points[i].x + quad.points[i].y) / 2);
+			floor->quads.push_back(quad);
+		}
+		mesh.scene.instances.push_back(
+		    {floor, {p % 100 * 32 + 16, p / 100 % 100 * 32 + 16, p / 10000 * 16}, 0, 24});
+		// It lies just inside the cell above, and goes when the paving does.
+		if (p < 90000 && !mesh.layout[p + 10000])
+			owner[p + 10000] = p;
 	}
 }
 
@@ -172,6 +219,7 @@ struct View
 				               mesh.build();
 				               cover(mesh);
 				               next->owner = owners(mesh);
+				               pave(mesh, next->owner);
 				               next->light = mkup<CityLightMap>(mesh, day, dusk);
 				               next->ground = mkup<Ground>(mesh);
 				               return next;

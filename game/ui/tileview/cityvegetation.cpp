@@ -112,8 +112,7 @@ void plant(Model &m, Tree tree, double ground, double clearance)
 	bool round = (ground && c.h <= 10) || (c.stem >= 4 && c.w <= 5);
 	auto skirt = ring(r, c.stem + crown * .11, 0),
 	     middle = ring(r * (round ? .93 : .6), c.stem + crown * .59, .29);
-	auto skin = [&](double a, double b, double z)
-	{
+	auto skin = [&](double a, double b, double z) {
 		return UV{c.x + (a - x - b + y) * .81, c.y + (ground + h - z) * (c.h - c.stem - 1) / crown};
 	};
 	for (int i = 0; i < 6; i++)
@@ -150,8 +149,11 @@ void monument(Model &m, int radius)
 	m.frustum(1, -4, .8, 16, 1, -4, .7, 18, silver, 19);
 }
 
-void shaft(Model &m, int t, double radius)
+void shaft(Model &m, int t, double radius, bool apron)
 {
+	// The Space Port's liner is a GLB. Its outer sides still show the sprite's stone.
+	if (apron)
+		m = *authored("port-shaft");
 	auto ring = [](double a, double r, double z) { return Point{r * cos(a), r * sin(a), z}; };
 	auto corner = [&](double a, double z)
 	{ return ring(a, 16 / std::max(std::abs(cos(a)), std::abs(sin(a))), z); };
@@ -165,6 +167,8 @@ void shaft(Model &m, int t, double radius)
 	{
 		double a = i * pi / 16, b = (i + 1) * pi / 16;
 		m.quad(corner(a, 0), corner(b, 0), corner(b, 16), corner(a, 16), stone);
+		if (apron)
+			continue;
 		m.quad(corner(a, 16), corner(b, 16), ring(b, radius, 16), ring(a, radius, 16),
 		       t == 13 ? 22 : lip);
 		m.quad(ring(a, radius, 16), ring(b, radius, 16), ring(b, radius - .5, 15),
@@ -303,8 +307,7 @@ void Builder::vegetation()
 	auto landscape = [&](Model &m, int t)
 	{
 		int left = ox + 8, top = oy + 4 + 60 * (t - 94);
-		auto surface = [](int c)
-		{
+		auto surface = [](int c) {
 			return c > 27 && c != 50 && c != 86 && c != 87 && (c < 102 || c > 111) && c != 145 &&
 			       c != 147;
 		};
@@ -378,7 +381,8 @@ void Builder::vegetation()
 			continue;
 		if (t == 13 || t == 177 || t == 211)
 		{
-			auto &m = shapes[t];
+			const bool port = t == 13 && aprons.count(apron(p));
+			auto &m = shapes[port ? -1 : t];
 			if (!m)
 			{
 				m = mksp<Model>();
@@ -389,7 +393,7 @@ void Builder::vegetation()
 					int rim = 0;
 					while (rim < 32 && occupied(t, 16 * 32 + rim))
 						rim++;
-					shaft(*m, t, 16 - rim * .5);
+					shaft(*m, t, 16 - rim * .5, port);
 				}
 			}
 			if (t == 211 && occupied(tile(p - 10000), 15 * 1024))

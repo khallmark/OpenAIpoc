@@ -178,27 +178,21 @@ const vegetation=new Set();
  // The clean and derelict shafts share an L-shaped collision mask. Revolve
  // the fluted inner lining and extend the four lips to the pavement.
  function shaft(t,apron){
-  const shape=model(),{quad}=shape;
+  // The Space Port's liner is a GLB. Its outer sides still show the sprite's stone.
+  const shape=apron?authored('port-shaft'):model(),{quad}=shape;
   let rim=0;
   while(occupied(t,16*32+rim))rim++;
-  // Leave a narrow lip between adjacent liners so the inner wall never
-  // shares a plane with the outside of the tile.
-  const radius=apron?15.9:16-rim/2;
+  const radius=16-rim/2;
   const ring=(a,r,z)=>[r*Math.cos(a),r*Math.sin(a),z];
   const corner=(a,z)=>ring(a,16/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),z);
   const lining=(x,y,z)=>uv(t,32+(x-y)*1.04,8+(16-z)*.77);
   const stone=(x,y,z)=>uv(t,32+x-y,32+Math.abs(x+y)/2-z);
-  const lip=apron?23:t===13?22:(x,y)=>uv(171,32+x-y,16+(x+y)/2);
+  const lip=t===13?22:(x,y)=>uv(171,32+x-y,16+(x+y)/2);
   for(let i=0;i<32;i++){
    const a=i*Math.PI/16,b=(i+1)*Math.PI/16;
    quad(corner(a,0),corner(b,0),corner(b,16),corner(a,16),stone);
+   if(apron)continue;
    quad(corner(a,16),corner(b,16),ring(b,radius,16),ring(a,radius,16),lip);
-   if(apron){
-    const stripe=[19,18,17,16,16,16,16,17,18,19,20,21,21,20,19,19][i%16];
-    quad(ring(a,radius,16),ring(b,radius,16),ring(b,radius,0),ring(a,radius,0),stripe);
-    quad([0,0,.1],ring(a,radius,.1),ring(b,radius,.1),[0,0,.1],21);
-    continue;
-   }
    quad(ring(a,radius,16),ring(b,radius,16),ring(b,radius-.5,15),ring(a,radius-.5,15),t===13?20:145);
    quad(ring(a,radius-.5,15),ring(b,radius-.5,15),ring(b,radius-1,0),ring(a,radius-1,0),lining);
    if(i%2===0)quad([0,0,.1],ring(a,radius-1,.1),ring(b,radius-1,.1),ring(b+Math.PI/16,radius-1,.1),t===13?25:87);

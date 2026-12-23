@@ -814,44 +814,6 @@ function enamel(c){
  }
  return enamels.get(c);
 }
-// 478 is the exposed rubble layer, covered by 476. Read the profile from
-// the assembled 474–478 silhouette: u=48+x-y, v=72+(x+y)/2-z.
-function spaceportFin(){
- const shape=model(),{quad}=shape;
- extrusion(shape,-16,16,[[-32,0],[-32,32],[0,32],[0,0]],[241,23,241],241);
- const outline=[[-32,0],[-32,54],[-30,56],[-22,60],[-16,61],[-12,61],
-                [-8,60],[-5,58],[-2,54],[32,0]];
- extrusion(shape,-2,2,outline,[241,23,22,21,20,21,21,22,23],241);
- for(const side of [-1,1]){
-  // Both tailplanes sweep back and rise towards a thinner, clipped tip.
-  const root=2*side,tip=15*side;
-  const a=[root,-31,48],b=[tip,-32,50],c=[tip,-25,50],d=[root,-19,48];
-  const A=[root,-31,46],B=[tip,-32,49],C=[tip,-25,49],D=[root,-19,46];
-  quad(a,b,c,d,22);
-  quad(D,C,B,A,87);
-  quad(a,A,B,b,26);
-  quad(b,B,C,c,24);
-  quad(c,C,D,d,241);
-  // The shorter plate sits inboard, leaving a step along the outer edge.
-  extrusion(shape,side*4,side*13,[[-27,32],[-26,34],[-5,34],[-4,32]],[26,22,24],147);
-  extrusion(shape,side*4,side*9,[[-25,34],[-24,36],[-8,36],[-7,34]],[26,20,23],147);
- }
- return shape;
-}
-function dish([[t]]){
- const shape=model(),{frustum,quad}=shape;
- frustum(0,0,16,0,0,0,16,2,87,241);
- frustum(0,0,14,2,0,0,14,3,27,24);
- rings(shape,0,0,[[10,3],[9,5,87],[5,8,241],[0,8,87]],20);
- const point=(i,r)=>{
-  const a=i*Math.PI/10,u=r*Math.cos(a),h=r*r/18;
-  return [...turnXY(u*.8+h*.6,r*Math.sin(a),t===497?0:2),9+h*.8-u*.6];
- };
- for(let i=0;i<20;i++)for(const r of [0,4])
-  quad(point(i,r),point(i+1,r),point(i+1,r+4),point(i,r+4),t===497?(i<10?16:19):(i<10?241:87));
- frustum(0,0,1,9,t===497?3:-3,0,.7,14,87,19);
- return shape;
-}
 // Double the texel grid so thin mullions and lettering survive filtering.
 function detailSheet(w,h,source){
  const stride=2*w+4,image=new Uint8Array(stride*(2*h+4));
@@ -920,46 +882,6 @@ function starport(rows){
    (a,b,h)=>letters(14*i+a-x+10,115-h));
   quad(point(-10,-2,22),point(10,-2,22),point(10,2,22),point(-10,2,22),68);
   for(const u of [-10,10])quad(point(u<0?u:2,-2,0),point(u<0?u:2,2,0),point(u,2,22),point(u,-2,22),74);
- }
- return shape;
-}
-// The perimeter wall turns through the two corner cells. Sweep the same
-// blue crown around both bends, with the gold collars facing outwards.
-function apronWall([[t]]){
- const shape=model(),{quad}=shape;
- const corner=t===487||t===495,across=t===488||t===496,east=t>=492;
- const path=(s,u,z)=>{
-  if(across)return [s,u,z];
-  if(!corner)return [u-(t===484?16:0),s,z];
-  const sign=t===487?1:-1,a=(s+16)*Math.PI/64;
-  return [sign*(16-(16-u)*Math.sin(a)),16-(16-u)*Math.cos(a),z];
- };
- const panel=(a,b,u,z,U,Z,color)=>quad(path(a,u,z),path(b,u,z),path(b,U,Z),path(a,U,Z),color);
- const steps=corner?12:1;
- for(let i=0;i<steps;i++){
-  const a=i*32/steps-16,b=(i+1)*32/steps-16;
-  for(const side of [-1,1])panel(a,b,side*7,0,side*7,21,across||corner?23:87);
-  for(let j=0;j<10;j++){
-   const arc=k=>[-8*Math.cos(k*Math.PI/10),21+11*Math.sin(k*Math.PI/10)];
-   panel(a,b,...arc(j),...arc(j+1),[11,10,9,7,6,7,8,9,10,11][j]);
-  }
- }
- if(east&&!across&&!corner)for(const a of [-16,0]){
-  panel(a,a+2,7.2,0,7.2,21,74);
-  for(let j=0;j<8;j++){
-   const arc=k=>[-8.4*Math.cos(k*Math.PI/8),21+11.5*Math.sin(k*Math.PI/8)];
-   panel(a,a+2,...arc(j),...arc(j+1),[74,71,68,66,67,70,72,74][j]);
-  }
- }
- if(t===484||t===492){
-  const sign=east?-1:1;
-  for(const [l,r,radius] of [[7,19,16],[19,29,11]]){
-   const point=(x,j)=>[(east?0:-16)+sign*x,radius*Math.cos(j*Math.PI/12),radius*Math.sin(j*Math.PI/12)];
-   for(let j=0;j<12;j++){
-    quad(point(l,j),point(r,j),point(r,j+1),point(l,j+1),[74,72,70,68,66,66,66,67,68,69,71,73][j]);
-    quad(point(r,j),point(r,j+1),point(r,0),point(r,0),l===7?74:87);
-   }
-  }
  }
  return shape;
 }
@@ -1229,12 +1151,12 @@ for(let p=10000;p<layout.length;p++){
   const shape=model();shape.frustum(0,0,16,0,0,0,16,32,[27,27,25,25],87);return shape;
  });
  if([484,486,487,488,492,494,495,496].includes(t)&&layout[p+10000]>=481&&layout[p+10000]<=493)
-  rebuild(p,t===484?2:1,1,2,apronWall,v=>v>=481&&v<=496,enamel);
+  rebuild(p,t===484?2:1,1,2,()=>authored(`port-wall-${t===496?488:t}`),v=>v>=481&&v<=496,enamel);
  if(t===478&&layout[p+100]===477&&layout[p+20000]===474){
-  rebuild(p,1,2,3,spaceportFin,v=>v>=474&&v<=478,enamel);
+  rebuild(p,1,2,3,()=>authored('port-fin'),v=>v>=474&&v<=478,enamel);
   if(footprints[p%10000])aprons.add(apronLevel(p-10000));
  }
- if(t===497||t===506)rebuild(p,1,1,1,dish,null,enamel);
+ if(t===497||t===506)rebuild(p,1,1,1,()=>authored(`port-dish-${t}`),null,enamel);
  if(t===504&&layout[p+7]===516&&layout[p+60002]===518&&layout[p+60105]===527)
   rebuild(p,8,2,7,starport,v=>debris(v)||v>=498&&v<=564&&v!==506);
  if(t===498||t===509)rebuild(p,1,1,1,()=>{
