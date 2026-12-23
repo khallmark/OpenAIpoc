@@ -171,6 +171,7 @@ function domePaint(rows){
  roofs.push({image,slot});
  return (u,v)=>[slot*256+u,1920+v];
 }
+/*cityparts*/
 /*modules*/
 function mesh(){
  const data=[];

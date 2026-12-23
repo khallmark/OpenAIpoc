@@ -55,6 +55,7 @@
 !/models/legacy-weapons.glb
 !/models/legacy-craft.glb
 !/models/effects.glb
+!/models/city-wall.glb
 !/models/*.md
 !/models/*.mjs
 !/models/*.js

@@ -16,6 +16,23 @@ set(CITY_MODEL_SOURCES
 	tileview/citysurface.cpp
 	tileview/citytransit.cpp
 	tileview/cityvegetation.cpp)
+# The City's GLB models, for every target that builds CITY_MODEL_SOURCES.
+set(CITY_MODELS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-wall.glb")
+foreach(model IN LISTS CITY_MODELS)
+	if(NOT EXISTS "${model}")
+		message(FATAL_ERROR "City model ${model} is missing. The game cannot draw its city without it.")
+	endif()
+endforeach()
+set(city_models_dir "${CMAKE_CURRENT_BINARY_DIR}/citymodels")
+set(city_models_script "${CMAKE_SOURCE_DIR}/cmake/CityModels.cmake")
+list(JOIN CITY_MODELS "," city_models)
+add_custom_command(OUTPUT "${city_models_dir}/citymodels.h"
+	COMMAND "${CMAKE_COMMAND}" "-DOUTPUT=${city_models_dir}/citymodels.h" "-DMODELS=${city_models}"
+		-P "${city_models_script}"
+	DEPENDS "${city_models_script}" ${CITY_MODELS} VERBATIM)
+add_custom_target(city_models DEPENDS "${city_models_dir}/citymodels.h")
+set_source_files_properties(tileview/citymodel.cpp PROPERTIES
+	INCLUDE_DIRECTORIES "${city_models_dir}" OBJECT_DEPENDS "${city_models_dir}/citymodels.h")
 
 set (GAMEUI_SOURCE_FILES
 	base/aliencontainmentscreen.cpp
@@ -179,6 +196,7 @@ list(APPEND ALL_HEADER_FILES ${GAMEUI_HEADER_FILES})
 add_library(OpenApoc_GameUI STATIC ${GAMEUI_SOURCE_FILES}
 		${GAMEUI_HEADER_FILES})
 
+add_dependencies(OpenApoc_GameUI city_models)
 target_link_libraries(OpenApoc_GameUI PUBLIC OpenApoc_Library)
 target_link_libraries(OpenApoc_GameUI PUBLIC OpenApoc_Framework)
 target_link_libraries(OpenApoc_GameUI PUBLIC OpenApoc_GameState)
@@ -189,6 +207,7 @@ set_source_files_properties(tileview/tileplugin.cpp PROPERTIES COMPILE_DEFINITIO
 if(NOT IOS)
 	set(voxel_dir "${CMAKE_BINARY_DIR}/mods/voxel")
 	add_library(OpenApoc_Voxel MODULE EXCLUDE_FROM_ALL tileview/voxel/plugin.cpp ${CITY_MODEL_SOURCES})
+	add_dependencies(OpenApoc_Voxel city_models)
 	target_link_libraries(OpenApoc_Voxel PRIVATE OpenApoc_Library Threads::Threads)
 	# The loader looks beside modinfo.xml, including on multi-config generators.
 	set_target_properties(OpenApoc_Voxel PROPERTIES OUTPUT_NAME tiles PREFIX ""
@@ -271,6 +290,7 @@ if(CITY_RENDERER_JS)
 			add_library(OpenApoc_Live3d MODULE EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp
 				tileview/live3d/air.cpp tileview/live3d/fleet.cpp tileview/citygl.cpp
 				tileview/citylight.cpp ${CITY_MODEL_SOURCES} "${live_shaders}" "${model_shaders}")
+			add_dependencies(OpenApoc_Live3d city_models)
 			target_include_directories(OpenApoc_Live3d PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/live3d"
 				"${CMAKE_CURRENT_BINARY_DIR}")
 			target_compile_definitions(OpenApoc_Live3d PRIVATE CITY_GLES)

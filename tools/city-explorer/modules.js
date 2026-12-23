@@ -138,6 +138,14 @@ function model({shadows=false}={}){
  }
  return {vertices,quad,frustum};
 }
+// A shape from the City's GLB models, by its name there.
+const parts=cityParts(CITY_MODELS.map(data=>Uint8Array.from(atob(data),c=>c.charCodeAt(0))));
+function authored(name){
+ if(!parts.has(name))throw Error(`The City's GLB models have no ${name}`);
+ const part=model();
+ for(const {corners,ink,light} of parts.get(name))part.quad(...corners,ink,light);
+ return part;
+}
 function place(shape,p,k=0,levels=1,radius=24){
  const x=(p%100)*32+16,y=(Math.floor(p/100)%100)*32+16,z=Math.floor(p/10000)*16;
  const instance={shape,x,y,z,k,radius};instances.push(instance);
@@ -148,7 +156,7 @@ function place(shape,p,k=0,levels=1,radius=24){
 // The rounded side faces +X. Each sheet has its own lighting. Use both rear
 // views for the shell and the two forward views for the blades and arch.
 function makeVent(){
- const shape=makeWall(false,false,true),{quad}=shape;
+ const shape=authored('wall-straight-outer-top'),{quad}=shape;
  const views=[stack(132,126,122),stack(133,127,123),stack(131,128,124),stack(130,129,125)];
  const sample=(k,u,v)=>{
   const [x,y]=views[k](u,v),s=sheets[k];return s.image[(Math.floor(y)-s.y)*s.w+Math.floor(x)-s.x];
@@ -192,26 +200,6 @@ function makeVent(){
  quad([-16,-15,13],[-16,15,13],[-8,15,16],[-8,-15,16],23);
  return shape;
 }
-// A straight section and two kinds of bend share a cross-section, including
-// a recessed stripe six units in from the outside of the city.
-function makeWall(bend,inside,top){
- const shape=model(),{quad}=shape;
- const stripe=inside?6:26;
- const profile=[[2,-2],[0,3],[0,11],[2,14],[stripe-1.5,14],[stripe-1.5,13.5],[stripe,13.5],[stripe+1,13.5],[stripe+1,14],[30,14],[31,13],[32,11],[32,3],[30,-2]];
- const shades=[26,24,20,22,27,182,35,26,22,21,22,25,27];
- const steps=bend?12:1;
- function point(i,[r,z]){
-  const theta=i*Math.PI/(2*steps);
-  return bend?[-16+r*Math.cos(theta),-16+r*Math.sin(theta),z]:[r-16,32*i-16,z];
- }
- for(let i=0;i<steps;i++)for(let j=0;j<profile.length-1;j++){
-  if(!top&&j>3&&j<9)continue;
-  const a=profile[j],b=profile[!top&&j===3?9:j+1];
-  quad(point(i,a),point(i+1,a),point(i+1,b),point(i,b),shades[j],j>=10?.82+.12*Math.sin(i*Math.PI/steps):1);
- }
- for(const i of [0,steps])quad(point(i,[2,-2]),point(i,[30,-2]),point(i,[30,13.5]),point(i,[2,13.5]),26);
- return shape;
-}
 const vent=clad(makeVent()),vents=[],walls=new Map();
 for(let p=10000;p<layout.length;p++){
  const t=layout[p];
@@ -225,7 +213,7 @@ for(let p=10000;p<layout.length;p++){
  const bend=t<118,inside=t<114,top=!(layout[p+10000]>=110&&layout[p+10000]<=133);
  const k=bend?[2,3,1,0][(t-110)%4]:[2,3,1,0][t-118];
  const key=4*Number(bend)+2*Number(inside)+Number(top);
- if(!walls.has(key))walls.set(key,clad(makeWall(bend,inside,top)));
+ if(!walls.has(key))walls.set(key,clad(authored(`wall-${bend?'bent':'straight'}-${inside?'inner':'outer'}-${top?'top':'lower'}`)));
  place(walls.get(key),p,k);
 }
 

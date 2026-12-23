@@ -15,6 +15,9 @@ from struct import unpack_from
 import numpy as np
 import pycdlib
 
+# game/ui/CMakeLists.txt lists the same files for the game.
+CITY_MODELS = ["city-wall.glb"]
+
 
 def read(cd, name):
     buf = io.BytesIO()
@@ -113,11 +116,14 @@ def assemble(cd):
     # Keep the private single-file viewer usable without a module server.
     light = (root / "scene-light.js").read_text(encoding="utf-8")
     page = page.replace("/*scene-light*/", light.replace("export ", ""))
-    for name in ("nav", "study", "private", "surface", "modules", "buildings", "districts", "vegetation", "transit",
+    for name in ("nav", "study", "private", "surface", "cityparts", "modules", "buildings", "districts", "vegetation", "transit",
                  "landmarks", "geometry", "lighting", "renderer", "craft", "physics", "flight", "sprites",
                  "reflections", "murk", "storm", "battle", "portals", "sites", "camera"):
         source = (root / f"{name}.js").read_text(encoding="utf-8")
-        page = page.replace(f"/*{name}*/", source)
+        page = page.replace(f"/*{name}*/", source.replace("export ", "") if name == "cityparts" else source)
+    # Only City parts. Everything else in models/ belongs to the model library.
+    models = [base64.b64encode((root / "models" / name).read_bytes()).decode() for name in CITY_MODELS]
+    page = page.replace("CITY_MODELS", json.dumps(models))
     page = page.replace("TUBE_PORTS", json.dumps(ports.tolist()))
     page = page.replace("CITY_MAPS", json.dumps(maps)).replace("TILE_COUNT", str(len(rows)))
     return page.replace("CITY_CATALOG", pack(raw))

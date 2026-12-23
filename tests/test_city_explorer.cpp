@@ -376,6 +376,38 @@ static bool groundDestination()
 }
 #endif
 
+// The end of a wall shows when the section beside it fades or falls. Its faces must cover the
+// whole outline, apart from the groove of the red stripe, or the hollow inside shows.
+static bool wallEnds()
+{
+	for (std::string shape : {"straight", "bent"})
+		for (std::string side : {"outer", "inner"})
+			for (std::string level : {"lower", "top"})
+			{
+				const auto name = "wall-" + shape + "-" + side + "-" + level;
+				double first = 0, second = 0;
+				for (const auto &q : City3D::authored(name)->quads)
+				{
+					const auto &p = q.points;
+					const auto on = [&](int axis, double at)
+					{
+						return std::all_of(p.begin(), p.end(), [&](const auto &v)
+						                   { return std::abs(v[axis] - at) < 1e-3; });
+					};
+					const double area = glm::length(glm::cross(p[2] - p[0], p[3] - p[1])) / 2;
+					if (on(1, -16))
+						first += area;
+					if (shape == "bent" ? on(0, -16) : on(1, 16))
+						second += area;
+				}
+				// 32 wide and 16 high, less the slanted corners and a groove of 2.5 by .5.
+				const double outline = level == "top" ? 495.25 : 496.5;
+				TEST_REQUIRE(std::abs(first - outline) < .1 && std::abs(second - outline) < .1,
+				             "An open end on " + name);
+			}
+	return true;
+}
+
 int compareCityExplorer(bool frames);
 int compareGroundExplorer(bool desktop);
 int main(int argc, char **argv)
@@ -403,6 +435,7 @@ int main(int argc, char **argv)
 	                     {"Ground camera motion", groundMotion},
 #endif
 	                     {"Reconstructed road and raw collision geometry", rebuiltRamp},
+	                     {"Closed ends of the city wall", wallEnds},
 	                     {"Two-tile sun bed", narrowSunBed},
 	                     {"District rotunda and entrance", rotundaCourses},
 	                     {"Twin plant fin joints", plantFinJoints},
