@@ -184,7 +184,7 @@ function wrapConsole(k,{part}) {
 }
 
 const hood={plinth:105,door:100,shine:110,vent:70,cheek:100,shell:100,under:14,roof:39,dark:208,panel:14,yellow:158,red:217,blue:7,pale:110,orange:213};
-const twin={body:233,trim:232,side:159,drawer:233,inset:123,dark:208,pink:190,violet:106,red:216,yellow:158,blue:9,pale:98,rim:97,glass:17,well:165,lid:123};
+const twin={body:233,trim:232,side:138,drawer:233,inset:123,dark:208,pink:190,violet:106,red:216,yellow:158,blue:9,pale:98,rim:97,glass:17,well:165,lid:123};
 const wood={wood:173,top:172,face:180,screen:227,text:24,orange:214,white:230,yellow:158};
 const desks={white:233,dark:135,blue:101,pink:191,violet:106,rust:89,top:78,flask:17};
 const wrap={case:235,face:24,roof:238,rust:162,dark:208,plate:24,red:216,yellow:158,blue:9,white:230};

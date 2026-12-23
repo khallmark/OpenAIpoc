@@ -76,7 +76,7 @@ function coilFrame(k) {
     k.tube([[0,0,12.2],[0,0,15]],.5,'rod',3);
     k.lathe([[2,3.2],[5.6,3.2],[5.8,3.8],[5.6,4.3],[2,4.3]],'collar',{sides:5});
     k.lathe([[2.2,6.6],[3.9,6.6],[3.9,7.5],[2.2,7.5]],'collar',{sides:5});
-    const bead=(x,y,z)=>k.loft([[.3,-.8],[1.25,0],[.3,.8]].map(([r,h])=>circle(6,a=>[x+r*Math.cos(a),y+r*Math.sin(a),z+h])),'bead',{caps:false});
+    const bead=(x,y,z)=>k.loft([[.05,-.85],[1.25,0],[.05,.85]].map(([r,h])=>circle(6,a=>[x+r*Math.cos(a),y+r*Math.sin(a),z+h])),'bead',{caps:false});
     around(4,6.4,(x,y)=>{
         k.tube([[x,y,2.6],[x,y,17]],.75,'post',3);
         k.tube([[x,y,16.6],[0,0,15.2]],.4,'brace',3);
@@ -122,8 +122,8 @@ function seamedLid(k) {
 }
 
 const drums={shell:230,lens:17,cradle:36,neck:221,cooler:102,fin:226}, bright={...drums,cooler:199,fin:106};
-const gas={bottle:176,tip:249,strap:24,valve:216,pin:213};
-const amber={frame:127,back:128,canopy:41,clamp:241,collar:105,glow:161,edge:127,red:165,amber:141,green:151};
+const gas={bottle:176,tip:138,strap:24,valve:216,pin:213};
+const amber={frame:127,back:128,canopy:41,clamp:241,collar:105,glow:161,edge:127,red:165,amber:143,green:149};
 
 export default [
     {
@@ -136,7 +136,7 @@ export default [
     {
         name:'Specimen jar',placed:7,
         copies:[{cells:{'03F161':[0,0,0]},at:[12,12],yaw:FRONT}],
-        look:{box:232,base:142,jar:141,panel:244,one:216,two:9,white:230},
+        look:{box:232,base:142,jar:140,panel:244,one:216,two:9,white:230},
         surface:pick({jar:'glass',panel:'matte',one:'glass',two:'glass',white:'glass'},'paint'),
         build:jarBox,
     },
@@ -181,7 +181,7 @@ export default [
             {cells:{'05F46':[0,0,0]},at:[12,12],yaw:0},
             {cells:{'50F52':[0,0,0]},at:[12,12],yaw:0},
         ],
-        look:{core:100,rod:102,post:105,brace:102,collar:117,bead:217,spark:213},
+        look:{core:100,rod:102,post:105,brace:102,collar:177,bead:217,spark:213},
         surface:pick({core:'glass',bead:'glaze',spark:'glass',collar:'gold'},'steel'),
         build:coilFrame,
     },

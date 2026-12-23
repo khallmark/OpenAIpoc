@@ -1,9 +1,9 @@
-// Consoles, lab and plant machines. The engines 30F100-107 are missing here:
-// they match models in ../../../models/glb.
+// Consoles, lab and plant machines, and the engines in the warehouse.
 import cabinets from './machine-cabinets.js';
 import tanks from './machine-tanks.js';
 import consoles from './machine-consoles.js';
 import plant from './machine-plant.js';
+import engines from './machine-engines.js';
 
 export default {
     runs:{
@@ -26,10 +26,10 @@ export default {
         26:'105:02F135 107:02F205-206 109:03F137 110:02F129 116:03F154-155 118:26F32 141:19F32-35',
         27:'183:27F48-49 191:19F32-33 221:27F102-106',
         28:'299:28F74 300:02F105 358:28F154-155',
-        30:'144:30F177',
+        30:'99:30F100 100:30F102-107 144:30F177',
         32:'141:30F177 142:02F105 143:02F82-83 145:18F236 146:02F85 154:02F205-206 157:02F129 162:32F99-102',
         33:'70:03F158 71:33F2 74:33F5-10 119:02F88-89',
         50:'211:50F52 212:02F205-206 218:02F134-135 229:02F82-83 231:18F236 261:03F166-167 336:03F170',
     },
-    kinds:[...cabinets,...tanks,...consoles,...plant],
+    kinds:[...cabinets,...tanks,...consoles,...plant,...engines],
 };
