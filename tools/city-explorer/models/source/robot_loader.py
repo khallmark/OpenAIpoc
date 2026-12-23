@@ -85,7 +85,10 @@ def carrier(m, p, whole=True):
         for k in range(len(RAIL) - 2):
             face(m, [outer[k], outer[k + 1], inner[k + 1], inner[k]], rail, (s * 8.2, 6, 1.5) if k < 4 else middle)
         if whole:
-            m.lathe([(s * a, 2.3) for a in (5.6, 9.4)], rail, axis="x", at=(0, *ROLLER), sides=8)
+            # Without the side that lies on the floor and the end against the body.
+            ends = [[(s * a, ROLLER[0] + 2.3 * cos(t), ROLLER[1] + 2.3 * sin(t)) for t in ((k / 4 - 0.375) * pi for k in range(8))] for a in (5.6, 9.4)]
+            skin(m, ends, rail, inside=(s * 7.5, *ROLLER))
+            face(m, ends[1], rail, (0, *ROLLER))
         else:
             face(m, [outer[0], outer[-1], inner[-1], inner[0]], rail, middle)
 
@@ -98,7 +101,7 @@ def carrier(m, p, whole=True):
     # The left hand holds a tall lever, the right one a low lever.
     for s, hand in ((1, (3.4, 1.4, 19.9)), (-1, (-2.6, 2.0, 16.7))):
         m.tube([(s * 3.3, SEAT - 0.4, 19.4), (s * 4.5, SEAT - 3.2, 16.5), (hand[0], hand[1], hand[2] - 0.2)], 0.55, arm, 3, caps=False)
-        m.ball(hand, (0.95, 0.95, 1.3), f"{p}.hand.paint", 4, 3)
+        m.ball(hand, (0.95, 0.95, 1.3), f"{p}.hand.paint", 4, 2)
         m.tube([(hand[0] * 0.9, hand[1] - 0.2, 11.6), (hand[0], hand[1], hand[2] - 0.4)], 0.36, f"{p}.lever.dark", 3, caps=False)
 
 
@@ -107,8 +110,8 @@ def fork(m, p):
     steel = f"{p}.rail.plate"
     for s in (-1, 1):
         m.prism([(-23.7, 0.6), (-10.2, 0.6), (-10.2, 2.1), (-23.7, 1.1)], s * 6.7 - 1.1, s * 6.7 + 1.1, steel, bevel=0)
-        m.box((s * 6.9 - 0.6, -10.4, 0.6), (s * 6.9 + 0.6, -9.2, 30.6), steel, 0)
-    m.box((-7.5, -10.4, 30.6), (7.5, -9.2, 32.0), steel, 0)
+        m.box((s * 6.9 - 0.6, -10.4, 0.6), (s * 6.9 + 0.6, -9.2, 28.2), steel, 0)
+    m.box((-7.5, -10.4, 28.2), (7.5, -9.2, 29.6), steel, 0)
     m.box((-6.3, -10.2, 5.4), (6.3, -9.4, 6.7), steel, 0)
 
 
