@@ -373,7 +373,7 @@ if(params.get('dusk')==='1')$('dusk').click();
   // The address also holds the other viewers' settings. Hand those on.
   const target=new URL(link.href);
   target.search=location.search;
-  for(const key of ['battle','t','cam'])target.searchParams.delete(key);
+  for(const key of ['battle','t','cam','tour'])target.searchParams.delete(key);
   saveView(target);
   if(link===battlescape){
    let set=2,best=96;
