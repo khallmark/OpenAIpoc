@@ -44,7 +44,7 @@ def shaft():
     plate_top = rim + [at(x, y, TOP) for x, y in line]
     m.f([m.v(v) for v in plate_top][::-1], M["shell"], False)
     for x, y in ((-4.6, 0.62), (0.62, -4.6)):
-        rod(m, (x, y, 0), (x, y, TOP), 0.5, M["pipe"], sides=8, caps=True)
+        rod(m, (x, y, 0), (x, y, TOP), 0.5, M["pipe"], sides=6, caps=True)
         for h in (5, 15):
             a, b = (0.9, 0.55) if y > 0 else (0.55, 0.9)
             bare(m, (x - a, -y - b, h * TALL), (x + a, -y + b, h * TALL + 0.6), M["wall"])
@@ -83,7 +83,7 @@ def base():
         tri([dl, dp, l5], M["crown"])
         tri([dr, r5, dp], M["crown"])
         tri([l5, dp, r5, r6, l6], M["crown"])
-        m.tube([p_ + Vector((p_.x, p_.y, 0)).normalized() * 0.05 + Vector((0, 0, 0.05)) for p_ in a], lambda t: 0.5 - 0.15 * t, M["cord"], sides=5, caps=False)
+        m.tube([p_ + Vector((p_.x, p_.y, 0)).normalized() * 0.05 + Vector((0, 0, 0.05)) for p_ in a], lambda t: 0.5 - 0.15 * t, M["cord"], sides=3, caps=False)
     turned(m, [(12.5, 8.5), (16.1, 8.5), (16.15, R), (TOP, R), (TOP, 0.0)], [M["band"], M["shell"], M["shell"], M["shell"]], 24)
     bake([m.object()], 1024, occlusion=3.0)
 
