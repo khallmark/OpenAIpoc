@@ -295,7 +295,8 @@ bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> p
 				if (item->type->type == EquipmentSlotType::VehicleGeneral)
 					continue;
 				if (std::none_of(initial.begin(), initial.end(),
-				                 [&](const auto &slot) {
+				                 [&](const auto &slot)
+				                 {
 					                 return slot.first == item->equippedPosition &&
 					                        slot.second.id == item->type.id;
 				                 }))
