@@ -64,7 +64,10 @@ def vat(name, level, wall, rim, lining, water):
     mats = dict(wall=wall, rim=rim, lining=lining)
     rows = [(ring(r, z if z is not None else level), mats[part]) for r, z, part in WALL]
     m.sheet([r for r, _ in rows], (MID, MID, 5), lambda k: rows[k + 1][1], wrap=True, test=(2, 3))
-    m.face(ring(47.4, level), (MID, MID, 0), water)
+    # The ring keeps the wall's shade near the wall. Without it, the middle tile that
+    # the maps repeat would look lighter than the rest.
+    m.sheet([ring(47.4, level), ring(38, level)], (MID, MID, 0), water, wrap=True, smooth=False)
+    m.face(ring(38, level), (MID, MID, 0), water)
     return m
 
 
