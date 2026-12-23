@@ -47,6 +47,11 @@ export function surfaceMap({set,atlas:{width,height,pixels}}) {
     // half clear everywhere, so that filtering finds the frame and nothing else.
     function evenTint(sprite) {
         const x=(sprite&31)*64, y=(sprite>>5)*80+8, w=64, h=80, paint=new Uint8Array(4*w*h), sum=[0,0,0], clear=[];
+        // All four neighbors of a dithered texel are clear, whatever its ink. The
+        // frame of a door window can share its palette block with the pane.
+        const solid=(u,v)=>u>=0 && v>=0 && u<w && v<h && pixels[4*((y+v)*width+x+u)+3]>127;
+        for (let v=0;v<h;v++) for (let u=0;u<w;u++) if (solid(u,v) &&
+            [[1,0],[-1,0],[0,1],[0,-1]].filter(([du,dv])=>!solid(u+du,v+dv)).length>2) numbers[(y+v)*width+x+u]=glass;
         // A bar's shaded side is dithered into the pane as single texels.
         const isGlass=(u,v)=>u<0 || v<0 || u>=w || v>=h || numbers[(y+v)*width+x+u]===glass, teeth=[];
         for (let v=0;v<h;v++) for (let u=0;u<w;u++) if (!isGlass(u,v) && isGlass(u,v-1) && isGlass(u,v+1) &&
