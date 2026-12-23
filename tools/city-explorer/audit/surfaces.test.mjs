@@ -52,6 +52,7 @@ test('glass, frame, wall and trim keep their own number', () => {
         place(108, x, y, x<4 ? 230 : y<20 ? 0x62 : 231, x<4 || (x+y)&1 ? 255 : 0);
         place(97, x, y, y<20 ? 0x25 : 0xb2);
         place(143, x, y, [0x21,243,244,245][x/10|0]);
+        place(76, x, y, y<20 ? 137 : 25);
     }
     const map = surfaceMap({set:{id:'02POLICE'}, atlas:{width,height,pixels}}).numbers;
     assert.equal(at(map,108,2,10), 'paint');
@@ -65,6 +66,9 @@ test('glass, frame, wall and trim keep their own number', () => {
     assert.equal(at(map,0,10,10), null);
     // 143 is 02L99, a lift field over a white rim in inks 240 to 244 and block 2.
     assert.deepEqual([5,15,25,35].map(x => at(map,143,x,10)), ['plastic','plastic','plastic','light'], 'a run names single inks');
+    // 76 is 02L2, a yellow tube on tiles that belong to another file.
+    assert.equal(at(map,76,10,10), 'light');
+    assert.notEqual(at(map,76,10,30), 'light', 'only the lamp shines, not its wall');
     assert.equal(map.slice(0, 2048*8).some(Boolean), false, 'swatches belong to no picture');
 });
 test('the reduced packs keep the material of every named picture', () => {
@@ -83,7 +87,8 @@ test('the reduced packs keep the material of every named picture', () => {
 });
 test('every name is a real material', () => {
     for (const [tag, {main, frame, blocks, inks}] of surfaces)
-        for (const n of [main, frame, ...blocks.values(), ...inks.values()]) assert(names[n], `${tag}: ${n}`);
+        // A lamp may hang on a wall that no file has named yet.
+        for (const n of [...main ? [main, frame] : [], ...blocks.values(), ...inks.values()]) assert(names[n], `${tag}: ${n}`);
 });
 test('every City map has a material for its shapes, and all of the first street', () => {
     const open = file => { const raw = gunzipSync(readFileSync(new URL(`../scenes/${file}.bin`, import.meta.url))); return raw.buffer.slice(raw.byteOffset, raw.byteOffset+raw.byteLength); };
