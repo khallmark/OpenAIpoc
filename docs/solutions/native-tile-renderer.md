@@ -122,7 +122,13 @@ missile evasion matrix, so those looks are left out.
 The flame, flash and shield shapes come from `tools/city-explorer/models/effects.glb`,
 which the pack also holds. The module refuses a pack without them.
 
-Close to the street, what stands between the viewer and the street dissolves.
+Close to the street, buildings in front of the point looked at are lowered to it, each
+tile with its own roof, and rise again behind it. The classic angle and zoom lower
+nothing. `TileView::sceneCut()` places this cutaway, `lowered()` in
+`tools/bake_viewer_shaders.mjs` draws it and `TileView::shownFrom()` keeps clicks to what
+is shown. Change their numbers together. Only the depth passes (`cityDepth`, `cityFallen`)
+discard what is left out. Hills are lowered point by point, since they have no walls to
+fill a step.
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 
 The module exports `openapoc_tile_renderer_v2`. The host rejects a module whose
