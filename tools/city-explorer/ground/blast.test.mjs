@@ -1,5 +1,6 @@
 // CHROMIUM=/path/to/chrome node ground/blast.test.mjs
-// Draws one Heavy Launcher blast with a whole floor above it.
+// Draws a Heavy Launcher blast and an incendiary fire under a whole floor, and
+// the fire behind an outside wall.
 import assert from 'node:assert/strict';
 import {launch, out, serve} from '../audit/browser.mjs';
 
@@ -17,33 +18,40 @@ async function blast() {
     const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
     gpu.setAtlas(pack);
     gpu.setMap(map);
-    // On the floor of the fourth storey. No damage, so the floor above stays.
-    const at=[276,924,63], yaw=Math.PI/4, pitch=.9, zoom=4;
-    const tl={units:[],shots:[],blasts:[],debris:[],removals:[],particles:[],lights:[],scorch:[],hits:[],acts:[]}, w=world(map);
-    impactAt(tl,w,{...arsenal.launcher,power:0},'launcher',0,{point:at,normal:[0,0,1],part:null},random(7),()=>[.5,.5,.5],spans(w),new Set(),{z:3});
-    tl.particles.sort((a,b)=>a.t-b.t);
-    const [u,v,z]=[at[0]-map.size[0]*12,at[1]-map.size[1]*12,at[2]-map.size[2]*10].map((n,i)=>n*(i===2 ? 2.30940108 : Math.SQRT2));
-    const across=u*Math.sin(yaw)-v*Math.cos(yaw), up=z*Math.cos(pitch)-(u*Math.cos(yaw)+v*Math.sin(yaw))*Math.sin(pitch);
-    function draw(level,t,without) {
-        const fx=sample(tl,t,[-Infinity,level*20]);
-        if (without==='all') Object.assign(fx,{sprites:[],beams:[],lights:[]});
-        else if (without==='spark') fx.beams=[];
-        else fx.sprites=fx.sprites.filter(s=>s.shape!==without);
-        gpu.draw({yaw,pitch,zoom,x:-across*zoom,y:up*zoom,level,walls:true,mode:'model',lit:true,profile:'interior',spill:1,fx},0);
-        const data=new Uint8Array(canvas.width*canvas.height*4);
-        gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
-        if (gl.getError()) throw Error('WebGL error on a blast');
-        return data;
+    function stage(id,at,yaw=Math.PI/4,pitch=.9,zoom=4) {
+        // No damage, so the floor above stays.
+        const tl={units:[],shots:[],blasts:[],debris:[],removals:[],particles:[],lights:[],scorch:[],hits:[],acts:[]}, w=world(map);
+        impactAt(tl,w,{...arsenal[id],power:0},id,0,{point:at,normal:[0,0,1],part:null},random(7),()=>[.5,.5,.5],spans(w),new Set(),{z:Math.floor(at[2]/20)});
+        tl.particles.sort((a,b)=>a.t-b.t);
+        const [u,v,z]=[at[0]-map.size[0]*12,at[1]-map.size[1]*12,at[2]-map.size[2]*10].map((n,i)=>n*(i===2 ? 2.30940108 : Math.SQRT2));
+        const across=u*Math.sin(yaw)-v*Math.cos(yaw), up=z*Math.cos(pitch)-(u*Math.cos(yaw)+v*Math.sin(yaw))*Math.sin(pitch);
+        function draw(level,t,without) {
+            const fx=sample(tl,t,[-Infinity,level*20]);
+            if (without==='all') Object.assign(fx,{sprites:[],beams:[],lights:[]});
+            else if (without==='spark') fx.beams=[];
+            else if (without==='light') fx.lights=[];
+            else fx.sprites=fx.sprites.filter(s=>s.shape!==without);
+            gpu.draw({yaw,pitch,zoom,x:-across*zoom,y:up*zoom,level,walls:true,mode:'model',lit:true,profile:'interior',spill:1,fx},0);
+            const data=new Uint8Array(canvas.width*canvas.height*4);
+            gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
+            if (gl.getError()) throw Error('WebGL error on a blast');
+            return data;
+        }
+        // How many pixels an effect, or one layer of it, changes.
+        return (level,t,without='all')=>{
+            const a=draw(level,t), b=draw(level,t,without);
+            let count=0;
+            for (let i=0;i<a.length;i+=4) if ([0,1,2].some(k=>Math.abs(a[i+k]-b[i+k])>2)) count++;
+            return count;
+        };
     }
-    const changed=(level,t,without)=>{
-        const a=draw(level,t), b=draw(level,t,without);
-        let count=0;
-        for (let i=0;i<a.length;i+=4) if ([0,1,2].some(k=>Math.abs(a[i+k]-b[i+k])>2)) count++;
-        return count;
-    };
+    const layers=(changed,list)=>Object.fromEntries(Object.entries(list).map(([layer,t])=>[layer,changed(4,t,layer)]));
+    // On the floor of the fourth storey, then against the west wall of the third.
+    const at=[276,924,63], big=stage('launcher',at), fire=stage('launcherIN',at), wall=stage('launcherIN',[14,300,44],Math.PI,.25);
     return {
-        above:[.1,.5,1.5].map(t=>changed(5,t,'all')),
-        inside:Object.fromEntries([['glow',.05],['fire',.3],['ring',.2],['spark',.2],['smoke',2]].map(([layer,t])=>[layer,changed(4,t,layer)]))
+        hidden:{blast:[.1,.5,1.5].map(t=>big(5,t)), fire:[.1,4,9].map(t=>fire(5,t)), wall:[.1,4,9].map(t=>wall(4,t))},
+        blast:layers(big,{glow:.05,fire:.3,ring:.2,spark:.2,smoke:2,light:.1}),
+        fire:layers(fire,{flame:4,fire:4,orb:4,smoke:9,spot:10,light:4})
     };
 }
 
@@ -52,10 +60,12 @@ let page;
 try {
     page=await launch({width:480,height:300,ratio:1});
     await page.go(server.url+'/audit/');
-    const {above,inside}=await page.run(`(${blast})()`);
+    const {hidden,...shown}=await page.run(`(${blast})()`);
+    if (process.env.SHOW) console.log(hidden,shown);
     assert.deepEqual(page.errors,[]);
-    assert.deepEqual(above,[0,0,0],'a blast must not show through the floor above it');
-    for (const [layer,pixels] of Object.entries(inside)) assert(pixels>200,`${layer} does not show: ${pixels} pixels`);
+    for (const [name,pixels] of Object.entries(hidden)) assert.deepEqual(pixels,[0,0,0],`${name}: an effect must not show through a floor or wall`);
+    for (const [name,layers] of Object.entries(shown)) for (const [layer,pixels] of Object.entries(layers))
+        assert(pixels>200,`${name}: ${layer} does not show: ${pixels} pixels`);
 } finally {
     await page?.close();
     server.close();

@@ -1450,13 +1450,13 @@ try
 			auto fx = GroundFx::sample(*scene, t, view);
 			if (std::string(argv[1]) == "--ground-timeline")
 			{
-				// One count per shape: glow, fire, smoke, star, orb and ring.
-				std::array<int, 6> shapes{};
+				// One count per shape: glow, fire, smoke, star, orb, ring, ember and flame.
+				std::array<int, 14> shapes{};
 				for (size_t i = 8; i < fx.sprites.size(); i += 14)
 					shapes.at(fx.sprites[i])++;
 				std::cout << GroundFx::duration(*scene) << ' ';
-				for (int count : shapes)
-					std::cout << count << ' ';
+				for (int shape : {0, 1, 2, 3, 4, 5, 6, 13})
+					std::cout << shapes[shape] << ' ';
 				std::cout << fx.beams.size() / 12 << ' ' << fx.debrisCount << ' '
 				          << fx.lights.size() / 4 << ' ' << fx.scorch.size() / 4;
 				for (auto id : fx.removed)

@@ -23,7 +23,8 @@ export const weapons = {
     disruptor:  {name:'Disruptor Gun',             icon:40, plate:'W41', kind:'disruptor',color:[.72,.62,1], burst:2, gap:.35, speed:800,  power:70, radius:22, core:[.9,.88,1], burn:[1,.4,.8], charge:.18, hit:'rift'},
     devastator: {name:'Devastator Cannon',         icon:41, plate:'W42', kind:'devastator',color:[1,.3,.74],burst:2, gap:.45, speed:650,  power:95, radius:34, core:[1,.8,.95], burn:[1,.25,.65], brisk:.55, fume:.25, charge:.28, hit:'plume'},
     grenade:    {name:'Marsec High Explosive',     icon:4,  plate:'W05', kind:'thrown',   color:[1,.6,.25],  burst:1, gap:1,   speed:0,    power:120, radius:52, throw:true},
-    dimension:  {name:'Dimension Missile Launcher',icon:46, plate:'W47', kind:'missile',  color:[.85,.35,1], burst:1, gap:1,   speed:300,  power:190, radius:84, ammo:47, size:1.1, flame:30, exhaust:[1,.45,.85], core:[.85,.6,1], burn:[.7,.3,1], soot:[.3,.2,.4], brisk:.8, fume:.6, implode:true}
+    dimension:  {name:'Dimension Missile Launcher',icon:46, plate:'W47', kind:'missile',  color:[.85,.35,1], burst:1, gap:1,   speed:300,  power:190, radius:84, ammo:47, size:1.1, flame:30, exhaust:[1,.45,.85], core:[.85,.6,1], burn:[.7,.3,1], soot:[.3,.2,.4], brisk:.8, fume:.6, implode:true},
+    launcherIN: {name:'Marsec Heavy Launcher (Incendiary)',icon:17, plate:'W19', kind:'missile', color:[1,.55,.2], burst:1, gap:1, speed:420, power:0, radius:0, ammo:20, size:1, flame:24, exhaust:[.6,.88,1], soft:true, hit:'fire', spread:36}
 };
 
 // Armour colours follow the Equip Unit paper doll: unarmoured, Megapol,
@@ -177,7 +178,7 @@ function deploy(w, level, rng) {
 const program = [
     ['m4000', 0], ['lawpistol', 1], ['sniper', 2], ['plasma', 3],
     ['toxigun', 1], ['disruptor', 2], ['autocannon', 0], ['devastator', 3],
-    ['grenade', 1], ['launcher', 0], ['dimension', 2]
+    ['grenade', 1], ['launcher', 0], ['dimension', 2], ['launcherIN', 1]
 ];
 
 // A post beside the boots must not arrest a fall. Intersect the vertical
@@ -297,7 +298,8 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
         }
         t += weapon.burst*weapon.gap + (weapon.radius > 40 ? 2.2 : 1.1);
     }
-    timeline.duration = t + 4;
+    // Let the last fire burn out.
+    timeline.duration = Math.max(t + 4, ...timeline.acts.map(a => a.t + a.life));
     timeline.removals.sort((a, b) => a.t - b.t);
     timeline.particles.sort((a, b) => a.t - b.t);
     const loss = new Map(timeline.removals.map(r => [r.part, r.t]));
@@ -346,7 +348,8 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
     // Light from the surface itself would be stopped by it.
     const glow = p.map((v, i) => v + n[i]*5);
     tl.hits.push({t, at: p, weapon: id});
-    if (weapon.hit) landing[weapon.hit]({tl, w: weapon, t, p, n, floor: floorUnder(w, p), rand: random(t*1000), clip: (to, room) => spread(w, p, n, to, room)});
+    if (weapon.hit) landing[weapon.hit]({tl, w: weapon, t, p, n, floor: floorUnder(w, p), rand: random(t*1000), clip: (to, room) => spread(w, p, n, to, room),
+        under: at => floorUnder(w, at), room: at => roomAt(w, at, 48)});
     if (weapon.soft) return;
     const burst = (count, make) => { for (let i = 0; i < count; i++) { const q = make(i); if (q.alpha) tl.particles.push(q); } };
     const away = s => [n[0]*s + (rng()-.5)*s*1.6, n[1]*s + (rng()-.5)*s*1.6, Math.abs(n[2])*s + rng()*s*.8];

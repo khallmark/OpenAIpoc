@@ -232,30 +232,52 @@ function cloud(c, {color, radius, life, alpha = .38, born = .5, count = 44}) {
     });
 }
 
+// A fire catches, stands burning, then sinks to embers under thicker smoke.
+// The smoke climbs to the ceiling, spreads there and stays in the room.
+const PUFF = 3.2, PUFFS = 16;
 function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
-    const {tl, t, p, rand, clip} = c, spots = [];
+    const {tl, t, p, rand, clip} = c, spots = [], puffs = [], fade = life*.12;
     for (let i = 0; i < count; i++) {
         // Turning by the golden angle covers the floor without gaps or rows.
-        const a = i*2.39996+rand()*.5, d = Math.sqrt((i+rand())/count)*radius;
-        spots.push({at: clip([p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, c.floor+.5]), size: (11-5.5*d/radius)*(.75+rand()*.5), seed: 1+i, pace: .8+rand()*.5, wait: d/radius*.35});
+        const a = i*2.39996+rand()*.5, d = Math.sqrt((i+rand())/count)*radius, size = (11-5.5*d/radius)*(.75+rand()*.5), pace = .8+rand()*.5;
+        // The edge burns out first.
+        const quit = life*(.7-.15*d/radius+rand()*.08), at = clip([p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, c.floor+.5]);
+        at[2] = c.floor+.5;
+        // Nothing burns over a hole.
+        if (c.under(at) === c.floor) spots.push({at, size, seed: 1+i, pace, wait: d/radius*.3, quit, room: c.room(at)});
     }
+    const room = c.room(add(p, c.n, 2)), hold = at => at.map((v, i) => Math.max(room[i][0], Math.min(room[i][1], v)));
+    for (let i = 0; i < PUFFS; i++) {
+        const a = i*2.39996+rand()*.5, d = radius*.35*rand(), far = radius*(.5+rand()*.6);
+        puffs.push({from: hold([p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, c.floor+8]), to: hold([p[0]+Math.cos(a)*far, p[1]+Math.sin(a)*far, Math.min(room[2][1]-4, c.floor+46)])});
+    }
+    const lamp = [p[0]+c.n[0]*5, p[1]+c.n[1]*5, c.floor+9];
     tl.scorch.push({t, at: [p[0], p[1], c.floor], radius: radius*1.4, power: .9});
     act(tl, t, life, p, (age, out) => {
-        const left = smooth((life-age)/1.4);
+        const last = smooth((life-age)/(life*.15));
         for (const s of spots) {
             if (age < s.wait) continue;
+            const left = smooth((s.quit+fade-age)/fade), born = clamp((age-s.wait)*5);
             // The part of the seed after the point is the flame's own clock.
-            sprite(out, add(s.at, [0, 0, 1.5]), s.size*.75*left, [1,.42,.08], .5*clamp((age-s.wait)*4)*left, 'fire', {seed: s.seed});
-            const grow = clamp((age-s.wait)*4)*left*(.9+.12*Math.sin(age*11*s.pace+s.seed*5));
-            sprite(out, s.at, s.size*grow, [1,.5,.1], .95*Math.min(1, left*3), 'flame', {seed: s.seed+(age*s.pace*.055)%1});
+            sprite(out, add(s.at, [0, 0, 1.5]), s.size*.75*left, [1,.42,.08], .5*born*left, 'fire', {seed: s.seed, room: s.room});
+            const grow = born*left*(.9+.12*Math.sin(age*11*s.pace+s.seed*5));
+            sprite(out, s.at, s.size*grow, [1,.5,.1], .95*Math.min(1, left*3), 'flame', {seed: s.seed+(age*s.pace*.055)%1, room: s.room});
             const k = (age*s.pace*.8+noise(s.seed))%1;
-            sprite(out, add(s.at, [Math.sin(age*3+s.seed)*3*k, 0, s.size*.8+k*16]), .9*(1-k)*left+.2, [1,.55,.15], (1-k)*left, 'orb');
+            sprite(out, add(s.at, [Math.sin(age*3+s.seed)*3*k, 0, s.size*.8+k*16]), .9*(1-k)*left+.2, [1,.55,.15], (1-k)*left, 'orb', {room: s.room});
+            // Embers lie flat on the floor.
+            sprite(out, s.at, s.size*(.5+.4*noise(s.seed, 2)), [1,.3,.06], (1-left)*last*(.55+.3*Math.sin(age*4*s.pace+s.seed*5)), 'spot', {room: s.room});
         }
-        for (let j = 0; j < 5; j++) {
-            const k = (age*.35+j/5)%1;
-            sprite(out, add(p, [noise(j)*14-7, noise(j, 3)*14-7, 12+k*24]), 6+14*k, [.13,.12,.12], .5*left*Math.min(1, k*4)*(1-k), 'smoke', {add: false, seed: j*7});
+        for (const [j, q] of puffs.entries()) {
+            const turn = age/PUFF-j/PUFFS, k = turn-Math.floor(turn), start = age-k*PUFF;
+            // Each puff finishes before the fire does.
+            if (turn < 0 || start > life-PUFF) continue;
+            const late = smooth((start-life*.4)/(life*.2)), side = smooth((k-.15)/.85), up = smooth(k/.5);
+            const at = [mix(q.from, q.to, side)[0], mix(q.from, q.to, side)[1], mix(q.from, q.to, up)[2]];
+            const color = mix([.5,.2,.06], mix([.15,.14,.135], [.34,.33,.32], late), clamp(k*4));
+            sprite(out, at, 5+radius*.7*Math.sqrt(k), color, (.6+.25*late)*Math.min(1, k*6)*(1-k)**.8, 'smoke', {add: false, seed: j*7+Math.floor(turn)*3, inside: true, room});
         }
-        light(out, add(p, [0, 0, 8]), [1,.5,.16], left*(1.5+.35*Math.sin(age*23)*Math.sin(age*9.1)), 60+radius*1.6);
+        const burn = smooth(age/.5)*smooth((life*.88-age)/(life*.35));
+        light(out, lamp, mix([1,.26,.06], [1,.5,.16], burn), smooth(age/.3)*last*(.3+burn*(1.9+.4*Math.sin(age*23)*Math.sin(age*9.1))), 60+radius*1.6);
     });
 }
 
@@ -264,13 +286,14 @@ const wave = (c, {color, radius, life, delay = 0, alpha = 1}) => act(c.tl, c.t+d
     const k = age/life;
     sprite(out, [c.p[0], c.p[1], c.floor+1.2], radius*(.1+.9*Math.sqrt(k)), color, alpha*(1-k), 'ring');
 });
-const flash = (c, {color, size, life = .18, shape = 'glow', power = 2}) => act(c.tl, c.t, life, c.p, (age, out) => {
+const flash = (c, {color, size, life = .18, shape = 'glow', power = 2, room}) => act(c.tl, c.t, life, c.p, (age, out) => {
     const k = 1-age/life;
-    sprite(out, c.p, size*(1.25-.5*k), color, k, shape);
+    sprite(out, c.p, size*(1.25-.5*k), color, k, shape, {room});
     light(out, add(c.p, c.n, 5), color, power*k, 60+size*2);
 });
 function spray(c, {count, color, speed, life = .5, g = 300, size = 1.3}) {
-    for (let i = 0; i < count; i++) c.tl.particles.push({t: c.t, life: life*(.6+c.rand()*.8), at: c.p, v: [0,1,2].map(k => c.n[k]*speed*.5+(c.rand()-.5)*speed+(k===2 ? speed*.35 : 0)), g, size: [size, .4], color, alpha: 1, shape: 'spark', add: true});
+    const room = c.room(add(c.p, c.n, 2));
+    for (let i = 0; i < count; i++) c.tl.particles.push({t: c.t, room, life: life*(.6+c.rand()*.8), at: c.p, v: [0,1,2].map(k => c.n[k]*speed*.5+(c.rand()-.5)*speed+(k===2 ? speed*.35 : 0)), g, size: [size, .4], color, alpha: 1, shape: 'spark', add: true});
 }
 
 export const landing = {
@@ -290,9 +313,10 @@ export const landing = {
         flash(c, {color: WHITE, size: 9, life: .1, shape: 'star'});
     },
     fire(c) {
-        flash(c, {color: [1,.6,.2], size: 20, power: 3});
+        flash(c, {color: [1,.6,.2], size: 20, power: 3, room: c.room(add(c.p, c.n, 2))});
         spray(c, {count: 24, color: [1,.6,.18], speed: 170, life: .9});
-        flames(c, {radius: c.w.spread, life: 6});
+        // A bigger fire has more to burn.
+        flames(c, {radius: c.w.spread, life: 4+c.w.spread*.22});
     },
     smoke(c) {
         flash(c, {color: [.8,.78,.74], size: 8, power: .8});

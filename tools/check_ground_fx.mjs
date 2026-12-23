@@ -239,13 +239,13 @@ try {
                 camera.spill ?? 1,
                 ...samples.flatMap(([t, cut]) => [t, cut, camera.ambient ?? t * 1000]),
             ].join(' ') + '\n';
-        const samples = [...frames, ...Array.from({ length: 280 }, (_, i) => [i / 10, level])];
         const scene = stage(data.views[index], { atlas: data.atlas, vertices: data.vertices, level, seed });
+        const samples = [...frames, ...Array.from({ length: Math.ceil(scene.duration * 10) }, (_, i) => [i / 10, level])];
         const expected = samples.map(([t, cut]) => {
             const f = sample(scene, t, [camera.solo ? (cut - 1) * 20 : -Infinity, cut * 20]);
             return [
-                +scene.duration.toFixed(6),
-                ...['glow', 'fire', 'smoke', 'star', 'orb', 'ring'].map((s) => f.sprites.filter((p) => p.shape === s).length),
+                +scene.duration.toPrecision(6),
+                ...['glow', 'fire', 'smoke', 'star', 'orb', 'ring', 'spot', 'flame'].map((s) => f.sprites.filter((p) => p.shape === s).length),
                 f.beams.length,
                 f.boxes.length,
                 f.lights.length,
@@ -263,7 +263,7 @@ try {
         actual.forEach((line, i) => {
             const row = line.split(' ').map(Number);
             assert.deepEqual(
-                [...row.slice(0, 11), ...row.slice(11).sort((a, b) => a - b)],
+                [...row.slice(0, 13), ...row.slice(13).sort((a, b) => a - b)],
                 expected[i],
                 `seed ${seed}, t=${samples[i]}`,
             );

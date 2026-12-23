@@ -36,6 +36,8 @@ enum class Shape
 	Star,
 	Orb,
 	Ring,
+	Spot,
+	Flame = 13, // the shader's own numbers
 	Spark
 };
 struct Block
@@ -54,6 +56,7 @@ struct Cue
 	double tracer, width, casing, size, flame, charge;
 	V tip, exhaust, core, burn;
 	double brisk, fume; // how long the fire lasts, and how much smoke it makes
+	double fire;        // how far an incendiary round spreads
 };
 #include "groundart.h"
 
@@ -303,6 +306,19 @@ struct Puff
 	V to;
 	double wait, size, seed, shade;
 };
+// One spot of a sustained fire, and one puff of the smoke above it.
+struct Flame
+{
+	V at;
+	double size, seed, pace, wait, quit;
+	Room room;
+};
+struct Plume
+{
+	V from, to;
+};
+constexpr double puffLife = 3.2;
+constexpr int puffCount = 16;
 struct FxEvent
 {
 	double start, end;
@@ -312,6 +328,11 @@ struct FxEvent
 	size_t light;
 	V normal, step;
 	std::vector<Puff> cloud;
+	std::vector<Flame> flames;
+	std::vector<Plume> plumes;
+	Room room;
+	double floor = 0;
+	double burning() const { return 4 + cue->fire * .22; }
 };
 } // namespace
 
@@ -525,17 +546,85 @@ struct FxStage
 				                           Shape::Smoke});
 			}
 	}
+	// The top of the first floor below a point.
+	double floorUnder(V p) const
+	{
+		Cell c = cell(p);
+		for (c.z = std::min(c.z, grid.size.z - 1); c.z > 0; c.z--)
+			if (grid.find(c, 0) >= 0)
+				break;
+		return std::max(c.z, 0) * 20 + 2;
+	}
+	// A fire catches, stands burning, then sinks to embers under thicker smoke.
+	void ignite(FxEvent &s, Random &rand)
+	{
+		for (int i = 0; i < 24; i++)
+		{
+			double life = .9 * (.6 + rand() * .8);
+			V v = s.normal * (170 * .5) + rand.jitter(170) + V{0, 0, 170 * .35};
+			scene.particles.push_back({s.end,
+			                           life,
+			                           s.to,
+			                           v,
+			                           300,
+			                           0,
+			                           1.3,
+			                           .4,
+			                           {1, .6, .18},
+			                           1,
+			                           Shape::Spark,
+			                           int(scene.rooms.size()) - 1});
+		}
+		const V p = s.to;
+		const double radius = s.cue->fire, life = s.burning(), floor = s.floor = floorUnder(p);
+		const int count = round(10 + radius * .9);
+		for (int i = 0; i < count; i++)
+		{
+			// Turning by the golden angle covers the floor without gaps or rows.
+			double a = i * 2.39996 + rand() * .5, d = sqrt((i + rand()) / count) * radius;
+			double size = (11 - 5.5 * d / radius) * (.75 + rand() * .5), pace = .8 + rand() * .5;
+			// The edge burns out first.
+			double quit = life * (.7 - .15 * d / radius + rand() * .08);
+			V from = p + s.normal * 2., to{p.x + cos(a) * d, p.y + sin(a) * d, floor + .5};
+			auto stop = grid.trace(from, to);
+			if (stop.part >= 0)
+			{
+				double far = distance3(stop.point - from);
+				to = from + (stop.point - from) * std::max(0., 1 - 2 / (far ? far : 1));
+			}
+			to.z = floor + .5;
+			// Nothing burns over a hole.
+			if (floorUnder(to) == floor)
+				s.flames.push_back({to, size, 1. + i, pace, d / radius * .3, quit, roomAt(to, 48)});
+		}
+		s.room = scene.rooms.back();
+		auto hold = [&](V at) { return glm::max(s.room.low, glm::min(s.room.high, at)); };
+		for (int i = 0; i < puffCount; i++)
+		{
+			double a = i * 2.39996 + rand() * .5, d = radius * .35 * rand(),
+			       far = radius * (.5 + rand() * .6);
+			V way{cos(a), sin(a), 0};
+			s.plumes.push_back(
+			    {hold(V{p.x, p.y, floor + 8} + way * d),
+			     hold(V{p.x, p.y, std::min(s.room.high.z - 4, floor + 46)} + way * far)});
+		}
+		scene.marks.push_back({s.end, {p.x, p.y, floor}, radius * 1.4, .9});
+	}
 	void landing(FxEvent &s)
 	{
 		Random rand{uint32_t(s.end * 1000)};
 		bool toxin = s.cue->kind == Kind::toxin;
+		scene.rooms.push_back(roomAt(s.to + s.normal * 2., 48));
+		if (s.cue->fire)
+			return ignite(s, rand);
 		if (toxin || s.cue->kind == Kind::laser)
 			for (int i = 0; i < (toxin ? 8 : 14); i++)
 			{
 				double life = (toxin ? .6 : .5) * (.6 + rand() * .8), speed = toxin ? 90 : 150;
 				V v = s.normal * (speed * .5) + rand.jitter(speed) + V{0, 0, speed * .35};
 				scene.particles.push_back({s.end, life, s.to, v, 300, 0, 1.3, .4,
-				                           toxin ? s.cue->color : V{1, .62, .2}, 1, Shape::Spark});
+				                           toxin ? s.cue->color : V{1, .62, .2}, 1, Shape::Spark,
+				                           int(scene.rooms.size()) - 1});
 			}
 		if (!toxin && s.cue->kind != Kind::disruptor)
 			return;
@@ -577,6 +666,8 @@ struct FxStage
 	}
 	void impact(const Cue &cue, Hit hit, double t)
 	{
+		if (cue.fire)
+			return;
 		V p = hit.point, n = hit.normal, c = cue.color;
 		V glow = p + n * 5.;
 		auto &particles = scene.particles;
@@ -806,6 +897,9 @@ struct FxStage
 				                        scene.lights.size(),
 				                        hit.normal,
 				                        (hit.point - from) / (distance ? distance : 1),
+				                        {},
+				                        {},
+				                        {},
 				                        {}});
 				firing(scene.events.back(), z * 20 + 2);
 				landing(scene.events.back());
@@ -816,6 +910,10 @@ struct FxStage
 			time += cue.count * cue.gap + (cue.radius > 40 ? 2.2 : 1.1);
 		}
 		scene.duration = time + 4;
+		// Let the last fire burn out.
+		for (auto &event : scene.events)
+			if (event.cue->fire)
+				scene.duration = std::max(scene.duration, event.end + event.burning());
 		// Stage once after all removals. Seeking must not change the scripted impacts.
 		for (auto &actor : scene.actors)
 			stageFalls(actor);
@@ -992,6 +1090,11 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		double n = sin(a * 127.1 + b * 311.7) * 43758.5453;
 		return n - floor(n);
 	};
+	auto smooth = [](double x)
+	{
+		x = std::clamp(x, 0., 1.);
+		return x * x * (3 - 2 * x);
+	};
 	const V white{1, .98, .94}, fire{1, .42, .1};
 	std::vector<float> items;
 	double shake = 0;
@@ -1149,10 +1252,11 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 	for (const auto &s : scene.events)
 	{
 		const auto &w = *s.cue;
-		auto dot = [&](V at, double size, V color, double alpha, Shape shape, double seed = 0)
+		auto dot = [&](V at, double size, V color, double alpha, Shape shape, double seed = 0,
+		               const Room *room = nullptr)
 		{
 			if (alpha > .004)
-				sprite(at, size, color, alpha, shape, seed, shape == Shape::Smoke);
+				sprite(at, size, color, alpha, shape, seed, shape == Shape::Smoke, room);
 		};
 		auto light = [&](V at, V color, double power, double radius)
 		{
@@ -1195,6 +1299,59 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		if (after < 0 || !visible(s.to))
 			continue;
 		V p = s.to, glow = p + s.normal * 5.;
+		if (w.fire && after <= .18)
+		{
+			double k = 1 - after / .18;
+			dot(p, 20 * (1.25 - .5 * k), {1, .6, .2}, k, Shape::Glow, 0, &s.room);
+			light(glow, {1, .6, .2}, 3 * k, 100);
+		}
+		if (double life = s.burning(); w.fire && after <= life)
+		{
+			double last = smooth((life - after) / (life * .15)), fade = life * .12;
+			for (auto &f : s.flames)
+			{
+				if (after < f.wait)
+					continue;
+				double left = smooth((f.quit + fade - after) / fade),
+				       born = std::clamp((after - f.wait) * 5, 0., 1.);
+				dot(f.at + V{0, 0, 1.5}, f.size * .75 * left, {1, .42, .08}, .5 * born * left,
+				    Shape::Fire, f.seed, &f.room);
+				// The part of the seed after the point is the flame's own clock.
+				dot(f.at, f.size * born * left * (.9 + .12 * sin(after * 11 * f.pace + f.seed * 5)),
+				    {1, .5, .1}, .95 * std::min(1., left * 3), Shape::Flame,
+				    f.seed + fmod(after * f.pace * .055, 1), &f.room);
+				double k = fmod(after * f.pace * .8 + noise(f.seed), 1);
+				dot(f.at + V{sin(after * 3 + f.seed) * 3 * k, 0, f.size * .8 + k * 16},
+				    .9 * (1 - k) * left + .2, {1, .55, .15}, (1 - k) * left, Shape::Orb, 0,
+				    &f.room);
+				// Embers lie flat on the floor.
+				dot(f.at, f.size * (.5 + .4 * noise(f.seed, 2)), {1, .3, .06},
+				    (1 - left) * last * (.55 + .3 * sin(after * 4 * f.pace + f.seed * 5)),
+				    Shape::Spot, 0, &f.room);
+			}
+			for (int j = 0; j < puffCount; j++)
+			{
+				double turn = after / puffLife - double(j) / puffCount, k = turn - floor(turn),
+				       start = after - k * puffLife;
+				// Each puff finishes before the fire does.
+				if (turn < 0 || start > life - puffLife)
+					continue;
+				double late = smooth((start - life * .4) / (life * .2)),
+				       side = smooth((k - .15) / .85);
+				auto &q = s.plumes[j];
+				V at = q.from + (q.to - q.from) * V{side, side, smooth(k / .5)};
+				V hot{.5, .2, .06}, soot = V{.15, .14, .135} + V{.19, .19, .185} * late;
+				dot(at, 5 + w.fire * .7 * sqrt(k), hot + (soot - hot) * std::min(1., k * 4),
+				    (.6 + .25 * late) * std::min(1., k * 6) * pow(1 - k, .8), Shape::Smoke,
+				    j * 7 + floor(turn) * 3, &s.room);
+			}
+			double burn = smooth(after / .5) * smooth((life * .88 - after) / (life * .35));
+			light({p.x + s.normal.x * 5, p.y + s.normal.y * 5, s.floor + 9},
+			      V{1, .26, .06} + V{0, .24, .1} * burn,
+			      smooth(after / .3) * last *
+			          (.3 + burn * (1.9 + .4 * sin(after * 23) * sin(after * 9.1))),
+			      60 + w.fire * 1.6);
+		}
 		if (w.kind == Kind::laser && after <= 1.6)
 		{
 			double k = 1 - after / 1.6;
