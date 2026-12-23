@@ -20,22 +20,25 @@ const upper=`
     .   .   184 185 .   .`;
 const top=`. 186 187 188 189 .`;
 
+// The maps also leave these parts lying about singly, each cut from the same model.
+const alone=Object.entries({
+    '05F181':[2,5,1], '05F182':[3,5,1], '05F183':[4,5,1], '05F184':[2,6,1], '05F185':[3,6,1], '05F186':[1,1,2],
+    '05F187':[2,1,2], '05F188':[3,1,2], '05F189':[4,1,2], '05F217':[2,7,0], '05F218':[3,7,0], '05F219':[4,7,0],
+}).map(([tag,[x,y,z]])=>({cells:{[tag]:[0,0,0]},tile:[x,y,z],size:[6,8,3],at:[72-24*x,100-24*y,2-20*z]}));
+
 // One station has its topmost tiles a row too far forward and another has none,
 // so there the tips of the fins are cut off.
 export default {
     name:'Rescue Transport',
     model:'rescue-transport',
     scale:11.8,
-    placed:16,
+    placed:61,
     copies:[
         {cells:grid('05F',lower,upper,`. . . . . .\n${top}`),optional:['05F174']},
         {cells:grid('05F',lower,upper,`. . . . . .\n. . . . . .\n${top}`)},
         {cells:grid('05F',lower,upper)},
-    ].map(copy=>({...copy,at:[72,100]})),
-    // Parts the maps also leave lying about singly. They keep their old shape.
-    loose:{
-        '05F181':3, '05F182':3, '05F183':5, '05F184':3, '05F185':14, '05F186':1, '05F187':4, '05F188':6,
-        '05F189':3, '05F191':10, '05F205':3, '05F217':1, '05F218':1, '05F219':1,
-    },
+    ].map(copy=>({...copy,at:[72,100]})).concat(alone),
+    // The model has nothing in these two tiles, so alone they keep their old shape.
+    loose:{'05F191':10, '05F205':3},
     trim:.17,
 };
