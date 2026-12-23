@@ -622,6 +622,7 @@ try {
             if (camera.pass) $('passes').selectedIndex=0;
             changeMode('model');
         }});
+    const figures = openLibrary();
     // The tour's code loads on the first press, or for an address that names a shot.
     let demo;
     const openDemo = async shot => {
@@ -646,6 +647,21 @@ try {
             },
             carry(params) { window.saveStudy(params); },
             write: () => pack && keepPlace(),
+            /** The model library's soldiers and weapons, or nothing if they could not be loaded. */
+            figures: () => figures.then(() => units),
+            timeline: () => fight.timeline,
+            /** Set up a battle on this floor, or clear it away. The viewer keeps their seed. */
+            stage(seed) {
+                clearFight();
+                if (seed === null) return true;
+                const own = fight.seed;
+                fight.seed = seed;
+                const room = arm();
+                fight.seed = own;
+                return room;
+            },
+            seek(time) { fight.time = Math.min(fight.timeline.duration, time); draw(); },
+            sample: time => sample(fight.timeline, time, null, units.muzzles),
             clear() { range?.close(); clearFight(); lineUp(''); $('message').hidden = true; }
         }));
         try { window.tour = await demo; await window.tour.start(shot); }
@@ -656,6 +672,5 @@ try {
         $('demo').onclick = () => openDemo();
         if (chosen.has('tour')) openDemo(chosen.get('tour'));
     }
-    openLibrary();
     if(location.search.includes('bench'))window.renderStudy=(spill,time)=>gpu.draw({...camera,spill},time);
 } catch (e) { error(e); }

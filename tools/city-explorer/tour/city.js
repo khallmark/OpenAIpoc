@@ -5,7 +5,7 @@ const rad=Math.PI/180;
 
 /** `host` is what the page lends: its number, landmarks, camera and settings. */
 export function mountCityTour(host){
- const {url}=host,still=matchMedia('(prefers-reduced-motion: reduce)');
+ const {url}=host,seconds=(shot,tick)=>(shot.stage.fromTick+tick)/144,still=matchMedia('(prefers-reduced-motion: reduce)');
  // The camera depends on the shot, the tick and the window size alone.
  /** A key as [x, y, z, yaw, pitch, width, height]. The whole city has no width. */
  function look({whole,landmark,zoom=1}){
@@ -34,7 +34,15 @@ export function mountCityTour(host){
   paths.set(scene,line);
   return line;
  }
+ const framed=new Map();
+ /** One of the battle's own views, worked out once for each window size. */
+ function battleView(name){
+  const key=`${name} ${innerWidth} ${innerHeight}`;
+  if(!framed.has(key))framed.set(key,host.battleView(name));
+  return framed.get(key);
+ }
  function camera(scene,tick){
+  if(scene.stage)return battleView(scene.camera.keys.findLast(key=>key.tick<=tick).battle);
   const {move,keys,turn=0}=scene.camera,u=Math.min(1,tick/scene.ticks);
   // Cuts replace movement for a viewer who asked for less of it.
   if(still.matches)return frame(look(keys[Math.min(keys.length-1,Math.floor(u*keys.length))]));
@@ -54,9 +62,13 @@ export function mountCityTour(host){
    if(missing)return `there is no landmark ${missing.landmark} on this map`;
    // Sprites arrive after the page when the viewer has chosen them.
    while(!host.ready())await new Promise(requestAnimationFrame);
-   return 'ready';
+   framed.clear();
+   if(!shot.stage){host.stage(null);return 'ready'}
+   if(host.locked())return 'Sprites and Compare cannot show a battle';
+   return await host.stage(shot.stage.seed)?'ready':'the craft could not be loaded';
   },
-  show(){},state:()=>({}),
+  show(shot,tick){if(shot.stage)host.seek(seconds(shot,tick))},
+  state:(shot,tick)=>shot.stage?host.battleState(seconds(shot,tick)):{},
   home:()=>({view:'city',map:host.number,pose:host.pose(),fit:host.fit()}),
   back:home=>host.place(home.pose,home.fit)
  });

@@ -6,10 +6,11 @@ import {launch,serve} from '../audit/browser.mjs';
 
 const tour=JSON.parse(readFileSync(new URL('./showcase.json',import.meta.url)));
 
-test('the tour visits all ten alien buildings once',()=>{
-    const quiet=tour.scenes.filter(shot=>shot.view==='battle').map(shot=>shot.map.slice(0,2));
+test('the tour visits all ten alien buildings once, before the battles',()=>{
+    const quiet=tour.scenes.filter(shot=>shot.view==='battle'&&!shot.stage).map(shot=>shot.map.slice(0,2));
     assert.deepEqual(quiet.filter(id=>id>='39'&&id<='48').sort(),['39','40','41','42','43','44','45','46','47','48']);
     assert.equal(new Set(tour.scenes.map(shot=>shot.id)).size,tour.scenes.length);
+    assert.ok(tour.scenes.findIndex(shot=>shot.stage)>=tour.scenes.findLastIndex(shot=>!shot.stage));
 });
 
 // The rest runs in Chromium on the built site.
@@ -21,7 +22,7 @@ const until=async(page,ready,what)=>{
     throw Error(`Timed out: ${what}. ${page.errors.join(' | ')}`);
 };
 const press=(page,k)=>page.run(`document.body.dispatchEvent(new KeyboardEvent('keydown',{key:'${k}',bubbles:true,cancelable:true}))`).catch(()=>{});
-const open=()=>launch({width:800,height:450,ratio:1});
+const open=(width=800,height=450)=>launch({width,height,ratio:1});
 
 test('a skipped map never appears, and Leave returns to the starting map',{timeout:600000},async()=>{
     const server=await serve('build/audit'),page=await open();
@@ -84,6 +85,61 @@ test('a paused shot stays framed when the window changes size',{timeout:600000},
             done([[yaw,pitch,x,y,zoom],tour.camera(tour.player.scene,tour.player.tick)]);
         })))`);
         now.forEach((value,i)=>assert.ok(Math.abs(value-want[i])<1e-6,`${now} and ${want}`));
+        assert.deepEqual(page.errors,[]);
+    }finally{await page.close();server.close()}
+});
+
+test('an explosion looks the same after seeking back and playing it again',{timeout:600000},async()=>{
+    const server=await serve('build/audit'),page=await open(400,260);
+    try{
+        await begin(page,server.url,{shot:'purifier',query:'mode=mesh'});
+        const seen=await page.run(`(async()=>{
+            const {player}=tour,{ticks}=player.scene,second=tour.tour.ticksPerSecond;
+            // The renderer works out its effects on the frame after a seek.
+            const drawn=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+            const step=seconds=>{player.playing=true;tour.advance(seconds);player.playing=false};
+            const read=async()=>{
+                await drawn();
+                const {fx}=groundFx.camera;
+                return {state:JSON.stringify(tour.state()),effects:['units','sprites','beams','boxes','items','lights'].map(kind=>fx[kind].length).join(),actors:fx.units.length,removed:[...fx.removed].join()};
+            };
+            const run=async()=>{
+                const at=[await read()];
+                while(player.tick+second<ticks){for(let i=0;i<10;i++)step(.1);at.push(await read())}
+                return at;
+            };
+            tour.pause();player.tick=0;step(0);
+            const first=await run();
+            player.tick=0;step(0);
+            return {first,again:await run()};
+        })()`);
+        const broken=seen.first.map(({removed})=>removed&&removed.split(',').length||0);
+        assert.ok(seen.first.length>=6);
+        assert.ok(Math.max(...broken)>broken[0]+100,`the floor falls: ${broken}`);
+        assert.ok(new Set(seen.first.map(({effects})=>effects)).size>3,'the effects change');
+        assert.deepEqual(seen.again,seen.first);
+        assert.equal(new Set(seen.first.map(({actors})=>actors)).size,1,'nobody is added twice');
+        assert.deepEqual(page.errors,[]);
+    }finally{await page.close();server.close()}
+});
+
+test('battles are skipped when the model library is missing',{timeout:600000},async()=>{
+    const server=await serve('build/audit'),page=await open(400,260);
+    try{
+        await page.send('Network.enable');
+        await page.send('Network.setBlockedURLs',{urls:['*/models/glb/*']});
+        // Every shot from here on is a battle: one on a battle map, one in the City.
+        assert.equal(await begin(page,server.url,{shot:'assault-ship',query:'mode=mesh'}),'end');
+        assert.match(await page.run(`document.querySelector('#tourNote').textContent`),/Novice.*craft could not be loaded/);
+    }finally{await page.close();server.close()}
+});
+
+test('the City battle draws from its first frame to the crash',{timeout:600000},async()=>{
+    const server=await serve('build/audit'),page=await open(400,260);
+    try{
+        await begin(page,server.url,{shot:'city-battle',query:'mode=mesh'});
+        // The start, the fight and the falling building, one drawn frame each.
+        for(const part of [0,.5,.9])await page.run(`tour.pause();tour.player.tick=${part}*tour.player.scene.ticks;tour.advance(0);new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))`);
         assert.deepEqual(page.errors,[]);
     }finally{await page.close();server.close()}
 });

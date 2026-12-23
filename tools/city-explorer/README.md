@@ -66,7 +66,7 @@ Without the file nothing is drawn. The private offline page has no model library
 
 ## Demo tour
 
-Select **Demo** in the city for a tour of Novice, the Police Station, the X-COM base and all ten alien buildings. The same button is on the battle maps. It uses your display style, time and weather, and you can change them while it plays. **Space** pauses, **←** and **→** move between shots, and **Replay** starts again. Moving the map yourself pauses the tour. **Leave** or **Esc** returns to the map and camera you started from. A link like `?tour=novice-flight` starts at one shot.
+Select **Demo** in the city for a tour of Novice, the Police Station, the X-COM base and all ten alien buildings. It ends with four staged battles, which Sprites and Compare pass over. The same button is on the battle maps. It uses your display style, time and weather, and you can change them while it plays. **Space** pauses, **←** and **→** move between shots, and **Replay** starts again. Moving the map yourself pauses the tour. **Leave** or **Esc** returns to the map and camera you started from. A link like `?tour=novice-flight` starts at one shot.
 
 The shots are in `tour/showcase.json`. A tick is 1/144 second, as in the game. Each camera key names a landmark or the whole city. `tour/player.js` keeps the time, `tour/tour.js` runs the controls and `tour/city.js` moves the camera. [The audit](audit/README.md#demo-tour) checks that every run is the same.
 
