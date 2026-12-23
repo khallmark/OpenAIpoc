@@ -30,6 +30,10 @@ UString introspectGameState(GameState &state, const UString &query);
 // player's vehicles in full. Two runs of the same commands must produce identical lines.
 UString traceCityStep(const GameState &state);
 
+// The same for a battle: one hash per kind of thing, so a difference names what diverged first,
+// then the current player's units in full.
+UString traceBattleStep(const GameState &state);
+
 // Installs introspectGameState as the framework harness query handler, bound weakly to this
 // state. Safe to call repeatedly; the most recent live state wins. Called from the two root
 // gameplay stages (CityView, BattleView) so the hook survives city<->battle transitions.
