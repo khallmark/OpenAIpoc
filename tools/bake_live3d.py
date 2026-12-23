@@ -15,13 +15,22 @@ The header is text, one record per line, and ends at a blank line. Offsets are
 in bytes from there. All binary data is little endian:
 
   model KEY VERTEX_OFFSET COUNT INDEX_OFFSET COUNT TEXTURE_OFFSET SIZE
-  part LEVEL ERROR FIRST COUNT TEXTURED R G B METAL ROUGH GLOW_R GLOW_G GLOW_B MOVE
-  move fan|flame ROOT and a column-major 4x4 matrix
+  part LEVEL ERROR FIRST COUNT TEXTURED R G B METAL ROUGH GLOW_R GLOW_G GLOW_B WORKS MOVE
+  move fan|flame|recoil ROOT RADIUS and a column-major 4x4 matrix
   slot NUMBER HIDDEN and a column-major 4x4 matrix
+  size MIN_X MIN_Y MIN_Z MAX_X MAX_Y MAX_Z
+  end X Y Z                    the outermost points to port, starboard, up and ahead
+  exhaust X Y Z                where the fire of an engine inside the hull leaves
+  weapon gun|beam|launcher SIZE R G B     its flash
+  muzzle X Y Z                 one for each barrel
+  halo X Y Z RADIUS R G B      light around the core of an energy weapon
+  device lamps|sight R G B     what an item inside the hull shows outside it
 
 MOVE is 0, or the number of the model's `move` line that places the part: a fan
-turns about its Z axis and a flame grows from ROOT on it. A model of a damaged
-craft has `:damaged` after its key.
+turns about its Z axis, a flame grows from ROOT on it and a gun kicks back along
+it. The glow of a part that WORKS follows its engine or weapon. A model of a
+damaged craft has `:damaged` after its key. models/effects.js says how all of it
+looks. Colours are linear.
 
 A vertex is eight floats: position, normal and texture coordinates. A model has
 three square RGB textures with full mip chains: colour at SIZE, then surface and
@@ -33,6 +42,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import re
 import struct
 import sys
 from pathlib import Path
@@ -46,6 +56,19 @@ RATIOS = (0.35, 0.1, 0.03)
 SHARP_ZOOM = 12  # Pixels per unit up to which the colour stays sharp
 TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
+# From models/effects.js. Only devices whose work the game's state tells are here.
+POWDER = 0xFFB050
+SHOTS = ((r"disruptor|stasis", 0xD788C4), (r"bolter|lancer|laser|plasma", 0xFCFCBC))
+LAUNCHERS = r"missile|bomb|glm|multi-system"
+DEVICES = {
+    "advanced-control-system": ("lamps", 0x4AA0FF),
+    "bio-transport-module": ("lamps", 0xDDE8FF),
+    "cargo-module": ("lamps", 0xFFC070),
+    "passenger-module": ("lamps", 0xFFE0B0),
+    "light-weapons-control": ("sight", 0x4060FF),
+    "medium-weapons-control": ("sight", 0x4060FF),
+    "heavy-weapons-control": ("sight", 0x4060FF),
+}
 
 
 class Glb:
@@ -124,6 +147,39 @@ def material(glb: Glb, index: int) -> tuple:
             pbr.get("metallicFactor", 1), pbr.get("roughnessFactor", 1), *glow)
 
 
+def linear(color: int) -> list[float]:
+    parts = [(color >> shift & 255) / 255 for shift in (16, 8, 0)]
+    return [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in parts]
+
+
+def row(kind: str, *values) -> str:
+    return " ".join([kind, *(v if isinstance(v, str) else f"{v:.6g}" for v in values)])
+
+
+def works(glb: Glb, mount: np.ndarray, core) -> list[str]:
+    """What createEffects() in models/effects.js finds out about a model's working parts."""
+    model, fits, records = glb.info["id"], glb.info.get("fits"), []
+    nodes = {node.get("name", ""): (node, mount @ world) for node, world in glb.nodes()}
+    if fits is None and "exhaust" in nodes:
+        records.append(row("exhaust", *nodes["exhaust"][1][:3, 3]))
+    if fits == "weapon":
+        spark = next((c for name, c in SHOTS if re.search(name, model)), POWDER)
+        launcher = re.search(LAUNCHERS, model) is not None
+        kind = "launcher" if launcher else "beam" if core is not None else "gun"
+        node, world = nodes["muzzle"]
+        x, y, z = node.get("translation", (0, 0, 0))
+        records.append(row("weapon", kind, 0.5 + 0.055 * abs(z) + 0.25 * launcher, *linear(spark)))
+        # Twin guns share one muzzle point between their barrels.
+        barrels = [n["translation"][0] for name, (n, _) in nodes.items()
+                   if re.match("(tube|gun)_", name)]
+        for across in barrels or [x]:
+            records.append(row("muzzle", *(world[:3, 3] + world[:3, 0] * (across - x))))
+    if model in DEVICES:
+        look, color = DEVICES[model]
+        records.append(row("device", look, *linear(color)))
+    return records
+
+
 def maps(glb: Glb) -> dict[str, Image.Image]:
     """The model's three pictures. Every textured material shares them."""
     g, found = glb.json, {}
@@ -161,6 +217,15 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
     groups: dict[tuple, list[np.ndarray]] = {}
     vertices, base, records, moves = [], 0, [], 0
     slots = glb.info.get("slots") or {}
+    model, everything = glb.info["id"], []
+    kinds = {"engine": ("fan", "flame")}.get(glb.info.get("fits"), ())
+    names = [m["name"] for m in glb.json["materials"]]
+    pod = glb.info["kind"] == "pod"
+    core = next((np.array(m["emissiveFactor"]) for m in glb.json["materials"]
+                 if pod and m["name"].endswith("glow")), None)
+    records += works(glb, mount, core)
+    kicks = glb.info.get("fits") == "weapon" and any(r.startswith("weapon gun") for r in records)
+    saddled = any(node.get("name") == "saddle" for node, _ in glb.nodes())
     for node, world in glb.nodes():
         name = node.get("name", "")
         world = mount @ world
@@ -170,14 +235,17 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
             records.append(f"slot {int(name[5:])} {hidden} {values}")
         if "mesh" not in node:
             continue
-        move, kind = 0, next((k for k in ("fan", "flame") if name.startswith(k)), None)
+        shape = [glb.array(p["attributes"]["POSITION"])
+                 for p in glb.json["meshes"][node["mesh"]]["primitives"]]
+        everything += [points @ world[:3, :3].T + world[:3, 3] for points in shape]
+        move, kind = 0, next((k for k in kinds if name.startswith(k)), None)
+        if kicks and (name == "gun" or (saddled and name == model)):
+            kind = "recoil"
         if kind:
             moves += 1
             move = moves
-            top = max(glb.array(p["attributes"]["POSITION"])[:, 2].max()
-                      for p in glb.json["meshes"][node["mesh"]]["primitives"])
-            values = " ".join(f"{v:.6g}" for v in world.T.reshape(-1))
-            records.append(f"move {kind} {top:.6g} {values}")
+            top = np.max([points.max(axis=0) for points in shape], axis=0)
+            records.append(row("move", kind, top[2], top[0], *world.T.reshape(-1)))
             world = np.eye(4)
         turn = np.linalg.inv(world[:3, :3]).T
         for p in glb.json["meshes"][node["mesh"]]["primitives"]:
@@ -188,9 +256,21 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
             uv = glb.array(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else np.zeros((len(points), 2))
             vertices.append(np.hstack([points, normals, uv]).astype("<f4"))
             faces = glb.array(p["indices"]).astype(np.uint32) + base
-            groups.setdefault((*material(glb, p["material"]), move), []).append(faces)
+            paint, called = material(glb, p["material"]), names[p["material"]]
+            working = pod and called.endswith("glow")
+            if working and glb.info["fits"] == "weapon":
+                middle = (points.min(axis=0) + points.max(axis=0)) / 2
+                radius = np.linalg.norm(points - middle, axis=1).max()
+                records.append(row("halo", *middle, max(0.3, radius * 1.5), *core))
+            # The fibres of a disruptor carry the light of the core they grow on.
+            if core is not None and called == f"{model}.shag.hide":
+                paint, working = (*paint[:6], *(core * 0.55)), True
+            groups.setdefault((*paint, int(working), move), []).append(faces)
             base += len(points)
-    vertex = np.vstack(vertices)
+    vertex, points = np.vstack(vertices), np.vstack(everything)
+    records.append(row("size", *points.min(axis=0), *points.max(axis=0)))
+    for way in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 0, 1)):
+        records.append(row("end", *points[(points @ way).argmax()]))
     shapes = {key: np.concatenate(faces) for key, faces in groups.items()}
     index, first = [], 0
     for level, ratio in enumerate((1.0, *RATIOS)):
@@ -222,7 +302,7 @@ def main() -> int:
     parser.add_argument("output", type=Path)
     parser.add_argument("--library", type=Path, default=LIBRARY)
     args = parser.parse_args()
-    header, blobs, offset, count = ["OAL2"], [], 0, 0
+    header, blobs, offset, count = ["OAL3"], [], 0, 0
 
     def store(blob: bytes) -> int:
         nonlocal offset
