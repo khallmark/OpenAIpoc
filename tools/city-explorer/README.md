@@ -114,6 +114,12 @@ The first build downloads [city and character artwork](https://github.com/khallm
 
 In **Settings → Pages**, select **GitHub Actions** as the source. **Publish OpenApoc viewers** builds viewer pull requests, then deploys only `_site` when viewer changes land on `develop` or you run the workflow manually on `develop`. If a download fails or its checksum changes, the build stops and the previous deployment stays online. Removing a release does not unpublish the site.
 
+## Shields and cloaks
+
+[fields.js](fields.js) draws the shields and cloaking fields of City, Battlescape and the Models page. X-COM's are made of hexagons, with a blue shield and a teal cloak. The aliens' are drifting cells, with a violet shield and a green cloak. A shell bends the view behind it, lights what is round it, and shows each blow running over it from the point it struck. A cloaked craft or person bends the background and keeps 95/255 of its own color. With ray tracing on, shells mirror the scene, show in reflections and light the scene through the tracer.
+
+Blue shields, a struck shield's ball of current (`DOODAD_27_SHIELD`) and the 95/255 come from the game. The two sides' patterns, the violet and teal, and the bending are this project's own. Try them under **Weapons**, with a disruption shield or a cloaking field.
+
 ## What's public
 
 The WebGL viewer comes from [OpenApoc](https://github.com/khallmark/OpenApoc). The city and Alien Dimension scenes contain exterior shapes, placements, reduced day and dusk colors sampled per face, a minimap boundary and camera presets. Ground scenes contain triangles, draw batches and placements. Git stores half-resolution RGB555 materials. The separate full release includes full-resolution RGBA textures with the original sprite artwork and drawing order. The originals release holds the sprites, equipment screens and UFOpaedia pictures of the models, and the old vehicle hulls painted with them. Anything rendered by a browser can be copied. Neither build includes the CD image, original map files, collision tables, executables or building records. Some hidden faces are inferred from symmetry. The flight demo runs independently of OpenApoc and uses the skyline for clearance.

@@ -35,7 +35,7 @@ function draw() {
         range?.refresh();
         // The shot's own light, then that of fires, gas and devices.
         if (range?.active && camera.fx) camera.fx.nearby = [...range.lights, ...camera.fx.lights.filter(l => l.act)
-            .map(({at, color, power, radius}) => ({position: at, color, intensity: power, radius}))].slice(0, 8);
+            .map(({at, color, power, radius, size}) => ({position: at, color, intensity: power, radius, size}))].slice(0, 8);
         if (fight.playing && units) {
             // A queued frame can predate the click that resumed playback.
             fight.time = clamp((time-fight.start)/1000, fight.time, fight.timeline.duration);
@@ -231,6 +231,16 @@ async function fetchPieces() {
         note('Broken pieces could not be loaded. Reload the page to try again.');
     }
 }
+// The ball of shields and cloaks. Without it a fight plays, but they are not seen.
+async function fetchShell() {
+    try {
+        gpu.setShell(await (await import('./pieces.js')).openShell());
+        draw();
+    } catch (e) {
+        console.error('Shields could not be loaded.', e);
+        note('Shields could not be loaded. Reload the page to try again.');
+    }
+}
 function chooseLook(name) {
     if (name === look) return;
     look = name;
@@ -354,6 +364,7 @@ async function openLibrary() {
         const {openUnits} = await import('./units.js');
         units = await openUnits(canvas.getContext('webgl2'), () => { range.retry(); draw(); });
         $('lineup').hidden = false;
+        fetchShell();
     } catch (e) {
         console.warn('No fights: the model library could not be loaded.', e);
         units = undefined;

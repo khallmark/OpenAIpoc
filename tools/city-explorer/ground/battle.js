@@ -499,7 +499,7 @@ export function sample(tl, t, cut, muzzles) {
     };
     const removed = new Set();
     for (const r of tl.removals) { if (r.t > t) break; removed.add(r.part); }
-    const out = {removed, sprites: [], beams: [], boxes: [], items: [], lights: [], shake: 0, scorch: [], units: []};
+    const out = {removed, sprites: [], beams: [], boxes: [], items: [], lights: [], fields: [], shake: 0, scorch: [], units: []};
     const visible = z => !cut || (z < cut[1] && z >= cut[0]);
     for (const p of tl.particles) {
         const age = t - p.t;

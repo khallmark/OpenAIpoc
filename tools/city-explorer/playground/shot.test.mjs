@@ -70,11 +70,11 @@ test('every item of the arsenal repeats exactly, resets clean and only live roun
             const frame=shot.frame(t);
             assert.ok(finite(frame),`${id} at ${t}`);
             assert.deepEqual(again.frame(t),frame,id);
-            seen=Math.max(seen,frame.sprites.length+frame.beams.length);
+            seen=Math.max(seen,frame.sprites.length+frame.beams.length+frame.fields.length);
         }
         assert.ok(seen>0,`${id} shows nothing`);
         const start=shot.frame(0), end=shot.frame(shot.duration);
-        assert.equal(start.sprites.length+start.beams.length+start.removed.size,0,`${id} is not clean at rest`);
+        assert.equal(start.sprites.length+start.beams.length+start.fields.length+start.removed.size,0,`${id} is not clean at rest`);
         if (item.soft || item.work) assert.equal(end.removed.size,0,`${id} broke the building`);
     }
     assert.deepEqual([...groundShot(map,null,false,'grenade',[36,60,2],[112,60,11],[8,0,9]).frame(5).removed],[30]);
@@ -93,9 +93,9 @@ test('every item shows each of its layers when it should',()=>{
     for (const [id,item] of Object.entries(arsenal)) {
         const shot=groundShot(map,null,false,id,[item.reach ? 156 : 60,108,2],item.work ? [156,108,2] : [240,108,11],[8,0,9]), layers=seen[id]={};
         for (let i=0;i<=shot.duration*20;i++) {
-            const {sprites,beams,lights,scorch}=shot.frame(i/20), when=+(i/20-shot.impact).toFixed(2);
+            const {sprites,beams,fields,lights,scorch}=shot.frame(i/20), when=+(i/20-shot.impact).toFixed(2);
             const count={};
-            for (const layer of [...sprites.map(s=>s.shape),...beams.map(()=>'beam'),...lights.map(()=>'light'),...scorch.map(()=>'scorch')])
+            for (const layer of [...sprites.map(s=>s.shape),...beams.map(()=>'beam'),...fields.map(()=>'shell'),...lights.map(()=>'light'),...scorch.map(()=>'scorch')])
                 count[layer]=(count[layer] ?? 0)+1;
             for (const [layer,n] of Object.entries(count)) layers[layer]=[layers[layer]?.[0] ?? when,when,Math.max(n,layers[layer]?.[2] ?? 0)];
         }

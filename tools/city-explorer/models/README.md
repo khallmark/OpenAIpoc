@@ -23,6 +23,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `tiers.js` | Which level a view needs |
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
 | `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
+| `../fields.js` | Shields and cloaks, for this page, City, Battlescape and their ray tracers |
 | `old.js`, `old-craft.js` | The models the viewers drew before this library, shown beside the new ones and nowhere else |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
 | `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |

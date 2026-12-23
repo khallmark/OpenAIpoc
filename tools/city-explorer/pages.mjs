@@ -136,6 +136,7 @@ if(originals){
  console.log(`Originals: sprites of ${looks} models, ${paintings} UFOpaedia pictures, ${vehicles.length} old vehicles`);
 }else console.log('Originals: disabled');
 files.set('scene-light.js',source('scene-light.js'));
+files.set('fields.js',source('fields.js'));
 files.set('surface-light.js',source('surface-light.js'));
 for(const file of readdirSync(new URL('materials/',import.meta.url)))files.set(`materials/${file}`,source(`materials/${file}`));
 // The Lighting button loads these on the first press.
