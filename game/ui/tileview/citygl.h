@@ -38,6 +38,12 @@ class CityGL
 	sp<State> state;
 
   public:
+	// A part of the city on its way down.
+	struct Falling
+	{
+		int cell;
+		float drop;
+	};
 	struct Settings
 	{
 		CityMesh::Style style;
@@ -60,6 +66,11 @@ class CityGL
 		// One byte for each of the city's cells: 0 empty, 1 standing, 2 gone since the mesh was
 		// built. Only the live view hides those.
 		const std::vector<uint8_t> *gone = nullptr;
+		// With `gone`: the cell that each cell's hand-made surfaces stand and fall with, or -1.
+		const std::vector<int> *owner = nullptr;
+		// With `gone`: which of its parts are still falling. They cast their old shadow until the
+		// last is down.
+		const std::vector<Falling> *falling = nullptr;
 	};
 	// Tell a shader with NEARBY_LIGHT about the frame's shots and blasts.
 	static void nearby(unsigned program, const CityLight &light);

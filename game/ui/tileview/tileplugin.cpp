@@ -596,10 +596,19 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		if (!part->falling || !part->tileObject)
 			continue;
 		++count.falling;
+		// The city that the renderer knows leaves out the border.
+		const auto from = part->initialPosition - Vec3<int>(border);
+		const bool known = from.x >= 0 && from.y >= 0 && from.z >= 0 && from.x < 100 &&
+		                   from.y < 100 && from.z < 10;
 		for (const auto &image : {part->type->sprite, part->type->overlaySprite})
 			if (image)
-				add(part->getPosition(),
-				    picture(image, Vec2<float>(part->type->imageOffset) * -1.0f, palette));
+			{
+				auto object =
+				    add(part->getPosition(),
+				        picture(image, Vec2<float>(part->type->imageOffset) * -1.0f, palette));
+				if (object && known)
+					object->cell = 1 + from.x + 100 * from.y + 10000 * from.z;
+			}
 	}
 	for (const auto &doodad : city.doodads)
 		effect(doodad);

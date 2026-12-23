@@ -114,6 +114,8 @@ extern "C"
 		uint8_t tint[4];   // of the picture; its alpha also fades a model
 		OASprite sprite;   // the classic picture for this camera, for objects without a model
 		int32_t drawn;     // written by the renderer: OADrawn
+		int32_t cell;      // where a falling part of the city stood, one more than its index in
+		                   // the layout; zero for everything else
 	} OASceneObject;
 
 	// A shot, a blast or the full flame of an engine. Its light falls on what is around it.
