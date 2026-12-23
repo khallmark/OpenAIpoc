@@ -249,8 +249,9 @@ own `group-*.js`, which lists its objects and where their sprites sit in each at
 The maps don't always repeat an object exactly. In `cells`, a sprite used more than
 once lists every offset, and `grid` in `parts.js` reads them from a plan. `swaps`
 names a sprite that may stand in for another, and `optional` names those that may be
-missing. A sprite can belong to several objects, because its neighbors decide which
-one it is part of. `loose` counts the ones the maps also place on their own.
+missing. `rises:1` lets an object stand into the storey above without a sprite there.
+Use it only where that storey is open. A sprite can belong to several objects, because
+its neighbors decide which one it is part of. `loose` counts the ones the maps also place on their own.
 
 Files in `models/glb` stand on the maps with their own pictures. A kind sets `model`
 to the file's name, and a copy may name another one. `scale` is the map units for one
