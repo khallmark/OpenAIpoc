@@ -8,7 +8,9 @@
 // the same frame, so a battle can be scrubbed and copies of one craft can take
 // turns. A viewer that wants smooth changes eases the numbers it passes in.
 // `throttle`, `burner`, `active` (shields and devices) and `hit` (a struck
-// shield) run from 0 to 1. `shot` is the seconds since the last shot, or a
+// shield) run from 0 to 1. A viewer that knows where a shield was struck passes
+// `strikes` instead of `hit`: [{ way, age, power }], a direction from the craft's
+// middle in its own axes and the seconds since. `shot` is the seconds since the last shot, or a
 // function that returns them for an equipment ID of the game data.
 //
 // Models need no clips. Nodes named `fan*` turn about their Z axis, `flame*`
@@ -17,9 +19,13 @@
 // looks are this project's own. Taken from the game: a cloaked craft is drawn
 // at 95/255 opacity, 1.5 s after its last shot; a muzzle flashes in the colour
 // of its shot; and shields are blue, like the one of the battlescape.
+//
+// ../fields.js describes shields and cloaks. Their light on the surroundings is
+// `effects.auras(state)`: [{ at, color, power, radius }] in the craft's axes.
 import { T, openGLB } from "./stage.js";
+import { LOOKS, SEEN, shellGLSL, shellValues, fieldLight } from "../fields.js";
 
-const CLOAK = { opacity: 95 / 255, delay: 1.5 };
+const CLOAK = { opacity: SEEN, delay: 1.5 };
 // One turn a second. A fan has up to 22 equal blades, so at 60 frames a second it
 // would seem to turn backwards from about 1.4 turns on.
 const SPIN = 2 * Math.PI;
@@ -27,14 +33,13 @@ const FIRE = 0xff7208, JET = 0x58a8ff, POWDER = 0xffb050;
 // The shots' trails in UFO2P.EXE, as battle.js lists them. Disruptors and alien
 // bombs leave 9B628D, brightened here because light only adds.
 const SHOTS = [[/disruptor|stasis/, 0xd788c4], [/bolter|lancer|laser|plasma/, 0xfcfcbc]];
-const SHIELD = 0x3c9cff;
 // Weapons that launch something: a slower flash than a gun, and no recoil.
 const LAUNCHERS = /missile|bomb|glm|multi-system/;
 // What a device does to its craft, and the materials that light up while it
 // works. Those have no lamps in the plates.
 const DEVICES = {
-  "small-disruption-shield": { look: "shield", color: SHIELD },
-  "large-disruption-shield": { look: "shield", color: SHIELD },
+  "small-disruption-shield": { look: "shield" },
+  "large-disruption-shield": { look: "shield" },
   "cloaking-field": { look: "cloak", color: 0x20ff08, lit: ["crystal.claw"] },
   "teleporter": { look: "jump", color: 0x5affc0, lit: ["vein"] },
   "dimension-shifter": { look: "jump", color: 0xb060ff, lit: ["web.hide", "vein"] },
@@ -76,13 +81,6 @@ const PICTURES = {
   }),
   spot: () => picture(64, 64, (u, v) => (1 - smooth(0, 1, Math.hypot(u - 0.5, v - 0.5) * 2)) ** 1.5),
   ring: () => picture(128, 128, (u, v) => { const r = Math.hypot(u - 0.5, v - 0.5) * 2; return smooth(0.62, 0.92, r) * (1 - smooth(0.92, 1, r)); }),
-  // Rows of hexagons round a ball, faint inside and bright along the seams.
-  net: () => picture(512, 256, (u, v) => {
-    const x = u * 28, y = v * 14 * 1.1547, near = [];
-    for (let j = Math.floor(y / 0.866) - 1; j <= y / 0.866 + 2; j++) for (let i = -1; i <= 1; i++) near.push(Math.hypot(Math.round(x - (j & 1) / 2) + i + (j & 1) / 2 - x, j * 0.866 - y));
-    near.sort((a, b) => a - b);
-    return (0.1 + 0.9 * (1 - smooth(0.02, 0.14, near[1] - near[0]))) * smooth(0, 0.12, v) * smooth(0, 0.12, 1 - v);
-  }),
 };
 
 /** Loads the shapes in effects.glb, then resolves to `createEffects`. They are
@@ -96,6 +94,21 @@ export async function openEffects(lost) {
   const shapes = Object.fromEntries(scene.children.map((mesh) => [mesh.name, mesh.geometry]));
   return (model, fitted) => createEffects(shapes, model, fitted);
 }
+/** A shell of fields.js for three.js. live.js draws the same field itself, with
+ *  the view bent behind it. The page's camera is flat, so all eyes look along -Z. */
+const shellMaterial = () => new T.ShaderMaterial({
+  name: "effect", glslVersion: T.GLSL3, transparent: true, depthWrite: false, side: T.DoubleSide,
+  blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
+  uniforms: Object.fromEntries(Object.entries(shellValues([], 1)).map(([name, value]) => [name, { value }])),
+  vertexShader: "out vec3 ball, n; void main() { ball=position; n=normalMatrix*normal; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }",
+  fragmentShader: `in vec3 ball, n; out vec4 result;\n${shellGLSL(1)}
+  void main() {
+    float wave, facing=normalize(n).z;
+    vec4 light=fieldGlow(0,normalize(ball),facing,wave);
+    light.rgb*=facing<0. ? .4 : 1.;
+    result=vec4(light.rgb,min(1.,max(light.r,max(light.g,light.b)))*.5);
+  }`,
+});
 
 function createEffects(shapes, model, fitted = []) {
   const root = model.root, items = [model, ...fitted].filter((m) => m.info.kind === "pod"), maps = {};
@@ -114,6 +127,9 @@ function createEffects(shapes, model, fitted = []) {
     }
   });
   const middle = box.getCenter(new T.Vector3()), half = box.getSize(new T.Vector3()).multiplyScalar(0.5);
+  // Alien ships wear the aliens' own shields and cloaks.
+  const side = model.info.kind === "ufo" ? "alien" : "xcom";
+  const cover = half.clone().multiplyScalar(1.28).max(new T.Vector3(1, 1, 1).multiplyScalar(half.length() * 0.42));
 
   /** A piece of light. Its strength is set each step; at 0 it is not drawn. */
   function light(parent, shape, map, color) {
@@ -122,6 +138,21 @@ function createEffects(shapes, model, fitted = []) {
     mesh.frustumCulled = mesh.visible = false;
     if (shape) parent.add(mesh);
     mesh.show = (opacity, power = 1) => { mesh.visible = opacity > 0.004; m.opacity = clamp(opacity); m.emissiveIntensity = power; };
+    return mesh;
+  }
+  /** A shield or the lens of a cloak, round the whole craft. */
+  function shell(look, size) {
+    const mesh = new T.Mesh(shapes.shield, shellMaterial());
+    mesh.position.copy(middle);
+    mesh.scale.copy(size);
+    mesh.frustumCulled = mesh.visible = false;
+    mesh.userData.field = { look, power: 0 };
+    root.add(mesh);
+    mesh.set = (state) => {
+      Object.assign(mesh.userData.field, state);
+      mesh.visible = state.power > 0.004;
+      if (mesh.visible) for (const [name, value] of Object.entries(shellValues([mesh.userData.field], 1))) mesh.material.uniforms[name].value = value;
+    };
     return mesh;
   }
   function lamp(parent, color, reach) {
@@ -200,11 +231,12 @@ function createEffects(shapes, model, fitted = []) {
         glows.push({ m, rest: 0, device: true, power: /lamps|sight/.test(d.look) ? 1.6 : 0.5 });
       }
       const parts = { ...d, item };
-      const cover = half.clone().multiplyScalar(1.28).max(new T.Vector3(1, 1, 1).multiplyScalar(half.length() * 0.42));
       if (d.look === "shield") {
-        parts.shell = light(root, shapes.shield, "net", d.color);
-        parts.shell.position.copy(middle);
-        parts.shell.scale.copy(cover);
+        parts.shell = shell(LOOKS.shield[side], cover);
+        // The latest blow lights the hull from where it lands.
+        parts.lamp = lamp(root, new T.Color(...LOOKS.shield[side].color), half.length() * 5);
+      } else if (d.look === "cloak") {
+        parts.shell = shell(LOOKS.cloak[side], cover);
       } else if (d.look === "jump") {
         parts.star = light(root, shapes.flash, "spot", d.color);
         parts.ring = light(root, shapes.ring, "ring", d.color);
@@ -229,13 +261,37 @@ function createEffects(shapes, model, fitted = []) {
 
   // Every weapon counts for the cloak, also one that the hull hides.
   const covers = new Set(items.filter((m) => m.info.fits === "weapon").map((m) => m.info.covers[0])), cloaked = working.some((d) => d.look === "cloak");
-  function pose(time, { throttle = 0.3, burner = 0, shot = Infinity, active = 1, hit = 0 } = {}) {
-    const since = (id) => (typeof shot === "function" ? shot(id) : shot), power = Number(active);
+  const cloak = { look: LOOKS.cloak[side], veil: 0, time: 0, size: half.length() };
+  const sinceShot = (shot) => (id) => (typeof shot === "function" ? shot(id) : shot);
+  const veiled = (since, power) => (cloaked ? power * smooth(CLOAK.delay, CLOAK.delay + 0.9, Math.min(Infinity, ...[...covers].map(since))) : 0);
+  // Without the place of a blow, it lands on the nose. The shell is longer than
+  // it is high, so turn a direction into one of its ball.
+  const blows = ({ hit = 0, strikes = hit > 0.02 ? [{ way: [0, 0.2, 0.98], age: 0.25 * (1 - hit), power: hit }] : [] }) =>
+    strikes.map((s) => ({ ...s, way: new T.Vector3(...s.way).divide(cover).normalize().toArray() }));
+  /** What its shields and cloak throw on the world, for the same state as pose(). */
+  function auras(state = {}) {
+    const power = Number(state.active ?? 1), out = [], size = half.length();
+    for (const d of working) {
+      if (d.look === "shield") {
+        const { rest, blows: struck } = fieldLight({ look: LOOKS.shield[side], power, hits: blows(state) });
+        out.push({ at: middle.toArray(), color: rest.color, power: rest.power * 1.5, radius: size * 6 });
+        for (const b of struck) out.push({ at: b.way.map((v, i) => middle.getComponent(i) + v * cover.getComponent(i) * 1.1), color: b.color, power: b.power, radius: size * 7 });
+      }
+      if (d.look === "cloak") {
+        const v = veiled(sinceShot(state.shot ?? Infinity), power);
+        out.push({ at: middle.toArray(), color: LOOKS.cloak[side].color, power: 5 * v * (1 - v), radius: size * 6 });
+      }
+    }
+    return out.filter((a) => a.power > 0.01);
+  }
+  function pose(time, { throttle = 0.3, burner = 0, shot = Infinity, active = 1, hit = 0, strikes } = {}) {
+    const since = sinceShot(shot), power = Number(active);
     throttle = Math.max(throttle, burner);
     // One speed for every throttle: an angle worked out from the time alone
     // would jump whenever the speed changed.
     const turn = (time * SPIN) % (2 * Math.PI);
-    const quiet = Math.min(Infinity, ...[...covers].map(since)), veil = cloaked ? power * smooth(CLOAK.delay, CLOAK.delay + 0.6, quiet) : 0;
+    const veil = veiled(since, power);
+    Object.assign(cloak, { veil, time });
     for (const f of fans) f.rotation.z = turn;
     jets.forEach(({ r, core, hot, fire, rim, lamp }, k) => {
       const wave = flicker(time, k), long = r * (2 + 11 * throttle - 5 * burner) * (0.9 + 0.2 * wave);
@@ -281,7 +337,17 @@ function createEffects(shapes, model, fitted = []) {
 
     let hidden = 0, bright = 0, tint;
     for (const d of working) {
-      if (d.look === "shield") d.shell.show(power * (0.15 + 0.08 * breath) + hit * 0.6, 0.9 + 1.6 * hit);
+      if (d.look === "shield") {
+        const hits = blows({ hit, strikes }), last = hits.reduce((a, b) => (a && a.age < b.age ? a : b), null);
+        d.shell.set({ time, open: smooth(0, 0.9, power), power: Math.min(1, power * 2), hits });
+        d.lamp.intensity = last ? (last.power ?? 1) * Math.exp(-last.age * 4) * d.size * d.size * 6 : 0;
+        if (last) d.lamp.position.copy(middle).add(new T.Vector3(...last.way).multiply(cover).multiplyScalar(0.92));
+      }
+      // The lens shows while the cloak closes or opens, and is then as good as gone.
+      if (d.look === "cloak") {
+        d.shell.set({ time, open: smooth(0, 0.7, veil), power: 2.4 * veil * (1 - veil) });
+        if (veil > 0 && veil < 1) [bright, tint] = [1.2 * veil * (1 - veil), new T.Color(...LOOKS.cloak[side].color).getHex()];
+      }
       // Two short flashes, then dark, like the lamps of an aircraft.
       if (d.look === "lamps") for (const l of d.lamps) l.show(power * (0.12 + 0.88 * Math.max(...[0.1, 0.34].map((t) => Math.exp(-((((time + 1.1) % 1.5 - t) / 0.07) ** 2))))), 1.6);
       if (d.look === "sight") {
@@ -328,5 +394,9 @@ function createEffects(shapes, model, fitted = []) {
     }
   }
   pose(0);
-  return { pose, has: { engine: jets.length > 0 || fans.length > 0, weapon: guns.length > 0, device: working.length > 0 } };
+  /** How far along a way from the craft, in its own axes, a shield stands. */
+  const reach = (way) => 1 / new T.Vector3(...way).divide(cover).length();
+  /** The shells that the last pose() shows: fields without a place, their middle and half their size. */
+  const shells = () => working.filter((d) => d.shell?.visible).map((d) => ({ ...d.shell.userData.field, at: middle.toArray(), size: cover.toArray() }));
+  return { pose, auras, shells, reach, cloak, has: { engine: jets.length > 0 || fans.length > 0, weapon: guns.length > 0, device: working.length > 0 } };
 }

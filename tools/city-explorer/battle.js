@@ -167,6 +167,11 @@ function mount(q,[x,y,z]){
  const X=-x,Z=z*Math.sqrt(1.5);
  return [q.x+(u*c-v*s*t)*X-v*b*y+(u*s+v*c*t)*Z,q.y+(v*c+u*s*t)*X+u*b*y+(v*s-u*c*t)*Z,q.z-s*b*X+t*y+c*b*Z];
 }
+// The way from a craft to a point, in the axes of its model: port, up and nose.
+function bearing(q,[x,y,z]){
+ const metric=([a,b,c])=>[a-q.x,b-q.y,(c-q.z)*Math.sqrt(2/3)],way=metric([x,y,z]);
+ return [[-1,0,0],[0,0,1],[0,1,0]].map(axis=>metric(mount(q,axis)).reduce((sum,v,i)=>sum+v*way[i],0));
+}
 function trace(points){
  const d=[0];
  for(let i=3;i<points.length;i+=3)d.push(d.at(-1)+Math.hypot(points[i]-points[i-3],points[i+1]-points[i-2],points[i+2]-points[i-1]));
@@ -236,7 +241,7 @@ function damageScene(rng,aId=-1,bId=-1,crash=0,scout=null){
  }
  function impact(t,pos,w,hit,preset){
   const blast=preset??BLASTS[BOMBS[w.row]??w.explosion];
-  effects.push({t,pos,blast,seed:rng()*1e9|0,scale:hit.craft?.8:1,shield:hit.craft===scout||hit.shield});
+  effects.push({t,pos,blast,seed:rng()*1e9|0,scale:hit.craft?.8:1,shield:hit.craft===scout||hit.shield,from:hit.from});
   if(hit.craft)return;
   if(blast.scar)scars.push({t,pos,r:blast.scar});
   if(hit.id>=0)damage(hit.id,t,w.damage,pos);
@@ -326,7 +331,7 @@ function stage(seed){
   }
   const shot={w,t0,path,end,t1:t0+end/w.speed,muzzle:m,source:c};
   shots.push(shot);
-  if(hit)impact(shot.t1,along(path,end),w,hit);
+  if(hit)impact(shot.t1,along(path,end),w,{...hit,from:along(path,end-60)});
   return shot;
  }
  const facade=it=>({point:[it.x+(rng()-.5)*it.radius*.9,it.y+(rng()-.5)*it.radius*.9,it.low+span(it)*(.25+.65*rng())]});
@@ -508,14 +513,20 @@ const sprite=(add,p,w,px,rgb,a,kind,age=0,seed=0,rot=0)=>put(add,p[0],p[1],p[2],
 // `cover` hides some of what is behind, so a colour survives on a bright road.
 const streak=(p,o,w,px,rgb,a,cover=0)=>put(true,p[0],p[1],p[2],w,o[0],o[1],o[2],px,rgb[0],rgb[1],rgb[2],a,3,cover,0,0);
 function sphere(s,i){const z=rnd(s,i,1)*1.5-.5,a=rnd(s,i,2)*6.2832,r=Math.sqrt(1-z*z);return [r*Math.cos(a),r*Math.sin(a),z]}
+// A shot is aimed at the middle of the Scout, but its shield stops it outside.
+function struck(e){
+ const effects=e.shield&&e.from&&remastered?.effects(fleet[scene.scout.model]);
+ if(!effects)return e.pos;
+ const q=pose(scene.scout,e.t),k=Math.min(1,effects.reach(bearing(q,e.from)));
+ return [q.x,q.y,q.z].map((v,i)=>v+(e.from[i]-v)*k);
+}
 function burst(e,age,lights){
- const B=e.blast,r=B.r*e.scale,L=B.life,p=e.pos,s=e.seed;
+ const B=e.blast,r=B.r*e.scale,L=B.life,p=struck(e),s=e.seed;
  // The light peaks with the flash, then follows the fire down.
  if(age<L*1.3)lights.push([...p,r*6,B.light.map(c=>c*2.2*(1-age/(L*1.3))**2)]);
  if(age<.14)sprite(true,p,r*(1.3+4*age),18,B.flash,.9*(1-age/.14),0);
- // Blue like the shield in models/effects.js. Its reference is the battlescape's
- // DOODAD_27_SHIELD; no City sprite of a shield is known.
- if(e.shield&&age<.5)sprite(true,p,e.shield===true?24:e.shield,10,[.24,.61,1],.8*(1-age/.5),4);
+ // Only for the old hulls: a model's shield shows its own blows, see fields.js.
+ if(e.shield&&!remastered&&age<.5)sprite(true,p,e.shield===true?24:e.shield,10,[.24,.61,1],.8*(1-age/.5),4);
  for(let i=0;i<(B.fire||0);i++){
   const d=sphere(s,i),life=L*(.55+.5*rnd(s,i,3)),a=age/life;if(a>=1)continue;
   const reach=r*(.25+.85*rnd(s,i,4))*(1-Math.exp(-age*6));
@@ -733,10 +744,29 @@ function stageCity(){
   for(const f of scene.fires)burn(f,t,lights);
   for(const b of scene.falls)topple(b,t,lights);
   shotParticles(t,lights);
+  // Shields and closing cloaks light the streets under them.
+  for(const craft of scene.crafts)if(t>=craft.from&&t<craft.to){
+   const auras=remastered?.effects(fleet[craft.model])?.auras(equipmentAt(craft,t))??[],q=pose(craft,t);
+   for(const {at:[x,y,z],color,power,radius} of auras)lights.push([...mount(q,[-x,z,y]),radius,color.map(c=>c*power),power]);
+  }
   scene.draw?.(t,sprite,streak,lights);
  }
  lights.sort((a,b)=>b[3]*Math.max(...b[4])-a[3]*Math.max(...a[4]));
- return lights.slice(0,8).map(([x,y,z,radius,color])=>({position:[x,y,z],radius,color,intensity:1}));
+ // The ray tracer squares a colour, but not an intensity.
+ return lights.slice(0,8).map(([x,y,z,radius,color,aura])=>({position:[x,y,z],radius,color:color.map(c=>c/(aura??1)),intensity:aura??1,aura:!!aura}));
+}
+// The shells in the air, for the ray tracer: it mirrors them in wet streets.
+function battleShells(){
+ if(intact)return [];
+ return scene.crafts.filter(craft=>battleT>=craft.from&&battleT<craft.to).flatMap(craft=>{
+  const effects=remastered?.effects(fleet[craft.model]),q=pose(craft,battleT);
+  effects?.pose(battleT,equipmentAt(craft,battleT));
+  return (effects?.shells()??[]).map(({at,size,...field})=>{
+   const spot=([x,y,z])=>mount(q,[-x,z,y]),middle=spot(at);
+   const axes=size.flatMap((r,i)=>[...spot(at.map((v,k)=>v+(k===i?r:0))).map((v,k)=>v-middle[k]),0]);
+   return {...field,place:[...axes,...middle,1]};
+  });
+ });
 }
 function shotParticles(t,lights){
  for(const shot of scene.shots){
@@ -797,11 +827,12 @@ function equipmentAt(craft,t){
  const last=id=>scene.shots.reduce((a,s)=>s.source===craft&&s.w.id===id&&s.t0<=t?Math.min(a,t-s.t0):a,Infinity);
  // The weapons playground runs one item: an engine through its throttle, or a
  // device from the moment it is switched on.
- if(scene.trial&&craft===scene.crafts[0])return scene.trial(t,last);
- const hit=craft===scene.scout?scene.effects.reduce((a,e)=>e.shield&&e.t<=t?Math.max(a,Math.exp((e.t-t)*5)):a,0):0;
+ const shielded=craft===(scene.scout??scene.crafts[0]);
+ const strikes=shielded?scene.effects.filter(e=>e.shield&&e.t<=t&&t-e.t<2).map(e=>({way:bearing(pose(craft,e.t),struck(e)),age:t-e.t})):[];
+ if(scene.trial&&craft===scene.crafts[0])return {...scene.trial(t,last),strikes};
  // The weapons playground has one hovering craft, no Scout and no pursuit.
  const chase=scene.scout&&t<scene.doom;
- return {throttle:scene.scout?.7:.25,burner:chase&&craft!==scene.scout?1:0,shot:last,hit,active:!(t>=scene.doom)};
+ return {throttle:scene.scout?.7:.25,burner:chase&&craft!==scene.scout?1:0,shot:last,strikes,active:!(t>=scene.doom)};
 }
 // Called after the city draws, with the same camera.
 function drawBattle(a,b,tilt,c,w,h,width,height){

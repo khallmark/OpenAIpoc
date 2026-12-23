@@ -107,6 +107,8 @@ async function remaster(fleet){
     sky:studio?[.4,.43,.49]:[.34,.4,.48],ground:studio?[.17,.165,.165]:[.12,.115,.11]});
    restore();
   },
+  // Shields mirror the city with these rays; see fields.js. Null stops it.
+  trace:pen.fields.trace,
   // Move the fans, fire and lights of a craft; see models/effects.js.
   effects:part=>models.get(part)?.effects,
   // Library axes are X to port, Y up and the nose along Z.
@@ -115,7 +117,7 @@ async function remaster(fleet){
    // The pose also carries the size: ships grow as they leave the dimension gate.
    const r=Math.sqrt(1.5),[x,y,z]=at,size=Math.hypot(p[3],p[4],p[5]);
    pen.use({});
-   pen.draw(model,new Matrix4().set(p[0],p[6],p[3],x, p[1],p[7],p[4],y, p[2]*r,p[8]*r,p[5]*r,z, 0,0,0,1),pixels(at,model.radius*size)*size,held.get(who));
+   pen.draw(model,new Matrix4().set(p[0],p[6],p[3],x, p[1],p[7],p[4],y, p[2]*r,p[8]*r,p[5]*r,z, 0,0,0,1),pixels(at,model.radius*size)*size,held.get(who),model.effects.cloak);
    restore();
   }};
 }

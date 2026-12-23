@@ -123,6 +123,7 @@ chosen for readability, not taken from the original tables. `arms.js` holds
 the held-weapon meshes in grip space (+X down the barrel, one tile = 24), and
 `effects.js` draws them along with tracers, fire, smoke, flashes, scorch marks
 and debris.
+[fields.js](../fields.js) draws shields and cloaks after them.
 
 The soldiers and their weapons come from the [model library](../models/README.md).
 A fight waits until it has loaded, so a build without the library shows only the
