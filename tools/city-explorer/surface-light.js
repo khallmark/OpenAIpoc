@@ -65,8 +65,8 @@ vec3 nearbySheen(vec3 world, vec3 n, vec3 eye, vec3 paint, vec4 m) {
 // What the "Materials" pass paints each material. Unnamed surfaces are magenta.
 export const chartGLSL = `
 vec3 chartOf(int number) {
-    const vec3 chart[17]=vec3[17](vec3(.45),vec3(.25,.45,.85),vec3(.9,.95,1.),vec3(.6,.7,.78),vec3(.6,.36,.15),
+    const vec3 chart[18]=vec3[18](vec3(.45),vec3(.25,.45,.85),vec3(.9,.95,1.),vec3(.6,.7,.78),vec3(.6,.36,.15),
         vec3(.85,.35,.45),vec3(.4,.2,.1),vec3(.95,.6,.2),vec3(.3,.75,.95),vec3(.1,.9,.9),vec3(.7,.65,.5),
-        vec3(.95,.93,.8),vec3(.95,.8,.1),vec3(.4,.8,.2),vec3(.85,.8,.95),vec3(.1,.6,.15),vec3(1.,1.,.35));
+        vec3(.95,.93,.8),vec3(.95,.8,.1),vec3(.4,.8,.2),vec3(.85,.8,.95),vec3(.1,.6,.15),vec3(1.,1.,.35),vec3(.72,.5,.25));
     return number>0 ? chart[number-1] : vec3(1.,0.,1.);
 }`;
