@@ -12,10 +12,13 @@ export default {
 #ifdef SURFACES
         float close=1.-smoothstep(.06,.2,length(fwidth(p)));
         float grit=grain3(p*1.7)*.55+grain3(p*4.1)*.45+(grain3(p*13.)-.5)*.7*close;
+        // A film of dust in the color of the broken core. Without a false gleam,
+        // dark slabs would look darker than their art.
+        paint=mix(paint,vec3(.36,.34,.31),.13*(1.-smoothstep(.1,.4,dot(paint,vec3(.3,.59,.11)))));
 #else
-        float grit=grain3(p*.45)*.5+grain3(p*1.3)*.5;
+        float grit=.25+grain3(p*.45)*.25+grain3(p*1.3)*.25;
 #endif
-        paint*=.84+.32*mix(.5,grit,near);`
+        paint*=mix(1.,.62+.76*grit,near);`
     },
     inks: {stone: '76-87 112-123 136-147 184-195'},
     ground: {
@@ -58,15 +61,18 @@ export default {
         // Polished floors, blocks and columns.
         'marble':'01G6-8 01G10-11 01G19-32 01G34-36 01G38-39 01G62 01G66-67 01G75 01G116 04G42-43 04G77 06G1-3 06G14-15 06G61-62 06G69-70 06G72 10G19-20 '+
             '08G12-22 08G50 08G53 08G61-68 08G74-75 10G43-45 10G93 10G97-98 12G16-17 12G58-60 35G7-17 35G23-33 35G37 35G66 '+
-            '15G44-45 15G78 15G90 21G1-2 23G1-2 25G1-3 25G6-12 25G16-19 25G28 27G5-6 27G19 36G2-3 36G7-9 36G11-12 36G37 36G39-40 36G44 '+
+            '15G44-45 15G78 15G90 21G1-2 23G1-2 25G1-3 25G6-12 25G16-19 25G28 27G5-6 27G19 36G2-3 36G7-9 36G11-12 36G37 36G39 36G44 '+
             '01F21-36 01F38-58 01F61-62 06F24-25 06F32 07F89 11F176-189 15F204 27F30 27F78 27F129-136 '+
             '06L6-8 06L29-31 06L79-80 06L82-84 06L107 06L113-114 06L137 06L156 06R7-9 06R31-33 06R74 06R82 06R89'
     },
     city: {
-        // Old blocks, burnt-out and lived in, and the arched halls.
-        [`stone ${trim}`]:'1 197-210 356 waste 357 359 362-366 441 654 688 896-899 901 904 907-908',
-        // Roads and pavements, with painted lines.
-        'stone 139:paint 73:paint':'14-15 20-21 28-29 31-32 street',
+        // Old blocks, burnt-out and lived in, the arched halls, pale stone and rubble.
+        [`stone ${trim}`]:'1 195-210 212-225 253-258 356 waste 357 360 366 368-369 390 393 421 425 429 433 437 455-456 470 530 607-608 '+
+            '655 657-658 662 689-691 693 719-750 752-775 777-781 834 890-899 901-908 947-951',
+        // Brick halls, one with a steel canopy.
+        [`stone ${trim} 20-27:steel`]:'364-365',
+        // Roads, bridges, pavements and landing pads, with painted lines and grass verges.
+        'stone 139:paint 73:paint 41-51:foliage 168-171:foliage':'14-59 178-183 186-194 776 875-883 933-935 937-946 953-956 street',
         'stone 16-27:steel 139-140:paint':'354-355',
         // Shafts sunk into the pavement.
         'stone 16-27:steel':'13',
