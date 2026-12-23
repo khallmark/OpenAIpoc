@@ -4,7 +4,7 @@ import {casinoGLSL, GAME_CODES} from './casino.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
 import {finishGLSL, detailGLSL, sheenGLSL, nearbySheenGLSL, chartGLSL} from '../surface-light.js';
 import {choose} from '../models/tiers.js';
-import {LAMP_LIGHT, LAMP_GLOW, beamAt, lampGLSL, haloVertex, haloFragment, haloSlices, clearPath, detail, findLamps, glowTable, lampRooms, lampSprites, markRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
+import {LAMP_LIGHT, LAMP_GLOW, beamAt, lampGLSL, haloVertex, haloFragment, haloSlices, clearPath, detail, findLamps, glowTable, lampRooms, markRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
 
 // City explorer's light projection, fitted to the current tactical map.
 // Tactical z steps project to twice the height of a horizontal texel.
@@ -2573,9 +2573,7 @@ export function renderer(canvas) {
         const cos=Math.cos(yaw), sin=Math.sin(yaw), tilt=Math.max(.05,Math.sin(pitch));
         const rise=((level-.7)*20-map.size[2]*10)*2.30940108, a=(rise*Math.cos(pitch)-y/zoom)/tilt, b=-x/zoom;
         const u=(a*cos+b*sin)/Math.SQRT2+map.size[0]*12, v=(a*sin-b*cos)/Math.SQRT2+map.size[1]*12;
-        // The traced lamps already light the room, and stop at its walls.
-        const fixed=lampSprites(setId);
-        const list=map.glows.filter(({cell})=>!fixed.has(cells[cell+3]>>3) && cells[cell+2]<level && (!solo || cells[cell+2]===level-1))
+        const list=map.glows.filter(({cell})=>cells[cell+2]<level && (!solo || cells[cell+2]===level-1))
             .map(g=>({...g,far:Math.hypot(g.position[0]-u,g.position[1]-v)+(level-1-cells[g.cell+2])*60})).sort((p,q)=>p.far-q.far);
         const edge=list[8]?.far ?? Infinity;
         return list.slice(0,8).map(({position,color,power,crowd,radius,far})=>
