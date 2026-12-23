@@ -32,6 +32,10 @@ test('settings survive every kind of map change',{timeout:600000},async()=>{
             const time=document.querySelector('#amount');time.value=9.5;time.oninput()}`);
         await press('#lights');
         const enhanced=()=>until(`document.querySelector('[data-look=enhanced]').getAttribute('aria-pressed')==='true'`,'Enhanced');
+        // The second press comes while Enhanced still loads.
+        await press('[data-look=enhanced]','[data-look=vanilla]');
+        await until("!document.querySelector('#looks button:disabled')",'the surface materials');
+        assert.equal((await read()).props,'vanilla','the last look pressed wins');
         await press('[data-look=enhanced]');
         await enhanced();
         const chosen=await read();
