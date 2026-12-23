@@ -13,8 +13,7 @@ LOOK = {
 def build():
     # Drawn along x in the sprites, from the robot to the couch; turned to face +y.
     bot = Bot("treatment-robot", LOOK)
-    bot.m.xf = bot.m.xf @ Matrix.Rotation(pi / 2, 4, "Z") @ Matrix.Diagonal((1, -1, 1, 1))
-    bot.m.mirror = not bot.m.mirror
+    bot.m.xf = bot.m.xf @ Matrix.Rotation(pi / 2, 4, "Z")
 
     # Sled: a gilt rim round a dark well.
     corner = ((-10.8, -3.4), (-9.6, -4.6), (9.6, -4.6), (10.8, -3.4), (10.8, 3.4), (9.6, 4.6), (-9.6, 4.6), (-10.8, 3.4))
