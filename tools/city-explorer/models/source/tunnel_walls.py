@@ -159,7 +159,7 @@ def fan(p, along):
         wall(m, mats, (0, 0, 1), x="through", by=-1)
         m.tile = (0, 0, 0)
         m.slab((0, 24, 2), (24, 48, 3), mats["shell"], 0)
-        place = lambda a, b, c: (12 + b, 36 + a, 20 + c)
+        place = lambda a, b, c: (14.3 + b, 36 + a, 20 + c)
     else:
         for z, level in ((0, "low"), (1, "up")):
             wall(m, mats, (2, 0, z), y="through", bx=1, level=level)

@@ -10,7 +10,7 @@ USES = ["vat_parts.py"]
 LOW, SIDES = 2, 16
 HOOPS = [(0.87, 0.835, 1), (0.71, 0.675, 2), (0.54, 0.505, 3), (0.40, 0.355, 4)]  # outside, inside, steps out
 WALL = 3.5  # the dark wall between the hoops, steps behind the face
-TURN = [0, 0.12, 0.285, 0.44, 0.60, 0.75, 0.88, 0.96, 1]
+TURN = [0, 0.14, 0.31, 0.49, 0.67, 0.83, 0.94, 1]
 
 
 def satin(n, c, r):
@@ -20,7 +20,7 @@ def satin(n, c, r):
 def dome(p, shallow):
     # Middle, face, half width, depth and height in map steps; the shallow one
     # turns its back to the front of the map and is cut at the edge of its tile.
-    x, face, wide, deep, tall, way = (32, 13.5, 26, 28, 32, 1) if shallow else (39, 37, 24, 30, 33, -1)
+    x, face, wide, deep, tall, way = (34, 13.5, 26, 28, 32, 1) if shallow else (39, 37, 24, 30, 33, -1)
     m = Plan("dome", (3, 1 if shallow else 2))
     look = lambda slot, *a, **k: coat(f"{p}.{slot}", *a, **k)
     shell = look("paint", 0xBDB8B3, 0.26, 0.2, bevel=0.5, pattern=satin)
@@ -49,11 +49,17 @@ def dome(p, shallow):
     visor = look("core.visor", 0x4F88B4, 0.15, 0.1, bevel=0)
     light = f"{p}.glow"
     material(light, 0xE4F2FA, glow=1.6)
-    m.sheet([arc(0.30, WALL), arc(0.30, 0), arc(0.25, -1.6), arc(0.15, -2.4), arc(0.004, -2.6)], behind, visor, test=(3, SIDES // 2))
+    m.sheet([arc(0.30, WALL), arc(0.30, 0), arc(0.22, -2), arc(0.004, -2.6)], behind, visor, test=(2, SIDES // 2))
     y = face - way * 2.75
     for z in (3.0, 7.0):
         m.face([(x - 3.6, y, z), (x + 3.6, y, z), (x + 3.6, y, z + 1.6), (x - 3.6, y, z + 1.6)], behind, light)
     if not shallow:
+        # One map leaves out the upper floor, so a lid closes the lower one. A whole
+        # dome hides it.
+        top, lid = 19.95, []
+        for y in (WALL, 8, 13, 18, 22, 24.4):
+            lid.append((wide * math.sqrt(max(0, 1 - (y / deep) ** 2 - ((top - LOW) / tall) ** 2)), face + way * y, top))
+        m.face([(x + w, *p) for w, *p in lid] + [(x - w, *p) for w, *p in reversed(lid)], (x, face + way * 10, LOW), shell)
         # The maps also place each half alone, so the cut between them is closed.
         for s in (-1, 1):
             m.face(arc(0.895, 13 + s * 0.05), (x, 24 + s, LOW), shell)
