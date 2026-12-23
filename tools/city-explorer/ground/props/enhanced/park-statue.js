@@ -19,7 +19,7 @@ const coarse=new Set([8.6,9.5,10.3,16.5,17.4,18.5,19.7,20.9,22.4]);
 
 const bump=(list,x,h)=>list.reduce((n,[x0,h0,sx,sh,d])=>n+d*Math.exp(-(((Math.abs(x)-x0)/sx)**2)-((h-h0)/sh)**2),0);
 
-function body(k) {
+export function body(k) {
     const cut=18*k.tall, heights=[...new Set([...Array.from({length:21},(_,i)=>23.6+i*27/20),cut])].sort((a,b)=>a-b), sides=28;
     const ring=h=>{
         const [,middle,w,front,rear]=smooth(torso,h);
