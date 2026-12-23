@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {lightsAt,projection} from './shot.js';
 import {firstSurface} from './city.js';
 import {groundShot} from './ground.js';
@@ -79,4 +80,27 @@ test('every item of the arsenal repeats exactly, resets clean and only live roun
     assert.deepEqual([...groundShot(map,null,false,'grenade',[36,60,2],[112,60,11],[8,0,9]).frame(5).removed],[30]);
     // A sword that reaches nothing leaves no mark.
     assert.equal(groundShot(map,null,false,'sword',[12,60,2],[90,60,11],[8,0,9]).frame(1).scorch.length,0);
+});
+
+test('every item shows each of its layers when it should',()=>{
+    // When each layer first and last shows, in seconds from the first impact,
+    // and the most of it at once.
+    // After an intended change, run this file with LAYERS=1 to write the table
+    // again, and check the difference by eye.
+    const cells=[];
+    for (let y=0;y<9;y++) for (let x=0;x<12;x++) cells.push(x,y,0,0);
+    const map={size:[12,9,1],instances:[...cells,8,4,0,1]}, seen={};
+    for (const [id,item] of Object.entries(arsenal)) {
+        const shot=groundShot(map,null,false,id,[item.reach ? 156 : 60,108,2],item.work ? [156,108,2] : [240,108,11],[8,0,9]), layers=seen[id]={};
+        for (let i=0;i<=shot.duration*20;i++) {
+            const {sprites,beams,lights,scorch}=shot.frame(i/20), when=+(i/20-shot.impact).toFixed(2);
+            const count={};
+            for (const layer of [...sprites.map(s=>s.shape),...beams.map(()=>'beam'),...lights.map(()=>'light'),...scorch.map(()=>'scorch')])
+                count[layer]=(count[layer] ?? 0)+1;
+            for (const [layer,n] of Object.entries(count)) layers[layer]=[layers[layer]?.[0] ?? when,when,Math.max(n,layers[layer]?.[2] ?? 0)];
+        }
+    }
+    const file=new URL('layers.json',import.meta.url);
+    if (process.env.LAYERS) writeFileSync(file,`{\n${Object.entries(seen).map(([id,l])=>`  "${id}": ${JSON.stringify(l)}`).join(',\n')}\n}\n`);
+    assert.deepEqual(seen,JSON.parse(readFileSync(file,'utf8')));
 });
