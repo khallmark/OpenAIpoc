@@ -140,13 +140,13 @@ for(const file of ['characters/three.module.min.js','characters/three.LICENSE.tx
 console.log(`Models: ${shelf.length} files, ${fitted.length} for fitted bodies, ${[...files.keys()].filter(f=>f.startsWith('models/first/')).length} earlier versions`);
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
 let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js'))
+ .replace('/*nav*/',()=>source('nav.js'))
  .replace('/*study*/',()=>source('study.js'))
  .replace('/*scene-light*/',"const {cityLight,nearbyGLSL,bindNearby}=await import('./scene-light.js');")
- .replace('id="ground" hidden','id="ground"')
+ .replace(' data-only="city"','')
  .replace('/*landmarks*/','').replace(/<button class="source"[^>]*>[^<]*<\/button\s*>/g,'')
  .replace('original sampling','point sampling');
-page=page.replace(/(<a id="(?:vehicles|library)"[^>]*) hidden>/g,'$1>');
-if(/id="(vehicles|library|ground)"[^>]* hidden/.test(page))throw Error('City page layout changed');
+if(page.includes('data-only="'))throw Error('City page layout changed');
 if(!sprites)page=page.replace(/<button id="(sprites|compare)"[^>]*>[^<]*<\/button\s*>/g,'');
 for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','storm','battle','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
 if(/atob\(|CITY_CATALOG|CITY_MAPS|class="source"|\/\*private\*\//.test(page))throw Error('Unexpected source in public build');
@@ -179,12 +179,11 @@ const sectors=sets.reduce((n,s)=>n+s.count,0);
 if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground catalog');
 console.log(`Ground (${full ? 'full' : 'reduced'}): ${sets.length} tilesets, ${sectors} sectors, ${plans} layouts`);
 files.set('ground/catalog.json',JSON.stringify({sets,full:!!full}));
-files.set('study.js',source('study.js'));
-for(const file of ['viewer.js','renderer.js','lamps.js','decode.js','chairs.js','props.js','enhanced.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url)).map(n=>`props/enhanced/${n}`),'arms.js','arsenal.js','battle.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
+for(const file of ['nav.js','study.js'])files.set(file,source(file));
+for(const file of ['viewer.js','renderer.js','lamps.js','decode.js','chairs.js','props.js','enhanced.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')).map(n=>`props/enhanced/${n}`),'scenery.js','vehicles.js','arms.js','arsenal.js','battle.js','debris.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
 const groundPage=source('ground/index.html')
- .replace('<!-- city link -->','<a href="../" id="city" title="Return to city (Esc)"><span class="long">‹ Mega-Primus</span><span class="short">‹ City</span></a>'+'<a href="../models/?show=vehicles" id="vehicles">Vehicles</a><a href="../models/" id="library">Models</a>')
- .replace('<div>OpenApoc<strong>', '<div><strong>');
-if(!groundPage.includes('id="library"'))throw Error('Ground page layout changed');
+ .replace(' data-only="alien battlescape"','');
+if(groundPage.includes('data-only="'))throw Error('Ground page layout changed');
 addPage('ground/',groundPage,'X-COM: Apocalypse | Explore the ground maps in 3D',
  'Step inside the police station, robot factory and X-COM base. Explore 48 ground tilesets floor by floor in your browser.',
  'A cutaway of the Mega-Primus police station with two patrol vehicles in the hangar.');

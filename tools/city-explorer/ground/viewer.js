@@ -1,6 +1,7 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
+import {breakage, loose} from './debris.js';
 import {propModels} from './props.js';
 import {mountGround} from '../playground/ground.js';
 let range;
@@ -16,7 +17,6 @@ const fight = {timeline: null, time: 0, playing: false, start: 0, seed: 7};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let look = 'vanilla';
 let gpu, units, catalog, model, pack, map, prepared, props, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
-const [initialSet, initialLayout, initialFloor, initialLook] = location.hash.slice(1).split('/');
 
 reducedMotion.onchange = draw;
 function draw() {
@@ -36,7 +36,11 @@ function draw() {
         }
         if (fight.timeline) {
             const cut = [camera.solo ? (camera.level-1)*20 : -Infinity, camera.level*20];
-            camera.fx = sample(fight.timeline, fight.time, cut, units?.on && units.muzzles);
+            // Both looks play the same fight. Enhanced only draws what breaks differently.
+            const {timeline} = fight, enhanced = look === 'enhanced';
+            if (enhanced) fight.broken ??= breakage(map, timeline, {set: pack.set.id, atlas: prepared.atlas});
+            camera.fx = sample(enhanced ? fight.broken : timeline, fight.time, cut, units?.muzzles);
+            if (enhanced) camera.fx.pieces = loose(fight.broken.pieces ?? [], fight.time, cut);
             $('clock').value = fight.time;
             $('clockText').textContent = `${fight.time.toFixed(1)} s`;
         }
@@ -90,7 +94,11 @@ function changeMode(mode) {
     range?.close();
     camera.mode = mode;
     const locked = mode === 'classic' || mode === 'compare';
-    for (const button of $('modes').children) button.setAttribute('aria-pressed', button.dataset.mode === mode);
+    for (const button of $('modes').children) {
+        const on = button.dataset.mode === mode;
+        button.setAttribute('aria-pressed', on);
+        if (on) $('display').querySelector('summary b').textContent = button.textContent;
+    }
     for (const id of ['turnLeft','turnRight','top']) $(id).disabled = locked;
     divider.hidden = mode !== 'compare';
     if (camera.profile) configure?.(rigs[camera.profile], mode === 'compare');
@@ -116,9 +124,42 @@ function floor(level) {
     $('levels').querySelector('[aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
     $('solo').setAttribute('aria-pressed', camera.solo);
     $('walls').setAttribute('aria-pressed', camera.walls);
-    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${level}${look==='enhanced' ? '/enhanced' : ''}`);
+    keepPlace();
     if ($('lineup').value) gather();
     draw();
+}
+
+// Alien buildings are a destination of their own. Each link remembers the map
+// last seen there, so switching between the two returns to it.
+const placeOf = set => set.group === 'Alien buildings' ? 'alien' : 'battlescape';
+function keepPlace() {
+    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${camera.level}${look==='enhanced' ? '/enhanced' : ''}`);
+    destinations[placeOf(pack.set)].href = location.href;
+}
+/** Offer the maps of a destination and mark its link. */
+function arriveAt(place) {
+    arrive(place);
+    const sets = catalog.sets.filter(s => placeOf(s) === place);
+    tileset.replaceChildren(...[...new Set(sets.map(s => s.group))].map(label => {
+        const group = document.createElement('optgroup');
+        group.label = label;
+        group.append(...sets.filter(s => s.group === label).map(set => new Option(`${set.id.slice(0,2)} · ${set.title}`, set.id)));
+        return group;
+    }));
+}
+/** Open the map in the address: tileset, layout, floor and props. */
+async function visit() {
+    const [id, choice, level, props] = location.hash.slice(1).split('/');
+    const set = catalog.sets.find(s => s.id.slice(0,2) === id) ?? catalog.sets.find(s => s.id === '02POLICE');
+    arriveAt(placeOf(set));
+    tileset.value = set.id;
+    if (props === 'enhanced') chooseLook(props);
+    // Without a link, open on the police lift close-up from the city study.
+    const lift = !location.hash || location.hash.startsWith('#02/13/');
+    await load(lift ? '13' : choice, lift ? Number(level) || 1 : Number(level));
+    if (tileset.value !== set.id || pack?.set !== set) return;
+    liftView = lift;
+    if (lift) closeUp();
 }
 
 // Lighting follows the setting: the X-COM base is underground, tilesets
@@ -144,7 +185,7 @@ function chooseLook(name) {
     if (!map) return;
     dress();
     gpu.setMap(props[look].scene(map));
-    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${camera.level}${look==='enhanced' ? '/enhanced' : ''}`);
+    keepPlace();
     draw();
 }
 
@@ -203,7 +244,7 @@ async function load(choice,level) {
         camera.profile = climate(set.id);
         configure?.(rigs[camera.profile], camera.mode === 'compare');
         $('name').textContent = set.title;
-        document.title = `${set.title} · Battlescape`;
+        document.title = `${set.title} · ${destinations[placeOf(set)].textContent}`;
         $('source').textContent = `${set.group} · ${set.id} · ${set.count} sector${set.count === 1 ? '' : 's'}`;
         layout.replaceChildren();
         const group = document.createElement('optgroup');
@@ -276,7 +317,7 @@ function clearFight() {
     range?.close();
     camera.fx = null;
     note();
-    fight.timeline = null;
+    fight.timeline = fight.broken = null;
     fight.playing = false;
     fight.time = 0;
     $('clock').value = 0;
@@ -322,12 +363,6 @@ $('fire').onclick = () => {
 $('replay').onclick = () => { seek(0); play(true); };
 $('intact').onclick = () => { clearFight(); draw(); };
 $('clock').oninput = () => seek(Number($('clock').value));
-$('remaster').onclick = () => {
-    range?.close();
-    units.on = !units.on;
-    $('remaster').setAttribute('aria-pressed', units.on);
-    draw();
-};
 $('lineup').onchange = () => {
     if (!map) return lineUp('');
     if ($('lineup').value) {
@@ -396,7 +431,7 @@ new ResizeObserver(() => {
     draw();
 }).observe(canvas);
 window.onkeydown = e => {
-    if (e.key==='Escape') $('city')?.click();
+    if (e.key==='Escape') destinations.city?.click();
     if (e.target.matches('select,input') || e.ctrlKey || e.metaKey || e.altKey || !map) return;
     const id = {q:'turnLeft',e:'turnRight',r:'reset',t:'top',w:'walls',i:'solo',f:'fire',b:'replay','+':'plus','=':'plus','-':'minus'}[e.key.toLowerCase()];
     if (id) $(id).click();
@@ -449,8 +484,13 @@ divider.onpointermove = e => {
 
 try {
     // The address keeps the city's camera for the way back.
-    for (const id of ['city', 'library']) if ($(id)) $(id).href += location.search;
-    if ($('vehicles')) $('vehicles').href += location.search.replace('?', '&');
+    for (const link of Object.values(destinations)) {
+        const target = new URL(link.href);
+        target.search = location.search;
+        link.href = target;
+    }
+    // Without a # the browser would load this page again and forget the maps seen.
+    destinations.battlescape.hash = '#02/13/1';
     gpu = renderer(canvas);
     // The Lighting button opens these. See lab.js.
     let measured = 0;
@@ -470,7 +510,7 @@ try {
         if (map) draw();
         return trial;
     }
-    if ($('library')) {
+    if (destinations.models) {
         import('../characters/ground.js').then(({createGroundCharacter}) => {
             gpu.setRoster(createGroundCharacter);
             if (fight.timeline) draw();
@@ -481,26 +521,14 @@ try {
     else if (!catalog.full) {
         for (const button of document.querySelectorAll('[data-mode=classic], [data-mode=compare]')) button.remove();
     }
-    for (const label of new Set(catalog.sets.map(s => s.group))) {
-        const group = document.createElement('optgroup');
-        group.label = label;
-        for (const set of catalog.sets.filter(s => s.group === label)) {
-            group.append(new Option(`${set.id.slice(0,2)} · ${set.title}`, set.id));
-        }
-        tileset.append(group);
-    }
-    tileset.value = catalog.sets.find(s=>s.id.slice(0,2)===initialSet)?.id ?? '02POLICE';
     changeMode('model');
     configure = window.study(false, (value, pass, rain, storm, day) => {
         Object.assign(camera, {lit: value != null, spill: value != null ? value/100 : 0, glow: (value ?? 100)/100, pass, rain, storm, day});
         draw();
     }, null, null, openLab);
-    // Without a link, open on the police lift close-up from the city study.
-    const lift = !location.hash || location.hash.startsWith('#02/13/');
-    if (initialLook === 'enhanced') chooseLook(initialLook);
-    await load(lift ? '13' : initialLayout, lift ? Number(initialFloor) || 1 : Number(initialFloor));
-    liftView = lift;
-    if (lift) closeUp();
+    // Back, Forward and the two links that stay on this page.
+    window.onhashchange = visit;
+    await visit();
     range = mountGround({canvas, camera, getMap:()=>map, getUnits:()=>units, getVertices:()=>prepared.vertices, draw,
         enter:()=>{
             liftView=false;
@@ -509,13 +537,19 @@ try {
             if (camera.pass) $('passes').selectedIndex=0;
             changeMode('model');
         }});
-    // The model library is optional. Fetch it after the map.
+    // The model library is optional. Fetch it after the map. A fight that
+    // starts sooner has nobody in it until the models arrive.
+    gpu.setUnits(false);
     import('./units.js').then(async ({openUnits}) => {
         units = await openUnits(canvas.getContext('webgl2'), () => { range.retry(); draw(); });
         gpu.setUnits(units);
         range.retry();
-        $('remaster').hidden = $('lineup').hidden = false;
+        $('lineup').hidden = false;
         draw();
-    }).catch(e => console.warn('Using the older Ground figures; model library unavailable.', e));
+    }).catch(e => {
+        console.warn('Using the older Ground figures; model library unavailable.', e);
+        gpu.setUnits();
+        draw();
+    });
     if(location.search.includes('bench'))window.renderStudy=(spill,time)=>gpu.draw({...camera,spill},time);
 } catch (e) { error(e); }

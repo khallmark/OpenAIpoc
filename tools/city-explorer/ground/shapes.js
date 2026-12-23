@@ -169,6 +169,20 @@ export function build(make, shape, fine=false) {
     return parts;
 }
 
+// Keep the side of a polygon past `limit` on one axis. New corners blend every
+// number the old ones carry.
+export function clip(poly, axis, limit, sign) {
+    const result=[];
+    let a=poly.at(-1);
+    for (const b of poly) {
+        const u=(a[axis]-limit)*sign, v=(b[axis]-limit)*sign;
+        if (u*v<0) result.push(a.map((x,i)=>i===axis ? limit : x+(b[i]-x)*u/(u-v)));
+        if (v>=0) result.push(b);
+        a=b;
+    }
+    return result;
+}
+
 // Turn, lean and move a finished shape. Lean is [about x, about y] in degrees.
 function rigid({at=[12,12],yaw=0,lean=[0,0],scale=1}) {
     const [a,b,c]=[yaw,...lean].map(v=>v*Math.PI/180);

@@ -23,7 +23,10 @@ try {
  await page.evaluate(() => { location.hash = 'transfer'; });
  await page.waitForFunction(() => document.getElementById('xy').textContent === '16, 03');
  await page.tap('#plus');
+ // Weather opens from Light on a screen this small.
+ await page.tap('#light');
  await page.tap('#weather');
+ await page.tap('#light');
  const handle = await page.$('#divider button');
  await handle.focus();
  for (const key of ['Home', 'End', ...Array(11).fill('ArrowLeft')]) {
@@ -47,7 +50,7 @@ try {
  }));
  await navigate(() => page.evaluate(() => { setTimeout(window.restore, 0); }));
  assert.deepEqual(await view(), chosen);
- await navigate(() => page.tap('#ground'));
+ await navigate(() => page.tap('#places [data-place=battlescape]'));
  await page.waitForSelector('#message[hidden]');
  assert.equal(await page.$eval('#amount', el => el.value), '100');
  await navigate(() => page.keyboard.press('Escape'));

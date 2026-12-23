@@ -2500,7 +2500,7 @@ export function renderer(canvas) {
         const fxView = {units, sceneLight, lampLit, spots: [], rig: shown, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
             viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
         if (battle) fx.opaque(battle, fxView);
-        const parade = !pass && units?.parade(fxView, time);
+        const parade = !pass && units && units.parade(fxView, time);
         fx.shadows(fxView);
         gl.useProgram(uniforms.program);
         gl.bindBuffer(gl.ARRAY_BUFFER, instances);

@@ -67,15 +67,16 @@ others the ground viewer plays the `_one_handed` clips.
 
 ## Every version, side by side
 
-The page shows up to five views at one scale and from one angle, with the same
-equipment and animation where a version has them:
+The page opens with the sprite, the UFOpaedia picture and the 3D model at one
+scale and from one angle. **Display** adds two older versions for reference, with
+the same equipment and animation where they have them:
 
-- **Old model:** what the viewers drew before this library, by their own code.
-- **New model:** the first remaster with a finished surface, taken from Git
-  history by `../pages.mjs`. When it looks the same as the current one, the page
+- **3D model:** the file in `glb/`, which every viewer draws.
+- **First draft:** the first remaster with a finished surface, taken from Git
+  history by `../pages.mjs`. When it looks the same as the 3D model, the page
   says so instead of drawing it twice. A plain file server has no history, so
   this view needs a build.
-- **Current model:** the file in `glb/`.
+- **Old model:** what the viewers drew before this library, by their own code.
 - **Sprite** and **UFOpaedia:** the original art. Where the two differ, the
   UFOpaedia picture decides how a model should look. People's sprites are drawn
   1.39 times larger than the models, so they are shown at 72%; a tick shows them
@@ -89,7 +90,7 @@ in that browser. Never commit it.
 
 The old models come from:
 
-| New model | Old model from |
+| 3D model | Old model from |
 | --- | --- |
 | People and aliens | Characters viewer |
 | Craft | Vehicles viewer; the Scout, Valkyrie, Hawk and Hoverbike also from the city view |

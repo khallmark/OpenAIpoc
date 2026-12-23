@@ -308,7 +308,8 @@ function makeFleet(){
   const [first,count,offset,compact]=part,next=remastered?.models.get(part);
   const u=Math.cos(a),v=Math.sin(a),c=Math.cos(roll),s=Math.sin(roll),b=Math.cos(pitch),t=Math.sin(pitch);
   const pose=[u*c-v*s*t,v*c+u*s*t,-s*b,-v*b,u*b,t,u*s+v*c*t,v*s-u*c*t,c*b];
-  if(next&&newCraft)return remastered.draw(next,[x,y,z],pose);
+  if(arriving)return;
+  if(next)return remastered.draw(next,[x,y,z],pose);
   gl.uniform3f(uniform('origin'),x,y,z);
   gl.uniformMatrix3fv(uniform('pose'),false,pose);
   if(hangar.hidden&&!paused&&quality<.8)gl.drawElements(gl.TRIANGLES,compact,gl.UNSIGNED_INT,offset*4);
@@ -338,8 +339,9 @@ function craftLight(frame){
   ground:sky.map((c,i)=>c*.38+frame.night*[.075,.058,.036][i])};
 }
 // The model library's craft, with the fittings the hangar names. They replace
-// the hulls above as soon as they have loaded.
-let remastered,newCraft=true;
+// the hulls above, which stay only for builds without the library. Until it
+// has loaded or failed, the sky is empty rather than full of the old hulls.
+let remastered,arriving=false;
 const REMASTERED={bike:'Hoverbike',valk:'Valkyrie Interceptor',hawk:'Hawk Air Warrior',scout:'Alien Scout'};
 async function remaster(fleet){
  const restore=()=>{gl.useProgram(fleet.shader);gl.bindVertexArray(fleet.vao)};
