@@ -120,6 +120,18 @@ test('the model holds every piece a fight can ask for', () => {
     for (const {plain} of fights) for (const {shape} of breakage(police.map, plain, police).pieces) assert(drawn.has(shape), `no ${shape}`);
 });
 
+test('scraps of carpet land with their pile up', () => {
+    // A scrap has no underside, so one that lands on its face draws dark.
+    let scraps = 0;
+    for (const [level, seed] of [[1,24], [1,40], [1,23]]) {
+        const plain = stage(police.map, {...police, level, seed});
+        const cloth = breakage(police.map, plain, police).pieces.filter(p => p.shape.startsWith('cloth'));
+        for (const {axes} of loose(cloth, plain.duration+9, all)) assert(axes[2][2] > 0, 'a scrap lies on its face');
+        scraps += cloth.length;
+    }
+    assert(scraps > 20);
+});
+
 test('a tileset without materials keeps its boxes', () => {
     const {plain} = fights[0];
     assert.equal(breakage(police.map, plain, {...police, set: '01'}), plain);

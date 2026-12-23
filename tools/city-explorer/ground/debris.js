@@ -213,7 +213,9 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
             if (!piece.spread) {
                 // Long pieces lean across what already lies there.
                 const lean = piece.grain===0 && thin===2 ? Math.asin(Math.min(.5, (.6+pile)*rand()/Math.max(1, half[0]))) : 0;
-                flat = [(thin===1 ? .5 : 0)*Math.PI+Math.PI*Math.round(rand()*2-1)+(rand()-.5)*.14,
+                // A scrap has no underside, so it turns right over and lands with its pile up.
+                const over = piece.shape==='cloth' ? 2*Math.PI : Math.PI;
+                flat = [(thin===1 ? .5 : 0)*Math.PI+over*Math.round(rand()*2-1)+(rand()-.5)*.14,
                     thin===0 ? Math.PI/2 : lean*(rand()<.5 ? 1 : -1), yaw];
                 // Chunks come to rest on whatever corner finds a gap.
                 if (piece.grain===undefined) for (const k of [0,1]) flat[k] += (rand()-.5)*(.5+pile*.14);
