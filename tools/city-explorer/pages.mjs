@@ -1,6 +1,6 @@
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {existsSync,mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 import {decode as ground} from './ground/decode.js';
@@ -66,6 +66,26 @@ for(let i=1;i<=5;i++){
   if(gunzipSync(picture,{maxOutputLength:size}).length!==size)throw Error(`Invalid ${file}`);
   files.set(file,picture);
  }
+}
+// The Alien Dimension is one fixed map. Its original picture is optional,
+// and without it the page leaves out Sprites and Compare.
+const alienSprites=spriteDirectory || await releaseScenes('viewer-alien-v1','alien-sprites',
+ 'd1b95db43b20324c824141d5ced628fa7f53b6b42c2ba9973365992e92adbbe4');
+let alienPicture=false;
+{
+ const name='city-alien.bin',data=readFileSync(join(scenes,name));
+ const raw=gunzipSync(data,{maxOutputLength:96*1024*1024});
+ const {instances,views,sites}=decode(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+ if(instances.length<10000 || sites?.length!==10)throw Error('Incomplete Alien Dimension');
+ console.log(`${name}: ${instances.length} placements, ${sites.length} sites, ${Object.keys(views).length} views`);
+ files.set(name,data);
+ const file='sprites-alien.bin';
+ if(alienSprites && existsSync(join(alienSprites,file))){
+  const picture=readFileSync(join(alienSprites,file)),size=2048+6400*3360;
+  if(gunzipSync(picture,{maxOutputLength:size}).length!==size)throw Error(`Invalid ${file}`);
+  files.set(file,picture);alienPicture=true;
+ }
+ console.log(`Alien Dimension sprite comparison: ${alienPicture?'enabled':'disabled'}`);
 }
 // Character art stays outside Git like the other renders. Without it the
 // roster and its links are left out of the site.
@@ -152,8 +172,9 @@ let page=source('explore.template').replace('/*private*/',()=>source('decode.js'
  .replace('/*landmarks*/','').replace(/<button class="source"[^>]*>[^<]*<\/button\s*>/g,'')
  .replace('original sampling','point sampling');
 if(page.includes('data-only="'))throw Error('City page layout changed');
+if(alienPicture)page=page.replace('const alienPicture=false','const alienPicture=true');
 if(!sprites)page=page.replace(/<button id="(sprites|compare)"[^>]*>[^<]*<\/button\s*>/g,'');
-for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','storm','battle','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
+for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','storm','battle','sites','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
 if(/atob\(|CITY_CATALOG|CITY_MAPS|class="source"|\/\*private\*\//.test(page))throw Error('Unexpected source in public build');
 addPage('',page,'X-COM: Apocalypse | Explore Mega-Primus in 3D',
  'Fly a Hoverbike through Mega-Primus, follow the people tubes and explore all five city maps in your browser.',
@@ -187,7 +208,7 @@ files.set('ground/catalog.json',JSON.stringify({sets,full:!!full}));
 for(const file of ['nav.js','study.js'])files.set(file,source(file));
 for(const file of ['viewer.js','renderer.js','lamps.js','decode.js','chairs.js','props.js','enhanced.js','surfaces.js','packed.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')).map(n=>`props/enhanced/${n}`),'scenery.js','vehicles.js','arms.js','arsenal.js','battle.js','debris.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
 const groundPage=source('ground/index.html')
- .replace(' data-only="alien battlescape"','');
+ .replace(' data-only="battlescape"','');
 if(groundPage.includes('data-only="'))throw Error('Ground page layout changed');
 addPage('ground/',groundPage,'X-COM: Apocalypse | Explore the ground maps in 3D',
  'Step inside the police station, robot factory and X-COM base. Explore 48 ground tilesets floor by floor in your browser.',

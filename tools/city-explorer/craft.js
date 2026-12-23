@@ -99,7 +99,7 @@ function makeFleet(){
   if(dusk)rgb*=vec3(1.,.81,.79);
   rgb=mix(rgb,rgb*vec3(.64,.77,.94)+vec3(.06,.13,.24)*rim,moonlight);
   rgb+=nearbyLight(world,N)*(.16+.84*paint);
-  vec3 mist=mix(dusk?vec3(.99,.66,.49):vec3(.77,.89,.96),vec3(.105,.17,.29),moonlight);
+  vec3 mist=mix(${haze},${nightHaze},moonlight);
   color=vec4(mix(rgb,mist,smoothstep(230.,820.,length(eye))),1.);
  }`);
  const hull=0,silver=1,dark=2,jet=3,shell=4,lip=5,steel=6,gold=7,glass=8,lime=9,crease=10,enamel=11,foil=12;
@@ -359,7 +359,7 @@ async function remaster(fleet){
    // Moonlight tints what it falls on, not what shines by itself.
    rgb=mix(rgb,rgb*vec3(.64,.77,.94),moonlight*(1.-min(1.,max(glow.r,glow.g))));
   }
-  vec3 mist=mix(dusk?vec3(.99,.66,.49):vec3(.77,.89,.96),vec3(.105,.17,.29),moonlight);
+  vec3 mist=mix(${haze},${nightHaze},moonlight);
   float far=flight?length((center-world)*vec3(1.,1.,sqrt(2./3.))):0.;
   return mix(rgb,mist,smoothstep(230.,820.,far));
  }`});

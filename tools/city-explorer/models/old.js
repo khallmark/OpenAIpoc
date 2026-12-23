@@ -150,7 +150,8 @@ async function flight(name) {
   const source = await get("craft.js", "text");
   let fragment, vertices;
   const gl = new Proxy({}, { get: (_, k) => (k === "bufferData" ? (_, d) => { if (d instanceof Float32Array) vertices = d; } : () => ({})) });
-  const fleet = new Function("gl", "link", "sunlight", "projection", "clamp", "nearbyGLSL", `${source}\nreturn makeFleet();`)(gl, (_, f) => (fragment = f), "", "", T.MathUtils.clamp, nearbyGLSL);
+  const fleet = new Function("gl", "link", "sunlight", "projection", "clamp", "nearbyGLSL", "haze", "nightHaze", `${source}\nreturn makeFleet();`)(gl, (_, f) => (fragment = f), "", "", T.MathUtils.clamp, nearbyGLSL,
+    "dusk?vec3(.99,.66,.49):vec3(.77,.89,.96)", "vec3(.105,.17,.29)");
   const [first, count] = fleet[name], data = new T.InterleavedBuffer(vertices.slice(first * 7, (first + count) * 7), 7);
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.InterleavedBufferAttribute(data, 3, 0));
