@@ -17,7 +17,7 @@ const strip=new Uint16Array(64*atlasWidth);
 function uploadPaint(shift){
  for(let y=0;y<atlasHeight;y+=64){
   const rows=Math.min(64,atlasHeight-y),start=y*atlasWidth;
-  if(surfaceLook)for(let i=0;i<rows*atlasWidth;i++){
+  if(surfaceLook?.marks)for(let i=0;i<rows*atlasWidth;i++){
    const plain=surfaceLook.paint[surfaceLook.marks[start+i]];
    strip[i]=(((plain===0xffffffff?surface[start+i]:plain)>>shift)<<4)|15;
   }else for(let i=0;i<rows*atlasWidth;i++)strip[i]=((surface[start+i]>>shift)<<4)|15;
