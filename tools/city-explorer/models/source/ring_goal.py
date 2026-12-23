@@ -17,8 +17,8 @@ def surfaces(p, *names):
         "joint": lambda: paint(f"{p}.joint.dark", 0x1B1B1D, rough=0.55, metal=0.2, bevel=0.06),
         "foot": lambda: paint(f"{p}.foot.plate", 0x63676A, rough=0.42, metal=0.8, vary=(0x4F5356, 0.4, 0.4), grime=(0x2B2A27, 0.35), bevel=0.08),
         "outer": lambda: paint(f"{p}.outer.trim", 0xCFA24A, rough=0.26, metal=0.95, vary=(0xB08330, 0.3, 0.35), bevel=0.0),
-        "middle": lambda: paint(f"{p}.middle.paint", 0xB52C70, rough=0.24, metal=0.35, bevel=0.0),
-        "inner": lambda: paint(f"{p}.inner.paint", 0x1233CC, rough=0.22, metal=0.35, bevel=0.0),
+        "middle": lambda: paint(f"{p}.middle.paint", 0xB0246C, rough=0.4, bevel=0.0),
+        "inner": lambda: paint(f"{p}.inner.paint", 0x0416B4, rough=0.45, bevel=0.0),
     }
     return {n: make[n]() for n in names}
 
