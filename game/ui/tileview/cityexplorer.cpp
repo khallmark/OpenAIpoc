@@ -158,8 +158,7 @@ void CityInput::findMasses()
 		for (int y = std::max(0, lots[i + 1]); y < std::min(100, lots[i + 3]); y++)
 			for (int x = std::max(0, lots[i]); x < std::min(100, lots[i + 2]); x++)
 				lot[y * 100 + x] = int(i / 4) + 1;
-	// The two lowest storeys do not count: the street view leaves them standing, and a plaza
-	// would join the towers around it.
+	// The two lowest storeys do not count: a plaza would join the towers around it.
 	// The lot of the building there, -1 for the city wall, or zero.
 	const auto stands = [&](int tile, int z)
 	{

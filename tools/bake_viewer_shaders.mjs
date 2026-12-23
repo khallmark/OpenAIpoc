@@ -187,121 +187,57 @@ void main(){
         shaders.cityVertex = vs;
         shaders.cityFragment = typeof fs === 'function' ? fs(false) : fs;
     }
-    // The live view moves the camera's center to where the cutaway meets the middle of the
-    // screen. Its haze and street lamps still belong around the point the player looks at.
+    // A falling part is drawn with a moved center, see State::fall() in citygl.cpp. Its haze and
+    // street lamps still belong around the point the player looks at.
     if (mode === 'live') {
         const edit = (name, from, to) => {
             if (!shaders[name].includes(from)) throw Error(`Missing ${from} in ${name}`);
             shaders[name] = shaders[name].replaceAll(from, to);
         };
         shaders.cityFragment = shaders.cityFragment.replace(/\bcenter\b/g, 'focus');
-        // Lower what stands in front of that point to the street, and let it rise again behind
-        // it. Each tile keeps its own roof, and all tiles of a building end at one height, so it
-        // never shows its inside. TileView::shown() follows the same heights.
-        // For a part of a falling building the center moves up by `drop`, see State::fall(). The cut
-        // stays where it was, so the part sinks behind it with its roof on.
-        const surface = `
-uniform float drop;
-uniform highp sampler2D tops; // see OASceneFrame::tops
-float level(){float z=center.z-drop;return clamp(z,24.,60.)+4.*max(0.,z-200.)+drop;}
-float slope(vec2 p){return center.z-4.*(dot(p-center.xy,angle.xy)+48.);}
-float building(vec2 p){return texelFetch(tops,clamp(ivec2(floor(p/32.)),ivec2(0),ivec2(99)),0).r;}
-float top(vec2 p){
- float own=building(p);
- return own>0.?own+drop:max(level(),slope(p));
-}`;
-        edit('cityVertex', 'gl_Position=project(world);', 'gl_Position=lowered(world);');
-        edit('cityVertex', 'void main(){', `out float sunk; // how far below its own height this is drawn
-// The middle of a tile, and 1 for its own model, 3 for a wider one of its building, 2 for
-// terrain or 0 for the rest.
-flat out vec3 column;${surface}
+        edit('cityVertex', 'void main(){', `// The middle of a tile, and 1 for a model that stays within it.
+flat out vec3 column;
 flat out float base; // where a model starts, or far below
-bool upright=false;
-vec4 lowered(vec3 p){
- // Walls end at that height instead. Lowering one would squeeze its windows. Hills are lowered
- // point by point, or neighbours would come apart: they have no walls in between.
- float most=column.z==2.?max(level(),slope(p.xy)):top(column.z>0.?column.xy:p.xy);
- sunk=casting||upright?0.:max(0.,p.z-most);
- vec4 at=project(vec3(p.xy,p.z-sunk));
- // What was highest stays on top.
- at.z-=sunk*8e-7;
- return at;
-}
 void main(){
  column=vec3(0.);base=-1e3;`);
         edit('cityVertex', 'vertex=modelData(index);', `vertex=modelData(index);base=pose.z;
    int corner=index-gl_VertexID%3*2;
-   vec3 a=modelData(corner).xyz,b=modelData(corner+2).xyz,c=modelData(corner+4).xyz,n=cross(b-a,c-a);
-   upright=abs(n.z)<.2*length(n);
+   vec3 a=modelData(corner).xyz,b=modelData(corner+2).xyz,c=modelData(corner+4).xyz;
    vec2 reach=max(max(abs(a.xy),abs(b.xy)),abs(c.xy)),middle=floor(pose.xy/32.)*32.+16.;
-   if(max(reach.x,reach.y)<17. && distance(pose.xy,middle)<.1)column=vec3(middle,1.);
-   else if(building(pose.xy)>0.)column=vec3(middle,3.);
-   // The banks of the hills in citymodules.cpp, by their size and their grass or soil.
-   vec2 page=floor(modelData(index+1).xy/vec2(80.,64.));
-   if(reach==vec2(16.) && (page==vec2(2.,0.)||page==vec2(28.,1.)||page==vec2(29.,1.))){column.z=2.;upright=false;}`);
-        edit('cityVertex', 'int dir=int(cell.w)&7;', `int dir=int(cell.w)&7;
- column=vec3(cell.xy*32.+16.,2.);`);
-        const inputs = `in vec3 world;
-in float sunk;
+   if(max(reach.x,reach.y)<17. && distance(pose.xy,middle)<.1)column=vec3(middle,1.);`);
+        // Only the depth passes need to know what is gone: the city then lights the pixels that
+        // are left.
+        const cells = `#version 300 es
+precision highp float;
+precision highp usampler3D;
+in vec3 world;
 flat in vec3 column;
 flat in float base;
-uniform vec3 center;`;
-        // Everything the cutaway leaves out is decided here. Shadows keep the whole building.
-        // Only the depth passes need to know: the city then lights the pixels that are left.
-        const cutaway = `#version 300 es
-precision highp float;
-precision highp sampler3D;
-precision highp usampler3D;
-${inputs}
-uniform vec4 angle;
-uniform sampler3D voxels;
-uniform vec3 toward;${surface}
-float shown(){return top(column.z>0.?column.xy:world.xy);}
-uvec2 cell(usampler3D cells,vec3 at){return texelFetch(cells,clamp(ivec3(floor(at/vec3(32,32,16))),ivec3(0),ivec3(99,99,9)),0).rg;}
+uniform vec3 toward;
+uint cell(usampler3D cells,vec3 at){return texelFetch(cells,clamp(ivec3(floor(at/vec3(32,32,16))),ivec3(0),ivec3(99,99,9)),0).r;}
 // The value of the part that this surface belongs to. That is the cell just behind it, or the one
 // in front when seen from inside. A model within one tile asks that tile, or its far wall would pass
-// for the road behind it, and an underside must not pass for the roof below. The second value counts
-// where the cutaway lowers a building, see closed() in citygl.cpp.
+// for the road behind it, and an underside must not pass for the roof below.
 uint part(usampler3D cells){
- bool low=shown()-drop<160.;
  vec3 back=world-.5*toward,front=world+.5*toward;
  if(column.z==1.){back=vec3(column.xy,world.z-.5);front=vec3(column.xy,world.z+.5);}
  back.z=max(back.z,base+.01);
- uvec2 value=cell(cells,back);
- if((low?value.g:value.r)==0u)value=cell(cells,front);
- return low?value.g:value.r;
-}
-bool leftOut(){
- if(column.z==2.)return false;
- if(sunk==0.)return world.z>shown()+.01;
- // Halls and domes are hollow, and keep their roofs.
- if(building(column.z>0.?column.xy:world.xy)>0.)return false;
- // A tube, a tree or a lamp over open ground would only cover the street. Low walls
- // around the lots reach up to 30 and have nothing below them.
- return world.z>30.1 && textureLod(voxels,vec3(world.xy/3200.,2.5/24.),0.).r>.5 &&
-        textureLod(voxels,vec3(world.xy/3200.,3.5/24.),0.).r<.25;
+ uint value=cell(cells,back);
+ return value==0u?cell(cells,front):value;
 }`;
-        shaders.cityDepth = `${cutaway}
+        shaders.cityDepth = `${cells}
 uniform usampler3D gone;
 uniform bool pierced;
 void main(){
- if((pierced && part(gone)==2u) || leftOut())discard;
+ if(pierced && part(gone)==2u)discard;
 }`;
         // The parts that fall together, by the same rule.
-        shaders.cityFallen = `${cutaway}
+        shaders.cityFallen = `${cells}
 uniform usampler3D cells;
 uniform uint wanted;
 void main(){
- if(part(cells)!=wanted || leftOut())discard;
+ if(part(cells)!=wanted)discard;
 }`;
-        edit('cityFragment', 'in vec3 world;', `${inputs}${surface}`);
-        // A wide model meets the slope in one plain face with a line for each storey.
-        edit('cityFragment', ' color=vec4(rgb,1.);', ` if(sunk>0. && column.z==0. && slope(world.xy)>level()){
-  float storey=abs(fract((world.z-sunk)/16.)-.5)*16.;
-  rgb=(vec3(.29,.30,.33)+.07*smoothstep(7.,7.6,storey))*(1.-.6*night);
-  surfaceInfo=vec4(0.);
- }
- color=vec4(rgb,1.);`);
         extra += '#define CITY_DEPTH\n';
         // What the live view never changes. A constant lets the compiler drop the code behind it.
         const fix = (glsl, constants) => {

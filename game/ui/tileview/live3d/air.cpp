@@ -82,8 +82,7 @@ void Air::strike(const CityCamera &camera, Vec2<int> size, const CityLightMap &m
 	for (const Vec3<double> roof : map.rooftops)
 	{
 		const auto p = camera.project(roof) / Vec2<double>(size);
-		// The renderer leaves out what is nearer than this.
-		if (std::abs(p.x) > .42 || std::abs(p.y) > .34 || camera.depth(roof) > 5000)
+		if (std::abs(p.x) > .42 || std::abs(p.y) > .34)
 			continue;
 		const double rank = random(0, 1) + roof.z / 120 - 2 * glm::length(p);
 		if (rank <= best)

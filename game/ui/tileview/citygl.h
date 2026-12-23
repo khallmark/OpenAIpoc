@@ -71,8 +71,6 @@ class CityGL
 		// With `gone`: which of its parts are still falling. They cast their old shadow until the
 		// last is down.
 		const std::vector<Falling> *falling = nullptr;
-		// With `gone`: OASceneFrame::tops.
-		const float *tops = nullptr;
 	};
 	// Tell a shader with NEARBY_LIGHT about the frame's shots and blasts.
 	static void nearby(unsigned program, const CityLight &light);

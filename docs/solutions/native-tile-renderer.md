@@ -122,20 +122,11 @@ missile evasion matrix, so those looks are left out.
 The flame, flash and shield shapes come from `tools/city-explorer/models/effects.glb`,
 which the pack also holds. The module refuses a pack without them.
 
-Close to the street, buildings in front of the point looked at are lowered to it with
-their roofs on, and rise again behind it. The classic angle and zoom lower nothing. A
-building has one height, that of its lowest tile (`OASceneFrame::tops`), since many
-models are hollow and a step would show their insides. `CityInput::findMasses()` decides
-what one building is: the parts of a lot, or of the city wall, that join above the second
-storey. `TileView::sceneCut()` places this cutaway, `lowered()` in
-`tools/bake_viewer_shaders.mjs` draws it and `TileView::shown()` keeps clicks to what
-is shown. Change their numbers together. Only the depth passes (`cityDepth`, `cityFallen`)
-discard what is left out. Hills are lowered point by point, since they have no walls to
-fill a step. A building that collapses there sinks behind the same cut with its roof on. Each
-of its columns stays closed while any part of it stands and goes down as one piece.
+The city keeps its full height from every angle. Nothing is lowered, cut open or left out
+to show a vehicle, whether the view follows it or not, so a building or a hill can hide
+one. Turn or tilt the view then. A click hits the nearest thing on the screen.
+
 The city is not rebuilt while a part falls or is about to, however long the game is paused.
-The overpass and its ramps stay whole (`CityInput::bridges`): cars drive on it, and one can
-see below it.
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 
 The module exports `openapoc_tile_renderer_v2`. The host rejects a module whose

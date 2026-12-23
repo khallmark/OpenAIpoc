@@ -402,63 +402,6 @@ CityCamera TileView::sceneCamera(float z) const
 	return camera;
 }
 
-// Where the cutaway meets the middle of the screen, in front of the point looked at. What
-// stands in front of it is lowered to the street, and rises again behind it.
-double TileView::sceneCut() const
-{
-	constexpr double AHEAD = 12, STREET = 36, FULL = 2.5, EVERYTHING = 260;
-	const auto camera = sceneCamera(centerPos.z);
-	// How long a building's height hides the ground on the screen, one in the classic view.
-	// There nothing is lowered.
-	const auto cover = [](double pitch) { return 1 / std::tan(glm::radians(pitch)); };
-	const double close = orbit.scale / CLASSIC_SCALE * cover(orbit.pitch) / cover(30);
-	const double spare = EVERYTHING * clamp(FULL / close - 1, 0., 1.);
-	return AHEAD + (std::max(0., STREET - camera.center.z) + spare) / camera.toward().z;
-}
-
-double TileView::openTop(Vec3<double> cut, Vec2<double> at, double back) const
-{
-	// The same as level() and slope() in tools/bake_viewer_shaders.mjs.
-	const double yaw = glm::radians(orbit.yaw);
-	const double level = clamp(cut.z, CUT_LOW, CUT_HIGH) + 4 * std::max(0., cut.z - CUT_NONE);
-	const double ahead = (at.x - cut.x) * std::cos(yaw) + (at.y - cut.y) * std::sin(yaw);
-	return std::max(level, cut.z - CUT_SLOPE * (ahead + back));
-}
-
-std::pair<float, float> TileView::shown(Vec3<double> start, Vec3<double> way, double from,
-                                        double to) const
-{
-	// The cutaway of lowered() in tools/bake_viewer_shaders.mjs: each tile has one height.
-	const Vec3<double> voxels = map.voxelMapSize;
-	const auto camera = sceneCamera(centerPos.z);
-	const auto cut = camera.center + camera.toward() * sceneCut();
-	double first = to;
-	while (from < to)
-	{
-		// Look just past the edge, into the tile that the line enters.
-		const auto tile = glm::floor(start + way * (from + 1e-6));
-		const double building = tilePlugin->top({int(tile.x) - 20, int(tile.y) - 20});
-		const double top =
-		    building > 0
-		        ? building + voxels.z
-		        : openTop(cut, {(tile.x + .5) * voxels.x, (tile.y + .5) * voxels.y}, CUT_BACK);
-		const double below = (top / voxels.z - start.z) / way.z;
-		double next = to;
-		for (int axis : {0, 1})
-			if (std::abs(way[axis]) > 1e-6)
-				next = std::min(next,
-				                (tile[axis] + (way[axis] > 0 ? 1 : 0) - start[axis]) / way[axis]);
-		// A lower building may stand behind a higher one.
-		if (first < to && below > from)
-			return {float(first), float(from)};
-		if (first == to && below < next)
-			// Just past the edge, or it could count as part of the tile in front.
-			first = std::max(from, below) + .01 / glm::length(way);
-		from = std::max(next, from + 1e-6);
-	}
-	return {float(std::min(first, to)), float(to)};
-}
-
 std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 {
 	const auto local = screen - this->viewOffset();
@@ -482,21 +425,8 @@ std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 		if (from < to)
 		{
 			using Type = TileObject::Type;
-			const auto start = top, first = top + way * from, last = top + way * to;
-			for (float at = from; at < to;)
-			{
-				const auto [begin, end] = shown(start, way, at, to);
-				top = start + way * begin;
-				if (end >= to || map.findCollision(top, start + way * end,
-				                                   {Type::Scenery, Type::Vehicle}, nullptr, true))
-					break;
-				at = end;
-			}
-			bottom = last;
-			// Vehicles are never cut away.
-			if (top != first)
-				if (auto hit = map.findCollision(first, top, {Type::Vehicle}, nullptr, true))
-					return {hit.position, bottom};
+			bottom = top + way * to;
+			top += way * from;
 			// The picture sets wheels on its own ramps, which are smoother than the game's
 			// blocks, so on a slope a car shows a little above its place in the game.
 			const auto seen =
@@ -506,8 +436,8 @@ std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 			for (float lift : {2.0f / 16, 4.0f / 16})
 			{
 				const Vec3<float> lower{0, 0, lift};
-				const auto hit = map.findCollision(first - lower, bottom - lower, {Type::Vehicle},
-				                                   nullptr, true);
+				const auto hit =
+				    map.findCollision(top - lower, bottom - lower, {Type::Vehicle}, nullptr, true);
 				if (!hit || (seen && hit.position.z + lift < seen.position.z))
 					continue;
 				const auto car = std::static_pointer_cast<TileObjectVehicle>(hit.obj)->getVehicle();

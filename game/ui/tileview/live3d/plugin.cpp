@@ -207,7 +207,6 @@ struct View
 		                        frame.center[0],
 		                        frame.center[1],
 		                        frame.center[2],
-		                        frame.cut,
 		                        frame.dynamic ? frame.hour : 0,
 		                        double(frame.city.width),
 		                        double(frame.city.height),
@@ -270,9 +269,9 @@ struct View
 		camera.pitch = frame.pitch;
 		camera.scale = frame.scale;
 		const Vec3<double> focus{frame.center[0], frame.center[1], frame.center[2]};
-		// The renderer clips 5000 units before the center. Moving the center along the
-		// view does not change the picture otherwise.
-		camera.center = focus + camera.toward() * (frame.cut - 5000);
+		// The renderer clips 5000 units before and behind the center. The whole city is nearer
+		// than that from any point in it, so nothing is ever cut open.
+		camera.center = focus;
 		CityLight light;
 		const bool dynamic = frame.dynamic;
 		if (dynamic)
@@ -313,7 +312,7 @@ struct View
 		if (!gpu.render(city->mesh, camera, size, palette, nullptr,
 		                {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
 		                 dynamic ? &light : nullptr, city->light.get(), focus, &finish, &pixels,
-		                 &gone, &city->owner, &falling, frame.tops}) ||
+		                 &gone, &city->owner, &falling}) ||
 		    !drawn || !finished)
 		{
 			std::cerr << "Live 3D: GLES3 pass unavailable, using the classic view\n";
