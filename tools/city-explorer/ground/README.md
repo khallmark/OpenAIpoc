@@ -259,7 +259,7 @@ the tiles of the whole. `build` is optional then, and adds shapes the file lacks
 as the cargo bed in `autotrans.js`. `library.js` reads the files after the map has
 loaded. Until then the object's place is empty, and the page says when a file could not
 be loaded. Parts without a picture that shine, such as lamps, keep the file's emission
-and roughness.
+and roughness. **Full ray tracing** paints its rays from the same pictures.
 
 A kind that Vanilla draws too, from `props/*.js` or `chairs.js`, can also set `model`.
 `models` names other files by tag, such as `'04F78'` for one in another color, or by

@@ -113,7 +113,7 @@ export function lampGrid([w,h,d], lamps) {
 /** The Ground map as textures. */
 export function createTracer(gl) {
     const textures=[0,1,2].map(()=>gl.createTexture());
-    let scene, map, placement, lit, lampMap, corners, paint, version=0;
+    let scene, map, placement, lit, lampMap, corners, paint, coat, coats, version=0;
     function upload(texture,data) {
         const height=Math.max(1,Math.ceil(data.length/4/WIDTH)), padded=new Float32Array(WIDTH*height*4);
         padded.set(data);
@@ -147,13 +147,28 @@ export function createTracer(gl) {
         get version() { return version; },
         /** Every vertex as uploaded, eight floats each, once something asks. */
         vertices:()=>paint??=upload(gl.createTexture(),corners),
+        /** Each vertex's place on its model's picture, as the renderer packs it. */
+        coats() {
+            if (coats) return coats;
+            const data=coat ?? new Uint16Array(2), height=Math.ceil(data.length/2/WIDTH), padded=new Uint16Array(WIDTH*height*2);
+            padded.set(data);
+            const unit=gl.getParameter(gl.ACTIVE_TEXTURE);
+            gl.activeTexture(gl.TEXTURE0+FIRST);
+            gl.bindTexture(gl.TEXTURE_2D,coats=gl.createTexture());
+            gl.texImage2D(gl.TEXTURE_2D,0,gl.RG16UI,WIDTH,height,0,gl.RG_INTEGER,gl.UNSIGNED_SHORT,padded);
+            for (const side of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D,side,gl.NEAREST);
+            gl.bindTexture(gl.TEXTURE_2D,null);
+            gl.activeTexture(unit);
+            return coats;
+        },
         /** The lamps of this map, again after damage changes the list. */
         lamps(lamps) {
             lampMap??=gl.createTexture();
             if (lit!==lamps) { lit=lamps; upload(lampMap,lampGrid(map.size,lamps)); }
             return lampMap;
         },
-        load(vertices,next) {
+        load(vertices,next,pictures) {
+            if (coat!==pictures) { coat=pictures; gl.deleteTexture(coats ?? null); coats=null; }
             if (corners!==vertices) { corners=vertices; gl.deleteTexture(paint ?? null); paint=null; }
             map=next;
             scene=placement=null;
