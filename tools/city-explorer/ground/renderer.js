@@ -1,5 +1,6 @@
 import {effects, sceneFx, LIGHT_WALLS} from './effects.js';
 import {RISE} from './battle.js';
+import {piles} from './remains.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
 import {finishGLSL, detailGLSL, sheenGLSL, nearbySheenGLSL, chartGLSL} from '../surface-light.js';
 import {LAMP_LIGHT, LAMP_GLOW, lampGLSL, haloVertex, haloFragment, haloSlices, clearPath, detail, findLamps, glowTable, lampRooms, lampSprites, markRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
@@ -2139,7 +2140,7 @@ export function renderer(canvas) {
         }
         upload(paneCells, data);
     }
-    let map, shadowKey, solid, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
+    let map, shadowKey, built, solid, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
     const intact = new Set();
     // Light from a storm reaches a room only near glazing in an outside wall:
     // on the map edge or facing a column open to the sky.
@@ -2277,14 +2278,13 @@ export function renderer(canvas) {
     }
     function setMap(scene) {
         map = scene;
-        solid = plainFloors(scene, setId).filter(b=>!b.glass);
+        built = plainFloors(scene, setId).filter(b=>!b.glass);
         glass = scene.batches.filter(b=>b.glass && b.effect!=='joined').map(b=>{
             const shell=curvedShell(setId,scene.instances[b.offset/2+3]);
             const sprite = scene.instances[b.offset/2+3]>>3;
             return {...b, shell, even:evenDither(sprite), sheet:b.effect==='membrane' ? [0,0,0] : sheetColor(sprite)};
         });
         framedGlass = glass.filter(b=>!b.shell);
-        parts = solid.concat(glass);
         moving = scene.moving ?? [];
         storm.next = 0;
         storm.hullNext = 0;
@@ -2293,16 +2293,38 @@ export function renderer(canvas) {
         upload(rears, behind);
         expandPanes(behind);
         hidden = null;
-        trial?.tracer.load(model, scene);
-        hide(intact);
+        pilesShown = '';
+        heap([]);
+        hide(intact, intact);
     }
-    function hide(removed) {
+    // Piles take slots after those of the map, which keep their numbers.
+    let pileCells = [], pilesShown = '';
+    function heap(found) {
+        const first = map.instances.length/4;
+        pileCells = found.flatMap(({cell}) => [...cell, 3]);
+        const rubble = found.map(({start, count, cell:[,,z]}, i) => ({z, start, count, offset:8*(first+i), copies:1}));
+        solid = built.concat(rubble);
+        parts = solid.concat(glass);
+        if (found.length) upload(rears, padded(rearSprites, found.length, 65535));
+        trial?.tracer.load(model, traceable());
+    }
+    const padded = (list, count, value) => {
+        const out = new Uint16Array(list.length+count).fill(value);
+        out.set(list);
+        return out;
+    };
+    const withPiles = list => pileCells.length ? Uint16Array.from([...list, ...pileCells]) : list;
+    const traceable = () => pileCells.length ? {...map, instances:withPiles(map.instances), batches:map.batches.concat(solid.slice(built.length))} : map;
+    function hide(removed, wrecked) {
         if (hidden?.size===removed.size && [...removed].every(i=>hidden.has(i))) return;
         // Without earlier damage to compare with, the map itself is new.
         const changed = hidden && [...new Set([...hidden, ...removed])].filter(i => hidden.has(i) !== removed.has(i))
             .map(i => [...map.instances.subarray(4*i, 4*i+3)]).filter(([,,z]) => z < map.size[2]);
         hidden = removed;
-        cells = damagedInstances(map.instances, removed);
+        const found = piles(map, removed, wrecked), next = found.flatMap(({cell, start}) => [...cell, start]).join();
+        if (next !== pilesShown) heap(found);
+        pilesShown = next;
+        cells = withPiles(damagedInstances(map.instances, removed));
         lifts = liftSpans({...map, instances:cells});
         fans = rotor ? lifts.map(span=>({...span,...rotor})) : [];
         savedView = shadowKey = null;
@@ -2574,7 +2596,7 @@ export function renderer(canvas) {
 
     function draw(camera, time) {
         if (!map) return;
-        hide(camera.fx?.removed ?? intact);
+        hide(camera.fx?.removed ?? intact, camera.fx?.wrecked);
         const {yaw, pitch, zoom, x, y, level, solo, walls, mode, split} = camera;
         const w = canvas.clientWidth, h = canvas.clientHeight;
         // Phones and tablets keep about 2.2 million shaded pixels. That is
@@ -2953,7 +2975,7 @@ export function renderer(canvas) {
         const opened = next.open(gl, fragment);
         if (art) opened.art.adopt(artwork, materials, art.width, art.height);
         if (map) {
-            opened.tracer.load(model, map);
+            opened.tracer.load(model, traceable());
             opened.tracer.place(cells, rearSprites);
         }
         lab = next;

@@ -497,9 +497,14 @@ export function sample(tl, t, cut, muzzles) {
         const c = (from[0]-x)/9, s = (from[1]-y)/9;
         return [x + c*ahead - s*right, y + s*ahead + c*right, from[2]-9+height];
     };
-    const removed = new Set();
-    for (const r of tl.removals) { if (r.t > t) break; removed.add(r.part); }
-    const out = {removed, sprites: [], beams: [], boxes: [], items: [], lights: [], shake: 0, scorch: [], units: []};
+    const removed = new Set(), wrecked = new Set();
+    for (const r of tl.removals) {
+        if (r.t > t) break;
+        removed.add(r.part);
+        // What falls with its floor breaks up. Only a direct hit leaves remains.
+        if (r.cause === 'blast') wrecked.add(r.part);
+    }
+    const out = {removed, wrecked, sprites: [], beams: [], boxes: [], items: [], lights: [], shake: 0, scorch: [], units: []};
     const visible = z => !cut || (z < cut[1] && z >= cut[0]);
     for (const p of tl.particles) {
         const age = t - p.t;

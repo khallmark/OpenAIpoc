@@ -105,7 +105,7 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
         const {data,model}=shadeModel(body,{name,yaw,span}), [still={data:[],motion:null}]=whole;
         whole[0]={...still,data:still.data.concat(data),model};
     }
-    return origins.map(origin=>pack(cut(whole,origin,kinds.get(name).over,origin[2]===h-1 ? rises : 0)));
+    return origins.map(origin=>pack(cut(whole,origin,kinds.get(name)?.over,origin[2]===h-1 ? rises : 0)));
 }
 
 // A library model brings its own normals and pictures.
@@ -117,7 +117,7 @@ function shadeModel({model,faces}, {name,yaw=0,span}) {
         return size>1e-9 ? n.map(e=>-e/size) : null;
     });
     const solid=faces.map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
-    const open=openness([{data:solid}],span,kinds.get(name)), seen=new Map(), data=[];
+    const open=openness([{data:solid}],span,kinds.get(name) ?? {}), seen=new Map(), data=[];
     faces.forEach(({corners,ink,surface,coated,shine,rough},f)=>{
         const flat=flats[f];
         if (!flat) return;
