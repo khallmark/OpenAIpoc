@@ -32,8 +32,9 @@ def cabinet(name, blue=False):
         red = mat("red", "paint", 0xCB1C0C, 0.3)
         green = mat("green", "paint", 0x12A82E, 0.4, bevel=0)
         cyan = mat("cyan", "paint", 0x71DBFF, 0.3)
-        glow = {k: mat(n, "glow", c, glow=g) for k, n, c, g in (("w", "sky", 0x71DBFF, 1.1), ("k", "night", 0x0C1879, 0.8), ("r", "fire", 0xE02412, 1.2),
-                                                                 ("y", "amber", 0xE7CF5D, 1.2), ("g", "grass", 0x0C9E38, 1.0), ("o", "lamp", 0xEF7D34, 1.2))}
+        glow = {k: mat(f"screen-{n}", "glow", c, glow=g) for k, n, c, g in (("w", "sky", 0x71DBFF, 1.1), ("k", "night", 0x0C1879, 0.8), ("r", "fire", 0xE02412, 1.2),
+                                                                 ("y", "amber", 0xE7CF5D, 1.2), ("g", "grass", 0x0C9E38, 1.0))}
+        plate = {"o": mat("blink-orange", "glow", 0xEF7D34, glow=1.2), "y": mat("blink-amber", "glow", 0xE7CF5D, glow=1.2)}
         m = Mesh(name)
         m.xf = Matrix.Scale(0.95, 4)
         for s in (-1, 1):
@@ -72,7 +73,7 @@ def cabinet(name, blue=False):
         rows = [[m.v((x, y, z)) for x in (-5.9, 5.9)] for y, z in [(-1.2, 23.3), *arc, (-1.2, 27.7)]]
         m.grid(rows, hood)
         with moved(m, slope((-4.53, 24.8), (-4.53, 26.2))[0]):
-            picture(m, 5, 0.68, ["oooyooo", "yoyoyoy"], glow, 0.06)
+            picture(m, 5, 0.68, ["oooyooo", "yoyoyoy"], plate, 0.06)
         for y, z in ((-2.5, 27.6), (6.6, 27.4)):
             m.lathe([(-7.35, 0.75), (-7.15, 0.95), (7.15, 0.95), (7.35, 0.75)], edge, axis="x", at=(0, y, z), sides=10)
         with moved(m, Matrix.Translation((0, 2, 16.5 * H))):

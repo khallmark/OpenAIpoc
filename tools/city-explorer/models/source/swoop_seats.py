@@ -6,7 +6,11 @@ from seat_parts import *
 
 USES = ["seat_parts.py"]
 # Back to front: y, z and the share of the half width.
-SWEEP = [(-6.2, 9.9, 0.55), (-5.5, 9.0, 0.88), (-3.8, 6.9, 1), (-1.4, 5.3, 1), (1.6, 4.6, 1), (5.8, 4, 1), (6.3, 2.4, 1)]
+SWEEP = [
+    (-6.2, 9.9, 0.55), (-5.95, 9.65, 0.74), (-5.5, 9.0, 0.89), (-4.8, 8.05, 0.97), (-3.8, 6.9, 1), (-2.7, 6, 1), (-1.2, 5.3, 1),
+    (0.6, 4.85, 1), (2.8, 4.5, 1), (4.7, 4.25, 1), (5.7, 3.9, 1), (6.2, 3.3, 1), (6.3, 2.4, 1),
+]
+FULL = 4  # the first row at full width
 REAR = -6.9
 
 
@@ -33,7 +37,7 @@ def swoop(name, half, color, custom=None):
         edge = [(half * w if chair else half - (1 - w) * 7.6, y, z) for y, z, w in SWEEP]
         # Three strips: piping, cloth, piping.
         if chair:
-            edge[-1] = (half, 6.3, 0.9)
+            edge.append((half, 6.3, 0.9))
         puff = [0.3] * (len(edge) - 1) + [0]
         rows = [[(-x, y, z), (0.75 - x, y + 0.1, z + h), (x - 0.75, y + 0.1, z + h), (x, y, z)] for (x, y, z), h in zip(edge, puff)]
         for a, b in zip(rows, rows[1:]):
@@ -41,11 +45,11 @@ def swoop(name, half, color, custom=None):
                 k.face([a[j], a[j + 1], b[j + 1], b[j]], ((a[j][0] + a[j + 1][0]) / 2, a[0][1] - 3, a[0][2] - 3), mat)
         for s in SIDES:
             # The rounded shoulders run straight back; below them the side is flat.
-            for a, b in zip(edge[:2], edge[1:3]):
+            for a, b in zip(edge[:FULL], edge[1:FULL + 1]):
                 k.face([(s * a[0], *a[1:]), (s * b[0], *b[1:]), (s * b[0], REAR, b[2]), (s * a[0], REAR, a[2])], (0, -6, 3), trim)
-            line = [(REAR, edge[2][2]), *(p[1:] for p in edge[2:])]
+            line = [(REAR, edge[FULL][2]), *(p[1:] for p in edge[FULL:])]
             k.face([*((s * half, y, z) for y, z in line), (s * half, 6.3, low), (s * half, REAR, low)], (0, 0, 4), side)
-        back = [(p[0], REAR, p[2]) for p in edge[:3]]
+        back = [(p[0], REAR, p[2]) for p in edge[:FULL + 1]]
         k.face([*back, (half, REAR, low), (-half, REAR, low), *((-x, y, z) for x, y, z in back[::-1])], (0, 0, 5), side)
         x, y, z = edge[0]
         k.face([(-x, REAR, z), (x, REAR, z), (x - 0.75, y + 0.1, z + 0.3), (0.75 - x, y + 0.1, z + 0.3)], (0, -6, 3), trim)
