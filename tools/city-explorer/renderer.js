@@ -237,6 +237,7 @@ float localGlass=0.;${named?`
 // The material number of this texel, see citysurfaces.mjs. Zero is unknown, and
 // keeps the color rules below. The top bit marks a texel painted in a plain ink.
 uniform highp usampler2D surfaceNumbers;
+uniform float lampOn;
 int known=0;
 #define grain2 noise2
 ${named.finishGLSL}${named.detailGLSL}${named.sheenGLSL}${named.nearbySheenGLSL}${named.chartGLSL}
@@ -280,7 +281,7 @@ vec3 surfaceLight(vec3 paint,vec3 n,vec3 sky,vec3 key,float visibility,float mir
  return rgb-.6*max(rgb-.94,vec3(0.));
 }`:''}
 vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
-${named?' int mark=numberAt(coord);known=mark&127;\n':''} vec4 m=texture(materials,coord/size);
+${named?' int mark=numberAt(coord);known=mark&63;\n':''} vec4 m=texture(materials,coord/size);
  bool flatColor=tile.z==1. || coord.y>size.y-1.;
  vec3 albedo=flatColor?paint:paint*m.b*1.992;
  vec3 N=inMotion?n:mappedNormal(n,world,coord,flatColor?vec2(0.):(m.rg-.502)*1.5);
@@ -408,8 +409,11 @@ ${named?` if(known>0&&known<17){
  if(passView==4)return emission;
  rgb+=night*emission;
 ${named?` // A lamp shows its own paint, whatever light falls on it. The only ones here are
- // the guide lights of the landing pads, which the evening palette turns red.
- if(known==17)rgb=night<.5?paint:vec3(1.,.19,.19);
+ // the guide lights of the landing pads, which the evening palette turns red. At
+ // night they blink and light the pad, see lampGlow.
+ vec3 red=vec3(1.,.19,.19);
+ if(known==17)rgb=night<.5?paint:red*mix(.3,1.,lampOn);
+ else if((mark&64)!=0 && night>=.5)rgb+=vec3(.75,.05,.04)*lampOn*m.a*(.25+.75*albedo);
 `:''} float distanceToEye=flight?length(center-world):max(0.,125.+dot(center-world,eye));
  float fog=1.-exp(-max(0.,distanceToEye-75.)*(flight?.00166:.00021)*(1.+wet*1.45));
  rgb=mix(rgb,mix(vec3(.67,.78,.86),vec3(.105,.17,.29),night),fog);
@@ -773,11 +777,63 @@ function hand(from,to){
   }
  }
 }
+// The light that City lamps throw on the flat shapes they are painted on. It goes
+// into the alpha of the relief map, which marks lit windows and is never read on a
+// level surface. Bit 64 of a surface number says that it is there. Returns where
+// those shapes stand.
+function lampGlow(numbers){
+ const lit=[],quads=[],lamps=new Map(),reach=9,places=[];
+ numbers.forEach((n,i)=>{if((n&63)===17)lit.push([i%atlasWidth,Math.floor(i/atlasWidth)])});
+ if(!lit.length)return places;
+ const top=lit[0][1],bottom=lit.at(-1)[1],found=new Map();
+ for(const {shape,x,y,z} of instances){
+  if(!found.has(shape)){
+   const v=shape.vertices,own=[];found.set(shape,own);
+   for(let i=0;i<v.length;i+=48){
+    if(v[i+5]>bottom+1||v[i+21]<top||v[i+2]!==v[i+10]||v[i+2]!==v[i+18]||v[i+2]!==v[i+42])continue;
+    const u=[0,8,16,40].map(j=>v[i+j+4]),t=[0,8,16,40].map(j=>v[i+j+5]);
+    const box=[Math.min(...u),Math.min(...t),Math.max(...u),Math.max(...t)];
+    const inside=lit.filter(([a,b])=>a>=box[0]&&a<box[2]&&b>=box[1]&&b<box[3]);
+    if(!inside.length)continue;
+    // Pads keep the game's projection: one step in X or Y is a texel aside and half a texel down.
+    const at=(a,b)=>[v[i]+(a-v[i+4])/2+b-v[i+5],v[i+1]-(a-v[i+4])/2+b-v[i+5]];
+    own.push({box,inside,at,z:v[i+2]});
+   }
+  }
+  for(const quad of found.get(shape)){
+   const height=z+quad.z,level=lamps.get(height)??lamps.set(height,[]).get(height);
+   for(const [a,b] of quad.inside){const [p,q]=quad.at(a+.5,b+.5);level.push([x+p,y+q])}
+   if(!quad.place){quad.place=[x,y,height];quads.push(quad)}
+   places.push([x+16,y+16]);
+  }
+ }
+ const unit=gl.getParameter(gl.ACTIVE_TEXTURE),frame=gl.createFramebuffer();
+ gl.activeTexture(gl.TEXTURE5);const bound=gl.getParameter(gl.TEXTURE_BINDING_2D);
+ gl.bindTexture(gl.TEXTURE_2D,reliefMap);gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,reliefMap,0);
+ for(const {box,at,place:[x,y,height]} of quads){
+  // Include the two spare texels around each picture, for filtering.
+  const left=box[0]-2,up=box[1]-2,w=box[2]-left+2,h=box[3]-up+2,pixels=new Uint8Array(4*w*h);
+  const near=lamps.get(height).filter(([p,q])=>Math.abs(p-x-16)<16+reach&&Math.abs(q-y-16)<16+reach);
+  gl.readPixels(left,up,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   const [p,q]=at(left+i+.5,up+j+.5);let sum=0;
+   for(const [a,b] of near)sum+=Math.max(0,1-Math.hypot(a-x-p,b-y-q)/reach)**3;
+   pixels[4*(j*w+i)+3]=255*(1-Math.exp(-.3*sum));
+   numbers[(up+j)*atlasWidth+left+i]|=64;
+  }
+  gl.texSubImage2D(gl.TEXTURE_2D,0,left,up,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+ }
+ gl.generateMipmap(gl.TEXTURE_2D);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.deleteFramebuffer(frame);
+ gl.bindTexture(gl.TEXTURE_2D,bound);gl.activeTexture(unit);
+ return places;
+}
 async function loadSurfaces(){
  const [light,packed]=await Promise.all([import('./surface-light.js'),fetchScene('materials')]);
  const [magic,count,area]=new Uint32Array(packed,0,3),table=new Uint32Array(packed,12,count);
  if(magic!==0x314d504d||area!==atlasWidth*atlasHeight||packed.byteLength!==12+4*count+area)throw Error('Invalid surface materials');
- const marks=new Uint8Array(packed,12+4*count),numbers=Uint8Array.from(marks,i=>table[i]>>>24);
+ const marks=new Uint8Array(packed,12+4*count),numbers=Uint8Array.from(marks,i=>table[i]>>>24),lamps=lampGlow(numbers);
  const result=gl.createTexture();
  gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,result);
  gl.texStorage2D(gl.TEXTURE_2D,1,gl.R8UI,atlasWidth,atlasHeight);
@@ -788,7 +844,7 @@ async function loadSurfaces(){
  for(const each of surfacePrograms.named){gl.useProgram(each);gl.uniform1i(gl.getUniformLocation(each,'surfaceNumbers'),15)}
  gl.useProgram(program);
  // New paint for some texels: the plain ink of metal and glass.
- return {numbers:result,marks,paint:table.map(entry=>entry>>>31?entry&0xffffff:0xffffffff)};
+ return {numbers:result,marks,lamps,paint:table.map(entry=>entry>>>31?entry&0xffffff:0xffffffff)};
 }
 // The caller repaints and draws.
 async function useSurfaces(on){
