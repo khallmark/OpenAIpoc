@@ -70,4 +70,14 @@ const cells = Uint16Array.of(3,2,0,119<<3|1, 5,2,65535,119<<3|1, 6,2,0,7<<3|1);
 const [found, ...rest] = findLamps('37BASE', size, cells);
 assert.equal(rest.length, 0, 'only the standing lamp shines');
 assert(found.position[0] > 72 && found.position[0] < 84, 'a wall lamp hangs just in front of its wall');
+
+// 50SENSO sprite 346 throws its beam along +X, and 331 hangs and shines down.
+const [studio] = findLamps('50SENSO', size, Uint16Array.of(6,2,0,346<<3|3)), beam = traceLamps(size, open, [studio]);
+assert(at(beam,8,2,0) > 60, 'a studio lamp lights what it faces');
+assert(at(beam,4,2,0) < at(beam,8,2,0)/4, 'only stray light gets behind a studio lamp');
+const backdrop = room();
+for (let y = 0; y < h; y++) backdrop[slot(8, y, 0)+1] = 255;
+assert(at(traceLamps(size, backdrop, [studio]),9,2,0) < at(beam,9,2,0)/4, 'a wall stops the beam');
+const [spot] = findLamps('50SENSO', size, Uint16Array.of(6,2,1,331<<3|3)), under = traceLamps(size, new Uint8Array(open.length), [spot]);
+assert(at(under,6,2,0) > 60 && at(under,9,2,1) < at(under,6,2,0)/4, 'a hanging spotlight lights the floor under it');
 console.log('lamps ok');
