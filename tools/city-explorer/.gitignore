@@ -19,6 +19,7 @@
 !/materials/
 /materials/*
 !/materials/*.js
+!/playground/layers.json
 !/ground/
 /ground/*
 !/ground/*.js

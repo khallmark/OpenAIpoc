@@ -21,9 +21,10 @@ export const weapons = {
     launcher:   {name:'Marsec Heavy Launcher (HE)',icon:17, plate:'W19', kind:'missile',  color:[1,.55,.2],  burst:1, gap:1,   speed:420,  power:130, radius:62, ammo:19, size:1, flame:24, exhaust:[.6,.88,1]},
     toxigun:    {name:'Toxigun',                   icon:32, plate:'W33', kind:'toxin',    color:[.55,1,.2],  burst:5, gap:.1,  speed:500,  power:6, spark:[.5,1,.2], puff:[.35,.6,.15], hit:'toxin'},
     disruptor:  {name:'Disruptor Gun',             icon:40, plate:'W41', kind:'disruptor',color:[.72,.62,1], burst:2, gap:.35, speed:800,  power:70, radius:22, core:[.9,.88,1], burn:[1,.4,.8], charge:.18, hit:'rift'},
-    devastator: {name:'Devastator Cannon',         icon:41, plate:'W42', kind:'devastator',color:[1,.3,.74],burst:2, gap:.45, speed:650,  power:95, radius:34, core:[1,.8,.95], burn:[1,.25,.65], charge:.28, hit:'plume'},
+    devastator: {name:'Devastator Cannon',         icon:41, plate:'W42', kind:'devastator',color:[1,.3,.74],burst:2, gap:.45, speed:650,  power:95, radius:34, core:[1,.8,.95], burn:[1,.25,.65], brisk:.55, fume:.25, charge:.28, hit:'plume'},
     grenade:    {name:'Marsec High Explosive',     icon:4,  plate:'W05', kind:'thrown',   color:[1,.6,.25],  burst:1, gap:1,   speed:0,    power:120, radius:52, throw:true},
-    dimension:  {name:'Dimension Missile Launcher',icon:46, plate:'W47', kind:'missile',  color:[.85,.35,1], burst:1, gap:1,   speed:300,  power:190, radius:84, ammo:47, size:1.1, flame:30, exhaust:[1,.45,.85], core:[.85,.6,1], burn:[.7,.3,1], soot:[.3,.2,.4], implode:true}
+    dimension:  {name:'Dimension Missile Launcher',icon:46, plate:'W47', kind:'missile',  color:[.85,.35,1], burst:1, gap:1,   speed:300,  power:190, radius:84, ammo:47, size:1.1, flame:30, exhaust:[1,.45,.85], core:[.85,.6,1], burn:[.7,.3,1], soot:[.3,.2,.4], brisk:.8, fume:.6, implode:true},
+    launcherIN: {name:'Marsec Heavy Launcher (Incendiary)',icon:17, plate:'W19', kind:'missile', color:[1,.55,.2], burst:1, gap:1, speed:420, power:0, radius:0, ammo:20, size:1, flame:24, exhaust:[.6,.88,1], soft:true, hit:'fire', spread:36}
 };
 
 // Armour colours follow the Equip Unit paper doll: unarmoured, Megapol,
@@ -177,7 +178,7 @@ function deploy(w, level, rng) {
 const program = [
     ['m4000', 0], ['lawpistol', 1], ['sniper', 2], ['plasma', 3],
     ['toxigun', 1], ['disruptor', 2], ['autocannon', 0], ['devastator', 3],
-    ['grenade', 1], ['launcher', 0], ['dimension', 2]
+    ['grenade', 1], ['launcher', 0], ['dimension', 2], ['launcherIN', 1]
 ];
 
 // A post beside the boots must not arrest a fall. Intersect the vertical
@@ -297,7 +298,8 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
         }
         t += weapon.burst*weapon.gap + (weapon.radius > 40 ? 2.2 : 1.1);
     }
-    timeline.duration = t + 4;
+    // Let the last fire burn out.
+    timeline.duration = Math.max(t + 4, ...timeline.acts.map(a => a.t + a.life));
     timeline.removals.sort((a, b) => a.t - b.t);
     timeline.particles.sort((a, b) => a.t - b.t);
     const loss = new Map(timeline.removals.map(r => [r.part, r.t]));
@@ -325,14 +327,61 @@ function spread(w, p, n, to, room = 2) {
     return part === null ? to : mix(from, point, Math.max(0, 1 - room/(length(from, point) || 1)));
 }
 
+// The walls, floor and ceiling round a point. Each axis has the low and high
+// stop, infinite where open, then how far each of them runs along the next two
+// axes. Furniture is no wall: fire rolls round it.
+function roomAt(w, from, reach) {
+    const units = [24,24,20], home = from.map((v, i) => Math.floor(v/units[i])), none = [-Infinity, Infinity];
+    const room = units.map((unit, i) => {
+        const found = [-1,1].map(side => {
+            const last = Math.floor((from[i] + side*reach) / unit);
+            // A tile holds the wall or floor on its low side.
+            for (let c = home[i]; c !== last; c += side) {
+                const at = [...home];
+                at[i] = side > 0 ? c+1 : c;
+                if (w.alive(...at, (i+1)%3) !== undefined) return [at[i]*unit - side*2, runs(at, i)];
+            }
+            return [side*Infinity, [none, none]];
+        });
+        return [found[0][0], found[1][0], found[0][1], found[1][1]];
+    });
+    // Gaps such as doors count as wall when it goes on beyond them.
+    function runs(at, i) {
+        const far = Math.ceil(reach/24)+4, next = [(i+1)%3, (i+2)%3], ends = next.map(() => [Infinity, -Infinity]);
+        const [us, vs] = next.map(k => k===2 ? 0 : far);
+        for (let u = -us; u <= us; u++) for (let v = -vs; v <= vs; v++) {
+            const c = [...at];
+            c[next[0]] += u;
+            c[next[1]] += v;
+            if (w.alive(...c, (i+1)%3) !== undefined) [u, v].forEach((d, j) => { ends[j][0] = Math.min(ends[j][0], d); ends[j][1] = Math.max(ends[j][1], d); });
+        }
+        return next.map((k, j) => k===2 ? none : [ends[j][0] === -far ? -Infinity : (at[k]+ends[j][0])*24, ends[j][1] === far ? Infinity : (at[k]+ends[j][1]+1)*24]);
+    }
+    return Object.assign(room, {from});
+}
+
+// Where something that left the middle of the room for `to` comes to rest.
+export function inside(room, to) {
+    return to.map((v, i) => {
+        const high = +(v > room.from[i]), stop = room[i][high], over = high ? v-stop : stop-v;
+        if (!(over > 0)) return v;
+        const k = (stop-room.from[i])/(v-room.from[i]);
+        return room[i][2+high].every(([low, top], j) => {
+            const n = (i+1+j)%3, at = room.from[n]+(to[n]-room.from[n])*k;
+            return at >= low && at <= top;
+        }) ? stop : v;
+    });
+}
+
 export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fallen, plan, from) {
     const p = hit.point, n = hit.normal, c = weapon.color;
     // Light from the surface itself would be stopped by it.
     const glow = p.map((v, i) => v + n[i]*5);
     tl.hits.push({t, at: p, weapon: id});
-    if (weapon.hit) landing[weapon.hit]({tl, w: weapon, t, p, n, floor: floorUnder(w, p), rand: random(t*1000), clip: (to, room) => spread(w, p, n, to, room)});
+    if (weapon.hit) landing[weapon.hit]({tl, w: weapon, t, p, n, floor: floorUnder(w, p), rand: random(t*1000), clip: (to, room) => spread(w, p, n, to, room),
+        under: at => floorUnder(w, at), room: at => roomAt(w, at, 48)});
     if (weapon.soft) return;
-    const burst = (count, make) => { for (let i = 0; i < count; i++) tl.particles.push(make(i)); };
+    const burst = (count, make) => { for (let i = 0; i < count; i++) { const q = make(i); if (q.alpha) tl.particles.push(q); } };
     const away = s => [n[0]*s + (rng()-.5)*s*1.6, n[1]*s + (rng()-.5)*s*1.6, Math.abs(n[2])*s + rng()*s*.8];
     if (!weapon.radius) {
         // Small arms: sparks, a dust puff, a scorch dot, light damage.
@@ -341,27 +390,31 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
         burst(weapon.kind==='toxin' ? 10 : 7, () => ({t, life: .35+rng()*.3, at: p, v: away(160), g: 380, size: [1.6, .6], color: weapon.spark ?? [1,.85,.5], alpha: 1, shape: 'spark', add: true}));
         burst(2, () => ({t, life: .9+rng()*.6, at: p, v: away(16), g: -6, size: [4, 11], color: weapon.puff ?? [.5,.47,.42], alpha: .55, shape: 'smoke'}));
         if (weapon.kind === 'laser') burst(4, () => ({t, life: .6, at: p, v: away(10), g: -8, size: [5, 12], color: [.42,.34,.27], alpha: .5, shape: 'smoke'}));
-        tl.scorch.push({t, at: p, radius: 7, power: weapon.kind==='laser' ? .8 : .45});
+        tl.scorch.push({t, at: p.map((v, i) => v + n[i]*2), radius: 7, power: weapon.kind==='laser' ? .8 : .45});
         if (hit.part !== null) damage(tl, w, t, [hit.part], weapon.power * (1 + rng()), rng, colorOf, baseline, fallen, plan);
         return;
     }
     // Fire and smoke start above the floor, or it would slice them.
-    const r = weapon.radius, big = r > 40, floor = Math.floor(p[2]/20)*20+2;
+    const r = weapon.radius, big = r > 40, floor = Math.floor(p[2]/20)*20+2, first = tl.particles.length;
     tl.blasts.push({t, at: p, radius: r, weapon: id});
     tl.lights.push({t, life: big ? 1.4 : .7, at: [glow[0], glow[1], glow[2]+6], color: c, power: big ? 6 : 3.2});
-    const core = weapon.core ?? [1,.95,.8];
-    tl.particles.push({t, life: big ? .3 : .16, at: p, v: [0,0,0], g: 0, size: [r*.5, r], color: core, alpha: .7, shape: 'glow', add: true});
-    tl.particles.push({t, life: big ? .5 : .32, at: [p[0], p[1], Math.floor(p[2]/20)*20+1.5], v: [0,0,0], g: 0, size: [r*.2, r*2.1], color: c, alpha: .9, shape: 'ring', add: true});
-    burst(big ? 26 : 12, () => ({t: t + rng()*.06, life: .55+rng()*.6, at: p.map((v, i) => v + (rng()-.5)*r*.35).map((v, i) => i===2 ? Math.max(floor, v) : v),
-        v: [(rng()-.5)*r*4, (rng()-.5)*r*4, rng()*r*2.2], g: -40, drag: 3.2, size: [r*.25, r*.75], color: weapon.burn ?? [1,.55,.18], alpha: .8, shape: 'fire', add: true}));
-    burst(big ? 22 : 9, () => ({t: t + .12 + rng()*.25, life: 2.4+rng()*2.6, at: p.map((v, i) => v + (rng()-.5)*r*.5).map((v, i) => i===2 ? Math.max(floor, v) : v),
-        v: [(rng()-.5)*r*1.2, (rng()-.5)*r*1.2, 8+rng()*r*.5], g: -10, drag: 1.4, size: [r*.25, r*.9], color: weapon.soot ?? [.24,.22,.21], alpha: .75, shape: 'smoke'}));
+    // `brisk` shortens the fire and `fume` thins out the smoke. Every particle is
+    // still drawn from the numbers that decide damage, so looks change no outcome.
+    const {core = [1,.95,.8], burn = [1,.55,.18], brisk = 1, fume = 1} = weapon;
+    tl.particles.push({t, life: big ? .14 : .1, at: p, v: [0,0,0], g: 0, size: [r*.5, r], color: core, alpha: .7, shape: 'glow', add: true});
+    tl.particles.push({t, life: big ? .5 : .32, at: [p[0], p[1], floor+1.2], v: [0,0,0], g: 0, size: [r*.2, r*2.1], color: c, alpha: .9, shape: 'ring', add: true});
+    burst(big ? 26 : 12, () => ({t: t + rng()*.06, life: (.5+rng()*.5)*brisk, at: p.map((v, i) => v + (rng()-.5)*r*.35).map((v, i) => i===2 ? Math.max(floor, v) : v),
+        v: [(rng()-.5)*r*4, (rng()-.5)*r*4, rng()*r*2.2], g: -40, drag: 3.2, size: [r*.25, r*.75], color: burn, alpha: .8, shape: 'fire', add: true}));
+    burst(big ? 22 : 9, i => ({t: t + .12 + rng()*.25, life: 2.4+rng()*2.6, at: p.map((v, i) => v + (rng()-.5)*r*.5).map((v, i) => i===2 ? Math.max(floor, v) : v),
+        v: [(rng()-.5)*r*1.2, (rng()-.5)*r*1.2, 8+rng()*r*.5], g: -10, drag: 1.4, size: [r*.25, r*.9], color: (weapon.soot ?? [.31,.29,.28]).map(v => v*(.5+hash(i, 7))), alpha: i < (big ? 22 : 9)*fume ? .8 : 0, thin: 1.6, hot: burn, shape: 'smoke'}));
     burst(big ? 46 : 20, () => ({t, life: .5+rng()*.8, at: p, v: [(rng()-.5)*520, (rng()-.5)*520, rng()*360], g: 420, size: [2, .8], color: [1,.8,.45], alpha: 1, shape: 'spark', add: true}));
     if (weapon.implode) burst(30, i => {
         const a = i/30*Math.PI*2, d = r*1.4;
         return {t: t - .5, life: .5, at: [p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, p[2]+(rng()-.5)*20], v: [-Math.cos(a)*d*2, -Math.sin(a)*d*2, 0], g: 0, size: [3, 6], color: [.8,.5,1], alpha: 1, shape: 'glow', add: true};
     });
-    tl.scorch.push({t, at: p, radius: r*1.3, power: 1});
+    // Dust from what breaks joins the same list but is not held by the room.
+    const own = tl.particles.slice(first);
+    tl.scorch.push({t, at: p.map((v, i) => v + n[i]*2), radius: r*1.3, power: 1});
     // Damage falls off with physical distance. Floor at ground level holds.
     const hitParts = [];
     for (const part of w.parts) {
@@ -372,6 +425,9 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
     hitParts.sort(([a],[b]) => w.parts[a].id - w.parts[b].id);
     for (const [i, dmg] of hitParts) damage(tl, w, t, [i], dmg, rng, colorOf, baseline, fallen, plan);
     collapse(tl, w, t, rng, colorOf, baseline, fallen);
+    // Fire and smoke fill the space the blast leaves, not the rooms beyond it.
+    const room = roomAt(w, p.map((v, i) => v + n[i]*2), r*1.5);
+    for (const q of own) q.room = room;
 }
 
 function toughness(part) {
@@ -450,14 +506,16 @@ export function sample(tl, t, cut, muzzles) {
         if (age > p.life) continue;
         const k = age / p.life, d = p.drag || 0;
         const travel = d ? (1 - Math.exp(-d*age)) / d : age;
-        const at = p.at.map((v, i) => v + p.v[i]*travel - (i===2 ? .5*p.g*age*age : 0));
-        if (!visible(at[2])) continue;
-        const fade = p.shape==='smoke' ? Math.min(1, age*4) * (1-k)*(1-k) : (1-k);
-        const color = p.shape==='fire' ? mix([1,.95,.7], p.color, Math.min(1, k*8)).map(v => v*(1-k*.6)) : p.color;
+        const free = p.at.map((v, i) => v + p.v[i]*travel - (i===2 ? .5*p.g*age*age : 0)), at = p.room ? inside(p.room, free) : free;
+        // Smoke that began on a floor in view may rise above the cut.
+        if (!visible(p.shape==='smoke' ? p.at[2] : at[2])) continue;
+        // Blast smoke hangs longer, and glows from the fire inside it at first.
+        const fade = p.shape==='smoke' ? Math.min(1, age*4) * (1-k)**(p.thin ?? 2) : (1-k);
+        const color = p.shape==='fire' ? mix([1,.95,.7], p.color, Math.min(1, k*8)).map(v => v*(1-k*.6)) : p.hot ? mix(p.hot.map(v => v*.6), p.color, Math.min(1, age*1.4)) : p.color;
         if (p.shape === 'spark') {
             const vel = p.v.map((v, i) => v*(d ? Math.exp(-d*age) : 1) - (i===2 ? p.g*age : 0));
             out.beams.push({from: at, to: at.map((v, i) => v - vel[i]*.02), width: p.size[0]*(.55-.35*k), color, alpha: fade, style: 0});
-        } else out.sprites.push({at, size: p.size[0] + (p.size[1]-p.size[0])*Math.sqrt(k), color, alpha: p.alpha*fade, shape: p.shape, add: !!p.add, seed: p.t*13.7 + p.at[0]});
+        } else out.sprites.push({at, size: p.size[0] + (p.size[1]-p.size[0])*Math.sqrt(k), color, alpha: p.alpha*fade, shape: p.shape, add: !!p.add, room: p.room, seed: p.t*13.7 + p.at[0]});
     }
     for (const s of tl.shots) {
         const w = s.gun ?? weapons[s.weapon], age = t - s.fire;
@@ -490,8 +548,9 @@ export function sample(tl, t, cut, muzzles) {
             const born = s.fire + (s.impact - s.fire) * j/count, age = t - born;
             if (age < 0 || age > 2.2) continue;
             const at = mix(from, s.to, j/count);
+            const seen = visible(at[2]);
             at[2] += age*7;
-            if (visible(at[2])) out.sprites.push({at, size: (5 + age*9)*w.size, color: [.66,.65,.63], alpha: .36*(1-age/2.2)*Math.min(1, age*12), shape: 'smoke', add: false, seed: j + s.fire});
+            if (seen) out.sprites.push({at, size: (5 + age*9)*w.size, color: [.66,.65,.63], alpha: .36*(1-age/2.2)*Math.min(1, age*12), shape: 'smoke', add: false, seed: j + s.fire});
         }
     }
     for (const b of tl.debris) {
@@ -507,8 +566,8 @@ export function sample(tl, t, cut, muzzles) {
     for (const l of tl.lights) {
         const age = t - l.t;
         if (age < 0 || age > l.life || !visible(l.at[2])) continue;
-        const k = age / l.life;
-        out.lights.push({at: l.at, color: l.color, tail: l.tail, power: l.power * (k < .1 ? k*10 : (1-k)*(1-k)*1.1)});
+        const k = age / l.life, rise = Math.min(.1, .04/l.life);
+        out.lights.push({at: l.at, color: l.color, tail: l.tail, power: l.power * (k < rise ? k/rise : (1-k)*(1-k)*1.1)});
     }
     for (const bl of tl.blasts) {
         const age = t - bl.t;
