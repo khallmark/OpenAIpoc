@@ -49,13 +49,15 @@ test('glass, frame, wall and trim keep their own number', () => {
     for (let i=0;i<256;i++) for (let y=0;y<8;y++) for (let x=0;x<8;x++) pixels.set([...ink(i),255], 4*(y*width+8*i+x));
     const place = (sprite, x, y, i, a=255) => pixels.set([...ink(i),a], 4*(((sprite>>5)*80+8+y)*width+(sprite&31)*64+x));
     for (let y=0;y<40;y++) for (let x=0;x<40;x++) {
-        place(108, x, y, x<4 ? 230 : 0x62, x<4 || (x+y)&1 ? 255 : 0);
+        place(108, x, y, x<4 ? 230 : y<20 ? 0x62 : 231, x<4 || (x+y)&1 ? 255 : 0);
         place(97, x, y, y<20 ? 0x25 : 0xb2);
     }
     const map = surfaceMap({set:{id:'02POLICE'}, atlas:{width,height,pixels}}).numbers;
     assert.equal(at(map,108,2,10), 'paint');
     assert.equal(at(map,108,21,10), 'glass');
     assert.equal(at(map,108,22,10), 'glass', 'a clear texel in the pane is glass too');
+    assert.equal(at(map,108,2,30), 'paint');
+    assert.equal(at(map,108,21,30), 'glass', 'dither is glass in the palette block of the frame too');
     assert.equal(at(map,97,10,5), 'paint');
     assert.equal(at(map,97,10,30), 'wood');
     assert.equal(at(map,82,10,10), 'paint');
