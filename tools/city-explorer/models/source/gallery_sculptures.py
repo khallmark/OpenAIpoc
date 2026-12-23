@@ -14,7 +14,7 @@ LOVERS = [(-4, -3.5, 1, 3.4), (-7, -9, 2, 5.8), (-8, -15.5, 2, 6.3), (-7.8, -22,
 
 def sculpture(R, plinth, limb, size, at):
     def build():
-        black = coat(f"{R}.figure.paint", 0x18181C, 0.2, 0.0, bevel=0)
+        black = coat(f"{R}.figure.trim", 0x5E5E68, 0.13, 1.0, bevel=0)
         base = stone(f"{R}.plinth.plate", 0x2E3A30, 0x181C18, 0.3)
         m = Prop()
         x, y, h = plinth
