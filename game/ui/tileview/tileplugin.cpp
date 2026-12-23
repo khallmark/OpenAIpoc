@@ -637,7 +637,21 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		}
 	}
 
+	// Light that stays outside the picture must not use up a place. See reach() in citygl.cpp.
+	const auto outside = [&](const OALight &light)
+	{
+		const Vec3<double> at{light.position[0], light.position[1], light.position[2]},
+		    tail{light.tail[0], light.tail[1], light.tail[2]};
+		const auto a = camera.project(at), b = camera.project(at + tail);
+		const double x = size.x * .5 + light.radius * camera.scale + 1,
+		             y = size.y * .5 + light.radius * camera.scale + 1;
+		return std::min(a.x, b.x) >= x || std::max(a.x, b.x) <= -x || std::min(a.y, b.y) >= y ||
+		       std::max(a.y, b.y) <= -y;
+	};
+	for (auto *list : {&lights, &flames})
+		list->erase(std::remove_if(list->begin(), list->end(), outside), list->end());
 	// The brightest lights near the middle of the view, as many as the shaders take.
+	constexpr size_t most = 8;
 	const auto strength = [&](const OALight &light)
 	{
 		const Vec3<double> away{light.position[0] - camera.center.x,
@@ -648,11 +662,14 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	const auto brighter = [&](const OALight &a, const OALight &b)
 	{ return strength(a) > strength(b); };
 	std::sort(lights.begin(), lights.end(), brighter);
-	// Engines burn all the time, so they only take what shots and blasts leave.
+	// Engines take what shots and blasts leave, but the strongest always keeps its place: its
+	// light would flicker in a heavy fight while the flame burns on.
 	std::sort(flames.begin(), flames.end(), brighter);
+	if (!flames.empty() && lights.size() >= most)
+		lights.resize(most - 1);
 	lights.insert(lights.end(), flames.begin(), flames.end());
-	if (lights.size() > 8)
-		lights.resize(8);
+	if (lights.size() > most)
+		lights.resize(most);
 	count.lights = int(lights.size());
 	const auto bytes = [](const Palette &colours)
 	{ return reinterpret_cast<const uint8_t *>(colours.colours.data()); };
