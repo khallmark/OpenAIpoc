@@ -9,10 +9,10 @@ USES = ["fairground_parts.py"]
 REACH, BACK, THICK = 5.75, 4.8, 1.75
 
 
-def surfaces(p):
+def surfaces(p, case=0x5E7466, mottle=0x52675A, grime=0x2F3A33, rough=0.48, metal=0.2):
     return {
         "post": paint(f"{p}.post.paint", 0x7C3F6C, rough=0.42, metal=0.15, vary=(0x673158, 0.25, 0.35), grime=(0x35182F, 0.3), bevel=0.08),
-        "case": paint(f"{p}.case.paint", 0x5E7466, rough=0.48, metal=0.2, vary=(0x52675A, 0.18, 0.4), grime=(0x2F3A33, 0.35), bevel=0.15),
+        "case": paint(f"{p}.case.paint", case, rough=rough, metal=metal, vary=(mottle, 0.18, 0.4), grime=(grime, 0.35), bevel=0.15),
     }
 
 
@@ -46,7 +46,9 @@ def cabinet(m, X, Y, D, steps, mat):
 
 def lamps():
     p = "arena-lamp-bank"
-    M = surfaces(p)
+    # Deeper and duller than the loudspeaker's case. The lamp's own pink light
+    # falls on this one, and brings it back to the gray-green of the sprites.
+    M = surfaces(p, 0x1E5638, 0x1A4B31, 0x112E1F, rough=0.75, metal=0)
     M["pink"] = paint(f"{p}.panel.glow", 0xD0408F, glow=1.1)
     M["halo"] = paint(f"{p}.halo.glow", 0xFF9AD6, glow=1.6)
     M["lens"] = paint(f"{p}.lens.glow", 0xFFF2FA, glow=2.4)
