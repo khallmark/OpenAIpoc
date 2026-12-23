@@ -16,7 +16,7 @@ SKIN = [(0.2, 17.4, None), (0.2, 19.0, "drum"), (1.2, 19.5, "drum"), (23.9, 19.5
 
 
 def at(x, r, a):
-    return (x, Y + r * cos(a), Z + r * sin(a) / TALL)
+    return (x, Y + 1.04 * r * cos(a), Z + 1.04 * r * sin(a) / TALL)
 
 
 def ring(x, r):
@@ -121,7 +121,7 @@ def engine():
     hose = [at(30 + 54 * t, 18.4, math.radians(-4 - 34 * sin(pi * t))) for t in (i / 5 for i in range(6))]
     m.pipe(hose, 0.8, mats["black"], sides=4, caps=False)
     # The gearbox slung underneath, with two dials.
-    m.slab((28, 21, 2.2), (90, 45.5, 9.4), mats["black"], 0.5)
+    m.slab((28, 21, 2.2), (96, 45.5, 9.4), mats["black"], 0.5)
     for x in (36, 45.4):
         for r, out, part in ((4, 0.1, "frame"), (3.3, 0.2, "black")):
             m.face([(x + r * 0.9 * cos((i + 0.5) * TAU / 10), 45.5 + out, 5.8 + r / TALL * sin((i + 0.5) * TAU / 10)) for i in range(10)], (x, 40, 5.8), mats[part])
@@ -130,7 +130,7 @@ def engine():
         for way in (-1, 1):
             x = 24 * k + way * 0.02
             m.face(ring(x, radius(x)), (x + way * 5, Y, Z), mats["cut"])
-            if 28 < x < 90:
+            if 28 < x < 96:
                 m.face([(x, 21, 2.2), (x, 45.5, 2.2), (x, 45.5, 9.4), (x, 21, 9.4)], (x + way * 5, Y, 5), mats["cut"])
     parts = [3.5, 24, 48, 72, 96, 120, 126.9]
     for x, u in zip(parts, parts[1:]):

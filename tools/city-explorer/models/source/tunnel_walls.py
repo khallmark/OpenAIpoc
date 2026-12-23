@@ -10,13 +10,13 @@ closed at its own ends. Two more files hold a ship's propeller in a pipe."""
 from vat_parts import *
 
 USES = ["vat_parts.py"]
-R, THICK = 34.3, 2.3
+R, REACH, THICK = 36.7, 20.5, 2.3
 STEPS = [0, 5.5, 10.5, 14.5, 17.6, 19.995]  # heights from the widest point; the last is the open edge
 
 
-def bulge(r, h):
+def bulge(r, h, reach=REACH):
     """How far a wall stands out at a true height from its middle, 0 to 24."""
-    return max(0, 24 - R + math.sqrt(max(0, r * r - h * h)))
+    return max(0, reach - r + math.sqrt(max(0, r * r - h * h)))
 
 
 def outline(x, y, bx, by, out):
@@ -47,7 +47,7 @@ def wall(m, mats, tile, x=None, y=None, bx=1, by=1, level="up", foot=False):
     z = (lambda h: h) if up else (lambda h: 20 - h)
     line = lambda out: outline(x, y, bx, by, out)
     outer = [line(bulge(R, h * TALL) + (0.4 if h == STEPS[-1] else 0)) for h in STEPS]
-    inner = [line(bulge(R - THICK, h * TALL)) for h in STEPS]
+    inner = [line(bulge(R - THICK, h * TALL, REACH - THICK)) for h in STEPS]
     flat = lambda rows: [[(*p, z(h)) for p, _ in row] for row, h in zip(rows, STEPS)]
     a, b = flat(outer), flat(inner)
     for rows, normals, way, mat in ((a, outer, 1, mats["shell"]), (b, inner, -1, mats["lining"])):
@@ -66,7 +66,7 @@ def wall(m, mats, tile, x=None, y=None, bx=1, by=1, level="up", foot=False):
             m.face(quad, (quad[0][0] - ex * 5, quad[0][1] - ey * 5, quad[0][2]), mats["shell"])
     if rust:
         # A rusty lip round the top, and a rusty weld at the widest point.
-        for h, H, low, far in {"up": [(18.6, 19.96, 0, 4.6)], "low": [(12.6, 14.6, 20.6, 22.8)], "half": [(18.6, 19.96, 0, 4.6), (2, 4.4, 21.6, 23.99)]}[level]:
+        for h, H, low, far in {"up": [(18.6, 19.96, 0, 4.6)], "low": [(12.6, 14.6, 17.4, 19.6)], "half": [(18.6, 19.96, 0, 4.6), (2, 4.4, 18.4, 21)]}[level]:
             p, q = line(low), line(far)
             for j in range(len(p) - 1):
                 mid = [(p[j][0][i] + p[j + 1][0][i] + q[j][0][i] + q[j + 1][0][i]) / 4 for i in (0, 1)]
@@ -81,7 +81,7 @@ def wall(m, mats, tile, x=None, y=None, bx=1, by=1, level="up", foot=False):
         spot = (lambda a, b, c: (a, side(b), c)) if x else (lambda a, b, c: (side(b), a, c))
         m.slab(spot(4, 9, 2), spot(20, 23.8, 2.9), mats["shell"], 0.2)
         # A web under the curve.
-        web = [(9, 2.9), (21, 2.9), (19.4, 9.5), (14.5, 6.2)]
+        web = [(8, 2.9), (18.5, 2.9), (16.3, 9.5), (11.8, 6.2)]
         near, far = ([spot(a, b, c) for b, c in web] for a in (6, 18))
         mid = spot(12, 16, 4.5)
         m.face(near, mid, mats["shell"])
