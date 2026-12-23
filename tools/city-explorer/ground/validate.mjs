@@ -9,6 +9,7 @@ import {allModels, bindings, bodyOf, copyOf, families, fittedModel, inks, object
 import {groups, kinds} from './props/enhanced/index.js';
 import {place} from './shapes.js';
 import {loadModels} from './library.js';
+import {lampSprites} from './lamps.js';
 import {damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
 import {armourMesh} from './effects.js';
@@ -221,13 +222,15 @@ for (const {id, count} of sets) {
     const own=new Map(Object.values(pack.parts).filter(p=>objectTags.has(p[3])).map(p=>[p[0],p[3]]));
     assert.deepEqual(bindings(id.slice(0,2),'enhanced'),[...sprites,...own].sort((a,b)=>a[0]-b[0]),`object bindings: ${id}`);
     if (own.size) {
-        const rich=propModels({set:{id},vertices,atlas},'enhanced');
+        const rich=propModels({set:{id},vertices,atlas},'enhanced'), fixed=lampSprites(id);
         // Every slot of a large object, with whether it is drawn as a new model.
-        const drawnNew=map=>new Map(rich.scene(map).batches.flatMap(b=>Array.from({length:b.copies},(_,n)=>b.offset/8+n)
+        const drawnNew=(map,shown)=>new Map(shown.batches.flatMap(b=>Array.from({length:b.copies},(_,n)=>b.offset/8+n)
             .filter(s=>(map.instances[4*s+3]&3)===3 && own.has(map.instances[4*s+3]>>3)).map(s=>[s,b.start*8>=vertices.length])));
         const broken=new Set();
         for (const key of Object.keys(pack.sectors).filter(k=>!k.startsWith('cap'))) {
-            const map=scene(pack,key), slots=drawnNew(map), whole=wholes(map,own), tagAt=s=>own.get(map.instances[4*s+3]>>3);
+            const map=scene(pack,key), shown=rich.scene(map), slots=drawnNew(map,shown), whole=wholes(map,own), tagAt=s=>own.get(map.instances[4*s+3]>>3);
+            // A traced lamp counted here would take light from the props beside it.
+            for (const {cell} of shown.glows) assert(!fixed.has(map.instances[cell+3]>>3),`${id} ${key}: a traced lamp also lights the room as a prop`);
             for (const [s,fresh] of slots) {
                 assert.equal(fresh,whole.has(s),`${id} ${key}: ${tagAt(s)} drawn with the wrong model`);
                 if (!fresh) loose[tagAt(s)]=(loose[tagAt(s)] ?? 0)+1;
