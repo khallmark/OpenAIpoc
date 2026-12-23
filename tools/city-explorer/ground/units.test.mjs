@@ -1,0 +1,74 @@
+// CHROMIUM=... node --test ground/units.test.mjs
+// A soldier or gun whose GLB is late or missing is not drawn, and nothing else is drawn for it.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {serve, launch, out} from '../audit/browser.mjs';
+
+// Runs in Chromium with the real files. `gate` decides what a GLB's request gets.
+async function scenario() {
+    document.head.append(Object.assign(document.createElement('script'), {type:'importmap', textContent:'{"imports":{"three":"/characters/three.module.min.js"}}'}));
+    const web = window.fetch, said = [];
+    let gate = async () => true;
+    window.fetch = async (url, ...rest) => {
+        const id = String(url).match(/glb\/(.+)\.glb$/)?.[1];
+        return id && !await gate(id) ? new Response('', {status: 404}) : web(url, ...rest);
+    };
+    console.warn = (...args) => said.push(args[0]);
+    const [{openUnits}, {groundShot}, {rigs}] = await Promise.all([import('/ground/units.js'), import('/playground/ground.js'), import('/ground/renderer.js')]);
+    const gl = document.querySelector('canvas').getContext('webgl2'), draw = gl.drawElements.bind(gl);
+    let calls = 0;
+    gl.drawElements = (...args) => { calls++; draw(...args); };
+    const map = {size:[5,1,1], instances:[0,1,2,3,4].flatMap(x => [x,0,0,0])};
+    // Draws one shooter in mid shot. The box list is what the older stand-ins filled.
+    function shoot(units, alien, weapon) {
+        const shot = groundShot(map, null, alien, weapon, [12,12,2], [104,12,11], [9,0,9]), boxes = [];
+        const {units: people} = shot.frame(shot.impact/2);
+        calls = 0;
+        units.fight({units: people, items: []}, {rig: rigs.interior, hazy: false, front: 0, angle: [.7,.7,.5,.866], scale: [.01,.01], pan: [0,0], center: [60,12,10], spots: []}, boxes);
+        return [people.length, calls, boxes.length];
+    }
+    const loaded = (test, ms = 60000) => new Promise((done, fail) => {
+        const end = performance.now()+ms, look = () => test() ? done() : performance.now() > end ? fail(Error('Timed out')) : setTimeout(look, 50);
+        look();
+    });
+    const result = {said};
+
+    gate = async id => id!=='megapol-plasma-gun' && id!=='anthropod';
+    let units = await openUnits(gl, () => {});
+    result.armed = shoot(units, false, 'm4000');
+    result.missingGun = shoot(units, false, 'plasma');
+    shoot(units, true, 'm4000');
+    await loaded(() => said.length > 1);
+    result.missingAlien = shoot(units, true, 'm4000');
+
+    // A file that failed is asked for again. This time it is only late.
+    let open, redrawn = 0;
+    const late = new Promise(done => { open = done; });
+    gate = async id => id!=='anthropod' || (await late, true);
+    units = await openUnits(gl, () => redrawn++);
+    result.lateAlien = shoot(units, true, 'm4000');
+    open();
+    await loaded(() => redrawn);
+    result.alien = shoot(units, true, 'm4000');
+    return result;
+}
+
+test('only loaded library models are drawn', async () => {
+    const server = await serve(out);
+    let page;
+    try {
+        page = await launch({width: 200, height: 200, ratio: 1});
+        await page.go(server.url+'/audit/');
+        const r = await page.run(`(${scenario})()`), nothing = [1, 0, 0];
+        assert(r.armed[1] > r.missingGun[1] && r.missingGun[1] > 0, 'the soldier is drawn without the gun');
+        assert.equal(r.missingGun[2], 0, 'no boxes in place of the gun');
+        assert.deepEqual(r.lateAlien, nothing, 'nobody stands in while the alien loads');
+        assert(r.alien[1] > 0);
+        assert.deepEqual(r.missingAlien, nothing, 'nobody stands in for a missing alien');
+        assert.match(r.said.join(), /item 15 could not be loaded.*Anthropod could not be loaded/);
+        assert.deepEqual(page.errors, []);
+    } finally {
+        await page?.close();
+        server.close();
+    }
+});

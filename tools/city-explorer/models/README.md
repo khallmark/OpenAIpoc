@@ -22,7 +22,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `tiers.py`, `levels.py` | Makes the simpler levels of detail and puts them into the GLBs |
 | `tiers.js` | Which level a view needs |
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
-| `old.js` | The models the viewers drew before this library, shown beside the new ones |
+| `old.js`, `old-craft.js` | The models the viewers drew before this library, shown beside the new ones and nowhere else |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
 | `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
 
@@ -89,6 +89,8 @@ the same equipment and animation where they have them:
   transformed by `old.js`'s `weapon`, exported with three.js r170). Groups use
   the Equip Unit icon IDs. This comparison must not track changes to the live
   weapons or replace the current models in `glb/`.
+  `legacy-craft.glb` freezes the four hulls that `craft.js` drew then, and
+  `old-craft.js` keeps their paint.
 - **Sprite** and **UFOpaedia:** the original art. Where the two differ, the
   UFOpaedia picture decides how a model should look. People's sprites are drawn
   1.39 times larger than the models, so they are shown at 72%; a tick shows them

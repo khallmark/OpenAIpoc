@@ -130,8 +130,8 @@ item. The private offline viewer plays the same timeline with simple figures.
 
 With the [model library](../models/README.md), its finished suits and weapons
 take the place of those figures. `units.js` picks them from
-`models/checklist.json`: a suit that is not finished borrows one that is, and a
-weapon that is not finished stays a box from `arms.js` in the new soldier's hand.
+`models/checklist.json`. A suit that is not finished borrows one that is. A weapon or
+alien without a loaded model is not drawn, and the console says why.
 The **Line-up** list stands the finished people or aliens on open cells of the
 selected floor. Its textures are only as wide as the closest view can show, ten
 texels to a unit of skin, and less for a large group or a phone. They are freed

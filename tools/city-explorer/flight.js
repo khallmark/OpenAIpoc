@@ -58,9 +58,8 @@ function pause(on){
 function openFleet(){
  if(fleet)return;
  fleet=makeFleet();
- // The private page is one offline file and keeps the older models.
- arriving=location.protocol!=='file:';
- if(arriving)remaster(fleet).catch(e=>console.warn('Using the older craft models.',e)).then(()=>{
+ arriving=true;
+ remaster(fleet).catch(e=>console.warn('The craft models could not be loaded.',e)).then(()=>{
   arriving=false;
   if(!hangar.hidden)nameEquipment();
   if(remastered){
@@ -163,7 +162,7 @@ for(const button of models)button.onclick=()=>{
  nameEquipment();$('portrait').click();
 };
 function nameEquipment(){
- $('equipment').textContent=arriving?'Loading…':portraits[selectedCraft][3];
+ $('equipment').textContent=arriving?'Loading…':remastered?portraits[selectedCraft][3]:'The craft models could not be loaded.';
 }
 // The library also has craft that never flew in this viewer.
 $('others').onchange=async()=>{
@@ -174,7 +173,7 @@ $('others').onchange=async()=>{
   const model=await remastered.fitted(name);
   if($('others').value!==name)return remastered.release(model);
   portraits.other=[150,24,model.radius,name];
-  fleet.other??=[0,0,0,0];
+  fleet.other??={};
   const old=remastered.models.get(fleet.other);
   remastered.models.set(fleet.other,model);
   if(old)remastered.release(old);

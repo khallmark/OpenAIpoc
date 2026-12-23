@@ -38,6 +38,11 @@ test("every historical Ground weapon has a drawable comparison", async () => {
   }
 });
 
+test("every historical City craft has a drawable comparison", () => {
+  const { json } = parse(readFileSync(new URL("legacy-craft.glb", import.meta.url)));
+  for (const name of ["scout", "valk", "hawk", "bike"]) assert.ok("_FINISH" in json.meshes[node(json, name).mesh].primitives[0].attributes, name);
+});
+
 test("packing and parsing keep a model valid", () => assert.equal(broken("lancer-7000", () => {}), ""));
 
 test("tiers.py has built every model since it changed", () => {
