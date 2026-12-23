@@ -7,6 +7,13 @@ from desk_plinth_parts import *
 USES = ["desk_plinth_parts.py"]
 
 FACETS = 12
+# Color, roughness and metal of the hull, for all twelve tiles. The sprites draw
+# dull gunmetal between bright rings, with near black grooves.
+COWL = 0x5E646F, 0.4, 0.35
+HULL = 0x38383D, 0.9, 0.1
+LOWER = 0x2E2E32, 0.9, 0.1
+PANEL = 0x45464D, 0.9, 0.1
+SLOT = 0x0C0C0D, 0.95
 FRONT = [(0, 22), (1, 24), (3, 24), (4, 23), (14, 23), (15, 24), (17, 24), (18, 22), (19, 23), (21, 23), (23, 22), (24, 20), (24, 16), (23.7, 16), (23.7, 0)]
 MIDDLE = [(0, 22), (1, 24), (3, 24), (4, 23), (6, 23), (7, 22), (8, 22), (9, 23), (14, 23), (15, 22), (16, 22), (17, 23), (22, 23), (23, 22), (24, 22)]
 
@@ -33,9 +40,9 @@ def quarter(name, front):
             return material(f"{name}.{piece}", *args, **options).name
 
         steel = dict(bevel=0.1)
-        cowl = look("cowl.plate", 0x717986, 0.4, 0.35, **steel)
-        body = look("hull.plate", 0x696971, 0.45, 0.35, **steel)
-        slot = look("slot.dark", 0x303034, 0.6, 0.2, bevel=0)
+        cowl = look("cowl.plate", *COWL, **steel)
+        body = look("hull.plate", *LOWER, **steel)
+        slot = look("slot.dark", *SLOT, bevel=0)
         rail = look("rail.plate", 0x595D5D, 0.95, bevel=0)
         tray = look("tray.dark", 0x0C0C0C, 0.85, bevel=0)
         hose = look("hose.grip", 0x65381C, 0.95, bevel=0)
@@ -46,8 +53,8 @@ def quarter(name, front):
         m = tiled("quarter")
         profile = FRONT if front else MIDDLE
         if front:
-            rib = look("rib.plate", 0x494951, 0.45, 0.3, **steel)
-            deep = look("deep.dark", 0x36363A, 0.6, 0.2, bevel=0)
+            rib = look("rib.plate", *LOWER, **steel)
+            deep = look("deep.dark", *SLOT, bevel=0)
             white = look("grille.paint", 0xFFFFFF, 0.95, custom=grille, bevel=0)
         for (y, r), (y1, r1) in zip(profile, profile[1:]):
             for i in range(FACETS):
