@@ -4,7 +4,7 @@ const ground = 16, isPod = id => id>=64 && id<=494;
 // One organism of each kind stands clear of its neighbours. `region` is where
 // (tiles) and `center` where it meets the ground, from the region's corner.
 const kinds = {
-    incubator:{site:0,count:3,region:[46,48,56,58],center:[44,52]},
+    incubator:{site:0,count:3,region:[46,48,56,58],center:[36,44]},
     spawning:{site:1,count:4,region:[25,26,31,34],center:[32,80]},
     food:{site:2,count:5,region:[72,73,60,61],center:[24,40]},
     megapod:{site:3,count:1,region:[57,60,22,25],center:[46,54]},
