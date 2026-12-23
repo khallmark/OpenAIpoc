@@ -5,7 +5,7 @@ plainly."""
 
 from functools import partial
 
-from hospital_rubble import NAMES, bed, chips, lump, mound, pillar, scatter, slabs, slope, spike
+from hospital_rubble import NAMES, Pieces, bed, chips, crumble, lump, mound, pillar, scatter, slabs, slope, spike
 from wreck_parts import *
 
 USES = ["hospital_rubble.py", "wreck_parts.py"]
@@ -110,15 +110,16 @@ def splinter(m, charred, gray, pale, soot, slab, burnt):
 
 
 def shards(m, charred, gray, pale, soot, slab, burnt):
-    """A gray block behind an orange one, and upright pieces standing apart."""
-    chunk(m, [(6, 50), (7, 43), (9, 39), (12, 39), (15, 42), (15.6, 50)], gray, 5, seed=242, rough=0.5)
-    chunk(m, [(5, 50), (7, 47.6), (14, 46), (16, 50), (17, 57), (15, 59.6), (9, 58), (5, 55)], burnt, 6, seed=241, rough=0.7)
-    slope(m, [(6, 51), (13, 50), (15, 56), (12, 58), (7, 56)], slab, 5, 243)
-    chunk(m, [(16, 49), (21, 49), (21.6, 54), (16, 54)], soot, 3, seed=244)
-    chunk(m, [(25, 41), (30, 41), (30, 48), (25, 48)], pale, 3, s=17, seed=245, lifted=True)
-    chunk(m, [(25, 46), (30, 46), (30, 56), (28, 58), (25, 56)], charred, 3, seed=246, rough=0.4)
-    slope(m, [(19, 57.4), (23, 56), (26, 58), (26, 61), (22, 62), (19, 60)], gray, 3, 247, rough=0.5)
-    chunk(m, [(32, 51), (34, 51), (35.6, 56), (34.4, 58.6), (32, 58.6)], charred, 2.6, seed=248)
+    """A gray block behind an orange one, and upright pieces standing apart. Robotics
+    draws this heap 7 pixels lower, past the tile. This is where the others have it."""
+    chunk(m, [(6, 43), (7, 36), (9, 32), (12, 32), (15, 35), (15.6, 43)], gray, 5, seed=242, rough=0.5)
+    chunk(m, [(5, 43), (7, 40.6), (14, 39), (16, 43), (17, 50), (15, 52.6), (9, 51), (5, 48)], burnt, 6, seed=241, rough=0.7)
+    slope(m, [(6, 44), (13, 43), (15, 49), (12, 51), (7, 49)], slab, 5, 243)
+    chunk(m, [(16, 42), (21, 42), (21.6, 47), (16, 47)], soot, 3, seed=244)
+    chunk(m, [(25, 34), (30, 34), (30, 41), (25, 41)], pale, 3, s=17, seed=245, lifted=True)
+    chunk(m, [(25, 39), (30, 39), (30, 49), (28, 51), (25, 49)], charred, 3, seed=246, rough=0.4)
+    slope(m, [(19, 50.4), (23, 49), (26, 51), (26, 54), (22, 55), (19, 53)], gray, 3, 247, rough=0.5)
+    chunk(m, [(32, 44), (34, 44), (35.6, 49), (34.4, 51.6), (32, 51.6)], charred, 2.6, seed=248)
 
 
 def boulder(m, charred, gray, pale, soot, slab, burnt):
@@ -151,10 +152,16 @@ def tusk(m, charred, gray, pale, soot, slab, burnt):
 OPEN = (scatter, split, clump, fin, cairn, stump, splinter, shards, boulder, tusk)  # floor shows between the pieces
 
 
+def lit(color):
+    """A color measured on a sprite, which has its shade painted in. Stones cast their own."""
+    return sum(min(255, round((color >> k & 255) * 1.25)) << k for k in (16, 8, 0))
+
+
 def heap(name, shape, look):
-    parts = [stone(f"{name}.{n}", base, patch, 0.6) for n, (base, patch) in zip(NAMES, look)]
-    m = Mesh(name)
-    shape(m, *parts)
+    parts = [stone(f"{name}.{n}", lit(base), lit(patch), 0.6) for n, (base, patch) in zip(NAMES, look)]
+    m, pieces = Mesh(name), Pieces()
+    shape(pieces, *parts)
+    crumble(m, pieces.list, parts)
     chips(m, parts[:3] if shape in OPEN else parts[:5], len(name))
     bake([m.object()], 512, occlusion=5)
 
