@@ -85,8 +85,20 @@ def rack(k):
         k.slab((10.6, y, 1), (13.4, Y, 18.6), "core")
 
 
+def gleam(name):
+    """A white, polished band along the upper slope of every rib, as the sprite
+    has them. It has to be metal: only a mirror of the ceiling lights gets that
+    bright on a map. The rest of a rib stays a dull gray."""
+    n = Existing(bpy.data.materials[name])
+    height = n.new("SeparateXYZ", {0: n.pos}).outputs["Z"]
+    across = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", height, 2.6 * TALL), 3.3 * TALL))
+    band = n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", across, 0.76)), 0.34, 0.14)
+    PAINT[name].update(color=n.mix(band, rgb(0x596161), rgb(0xFFFFFF)), metal=band, rough=0.32)
+
+
 def drum(k):
     """A quarter of the ribbed drum at each corner of a housing."""
+    gleam("base-drum-quarter.tube.trim")
     # The first and the last side are half as wide as the others, so that a side
     # runs straight on into the next quarter and light crosses the seam evenly.
     half = pi / 20
@@ -103,9 +115,7 @@ def drum(k):
                     x, y, h = mean(face)
                     k.face(face, (x / 2, y / 2, h - 1), ink)
 
-    # Each rib is a part of its own: round over its crest, sharp where it meets
-    # the next one.
-    ribs = [[(23.7, 0), (23.7, 2), (22, 2.6)], *([(22, z), (23.6, z + 1.6), (22, z + 3.3)] for z in (2.6 + 3.3 * i for i in range(5)))]
+    ribs = [[(23.7, 0), (23.7, 0.9), (22, 2.6)], *([(22, z), (23.6, z + 1.6), (22, z + 3.3)] for z in (2.6 + 3.3 * i for i in range(5)))]
     for rib in ribs:
         turn(rib, "tube")
     turn([(22, 19.1), (21.4, 19.5)], "tube")
@@ -205,7 +215,7 @@ MODELS = library(
     base_crest_block_right=prop((110, 111), crest(True), pick("core", "plate", "bolt", "bar", "crest"), size=256, crease=62, guesses=BACK),
     base_crest_block_left=prop((101, 113), crest(False), pick("core", "plate", "bolt", "bar", "crest"), size=256, crease=62, guesses=BACK),
     base_pipe_rack=prop((100, 112), rack, pick("core", "plate", "bar", "brass"), size=256, crease=50),
-    base_drum_quarter=prop((104, 116, 122, 123), drum, pick("core", "plate", "tube", "strap"), size=256, crease=75, bevel=0, guesses=["the plain cut sides"]),
+    base_drum_quarter=prop((104, 116, 122, 123), drum, pick("core", "plate", "tube", "strap"), size=256, bevel=0, guesses=["the plain cut sides"]),
     base_hoist_end_left=prop((105,), tripod(1), pick("siding", "chain", brass=GOLD), size=256, crease=55, guesses=BACK),
     base_hoist_end_right=prop((107,), tripod(-1), pick("siding", "chain", brass=GOLD), size=256, crease=55, guesses=BACK),
     base_hoist_rail=prop((106, 118), hoist, pick("siding", "chain", "hazard", brass=GOLD), size=256, crease=62, guesses=BACK),
