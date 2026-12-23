@@ -79,11 +79,18 @@ class TileView : public Stage, public TileTransform
 	// The segment under a screen position, from the top of the map to the bottom, and
 	// clipped to it: at a low angle the ends lie far outside.
 	std::pair<Vec3<float>, Vec3<float>> clickRay(Vec2<float> screen) const;
+	// How far along a line down into the map the 3D view starts to show buildings.
+	float shownFrom(Vec3<double> start, Vec3<double> way, double from, double to) const;
 	// The camera in voxels, centered on the middle of the screen at this height.
 	CityCamera sceneCamera(float z) const;
-	// The 3D view hides what is nearer than this. Close to the street, buildings between
-	// the viewer and the street would otherwise fill the screen.
+	// How far in front of the middle of the screen the 3D view starts to lower buildings, which
+	// would otherwise hide the street. See lowered() in tools/bake_viewer_shaders.mjs.
 	double sceneCut() const;
+	// Voxels: the least that stays standing, for a view of the street and from the air, and the
+	// height of the cut from which it spares every building. Buildings rise from a little behind
+	// the point looked at, so that a bridge right above it is lowered too.
+	static constexpr double CUT_LOW = 40, CUT_HIGH = 76, CUT_NONE = 216, CUT_SLOPE = 4,
+	                        CUT_BACK = 48;
 	void drawIsometric(Renderer &renderer, TileObject &object, Vec2<float> position, bool visible,
 	                   int level = 0, bool friendly = false, bool hostile = false);
 

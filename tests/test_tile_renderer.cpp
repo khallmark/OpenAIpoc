@@ -92,7 +92,10 @@ static void writeModels(const std::filesystem::path &directory)
 	       "exhaust 0 12 0\n"
 	    << "model GUN" << mesh << part << "weapon gun 4 0 0 1\nmuzzle 0 12 0\n"
 	    << "model ENGINE" << mesh << part << "move flame 0 2" << place << "model LAMPS" << mesh
-	    << part << "device lamps 0 0 1\n\n";
+	    << part << "device lamps 0 0 1\n";
+	for (auto shape : {"flame", "flash", "shield"})
+		out << "model effect:" << shape << " 152 4 128 6 280 0\n";
+	out << "\n";
 	for (int i = 0; i < 4; i++)
 	{
 		const float vertex[] = {i & 1 ? 8.f : -8.f, 4, i & 2 ? 8.f : -8.f, 0, 1, 0, 0, 0};
@@ -100,6 +103,13 @@ static void writeModels(const std::filesystem::path &directory)
 	}
 	const uint32_t indices[] = {0, 1, 2, 2, 1, 3};
 	out.write(reinterpret_cast<const char *>(indices), sizeof(indices));
+	// Light is a flat square of one unit, with its picture spread over it.
+	for (int i = 0; i < 4; i++)
+	{
+		const float u = float(i & 1), v = float(i / 2),
+		            vertex[] = {u * 2 - 1, 0, v * 2 - 1, 0, 1, 0, u, v};
+		out.write(reinterpret_cast<const char *>(vertex), sizeof(vertex));
+	}
 }
 
 static bool checkScene(const char *path)

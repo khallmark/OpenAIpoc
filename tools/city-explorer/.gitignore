@@ -39,6 +39,7 @@
 !/ground/README.md
 !/models/
 /models/*
+!/models/effects.glb
 !/models/*.md
 !/models/*.mjs
 !/models/*.js

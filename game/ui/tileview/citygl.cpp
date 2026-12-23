@@ -84,7 +84,7 @@ GLuint ExplorerGL::link(const char *vertex, const char *fragment)
 
 namespace
 {
-// Keep or leave out the surfaces of some cells. `toward` points to the viewer or the sun. A
+// Leave out the surfaces of some cells. `toward` points to the sun. A
 // surface belongs to the cell just behind it, or to the one in front when seen from inside.
 constexpr char cellFragment[] = R"(#version 300 es
 precision highp float;
@@ -93,11 +93,10 @@ in vec3 world;
 uniform usampler3D cells;
 uniform vec3 toward;
 uniform uint wanted;
-uniform bool keep;
 uint cell(vec3 at){return texelFetch(cells,clamp(ivec3(floor(at/vec3(32,32,16))),ivec3(0),ivec3(99,99,9)),0).r;}
 void main(){
  uint behind=cell(world-.5*toward);
- if((behind==wanted||(behind==0u&&cell(world+.5*toward)==wanted))!=keep)discard;
+ if(behind==wanted||(behind==0u&&cell(world+.5*toward)==wanted))discard;
 })";
 } // namespace
 
@@ -681,17 +680,15 @@ struct CityGL::State : ExplorerGL
 			return true;
 		caster = link(cityVertex, "#version 300 es\nvoid main(){}");
 		holed = link(cityVertex, cellFragment);
-		fallen = link(cityVertex, cellFragment);
-		if (!caster || !holed || !fallen)
+		if (!caster || !holed)
 			return false;
-		for (auto p : {caster, holed, fallen})
+		for (auto p : {caster, holed})
 		{
 			glUseProgram(p);
-			for (auto [name, value] : {std::pair{"casting", int(p != fallen)},
+			for (auto [name, value] : {std::pair{"casting", 1},
 			                           {"models", 4},
 			                           {"sharedShapes", int(compact)},
-			                           {"cells", 8},
-			                           {"keep", int(p == fallen)}})
+			                           {"cells", 8}})
 				glUniform1i(glGetUniformLocation(p, name), value);
 			glUniform1ui(glGetUniformLocation(p, "wanted"), 2);
 		}
@@ -720,8 +717,14 @@ struct CityGL::State : ExplorerGL
 	static void fill(const CityLightMap &map)
 	{
 		glActiveTexture(GL_TEXTURE6);
-		glTexImage3D(GL_TEXTURE_3D, 0, GL_R8, 400, 400, 24, 0, GL_RED, GL_UNSIGNED_BYTE,
-		             map.occupancy.data());
+		std::vector<uint8_t> cells(map.occupancy.size() * 2);
+		for (size_t i = 0; i < map.occupancy.size(); i++)
+		{
+			cells[2 * i] = map.occupancy[i];
+			cells[2 * i + 1] = map.solids[i];
+		}
+		glTexImage3D(GL_TEXTURE_3D, 0, GL_RG8, 400, 400, 24, 0, GL_RG, GL_UNSIGNED_BYTE,
+		             cells.data());
 		glGenerateMipmap(GL_TEXTURE_3D);
 		glActiveTexture(GL_TEXTURE7);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 400 * CityLightMap::lampSlots, 400, 0, GL_RGBA,
@@ -1045,7 +1048,6 @@ void main(){
 			if (any)
 				upload(goneCells, now, owner);
 			glUseProgram(nearest);
-			glUniform1i(glGetUniformLocation(nearest, "gone"), 8);
 			glUniform1i(glGetUniformLocation(nearest, "pierced"), any);
 			glUseProgram(program);
 			gone = now;
@@ -1258,7 +1260,8 @@ void main(){
 			return false;
 #ifdef CITY_DEPTH
 		nearest = link(cityVertex, cityDepth);
-		if (!nearest)
+		fallen = link(cityVertex, cityFallen);
+		if (!nearest || !fallen)
 			return false;
 #endif
 		glUseProgram(program);
@@ -1266,9 +1269,14 @@ void main(){
 		glFrontFace(GL_CW);
 		geometry(mesh, compact);
 #ifdef CITY_DEPTH
-		glUseProgram(nearest);
-		glUniform1i(glGetUniformLocation(nearest, "models"), 4);
-		glUniform1i(glGetUniformLocation(nearest, "sharedShapes"), compact);
+		for (auto p : {nearest, fallen})
+		{
+			glUseProgram(p);
+			glUniform1i(glGetUniformLocation(p, "models"), 4);
+			glUniform1i(glGetUniformLocation(p, "sharedShapes"), compact);
+			glUniform1i(glGetUniformLocation(p, "voxels"), 6); // see prepareLight()
+			glUniform1i(glGetUniformLocation(p, p == nearest ? "gone" : "cells"), 8);
+		}
 		glUseProgram(program);
 #endif
 		GLuint textures[4];
