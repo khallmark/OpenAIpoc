@@ -3,6 +3,9 @@ export default {
     finish: {fabric: [1,0,0,.42], leather: [.34,.09,0,.08]},
     detail: {
         fabric: `
+        // The art already shades cloth that hangs, and the light would do it again.
+        // Pale cloth would wash out, so it stays.
+        paint*=1.+.21*(1.-smoothstep(.2,.9,abs(n.z)))*(1.-smoothstep(.3,.65,dot(paint,vec3(.3,.59,.11))));
         // Threads pass over and under each other, each a little lighter or darker. They
         // fade out before one is narrower than three pixels, so they never shimmer.
         // Carpet pile is coarser than hanging cloth, which runs across the view.
