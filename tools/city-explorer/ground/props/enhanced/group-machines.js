@@ -39,7 +39,7 @@ const tanks=[
     // A length fills its tile from end to end, so a row of them joins. At full size
     // the cut at the tile's edge would take the rim at one end with it.
     {...kind('Insulated pipe length',154,'insulated-pipe-length',on('20F188',FRONT),on('20F189',SIDE)),scale:.9995},
-    kind('Pipe post',24,'pipe-post',on('20F190',FRONT,[12,12],'pipe-post-footed'),on('20F191',FRONT)),
+    kind('Pipe post',24,'pipe-post',on('20F190',FRONT,[12,12],'pipe-post-footed'),on('20F191',FRONT,[12,12,0])),
     kind('Seamed lid',1,'seamed-lid',on('20F199',FRONT)),
 ];
 
@@ -47,8 +47,8 @@ const twin=(bays,side,front)=>[side && on(side,SIDE,[5.9,12],`twin-bay-console-$
 const consoles=[
     // 33F5 and 33F6 stand on the raised floor of the control room.
     kind('Hooded console',204,'hooded-console',
-        on('03F164 05F78',SIDE),on('03F165',FRONT),on('33F5',SIDE,[12,12,4]),on('33F6',FRONT,[12,12,4]),
-        on('11F198',SIDE,[12,12],'hooded-console-cool'),on('11F199',FRONT,[12,12],'hooded-console-cool')),
+        on('03F164 05F78',SIDE,[12,12],'hooded-console-mirrored'),on('03F165',FRONT),on('33F5',SIDE,[12,12,4],'hooded-console-mirrored'),on('33F6',FRONT,[12,12,4]),
+        on('11F198',SIDE,[12,12],'hooded-console-cool-mirrored'),on('11F199',FRONT,[12,12],'hooded-console-cool')),
     kind('Twin bay console',98,'twin-bay-console-hatch',
         twin('hatch','11F202','11F203'),twin('globe','11F205','11F204'),twin('meters','11F213 33F7','11F214 33F8'),
         twin('traces','','11F215 33F9'),twin('bars','11F216 33F10','')),

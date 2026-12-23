@@ -105,10 +105,11 @@ assert.equal(chairTags.size,37);
 const propTags=new Set([...chairTags,...families.flatMap(f=>Object.keys(f.tags))]);
 assert.equal(propTags.size,37+families.reduce((n,f)=>n+Object.keys(f.tags).length,0),'a tag has two models');
 assert.equal(propTags.size,415);
-function checkVertices(data,tag,bottom=0) {
+// `over` is how far a kind may reach past the sides of its tile.
+function checkVertices(data,tag,bottom=0,over=0) {
     for (let i=0;i<data.length;i+=8) {
         const [x,y,z,u,v,w,ink,row]=data.slice(i,i+8);
-        assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=bottom && z<20,`${tag}: outside its cell at ${[x,y,z]}`);
+        assert(x>=-over && x<=24+over && y>=-over && y<=24+over && z>=bottom && z<20,`${tag}: outside its cell at ${[x,y,z]}`);
         assert(Math.abs(Math.hypot(u,v,w)-1)<1e-5,`${tag}: bad normal`);
         assert(ink<0 ? -ink in inks : ink<49 && row>=0 && row<65,`${tag}: unknown ink ${-ink}`);
     }
@@ -136,7 +137,7 @@ for (const family of families) for (const tag of Object.keys(family.tags)) {
     for (const {data,motion} of parts) {
         assert(data.length && data.length%24===0,`${tag}: empty part`);
         if (motion) assert(['spin','screen','lamp','beam'].includes(motion.kind),tag);
-        checkVertices(data,tag);
+        checkVertices(data,tag,0,kinds.get(family.name)?.over);
     }
 }
 // `more` is set when the object goes on in the storey above, or is cut off there.
@@ -146,7 +147,7 @@ function checkEnhanced(parts,tag,more=false,over=0,rises=0) {
     for (const {data} of parts) for (let i=0;i<data.length;i+=8) {
         const [x,y,z,,,,look,packed]=data.slice(i,i+8);
         assert(x>=-over && x<=24+over && y>=-over && y<=24+over && z>=0 && (z<top || more && z===top),`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
-        assert(packed>=128 && packed<2**22+128 && Math.abs(look)<2**21,`${tag}: bad enhanced surface`);
+        assert(packed>=128 && packed<2**22+128 && Math.abs(look)<2**22,`${tag}: bad enhanced surface`);
         assert(look>0 || (-look&255) in inks,`${tag}: unknown enhanced ink ${-look&255}`);
     }
 }
@@ -156,7 +157,7 @@ for (const tag of propTags) {
     const plain=styles.vanilla(tag), rich=styles.enhanced(tag);
     const [want,have]=[plain,rich].map(parts=>parts.map(p=>p.motion?.kind));
     assert.deepEqual(have,fittedModel(tag) ? [...new Set(want)] : want,`${tag}: enhanced parts differ`);
-    checkEnhanced(rich,tag);
+    checkEnhanced(rich,tag,false,kinds.get(copyOf(tag)?.family.name)?.over);
 }
 // Objects cut from one body: the pieces put back together have the surface of
 // the body, so no face is lost, doubled or left hanging out of the tiles.
@@ -170,9 +171,9 @@ const surface=triangles=>triangles.reduce((sum,[a,b,c])=>{
 // The cell would cut off whatever a library model sticks out of it.
 for (const tag of propTags) if (fittedModel(tag)) {
     const kind=kinds.get(copyOf(tag)?.family.name ?? 'Cantilever chair'), pose=copyOf(tag) ?? chairPose(tag);
-    const {faces}=bodyOf({...pose,model:fittedModel(tag),family:kind,span:[1,1,1]});
+    const {faces}=bodyOf({...pose,model:fittedModel(tag),family:kind,span:[1,1,1]}), {over=0}=kind;
     for (const {corners} of faces) for (const {at:[x,y,z]} of corners)
-        assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=0 && z<20,`${tag}: ${fittedModel(tag)} outside its cell at ${[x,y,z]}`);
+        assert(x>=-over && x<=24+over && y>=-over && y<=24+over && z>=0 && z<20,`${tag}: ${fittedModel(tag)} outside its cell at ${[x,y,z]}`);
 }
 for (const object of objects) {
     const {family:{name,trim=0,over=0},tiles}=object;

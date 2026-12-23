@@ -123,6 +123,7 @@ chosen for readability, not taken from the original tables. `arms.js` holds
 the held-weapon meshes in grip space (+X down the barrel, one tile = 24), and
 `effects.js` draws them along with tracers, fire, smoke, flashes, scorch marks
 and debris.
+[fields.js](../fields.js) draws shields and cloaks after them.
 
 Pages builds use the Characters viewer's Megapol, Marsec and Disruptor armour.
 The fourth agent wears a second Megapol suit. Each pose turns with its held
@@ -264,6 +265,9 @@ and roughness. Start the name of a `glow` material with `screen`, such as
 pulse like a lamp. Both also light the room. `exchange` names two materials without a
 picture that trade places on the front half, for sprites that have a craft's beacons the
 other way round.
+
+On alien maps and in craft, bright saturated paint glows and pulses like living tissue. Set
+`dull:true` on a kind whose library model is only painted that way. Its lamps still shine.
 
 A kind that Vanilla draws too, from `props/*.js` or `chairs.js`, can also set `model`.
 `models` names other files by tag, such as `'04F78'` for one in another color, or by

@@ -461,20 +461,22 @@ def roast(k, f, at, yaw=0, meat=0xB57C2C):
     """A carved roast on an oval dish."""
     flesh = f.new("meat.suit", meat, 0.4, vary=(0x6E4216, 0.9, 0.45))
     with k.at(at, yaw):
-        k.lathe([(0, 0.02), (2.0, 0.02), (3.0, 0.25), (2.85, 0.32), (1.9, 0.15), (0, 0.15)], f.glaze("plate", 0xE4E4E0), sides=14, squash=(1, 0.74))
-        row = lambda s, z: [(2.7 * s * cos(a), 1.95 * s * sin(a), z) for a in (i * TAU / 11 for i in range(11))]
-        k.loft([row(0.7, 0.14), row(0.82, 0.55), row(0.74, 1.05), row(0.5, 1.4), row(0.2, 1.5)], flesh)
+        # The meat hides the middle of the dish, which is left open.
+        k.lathe([(2.0, 0.02), (3.0, 0.28), (1.8, 0.15)], f.glaze("plate", 0xE4E4E0), sides=12, squash=(1, 0.74))
+        rows = [[(2.7 * s * cos(a), 1.95 * s * sin(a), z) for a in (i * TAU / 9 for i in range(9))] for s, z in ((0.74, 0.1), (0.82, 0.65), (0.66, 1.2), (0.3, 1.5))]
+        k.loft(rows, flesh, caps=False)
+        k.face(rows[-1], (0, 0, 0), flesh)
         leaf = f.new("garnish.suit", 0x8A9A3A, 0.6)
         for x, y in ((-2.1, 0.5), (2.1, -0.5), (0.4, 1.55), (-0.5, -1.5)):
-            k.lathe([(0.42, 0.2), (0.38, 0.6), (0, 0.78)], leaf, (x, y), 5)
+            k.lathe([(0.46, 0.2), (0, 0.8)], leaf, (x, y), 5)
 
 
 def plate(k, f, x, y, r=1.8):
-    k.lathe([(0, 0.02), (r * 0.6, 0.02), (r, 0.25), (r * 0.94, 0.32), (r * 0.6, 0.12), (0, 0.12)], f.glaze("plate", 0xE4E4E0), (x, y), 18)
+    k.lathe([(r * 0.6, 0.02), (r, 0.28), (r * 0.6, 0.12), (0, 0.12)], f.glaze("plate", 0xE4E4E0), (x, y), 14)
 
 
-def goblet(k, ink, x, y):
-    k.lathe([(0, 0), (0.7, 0), (0.62, 0.1), (0.14, 0.25), (0.14, 1.1), (0.55, 1.5), (0.62, 2.4), (0.5, 2.4), (0.42, 1.6), (0, 1.35)], ink, (x, y), 8)
+def goblet(k, ink, x, y, sides=8):
+    k.lathe([(0.7, 0.04), (0.14, 0.25), (0.14, 1.1), (0.55, 1.5), (0.62, 2.4), (0.5, 2.4), (0, 1.35)], ink, (x, y), sides)
 
 
 def entry(build, covers, *inferred):

@@ -298,14 +298,15 @@ def display_case(k, f):
 
 
 def cloth(k, ink, outline, top):
-    """Walk an outline of (x, y, outward x, outward y). Folds deepen to the hem."""
+    """Walk an outline of (x, y, outward x, outward y). Folds are three
+    points wide, deepen to the hem and turn in at a square cloth's corners."""
     def ring(z, fold, out):
         rows = []
         for i, (x, y, u, v) in enumerate(outline):
-            g = out + fold * sin(i * TAU / 4 + 0.4)
+            g = out + fold * sin(i * TAU / 3 + pi / 2)
             rows.append((x + u * g, y + v * g, z))
         return rows
-    k.loft([ring(0.25, 0.5, -0.1), ring(top * 0.5, 0.34, -0.15), ring(top - 1.1, 0.14, -0.2), ring(top - 0.3, 0, -0.2), ring(top, 0, -0.55)], ink, caps=False)
+    k.loft([ring(0.25, 0.55, -0.1), ring(top - 0.4, 0.05, -0.2), ring(top, 0, -0.55)], ink, caps=False)
     k.face(ring(top, 0, -0.55), (0, 0, 0), ink)
 
 
@@ -314,7 +315,7 @@ LINEN = dict(grime=(0x5A5A60, 0.55), grime_size=1.6)
 
 @table(1024)
 def dinner_round(k, f, meat):
-    n, t = 88, 6.4
+    n, t = 66, 6.4
     linen, leg = f.felt("cloth", 0xEDEDEB, **LINEN), f.wood("leg", 0x866138, "z")
     cloth(k, linen, [(11 * cos(a), 11 * sin(a), cos(a), sin(a)) for a in (i * TAU / n for i in range(n))], t)
     for x, y in corners(6.8, 6.8):
@@ -327,19 +328,19 @@ def dinner_round(k, f, meat):
             roast(k, f, (0, 0), 0, meat)
         plate(k, f, -5.3, -4.0, 2)
         plate(k, f, 5.0, 3.6, 2)
-        goblet(k, crystal, -1.8, -3.4)
-        goblet(k, crystal, 1.2, 1)
-        k.lathe([(0, 0), (0.85, 0), (0.9, 0.2), (0.9, 1.5), (0.75, 1.8), (0.38, 2.15), (0.35, 2.9), (0, 2.9)], f.glass("bottle", 0x6A4024, 0.85), (-5.0, -7.4), 14)
+        goblet(k, crystal, -1.8, -3.4, 6)
+        goblet(k, crystal, 1.2, 1, 6)
+        k.lathe([(0.9, 0), (0.9, 1.5), (0.38, 2.15), (0.35, 2.9), (0, 2.9)], f.glass("bottle", 0x6A4024, 0.85), (-5.0, -7.4), 10)
 
 
 @table(1024)
 def dinner_square(k, f, meat):
-    t, h, n = 6.7, 16, 22
+    t, h, n = 6.7, 16, 16
     linen, leg = f.felt("cloth", 0xEDEDEB, **LINEN), f.wood("leg", 0x866138, "z")
     side, outline = [-h + 1 + (i + 0.5) * (2 * h - 2) / n for i in range(n)], []
     for u, v in ((1, 0), (0, 1), (-1, 0), (0, -1)):
         outline += [(u * h - v * p, v * h + u * p, u, v) for p in side]
-        # Two points round each corner keep the count of folds even.
+        # Two points round each corner keep the folds, three points each, whole.
         for a in (0.25, 0.75):
             c, s = cos(a * pi / 2), sin(a * pi / 2)
             d = (u * c - v * s, v * c + u * s)
@@ -354,13 +355,13 @@ def dinner_square(k, f, meat):
                 with k.at((0, 0), 0, (1.3, 1.3, 1.15)):
                     roast(k, f, (0, 0), 0, meat)
                 for s in (-1, 1):
-                    k.block((s * 4.6 - 0.16, -1.7, 0.02), (s * 4.6 + 0.16, 0.6, 0.12), silver)
-                    k.block((s * 4.6 - 0.32, 0.6, 0.02), (s * 4.6 + 0.32, 1.7, 0.12), silver)
+                    for w, y, Y in ((0.16, -1.7, 0.6), (0.32, 0.6, 1.7)):
+                        k.face([(*p, 0.06) for p in rect((s * 4.6 - w, y), (s * 4.6 + w, Y))], (0, 0, -1), silver)
         for x, y in corners(6, 6):
-            goblet(k, crystal, x, y)
-        k.lathe([(0, 0), (1.5, 0), (1.5, 0.2), (0.5, 0.5), (0.3, 0.9), (0.42, 2.1), (0.3, 2.4), (0.3, 4), (0.8, 4.3), (0.8, 4.5), (0, 4.5)], gilt, sides=16)
-        k.lathe([(0.4, 4.5), (0.4, 6.2), (0, 6.25)], f.paper("candle"), sides=10)
-        k.lathe([(0, 6.15), (0.28, 6.6), (0.18, 7.0), (0, 7.5)], f.new("flame.glow", 0xFFB050, 0.4, glow=2.0), sides=8)
+            goblet(k, crystal, x, y, 6)
+        k.lathe([(1.5, 0.05), (0.5, 0.5), (0.3, 0.9), (0.42, 2.1), (0.3, 2.5), (0.3, 4), (0.8, 4.3), (0.8, 4.5), (0, 4.5)], gilt, sides=10)
+        k.lathe([(0.4, 4.5), (0.4, 6.2), (0, 6.25)], f.paper("candle"), sides=6)
+        k.lathe([(0, 6.15), (0.28, 6.7), (0, 7.5)], f.new("flame.glow", 0xFFB050, 0.4, glow=2.0), sides=6)
 
 
 # ------------------------------------------------------------- odd pieces

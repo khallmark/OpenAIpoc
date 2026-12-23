@@ -210,7 +210,7 @@ void main() {
             uv=base+vec2(look&511,look>>9)/8.;
         } else {
             coating=(look>>8)&15;
-            upright=look>>20;
+            upright=look>>20&1;
             float turn=float((look>>12)&255)*.0245436926;
             grainway=vec3(cos(turn),sin(turn),0.);
             uv=vec2(8*(look&255)+4,4.);
@@ -218,7 +218,7 @@ void main() {
         int layer=int(coat.x>>12u|(coat.y>>12u)<<4u);
         if (layer>0) {
             coating=16;
-            grainway=vec3(float(layer-1));
+            grainway=vec3(float(layer-1),spriteUV.x<0. ? float(look>>21) : 0.,0.);
             padXY=vec2(coat&4095u)/4095.;
         } else if (coat.x>0u) {
             coating=16;
@@ -699,9 +699,10 @@ vec3 lightSurface(vec3 paint) {
         vec3 roomGlow=mix(vec3(1.,.63,.27),vec3(.78,.9,1.),step(.5,fract(sin(dot(floor(world/vec3(24.,24.,20.)),vec3(12.9,78.2,37.7)))*437.6)));
         rgb=mix(rgb,roomGlow*(.55+.45*paint.b),pane*.72*glow);
         // Saturated cells on alien tissue and craft hulls glow and pulse
-        // in the composite pass.
+        // in the composite pass. A library model marked dull is only painted so.
         float hi=max(paint.r,max(paint.g,paint.b)), lo=min(paint.r,min(paint.g,paint.b));
         float vivid=smoothstep(.3,.55,hi-lo)*smoothstep(.5,.85,hi);
+        if (coating==16 && grainway.x>=0. && grainway.y>0.) vivid=0.;
         emission=(profile==2 || profile==3) ? vivid*(profile==2 ? 1. : .7) : 0.;
         emission=max(emission,lamp*night);
         rgb=mix(rgb,paint*(1.+.5*glow*night),lamp);
@@ -2766,7 +2767,7 @@ export function renderer(canvas) {
         gl.scissor(cut, 0, canvas.width-cut, canvas.height);
         // Let the glass depth-test against actors and debris as well as scenery.
         const lampLit = live && lamps.length ? at => lampsOn(at, sceneLight, Math.min(1, glow)) : null;
-        const fxView = {units, sceneLight, lampLit, spots: [], rig: shown, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
+        const fxView = {units, sceneLight, lampLit, spots: [], mirror: drawn ? trial.path.mirror : null, rig: shown, hazy: live, front, angle:[cos,sin,tilt,rise], scale:[2*zoom/w,2*zoom/h], pan:[2*x/w,-2*y/h],
             viewport:[w,h], center:[map.size[0]*12,map.size[1]*12,map.size[2]*10]};
         if (battle) fx.opaque(battle, fxView);
         const parade = !pass && units && units.parade(fxView, time);

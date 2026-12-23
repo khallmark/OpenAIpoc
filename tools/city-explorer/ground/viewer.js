@@ -33,7 +33,7 @@ function draw() {
         range?.refresh();
         // The shot's own light, then that of fires, gas and devices.
         if (range?.active && camera.fx) camera.fx.nearby = [...range.lights, ...camera.fx.lights.filter(l => l.act)
-            .map(({at, color, power, radius}) => ({position: at, color, intensity: power, radius}))].slice(0, 8);
+            .map(({at, color, power, radius, size}) => ({position: at, color, intensity: power, radius, size}))].slice(0, 8);
         if (fight.playing) {
             // A queued frame can predate the click that resumed playback.
             fight.time = clamp((time-fight.start)/1000, fight.time, fight.timeline.duration);
