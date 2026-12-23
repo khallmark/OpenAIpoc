@@ -9,7 +9,7 @@ USES = SHARED
 def canister(name, drum, spire):
     def build():
         look = Goods(name)
-        copper = look.new("shell.trim", 0xBC8C6A, 0.36, 0.35)
+        copper = look.new("shell.trim", 0xDF9E70, 0.36, 0.35)
         leg = look.paint("wood", 0x8A6448, 0.55)
         stud = look.lens("stud", 0x2468F0, 0.12)
         m = start("canister")
