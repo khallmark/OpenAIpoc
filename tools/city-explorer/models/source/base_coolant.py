@@ -17,20 +17,20 @@ def tank(k):
     with k.at(24, 24):
         for i in range(4):
             turn = pi / 4 + i * pi / 2
-            k.turn([*(ringed if i % 2 else wound), (18, 24.6)], (lambda band, side: "ring") if i % 2 else (lambda band, side: "rim" if band < 2 else "coil"), 7, (turn, turn + pi / 2))
-        k.turn([(18, 24.6), (17.4, 27), (16.4, 28.4), (14.6, 29.4), (10, 30.8), (7.4, 31)], "dome", 28)
-        k.turn([(7.4, 30.6), (7.4, 33.4), (6.2, 34.4), (0, 34.4)], "hub", 20)
+            k.turn([*(ringed if i % 2 else wound), (18, 24.6)], (lambda band, side: "ring") if i % 2 else (lambda band, side: "rim" if band < 2 else "coil"), 6, (turn, turn + pi / 2))
+        k.turn([(18, 24.6), (17.4, 27), (16.4, 28.4), (14.6, 29.4), (10, 30.8), (7.4, 31)], "dome", 24)
+        k.turn([(7.4, 30.6), (7.4, 33.4), (6.2, 34.4), (0, 34.4)], "hub", 12)
         # A yellow label on the rings.
         k.turn([(18.2, 17.4), (19.1, 17.6), (19.1, 20.9), (18.2, 21.1)], "label", 3, (-pi / 2 * 0.16, pi / 2 * 0.24))
         for i in range(4):
             with k.at(0, 0, 0, 45 + 90 * i):
-                path = [(5, 31.4, 2.2), (20.2, 31.4, 2.2), (22.6, 31.0, 2.2), (24.6, 29.7, 2.2), (25.8, 27.6, 2.2), (26, 25.2, 2.2), (26, 23.9, 2.2), (26, 23.5, 2.8)]
+                path = [(5, 31.4, 2.2), (20.2, 31.4, 2.2), (23.2, 30.8, 2.2), (25.4, 28.6, 2.2), (26, 25.6, 2.2), (26, 23.9, 2.2), (26, 23.5, 2.8)]
                 for z in (22, 19.6):
-                    path += [(26, z + 0.3, 2.8), (26, z, 2.35), (26, z - 0.5, 2.35), (26, z - 0.8, 2.8)]
+                    path += [(26, z + 0.3, 2.8), (26, z - 0.25, 2.3), (26, z - 0.8, 2.8)]
                 path += [(26, 17, 2.8), (26, 16.6, 2.2), (25.2, 14.5, 2.2), (22.8, 13.1, 2.2), (17.6, 12.9, 2.2)]
-                k.hose([(x, 0, z) for x, z, _ in path], [r for *_, r in path], "pipe", 9, (False, False))
+                k.hose([(x, 0, z) for x, z, _ in path], [r for *_, r in path], "pipe", 8, (False, False))
                 # The head of the pipe stands up beside the hub.
-                k.upright((4.4, 0), [(2.3, 32), (2.3, 37.6), (1.9, 38.8), (1.1, 39.5), (0, 39.7)], "pipe", 10)
+                k.upright((4.4, 0), [(2.3, 32), (2.3, 37.8), (1.6, 39.2), (0, 39.7)], "pipe", 8)
 
 
 H, R = 3.1, 2.2  # height of the floor pipes above the ground, and their radius
