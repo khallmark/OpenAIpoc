@@ -3,7 +3,7 @@
 body { margin: 0; display: flex; flex-direction: column; height: 100dvh; background: #0a121d; color: #edf6ff; font: 14px system-ui, sans-serif; user-select: none; }
 footer, .tool, button { display: flex; align-items: center; }
 #topbar { padding: 10px 12px; border-bottom: 1px solid var(--line); }
-#topbar #location button { padding: 0 9px; font-size: 21px; font-weight: 400; }
+#topbar #location button:not(#demo) { padding: 0 9px; font-size: 21px; font-weight: 400; }
 #topbar #tileset { width: 226px; }
 #topbar #layout { width: 168px; }
 svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
@@ -101,3 +101,6 @@ body:has(#modes :is([data-mode=classic],[data-mode=compare])[aria-pressed=true])
   #divider span, #divider button { top: calc(50% - 26px); }
 }
 @media(max-width: 365px) { #clockText { display: none; } }
+/* The tour has its own strip in place of the camera and firefight controls. */
+.touring :is(#battle, #camera, footer) { visibility: hidden; }
+@media(max-width: 770px) { .touring aside.tool { visibility: hidden; } }

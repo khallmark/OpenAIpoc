@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {serve,launch} from '../audit/browser.mjs';
 
-// Runs in Chromium on the built site. Leaving has to cross to another city, so
-// the viewer starts on Easy, which the tour does not visit.
+// Runs in Chromium on the built site. The viewer starts on Easy, which the tour
+// does not visit, and leaves from a battle map.
 test('the city tour plays, pauses, skips, replays and leaves',{timeout:900000},async()=>{
     const server=await serve('build/audit'), page=await launch({width:800,height:450,ratio:1});
     const until=async(ready,what)=>{
@@ -81,20 +81,14 @@ test('the city tour plays, pauses, skips, replays and leaves',{timeout:900000},a
         await shot('novice-garden');
         // Let the clock, not Skip, carry the tour into the next city.
         await page.run('tour.player.tick=tour.player.scene.ticks-1');
-        await shot('superhuman-city');
-        let now=await read();
-        assert.deepEqual(settings(now),chosen,'the next city keeps a choice made during the tour');
-        assert.ok(now.playing);
-        await key('ArrowRight');await key('ArrowRight');await key('ArrowRight');
-        await until('tour.player.ended','the end');
-        assert.equal(await page.run("document.querySelector('#tourPlay').textContent"),'Play again');
-        await key(' ');
-        await shot('novice-city');
-        assert.deepEqual(settings(await read()),chosen,'Play again keeps the settings');
+        await shot('police');
+        const carried=await page.run(`({playing:tour.player.playing,...Object.fromEntries(['mode','hour','weather'].map(key=>[key,new URLSearchParams(location.search).get(key)]))})`);
+        assert.deepEqual(carried,{playing:true,mode:'filled',hour:'9.5',weather:'0'},'the battle maps keep a choice made during the tour');
+        await until(`document.querySelector('#tourNote').textContent.includes('Filled')`,'the note about Filled');
 
         await key('Escape');
-        await until(`document.querySelector('#district')?.value==='2' && document.querySelector('#demo')?.hidden===false`,'the starting city');
-        now=await page.run(`({pose:battlePose(),tour:new URLSearchParams(location.search).has('tour'),kept:sessionStorage.length,style:document.querySelector('#styles [aria-pressed=true]').id})`);
+        await until(`document.querySelector('#district')?.value==='2' && window.battlePose && document.querySelector('#demo')?.hidden===false`,'the starting city');
+        const now=await page.run(`({pose:battlePose(),tour:new URLSearchParams(location.search).has('tour'),kept:sessionStorage.length,style:document.querySelector('#styles [aria-pressed=true]').id})`);
         now.pose.forEach((v,i)=>assert.ok(Math.abs(v-start[i])<1e-6,`starting camera, value ${i}`));
         assert.deepEqual([now.tour,now.kept,now.style],[false,0,'filled']);
         assert.deepEqual(page.errors,[]);

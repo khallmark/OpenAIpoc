@@ -178,7 +178,9 @@ export async function mountTour(page){
   e.preventDefault();e.stopImmediatePropagation();
   if(!e.repeat)act();
  },true);
- addEventListener('resize',()=>{if(open&&!player.playing&&player.ready&&!moved())show()});
+ // The viewer rescales its camera when the canvas changes size. This observer
+ // runs after the viewer's own, so a paused shot is framed again last.
+ new ResizeObserver(()=>{if(open&&!player.playing&&player.ready&&!moved())show()}).observe(document.querySelector('canvas'));
  // Pan and Orbit hand the camera over. Any other change to it is seen in loop().
  // Choosing another map or destination ends the tour there.
  for(const type of ['click','change'])document.addEventListener(type,e=>{

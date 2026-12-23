@@ -386,7 +386,7 @@
         for(const button of [...modes,$('battle'),$('fly')])
          button.addEventListener('click',()=>range.close(),true);
         // The tour's code loads on the first press, or for an address that names a shot.
-        // It shows the human cities only.
+        // The Alien Dimension's own map has no shots yet, so it has no Demo button.
         let demo;
         const openDemo=async shot=>{
          demo??=import('./tour/city.js').then(({mountCityTour})=>mountCityTour({
