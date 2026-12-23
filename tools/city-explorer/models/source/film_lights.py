@@ -72,14 +72,14 @@ def truss():
     It hangs clear of the walls, which are 2 to 3 units thick."""
     s, pen = Stuff("film-truss-spotlight"), Pen("film-truss-spotlight")
     green = s.new("can", "paint", 0x349251, 0.4)
-    for z in (9.6, 3.8):
+    for z in (11.7, 5.7):
         pen.rod([(3.4, 0, z), (3.4, 24, z)], 0.65, s.steel, 4, caps=False)
     for y in (6, 18):
-        pen.rod([(3.4, y, 3.8), (3.4, y, 9.6)], 0.4, s.iron, 3, caps=False)
-    pen.rod([(3.4, 7, 9.6), (6, 4.8, 5.2)], 0.35, s.steel, 3, caps=False)
+        pen.rod([(3.4, y, 5.7), (3.4, y, 11.7)], 0.4, s.iron, 3, caps=False)
+    pen.rod([(3.4, 8, 11.7), (6, 7, 7.2)], 0.35, s.steel, 3, caps=False)
     # The can: a pale back, a green barrel and a lit gel, tipped outward.
-    ring = lambda z, r: [(6.7 + a + (6 - z) * 0.35, 4.2 + b, z) for a, b in circle(r, 6)]
-    pen.loft([ring(3.2, 2), ring(7, 1.8), ring(8, 0.9)], lambda band, side: (s.white if band else s.glow("gel", 0x65C3AA, 1.0)) if side < 0 else s.white if band else green)
+    ring = lambda z, r: [(6.7 + a + (7.2 - z) * 0.35, 6.8 + b, z) for a, b in circle(r, 6)]
+    pen.loft([ring(4.4, 2), ring(8.6, 1.8), ring(9.8, 0.9)], lambda band, side: (s.white if band else s.glow("gel", 0x65C3AA, 1.0)) if side < 0 else s.white if band else green)
     finish(pen, 256)
 
 

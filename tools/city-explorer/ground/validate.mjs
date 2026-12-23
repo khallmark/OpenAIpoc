@@ -4,8 +4,8 @@ import {readFileSync} from 'node:fs';
 import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
-import {chairRuns, placeChair} from './chairs.js';
-import {bindings, bodyOf, copyOf, families, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
+import {chairPose, chairRuns, placeChair} from './chairs.js';
+import {allModels, bindings, bodyOf, copyOf, families, fittedModel, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
 import {groups, kinds} from './props/enhanced/index.js';
 import {place} from './shapes.js';
 import {loadModels} from './library.js';
@@ -14,7 +14,7 @@ import {stage, sample as battleFrame} from './battle.js';
 import {armourMesh} from './effects.js';
 
 const root = new URL('../build/ground-explorer/', import.meta.url);
-await loadModels([...new Set(objects.flatMap(o=>o.model ?? []))],inks,{pictures:false,
+await loadModels(allModels(),inks,{pictures:false,
     get:id=>new Uint8Array(readFileSync(new URL(`../models/glb/${id}.glb`,import.meta.url))).buffer});
 const {sets, palette} = JSON.parse(readFileSync(new URL('catalog.json', root)));
 assert.equal(sets.length, 48);
@@ -140,18 +140,22 @@ for (const family of families) for (const tag of Object.keys(family.tags)) {
     }
 }
 // `more` is set when the object goes on in the storey above, or is cut off there.
-function checkEnhanced(parts,tag,more=false,over=0) {
+// `rises` counts the storeys it stands into above its tile.
+function checkEnhanced(parts,tag,more=false,over=0,rises=0) {
+    const top=20*(1+rises);
     for (const {data} of parts) for (let i=0;i<data.length;i+=8) {
         const [x,y,z,,,,look,packed]=data.slice(i,i+8);
-        assert(x>=-over && x<=24+over && y>=-over && y<=24+over && z>=0 && (z<20 || more && z===20),`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
+        assert(x>=-over && x<=24+over && y>=-over && y<=24+over && z>=0 && (z<top || more && z===top),`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
         assert(packed>=128 && packed<2**22+128 && Math.abs(look)<2**21,`${tag}: bad enhanced surface`);
         assert(look>0 || (-look&255) in inks,`${tag}: unknown enhanced ink ${-look&255}`);
     }
 }
-// The enhanced set keeps every tag and moving part, inside the same cell.
+// The enhanced set keeps every tag inside the same cell, and every moving part
+// unless a library model replaces the shape.
 for (const tag of propTags) {
     const plain=styles.vanilla(tag), rich=styles.enhanced(tag);
-    assert.deepEqual(rich.map(p=>p.motion?.kind),plain.map(p=>p.motion?.kind),`${tag}: enhanced parts differ`);
+    if (fittedModel(tag)) assert.deepEqual(rich.map(p=>p.motion),[null],`${tag}: a library model has no moving parts`);
+    else assert.deepEqual(rich.map(p=>p.motion?.kind),plain.map(p=>p.motion?.kind),`${tag}: enhanced parts differ`);
     checkEnhanced(rich,tag);
 }
 // Objects cut from one body: the pieces put back together have the surface of
@@ -163,6 +167,13 @@ const surface=triangles=>triangles.reduce((sum,[a,b,c])=>{
     const u=[0,1,2].map(k=>(b[k]-a[k])*(k===2 ? 1.633 : 1)), v=[0,1,2].map(k=>(c[k]-a[k])*(k===2 ? 1.633 : 1));
     return sum+Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])/2;
 },0);
+// The cell would cut off whatever a library model sticks out of it.
+for (const tag of propTags) if (fittedModel(tag)) {
+    const kind=kinds.get(copyOf(tag)?.family.name ?? 'Cantilever chair'), pose=copyOf(tag) ?? chairPose(tag);
+    const {faces}=bodyOf({...pose,model:fittedModel(tag),family:kind,span:[1,1,1]});
+    for (const {corners} of faces) for (const {at:[x,y,z]} of corners)
+        assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=0 && z<20,`${tag}: ${fittedModel(tag)} outside its cell at ${[x,y,z]}`);
+}
 for (const object of objects) {
     const {family:{name,trim=0,over=0},tiles}=object;
     assert(!over || tiles.length===1,`${name}: only an object of one tile can lie over its edge`);
@@ -174,7 +185,7 @@ for (const object of objects) {
         const {tag,tags,origin:[x,y,z]}=tiles[i];
         for (const t of tags) assert(!propTags.has(t),`${t}: also a shared prop`);
         const {tile,size=object.family.size}=object, above=tile && size && tile[2]+z+1<size[2];
-        checkEnhanced(parts,tag,trim>0 || above || tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1),over);
+        checkEnhanced(parts,tag,trim>0 || above || tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1),over,z+1===object.span[2] ? object.rises : 0);
         for (const {data} of parts) pieces+=surface(Array.from({length:data.length/24},(_,f)=>[0,8,16].map(j=>data.slice(f*24+j,f*24+j+3))));
     }
     const {family}=object, scale=object.scale ?? 1;

@@ -1,5 +1,5 @@
 """A padded lounger hung in a white tube arch. The sprites draw it longer than
-its tile, so it is a little shorter here."""
+its tile, so it is a little shorter here, and narrow enough to clear a wall."""
 
 from appliance_parts import *
 
@@ -25,14 +25,14 @@ def build():
             rows.append([p + Vector((x, 0, 0)) + up * (s * t * e) for x, s in ((w, -1), (w, 0.5), (w - 0.7, 1), (0.7 - w, 1), (-w, 0.5), (-w, -1))])
         loft(m, mat, rows)
 
-    pad(0, 3, 7.2, 0.9, cloth)
-    pad(3, 6, 7.2, 0.9, cloth)
-    pad(6, 7, 7.3, 1.15, head)
+    pad(0, 3, 6.9, 0.9, cloth)
+    pad(3, 6, 6.9, 0.9, cloth)
+    pad(6, 7, 6.95, 1.15, head)
     # The deep shell below, which the sprites show as a black flank.
     rows = [(8.5, 4.1, 5.6), (7.2, 2.2, 4.4), (0.6, 1.2, 3.4), (-3, 1.7, 4), (-6.2, 6.4, 9), (-8.4, 11.2, 14.4)]
-    loft(m, under, [[(-6.7, y, low), (-6.7, y, high), (6.7, y, high), (6.7, y, low)] for y, low, high in rows][::-1])
+    loft(m, under, [[(-6.4, y, low), (-6.4, y, high), (6.4, y, high), (6.4, y, low)] for y, low, high in rows][::-1])
     # The arch over the lap and its splayed feet.
-    y, side = -0.6, 8.2
+    y, side = -0.6, 7.9
     m.tube([(-side, y, h(2.4)), (-side, y, h(6.7)), (-side + 0.8, y, h(7.4)), (side - 0.8, y, h(7.4)), (side, y, h(6.7)), (side, y, h(2.4))], 0.5, tube, sides=6)
     for s in (-1, 1):
         for reach in (-4.2, 3.8):

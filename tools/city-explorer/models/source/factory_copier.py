@@ -4,6 +4,7 @@ at +X; originals wait on one side and copies come out on the other."""
 from appliance_parts import *
 
 USES = SHARED
+HIGH = 0.93
 
 
 def build():
@@ -15,10 +16,11 @@ def build():
     chrome = look.metal("roller", 0x9AA6AC, 0.22)
     sheet = look.paint("paper", 0xF2F2EE, 0.8)
     m = start("copier")
-    m.xf = m.xf @ Matrix.Scale(0.87, 4)
-    for x in (-7.4, 7.4):
-        for y in (-6.8, 6.8):
-            m.lathe([(BELT / 0.87, 1.05), (h(4.8), 1.05)], panel, axis="z", at=(x, y, 0), sides=8, caps=False)
+    # Shallower than drawn: it stands cornerwise, and walls take 3 units of its tile.
+    m.xf = m.xf @ Matrix.Diagonal((0.87, 0.72, HIGH, 1))
+    for x in (-7.1, 7.1):
+        for y in (-6.4, 6.4):
+            m.lathe([(BELT / HIGH, 1.05), (h(4.8), 1.05)], panel, axis="z", at=(x, y, 0), sides=8, caps=False)
     shape = lambda z, Z, i, mat, e=0.35: stack(m, mat, [(h(z), 10 - i, 9.4 - i, 2.2), (h(Z) - e, 10 - i, 9.4 - i, 2.2), (h(Z), 10 - i - e, 9.4 - i - e, 2)], n=3)
     ring = lambda z, Z, i: stack(m, dark, [(h(z), 10 - i, 9.4 - i, 2), (h(Z), 10 - i, 9.4 - i, 2)], n=2, caps=(False, False))
     shape(4.6, 7.8, 0, shell)

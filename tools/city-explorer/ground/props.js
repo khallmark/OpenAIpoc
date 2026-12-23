@@ -150,7 +150,7 @@ function vanilla(tag) {
     placeChair(data,tag);
     return [{data,motion:null}];
 }
-const chair={name:'Cantilever chair'};
+const chair={name:'Cantilever chair'}, chairTags=new Set(Object.values(chairRuns).flat().flatMap(([,...tags])=>tags));
 // Each object lists its tiles with the tags that may stand there. A tile the
 // maps sometimes leave out is optional, but some tile must always be present.
 export const objects=[...kinds.values()].flatMap(family=>(family.copies ?? []).map(copy=>{
@@ -159,10 +159,19 @@ export const objects=[...kinds.values()].flatMap(family=>(family.copies ?? []).m
         ({tag,origin,tags:[tag,...Object.keys(swaps).filter(other=>swaps[other]===tag)],optional:optional.includes(tag)})));
     return {...copy,model:copy.model ?? family.model,family,tiles,span:[0,1,2].map(k=>1+Math.max(...tiles.map(t=>t.origin[k])))};
 }));
+// The library model of a prop that Vanilla draws too. Its kind names one in `model`,
+// and others in `models` by tag or by shape. Colors differ by tag.
+export function fittedModel(tag) {
+    const {family,shape}=copies.get(tag) ?? {family:chairTags.has(tag) ? chair : null}, kind=family && kinds.get(family.name);
+    return kind?.models?.[tag] ?? kind?.models?.[shape] ?? kind?.model;
+}
+// Every library model on the maps.
+export const allModels=()=>[...new Set([...objects.map(o=>o.model),...[...copies.keys(),...chairTags].map(fittedModel)])].filter(Boolean);
 // The library models a tileset can show.
 export function modelsOf(set) {
     const here=new Set(bindings(set.slice(0,2),'enhanced').map(([,tag])=>tag));
-    return [...new Set(objects.filter(o=>o.model && o.tiles.some(t=>t.tags.some(tag=>here.has(tag)))).map(o=>o.model))];
+    const whole=objects.filter(o=>o.tiles.some(t=>t.tags.some(tag=>here.has(tag)))).map(o=>o.model);
+    return [...new Set([...whole,...[...here].map(fittedModel)])].filter(Boolean);
 }
 // An object's library model, moved to its place on the maps. `scale` is the map
 // units for one unit of the model. Where the maps repeat a part of a larger model,
@@ -190,16 +199,18 @@ const pieces=new Map();
 // The parts for each tile of an object, in the order of its `tiles`.
 export function piecesOf(object) {
     if (!pieces.has(object)) {
-        const {family,tiles,yaw,span}=object;
+        const {family,tiles,yaw,span,rises}=object;
         const copy={at:[12*span[0],12*span[1]],...object,look:{...family.look,...object.look}};
         const parts=family.build && place(shapeOf(object,'enhanced'),copy);
-        pieces.set(object,enhanceWhole(parts,{name:family.name,yaw,span},tiles.map(t=>t.origin),object.model && bodyOf(object)));
+        pieces.set(object,enhanceWhole(parts,{name:family.name,yaw,span,rises},tiles.map(t=>t.origin),object.model && bodyOf(object)));
     }
     return pieces.get(object);
 }
 function enhanced(tag) {
     const copy=copies.get(tag) ?? {...chairPose(tag),family:chair}, {name}=copy.family;
-    const plain=name===chair.name && !kinds.get(name).build;
+    const kind=kinds.get(name), model=fittedModel(tag);
+    if (model) return enhanceWhole(null,{name,yaw:copy.yaw,span:[1,1,1]},[[0,0,0]],bodyOf({...copy,model,family:kind,span:[1,1,1]}))[0];
+    const plain=name===chair.name && !kind.build;
     return enhance(plain ? vanilla(tag) : place(shapeOf(copy,'enhanced'),copy),{name,yaw:copy.yaw});
 }
 // Two looks for the same props. Vanilla follows the sprites, enhanced goes past
@@ -250,14 +261,15 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         size+=data.length;
         return mesh;
     })});
+    // A prop waits for its model unseen. The vanilla shape would pass for it.
+    const unseen={glow:null,parts:[{start:0,count:0}]};
+    const waits=tag=>style==='enhanced' && fittedModel(tag) && !modelOf(fittedModel(tag));
     for (const [index,tag] of list) {
         if (objectTags.has(tag)) continue;
-        if (!meshes.has(tag)) meshes.set(tag,add(styles[style](tag)));
+        if (!meshes.has(tag)) meshes.set(tag,waits(tag) ? unseen : add(styles[style](tag)));
         models.set(index,meshes.get(tag));
     }
     const here=new Set(tags.values());
-    // An object waits for its model unseen. The vanilla shape would pass for it.
-    const unseen={glow:null,parts:[{start:0,count:0}]};
     for (const object of objects) {
         if (!object.tiles.every(t=>t.optional || t.tags.some(tag=>here.has(tag)))) continue;
         if (!object.model || modelOf(object.model)) meshes.set(object,piecesOf(object).map(add));
