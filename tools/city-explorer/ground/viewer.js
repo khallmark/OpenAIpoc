@@ -2,7 +2,8 @@ import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
 import {breakage, loose} from './debris.js';
-import {propModels} from './props.js';
+import {inks, modelsOf, propModels} from './props.js';
+import {loadModels} from './library.js';
 import {mountGround} from '../playground/ground.js';
 let range;
 
@@ -176,7 +177,18 @@ function climate(id) {
 // the floor and a running firefight all carry over.
 function dress() {
     props[look] ??= propModels(prepared, look);
-    gpu.setAtlas({...prepared, vertices: props[look].vertices});
+    const {vertices, coat, coats} = props[look];
+    gpu.setAtlas({...prepared, vertices, coat, coats});
+    if (look === 'enhanced') fetchProps(prepared);
+}
+// Library models arrive after the map, which shows the original shapes until then.
+async function fetchProps(wanted) {
+    if (!await loadModels(modelsOf(wanted.set.id), inks) || prepared !== wanted) return;
+    delete props.enhanced;
+    if (look !== 'enhanced') return;
+    dress();
+    if (map) gpu.setMap(props[look].scene(map));
+    draw();
 }
 function chooseLook(name) {
     if (name === look) return;
