@@ -123,6 +123,12 @@ async function openLab(){
  update();
  return trial;
 }
+const still=matchMedia('(prefers-reduced-motion: reduce)');
+let blink;
+function blinkSoon(){
+ blink=setTimeout(()=>{if(queued||inMotion||document.hidden)blinkSoon();else draw()},1010-performance.now()%1000);
+}
+still.addEventListener('change',()=>update());
 const tracing=()=>trial?.state.path&&!flying&&!style&&sunHour!==null&&!lightingPass&&$('mesh')?.getAttribute('aria-pressed')!=='true';
 function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  const fast=flying && moving;
@@ -140,6 +146,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  if(surfaceLook?.numbers){
   // The craft borrow this unit.
   gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,surfaceLook.numbers);gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1f(uniform('lampOn'),still.matches||Math.floor(performance.now()/1000)%2===0?1:0);
  }
  gl.uniform1f(uniform('wet'),raining?1:0);
  gl.uniform1f(uniform('night'),sceneLight.night);
@@ -168,6 +175,9 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   const far=(r-depth)*c-mid*t+half*Math.abs(t);
   return far>0&&side<=r+far*w/(2*focal)&&Math.abs(mid*c-depth*t)<=r*Math.abs(t)+half*c+far*h/(2*focal);
  }
+ // The pads' lights change once a second, and nothing else needs a new picture then.
+ clearTimeout(blink);
+ if(!still.matches&&!flying&&!traced&&sceneLight.night>=.5&&surfaceLook?.lamps?.some(([x,y])=>visible(x-X,y-Y,23)))blinkSoon();
  if(style)comparisonShade??=uploadShadow(3,referenceShadows());
  else if(sunHour===null && lighting.getAttribute('aria-pressed')!=='true')cityShade??=uploadShadow(1,shade??skyline(height));
  gl.uniform1i(uniform('shadows'),style?3:cityShade?1:0);
