@@ -22,7 +22,7 @@ Select **Models** on any page to see the [model library](models/README.md#every-
 
 [Alien Dimension](https://khallmark.github.io/OpenApoc/?map=alien) is the strategic map behind the gates, on the same page and controls as the city. **Jump to** lists its ten sites and thirteen landmarks, and a link like `?map=alien#s7` opens a site directly. Click an organism or its label to select the site, then choose **Open in Battlescape** for its interior. **Alien Dimension** in Battlescape leads back to the same site. The map has one layout, so there is no difficulty choice, and it has no traffic, rain or city battle. City and Alien Dimension each keep their own camera.
 
-With **Dynamic** light, thick banks of fog roll over the ground. They glow over lava and crystals, hide the edge of the map, and leave gaps that open and close as they drift. **Current** shows the plain palette without it. The fog stands still when your system asks for reduced motion.
+With **Dynamic** light, thick banks of fog roll over the ground. They glow over lava and crystals, hide the edge of the map, and leave gaps that open and close as they drift. They part around the selected site. **Current** shows the plain palette without it. The fog stands still when your system asks for reduced motion.
 
 Layout, heights and colors come from the game's map. The organisms, crystals, flora and tubes are fitted to its sprites, so the sides that the original never showed are inferred.
 

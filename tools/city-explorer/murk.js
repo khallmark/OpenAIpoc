@@ -11,7 +11,8 @@ uniform highp sampler3D bounce;
 uniform vec2 scale;
 uniform vec4 basis;
 uniform vec3 camera;
-uniform float time,night;
+uniform float time,night,parted;
+uniform vec4 gap;
 uniform bool flight;
 uniform int steps;
 in vec2 st;
@@ -44,7 +45,10 @@ float thickness(vec3 p,vec2 q,float away,out float sick,out float folds){
  // More of it boils up where the ground ends.
  vec2 past=max(-p.xy,p.xy-3200.);
  float edge=max(past.x,past.y);
- return (flight?.75:1.15)*(1.+4.1*body+2.1*smoothstep(-300.,30.,edge)*(.4+body))*over*(1.-smoothstep(60.,900.,length(max(past,0.))));
+ // It parts around the selected site, with a torn edge and a last thin haze inside.
+ vec2 off=max(gap.xz-q,q-gap.yw);
+ float clear=parted*(1.-smoothstep(20.,230.,length(max(off,0.))+150.*(wisp-.5)));
+ return (1.-.9*clear)*(flight?.75:1.15)*(1.+4.1*body+2.1*smoothstep(-300.,30.,edge)*(.4+body))*over*(1.-smoothstep(60.,900.,length(max(past,0.))));
 }
 // Now and then something glows deep in the fog, swells and sinks again.
 vec3 stirring(vec2 p){
@@ -105,7 +109,7 @@ void main(){
  color=vec4(rgb*dim,1.-through*dim);
 }`);
 const calm=matchMedia('(prefers-reduced-motion: reduce)');
-let murkFrame=0,murkCost=0;
+let murkFrame=0,murkCost=0,gap=[0,0,0,0],parted=0,murkTime=0;
 /** Lay the fog over the picture on the canvas. The bare model is for looking at shapes. */
 function drawMurk(moving){
  if(!sites||lightingPass||$('mesh').getAttribute('aria-pressed')==='true')return;
@@ -117,6 +121,11 @@ function drawMurk(moving){
  gl.uniform1i(loc('depthMap'),12);gl.uniform1i(loc('cloudMap'),13);gl.uniform1i(loc('bounce'),9);
  gl.uniform1f(loc('time'),calm.matches?40:performance.now()/1000);
  gl.uniform1f(loc('night'),sceneLight.night);
+ // The gap opens and closes within a second. Another site starts its own.
+ const now=performance.now(),step=calm.matches?1:(now-murkTime)/900;murkTime=now;
+ if(selectedSite&&gap!==selectedSite.box){gap=selectedSite.box;parted=0}
+ parted=Math.max(0,Math.min(1,parted+(selectedSite?step:-step)));
+ gl.uniform4fv(loc('gap'),gap);gl.uniform1f(loc('parted'),parted*parted*(3-2*parted));
  gl.uniform1i(loc('steps'),window.touchGPU||moving&&!flying?12:18);
  view(loc);
  gl.disable(gl.CULL_FACE);gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
