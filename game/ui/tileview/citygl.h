@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/ui/tileview/citymesh.h"
+#include <functional>
 #include <iosfwd>
 #include <string>
 
@@ -40,6 +41,9 @@ class CityGL
 		CityMesh::Style style;
 		bool lighting, dusk;
 		const FlightView *flight = nullptr;
+		// Draw more into the scene, with its depth buffer and its sun shadows (texture
+		// unit 2) in place. It may change any GL state except the frame buffer.
+		const std::function<void()> *extra = nullptr;
 	};
 	bool render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> size,
 	            const std::vector<Colour> &palette, Colour *pixels, Settings settings);

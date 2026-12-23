@@ -206,7 +206,11 @@ void TileView::eventOccurred(Event *e)
 		if (e->finger().IsPrimary)
 		{
 			Vec3<float> deltaPos(e->finger().DeltaX, e->finger().DeltaY, 0);
-			if (this->viewMode == TileViewMode::Isometric)
+			if (scene3d && this->viewMode == TileViewMode::Isometric)
+			{
+				deltaPos = screenToTileCoords(Vec2<float>(deltaPos), 0.0f);
+			}
+			else if (this->viewMode == TileViewMode::Isometric)
 			{
 				deltaPos.x /= isoTileSize.x;
 				deltaPos.y /= isoTileSize.y;
@@ -353,7 +357,11 @@ void TileView::applyScrolling()
 	// Screen movement this frame, mapped back to tiles through the view's own projection.
 	const Vec2<float> d = scrollVelocity * dt;
 	Vec3<float> newPos = this->centerPos;
-	if (this->viewMode == TileViewMode::Isometric)
+	if (scene3d && this->viewMode == TileViewMode::Isometric)
+	{
+		newPos += screenToTileCoords(d, 0.0f);
+	}
+	else if (this->viewMode == TileViewMode::Isometric)
 	{
 		// tileToScreenCoords: x = (tx - ty) * w/2, y = (tx + ty) * h/2 at a fixed level.
 		const float a = d.x / (isoTileSize.x / 2.0f);
@@ -372,6 +380,58 @@ void TileView::applyScrolling()
 	}
 
 	this->setScreenCenterTile(newPos);
+}
+
+CityCamera TileView::sceneCamera(float z) const
+{
+	CityCamera camera = orbit;
+	camera.center = Vec3<double>(this->offsetScreenToTileCoords(Vec2<float>(dpySize) / 2.0f, z)) *
+	                Vec3<double>(map.voxelMapSize);
+	return camera;
+}
+
+double TileView::sceneCut() const
+{
+	// Keep the ground at the bottom of the screen, and about a tile above it. Farther out
+	// the margin grows until it holds every building.
+	const auto edge = orbit.plane({0, dpySize.y / 2}, 0);
+	return orbit.depth(edge) + 48 + 160 * std::max(0., 4 * CLASSIC_SCALE / orbit.scale - 1);
+}
+
+std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
+{
+	const auto local = screen - Vec2<float>{this->getScreenOffset()};
+	auto top = this->screenToTileCoords(local, 12.99f);
+	auto bottom = this->screenToTileCoords(local, 0.0f);
+	if (scene3d)
+	{
+		// Stay a little inside, or rounding would put the first point off the map, where
+		// a collision search ends at once.
+		float from = 0, to = 1;
+		const auto way = bottom - top;
+		// What the picture leaves out cannot be clicked.
+		const auto camera = sceneCamera(centerPos.z);
+		const Vec3<double> voxels = map.voxelMapSize;
+		const double high = camera.depth(Vec3<double>(top) * voxels);
+		const double low = camera.depth(Vec3<double>(bottom) * voxels);
+		if (high > sceneCut() && high > low)
+			from = float((high - sceneCut()) / (high - low));
+		for (int axis : {0, 1})
+		{
+			const float edge[] = {0.01f, map.size[axis] - 0.01f};
+			if (std::abs(way[axis]) < 1e-6f)
+				continue;
+			float a = (edge[0] - top[axis]) / way[axis], b = (edge[1] - top[axis]) / way[axis];
+			from = std::max(from, std::min(a, b));
+			to = std::min(to, std::max(a, b));
+		}
+		if (from < to)
+		{
+			bottom = top + way * to;
+			top += way * from;
+		}
+	}
+	return {top, bottom};
 }
 
 int TileView::uiAnimationSteps()

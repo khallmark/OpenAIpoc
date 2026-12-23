@@ -142,6 +142,20 @@ Vec3<double> CityCamera::plane(Vec2<double> screen, double height) const
 	        center.y - p.a * screen.x / scale + p.b * depth, height};
 }
 
+double CityCamera::depth(Vec3<double> point) const
+{
+	const Projection p(yaw, pitch);
+	const auto d = point - center;
+	return (d.x * p.a + d.y * p.b) * p.c + d.z * p.t;
+}
+
+Vec3<double> CityCamera::toward() const
+{
+	const Projection p(yaw, pitch);
+	const double size = p.c * p.c + p.t * p.t;
+	return Vec3<double>{p.a * p.c, p.b * p.c, p.t} / size;
+}
+
 void CityCamera::orbit(double horizontal, double vertical)
 {
 	yaw = std::fmod(yaw + horizontal, 360.0);

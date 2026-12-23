@@ -1,6 +1,6 @@
 #pragma once
 
-// Native mod boundary. Export openapoc_tile_renderer_v1; a different ABI needs
+// Native mod boundary. Export openapoc_tile_renderer_v1 or _v2; a different ABI needs
 // a different symbol. No C++ ownership, game pointers or graphics handles cross it.
 #include <stdint.h>
 
@@ -64,6 +64,73 @@ extern "C"
 	} OATileRendererV1;
 
 	const OATileRendererV1 *openapoc_tile_renderer_v1(void);
+
+	// Version 2 draws the whole live city from any angle: scenery and moving objects
+	// together, with one depth buffer. The game keeps the camera, input, visibility,
+	// simulation and everything drawn over the city.
+	//
+	// Lengths are voxels of the original map, like OACityFrame: a tile is 32 x 32 x 16
+	// and (0,0,0) is the corner of game tile (20,20,1).
+	typedef struct OAMount
+	{
+		const char *type; // VEQUIPMENTTYPE_*
+		int32_t slot;     // position in the vehicle type's equipment layout
+	} OAMount;
+
+	typedef struct OASprite
+	{
+		const uint8_t *rgba; // straight alpha; null when there is no picture
+		int32_t width, height;
+		float x, y;   // top left from the projected position, in pixels at scale sqrt(2)
+		uint64_t key; // equal keys have equal pixels for the life of the instance
+	} OASprite;
+
+	enum OADrawn
+	{
+		OA_NOT_DRAWN,
+		OA_DRAWN_MODEL,
+		OA_DRAWN_SPRITE
+	};
+
+	typedef struct OASceneObject
+	{
+		const char *id;   // the game's name for this vehicle; null for an effect
+		const char *type; // VEHICLETYPE_*; null when only the sprite may be used
+		const OAMount *mounts;
+		int32_t mountCount; // -1 when the player may not know the equipment
+		float position[3];
+		float facing;      // radians clockwise from north
+		float bank, pitch; // radians; positive leans left and climbs
+		float shadow;      // height of the ground below, which carries the shadow and keeps
+		                   // a model from sinking in; negative for none
+		uint8_t tint[4];
+		OASprite sprite; // the classic picture for this camera, for objects without a model
+		int32_t drawn;   // written by the renderer: OADrawn
+	} OASceneObject;
+
+	typedef struct OASceneFrame
+	{
+		OACityFrame city; // originX and originY are unused
+		// Orthographic. 45, 30 and sqrt(2) reproduce the classic projection. Nothing more
+		// than 5000 units nearer than the center may be drawn: buildings that would hide
+		// the street from a low camera. See CityCamera::depth.
+		double yaw, pitch, scale, center[3];
+		OASceneObject *objects;
+		int32_t objectCount;
+	} OASceneFrame;
+
+	typedef struct OATileRendererV2
+	{
+		uint32_t frameSize, objectSize; // sizeof(OASceneFrame), sizeof(OASceneObject)
+		// Same lifetime rules as version 1.
+		void *(*create)(const char *modDirectory);
+		void (*destroy)(void *instance);
+		// Fill an opaque image of the frame's size. Return zero to have the game draw
+		// this frame in the classic view, with classic picking.
+		int (*scene)(void *instance, OASceneFrame *frame, OATileImage *image);
+	} OATileRendererV2;
+
+	const OATileRendererV2 *openapoc_tile_renderer_v2(void);
 
 #ifdef __cplusplus
 }
