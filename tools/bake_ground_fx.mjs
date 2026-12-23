@@ -2,11 +2,12 @@
 // The native preview stages the scene against the selected map at runtime.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { nearbyGLSL } from './city-explorer/scene-light.js';
 
 export function groundEffects(root, art) {
     const read = (name) => readFileSync(join(root, name + '.js'), 'utf8');
     const local = (src) => src.replace(/^import .*$/gm, '').replace(/^export /gm, '');
-    const constants = (source, names) => Function(local(source) + `\nreturn {${names}}`)();
+    const constants = (source, names) => Function('nearbyGLSL', local(source) + `\nreturn {${names}}`)(nearbyGLSL);
     const { weapons, suits, program, RISE } = constants(read('battle'), 'weapons,suits,program,RISE');
     const { arms, figure } = constants(read('arms'), 'arms,figure');
     const fx = constants(

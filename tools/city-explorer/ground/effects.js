@@ -4,6 +4,7 @@
 // beams, fire, smoke and flashes as premultiplied additive or "over" quads.
 import {RISE} from './battle.js';
 import {arms, figure} from './arms.js';
+import {nearbyGLSL} from '../scene-light.js';
 
 export const LIGHTS = 8, SCORCH = 48;
 // Texture unit of the walls that stop a shot's light.
@@ -116,10 +117,12 @@ layout(location=4) in vec3 ay;
 layout(location=5) in vec3 az;
 layout(location=6) in vec4 paint;
 layout(location=7) in vec3 skin;
-layout(location=8) in float shade;
-out vec3 n, color;
+// How light it is, and whether it is still part of a floor that takes soot.
+layout(location=8) in vec2 shade;
+out vec3 n, color, world;
 out vec2 uv;
 out float bare, glow, dim, height;
+flat out float sooty;
 void main() {
     const vec3 rise=vec3(1.,1.,1.633);
     vec3 x=ax*rise, y=ay*rise, z=az*rise, p=middle+ax*corner.x+ay*corner.y+az*corner.z;
@@ -128,7 +131,9 @@ void main() {
     glow=paint.a;
     uv=skin.xy;
     bare=skin.z;
-    dim=shade;
+    dim=shade.x;
+    sooty=shade.y;
+    world=p;
     // Above the floor of this storey, for the shade where pieces touch down.
     height=(p.z-floor(middle.z/20.)*20.-2.)*1.633;
     gl_Position=project(p);
@@ -136,9 +141,13 @@ void main() {
 
 const pieceFragment = `#version 300 es
 precision highp float;
-in vec3 n, color;
+#define NEARBY_WALLS
+${nearbyGLSL}
+${sceneFx}
+in vec3 n, color, world;
 in vec2 uv;
 in float bare, glow, dim, height;
+flat in float sooty;
 uniform sampler2D stuff, relief;
 out vec4 result;
 void main() {
@@ -146,6 +155,7 @@ void main() {
     vec3 key=normalize(vec3(-.72,.46,1.633));
     rgb*=.5+.55*max(0.,dot(normalize(n),key))+.08*n.z;
     rgb*=mix(.55,1.,smoothstep(-.5,4.,height));
+    if (sooty>0.) rgb=fxSurface(rgb,color,world,normalize(n));
     result=vec4(mix(rgb,vec3(1.,.6,.25)+color*.5,glow),1.);
 }`;
 
@@ -456,11 +466,13 @@ export function effects(gl) {
     };
     gl.useProgram(passes.sprite.program);
     gl.uniform1i(gl.getUniformLocation(passes.sprite.program, 'sceneDepth'), 4);
+    const soot = Object.fromEntries(['fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches'].map(name => [name, gl.getUniformLocation(passes.piece.program, name)]));
     // Broken pieces wait for their model. Until then the fight plays without them.
     let pieces = null;
     function setPieces({shapes, pictures}) {
         gl.useProgram(passes.piece.program);
         ['stuff','relief'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(passes.piece.program, name), PIECES+i));
+        gl.uniform1i(gl.getUniformLocation(passes.piece.program, 'nearbyWalls'), LIGHT_WALLS);
         const textures = pictures.map(picture => {
             const texture = gl.createTexture();
             gl.activeTexture(gl.TEXTURE0+PIECES);
@@ -472,7 +484,7 @@ export function effects(gl) {
             return texture;
         });
         gl.activeTexture(gl.TEXTURE0);
-        pieces = {textures, passes: new Map([...shapes].map(([name, shape]) => [name, {...passes.piece, ...layout(shape, {0:3,1:3,7:3}, {...transform,6:4,8:1})}]))};
+        pieces = {textures, passes: new Map([...shapes].map(([name, shape]) => [name, {...passes.piece, ...layout(shape, {0:3,1:3,7:3}, {...transform,6:4,8:2})}]))};
     }
     // Armour shares the box shader, with paint at location 6 per vertex
     // rather than per instance. Reduced builds have no roster module.
@@ -513,12 +525,14 @@ export function effects(gl) {
         }
         if (pieces && frame.pieces?.length) {
             const loose = new Map([...pieces.passes.keys()].map(name => [name, []]));
-            for (const p of frame.pieces) loose.get(p.shape).push(...p.at, ...p.axes.flat(), ...p.paint, p.glow, p.shade);
+            for (const p of frame.pieces) loose.get(p.shape).push(...p.at, ...p.axes.flat(), ...p.paint, p.glow, p.shade, p.sooty ? 1 : 0);
             pieces.textures.forEach((texture, i) => {
                 gl.activeTexture(gl.TEXTURE0+PIECES+i);
                 gl.bindTexture(gl.TEXTURE_2D, texture);
             });
             gl.activeTexture(gl.TEXTURE0);
+            gl.useProgram(passes.piece.program);
+            scene(soot, {scorch: frame.scorch});
             for (const [name, pass] of pieces.passes) run(pass, loose.get(name), view, gl.TRIANGLES);
         }
         const suits = armour.map(() => []);
