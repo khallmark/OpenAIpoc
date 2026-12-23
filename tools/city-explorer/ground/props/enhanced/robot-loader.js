@@ -102,7 +102,7 @@ export default {
         {cells:{'08F41':[0,0,0]},shape:'nose'},
         {cells:{'05F20':[0,0,0]},shape:'rear'},
     ],
-    look:{green:150,teal:225,white:230,groove:236,red:216,visor:244,yellow:249,dark:239,works:66},
+    look:{green:12,teal:225,white:230,groove:236,red:216,visor:244,yellow:249,dark:239,works:66},
     surface:key=>({green:'paint',red:'paint',teal:'paint',white:'paint',visor:'glass',works:'matte'})[key] ?? 'plastic',
     soft:true,
     build:draw,
