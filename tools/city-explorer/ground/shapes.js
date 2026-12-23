@@ -184,7 +184,7 @@ export function clip(poly, axis, limit, sign) {
 }
 
 // Turn, lean and move a finished shape. Lean is [about x, about y] in degrees.
-function rigid({at=[12,12],yaw=0,lean=[0,0],scale=1}) {
+export function rigid({at=[12,12],yaw=0,lean=[0,0],scale=1}) {
     const [a,b,c]=[yaw,...lean].map(v=>v*Math.PI/180);
     const turn=([x,y,z])=>{
         [y,z]=[y*Math.cos(b)-z*Math.sin(b),y*Math.sin(b)+z*Math.cos(b)];
