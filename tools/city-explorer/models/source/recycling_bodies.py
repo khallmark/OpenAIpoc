@@ -8,13 +8,17 @@ tear them off."""
 
 import json
 import struct
+import sys
 import tempfile
+from collections import defaultdict
 
 import numpy as np
 
 from kit import *
 from kit import _emit
-from level_parts import _apply, _drop, _edit, _fan, _pieces
+
+sys.path.append(str(ROOT))
+import levels
 
 TRIANGLES, SIZE, VOXEL, HOLLOW = 600, 512, 0.09, 0.5
 
@@ -110,9 +114,71 @@ POSES = {
 }
 
 
+def _apply(ob, kind, **settings):
+    m = ob.modifiers.new("level", kind)
+    for k, v in settings.items():
+        setattr(m, k, v)
+    bpy.context.view_layer.objects.active = ob
+    bpy.ops.object.modifier_move_to_index(modifier="level", index=0)
+    bpy.ops.object.modifier_apply(modifier="level")
+
+
+def _edit(me, change):
+    b = bmesh.new()
+    b.from_mesh(me)
+    b.faces.ensure_lookup_table()
+    change(b)
+    b.to_mesh(me)
+    b.free()
+
+
+def _drop(me, faces):
+    _edit(me, lambda b: bmesh.ops.delete(b, geom=[b.faces[f] for f in faces], context="FACES"))
+
+
+def _pieces(me):
+    """The faces of each loose piece, joined where corners share a place."""
+    first, up = {}, list(range(len(me.vertices)))
+
+    def root(v):
+        while up[v] != v:
+            up[v] = v = up[up[v]]
+        return v
+
+    at = [first.setdefault(tuple(round(c, 3) for c in v.co), v.index) for v in me.vertices]
+    for p in me.polygons:
+        for v in p.vertices[1:]:
+            up[root(at[v])] = root(at[p.vertices[0]])
+    out = defaultdict(list)
+    for p in me.polygons:
+        out[root(at[p.vertices[0]])].append(p.index)
+    return list(out.values())
+
+
+def _fan(b):
+    """Close the openings that holes_fill() leaves. A part that stays open has
+    no inside, and the voxel remesh would drop most of it."""
+    left = {e: None for e in b.edges if e.is_boundary}  # in order, so that every build is the same
+    while left:
+        todo, ring = [left.popitem()[0]], []
+        while todo:
+            e = todo.pop()
+            ring.append(e)
+            for v in e.verts:
+                for other in v.link_edges:
+                    if other in left:
+                        del left[other]
+                        todo.append(other)
+        corners = {v: None for e in ring for v in e.verts}
+        middle = b.verts.new(sum((v.co for v in corners), Vector()) / len(corners))
+        for e in ring:
+            loop = e.link_loops[0]
+            b.faces.new((loop.link_loop_next.vert, loop.vert, middle))
+
+
 def person(model, pose):
     """The finished model with its bones turned, as one mesh with its own materials."""
-    raw = (ROOT / "glb" / f"{model}.glb").read_bytes()
+    raw = levels.without((ROOT / "glb" / f"{model}.glb").read_bytes())
     size = struct.unpack("<I", raw[12:16])[0]
     doc = json.loads(raw[20:20 + size])
     doc.pop("animations", None)
@@ -129,7 +195,7 @@ def person(model, pose):
         path.write_bytes(struct.pack("<III", 0x46546C67, 2, 20 + len(text) + len(rest)) + struct.pack("<II", len(text), 0x4E4F534A) + text + rest)
         bpy.ops.import_scene.gltf(filepath=str(path))
     bpy.context.view_layer.update()
-    parts = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.find_armature() and "_lod" not in o.name]
+    parts = [o for o in bpy.context.scene.objects if o.type == "MESH" and o.find_armature()]
     graph = bpy.context.evaluated_depsgraph_get()
     still = []
     for o in parts:
@@ -255,11 +321,11 @@ def body(name, model, change):
 
 def entry(name, model, covers, change=None, guess=()):
     """validate.mjs hashes the library file too, so a changed person makes its bodies stale."""
-    sources = sorted([f"glb/{model}.glb", *(f"source/{s}" for s in ("kit.py", "level_parts.py", "recycling_bodies.py"))])
+    sources = sorted([f"glb/{model}.glb", *(f"source/{s}" for s in ("kit.py", "recycling_bodies.py"))])
     h = hashlib.sha256("\n".join([str(SPEC["format"]), *sorted(SPEC["slots"]), *(b for r in sorted(SPEC["rigs"]) for b in SPEC["rigs"][r])]).encode())
     for f in sources:
         data = (ROOT / f).read_bytes()
-        h.update(f.encode() + b"\0" + (data if f.endswith(".glb") else data.replace(b"\r\n", b"\n")) + b"\0")
+        h.update(f.encode() + b"\0" + (levels.identity(data).encode() if f.endswith(".glb") else data.replace(b"\r\n", b"\n")) + b"\0")
     return body(name, model, change or {}), {
         "kind": "prop", "space": "ground", "status": "pilot", "covers": covers, "sources": sources, "digest": h.hexdigest(),
         "inferred": ["the underside", "the side away from the sprite", *guess],

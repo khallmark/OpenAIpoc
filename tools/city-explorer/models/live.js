@@ -4,10 +4,11 @@
 //   const pen = createPen(gl, { project, finish, shelter });
 //   const craft = pen.upload(root);          // any three.js scene from stage.js
 //   pen.use({ sceneLight, eye, ortho, night, ...yours });
-//   pen.draw(craft, place, level);           // once per copy, after posing root
+//   pen.draw(craft, place, scale, held);     // once per copy, after posing root
 //
-// `level` is the detail: 0, the default, is the closest. A model with fewer
-// levels draws its last.
+// `scale` is device pixels per library unit where the copy stands. It decides the
+// level of detail, see tiers.js; without it everything is drawn in full. `held` is
+// a WeakMap that belongs to this copy and keeps its levels from frame to frame.
 //
 // Glow, opacity and point lights are read again for every copy, so effects.js
 // can change them between two draws.
@@ -23,6 +24,7 @@
 // `night` runs from 0 by day to 1 and lights the windows; it starts at 0.
 // `place` turns library units (Y up, nose along +Z) into the viewer's world.
 import { T, windowLight } from "./stage.js";
+import { choose } from "./tiers.js";
 import { nearbyGLSL, bindNearby } from "../scene-light.js";
 
 // Bones are sent as three rows each: 64 whole matrices would not fit the 256
@@ -177,18 +179,24 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
     return t;
   }
 
-  function buffer(geometry) {
+  // Levels made by tiers.py differ only in their indices, so they share the vertices.
+  function buffer(geometry, made) {
+    if (made.has(geometry)) return made.get(geometry);
     const vao = gl.createVertexArray();
     gl.bindVertexArray(vao);
     const buffers = [gl.createBuffer()], fields = [["position", 3], ["normal", 3], ["uv", 2], ["skinIndex", 4], ["skinWeight", 4]];
     fields.forEach(([name, n], slot) => {
       const from = geometry.attributes[name];
       if (!from) return;
-      const data = new Float32Array(from.count * n);
-      for (let i = 0; i < from.count; i++) for (let k = 0; k < n; k++) data[i * n + k] = from.getComponent(i, k);
-      buffers.push(gl.createBuffer());
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffers.at(-1));
-      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      if (!made.has(from)) {
+        const data = new Float32Array(from.count * n);
+        for (let i = 0; i < from.count; i++) for (let k = 0; k < n; k++) data[i * n + k] = from.getComponent(i, k);
+        made.set(from, gl.createBuffer());
+        buffers.push(made.get(from));
+        gl.bindBuffer(gl.ARRAY_BUFFER, made.get(from));
+        gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      }
+      gl.bindBuffer(gl.ARRAY_BUFFER, made.get(from));
       gl.enableVertexAttribArray(slot);
       gl.vertexAttribPointer(slot, n, gl.FLOAT, false, 0, 0);
     });
@@ -201,12 +209,12 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
   /** Copy a loaded model to this context. Upload once; pose `root` freely after.
    *  `size` limits the width of its textures, for models that stay small. */
   function upload(root, size = Infinity) {
-    const parts = [];
+    const parts = [], made = new Map(); // vertex buffers by the data they hold
     root.traverse((mesh) => {
       if (!mesh.isMesh) return;
       const m = mesh.material;
       if (mesh.isSkinnedMesh && mesh.skeleton.bones.length > BONES) throw Error(`${mesh.name} has more than ${BONES} bones`);
-      parts.push({ mesh, levels: (mesh.geometry.levels ?? [mesh.geometry]).map(buffer), base: picture(m.map, gl.SRGB8_ALPHA8, size), surface: picture(m.roughnessMap, gl.RGBA8, size), bumps: picture(m.normalMap, gl.RGBA8, size),
+      parts.push({ mesh, errors: mesh.geometry.levels?.errors, levels: (mesh.geometry.levels ?? [mesh.geometry]).map((g) => buffer(g, made)), base: picture(m.map, gl.SRGB8_ALPHA8, size), surface: picture(m.roughnessMap, gl.RGBA8, size), bumps: picture(m.normalMap, gl.RGBA8, size),
         material: m, metalRough: [m.metalness, m.roughness], added: m.blending === T.AdditiveBlending });
     });
     const last = (p) => (p.added ? 2 : p.material.transparent ? 1 : 0), lamps = [];
@@ -250,7 +258,7 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
 
   const rows = new Float32Array(BONES * 12), shown = (o) => !o || (o.visible && shown(o.parent)), bind = new T.Matrix4(), turn = new T.Matrix3();
   /** Draw one copy, after use(). */
-  function draw({ root, parts, lamps }, place, level = 0) {
+  function draw({ root, parts, lamps }, place, scale = Infinity, held) {
     root.updateMatrixWorld(true);
     // The brightest lamps, in the space with equal axes that the light uses.
     const burning = lamps.filter((l) => l.intensity > 0.01).sort((a, b) => b.intensity - a.intensity).slice(0, LAMPS);
@@ -291,6 +299,9 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
       if (open) gl.depthMask(false);
       const cull = p.added && gl.isEnabled(gl.CULL_FACE);
       if (cull) gl.disable(gl.CULL_FACE);
+      // The hull, each pod and each donor of a suit part decide for themselves.
+      const level = p.errors ? choose(p.errors, scale, held?.get(p.errors)) : 0;
+      if (p.errors) held?.set(p.errors, level);
       const shape = p.levels[Math.min(level, p.levels.length - 1)];
       gl.bindVertexArray(shape.vao);
       gl.drawElements(gl.TRIANGLES, shape.count, gl.UNSIGNED_INT, 0);

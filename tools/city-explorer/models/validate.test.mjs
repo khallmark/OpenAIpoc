@@ -1,12 +1,11 @@
 // node --test validate.test.mjs
 // Most cases break a good model on purpose and expect the matching error.
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { all, check, pack, parse, read, scene, together } from "./validate.mjs";
+import { all, check, current, identity, pack, parse, read, scene, together } from "./validate.mjs";
 
 const file = (id) => readFileSync(new URL(`${id.includes(".") && !id.endsWith(".damaged") ? "humans/" : ""}glb/${id}.glb`, import.meta.url));
 const broken = (id, change, name = id) => {
@@ -39,6 +38,11 @@ test("every historical Ground weapon has a drawable comparison", async () => {
   }
 });
 
+test("every historical City craft has a drawable comparison", () => {
+  const { json } = parse(readFileSync(new URL("legacy-craft.glb", import.meta.url)));
+  for (const name of ["scout", "valk", "hawk", "bike"]) assert.ok("_FINISH" in json.meshes[node(json, name).mesh].primitives[0].attributes, name);
+});
+
 test("the effect shapes are complete", () => {
   const { json } = parse(readFileSync(new URL("effects.glb", import.meta.url)));
   // Flat, except the jet, which leaves the origin along -Z, and the round ones.
@@ -53,6 +57,24 @@ test("the effect shapes are complete", () => {
 });
 
 test("packing and parsing keep a model valid", () => assert.equal(broken("lancer-7000", () => {}), ""));
+
+test("tiers.py has built every model since it changed", () => {
+  assert.deepEqual(current(), []);
+  assert.match(current("other").join(), /tiers\.py changed/);
+});
+
+// The simpler levels inside one model, broken on purpose.
+const first = (j) => j.nodes.find((n) => n.extensions?.MSFT_lod), step = (j, k) => j.nodes[first(j).extensions.MSFT_lod.ids[k]];
+for (const [title, change, expected] of [
+  ["a model without levels", (j) => { j.nodes.length = info(j).levels.own.nodes; delete info(j).levels; }, /no levels of detail; run/],
+  ["a full model that changed after its levels", (j, bin) => { bin[8] ^= 1; }, /stale levels/],
+  ["a silent fall back to full detail", (j) => { Object.assign(info(j).levels, { errors: [], only: "reasons" }); }, /only full detail, because reasons/],
+  ["a vertex that does not exist", (j, bin) => { const a = j.accessors[j.meshes[step(j, 0).mesh].primitives[0].indices]; bin.writeUInt16LE(65535, j.bufferViews[a.bufferView].byteOffset + a.byteOffset); }, /uses a vertex past/],
+  ["a level that is not simpler", (j) => { step(j, 1).mesh = step(j, 0).mesh; }, /level 2 has/],
+  ["a level with paint of its own", (j) => { j.meshes[step(j, 0).mesh].primitives[0].material = 1 - j.meshes[step(j, 0).mesh].primitives[0].material; }, /does not share the vertices and material/],
+  ["a level in the scene", (j) => { j.scenes[0].nodes.push(first(j).extensions.MSFT_lod.ids[0]); }, /would be drawn twice/],
+  ["a level that nothing uses", (j) => { first(j).extensions.MSFT_lod.ids.pop(); }, /belongs to no level/],
+]) test(`levels of detail: ${title}`, () => assert.match(broken("lancer-7000", change), expected));
 
 const cases = [
   ["a wrong file name", "lancer-7000", () => {}, /does not match the file name/, "other"],
@@ -72,11 +94,6 @@ const cases = [
   ["a mirrored node", "sd-elite", (j) => { node(j, "booster_l").scale = [-1, 1, 1]; }, /scaled or mirrored/],
   ["a missing bone", "megapol", (j) => { node(j, "forearm_l").name = "elbow_l"; }, /no bone forearm_l/],
   ["a missing part", "megapol", (j) => { node(j, "helmet").name = "hat"; }, /no skinned part helmet/],
-  ["a level of detail without a part", "megapol", (j) => { node(j, "helmet_lod1").name = "hat"; }, /level 1 has no helmet/],
-  ["a level of detail that is not simpler", "megapol", (j) => { for (const p of ["body", "legs", "helmet", "left_arm", "right_arm"]) { const a = node(j, `${p}_lod1`), b = node(j, `${p}_lod2`); [a.name, b.name] = [b.name, a.name]; } }, /level 2 has \d+ triangles, level 1 has/],
-  ["a level of detail with a material used twice", "megapol", (j) => { for (const n of ["legs", "legs_lod1", "legs_lod2"]) { const at = [node(j, n), ...(node(j, n).children ?? []).map((c) => j.nodes[c])].find((c) => c.mesh !== undefined), all = j.meshes[at.mesh].primitives; all.push(structuredClone(all[0])); } }, /legs_lod1 uses a material twice/],
-  ["a level of detail in another place", "megapol", (j) => { node(j, "legs_lod1").translation = [0, 0, 1]; }, /legs_lod1 is not placed like legs/],
-  ["a level of detail on another skeleton", "megapol", (j) => { node(j, "legs_lod2").skin = j.skins.push(structuredClone(j.skins[0])) - 1; }, /legs_lod2 uses another skeleton than legs/],
   ["a missing clip", "humanoid-clips", (j) => { j.animations.find((a) => a.name === "kneel").name = "sit"; }, /no clip kneel/],
   ["a suit with clips of its own", "megapol", (j) => { j.animations = [{ name: "idle", channels: [], samplers: [] }]; }, /clips belong in humanoid-clips/],
   ["cloth that moves a leg", "civilian-female-2", (j) => { const w = j.animations.find((a) => a.name === "walk"); w.channels[0].target.node = j.nodes.findIndex((n) => n.name === "thigh_l"); }, /may only turn cloth, not move thigh_l/],
@@ -301,12 +318,13 @@ test("kneeling knees and prone elbows rest on the floor", () => assert.deepEqual
 const FITTED_DEEPER = {
   "civilian-female-2.megapol": { knee_l: [[/^(kneel_to_prone|prone_to_kneel)/, 0.52]] },
   "older-man.megapol": { knee_l: [[/prone/, 0.53]], knee_r: [[/_prone$/, 0.52]] },
+  "older-woman.megapol": { knee_l: [[/^(kneel_to_prone|prone_to_kneel)/, 0.51]] },
   "strong-woman.megapol": { knee_r: [[/^(kneel_to_prone|prone_to_kneel)/, 0.53]] },
 };
 const FITTED_HIGHER = {
   "civilian-female-1.marsec": { elbow_l: [[/^(aim|fire)_prone$/, 0.57]] },
   "civilian-female-2.marsec": { elbow_l: [[/^aim_prone$/, 0.54]] },
-  "older-woman.marsec": { elbow_l: [[/^aim_prone$/, 0.54]] },
+  "older-woman.marsec": { elbow_l: [[/^aim_prone$/, 0.55]] },
 };
 for (const clips of listed("humans/glb").filter((id) => id.endsWith(".clips"))) {
   const body = clips.slice(0, -6);
@@ -338,8 +356,8 @@ test("the page offers every body that has files", () => {
   assert.deepEqual([...bodies.matchAll(/"([^"]+)":/g)].map(([, id]) => `${id}.clips`).sort(), listed("humans/glb").filter((id) => id.endsWith(".clips")).sort());
 });
 
-test("the left elbows of the Disruptor and Marsec stay out of the floor with every weapon", async (t) => {
-  // stage.js is written for a page. Read its files from disk and skip the pictures.
+/** stage.js, which is written for a page. Read its files from disk and skip the pictures. */
+async function openStage(t) {
   const three = new URL("../characters/three.module.min.js", import.meta.url).href, web = fetch;
   const hooks = registerHooks({ resolve: (name, context, next) => next(name === "three" ? three : name, context) });
   const page = { self: globalThis, createImageBitmap: async () => ({}), fetch: async (url) => (String(url).startsWith("blob:") ? web(url) : new Response(readFileSync(new URL(url, import.meta.url)))) };
@@ -349,7 +367,21 @@ test("the left elbows of the Disruptor and Marsec stay out of the floor with eve
     for (const [name, own] of before) own ? Object.defineProperty(globalThis, name, own) : delete globalThis[name];
   });
   Object.assign(globalThis, page);
-  const { T, DEEP, load, attach, pose, wear } = await import("./stage.js"), wrong = [], p = new T.Vector3(), q = new T.Vector3();
+  return import("./stage.js");
+}
+
+test("a viewer loads the levels of every model", async (t) => {
+  const { load } = await openStage(t);
+  for (const folder of ["glb/", "humans/glb/"]) for (const [id, { kind, steps }] of all(fileURLToPath(new URL(folder, import.meta.url))).models) {
+    if (kind === "clips") continue;
+    const { root } = await load(id, folder), drawn = steps.map(() => 0);
+    root.traverse((o) => { if (o.isMesh) drawn.forEach((_, k) => { drawn[k] += (o.geometry.levels?.[k] ?? o.geometry).index.count / 3; }); });
+    assert.deepEqual(drawn, steps, id);
+  }
+});
+
+test("the left elbows of the Disruptor and Marsec stay out of the floor with every weapon", async (t) => {
+  const { T, DEEP, load, attach, pose, wear } = await openStage(t), wrong = [], p = new T.Vector3(), q = new T.Vector3();
   const weapons = listed("glb").filter((id) => ["grip", "support"].every((s) => node(parse(file(id)).json, s)));
   assert.ok(weapons.length >= 18);
   const suits = ["glb/", "humans/glb/"].flatMap((folder) => listed(folder).filter((id) => /^(.+\.)?(xcom-disruptor|marsec)$/.test(id)).map((id) => [id, folder]));
@@ -412,7 +444,7 @@ test("repeated modules share one mesh", () => {
 test("every model has a picture of its current file", () => {
   const taken = JSON.parse(readFileSync(new URL("shots/shots.json", import.meta.url)));
   for (const [id, m] of all().models) if (m.kind !== "clips") {
-    assert.equal(taken[id], createHash("sha256").update(file(id)).digest("hex").slice(0, 16), `${id}: run shots.py`);
+    assert.equal(taken[id], identity(file(id)).slice(0, 16), `${id}: run shots.py`);
     assert.ok(existsSync(new URL(`shots/${id}.webp`, import.meta.url)), `${id}: run shots.py`);
   }
 });

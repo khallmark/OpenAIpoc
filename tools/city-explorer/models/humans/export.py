@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "source")]
+sys.path[:0] = [str(HERE), str(HERE.parent / "source"), str(HERE.parent)]
 sys.dont_write_bytecode = True
 
 import bpy
@@ -23,15 +23,14 @@ import fitting
 import floor_parts
 import humanoid_clips as clips
 import kit
+import levels
 import refit
 from fit import fitted
-from level_parts import levels
 from moves import Moves
 from people import PEOPLE
 from shape import Base
 
 SUITS = ("megapol", "marsec", "xcom-disruptor")
-# The parts of any mix of suits take up to 16,157 of a person's 20,000 triangles.
 CLOTH, SIZE = 3800, 512
 PARTS = ("body", "legs", "left_arm", "right_arm")
 ARMS = [[f"{b}_{s}" for b in ("upperarm", "forearm", "hand")] for s in "lr"]
@@ -152,19 +151,6 @@ def section(o, slots, k):
     return copy
 
 
-def seam(o):
-    """Mark where the undersuit was cut into parts, so that the closest level of
-    detail leaves those corners where the next part expects them."""
-    d = o.data
-    cloth = {k for k, m in enumerate(d.materials) if m.name.endswith(".cloth.suit")}
-    count = {}
-    for f in d.polygons:
-        if f.material_index in cloth:
-            for e in f.edge_keys:
-                count[e] = count.get(e, 0) + 1
-    o.vertex_groups.new(name="seam").add(list({v for e, n in count.items() if n == 1 for v in e}), 1.0, "REPLACE")
-
-
 def one_material(objects, suit, name):
     """Every part was loaded with its own copy of the suit's materials. Keep
     one, without its pictures: a viewer lends them from the suit's own file."""
@@ -213,7 +199,7 @@ def save(name, extras, sources):
     h = hashlib.sha256("\n".join([str(kit.SPEC["format"]), *sorted(kit.SPEC["slots"]), *(b for r in sorted(kit.SPEC["rigs"]) for b in kit.SPEC["rigs"][r])]).encode())
     for f in sources:
         data = (HERE.parent / f).read_bytes()
-        h.update(f.encode() + b"\0" + (data if f.endswith(".glb") else data.replace(b"\r\n", b"\n")) + b"\0")
+        h.update(f.encode() + b"\0" + (levels.identity(data).encode() if f.endswith(".glb") else data.replace(b"\r\n", b"\n")) + b"\0")
     lifted = "wears" in extras and bool(bpy.data.actions)
     if lifted:
         extras = {**extras, "turns": sum(ARMS, [])}
@@ -298,7 +284,7 @@ def slim(path):
 
 SHAPE = [f"humans/{n}.py" for n in ("shape", "people", "fit")]
 CLIPS = [*SHAPE, "humans/export.py", "humans/moves.py", "humans/refit.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/kit.py", "source/humanoid_clips.py", "source/humanoid_parts.py"]
-SUIT = [*SHAPE, *(f"humans/{n}.py" for n in ("make", "relief", "refit", "fitting", "export")), "source/kit.py", "source/level_parts.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/humanoid_parts.py"]
+SUIT = [*SHAPE, *(f"humans/{n}.py" for n in ("make", "relief", "refit", "fitting", "export")), "source/kit.py", "source/bodysuit_parts.py", "source/suit_parts.py", "source/humanoid_parts.py"]
 LIFT = ["humans/moves.py", "source/floor_parts.py", "source/humanoid_clips.py"]
 
 
@@ -327,9 +313,7 @@ def dressed(base, person, suit):
         m = o.modifiers.new("faces", "TRIANGULATE")
         bpy.ops.object.modifier_move_to_index(modifier=m.name, index=0)
         bpy.ops.object.modifier_apply(modifier=m.name)
-        seam(o)
     bpy.data.objects.remove(cloth)
-    levels(worn, seam="seam")
     sockets(arm, fit)  # Before lift(), which leaves the arms in a pose.
     if suit == "xcom-disruptor":
         lift(arm, fit)
