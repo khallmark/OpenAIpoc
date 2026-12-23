@@ -3,6 +3,7 @@
 // `copies` marks an object with no vanilla shape. Each copy gives the tag and
 // offset of every map tile it covers, and how far it is turned. `placed` is how
 // many the maps hold, which validate.mjs counts.
+import {rubble} from '../../remains.js';
 import filingCabinet from './filing-cabinet.js';
 import bookcase from './bookcase.js';
 import deskDrawerEnd from './desk-drawer-end.js';
@@ -86,7 +87,9 @@ const others=[
 ];
 export const kinds=new Map([...others, ...groups.flatMap(group=>group.kinds)].map(kind=>[kind.name,kind]));
 
-// The library models that each family draws, for the list on the Models page.
+// The library models that each family draws, for the list on the Models page. Rubble
+// has no family: it takes the place of what a fight destroys.
 const drawn=({model, models={}, copies=[]})=>[model, ...Object.values(models), ...copies.map(copy=>copy.model)];
 export const shelves=Object.entries({...families, otherProps:{kinds:others}})
-    .map(([family,{kinds}])=>[family,[...new Set(kinds.flatMap(drawn))].filter(Boolean)]);
+    .map(([family,{kinds}])=>[family,[...new Set(kinds.flatMap(drawn))].filter(Boolean)])
+    .concat([['rubble',rubble]]);
