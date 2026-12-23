@@ -116,8 +116,8 @@ on texture unit 10, and each lit pixel follows one ray through it to each light.
 Panes let most of it through. An object shades by its height only. There are
 eight lights: shots come first, and lit props share what is left.
 
-The sequence uses eleven original weapons, from the Lawpistol to the Dimension
-Missile Launcher. `battle.js` lists each one's Equip Unit icon
+The sequence uses twelve original weapons, from the Lawpistol to the Heavy
+Launcher's incendiary round, whose fire burns out before the scene ends. `battle.js` lists each one's Equip Unit icon
 (`UFODATA/PEQUIP.PCK`) and UFOpaedia plate. Their damage and blast radii are
 chosen for readability, not taken from the original tables. `arms.js` holds
 the held-weapon meshes in grip space (+X down the barrel, one tile = 24), and

@@ -1,15 +1,18 @@
-// Check the direct WebGL readback, before CSS backgrounds, labels or controls.
+// Replay the same firefight in the browser code and the native preview. First
+// compare how much each effect layer shows and which parts break. With Chrome,
+// also compare the direct WebGL readback, before CSS backgrounds, labels or
+// controls.
 import { strict as assert } from 'node:assert';
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { gunzipSync } from 'node:zlib';
-import { launchBrowser, nativeFrames } from './pixel_driver.mjs';
 
 const [, , root, file, executable, chrome, output] = process.argv;
-if (!chrome)
+if (!executable)
     throw Error(
-        'usage: node tools/check_ground_fx.mjs ground/ full-{02,15,19,27,53}.bin OpenApoc_Explorer chrome-headless-shell [output-dir]',
+        'usage: node tools/check_ground_fx.mjs ground/ {full,ground}-{02,15,19,27,53}.bin OpenApoc_Explorer [chrome-headless-shell [output-dir]]',
     );
 const map = gunzipSync(readFileSync(file));
 const { set } = JSON.parse(map.subarray(-map.readUInt32LE(12)));
@@ -136,8 +139,14 @@ if (armour && set.id === '02POLICE') {
         frames: [3.39, 3.69, 3.74, 3.79, 3.99, 4.24, 3.74, 3.39].map((t) => [t, 2]),
     });
 }
-const browser = await launchBrowser(chrome, 1);
-try {
+const load = (name) => import(pathToFileURL(resolve(root, name + '.js')));
+const { decode } = await load('decode');
+const { stage, sample } = await load('battle');
+const data = decode(map.buffer.slice(map.byteOffset, map.byteOffset + map.byteLength));
+// The driver needs puppeteer-core, which the counts do without.
+const driver = chrome && (await import('./pixel_driver.mjs'));
+const browser = driver && (await driver.launchBrowser(chrome, 1));
+async function openPage() {
     const page = await browser.newPage();
     await page.setRequestInterception(true);
     page.on('request', (request) => {
@@ -177,20 +186,6 @@ try {
             return index;
         };
         const at = (t, level) => sample(scene, t, [camera.solo ? (level - 1) * 20 : -Infinity, level * 20]);
-        window.counts = (samples) => {
-            return samples.map(([t, level]) => {
-                const f = at(t, level);
-                return [
-                    +scene.duration.toFixed(6),
-                    f.sprites.length,
-                    f.beams.length,
-                    f.boxes.length,
-                    f.lights.length,
-                    f.scorch.length,
-                    ...[...f.removed].sort((a, b) => a - b),
-                ];
-            });
-        };
         window.frame = ([t, level]) => {
             gpu.draw(
                 {
@@ -219,11 +214,14 @@ try {
             return btoa(raw);
         };
     }, armour);
+    return page;
+}
+try {
+    const page = browser && (await openPage());
     for (const camera of cases) {
         const { seed, frames, level = 2, width = 768, height = 432 } = camera;
         const bytes = width * height * 4;
-        await page.setViewport({ width, height });
-        const index = await page.evaluate((c) => window.selectScene(c), { ...camera, level });
+        const index = data.views.findIndex((v) => v.key === camera.key);
         const input = (samples) =>
             [
                 index,
@@ -241,8 +239,20 @@ try {
                 camera.spill ?? 1,
                 ...samples.flatMap(([t, cut]) => [t, cut, camera.ambient ?? t * 1000]),
             ].join(' ') + '\n';
-        const samples = [...frames, ...Array.from({ length: 280 }, (_, i) => [i / 10, level])];
-        const expected = await page.evaluate((t) => window.counts(t), samples);
+        const scene = stage(data.views[index], { atlas: data.atlas, vertices: data.vertices, level, seed });
+        const samples = [...frames, ...Array.from({ length: Math.ceil(scene.duration * 10) }, (_, i) => [i / 10, level])];
+        const expected = samples.map(([t, cut]) => {
+            const f = sample(scene, t, [camera.solo ? (cut - 1) * 20 : -Infinity, cut * 20]);
+            return [
+                +scene.duration.toPrecision(6),
+                ...['glow', 'fire', 'smoke', 'star', 'orb', 'ring', 'spot', 'flame'].map((s) => f.sprites.filter((p) => p.shape === s).length),
+                f.beams.length,
+                f.boxes.length,
+                f.lights.length,
+                f.scorch.length,
+                ...[...f.removed].sort((a, b) => a - b),
+            ];
+        });
         const actual = execFileSync(executable, ['--ground-timeline', file], {
             input: input(samples),
             encoding: 'utf8',
@@ -253,13 +263,16 @@ try {
         actual.forEach((line, i) => {
             const row = line.split(' ').map(Number);
             assert.deepEqual(
-                [...row.slice(0, 6), ...row.slice(6).sort((a, b) => a - b)],
+                [...row.slice(0, 13), ...row.slice(13).sort((a, b) => a - b)],
                 expected[i],
                 `seed ${seed}, t=${samples[i]}`,
             );
         });
         console.log(`seed ${seed}: ${samples.length} matching samples`);
-        const native = nativeFrames(
+        if (!page) continue;
+        await page.setViewport({ width, height });
+        await page.evaluate((c) => window.selectScene(c), { ...camera, level });
+        const native = driver.nativeFrames(
             chrome,
             executable,
             ['--ground-fx', file],
@@ -283,5 +296,5 @@ try {
         }
     }
 } finally {
-    await browser.close();
+    await browser?.close();
 }
