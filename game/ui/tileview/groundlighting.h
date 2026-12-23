@@ -23,7 +23,9 @@ struct GroundLighting
 	std::vector<Vec3<float>> direct;
 	int index(Cell c) const { return c.x + size.x * (c.y + size.y * c.z); }
 	double path(Point from, Point to) const;
-	void trace(Point position, Point color, double radius, double power, bool active);
+	// A beam shines along aim, out to the cosine at its edge. Below -1 is all around.
+	void trace(Point position, Point color, double radius, double power, Point aim, double edge,
+	           bool active);
 	void bounce();
 };
 } // namespace OpenApoc
