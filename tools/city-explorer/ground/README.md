@@ -264,6 +264,11 @@ loaded. Until then the object's place is empty, and the page says when a file co
 be loaded. Parts without a picture that shine, such as lamps, keep the file's emission
 and roughness.
 
+A kind that Vanilla draws too, from `props/*.js` or `chairs.js`, can also set `model`.
+`models` names other files by tag, such as `'04F78'` for one in another color, or by
+shape. The kind needs no `copies`, `build` or `surface`: every tag keeps its place and
+turn, and Vanilla keeps its shape. The whole model must fit in the tile.
+
 Older kinds use `import_model.py`, which simplifies a GLB to a triangle budget and
 palette colors, and `props/enhanced/library.js`, which draws the result. New ones should
 use `model`.
