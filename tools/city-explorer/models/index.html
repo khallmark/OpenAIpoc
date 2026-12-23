@@ -56,7 +56,7 @@
   figure { position: relative; margin: 0; min-width: 0; min-height: 0; overflow: hidden; outline: 1px solid var(--line); }
   figure canvas, figure img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
   figure img { inset: 3.8rem 0 0; height: calc(100% - 3.8rem); }
-  figure.none img { display: none; }
+  figure.none :is(img, canvas) { display: none; }
   figcaption { position: absolute; inset: 0 0 auto; padding: .45rem .65rem; background: linear-gradient(#171b20e6, #171b2099); font-size: .82rem; line-height: 1.35; }
   figcaption b { display: block; font-size: .95rem; }
   figure.none { background: #1b2026; color: var(--soft); }
@@ -88,6 +88,7 @@
     body #topbar .bar, body #topbar .menu { width: auto; }
     body #topbar .bar button { flex: 1; justify-content: center; padding: 0 7px; }
     body #topbar :is(#factions, #hours) button { padding: 0 4px; }
+    body #topbar #categories button { flex: 1 1 auto; padding: 0 3px; font-size: .75rem; }
     #places { grid-area: 1 / 1 / 2 / 4; }
     #categories { grid-area: 2 / 1 / 3 / 3; }
     #display { grid-area: 2 / 3; }
@@ -156,6 +157,7 @@ import { T, createStage, load, play as start, release, attach, steady, wear, bou
 import { oldVersions, hulls, align, drawOld } from "./old.js";
 import { openEffects } from "./effects.js";
 import { lab, trial, openLab } from "../vehicles/hull.js";
+import { shelves } from "../ground/props/enhanced/index.js";
 const $ = (q) => document.querySelector(q), canvas = $("canvas");
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const stage = createStage(canvas);
@@ -172,14 +174,22 @@ for (const r of rows) {
   const ids = r.state === "missing" ? [r.name.toLowerCase().replace(/\W+/g, "-")] : r.looks ?? [r.model];
   for (const id of ids) if (id && !names.has(id)) names.set(id, r);
 }
+// The checklist holds what the game's data names. Props are map tiles without a
+// name, so the maps' own prop list says which there are.
+const PROP_SIDES = { alienPlants: "alien", alienTubes: "alien", ufoFittings: "alien", baseEquipment: "xcom" };
+for (const [family, ids] of shelves) {
+  const group = family.replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`);
+  for (const id of ids) if (!names.has(id)) names.set(id, { name: id.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()), group, model: id, kind: "prop", factions: PROP_SIDES[family] ?? "civilian" });
+}
 // Links to the Characters viewer used the names of the original art.
 const LOOKS = { over: "overspawn", gang: "gangster-1", gang2: "gangster-2", robo1: "android-1", robo2: "android-2", robo3: "android-3", robo4: "android-4", chrys1: "chrysalis", chrys2: "chrysalis-budded", mwegg1: "multiworm-egg", mwegg2: "multiworm-egg-turned" };
 const linked = () => {
   const key = location.hash.slice(1);
   return [key, LOOKS[key], key && [...names].find(([, r]) => r.art?.replace(/^(xcom\d)[a-e]$/, "$1") === key)?.[0]].find((id) => names.has(id));
 };
-const CATEGORIES = { vehicles: "Vehicles", equipment: "Equipment", models: "Models" };
-const categoryOf = (id) => { const { group } = names.get(id); return CRAFT.includes(group) ? "vehicles" : group.endsWith("equipment") ? "equipment" : "models"; };
+const CATEGORIES = { vehicles: "Vehicles", equipment: "Equipment", models: "Models", props: "Props" };
+const isProp = (id) => names.get(id).kind === "prop";
+const categoryOf = (id) => { const { group } = names.get(id); return isProp(id) ? "props" : CRAFT.includes(group) ? "vehicles" : group.endsWith("equipment") ? "equipment" : "models"; };
 // Equipment lists its factions in the checklist. People and craft have a group each.
 const FACTIONS = { xcom: "X-Com", civilian: "Civilian", alien: "Alien" };
 const SIDES = { agents: "xcom", "X-COM craft": "xcom", aliens: "alien", "alien ships": "alien", "other people": "civilian", "other vehicles": "civilian" };
@@ -395,7 +405,7 @@ async function compare(mine, box) {
   if (!state.shown.old && box) return;
   if (!version) {
     const art = !hulls && (CRAFT.includes(row.group) || row.group === "vehicle equipment");
-    return tell("old", false, art ? "Painted with original art, which this copy of the site was built without." : "The old viewers never had a model of this.");
+    return tell("old", false, isProp(state.id) ? "Older shapes of props are not shown here." : art ? "Painted with original art, which this copy of the site was built without." : "The old viewers never had a model of this.");
   }
   try {
     const next = await version.load(stage.renderer, carried());
@@ -435,6 +445,7 @@ async function sprite(mine) {
   if (!state.shown.sprite) return;
   await packed;
   if (mine !== job) return;
+  if (isProp(state.id)) return tell("sprite", false, `The sprite file has no map props. Its place in the game's tiles: ${model.info.covers.join(", ")}.`);
   if (!pack) {
     const pick = make("input", { type: "file", accept: ".json,application/json", hidden: true, onchange: async () => {
       try {
@@ -626,7 +637,7 @@ function options(info) {
     if (!model.clips.length) list.push(tick("play", "Play", state.play, (v) => { state.play = v; if (!v) work(); }));
   }
   if (names.get(state.id).damaged) list.push(tick("damaged", "Damaged", state.damaged, (v) => { state.damaged = v; show(); }));
-  if (info.inferred) list.push(make("p", { textContent: `Not shown in the original art: ${info.inferred.join("; ")}.` }));
+  if (info.inferred) list.push(make("p", { textContent: `Not shown in the original art: ${[info.inferred].flat().join("; ")}.` }));
   const heading = (textContent) => make("h3", { textContent });
   box.replaceChildren(...(carry.length ? [heading(info.kind === "agent" ? "Armament and armour" : "Loadout"), ...carry] : []), ...(list.length ? [heading("View"), ...list] : []));
   if (held) document.getElementById(held)?.focus();
@@ -678,7 +689,7 @@ function browse(open) {
 $("#all").onclick = () => browse($("#gallery").hidden);
 
 // ---- Categories and factions ---------------------------------------------
-const starts = { vehicles: "hawk-air-warrior", equipment: "megapol", models: "xcom-agent" }; // later the last one seen
+const starts = { vehicles: "hawk-air-warrior", equipment: "megapol", models: "xcom-agent", props: "four-poster-bed" }; // later the last one seen
 const listed = (id) => categoryOf(id) === state.category && (!state.faction || sides.get(id).has(state.faction));
 const category = choice("#categories", CATEGORIES, (v) => narrow({ category: v }));
 const faction = choice("#factions", { "": "All", ...FACTIONS }, (v) => narrow({ faction: v }));
@@ -703,7 +714,7 @@ function filter() {
   $("#selector h2 span").textContent = `${CATEGORIES[state.category]} (${count})`;
   $("#none").hidden = count > 0;
   $("#none").textContent = `No ${place} with that name. Try another category or All.`;
-  $("#gallery p").textContent = `${count} ${place}. Choose one to see it beside its sprite and UFOpaedia picture.`;
+  $("#gallery p").textContent = `${count} ${place}. Choose one to ${state.category === "props" ? "turn it around" : "see it beside its sprite and UFOpaedia picture"}.`;
 }
 /** Change the category or faction, as one step for the Back button. */
 function narrow(change) {
