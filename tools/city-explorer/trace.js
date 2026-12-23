@@ -72,9 +72,10 @@ export function buildScene(vertices, {instances, batches}) {
 
 /** Which fixed lamps light each tile. Three texels a tile: the eight strongest
  *  lamps there, counted from 1, and what to scale them by to stand in for the
- *  rest. Then two a lamp: place and size, color and range. */
+ *  rest. Then two a lamp: place and size, color and range. `reaches` says whether
+ *  a lamp can light a tile at all. */
 export const LAMPS=8;
-export function lampGrid([w,h,d], lamps) {
+export function lampGrid([w,h,d], lamps, reaches=()=>true) {
     const tiles=w*h*d, found=new Map(), data=new Float32Array((3*tiles+2*lamps.length)*4);
     lamps.forEach(({position,color,radius,intensity},n)=>{
         // Every lamp shines from the middle of its tile. A wall lamp's own casing
@@ -89,6 +90,7 @@ export function lampGrid([w,h,d], lamps) {
             const away=[[px,x*24,24,1],[py,y*24,24,1],[pz,z*20,20,1.633]].map(([v,low,size,k])=>Math.max(low-v,0,v-low-size)*k);
             const far=Math.hypot(...away);
             if (far>=range) continue;
+            if (!reaches(x,y,z,position)) continue;
             const i=x+w*(y+h*z), share=Math.max(...power)*(1-(far/range)**2)**2/(far*far+144);
             if (!found.has(i)) found.set(i,[]);
             found.get(i).push([share,n+1]);
@@ -100,6 +102,32 @@ export function lampGrid([w,h,d], lamps) {
         data[12*i+8]=sum(list)/sum(best);
     }
     return data;
+}
+
+/** The same for a whole map, without the lamps that cannot shine. The original
+ *  buries many in solid rock, and those must not take a tile's few places. */
+export function mapLamps(vertices, {size,instances,batches}, lamps) {
+    const [w,h,d]=size, rock=new Uint8Array(w*h*d), slabs=new Uint8Array(w*h*d), at=(x,y,z)=>Math.floor(x)+w*(Math.floor(y)+h*Math.floor(z));
+    for (const {start,count,copies,offset,glass} of batches) {
+        const kind=instances[offset/2+3]&3;
+        if (glass || kind===1 || kind===2) continue;
+        // A block is solid by the viewer's rule in fillsTile(): its top covers the tile.
+        let top=0;
+        if (kind) for (let i=start;i<start+count;i+=3) {
+            const [a,b,c]=[0,1,2].map(n=>vertices.subarray(8*(i+n),8*(i+n)+6));
+            if (Math.min(a[2],b[2],c[2])>18 && a[5]>.9) top+=Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
+        }
+        if (!kind || top>500) for (let i=offset/2;i<offset/2+4*copies;i+=4) (kind ? rock : slabs)[at(instances[i],instances[i+1],instances[i+2])]=1;
+    }
+    return lampGrid(size,lamps.filter(({position:[x,y,z]})=>!rock[at(x/24,y/24,z/20)]),(x,y,z,[px,py,pz])=>{
+        // The camera may have cut away what stands between them, so no ray would
+        // meet it. Look for a floor at each storey it crosses, then for rock.
+        const dx=px/24-x-.5, dy=py/24-y-.5, dz=pz/20-z-.5, blocked=(from,k,storey)=>from[at(x+.5+dx*k,y+.5+dy*k,storey)];
+        const storey=Math.floor(pz/20), steps=Math.max(1,Math.ceil(2*Math.hypot(dx,dy,dz)));
+        for (let s=Math.min(z,storey)+1;s<=Math.max(z,storey);s++) if (blocked(slabs,(s-z-.5)/dz,s)) return false;
+        for (let n=0;n<=steps;n++) if (blocked(rock,n/steps,z+.5+dz*n/steps)) return false;
+        return true;
+    });
 }
 
 /** The Ground map as textures. */
@@ -142,7 +170,7 @@ export function createTracer(gl) {
         /** The lamps of this map, again after damage changes the list. */
         lamps(lamps) {
             lampMap??=gl.createTexture();
-            if (lit!==lamps) { lit=lamps; upload(lampMap,lampGrid(map.size,lamps)); }
+            if (lit!==lamps) { lit=lamps; upload(lampMap,mapLamps(corners,map,lamps)); }
             return lampMap;
         },
         load(vertices,next) {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {tree, buildScene, lampGrid, LAMPS} from './trace.js';
+import {tree, buildScene, lampGrid, mapLamps, LAMPS} from './trace.js';
 
 // Boxes of uneven size and spacing, so a wrong split or link shows.
 const boxes=Float32Array.from({length:37},(_,i)=>i).reduce((out,i)=>{
@@ -61,4 +61,22 @@ test('each tile lists its strongest lamps and makes up for the rest', () => {
     assert.equal(tile(3,1,0)[8],1);
     const crowd=lampGrid(size,[...lamps,lamp(12,156,1)]), at=12*(9*6);
     assert.ok(Math.abs(crowd[at+8]-(LAMPS+1)/LAMPS)<1e-6);
+});
+
+test('lamps in solid rock take no place, and one upstairs shines down only where the floor is open', () => {
+    // A floor slab, and a block whose top covers its tile.
+    const top=[[0,0,20],[24,0,20],[0,24,20],[24,0,20],[24,24,20],[0,24,20]];
+    const vertices=Float32Array.from(top.flatMap(p=>[...p,0,0,1,0,0])), size=[9,3,2];
+    // Rock fills the back row upstairs. The floor upstairs stops at x=6.
+    const rock=Array.from({length:9},(_,x)=>[x,0,1,3]), floor=Array.from({length:6},(_,x)=>[x,1,1,0]);
+    const map={size,instances:Uint16Array.from([...rock,...floor].flat()),
+        batches:[{start:0,count:6,copies:9,offset:0},{start:0,count:6,copies:6,offset:72}]};
+    const lamp=(x,y)=>({position:[24*x+12,24*y+12,31],color:[1,1,1],radius:48,intensity:1});
+    const data=mapLamps(vertices,map,[...rock.map(([x])=>lamp(x,0)),lamp(5,1),lamp(7,1)]);
+    const listed=(x,y,z)=>[...data.subarray(12*(x+9*(y+3*z)),12*(x+9*(y+3*z))+LAMPS)].filter(Boolean);
+    // From the lamp over x=7, light passes the floor's level at x=6.45 on its way
+    // to tile 5, and meets the floor at x=5.93 on its way to tile 4.
+    assert.deepEqual(listed(5,1,0),[2]);
+    assert.deepEqual(listed(4,1,0),[]);
+    assert.deepEqual(listed(5,1,1),[1,2]);
 });
