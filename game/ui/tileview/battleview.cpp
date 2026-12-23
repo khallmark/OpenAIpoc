@@ -634,6 +634,10 @@ BattleView::BattleView(sp<GameState> gameState)
 			{
 				this->battle.battleViewSelectedUnits.remove({&*this->state, u->id});
 			}
+			if (this->battle.battleViewSquadIndex == index)
+			{
+				this->battle.battleViewSquadIndex = -1;
+			}
 			return;
 		}
 		if (baseForm->findControlTyped<CheckBox>("BUTTON_SQUAD_ASSIGN")->isChecked())
