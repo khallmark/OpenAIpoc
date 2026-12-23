@@ -76,21 +76,6 @@ function giltChair(k) {
     }
 }
 
-// Two of them put away seat to seat. The upper one is turned over about the
-// middle of the cushions and leans, so its crest hangs just clear of the floor.
-function giltStack(k) {
-    giltChair(k);
-    const c=Math.cos(176*Math.PI/180), s=Math.sin(176*Math.PI/180), ahead=1, middle=7.56;
-    k.within(([x,y,z])=>{
-        const u=y-ahead, v=(z-middle)*tall;
-        return [x,ahead+c*u+s*v,middle+(c*v-s*u)/tall];
-    },()=>{
-        giltChair(k);
-        // Turned up, the seat shows the cloth panel under its frame.
-        k.loft([5.26,5.3].map(z=>ring(16,3.5,3.3,.72).map(([x,y])=>[x,y+.2,z])),101);
-    });
-}
-
 // Mitered inset of a [y,z] outline that runs counterclockwise.
 export function inset(outline,by) {
     const p=outline.map(([y,z])=>[y,z*tall]), n=p.length;
@@ -163,7 +148,8 @@ export default [{name:'White side chair',build:sized(.92,sideChair),tags:{
     '10F142':{at:[12.9,15.1],yaw:0,look:black},'10F143':{at:[12.5,12],yaw:195,look:black},
     '28F98':{at:[8.9,11.1],yaw:0,look:ivory},'28F99':{at:[8.5,8],yaw:195,look:ivory},
     '30F82':{shape:'open',at:[8.9,11.1],yaw:0,look:black},
-}},{name:'Gilt dining chair',build:sized(.93,(k,shape)=>(shape==='stack' ? giltStack : giltChair)(k)),tags:{
+}},{name:'Gilt dining chair',build:sized(.93,giltChair),tags:{
+    // `stack` picks the library model of two chairs. Vanilla draws only the lower one.
     // 15F188, 15F189 and 50F127 reach over the edge of their tile, up to the table they face.
     '15F188':{at:[12,19.75],yaw:0},'15F189':{at:[19.75,14.5],yaw:270},'15F190':{at:[6.5,12.25],yaw:90},
     '15F191':{at:[11.25,6.5],yaw:180},'15F192':{shape:'stack',at:[12.5,14.75],yaw:225},'15F193':{at:[14,14.75],yaw:315},
