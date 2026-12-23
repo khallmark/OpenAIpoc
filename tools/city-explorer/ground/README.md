@@ -261,9 +261,11 @@ loaded. Until then the object's place is empty, and the page says when a file co
 be loaded. Parts without a picture that shine, such as lamps, keep the file's emission
 and roughness. Start the name of a `glow` material with `screen`, such as
 `slot-machine.screen-bright.glow`, and its faces play like a screen. With `blink` they
-pulse like a lamp. Both also light the room. `exchange` names two materials without a
-picture that trade places on the front half, for sprites that have a craft's beacons the
-other way round.
+pulse like a lamp. Both also light the room. A `glass` material with an alpha below .5 is a
+clear pane. It is drawn after the solid parts in one even tint, casts no shadow and mirrors
+nearby lamps. Give it only the face that looks out, so two layers never overlap. Glass with
+a higher alpha is drawn solid. `exchange` names two materials without a picture that trade
+places on the front half, for sprites that have a craft's beacons the other way round.
 
 A kind that Vanilla draws too, from `props/*.js` or `chairs.js`, can also set `model`.
 `models` names other files by tag, such as `'04F78'` for one in another color, or by
