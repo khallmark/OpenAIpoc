@@ -57,12 +57,14 @@ async function remaster(fleet){
   const effects=createEffects(craft,carried);
   return {...pen.upload(craft.root),radius:size.length()*.56,effects,muzzle:tip&&[-tip.x,tip.z,tip.y]};
  }
- // `device` is one more item for every craft, such as a cloak.
+ // `device` is one more item for every craft, such as a cloak. A craft that
+ // cannot be loaded keeps what it had and does not hold back the others.
  let fitting=0;
  async function outfit(device){
-  const mine=++fitting,next=await Promise.all(Object.entries(REMASTERED).filter(([,name])=>named.has(name)).map(async([key,name])=>
-   [fleet[key],await fitted(name,[...portraits[key][3].split(' · '),...device?[device]:[]])]));
+  const mine=++fitting,next=await Promise.all(Object.entries(REMASTERED).map(async([key,name])=>
+   [fleet[key],await fitted(name,[...portraits[key][3].split(' · '),...device?[device]:[]]).catch(e=>console.warn(`${name} could not be loaded.`,e))]));
   for(const [part,craft] of next){
+   if(!craft)continue;
    const old=mine===fitting?models.get(part):craft;
    if(mine===fitting)models.set(part,craft);
    if(old)pen.release(old);

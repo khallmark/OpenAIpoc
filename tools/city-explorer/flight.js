@@ -162,7 +162,7 @@ for(const button of models)button.onclick=()=>{
  nameEquipment();$('portrait').click();
 };
 function nameEquipment(){
- $('equipment').textContent=arriving?'Loading…':remastered?portraits[selectedCraft][3]:'The craft models could not be loaded.';
+ $('equipment').textContent=arriving?'Loading…':remastered?.models.has(fleet[selectedCraft])?portraits[selectedCraft][3]:'This craft could not be loaded.';
 }
 // The library also has craft that never flew in this viewer.
 $('others').onchange=async()=>{
