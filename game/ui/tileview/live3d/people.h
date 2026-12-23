@@ -6,6 +6,7 @@
 #include <GLES3/gl3.h>
 #include <array>
 #include <fstream>
+#include <functional>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/mat4x4.hpp>
 #include <map>
@@ -86,6 +87,23 @@ class People
 		bool share = false;
 	};
 	using Pose = std::vector<glm::mat4>;
+	// Who is drawn for a unit: its body and the suits on it, null where it wears none.
+	struct Outfit
+	{
+		Model *body = nullptr;
+		std::array<Model *, 5> worn{};
+	};
+	// The top of a lying body around its feet, one height for each square texel.
+	using Relief = std::vector<float>;
+	struct Lying
+	{
+		const OABattleUnit *unit;
+		const Relief *relief;
+		glm::mat4 inverse; // from the map to the body
+		float base, share; // height of the floor it lies on; how far it has fallen
+	};
+	// How high the bodies below a point of the model reach.
+	using Under = std::function<float(const glm::vec3 &)>;
 
 	std::ifstream file;
 	int64_t base = 0;
@@ -95,6 +113,8 @@ class People
 	std::map<std::string, Model> models;
 	std::unordered_map<std::string, std::vector<Model *>> covers;
 	std::vector<std::string> names;
+	std::map<std::string, Relief> reliefs;
+	std::vector<Lying> lying; // of the frame being drawn
 	GLuint program = 0;
 	std::unordered_map<std::string, GLint> places;
 
@@ -105,9 +125,12 @@ class People
 	bool load(Model &model);
 	bool prepare();
 	Pose pose(const Model &model, const std::vector<Step> &steps, float lean,
-	          const glm::vec3 *support) const;
+	          const glm::vec3 *support, const Under &under = nullptr, float stiff = 0) const;
 	std::vector<Step> steps(const OABattleUnit &unit, const Model &model, int hands,
 	                        double seconds) const;
+	Outfit outfit(const OABattleUnit &unit);
+	glm::mat4 placed(const Model &model, int node, const Pose &pose, const Model *wearer) const;
+	const Relief &relief(const OABattleUnit &unit, const Outfit &outfit);
 	void render(Model &model, const Pose &pose, const glm::mat4 &place, float opacity,
 	            const char *only = nullptr, const Model *wearer = nullptr);
 	bool person(OABattleUnit &unit, const GroundCamera &camera, double seconds, GroundFx &fx);
