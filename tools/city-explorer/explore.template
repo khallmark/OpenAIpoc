@@ -402,7 +402,26 @@
           },
           fit:()=>fit,
           ready:()=>requestedMode==null,
-          busy:()=>flying||battleOn,
+          busy:()=>flying||battleOn&&!battlePanel.hidden,
+          locked:()=>!picture.hidden,
+          /** Set up a battle without its own controls, or clear it away. False if any craft could not be loaded. */
+          async stage(seed){
+           if(seed===null){if(battleOn)closeBattle();return}
+           openFleet();
+           if(scene?.seed!==seed){closeBattle(true);scene=stage(seed)}
+           battleOn=true;battleT=0;intact=false;cameraName='free';
+           // The craft models load after the page.
+           while(arriving)await new Promise(requestAnimationFrame);
+           const complete=scene.crafts.every(({model})=>remastered?.models.has(fleet[model]));
+           if(!complete)closeBattle();
+           return complete;
+          },
+          seek:t=>{battleT=t},
+          battleView(name){battleCamera(name);cameraName='free';return [X,Y,Z,angle,tilt,s]},
+          battleState:t=>({events:scene.shots.filter(shot=>shot.t0<=t).map(shot=>`${shot.w.id} at ${shot.t0.toFixed(3)}`),
+           blasts:scene.effects.filter(effect=>effect.t<=t).length,falls:[...scene.ruin.values()].filter(b=>b.fall<=t).map(b=>b.fall),
+           actors:scene.crafts.filter(craft=>t>=craft.from&&t<craft.to).map(craft=>pose(craft,t)),
+           effects:[stageCity().length,alphaCount,addCount]}),
           clear:()=>{if(flying)$('land').click();if(battleOn)closeBattle();range.close()}
          }));
          try{window.tour=await demo;window.tour.start(shot)}

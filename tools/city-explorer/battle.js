@@ -669,6 +669,8 @@ void main(){
 })();
 // Called before the city draws: damage, shadows and scars for this moment.
 function stageCity(){
+ // Battle, Weapons and the tour all start here. Build the shaders before the first frame.
+ if(!particles){particles=particleProgram();holedDepth();gl.useProgram(activeProgram)}
  const t=intact?0:battleT,scars=[],lights=[];
  let signature=0;
  const texel=new Float32Array(4);
@@ -881,10 +883,10 @@ function frameWide(){
  // 95 voxels out and 90 up or down. Rising smoke, debris and the fading ring may leave.
  for(const z of [Math.max(0,crash[2]-90),crash[2]+90])for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]])
   points.push([crash[0]+i*95,crash[1]+j*95,z]);
- const top=battlePanel.getBoundingClientRect().bottom+10;
+ const top=Math.max(header.getBoundingClientRect().bottom,battlePanel.getBoundingClientRect().bottom)+10;
  // On narrow screens the map controls reach the middle of the view too.
  let bottom=innerHeight-70;
- for(const el of [$('nav'),document.querySelector('footer aside')]){
+ for(const el of [$('nav'),document.querySelector('footer aside'),$('tour')]){
   const r=el?.getBoundingClientRect();
   if(r?.height&&r.top>innerHeight/2&&r.right>innerWidth*.25&&r.left<innerWidth*.75)bottom=Math.min(bottom,r.top);
  }
@@ -930,8 +932,6 @@ function openBattle(seed=1,t=0,camera='wide',autoplay=true){
  if(!scene||scene.seed!==seed){closeBattle(true);scene=stage(seed)}
  battleOn=true;battlePanel.hidden=false;document.body.classList.add('fighting');
  $('battle').setAttribute('aria-pressed',true);$('battleSeed').textContent=`Seed ${seed}`;
- // Build the replay's shaders now, not in the middle of it.
- particles??=particleProgram();holedDepth();gl.useProgram(activeProgram);
  battleCamera(camera);battleT=clamp(t,0,BATTLE_LENGTH);play(autoplay);
 }
 function closeBattle(keepPanel=false){
