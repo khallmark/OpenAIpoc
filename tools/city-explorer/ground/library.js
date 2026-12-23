@@ -1,6 +1,8 @@
 // Puts the model library's GLB files on the maps. The maps cut every object at
 // its tile edges and draw all copies of a tile together, so the files are read
 // into the props' own vertices here instead of being drawn by models/live.js.
+import {gameCode, GAME_CODES} from './casino.js';
+
 const TYPES={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};
 const WIDTH={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
 
@@ -37,7 +39,7 @@ export function readModel(buffer) {
         const color=(p.baseColorFactor ?? [1,1,1]).slice(0,3), light=Math.max(...emissiveFactor)*(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
         // `shine` is how much light it gives off, in shares of its own color.
         const [part,slot]=name.split('.').slice(-2);
-        return {name:name.slice(name.indexOf('.')+1),slot,moves:slot==='glow' ? MOTIONS[part.split('-')[0]] : undefined,color,textured:p.baseColorTexture!==undefined,rough:p.roughnessFactor ?? 1,shine:light/Math.max(.001,...color)};
+        return {name:name.slice(name.indexOf('.')+1),slot,...(slot==='glow' && {moves:MOTIONS[part.split('-')[0]],game:gameCode(part)}),color,textured:p.baseColorTexture!==undefined,rough:p.roughnessFactor ?? 1,shine:light/Math.max(.001,...color)};
     });
     // The library has y up and z ahead of the nose. Maps are mirrored.
     const turn=([x,y,z])=>[x,z,y];
@@ -155,7 +157,7 @@ export function arrange(ids) {
         }
         spots.set(id,{...spot,coat});
     }
-    if (layers>255) throw Error('Too many prop pictures');
+    if (layers>255-GAME_CODES) throw Error('Too many prop pictures');
     return {side,layers,spots};
 }
 
@@ -166,7 +168,7 @@ export function modelFaces(id, exchange=[]) {
     return faces.map(face=>{
         const {corners}=face, ahead=corners.every(({at})=>at[1]>0), k=ahead ? pair.findIndex(f=>f?.material===face.material) : -1;
         const {material,ink}=k<0 ? face : pair[1-k];
-        const {slot,moves,textured,rough,shine}=materials[material];
-        return {corners,ink,rough,shine,moves,coated:Boolean(coat && textured),surface:SURFACES[slot] ?? 'matte'};
+        const {slot,moves,game,textured,rough,shine}=materials[material];
+        return {corners,ink,rough,shine,moves,game,coated:Boolean(coat && textured),surface:SURFACES[slot] ?? 'matte'};
     });
 }

@@ -211,7 +211,8 @@ if(CITY_RENDERER_JS)
 		get_filename_component(city_dir "${CITY_RENDERER_JS}" DIRECTORY)
 		set(shader_baker "${CMAKE_SOURCE_DIR}/tools/bake_viewer_shaders.mjs")
 		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs"
-			"${city_dir}/scene-light.js" "${city_dir}/surface-light.js")
+			"${city_dir}/scene-light.js" "${city_dir}/surface-light.js"
+			"${city_dir}/ground/casino.js")
 		file(GLOB materials CONFIGURE_DEPENDS "${city_dir}/materials/*.js")
 		list(APPEND shader_inputs ${materials})
 		if(EXISTS "${city_dir}/study.js")
