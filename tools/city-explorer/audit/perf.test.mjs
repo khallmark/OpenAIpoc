@@ -51,3 +51,24 @@ test('panning reuses the sun map', () => open(same, async (page, url) => {
         assert.ok(passes <= most, `${passes} sun maps in 24 steps`);
     }
 }));
+
+test('a city behind the Back button frees its graphics memory and keeps its camera', () => open(same, async (page, url) => {
+    await city(page, url, 1);
+    await page.run(`perf.pose([1234,987,40,.5,.6,3],12);
+        addEventListener('pagehide',()=>sessionStorage.lost=document.getElementById('city').getContext('webgl2').isContextLost())`);
+    await city(page, url, 2);
+    const lost = await page.run('sessionStorage.lost');
+    // Without a page kept for Back there is nothing to free.
+    if (lost === undefined) return;
+    assert.equal(lost, 'true', 'the hidden city let go of its context');
+    await page.run('void setTimeout(()=>history.back())');
+    for (let i = 0; i < 300; i++) {
+        await new Promise(done => setTimeout(done, 100));
+        const state = await page.run(`window.battlePose&&window.perf&&!document.getElementById('city').getContext('webgl2').isContextLost()&&new URL(location.href).searchParams.get('map')==='1'?battlePose():null`).catch(() => null);
+        if (!state) continue;
+        assert.deepEqual(state.slice(0, 2), [1234, 987]);
+        assert.equal(state[5], 3);
+        return;
+    }
+    assert.fail('the first city did not come back');
+}));
