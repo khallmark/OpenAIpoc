@@ -7,6 +7,11 @@ from cabinet_parts import *
 USES = ["cabinet_parts.py"]
 
 
+def button(p, x, d, z, r, mat):
+    """A round knob, domed by its baked normals."""
+    p.loft([[(a, y, b) for a, b in ring(7, q * r, x, z)] for q, y in ((1, d), (0.6, d + 1.05 * r))], mat, (False, True), True)
+
+
 def painted(p, M, name):
     """Two doors and a bank of drawers between wooden ends."""
     M.paintwork("top", 0x8AAEDB, 0x6E92C4, 0.35)
@@ -16,19 +21,19 @@ def painted(p, M, name):
     M.steel("knob", 0xDBDFE7, 0.2)
     D = 14
     p.board((-23.9, 0, 10.2), (23.9, D + 0.9, 11), M.top)
-    p.board((-22, 0.4, 0.9), (22, D - 0.8, 10.2), M.line, "lrt")
+    p.board((-22, 0.4, 0.9), (22, D - 0.8, 10.2), M.line, "lrbt")
     for s in (-1, 1):
         for y in (0.6, D - 0.5):
             x = s * 22.5
             p.board((x - 0.6, y - 0.6, 0), (x + 0.6, y + 0.6, 10.2), M.wood, "bt")
         a, b = sorted((s * 22, s * 22.7))
-        p.board((a, 1.2, 0.9), (b, D - 1.1, 10.2), M.wood, "kft" + ("r" if s < 0 else "l"))
+        p.board((a, 1.2, 0.9), (b, D - 1.1, 10.2), M.wood, "kfbt" + ("r" if s < 0 else "l"))
         a, b = sorted((s * 8, s * 21.8))
         p.front(a, 1.3, b, 9.9, D - 0.8, M.front, 0.55, 0.3)
-        p.knob(s * 10, D - 0.4, 5.4, 0.9, M.knob)
+        button(p, s * 10, D - 0.4, 5.4, 0.9, M.knob)
     for z in (1.3, 4.25, 7.2):
         p.front(-7.6, z, 7.6, z + 2.7, D - 0.8, M.front, 0.5)
-        p.knob(0.9, D - 0.3, z + 1.35, 0.85, M.knob)
+        button(p, 0.9, D - 0.3, z + 1.35, 0.85, M.knob)
 
 
 def sliding(p, M, name):
@@ -95,7 +100,7 @@ def plank(gap=None):
         M.own("knob", "claw", 0xE0702C, 0.3, 0.0, bevel=0)
         p.board((gap - 0.4, D - 0.6, 0.7), (gap + 0.3, D + 0.3, H - 0.45), M.trim, "kbt")
         for x, y in ((gap + 1.8, D - 0.6), (L - 2.4, D - 0.1)):
-            p.knob(x, y, 6.1, 1, M.knob)
+            button(p, x, y, 6.1, 1, M.knob)
     return draw
 
 
