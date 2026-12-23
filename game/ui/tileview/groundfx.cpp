@@ -642,7 +642,8 @@ struct FxStage
 			    {hold(V{p.x, p.y, floor + 8} + way * d),
 			     hold(V{p.x, p.y, std::min(s.room.stop[1].z - 4, floor + 46)} + way * far)});
 		}
-		scene.marks.push_back({s.end, {p.x, p.y, floor}, radius * 1.4, .9});
+		scene.marks.push_back(
+		    {s.end, {p.x + s.normal.x * 2, p.y + s.normal.y * 2, floor + 1}, radius * 1.4, .9});
 	}
 	void landing(FxEvent &s)
 	{
@@ -755,7 +756,7 @@ struct FxStage
 				for (int i = 0; i < 4; i++)
 					particles.push_back(
 					    {t, .6, p, away(10), -8, 0, 5, 12, {.42, .34, .27}, .5, Shape::Smoke});
-			scene.marks.push_back({t, p, 7, laser ? .8 : .45});
+			scene.marks.push_back({t, p + n * 2., 7, laser ? .8 : .45});
 			if (hit.part >= 0)
 				damage(hit.part, t, cue.power * (1 + rng()));
 			return;
@@ -843,7 +844,7 @@ struct FxStage
 				                     Shape::Glow});
 			}
 		size_t last = particles.size();
-		scene.marks.push_back({t, p, r * 1.3, 1});
+		scene.marks.push_back({t, p + n * 2., r * 1.3, 1});
 		for (int key : grid.order)
 			for (int i : grid.cells[key])
 			{

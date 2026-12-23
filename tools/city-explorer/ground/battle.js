@@ -390,7 +390,7 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
         burst(weapon.kind==='toxin' ? 10 : 7, () => ({t, life: .35+rng()*.3, at: p, v: away(160), g: 380, size: [1.6, .6], color: weapon.spark ?? [1,.85,.5], alpha: 1, shape: 'spark', add: true}));
         burst(2, () => ({t, life: .9+rng()*.6, at: p, v: away(16), g: -6, size: [4, 11], color: weapon.puff ?? [.5,.47,.42], alpha: .55, shape: 'smoke'}));
         if (weapon.kind === 'laser') burst(4, () => ({t, life: .6, at: p, v: away(10), g: -8, size: [5, 12], color: [.42,.34,.27], alpha: .5, shape: 'smoke'}));
-        tl.scorch.push({t, at: p, radius: 7, power: weapon.kind==='laser' ? .8 : .45});
+        tl.scorch.push({t, at: p.map((v, i) => v + n[i]*2), radius: 7, power: weapon.kind==='laser' ? .8 : .45});
         if (hit.part !== null) damage(tl, w, t, [hit.part], weapon.power * (1 + rng()), rng, colorOf, baseline, fallen, plan);
         return;
     }
@@ -414,7 +414,7 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
     });
     // Dust from what breaks joins the same list but is not held by the room.
     const own = tl.particles.slice(first);
-    tl.scorch.push({t, at: p, radius: r*1.3, power: 1});
+    tl.scorch.push({t, at: p.map((v, i) => v + n[i]*2), radius: r*1.3, power: 1});
     // Damage falls off with physical distance. Floor at ground level holds.
     const hitParts = [];
     for (const part of w.parts) {

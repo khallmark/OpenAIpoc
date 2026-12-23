@@ -18,10 +18,10 @@ async function blast() {
     const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
     gpu.setAtlas(pack);
     gpu.setMap(map);
-    function stage(id,at,yaw=Math.PI/4,pitch=.9,zoom=4,from=at) {
+    function stage(id,at,yaw=Math.PI/4,pitch=.9,zoom=4,from=at,normal=[0,0,1]) {
         // No damage, so the floor above stays.
         const tl={units:[],shots:[],blasts:[],debris:[],removals:[],particles:[],lights:[],scorch:[],hits:[],acts:[]}, w=world(map);
-        impactAt(tl,w,{...arsenal[id],power:0},id,0,{point:from,normal:[0,0,1],part:null},random(7),()=>[.5,.5,.5],spans(w),new Set(),{z:Math.floor(from[2]/20)});
+        impactAt(tl,w,{...arsenal[id],power:0},id,0,{point:from,normal,part:null},random(7),()=>[.5,.5,.5],spans(w),new Set(),{z:Math.floor(from[2]/20)});
         tl.particles.sort((a,b)=>a.t-b.t);
         const [u,v,z]=[at[0]-map.size[0]*12,at[1]-map.size[1]*12,at[2]-map.size[2]*10].map((n,i)=>n*(i===2 ? 2.30940108 : Math.SQRT2));
         const across=u*Math.sin(yaw)-v*Math.cos(yaw), up=z*Math.cos(pitch)-(u*Math.cos(yaw)+v*Math.sin(yaw))*Math.sin(pitch);
@@ -30,6 +30,7 @@ async function blast() {
             if (without==='all') Object.assign(fx,{sprites:[],beams:[],lights:[]});
             else if (without==='spark') fx.beams=[];
             else if (without==='light') fx.lights=[];
+            else if (without==='scorch') fx.scorch=[];
             else fx.sprites=fx.sprites.filter(s=>s.shape!==without);
             gpu.draw({yaw,pitch,zoom,x:-across*zoom,y:up*zoom,level,walls:true,mode:'model',lit:true,profile:'interior',spill:1,fx},0);
             const data=new Uint8Array(canvas.width*canvas.height*4);
@@ -50,7 +51,10 @@ async function blast() {
     const at=[276,924,63], big=stage('launcher',at), fire=stage('launcherIN',at), wall=stage('launcherIN',[14,300,44],Math.PI,.25);
     // The wall beside this blast ends 56 further on. Beyond it, the ring shows on the floor.
     const corner=stage('dimension',[292,226,22],Math.PI/4,.9,8,[264.3,159.8,30.4]);
+    // This fire burns against a wall. Behind that wall, stairs go down.
+    const stairs=stage('launcherIN',[302.4,60,22],Math.PI/4,.75,5,[302.4,48,31.2],[0,-1,0]);
     return {
+        scorch:{near:stairs(2,.6,'scorch',[0,1,.5,1]),behind:stairs(2,.6,'scorch',[0,1,0,.5]),floor:fire(4,2,'scorch')},
         corner:corner(2,.13,'ring',[.45,.55,.45,.55]),
         hidden:{blast:[.1,.5,1.5].map(t=>big(5,t)), fire:[.1,4,9].map(t=>fire(5,t)), wall:[.1,4,9].map(t=>wall(4,t))},
         blast:layers(big,{glow:.05,fire:.3,ring:.2,spark:.2,smoke:2,light:.1}),
@@ -63,9 +67,11 @@ let page;
 try {
     page=await launch({width:480,height:300,ratio:1});
     await page.go(server.url+'/audit/');
-    const {corner,hidden,...shown}=await page.run(`(${blast})()`);
-    if (process.env.SHOW) console.log(corner,hidden,shown);
+    const {scorch,corner,hidden,...shown}=await page.run(`(${blast})()`);
+    if (process.env.SHOW) console.log(scorch,corner,hidden,shown);
     assert.deepEqual(page.errors,[]);
+    assert(scorch.near>200 && scorch.floor>200,`a scorch mark does not show: ${JSON.stringify(scorch)}`);
+    assert.equal(scorch.behind,0,'a scorch mark must not show behind the wall that holds the fire');
     assert(corner>200,`the ring is cut off past the end of a wall: ${corner} pixels`);
     for (const [name,pixels] of Object.entries(hidden)) assert.deepEqual(pixels,[0,0,0],`${name}: an effect must not show through a floor or wall`);
     for (const [name,layers] of Object.entries(shown)) for (const [layer,pixels] of Object.entries(layers))

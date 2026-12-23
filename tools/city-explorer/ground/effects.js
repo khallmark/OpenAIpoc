@@ -34,6 +34,11 @@ vec3 fxSurface(vec3 lit, vec3 paint, vec3 world, vec3 normal) {
         float r=fxScorch[i].w, k=1.-smoothstep(r*.25,r,length(d));
         // The far side of the wall that was hit stays clean.
         k*=smoothstep(-3.,-1.,dot(normal,fxScorch[i].xyz-world));
+        if (k<.004) continue;
+#ifdef NEARBY_WALLS
+        // Nor does it pass through a wall or floor. Furniture does not stop it.
+        k*=smoothstep(.02,.2,nearbyPath(world+normal*vec3(3.,3.,2.),fxScorch[i].xyz));
+#endif
         rgb*=1.-.72*fxBurn[i].x*k*n;
         rgb+=vec3(1.,.38,.08)*fxBurn[i].y*k*k*n*.9;
     }

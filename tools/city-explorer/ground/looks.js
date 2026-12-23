@@ -252,7 +252,7 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
         puffs.push({from: hold([p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, c.floor+8]), to: hold([p[0]+Math.cos(a)*far, p[1]+Math.sin(a)*far, Math.min(room[2][1]-4, c.floor+46)])});
     }
     const lamp = [p[0]+c.n[0]*5, p[1]+c.n[1]*5, c.floor+9];
-    tl.scorch.push({t, at: [p[0], p[1], c.floor], radius: radius*1.4, power: .9});
+    tl.scorch.push({t, at: [p[0]+c.n[0]*2, p[1]+c.n[1]*2, c.floor+1], radius: radius*1.4, power: .9});
     act(tl, t, life, p, (age, out) => {
         const last = smooth((life-age)/(life*.15));
         for (const s of spots) {
