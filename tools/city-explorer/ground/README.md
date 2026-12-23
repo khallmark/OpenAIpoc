@@ -222,6 +222,15 @@ one, its finer shape. Both sets share tags, positions, colors and moving parts,
 so switching never changes the map or a firefight. Add `/enhanced` to a map link
 to open it that way.
 
+Enhanced also changes how the Police Station breaks. `debris.js` reads the finished
+fight and swaps its plain boxes for pieces of what broke. Storeys are treated as
+0.3 m of concrete with thin floorboards on top, so a broken floor drops mostly
+straight down, light parts fly out, and the heap is as deep as that slab makes when
+it lies loose. Holes keep a torn edge that shows both layers. There are never more
+pieces than boxes, and they can't change what breaks or when: `debris.test.mjs`
+checks both. All other tilesets still break into boxes. To add one, list its
+sprites by material at the top of `debris.js`.
+
 Parts drawn with `moving` animate: fan blades, screens, and lamps with their
 light beams. The renderer adds them after the cached still image, so a room
 without them costs nothing extra. Reduced motion holds them still.
