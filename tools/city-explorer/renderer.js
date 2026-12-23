@@ -287,7 +287,11 @@ vec3 surfaceLight(vec3 paint,vec3 n,vec3 sky,vec3 key,float visibility,float mir
  vec3 ray=reflect(-eye,N);
  // Rough surfaces see a blur of the whole sky, and smooth ones its horizon.
  vec3 seen=horizon*(.35+.65*smoothstep(-.25-m.x,.32+m.x,ray.z));
- vec3 rgb=body*(1.-mirror)+.8*toLinear(seen)*mirror;
+ vec3 mirrored=.8*toLinear(seen);
+ // The painter already put a reflection on every pane, brighter than the glass, so
+ // a dark street in it must not turn the pane darker than its art.
+ if(known==10)mirrored=max(mirrored,1.3*body);
+ vec3 rgb=body*(1.-mirror)+mirrored*mirror;
  rgb+=sun1*visibility*mirrorNight*sheenOf(N,eye,sceneSun,m.x)*mirror;
  rgb+=body*m.w*pow(1.-min(1.,facing),2.5);
  rgb=toDisplay(rgb);
