@@ -384,6 +384,61 @@ bool test_liner_timers()
 	return true;
 }
 
+// Candidate buildings must be listed by ID. Listing them by memory address sends a different
+// vehicle after a reload, because the reloaded buildings sit at other addresses.
+bool test_mission_building_order()
+{
+	GameState state;
+	TEST_REQUIRE(loadStartedGameState(state, commonPath, gamePath), "could not load city fixture");
+	auto city = state.current_city;
+	StateRef<Organisation> police{&state, "ORG_MEGAPOL"};
+	StateRef<VehicleType> type{&state, "VEHICLETYPE_POLICE_HOVERCAR"};
+	auto original =
+	    std::find_if(city->buildings.begin(), city->buildings.end(), [&](const auto &b)
+	                 { return b->owner == police && city->hasVehicleAccess(*b, *type); });
+	TEST_REQUIRE(original != city->buildings.end(), "no police building with vehicle access");
+	sp<Building> copies[2];
+	for (auto &copy : copies)
+	{
+		copy = mksp<Building>();
+		copy->city = city;
+		copy->owner = police;
+		copy->bounds = (*original)->bounds;
+		copy->buildingParts = (*original)->buildingParts;
+		copy->landingPadLocations = (*original)->landingPadLocations;
+	}
+	const UString ids[] = {"BUILDING_ORDER_A", "BUILDING_ORDER_B"};
+	Organisation::RecurringMission mission(0, 1, 1, 1, 1, {type},
+	                                       Organisation::MissionPattern::Target::DepartToSpace);
+	for (uint64_t seed = 1; seed <= 8; seed++)
+	{
+		// Swapping which object holds which ID reverses the address order and nothing else.
+		UString launchedFrom[2];
+		for (int swapped = 0; swapped < 2; swapped++)
+		{
+			police->buildings.clear();
+			std::vector<sp<Vehicle>> cars;
+			for (int i = 0; i < 2; i++)
+			{
+				copies[i ^ swapped]->currentVehicles.clear();
+				state.buildings[ids[i]] = copies[i ^ swapped];
+				StateRef<Building> building{&state, ids[i]};
+				police->buildings.push_back(building);
+				cars.push_back(city->placeVehicle(state, type, police, building));
+			}
+			state.rng.seed(seed);
+			mission.execute(state, city, police);
+			TEST_REQUIRE(cars[0]->missions.empty() != cars[1]->missions.empty(),
+			             "seed {0}: expected exactly one departure", seed);
+			launchedFrom[swapped] = ids[cars[0]->missions.empty() ? 1 : 0];
+		}
+		TEST_REQUIRE(launchedFrom[0] == launchedFrom[1],
+		             "seed {0}: launched from {1}, then {2} at swapped addresses", seed,
+		             launchedFrom[0], launchedFrom[1]);
+	}
+	return true;
+}
+
 bool test_parked_response()
 {
 	GameState state;
@@ -708,6 +763,7 @@ int main(int argc, char **argv)
 	                     {"future_return_not_active", test_future_return_not_active},
 	                     {"noon_traffic", test_noon_traffic},
 	                     {"liner_timers", test_liner_timers},
+	                     {"mission_building_order", test_mission_building_order},
 	                     {"flight_speed", test_flight_speed},
 	                     {"civilian_flight_timing", test_civilian_flight_timing},
 	                     {"parked_response", test_parked_response},

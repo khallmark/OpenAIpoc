@@ -32,12 +32,18 @@ export function groundLight(rig, rise, lights, wet = false) {
 
 export const nearbyGLSL = `
 #define NEARBY_LIGHT
+#ifdef NEARBY_BLOCKS
+#define NEARBY_WALLS
+#endif
 uniform int nearbyCount;
 uniform float nearbyRise;
 uniform vec4 nearbySource[${limit}], nearbyColor[${limit}];
 // From each source to the end of its trail; zero for a point.
 uniform vec3 nearbyTail[${limit}];
-#ifdef NEARBY_WALLS
+#ifdef NEARBY_BLOCKS
+// The city has buildings instead of tiles, and its shader defines this.
+float nearbyPath(vec3 from, vec3 to);
+#elif defined(NEARBY_WALLS)
 // One texel per tile: floor, wall on the low X edge, wall on the low Y edge,
 // and the height of the object standing in it. See lightWalls in the renderer.
 uniform highp sampler3D nearbyWalls;
