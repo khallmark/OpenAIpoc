@@ -267,9 +267,11 @@ if(CITY_RENDERER_JS)
 			add_custom_command(OUTPUT "${model_shaders}"
 				COMMAND ${CITY_NODE} "${shader_baker}" "${CITY_RENDERER_JS}" "${model_shaders}" models
 				DEPENDS "${CITY_RENDERER_JS}" "${city_dir}/models/live.js" "${city_dir}/reflections.js"
+					"${city_dir}/portals.js"
 					${shader_inputs} VERBATIM)
 			add_library(OpenApoc_Live3d MODULE EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp
-				tileview/live3d/air.cpp tileview/live3d/fleet.cpp tileview/citygl.cpp
+				tileview/live3d/air.cpp tileview/live3d/fleet.cpp tileview/live3d/gates.cpp
+				tileview/citygl.cpp
 				tileview/citylight.cpp ${CITY_MODEL_SOURCES} "${live_shaders}" "${model_shaders}")
 			target_include_directories(OpenApoc_Live3d PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/live3d"
 				"${CMAKE_CURRENT_BINARY_DIR}")

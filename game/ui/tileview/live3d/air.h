@@ -4,6 +4,7 @@
 #include "game/ui/tileview/tilerenderer.h"
 #include <GLES3/gl3.h>
 #include <array>
+#include <functional>
 #include <random>
 #include <vector>
 
@@ -17,8 +18,10 @@ class Air
   public:
 	// Draw the finished picture from the scene's colour, normals and depth. The camera is
 	// the one that drew them.
+	// Gates bend the finished city behind them, and the rain falls in front of both.
 	bool draw(const std::array<unsigned, 3> &targets, const CityCamera &camera,
-	          const OASceneFrame &frame, const CityLight &light, const CityLightMap &map);
+	          const OASceneFrame &frame, const CityLight &light, const CityLightMap &map,
+	          const std::function<bool()> &gates);
 
   private:
 	struct Vertex

@@ -6,8 +6,10 @@
 #include "library/vec.h"
 #include <array>
 #include <map>
+#include <set>
 #include <string>
 #include <tuple>
+#include <vector>
 
 namespace OpenApoc
 {
@@ -56,6 +58,20 @@ class TilePlugin
 		uint64_t ticks, struck;
 	};
 	std::map<UString, Shield> shields;
+	// The game moves a craft through a gate in one step and keeps no record of it. Compare the
+	// craft over the city with those of the last scene.
+	struct Crossing
+	{
+		int gate; // its place in City::portals
+		int way;  // 1 out of the gate, -1 into it
+		uint64_t ticks;
+	};
+	std::vector<Crossing> crossings;
+	std::map<UString, Vec3<float>> aloft;
+	std::set<UString> away; // between the two cities
+	UString watched;
+	uint64_t watchedAt = 0;
+	void watchGates(const GameState &state);
 
   public:
 	struct SceneCount

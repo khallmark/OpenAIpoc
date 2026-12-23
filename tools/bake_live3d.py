@@ -26,6 +26,7 @@ in bytes from there. All binary data is little endian:
   muzzle X Y Z                 one for each barrel
   halo X Y Z RADIUS R G B      light around the core of an energy weapon
   device lamps|sight R G B     what an item inside the hull shows outside it
+  opacity A                    of a part of the dimension gate
 
 MOVE is 0, or the number of the model's `move` line that places the part: a fan
 turns about its Z axis, a flame grows from ROOT on it and a gun kicks back along
@@ -33,6 +34,7 @@ it. The glow of a part that WORKS follows its engine or weapon. A model of a
 damaged craft has `:damaged` after its key. The models `effect:flame`,
 `effect:flash` and `effect:shield` are unit shapes of light from effects.glb and
 have no records. models/effects.js says how all of it looks. Colours are linear.
+The dimension gate is one model for each of its shapes, which portals.js moves.
 
 A vertex is eight floats: position, normal and texture coordinates. A model has
 three square RGB textures with full mip chains: colour at SIZE, then surface and
@@ -54,6 +56,7 @@ from PIL import Image
 
 LIBRARY = Path(__file__).parent / "city-explorer/models/glb"
 EFFECTS = LIBRARY.parent / "effects.glb"
+GATE = ("bubble", "pyramid", "edges", "cool", "hot")  # The parts of dimension-gate.glb
 SHAPES = ("flame", "flash", "shield")  # Its ring is for looks that the game does not draw.
 SHARP_ZOOM = 12  # Pixels per unit up to which the colour stays sharp
 TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
@@ -226,6 +229,16 @@ def texture_size(vertices: np.ndarray, indices: np.ndarray, limit: int) -> int:
     return size
 
 
+def paint_maps(pictures: dict[str, Image.Image], size: int) -> bytes:
+    """The three pictures with all their levels."""
+    pixels = b""
+    for name, side in (("color", size), ("surface", size // 2), ("normal", size // 2)):
+        while side:
+            pixels += pictures[name].resize((side, side), Image.Resampling.BOX).tobytes()
+            side //= 2
+    return pixels
+
+
 def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
     mount = np.eye(4)
     for node, world in glb.nodes():
@@ -298,11 +311,7 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
     if pictures:
         painted = np.concatenate([f[0] for k, f in shapes.items() if k[0]])
         size = texture_size(vertex, painted, max(i.width for i in pictures.values()))
-        for name, side in (("color", size), ("surface", size // 2), ("normal", size // 2)):
-            picture = pictures[name]
-            while side:
-                pixels += picture.resize((side, side), Image.Resampling.BOX).tobytes()
-                side //= 2
+        pixels = paint_maps(pictures, size)
     return records, vertex, np.concatenate(index).astype("<u4"), pixels, size
 
 
@@ -350,6 +359,22 @@ def main() -> int:
         places = (store(vertex.tobytes()), len(vertex),
                   store(index.astype("<u4").tobytes()), len(index), offset, 0)
         header.append(f"model effect:{name} " + " ".join(map(str, places)))
+    gate = Glb(args.library / "dimension-gate.glb")
+    pictures = maps(gate)
+    size = pictures["color"].width
+    pixels = store(paint_maps(pictures, size))
+    for name in GATE:
+        (primitive,) = next(m for m in gate.json["meshes"] if m["name"] == name)["primitives"]
+        # The placed copies of a spark only show the gate at rest.
+        vertex, index = corners(gate, primitive, np.eye(4)), gate.array(primitive["indices"])
+        paint = material(gate, primitive["material"])
+        factor = gate.json["materials"][primitive["material"]]["pbrMetallicRoughness"].get(
+            "baseColorFactor", (1, 1, 1, 1))
+        places = (store(vertex.tobytes()), len(vertex), store(index.astype("<u4").tobytes()),
+                  len(index), pixels, size if paint[0] else 0)
+        header += [f"model {gate.info['covers'][0]}:{name} " + " ".join(map(str, places)),
+                   row("part", 0, 0, 0, len(index), *paint, 0, 0), row("opacity", factor[3]),
+                   row("size", *vertex[:, :3].min(axis=0), *vertex[:, :3].max(axis=0))]
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("wb") as out:
         out.write(("\n".join(header) + "\n\n").encode())

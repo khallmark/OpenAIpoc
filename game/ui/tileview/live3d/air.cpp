@@ -239,7 +239,8 @@ bool Air::shine(Vec2<int> size, float strength)
 }
 
 bool Air::draw(const std::array<unsigned, 3> &targets, const CityCamera &camera,
-               const OASceneFrame &frame, const CityLight &light, const CityLightMap &map)
+               const OASceneFrame &frame, const CityLight &light, const CityLightMap &map,
+               const std::function<bool()> &gates)
 {
 	if (!prepare())
 		return false;
@@ -282,6 +283,8 @@ bool Air::draw(const std::array<unsigned, 3> &targets, const CityCamera &camera,
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 
 	if (light.night > 0 && !shine(size, light.night * (1 - flash * .72f)))
+		return false;
+	if (!gates())
 		return false;
 	if (light.wet)
 		rain(size, time);

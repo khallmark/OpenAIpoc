@@ -38,6 +38,10 @@ class Fleet
 	bool draw(OASceneFrame &frame, const CityCamera &camera, const CityLight *light,
 	          const Ground &ground);
 	bool empty() const { return models.empty(); }
+	static bool isGate(const OASceneObject &object);
+	// Draw the gates that draw() found, over the finished picture of the city. Its colour and
+	// depth are on the texture units of Air. See gates.cpp.
+	bool drawGates(const OASceneFrame &frame, const CityCamera &camera);
 
   private:
 	struct Part
@@ -100,6 +104,7 @@ class Fleet
 		// Small pictures stay loaded. Full ones are only for close views.
 		std::array<GLuint, 3> small{}, full{};
 		float lowest = 0; // below the origin, in library units
+		float opacity = 1;
 		int lastClose = 0;
 		bool broken = false;
 	};
@@ -143,6 +148,12 @@ class Fleet
 	std::unordered_map<std::string, std::pair<int, std::map<int, std::pair<const Model *, int>>>>
 	    levels;
 	GLuint surface = 0, flat = 0, plain = 0;
+	// A dimension gate: its shapes in the order of GATE_PARTS, and what this frame shows of it.
+	static constexpr const char *GATE_PARTS[] = {"bubble", "pyramid", "edges", "cool", "hot"};
+	std::array<Model *, 5> gateParts{};
+	std::vector<const OASceneObject *> gates;
+	GLuint glass = 0, bars = 0, bubble = 0, sparks = 0;
+	bool findGate();
 	GLuint plume = 0, spot = 0, net = 0;
 	std::vector<Glow> glows;
 	int frames = 0;
