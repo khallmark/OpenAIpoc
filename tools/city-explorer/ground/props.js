@@ -12,6 +12,7 @@ import plants from './props/plants.js';
 import decor from './props/decor.js';
 import {enhance, enhanceWhole, glowOf} from './enhanced.js';
 import {groups, kinds} from './props/enhanced/index.js';
+import {remainsOf} from './remains.js';
 
 export const families=[office,tables,seating,washroom,machines,plants,decor].flat();
 const copies=new Map(families.flatMap(f=>Object.entries(f.tags).map(([tag,copy])=>[tag,{...copy,family:f}])));
@@ -167,11 +168,12 @@ export function fittedModel(tag) {
 }
 // Every library model on the maps.
 export const allModels=()=>[...new Set([...objects.map(o=>o.model),...[...copies.keys(),...chairTags].map(fittedModel)])].filter(Boolean);
-// The library models a tileset can show.
+// The library models a tileset can show, whole or destroyed.
 export function modelsOf(set) {
     const here=new Set(bindings(set.slice(0,2),'enhanced').map(([,tag])=>tag));
     const whole=objects.filter(o=>o.tiles.some(t=>t.tags.some(tag=>here.has(tag)))).map(o=>o.model);
-    return [...new Set([...whole,...[...here].map(fittedModel)])].filter(Boolean);
+    const destroyed=remainsOf(set.slice(0,2)).map(([model])=>model);
+    return [...new Set([...whole,...[...here].map(fittedModel),...destroyed])].filter(Boolean);
 }
 // An object's library model, moved to its place on the maps. `scale` is the map
 // units for one unit of the model. Where the maps repeat a part of a larger model,
@@ -194,6 +196,12 @@ export function bodyOf({model,family,span,tile,...copy}) {
         return corners.slice(2).map((_,n)=>({...face,corners:[corners[0],corners[n+1],corners[n+2]]}));
     });
     return {model,faces};
+}
+// A pile fills one tile and has no sprite on the maps, so it isn't in `objects`.
+const heaps=new Map();
+function pileOf(model) {
+    if (!heaps.has(model)) heaps.set(model,{model,family:{name:'Rubble'},tiles:[{origin:[0,0,0]}],span:[1,1,1]});
+    return heaps.get(model);
 }
 const objectTags=new Set(objects.flatMap(o=>o.tiles.flatMap(t=>t.tags)));
 const pieces=new Map();
@@ -276,6 +284,13 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         if (!object.model || modelOf(object.model)) meshes.set(object,piecesOf(object).map(add));
         else if (style==='enhanced') meshes.set(object,object.tiles.map(()=>unseen));
     }
+    // Piles belong to no map tile until something breaks. See remains.js.
+    const remains=new Map();
+    if (style==='enhanced') for (const [model,sprites] of remainsOf(set.id.slice(0,2))) {
+        if (!modelOf(model)) continue;
+        const [{parts:[{start,count}]}]=piecesOf(pileOf(model)).map(add);
+        for (const sprite of sprites) remains.set(sprite,{start,count});
+    }
     const data=new Float32Array(size);
     data.set(vertices);
     for (const [at,values] of chunks) data.set(values,at);
@@ -334,7 +349,7 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         // A row of lamps shares its light, or the overlap would wash out the room.
         for (const glow of glows) glow.crowd=glows.reduce((sum,{position})=>
             sum+Math.max(0,1-Math.hypot(...position.map((v,k)=>v-glow.position[k]))/glow.radius),0);
-        return {...map,batches,moving,glows,empty};
+        return {...map,batches,moving,glows,empty,remains};
     }
     return {vertices:data,scene,coat,coats};
 }
