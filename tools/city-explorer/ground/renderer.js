@@ -956,8 +956,10 @@ vec4 propLight(vec3 paint) {
         vec3 rgb=mix(paint,paint.brg,step(.72,swap))*(.86+.28*step(.4,swap));
         float roll=fract(world.z*.09+t*.35);
         // A casino game has a picture of its own, and a calmer screen.
+        ${casinoGLSL && `
         if (coating==16 && grainway.x<-1.5) rgb=gameScreen(int(-grainway.x-1.5),padXY,clock,hash(tile))*.92+.03*exp(-40.*roll*roll);
-        else rgb=rgb*1.18+.13*exp(-40.*roll*roll)+.03*sin(world.z*18.);
+        else`}
+        rgb=rgb*1.18+.13*exp(-40.*roll*roll)+.03*sin(world.z*18.);
         // Enhanced screens sit behind curved glass.
         if (coating>=0) rgb=rgb*1.08+.2*roomMirror(reflect(-vec3(angle.xy*angle.w,angle.z),normalize(smoothed+vec3(0.,0.,.18*sin(world.z*.9)))),.1);
         return vec4(rgb,1.);
