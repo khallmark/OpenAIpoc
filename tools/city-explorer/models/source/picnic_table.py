@@ -82,20 +82,20 @@ def parasol():
 
 
 def furled():
-    """The same cloth gathered round its pole in soft folds and tied once."""
+    """The parasol gathered round its pole into a straight, narrow cone."""
     name = "picnic-table-furled"
     m = Garden(name)
     table(m, name)
-    wood = pole(m, name, 5.8, 17)
-    white, pale, check = cloth(name, "white", 0xC7CBC7, 0xB6B2AE), cloth(name, "pale", 0xDBC7B6, 0xCDB8A6), cloth(name, "check", 0x8A9AA2, 0x7C8C96)
-    folds = [(3.2, 6.05), (3.9, 6.5), (3.75, 7.6), (3.3, 9), (2.7, 10.4), (1.9, 11.7), (1.75, 12.1), (1.95, 12.6), (1.65, 13.8), (1.3, 15), (.85, 16.7)]
-    sides, rings = 32, []
-    for i, (r, z) in enumerate(folds):
-        tie = .5 if 5 <= i <= 6 else 1
-        rings.append([(r * (1 - .3 * tie * (.5 - .5 * cos(j * TAU / 4))) * cos(j * TAU / sides + i * .07),
-                       r * (1 - .3 * tie * (.5 - .5 * cos(j * TAU / 4))) * sin(j * TAU / sides + i * .07), z) for j in range(sides)])
-    m.loft(rings, lambda i, j: [white, check, pale, white][(j // 4) % 4], smooth=True, caps=(True, True))
-    m.lathe([(11.75 * T, 1.7), (11.75 * T, 1.95), (12.05 * T, 1.95), (12.05 * T, 1.7)], check, axis="z", sides=16, caps=False, flow=1)
+    white, sky, shade = cloth(name, "white", 0xC7CBC7, 0xBABEBC), cloth(name, "sky", 0xC3DBEB, 0xB2CADA), cloth(name, "shade", 0x8A9AA2, 0x7C8C96)
+    sides = 32
+
+    def ring(r, z, twist):
+        # Eight soft folds, which fade towards the tip.
+        fold = [r * (1 - .24 * (.5 - .5 * cos(j * TAU / 4))) for j in range(sides)]
+        return [(d * cos(j * TAU / sides + twist), d * sin(j * TAU / sides + twist), z) for j, d in enumerate(fold)]
+
+    cone = [(4.1, 6.03), (4.2, 6.4), (3.75, 8), (3.05, 10.4), (2.3, 12.8), (1.5, 15), (.8, 16.8), (.3, 17.88)]
+    m.loft([ring(r, z, i * .03) for i, (r, z) in enumerate(cone)], lambda i, j: [white, sky, shade, sky][(j // 2) % 4], smooth=True)
     finish(m, 1024)
 
 
