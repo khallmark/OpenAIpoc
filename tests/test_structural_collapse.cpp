@@ -1,4 +1,5 @@
-// Structural collapse in the battlescape, on small synthetic maps and without rendering.
+// Structural collapse in the battlescape and the city, on small synthetic maps and without
+// rendering.
 // The expected counts record OpenApoc's current rules. They are the control for later work on the
 // original game's rules, so a change here is a change in what falls.
 #include "framework/configfile.h"
@@ -11,13 +12,20 @@
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
+#include "game/state/city/building.h"
+#include "game/state/city/city.h"
+#include "game/state/city/scenery.h"
+#include "game/state/city/vehicle.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/battle/battlemap.h"
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/battle/damage.h"
+#include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/projectile.h"
+#include "game/state/tilemap/tilemap.h"
 #include "game/state/tilemap/tileobject_battlemappart.h"
+#include "game/state/tilemap/tileobject_scenery.h"
 #include "test_helpers.h"
 #include <algorithm>
 #include <map>
@@ -39,19 +47,21 @@ sp<GameState> g_state;
 
 Key post(int x, int y, int z) { return {z, y, x, Type::Feature}; }
 Key slab(int x, int y, int z) { return {z, y, x, Type::Ground}; }
+Key wall(int x, int y, int z) { return {z, y, x, Type::LeftWall}; }
 
 StateRef<BattleMapPartType> partType(Type type, bool bedrock)
 {
-	const UString id = bedrock                 ? "BATTLEMAPPART_COLLAPSE_BEDROCK"
-	                   : type == Type::Feature ? "BATTLEMAPPART_COLLAPSE_POST"
-	                                           : "BATTLEMAPPART_COLLAPSE_SLAB";
+	const UString id = bedrock                  ? "BATTLEMAPPART_COLLAPSE_BEDROCK"
+	                   : type == Type::Feature  ? "BATTLEMAPPART_COLLAPSE_POST"
+	                   : type == Type::LeftWall ? "BATTLEMAPPART_COLLAPSE_WALL"
+	                                            : "BATTLEMAPPART_COLLAPSE_SLAB";
 	auto &entry = g_state->battleMapTiles[id];
 	if (!entry)
 	{
 		entry = mksp<BattleMapPartType>();
 		entry->type = type;
 		entry->constitution = bedrock ? 255 : 20;
-		entry->provides_support = type == Type::Feature;
+		entry->provides_support = type != Type::Ground;
 		entry->floor = type == Type::Ground;
 		entry->height = 1;
 		entry->size = 6;
@@ -92,12 +102,23 @@ std::set<Key> tower()
 	return parts;
 }
 
+// Every slab has both a post and a wall to rest on, in the same tile.
+std::set<Key> doubled()
+{
+	std::set<Key> parts;
+	for (int x = 4; x <= 11; x++)
+		parts.insert({post(x, 6, 0), wall(x, 6, 0), slab(x, 6, 1)});
+	return parts;
+}
+
 struct Result
 {
 	// Raised parts that never moved.
 	std::set<Key> standing;
 	// Every tick on which a part started to fall or was destroyed.
 	std::vector<std::tuple<int, Key, bool>> trace;
+	// Which parts each part held up before the cut.
+	std::vector<std::set<std::pair<Vec3<int>, Type>>> links;
 	bool settled = false;
 };
 
@@ -149,12 +170,28 @@ Result collapse(const std::set<Key> &layout, const std::vector<Key> &cuts, unsig
 	battle->tileToLosBlock.assign(size.x * size.y * size.z, 0);
 	battle->blockNeedsUpdate.assign(1, false);
 	battle->initMap();
+	// A tile holds its objects in address order too, so those are allocated again.
+	std::vector<sp<TileObjectBattleMapPart>> replaced;
+	for (auto i : allocation)
+	{
+		replaced.push_back(parts[i]->tileObject);
+		parts[i]->tileObject->removeFromMap();
+		parts[i]->tileObject = nullptr;
+		battle->map->addObjectToMap(parts[i]);
+	}
+	replaced.clear();
 	battle->initialMapPartLinkUp();
 
+	Result result;
+	for (auto &part : parts)
+	{
+		auto &held = result.links.emplace_back();
+		for (const auto &[position, type] : part->supportedParts)
+			held.emplace(position, type);
+	}
 	for (auto &cut : cuts)
 		parts[std::find(keys.begin(), keys.end(), cut) - keys.begin()]->die(*g_state);
 
-	Result result;
 	std::vector<bool> fell(keys.size()), gone(keys.size());
 	for (int tick = 1; tick <= maxTicks && !result.settled; tick++)
 	{
@@ -204,6 +241,7 @@ std::vector<Scene> scenes()
 	     0},
 	    {"tower, ground posts cut", tower(), {post(4, 4, 0), post(4, 5, 0), post(4, 6, 0)}, 27},
 	    {"tower, top posts cut", tower(), {post(4, 4, 2), post(4, 5, 2), post(4, 6, 2)}, 51},
+	    {"doubled, posts cut", doubled(), {post(4, 6, 0), post(5, 6, 0)}, 22},
 	};
 }
 
@@ -245,12 +283,166 @@ bool test_collapse_ignores_memory_layout()
 {
 	for (const auto &scene : scenes())
 	{
-		const auto expected = collapse(scene.parts, scene.cuts).trace;
+		const auto expected = collapse(scene.parts, scene.cuts);
 		int different = 0;
 		for (unsigned seed = 1; seed <= 40; seed++)
-			different += collapse(scene.parts, scene.cuts, seed).trace != expected;
+		{
+			const auto other = collapse(scene.parts, scene.cuts, seed);
+			different += other.trace != expected.trace || other.links != expected.links;
+		}
 		TEST_CHECK(!different, "{0}: {1} of 40 memory layouts changed the collapse", scene.name,
 		           different);
+	}
+	return true;
+}
+
+struct CityResult
+{
+	// Every tick on which a block started to fall or was destroyed.
+	std::vector<std::tuple<int, Vec3<int>, bool>> trace;
+	std::vector<std::set<Vec3<int>>> links;
+	std::set<Vec3<int>> lost;
+	bool settled = false;
+};
+
+// The same for blocks of city scenery, which stand on a solid level 1.
+CityResult cityCollapse(const std::vector<Vec3<int>> &layout, const std::vector<Vec3<int>> &cuts,
+                        unsigned heapSeed = 0)
+{
+	constexpr Vec3<int> size{12, 12, 8};
+	constexpr int maxTicks = 1200;
+	const UString cityId = "CITYMAP_COLLAPSE", typeId = "CITYTILE_COLLAPSE_BLOCK";
+
+	auto &type = g_state->scenery_tile_types[typeId];
+	if (!type)
+	{
+		type = mksp<SceneryTileType>();
+		type->tile_type = SceneryTileType::TileType::General;
+		type->height = 16;
+		type->constitution = type->strength = 20;
+		type->mass = 10;
+		type->connection.assign(4, false);
+		type->hill.assign(4, false);
+		type->tube.assign(6, false);
+	}
+
+	std::vector<Vec3<int>> positions;
+	for (int y = 0; y < size.y; y++)
+		for (int x = 0; x < size.x; x++)
+			positions.emplace_back(x, y, 1);
+	const auto ground = positions.size();
+	positions.insert(positions.end(), layout.begin(), layout.end());
+
+	std::vector<size_t> allocation(positions.size());
+	for (size_t i = 0; i < allocation.size(); i++)
+		allocation[i] = i;
+	if (heapSeed)
+		std::shuffle(allocation.begin(), allocation.end(), std::mt19937(heapSeed));
+	std::vector<sp<Scenery>> parts(positions.size());
+	for (auto i : allocation)
+		parts[i] = mksp<Scenery>();
+
+	auto city = mksp<City>();
+	city->id = cityId;
+	city->size = size;
+	g_state->cities[cityId] = city;
+	g_state->rng.seed(1);
+	for (size_t i = 0; i < positions.size(); i++)
+	{
+		parts[i]->type = {g_state.get(), typeId};
+		parts[i]->initialPosition = positions[i];
+		parts[i]->currentPosition = positions[i];
+		city->scenery.push_back(parts[i]);
+	}
+	city->initCity(*g_state);
+	city->fillRoadSegmentMap(*g_state);
+	// City::update expects at least one building.
+	city->buildings.emplace_back(g_state.get(), g_state->buildings.begin()->first);
+	city->initialSceneryLinkUp();
+
+	CityResult result;
+	for (auto &part : parts)
+		result.links.push_back(part->supportedParts);
+	for (auto &cut : cuts)
+		parts[std::find(positions.begin(), positions.end(), cut) - positions.begin()]->die(*g_state,
+		                                                                                   true);
+
+	std::vector<bool> fell(parts.size()), gone(parts.size());
+	for (int tick = 1; tick <= maxTicks && !result.settled; tick++)
+	{
+		city->update(*g_state, 1);
+		result.settled = true;
+		for (size_t i = ground; i < parts.size(); i++)
+		{
+			const auto &part = *parts[i];
+			if (part.falling && !fell[i])
+			{
+				fell[i] = true;
+				result.trace.emplace_back(tick, positions[i], false);
+			}
+			if (part.destroyed && !gone[i])
+			{
+				gone[i] = true;
+				result.trace.emplace_back(tick, positions[i], true);
+			}
+			if (fell[i] || gone[i])
+				result.lost.insert(positions[i]);
+			if (!part.destroyed && (part.falling || part.willCollapse()))
+				result.settled = false;
+		}
+	}
+	g_state->cities.erase(cityId);
+	return result;
+}
+
+// Four towers, each with an arm reaching towards one hub that all four could hold up equally well.
+const Vec3<int> hub{5, 5, 4};
+std::vector<Vec3<int>> hubAndArms()
+{
+	std::vector<Vec3<int>> parts;
+	for (const auto &d : {Vec3<int>{0, -1, 0}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}})
+	{
+		for (int z = 2; z <= 4; z++)
+			parts.push_back({hub.x + 2 * d.x, hub.y + 2 * d.y, z});
+		parts.push_back(hub + d);
+	}
+	// Linked last, once every arm can offer support.
+	parts.push_back(hub);
+	return parts;
+}
+
+bool test_city_collapse()
+{
+	const auto intact = cityCollapse(hubAndArms(), {});
+	TEST_CHECK(intact.settled && intact.trace.empty(), "An undamaged city block lost {0} parts",
+	           intact.lost.size());
+
+	// A tower takes down what stood on it and the arm it carried, and nothing beyond the hub.
+	const auto cut = cityCollapse(hubAndArms(), {{5, 3, 2}});
+	TEST_CHECK(cut.settled, "The cut tower was still falling at the end");
+	for (const auto &part : {Vec3<int>{5, 3, 2}, {5, 3, 3}, {5, 3, 4}, {5, 4, 4}})
+		TEST_CHECK(cut.lost.count(part), "{0} stayed up without its tower", part);
+	TEST_CHECK(cut.lost.size() == 4 + cut.lost.count(hub), "Another tower lost a part");
+	return true;
+}
+
+bool test_city_collapse_ignores_memory_layout()
+{
+	// Whichever arms the hub leans on, one of these cuts takes it down.
+	for (const auto &foot : {Vec3<int>{5, 3, 2}, {3, 5, 2}, {7, 5, 2}, {5, 7, 2}})
+	{
+		const auto expected = cityCollapse(hubAndArms(), {foot});
+		int links = 0, falls = 0;
+		for (unsigned seed = 1; seed <= 40; seed++)
+		{
+			const auto other = cityCollapse(hubAndArms(), {foot}, seed);
+			links += other.links != expected.links;
+			falls += other.trace != expected.trace;
+		}
+		TEST_CHECK(!links && !falls,
+		           "Tower at {0} cut: of 40 memory layouts, {1} changed the supports and {2} the "
+		           "collapse",
+		           foot, links, falls);
 	}
 	return true;
 }
@@ -275,6 +467,8 @@ int main(int argc, char **argv)
 	    {"intact_structures_stand", test_intact_structures_stand},
 	    {"severed_supports", test_severed_supports},
 	    {"collapse_ignores_memory_layout", test_collapse_ignores_memory_layout},
+	    {"city_collapse", test_city_collapse},
+	    {"city_collapse_ignores_memory_layout", test_city_collapse_ignores_memory_layout},
 	});
 	g_state.reset();
 	return rc;

@@ -35,6 +35,19 @@ GroundLighting::GroundLighting(const GroundMesh &map,
 				             (double(v[9]) - v[1]) * (double(v[16]) - v[0])) *
 				        .5;
 		}
+		// Light and soot pass a post, which covers at most half of its tile edge.
+		int side = placements[b.offset / 8][3] & 3;
+		bool narrow = false;
+		if (!b.glass && b.count && (side == 1 || side == 2))
+		{
+			float low = 24, high = 0;
+			for (int j = b.start; j < b.start + b.count; j++)
+			{
+				low = std::min(low, map.vertices[j * 8 + 2 - side]);
+				high = std::max(high, map.vertices[j * 8 + 2 - side]);
+			}
+			narrow = high - low <= 12;
+		}
 		for (int i = 0; i < b.copies; i++)
 		{
 			auto [x, y, z, c] = placements[b.offset / 8 + i];
@@ -48,6 +61,8 @@ GroundLighting::GroundLighting(const GroundMesh &map,
 					edge = 60;
 				continue;
 			}
+			if (narrow)
+				continue;
 			edge = kind == 3 ? std::min(255., round(top / 20 * 255)) : panes[c >> 3] ? 60 : 255;
 			if (kind == 3 && area > 500)
 			{

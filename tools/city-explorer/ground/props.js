@@ -87,7 +87,7 @@ const packed={
 };
 //@end
 
-function unpack(runs='') {
+export function unpack(runs='') {
     const out=[];
     for (const run of runs.split(' ').filter(Boolean)) {
         const [first,from,to]=run.match(/^(\d+):(\w+)(?:-(\d+))?$/).slice(1);

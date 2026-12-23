@@ -301,6 +301,57 @@ async function barriers() {
     return results;
 }
 
+// Enhanced: move a light over bare floor and find the brightest pixel. A matte
+// floor is brightest under the light. A steel one is brightest where it mirrors
+// the light toward the eye, which lies nearer to the viewer.
+async function highlights() {
+    const {renderer}=await import('/ground/renderer.js');
+    const {names}=await import('/materials/index.js');
+    const canvas=document.createElement('canvas');
+    canvas.style='width:360px;height:220px';
+    document.body.append(canvas);
+    const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
+    const width=2048, height=80, pixels=new Uint8Array(width*height*4).fill(128);
+    for (let i=3;i<pixels.length;i+=4) pixels[i]=255;
+    const vertices=new Float32Array([[0,0,2],[24,0,2],[24,24,2],[0,0,2],[24,24,2],[0,24,2]].flatMap(p=>[...p,0,0,1,32,40]));
+    const instances=new Uint16Array(Array.from({length:81},(_,i)=>[i%9,Math.floor(i/9),0,8]).flat());
+    const zoom=1.5, pitch=.6, found={}, peaks={};
+    for (const name of [null,'matte','steel']) {
+        const surfaces=name && {numbers:new Uint8Array(width*height).fill(names.indexOf(name)),panes:[]};
+        gpu.setAtlas({vertices,atlas:{width,height,pixels},set:{id:'TEST'},surfaces});
+        gpu.setMap({size:[9,9,1],instances,batches:[{start:0,count:6,copies:81,offset:0,z:0}]});
+        const frame=(nearby,scorch)=>{
+            gpu.draw({yaw:0,pitch,x:0,y:0,zoom,level:1,walls:true,mode:'model',lit:true,profile:'interior',
+                fx:{nearby,scorch,removed:new Set(),lights:[],boxes:[],units:[],sprites:[],beams:[]}},null);
+            const data=new Uint8Array(canvas.width*canvas.height*4);
+            gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
+            return data;
+        };
+        // How much the lamp adds at most, on a clean floor and under a cold blast mark.
+        peaks[name]=[[],[{at:[108,108,2],radius:200,power:1,heat:0}]].map(scorch=>{
+            const off=frame([],scorch), on=frame([{position:[108,96,14],color:[1,1,1],radius:90,intensity:.7}],scorch);
+            return on.reduce((top,v,i)=>i%4===1 ? Math.max(top,v-off[i]) : top,0);
+        });
+        const dark=frame([]);
+        found[name]=[[108,96],[108,126],[90,96]].map(([x,y])=>{
+            const lit=frame([{position:[x,y,14],color:[1,1,1],radius:90,intensity:.7}]);
+            // The center of everything within a tenth of the peak.
+            const gain=Array.from({length:dark.length/4},(_,i)=>lit[4*i+1]-dark[4*i+1]), top=gain.reduce((a,b)=>Math.max(a,b),0)*.9;
+            let n=0, across=0, up=0;
+            gain.forEach((v,i)=>{ if (v>=top) { n++; across+=i%canvas.width; up+=Math.floor(i/canvas.width); } });
+            return [across/n,up/n].map(v=>v/devicePixelRatio);
+        });
+    }
+    if (gl.getError()) throw Error('WebGL error on a named floor');
+    const shades=Array.from({length:16},(_,i)=>{
+        gpu.draw({yaw:i*Math.PI/8,pitch:.3+i%4*.35,x:0,y:0,zoom,level:1,walls:true,mode:'model',lit:true,profile:'interior'},null);
+        const rgba=new Uint8Array(4);
+        gl.readPixels(canvas.width/2,canvas.height/2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+        return rgba[1];
+    });
+    return {found,peaks,shades,zoom,pitch};
+}
+
 const server=await serve(out);
 let page;
 try {
@@ -312,7 +363,22 @@ try {
     const [floor,filler]=await page.run(`(${floorJoins})()`);
     const corridor=await page.run(`(${flashWalls})()`);
     const behind=await page.run(`(${barriers})()`);
+    const {found,peaks,shades,zoom,pitch}=await page.run(`(${highlights})()`);
     assert.deepEqual(page.errors,[]);
+    // One flat floor mirrors one spot of the room, at any angle. It must not turn white.
+    assert(Math.max(...shades)<200,`a grey steel floor turns white from some angles: ${shades}`);
+    const [first,aside,behindIt]=found.steel, [under]=found.matte, seen=JSON.stringify(found);
+    // Heights count 1.633 times, and the picture is drawn at the square root of 2.
+    // The light hangs 12 above the floor, and its mirror image as far below.
+    const scale=zoom*Math.SQRT2, nearer=12*1.633*Math.cos(pitch)*scale;
+    const off=(a,b)=>Math.abs(a-b);
+    assert(off(found.null[0][1],under[1])<4 && off(found.null[0][0],under[0])<4,`a matte floor is brightest where Vanilla is: ${seen}`);
+    assert(off(first[0],under[0])<3 && off(under[1]-first[1],nearer)<.35*nearer,`steel must mirror the light toward the eye: ${seen}`);
+    assert(off(Math.abs(aside[0]-first[0]),30*scale)<4 && off(aside[1],first[1])<3,`the highlight must follow the light sideways: ${seen}`);
+    assert(off(behindIt[1]-first[1],18*Math.sin(pitch)*scale)<6,`the highlight must follow the light away: ${seen}`);
+    // Soot is patchy, and covers at least half of the middle of a mark.
+    const [clean,burnt]=peaks.steel.map((v,i)=>v-peaks.matte[i]);
+    assert(clean>20 && burnt<.6*clean,`a burnt steel floor still shines: ${JSON.stringify(peaks)}`);
     const near=(a,b)=>a.every((v,i)=>Math.abs(v-b[i])<=3);
     const over=(top,below)=>top.map((v,i)=>i===3 ? 255 : v+below[i]);
     const {green,blue,sameHalf,bothHalves,swapped,three,coplanar}=layers, red=[green[1],green[0],green[2],green[3]];

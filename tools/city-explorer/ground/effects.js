@@ -25,6 +25,8 @@ float fxNoise(vec2 p) {
     f=f*f*(3.-2.*f);
     return mix(mix(fxHash(i),fxHash(i+vec2(1,0)),f.x),mix(fxHash(i+vec2(0,1)),fxHash(i+1.),f.x),f.y);
 }
+// How burnt the last point given to fxSurface is: 0 clean, 1 all soot.
+float fxBurnt=0.;
 vec3 fxSurface(vec3 lit, vec3 paint, vec3 world, vec3 normal) {
     vec3 glow=vec3(0.);
     float clean=1.;
@@ -47,6 +49,7 @@ vec3 fxSurface(vec3 lit, vec3 paint, vec3 world, vec3 normal) {
         clean*=1.-.72*fxBurn[i].x*k*n;
     }
     vec3 rgb=lit*clean+glow;
+    fxBurnt=min(1.,(1.-clean)/.72);
     for (int i=0;i<${LIGHTS};i++) {
         if (i>=fxLights) break;
         vec3 d=(fxLight[i].xyz-world)*vec3(1.,1.,1.633);

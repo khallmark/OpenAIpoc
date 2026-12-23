@@ -1,0 +1,19 @@
+{
+  "format": 1,
+  "id": "showcase",
+  "ticksPerSecond": 144,
+  "scenes": [
+    {"id": "novice-city", "title": "The whole city", "view": "city", "map": 1, "ticks": 720,
+      "camera": {"move": "hold", "turn": 20, "keys": [{"whole": true}]}},
+    {"id": "novice-flight", "title": "Senate to Spaceport", "view": "city", "map": 1, "ticks": 2880,
+      "camera": {"move": "even", "keys": [{"landmark": "1"}, {"landmark": "transfer"}, {"landmark": "tubes"}, {"landmark": "35"}, {"landmark": "44"}]}},
+    {"id": "novice-garden", "title": "Sculpture garden", "view": "city", "map": 1, "ticks": 720,
+      "camera": {"move": "hold", "turn": 30, "keys": [{"landmark": "park", "zoom": 1.5}]}},
+    {"id": "superhuman-city", "title": "The whole city", "view": "city", "map": 5, "ticks": 720,
+      "camera": {"move": "hold", "turn": 20, "keys": [{"whole": true}]}},
+    {"id": "superhuman-flight", "title": "Senate to Spaceport", "view": "city", "map": 5, "ticks": 2880,
+      "camera": {"move": "even", "keys": [{"landmark": "1"}, {"landmark": "transfer"}, {"landmark": "tubes"}, {"landmark": "35"}, {"landmark": "44"}]}},
+    {"id": "superhuman-dome", "title": "Golden dome", "view": "city", "map": 5, "ticks": 720,
+      "camera": {"move": "hold", "turn": 30, "keys": [{"landmark": "37"}]}}
+  ]
+}

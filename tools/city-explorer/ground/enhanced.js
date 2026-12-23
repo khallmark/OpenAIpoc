@@ -1,21 +1,21 @@
 // The enhanced prop set. It keeps the tags, poses, colors and moving parts of
 // the vanilla set, and adds rounded edges, smooth normals, shading in the
 // corners and real materials. Each kind has a file in props/enhanced.
+import {names} from '../materials/index.js';
 import {clip, tall} from './shapes.js';
 import {kinds} from './props/enhanced/index.js';
 
-// The order is shared with propSurface() in renderer.js.
-const materials=['matte','paint','chrome','steel','wood','fabric','leather','plastic','glaze','glass',
-    'stone','paper','gold','leaf','marble','foliage'];
+// Walls and floors use the same list, see ../materials.
+export const materials=names.slice(1,-1);
 const code=Object.fromEntries(materials.map((name,i)=>[name,i]));
 
 // How open each point is: the share of short rays over the surface that clear
 // the prop itself and the floor. The prop is a grid of one-unit cells, and
 // `span` is its size in map tiles. A prop that `hangs` or goes on through the floor
-// has nothing dark under it.
-function openness(parts, [w,d,h], hangs) {
-    const X=24*w, Y=24*d, Z=34+20*tall*(h-1), W=X+2, D=Y+2, H=Math.ceil(Z)+2, most=40*Math.max(w,d,h);
-    const full=new Uint8Array(W*D*H), cell=(x,y,z)=>Math.floor(x)+1+W*(Math.floor(y)+1+D*(Math.floor(z)+1));
+// has nothing dark under it. One that lies `over` its edge reaches that far past it.
+function openness(parts, [w,d,h], {hangs,over=0}) {
+    const X=24*w+over, Y=24*d+over, Z=34+20*tall*(h-1), W=X+over+2, D=Y+over+2, H=Math.ceil(Z)+2, most=40*Math.max(w,d,h);
+    const full=new Uint8Array(W*D*H), cell=(x,y,z)=>Math.floor(x+over)+1+W*(Math.floor(y+over)+1+D*(Math.floor(z)+1));
     for (const {data} of parts) for (let i=0;i<data.length;i+=24) {
         const [a,b,c]=[0,8,16].map(j=>[data[i+j],data[i+j+1],data[i+j+2]*tall]);
         const size=Math.max(...[[a,b],[b,c],[c,a]].map(([p,q])=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])));
@@ -39,7 +39,7 @@ function openness(parts, [w,d,h], hangs) {
             for (let t=1.6;t<7;t+=.9) {
                 const p=[x+d[0]*t+n[0]*.4,y+d[1]*t+n[1]*.4,z*tall+d[2]*t+n[2]*.4];
                 if (!hangs && p[2]<2*tall-.4 && d[2]<0) { clear=t/9; break; }
-                if (p[0]<0 || p[0]>=X || p[1]<0 || p[1]>=Y || p[2]>=Z) break;
+                if (p[0]<-over || p[0]>=X || p[1]<-over || p[1]>=Y || p[2]>=Z) break;
                 if (full[cell(...p)]) { clear=t/9; break; }
             }
             open+=facing*clear;
@@ -75,16 +75,16 @@ const pack=parts=>parts.map(({data,motion,model})=>{
 });
 export const enhance=(parts,copy)=>pack(shade(parts,copy));
 
-// The part of a shaded object inside one map tile.
-function cut(parts, origin) {
+// The part of a shaded object inside one map tile, or up to `over` units past its sides.
+function cut(parts, origin, over=0) {
     return parts.map(({data,motion,model})=>{
         const out=[];
         for (let i=0;i<data.length;i+=42) {
             let poly=[0,14,28].map(j=>data.slice(i+j,i+j+14));
             for (let axis=0;axis<3 && poly.length;axis++) {
-                const low=origin[axis]*(axis===2 ? 20 : 24);
-                poly=clip(poly,axis,low,1);
-                if (poly.length) poly=clip(poly,axis,low+(axis===2 ? 20 : 24),-1);
+                const low=origin[axis]*(axis===2 ? 20 : 24), past=axis===2 ? 0 : over;
+                poly=clip(poly,axis,low-past,1);
+                if (poly.length) poly=clip(poly,axis,low+past+(axis===2 ? 20 : 24),-1);
                 poly=poly.map(p=>p.map((v,k)=>k===axis ? v-low : v));
             }
             for (let j=2;j<poly.length;j++) out.push(...poly[0],...poly[j-1],...poly[j]);
@@ -102,7 +102,7 @@ export function enhanceWhole(parts, {name,yaw,span}, origins, body) {
         const {data,model}=shadeModel(body,{name,yaw,span}), [still={data:[],motion:null}]=whole;
         whole[0]={...still,data:still.data.concat(data),model};
     }
-    return origins.map(origin=>pack(cut(whole,origin)));
+    return origins.map(origin=>pack(cut(whole,origin,kinds.get(name).over)));
 }
 
 // A library model brings its own normals and pictures.
@@ -114,7 +114,7 @@ function shadeModel({model,faces}, {name,yaw=0,span}) {
         return size>1e-9 ? n.map(e=>-e/size) : null;
     });
     const solid=faces.map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
-    const open=openness([{data:solid}],span,kinds.get(name).hangs), seen=new Map(), data=[];
+    const open=openness([{data:solid}],span,kinds.get(name)), seen=new Map(), data=[];
     faces.forEach(({corners,ink,surface,coated,shine,rough},f)=>{
         const flat=flats[f];
         if (!flat) return;
@@ -131,8 +131,8 @@ function shadeModel({model,faces}, {name,yaw=0,span}) {
 // Each vertex keeps its position, flat normal, texture pair, smooth normal,
 // openness and place on a picture, which only library models have.
 function shade(parts, {name,yaw=0,span=[1,1,1]}) {
-    const {surface,soft,hangs}=kinds.get(name), crease=Math.cos((soft ? 85 : 52)*Math.PI/180);
-    const open=openness(parts,span,hangs);
+    const {surface,soft,...reach}=kinds.get(name), crease=Math.cos((soft ? 85 : 52)*Math.PI/180);
+    const open=openness(parts,span,reach);
     const a=yaw*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
     return parts.map(({data,keys,motion})=>{
         const count=data.length/24, corners=new Map(), area=new Float64Array(count), at=[];

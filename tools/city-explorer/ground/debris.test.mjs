@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {gunzipSync} from 'node:zlib';
-import {sample, stage, world} from './battle.js';
+import {RISE, sample, stage, world} from './battle.js';
 import {breakage, loose} from './debris.js';
 import {decode} from './decode.js';
 
@@ -71,6 +71,27 @@ test('pieces start inside their part and settle on something that stands', () =>
             assert(gap < 14, `a piece floats ${gap.toFixed(1)} above the floor at ${[x,y,z]}`);
         }
     }
+});
+
+test('a heap grows only as the parts above it come down', () => {
+    let waited = 0;
+    for (const {plain} of fights) {
+        const {parts} = world(police.map);
+        for (const bed of breakage(police.map, plain, police).pieces.filter(p => p.material==='bed')) {
+            const {x, y} = parts[bed.part], floor = bed.legs[0].from[2];
+            const falls = plain.removals.filter(({part: i}) => parts[i].x===x && parts[i].y===y && parts[i].z*20+20 > floor);
+            const height = t => Math.abs(loose([bed], t, all)[0]?.axes[2][2] ?? 0);
+            const end = Math.min(bed.end, plain.duration+9)-.01, full = height(end);
+            for (const {t} of falls) {
+                // One part makes at most 6.4 units of rubble, and each later one 4.2 more, drawn at RISE to the unit.
+                const down = falls.filter(r => r.t < t).length, most = down ? 2.2+4.2*down : 0;
+                if (t >= end) continue;
+                assert(height(t)*RISE <= most+1e-6, `${height(t)} of rubble at ${x},${y} after ${down} parts`);
+                if (down && height(t) < full-.1) waited++;
+            }
+        }
+    }
+    assert(waited > 0);
 });
 
 test('the order parts are drawn in changes nothing but their slots', () => {
