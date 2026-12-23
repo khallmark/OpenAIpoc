@@ -77,3 +77,21 @@ node audit/view.mjs city 3 out.jpg at=52,41 yaw=225 span=10
 ```
 
 `pick` names the tile drawn at that pixel.
+
+## Material coverage
+
+A picture without a material name falls back to the old color rules and still
+draws, so a screenshot can't show the gap. This report counts it from the game's
+own tables instead. It needs your game CD image once, and stores only numbers and
+hashes in `build/pictures.json`.
+
+```sh
+uv run ground/assemble.py /path/to/cd.iso
+uv run audit/pictures.py /path/to/cd.iso
+node audit/surfaces.mjs
+node audit/surfaces.mjs 02POLICE/14/5
+```
+
+The first run of `surfaces.mjs` covers the whole game, the second one floor. After
+a change to the names in `ground/surfaces.js`, add `--write` to update the atlas
+list in the same file.
