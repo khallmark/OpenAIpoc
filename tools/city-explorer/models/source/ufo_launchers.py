@@ -21,12 +21,13 @@ def missile_box():
     lid, edge = hull(p), edging(p)
     material(f"{p}.dark", 0x17161A, 0.5, 0.4, bevel=0.1)
     material(f"{p}.tip.paint", 0xC8321A, 0.35, 0.1, bevel=0)
-    m.box((-S, -S, 0), (S, S, 1.5), floor, 0.15)
+    # The roof the tray sinks into is 3.3 high, and would cover a lower floor.
+    m.box((-18.3, -18.3, 3.6), (18.3, 18.3, 5.0), floor, 0.15)
     for s in (-1, 1):
         a, b = sorted((s * S, s * 18.2))
-        m.box((a, -S, 1.5), (b, S, 10.3), wall, 0.18)
-        m.box((-18.2, a, 1.5), (18.2, b, 10.3), wall, 0.18)
-        m.box((-15, s * 8 - 0.5, 1.5), (16, s * 8 + 0.5, 2.4), rim, 0.12)
+        m.box((a, -S, 0), (b, S, 10.3), wall, 0.18)
+        m.box((-18.2, a, 0), (18.2, b, 10.3), wall, 0.18)
+        m.box((-15, s * 8 - 0.5, 5.0), (16, s * 8 + 0.5, 5.9), rim, 0.12)
     slope = math.atan2(10.2 * T, 38)
     base, hinge = m.xf.copy(), Matrix.Translation((-19.0, 0, 6.9 * T)) @ Matrix.Rotation(-slope, 4, "Y")
     m.xf = base @ hinge
@@ -46,7 +47,7 @@ def missile_box():
             m.lathe([(38.5, 0.85), (40.6, 0.0)], f"{p}.tip.paint", axis="x", at=(0, (i - 3) * 3.75, -5.65 + j * 1.55), sides=6, caps=False, flow=1)
     m.xf = base
     for s in (-1, 1):
-        foot, head = Vector((-3, s * 15.6, 1.8)), hinge @ Vector((25, s * 15.6, -0.2))
+        foot, head = Vector((-3, s * 15.6, 5.3)), hinge @ Vector((25, s * 15.6, -0.2))
         mid = foot.lerp(head, 0.5)
         rod(m, foot, mid, 0.95, wall, 8)
         rod(m, mid, head, 0.55, rim, 8)
@@ -83,7 +84,7 @@ def launcher(p, state):
     m.xf = m.xf @ Matrix.Translation((-48, -12, 0))
     metal, bright, black = steel(p, "plate", 0x6E6E6C, 0.45, 0.8, 0x8E8E8C), steel(p, "trim", 0xB9BCC0, 0.25, 1.0, 0xD8DADD), f"{p}.dark"
     material(black, 0x17171A, 0.5, 0.4, bevel=0)
-    lid, edge = hull(p, red=0.42), edging(p)
+    lid, edge = hull(p, red=0.2), edging(p)
     material(f"{p}.bomb.hide", 0x34501A, 0.42, 0.15, custom=netted(0xC07A22, 0.40, 0.10, 0.35), bevel=0)
     # The frame is a ladder with bolts along both sides.
     for s in (-1, 1):
