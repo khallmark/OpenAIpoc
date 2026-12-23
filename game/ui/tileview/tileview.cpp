@@ -28,7 +28,8 @@ TileView::TileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
     : Stage(), map(map), isoTileSize(isoTileSize), stratTileSize(stratTileSize),
       viewMode(initialMode), dpySize(fw().displayGetWidth(), fw().displayGetHeight()),
       strategyViewBoxColour(212, 176, 172, 255), strategyViewBoxThickness(2.0f),
-      selectedTilePosition(0, 0, 0), maxZDraw(map.size.z), centerPos(0, 0, 0)
+      selectedTilePosition(0, 0, 0), sceneTile(map.voxelMapSize), maxZDraw(map.size.z),
+      centerPos(0, 0, 0)
 {
 	LogInfo("dpySize: {0}", dpySize);
 	tilePlugin = TilePlugin::load();
