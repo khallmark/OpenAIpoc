@@ -233,6 +233,9 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
 - Two triangles that follow each other and share the first and last corner of the
   first one are one quad. Indices and `COLOR_0` have 16 bits, and nothing is
   interleaved, as Blender exports them.
+- An end stops 0.05 inside the outline, because a shared edge shows from outside as
+  a dark line. A rim behind the sides closes that gap, and the foot of each end
+  reaches 0.1 into the storey below.
 
 `cmake/CityModels.cmake` writes the files into the game at build time and needs only
 CMake. The build stops when a file is missing or has something it cannot draw.
