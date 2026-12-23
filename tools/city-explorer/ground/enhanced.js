@@ -11,8 +11,9 @@ const code=Object.fromEntries(materials.map((name,i)=>[name,i]));
 
 // How open each point is: the share of short rays over the surface that clear
 // the prop itself and the floor. The prop is a grid of one-unit cells, and
-// `span` is its size in map tiles.
-function openness(parts, [w,d,h]) {
+// `span` is its size in map tiles. A prop that `hangs` or goes on through the floor
+// has nothing dark under it.
+function openness(parts, [w,d,h], hangs) {
     const X=24*w, Y=24*d, Z=34+20*tall*(h-1), W=X+2, D=Y+2, H=Math.ceil(Z)+2, most=40*Math.max(w,d,h);
     const full=new Uint8Array(W*D*H), cell=(x,y,z)=>Math.floor(x)+1+W*(Math.floor(y)+1+D*(Math.floor(z)+1));
     for (const {data} of parts) for (let i=0;i<data.length;i+=24) {
@@ -37,7 +38,7 @@ function openness(parts, [w,d,h]) {
             let clear=1;
             for (let t=1.6;t<7;t+=.9) {
                 const p=[x+d[0]*t+n[0]*.4,y+d[1]*t+n[1]*.4,z*tall+d[2]*t+n[2]*.4];
-                if (p[2]<2*tall-.4 && d[2]<0) { clear=t/9; break; }
+                if (!hangs && p[2]<2*tall-.4 && d[2]<0) { clear=t/9; break; }
                 if (p[0]<0 || p[0]>=X || p[1]<0 || p[1]>=Y || p[2]>=Z) break;
                 if (full[cell(...p)]) { clear=t/9; break; }
             }
@@ -90,15 +91,15 @@ function cut(parts, origin) {
 }
 
 // One set of parts for each tile of an object that spans several.
-export function enhanceWhole(parts, {name,cells,yaw}) {
-    const span=[0,1,2].map(k=>1+Math.max(...Object.values(cells).map(o=>o[k]))), whole=shade(parts,{name,yaw,span});
-    return new Map(Object.entries(cells).map(([tag,origin])=>[tag,pack(cut(whole,origin))]));
+export function enhanceWhole(parts, {name,yaw,span}, origins) {
+    const whole=shade(parts,{name,yaw,span});
+    return origins.map(origin=>pack(cut(whole,origin)));
 }
 
 // Each vertex keeps its position, flat normal, texture pair, smooth normal and openness.
 function shade(parts, {name,yaw=0,span=[1,1,1]}) {
-    const {surface,soft}=kinds.get(name), crease=Math.cos((soft ? 85 : 52)*Math.PI/180);
-    const open=openness(parts,span);
+    const {surface,soft,hangs}=kinds.get(name), crease=Math.cos((soft ? 85 : 52)*Math.PI/180);
+    const open=openness(parts,span,hangs);
     const a=yaw*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
     return parts.map(({data,keys,motion})=>{
         const count=data.length/24, corners=new Map(), area=new Float64Array(count), at=[];

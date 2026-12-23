@@ -105,29 +105,31 @@ export const bindings=(set,style='vanilla')=>[
 // swatches in its reserved first row, never pixels in a sprite.
 //@inks
 export const inks={
-    6:0xa2efff, 7:0x71dbff, 8:0x3cc7ff, 9:0x309eff, 10:0x2479ff, 11:0x0465ff, 13:0x08824d, 14:0x185151, 15:0x711420, 17:0xdfdfdf,
-    19:0xcfbaa6, 20:0xbeba9a, 21:0xaeae9a, 22:0xa6a69e, 24:0x8a9aa2, 25:0x8e8e8e, 27:0x86867d,
-    28:0x828282, 31:0x717986, 36:0x717169, 39:0x696971, 41:0x616161, 45:0x595151, 51:0x713c61,
-    52:0x4d4d4d, 58:0x514941, 59:0x495141, 60:0x49384d, 63:0x492030, 64:0x512830, 65:0x453428,
-    66:0x453420, 68:0x2c2828, 70:0x283030, 73:0x413838, 75:0x384120, 77:0x1c2014, 78:0x1c1810,
-    80:0x1c2828, 83:0x304541, 84:0x0c3c28, 85:0x143010, 88:0x410804, 89:0x7d3c20, 90:0x924134,
-    91:0x9a5d2c, 92:0x928669, 93:0xaa9a86, 94:0xbaa28a, 97:0x9abea6, 98:0x8aaedb, 99:0x758ecf,
-    100:0x4d8adb, 101:0x4d69a6, 102:0x59829a, 103:0x418a71, 104:0x206171, 105:0x305d92, 106:0x344171, 107:0x007969,
-    110:0x82cbff, 113:0xc7928a, 114:0xbe8651, 115:0x967149, 116:0x8a654d, 117:0x866138, 118:0x71593c,
-    119:0x61513c, 120:0xdbc7b6, 121:0xb6b2ae, 122:0x9ea69e, 123:0x8a968e, 124:0x828e82, 125:0x6d8271,
-    126:0x657565, 127:0x55695d, 128:0x495d55, 129:0x495149, 130:0x414941, 132:0x383830, 133:0x303028,
-    134:0x282020, 135:0x201818, 141:0x8a9245, 142:0x86863c, 145:0x596130, 150:0x18cf18, 151:0x0c9e38,
-    152:0x349251, 153:0x008a30, 154:0x18714d, 155:0x206d08, 156:0x20614d, 158:0xe7cf5d, 159:0xcbaa2c,
-    160:0x696130, 161:0xc37528, 162:0xba6128, 163:0x9e180c, 164:0x82201c, 165:0x651818, 166:0x551c14,
-    167:0x412414, 168:0x301810, 169:0xcfaa5d, 170:0xba9669, 171:0xa68a71, 172:0xa67961, 173:0x967159,
-    174:0x966949, 176:0x8a5d20, 179:0x794930, 180:0x654934, 181:0x614128, 182:0x65381c, 183:0x5d2c34,
-    187:0xdf75ba, 190:0xc7517d, 191:0xc33892, 192:0xa2008a, 199:0x456dcf, 200:0x2861d3, 201:0x3449cb,
-    203:0x79551c, 204:0x0c1879, 205:0x34344d, 206:0x382c41, 208:0x181818, 213:0xf3aa55, 214:0xef7d34,
-    215:0xeb4d18, 216:0xcb1c0c, 217:0xbe2424, 218:0xa66555, 219:0xa26d82, 220:0x929292, 221:0xa2aeae,
-    222:0xbebebe, 223:0xc3dbeb, 224:0x65c3aa, 225:0x38aa9a, 226:0x2c828e, 227:0x516979, 229:0x494951,
-    230:0xefefef, 231:0xdbdfe7, 232:0xd7d7db, 233:0xc7cbc7, 234:0xb6b6b6, 235:0xa6a6a6, 236:0x969696,
-    237:0x798686, 238:0x717171, 239:0x616569, 240:0x515555, 241:0x414141, 242:0x303034, 243:0x202020,
-    244:0x101010, 246:0x929a61, 247:0x8e7928, 248:0x00289a, 249:0xc78a20,
+    1:0xffffff, 2:0x8a8a82, 3:0xb6759a, 4:0x9a4596, 5:0x823879, 6:0xa2efff, 7:0x71dbff, 8:0x3cc7ff, 9:0x309eff, 10:0x2479ff,
+    11:0x0465ff, 12:0x18ae10, 13:0x08824d, 14:0x185151, 15:0x711420, 16:0xe7eff7, 17:0xdfdfdf, 18:0xe7e3b6, 19:0xcfbaa6, 20:0xbeba9a,
+    21:0xaeae9a, 22:0xa6a69e, 23:0xa296a2, 24:0x8a9aa2, 25:0x8e8e8e, 26:0x8e8a82, 27:0x86867d, 28:0x828282, 29:0x82828e, 30:0x79829e,
+    31:0x717986, 32:0x717979, 33:0x7d7979, 34:0x797171, 35:0x797969, 36:0x717169, 37:0x6d6969, 38:0x696d71, 39:0x696971, 40:0x6d6165,
+    41:0x616161, 42:0x596161, 43:0x595d5d, 44:0x5d5959, 45:0x595151, 46:0x595949, 47:0x616155, 48:0x6d6155, 49:0x716d59, 50:0x6d5551,
+    51:0x713c61, 52:0x4d4d4d, 53:0x494949, 54:0x494941, 55:0x494141, 56:0x4d4138, 57:0x514934, 58:0x514941, 59:0x495141, 60:0x49384d,
+    61:0x51343c, 62:0x492838, 63:0x492030, 64:0x512830, 65:0x453428, 66:0x453420, 67:0x3c2820, 68:0x2c2828, 69:0x283028, 70:0x283030,
+    71:0x303838, 72:0x383838, 73:0x413838, 74:0x413830, 75:0x384120, 76:0x303018, 77:0x1c2014, 78:0x1c1810, 79:0x142020, 80:0x1c2828,
+    81:0x202028, 82:0x302030, 83:0x304541, 84:0x0c3c28, 85:0x143010, 86:0x140820, 87:0x180000, 88:0x410804, 89:0x7d3c20, 90:0x924134,
+    91:0x9a5d2c, 92:0x928669, 93:0xaa9a86, 94:0xbaa28a, 95:0xdbb68e, 96:0xcfe361, 97:0x9abea6, 98:0x8aaedb, 99:0x758ecf, 100:0x4d8adb,
+    101:0x4d69a6, 102:0x59829a, 103:0x418a71, 104:0x206171, 105:0x305d92, 106:0x344171, 107:0x007969, 108:0x7d657d, 109:0xa682ba, 110:0x82cbff,
+    111:0x3851ef, 112:0x000000, 113:0xc7928a, 114:0xbe8651, 115:0x967149, 116:0x8a654d, 117:0x866138, 118:0x71593c, 119:0x61513c, 120:0xdbc7b6,
+    121:0xb6b2ae, 122:0x9ea69e, 123:0x8a968e, 124:0x828e82, 125:0x6d8271, 126:0x657565, 127:0x55695d, 128:0x495d55, 129:0x495149, 130:0x414941,
+    131:0x414538, 132:0x383830, 133:0x303028, 134:0x282020, 135:0x201818, 136:0x080808, 137:0xe7e38a, 138:0xcfc345, 139:0x86aa51, 140:0x8a9e24,
+    141:0x8a9245, 142:0x86863c, 143:0x757945, 144:0x617138, 145:0x596130, 146:0x415134, 147:0x2c4128, 148:0x515128, 149:0x18e718, 150:0x18cf18,
+    151:0x0c9e38, 152:0x349251, 153:0x008a30, 154:0x18714d, 155:0x206d08, 156:0x20614d, 157:0x0c383c, 158:0xe7cf5d, 159:0xcbaa2c, 160:0x696130,
+    161:0xc37528, 162:0xba6128, 163:0x9e180c, 164:0x82201c, 165:0x651818, 166:0x551c14, 167:0x412414, 168:0x301810, 169:0xcfaa5d, 170:0xba9669,
+    171:0xa68a71, 172:0xa67961, 173:0x967159, 174:0x966949, 175:0x8e8651, 176:0x8a5d20, 177:0x8a5538, 178:0x795130, 179:0x794930, 180:0x654934,
+    181:0x614128, 182:0x65381c, 183:0x5d2c34, 184:0xffc3e7, 185:0xffa2db, 186:0xdf8abe, 187:0xdf75ba, 188:0xe369a2, 189:0xcb5992, 190:0xc7517d,
+    191:0xc33892, 192:0xa2008a, 193:0xa23465, 194:0x8e2851, 195:0x7d284d, 196:0x69284d, 197:0x5d3049, 198:0x55304d, 199:0x456dcf, 200:0x2861d3,
+    201:0x3449cb, 202:0x041cba, 203:0x79551c, 204:0x0c1879, 205:0x34344d, 206:0x382c41, 207:0x101c41, 208:0x181818, 209:0xffffdb, 210:0xffffbe,
+    211:0xebf78a, 212:0xf7db75, 213:0xf3aa55, 214:0xef7d34, 215:0xeb4d18, 216:0xcb1c0c, 217:0xbe2424, 218:0xa66555, 219:0xa26d82, 220:0x929292,
+    221:0xa2aeae, 222:0xbebebe, 223:0xc3dbeb, 224:0x65c3aa, 225:0x38aa9a, 226:0x2c828e, 227:0x516979, 228:0x495559, 229:0x494951, 230:0xefefef,
+    231:0xdbdfe7, 232:0xd7d7db, 233:0xc7cbc7, 234:0xb6b6b6, 235:0xa6a6a6, 236:0x969696, 237:0x798686, 238:0x717171, 239:0x616569, 240:0x515555,
+    241:0x414141, 242:0x303034, 243:0x202020, 244:0x101010, 245:0xebd718, 246:0x929a61, 247:0x8e7928, 248:0x00289a, 249:0xc78a20, 250:0x8a5d20,
 };
 //@end
 
@@ -148,18 +150,26 @@ function vanilla(tag) {
     return [{data,motion:null}];
 }
 const chair={name:'Cantilever chair'};
-const objects=new Map([...kinds.values()].flatMap(kind=>(kind.copies ?? []).flatMap(copy=>
-    Object.keys(copy.cells).map(tag=>[tag,{...copy,family:kind}]))));
+// Each object lists its tiles with the tags that may stand there. A tile the
+// maps sometimes leave out is optional, but some tile must always be present.
+export const objects=[...kinds.values()].flatMap(family=>(family.copies ?? []).map(copy=>{
+    const {cells,swaps={},optional=[]}=copy;
+    const tiles=Object.entries(cells).flatMap(([tag,at])=>(Array.isArray(at[0]) ? at : [at]).map(origin=>
+        ({tag,origin,tags:[tag,...Object.keys(swaps).filter(other=>swaps[other]===tag)],optional:optional.includes(tag)})));
+    return {...copy,family,tiles,span:[0,1,2].map(k=>1+Math.max(...tiles.map(t=>t.origin[k])))};
+}));
+const objectTags=new Set(objects.flatMap(o=>o.tiles.flatMap(t=>t.tags)));
 const pieces=new Map();
-function enhanced(tag) {
-    if (objects.has(tag)) {
-        if (!pieces.has(tag)) {
-            const copy=objects.get(tag), {family,cells,yaw}=copy, [w,d]=[0,1].map(k=>1+Math.max(...Object.values(cells).map(o=>o[k])));
-            const parts=place(shapeOf(copy,'enhanced'),{at:[12*w,12*d],look:family.look,...copy});
-            for (const [key,piece] of enhanceWhole(parts,{name:family.name,cells,yaw})) pieces.set(key,piece);
-        }
-        return pieces.get(tag);
+// The parts for each tile of an object, in the order of its `tiles`.
+export function piecesOf(object) {
+    if (!pieces.has(object)) {
+        const {family,tiles,yaw,span}=object;
+        const parts=place(shapeOf(object,'enhanced'),{at:[12*span[0],12*span[1]],...object,look:{...family.look,...object.look}});
+        pieces.set(object,enhanceWhole(parts,{name:family.name,yaw,span},tiles.map(t=>t.origin)));
     }
+    return pieces.get(object);
+}
+function enhanced(tag) {
     const copy=copies.get(tag) ?? {...chairPose(tag),family:chair}, {name}=copy.family;
     const plain=name===chair.name && !kinds.get(name).build;
     return enhance(plain ? vanilla(tag) : place(shapeOf(copy,'enhanced'),copy),{name,yaw:copy.yaw});
@@ -168,23 +178,31 @@ function enhanced(tag) {
 // them. Both share tags, poses, colors and moving parts.
 export const styles={vanilla,enhanced};
 
-// The map slots that make up complete objects. A tile whose neighbors are missing
-// or belong to something else is left out, so it keeps its original shape.
-// `tags` maps an atlas index to a tag.
+// The map slots that make up complete objects, each with its object and the
+// number of its tile. A tile whose neighbors are missing or belong to something
+// else is left out, so it keeps its original shape. Where two objects could claim
+// a slot, the one listed first gets it. `tags` maps an atlas index to a tag.
 export function wholes({size:[w,h],instances}, tags) {
-    const at=new Map(), found=new Set();
+    const at=new Map(), byTag=new Map(), found=new Map();
     for (let s=0;s<instances.length/4;s++) {
         const [x,y,z,code]=instances.subarray(4*s,4*s+4), tag=(code&3)===3 && tags.get(code>>3);
-        if (objects.has(tag)) at.set((z*h+y)*w+x,{s,x,y,z,tag});
+        if (!objectTags.has(tag)) continue;
+        const slot={s,x,y,z,tag};
+        at.set((z*h+y)*w+x,slot);
+        if (!byTag.has(tag)) byTag.set(tag,[]);
+        byTag.get(tag).push(slot);
     }
-    for (const {x,y,z,tag} of at.values()) {
-        const {cells}=objects.get(tag);
-        if (cells[tag].some(Boolean)) continue;
-        const members=Object.entries(cells).map(([name,[a,b,c]])=>{
-            const m=x+a<w && y+b<h ? at.get(((z+c)*h+y+b)*w+x+a) : undefined;
-            return m?.tag===name ? m.s : undefined;
-        });
-        if (!members.includes(undefined)) members.forEach(s=>found.add(s));
+    for (const object of objects) {
+        const {tiles}=object, anchor=tiles.find(t=>!t.optional);
+        for (const start of anchor.tags.flatMap(tag=>byTag.get(tag) ?? [])) {
+            const members=tiles.map(({origin,tags:allowed})=>{
+                const [x,y,z]=[start.x,start.y,start.z].map((v,k)=>v+origin[k]-anchor.origin[k]);
+                const m=x>=0 && y>=0 && z>=0 && x<w && y<h ? at.get((z*h+y)*w+x) : undefined;
+                return m && allowed.includes(m.tag) && !found.has(m.s) ? m.s : undefined;
+            });
+            if (members.some((s,i)=>s===undefined && !tiles[i].optional)) continue;
+            members.forEach((s,tile)=>{ if (s!==undefined) found.set(s,{object,tile}); });
+        }
     }
     return found;
 }
@@ -193,22 +211,22 @@ export function wholes({size:[w,h],instances}, tags) {
 export function propModels({set,vertices,atlas}, style='vanilla') {
     const list=bindings(set.id.slice(0,2),style), tags=new Map(list);
     if (!list.length) return {vertices,scene:map=>map};
-    const models=new Map(), meshes=new Map(), glowing=new Map(), chunks=[];
+    const models=new Map(), meshes=new Map(), chunks=[];
     let size=vertices.length;
+    const add=parts=>({glow:style==='enhanced' ? glowOf(parts,inks) : null,parts:parts.map(({data,motion})=>{
+        const mesh={start:size/8,count:data.length/8,motion};
+        chunks.push([size,data]);
+        size+=data.length;
+        return mesh;
+    })});
     for (const [index,tag] of list) {
-        if (!meshes.has(tag)) {
-            const parts=styles[style](tag);
-            if (style==='enhanced') glowing.set(tag,glowOf(parts,inks));
-            meshes.set(tag,parts.map(({data,motion})=>{
-                const mesh={start:size/8,count:data.length/8,motion};
-                chunks.push([size,data]);
-                size+=data.length;
-                return mesh;
-            }));
-        }
+        if (objectTags.has(tag)) continue;
+        if (!meshes.has(tag)) meshes.set(tag,add(styles[style](tag)));
         models.set(index,meshes.get(tag));
-        if (glowing.get(tag)) glowing.set(index,glowing.get(tag));
     }
+    const here=new Set(tags.values());
+    for (const object of objects)
+        if (object.tiles.every(t=>t.optional || t.tags.some(tag=>here.has(tag)))) meshes.set(object,piecesOf(object).map(add));
     const data=new Float32Array(size);
     data.set(vertices);
     for (const [at,values] of chunks) data.set(values,at);
@@ -224,19 +242,20 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
             // Generic masks can share a batch with unrelated features.
             const at=i=>{
                 const slot=batch.offset/8+i, cell=map.instances[4*slot+3];
-                if ((cell&3)!==3 || objects.has(tags.get(cell>>3)) && !whole.has(slot)) return undefined;
-                return models.get(cell>>3);
+                if ((cell&3)!==3) return undefined;
+                const piece=whole.get(slot);
+                return piece ? meshes.get(piece.object)[piece.tile] : models.get(cell>>3);
             };
             for (let i=0;i<batch.copies;) {
-                const parts=at(i), first=i++;
-                while (i<batch.copies && at(i)===parts) i++;
-                if (!parts && i-first===batch.copies) { batches.push(batch); continue; }
+                const model=at(i), first=i++;
+                while (i<batch.copies && at(i)===model) i++;
+                if (!model && i-first===batch.copies) { batches.push(batch); continue; }
                 const run={...batch,offset:batch.offset+first*8,copies:i-first};
-                if (!parts) { batches.push(run); continue; }
-                const [still,...live]=parts;
-                for (let n=first;n<i;n++) {
-                    const at=batch.offset/2+n*4, glow=glowing.get(map.instances[at+3]>>3);
-                    if (glow) glows.push({...glow,cell:at,position:glow.at.map((v,k)=>v+map.instances[at+k]*[24,24,20][k])});
+                if (!model) { batches.push(run); continue; }
+                const {glow,parts:[still,...live]}=model;
+                if (glow) for (let n=first;n<i;n++) {
+                    const at=batch.offset/2+n*4;
+                    glows.push({...glow,cell:at,position:glow.at.map((v,k)=>v+map.instances[at+k]*[24,24,20][k])});
                 }
                 batches.push({...run,start:still.start,count:still.count});
                 for (const {start,count,motion} of live) moving.push({...run,start,count,motion});

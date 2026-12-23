@@ -239,6 +239,17 @@ floor cutaways still work tile by tile. `wholes` in `props.js` checks the neighb
 on the map, and an incomplete object keeps its original shape. Each family has its
 own `group-*.js`, which lists its objects and where their sprites sit in each atlas.
 
+The maps don't always repeat an object exactly. In `cells`, a sprite used more than
+once lists every offset, and `grid` in `parts.js` reads them from a plan. `swaps`
+names a sprite that may stand in for another, and `optional` names those that may be
+missing. A sprite can belong to several objects, because its neighbors decide which
+one it is part of. `loose` counts the ones the maps also place on their own.
+
+Finished files in `models/glb` can stand on the maps too. `import_model.py` removes
+what can't be seen, simplifies the rest to a triangle budget and picks palette colors.
+`library.js` draws the result, as `autotrans.js` shows. Rerun the command in the first
+line of a file in `props/enhanced/library` when its GLB changes.
+
 Parts drawn with `moving` animate: fan blades, screens, and lamps with their
 light beams. The renderer adds them after the cached still image, so a room
 without them costs nothing extra. Reduced motion holds them still.

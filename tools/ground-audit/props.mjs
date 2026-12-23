@@ -7,9 +7,8 @@ import {gunzipSync} from 'node:zlib';
 
 const viewer = resolve(process.argv[2]);
 const {prepare,scene} = await import(`${viewer}/ground/model.js`);
-const {propModels,styles} = await import(`${viewer}/ground/props.js`);
-const {kinds} = await import(`${viewer}/ground/props/enhanced/index.js`);
-const modeled = new Set([...kinds.values()].flatMap(k => (k.copies ?? []).flatMap(c => Object.keys(c.cells))));
+const {objects,piecesOf,propModels,styles} = await import(`${viewer}/ground/props.js`);
+const modeled = new Set(objects.flatMap(o => o.tiles.flatMap(t => t.tags)));
 const packs = `${viewer}/build/ground-explorer`;
 const {sets,palette} = JSON.parse(readFileSync(`${packs}/catalog.json`));
 
@@ -30,7 +29,9 @@ function read({missing,structure}) {
 
 const built = new Map();
 function modelsOf(tag) {
-    if (!built.has(tag)) built.set(tag,styles.enhanced(tag).map(({data,motion}) => ({data:Float32Array.from(data),motion})));
+    // A sprite of a large object can stand for any of the tiles that allow it.
+    const parts = () => modeled.has(tag) ? objects.flatMap(o => piecesOf(o).filter((_,i) => o.tiles[i].tags.includes(tag)).flat()) : styles.enhanced(tag);
+    if (!built.has(tag)) built.set(tag,parts().map(({data,motion}) => ({data:Float32Array.from(data),motion})));
     return built.get(tag);
 }
 
