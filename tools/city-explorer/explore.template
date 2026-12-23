@@ -347,7 +347,7 @@
        /*camera*/
        if(destinations.models){
         const {mountCity}=await import('./playground/city.js');
-        range=mountCity({canvas:city,instances,worldVertices,pick,pose,mount,trace,fittings,damageScene,weapon,
+        range=mountCity({canvas:city,instances,worldVertices,pick,pose,mount,bearing,trace,fittings,damageScene,weapon,
          lend:(...loan)=>remastered?.lend(...loan),library:()=>!!remastered,
          view:()=>({X,Y,Z,angle,tilt,s}),
          focus:(x,y,z,zoom)=>{

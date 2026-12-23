@@ -5,6 +5,7 @@ import {RISE, RELEASE, suits, weapons, openFloor} from './battle.js';
 import {project, build, LIGHT_WALLS} from './effects.js';
 import {arms} from './arms.js';
 import {groundLight} from '../scene-light.js';
+import {SEEN} from '../fields.js';
 
 const LIBRARY = '../models/';
 // Checklist names of the four suits in battle.js, in the same order.
@@ -171,7 +172,7 @@ export async function openUnits(gl, redraw) {
         }
         return muzzles[key];
     }
-    // Thin out a figure and what it holds; 1 is solid again.
+    // Thin out a figure and what it holds, as a teleporter does; 1 is solid again.
     function veil(model, see) {
         if (see===1 && !model.veiled) return;
         model.veiled = see<1;
@@ -223,11 +224,12 @@ export async function openUnits(gl, redraw) {
             const feet = [u.at[0], u.at[1], u.at[2]-9], place = stand(feet, yaw);
             if (view.lampLit) pen.use({sceneLight: view.lampLit(u.at)});
             veil(person, see);
-            pen.draw(person, place, lod);
-            view.spots.push([...feet, 9]);
+            pen.draw(person, place, lod, u.cloak);
+            // Its shadow thins with it.
+            view.spots.push([...feet, 9, 1-(1-SEEN)*(u.cloak?.veil ?? 0)]);
             const hand = place.multiply(person.root.getObjectByName('grip_r').matrixWorld);
             // A weapon's origin is its grip.
-            if (gun) { veil(gun, see); pen.draw(gun, hand); }
+            if (gun) { veil(gun, see); pen.draw(gun, hand, 0, u.cloak); }
             else if (!u.empty && arms[u.weapon]) {
                 const [left, up, barrel, at] = [0,1,2,3].map(i => new T.Vector3().setFromMatrixColumn(hand, i).multiply(new T.Vector3(1,1,RISE)).toArray());
                 build(boxes, arms[u.weapon], at, barrel, left.map(v => -v), up);
@@ -296,7 +298,7 @@ export async function openUnits(gl, redraw) {
         cast.forEach(({model, at, spot}, i) => {
             pose(model, [['idle', (time ?? 0)/1000 + (time==null ? 0 : i*1.3), 1]]);
             if (view.lampLit) pen.use({sceneLight: view.lampLit([at[0], at[1], at[2]+9])});
-            veil(model, 1); // The firefight may have left it cloaked.
+            veil(model, 1); // The firefight may have left it thin.
             pen.draw(model, stand(at, YAW), lod);
             view.spots.push(spot);
         });
