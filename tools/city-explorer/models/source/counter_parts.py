@@ -10,7 +10,7 @@ must end in the same outline, and nothing on a shared tile edge may be rounded.
 from kit import *
 
 TALL = SPEC["spaces"]["ground"]["unitsPerTile"][2] / 20
-SNUG = 11.999 / 12  # a turned copy must not round past its tile
+SNUG = 11.9999 / 12  # a turned copy must not round past its tile
 SIDES = {"w": (0, -12), "e": (0, 12), "n": (1, -12), "s": (1, 12)}
 
 
@@ -91,13 +91,21 @@ class Prop(Mesh):
 
     def finish(self, texture=512):
         ob = self.object()
+        # Two colors on one flat side get their own patch of the picture, or its compression smears them together.
+        bm = bmesh.new()
+        bm.from_mesh(ob.data)
+        meets = [e for e in bm.edges if len(e.link_faces) == 2 and e.calc_face_angle(0) < 0.01 and e.link_faces[0].material_index != e.link_faces[1].material_index]
+        bmesh.ops.split_edges(bm, edges=meets)
+        bm.to_mesh(ob.data)
+        bm.free()
         ob.data.set_sharp_from_angle(angle=math.radians(50))
         # Broad faces keep their own normal and the cut edges blend between them.
         m = ob.modifiers.new("normals", "WEIGHTED_NORMAL")
         m.keep_sharp = True
         bpy.context.view_layer.objects.active = ob
         bpy.ops.object.modifier_apply(modifier=m.name)
-        bake([ob], texture)
+        # A wide margin keeps the empty background out of thin parts seen from afar.
+        bake([ob], texture, occlusion=1.2, margin=16)
 
 
 def rim(bm):
