@@ -11,7 +11,6 @@
 #include <glm/vector_relational.hpp>
 #include <iostream>
 #include <map>
-#include <set>
 #include <unordered_map>
 
 namespace OpenApoc
@@ -777,7 +776,6 @@ struct CityGL::State : ExplorerGL
 		sunGone.clear();
 #ifdef CITY_DEPTH
 		gone.clear();
-		fell.clear();
 		last.clear();
 #endif
 	}
@@ -1021,37 +1019,19 @@ void main(){
 		return same;
 	}
 
-	// The cutaway shows a building as a low block. Its columns stay closed while a part of them
-	// stands and fall as one, or one would look inside. Give each column with a value above zero
-	// that value in all its building parts.
-	std::vector<uint8_t> closed(std::vector<uint8_t> values, const std::vector<uint8_t> &columns)
+	// Upload a value for each cell, and for the hand-made surfaces in it that of their owner.
+	void upload(Cells &to, const std::vector<uint8_t> &values, const std::vector<int> &owner)
 	{
-		for (size_t i = 0; i < values.size(); i++)
-			if (columns[i % 10000] && city->tiles[city->layout[i]].building)
-				values[i] = columns[i % 10000];
-		return values;
-	}
-
-	// Upload two values for each cell, the second for the cutaway, and for the hand-made
-	// surfaces in it those of their owner.
-	void upload(Cells &to, const std::vector<uint8_t> &open, const std::vector<uint8_t> &closed,
-	            const std::vector<int> &owner)
-	{
-		std::vector<uint8_t> values(open.size() * 2), owned(values.size());
-		for (size_t i = 0; i < open.size(); i++)
-		{
-			values[2 * i] = open[i];
-			values[2 * i + 1] = closed[i];
-		}
+		std::vector<uint8_t> owned(values.size());
 		for (size_t i = 0; i < owned.size(); i++)
-			owned[i] = owner[i / 2] < 0 ? 0 : values[2 * owner[i / 2] + i % 2];
+			owned[i] = owner[i] < 0 ? 0 : values[owner[i]];
 		for (int i = 0; i < 2; i++)
 		{
 			if (!to[i])
 				to[i] = texture(8, GL_TEXTURE_3D, GL_NEAREST);
 			glActiveTexture(GL_TEXTURE8);
 			glBindTexture(GL_TEXTURE_3D, to[i]);
-			glTexImage3D(GL_TEXTURE_3D, 0, GL_RG8UI, 100, 100, 10, 0, GL_RG_INTEGER,
+			glTexImage3D(GL_TEXTURE_3D, 0, GL_R8UI, 100, 100, 10, 0, GL_RED_INTEGER,
 			             GL_UNSIGNED_BYTE, (i ? owned : values).data());
 		}
 		glActiveTexture(GL_TEXTURE0);
@@ -1059,27 +1039,15 @@ void main(){
 
 	// Leave out the cells that are gone. Returns whether that changed.
 	std::vector<uint8_t> gone;
-	std::set<int> fell; // the columns that fell since the mesh was built
 	bool pierce(const std::vector<uint8_t> &now, const std::vector<int> &owner,
 	            const std::vector<Falling> &falling)
 	{
-		const auto before = fell.size();
-		for (const auto &part : falling)
-			fell.insert(part.cell % 10000);
 		const bool any = std::find(now.begin(), now.end(), 2) != now.end();
-		const bool changed = now != gone || fell.size() != before;
+		const bool changed = now != gone;
 		if (changed)
 		{
 			if (any)
-			{
-				std::vector<uint8_t> columns(10000);
-				for (size_t i = 0; i < now.size(); i++)
-					if (now[i] == 1 && city->tiles[city->layout[i]].building)
-						columns[i % 10000] = 1;
-				for (int column : fell)
-					columns[column] = 2;
-				upload(goneCells, now, closed(now, columns), owner);
-			}
+				upload(goneCells, now, owner);
 			glUseProgram(nearest);
 			glUniform1i(glGetUniformLocation(nearest, "pierced"), any);
 			glUseProgram(program);
@@ -1089,24 +1057,12 @@ void main(){
 		if (!falling.empty() || now == sunGone)
 			return changed;
 		if (any)
-			upload(sunCells, now, now, owner);
+			upload(sunCells, now, owner);
 		if (any || sunHoles)
 			sunDirection = INFINITY;
 		sunGone = now;
 		sunHoles = any;
 		return true;
-	}
-
-	// How high each building may stand.
-	GLuint standing = 0;
-	void stand(const float *tops)
-	{
-		if (!standing)
-			standing = texture(10, GL_TEXTURE_2D, GL_NEAREST);
-		glActiveTexture(GL_TEXTURE10);
-		glBindTexture(GL_TEXTURE_2D, standing);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, 100, 100, 0, GL_RED, GL_FLOAT, tops);
-		glActiveTexture(GL_TEXTURE0);
 	}
 
 	// Draw parts of the city some way below where they stood.
@@ -1127,14 +1083,7 @@ void main(){
 			for (int cell : group)
 				values[cell] = id;
 		}
-		// A column falls with its highest part, which holds the roof.
-		std::map<int, int> highest;
-		for (const auto &part : parts)
-			highest[part.cell % 10000] = std::max(highest[part.cell % 10000], part.cell);
-		std::vector<uint8_t> columns(10000);
-		for (const auto &[column, cell] : highest)
-			columns[column] = values[cell];
-		upload(fallCells, values, closed(values, columns), owner);
+		upload(fallCells, values, owner);
 		const auto toward = camera.toward();
 		glUseProgram(fallen);
 		glUniform3f(glGetUniformLocation(fallen, "toward"), toward.x, toward.y, toward.z);
@@ -1158,7 +1107,6 @@ void main(){
 			glUseProgram(fallen);
 			look(fallen, from, viewport, false);
 			glUniform1ui(glGetUniformLocation(fallen, "wanted"), id);
-			glUniform1f(glGetUniformLocation(fallen, "drop"), drop);
 			glStencilFunc(GL_ALWAYS, id, 255);
 			glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
 			std::swap(program, fallen);
@@ -1170,7 +1118,6 @@ void main(){
 			std::swap(program, fallen);
 			glUseProgram(program);
 			look(program, from, viewport, false);
-			glUniform1f(uniform("drop"), drop);
 			glDepthFunc(GL_EQUAL);
 			glStencilFunc(GL_EQUAL, id, 255);
 			glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
@@ -1178,7 +1125,6 @@ void main(){
 			glDepthFunc(GL_LESS);
 		}
 		glDisable(GL_STENCIL_TEST);
-		glUniform1f(uniform("drop"), 0);
 		look(program, camera, viewport, false);
 	}
 
@@ -1333,15 +1279,12 @@ void main(){
 		glFrontFace(GL_CW);
 		geometry(mesh, compact);
 #ifdef CITY_DEPTH
-		for (auto p : {program, nearest, fallen})
+		for (auto p : {nearest, fallen})
 		{
 			glUseProgram(p);
-			glUniform1i(glGetUniformLocation(p, "tops"), 10);
 			glUniform1i(glGetUniformLocation(p, "models"), 4);
 			glUniform1i(glGetUniformLocation(p, "sharedShapes"), compact);
-			glUniform1i(glGetUniformLocation(p, "voxels"), 6); // see prepareLight()
-			if (p != program)
-				glUniform1i(glGetUniformLocation(p, p == nearest ? "gone" : "cells"), 8);
+			glUniform1i(glGetUniformLocation(p, p == nearest ? "gone" : "cells"), 8);
 		}
 		glUseProgram(program);
 #endif
@@ -1487,7 +1430,7 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
                     const std::vector<Colour> &palette, Colour *pixels, Settings settings)
 {
 	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish, opaque, gone,
-	            owner, falling, tops] = settings;
+	            owner, falling] = settings;
 	if (mesh.scene.swatches.empty() && mesh.scene.atlas.size() != atlasWidth * atlasHeight)
 		return false;
 	RestoreContext restore;
@@ -1508,7 +1451,6 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		return false;
 #ifdef CITY_DEPTH
 	const bool pierced = gone && s.pierce(*gone, *owner, *falling);
-	s.stand(tops);
 #endif
 	if (map && !s.castSun(camera, size, light))
 		return false;

@@ -2,6 +2,7 @@
 #include "tests/test_helpers.h"
 #include <SDL_loadso.h>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -151,9 +152,6 @@ static bool checkScene(const char *path)
 	frame.scale = 4;
 	frame.center[0] = frame.center[1] = 1600;
 	frame.center[2] = 16;
-	frame.cut = 2000;
-	std::vector<float> tops(10000);
-	frame.tops = tops.data();
 	frame.objects = &object;
 	frame.objectCount = 1;
 	frame.dynamic = 1;
@@ -252,6 +250,59 @@ static bool checkScene(const char *path)
 		object.mountCount = 1;
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && object.drawn == OA_DRAWN_SPRITE,
 		             "A craft with an unknown fitting must keep its classic picture");
+	}
+	// A tower and a hill of the original city, red on grey ground, in front of a vehicle. From
+	// low and close they must keep their full height, whether or not there is a vehicle.
+	{
+		const auto paint = [&](int id, int colour)
+		{
+			std::memset(tiles[id].sprite, colour, sizeof(tiles[id].sprite));
+			std::memset(tiles[id].solid, 1, sizeof(tiles[id].solid));
+		};
+		const int tower[] = {908, 907, 906, 904, 908, 907, 896}, soil = 2, slope = 60;
+		for (int id : {908, 907, 906, 904, 896, soil, slope})
+			paint(id, 2);
+		for (int i = 0; i < 16384; i++)
+			tiles[slope].solid[i] = i % 32 / 2 >= i / 1024;
+		for (int z = 1; z <= 7; z++)
+			layout[z * 10000 + 5252] = tower[z - 1];
+		for (int z = 1; z <= 4; z++)
+			layout[z * 10000 + 5054] = soil;
+		layout[5 * 10000 + 5054] = slope;
+		uint8_t colours[256 * 4] = {0, 0, 0, 0, 120, 120, 120, 255, 200, 30, 30, 255};
+		frame.dayPalette = frame.duskPalette = frame.city.palette = colours;
+		frame.city.width = 320;
+		frame.city.height = 280;
+		frame.pitch = 12;
+		frame.scale = 1.5;
+		frame.hour = 12;
+		frame.lightCount = object.mountCount = 0;
+		std::unique_ptr<void, decltype(api->destroy)> view(api->create(folder.string().c_str()),
+		                                                   api->destroy);
+		TEST_REQUIRE(view && waitForScene(view.get()), "Expected a city with a tower and a hill");
+		const auto red = [&](double x, double y, double z)
+		{
+			// CityCamera::project(), where a height is drawn sqrt(2 / 3) as long.
+			const double turn = std::sqrt(.5), pitch = std::acos(-1.) * frame.pitch / 180;
+			x -= frame.center[0];
+			y -= frame.center[1];
+			const auto pixel =
+			    at(int(160 + frame.scale * (x - y) * turn),
+			       int(140 + frame.scale *
+			                     ((x + y) * turn * std::sin(pitch) -
+			                      (z - frame.center[2]) * std::sqrt(2. / 3) * std::cos(pitch))));
+			return pixel[0] > 1.5 * pixel[1];
+		};
+		for (int vehicles : {0, 1})
+		{
+			frame.objectCount = vehicles;
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image), "The tall city must draw");
+			TEST_REQUIRE(!red(1600, 1680, 60), "The ground must not pass for a building");
+			for (int z : {100, 120})
+				TEST_REQUIRE(red(1680, 1680, z), "The tower is missing at height {0} of 120", z);
+			for (int z : {50, 84})
+				TEST_REQUIRE(red(1744, 1616, z), "The hill is missing at height {0} of 88", z);
+		}
 	}
 	std::filesystem::remove(folder / "models.dat");
 	{

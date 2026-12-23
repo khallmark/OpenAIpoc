@@ -295,8 +295,7 @@ bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> p
 				if (item->type->type == EquipmentSlotType::VehicleGeneral)
 					continue;
 				if (std::none_of(initial.begin(), initial.end(),
-				                 [&](const auto &slot)
-				                 {
+				                 [&](const auto &slot) {
 					                 return slot.first == item->equippedPosition &&
 					                        slot.second.id == item->type.id;
 				                 }))
@@ -384,17 +383,9 @@ Vec3<float> TilePlugin::glow(const OASprite &sprite)
 	return color;
 }
 
-float TilePlugin::top(Vec2<int> tile) const
-{
-	if (tops.empty() || tile.x < 0 || tile.y < 0 || tile.x >= 100 || tile.y >= 100)
-		return 0;
-	return tops[tile.y * 100 + tile.x];
-}
-
 bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
-                       const CityCamera &camera, double cut,
-                       const std::function<double(Vec2<double>)> &open, const Palette &palette,
-                       const SceneLook &look, SceneCount &count)
+                       const CityCamera &camera, const Palette &palette, const SceneLook &look,
+                       SceneCount &count)
 {
 	constexpr double pi = 3.141592653589793;
 	const Vec3<float> tile{32, 32, 16}, border{20, 20, 1};
@@ -694,19 +685,6 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	if (lights.size() > most)
 		lights.resize(most);
 	count.lights = int(lights.size());
-	// A building is as low as its lowest tile would be.
-	std::vector<float> lowest(10001, INFINITY);
-	for (int i = 0; i < 10000; i++)
-		if (int mass = input.mass[i])
-			lowest[mass] =
-			    std::min(lowest[mass], float(open({i % 100 * 32 + 16, i / 100 * 32 + 16})));
-	tops.assign(10000, 0);
-	for (int i = 0; i < 10000; i++)
-		if (int mass = input.mass[i])
-			tops[i] = lowest[mass];
-	// Cars drive on a bridge and one can see below it, so it stays whole: nothing is this high.
-	for (int tile : input.bridges)
-		tops[tile] = 160;
 	const auto bytes = [](const Palette &colours)
 	{ return reinterpret_cast<const uint8_t *>(colours.colours.data()); };
 	const auto &time = state.gameTime;
@@ -718,8 +696,6 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   camera.pitch,
 	                   camera.scale,
 	                   {camera.center.x, camera.center.y, camera.center.z},
-	                   cut,
-	                   tops.data(),
 	                   objects.data(),
 	                   int(objects.size()),
 	                   look.dynamic,
