@@ -46,9 +46,7 @@ class Fleet
   private:
 	struct Part
 	{
-		int level;
-		float error;
-		int first, count;
+		int level, first, count;
 		bool textured;
 		float color[3], metalRough[2], glow[3];
 		bool works; // its glow follows the engine or weapon
@@ -91,6 +89,7 @@ class Fleet
 		int64_t vertices = 0, indices = 0, pixels = 0;
 		int vertexCount = 0, indexCount = 0, size = 0;
 		std::vector<Part> parts;
+		std::vector<float> errors; // of each simpler level, in model units
 		std::map<int, Slot> slots;
 		std::vector<Move> moves;
 		Weapon weapon;

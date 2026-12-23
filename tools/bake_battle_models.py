@@ -11,6 +11,10 @@ are skinned, so the pack keeps their skeletons and clips. The file is a uint32 l
 much JSON, and the data the JSON points into: offsets are bytes from the end of the JSON and
 all numbers are little endian.
 
+A part is its name, level, node, skin (or -1), first index and index count, then its paint. Level
+0 is the full model. The simpler ones are those that models/tiers.py put into the GLB, and
+`errors` states the largest error of each in model units.
+
 A vertex is 16 floats: position, normal, texture coordinates, four joints and four weights.
 A node is its parent and ten floats: translation, rotation (x y z w) and scale. A clip's
 track names a node by its place in `names`, so models can share clips. Pictures are square
@@ -26,7 +30,7 @@ import struct
 from pathlib import Path
 
 import numpy as np
-from bake_live3d import LIBRARY, Glb, maps, material
+from bake_live3d import LIBRARY, Glb, errors, maps, material, simpler
 from PIL import Image, ImageDraw
 
 KINDS = ("agent", "alien", "turret", "weapon", "item")
@@ -120,11 +124,9 @@ def model(pack: Pack, glb: Glb, hands: int, covers: list) -> dict:
     vertices, indices, parts, base, first = [], [], [], 0, 0
     for i in order:
         node = nodes[i]
-        name = node.get("name", "")
-        # Simpler levels come in their own layout later. Until then draw the full mesh.
-        if "mesh" not in node or re.search(r"_lod\d+$", name):
+        if "mesh" not in node:
             continue
-        for p in glb.json["meshes"][node["mesh"]]["primitives"]:
+        for k, p in enumerate(glb.json["meshes"][node["mesh"]]["primitives"]):
             at, count = p["attributes"], glb.json["accessors"][p["attributes"]["POSITION"]]["count"]
             columns = [read(glb, at[key]).astype("<f4") if key in at else np.zeros((count, width), "<f4")
                        for key, width in (("POSITION", 3), ("NORMAL", 3), ("TEXCOORD_0", 2), ("JOINTS_0", 4))]
@@ -132,15 +134,17 @@ def model(pack: Pack, glb: Glb, hands: int, covers: list) -> dict:
             if "WEIGHTS_0" in at:
                 weights = read(glb, at["WEIGHTS_0"])
             vertices.append(np.hstack([*columns, weights]).astype("<f4"))
-            faces = read(glb, p["indices"])[:, 0].astype("<u4") + base
             m = glb.json["materials"][p["material"]]
             opacity = m.get("pbrMetallicRoughness", {}).get("baseColorFactor", (1, 1, 1, 1))[3]
-            parts.append([re.sub(r"\.\d+$", "", name), place[i], node.get("skin", -1), first, len(faces),
-                          *(round(float(v), 5) for v in material(glb, p["material"])),
-                          opacity if m.get("alphaMode") == "BLEND" else 1])
-            indices.append(faces)
+            paint = [*(round(float(v), 5) for v in material(glb, p["material"])),
+                     opacity if m.get("alphaMode") == "BLEND" else 1]
+            name = re.sub(r"\.\d+$", "", node.get("name", ""))
+            for level, faces in enumerate((read(glb, p["indices"])[:, 0], *simpler(glb, node, k))):
+                if len(faces):
+                    parts.append([name, level, place[i], node.get("skin", -1), first, len(faces), *paint])
+                    indices.append(faces.astype("<u4") + base)
+                    first += len(faces)
             base += count
-            first += len(faces)
     vertex, index = np.vstack(vertices), np.concatenate(indices)
     pictures, size, start = maps(glb), 0, 0
     if pictures:
@@ -154,8 +158,8 @@ def model(pack: Pack, glb: Glb, hands: int, covers: list) -> dict:
             for name, side in (("color", size), ("surface", size // 2), ("normal", size // 2))))
     return dict(kind=glb.info["kind"], rig=glb.info.get("rig") or "", body=glb.info.get("body") or "",
                 art=glb.info.get("art") or "", covers=covers, hands=hands, nodes=skeleton,
-                skins=skins, parts=parts, vertices=[pack.put(vertex), len(vertex)], indices=[pack.put(index), len(index)],
-                pictures=[start, size], clips=clips(pack, glb))
+                skins=skins, parts=parts, errors=errors(glb),
+                vertices=[pack.put(vertex), len(vertex)], indices=[pack.put(index), len(index)], pictures=[start, size], clips=clips(pack, glb))
 
 
 def main() -> None:
@@ -177,7 +181,7 @@ def main() -> None:
         covers = sorted(key for key in covers if (key, path.stem) not in same)
         if glb.info.get("kind") in KINDS and covers:
             models[path.stem] = model(pack, glb, 2 if path.stem in both else 1, covers)
-    text = json.dumps(dict(format=1, clips=shared, models=models, names=list(pack.names)), separators=(",", ":")).encode()
+    text = json.dumps(dict(format=2, clips=shared, models=models, names=list(pack.names)), separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(struct.pack("<I", len(text)) + text + pack.blob)

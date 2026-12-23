@@ -61,7 +61,7 @@ class People
 	struct Part
 	{
 		std::string name;
-		int node, skin, first, count;
+		int level, node, skin, first, count;
 		bool textured;
 		float color[3], metalRough[2], glow[3], opacity;
 	};
@@ -73,6 +73,8 @@ class People
 		std::vector<Node> nodes;
 		std::vector<Skin> skins;
 		std::vector<Part> parts;
+		std::vector<float> errors; // of each simpler level, in model units
+		int level = -1;            // drawn now; one zoom serves the whole battle
 		std::map<std::string, Clip> clips;
 		int64_t vertices = 0, indices = 0, pictures = 0;
 		int vertexCount = 0, indexCount = 0, size = 0;
