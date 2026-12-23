@@ -23,6 +23,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `tiers.js` | Which level a view needs |
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
 | `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
+| `city-port.glb` | The towers, dishes, edge walls and shafts of the Space Port's lot, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-wall.glb` | The sections of the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
 | `old.js`, `old-craft.js` | The models the viewers drew before this library, shown beside the new ones and nowhere else |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
@@ -218,7 +219,7 @@ The scene's `extras.openapoc` describes the file:
 
 ## City parts
 
-`city-wall.glb` holds shapes of the city itself, which the game and the web City
+`city-wall.glb` and `city-port.glb` hold shapes of the city itself, which the game and the web City
 place by the original map. Edit it in Blender. These files are not library models:
 they have no pictures, levels or `extras`, and `validate.mjs` does not read them.
 
@@ -229,6 +230,7 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
   16 / √1.5, about 13.06, high.
 - The material `ink-26` is colour 26 of the game's palette. The paint is laid on
   from the player's own data, so the colour in the file is only a preview.
+- The numbers in `port-wall-484` and `port-dish-497` are the original map part each one stands for.
 - `COLOR_0` is the fixed light of a face, in grey. Its first corner counts.
 - Two triangles that follow each other and share the first and last corner of the
   first one are one quad. Indices and `COLOR_0` have 16 bits, and nothing is

@@ -6,6 +6,7 @@
 #include <cmath>
 #include <functional>
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -100,6 +101,7 @@ struct Scene
 	// Published scenes pack two RGB444 swatches per texel instead of palette indices.
 	std::vector<uint32_t> swatches;
 	std::vector<uint16_t> sun;
+	std::vector<int> decks; // The paved cells of the Space Port's lot.
 	double detailHeight(Point base, Point delta) const;
 	void skyline(const CityMesh &mesh);
 };
@@ -132,8 +134,11 @@ class Builder
 		Sheet panel{}, wall{};
 		int width, height;
 	};
-	std::map<int, Material> materials;
-	void clad(Model &model);
+	std::map<int, Material> materials, enamels;
+	void clad(Model &model, bool enamel = false);
+	// A level of a lot. The one under a Space Port's fins has its own paving and shafts.
+	int apron(int p) const { return p / 10000 * 256 + footprints[p % 10000]; }
+	std::set<int> aprons;
 	Sheet sheet(int w, int h, int gap = 15);
 	Sheet composite(const Rows &rows, int size = 1);
 	Sheet stack(std::initializer_list<int> ids);

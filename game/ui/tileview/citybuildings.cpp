@@ -707,7 +707,9 @@ void Builder::buildings()
 				district(*model, rows, type);
 			else
 				building(*model, rows, type);
-			clad(*model);
+			// The parts of the Space Port's lot are smooth, not masonry.
+			clad(*model,
+			     !districtPass && (type == 478 || type == 484 || type == 497 || type == 506));
 		}
 		auto &item = place(model, p, 0, 0, 16 * std::hypot(n, m) + 2, Part::Rebuilt);
 		item.center += Point{16 * (n - 1), 16 * (m - 1), 0};
@@ -836,7 +838,11 @@ void Builder::buildings()
 		    at(10000) >= 481 && at(10000) <= 493)
 			rebuild(484, p, t == 484 ? 2 : 1, 1, 2, 481, 496);
 		if (t == 478 && at(100) == 477 && at(20000) == 474)
+		{
 			rebuild(t, p, 1, 2, 3, 474, 478);
+			if (footprints[p % 10000])
+				aprons.insert(apron(p - 10000));
+		}
 		if (t == 504 && at(7) == 516 && at(60002) == 518 && at(60105) == 527)
 			rebuild(t, p, 8, 2, 7, 498, 564);
 		if (t == 246)
