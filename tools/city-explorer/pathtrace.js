@@ -165,10 +165,12 @@ float shineOf(vec3 c, int sprite) {
     return 3.*min(1.,lampPower)*g.r*smoothstep(g.g-.12,g.g+.12,bright);
 }
 // A library model has its own picture. texel is the width to average, in map
-// units. False for a surface painted from the sprites.
+// units. Returns 0 for a surface painted from the sprites, 1 for a lamp without a
+// picture, whose shine is in tone.r, and 2 for a picture: color with roughness in
+// tone, and metal and the shade of the corners in form.ba.
 uniform highp usampler2D rayCoats;
-uniform highp sampler2DArray coatColor;
-bool pictured(Hit hit, float texel, out vec3 c) {
+uniform highp sampler2DArray coatColor, coatForm;
+int pictured(Hit hit, float texel, out vec4 tone, out vec4 form) {
     uvec2 coat[3];
     vec3 p[3];
     vec2 uv[3];
@@ -179,20 +181,25 @@ bool pictured(Hit hit, float texel, out vec3 c) {
     }
     // Packed as in the viewer's vertex shader.
     int layer=int(coat[0].x>>12u|(coat[0].y>>12u)<<4u);
-    if (layer==0) return false;
+    tone=form=vec4(0.);
+    if (layer==0) { tone.r=float(coat[0].x)/128.; return coat[0].x>0u ? 1 : 0; }
     for (int i=0;i<3;i++) p[i]=rayTexel(rayVertices,2*(hit.at+i)).xyz*AXES;
     vec2 a=uv[1]-uv[0], b=uv[2]-uv[0];
     float side=float(textureSize(coatColor,0).x), area=length(cross(p[1]-p[0],p[2]-p[0]));
     float dense=side*sqrt(abs(a.x*b.y-a.y*b.x)/max(area,1e-6));
-    c=textureLod(coatColor,vec3(uv[0]+a*hit.across.x+b*hit.across.y,float(layer-1)),log2(max(1.,texel*dense))).rgb;
-    return true;
+    vec3 spot=vec3(uv[0]+a*hit.across.x+b*hit.across.y,float(layer-1));
+    float lod=log2(max(1.,texel*dense));
+    tone=textureLod(coatColor,spot,lod);
+    form=textureLod(coatForm,spot,lod);
+    return 2;
 }
 void look(Hit hit, vec3 at, out vec3 albedo, out vec3 glow) {
-    vec3 seen;
-    if (pictured(hit,.25,seen)) { albedo=linear(seen); glow=vec3(0.); return; }
+    vec4 tone, form;
+    int own=pictured(hit,.25,tone,form);
+    if (own==2) { albedo=linear(tone.rgb)*mix(.5,1.,form.a); glow=vec3(0.); return; }
     vec3 c=texelFetch(atlas,ivec2(hit.uv*float(textureSize(atlas,0).x)/2048.),0).rgb;
     albedo=linear(c);
-    glow=albedo*max(glowOf(c),shineOf(c,hit.sprite));
+    glow=albedo*(own==1 ? tone.r : max(glowOf(c),shineOf(c,hit.sprite)));
 }
 void lampAt(int i, vec3 at, out vec4 lamp, out vec3 glow) {
     vec3 p=at/AXES;
@@ -256,24 +263,30 @@ void main() {
     // Smoothed edges leave the depth up to about a pixel off, which is many
     // units when zoomed out. A miss would light the viewer's lit paint again.
     float slack=1.5+texel, shine=0.;
-    bool own=false; // A model's picture has no painted lamps
-    if (follow(at+eye*slack,-eye,2.*slack,false,true,hit) && !(own=pictured(hit,texel,c))) {
+    int own=0;
+    vec4 tone=vec4(0.), form=tone;
+    bool met=follow(at+eye*slack,-eye,2.*slack,false,true,hit);
+    if (met) own=pictured(hit,texel,tone,form);
+    if (own==2) c=tone.rgb;
+    else if (met) {
         vec2 size=vec2(textureSize(atlas,0)), coord=hit.uv*(size.x/2048.);
         float footprint=texel*size.x/2048.;
         c=textureLod(atlas,coord/size,log2(max(.001,footprint))).rgb;
         if (footprint<1.) c=mix(reconstruct(coord),c,smoothstep(.4,1.,footprint));
         shine=shineOf(c,hit.sprite);
     }
-    float glow=own ? 0. : max(glowOf(c),shine);
+    float glow=own==0 ? max(glowOf(c),shine) : own==1 ? tone.r : 0.; // A model's picture has no painted lamps
     float chroma=max(abs(c.b-c.r),abs(c.b-c.g)), bright=dot(c,vec3(.3,.59,.11));
     float steel=(1.-smoothstep(.1,.22,chroma))*smoothstep(.22,.6,c.b);
     // Only walking height is polished, not the tops of crates.
     float level=n.z>.8 && mod(place.z,20.)<3.6 ? 1. : 0.;
     float base=level>0. ? polish*(.65+.7*bright) : .03+.3*steel*min(1.,polish*3.);
+    // The mirror pass has no color of its own, so even bare metal keeps half its paint.
+    if (own==2) base=mix(.05,.5,form.b)*(1.-tone.a)*(1.-.6*tone.a);
     // The viewer's own puddles and waxed floors.
     if (n.z>.5) base=max(base,.55*texelFetch(normals,px,0).a);
     float fresnel=base+(1.-base)*pow(1.-clamp(dot(n,eye),0.,1.),5.)*min(1.,base*6.);
-    paint=vec4(sqrt(linear(c)),min(.96,fresnel)*(1.-min(1.,glow)));
+    paint=vec4(sqrt(linear(c)*(own==2 ? mix(.5,1.,form.a) : 1.)),min(.96,fresnel)*(1.-min(1.,glow)));
     place.w=glow;
 }`;
 
@@ -807,7 +820,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
 
 export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
     const reconstruct=fragmentSource.match(/vec3 reconstruct\([^]*?\n}/)[0];
-    const core=createCore(gl,state,ground,surface(reconstruct),{atlas:0,image:2,normals:3,sceneDepth:4,lampLight:13,lampGlow:14,coatColor:coats});
+    const core=createCore(gl,state,ground,surface(reconstruct),{atlas:0,image:2,normals:3,sceneDepth:4,lampLight:13,lampGlow:14,coatColor:coats,coatForm:coats+1});
     let anchor, anchored;
     const metric=([x,y,z])=>[x,y,z*RISE];
     return {
