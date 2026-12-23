@@ -61,23 +61,25 @@ const oct=([x,y,z])=>{
 //           in eighths of a texel for leaves cut from the sprite
 //   second  128 + normal (9+9 bits) + openness (4 bits)
 // Clipping blends numbers, so an object is shaded whole, cut, and packed last.
-const pack=parts=>parts.map(({data,motion})=>{
-    const out=[];
-    for (let i=0;i<data.length;i+=12) {
+// `coat` holds each vertex's place on its model's picture, or -1 for none.
+const pack=parts=>parts.map(({data,motion,model})=>{
+    const out=[], coat=model && [];
+    for (let i=0;i<data.length;i+=14) {
         const [u,v]=oct(data.slice(i+8,i+11)), look=data[i+6];
         out.push(...data.slice(i,i+6),look<0 ? look : Math.round(look*8)+512*Math.round(data[i+7]*8),
             128+u+512*v+2**18*Math.round(data[i+11]));
+        coat?.push(data[i+12],data[i+13]);
     }
-    return {data:out,motion};
+    return {data:out,motion,model,coat};
 });
 export const enhance=(parts,copy)=>pack(shade(parts,copy));
 
 // The part of a shaded object inside one map tile.
 function cut(parts, origin) {
-    return parts.map(({data,motion})=>{
+    return parts.map(({data,motion,model})=>{
         const out=[];
-        for (let i=0;i<data.length;i+=36) {
-            let poly=[0,12,24].map(j=>data.slice(i+j,i+j+12));
+        for (let i=0;i<data.length;i+=42) {
+            let poly=[0,14,28].map(j=>data.slice(i+j,i+j+14));
             for (let axis=0;axis<3 && poly.length;axis++) {
                 const low=origin[axis]*(axis===2 ? 20 : 24);
                 poly=clip(poly,axis,low,1);
@@ -86,17 +88,47 @@ function cut(parts, origin) {
             }
             for (let j=2;j<poly.length;j++) out.push(...poly[0],...poly[j-1],...poly[j]);
         }
-        return {data:out,motion};
+        return {data:out,motion,model};
     });
 }
 
-// One set of parts for each tile of an object that spans several.
-export function enhanceWhole(parts, {name,yaw,span}, origins) {
-    const whole=shade(parts,{name,yaw,span});
+// One set of parts for each tile of an object that spans several. `body` is a
+// model from the library, already in place.
+export function enhanceWhole(parts, {name,yaw,span}, origins, body) {
+    const whole=parts ? shade(parts,{name,yaw,span}) : [];
+    if (body) {
+        // It joins the part that stands still. The others move.
+        const {data,model}=shadeModel(body,{name,yaw,span}), [still={data:[],motion:null}]=whole;
+        whole[0]={...still,data:still.data.concat(data),model};
+    }
     return origins.map(origin=>pack(cut(whole,origin)));
 }
 
-// Each vertex keeps its position, flat normal, texture pair, smooth normal and openness.
+// A library model brings its own normals and pictures.
+function shadeModel({model,faces}, {name,yaw=0,span}) {
+    const flats=faces.map(({corners:[a,b,c]})=>{
+        const [u,v]=[b,c].map(p=>[0,1,2].map(k=>(p.at[k]-a.at[k])*(k===2 ? tall : 1)));
+        const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]], size=Math.hypot(...n);
+        // The maps are mirrored, which turns the order of the corners round.
+        return size>1e-9 ? n.map(e=>-e/size) : null;
+    });
+    const solid=faces.map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
+    const open=openness([{data:solid}],span,kinds.get(name).hangs), seen=new Map(), data=[];
+    faces.forEach(({corners,ink,surface,coated},f)=>{
+        const flat=flats[f];
+        if (!flat) return;
+        const look=-(ink+256*code[surface]+4096*(Math.round(((yaw%360+360)%360)*256/360)%256));
+        for (const {at,normal,uv} of corners) {
+            const key=[...at,...normal].map(v=>Math.round(v*200)).join();
+            if (!seen.has(key)) seen.set(key,Math.round(15*open(...at,normal)));
+            data.push(...at,...flat,look,0,...normal,seen.get(key),...(coated ? uv : [-1,-1]));
+        }
+    });
+    return {data,model};
+}
+
+// Each vertex keeps its position, flat normal, texture pair, smooth normal,
+// openness and place on a picture, which only library models have.
 function shade(parts, {name,yaw=0,span=[1,1,1]}) {
     const {surface,soft,hangs}=kinds.get(name), crease=Math.cos((soft ? 85 : 52)*Math.PI/180);
     const open=openness(parts,span,hangs);
@@ -147,7 +179,7 @@ function shade(parts, {name,yaw=0,span=[1,1,1]}) {
                 }
                 const size=Math.hypot(...n), smooth=size>1e-9 ? n.map(v=>v/size) : flat;
                 out.push(data[i],data[i+1],data[i+2],...flat,
-                    ...(texture ? [data[i+6],data[i+7]] : [look,0]),...smooth,light(at[f*3+j],flat,i));
+                    ...(texture ? [data[i+6],data[i+7]] : [look,0]),...smooth,light(at[f*3+j],flat,i),-1,-1);
             }
         }
         return {data:out,motion};
