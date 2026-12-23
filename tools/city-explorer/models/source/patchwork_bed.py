@@ -55,13 +55,13 @@ def build():
     m = Bed(ID)
     for y, tall, short in ((L, 20.6, 17.0), (-L, 17.0, 14.2)):
         for x in (-W, W):
-            m.bar(x, y, 0, tall, 0.85, steel, sides=8)
-            m.ball((x, y, tall + 0.9), 1.45, steel, sides=8, rings=4)
+            m.bar(x, y, 0, tall, 0.85, steel)
+            m.ball((x, y, tall + 0.9), 1.45, steel, sides=6, rings=4)
         for x in (-W / 2, 0, W / 2):
-            m.bar(x, y, 4.2, short, 0.6, steel)
-            m.ball((x, y, short + 0.75), 1.25, steel, sides=6, rings=4)
+            m.bar(x, y, 4.2, short, 0.6, steel, sides=5)
+            m.ball((x, y, short + 0.75), 1.25, steel, sides=6, rings=3)
         for z in (4.2, 10.3):
-            m.tube([(-W, y, z), (W, y, z)], 0.45, steel, sides=5, caps=False)
+            m.tube([(-W, y, z), (W, y, z)], 0.45, steel, sides=4, caps=False)
         # Crossed wires with a rose at each crossing fill the ends.
         for i in range(4):
             x, X = -W + i * W / 2, -W + (i + 1) * W / 2
@@ -69,20 +69,23 @@ def build():
             m.tube([(x, y, 10.3), (X, y, 4.2)], 0.17, wire, sides=3, caps=False)
             m.ball(((x + X) / 2, y, 7.25), 0.7, rose, sides=4, rings=2)
     for s in (-1, 1):
-        m.slab((s * (W - 0.3) - 0.35, -L, 4.2), (s * (W - 0.3) + 0.35, L, 6.5), steel)
+        # Side rails. The posts hide their ends and the mattress their inner faces.
+        x, X = s * (W - 0.65), s * (W + 0.05)
+        m.flat([(X, -L, 4.2), (X, L, 4.2), (X, L, 6.5), (X, -L, 6.5)], steel, (s, 0, 0))
+        m.flat([(x, -L, 6.5), (x, L, 6.5), (X, L, 6.5), (X, -L, 6.5)], steel, (0, 0, 1))
     m.slab((-W + 0.7, -L + 0.8, 4.6), (W - 0.7, L - 0.8, 9.6), sheet)
 
-    # Every row of patches swells between its seams.
+    # Every wide row of patches swells between its seams.
     ends = [-14.6, *[e for e, _ in ROWS[:-1]], 10.6]
-    line = lambda y, out: [(x, y, z) for x, z in dome(W + 0.45 + out, 3.3, 14.4 + out * 1.4, 11)]
+    line = lambda y, out: [(x, y, z) for x, z in dome(W + 0.45 + out, 3.3, 14.4 + out * 1.4, 9)]
     rows = [line(ends[0], 0)]
     for a, b in zip(ends, ends[1:]):
-        rows += [line((a + b) / 2, 0.45), line(b, 0)]
+        rows += [line((a + b) / 2, 0.45)] * (b - a > 3) + [line(b, 0)]
     m.sheet(rows, quilt)
     m.flat(rows[0], quilt, (0, -1, 0))
     m.flat(rows[-1], quilt, (0, 1, 0))
     for x in (-5, 5):
-        m.pillow((x, 12.7, 13.0), (4.8, 3.3, 1.8), pillow, tilt=28)
+        m.pillow((x, 12.7, 13.0), (4.8, 3.3, 1.8), pillow, tilt=28, sides=10)
     finish(m)
 
 
