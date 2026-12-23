@@ -14,6 +14,11 @@ PRIMITIVE = re.compile(
     r"|\b(?:k|kit|shape)\s*\.\s*(?:box|tube|ball|loft|face|prism|sheet|lathe)\s*\("
     r"|\b(?:m|shape|model|mesh|out)\s*(?:\.|->)\s*(?:quad|frustum)\s*\("
     r"|\bplane\s*\(\s*\{[^}]+\}\s*,\s*\{"
+    # A spherical direction becomes a mesh recipe when emitted as both position and normal.
+    r"|\bvec3\s+(?P<point>\w+)\s*\(\s*-?\s*(?:\w+::)?cos\s*\(\s*(?P<lon>\w+)\s*\)\s*\*\s*"
+    r"(?:\w+::)?sin\s*\(\s*(?P<lat>\w+)\s*\)\s*,\s*(?:\w+::)?cos\s*\(\s*(?P=lat)\s*\)\s*,\s*"
+    r"(?:\w+::)?sin\s*\(\s*(?P=lon)\s*\)\s*\*\s*(?:\w+::)?sin\s*\(\s*(?P=lat)\s*\)\s*\)"
+    r"(?=\s*;\s*vertex\s*\(\s*(?P=point)\s*,\s*(?P=point)\s*,)"
     r"|\bflat\s*\(\s*k\s*,\s*\[\s*\["
     r"|\b(?:lathe|makeBox|makeSphere|makeCylinder)\s*\("
     r"|\bbuild\s*\(\s*\w+\s*,\s*(?:arms\s*\[|\[\s*\[\s*0\s*,\s*0\s*,\s*0\s*,)"
