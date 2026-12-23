@@ -1,12 +1,15 @@
 #pragma once
 
 #include "game/state/battle/battleunit.h"
+#include "game/ui/tileview/battleplugin.h"
 #include "game/ui/tileview/tileview.h"
 #include "library/enum_traits.h"
 #include "library/sp.h"
 #include "library/vec.h"
 #include <chrono>
 #include <list>
+#include <optional>
+#include <set>
 #include <vector>
 
 namespace OpenApoc
@@ -93,6 +96,27 @@ class BattleTileView : public TileView
 	std::vector<sp<Palette>> liftPalette;
 	std::chrono::steady_clock::time_point liftFadeStart;
 
+	// The optional 3D view and its input, applied when the next frame is drawn.
+	up<BattlePlugin> battlePlugin;
+	bool want3d = true, wallsShown = true;
+	Vec2<int> orbitKeys{};
+	bool resetOrbit = false;
+	double zoomBy = 1;
+	Vec2<int> zoomAt{};
+	std::chrono::steady_clock::time_point lastOrbit{};
+	bool sceneKey(int key, bool down);
+	void applyOrbit();
+	// The floors on the screen, from x up to but not including y.
+	Vec2<int> floorsShown() const;
+	// The brackets around a tile, which the classic pictures show from one side only.
+	void drawTileBox(Renderer &r, Vec3<int> tile, Colour colour, bool unit, bool target) const;
+	void renderSceneOverlay(Renderer &r, int zFrom, int zTo, const std::set<Vec3<int>> &targets,
+	                        const std::set<Vec3<int>> &waypoints,
+	                        const std::vector<sp<Image>> &waypointImages,
+	                        std::list<std::pair<sp<BattleUnit>, bool>> &selected,
+	                        std::list<std::pair<sp<TileObject>, bool>> &focused);
+	std::optional<Vec3<float>> nearestFire() const;
+
   public:
 	BattleTileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
 	               TileViewMode initialMode, Vec3<float> screenCenterTile, GameState &gameState);
@@ -138,6 +162,14 @@ class BattleTileView : public TileView
 	bool hideDisplay = false;
 
 	bool revealWholeMap = false;
+
+	// What the last frame of the 3D view held, for the harness.
+	BattlePlugin::Count sceneCount;
+	// The tile under the pointer. In the 3D view it is that of the first unit, wall or floor the
+	// player sees there. Units out of sight do not count.
+	Vec3<int> tileAt(Vec2<int> screen) const;
+	// Zoom the 3D view about the pointer. Returns false in the classic view.
+	bool zoomScene(int steps, Vec2<int> at);
 
 	void setZLevel(int zLevel);
 	int getZLevel();

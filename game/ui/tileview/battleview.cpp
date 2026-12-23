@@ -1578,6 +1578,42 @@ void BattleView::registerBattleViewIntrospection()
 			    return format("sx={0} sy={1} tile={2},{3},{4}", onScreen ? (int)screen.x : -1,
 			                  onScreen ? (int)screen.y : -1, tx, ty, tz);
 		    }
+		    // "view3d": whether the last frame was the 3D view, its camera, and what it held. A
+		    // silent fallback must not pass for 3D.
+		    if (gameState && q == "view3d")
+		    {
+			    const auto &drawn = view->sceneCount;
+			    return format("active={0} yaw={1} pitch={2} zoom={3} parts={4} moving={5} "
+			                  "units={6} models={7} items={8} clouds={9} shots={10} lights={11}",
+			                  view->scene3d ? 1 : 0, view->orbit.yaw, view->orbit.pitch,
+			                  view->orbit.scale / CLASSIC_SCALE, drawn.parts, drawn.moving,
+			                  drawn.units, drawn.models, drawn.items, drawn.clouds, drawn.shots,
+			                  drawn.lights);
+		    }
+		    // "pick X Y": the tile a click there would mean.
+		    if (gameState && q.substr(0, 5) == "pick ")
+		    {
+			    Vec2<int> at;
+			    if (sscanf(q.c_str(), "pick %d %d", &at.x, &at.y) != 2)
+			    {
+				    return UString("ERR pick needs x y");
+			    }
+			    const auto t = view->tileAt(at);
+			    return format("tile={0},{1},{2}", t.x, t.y, t.z);
+		    }
+		    // "centre X Y Z": bring a tile to the middle of the screen, on its floor.
+		    if (gameState && gameState->current_battle && q.substr(0, 7) == "centre ")
+		    {
+			    Vec3<int> at;
+			    if (sscanf(q.c_str(), "centre %d %d %d", &at.x, &at.y, &at.z) != 3)
+			    {
+				    return UString("ERR centre needs x y z");
+			    }
+			    view->setZLevel(at.z + 1);
+			    view->updateLayerButtons();
+			    view->setScreenCenterTile(Vec3<float>{at.x + 0.5f, at.y + 0.5f, (float)at.z});
+			    return format("view_z={0}", view->getZLevel());
+		    }
 		    // The battle map's size in tiles, so a search can cover the whole map rather than the
 		    // part of it that happens to be on screen.
 		    if (gameState && gameState->current_battle && q == "battle_map")
@@ -3600,13 +3636,7 @@ void BattleView::eventOccurred(Event *e)
 	{
 		case EVENT_MOUSE_MOVE:
 		{
-			Vec2<float> screenOffset = {getScreenOffset().x, getScreenOffset().y};
-			// Offset by 4 since ingame 4 is the typical height of the ground, and game displays
-			// cursor
-			// on top of the ground
-			setSelectedTilePosition(screenToTileCoords(
-			    Vec2<float>((float)e->mouse().X, (float)e->mouse().Y + 4) - screenOffset,
-			    (float)getZLevel() - 1.0f));
+			setSelectedTilePosition(tileAt({e->mouse().X, e->mouse().Y}));
 			// do not return, pass on to allow scrolling
 			break;
 		}
@@ -4170,6 +4200,10 @@ bool BattleView::handleKeyDown(Event *e)
 
 void BattleView::handleMouseScroll(Event *e)
 {
+	if (zoomScene(e->mouse().WheelVertical, {e->mouse().X, e->mouse().Y}))
+	{
+		return;
+	}
 	if (config().getBool("OpenApoc.NewFeature.BattlescapeVertScroll"))
 	{
 		int wheelDelta = e->mouse().WheelVertical;
@@ -4255,6 +4289,9 @@ bool BattleView::handleMouseDown(Event *e)
 		                         : Event::MouseButton::Right;
 
 		auto player = state->current_battle->currentPlayer;
+		// The 3D view can turn and move under a resting pointer.
+		if (scene3d)
+			setSelectedTilePosition(tileAt({e->mouse().X, e->mouse().Y}));
 		// If a click has not been handled by a form it's in the map.
 		auto t = getSelectedTilePosition();
 		auto objsPresent = map.getTile(t.x, t.y, t.z)->getUnits(true);

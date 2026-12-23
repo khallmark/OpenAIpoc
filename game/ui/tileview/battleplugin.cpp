@@ -1,0 +1,530 @@
+#include "game/ui/tileview/battleplugin.h"
+#include "framework/image.h"
+#include "framework/logger.h"
+#include "framework/palette.h"
+#include "framework/renderer.h"
+#include "game/state/battle/battle.h"
+#include "game/state/battle/battledoor.h"
+#include "game/state/battle/battlehazard.h"
+#include "game/state/battle/battleitem.h"
+#include "game/state/battle/battlemappart.h"
+#include "game/state/battle/battleunit.h"
+#include "game/state/gamestate.h"
+#include "game/state/rules/aequipmenttype.h"
+#include "game/state/rules/battle/battleunitanimationpack.h"
+#include "game/state/rules/battle/battleunitimagepack.h"
+#include "game/state/rules/battle/damage.h"
+#include "game/state/rules/doodadtype.h"
+#include "game/state/shared/aequipment.h"
+#include "game/state/shared/agent.h"
+#include "game/state/shared/doodad.h"
+#include "game/state/shared/projectile.h"
+#include "game/state/tilemap/tilemap.h"
+#include "game/state/tilemap/tileobject_battleunit.h"
+#include "game/state/tilemap/tileobject_shadow.h"
+#include "game/ui/tileview/citymesh.h"
+#include "game/ui/tileview/tileplugin.h"
+#include <SDL_loadso.h>
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <functional>
+#include <list>
+
+namespace OpenApoc
+{
+namespace
+{
+const Vec3<float> TEXELS{24, 24, 20};
+constexpr float PI = 3.14159265f;
+
+static_assert(int(BodyState::Dead) == OA_DEAD && int(BodyState::Prone) == OA_PRONE);
+static_assert(int(HandState::Firing) == OA_FIRING);
+static_assert(int(MovementState::Brainsuck) == OA_BRAINSUCK &&
+              int(MovementState::Strafing) == OA_STRAFE);
+
+void put(float *to, Vec3<float> v)
+{
+	to[0] = v.x;
+	to[1] = v.y;
+	to[2] = v.z;
+}
+
+// How far an animation is that counts down from a number of frames.
+float progress(unsigned ticks, int frames, int ticksPerFrame)
+{
+	return frames > 0 ? std::clamp(1.f - float(ticks) / float(frames * ticksPerFrame), 0.f, 1.f)
+	                  : 1.f;
+}
+
+// The entry for a pose, or null. The pack's own lookups add an empty entry when it has none.
+template <typename Map, typename Key>
+const BattleUnitAnimationPack::AnimationEntry *entry(const Map &map, const Key &key,
+                                                     Vec2<int> facing)
+{
+	auto pose = map.find(key);
+	if (pose == map.end())
+		return nullptr;
+	auto way = pose->second.find(facing);
+	return way == pose->second.end() ? nullptr : way->second.get();
+}
+} // namespace
+
+up<BattlePlugin> BattlePlugin::load()
+{
+	UString path;
+	auto plugin = mkup<BattlePlugin>();
+	plugin->library = TilePlugin::open(path);
+	if (!plugin->library)
+		return nullptr;
+	auto entry = reinterpret_cast<decltype(&openapoc_battle_renderer_v1)>(
+	    SDL_LoadFunction(plugin->library, "openapoc_battle_renderer_v1"));
+	// A module that draws only the city is fine.
+	if (!entry)
+		return nullptr;
+	auto api = entry();
+	// The sizes catch a module built from another version of the header.
+	if (!api || api->frameSize != sizeof(OABattleFrame) || api->unitSize != sizeof(OABattleUnit) ||
+	    !api->create || !api->destroy || !api->scene ||
+	    !(plugin->instance = api->create(path.c_str())))
+	{
+		LogWarning("Cannot initialize battle renderer in {0}, using classic", path);
+		return nullptr;
+	}
+	plugin->api = api;
+	return plugin;
+}
+
+BattlePlugin::~BattlePlugin()
+{
+	if (instance)
+		api->destroy(instance);
+	if (library)
+		SDL_UnloadObject(library);
+}
+
+bool BattlePlugin::shows(const Battle &battle, const BattleUnit &unit, bool reveal)
+{
+	if (reveal || !unit.isConscious() || unit.owner == battle.currentPlayer)
+		return true;
+	auto units = battle.visibleUnits.find(battle.currentPlayer);
+	return units != battle.visibleUnits.end() &&
+	       std::any_of(units->second.begin(), units->second.end(),
+	                   [&](const StateRef<BattleUnit> &u) { return u.id == unit.id; });
+}
+
+const BattlePlugin::Part &BattlePlugin::identify(const BattleMapPartType &type, const UString &id)
+{
+	auto [found, fresh] = types.emplace(&type, Part{-1, -1, -1});
+	if (!fresh)
+		return found->second;
+	// BATTLEMAPPART_54ufo4_GD_12
+	const auto name = split(id, "_");
+	static const std::array<UString, 4> kinds{"GD", "LW", "RW", "FT"};
+	const auto kind =
+	    name.size() == 4 ? std::find(kinds.begin(), kinds.end(), name[2]) : kinds.end();
+	if (kind == kinds.end())
+	{
+		LogWarning("Live 3D battle does not know the map part {0}", id);
+		return found->second;
+	}
+	auto set = std::find(tilesets.begin(), tilesets.end(), name[1]);
+	if (set == tilesets.end())
+		set = tilesets.insert(set, name[1]);
+	found->second = {int(set - tilesets.begin()), int(kind - kinds.begin()),
+	                 int(Strings::toInteger(name[3]))};
+	return found->second;
+}
+
+BattlePlugin::Hue BattlePlugin::hue(const sp<Image> &image, const Palette &palette)
+{
+	if (!image)
+		return {};
+	auto [found, fresh] = hues.emplace(image, Hue{});
+	auto &hue = found->second;
+	if (!fresh)
+		return hue;
+	sp<Image> real = image;
+	if (auto lazy = std::dynamic_pointer_cast<LazyImage>(real))
+		real = lazy->getRealImage();
+	auto rgb = std::dynamic_pointer_cast<RGBImage>(real);
+	if (auto indexed = std::dynamic_pointer_cast<PaletteImage>(real))
+		rgb = indexed->toRGBImage(mksp<Palette>(palette));
+	if (!rgb)
+		return hue;
+	RGBImageLock lock(rgb, ImageLockUse::Read);
+	auto pixel = static_cast<const uint8_t *>(lock.getData());
+	// The strong colours count most, or a white core would hide the orange around it.
+	Vec3<float> sum{0, 0, 0};
+	float light = 0;
+	int count = 0;
+	for (size_t i = 0; i < size_t(rgb->size.x) * rgb->size.y; i++, pixel += 4)
+	{
+		if (!pixel[3])
+			continue;
+		const Vec3<float> c{pixel[0], pixel[1], pixel[2]};
+		const float most = std::max({c.x, c.y, c.z}), least = std::min({c.x, c.y, c.z});
+		sum += c * (most - least + 1);
+		light += most / 255;
+		count++;
+	}
+	if (const float peak = std::max({sum.x, sum.y, sum.z}); peak > 0)
+		hue.color = sum / peak;
+	if (count)
+	{
+		hue.light = light / count;
+		hue.radius = std::sqrt(count / PI);
+	}
+	return hue;
+}
+
+bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const CityCamera &camera,
+                         const Look &look, const Palette &palette, Count &count)
+{
+	count = {};
+	if (failed || !state.current_battle || size.x <= 0 || size.y <= 0)
+		return false;
+	auto &battle = *state.current_battle;
+	const auto map = battle.size;
+
+	// Discovered tiles. The classic view paints the others black.
+	const auto found = battle.visibleTiles.find(battle.currentPlayer);
+	const auto *known = found == battle.visibleTiles.end() ? nullptr : &found->second;
+	const auto visible = [&](Vec3<float> at)
+	{
+		const Vec3<int> t{int(std::floor(at.x)), int(std::floor(at.y)), int(std::floor(at.z))};
+		if (t.x < 0 || t.y < 0 || t.z < 0 || t.x >= map.x || t.y >= map.y || t.z >= map.z)
+			return false;
+		const auto i = (size_t(t.z) * map.y + t.y) * map.x + t.x;
+		return look.reveal || (known && i < known->size() && (*known)[i]);
+	};
+	auto shown = [&](float z) { return z >= look.bottom && z < look.top; };
+
+	std::vector<OABattlePart> resting;
+	resting.reserve(parts.size() + 64);
+	std::vector<OAMovingPart> moving;
+	for (const auto &p : battle.map_parts)
+	{
+		if (p->destroyed || !p->tileObject || !visible(p->position))
+			continue;
+		// While a door moves or stands open its type is the gap, so ask for the leaf.
+		const bool ajar = p->door && (p->door->open || p->door->animationTicksRemaining > 0);
+		const auto &type = ajar && p->alternative_type ? p->alternative_type : p->type;
+		const auto &part = identify(*type, type.id);
+		if (part.kind < 0)
+			continue;
+		const Vec3<float> corner = p->position - Vec3<float>{.5f, .5f, 0};
+		if (!p->falling && !ajar)
+		{
+			resting.push_back({uint16_t(corner.x), uint16_t(corner.y), uint16_t(corner.z),
+			                   uint8_t(part.kind), uint8_t(part.number)});
+			continue;
+		}
+		if (!shown(corner.z))
+			continue;
+		float open = 0;
+		if (ajar && !p->falling)
+		{
+			const float left = 1 - progress(p->door->animationTicksRemaining,
+			                                p->door->animationFrameCount, TICKS_PER_FRAME_MAP_PART);
+			open = p->door->open ? (p->door->animationTicksRemaining > 0 ? left : 1) : 1 - left;
+		}
+		moving.push_back({{}, part.kind, part.number, open});
+		put(moving.back().position, corner * TEXELS);
+	}
+	if (resting.empty())
+		return false;
+	if (tilesets.size() != 1)
+	{
+		LogWarning("Live 3D battle needs one tileset, this map has {0}", tilesets.size());
+		failed = true;
+		return false;
+	}
+	if (resting.size() != parts.size() ||
+	    (!parts.empty() &&
+	     std::memcmp(resting.data(), parts.data(), parts.size() * sizeof(OABattlePart))))
+	{
+		parts = std::move(resting);
+		++partsRevision;
+	}
+
+	std::vector<OACloud> clouds;
+	std::vector<OALight> lights;
+	std::vector<OAShot> shots;
+	auto shine = [&](Vec3<float> from, Vec3<float> to, Vec3<float> color, float radius)
+	{
+		OALight light{};
+		put(light.position, from * TEXELS);
+		put(light.tail, (to - from) * TEXELS);
+		put(light.color, color);
+		light.radius = radius;
+		lights.push_back(light);
+	};
+	const Vec3<float> flame{1, .5f, .16f};
+
+	std::vector<OABattleUnit> units;
+	std::list<UString> looks;
+	for (const auto &[id, unit] : battle.units)
+	{
+		const auto &u = *unit;
+		if (!u.tileObject || u.retreated || u.destroyed || !shown(u.position.z) ||
+		    !shows(battle, u, look.reveal))
+			continue;
+		OABattleUnit unitShown{};
+		auto &o = unitShown;
+		o.type = u.agent->type.id.c_str();
+		// Its own pictures, whatever it wears. Androids differ only in the head.
+		auto &own = looks.emplace_back();
+		const auto &packs = u.agent->type->image_packs;
+		if (size_t(u.agent->appearance) < packs.size())
+			for (auto part : {BodyPart::Body, BodyPart::Helmet})
+				if (auto pack = packs[u.agent->appearance].find(part);
+				    pack != packs[u.agent->appearance].end())
+					own += pack->second.id + " ";
+		o.look = own.c_str();
+		static const std::array<BodyPart, 5> order{BodyPart::Body, BodyPart::Helmet,
+		                                           BodyPart::LeftArm, BodyPart::RightArm,
+		                                           BodyPart::Legs};
+		for (size_t i = 0; i < order.size(); i++)
+			if (auto worn = u.agent->getFirstItemInSlot(AgentType::getArmorSlotType(order[i])))
+				o.armour[i] = worn->type.id.c_str();
+		const auto &held = u.displayedItem;
+		if (held)
+			o.item = held.id.c_str();
+		put(o.position, u.position * TEXELS);
+		o.facing = std::atan2(float(u.facing.x), float(-u.facing.y));
+		o.body = int(u.current_body_state);
+		o.nextBody = int(u.target_body_state);
+		o.hand = int(u.current_hand_state);
+		o.nextHand = int(u.target_hand_state);
+		o.bodyDone = u.body_animation_ticks_total > 0
+		                 ? 1 - std::min(1.f, float(u.body_animation_ticks_remaining) /
+		                                         float(u.body_animation_ticks_total))
+		                 : 1;
+		const auto movement = u.usingLift ? MovementState::None : u.current_movement_state;
+		o.gait = int(movement);
+		using Pack = BattleUnitAnimationPack;
+		const auto wield = !held              ? ItemWieldMode::None
+		                   : held->two_handed ? ItemWieldMode::TwoHanded
+		                                      : ItemWieldMode::OneHanded;
+		if (auto pack = u.agent->getAnimationPack())
+		{
+			// The same place in the cycle as the frame of the classic picture.
+			if (auto *walk = entry(
+			        pack->standart_animations,
+			        Pack::AnimationKey{wield, HandState::AtEase, movement, u.current_body_state},
+			        u.facing);
+			    walk && walk->units_per_100_frames > 0 && walk->frame_count > 0)
+			{
+				const float frames =
+				    u.movement_ticks_passed * 100.f /
+				    float(TICKS_PER_UNIT_TRAVELLED_BATTLEUNIT * walk->units_per_100_frames);
+				o.stride = std::fmod(frames, float(walk->frame_count)) / walk->frame_count;
+			}
+			const bool firing = u.firing_animation_ticks_remaining > 0;
+			const auto *hands = firing ? entry(pack->standart_animations,
+			                                   Pack::AnimationKey{wield, HandState::Firing,
+			                                                      movement, u.current_body_state},
+			                                   u.facing)
+			                           : entry(pack->hand_state_animations,
+			                                   Pack::ChangingHandAnimationKey{
+			                                       wield, u.current_hand_state, u.target_hand_state,
+			                                       movement, u.current_body_state},
+			                                   u.facing);
+			o.handDone = progress(firing ? u.firing_animation_ticks_remaining
+			                             : u.hand_animation_ticks_remaining,
+			                      hands ? hands->frame_count : 0, TICKS_PER_FRAME_UNIT);
+		}
+		if (u.current_hand_state != HandState::AtEase || u.target_hand_state != HandState::AtEase)
+		{
+			// A floor is 40 pixels high and a tile 24 texels of 1.633 as wide.
+			const Vec3<float> to = u.targetTile - Vec3<int>(u.position);
+			o.aim = std::atan2(to.z * 1.361f, std::hypot(to.x, to.y));
+		}
+		o.phase = float(std::hash<std::string>{}(id) % 1000) / 100;
+		// A shadow that found nothing below the unit lies on the bottom of the map.
+		const float ground = u.shadowObject ? u.shadowObject->getPosition().z : 0;
+		// The shadow's own height is that of the tile, below the surface of its floor.
+		const float below = u.position.z - ground;
+		o.ground = ground <= 0 || !shown(ground) ? -1
+		           : below < .15f                ? o.position[2]
+		                                         : (ground + .075f) * TEXELS.z;
+		o.large = u.isLarge();
+		o.cloaked = u.isCloaked();
+		o.lift = u.tileObject->getOwningTile()->hasLift;
+		units.push_back(o);
+		if (u.fireDebuffTicksRemaining > 0)
+		{
+			OACloud cloud{OA_FIRE, {}, 10, {flame.x, flame.y, flame.z}, .8f, .5f, o.phase / 10};
+			put(cloud.position, u.position * TEXELS);
+			clouds.push_back(cloud);
+			shine(u.position, u.position, flame, 60);
+		}
+	}
+
+	std::vector<OABattleItem> items;
+	for (const auto &item : battle.items)
+	{
+		if (!item->tileObject || !item->item || !shown(item->position.z) ||
+		    !visible(item->position))
+			continue;
+		OABattleItem o{};
+		o.type = item->item->type.id.c_str();
+		put(o.position, item->position * TEXELS);
+		// Any angle will do, as long as it stays.
+		o.facing = std::fmod(item->position.x * 1.7f + item->position.y * 2.9f, 2 * PI);
+		items.push_back(o);
+	}
+
+	for (const auto &h : battle.hazards)
+	{
+		if (!h->tileObject || h->ticksUntilVisible > 0 || !shown(h->position.z) ||
+		    !visible(h->position))
+			continue;
+		const bool fire = h->hazardType->fire;
+		// A fire starts small, burns full at stage one and dies out at eleven.
+		const float strength =
+		    fire ? 1 - std::abs(float(h->age) / 10 - 1) / 11
+		         : 1 - std::min(1.f, float(h->age) / float(std::max(1u, h->lifetime))) * .6f;
+		OACloud cloud{};
+		cloud.kind = fire ? OA_FIRE : OA_SMOKE;
+		put(cloud.position, h->position * TEXELS);
+		cloud.radius = fire ? 11 + 5 * strength : 15;
+		const auto shade = fire ? Hue{} : hue(h->hazardType->getFrame(h->age, h->frame), palette);
+		const auto color = fire ? flame : shade.color * shade.light;
+		put(cloud.color, color);
+		cloud.alpha = fire ? .6f + .4f * strength : strength;
+		cloud.age = 1 - strength;
+		cloud.seed = std::fmod(h->position.x * .37f + h->position.y * .71f, 1.f);
+		clouds.push_back(cloud);
+		if (fire)
+			shine(h->position + Vec3<float>{0, 0, .3f}, h->position + Vec3<float>{0, 0, .3f},
+			      flame * (.4f + .6f * strength), 70);
+	}
+	for (const auto &d : battle.doodads)
+	{
+		auto picture = d->tileObject ? d->getSprite() : nullptr;
+		if (!picture || !shown(d->position.z) || !visible(d->position))
+			continue;
+		const auto [color, light, radius] = hue(picture, palette);
+		OACloud cloud{};
+		cloud.kind = OA_BLAST;
+		put(cloud.position, d->position * TEXELS);
+		// The classic view shows a texel along the ground as 1.41 pixels.
+		cloud.radius = radius / 1.41f;
+		put(cloud.color, color);
+		cloud.age = d->lifetime > 0 ? std::min(1.f, float(d->age) / d->lifetime) : 0;
+		cloud.alpha = light;
+		cloud.seed = std::fmod(d->position.x * .37f + d->position.y * .71f, 1.f);
+		clouds.push_back(cloud);
+		shine(d->position, d->position, color * light * (1 - cloud.age), 30 + cloud.radius * 4);
+	}
+	for (const auto &shot : battle.projectiles)
+	{
+		if (!shot->tileObject || shot->delay_ticks_remaining > 0 ||
+		    shot->projectile_sprites.empty() || shot->spritePositions.empty())
+			continue;
+		const auto head = shot->spritePositions.front();
+		// Only the stretch in view.
+		auto tail = head;
+		for (const auto &point : shot->spritePositions)
+		{
+			if (!visible(point))
+				break;
+			tail = point;
+		}
+		if (!visible(head) || !shown(head.z))
+			continue;
+		sp<Image> picture;
+		for (const auto &sprite : shot->projectile_sprites)
+			if (sprite && !picture)
+				picture = sprite;
+		const auto color = hue(picture, palette).color;
+		OAShot o{};
+		put(o.from, tail * TEXELS);
+		put(o.to, head * TEXELS);
+		put(o.color, color);
+		o.width = shot->type == Projectile::Type::Missile ? 1.6f : .8f;
+		shots.push_back(o);
+		shine(head, tail, color, 70);
+	}
+
+	// The brightest lights near the middle of the view, as many as the shaders take.
+	const Vec3<float> middle(camera.center);
+	auto strength = [&](const OALight &light)
+	{
+		const float x = light.position[0] - middle.x, y = light.position[1] - middle.y;
+		return std::max({light.color[0], light.color[1], light.color[2]}) * light.radius /
+		       (100 + std::hypot(x, y));
+	};
+	std::stable_sort(lights.begin(), lights.end(),
+	                 [&](const OALight &a, const OALight &b) { return strength(a) > strength(b); });
+	if (lights.size() > 8)
+		lights.resize(8);
+
+	OABattleFrame frame{};
+	frame.tileset = tilesets.front().c_str();
+	frame.size[0] = map.x;
+	frame.size[1] = map.y;
+	frame.size[2] = map.z;
+	frame.parts = parts.data();
+	frame.partCount = int(parts.size());
+	frame.revision = partsRevision;
+	frame.moving = moving.data();
+	frame.movingCount = int(moving.size());
+	frame.units = units.data();
+	frame.unitCount = int(units.size());
+	frame.items = items.data();
+	frame.itemCount = int(items.size());
+	frame.clouds = clouds.data();
+	frame.cloudCount = int(clouds.size());
+	frame.shots = shots.data();
+	frame.shotCount = int(shots.size());
+	frame.lights = lights.data();
+	frame.lightCount = int(lights.size());
+	frame.yaw = camera.yaw;
+	frame.pitch = camera.pitch;
+	frame.scale = camera.scale;
+	frame.center[0] = camera.center.x;
+	frame.center[1] = camera.center.y;
+	frame.center[2] = camera.center.z;
+	frame.level = look.top;
+	frame.solo = look.bottom > 0;
+	frame.walls = look.walls;
+	frame.width = size.x;
+	frame.height = size.y;
+	frame.seconds = state.gameTime.getTicks() / double(TICKS_PER_SECOND);
+	OATileImage result{};
+	if (!api->scene(instance, &frame, &result) || !result.rgba || result.width != size.x ||
+	    result.height != size.y)
+	{
+		LogWarning("The live 3D battle cannot be drawn, using the classic view");
+		failed = true;
+		return false;
+	}
+	count = {int(parts.size()),  int(moving.size()), int(units.size()), int(items.size()), 0,
+	         int(clouds.size()), int(shots.size()),  int(lights.size())};
+	// What is missing from the picture could still shoot, be shot at or be picked up.
+	auto whole = [&](const auto &things)
+	{
+		for (const auto &thing : things)
+			if (thing.drawn != OA_DRAWN_MODEL)
+			{
+				LogWarning("The live 3D battle cannot draw {0}, using the classic view",
+				           thing.type);
+				failed = true;
+			}
+		return !failed;
+	};
+	if (!whole(units) || !whole(items))
+		return false;
+	count.models = int(units.size());
+	auto image = mksp<RGBImage>(Vec2<unsigned>(size));
+	{
+		RGBImageLock lock(image);
+		std::memcpy(lock.getData(), result.rgba, size_t(size.x) * size.y * 4);
+	}
+	r.draw(image, {0, 0});
+	return true;
+}
+} // namespace OpenApoc
