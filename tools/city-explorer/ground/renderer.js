@@ -598,10 +598,10 @@ vec3 lightSurface(vec3 paint) {
 #ifdef SURFACES
     guess=known==0;
 #endif
-    // Named paint keeps the baked lift, or dark coats come out darker than the art.
+    // Named paint and wood keep the baked lift, or dark ones come out darker than the art.
     bool lifted=guess;
 #ifdef SURFACES
-    lifted=guess||known==2;
+    lifted=guess||known==2||known==5||known==18;
 #endif
     if(relit && finish==0 && !glazing && lifted){
         // Name the mip level. An automatic one also reads the neighboring
@@ -1082,7 +1082,7 @@ void main(){
     shade();
 #ifdef SURFACES
     vec4 traits=finishes[max(0,known-1)];
-    surfaceTraits=known>0 && known<17 && !glazing ? vec4(1.-traits.x,traits.yz,1.) : vec4(0.);
+    surfaceTraits=known>0 && known!=17 && !glazing ? vec4(1.-traits.x,traits.yz,1.) : vec4(0.);
 #endif
     if (classic) return;
     if (layered) {
@@ -1287,7 +1287,7 @@ void main() {
     color.rgb=fxSurface(rgb,c.rgb,world,normal)+nearbyLight(world,normal)*(.16+.84*c.rgb);
 #ifdef SURFACES
     vec4 m=texelFetch(traits,px,0);
-    if (m.a>.5 && nearbyCount>0) color.rgb=toDisplay(toLinear(color.rgb)+(1.-fxBurnt)*nearbySheen(world,normal,vec3(angle.xy*angle.w,angle.z),toLinear(c.rgb),vec4(1.-m.x,m.yz,0.)));
+    if (m.a>.5 && nearbyCount>0) color.rgb=toDisplay(toLinear(color.rgb)+(1.-min(1.,1.6*fxBurnt))*nearbySheen(world,normal,vec3(angle.xy*angle.w,angle.z),toLinear(c.rgb),vec4(1.-m.x,m.yz,0.)));
 #endif
 }`;
 
