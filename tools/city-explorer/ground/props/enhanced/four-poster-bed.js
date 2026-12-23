@@ -59,12 +59,8 @@ function quilt(k) {
     k.tube([[-14.7,end-.4,7.5],[-14.1,end-.4,8.25],[14.1,end-.4,8.25],[14.7,end-.4,7.5]],.3,'trim',4);
 }
 
-// The brown brocade on the canopy, traced from the sprite as [u,v,half width,
-// half height] in its pixels.
-const brocade=[[56.5,9.5,2,2.5],[54,11.5,1.5,.8],[62,17.5,3.5,.9],[62,20.5,6,1.6],[55.5,24,3,1.4],[72,26,5,2.2],
-    [42,29.5,5,3],[61,30.5,2,.8],[56.5,32.5,3.5,1.5],[48.5,36.5,2,2.2],[40.5,39.5,3,1.2],[15,25,3,2.4],[28,20.5,2,1.1],
-    [32,23.5,1.5,1],[45,17.5,1.6,.7],[38.5,23.5,1,.8],[79.5,20.5,1.2,1.2]];
-
+// The sprite's top has loose brown pixels. At this detail they look like stains,
+// so the cloth is plain.
 function canopy(k) {
     const cloth=[[W-.35,17.2],[W-.35,17.45],[W-1,17.64],[W-5,17.74],[W-11,17.79]];
     const ring=([x,z])=>{
@@ -73,14 +69,6 @@ function canopy(k) {
     };
     k.loft(cloth.map(ring),'cloth',{caps:false});
     for (const [edge,side] of [[cloth[0],1],[cloth.at(-1),-1]]) k.face(ring(edge),[0,0,edge[1]+side],'cloth');
-    for (const [u,v,a,b] of brocade) {
-        const p=Array.from({length:12},(_,i)=>{
-            const t=i*Math.PI/6, r=[1,.86,.94,.74,.98,.82][i%6], across=u+a*r*Math.cos(t)-48, down=2*(v+b*r*Math.sin(t));
-            const x=(down+across)/2-24, y=(down-across)/2-24;
-            return [Math.max(1-W,Math.min(W-1,x)),Math.max(1-L,Math.min(L-1,y)),17.83];
-        });
-        k.face(p,[0,0,0],'brocade');
-    }
     mirror(s=>{
         k.box([Math.min(s*(W-.55),s*W),-L,17.22],[Math.max(s*(W-.55),s*W),L,17.56],'cord',.14);
         k.box([.55-W,Math.min(s*(L-.55),s*L),17.22],[W-.55,Math.max(s*(L-.55),s*L),17.56],'cord',.14);
@@ -142,7 +130,7 @@ function bed(k) {
 export default {
     name:'Four-poster bed',
     cells:{'14F83':[0,0,0],'14F84':[1,0,0],'14F85':[0,1,0],'14F86':[1,1,0]},
-    look:{wood:15,cloth:15,cord:163,brocade:182,dark:208,fringe:200,check:248,ground:104,sheet:200,stripe:199,
+    look:{wood:15,cloth:15,cord:163,dark:208,fringe:200,check:248,ground:104,sheet:200,stripe:199,
         hem:11,pillow:105,trim:204,pad:248,under:78},
     surface:key=>key==='wood' ? 'wood' : key==='under' ? 'matte' : 'fabric',
     build:bed,
