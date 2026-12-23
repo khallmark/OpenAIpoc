@@ -35,14 +35,14 @@ def wall_shelving(contents):
         M.own("vase", "claw", 0xA2AEAE, 0.25, 0.0, vary=(0x7C8A90, 0.8, 0.6), bevel=0)
 
         p.board((-TIP, 0, TOP), (TIP, D + 0.4, 17.9), M.shelf)
-        p.board((-L - 0.35, 0.1, LEVELS[0]), (L + 0.35, 0.5, TOP), M.back, "bt")
+        p.board((-L - 0.35, 0.1, LEVELS[0]), (L + 0.35, 0.5, TOP), M.back, "lrbt")
         for x in (-L, -6, 6, L):
-            p.board((x - 0.35, 0.5, LEVELS[0]), (x + 0.35, D - 0.2, TOP), M.wood, "kbt")
+            p.board((x - 0.35, 0.1 if abs(x) == L else 0.5, LEVELS[0]), (x + 0.35, D - 0.2, TOP), M.wood, "kbt")
         for x in (-L, L):
             for y in (1, D - 1):
                 p.board((x - 0.5, y - 0.5, 0), (x + 0.5, y + 0.5, LEVELS[0]), M.wood, "bt")
-        # Each shelf is one board whose rounded ends carry on past the case.
-        half = [(L, 0.2), (TIP, 0.2), (TIP, D - 2.2), (TIP - 0.6, D - 0.9), (TIP - 1.9, D - 0.1)]
+        # Each shelf is one board whose cut corners carry on past the case.
+        half = [(TIP, 0.2), (TIP, D - 1.8), (TIP - 1.6, D - 0.1)]
         plan = [*half, *[(-x, y) for x, y in half[::-1]]]
         for z in LEVELS:
             p.slice(plan, z, z + 0.45, M.shelf, "h")
@@ -53,24 +53,28 @@ def wall_shelving(contents):
 
 
 def books(p, M, x, level, row):
-    """A row of books from x, each (width, height, color). Heights and depths vary."""
+    """A row of books from x, each (width, height, color). Every other one stands
+    back, and a side is drawn only where it shows past the next book."""
     z = LEVELS[level] + 0.45
+    front = [(-9, 0), *[(-0.45 * (i % 2), h) for i, (_, h, _) in enumerate(row)], (-9, 0)]
+    covers = lambda other, book: other[0] >= book[0] and other[1] >= book[1]
     for i, (w, h, color) in enumerate(row):
-        y = D - 1 - i * 7 % 5 * 0.14
-        p.board((x, y - 4.5, z), (x + w - 0.05, y, z + h), M.cloth, "kb", color)
+        book = front[i + 1]
+        hide = "kb" + "l" * covers(front[i], book) + "r" * covers(front[i + 2], book)
+        p.board((x, D - 5.7, z), (x + w - 0.05, D - 1 + book[0], z + h), M.cloth, hide, color)
         x += w
 
 
 def vase(p, M, x, level, r, h):
     z = LEVELS[level] + 0.45
-    p.loft([[(a, D - 3.5 + (b - z) * STEP, z + h * t) for a, b in ring(8, r * s, x, z)] for s, t in ((0.6, 0), (1, 0.42), (0.38, 0.85), (0.55, 1))],
+    p.loft([[(a, D - 3.5 + (b - z) * STEP, z + h * t) for a, b in ring(6, r * s, x, z)] for s, t in ((0.6, 0), (1, 0.42), (0.38, 0.85), (0.55, 1))],
            M.vase, (False, True), True)
 
 
 def drawer(p, M, x, X, level):
     z, Z = LEVELS[level] + 0.55, LEVELS[level + 1] - 0.1
-    p.front(x, z, X, Z, D - 0.9, M.plum, 0.6)
-    p.loft([[(a, y, b) for a, b in ring(6, r, (x + X) / 2, (z + Z) / 2)] for y, r in ((D - 0.3, 0.65), (D + 0.35, 0.5))], M.shelf, (False, True), True)
+    p.board((x, D - 0.9, z), (X, D - 0.3, Z), M.plum, "kb")
+    p.loft([[(a, y, b) for a, b in ring(5, r, (x + X) / 2, (z + Z) / 2)] for y, r in ((D - 0.3, 0.65), (D + 0.35, 0.5))], M.shelf, (False, True), True)
 
 
 def reading(p, M):
