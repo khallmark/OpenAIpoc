@@ -2275,10 +2275,10 @@ void CityView::registerCityViewIntrospection()
 		    {
 			    const auto &drawn = view->sceneCount;
 			    return format("active={0} yaw={1} pitch={2} zoom={3} vehicles={4} models={5} "
-			                  "sprites={6} lights={7}",
+			                  "sprites={6} lights={7} falling={8}",
 			                  view->scene3d ? 1 : 0, view->orbit.yaw, view->orbit.pitch,
 			                  view->orbit.scale / CLASSIC_SCALE, drawn.vehicles, drawn.models,
-			                  drawn.sprites, drawn.lights);
+			                  drawn.sprites, drawn.lights, drawn.falling);
 		    }
 		    // "screen <x> <y> <z>": where a tile position is on the screen in this view.
 		    if (gameState && q.substr(0, 7) == "screen ")

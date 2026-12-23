@@ -7,12 +7,14 @@
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/city/city.h"
+#include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
 #include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/battle/battleunitanimationpack.h"
 #include "game/state/rules/battle/battleunitimagepack.h"
+#include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
@@ -101,7 +103,7 @@ bool TilePlugin::city(const GameState &state, Vec2<int> size, Vec2<int> origin,
                       const Palette &palette)
 {
 	if (!api || !api->city || state.current_city.id != "CITYMAP_HUMAN" || size.x <= 0 ||
-	    size.y <= 0 || palette.colours.size() < 256 || !input.update(state))
+	    size.y <= 0 || palette.colours.size() < 256 || !input.update(state) || input.falling)
 		return false;
 	auto hour = state.gameTime.getHours();
 	OACityFrame view{input.tiles.data(),
@@ -574,6 +576,16 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	shields = std::move(held);
 
 	const auto &city = *state.current_city;
+	for (const auto &part : city.activeScenery)
+	{
+		if (!part->falling || !part->tileObject)
+			continue;
+		++count.falling;
+		for (const auto &image : {part->type->sprite, part->type->overlaySprite})
+			if (image)
+				add(part->getPosition(),
+				    picture(image, Vec2<float>(part->type->imageOffset) * -1.0f, palette));
+	}
 	for (const auto &doodad : city.doodads)
 		effect(doodad);
 	for (const auto &portal : city.portals)

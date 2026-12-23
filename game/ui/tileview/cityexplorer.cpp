@@ -16,7 +16,6 @@
 #include "library/strings_format.h"
 #include "library/voxel.h"
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <glm/geometric.hpp>
 #include <map>
@@ -74,10 +73,17 @@ int tileId(UStringView name)
 	constexpr UStringView prefix = "CITYTILE_CITYMAP_";
 	if (name.substr(0, prefix.size()) != prefix)
 		return 0;
+	// Every part of the city asks on every frame, and std::from_chars is slow at that.
 	int id = 0;
-	auto end = name.data() + name.size();
-	auto result = std::from_chars(name.data() + prefix.size(), end, id);
-	return result.ptr == end && id > 0 && id < 960 ? id : 0;
+	for (const char digit : name.substr(prefix.size()))
+	{
+		if (digit < '0' || digit > '9')
+			return 0;
+		id = id * 10 + digit - '0';
+		if (id >= 960)
+			return 0;
+	}
+	return id;
 }
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
@@ -87,6 +93,7 @@ bool CityInput::update(const GameState &state)
 {
 	const auto &city = *state.current_city;
 	bool supported = true;
+	falling = false;
 	layout.assign(100000, 0);
 	for (auto &part : city.scenery)
 	{
@@ -95,8 +102,13 @@ bool CityInput::update(const GameState &state)
 		    p.z >= 10)
 			continue;
 		int id = tileId(part->type.id);
-		if (!id || part->falling)
+		if (!id)
 			supported = false;
+		if (part->falling)
+		{
+			falling = true;
+			continue;
+		}
 		layout[p.x + p.y * 100 + p.z * 10000] = id;
 	}
 	if (!tiles.empty())
