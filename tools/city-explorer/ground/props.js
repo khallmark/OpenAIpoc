@@ -173,6 +173,26 @@ export function modelsOf(set) {
     const whole=objects.filter(o=>o.tiles.some(t=>t.tags.some(tag=>here.has(tag)))).map(o=>o.model);
     return [...new Set([...whole,...[...here].map(fittedModel)])].filter(Boolean);
 }
+// The sprites that break into metal parts, each with eight paints of its own from
+// dark to light. The list is empty until the model has loaded.
+export function metalOf(set) {
+    const paints=tag=>{
+        const model=modelOf(objects.find(o=>o.tiles.some(t=>t.tags.includes(tag)))?.model);
+        if (!model?.coat) return [];
+        const {size,color}=model.coat;
+        const faces=model.faces.filter(f=>model.materials[f.material].textured).map(({corners})=>{
+            const [u,v]=[0,1].map(k=>Math.min(size-1,Math.floor(corners.reduce((n,c)=>n+c.uv[k],0)/3*size))), at=4*(v*size+u);
+            const [a,b,c]=corners.map(c=>c.at), p=b.map((v,k)=>v-a[k]), q=c.map((v,k)=>v-a[k]);
+            return {rgb:[...color.subarray(at,at+3)].map(v=>v/255),area:Math.hypot(p[1]*q[2]-p[2]*q[1],p[2]*q[0]-p[0]*q[2],p[0]*q[1]-p[1]*q[0])};
+        }).sort((a,b)=>a.rgb[0]+a.rgb[1]+a.rgb[2]-b.rgb[0]-b.rgb[1]-b.rgb[2]);
+        const all=faces.reduce((n,f)=>n+f.area,0);
+        let seen=0;
+        const out=[];
+        for (const {rgb,area} of faces) for (seen+=area;out.length<8 && seen>=all*(out.length+.5)/8;) out.push(rgb);
+        return out;
+    };
+    return new Map(groups.filter(g=>g.breaks==='metal').flatMap(g=>unpack(g.runs[Number(set.slice(0,2))])).map(([sprite,tag])=>[sprite,paints(tag)]));
+}
 // An object's library model, moved to its place on the maps. `scale` is the map
 // units for one unit of the model. Where the maps repeat a part of a larger model,
 // `tile` is the low corner of that part and `size` the tiles of the whole. `exchange`

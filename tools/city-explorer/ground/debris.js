@@ -28,11 +28,11 @@ const materials = Object.fromEntries(Object.entries({
     }
 }).map(([set, names]) => [set, new Map(Object.entries(names).flatMap(([name, ids]) => range(ids).map(id => [id, name])))]));
 
-// Pieces wanted per part. They shrink together to stay inside the budget.
-const wanted = {wood: 5, slab: 6, carpet: 6, wall: 6, panel: 6, fill: 10, metal: 4, glass: 6, fitting: 5};
+// Pieces wanted per part. A `robot` is any sprite in the `metal` list. They shrink together to stay inside the budget.
+const wanted = {wood: 5, slab: 6, carpet: 6, wall: 6, panel: 6, fill: 10, metal: 4, glass: 6, fitting: 5, robot: 7};
 const TIMBER = [.56,.41,.26], RUBBLE = [.36,.34,.31], PLASTER = [.55,.53,.47], DUST = [.47,.44,.40], STEEL = [.30,.31,.33], RUST = [.30,.17,.10];
 // How much of each a blast throws clear. The rest goes down with the floor.
-const thrown = {wood: .3, panel: .35, wall: .3, carpet: .1, slab: .08, fill: .06, metal: .45, glass: .6, fitting: .45};
+const thrown = {wood: .3, panel: .35, wall: .3, carpet: .1, slab: .08, fill: .06, metal: .45, glass: .6, fitting: .45, robot: .55};
 const masonry = new Set(['slab', 'carpet', 'wall', 'fill']);
 const mix = (a, b, k) => a.map((v, i) => v+(b[i]-v)*k);
 
@@ -40,12 +40,12 @@ const mix = (a, b, k) => a.map((v, i) => v+(b[i]-v)*k);
 const SETTLE = .4;
 
 // How many versions of each mesh there are, in the order shapes() lists them.
-const pools = {board: 4, block: 4, clad: 3, grit: 2, sliver: 2, bed: 3, end: 3, side: 2, lip: 3, strip: 2, shard: 2, cloth: 2};
+const pools = {board: 4, block: 4, clad: 3, grit: 2, sliver: 2, bed: 3, end: 3, side: 2, lip: 3, strip: 2, shard: 2, cloth: 2, tube: 3, casing: 3, joint: 2};
 const first = {};
 Object.entries(pools).reduce((n, [name, count]) => (first[name] = n, n+count), 0);
 const pick = (name, rand) => first[name]+Math.floor(rand()*pools[name]);
-// How the shader paints each: grit, wood grain, or smooth.
-const GRIT = 0, WOOD = 1, SMOOTH = 2;
+// How the shader paints each: grit, wood grain, smooth, or shiny metal.
+const GRIT = 0, WOOD = 1, SMOOTH = 2, METAL = 3;
 
 // Column i is where the piece's own axis i points, in physical units.
 function turned([a, b, c]) {
@@ -112,6 +112,12 @@ function fracture(part, name, count, rand, boards) {
     if (name==='metal') return thin(count, 'strip', SMOOTH, STEEL, () => rand() < .65 ? [7+13*rand(), .9, .9] : [5+7*rand(), 3+3*rand(), .5]);
     if (name==='glass') return thin(count, 'shard', SMOOTH, [.62,.76,.78], () => [2+5*rand(), 1.5+3*rand(), .3]);
     if (name==='fitting') return thin(count, 'strip', SMOOTH, STEEL, () => [3+8*rand()**1.5, 2+3.5*rand(), .5+.8*rand()]);
+    // A robot comes apart at its joints: the body's casing first, then limbs, panels and
+    // the collars that held them, over a handful of small bits.
+    if (name==='robot') return [
+        ['casing', () => [9+3*rand(), 7+2*rand(), 5]], ['tube', () => [10+4*rand(), 2.6, 2.6]], ['strip', () => [7+3*rand(), 5+2*rand(), .5]],
+        ['joint', () => [5+rand(), 5+rand(), 1.8]], ['sliver'], ['tube', () => [7+3*rand(), 1.8, 1.8]], ['casing', () => [6+rand(), 5+rand(), 3.5]]
+    ].slice(0, count).flatMap(([shape, size]) => size ? thin(1, shape, METAL, STEEL, size) : [{...crumbs(shape, STEEL, 7), look: METAL}]);
     // Carpet tears into limp scraps. The slab below it is ordinary rubble.
     const scraps = name==='carpet' ? thin(Math.min(2, count-1), 'cloth', SMOOTH, [.25,.28,.36], () => [6+6*rand(), 5+4*rand(), 1.6]) : [];
     const left = count-scraps.length, handfuls = left > 3 ? 2 : left > 1 ? 1 : 0, core = name==='wall' ? PLASTER : RUBBLE;
@@ -144,13 +150,15 @@ function paintOf(atlas, sprite, piece, at) {
     return n ? sum.map(v => v/n) : RUBBLE;
 }
 
-export function breakage(map, timeline, {set, atlas, limit = 1024}) {
-    const known = materials[set];
-    if (!known) return timeline;
-    const w = world(map), {parts} = w;
-    const material = i => known.get(parts[i].sprite) ?? 'fitting';
+// `metal` lists the sprites that break into robot parts, with paints for each. They do
+// so in every tileset. Where nobody has listed the rest, it keeps its boxes.
+export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new Map()}) {
+    const known = materials[set], w = world(map), {parts} = w;
+    const material = i => metal.has(parts[i].sprite) ? 'robot' : known?.get(parts[i].sprite) ?? 'fitting';
+    const removals = known ? timeline.removals : timeline.removals.filter(r => material(r.part)==='robot');
+    if (!known && !removals.length) return timeline;
     // Shell casings have no part and stay as they are.
-    const plain = timeline.debris.filter(d => d.part===undefined);
+    const ours = new Set(removals.map(r => parts[r.part].id)), plain = timeline.debris.filter(d => !ours.has(d.part));
     const loss = new Map(timeline.removals.map(r => [r.part, r.t]));
     const until = i => loss.get(i) ?? Infinity;
     const seeded = (part, salt) => random(Math.imul(part.id+1, 2654435761)+salt);
@@ -225,7 +233,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
 
     // Broken masonry leaves a heap, as deep as a 0.3 m slab makes when it lies loose.
     const beds = new Map();
-    for (const {part: i, t} of timeline.removals) if (masonry.has(material(i))) {
+    for (const {part: i, t} of removals) if (masonry.has(material(i))) {
         const part = parts[i], x = part.center[0], y = part.center[1], under = support(x, y, part.z*20, t);
         const key = `${part.x},${part.y},${under.height}`, land = t+Math.sqrt(2*Math.max(0, part.center[2]-under.height)/G);
         const bed = beds.get(key) ?? {i, part, x: part.x*24+12, y: part.y*24+12, under, falls: []};
@@ -251,7 +259,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
             legs: [{t, life: 0, from: at, to: at, turn: spin, spin}], end: under.until, piles, scale: [.05, 1], hot: 0, paint: DUST, core: RUBBLE.map(v => v*.8), seed: rand()*50});
     }
     // A floor that still stands beside a new hole keeps a broken lip.
-    for (const {part: i, t} of timeline.removals) for (const [axis, sign] of parts[i].kind ? [] : [[0,-1],[0,1],[1,-1],[1,1]]) {
+    for (const {part: i, t} of removals) for (const [axis, sign] of parts[i].kind ? [] : [[0,-1],[0,1],[1,-1],[1,1]]) {
         const part = parts[i], beside = (w.cell(part.x+(axis ? 0 : sign), part.y+(axis ? sign : 0), part.z) || []).find(n => parts[n].kind===0);
         if (budget < 1 || beside===undefined || until(beside) <= t) continue;
         const name = material(beside), timber = name==='wood';
@@ -269,7 +277,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
             core: timber ? TIMBER : RUBBLE, seed: rand()*50});
     }
 
-    const total = timeline.removals.reduce((n, r) => n+wanted[material(r.part)], 0), share = Math.min(1, budget/total);
+    const total = removals.reduce((n, r) => n+wanted[material(r.part)], 0), share = Math.min(1, budget/total);
     let spare = 0;
     for (let start = 0; start < timeline.removals.length;) {
         // Parts lost in the same instant go together, so none blocks another.
@@ -278,6 +286,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
         while (timeline.removals[next]?.t===t) w.removed.add(timeline.removals[next++].part);
         for (const {part: i, cause} of timeline.removals.slice(start, next)) {
             const name = material(i);
+            if (!known && name!=='robot') continue;
             spare += wanted[name]*share;
             const count = Math.floor(spare+1e-9);
             spare -= count;
@@ -318,13 +327,14 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
                 }
                 tumble(legs, piece, half, from, turn, t+drop, push, rand, blast);
                 // Mesh axes: long pieces run along x and lie on z, blocks keep their painted face on z.
-                const up = piece.spread || piece.shape==='strip' || piece.shape==='shard' || piece.shape==='cloth' ? 2 : piece.grain===undefined ? piece.face : thin;
+                const up = piece.spread || piece.look===METAL || piece.shape==='strip' || piece.shape==='shard' || piece.shape==='cloth' ? 2 : piece.grain===undefined ? piece.face : thin;
                 const along = piece.grain ?? (up+1)%3, side = 3-up-along;
-                const paint = piece.spread ? DUST : piece.paint ?? paintOf(atlas, part.sprite, piece, origin);
+                const own = metal.get(part.sprite), shiny = piece.look===METAL;
+                const paint = shiny && own?.length ? own[Math.floor((.25+.75*rand())*own.length)] : piece.spread ? shiny ? STEEL : DUST : piece.paint ?? paintOf(atlas, part.sprite, piece, origin);
                 add({part: i, material: name, shape: pick(piece.shape, rand), half: cutHalf, order: [along, side, up], flip: [1, (along+1)%3===side ? 1 : -1, 1], legs, look: piece.look,
                     // Handfuls spread out as they land. Sections fall whole, then shatter.
                     scale: piece.spread ? [.2, 1, t+drop, .4] : [1, keep, t+drop, .14],
-                    hot: blast ? .3 : 0, paint: mix(paint, DUST, .08+.22*rand()).map(((k) => v => v*k)(.72+.3*rand())), core: piece.core.map(((k) => v => v*k)(.75+.3*rand())), seed: rand()*50});
+                    hot: blast ? .3 : 0, paint: mix(paint, DUST, (.08+.22*rand())*(shiny ? .4 : 1)).map(((k) => v => v*k)(shiny ? .95+.2*rand() : .72+.3*rand())), core: piece.core.map(((k) => v => v*k)(.75+.3*rand())), seed: rand()*50});
             }
         }
         start = next;
@@ -485,6 +495,62 @@ const strip = seed => mesh(quad => {
     quad([1,-1,bends[3][1]-1], [1,1,bends[3][1]-1], [1,1,bends[3][1]+1], [1,-1,bends[3][1]+1], 1);
     quad([-1,1,-1], [-1,-1,-1], [-1,-1,1], [-1,1,1], 1);
 });
+// A length of a limb, with a collar where it was jointed and a torn end
+// that shows the hollow inside.
+const tube = seed => mesh(quad => {
+    const rand = random(seed), n = 12, bend = .25*(rand()-.5);
+    const ring = (x, r, rough = 0) => Array.from({length: n}, (_, i) => {
+        const a = (i+.5)/n*2*Math.PI;
+        return [x-rough*rand(), Math.cos(a)*r, Math.sin(a)*r+bend*x*x];
+    });
+    const torn = ring(1, .72, .45), inner = torn.map(([x, y, z]) => [x-.02, y*.78, z*.78]);
+    const rings = [ring(-1, .6), ring(-1, 1), ring(-.72, 1), ring(-.72, .72), torn], deep = ring(.1, .5);
+    const join = (a, b, inside) => a.forEach((p, i) => quad(p, b[i], b[(i+1)%n], a[(i+1)%n], inside));
+    rings.slice(1).forEach((r, k) => join(r, rings[k], k===1 ? .5 : 0));
+    join(inner, torn, 1);
+    join(deep, inner, 1);
+    for (let i = 1; i < n-1; i++) {
+        quad(rings[0][0], rings[0][i+1], rings[0][i], rings[0][i], .8);
+        quad(deep[0], deep[i], deep[i+1], deep[i+1], 1);
+    }
+});
+// Half of a rounded shell, split along its seam, with a ragged edge.
+const casing = seed => mesh(quad => {
+    const rand = random(seed), n = 14, m = 6, point = (i, j) => {
+        const a = Math.PI*i/n, x = 2*j/m-1, wide = Math.sqrt(1-.6*x*x);
+        return [x, Math.cos(a)*wide, 2*Math.sin(a)*wide-1];
+    };
+    const outer = Array.from({length: n+1}, (_, i) => Array.from({length: m+1}, (_, j) => point(i, j)));
+    for (const row of [outer[0], outer[n]]) for (const p of row) p[2] += .5*rand();
+    const inner = outer.map(row => row.map(([x, y, z]) => [x*.93, y*.86, (z+1)*.86-1]));
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+        quad(outer[i][j], outer[i+1][j], outer[i+1][j+1], outer[i][j+1], 0);
+        quad(inner[i][j], inner[i][j+1], inner[i+1][j+1], inner[i+1][j], 1);
+    }
+    for (let j = 0; j < m; j++) {
+        quad(inner[0][j], outer[0][j], outer[0][j+1], inner[0][j+1], .7);
+        quad(outer[n][j], inner[n][j], inner[n][j+1], outer[n][j+1], .7);
+    }
+    for (let i = 0; i < n; i++) {
+        quad(outer[i][0], inner[i][0], inner[i+1][0], outer[i+1][0], .7);
+        quad(inner[i][m], outer[i][m], outer[i+1][m], inner[i+1][m], .7);
+    }
+});
+// A collar with teeth round it, open in the middle.
+const joint = seed => mesh(quad => {
+    const n = 16, ring = (r, z, teeth) => Array.from({length: n}, (_, i) => {
+        const a = (i+seed)/n*2*Math.PI, far = teeth && i&2 ? r*.8 : r;
+        return [Math.cos(a)*far, Math.sin(a)*far, z];
+    });
+    const [top, low, hole, under] = [ring(1, 1, true), ring(1, -1, true), ring(.45, 1), ring(.45, -1)];
+    for (let i = 0; i < n; i++) {
+        const j = (i+1)%n;
+        quad(low[i], low[j], top[j], top[i], .3);
+        quad(top[i], top[j], hole[j], hole[i], 0);
+        quad(hole[i], hole[j], under[j], under[i], 1);
+        quad(under[i], under[j], low[j], low[i], .5);
+    }
+});
 const shard = seed => mesh(quad => {
     const rand = random(seed), p = [[-1,-.7+.5*rand()], [.2+.6*rand(),-1], [1,.1+.5*rand()], [-.4+.4*rand(),1]];
     quad(...p.map(([x, y]) => [x,y,1]), 0);
@@ -533,5 +599,5 @@ const clad = seed => mesh(quad => {
     }
 });
 const builders = {board, block, clad, grit: seed => handful(seed, 15, false), sliver: seed => handful(seed, 11, true), bed: heap,
-    end: seed => layered(boardEnds, seed), side: seed => layered(boardSide, seed), lip: seed => mesh(quad => slabEdge(quad, seed)), strip, shard, cloth};
+    end: seed => layered(boardEnds, seed), side: seed => layered(boardSide, seed), lip: seed => mesh(quad => slabEdge(quad, seed)), strip, shard, cloth, tube, casing, joint};
 export const shapes = () => Object.entries(pools).flatMap(([name, count]) => Array.from({length: count}, (_, i) => builders[name](5+i*18)));
