@@ -3,13 +3,15 @@
 // line_jet_engine.py and steel_pipe.py in models/source. The maps make longer
 // tanks, pipes and engine lines by repeating single tiles, so most copies here
 // are one tile of a whole model.
-import {grid} from './parts.js';
 
-// A copy for each sprite of a plan like the one `grid` takes.
-const each=(model,size,prefix,...floors)=>Object.entries(grid(prefix,...floors)).flatMap(([tag,spots])=>
-    spots.map(tile=>({model,size,tile,cells:{[tag]:[0,0,0]}})));
+// The sprites of a plan with their places: one text for each floor, a line for
+// each row, and a dot where there is no sprite.
+const plan=(prefix,floors)=>floors.flatMap((floor,z)=>floor.trim().split('\n').flatMap((row,y)=>row.trim().split(/\s+/)
+    .flatMap((n,x)=>n==='.' ? [] : [[prefix+n,[x,y,z]]])));
+// A copy for each sprite of a plan.
+const each=(model,size,prefix,...floors)=>plan(prefix,floors).map(([tag,tile])=>({model,size,tile,cells:{[tag]:[0,0,0]}}));
 // One object for all the sprites of a plan, whose low corner is `tile`.
-const joined=(model,size,tile,prefix,...floors)=>({model,size,tile,cells:grid(prefix,...floors)});
+const joined=(model,size,tile,prefix,...floors)=>({model,size,tile,cells:Object.fromEntries(plan(prefix,floors))});
 
 const steel=(...row)=>joined('frame-tank-steel',[3,5,2],[0,0,1],'19F',row.join(' '));
 const tanks={
