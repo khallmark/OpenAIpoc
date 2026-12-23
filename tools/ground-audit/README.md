@@ -22,6 +22,10 @@ tar xf "$D/ground-full.tar" -C "$D/web/full"
 REDUCED=$V/scenes
 ```
 
+The v4 packs predate the smooth hills, ramps and rocks, so `coverage.mjs`
+rejects them against current source. Use the candidate bake below until a
+newer release replaces them.
+
 For a candidate, change `V` and `D`, repeat extraction and validation and replace
 the release download through `REDUCED` assignment with:
 
