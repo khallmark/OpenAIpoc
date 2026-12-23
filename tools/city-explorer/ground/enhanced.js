@@ -57,7 +57,7 @@ const oct=([x,y,z])=>{
 
 // Repack finished parts. The two texture numbers of each vertex carry the
 // surface instead; the vertex shader in renderer.js takes them apart:
-//   first   -(ink + 256*material + 4096*turn + 2^20*upright), or +(u + 512*v)
+//   first   -(ink + 256*material + 4096*turn + 2^20*upright + 2^21*dull), or +(u + 512*v)
 //           in eighths of a texel for leaves cut from the sprite
 //   second  128 + normal (9+9 bits) + openness (4 bits)
 // Clipping blends numbers, so an object is shaded whole, cut, and packed last.
@@ -120,10 +120,10 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
 // the light as the full model, so a change of level does not change the shade.
 function shadeModel(bodies, {name,yaw=0,span}) {
     const solid=bodies[0].faces.flatMap(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0]));
-    const open=openness([{data:solid}],span,kinds.get(name)), seen=new Map();
-    return bodies.map(({faces})=>shadeFaces(faces,yaw,open,seen));
+    const kind=kinds.get(name), open=openness([{data:solid}],span,kind), seen=new Map();
+    return bodies.map(({faces})=>shadeFaces(faces,yaw,open,seen,kind.dull));
 }
-function shadeFaces(faces, yaw, open, seen) {
+function shadeFaces(faces, yaw, open, seen, dull) {
     const parts=new Map(), flats=faces.map(({corners:[a,b,c]})=>{
         const [u,v]=[b,c].map(p=>[0,1,2].map(k=>(p.at[k]-a.at[k])*(k===2 ? tall : 1)));
         const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]], size=Math.hypot(...n);
@@ -135,7 +135,7 @@ function shadeFaces(faces, yaw, open, seen) {
         if (!flat) return;
         if (!parts.has(moves)) parts.set(moves,[]);
         const data=parts.get(moves);
-        const look=-(ink+256*code[surface]+4096*(Math.round(((yaw%360+360)%360)*256/360)%256));
+        const look=-(ink+256*code[surface]+4096*(Math.round(((yaw%360+360)%360)*256/360)%256)+(dull ? 2**21 : 0));
         for (const {at,normal,uv} of corners) {
             const key=[...at,...normal].map(v=>Math.round(v*200)).join();
             if (!seen.has(key)) seen.set(key,Math.round(15*open(...at,normal)));
