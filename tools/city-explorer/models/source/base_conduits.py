@@ -88,8 +88,8 @@ def pillar(k):
 
 
 LOOK = {
-    "shell": ("plate", 0x363C3A, "steel"), "panel": ("dark", 0x221D16, "paint"), "rib": ("paint", 0x412820, "satin"), "spot": ("paint", 0x9A9440, "satin"),
-    "band": ("paint", 0x757945, "satin"), "end": ("dark", 0x3A3022, "paint"), "glow": ("paint", 0xA8A65C, "satin"), "hood": ("paint", 0x7C8640, "satin"),
+    "shell": ("plate", 0x363C3A, "case"), "panel": ("dark", 0x221D16, "paint"), "rib": ("paint", 0x412820, "satin"), "spot": ("paint", 0x9A9440, "satin"),
+    "band": ("paint", 0x757945, "case"), "end": ("dark", 0x3A3022, "paint"), "glow": ("paint", 0xA8A65C, "satin"), "hood": ("paint", 0x7C8640, "satin"),
 }
 duct = {n: LOOK[n] for n in ("shell", "panel", "rib", "spot", "band", "end")}
 MODELS = library(
