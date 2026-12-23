@@ -2,6 +2,7 @@ import {effects, sceneFx, LIGHT_WALLS} from './effects.js';
 import {RISE} from './battle.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
 import {finishGLSL, detailGLSL, sheenGLSL, nearbySheenGLSL, chartGLSL} from '../surface-light.js';
+import {choose} from '../models/tiers.js';
 import {LAMP_LIGHT, LAMP_GLOW, lampGLSL, haloVertex, haloFragment, haloSlices, clearPath, detail, findLamps, glowTable, lampRooms, lampSprites, markRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
 
 // City explorer's light projection, fitted to the current tactical map.
@@ -2358,9 +2359,13 @@ export function renderer(canvas) {
             if (metal) gl.uniform1i(pass.metal,0);
         }
     }
-    function drawParts(pass, level, solo, batches=solid) {
-        for (const {z, count, start, offset, copies, effect, shell} of batches) {
+    // `size` is device pixels per map unit. Shadows leave it out and keep full detail.
+    function drawParts(pass, level, solo, batches=solid, size=Infinity) {
+        for (const batch of batches) {
+            const {z, offset, copies, effect, shell, held} = batch;
             if (z >= level || (solo && z !== level-1)) continue;
+            if (held && size<Infinity) held.level = choose(batch.errors, size, held.level);
+            const {start, count} = held && size<Infinity ? batch.levels[held.level] : batch;
             gl.uniform1i(pass.decal, !count);
             gl.vertexAttribPointer(2, 4, gl.UNSIGNED_SHORT, false, 0, offset);
             gl.bindBuffer(gl.ARRAY_BUFFER, rears);
@@ -2625,7 +2630,7 @@ export function renderer(canvas) {
         const animate=time!=null && (live && (raining || (rig.storm && camera.storm) || rig.bio) ||
             close && (emit || moving.some(visible) || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
         const spill=camera.spill && emit ? camera.spill : 0;
-        const glow = camera.glow ?? 1;
+        const glow = camera.glow ?? 1, size = zoom*ratio*Math.SQRT2;
         const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,rig.night,wet,pass,glow,lab?.state.undither,lab?.state.mask].join(':');
         const reuse=view===savedView;
         const phase=time!=null && animate ? time%2000/2000 : .28;
@@ -2699,7 +2704,7 @@ export function renderer(canvas) {
                 gl.enableVertexAttribArray(3);
                 gl.bindBuffer(gl.ARRAY_BUFFER, instances);
                 castShadows(level, solo, walls);
-                drawParts(still, level, solo);
+                drawParts(still, level, solo, solid, size);
                 if (mode!=='mesh') drawFrames(still, level, solo);
             }
             resolve();

@@ -63,7 +63,7 @@ const oct=([x,y,z])=>{
 // Clipping blends numbers, so an object is shaded whole, cut, and packed last.
 // `coat` holds each vertex's place on its model's picture, or -1 for none. Parts
 // that shine have no picture: theirs is -2 - shine and -1 - roughness.
-const pack=parts=>parts.map(({data,motion,model})=>{
+const pack=parts=>parts.map(({data,motion,model,levels})=>{
     const out=[], coat=model && [];
     for (let i=0;i<data.length;i+=14) {
         const [u,v]=oct(data.slice(i+8,i+11)), look=data[i+6];
@@ -71,14 +71,14 @@ const pack=parts=>parts.map(({data,motion,model})=>{
             128+u+512*v+2**18*Math.round(data[i+11]));
         coat?.push(data[i+12],data[i+13]);
     }
-    return {data:out,motion,model,coat};
+    return {data:out,motion,model,coat,levels:levels?.map(({error,...level})=>({...pack([level])[0],error}))};
 });
 export const enhance=(parts,copy)=>pack(shade(parts,copy));
 
 // The part of a shaded object inside one map tile, or up to `over` units past its
 // sides, and in the storeys it `rises` over.
 function cut(parts, origin, over=0, rises=0) {
-    return parts.map(({data,motion,model})=>{
+    return parts.map(({data,motion,model,levels,error})=>{
         const out=[];
         for (let i=0;i<data.length;i+=42) {
             let poly=[0,14,28].map(j=>data.slice(i+j,i+j+14));
@@ -90,37 +90,46 @@ function cut(parts, origin, over=0, rises=0) {
             }
             for (let j=2;j<poly.length;j++) out.push(...poly[0],...poly[j-1],...poly[j]);
         }
-        return {data:out,motion,model};
+        // A level that has nothing left in this tile gets a point. Without corners the
+        // old sprite would be drawn.
+        if (!out.length && error) for (let i=0;i<3;i++) out.push(0,0,0,...data.slice(3,14));
+        return {data:out,motion,model,error,levels:out.length && levels ? cut(levels,origin,over,rises) : undefined};
     });
 }
 
-// One set of parts for each tile of an object that spans several. `body` is a
-// model from the library, already in place. `rises` counts the storeys the object
-// stands into above its own tiles. Its top tile draws that part.
-export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, body) {
+// One set of parts for each tile of an object that spans several. `bodies` is a
+// model from the library, already in place, at each level of detail. `rises` counts
+// the storeys the object stands into above its own tiles. Its top tile draws that part.
+export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bodies) {
     const span=[w,d,h+rises];
     const whole=parts ? shade(parts,{name,yaw,span}) : [];
-    if (body) {
-        // What stands still joins the first part. Its screens and lamps follow.
-        const [still={data:[],motion:null}]=whole, shaded=shadeModel(body,{name,yaw,span});
-        whole[0]={...still,data:still.data.concat(shaded.get(null) ?? []),model:body.model};
-        for (const kind of ['screen','lamp']) if (shaded.has(kind)) whole.push({data:shaded.get(kind),motion:{kind},model:body.model});
+    if (bodies) {
+        // What stands still joins the first part. Its screens and lamps follow, and
+        // have no simpler levels.
+        const [still={data:[],motion:null}]=whole, [{model}]=bodies, shaded=shadeModel(bodies,{name,yaw,span});
+        const [full,...levels]=shaded.map((moves,i)=>({...still,data:still.data.concat(moves.get(null) ?? []),model,error:bodies[i].error}));
+        whole[0]={...full,levels};
+        for (const kind of ['screen','lamp']) if (shaded[0].has(kind)) whole.push({data:shaded[0].get(kind),motion:{kind},model});
     }
     // Not every tile holds some of each moving part.
     return origins.map(origin=>pack(cut(whole,origin,kinds.get(name).over,origin[2]===h-1 ? rises : 0).filter(({data},i)=>!i || data.length)));
 }
 
 // A library model brings its own normals and pictures. Its vertices come sorted by
-// how they move, with null for those that stand still.
-function shadeModel({faces}, {name,yaw=0,span}) {
-    const flats=faces.map(({corners:[a,b,c]})=>{
+// how they move, with null for those that stand still. Every level is as open to
+// the light as the full model, so a change of level does not change the shade.
+function shadeModel(bodies, {name,yaw=0,span}) {
+    const solid=bodies[0].faces.flatMap(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0]));
+    const open=openness([{data:solid}],span,kinds.get(name)), seen=new Map();
+    return bodies.map(({faces})=>shadeFaces(faces,yaw,open,seen));
+}
+function shadeFaces(faces, yaw, open, seen) {
+    const parts=new Map(), flats=faces.map(({corners:[a,b,c]})=>{
         const [u,v]=[b,c].map(p=>[0,1,2].map(k=>(p.at[k]-a.at[k])*(k===2 ? tall : 1)));
         const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]], size=Math.hypot(...n);
         // The maps are mirrored, which turns the order of the corners round.
         return size>1e-9 ? n.map(e=>-e/size) : null;
     });
-    const solid=faces.map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
-    const open=openness([{data:solid}],span,kinds.get(name)), seen=new Map(), parts=new Map();
     faces.forEach(({corners,ink,surface,coated,shine,rough,moves=null},f)=>{
         const flat=flats[f];
         if (!flat) return;

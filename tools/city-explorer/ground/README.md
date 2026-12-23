@@ -131,8 +131,8 @@ remain for the native viewer and for `check_ground_fx.mjs`, which compares both.
 
 With the [model library](../models/README.md), its finished suits and weapons
 take the place of those figures. `units.js` picks them from
-`models/checklist.json`: a suit that is not finished borrows one that is, and a
-weapon that is not finished stays a box from `arms.js` in the new soldier's hand.
+`models/checklist.json`. A suit that is not finished borrows one that is. A weapon or
+alien without a loaded model is not drawn, and the console says why.
 The **Line-up** list stands the finished people or aliens on open cells of the
 selected floor. Its textures are only as wide as the closest view can show, ten
 texels to a unit of skin, and less for a large group or a phone. They are freed
@@ -272,6 +272,11 @@ A kind that Vanilla draws too, from `props/*.js` or `chairs.js`, can also set `m
 `models` names other files by tag, such as `'04F78'` for one in another color, or by
 shape. The kind needs no `copies`, `build` or `surface`: every tag keeps its place and
 turn, and Vanilla keeps its shape. The whole model must fit in the tile.
+
+From afar the renderer draws the simpler levels of detail that `models/tiers.py` put into
+the file, by the rule in `models/tiers.js`. All tiles of one object change level together,
+because their cut edges only meet at the same level. Shadows keep full detail, and so does
+a file without levels.
 
 Older kinds use `import_model.py`, which simplifies a GLB to a triangle budget and
 palette colors, and `props/enhanced/library.js`, which draws the result. New ones should
