@@ -260,77 +260,6 @@ void capsule(Model &m, double l, double r, double radius, const std::vector<doub
 
 namespace
 {
-void dish(Model &m, int t)
-{
-	m.frustum(0, 0, 16, 0, 0, 0, 16, 2, 147, 241);
-	m.frustum(0, 0, 7, 2, 0, 0, 4, 7, {147, 27, 25, 146}, 26);
-	auto p = [&](int i, double r)
-	{
-		double a = i * pi / 10, u = r * cos(a), h = r * r / 18;
-		return rotate(u * .8 + h * .6, r * sin(a), 9 + h * .8 - u * .6, t == 497 ? 0 : 2);
-	};
-	for (int i = 0; i < 20; i++)
-		for (int r : {0, 4})
-			m.quad(p(i, r), p(i + 1, r), p(i + 1, r + 4), p(i, r + 4), i < 10 ? 19 : 26);
-	m.frustum(0, 0, 1, 9, t == 497 ? 3 : -3, 0, .7, 14, 87, 19);
-}
-
-void apronWall(Model &m, int t)
-{
-	bool corner = t == 487 || t == 495, across = t == 488 || t == 496, east = t >= 492;
-	auto path = [&](double s, double u, double z) -> Point
-	{
-		if (across)
-			return {s, u, z};
-		if (!corner)
-			return {u - (t == 484 ? 16 : 0), s, z};
-		double sign = t == 487 ? 1 : -1, a = (s + 16) * pi / 64;
-		return {sign * (16 - (16 - u) * sin(a)), 16 - (16 - u) * cos(a), z};
-	};
-	auto panel = [&](double a, double b, double u, double z, double U, double Z, int c)
-	{ m.quad(path(a, u, z), path(b, u, z), path(b, U, Z), path(a, U, Z), c); };
-	auto arc = [&](double a, double b, double r, double h, const std::vector<int> &colors)
-	{
-		for (size_t j = 0; j < colors.size(); j++)
-		{
-			double u = j * pi / colors.size(), v = (j + 1) * pi / colors.size();
-			panel(a, b, -r * cos(u), 21 + h * sin(u), -r * cos(v), 21 + h * sin(v), colors[j]);
-		}
-	};
-	int steps = corner ? 12 : 1;
-	for (int i = 0; i < steps; i++)
-	{
-		double a = i * 32. / steps - 16, b = (i + 1) * 32. / steps - 16;
-		for (int s : {-7, 7})
-			panel(a, b, s, 0, s, 21, across ? 23 : 87);
-		arc(a, b, 8, 9, {11, 10, 9, 8, 7, 6, 7, 8, 9, 11});
-	}
-	if (east && !across && !corner)
-		for (int a : {-16, 0})
-		{
-			panel(a, a + 2, 7.2, 0, 7.2, 21, 74);
-			arc(a, a + 2, 8.4, 9.5, {74, 71, 68, 66, 67, 70, 72, 74});
-		}
-	if (t == 484 || t == 492)
-	{
-		constexpr int colors[] = {72, 71, 70, 69, 68, 67, 66, 66, 67, 68, 69, 70};
-		for (int l : {7, 19})
-		{
-			int r = l == 7 ? 19 : 27, radius = l == 7 ? 16 : 12;
-			auto p = [&](int x, int j)
-			{
-				return Point{east ? -x : x - 16, radius * cos(j * pi / 12),
-				             radius * sin(j * pi / 12)};
-			};
-			for (int j = 0; j < 12; j++)
-			{
-				m.quad(p(l, j), p(r, j), p(r, j + 1), p(l, j + 1), colors[j]);
-				m.quad(p(r, j), p(r, j + 1), p(r, 0), p(r, 0), l == 7 ? 74 : 87);
-			}
-		}
-	}
-}
-
 void storefront(Model &m, int t)
 {
 	int h = t < 137 ? 8 : 16;
@@ -715,16 +644,11 @@ void Builder::architecture(Model &m, const Rows &rows, int t)
 	else if (t == 357)
 		m.frustum(0, 0, 16, 0, 0, 0, 16, 32, {27, 27, 25, 25}, 87);
 	else if (t == 484)
-		apronWall(m, rows.front().front());
+		m = *authored("port-wall-" + std::to_string(rows[0][0] == 496 ? 488 : rows[0][0]));
 	else if (t == 478)
-	{
-		m.frustum(0, -16, 16, 0, 0, -16, 16, 30, {87, 87, 146, 87}, 241);
-		m.frustum(0, -16, 10, 30, 0, -16, 9, 32, 147, 23);
-		extrusion(m, -2, 2, {{-31, 0}, {-31, 35}, {-20, 42}, {-10, 46}, {-3, 46}, {3, 40}, {32, 0}},
-		          {26, 22, 21, 21, 22, 23}, 241);
-	}
+		m = *authored("port-fin");
 	else if (t == 497 || t == 506)
-		dish(m, t);
+		m = *authored("port-dish-" + std::to_string(t));
 	else if (t == 498 || t == 509)
 	{
 		int s = t == 498 ? 1 : -1;

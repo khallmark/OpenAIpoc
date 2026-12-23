@@ -123,8 +123,9 @@ missile evasion matrix, so those looks are left out.
 The flame, flash and shield shapes come from `tools/city-explorer/models/effects.glb`,
 which the pack also holds. The module refuses a pack without them.
 
-The city wall comes from `tools/city-explorer/models/city-wall.glb`, which the build
-writes into the game and its modules. The web City uses the same file.
+The city wall and the Space Port's towers, dishes, edge walls and shafts come from
+`city-wall.glb` and `city-port.glb` in `tools/city-explorer/models/`, which the build
+writes into the game and its modules. The web City uses the same files.
 
 The city keeps its full height from every angle. Nothing is lowered, cut open or left out
 to show a vehicle, whether the view follows it or not, so a building or a hill can hide

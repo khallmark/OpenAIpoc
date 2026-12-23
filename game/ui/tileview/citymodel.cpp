@@ -135,7 +135,7 @@ Sheet Builder::sheet(int w, int h, int gap)
 
 // Indexed relief from small unoccluded sprite patches. Keep each finish on
 // its own palette ramp so the highlights follow the change to dusk.
-void Builder::clad(Model &model)
+void Builder::clad(Model &model, bool enamel)
 {
 	constexpr int finishes[][8] = {
 	    {6, 11, 490, 19, 8, 14, 10, 7},      {16, 19, 229, 45, 18, 11, 10, 17},
@@ -156,7 +156,19 @@ void Builder::clad(Model &model)
 		int c = q.index;
 		if (c < 0)
 			continue;
-		auto &mat = materials[c];
+		auto &mat = (enamel ? enamels : materials)[c];
+		if (!mat.panel.w && enamel)
+		{
+			// A few cool highlights, spaced like the flecks on the cheek of the fin's sprite.
+			mat.panel = sheet(side, side, 8);
+			mat.width = 11;
+			mat.height = 12;
+			const int highlight = c == 87 ? 241 : c == 6 || c == 16 || c == 66 ? c + 1 : c - 1;
+			for (int y = 0; y < side; y++)
+				for (int x = 0; x < side; x++)
+					pixel(mat.panel.x + x, mat.panel.y + y) =
+					    sprite(474, 24 + x % 11, 12 + y % 12) == 146 ? highlight : c;
+		}
 		if (!mat.panel.w)
 		{
 			for (auto &[lo, hi, t, u, v, w, h, mid] : finishes)
@@ -277,6 +289,10 @@ Builder::Builder(CityMesh &mesh) : mesh(mesh), scene(mesh.scene), footprints(100
 	buildings();
 	vegetation();
 	transit();
+	for (int p = 0; !aprons.empty() && p < 100000; p++)
+		if (const int t = tile(p);
+		    (t == 934 || t == 941 || t == 942 || (t >= 875 && t <= 883)) && aprons.count(apron(p)))
+			scene.decks.push_back(p);
 	std::stable_sort(scene.instances.begin(), scene.instances.end(),
 	                 [](const Instance &a, const Instance &b)
 	                 {
