@@ -350,8 +350,33 @@ OASprite TilePlugin::picture(const sp<Image> &image, Vec2<float> offset, const P
 	        key};
 }
 
+// The hue of a picture's bright pixels, fading as they become few.
+Vec3<float> TilePlugin::glow(const OASprite &sprite)
+{
+	auto [found, added] = glows.emplace(sprite.key, Vec3<float>{0, 0, 0});
+	auto &color = found->second;
+	if (!added || !sprite.rgba)
+		return color;
+	float area = 0;
+	for (int i = 0; i < sprite.width * sprite.height; i++)
+	{
+		auto pixel = sprite.rgba + i * 4;
+		const int peak = std::max({pixel[0], pixel[1], pixel[2]});
+		// Smoke is grey and dark. It only hides light.
+		if (!pixel[3] || peak < 150)
+			continue;
+		const float weight = float(peak - 149) / 106;
+		area += weight;
+		color += Vec3<float>{pixel[0], pixel[1], pixel[2]} * (weight / peak);
+	}
+	if (area > 0)
+		color *= std::min(1.f, area / 24) / area;
+	return color;
+}
+
 bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
-                       const CityCamera &camera, const Palette &palette, SceneCount &count)
+                       const CityCamera &camera, double cut, const Palette &palette,
+                       const SceneLook &look, SceneCount &count)
 {
 	constexpr double pi = 3.141592653589793;
 	const Vec3<float> tile{32, 32, 16}, border{20, 20, 1};
@@ -366,9 +391,20 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	{
 		picturePalette.assign(colours, colours + 252 * 4);
 		pictures.clear();
+		glows.clear();
 	}
 
 	std::vector<OASceneObject> objects;
+	std::vector<OALight> lights;
+	auto shine = [&](Vec3<float> from, Vec3<float> to, const OASprite &sprite, float radius)
+	{
+		const auto color = glow(sprite);
+		if (color == Vec3<float>{0, 0, 0})
+			return;
+		const auto at = (from - border) * tile, tail = (to - from) * tile;
+		lights.push_back(
+		    {{at.x, at.y, at.z}, {tail.x, tail.y, tail.z}, {color.x, color.y, color.z}, radius});
+	};
 	// Lists keep their elements in place, so the frame can point into them.
 	std::list<std::vector<OAMount>> mounts;
 	auto add = [&](Vec3<float> position, OASprite sprite) -> OASceneObject *
@@ -394,8 +430,12 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	{
 		if (doodad && doodad->tileObject)
 			if (auto image = doodad->getSprite())
-				add(doodad->getPosition(),
-				    picture(image, Vec2<float>(doodad->getImageOffset()) * -1.0f, palette));
+			{
+				auto sprite =
+				    picture(image, Vec2<float>(doodad->getImageOffset()) * -1.0f, palette);
+				add(doodad->getPosition(), sprite);
+				shine(doodad->getPosition(), doodad->getPosition(), sprite, 110);
+			}
 	};
 	std::map<UString, Heading> shown;
 	const auto ticks = state.gameTime.getTicks();
@@ -432,6 +472,10 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			continue;
 		++count.vehicles;
 		object->id = id.c_str();
+		object->road = v->type->isGround();
+		const float speed = glm::length(v->velocity), top = std::max(1.f, v->getSpeed());
+		object->thrust = speed > 0 ? .3f + .6f * std::min(1.f, speed / top) : 0;
+		object->health = float(v->getHealth()) / std::max(1, v->getMaxHealth());
 		object->facing = v->facing;
 		if (v->type->isGround())
 		{
@@ -507,6 +551,9 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		if (!shot->tileObject || shot->delay_ticks_remaining > 0 ||
 		    shot->projectile_sprites.empty())
 			continue;
+		if (!shot->spritePositions.empty() && shot->projectile_sprites.front())
+			shine(shot->spritePositions.front(), shot->spritePositions.back(),
+			      picture(shot->projectile_sprites.front(), {0, 0}, palette), 70);
 		auto image = shot->projectile_sprites.begin();
 		for (const auto &point : shot->spritePositions)
 		{
@@ -522,7 +569,23 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		}
 	}
 
-	auto hour = state.gameTime.getHours();
+	// The brightest lights near the middle of the view, as many as the shaders take.
+	const auto strength = [&](const OALight &light)
+	{
+		const Vec3<double> away{light.position[0] - camera.center.x,
+		                        light.position[1] - camera.center.y, 0};
+		return std::max({light.color[0], light.color[1], light.color[2]}) * light.radius /
+		       (100 + std::hypot(away.x, away.y));
+	};
+	std::sort(lights.begin(), lights.end(),
+	          [&](const OALight &a, const OALight &b) { return strength(a) > strength(b); });
+	if (lights.size() > 8)
+		lights.resize(8);
+	count.lights = int(lights.size());
+	const auto bytes = [](const Palette &colours)
+	{ return reinterpret_cast<const uint8_t *>(colours.colours.data()); };
+	const auto &time = state.gameTime;
+	auto hour = time.getHours();
 	OASceneFrame frame{{input.tiles.data(), input.layout.data(), input.lots.data(),
 	                    int(input.lots.size() / 4), colours, hour < 6 || hour >= 18, size.x, size.y,
 	                    0, 0},
@@ -530,8 +593,18 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   camera.pitch,
 	                   camera.scale,
 	                   {camera.center.x, camera.center.y, camera.center.z},
+	                   cut,
 	                   objects.data(),
-	                   int(objects.size())};
+	                   int(objects.size()),
+	                   look.dynamic,
+	                   look.weather,
+	                   hour + time.getMinutes() / 60. + time.getSeconds() / 3600.,
+	                   bytes(look.day),
+	                   bytes(look.dusk),
+	                   lights.data(),
+	                   int(lights.size()),
+	                   (state.gameTime.getTicks() + state.current_city->map->stepFraction) /
+	                       double(TICKS_PER_SECOND)};
 	OATileImage result{};
 	if (!api2->scene(instance, &frame, &result) || !result.rgba || result.width != size.x ||
 	    result.height != size.y)

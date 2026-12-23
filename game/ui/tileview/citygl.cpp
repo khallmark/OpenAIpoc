@@ -195,6 +195,18 @@ struct CityGL::State : ExplorerGL
 	GLuint fast = 0, fleet = 0, craft = 0, effects = 0, trails = 0;
 	std::vector<Colour> colours;
 	int swatchShift = -1;
+	// For dynamic light only.
+	GLuint caster = 0, sunFrame = 0, sunMap = 0, lit = 0;
+	std::array<GLuint, 3> targets{};
+	Vec2<int> litSize{};
+	const CityLightMap *lightMap = nullptr;
+	struct Area
+	{
+		double left, top, right, bottom;
+	} sunArea{};
+	float sunDirection = NAN; // NAN is the fixed light
+	bool sunLocal = false;
+	Vec3<float> sunShadow{0, 0, 0};
 	struct Batch
 	{
 		Point center;
@@ -205,7 +217,51 @@ struct CityGL::State : ExplorerGL
 	std::vector<Batch> chunks, instances;
 	GLint uniform(const char *name) const { return glGetUniformLocation(program, name); }
 
-	void geometry(const CityMesh &mesh)
+	using Vertex = std::array<float, 8>;
+	// Tell the evening light where the people tubes carry lamps and where the galleries
+	// have panes. See tubeMaterial() and galleryWindows() in renderer.js.
+	static void markLights(Vertex *v, int count)
+	{
+		const auto at = [&](int i, float x, float y, float z)
+		{ return v[i][0] == x && v[i][1] == y && v[i][2] == z; };
+		int tube = 0;
+		if (at(0, -8, -13.5, 0) && at(2, 8, -13.5, 43))
+			tube = -3;
+		else if (at(0, -5.5, -5.5, 0) && at(2, 5.5, 5.5, 0))
+			tube = -2;
+		else if (count == 280 * 6 && at(0, 0, 0, 13.25))
+			tube = -1;
+		if (tube)
+		{
+			for (int i = 0; i < count; i++)
+				v[i][7] = tube;
+			return;
+		}
+		// Six profile quads for each strip, then two ends.
+		const int stride = 36, steps = count / stride - 2;
+		if (count % stride || (steps != 24 && steps != 3))
+			return;
+		const bool plinth = v[18][2] == 13;
+		const int wall = (plinth ? 3 : 4) * 6;
+		const float top = plinth ? 13 : 12;
+		for (int i = wall; i < steps * stride; i += stride)
+			if (v[i][2] != top || v[i + 1][2] != top || v[i + 2][2] != top - 10 ||
+			    v[i + 5][2] != top - 10 || v[i][6] || v[i][7])
+				return;
+		const float width = (steps == 24 ? 9.f : 6.f) / (steps - 2);
+		for (int s = 1; s < steps - 1; s++)
+			for (int j = 0; j < 6; j++)
+			{
+				const int i = s * stride + wall + j;
+				// Keep the rounded lip on a pane boundary.
+				if (!plinth)
+					v[i - 6][6] = -1;
+				v[i][6] = -1 - width * (s - 1 + (j == 1 || j == 2 || j == 4));
+				v[i][7] = (v[i][2] - top + 10) / 5;
+			}
+	}
+
+	void geometry(const CityMesh &mesh, bool compact)
 	{
 		// Match the JS order as well as the geometry: coplanar faces use GL_LESS.
 		std::array<std::vector<const CityMesh::Face *>, 400> groups;
@@ -242,11 +298,13 @@ struct CityGL::State : ExplorerGL
 		attributes(GL_UNSIGNED_SHORT, sizeof(RectVertex));
 		glGenVertexArrays(1, &detail);
 		glBindVertexArray(detail);
-		using Vertex = std::array<float, 8>;
 		const auto &items = mesh.scene.instances;
 		// MPD3 uses the viewer's model texture. Each vertex carries only a placement
 		// ID. Keep absolute vertex offsets so culling never changes the pose lookup.
-		bool shared = !mesh.scene.swatches.empty() && uniform("sharedShapes") >= 0;
+		// The live city does the same: it saves most of the memory and also gives the
+		// evening light each shape's own coordinates.
+		bool shared = (!mesh.scene.swatches.empty() || (compact && items.size() <= 65536)) &&
+		              uniform("sharedShapes") >= 0;
 		std::vector<Vertex> data(shared ? items.size() : 0);
 		std::unordered_map<const Model *, int> starts;
 		std::vector<uint16_t> ids;
@@ -280,6 +338,7 @@ struct CityGL::State : ExplorerGL
 				if (!inserted)
 					continue;
 			}
+			const auto shape = data.size();
 			for (auto &q : item.model->quads)
 				for (int j : {0, 1, 2, 0, 2, 3})
 				{
@@ -288,6 +347,8 @@ struct CityGL::State : ExplorerGL
 					                float(q.index >= 0),
 					                float(q.receiver ? q.receiver : item.model->receiveShadows)});
 				}
+			if (compact)
+				markLights(&data[shape], n);
 		}
 		if (shared)
 		{
@@ -298,7 +359,7 @@ struct CityGL::State : ExplorerGL
 			glGenTextures(1, &models);
 			glActiveTexture(GL_TEXTURE4);
 			glBindTexture(GL_TEXTURE_2D, models);
-			int rows = (data.size() + 1023) / 1024;
+			int rows = std::max<int>(1, (data.size() + 1023) / 1024);
 			data.resize(rows * 1024);
 			glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32F, 2048, rows);
 			glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 2048, rows, GL_RGBA, GL_FLOAT, data.data());
@@ -316,13 +377,19 @@ struct CityGL::State : ExplorerGL
 	}
 
 	void draw(const CityCamera *camera = nullptr, bool reference = false,
-	          const FlightView *flight = nullptr, double visibility = 0)
+	          const FlightView *flight = nullptr, double visibility = 0,
+	          const Area *shaded = nullptr)
 	{
 		double yaw = camera ? camera->yaw * pi / 180 : 0;
 		double pitch = camera ? camera->pitch * pi / 180 : 0;
 		double a = cos(yaw), b = sin(yaw), t = sin(pitch), c = sqrt(2. / 3) * cos(pitch);
 		auto visible = [&](const Batch &batch)
 		{
+			if (shaded)
+				return batch.center.x + batch.radius > shaded->left &&
+				       batch.center.x - batch.radius < shaded->right &&
+				       batch.center.y + batch.radius > shaded->top &&
+				       batch.center.y - batch.radius < shaded->bottom;
 			if (!camera)
 				return true;
 			auto d = batch.center - camera->center;
@@ -496,15 +563,178 @@ struct CityGL::State : ExplorerGL
 	}
 #endif
 
-	bool init(const CityMesh &mesh)
+	static GLuint texture(int unit, GLenum target, GLenum filter)
 	{
+		GLuint name;
+		glGenTextures(1, &name);
+		glActiveTexture(GL_TEXTURE0 + unit);
+		glBindTexture(target, name);
+		glTexParameteri(target, GL_TEXTURE_MIN_FILTER, filter);
+		glTexParameteri(target, GL_TEXTURE_MAG_FILTER, filter == GL_NEAREST ? filter : GL_LINEAR);
+		for (auto axis : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T, GL_TEXTURE_WRAP_R})
+			glTexParameteri(target, axis, GL_CLAMP_TO_EDGE);
+		return name;
+	}
+
+	// Upload what the viewer's Dynamic light reads, on the viewer's texture units.
+	bool prepareLight(const CityLightMap &map)
+	{
+		if (lightMap)
+			return true;
+		caster = link(cityVertex, "#version 300 es\nvoid main(){}");
+		if (!caster)
+			return false;
+		glUseProgram(caster);
+		for (auto [name, value] :
+		     {std::pair{"casting", 1}, {"models", 4}, {"sharedShapes", int(compact)}})
+			glUniform1i(glGetUniformLocation(caster, name), value);
+		texture(5, GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR);
+		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 3);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA,
+		             GL_UNSIGNED_BYTE, map.relief.data());
+		glGenerateMipmap(GL_TEXTURE_2D);
+		texture(6, GL_TEXTURE_3D, GL_LINEAR_MIPMAP_LINEAR);
+		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAX_LEVEL, 1);
+		glTexImage3D(GL_TEXTURE_3D, 0, GL_R8, 400, 400, 24, 0, GL_RED, GL_UNSIGNED_BYTE,
+		             map.occupancy.data());
+		glGenerateMipmap(GL_TEXTURE_3D);
+		texture(7, GL_TEXTURE_2D, GL_NEAREST);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 400 * CityLightMap::lampSlots, 400, 0, GL_RGBA,
+		             GL_UNSIGNED_BYTE, map.lamps.data());
+		texture(9, GL_TEXTURE_3D, GL_LINEAR);
+		glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, 200, 200, 12, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+		             map.radiance.data());
+		glUseProgram(program);
+		for (auto [name, unit] :
+		     {std::pair{"materials", 5}, {"voxels", 6}, {"street", 7}, {"bounce", 9}})
+			glUniform1i(uniform(name), unit);
+		// The searchlight belongs to one of the viewer's landmarks. Keep it out of sight.
+		glUniform2f(uniform("beacon"), -1e6f, -1e6f);
+		glActiveTexture(GL_TEXTURE0);
+		lightMap = &map;
+		return glGetError() == GL_NO_ERROR;
+	}
+
+	// Follow the sun, see createSun() in renderer.js. Close views get a sharper map of
+	// their own surroundings. Null returns to the fixed light.
+	bool castSun(const CityCamera &camera, Vec2<int> size, CityLight *light)
+	{
+		constexpr int side = 3376;
+		constexpr double ceiling = 168, span = 1024;
+		const auto toSun = light ? light->toSun : Vec3<float>{-1, .5, 1};
+		const float direction = light ? light->direction : NAN;
+		Area area{INFINITY, INFINITY, -INFINITY, -INFINITY};
+		for (int i = 0; light && i < 8; i++)
+		{
+			const auto p = camera.plane({(i & 1 ? .5 : -.5) * size.x, (i & 2 ? .5 : -.5) * size.y},
+			                            i & 4 ? ceiling : 0);
+			area = {std::min(area.left, p.x), std::min(area.top, p.y), std::max(area.right, p.x),
+			        std::max(area.bottom, p.y)};
+		}
+		const bool local = light && area.right - area.left + 200 + ceiling * 2.1 < span - 4 &&
+		                   area.bottom - area.top + 200 + ceiling * .53 < span - 4;
+		const bool turned =
+		    light ? !(std::abs(direction - sunDirection) < .002f) : !std::isnan(sunDirection);
+		if (turned || local != sunLocal ||
+		    (local && (area.left < sunArea.left || area.top < sunArea.top ||
+		               area.right > sunArea.right || area.bottom > sunArea.bottom)))
+		{
+			sunDirection = direction;
+			sunLocal = local;
+			sunArea = {area.left - 100, area.top - 100, area.right + 100, area.bottom + 100};
+			const auto snap = [&](double center, double slope)
+			{
+				return std::round((center - (ceiling / 2 - 48) * slope - span / 2) * side / span) *
+				       span / side;
+			};
+			sunShadow = local ? Vec3<float>{snap((area.left + area.right) / 2, toSun.x),
+			                                snap((area.top + area.bottom) / 2, toSun.y), side}
+			                  : Vec3<float>{0, 0, 0};
+			for (auto p : {program, caster})
+			{
+				glUseProgram(p);
+				glUniform3f(glGetUniformLocation(p, "toSun"), toSun.x, toSun.y, toSun.z);
+				glUniform1f(glGetUniformLocation(p, "evening"), light ? direction * direction : -1);
+				glUniform3f(glGetUniformLocation(p, "localShadow"), sunShadow.x, sunShadow.y,
+				            sunShadow.z);
+			}
+			// Casters outside the view reach into it by their height along the light.
+			const double dx = ceiling * toSun.x, dy = ceiling * toSun.y;
+			const Area casters{sunArea.left + std::min(dx, 0.), sunArea.top + std::min(dy, 0.),
+			                   sunArea.right + std::max(dx, 0.), sunArea.bottom + std::max(dy, 0.)};
+			glActiveTexture(GL_TEXTURE2);
+			glBindTexture(GL_TEXTURE_2D, 0);
+			glBindFramebuffer(GL_FRAMEBUFFER, sunFrame);
+			glViewport(0, 0, side, side);
+			glEnable(GL_DEPTH_TEST);
+			glDepthMask(GL_TRUE);
+			glClear(GL_DEPTH_BUFFER_BIT);
+			glEnable(GL_POLYGON_OFFSET_FILL);
+			glPolygonOffset(1.25, 6);
+			std::swap(program, caster);
+			draw(nullptr, false, nullptr, 0, local ? &casters : nullptr);
+			std::swap(program, caster);
+			glDisable(GL_POLYGON_OFFSET_FILL);
+			glBindTexture(GL_TEXTURE_2D, sunMap);
+			glActiveTexture(GL_TEXTURE0);
+			glUseProgram(program);
+		}
+		if (light)
+			light->shadow = sunShadow;
+		return glGetError() == GL_NO_ERROR;
+	}
+
+	bool beginLit(Vec2<int> size)
+	{
+		if (!lit)
+			glGenFramebuffers(1, &lit);
+		glBindFramebuffer(GL_FRAMEBUFFER, lit);
+		if (litSize != size)
+		{
+			glDeleteTextures(3, targets.data());
+			for (int i = 0; i < 3; i++)
+			{
+				const bool depths = i == 2;
+				targets[i] = texture(10 + i, GL_TEXTURE_2D, i ? GL_NEAREST : GL_LINEAR);
+				glTexImage2D(GL_TEXTURE_2D, 0, depths ? GL_DEPTH24_STENCIL8 : GL_RGBA8, size.x,
+				             size.y, 0, depths ? GL_DEPTH_STENCIL : GL_RGBA,
+				             depths ? GL_UNSIGNED_INT_24_8 : GL_UNSIGNED_BYTE, nullptr);
+				glFramebufferTexture2D(
+				    GL_FRAMEBUFFER, depths ? GL_DEPTH_STENCIL_ATTACHMENT : GL_COLOR_ATTACHMENT0 + i,
+				    GL_TEXTURE_2D, targets[i], 0);
+			}
+			glActiveTexture(GL_TEXTURE0);
+			if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+				return false;
+			litSize = size;
+		}
+		const GLenum both[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+		glDrawBuffers(2, both);
+		return true;
+	}
+
+	void lightUniforms(const CityLight &light, Vec3<double> focus)
+	{
+		glUniform1f(uniform("wet"), light.wet);
+		glUniform1f(uniform("night"), light.night);
+		glUniform3f(uniform("sceneSun"), light.sun.x, light.sun.y, light.sun.z);
+		glUniform3f(uniform("sceneSky"), light.sky.x, light.sky.y, light.sky.z);
+		glUniform3f(uniform("sceneKey"), light.sunColor.x, light.sunColor.y, light.sunColor.z);
+		glUniform3f(uniform("focus"), focus.x, focus.y, focus.z);
+		nearby(program, light);
+	}
+
+	bool compact = false;
+	bool init(const CityMesh &mesh, bool compact)
+	{
+		this->compact = compact;
 		program = link(cityVertex, cityFragment);
 		if (!program)
 			return false;
 		glUseProgram(program);
 		glEnable(GL_DEPTH_TEST);
 		glFrontFace(GL_CW);
-		geometry(mesh);
+		geometry(mesh, compact);
 		GLuint textures[4];
 		glGenTextures(4, textures);
 		for (int unit : {0, 1, 3, 2})
@@ -555,8 +785,9 @@ struct CityGL::State : ExplorerGL
 		glUniform1i(uniform("casting"), 0);
 		glDisable(GL_POLYGON_OFFSET_FILL);
 		glBindFramebuffer(GL_FRAMEBUFFER, 0);
-		glDeleteFramebuffers(1, &frame);
-		glBindTexture(GL_TEXTURE_2D, textures[2]);
+		sunFrame = frame;
+		sunMap = textures[2];
+		glBindTexture(GL_TEXTURE_2D, sunMap);
 		glActiveTexture(GL_TEXTURE0);
 		return glGetError() == GL_NO_ERROR;
 	}
@@ -628,14 +859,19 @@ bool CityGL::renderCraft(int model, int facing, double bank, double pitch, Vec2<
 bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> size,
                     const std::vector<Colour> &palette, Colour *pixels, Settings settings)
 {
-	auto [style, lighting, dusk, flight, extra] = settings;
+	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish] = settings;
 	if (mesh.scene.swatches.empty() && mesh.scene.atlas.size() != atlasWidth * atlasHeight)
 		return false;
 	RestoreContext restore;
 	if (!state)
 		state = mksp<State>();
 	auto &s = *state;
-	if (!s.open() || (!s.program && !s.init(mesh)) || !s.resize(size))
+	if (!s.open() || (!s.program && !s.init(mesh, map != nullptr)) || !s.resize(size))
+		return false;
+	if (map && (!s.prepareLight(*map) || !s.castSun(camera, size, light)))
+		return false;
+	glBindFramebuffer(GL_FRAMEBUFFER, s.frame);
+	if (light && !s.beginLit(size))
 		return false;
 	s.paint(mesh, palette, dusk);
 	auto window = flight ? flight->window : size;
@@ -669,6 +905,10 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 	glUniform1i(s.uniform("unpainted"), style == CityMesh::Style::Mesh);
 	glUniform1i(s.uniform("style"), mode);
 	glUniform1i(s.uniform("shadows"), mode ? 3 : 1);
+	if (light)
+		s.lightUniforms(*light, focus);
+	else if (map)
+		glUniform1i(s.uniform("nearbyCount"), 0);
 	if (!flight || flight->model < 0)
 		s.draw(&camera, mode != 0, flight, visibility);
 #ifdef CITY_FLIGHT
@@ -689,6 +929,42 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		glEnable(GL_DEPTH_TEST);
 		glUseProgram(s.program);
 	}
+	if (light)
+	{
+		glBindFramebuffer(GL_FRAMEBUFFER, s.frame);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		(*finish)(s.targets);
+		glEnable(GL_DEPTH_TEST);
+		glActiveTexture(GL_TEXTURE0);
+		glUseProgram(s.program);
+	}
 	return s.read(pixels);
+}
+
+void CityGL::nearby(unsigned program, const CityLight &light)
+{
+	constexpr size_t limit = 8;
+	std::array<float, limit * 4> source{}, color{};
+	std::array<float, limit * 3> tail{};
+	const int count = int(std::min(limit, light.sources.size()));
+	for (int i = 0; i < count; i++)
+	{
+		const auto &s = light.sources[i];
+		for (int k = 0; k < 3; k++)
+		{
+			source[i * 4 + k] = s.position[k];
+			color[i * 4 + k] = s.color[k];
+			tail[i * 3 + k] = s.tail[k];
+		}
+		source[i * 4 + 3] = s.radius;
+		color[i * 4 + 3] = s.power;
+	}
+	auto at = [program](const char *name) { return glGetUniformLocation(program, name); };
+	glUniform1i(at("nearbyCount"), count);
+	glUniform1f(at("nearbyRise"), CityLight::rise);
+	glUniform4fv(at("nearbySource"), limit, source.data());
+	glUniform4fv(at("nearbyColor"), limit, color.data());
+	glUniform3fv(at("nearbyTail"), limit, tail.data());
 }
 } // namespace OpenApoc

@@ -73,9 +73,15 @@ class CityTileView : public TileView
 	bool DEBUG_FORCE_ALIEN_DIMENSION = false;
 	bool DEBUG_SHOW_VEHICLE_TARGETS = false;
 
+  protected:
+	// What Follow Vehicle keeps in the middle, or nothing.
+	sp<Vehicle> followed;
+
   private:
 	// Input for the 3D view, applied when the next frame is drawn.
 	bool want3d = true;
+	bool dynamicLight = true;
+	int weather = OA_RAIN;
 	Vec2<int> orbitKeys{};
 	bool resetOrbit = false;
 	double zoomBy = 1;

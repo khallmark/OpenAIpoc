@@ -257,13 +257,18 @@ if(CITY_RENDERER_JS)
 			# The live city in 3D. It needs EGL, so it is built only with the GLES pass.
 			set(live3d_dir "${CMAKE_BINARY_DIR}/mods/live3d")
 			set(model_shaders "${CMAKE_CURRENT_BINARY_DIR}/live3d/modelshaders.h")
+			set(live_shaders "${CMAKE_CURRENT_BINARY_DIR}/live3d/cityshaders.h")
 			file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/live3d")
+			add_custom_command(OUTPUT "${live_shaders}"
+				COMMAND ${CITY_NODE} "${shader_baker}" "${CITY_RENDERER_JS}" "${live_shaders}" live
+				DEPENDS "${CITY_RENDERER_JS}" ${shader_inputs} VERBATIM)
 			add_custom_command(OUTPUT "${model_shaders}"
 				COMMAND ${CITY_NODE} "${shader_baker}" "${CITY_RENDERER_JS}" "${model_shaders}" models
-				DEPENDS "${CITY_RENDERER_JS}" "${city_dir}/models/live.js" ${shader_inputs} VERBATIM)
+				DEPENDS "${CITY_RENDERER_JS}" "${city_dir}/models/live.js" "${city_dir}/reflections.js"
+					${shader_inputs} VERBATIM)
 			add_library(OpenApoc_Live3d MODULE EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp
-				tileview/live3d/fleet.cpp tileview/citygl.cpp ${CITY_MODEL_SOURCES}
-				"${city_shaders}" "${model_shaders}")
+				tileview/live3d/air.cpp tileview/live3d/fleet.cpp tileview/citygl.cpp
+				tileview/citylight.cpp ${CITY_MODEL_SOURCES} "${live_shaders}" "${model_shaders}")
 			target_include_directories(OpenApoc_Live3d PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/live3d"
 				"${CMAKE_CURRENT_BINARY_DIR}")
 			target_compile_definitions(OpenApoc_Live3d PRIVATE CITY_GLES)

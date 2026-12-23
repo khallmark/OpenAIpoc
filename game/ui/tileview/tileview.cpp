@@ -260,6 +260,13 @@ Vec2<int> TileView::getScreenOffset() const
 	return Vec2<int>{dpySize.x / 2 - screenOffset.x, dpySize.y / 2 - screenOffset.y};
 }
 
+Vec2<float> TileView::viewOffset() const
+{
+	if (!scene3d)
+		return Vec2<float>{getScreenOffset()};
+	return Vec2<float>{dpySize / 2} - this->tileToScreenCoords(this->centerPos);
+}
+
 void TileView::setScreenCenterTile(Vec3<float> center)
 {
 	fw().soundBackend->setListenerPosition({center.x, center.y, map.size.z / 2});
@@ -400,7 +407,7 @@ double TileView::sceneCut() const
 
 std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 {
-	const auto local = screen - Vec2<float>{this->getScreenOffset()};
+	const auto local = screen - this->viewOffset();
 	auto top = this->screenToTileCoords(local, 12.99f);
 	auto bottom = this->screenToTileCoords(local, 0.0f);
 	if (scene3d)
