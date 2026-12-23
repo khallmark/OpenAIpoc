@@ -9,8 +9,9 @@ export default {
         // and hairlines up close. Each fades before it gets thinner than two pixels.
         vec2 brush=abs(n.z)>.7 ? p.xy : vec2(p.x+p.y,p.z);
         vec3 stroke=vec3(.4,1.7,5.3), shown=1.-smoothstep(.25,.6,stroke*length(fwidth(p)));
-        float hair=dot(shown*vec3(.5,1.,.8),vec3(grain2(brush*vec2(.03,stroke.x)+3.),
-            grain2(brush*vec2(.11,stroke.y)),grain2(brush*vec2(.3,stroke.z)+7.))-.5);
+        vec3 along=vec3(.03,.11,.3), start=vec3(3.,0.,7.), hairs=vec3(.5);
+        for (int i=0;i<3;i++) if (shown[i]>0.) hairs[i]=grain2(brush*vec2(along[i],stroke[i])+start[i]);
+        float hair=dot(shown*vec3(.5,1.,.8),hairs-.5);
         paint*=1.+.17*hair;
         m.x=max(.24,m.x+.2*hair);
         m.y*=.7+.5*hair;`,

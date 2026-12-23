@@ -9,9 +9,14 @@ const vec4 finishes[${names.length-1}]=vec4[${names.length-1}](
     ${names.slice(1).map(name=>`vec4(${finish.get(name).map(decimal)})`).join(',')});`;
 
 // Fine grain belongs to the object and fades before it can shimmer. p is a place
-// in the world with equal axes in Ground, and near is 1 up close. grain2 is the
-// noise of each renderer, and grain3 is for grain that runs through a solid, such as
-// wood fibre and concrete.
+// in the world with equal axes in Ground, near is 1 up close, and wide is how much of
+// the world one pixel covers. grain2 is the noise of each renderer.
+//
+// grain3 is for grain that runs through a solid, such as wood fibre and concrete. A
+// material asks for up to three in "grain": where to read each, and how much it
+// shows, so that one nobody can see costs nothing. They come back in grain.xyz. Only
+// the loop below may call grain3. Called from each material, or three times in a row
+// there, it made a Mac take 175 ms for a Battlescape frame instead of 7.
 export const detailGLSL = `
 float grainAt(vec3 p) { return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
 float grain3(vec3 p) {
@@ -24,6 +29,12 @@ float grain3(vec3 p) {
     return mix(q.x,q.y,f.x);
 }
 void materialDetail(int number, vec3 p, vec3 n, float near, inout vec3 paint, inout vec4 m) {
+    float wide=length(fwidth(p));
+    mat3 at=mat3(0.);
+    vec3 shows=vec3(0.), grain=vec3(.5);
+${gather('grain').map(([name,code])=>`    if (number==${number(name)}) {${code}
+    }`).join('\n')}
+    for (int i=0;i<3;i++) if (shows[i]>0.) grain[i]=grain3(at[i]);
 ${gather('detail').map(([name,code])=>`    if (number==${number(name)}) {${code}
     }`).join('\n')}
 }`;
