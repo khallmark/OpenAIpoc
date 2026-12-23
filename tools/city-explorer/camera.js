@@ -184,8 +184,8 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  }
  const quads=runs(chunks,({x,y})=>visible(x-X,y-Y,114));
  const inView=({x,y,radius,low,high})=>visible(x-X,y-Y,radius,low,high),details=style?[]:runs(instances,inView);
- function drawRuns(details){
-  for(let i=0;i<quads.length;i+=2)gl.drawElements(gl.TRIANGLES,(quads[i+1]-quads[i])*6,gl.UNSIGNED_INT,quads[i]*24);
+ function drawRuns(details,ground=true){
+  if(ground)for(let i=0;i<quads.length;i+=2)gl.drawElements(gl.TRIANGLES,(quads[i+1]-quads[i])*6,gl.UNSIGNED_INT,quads[i]*24);
   if(style)return;
   gl.bindVertexArray(detailVAO);gl.disable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),1);
   for(let i=0;i<details.length;i+=2)gl.drawArrays(gl.TRIANGLES,details[i],details[i+1]-details[i]);
@@ -195,14 +195,23 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  // pass picks the same winner as it would alone, even where surfaces coincide.
  if(!style){
   const lit=activeProgram;
-  activeProgram=depthProgram;gl.useProgram(activeProgram);
-  gl.uniform1i(uniform('casting'),0);gl.uniform1i(uniform('style'),0);gl.uniform1i(uniform('flight'),flying);
-  gl.uniform3f(uniform('center'),X,Y,Z);gl.uniform4f(uniform('angle'),a,b,t,c);
-  gl.uniform2f(uniform('scale'),zoom*2/w,zoom*2/h);
+  function use(next){
+   activeProgram=next;gl.useProgram(next);
+   gl.uniform1i(uniform('casting'),0);gl.uniform1i(uniform('style'),0);gl.uniform1i(uniform('flight'),flying);
+   gl.uniform3f(uniform('center'),X,Y,Z);gl.uniform4f(uniform('angle'),a,b,t,c);
+   gl.uniform2f(uniform('scale'),zoom*2/w,zoom*2/h);
+  }
+  use(depthProgram);
   gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,4);gl.colorMask(false,false,false,false);
-  // A blast cuts holes in walls that this pass knows nothing about.
-  drawRuns(battleOn&&holes.length?runs(instances,item=>inView(item)&&!pierced(item)):details);
+  // Walls near a blast need a shader that cuts its hole. The others go faster without.
+  const cut=battleOn&&holes.length?new Set(instances.filter(item=>inView(item)&&pierced(item))):null;
+  drawRuns(cut?.size?runs(instances,item=>inView(item)&&!cut.has(item)):details);
   gl.uniform1i(uniform('detail'),0);gl.uniform1i(uniform('casting'),1);
+  if(cut?.size){
+   use(holedDepth());gl.uniform4fv(uniform('blasts'),holeData);
+   drawRuns(runs(instances,item=>cut.has(item)),false);
+   gl.uniform1i(uniform('detail'),0);
+  }
   gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
   gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
   activeProgram=lit;gl.useProgram(activeProgram);

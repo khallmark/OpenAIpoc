@@ -593,9 +593,33 @@ function particleProgram(){
 }
 // Scars that open walls: the shader cuts to .3 of the radius, give or take its
 // noise of .225. A building leans by up to a third of its height as it falls.
-let holes=[];
+let holes=[],holeData;
 const pierced=({x,y,radius,low,high})=>holes.some(({pos,r})=>
  Math.hypot(x-pos[0],y-pos[1])<radius+.53*r+.35*(high-low));
+// Depth for pierced walls. It leaves out all that a hole might open, a little
+// more than the color pass cuts, so it needs neither the noise nor the normal.
+let holedProgram;
+const holedDepth=()=>holedProgram??=(()=>{
+ const shader=link(vs,`#version 300 es
+precision highp float;
+in vec3 world;
+uniform vec4 blasts[64];
+uniform sampler2D scarCells;
+void main(){
+ ivec2 cell=clamp(ivec2(world.xy/32.),ivec2(0),ivec2(99));
+ for(int k=0;k<2;k++){
+  ivec4 near=ivec4(texelFetch(scarCells,ivec2(cell.x*2+k,cell.y),0)*255.+.5)-1;
+  for(int i=0;i<4;i++){
+   if(near[i]<0)return;
+   vec4 b=blasts[near[i]];
+   if(b.w>=7.&&length(world-b.xyz)<.53*b.w)discard;
+  }
+ }
+}`);
+ gl.useProgram(shader);
+ for(const [name,unit] of [['models',4],['scarCells',14],['sharedShapes',modelTexture?1:0]])gl.uniform1i(gl.getUniformLocation(shader,name),unit);
+ return shader;
+})();
 // Called before the city draws: damage, shadows and scars for this moment.
 function stageCity(){
  const t=intact?0:battleT,scars=[],lights=[];
@@ -646,6 +670,7 @@ function stageCity(){
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,0,200,100,gl.RGBA,gl.UNSIGNED_BYTE,scarCells);
   gl.activeTexture(gl.TEXTURE0);
  }
+ holeData=data;
  gl.uniform4fv(uniform('blasts'),data);gl.uniform1i(uniform('blastCount'),scars.length);
  gl.uniform4f(uniform('blastBox'),...box);
  const opened=intact?[]:scene.falls.filter(b=>t>=(b.open??b.fall)).sort((a,b)=>span(b.it)*b.it.radius-span(a.it)*a.it.radius).slice(0,8);
@@ -745,7 +770,6 @@ function drawBattle(a,b,tilt,c,w,h,width,height){
  }
  const count=alphaCount+addCount;
  if(count){
-  particles??=particleProgram();
   activeProgram=particles.shader;gl.useProgram(activeProgram);gl.bindVertexArray(particles.vao);
   gl.uniform1i(uniform('flight'),0);gl.uniform3f(uniform('center'),X,Y,Z);
   gl.uniform4f(uniform('angle'),a,b,tilt,c);gl.uniform2f(uniform('scale'),s*2/w,s*2/h);
@@ -857,6 +881,8 @@ function openBattle(seed=1,t=0,camera='wide',autoplay=true){
  if(!scene||scene.seed!==seed){closeBattle(true);scene=stage(seed)}
  battleOn=true;battlePanel.hidden=false;document.body.classList.add('fighting');
  $('battle').setAttribute('aria-pressed',true);$('battleSeed').textContent=`Seed ${seed}`;
+ // Build the replay's shaders now, not in the middle of it.
+ particles??=particleProgram();holedDepth();gl.useProgram(activeProgram);
  battleCamera(camera);battleT=clamp(t,0,BATTLE_LENGTH);play(autoplay);
 }
 function closeBattle(keepPanel=false){

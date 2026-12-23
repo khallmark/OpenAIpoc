@@ -22,11 +22,11 @@ const same = (path, text) => text;
 test('the depth pass never changes the picture', async () => {
     const views = [[1600,1600,26,.52,1.05,.33], [2000,1100,54,.58,.54,1.25], [2050,1180,20,.58,.21,7], [2050,1180,20,3.7,.21,7]];
     const pictures = [];
-    const depthPass = '// A blast cuts holes in walls that this pass knows nothing about.\n  drawRuns(';
+    const depthPass = "use(depthProgram);\n  gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,4);gl.colorMask(false,false,false,false);";
     const without = (path, text) => {
         if (path !== '/index.html') return text;
         assert.equal(text.split(depthPass).length, 2, 'The depth pass moved. Update this test.');
-        return text.replace(depthPass, () => '0&&drawRuns(');
+        return text.replace(depthPass, () => depthPass+'gl.depthMask(false);').replace('gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);', now => now+'gl.depthMask(true);');
     };
     for (const edit of [same, without]) await open(edit, async (page, url) => {
         await city(page, url, 1);
@@ -35,6 +35,7 @@ test('the depth pass never changes the picture', async () => {
         for (const view of views) for (const frame of ['false', 'true,.75']) shots.push(await page.run(`(perf.pose(${JSON.stringify(view)},12),perf.frame(${frame}),document.getElementById('city').toDataURL())`));
         // A replay with its towers scarred, pierced and falling.
         await page.run('perf.replay(1)');
+        await until(page, 'perf.flying()', 'Craft');
         for (const t of [6, 12, 17, 24]) shots.push(await page.run(`(perf.replayAt(${t}),perf.frame(false),document.getElementById('city').toDataURL())`));
         pictures.push(shots);
     });
