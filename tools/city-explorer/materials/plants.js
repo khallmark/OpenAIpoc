@@ -1,7 +1,7 @@
 // Lawns, crops, hedges, trees, and the soil under them. See index.js.
 // Bare earth has the finish of stone: dull, dry and gritty.
 export default {
-    finish: {foliage: [.92,.01,0,.08], leaf: [.42,.05,0,.12]},
+    finish: {foliage: [1,0,0,.08], leaf: [.42,.05,0,.12]},
     detail: {
         // Tufts, with single blades between them. The art already paints the flecks. A
         // tuft is wide enough to stay longer than near, until it is two pixels across.
