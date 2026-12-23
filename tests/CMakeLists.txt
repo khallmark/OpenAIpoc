@@ -173,6 +173,9 @@ add_openapoc_test(test_city_turbo ARGS
 add_openapoc_test(test_battle_original_rules ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+add_openapoc_test(test_structural_collapse ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 # test_gravlift_lof and test_gravlift_ai_battle are manual investigation
 # harnesses that boot a real battle in one of the base game's grav-lift tilesets
 # to exercise the real voxel/AI code paths, which needs the fully extracted

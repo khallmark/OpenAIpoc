@@ -1,6 +1,9 @@
 #include "game/state/rules/supportedmappart.h"
 #include "game/state/battle/battlemappart.h"
 #include "game/state/tilemap/tileobject_battlemappart.h"
+#include <algorithm>
+#include <tuple>
+#include <vector>
 
 // Uncomment to have verbose map part link up output
 // #define MAP_PART_LINK_DEBUG_OUTPUT
@@ -51,7 +54,17 @@ void SupportedMapPart::attemptReLinkSupports(sp<std::set<SupportedMapPart *>> cu
 		auto lastSet = currentSet;
 		currentSet = mksp<std::set<SupportedMapPart *>>();
 		listChanged = false;
-		for (auto &curSetPart : *lastSet)
+		// The set is ordered by address, which differs between runs. The visiting order decides
+		// which part finds support first, so visit by position to make collapses repeatable.
+		std::vector<SupportedMapPart *> ordered(lastSet->begin(), lastSet->end());
+		std::sort(ordered.begin(), ordered.end(),
+		          [](const SupportedMapPart *a, const SupportedMapPart *b)
+		          {
+			          const auto p = a->getTilePosition(), q = b->getTilePosition();
+			          return std::make_tuple(p.z, p.y, p.x, a->getType()) <
+			                 std::make_tuple(q.z, q.y, q.x, b->getType());
+		          });
+		for (auto *curSetPart : ordered)
 		{
 			// Step 1: Maybe this part was rescued by other part linking through it in this
 			// iteration
