@@ -101,9 +101,9 @@ export default {
             one('28F89',[17.3,11.5]),
             one('33F107',[16,13.6]),
         ]},
-        // These two hang on the wall behind them.
-        {name:'Hand dryer',placed:4,model:'hand-dryer',copies:[one('11F58',[12,.1,8.6])]},
-        {name:'Mirror cabinet',placed:9,copies:[one('07F81',[.1,12,7.5],270,'mirror-cabinet'),one('25F28',[.1,12,7.5],270,'mirror-cabinet-pale')]},
+        // These two hang on the wall behind them, which is 3 units thick.
+        {name:'Hand dryer',placed:4,model:'hand-dryer',copies:[one('11F58',[14.9,3,10])]},
+        {name:'Mirror cabinet',placed:9,copies:[one('07F81',[3,14.9,8.9],270,'mirror-cabinet'),one('25F28',[3,14.9,8.9],270,'mirror-cabinet-pale')]},
         {name:'Coffee machine',placed:28,model:'coffee-machine',copies:[one('01F150',[12,14]),one('08F166',[14,12],270)]},
     ],
 };
