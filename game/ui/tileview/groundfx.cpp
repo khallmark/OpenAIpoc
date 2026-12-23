@@ -618,7 +618,7 @@ struct FxStage
 		    {t, big ? .3 : .16, p, V{0}, 0, 0, r * .5, r, cue.core, .7, Shape::Glow});
 		particles.push_back({t,
 		                     big ? .5 : .32,
-		                     {p.x, p.y, floor(p.z / 20) * 20 + 1.5},
+		                     {p.x, p.y, floor(p.z / 20) * 20 + 3.2},
 		                     V{0},
 		                     0,
 		                     0,

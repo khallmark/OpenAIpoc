@@ -367,7 +367,7 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
     tl.lights.push({t, life: big ? 1.4 : .7, at: [glow[0], glow[1], glow[2]+6], color: c, power: big ? 6 : 3.2});
     const core = weapon.core ?? [1,.95,.8];
     tl.particles.push({t, life: big ? .3 : .16, at: p, v: [0,0,0], g: 0, size: [r*.5, r], color: core, alpha: .7, shape: 'glow', add: true});
-    tl.particles.push({t, life: big ? .5 : .32, at: [p[0], p[1], Math.floor(p[2]/20)*20+1.5], v: [0,0,0], g: 0, size: [r*.2, r*2.1], color: c, alpha: .9, shape: 'ring', add: true});
+    tl.particles.push({t, life: big ? .5 : .32, at: [p[0], p[1], floor+1.2], v: [0,0,0], g: 0, size: [r*.2, r*2.1], color: c, alpha: .9, shape: 'ring', add: true});
     burst(big ? 26 : 12, () => ({t: t + rng()*.06, life: .55+rng()*.6, at: p.map((v, i) => v + (rng()-.5)*r*.35).map((v, i) => i===2 ? Math.max(floor, v) : v),
         v: [(rng()-.5)*r*4, (rng()-.5)*r*4, rng()*r*2.2], g: -40, drag: 3.2, size: [r*.25, r*.75], color: weapon.burn ?? [1,.55,.18], alpha: .8, shape: 'fire', add: true}));
     burst(big ? 22 : 9, () => ({t: t + .12 + rng()*.25, life: 2.4+rng()*2.6, at: p.map((v, i) => v + (rng()-.5)*r*.5).map((v, i) => i===2 ? Math.max(floor, v) : v),
