@@ -97,3 +97,35 @@ test('an alien picked before its model loads becomes ready without disturbing ot
         server.close();
     }
 });
+
+// The bar covered the panel's heading and its close button in short windows.
+async function belowBar() {
+    const {controls}=await import('/playground/controls.js');
+    document.body.insertAdjacentHTML('beforeend','<div id="topbar" style="position:fixed;top:10px;left:0;right:0"></div>');
+    const bar=document.querySelector('#topbar'), gaps=[];
+    controls({canvas:document.querySelector('canvas'),shooters:{},weapons:()=>[],initial(){throw Error('no map')},enter(){},exit(){}});
+    const root=document.querySelector('#weapons').shadowRoot;
+    root.querySelector('#open').click();
+    for (const height of [40,150]) {
+        bar.style.height=`${height}px`;
+        await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+        const {top,bottom}=root.querySelector('section').getBoundingClientRect();
+        gaps.push([top-bar.getBoundingClientRect().bottom,innerHeight-bottom]);
+    }
+    return gaps;
+}
+
+test('the panel stays below the top bar as the bar wraps onto more rows',async()=>{
+    const server=await serve(out);
+    let page;
+    try {
+        page=await launch({width:960,height:420,ratio:1});
+        await page.go(server.url+'/audit/');
+        const gaps=await page.run(`(${belowBar})()`);
+        assert.deepEqual(page.errors,[]);
+        for (const [above,below] of gaps) assert.ok(above>=8 && below>=8,`gap to the bar ${above}, to the window's edge ${below}`);
+    } finally {
+        await page?.close();
+        server.close();
+    }
+});

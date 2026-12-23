@@ -13,7 +13,7 @@ export function controls(adapter) {
     :host{position:fixed;inset:0;pointer-events:none;z-index:5;color:#edf6ff;font:13px system-ui;--ice:#8de8f6;--hot:#ffb47c}
     *{box-sizing:border-box} [hidden]{display:none!important}
     section,#open{pointer-events:auto;position:absolute;left:16px;top:50%;transform:translateY(-50%);background:#0c1b2af7;border:1px solid #39536a;border-radius:10px;box-shadow:0 6px 22px #00101e55}
-    section{width:294px;padding:13px;max-height:calc(100dvh - 24px);overflow:auto}
+    section{width:294px;padding:13px;top:calc(50% + var(--bar,0px)/2);max-height:calc(100dvh - var(--bar,0px) - 24px);overflow:auto}
     div{display:flex;align-items:center;gap:5px;margin-top:7px}div:first-child{margin:0 0 9px}
     b{font-size:14px;margin-right:auto}small{display:block;color:#adc6d9;margin:12px 0 4px}
     button,select,input{color:inherit;background:#192e42;border:1px solid #314c63;border-radius:5px;min-width:0;font:600 12px system-ui;padding:7px;cursor:pointer}
@@ -53,6 +53,9 @@ export function controls(adapter) {
         return [...groups.values()].flat();
     }
     unit.replaceChildren(...options(Object.entries(adapter.shooters)));
+    // The toolbar wraps onto more rows in a narrow window. Center the panel in the space below it.
+    const bar=document.querySelector('#topbar');
+    if (bar) new ResizeObserver(()=>host.style.setProperty('--bar',`${bar.getBoundingClientRect().bottom}px`)).observe(bar);
     let active=false, shot, frame, previous, t=0, picking, lights=[], at, aim, down, waiting=false;
     function refresh() {
         if (!active || !shot) return;
