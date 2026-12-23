@@ -150,7 +150,7 @@ export default [{name:'White side chair',build:sized(.92,sideChair),tags:{
     '30F82':{shape:'open',at:[8.9,11.1],yaw:0,look:black},
 }},{name:'Gilt dining chair',build:sized(.93,giltChair),tags:{
     '15F188':{at:[10.5,18.5],yaw:0},'15F189':{at:[18.5,12.5],yaw:270},'15F190':{at:[5.5,11.5],yaw:90},
-    '15F191':{at:[10.5,5.5],yaw:180},'15F192':{at:[9.2,8.8],yaw:225},'15F193':{at:[12,12],yaw:315},
+    '15F191':{at:[10.5,5.5],yaw:180},'15F192':{shape:'stack',at:[12.5,14.75],yaw:225},'15F193':{at:[12,12],yaw:315},
     '15F194':{at:[12,14],yaw:45},'15F195':{at:[9.5,8.5],yaw:165},'50F127':{at:[11.5,18.5],yaw:0},
     '50F129':{at:[6.5,11.5],yaw:90},'50F130':{at:[10.5,5.5],yaw:180},
 }},{name:'Park bench',build:bench,tags:{
