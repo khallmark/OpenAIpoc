@@ -3,6 +3,7 @@
 #include "framework/logger.h"
 #include "framework/stage.h"
 #include "game/state/tilemap/tilemap.h"
+#include "game/ui/tileview/sceneview.h"
 #include "library/colour.h"
 #include "library/sp.h"
 #include "library/vec.h"
@@ -53,6 +54,10 @@ class TileView : public Stage, public TileTransform
 	Vec3<int> selectedTilePosition;
 
 	bool debugHotkeyMode = false;
+	SceneView moduleView;
+	bool moduleActive = false;
+	bool moduleWheel(Event *e) const;
+	std::optional<PickSegment> clickRay(Vec2<float> screen) const;
 
   public:
 	int maxZDraw;
@@ -89,6 +94,8 @@ class TileView : public Stage, public TileTransform
 		{
 			case TileViewMode::Isometric:
 			{
+				if (moduleActive)
+					return Vec2<T>(moduleView.project(Vec3<float>(c)));
 				T x = (c.x * isoTileSize.x / 2) - (c.y * isoTileSize.x / 2);
 				T y = (c.x * isoTileSize.y / 2) + (c.y * isoTileSize.y / 2) - (c.z * isoTileSize.z);
 				return Vec2<T>{x, y};
@@ -126,6 +133,17 @@ class TileView : public Stage, public TileTransform
 		{
 			case TileViewMode::Isometric:
 			{
+				if (moduleActive)
+				{
+					auto ray = clickRay(Vec2<float>(screenPos));
+					if (!ray)
+						return {-1, -1, z};
+					const auto delta = ray->end - ray->start;
+					if (delta.z == 0)
+						return Vec3<T>(ray->end);
+					return Vec3<T>(ray->start +
+					               delta * clamp((float(z) - ray->start.z) / delta.z, 0.f, 1.f));
+				}
 				screenPos.y += (z * isoTileSize.z);
 				T y =
 				    ((screenPos.y / (isoTileSize.y / 2)) - (screenPos.x / (isoTileSize.x / 2))) / 2;

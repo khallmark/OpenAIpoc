@@ -1,11 +1,14 @@
 #pragma once
 
 #include "game/state/battle/battleunit.h"
+#include "game/ui/tileview/battleplugin.h"
 #include "game/ui/tileview/tileview.h"
 #include "library/enum_traits.h"
 #include "library/sp.h"
 #include "library/vec.h"
 #include <list>
+#include <optional>
+#include <set>
 #include <vector>
 
 namespace OpenApoc
@@ -89,6 +92,19 @@ class BattleTileView : public TileView
 	int colorCurrent = 0;
 	sp<Palette> palette;
 	std::vector<sp<Palette>> modPalette;
+	up<BattlePlugin> battlePlugin;
+	std::optional<Vec2<int>> pointerPosition;
+	bool pointerOnMap = false;
+	// The floors on the screen, from x up to but not including y.
+	Vec2<int> floorsShown() const;
+	// The brackets around a tile, which the classic pictures show from one side only.
+	void drawTileBox(Renderer &r, Vec3<int> tile, Colour colour, bool unit, bool target) const;
+	void renderSceneOverlay(Renderer &r, int zFrom, int zTo, const std::set<Vec3<int>> &targets,
+	                        const std::set<Vec3<int>> &waypoints,
+	                        const std::vector<sp<Image>> &waypointImages,
+	                        std::list<std::pair<sp<BattleUnit>, bool>> &selected,
+	                        std::list<std::pair<sp<TileObject>, bool>> &focused);
+	std::optional<Vec3<float>> nearestFire() const;
 
   public:
 	BattleTileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
@@ -135,6 +151,10 @@ class BattleTileView : public TileView
 	bool hideDisplay = false;
 
 	bool revealWholeMap = false;
+
+	// The tile under the pointer. In the 3D view it is that of the first unit, wall or floor the
+	// player sees there. Units out of sight do not count.
+	Vec3<int> tileAt(Vec2<int> screen) const;
 
 	void setZLevel(int zLevel);
 	int getZLevel();

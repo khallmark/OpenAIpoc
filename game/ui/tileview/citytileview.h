@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/ui/tileview/tileplugin.h"
 #include "game/ui/tileview/tileview.h"
 #include "library/sp.h"
 #include "library/vec.h"
@@ -67,6 +68,7 @@ class CityTileView : public TileView
 	bool DEBUG_SHOW_VEHICLE_TARGETS = false;
 
   private:
+	up<TilePlugin> tilePlugin = TilePlugin::load();
 	GameState &state;
 	sp<Image> selectedTileImageBack;
 	sp<Image> selectedTileImageFront;

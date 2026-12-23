@@ -3029,13 +3029,9 @@ void BattleView::eventOccurred(Event *e)
 	{
 		case EVENT_MOUSE_MOVE:
 		{
-			Vec2<float> screenOffset = {getScreenOffset().x, getScreenOffset().y};
-			// Offset by 4 since ingame 4 is the typical height of the ground, and game displays
-			// cursor
-			// on top of the ground
-			setSelectedTilePosition(screenToTileCoords(
-			    Vec2<float>((float)e->mouse().X, (float)e->mouse().Y + 4) - screenOffset,
-			    (float)getZLevel() - 1.0f));
+			const auto tile = tileAt({e->mouse().X, e->mouse().Y});
+			if (!moduleActive || map.tileIsValid(tile))
+				setSelectedTilePosition(tile);
 			// do not return, pass on to allow scrolling
 			break;
 		}
@@ -3058,8 +3054,9 @@ void BattleView::eventOccurred(Event *e)
 			}
 			break;
 		case EVENT_MOUSE_SCROLL:
-			handleMouseScroll(e);
-			break;
+			if (!moduleWheel(e))
+				handleMouseScroll(e);
+			return;
 		case EVENT_GAME_STATE:
 			if (handleGameStateEvent(e))
 			{
@@ -3657,6 +3654,8 @@ bool BattleView::handleMouseDown(Event *e)
 		Vec2<float> screenOffset = {getScreenOffset().x, getScreenOffset().y};
 		auto clickTile =
 		    screenToTileCoords(Vec2<float>{e->mouse().X, e->mouse().Y} - screenOffset, 0.0f);
+		if (moduleActive && clickTile.x < 0)
+			return true;
 		setScreenCenterTile(Vec2<float>{clickTile.x, clickTile.y});
 		return true;
 	}
@@ -3677,6 +3676,14 @@ bool BattleView::handleMouseDown(Event *e)
 		                         : Event::MouseButton::Right;
 
 		auto player = state->current_battle->currentPlayer;
+		// The 3D view can turn and move under a resting pointer.
+		if (moduleActive)
+		{
+			const auto tile = tileAt({e->mouse().X, e->mouse().Y});
+			if (!map.tileIsValid(tile))
+				return true;
+			setSelectedTilePosition(tile);
+		}
 		// If a click has not been handled by a form it's in the map.
 		auto t = getSelectedTilePosition();
 		auto objsPresent = map.getTile(t.x, t.y, t.z)->getUnits(true);

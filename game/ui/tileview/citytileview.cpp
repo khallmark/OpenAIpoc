@@ -23,6 +23,8 @@
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include <algorithm>
+#include <cmath>
+#include <glm/common.hpp>
 
 namespace OpenApoc
 {
@@ -110,6 +112,8 @@ CityTileView::CityTileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratT
 
 	targetTacticalThisLevel = fw().data->loadImage("city/target.png");
 
+	if (tilePlugin)
+		moduleView = tilePlugin->view();
 	setScreenCenterTile(screenCenterTile);
 };
 
@@ -304,6 +308,14 @@ void CityTileView::render()
 {
 	Renderer &r = *fw().renderer;
 	r.clear();
+	moduleActive = tilePlugin && viewMode == TileViewMode::Isometric && !DEBUG_WALK_MODE_DISPLAY &&
+	               DEBUG_ISOLATED_LAYER < 0 && !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS &&
+	               !DEBUG_SHOW_TUBES && maxZDraw == map.size.z;
+	if (moduleActive)
+	{
+		moduleActive = tilePlugin->scene(r, state, dpySize, centerPos, *pal,
+		                                 {*day_palette, *twilight_palette});
+	}
 
 	// Rotate Icons
 	{
@@ -336,6 +348,22 @@ void CityTileView::render()
 			// List of vehicles that require drawing of brackets
 			std::set<sp<Vehicle>> vehiclesToDrawBrackets;
 			std::map<sp<Vehicle>, int> vehiclesBracketsIndex;
+			const auto &selected = state.current_city->cityViewSelectedOwnedVehicles;
+			auto addSelected = [&](const sp<Vehicle> &v)
+			{
+				auto found = std::find(selected.begin(), selected.end(), v);
+				if (found == selected.end())
+					return;
+				bool first = found == selected.begin();
+				if (first && v->owner != state.getPlayer())
+					return;
+				vehiclesToDrawBrackets.insert(v);
+				vehiclesBracketsIndex[v] = first ? 0 : 1;
+			};
+			if (moduleActive)
+				for (const auto &[id, v] : state.vehicles)
+					if (v->tileObject && v->city == state.current_city)
+						addSelected(v);
 			// Go through every selected vehicle and add target to list of bracket draws
 			for (auto &vehicle : state.current_city->cityViewSelectedOwnedVehicles)
 			{
@@ -365,7 +393,7 @@ void CityTileView::render()
 				}
 			}
 
-			for (int z = 0; z < maxZDraw; z++)
+			for (int z = 0; !moduleActive && z < maxZDraw; z++)
 			{
 				for (unsigned int layer = 0; layer < map.getLayerCount(); layer++)
 				{
@@ -385,37 +413,8 @@ void CityTileView::render()
 								{
 									case TileObject::Type::Vehicle:
 									{
-										auto v = std::static_pointer_cast<TileObjectVehicle>(obj)
-										             ->getVehicle();
-
-										if (!state.current_city->cityViewSelectedOwnedVehicles
-										         .empty())
-										{
-											auto selectedPos = std::find(
-											    state.current_city->cityViewSelectedOwnedVehicles
-											        .begin(),
-											    state.current_city->cityViewSelectedOwnedVehicles
-											        .end(),
-											    v);
-
-											if (selectedPos ==
-											    state.current_city->cityViewSelectedOwnedVehicles
-											        .begin())
-											{
-												if (v->owner == state.getPlayer())
-												{
-													vehiclesToDrawBrackets.insert(v);
-													vehiclesBracketsIndex[v] = 0;
-												}
-											}
-											else if (selectedPos !=
-											         state.current_city
-											             ->cityViewSelectedOwnedVehicles.end())
-											{
-												vehiclesToDrawBrackets.insert(v);
-												vehiclesBracketsIndex[v] = 1;
-											}
-										}
+										addSelected(std::static_pointer_cast<TileObjectVehicle>(obj)
+										                ->getVehicle());
 									}
 									break;
 									case TileObject::Type::Scenery:
@@ -534,20 +533,24 @@ void CityTileView::render()
 			{
 				Vec3<float> size = obj->type->size.at(obj->type->getVoxelMapFacing(obj->facing));
 				size /= 2;
-				Vec2<float> pTop = tileToOffsetScreenCoords(obj->getPosition() +
-				                                            Vec3<float>{-size.x, -size.y, size.z});
-				Vec2<float> pLeft =
-				    tileToOffsetScreenCoords(obj->getPosition() + Vec3<float>{-size.x, +size.y, 0});
-				Vec2<float> pRight =
-				    tileToOffsetScreenCoords(obj->getPosition() + Vec3<float>{size.x, -size.y, 0});
-				Vec2<float> pBottom = tileToOffsetScreenCoords(
-				    obj->getPosition() + Vec3<float>{size.x, size.y, -size.z});
+				const auto at = obj->getPosition();
+				// Around the box from any angle.
+				Vec2<float> low{INFINITY, INFINITY}, high = -low;
+				for (int i = 0; i < 8; i++)
+				{
+					const auto corner = tileToOffsetScreenCoords(
+					    at + size * Vec3<float>{i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1});
+					low = glm::min(low, corner);
+					high = glm::max(high, corner);
+				}
+				if (low.x == SceneView::clipped)
+					continue;
 
 				int idx = vehiclesBracketsIndex[obj];
-				r.draw(selectionBrackets[idx][0], {pLeft.x - 2.0f, pTop.y - 2.0f});
-				r.draw(selectionBrackets[idx][1], {pRight.x - 2.0f, pTop.y - 2.0f});
-				r.draw(selectionBrackets[idx][2], {pLeft.x - 2.0f, pBottom.y - 2.0f});
-				r.draw(selectionBrackets[idx][3], {pRight.x - 2.0f, pBottom.y - 2.0f});
+				r.draw(selectionBrackets[idx][0], low - 2.0f);
+				r.draw(selectionBrackets[idx][1], {high.x - 2.0f, low.y - 2.0f});
+				r.draw(selectionBrackets[idx][2], {low.x - 2.0f, high.y - 2.0f});
+				r.draw(selectionBrackets[idx][3], high - 2.0f);
 			}
 		}
 		break;

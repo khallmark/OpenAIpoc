@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<openapoc_modinfo>
+  <name>Perspective diagnostic</name>
+  <id>org.openapoc.probe</id>
+  <version>1</version>
+  <description>Draw a perspective grid and unit markers in battle.</description>
+</openapoc_modinfo>

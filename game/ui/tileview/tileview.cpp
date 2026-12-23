@@ -27,6 +27,7 @@ void TileView::begin() { autoScroll = config().getBool("Options.Misc.AutoScroll"
 
 void TileView::pause()
 {
+	moduleView.input({OA_CANCEL});
 	scrollUpKB = false;
 	scrollDownKB = false;
 	scrollLeftKB = false;
@@ -37,13 +38,45 @@ void TileView::resume() { autoScroll = config().getBool("Options.Misc.AutoScroll
 
 void TileView::finish() {}
 
+bool TileView::moduleWheel(Event *e) const
+{
+	return moduleActive && viewMode == TileViewMode::Isometric &&
+	       moduleView.input({OA_WHEEL, 0, e->mouse().X, e->mouse().Y, e->mouse().WheelVertical});
+}
+
 void TileView::eventOccurred(Event *e)
 {
+	if (e->type() == EVENT_MOUSE_SCROLL && moduleWheel(e))
+		return;
+	if (e->type() == EVENT_WINDOW_DEACTIVATE)
+		moduleView.input({OA_CANCEL});
+	if (viewMode == TileViewMode::Isometric && !debugHotkeyMode &&
+	    (e->type() == EVENT_KEY_DOWN || e->type() == EVENT_KEY_UP))
+	{
+		const auto key = e->keyboard().KeyCode;
+		switch (key)
+		{
+			case SDLK_UP:
+			case SDLK_DOWN:
+			case SDLK_LEFT:
+			case SDLK_RIGHT:
+			case SDLK_w:
+			case SDLK_a:
+			case SDLK_s:
+			case SDLK_d:
+			case SDLK_F1:
+				break;
+			default:
+				if (moduleView.input({e->type() == EVENT_KEY_DOWN ? OA_KEY_DOWN : OA_KEY_UP, key}))
+					return;
+		}
+	}
 	if (e->type() == EVENT_KEY_DOWN)
 	{
 		switch (e->keyboard().KeyCode)
 		{
 			case SDLK_F1:
+				moduleView.input({OA_CANCEL});
 				debugHotkeyMode = !debugHotkeyMode;
 				LogWarning("DEBUG MODE {0}", debugHotkeyMode);
 				break;
@@ -174,7 +207,11 @@ void TileView::eventOccurred(Event *e)
 		if (e->finger().IsPrimary)
 		{
 			Vec3<float> deltaPos(e->finger().DeltaX, e->finger().DeltaY, 0);
-			if (this->viewMode == TileViewMode::Isometric)
+			if (moduleActive && this->viewMode == TileViewMode::Isometric)
+			{
+				deltaPos = moduleView.scroll(Vec2<float>(deltaPos));
+			}
+			else if (this->viewMode == TileViewMode::Isometric)
 			{
 				deltaPos.x /= isoTileSize.x;
 				deltaPos.y /= isoTileSize.y;
@@ -201,15 +238,33 @@ void TileView::eventOccurred(Event *e)
 
 bool TileView::isTransition() { return false; }
 
-void TileView::setViewMode(TileViewMode newMode) { this->viewMode = newMode; }
+void TileView::setViewMode(TileViewMode newMode)
+{
+	if (viewMode != newMode)
+	{
+		moduleView.input({OA_CANCEL});
+		moduleActive = false;
+	}
+	viewMode = newMode;
+}
 
 TileViewMode TileView::getViewMode() const { return this->viewMode; }
 
 Vec2<int> TileView::getScreenOffset() const
 {
+	if (moduleActive && viewMode == TileViewMode::Isometric)
+		return {0, 0};
 	Vec2<float> screenOffset = this->tileToScreenCoords(this->centerPos);
 
 	return Vec2<int>{dpySize.x / 2 - screenOffset.x, dpySize.y / 2 - screenOffset.y};
+}
+
+std::optional<PickSegment> TileView::clickRay(Vec2<float> screen) const
+{
+	if (moduleActive)
+		return moduleView.ray(screen, {0, 0, 0}, Vec3<float>(map.size) - .001f);
+	const auto local = screen - Vec2<float>(getScreenOffset());
+	return PickSegment{screenToTileCoords(local, 12.99f), screenToTileCoords(local, 0.f)};
 }
 
 void TileView::setScreenCenterTile(Vec3<float> center)
@@ -265,7 +320,15 @@ void TileView::setSelectedTilePosition(Vec3<int> newPosition)
 void TileView::applyScrolling()
 {
 	Vec3<float> newPos = this->centerPos;
-	if (this->viewMode == TileViewMode::Isometric)
+	if (moduleActive && viewMode == TileViewMode::Isometric)
+	{
+		const int x = int(scrollRightKB || scrollRightM) - int(scrollLeftKB || scrollLeftM);
+		const int y = int(scrollDownKB || scrollDownM) - int(scrollUpKB || scrollUpM);
+		if (x || y)
+			newPos += moduleView.scroll(
+			    {x * isoTileSize.x * isoScrollSpeed.x, y * isoTileSize.y * isoScrollSpeed.y});
+	}
+	else if (this->viewMode == TileViewMode::Isometric)
 	{
 		if (scrollLeftKB || scrollLeftM)
 		{
