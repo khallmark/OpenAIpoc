@@ -11,8 +11,8 @@ const inset='0:paint 6:paint 9:paint 10:paint 11:paint 12:paint';
 
 export default {
     finish: {light: [1,0,0,0], paper: [.85,.02,0,0]},
-    // Green guide lights of the landing pads. The game's evening palette turns them
-    // red, while the paint around them dims.
+    // Guide lights of the landing pads, green by day. The game's evening palette turns
+    // them red, and ../renderer.js does the same at night for every City lamp.
     inks: {light: '12'},
     ground: {
         // Lift fields, the bars of the Spawning Chamber and the beams of the Dimension Gate.
