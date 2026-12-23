@@ -576,21 +576,24 @@ vec3 surfaceLight(vec3 paint, vec3 even, vec3 key, float direct, vec3 lamps) {
     return rgb-.6*max(rgb-.94,vec3(0.));
 }
 #endif
+// Room light alone leaves dark paint darker than its art. The baked map, read here
+// from its blue channel, makes up for it, and dims bright paint a little.
+float artLift(float baked) { return mix(1.,baked*1.992,.6); }
 vec3 lightSurface(vec3 paint) {
     vec3 albedo=paint;
     bool guess=true, lifted=true;
+    float least=0.;
 #ifdef SURFACES
     guess=known==0;
-    // The lift dims bright paint, which chrome needs. Painted lights show their own.
-    lifted=known!=3 && known!=17;
+    lifted=known!=17; // Painted lights show their own paint.
+    if (known==3) least=1.; // Chrome would look dull if it were dimmed.
 #endif
     if(relit && finish==0 && !glazing && lifted){
         // Name the mip level. An automatic one also reads the neighboring
         // pixels, which have no value here once they are discarded.
         vec2 size=vec2(textureSize(atlas,0));
         vec4 m=textureLod(materials,paintUV()*(size.x/2048.)/size,log2(max(.001,span*(size.x/2048.))));
-        // Room light alone leaves dark paint darker than its art, named or not.
-        paint*=mix(1.,m.b*1.992,.6);
+        paint*=max(least,artLift(m.b));
         if (guess) shadingNormal=mappedNormal(normal,world*vec3(1.,1.,1.633),uv,(m.rg-.502)*1.25);
     }
     vec3 p=lightSpace(world);
