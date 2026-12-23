@@ -7,10 +7,11 @@ to east. The map turns the finished pieces, so a run and a corner of one design
 must end in the same outline, and nothing on a shared tile edge may be rounded.
 """
 
+import numpy as np
+
 from kit import *
 
 TALL = SPEC["spaces"]["ground"]["unitsPerTile"][2] / 20
-SNUG = 11.9999 / 12  # a turned copy must not round past its tile
 SIDES = {"w": (0, -12), "e": (0, 12), "n": (1, -12), "s": (1, 12)}
 
 
@@ -32,7 +33,7 @@ class Prop(Mesh):
         def vert(p):
             key = tuple(round(c, 4) for c in p)
             if key not in at:
-                at[key] = bm.verts.new((p[0] * SNUG * self.east, -p[1] * SNUG, p[2] * TALL))
+                at[key] = bm.verts.new((p[0] * self.east, -p[1], p[2] * TALL))
             return at[key]
 
         for points, mat in faces:
@@ -41,22 +42,39 @@ class Prop(Mesh):
                 bm.faces.new(ring).material_index = self.slot(mat)
         if cut:
             x, side, mat = cut
-            bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(x * SNUG, 0, 0), plane_no=(-side, 0, 0), clear_outer=True)
+            bmesh.ops.bisect_plane(bm, geom=[*bm.verts, *bm.edges, *bm.faces], plane_co=(x, 0, 0), plane_no=(-side, 0, 0), clear_outer=True)
             bm.faces.new([v for v in rim(bm)]).material_index = self.slot(mat)
         bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
         if not all(e.is_manifold for e in bm.edges):
             raise ValueError(f"{self.name}: a solid is not closed")
         if bevel:
-            place = lambda v: (v.co.x / SNUG * self.east, -v.co.y / SNUG, v.co.z)
+            place = lambda v: (v.co.x * self.east, -v.co.y, v.co.z)
             still = lambda e: any(all(abs(place(v)[k] - at) < 1e-3 for v in e.verts) for k, at in [*self.joins, (2, 0)])
             sharp = [e for e in bm.edges if e.calc_face_angle(0) > 0.6 and not still(e)]
             bmesh.ops.bevel(bm, geom=sharp, offset=bevel, segments=1, affect="EDGES", profile=0.5, clamp_overlap=True, material=-1)
+        self.withdraw(bm)
         bmesh.ops.triangulate(bm, faces=[f for f in bm.faces if len(f.verts) > 4])
         bm.verts.index_update()
         ids = [self.v(v.co) for v in bm.verts]
         for f in bm.faces:
             self.f([ids[v.index] for v in f.verts], self.slots[f.material_index])
         bm.free()
+
+    def withdraw(self, bm):
+        """Set the ends back behind the skin. An end that reaches the shared edge
+        shows as a hairline wherever a pixel lands on the joint."""
+        for k, at in self.joins:
+            place = lambda v: v.co.x * self.east if k == 0 else -v.co.y
+            ends = [f for f in bm.faces if all(abs(place(v) - at) < 1e-3 for v in f.verts)]
+            if not ends:
+                continue
+            middle = sum((v.co for f in ends for v in f.verts), Vector()) / sum(len(f.verts) for f in ends)
+            strips = bmesh.ops.inset_region(bm, faces=ends, thickness=0.02, depth=-0.06, use_even_offset=True, use_boundary=True)["faces"]
+            # The sides of a recess in the end stay joined to it.
+            edge = lambda f: next(e for e in f.edges if all(abs(place(v) - at) < 1e-3 for v in e.verts))
+            outer = [f for f in strips if any(g.normal.dot((edge(f).verts[0].co + edge(f).verts[1].co) / 2 - middle) > 0
+                                              for g in edge(f).link_faces if g is not f)]
+            bmesh.ops.delete(bm, geom=outer, context="FACES_ONLY")
 
     def loft(self, rings, mat, ends=None, bevel=0.0, cut=None):
         """Skin rings of points and close both ends. mat is one material or
@@ -105,7 +123,25 @@ class Prop(Mesh):
         bpy.context.view_layer.objects.active = ob
         bpy.ops.object.modifier_apply(modifier=m.name)
         # A wide margin keeps the empty background out of thin parts seen from afar.
-        bake([ob], texture, occlusion=1.2, margin=16)
+        for img in bake([ob], texture, occlusion=1.2, margin=16).values():
+            spread(img)
+
+
+def spread(img):
+    """Carry the baked colors on over the black background. The picture's
+    compression would smear black into the corners of the patches."""
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)
+    known = px[..., :3].any(2)
+    while not known.all():
+        for axis, step in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            new = np.roll(known, step, axis) & ~known
+            px[new] = np.roll(px, step, axis)[new]
+            known |= new
+    img.pixels.foreach_set(px.ravel())
+    img.update()
 
 
 def rim(bm):
