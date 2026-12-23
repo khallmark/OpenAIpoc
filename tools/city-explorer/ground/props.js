@@ -176,13 +176,14 @@ export function modelsOf(set) {
 // An object's library model, moved to its place on the maps. `scale` is the map
 // units for one unit of the model. Where the maps repeat a part of a larger model,
 // `tile` is the low corner of that part and `size` the tiles of the whole. `exchange`
-// names two plain materials that trade places on the model's front half.
-export function bodyOf({model,family,span,tile,...copy}) {
+// names two plain materials that trade places on the model's front half. `error` is
+// how far a level of detail strays from the full model, in map units.
+export function bodyOf({model,family,span,tile,...copy}, level=0) {
     const scale=copy.scale ?? family.scale, size=copy.size ?? family.size ?? span, [i,j,k]=tile ?? [0,0,0];
     const {turn,move}=rigid({at:[12*size[0]-24*i,12*size[1]-24*j,2-20*k],...copy,scale});
     // A turn leaves tiny errors that would push a face on a tile's edge out of it.
     const snap=v=>Math.round(v*1e6)/1e6;
-    let faces=modelFaces(model,family.exchange).map(face=>({...face,corners:face.corners.map(({at:[x,y,z],normal,uv})=>
+    let faces=modelFaces(model,family.exchange,level).map(face=>({...face,corners:face.corners.map(({at:[x,y,z],normal,uv})=>
         ({at:move([x,y,z/tall]).map(snap),normal:turn(normal),uv}))}));
     if (tile) faces=faces.flatMap(face=>{
         let poly=face.corners.map(({at,normal,uv})=>[...at,...normal,...uv]);
@@ -193,9 +194,11 @@ export function bodyOf({model,family,span,tile,...copy}) {
         const corners=poly.map(p=>({at:p.slice(0,3),normal:p.slice(3,6),uv:p.slice(6)}));
         return corners.slice(2).map((_,n)=>({...face,corners:[corners[0],corners[n+1],corners[n+2]]}));
     });
-    return {model,faces};
+    return {model,faces,error:level && modelOf(model).levels[level-1].error*(scale ?? 1)};
 }
 const objectTags=new Set(objects.flatMap(o=>o.tiles.flatMap(t=>t.tags)));
+// The same at every level of detail, the full one first.
+const bodiesOf=copy=>[null,...modelOf(copy.model).levels].map((_,level)=>bodyOf(copy,level));
 const pieces=new Map();
 // The parts for each tile of an object, in the order of its `tiles`.
 export function piecesOf(object) {
@@ -203,14 +206,14 @@ export function piecesOf(object) {
         const {family,tiles,yaw,span,rises}=object;
         const copy={at:[12*span[0],12*span[1]],...object,look:{...family.look,...object.look}};
         const parts=family.build && place(shapeOf(object,'enhanced'),copy);
-        pieces.set(object,enhanceWhole(parts,{name:family.name,yaw,span,rises},tiles.map(t=>t.origin),object.model && bodyOf(object)));
+        pieces.set(object,enhanceWhole(parts,{name:family.name,yaw,span,rises},tiles.map(t=>t.origin),object.model && bodiesOf(object)));
     }
     return pieces.get(object);
 }
 function enhanced(tag) {
     const copy=copies.get(tag) ?? {...chairPose(tag),family:chair}, {name}=copy.family;
     const kind=kinds.get(name), model=fittedModel(tag);
-    if (model) return enhanceWhole(null,{name,yaw:copy.yaw,span:[1,1,1]},[[0,0,0]],bodyOf({...copy,model,family:kind,span:[1,1,1]}))[0];
+    if (model) return enhanceWhole(null,{name,yaw:copy.yaw,span:[1,1,1]},[[0,0,0]],bodiesOf({...copy,model,family:kind,span:[1,1,1]}))[0];
     const plain=name===chair.name && !kind.build;
     return enhance(plain ? vanilla(tag) : place(shapeOf(copy,'enhanced'),copy),{name,yaw:copy.yaw});
 }
@@ -254,13 +257,19 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
     const models=new Map(), meshes=new Map(), chunks=[];
     const coats=arrange(style==='enhanced' ? modelsOf(set.id).filter(id=>modelOf(id)?.coat) : []), places=[];
     let size=vertices.length;
-    const add=parts=>({glow:style==='enhanced' ? glowOf(parts,inks) : null,parts:parts.map(({data,motion,model,coat})=>{
+    const store=({data,model,coat})=>{
         const spot=coats.spots.get(model);
         if (spot) places.push([size/4,coat,spot]);
-        const mesh={start:size/8,count:data.length/8,motion};
+        const mesh={start:size/8,count:data.length/8};
         chunks.push([size,data]);
         size+=data.length;
         return mesh;
+    };
+    // All tiles of an object share `held`, the level it has now. The cut edges of two
+    // tiles only meet at the same level, also after a hidden floor comes back.
+    const add=(parts,held={})=>({glow:style==='enhanced' ? glowOf(parts,inks) : null,parts:parts.map(({motion,levels,...full})=>{
+        const mesh={...store(full),motion};
+        return levels?.length ? {...mesh,levels:[mesh,...levels.map(store)],errors:[0,...levels.map(l=>l.error)],held} : mesh;
     })});
     // A prop waits for its model unseen. The vanilla shape would pass for it.
     const unseen={glow:null,parts:[{start:0,count:0}]};
@@ -273,7 +282,8 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
     const here=new Set(tags.values());
     for (const object of objects) {
         if (!object.tiles.every(t=>t.optional || t.tags.some(tag=>here.has(tag)))) continue;
-        if (!object.model || modelOf(object.model)) meshes.set(object,piecesOf(object).map(add));
+        const held={};
+        if (!object.model || modelOf(object.model)) meshes.set(object,piecesOf(object).map(parts=>add(parts,held)));
         else if (style==='enhanced') meshes.set(object,object.tiles.map(()=>unseen));
     }
     const data=new Float32Array(size);
@@ -324,7 +334,7 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
                 }
                 // A tile the object doesn't reach draws nothing. The renderer takes a count of 0
                 // for a flat sprite, so these are listed apart, for the audit.
-                (still.count ? batches : empty).push({...run,start:still.start,count:still.count});
+                (still.count ? batches : empty).push({...run,...still});
                 for (const {start,count,motion} of live) moving.push({...run,start,count,motion});
             }
         }
