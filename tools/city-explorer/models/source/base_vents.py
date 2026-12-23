@@ -139,12 +139,12 @@ def pylon(k):
     k.face([(5, 24.02, 20.02), (19, 24.02, 20.02), (19, 36, 20.02), (5, 36, 20.02)], (12, 30, 25), "case")
 
 
-VENT = {"back": ("trim", 0x5C686C, "steel"), "case": ("plate", 0x666C6A, "steel"), "end": ("plate", 0x565C5C, "steel"), "frame": ("dark", 0x304541, "paint"), "rim": ("trim", 0xAAACAA, "steel"),
+VENT = {"back": ("trim", 0x5C686C, "case"), "case": ("plate", 0x5A605E, "case"), "end": ("plate", 0x343A3A, "case"), "frame": ("dark", 0x304541, "paint"), "rim": ("trim", 0xAAACAA, "steel"),
         "dark": ("dark", 0x181818, "paint"), "slat": ("trim", 0xA2AEAE, "steel"), "louver": ("paint", 0xAEAE9A, "satin"), "light": ("paint", 0x5E2412, "satin")}
 TUBE = {"tube": ("trim", 0xB4B8B6, "chrome"), "bar": ("paint", 0xAEAE9A, "satin")}
 MODELS = library(
     base_roof_vent=prop((140, 141), gable(True), VENT, size=256, guesses=["the plain far side"]),
-    base_roof_hatch=prop((146, 147), gable(False), {**{n: VENT[n] for n in VENT if n not in ("slat", "back")}, "end": ("plate", 0x625C58, "steel"), "well": ("dark", 0x514C3A, "paint")}, size=256, guesses=["the plain far side", "the dark inside"]),
+    base_roof_hatch=prop((146, 147), gable(False), {**{n: VENT[n] for n in VENT if n not in ("slat", "back")}, "end": ("plate", 0x3E3A38, "case"), "well": ("dark", 0x514C3A, "paint")}, size=256, guesses=["the plain far side", "the dark inside"]),
     base_tube_frame=prop((142, 143), frame, {**TUBE, "foot": ("dark", 0x3A2C1E, "rubber")}, size=256),
     base_tube_frame_end=prop((144,), frame_end, {**TUBE, "pad": ("grip", 0x61513C, "rubber")}, size=256),
     base_instrument_pylon=prop(range(132, 140), pylon, {

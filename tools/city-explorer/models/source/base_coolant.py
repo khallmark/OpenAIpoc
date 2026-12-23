@@ -145,15 +145,15 @@ def pump(k):
 
 
 def wound(color):
-    return {"rim": ("paint", 0xB8A898, "satin"), "coil": ("paint", color, "satin"), "ring": ("dark", 0x25262E, "rubber"), "dome": ("plate", 0x5A5856, "steel"),
+    return {"rim": ("paint", 0xB8A898, "satin"), "coil": ("paint", color, "wire"), "ring": ("dark", 0x282A3A, "rubber"), "dome": ("plate", 0x5A5856, "steel"),
             "hub": ("dark", 0x22242E, "rubber"), "label": ("paint", 0xCBAA2C, "satin"), "pipe": ("plate", 0x728078, "steel")}
 
 
 PIPES = {"pipe": ("plate", 0x969A9A, "steel"), "flange": ("plate", 0xB0B2B0, "steel")}
 TANK = ["both sides away from the sprite repeat the ones it shows", "the tank's underside"]
 MODELS = library(
-    base_coolant_tank=prop(range(156, 164), tank, wound(0x56302E), (2, 2), 1024, bevel=0.2, guesses=TANK),
-    base_coolant_tank_brown=prop(range(164, 168), tank, wound(0x4A3020), (2, 2), 1024, bevel=0.2, guesses=TANK),
+    base_coolant_tank=prop(range(156, 164), tank, wound(0x782A2A), (2, 2), 1024, bevel=0.2, guesses=TANK),
+    base_coolant_tank_brown=prop(range(164, 168), tank, wound(0x743A16), (2, 2), 1024, bevel=0.2, guesses=TANK),
     base_floor_pipe_corner=prop((196,), corner, PIPES, size=256),
     base_floor_pipe_turn=prop((197,), turn, PIPES, size=256),
     base_floor_pipe_junction=prop((198,), junction, {**PIPES, "box": ("plate", 0x7C8080, "steel")}, size=256),

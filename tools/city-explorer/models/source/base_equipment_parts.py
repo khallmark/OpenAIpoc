@@ -199,19 +199,16 @@ def tint(h, by):
     return sum(round(lerp((h >> s) & 255, goal, abs(by))) << s for s in (16, 8, 0))
 
 
-def brushed(n, c, r):
-    """Broad, soft differences in the polish of bare metal."""
-    k = n.noise(0.45, 2)
-    return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", k, 0.5), 0.24)), None
-
-
 # rough, metal, how much the edges brighten, how much corners darken
 FINISH = {
-    "paint": (0.50, 0.10, 0.45, 0.45),
-    "satin": (0.36, 0.20, 0.45, 0.45),
-    "steel": (0.40, 0.55, 0.55, 0.50),
-    "chrome": (0.20, 0.80, 0.30, 0.35),
-    "rubber": (0.72, 0.00, 0.20, 0.40),
+    "paint": (0.62, 0.05, 0.22, 0.40),
+    "satin": (0.46, 0.10, 0.25, 0.40),
+    "steel": (0.46, 0.28, 0.28, 0.45),
+    "chrome": (0.26, 0.65, 0.20, 0.35),
+    "rubber": (0.75, 0.00, 0.12, 0.40),
+    "wire": (0.50, 0.10, 0.08, 0.35),
+    "case": (0.58, 0.08, 0.00, 0.00),  # broad plates and pieces that repeat edge to edge
+    "polish": (0.30, 0.60, 0.00, 0.00),
     "lens": (0.12, 0.10, 0.00, 0.20),
 }
 
@@ -225,9 +222,8 @@ def coats(model, look, bevel=0.16):
             material(name, color, glow=finish)
             continue
         rough, metal, edge, corner = FINISH[finish]
-        material(name, color, rough, metal, custom=brushed if metal > 0.3 else None,
-                 vary=None if metal > 0.3 else (tint(color, 0.10), 0.22, 0.5),
-                 wear=(tint(color, 0.45), edge) if edge else None, grime=(tint(color, -0.72), corner), grime_size=1.6, bevel=bevel)
+        material(name, color, rough, metal, vary=(tint(color, 0.08), 0.22, 0.4) if metal < 0.2 and corner else None,
+                 wear=(tint(color, 0.45), edge) if edge else None, grime=(tint(color, -0.72), corner) if corner else None, grime_size=1.6, bevel=bevel)
 
 
 def prop(covers, draw, look, tiles=(1, 1), size=512, guesses=(), crease=34, bevel=0.16):
@@ -240,7 +236,7 @@ def prop(covers, draw, look, tiles=(1, 1), size=512, guesses=(), crease=34, beve
             plain = k.f
             k.f = lambda ids, ink, smooth=True: plain(ids, inks[ink], smooth)
             draw(k)
-            bake([k.object()], size, occlusion=2.6)
+            bake([k.object()], size, occlusion=2.6, margin=8)
         return build
     return make, {"kind": "prop", "space": "ground", "status": "pilot", "covers": [f"37F{n}" for n in covers],
                   **({"inferred": list(guesses)} if guesses else {})}

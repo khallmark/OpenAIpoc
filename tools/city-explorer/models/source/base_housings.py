@@ -171,8 +171,8 @@ def elbow(k):
 
 
 LOOK = {
-    "core": ("dark", 0x1E1628, "paint"), "plate": ("plate", 0x666C6A, "steel"), "bolt": ("trim", 0xA8A8A4, "steel"), "bar": ("trim", 0x969894, "steel"),
-    "crest": ("paint", 0x94140C, "satin"), "brass": ("trim", 0xB09A80, "steel"), "tube": ("trim", 0xAEB4B8, "chrome"), "strap": ("paint", 0x62301A, "satin"),
+    "core": ("dark", 0x1E1628, "paint"), "plate": ("plate", 0x666C6A, "case"), "bolt": ("trim", 0xA8A8A4, "steel"), "bar": ("trim", 0x969894, "steel"),
+    "crest": ("paint", 0x94140C, "satin"), "brass": ("trim", 0xB09A80, "steel"), "tube": ("trim", 0xAEB4B8, "polish"), "strap": ("paint", 0x62301A, "satin"),
     "siding": ("paint", 0x8E8E8C, "paint"), "chain": ("dark", 0x3C3C44, "steel"), "hazard": ("paint", 0xE0C850, "satin"), "chrome": ("trim", 0xBCC2C8, "chrome"),
 }
 pick = lambda *names, **more: {**{n: LOOK[n] for n in names}, **more}
