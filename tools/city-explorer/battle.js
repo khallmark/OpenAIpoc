@@ -429,17 +429,42 @@ void main(){
  col=tint;meta=info;
  gl_Position=p;
 }`;
+// Smoke and fire read three octaves of noise, twelve hashes for every pixel of
+// every sprite. A sprite's whole seed picks its patch of that noise, so the
+// hashes of the first 128 patches are drawn once, one texel per noise cell.
+const patchGLSL=`precision highp float;
+const ivec2 PATCH=ivec2(48,26);
+// The first cell of each octave in the patch of a seed, and its first column.
+ivec2 corner(int seed,int octave){return ivec2(octave==0?17*seed-3:octave==1?357*seed/10-3:731*seed/10-5);}
+int column(int octave){return octave==0?0:octave==1?8:22;}
+float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+vec4 corners(vec2 i){return vec4(hash(i),hash(i+vec2(1,0)),hash(i+vec2(0,1)),hash(i+1.));}`;
+const patchFS=`#version 300 es
+${patchGLSL}
+out vec4 color;
+void main(){
+ ivec2 at=ivec2(gl_FragCoord.xy),tile=at/PATCH,cell=at%PATCH;
+ int octave=cell.x<8?0:cell.x<22?1:2;
+ cell.x-=column(octave);
+ color=corners(vec2(corner(tile.y*8+tile.x,octave)+cell));
+}`;
 const particleFS=`#version 300 es
-precision highp float;
+${patchGLSL}
+uniform highp sampler2D patches;
+uniform bool patched;
 in vec2 q;
 flat in vec4 col,meta;
 out vec4 color;
-float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float noise(vec2 p){
+float noise(vec2 p,int octave){
  vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
- return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+ int seed=int(meta.z);
+ vec4 h;
+ if(patched&&seed>=0&&seed<128&&float(seed)==meta.z)
+  h=texelFetch(patches,ivec2(seed%8,seed/8)*PATCH+ivec2(column(octave),0)+ivec2(i)-corner(seed,octave),0);
+ else h=corners(i);
+ return mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y);
 }
-float fbm(vec2 p){return .55*noise(p)+.3*noise(p*2.1+3.)+.15*noise(p*4.3+7.);}
+float fbm(vec2 p){return .55*noise(p,0)+.3*noise(p*2.1+3.,1)+.15*noise(p*4.3+7.,2);}
 void main(){
  int kind=int(meta.x+.5);
  float r=length(q);
@@ -589,7 +614,29 @@ function particleProgram(){
  gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
  for(let i=0;i<4;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,64,i*16);gl.vertexAttribDivisor(i,1)}
  gl.bindVertexArray(null);
- return {shader,vao,buffer,data:new Float32Array(16*16384)};
+ return {shader,vao,buffer,patches:noisePatches(),data:new Float32Array(16*16384)};
+}
+// Null where the device cannot draw floats. The sprites then work out the noise themselves.
+function noisePatches(){
+ if(!gl.getExtension('EXT_color_buffer_float'))return null;
+ const shader=link(`#version 300 es
+void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}`,patchFS);
+ const result=gl.createTexture(),frame=gl.createFramebuffer(),before=gl.getParameter(gl.FRAMEBUFFER_BINDING),view=gl.getParameter(gl.VIEWPORT);
+ gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,result);
+ gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32F,8*48,16*26);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+ gl.activeTexture(gl.TEXTURE0);
+ gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
+ gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,result,0);
+ const ready=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
+ if(ready){
+  gl.viewport(0,0,8*48,16*26);gl.useProgram(shader);gl.disable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+  gl.drawArrays(gl.TRIANGLES,0,3);
+  gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);gl.useProgram(activeProgram);
+ }
+ gl.bindFramebuffer(gl.FRAMEBUFFER,before);gl.viewport(...view);
+ gl.deleteFramebuffer(frame);gl.deleteProgram(shader);
+ return ready?result:null;
 }
 // Scars that open walls: the shader cuts to .3 of the radius, give or take its
 // noise of .225. A building leans by up to a third of its height as it falls.
@@ -771,6 +818,8 @@ function drawBattle(a,b,tilt,c,w,h,width,height){
  const count=alphaCount+addCount;
  if(count){
   activeProgram=particles.shader;gl.useProgram(activeProgram);gl.bindVertexArray(particles.vao);
+  gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,particles.patches);gl.activeTexture(gl.TEXTURE0);
+  gl.uniform1i(uniform('patches'),15);gl.uniform1i(uniform('patched'),particles.patches?1:0);
   gl.uniform1i(uniform('flight'),0);gl.uniform3f(uniform('center'),X,Y,Z);
   gl.uniform4f(uniform('angle'),a,b,tilt,c);gl.uniform2f(uniform('scale'),s*2/w,s*2/h);
   gl.uniform2f(uniform('viewport'),width/2,height/2);

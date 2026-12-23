@@ -43,6 +43,26 @@ test('the depth pass never changes the picture', async () => {
     assert.equal(new Set(pictures[0]).size, pictures[0].length, 'every view shows something else');
 });
 
+test('the stored noise draws the same smoke and fire', async () => {
+    const pictures = [];
+    const without = (path, text) => {
+        if (path !== '/index.html') return text;
+        assert.equal(text.split('patches:noisePatches()').length, 2, 'The noise moved. Update this test.');
+        return text.replace('patches:noisePatches()', 'patches:null');
+    };
+    for (const edit of [same, without]) await open(edit, async (page, url) => {
+        await city(page, url, 1);
+        const shots = [];
+        for (const seed of [1, 2]) {
+            await page.run(`perf.replay(${seed})`);
+            await until(page, 'perf.flying()', 'Craft');
+            for (const t of [9, 14.3, 20, 25.5, 31]) shots.push(await page.run(`(perf.replayAt(${t}),perf.frame(false),document.getElementById('city').toDataURL())`));
+        }
+        pictures.push(shots);
+    });
+    pictures[0].forEach((picture, i) => assert.ok(picture === pictures[1][i], `picture ${i} differs`));
+});
+
 test('panning reuses the sun map', () => open(same, async (page, url) => {
     await city(page, url, 1);
     for (const [from, step, most] of [[[1500,1500,26,.52,1.05,.4], [12,6], 0], [[2000,1100,54,.58,.54,2.5], [5,2.5], 2]]) {
