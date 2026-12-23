@@ -22,8 +22,13 @@
 // above sees `staged` as false.
 // `night` runs from 0 by day to 1 and lights the windows; it starts at 0.
 // `place` turns library units (Y up, nose along +Z) into the viewer's world.
+//
+// A shield of effects.js is drawn by ../fields.js. `cloak`, the last argument of
+// draw(), bends the view through a figure: { look, veil, time }. Such a figure
+// needs what is behind it, so draw it after that. `pen.fields` is the shells' pass.
 import { T, windowLight } from "./stage.js";
 import { nearbyGLSL, bindNearby } from "../scene-light.js";
+import { createFields, cloakGLSL, SEEN } from "../fields.js";
 
 // Bones are sent as three rows each: 64 whole matrices would not fit the 256
 // uniform vectors that some phones allow.
@@ -43,9 +48,12 @@ layout(location=4) in vec4 weights;
 uniform mat4 place,local;
 uniform vec4 bones[${BONES * 3}];
 uniform mat3 upright;
+uniform vec3 squash;
+uniform float bend;
 uniform bool skinned;
-out vec3 world,n;
+out vec3 world,n,within;
 out vec2 st;
+out vec4 own,shifted;
 mat4 bone(float joint) {
   int i=int(joint)*3;
   return transpose(mat4(bones[i],bones[i+1],bones[i+2],vec4(0.,0.,0.,1.)));
@@ -55,17 +63,20 @@ void main() {
   if (skinned) {
     m=(bone(joints.x)*weights.x+bone(joints.y)*weights.y+bone(joints.z)*weights.z+bone(joints.w)*weights.w)*local;
   }
-  world=(place*(m*vec4(position,1.))).xyz;
+  within=(m*vec4(position,1.)).xyz;
+  world=(place*vec4(within,1.)).xyz;
   n=upright*(mat3(m)*normal);
   st=uv;
-  gl_Position=project(world);
+  gl_Position=own=project(world);
+  shifted=bend>0. ? project(world-normalize(n)*bend/squash) : own;
 }`;
 
 const OPEN = `vec3 shelter(vec3 world, vec3 normal, out float outside) { outside=1.; return vec3(1.); }`;
 const fragment = (finish, shelter) => `#version 300 es
 precision highp float;
-in vec3 world,n;
+in vec3 world,n,within;
 in vec2 st;
+in vec4 own,shifted;
 uniform sampler2D base,surface,bumps;
 uniform vec4 color;
 uniform vec3 glow,sun,sunColor,sky,ground,squash,eye;
@@ -80,6 +91,7 @@ layout(location=1) out vec4 surfaceInfo;
 ${shelter}
 ${nearbyGLSL}
 ${finish}
+${cloakGLSL}
 vec3 bumped(vec3 N, vec3 p) {
   vec3 dp=dFdx(p),dq=dFdy(p); vec2 du=dFdx(st),dv=dFdy(st);
   vec3 a=cross(dq,N),b=cross(N,dp),t=a*du.x+b*dv.x,u=a*du.y+b*dv.y;
@@ -129,6 +141,7 @@ void main() {
   vec3 seen=finish(clamp(rgb,0.,1.),N,world);
   // Haze hides a flame, but a flame must not add the haze a second time.
   if (added) seen=max(vec3(0.),seen-finish(vec3(0.),N,world));
+  if (cloak.x>0.) seen=cloaked(seen,within,k,own,shifted);
   result=vec4(seen,paint.a);
   surfaceInfo=vec4(N*.5+.5,metal*(1.-rough)*.25);
 }`;
@@ -145,6 +158,7 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
   }
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+  const fields = createFields(gl, { project, finish }), kept = {};
   const found = new Map(), at = (name) => {
     if (!found.has(name)) found.set(name, gl.getUniformLocation(program, name));
     return found.get(name);
@@ -152,6 +166,7 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
   const before = gl.getParameter(gl.CURRENT_PROGRAM);
   gl.useProgram(program);
   for (const [name, unit] of Object.entries(UNITS)) gl.uniform1i(at(name), unit);
+  gl.uniform1i(at("behind"), UNITS.base); // until a cloak brings its own
   gl.useProgram(before);
 
   const textures = new Map();
@@ -201,9 +216,13 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
   /** Copy a loaded model to this context. Upload once; pose `root` freely after.
    *  `size` limits the width of its textures, for models that stay small. */
   function upload(root, size = Infinity) {
-    const parts = [];
+    const parts = [], shells = [];
     root.traverse((mesh) => {
       if (!mesh.isMesh) return;
+      if (mesh.userData.field) {
+        fields.shape(mesh.geometry);
+        return shells.push(mesh);
+      }
       const m = mesh.material;
       if (mesh.isSkinnedMesh && mesh.skeleton.bones.length > BONES) throw Error(`${mesh.name} has more than ${BONES} bones`);
       parts.push({ mesh, levels: (mesh.geometry.levels ?? [mesh.geometry]).map(buffer), base: picture(m.map, gl.SRGB8_ALPHA8, size), surface: picture(m.roughnessMap, gl.RGBA8, size), bumps: picture(m.normalMap, gl.RGBA8, size),
@@ -212,7 +231,7 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
     const last = (p) => (p.added ? 2 : p.material.transparent ? 1 : 0), lamps = [];
     parts.sort((a, b) => last(a) - last(b));
     root.traverse((o) => { if (o.isPointLight) lamps.push(o); });
-    return { root, parts, lamps };
+    return { root, parts, shells, lamps };
   }
 
   /** Free what upload() made, once nothing draws the model. */
@@ -239,6 +258,7 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
       Object.assign(values, { staged: !!frame, wet: +(frame?.wet ?? 0) });
       if (frame) Object.assign(values, { sun: frame.sun, sunColor: frame.sunColor, sky: frame.sky, ground: frame.ground, squash: [1, 1, frame.rise] });
     }
+    Object.assign(kept, values);
     squash = values.squash ?? squash;
     if (night !== undefined) windows = windowLight(night);
     for (const [name, v] of Object.entries(values)) {
@@ -250,8 +270,15 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
 
   const rows = new Float32Array(BONES * 12), shown = (o) => !o || (o.visible && shown(o.parent)), bind = new T.Matrix4(), turn = new T.Matrix3();
   /** Draw one copy, after use(). */
-  function draw({ root, parts, lamps }, place, level = 0) {
+  function draw({ root, parts, shells = [], lamps }, place, level = 0, cloak = null) {
     root.updateMatrixWorld(true);
+    const hides = cloak?.veil > 0.002;
+    gl.uniform4f(at("cloak"), hides ? cloak.veil : 0, (cloak?.time ?? 0) % 1000, cloak?.look.pattern ?? 0, SEEN);
+    gl.uniform1f(at("bend"), hides ? cloak.look.bend * cloak.size : 0);
+    if (hides) {
+      gl.uniform3fv(at("cloakTint"), cloak.look.color);
+      gl.uniform1i(at("behind"), fields.grab());
+    }
     // The brightest lamps, in the space with equal axes that the light uses.
     const burning = lamps.filter((l) => l.intensity > 0.01).sort((a, b) => b.intensity - a.intensity).slice(0, LAMPS);
     gl.uniform1i(at("lampCount"), burning.length);
@@ -264,7 +291,8 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
     turn.setFromMatrix4(new T.Matrix4().makeScale(...squash).multiply(place));
     gl.uniformMatrix3fv(at("upright"), false, turn.elements);
     for (const p of parts) {
-      const m = p.material, clear = m.transparent;
+      // A cloaked hull is solid: what shows through it is bent, not blended.
+      const m = p.material, bent = hides && !p.added, clear = m.transparent && !bent;
       if (!m.visible || !shown(p.mesh)) continue;
       const skin = p.mesh.isSkinnedMesh && p.mesh.skeleton;
       gl.uniform1i(at("skinned"), skin ? 1 : 0);
@@ -275,7 +303,7 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
         gl.uniform4fv(at("bones"), rows);
       }
       gl.uniformMatrix4fv(at("local"), false, (skin ? bind.copy(p.mesh.bindMatrix) : p.mesh.matrixWorld).elements);
-      gl.uniform4f(at("color"), m.color.r, m.color.g, m.color.b, m.opacity);
+      gl.uniform4f(at("color"), m.color.r, m.color.g, m.color.b, bent ? 1 : m.opacity);
       const bright = m.userData.window ? m.userData.window * windows : m.emissiveIntensity;
       gl.uniform3f(at("glow"), m.emissive.r * bright, m.emissive.g * bright, m.emissive.b * bright);
       gl.uniform2fv(at("metalRough"), p.metalRough);
@@ -300,6 +328,10 @@ export function createPen(gl, { project, finish, shelter = OPEN }) {
     }
     gl.bindVertexArray(null);
     gl.activeTexture(gl.TEXTURE0);
+    const round = shells.filter((o) => o.userData.field.power > 0 && shown(o));
+    if (!round.length) return;
+    fields.draw(round.map((o) => ({ ...o.userData.field, place: new T.Matrix4().multiplyMatrices(place, o.matrixWorld).elements })), kept);
+    gl.useProgram(program);
   }
-  return { use, upload, release, draw };
+  return { use, upload, release, draw, fields };
 }

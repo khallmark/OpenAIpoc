@@ -25,7 +25,7 @@ export function groundShot(map,vertices,alien,id,at,aim,muzzle) {
             if (!clear(w,tx,ty,z)) throw Error('Aim at an open floor tile to teleport there.');
             to=[aim[0],aim[1],at[2]];
         }
-        working[gun.work]({tl,w:gun,user:eye,feet:at[2],aim,to});
+        working[gun.work]({tl,w:gun,user:eye,feet:at[2],aim,to,alien});
         const end=Math.max(...tl.acts.map(a=>a.t+a.life));
         return {from:eye,to,fire:.5,impact:gun.work==='teleport'?2.25:1.7,rounds:[],color:gun.color,radius:0,duration:end+.4,
             hit:gun.name,result:gun.says,device:true,frame};
