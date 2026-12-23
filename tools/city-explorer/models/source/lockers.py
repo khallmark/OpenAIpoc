@@ -14,10 +14,8 @@ GRAY = dict(body=0x8A968E, door=0xA6A69E, end=0x8A8C86, far=0x8A8C86, dark=0x717
 def lockers(state, look=GREEN):
     """Three small doors beside one tall door with a sunk panel."""
     def draw(p, M, name):
-        smashed = state == "smashed"
-        enamel = lambda color, **more: dict(custom=chipped(0x6A4A34, 0.45)) if smashed else dict(wear=(0xD8DED8, 0.2), **more)
         for key, slot in (("body", "paint"), ("door", "paint"), ("end", "paint"), ("far", "paint"), ("dark", "paint")):
-            M.own(key, slot, look[key], 0.42, 0.25, **enamel(look[key]))
+            M.own(key, slot, look[key], 0.42, 0.25, wear=(0xD8DED8, 0.2))
         M.hollow("inside", look["inside"])
         M.own("card", "suit", look["card"], 0.8, 0.0, bevel=0)
         M.own("grip", "dark", look["grip"], 0.4, 0.5, bevel=0.06)
