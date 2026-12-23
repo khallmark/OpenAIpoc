@@ -3,6 +3,7 @@
 import {build, clip, place, rigid, tall} from './shapes.js';
 import {arrange, modelFaces, modelOf} from './library.js';
 import {chairPose, chairRuns, placeChair} from './chairs.js';
+import {lampSprites} from './lamps.js';
 import office from './props/office.js';
 import tables from './props/tables.js';
 import seating from './props/seating.js';
@@ -304,6 +305,8 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         for (let y=0;y<4;y++) for (let x=0;x<4;x++)
             atlas.pixels.set([rgb>>16,(rgb>>8)&255,rgb&255,255],4*(p+x+y*atlas.width));
     }
+    // These sprites already light the room as traced lamps, which stop at its walls.
+    const fixed=lampSprites(set.id);
     function scene(map) {
         const batches=[], moving=[], glows=[], empty=[], whole=wholes(map,tags);
         for (const batch of map.batches) {
@@ -323,6 +326,7 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
                 const {glow,parts:[still,...live]}=model;
                 if (glow) for (let n=first;n<i;n++) {
                     const at=batch.offset/2+n*4;
+                    if (fixed.has(map.instances[at+3]>>3)) continue;
                     glows.push({...glow,cell:at,position:glow.at.map((v,k)=>v+map.instances[at+k]*[24,24,20][k])});
                 }
                 // A tile the object doesn't reach draws nothing. The renderer takes a count of 0
