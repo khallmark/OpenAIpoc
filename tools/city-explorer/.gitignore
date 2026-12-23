@@ -16,6 +16,7 @@
 /playground/*
 !/playground/*.js
 !/playground/*.test.mjs
+!/playground/layers.json
 !/ground/
 /ground/*
 !/ground/*.js
@@ -25,8 +26,12 @@
 !/ground/props/enhanced/
 /ground/props/enhanced/*
 !/ground/props/enhanced/*.js
+!/ground/props/enhanced/library/
+/ground/props/enhanced/library/*
+!/ground/props/enhanced/library/*.js
 !/ground/*.mjs
 !/ground/assemble.py
+!/ground/import_model.py
 !/ground/reconstruct.py
 !/ground/index.html
 !/ground/preview.jpg

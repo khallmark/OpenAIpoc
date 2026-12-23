@@ -1,7 +1,7 @@
 // The enhanced prop set. It keeps the tags, poses, colors and moving parts of
 // the vanilla set, and adds rounded edges, smooth normals, shading in the
 // corners and real materials. Each kind has a file in props/enhanced.
-import {tall} from './shapes.js';
+import {clip, tall} from './shapes.js';
 import {kinds} from './props/enhanced/index.js';
 
 // The order is shared with propSurface() in renderer.js.
@@ -10,14 +10,16 @@ const materials=['matte','paint','chrome','steel','wood','fabric','leather','pla
 const code=Object.fromEntries(materials.map((name,i)=>[name,i]));
 
 // How open each point is: the share of short rays over the surface that clear
-// the prop itself and the floor. The prop is a grid of one-unit cells.
-const W=26, H=36;
-function openness(parts) {
-    const full=new Uint8Array(W*W*H), cell=(x,y,z)=>Math.floor(x)+1+W*(Math.floor(y)+1+W*(Math.floor(z)+1));
+// the prop itself and the floor. The prop is a grid of one-unit cells, and
+// `span` is its size in map tiles. A prop that `hangs` or goes on through the floor
+// has nothing dark under it.
+function openness(parts, [w,d,h], hangs) {
+    const X=24*w, Y=24*d, Z=34+20*tall*(h-1), W=X+2, D=Y+2, H=Math.ceil(Z)+2, most=40*Math.max(w,d,h);
+    const full=new Uint8Array(W*D*H), cell=(x,y,z)=>Math.floor(x)+1+W*(Math.floor(y)+1+D*(Math.floor(z)+1));
     for (const {data} of parts) for (let i=0;i<data.length;i+=24) {
         const [a,b,c]=[0,8,16].map(j=>[data[i+j],data[i+j+1],data[i+j+2]*tall]);
         const size=Math.max(...[[a,b],[b,c],[c,a]].map(([p,q])=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])));
-        const n=Math.min(40,Math.ceil(size/.8));
+        const n=Math.min(most,Math.ceil(size/.8));
         for (let u=0;u<=n;u++) for (let v=0;v<=n-u;v++) {
             const p=[0,1,2].map(k=>a[k]+(b[k]-a[k])*u/n+(c[k]-a[k])*v/n);
             full[cell(...p)]=1;
@@ -36,8 +38,8 @@ function openness(parts) {
             let clear=1;
             for (let t=1.6;t<7;t+=.9) {
                 const p=[x+d[0]*t+n[0]*.4,y+d[1]*t+n[1]*.4,z*tall+d[2]*t+n[2]*.4];
-                if (p[2]<2*tall-.4 && d[2]<0) { clear=t/9; break; }
-                if (p[0]<0 || p[0]>=24 || p[1]<0 || p[1]>=24 || p[2]>=34) break;
+                if (!hangs && p[2]<2*tall-.4 && d[2]<0) { clear=t/9; break; }
+                if (p[0]<0 || p[0]>=X || p[1]<0 || p[1]>=Y || p[2]>=Z) break;
                 if (full[cell(...p)]) { clear=t/9; break; }
             }
             open+=facing*clear;
@@ -58,9 +60,46 @@ const oct=([x,y,z])=>{
 //   first   -(ink + 256*material + 4096*turn + 2^20*upright), or +(u + 512*v)
 //           in eighths of a texel for leaves cut from the sprite
 //   second  128 + normal (9+9 bits) + openness (4 bits)
-export function enhance(parts, {name,yaw=0}) {
-    const {surface,soft}=kinds.get(name), crease=Math.cos((soft ? 85 : 52)*Math.PI/180);
-    const open=openness(parts);
+// Clipping blends numbers, so an object is shaded whole, cut, and packed last.
+const pack=parts=>parts.map(({data,motion})=>{
+    const out=[];
+    for (let i=0;i<data.length;i+=12) {
+        const [u,v]=oct(data.slice(i+8,i+11)), look=data[i+6];
+        out.push(...data.slice(i,i+6),look<0 ? look : Math.round(look*8)+512*Math.round(data[i+7]*8),
+            128+u+512*v+2**18*Math.round(data[i+11]));
+    }
+    return {data:out,motion};
+});
+export const enhance=(parts,copy)=>pack(shade(parts,copy));
+
+// The part of a shaded object inside one map tile.
+function cut(parts, origin) {
+    return parts.map(({data,motion})=>{
+        const out=[];
+        for (let i=0;i<data.length;i+=36) {
+            let poly=[0,12,24].map(j=>data.slice(i+j,i+j+12));
+            for (let axis=0;axis<3 && poly.length;axis++) {
+                const low=origin[axis]*(axis===2 ? 20 : 24);
+                poly=clip(poly,axis,low,1);
+                if (poly.length) poly=clip(poly,axis,low+(axis===2 ? 20 : 24),-1);
+                poly=poly.map(p=>p.map((v,k)=>k===axis ? v-low : v));
+            }
+            for (let j=2;j<poly.length;j++) out.push(...poly[0],...poly[j-1],...poly[j]);
+        }
+        return {data:out,motion};
+    });
+}
+
+// One set of parts for each tile of an object that spans several.
+export function enhanceWhole(parts, {name,yaw,span}, origins) {
+    const whole=shade(parts,{name,yaw,span});
+    return origins.map(origin=>pack(cut(whole,origin)));
+}
+
+// Each vertex keeps its position, flat normal, texture pair, smooth normal and openness.
+function shade(parts, {name,yaw=0,span=[1,1,1]}) {
+    const {surface,soft,hangs}=kinds.get(name), crease=Math.cos((soft ? 85 : 52)*Math.PI/180);
+    const open=openness(parts,span,hangs);
     const a=yaw*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
     return parts.map(({data,keys,motion})=>{
         const count=data.length/24, corners=new Map(), area=new Float64Array(count), at=[];
@@ -107,10 +146,8 @@ export function enhance(parts, {name,yaw=0}) {
                     for (let k=0;k<3;k++) n[k]+=m[k]*area[g];
                 }
                 const size=Math.hypot(...n), smooth=size>1e-9 ? n.map(v=>v/size) : flat;
-                const [u,v]=oct(smooth);
                 out.push(data[i],data[i+1],data[i+2],...flat,
-                    texture ? Math.round(data[i+6]*8)+512*Math.round(data[i+7]*8) : look,
-                    128+u+512*v+2**18*light(at[f*3+j],flat,i));
+                    ...(texture ? [data[i+6],data[i+7]] : [look,0]),...smooth,light(at[f*3+j],flat,i));
             }
         }
         return {data:out,motion};

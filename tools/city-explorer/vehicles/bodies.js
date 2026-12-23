@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 const source = readFileSync(new URL('../ground/vehicles.js', import.meta.url), 'utf8')
     .replace(/import \{face\} from '\.\/scenery\.js';/, `function face(out, points) {
         for (const i of [0,1,2,0,2,3]) out.push(...points[i], 0, 0, 0, 0, 0);
-    }`) + '\nexport {interceptor, patrol, coupe, flyer, autotrans};\n';
+    }`).replace(/import \{clip\} from '\.\/shapes\.js';/, '') + '\nexport {interceptor, patrol, coupe, flyer, autotrans};\n';
 const ground = await import('data:text/javascript,' + encodeURIComponent(source));
 
 // Ground design → city vehicle, as identified in ground/README.md.

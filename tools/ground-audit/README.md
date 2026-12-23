@@ -22,6 +22,10 @@ tar xf "$D/ground-full.tar" -C "$D/web/full"
 REDUCED=$V/scenes
 ```
 
+The v4 packs predate the smooth hills, ramps and rocks, so `coverage.mjs`
+rejects them against current source. Use the candidate bake below until a
+newer release replaces them.
+
 For a candidate, change `V` and `D`, repeat extraction and validation and replace
 the release download through `REDUCED` assignment with:
 
@@ -161,6 +165,26 @@ IoU is intersecting pixels divided by union pixels. Below 0.5 is a triage flag,
 not a missing-object verdict. Vehicle footprints count source pieces, not exact
 shape matches. Generator templates are directional. Split, stacked and unusual
 assemblies need the room views. A new variant needs a source fixture first.
+
+## Find props that still need a model
+
+`props.mjs` follows every placement to the mesh the Enhanced viewer draws. It
+needs a fresh extraction, but no baked packs, and takes about a minute.
+
+```sh
+node "$A/props.mjs" "$V" > "$D/props.json"
+```
+
+`props.json` in this directory sorts each sprite that had no model of its own.
+`missing` holds props by family. Modeled ones stay listed and count as `modeled`.
+`structure` holds walls, floors, stairs and terrain that are meant to stay that
+way. The sorting was done by eye.
+
+The run fails when a sprite has neither a model nor a listing, when a shared
+prop draws another prop's model, or when a listed sprite no longer falls back
+and no object in `ground/props/enhanced` claims it. Each run drops one listing
+and swaps one model to prove that both checks still fail.
+The output counts sectors only, and `rare` means placed five times or fewer.
 
 ## Read the family ledger
 
