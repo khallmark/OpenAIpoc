@@ -61,7 +61,8 @@ const oct=([x,y,z])=>{
 //           in eighths of a texel for leaves cut from the sprite
 //   second  128 + normal (9+9 bits) + openness (4 bits)
 // Clipping blends numbers, so an object is shaded whole, cut, and packed last.
-// `coat` holds each vertex's place on its model's picture, or -1 for none.
+// `coat` holds each vertex's place on its model's picture, or -1 for none. Parts
+// that shine have no picture: theirs is -2 - shine and -1 - roughness.
 const pack=parts=>parts.map(({data,motion,model})=>{
     const out=[], coat=model && [];
     for (let i=0;i<data.length;i+=14) {
@@ -114,14 +115,14 @@ function shadeModel({model,faces}, {name,yaw=0,span}) {
     });
     const solid=faces.map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
     const open=openness([{data:solid}],span,kinds.get(name).hangs), seen=new Map(), data=[];
-    faces.forEach(({corners,ink,surface,coated},f)=>{
+    faces.forEach(({corners,ink,surface,coated,shine,rough},f)=>{
         const flat=flats[f];
         if (!flat) return;
         const look=-(ink+256*code[surface]+4096*(Math.round(((yaw%360+360)%360)*256/360)%256));
         for (const {at,normal,uv} of corners) {
             const key=[...at,...normal].map(v=>Math.round(v*200)).join();
             if (!seen.has(key)) seen.set(key,Math.round(15*open(...at,normal)));
-            data.push(...at,...flat,look,0,...normal,seen.get(key),...(coated ? uv : [-1,-1]));
+            data.push(...at,...flat,look,0,...normal,seen.get(key),...(coated ? uv : shine ? [-2-shine,-1-rough] : [-1,-1]));
         }
     });
     return {data,model};
