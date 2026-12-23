@@ -5,10 +5,8 @@ import {names} from '../materials/index.js';
 import {clip, tall} from './shapes.js';
 import {kinds} from './props/enhanced/index.js';
 
-// The order is shared with finishes[] in renderer.js. Walls and floors use the
-// same list, see surfaces.js.
-export const materials=['matte','paint','chrome','steel','wood','fabric','leather','plastic','glaze','glass',
-    'stone','paper','gold','leaf','marble','foliage'];
+// Walls and floors use the same list, see ../materials.
+export const materials=names.slice(1,-1);
 const code=Object.fromEntries(materials.map((name,i)=>[name,i]));
 
 // How open each point is: the share of short rays over the surface that clear

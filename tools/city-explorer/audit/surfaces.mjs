@@ -66,11 +66,11 @@ function main(args) {
     const {sets} = json(join(data, 'catalog.json')), {sheets, other, unread} = json(join(root, 'build/pictures.json'));
     const packs = Object.fromEntries(sets.map(({id}) => [id, JSON.parse(gunzipSync(readFileSync(join(data, `${id}.gz`))))]));
 
-    const file = join(root, 'ground/surfaces.js'), source = readFileSync(file, 'utf8');
-    const lines = sets.map(({id}) => [id.slice(0, 2), runs(packs[id].parts, surfaces)]).filter(([, text]) => text).map(([set, text]) => `    '${set}':'${text}'`);
-    const block = `//@runs\nconst packed={\n${lines.join(',\n')}\n};\n//@end`, next = source.replace(/\/\/@runs[^]*?\/\/@end/, () => block);
-    if (args.includes('--write')) writeFileSync(file, next);
-    else if (next !== source) throw Error('The atlas numbers in ground/surfaces.js are out of date. Run this again with --write.');
+    const rows = sets.map(({id}) => [id.slice(0, 2), runs(packs[id].parts, surfaces)]).filter(([, text]) => text);
+    if (args.includes('--write')) {
+        const file = join(root, 'ground/packed.js'), head = readFileSync(file, 'utf8').split('{')[0];
+        writeFileSync(file, `${head}{\n${rows.map(([set, text]) => `    '${set}':'${text}'`).join(',\n')}\n};\n`);
+    } else if (JSON.stringify(Object.fromEntries(rows)) !== JSON.stringify(packed)) throw Error('ground/packed.js is out of date. Run this again with --write.');
 
     // Names like "street" stand for sheets that the City's models paint themselves.
     const named = new Map([...surfaces, ...[...cityPictures].filter(([id]) => Number(id)).map(([id, picture]) => [`CITY ${id}`, picture])]);

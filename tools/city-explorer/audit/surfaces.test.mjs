@@ -5,7 +5,8 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {gunzipSync} from 'node:zlib';
 import {decode} from '../ground/decode.js';
-import {names, surfaceMap, surfaces} from '../ground/surfaces.js';
+import {surfaceMap, surfaces} from '../ground/surfaces.js';
+import {names} from '../materials/index.js';
 import {report, runs} from './surfaces.mjs';
 
 const wall = 1, loop = 4;
