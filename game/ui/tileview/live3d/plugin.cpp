@@ -135,8 +135,8 @@ struct View
 			const auto &object = frame.objects[i];
 			add(object.position, 3);
 			for (auto value :
-			     {object.facing, object.bank, object.pitch, object.thrust, object.health,
-			      object.shield, object.hit, float(object.aiming), object.shadow})
+			     {object.facing, object.bank, object.pitch, object.thrust, object.burner,
+			      object.health, object.shield, object.hit, float(object.aiming), object.shadow})
 				all.push_back(value);
 			all.insert(all.end(), object.tint, object.tint + 4);
 			name(object.type);
