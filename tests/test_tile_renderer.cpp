@@ -93,7 +93,10 @@ static void writeModels(const std::filesystem::path &directory)
 	       "exhaust 0 12 0\n"
 	    << "model GUN" << mesh << part << "weapon gun 4 0 0 1\nmuzzle 0 12 0\n"
 	    << "model ENGINE" << mesh << part << "move flame 0 2" << place << "model LAMPS" << mesh
-	    << part << "device lamps 0 0 1\n";
+	    << part
+	    << "device lamps 0 0 1\n"
+	    // From afar it is green, with an error of a tenth of a unit.
+	    << "model LEVELS" << mesh << part << "part 1 .1 0 6 0 0 1 0 0 1 0 0 0 0 0\n";
 	for (auto shape : {"flame", "flash", "shield"})
 		out << "model effect:" << shape << " 152 4 128 6 280 0\n";
 	out << "\n";
@@ -241,6 +244,23 @@ static bool checkScene(const char *path)
 		TEST_REQUIRE(object.drawn == OA_DRAWN_MODEL && cloaked > solid,
 		             "The ground must show through a cloaked craft: {0} {1}", solid, cloaked);
 		object.tint[3] = 255;
+		// The simpler shape serves up to 7.5 pixels to a unit, and takes over again below 6.5.
+		// These are the answers of choose() in models/tiers.js.
+		object.type = "LEVELS";
+		const std::pair<double, bool> zooms[] = {{8, false},   {7, false},  {6.6, false},
+		                                         {6.4, true},  {7.4, true}, {7, true},
+		                                         {7.6, false}, {7.4, false}};
+		for (auto [scale, simpler] : zooms)
+		{
+			frame.scale = scale;
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image), "Every zoom must draw");
+			const auto pixel = at(80, 60 - int(3.5 * scale));
+			TEST_REQUIRE((pixel[1] > pixel[0]) == simpler,
+			             "Expected the {0} shape at {1} pixels to a unit: {2} {3}",
+			             simpler ? "simpler" : "full", scale, pixel[0], pixel[1]);
+		}
+		frame.scale = 4;
+		object.type = "HULL";
 		frame.lights = &blast;
 		frame.lightCount = 1;
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && sum(60, 60) > dark * 5 / 4,

@@ -139,6 +139,9 @@ class Fleet
 	std::unordered_map<std::string, Model> models;
 	std::set<std::string> reported;
 	std::unordered_map<uint64_t, std::pair<GLuint, int>> pictures; // texture and last frame
+	// By the vehicle's name: the frame it was last drawn in, and the model and level on each mount.
+	std::unordered_map<std::string, std::pair<int, std::map<int, std::pair<const Model *, int>>>>
+	    levels;
 	GLuint surface = 0, flat = 0, plain = 0;
 	GLuint plume = 0, spot = 0, net = 0;
 	std::vector<Glow> glows;
