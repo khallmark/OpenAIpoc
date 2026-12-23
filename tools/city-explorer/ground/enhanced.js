@@ -110,7 +110,7 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
         const [still={data:[],motion:null}]=whole, [{model}]=bodies, shaded=shadeModel(bodies,{name,yaw,span});
         const [full,...levels]=shaded.map((moves,i)=>({...still,data:still.data.concat(moves.get(null) ?? []),model,error:bodies[i].error}));
         whole[0]={...full,levels};
-        for (const kind of ['screen','lamp','clear']) if (shaded[0].has(kind)) whole.push({data:shaded[0].get(kind),motion:{kind},model});
+        for (const kind of ['screen','lamp','clear']) if (shaded[0].has(kind)) whole.push({data:shaded[0].get(kind),motion:{kind,...(kind==='clear' && {alpha:bodies[0].faces.find(f=>f.moves===kind).alpha})},model});
     }
     // Not every tile holds some of each moving part.
     return origins.map(origin=>pack(cut(whole,origin,kinds.get(name)?.over,origin[2]===h-1 ? rises : 0).filter(({data},i)=>!i || data.length)));

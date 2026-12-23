@@ -10,10 +10,26 @@ USES = ["shop_parts.py"]
 def prop(build, name, covers, *inferred):
     def make():
         m = begin(name)
-        build(m)
-        finished(m)
+        lid = build(m)
+        if lid:
+            covered(m, lid)
+        else:
+            finished(m)
 
     return make, {"kind": "prop", "space": "ground", "status": "pilot", "covers": covers, "inferred": list(inferred)}
+
+
+def covered(m, lid):
+    """Bake a model of one group with a clear part, which darkens nothing under it."""
+    ob, glass = m.object(), lid.object()
+    glass.visible_shadow = False
+    bake([ob, glass], 512, occlusion=2.0, margin=3)
+    me = ob.data
+    mat = me.materials[0]
+    mat.name = f"{ink.model}.{ink.group}.paint"
+    me.materials.clear()
+    me.materials.append(mat)
+    me.polygons.foreach_set("material_index", [0] * len(me.polygons))
 
 
 def solid(m, lo, hi, mat, under=False):
@@ -55,8 +71,15 @@ def television(louvre):
 
 
 def record_player(m):
+    """The player of the shop tables, under a clear lid set in its rim, as in the sprite."""
     with stood(m, 2.2, 5):
         player(m)
+    lid = Mesh("lid")
+    lid.xf, lid.mirror = m.xf.copy(), m.mirror
+    glass = material(f"{ink.model}.lid.glass", INKS[98], 0.08, alpha=0.32, bevel=0).name
+    with stood(lid, 2.2, 5):
+        block(lid, -6.15, -5.95, 6.15, 5.95, 5.9, 6.2, glass)
+    return lid
 
 
 def griddle(m):
@@ -108,7 +131,7 @@ def heater(m):
 MODELS = {
     "shop-television": prop(television(False), "shop-television", ["12F103", "28F159"], "back", "stains of the slum set are left out"),
     "shop-television-louvred": prop(television(True), "shop-television-louvred", ["12F104"], "back"),
-    "shop-record-player": prop(record_player, "shop-record-player", ["12F102", "12F105"], "what it is", "back", "clear lid is left out"),
+    "shop-record-player": prop(record_player, "shop-record-player", ["12F102", "12F105"], "what it is", "back"),
     "sloped-shop-griddle": prop(griddle, "sloped-shop-griddle", ["12F101", "12F106"], "what it is", "back"),
     "slanted-shop-heater": prop(heater, "slanted-shop-heater", ["12F107", "28F147"], "what it is", "back"),
 }

@@ -294,10 +294,11 @@ and roughness. Start the name of a `glow` material with `screen`, such as
 `slot-machine.screen-bright.glow`, and its faces play like a screen. `screen-poker`,
 `screen-blackjack` and `screen-reels` play that game instead, see `casino.js`. With `blink` they
 pulse like a lamp. Both also light the room. A `glass` material with an alpha below .5 is a
-clear pane. It is drawn after the solid parts in one even tint, casts no shadow and mirrors
-nearby lamps. Give it only the face that looks out, so two layers never overlap. Glass with
-a higher alpha is drawn solid. `exchange` names two materials without a picture that trade
-places on the front half, for sprites that have a craft's beacons the other way round.
+clear pane. It is drawn after the solid parts in one even tint, as strong as its alpha. It
+casts no shadow and mirrors nearby lamps. Give it only the face that looks out, so two
+layers never overlap. Glass with a higher alpha is drawn solid. `exchange` names two
+materials without a picture that trade places on the front half, for sprites that have a
+craft's beacons the other way round.
 
 On alien maps and in craft, bright saturated paint glows and pulses like living tissue. Set
 `dull:true` on a kind whose library model is only painted that way. Its lamps still shine.
