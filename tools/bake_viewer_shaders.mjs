@@ -6,7 +6,11 @@ import { pathToFileURL } from 'node:url';
 import { groundEffects } from './bake_ground_fx.mjs';
 import { nearbyGLSL } from './city-explorer/scene-light.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
-import { casinoGLSL, GAME_CODES } from './city-explorer/ground/casino.js';
+import { GAME_CODES } from './city-explorer/ground/casino.js';
+
+// GroundGL supplies no library picture layers. Compiling the unused casino
+// screens crashes llvmpipe on the first native battle draw.
+const casinoGLSL = '';
 
 const [, , renderer, header, mode, art] = process.argv;
 const ground = mode === 'ground';
