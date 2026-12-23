@@ -10,7 +10,7 @@ from item_parts import *
 
 SHARED = ["appliance_parts.py", "item_parts.py"]
 TALL = 32.66 / 20
-BELT = -2 * TALL
+BELT = -1.99 * TALL  # at exactly 2 the maps' tile cut can lose the underside
 
 
 def h(z):

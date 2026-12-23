@@ -78,11 +78,9 @@ function copier(k) {
     });
 }
 
-// The body fills most of the tile, so the trays at each end are short.
-export const sizedCopier=k=>k.within(([x,y,z])=>[x*1.15,Math.sign(y)*(Math.min(Math.abs(y),7.4)*1.28+Math.max(Math.abs(y)-7.4,0)*.55),z],()=>copier(k));
-
 export default {
     name:'Photocopier',
     surface:pick({52:'matte',134:'matte',129:'matte',24:'chrome',41:'matte',17:'paper'},'plastic'),
-    build:sizedCopier,
+    // The body fills most of the tile, so the trays at each end are short.
+    build:k=>k.within(([x,y,z])=>[x*1.15,Math.sign(y)*(Math.min(Math.abs(y),7.4)*1.28+Math.max(Math.abs(y)-7.4,0)*.55),z],()=>copier(k)),
 };
