@@ -207,13 +207,7 @@ struct GroundGL::State : ExplorerGL
 		glVertexAttribPointer(2, 4, GL_UNSIGNED_SHORT, false, 0, reinterpret_cast<void *>(offset));
 	}
 
-	enum class GlassPass
-	{
-		Frames,
-		Depth,
-		Under,
-		Front
-	};
+	enum class GlassPass{Frames, Depth, Under, Front};
 	void drawPanes(GLuint pass, const GroundCamera &camera, GlassPass stage)
 	{
 		bool frames = stage == GlassPass::Frames;
@@ -819,12 +813,12 @@ struct GroundGL::State : ExplorerGL
 #ifdef GROUND_FX
 		constexpr float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1}, strip[] = {0, -1, 1, -1, 0, 1, 1, 1};
 		// Boxes carry paint per instance, while fitted suits carry it per vertex.
-		Layout corners = {{0, 3}, {1, 3}}, painted = {{0, 3}, {1, 3}, {6, 4}};
-		Layout transform = {{2, 3}, {3, 3}, {4, 3}, {5, 3}};
-		Layout blocks = {{2, 3}, {3, 3}, {4, 3}, {5, 3}, {6, 4}};
-		Layout plane = {{0, 2}};
-		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}, {5, 4}, {6, 4}};
-		Layout rays = {{1, 4}, {2, 4}, {3, 4}};
+		Layout corners = {{0, 3}, { 1, 3 }}, painted = {{0, 3}, {1, 3}, { 6, 4 }};
+		Layout transform = {{2, 3}, {3, 3}, {4, 3}, { 5, 3 }};
+		Layout blocks = {{2, 3}, {3, 3}, {4, 3}, {5, 3}, { 6, 4 }};
+		Layout plane = {{ 0, 2 }};
+		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}, {5, 4}, { 6, 4 }};
+		Layout rays = {{1, 4}, {2, 4}, { 3, 4 }};
 		if (!prepare(boxes, link(boxVertex, boxFragment), fxCube, corners, blocks) ||
 		    !prepare(particles, link(spriteVertex, spriteFragment), quad, plane, dots) ||
 		    !prepare(beams, link(beamVertex, beamFragment), strip, plane, rays))
@@ -867,11 +861,11 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		glUniform1i(glGetUniformLocation(caster, "casting"), 1);
 		glUseProgram(program);
 		glUniform1i(glGetUniformLocation(program, "sunDepth"), 1);
-		// The web viewer's library models have no pictures here. Their inputs still need the
-		// right types, or every draw fails.
+		// Without library models these inputs still need the right types, or every draw fails.
 		glVertexAttribI4ui(7, 0, 0, 0, 0);
-		for (auto key : {"coatColor", "coatForm"})
-			glUniform1i(glGetUniformLocation(program, key), 15);
+		glUniform1i(glGetUniformLocation(program, "coatColor"), COATS);
+		glUniform1i(glGetUniformLocation(program, "coatForm"), COATS + 1);
+		coats(map);
 		GLuint textures[2];
 		glGenTextures(2, textures);
 		glActiveTexture(GL_TEXTURE1);
@@ -907,6 +901,56 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		if (!map.sprites.empty())
 			sprites = upload(map.sprites);
 		return glGetError() == GL_NO_ERROR;
+	}
+
+	// The level that each prop has now, see GroundMesh::Batch.
+	std::vector<int> levels;
+	// Units shared with the people, whose pictures are of another type.
+	static constexpr int COATS = 11;
+	void coats(const GroundMesh &map)
+	{
+		if (map.coat.empty() || !map.pictureLayers)
+			return;
+		upload(map.coat);
+		glEnableVertexAttribArray(7);
+		glVertexAttribIPointer(7, 2, GL_UNSIGNED_SHORT, 4, nullptr);
+		GLuint layers[2];
+		glGenTextures(2, layers);
+		for (int i : {0, 1})
+		{
+			glActiveTexture(GL_TEXTURE0 + COATS + i);
+			glBindTexture(GL_TEXTURE_2D_ARRAY, layers[i]);
+			glTexStorage3D(GL_TEXTURE_2D_ARRAY, 5, GL_RGBA8, map.pictureSide, map.pictureSide,
+			               map.pictureLayers);
+			for (const auto &p : map.pictures)
+				glTexSubImage3D(GL_TEXTURE_2D_ARRAY, 0, p.x, p.y, p.layer, p.side, p.side, 1,
+				                GL_RGBA, GL_UNSIGNED_BYTE, (i ? p.form : p.color).data());
+			glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
+			glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+			for (auto axis : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T})
+				glTexParameteri(GL_TEXTURE_2D_ARRAY, axis, GL_CLAMP_TO_EDGE);
+		}
+		glActiveTexture(GL_TEXTURE0);
+	}
+
+	// choose() in models/tiers.js. `scale` is pixels per map unit.
+	int choose(const GroundMesh::Batch &b, double scale)
+	{
+		if (b.shared >= int(levels.size()))
+			levels.resize(b.shared + 1, -1);
+		auto best = [&](double limit)
+		{
+			int level = 0;
+			for (size_t k = 1; k < b.levels.size(); k++)
+				if (b.levels[k].error * scale <= limit)
+					level = int(k);
+			return level;
+		};
+		auto &last = levels[b.shared];
+		const int finest = best(.75);
+		return last = last < 0 || finest <= last
+		                  ? finest
+		                  : std::max(std::min(last, int(b.levels.size()) - 1), best(.75 / 1.15));
 	}
 
 	void view(GLuint pass, const GroundMesh &map, const GroundCamera &camera)
@@ -948,12 +992,49 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 				int seams = liftSeams && camera.walls ? 8 : 0;
 				glDrawArraysInstanced(GL_TRIANGLES, 0, 6 * (2 + 12 + 72 + seams), b.copies);
 			}
+			else if (pass == program && !b.levels.empty())
+			{
+				const auto &level = b.levels[choose(b, camera.zoom * sqrt(2.))];
+				glDrawArraysInstanced(GL_TRIANGLES, level.start, level.count, b.copies);
+			}
 			else if (b.count)
 				glDrawArraysInstanced(GL_TRIANGLES, b.start, b.count, b.copies);
 			else
 				glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, b.copies);
 		}
 	}
+
+#ifdef GROUND_COMPOSITE
+	void moving(const GroundMesh &map, const GroundCamera &camera)
+	{
+		if (map.moving.empty())
+			return;
+		const auto effect = glGetUniformLocation(program, "effect");
+		glUniform1f(glGetUniformLocation(program, "clock"),
+		            fmod(std::max(0., camera.milliseconds) / 1000, 1000));
+		for (auto kind : {GroundMesh::Screen, GroundMesh::Lamp, GroundMesh::Clear})
+		{
+			glUniform1i(effect, kind);
+			if (kind == GroundMesh::Clear)
+			{
+				glEnable(GL_BLEND);
+				glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+				glDepthMask(false);
+			}
+			for (const auto &[motion, b] : map.moving)
+			{
+				if (motion != kind || b.floor >= camera.level ||
+				    (camera.solo && b.floor != camera.level - 1))
+					continue;
+				placement(b.offset);
+				glDrawArraysInstanced(GL_TRIANGLES, b.start, b.count, b.copies);
+			}
+		}
+		glUniform1i(effect, 0);
+		glDepthMask(true);
+		glDisable(GL_BLEND);
+	}
+#endif
 
 	void draw(const GroundMesh &map, GroundCamera camera)
 	{
@@ -1101,6 +1182,8 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		glUniform1i(glGetUniformLocation(program, "animated"), 1);
 		glUniform1i(glGetUniformLocation(program, "metal"), 0);
 		glUniform1i(glGetUniformLocation(program, "decal"), 0);
+		if (!camera.mesh)
+			moving(map, camera);
 		glUniform1f(glGetUniformLocation(program, "spin"),
 		            animate ? fmod(camera.milliseconds, 30000.) * 2 * acos(-1.) / 30000. : 0);
 		for (const auto &span : lifts)

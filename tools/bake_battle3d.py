@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["numpy>=1.24", "pycdlib>=1.14"]
+# dependencies = ["numpy>=1.24", "pillow", "pycdlib>=1.14"]
 # ///
 """Bake the private tileset packs of the live 3D battle from the original CD.
 
@@ -11,11 +11,19 @@ also show damaged and replacement parts, so these packs hold every part of a til
 the rules that join parts, but no layout. The first parts keep the explorer's numbers,
 which its lamp, pane and floor tables refer to. The output comes from the CD: keep it
 private.
+
+Each pack also holds the model library's props of its tileset, placed by the web viewer's own
+code. props.dat holds their pictures: a uint32 length, that much JSON with the offset and side
+of each model's pictures, and the data the offsets count into. A model has two RGBA pictures,
+made as decode() in ground/library.js makes them: colour with roughness, then the bumps with
+metal and the shade of the corners. They have half the side of the library's, as the web viewer
+draws them on phones.
 """
 
 import argparse
 import base64
 import json
+import struct
 import subprocess
 import sys
 import tempfile
@@ -28,6 +36,8 @@ sys.path.insert(0, str(GROUND))
 import assemble  # noqa: E402
 import numpy as np  # noqa: E402
 import pycdlib  # noqa: E402
+from bake_live3d import LIBRARY, Glb, maps  # noqa: E402
+from PIL import Image  # noqa: E402
 
 
 def records(cd, name, layer):
@@ -62,6 +72,29 @@ def join(pack, more):
     pack['art'] = base64.b64encode(art + base64.b64decode(more['art'])).decode('ascii')
 
 
+def props(pack):
+    """The models whose pictures a finished tileset pack places on its layers."""
+    data = pack.read_bytes()
+    size = struct.unpack_from('<5I', data)[4]
+    return [row[0] for row in json.loads(data[-size:])['props']['pictures']]
+
+
+def pictures(names, out):
+    places, blob = {}, bytearray()
+    for name in sorted(names):
+        found = maps(Glb(LIBRARY / f'{name}.glb'))
+        side = found['color'].width // 2
+        color, surface, bumps = (np.asarray(found[key].resize((side, side), Image.Resampling.BOX))
+                                 for key in ('color', 'surface', 'normal'))
+        places[name] = [len(blob), side]
+        blob += np.dstack([color, surface[..., 1]]).tobytes()
+        blob += np.dstack([bumps[..., :2], surface[..., 2], surface[..., 0]]).tobytes()
+    text = json.dumps(places, separators=(',', ':')).encode()
+    text += b' ' * (-len(text) % 4)
+    out.write_bytes(struct.pack('<I', len(text)) + text + blob)
+    print(len(places), 'prop pictures,', len(blob) >> 20, 'MB')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('iso')
@@ -87,6 +120,7 @@ def main():
         chunk = np.frombuffer(assemble.read(cd, path + '/BUILDING.DAT'), '<u4', 3).tolist()
         sectors, _ = assemble.read_sectors(cd, name, files, chunk)
         packs[name] = assemble.tiles(cd, name, sectors, masks, originals)
+    models = set()
     with tempfile.TemporaryDirectory() as scratch:
         for name, pack in packs.items():
             join(pack, assemble.tiles(cd, name, {'': spare(cd, name, pack)}, masks, originals))
@@ -94,7 +128,10 @@ def main():
                 pack['palette'] = list(assemble.read(cd, f'MAPS/{name}/MAPUNITS/PALETTE.PAL'))
             source = Path(scratch, f'{name}.json')
             source.write_text(json.dumps(dict(id=name, colors=palette, **pack)))
-            subprocess.run(['node', GROUND / 'live.mjs', source, args.out / f'{name.lower()}.bin'], check=True)
+            made = args.out / f'{name.lower()}.bin'
+            subprocess.run(['node', GROUND / 'live.mjs', source, made], check=True)
+            models.update(props(made))
+    pictures(models, args.out / 'props.dat')
 
 
 if __name__ == '__main__':
