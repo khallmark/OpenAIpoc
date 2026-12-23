@@ -47,7 +47,7 @@ def surfaces(p, *names, rings=()):
     return M
 
 
-def turned(m, mat, rows, sides=16, **more):
+def turned(m, mat, rows, sides=12, **more):
     m.lathe(rows, mat, axis="z", sides=sides, **{"caps": False, "flow": 1, **more})
 
 
@@ -78,7 +78,7 @@ def open_end(m, M, r, top):
     turned(m, M.black, [(top, r - 0.5), (top - 1.7, 0)])
     for i, mat in enumerate((M.copper, M.amber, M.blue, M.cable, M.copper)):
         a, d = i * 2.4, (r - 1.2) * math.sqrt((i + 0.4) / 5)
-        turned(m, mat, [(top - 1.7, 0.42), (top - 0.1, 0.42), (top - 0.1, 0)], 4, at=(d * cos(a), d * sin(a), 0))
+        turned(m, mat, [(top - 1.7, 0.6), (top - 0.1, 0)], 3, at=(d * cos(a), d * sin(a), 0))
 
 
 WIRED = ("black", "copper", "amber", "blue", "cable")
@@ -94,7 +94,7 @@ def retribution_booster(m, p):
     turned(m, M.light, [(floor(15.1), 6.25), (floor(16.7), 6.25)])
     turned(m, M.body, [(floor(16.7), 6.25), (floor(18), WIDE), (floor(18), WIDE), (floor(TOP), WIDE)])
     for i in range(8):
-        bell(m, M.light, 35 + 45 * i, 5.0, floor(6), 20, [(-6.9, 1.6), (-4.2, 0.95), (0, 0.7)])
+        bell(m, M.light, 35 + 45 * i, 5.0, floor(6), 20, [(-6.9, 1.6), (0, 0.6)])
     open_end(m, M, WIDE, floor(TOP))
 
 
@@ -134,13 +134,13 @@ def retribution_warhead(m, p):
     M = surfaces(p, "black", "graphite", "amber", rings=(stage(0.9),))
     turned(m, M.body, [(0, WIDE), (stage(3.4), WIDE)])
     turned(m, M.black, [(stage(3.4), WIDE), (stage(3.8), 3.4)])
-    turned(m, M.black, [(stage(3.7), 3.5), (stage(11.6), 3.5)], 10)
+    turned(m, M.black, [(stage(3.7), 3.5), (stage(11.6), 3.5)], 8)
 
     def tank(i):
-        turned(m, M.graphite, [(stage(3.2), 1.0), (stage(10.8), 1.0), (stage(11.9), 0)], 6, at=(4.2, 0, 0))
+        turned(m, M.graphite, [(stage(3.2), 1.0), (stage(10.8), 1.0), (stage(11.9), 0)], 5, at=(4.2, 0, 0))
 
     ring(m, 8, 0, tank)
-    turned(m, M.amber, [(stage(z), r) for z, r in ((11.2, 3.5), (12.4, 4.05), (14, 3.95), (16, 3.3), (18, 2.1), (19.2, 0.9), (19.6, 0))])
+    turned(m, M.amber, [(stage(z), r) for z, r in ((11.2, 3.5), (12.7, 4.05), (15.2, 3.65), (17.8, 2.25), (19.6, 0))])
 
 
 # ----------------------------------------------------------------- Justice
@@ -148,9 +148,9 @@ def retribution_warhead(m, p):
 
 def justice_booster(m, p):
     M = surfaces(p, *WIRED, "olive", rings=(floor(13), floor(18.4)))
-    # The concertina bell, with fewer folds than on the launcher.
-    turned(m, M.body, [(floor(z), r) for z, r in ((0, 3.9), (3.4, 3.9), (3.8, 3.55), (5.2, 3.85), (5.6, 3.5), (7, 3.75), (8.2, 2.4))], 14)
-    turned(m, M.olive, [(floor(8), 2.4), (floor(11.2), 2.4)], 12)
+    # A smooth bell, as in the sprite. The launcher's has concertina folds.
+    turned(m, M.body, [(floor(z), r) for z, r in ((0, 3.9), (6.9, 3.75), (8.2, 2.4))])
+    turned(m, M.olive, [(floor(8), 2.4), (floor(11.2), 2.4)], 10)
     turned(m, M.body, [(floor(11), SLIM), (floor(TOP), SLIM)])
     for i in range(8):
         bell(m, M.light, 45 * i, 3.0, floor(11.8), 22, [(-4.6, 1.05), (0, 0.4)])
@@ -161,30 +161,38 @@ def justice_warhead(m, p):
     M = surfaces(p, "olive", "warhead", rings=(stage(5.2),))
     turned(m, M.olive, [(0, SLIM), (stage(0.7), SLIM), (stage(0.7), SLIM), (stage(1.3), 2.4)])
     turned(m, M.body, [(stage(1.2), 2.4), (stage(5.9), 2.4)])
-    turned(m, M.warhead, [(stage(z), r) for z, r in ((5.9, 2.4), (6.8, 2.55), (7.9, 2.35), (9.2, 1.75), (10.4, 0.9), (11.4, 0))])
-    blade = [(x, stage(z)) for x, z in ((2.2, 0.6), (6.8, 0.1), (7.1, 3.4), (6.2, 4.2), (2.2, 5.6))]
+    turned(m, M.warhead, [(stage(z), r) for z, r in ((5.9, 2.4), (6.9, 2.55), (8.6, 2.05), (10.2, 1.0), (11.4, 0))])
+    blade = [(x, stage(z)) for x, z in ((2.2, 0.6), (6.8, 0.1), (7.1, 3.7), (2.2, 5.6))]
     ring(m, 4, 0, lambda i: m.prism(blade, -0.3, 0.3, M.olive, axis="y", bevel=0))
 
 
 # --------------------------------------------------------- exposed guidance
 
 
+def post(m, x, X, w, z, Z, mat):
+    """An upright block without its base and the side that touches the core."""
+    bm = bmesh.new()
+    p = [bm.verts.new(v) for h in (stage(z), stage(Z)) for v in ((x, -w, h), (X, -w, h), (X, w, h), (x, w, h))]
+    for f in ((0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (4, 5, 6, 7)):
+        bm.faces.new([p[i] for i in f])
+    m.bm(bm, mat, smooth=False)
+
+
 def guidance(wired):
     def draw(m, p):
         M = surfaces(p, "black", *(("copper", "blue") if wired else ()), rings=(stage(0.9),))
         turned(m, M.body, [(0, WIDE - 0.1), (stage(1.7), WIDE - 0.1), (stage(1.7), WIDE - 0.1), (stage(3.5), 3.5), (stage(3.5), 3.5), (stage(3.6), 0)])
-        block = lambda x, X, w, z, Z, mat: m.prism([(x, -w), (X, -w), (X, w), (x, w)], stage(z), stage(Z), mat, axis="z", bevel=0)
-        ring(m, 4, 0, lambda i: block(2.9, 4.1, 0.7, 2.8, 5, M.light))
-        turned(m, M.black, [(stage(3.5), 2.1), (stage(8.9), 2.1), (stage(8.9), 2.1), (stage(9.4), 0)], 12)
-        ring(m, 4, 45, lambda i: block(1.7, 2.5, 0.45, 3.4, 8.6, M.body))
+        ring(m, 4, 0, lambda i: post(m, 2.9, 4.1, 0.7, 2.8, 5, M.light))
+        turned(m, M.black, [(stage(3.5), 2.1), (stage(8.9), 2.1), (stage(8.9), 2.1), (stage(9.4), 0)], 8)
+        ring(m, 4, 45, lambda i: post(m, 1.7, 2.5, 0.45, 3.4, 8.6, M.body))
         if wired:
             for a, mat in ((-45, M.copper), (-20, M.copper), (150, M.blue)):
                 about(m, a)
-                turned(m, mat, [(stage(3.5), 0.3), (stage(8.7), 0.3), (stage(9), 0)], 5, at=(2.6, 0, 0))
+                turned(m, mat, [(stage(3.5), 0.3), (stage(8.7), 0.3), (stage(9), 0)], 3, at=(2.6, 0, 0))
             m.xf = Matrix()
         # The probe on top.
-        turned(m, M.light, [(stage(9.1), 0.62), (stage(13.4), 0.62), (stage(13.4), 0.62), (stage(13.5), 0.4)], 6)
-        turned(m, M.body, [(stage(13.3), 0.42), (stage(17.4), 0.42), (stage(17.6), 0)], 6)
+        turned(m, M.light, [(stage(9.1), 0.62), (stage(13.4), 0.5)], 5)
+        turned(m, M.body, [(stage(13.4), 0.5), (stage(17.4), 0.38), (stage(17.6), 0)], 5)
     return draw
 
 
@@ -197,8 +205,8 @@ def swept(r, nose, shoulder, tip, root, fin, reach, head):
         M = surfaces(p, "black", head, rings=(floor(shoulder - 1.2), floor(root + 0.8)))
         z = lambda f: floor(shoulder + (tip - shoulder) * f)
         turned(m, M.black, [(floor(0), r * 0.75), (floor(3.1), r * 0.75)], 12)
-        turned(m, M.body, [(floor(2.7), r * 0.85), (floor(3.1), r), (floor(shoulder), r), (floor(shoulder), nose * 0.93)])
-        turned(m, getattr(M, head), [(z(0), nose * 0.93), (z(0.14), nose), (z(0.38), nose * 0.93), (z(0.62), nose * 0.7), (z(0.84), nose * 0.38), (z(1), 0)])
+        turned(m, M.body, [(floor(2.7), r * 0.85), (floor(3.1), r), (floor(shoulder), r), (floor(shoulder), nose * 0.93)], 16)
+        turned(m, getattr(M, head), [(z(0), nose * 0.93), (z(0.14), nose), (z(0.38), nose * 0.93), (z(0.62), nose * 0.7), (z(0.84), nose * 0.38), (z(1), 0)], 16)
         broad = [(x, floor(h)) for x, h in ((r - 0.4, 3.4), (reach, 2), (reach, fin), (r - 0.4, root))]
         ring(m, 2, 0, lambda i: m.prism(broad, -0.28, 0.28, M.body, axis="y", bevel=0))
         short = [(x, floor(h)) for x, h in ((r - 0.4, 3.4), (r + 0.75, 3.4), (r + 0.75, 6.8), (r - 0.4, 8.4))]
@@ -211,9 +219,9 @@ def folding(spread):
     def draw(m, p):
         M = surfaces(p, "warhead", "olive", rings=())
         r = 2.1
-        turned(m, M.olive, [(floor(0), r), (floor(11.4), r)])
-        turned(m, M.body, [(floor(3.4), r + 0.05), (floor(3.6), r + 0.4), (floor(3.6), r + 0.4), (floor(4.9), r + 0.4), (floor(4.9), r + 0.4), (floor(5.1), r + 0.05)])
-        turned(m, M.warhead, [(floor(z), a) for z, a in ((11.4, r), (12, 2.25), (13, 2.05), (14.1, 1.5), (15, 0.75), (15.6, 0))])
+        turned(m, M.olive, [(floor(0), r), (floor(11.4), r)], 16)
+        turned(m, M.body, [(floor(3.4), r + 0.05), (floor(3.6), r + 0.4), (floor(3.6), r + 0.4), (floor(4.9), r + 0.4), (floor(4.9), r + 0.4), (floor(5.1), r + 0.05)], 16)
+        turned(m, M.warhead, [(floor(z), a) for z, a in ((11.4, r), (12, 2.25), (13, 2.05), (14.1, 1.5), (15, 0.75), (15.6, 0))], 16)
         if spread:
             blade, thick = [(2.2, 3.8), (11, 4), (11, 4.6), (2.2, 4.7)], 0.2
         else:
