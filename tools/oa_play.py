@@ -3615,18 +3615,18 @@ def set_stance(d: Driver, stance: str = "run") -> bool:
 
 
 def select_squad(d: Driver, n: int = 1, additive: bool = False) -> bool:
-    """Select squad 1-6. clickedSquad only swaps the selection on a repeat click on the same
-    index, so press it twice (battleview.cpp:640-682)."""
+    """Select squad 1-6. Press once: with SingleSquadSelect on, the default, a repeat press while
+    adding to the selection lists the squad's units twice."""
     cid = f"SQUAD_{n}_OVERLAY"
     if additive:
         d.h.send("keydown Left Ctrl")
         try:
             settle(d)
-            ok = _press(d, cid) and _press(d, cid)
+            ok = _press(d, cid)
         finally:
             d.h.send("keyup Left Ctrl")
         return ok
-    return _press(d, cid) and _press(d, cid)
+    return _press(d, cid)
 
 
 def force_fire_ground(d: Driver, x: int, y: int, z: int, w: int, h: int) -> None:
