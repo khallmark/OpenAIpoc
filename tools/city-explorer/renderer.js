@@ -245,7 +245,9 @@ float localGlass=0.;${named?`
 // keeps the color rules below. The top bit marks a texel painted in a plain ink.
 uniform highp usampler2D surfaceNumbers;
 int known=0;
-#define grain2 noise2
+${sites?`// Its models name their surfaces, so the Alien Dimension needs no file of numbers.
+int alienMaterial(){return tile.w==3.?19:tile.w==4.?20:tile.w==5.?21:tile.w==6.?22:18;}
+`:''}#define grain2 noise2
 ${named.finishGLSL}${named.detailGLSL}${named.sheenGLSL}${named.nearbySheenGLSL}${named.chartGLSL}
 // Two numbers have no average. Far away, whole blocks of texels share one, so it
 // stays put on the building instead of flickering with the camera.
@@ -287,7 +289,7 @@ vec3 surfaceLight(vec3 paint,vec3 n,vec3 sky,vec3 key,float visibility,float mir
  return rgb-.6*max(rgb-.94,vec3(0.));
 }`:''}
 vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
-${named?' int mark=numberAt(coord);known=mark&127;\n':''} vec4 m=texture(materials,coord/size);
+${named?sites?' int mark=0;known=alienMaterial();\n':' int mark=numberAt(coord);known=mark&127;\n':''} vec4 m=texture(materials,coord/size);
  bool flatColor=tile.z==1. || coord.y>size.y-1.;
  // The alien paint is already evened out, so keep closer to its palette.
  vec3 albedo=flatColor?paint:paint*(alien?mix(1.,m.b*1.992,.3):m.b*1.992);
@@ -330,13 +332,13 @@ ${named?` if(known>0){
   }
  }
  float glass=alien?.8*made(4.):smoothstep(.14,.43,paint.b-paint.r)*smoothstep(.26,.64,paint.b);
-${named?` // Paint that marks no glass must not shine like it, whatever its color.
+${named&&!sites?` // Paint that marks no glass must not shine like it, whatever its color.
  if(known>0)glass=glassAt(coord);
 `:''} localGlass=glass;
  float leaf=alien?made(6.):smoothstep(.015,.12,paint.g-max(paint.r,paint.b));
  float road=alien?0.:smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,world.z))*(1.-leaf)*(1.-glass);
  float metal=alien?.4*made(5.):max(smoothstep(.45,.85,min(paint.r,paint.b)),smoothstep(.24,.52,paint.r-paint.b))*(1.-road)*(1.-leaf)*(1.-glass);
-${named?` if(known>0){
+${named&&!sites?` if(known>0){
   leaf=known==16?1.:0.;
   road=known==11||known==2?smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,world.z)):0.;
   // A rough metal shows no sharp picture of the street.
@@ -368,7 +370,7 @@ ${named?` if(known>0){
  horizon=mix(horizon,vec3(.42,.49,.58)*(1.-.65*night),wet*.6);
  horizon+=key*(1.-night)*visibility*pow(max(0.,dot(ray,sun)),12.)*.35;
  vec3 rgb=lit+horizon*gloss*(.06+.46*fresnel)*(.65+.55*smoothstep(-.25,.32,ray.z));
-${named?` if(known>0&&known<17){
+${named?` if(known>0&&known!=17){
   // A wet road still mirrors the sky through its film of water.
   vec3 water=horizon*film*.76*(.06+.46*fresnel)*(.65+.55*smoothstep(-.25,.32,ray.z));
   rgb=surfaceLight(albedo,n,sky*ao,key,visibility,1.-night,horizon)+water;
@@ -574,7 +576,7 @@ void main(){
  if(passView==0){
   // The painted color shapes the light a surface throws back.
   vec3 n=normalize(normal/vec3(1.,1.,.81649658)), local=nearbyLight(world,n)*(.3+.7*min(rgb,1.));
-${named?`  if(known>0&&known<17&&known!=10&&nearbyCount>0){
+${named?`  if(known>0&&known!=17&&known!=10&&nearbyCount>0){
    vec3 eye=flight?normalize((center-world)*vec3(1.,1.,nearbyRise)):normalize(vec3(angle.xy*angle.w/nearbyRise,angle.z));
    local=toDisplay(toLinear(local)+nearbySheen(world,n,eye,toLinear(min(rgb,1.)),finishes[known-1]));
   }
@@ -788,22 +790,26 @@ function hand(from,to){
   }
  }
 }
-async function loadSurfaces(){
- const [light,packed]=await Promise.all([import('./surface-light.js'),fetchScene('materials')]);
+// One number per texel, and new paint for some: the plain ink of metal and glass.
+function numbers(packed){
  const [magic,count,area]=new Uint32Array(packed,0,3),table=new Uint32Array(packed,12,count);
  if(magic!==0x314d504d||area!==atlasWidth*atlasHeight||packed.byteLength!==12+4*count+area)throw Error('Invalid surface materials');
- const marks=new Uint8Array(packed,12+4*count),numbers=Uint8Array.from(marks,i=>table[i]>>>24);
+ const marks=new Uint8Array(packed,12+4*count),found=Uint8Array.from(marks,i=>table[i]>>>24);
  const result=gl.createTexture();
  gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,result);
  gl.texStorage2D(gl.TEXTURE_2D,1,gl.R8UI,atlasWidth,atlasHeight);
- window.uploadRows(gl,atlasWidth,atlasHeight,gl.RED_INTEGER,gl.UNSIGNED_BYTE,numbers);
+ window.uploadRows(gl,atlasWidth,atlasHeight,gl.RED_INTEGER,gl.UNSIGNED_BYTE,found);
  for(const side of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,side,gl.NEAREST);
  gl.activeTexture(gl.TEXTURE0);
  surfacePrograms.named=[link(vs,fs(false,light)),link(vs,fs(true,light))];
  for(const each of surfacePrograms.named){gl.useProgram(each);gl.uniform1i(gl.getUniformLocation(each,'surfaceNumbers'),15)}
- gl.useProgram(program);
- // New paint for some texels: the plain ink of metal and glass.
  return {numbers:result,marks,paint:table.map(entry=>entry>>>31?entry&0xffffff:0xffffffff)};
+}
+async function loadSurfaces(){
+ const [light,packed]=await Promise.all([import('./surface-light.js'),sites?null:fetchScene('materials')]);
+ const numbered=packed&&numbers(packed);
+ gl.useProgram(program);
+ return numbered??{};
 }
 // The caller repaints and draws.
 async function useSurfaces(on){
