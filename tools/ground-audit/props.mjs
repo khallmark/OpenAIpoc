@@ -45,7 +45,7 @@ function same(vertices, {start,count}, data) {
 // Follow what the renderer draws, not what the tables say it should draw.
 function resolveMap(pack, tags, map, drawn, vertices, plain, right) {
     const spare = new Map(Object.values(pack.parts).map(([,index,,tag]) => [tag,pack.meshes[index].underColumn]));
-    const found = [];
+    const found = [], hung = new Set();
     for (const [batch,still] of [...drawn.batches.map(b=>[b,true]),...(drawn.moving ?? []).map(b=>[b,false])]) {
         const mesh = pack.meshes.findIndex(m => m.start===batch.start && m.count===batch.count);
         for (let i=0; i<batch.copies; i++) {
@@ -58,13 +58,15 @@ function resolveMap(pack, tags, map, drawn, vertices, plain, right) {
                 const key = `${batch.start}/${batch.count}/${tag}`;
                 if (!right.has(key)) right.set(key,modelsOf(tag).some(p => !p.motion===still && same(vertices,batch,p.data)));
                 assert(right.get(key),`wrong model for ${tag} in ${at()}`);
-                if (still) found.push({tag,route:'shared',at});
+                // A fixture is drawn on top of its wall, which counts once.
+                if (batch.fixture) hung.add(batch.offset/8+i);
+                else if (still) found.push({tag,route:'shared',at});
             } else {
                 assert(mesh>=0,`no mesh for ${tag} in ${at()}`);
                 // Lift fields, see-through panels and spare pads used as flooring
                 // can share a collision shape on purpose.
                 const own = batch.glass || pack.meshes[spare.get(tag)]?.start===batch.start || batch.effect==='shaft' || batch.effect==='joined';
-                found.push({tag,at,route:own || mesh>=pack.shapes.length ? 'hand' : batch.count ? 'mask' : 'plane'});
+                found.push({tag,at,slot:batch.offset/8+i,route:own || mesh>=pack.shapes.length ? 'hand' : batch.count ? 'mask' : 'plane'});
             }
         }
     }
@@ -74,7 +76,7 @@ function resolveMap(pack, tags, map, drawn, vertices, plain, right) {
         assert(modelsOf(tag).some(p => !p.motion && !p.data.length),`nothing drawn for ${tag} in ${at()}`);
         found.push({tag,route:'shared',at});
     }
-    return found;
+    return found.map(f => hung.has(f.slot) ? {...f,route:'shared'} : f);
 }
 
 function explain(found, reasons) {
