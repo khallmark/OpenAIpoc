@@ -39,7 +39,7 @@ const tanks=[
     // A length fills its tile from end to end, so a row of them joins. At full size
     // the cut at the tile's edge would take the rim at one end with it.
     {...kind('Insulated pipe length',154,'insulated-pipe-length',on('20F188',FRONT),on('20F189',SIDE)),scale:.9995},
-    kind('Pipe post',24,'pipe-post',on('20F190',FRONT,[12,12],'pipe-post-footed'),on('20F191',FRONT)),
+    kind('Pipe post',24,'pipe-post',on('20F190',FRONT,[12,12],'pipe-post-footed'),on('20F191',FRONT,[12,12,0])),
     kind('Seamed lid',1,'seamed-lid',on('20F199',FRONT)),
 ];
 
