@@ -80,9 +80,10 @@ def upright():
     pink = mat("pink", "paint", 0xC33892, 0.35, bevel=0)
     yellow = mat("yellow", "paint", 0xE7CF5D, 0.35)
     white = mat("white", "paint", 0xEFEFEF, 0.35)
-    glow = {k: mat(n, "glow", v, glow=g) for k, n, v, g in (
+    glow = {k: mat(f"screen-{n}", "glow", v, glow=g) for k, n, v, g in (
         ("s", "sky", 0x3CC7FF, 1.0), ("w", "cloud", 0xC3DBEB, 1.0), ("t", "sea", 0x65C3AA, 0.9), ("g", "wave", 0x38AA9A, 0.9), ("p", "roof", 0xA2008A, 1.0),
-        ("m", "sand", 0xAA9A86, 0.8), ("b", "earth", 0xBE8651, 0.8), ("r", "fire", 0xE02412, 1.2), ("y", "amber", 0xE7CF5D, 1.2), ("o", "lamp", 0xEF7D34, 1.2))}
+        ("m", "sand", 0xAA9A86, 0.8), ("b", "earth", 0xBE8651, 0.8))}
+    sign = {k: mat(f"blink-{n}", "glow", v, glow=1.2) for k, n, v in (("r", "red", 0xE02412), ("y", "amber", 0xE7CF5D), ("o", "orange", 0xEF7D34))}
     m = Mesh(name)
     flanks(m, UPRIGHT, 7.2, 8.1, body, edge)
     shell(m, UPRIGHT_IN, 7.3, [dark, dark, edge, edge, dark, gray, dark, dark, teal, teal, teal, gray])
@@ -112,7 +113,7 @@ def upright():
         picture(m, 5.6, n - 1.15, ["ssswss", "stssgs", "pptsgg", "pmttmg", "mmbmmb"], glow, 0.26)
     at, n = panel(m, UPRIGHT_IN[7], UPRIGHT_IN[8])
     with at:
-        picture(m, 7, n - 0.15, ["rrrrrrr", "ryoyoyr"], glow, 0.06)
+        picture(m, 7, n - 0.15, ["rrrrrrr", "ryoyoyr"], sign, 0.06)
     for s in (-1, 1):
         f = -s
         # A dark kick panel, and speaker slots under the top.
@@ -157,9 +158,10 @@ def deck():
     orange = mat("orange", "paint", 0xEF7D34, 0.35)
     green = mat("green", "paint", 0x18CF18, 0.4, bevel=0)
     blue = mat("blue", "paint", 0x456DCF, 0.4, bevel=0.06)
-    glow = {k: mat(n, "glow", v, glow=g) for k, n, v, g in (
+    glow = {k: mat(f"screen-{n}", "glow", v, glow=g) for k, n, v, g in (
         ("k", "night", 0x241C1C, 0.6), ("o", "lamp", 0xF3AA55, 1.1), ("p", "rose-light", 0xDF75BA, 1.1), ("r", "fire", 0xE02412, 1.2), ("y", "amber", 0xE7CF5D, 1.2),
-        ("t", "teal-light", 0x2C828E, 1.0), ("g", "grass", 0x0C9E38, 1.0), ("d", "forest", 0x18714D, 0.9), ("s", "sign", 0xA2EFFF, 1.1))}
+        ("t", "teal-light", 0x2C828E, 1.0), ("g", "grass", 0x0C9E38, 1.0), ("d", "forest", 0x18714D, 0.9))}
+    sign = mat("blink-sign", "glow", 0xA2EFFF, glow=1.1)
     m = Mesh(name)
     flanks(m, DECK, 10.4, 11.4, body, edge)
     shell(m, DECK_IN, 10.5, [dark, dark, edge, edge, teal, dark, edge, edge, edge, top, top, top, teal])
@@ -188,7 +190,7 @@ def deck():
                 picture(m, 4.3, n - 1, rows, glow, 0.26)
     at, n = panel(m, DECK_IN[8], DECK_IN[9])
     with at:
-        quad(m, -10.2, 0.1 - n, 10.2, n - 0.1, glow["s"], 0.06)
+        quad(m, -10.2, 0.1 - n, 10.2, n - 0.1, sign, 0.06)
     for s in (-1, 1):
         with outside(m, s, 11.4):
             a, b = sorted((3.6 * s, -2.8 * s))

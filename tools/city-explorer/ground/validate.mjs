@@ -150,12 +150,12 @@ function checkEnhanced(parts,tag,more=false,over=0,rises=0) {
         assert(look>0 || (-look&255) in inks,`${tag}: unknown enhanced ink ${-look&255}`);
     }
 }
-// The enhanced set keeps every tag inside the same cell, and every moving part
-// unless a library model replaces the shape.
+// The enhanced set keeps every tag inside the same cell, and every moving part. A
+// library model joins its screens into one part, and its lamps into another.
 for (const tag of propTags) {
     const plain=styles.vanilla(tag), rich=styles.enhanced(tag);
-    if (fittedModel(tag)) assert.deepEqual(rich.map(p=>p.motion),[null],`${tag}: a library model has no moving parts`);
-    else assert.deepEqual(rich.map(p=>p.motion?.kind),plain.map(p=>p.motion?.kind),`${tag}: enhanced parts differ`);
+    const [want,have]=[plain,rich].map(parts=>parts.map(p=>p.motion?.kind));
+    assert.deepEqual(have,fittedModel(tag) ? [...new Set(want)] : want,`${tag}: enhanced parts differ`);
     checkEnhanced(rich,tag);
 }
 // Objects cut from one body: the pieces put back together have the surface of
