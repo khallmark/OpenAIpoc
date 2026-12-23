@@ -233,7 +233,7 @@ void City::handleProjectileHit(GameState &state, sp<Projectile> projectile, bool
 			    state.city_common_image_list->projectileVoxelMap, p->stunTicks, p->splitIntoTypes,
 			    projectile->manualFire);
 			map->addObjectToMap(newProj);
-			projectiles.insert(newProj);
+			projectiles.push_back(newProj);
 			if (p->fire_sfx)
 			{
 				fireSounds.insert(p->fire_sfx);
@@ -244,7 +244,7 @@ void City::handleProjectileHit(GameState &state, sp<Projectile> projectile, bool
 			fw().soundBackend->playSample(s, projectile->position);
 		}
 	}
-	projectiles.erase(projectile);
+	projectiles.remove(projectile);
 }
 
 void City::update(GameState &state, unsigned int ticks)
@@ -264,7 +264,17 @@ void City::update(GameState &state, unsigned int ticks)
 		p->update(state, ticks);
 	}
 	// Since projectiles can kill projectiles just kill everyone in the end
-	std::set<std::tuple<sp<Projectile>, bool, bool>> deadProjectiles;
+	std::vector<std::tuple<sp<Projectile>, bool, bool>> deadProjectiles;
+	const auto kill =
+	    [&deadProjectiles](const sp<Projectile> &p, bool displayDoodad, bool playSound)
+	{
+		const auto dead = std::make_tuple(p, displayDoodad, playSound);
+		if (std::find(deadProjectiles.begin(), deadProjectiles.end(), dead) ==
+		    deadProjectiles.end())
+		{
+			deadProjectiles.push_back(dead);
+		}
+	};
 	for (auto &p : projectiles)
 	{
 		auto c = p->checkProjectileCollision(*map);
@@ -289,15 +299,14 @@ void City::update(GameState &state, unsigned int ticks)
 				}
 				case TileObject::Type::Projectile:
 				{
-					deadProjectiles.emplace(
-					    std::static_pointer_cast<TileObjectProjectile>(c.obj)->getProjectile(),
-					    true, true);
+					kill(std::static_pointer_cast<TileObjectProjectile>(c.obj)->getProjectile(),
+					     true, true);
 					break;
 				}
 				default:
 					LogError("Collision with non-collidable object");
 			}
-			deadProjectiles.emplace(c.projectile->shared_from_this(), displayDoodad, playSound);
+			kill(c.projectile->shared_from_this(), displayDoodad, playSound);
 		}
 	}
 	// Kill projectiles that collided

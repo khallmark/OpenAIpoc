@@ -125,7 +125,7 @@ bool VEquipment::fire(GameState &state, Vec3<float> targetPosition, Vec3<float> 
 		    type->explosion_graphic, state.city_common_image_list->projectileVoxelMap,
 		    type->stunTicks, type->splitIntoTypes, manual);
 		owner->tileObject->map.addObjectToMap(projectile);
-		owner->city->projectiles.insert(projectile);
+		owner->city->projectiles.push_back(projectile);
 	}
 
 	return true;
