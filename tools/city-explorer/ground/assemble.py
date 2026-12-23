@@ -280,9 +280,12 @@ def build(cd, out):
         for source in HERE.glob(pattern):
             shutil.copyfile(source, out / source.name)
     shutil.copytree(HERE / 'props', out / 'props', dirs_exist_ok=True)
-    shutil.copyfile(HERE.parent / 'scene-light.js', out / 'scene-light.js')
+    for name in ('scene-light.js', 'fields.js'):
+        shutil.copyfile(HERE.parent / name, out / name)
     renderer = out / 'renderer.js'
     renderer.write_text(renderer.read_text().replace('../scene-light.js', './scene-light.js'))
+    for name in ('effects.js', 'looks.js'):
+        (out / name).write_text((out / name).read_text().replace('../fields.js', './fields.js'))
     (out / 'playground').mkdir(exist_ok=True)
     for name in ('controls.js', 'shot.js', 'ground.js'):
         source = (HERE.parent / 'playground' / name).read_text()

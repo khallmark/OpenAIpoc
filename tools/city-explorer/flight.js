@@ -230,8 +230,9 @@ function working(v){
  v.throttle=ease(v.throttle,v.goal?.7:.25);v.burner=ease(v.burner,v.goal&&fast?1:0);v.eased=battle.ticks;
  // Kept after the pulse is gone, because a cloak returns 1.5 s after the shot.
  if(fired)v.fired=fired.end-72;
- const near=Math.min(...battle.pulses.filter(p=>p.target===v).map(p=>p.end-battle.ticks));
- return {throttle:v.throttle,burner:v.burner,shot:(battle.ticks-(v.fired??-Infinity))/144,hit:clamp(1-near/14,0,1)};
+ // A shield flares as a pulse arrives, on the side it comes from.
+ const strikes=battle.pulses.filter(p=>p.target===v&&p.end-battle.ticks<14).map(p=>({way:bearing(v,[p.from.x,p.from.y,p.from.z]),age:0,power:1-(p.end-battle.ticks)/14}));
+ return {throttle:v.throttle,burner:v.burner,shot:(battle.ticks-(v.fired??-Infinity))/144,strikes};
 }
 function drawPatrol(focal){
  const horizon=Math.round(innerHeight/2-focal*Math.tan(tilt)),dusk=$('dusk').getAttribute('aria-pressed')==='true';

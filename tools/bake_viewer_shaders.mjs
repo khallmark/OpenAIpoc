@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { groundEffects } from './bake_ground_fx.mjs';
+import { uncloakedGLSL } from './city-explorer/fields.js';
 import { nearbyGLSL } from './city-explorer/scene-light.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
 import { casinoGLSL, GAME_CODES } from './city-explorer/ground/casino.js';
@@ -102,7 +103,7 @@ if (ground) {
         const models = readFileSync(join(root, 'models/live.js'), 'utf8')
             .split(/export function createPen/)[0]
             .replace(/^import .*$/gm, '');
-        const { vertex, fragment } = Function('nearbyGLSL', models + '\nreturn {vertex,fragment}')(nearbyGLSL);
+        const { vertex, fragment } = Function('nearbyGLSL', 'cloakGLSL', models + '\nreturn {vertex,fragment}')(nearbyGLSL, uncloakedGLSL);
         shaders.modelVertex = vertex(project);
         shaders.modelFragment = fragment(
             `uniform bool dusk;
