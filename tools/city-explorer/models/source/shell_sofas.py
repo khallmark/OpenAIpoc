@@ -7,7 +7,7 @@ from seat_parts import *
 
 USES = ["seat_parts.py"]
 RAKE = -0.26
-SEAT, BACK = [(8, 2.8), (8, 4.1), (7, 4.7), (-5.9, 4.7)], leaned([(-3.1, 4.4), (-3.1, 9.2), (-4.1, 10.1), (-6.1, 10.1)], RAKE, 4.5)
+SEAT, BACK = [(8, 2.8), (7.7, 4.4), (-5.9, 4.7)], leaned([(-3.1, 4.4), (-3.4, 9.7), (-6.1, 10.1)], RAKE, 4.5)
 SHELL = leaned([(-6, 9.4), (-6, 10.6), (-7.2, 10.6), (-7.5, 10.2), (-7.5, 1.6)], RAKE, 4.5)
 
 
@@ -25,14 +25,17 @@ def shell_seat(name, half, s, color):
             if sofa:
                 wide = (2 * half - 3.7) / 3
                 marks = [0.5 - half, wide - half, 2 * wide - half, room]
-            k.push([(-6.4, 0.8), (7.4, 0.8), (7.4, 3), (-6.4, 3)], 0.4 - half, half - 0.4, shell)
+            a, b = 0.4 - half, half - 0.4
+            k.face([(a, 7.4, 0.8), (b, 7.4, 0.8), (b, 7.4, 3), (a, 7.4, 3)], (0, 0, 2), shell)
+            k.face([(a, -6.4, 0.8), (b, -6.4, 0.8), (b, 7.4, 0.8), (a, 7.4, 0.8)], (0, 0, 2), shell)
+            k.face([(b, -6.4, 0.8), (b, 7.4, 0.8), (b, 7.4, 3), (b, -6.4, 3)], (0, 0, 2), shell)
             k.loft([[(x, *p) for p in SHELL] for x in (-half, half)], shell, (False, False), wrap=False)
             k.quilt(SEAT, (0, 3), marks, soft)
             k.quilt(BACK, (-5, 6), [*marks[:-1], half - 0.4], soft, corner=leaned([(-6.1, 4.4)], RAKE, 4.5)[0])
             k.quilt([(7.6, 2.8), (7.6, 6), (6.3, 6.9), (-6.5, 6.9)], (0, 3), [room, half - 0.12], soft, 0.9, 1)
             k.push([(7.4, 2.8), (7.9, 2.8), (7.9, 5.6), (7.4, 5.6)], room + 0.9, half - 0.9, shell)
             # The open end, with its short raised corner.
-            k.push([(-6.8, 0.9), (8.1, 0.9), (8.1, 4.6), (7.6, 4.9), (5.2, 4.9), (4.6, 3.4), (-6.8, 3.4)], -half, 0.5 - half, shell)
+            k.push([(-6.8, 0.9), (8.1, 0.9), (8.1, 4.8), (5.2, 4.9), (4.6, 3.4), (-6.8, 3.4)], -half, 0.5 - half, shell)
             # The shell's ends, each with a lip round the cushions.
             for x, low in ((-half, 3.4), (half, 1.6)):
                 lip = leaned([(-6, low), (-5.6, low), (-5.6, 10.6), (-6, 10.6)], RAKE, 4.5)
@@ -44,7 +47,7 @@ def shell_seat(name, half, s, color):
             for x in SIDES:
                 for y in (-5.2, 6.2):
                     a, b = x * (half - 1.6), 0.45
-                    k.push([(a - b, y - b), (a + b, y - b), (a + b, y + b), (a - b, y + b)], 0, 0.9, leg, (False, False), "z")
+                    k.push([(a - b, y - b), (a + b, y - b), (a, y + b)], 0, 0.9, leg, (False, False), "z")
         k.finish()
     return build
 
