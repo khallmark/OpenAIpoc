@@ -9,6 +9,9 @@ const WIDTH={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
 const SURFACES={plate:'steel',trim:'chrome',dark:'plastic',paint:'paint',suit:'fabric',grip:'plastic',visor:'glass',glass:'glass',
     glow:'glaze',skin:'matte',hide:'leather',vein:'leather',gill:'glaze',claw:'plastic'};
 
+// What a glow material draws, by the start of its name, such as `screen-sky`.
+const MOTIONS={screen:'screen',blink:'lamp'};
+
 const cross=([a,b,c],[d,e,f])=>[b*f-c*e,c*d-a*f,a*e-b*d];
 function matrix({matrix:m,rotation:[x,y,z,w]=[0,0,0,1],scale:s=[1,1,1],translation:t=[0,0,0]}) {
     return m ?? [
@@ -33,7 +36,8 @@ export function readModel(buffer) {
     const faces=[], materials=doc.materials.map(({name,emissiveFactor=[0,0,0],extensions,pbrMetallicRoughness:p={}})=>{
         const color=(p.baseColorFactor ?? [1,1,1]).slice(0,3), light=Math.max(...emissiveFactor)*(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
         // `shine` is how much light it gives off, in shares of its own color.
-        return {slot:name.split('.').at(-1),color,textured:p.baseColorTexture!==undefined,rough:p.roughnessFactor ?? 1,shine:light/Math.max(.001,...color)};
+        const [part,slot]=name.split('.').slice(-2);
+        return {slot,moves:slot==='glow' ? MOTIONS[part.split('-')[0]] : undefined,color,textured:p.baseColorTexture!==undefined,rough:p.roughnessFactor ?? 1,shine:light/Math.max(.001,...color)};
     });
     // The library has y up and z ahead of the nose. Maps are mirrored.
     const turn=([x,y,z])=>[x,z,y];
@@ -159,7 +163,7 @@ export function arrange(ids) {
 export function modelFaces(id) {
     const {faces,materials,coat}=modelOf(id);
     return faces.map(({corners,material,ink})=>{
-        const {slot,textured,rough,shine}=materials[material];
-        return {corners,ink,rough,shine,coated:Boolean(coat && textured),surface:SURFACES[slot] ?? 'matte'};
+        const {slot,moves,textured,rough,shine}=materials[material];
+        return {corners,ink,rough,shine,moves,coated:Boolean(coat && textured),surface:SURFACES[slot] ?? 'matte'};
     });
 }
