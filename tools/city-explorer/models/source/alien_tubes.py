@@ -181,9 +181,9 @@ def paints(name, openings):
         c = n.mix(n.math("MULTIPLY", free, n.math("MULTIPLY", n.ramp(lump, 0.5, 1.0), 0.6)), c, rgb(0x988C46))
         c = n.mix(n.math("MULTIPLY", free, n.math("MULTIPLY", n.ramp(lump, 0.5, 0.0), 0.6)), c, rgb(0x7C6F34))
         # Soft yellow and tan patches, as on the sprites. They stop short of an
-        # opening. Alien maps light up stronger yellows like lamps.
+        # opening. The yellow turns lime where the alien maps' glow reaches it.
         clear, blob = n.ramp(free, 0, 0.45), n.noise(0.17, 1)
-        for start, full, color in ((0.47, 0.36, 0x9C7A46), (0.53, 0.65, 0xAE8E4E)):
+        for start, full, color in ((0.47, 0.36, 0x9C7A46), (0.49, 0.7, 0xF4DA4A)):
             c = n.mix(n.math("MULTIPLY", clear, n.math("MULTIPLY", n.ramp(blob, start, full), 0.9)), c, rgb(color))
         return c, r, (n.math("MULTIPLY", free, n.math("SUBTRACT", lump, 0.5)), 0.6)
 
