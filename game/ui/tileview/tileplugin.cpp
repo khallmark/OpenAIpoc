@@ -647,12 +647,18 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			count.models += object.drawn == OA_DRAWN_MODEL;
 			count.sprites += object.drawn == OA_DRAWN_SPRITE;
 		}
-	auto image = mksp<RGBImage>(Vec2<unsigned>(size));
+	// A picture that has not changed is still on the GPU.
+	if (!sceneImage || sceneImage->size != Vec2<unsigned>(size) || !result.revision ||
+	    result.revision != revision)
 	{
-		RGBImageLock lock(image);
+		if (!sceneImage || sceneImage->size != Vec2<unsigned>(size))
+			sceneImage = mksp<RGBImage>(Vec2<unsigned>(size));
+		RGBImageLock lock(sceneImage);
 		std::memcpy(lock.getData(), result.rgba, size_t(size.x) * size.y * 4);
+		sceneImage->rendererPrivateData = nullptr;
+		revision = result.revision;
 	}
-	r.draw(image, {0, 0});
+	r.draw(sceneImage, {0, 0});
 	return true;
 }
 } // namespace OpenApoc

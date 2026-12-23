@@ -54,6 +54,9 @@ class CityGL
 		// With dynamic light: draw the finished picture from the scene's colour, normal and
 		// depth textures. The target has no depth of its own yet.
 		const std::function<void(const std::array<unsigned, 3> &)> *finish = nullptr;
+		// Fill what the city leaves empty and lend the picture until the next call, instead
+		// of copying it to `pixels`.
+		const Colour **opaque = nullptr;
 	};
 	// Tell a shader with NEARBY_LIGHT about the frame's shots and blasts.
 	static void nearby(unsigned program, const CityLight &light);

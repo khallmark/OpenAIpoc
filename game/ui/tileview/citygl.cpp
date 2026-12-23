@@ -6,6 +6,9 @@
 #endif
 #include "game/ui/tileview/explorergl.h"
 #include <algorithm>
+#include <cstring>
+#include <glm/common.hpp>
+#include <glm/vector_relational.hpp>
 #include <iostream>
 #include <unordered_map>
 
@@ -91,7 +94,8 @@ bool ExplorerGL::open()
 {
 	if (!eglBindAPI(EGL_OPENGL_ES_API))
 		return false;
-	if (!context)
+	const bool fresh = !context;
+	if (fresh)
 	{
 #ifdef __APPLE__
 		// ANGLE's default here is Apple's deprecated OpenGL. The values are
@@ -128,7 +132,20 @@ bool ExplorerGL::open()
 		const EGLint dims[] = {EGL_WIDTH, 1, EGL_HEIGHT, 1, EGL_NONE};
 		surface = eglCreatePbufferSurface(display, config, dims);
 	}
-	return surface && eglMakeCurrent(display, surface, surface, context);
+	if (!surface || !eglMakeCurrent(display, surface, surface, context))
+		return false;
+	if (fresh)
+	{
+		// Metal takes flat values from a triangle's first corner and GLES from its last. To
+		// bridge that, ANGLE rewrites the indices of every draw. All corners agree here, so
+		// ask for the first.
+		const auto extensions = reinterpret_cast<const char *>(glGetString(GL_EXTENSIONS));
+		const auto provoke =
+		    reinterpret_cast<void (*)(GLenum)>(eglGetProcAddress("glProvokingVertexANGLE"));
+		if (extensions && std::strstr(extensions, "GL_ANGLE_provoking_vertex") && provoke)
+			provoke(0x8E4D); // GL_FIRST_VERTEX_CONVENTION_ANGLE
+	}
+	return true;
 }
 
 bool ExplorerGL::resize(Vec2<int> size, int samples)
@@ -169,6 +186,28 @@ bool ExplorerGL::resize(Vec2<int> size, int samples)
 	return true;
 }
 
+// Lend the picture, bottom row first, until the next call. The GPU puts the pixels in
+// order: reading straight into the caller's memory leaves that to the CPU on some drivers.
+const Colour *ExplorerGL::lend(GLuint from)
+{
+	const auto size = viewport;
+	const GLsizeiptr bytes = GLsizeiptr(size.x) * size.y * 4;
+	if (!transfer)
+		glGenBuffers(1, &transfer);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, transfer);
+	if (lent)
+		glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+	if (lentSize != bytes)
+		glBufferData(GL_PIXEL_PACK_BUFFER, bytes, nullptr, GL_STREAM_READ);
+	lentSize = bytes;
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, from);
+	glReadPixels(0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+	lent = glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bytes, GL_MAP_READ_BIT);
+	glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+	glBindFramebuffer(GL_FRAMEBUFFER, frame);
+	return glGetError() == GL_NO_ERROR ? static_cast<const Colour *>(lent) : nullptr;
+}
+
 bool ExplorerGL::read(Colour *pixels)
 {
 	auto size = viewport;
@@ -178,15 +217,11 @@ bool ExplorerGL::read(Colour *pixels)
 		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, resolve);
 		glBlitFramebuffer(0, 0, size.x, size.y, 0, 0, size.x, size.y, GL_COLOR_BUFFER_BIT,
 		                  GL_NEAREST);
-		glBindFramebuffer(GL_READ_FRAMEBUFFER, resolve);
 	}
-	glReadPixels(0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
-	if (resolve)
-		glBindFramebuffer(GL_FRAMEBUFFER, frame);
-	for (int y = 0; y < size.y / 2; y++)
-		std::swap_ranges(pixels + y * size.x, pixels + (y + 1) * size.x,
-		                 pixels + (size.y - 1 - y) * size.x);
-	return glGetError() == GL_NO_ERROR;
+	auto picture = lend(resolve ? resolve : frame);
+	for (int y = 0; picture && y < size.y; y++)
+		std::copy_n(picture + size_t(size.y - 1 - y) * size.x, size.x, pixels + size_t(y) * size.x);
+	return picture;
 }
 
 struct CityGL::State : ExplorerGL
@@ -199,6 +234,8 @@ struct CityGL::State : ExplorerGL
 	GLuint caster = 0, sunFrame = 0, sunMap = 0, lit = 0;
 	std::array<GLuint, 3> targets{};
 	Vec2<int> litSize{};
+	GLuint backdrop = 0, screen = 0, upright = 0, uprightColor = 0;
+	Vec2<int> uprightSize{};
 	const CityLightMap *lightMap = nullptr;
 	struct Area
 	{
@@ -376,10 +413,24 @@ struct CityGL::State : ExplorerGL
 		glBindVertexArray(0);
 	}
 
+	static void look(GLuint program, const CityCamera &camera, Vec2<int> window, bool flight)
+	{
+		const double yaw = camera.yaw * pi / 180, pitch = camera.pitch * pi / 180;
+		const auto at = [program](const char *name) { return glGetUniformLocation(program, name); };
+		glUniform3f(at("center"), camera.center.x, camera.center.y, camera.center.z);
+		glUniform4f(at("angle"), cos(yaw), sin(yaw), sin(pitch),
+		            (flight ? 1 : sqrt(2. / 3)) * cos(pitch));
+		glUniform2f(at("scale"), camera.scale * 2 / window.x, camera.scale * 2 / window.y);
+	}
+
 	void draw(const CityCamera *camera = nullptr, bool reference = false,
 	          const FlightView *flight = nullptr, double visibility = 0,
-	          const Area *shaded = nullptr)
+	          const Area *shaded = nullptr, const Area *part = nullptr)
 	{
+		// The part of the picture that is drawn, in pixels from its middle.
+		const Area shown =
+		    part ? *part
+		         : Area{viewport.x * -.5, viewport.y * -.5, viewport.x * .5, viewport.y * .5};
 		double yaw = camera ? camera->yaw * pi / 180 : 0;
 		double pitch = camera ? camera->pitch * pi / 180 : 0;
 		double a = cos(yaw), b = sin(yaw), t = sin(pitch), c = sqrt(2. / 3) * cos(pitch);
@@ -409,9 +460,12 @@ struct CityGL::State : ExplorerGL
 				           r * std::abs(t) + half * ct +
 				               far * flight->window.y / (2 * camera->scale);
 			}
-			return std::abs(d.x * b - d.y * a) <= viewport.x / (2 * camera->scale) + batch.radius &&
-			       std::abs((d.x * a + d.y * b) * t - (80 - camera->center.z) * c) <=
-			           viewport.y / (2 * camera->scale) + batch.radius * t + 80 * c;
+			const double x = d.x * b - d.y * a, reach = batch.radius * t + batch.high / 2 * c;
+			const double y = (d.x * a + d.y * b) * t - (batch.high / 2 - camera->center.z) * c;
+			return x + batch.radius >= shown.left / camera->scale &&
+			       x - batch.radius <= shown.right / camera->scale &&
+			       y + reach >= shown.top / camera->scale &&
+			       y - reach <= shown.bottom / camera->scale;
 		};
 		for (bool custom : {false, true})
 		{
@@ -438,13 +492,13 @@ struct CityGL::State : ExplorerGL
 			for (auto &batch : custom ? instances : chunks)
 			{
 				if (!visible(batch))
+					continue;
+				// Vertices beside the picture cost less than another call.
+				if (batch.first - end > 10000)
 					flush();
-				else
-				{
-					if (first < 0)
-						first = batch.first;
-					end = batch.first + batch.count;
-				}
+				if (first < 0)
+					first = batch.first;
+				end = batch.first + batch.count;
 			}
 			flush();
 		}
@@ -684,6 +738,58 @@ struct CityGL::State : ExplorerGL
 		return glGetError() == GL_NO_ERROR;
 	}
 
+	// Finish the picture behind the city, as CityMesh::background() does, and lend it top
+	// row first.
+	const Colour *present()
+	{
+		if (!backdrop)
+		{
+			backdrop = link(R"(#version 300 es
+void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);})",
+			                R"(#version 300 es
+precision highp float;
+uniform vec2 size;
+out vec4 color;
+void main(){
+ vec2 p=gl_FragCoord.xy/size;
+ float radius=length(vec2(p.x-.5,.45-p.y))/length(vec2(.5,.55));
+ vec3 mid=vec3(16.,30.,48.);
+ color=vec4((radius<.71?mix(mid,vec3(40.,63.,84.),1.-radius/.71)
+                       :mix(mid,vec3(12.,23.,38.),min((radius-.71)/.29,1.)))/255.,1.);
+})");
+			if (!backdrop)
+				return nullptr;
+			glGenVertexArrays(1, &screen);
+			glGenFramebuffers(1, &upright);
+			glGenRenderbuffers(1, &uprightColor);
+		}
+		glUseProgram(backdrop);
+		glUniform2f(glGetUniformLocation(backdrop, "size"), viewport.x, viewport.y);
+		glDisable(GL_DEPTH_TEST);
+		glDisable(GL_CULL_FACE);
+		glEnable(GL_BLEND);
+		glBlendFunc(GL_ONE_MINUS_DST_ALPHA, GL_DST_ALPHA);
+		glBindVertexArray(screen);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+		glBindVertexArray(0);
+		glDisable(GL_BLEND);
+		glEnable(GL_DEPTH_TEST);
+		glUseProgram(program);
+
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, upright);
+		if (uprightSize != viewport)
+		{
+			glBindRenderbuffer(GL_RENDERBUFFER, uprightColor);
+			glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, viewport.x, viewport.y);
+			glFramebufferRenderbuffer(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
+			                          uprightColor);
+			uprightSize = viewport;
+		}
+		glBlitFramebuffer(0, 0, viewport.x, viewport.y, 0, viewport.y, viewport.x, 0,
+		                  GL_COLOR_BUFFER_BIT, GL_NEAREST);
+		return lend(upright);
+	}
+
 	bool beginLit(Vec2<int> size)
 	{
 		if (!lit)
@@ -713,6 +819,206 @@ struct CityGL::State : ExplorerGL
 		return true;
 	}
 
+#ifdef CITY_DEPTH
+	GLuint nearest = 0, keep = 0, keepDepth = 0;
+	std::array<GLuint, 2> keepColor{};
+	Vec2<int> keepSize{};
+	bool kept = false;
+	std::vector<float> keptGlow;
+	std::vector<Area> keptParts;
+	std::vector<double> last;
+	CityLight held{};
+
+	void hold(CityLight &light)
+	{
+		const auto close = [](Vec3<float> a, Vec3<float> b)
+		{ return glm::all(glm::lessThan(glm::abs(a - b), Vec3<float>(.002f))); };
+		auto sources = std::move(light.sources);
+		if (held.wet != light.wet || std::abs(held.night - light.night) >= .002f ||
+		    !close(held.sun, light.sun) || !close(held.sky, light.sky) ||
+		    !close(held.sunColor, light.sunColor))
+			held = light;
+		light = held;
+		light.sources = std::move(sources);
+	}
+
+	// Add a part of the picture. Join what overlaps, or it would be drawn twice.
+	static void join(std::vector<Area> &parts, Area area)
+	{
+		for (size_t i = 0; i < parts.size();)
+		{
+			const auto other = parts[i];
+			if (area.left > other.right || other.left > area.right || area.top > other.bottom ||
+			    other.top > area.bottom)
+			{
+				i++;
+				continue;
+			}
+			area = {std::min(area.left, other.left), std::min(area.top, other.top),
+			        std::max(area.right, other.right), std::max(area.bottom, other.bottom)};
+			parts.erase(parts.begin() + i);
+			i = 0;
+		}
+		parts.push_back(area);
+	}
+
+	// Leave out the shots and blasts whose light stays outside the picture. Returns the
+	// parts that the others light, in pixels from the middle.
+	static std::vector<Area> reach(CityLight &light, const CityCamera &camera, Vec2<int> size)
+	{
+		std::vector<Area> parts;
+		auto &list = light.sources;
+		const auto dark = [&](const CityLight::Source &source)
+		{
+			const auto a = camera.project(source.position),
+			           b = camera.project(source.position + source.tail);
+			const double r = source.radius * camera.scale + 1;
+			const Area area{std::max(std::min(a.x, b.x) - r, size.x * -.5),
+			                std::max(std::min(a.y, b.y) - r, size.y * -.5),
+			                std::min(std::max(a.x, b.x) + r, size.x * .5),
+			                std::min(std::max(a.y, b.y) + r, size.y * .5)};
+			if (area.left >= area.right || area.top >= area.bottom)
+				return true;
+			join(parts, area);
+			return false;
+		};
+		list.erase(std::remove_if(list.begin(), list.end(), dark), list.end());
+		return parts;
+	}
+
+	// Whether the last frame saw the city from here in this light.
+	bool seen(const CityCamera &camera, Vec2<int> size, Vec3<double> focus, const CityLight *light,
+	          bool dusk)
+	{
+		std::vector<double> now{camera.yaw,      camera.pitch,    camera.scale,   camera.center.x,
+		                        camera.center.y, camera.center.z, double(size.x), double(size.y),
+		                        focus.x,         focus.y,         focus.z,        double(dusk)};
+		if (light)
+			for (auto v : {light->sun, light->sunColor, light->sky,
+			               Vec3<float>(light->night, light->wet, 0)})
+				now.insert(now.end(), {v.x, v.y, v.z});
+		const bool same = now == last;
+		last = std::move(now);
+		return same;
+	}
+
+	// Find the nearest surface of each pixel first, so that the costly light is worked out
+	// once. Of two in one plane the first wins, as it would without this.
+	void lay(const CityCamera &camera, const Area *part = nullptr)
+	{
+		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
+		glUseProgram(nearest);
+		look(nearest, camera, viewport, false);
+		std::swap(program, nearest);
+		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+		draw(&camera, false, nullptr, 0, nullptr, part);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		std::swap(program, nearest);
+		glUseProgram(program);
+		glDepthFunc(GL_EQUAL);
+		glEnable(GL_STENCIL_TEST);
+		glStencilFunc(GL_EQUAL, 0, 255);
+		glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
+		draw(&camera, false, nullptr, 0, nullptr, part);
+		glDisable(GL_STENCIL_TEST);
+		glDepthFunc(GL_LESS);
+	}
+
+	void copy(GLuint from, GLuint to, int colours)
+	{
+		const auto blit = [size = viewport](GLbitfield what)
+		{ glBlitFramebuffer(0, 0, size.x, size.y, 0, 0, size.x, size.y, what, GL_NEAREST); };
+		glBindFramebuffer(GL_READ_FRAMEBUFFER, from);
+		glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
+		const GLenum all[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+		for (int i = 0; i < colours; i++)
+		{
+			GLenum one[] = {GL_NONE, GL_NONE};
+			one[i] = all[i];
+			glReadBuffer(all[i]);
+			glDrawBuffers(colours, one);
+			blit(GL_COLOR_BUFFER_BIT);
+		}
+		blit(GL_DEPTH_BUFFER_BIT);
+		glReadBuffer(all[0]);
+		glDrawBuffers(colours, all);
+	}
+
+	// Draw the city, or show it again while neither the camera nor the light has moved.
+	// `parts` are where shots and blasts light it. Only those follow their flicker.
+	void scenery(const CityCamera &camera, const CityLight *light, const std::vector<Area> &parts,
+	             bool same)
+	{
+		const GLuint target = light ? lit : frame;
+		const int colours = light ? 2 : 1;
+		std::vector<float> glow;
+		if (light)
+			for (const auto &s : light->sources)
+				for (auto v : {s.position, s.tail, s.color, Vec3<float>(s.radius, s.power, 0)})
+					glow.insert(glow.end(), {v.x, v.y, v.z});
+		if (!same)
+		{
+			kept = false;
+			lay(camera);
+			return;
+		}
+		if (!kept)
+		{
+			lay(camera);
+			if (!keep)
+			{
+				glGenFramebuffers(1, &keep);
+				glGenRenderbuffers(2, keepColor.data());
+				glGenRenderbuffers(1, &keepDepth);
+			}
+			if (keepSize != viewport)
+			{
+				glBindFramebuffer(GL_FRAMEBUFFER, keep);
+				for (int i = 0; i < 3; i++)
+				{
+					const GLuint name = i < 2 ? keepColor[i] : keepDepth;
+					glBindRenderbuffer(GL_RENDERBUFFER, name);
+					glRenderbufferStorage(GL_RENDERBUFFER, i < 2 ? GL_RGBA8 : GL_DEPTH24_STENCIL8,
+					                      viewport.x, viewport.y);
+					glFramebufferRenderbuffer(GL_FRAMEBUFFER,
+					                          i < 2 ? GL_COLOR_ATTACHMENT0 + i
+					                                : GL_DEPTH_STENCIL_ATTACHMENT,
+					                          GL_RENDERBUFFER, name);
+				}
+				keepSize = viewport;
+			}
+			copy(target, keep, colours);
+			glBindFramebuffer(GL_FRAMEBUFFER, target);
+			kept = true;
+		}
+		else
+		{
+			if (glow != keptGlow)
+			{
+				glBindFramebuffer(GL_FRAMEBUFFER, keep);
+				glEnable(GL_SCISSOR_TEST);
+				auto changed = keptParts;
+				for (const auto &part : parts)
+					join(changed, part);
+				for (const auto &part : changed)
+				{
+					const int left = int(std::floor(viewport.x * .5 + part.left)),
+					          right = int(std::ceil(viewport.x * .5 + part.right)),
+					          low = int(std::floor(viewport.y * .5 - part.bottom)),
+					          high = int(std::ceil(viewport.y * .5 - part.top));
+					glScissor(left, low, right - left, high - low);
+					lay(camera, &part);
+				}
+				glDisable(GL_SCISSOR_TEST);
+			}
+			copy(keep, target, colours);
+			glBindFramebuffer(GL_FRAMEBUFFER, target);
+		}
+		keptGlow = std::move(glow);
+		keptParts = parts;
+	}
+#endif
+
 	void lightUniforms(const CityLight &light, Vec3<double> focus)
 	{
 		glUniform1f(uniform("wet"), light.wet);
@@ -731,10 +1037,21 @@ struct CityGL::State : ExplorerGL
 		program = link(cityVertex, cityFragment);
 		if (!program)
 			return false;
+#ifdef CITY_DEPTH
+		nearest = link(cityVertex, cityDepth);
+		if (!nearest)
+			return false;
+#endif
 		glUseProgram(program);
 		glEnable(GL_DEPTH_TEST);
 		glFrontFace(GL_CW);
 		geometry(mesh, compact);
+#ifdef CITY_DEPTH
+		glUseProgram(nearest);
+		glUniform1i(glGetUniformLocation(nearest, "models"), 4);
+		glUniform1i(glGetUniformLocation(nearest, "sharedShapes"), compact);
+		glUseProgram(program);
+#endif
 		GLuint textures[4];
 		glGenTextures(4, textures);
 		for (int unit : {0, 1, 3, 2})
@@ -792,13 +1109,14 @@ struct CityGL::State : ExplorerGL
 		return glGetError() == GL_NO_ERROR;
 	}
 
-	void paint(const CityMesh &mesh, const std::vector<Colour> &palette, bool dusk)
+	// Whether the picture changed.
+	bool paint(const CityMesh &mesh, const std::vector<Colour> &palette, bool dusk)
 	{
 		if (!mesh.scene.swatches.empty())
 		{
 			int shift = dusk ? 0 : 12;
 			if (shift == swatchShift)
-				return;
+				return false;
 			swatchShift = shift;
 			std::vector<Colour> data;
 			data.reserve(mesh.scene.swatches.size());
@@ -810,10 +1128,10 @@ struct CityGL::State : ExplorerGL
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 4096, data.size() / 4096, 0, GL_RGBA,
 			             GL_UNSIGNED_BYTE, data.data());
 			glGenerateMipmap(GL_TEXTURE_2D);
-			return;
+			return true;
 		}
 		if (colours == palette)
-			return;
+			return false;
 		colours = palette;
 		auto indexed = palette;
 		indexed.resize(256);
@@ -830,6 +1148,7 @@ struct CityGL::State : ExplorerGL
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA,
 		             GL_UNSIGNED_BYTE, data.data());
 		glGenerateMipmap(GL_TEXTURE_2D);
+		return true;
 	}
 };
 
@@ -859,7 +1178,7 @@ bool CityGL::renderCraft(int model, int facing, double bank, double pitch, Vec2<
 bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> size,
                     const std::vector<Colour> &palette, Colour *pixels, Settings settings)
 {
-	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish] = settings;
+	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish, opaque] = settings;
 	if (mesh.scene.swatches.empty() && mesh.scene.atlas.size() != atlasWidth * atlasHeight)
 		return false;
 	RestoreContext restore;
@@ -868,12 +1187,23 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 	auto &s = *state;
 	if (!s.open() || (!s.program && !s.init(mesh, map != nullptr)) || !s.resize(size))
 		return false;
+#ifdef CITY_DEPTH
+	// The clock moves the light a little each frame. Hold it until that would show.
+	if (light)
+		s.hold(*light);
+	const auto parts = light ? s.reach(*light, camera, size) : std::vector<State::Area>{};
+#endif
 	if (map && (!s.prepareLight(*map) || !s.castSun(camera, size, light)))
 		return false;
 	glBindFramebuffer(GL_FRAMEBUFFER, s.frame);
 	if (light && !s.beginLit(size))
 		return false;
+#ifdef CITY_DEPTH
+	const bool painted = s.paint(mesh, palette, dusk);
+	const bool same = s.seen(camera, size, focus, light, dusk) && !painted;
+#else
 	s.paint(mesh, palette, dusk);
+#endif
 	auto window = flight ? flight->window : size;
 	bool moving = flight && flight->moving;
 	double visibility =
@@ -892,13 +1222,8 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 	int mode = style == CityMesh::Style::Projection ? 1 : style == CityMesh::Style::Voxels ? 2 : 0;
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, upscale ? GL_LINEAR : GL_NEAREST);
 	glViewport(0, flight ? flight->offset : 0, size.x, size.y);
-	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-	double yaw = camera.yaw * pi / 180, pitch = camera.pitch * pi / 180;
 	glUniform1i(s.uniform("flight"), flight != nullptr);
-	glUniform3f(s.uniform("center"), camera.center.x, camera.center.y, camera.center.z);
-	glUniform4f(s.uniform("angle"), cos(yaw), sin(yaw), sin(pitch),
-	            (flight ? 1 : sqrt(2. / 3)) * cos(pitch));
-	glUniform2f(s.uniform("scale"), camera.scale * 2 / window.x, camera.scale * 2 / window.y);
+	s.look(s.program, camera, window, flight);
 	glUniform1i(s.uniform("lighting"), lighting && (!moving || flight->quality > .6));
 	glUniform1i(s.uniform("dusk"), dusk);
 	glUniform1i(s.uniform("upscale"), upscale);
@@ -909,8 +1234,15 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		s.lightUniforms(*light, focus);
 	else if (map)
 		glUniform1i(s.uniform("nearbyCount"), 0);
+#ifdef CITY_DEPTH
+	s.scenery(camera, light, parts, same);
+	// Start on the city while the objects are still being worked out.
+	glFlush();
+#else
+	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	if (!flight || flight->model < 0)
 		s.draw(&camera, mode != 0, flight, visibility);
+#endif
 #ifdef CITY_FLIGHT
 	if (flight)
 		s.patrol(*flight, dusk);
@@ -939,6 +1271,8 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		glActiveTexture(GL_TEXTURE0);
 		glUseProgram(s.program);
 	}
+	if (opaque)
+		return *opaque = s.present();
 	return s.read(pixels);
 }
 
