@@ -5,12 +5,13 @@
 // Driven by capture.mjs: fetch jobs, render each view, post the pixels back.
 import { T, createStage, load, detail, pose, attach, wear, bounds, camera } from "./stage.js";
 import { oldVersions, align, drawOld } from "./old.js";
-import { createEffects } from "./effects.js";
+import { openEffects } from "./effects.js";
 const canvas = document.getElementById("c");
 const stage = createStage(canvas);
 stage.renderer.setPixelRatio(1);
 const say = (text) => fetch("/log", { method: "POST", body: text });
 addEventListener("unhandledrejection", (e) => say("FAILED " + (e.reason?.stack ?? e.reason)).then(() => fetch("/done", { method: "POST" })));
+const createEffects = await openEffects();
 for (const job of await (await fetch("/jobs")).json()) {
   stage.pivot.clear();
   const model = await load(job.model, job.base);

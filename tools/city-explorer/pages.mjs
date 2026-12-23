@@ -125,7 +125,7 @@ for(const file of ['city','ground','controls','shot'])files.set(`playground/${fi
 // The model library, its page with every version side by side, and the viewer
 // code that draws the old ones.
 const shelf=readdirSync(new URL('models/glb/',import.meta.url)).filter(f=>f.endsWith('.glb'));
-files.set('models/legacy-weapons.glb',readFileSync(new URL('models/legacy-weapons.glb',import.meta.url)));
+for(const file of ['legacy-weapons.glb','effects.glb'])files.set('models/'+file,readFileSync(new URL('models/'+file,import.meta.url)));
 for(const file of ['index.html','stage.js','live.js','effects.js','old.js','spec.json','checklist.json',...readdirSync(new URL('models/vendor/',import.meta.url)).map(f=>'vendor/'+f)])files.set('models/'+file,source('models/'+file));
 for(const file of readdirSync(new URL('models/shots/',import.meta.url)).filter(f=>f.endsWith('.webp')))files.set('models/shots/'+file,readFileSync(new URL('models/shots/'+file,import.meta.url)));
 for(const file of shelf)files.set('models/glb/'+file,readFileSync(new URL('models/glb/'+file,import.meta.url)));
