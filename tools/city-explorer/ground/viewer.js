@@ -1,9 +1,10 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
-import {breakage, loose} from './debris.js';
+import {breakage, breaks, loose} from './debris.js';
 import {inks, modelsOf, propModels} from './props.js';
 import {loadModels} from './library.js';
+import {surfaceMap} from './surfaces.js';
 import {mountGround} from '../playground/ground.js';
 let range;
 
@@ -202,8 +203,9 @@ function climate(id) {
 function dress() {
     props[look] ??= propModels(prepared, look);
     const {vertices, coat, coats} = props[look];
-    gpu.setAtlas({...prepared, vertices, coat, coats});
+    gpu.setAtlas({...prepared, vertices, coat, coats, surfaces: look === 'enhanced' ? surfaceMap(prepared) : null});
     if (look === 'enhanced') fetchProps(prepared);
+    if (look === 'enhanced' && breaks(prepared.set.id)) pieces ??= fetchPieces();
 }
 // Library models arrive after the map. Their places stay empty until then, and
 // when one cannot be loaded the page says so.
@@ -217,6 +219,17 @@ async function fetchProps(wanted) {
     dress();
     if (map) gpu.setMap(props[look].scene(map));
     draw();
+}
+// What Enhanced breaks into, for the tilesets that need it. A fight without the
+// file shows its holes, but nothing lies in them.
+async function fetchPieces() {
+    try {
+        gpu.setPieces(await (await import('./pieces.js')).openPieces());
+        draw();
+    } catch (e) {
+        console.error('The broken pieces could not be loaded.', e);
+        note('Broken pieces could not be loaded. Reload the page to try again.');
+    }
 }
 function chooseLook(name) {
     if (name === look) return;

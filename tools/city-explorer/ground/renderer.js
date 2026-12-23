@@ -817,7 +817,7 @@ vec3 propSurface(vec3 paint) {
     float pixelSize=max(length(dFdx(p)),length(dFdy(p)));
     float detail=1.-smoothstep(.12,.7,pixelSize), micro=1.-smoothstep(.04,.2,pixelSize);
     float blot=noise(p.xy*.35+p.z*.21)-.5, speck=noise(p.xy*5.+p.z*3.7)-.5;
-    vec4 m=finishes[coating];
+    vec4 m=finishes[min(coating,15)]; // 16 brings its own
     if (coating==1) {
         // Powder coat with a faint orange peel.
         n=normalize(n+.035*micro*(vec3(noise(p.xy*7.+p.z*7.),noise(p.yx*7.+p.z*6.+9.),noise(p.xy*6.-p.z*7.+4.))-.5));
@@ -851,8 +851,7 @@ vec3 propSurface(vec3 paint) {
     else if (coating==14) {
         float vein=abs(noise(p.xy*.5+p.z*.4)+.5*noise(p.yx*1.3-p.z*.9)-.75);
         paint*=mix(.93,1.,smoothstep(0.,.16,vein));
-        m=vec4(.12,.14,0.,0.);
-    } else if (coating==15) m=vec4(.7,.02,0.,.1);
+    }
     float corner=1.;
     bool shines=coating==16 && grainway.x<0.;
     if (shines) m=vec4(max(.05,grainway.z),mix(.18,.015,grainway.z),0.,0.);
@@ -919,7 +918,8 @@ void shade() {
     if (passView==5) {
         vec4 paint=texelFetch(atlas,ivec2(paintUV()*across),0);
         if ((decal || (cutout!=0 && !glazing)) && paint.a<.5) discard;
-        int shown=coating>=0 ? coating+1 : known;
+        // A library model's picture has no name, but its lamps are lights.
+        int shown=coating==16 ? (grainway.x<0. ? 17 : 0) : coating>=0 ? coating+1 : known;
         color=vec4(chartOf(shown)*(.62+.38*abs(dot(normal,normalize(vec3(.35,.55,.8))))),1.);
         return;
     }
@@ -1697,6 +1697,14 @@ function halved(from, size) {
     return out;
 }
 
+// Enhanced compiles the scene again with this in front, so Vanilla and the
+// native viewer run the same code as before.
+const surfaceHeader = `#version 300 es
+#define SURFACES
+precision highp float;
+${sheenGLSL}
+${chartGLSL}`;
+
 export function renderer(canvas) {
     // The opaque scene is cached offscreen. Animated frames redraw only the
     // composite, glass, lift light, rain and lightning on top of it.
@@ -1745,18 +1753,42 @@ export function renderer(canvas) {
     gl.uniform1i(rain.skyDepth, 6);
     gl.useProgram(caster.program);
     gl.uniform1i(caster.casting, true);
-    for (const pass of [still, uniforms]) {
-        gl.useProgram(pass.program);
-        gl.uniform1i(pass.sunDepth, 1);
-        gl.uniform1i(pass.skyDepth, 6);
-        gl.uniform1i(pass.oddGlass, 8);
-        gl.uniform1i(pass.evenGlass, 9);
-        gl.uniform1i(pass.lampLight, LAMP_LIGHT);
-        gl.uniform1i(pass.lampGlow, LAMP_GLOW);
-        gl.uniform1i(gl.getUniformLocation(pass.program,'materials'),5);
-        gl.uniform1i(gl.getUniformLocation(pass.program,'coatColor'),COATS);
-        gl.uniform1i(gl.getUniformLocation(pass.program,'coatForm'),COATS+1);
-        gl.uniform1i(gl.getUniformLocation(pass.program,'nearbyWalls'),LIGHT_WALLS);
+    function bindUnits() {
+        gl.useProgram(composite.program);
+        for (const [name, unit] of [['image',2],['normals',3],['sceneDepth',4],['windows',7],['nearbyWalls',LIGHT_WALLS],['traits',15]]) gl.uniform1i(composite[name], unit);
+        for (const pass of [still, uniforms]) {
+            gl.useProgram(pass.program);
+            gl.uniform1i(pass.sunDepth, 1);
+            gl.uniform1i(pass.skyDepth, 6);
+            gl.uniform1i(pass.oddGlass, 8);
+            gl.uniform1i(pass.evenGlass, 9);
+            gl.uniform1i(pass.lampLight, LAMP_LIGHT);
+            gl.uniform1i(pass.lampGlow, LAMP_GLOW);
+            gl.uniform1i(gl.getUniformLocation(pass.program,'materials'),5);
+            gl.uniform1i(gl.getUniformLocation(pass.program,'coatColor'),COATS);
+            gl.uniform1i(gl.getUniformLocation(pass.program,'coatForm'),COATS+1);
+            gl.uniform1i(gl.getUniformLocation(pass.program,'nearbyWalls'),LIGHT_WALLS);
+        }
+    }
+    bindUnits();
+    // Both looks keep their programs. Enhanced builds its own on first use.
+    const looks = {plain:{uniforms, still, composite}};
+    let named = false;
+    function useSurfaces(on) {
+        if (on === named) return;
+        named = on;
+        if (on && !looks.named) {
+            const rich = source => source.replace('#version 300 es', () => surfaceHeader);
+            looks.named = {uniforms:link(rich(fragment), vertex, names),
+                still:link(rich(fragment.replace('#define NEARBY_WALLS', '')), vertex, names),
+                composite:link(rich(compositeFragment), fullScreen, compositeNames)};
+            looks.named.uniforms.spin = gl.getUniformLocation(looks.named.uniforms.program,'spin');
+            ({uniforms, still, composite} = looks.named);
+            bindUnits();
+        }
+        ({uniforms, still, composite} = on ? looks.named : looks.plain);
+        // The scene gains or loses the picture that holds each surface's traits.
+        targetW = null;
     }
     const depth = gl.createTexture(), shadow = gl.createFramebuffer(), resolution = window.touchGPU ? 1024 : 1536;
     gl.activeTexture(gl.TEXTURE1);
@@ -1834,7 +1866,8 @@ export function renderer(canvas) {
         });
         gl.activeTexture(gl.TEXTURE0);
     }
-    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops, coat, coats}) {
+    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops, surfaces, coat, coats}) {
+        useSurfaces(!!surfaces);
         rotor = fan;
         finishes = walls ?? [];
         rims = tops ?? [];
