@@ -304,12 +304,13 @@ function makeFleet(){
   gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4-i,gl.FLOAT,false,28,i*16);
  }
  gl.bindVertexArray(null);
- function place(part,[x,y,z,a],roll,pitch){
+ // `who` is the craft itself: it keeps its level of detail between frames.
+ function place(part,[x,y,z,a],roll,pitch,who=part){
   const [first,count,offset,compact]=part,next=remastered?.models.get(part);
   const u=Math.cos(a),v=Math.sin(a),c=Math.cos(roll),s=Math.sin(roll),b=Math.cos(pitch),t=Math.sin(pitch);
   const pose=[u*c-v*s*t,v*c+u*s*t,-s*b,-v*b,u*b,t,u*s+v*c*t,v*s-u*c*t,c*b];
   if(arriving)return;
-  if(next)return remastered.draw(next,[x,y,z],pose);
+  if(next)return remastered.draw(next,[x,y,z],pose,who);
   gl.uniform3f(uniform('origin'),x,y,z);
   gl.uniformMatrix3fv(uniform('pose'),false,pose);
   if(hangar.hidden&&!paused&&quality<.8)gl.drawElements(gl.TRIANGLES,compact,gl.UNSIGNED_INT,offset*4);
@@ -345,7 +346,7 @@ let remastered,arriving=false;
 const REMASTERED={bike:'Hoverbike',valk:'Valkyrie Interceptor',hawk:'Hawk Air Warrior',scout:'Alien Scout'};
 async function remaster(fleet){
  const restore=()=>{gl.useProgram(fleet.shader);gl.bindVertexArray(fleet.vao)};
- const [{T:{Box3,Matrix4,Vector3},load,attach},{createPen},{createEffects,devices},rows]=await Promise.all([import('./models/stage.js'),import('./models/live.js'),import('./models/effects.js'),
+ const [{T:{Box3,Matrix4,Vector3},load,attach},{createPen},{createEffects,devices},{perspective},rows]=await Promise.all([import('./models/stage.js'),import('./models/live.js'),import('./models/effects.js'),import('./models/tiers.js'),
   fetch('models/checklist.json').then(r=>r.json())]);
  const finished=rows.filter(r=>r.model&&r.state!=='blockout'),named=new Map(finished.map(r=>[r.name,r.model])),models=new Map();
  const pen=createPen(gl,{project:sunlight+projection,finish:`
@@ -408,12 +409,16 @@ async function remaster(fleet){
   models.set(fleet[key],loan.model);
   return loan.model;
  }
+ // Device pixels per unit at a craft's nearest point.
+ let pixels=()=>Infinity;
+ const held=new WeakMap();
  remastered={models,fitted,outfit,lend,release:pen.release,
   devices:rows.filter(r=>devices.includes(r.model)).map(r=>r.name),
   others:finished.filter(r=>/craft|ships|vehicles$/.test(r.group)&&!Object.values(REMASTERED).includes(r.name)).map(r=>r.name),
-  view({center,angle,flight,studio=false,sceneLight,...rest}){
-   const [a,b,t,c]=angle,k=Math.sqrt(2/3);
-   pen.use({...rest,night:rest.moonlight,sceneLight:sceneLight?craftLight(sceneLight):null,center,angle,flight,squash:[1,1,k],ortho:!flight,
+  view({center,angle,flight,studio=false,sceneLight,scale,...rest}){
+   const [a,b,t,c]=angle,k=Math.sqrt(2/3),half=scale[1]*gl.drawingBufferHeight/2;
+   pixels=([x,y,z],radius)=>flight?perspective(half,-((x-center[0])*a+(y-center[1])*b)*c-(z-center[2])*k*t-radius):half;
+   pen.use({...rest,scale,night:rest.moonlight,sceneLight:sceneLight?craftLight(sceneLight):null,center,angle,flight,squash:[1,1,k],ortho:!flight,
     eye:flight?[center[0],center[1],center[2]*k]:[a*c,b*c,t],
     sun:[-.539,.27,.798],sunColor:studio?[1.5,1.46,1.38]:[1.8,1.7,1.55],
     sky:studio?[.4,.43,.49]:[.34,.4,.48],ground:studio?[.17,.165,.165]:[.12,.115,.11]});
@@ -422,10 +427,11 @@ async function remaster(fleet){
   // Move the fans, fire and lights of a craft; see models/effects.js.
   effects:part=>models.get(part)?.effects,
   // Library axes are X to port, Y up and the nose along Z.
-  draw(model,[x,y,z],p){
-   const r=Math.sqrt(1.5);
+  draw(model,at,p,who){
+   if(!held.has(who))held.set(who,new WeakMap());
+   const r=Math.sqrt(1.5),[x,y,z]=at;
    pen.use({});
-   pen.draw(model,new Matrix4().set(p[0],p[6],p[3],x, p[1],p[7],p[4],y, p[2]*r,p[8]*r,p[5]*r,z, 0,0,0,1));
+   pen.draw(model,new Matrix4().set(p[0],p[6],p[3],x, p[1],p[7],p[4],y, p[2]*r,p[8]*r,p[5]*r,z, 0,0,0,1),pixels(at,model.radius),held.get(who));
    restore();
   }};
 }

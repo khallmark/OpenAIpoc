@@ -52,6 +52,8 @@
 !/models/compare.py
 !/models/shots.py
 !/models/sprites.py
+!/models/tiers.py
+!/models/levels.py
 !/models/spec.json
 !/models/checklist.json
 !/models/versions.json

@@ -152,7 +152,7 @@
   <div id="controls"></div>
 </aside>
 <script type="module">
-import { T, createStage, load, play as start, release, attach, steady, wear, bounds, camera } from "./stage.js";
+import { T, createStage, load, adapt, detail, play as start, release, attach, steady, wear, bounds, camera } from "./stage.js";
 import { oldVersions, hulls, align, drawOld } from "./old.js";
 import { createEffects } from "./effects.js";
 import { lab, trial, openLab } from "../vehicles/hull.js";
@@ -192,7 +192,7 @@ const called = (id) => ({ megapol: "Megapol armour", "xcom-agent": "X-COM agent"
 // `current` is the rebuilt model that every viewer draws. `new` is the first
 // draft of it, and `old` what the viewers drew before. Those two are for reference.
 const VERSIONS = { sprite: "Sprite", plate: "UFOpaedia", current: "3D model", new: "First draft", old: "Old model" };
-const state = { id: "", category: "", faction: "", yaw: Math.PI / 4, pitch: Math.PI / 6, zoom: 1, surface: "finished", light: "day", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, weapon: "", over: "", engine: "cruise", fire: false, active: false, shown: { sprite: true, plate: true, current: true, new: false, old: false }, version: 0, view: "", unscaled: false };
+const state = { id: "", category: "", faction: "", yaw: Math.PI / 4, pitch: Math.PI / 6, zoom: 1, surface: "finished", light: "day", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, weapon: "", over: "", engine: "cruise", fire: false, active: false, shown: { sprite: true, plate: true, current: true, new: false, old: false }, version: 0, view: "", unscaled: false, detail: "" };
 let model, first, effects = [], fired = 0, worked = 0, old, versions = [], frame = null, middle = null, tall = 10, wide = 10, high = 10, job = 0, stale = true;
 const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
 // Ten posable bodies that the suits are cut to. Nothing of them is fetched
@@ -289,6 +289,12 @@ function clear() {
   effects = [];
 }
 
+/** The triangles of a model and what it carries, at each level of detail. */
+function levelsOf(item) {
+  const all = [];
+  item?.root.traverse((o) => { if (o.isMesh) all.push((o.geometry.levels ?? [o.geometry]).map((g) => g.index.count / 3)); });
+  return Array.from({ length: Math.max(0, ...all.map((n) => n.length)) }, (_, k) => all.reduce((sum, n) => sum + n[Math.min(k, n.length - 1)], 0));
+}
 /** Load a model with its loadout. `base` is the folder of the version; what it carries is always current. */
 async function equip(id, base, mine) {
   const kept = loadout(), body = base === "glb/" && worn(), suit = (name) => (body ? load(`${body}.${name}`, "humans/glb/") : load(name));
@@ -625,6 +631,8 @@ function options(info) {
     if (has.device) list.push(tick("active", "Devices switched on", state.active, now("active")));
     if (!model.clips.length) list.push(tick("play", "Play", state.play, (v) => { state.play = v; if (!v) work(); }));
   }
+  const steps = levelsOf(model);
+  if (steps.length > 1) list.push(pick("detail", "Detail", [["", "Follows the zoom"], ...steps.map((n, k) => [String(k), `${k ? `Level ${k}` : "Full"}: ${n.toLocaleString()} triangles`])], state.detail, (v) => { state.detail = v; stale = true; }));
   if (names.get(state.id).damaged) list.push(tick("damaged", "Damaged", state.damaged, (v) => { state.damaged = v; show(); }));
   if (info.inferred) list.push(make("p", { textContent: `Not shown in the original art: ${info.inferred.join("; ")}.` }));
   const heading = (textContent) => make("h3", { textContent });
@@ -848,7 +856,10 @@ stage.renderer.setAnimationLoop(() => {
       else renderer.clear();
       continue;
     }
-    if (model) model.root.visible = key === "current";
+    if (model) {
+      model.root.visible = key === "current";
+      if (state.detail) detail(model.root, +state.detail); else adapt(model.root, scale * ratio);
+    }
     if (first) first.root.visible = key === "new";
     renderer.render(stage.scene, eye);
   }

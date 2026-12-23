@@ -31,6 +31,13 @@
     "ufo": { "triangles": 16000, "texture": 1024 },
     "pod": { "triangles": 8000, "texture": 512 }
   },
+  "tiers": "7c940104c984f5b864389beff696e815f7ac537c843e5c4f9f8793ce75514b0f",
+  "fullOnly": {
+    "cargo-module": "tread bars and flat plates that all show: 96% of the triangles are needed",
+    "energy-pod": "thin glass, cage bars and glowing cores: all of the triangles are needed",
+    "medi-kit": "868 triangles, many of them in the keys: 92% are needed",
+    "passenger-module": "seats and frames of flat plates: 93% of the triangles are needed"
+  },
   "parts": ["body", "legs", "helmet", "left_arm", "right_arm"],
   "rigs": {
     "humanoid": ["root", "hips", "spine", "chest", "neck", "head",
@@ -66,5 +73,5 @@
     "ufo": [],
     "pod": ["mount"]
   },
-  "extensions": ["KHR_materials_emissive_strength"]
+  "extensions": ["KHR_materials_emissive_strength", "MSFT_lod"]
 }

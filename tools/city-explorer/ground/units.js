@@ -12,11 +12,6 @@ const WORN = ['X-COM Agent (Human)', 'Megapol Body Armor', 'Marsec Body Unit', '
 // The default camera looks along this diagonal, so the line-up faces it.
 const YAW = Math.PI/4, TO_CAMERA = [Math.cos(YAW)*Math.cos(Math.PI/6), Math.sin(YAW)*Math.cos(Math.PI/6), Math.sin(Math.PI/6)/RISE];
 
-// Device pixels to a unit below which a soldier needs only the next level of
-// detail. A level holds until the zoom is a tenth past its limit, so a view at
-// the limit does not flicker between two.
-const SIMPLER = [9, 4.5];
-
 // The frame's light is that of a sheltered room. Scale it as the scene shader
 // lights a floor at the same point: under the sky or a roof, in sun or shadow.
 const shelter = `
@@ -182,11 +177,12 @@ export async function openUnits(gl, redraw) {
         });
     }
 
-    let lod = 0;
+    // The view has no perspective, so all copies of a model share its level of detail.
+    let size = Infinity;
+    const draw = (model, place) => pen.draw(model, place, size, model.held ??= new WeakMap());
     function light({rig, hazy, front, angle, scale, pan, center, sceneLight = groundLight(rig, RISE, [])}) {
-        const [cos, sin, tilt, rise] = angle, size = scale[0]*gl.drawingBufferWidth/Math.SQRT2;
-        while (lod < SIMPLER.length && size < SIMPLER[lod]) lod++;
-        while (lod && size > SIMPLER[lod-1]*1.1) lod--;
+        const [cos, sin, tilt, rise] = angle;
+        size = scale[0]*gl.drawingBufferWidth/Math.SQRT2;
         pen.use({angle, scale, pan, center, room: rig.room, open: rig.sky, key: rig.key, fog: rig.fog, haze: hazy ? rig.haze[0] : 0, front,
             sceneLight, ortho: true, eye: [cos*rise, sin*rise, tilt]});
     }
@@ -199,7 +195,7 @@ export async function openUnits(gl, redraw) {
             // Missiles stand on their tails in the library. Lay them along the way.
             const place = stand(at, Math.atan2(dir[1], dir[0]));
             place.multiply(new T.Matrix4().makeRotationX(roll || Math.PI/2-Math.atan2(dir[2]*RISE, Math.hypot(dir[0], dir[1]))));
-            pen.draw(model, place);
+            draw(model, place);
         }
         for (const u of soldiers) {
             const see = u.fade ?? 1;
@@ -223,11 +219,11 @@ export async function openUnits(gl, redraw) {
             const feet = [u.at[0], u.at[1], u.at[2]-9], place = stand(feet, yaw);
             if (view.lampLit) pen.use({sceneLight: view.lampLit(u.at)});
             veil(person, see);
-            pen.draw(person, place, lod);
+            draw(person, place);
             view.spots.push([...feet, 9]);
             const hand = place.multiply(person.root.getObjectByName('grip_r').matrixWorld);
             // A weapon's origin is its grip.
-            if (gun) { veil(gun, see); pen.draw(gun, hand); }
+            if (gun) { veil(gun, see); draw(gun, hand); }
             else if (!u.empty && arms[u.weapon]) {
                 const [left, up, barrel, at] = [0,1,2,3].map(i => new T.Vector3().setFromMatrixColumn(hand, i).multiply(new T.Vector3(1,1,RISE)).toArray());
                 build(boxes, arms[u.weapon], at, barrel, left.map(v => -v), up);
@@ -297,7 +293,7 @@ export async function openUnits(gl, redraw) {
             pose(model, [['idle', (time ?? 0)/1000 + (time==null ? 0 : i*1.3), 1]]);
             if (view.lampLit) pen.use({sceneLight: view.lampLit([at[0], at[1], at[2]+9])});
             veil(model, 1); // The firefight may have left it cloaked.
-            pen.draw(model, stand(at, YAW), lod);
+            draw(model, stand(at, YAW));
             view.spots.push(spot);
         });
         return true;

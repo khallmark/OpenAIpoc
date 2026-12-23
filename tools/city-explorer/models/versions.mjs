@@ -12,6 +12,10 @@ const git = (...args) => execFileSync("git", args, { cwd: HERE, maxBuffer: 1 << 
 
 function open(glb) {
   const size = glb.readUInt32LE(12), json = JSON.parse(glb.subarray(20, 20 + size));
+  // The full model alone: its simpler levels are no change of the model.
+  const { levels } = json.scenes[0].extras.openapoc;
+  if (levels) for (const [kind, count] of Object.entries(levels.own)) json[kind].length = count;
+  for (const n of json.nodes) if (n.extensions?.MSFT_lod) delete n.extensions;
   return { json, bin: glb.subarray(28 + size) };
 }
 

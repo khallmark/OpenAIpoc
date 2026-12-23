@@ -255,7 +255,7 @@ function drawPatrol(focal){
  const away=v=>Math.hypot(v.x-X,v.y-Y,v.z-Z);
  for(const v of battle.actors.filter(v=>v!==rider).sort((m,n)=>away(n)-away(m))){
   remastered?.effects(fleet[v.model])?.pose(clock,working(v));
-  fleet.place(fleet[v.model],[v.x,v.y,v.z,v.angle+Math.PI/2],v.bank,v.pitch);
+  fleet.place(fleet[v.model],[v.x,v.y,v.z,v.angle+Math.PI/2],v.bank,v.pitch,v);
  }
  activeProgram=scene;gl.useProgram(scene);
  for(const {from,to,source,end} of battle.pulses){

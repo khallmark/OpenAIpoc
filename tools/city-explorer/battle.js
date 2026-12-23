@@ -740,7 +740,7 @@ function drawBattle(a,b,tilt,c,w,h,width,height){
   const flying=scene.crafts.filter(craft=>t>=craft.from&&t<craft.to).map(craft=>({craft,q:pose(craft,t)}));
   for(const {craft,q} of flying.sort((m,n)=>near(m)-near(n))){
    remastered?.effects(fleet[craft.model])?.pose(t,equipmentAt(craft,t));
-   fleet.place(fleet[craft.model],[q.x,q.y,q.z,q.angle+Math.PI/2],q.bank,q.pitch);
+   fleet.place(fleet[craft.model],[q.x,q.y,q.z,q.angle+Math.PI/2],q.bank,q.pitch,craft);
   }
  }
  const count=alphaCount+addCount;

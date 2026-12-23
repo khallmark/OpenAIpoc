@@ -13,7 +13,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "source")]
+sys.path[:0] = [str(HERE), str(HERE.parent / "source"), str(HERE.parent)]
 sys.dont_write_bytecode = True
 
 import bpy
@@ -23,6 +23,7 @@ import fitting
 import floor_parts
 import humanoid_clips as clips
 import kit
+import levels
 import refit
 from fit import fitted
 from moves import Moves
@@ -198,7 +199,7 @@ def save(name, extras, sources):
     h = hashlib.sha256("\n".join([str(kit.SPEC["format"]), *sorted(kit.SPEC["slots"]), *(b for r in sorted(kit.SPEC["rigs"]) for b in kit.SPEC["rigs"][r])]).encode())
     for f in sources:
         data = (HERE.parent / f).read_bytes()
-        h.update(f.encode() + b"\0" + (data if f.endswith(".glb") else data.replace(b"\r\n", b"\n")) + b"\0")
+        h.update(f.encode() + b"\0" + (levels.identity(data).encode() if f.endswith(".glb") else data.replace(b"\r\n", b"\n")) + b"\0")
     lifted = "wears" in extras and bool(bpy.data.actions)
     if lifted:
         extras = {**extras, "turns": sum(ARMS, [])}

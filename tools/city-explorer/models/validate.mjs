@@ -87,13 +87,19 @@ export function scene(json) {
   return { world, names, parent };
 }
 
+/** What the full model is, whatever its levels: its sources and its buffer. levels.py has the same. */
+export function identity(buffer) {
+  const { json, bin } = parse(buffer), { digest, levels } = json.scenes[0].extras.openapoc;
+  return createHash("sha256").update(digest).update(bin.subarray(0, levels?.bytes ?? json.buffers[0].byteLength)).digest("hex");
+}
+
 export function digest(sources, root = HERE) {
   const names = [SPEC.format, ...Object.keys(SPEC.slots).sort(), ...Object.keys(SPEC.rigs).sort().flatMap((r) => SPEC.rigs[r])];
   const h = createHash("sha256").update(names.join("\n"));
   for (const f of [...new Set(sources)].sort()) {
     // A path is from this folder, as for the bodies in humans/; a bare name is in source/.
     const file = readFileSync(join(root, f.includes("/") ? "" : "source", f));
-    h.update(f + "\0").update(f.endsWith(".glb") ? file : file.toString().replaceAll("\r\n", "\n")).update("\0");
+    h.update(f + "\0").update(f.endsWith(".glb") ? identity(file) : file.toString().replaceAll("\r\n", "\n")).update("\0");
   }
   return h.digest("hex");
 }
@@ -131,6 +137,9 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(SPEC.spaces[info.space], `unknown space ${info.space}`);
     if (stale) bad(info.digest === digest(info.sources), "stale: rebuild from the current source");
     if (info.kind === "clips") return motion();
+    const every = json.nodes;
+    if (!bad([...scene(json).names.values()].every((i) => i < (info.levels?.own.nodes ?? Infinity)), "a level is part of the scene and would be drawn twice")) return;
+    json.nodes = every.slice(0, info.levels?.own.nodes); // All but levels() looks at the full model.
     if (!bad(budget, `unknown kind ${info.kind}`)) return;
     bad(info.kind !== "agent" || SPEC.rigs[info.rig], "an agent must use a shared rig from spec.json");
     bad(id.endsWith(".damaged") === Boolean(info.variantOf) && (!info.variantOf || id === `${info.variantOf}.damaged`), "a damaged variant is named <base>.damaged and sets variantOf");
@@ -168,9 +177,7 @@ export function check(buffer, id, { stale = true } = {}) {
     const { world, names, parent } = scene(json);
     bad(names.size === json.nodes.length, "node names must be unique");
     for (const n of json.nodes) bad(n.name && !/[\s.[\]:/]/.test(n.name), `node name ${n.name} would be changed by three.js`);
-    const copies = [...names.keys()].map((n) => n?.match(/^(.+)_lod([1-9])$/)).filter(Boolean); // simpler levels of detail
-    const steps = [0]; // triangles of each level
-    const levelOf = json.nodes.map((n, i) => { for (let k = i; k != null; k = parent.get(k)) { const m = json.nodes[k].name?.match(/_lod([1-9])$/); if (m) return +m[1]; } return 0; });
+    let drawn = 0;
     let volume = 0, against = 0, faces = 0, low = Infinity;
     const edges = new Map(); // welded by position, so split corners still meet
     const solid = []; // signed volume of each triangle
@@ -186,7 +193,7 @@ export function check(buffer, id, { stale = true } = {}) {
         bad(materials[p.material], `${say}no material`);
         bad((p.mode ?? 4) === 4 && p.indices !== undefined, `${say}must be indexed triangles`);
         const at = read(file, p.attributes.POSITION), index_ = read(file, p.indices).data;
-        steps[levelOf[index]] = (steps[levelOf[index]] ?? 0) + index_.length / 3;
+        drawn += index_.length / 3;
         const point = Array.from({ length: at.count }, (_, i) => apply(m, at.data.subarray(i * 3, i * 3 + 3)));
         for (const q of point) low = Math.min(low, q[1]);
         const normal = p.attributes.NORMAL !== undefined && read(file, p.attributes.NORMAL).data;
@@ -227,7 +234,6 @@ export function check(buffer, id, { stale = true } = {}) {
         }
       }
     });
-    const drawn = steps[0];
     bad(drawn > 0, "no geometry");
     bad(drawn <= budget.triangles, `${drawn} triangles, limit ${budget.triangles}`);
     const torn = [...edges].filter(([, [f, b]]) => f + b === 2 && f !== b);
@@ -251,25 +257,6 @@ export function check(buffer, id, { stale = true } = {}) {
     bad(inverted === 0, `${inverted} closed parts are inside out`);
     bad(volume > 0, "inside out: faces point inwards");
     bad(against / Math.max(1, faces) < 0.005, `${against} of ${faces} faces disagree with their normals`);
-
-    // Levels of detail: the same parts, materials and skeleton, each simpler.
-    bad(!copies.length || want, "only a model on a shared rig may have levels of detail");
-    for (const [name, part] of copies) bad(SPEC.parts.includes(part), `${name} is not a level of a part`);
-    const pieces = (name) => { const n = json.nodes[names.get(name)]; return n ? [n, ...(n.children ?? []).map((c) => json.nodes[c])].filter((c) => c.mesh !== undefined) : []; };
-    const paints = (name) => pieces(name).flatMap((n) => json.meshes[n.mesh].primitives.map((p) => materials[p.material]?.name)).sort();
-    for (let k = 1; copies.length && k <= Math.max(...copies.map((c) => +c[2])); k++) {
-      for (const p of SPEC.parts) {
-        const name = `${p}_lod${k}`;
-        if (!bad(pieces(name).length, `level ${k} has no ${p}`)) continue;
-        bad(pieces(name).every((n) => n.skin !== undefined && n.skin === pieces(p)[0]?.skin), `${name} uses another skeleton than ${p}`);
-        // Viewers draw a level where the part stands and ignore its own node.
-        bad(!pieces(p).length || (parent.get(names.get(name)) === parent.get(names.get(p)) && pieces(name).every((n) => !far(world[json.nodes.indexOf(n)], world[json.nodes.indexOf(pieces(p)[0])]))), `${name} is not placed like ${p}`);
-        bad(paints(name).join() === paints(p).join(), `${name} uses other materials than ${p}`);
-        // A viewer pairs the meshes of two levels by material.
-        bad(new Set(paints(name)).size === paints(name).length, `${name} uses a material twice`);
-      }
-      bad(steps[k] < steps[k - 1], `level ${k} has ${steps[k] ?? 0} triangles, level ${k - 1} has ${steps[k - 1]}`);
-    }
 
     // Sockets, slots and axes.
     const at = (name) => (names.has(name) ? world[names.get(name)].slice(12, 15) : null);
@@ -319,10 +306,43 @@ export function check(buffer, id, { stale = true } = {}) {
       if (at("hand_l") && at("hand_r")) bad(at("hand_l")[0] > 0 && at("hand_r")[0] < 0, "the left hand belongs at +X");
     }
     info.triangles = drawn;
-    info.levels = steps;
+    info.steps = [drawn, ...(bad(info.levels, "no levels of detail; run tiers.py") ? levels(every) : [])];
+    info.steps.forEach((n, k) => bad(!k || n < info.steps[k - 1], `level ${k} has ${n} triangles, the one before ${info.steps[k - 1]}`));
     info.clips = clips;
     info.rest = want && rest(want, json, scene(json));
     info.socketsAt = Object.fromEntries(sockets.filter((s) => names.has(s)).map((s) => [s, world[names.get(s)]]));
+  }
+
+  // The simpler levels that tiers.py put in; see levels.py. Returns their triangles.
+  function levels(nodes) {
+    const { errors: strays, only, own, bytes, bin: hash } = info.levels, { meshes, accessors } = json;
+    bad(createHash("sha256").update(bin.subarray(0, bytes)).digest("hex") === hash, "stale levels of detail; run tiers.py");
+    if (!strays.length) bad(SPEC.fullOnly[id], `only full detail, because ${only}. If that is right, list it under fullOnly in spec.json`);
+    else bad(!SPEC.fullOnly[id], "has levels of detail, but fullOnly in spec.json lists it");
+    bad(strays.every((e, k) => e > (strays[k - 1] ?? 0)), `the errors of the levels must rise: ${strays.join(", ")}`);
+    const steps = strays.map(() => 0), used = new Set();
+    const count = (mesh) => mesh.primitives.reduce((n, p) => n + accessors[p.indices].count / 3, 0);
+    nodes.slice(0, own.nodes).forEach((node) => {
+      if (node.mesh === undefined) return;
+      const full = meshes[node.mesh], ids = node.extensions?.MSFT_lod?.ids;
+      if (!ids) return steps.forEach((_, k) => { steps[k] += count(full); });
+      if (!bad(ids.length === strays.length, `${node.name} has ${ids.length} levels of ${strays.length}`)) return;
+      ids.forEach((at, k) => {
+        const say = `level ${k + 1} of ${node.name}`, less = nodes[at], mesh = meshes[less?.mesh];
+        if (!bad(at >= own.nodes && mesh && !used.has(at), `${say} is not a node of its own`)) return;
+        used.add(at);
+        bad(less.skin === node.skin && !far(local(less), local(node)), `${say} is not placed like the full model`);
+        for (const p of mesh.primitives) {
+          const from = full.primitives.find((q) => q.attributes.POSITION === p.attributes.POSITION);
+          if (!bad(from && from.material === p.material && JSON.stringify(from.attributes) === JSON.stringify(p.attributes), `${say} does not share the vertices and material of the full model`)) continue;
+          const corners = accessors[p.attributes.POSITION].count, { data } = read(file, p.indices);
+          bad(data.length % 3 === 0 && data.every((v) => v < corners), `${say} uses a vertex past its ${corners}`);
+        }
+        steps[k] += count(mesh);
+      });
+    });
+    bad(used.size === nodes.length - own.nodes, "a node belongs to no level and no scene");
+    return steps;
   }
 
   // The clips of a shared rig: bones and animations, nothing to draw.
@@ -378,6 +398,11 @@ export function together(models) {
   return errors;
 }
 
+/** tiers.py must have built every model since it last changed. */
+export function current(script = readFileSync(join(HERE, "tiers.py"), "utf8")) {
+  return SPEC.tiers === createHash("sha256").update(script.replaceAll("\r\n", "\n")).digest("hex") ? [] : ["levels of detail: tiers.py changed; run it again"];
+}
+
 export function all(folder = join(HERE, "glb"), wanted = []) {
   const models = new Map(), errors = [];
   for (const f of existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith(".glb")).sort() : []) {
@@ -394,8 +419,8 @@ export function all(folder = join(HERE, "glb"), wanted = []) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const shown = process.argv.slice(2), { models, errors } = all(), fitted = all(join(HERE, "humans", "glb"));
   for (const [id, m] of fitted.models) models.set(id, m);
-  errors.push(...fitted.errors, ...shown.filter((id) => !models.has(id)).map((id) => `${id}: no such model`));
-  for (const [id, m] of models) if (m && (!shown.length || shown.includes(id))) console.log(`${id.padEnd(30)} ${m.kind.padEnd(7)} ${m.status.padEnd(9)} ${m.kind === "clips" ? `${String(m.clips?.length).padStart(6)} clips` : `${String(m.triangles ?? "?").padStart(6)} triangles${m.levels?.length > 1 ? `, then ${m.levels.slice(1).join(" and ")}` : ""}`}`);
+  errors.push(...fitted.errors, ...current(), ...shown.filter((id) => !models.has(id)).map((id) => `${id}: no such model`));
+  for (const [id, m] of models) if (m && (!shown.length || shown.includes(id))) console.log(`${id.padEnd(30)} ${m.kind.padEnd(7)} ${m.status.padEnd(9)} ${m.kind === "clips" ? `${String(m.clips?.length).padStart(6)} clips` : `${String(m.triangles ?? "?").padStart(6)} triangles${m.steps?.length > 1 ? `, then ${m.steps.slice(1).join(", ")}` : ", full detail only"}`}`);
   if (!models.size) errors.push("no models found");
   for (const e of errors) console.error(e);
   console.log(errors.length ? `${errors.length} problems` : `${models.size} models valid`);
