@@ -1,6 +1,11 @@
 // Carpets, curtains, cloth and leather. See index.js.
 export default {
     finish: {fabric: [1,0,0,.42], leather: [.34,.09,0,.08]},
+    grain: {
+        leather: `
+        at=mat3(p*2.6,p*6.1,vec3(0.));
+        shows=vec3(near,near,0.);`
+    },
     detail: {
         fabric: `
         // The art already shades cloth that hangs, and the light would do it again.
@@ -17,7 +22,7 @@ export default {
         paint*=1.+(.14*(grainAt(vec3(thread,1.))-.5)+.4*(.25-over))*(level ? 1. : .6)*seen;`,
         leather: `
         // Fine creases, which also break up the highlight.
-        float crease=grain3(p*2.6)*.6+grain3(p*6.1)*.4-.5;
+        float crease=grain.x*.6+grain.y*.4-.5;
         paint*=1.+.12*crease*near;
         m.x+=.12*crease*near;`
     },
