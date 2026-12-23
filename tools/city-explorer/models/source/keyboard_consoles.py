@@ -45,7 +45,7 @@ def console(name, body, pane):
         def look(part, *args, **options):
             return material(f"{name}.{part}", *args, **options).name
 
-        paint = look("body.paint", body, 0.42, bevel=0.2)
+        paint = look("body.paint", body, 0.75, bevel=0.2)
         chrome = look("edge.trim", 0xCDD0D0, 0.28, 0.35, bevel=0.12)
         steel = look("frame.plate", 0x5C5F60, 0.45, 0.3, bevel=0.1)
         bed = look("bed.dark", 0x2C2E30, 0.7)

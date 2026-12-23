@@ -1184,7 +1184,7 @@ function pipe(out, n) {
 
 // Each generator is four quarters around a horizontal shaft. Its middle
 // section repeats, and some maps place just the upper half on the floor.
-export function generator(out,n) {
+function generator(out,n) {
     const upper=n<=6, right=(n-1)%6<3, row=(n-1)%3;
     const local=([x,y,z])=>[right?x:24-x,y,upper?z:20-z];
     const height=upper ? .71 : .65;
