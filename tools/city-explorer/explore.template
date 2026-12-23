@@ -197,6 +197,7 @@
           <option value="4">Outer blocks</option>
         </select>
           <button id="all" aria-label="Full city" title="Fit the entire city (Home)">Full city</button>
+          <button id="demo" aria-pressed="false" hidden title="Play a tour of the city with your settings">Demo</button>
         </div>
       </div>
     </header>
@@ -318,6 +319,8 @@
       const $=id=>document.getElementById(id), city=$('city'), map=$('map');
       const gl=city.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'});
       const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+      // Writes the viewer's settings for the next map, once this one has loaded.
+      let carry=()=>{};
       async function start(number=1){
        if(!gl)throw Error('This view needs WebGL 2. Enable hardware acceleration or try another browser.');
        /*private*/
@@ -356,6 +359,30 @@
          }});
         for(const button of [...modes,$('battle'),$('fly')])
          button.addEventListener('click',()=>range.close(),true);
+        // The tour's code loads on the first press, or for an address that names a shot.
+        let demo;
+        const openDemo=async shot=>{
+         demo??=import('./tour/city.js').then(({mountTour})=>mountTour({
+          number,views,trace,along,url,carry,button:$('demo'),
+          name:map=>district.options[map-1].text,
+          fitScale:(yaw,pitch)=>freeAngle?fitScale():fitScale(yaw,pitch),
+          // Sprites and Compare lock the angle and keep the free one for later.
+          pose:()=>[X,Y,Z,...(freeAngle??[angle,tilt]),s],
+          place:([x,y,z,yaw,pitch,zoom],whole=false)=>{
+           X=x;Y=y;Z=z;s=zoom;fit=whole;
+           if(freeAngle)freeAngle=[yaw,pitch];else{angle=yaw;tilt=pitch}
+           update();
+          },
+          fit:()=>fit,
+          ready:()=>requestedMode==null,
+          busy:()=>flying||battleOn,
+          clear:()=>{if(flying)$('land').click();if(battleOn)closeBattle();range.close()}
+         }));
+         try{window.tour=await demo;window.tour.start(shot)}
+         catch(e){demo=null;console.warn('The tour is unavailable.',e);$('demo').title='Unavailable. Press to try again.'}
+        };
+        $('demo').hidden=false;$('demo').onclick=()=>openDemo();
+        if(url.searchParams.has('tour'))openDemo(url.searchParams.get('tour'));
        }
       }
       const district=$('district'),url=new URL(location.href),choice=url.searchParams.get('map');
@@ -368,7 +395,12 @@
       $('loading').textContent=`Building Mega-Primus · ${label}…`;
       document.title=`Mega-Primus · ${label}`;
       // A navigation releases the old map's WebGL buffers before allocating the next city.
-      district.onchange=()=>{url.searchParams.set('map',district.value);url.searchParams.delete('view');url.hash='';location.assign(url)};
+      district.onchange=()=>{
+        carry(url.searchParams);
+        url.searchParams.set('map',district.value);
+        for(const key of ['view','fit','tour'])url.searchParams.delete(key);
+        url.hash='';location.assign(url);
+      };
       start(+selected).catch(e=>{
         if(gl?.isContextLost())return;
         $('loading').hidden=false;$('loading').textContent=e.message;console.error(e);

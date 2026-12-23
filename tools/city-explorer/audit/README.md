@@ -77,3 +77,28 @@ node audit/view.mjs city 3 out.jpg at=52,41 yaw=225 span=10
 ```
 
 `pick` names the tile drawn at that pixel.
+
+## Measure speed
+
+```sh
+node audit/perf.mjs _site out=before.json
+node audit/perf.mjs _site only=city-street-pan,ground-collapse ratio=2 runs=5
+node audit/perf.mjs _site only=switches
+```
+
+Each scene has a fixed map, seed, clock, camera path and window of 1280 × 720.
+The run draws every frame directly and waits for the graphics card, so the
+display never sets the pace. It reports milliseconds: the median, `p95` and the
+worst frame, then `[median, p95]` for its parts. `simulate` samples the fight,
+`submit` is the page's own work and `finish` is the wait for the graphics card.
+`stalls` counts, for each run, the frames that took 1.5 times the median.
+
+A separate page counts draws, vertices, uploads and shadow maps, so counting
+never slows a timed frame. `switches` changes maps ten times in one tab and
+lists the memory of the browser's processes. On Linux without a graphics card,
+Chromium draws in software: use `frames=.1 runs=1`, and compare such times only
+with each other. The JSON names the renderer.
+
+`shots=DIR` saves three frames of each scene. Two builds that draw the same
+picture on one machine give files with the same bytes. `perf.test.mjs` checks
+that, and the counts, on a built `_site`.

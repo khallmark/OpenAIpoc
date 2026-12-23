@@ -198,6 +198,8 @@ void serializeIn(const GameState *, SerializationNode *node, bool &val);
 void serializeIn(const GameState *, SerializationNode *node, sp<LazyImage> &ptr);
 void serializeIn(const GameState *, SerializationNode *node, sp<Image> &ptr);
 void serializeIn(const GameState *, SerializationNode *node, std::vector<bool> &vector);
+void serializeIn(const GameState *state, SerializationNode *node,
+                 std::map<BattleUnitType, std::vector<int>> &linkCost);
 void serializeIn(const GameState *, SerializationNode *node, sp<VoxelSlice> &ptr);
 void serializeIn(const GameState *, SerializationNode *node, sp<Sample> &ptr);
 void serializeIn(const GameState *state, SerializationNode *node, VoxelMap &map);
@@ -557,6 +559,9 @@ void serializeOut(SerializationNode *node, const sp<LazyImage> &ptr, const sp<La
 void serializeOut(SerializationNode *node, const sp<Image> &ptr, const sp<Image> &ref);
 void serializeOut(SerializationNode *node, const std::vector<bool> &vector,
                   const std::vector<bool> &ref);
+void serializeOut(SerializationNode *node,
+                  const std::map<BattleUnitType, std::vector<int>> &linkCost,
+                  const std::map<BattleUnitType, std::vector<int>> &ref);
 void serializeOut(SerializationNode *node, const sp<VoxelSlice> &ptr, const sp<VoxelSlice> &ref);
 void serializeOut(SerializationNode *node, const sp<Sample> &ptr, const sp<Sample> &ref);
 void serializeOut(SerializationNode *node, const VoxelMap &map, const VoxelMap &ref);

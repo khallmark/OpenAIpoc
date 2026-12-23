@@ -110,26 +110,45 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(style)comparisonShade??=uploadShadow(3,referenceShadows());
  else if(sunHour===null && lighting.getAttribute('aria-pressed')!=='true')cityShade??=uploadShadow(1,shade??skyline(height));
  gl.uniform1i(uniform('shadows'),style?3:cityShade?1:0);
- let first=-1,end=0;
- function flush(){
-  if(first<0)return;
-  gl.drawElements(gl.TRIANGLES,(end-first)*6,gl.UNSIGNED_INT,first*24);first=-1;
- }
- for(const chunk of chunks){
-  const dx=chunk.x-X,dy=chunk.y-Y;
-  if(!visible(dx,dy,114)){flush();continue}
-  if(first<0)first=chunk.start;end=chunk.start+chunk.n;
- }
- flush();
- if(!style){
-  gl.bindVertexArray(detailVAO);gl.disable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),1);
-  function finish(){if(first>=0)gl.drawArrays(gl.TRIANGLES,first,end-first);first=-1}
-  for(const item of instances){
-   const dx=item.x-X,dy=item.y-Y;
-   if(!visible(dx,dy,item.radius,item.low,item.high)){finish();continue}
-   if(first<0)first=item.first;end=item.first+item.n;
+ // Neighbors share a draw, so collect the visible runs of each buffer first.
+ function runs(items,shown){
+  const list=[];
+  let open=false;
+  for(const item of items){
+   const [first,n]=item.first===undefined?[item.start,item.n]:[item.first,item.n],was=open;
+   open=shown(item);
+   if(!open)continue;
+   if(was)list[list.length-1]=first+n;else list.push(first,first+n);
   }
-  finish();
+  return list;
+ }
+ const quads=runs(chunks,({x,y})=>visible(x-X,y-Y,114));
+ const inView=({x,y,radius,low,high})=>visible(x-X,y-Y,radius,low,high),details=style?[]:runs(instances,inView);
+ function drawRuns(details){
+  for(let i=0;i<quads.length;i+=2)gl.drawElements(gl.TRIANGLES,(quads[i+1]-quads[i])*6,gl.UNSIGNED_INT,quads[i]*24);
+  if(style)return;
+  gl.bindVertexArray(detailVAO);gl.disable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),1);
+  for(let i=0;i<details.length;i+=2)gl.drawArrays(gl.TRIANGLES,details[i],details[i+1]-details[i]);
+ }
+ // Lay down depth first, so walls behind other walls skip the lighting. The
+ // offset leaves each visible surface in front of its own depth, and the color
+ // pass picks the same winner as it would alone, even where surfaces coincide.
+ if(!style){
+  const lit=activeProgram;
+  activeProgram=depthProgram;gl.useProgram(activeProgram);
+  gl.uniform1i(uniform('casting'),0);gl.uniform1i(uniform('style'),0);gl.uniform1i(uniform('flight'),flying);
+  gl.uniform3f(uniform('center'),X,Y,Z);gl.uniform4f(uniform('angle'),a,b,t,c);
+  gl.uniform2f(uniform('scale'),zoom*2/w,zoom*2/h);
+  gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,4);gl.colorMask(false,false,false,false);
+  // A blast cuts holes in walls that this pass knows nothing about.
+  drawRuns(battleOn&&holes.length?runs(instances,item=>inView(item)&&!pierced(item)):details);
+  gl.uniform1i(uniform('detail'),0);gl.uniform1i(uniform('casting'),1);
+  gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
+  gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
+  activeProgram=lit;gl.useProgram(activeProgram);
+ }
+ drawRuns(details);
+ if(!style){
   if(flying)drawPatrol(focal);
   gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),0);
   if(battleOn&&!traced){
@@ -326,18 +345,33 @@ function saveView(target){
  const params=target.searchParams;
  params.set('map',number);
  params.set('view',[X,Y,Z,...(freeAngle??[angle,tilt]),s].join(','));
- const mode=modes[requestedMode]??modes.find(b=>b.getAttribute('aria-pressed')==='true');
- params.set('mode',mode.id);
- params.set('split',split);
- params.set('hour',$('amount').value);
- params.set('pass',lightingPass);
- for(const id of ['fixed','weather','storm','lighting','dusk'])params.set(id,$(id).getAttribute('aria-pressed')==='true'?'1':'0');
  if(fit)params.set('fit','1');else params.delete('fit');
+ saveSettings(params);
 }
+function saveSettings(params){
+ const mode=modes[requestedMode]??modes.find(b=>b.getAttribute('aria-pressed')==='true');
+ remember(params,'mode',mode.id,'upscale');
+ remember(params,'split',String(split),'50');
+ remember(params,'lighting',lighting.getAttribute('aria-pressed')==='true'?'1':'0','1');
+ remember(params,'dusk',$('dusk').getAttribute('aria-pressed')==='true'?'1':'0','0');
+ saveStudy(params);
+}
+carry=saveSettings;
+let released=false;
 city.addEventListener('webglcontextlost',()=>{
- if(flying||battleOn||+district.value!==number)return;
+ if(!released&&(flying||battleOn||+district.value!==number))return;
  keepView();
 });
+// Browsers keep the pages behind the Back button, each with a whole city on the
+// graphics card. Save the camera and hand that memory back. Chromium then drops
+// the hidden page, because the handler above edits its address; any other
+// browser loads the city again on return. A flight or battle has no address to
+// come back to, so those pages stay whole.
+addEventListener('pagehide',e=>{
+ if(!e.persisted||flying||battleOn)return;
+ released=true;keepView();gl.getExtension('WEBGL_lose_context')?.loseContext();
+});
+addEventListener('pageshow',e=>{if(e.persisted&&released)location.reload()});
 // Replace only this history entry. A new city or landmark must take precedence.
 function keepView(){
  const target=new URL(location.href);
@@ -350,11 +384,12 @@ const params=url.searchParams,saved=params.get('view')?.split(',').map(Number);
 const resume=!initial && saved?.length===6 && saved.every(Number.isFinite) && saved[5]>0 && saved[5]<=18;
 if(resume){
  [X,Y,Z,angle,tilt,s]=saved;fit=params.get('fit')==='1';
- if(params.has('split')&&Number.isFinite(+params.get('split')))split=clamp(+params.get('split'),8,92);
- if(params.get('lighting')==='0')lighting.click();
- if(params.get('dusk')==='1')$('dusk').click();
  update();
 }
+// Settings also reach a city with no saved camera, such as the next difficulty.
+if(params.has('split')&&Number.isFinite(+params.get('split')))split=clamp(+params.get('split'),8,92);
+if(params.get('lighting')==='0')lighting.click();
+if(params.get('dusk')==='1')$('dusk').click();
 {
  // The link back and the Back button both return to this camera.
  const {alien,battlescape,models}=destinations;
@@ -365,7 +400,10 @@ if(resume){
   37:10,38:6,44:8,50:number===1?19:4,52:33,53:number===4?19:27,57:32,
   62:[25,22,25,25,26][number-1],park:11,terminal:8,tubes:35,transfer:35,lift:35};
  for(const link of [alien,battlescape,models])link?.addEventListener('click',()=>{
+  // The address also holds the other viewers' settings. Hand those on.
   const target=new URL(link.href);
+  target.search=location.search;
+  for(const key of ['battle','t','cam','tour'])target.searchParams.delete(key);
   saveView(target);
   if(link===battlescape){
    let set=2,best=96;
@@ -388,7 +426,7 @@ const repaintWeather=window.study(true,(hour,pass,rain)=>{
  sunHour=hour;
  if(scrubbing && !flying){update();return}
  if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw()})}
-},stormFrame,resume?params:null,openLab);
+},stormFrame,params,openLab);
 if(url.searchParams.has('bench'))window.renderStudy=h=>{if(h!==undefined)sunHour=h;draw()};
 const requested=url.searchParams.get('mode');
 // ?battle=seed&t=seconds&cam=wide|close|crash|free opens a reproducible frame.
