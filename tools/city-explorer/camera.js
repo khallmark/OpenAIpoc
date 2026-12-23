@@ -110,26 +110,45 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(style)comparisonShade??=uploadShadow(3,referenceShadows());
  else if(sunHour===null && lighting.getAttribute('aria-pressed')!=='true')cityShade??=uploadShadow(1,shade??skyline(height));
  gl.uniform1i(uniform('shadows'),style?3:cityShade?1:0);
- let first=-1,end=0;
- function flush(){
-  if(first<0)return;
-  gl.drawElements(gl.TRIANGLES,(end-first)*6,gl.UNSIGNED_INT,first*24);first=-1;
- }
- for(const chunk of chunks){
-  const dx=chunk.x-X,dy=chunk.y-Y;
-  if(!visible(dx,dy,114)){flush();continue}
-  if(first<0)first=chunk.start;end=chunk.start+chunk.n;
- }
- flush();
- if(!style){
-  gl.bindVertexArray(detailVAO);gl.disable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),1);
-  function finish(){if(first>=0)gl.drawArrays(gl.TRIANGLES,first,end-first);first=-1}
-  for(const item of instances){
-   const dx=item.x-X,dy=item.y-Y;
-   if(!visible(dx,dy,item.radius,item.low,item.high)){finish();continue}
-   if(first<0)first=item.first;end=item.first+item.n;
+ // Neighbors share a draw, so collect the visible runs of each buffer first.
+ function runs(items,shown){
+  const list=[];
+  let open=false;
+  for(const item of items){
+   const [first,n]=item.first===undefined?[item.start,item.n]:[item.first,item.n],was=open;
+   open=shown(item);
+   if(!open)continue;
+   if(was)list[list.length-1]=first+n;else list.push(first,first+n);
   }
-  finish();
+  return list;
+ }
+ const quads=runs(chunks,({x,y})=>visible(x-X,y-Y,114));
+ const inView=({x,y,radius,low,high})=>visible(x-X,y-Y,radius,low,high),details=style?[]:runs(instances,inView);
+ function drawRuns(details){
+  for(let i=0;i<quads.length;i+=2)gl.drawElements(gl.TRIANGLES,(quads[i+1]-quads[i])*6,gl.UNSIGNED_INT,quads[i]*24);
+  if(style)return;
+  gl.bindVertexArray(detailVAO);gl.disable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),1);
+  for(let i=0;i<details.length;i+=2)gl.drawArrays(gl.TRIANGLES,details[i],details[i+1]-details[i]);
+ }
+ // Lay down depth first, so walls behind other walls skip the lighting. The
+ // offset leaves each visible surface in front of its own depth, and the color
+ // pass picks the same winner as it would alone, even where surfaces coincide.
+ if(!style){
+  const lit=activeProgram;
+  activeProgram=depthProgram;gl.useProgram(activeProgram);
+  gl.uniform1i(uniform('casting'),0);gl.uniform1i(uniform('style'),0);gl.uniform1i(uniform('flight'),flying);
+  gl.uniform3f(uniform('center'),X,Y,Z);gl.uniform4f(uniform('angle'),a,b,t,c);
+  gl.uniform2f(uniform('scale'),zoom*2/w,zoom*2/h);
+  gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,4);gl.colorMask(false,false,false,false);
+  // A blast cuts holes in walls that this pass knows nothing about.
+  drawRuns(battleOn&&holes.length?runs(instances,item=>inView(item)&&!pierced(item)):details);
+  gl.uniform1i(uniform('detail'),0);gl.uniform1i(uniform('casting'),1);
+  gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
+  gl.disable(gl.POLYGON_OFFSET_FILL);gl.colorMask(true,true,true,true);
+  activeProgram=lit;gl.useProgram(activeProgram);
+ }
+ drawRuns(details);
+ if(!style){
   if(flying)drawPatrol(focal);
   gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),0);
   if(battleOn&&!traced){
