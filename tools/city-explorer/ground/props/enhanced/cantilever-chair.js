@@ -7,7 +7,7 @@ const top=h+rise, bottom=h+1.15, back=z=>d-.7+(z-h)*rake;
 const side=w+.18, front=-d+.65, rear=d-.65, rail=h-1.72, arm=h+3;
 
 // Round each corner of a path with an arc that starts r true units before it.
-function bend(path,n=3) {
+export function bend(path,n=3) {
     const real=path.map(([x,y,z,r])=>[x,y,z*tall,r]), out=[real[0]];
     for (let i=1;i<real.length-1;i++) {
         const [a,b,c]=real.slice(i-1,i+2);
