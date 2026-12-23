@@ -1,5 +1,6 @@
 import {effects, sceneFx, LIGHT_WALLS} from './effects.js';
 import {RISE} from './battle.js';
+import {casinoGLSL, GAME_CODES} from './casino.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
 import {finishGLSL, detailGLSL, sheenGLSL, nearbySheenGLSL, chartGLSL} from '../surface-light.js';
 import {choose} from '../models/tiers.js';
@@ -220,7 +221,8 @@ void main() {
         int layer=int(coat.x>>12u|(coat.y>>12u)<<4u);
         if (layer>0) {
             coating=16;
-            grainway=vec3(float(layer-1),spriteUV.x<0. ? float(look>>21) : 0.,0.);
+            // A game is -2 or less, and shines like a lamp. A picture brings its prop's dull flag.
+            grainway=layer>${255-GAME_CODES} ? vec3(float(layer-257),1.,.4) : vec3(float(layer-1),spriteUV.x<0. ? float(look>>21) : 0.,0.);
             padXY=vec2(coat&4095u)/4095.;
         } else if (coat.x>0u) {
             coating=16;
@@ -930,6 +932,7 @@ vec3 propSurface(vec3 paint) {
     if (shines) rgb=pow(pow(max(rgb,0.),vec3(2.2))+pow(paint,vec3(2.2))*grainway.y,vec3(1./2.2));
     return rgb-.6*max(rgb-.94,vec3(0.));
 }
+${casinoGLSL}
 // Screens, lamps and light cones on the reusable props. Neighbors start at
 // different points in the cycle.
 vec4 propLight(vec3 paint) {
@@ -941,7 +944,9 @@ vec4 propLight(vec3 paint) {
         float swap=hash(block+floor(t*2.5)+tile);
         vec3 rgb=mix(paint,paint.brg,step(.72,swap))*(.86+.28*step(.4,swap));
         float roll=fract(world.z*.09+t*.35);
-        rgb=rgb*1.18+.13*exp(-40.*roll*roll)+.03*sin(world.z*18.);
+        // A casino game has a picture of its own, and a calmer screen.
+        if (coating==16 && grainway.x<-1.5) rgb=gameScreen(int(-grainway.x-1.5),padXY,clock,hash(tile))*.92+.03*exp(-40.*roll*roll);
+        else rgb=rgb*1.18+.13*exp(-40.*roll*roll)+.03*sin(world.z*18.);
         // Enhanced screens sit behind curved glass.
         if (coating>=0) rgb=rgb*1.08+.2*roomMirror(reflect(-vec3(angle.xy*angle.w,angle.z),normalize(smoothed+vec3(0.,0.,.18*sin(world.z*.9)))),.1);
         return vec4(rgb,1.);
