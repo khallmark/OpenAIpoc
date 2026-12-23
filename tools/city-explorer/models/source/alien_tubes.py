@@ -162,7 +162,7 @@ def paints(name, openings):
         near = 99.0
         for axis, sign, reach in openings:
             near = n.math("MINIMUM", near, n.math("SUBTRACT", reach, n.math("MULTIPLY", axes[axis], sign)))
-        return n.ramp(near, 0.15, 3.4)
+        return n.ramp(near, 0, 7)
 
     def gold(n, c, r):
         free = inland(n)
@@ -170,7 +170,7 @@ def paints(name, openings):
         lump = n.ramp(n.noise(0.115, 0), 0.18, 0.82)
         c = n.mix(n.math("MULTIPLY", free, n.math("MULTIPLY", n.ramp(lump, 0.5, 1.0), 0.35)), c, rgb(0xDCC462))
         c = n.mix(n.math("MULTIPLY", free, n.math("MULTIPLY", n.ramp(lump, 0.5, 0.0), 0.35)), c, rgb(0x9C7854))
-        return c, r, (n.math("MULTIPLY", free, n.math("SUBTRACT", lump, 0.5)), 2.6)
+        return c, r, (n.math("MULTIPLY", free, n.math("SUBTRACT", lump, 0.5)), 2.2)
 
     material(SKIN, 0xBC9E60, 0.34, custom=gold, bevel=0)
     material(LINING, 0x8A2B58, 0.45, bevel=0)
