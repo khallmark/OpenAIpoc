@@ -1,8 +1,6 @@
 // The rescue craft from the city, parked nose first in its station.
 import {grid} from './parts.js';
 
-export const runs={5:'296:05F174-205 328:05F207-223 345:05F226-231 351:05F234-237 355:05F239 356:05F242-245 360:05F249-251'};
-
 const lower=`
     250 251 .   .   242 243
     244 245 .   .   239 249
@@ -39,5 +37,5 @@ export default {
         '05F181':3, '05F182':3, '05F183':5, '05F184':3, '05F185':14, '05F186':1, '05F187':4, '05F188':6,
         '05F189':3, '05F191':10, '05F205':3, '05F217':1, '05F218':1, '05F219':1,
     },
-    trim:.14,
+    trim:.17,
 };
