@@ -11,7 +11,7 @@ window.recoverViewer=(canvas,message,reload=()=>location.reload())=>{
 };
 // Keep individual transfers small, including when a new ground atlas replaces the old one.
 window.uploadRows=(gl,width,height,format,type,data)=>{
- const stride=width*(format===gl.RED || type===gl.UNSIGNED_SHORT_4_4_4_4?1:4);
+ const stride=width*(format===gl.RED || format===gl.RED_INTEGER || type===gl.UNSIGNED_SHORT_4_4_4_4?1:4);
  const rows=Math.max(1,Math.floor(1048576/(stride*data.BYTES_PER_ELEMENT)));
  for(let y=0;y<height;y+=rows){
   const strip=data.subarray(y*stride,(y+rows)*stride);
@@ -19,7 +19,8 @@ window.uploadRows=(gl,width,height,format,type,data)=>{
  }
 };
 // RG: signed relief slopes. B: inverse broad illumination. A: dusk emission.
-window.materialMap=(gl,width,height,pixels,palette,texture=gl.createTexture())=>{
+// Ground has no dusk paint. There A can hold a material number from surfaces.js.
+window.materialMap=(gl,width,height,pixels,palette,texture=gl.createTexture(),surfaces=null)=>{
  gl.activeTexture(gl.TEXTURE5);
  gl.bindTexture(gl.TEXTURE_2D,texture);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
@@ -48,6 +49,7 @@ window.materialMap=(gl,width,height,pixels,palette,texture=gl.createTexture())=>
    const dusk=palette[i]&4095;
    data[p+3]=(dusk>>8)>=14 && ((dusk>>4)&15)>=13 && (dusk&15)<=10 && r<222?255:0;
   }
+  if(surfaces)data[p+3]=surfaces[i];
   if(p+4===data.length || i+1===luma.length){
    const count=(p+4)/(width*4);
    gl.texSubImage2D(gl.TEXTURE_2D,0,0,(i+1)/width-count,width,count,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
@@ -114,7 +116,7 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   body:has(#weapons[data-open]) :is(footer,#battle,#info,#camera,aside.tool,#topbar .row>:not(#study)){display:none}
   body:has(#weapons[data-open]) #topbar #study{display:flex;position:static}
  }
- </style><button id="fixed">Current</button><button id="dynamic">Dynamic</button><label for="amount">${city?'Time':'Glow'}</label><input aria-label="${city?'Time of day':'Lift spill and lamp glow'}" id="amount" type="range" min="${city?6:0}" max="${city?22:150}" step="${city?.25:5}" value="${city?21:100}"><output></output>`;
+ </style><button id="fixed">Current</button><button id="dynamic">Dynamic</button><label for="amount">${city?'Time':'Glow'}</label><input aria-label="${city?'Time of day':'Lift spill and lamp glow'}" id="amount" type="range" min="${city?6:0}" max="${city?22:150}" step="${city?.25:5}" value="${city==='alien'?12:city?21:100}"><output></output>`;
  document.querySelector('#topbar .row:last-child').append(panel);
  const [fixed,dynamic,slider,out]=panel.querySelectorAll('button,input,output');
  const passes=document.createElement('select');
@@ -171,7 +173,7 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   day.setAttribute('aria-pressed','false');
   day.onclick=()=>{day.setAttribute('aria-pressed',day.getAttribute('aria-pressed')!=='true');change(true)};
   panel.append(day);
-  for(const name of ['Lit','Base color','Normals','Sky exposure','Wet surfaces'])passes.add(new Option(name));
+  for(const name of ['Lit','Base color','Normals','Sky exposure','Wet surfaces','Materials'])passes.add(new Option(name));
   storm.title='Localized lightning, arcs and thunder';
   storm.onclick=()=>{
    const on=storm.getAttribute('aria-pressed')!=='true';
@@ -205,8 +207,11 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
    if(document.hidden){cancelAnimationFrame(animation);stopStorm()}
    else if(!rain.hidden)drops(performance.now());
   });
-  for(const name of ['Lit city','Base color','Normals','Voxel shade','Emission','Painted','Indirect light','Materials','Reflections'])passes.add(new Option(name));
+  for(const name of [city==='alien'?'Lit map':'Lit city','Base color','Normals','Voxel shade','Emission','Painted','Indirect light','Materials','Reflections'])passes.add(new Option(name));
   passes.onchange=()=>change(true);
+  // The Alien Dimension has no rain, storm or evening palette. The buttons keep
+  // the city's choices for the way back.
+  if(city==='alien')for(const button of [weather,storm,document.getElementById('dusk')])button.hidden=true;
  }
  // City and Ground share the rain and Current. A city storm and the arcs in an
  // alien building start differently, as do time and glow, so each has a key.
@@ -223,7 +228,9 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   // Compare shows its own weather; keep what it will put back.
   const [daylight,wet,arcs]=beforeCompare ?? [day,weather,storm].map(pressed),flag=on=>on==='true'?'1':'0';
   remember(params,'fixed',flag(pressed(fixed)),'0');
-  remember(params,keys.amount,slider.value,usual.amount);
+  // The Alien Dimension opens at noon and the city at night. Once an hour is
+  // chosen, noon must stay in the address or the city would drop it.
+  remember(params,keys.amount,slider.value,city==='alien'&&params.has('hour')?null:usual.amount);
   remember(params,keys.pass,String(passes.selectedIndex),'0');
   remember(params,'weather',flag(wet),'1');
   remember(params,keys.storm,flag(arcs),flag(usual.storm));
@@ -238,7 +245,7 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   const n=+slider.value;
   out.textContent=city?`${Math.floor(n)}:${String(n*60%60).padStart(2,'0')}`:n+'%';
   if(city)passes.style.opacity=on?1:.6;
-  const wet=weather.getAttribute('aria-pressed')==='true';
+  const wet=city!=='alien' && weather.getAttribute('aria-pressed')==='true';
   if(!city){
    const ok=b=>!b.disabled && b.getAttribute('aria-pressed')==='true';
    refresh(on?n:null,passes.selectedIndex,ok(weather),ok(storm),ok(day));

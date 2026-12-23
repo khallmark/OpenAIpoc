@@ -9,20 +9,22 @@ const read = name => readFileSync(join(root, name), 'utf8');
 const renderer = read('renderer.js');
 const part = name => renderer.match(new RegExp('const '+name+'\\s*=\\s*`([^`]*)`'))[1];
 const sunlight = part('sunlight'), projection = part('projection');
+// The fog of the city. The Alien Dimension, which has sites, is drawn only on the web.
+const {haze, nightHaze} = Function('sites', renderer.match(/^const haze=.*$/m)[0]+'\nreturn {haze,nightHaze}')();
 const shaders = [], buffers = [];
 const gl = {
  createVertexArray(){}, bindVertexArray(){}, createBuffer(){}, bindBuffer(){},
  enableVertexAttribArray(){}, vertexAttribPointer(){},
  bufferData(_, data){buffers.push(Buffer.from(data.buffer,data.byteOffset,data.byteLength))}
 };
-const fleet = Function('gl','link','sunlight','projection','clamp','nearbyGLSL',read('craft.js')+'\nreturn makeFleet()')(
- gl,(v,f)=>shaders.push(v,f),sunlight,projection,(v,min,max)=>Math.max(min,Math.min(max,v)),nearbyGLSL);
+const fleet = Function('gl','link','sunlight','projection','clamp','nearbyGLSL','haze','nightHaze',read('craft.js')+'\nreturn makeFleet()')(
+ gl,(v,f)=>shaders.push(v,f),sunlight,projection,(v,min,max)=>Math.max(min,Math.min(max,v)),nearbyGLSL,haze,nightHaze);
 const names = ['bike','valk','hawk','scout'];
 if (buffers.length!==2 || shaders.length!==2 || names.some(n=>fleet[n]?.length!==4)) throw Error('Unknown fleet format');
 const literal = data => data.toString('hex').match(/.{1,128}/g).map(row=>'"'+row.replace(/../g,'\\x$&')+'"').join('\n');
 writeFileSync(output, `constexpr char fleetVertex[] = R"GLSL(${shaders[0]})GLSL";
 constexpr char fleetFragment[] = R"GLSL(${shaders[1]})GLSL";
-constexpr char movingFragment[] = R"GLSL(${part('movingFS').replaceAll('${sunlight}',sunlight)})GLSL";
+constexpr char movingFragment[] = R"GLSL(${part('movingFS').replaceAll('${sunlight}',sunlight).replaceAll('${haze}',haze)})GLSL";
 constexpr int models[][4] = {${names.map(n=>`{${fleet[n]}}`)}};
 constexpr char vertices[] = ${literal(buffers[0])};
 constexpr char indices[] = ${literal(buffers[1])};\n`);

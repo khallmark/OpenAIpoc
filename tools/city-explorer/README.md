@@ -10,7 +10,7 @@ Choose [Twin stacks](https://khallmark.github.io/OpenApoc/#57) to see the recons
 
 Select [Fly](https://khallmark.github.io/OpenApoc/#fly) to ride a Hoverbike or Valkyrie. Drag to steer, use W/S to move, A/D to turn and Q/E to change altitude. **F** toggles Follow, **P** pauses the encounter and **Esc** returns to the city. **Hangar** lets you rotate and inspect all four craft.
 
-Choose **Jump to → Senate**, then **Battlescape** to explore a Senate mission. Battlescape uses the nearest mapped landmark within three city tiles and defaults to Police Station elsewhere. These are representative Skirmish layouts, not exact interiors fitted to the city footprint. Select **City** or press **Esc** to return to your city camera. **Alien Dimension** opens the ten alien buildings.
+Choose **Jump to → Senate**, then **Battlescape** to explore a Senate mission. Battlescape uses the nearest mapped landmark within three city tiles and defaults to Police Station elsewhere. These are representative Skirmish layouts, not exact interiors fitted to the city footprint. Select **City** or press **Esc** to return to your city camera.
 
 Browse [48 ground tilesets](ground/README.md), including [Robot Factory](https://khallmark.github.io/OpenApoc/ground/#23/01/3), [Procreation Park](https://khallmark.github.io/OpenApoc/ground/#11/11/3) and [X-COM Base](https://khallmark.github.io/OpenApoc/ground/#37/plan0/4). Drag to rotate, Shift-drag to pan and use the floor buttons to cut away roofs. **Display** holds the ways to draw a map: **Mesh** shows the models without their paint, and **Compare** lets you slide between the original sprites and the 3D reconstruction. The URL tracks the tileset, layout and floor.
 
@@ -18,11 +18,17 @@ Your display style, lighting, time, weather and lab effects stay on when you mov
 
 Select **Models** on any page to see the [model library](models/README.md#every-version-side-by-side): the original sprite, the UFOpaedia picture and the 3D model, side by side. The top bar picks vehicles, equipment or models, and who has them. The list on the left picks the model and the panel on the right its loadout; each folds away on its own. **Open there** above an old character leads to the older roster. Try [Anthropod in Studio](https://khallmark.github.io/OpenApoc/characters/?view=studio#antrp) to orbit, zoom in and play a walk cycle. See [the roster guide](characters/README.md) for controls and reconstruction details.
 
+## Alien Dimension
+
+[Alien Dimension](https://khallmark.github.io/OpenApoc/?map=alien) is the strategic map behind the gates, on the same page and controls as the city. **Jump to** lists its ten sites and thirteen landmarks, and a link like `?map=alien#s7` opens a site directly. Click an organism or its label to select the site, then choose **Open in Battlescape** for its interior. **Alien Dimension** in Battlescape leads back to the same site. The map has one layout, so there is no difficulty choice, and it has no traffic, rain or city battle. City and Alien Dimension each keep their own camera.
+
+Layout, heights and colors come from the game's map. The organisms, crystals, flora and tubes are fitted to its sprites, so the sides that the original never showed are inferred.
+
 ## Dimension gate
 
 Choose **Jump to → Dimension gate (demo)** in Upscaled with Dynamic lighting, or open `?weather=0#portal`. It is the game's gate in 3D: a dusty red four-sided pyramid that spins in a swirl of blue and white sparks. When a ship crosses, the gate flashes and the marbled bubble from its UFOpaedia picture opens for a moment. Right-drag to orbit it. Press **P** or **Pause gate** to freeze it. In each 14.2-second loop a Scout comes out at 4 seconds and a Valkyrie goes in at 11.2. Zoom out to see the other two gates. Jump elsewhere to end the demo. Reduced motion starts paused.
 
-This is staged. The maps have no live vehicles, campaign clock or weekly gate rolls. The human city uses three clear locations near downtown. The alien positions come from `extract_city_map.cpp` and `City::generatePortals`: add half a tile to the three integer tiles, then convert the resulting centers with `(position - [20,20,1]) * [32,32,16]`. The Alien Dimension requires the city map from #279. The demo does not run in Sprites, Compare, Mesh, flight, battles, tours, diagnostic passes or the path tracer.
+This is staged. The maps have no live vehicles, campaign clock or weekly gate rolls. The human city uses three clear locations near downtown. The alien positions come from `extract_city_map.cpp` and `City::generatePortals`: add half a tile to the three integer tiles, then convert the resulting centers with `(position - [20,20,1]) * [32,32,16]`. On that map the demo stages three of those positions. The demo does not run in Sprites, Compare, Mesh, flight, battles, tours, diagnostic passes or the path tracer.
 
 ### Porting the effect
 
@@ -68,6 +74,12 @@ Choose **Weapons** on either map to stage one shot. The list holds every hand we
 
 Open [Battle](https://khallmark.github.io/OpenApoc/?map=1&battle=1&t=14&cam=close) to pause the city replay at 14 seconds. Select **Before** to compare the same frame without damage. **Dynamic** shows time and weather controls. **Current** returns to fixed lighting. In [Battlescape](https://khallmark.github.io/OpenApoc/ground/#02/plan0/2), select **Fire** to start a repeatable scene. This browser demo uses the mesh-order-independent replay timeline. Use the original preview build and matching render packs to reproduce older recordings.
 
+## Vanilla and Enhanced materials
+
+**Display → Vanilla** draws the city as before. **Enhanced** gives named walls, roofs and glass their own material, so highlights follow the sun, lamps and shots. The first press downloads about 90 KB for the current map. Add `look=enhanced` to an address to start with it. Choose **Materials** under **Lighting pass** in the same menu to see which material each surface has. Magenta surfaces have no name yet and keep the old color rules.
+
+`materials/` has one file per material, with its finish, its grain and the pictures it covers. [The coverage report](audit/README.md#material-coverage) lists every picture without a name.
+
 ## Vehicles
 
 Select [Vehicles](https://khallmark.github.io/OpenApoc/models/?show=vehicles) to inspect all 33 vehicles and change their loadouts. Slots, sizes and standard equipment are the game's, from `vehicles/loadouts.json`, which `vehicles/assemble.py` writes. The four flight models are in the hangar under **Fly**.
@@ -92,7 +104,7 @@ FULL_VIEWER=1 node pages.mjs scenes _site
 python3 -m http.server --directory _site --bind 127.0.0.1 8000
 ```
 
-The first build downloads [city and character artwork](https://github.com/khallmark/OpenApoc/releases/tag/viewer-assets-v1), the [original sprites, UFOpaedia pictures and old vehicle hulls](https://github.com/khallmark/OpenApoc/releases/tag/viewer-originals-v1) and [Ground renders](https://github.com/khallmark/OpenApoc/releases/tag/viewer-ground-v4). It verifies each archive's SHA-256 before extraction. To reuse the extracted files, run `node pages.mjs scenes build/site build/viewer-ground-v4-ground-full build/viewer-assets-v1-city-sprites build/viewer-assets-v1-characters build/viewer-originals-v1-originals` and serve `build/site`. For an offline preview without sprite comparisons or characters, omit `FULL_VIEWER=1` and use the reduced scenes in Git.
+The first build downloads [city and character artwork](https://github.com/khallmark/OpenApoc/releases/tag/viewer-assets-v1), the [original Alien Dimension picture](https://github.com/khallmark/OpenApoc/releases/tag/viewer-alien-v1), the [original sprites, UFOpaedia pictures and old vehicle hulls](https://github.com/khallmark/OpenApoc/releases/tag/viewer-originals-v1) and [Ground renders](https://github.com/khallmark/OpenApoc/releases/tag/viewer-ground-v4). It verifies each archive's SHA-256 before extraction. To reuse the extracted files, copy `build/viewer-alien-v1-alien-sprites/sprites-alien.bin` into `build/viewer-assets-v1-city-sprites`, then run `node pages.mjs scenes build/site build/viewer-ground-v4-ground-full build/viewer-assets-v1-city-sprites build/viewer-assets-v1-characters build/viewer-originals-v1-originals` and serve `build/site`. For an offline preview without sprite comparisons or characters, omit `FULL_VIEWER=1` and use the reduced scenes in Git.
 
 ## Lighting lab
 
@@ -102,7 +114,7 @@ In **Settings → Pages**, select **GitHub Actions** as the source. **Publish Op
 
 ## What's public
 
-The WebGL viewer comes from [OpenApoc](https://github.com/khallmark/OpenApoc). The city scenes contain exterior shapes, placements, reduced day and dusk colors sampled per face, a minimap boundary and camera presets. Ground scenes contain triangles, draw batches and placements. Git stores half-resolution RGB555 materials. The separate full release includes full-resolution RGBA textures with the original sprite artwork and drawing order. The originals release holds the sprites, equipment screens and UFOpaedia pictures of the models, and the old vehicle hulls painted with them. Anything rendered by a browser can be copied. Neither build includes the CD image, original map files, collision tables, executables or building records. Some hidden faces are inferred from symmetry. The flight demo runs independently of OpenApoc and uses the skyline for clearance.
+The WebGL viewer comes from [OpenApoc](https://github.com/khallmark/OpenApoc). The city and Alien Dimension scenes contain exterior shapes, placements, reduced day and dusk colors sampled per face, a minimap boundary and camera presets. Ground scenes contain triangles, draw batches and placements. Git stores half-resolution RGB555 materials. The separate full release includes full-resolution RGBA textures with the original sprite artwork and drawing order. The originals release holds the sprites, equipment screens and UFOpaedia pictures of the models, and the old vehicle hulls painted with them. Anything rendered by a browser can be copied. Neither build includes the CD image, original map files, collision tables, executables or building records. Some hidden faces are inferred from symmetry. The flight demo runs independently of OpenApoc and uses the skyline for clearance.
 
 ## Rebuild geometry privately
 
@@ -116,6 +128,19 @@ cp scenes/ground-*.bin build/review/
 node pages.mjs build/review build/preview '' build/review
 ```
 
-Never serve or upload `build/city-explorer/index.html`. It contains original data for the offline projection and voxel diagnostics. Serve only `build/preview` to review the new scenes. After review, replace only the five `scenes/city-*.bin` files. GitHub Actions never needs access to the source material.
+Never serve or upload `build/city-explorer/index.html`. It contains original data for the offline projection and voxel diagnostics. Serve only `build/preview` to review the new scenes. After review, replace only the five `scenes/city-[1-5].bin` and five `scenes/materials-[1-5].bin` files. The Alien Dimension needs neither the page nor the validator:
+
+```sh
+uv run alien/extract.py /path/to/cd.iso
+node alien/bake.mjs build/alien/map.bin build/review
+```
+
+After review, replace `scenes/city-alien.bin`.
+
+Its organisms, flora, crystals, mushrooms, tubes, basalt pillars, loose stones, craters and pit are GLB models in `alien/models/`. Edit them in Blender, apply every rotation and scale, and bake again. Each object is one model, named as the baker looks it up. The names of its materials (`rock`, `lava`, `crystal`, `flesh`, `flora`) choose how the viewer lights it. The objects stand apart only so that Blender shows them all; keep each origin where the model meets its place on the map. Only the rock itself has no model: `alien/terrain.mjs` rebuilds it from the heights in the original map.
+
+`alien/extract.py` writes original map data to `build/alien/map.bin`; keep it out of Git. The baker also writes `sprites-alien.bin`, the original picture. The public build takes that picture from its own release, `viewer-alien-v1`. When it changes, publish a new release and update its tag and checksum in `pages.mjs`.
+
+GitHub Actions never needs access to the source material.
 
 The code is licensed under GPL-3.0 (see LICENSE). This is an unofficial fan project. Original game art and trademarks belong to their respective owners.

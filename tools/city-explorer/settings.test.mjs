@@ -31,19 +31,29 @@ test('settings survive every kind of map change',{timeout:600000},async()=>{
         await page.run(`{const box=document.querySelector('#lab').shadowRoot.querySelector('#undither');box.checked=true;box.onchange();
             const time=document.querySelector('#amount');time.value=9.5;time.oninput()}`);
         await press('#lights');
+        const enhanced=()=>until(`document.querySelector('[data-look=enhanced]').getAttribute('aria-pressed')==='true'`,'Enhanced');
+        await press('[data-look=enhanced]');
+        await enhanced();
         const chosen=await read();
-        assert.deepEqual(chosen,{style:'mesh',props:'',panel:'dynamic',amount:'9.5',pass:0,antidither:true});
+        assert.deepEqual(chosen,{style:'mesh',props:'enhanced',panel:'dynamic',amount:'9.5',pass:0,antidither:true});
 
         await leave("{const d=document.querySelector('#district');d.value='5';d.onchange()}");
         await city(5);
         await until(`window.lab?.state.undither && document.querySelector('#lights').getAttribute('aria-pressed')==='false'`,'Lighting panel');
+        await enhanced();
         assert.deepEqual(await read(),chosen,'City to City');
 
         await leave("destinations.alien.click()");
+        await until(`document.title==='Alien Dimension' && document.querySelector('#loading').hidden && window.lab?.state.undither && document.querySelector('#lights').getAttribute('aria-pressed')==='false'`,'the Alien Dimension');
+        assert.deepEqual(await read(),chosen,'City to Alien Dimension');
+        // Noon is the usual hour here but not in the city, so it must travel.
+        await page.run(`{const time=document.querySelector('#amount');time.value=12;time.oninput();
+            const go=document.querySelector('#go');go.value='s0';go.onchange({target:go})}`);
+        await leave("destinations.battlescape.click()");
         await ground(39);
         await until('window.lab?.state.undither','Lighting panel');
         const arrived=await read();
-        assert.equal(arrived.style,'mesh','City to Alien Dimension');
+        assert.equal(arrived.style,'mesh','Alien Dimension to Battlescape');
         assert.ok(arrived.antidither);
 
         await press('[data-look=enhanced]','#storm','#solo','#walls','#fixed');
@@ -54,15 +64,15 @@ test('settings survive every kind of map change',{timeout:600000},async()=>{
         await ground(40);
         assert.deepEqual(await read(),inside,'map to map');
         await page.run('window.same=true');
-        await press('#places [data-place=battlescape]');
+        await page.run("location.hash='#02/13/1'");
         await ground('02');
-        assert.deepEqual(await read(),inside,'Alien Dimension to Battlescape');
-        assert.ok(await page.run('window.same'),'the two destinations share one page');
+        assert.deepEqual(await read(),inside,'alien interior to human building');
+        assert.ok(await page.run('window.same'),'every ground map shares one page');
 
         await leave("destinations.city.click()");
         await city(5);
         const back=await read();
-        assert.deepEqual([back.style,back.amount,back.panel],['mesh','9.5','fixed'],'back in the city');
+        assert.deepEqual([back.style,back.amount,back.panel],['mesh','12','fixed'],'back in the city');
 
         await leave("destinations.models.click()");
         await until("location.pathname.includes('/models/') && !document.querySelector('#lights').checked && !!document.querySelector('#lab')?.hidden",'the models');

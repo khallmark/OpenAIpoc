@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {launch} from './browser.mjs';
-import {city, probe, serve} from './perf.mjs';
+import {city, probe, serve, until} from './perf.mjs';
 
 const site = new URL('../_site', import.meta.url).pathname;
 async function open(edit, work) {
@@ -71,4 +71,19 @@ test('a city behind the Back button frees its graphics memory and keeps its came
         return;
     }
     assert.fail('the first city did not come back');
+}));
+
+test('a tour behind the Back button goes on, and still knows where it began', () => open(same, async (page, url) => {
+    await city(page, url, 1);
+    await until(page, "!document.getElementById('demo').hidden", 'Demo');
+    await page.run("perf.pose([1234,987,40,.5,.6,3],12);document.getElementById('demo').click()");
+    await until(page, "document.body.classList.contains('touring')", 'Tour');
+    await city(page, url, 2);
+    await page.run('void setTimeout(()=>history.back())');
+    // Leaving the tour returns to the camera it started from.
+    await until({errors: page.errors, run: test => page.run(test).catch(() => false)},
+        "document.body.classList.contains('touring')&&window.tour&&new URL(location.href).searchParams.get('map')==='1'", 'Tour after Back');
+    await page.run("document.getElementById('tourLeave').click()");
+    const [x, y, , , , zoom] = await page.run('battlePose()');
+    assert.deepEqual([x, y, zoom], [1234, 987, 3]);
 }));

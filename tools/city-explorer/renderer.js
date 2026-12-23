@@ -100,7 +100,11 @@ void main(){
  float id=mod(rect.w,1024.);
  tile=vec4(rect.z,id,float(dir),dir==4&&id>=941.&&id<=946.?2.:1.);
 }`;
-const fs=moving=>`#version 300 es
+// Far ground fades into the sky of its own world.
+const haze=sites?'vec3(.45,.42,.52)':'dusk?vec3(.99,.66,.49):vec3(.77,.89,.96)',nightHaze=sites?'vec3(.10,.08,.17)':'vec3(.105,.17,.29)';
+// Enhanced compiles its own copy with `named` holding surface-light.js. Without
+// it, the text of this shader stays the same.
+const fs=(moving,named=null)=>`#version 300 es
 precision highp float;
 precision highp int;
 ${sunlight}
@@ -167,7 +171,7 @@ float noise2(vec2 p){
 vec2 lookup(float id){return vec2(mod(id,32.)*80.,floor(id/32.)*64.)+8.+clamp(uv,vec2(0.),vec2(64.,48.));}
 // Reconstruct between texel centers in sprite space. Favor the diagonal whose
 // endpoints agree, falling back to bilinear on flat areas or ambiguous dithering.
-vec3 reconstruct(vec2 coord){
+${named?'vec4 blend=vec4(0.);\n':''}vec3 reconstruct(vec2 coord){
  vec2 p=coord-.5, f=fract(p);
  ivec2 i=ivec2(floor(p));
  vec3 a=texelFetch(atlas,i,0).rgb, b=texelFetchOffset(atlas,i,0,ivec2(1,0)).rgb;
@@ -191,7 +195,7 @@ vec3 reconstruct(vec2 coord){
  vec3 v=taps*weights;
  vec4 dist=vec4(dot(a-v,a-v),dot(b-v,b-v),dot(c-v,c-v),dot(d-v,d-v));
  weights/=.002+dist+.32*dot(weights,dist);
- return taps*weights/dot(weights,vec4(1.));
+${named?' blend=weights;\n':''} return taps*weights/dot(weights,vec4(1.));
 }
 vec4 surfaceSample(vec2 coord,vec2 size){
  // The solid strips on custom meshes use a single palette entry, never its neighbors.
@@ -231,13 +235,72 @@ float shadowCoverage(float receiver){
  }
  return coverage;
 }
-float localGlass=0.;
+// The Alien Dimension names its materials: 3 lava, 4 crystal, 5 flesh, 6 flora.
+// The city infers glass, leaves, metal and wet road from its paint instead.
+const bool alien=${!!sites};
+float made(float kind){return alien && tile.w==kind?1.:0.;}
+float molten(vec3 paint){return made(3.)*smoothstep(.3,.6,paint.r-paint.b);}
+float localGlass=0.;${named?`
+// The material number of this texel, see citysurfaces.mjs. Zero is unknown, and
+// keeps the color rules below. The top bit marks a texel painted in a plain ink.
+uniform highp usampler2D surfaceNumbers;
+int known=0;
+#define grain2 noise2
+${named.finishGLSL}${named.detailGLSL}${named.sheenGLSL}${named.nearbySheenGLSL}${named.chartGLSL}
+// Two numbers have no average. Far away, whole blocks of texels share one, so it
+// stays put on the building instead of flickering with the camera.
+int numberAt(vec2 coord){
+ vec2 dx=dFdx(coord),dy=dFdy(coord);
+ float texels=exp2(clamp(ceil(log2(max(.001,sqrt(max(dot(dx,dx),dot(dy,dy)))))),0.,3.));
+ return int(texelFetch(surfaceNumbers,ivec2((floor(coord/texels)+.5)*texels),0).r);
+}
+// The share of glass here. Up close it blends between texels exactly as the paint
+// did, or lamp light on a pane would end in steps. Unnamed neighbors don't count.
+float glassAt(vec2 coord){
+ float share=0.,total=0.;
+ ivec2 i=ivec2(floor(coord-.5));
+ for(int k=0;k<4;k++){
+  int number=int(texelFetch(surfaceNumbers,i+ivec2(k&1,k>>1),0).r)&127;
+  if(number>0){total+=blend[k];if(number==10)share+=blend[k];}
+ }
+ return total>0.?clamp(share/total,0.,1.):known==10?1.:0.;
+}
+// Light of a named material, added up in linear light. The even and the direct
+// light keep the strength that a matte surface has in Vanilla.
+vec3 surfaceLight(vec3 paint,vec3 n,vec3 sky,vec3 key,float visibility,float mirrorNight,vec3 horizon){
+ vec4 m=finishes[known-1];
+ // Highlights need equal axes. The city squeezes its heights.
+ vec3 even=vec3(1.,1.,.81649658),N=normalize(n/even),eye=flight?normalize((center-world)*even):normalize(vec3(angle.xy*angle.w/even.z,angle.z));
+ materialDetail(known,world,N,1.-smoothstep(.2,1.,length(fwidth(world))),paint,m);
+ vec3 base=toLinear(paint),dim=toLinear(sky),sun1=toLinear(sky+key)-dim;
+ vec3 body=base*(dim+sun1*max(0.,dot(n,sceneSun))*visibility);
+ float facing=max(.001,dot(N,eye)),rim=pow(1.-min(1.,facing),5.);
+ vec3 tint=mix(vec3(1.),base/max(.02,max(base.r,max(base.g,base.b))),known==13?m.z:.4*m.z);
+ vec3 mirror=m.y*tint+(1.-m.x)*(1.-m.y)*rim;
+ vec3 ray=reflect(-eye,N);
+ // Rough surfaces see a blur of the whole sky, and smooth ones its horizon.
+ vec3 seen=horizon*(.35+.65*smoothstep(-.25-m.x,.32+m.x,ray.z));
+ vec3 rgb=body*(1.-mirror)+.8*toLinear(seen)*mirror;
+ rgb+=sun1*visibility*mirrorNight*sheenOf(N,eye,sceneSun,m.x)*mirror;
+ rgb+=body*m.w*pow(1.-min(1.,facing),2.5);
+ rgb=toDisplay(rgb);
+ return rgb-.6*max(rgb-.94,vec3(0.));
+}`:''}
 vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
- vec4 m=texture(materials,coord/size);
+${named?' int mark=numberAt(coord);known=mark&127;\n':''} vec4 m=texture(materials,coord/size);
  bool flatColor=tile.z==1. || coord.y>size.y-1.;
- vec3 albedo=flatColor?paint:paint*m.b*1.992;
+ // The alien paint is already evened out, so keep closer to its palette.
+ vec3 albedo=flatColor?paint:paint*(alien?mix(1.,m.b*1.992,.3):m.b*1.992);
+ // Noon in the original leaves the palette as it is, so take out the city's warm sun.
+ if(alien)albedo*=vec3(.8,.84,.9);
  vec3 N=inMotion?n:mappedNormal(n,world,coord,flatColor?vec2(0.):(m.rg-.502)*1.5);
- if(passView==1)return albedo;
+${named?` if(known>0){
+  // The artist's dither says nothing about the shape of a named surface.
+  if(mark>127)albedo=paint;
+  N=n;
+ }
+ if(passView==7)return chartOf(known)*(.62+.38*abs(dot(n,normalize(vec3(.35,.55,.8)))));
+`:''} if(passView==1)return albedo;
  if(passView==2)return N*.5+.5;
  if(passView==5)return paint;
  vec3 q=(world+9.*n+vec3(0,0,3))/vec3(3200,3200,192);
@@ -266,12 +329,20 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
    visibility=mix(visibility,(visibility+sides)/3.,smoothstep(.55,1.,width));
   }
  }
- float glass=smoothstep(.14,.43,paint.b-paint.r)*smoothstep(.26,.64,paint.b);
- localGlass=glass;
- float leaf=smoothstep(.015,.12,paint.g-max(paint.r,paint.b));
- float road=smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,world.z))*(1.-leaf)*(1.-glass);
- float metal=max(smoothstep(.45,.85,min(paint.r,paint.b)),smoothstep(.24,.52,paint.r-paint.b))*(1.-road)*(1.-leaf)*(1.-glass);
- // Water drains off ramps. They catch a long highlight, but only level
+ float glass=alien?.8*made(4.):smoothstep(.14,.43,paint.b-paint.r)*smoothstep(.26,.64,paint.b);
+${named?` // Paint that marks no glass must not shine like it, whatever its color.
+ if(known>0)glass=glassAt(coord);
+`:''} localGlass=glass;
+ float leaf=alien?made(6.):smoothstep(.015,.12,paint.g-max(paint.r,paint.b));
+ float road=alien?0.:smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,world.z))*(1.-leaf)*(1.-glass);
+ float metal=alien?.4*made(5.):max(smoothstep(.45,.85,min(paint.r,paint.b)),smoothstep(.24,.52,paint.r-paint.b))*(1.-road)*(1.-leaf)*(1.-glass);
+${named?` if(known>0){
+  leaf=known==16?1.:0.;
+  road=known==11||known==2?smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,world.z)):0.;
+  // A rough metal shows no sharp picture of the street.
+  metal=finishes[known-1].z*step(finishes[known-1].x,.3);
+ }
+`:''} // Water drains off ramps. They catch a long highlight, but only level
  // paving carries the ripple flag in the reflection buffer.
  float film=wet*road;
  float puddles=film*step(.96,n.z)*(inMotion?.81:.81+.12*sin(world.x*.72+sin(world.y*.6))+.07*sin(world.y*2.7));
@@ -284,6 +355,8 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
  surfaceInfo=vec4(N*.5+.5,puddles>0.?.5+.38*puddles:mirror);
  float gloss=max(glass,max(.68*metal,.76*film));
  vec3 sky=sceneSky+.09*N.z*(1.-night);
+ // No windows or lamps light this map at night, so its sky keeps a violet glow.
+ if(alien)sky+=night*vec3(.30,.22,.34);
  vec3 key=sceneKey;
  vec3 halfWay=normalize(eye+sun);
  float shine=inMotion?0.:pow(max(0.,dot(N,halfWay)),mix(10.,56.,gloss));
@@ -295,7 +368,12 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
  horizon=mix(horizon,vec3(.42,.49,.58)*(1.-.65*night),wet*.6);
  horizon+=key*(1.-night)*visibility*pow(max(0.,dot(ray,sun)),12.)*.35;
  vec3 rgb=lit+horizon*gloss*(.06+.46*fresnel)*(.65+.55*smoothstep(-.25,.32,ray.z));
- rgb+=night*indirect*(.14+.46*albedo)*ao;
+${named?` if(known>0&&known<17){
+  // A wet road still mirrors the sky through its film of water.
+  vec3 water=horizon*film*.76*(.06+.46*fresnel)*(.65+.55*smoothstep(-.25,.32,ray.z));
+  rgb=surfaceLight(albedo,n,sky*ao,key,visibility,1.-night,horizon)+water;
+ }
+`:''} rgb+=(alien?.35+1.5*night:night)*indirect*(.14+.46*albedo)*ao;
  // Only use the warm dusk ramp on vertical glazing. Break up large continuous panes by floor.
  float u=abs(n.x)>abs(n.y)?world.y:world.x;
  vec2 pane=glazing.x<0.?vec2(u/5.,world.z/6.):glazing;
@@ -304,8 +382,10 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
  float seed=fract(sin(dot(floor(pane),vec2(17.37,35.2)))*413.7);
  float panes=mix(mask*step(.38,seed),.21,smoothstep(.25,.9,length(fwidth(pane))));
  float windowLight=max(m.a,glass*.8)*panes*(1.-smoothstep(.08,.35,abs(n.z)))*step(21.,world.z);
+ if(alien)windowLight=0.;
  vec3 emission=mix(vec3(1.,.38,.06),vec3(1.,.81,.37),seed)*windowLight*1.12;
- if(tile.w<0.){
+ if(alien)emission=paint*(1.35*molten(paint)+.5*made(4.));
+ else if(tile.w<0.){
   emission=glass*paint*vec3(.16,.38,.29);
   if(tile.w<=-2.){
    // Fold the four identical corners and hoods into one local fixture.
@@ -340,10 +420,10 @@ vec3 relight(vec3 paint,vec3 n,vec2 coord,vec2 size){
   rgb+=night*warm*puddles*pow(shineRoad,14.)*spot;
  }
  if(passView==4)return emission;
- rgb+=night*emission;
+ rgb+=(alien?max(night,.4):night)*emission;
  float distanceToEye=flight?length(center-world):max(0.,125.+dot(center-world,eye));
  float fog=1.-exp(-max(0.,distanceToEye-75.)*(flight?.00166:.00021)*(1.+wet*1.45));
- rgb=mix(rgb,mix(vec3(.67,.78,.86),vec3(.105,.17,.29),night),fog);
+ rgb=mix(rgb,mix(${sites?haze:'vec3(.67,.78,.86)'},${nightHaze},night),fog);
  // Integrate the last stretch of the viewing ray up to the visible surface.
  if(!inMotion && night>0. && world.z<20.){
   float scatter=0.;
@@ -395,7 +475,7 @@ vec3 lightSurface(vec3 paint,vec3 n){
 
  // No material IDs survive projection. Use soft palette families, so
  // blended texels and the same colors on a model respond alike.
- float glass=smoothstep(.16,.44,paint.b-paint.r)*smoothstep(.25,.6,paint.b);
+ float glass=alien?made(4.):smoothstep(.16,.44,paint.b-paint.r)*smoothstep(.25,.6,paint.b);
  localGlass=glass;
  float brass=smoothstep(.25,.58,paint.r-paint.b)*smoothstep(.07,.31,paint.g-paint.b);
  float chroma=max(abs(paint.b-paint.r),abs(paint.b-paint.g));
@@ -409,7 +489,7 @@ vec3 lightSurface(vec3 paint,vec3 n){
  rgb+=(1.-rgb)*reflection*(dusk?.62:1.);
  // Preserve the yellow lamp ramp, including illuminated dusk windows.
  float lamp=smoothstep(.83,.97,min(paint.r,paint.g))*(dusk?1.:1.-smoothstep(.72,.87,paint.b));
- return mix(rgb,paint,lamp);
+ return mix(rgb,paint,alien?molten(paint):lamp);
 }
 void main(){
  if(casting)return;
@@ -494,14 +574,18 @@ void main(){
  if(passView==0){
   // The painted color shapes the light a surface throws back.
   vec3 n=normalize(normal/vec3(1.,1.,.81649658)), local=nearbyLight(world,n)*(.3+.7*min(rgb,1.));
-  if(localGlass>0. && nearbyCount>0){
+${named?`  if(known>0&&known<17&&known!=10&&nearbyCount>0){
+   vec3 eye=flight?normalize((center-world)*vec3(1.,1.,nearbyRise)):normalize(vec3(angle.xy*angle.w/nearbyRise,angle.z));
+   local=toDisplay(toLinear(local)+nearbySheen(world,n,eye,toLinear(min(rgb,1.)),finishes[known-1]));
+  }
+`:''}  if(localGlass>0. && nearbyCount>0){
    vec3 eye=flight?normalize((center-world)*vec3(1.,1.,nearbyRise)):normalize(vec3(angle.xy*angle.w/nearbyRise,angle.z));
    local=max(local,localGlass*glassLight(world,n,eye));
   }
   rgb+=local;
  }
  if(flight && evening<0.){
-  vec3 mist=dusk?vec3(.99,.66,.49):vec3(.77,.89,.96);
+  vec3 mist=${haze};
   rgb=mix(rgb,mist,smoothstep(60.,880.,length(world-center)));
  }
  color=vec4(rgb,1.);
@@ -535,7 +619,7 @@ void main(){
    paint*=mix(light,vec3(1.),smoothstep(.8,.97,min(paint.r,paint.g)));
   }else if(tile.y<0.)paint*=tile.x;
  }
- vec3 mist=dusk?vec3(.99,.66,.49):vec3(.77,.89,.96);
+ vec3 mist=${haze};
  color=vec4(mix(paint,mist,smoothstep(visibility*.44,visibility,length(world.xy-center.xy))),1.);
 }`;
 function link(vertex,fragment){
@@ -551,7 +635,10 @@ function link(vertex,fragment){
 // Flat materials agree across each triangle. Metal can skip rewriting indices.
 const provoking=gl.getExtension('WEBGL_provoking_vertex');
 if(provoking)provoking.provokingVertexWEBGL(provoking.FIRST_VERTEX_CONVENTION_WEBGL);
-const program=link(vs,fs(false)),travelProgram=link(vs,fs(true)),movingProgram=link(vs,movingFS);
+// A searchlight stands on the Senate. The Alien Dimension has none.
+const searchlight=sites?[-9999,-9999]:views[1];
+let program=link(vs,fs(false)),travelProgram=link(vs,fs(true));
+const movingProgram=link(vs,movingFS);
 // Keep material shading out of the depth pass, including on tile renderers.
 const depthProgram=link(vs,`#version 300 es
 void main(){}`);
@@ -560,7 +647,7 @@ gl.uniform1i(gl.getUniformLocation(depthProgram,'casting'),1);
 gl.useProgram(travelProgram);
 for(const [name,unit] of Object.entries({sunDepth:2,materials:5,voxels:6,street:7,bounce:9}))
  gl.uniform1i(gl.getUniformLocation(travelProgram,name),unit);
-gl.uniform2f(gl.getUniformLocation(travelProgram,'beacon'),views[1][0],views[1][1]);
+gl.uniform2f(gl.getUniformLocation(travelProgram,'beacon'),searchlight[0],searchlight[1]);
 gl.useProgram(movingProgram);
 gl.uniform1i(gl.getUniformLocation(movingProgram,'sunDepth'),2);
 gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
@@ -568,6 +655,7 @@ gl.enable(gl.CULL_FACE);
 // Public scenes keep geometry but no tile IDs. Recognize transit.js's first
 // quad: the transfer wall, square junction base or central tube hoop.
 function tubeMaterial(v){
+ if(sites)return 0;
  if(v[0]===-8&&v[1]===-13.5&&v[2]===0&&v[16]===8&&v[17]===-13.5&&v[18]===43)return -3;
  if(v[0]===-5.5&&v[1]===-5.5&&v[2]===0&&v[16]===5.5&&v[17]===5.5&&v[18]===0)return -2;
  if(v.length===280*48&&v[0]===0&&v[1]===0&&v[2]===13.25)return -1;
@@ -576,6 +664,7 @@ function tubeMaterial(v){
 // The baked gallery has six profile quads per strip and two end sections.
 // Fit whole panes between its gold ribs, including across the 45-degree seam.
 function galleryWindows(v){
+ if(sites)return;
  const stride=6*48,steps=v.length/stride-2;
  if(steps!==24&&steps!==3)return;
  const plinth=v[3*48+2]===13,wall=plinth?3:4,top=plinth?13:12;
@@ -683,6 +772,49 @@ function uploadShadow(unit,bytes){
  window.uploadRows(gl,3200,3200,gl.RED,gl.UNSIGNED_BYTE,bytes);
  return result;
 }
+// Enhanced has its own programs and one number per texel, from materials-N.bin.
+// It loads on the first press. Vanilla and the ray tracer never read either.
+let surfaceMarks=null,surfaceLook=null;
+const surfacePrograms={plain:[program,travelProgram]};
+// The outgoing program knows the current light, camera and settings.
+function hand(from,to){
+ gl.useProgram(to);
+ const set={[gl.FLOAT]:'1f',[gl.FLOAT_VEC2]:'2fv',[gl.FLOAT_VEC3]:'3fv',[gl.FLOAT_VEC4]:'4fv'};
+ for(let i=0;i<gl.getProgramParameter(from,gl.ACTIVE_UNIFORMS);i++){
+  const {name,type,size}=gl.getActiveUniform(from,i);
+  for(let j=0;j<size;j++){
+   const each=name.replace('[0]',`[${j}]`),at=gl.getUniformLocation(to,each);
+   if(at)gl[`uniform${set[type]??'1i'}`](at,gl.getUniform(from,gl.getUniformLocation(from,each)));
+  }
+ }
+}
+async function loadSurfaces(){
+ const [light,packed]=await Promise.all([import('./surface-light.js'),fetchScene('materials')]);
+ const [magic,count,area]=new Uint32Array(packed,0,3),table=new Uint32Array(packed,12,count);
+ if(magic!==0x314d504d||area!==atlasWidth*atlasHeight||packed.byteLength!==12+4*count+area)throw Error('Invalid surface materials');
+ const marks=new Uint8Array(packed,12+4*count),numbers=Uint8Array.from(marks,i=>table[i]>>>24);
+ const result=gl.createTexture();
+ gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,result);
+ gl.texStorage2D(gl.TEXTURE_2D,1,gl.R8UI,atlasWidth,atlasHeight);
+ window.uploadRows(gl,atlasWidth,atlasHeight,gl.RED_INTEGER,gl.UNSIGNED_BYTE,numbers);
+ for(const side of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,side,gl.NEAREST);
+ gl.activeTexture(gl.TEXTURE0);
+ surfacePrograms.named=[link(vs,fs(false,light)),link(vs,fs(true,light))];
+ for(const each of surfacePrograms.named){gl.useProgram(each);gl.uniform1i(gl.getUniformLocation(each,'surfaceNumbers'),15)}
+ gl.useProgram(program);
+ // New paint for some texels: the plain ink of metal and glass.
+ return {numbers:result,marks,paint:table.map(entry=>entry>>>31?entry&0xffffff:0xffffffff)};
+}
+// The caller repaints and draws.
+async function useSurfaces(on){
+ if(on)surfaceMarks??=await loadSurfaces();
+ if(on===!!surfaceLook)return;
+ const next=on?surfacePrograms.named:surfacePrograms.plain;
+ hand(program,next[0]);hand(travelProgram,next[1]);
+ [program,travelProgram]=next;
+ surfaceLook=on?surfaceMarks:null;
+ activeProgram=program;gl.useProgram(program);
+}
 window.materialMap(gl,atlasWidth,atlasHeight,repaint(colors),sharedShapes?surface:null);
 gl.uniform1i(uniform('materials'),5);
 // Craft borrow this unit later, so note the city's own map for the lab.
@@ -701,7 +833,7 @@ gl.texImage3D(gl.TEXTURE_3D,0,gl.RGBA8,200,200,12,0,gl.RGBA,gl.UNSIGNED_BYTE,rad
 gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
 for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.texParameteri(gl.TEXTURE_3D,axis,gl.CLAMP_TO_EDGE);
 gl.uniform1i(uniform('bounce'),9);
-gl.uniform2f(uniform('beacon'),views[1][0],views[1][1]);
+gl.uniform2f(uniform('beacon'),searchlight[0],searchlight[1]);
 gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,400*lampSlots,400,0,gl.RGBA,gl.UNSIGNED_BYTE,lights);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.uniform1i(uniform('street'),7);

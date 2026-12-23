@@ -223,7 +223,7 @@ export function mountCity(host) {
         },
         prepare(model,name,place,aim) {
             const kit=CRAFT[model], weapon=kit.weapons.includes(name);
-            for (const [x,y,z] of [place,aim]) if (x<0 || y<0 || x>=3200 || y>=3200 || z<0 || z>512) throw Error('Choose a point inside the city.');
+            for (const [x,y,z] of [place,aim]) if (x<0 || y<0 || x>=3200 || y>=3200 || z<0 || z>512) throw Error('Choose a point inside the map.');
             // A ground vehicle stands on whatever is below the chosen point.
             const at=model==='tank' ? [place[0],place[1],roof(...place)+3] : place;
             if (at[2]<=roof(...at)) throw Error('Raise the ship above the roof.');

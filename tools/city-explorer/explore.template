@@ -90,6 +90,19 @@
       @media(max-width:600px){#hangar button{font-size:12px;padding:0 6px}#hangar nav{gap:3px}#hangar .bar{padding:2px}#equipment{font-size:12px}}
       @media(max-width:360px){#hangar button{padding:0 4px;font-size:11px}#report{padding:2px 12px}#inspect{padding:0 5px}}
       @media(max-height:490px){#fittings small{display:none}#fittings{gap:5px;bottom:6px}#hangar nav{top:6px}}
+      .alien{background:radial-gradient(ellipse at 50% 55%,#3a3148,#1b1728 71%,#120f1c)}
+      #pins{position:fixed;inset:0;overflow:hidden;pointer-events:none}
+      #pins button{position:absolute;left:0;top:0;display:flex;align-items:center;gap:6px;min-height:0;padding:3px 8px 3px 4px;border:1px solid #8d79a6;border-radius:12px;background:#150f20e0;font-size:12px;line-height:16px;white-space:nowrap;pointer-events:auto}
+      #pins button::before{content:"";width:10px;height:10px;border-radius:50%;background:#ffb067}
+      #pins button:hover,#pins button[aria-pressed=true]{z-index:1;border-color:#ffce87;background:#3a2748;color:#fff}
+      #pins .dot:not(:hover):not(:focus-visible){gap:0;padding:4px}#pins .dot:not(:hover):not(:focus-visible) span{display:none}
+      :is(.airborne,.fighting) :is(#pins,#site){display:none}
+      #site{position:fixed;left:50%;bottom:var(--edge);transform:translateX(-50%);flex-wrap:wrap;justify-content:center;gap:4px 10px;width:max-content;max-width:calc(100% - 20px);padding:8px 10px 8px 14px}
+      #site[hidden]{display:none}#site strong{font-size:15px}#site small{color:#b9a9cc}#site a{display:flex;align-items:center;min-height:36px;padding:0 12px;border-radius:5px;background:var(--ice);color:#0d2535;font-size:13px;font-weight:600;text-decoration:none}
+      .alien #hint{display:none!important}
+      @media(max-width:1000px){#site{bottom:calc(var(--edge) + 158px)}}
+      @media(max-width:700px){#site{bottom:250px}}
+      @media(max-width:1000px) and (max-height:600px){#site{bottom:var(--edge)}#site small{display:none}}
       #orders{position:absolute;left:16px;top:calc(max(14px,env(safe-area-inset-top)) + 52px);gap:5px}
       #orders label{font-size:11px;color:var(--ice);padding:2px 4px}
       #orders select{display:block;width:114px;min-height:30px;margin-top:3px;font-size:12px}
@@ -145,6 +158,13 @@
                 ><button id="mesh" aria-pressed="false" title="Reconstructed geometry without textures">Mesh</button
                 ><button id="sprites" aria-pressed="false" title="Original city sprites at the classic angle">Sprites</button
                 ><button id="compare" aria-pressed="false" title="Slide between sprites and upscaled 3D">Compare</button>
+              </div>
+              <div hidden>
+                <h2>Materials</h2>
+                <div id="looks" role="group" aria-label="Surface materials">
+                  <button data-look="vanilla" aria-pressed="true" title="Light the original paint by its color">Vanilla</button
+                  ><button data-look="enhanced" aria-pressed="false" title="Light each surface as the material it is made of">Enhanced</button>
+                </div>
               </div>
               <button id="lighting" aria-pressed="true" title="Shared lighting and shadows in Upscaled and Filled modes">Shading</button>
               <button id="dusk" aria-pressed="false" title="Toggle the evening palette">Dusk</button>
@@ -320,6 +340,7 @@
       /*study*/
       const $=id=>document.getElementById(id), city=$('city'), map=$('map');
       const gl=city.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'});
+      const alienPicture=false;
       const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
       // Writes the viewer's settings for the next map, once this one has loaded.
       let carry=()=>{};
@@ -340,6 +361,7 @@
        /*battle*/
        /*portals*/
        let range;
+       /*sites*/
        /*camera*/
        if(destinations.models){
         const {mountCity}=await import('./playground/city.js');
@@ -363,6 +385,7 @@
         for(const button of [...modes,$('battle'),$('fly')])
          button.addEventListener('click',()=>range.close(),true);
         // The tour's code loads on the first press, or for an address that names a shot.
+        // It shows the human cities only.
         let demo;
         const openDemo=async shot=>{
          demo??=import('./tour/city.js').then(({mountTour})=>mountTour({
@@ -384,19 +407,39 @@
          try{window.tour=await demo;window.tour.start(shot)}
          catch(e){demo=null;console.warn('The tour is unavailable.',e);$('demo').title='Unavailable. Press to try again.'}
         };
-        $('demo').hidden=false;$('demo').onclick=()=>openDemo();
-        if(url.searchParams.has('tour'))openDemo(url.searchParams.get('tour'));
+        if(!sites){
+         $('demo').hidden=false;$('demo').onclick=()=>openDemo();
+         if(url.searchParams.has('tour'))openDemo(url.searchParams.get('tour'));
+        }
        }
       }
       const district=$('district'),url=new URL(location.href),choice=url.searchParams.get('map');
+      // The Alien Dimension is one fixed map on the same page.
+      const alien=choice==='alien'&&!!destinations.alien,chosen=()=>alien?'alien':district.value;
       district.value=/^[1-5]$/.test(choice)?choice:'1';
-      const selected=district.value;
+      const selected=chosen();
       window.recoverViewer(city,$('loading'),()=>{
-        if(district.value===selected)location.reload();
+        if(chosen()===selected)location.reload();
       });
-      const label=district.selectedOptions[0].textContent;
-      $('loading').textContent=`Building Mega-Primus · ${label}…`;
-      document.title=`Mega-Primus · ${label}`;
+      const label=alien?'Alien Dimension':`Mega-Primus · ${district.selectedOptions[0].textContent}`;
+      $('loading').textContent=`Building ${label}…`;
+      document.title=label;
+      if(alien){
+       arrive('alien');document.body.classList.add('alien');
+       const heading=$('title').querySelector('h1');
+       heading.querySelector('svg').innerHTML='<path fill="#6c4a86" d="M2 24c0-13 5-20 12-20s12 7 12 20z"/><path fill="#ffb067" d="M8 12a2 3 0 1 0 4 0 2 3 0 1 0-4 0m8 0a2 3 0 1 0 4 0 2 3 0 1 0-4 0m-4 7a2 3 0 1 0 4 0 2 3 0 1 0-4 0"/>';
+       heading.lastChild.textContent=label;
+       $('title').setAttribute('aria-label',label);
+       city.setAttribute('aria-label',city.getAttribute('aria-label').replace('Mega-Primus',`the ${label}`).replace('entire city','entire map'));
+       district.hidden=$('battle').hidden=true;
+       $('all').textContent='Full map';$('all').title='Fit the entire map (Home)';$('all').setAttribute('aria-label','Full map');
+       $('map').setAttribute('aria-label','Alien Dimension map. Click or drag to move the camera.');
+       $('go').setAttribute('aria-label','Jump to a site or landmark');
+       $('fly').title='Fly a Hoverbike or Valkyrie in first person';$('land').title='Return to the map (Esc)';
+       if($('sprites'))$('sprites').title='Original sprites at the classic angle';
+       // Without the original picture there is nothing to compare with.
+       if(!alienPicture)for(const id of ['sprites','compare'])$(id)?.remove();
+      }
       // A navigation releases the old map's WebGL buffers before allocating the next city.
       district.onchange=()=>{
         carry(url.searchParams);
@@ -404,7 +447,7 @@
         for(const key of ['view','fit','tour'])url.searchParams.delete(key);
         url.hash='';location.assign(url);
       };
-      start(+selected).catch(e=>{
+      start(alien?'alien':+selected).catch(e=>{
         if(gl?.isContextLost())return;
         $('loading').hidden=false;$('loading').textContent=e.message;console.error(e);
       });

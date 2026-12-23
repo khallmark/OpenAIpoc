@@ -1,12 +1,11 @@
 // The models the viewers draw today, at this library's scale, so each can be
 // seen beside its replacement. Everything is drawn by the viewers' own code.
 // Characters and vehicles need the built art described in README.md.
-import { T, bounds, camera } from "./stage.js";
+import { T, bounds, camera, openGLB } from "./stage.js";
 import { createStudies } from "../characters/studies.js";
 import { characterMaterial, paintedGeometry, sampleGrid } from "../characters/rig.js";
 import { itemModel } from "../vehicles/equipment.js";
 import { hullMaterial, spriteAtlas, loadHull, dollMap, placeModel } from "../vehicles/hull.js";
-import { arms } from "../ground/arms.js";
 import { weapons } from "../ground/battle.js";
 import { nearbyGLSL } from "../scene-light.js";
 
@@ -37,8 +36,8 @@ export function oldVersions(row, info) {
   if (info.kind === "pod") return !hulls ? [] : [{ label: "Vehicles viewer", load: () => pod(row.name) }];
   const art = info.art ?? (row.key === "CITY_OVERSPAWN" ? "over" : row.art ?? "");
   if (art.startsWith("item")) {
-    const held = Object.keys(weapons).find((k) => weapons[k].icon === +art.slice(4));
-    return held ? [{ label: "Ground viewer", load: () => weapon(held) }] : [];
+    const held = Object.values(weapons).some(({ icon }) => art === `item${icon}`);
+    return held ? [{ label: "Ground viewer", load: () => weapon(art) }] : [];
   }
   const key = art.replace(/^(xcom\d)[a-e]$/, "$1").replace(/^(mwegg|chrys)$/, "$11");
   return key && ["agent", "alien", "turret"].includes(info.kind) ? [{ label: "Characters viewer", load: (renderer) => character(renderer, key) }] : [];
@@ -151,7 +150,8 @@ async function flight(name) {
   const source = await get("craft.js", "text");
   let fragment, vertices;
   const gl = new Proxy({}, { get: (_, k) => (k === "bufferData" ? (_, d) => { if (d instanceof Float32Array) vertices = d; } : () => ({})) });
-  const fleet = new Function("gl", "link", "sunlight", "projection", "clamp", "nearbyGLSL", `${source}\nreturn makeFleet();`)(gl, (_, f) => (fragment = f), "", "", T.MathUtils.clamp, nearbyGLSL);
+  const fleet = new Function("gl", "link", "sunlight", "projection", "clamp", "nearbyGLSL", "haze", "nightHaze", `${source}\nreturn makeFleet();`)(gl, (_, f) => (fragment = f), "", "", T.MathUtils.clamp, nearbyGLSL,
+    "dusk?vec3(.99,.66,.49):vec3(.77,.89,.96)", "vec3(.105,.17,.29)");
   const [first, count] = fleet[name], data = new T.InterleavedBuffer(vertices.slice(first * 7, (first + count) * 7), 7);
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.InterleavedBufferAttribute(data, 3, 0));
@@ -173,13 +173,14 @@ async function flight(name) {
   return { ...made, dispose() { made.dispose(); material.dispose(); } };
 }
 
-// Boxes from the grip, +X down the barrel and Z up, on Ground's 24-unit tile.
-function weapon(name) {
-  const parts = arms[name].map(([x, y, z, w, d, h, rgb, glow]) => {
-    const Material = glow ? T.MeshBasicMaterial : T.MeshLambertMaterial;
-    const mesh = new T.Mesh(new T.BoxGeometry(2 * d, 2 * w, 2 * h), new Material({ color: new T.Color().setRGB(...rgb, T.SRGBColorSpace) }));
-    mesh.position.set(-y, x, z);
-    return mesh;
+// The comparison keeps the original Ground lighting, including unlit tips.
+async function weapon(art) {
+  const { scene } = await openGLB("legacy-weapons", new URL("./", import.meta.url).href);
+  const group = scene.getObjectByName(art);
+  if (!group) throw Error(`No historical weapon for ${art}.`);
+  group.traverse((part) => {
+    if (part.isMesh && !part.material.isMeshBasicMaterial)
+      part.material = new T.MeshLambertMaterial({ color: part.material.color });
   });
-  return workshop(parts);
+  return workshop([group]);
 }

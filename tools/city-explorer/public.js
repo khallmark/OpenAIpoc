@@ -1,6 +1,6 @@
 async function fetchScene(name){
  const response=await fetch(`${name}-${number}.bin`);
- if(!response.ok)throw Error('Map unavailable. Reload the page or choose a different city.');
+ if(!response.ok)throw Error('Map unavailable. Reload the page or choose a different map.');
  const stream=response.body.pipeThrough(new DecompressionStream('gzip'));
  return new Response(stream).arrayBuffer();
 }
@@ -9,7 +9,7 @@ async function loadSprites(){
  if(image.length!==2048+6400*3360)throw Error('Incomplete sprite image');
  return image;
 }
-const {surface,instances,outside,views}=decodeScene(await fetchScene('city'));
+const {surface,instances,outside,views,sites,mini:overhead}=decodeScene(await fetchScene('city'));
 const atlasWidth=4096,atlasHeight=surface.length/atlasWidth;
 const colors=12,evening=0;
 // Preserve both RGB444 palettes without expanding the whole atlas in memory.
@@ -17,7 +17,10 @@ const strip=new Uint16Array(64*atlasWidth);
 function uploadPaint(shift){
  for(let y=0;y<atlasHeight;y+=64){
   const rows=Math.min(64,atlasHeight-y),start=y*atlasWidth;
-  for(let i=0;i<rows*atlasWidth;i++)strip[i]=((surface[start+i]>>shift)<<4)|15;
+  if(surfaceLook)for(let i=0;i<rows*atlasWidth;i++){
+   const plain=surfaceLook.paint[surfaceLook.marks[start+i]];
+   strip[i]=(((plain===0xffffffff?surface[start+i]:plain)>>shift)<<4)|15;
+  }else for(let i=0;i<rows*atlasWidth;i++)strip[i]=((surface[start+i]>>shift)<<4)|15;
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,y,atlasWidth,rows,gl.RGBA,gl.UNSIGNED_SHORT_4_4_4_4,strip.subarray(0,rows*atlasWidth));
  }
 }

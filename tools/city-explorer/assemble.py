@@ -27,12 +27,12 @@ def offsets(cd, name):
     return np.frombuffer(read(cd, name + ".TAB"), "<u4") * 4
 
 
-def sprites(cd, name):
+def sprites(cd, name, used=None):
     data = read(cd, name + ".PCK")
     starts = offsets(cd, name)
     art = np.zeros((len(starts), 64, 72), np.uint8)
-    for sprite, start in zip(art, starts):
-        pos = int(start)
+    for index in range(len(starts)) if used is None else used:
+        sprite, pos = art[index], int(starts[index])
         method, _, _, width, _, height = unpack_from("<6H", data, pos)
         if method != 1 or width > 72 or height > 64:
             raise ValueError(f"Unsupported {name} sprite encoding {method}")
@@ -115,7 +115,7 @@ def assemble(cd):
     page = page.replace("/*scene-light*/", light.replace("export ", ""))
     for name in ("nav", "study", "private", "surface", "modules", "buildings", "districts", "vegetation", "transit",
                  "landmarks", "geometry", "lighting", "renderer", "craft", "physics", "flight", "sprites",
-                 "reflections", "storm", "battle", "portals", "camera"):
+                 "reflections", "storm", "battle", "portals", "sites", "camera"):
         source = (root / f"{name}.js").read_text(encoding="utf-8")
         page = page.replace(f"/*{name}*/", source)
     page = page.replace("TUBE_PORTS", json.dumps(ports.tolist()))

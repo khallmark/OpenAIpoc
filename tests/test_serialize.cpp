@@ -6,17 +6,18 @@
 #include "framework/serialization/serialize.h"
 #include "game/state/gamestate.h"
 #include "game/state/gamestate_serialize.h"
+#include "game/state/gamestateintrospect.h"
+#include "game/state/savemanager.h"
 #include "tests/test_helpers.h"
+#include <csignal>
 #include <iostream>
 #include <sstream>
+#include <sys/resource.h>
 #include <thread>
 #include <unistd.h>
 
 namespace OpenApoc
 {
-// Exercise SaveManager's replacement path with an archive that fails partway through writing.
-bool writeArchiveWithBackup(SerializationArchive *archive, const UString &path, bool pack);
-
 bool test_unpacked_save()
 {
 	const auto dir = fs::temp_directory_path() / format("openapoc-unpacked-{0}", getpid());
@@ -99,6 +100,56 @@ bool test_unpacked_save()
 	{
 		TEST_CHECK(entry.path() == slot || entry.path() == dir / "gamestate.xml",
 		           "Left a temporary save: {0}", entry.path().string());
+	}
+	return true;
+}
+
+bool test_harness_save()
+{
+	const auto dir = fs::temp_directory_path() / format("openapoc-harness-save-{0}", getpid());
+	TEST_REQUIRE(fs::create_directory(dir), "Failed to create test directory");
+	struct Cleanup
+	{
+		fs::path path;
+		~Cleanup()
+		{
+			std::error_code ignored;
+			fs::remove_all(path, ignored);
+		}
+	} cleanup{dir};
+
+	const auto slot = (dir / "checkpoint.save").string();
+	GameState state;
+	for (int difficulty : {3, 2})
+	{
+		state.difficulty = difficulty;
+		TEST_REQUIRE(introspectGameState(state, "save " + slot) == "saved=" + slot,
+		             "Harness save failed");
+		GameState loaded;
+		TEST_CHECK(loaded.loadGame(slot) && compare(loaded, state), "Harness save loaded wrong");
+	}
+
+	// Cut the next save off after its first bytes, as a full disk would
+	rlimit previous;
+	TEST_REQUIRE(getrlimit(RLIMIT_FSIZE, &previous) == 0, "Failed to read the file size limit");
+	auto limit = previous;
+	limit.rlim_cur = 64;
+	const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+	TEST_REQUIRE(setrlimit(RLIMIT_FSIZE, &limit) == 0, "Failed to limit the file size");
+	GameState next;
+	next.difficulty = 1;
+	const auto reply = introspectGameState(next, "save " + slot);
+	setrlimit(RLIMIT_FSIZE, &previous);
+	std::signal(SIGXFSZ, handler);
+	TEST_CHECK(reply.empty(), "Reported a cut off save as saved");
+	GameState kept;
+	TEST_CHECK(kept.loadGame(slot) && compare(kept, state), "Failed save lost the previous one");
+
+	TEST_CHECK(introspectGameState(state, "save " + dir.string()).empty() && fs::exists(slot),
+	           "Replaced a directory with a save");
+	for (const auto &entry : fs::directory_iterator(dir))
+	{
+		TEST_CHECK(entry.path() == slot, "Left a temporary save: {0}", entry.path().string());
 	}
 	return true;
 }
@@ -255,6 +306,7 @@ int main(int argc, char **argv)
 	OpenApoc::Framework fw("OpenApoc", false);
 
 	if (OpenApoc::TestHelpers::runTestSuite({{"unpacked save", OpenApoc::test_unpacked_save},
+	                                         {"harness save", OpenApoc::test_harness_save},
 	                                         {"link cost save", OpenApoc::test_link_cost_save}}) !=
 	    EXIT_SUCCESS)
 	{

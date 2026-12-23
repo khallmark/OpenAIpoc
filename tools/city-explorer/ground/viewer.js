@@ -3,6 +3,7 @@ import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
 import {breakage, loose} from './debris.js';
 import {propModels} from './props.js';
+import {surfaceMap} from './surfaces.js';
 import {mountGround} from '../playground/ground.js';
 let range;
 
@@ -132,9 +133,8 @@ function floor(level) {
     draw();
 }
 
-// Alien buildings are a destination of their own. Each link remembers the map
-// last seen there, so switching between the two returns to it.
-const placeOf = set => set.group === 'Alien buildings' ? 'alien' : 'battlescape';
+/** Tilesets 39 to 48 are the ten sites of the Alien Dimension, in order. */
+const siteOf = set => set.group === 'Alien buildings' ? Number(set.id.slice(0,2))-39 : -1;
 function keepPlace() {
     const place = `#${pack.set.id.slice(0,2)}/${layout.value}/${camera.level}`;
     remember(chosen, 'solo', camera.solo ? '1' : '0', '0');
@@ -146,22 +146,23 @@ function keepPlace() {
     address.hash = place+(look==='enhanced' ? '/enhanced' : '');
     history.replaceState(history.state, '', address);
     // The props stay as they are on this page, so a link must not bring back older ones.
-    destinations[placeOf(pack.set)].hash = place;
+    destinations.battlescape.hash = place;
+    // From an alien building, the map opens on the site it belongs to.
+    if (destinations.alien) destinations.alien.hash = siteOf(pack.set) < 0 ? '' : `s${siteOf(pack.set)}`;
     share();
 }
-// Every link carries the settings. The two that stay on this page must match
-// its address up to the #, or they would load it again.
+// Every link carries the settings. The one that stays on this page must match
+// its address up to the #, or it would load it again.
 function share() {
-    for (const link of Object.values(destinations)) {
+    for (const [place, link] of Object.entries(destinations)) {
         const target = new URL(link.href);
         target.search = location.search;
+        if (place === 'city' || place === 'alien') toMap(target, place === 'alien');
         link.href = target;
     }
 }
-/** Offer the maps of a destination and mark its link. */
-function arriveAt(place) {
-    arrive(place);
-    const sets = catalog.sets.filter(s => placeOf(s) === place);
+function listMaps() {
+    const {sets} = catalog;
     tileset.replaceChildren(...[...new Set(sets.map(s => s.group))].map(label => {
         const group = document.createElement('optgroup');
         group.label = label;
@@ -173,7 +174,6 @@ function arriveAt(place) {
 async function visit() {
     const [id, choice, level, props] = location.hash.slice(1).split('/');
     const set = catalog.sets.find(s => s.id.slice(0,2) === id) ?? catalog.sets.find(s => s.id === '02POLICE');
-    arriveAt(placeOf(set));
     tileset.value = set.id;
     if (props === 'enhanced') chooseLook(props);
     // Without a link, open on the police lift close-up from the city study.
@@ -194,11 +194,11 @@ function climate(id) {
     return n === 37 ? 'base' : n >= 39 && n <= 48 ? 'alien' : n >= 51 ? 'ufo' : n === 11 || n === 28 ? 'city' : 'interior';
 }
 
-// Vanilla and enhanced props share everything but their meshes, so the camera,
-// the floor and a running firefight all carry over.
+// Enhanced changes the props' meshes and names what walls and floors are made
+// of. The camera, the floor and a running firefight all carry over.
 function dress() {
     props[look] ??= propModels(prepared, look);
-    gpu.setAtlas({...prepared, vertices: props[look].vertices});
+    gpu.setAtlas({...prepared, vertices: props[look].vertices, surfaces: look === 'enhanced' ? surfaceMap(prepared) : null});
 }
 function chooseLook(name) {
     if (name === look) return;
@@ -264,7 +264,7 @@ async function load(choice,level) {
         camera.profile = climate(set.id);
         configure?.(rigs[camera.profile], camera.mode === 'compare');
         $('name').textContent = set.title;
-        document.title = `${set.title} · ${destinations[placeOf(set)].textContent}`;
+        document.title = `${set.title} · ${destinations.battlescape.textContent}`;
         $('source').textContent = `${set.group} · ${set.id} · ${set.count} sector${set.count === 1 ? '' : 's'}`;
         layout.replaceChildren();
         const group = document.createElement('optgroup');
@@ -454,7 +454,8 @@ new ResizeObserver(() => {
     draw();
 }).observe(canvas);
 window.onkeydown = e => {
-    if (e.key==='Escape') destinations.city?.click();
+    // Back to the map the reader came from.
+    if (e.key==='Escape') destinations[new URLSearchParams(location.search).get('map')==='alien' ? 'alien' : 'city']?.click();
     if (e.target.matches('select,input') || e.ctrlKey || e.metaKey || e.altKey || !map) return;
     const id = {q:'turnLeft',e:'turnRight',r:'reset',t:'top',w:'walls',i:'solo',f:'fire',b:'replay','+':'plus','=':'plus','-':'minus'}[e.key.toLowerCase()];
     if (id) $(id).click();
@@ -546,10 +547,13 @@ try {
     if (chosen.get('props') === 'enhanced') chooseLook('enhanced');
     configure = window.study(false, (value, pass, rain, storm, day) => {
         Object.assign(camera, {lit: value != null, spill: value != null ? value/100 : 0, glow: (value ?? 100)/100, pass, rain, storm, day});
+        // Only Enhanced knows what surfaces are made of.
+        if (pass === 5) chooseLook('enhanced');
         draw();
     }, null, chosen, openLab);
-    // Back, Forward and the two links that stay on this page.
+    // Back, Forward and the link that stays on this page.
     window.onhashchange = visit;
+    listMaps();
     await visit();
     range = mountGround({canvas, camera, getMap:()=>map, getUnits:()=>units, getVertices:()=>prepared.vertices, draw,
         enter:()=>{
