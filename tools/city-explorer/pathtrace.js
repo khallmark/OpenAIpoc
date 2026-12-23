@@ -403,7 +403,8 @@ void main() {
     if (shiny && ballTint[own].w>1.5) return;
     fill=sky;
 ${world.ambient}
-    vec3 start=at+n*.7;
+    Hit near;
+    vec3 start=at+n*${world.start};
     if (!shiny) diffuse.rgb=clampTo(direct(start,n),30.);
     for (int path=0;path<2;path++) {
         bool reflection=path==1;
@@ -607,6 +608,8 @@ void main() {
 // alike. The viewer knows how much sky each surface sees and which rooms have
 // lamps: indoors there is only a little fill, and less where lamps do the work.
 const ground={rise:RISE, projection:groundProjection, rays, lamps:LAMPS, rough:'.07', level:'.012', seen:'1.', strips:true,
+    // Clear of the surface, but not inside a part that lies closer in front of it, as a pillow does.
+    start:'(follow(at,n,.7,false,true,near) ? .5*near.t : .7)',
     sky:`uniform vec3 indoors;
 uniform sampler3D lampLight;
 float ceiling; // A floor must not mirror the sky through a roof that is only cut away.
