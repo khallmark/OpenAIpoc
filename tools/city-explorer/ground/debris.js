@@ -36,6 +36,9 @@ const thrown = {wood: .3, panel: .35, wall: .3, carpet: .1, slab: .08, fill: .06
 const masonry = new Set(['slab', 'carpet', 'wall', 'fill']);
 const mix = (a, b, k) => a.map((v, i) => v+(b[i]-v)*k);
 
+// Seconds a heap takes to spread once something lands on it.
+const SETTLE = .4;
+
 // How many versions of each mesh there are, in the order shapes() lists them.
 const pools = {board: 4, block: 4, clad: 3, grit: 2, sliver: 2, bed: 3, end: 3, side: 2, lip: 3, strip: 2, shard: 2, cloth: 2};
 const first = {};
@@ -172,8 +175,9 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
         const k = Math.max(0, Math.hypot(hit.point[0]-from[0], hit.point[1]-from[1])-3)/all;
         return [from[0]+(to[0]-from[0])*k, from[1]+(to[1]-from[1])*k, to[2]];
     }
-    // Rubble piles up. Each spot remembers how deep it is, in physical units.
-    const depth = new Map(), spot = (x, y, height) => `${Math.floor(x/8)},${Math.floor(y/8)},${height}`;
+    // Rubble piles up. Each spot remembers how deep it ends up, in physical units,
+    // and the heap that lifts what lies there as more of the building lands.
+    const depth = new Map(), heaps = new Map(), spot = (x, y, height) => `${Math.floor(x/8)},${Math.floor(y/8)},${height}`;
 
     // Never draw more pieces than the boxes they replace.
     let budget = Math.min(limit, timeline.debris.length-plain.length);
@@ -207,8 +211,8 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
             const to = [aim[0], aim[1], land.height+(pile+lift)/RISE];
             const rise = Math.max(push[2], Math.sqrt(2*G*Math.max(0, to[2]-from[2]))+1);
             const life = (rise+Math.sqrt(Math.max(0, rise*rise+2*G*(from[2]-to[2]))))/G;
-            legs.push({t: time, life, from, to, turn, spin: flat});
             const here = spot(aim[0], aim[1], land.height);
+            legs.push({t: time, life, from, to, turn, spin: flat, heap: heaps.get(here)});
             if (!piece.spread) depth.set(here, deep+half[0]*half[1]*half[2]*8/64*.4);
             if (land.until===Infinity) break;
             from = to;
@@ -224,18 +228,27 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
     for (const {part: i, t} of timeline.removals) if (masonry.has(material(i))) {
         const part = parts[i], x = part.center[0], y = part.center[1], under = support(x, y, part.z*20, t);
         const key = `${part.x},${part.y},${under.height}`, land = t+Math.sqrt(2*Math.max(0, part.center[2]-under.height)/G);
-        const bed = beds.get(key) ?? {i, part, x: part.x*24+12, y: part.y*24+12, t: land, under, mass: 0};
-        bed.mass += material(i)==='fill' ? 1 : .45;
+        const bed = beds.get(key) ?? {i, part, x: part.x*24+12, y: part.y*24+12, under, falls: []};
+        bed.falls.push([land, material(i)==='fill' ? 1 : .45]);
         beds.set(key, bed);
     }
-    for (const {i, part, x, y, t, under, mass} of beds.values()) {
+    for (const {i, part, x, y, under, falls} of beds.values()) {
         if (budget < 1) break;
-        const rand = seeded(part, 1), height = Math.min(10, 2.2+4.2*mass), at = [x+(rand()-.5)*5, y+(rand()-.5)*5, under.height];
-        for (const a of [-8,0,8]) for (const b of [-8,0,8]) depth.set(spot(x+a, y+b, under.height), height*(a || b ? .5 : .65));
+        falls.sort((a, b) => a[0]-b[0]);
+        // When each part lands, and the share of the finished heap it adds.
+        let mass = 0;
+        const tall = falls.map(([, m]) => Math.min(10, 2.2+4.2*(mass += m))), height = tall.at(-1), t = falls[0][0];
+        const piles = falls.map(([when], n) => [when, (tall[n]-(tall[n-1] ?? 0))/height]);
+        const rand = seeded(part, 1), at = [x+(rand()-.5)*5, y+(rand()-.5)*5, under.height];
+        for (const a of [-8,0,8]) for (const b of [-8,0,8]) {
+            const here = spot(x+a, y+b, under.height), deep = height*(a || b ? .5 : .65);
+            depth.set(here, deep);
+            heaps.set(here, {lift: deep/RISE, piles});
+        }
         const spin = [0, 0, rand()*6.3];
         // It sinks out of sight with the floor that carried it.
         add({part: i, material: 'bed', shape: pick('bed', rand), half: [17.5+3*rand(), 17.5+3*rand(), height], order: [0,1,2], flip: [1,1,1], look: GRIT,
-            legs: [{t, life: 0, from: at, to: at, turn: spin, spin}], end: under.until, piles: true, scale: [.05, 1, t, .4], hot: 0, paint: DUST, core: RUBBLE.map(v => v*.8), seed: rand()*50});
+            legs: [{t, life: 0, from: at, to: at, turn: spin, spin}], end: under.until, piles, scale: [.05, 1], hot: 0, paint: DUST, core: RUBBLE.map(v => v*.8), seed: rand()*50});
     }
     // A floor that still stands beside a new hole keeps a broken lip.
     for (const {part: i, t} of timeline.removals) for (const [axis, sign] of parts[i].kind ? [] : [[0,-1],[0,1],[1,-1],[1,1]]) {
@@ -319,6 +332,9 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
     return {...timeline, debris: plain, pieces};
 }
 
+// How much of a heap has built up at time t, from 0 to 1.
+const grown = (piles, t) => piles.reduce((n, [when, share]) => n+share*Math.max(0, Math.min(1, (t-when)/SETTLE)), 0);
+
 // Where every loose piece is at time t. A pure function of t, like sample().
 export function loose(pieces, t, cut) {
     const out = [];
@@ -327,8 +343,9 @@ export function loose(pieces, t, cut) {
         const leg = p.legs.findLast(l => l.t <= t), age = Math.min(leg.life, t-leg.t), k = leg.life ? age/leg.life : 1;
         const at = mix(leg.from, leg.to, k);
         at[2] += G/2*age*(leg.life-age);
+        if (leg.heap) at[2] -= k*leg.heap.lift*(1-grown(leg.heap.piles, t));
         if (at[2] >= cut[1] || at[2] < cut[0]) continue;
-        const [small, full, when, over] = p.scale, size = small+(full-small)*Math.max(0, Math.min(1, (t-when)/over));
+        const [small, full, when, over] = p.scale, size = small+(full-small)*(p.piles ? grown(p.piles, t) : Math.max(0, Math.min(1, (t-when)/over)));
         const axes = turned(mix(leg.turn, leg.spin, k));
         const placed = p.order.map((axis, i) => axes[axis].map((v, n) => v*p.half[axis]*(p.piles && i<2 ? 1 : size)*p.flip[i]/(n===2 ? RISE : 1)));
         out.push({shape: p.shape, at, axes: placed, paint: p.paint, core: p.core, look: p.look, seed: p.seed,

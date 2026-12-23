@@ -102,6 +102,81 @@ bool test_unpacked_save()
 	}
 	return true;
 }
+
+bool test_link_cost_save()
+{
+	const auto dir = fs::temp_directory_path() / format("openapoc-link-cost-{0}", getpid());
+	TEST_REQUIRE(fs::create_directory(dir), "Failed to create test directory");
+	struct Cleanup
+	{
+		fs::path path;
+		~Cleanup()
+		{
+			std::error_code ignored;
+			fs::remove_all(path, ignored);
+		}
+	} cleanup{dir};
+	const auto path = dir.string();
+
+	using LinkCost = std::map<BattleUnitType, std::vector<int>>;
+	const auto load = [&path](LinkCost &linkCost)
+	{
+		GameState state;
+		const bool loaded = state.loadGame(path) && state.current_battle;
+		if (loaded)
+		{
+			linkCost = state.current_battle->linkCost;
+		}
+		// Destroying a state ends its battle, which needs more than these saves hold
+		state.current_battle = nullptr;
+		return loaded;
+	};
+
+	// As many values as a base defense, with both ends of the grid and neighbours that differ
+	LinkCost saved;
+	auto &grid = saved[BattleUnitType::SmallWalker];
+	grid.assign(1228 * 1228, -1);
+	grid.front() = 0;
+	grid[1229] = 12;
+	grid[1230] = 56;
+	grid.back() = 7;
+	saved[BattleUnitType::LargeFlyer] = {-1, 3, 3, -1};
+	saved[BattleUnitType::LargeWalker] = {};
+	GameState state;
+	state.current_battle = mksp<Battle>();
+	state.current_battle->linkCost = saved;
+	const bool written = state.saveGame(path, false);
+	state.current_battle = nullptr;
+	TEST_REQUIRE(written, "Failed to save link costs");
+	TEST_CHECK(fs::file_size(dir / "gamestate" / "current_battle.xml") < 10000,
+	           "Wrote a node per link cost");
+	LinkCost loaded;
+	TEST_CHECK(load(loaded) && loaded == saved, "Link costs changed over a save");
+
+	FileDataProvider files;
+	TEST_REQUIRE(files.openArchive(path, true), "Failed to open unpacked archive");
+	const auto writeCosts = [&files](const UString &entry)
+	{
+		return files.saveDocument("gamestate/current_battle.xml",
+		                          "<current_battle><linkCost><entry>" + entry +
+		                              "</entry></linkCost></current_battle>");
+	};
+	// Older saves have a node per value
+	TEST_REQUIRE(writeCosts("<key>SmallFlyer</key><value><entry>-1</entry><entry>5</entry>"
+	                        "<entry>5</entry><sizeHint>3</sizeHint></value>"),
+	             "Failed to write older link costs");
+	LinkCost older;
+	TEST_CHECK(load(older) && older == LinkCost({{BattleUnitType::SmallFlyer, {-1, 5, 5}}}),
+	           "Loaded wrong older link costs");
+	for (const auto *runs : {"-1", "-1 2 3", "-1 0", "-1 -2", "x 2", "1 2x", "1  2"})
+	{
+		TEST_REQUIRE(writeCosts(format("<type>SmallFlyer</type><runs>{0}</runs>", runs)),
+		             "Failed to write invalid link costs");
+		LinkCost broken;
+		TEST_CHECK(!load(broken), "Loaded invalid link costs: {0}", runs);
+	}
+	return true;
+}
 } // namespace OpenApoc
 
 bool test_gamestate_serialization_roundtrip(OpenApoc::sp<OpenApoc::GameState> state,
@@ -179,7 +254,8 @@ int main(int argc, char **argv)
 
 	OpenApoc::Framework fw("OpenApoc", false);
 
-	if (OpenApoc::TestHelpers::runTestSuite({{"unpacked save", OpenApoc::test_unpacked_save}}) !=
+	if (OpenApoc::TestHelpers::runTestSuite({{"unpacked save", OpenApoc::test_unpacked_save},
+	                                         {"link cost save", OpenApoc::test_link_cost_save}}) !=
 	    EXIT_SUCCESS)
 	{
 		return EXIT_FAILURE;

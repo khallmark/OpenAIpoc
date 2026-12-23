@@ -4,6 +4,7 @@ import {mkdirSync,writeFileSync} from 'node:fs';
 import {gzipSync} from 'node:zlib';
 import {join} from 'node:path';
 import {loadModel} from './model.mjs';
+import {cityMaterial} from './citysurfaces.mjs';
 
 // Turn exposed voxel patches into the same kind of quads as the buildings.
 // Discard the alternate collision hull and bake reflected UVs here, not in the client.
@@ -48,6 +49,8 @@ function exteriors({rectangles:r,model,instances,apronPaint}){
 function materials(scene){
  const images=[scene.paint(),scene.paint(scene.evening)];
  const size=4096,data=new Uint32Array(size*size),cache=new Map(),rows=new Map();
+ // For Enhanced: one entry per texel, holding a material and perhaps new paint.
+ const inks=scene.paint(Uint8Array.from({length:768},(_,i)=>i/3)),marks=new Uint8Array(size*size),table=[0];
  let next=0;
  function color(u,v){
   if(u===-1&&v===-1)return 0x454334;
@@ -56,6 +59,20 @@ function materials(scene){
   for(const pixels of images)for(let c=p;c<p+3;c++)packed=packed*16+Math.round(pixels[c]/17);
   if(!Number.isFinite(packed))throw Error(`Invalid swatch sample at ${u},${v}`);
   return packed;
+ }
+ function mark(source,u,v){
+  if(u<0)[source,u,v]=[{picture:'waste'},0,0];
+  const ink=inks[4*(v*scene.atlasWidth+u)],{number,even}=cityMaterial(source,ink);
+  const entry=number*2**24+(even?2**31+color(source.plain,scene.atlasHeight-1):0);
+  if(!table.includes(entry))table.push(entry);
+  if(table.length>256)throw Error('Too many materials');
+  return table.indexOf(entry);
+ }
+ // The sprite grid, the wide roofs under it, loose sheets, and one row of inks.
+ function sourceOf(u,v){
+  if(v<1920)return {picture:Math.floor(u/80)+32*Math.floor(v/64)};
+  if(v<2176)return {picture:'roof'};
+  return scene.sheets.find(s=>u>=s.x&&u<s.x+s.w&&v>=s.y&&v<s.y+s.image.length/s.w)??{};
  }
  function swatch(v,start){
   const u=[0,8,16,40].map(j=>v[start+j+4]),t=[0,8,16,40].map(j=>v[start+j+5]);
@@ -71,17 +88,22 @@ function materials(scene){
    if(next>=size)throw Error('Surface sheet overflow');
   }
   const x=row.x+2,y=row.y+2;row.x+=w+4;
+  const source=sourceOf(left,top);
   for(let j=-2;j<h+2;j++)for(let i=-2;i<w+2;i++){
-   data[(y+j)*size+x+i]=color(left+Math.min(w-1,Math.max(0,i)),top+Math.min(h-1,Math.max(0,j)));
+   const p=(y+j)*size+x+i,u=left+Math.min(w-1,Math.max(0,i)),v=top+Math.min(h-1,Math.max(0,j));
+   data[p]=color(u,v);marks[p]=mark(source,u,v);
   }
   const offset=[x-left,y-top];cache.set(key,offset);return offset;
  }
- return {swatch,pixels:()=>data.subarray(0,size*(next+1))};
+ return {swatch,pixels:()=>data.subarray(0,size*(next+1)),
+  // MPM1: entry count, texel count, entries, then an entry number per texel.
+  marks:()=>gzipSync(Buffer.concat([new Uint32Array([0x314d504d,table.length,size*(next+1),...table]),marks.subarray(0,size*(next+1))]
+   .map(a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength))))};
 }
 
 function bake(scene){
  exteriors(scene);
- const {swatch,pixels}=materials(scene),models=new Map(),meshes=[],placements=[];
+ const {swatch,pixels,marks}=materials(scene),models=new Map(),meshes=[],placements=[];
  for(const {shape,x,y,z,k,radius} of scene.instances){
   if(!models.has(shape)){
    const v=shape.vertices,mesh=[];
@@ -102,7 +124,7 @@ function bake(scene){
  const header=new Uint32Array([0x3344504d,surface.length,meshes.length,placements.length,meta.length]);
  const lengths=new Uint32Array(meshes.map(m=>m.length));
  const parts=[header,lengths,surface,new Float32Array(placements),...meshes,new Uint8Array(scene.outside),meta];
- return gzipSync(Buffer.concat(parts.map(a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength))));
+ return {bytes:gzipSync(Buffer.concat(parts.map(a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength)))),marks:marks()};
 }
 
 const [, , input,output]=process.argv;
@@ -110,8 +132,9 @@ if(!input||!output)throw Error('Usage: node bake.mjs private/index.html scenes')
 const load=loadModel(input);
 mkdirSync(output,{recursive:true});
 for(let number=1;number<=5;number++){
- const scene=await load(number),bytes=bake(scene);
+ const scene=await load(number),{bytes,marks}=bake(scene);
  writeFileSync(join(output,`city-${number}.bin`),bytes);
+ writeFileSync(join(output,`materials-${number}.bin`),marks);
  writeFileSync(join(output,`sprites-${number}.bin`),gzipSync(await scene.loadSprites()));
- console.log(`Map ${number}: ${bytes.length} bytes`);
+ console.log(`Map ${number}: ${bytes.length} bytes, materials ${marks.length} bytes`);
 }

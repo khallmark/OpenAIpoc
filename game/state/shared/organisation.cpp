@@ -1571,7 +1571,8 @@ void Organisation::RecurringMission::execute(GameState &state, StateRef<City> ci
 		return;
 	}
 	// Compile list of matching buildings with vehicles
-	std::map<sp<Building>, std::list<StateRef<Vehicle>>> availableVehicles;
+	// StateRef orders by ID, so the pick below survives a reload. Pointers would order by address.
+	std::map<StateRef<Building>, std::list<StateRef<Vehicle>>> availableVehicles;
 	for (auto &b : owner->buildings)
 	{
 		// A destroyed building launches no vehicles (upstream #1752)
@@ -1594,7 +1595,7 @@ void Organisation::RecurringMission::execute(GameState &state, StateRef<City> ci
 		// None available to take mission
 		return;
 	}
-	std::list<sp<Building>> buildingsRandomizer;
+	std::list<StateRef<Building>> buildingsRandomizer;
 	// Try pick one that has enough vehicles
 	int maxSeenCount = 0;
 	for (auto &e : availableVehicles)
@@ -1635,7 +1636,7 @@ void Organisation::RecurringMission::execute(GameState &state, StateRef<City> ci
 	buildingsRandomizer.clear();
 	for (auto &b : city->buildings)
 	{
-		if (b.getSp() == sourceBuilding)
+		if (b == sourceBuilding)
 		{
 			continue;
 		}
@@ -1675,7 +1676,7 @@ void Organisation::RecurringMission::execute(GameState &state, StateRef<City> ci
 				LogError("Impossible to arrive/depart at this point?");
 				return;
 		}
-		buildingsRandomizer.push_back(b.getSp());
+		buildingsRandomizer.push_back(b);
 	}
 	if (buildingsRandomizer.empty())
 	{
@@ -1689,14 +1690,12 @@ void Organisation::RecurringMission::execute(GameState &state, StateRef<City> ci
 	{
 		auto v = availableVehicles[sourceBuilding].front();
 		availableVehicles[sourceBuilding].pop_front();
-		v->setMission(state,
-		              VehicleMission::gotoBuilding(state, *v, {&state, destBuilding}, false));
+		v->setMission(state, VehicleMission::gotoBuilding(state, *v, destBuilding, false));
 		// Come back if we are going to another org
 		if (destBuilding->owner != owner)
 		{
 			v->addMission(state, VehicleMission::snooze(state, *v, 10 * TICKS_PER_SECOND), true);
-			v->addMission(state, VehicleMission::gotoBuilding(state, *v, {&state, sourceBuilding}),
-			              true);
+			v->addMission(state, VehicleMission::gotoBuilding(state, *v, sourceBuilding), true);
 		}
 	}
 	return;

@@ -1,12 +1,12 @@
 // The enhanced prop set. It keeps the tags, poses, colors and moving parts of
 // the vanilla set, and adds rounded edges, smooth normals, shading in the
 // corners and real materials. Each kind has a file in props/enhanced.
+import {names} from '../materials/index.js';
 import {clip, tall} from './shapes.js';
 import {kinds} from './props/enhanced/index.js';
 
-// The order is shared with propSurface() in renderer.js.
-const materials=['matte','paint','chrome','steel','wood','fabric','leather','plastic','glaze','glass',
-    'stone','paper','gold','leaf','marble','foliage'];
+// Walls and floors use the same list, see ../materials.
+export const materials=names.slice(1,-1);
 const code=Object.fromEntries(materials.map((name,i)=>[name,i]));
 
 // How open each point is: the share of short rays over the surface that clear

@@ -459,6 +459,8 @@ bool BattleMapPart::findSupport(bool allowClinging)
 					continue;
 				}
 				auto tile = map.getTile(x, y, z);
+				// The tile holds its parts in address order, so pick by type to stay repeatable
+				sp<BattleMapPart> support;
 				for (auto &o : tile->ownedObjects)
 				{
 					bool canSupport = false;
@@ -547,12 +549,17 @@ bool BattleMapPart::findSupport(bool allowClinging)
 						if (mp != sft && mp->isAlive() &&
 						    (!mp->damaged || mp->type->type == BattleMapPartType::Type::Ground) &&
 						    (mp->type->type != BattleMapPartType::Type::Ground || z == pos.z) &&
-						    (mp->type->provides_support || z >= pos.z))
+						    (mp->type->provides_support || z >= pos.z) &&
+						    (!support || mp->type->type < support->type->type))
 						{
-							mp->supportedParts.emplace_back(position, type->type);
-							return true;
+							support = mp;
 						}
 					}
+				}
+				if (support)
+				{
+					support->supportedParts.emplace_back(position, type->type);
+					return true;
 				}
 			}
 		}
