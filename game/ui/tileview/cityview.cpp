@@ -82,6 +82,7 @@
 #include "library/strings_format.h"
 #include <algorithm>
 #include <glm/glm.hpp>
+#include <sstream>
 
 // Uncomment to start with paused
 #define DEBUG_START_PAUSE
@@ -2267,6 +2268,29 @@ void CityView::registerCityViewIntrospection()
 		    {
 			    return format("x={0} y={1} z={2}", view->centerPos.x, view->centerPos.y,
 			                  view->centerPos.z);
+		    }
+		    // "view3d": whether the last frame was the 3D view, its camera, and how many of
+		    // the vehicles in it had a model. A silent fallback must not pass for 3D.
+		    if (gameState && q == "view3d")
+		    {
+			    const auto &drawn = view->sceneCount;
+			    return format("active={0} yaw={1} pitch={2} zoom={3} vehicles={4} models={5} "
+			                  "sprites={6}",
+			                  view->scene3d ? 1 : 0, view->orbit.yaw, view->orbit.pitch,
+			                  view->orbit.scale / CLASSIC_SCALE, drawn.vehicles, drawn.models,
+			                  drawn.sprites);
+		    }
+		    // "screen <x> <y> <z>": where a tile position is on the screen in this view.
+		    if (gameState && q.substr(0, 7) == "screen ")
+		    {
+			    std::istringstream words(q.substr(7));
+			    Vec3<float> at;
+			    if (!(words >> at.x >> at.y >> at.z))
+			    {
+				    return UString("screen=bad");
+			    }
+			    const auto p = view->tileToOffsetScreenCoords(at);
+			    return format("x={0} y={1}", p.x, p.y);
 		    }
 		    // "drawn": vehicles drawn in the last frame against vehicles whose position is on
 		    // screen, so missing vehicles show as a number rather than an impression.
@@ -4468,11 +4492,8 @@ bool CityView::handleMouseDown(Event *e)
 
 		// If a click has not been handled by a form it's in the map. See if we intersect with
 		// anything
-		Vec2<float> screenOffset = {this->getScreenOffset().x, this->getScreenOffset().y};
-		auto clickTop = this->screenToTileCoords(
-		    Vec2<float>{e->mouse().X, e->mouse().Y} - screenOffset, 12.99f);
-		auto clickBottom =
-		    this->screenToTileCoords(Vec2<float>{e->mouse().X, e->mouse().Y} - screenOffset, 0.0f);
+		const auto [clickTop, clickBottom] =
+		    this->clickRay(Vec2<float>{e->mouse().X, e->mouse().Y});
 		auto collision = state->current_city->map->findCollision(
 		    clickTop, clickBottom, sceneryPortalVehicleSet, nullptr, true);
 

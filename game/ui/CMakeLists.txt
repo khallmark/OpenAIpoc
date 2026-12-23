@@ -233,6 +233,25 @@ if(CITY_RENDERER_JS)
 			target_compile_definitions(OpenApoc_Voxel PRIVATE CITY_GLES)
 			target_link_libraries(OpenApoc_Voxel PRIVATE OpenGL::GLES3 OpenGL::EGL SDL2::SDL2)
 		endif()
+		if(TARGET OpenApoc_Voxel AND EXISTS "${city_dir}/models/live.js")
+			# The live city in 3D. It needs EGL, so it is built only with the GLES pass.
+			set(live3d_dir "${CMAKE_BINARY_DIR}/mods/live3d")
+			set(model_shaders "${CMAKE_CURRENT_BINARY_DIR}/live3d/modelshaders.h")
+			add_custom_command(OUTPUT "${model_shaders}"
+				COMMAND ${CITY_NODE} "${shader_baker}" "${CITY_RENDERER_JS}" "${model_shaders}" models
+				DEPENDS "${CITY_RENDERER_JS}" "${city_dir}/models/live.js" ${shader_inputs} VERBATIM)
+			add_library(OpenApoc_Live3d MODULE EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp
+				tileview/live3d/fleet.cpp tileview/citygl.cpp ${CITY_MODEL_SOURCES}
+				"${city_shaders}" "${model_shaders}")
+			target_include_directories(OpenApoc_Live3d PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/live3d"
+				"${CMAKE_CURRENT_BINARY_DIR}")
+			target_compile_definitions(OpenApoc_Live3d PRIVATE CITY_GLES)
+			target_link_libraries(OpenApoc_Live3d PRIVATE OpenApoc_Library Threads::Threads
+				OpenGL::GLES3 OpenGL::EGL SDL2::SDL2)
+			set_target_properties(OpenApoc_Live3d PROPERTIES OUTPUT_NAME tiles PREFIX ""
+				LIBRARY_OUTPUT_DIRECTORY "$<1:${live3d_dir}>")
+			configure_file(tileview/live3d/modinfo.xml "${live3d_dir}/modinfo.xml" COPYONLY)
+		endif()
 		if(EXISTS "${city_dir}/craft.js")
 			set(fleet "${CMAKE_CURRENT_BINARY_DIR}/cityfleet.h")
 			set(controls "${CMAKE_CURRENT_BINARY_DIR}/citycontrols.h")

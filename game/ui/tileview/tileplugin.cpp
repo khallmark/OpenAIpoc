@@ -6,15 +6,22 @@
 #include "framework/renderer.h"
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battleunit.h"
+#include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/battle/battleunitanimationpack.h"
 #include "game/state/rules/battle/battleunitimagepack.h"
 #include "game/state/rules/city/vequipmenttype.h"
+#include "game/state/shared/doodad.h"
+#include "game/state/shared/organisation.h"
+#include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tileobject_battlemappart.h"
 #include "game/state/tilemap/tileobject_battleunit.h"
+#include "game/state/tilemap/tileobject_doodad.h"
+#include "game/state/tilemap/tileobject_shadow.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
+#include "game/ui/tileview/citymesh.h"
 #include <SDL_loadso.h>
 #include <algorithm>
 #include <cmath>
@@ -51,6 +58,22 @@ up<TilePlugin> TilePlugin::load()
 		LogWarning("Cannot load tile renderer {0}: {1}", name, SDL_GetError());
 		return nullptr;
 	}
+	if (auto scene = reinterpret_cast<decltype(&openapoc_tile_renderer_v2)>(
+	        SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v2")))
+	{
+		auto api = scene();
+		// The sizes catch a module built from another version of the header.
+		if (!api || api->frameSize != sizeof(OASceneFrame) ||
+		    api->objectSize != sizeof(OASceneObject) || !api->create || !api->destroy ||
+		    !api->scene || !(plugin->instance = api->create(path.c_str())))
+		{
+			LogWarning("Cannot initialize v2 tile renderer {0}, using classic", name);
+			return nullptr;
+		}
+		plugin->api2 = api;
+		LogInfo("Loaded v2 tile renderer {0}", name);
+		return plugin;
+	}
 	auto entry = reinterpret_cast<decltype(&openapoc_tile_renderer_v1)>(
 	    SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v1"));
 	plugin->api = entry ? entry() : nullptr;
@@ -68,7 +91,7 @@ up<TilePlugin> TilePlugin::load()
 TilePlugin::~TilePlugin()
 {
 	if (instance)
-		api->destroy(instance);
+		(api2 ? api2->destroy : api->destroy)(instance);
 	if (library)
 		SDL_UnloadObject(library);
 }
@@ -76,8 +99,8 @@ TilePlugin::~TilePlugin()
 bool TilePlugin::city(const GameState &state, Vec2<int> size, Vec2<int> origin,
                       const Palette &palette)
 {
-	if (!api->city || state.current_city.id != "CITYMAP_HUMAN" || size.x <= 0 || size.y <= 0 ||
-	    palette.colours.size() < 256 || !input.update(state))
+	if (!api || !api->city || state.current_city.id != "CITYMAP_HUMAN" || size.x <= 0 ||
+	    size.y <= 0 || palette.colours.size() < 256 || !input.update(state))
 		return false;
 	auto hour = state.gameTime.getHours();
 	OACityFrame view{input.tiles.data(),
@@ -152,7 +175,7 @@ void TilePlugin::drawLayer(Renderer &r, int z) const
 
 bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> pos)
 {
-	if (!api->object)
+	if (!api || !api->object)
 		return false;
 	int kind, facing = 0;
 	UString id, pose;
@@ -298,6 +321,233 @@ bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> p
 	if (!sprite.image)
 		return false;
 	r.draw(sprite.image, pos + Vec2<float>(sprite.offset));
+	return true;
+}
+
+OASprite TilePlugin::picture(const sp<Image> &image, Vec2<float> offset, const Palette &palette)
+{
+	if (!image)
+		return {};
+	auto &[key, rgb] = pictures[image];
+	if (!rgb)
+	{
+		if (auto indexed = std::dynamic_pointer_cast<PaletteImage>(image))
+			rgb = indexed->toRGBImage(mksp<Palette>(palette));
+		else if (auto lazy = std::dynamic_pointer_cast<LazyImage>(image))
+			return picture(lazy->getRealImage(), offset, palette);
+		else
+			rgb = std::dynamic_pointer_cast<RGBImage>(image);
+		if (!rgb)
+			return {};
+		key = ++lastPicture;
+	}
+	RGBImageLock lock(rgb, ImageLockUse::Read);
+	return {static_cast<const uint8_t *>(lock.getData()),
+	        int(rgb->size.x),
+	        int(rgb->size.y),
+	        offset.x,
+	        offset.y,
+	        key};
+}
+
+bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
+                       const CityCamera &camera, const Palette &palette, SceneCount &count)
+{
+	constexpr double pi = 3.141592653589793;
+	const Vec3<float> tile{32, 32, 16}, border{20, 20, 1};
+	count = {};
+	if (!api2 || state.current_city.id != "CITYMAP_HUMAN" || size.x <= 0 || size.y <= 0 ||
+	    palette.colours.size() < 256 || !input.update(state))
+		return false;
+	// The last four entries pulse all the time for UI indicators.
+	auto colours = reinterpret_cast<const uint8_t *>(palette.colours.data());
+	if (picturePalette.size() != 252 * 4 ||
+	    std::memcmp(picturePalette.data(), colours, picturePalette.size()))
+	{
+		picturePalette.assign(colours, colours + 252 * 4);
+		pictures.clear();
+	}
+
+	std::vector<OASceneObject> objects;
+	// Lists keep their elements in place, so the frame can point into them.
+	std::list<std::vector<OAMount>> mounts;
+	auto add = [&](Vec3<float> position, OASprite sprite) -> OASceneObject *
+	{
+		auto at = (position - border) * tile;
+		// A generous margin: the largest craft and its shadow, or a whole picture.
+		auto screen = camera.project(at);
+		double margin = 160 * camera.scale;
+		if (std::abs(screen.x) > size.x / 2 + margin || std::abs(screen.y) > size.y / 2 + margin)
+			return nullptr;
+		OASceneObject object{};
+		object.position[0] = at.x;
+		object.position[1] = at.y;
+		object.position[2] = at.z;
+		object.shadow = -1;
+		std::fill_n(object.tint, 4, 255);
+		object.sprite = sprite;
+		objects.push_back(object);
+		return &objects.back();
+	};
+
+	auto effect = [&](const sp<Doodad> &doodad)
+	{
+		if (doodad && doodad->tileObject)
+			if (auto image = doodad->getSprite())
+				add(doodad->getPosition(),
+				    picture(image, Vec2<float>(doodad->getImageOffset()) * -1.0f, palette));
+	};
+	std::map<UString, Heading> shown;
+	const auto ticks = state.gameTime.getTicks();
+	for (const auto &[id, v] : state.vehicles)
+	{
+		if (!v->tileObject || v->city != state.current_city)
+			continue;
+		effect(v->smokeDoodad);
+		// Pick the classic picture that this camera would see. At 45 degrees it is
+		// the one the classic view draws.
+		sp<Image> image;
+		if (v->type->type == VehicleType::Type::UFO)
+			image = v->crashed ? v->type->crashed_sprite : *v->animationFrame;
+		else
+		{
+			auto facing = float(std::remainder(v->facing + (45 - camera.yaw) * pi / 180, 2 * pi));
+			if (facing < 0)
+				facing += float(2 * pi);
+			auto bank = v->type->directional_sprites.find(v->banking);
+			if (bank == v->type->directional_sprites.end())
+				bank = v->type->directional_sprites.find(VehicleType::Banking::Flat);
+			if (bank != v->type->directional_sprites.end())
+			{
+				auto found = bank->second.find(VehicleType::getDirectionLarge(facing));
+				if (found == bank->second.end())
+					found = bank->second.find(VehicleType::getDirectionSmall(facing));
+				if (found != bank->second.end())
+					image = found->second;
+			}
+		}
+		auto object = add(v->tileObject->getDrawCenter(),
+		                  picture(image, Vec2<float>(v->type->image_offset) * -1.0f, palette));
+		if (!object)
+			continue;
+		++count.vehicles;
+		object->id = id.c_str();
+		object->facing = v->facing;
+		if (v->type->isGround())
+		{
+			// Turn at the pace of the drive: a right angle in about a third of a tile.
+			// Without steps in between, as on pause, the shown heading holds.
+			auto last = headings.find(id);
+			if (last != headings.end() && ticks >= last->second.ticks)
+			{
+				auto limit = float((ticks - last->second.ticks) * pi / 216);
+				auto turn = float(std::remainder(v->facing - last->second.shown, 2 * pi));
+				object->facing = last->second.shown + std::clamp(turn, -limit, limit);
+			}
+			shown[id] = {object->facing, ticks};
+			auto flat = std::hypot(v->velocity.x, v->velocity.y);
+			if (flat > 0)
+				object->pitch = std::atan2(v->velocity.z * std::sqrt(2.f / 3), flat);
+		}
+		else
+		{
+			// The settled angles of the viewer's turns and climbs.
+			using Banking = VehicleType::Banking;
+			object->bank = v->banking == Banking::Left    ? .35f
+			               : v->banking == Banking::Right ? -.35f
+			                                              : 0;
+			object->pitch = v->banking == Banking::Ascending    ? .24f
+			                : v->banking == Banking::Descending ? -.24f
+			                                                    : 0;
+		}
+		if (v->type->isGround())
+			object->shadow =
+			    input.surface({object->position[0], object->position[1], object->position[2]});
+		// A shadow that found no ground lies at zero, below this map's floor.
+		else if (v->shadowObject)
+			object->shadow = (v->shadowObject->getDrawCenter().z - border.z) * tile.z;
+		// The same tints as the classic view.
+		if (v->isCloaked())
+			object->tint[3] = 95;
+		else if (v->stunTicksRemaining > 0)
+			object->tint[0] = object->tint[1] = 128;
+		if (v->isCloaked() || v->stunTicksRemaining > 0 || v->crashed || v->falling)
+			continue;
+		object->type = v->type.id.c_str();
+		object->mountCount = -1;
+		if (v->owner != state.getPlayer())
+			continue;
+		auto &list = mounts.emplace_back();
+		for (const auto &item : v->equipment)
+		{
+			int slot = 0;
+			for (const auto &place : v->type->equipment_layout_slots)
+			{
+				if (place.bounds.within(item->equippedPosition))
+				{
+					if (place.type != EquipmentSlotType::VehicleGeneral)
+						list.push_back({item->type.id.c_str(), slot});
+					break;
+				}
+				++slot;
+			}
+		}
+		object->mounts = list.data();
+		object->mountCount = int(list.size());
+	}
+	headings = std::move(shown);
+
+	const auto &city = *state.current_city;
+	for (const auto &doodad : city.doodads)
+		effect(doodad);
+	for (const auto &portal : city.portals)
+		effect(portal);
+	for (const auto &shot : city.projectiles)
+	{
+		if (!shot->tileObject || shot->delay_ticks_remaining > 0 ||
+		    shot->projectile_sprites.empty())
+			continue;
+		auto image = shot->projectile_sprites.begin();
+		for (const auto &point : shot->spritePositions)
+		{
+			if (image == shot->projectile_sprites.end())
+			{
+				if (shot->type == Projectile::Type::Missile)
+					break;
+				image = shot->projectile_sprites.begin();
+			}
+			if (*image)
+				add(point, picture(*image, {0, 0}, palette));
+			++image;
+		}
+	}
+
+	auto hour = state.gameTime.getHours();
+	OASceneFrame frame{{input.tiles.data(), input.layout.data(), input.lots.data(),
+	                    int(input.lots.size() / 4), colours, hour < 6 || hour >= 18, size.x, size.y,
+	                    0, 0},
+	                   camera.yaw,
+	                   camera.pitch,
+	                   camera.scale,
+	                   {camera.center.x, camera.center.y, camera.center.z},
+	                   objects.data(),
+	                   int(objects.size())};
+	OATileImage result{};
+	if (!api2->scene(instance, &frame, &result) || !result.rgba || result.width != size.x ||
+	    result.height != size.y)
+		return false;
+	for (const auto &object : objects)
+		if (object.id)
+		{
+			count.models += object.drawn == OA_DRAWN_MODEL;
+			count.sprites += object.drawn == OA_DRAWN_SPRITE;
+		}
+	auto image = mksp<RGBImage>(Vec2<unsigned>(size));
+	{
+		RGBImageLock lock(image);
+		std::memcpy(lock.getData(), result.rgba, size_t(size.x) * size.y * 4);
+	}
+	r.draw(image, {0, 0});
 	return true;
 }
 } // namespace OpenApoc

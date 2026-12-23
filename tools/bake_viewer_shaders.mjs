@@ -91,9 +91,61 @@ if (ground) {
 } else {
     const declarations = source.split(/^function link\s*\(|^const program\s*=/m)[0];
     // Only the Alien Dimension has a list of sites. The native renderer draws the city.
-    const { vs, fs } = Function('window', 'nearbyGLSL', 'sites', declarations + '\nreturn {vs,fs}')(window, nearbyGLSL);
-    shaders.cityVertex = vs;
-    shaders.cityFragment = typeof fs === 'function' ? fs(false) : fs;
+    const { vs, fs, project } = Function('window', 'nearbyGLSL', 'sites', declarations + '\nreturn {vs,fs,project:sunlight+projection}')(window, nearbyGLSL);
+    if (mode === 'models') {
+        // The model library's own surface shader, lit by the city's sun map.
+        const models = readFileSync(join(root, 'models/live.js'), 'utf8')
+            .split(/export function createPen/)[0]
+            .replace(/^import .*$/gm, '');
+        const { vertex, fragment } = Function('nearbyGLSL', models + '\nreturn {vertex,fragment}')(nearbyGLSL);
+        shaders.modelVertex = vertex(project);
+        shaders.modelFragment = fragment(
+            'uniform bool dusk;\nvec3 finish(vec3 rgb,vec3 n,vec3 world){return dusk?rgb*vec3(1.,.81,.79):rgb;}',
+            `${project.split('uniform vec3 center')[0]}
+uniform highp sampler2DShadow sunDepth;
+vec3 shelter(vec3 world,vec3 normal,out float outside){
+ outside=1.;
+ return vec3(mix(.6,1.,texture(sunDepth,lightSpace(world+normal*2.)-vec3(0.,0.,.008))));
+}`,
+        );
+        // Flat helpers share the projection: sprites and planar shadows.
+        shaders.flatVertex = `#version 300 es
+${project}
+layout(location=0) in vec3 position;
+uniform mat4 place;
+uniform vec4 quad; // sprite rectangle around the projected origin, in clip space
+uniform float ground;
+uniform bool sprite;
+out vec2 st;
+void main(){
+ if(sprite){
+  vec2 q=vec2(gl_VertexID&1,(gl_VertexID>>1)&1);
+  st=q;
+  // Stand a little toward the camera, clear of the road it is painted on.
+  gl_Position=project(place[3].xyz)+vec4(quad.xy+q*quad.zw,-.004,0.);
+  return;
+ }
+ vec3 p=(place*vec4(position,1.)).xyz;
+ float drop=max(0.,p.z-ground);
+ st=vec2(0.);
+ gl_Position=project(vec3(p.xy-drop*toSun.xy,ground+.4));
+}`;
+        shaders.flatFragment = `#version 300 es
+precision highp float;
+uniform sampler2D picture;
+uniform vec4 tint;
+uniform bool sprite;
+in vec2 st;
+out vec4 color;
+void main(){
+ color=tint;
+ if(sprite)color*=texture(picture,st);
+ if(color.a<.02)discard;
+}`;
+    } else {
+        shaders.cityVertex = vs;
+        shaders.cityFragment = typeof fs === 'function' ? fs(false) : fs;
+    }
     if (mode === 'layers') {
         // Encode the nearest surface's draw floor for the live painter pass.
         if (!shaders.cityFragment.includes('void main()')) throw Error('Missing city fragment entry point');

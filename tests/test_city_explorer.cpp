@@ -34,6 +34,13 @@ static bool cameraProjection()
 	const auto after = camera.project(anchor);
 	TEST_REQUIRE(std::abs(after.x - 80) < 1e-6 && std::abs(after.y + 44) < 1e-6,
 	             "Zoom should leave the selected roof under the cursor");
+	// The live view hides what is nearer than a depth, for the picture and for clicks.
+	const auto nearer = anchor + camera.toward() * 40.0;
+	const auto moved = camera.project(nearer);
+	TEST_REQUIRE(std::abs(moved.x - 80) < 1e-6 && std::abs(moved.y + 44) < 1e-6 &&
+	                 std::abs(camera.depth(nearer) - camera.depth(anchor) - 40) < 1e-6 &&
+	                 camera.depth(anchor + Vec3<double>{0, 0, 16}) > camera.depth(anchor),
+	             "Depth must grow toward the viewer without moving the picture");
 	return true;
 }
 

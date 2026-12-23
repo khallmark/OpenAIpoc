@@ -126,6 +126,24 @@ bool CityInput::update(const GameState &state)
 	return supported;
 }
 
+float CityInput::surface(Vec3<float> point) const
+{
+	const int x = std::floor(point.x), y = std::floor(point.y), base = std::floor(point.z);
+	if (x < 0 || y < 0 || x >= 3200 || y >= 3200)
+		return -1;
+	bool open = false;
+	// Less than a storey up, or a bridge overhead would count.
+	for (int z = std::min(base + 12, 159); z >= std::max(base - 12, 0); z--)
+	{
+		const int id = layout[x / 32 + y / 32 * 100 + z / 16 * 10000];
+		const bool solid = id && tiles[id].solid[x % 32 + y % 32 * 32 + z % 16 * 1024];
+		if (solid && open)
+			return float(z + 1);
+		open |= !solid;
+	}
+	return -1;
+}
+
 CityExplorer::CityExplorer(const GameState &state, sp<Palette> day, sp<Palette> twilight)
     : day(day), twilight(twilight)
 {
