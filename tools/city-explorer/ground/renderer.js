@@ -2,10 +2,11 @@ import {effects, sceneFx, LIGHT_WALLS} from './effects.js';
 import {RISE} from './battle.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
 import {finishGLSL, detailGLSL, sheenGLSL, nearbySheenGLSL, chartGLSL} from '../surface-light.js';
-import {LAMP_LIGHT, LAMP_GLOW, lampGLSL, haloVertex, haloFragment, haloSlices, clearPath, detail, findLamps, glowTable, lampRooms, lampSprites, markRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
+import {LAMP_LIGHT, LAMP_GLOW, beamAt, lampGLSL, haloVertex, haloFragment, haloSlices, clearPath, detail, findLamps, glowTable, lampRooms, lampSprites, markRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
 
 // City explorer's light projection, fitted to the current tactical map.
 // Tactical z steps project to twice the height of a horizontal texel.
+const COATS = 28; // Texture units above those of the ray tracers.
 const lighting = `
 uniform vec4 angle;
 uniform vec3 center;
@@ -1786,7 +1787,38 @@ export function renderer(canvas) {
     gl.bindVertexArray(null);
     let lampShare = 0, lamps = [], stops, rooms, broken = null;
     let moving=[], panes, rotor, model, art, setId, finishes, rims, carpet;
-    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops, surfaces}) {
+    // The pictures of the library models on this map, several to a layer. They stay
+    // until another map needs others.
+    const coatBuffer = gl.createBuffer(), coatTextures = [gl.createTexture(), gl.createTexture()];
+    let coatsShown = null, coated = null;
+    gl.vertexAttribI4ui(7, 0, 0, 0, 0);
+    function setCoats(coat, coats) {
+        coated = coat;
+        if (!coat) { gl.disableVertexAttribArray(7); return; }
+        gl.bindBuffer(gl.ARRAY_BUFFER, coatBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, coat, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(7);
+        gl.vertexAttribIPointer(7, 2, gl.UNSIGNED_SHORT, 4, 0);
+        if (coatsShown === coats) return;
+        coatsShown = coats;
+        const {side, layers, spots} = coats, shrink = window.touchGPU ? 2 : 1;
+        ['color', 'form'].forEach((name, i) => {
+            gl.deleteTexture(coatTextures[i]);
+            coatTextures[i] = gl.createTexture();
+            gl.activeTexture(gl.TEXTURE0+COATS+i);
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, coatTextures[i]);
+            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, side/shrink, side/shrink, layers);
+            for (const {layer, x, y, size, coat: picture} of spots.values())
+                gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, x/shrink, y/shrink, layer, size/shrink, size/shrink, 1, gl.RGBA, gl.UNSIGNED_BYTE,
+                    shrink > 1 ? halved(picture[name], size) : picture[name]);
+            gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+            for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+                                  [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+                gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+        });
+        gl.activeTexture(gl.TEXTURE0);
+    }
+    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops, surfaces, coat, coats}) {
         useSurfaces(!!surfaces);
         rotor = fan;
         finishes = walls ?? [];
@@ -2212,7 +2244,7 @@ export function renderer(canvas) {
         upload(rears, behind);
         expandPanes(behind);
         hidden = null;
-        trial?.tracer.load(model, scene);
+        trial?.tracer.load(model, scene, coated);
         hide(intact);
     }
     function hide(removed) {
@@ -2487,7 +2519,7 @@ export function renderer(canvas) {
             return intensity*(1-.6*along)*Math.max(0, 1-Math.hypot(...away.map((v, i) => v-trail[i]*along))/radius)**2;
         };
         const near = lamps.filter(lamp => reach(lamp) > .01)
-            .map(lamp => ({...lamp, intensity:1.5*lamp.intensity*lampShare*glow*clearPath(map.size, stops, lamp.position, at)}));
+            .map(lamp => ({...lamp, intensity:1.5*lamp.intensity*lampShare*glow*beamAt(lamp, at)*clearPath(map.size, stops, lamp.position, at)}));
         return {...frame, lights:[...frame.lights, ...near].sort((a, b) => reach(b)-reach(a)).slice(0, 8)};
     }
 
@@ -2869,10 +2901,10 @@ export function renderer(canvas) {
     }
     /** Add the lab's filter and tracer, with the map already on screen if any. */
     function setLab(next) {
-        const opened = next.open(gl, fragment);
+        const opened = next.open(gl, fragment, COATS);
         if (art) opened.art.adopt(artwork, materials, art.width, art.height);
         if (map) {
-            opened.tracer.load(model, map);
+            opened.tracer.load(model, map, coated);
             opened.tracer.place(cells, rearSprites);
         }
         lab = next;

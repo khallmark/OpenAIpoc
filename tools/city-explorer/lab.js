@@ -159,8 +159,8 @@ export function twins(texture, picture=show=>undithered(texture.image,show)) {
 /** What Ground's renderer needs: its switches and the tracer. */
 export const groundLab = state => ({
     state,
-    open:(gl,fragment)=>{
+    open:(gl,fragment,coats)=>{
         const tracer=createTracer(gl);
-        return {art:artSwitch(gl),tracer,path:createPathTracer(gl,state,tracer,fragment)};
+        return {art:artSwitch(gl),tracer,path:createPathTracer(gl,state,tracer,fragment,coats)};
     }
 });
