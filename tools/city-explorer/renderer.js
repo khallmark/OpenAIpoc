@@ -711,8 +711,14 @@ function createSun(){
   gl.uniform3fv(gl.getUniformLocation(p,'toSun'),sun);
   gl.uniform1f(gl.getUniformLocation(p,'evening'),direction===null?-1:direction*direction);
  }
+ // The map always covers more than the view. Fill it, so that panning inside it
+ // needs no new one: the whole city, or all that fits around a close view.
+ // A building on its way down needs a new map every step, so keep those small.
+ const falling=damage!==undefined&&damage!==collapseStep;
+ const spareX=(span-4-ceiling*2.1-(right-left))/2,spareY=(span-4-ceiling*.53-(bottom-top))/2;
+ box=falling?{left,right,top,bottom}:local?{left:left-spareX,right:right+spareX,top:top-spareY,bottom:bottom+spareY}:
+  {left:-Infinity,right:Infinity,top:-Infinity,bottom:Infinity};
  lastDirection=direction;damage=collapseStep;wasLocal=local;
- box={left,right,top,bottom};
  // Center the projected height range, snapping in the z=48 plane used by lightSpace.
  // The origin must describe the depth map in use, so move it only with a new one.
  const snap=(center,slope)=>Math.round((center-(ceiling/2-48)*slope-span/2)*size/span)*span/size;

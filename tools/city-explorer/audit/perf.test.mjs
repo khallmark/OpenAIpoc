@@ -41,3 +41,13 @@ test('the depth pass never changes the picture', async () => {
     pictures[0].forEach((picture, i) => assert.ok(picture === pictures[1][i], `picture ${i} differs`));
     assert.equal(new Set(pictures[0]).size, pictures[0].length, 'every view shows something else');
 });
+
+test('panning reuses the sun map', () => open(same, async (page, url) => {
+    await city(page, url, 1);
+    for (const [from, step, most] of [[[1500,1500,26,.52,1.05,.4], [12,6], 0], [[2000,1100,54,.58,.54,2.5], [5,2.5], 2]]) {
+        const passes = await page.run(`(()=>{const v=${JSON.stringify(from)};perf.pose(v,12);perf.frame(true);glProbe.take();
+            for(let i=0;i<24;i++){v[0]+=${step[0]};v[1]+=${step[1]};perf.pose(v,12);perf.frame(true)}
+            return glProbe.take().shadowPasses??0})()`);
+        assert.ok(passes <= most, `${passes} sun maps in 24 steps`);
+    }
+}));
