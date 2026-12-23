@@ -1,7 +1,8 @@
-"""Burnt scrap from fires and crashes: torn plates, ash and scorched metal.
+"""Burnt scrap from fires and crashes: torn, curled metal sheets on a bent frame.
 
-Each piece is (surface, whether it is a thin plate, how far down its foot lies
-if something in front hides it, outline), measured as wreck_parts.py says."""
+Each piece is (surface, whether it is a single narrow strip, how far down its
+foot lies if something in front hides it, outline), measured as wreck_parts.py
+says. The largest pieces are ribbed. How the pieces lie in depth is a guess."""
 
 from functools import partial
 
@@ -163,34 +164,136 @@ LOOKS = {
 NAMES = ("ash.plate", "dust.claw", "soot.dark", "char.trim", "ember.paint", "wine.hide")
 
 
-def burnt(name, base):
-    """Scorched metal and ash: soot in broad patches, a little pale ash on top."""
+def burnt(name, base, ribbed):
+    """Scorched sheet metal: soot in broad patches, pale ash and bare edges."""
     dark = sum(int((base >> s & 255) * 0.36) << s for s in (16, 8, 0))
 
     def paint(n, c, r):
-        soot = n.ramp(n.noise(0.42, 5, rough=0.62, distort=0.6), 0.42, 0.62)
-        ash = n.ramp(n.noise(0.9, 4, rough=0.6), 0.56, 0.72)
-        c = n.mix(n.math("MULTIPLY", ash, 0.35), c, rgb(0x827B71))
-        return n.mix(n.math("MULTIPLY", soot, 0.78), c, rgb(dark)), n.math("SUBTRACT", r, n.math("MULTIPLY", soot, 0.15)), (n.noise(1.5, 5, rough=0.7), 0.5)
-    material(name, base, 0.88, 0.0, custom=paint, bevel=0.15)
+        soot = n.ramp(n.noise(0.3, 3, rough=0.55), 0.42, 0.62)
+        ash = n.ramp(n.noise(0.5, 3), 0.55, 0.75)
+        c = n.mix(n.math("MULTIPLY", ash, 0.4), c, rgb(0x8C867C))
+        c = n.mix(n.math("MULTIPLY", soot, 0.7), c, rgb(dark))
+        r = n.math("ADD", r, n.math("MULTIPLY", soot, 0.25))
+        if not ribbed:
+            return c, r, None
+        across = n.new("VectorMath", {0: n.pos, 1: (1, 1, 0)}, operation="DOT_PRODUCT").outputs["Value"]
+        rib = n.ramp(n.math("SINE", n.math("MULTIPLY", across, TAU / 1.7)), -0.6, 0.6)
+        return n.mix(n.math("MULTIPLY", n.math("SUBTRACT", 1.0, rib), 0.6), c, rgb(dark)), r, (rib, 0.35)
+    material(name, base, 0.5, 0.45, custom=paint, wear=(0xA39C90, 0.6), bevel=0)
     return name
+
+
+def sheet(m, place, mat, cols, rows, gone=(), thick=0.4):
+    """A thin smooth sheet through place(across, down), both 0 to 1. The cells
+    in `gone` are torn out."""
+    room = EDGE - thick
+    inside = lambda p: Vector((min(room, max(-room, p.x)), min(room, max(-room, p.y)), p.z))
+    grid = [[inside(place(i / cols, j / rows)) for j in range(rows + 1)] for i in range(cols + 1)]
+    cells = [(i, j) for i in range(cols) for j in range(rows) if (i, j) not in gone]
+    # Cells bent too sharply to be shaded as one surface keep hard edges.
+    way = {}
+    for i, j in cells:
+        a, b, c, d = grid[i][j], grid[i + 1][j], grid[i + 1][j + 1], grid[i][j + 1]
+        way[i, j] = [(q - p).cross(r - p).normalized() for p, q, r in ((a, b, c), (a, c, d), (a, b, d), (b, c, d))]
+    around = lambda i, j: sum((n for a in (i - 1, i) for b in (j - 1, j) for n in way.get((a, b), ())), Vector()).normalized()
+    soft = {(i, j): min(n.dot(around(i + a, j + b)) for n in way[i, j] for a in (0, 1) for b in (0, 1)) > 0.35 for i, j in cells}
+    sides = []
+    for back in (False, True):
+        ids = {}
+        for i, j in ((i + a, j + b) for i, j in cells for a in (0, 1) for b in (0, 1)):
+            if (i, j) in ids:
+                continue
+            p = grid[i][j].copy()
+            if back:
+                u = grid[min(cols, i + 1)][j] - grid[max(0, i - 1)][j]
+                v = grid[i][min(rows, j + 1)] - grid[i][max(0, j - 1)]
+                p += u.cross(v).normalized() * thick
+            ids[i, j] = m.v((min(EDGE, max(-EDGE, p.x)), min(EDGE, max(-EDGE, p.y)), max(0, p.z)))
+        sides.append(ids)
+        for i, j in cells:
+            q = [ids[i, j], ids[i + 1, j], ids[i + 1, j + 1], ids[i, j + 1]]
+            m.f(q if back else q[::-1], mat, soft[i, j])
+    # The torn rim has points of its own, so its edges stay crisp.
+    rim = {}
+    for i, j in cells:
+        corners = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)]
+        for a, b in zip(corners, corners[1:] + corners[:1]):
+            rim.pop((b, a), None) or rim.setdefault((a, b), True)
+    for a, b in rim:
+        m.f([m.v(m.verts[ids[k]]) for ids, k in ((sides[0], a), (sides[0], b), (sides[1], b), (sides[1], a))], mat, False)
+
+
+def frame(m, place, mat, side):
+    """What is left of the frame: a bent post behind the sheet that place gives
+    and a strut that fell against its front."""
+    def by(a, d, near, up=0.0, across=0.0):
+        p = place(a, d) + Vector((near + across, across - near, up)) * 0.7071
+        return Vector((min(EDGE - 0.5, max(0.5 - EDGE, p.x)), min(EDGE - 0.5, max(0.5 - EDGE, p.y)), max(0.3, p.z)))
+    foot = by(0.45, 1, -2.0)
+    foot.z = 0.0
+    m.tube([foot, by(0.45, 0.5, -1.2), by(0.5, 0, -0.9, 1.0), by(0.5, 0, 0.6, 1.6, 2.6 * side)], 0.42, mat, sides=4)
+    a, b = (0.12, 0.85) if side > 0 else (0.88, 0.15)
+    end = by(b, 1, 2.0, 0, 3.0 * side)
+    end.z = 0.3
+    m.tube([by(a, 0.2, -0.4, 0.8), by(0.5, 0.55, 0.9), end], 0.36, mat, sides=4)
 
 
 def scrap(name, look, shape):
     m = Mesh(name)
+    size = lambda o: (max(u for u, _ in o) - min(u for u, _ in o)) * (max(v for _, v in o) - min(v for _, v in o))
+    pieces = SHAPES[shape]
+    largest = max(pieces, key=lambda p: size(p[3]))
     made = {}
-    for (kind, *_), base in zip((n.split(".") for n in NAMES), LOOKS[look]):
-        if any(p[0] == kind for p in SHAPES[shape]):
-            made[kind] = burnt(f"{name}.{next(n for n in NAMES if n.startswith(kind))}", base)
-    for i, (kind, flat, foot, outline) in enumerate(SHAPES[shape]):
-        seed = i + len(shape) * 3.7
+    for slot, base in zip(NAMES, LOOKS[look]):
+        kind = slot.split(".")[0]
+        if kind == "char" or any(p[0] == kind for p in pieces):
+            made[kind] = burnt(f"{name}.{slot}", base, kind in (largest[0], "ash"))
+    for i, (kind, narrow, foot, outline) in enumerate(pieces):
+        q = lambda k: rand(i * 1.7 + len(shape) * 3.7 + ord(shape[1]) * 0.31, k)
         low = foot or max(v for _, v in outline)
-        wide = max(u for u, _ in outline) - min(u for u, _ in outline)
-        if flat:
-            plate(m, outline, made[kind], s=2 * (low - 52.5), thick=1.5, edge=made[kind])
-        else:
-            deep = min(9.0, max(2.2, wide * 0.62))
-            chunk(m, outline, made[kind], deep, s=2 * (foot - 52.5) if foot else None, seed=seed, crown=0.6, rough=min(1.5, wide * 0.11))
+        left, right = min(u for u, _ in outline), max(u for u, _ in outline)
+        wide, tall = right - left, low - min(v for _, v in outline)
+        small = wide < 6 or tall < 6
+        cols, rows = (2, 1) if small else (3, 3) if narrow else (4, 3)
+        foot_at = 2 * (low - FLOOR)
+        # Tall sheets stand, low ones lie against the heap.
+        lean = 0.35 + 0.25 * q(1) if tall > 14 else 0.75 + 0.35 * q(1)
+        bow, bend, curl = (0.2 + 0.4 * q(2)) * wide, 0.25 + 0.5 * q(3), (q(4) - 0.35) * min(9, tall) * 0.9
+        slant = 0.5 * (q(5) - 0.5) * wide
+
+        def front(a, d):
+            k, j = round(a * cols), round(d * rows)
+            # Points inside the sheet wander, so that holes tear unevenly.
+            if 0 < k < cols and 0 < j < rows:
+                a += (q(40 + k * 7 + j) - 0.5) * 0.7 / cols
+                d += (q(80 + k * 7 + j) - 0.5) * 0.7 / rows
+            u = left + wide * (0.02 + 0.96 * a)
+            top, end = span(outline, u)
+            top += (end - top) * 0.24 * q(10 + k) * (1 if k % 2 else 0.3)
+            end -= (end - top) * 0.14 * q(20 + k) * (1 if k % 2 else 0)
+            v = lerp(top, end, d)
+            s = foot_at - lean * (low - v) - bow * (2 * abs(a - bend)) ** 1.6 + curl * (1 - d) ** 3 + slant * (a - 0.5)
+            s += 0.12 * wide * (q(120 + k * 7 + j) - 0.5)
+            return spot(u, v, s)
+        gone = set()
+        if not small:
+            # A corner is torn off and a hole shows what lies behind.
+            gone.add((cols - 1 if q(6) > 0.5 else 0, 0))
+            if not narrow:
+                gone.add((1 + int(q(7) * 2), 1))
+        sheet(m, front, made[kind], cols, rows, gone)
+        if outline is largest[3]:
+            frame(m, front, made["char"], 1 if left + right < 49 else -1)
+        if small or narrow:
+            continue
+
+        def behind(a, d):
+            # From just under the front sheet's top down to the floor behind it.
+            t = front(min(0.92, max(0.08, a)), 0.12 + 0.12 * (round(a * 2) % 2))
+            away = (0.8 + tall * 0.42 * d + 0.25 * bow * sin(pi * d)) * 0.7071
+            away = max(0.6, min(away, t.x + EDGE - 0.5, EDGE - 0.5 - t.y))
+            return t + Vector((-away, away, -t.z * d ** 1.4))
+        sheet(m, behind, made["char" if q(12) > 0.4 else kind], 2, 2, {(1 if q(13) > 0.5 else 0, 1)} if tall > 10 else ())
     bake([m.object()], 512, occlusion=4)
 
 

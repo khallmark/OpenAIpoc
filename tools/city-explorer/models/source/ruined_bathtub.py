@@ -1,6 +1,6 @@
 """An old bathtub, two tiles long and heaped with gray rubble, and the low brown
 mound that lies on the same streets. The plates do not say what the mound is,
-so it is only a round cap on a narrower foot, with a knob on top."""
+so it is only a low round cap with a knob on top."""
 
 from wreck_parts import *
 
@@ -74,8 +74,8 @@ def mound():
     body = stone(f"{p}.body.plate", 0x7E5E2A, 0x70512B, 0.6, 0.2)
     top = stone(f"{p}.top.claw", 0x74583B, 0x654A30, 0.6, 0.3)
     m = Mesh(p)
-    m.lathe([(h * UP, r, mat) for r, h, mat in ((7.0, 0, rim), (9.6, 0.9, rim), (11.5, 1.8, rim), (11.6, 2.2, rim),
-             (11.2, 2.5, body), (8.6, 2.95, body), (6.6, 3.2, body), (6.2, 3.0, top), (5.4, 3.2, top), (4.9, 4.2, top), (3.6, 5.0, top), (1.9, 5.4, top), (0.0, 5.5, top))], rim, axis="z", sides=20, caps=False, flow=1)
+    m.lathe([(h * UP, r, mat) for r, h, mat in ((11.6, 0, rim), (11.4, 0.35, rim), (10.6, 0.6, rim), (10.2, 0.6, body),
+             (8.4, 1.05, body), (6.6, 1.3, body), (6.2, 1.15, top), (5.4, 1.35, top), (4.9, 2.2, top), (3.6, 2.9, top), (1.9, 3.3, top), (0.0, 3.4, top))], rim, axis="z", sides=20, caps=False, flow=1)
     bake([m.object()], 512, occlusion=4)
 
 

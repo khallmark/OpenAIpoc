@@ -1,7 +1,7 @@
 """Broken stone, plates and lumps shared by the wreckage.
 
 Outlines are measured where the Ground camera sees them, as [across, down] in a
-frame of 49 by 65 with the middle of the tile's floor at (24.5, 52.5). `s` is
+frame of 49 by 65 with the middle of the tile's floor at (24.5, FLOOR). `s` is
 how near a point stands: x + y of the map from the middle of the tile, so more
 is closer to the camera. Everything is kept inside its tile."""
 
@@ -9,6 +9,7 @@ from kit import *
 
 UP = 32.66 / 20  # map heights count 20 to a floor
 EDGE = 11.9
+FLOOR = 48.5  # the top of the floor slab, where the maps stand a model
 
 
 def rand(seed, i):
@@ -20,8 +21,8 @@ def spot(u, v, s):
     """The point seen at (u, v) that stands s near, moved inside the tile."""
     a = u - 24.5
     s = min(2 * EDGE - abs(a), max(abs(a) - 2 * EDGE, s))
-    z = (52.5 + s / 2 - v) / 2
-    return Vector(((s + a) / 2, (a - s) / 2, min(19.9, max(0.0, z)) * UP))
+    z = (FLOOR + s / 2 - v) / 2
+    return Vector(((s + a) / 2, (a - s) / 2, min(17.9, max(0.0, z)) * UP))
 
 
 def solid(m, bm, mat, smooth=False):
@@ -77,8 +78,8 @@ def chunk(m, outline, mat, depth=6.0, s=None, seed=1, crown=0.5, rough=0.0, lift
     low = max(v for _, v in outline)
     cu, cv = (sum(p[k] for p in outline) / len(outline) for k in (0, 1))
     room = max(0.0, 2 * EDGE - abs(cu - 24.5) - depth * 0.7)
-    mid = min(room, max(-room, 2 * (low - 52.5) - depth * 0.6 if s is None else s))
-    points = [spot(u, v, mid if lifted else max(mid, 2 * (v - 52.5))) for u, v in outline]
+    mid = min(room, max(-room, 2 * (low - FLOOR) - depth * 0.6 if s is None else s))
+    points = [spot(u, v, mid if lifted else max(mid, 2 * (v - FLOOR))) for u, v in outline]
     for i, (u, v) in enumerate(outline):
         k = crown + 0.2 * (rand(seed, i) - 0.5)
         a, b = cu + (u - cu) * k, cv + (v - cv) * k
@@ -89,9 +90,9 @@ def chunk(m, outline, mat, depth=6.0, s=None, seed=1, crown=0.5, rough=0.0, lift
         for i in range(4):
             u = lerp(left, right, 0.14 + 0.72 * i / 3)
             top, _ = span(outline, u)
-            back = max(mid - depth * (0.8 + 0.3 * rand(seed, i + 60)), 2 * (top + 0.8 - 52.5))
-            points.append(spot(u, 52.5 + back / 2, back))
-            points.append(spot(u, 52.5 + mid / 2, mid))
+            back = max(mid - depth * (0.8 + 0.3 * rand(seed, i + 60)), 2 * (top + 0.8 - FLOOR))
+            points.append(spot(u, FLOOR + back / 2, back))
+            points.append(spot(u, FLOOR + mid / 2, mid))
     hull(m, points, mat, rough, seed)
 
 
@@ -140,27 +141,6 @@ def wall(m, front, back, plane, axis, face, edge):
         j = (i + 1) % n
         bm.faces.new((rings[0][i], rings[0][j], rings[1][j], rings[1][i])).material_index = 1
     solid(m, bm, [face, edge])
-
-
-def plate(m, outline, mat, s=0.0, thick=0.9, axis=None, edge=None):
-    """A thin torn sheet that fills any outline. It faces the camera at `s`, or
-    stands along the map's x or y through that depth."""
-    def at(u, v, back):
-        a = u - 24.5
-        near = {None: s, "x": a + 2 * s, "y": 2 * s - a}[axis]
-        p = spot(u, v, near)
-        step = {None: (-0.7071, 0.7071, 0), "x": (0, 1, 0), "y": (-1, 0, 0)}[axis]
-        p = p + Vector(step) * back
-        return Vector((min(EDGE, max(-EDGE, p.x)), min(EDGE, max(-EDGE, p.y)), p.z))
-    bm = bmesh.new()
-    rings = [[bm.verts.new(at(u, v, back)) for u, v in outline] for back in (0, thick)]
-    for r in rings:
-        bm.faces.new(r)
-    n = len(outline)
-    for i in range(n):
-        j = (i + 1) % n
-        bm.faces.new((rings[0][i], rings[0][j], rings[1][j], rings[1][i])).material_index = 1
-    solid(m, bm, [mat, edge or mat])
 
 
 def stone(name, base, patch, amount=0.5, size=0.35, rough=0.9, grain=0.12):
