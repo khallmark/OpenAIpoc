@@ -1,4 +1,5 @@
 import {face} from './scenery.js';
+import {clip} from './shapes.js';
 
 // Vertical reflections for surfaces missing from the tactical projection.
 // Keep these in TACTICAL.PAL and away from the source pixels in the atlas.
@@ -275,18 +276,6 @@ const cars = [
 
 // Clip the painted surface back into its source tiles. Partial cars on the
 // production line stay partial and the floor controls still cut off the roof.
-function clip(poly, axis, limit, sign) {
-    const result=[];
-    let a=poly.at(-1);
-    for (const b of poly) {
-        const u=(a[axis]-limit)*sign, v=(b[axis]-limit)*sign;
-        if (u*v<0) result.push(a.map((x,i)=>i===axis ? limit : x+(b[i]-x)*u/(u-v)));
-        if (v>=0) result.push(b);
-        a=b;
-    }
-    return result;
-}
-
 function tile(quads, origin) {
     const out=[];
     for (const quad of quads) {

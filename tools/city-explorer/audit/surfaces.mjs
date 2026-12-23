@@ -9,13 +9,15 @@ import {pathToFileURL} from 'node:url';
 import {gunzipSync} from 'node:zlib';
 import {chairRuns} from '../ground/chairs.js';
 import {families} from '../ground/props.js';
+import {kinds} from '../ground/props/enhanced/index.js';
 import {packed} from '../ground/packed.js';
 import {surfaces} from '../ground/surfaces.js';
 import {cityPictures} from '../citysurfaces.mjs';
 import {root} from './browser.mjs';
 
 const LAYERS = ['ground', 'left', 'right', 'feature', 'animate'];
-export const props = new Set([...Object.values(chairRuns).flat().flatMap(run => run.slice(1)), ...families.flatMap(f => Object.keys(f.tags))]);
+export const props = new Set([...Object.values(chairRuns).flat().flatMap(run => run.slice(1)), ...families.flatMap(f => Object.keys(f.tags)),
+    ...[...kinds.values()].flatMap(kind => (kind.copies ?? []).flatMap(copy => Object.keys(copy.cells)))]);
 
 // The same picture in the same layer and palette counts once, however many maps
 // repeat it. `sheets` comes from pictures.py, and `tagOf` names a map part.
