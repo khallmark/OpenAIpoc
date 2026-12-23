@@ -41,8 +41,12 @@ export default {
             '01F67-70 05F138-141 14F44 15F173 15F175-176 28F26-29',
         // A floor of long streaks, with a dark version in the Hydro-Farm.
         'crosswood':'02G20-25 04G49-50 18G40 18G47-50 '+
-            // Desks and bookcases with level boards, and tables and benches whose boards run along Y.
-            '01F132-135 02F36-43 04F22-29 05F124-127 07F70-73 14F30-33 14F116-119 14F122-124 15F184 28F175 28F177 28F182 35F145',
+            // Desks with level boards, and tables and benches whose boards run along Y.
+            '01F132-135 02F36-43 04F22-29 07F70-73 14F116-119 14F122-124 28F175 28F177 28F182 35F145',
+        // Bookcases. The books have inks of their own, except the few red and pink spines
+        // of the second pair, which share the purple of its wooden doors.
+        'crosswood 0:paper 6:paper 8:paper 9:paper 12:paper 14:paper':'05F124-125 14F30-31 15F184',
+        'crosswood 0:paper 2:paper 6:paper 8:paper 9:paper 14:paper':'05F126-127 14F32-33',
         // The same with steel strips and rings let into it.
         'crosswood 2:steel':'02G26-35 18G41-43 18G55-59',
         'crosswood 3:steel 15:steel':'18G30-35 18G37-38',
