@@ -136,6 +136,17 @@ FAN, PHONE, PRINTER = (1.25, 1.25, 1.25), (1.3, 1.3, 1.35), (1.12, 1.22, 1.05)
 # ---------------------------------------------------------- folding table
 
 
+def reflections(pale, amount, joint=0):
+    """Slanting pale streaks on a pane. They mirror about the middle of the joint,
+    so they run on into a half that is turned around."""
+    def make(n, c, r):
+        x, y, _ = n.new("SeparateXYZ", {"Vector": n.pos}).outputs
+        s = n.math("ABSOLUTE", n.math("ADD", x, n.math("MULTIPLY", n.math("SUBTRACT", y, joint), 0.55)))
+        wave = n.math("ADD", n.math("SINE", n.math("ADD", n.math("MULTIPLY", s, 0.52), 2.2)), n.math("SINE", n.math("ADD", n.math("MULTIPLY", s, 1.37), 0.6)))
+        return n.mix(n.math("MULTIPLY", n.ramp(wave, 0.5, 1.3), amount), c, rgb(pale)), r, None
+    return make
+
+
 def folding(name, books=False):
     """A glass top in a grey tube frame, over crossed and bowed chrome legs. One
     stretcher runs on into the other half."""
@@ -148,10 +159,12 @@ def folding(name, books=False):
         steps = [(1.5, t - 0.3), (1.5, t - 1), (0.9, t - 1.05), (0.15, t - 0.85), (0, t - 0.55), (0.15, t - 0.2), (0.6, t), (1.5, t), (1.5, t - 0.3)]
         k.molding(outer, steps, frame, [0], hollow=True)
         pane = inset(outer, 1.45, [0])
-        k.molding(pane, [(0, t - 0.55), (0, t - 0.25)], f.glass("pane", 0xD3DEDC, 0.42), [0], f.glass("pane", 0xD3DEDC, 0.42), f.glass("pane", 0xD3DEDC, 0.42))
+        # The maps draw glass solid, so its gray already has the floor in it.
+        glass = f.pane("pane", 0x82898B, custom=reflections(0xB4BABB, 0.55, E))
+        k.molding(pane, [(0, t - 0.55), (0, t - 0.25)], glass, [0], glass, glass)
         for s in (-1, 1):
-            k.tube([(0.8 + x * s, 7 + s * 0.5, z) for x, z in ((-6.4, t - 0.9), (-5.7, 8.6), (-4.2, 6.7), (-1.6, 5.6), (1.6, 4.6), (4.4, 3.4), (6.6, 1.9), (7.8, 0.17))], 0.5, chrome, 6)
-        k.tube([(0.8, 7, 5.1), (0.8, -E, 5.1)], 0.42, chrome, 6)
+            k.tube([(x * s, 7 + s * 0.5, z) for x, z in ((-6.4, t - 0.9), (-5.7, 8.6), (-4.2, 6.7), (-1.6, 5.6), (1.6, 4.6), (4.4, 3.4), (6.6, 1.9), (7.8, 0.17))], 0.5, chrome, 6)
+        k.tube([(0, 7.5, 5.1), (0, -E, 5.1)], 0.42, chrome, 6, caps=False)
         if books:
             with k.at((-1, 0.3, t), -20):
                 book(k, f, "blue", 0x305D92, (4.6, 5.4, 0.6))
@@ -176,14 +189,14 @@ def rim(k, half, long, z, wood, side, glass, n=18, joined=False):
     k.molding(inner, [(0.02, z - 0.65), (0.02, z - 0.3)], glass, [n], glass, glass, hollow=joined)
 
 
-def coffee_finish(f, wood, side, leg):
-    return (f.wood("rim", wood, "y", 0.35), f.wood("side", side, "y", 0.3), f.glass("pane", 0xDCE6EA, 0.38), f.wood("leg", leg, "z", 0.3))
+def coffee_finish(f, wood, side, leg, joint=0):
+    return (f.wood("rim", wood, "y", 0.35), f.wood("side", side, "y", 0.3), f.pane("pane", 0x98A1A6, custom=reflections(0xC6CDD0, 0.55, joint)), f.wood("leg", leg, "z", 0.3))
 
 
 def coffee_half():
     name = "glass-coffee-table-half"
     f, k = Finish(name, bevel=0), Plan(name)
-    wood, side, glass, leg = coffee_finish(f, 0x8A4A28, 0xA5825E, 0x8E8A4C)
+    wood, side, glass, leg = coffee_finish(f, 0x8A4A28, 0xA5825E, 0x8E8A4C, E)
     rim(k, 11.2, 23.3, 5.4, wood, side, glass)
     for x in (-7.4, 7.4):
         k.tube([(x, 6, 4.4), (x * 1.03, 6.3, 2.4), (x * 1.07, 6.6, 0.12)], [1.3, 1.05, 0.8], leg, 10)
