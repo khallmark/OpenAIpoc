@@ -20,6 +20,19 @@ class ModelSources(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertTrue(list(additions('', source)))
 
+    def test_runtime(self):
+        self.assertFalse(list(additions('', '''
+            // old: k.box(a,b,c)
+            const shader = `float lathe(float x) { return x; }`;
+            const g = new T.BufferGeometry();
+            const visible = camera.frustum().containsPoint(p);
+            const box = new T.Box3().setFromObject(root);
+            const tier = model.geometry.levels?.[lod] ?? model.geometry;
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STREAM_DRAW);
+            pen.draw(await load(id, 'glb/'), pose, level);
+            glDrawElements(GL_TRIANGLES, part.count, GL_UNSIGNED_INT, offset);
+        ''')))
+
     def test_native_shield_mesh(self):
         sphere = '''
             const glm::vec3 point(-cos(lon) * sin(lat), cos(lat), sin(lon) * sin(lat));
@@ -60,17 +73,4 @@ class ModelSources(unittest.TestCase):
             tubes.push(place(tracks.get(ports), p));
             remastered.draw(next, [x,y,z], pose);
             gl.drawElements(gl.TRIANGLES, compact, gl.UNSIGNED_INT, offset*4);
-        ''')))
-
-    def test_runtime(self):
-        self.assertFalse(list(additions('', '''
-            // old: k.box(a,b,c)
-            const shader = `float lathe(float x) { return x; }`;
-            const g = new T.BufferGeometry();
-            const visible = camera.frustum().containsPoint(p);
-            const box = new T.Box3().setFromObject(root);
-            const tier = model.geometry.levels?.[lod] ?? model.geometry;
-            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STREAM_DRAW);
-            pen.draw(await load(id, 'glb/'), pose, level);
-            glDrawElements(GL_TRIANGLES, part.count, GL_UNSIGNED_INT, offset);
         ''')))
