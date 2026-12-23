@@ -2,21 +2,103 @@
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/live3d/air.h"
 #include "game/ui/tileview/live3d/fleet.h"
+#include <algorithm>
 #include <chrono>
+#include <climits>
 #include <cstring>
 #include <future>
 #include <iostream>
 #include <string_view>
+#include <utility>
 
 namespace
 {
 using namespace OpenApoc;
+using City3D::Point;
 using namespace std::chrono_literals;
+
+// Hand-made shapes reach past the parts they stand for, into empty cells and over parts that
+// they leave alone. Find the nearest of their own parts for what is there.
+std::vector<int> owners(const CityMesh &mesh)
+{
+	std::vector<int> owner(100000, -1), reach(100000, INT_MAX);
+	std::vector<int> touched;
+	for (const auto &item : mesh.scene.instances)
+	{
+		touched.clear();
+		for (const auto &q : item.model->quads)
+		{
+			Point p[4];
+			for (int i = 0; i < 4; i++)
+				p[i] = item.world(q.points[i]);
+			const auto steps = [](Point a, Point b)
+			{
+				return 1 + int(std::max({std::abs(a.x - b.x), std::abs(a.y - b.y),
+				                         std::abs(a.z - b.z)}) /
+				               8);
+			};
+			const int n = std::max(steps(p[0], p[1]), steps(p[3], p[2])),
+			          m = std::max(steps(p[0], p[3]), steps(p[1], p[2]));
+			for (int i = 0; i <= n; i++)
+				for (int j = 0; j <= m; j++)
+				{
+					const double u = double(i) / n, v = double(j) / m;
+					const Point at =
+					    (p[0] * (1 - u) + p[1] * u) * (1 - v) + (p[3] * (1 - u) + p[2] * u) * v;
+					if (at.x < 0 || at.y < 0 || at.z < 0 || at.x >= 3200 || at.y >= 3200 ||
+					    at.z >= 160)
+						continue;
+					const int cell =
+					    int(at.x) / 32 + 100 * (int(at.y) / 32) + 10000 * (int(at.z) / 16);
+					if (touched.empty() || touched.back() != cell)
+						touched.push_back(cell);
+				}
+		}
+		std::sort(touched.begin(), touched.end());
+		touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
+		const auto own = [&](int cell)
+		{ return mesh.layout[cell] && mesh.scene.parts[cell] != City3D::Part::Original; };
+		for (int cell : touched)
+			for (int other : touched)
+			{
+				if (!own(other))
+					continue;
+				const int x = cell % 100 - other % 100, y = cell / 100 % 100 - other / 100 % 100,
+				          z = cell / 10000 - other / 10000,
+				          distance = own(cell) ? cell != other : x * x + y * y + z * z;
+				if (distance < reach[cell])
+				{
+					reach[cell] = distance;
+					owner[cell] = other;
+				}
+			}
+	}
+	return owner;
+}
+
+// The mesh leaves out what the part above hides. Add the tops of solid tiles under other tiles,
+// or the city would be open there when that part goes.
+void cover(CityMesh &mesh)
+{
+	std::vector<bool> solid(mesh.tiles.size());
+	for (size_t i = 1; i < solid.size(); i++)
+		solid[i] = (mesh.tiles[i].solid >> 15 * 1024).count() == 1024;
+	for (int p = 0; p < 90000; p++)
+	{
+		const int id = mesh.layout[p];
+		if (id && solid[id] && mesh.layout[p + 10000] &&
+		    mesh.scene.parts[p] == City3D::Part::Original &&
+		    mesh.scene.parts[p + 10000] == City3D::Part::Original)
+			mesh.faces.push_back(
+			    {{p % 100, p / 100 % 100, p / 10000}, id, 4, 16, 0, 0, 32, 32, id});
+	}
+}
 
 // A built city and what is worked out from it.
 struct City
 {
 	CityMesh mesh;
+	std::vector<int> owner;
 	up<CityLightMap> light;
 	up<Ground> ground;
 };
@@ -32,12 +114,14 @@ struct View
 	std::vector<uint8_t> gone;
 	std::chrono::steady_clock::time_point changed;
 	std::vector<Colour> day, dusk;
-	up<City> city;
-	up<CityGL> gpu;
+	// The renderer needs the last city once more to see what the new one changes.
+	up<City> city, last;
+	CityGL gpu;
 	up<Fleet> fleet;
-	up<Air> air;
+	Air air;
 	// Only the worker touches a city that is being built.
 	std::future<up<City>> pending;
+	std::future<void> freed;
 	bool failed = false;
 	// The last picture, what it showed and how each object was drawn.
 	const Colour *pixels = nullptr;
@@ -82,21 +166,23 @@ struct View
 				               loadCityTiles(mesh, tiles.data(), lots.data(), int(lots.size() / 4));
 				               mesh.layout = layout;
 				               mesh.build();
+				               cover(mesh);
+				               next->owner = owners(mesh);
 				               next->light = mkup<CityLightMap>(mesh, day, dusk);
 				               next->ground = mkup<Ground>(mesh);
 				               return next;
 			               });
 		}
-		if (pending.valid() && pending.wait_for(0ms) == std::future_status::ready)
+		// The new city lacks the parts that are still falling.
+		const bool falls = std::any_of(frame.objects, frame.objects + frame.objectCount,
+		                               [](const OASceneObject &object) { return object.cell; });
+		if (!falls && pending.valid() && pending.wait_for(0ms) == std::future_status::ready)
 		{
-			this->city = pending.get();
+			last = std::exchange(this->city, pending.get());
 			built = requested;
 			moved = true;
-			// They keep their GPU resources in the old city's context.
-			pixels = nullptr;
-			gpu = mkup<CityGL>();
-			fleet = mkup<Fleet>(directory + "/models.dat");
-			air = mkup<Air>();
+			if (!fleet)
+				fleet = mkup<Fleet>(directory + "/models.dat");
 			// Without models the classic view shows more than a city of sprites.
 			failed = fleet->empty();
 		}
@@ -104,8 +190,7 @@ struct View
 		{
 			gone.resize(100000);
 			for (int i = 0; i < 100000; i++)
-				// What sticks out above a part goes with it.
-				gone[i] = latest[i] ? 1 : built[i] || (i >= 10000 && gone[i - 10000] == 2) ? 2 : 0;
+				gone[i] = latest[i] ? 1 : built[i] ? 2 : 0;
 			pixels = nullptr;
 		}
 		return this->city && !failed;
@@ -203,23 +288,40 @@ struct View
 		palette.resize(256);
 		std::memcpy(palette.data(), dynamic ? frame.dayPalette : view.palette, 252 * 4);
 		pixels = nullptr;
+		// Parts fall as pieces of the city, if it was built with them.
+		std::vector<CityGL::Falling> falling;
+		for (int i = 0; i < frame.objectCount; i++)
+		{
+			auto &object = frame.objects[i];
+			if (!object.cell || gone[object.cell - 1] != 2)
+				continue;
+			const int cell = object.cell - 1;
+			// A part has a second picture when something hangs over it.
+			if (falling.empty() || falling.back().cell != cell)
+				falling.push_back({cell, cell / 10000 * 16 + 8 - object.position[2]});
+			object.sprite.rgba = nullptr;
+		}
 		bool drawn = false;
 		const std::function<void()> objects = [&]
 		{ drawn = fleet->draw(frame, camera, dynamic ? &light : nullptr, *city->ground); };
 		bool finished = true;
 		const std::function<void(const std::array<unsigned, 3> &)> finish =
 		    [&](const std::array<unsigned, 3> &targets)
-		{ finished = air->draw(targets, camera, frame, light, *city->light); };
-		if (!gpu->render(city->mesh, camera, size, palette, nullptr,
-		                 {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
-		                  dynamic ? &light : nullptr, city->light.get(), focus, &finish, &pixels,
-		                  &gone}) ||
+		{ finished = air.draw(targets, camera, frame, light, *city->light); };
+		if (!gpu.render(city->mesh, camera, size, palette, nullptr,
+		                {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
+		                 dynamic ? &light : nullptr, city->light.get(), focus, &finish, &pixels,
+		                 &gone, &city->owner, &falling}) ||
 		    !drawn || !finished)
 		{
 			std::cerr << "Live 3D: GLES3 pass unavailable, using the classic view\n";
 			failed = true;
 			return false;
 		}
+		// Freeing a city takes milliseconds.
+		if (last)
+			freed =
+			    std::async(std::launch::async, [old = std::move(last)]() mutable { old.reset(); });
 		shown = still ? std::move(now) : std::vector<double>{};
 		drawnAs.clear();
 		for (int i = 0; i < frame.objectCount; i++)
