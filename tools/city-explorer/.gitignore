@@ -15,6 +15,7 @@
 /playground/*
 !/playground/*.js
 !/playground/*.test.mjs
+!/playground/layers.json
 !/ground/
 /ground/*
 !/ground/*.js
