@@ -889,6 +889,17 @@ vec3 propSurface(vec3 paint) {
     return rgb-.6*max(rgb-.94,vec3(0.));
 }
 ${casinoGLSL}
+// Clear panes on the reusable props: one even tint, with what stands behind them
+// easy to see. Only a slanting view turns them into a mirror.
+vec4 clearPane(vec3 paint) {
+    vec3 eye=vec3(angle.xy*angle.w,angle.z), n=normalize(smoothed);
+    shadingNormal=n;
+    pane=.5; // A lamp beside it must not hide what it covers.
+    lightSurface(paint); // Finds the sky exposure.
+    float rim=pow(1.-clamp(dot(n,eye),0.,1.),5.);
+    vec3 level=relit ? min(vec3(1.),mix(roomLight,skyLight,exposure)+.5*keyLight) : vec3(1.);
+    return vec4(mix(paint*level,roomMirror(reflect(-eye,n),.6),.3+.7*rim),.11+.6*rim);
+}
 // Screens, lamps and light cones on the reusable props. Neighbors start at
 // different points in the cycle.
 vec4 propLight(vec3 paint) {
@@ -1011,6 +1022,7 @@ void shade() {
     if (mesh) { color=vec4(lightSurface(vec3(.65,.72,.78)),1.); return; }
     // The debug passes show these parts like any other surface.
     if (effect>0 && effect<4 && passView==0) { color=propLight(pixel.rgb); return; }
+    if (effect==5) { color=clearPane(coating==16 && grainway.x>=0. ? texture(coatColor,vec3(padXY,grainway.x)).rgb : pixel.rgb); return; }
     if (coating>=0) { color=vec4(propSurface(coating==15 ? textureLod(atlas,coord/size,0.).rgb : pixel.rgb),1.); return; }
     if (finish>512) { color=vec4(lightSurface(pixel.rgb),1.); return; }
     if (finish<0) { color=vec4(liftFinish(pixel.rgb),1.); return; }
@@ -1092,8 +1104,9 @@ void main(){
     }
 #ifdef NEARBY_LIGHT
     vec3 local=vec3(0.);
+    bool sheer=layered || effect==5;
     if (animated && (relit || layered) && passView==0 && !mesh) {
-        local=nearbyLight(world,shadingNormal)*(.16+.84*color.rgb)*(layered ? color.a : 1.);
+        local=nearbyLight(world,shadingNormal)*(.16+.84*color.rgb)*(sheer ? color.a : 1.);
         // Reflections add to a pane without making it more opaque.
         if (pane>0. && nearbyCount>0) local=max(local,.58*pane*glassLight(world,shadingNormal,vec3(angle.xy*angle.w,angle.z)));
 #ifdef FIXED_LAMPS
@@ -1104,10 +1117,10 @@ void main(){
         }
 #endif
     }
-    if (layered) color.rgb=min(color.rgb,1.)*color.a;
+    if (sheer) color.rgb=min(color.rgb,1.)*color.a;
     color.rgb+=local;
 #endif
-    if (effect>0) { if (effect!=3) color.a=1.; return; }
+    if (effect>0) { if (effect!=3 && effect!=5) color.a=1.; return; }
     // Normal, sky exposure and puddle reflectivity for the composite.
     info=vec4(octEncode(shadingNormal),exposure,reflectivity);
     // The rotor also draws straight to the canvas. Its alpha is opacity,
@@ -2635,7 +2648,7 @@ export function renderer(canvas) {
         // Freeze distant beams instead of dropping them with the animation.
         const emit=mode!=='mesh' && cut<canvas.width && lifts.some(visible);
         const animate=time!=null && (live && (raining || (rig.storm && camera.storm) || rig.bio) ||
-            close && (emit || moving.some(visible) || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
+            close && (emit || moving.some(b=>b.motion.kind!=='clear' && visible(b)) || glass.some(b=>(cells[b.offset/2+3]&4) && visible(b))));
         const spill=camera.spill && emit ? camera.spill : 0;
         const glow = camera.glow ?? 1, size = zoom*ratio*Math.SQRT2;
         const view=[w,h,ratio,yaw,pitch,zoom,x,y,level,solo,walls,cut,!!spill,mode,lit,camera.profile,rig.night,wet,pass,glow,lab?.state.undither,lab?.state.mask].join(':');
@@ -2793,13 +2806,14 @@ export function renderer(canvas) {
         if (moving.length) {
             const seconds=(time ?? 0)/1000;
             gl.uniform1f(uniforms.clock,seconds%1000);
-            for (const kind of ['spin','screen','lamp','beam']) {
-                const beam=kind==='beam';
-                if (beam && (pass || mode==='mesh')) continue;
-                gl.uniform1i(uniforms.effect,{screen:1,lamp:2,beam:3,spin:4}[kind]);
-                if (beam) {
+            for (const kind of ['spin','screen','lamp','beam','clear']) {
+                const beam=kind==='beam', clear=kind==='clear';
+                if ((beam || clear) && (pass || mode==='mesh')) continue;
+                gl.uniform1i(uniforms.effect,{screen:1,lamp:2,beam:3,spin:4,clear:5}[kind]);
+                if (beam || clear) {
                     gl.enable(gl.BLEND);
-                    gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+                    if (beam) gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+                    else gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
                     gl.depthMask(false);
                 }
                 for (const batch of moving) {
