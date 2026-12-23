@@ -22,7 +22,8 @@ function plane(u,v,z=Z){
 }
 let sunHour=21,lightingPass=0,raining=true,flightZoom,inMotion=false,sceneLight;
 // The public maps have no saved campaign. Stage three tile centers in clear
-// air around each skyline, with a Scout emerging every fourteen seconds.
+// air around each skyline, where a Scout comes out and a
+// Valkyrie goes in every fourteen seconds.
 const gates=typeof sites!=='undefined'&&sites?[[2320,816,136],[2384,752,136],[2416,832,136]]:
  [[2,0],[-7,5],[5,-8]].map(([dx,dy])=>{
  const x=(downtown[0]+dx)*32+16;
@@ -33,6 +34,7 @@ const gates=typeof sites!=='undefined'&&sites?[[2320,816,136],[2384,752,136],[24
  return [x,(downtown[1]+dy)*32+16,120];
 });
 let gateDemo=false,gatePaused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const gateExit=4,gateEntry=11.6;
 let gateTime=0,gateLast,gateLoop,gateFile,drawGates;
 // The gate is a library model, so nothing shows until its file has arrived.
 async function loadGate(){
@@ -63,8 +65,7 @@ function stageGates(){
  if(gatePlay.textContent!==label)gatePlay.textContent=label;
  if(!active||gatePaused){cancelAnimationFrame(gateLoop);gateLoop=gateLast=0}
  if(!active)return [];
- const age=gateTime-4;
- const transits=age>=0&&age<.5?[{gate:gates[0],direction:1,age,radius:18}]:[];
+ const transits=[[gateExit,1],[gateEntry,-1]].map(([at,direction])=>({gate:gates[0],direction,age:gateTime-at,radius:18}));
  const frame=portalFrame(gateTime,gates,transits);
  const basis=[Math.cos(angle),Math.sin(angle),Math.sin(tilt),vertical(tilt)];
  const visible=projectPortals(frame,[X,Y,Z],basis,[2*s/innerWidth,2*s/innerHeight]);
@@ -205,13 +206,15 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  if(!style){
   if(flying)drawPatrol(focal);
   gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),0);
-  if(portals.length&&gateTime>=4&&gateTime<9){
-   const [x,y,z]=gates[0],distance=(gateTime-4)*44;
+  // The Scout leaves along a clear line, and the Valkyrie later arrives on it.
+  const out=gateTime>=gateExit&&gateTime<9,into=gateTime>=9&&gateTime<gateEntry;
+  if(portals.length&&(out||into)){
+   const [x,y,z]=gates[0],distance=(out?gateTime-gateExit:gateEntry-gateTime)*44,craft=out?fleet.scout:fleet.valk;
    gl.disable(gl.CULL_FACE);
    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
    fleet.view({sceneLight,flight:false,dusk:false,studio:false,moonlight:sceneLight.night,time:gateTime,center:[X,Y,Z],angle:[a,b,t,c],scale:[s*2/w,s*2/h]});
-   remastered?.effects(fleet.scout)?.pose(gateTime,{active:false});
-   fleet.place(fleet.scout,[x-distance,y-distance*1.28,z+distance*.17,2.48],0,.12);
+   remastered?.effects(craft)?.pose(gateTime,{active:false});
+   fleet.place(craft,[x-distance,y-distance*1.28,z+distance*.17,out?2.48:2.48+Math.PI],0,out?.12:-.12);
    gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
    activeProgram=program;gl.useProgram(program);
   }

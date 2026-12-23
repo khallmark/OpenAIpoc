@@ -23,6 +23,18 @@ test('simultaneous crossings follow position, direction and age',()=>{
  assert.ok(b.light.intensity>a.light.intensity);
 });
 
+test('a crossing flashes at once, holds its bubble and leaves the gate bare',()=>{
+ const gate=[20,10,5],at=(age,direction=1)=>portalFrame(3,[gate],[{gate,age,direction,radius:18}])[0];
+ const bare=portalFrame(3,[gate],[])[0];
+ assert.deepEqual([bare.flash,bare.open],[0,0]);
+ for(const direction of [1,-1]){
+  assert.equal(at(0,direction).flash,1);
+  assert.deepEqual([at(.7,direction).flash,at(.7,direction).open],[0,1]);
+ }
+ assert.ok(at(1.4).open>0&&at(1.4).open<.1);
+ for(const age of [-.01,1.5])assert.deepEqual(at(age),bare);
+});
+
 test('projection keeps a partially visible rim and draws the far gate first',()=>{
  const gates=portalFrame(0,[[12,0,0],[-8,110,0],[0,129,0]],[]);
  const projected=projectPortals(gates,[0,0,0],[1,0,.5,Math.SQRT1_2],[.01,.02]);
