@@ -15,7 +15,7 @@ const fibre=at=>`
         m.x=.8-.12*fibre*near;`;
 
 export default {
-    finish: {wood: [.24,.085,0,0], crosswood: [.24,.085,0,0]},
+    finish: {wood: [.4,.04,0,0], crosswood: [.4,.04,0,0]},
     detail: {
         wood: fibre('lying ? p : p.zxy'),
         crosswood: fibre('lying || abs(n.x)>abs(n.y) ? p.yxz : p')
