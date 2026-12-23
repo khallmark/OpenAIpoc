@@ -7,7 +7,10 @@ import {gunzipSync} from 'node:zlib';
 
 const viewer = resolve(process.argv[2]);
 const {prepare,scene} = await import(`${viewer}/ground/model.js`);
-const {objects,piecesOf,propModels,styles} = await import(`${viewer}/ground/props.js`);
+const {inks,objects,piecesOf,propModels,styles} = await import(`${viewer}/ground/props.js`);
+const {loadModels} = await import(`${viewer}/ground/library.js`);
+await loadModels([...new Set(objects.flatMap(o => o.model ?? []))],inks,{pictures:false,
+    get:id => new Uint8Array(readFileSync(`${viewer}/models/glb/${id}.glb`)).buffer});
 const modeled = new Set(objects.flatMap(o => o.tiles.flatMap(t => t.tags)));
 const packs = `${viewer}/build/ground-explorer`;
 const {sets,palette} = JSON.parse(readFileSync(`${packs}/catalog.json`));
@@ -64,6 +67,12 @@ function resolveMap(pack, tags, map, drawn, vertices, plain, right) {
                 found.push({tag,at,route:own || mesh>=pack.shapes.length ? 'hand' : batch.count ? 'mask' : 'plane'});
             }
         }
+    }
+    for (const batch of drawn.empty ?? []) for (let i=0; i<batch.copies; i++) {
+        const [x,y,z,code] = map.instances.subarray(batch.offset/2+4*i,batch.offset/2+4*i+4), tag = tags.get(`${code>>3}/${code&3}`);
+        const at = () => `${pack.set} ${map.key} at ${[x,y,z]}`;
+        assert(modelsOf(tag).some(p => !p.motion && !p.data.length),`nothing drawn for ${tag} in ${at()}`);
+        found.push({tag,route:'shared',at});
     }
     return found;
 }
