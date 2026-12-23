@@ -1,4 +1,5 @@
 const sharedShapes=false;
+const sites=null,overhead=null; // The offline page only holds the city.
 const count=TILE_COUNT;
 const [packed,lots]=CITY_MAPS[number-1];
 async function unpack(data){

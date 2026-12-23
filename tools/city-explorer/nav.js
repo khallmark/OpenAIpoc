@@ -67,8 +67,7 @@ document.head.append(style);
 const bar=document.getElementById('topbar'),nav=document.getElementById('places');
 const {here,root,only}=nav.dataset,all={
  city:['City',''],
- // The first of the ten alien buildings in Ground's catalog.
- alien:['Alien Dimension','ground/#39'],
+ alien:['Alien Dimension','?map=alien'],
  battlescape:['Battlescape','ground/'],
  models:['Models','models/']
 };
@@ -88,6 +87,29 @@ window.arrive=place=>{
  destinations[place]?.setAttribute('aria-current','page');
 };
 arrive(here);
+/** Point an address at the city or the Alien Dimension. They share a page, so
+ * each keeps its own camera while the reader is on the other. */
+window.toMap=(target,alien)=>{
+ const params=target.searchParams,from=params.get('map')==='alien';
+ if(from===alien)return target;
+ const [mine,other]=from?['alienView','cityView']:['cityView','alienView'];
+ if(params.has('view'))params.set(mine,params.get('view')+(params.get('fit')==='1'?',fit':''));
+ for(const key of ['view','fit'])params.delete(key);
+ const back=params.get(other);
+ if(back){
+  params.set('view',back.replace(',fit',''));
+  if(back.endsWith(',fit'))params.set('fit','1');
+  params.delete(other);
+ }
+ if(alien){
+  if(params.has('map'))params.set('city',params.get('map'));
+  params.set('map','alien');
+ }else{
+  if(params.has('city'))params.set('map',params.get('city'));else params.delete('map');
+  params.delete('city');
+ }
+ return target;
+};
 nav.addEventListener('click',e=>{
  if(e.target.closest('[aria-current]') && !(e.ctrlKey || e.metaKey || e.shiftKey))e.preventDefault();
 });

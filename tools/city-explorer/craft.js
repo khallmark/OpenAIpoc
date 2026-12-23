@@ -40,7 +40,7 @@ async function remaster(fleet){
    // Moonlight tints what it falls on, not what shines by itself.
    rgb=mix(rgb,rgb*vec3(.64,.77,.94),moonlight*(1.-min(1.,max(glow.r,glow.g))));
   }
-  vec3 mist=mix(dusk?vec3(.99,.66,.49):vec3(.77,.89,.96),vec3(.105,.17,.29),moonlight);
+  vec3 mist=mix(${haze},${nightHaze},moonlight);
   float far=flight?length((center-world)*vec3(1.,1.,sqrt(2./3.))):0.;
   return mix(rgb,mist,smoothstep(230.,820.,far));
  }`});

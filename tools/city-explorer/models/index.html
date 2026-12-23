@@ -667,7 +667,12 @@ hour(state.light);
 {
   const back = new URLSearchParams(location.search);
   for (const own of ["show", "faction", "gallery", "body"]) back.delete(own);
-  for (const link of Object.values(destinations)) { const target = new URL(link.href); target.search = back; link.href = target; }
+  for (const [place, link] of Object.entries(destinations)) {
+    const target = new URL(link.href);
+    target.search = back;
+    if (place === "city" || place === "alien") toMap(target, place === "alien");
+    link.href = target;
+  }
 }
 
 // Every model as a picture. Models without a finished surface say so.
