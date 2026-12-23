@@ -1,17 +1,5 @@
 import {turned, tip, rim, circle, up} from '../machines.js';
 
-// Each blade bows forward along its middle.
-export function blades(k,n) {
-    for (let i=0;i<n;i++) {
-        const row=s=>[[.8,.32,.45],[1.9,.48,.62],[3,.52,.64],[4,.44,.52],[4.75,.22,.26]].map(([r,w,p])=>{
-            const a=i*Math.PI*2/n+s*w+r*.06;
-            return [r*Math.cos(a),2.55+s*p+(1-s*s)*.18,up(r*Math.sin(a))];
-        });
-        const [a,b,c]=[row(-1),row(0),row(1)];
-        for (let j=1;j<5;j++) { k.sheet([a[j-1],b[j-1],b[j],a[j]],'blade'); k.sheet([b[j-1],c[j-1],c[j],b[j]],'blade'); }
-    }
-}
-
 // A fan with castors, a tilt knob, a vented motor, a domed cage of fine
 // wire and cambered blades.
 function fan(k) {
@@ -45,7 +33,15 @@ function fan(k) {
         turned(k,[0,0,0],[[0,4.4],[1.2,4.5]],'metal',4);
         k.moving({kind:'spin',pivot:[0,2.6,0],axis:[0,1,0],rate:1.6},()=>{
             turned(k,[0,0,0],[[0,1.7],[.95,1.7],[.95,2.9],[.75,3.4],[.4,3.7],[0,3.78]],41,4);
-            blades(k,5);
+            // Each blade bows forward along its middle.
+            for (let i=0;i<5;i++) {
+                const row=s=>[[.8,.32,.45],[1.9,.48,.62],[3,.52,.64],[4,.44,.52],[4.75,.22,.26]].map(([r,w,p])=>{
+                    const a=i*Math.PI*.4+s*w+r*.06;
+                    return [r*Math.cos(a),2.55+s*p+(1-s*s)*.18,up(r*Math.sin(a))];
+                });
+                const [a,b,c]=[row(-1),row(0),row(1)];
+                for (let j=1;j<5;j++) { k.sheet([a[j-1],b[j-1],b[j],a[j]],'blade'); k.sheet([b[j-1],c[j-1],c[j],b[j]],'blade'); }
+            }
         });
     });
 }
