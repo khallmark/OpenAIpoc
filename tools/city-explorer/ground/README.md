@@ -124,9 +124,10 @@ the held-weapon meshes in grip space (+X down the barrel, one tile = 24), and
 `effects.js` draws them along with tracers, fire, smoke, flashes, scorch marks
 and debris.
 
-Pages builds use the Characters viewer's Megapol, Marsec and Disruptor armour.
-The fourth agent wears a second Megapol suit. Each pose turns with its held
-item. The private offline viewer plays the same timeline with simple figures.
+The soldiers and their weapons come from the [model library](../models/README.md).
+A fight waits until it has loaded, so a build without the library shows only the
+map. The simple figures in `arms.js` and the armour in `../characters/ground.js`
+remain for the native viewer and for `check_ground_fx.mjs`, which compares both.
 
 With the [model library](../models/README.md), its finished suits and weapons
 take the place of those figures. `units.js` picks them from

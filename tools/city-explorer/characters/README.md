@@ -4,7 +4,7 @@ Visit `characters/` in the [full browser build](../README.md), or follow **Open 
 
 ## Ground adapter
 
-Import `createGroundCharacter` from `../characters/ground.js` in Ground. It uses the local Three.js module and solid suit colours, with no renderer, network requests or private inputs. Create one rig per suit: `xcom2` (Megapol), `xcom3` (Marsec) or `xcom4` (Disruptor).
+`tools/bake_ground_armour.mjs` and `tools/check_ground_fx.mjs` import `createGroundCharacter` from `characters/ground.js`. It uses the local Three.js module and solid suit colours, with no renderer, network requests or private inputs. Create one rig per suit: `xcom2` (Megapol), `xcom3` (Marsec) or `xcom4` (Disruptor).
 
 ```js
 const rig = createGroundCharacter("xcom3");

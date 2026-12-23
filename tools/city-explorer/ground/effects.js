@@ -405,6 +405,7 @@ export function build(out, parts, origin, ax, ay, az) {
     }
 }
 
+// The native viewer's figures, for check_ground_fx.mjs. The page never draws them.
 function soldiers(frame, out, suits) {
     for (const [i,u] of frame.units.entries()) {
         if (!u.visible) continue;
