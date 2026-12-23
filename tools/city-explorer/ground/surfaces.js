@@ -13,15 +13,18 @@ function parse(text) {
         inks:new Map(rest.filter(rule=>rule.includes('-')).map(rule=>rule.split(/[-:]/)).flatMap(([from,to,name])=>
             Array.from({length:to-from+1},(_,i)=>[Number(from)+i,number(name)])))};
 }
-const each=tags=>tags.split(' ').flatMap(run=>{
+const pairs=(list,value)=>list.split(' ').flatMap(run=>{
     const [,prefix,from,to=from]=run.match(/^(\d\d[GLRF])(\d+)(?:-(\d+))?$/);
-    return Array.from({length:to-from+1},(_,i)=>prefix+(Number(from)+i));
+    return Array.from({length:to-from+1},(_,i)=>[prefix+(Number(from)+i),value]);
 });
-export const surfaces=once(gather('ground').flatMap(([text,tags])=>{
-    const surface=parse(text);
-    return each(tags).map(tag=>[tag,surface]);
-}));
-const speckles=new Set(gather('speckled').flatMap(([,tags])=>each(tags)));
+export const surfaces=once(gather('ground').flatMap(([text,tags])=>pairs(tags,parse(text))));
+// A lamp shines on whatever wall another file names. Until one does, the wall
+// keeps the old color rules, as material 0.
+for (const [tag,lit] of once(gather('lamps').flatMap(([text,tags])=>pairs(tags,parse(`light ${text}`).inks)))) {
+    const wall=surfaces.get(tag) ?? {main:0,frame:0,blocks:new Map(),inks:new Map()};
+    surfaces.set(tag,{...wall,inks:new Map([...wall.inks,...lit])});
+}
+const speckles=new Set(gather('speckled').flatMap(([,tags])=>pairs(tags).map(([tag])=>tag)));
 
 // `numbers` has one per texel, for the spare channel of the relief texture.
 // `panes` holds new paint for glass: one even tint, with the frame as it was.

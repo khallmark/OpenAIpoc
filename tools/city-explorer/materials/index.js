@@ -3,6 +3,7 @@
 //   detail  GLSL for fine grain, see detailGLSL in ../surface-light.js
 //   inks    the palette entries that mean this material on plain City shapes
 //   ground  Battlescape pictures by art tag, see ground/assemble.py
+//   lamps   the lit inks of Battlescape pictures whose wall may belong to another file
 //   city    City pictures by CITY number, or a sheet such as "street"
 // The first name in a rule covers the whole picture, and the rest gives another
 // material to some of its inks. "209-217:light" lists palette entries. In Ground,
