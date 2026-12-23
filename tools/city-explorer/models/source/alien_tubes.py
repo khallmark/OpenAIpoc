@@ -36,15 +36,15 @@ class Tubes(Mesh):
         super().__init__(name)
         self.shared, self.rims = {}, {}
 
+    def corner(self, p, mat, smooth=True):
+        key = (mat, smooth, *(round(c, 5) for c in p))
+        if key not in self.shared:
+            self.shared[key] = self.v(p)
+        return self.shared[key]
+
     def face(self, points, away, mat, smooth=True):
         """Add a face that looks along `away`, dropping corners that coincide."""
-        ids = []
-        for p in points:
-            key = (mat, smooth, *(round(c, 5) for c in p))
-            if key not in self.shared:
-                self.shared[key] = self.v(p)
-            if self.shared[key] not in ids:
-                ids.append(self.shared[key])
+        ids = list(dict.fromkeys(self.corner(p, mat, smooth) for p in points))
         if len(ids) < 3:
             return
         q = [self.verts[i] for i in ids]
@@ -103,7 +103,7 @@ def junction(m, arms, point, skin, lining):
             straight = over and i < 2
             if straight:
                 # The closed side of a straight run, or all of it when nothing joins.
-                marks = (-1, 0, 1) if count > 2 else (-1, 1) if inset else (-1, -CALM, 0, CALM, 1)
+                marks = (-1, 1) if count > 2 or inset else (-1, -CALM, 0, CALM, 1)
                 stops = [t * (over if t < 0 else arm)[0] for t in marks]
                 cores = [spot(i, a, 0, 0) for a in stops]
                 for s in (1, -1):
@@ -113,12 +113,22 @@ def junction(m, arms, point, skin, lining):
                     if not inset and count == 2:
                         rows = [[swell(p, core, t) for p in row] for row, core, t in zip(rows, cores, marks)]
                     sweep(rows, cores)
-                    if count > 2:
-                        edges.extend((v, [spot(i, a, 0, flat * v) for a in stops]) for v in (1, -1))
             if (count > 2 or not over) and reach - HALF > 0.01:
                 stops = (HALF, reach)
                 sweep([ring(0, SIDES, lambda c, s: spot(i, a, flat * c, flat * s)) for a in stops], [spot(i, a, 0, 0) for a in stops])
-        # The flat web where three or four arms meet.
+        # Light leaves the web straight, so no line shows where a tube runs into it.
+        for s, path in edges:
+            for p in path:
+                m.rims[m.corner(p, mat)] = (spot(0, 0, 0, s) - heart) * (-1 if inset else 1)
+        # The web between the arms. On a tee it runs in strips across the branch,
+        # because a fan from one point leaves a groove down a branch that widens.
+        if count == 3:
+            for s in (1, -1):
+                a, b = (path for sign, path in edges if sign == s)
+                b = b[::-1]
+                for k in range(len(a) - 1):
+                    quad([a[k], a[k + 1], b[k + 1], b[k]], heart)
+            return
         for s, path in edges:
             for a, b in zip(path, path[1:]):
                 quad([spot(0, 0, 0, s * (LEVEL[1] - inset)), a, b], heart)
@@ -136,7 +146,7 @@ def junction(m, arms, point, skin, lining):
             m.face([outer[j], outer[n], inner[n], inner[j]], ahead, skin, smooth=False)
         for row, mat, sign in ((outer, skin, 1), (inner, lining, -1)):
             for p in row:
-                m.rims[m.shared[(mat, True, *(round(c, 5) for c in p))]] = (p - core).normalized() * sign
+                m.rims[m.corner(p, mat)] = (p - core).normalized() * sign
 
 
 def steady(ob, m):
@@ -170,6 +180,11 @@ def paints(name, openings):
         lump = n.ramp(n.noise(0.115, 0), 0.18, 0.82)
         c = n.mix(n.math("MULTIPLY", free, n.math("MULTIPLY", n.ramp(lump, 0.5, 1.0), 0.6)), c, rgb(0x988C46))
         c = n.mix(n.math("MULTIPLY", free, n.math("MULTIPLY", n.ramp(lump, 0.5, 0.0), 0.6)), c, rgb(0x7C6F34))
+        # Soft yellow and tan patches, as on the sprites. They stop short of an
+        # opening. Alien maps light up stronger yellows like lamps.
+        clear, blob = n.ramp(free, 0, 0.45), n.noise(0.17, 1)
+        for start, full, color in ((0.47, 0.36, 0x9C7A46), (0.53, 0.65, 0xAE8E4E)):
+            c = n.mix(n.math("MULTIPLY", clear, n.math("MULTIPLY", n.ramp(blob, start, full), 0.9)), c, rgb(color))
         return c, r, (n.math("MULTIPLY", free, n.math("SUBTRACT", lump, 0.5)), 0.6)
 
     # Alien light turns tan pink, and makes brighter golds glow like lamps.
