@@ -40,7 +40,7 @@ ConfigOptionString rendererMod("Game", "TileRenderer",
                                "Trusted active mod containing the native tile renderer");
 } // namespace
 
-up<TilePlugin> TilePlugin::load()
+void *TilePlugin::open(UString &path)
 {
 	auto name = rendererMod.get();
 	if (name.empty())
@@ -53,14 +53,21 @@ up<TilePlugin> TilePlugin::load()
 		LogWarning("Tile renderer must name an enabled mod folder: {0}", name);
 		return nullptr;
 	}
-	auto path = Options::modPath.get() + "/" + name;
-	auto plugin = mkup<TilePlugin>();
-	plugin->library = SDL_LoadObject((path + "/tiles" TILE_PLUGIN_SUFFIX).c_str());
-	if (!plugin->library)
-	{
+	path = Options::modPath.get() + "/" + name;
+	auto library = SDL_LoadObject((path + "/tiles" TILE_PLUGIN_SUFFIX).c_str());
+	if (!library)
 		LogWarning("Cannot load tile renderer {0}: {1}", name, SDL_GetError());
+	return library;
+}
+
+up<TilePlugin> TilePlugin::load()
+{
+	UString path;
+	auto plugin = mkup<TilePlugin>();
+	plugin->library = open(path);
+	if (!plugin->library)
 		return nullptr;
-	}
+	auto name = rendererMod.get();
 	if (auto scene = reinterpret_cast<decltype(&openapoc_tile_renderer_v2)>(
 	        SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v2")))
 	{
