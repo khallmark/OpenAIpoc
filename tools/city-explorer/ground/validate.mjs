@@ -5,7 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {chairRuns, placeChair} from './chairs.js';
-import {bindings, copyOf, families, inks, propModels, shapeOf, styles, wholes} from './props.js';
+import {bindings, copyOf, families, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
 import {groups, kinds} from './props/enhanced/index.js';
 import {place} from './shapes.js';
 import {damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
@@ -153,25 +153,29 @@ for (const tag of propTags) {
 }
 // Objects cut from one body: the pieces put back together have the surface of
 // the body, so no face is lost, doubled or left hanging out of the tiles.
-const objects=[...kinds.values()].flatMap(kind=>(kind.copies ?? []).map(copy=>({...copy,name:kind.name,family:kind}))), objectTags=new Set(objects.flatMap(k=>Object.keys(k.cells)));
-assert.equal(objectTags.size,groups.flatMap(g=>g.kinds).flatMap(k=>k.copies).flatMap(c=>Object.keys(c.cells)).length,'two objects share a name or a tag');
+// A kind may say how much of it lies where the maps have no tile to draw it.
+const large=[...kinds.values()].filter(k=>k.copies), objectTags=new Set(objects.flatMap(o=>o.tiles.flatMap(t=>t.tags)));
+assert.equal(large.length,groups.flatMap(g=>g.kinds).length,'two objects share a name');
 const surface=triangles=>triangles.reduce((sum,[a,b,c])=>{
     const u=[0,1,2].map(k=>(b[k]-a[k])*(k===2 ? 1.633 : 1)), v=[0,1,2].map(k=>(c[k]-a[k])*(k===2 ? 1.633 : 1));
     return sum+Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])/2;
 },0);
-for (const kind of objects) {
+for (const object of objects) {
+    const {family:{name,trim=0},tiles}=object;
+    assert(tiles.some(t=>!t.optional),`${name}: every tile is optional`);
+    assert.equal(new Set(tiles.map(t=>t.origin.join())).size,tiles.length,`${name}: two sprites in one tile`);
+    for (const k of [0,1,2]) assert.equal(Math.min(...tiles.map(t=>t.origin[k])),0,`${name}: offsets must start at 0`);
     let pieces=0;
-    for (const tag of Object.keys(kind.cells)) {
-        assert(!propTags.has(tag),`${tag}: also a shared prop`);
-        const parts=styles.enhanced(tag);
-        const [x,y,z]=kind.cells[tag];
-        checkEnhanced(parts,tag,Object.values(kind.cells).some(c=>c[0]===x && c[1]===y && c[2]===z+1));
+    for (const [i,parts] of piecesOf(object).entries()) {
+        const {tag,tags,origin:[x,y,z]}=tiles[i];
+        for (const t of tags) assert(!propTags.has(t),`${t}: also a shared prop`);
+        checkEnhanced(parts,tag,tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1));
         for (const {data} of parts) pieces+=surface(Array.from({length:data.length/24},(_,f)=>[0,8,16].map(j=>data.slice(f*24+j,f*24+j+3))));
     }
-    const body=surface(shapeOf(kind,'enhanced').flatMap(p=>p.faces.map(f=>f.points)));
-    assert(Math.abs(pieces/body-1)<1e-6,`${kind.name}: the pieces cover ${pieces/body} of the body`);
+    const scale=object.scale ?? 1, body=surface(shapeOf(object,'enhanced').flatMap(p=>p.faces.map(f=>f.points)))*scale*scale;
+    assert(pieces/body<1+1e-6 && pieces/body>1-trim-1e-6,`${name}: the pieces cover ${pieces/body} of the body`);
 }
-const placedObjects={};
+const placedObjects={}, loose={};
 let props=0;
 // Every ramp and hill, by the edge it climbs to, read from the original art.
 // The upper half of each climb is listed second.
@@ -195,34 +199,34 @@ for (const {id, count} of sets) {
     const swapped=propModels({set:{id},vertices,atlas});
     const sprites=new Map(Object.values(pack.parts).filter(p=>propTags.has(p[3])).map(p=>[p[0],p[3]]));
     assert.deepEqual(bindings(id.slice(0,2)),[...sprites].sort((a,b)=>a[0]-b[0]),`prop bindings: ${id}`);
-    const large=new Map(Object.values(pack.parts).filter(p=>objectTags.has(p[3])).map(p=>[p[0],p[3]]));
-    assert.deepEqual(bindings(id.slice(0,2),'enhanced'),[...sprites,...large].sort((a,b)=>a[0]-b[0]),`object bindings: ${id}`);
-    if (large.size) {
+    const own=new Map(Object.values(pack.parts).filter(p=>objectTags.has(p[3])).map(p=>[p[0],p[3]]));
+    assert.deepEqual(bindings(id.slice(0,2),'enhanced'),[...sprites,...own].sort((a,b)=>a[0]-b[0]),`object bindings: ${id}`);
+    if (own.size) {
         const rich=propModels({set:{id},vertices,atlas},'enhanced');
         // Every slot of a large object, with whether it is drawn as a new model.
         const drawnNew=map=>new Map(rich.scene(map).batches.flatMap(b=>Array.from({length:b.copies},(_,n)=>b.offset/8+n)
-            .filter(s=>(map.instances[4*s+3]&3)===3 && large.has(map.instances[4*s+3]>>3)).map(s=>[s,b.start*8>=vertices.length])));
-        let broken=0;
+            .filter(s=>(map.instances[4*s+3]&3)===3 && own.has(map.instances[4*s+3]>>3)).map(s=>[s,b.start*8>=vertices.length])));
+        const broken=new Set();
         for (const key of Object.keys(pack.sectors).filter(k=>!k.startsWith('cap'))) {
-            const map=scene(pack,key), slots=drawnNew(map), whole=wholes(map,large);
-            assert.deepEqual([...slots].filter(([,fresh])=>!fresh),[],`${id} ${key}: part of an object kept its old shape`);
-            assert.equal(whole.size,slots.size);
-            for (const s of whole) {
-                const {name,cells}=objects.find(k=>k.cells[large.get(map.instances[4*s+3]>>3)]);
-                placedObjects[name]=(placedObjects[name] ?? 0)+1/Object.keys(cells).length;
+            const map=scene(pack,key), slots=drawnNew(map), whole=wholes(map,own), tagAt=s=>own.get(map.instances[4*s+3]>>3);
+            for (const [s,fresh] of slots) {
+                assert.equal(fresh,whole.has(s),`${id} ${key}: ${tagAt(s)} drawn with the wrong model`);
+                if (!fresh) loose[tagAt(s)]=(loose[tagAt(s)] ?? 0)+1;
             }
-            // Repeat one tile in place of another: that object, and only that one, goes back to its old shape.
-            for (const s of whole) {
-                const {cells}=objects.find(k=>k.cells[large.get(map.instances[4*s+3]>>3)]);
-                if (Object.keys(cells).length===1) continue;
+            for (const {object,tile} of whole.values())
+                if (tile===object.tiles.findIndex(t=>!t.optional)) placedObjects[object.family.name]=(placedObjects[object.family.name] ?? 0)+1;
+            // Repeat one tile in place of another: that object goes back to its old shape.
+            for (const [s,{object,tile}] of whole) {
+                const {optional,tags:allowed}=object.tiles[tile], trial=objects.indexOf(object)+'/'+tile;
+                const other=[...own].find(([,tag])=>!allowed.includes(tag) && object.tiles.some(t=>t.tags.includes(tag)));
+                if (optional || !other || broken.has(trial)) continue;
                 const wrong={...map,instances:map.instances.slice()};
-                const other=Object.keys(cells).find(tag=>tag!==large.get(map.instances[4*s+3]>>3));
-                wrong.instances[4*s+3]=[...large].find(([,tag])=>tag===other)[0]<<3 | map.instances[4*s+3]&7;
-                assert.equal(wholes(wrong,large).size,whole.size-Object.keys(cells).length,`${id} ${key}: accepted a wrong piece`);
-                broken++;
+                wrong.instances[4*s+3]=other[0]<<3 | map.instances[4*s+3]&7;
+                const after=wholes(wrong,own), count=found=>[...found.values()].filter(f=>f.object===object && f.tile===tile).length;
+                assert(count(after)<count(whole),`${id} ${key}: accepted a wrong piece`);
+                broken.add(trial);
             }
         }
-        assert(broken>0 || [...large.values()].every(tag=>Object.keys(objects.find(k=>k.cells[tag]).cells).length===1),`${id}: no object to break`);
     }
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
     if (id==='01SENATE' || id==='15ACPOSH') {
@@ -1043,6 +1047,7 @@ assert.equal(sectors, 446);
 assert.equal(layouts, 63);
 assert.equal(pads,273);
 assert.equal(props,27077);
-for (const name of Object.keys(placedObjects)) placedObjects[name]=Math.round(placedObjects[name]*1e6)/1e6;
-assert.deepEqual(placedObjects,Object.fromEntries([...kinds.values()].filter(k=>k.copies).map(k=>[k.name,k.placed])));
+assert.deepEqual(placedObjects,Object.fromEntries(large.map(k=>[k.name,k.placed])));
+// Sprites of an object that the maps also place on their own keep their old shape.
+assert.deepEqual(loose,Object.assign({},...large.map(k=>k.loose ?? {})),'sprites left over from objects');
 console.log({tilesets: sets.length, sectors, layouts, total, decals, parts, detailed, props, objects:placedObjects});

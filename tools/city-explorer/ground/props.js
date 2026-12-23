@@ -150,18 +150,26 @@ function vanilla(tag) {
     return [{data,motion:null}];
 }
 const chair={name:'Cantilever chair'};
-const objects=new Map([...kinds.values()].flatMap(kind=>(kind.copies ?? []).flatMap(copy=>
-    Object.keys(copy.cells).map(tag=>[tag,{...copy,family:kind}]))));
+// Each object lists its tiles with the tags that may stand there. A tile the
+// maps sometimes leave out is optional, but some tile must always be present.
+export const objects=[...kinds.values()].flatMap(family=>(family.copies ?? []).map(copy=>{
+    const {cells,swaps={},optional=[]}=copy;
+    const tiles=Object.entries(cells).flatMap(([tag,at])=>(Array.isArray(at[0]) ? at : [at]).map(origin=>
+        ({tag,origin,tags:[tag,...Object.keys(swaps).filter(other=>swaps[other]===tag)],optional:optional.includes(tag)})));
+    return {...copy,family,tiles,span:[0,1,2].map(k=>1+Math.max(...tiles.map(t=>t.origin[k])))};
+}));
+const objectTags=new Set(objects.flatMap(o=>o.tiles.flatMap(t=>t.tags)));
 const pieces=new Map();
-function enhanced(tag) {
-    if (objects.has(tag)) {
-        if (!pieces.has(tag)) {
-            const copy=objects.get(tag), {family,cells,yaw}=copy, [w,d]=[0,1].map(k=>1+Math.max(...Object.values(cells).map(o=>o[k])));
-            const parts=place(shapeOf(copy,'enhanced'),{at:[12*w,12*d],look:family.look,...copy});
-            for (const [key,piece] of enhanceWhole(parts,{name:family.name,cells,yaw})) pieces.set(key,piece);
-        }
-        return pieces.get(tag);
+// The parts for each tile of an object, in the order of its `tiles`.
+export function piecesOf(object) {
+    if (!pieces.has(object)) {
+        const {family,tiles,yaw,span}=object;
+        const parts=place(shapeOf(object,'enhanced'),{at:[12*span[0],12*span[1]],...object,look:{...family.look,...object.look}});
+        pieces.set(object,enhanceWhole(parts,{name:family.name,yaw,span},tiles.map(t=>t.origin)));
     }
+    return pieces.get(object);
+}
+function enhanced(tag) {
     const copy=copies.get(tag) ?? {...chairPose(tag),family:chair}, {name}=copy.family;
     const plain=name===chair.name && !kinds.get(name).build;
     return enhance(plain ? vanilla(tag) : place(shapeOf(copy,'enhanced'),copy),{name,yaw:copy.yaw});
@@ -170,23 +178,31 @@ function enhanced(tag) {
 // them. Both share tags, poses, colors and moving parts.
 export const styles={vanilla,enhanced};
 
-// The map slots that make up complete objects. A tile whose neighbors are missing
-// or belong to something else is left out, so it keeps its original shape.
-// `tags` maps an atlas index to a tag.
+// The map slots that make up complete objects, each with its object and the
+// number of its tile. A tile whose neighbors are missing or belong to something
+// else is left out, so it keeps its original shape. Where two objects could claim
+// a slot, the one listed first gets it. `tags` maps an atlas index to a tag.
 export function wholes({size:[w,h],instances}, tags) {
-    const at=new Map(), found=new Set();
+    const at=new Map(), byTag=new Map(), found=new Map();
     for (let s=0;s<instances.length/4;s++) {
         const [x,y,z,code]=instances.subarray(4*s,4*s+4), tag=(code&3)===3 && tags.get(code>>3);
-        if (objects.has(tag)) at.set((z*h+y)*w+x,{s,x,y,z,tag});
+        if (!objectTags.has(tag)) continue;
+        const slot={s,x,y,z,tag};
+        at.set((z*h+y)*w+x,slot);
+        if (!byTag.has(tag)) byTag.set(tag,[]);
+        byTag.get(tag).push(slot);
     }
-    for (const {x,y,z,tag} of at.values()) {
-        const {cells}=objects.get(tag);
-        if (cells[tag].some(Boolean)) continue;
-        const members=Object.entries(cells).map(([name,[a,b,c]])=>{
-            const m=x+a<w && y+b<h ? at.get(((z+c)*h+y+b)*w+x+a) : undefined;
-            return m?.tag===name ? m.s : undefined;
-        });
-        if (!members.includes(undefined)) members.forEach(s=>found.add(s));
+    for (const object of objects) {
+        const {tiles}=object, anchor=tiles.find(t=>!t.optional);
+        for (const start of anchor.tags.flatMap(tag=>byTag.get(tag) ?? [])) {
+            const members=tiles.map(({origin,tags:allowed})=>{
+                const [x,y,z]=[start.x,start.y,start.z].map((v,k)=>v+origin[k]-anchor.origin[k]);
+                const m=x>=0 && y>=0 && z>=0 && x<w && y<h ? at.get((z*h+y)*w+x) : undefined;
+                return m && allowed.includes(m.tag) && !found.has(m.s) ? m.s : undefined;
+            });
+            if (members.some((s,i)=>s===undefined && !tiles[i].optional)) continue;
+            members.forEach((s,tile)=>{ if (s!==undefined) found.set(s,{object,tile}); });
+        }
     }
     return found;
 }
@@ -195,22 +211,22 @@ export function wholes({size:[w,h],instances}, tags) {
 export function propModels({set,vertices,atlas}, style='vanilla') {
     const list=bindings(set.id.slice(0,2),style), tags=new Map(list);
     if (!list.length) return {vertices,scene:map=>map};
-    const models=new Map(), meshes=new Map(), glowing=new Map(), chunks=[];
+    const models=new Map(), meshes=new Map(), chunks=[];
     let size=vertices.length;
+    const add=parts=>({glow:style==='enhanced' ? glowOf(parts,inks) : null,parts:parts.map(({data,motion})=>{
+        const mesh={start:size/8,count:data.length/8,motion};
+        chunks.push([size,data]);
+        size+=data.length;
+        return mesh;
+    })});
     for (const [index,tag] of list) {
-        if (!meshes.has(tag)) {
-            const parts=styles[style](tag);
-            if (style==='enhanced') glowing.set(tag,glowOf(parts,inks));
-            meshes.set(tag,parts.map(({data,motion})=>{
-                const mesh={start:size/8,count:data.length/8,motion};
-                chunks.push([size,data]);
-                size+=data.length;
-                return mesh;
-            }));
-        }
+        if (objectTags.has(tag)) continue;
+        if (!meshes.has(tag)) meshes.set(tag,add(styles[style](tag)));
         models.set(index,meshes.get(tag));
-        if (glowing.get(tag)) glowing.set(index,glowing.get(tag));
     }
+    const here=new Set(tags.values());
+    for (const object of objects)
+        if (object.tiles.every(t=>t.optional || t.tags.some(tag=>here.has(tag)))) meshes.set(object,piecesOf(object).map(add));
     const data=new Float32Array(size);
     data.set(vertices);
     for (const [at,values] of chunks) data.set(values,at);
@@ -226,19 +242,20 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
             // Generic masks can share a batch with unrelated features.
             const at=i=>{
                 const slot=batch.offset/8+i, cell=map.instances[4*slot+3];
-                if ((cell&3)!==3 || objects.has(tags.get(cell>>3)) && !whole.has(slot)) return undefined;
-                return models.get(cell>>3);
+                if ((cell&3)!==3) return undefined;
+                const piece=whole.get(slot);
+                return piece ? meshes.get(piece.object)[piece.tile] : models.get(cell>>3);
             };
             for (let i=0;i<batch.copies;) {
-                const parts=at(i), first=i++;
-                while (i<batch.copies && at(i)===parts) i++;
-                if (!parts && i-first===batch.copies) { batches.push(batch); continue; }
+                const model=at(i), first=i++;
+                while (i<batch.copies && at(i)===model) i++;
+                if (!model && i-first===batch.copies) { batches.push(batch); continue; }
                 const run={...batch,offset:batch.offset+first*8,copies:i-first};
-                if (!parts) { batches.push(run); continue; }
-                const [still,...live]=parts;
-                for (let n=first;n<i;n++) {
-                    const at=batch.offset/2+n*4, glow=glowing.get(map.instances[at+3]>>3);
-                    if (glow) glows.push({...glow,cell:at,position:glow.at.map((v,k)=>v+map.instances[at+k]*[24,24,20][k])});
+                if (!model) { batches.push(run); continue; }
+                const {glow,parts:[still,...live]}=model;
+                if (glow) for (let n=first;n<i;n++) {
+                    const at=batch.offset/2+n*4;
+                    glows.push({...glow,cell:at,position:glow.at.map((v,k)=>v+map.instances[at+k]*[24,24,20][k])});
                 }
                 batches.push({...run,start:still.start,count:still.count});
                 for (const {start,count,motion} of live) moving.push({...run,start,count,motion});
