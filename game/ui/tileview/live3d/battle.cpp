@@ -60,7 +60,7 @@ GroundFx effects(const OABattleFrame &frame, const GroundCamera &camera)
 			for (int n = 0; n < 9; n++)
 			{
 				const bool soot = n < 3;
-				const float turn = part(n, 1) * 6.2832f, out = r * (soot ? .3f : .6f) * part(n, 2);
+				const float turn = part(n, 1) * 6.2832f, out = r * (soot ? .3f : .75f) * part(n, 2);
 				const float at[3]{c.position[0] + std::cos(turn) * out,
 				                  c.position[1] + std::sin(turn) * out, c.position[2]};
 				const float up = r * .35f * part(n, 3) + (soot ? r * k * .4f : 0);
@@ -75,7 +75,7 @@ GroundFx effects(const OABattleFrame &frame, const GroundCamera &camera)
 				float color[3];
 				for (int i = 0; i < 3; i++)
 					color[i] = (hot[i] + (c.color[i] - hot[i]) * cooled) * (1 - k * .6f);
-				sprite(at, up, r * .7f, color, .8f * c.alpha * (1 - k), Fire, c.seed * 90 + n);
+				sprite(at, up, r * 1.15f, color, .5f * c.alpha * (1 - k), Fire, c.seed * 90 + n);
 			}
 			continue;
 		}
@@ -88,7 +88,7 @@ GroundFx effects(const OABattleFrame &frame, const GroundCamera &camera)
 			                  c.position[1] + std::sin(turn) * out, c.position[2]};
 			if (c.kind == OA_SMOKE)
 				// As thin as the classic view's dots: whoever stands in it must stay in sight.
-				sprite(at, 6 + n * 3.f, c.radius, c.color, c.alpha * .3f, Smoke, c.seed * 90 + n);
+				sprite(at, 6 + n * 3.f, c.radius * 1.2f, c.color, c.alpha * .65f, Smoke, c.seed * 90 + n);
 			else
 				// The part of the seed after the point is the flame's own clock.
 				sprite(at, 0, c.radius * (n ? .7f : 1), c.color, .95f * c.alpha, Flame,
