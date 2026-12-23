@@ -83,6 +83,10 @@ the same equipment and animation where they have them:
   1.39 times larger than the models, so they are shown at 72%; a tick shows them
   at their own size.
 
+**Props** lists the props of the ground maps by family, from
+`../ground/props/enhanced/index.js`. They have no entry in the checklist, and
+their sprites and older shapes are not on this page.
+
 A view without anything to show says why. The site build takes the original art
 and the old vehicle hulls from the `viewer-originals-v1` release. For a build
 without it, `sprites.py` makes one file of the art from your own disc: save it as

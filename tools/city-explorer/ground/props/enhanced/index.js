@@ -67,19 +67,26 @@ import ufoFittings from './group-ufo-fittings.js';
 
 // Objects with no vanilla shape, one file per family. `runs` ties them to the
 // atlas like `packed` in props.js: the first index, then the tags that follow it.
-export const groups=[
+export const families={
     beds, sofas, chairs, tables, cabinets, kitchenBath,
     smallRoom, counters, arcadeGym, shopStock, filmSets, statues,
     garden, escalators, examTables, bodies, fairground, robots,
     groundVehicles, machines, vats, ordnance, containers, beltGoods,
     wreckage, cartons, baseEquipment, alienPlants, alienTubes, ufoFittings
-];
+};
+export const groups=Object.values(families);
 
-export const kinds=new Map([
+const others=[
     filingCabinet, bookcase, deskDrawerEnd, deskLegEnd, steelTable, steelShelfTable,
     roundTable, roundStool, whiteSideChair, giltDiningChair, parkBench, coatStand,
     toilet, litterBin, washbasin, payphone, photocopier, kitchen,
     pedestalFan, floodlight, arcade, shrubs, pines, planters,
     tableFerns, celadonUrn, porcelainVase, marbleBust, sculpture, woodenCrates,
-    cantileverChair, ...groups.flatMap(group=>group.kinds)
-].map(kind=>[kind.name,kind]));
+    cantileverChair
+];
+export const kinds=new Map([...others, ...groups.flatMap(group=>group.kinds)].map(kind=>[kind.name,kind]));
+
+// The library models that each family draws, for the list on the Models page.
+const drawn=({model, models={}, copies=[]})=>[model, ...Object.values(models), ...copies.map(copy=>copy.model)];
+export const shelves=Object.entries({...families, otherProps:{kinds:others}})
+    .map(([family,{kinds}])=>[family,[...new Set(kinds.flatMap(drawn))].filter(Boolean)]);
