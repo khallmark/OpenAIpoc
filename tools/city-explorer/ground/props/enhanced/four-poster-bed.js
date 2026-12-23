@@ -27,19 +27,22 @@ function valance(k,[from,to],n,top,[high,low],out,ink,shift=0) {
 }
 
 // A squared-off cushion with a piped seam. It lies at an angle, so every face
-// takes its side from the middle of the cushion.
-function pillow(k,[a,b,c]) {
-    const square=v=>Math.sign(v)*Math.abs(v)**.55, sides=16, rows=8;
+// takes its side from the middle of the cushion. The other beds share it, and
+// may pick the ink of each face from its place: across, along and up, -1 to 1.
+export function pillow(k,[a,b,c],{sides=16,rows=8,ink=()=>'pillow',trim='trim'}={}) {
+    const square=v=>Math.sign(v)*Math.abs(v)**.55;
     const at=(i,j)=>{
         const t=(i/rows-.5)*Math.PI, u=j*2*Math.PI/sides;
         return [a*Math.cos(t)*square(Math.cos(u)),b*Math.cos(t)*square(Math.sin(u)),c*Math.sin(t)];
     };
-    for (let i=0;i<rows;i++) for (let j=0;j<sides;j++) k.face([at(i,j),at(i,j+1),at(i+1,j+1),at(i+1,j)],[0,0,0],'pillow');
+    for (let i=0;i<rows;i++) for (let j=0;j<sides;j++) k.face([at(i,j),at(i,j+1),at(i+1,j+1),at(i+1,j)],[0,0,0],
+        ink(Math.cos((j+.5)*2*Math.PI/sides),Math.sin((j+.5)*2*Math.PI/sides),(i+.5)*2/rows-1));
+    if (!trim) return;
     const seam=Array.from({length:21},(_,i)=>{
         const t=i*Math.PI/10;
         return [a*square(Math.cos(t)),b*square(Math.sin(t)),0];
     });
-    k.tube(seam,.14,'trim',4);
+    k.tube(seam,.14,trim,4);
 }
 
 // Checked, padded squares. They cover the top as far as the light sheet and
