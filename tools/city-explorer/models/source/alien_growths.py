@@ -119,7 +119,7 @@ def pod(R):
     gilt = hide(f"{R}.cap.skin", 0xCDB040, 0.16, dark=0x9A7830, light=0xF8EC9C, size=0.2, depth=0.05)
     rim = hide(f"{R}.rim.hide", 0x149C3C, 0.34, depth=0.05)
     dark = hide(f"{R}.gap.dark", 0x1E1810, 0.6, depth=0.04)
-    glow = lamp(f"{R}.window.glow", 0xDCE840, 0.6)
+    glow = bulb(f"{R}.window.glow")
     m.growth([(1.6, 9.2), (2.4, 9.8), (3.6, 9.2), (4.7, 8.2)], 20, skin, lobes=lambda a, i: 1 + (0.05 * cos(12 * a) if i < 2 else 0), ends=(False, False))
     m.growth([(4.4, 8.0), (5, 9.6), (6, 11), (8.5, 11.7), (13, 11.7), (15, 11.0), (16.4, 9.6), (17.4, 8.1)], 20, skin, ends=(False, False))
     m.growth([(17.4, 8.1), (18.4, 6.0), (19.1, 3.6), (19.5, 0.05)], 20, gilt, ends=(False, False))
