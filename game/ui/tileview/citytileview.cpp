@@ -161,6 +161,8 @@ void CityTileView::applyOrbit()
 	const auto now = std::chrono::steady_clock::now();
 	const double dt = std::min(0.1, std::chrono::duration<double>(now - lastOrbit).count());
 	lastOrbit = now;
+	// Buildings rise from the cutaway in a third of a second, and sink again.
+	uncut = clamp(uncut + (subject ? 3 : -3) * dt, 0., 1.);
 	if (resetOrbit)
 	{
 		orbit.resetAngles();
@@ -448,10 +450,16 @@ void CityTileView::render()
 				const auto cut = camera.center + camera.toward() * this->sceneCut();
 				const auto corner = Vec3<double>{20, 20, 1} * Vec3<double>(map.voxelMapSize);
 				camera.center -= corner;
+				Vec3<float> place;
+				if (subject && subject->tileObject)
+					place = subject->tileObject->getDrawCenter();
 				scene3d = tilePlugin->scene(
 				    r, state, dpySize, camera, 5000 + this->sceneCut(), [&](Vec2<double> at)
 				    { return openTop(cut, {at.x + corner.x, at.y + corner.y}, 0) - corner.z; },
-				    *pal, {dynamicLight, weather, *day_palette, *twilight_palette}, sceneCount);
+				    *pal,
+				    {dynamicLight, weather, *day_palette, *twilight_palette,
+				     subject && subject->tileObject ? &place : nullptr},
+				    sceneCount);
 				vehiclesDrawn = scene3d ? sceneCount.vehicles : 0;
 			}
 			bool modeled = tilePlugin && !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&

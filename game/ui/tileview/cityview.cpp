@@ -2275,10 +2275,10 @@ void CityView::registerCityViewIntrospection()
 		    {
 			    const auto &drawn = view->sceneCount;
 			    return format("active={0} yaw={1} pitch={2} zoom={3} vehicles={4} models={5} "
-			                  "sprites={6} lights={7} falling={8}",
+			                  "sprites={6} lights={7} falling={8} faded={9}",
 			                  view->scene3d ? 1 : 0, view->orbit.yaw, view->orbit.pitch,
 			                  view->orbit.scale / CLASSIC_SCALE, drawn.vehicles, drawn.models,
-			                  drawn.sprites, drawn.lights, drawn.falling);
+			                  drawn.sprites, drawn.lights, drawn.falling, drawn.faded);
 		    }
 		    // "screen <x> <y> <z>": where a tile position is on the screen in this view.
 		    if (gameState && q.substr(0, 7) == "screen ")
@@ -4046,19 +4046,20 @@ void CityView::update()
 
 	// If we have 'follow vehicle' enabled we clobber any other movement that may have occurred in
 	// this frame
-	followed = nullptr;
-	if (this->followVehicle && this->updateSpeed != CityUpdateSpeed::Pause && !isoFollow)
+	subject = nullptr;
+	bool idle = false;
+	if (this->followVehicle && !isoFollow)
 	{
 		if (activeTab == uiTabs[1] && !state->current_city->cityViewSelectedOwnedVehicles.empty())
 		{
 			auto v = state->current_city->cityViewSelectedOwnedVehicles.front();
 			if (v->city == state->current_city)
 			{
-				// Don't follow if vehicle is in building or idle
-				if (!v->currentBuilding && !v->missions.empty())
+				// Don't follow if vehicle is in building. An idle one is only kept in sight
+				if (!v->currentBuilding)
 				{
-					this->setScreenCenterTile(v->position);
-					followed = v;
+					subject = v;
+					idle = v->missions.empty();
 				}
 			}
 		}
@@ -4071,11 +4072,11 @@ void CityView::update()
 			{
 				if (a->currentVehicle)
 				{
-					// Don't follow if current vehicle is in building or idle
-					if (!a->currentVehicle->currentBuilding && !a->currentVehicle->missions.empty())
+					// The same for the vehicle that the agent is in
+					if (!a->currentVehicle->currentBuilding)
 					{
-						this->setScreenCenterTile(a->currentVehicle->position);
-						followed = a->currentVehicle;
+						subject = a->currentVehicle;
+						idle = subject->missions.empty();
 					}
 				}
 			}
@@ -4089,11 +4090,15 @@ void CityView::update()
 				// Don't follow if vehicle is in building
 				if (!v->currentBuilding)
 				{
-					this->setScreenCenterTile(v->position);
-					followed = v;
+					subject = v;
 				}
 			}
 		}
+	}
+	followed = idle || this->updateSpeed == CityUpdateSpeed::Pause ? nullptr : subject;
+	if (followed)
+	{
+		this->setScreenCenterTile(followed->position);
 	}
 	// Store screen center for serialisation
 	state->current_city->cityViewScreenCenter = centerPos;

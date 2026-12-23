@@ -136,6 +136,17 @@ of its columns stays closed while any part of it stands and goes down as one pie
 The city is not rebuilt while a part falls or is about to, however long the game is paused.
 The overpass and its ramps stay whole (`CityInput::bridges`): cars drive on it, and one can
 see below it.
+
+While Follow Vehicle is on, also on pause, nothing is lowered. What stands between the
+camera and the vehicle or the street beside it turns transparent instead, and comes back
+when the view is clear. `CityFade` looks along lines from the vehicle to the camera and
+fades whole models: a building, a walkway, a stretch of people tube, a bridge, or a gate,
+tower or stretch of the city wall. Ground, hills, single trees and roads on the ground
+stay. The module leaves those models out of its solid pass and blends their outer surface
+over the finished scene (`CityGL::State::haze()`), so no inside shows. Their shadows stay.
+A click goes through a model that is more than half faded. A building that starts to fall
+turns solid again.
+
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 
 The module exports `openapoc_tile_renderer_v2`. The host rejects a module whose

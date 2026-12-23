@@ -412,7 +412,7 @@ double TileView::sceneCut() const
 	// There nothing is lowered.
 	const auto cover = [](double pitch) { return 1 / std::tan(glm::radians(pitch)); };
 	const double close = orbit.scale / CLASSIC_SCALE * cover(orbit.pitch) / cover(30);
-	const double spare = EVERYTHING * clamp(FULL / close - 1, 0., 1.);
+	const double spare = EVERYTHING * std::max(uncut, clamp(FULL / close - 1, 0., 1.));
 	return AHEAD + (std::max(0., STREET - camera.center.z) + spare) / camera.toward().z;
 }
 
@@ -459,6 +459,32 @@ std::pair<float, float> TileView::shown(Vec3<double> start, Vec3<double> way, do
 	return {float(std::min(first, to)), float(to)};
 }
 
+std::pair<float, float> TileView::solid(Vec3<double> start, Vec3<double> way, double from,
+                                        double to) const
+{
+	double first = to;
+	while (from < to)
+	{
+		// Look just past the edge, into the part that the line enters.
+		const auto part = glm::floor(start + way * (from + 1e-6));
+		const bool open = tilePlugin->open(Vec3<int>(part) - Vec3<int>{20, 20, 1});
+		if (open && first < to)
+			return {float(first), float(from)};
+		if (!open && first == to)
+			first = from;
+		double next = to;
+		for (int axis : {0, 1, 2})
+			if (std::abs(way[axis]) > 1e-6)
+				next = std::min(next,
+				                (part[axis] + (way[axis] > 0 ? 1 : 0) - start[axis]) / way[axis]);
+		from = std::max(next, from + 1e-6);
+		if (open)
+			// Just past the edge, or it could count as part of the model in front.
+			from += .01 / glm::length(way);
+	}
+	return {float(std::min(first, to)), float(to)};
+}
+
 std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 {
 	const auto local = screen - this->viewOffset();
@@ -485,7 +511,8 @@ std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 			const auto start = top, first = top + way * from, last = top + way * to;
 			for (float at = from; at < to;)
 			{
-				const auto [begin, end] = shown(start, way, at, to);
+				auto [begin, end] = shown(start, way, at, to);
+				std::tie(begin, end) = solid(start, way, begin, end);
 				top = start + way * begin;
 				if (end >= to || map.findCollision(top, start + way * end,
 				                                   {Type::Scenery, Type::Vehicle}, nullptr, true))

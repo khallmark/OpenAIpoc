@@ -1060,17 +1060,22 @@ void main(){
 	// Leave out the cells that are gone. Returns whether that changed.
 	std::vector<uint8_t> gone;
 	std::set<int> fell; // the columns that fell since the mesh was built
+	std::vector<uint8_t> faded;
 	bool pierce(const std::vector<uint8_t> &now, const std::vector<int> &owner,
-	            const std::vector<Falling> &falling)
+	            const std::vector<Falling> &falling, const uint8_t *hazy)
 	{
 		const auto before = fell.size();
 		for (const auto &part : falling)
 			fell.insert(part.cell % 10000);
 		const bool any = std::find(now.begin(), now.end(), 2) != now.end();
-		const bool changed = now != gone || fell.size() != before;
+		std::vector<uint8_t> haze;
+		if (hazy)
+			haze.assign(hazy, hazy + now.size());
+		const bool changed = now != gone || fell.size() != before || haze != faded;
 		if (changed)
 		{
-			if (any)
+			faded = std::move(haze);
+			if (any || hazy)
 			{
 				std::vector<uint8_t> columns(10000);
 				for (size_t i = 0; i < now.size(); i++)
@@ -1078,10 +1083,17 @@ void main(){
 						columns[i % 10000] = 1;
 				for (int column : fell)
 					columns[column] = 2;
-				upload(goneCells, now, closed(now, columns), owner);
+				auto open = now, low = closed(now, columns);
+				// What fades is drawn later, see haze().
+				for (size_t i = 0; i < faded.size(); i++)
+					if (faded[i])
+						for (auto *values : {&open, &low})
+							if ((*values)[i] == 1)
+								(*values)[i] = 3;
+				upload(goneCells, open, low, owner);
 			}
 			glUseProgram(nearest);
-			glUniform1i(glGetUniformLocation(nearest, "pierced"), any);
+			glUniform1i(glGetUniformLocation(nearest, "pierced"), any || hazy);
 			glUseProgram(program);
 			gone = now;
 		}
@@ -1180,6 +1192,106 @@ void main(){
 		glDisable(GL_STENCIL_TEST);
 		glUniform1f(uniform("drop"), 0);
 		look(program, camera, viewport, false);
+	}
+
+	// Blend the models that hide what the view follows over the finished scene, each as one
+	// outer surface.
+	Cells hazeCells{};
+	std::vector<uint8_t> hazeGone, hazeFaded;
+	std::map<int, Area> hazeAreas;
+	GLuint hazeFrame = 0, hazeDepth = 0;
+	Vec2<int> hazeSize{};
+	bool haze(const CityCamera &camera, const std::vector<OAFade> &fades,
+	          const std::vector<int> &owner, bool light)
+	{
+		if (hazeGone != gone || hazeFaded != faded)
+		{
+			hazeGone = gone;
+			hazeFaded = faded;
+			hazeAreas.clear();
+			std::vector<uint8_t> values(gone.size()), columns(10000);
+			for (int i = 0; i < int(values.size()); i++)
+			{
+				values[i] = gone[i] == 1 && faded[i] ? faded[i] + 1 : gone[i] != 0;
+				if (values[i] < 2)
+					continue;
+				columns[i % 10000] = values[i];
+				const double x = i % 100 * 32, y = i / 100 % 100 * 32;
+				auto &area =
+				    hazeAreas.try_emplace(faded[i], Area{x, y, x + 32, y + 32}).first->second;
+				area = {std::min(area.left, x), std::min(area.top, y), std::max(area.right, x + 32),
+				        std::max(area.bottom, y + 32)};
+			}
+			upload(hazeCells, values, closed(values, columns), owner);
+		}
+		// The finishing touches need the depth of what stands behind, so work on a copy.
+		if (light)
+		{
+			if (!hazeFrame)
+			{
+				glGenFramebuffers(1, &hazeFrame);
+				glGenRenderbuffers(1, &hazeDepth);
+			}
+			glBindFramebuffer(GL_FRAMEBUFFER, hazeFrame);
+			if (hazeSize != viewport)
+			{
+				glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+				                       targets[0], 0);
+				glBindRenderbuffer(GL_RENDERBUFFER, hazeDepth);
+				glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, viewport.x, viewport.y);
+				glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT,
+				                          GL_RENDERBUFFER, hazeDepth);
+				if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+					return false;
+				hazeSize = viewport;
+			}
+			glBindFramebuffer(GL_READ_FRAMEBUFFER, lit);
+			glBlitFramebuffer(0, 0, viewport.x, viewport.y, 0, 0, viewport.x, viewport.y,
+			                  GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+			glBindFramebuffer(GL_FRAMEBUFFER, hazeFrame);
+		}
+		const auto toward = camera.toward();
+		glUseProgram(fallen);
+		look(fallen, camera, viewport, false);
+		glUniform3f(glGetUniformLocation(fallen, "toward"), toward.x, toward.y, toward.z);
+		glUniform1f(glGetUniformLocation(fallen, "drop"), 0);
+		glEnable(GL_DEPTH_TEST);
+		glDepthMask(GL_TRUE);
+		glDisable(GL_BLEND);
+		glDisable(GL_STENCIL_TEST);
+		glBlendFunc(GL_CONSTANT_ALPHA, GL_ONE_MINUS_CONSTANT_ALPHA);
+		for (const auto &fade : fades)
+		{
+			const auto area = hazeAreas.find(fade.number);
+			if (area == hazeAreas.end())
+				continue;
+			// Mark the nearest surface of this model, then paint each marked pixel once.
+			glUseProgram(fallen);
+			glUniform1ui(glGetUniformLocation(fallen, "wanted"), fade.number + 1);
+			std::swap(program, fallen);
+			cells = &hazeCells;
+			glDepthFunc(GL_LESS);
+			glClear(GL_STENCIL_BUFFER_BIT);
+			glEnable(GL_STENCIL_TEST);
+			glStencilFunc(GL_ALWAYS, 1, 255);
+			glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+			glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+			draw(&camera, false, nullptr, 0, &area->second);
+			glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+			cells = nullptr;
+			std::swap(program, fallen);
+			glUseProgram(program);
+			glDepthFunc(GL_EQUAL);
+			glStencilFunc(GL_EQUAL, 1, 255);
+			glStencilOp(GL_KEEP, GL_KEEP, GL_ZERO);
+			glEnable(GL_BLEND);
+			glBlendColor(0, 0, 0, fade.opacity);
+			draw(&camera, false, nullptr, 0, &area->second);
+			glDisable(GL_BLEND);
+		}
+		glDisable(GL_STENCIL_TEST);
+		glDepthFunc(GL_LESS);
+		return true;
 	}
 
 	// Find the nearest surface of each pixel first, so that the costly light is worked out
@@ -1487,7 +1599,7 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
                     const std::vector<Colour> &palette, Colour *pixels, Settings settings)
 {
 	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish, opaque, gone,
-	            owner, falling, tops] = settings;
+	            owner, falling, tops, faded, fades] = settings;
 	if (mesh.scene.swatches.empty() && mesh.scene.atlas.size() != atlasWidth * atlasHeight)
 		return false;
 	RestoreContext restore;
@@ -1507,7 +1619,7 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 	if (map && !s.prepareLight(*map))
 		return false;
 #ifdef CITY_DEPTH
-	const bool pierced = gone && s.pierce(*gone, *owner, *falling);
+	const bool pierced = gone && s.pierce(*gone, *owner, *falling, faded);
 	s.stand(tops);
 #endif
 	if (map && !s.castSun(camera, size, light))
@@ -1580,6 +1692,10 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		glEnable(GL_DEPTH_TEST);
 		glUseProgram(s.program);
 	}
+#ifdef CITY_DEPTH
+	if (faded && !s.haze(camera, *fades, *owner, light))
+		return false;
+#endif
 	if (light)
 	{
 		glBindFramebuffer(GL_FRAMEBUFFER, s.frame);

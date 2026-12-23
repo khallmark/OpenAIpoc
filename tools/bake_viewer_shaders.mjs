@@ -285,7 +285,7 @@ bool leftOut(){
 uniform usampler3D gone;
 uniform bool pierced;
 void main(){
- if((pierced && part(gone)==2u) || leftOut())discard;
+ if((pierced && part(gone)>1u) || leftOut())discard; // gone, or faded and drawn later
 }`;
         // The parts that fall together, by the same rule.
         shaders.cityFallen = `${cutaway}

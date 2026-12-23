@@ -707,6 +707,15 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	// Cars drive on a bridge and one can see below it, so it stays whole: nothing is this high.
 	for (int tile : input.bridges)
 		tops[tile] = 160;
+	std::vector<int> falling;
+	for (const auto &object : objects)
+		if (object.cell)
+			falling.push_back(object.cell);
+	Vec3<double> subject{};
+	if (look.subject)
+		subject = (*look.subject - border) * tile;
+	fade.update(input, camera, look.subject ? &subject : nullptr, falling);
+	count.faded = int(fade.list().size());
 	const auto bytes = [](const Palette &colours)
 	{ return reinterpret_cast<const uint8_t *>(colours.colours.data()); };
 	const auto &time = state.gameTime;
@@ -720,6 +729,9 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   {camera.center.x, camera.center.y, camera.center.z},
 	                   cut,
 	                   tops.data(),
+	                   fade.where(),
+	                   fade.list().data(),
+	                   int(fade.list().size()),
 	                   objects.data(),
 	                   int(objects.size()),
 	                   look.dynamic,

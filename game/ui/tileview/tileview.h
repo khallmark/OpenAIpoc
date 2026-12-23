@@ -90,6 +90,11 @@ class TileView : public Stage, public TileTransform
 	// How far in front of the middle of the screen the 3D view starts to lower buildings, which
 	// would otherwise hide the street. See lowered() in tools/bake_viewer_shaders.mjs.
 	double sceneCut() const;
+	// 0 to 1: how far the cutaway is off, because the view follows a vehicle. See CityFade.
+	double uncut = 0;
+	// The next stretch of the same line without the models that have faded.
+	std::pair<float, float> solid(Vec3<double> start, Vec3<double> way, double from,
+	                              double to) const;
 	// Voxels: the least that stays standing, for a view of the street and from the air, and the
 	// height of the cut from which it spares every building. Buildings rise from a little behind
 	// the point looked at, so that a tube right above it is lowered too.
