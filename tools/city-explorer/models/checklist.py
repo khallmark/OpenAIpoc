@@ -168,7 +168,8 @@ def models():
     for file in sorted((HERE / "glb").glob("*.glb")):
         data = file.read_bytes()
         info = json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])["scenes"][0]["extras"]["openapoc"]
-        if info["kind"] == "clips":
+        # Props stand for map sprites, which ground-audit/props.json lists.
+        if info["kind"] in ("clips", "prop"):
             continue
         if "variantOf" in info:
             damaged.add(info["variantOf"])
