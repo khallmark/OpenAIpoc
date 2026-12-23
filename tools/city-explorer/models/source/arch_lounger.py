@@ -36,7 +36,7 @@ def build():
     m.tube([(-side, y, h(2.4)), (-side, y, h(6.7)), (-side + 0.8, y, h(7.4)), (side - 0.8, y, h(7.4)), (side, y, h(6.7)), (side, y, h(2.4))], 0.5, tube, sides=6)
     for s in (-1, 1):
         for reach in (-4.2, 3.8):
-            m.tube([(s * side, y, h(2.8)), (s * side, y + reach, BELT + 0.1)], 0.45, tube, sides=6)
+            m.tube([(s * side, y, h(2.8)), (s * side, y + reach, BELT + 0.25)], 0.45, tube, sides=6)
         m.tube([(s * side, y, h(2.9)), (s * 6.4, y, h(2.2))], 0.45, tube, sides=5, caps=False)
     finish(m)
 
