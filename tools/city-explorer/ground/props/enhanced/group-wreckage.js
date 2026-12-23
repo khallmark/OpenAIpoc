@@ -5,8 +5,7 @@
 const one=(tag,model,place)=>({cells:{[tag]:[0,0,0]},model,...place});
 const all=models=>Object.entries(models).flatMap(([model,tags])=>tags.split(' ').map(tag=>one(tag,model)));
 
-// Turned a quarter, a beam needs a hair of room or rounding puts it outside its tile.
-const along={at:[12,7,0]}, across={at:[7.001,12,0],yaw:90};
+const along={at:[12,7,0]}, across={at:[7,12,0],yaw:90};
 const girder={
     name:'Ruined girder',
     placed:763,

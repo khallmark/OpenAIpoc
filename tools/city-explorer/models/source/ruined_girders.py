@@ -40,19 +40,20 @@ def beam(name, look, upright):
         deep, thick, half, count = 6.94, 1.9, HALF, 5
         place = lambda a, b, c: (a, b, c + deep)
     end, core = reach - 0.005, 1.1
-    outline = [(-half, -deep), (half, -deep), (half, thick - deep), (core, thick - deep), (core, deep - thick), (half, deep - thick),
-               (half, deep), (-half, deep), (-half, deep - thick), (-core, deep - thick), (-core, thick - deep), (-half, thick - deep)]
+    # A street covers the lowest part of a beam, so its foot is thick enough to show.
+    low, high = thick - deep + (0 if upright else 1.7), deep - thick
+    outline = [(-half, -deep), (half, -deep), (half, low), (core, low), (core, high), (half, high),
+               (half, deep), (-half, deep), (-half, high), (-core, high), (-core, low), (-half, low)]
     turn = -1 if upright else 1  # standing it up mirrors the section
     m.mirror = turn < 0
     for i in range(12):
         (b, c), (B, C) = outline[i], outline[(i + 1) % 12]
         m.f([m.v(place(*p)) for p in ((-end, b, c), (end, b, c), (end, B, C), (-end, B, C))][::-1], inner if i in (3, 9) else metal, smooth=False)
     for s in (-1, 1):
-        for b, c, B, C in ((-half, -deep, half, thick - deep), (-core, thick - deep, core, deep - thick), (-half, deep - thick, half, deep)):
+        for b, c, B, C in ((-half, -deep, half, low), (-core, low, core, high), (-half, high, half, deep)):
             ring = [m.v(place(s * end, *p)) for p in ((b, c), (B, c), (B, C), (b, C))]
             m.f(ring if s > 0 else ring[::-1], metal, smooth=False)
     # Shallow ribs pressed into the web, well inside the flanges.
-    low, high = thick - deep, deep - thick
     for k in range(count):
         a = (k + 0.5) * 2 * reach / count - reach
         for s in (-1, 1):
