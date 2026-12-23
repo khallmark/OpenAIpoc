@@ -236,7 +236,8 @@ function working(v){
 }
 function drawPatrol(focal){
  const horizon=Math.round(innerHeight/2-focal*Math.tan(tilt)),dusk=$('dusk').getAttribute('aria-pressed')==='true';
- city.style.background=sunHour>=18?`linear-gradient(#050c20,#1b2b4a ${horizon}px)`:`linear-gradient(${dusk?'#342957':'#2876b2'} ${horizon-focal*.65}px,${dusk?'#fca87d':'#c4e3f5'} ${horizon}px)`;
+ // The fog of the Alien Dimension ends in the same violet as its horizon.
+ city.style.background=sites?`linear-gradient(${sunHour>=18?'#0b0716,#1a142b':'#2b2440,#736b85'} ${horizon}px)`:sunHour>=18?`linear-gradient(#050c20,#1b2b4a ${horizon}px)`:`linear-gradient(${dusk?'#342957':'#2876b2'} ${horizon-focal*.65}px,${dusk?'#fca87d':'#c4e3f5'} ${horizon}px)`;
  const label=following?(rider.action==='Manual'?'Resuming':rider.action):'Manual';
  if($('phase').textContent!==label)$('phase').textContent=label;
  const bearing=Math.round((angle/rad-90)%360+360)%360;

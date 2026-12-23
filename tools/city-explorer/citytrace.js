@@ -14,7 +14,7 @@ const rays=`
 vec4 rayTexel(highp sampler2D data, int i) { return texelFetch(data,ivec2(i%${WIDTH},i/${WIDTH}),0); }
 uniform sampler2D rayNodes, rayTriangles, rayParts, rayPaint, atlas, materials, street;
 uniform ivec2 raySpan;
-uniform float night;
+uniform float night, alienMap; // 1 in the Alien Dimension: no panes, but bright lava.
 int lampSlots() { return textureSize(street,0).x/400; }
 struct Hit { float t; vec3 normal; vec2 uv; float plain, tube, height; };
 bool boxMet(vec3 from, vec3 inverse, vec3 low, vec3 high, float far) {
@@ -87,6 +87,7 @@ vec4 litOf(vec3 c, float mask, Hit hit, vec3 p, float blur) {
         vec3 v=vec3(vec2(cell)*8.+4.+(l.xy-128.)*.5,l.z)-p;
         if (length(v.xy)<3.5 && abs(v.z)<1.1) return vec4(1.,.8,.5,3.);
     }
+    if (alienMap>0.) return vec4(c,2.2*smoothstep(.86,.97,c.r)*smoothstep(.35,.6,c.r-c.b));
     float u=abs(n.x)>abs(n.y) ? p.y : p.x;
     vec2 pane=vec2(u/5.,p.z/6.), edge=abs(fract(pane)-.5);
     float inner=(1.-smoothstep(.33,.46,edge.x))*(1.-smoothstep(.25,.38,edge.y));
@@ -250,7 +251,7 @@ function build(instances, tube) {
     return {nodes,triangles,paint,parts,span:[top,nodes.length/8]};
 }
 
-export function createCityTracer(gl, state, {instances,tube,fragment,lampSlots,tools}) {
+export function createCityTracer(gl, state, {instances,tube,alien,fragment,lampSlots,tools}) {
     const {head,balls}=tools, reconstruct=fragment.match(/vec3 reconstruct\([^]*?\n}/)[0];
     const core=createCore(gl,state,{...world,lamps:lampSlots},surface(head,balls,reconstruct),{atlas:0,materials:5,street:7});
     let scene, anchor, anchored, frames=0;
@@ -291,7 +292,7 @@ export function createCityTracer(gl, state, {instances,tube,fragment,lampSlots,t
             const drawn=core.draw({view:{...view,center:[x,y,z]},viewport,center:[x,y,z],texel:w/(zoom*viewport[0]),lights,balls:stage.balls.map(b=>({...b,at:metric(b.at)})),
                 moving:lights.length>0,stamp:[light.night,light.wet,light.sun],trees:scene.trees,screen:{image,seenNormals,sceneDepth},polish:state.polish ?? 1,
                 sky:light.sky.map(c=>c**2.2*dim*(1.25-.45*night)),sun:light.sun,sunTint:light.sunColor.map(c=>c**1.4*dim*(3.2-2.3*night)),
-                values:{raySpan:{ints:scene.span},night,wet:+!!light.wet,puffCount:{int:0},peopleCount:{int:0}}});
+                values:{raySpan:{ints:scene.span},night,alienMap:+!!alien,wet:+!!light.wet,puffCount:{int:0},peopleCount:{int:0}}});
             gl.enable(gl.CULL_FACE);
             return drawn;
         }

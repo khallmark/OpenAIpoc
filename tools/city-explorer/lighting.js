@@ -16,11 +16,20 @@ function inject(x,y,z,r,g,b){
 for(const item of instances){
  const v=worldVertices(item);
  // Separate lamp placements from vegetation.js: five pole faces and six head faces.
- const lamp=v.length===528 && item.shape.low===2 && Math.abs(item.shape.high-15.6)<=.01;
+ const lamp=!sites && v.length===528 && item.shape.low===2 && Math.abs(item.shape.high-15.6)<=.01;
  // A pole is far thinner than an 8-unit cell, so it must not block the open sky.
  rasterize(v,!lamp);
  if(item.high-item.low>=12&&item.radius>=8)fill(v,item);
- if(sharedShapes && item.high>21){
+ if(sites){
+  // Lava and crystals color the rock around them.
+  const raw=item.shape.vertices;
+  for(let i=0;i<v.length;i+=24)if(raw[i+7]===3 || raw[i+7]===4){
+   const u=Math.floor((raw[i+4]+raw[i+12]+raw[i+20])/3),w=Math.floor((raw[i+5]+raw[i+13]+raw[i+21])/3);
+   const c=surface[u+w*atlasWidth]>>12,r=(c>>8)*17,g=((c>>4)&15)*17,b=(c&15)*17,at=[0,1,2].map(j=>(v[i+j]+v[i+8+j]+v[i+16+j])/3);
+   if(raw[i+7]===4)inject(...at,r*.6,g*.6,b*.6);
+   else if(r-b>110)inject(at[0],at[1],at[2]+4,255,100,24);
+  }
+ }else if(sharedShapes && item.high>21){
   const raw=item.shape.vertices;
   for(let i=0;i<v.length;i+=24){
    if(Math.max(v[i+2],v[i+10],v[i+18])-Math.min(v[i+2],v[i+10],v[i+18])<1)continue;

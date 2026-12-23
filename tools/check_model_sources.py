@@ -20,6 +20,20 @@ PRIMITIVE = re.compile(
 )
 PACKED_PROP = re.compile(r'''\bpoints\s*:\s*['"][A-Za-z0-9+/=]{64,}['"]\s*,\s*faces\s*:''')
 NON_CODE = re.compile(r'''//[^\n]*|/\*[\s\S]*?\*/|`(?:\\.|[^`])*`|"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*' ''', re.X)
+# Surfaces rebuilt from original map data, reviewed call by call. Each may appear
+# once in its own file. An edit, a copy or another call needs its own review.
+REBUILT = {
+    'tools/city-explorer/alien/terrain.mjs': (
+        r"shape.quad(corner(0,0),corner(32,0),corner(32,32),corner(0,32),(a,b)=>paint(inset(a+16),inset(b+"
+        r"16),z))",
+        r"shape.quad([l-16,t-16,z],[r-16,t-16,z],[r-16,b-16,z],[l-16,b-16,z],deep?dark:(a,c)=>paint(inset("
+        r"a+16),inset(c+16),rest),deep?material.rock:kind)",
+        r"shape.quad([...A,high],[...B,high],[...B,next],[...A,next],[on(A,high),on(B,high),on(B,next),on("
+        r"A,next)],material.lava)",
+        r"shape.quad([...A,high],[...B,high],[...B,next],[...A,next],[uv(0,high),uv(1,high),uv(1,next),uv("
+        r"0,next)],material.rock)",
+    ),
+}
 MODEL = {'.obj', '.gltf', '.fbx', '.dae', '.stl', '.ply', '.3ds', '.usdz'}
 
 
@@ -41,8 +55,9 @@ def recipes(source):
         yield line, ''.join(code[match.start():end + 1].split())
 
 
-def additions(before, after):
-    known = Counter(recipe for _, recipe in recipes(before))
+def additions(before, after, name=''):
+    # Union, not sum: once merged, a reviewed call still counts only once.
+    known = Counter(recipe for _, recipe in recipes(before)) | Counter(REBUILT.get(name, ()))
     for line, recipe in recipes(after):
         if known[recipe] == 0:
             yield line, recipe
@@ -72,7 +87,7 @@ def check(base, target=None):
                 continue
             before = git('show', f'{base}:{name}') if name in old else ''
             after = git('show', f'{target}:{name}') if target else path.read_text()
-            for line, recipe in additions(before, after):
+            for line, recipe in additions(before, after, name):
                 yield name, line, recipe[:90]
 
 

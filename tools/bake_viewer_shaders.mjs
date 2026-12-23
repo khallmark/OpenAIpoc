@@ -90,7 +90,8 @@ if (ground) {
     extra += `constexpr bool opaqueBeforeGlass=${source.includes('fx.opaque(')};\n`;
 } else {
     const declarations = source.split(/^function link\s*\(|^const program\s*=/m)[0];
-    const { vs, fs } = Function('window', 'nearbyGLSL', declarations + '\nreturn {vs,fs}')(window, nearbyGLSL);
+    // Only the Alien Dimension has a list of sites. The native renderer draws the city.
+    const { vs, fs } = Function('window', 'nearbyGLSL', 'sites', declarations + '\nreturn {vs,fs}')(window, nearbyGLSL);
     shaders.cityVertex = vs;
     shaders.cityFragment = typeof fs === 'function' ? fs(false) : fs;
     if (mode === 'layers') {

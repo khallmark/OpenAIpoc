@@ -116,7 +116,7 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   body:has(#weapons[data-open]) :is(footer,#battle,#info,#camera,aside.tool,#topbar .row>:not(#study)){display:none}
   body:has(#weapons[data-open]) #topbar #study{display:flex;position:static}
  }
- </style><button id="fixed">Current</button><button id="dynamic">Dynamic</button><label for="amount">${city?'Time':'Glow'}</label><input aria-label="${city?'Time of day':'Lift spill and lamp glow'}" id="amount" type="range" min="${city?6:0}" max="${city?22:150}" step="${city?.25:5}" value="${city?21:100}"><output></output>`;
+ </style><button id="fixed">Current</button><button id="dynamic">Dynamic</button><label for="amount">${city?'Time':'Glow'}</label><input aria-label="${city?'Time of day':'Lift spill and lamp glow'}" id="amount" type="range" min="${city?6:0}" max="${city?22:150}" step="${city?.25:5}" value="${city==='alien'?12:city?21:100}"><output></output>`;
  document.querySelector('#topbar .row:last-child').append(panel);
  const [fixed,dynamic,slider,out]=panel.querySelectorAll('button,input,output');
  const passes=document.createElement('select');
@@ -207,8 +207,11 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
    if(document.hidden){cancelAnimationFrame(animation);stopStorm()}
    else if(!rain.hidden)drops(performance.now());
   });
-  for(const name of ['Lit city','Base color','Normals','Voxel shade','Emission','Painted','Indirect light','Materials','Reflections'])passes.add(new Option(name));
+  for(const name of [city==='alien'?'Lit map':'Lit city','Base color','Normals','Voxel shade','Emission','Painted','Indirect light','Materials','Reflections'])passes.add(new Option(name));
   passes.onchange=()=>change(true);
+  // The Alien Dimension has no rain, storm or evening palette. The buttons keep
+  // the city's choices for the way back.
+  if(city==='alien')for(const button of [weather,storm,document.getElementById('dusk')])button.hidden=true;
  }
  // City and Ground share the rain and Current. A city storm and the arcs in an
  // alien building start differently, as do time and glow, so each has a key.
@@ -225,7 +228,9 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   // Compare shows its own weather; keep what it will put back.
   const [daylight,wet,arcs]=beforeCompare ?? [day,weather,storm].map(pressed),flag=on=>on==='true'?'1':'0';
   remember(params,'fixed',flag(pressed(fixed)),'0');
-  remember(params,keys.amount,slider.value,usual.amount);
+  // The Alien Dimension opens at noon and the city at night. Once an hour is
+  // chosen, noon must stay in the address or the city would drop it.
+  remember(params,keys.amount,slider.value,city==='alien'&&params.has('hour')?null:usual.amount);
   remember(params,keys.pass,String(passes.selectedIndex),'0');
   remember(params,'weather',flag(wet),'1');
   remember(params,keys.storm,flag(arcs),flag(usual.storm));
@@ -240,7 +245,7 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   const n=+slider.value;
   out.textContent=city?`${Math.floor(n)}:${String(n*60%60).padStart(2,'0')}`:n+'%';
   if(city)passes.style.opacity=on?1:.6;
-  const wet=weather.getAttribute('aria-pressed')==='true';
+  const wet=city!=='alien' && weather.getAttribute('aria-pressed')==='true';
   if(!city){
    const ok=b=>!b.disabled && b.getAttribute('aria-pressed')==='true';
    refresh(on?n:null,passes.selectedIndex,ok(weather),ok(storm),ok(day));

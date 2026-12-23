@@ -3,11 +3,12 @@ const ctx=map.getContext('2d'), mini=ctx.createImageData(400,400);
 for(let y=0;y<400;y++)for(let x=0;x<400;x++){
  const z=height[(y*8+4)*3200+x*8+4],idx=(y*400+x)*4;
  const c=z>30?[74+z,102+z,116+z]:z>16?[126,165,177]:outside[(y>>2)*100+(x>>2)]?[30,49,61]:[47,91,96];
- mini.data.set([...c,255],idx);
+ const p=3*((y>>1)*200+(x>>1));
+ mini.data.set(overhead?[...overhead.slice(p,p+3)].map(d=>17*parseInt(d,16)).concat(255):[...c,255],idx);
 }
 let X,Y,Z,angle,tilt,s,style=0,turn=false,queued=false,settle,fit=false;
 const rad=Math.PI/180;
-const downtown=[[60,57],[28,34],[34,23],[60,57],[65,37]][number-1];
+const downtown=sites?[50,42]:[[60,57],[28,34],[34,23],[60,57],[65,37]][number-1];
 let flying=false;
 // At 45° yaw and 30° pitch a 32-unit step projects to (32,16), while
 // a 16-slice floor must rise by 16 pixels, not 16 * sqrt(3/2).
@@ -39,7 +40,7 @@ function draw(moving=false,scale=1){
  // Lights drift and noise settles, so keep drawing. A replay has its own loop.
  if(tracing()&&!playing&&!queued){queued=true;requestAnimationFrame(cameraFrame)}
  if(flying)return;
- ctx.putImageData(mini,0,0);ctx.beginPath();
+ ctx.putImageData(mini,0,0);markSites(ctx);ctx.beginPath();
  for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
   const [x,y]=plane(w*i/2,h*j/2,16);ctx.lineTo(x/8,y/8);
  }
@@ -61,7 +62,7 @@ async function openLab(){
   angle+=4e-4*(measured++%2?-1:1);draw(true);
   gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
   return performance.now()-start;
- },lab.cityShows);
+ },sites?{...lab.cityShows,city:{name:'Lava glow'}}:lab.cityShows);
  window.lab=Object.defineProperty({...lab,...trial,view(v){[X,Y,Z,angle,tilt,s]=v;fit=false}},"frames",{get:()=>cityPath?.frames??0});
  update();
  return trial;
@@ -95,7 +96,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
   gl.uniform3f(uniform('toSun'),-1,.5,1);gl.uniform1f(uniform('evening'),-1);
   gl.uniform1f(uniform('visibility'),visibility);
   gl.uniform1i(uniform('lighting'),quality>.6&&lighting.getAttribute('aria-pressed')==='true');
-  gl.uniform1i(uniform('dusk'),$('dusk').getAttribute('aria-pressed')==='true');
+  gl.uniform1i(uniform('dusk'),!sites&&$('dusk').getAttribute('aria-pressed')==='true');
  }
  gl.uniform1i(uniform('flight'),flying);
  gl.uniform3f(uniform('center'),X,Y,Z);gl.uniform4f(uniform('angle'),a,b,t,c);
@@ -164,7 +165,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(activeProgram!==program){activeProgram=program;gl.useProgram(program)}
  if(traced){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-  cityPath??=lab.cityLab(gl,trial.state,{instances,tube:tubeMaterial,fragment:fs(false),lampSlots});
+  cityPath??=lab.cityLab(gl,trial.state,{instances,tube:tubeMaterial,alien:!!sites,fragment:fs(false),lampSlots});
   const drawn=cityPath.draw({camera:[X,Y,Z,angle,tilt,s],size:[w,h],viewport:[pixelWidth,pixelHeight],light:sceneLight,targets});
   gl.useProgram(program);
   // Without the tracer, show the picture the viewer already has.
@@ -209,7 +210,7 @@ function update(){
 function jump(place){
  fit=place==='all';angle=30*rad;tilt=31*rad;
  if(fit){X=Y=1600;Z=26;tilt=27*rad;s=fitScale()}
- else if(place==='center'){
+ else if(place==='center'&&!sites){
   // The Novice skyline falls on open ground on Easy and Medium.
   const [x,y]=downtown;
   X=x*32;Y=y*32;Z=54;s=Math.min(Math.max(innerWidth/1050,innerHeight/1080),innerHeight/620);angle=33*rad;
@@ -218,7 +219,7 @@ function jump(place){
   X=x;Y=y;Z=z;s=Math.min(innerWidth/w,innerHeight/h);angle=yaw*rad;tilt=pitch*rad;
  }
  if(!picture.hidden){freeAngle=[angle,tilt];angle=45*rad;tilt=30*rad}
- $('go').value='';update();
+ $('go').value='';select(sites?.find(site=>'s'+site.id===place)??null);update();
 }
 // Intersect one screen ray with the same occupied cells that generate the mesh.
 function pick(u,v){
@@ -278,13 +279,14 @@ lighting.onclick=()=>{
 $('dusk').onclick=()=>{
  const dusk=$('dusk').getAttribute('aria-pressed')!=='true';
  $('dusk').setAttribute('aria-pressed',dusk);
- gl.uniform1i(uniform('dusk'),dusk);
+ gl.uniform1i(uniform('dusk'),dusk&&!sites);
  repaint(dusk?evening:colors);
  art?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});update();
 };
 // Vanilla lights the original paint by its color. Enhanced knows what each
-// surface is made of. The private page has no material files.
-$('looks').parentElement.hidden=!sharedShapes;
+// surface is made of. The private page has no material files, and the Alien
+// Dimension already names its own. Its hidden buttons keep the city's choice.
+$('looks').parentElement.hidden=!sharedShapes||!!sites;
 async function chooseLook(name){
  const buttons=[...$('looks').children],enhanced=name==='enhanced';
  for(const button of buttons)button.disabled=true;
@@ -375,19 +377,19 @@ function saveSettings(params){
  remember(params,'split',String(split),'50');
  remember(params,'lighting',lighting.getAttribute('aria-pressed')==='true'?'1':'0','1');
  remember(params,'dusk',$('dusk').getAttribute('aria-pressed')==='true'?'1':'0','0');
- remember(params,'look',surfaceLook?'enhanced':'vanilla','vanilla');
+ remember(params,'look',$('looks').querySelector('[aria-pressed=true]').dataset.look,'vanilla');
  saveStudy(params);
 }
 carry=saveSettings;
 let released=false;
 city.addEventListener('webglcontextlost',()=>{
- if(!released&&(flying||battleOn||+district.value!==number))return;
+ if(!released&&(flying||battleOn||chosen()!==String(number)))return;
  keepView();
 });
-// Browsers keep the pages behind the Back button, each with a whole city on the
+// Browsers keep the pages behind the Back button, each with a whole map on the
 // graphics card. Save the camera and hand that memory back. Chromium then drops
 // the hidden page, because the handler above edits its address; any other
-// browser loads the city again on return. A flight or battle has no address to
+// browser loads the map again on return. A flight or battle has no address to
 // come back to, and a tour would forget where it began, so those pages stay whole.
 addEventListener('pagehide',e=>{
  if(!e.persisted||flying||battleOn||document.body.classList.contains('touring'))return;
@@ -414,20 +416,23 @@ if(params.get('lighting')==='0')lighting.click();
 if(params.get('dusk')==='1')$('dusk').click();
 {
  // The link back and the Back button both return to this camera.
- const {alien,battlescape,models}=destinations;
+ const {city,alien,battlescape,models}=destinations;
  // Landmark keys follow the Novice cameras, not lot indices on other maps.
  // Match the building function at each camera. Transit and park closeups
  // use their own terrain even where they run through another building.
  const terrain={1:1,2:number===4?6:7,3:28,4:28,9:2,18:14,20:3,25:15,30:12,35:11,
   37:10,38:6,44:8,50:number===1?19:4,52:33,53:number===4?19:27,57:32,
   62:[25,22,25,25,26][number-1],park:11,terminal:8,tubes:35,transfer:35,lift:35};
- for(const link of [alien,battlescape,models])link?.addEventListener('click',()=>{
+ for(const link of [city,alien,battlescape,models])link?.addEventListener('click',()=>{
+  if(link.hasAttribute('aria-current'))return;
   // The address also holds the other viewers' settings. Hand those on.
   const target=new URL(link.href);
   target.search=location.search;
   for(const key of ['battle','t','cam','tour'])target.searchParams.delete(key);
   saveView(target);
-  if(link===battlescape){
+  if(link===city || link===alien)toMap(target,link===alien);
+  if(link===battlescape && sites)target.hash=nearestSite().ground;
+  else if(link===battlescape){
    let set=2,best=96;
    for(const [key,[x,y]] of Object.entries(views)){
     const distance=Math.hypot(x-X,y-Y);
@@ -439,7 +444,7 @@ if(params.get('dusk')==='1')$('dusk').click();
   keepView();
  });
 }
-const repaintWeather=window.study(true,(hour,pass,rain)=>{
+const repaintWeather=window.study(sites?'alien':true,(hour,pass,rain)=>{
  if(targetW && raining===rain && lightingPass===pass && sunHour===hour)return;
  const scrubbing=hour!==null && sunHour!==null && hour!==sunHour;
  raining=rain;
@@ -449,7 +454,10 @@ const repaintWeather=window.study(true,(hour,pass,rain)=>{
  if(scrubbing && !flying){update();return}
  if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw()})}
 },stormFrame,params,openLab);
-if(params.get('look')==='enhanced'&&sharedShapes)chooseLook('enhanced');
+if(params.get('look')==='enhanced'&&sharedShapes){
+ if(sites)for(const button of $('looks').children)button.setAttribute('aria-pressed',button.dataset.look==='enhanced');
+ else chooseLook('enhanced');
+}
 if(url.searchParams.has('bench'))window.renderStudy=h=>{if(h!==undefined)sunHour=h;draw()};
 const requested=url.searchParams.get('mode');
 // ?battle=seed&t=seconds&cam=wide|close|crash|free opens a reproducible frame.
