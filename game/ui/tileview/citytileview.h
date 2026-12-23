@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/ui/tileview/tileplugin.h"
 #include "game/ui/tileview/tileview.h"
 #include "library/sp.h"
 #include "library/vec.h"
@@ -29,6 +30,7 @@ class CityTileView : public TileView
   public:
 	// Vehicles drawn in the last frame, for the harness's "drawn" query.
 	int vehiclesDrawnLastFrame = 0;
+	TilePlugin::SceneCount sceneCount;
 
   protected:
 	sp<Palette> day_palette;
@@ -72,6 +74,15 @@ class CityTileView : public TileView
 	bool DEBUG_SHOW_VEHICLE_TARGETS = false;
 
   private:
+	// Input for the 3D view, applied when the next frame is drawn.
+	bool want3d = true;
+	Vec2<int> orbitKeys{};
+	bool resetOrbit = false;
+	double zoomBy = 1;
+	Vec2<int> zoomAt{};
+	std::chrono::steady_clock::time_point lastOrbit{};
+	bool sceneKey(int key, bool down);
+	void applyOrbit();
 	GameState &state;
 	sp<Image> selectedTileImageBack;
 	sp<Image> selectedTileImageFront;

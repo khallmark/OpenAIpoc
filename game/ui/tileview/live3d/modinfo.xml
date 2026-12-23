@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<openapoc_modinfo>
+  <name>Live 3D city</name>
+  <id>org.openapoc.live3d</id>
+  <version>1</version>
+  <description>Play the city from any angle. Requires Game.TileRenderer=live3d.</description>
+</openapoc_modinfo>

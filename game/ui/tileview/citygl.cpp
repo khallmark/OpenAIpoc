@@ -620,7 +620,7 @@ bool CityGL::renderCraft(int model, int facing, double bank, double pitch, Vec2<
 bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> size,
                     const std::vector<Colour> &palette, Colour *pixels, Settings settings)
 {
-	auto [style, lighting, dusk, flight] = settings;
+	auto [style, lighting, dusk, flight, extra] = settings;
 	if (mesh.scene.swatches.empty() && mesh.scene.atlas.size() != atlasWidth * atlasHeight)
 		return false;
 	RestoreContext restore;
@@ -673,6 +673,14 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		glUseProgram(s.program);
 	}
 	glBindVertexArray(0);
+	if (extra)
+	{
+		(*extra)();
+		glBindVertexArray(0);
+		glActiveTexture(GL_TEXTURE0);
+		glEnable(GL_DEPTH_TEST);
+		glUseProgram(s.program);
+	}
 	return s.read(pixels);
 }
 } // namespace OpenApoc

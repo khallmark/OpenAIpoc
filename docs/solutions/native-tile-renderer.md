@@ -70,6 +70,33 @@ stay classic. Per-piece images do not reproduce scene-wide cast shadows. The
 mod contains no gameplay logic. The staged Ground demo and its equipment are
 separate from the actual battle and never determine a live unit's appearance.
 
+## The live city in 3D
+
+`live3d` draws the running city with one depth buffer: scenery, vehicle models
+and the equipment fitted to the player's own vehicles. The game still owns
+routes, orders, clicks, visibility and saves. Build it with EGL, GLES3 and Node:
+
+```sh
+cmake -S . -B build -DCITY_RENDERER_JS="$PWD/tools/city-explorer/renderer.js"
+cmake --build build --target OpenApoc OpenApoc_Live3d
+uv run tools/bake_live3d.py build/mods/live3d/models.dat
+```
+
+Copy `build/mods/live3d` beside `base/` under `Game.ModPath` and launch with
+`--Game.Mods=base:live3d --Game.TileRenderer=live3d`. Q and E turn the view, R
+and F tilt it, the wheel zooms, T restores the classic angle and G switches to
+Classic and back. Models switch between four detail levels by their size on
+screen. The view stays Classic while the city mesh builds, and whenever the
+module or its models are missing. A vehicle without a model keeps its sprite.
+
+The module exports `openapoc_tile_renderer_v2`. The host rejects a module whose
+structure sizes differ, so build both from the same checkout.
+
+Through the [harness](../../tools/oa_harness.py), `gs view3d` reports whether the
+last frame really was 3D. `gs trace`, `gs fence` and
+[`oa_city_compare.py`](../../tools/oa_city_compare.py) compare the simulation of
+two runs, such as Classic and 3D.
+
 ## Replacing the module
 
 Implement `openapoc_tile_renderer_v1` from
