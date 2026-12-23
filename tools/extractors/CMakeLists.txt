@@ -127,6 +127,7 @@ if (APPLE AND NOT IOS)
 		COMMAND ${CMAKE_COMMAND}
 			-D "SRC=${CMAKE_SOURCE_DIR}/data"
 			-D "DST=${CMAKE_BINARY_DIR}/bin/OpenApoc.app/Contents/Resources/data"
+			-D "LOCK=${CMAKE_BINARY_DIR}/copy_bundle_data.lock"
 			-P "${CMAKE_SOURCE_DIR}/cmake/apple/copy_bundle_data.cmake"
 		COMMENT "Copying OpenApoc data into app bundle (excluding ISO)")
 endif()

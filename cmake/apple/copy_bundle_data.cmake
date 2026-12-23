@@ -1,13 +1,16 @@
 # Copy OpenApoc data/ into an .app, excluding original-game images and symlinks.
-#   cmake -D SRC=... -D DST=... -P cmake/apple/copy_bundle_data.cmake
+#   cmake -D SRC=... -D DST=... -D LOCK=... -P cmake/apple/copy_bundle_data.cmake
 
-if(NOT DEFINED SRC OR NOT DEFINED DST)
-	message(FATAL_ERROR "copy_bundle_data.cmake requires SRC and DST")
+if(NOT DEFINED SRC OR NOT DEFINED DST OR NOT DEFINED LOCK)
+	message(FATAL_ERROR "copy_bundle_data.cmake requires SRC, DST and LOCK")
 endif()
 
 if(NOT EXISTS "${SRC}")
 	message(FATAL_ERROR "data source does not exist: ${SRC}")
 endif()
+
+# The app and extract-data both fill DST, and a parallel build runs them at once.
+file(LOCK "${LOCK}")
 
 if(EXISTS "${DST}")
 	file(REMOVE_RECURSE "${DST}")
