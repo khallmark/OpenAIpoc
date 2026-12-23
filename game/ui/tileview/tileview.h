@@ -73,6 +73,8 @@ class TileView : public Stage, public TileTransform
 	// click always uses the projection on the screen.
 	bool scene3d = false;
 	CityCamera orbit{45, 30, {0, 0, 0}, CLASSIC_SCALE};
+	// The size of a tile in that projection. A battle has taller floors than its voxels say.
+	Vec3<double> sceneTile;
 	static constexpr double CLASSIC_SCALE = 1.4142135623730951;
 	// The segment under a screen position, from the top of the map to the bottom, and
 	// clipped to it: at a low angle the ends lie far outside.
@@ -121,7 +123,7 @@ class TileView : public Stage, public TileTransform
 			case TileViewMode::Isometric:
 			{
 				if (scene3d)
-					return Vec2<T>(orbit.project(Vec3<double>(c) * Vec3<double>(map.voxelMapSize)));
+					return Vec2<T>(orbit.project(Vec3<double>(c) * sceneTile));
 				T x = (c.x * isoTileSize.x / 2) - (c.y * isoTileSize.x / 2);
 				T y = (c.x * isoTileSize.y / 2) + (c.y * isoTileSize.y / 2) - (c.z * isoTileSize.z);
 				return Vec2<T>{x, y};
@@ -160,8 +162,8 @@ class TileView : public Stage, public TileTransform
 			case TileViewMode::Isometric:
 			{
 				if (scene3d)
-					return Vec3<T>(orbit.plane(Vec2<double>(screenPos), z * map.voxelMapSize.z) /
-					               Vec3<double>(map.voxelMapSize));
+					return Vec3<T>(orbit.plane(Vec2<double>(screenPos), z * sceneTile.z) /
+					               sceneTile);
 				screenPos.y += (z * isoTileSize.z);
 				T y =
 				    ((screenPos.y / (isoTileSize.y / 2)) - (screenPos.x / (isoTileSize.x / 2))) / 2;
