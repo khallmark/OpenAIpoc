@@ -2188,7 +2188,7 @@ export function renderer(canvas) {
         }
         upload(paneCells, data);
     }
-    let map, shadowKey, solid, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
+    let map, shadowKey, solid, nearFirst, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
     const intact = new Set();
     // Light from a storm reaches a room only near glazing in an outside wall:
     // on the map edge or facing a column open to the sky.
@@ -2333,6 +2333,7 @@ export function renderer(canvas) {
             return {...b, shell, even:evenDither(sprite), sheet:b.effect==='membrane' ? [0,0,0] : sheetColor(sprite)};
         });
         framedGlass = glass.filter(b=>!b.shell);
+        nearFirst = [...solid].reverse();
         parts = solid.concat(glass);
         moving = scene.moving ?? [];
         storm.next = 0;
@@ -2752,7 +2753,13 @@ export function renderer(canvas) {
                 gl.enableVertexAttribArray(3);
                 gl.bindBuffer(gl.ARRAY_BUFFER, instances);
                 castShadows(level, solo, walls);
-                drawParts(still, level, solo, solid, size);
+                // Each floor lists its slabs before what stands on them. Backwards, most
+                // of what is hidden is never shaded. Of two parts at the same depth,
+                // the one listed first still wins. Copies of one part may swap, so
+                // Vanilla keeps its order.
+                gl.depthFunc(named ? gl.LEQUAL : gl.LESS);
+                drawParts(still, level, solo, named ? nearFirst : solid, size);
+                gl.depthFunc(gl.LESS);
                 if (mode!=='mesh') drawFrames(still, level, solo);
             }
             resolve();
