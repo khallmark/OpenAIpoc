@@ -1818,7 +1818,7 @@
     <value>TileCenter</value>
     <value>TileGround</value>
   </enum>
-  <enum>
+  <enum external = "true">
     <name>BattleUnitType</name>
     <value>SmallWalker</value>
     <value>SmallFlyer</value>

@@ -140,10 +140,10 @@ for (const family of families) for (const tag of Object.keys(family.tags)) {
     }
 }
 // `more` is set when the object goes on in the storey above, or is cut off there.
-function checkEnhanced(parts,tag,more=false) {
+function checkEnhanced(parts,tag,more=false,over=0) {
     for (const {data} of parts) for (let i=0;i<data.length;i+=8) {
         const [x,y,z,,,,look,packed]=data.slice(i,i+8);
-        assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=0 && (z<20 || more && z===20),`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
+        assert(x>=-over && x<=24+over && y>=-over && y<=24+over && z>=0 && (z<20 || more && z===20),`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
         assert(packed>=128 && packed<2**22+128 && Math.abs(look)<2**21,`${tag}: bad enhanced surface`);
         assert(look>0 || (-look&255) in inks,`${tag}: unknown enhanced ink ${-look&255}`);
     }
@@ -164,7 +164,8 @@ const surface=triangles=>triangles.reduce((sum,[a,b,c])=>{
     return sum+Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])/2;
 },0);
 for (const object of objects) {
-    const {family:{name,trim=0},tiles}=object;
+    const {family:{name,trim=0,over=0},tiles}=object;
+    assert(!over || tiles.length===1,`${name}: only an object of one tile can lie over its edge`);
     assert(tiles.some(t=>!t.optional),`${name}: every tile is optional`);
     assert.equal(new Set(tiles.map(t=>t.origin.join())).size,tiles.length,`${name}: two sprites in one tile`);
     for (const k of [0,1,2]) assert.equal(Math.min(...tiles.map(t=>t.origin[k])),0,`${name}: offsets must start at 0`);
@@ -173,7 +174,7 @@ for (const object of objects) {
         const {tag,tags,origin:[x,y,z]}=tiles[i];
         for (const t of tags) assert(!propTags.has(t),`${t}: also a shared prop`);
         const {tile,size=object.family.size}=object, above=tile && size && tile[2]+z+1<size[2];
-        checkEnhanced(parts,tag,trim>0 || above || tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1));
+        checkEnhanced(parts,tag,trim>0 || above || tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1),over);
         for (const {data} of parts) pieces+=surface(Array.from({length:data.length/24},(_,f)=>[0,8,16].map(j=>data.slice(f*24+j,f*24+j+3))));
     }
     const {family}=object, scale=object.scale ?? 1;

@@ -141,7 +141,7 @@ export async function launch({width=1300, height=900, ratio=2}={}) {
             if (status >= 400) throw Error(`${url}: ${text}`);
         };
         return {
-            errors, send, go, run, close,
+            errors, send, go, run, close, pid: child.pid,
             // The city page is ready once its study hook exists.
             async city(url, number) {
                 await go(`${url}/_site/?bench&map=${number}&view=1600,1600,40,0.78,0.52,1`);

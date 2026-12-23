@@ -14,13 +14,27 @@ Choose **Jump to → Senate**, then **Battlescape** to explore a Senate mission.
 
 Browse [48 ground tilesets](ground/README.md), including [Robot Factory](https://khallmark.github.io/OpenApoc/ground/#23/01/3), [Procreation Park](https://khallmark.github.io/OpenApoc/ground/#11/11/3) and [X-COM Base](https://khallmark.github.io/OpenApoc/ground/#37/plan0/4). Drag to rotate, Shift-drag to pan and use the floor buttons to cut away roofs. **Display** holds the ways to draw a map: **Mesh** shows the models without their paint, and **Compare** lets you slide between the original sprites and the 3D reconstruction. The URL tracks the tileset, layout and floor.
 
+Your display style, lighting, time, weather and lab effects stay on when you move to another map. Links to other maps carry every setting you changed. City and Ground keep their own time or glow, lighting pass and storm.
+
 Select **Models** on any page to see the [model library](models/README.md#every-version-side-by-side): the original sprite, the UFOpaedia picture and the 3D model, side by side. The top bar picks vehicles, equipment or models, and who has them. The list on the left picks the model and the panel on the right its loadout; each folds away on its own. **Open there** above an old character leads to the older roster. Try [Anthropod in Studio](https://khallmark.github.io/OpenApoc/characters/?view=studio#antrp) to orbit, zoom in and play a walk cycle. See [the roster guide](characters/README.md) for controls and reconstruction details.
+
+## Demo tour
+
+Select **Demo** in the city for a one-minute tour of Novice and Superhuman. It uses your display style, time and weather, and you can change them while it plays. **Space** pauses, **←** and **→** move between shots, and **Replay** starts again. Moving the map yourself pauses the tour. **Leave** or **Esc** returns to the city and camera you started from. A link like `?tour=superhuman-flight` starts at one shot.
+
+The shots are in `tour/showcase.json`. A tick is 1/144 second, as in the game. Each camera key names a landmark or the whole city. `tour/player.js` keeps the time and `tour/city.js` moves the camera.
 
 ## Lighting and replays
 
 Choose **Weapons** on either map to stage one shot. The list holds every hand weapon, load, thrown item and device in Ground, and every vehicle weapon, engine and device in City. Pick a shooter and item, then use **Place** and **Aim** on the map or enter coordinates. **Frame** centers the shot. Use **Muzzle**, **Impact** or the time slider to inspect the light on nearby surfaces. **Reset** restores the scene. Press **Esc** to close the playground.
 
 Open [Battle](https://khallmark.github.io/OpenApoc/?map=1&battle=1&t=14&cam=close) to pause the city replay at 14 seconds. Select **Before** to compare the same frame without damage. **Dynamic** shows time and weather controls. **Current** returns to fixed lighting. In [Battlescape](https://khallmark.github.io/OpenApoc/ground/#02/plan0/2), select **Fire** to start a repeatable scene. This browser demo uses the mesh-order-independent replay timeline. Use the original preview build and matching render packs to reproduce older recordings.
+
+## Vanilla and Enhanced materials
+
+**Display → Vanilla** draws the city as before. **Enhanced** gives named walls, roofs and glass their own material, so highlights follow the sun, lamps and shots. The first press downloads about 90 KB for the current map. Add `look=enhanced` to an address to start with it. Choose **Materials** under **Lighting pass** in the same menu to see which material each surface has. Magenta surfaces have no name yet and keep the old color rules.
+
+`materials/` has one file per material, with its finish, its grain and the pictures it covers. [The coverage report](audit/README.md#material-coverage) lists every picture without a name.
 
 ## Vehicles
 
@@ -70,6 +84,6 @@ cp scenes/ground-*.bin build/review/
 node pages.mjs build/review build/preview '' build/review
 ```
 
-Never serve or upload `build/city-explorer/index.html`. It contains original data for the offline projection and voxel diagnostics. Serve only `build/preview` to review the new scenes. After review, replace only the five `scenes/city-*.bin` files. GitHub Actions never needs access to the source material.
+Never serve or upload `build/city-explorer/index.html`. It contains original data for the offline projection and voxel diagnostics. Serve only `build/preview` to review the new scenes. After review, replace only the five `scenes/city-*.bin` and five `scenes/materials-*.bin` files. GitHub Actions never needs access to the source material.
 
 The code is licensed under GPL-3.0 (see LICENSE). This is an unofficial fan project. Original game art and trademarks belong to their respective owners.

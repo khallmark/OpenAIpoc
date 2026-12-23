@@ -252,7 +252,9 @@ the floor, 2 steps up; `at:[x,y,0]` puts it at the storey's zero instead. A copy
 shows only part of a larger model sets `tile`, the low corner of that part, and `size`,
 the tiles of the whole. `build` is optional then, and adds shapes the file lacks, such
 as the cargo bed in `autotrans.js`. `library.js` reads the files after the map has
-loaded. Until then, or when a file is missing, the original shapes stay.
+loaded. Until then the object's place is empty, and the page says when a file could not
+be loaded. Parts without a picture that shine, such as lamps, keep the file's emission
+and roughness.
 
 Older kinds use `import_model.py`, which simplifies a GLB to a triangle budget and
 palette colors, and `props/enhanced/library.js`, which draws the result. New ones should

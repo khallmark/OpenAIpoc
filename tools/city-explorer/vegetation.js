@@ -12,7 +12,7 @@ const vegetation=new Set();
  // Pack the four park floors and the small crown swatches side by side.
  const width=160,image=new Uint8Array(width*240);
  sheet(image,width,240);
- const {x:ox,y:oy}=sheets.at(-1);
+ const {x:ox,y:oy}=Object.assign(sheets.at(-1),{picture:'plants'});
  let slot=0;
  function foliage(t,u,v,w,h,stem){
   const x=90+slot%4*20,y=4+(slot>>2)*30;

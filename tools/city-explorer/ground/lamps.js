@@ -201,26 +201,34 @@ export function sealBlock([w, h, d], stops, x, y, z) {
 
 // Whether light passes between two points, 0 to 1. Stops hold four bytes per
 // tile: floor, wall on the low X edge, wall on the low Y edge, and one spare.
+// Relighting calls this for every sample a lamp reaches, so it allocates nothing.
 export function clearPath([w, h, d], stops, from, to) {
-    const unit = [24,24,20], size = [w,h,d], cell = [], way = [], each = [], next = [];
-    for (let k = 0; k < 3; k++) {
-        const a = from[k]/unit[k], run = to[k]/unit[k]-a || 1e-9;
-        cell[k] = Math.floor(a);
-        way[k] = Math.sign(run);
-        each[k] = 1/Math.abs(run);
-        next[k] = (cell[k]+(run > 0 ? 1 : 0)-a)/run;
-    }
-    let open = 1;
+    const ax = from[0]/24, ay = from[1]/24, az = from[2]/20;
+    const runX = to[0]/24-ax || 1e-9, runY = to[1]/24-ay || 1e-9, runZ = to[2]/20-az || 1e-9;
+    const eachX = 1/Math.abs(runX), eachY = 1/Math.abs(runY), eachZ = 1/Math.abs(runZ);
+    let x = Math.floor(ax), y = Math.floor(ay), z = Math.floor(az), open = 1;
+    let nextX = (x+(runX > 0 ? 1 : 0)-ax)/runX, nextY = (y+(runY > 0 ? 1 : 0)-ay)/runY, nextZ = (z+(runZ > 0 ? 1 : 0)-az)/runZ;
     for (;;) {
-        const axis = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : (next[1] < next[2] ? 1 : 2);
-        if (next[axis] >= 1) return open;
         // A tile stores its low edges, so moving up reads the tile entered.
-        let [x, y, z] = cell;
-        cell[axis] += way[axis];
-        if (way[axis] > 0) [x, y, z] = cell;
-        next[axis] += each[axis];
-        if (x < 0 || y < 0 || z < 0 || x >= size[0] || y >= size[1] || z >= size[2]) continue;
-        open *= 1-stops[4*(x+w*(y+h*z))+(axis === 2 ? 0 : axis+1)]/255;
+        let cx = x, cy = y, cz = z, side;
+        if (nextX < nextY && nextX < nextZ) {
+            if (nextX >= 1) return open;
+            side = 1;
+            nextX += eachX;
+            if (runX > 0) cx = ++x; else x--;
+        } else if (nextX >= nextY && nextY < nextZ) {
+            if (nextY >= 1) return open;
+            side = 2;
+            nextY += eachY;
+            if (runY > 0) cy = ++y; else y--;
+        } else {
+            if (nextZ >= 1) return open;
+            side = 0;
+            nextZ += eachZ;
+            if (runZ > 0) cz = ++z; else z--;
+        }
+        if (cx < 0 || cy < 0 || cz < 0 || cx >= w || cy >= h || cz >= d) continue;
+        open *= 1-stops[4*(cx+w*(cy+h*cz))+side]/255;
         if (open < .02) return 0;
     }
 }
