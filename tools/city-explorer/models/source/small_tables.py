@@ -432,17 +432,28 @@ def console(k, f):
         k.lathe([(1.1, 0), (1.1, 0.5), (0.9, 0.8), (0.9, 7), (1.1, 7.6)], post, (min(x, 10.6), min(y, 10.6)), 14)
 
 
-def rumpled(n, c, r):
-    """Fine creases between the modelled folds."""
-    h = n.noise(0.55, 4, n.scaled((1.6, 0.6, 1.0)), 0.6, 1.2)
-    return n.mix(n.math("MULTIPLY", n.ramp(h, 0.62, 0.32), 0.6), c, rgb(0x6A3A10)), r, (h, 0.5)
+# Where the blanket is pinched: spot, reach, number of folds, turn and depth.
+PINCHES = ((-7.0, -3.0, 21, 9, 0.4, 1.25), (8.5, 10.0, 14, 7, 1.7, 0.9))
+
+
+def creased(n, c, r):
+    """Darkens the valleys that camp_bed's folds make."""
+    x, y, _ = n.new("SeparateXYZ", {"Vector": n.pos}).outputs
+    for px, py, reach, count, turn, _ in PINCHES:
+        u, v = n.math("SUBTRACT", x, px), n.math("SUBTRACT", n.math("MULTIPLY", y, -1), py)
+        d = n.math("SQRT", n.math("ADD", n.math("MULTIPLY", u, u), n.math("MULTIPLY", v, v)))
+        wave = n.math("ADD", n.math("MULTIPLY", n.math("ARCTAN2", v, u), count / 2), n.math("ADD", n.math("MULTIPLY", n.math("SINE", n.math("MULTIPLY", d, 0.35)), 0.5), turn))
+        valley = n.ramp(n.math("ABSOLUTE", n.math("SINE", wave)), 0.72, 1.0)
+        near = n.math("MULTIPLY", n.ramp(d, 0.5, 4.0), n.math("SUBTRACT", 1.0, n.ramp(d, reach * 0.55, reach)))
+        c = n.mix(n.math("MULTIPLY", n.math("MULTIPLY", valley, near), 0.72), c, rgb(0x4A2A10))
+    return c, r, None
 
 
 @table(1024)
 def camp_bed(k, f):
     """A thrown blanket over a wire frame. Its folds run from one pinched spot at
     the side, as in the original."""
-    blanket = f.new("blanket.suit", 0xC27826, 0.9, custom=rumpled, grime=(0x3A200C, 0.7), grime_size=1.4, bevel=0)
+    blanket = f.new("blanket.suit", 0xC27826, 0.9, custom=creased, bevel=0)
     under, wire = f.felt("under", 0x2A2C22), f.dark("wire", 0x26272A, 0.4)
     W, L, nx, ny = 10.2, 22.6, 18, 36
 
@@ -450,10 +461,10 @@ def camp_bed(k, f):
         rim = 1 - max(abs(x) / W, 0) ** 6
         head = 1.7 * math.exp(-(((y + 16) / 5) ** 2)) * rim
         folds = 0
-        for px, py, reach, count, turn, deep in ((-7.0, -3.0, 17, 13, 0.4, 0.95), (8.5, 9.0, 13, 11, 1.7, 0.7)):
+        for px, py, reach, count, turn, deep in PINCHES:
             d, a = math.hypot(x - px, y - py), math.atan2(y - py, x - px)
             ridge = 1 - abs(sin(a * count / 2 + turn + 0.5 * sin(d * 0.35)))
-            folds += deep * (ridge ** 1.6 - 0.3) * smoothstep(0.5, 4, d) * (1 - smoothstep(reach * 0.45, reach, d))
+            folds += deep * (ridge ** 1.6 - 0.3) * smoothstep(0.5, 4, d) * (1 - smoothstep(reach * 0.55, reach, d))
         return 6.2 + head + folds * (0.35 + 0.65 * rim)
 
     at = lambda i, j: (lambda x, y: (x, y, height(x, y)))(-W + 2 * W * i / nx, -L + 2 * L * j / ny)
