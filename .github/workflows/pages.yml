@@ -30,13 +30,19 @@ jobs:
       - name: Verify runtime artwork and build all three viewers
         working-directory: tools/city-explorer
         run: node pages.mjs scenes _site
+      - name: Test settings across maps
+        # This tour loads all three viewers. Give it the software renderer to itself.
+        working-directory: tools/city-explorer
+        env:
+          CHROMIUM: /usr/bin/google-chrome
+        run: node --test settings.test.mjs
       - name: Test the viewers
         # After the build, which downloads the full ground maps for the slope tests.
         working-directory: tools/city-explorer
         env:
           CHROMIUM: /usr/bin/google-chrome
         run: >-
-          node --test scene-light.test.mjs portals.test.mjs alien.test.mjs battle.test.mjs settings.test.mjs tour/city.test.mjs tour/ground.test.mjs tour/repeat.test.mjs playground/shot.test.mjs playground/controls.test.mjs
+          node --test scene-light.test.mjs portals.test.mjs alien.test.mjs battle.test.mjs tour/city.test.mjs tour/ground.test.mjs tour/repeat.test.mjs playground/shot.test.mjs playground/controls.test.mjs
           ground/debris.test.mjs ground/lamps.test.mjs ground/levels.test.mjs ground/library.test.mjs ground/slopes.test.mjs ground/stairs.test.mjs ground/surfaces.test.mjs ground/units.test.mjs ground/blast.test.mjs
           audit/perf.test.mjs audit/surfaces.test.mjs models/effects.test.mjs
       - name: Check Pages availability
