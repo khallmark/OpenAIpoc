@@ -107,7 +107,7 @@ class Fleet
 		Model *model;
 		glm::mat4 place;
 		int level;
-		float thrust, shot; // seconds since its shot
+		float thrust, burner, shot; // seconds since its shot
 	};
 	// A piece of light, added to what is behind it.
 	struct Glow
