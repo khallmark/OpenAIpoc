@@ -123,9 +123,9 @@ export function mountGround({canvas,camera,getMap,getUnits,getVertices,draw,ente
         prepare(kind,id,at,aim) {
             if (at[2]!==feet()) throw Error(`Floor ${camera.level} has feet at Z ${feet()}.`);
             const units=getUnits();
-            if (kind==='alien' && !units) throw Object.assign(Error('The alien model has not loaded yet.'),{waiting:true});
-            const muzzle=units ? units.equip(id,arsenal[id]) : null;
-            if (units && !muzzle) throw Object.assign(Error(`${arsenal[id].name} is loading.`),{waiting:true});
+            if (!units) throw Object.assign(Error('The models have not loaded yet.'),{waiting:true});
+            const muzzle=units.equip(id,arsenal[id]);
+            if (!muzzle) throw Object.assign(Error(`${arsenal[id].name} is loading.`),{waiting:true});
             const shot=groundShot(getMap(),getVertices(),kind==='alien',id,at,aim,muzzle);
             return {...shot,render(t) {
                 camera.fx=shot.frame(t,[camera.solo?feet()-2:-Infinity,feet()+18]);
