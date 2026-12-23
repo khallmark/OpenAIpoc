@@ -77,7 +77,7 @@ function giltChair(k) {
 }
 
 // Mitered inset of a [y,z] outline that runs counterclockwise.
-export function inset(outline,by) {
+function inset(outline,by) {
     const p=outline.map(([y,z])=>[y,z*tall]), n=p.length;
     const normal=(a,b)=>{ const u=b[0]-a[0], v=b[1]-a[1], d=Math.hypot(u,v); return [-v/d,u/d]; };
     return p.map((q,i)=>{
