@@ -21,6 +21,7 @@ const head=world=>`#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
+precision highp sampler3D;
 const vec3 AXES=vec3(1.,1.,${world.rise});
 uniform vec4 angle;
 uniform vec3 center;
@@ -62,7 +63,7 @@ uniform sampler2D rayNodes, rayTriangles, rayParts, rayVertices, atlas;
 uniform ivec2 raySpan;
 uniform vec2 floors;
 uniform bool rayWalls;
-struct Hit { float t; vec3 normal; vec2 uv; };
+struct Hit { float t; vec3 normal; vec2 uv; int sprite; };
 bool boxMet(vec3 from, vec3 inverse, vec3 low, vec3 high, float far) {
     vec3 a=(low-from)*inverse, b=(high-from)*inverse, n=min(a,b), f=max(a,b);
     return max(max(n.x,n.y),max(n.z,0.))<=min(min(f.x,f.y),min(f.z,far));
@@ -141,7 +142,7 @@ bool follow(vec3 o, vec3 d, float reach, bool any, bool front, out Hit hit) {
             if ((int(cell.w)&4)!=0 && texelFetch(atlas,ivec2(uv*float(textureSize(atlas,0).x)/2048.),0).a<.5) continue;
             if (any) return true;
             best=t; found=true;
-            hit=Hit(t*reach,normalize(n),uv);
+            hit=Hit(t*reach,normalize(n),uv,int(cell.w)>>3);
         }
     }
     return found;
@@ -154,28 +155,42 @@ float glowOf(vec3 c) {
     float hi=max(c.r,max(c.g,c.b)), lo=min(c.r,min(c.g,c.b));
     return 2.5*lampOf(c)+alien*2.*smoothstep(.3,.55,hi-lo)*smoothstep(.5,.85,hi);
 }
+uniform sampler2D rayLamps, lampGlow;
+uniform ivec3 lampTiles;
+uniform float lampPower;
+// The viewer's list of sprites that are painted as a light: see lampShine() in lamps.js.
+float shineOf(vec3 c, int sprite) {
+    vec4 g=texelFetch(lampGlow,ivec2(sprite&63,sprite>>6),0);
+    float bright=mix(max(c.r,max(c.g,c.b)),max(c.r,c.g)-.6*c.b,g.b);
+    return 3.*min(1.,lampPower)*g.r*smoothstep(g.g-.12,g.g+.12,bright);
+}
 void look(Hit hit, vec3 at, out vec3 albedo, out vec3 glow) {
     vec3 c=texelFetch(atlas,ivec2(hit.uv*float(textureSize(atlas,0).x)/2048.),0).rgb;
     albedo=linear(c);
-    glow=albedo*glowOf(c);
+    glow=albedo*max(glowOf(c),shineOf(c,hit.sprite));
 }
-uniform sampler2D rayLamps;
-uniform ivec3 lampTiles;
-uniform float lampPower;
-void lampAt(int i, vec3 at, out vec4 lamp, out vec4 glow) {
+void lampAt(int i, vec3 at, out vec4 lamp, out vec3 glow) {
     vec3 p=at/AXES;
     ivec3 tile=ivec3(floor(p/vec3(24.,24.,20.)));
-    lamp=vec4(at+vec3(0.,0.,40.),1.); glow=vec4(0.);
+    lamp=vec4(at+vec3(0.,0.,40.),1.); glow=vec3(0.);
     if (lampPower<=0. || any(lessThan(tile,ivec3(0))) || any(greaterThanEqual(tile,lampTiles))) return;
     int first=3*(tile.x+lampTiles.x*(tile.y+lampTiles.y*tile.z)), n=int(rayTexel(rayLamps,first+i/4)[i%4]);
     if (n==0) return;
     int own=3*lampTiles.x*lampTiles.y*lampTiles.z+2*(n-1);
     vec4 place=rayTexel(rayLamps,own), tint=rayTexel(rayLamps,own+1);
-    float level=floor(place.z/20.);
-    if (level<floors.x || level>floors.y) return;
+    // One above the cut still shines down into a room that is open to it.
+    if (place.z<20.*floors.x) return;
     lamp=vec4(place.xyz*AXES,place.w);
     float fade=max(0.,1.-dot(lamp.xyz-at,lamp.xyz-at)/(tint.w*tint.w));
-    glow=vec4(tint.rgb*lampPower*rayTexel(rayLamps,first+2).x*fade*fade,11.);
+    glow=tint.rgb*lampPower*rayTexel(rayLamps,first+2).x*fade*fade;
+}
+// How far a lamp's own fixture reaches towards a surface: the rest of its tile,
+// but not the floor under it or the walls on the tile's low sides.
+float housing(vec3 lamp, vec3 d) {
+    float h=mod(lamp.z/AXES.z,20.);
+    vec3 room=vec3(d.x>0. ? 9.5 : 12.1,d.y>0. ? 9.5 : 12.1,AXES.z*(d.z>0. ? max(0.,h-2.2) : 20.-h));
+    vec3 far=room/max(abs(d),vec3(1e-4));
+    return min(far.x,min(far.y,far.z));
 }`;
 
 // Full size: what each pixel shows. Colour and reflectance, then position and glow.
@@ -212,19 +227,22 @@ void main() {
     vec3 c=seen.rgb, n=octDecode(texelFetch(normals,px,0).rg);
     // Smoothed edges leave the depth up to about a pixel off, which is many
     // units when zoomed out. A miss would light the viewer's lit paint again.
-    float slack=1.5+texel;
+    float slack=1.5+texel, shine=0.;
     if (follow(at+eye*slack,-eye,2.*slack,false,true,hit)) {
         vec2 size=vec2(textureSize(atlas,0)), coord=hit.uv*(size.x/2048.);
         float footprint=texel*size.x/2048.;
         c=textureLod(atlas,coord/size,log2(max(.001,footprint))).rgb;
         if (footprint<1.) c=mix(reconstruct(coord),c,smoothstep(.4,1.,footprint));
+        shine=shineOf(c,hit.sprite);
     }
-    float glow=glowOf(c);
+    float glow=max(glowOf(c),shine);
     float chroma=max(abs(c.b-c.r),abs(c.b-c.g)), bright=dot(c,vec3(.3,.59,.11));
     float steel=(1.-smoothstep(.1,.22,chroma))*smoothstep(.22,.6,c.b);
     // Only walking height is polished, not the tops of crates.
     float level=n.z>.8 && mod(place.z,20.)<3.6 ? 1. : 0.;
     float base=level>0. ? polish*(.65+.7*bright) : .03+.3*steel*min(1.,polish*3.);
+    // The viewer's own puddles and waxed floors.
+    if (n.z>.5) base=max(base,.55*texelFetch(normals,px,0).a);
     float fresnel=base+(1.-base)*pow(1.-clamp(dot(n,eye),0.,1.),5.)*min(1.,base*6.);
     paint=vec4(sqrt(linear(c)),min(.96,fresnel)*(1.-min(1.,glow)));
     place.w=glow;
@@ -237,6 +255,8 @@ uniform int lightCount, puffCount, peopleCount, bounces;
 uniform vec4 lightAt[${LIGHTS}], lightTint[${LIGHTS}], puffAt[${PUFFS}], puffTint[${PUFFS}], people[${PEOPLE}];
 uniform vec3 lightTail[${LIGHTS}]; // To the far end of a trail or beam; zero for a point.
 uniform vec3 sky, sun, sunTint;
+vec3 fill;       // The even light that reaches this pixel's surroundings,
+float open=1.;   // and how much of the sun or moon does.
 ${world.sky}
 layout(location=0) out vec4 diffuse;
 layout(location=1) out vec4 mirror;
@@ -269,7 +289,7 @@ bool personBlocks(vec3 o, vec3 d, float reach) {
 vec3 direct(vec3 at, vec3 n) {
     float total=0., weight[${LIGHTS+1+world.lamps}];
     for (int i=0;i<=lightCount;i++) {
-        if (i==lightCount) weight[i]=dot(sunTint,vec3(.33))*max(0.,dot(n,sun));
+        if (i==lightCount) weight[i]=open*dot(sunTint,vec3(.33))*max(0.,dot(n,sun));
         else {
             vec3 v=lightAt[i].xyz-at, tail=lightTail[i], far=v+tail;
             float high=max(dot(n,v)/length(v),dot(n,far)/length(far));
@@ -281,12 +301,12 @@ vec3 direct(vec3 at, vec3 n) {
     }
 ${world.lamps ? `    // Fixed lamps come from the viewer's own list for this patch of ground.
     vec4 lamp[${world.lamps}];
-    vec4 glow[${world.lamps}]; // And how far from the lamp its own fixture reaches.
+    vec3 glow[${world.lamps}];
     for (int i=0;i<${world.lamps};i++) {
         lampAt(i,at,lamp[i],glow[i]);
         vec3 v=lamp[i].xyz-at;
         float d2=dot(v,v)+lamp[i].w*lamp[i].w;
-        weight[lightCount+1+i]=dot(glow[i].rgb,vec3(.33))*max(0.,dot(n,v)/sqrt(d2))/d2;
+        weight[lightCount+1+i]=dot(glow[i],vec3(.33))*max(0.,dot(n,v)/sqrt(d2))/d2;
         total+=weight[lightCount+1+i];
     }
 ` : ''}    if (total<1e-6) return vec3(0.);
@@ -300,10 +320,10 @@ ${world.lamps ? `    if (chosen>lightCount) {
         vec4 one=lamp[chosen-lightCount-1];
         vec3 v=one.xyz+one.w*onSphere(r.xy)-at;
         reach=length(v); d=v/reach;
-        tint=glow[chosen-lightCount-1].rgb/(reach*reach+one.w*one.w);
-        skip=glow[chosen-lightCount-1].w;
+        tint=glow[chosen-lightCount-1]/(reach*reach+one.w*one.w);
+        skip=housing(one.xyz,d);
     } else` : ''}
-    if (chosen==lightCount) { d=normalize(sun+.03*onSphere(r.xy)); reach=900.; tint=sunTint; }
+    if (chosen==lightCount) { d=normalize(sun+.03*onSphere(r.xy)); reach=900.; tint=open*sunTint; }
     else {
         // What is left of the pick is even again, and says where along the trail.
         vec3 v=lightAt[chosen].xyz+lightTail[chosen]*clamp(1.+pick/weight[chosen],0.,1.)+lightAt[chosen].w*onSphere(r.xy)-at;
@@ -312,14 +332,14 @@ ${world.lamps ? `    if (chosen>lightCount) {
     }
     float facing=dot(n,d);
     if (facing<=0. || weight[chosen]<=0.) return vec3(0.);
-    float open=1.;
+    float through=1.;
     for (int i=0;i<ballCount;i++) if (ballTint[i].w<1.5) {
         float t=ballHit(at,d,ballAt[i]);
-        if (t>0. && t<reach) open*=ballTint[i].w>.5 ? .75 : 0.;
+        if (t>0. && t<reach) through*=ballTint[i].w>.5 ? .75 : 0.;
     }
     Hit unused;
-    if (open==0. || personBlocks(at,d,reach) || (reach>skip && follow(at,d,reach-skip,true,false,unused))) return vec3(0.);
-    return tint*facing*open*total/weight[chosen];
+    if (through==0. || personBlocks(at,d,reach) || (reach>skip && follow(at,d,reach-skip,true,false,unused))) return vec3(0.);
+    return tint*facing*through*total/weight[chosen];
 }
 // Glows along a ray. A floor or wall between the ray and the glow hides it.
 vec3 puffs(vec3 o, vec3 d, float reach) {
@@ -352,6 +372,8 @@ void main() {
     if (own>=0) n=normalize(at-ballAt[own].xyz);
     bool shiny=own>=0;
     if (shiny && ballTint[own].w>1.5) return;
+    fill=sky;
+${world.ambient}
     vec3 start=at+n*.7;
     if (!shiny) diffuse.rgb=clampTo(direct(start,n),30.);
     for (int path=0;path<2;path++) {
@@ -366,7 +388,7 @@ void main() {
         else {
             // Relief breaks a level floor up a little; walls keep all of it.
             vec3 face=n.z>.8 ? normalize(mix(vec3(0.,0.,1.),n,.12)) : n;
-            d=reflect(-eye,normalize(face+onSphere(r.xy)*(n.z>.8 ? .012 : ${world.rough})));
+            d=reflect(-eye,normalize(face+onSphere(r.xy)*(n.z>.8 ? ${world.level} : ${world.rough})));
             if (dot(d,n)<0.) d=reflect(d,n);
         }
         for (int step=0;step<8;step++) {
@@ -406,7 +428,7 @@ void main() {
                 // direction, and would flash as the camera turns.
                 if (${world.strips} && sees && curved && d.z>.12) {
                     vec2 roof=d.xy/d.z*2.2;
-                    sum+=through*sky*5.*smoothstep(.1,.04,abs(fract(roof.x)-.5))*smoothstep(.46,.4,abs(fract(roof.y*.4)-.5))*smoothstep(.12,.4,d.z);
+                    sum+=through*fill*5.*smoothstep(.1,.04,abs(fract(roof.x)-.5))*smoothstep(.46,.4,abs(fract(roof.y*.4)-.5))*smoothstep(.12,.4,d.z);
                 }
                 break;
             }
@@ -414,10 +436,11 @@ void main() {
             look(hit,o+d*hit.t,a,shines);
             vec3 hn=dot(hit.normal,d)>0. ? -hit.normal : hit.normal;
             o+=d*hit.t+hn*.7;
-            sum+=through*(shines+a*clampTo(direct(o,hn),20.));
+            // A lit pane in a puddle looks as bright as the pane, though it casts more.
+            sum+=through*(shines*(sees ? ${world.seen} : 1.)+a*clampTo(direct(o,hn),20.));
             if (++soft>=bounces) {
                 // The last bounce stops here. Reflections still need some room light.
-                if (reflection) sum+=through*a*sky*.45;
+                if (reflection) sum+=through*a*fill*.45;
                 break;
             }
             through*=a;
@@ -506,6 +529,17 @@ uniform vec2 haze; // Density, and where it starts. City leaves it at zero.
 uniform vec3 fogColor;
 uniform int view;
 out vec4 color;
+// Paint in full light keeps its own color. Shadows deepen a little, and light
+// beyond that rolls off halfway between two curves: one keeps the hue, the other
+// lets orange run to yellow. Lamps, panes and lava stay amber but still look hot.
+vec3 develop(vec3 c) {
+    float peak=max(1e-5,max(c.r,max(c.g,c.b)));
+    c*=pow(min(1.,peak/.22),.16);
+    peak=max(1e-5,max(c.r,max(c.g,c.b)));
+    if (peak<.7) return c;
+    vec3 each=mix(c,1.-.09/max(vec3(.3),c-.4),step(.7,c));
+    return mix(each,c*(1.-.09/(peak-.4))/peak,.55);
+}
 void main() {
     ivec2 px=ivec2(gl_FragCoord.xy), size=textureSize(diffuseMap,0);
     vec4 place=texelFetch(placeMap,px,0), paint=texelFetch(paintMap,px,0);
@@ -528,12 +562,11 @@ void main() {
         }
         diffuse=a/w; mirror=b/w;
     }
-    vec3 c=paint.rgb*paint.rgb*(diffuse+place.w)*(1.-paint.a)+mirror*paint.a;
+    // What glows is not lit up again by the lamp it stands for.
+    vec3 c=paint.rgb*paint.rgb*(diffuse/(1.+2.*place.w)+place.w)*(1.-paint.a)+mirror*paint.a;
     if (view==1) c=.5*diffuse;
     if (view==2) c=mirror*paint.a*2.;
-    c*=exposure;
-    c=clamp(c*(2.51*c+.03)/(c*(2.43*c+.59)+.14),0.,1.);
-    c=pow(c,vec3(1./2.2));
+    c=pow(develop(c*exposure),vec3(1./2.2));
     // The viewer's own haze across a tactical map, in the same units.
     float near=dot(place.xy-center.xy,angle.xy)*1.41421356;
     color=vec4(mix(c,fogColor,min(.75,1.-exp(-max(0.,haze.y-near)*haze.x))),1.);
@@ -541,16 +574,27 @@ void main() {
     gl_FragDepth=solid ? clipOf(place.xyz,angle,scale,pan).z*.5+.5 : texelFetch(sceneDepth,px,0).r;
 }`;
 
-const ground={rise:RISE, projection:groundProjection, rays, lamps:LAMPS, rough:'.07', strips:true,
-    sky:'vec3 skyAt(vec3 d, bool seen) { return sky*(d.z>0. ? .55+.5*d.z : .15); }'};
+// The cut-away roof opens every room to the sky, which would light them all
+// alike. The viewer knows how much sky each surface sees and which rooms have
+// lamps: indoors there is only a little fill, and less where lamps do the work.
+const ground={rise:RISE, projection:groundProjection, rays, lamps:LAMPS, rough:'.07', level:'.012', seen:'1.', strips:true,
+    sky:`uniform vec3 indoors;
+uniform sampler3D lampLight;
+float ceiling; // A floor must not mirror the sky through a roof that is only cut away.
+vec3 skyAt(vec3 d, bool seen) { return fill*(d.z>0. ? .55+.5*d.z : .15)*(seen ? ceiling : 1.); }`,
+    ambient:`    float outside=texelFetch(normals,full,0).b, lamplit=0.;
+    if (lampPower>0.) lamplit=min(1.,lampPower)*texture(lampLight,(place.xyz+n*vec3(6.,6.,5.))/(vec3(lampTiles)*vec3(24.,24.,20.))).a;
+    fill=mix(indoors*(1.-.5*lamplit),sky,outside);
+    open=mix(.85-.25*lamplit,1.,outside);
+    ceiling=mix(.12,1.,outside);`};
 
 /** The demo scenes: what glows, what mirrors and how lit the room is, where 1
  *  is about as bright as the viewer's own picture. */
 export const shows={
-    orbs:{name:'Drifting lights', room:.125, polish:.3},
-    mirrors:{name:'Chrome and glass', room:.5, polish:.25},
-    shots:{name:'Shots and blasts only', room:.3, polish:.3},
-    day:{name:'Room light', room:1, polish:.14}
+    day:{name:'Room light', room:1, polish:.14},
+    orbs:{name:'Drifting lights', room:.25, polish:.3},
+    mirrors:{name:'Chrome and glass', room:.6, polish:.25},
+    shots:{name:'Shots and blasts only', room:.4, polish:.3}
 };
 const hot=[[1,.34,.08],[.12,.5,1],[1,.12,.45],[.2,1,.45]];
 export function staging(show, t, [x,y,z], k=1, rise=RISE) {
@@ -728,13 +772,13 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
         }
         gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.ALWAYS);
         gl.viewport(0,0,w,h);
-        run(programs.show,null,{diffuseMap:from.textures[0],mirrorMap:from.textures[1],placeMap,paintMap,...picture.sceneDepth && {sceneDepth:picture.sceneDepth}},{...shared,haze,fogColor,exposure:state.exposure ?? 1.5,view:{int:state.only ?? 0}});
+        run(programs.show,null,{diffuseMap:from.textures[0],mirrorMap:from.textures[1],placeMap,paintMap,...picture.sceneDepth && {sceneDepth:picture.sceneDepth}},{...shared,haze,fogColor,exposure:state.exposure ?? 1,view:{int:state.only ?? 0}});
     }
 }
 
 export function createPathTracer(gl, state, tracer, fragmentSource) {
     const reconstruct=fragmentSource.match(/vec3 reconstruct\([^]*?\n}/)[0];
-    const core=createCore(gl,state,ground,surface(reconstruct),{atlas:0,image:2,normals:3,sceneDepth:4});
+    const core=createCore(gl,state,ground,surface(reconstruct),{atlas:0,image:2,normals:3,sceneDepth:4,lampLight:13,lampGlow:14});
     let anchor, anchored;
     const metric=([x,y,z])=>[x,y,z*RISE];
     return {
@@ -769,14 +813,14 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
             if (state.at) anchor=state.at;
             else if (spot!==anchored) { anchored=spot; anchor=middle; }
             const clock=state.clock ?? time/1000, stage=staging(state.show,clock,anchor), look=shows[state.show];
-            const list=stage.lights.map(l=>({...l,at:metric(l.at)}));
+            const list=stage.lights.map(l=>({...l,at:metric(l.at),rgb:l.rgb.map(c=>c*2)}));
             const lit=from=>from.slice(0,8).forEach(({position,tail,color,intensity,radius})=>{
-                if (intensity>.01) list.push({at:metric(position),tail:tail && metric(tail),r:Math.min(7,1.5+radius*.035),rgb:color.map(c=>c*c*intensity*radius*7)});
+                if (intensity>.01) list.push({at:metric(position),tail:tail && metric(tail),r:Math.min(7,1.5+radius*.035),rgb:color.map(c=>c*c*intensity*radius*10.5)});
             });
             lit(lights);
             for (const {offset,copies,top,z} of lifts) for (let n=0;n<copies && list.length<LIGHTS;n++) {
                 const i=offset/2+4*n, floor=Math.min(camera.level,top)-1;
-                if (z<camera.level && floor===camera.level-1) list.push({at:metric([(cells[i]+1)*24,(cells[i+1]+1)*24,floor*20+9]),r:9,rgb:[30,380,420]});
+                if (z<camera.level && floor===camera.level-1) list.push({at:metric([(cells[i]+1)*24,(cells[i+1]+1)*24,floor*20+9]),r:9,rgb:[260,4300,4800]});
             }
             // The lamps nearest the middle fill what is left, fading at the cut.
             const far=({position:p})=>Math.hypot(...p.map((v,k)=>v-middle[k]));
@@ -791,13 +835,14 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
             const people=(battle?.units ?? []).filter(u=>u.visible!==false).slice(0,PEOPLE);
             const moving=stage.lights.length>0 || lights.length>0 || puffs.length>0;
             const [nodes,triangles,parts]=tracer.textures;
-            const sky=rig.room.map((c,i)=>((c+rig.sky[i])*.5)**2.2*room*.52), sun=rig.key.map(c=>c**1.4*room*.96);
+            const cool=[.86,.97,1.16], fill=(from,k)=>from.map((c,i)=>c**2.2*cool[i]*room*k);
+            const sky=fill(rig.sky,rig.night ? .7 : .42), sun=rig.key.map(c=>c**1.4*room*(rig.night ? 3.2 : 4.4));
             const s=[-.72,.46,1.633], long=Math.hypot(...s);
             // The low ground mist and the spores of alien rooms are left out, as for units.
             return core.draw({view,viewport,center,texel,lights:list,balls,moving,stamp:[room,camera.level,camera.solo,walls,fixed.power,tracer.version],
                 trees:{rayNodes:nodes,rayTriangles:triangles,rayParts:parts,rayVertices:tracer.vertices(),rayLamps:tracer.lamps(fixed.lamps)},polish:state.polish ?? look.polish,
                 sky,sun:s.map(v=>v/long),sunTint:sun,haze:[rig.haze[0],front],fogColor:this.rig(rig).fog,
-                values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,lampTiles:{ints3:fixed.size},lampPower:fixed.power,rayWalls:{int:+walls},alien,carpet,
+                values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,lampTiles:{ints3:fixed.size},lampPower:2.5*fixed.power,indoors:fill(rig.room,.56),rayWalls:{int:+walls},alien,carpet,
                     puffCount:{int:puffs.length},peopleCount:{int:people.length},
                     'puffAt[0]':{list:puffs.map(p=>[...metric(p.at),Math.max(1,p.size*.8)])},
                     'puffTint[0]':{list:puffs.map(p=>[...p.color.map(c=>c*c*p.alpha*2.2),0])},
