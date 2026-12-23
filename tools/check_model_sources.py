@@ -13,6 +13,7 @@ PRIMITIVE = re.compile(
     r"Dodecahedron|Icosahedron|Octahedron|Tetrahedron|Extrude|Plane|Ring|Circle)Geometry\s*\("
     r"|\b(?:k|kit|shape)\s*\.\s*(?:box|tube|ball|loft|face|prism|sheet|lathe)\s*\("
     r"|\b(?:m|shape|model|mesh|out)\s*(?:\.|->)\s*(?:quad|frustum)\s*\("
+    r"|\b(?P<city>quad|frustum|block)\s*\("
     r"|\bplane\s*\(\s*\{[^}]+\}\s*,\s*\{"
     # A spherical direction becomes a mesh recipe when emitted as both position and normal.
     r"|\bvec3\s+(?P<point>\w+)\s*\(\s*-?\s*(?:\w+::)?cos\s*\(\s*(?P<lon>\w+)\s*\)\s*\*\s*"
@@ -26,6 +27,8 @@ PRIMITIVE = re.compile(
 PACKED_PROP = re.compile(r'''\bpoints\s*:\s*['"][A-Za-z0-9+/=]{64,}['"]\s*,\s*faces\s*:''')
 NON_CODE = re.compile(r'''//[^\n]*|/\*[\s\S]*?\*/|`(?:\\.|[^`])*`|"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*' ''', re.X)
 MODEL = {'.obj', '.gltf', '.fbx', '.dae', '.stl', '.ply', '.3ds', '.usdz'}
+# Four corners and paint, two square sections and sides, or a box and material.
+CITY_ARGS = {'quad': 5, 'frustum': 9, 'block': 7}
 
 
 def recipes(source):
@@ -35,14 +38,25 @@ def recipes(source):
     for match in PRIMITIVE.finditer(code):
         # Match the call, not its line: reformatting or editing adjacent code is fine.
         line = code.count('\n', 0, match.start()) + 1
-        depth = 0
-        for end in range(code.index('(', match.start()), len(code)):
-            if code[end] == '(':
+        city = match['city']
+        if city and code[:match.start()].rstrip().endswith(('.', '->', '::', 'function', 'void')):
+            continue
+        start = code.index('(', match.start())
+        depth, args = 0, 1
+        for end in range(start, len(code)):
+            if code[end] in '([{':
                 depth += 1
-            elif code[end] == ')':
+            elif code[end] in ')]}':
                 depth -= 1
                 if not depth:
                     break
+            elif depth == 1 and code[end] == ',':
+                args += 1
+            elif city and depth == 1 and code.startswith('...', end):
+                # City spreads four corners into quad or an XY pair into frustum.
+                args += {'quad': 3, 'frustum': 1, 'block': 0}[city]
+        if city and args < CITY_ARGS[city]:
+            continue
         yield line, ''.join(code[match.start():end + 1].split())
 
 
