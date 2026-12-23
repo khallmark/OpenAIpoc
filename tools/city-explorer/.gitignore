@@ -10,12 +10,16 @@
 !/scenes/
 /scenes/*
 !/scenes/city-[1-5].bin
+!/scenes/materials-[1-5].bin
 !/scenes/ground-[0-5][0-9].bin
 !/playground/
 !/tour/
 /playground/*
 !/playground/*.js
 !/playground/*.test.mjs
+!/materials/
+/materials/*
+!/materials/*.js
 !/playground/layers.json
 !/ground/
 /ground/*
@@ -88,4 +92,5 @@
 /audit/*
 !/audit/*.js
 !/audit/*.mjs
+!/audit/pictures.py
 !/audit/README.md

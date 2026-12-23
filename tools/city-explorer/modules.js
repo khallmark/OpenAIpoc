@@ -17,8 +17,11 @@ function composite(rows,size=1){
   for(let j=0;j<h;j++)if(image[j*w+i])last=image[j*w+i];else image[j*w+i]=last;
   for(let j=h-1;j>=0;j--)if(image[j*w+i])last=image[j*w+i];else image[j*w+i]=last;
  }
- return sheet(image,w,h);
+ const sample=sheet(image,w,h);
+ sheets.at(-1).picture=rows.flat().find(Boolean);
+ return sample;
 }
+// Enhanced asks each sheet for its picture or its plain ink, see citysurfaces.mjs.
 function sheet(image,w,h,gap=15){
  if(sheetX+w+gap>atlasWidth){sheetX=8;sheetY+=rowHeight+12;rowHeight=0}
  const ox=sheetX,oy=sheetY;sheetX+=w+gap;rowHeight=Math.max(rowHeight,h);
@@ -64,13 +67,14 @@ function material(c){
    image[y*panelSize+x]=clamp(c+relief,lo,hi);
   }
   // Each panel already has six texels of internal padding on both sides.
-  materials.set(c,{sample:sheet(image,panelSize,panelSize,8),image,w,h});
+  materials.set(c,{sample:sheet(image,panelSize,panelSize,8),image,w,h,plain:c});
+  sheets.at(-1).plain=c;
  }
  return materials.get(c);
 }
 // Stagger small intact patches from the indexed sprite. The offset depends on
 // the patch alone, so it stays fixed across camera moves and palette changes.
-function wallPanel({image,w,h}){
+function wallPanel({image,w,h,plain}){
  const wall=new Uint8Array(image.length);
  for(let y=0;y<panelSize;y++)for(let x=0;x<panelSize;x++){
   const row=y>>1,col=(x+(row&1))>>1;
@@ -79,7 +83,9 @@ function wallPanel({image,w,h}){
   const u=(x+(seed>>>16))%w,v=(y+(seed&65535))%h;
   wall[y*panelSize+x]=image[v*panelSize+u];
  }
- return sheet(wall,panelSize,panelSize,8);
+ const sample=sheet(wall,panelSize,panelSize,8);
+ sheets.at(-1).plain=plain;
+ return sample;
 }
 // Finish each unique model before instancing. Project along the dominant normal
 // (including triangle fans), keeping adjacent panels in the same local phase.
@@ -350,6 +356,7 @@ function pavement(length,width,mark){
   image[j*w+i]=mark(x,y)||art[14*3185+65*v+u];
  }
  const sample=sheet(image,w,h);
+ sheets.at(-1).picture='street';
  return (x,y)=>sample(pad+x*scale,h/2+y*scale);
 }
 const dash=s=>Math.abs((s+8)%8-4)<3;

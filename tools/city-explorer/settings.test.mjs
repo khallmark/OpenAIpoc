@@ -31,12 +31,16 @@ test('settings survive every kind of map change',{timeout:600000},async()=>{
         await page.run(`{const box=document.querySelector('#lab').shadowRoot.querySelector('#undither');box.checked=true;box.onchange();
             const time=document.querySelector('#amount');time.value=9.5;time.oninput()}`);
         await press('#lights');
+        const enhanced=()=>until(`document.querySelector('[data-look=enhanced]').getAttribute('aria-pressed')==='true'`,'Enhanced');
+        await press('[data-look=enhanced]');
+        await enhanced();
         const chosen=await read();
-        assert.deepEqual(chosen,{style:'mesh',props:'',panel:'dynamic',amount:'9.5',pass:0,antidither:true});
+        assert.deepEqual(chosen,{style:'mesh',props:'enhanced',panel:'dynamic',amount:'9.5',pass:0,antidither:true});
 
         await leave("{const d=document.querySelector('#district');d.value='5';d.onchange()}");
         await city(5);
         await until(`window.lab?.state.undither && document.querySelector('#lights').getAttribute('aria-pressed')==='false'`,'Lighting panel');
+        await enhanced();
         assert.deepEqual(await read(),chosen,'City to City');
 
         await leave("destinations.alien.click()");

@@ -11,7 +11,7 @@ window.recoverViewer=(canvas,message,reload=()=>location.reload())=>{
 };
 // Keep individual transfers small, including when a new ground atlas replaces the old one.
 window.uploadRows=(gl,width,height,format,type,data)=>{
- const stride=width*(format===gl.RED || type===gl.UNSIGNED_SHORT_4_4_4_4?1:4);
+ const stride=width*(format===gl.RED || format===gl.RED_INTEGER || type===gl.UNSIGNED_SHORT_4_4_4_4?1:4);
  const rows=Math.max(1,Math.floor(1048576/(stride*data.BYTES_PER_ELEMENT)));
  for(let y=0;y<height;y+=rows){
   const strip=data.subarray(y*stride,(y+rows)*stride);
@@ -19,7 +19,8 @@ window.uploadRows=(gl,width,height,format,type,data)=>{
  }
 };
 // RG: signed relief slopes. B: inverse broad illumination. A: dusk emission.
-window.materialMap=(gl,width,height,pixels,palette,texture=gl.createTexture())=>{
+// Ground has no dusk paint. There A can hold a material number from surfaces.js.
+window.materialMap=(gl,width,height,pixels,palette,texture=gl.createTexture(),surfaces=null)=>{
  gl.activeTexture(gl.TEXTURE5);
  gl.bindTexture(gl.TEXTURE_2D,texture);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
@@ -48,6 +49,7 @@ window.materialMap=(gl,width,height,pixels,palette,texture=gl.createTexture())=>
    const dusk=palette[i]&4095;
    data[p+3]=(dusk>>8)>=14 && ((dusk>>4)&15)>=13 && (dusk&15)<=10 && r<222?255:0;
   }
+  if(surfaces)data[p+3]=surfaces[i];
   if(p+4===data.length || i+1===luma.length){
    const count=(p+4)/(width*4);
    gl.texSubImage2D(gl.TEXTURE_2D,0,0,(i+1)/width-count,width,count,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
@@ -171,7 +173,7 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   day.setAttribute('aria-pressed','false');
   day.onclick=()=>{day.setAttribute('aria-pressed',day.getAttribute('aria-pressed')!=='true');change(true)};
   panel.append(day);
-  for(const name of ['Lit','Base color','Normals','Sky exposure','Wet surfaces'])passes.add(new Option(name));
+  for(const name of ['Lit','Base color','Normals','Sky exposure','Wet surfaces','Materials'])passes.add(new Option(name));
   storm.title='Localized lightning, arcs and thunder';
   storm.onclick=()=>{
    const on=storm.getAttribute('aria-pressed')!=='true';
