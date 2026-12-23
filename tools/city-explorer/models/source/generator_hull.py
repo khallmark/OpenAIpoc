@@ -95,7 +95,9 @@ def tile(name, upper, side, row):
             for i in range(1, FACETS, 2):
                 show([point(5, 0.6, i), point(16, 0.6, i), point(16, 0.6, i + 0.35), point(5, 0.6, i + 0.7)], body, (0, -1, 0))
 
-        # Plain lids where a neighbor joins on, for when it is gone.
+        # Plain lids where a neighbor joins on, for when it is gone. They sit just
+        # inside the hull, or their dark edges draw a line along every seam.
+        inset = 0.1
         first = 2 if row == "back" else 0
         base = 0 if upper else TOP
         rings = [(0.3, 0), (0.3, 5), (2, 5.5), (2, 16), *BACK] if row == "back" else [(0, 0), *profile]
@@ -103,13 +105,14 @@ def tile(name, upper, side, row):
         if row != "front":
             spine.append(Vector((across(0), 24, z(base))))
         if not (left and not upper):
-            show(spine, deep, (1 if left else -1, 0, 0))
+            show([p + Vector((-inset if left else inset, 0, 0)) for p in spine], deep, (1 if left else -1, 0, 0))
         for y, toward in ((0, -1), (24, 1)):
             if (y, row) not in ((0, "back"), (24, "front")):
+                y -= inset * toward
                 show([(across(0), y, z(base)), *(point(22, y, i) for i in range(FACETS + 1))], deep, (0, toward, 0))
         if not upper:
             lower(m, look, show, across, point, profile, slot, body, cowl, first)
-        bake([m.object()], 512, margin=4)
+        bake([m.object()], 512, margin=8 if row == "front" else 4)
 
     def lower(m, look, show, across, point, profile, slot, body, cowl, first):
         """What shows when the floor above is hidden, and the feet."""
