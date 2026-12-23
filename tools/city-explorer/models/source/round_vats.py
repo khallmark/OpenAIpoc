@@ -75,7 +75,7 @@ def water():
             coat(f"{p}.rim.paint", 0xA9C4DC, 0.25, 0.3, edge=0xE4F0F6),
             coat(f"{p}.lining.dark", 0x2C4A6C, 0.4, 0.1),
             coat(f"{p}.water.visor", 0x2A6CB8, 0.12, 0.0, soot=0, bevel=0, pattern=ripples(0x2E7CA8, 0.5)))
-    bake([m.object()], 1024, occlusion=6)
+    bake([m.object()], 1024, occlusion=6, margin=16)
 
 
 def grate():
@@ -94,7 +94,7 @@ def grate():
             reach = math.sqrt(48.4**2 - d * d)
             at = lambda s, o, z: flat((MID + (s * turn + o) * h, MID + (s - o * turn) * h, z))
             m.face([at(-reach, d - w, top), at(reach, d - w, top), at(reach, d + w, top), at(-reach, d + w, top)], at(0, d, 0), bar)
-    bake([m.object()], 1024, occlusion=6)
+    bake([m.object()], 1024, occlusion=6, margin=16)
 
 
 MODELS = {

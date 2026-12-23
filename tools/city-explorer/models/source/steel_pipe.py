@@ -21,7 +21,7 @@ def pipe():
     m.sheet([ring(7, low), ring(7, top)], (12, 12, 10), steel, wrap=True)
     m.sheet([ring(7, top), ring(6, top)], (12, 12, 0), steel, wrap=True, smooth=False)
     m.sheet([ring(6, top), ring(6, low)], (40, 12, 10), dark, wrap=True)
-    bake([m.object()], 512, occlusion=4)
+    bake([m.object()], 512, occlusion=4, margin=16)
 
 
 MODELS = {"steel-stack-pipe": (pipe, prop(["26F118"]))}

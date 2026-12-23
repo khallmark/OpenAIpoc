@@ -172,7 +172,7 @@ class Tank:
             self.m.f([self.m.v(place(*p)) for p in corners], mat, False)
 
     def done(self):
-        bake([self.m.object()], 1024, occlusion=6)
+        bake([self.m.object()], 1024, occlusion=6, margin=16)
 
 
 # ------------------------------------------------------------------ the styles

@@ -62,7 +62,8 @@ def wall(m, mats, tile, x=None, y=None, bx=1, by=1, level="up", foot=False):
     ends = {0: (0, -1) if y == "through" else (1 if x == "+" else -1, 0), -1: (1, 0) if x == "through" else (0, -1 if y == "-" else 1)}
     for j, (ex, ey) in ends.items():
         for i in range(len(STEPS) - 1):
-            quad = [a[i][j], a[i + 1][j], b[i + 1][j], b[i][j]]
+            # Set in a little, so it doesn't darken the edge of the next tile's wall.
+            quad = [(x0 - ex * 0.08, y0 - ey * 0.08, z0) for x0, y0, z0 in (a[i][j], a[i + 1][j], b[i + 1][j], b[i][j])]
             m.face(quad, (quad[0][0] - ex * 5, quad[0][1] - ey * 5, quad[0][2]), mats["shell"])
     if rust:
         # A rusty lip round the top, and a rusty weld at the widest point.
@@ -118,7 +119,7 @@ def pipe(p, rust, floors):
         wall(m, mats, (1, 1, z), y="through", bx=-1, level=level, foot=level == "low")
         wall(m, mats, (1, 2, z), x="+", y="-", bx=-1, by=1, level=level)
         wall(m, mats, (2, 2, z), x="through", by=1, level=level)
-    bake([m.object()], 1024, occlusion=5)
+    bake([m.object()], 1024, occlusion=5, margin=16)
 
 
 def propeller(m, place, blade, hub):
@@ -159,8 +160,8 @@ def fan(p, along):
         m.tile = (0, 0, 0)
         m.slab((0, 0, 2), (72, 24, 3), mats["shell"], 0)
         place = lambda a, b, c: (36 + a, 15 + b, 20 + c)
-    propeller(m, place, coat(f"{p}.blade.trim", 0x8E9294, 0.3, 0.8, soot=0.2, bevel=0), coat(f"{p}.hub.trim", 0xD8DADC, 0.15, 0.9, soot=0.2, bevel=0))
-    bake([m.object()], 1024, occlusion=5)
+    propeller(m, place, coat(f"{p}.blade.trim", 0x5E6264, 0.34, 0.7, soot=0.2, bevel=0), coat(f"{p}.hub.trim", 0xD8DADC, 0.15, 0.9, soot=0.2, bevel=0))
+    bake([m.object()], 1024, occlusion=5, margin=16)
 
 
 MODELS = {
