@@ -669,6 +669,9 @@ void main(){
 })();
 // Called before the city draws: damage, shadows and scars for this moment.
 function stageCity(){
+ // Build the shaders on the first frame, not in the middle of a replay. The
+ // weapons playground gets here without opening the replay.
+ if(!particles){particles=particleProgram();holedDepth();gl.useProgram(activeProgram)}
  const t=intact?0:battleT,scars=[],lights=[];
  let signature=0;
  const texel=new Float32Array(4);
@@ -930,8 +933,6 @@ function openBattle(seed=1,t=0,camera='wide',autoplay=true){
  if(!scene||scene.seed!==seed){closeBattle(true);scene=stage(seed)}
  battleOn=true;battlePanel.hidden=false;document.body.classList.add('fighting');
  $('battle').setAttribute('aria-pressed',true);$('battleSeed').textContent=`Seed ${seed}`;
- // Build the replay's shaders now, not in the middle of it.
- particles??=particleProgram();holedDepth();gl.useProgram(activeProgram);
  battleCamera(camera);battleT=clamp(t,0,BATTLE_LENGTH);play(autoplay);
 }
 function closeBattle(keepPanel=false){
