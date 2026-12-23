@@ -169,12 +169,14 @@ void lampAt(int i, vec3 at, out vec4 lamp, out vec4 glow) {
     if (lampPower<=0. || any(lessThan(tile,ivec3(0))) || any(greaterThanEqual(tile,lampTiles))) return;
     int first=3*(tile.x+lampTiles.x*(tile.y+lampTiles.y*tile.z)), n=int(rayTexel(rayLamps,first+i/4)[i%4]);
     if (n==0) return;
-    int own=3*lampTiles.x*lampTiles.y*lampTiles.z+2*(n-1);
-    vec4 place=rayTexel(rayLamps,own), tint=rayTexel(rayLamps,own+1);
+    int own=3*(lampTiles.x*lampTiles.y*lampTiles.z+n-1);
+    vec4 place=rayTexel(rayLamps,own), tint=rayTexel(rayLamps,own+1), beam=rayTexel(rayLamps,own+2);
     float level=floor(place.z/20.);
     if (level<floors.x || level>floors.y) return;
     lamp=vec4(place.xyz*AXES,place.w);
     float fade=max(0.,1.-dot(lamp.xyz-at,lamp.xyz-at)/(tint.w*tint.w));
+    // The same soft edge as beamAt in ground/lamps.js.
+    if (beam.w>-1.) fade*=sqrt(smoothstep(beam.w,.5+.5*beam.w,dot(normalize(at-lamp.xyz),beam.xyz)));
     glow=vec4(tint.rgb*lampPower*rayTexel(rayLamps,first+2).x*fade*fade,11.);
 }`;
 

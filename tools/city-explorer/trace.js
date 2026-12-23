@@ -72,23 +72,31 @@ export function buildScene(vertices, {instances, batches}) {
 
 /** Which fixed lamps light each tile. Three texels a tile: the eight strongest
  *  lamps there, counted from 1, and what to scale them by to stand in for the
- *  rest. Then two a lamp: place and size, color and range. */
+ *  rest. Then three a lamp: place and size, color and range, and the way its beam
+ *  points with the cosine at the edge, or -2 for a lamp that shines all around. */
 export const LAMPS=8;
+// Whether a beam passes a tile by. Every corner is within 24 units of the middle.
+function misses(from,aim,edge,middle) {
+    const way=middle.map((v,k)=>(v-from[k])*(k===2 ? 1.633 : 1)), far=Math.hypot(...way);
+    const off=Math.acos(Math.max(-1,Math.min(1,way.reduce((sum,v,k)=>sum+v*aim[k],0)/(far || 1))));
+    return far>24 && off-Math.asin(24/far)>Math.acos(edge);
+}
 export function lampGrid([w,h,d], lamps) {
-    const tiles=w*h*d, found=new Map(), data=new Float32Array((3*tiles+2*lamps.length)*4);
-    lamps.forEach(({position,color,radius,intensity},n)=>{
+    const tiles=w*h*d, found=new Map(), data=new Float32Array(3*(tiles+lamps.length)*4);
+    lamps.forEach(({position,color,radius,intensity,aim,edge},n)=>{
         // Every lamp shines from the middle of its tile. A wall lamp's own casing
-        // surrounds it, and half a tile around the light casts no shadow.
-        const [px,py]=position.map(v=>(Math.floor(v/24)+.5)*24), pz=position[2];
-        const size=Math.min(7,1.5+radius*.035), range=1.5*radius, power=color.map(c=>c*c*intensity*radius*7);
-        data.set([px,py,pz,size,...power,range],4*(3*tiles+2*n));
+        // surrounds it, and half a tile around the light casts no shadow. A beam
+        // starts at its own small lens.
+        const [px,py]=aim ? position : position.map(v=>(Math.floor(v/24)+.5)*24), pz=position[2];
+        const size=aim ? 2.5 : Math.min(7,1.5+radius*.035), range=1.5*radius, power=color.map(c=>c*c*intensity*radius*7);
+        data.set([px,py,pz,size,...power,range,...(aim ?? [0,0,0]),edge ?? -2],12*(tiles+n));
         const span=(v,unit,far,last)=>[Math.max(0,Math.floor((v-far)/unit)),Math.min(last-1,Math.floor((v+far)/unit))];
         const [x0,x1]=span(px,24,range,w), [y0,y1]=span(py,24,range,h), [z0,z1]=span(pz,20,range/1.633,d);
         for (let z=z0;z<=z1;z++) for (let y=y0;y<=y1;y++) for (let x=x0;x<=x1;x++) {
             // From the nearest point of the tile, so no lamp starts at an edge.
             const away=[[px,x*24,24,1],[py,y*24,24,1],[pz,z*20,20,1.633]].map(([v,low,size,k])=>Math.max(low-v,0,v-low-size)*k);
             const far=Math.hypot(...away);
-            if (far>=range) continue;
+            if (far>=range || (aim && misses([px,py,pz],aim,edge,[24*x+12,24*y+12,20*z+10]))) continue;
             const i=x+w*(y+h*z), share=Math.max(...power)*(1-(far/range)**2)**2/(far*far+144);
             if (!found.has(i)) found.set(i,[]);
             found.get(i).push([share,n+1]);
