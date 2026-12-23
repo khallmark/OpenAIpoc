@@ -38,7 +38,7 @@ BANKS = {
 
 def hooded_console(p, bank):
     """A wide blue hood with a bank of lights over a narrower plinth."""
-    M = surfaces(p, plinth=("black", 0x2A3E54), shell=("enamel", 0x3C82D4), roof=("steel", 0x72747C), door=("enamel", 0x4D8ADB),
+    M = surfaces(p, plinth=("black", 0x171B21), shell=("enamel", 0x3C82D4), roof=("steel", 0x72747C), door=("black", 0x27333F),
                  shine=("plastic", 0x82CBFF), panel=("black", 0x16181C), yellow=("light", 0xE7C845, 0.7), red=("light", 0xD84A50, 0.7),
                  blue=("light", 0x5AC0E8, 0.7), pale=("light", 0x9AD8F8, 0.7), orange=("light", 0xF0A050, 0.7))
     inks = {"y": M.yellow, "r": M.red, "b": M.blue, "c": M.pale, "o": M.orange, "k": M.door}
@@ -48,7 +48,9 @@ def hooded_console(p, bank):
     with on(m, "front", 8):
         for s in (-1, 1):
             plate(m, s * 5.2 - 3, 1, s * 5.2 + 3, 7.6, 0.3, M.door)
-            patch(m, s * 5.2 - 2.2, 2, s * 5.2 + 2.2, 6.5, 0.36, M.shine)
+    for side in ("left", "right"):
+        with on(m, side, 9.4):
+            patch(m, -6.4, 0.8, 6.4, 8.2, 0.05, M.shine)
     side_prism(m, [(-11.8, 8.5), (11.2, 8.5), (11.4, 13.1), (4.2, 19.3), (-5, 20.2), (-11.8, 14)], -11.8, 11.8, M.shell, 0.35)
     # The gray roof lies between the two slopes.
     side_prism(m, [(3.4, 19.2), (3.4, 19.65), (-4.7, 20.45), (-4.7, 20)], -10.9, 10.9, M.roof)
