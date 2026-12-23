@@ -586,12 +586,17 @@ vec3 lightSurface(vec3 paint) {
 #ifdef SURFACES
     guess=known==0;
 #endif
-    if(relit && finish==0 && !glazing && guess){
+    // Named paint keeps the baked lift, or dark coats come out darker than the art.
+    bool lifted=guess;
+#ifdef SURFACES
+    lifted=guess||known==2;
+#endif
+    if(relit && finish==0 && !glazing && lifted){
         // Name the mip level. An automatic one also reads the neighboring
         // pixels, which have no value here once they are discarded.
         vec2 size=vec2(textureSize(atlas,0));
         vec4 m=textureLod(materials,paintUV()*(size.x/2048.)/size,log2(max(.001,span*(size.x/2048.))));
-        shadingNormal=mappedNormal(normal,world*vec3(1.,1.,1.633),uv,(m.rg-.502)*1.25);
+        if(guess)shadingNormal=mappedNormal(normal,world*vec3(1.,1.,1.633),uv,(m.rg-.502)*1.25);
         paint*=mix(1.,m.b*1.992,.6);
     }
     vec3 p=lightSpace(world);
@@ -618,6 +623,10 @@ vec3 lightSurface(vec3 paint) {
         // Alien floors are always wet, but the props on them are not.
         float level=glazing || (profile==2 && coating>=0) ? 0. : smoothstep(.88,.995,normal.z);
         float pool=puddles(world.xy)*level;
+#ifdef SURFACES
+        // Grass and leaves get wet, but the water sinks in.
+        if (known==14 || known==16) pool=0.;
+#endif
         // Organic alien floors glisten without rain.
         float soak=profile==2 ? .55*level*(.35+.65*pool) : wet*exposure*(glazing ? 0. : 1.-glass);
         paint*=1.-soak*(.16+.32*pool);
