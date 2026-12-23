@@ -3,10 +3,10 @@ name: Publish OpenApoc viewers
 on:
   pull_request:
     branches: [develop]
-    paths: ['tools/city-explorer/**', '.github/workflows/pages.yml']
+    paths: ['tools/city-explorer/**', '.github/workflows/pages*.yml']
   push:
     branches: [develop]
-    paths: ['tools/city-explorer/**', '.github/workflows/pages.yml']
+    paths: ['tools/city-explorer/**', '.github/workflows/pages*.yml']
   workflow_dispatch:
 
 permissions:
@@ -66,14 +66,14 @@ jobs:
   deploy:
     needs: build
     if: needs.build.outputs.enabled == 'true'
-    runs-on: ubuntu-latest
-    concurrency: pages
+    # Keep every waiting build. By default a late, older build cancels a newer
+    # one that is still waiting.
+    concurrency:
+      group: pages
+      queue: max
     permissions:
+      contents: read
+      deployments: read
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.publish.outputs.page_url }}
-    steps:
-      - id: publish
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5
+    uses: ./.github/workflows/pages-deploy.yml
