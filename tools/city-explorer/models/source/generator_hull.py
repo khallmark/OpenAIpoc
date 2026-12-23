@@ -21,11 +21,10 @@ def tile(name, upper, side, row):
         def look(piece, *args, **options):
             return material(f"{name}.{piece}", *args, **options).name
 
-        cowl = look("cowl.plate", 0x717986, 0.4, 0.35, bevel=0.1)
-        # The sprites draw gunmetal between bright rings, nearly black below.
-        body = look("hull.plate", 0x44444A if upper else 0x2E2E32 if not left else 0x696971, 0.45, 0.35, bevel=0.1)
-        slot = look("slot.dark", 0x1C1C1F if upper or not left else 0x303034, 0.6, 0.2, bevel=0)
-        deep = look("deep.dark", 0x36363A if left and not upper else 0x222225, 0.6, 0.2, bevel=0)
+        cowl = look("cowl.plate", *COWL, bevel=0.1)
+        body = look("hull.plate", *(HULL if upper else LOWER), bevel=0.1)
+        slot = look("slot.dark", *SLOT, bevel=0)
+        deep = look("deep.dark", *SLOT, bevel=0)
         m = tiled(name)
 
         def across(u):
@@ -66,8 +65,8 @@ def tile(name, upper, side, row):
         profile = {"front": FRONT, "middle": MIDDLE, "back": BACK}[row]
         if row != "middle":
             # The sprites light the upper panels and leave the lower ones dark.
-            rib = look("rib.plate", 0x494951 if left and not upper else 0x2E2E32, 0.45, 0.3, bevel=0.1)
-            vents = (lambda i: (body, slot)) if upper else (lambda i: rib if i % 2 else deep)
+            rib = look("rib.plate", *(PANEL if upper else LOWER), bevel=0.1)
+            vents = (lambda i: (rib, slot)) if upper else (lambda i: rib if i % 2 else deep)
         if row == "front":
             white = look("grille.paint", 0xFFFFFF, 0.95, custom=grille, bevel=0)
         rust = look("rust.paint", 0x8A4A22, 0.85, bevel=0) if upper and row == "middle" else None
