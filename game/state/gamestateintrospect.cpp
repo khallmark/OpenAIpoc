@@ -1444,6 +1444,94 @@ UString introspectGameState(GameState &state, const UString &query)
 	return "";
 }
 
+UString traceCityStep(const GameState &state)
+{
+	uint64_t hash = 14695981039346656037ull;
+	const auto bytes = [&hash](const void *data, size_t size)
+	{
+		for (size_t i = 0; i < size; i++)
+		{
+			hash = (hash ^ static_cast<const uint8_t *>(data)[i]) * 1099511628211ull;
+		}
+	};
+	const auto number = [&bytes](auto value) { bytes(&value, sizeof(value)); };
+	const auto vector = [&number](const auto &v)
+	{
+		number(v.x);
+		number(v.y);
+		number(v.z);
+	};
+	const auto text = [&bytes, &number](const UString &s)
+	{
+		number(s.size());
+		bytes(s.data(), s.size());
+	};
+
+	UString owned;
+	const auto player = state.getPlayer();
+	for (const auto &[id, v] : state.vehicles)
+	{
+		text(id);
+		text(v->type.id);
+		text(v->owner.id);
+		text(v->city.id);
+		text(v->currentBuilding.id);
+		vector(v->position);
+		vector(v->goalPosition);
+		vector(v->velocity);
+		number(v->facing);
+		number(v->goalFacing);
+		number(v->health);
+		number(v->shield);
+		number(v->crashed);
+		number(v->falling);
+		number(v->goalWaypoints.size());
+		for (const auto &waypoint : v->goalWaypoints)
+		{
+			vector(waypoint);
+		}
+		UString gear;
+		for (const auto &e : v->equipment)
+		{
+			text(e->type.id);
+			number(e->equippedPosition.x);
+			number(e->equippedPosition.y);
+			number(e->ammo);
+			gear += format("{0}{1}@{2},{3}:{4}", gear.empty() ? "" : "+", e->type.id,
+			               e->equippedPosition.x, e->equippedPosition.y, e->ammo);
+		}
+		number(v->missions.size());
+		for (const auto &m : v->missions)
+		{
+			number(static_cast<int>(m.type));
+			vector(m.targetLocation);
+			number(m.currentPlannedPath.size());
+			for (const auto &step : m.currentPlannedPath)
+			{
+				vector(step);
+			}
+		}
+		if (v->owner != player)
+		{
+			continue;
+		}
+		UString mission = "none";
+		if (!v->missions.empty())
+		{
+			const auto &m = v->missions.front();
+			mission = format("{0}>{1},{2},{3}/{4}", static_cast<int>(m.type), m.targetLocation.x,
+			                 m.targetLocation.y, m.targetLocation.z, m.currentPlannedPath.size());
+		}
+		owned += format(" {0}={1},{2},{3};facing={4};health={5};mission={6};gear={7}", id,
+		                v->position.x, v->position.y, v->position.z, v->facing, v->health, mission,
+		                gear.empty() ? UString("-") : gear);
+	}
+	uint64_t rng[2];
+	state.rng.getState(rng);
+	return format("tick={0} rng={1},{2} vehicles={3} hash={4}{5}", state.gameTime.getTicks(),
+	              rng[0], rng[1], state.vehicles.size(), hash, owned);
+}
+
 void registerGameStateIntrospection(const sp<GameState> &state)
 {
 	std::weak_ptr<GameState> weak = state;

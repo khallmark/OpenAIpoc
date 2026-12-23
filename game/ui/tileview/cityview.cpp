@@ -2203,6 +2203,33 @@ void CityView::registerCityViewIntrospection()
 		    }
 		    const auto q = to_lower(query);
 		    auto gameState = weakState.lock();
+		    // "fence <tick>": pause at the first update boundary at or after this tick.
+		    if (gameState && q.substr(0, 6) == "fence ")
+		    {
+			    view->harnessFence = std::strtoull(q.c_str() + 6, nullptr, 10);
+			    return format("fence={0} ticks={1}", view->harnessFence,
+			                  gameState->gameTime.getTicks());
+		    }
+		    // "trace <path>": log one line per completed update; "trace off" closes the file.
+		    if (gameState && q.substr(0, 6) == "trace ")
+		    {
+			    if (view->harnessTrace.is_open())
+			    {
+				    view->harnessTrace.close();
+			    }
+			    if (q == "trace off")
+			    {
+				    return UString("trace=off");
+			    }
+			    view->harnessTrace.clear();
+			    view->harnessTrace.open(query.substr(6), std::ios::trunc);
+			    if (!view->harnessTrace)
+			    {
+				    return UString("trace=failed");
+			    }
+			    view->harnessTrace << traceCityStep(*gameState) << '\n';
+			    return format("trace={0}", query.substr(6));
+		    }
 		    if (gameState && q == "owned_craft_rows")
 		    {
 			    const auto list = view->uiTabs[1]->findControl("OWNED_VEHICLE_LIST");
@@ -2774,6 +2801,14 @@ void CityView::update()
 	unsigned int ticks = 0;
 	int day = state->gameTime.getDay();
 	bool turbo = false;
+	const auto ticksBefore = state->gameTime.getTicks();
+	// Stop between whole updates. Shortening the last step to land on the exact tick would
+	// change the simulation being compared.
+	if (harnessFence && ticksBefore >= harnessFence)
+	{
+		harnessFence = 0;
+		setUpdateSpeed(CityUpdateSpeed::Pause);
+	}
 	switch (this->updateSpeed)
 	{
 		case CityUpdateSpeed::Pause:
@@ -2833,6 +2868,11 @@ void CityView::update()
 			ticks -= ticksPerUpdate;
 		}
 		state->current_city->map->lastSimStep = std::chrono::steady_clock::now();
+	}
+
+	if (harnessTrace.is_open() && state->gameTime.getTicks() != ticksBefore)
+	{
+		harnessTrace << traceCityStep(*state) << '\n';
 	}
 
 	// Switch dimensions
