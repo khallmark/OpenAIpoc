@@ -85,34 +85,36 @@ def pedestal(name, column, white, tap, broken=False):
     return build
 
 
-def sink_unit():
-    look = Home("blue-sink-unit")
-    blue = look.new("case.paint", 0x8AAEDB, 0.3)
-    white = look.new("top.paint", 0xEFEFEF, 0.16)
-    inside = look.new("shelf.paint", 0xC3DBEB, 0.45, bevel=0)
-    w, d, h = 8, 7.5, 16
-    m = Mesh("sink")
-    # The sides, the back and the front frame; the two shelves are real openings.
-    xs = (-w, 1 - w, w - 1, w)
-    m.f([m.v(p) for p in ((-w, d, 0), (-w, -d, 0), (-w, -d, h - 1.4), (-w, d, h - 1.4))], blue, False)
-    m.f([m.v(p) for p in ((w, -d, 0), (w, d, 0), (w, d, h - 1.4), (w, -d, h - 1.4))], blue, False)
-    pane(m, blue, -w, w, 0, h - 1.4, d, back=True)
-    for a, b in ((0, 1), (2, 3)):
-        pane(m, blue, xs[a], xs[b], 0, h - 1.4, -d)
-    for z0, z1 in ((0, 1.7), (6.4, 7.7), (11.6, h - 1.4)):
-        pane(m, blue, xs[1], xs[2], z0, z1, -d)
-    x0, x1, back = xs[1], xs[2], d - 1
-    for z0, z1 in ((1.7, 6.4), (7.7, 11.6)):
-        quad = lambda *p: m.f([m.v(q) for q in p], inside, False)
-        pane(m, inside, x0, x1, z0, z1, back)
-        quad((x0, -d, z0), (x1, -d, z0), (x1, back, z0), (x0, back, z0))
-        quad((x0, back, z1), (x1, back, z1), (x1, -d, z1), (x0, -d, z1))
-        quad((x0, -d, z0), (x0, back, z0), (x0, back, z1), (x0, -d, z1))
-        quad((x1, back, z0), (x1, -d, z0), (x1, -d, z1), (x1, back, z1))
-    tap = look.new("tap.trim", 0xA4B4D6, 0.22, 0.7, bevel=0.06)
-    bowl_top(m, white, white, w + 0.25, d + 0.25, h, (5.8, 4.5, 1.5), 3.6, tap, (0, -1.3), steps=1)
-    mixer(m, tap, (0, 5.6, h), 1.15)
-    finish(m.object())
+def sink_unit(name, shelf):
+    def build():
+        look = Home(name)
+        blue = look.new("case.paint", 0x8AAEDB, 0.3)
+        white = look.new("top.paint", 0xEFEFEF, 0.16)
+        inside = look.new("shelf.paint", shelf, 0.45, bevel=0)
+        w, d, h = 8, 7.5, 16
+        m = Mesh("sink")
+        # The sides, the back and the front frame; the two shelves are real openings.
+        xs = (-w, 1 - w, w - 1, w)
+        m.f([m.v(p) for p in ((-w, d, 0), (-w, -d, 0), (-w, -d, h - 1.4), (-w, d, h - 1.4))], blue, False)
+        m.f([m.v(p) for p in ((w, -d, 0), (w, d, 0), (w, d, h - 1.4), (w, -d, h - 1.4))], blue, False)
+        pane(m, blue, -w, w, 0, h - 1.4, d, back=True)
+        for a, b in ((0, 1), (2, 3)):
+            pane(m, blue, xs[a], xs[b], 0, h - 1.4, -d)
+        for z0, z1 in ((0, 1.7), (6.4, 7.7), (11.6, h - 1.4)):
+            pane(m, blue, xs[1], xs[2], z0, z1, -d)
+        x0, x1, back = xs[1], xs[2], d - 1
+        for z0, z1 in ((1.7, 6.4), (7.7, 11.6)):
+            quad = lambda *p: m.f([m.v(q) for q in p], inside, False)
+            pane(m, inside, x0, x1, z0, z1, back)
+            quad((x0, -d, z0), (x1, -d, z0), (x1, back, z0), (x0, back, z0))
+            quad((x0, back, z1), (x1, back, z1), (x1, -d, z1), (x0, -d, z1))
+            quad((x0, -d, z0), (x0, back, z0), (x0, back, z1), (x0, -d, z1))
+            quad((x1, back, z0), (x1, -d, z0), (x1, -d, z1), (x1, back, z1))
+        tap = look.new("tap.trim", 0xA4B4D6, 0.22, 0.7, bevel=0.06)
+        bowl_top(m, white, white, w + 0.25, d + 0.25, h, (5.8, 4.5, 1.5), 3.6, tap, (0, -1.3), steps=1)
+        mixer(m, tap, (0, 5.6, h), 1.15)
+        finish(m.object())
+    return build
 
 
 MODELS = {
@@ -126,5 +128,7 @@ MODELS = {
     "peach-tiled-basin": prop(tiled("peach-tiled-basin", 0xE6BA90, 0xC4C08E, 0xB0966C, 0xDCDC9E, 0xEFEFEF, soap=0xC98A4C, towel=(0x9E180C, 0x3A2014)), "35F15", "back", "red panel, taken for a towel"),
     "pedestal-basin": prop(pedestal("pedestal-basin", 0x8AAEDB, 0xEFEFEF, 0xB8C0C0), "14F60 15F113", "back"),
     "broken-pedestal-basin": prop(pedestal("broken-pedestal-basin", 0xDBB68E, 0xA6A69E, 0xA67961, broken=True), "28F196", "back", "shape of the chips", "surface without its dirt"),
-    "blue-sink-unit": prop(sink_unit, "14F56 14F57 15F123 15F124", "back", "shelves in full light"),
+    # The sprites that face the other way show dark shelves.
+    "blue-sink-unit": prop(sink_unit("blue-sink-unit", 0xC3DBEB), "14F56 15F123", "back"),
+    "blue-sink-unit-dark": prop(sink_unit("blue-sink-unit-dark", 0x2E3236), "14F57 15F124", "back"),
 }
