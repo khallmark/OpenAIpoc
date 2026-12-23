@@ -23,7 +23,7 @@ const files=[stone,wood,metal,glass,paint,cloth,plants,light];
 // The baked files hold these numbers, so only add at the end. 0 is unknown. The
 // props use the same list, without the painted lights.
 export const names=[null,'matte','paint','chrome','steel','wood','fabric','leather','plastic','glaze','glass',
-    'stone','paper','gold','leaf','marble','foliage','light'];
+    'stone','paper','gold','leaf','marble','foliage','light','crosswood'];
 export const number=name=>{
     const n=names.indexOf(name);
     if (n<1) throw Error(`Unknown material ${name}`);

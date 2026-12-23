@@ -368,7 +368,7 @@ ${named?` if(known>0){
  horizon=mix(horizon,vec3(.42,.49,.58)*(1.-.65*night),wet*.6);
  horizon+=key*(1.-night)*visibility*pow(max(0.,dot(ray,sun)),12.)*.35;
  vec3 rgb=lit+horizon*gloss*(.06+.46*fresnel)*(.65+.55*smoothstep(-.25,.32,ray.z));
-${named?` if(known>0&&known<17){
+${named?` if(known>0&&known!=17){
   // A wet road still mirrors the sky through its film of water.
   vec3 water=horizon*film*.76*(.06+.46*fresnel)*(.65+.55*smoothstep(-.25,.32,ray.z));
   rgb=surfaceLight(albedo,n,sky*ao,key,visibility,1.-night,horizon)+water;
@@ -574,7 +574,7 @@ void main(){
  if(passView==0){
   // The painted color shapes the light a surface throws back.
   vec3 n=normalize(normal/vec3(1.,1.,.81649658)), local=nearbyLight(world,n)*(.3+.7*min(rgb,1.));
-${named?`  if(known>0&&known<17&&known!=10&&nearbyCount>0){
+${named?`  if(known>0&&known!=17&&known!=10&&nearbyCount>0){
    vec3 eye=flight?normalize((center-world)*vec3(1.,1.,nearbyRise)):normalize(vec3(angle.xy*angle.w/nearbyRise,angle.z));
    local=toDisplay(toLinear(local)+nearbySheen(world,n,eye,toLinear(min(rgb,1.)),finishes[known-1]));
   }
