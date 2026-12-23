@@ -75,8 +75,9 @@ const pack=parts=>parts.map(({data,motion,model})=>{
 });
 export const enhance=(parts,copy)=>pack(shade(parts,copy));
 
-// The part of a shaded object inside one map tile, or up to `over` units past its sides.
-function cut(parts, origin, over=0) {
+// The part of a shaded object inside one map tile, or up to `over` units past its
+// sides, and in the storeys it `rises` over.
+function cut(parts, origin, over=0, rises=0) {
     return parts.map(({data,motion,model})=>{
         const out=[];
         for (let i=0;i<data.length;i+=42) {
@@ -84,7 +85,7 @@ function cut(parts, origin, over=0) {
             for (let axis=0;axis<3 && poly.length;axis++) {
                 const low=origin[axis]*(axis===2 ? 20 : 24), past=axis===2 ? 0 : over;
                 poly=clip(poly,axis,low-past,1);
-                if (poly.length) poly=clip(poly,axis,low+past+(axis===2 ? 20 : 24),-1);
+                if (poly.length) poly=clip(poly,axis,low+past+(axis===2 ? 20*(1+rises) : 24),-1);
                 poly=poly.map(p=>p.map((v,k)=>k===axis ? v-low : v));
             }
             for (let j=2;j<poly.length;j++) out.push(...poly[0],...poly[j-1],...poly[j]);
@@ -94,15 +95,17 @@ function cut(parts, origin, over=0) {
 }
 
 // One set of parts for each tile of an object that spans several. `body` is a
-// model from the library, already in place.
-export function enhanceWhole(parts, {name,yaw,span}, origins, body) {
+// model from the library, already in place. `rises` counts the storeys the object
+// stands into above its own tiles. Its top tile draws that part.
+export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, body) {
+    const span=[w,d,h+rises];
     const whole=parts ? shade(parts,{name,yaw,span}) : [];
     if (body) {
         // It joins the part that stands still. The others move.
         const {data,model}=shadeModel(body,{name,yaw,span}), [still={data:[],motion:null}]=whole;
         whole[0]={...still,data:still.data.concat(data),model};
     }
-    return origins.map(origin=>pack(cut(whole,origin,kinds.get(name).over)));
+    return origins.map(origin=>pack(cut(whole,origin,kinds.get(name).over,origin[2]===h-1 ? rises : 0)));
 }
 
 // A library model brings its own normals and pictures.
