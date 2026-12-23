@@ -739,7 +739,7 @@ vec3 lightMaterial(vec3 paint, int number) {
         vec3 roomGlow=mix(vec3(1.,.63,.27),vec3(.78,.9,1.),step(.5,fract(sin(dot(floor(world/vec3(24.,24.,20.)),vec3(12.9,78.2,37.7)))*437.6)));
         rgb=mix(rgb,roomGlow*(.55+.45*paint.b),pane*.72*glow);
         // Saturated cells on alien tissue and craft hulls glow and pulse
-        // in the composite pass. A library model marked `dull` is only painted so.
+        // in the composite pass. A library model marked dull is only painted so.
         bool dull=coating==16 && grainway.x>=0. && grainway.y>0.;
         emission=!dull && (profile==2 || profile==3) ? vividOf(paint)*(profile==2 ? 1. : .7) : 0.;
         emission=max(emission,lamp*night);
