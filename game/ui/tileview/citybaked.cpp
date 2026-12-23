@@ -77,7 +77,7 @@ BakedCity BakedCity::decode(std::istream &input)
 			for (int i = 0; i < 4; i++)
 			{
 				auto p = v.data() + 7 * i;
-				if (p[3] != v[3] || p[6] != v[6] || p[6] < 0 || p[6] > 5 || p[4] < 0 ||
+				if (p[3] != v[3] || p[6] != v[6] || p[6] < 0 || p[6] > 13 || p[4] < 0 ||
 				    p[4] >= 4096 || p[5] < 0 || unsigned(p[5]) >= area / 4096)
 					throw std::runtime_error("Invalid MPD3 material");
 				quad.points[i] = {p[0] / 128., p[1] / 128., p[2] / 128.};
@@ -108,6 +108,9 @@ BakedCity BakedCity::decode(std::istream &input)
 	std::istringstream stream(json);
 	boost::property_tree::ptree presets;
 	boost::property_tree::read_json(stream, presets);
+	// The Alien Dimension lists its sites, too.
+	if (auto views = presets.get_child_optional("views"))
+		presets = boost::property_tree::ptree(*views);
 	for (auto &[key, row] : presets)
 	{
 		if (row.size() != 7)

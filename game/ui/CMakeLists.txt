@@ -282,6 +282,9 @@ if(CITY_RENDERER_JS)
 			set(live3d_dir "${CMAKE_BINARY_DIR}/mods/live3d")
 			set(model_shaders "${CMAKE_CURRENT_BINARY_DIR}/live3d/modelshaders.h")
 			set(live_shaders "${CMAKE_CURRENT_BINARY_DIR}/live3d/cityshaders.h")
+			file(GLOB alien_inputs CONFIGURE_DEPENDS "${city_dir}/alien/*.mjs")
+			list(APPEND shader_inputs ${alien_inputs} "${city_dir}/murk.js"
+				"${city_dir}/reflections.js")
 			file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/live3d")
 			add_custom_command(OUTPUT "${live_shaders}"
 				COMMAND ${CITY_NODE} "${shader_baker}" "${CITY_RENDERER_JS}" "${live_shaders}" live
@@ -292,18 +295,20 @@ if(CITY_RENDERER_JS)
 					"${city_dir}/portals.js"
 					${shader_inputs} VERBATIM)
 			add_library(OpenApoc_Live3d MODULE EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp
-				tileview/live3d/air.cpp tileview/live3d/fleet.cpp tileview/live3d/gates.cpp
-				tileview/citygl.cpp
+				tileview/live3d/air.cpp tileview/live3d/alien.cpp tileview/live3d/fleet.cpp
+				tileview/live3d/gates.cpp tileview/citybaked.cpp tileview/citygl.cpp
 				tileview/citylight.cpp ${CITY_MODEL_SOURCES} "${live_shaders}" "${model_shaders}")
 			add_dependencies(OpenApoc_Live3d city_models)
 			target_include_directories(OpenApoc_Live3d PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/live3d"
 				"${CMAKE_CURRENT_BINARY_DIR}")
 			target_compile_definitions(OpenApoc_Live3d PRIVATE CITY_GLES)
-			target_link_libraries(OpenApoc_Live3d PRIVATE OpenApoc_Library Threads::Threads
-				OpenGL::GLES3 OpenGL::EGL SDL2::SDL2)
+			target_link_libraries(OpenApoc_Live3d PRIVATE OpenApoc_Library OpenApoc_Miniz
+				Threads::Threads OpenGL::GLES3 OpenGL::EGL SDL2::SDL2)
 			set_target_properties(OpenApoc_Live3d PROPERTIES OUTPUT_NAME tiles PREFIX ""
 				LIBRARY_OUTPUT_DIRECTORY "$<1:${live3d_dir}>")
 			configure_file(tileview/live3d/modinfo.xml "${live3d_dir}/modinfo.xml" COPYONLY)
+			# The viewer's scene of the Alien Dimension. The game has no copy of its own.
+			configure_file("${city_dir}/scenes/city-alien.bin" "${live3d_dir}/city-alien.bin" COPYONLY)
 			# The live battle, from the ground viewer's renderer.
 			file(GLOB ground_inputs CONFIGURE_DEPENDS "${city_dir}/ground/*.js")
 			set(battle_baker "${CMAKE_SOURCE_DIR}/tools/bake_battle_shaders.mjs")

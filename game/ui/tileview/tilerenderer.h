@@ -165,6 +165,9 @@ extern "C"
 		const OALight *lights;
 		int32_t lightCount;
 		double seconds; // of the game's clock, for what turns and flickers
+		// The Alien Dimension as it was before any damage, like city.layout. Null in the human
+		// city.
+		const int32_t *untouched;
 	} OASceneFrame;
 
 	typedef struct OATileRendererV2

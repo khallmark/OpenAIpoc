@@ -248,6 +248,7 @@ struct CityGL::State : ExplorerGL
 	GLuint program = 0, detail = 0, modelTexture = 0;
 	std::array<GLuint, 3> buffers{};
 	const CityMesh *city = nullptr;
+	bool alien = false;
 	GLuint fast = 0, fleet = 0, craft = 0, effects = 0, trails = 0;
 	std::vector<Colour> colours;
 	int swatchShift = -1;
@@ -329,10 +330,9 @@ struct CityGL::State : ExplorerGL
 			}
 	}
 
-	void geometry(const CityMesh &mesh, bool compact)
+	void tiles(const CityMesh &mesh)
 	{
 		chunks.clear();
-		instances.clear();
 		// Match the JS order as well as the geometry: coplanar faces use GL_LESS.
 		std::array<std::vector<const CityMesh::Face *>, 400> groups;
 		for (auto &f : mesh.faces)
@@ -369,6 +369,12 @@ struct CityGL::State : ExplorerGL
 		buffer(GL_ARRAY_BUFFER, buffers[0], vertices);
 		buffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1], indices);
 		attributes(GL_UNSIGNED_SHORT, sizeof(RectVertex));
+	}
+
+	void geometry(const CityMesh &mesh, bool compact)
+	{
+		tiles(mesh);
+		instances.clear();
 		if (!detail)
 			glGenVertexArrays(1, &detail);
 		glBindVertexArray(detail);
@@ -414,6 +420,7 @@ struct CityGL::State : ExplorerGL
 				auto id = instances.size() - 1;
 				Vec3<float> p = item.center;
 				data[id] = {p.x, p.y, p.z, float(item.rotation), float(known.first - first)};
+				data[id][7] = float(item.levels);
 				ids.insert(ids.end(), n, id);
 				if (!inserted)
 					continue;
@@ -714,8 +721,13 @@ struct CityGL::State : ExplorerGL
 	{
 		if (lightMap)
 			return true;
-		caster = link(cityVertex, "#version 300 es\nvoid main(){}");
-		holed = link(cityVertex, cellFragment);
+		const char *vertex = cityVertex, *holes = cellFragment;
+#ifdef CITY_DEPTH
+		if (alien)
+			std::tie(vertex, holes) = std::pair{alienVertex, alienHoled};
+#endif
+		caster = link(vertex, "#version 300 es\nvoid main(){}");
+		holed = link(vertex, holes);
 		if (!caster || !holed)
 			return false;
 		for (auto p : {caster, holed})
@@ -730,8 +742,9 @@ struct CityGL::State : ExplorerGL
 		}
 		texture(5, GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR);
 		glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, 3);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA,
-		             GL_UNSIGNED_BYTE, map.relief.data());
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth,
+		             int(map.relief.size() / (4 * atlasWidth)), 0, GL_RGBA, GL_UNSIGNED_BYTE,
+		             map.relief.data());
 		glGenerateMipmap(GL_TEXTURE_2D);
 		texture(6, GL_TEXTURE_3D, GL_LINEAR_MIPMAP_LINEAR);
 		glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAX_LEVEL, 1);
@@ -776,6 +789,21 @@ struct CityGL::State : ExplorerGL
 	{
 		glUseProgram(program);
 		glBindVertexArray(0);
+#ifdef CITY_DEPTH
+		if (alien)
+		{
+			// Its shapes and paint never change, only the tiles that close the cuts.
+			tiles(next);
+			fill(map);
+			glActiveTexture(GL_TEXTURE0);
+			city = &next;
+			lightMap = &map;
+			sunDirection = INFINITY;
+			kept = false;
+			last.clear();
+			return;
+		}
+#endif
 		geometry(next, compact);
 		glActiveTexture(GL_TEXTURE1);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, 3200, 3200, 0, GL_RED, GL_UNSIGNED_BYTE,
@@ -902,13 +930,15 @@ void main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);})"
 			                R"(#version 300 es
 precision highp float;
 uniform vec2 size;
+uniform bool alien;
 out vec4 color;
 void main(){
  vec2 p=gl_FragCoord.xy/size;
  float radius=length(vec2(p.x-.5,.45-p.y))/length(vec2(.5,.55));
- vec3 mid=vec3(16.,30.,48.);
- color=vec4((radius<.71?mix(mid,vec3(40.,63.,84.),1.-radius/.71)
-                       :mix(mid,vec3(12.,23.,38.),min((radius-.71)/.29,1.)))/255.,1.);
+ // From the middle to the rim, as .city and .alien in explore.template.
+ mat3 tone=alien?mat3(58.,49.,72.,27.,23.,40.,18.,15.,28.):mat3(40.,63.,84.,16.,30.,48.,12.,23.,38.);
+ color=vec4((radius<.71?mix(tone[1],tone[0],1.-radius/.71)
+                       :mix(tone[1],tone[2],min((radius-.71)/.29,1.)))/255.,1.);
 })");
 			if (!backdrop)
 				return nullptr;
@@ -918,10 +948,12 @@ void main(){
 		}
 		glUseProgram(backdrop);
 		glUniform2f(glGetUniformLocation(backdrop, "size"), viewport.x, viewport.y);
+		glUniform1i(glGetUniformLocation(backdrop, "alien"), alien);
 		glDisable(GL_DEPTH_TEST);
 		glDisable(GL_CULL_FACE);
 		glEnable(GL_BLEND);
-		glBlendFunc(GL_ONE_MINUS_DST_ALPHA, GL_DST_ALPHA);
+		// The fog of the Alien Dimension leaves premultiplied colours there.
+		glBlendFunc(GL_ONE_MINUS_DST_ALPHA, alien ? GL_ONE : GL_DST_ALPHA);
 		glBindVertexArray(screen);
 		glDrawArrays(GL_TRIANGLES, 0, 3);
 		glBindVertexArray(0);
@@ -1056,19 +1088,22 @@ void main(){
 	}
 
 	// Upload a value for each cell, and for the hand-made surfaces in it that of their owner.
+	// The Alien Dimension's shapes have values of their own, in the second half. Those of one
+	// tile find them above the ten levels of the others.
 	void upload(Cells &to, const std::vector<uint8_t> &values, const std::vector<int> &owner)
 	{
-		std::vector<uint8_t> owned(values.size());
+		std::vector<uint8_t> owned(owner.size());
 		for (size_t i = 0; i < owned.size(); i++)
 			owned[i] = owner[i] < 0 ? 0 : values[owner[i]];
+		owned.insert(owned.end(), values.begin() + owner.size(), values.end());
 		for (int i = 0; i < 2; i++)
 		{
 			if (!to[i])
 				to[i] = texture(8, GL_TEXTURE_3D, GL_NEAREST);
 			glActiveTexture(GL_TEXTURE8);
 			glBindTexture(GL_TEXTURE_3D, to[i]);
-			glTexImage3D(GL_TEXTURE_3D, 0, GL_R8UI, 100, 100, 10, 0, GL_RED_INTEGER,
-			             GL_UNSIGNED_BYTE, (i ? owned : values).data());
+			glTexImage3D(GL_TEXTURE_3D, 0, GL_R8UI, 100, 100, i ? int(owned.size() / 10000) : 10, 0,
+			             GL_RED_INTEGER, GL_UNSIGNED_BYTE, (i ? owned : values).data());
 		}
 		glActiveTexture(GL_TEXTURE0);
 	}
@@ -1509,13 +1544,19 @@ void main(){
 	{
 		this->compact = compact;
 		city = &mesh;
+#ifdef CITY_DEPTH
+		// The live view shows only one published scene, that of the Alien Dimension.
+		alien = !mesh.scene.swatches.empty();
+		program = alien ? link(alienVertex, alienFragment) : link(cityVertex, cityFragment);
+#else
 		program = link(cityVertex, cityFragment);
+#endif
 		if (!program)
 			return false;
 #ifdef CITY_DEPTH
-		nearest = link(cityVertex, cityDepth);
-		fallen = link(cityVertex, cityFallen);
-		solid = link(cityVertex, "#version 300 es\nvoid main(){}");
+		nearest = alien ? link(alienVertex, alienDepth) : link(cityVertex, cityDepth);
+		fallen = alien ? link(alienVertex, alienFallen) : link(cityVertex, cityFallen);
+		solid = link(alien ? alienVertex : cityVertex, "#version 300 es\nvoid main(){}");
 		if (!nearest || !fallen || !solid)
 			return false;
 #endif

@@ -42,7 +42,8 @@ struct CityLightMap
 	std::vector<uint8_t> relief;   // the atlas's slopes, tone and evening glow, RGBA
 	std::vector<Vec3<float>> rooftops;
 
+	// `cleared` marks the cells of 100 x 100 x 10 that lost their surfaces.
 	CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
-	             const std::vector<Colour> &dusk);
+	             const std::vector<Colour> &dusk, const std::vector<uint8_t> *cleared = nullptr);
 };
 } // namespace OpenApoc

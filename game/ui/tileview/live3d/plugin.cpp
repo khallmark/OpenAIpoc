@@ -1,6 +1,7 @@
 #include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/live3d/air.h"
+#include "game/ui/tileview/live3d/alien.h"
 #include "game/ui/tileview/live3d/fleet.h"
 #include <algorithm>
 #include <chrono>
@@ -33,37 +34,7 @@ std::vector<int> owners(const CityMesh &mesh)
 		}
 	for (const auto &item : mesh.scene.instances)
 	{
-		touched.clear();
-		for (const auto &q : item.model->quads)
-		{
-			Point p[4];
-			for (int i = 0; i < 4; i++)
-				p[i] = item.world(q.points[i]);
-			const auto steps = [](Point a, Point b)
-			{
-				return 1 + int(std::max({std::abs(a.x - b.x), std::abs(a.y - b.y),
-				                         std::abs(a.z - b.z)}) /
-				               8);
-			};
-			const int n = std::max(steps(p[0], p[1]), steps(p[3], p[2])),
-			          m = std::max(steps(p[0], p[3]), steps(p[1], p[2]));
-			for (int i = 0; i <= n; i++)
-				for (int j = 0; j <= m; j++)
-				{
-					const double u = double(i) / n, v = double(j) / m;
-					const Point at =
-					    (p[0] * (1 - u) + p[1] * u) * (1 - v) + (p[3] * (1 - u) + p[2] * u) * v;
-					if (at.x < 0 || at.y < 0 || at.z < 0 || at.x >= 3200 || at.y >= 3200 ||
-					    at.z >= 160)
-						continue;
-					const int cell =
-					    int(at.x) / 32 + 100 * (int(at.y) / 32) + 10000 * (int(at.z) / 16);
-					if (touched.empty() || touched.back() != cell)
-						touched.push_back(cell);
-				}
-		}
-		std::sort(touched.begin(), touched.end());
-		touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
+		item.visit(touched);
 		for (int cell : touched)
 			for (int other : touched)
 			{
@@ -188,6 +159,12 @@ struct View
 	std::vector<Colour> palette;
 	// The parts in the city being built or shown, and the game's own as of the last frame.
 	std::vector<int> requested, built, latest;
+	// Only in the Alien Dimension: the untouched map, and the viewer's scene of it.
+	std::vector<int> untouched;
+	up<AlienCity> alien;
+	Murk murk;
+	// The other city, once it was shown. Both stay, so that switching between them is quick.
+	up<View> other;
 	std::vector<uint8_t> gone;
 	std::chrono::steady_clock::time_point changed;
 	std::vector<Colour> day, dusk;
@@ -236,6 +213,8 @@ struct View
 				dusk.resize(256);
 				std::memcpy(day.data(), frame.dayPalette, 256 * 4);
 				std::memcpy(dusk.data(), frame.duskPalette, 256 * 4);
+				if (frame.untouched)
+					untouched.assign(frame.untouched, frame.untouched + 100000);
 			}
 			requested = latest;
 			pending =
@@ -244,6 +223,18 @@ struct View
 			               {
 				               auto next = mkup<City>();
 				               auto &mesh = next->mesh;
+				               if (!untouched.empty())
+				               {
+					               if (!alien)
+						               alien = mkup<AlienCity>(this->directory + "/city-alien.bin",
+						                                       tiles.data(), day, untouched);
+					               mesh = alien->build(layout);
+					               next->owner = alien->owner;
+					               const auto cleared = alien->cleared(layout);
+					               next->light = mkup<CityLightMap>(mesh, day, dusk, &cleared);
+					               next->ground = mkup<Ground>(mesh);
+					               return next;
+				               }
 				               loadCityTiles(mesh, tiles.data(), lots.data(), int(lots.size() / 4));
 				               mesh.layout = layout;
 				               mesh.build();
@@ -255,8 +246,9 @@ struct View
 				               return next;
 			               });
 		}
-		// The new city lacks the parts that are still falling.
-		if (!falls && pending.valid() && pending.wait_for(0ms) == std::future_status::ready)
+		// The new city lacks the parts that are still falling. In the first they are sprites.
+		if ((!this->city || !falls) && pending.valid() &&
+		    pending.wait_for(0ms) == std::future_status::ready)
 		{
 			last = std::exchange(this->city, pending.get());
 			built = requested;
@@ -268,9 +260,14 @@ struct View
 		}
 		if (this->city && moved)
 		{
-			gone.resize(100000);
-			for (int i = 0; i < 100000; i++)
-				gone[i] = latest[i] ? 1 : built[i] ? 2 : 0;
+			if (alien)
+				gone = alien->standing(latest, built);
+			else
+			{
+				gone.resize(100000);
+				for (int i = 0; i < 100000; i++)
+					gone[i] = latest[i] ? 1 : built[i] ? 2 : 0;
+			}
 			pixels = nullptr;
 		}
 		return this->city && !failed;
@@ -331,12 +328,22 @@ struct View
 		return all;
 	}
 
+	// The view of the city in this frame.
+	View &of(const OASceneFrame &frame)
+	{
+		if (latest.empty() || untouched.empty() == !frame.untouched)
+			return *this;
+		if (!other)
+			other = mkup<View>(directory.c_str());
+		return *other;
+	}
+
 	bool scene(OASceneFrame &frame, OATileImage &image)
 	{
 		if (failed || !ready(frame))
 			return false;
 		auto now = contents(frame);
-		const bool still = !frame.dynamic || frame.weather == OA_CLEAR;
+		const bool still = !frame.dynamic || (frame.weather == OA_CLEAR && !alien);
 		if (pixels && still && now == shown)
 		{
 			for (int i = 0; i < frame.objectCount; i++)
@@ -376,24 +383,48 @@ struct View
 		for (int i = 0; i < frame.objectCount; i++)
 		{
 			auto &object = frame.objects[i];
-			if (!object.cell || gone[object.cell - 1] != 2)
+			// What the alien scene built from tiles is gone in either half.
+			if (!object.cell || (gone[object.cell - 1] != 2 &&
+			                     (!alien || gone[AlienCity::cells + object.cell - 1] != 2)))
 				continue;
 			const int cell = object.cell - 1;
 			// A part has a second picture when something hangs over it.
 			if (falling.empty() || falling.back().cell != cell)
-				falling.push_back({cell, cell / 10000 * 16 + 8 - object.position[2]});
+			{
+				const float drop = cell / 10000 * 16 + 8 - object.position[2];
+				// The viewer's shape of it, which stays in the scene, unless it had become
+				// another tile.
+				if (alien && (!built[cell] || alien->intact(cell, built)))
+					falling.push_back({AlienCity::cells + cell, drop});
+				falling.push_back({cell, drop});
+			}
 			object.sprite.rgba = nullptr;
 		}
 		const std::vector<OAFade> fades(frame.fades, frame.fades + frame.fadeCount);
 		bool drawn = false;
 		const std::function<void()> objects = [&]
-		{ drawn = fleet->draw(frame, camera, dynamic ? &light : nullptr, *city->ground); };
+		{
+			auto lamp = light;
+			if (alien)
+			{
+				// Little of the day gets through the murk, see relight() in renderer.js.
+				lamp.sky *= Vec3<float>{.66f, .61f, .74f};
+				lamp.sunColor *= Vec3<float>{.66f, .52f, .6f};
+				lamp.ground = lamp.sky * .38f;
+			}
+			drawn = fleet->draw(frame, camera, dynamic ? &lamp : nullptr, *city->ground);
+		};
 		bool finished = true;
 		const std::function<void(const std::array<unsigned, 3> &)> finish =
 		    [&](const std::array<unsigned, 3> &targets)
 		{
 			finished = air.draw(targets, camera, frame, light, *city->light,
-			                    [&] { return fleet->drawGates(frame, camera); });
+			                    [&]
+			                    {
+				                    // The gates shine through the murk.
+				                    return (!alien || murk.draw(camera, size, light.night)) &&
+				                           fleet->drawGates(frame, camera);
+			                    });
 		};
 		if (!gpu.render(city->mesh, camera, size, palette, nullptr,
 		                {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
@@ -443,7 +474,7 @@ void *create(const char *directory)
 void destroy(void *instance) { delete static_cast<View *>(instance); }
 int scene(void *instance, OASceneFrame *frame, OATileImage *image)
 {
-	auto &view = *static_cast<View *>(instance);
+	auto &view = static_cast<View *>(instance)->of(*frame);
 	try
 	{
 		return view.scene(*frame, *image);
