@@ -408,7 +408,7 @@ async function remaster(fleet){
   models.set(fleet[key],loan.model);
   return loan.model;
  }
- remastered={models,fitted,outfit,lend,release:pen.release,
+ remastered={models,fitted,outfit,lend,upload:pen.upload,release:pen.release,
   devices:rows.filter(r=>devices.includes(r.model)).map(r=>r.name),
   others:finished.filter(r=>/craft|ships|vehicles$/.test(r.group)&&!Object.values(REMASTERED).includes(r.name)).map(r=>r.name),
   view({center,angle,flight,studio=false,sceneLight,...rest}){
