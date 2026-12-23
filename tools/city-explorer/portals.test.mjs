@@ -9,7 +9,7 @@ test('seeking and wrapping preserve the gate and its light',()=>{
  const gates=[[2320,816,136],[2384,752,136]];
  const first=portalFrame(.125,gates,[]);
  portalFrame(7,gates,[{gate:gates[0],age:0,radius:22,direction:1}]);
- assert.deepEqual(portalFrame(120000.125,gates,[]),first);
+ assert.deepEqual(portalFrame(128000.125,gates,[]),first);
  assert.deepEqual(portalFrame(.125,[],[]),[]);
 });
 

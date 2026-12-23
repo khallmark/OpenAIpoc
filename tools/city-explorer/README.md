@@ -20,7 +20,7 @@ Select **Models** on any page to see the [model library](models/README.md#every-
 
 ## Dimension gate
 
-Choose **Jump to → Dimension gate (demo)** in Upscaled with Dynamic lighting, or open `?weather=0#portal`. It is the game's gate in 3D: a red four-sided pyramid spinning in blue and white sparks, inside the thin bubble from its UFOpaedia picture. Right-drag to orbit it. Press **P** or **Pause gate** to freeze it. A Scout emerges four seconds into each 12-second loop. Zoom out to see the other two gates. Jump elsewhere to end the demo. Reduced motion starts paused.
+Choose **Jump to → Dimension gate (demo)** in Upscaled with Dynamic lighting, or open `?weather=0#portal`. It is the game's gate in 3D: a dusty red four-sided pyramid that spins and throws bursts of blue and white sparks, inside the marbled ball from its UFOpaedia picture. Right-drag to orbit it. Press **P** or **Pause gate** to freeze it. A Scout emerges four seconds into each 14.2-second loop. Zoom out to see the other two gates. Jump elsewhere to end the demo. Reduced motion starts paused.
 
 This is staged. The maps have no live vehicles, campaign clock or weekly gate rolls. The human city uses three clear locations near downtown. The alien positions come from `extract_city_map.cpp` and `City::generatePortals`: add half a tile to the three integer tiles, then convert the resulting centers with `(position - [20,20,1]) * [32,32,16]`. The Alien Dimension requires the city map from #279. The demo does not run in Sprites, Compare, Mesh, flight, battles, tours, diagnostic passes or the path tracer.
 
@@ -30,18 +30,18 @@ This is staged. The maps have no live vehicles, campaign clock or weekly gate ro
 
 | Node | Drawn as |
 | --- | --- |
-| `bubble` | Once, before the rest. Its rim bends the city behind it. A crossing draws it again, larger, as a wave. |
-| `pyramid` | Once, turning clockwise every 16/9 seconds like the 32 frames of `DOODAD_6_DIMENSION_GATE`. Writes depth. |
+| `bubble` | Twice: the far wall first, which carries the marble and bends the city at its rim, and the near wall last, thin over the pyramid. It turns once in a loop, against the pyramid. A crossing draws it again, larger, as a wave. At city scale it fades by about half. |
+| `pyramid` | Twice, inside then outside, turning clockwise every 16/9 seconds like the 32 frames of `DOODAD_6_DIMENSION_GATE`. The outside writes depth. The shader adds the sprite's orange left side and blood-red right side, and lets the pale foot show what is behind it. |
 | `edges` | Twice with the pyramid's turn: faintly without a depth test, then with one. The bars fade toward their outline, so they also smooth the pyramid's edges. |
-| `halo`, `ember`, `star` | Instanced: 420 halos, 350 embers and 70 stars. Each finds its place from its index and the time, then turns to the camera. |
+| `hot`, `cool` | Instanced, 720 places each. A place finds its spark from its index and the time, and shows as the white rod near the pyramid or the blue one farther out. Half the sparks build up through a burst of 16 frames (8/9 second) and go out together, as in the sprite. |
 
-Nodes that end in a number, such as `ember_001`, show the cloud at rest in the model library. Skip them.
+Nodes that end in a number, such as `cool_002`, show the cloud at rest in the model library. Skip them.
 
-`portalFrame(seconds, positions, transits)` takes any number of viewer-space centers. Use simulation seconds (ticks plus step fraction divided by 144), independent of weather. Wrap on the CPU at 12 seconds before float conversion. The pyramid and the sparks repeat on that period without a seam. Transit records are `{gate, direction, age, radius}`. Match the center by value, use +1 for exits and −1 for entries, age in unwrapped simulation seconds and craft radius in viewer units. Keep events for half a second. Capture the last visible pose before removal, ignore never-visible invaders and clear on load, map change or time discontinuity. The pass never moves or delays a ship.
+`portalFrame(seconds, positions, transits)` takes any number of viewer-space centers. Use simulation seconds (ticks plus step fraction divided by 144), independent of weather. Wrap on the CPU at `portalLoop`, 128/9 seconds, before float conversion. That is eight turns and sixteen bursts, so it has no seam. Transit records are `{gate, direction, age, radius}`. Match the center by value, use +1 for exits and −1 for entries, age in unwrapped simulation seconds and craft radius in viewer units. Keep events for half a second. Capture the last visible pose before removal, ignore never-visible invaders and clear on load, map change or time discontinuity. The pass never moves or delays a ship.
 
 | Uniform | Meaning |
 | --- | --- |
-| `seconds`, `pulse` | [0,12) seconds and [0,1] four-second pulse, phased by gate X |
+| `seconds`, `pulse` | [0,128/9) seconds and [0,1] pulse, four to a loop, phased by gate X |
 | `origin`, `scale` | Projected center in clip XY, positive clip units per world unit on each axis |
 | `basis` | cos yaw, sin yaw, sin pitch, cos pitch × √(2/3) |
 | `depth` | Signed depth from camera center in projected map units, positive toward the eye, clip range ±5000 |

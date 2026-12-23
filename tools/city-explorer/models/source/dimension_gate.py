@@ -1,55 +1,56 @@
-"""Dimension gate. Size and proportions fitted to the 32 gate frames in PTANG;
-the thin bubble is from the UFOpaedia picture 13GATE. The origin is the gate's
-map position. The parts are named: ../../portals.js turns the pyramid and moves
-one star, one ember and one halo as many sparks. The other copies only show
-the cloud at rest."""
+"""Dimension gate. Size, spin axis, palette and sparks are measured from the 32
+gate frames in PTANG. The marbled ball, the clear foot and the straight rods
+are from the UFOpaedia picture 13GATE. The origin is the gate's map position.
+The parts are named: ../../portals.js turns the pyramid and the ball and flies
+one white and one blue rod as many sparks. The other copies only show the
+cloud at rest."""
 
 from kit import *
 
 R = "dimension-gate"
-GLASS, FILM, HALO = f"{R}.glass", f"{R}.film.glass", f"{R}.halo.glass"
-EDGE, STAR, EMBER = (f"{R}.{s}.glow" for s in ("edge", "star", "ember"))
-CORNER, FOOT, TIP = 11.21, -1.71, 12.39
-BUBBLE, MIDDLE = 15.5, 4.08
+GLASS, FILM = f"{R}.glass", f"{R}.film.glass"
+EDGE, HOT, COOL = (f"{R}.{s}.glow" for s in ("edge", "hot", "cool"))
+CORNER, FOOT, TIP = 11.31, -2.15, 13.0
+BUBBLE, MIDDLE = 18.0, 5.4
 
 
 def crystal(n, c, r):
-    """Red glass with a pale pink foot and the sprite's mottling."""
-    up = n.new("SeparateXYZ", {0: n.pos}).outputs["Z"]
-    cloud = n.noise(0.22, 5, distort=0.8)
-    c = n.mix(n.ramp(cloud, 0.42, 0.72), c, rgb(0xD0402F))
-    c = n.mix(n.math("MULTIPLY", n.ramp(n.noise(0.35, 4), 0.55, 0.75), 0.55), c, rgb(0x8E0A10))
-    foot = n.ramp(n.math("ADD", up, n.math("MULTIPLY", cloud, 5.0)), 6.5, FOOT)
-    return n.mix(n.math("MULTIPLY", foot, 0.55), c, rgb(0xCB7F9B)), r, None
+    """The sprite's paint: dusty red broken by level bands of bright red, over a
+    foot that turns mauve, grey and clear."""
+    split = n.new("SeparateXYZ", {0: n.pos}).outputs
+    flat = n.new("CombineXYZ", {0: n.math("MULTIPLY", split["X"], 0.3), 1: n.math("MULTIPLY", split["Y"], 0.3), 2: split["Z"]}).outputs[0]
+    bands, blots = n.noise(0.42, 4, distort=0.6, vector=flat), n.noise(0.3, 4)
+    c = n.mix(n.ramp(bands, 0.5, 0.55), c, rgb(0xC02424))
+    c = n.mix(n.math("MULTIPLY", n.ramp(blots, 0.55, 0.6), 0.85), c, rgb(0xD01010))
+    height = n.math("ADD", split["Z"], n.math("MULTIPLY", bands, 7.0))
+    c = n.mix(n.math("MULTIPLY", n.ramp(height, 5.8, 4.2), 0.9), c, rgb(0xB47498))
+    c = n.mix(n.math("MULTIPLY", n.ramp(height, 3.0, 1.8), 0.8), c, rgb(0xA0A8AC))
+    return c, r, None
 
 
 def film(n, c, r):
-    swirl = n.noise(0.09, 3, distort=2.5)
-    return n.mix(n.ramp(swirl, 0.38, 0.62), rgb(0x2AA88E), rgb(0x3A8BFF)), r, None
+    """Green and blue marble with a pale cloud at each pole."""
+    up = n.math("ABSOLUTE", n.math("SUBTRACT", n.new("SeparateXYZ", {0: n.pos}).outputs["Z"], MIDDLE))
+    swirl, vein = n.noise(0.075, 3, distort=3.0), n.noise(0.11, 4, distort=4.0)
+    c = n.mix(n.ramp(swirl, 0.47, 0.56), rgb(0x1F9458), rgb(0x1C62D0))
+    c = n.mix(n.math("MULTIPLY", n.ramp(vein, 0.54, 0.6), 0.8), c, rgb(0x0C3F86))
+    pole = n.math("ADD", up, n.math("MULTIPLY", vein, 6.0))
+    return n.mix(n.math("MULTIPLY", n.ramp(pole, 18.5, 22.5), 0.7), c, rgb(0xDCF2E6)), r, None
 
 
-def lens(name, outline, depth, mat):
-    """A closed sliver facing -Y, thickest in the middle."""
+def rod(name, mat):
+    """A straight bar along X, as long as a middling spark."""
     m = Mesh(name)
-    front, back = m.v((0, -depth, 0)), m.v((0, depth, 0))
-    ring = [m.v((x, 0, z)) for x, z in outline]
-    for a, b in zip(ring, ring[1:] + ring[:1]):
-        m.f((front, a, b), mat)
-        m.f((back, b, a), mat)
+    m.tube([(-0.7, 0, 0), (0.7, 0, 0)], 0.2, mat, sides=6)
     return m.object()
 
 
-def polar(radii):
-    return [(r * cos(k * TAU / len(radii)), r * sin(k * TAU / len(radii))) for k, r in enumerate(radii)]
-
-
 def build():
-    material(GLASS, 0xC21A1C, rough=0.12, alpha=0.82, bevel=0, custom=crystal)
-    material(FILM, 0x3A8BFF, rough=0.08, alpha=0.1, bevel=0, custom=film)
-    material(HALO, 0x4FA8FF, rough=0.6, alpha=0.16, bevel=0)
-    material(EDGE, 0xFF9E7A, glow=1.0)
-    material(STAR, 0xFFFFFF, glow=1.0)
-    material(EMBER, 0x309CFC, glow=1.0)
+    material(GLASS, 0xB05454, rough=0.12, alpha=0.94, bevel=0, custom=crystal)
+    material(FILM, 0x1F9458, rough=0.08, alpha=0.46, bevel=0, custom=film)
+    material(EDGE, 0xD88478, glow=1.0)
+    material(HOT, 0xFFFFFF, glow=1.0)
+    material(COOL, 0x309CFC, glow=1.0)
 
     corners = [(CORNER, 0, FOOT), (0, CORNER, FOOT), (-CORNER, 0, FOOT), (0, -CORNER, FOOT)]
     tip = (0, 0, TIP)
@@ -61,34 +62,29 @@ def build():
 
     m = Mesh("edges")
     for a, b in zip(corners, corners[1:] + corners[:1]):
-        m.tube([a, b], 0.2, EDGE, sides=8)
-        m.tube([a, tip], 0.2, EDGE, sides=8)
+        m.tube([a, b], 0.13, EDGE, sides=8)
+        m.tube([a, tip], 0.13, EDGE, sides=8)
     for p in (*corners, tip):
-        m.ball(p, 0.2, EDGE, sides=8, rings=4)
+        m.ball(p, 0.13, EDGE, sides=8, rings=4)
     m.object()
 
     m = Mesh("bubble")
     m.ball((0, 0, MIDDLE), BUBBLE, FILM, sides=56, rings=28)
     bubble = m.object()
 
-    star = lens("star", polar([1, 0.17] * 4), 0.12, STAR)
-    ember = lens("ember", [(cos(a), 0.16 * sin(a)) for a in (k * TAU / 10 for k in range(10))], 0.1, EMBER)
-    halo = lens("halo", polar([1] * 12), 0.2, HALO)
-    bake([pyramid, bubble, halo], 512, occlusion=0.01)
-    for name in (EDGE, STAR, EMBER):  # these have nothing to bake
+    hot, cool = rod("hot", HOT), rod("cool", COOL)
+    bake([pyramid, bubble], 1024, occlusion=0.01)
+    for name in (EDGE, HOT, COOL):  # these have nothing to bake
         publish(bpy.data.materials[name], PAINT[name], {})
 
-    # One of each part, then the resting cloud.
-    for k in range(110):
-        z, a = 1 - 2 * (k + 0.5) / 110, k * 2.39996
-        r = 7.5 + 11 * random.random() ** 1.8
-        at = Vector((cos(a) * math.sqrt(1 - z * z), sin(a) * math.sqrt(1 - z * z), z)) * r + Vector((0, 0, 3.3))
-        sort = star if k % 5 == 0 else ember
+    # One rod of each color, then the resting cloud: white near, blue far.
+    for k in range(150):
+        z, a = 1 - 2 * (k + 0.5) / 150, k * 2.39996
+        way = Vector((cos(a) * math.sqrt(1 - z * z), sin(a) * math.sqrt(1 - z * z), z))
+        far = random.random()
+        sort = (hot, cool)[k] if k < 2 else cool if far > random.random() * 0.8 else hot
         ob = sort if k < 2 else place(sort, f"{sort.name}_{k:03}")
-        ob.matrix_world = Matrix.Translation(at) @ Euler((0, random.uniform(0, TAU) if sort is ember else 0, random.uniform(-0.6, 0.6))).to_matrix().to_4x4()
-        if sort is star:
-            glow = halo if k == 0 else place(halo, f"halo_{k:03}")
-            glow.matrix_world = Matrix.Translation(at)
+        ob.matrix_world = Matrix.Translation(way * (9 + 10 * far) + Vector((0, 0, 3))) @ way.to_track_quat("X", "Z").to_matrix().to_4x4()
 
 
 MODELS = {R: (build, {"kind": "prop", "space": "city", "status": "pilot", "covers": ["DOODAD_6_DIMENSION_GATE"], "inferred": ["underside"]})}

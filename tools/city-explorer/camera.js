@@ -22,7 +22,7 @@ function plane(u,v,z=Z){
 }
 let sunHour=21,lightingPass=0,raining=true,flightZoom,inMotion=false,sceneLight;
 // The public maps have no saved campaign. Stage three tile centers in clear
-// air around each skyline, with a Scout emerging every twelve seconds.
+// air around each skyline, with a Scout emerging every fourteen seconds.
 const gates=typeof sites!=='undefined'&&sites?[[2320,816,136],[2384,752,136],[2416,832,136]]:
  [[2,0],[-7,5],[5,-8]].map(([dx,dy])=>{
  const x=(downtown[0]+dx)*32+16;
@@ -47,7 +47,7 @@ function tickGate(now){
  gateLoop=0;
  if(gatePaused||!gateDemo||gl.isContextLost())return;
  if(!gateLast||now-gateLast>=33){
-  if(gateLast)gateTime=(gateTime+Math.min(100,now-gateLast)/1000)%12;
+  if(gateLast)gateTime=(gateTime+Math.min(100,now-gateLast)/1000)%portalLoop;
   gateLast=now;
   if(!queued)draw(true,cameraScale);
  }else gateLoop=requestAnimationFrame(tickGate);

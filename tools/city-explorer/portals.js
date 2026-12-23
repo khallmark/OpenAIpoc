@@ -1,6 +1,9 @@
+// Eight turns of the pyramid and sixteen bursts of sparks. A turn is 32 sprite
+// frames of 1/18 second and a burst is 16, so the loop has no seam.
+const portalLoop=128/9;
 // Map-space centers, not array indices: a new week can replace every gate.
 function portalFrame(seconds,positions,transits){
- const time=seconds%12;
+ const time=seconds*9%128/9;
  return positions.map(position=>{
   const waves=[];
   let surge=0;
@@ -10,7 +13,7 @@ function portalFrame(seconds,positions,transits){
    waves.push([direction>0?age*2:1-age*2,strength]);
    surge+=strength;
   }
-  const pulse=.5+.5*Math.sin(time*Math.PI/2+position[0]*.03);
+  const pulse=.5+.5*Math.sin(time*Math.PI*8/portalLoop+position[0]*.03);
   const light={position,radius:88,color:[.21,.54,1],intensity:.32+.17*pulse+.52*Math.min(1,surge)};
   return {position,time,pulse,waves,light};
  });
@@ -28,13 +31,13 @@ function projectPortals(frame,[X,Y,Z],[a,b,t,c],[sx,sy]){
  return visible.sort((a,b)=>a.depth-b.depth);
 }
 
-// The game's gate: a red four-sided pyramid spinning in a cloud of blue and
-// white sparks, in the thin bubble of its UFOpaedia picture. Every shape, paint
+// The game's gate: a dusty red four-sided pyramid that throws bursts of blue and
+// white sparks, in the marbled ball of its UFOpaedia picture. Every shape, paint
 // and glow comes from models/glb/dimension-gate.glb. This adds what moves: the
-// spin, the paths of the sparks, bent light and the wave of a crossing.
+// turns, the paths of the sparks, bent light and the wave of a crossing.
 // `model` is the file uploaded by the pen of models/live.js.
 function portalRenderer(gl,link,model){
- const sparks=420,stars=70;
+ const sparks=720;
  const shared=`#version 300 es
  precision highp float;
  precision highp int;
@@ -59,7 +62,7 @@ function portalRenderer(gl,link,model){
  vec4 clip(vec2 at,float near){return vec4(origin+at*scale,2.*clipDepth(near)-1.,1.);}
  `;
  const solid=shared+place+`
- uniform float turn,grow,swell;
+ uniform float turn,grow,swell,side; // side 1 faces the eye, -1 is the far wall
  out vec3 n;
  out vec2 st;
  out float near;
@@ -75,6 +78,7 @@ function portalRenderer(gl,link,model){
  in vec3 n;
  in vec2 st;
  in float near;
+ uniform float side;
  out vec4 color;
  vec3 eye(){return vec3(basis.xy*basis.w/rise,basis.z);}
  void hide(){if(texelFetch(depthMap,ivec2(gl_FragCoord.xy),0).r<clipDepth(near))discard;}
@@ -85,21 +89,23 @@ function portalRenderer(gl,link,model){
  `;
  const glass=link(solid,surface+`
  void main(){
-  vec3 N=normalize(n),V=eye();
+  vec3 N=normalize(n)*side,V=eye();
   if(dot(N,V)<=0.)discard;
   hide();
-  // The sprite is lit from screen left, with a deep red shadow side.
-  vec3 left=normalize(vec3(-basis.y,basis.x,0.)*.8+vec3(0.,0.,.45)+V*.35);
-  float lit=.5+.5*dot(N,left);
   vec3 body=paint();
-  body=mix(body*body*vec3(.62,.3,.3),body,smoothstep(.3,.75,lit));
-  body=mix(body,vec3(.98,.34,.1),smoothstep(.78,1.,lit)*.45);
-  // Bend the city behind the glass, never a nearer roof.
+  float clear=smoothstep(.3,.6,body.g);
+  // The sprite's light comes from screen left: orange there, blood red opposite.
+  float right=dot(N,vec3(basis.y,-basis.x,0.))*side;
+  body=mix(body,vec3(.91,.32,.12),smoothstep(.25,.75,-right)*.5*(1.-clear));
+  body=mix(body,vec3(.47,.03,.03)*(.55+body.r*.7),smoothstep(.2,.62,right)*(1.-.5*clear));
+  float glint=pow(max(0.,dot(N,normalize(vec3(-basis.y,basis.x,0.)*.7+vec3(0.,0.,.5)+V))),60.);
+  body+=vec3(1.,.8,.7)*.12*glint+vec3(.5,.7,1.)*.25*surge();
+  if(side<0.){color=vec4(body*.6,1.)*.6;return;}
+  // Bend the city behind the clear foot, never a nearer roof.
   vec2 through=clamp(screen()-across(N)*scale*2.5,vec2(0.),vec2(1.));
-  vec3 behind=texture(depthMap,through).r>=clipDepth(near)?texture(image,through).rgb:body*.4;
-  vec3 rgb=mix(behind*vec3(1.,.42,.42),body*(1.05+.14*pulse),strength);
-  rgb+=vec3(1.,.7,.55)*.28*pow(max(0.,dot(N,normalize(left+V))),40.);
-  color=vec4(min(rgb+vec3(.5,.7,1.)*.25*surge(),vec3(1.)),1.);
+  if(texture(depthMap,through).r<clipDepth(near))through=screen();
+  float a=strength-.3*clear,bend=.35*clear;
+  color=vec4(min(body*(1.+.1*pulse),vec3(1.))*a+texture(image,through).rgb*(1.-a)*bend,a+(1.-a)*bend);
  }`);
  // Round bars fade towards their outline, which also smooths the pyramid's.
  const bars=link(solid,surface+`
@@ -113,7 +119,7 @@ function portalRenderer(gl,link,model){
  const bubble=link(solid,surface+`
  uniform float ring;
  void main(){
-  vec3 N=normalize(n),V=eye();
+  vec3 N=normalize(n)*side,V=eye();
   float facing=dot(N,V);
   if(facing<=0.)discard;
   hide();
@@ -122,72 +128,66 @@ function portalRenderer(gl,link,model){
    color=vec4(.45,.8,1.,.5)*pow(off,26.)*edge*ring*.8;
    return;
   }
-  float rim=pow(off,7.),phase=seconds*.52359878;
-  float swirl=sin(N.x*5.+phase*2.+2.*sin(N.z*4.-phase))+sin(N.y*6.-phase*3.+2.*sin(N.x*3.+phase));
-  vec2 bent=clamp(screen()-across(N)*scale*2.5*rim,vec2(0.),vec2(1.));
-  vec4 back=texture(image,bent);
-  float lens=texture(depthMap,bent).r>=clipDepth(near)?edge*smoothstep(.3,1.,rim)*.7*back.a:0.;
-  float sheen=edge*strength*(.12+2.*rim+3.5*surge()*rim)*(1.+.2*swirl);
-  color=vec4(paint()*sheen*1.15,sheen*.55)+vec4(back.rgb,1.)*lens*(1.-sheen*.55);
+  vec3 marble=paint();
+  float rim=pow(off,5.),pale=smoothstep(.62,.85,marble.r);
+  // The far wall carries the marble. The near one stays thin over the pyramid.
+  // At city scale it steps back, as the sprite shows only pyramid and sparks.
+  float a=edge*strength*mix(1.,.55,smoothstep(.1,.35,pixel()))*(side<0.?.8+.4*rim:.04+.1*pale+.8*rim)*(1.+.5*surge());
+  color=vec4(marble*(1.+.25*rim),1.)*min(a,1.);
+  if(side>0.)return;
+  vec2 bent=clamp(screen()+across(N)*scale*2.5*rim,vec2(0.),vec2(1.));
+  float lens=texture(depthMap,bent).r>=clipDepth(near)?edge*smoothstep(.2,.9,rim)*.8:0.;
+  color+=vec4(texture(image,bent).rgb,1.)*lens*(1.-color.a);
  }`);
  const cloud=link(shared+place+`
- uniform int first,sort; // 0 star, 1 ember, 2 halo
+ uniform float kind; // 0 the white rod, 1 the blue one
  out vec3 n;
- out vec2 st;
- flat out vec4 shade;
- flat out float near;
+ flat out float near,shade;
  float rnd(int i,int j){
   uint x=uint(i)*1973u+uint(j)*9277u+26699u;
   x^=x>>16;x*=0x7feb352du;x^=x>>15;x*=0x846ca68bu;x^=x>>16;
   return float(x>>8)/16777216.;
  }
- vec3 path(int seed,float life,float push){
-  float z=2.*rnd(seed,1)-1.,a=6.2831853*rnd(seed,2)-life*(.25+.5*rnd(seed,4));
-  float r=(6.5+15.*pow(rnd(seed,3),1.8))*(.86+.22*life)+push;
-  return vec3(vec2(cos(a),sin(a))*sqrt(1.-z*z),z)*r+vec3(0.,0.,3.3);
- }
  void main(){
-  int i=first+gl_InstanceID;
-  bool star=i<${stars};
-  // A whole number of lives per 12 seconds, so the loop has no seam.
-  float lives=16.+floor(24.*rnd(i,11)),run=seconds/12.*lives+rnd(i,12),life=fract(run);
-  int seed=i*64+int(mod(floor(run),lives));
-  float push=0.,surge=0.;
-  for(int j=0;j<4;j++)if(j<count){push+=5.*waves[j].x*waves[j].y;surge+=waves[j].y;}
-  float blink=.6+.4*sin(6.2831853*(life*(2.+2.*rnd(seed,6))+rnd(seed,7)));
-  float shine=smoothstep(0.,.12,life)*(1.-smoothstep(.7,1.,life))*blink;
-  shade=vec4(tint,min(1.,shine*(1.+surge)));
-  // A quarter of the embers are white, which gives the sprite's mixture.
-  if(sort==1&&rnd(seed,5)<.25)shade.rgb=vec3(1.);
-  n=normal;st=uv;
-  if(shade.a<.02){gl_Position=vec4(2.,2.,2.,1.);return;}
-  vec3 p=path(seed,life,push);
-  vec2 at=flatten(p),way=vec2(1.,0.);
-  // Stars open and close as they blink. Embers trail along their path.
-  vec2 size=vec2(star?.6+1.2*shade.a*rnd(seed,9):.45+1.1*rnd(seed,9));
-  if(!star){
-   way=flatten(path(seed,life+.05,push))-at;way/=max(length(way),1e-4);
-   size.y=.8+.7*rnd(seed,8);
-  }
-  float px=pixel();
-  if(sort==2)size=star?vec2(1.)*(.7*size.x+.3):vec2(size.x+.35,.75);
-  size=max(size,px*(sort==2?vec2(2.):star?vec2(2.2):vec2(1.3,4.)));
-  vec2 q=position.xy*size;
-  at+=way*q.x+vec2(-way.y,way.x)*q.y;
-  near=toward(p);gl_Position=clip(at,near);
+  int i=gl_InstanceID;
+  // Half the sparks belong to a burst: they appear through its 16 frames and go
+  // out together. The rest come and go at any time.
+  bool burst=i%2==0;
+  float run=seconds*1.125+(burst?0.:rnd(i,12));
+  int seed=i*64+int(mod(floor(run),16.));
+  float birth=burst?.8*rnd(seed,10):0.,life=(fract(run)-birth)/(1.-birth);
+  float out1=0.,surge=0.;
+  for(int j=0;j<4;j++)if(j<count){out1+=5.*waves[j].x*waves[j].y;surge+=waves[j].y;}
+  // Straight out from the pyramid, white near it and blue farther away.
+  float z=2.*rnd(seed,1)-1.,a=6.2831853*rnd(seed,2),far=pow(rnd(seed,3),1.3);
+  vec3 way=vec3(vec2(cos(a),sin(a))*sqrt(1.-z*z),z);
+  float r=7.5+9.5*far+(1.+4.*far)*life;
+  bool blue=r+7.*rnd(seed,5)>15.5;
+  // They flicker, as the sprite's pixels do from frame to frame.
+  float flick=smoothstep(-.75,-.35,sin(6.2831853*(floor(3.+5.*rnd(seed,6))*life+rnd(seed,11))));
+  float shine=smoothstep(0.,.06,life)*(1.-smoothstep(.86,1.,life))*flick;
+  gl_Position=vec4(2.,2.,2.,1.);
+  if(life<0.||shine<.02||blue!=(kind>.5))return;
+  vec3 p=way*(r+out1)+vec3(0.,0.,3.2);
+  // Keep the pyramid's face clear, as the sprite does.
+  float beside=length(flatten(p-vec3(0.,0.,middle)));
+  if(toward(p)>0.&&beside<7.&&rnd(seed,7)>.15)return;
+  // A rod is drawn as a flat bar along its projected path.
+  float px=pixel(),wide=max(1.5+.8*rnd(seed,8),4.5*px),reach=max(.4+1.7*pow(rnd(seed,9),3.)+.4*surge,1.2*px);
+  vec2 along=flatten(way+.9*(vec3(rnd(seed,13),rnd(seed,14),rnd(seed,15))-.5));float seen=length(along);
+  along=seen>.05?along/seen:vec2(1.,0.);
+  vec2 q=vec2(position.x*max(wide*.29,reach*seen),position.y*wide);
+  n=normal;shade=shine;near=toward(p);
+  gl_Position=clip(flatten(p)+along*q.x+vec2(-along.y,along.x)*q.y,near);
  }`,shared+`
- uniform int sort;
  in vec3 n;
- in vec2 st;
- flat in vec4 shade;
- flat in float near;
+ flat in float near,shade;
  out vec4 color;
  void main(){
-  if(texelFetch(depthMap,ivec2(gl_FragCoord.xy),0).r<clipDepth(near))discard;
-  float facing=max(0.,normalize(n).z);
-  if(sort==2){color=vec4(pow(texture(base,st).rgb,vec3(1./2.2))*facing*facing*strength*2.4*shade.a,0.);return;}
-  float a=smoothstep(0.,.5,facing);
-  color=vec4(mix(shade.rgb,vec3(1.),.35*a),1.)*a*shade.a;
+  if(texelFetch(depthMap,ivec2(gl_FragCoord.xy),0).r<clipDepth(near)||n.z<0.)discard;
+  // A crisp bar in a narrow glow, all from the turn of the round rod.
+  float core=smoothstep(.74,.86,n.z);
+  color=vec4(mix(tint,vec3(1.),.2*core),1.)*max(core,.4*n.z*n.z)*shade;
  }`);
  const locations=new Map();
  function at(shader,name){
@@ -206,7 +206,7 @@ function portalRenderer(gl,link,model){
   gl.uniform3fv(at(shader,'tint'),piece.tint);
   gl.uniform1i(at(shader,'count'),Math.min(4,waves.length));
   if(waves.length)gl.uniform2fv(at(shader,'waves[0]'),waves.slice(0,4).flat());
-  for(const [name,v] of Object.entries({depth,seconds:time,pulse,middle,strength:piece.opacity,turn:0,grow:1,swell:0,ring:0,...values}))gl.uniform1f(at(shader,name),v);
+  for(const [name,v] of Object.entries({depth,seconds:time,pulse,middle,strength:piece.opacity,turn:0,grow:1,swell:0,ring:0,side:1,...values}))gl.uniform1f(at(shader,name),v);
  }
  const draw=piece=>gl.drawElements(gl.TRIANGLES,piece.count,gl.UNSIGNED_INT,0);
  return (gates,basis,scale)=>{
@@ -214,27 +214,28 @@ function portalRenderer(gl,link,model){
   gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.disable(gl.CULL_FACE);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
   for(const gate of gates){
-   // One turn in 32 frames of 1/18 second, clockwise as in the sprite.
-   const turn=-.115-gate.time*3.53429174;
+   // One turn in 32 frames of 1/18 second, clockwise as in the sprite. The
+   // marble turns the other way, once in a loop.
+   const turn=-.11-gate.time*3.53429174,drift=gate.time*Math.PI*2/portalLoop;
    gl.disable(gl.DEPTH_TEST);
-   use(bubble,part.bubble,gate,basis,scale);draw(part.bubble);
+   use(bubble,part.bubble,gate,basis,scale,{turn:drift,side:-1});draw(part.bubble);
+   use(glass,part.pyramid,gate,basis,scale,{turn,side:-1});draw(part.pyramid);
+   use(bars,part.edges,gate,basis,scale,{turn,swell:.4,strength:.25});draw(part.edges);
+   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
+   use(glass,part.pyramid,gate,basis,scale,{turn});draw(part.pyramid);
+   gl.depthMask(false);
+   use(bars,part.edges,gate,basis,scale,{turn,swell:.3,strength:.3});draw(part.edges);
+   for(const [kind,rod] of [part.cool,part.hot].entries()){
+    use(cloud,rod,gate,basis,scale,{kind:1-kind});
+    gl.drawElementsInstanced(gl.TRIANGLES,rod.count,gl.UNSIGNED_INT,0,sparks);
+   }
+   gl.disable(gl.DEPTH_TEST);
+   use(bubble,part.bubble,gate,basis,scale,{turn:drift});draw(part.bubble);
    for(const [out,ring] of gate.waves){
     use(bubble,part.bubble,gate,basis,scale,{ring,grow:(9+17*out)/radius});draw(part.bubble);
    }
-   gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
-   use(glass,part.pyramid,gate,basis,scale,{turn});draw(part.pyramid);
-   // The far edges show faintly through the glass.
-   gl.depthMask(false);gl.disable(gl.DEPTH_TEST);
-   use(bars,part.edges,gate,basis,scale,{turn,swell:.4,strength:.22});draw(part.edges);
-   gl.enable(gl.DEPTH_TEST);
-   gl.uniform1f(at(bars,'strength'),.8);draw(part.edges);
-   for(const [sort,name,first,n] of [[2,'halo',0,sparks],[1,'ember',stars,sparks-stars],[0,'star',0,stars]]){
-    use(cloud,part[name],gate,basis,scale);
-    gl.uniform1i(at(cloud,'sort'),sort);gl.uniform1i(at(cloud,'first'),first);
-    gl.drawElementsInstanced(gl.TRIANGLES,part[name].count,gl.UNSIGNED_INT,0,n);
-   }
   }
   gl.depthMask(true);gl.bindVertexArray(null);
-  gl.disable(gl.BLEND);gl.enable(gl.CULL_FACE);
+  gl.disable(gl.BLEND);gl.enable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);
  };
 }
