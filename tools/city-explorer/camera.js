@@ -357,10 +357,21 @@ function saveSettings(params){
  saveStudy(params);
 }
 carry=saveSettings;
+let released=false;
 city.addEventListener('webglcontextlost',()=>{
- if(flying||battleOn||+district.value!==number)return;
+ if(!released&&(flying||battleOn||+district.value!==number))return;
  keepView();
 });
+// Browsers keep the pages behind the Back button, each with a whole city on the
+// graphics card. Save the camera and hand that memory back. Chromium then drops
+// the hidden page, because the handler above edits its address; any other
+// browser loads the city again on return. A flight or battle has no address to
+// come back to, so those pages stay whole.
+addEventListener('pagehide',e=>{
+ if(!e.persisted||flying||battleOn)return;
+ released=true;keepView();gl.getExtension('WEBGL_lose_context')?.loseContext();
+});
+addEventListener('pageshow',e=>{if(e.persisted&&released)location.reload()});
 // Replace only this history entry. A new city or landmark must take precedence.
 function keepView(){
  const target=new URL(location.href);
