@@ -42,27 +42,22 @@ export default {
             // Walls of brick, block and rough stone, with their posts and low copings.
             '01L7-8 01L10 01L38 01R8-10 02L40 02R40 04L28 04L37 04R30 15L44-45 15R48 19L52 19R39 21L24 21R24 22L30 22R30 26L24 26L32 26L58-59 '+
             '26R26 26R34 26R45 27L39 28L44-51 28L78-80 28L82 28L84-85 28R41-48 28R76-83 37L52-63 37R53-64 51L36-38 51R33 52R34 52R36-37 58L39 58L41-42 '+
-            // Pillars and pilasters with a rough footing.
-            '02F86-87 05F105-106 21F109-110 05L30-31 05R34-35 21L30-31 23L30-31 23R30-31 25L23-24 26L22-23 26R25 27L23-24 30L18-19 '+
+            // Pillars with a rough footing.
+            '05F105-106 '+
             // Solid blocks, plain or with the reinforcement showing, and pale stairs.
-            '06F31 06F124 07F216-217 14F134 21F131 27F219 01F108 01F110-112 01F114-125 15F210-219 15F221-225 26F156 26F158 26F160 26F162 26F164 26F166 37F41-44 '+
+            '06F124 07F216-217 14F134 21F131 27F219 01F108 01F110-112 01F114-125 15F210-219 15F221-225 26F156 26F158 26F160 26F162 26F164 26F166 37F41-44 '+
             // Rocks, heaps of rubble and burnt remains.
             '10F59-70 10F75-78 10F83-84 28F8-12 28F14 28F223-228 28F231-232 36F85 37F213-219 37F220-225 48F86 48F88-100 48F103-105 48F111-114 48F116-117 '+
             '51F94-102 51F105-106 51F108 51F115-116 51F118 52F107 52F116-117 55F116',
         // Red arrows and yellow edges painted on the landing decks.
         'stone 5:paint 9:paint 10:paint 13:paint':'25G50-61 25G66-68 25G73-78 25F221 25F223-236',
-        // Grass beside a pavement, and turf over a stony bank.
-        'stone 9:foliage':'28G1-2 28G4 28G8 28G11 28G17-18 28G22 28G26 28G29 28G31',
-        'stone 8:foliage 9:foliage':'51F125-127 51F129-132 51F134 51F141-142',
-        // The gray piers of the spaceport, with a gilded band.
-        'stone 12:gold':'08L27 08L40 08R23 08R46',
-        'stone 4:gold 10:gold':'08F74 08F76-78 08F84 08F86-88 08F101-108 08F113-121 08F247-254 08L41 08L43 08R37 08R39',
+        // Grass beside a pavement.
+        'stone 9:foliage':'28G1-2 28G4 28G8 28G26 28G29 28G31',
         // Stands of the stadium: a stone step, a blue side and wooden seats.
         'stone 5:wood 6:paint 10:wood':'10F213-215 10F218-221 10F224 10F228-230 10F232-234',
         // Polished floors, blocks and columns.
         'marble':'01G6-8 01G10-11 01G19-32 01G34-36 01G38-39 01G62 01G66-67 01G75 01G116 04G42-43 04G77 06G1-3 06G14-15 06G61-62 06G69-70 06G72 10G19-20 '+
-            '08G12-22 08G50 08G53 08G61-68 08G74-75 10G43-45 10G93 10G97-98 12G16-17 12G58-60 35G7-17 35G23-33 35G37 35G66 '+
-            '15G44-45 15G78 15G90 21G1-2 23G1-2 25G1-3 25G6-12 25G16-19 25G28 27G5-6 27G19 36G2-3 36G7-9 36G11-12 36G37 36G39 36G44 '+
+            '10G93 15G44-45 15G78 15G90 21G1-2 23G1-2 25G1-3 25G6-12 25G16-19 25G28 27G5-6 36G2-3 36G7-9 36G11-12 36G37 36G39 36G44 '+
             '01F21-36 01F38-58 01F61-62 06F24-25 06F32 07F89 11F176-189 15F204 27F30 27F78 27F129-136 '+
             '06L6-8 06L29-31 06L79-80 06L82-84 06L107 06L113-114 06L137 06L156 06R7-9 06R31-33 06R74 06R82 06R89'
     },
