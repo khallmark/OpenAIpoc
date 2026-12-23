@@ -48,6 +48,13 @@ class TilePlugin
 		uint64_t ticks;
 	};
 	std::map<UString, Heading> headings;
+	// The game keeps only the strength of a shield. A blow is seen as a drop of it.
+	struct Shield
+	{
+		int strength;
+		uint64_t ticks, struck;
+	};
+	std::map<UString, Shield> shields;
 
   public:
 	struct SceneCount

@@ -8,6 +8,7 @@
 #include "game/state/battle/battleunit.h"
 #include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
+#include "game/state/city/vehiclemission.h"
 #include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/battle/battleunitanimationpack.h"
@@ -438,6 +439,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			}
 	};
 	std::map<UString, Heading> shown;
+	std::map<UString, Shield> held;
 	const auto ticks = state.gameTime.getTicks();
 	for (const auto &[id, v] : state.vehicles)
 	{
@@ -515,12 +517,35 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			object->tint[3] = 95;
 		else if (v->stunTicksRemaining > 0)
 			object->tint[0] = object->tint[1] = 128;
-		if (v->isCloaked() || v->stunTicksRemaining > 0 || v->crashed || v->falling)
+		if (v->stunTicksRemaining > 0 || v->crashed || v->falling)
 			continue;
 		object->type = v->type.id.c_str();
 		object->mountCount = -1;
 		if (v->owner != state.getPlayer())
 			continue;
+		// The player's own craft fade in the last moments before the cloak counts.
+		constexpr float fade = .6f * TICKS_PER_SECOND;
+		if (const auto left = float(CLOAK_TICKS_REQUIRED_VEHICLE) - v->cloakTicksAccumulated;
+		    v->hasCloak() && left > 0 && left < fade)
+			object->tint[3] = uint8_t(95 + 160 * glm::smoothstep(0.f, fade, left));
+		if (const int most = v->getMaxShield(); most > 0)
+		{
+			const int now = v->getShield();
+			Shield shield{now, ticks, 0};
+			// A drop between two frames far apart says nothing about when it was struck.
+			auto last = shields.find(id);
+			if (last != shields.end() && ticks >= last->second.ticks &&
+			    ticks - last->second.ticks < TICKS_PER_SECOND)
+				shield.struck = now < last->second.strength ? ticks : last->second.struck;
+			held[id] = shield;
+			object->shield = std::clamp(float(now) / most, 0.f, 1.f);
+			if (shield.struck)
+				object->hit = std::exp(-5.f * (ticks - shield.struck) / TICKS_PER_SECOND);
+		}
+		using Mission = VehicleMission::MissionType;
+		if (!v->missions.empty())
+			object->aiming = v->missions.front().type == Mission::AttackVehicle ||
+			                 v->missions.front().type == Mission::AttackBuilding;
 		auto &list = mounts.emplace_back();
 		for (const auto &item : v->equipment)
 		{
@@ -529,8 +554,14 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			{
 				if (place.bounds.within(item->equippedPosition))
 				{
-					if (place.type != EquipmentSlotType::VehicleGeneral)
-						list.push_back({item->type.id.c_str(), slot});
+					const bool weapon = item->type->type == EquipmentSlotType::VehicleWeapon;
+					// The reload starts with the shot, also when that was the last round.
+					const int since = item->type->fire_delay - item->reloadTime;
+					list.push_back({item->type.id.c_str(),
+					                place.type == EquipmentSlotType::VehicleGeneral ? -1 : slot,
+					                weapon && item->reloadTime > 0
+					                    ? std::max(0, since) / float(TICKS_PER_SECOND)
+					                    : -1.f});
 					break;
 				}
 				++slot;
@@ -540,6 +571,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		object->mountCount = int(list.size());
 	}
 	headings = std::move(shown);
+	shields = std::move(held);
 
 	const auto &city = *state.current_city;
 	for (const auto &doodad : city.doodads)

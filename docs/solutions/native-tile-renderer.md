@@ -100,7 +100,23 @@ lamps and windows take over. Shots and blasts light what is around them, eight a
 most. The game has no weather, so rain and lightning are only a look. They run on
 real time, never use the game's random numbers and are not saved. The shaders come
 from `tools/city-explorer`, so a change there reaches both. Not ported: ray tracing,
-thunder, headlights and engine fire.
+thunder and headlights.
+
+The player's own craft work as in the web viewer, a port of `models/effects.js`. Each
+look follows the game's state, on the game's clock:
+
+| Look | State |
+| --- | --- |
+| Fans, flames, jet plumes | Speed |
+| Muzzle flash, recoil, energy weapons that dip and gather | Time since the shot, from the reload |
+| Shield | Shield left. It flares when that drops between two frames |
+| Cloak | Time without a shot. It ends at the same moment and opacity as in Classic |
+| Searching light of weapon controls | An attack order |
+| Blinking lamps of modules and the control system | They are fitted |
+
+Other owners' craft show only what Classic shows: the hull, its damage and a finished
+cloak. The game has no afterburner, keeps no moment of a teleport or dimension shift and
+does not use the missile evasion matrix, so those looks are left out.
 
 Close to the street, what stands between the viewer and the street dissolves.
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.

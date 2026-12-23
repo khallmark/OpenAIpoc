@@ -21,7 +21,70 @@ constexpr int CLOSE_MODELS = 8;
 // Where the simpler shape would show: its error in pixels.
 constexpr double VISIBLE_ERROR = .75;
 
+// The shapes of light, see planes() in models/effects.js.
+enum Shape
+{
+	Jet,
+	Burst,
+	Ball
+};
+// The model shader takes this many lamps for one craft.
+constexpr size_t LAMPS = 6;
+
 GLint at(GLuint program, const char *name) { return glGetUniformLocation(program, name); }
+
+// A colour of effects.js, as linear light.
+glm::vec3 light(int color)
+{
+	const auto part = [color](int shift)
+	{
+		const float c = float(color >> shift & 255) / 255;
+		return c <= .04045f ? c / 12.92f : std::pow((c + .055f) / 1.055f, 2.4f);
+	};
+	return {part(16), part(8), part(0)};
+}
+
+// A white picture whose opacity is shade(u, v), both from 0 to 1.
+template <typename Shade> GLuint picture(int width, int height, Shade shade)
+{
+	std::vector<uint8_t> pixels(size_t(width) * height * 4, 255);
+	for (int y = 0, i = 3; y < height; y++)
+		for (int x = 0; x < width; x++, i += 4)
+			pixels[i] =
+			    uint8_t(255 * glm::clamp(shade((x + .5f) / width, (y + .5f) / height), 0.f, 1.f));
+	GLuint texture;
+	glGenTextures(1, &texture);
+	glActiveTexture(GL_TEXTURE0 + BASE);
+	glBindTexture(GL_TEXTURE_2D, texture);
+	glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+	             pixels.data());
+	glGenerateMipmap(GL_TEXTURE_2D);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	for (auto axis : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T})
+		glTexParameteri(GL_TEXTURE_2D, axis, GL_CLAMP_TO_EDGE);
+	return texture;
+}
+
+// Eight floats a vertex: position, normal and texture coordinates.
+GLuint upload(const std::vector<float> &vertices, const std::vector<uint32_t> &indices)
+{
+	GLuint mesh, buffers[2];
+	glGenVertexArrays(1, &mesh);
+	glBindVertexArray(mesh);
+	glGenBuffers(2, buffers);
+	glBindBuffer(GL_ARRAY_BUFFER, buffers[0]);
+	glBufferData(GL_ARRAY_BUFFER, vertices.size() * 4, vertices.data(), GL_STATIC_DRAW);
+	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]);
+	glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * 4, indices.data(), GL_STATIC_DRAW);
+	for (int i = 0; i < 3; i++)
+	{
+		glEnableVertexAttribArray(i);
+		glVertexAttribPointer(i, i < 2 ? 3 : 2, GL_FLOAT, GL_FALSE, 32,
+		                      reinterpret_cast<void *>(intptr_t(i * 12)));
+	}
+	glBindVertexArray(0);
+	return mesh;
+}
 
 void setCamera(GLuint program, const OASceneFrame &frame, const CityCamera &camera,
                const CityLight *light)
@@ -89,7 +152,7 @@ std::optional<float> Ground::height(Vec3<double> point) const
 Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 {
 	std::string line;
-	if (!std::getline(file, line) || line != "OAL2")
+	if (!std::getline(file, line) || line != "OAL3")
 		return;
 	Model *model = nullptr;
 	bool good = true;
@@ -116,7 +179,7 @@ Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 			Part p;
 			row >> p.level >> p.error >> p.first >> p.count >> p.textured >> p.color[0] >>
 			    p.color[1] >> p.color[2] >> p.metalRough[0] >> p.metalRough[1] >> p.glow[0] >>
-			    p.glow[1] >> p.glow[2] >> p.move;
+			    p.glow[1] >> p.glow[2] >> p.works >> p.move;
 			good = p.move >= 0 && p.move <= int(model->moves.size()) && p.first >= 0 &&
 			       p.count >= 0 && p.first + p.count <= model->indexCount;
 			model->parts.push_back(p);
@@ -134,12 +197,42 @@ Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 		{
 			std::string what;
 			Move move;
-			row >> what >> move.root;
+			row >> what >> move.root >> move.radius;
 			for (int i = 0; i < 16; i++)
 				row >> glm::value_ptr(move.place)[i];
-			move.flame = what == "flame";
+			move.kind = what == "flame" ? Move::Flame : what == "recoil" ? Move::Recoil : Move::Fan;
 			model->moves.push_back(move);
 		}
+		else if (kind == "size" && model)
+			row >> model->low.x >> model->low.y >> model->low.z >> model->high.x >> model->high.y >>
+			    model->high.z;
+		else if ((kind == "end" || kind == "exhaust" || kind == "muzzle") && model)
+		{
+			glm::vec3 point;
+			row >> point.x >> point.y >> point.z;
+			if (kind == "exhaust")
+				model->exhaust = point;
+			else
+				(kind == "end" ? model->ends : model->weapon.muzzles).push_back(point);
+		}
+		else if (kind == "weapon" && model)
+		{
+			std::string what;
+			auto &weapon = model->weapon;
+			row >> what >> weapon.size >> weapon.color.r >> weapon.color.g >> weapon.color.b;
+			weapon.launcher = what == "launcher";
+			weapon.beam = what == "beam";
+		}
+		else if (kind == "halo" && model)
+		{
+			Halo halo;
+			row >> halo.center.x >> halo.center.y >> halo.center.z >> halo.radius >> halo.color.r >>
+			    halo.color.g >> halo.color.b;
+			model->halos.push_back(halo);
+		}
+		else if (kind == "device" && model)
+			row >> model->device >> model->deviceColor.r >> model->deviceColor.g >>
+			    model->deviceColor.b;
 		else
 			good = false;
 		good = good && bool(row);
@@ -161,6 +254,7 @@ bool Fleet::prepare()
 	if (!surface || !flat)
 		return false;
 	glGenVertexArrays(1, &plain);
+	makeShapes();
 	glUseProgram(surface);
 	for (auto [name, unit] :
 	     {std::pair{"sunDepth", SUN}, {"base", BASE}, {"surface", SURFACE}, {"bumps", BUMPS}})
@@ -172,6 +266,110 @@ bool Fleet::prepare()
 	glUseProgram(flat);
 	glUniform1i(at(flat, "picture"), BASE);
 	return glGetError() == GL_NO_ERROR;
+}
+
+// The pictures and shapes at the top of models/effects.js.
+void Fleet::makeShapes()
+{
+	using glm::smoothstep;
+	const auto beyond = [](float a, float b, float x) { return 1 - smoothstep(a, b, x); };
+	// Along v from the nozzle to the tip, narrowing, with a hot root.
+	plume = picture(64, 128,
+	                [&](float u, float v)
+	                {
+		                const float wide =
+		                    .42f * std::pow(1 - v, .6f) * (.72f + .28f * smoothstep(0.f, .18f, v)) +
+		                    .01f;
+		                return beyond(.15f, 1, std::abs(u - .5f) / wide) * std::pow(1 - v, 1.2f) *
+		                       smoothstep(0.f, .03f, v);
+	                });
+	spot = picture(64, 64, [&](float u, float v)
+	               { return std::pow(beyond(0, 1, std::hypot(u - .5f, v - .5f) * 2), 1.5f); });
+	// Rows of hexagons round a ball, faint inside and bright along the seams.
+	net = picture(512, 256,
+	              [&](float u, float v)
+	              {
+		              const float x = u * 28, y = v * 14 * 1.1547f;
+		              float first = 1e9f, second = 1e9f;
+		              const int row = int(std::floor(y / .866f));
+		              for (int j = row - 1; j <= row + 2; j++)
+			              for (int i = -1; i <= 1; i++)
+			              {
+				              const float shift = (j & 1) / 2.f;
+				              const float far =
+				                  std::hypot(std::round(x - shift) + i + shift - x, j * .866f - y);
+				              second = std::min(second, std::max(first, far));
+				              first = std::min(first, far);
+			              }
+		              return (.1f + .9f * beyond(.02f, .14f, second - first)) *
+		                     smoothstep(0.f, .12f, v) * smoothstep(0.f, .12f, 1 - v);
+	              });
+
+	std::vector<float> vertices;
+	std::vector<uint32_t> indices;
+	const auto vertex = [&](glm::vec3 p, glm::vec3 n, float u, float v)
+	{ vertices.insert(vertices.end(), {p.x, p.y, p.z, n.x, n.y, n.z, u, v}); };
+	// Flat pieces that face several ways, so a soft picture fills a volume.
+	const auto plane = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
+	{
+		const auto n = uint32_t(vertices.size() / 8);
+		const auto up = glm::normalize(glm::cross(b - a, d - a));
+		vertex(a, up, 0, 0);
+		vertex(b, up, 1, 0);
+		vertex(c, up, 1, 1);
+		vertex(d, up, 0, 1);
+		indices.insert(indices.end(), {n, n + 1, n + 2, n, n + 2, n + 3});
+	};
+	auto finish = [&, first = 0]() mutable
+	{
+		shapeRanges.emplace_back(first, int(indices.size()) - first);
+		first = int(indices.size());
+	};
+	// A jet from the origin along -Z, one unit long and one in radius.
+	for (int k = 0; k < 3; k++)
+	{
+		const float x = cos(k * float(City3D::pi) / 3), y = sin(k * float(City3D::pi) / 3);
+		plane({-x, -y, 0}, {x, y, 0}, {x, y, -1}, {-x, -y, -1});
+	}
+	finish();
+	plane({-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0});
+	plane({0, -1, -1}, {0, -1, 1}, {0, 1, 1}, {0, 1, -1});
+	plane({-1, 0, -1}, {1, 0, -1}, {1, 0, 1}, {-1, 0, 1});
+	finish();
+	constexpr int across = 32, down = 20;
+	const auto base = uint32_t(vertices.size() / 8);
+	for (int j = 0; j <= down; j++)
+		for (int i = 0; i <= across; i++)
+		{
+			const float a = i * 2 * float(City3D::pi) / across, b = j * float(City3D::pi) / down;
+			const glm::vec3 p(-cos(a) * sin(b), cos(b), sin(a) * sin(b));
+			vertex(p, p, float(i) / across, 1 - float(j) / down);
+			if (i == across || j == down)
+				continue;
+			const uint32_t n = base + j * (across + 1) + i, under = n + across + 1;
+			indices.insert(indices.end(), {n, under, n + 1, n + 1, under, under + 1});
+		}
+	finish();
+	shapes = upload(vertices, indices);
+}
+
+float Fleet::flicker(int k) const
+{
+	const float time = float(std::fmod(seconds, 3600));
+	return .5f + .25f * sin(time * 37 + k * 2.1f) + .15f * sin(time * 61 + k * 4.7f) +
+	       .1f * sin(time * 97 + k);
+}
+
+float Fleet::breath() const
+{
+	const float wave = sin(float(std::fmod(seconds, 3600)) * 3.4f);
+	return .5f + .5f * wave * wave * wave;
+}
+
+// Energy weapons breathe, dip as they discharge and gather again.
+float Fleet::charge(float shot) const
+{
+	return (.12f + 1.15f * breath()) * glm::smoothstep(-.25f, .7f, shot) + 2.5f * exp(-shot * 9);
 }
 
 bool Fleet::load(Model &model)
@@ -197,21 +395,7 @@ bool Fleet::load(Model &model)
 	}
 	for (size_t i = 1; i < vertices.size(); i += 8)
 		model.lowest = std::min(model.lowest, vertices[i]);
-	GLuint buffers[2];
-	glGenVertexArrays(1, &model.mesh);
-	glBindVertexArray(model.mesh);
-	glGenBuffers(2, buffers);
-	glBindBuffer(GL_ARRAY_BUFFER, buffers[0]);
-	glBufferData(GL_ARRAY_BUFFER, vertices.size() * 4, vertices.data(), GL_STATIC_DRAW);
-	glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, buffers[1]);
-	glBufferData(GL_ELEMENT_ARRAY_BUFFER, indices.size() * 4, indices.data(), GL_STATIC_DRAW);
-	for (int i = 0; i < 3; i++)
-	{
-		glEnableVertexAttribArray(i);
-		glVertexAttribPointer(i, i < 2 ? 3 : 2, GL_FLOAT, GL_FALSE, 32,
-		                      reinterpret_cast<void *>(intptr_t(i * 12)));
-	}
-	glBindVertexArray(0);
+	model.mesh = upload(vertices, indices);
 	return true;
 }
 
@@ -312,9 +496,11 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 	                      -v * b, u * b, t * r, 0,                             //
 	                      object.position[0], object.position[1], z, 1);
 	const auto before = pieces.size();
-	pieces.push_back({hull, place, level(*hull), object.thrust});
+	pieces.push_back({hull, place, level(*hull), object.thrust, INFINITY});
 	for (int i = 0; i < object.mountCount; i++)
 	{
+		if (object.mounts[i].slot < 0)
+			continue;
 		auto slot = hull->slots.find(object.mounts[i].slot);
 		if (slot != hull->slots.end() && slot->second.hidden)
 			continue;
@@ -324,9 +510,179 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 			pieces.resize(before);
 			return false;
 		}
-		pieces.push_back({item, place * slot->second.place, level(*item), object.thrust});
+		const float shot = object.mounts[i].shot;
+		pieces.push_back({item, place * slot->second.place, level(*item), object.thrust,
+		                  shot < 0 ? INFINITY : shot});
 	}
 	return true;
+}
+
+// See createEffects() in models/effects.js. The game has no afterburner, no moment of a
+// jump and no use for the missile evasion matrix, so their looks are not here.
+void Fleet::work(const OASceneObject &object, const std::vector<Piece> &pieces, size_t first,
+                 Craft &craft)
+{
+	const auto &hull = pieces[first];
+	const float throttle = hull.thrust, time = float(std::fmod(seconds, 3600));
+	const auto add = [&](int shape, GLuint picture, const glm::mat4 &place, glm::vec3 color,
+	                     float power, float strength)
+	{
+		if (strength > .004f)
+			glows.push_back({shape, picture, place, color * power, std::min(strength, 1.f)});
+	};
+	const auto move = [](const glm::mat4 &place, glm::vec3 by)
+	{ return glm::translate(place, by); };
+	const auto size = [](const glm::mat4 &place, glm::vec3 by) { return glm::scale(place, by); };
+	// Lamps are in the space with equal axes that the shader's light uses. It has the
+	// scale of the library.
+	const auto shine = [&](const glm::mat4 &place, glm::vec3 color, float reach, float power)
+	{
+		const auto at = glm::vec3(place[3]) * glm::vec3(1, 1, sqrt(2.f / 3));
+		if (power > .01f)
+			craft.lamps.push_back({at, reach, color * power});
+	};
+	const auto turnedBack = [](const glm::mat4 &place)
+	{ return glm::rotate(place, float(City3D::pi), glm::vec3(0, 1, 0)); };
+	const auto burn = [&](const glm::mat4 &nozzle, float r, int k)
+	{
+		static const auto blue = light(0x58a8ff);
+		if (throttle <= 0)
+			return;
+		const float wave = flicker(k), length = r * (2 + 11 * throttle) * (.9f + .2f * wave);
+		add(Jet, plume, size(nozzle, {r * 1.7f, r * 1.7f, length}), blue, 1.6f + .8f * throttle,
+		    .25f + .65f * throttle);
+		add(Burst, spot, size(nozzle, glm::vec3(r * 1.6f)), blue, 1.5f, .15f + .3f * throttle);
+		shine(move(nozzle, {0, 0, -3 * r}), blue, r * 26,
+		      r * r * (10 + 50 * throttle) * (.8f + .4f * wave));
+	};
+
+	// The craft's own axes: its size with what it carries, and its outermost points.
+	const auto home = glm::inverse(hull.place);
+	glm::vec3 low(INFINITY), high(-INFINITY);
+	const glm::vec3 ways[] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+	std::array<glm::vec3, 4> ends;
+	ends.fill(glm::vec3(0));
+	std::array<float, 4> far;
+	far.fill(-INFINITY);
+	for (size_t i = first; i < pieces.size(); i++)
+	{
+		const auto &piece = pieces[i];
+		const auto &model = *piece.model;
+		const auto fitted = home * piece.place;
+		for (int corner = 0; corner < 8; corner++)
+		{
+			const glm::vec3 p(corner & 1 ? model.high.x : model.low.x,
+			                  corner & 2 ? model.high.y : model.low.y,
+			                  corner & 4 ? model.high.z : model.low.z);
+			const glm::vec3 q(fitted * glm::vec4(p, 1));
+			low = glm::min(low, q);
+			high = glm::max(high, q);
+		}
+		for (size_t k = 0; k < model.ends.size() && k < ends.size(); k++)
+		{
+			const glm::vec3 q(fitted * glm::vec4(model.ends[k], 1));
+			if (glm::dot(q, ways[k]) > far[k])
+			{
+				far[k] = glm::dot(q, ways[k]);
+				ends[k] = q;
+			}
+		}
+
+		// The soft flame starts at the mouth of the nozzle, a little inside.
+		for (size_t k = 0; k < model.moves.size(); k++)
+			if (const auto &m = model.moves[k]; m.kind == Move::Flame)
+				burn(move(piece.place * m.place, {0, 0, m.root * 1.3f}), m.radius * 1.3f,
+				     int(k) + 1);
+		for (const auto &halo : model.halos)
+			add(Burst, spot, size(move(piece.place, halo.center), glm::vec3(halo.radius)),
+			    halo.color, 1, .3f * charge(piece.shot));
+		const auto &weapon = model.weapon;
+		const float life = weapon.launcher ? .45f : weapon.beam ? .22f : .12f;
+		if (weapon.muzzles.empty() || piece.shot >= life)
+			continue;
+		const float a = std::pow(1 - piece.shot / life, 1.4f);
+		glm::vec3 middle(0);
+		for (const auto &muzzle : weapon.muzzles)
+		{
+			const auto tip = move(piece.place, muzzle);
+			middle += muzzle / float(weapon.muzzles.size());
+			add(Burst, spot,
+			    size(tip,
+			         glm::vec3(weapon.size * (weapon.launcher ? 1.6f - .7f * a : .7f + .6f * a))),
+			    weapon.color, 1.3f, a);
+			add(Jet, plume,
+			    size(turnedBack(tip), glm::vec3(.7f, .7f, weapon.beam ? 7.f : 3.2f) * weapon.size),
+			    weapon.color, 1.3f, a);
+		}
+		shine(move(piece.place, middle + glm::vec3(0, 0, weapon.size)), weapon.color,
+		      weapon.size * 16, a * weapon.size * weapon.size * 90);
+	}
+	const auto middle = (low + high) * .5f, half = (high - low) * .5f;
+	const float across = glm::length(half);
+
+	if (object.shield > 0 || object.hit > 0)
+		add(Ball, net,
+		    size(move(hull.place, middle), glm::max(half * 1.28f, glm::vec3(across * .42f))),
+		    light(0x3c9cff), .9f + 1.6f * object.hit,
+		    object.shield * (.15f + .08f * breath()) + object.hit * .6f);
+
+	// Two items of one kind share their place, so they show once.
+	std::vector<const Model *> seen;
+	for (int i = 0; i < object.mountCount; i++)
+	{
+		const auto &mount = object.mounts[i];
+		auto found = models.find(mount.type);
+		if (found == models.end())
+			continue;
+		const auto &item = found->second;
+		if (mount.slot >= 0)
+		{
+			// The hull hides this engine; its fire leaves by the craft's nozzle.
+			auto slot = hull.model->slots.find(mount.slot);
+			float radius = 0;
+			for (const auto &m : item.moves)
+				if (m.kind == Move::Flame)
+					radius = std::max(radius, m.radius);
+			if (hull.model->exhaust && slot != hull.model->slots.end() && slot->second.hidden &&
+			    radius > 0)
+				burn(move(hull.place, *hull.model->exhaust), radius * 1.3f, 1);
+			continue;
+		}
+		if (item.device.empty() ||
+		    std::any_of(
+		        seen.begin(), seen.end(), [&](auto other)
+		        { return other->device == item.device && other->deviceColor == item.deviceColor; }))
+			continue;
+		seen.push_back(&item);
+		if (item.device == "lamps")
+		{
+			// Two short flashes, then dark, like the lamps of an aircraft.
+			float flash = 0;
+			for (float when : {.1f, .34f})
+				flash = std::max(flash,
+				                 exp(-std::pow((std::fmod(time + 1.1f, 1.5f) - when) / .07f, 2.f)));
+			for (int k = 0; k < 3; k++)
+				add(Burst, spot, size(move(hull.place, ends[k]), glm::vec3(.35f + across * .07f)),
+				    item.deviceColor, 1.6f, .12f + .88f * flash);
+		}
+		else if (item.device == "sight" && object.aiming)
+		{
+			// A thin beam that searches ahead of the nose.
+			const auto nose = move(hull.place, ends[3]);
+			const auto swing =
+			    glm::rotate(glm::rotate(nose, .1f * sin(time * 1.7f), glm::vec3(1, 0, 0)),
+			                float(City3D::pi) + .22f * sin(time * 1.1f), glm::vec3(0, 1, 0));
+			const float wide = .12f + across * .02f;
+			add(Jet, plume, size(swing, {wide, wide, 2 + across * 2.2f}), item.deviceColor, 1.4f,
+			    .55f + .25f * breath());
+			add(Burst, spot, size(nose, glm::vec3(.3f + across * .06f)), item.deviceColor, 1.2f,
+			    .4f + .4f * breath());
+		}
+	}
+	std::sort(craft.lamps.begin(), craft.lamps.end(), [](const Lamp &a, const Lamp &b)
+	          { return a.color.r + a.color.g + a.color.b > b.color.r + b.color.g + b.color.b; });
+	if (craft.lamps.size() > LAMPS)
+		craft.lamps.resize(LAMPS);
 }
 
 // See pose() in models/effects.js.
@@ -337,20 +693,47 @@ std::optional<glm::mat4> Fleet::placed(const Piece &piece, const Part &part) con
 	const auto &move = piece.model->moves[part.move - 1];
 	const auto at = piece.place * move.place;
 	const float time = float(std::fmod(seconds, 3600));
-	if (!move.flame)
+	if (move.kind == Move::Recoil)
+	{
+		const float shot = piece.shot;
+		const float back = shot < .5f ? std::min(shot / .03f, 1.f) *
+		                                    (1 - glm::smoothstep(.05f, .5f, shot)) *
+		                                    piece.model->weapon.size * .45f
+		                              : 0;
+		return glm::translate(at, glm::vec3(0, 0, -back));
+	}
+	if (move.kind == Move::Fan)
 		// One turn a second. A blade is one of many, so faster would seem to turn back.
 		return piece.thrust > 0 ? glm::rotate(at, time * 2 * float(City3D::pi), glm::vec3(0, 0, 1))
 		                        : at;
 	if (piece.thrust <= .12f)
 		return {};
-	const float wave = .5f + .25f * sin(time * 37) + .15f * sin(time * 61) + .1f * sin(time * 97);
+	const float wave = flicker(part.move);
 	const float length = std::max(.05f, .75f * piece.thrust * (.9f + .2f * wave)),
 	            width = .55f + .3f * piece.thrust;
 	return glm::scale(glm::translate(at, glm::vec3(0, 0, move.root * (1 - length))),
 	                  glm::vec3(width, width, length));
 }
 
-void Fleet::drawModel(const Piece &piece, double scale)
+void Fleet::setLamps(const Craft &craft)
+{
+	std::array<glm::vec4, LAMPS> places;
+	std::array<glm::vec3, LAMPS> colors;
+	for (size_t i = 0; i < craft.lamps.size(); i++)
+	{
+		places[i] = glm::vec4(craft.lamps[i].at, craft.lamps[i].reach);
+		colors[i] = craft.lamps[i].color;
+	}
+	const auto count = GLsizei(craft.lamps.size());
+	glUniform1i(at(surface, "lampCount"), count);
+	if (count)
+	{
+		glUniform4fv(at(surface, "lamps"), count, glm::value_ptr(places[0]));
+		glUniform3fv(at(surface, "lampColors"), count, glm::value_ptr(colors[0]));
+	}
+}
+
+void Fleet::drawModel(const Piece &piece, double scale, float opacity)
 {
 	auto &model = *piece.model;
 	auto *textures = &model.small;
@@ -375,6 +758,8 @@ void Fleet::drawModel(const Piece &piece, double scale)
 		glBindTexture(GL_TEXTURE_2D, (*textures)[i]);
 	}
 	glBindVertexArray(model.mesh);
+	const float working =
+	    model.weapon.muzzles.empty() ? .3f + .7f * piece.thrust : charge(piece.shot);
 	for (const auto &part : model.parts)
 	{
 		if (part.level != piece.level)
@@ -387,14 +772,47 @@ void Fleet::drawModel(const Piece &piece, double scale)
 		    glm::mat3(*place));
 		glUniformMatrix4fv(at(surface, "place"), 1, GL_FALSE, glm::value_ptr(*place));
 		glUniformMatrix3fv(at(surface, "upright"), 1, GL_FALSE, glm::value_ptr(upright));
-		glUniform4f(at(surface, "color"), part.color[0], part.color[1], part.color[2], 1);
+		glUniform4f(at(surface, "color"), part.color[0], part.color[1], part.color[2], opacity);
 		glUniform2fv(at(surface, "metalRough"), 1, part.metalRough);
-		glUniform3fv(at(surface, "glow"), 1, part.glow);
+		const float bright = part.works ? working : 1;
+		glUniform3f(at(surface, "glow"), part.glow[0] * bright, part.glow[1] * bright,
+		            part.glow[2] * bright);
 		glUniform1i(at(surface, "textured"), part.textured);
 		glUniform1i(at(surface, "bumpy"), part.textured);
 		glDrawElements(GL_TRIANGLES, part.count, GL_UNSIGNED_INT,
 		               reinterpret_cast<void *>(intptr_t(part.first) * 4));
 	}
+}
+
+void Fleet::drawGlows()
+{
+	glUseProgram(surface);
+	glUniform1i(at(surface, "lampCount"), 0);
+	glUniform1i(at(surface, "added"), 1);
+	glUniform1i(at(surface, "textured"), 1);
+	glUniform1i(at(surface, "bumpy"), 0);
+	glUniform2f(at(surface, "metalRough"), 0, 1);
+	for (int unit : {SURFACE, BUMPS})
+	{
+		glActiveTexture(GL_TEXTURE0 + unit);
+		glBindTexture(GL_TEXTURE_2D, 0);
+	}
+	glActiveTexture(GL_TEXTURE0 + BASE);
+	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
+	glBindVertexArray(shapes);
+	for (const auto &glow : glows)
+	{
+		const auto [first, count] = shapeRanges[glow.shape];
+		const glm::mat3 upright(glow.place);
+		glBindTexture(GL_TEXTURE_2D, glow.picture);
+		glUniformMatrix4fv(at(surface, "place"), 1, GL_FALSE, glm::value_ptr(glow.place));
+		glUniformMatrix3fv(at(surface, "upright"), 1, GL_FALSE, glm::value_ptr(upright));
+		glUniform4f(at(surface, "color"), 0, 0, 0, glow.strength);
+		glUniform3fv(at(surface, "glow"), 1, glm::value_ptr(glow.color));
+		glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT,
+		               reinterpret_cast<void *>(intptr_t(first) * 4));
+	}
+	glUniform1i(at(surface, "added"), 0);
 }
 
 void Fleet::drawSprite(const OASceneObject &object, const OASceneFrame &frame)
@@ -462,19 +880,24 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	++frames;
 	seconds = frame.seconds;
 	std::vector<Piece> pieces;
-	// One past each craft's last piece, and the plane below it.
-	std::vector<std::pair<size_t, glm::vec3>> shadows;
+	std::vector<Craft> crafts;
+	glows.clear();
 	std::vector<const OASceneObject *> sprites;
 	for (int i = 0; i < frame.objectCount; i++)
 	{
 		auto &object = frame.objects[i];
 		glm::vec3 floor;
+		const auto first = pieces.size();
 		if (assemble(object, frame.scale, ground, pieces, floor))
 		{
 			object.drawn = OA_DRAWN_MODEL;
 			if (object.shadow < 0 && !object.road)
 				floor.z = NAN;
-			shadows.emplace_back(pieces.size(), floor);
+			auto &craft =
+			    crafts.emplace_back(Craft{pieces.size(), floor, object.tint[3] / 255.f, {}});
+			// What works on it would tell the player what it carries.
+			if (object.mountCount >= 0)
+				work(object, pieces, first, craft);
 		}
 		else if (object.sprite.rgba)
 		{
@@ -488,8 +911,18 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	const double yaw = frame.yaw * City3D::pi / 180, pitch = frame.pitch * City3D::pi / 180;
 	glUniform3f(at(surface, "eye"), cos(yaw) * cos(pitch), sin(yaw) * cos(pitch), sin(pitch));
 	glDisable(GL_CULL_FACE);
-	for (const auto &piece : pieces)
-		drawModel(piece, frame.scale);
+	const auto drawCraft = [&](size_t index)
+	{
+		const auto &craft = crafts[index];
+		for (size_t i = index ? crafts[index - 1].end : 0; i < craft.end; i++)
+			drawModel(pieces[i], frame.scale, craft.opacity);
+	};
+	for (size_t i = 0; i < crafts.size(); i++)
+		if (crafts[i].opacity >= 1)
+		{
+			setLamps(crafts[i]);
+			drawCraft(i);
+		}
 
 	// Shadows and pictures leave the shapes below them as they are.
 	const GLenum colourOnly[] = {GL_COLOR_ATTACHMENT0, GL_NONE};
@@ -510,10 +943,11 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	glStencilFunc(GL_EQUAL, 0, 255);
 	glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 	size_t next = 0;
-	for (auto [end, floor] : shadows)
+	for (const auto &craft : crafts)
 	{
+		const auto floor = craft.floor;
 		glUniform3fv(at(flat, "ground"), 1, glm::value_ptr(floor));
-		for (; next < end; next++)
+		for (; next < craft.end; next++)
 		{
 			const auto &piece = pieces[next];
 			if (std::isnan(floor.z))
@@ -522,7 +956,7 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 			for (const auto &part : piece.model->parts)
 			{
 				if (part.level != piece.level ||
-				    (part.move && piece.model->moves[part.move - 1].flame))
+				    (part.move && piece.model->moves[part.move - 1].kind == Move::Flame))
 					continue;
 				glUniformMatrix4fv(at(flat, "place"), 1, GL_FALSE,
 				                   glm::value_ptr(*placed(piece, part)));
@@ -533,10 +967,29 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	}
 	glDisable(GL_STENCIL_TEST);
 
+	// Cloaked craft show what is behind them, but not their own insides.
+	glUseProgram(surface);
+	for (size_t i = 0; i < crafts.size(); i++)
+	{
+		if (crafts[i].opacity >= 1)
+			continue;
+		setLamps(crafts[i]);
+		glDepthMask(GL_TRUE);
+		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+		drawCraft(i);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glDepthMask(GL_FALSE);
+		glDepthFunc(GL_LEQUAL);
+		drawCraft(i);
+		glDepthFunc(GL_LESS);
+	}
+
+	glUseProgram(flat);
 	glUniform1i(at(flat, "sprite"), 1);
 	glBindVertexArray(plain);
 	for (auto sprite : sprites)
 		drawSprite(*sprite, frame);
+	drawGlows();
 	glDepthMask(GL_TRUE);
 	glDisable(GL_BLEND);
 
