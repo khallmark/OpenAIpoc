@@ -181,11 +181,15 @@ function dress() {
     gpu.setAtlas({...prepared, vertices, coat, coats});
     if (look === 'enhanced') fetchProps(prepared);
 }
-// Library models arrive after the map, which shows the original shapes until then.
+// Library models arrive after the map. Their places stay empty until then, and
+// when one cannot be loaded the page says so.
 async function fetchProps(wanted) {
-    if (!await loadModels(modelsOf(wanted.set.id), inks) || prepared !== wanted) return;
-    delete props.enhanced;
+    const {added, failed} = await loadModels(modelsOf(wanted.set.id), inks);
+    if (prepared !== wanted) return;
+    if (added) delete props.enhanced;
     if (look !== 'enhanced') return;
+    if (failed.length) error(Error(`Could not load ${failed.length} prop model${failed.length === 1 ? '' : 's'}, so ${failed.length === 1 ? 'its place is' : 'their places are'} empty. Reload to try again.`));
+    if (!added) return;
     dress();
     if (map) gpu.setMap(props[look].scene(map));
     draw();
@@ -195,6 +199,7 @@ function chooseLook(name) {
     look = name;
     for (const button of $('looks').children) button.setAttribute('aria-pressed', button.dataset.look === look);
     if (!map) return;
+    $('message').hidden = true;
     dress();
     gpu.setMap(props[look].scene(map));
     keepPlace();
