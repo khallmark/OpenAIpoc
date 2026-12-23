@@ -23,7 +23,7 @@ const turning=(k,profile,ink,sides)=>k.loft(profile.map(([r,z])=>
 
 // Outlines from the ground up as [height,radius] shares of the whole plant.
 // The last number is how many boughs cover it.
-export const forms={
+const forms={
     ball:   {h:15.4,r:11.6,line:[[.03,.45],[.22,.88],[.5,1],[.8,.86],[1,.34]]},
     bush:   {h:12.8,r:9.6,line:[[0,.5],[.2,.9],[.5,1],[.8,.86],[1,.34]]},
     small:  {h:9.6,r:7.6,line:[[0,.55],[.2,.92],[.5,1],[.8,.85],[1,.32]]},

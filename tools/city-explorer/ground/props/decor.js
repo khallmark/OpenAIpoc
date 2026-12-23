@@ -168,7 +168,7 @@ function crate(k) {
     }
 }
 // Each box is [x, y, z, yaw].
-export const crates=(k,boxes)=>boxes.forEach(([x,y,z,yaw])=>k.at([x,y,z],yaw,()=>crate(k)));
+const crates=(k,boxes)=>boxes.forEach(([x,y,z,yaw])=>k.at([x,y,z],yaw,()=>crate(k)));
 
 const pine={pale:169,warm:170,dull:169,post:173,frame:174,brace:174,joint:180};
 const olive={pale:141,warm:142,dull:141,post:117,frame:117,brace:118,joint:135};

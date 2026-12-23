@@ -908,7 +908,7 @@ vec3 propSurface(vec3 paint) {
     }
     shadingNormal=n;
     float shade=mix(.5,1.,min(openness,corner));
-    // Shrubs and pines wear the original art, which has its own shadows painted in.
+    // Pines wear the original art, which has its own shadows painted in.
     if (coating==15) {
         shade=mix(.75,1.,openness);
         vec2 size=vec2(textureSize(atlas,0));
