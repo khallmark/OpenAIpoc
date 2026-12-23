@@ -9,7 +9,7 @@ from wreck_parts import *
 USES = ["wreck_parts.py"]
 #          charred stone         gray stone            pale stone            soot               orange slab           burnt slab
 NAMES = ("charred.plate", "gray.plate", "pale.claw", "soot.dark", "slab.trim", "burnt.trim")
-LOOK = ((0x343735, 0x2A2D2C), (0x4E4E4D, 0x3F4041), (0x645D5A, 0x534D4A), (0x231E1A, 0x1C1815), (0x7E5139, 0x6C432F), (0x4C3A2B, 0x3E2F23))
+LOOK = ((0x464A48, 0x393D3B), (0x686866, 0x545656), (0x857C78, 0x6F6763), (0x2E2722, 0x25201C), (0xAC6E4C, 0x945B3F), (0x674F3A, 0x54402F))
 
 
 def slope(m, outline, mat, height, seed, rough=0.0):
@@ -130,10 +130,87 @@ def scatter(m, charred, gray, pale, soot, slab, burnt):
     rock(m, [13, 47.4, 16.4, 50.6], pale, 87)
 
 
+class Pieces:
+    """Takes the same calls as a Mesh and keeps each solid on its own."""
+    def __init__(self):
+        self.list = []
+
+    def v(self, co):
+        if not self.list or self.list[-1][1]:
+            self.list.append(([], [], []))
+        self.list[-1][0].append(Vector(co))
+        return len(self.list[-1][0]) - 1
+
+    def f(self, ids, mat, smooth=False):
+        self.list[-1][1].append(ids)
+        self.list[-1][2].append(mat)
+
+
+def brick(m, at, up, size, mat, seed):
+    """A broken stone: a box with its corners knocked in, lying along the heap."""
+    q = lambda i: rand(seed, i)
+    turn = up.to_track_quat("Z", "Y").to_matrix() @ Euler(((q(1) - 0.5) * 0.9, (q(2) - 0.5) * 0.9, q(3) * TAU)).to_matrix()
+    half = (size * (0.9 + 0.5 * q(4)), size * (0.65 + 0.3 * q(5)), size * (0.5 + 0.3 * q(6)))
+    bm = bmesh.new()
+    for i in range(8):
+        corner = Vector([(1 if i >> k & 1 else -1) * half[k] * (0.62 + 0.38 * q(7 + 3 * i + k)) for k in range(3)])
+        c = at + turn @ corner
+        bm.verts.new((min(EDGE, max(-EDGE, c.x)), min(EDGE, max(-EDGE, c.y)), max(0, c.z)))
+    bmesh.ops.convex_hull(bm, input=bm.verts)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_faces], context="VERTS")
+    solid(m, bm, mat)
+
+
+def crumble(m, pieces, mats, apart=3.1):
+    """Break the bodies of a heap into stones around a darker core. The
+    stones follow each body's surface, so the outline and its colors stay."""
+    charred, gray, pale, soot, slab, burnt = mats
+    # A few stones of each body come from its neighbors.
+    mixed = {charred: (gray, soot), gray: (charred, pale), pale: (gray, gray), soot: (charred, burnt), slab: (slab, burnt), burnt: (slab, soot)}
+    core = {slab: burnt, burnt: soot, soot: soot, charred: soot, gray: charred, pale: charred}
+    bodies = []
+    for verts, faces, own in pieces:
+        mid = sum(verts, Vector()) / len(verts)
+        planes = []
+        for ids in faces:
+            a, b, c = (verts[i] for i in ids[:3])
+            planes.append((a, (b - a).cross(c - a).normalized()))
+        bodies.append((verts, faces, own[0], mid, planes, max((v - mid).length for v in verts)))
+    kept = []
+    for n, (verts, faces, mat, mid, planes, reach) in enumerate(bodies):
+        large = reach > 2
+        shrink = 0.8 if large else 1
+        ids = [m.v((lerp(mid.x, v.x, shrink), lerp(mid.y, v.y, shrink), v.z * (0.88 if large else 1))) for v in verts]
+        for f in faces:
+            m.f([ids[i] for i in f], core[mat] if large else mat)
+        if not large:
+            continue
+        # Darts over the surface, thrown by area.
+        corners = [(verts[f[0]], verts[f[i]], verts[f[i + 1]], planes[k][1]) for k, f in enumerate(faces) for i in range(1, len(f) - 1)]
+        areas = [(b - a).cross(c - a).length / 2 for a, b, c, _ in corners]
+        total = sum(areas)
+        for i in range(int(total * 1.5)):
+            left, pick = rand(n + 1, 4 * i) * total, 0
+            while pick < len(areas) - 1 and left > areas[pick]:
+                left -= areas[pick]
+                pick += 1
+            a, b, c, up = corners[pick]
+            s, k = math.sqrt(rand(n + 1, 4 * i + 1)), rand(n + 1, 4 * i + 2)
+            at = a * (1 - s) + b * (s * (1 - k)) + c * (s * k)
+            if up.z < -0.4 or at.z < 0.5 or any((at - q).length < apart for q in kept):
+                continue
+            if any(o != n and all((at - p).dot(w) < -0.9 for p, w in body[4]) for o, body in enumerate(bodies)):
+                continue
+            kept.append(at)
+            roll, seed = rand(n + 1, 4 * i + 3), len(kept) + 0.37 * n
+            brick(m, at - up * 0.55, up, apart * (0.42 + 0.24 * rand(seed, 40)), mat if roll < 0.7 else mixed[mat][roll > 0.88], seed)
+
+
 def build(name, shape):
     parts = [stone(f"{name}.{n}", base, patch, 0.6) for n, (base, patch) in zip(NAMES, LOOK)]
-    m = Mesh(name)
-    shape(m, *parts)
+    m, heap = Mesh(name), Pieces()
+    shape(heap, *parts)
+    crumble(m, heap.list, parts)
     chips(m, parts[:3] if shape is scatter else parts[:5], len(name))
     bake([m.object()], 512, occlusion=5)
 
