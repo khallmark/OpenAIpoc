@@ -608,21 +608,29 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	const auto &city = *state.current_city;
 	for (const auto &part : city.activeScenery)
 	{
-		if (!part->falling || !part->tileObject)
+		if (!part->tileObject || !(part->falling || part->willCollapse()))
 			continue;
-		++count.falling;
 		// The city that the renderer knows leaves out the border.
 		const auto from = part->initialPosition - Vec3<int>(border);
 		const bool known = from.x >= 0 && from.y >= 0 && from.z >= 0 && from.x < 100 &&
 		                   from.y < 100 && from.z < 10;
+		const int cell = known ? 1 + from.x + 100 * from.y + 10000 * from.z : 0;
+		if (!part->falling)
+		{
+			// It still stands as a part of the city, which needs no picture of it.
+			if (cell)
+				objects.emplace_back().cell = cell;
+			continue;
+		}
+		++count.falling;
 		for (const auto &image : {part->type->sprite, part->type->overlaySprite})
 			if (image)
 			{
 				auto object =
 				    add(part->getPosition(),
 				        picture(image, Vec2<float>(part->type->imageOffset) * -1.0f, palette));
-				if (object && known)
-					object->cell = 1 + from.x + 100 * from.y + 10000 * from.z;
+				if (object)
+					object->cell = cell;
 			}
 	}
 	for (const auto &doodad : city.doodads)

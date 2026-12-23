@@ -215,6 +215,7 @@ float top(vec2 p){
 // The middle of a tile, and 1 for its own model, 3 for a wider one of its building, 2 for
 // terrain or 0 for the rest.
 flat out vec3 column;${surface}
+flat out float base; // where a model starts, or far below
 bool upright=false;
 vec4 lowered(vec3 p){
  // Walls end at that height instead. Lowering one would squeeze its windows. Hills are lowered
@@ -227,8 +228,8 @@ vec4 lowered(vec3 p){
  return at;
 }
 void main(){
- column=vec3(0.);`);
-        edit('cityVertex', 'vertex=modelData(index);', `vertex=modelData(index);
+ column=vec3(0.);base=-1e3;`);
+        edit('cityVertex', 'vertex=modelData(index);', `vertex=modelData(index);base=pose.z;
    int corner=index-gl_VertexID%3*2;
    vec3 a=modelData(corner).xyz,b=modelData(corner+2).xyz,c=modelData(corner+4).xyz,n=cross(b-a,c-a);
    upright=abs(n.z)<.2*length(n);
@@ -243,6 +244,7 @@ void main(){
         const inputs = `in vec3 world;
 in float sunk;
 flat in vec3 column;
+flat in float base;
 uniform vec3 center;`;
         // Everything the cutaway leaves out is decided here. Shadows keep the whole building.
         // Only the depth passes need to know: the city then lights the pixels that are left.
@@ -257,12 +259,14 @@ uniform vec3 toward;${surface}
 float shown(){return top(column.z>0.?column.xy:world.xy);}
 uvec2 cell(usampler3D cells,vec3 at){return texelFetch(cells,clamp(ivec3(floor(at/vec3(32,32,16))),ivec3(0),ivec3(99,99,9)),0).rg;}
 // The value of the part that this surface belongs to. That is the cell just behind it, or the one
-// in front when seen from inside. The second value counts where the cutaway lowers a building, see
-// closed() in citygl.cpp. There a far wall must not pass for the road behind it, so ask its tile.
+// in front when seen from inside. A model within one tile asks that tile, or its far wall would pass
+// for the road behind it, and an underside must not pass for the roof below. The second value counts
+// where the cutaway lowers a building, see closed() in citygl.cpp.
 uint part(usampler3D cells){
  bool low=shown()-drop<160.;
  vec3 back=world-.5*toward,front=world+.5*toward;
- if(low && column.z==1.){back=vec3(column.xy,world.z-.5);front=vec3(column.xy,world.z+.5);}
+ if(column.z==1.){back=vec3(column.xy,world.z-.5);front=vec3(column.xy,world.z+.5);}
+ back.z=max(back.z,base+.01);
  uvec2 value=cell(cells,back);
  if((low?value.g:value.r)==0u)value=cell(cells,front);
  return low?value.g:value.r;
