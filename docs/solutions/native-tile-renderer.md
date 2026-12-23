@@ -82,6 +82,11 @@ cmake --build build --target OpenApoc OpenApoc_Live3d
 uv run tools/bake_live3d.py build/mods/live3d/models.dat
 ```
 
+macOS has no EGL, so an Apple silicon Mac needs ANGLE, which draws over Metal. Run
+`tools/fetch_angle.sh` before the first command. It fills `build/angle`; another
+folder needs `-DANGLE_DIR`. Only the modules link ANGLE. The game builds and runs
+without it, and a module that cannot find it leaves the view Classic.
+
 Copy `build/mods/live3d` beside `base/` under `Game.ModPath` and launch with
 `--Game.Mods=base:live3d --Game.TileRenderer=live3d`. Q and E turn the view, R
 and F tilt it, the wheel zooms, T restores the classic angle and G switches to
