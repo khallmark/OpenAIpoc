@@ -108,6 +108,11 @@ node tools/check_ground_fx.mjs "$viewer/ground" "$site/ground/full-27.bin" \
   build/bin/OpenApoc_Explorer "$CITY_CHROME_HEADLESS_SHELL"
 ```
 
+Without the last argument the check only compares counts: how many sprites of
+each shape, beams, chunks, lights and marks show, and which parts are gone. That
+needs no browser or GPU and also reads the reduced `scenes/ground-*.bin`, so CI
+runs it on five maps.
+
 Use `full-15.bin` for the street-level squad under the apartment canopies.
 The check changes floors and rewinds with the ambient clock fixed at 700 ms.
 Build against the paired renderer and effects from #106 for depth-tested
