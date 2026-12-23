@@ -145,7 +145,7 @@ float noise2(vec2 p){
 vec2 lookup(float id){return vec2(mod(id,32.)*80.,floor(id/32.)*64.)+8.+clamp(uv,vec2(0.),vec2(64.,48.));}
 // Reconstruct between texel centers in sprite space. Favor the diagonal whose
 // endpoints agree, falling back to bilinear on flat areas or ambiguous dithering.
-vec3 reconstruct(vec2 coord){
+${named?'vec4 blend=vec4(0.);\n':''}vec3 reconstruct(vec2 coord){
  vec2 p=coord-.5, f=fract(p);
  ivec2 i=ivec2(floor(p));
  vec3 a=texelFetch(atlas,i,0).rgb, b=texelFetchOffset(atlas,i,0,ivec2(1,0)).rgb;
@@ -169,7 +169,7 @@ vec3 reconstruct(vec2 coord){
  vec3 v=taps*weights;
  vec4 dist=vec4(dot(a-v,a-v),dot(b-v,b-v),dot(c-v,c-v),dot(d-v,d-v));
  weights/=.002+dist+.32*dot(weights,dist);
- return taps*weights/dot(weights,vec4(1.));
+${named?' blend=weights;\n':''} return taps*weights/dot(weights,vec4(1.));
 }
 vec4 surfaceSample(vec2 coord,vec2 size){
  // The solid strips on custom meshes use a single palette entry, never its neighbors.
@@ -222,6 +222,17 @@ int numberAt(vec2 coord){
  vec2 dx=dFdx(coord),dy=dFdy(coord);
  float texels=exp2(clamp(ceil(log2(max(.001,sqrt(max(dot(dx,dx),dot(dy,dy)))))),0.,3.));
  return int(texelFetch(surfaceNumbers,ivec2((floor(coord/texels)+.5)*texels),0).r);
+}
+// The share of glass here. Up close it blends between texels exactly as the paint
+// did, or lamp light on a pane would end in steps. Unnamed neighbors don't count.
+float glassAt(vec2 coord){
+ float share=0.,total=0.;
+ ivec2 i=ivec2(floor(coord-.5));
+ for(int k=0;k<4;k++){
+  int number=int(texelFetch(surfaceNumbers,i+ivec2(k&1,k>>1),0).r)&127;
+  if(number>0){total+=blend[k];if(number==10)share+=blend[k];}
+ }
+ return total>0.?clamp(share/total,0.,1.):known==10?1.:0.;
 }
 // Light of a named material, added up in linear light. The even and the direct
 // light keep the strength that a matte surface has in Vanilla.
@@ -286,7 +297,7 @@ ${named?` if(known>0){
  }
  float glass=smoothstep(.14,.43,paint.b-paint.r)*smoothstep(.26,.64,paint.b);
 ${named?` // Paint that marks no glass must not shine like it, whatever its color.
- if(known>0)glass=known==10?1.:0.;
+ if(known>0)glass=glassAt(coord);
 `:''} localGlass=glass;
  float leaf=smoothstep(.015,.12,paint.g-max(paint.r,paint.b));
  float road=smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,world.z))*(1.-leaf)*(1.-glass);
