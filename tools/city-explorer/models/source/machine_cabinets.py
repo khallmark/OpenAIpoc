@@ -3,9 +3,10 @@ server cabinets, slim drink machines, site lamp housings and key walls."""
 
 from functools import partial
 
+from machine_consoles import key, keypad
 from machine_prop_parts import *
 
-USES = ["machine_prop_parts.py"]
+USES = ["machine_prop_parts.py", "machine_consoles.py"]
 
 
 def pylon(p, sign, mark):
@@ -173,29 +174,50 @@ def lamp_housing(p):
     done(m)
 
 
-KEYS = ["wggwww", "wwgoow", "rrrwow", "ggywrr", "ggwyyr", "wggyyw", "ggwwrr", "wgyyrr"]
+# Small keys of the wall, the top row first, read from the sprites.
+STRIP = "gygwoowbwoog"
+SMALL = ["gwow", "owgb", "gbow", "wogw"]
+MATRIX = ["wobwow", "owwbwo", "wbowob", "owwowr"]
+FOOT = "grogwboygwor"
 
 
 def key_wall(p, back):
-    """A wall of glossy keys around an oval dial."""
-    M = surfaces(p, back=("enamel", back), cap=("black", 0x34393A), board=("black", 0x34363A), white=("plastic", 0xDADDDA),
-                 green=("plastic", 0x1A9A3C), red=("plastic", 0xC82014), yellow=("plastic", 0xCBAA2C), amber=("plastic", 0xC37528), dial=("steel", 0x969696))
+    """A gray board of keys. A ringed oval dial sits at the upper right, bars and
+    small keys around it, and two rows of three large buttons below."""
+    M = surfaces(p, back=("enamel", back), cap=("black", 0x2C3234), board=("enamel", 0x62676A), frame=("steel", 0x9EA4A6), slot=("black", 0x16191B),
+                 white=("plastic", 0xB8BCBA), green=("plastic", 0x18A818), moss=("plastic", 0x2C7A1C), red=("plastic", 0xB81C10), yellow=("plastic", 0xC8AA1C),
+                 amber=("plastic", 0xB87436), blue=("plastic", 0x5E86B4), spot=("light", 0xC83C9C, 0.5))
+    ink = {"g": M.moss, "o": M.amber, "w": M.white, "b": M.blue, "r": M.red, "y": M.yellow}
     m = Mesh(p)
     m.box((-11.8, -4.6, 0), (11.8, 5.8, 28.5), M.back, 0.3)
     m.box((-11.8, -5.8, 28.2), (11.8, 5.8, 29.2), M.cap, 0.3)
     for s in (-1, 1):
         lo, hi = sorted((s * 11, s * 11.8))
         block(m, (lo, -5.75, 0), (hi, -4.2, 28.3), M.back)
-    block(m, (-11, -5.7, 0), (11, -4.2, 1.1), M.back)
     with on(m, "front", 4.6):
-        plate(m, -11.05, 1, 11.05, 28.3, 0.08, M.board)
-        for i, row in enumerate(KEYS):
-            for j in range(3):
-                if i < 3 and j == 2:
-                    continue
-                x, y = -10.4 + j * 7.05, 25.2 - i * 3.35
-                plate(m, x, y, x + 6.6, y + 2.75, 0.8, {"w": M.white, "g": M.green, "o": M.amber, "r": M.red, "y": M.yellow}[row[j * 2]])
-        dial(m, 7.1, 23.2, 3.7, M.white, M.dial, 1.0, 18, (1, 1.25))
+        patch(m, -11, 0, 11, 28.2, 0.05, M.board)
+        # Dark recesses that the small keys stand in.
+        for x0, y0, x1, y1 in ((-10.7, 25, 10.7, 28), (-10.7, 17.9, -3.2, 24.3), (1.6, 10.4, 10.7, 15.6), (-10.7, 0.2, 10.7, 1.9)):
+            patch(m, x0, y0, x1, y1, 0.1, M.slot)
+        plate(m, -10.9, 16.3, 10.9, 17.4, 0.55, M.frame)
+        keypad(m, -10.6, 25.5, 10.6, 27.9, [STRIP], ink, 0.75, 0.72)
+        keypad(m, -10.6, 18, -3.3, 24.2, SMALL, ink, 0.7, 0.72)
+        buttons(m, 1.7, 10.5, 10.6, 15.5, MATRIX, ink, 0.2, 0.7)
+        buttons(m, -10.6, 0.3, 10.6, 1.8, [FOOT], ink, 0.2, 0.72)
+        # The dial: a dark well, a pale ring and a dark hub.
+        wide = (1, 0.62)
+        for r, h, mat in ((6.3, 0.6, M.slot), (4.9, 0.95, M.frame), (3.2, 1.05, M.slot), (1.7, 1.3, M.frame)):
+            m.lathe([(0, r), (h, r * 0.97), (h + 0.02, 0)], mat, axis="z", at=(4, 21, 0), sides=16, caps=False, squash=wide, flow=1)
+        key(m, -10.6, 13.9, -1.9, 15.6, 0.8, M.red)
+        key(m, -10.6, 10.5, -1.9, 12.9, 0.8, M.moss)
+        for x in (-7.9, -5.2):
+            patch(m, x, 11.4, x + 0.8, 12.2, 0.84, M.spot)
+        key(m, -1.2, 10.5, 0.9, 15.6, 0.95, M.yellow)
+        for y in (6.5, 2.4):
+            for x, mat in ((-10.3, M.green), (-3, M.yellow), (4.6, M.red)):
+                plate(m, x - 0.4, y - 0.35, x + 6.2, y + 3.55, 0.3, M.slot)
+                key(m, x, y, x + 5.8, y + 3.2, 0.9, mat)
+            patch(m, -7.9, y + 1.2, -7, y + 2.1, 0.94, M.spot)
     done(m)
 
 
@@ -213,6 +235,6 @@ MODELS = {
     "slim-drink-machine-small": (partial(vendor, "slim-drink-machine-small", True), prop(["21F31"], "back")),
     "site-lamp-housing": (partial(lamp_housing, "site-lamp-housing"),
                           prop(["22F28", "22F29", "22F30", "27F102", "27F103", "27F104", "27F105", "27F106"], "underside")),
-    "key-wall": (partial(key_wall, "key-wall", 0x5B7DC0), prop(["32F99", "32F102"], "back")),
-    "key-wall-grey": (partial(key_wall, "key-wall-grey", 0xBEBEBE), prop(["32F100", "32F101"], "front")),
+    "key-wall": (partial(key_wall, "key-wall", 0x7F9FD2), prop(["32F99", "32F102"], "back")),
+    "key-wall-grey": (partial(key_wall, "key-wall-grey", 0xA6BEDE), prop(["32F100", "32F101"], "front")),
 }
