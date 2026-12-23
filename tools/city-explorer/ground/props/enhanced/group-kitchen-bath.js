@@ -85,9 +85,9 @@ export default {
         {name:'Tan cooker',placed:11,model:'tan-cooker',copies:[one('14F104',[16,13]),one('14F105',[14,16],270),one('15F106',[14,15.2])]},
         {name:'Blue sink unit',placed:44,model:'blue-sink-unit',copies:[
             one('14F56',[15.5,12.5]),
-            one('14F57',[12,15.7],270),
+            one('14F57',[12,15.7],270,'blue-sink-unit-dark'),
             one('15F123',[15.5,15.7]),
-            one('15F124',[14.5,13.5],270),
+            one('15F124',[14.5,13.5],270,'blue-sink-unit-dark'),
         ]},
         {name:'Wet floor sign',placed:129,model:'wet-floor-sign',copies:[
             one('02F115',[13,15]),
@@ -104,6 +104,6 @@ export default {
         // These two hang on the wall behind them, which is 3 units thick.
         {name:'Hand dryer',placed:4,model:'hand-dryer',copies:[one('11F58',[14.9,3,10])]},
         {name:'Mirror cabinet',placed:9,copies:[one('07F81',[3,14.9,8.9],270,'mirror-cabinet'),one('25F28',[3,14.9,8.9],270,'mirror-cabinet-pale')]},
-        {name:'Coffee machine',placed:28,model:'coffee-machine',copies:[one('01F150',[12,14]),one('08F166',[14,12],270)]},
+        {name:'Coffee machine',placed:28,model:'coffee-machine',copies:[one('01F150',[12,14]),one('08F166',[14,12],90)]},
     ],
 };
