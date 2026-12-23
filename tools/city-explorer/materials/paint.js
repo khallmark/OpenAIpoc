@@ -87,6 +87,17 @@ export default {
         // The people tubes' towers, white on top, and the vents of the ring wall.
         [`paint 65-75:gold 76-87:stone 136-147:stone ${trim}`]:'90',
         // The orange block with its green trim and tall windows.
-        [`paint 76-87:stone 145-147:stone ${trim}`]:'140-141 143 145 148-149 153-154 158 160 162'
+        [`paint 76-87:stone 145-147:stone ${trim}`]:'140-141 143 145 148-149 153-154 158 160 162',
+        // Smooth painted panels: the yellow frames around the pools, the blue hall, the
+        // scarlet and white blocks and the stadium's stands.
+        [`paint 76-87:stone 136-147:stone ${trim}`]:'88 314-322 344-345 565-573 636-638 641 648 650 652-653 '+
+            '835-845 855 857 859 884-889 919-923 930-932',
+        // Blocks in speckled render. It is dull, so the sky must not wash out its color.
+        [`matte ${trim}`]:'890-892 896-903 907',
+        [`matte 76-87:stone 145-147:stone ${trim}`]:'147 150-151 155-157 163-168 240-241 243-248 250-251 '+
+            '280-287 414-416 418-420 422-423 426 430 434 436 438-440 460 464-465',
+        [`matte 76-87:stone 136-147:stone ${trim}`]:'161 226-229 267-269 271 273-274 277 299-301 306 308-309 '+
+            '311-313 333 336 341-343 346-347 349-350 370 372-373 375-385 600 612-613 615 620 623 625-626 630 '+
+            '666 669 697 699 782-785 787-798 803 805-806 810 812-813 816-817 820 904-906'
     }
 };
