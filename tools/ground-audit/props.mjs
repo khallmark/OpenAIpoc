@@ -8,11 +8,13 @@ import {gunzipSync} from 'node:zlib';
 const viewer = resolve(process.argv[2]);
 const {prepare,scene} = await import(`${viewer}/ground/model.js`);
 const {propModels,styles} = await import(`${viewer}/ground/props.js`);
+const {kinds} = await import(`${viewer}/ground/props/enhanced/index.js`);
+const modeled = new Set([...kinds.values()].flatMap(k => (k.copies ?? []).flatMap(c => Object.keys(c.cells))));
 const packs = `${viewer}/build/ground-explorer`;
 const {sets,palette} = JSON.parse(readFileSync(`${packs}/catalog.json`));
 
-// props.json lists every sprite still drawn from its collision shape: props
-// by family, and the walls, floors and terrain that are meant to stay that way.
+// props.json sorts the sprites that had no model of their own: props by family,
+// and the walls, floors and terrain that are meant to stay that way.
 function read({missing,structure}) {
     const reasons = new Map();
     for (const [family,list] of [...Object.entries(missing),['structure',structure]]) {
@@ -119,11 +121,13 @@ for (const set of sets) {
     delete row.controls;
 }
 assert(controls>0,'no map could test the check itself');
-const stale = [...reasons.keys()].filter(tag => !placed.has(tag));
+for (const tag of modeled) assert(reasons.has(tag) && reasons.get(tag)!=='structure',`${tag} has a model but no family in props.json`);
+const stale = [...reasons.keys()].filter(tag => !placed.has(tag) && !modeled.has(tag));
 assert(!stale.length,`no longer fall back, so remove them from props.json: ${stale.join(' ')}`);
 const families = {};
 for (const [tag,family] of reasons) {
-    const f = families[family] ??= {sprites:0,placed:0,rare:0};
+    const f = families[family] ??= {modeled:0,sprites:0,placed:0,rare:0};
+    if (!placed.has(tag)) { f.modeled++; continue; }
     f.sprites++;
     f.placed += placed.get(tag);
     if (placed.get(tag)<=5) f.rare++;

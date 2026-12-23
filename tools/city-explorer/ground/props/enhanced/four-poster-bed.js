@@ -129,7 +129,8 @@ function bed(k) {
 
 export default {
     name:'Four-poster bed',
-    cells:{'14F83':[0,0,0],'14F84':[1,0,0],'14F85':[0,1,0],'14F86':[1,1,0]},
+    placed:13,
+    copies:[{cells:{'14F83':[0,0,0],'14F84':[1,0,0],'14F85':[0,1,0],'14F86':[1,1,0]}}],
     look:{wood:15,cloth:15,cord:163,dark:208,fringe:200,check:248,ground:104,sheet:200,stripe:199,
         hem:11,pillow:105,trim:204,pad:248,under:78},
     surface:key=>key==='wood' ? 'wood' : key==='under' ? 'matte' : 'fabric',

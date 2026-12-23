@@ -6,7 +6,7 @@ import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {chairRuns, placeChair} from './chairs.js';
 import {bindings, copyOf, families, inks, propModels, shapeOf, styles, wholes} from './props.js';
-import {kinds} from './props/enhanced/index.js';
+import {groups, kinds} from './props/enhanced/index.js';
 import {place} from './shapes.js';
 import {damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
@@ -136,10 +136,11 @@ for (const family of families) for (const tag of Object.keys(family.tags)) {
         checkVertices(data,tag);
     }
 }
-function checkEnhanced(parts,tag) {
+// `more` is set when the same object goes on in the storey above.
+function checkEnhanced(parts,tag,more=false) {
     for (const {data} of parts) for (let i=0;i<data.length;i+=8) {
         const [x,y,z,,,,look,packed]=data.slice(i,i+8);
-        assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=0 && z<20,`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
+        assert(x>=0 && x<=24 && y>=0 && y<=24 && z>=0 && (z<20 || more && z===20),`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
         assert(packed>=128 && packed<2**22+128 && Math.abs(look)<2**21,`${tag}: bad enhanced surface`);
         assert(look>0 || (-look&255) in inks,`${tag}: unknown enhanced ink ${-look&255}`);
     }
@@ -152,7 +153,8 @@ for (const tag of propTags) {
 }
 // Objects cut from one body: the pieces put back together have the surface of
 // the body, so no face is lost, doubled or left hanging out of the tiles.
-const objects=[...kinds.values()].filter(k=>k.cells), objectTags=new Set(objects.flatMap(k=>Object.keys(k.cells)));
+const objects=[...kinds.values()].flatMap(kind=>(kind.copies ?? []).map(copy=>({...copy,name:kind.name,family:kind}))), objectTags=new Set(objects.flatMap(k=>Object.keys(k.cells)));
+assert.equal(objectTags.size,groups.flatMap(g=>g.kinds).flatMap(k=>k.copies).flatMap(c=>Object.keys(c.cells)).length,'two objects share a name or a tag');
 const surface=triangles=>triangles.reduce((sum,[a,b,c])=>{
     const u=[0,1,2].map(k=>(b[k]-a[k])*(k===2 ? 1.633 : 1)), v=[0,1,2].map(k=>(c[k]-a[k])*(k===2 ? 1.633 : 1));
     return sum+Math.hypot(u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0])/2;
@@ -162,10 +164,11 @@ for (const kind of objects) {
     for (const tag of Object.keys(kind.cells)) {
         assert(!propTags.has(tag),`${tag}: also a shared prop`);
         const parts=styles.enhanced(tag);
-        checkEnhanced(parts,tag);
+        const [x,y,z]=kind.cells[tag];
+        checkEnhanced(parts,tag,Object.values(kind.cells).some(c=>c[0]===x && c[1]===y && c[2]===z+1));
         for (const {data} of parts) pieces+=surface(Array.from({length:data.length/24},(_,f)=>[0,8,16].map(j=>data.slice(f*24+j,f*24+j+3))));
     }
-    const body=surface(shapeOf({family:kind},'enhanced').flatMap(p=>p.faces.map(f=>f.points)));
+    const body=surface(shapeOf(kind,'enhanced').flatMap(p=>p.faces.map(f=>f.points)));
     assert(Math.abs(pieces/body-1)<1e-6,`${kind.name}: the pieces cover ${pieces/body} of the body`);
 }
 const placedObjects={};
@@ -205,12 +208,13 @@ for (const {id, count} of sets) {
             assert.deepEqual([...slots].filter(([,fresh])=>!fresh),[],`${id} ${key}: part of an object kept its old shape`);
             assert.equal(whole.size,slots.size);
             for (const s of whole) {
-                const {name}=objects.find(k=>k.cells[large.get(map.instances[4*s+3]>>3)]);
-                placedObjects[name]=(placedObjects[name] ?? 0)+1/Object.keys(objects.find(k=>k.name===name).cells).length;
+                const {name,cells}=objects.find(k=>k.cells[large.get(map.instances[4*s+3]>>3)]);
+                placedObjects[name]=(placedObjects[name] ?? 0)+1/Object.keys(cells).length;
             }
             // Repeat one tile in place of another: that object, and only that one, goes back to its old shape.
             for (const s of whole) {
                 const {cells}=objects.find(k=>k.cells[large.get(map.instances[4*s+3]>>3)]);
+                if (Object.keys(cells).length===1) continue;
                 const wrong={...map,instances:map.instances.slice()};
                 const other=Object.keys(cells).find(tag=>tag!==large.get(map.instances[4*s+3]>>3));
                 wrong.instances[4*s+3]=[...large].find(([,tag])=>tag===other)[0]<<3 | map.instances[4*s+3]&7;
@@ -218,7 +222,7 @@ for (const {id, count} of sets) {
                 broken++;
             }
         }
-        assert(broken>0,`${id}: no object to break`);
+        assert(broken>0 || [...large.values()].every(tag=>Object.keys(objects.find(k=>k.cells[tag]).cells).length===1),`${id}: no object to break`);
     }
     assert(vertices.length > 0 && vertices.length % 24 === 0, id);
     if (id==='01SENATE' || id==='15ACPOSH') {
@@ -1039,5 +1043,6 @@ assert.equal(sectors, 446);
 assert.equal(layouts, 63);
 assert.equal(pads,273);
 assert.equal(props,27077);
-assert.deepEqual(placedObjects,{'Four-poster bed':13});
+for (const name of Object.keys(placedObjects)) placedObjects[name]=Math.round(placedObjects[name]*1e6)/1e6;
+assert.deepEqual(placedObjects,Object.fromEntries([...kinds.values()].filter(k=>k.copies).map(k=>[k.name,k.placed])));
 console.log({tilesets: sets.length, sectors, layouts, total, decals, parts, detailed, props, objects:placedObjects});

@@ -1,3 +1,5 @@
+import {smooth} from './parts.js';
+
 // A classical head on draped shoulders, carved as one smooth skin.
 // Heights are true lengths above the socle; each row is [height, half
 // width, front, back].
@@ -7,7 +9,7 @@ const body=[
     [12,4.4,4.7,5.1],[13,4.7,4.8,5.6],[14.3,4.9,4.8,5.9],[15.5,5,4.8,6.1],[16.5,5.1,4.9,6.2],[17.9,5.1,4.9,6.3],
     [19,5.3,4.9,6.5],[20.3,5.1,4.6,6.2],[21.2,4.6,4.2,5.6],[21.9,3.8,3.4,4.6],[22.4,2.6,2.4,3.2],[22.7,1.3,1.2,1.6],[22.8,.2,.2,.2]];
 // Rings crowd together at the face.
-const rows=[0,.9,1.8,2.7,3.6,4.5,5.3,6,6.6,7.3,8,8.6,9.1,9.5,9.9,10.3,10.7,11.05,11.35,11.65,11.95,12.25,12.55,12.85,
+export const rows=[0,.9,1.8,2.7,3.6,4.5,5.3,6,6.6,7.3,8,8.6,9.1,9.5,9.9,10.3,10.7,11.05,11.35,11.65,11.95,12.25,12.55,12.85,
     13.15,13.45,13.8,14.15,14.5,14.9,15.3,15.7,16.1,16.5,16.9,17.4,17.9,18.5,19.1,19.7,20.3,20.9,21.5,22,22.4,22.8];
 // Forms of the face pushed forward: [across, height, spread across, spread
 // up, depth]. Paired forms mirror.
@@ -25,20 +27,20 @@ const along=(table,v)=>{
     const i=after(table,v), a=table[i-1], b=table[i], t=ramp(a[0],b[0],v);
     return a.map((x,k)=>mix(x,b[k],t*t*(3-2*t)));
 };
-// A smooth curve through the body's rows.
-const smooth=v=>{
-    const i=after(body,v), [a,b,c,d]=[i-2,i-1,i,i+1].map(j=>body[Math.max(0,Math.min(body.length-1,j))]), t=ramp(b[0],c[0],v);
-    return b.map((x,k)=>x+t/2*(c[k]-a[k]+t*(2*a[k]-5*x+4*c[k]-d[k]+t*(3*x-a[k]-3*c[k]+d[k]))));
-};
 const bump=(x,h,[x0,h0,sx,sh,depth])=>depth*Math.exp(-(((Math.abs(x)-x0)/sx)**2)-((h-h0)/sh)**2);
 
 function bust(k) {
-    const T=k.tall, z=h=>2.5+h/T, sides=40;
     // A turned socle: a plinth, a torus, a cavetto and a small cap.
     k.lathe([[0,0],[9.4,0],[9.5,.3],[9.25,.55],[8.75,.68],[8.55,.95],[7.6,1.25],[6.5,1.7],[5.7,2],[5.8,2.2],[6.15,2.32],[6.05,2.5],[0,2.5]],
         band=>[174,174,176,174,174,173,173,174,176,176,174,174][band],{sides:28});
+    skin(k,rows);
+}
+
+// The carved skin between the first and last of the given heights, with its ears.
+export function skin(k,rows,sides=40) {
+    const T=k.tall, z=h=>2.5+h/T;
     const rings=rows.map(h=>{
-        const [,w,front,back]=smooth(h), shape=mix(1,.82,ramp(7,9,h));
+        const [,w,front,back]=smooth(body,h), shape=mix(1,.82,ramp(7,9,h));
         return Array.from({length:sides},(_,j)=>{
             const u=j/sides*2*Math.PI, a=u-.45*Math.sin(u), c=Math.cos(a), s=Math.sin(a), deg=Math.abs(a>Math.PI ? a-2*Math.PI : a)*180/Math.PI;
             const x=w*Math.sign(s)*Math.abs(s)**shape, y=(c>0 ? front : back)*Math.sign(c)*Math.abs(c)**shape;

@@ -90,8 +90,8 @@ function cut(parts, origin) {
 }
 
 // One set of parts for each tile of an object that spans several.
-export function enhanceWhole(parts, {name,cells}) {
-    const span=[0,1,2].map(k=>1+Math.max(...Object.values(cells).map(o=>o[k]))), whole=shade(parts,{name,span});
+export function enhanceWhole(parts, {name,cells,yaw}) {
+    const span=[0,1,2].map(k=>1+Math.max(...Object.values(cells).map(o=>o[k]))), whole=shade(parts,{name,yaw,span});
     return new Map(Object.entries(cells).map(([tag,origin])=>[tag,pack(cut(whole,origin))]));
 }
 

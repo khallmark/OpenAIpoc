@@ -171,14 +171,15 @@ needs a fresh extraction, but no baked packs, and takes about a minute.
 node "$A/props.mjs" "$V" > "$D/props.json"
 ```
 
-`props.json` in this directory lists each sprite still drawn from its collision
-shape. `missing` holds props by family. `structure` holds walls, floors, stairs
-and terrain that are meant to stay that way. The sorting was done by eye.
+`props.json` in this directory sorts each sprite that had no model of its own.
+`missing` holds props by family. Modeled ones stay listed and count as `modeled`.
+`structure` holds walls, floors, stairs and terrain that are meant to stay that
+way. The sorting was done by eye.
 
 The run fails when a sprite has neither a model nor a listing, when a shared
-prop draws another prop's model, or when a listed sprite no longer falls back.
-So a change that models a prop must also remove it from `missing`. Each run
-drops one listing and swaps one model to prove that both checks still fail.
+prop draws another prop's model, or when a listed sprite no longer falls back
+and no object in `ground/props/enhanced` claims it. Each run drops one listing
+and swaps one model to prove that both checks still fail.
 The output counts sectors only, and `rare` means placed five times or fewer.
 
 ## Read the family ledger

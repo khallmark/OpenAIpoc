@@ -1,6 +1,8 @@
 // One file per kind. `surface` says which material each ink stands for, and
 // `build` replaces the vanilla shape. A kind without `build` keeps that shape.
-// `cells` marks an object that spans several map tiles and has no vanilla shape.
+// `copies` marks an object with no vanilla shape. Each copy gives the tag and
+// offset of every map tile it covers, and how far it is turned. `placed` is how
+// many the maps hold, which validate.mjs counts.
 import filingCabinet from './filing-cabinet.js';
 import bookcase from './bookcase.js';
 import deskDrawerEnd from './desk-drawer-end.js';
@@ -32,7 +34,46 @@ import marbleBust from './marble-bust.js';
 import sculpture from './sculpture.js';
 import woodenCrates from './wooden-crates.js';
 import cantileverChair from './cantilever-chair.js';
-import fourPosterBed from './four-poster-bed.js';
+import beds from './group-beds.js';
+import sofas from './group-sofas.js';
+import chairs from './group-chairs.js';
+import tables from './group-tables.js';
+import cabinets from './group-cabinets.js';
+import kitchenBath from './group-kitchen-bath.js';
+import smallRoom from './group-small-room.js';
+import counters from './group-counters.js';
+import arcadeGym from './group-arcade-gym.js';
+import shopStock from './group-shop-stock.js';
+import filmSets from './group-film-sets.js';
+import statues from './group-statues.js';
+import garden from './group-garden.js';
+import escalators from './group-escalators.js';
+import examTables from './group-exam-tables.js';
+import bodies from './group-bodies.js';
+import fairground from './group-fairground.js';
+import robots from './group-robots.js';
+import groundVehicles from './group-ground-vehicles.js';
+import machines from './group-machines.js';
+import vats from './group-vats.js';
+import ordnance from './group-ordnance.js';
+import containers from './group-containers.js';
+import beltGoods from './group-belt-goods.js';
+import wreckage from './group-wreckage.js';
+import cartons from './group-cartons.js';
+import baseEquipment from './group-base-equipment.js';
+import alienPlants from './group-alien-plants.js';
+import alienTubes from './group-alien-tubes.js';
+import ufoFittings from './group-ufo-fittings.js';
+
+// Objects with no vanilla shape, one file per family. `runs` ties them to the
+// atlas like `packed` in props.js: the first index, then the tags that follow it.
+export const groups=[
+    beds, sofas, chairs, tables, cabinets, kitchenBath,
+    smallRoom, counters, arcadeGym, shopStock, filmSets, statues,
+    garden, escalators, examTables, bodies, fairground, robots,
+    groundVehicles, machines, vats, ordnance, containers, beltGoods,
+    wreckage, cartons, baseEquipment, alienPlants, alienTubes, ufoFittings
+];
 
 export const kinds=new Map([
     filingCabinet, bookcase, deskDrawerEnd, deskLegEnd, steelTable, steelShelfTable,
@@ -40,5 +81,5 @@ export const kinds=new Map([
     toilet, litterBin, washbasin, payphone, photocopier, kitchen,
     pedestalFan, floodlight, arcade, shrubs, pines, planters,
     tableFerns, celadonUrn, porcelainVase, marbleBust, sculpture, woodenCrates,
-    cantileverChair, fourPosterBed
+    cantileverChair, ...groups.flatMap(group=>group.kinds)
 ].map(kind=>[kind.name,kind]));
