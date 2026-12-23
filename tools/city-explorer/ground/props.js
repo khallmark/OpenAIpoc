@@ -300,7 +300,8 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
                     const at=batch.offset/2+n*4;
                     glows.push({...glow,cell:at,position:glow.at.map((v,k)=>v+map.instances[at+k]*[24,24,20][k])});
                 }
-                batches.push({...run,start:still.start,count:still.count});
+                // A tile the object doesn't reach draws nothing. The renderer takes a count of 0 for a flat sprite.
+                if (still.count) batches.push({...run,start:still.start,count:still.count});
                 for (const {start,count,motion} of live) moving.push({...run,start,count,motion});
             }
         }
