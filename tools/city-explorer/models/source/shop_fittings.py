@@ -31,8 +31,16 @@ def counter(p, M, name):
         p.face([(-L + 0.2, y, 12.33), (L - 0.2, y, 12.33), (L - 0.2, y + 1.1, 12.33), (-L + 0.2, y + 1.1, 12.33)], (0, y, 0), M.strip)
 
 
+class Panes(Prop):
+    """Clear glass. It does not darken the corners behind it."""
+    def object(self):
+        ob = super().object()
+        ob.visible_shadow = False
+        return ob
+
+
 def display(back, coat, collar, bar):
-    """A wooden case, open on three sides, with a uniform on a stand."""
+    """A wooden case, glazed on three sides, with a uniform on a stand."""
     def draw(p, M, name):
         W = 6.1
         M.timber("frame", 0x94652A, 0x65431A, "h")
@@ -62,9 +70,13 @@ def display(back, coat, collar, bar):
         for z in (7.4, 9, 10.6):
             p.board((-0.22, 1.5, z), (0.22, 1.95, z + 0.3), M.badge, "k")
         p.board((1.2, 1.3, 11), (2.2, 1.85, 11.5), M.badge, "k")
-        # The panes are left out: the maps draw glass solid, which would hide the uniform.
+        # Each pane is one face that looks out, so only one layer lies over the uniform.
+        M.own("pane", "glass", 0xA2AEAE, 0.08, 0.0, alpha=0.15, bevel=0)
+        glass = Panes("panes")
         for turn in (0, 90, -90):
+            glass.at(0, 0, turn, lambda: glass.patch(-W + 0.9, 1.1, W - 0.9, 16.4, W - 0.3, M.pane))
             p.at(0, 0, turn, lambda: p.board((-0.28, W - 0.55, 1.1), (0.28, W - 0.05, 16.4), M.bar, "bt"))
+        return [glass]
     return draw
 
 
