@@ -11,8 +11,8 @@ from kit import *
 SIDES, HALF, WALL = 12, 12.0, 0.9
 TALL = math.sqrt(8 / 3)  # true height of one step of the 20-step map level
 MIDDLE = 14.2 * TALL
-# (reach from the middle of the tubes, outer radius). A riser stops a hair below
-# the next floor, where its rim hides the join.
+# (reach from the middle of the tubes, outer radius). A riser ends below the next
+# floor, where its rim hides the join.
 LEVEL, UP, DOWN = (HALF, 8.0), ((19.999 - 14.2) * TALL, 8.8), (MIDDLE, 8.8)
 # Bends start and finish with a short step, so their light matches a straight neighbour.
 TURNS, THIRDS = (0, 0.06, 0.28, 0.5, 0.72, 0.94, 1), (0, 1 / 3, 2 / 3, 1)
@@ -168,11 +168,12 @@ def paints(name, openings):
         free = inland(n)
         # A few broad smooth bulges, bright on top and tan between.
         lump = n.ramp(n.noise(0.115, 0), 0.18, 0.82)
-        c = n.mix(n.math("MULTIPLY", free, n.math("MULTIPLY", n.ramp(lump, 0.5, 1.0), 0.35)), c, rgb(0xDCC462))
-        c = n.mix(n.math("MULTIPLY", free, n.math("MULTIPLY", n.ramp(lump, 0.5, 0.0), 0.35)), c, rgb(0x9C7854))
-        return c, r, (n.math("MULTIPLY", free, n.math("SUBTRACT", lump, 0.5)), 2.2)
+        c = n.mix(n.math("MULTIPLY", free, n.math("MULTIPLY", n.ramp(lump, 0.5, 1.0), 0.6)), c, rgb(0x988C46))
+        c = n.mix(n.math("MULTIPLY", free, n.math("MULTIPLY", n.ramp(lump, 0.5, 0.0), 0.6)), c, rgb(0x7C6F34))
+        return c, r, (n.math("MULTIPLY", free, n.math("SUBTRACT", lump, 0.5)), 0.6)
 
-    material(SKIN, 0xBC9E60, 0.34, custom=gold, bevel=0)
+    # Alien light turns tan pink, and makes brighter golds glow like lamps.
+    material(SKIN, 0x8C8038, 0.5, metal=0.85, custom=gold, bevel=0)
     material(LINING, 0x8A2B58, 0.45, bevel=0)
     return SKIN, LINING
 
@@ -191,7 +192,9 @@ def tube(name, arms, point):
     junction(m, arms, point, skin, lining)
     ob = m.object()
     steady(ob, m)
-    bake([ob], 512, occlusion=5)
+    # JPEG blocks are 16 texels wide. A narrower margin lets the black between the
+    # islands into their edges, which draws a line along every joint.
+    bake([ob], 512, occlusion=5, margin=16)
 
 
 _ = None
