@@ -27,7 +27,7 @@ class Kit:
                 "body": lambda: skin("hide", b, 0.36 if self.smooth else 0.46, size=0.35, depth=0.22, **({} if self.smooth else dict(vein=L["vein"], net_size=0.27, net_wide=0.085))),
                 "root": lambda: skin("hide", r, 0.44, size=0.5, depth=0.14),
                 "tip": lambda: skin("hide", (0x8E3E80, 0x5A2452, 0xBC70A8), 0.40, size=0.5, depth=0.1),
-                "cut": lambda: skin("gill", (0xE25CA6, 0xB83480, 0xFFA6D4), 0.34, size=0.8, depth=0.12),
+                "cut": lambda: skin("gill", (0xC83C88, 0x982A68, 0xEC7CB6), 0.34, size=0.8, depth=0.12),
                 "finial": lambda: skin("skin", (0xA6A268, 0x6A683A, 0xE8E4AC), 0.20, size=0.22, depth=0.06),
                 "ball": lambda: skin("skin", (0xDCB640, 0x9C7826, 0xFFF2A4), 0.20, size=0.28, depth=0.08),
                 "horn": lambda: skin("skin", (0xBC9458, 0x6E4420, 0xE8CC88), 0.34, size=0.26, depth=0.16),
@@ -37,8 +37,8 @@ class Kit:
                 "cup": lambda: skin("hide", (0x1F8A44, 0x0E4A24, 0x62C060), 0.34, size=0.6, depth=0.08),
                 "frame": lambda: skin("hide", (0xA6A878, 0x62683C, 0xDCDCB0), 0.36, size=0.5, depth=0.06),
                 "cap": lambda: skin("hide", (0x5A6A30, 0x2E3818, 0x8C9C54), 0.40, size=0.4, depth=0.16, vein=0x9670A0, net_size=0.30, net_wide=0.07),
-                "lamp": lambda: lamp(f"{R}.lamp.glow", 0xD2E658),
-                "tube": lambda: lamp(f"{R}.tube.glow", 0xEEF2C0),
+                "lamp": lambda: lamp(f"{R}.lamp.glow", 0xD4DC34, 0.6),
+                "tube": lambda: lamp(f"{R}.tube.glow", 0xE8EAA0, 0.6),
             }[kind]()
         return self.done[kind]
 
@@ -61,12 +61,12 @@ def trunk(R, look, top, smooth=False):
     M, m = Kit(R, look, smooth), Growth(R)
     if top == "cut":
         rows = SKIRT + [(12, 4.6), (14.6, 4.6), (17, 5.2), (19.99, 6.4)]
-        m.growth(rows, 18, lambda b, j: M("cut") if j < 0 else M("body"), lobes=lambda a, i: 1 if i > 8 else lumpy(a, i), ends=(False, True))
-        m.roots(rows, 16, 9, M("root"), seed=5, fork=True)
+        m.growth(rows, 16, lambda b, j: M("cut") if j < 0 else M("body"), lobes=lambda a, i: 1 if i > 8 else lumpy(a, i), ends=(False, True))
+        m.roots(rows, 13, 9, M("root"), seed=5, fork=True)
         return finish(m)
     neck = SKIRT + [(11, 4.7), (12.4, 4.5)]
     m.growth(neck, 18, M("body"), lobes=lumpy, ends=(False, False))
-    m.roots(neck, 16, 8.5, M("root"), seed=5, fork=True)
+    m.roots(neck, 13, 8.5, M("root"), seed=5, fork=True)
     if top == "lamp":
         # A glowing ball gripped by the tips of the roots.
         m.orb((12, 12, 15.2), 6.2, M("lamp"), 16, 9, high=7.4)
@@ -97,7 +97,7 @@ def shaft(R, look, form, lights=None):
     M, m = Kit(R, look), Growth(R)
     rows, last = SHAFTS[form], len(SHAFTS[form]) - 1
     cut = form in ("plain", "waist")
-    m.growth(rows, 18, lambda b, j: M("cut") if j < 0 and b > 0 else M("body"), smooth=2, ends=(form in ("pod", "hooded"), cut),
+    m.growth(rows, 14 if lights == "tubes" else 18, lambda b, j: M("cut") if j < 0 and b > 0 else M("body"), smooth=2, ends=(form in ("pod", "hooded"), cut),
              lobes=lambda a, i: 1 if i in (0, last) else 1 + 0.03 * sin(3 * a + i * 1.9) + 0.02 * sin(7 * a - i))
     ring = lambda i, n, r: (12 + r * cos(TAU / 8 + i * TAU / n), 12 + r * sin(TAU / 8 + i * TAU / n))
     if form == "funnel":
@@ -111,9 +111,9 @@ def shaft(R, look, form, lights=None):
     if lights == "tubes":
         for i in range(5):
             x, y = ring(i, 5, 5.7)
-            m.limb([(x, y, z, r) for z, r in ((4.4, 0.4), (5.2, 1.7), (7, 2.2), (15.4, 2.2), (17.2, 1.7), (18, 0.4))], 6, M("frame"), ends=(False, False))
+            m.limb([(x, y, z, r) for z, r in ((4.4, 0.4), (5.2, 1.7), (7, 2.2), (15.4, 2.2), (17.2, 1.7), (18, 0.4))], 5, M("frame"), ends=(False, False))
             x, y = ring(i, 5, 7.0)
-            m.limb([(x, y, z, r) for z, r in ((5.4, 0.2), (6.2, 1.1), (7.4, 1.5), (15, 1.5), (16.2, 1.1), (17, 0.2))], 7, M("tube"), ends=(False, False))
+            m.limb([(x, y, z, r) for z, r in ((5.4, 0.2), (6.2, 1.1), (7.4, 1.5), (15, 1.5), (16.2, 1.1), (17, 0.2))], 5, M("tube"), ends=(False, False))
     if lights == "foot":
         # The trunk hangs from the ceiling and ends in a glowing bulb.
         m.orb((12, 12, 5.0), 4.9, M("lamp"), 18, 11)
@@ -197,7 +197,7 @@ def heap(R, look, form, lit=False):
         if form == "stems" and z > 8.5:
             m.limb([(12, 12, 3, 2.2), (lerp(12, x, 0.35), lerp(12, y, 0.35), z * 0.5, 1.5), (x, y, z - h * 0.7, 1.9)], 8, M("root"), fine=2, ends=(False, False))
         if lit:
-            m.growth([(z - 1.1 * h, r * 0.25), (z - 0.8 * h, r * 0.74), (z - 0.35 * h, r * 1.05), (z - 0.3 * h, r * 0.9)], 12, M("cup"), at=(x, y), ends=(True, False))
+            m.growth([(z - 1.1 * h, r * 0.25), (z - 0.8 * h, r * 0.74), (z - 0.35 * h, r * 1.05), (z - 0.3 * h, r * 0.9)], 10, M("cup"), at=(x, y), ends=(True, False))
     finish(m)
 
 
