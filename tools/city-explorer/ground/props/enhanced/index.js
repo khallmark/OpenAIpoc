@@ -1,5 +1,6 @@
 // One file per kind. `surface` says which material each ink stands for, and
 // `build` replaces the vanilla shape. A kind without `build` keeps that shape.
+// `cells` marks an object that spans several map tiles and has no vanilla shape.
 import filingCabinet from './filing-cabinet.js';
 import bookcase from './bookcase.js';
 import deskDrawerEnd from './desk-drawer-end.js';
@@ -31,6 +32,7 @@ import marbleBust from './marble-bust.js';
 import sculpture from './sculpture.js';
 import woodenCrates from './wooden-crates.js';
 import cantileverChair from './cantilever-chair.js';
+import fourPosterBed from './four-poster-bed.js';
 
 export const kinds=new Map([
     filingCabinet, bookcase, deskDrawerEnd, deskLegEnd, steelTable, steelShelfTable,
@@ -38,5 +40,5 @@ export const kinds=new Map([
     toilet, litterBin, washbasin, payphone, photocopier, kitchen,
     pedestalFan, floodlight, arcade, shrubs, pines, planters,
     tableFerns, celadonUrn, porcelainVase, marbleBust, sculpture, woodenCrates,
-    cantileverChair
+    cantileverChair, fourPosterBed
 ].map(kind=>[kind.name,kind]));
