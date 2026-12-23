@@ -51,6 +51,7 @@
 "construction-vehicle": {"date":"2026-12-22","commit":"77da77617c159b88e8e7501ecc2fc54e543fea35","blob":"30db3618b352fe53724f4c76d28a3e70b233a428"},
 "cult-leader": {"date":"2026-12-22","commit":"91e159427a294d41e3d881ee44ec3b7fdb7f543a","blob":"8a5aadbc4555a330f2b22a1411ce1866d0b1e371"},
 "cultist": {"date":"2026-12-22","commit":"91e159427a294d41e3d881ee44ec3b7fdb7f543a","blob":"1587d02347ac7e583c7e9748d83f027bdddd4b7e"},
+"debris": {"date":"2026-12-23","commit":"407c8399be7edb7c29a3eaecfced29189ab26884","blob":"54f746ffb4c9da78a8092b270c2e1641709ba1e6"},
 "debugger-cannon": {"date":"2026-12-22","commit":"3653d287571198bcecf5600ed2857ec0154cec6d","blob":"63e8d34992dd5eeffe6733f77bca1f16d487704e"},
 "devastator-cannon": {"date":"2026-12-22","commit":"24f2e660d3b11f2f0ce85959d3da8214e182f171","blob":"f4d8adbe8f4c10e0d9281956e167b57a5eed1e45"},
 "dimension-destabiliser": {"date":"2026-12-22","commit":"a05d1a4f9a04493932053288fedd580bb58302b3","blob":"35ee2460bd29d7e7ad4949a85ca18fbc94a455bc"},
