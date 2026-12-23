@@ -1,6 +1,7 @@
 """Low platform with a flat top and five lipped tiers, in three pieces of one
-tile: the middle repeats on some maps. Units walk over it, so the top stays at
-the 12.5 steps of the sprite."""
+tile: the middle repeats on some maps. Units walk over it, so the top is where
+the map's record puts their feet: 12.5 steps in the People Tubes, as drawn, and
+15 in the Shopping Mall, where the same drawing is taller here to meet them."""
 
 from desk_plinth_parts import *
 
@@ -27,7 +28,7 @@ def levels():
     return out + [(23.3, 1, 1.5, 0.8, "gap"), (23.7, 0.6, 0, 0.4, "step")]
 
 
-def path(x, far, h, setback, part):
+def path(x, far, h, setback, part, z):
     if part == "middle":
         return [(x, 0, z(h)), (x, 24, z(h))]
     if part == "front":
@@ -41,7 +42,11 @@ def path(x, far, h, setback, part):
     return [(x, seam, z(h)), *turn, (stop, end, z(h))]
 
 
-def plinth(name, part, top, step, lip, gap):
+def plinth(name, part, walk, top, step, lip, gap):
+    """walk is the height of the top, in map steps. The tiers share the rise."""
+    def z(steps):
+        return steps * RISE * walk / TOP
+
     def build():
         def look(piece, *args, **options):
             return material(f"{name}.{piece}", *args, **options).name
@@ -54,7 +59,7 @@ def plinth(name, part, top, step, lip, gap):
         }
         m = tiled("plinth")
         steps = levels()
-        rows = [path(*s[:4], part) for s in steps]
+        rows = [path(*s[:4], part, z) for s in steps]
         skin(m, rows, [ink[s[4]] for s in steps[1:]], back=part == "back")
         if part == "middle":
             face(m, [(REAR, 24, 0), (REAR, 0, 0), (REAR, 0, z(12.1)), (REAR, 24, z(12.1))], ink["top"])
@@ -91,11 +96,11 @@ def plinth(name, part, top, step, lip, gap):
 
 
 PAINT_JOBS = {
-    "shop": ((0x201818, 0x363C3C, 0x9A9A9A, 0x0C0C0C), ("12F108", "12F109", "12F110")),
-    "tubes": ((0x232318, 0x343640, 0x8C9486, 0x0A0A08), ("35F172", "35F173", "35F174")),
+    "shop": ((15, 0x201818, 0x363C3C, 0x9A9A9A, 0x0C0C0C), ("12F108", "12F109", "12F110")),
+    "tubes": ((12.5, 0x232318, 0x343640, 0x8C9486, 0x0A0A08), ("35F172", "35F173", "35F174")),
 }
 MODELS = {
-    f"tiered-plinth-{where}-{part}": prop(plinth(f"tiered-plinth-{where}-{part}", part, *paints), [tile], ["straight rear side", *(["turn at the far end"] if part == "back" else [])])
-    for where, (paints, tiles) in PAINT_JOBS.items()
+    f"tiered-plinth-{where}-{part}": prop(plinth(f"tiered-plinth-{where}-{part}", part, *look), [tile], ["straight rear side", *(["turn at the far end"] if part == "back" else [])])
+    for where, (look, tiles) in PAINT_JOBS.items()
     for part, tile in zip(("front", "middle", "back"), tiles)
 }
