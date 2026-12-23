@@ -567,7 +567,7 @@ export function sample(tl, t, cut, muzzles) {
         if (age > b.land) at[2] = b.rest + b.size[2]*.5;
         if (!visible(at[2])) continue;
         const spin = b.spin.map(s => s*a);
-        out.boxes.push({at, half: b.size, euler: spin, color: b.color, glow: Math.max(0, 1-age*1.2)*.5});
+        out.boxes.push({part: b.part, at, half: b.size, euler: spin, color: b.color, glow: Math.max(0, 1-age*1.2)*.5});
     }
     for (const l of tl.lights) {
         const age = t - l.t;

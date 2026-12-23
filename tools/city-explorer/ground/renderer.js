@@ -1,6 +1,6 @@
 import {effects, sceneFx, LIGHT_WALLS} from './effects.js';
 import {RISE} from './battle.js';
-import {piles} from './remains.js';
+import {piled, piles} from './remains.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
 import {finishGLSL, detailGLSL, sheenGLSL, nearbySheenGLSL, chartGLSL} from '../surface-light.js';
 import {LAMP_LIGHT, LAMP_GLOW, lampGLSL, haloVertex, haloFragment, haloSlices, clearPath, detail, findLamps, glowTable, lampRooms, lampSprites, markRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
@@ -2298,7 +2298,7 @@ export function renderer(canvas) {
         hide(intact, intact);
     }
     // Piles take slots after those of the map, which keep their numbers.
-    let pileCells = [], pilesShown = '';
+    let pileCells = [], pilesShown = '', heaped = new Set();
     function heap(found) {
         const first = map.instances.length/4;
         pileCells = found.flatMap(({cell}) => [...cell, 3]);
@@ -2324,6 +2324,7 @@ export function renderer(canvas) {
         const found = piles(map, removed, wrecked), next = found.flatMap(({cell, start}) => [...cell, start]).join();
         if (next !== pilesShown) heap(found);
         pilesShown = next;
+        heaped = piled(map, removed, wrecked);
         cells = withPiles(damagedInstances(map.instances, removed));
         lifts = liftSpans({...map, instances:cells});
         fans = rotor ? lifts.map(span=>({...span,...rotor})) : [];
@@ -2745,7 +2746,8 @@ export function renderer(canvas) {
         }
         gl.useProgram(composite.program);
         cameraView(composite);
-        const battle = !pass && cut<canvas.width && camera.fx;
+        // A pile takes the place of the loose boxes its prop would throw.
+        const battle = !pass && cut<canvas.width && camera.fx && {...camera.fx, boxes:camera.fx.boxes.filter(({part}) => !heaped.has(part))};
         // Cache the opaque scene, never a flash. The native viewer still uses fxLight.
         const lights = battle && (battle.nearby ?? battle.lights.map(({at,color,power,tail,radius=112}) =>
             ({position:at, color, intensity:power, radius, tail})));

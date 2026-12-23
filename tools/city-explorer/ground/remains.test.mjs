@@ -6,7 +6,7 @@ import {test} from 'node:test';
 import {gunzipSync} from 'node:zlib';
 import {sample, stage, world} from './battle.js';
 import {decode} from './decode.js';
-import {piles, remainsOf} from './remains.js';
+import {piled, piles, remainsOf} from './remains.js';
 
 const raw=gunzipSync(readFileSync(new URL('../scenes/ground-03.bin',import.meta.url)));
 const {views,atlas,vertices}=decode(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.length));
@@ -40,4 +40,20 @@ test('a pile stands where a prop was destroyed, for as long as its floor does',(
         }
     }
     assert(stood>0 && fell>0,`${stood} stood, ${fell} fell`);
+});
+
+test('only a prop that leaves a pile throws no boxes',()=>{
+    let quiet=0, loud=0;
+    for (const {map,w,fight} of fights) {
+        const {removed,wrecked}=sample(fight,fight.duration), ids=piled(map,removed,wrecked);
+        const thrown=new Set(sample(fight,fight.duration).boxes.map(b=>b.part));
+        for (const {part,t} of fight.removals) {
+            const {id,x,y,z}=w.parts[part], now=sample(fight,t);
+            const left=piles(map,now.removed,now.wrecked).some(p=>p.cell.join()===[x,y,z].join()) && w.parts[part].kind===3;
+            assert(thrown.has(id),`${id} threw nothing to begin with`);
+            assert.equal(ids.has(id),left,`${id} at ${t}`);
+            left ? quiet++ : loud++;
+        }
+    }
+    assert(quiet>0 && loud>0,`${quiet} quiet, ${loud} loud`);
 });

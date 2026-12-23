@@ -33,3 +33,18 @@ export function piles({size:[w,h],instances,remains:meshes}, removed, wrecked) {
     }
     return found;
 }
+
+/** The ids, as in world(), of the props that turned into a pile. `removed` lists the
+ *  parts in the order they went. A prop whose floor went first never left a pile. */
+export function piled({size:[w,h],instances,remains:meshes}, removed, wrecked) {
+    const ids=new Set();
+    if (!meshes?.size || !wrecked?.size) return ids;
+    const key=s=>(instances[4*s+2]*h+instances[4*s+1])*w+instances[4*s], floors=new Set();
+    for (let s=0;s<instances.length/4;s++) if (!(instances[4*s+3]&3)) floors.add(key(s));
+    for (const s of removed) {
+        const code=instances[4*s+3], kind=code&3;
+        if (!kind) floors.delete(key(s));
+        else if (kind===3 && wrecked.has(s) && meshes.has(code>>3) && floors.has(key(s))) ids.add(4*key(s)+3);
+    }
+    return ids;
+}
