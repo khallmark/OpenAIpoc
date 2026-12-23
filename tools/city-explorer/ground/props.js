@@ -10,7 +10,7 @@ import machines from './props/machines.js';
 import plants from './props/plants.js';
 import decor from './props/decor.js';
 import {enhance, enhanceWhole, glowOf} from './enhanced.js';
-import {kinds} from './props/enhanced/index.js';
+import {groups, kinds} from './props/enhanced/index.js';
 
 export const families=[office,tables,seating,washroom,machines,plants,decor].flat();
 const copies=new Map(families.flatMap(f=>Object.entries(f.tags).map(([tag,copy])=>[tag,{...copy,family:f}])));
@@ -86,12 +86,6 @@ const packed={
 };
 //@end
 
-// Objects that span several tiles, in the enhanced set only.
-const packedWholes={
-    '14':'145:14F83-86',
-    '15':'298:14F83-86',
-};
-
 function unpack(runs='') {
     const out=[];
     for (const run of runs.split(' ').filter(Boolean)) {
@@ -104,7 +98,7 @@ function unpack(runs='') {
 export const bindings=(set,style='vanilla')=>[
     ...(chairRuns[set] ?? []).flatMap(([first,...tags])=>tags.map((tag,i)=>[first+i,tag])),
     ...unpack(packed[set]),
-    ...(style==='enhanced' ? unpack(packedWholes[set]) : [])
+    ...(style==='enhanced' ? groups.flatMap(({runs})=>unpack(runs[Number(set)])) : [])
 ].sort((a,b)=>a[0]-b[0]);
 
 // The reduced bake omits unused palette entries. Restore only missing
@@ -154,14 +148,15 @@ function vanilla(tag) {
     return [{data,motion:null}];
 }
 const chair={name:'Cantilever chair'};
-const objects=new Map([...kinds.values()].filter(k=>k.cells).flatMap(k=>Object.keys(k.cells).map(tag=>[tag,k])));
+const objects=new Map([...kinds.values()].flatMap(kind=>(kind.copies ?? []).flatMap(copy=>
+    Object.keys(copy.cells).map(tag=>[tag,{...copy,family:kind}]))));
 const pieces=new Map();
 function enhanced(tag) {
     if (objects.has(tag)) {
         if (!pieces.has(tag)) {
-            const kind=objects.get(tag), [w,d]=[0,1].map(k=>1+Math.max(...Object.values(kind.cells).map(o=>o[k])));
-            const parts=place(shapeOf({family:kind},'enhanced'),{at:[12*w,12*d],look:kind.look,family:kind});
-            for (const [key,piece] of enhanceWhole(parts,kind)) pieces.set(key,piece);
+            const copy=objects.get(tag), {family,cells,yaw}=copy, [w,d]=[0,1].map(k=>1+Math.max(...Object.values(cells).map(o=>o[k])));
+            const parts=place(shapeOf(copy,'enhanced'),{at:[12*w,12*d],look:family.look,...copy});
+            for (const [key,piece] of enhanceWhole(parts,{name:family.name,cells,yaw})) pieces.set(key,piece);
         }
         return pieces.get(tag);
     }

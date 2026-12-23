@@ -222,11 +222,13 @@ one, its finer shape. Both sets share tags, positions, colors and moving parts,
 so switching never changes the map or a firefight. Add `/enhanced` to a map link
 to open it that way.
 
-An object that spans several tiles, such as the four-poster bed, is in the enhanced
-set only. Its file lists the tag and offset of each tile in `cells`. The object is
-built and shaded whole, then cut at the tile edges, so damage and floor cutaways
-still work tile by tile. `wholes` in `props.js` checks the neighbors on the map, and
-an incomplete object keeps its original shape.
+Whole objects, such as the four-poster bed, the red car and the two-floor park
+statue, are in the enhanced set only. Each file lists its `copies`: the tag and
+offset of every tile in `cells`, and a `yaw` when the same object also faces another
+way. The object is built and shaded whole, then cut at the tile edges, so damage and
+floor cutaways still work tile by tile. `wholes` in `props.js` checks the neighbors
+on the map, and an incomplete object keeps its original shape. Each family has its
+own `group-*.js`, which lists its objects and where their sprites sit in each atlas.
 
 Parts drawn with `moving` animate: fan blades, screens, and lamps with their
 light beams. The renderer adds them after the cached still image, so a room
