@@ -26,6 +26,10 @@ bool checkCityTurbo(const GameState &state, TurboBlockers *counts = nullptr);
 // Returns an empty string for an unrecognised query.
 UString introspectGameState(GameState &state, const UString &query);
 
+// One line for the harness city trace: tick, RNG state, a hash over every vehicle, then the
+// player's vehicles in full. Two runs of the same commands must produce identical lines.
+UString traceCityStep(const GameState &state);
+
 // Installs introspectGameState as the framework harness query handler, bound weakly to this
 // state. Safe to call repeatedly; the most recent live state wins. Called from the two root
 // gameplay stages (CityView, BattleView) so the hook survives city<->battle transitions.

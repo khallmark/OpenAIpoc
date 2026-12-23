@@ -4,6 +4,8 @@
 #include "game/state/stateobject.h"
 #include "game/ui/tileview/citytileview.h"
 #include "library/sp.h"
+#include <cstdint>
+#include <fstream>
 #include <set>
 #include <vector>
 
@@ -62,6 +64,9 @@ class CityView : public CityTileView
 	std::set<sp<GraphicButton>> miniViewsWithCallback;
 	CityUpdateSpeed updateSpeed;
 	CityUpdateSpeed lastSpeed;
+	// Set only by the harness "fence" and "trace" queries.
+	uint64_t harnessFence = 0;
+	std::ofstream harnessTrace;
 
 	sp<GameState> state;
 
