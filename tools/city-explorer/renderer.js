@@ -247,21 +247,27 @@ int numberAt(vec2 coord){
  float texels=exp2(clamp(ceil(log2(max(.001,sqrt(max(dot(dx,dx),dot(dy,dy)))))),0.,3.));
  return int(texelFetch(surfaceNumbers,ivec2((floor(coord/texels)+.5)*texels),0).r);
 }
-// The share of glass here. Up close it blends between texels exactly as the paint
-// did, or lamp light on a pane would end in steps. Unnamed neighbors don't count.
+// The share of glass here, and in 'coat' the finish of the rest. Up close both blend
+// between texels exactly as the paint did, or lamp light would end in steps where
+// two materials meet. Unnamed neighbors don't count.
+vec4 coat=vec4(0.);
 float glassAt(vec2 coord){
- float share=0.,total=0.;
+ float share=0.,total=0.,solid=0.;
+ coat=vec4(0.);
  ivec2 i=ivec2(floor(coord-.5));
  for(int k=0;k<4;k++){
   int number=int(texelFetch(surfaceNumbers,i+ivec2(k&1,k>>1),0).r)&127;
-  if(number>0){total+=blend[k];if(number==10)share+=blend[k];}
+  if(number>0){total+=blend[k];
+   if(number==10)share+=blend[k];else if(number!=17){solid+=blend[k];coat+=blend[k]*finishes[number-1];}
+  }
  }
+ coat=solid>0.?coat/solid:finishes[known-1];
  return total>0.?clamp(share/total,0.,1.):known==10?1.:0.;
 }
 // Light of a named material, added up in linear light. The even and the direct
 // light keep the strength that a matte surface has in Vanilla.
 vec3 surfaceLight(vec3 paint,vec3 n,vec3 sky,vec3 key,float visibility,float mirrorNight,vec3 horizon){
- vec4 m=finishes[known-1];
+ vec4 m=known==10?finishes[9]:coat;
  // Highlights need equal axes. The city squeezes its heights.
  vec3 even=vec3(1.,1.,.81649658),N=normalize(n/even),eye=flight?normalize((center-world)*even):normalize(vec3(angle.xy*angle.w/even.z,angle.z));
  materialDetail(known,world,N,1.-smoothstep(.2,1.,length(fwidth(world))),paint,m);
@@ -562,9 +568,9 @@ void main(){
  if(passView==0){
   // The painted color shapes the light a surface throws back.
   vec3 n=normalize(normal/vec3(1.,1.,.81649658)), local=nearbyLight(world,n)*(.3+.7*min(rgb,1.));
-${named?`  if(known>0&&known!=17&&known!=10&&nearbyCount>0){
+${named?`  if(known>0&&known!=17&&localGlass<1.&&nearbyCount>0){
    vec3 eye=flight?normalize((center-world)*vec3(1.,1.,nearbyRise)):normalize(vec3(angle.xy*angle.w/nearbyRise,angle.z));
-   local=toDisplay(toLinear(local)+nearbySheen(world,n,eye,toLinear(min(rgb,1.)),finishes[known-1]));
+   local=toDisplay(toLinear(local)+(1.-localGlass)*nearbySheen(world,n,eye,toLinear(min(rgb,1.)),coat));
   }
 `:''}  if(localGlass>0. && nearbyCount>0){
    vec3 eye=flight?normalize((center-world)*vec3(1.,1.,nearbyRise)):normalize(vec3(angle.xy*angle.w/nearbyRise,angle.z));
