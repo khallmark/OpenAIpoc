@@ -30,7 +30,7 @@ def shaft():
         profile += [(h, R), (h + 0.15, R - 0.4), (h + 1.05, R - 0.4), (h + 1.2, R)]
         mats += [M["shell"], M["shell"], M["band"], M["shell"]]
     profile.append((TOP, R))
-    turned(m, profile, mats + [M["shell"]], 18, start=-pi / 2, sweep=1.5 * pi)
+    turned(m, profile, mats + [M["shell"]], 15, start=-pi / 2, sweep=1.5 * pi)
     # A shallow service channel closes each side that faces the empty quarter.
     line = [(-EDGE, 0), (-EDGE, DIP), (DIP, DIP), (DIP, -EDGE), (0, -EDGE)]
     looks = [(1, 0), (0, -1), (-1, 0), (0, 1)]
@@ -40,11 +40,13 @@ def shaft():
     for (h, r), (H, S) in zip(profile, profile[1:]):
         plate(m, [at(-r, 0, h), at(-EDGE, 0, h), at(-EDGE, 0, H), at(-S, 0, H)], M["shell"], (0, 1, 0))
         plate(m, [at(0, -r, h), at(0, -EDGE, h), at(0, -EDGE, H), at(0, -S, H)], M["shell"], (-1, 0, 0))
-    rim = [at(R * cos(a), R * sin(a), TOP) for a in (-pi / 2 + 1.5 * pi * i / 18 for i in range(19))]
+    rim = [at(R * cos(a), R * sin(a), TOP) for a in (-pi / 2 + 1.5 * pi * i / 15 for i in range(16))]
     plate_top = rim + [at(x, y, TOP) for x, y in line]
     m.f([m.v(v) for v in plate_top][::-1], M["shell"], False)
     for x, y in ((-4.6, 0.62), (0.62, -4.6)):
-        rod(m, (x, y, 0), (x, y, TOP), 0.5, M["pipe"], sides=6, caps=True)
+        rod(m, (x, y, 0), (x, y, TOP), 0.5, M["pipe"], sides=6)
+        # Only the top end can show, when the floor above is cut away.
+        m.f([m.v(at(x + 0.5 * cos(a), y - 0.5 * sin(a), TOP)) for a in (i * TAU / 6 for i in range(6))], M["pipe"], False)
         for h in (5, 15):
             a, b = (0.9, 0.55) if y > 0 else (0.55, 0.9)
             bare(m, (x - a, -y - b, h * TALL), (x + a, -y + b, h * TALL + 0.6), M["wall"])
