@@ -66,6 +66,10 @@ set (GAMEUI_SOURCE_FILES
 	skirmish/selectforces.cpp
 	skirmish/mapselector.cpp
 
+	tileview/battleplugin.cpp
+	tileview/sceneview.cpp
+	tileview/cityinput.cpp
+	tileview/tileplugin.cpp
 	tileview/battletileview.cpp
 	tileview/battleview.cpp
 	tileview/citytileview.cpp
@@ -140,6 +144,12 @@ set (GAMEUI_HEADER_FILES
 	skirmish/selectforces.h
 	skirmish/mapselector.h
 
+	tileview/battleplugin.h
+	tileview/battlerenderer.h
+	tileview/sceneview.h
+	tileview/cityinput.h
+	tileview/tileplugin.h
+	tileview/tilerenderer.h
 	tileview/battletileview.h
 	tileview/battleview.h
 	tileview/citytileview.h
@@ -162,6 +172,8 @@ target_link_libraries(OpenApoc_GameUI PUBLIC OpenApoc_Library)
 target_link_libraries(OpenApoc_GameUI PUBLIC OpenApoc_Framework)
 target_link_libraries(OpenApoc_GameUI PUBLIC OpenApoc_GameState)
 target_link_libraries(OpenApoc_GameUI PUBLIC OpenApoc_Forms)
+set_source_files_properties(tileview/tileplugin.cpp PROPERTIES COMPILE_DEFINITIONS
+	"TILE_PLUGIN_SUFFIX=\"${CMAKE_SHARED_MODULE_SUFFIX}\"")
 
 # version.h is used in the main menu, and that's generated in the bin dir
 target_include_directories(OpenApoc_GameUI PRIVATE ${CMAKE_BINARY_DIR})

@@ -3683,6 +3683,8 @@ bool CityView::handleMouseDown(Event *e)
 		Vec2<float> screenOffset = {this->getScreenOffset().x, this->getScreenOffset().y};
 		auto clickTile =
 		    this->screenToTileCoords(Vec2<float>{e->mouse().X, e->mouse().Y} - screenOffset, 0.0f);
+		if (moduleActive && clickTile.x < 0)
+			return true;
 		this->setScreenCenterTile(Vec2<float>{clickTile.x, clickTile.y});
 		return true;
 	}
@@ -3710,11 +3712,10 @@ bool CityView::handleMouseDown(Event *e)
 
 		// If a click has not been handled by a form it's in the map. See if we intersect with
 		// anything
-		Vec2<float> screenOffset = {this->getScreenOffset().x, this->getScreenOffset().y};
-		auto clickTop = this->screenToTileCoords(
-		    Vec2<float>{e->mouse().X, e->mouse().Y} - screenOffset, 12.99f);
-		auto clickBottom =
-		    this->screenToTileCoords(Vec2<float>{e->mouse().X, e->mouse().Y} - screenOffset, 0.0f);
+		const auto ray = clickRay({e->mouse().X, e->mouse().Y});
+		if (!ray)
+			return true;
+		const auto &[clickTop, clickBottom] = *ray;
 		auto collision = state->current_city->map->findCollision(
 		    clickTop, clickBottom, sceneryPortalVehicleSet, nullptr, true);
 

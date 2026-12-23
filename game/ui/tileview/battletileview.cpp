@@ -26,7 +26,9 @@
 #include "game/state/tilemap/tileobject_battlemappart.h"
 #include "game/state/tilemap/tileobject_battleunit.h"
 #include "game/state/tilemap/tileobject_shadow.h"
+#include "library/line.h"
 #include "library/strings_format.h"
+#include "library/voxel.h"
 #include <algorithm>
 #include <glm/glm.hpp>
 
@@ -343,14 +345,198 @@ BattleTileView::BattleTileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> st
 		arrowHealthBars.push_back(healthBar);
 	}
 
+	battlePlugin = BattlePlugin::load();
+	if (battlePlugin)
+		moduleView = battlePlugin->view();
+
 	// FIXME: Load from save last screen location?
 	setScreenCenterTile(screenCenterTile);
 };
 
 BattleTileView::~BattleTileView() = default;
 
+Vec2<int> BattleTileView::floorsShown() const
+{
+	switch (layerDrawingMode)
+	{
+		case LayerDrawingMode::UpToCurrentLevel:
+			return {0, battle.battleViewZLevel};
+		case LayerDrawingMode::OnlyCurrentLevel:
+			return {battle.battleViewZLevel - 1, battle.battleViewZLevel};
+		case LayerDrawingMode::AllLevels:
+			break;
+	}
+	return {0, maxZDraw};
+}
+
+Vec3<int> BattleTileView::tileAt(Vec2<int> screen) const
+{
+	if (!moduleActive || viewMode != TileViewMode::Isometric)
+	{
+		// Offset by 4 since ingame 4 is the typical height of the ground, and game displays
+		// cursor on top of the ground
+		const Vec2<float> offset = getScreenOffset();
+		return screenToTileCoords(Vec2<float>(screen.x, screen.y + 4) - offset,
+		                          (float)battle.battleViewZLevel - 1.0f);
+	}
+	const auto floors = floorsShown();
+	const auto ray = moduleView.ray(screen, {0, 0, floors.x},
+	                                Vec3<float>{map.size.x, map.size.y, floors.y} - .001f);
+	if (!ray)
+		return {-1, -1, -1};
+	const auto &[top, bottom] = *ray;
+	const auto way = bottom - top;
+
+	// The first wall, floor or other part on the way.
+	float reach = 2;
+	Vec3<int> picked{-1, -1, -1};
+	if (way.z != 0)
+	{
+		const float t = (battle.battleViewZLevel - 1.f - top.z) / way.z;
+		if (t >= 0 && t <= 1)
+			picked = top + way * t;
+	}
+	const Vec3<int> voxels = map.voxelMapSize;
+	{
+		const Vec3<int> start = top * Vec3<float>(voxels), end = bottom * Vec3<float>(voxels);
+		Vec3<int> before = start / voxels;
+		for (const auto &voxel : LineSegment<int, true>{start, end})
+		{
+			const Vec3<int> tile = voxel / voxels;
+			// Tiles that nobody discovered yet are not in the picture.
+			if (voxel.x < 0 || voxel.y < 0 || voxel.z < 0 || !map.tileIsValid(tile) ||
+			    (!revealWholeMap &&
+			     !battle.getVisible(battle.currentPlayer, tile.x, tile.y, tile.z)))
+				continue;
+			const auto &objects = map.getTile(tile)->intersectingObjects;
+			const auto hit = std::find_if(
+			    objects.begin(), objects.end(),
+			    [&](const sp<TileObject> &object)
+			    {
+				    const auto type = object->getType();
+				    const bool wall =
+				        type == TileObject::Type::LeftWall || type == TileObject::Type::RightWall;
+				    if ((!wall && type != TileObject::Type::Ground &&
+				         type != TileObject::Type::Feature) ||
+				        (wall && !battlePlugin->wallsShown))
+					    return false;
+				    const auto part =
+				        std::static_pointer_cast<TileObjectBattleMapPart>(object)->getOwner();
+				    if (part->falling || Vec3<int>(part->position) != tile)
+					    return false;
+				    // One can see through a window, so look at what blocks the sight there.
+				    const auto &shape = wall ? part->type->voxelMapLOS : part->type->voxelMapLOF;
+				    return shape && shape->getBit(voxel - tile * voxels);
+			    });
+			if (hit != objects.end())
+			{
+				// A wall seen from behind belongs to the next tile, not to the one before it.
+				const auto type = (*hit)->getType();
+				const bool wall =
+				    type == TileObject::Type::LeftWall || type == TileObject::Type::RightWall;
+				const auto seen = wall ? before : tile;
+				const auto hitPoint = (Vec3<float>(voxel) + .5f) / Vec3<float>(voxels);
+				reach = glm::dot(hitPoint - top, way) / glm::dot(way, way);
+				// Whoever flies can be sent into the air over a lower floor.
+				const auto &chosen = battle.battleViewSelectedUnits;
+				if (picked.z < 0 || seen.z >= battle.battleViewZLevel - 1 ||
+				    std::none_of(
+				        chosen.begin(), chosen.end(),
+				        [](const StateRef<BattleUnit> &u) { return u->canFly(); }))
+					picked = seen;
+				break;
+			}
+			before = tile;
+		}
+	}
+
+	// Units a little in front of or inside what was hit win over it.
+	reach += .3f / std::max(1.f, glm::length(way));
+	for (const auto &[id, u] : battle.units)
+	{
+		const auto feet = u->position;
+		if (!u->tileObject || !u->isConscious() || u->retreated || feet.z < floors.x ||
+		    feet.z >= floors.y || !BattlePlugin::shows(battle, *u, revealWholeMap))
+			continue;
+		// The stretch of the way that is as high as this unit.
+		const float height = u->getCurrentHeight() / 40.f;
+		float a = 0, b = 1;
+		if (way.z != 0)
+		{
+			const float first = (feet.z - top.z) / way.z, last = (feet.z + height - top.z) / way.z;
+			a = std::max(0.f, std::min(first, last));
+			b = std::min(1.f, std::max(first, last));
+		}
+		else if (top.z < feet.z || top.z > feet.z + height)
+			continue;
+		if (a >= b)
+			continue;
+		const Vec2<float> along{way.x, way.y}, away{feet.x - top.x, feet.y - top.y};
+		const float length = along.x * along.x + along.y * along.y;
+		const float t =
+		    clamp(length > 0 ? (away.x * along.x + away.y * along.y) / length : a, a, b);
+		const float miss = std::hypot(away.x - along.x * t, away.y - along.y * t);
+		const bool low = u->current_body_state == BodyState::Prone;
+		if (t < reach && miss < (u->isLarge() ? .8f : low ? .45f : .3f))
+		{
+			reach = t;
+			picked = u->tileObject->getOwningTile()->position;
+		}
+	}
+	return picked;
+}
+
+void BattleTileView::drawTileBox(Renderer &r, Vec3<int> tile, Colour colour, bool unit,
+                                 bool target) const
+{
+	std::array<Vec2<float>, 8> corner;
+	for (int i = 0; i < 8; i++)
+	{
+		corner[i] =
+		    tileToOffsetScreenCoords(Vec3<float>(tile) + Vec3<float>{i & 1, i >> 1 & 1, i >> 2});
+		if (corner[i].x == SceneView::clipped)
+			return;
+	}
+	// Whoever stands here is behind the nearest top corner and in front of the farthest bottom one,
+	// so leave those two out.
+	int front = 0;
+	for (int i = 1; i < 4; i++)
+		if (corner[i].y > corner[front].y)
+			front = i;
+	front |= 4;
+	// A quarter of every edge at both ends, like the classic brackets.
+	for (int i = 0; i < 8; i++)
+		for (int axis : {1, 2, 4})
+		{
+			const int end = i ^ axis;
+			if (unit && (i == front || end == front || (i ^ front) == 7 || (end ^ front) == 7))
+				continue;
+			const auto at = corner[i], to = corner[end];
+			r.drawLine(at, at + (to - at) / 4.f, colour, 2);
+		}
+	if (!target)
+		return;
+	// The crosshair of the classic cursor over an enemy, 31 pixels wide there.
+	const auto middle = tileToOffsetScreenCoords(Vec3<float>(tile) + Vec3<float>{.5f, .5f, .6f});
+	const float radius = 15.5f;
+	const auto spot = [&](int step, float reach)
+	{
+		const float turn = step * float(M_PI) / 16;
+		return middle + Vec2<float>{std::cos(turn), std::sin(turn)} * radius * reach;
+	};
+	const Colour white{255, 255, 255};
+	for (int i = 0; i < 32; i++)
+	{
+		r.drawLine(spot(i, 1), spot(i + 1, 1), white, 1);
+		if (i % 8 == 0)
+			r.drawLine(spot(i, 1), spot(i, .5f), white, 1);
+	}
+}
+
 void BattleTileView::eventOccurred(Event *e)
 {
+	if (e->type() == EVENT_MOUSE_MOVE)
+		pointerPosition = Vec2<int>{e->mouse().X, e->mouse().Y};
 	if (e->type() == EVENT_KEY_DOWN)
 	{
 		if (debugHotkeyMode)
@@ -414,6 +600,7 @@ void BattleTileView::eventOccurred(Event *e)
 
 void BattleTileView::render()
 {
+	moduleActive = false;
 	Renderer &r = *fw().renderer;
 	r.clear();
 	r.setPalette(this->pal);
@@ -446,6 +633,23 @@ void BattleTileView::render()
 		    (2 * FOCUS_ICONS_ANIMATION_FRAMES - 2) * FOCUS_ICONS_ANIMATION_DELAY;
 	}
 
+	const auto floors = floorsShown();
+	const int zFrom = floors.x, zTo = floors.y;
+
+	if (viewMode == TileViewMode::Isometric && battlePlugin)
+	{
+		moduleActive =
+		    battlePlugin->scene(r, state, dpySize, centerPos, {zFrom, zTo, revealWholeMap}, *pal);
+		// A new projection can move the map under a stationary pointer.
+		if (moduleActive && pointerPosition)
+		{
+			const auto tile = tileAt(*pointerPosition);
+			pointerOnMap = map.tileIsValid(tile);
+			if (pointerOnMap)
+				setSelectedTilePosition(tile);
+		}
+	}
+
 	// screenOffset.x/screenOffset.y is the 'amount added to the tile coords' - so we want
 	// the inverse to tell which tiles are at the screen bounds
 	auto topLeft = offsetScreenToTileCoords(Vec2<int>{-isoTileSize.x, -isoTileSize.y}, 0);
@@ -458,25 +662,6 @@ void BattleTileView::render()
 
 	int minY = std::max(0, topRight.y);
 	int maxY = std::min(map.size.y, bottomLeft.y);
-
-	int zFrom = 0;
-	int zTo = maxZDraw;
-
-	switch (layerDrawingMode)
-	{
-		case LayerDrawingMode::UpToCurrentLevel:
-			zFrom = 0;
-			zTo = battle.battleViewZLevel;
-			break;
-		case LayerDrawingMode::AllLevels:
-			zFrom = 0;
-			zTo = maxZDraw;
-			break;
-		case LayerDrawingMode::OnlyCurrentLevel:
-			zFrom = battle.battleViewZLevel - 1;
-			zTo = battle.battleViewZLevel;
-			break;
-	}
 
 	// This is also the place where we emit a burning sound, because we find out which fire is in
 	// the viewport and is closest to the screen center
@@ -585,7 +770,19 @@ void BattleTileView::render()
 
 			static const Vec2<float> offsetFaceIcon = {-7.0f, -1.0f};
 
-			for (int z = zFrom; z < zTo; z++)
+			if (moduleActive)
+			{
+				renderSceneOverlay(r, zFrom, zTo, targetIconLocations, waypointLocations,
+				                   waypointImageSource, unitsToDrawSelectionArrows,
+				                   unitsToDrawFocusArrows);
+				if (auto fire = nearestFire())
+				{
+					fireEncountered = true;
+					closestFirePosition = *fire;
+				}
+			}
+
+			for (int z = zFrom; !moduleActive && z < zTo; z++)
 			{
 				int currentLevel = z - battle.battleViewZLevel + 1;
 
@@ -936,7 +1133,7 @@ void BattleTileView::render()
 			}
 
 			// Draw next level, units whose "legs" are below "zTo", projectiles and items moving
-			for (int z = zTo; z < maxZDraw && z < zTo + 1; z++)
+			for (int z = zTo; !moduleActive && z < maxZDraw && z < zTo + 1; z++)
 			{
 				int currentLevel = z - battle.battleViewZLevel + 1;
 
@@ -1586,6 +1783,126 @@ void BattleTileView::render()
 		auto cursorPositionString = font->getString(format("Cursor at {0}", selectedTilePosition));
 		int ypos = (config().getBool("OpenApoc.NewFeature.DebugCommandsVisible")) ? 224 : 0;
 		r.draw(cursorPositionString, {0, ypos});
+	}
+}
+
+std::optional<Vec3<float>> BattleTileView::nearestFire() const
+{
+	std::optional<Vec3<float>> nearest;
+	if (ticksUntilFireSound == 0)
+		for (const auto &h : battle.hazards)
+			if (h->tileObject && h->hazardType->fire &&
+			    battle.getVisible(battle.currentPlayer, h->position.x, h->position.y,
+			                      h->position.z) &&
+			    (!nearest ||
+			     glm::length(centerPos - h->position) < glm::length(centerPos - *nearest)))
+				nearest = h->position;
+	return nearest;
+}
+
+// What the classic loop draws between the tiles: the cursor with its costs, where units are
+// going and their marks. The arrows over selected and targeted units are only collected here.
+void BattleTileView::renderSceneOverlay(Renderer &r, int zFrom, int zTo,
+                                        const std::set<Vec3<int>> &targets,
+                                        const std::set<Vec3<int>> &waypoints,
+                                        const std::vector<sp<Image>> &waypointImages,
+                                        std::list<std::pair<sp<BattleUnit>, bool>> &selected,
+                                        std::list<std::pair<sp<TileObject>, bool>> &focused)
+{
+	const int step = iconAnimationTicksAccumulated / TARGET_ICONS_ANIMATION_DELAY;
+	const auto icons = [&](const std::set<Vec3<int>> &places, const std::vector<sp<Image>> &images)
+	{
+		for (const auto &p : places)
+			if (p.z >= zFrom && p.z < zTo)
+			{
+				const Vec3<float> at{p.x + .5f, p.y + .5f, map.getTile(p)->getRestingPosition().z};
+				const auto &image = images[step];
+				r.draw(image, tileToOffsetScreenCoords(at) - Vec2<float>(image->size) / 2.f);
+			}
+	};
+	icons(waypoints, waypointImages);
+	icons(targets, targetLocationIcons);
+
+	const auto &chosen = battle.battleViewSelectedUnits;
+	for (const auto &[id, u] : battle.units)
+	{
+		if (!u->tileObject || u->position.z < zFrom || u->position.z >= zTo)
+			continue;
+		const auto found =
+		    std::find_if(chosen.begin(), chosen.end(),
+		                 [&](const StateRef<BattleUnit> &c) { return c.id == u->id; });
+		if (found != chosen.end())
+			selected.emplace_back(u, found == chosen.begin());
+		if (!BattlePlugin::shows(battle, *u, revealWholeMap))
+			continue;
+		if (std::any_of(chosen.begin(), chosen.end(),
+		                [&](const StateRef<BattleUnit> &c)
+		                {
+			                return std::find(u->focusedByUnits.begin(), u->focusedByUnits.end(),
+			                                 c) != u->focusedByUnits.end();
+		                }))
+			focused.emplace_back(u->tileObject, u->isLarge());
+		auto at = tileToOffsetScreenCoords(
+		              u->getPosition() +
+		              Vec3<float>{0, 0, (u->getCurrentHeight() - 4.0f) * 1.5f / 40.0f}) +
+		          Vec2<float>{-7.0f, -1.0f};
+		const auto mark = [&](const sp<Image> &image)
+		{
+			r.draw(image, at);
+			at.y += 16;
+		};
+		const int psi = psiIconTicksAccumulated / PSI_ICON_ANIMATION_DELAY;
+		if (u->moraleState != MoraleState::Normal)
+			mark(lowMoraleIcons[lowMoraleIconTicksAccumulated / LOWMORALE_ICON_ANIMATION_DELAY]);
+		else if (u->psiStatus != PsiStatus::NotEngaged)
+			mark(psiIcons[PsiStatus::NotEngaged][psi]);
+		if (!u->psiAttackers.empty())
+			mark(psiIcons[u->psiAttackers.begin()->second][psi]);
+	}
+
+	const auto cursor = selectedTilePosition;
+	if (!pointerOnMap || cursor.z < zFrom || cursor.z >= zTo)
+		return;
+	const auto occupant = map.getTile(cursor)->getUnitIfPresent(true);
+	const auto unit = occupant ? occupant->getUnit() : nullptr;
+	const bool shown = unit && (unit->owner == battle.currentPlayer ||
+	                            (unit->isConscious() && BattlePlugin::shows(battle, *unit, false)));
+	const bool hostile =
+	    shown &&
+	    battle.currentPlayer->isRelatedTo(unit->owner) == Organisation::Relation::Hostile &&
+	    unit->owner != state.getCivilian();
+	drawTileBox(r, cursor,
+	            hostile ? Colour{240, 60, 40}
+	            : shown ? Colour{248, 220, 72}
+	                    : Colour{104, 232, 104},
+	            shown, hostile);
+	std::vector<sp<Image>> text;
+	if (calculatedAttackCost != static_cast<int>(CalculatedAttackCostSpecial::NONE))
+	{
+		if (calculatedAttackCost == static_cast<int>(CalculatedAttackCostSpecial::NO_ARC))
+			text = {attackCostNoArc};
+		else if (calculatedAttackCost ==
+		         static_cast<int>(CalculatedAttackCostSpecial::OUT_OF_RANGE))
+			text = {attackCostOutOfRange};
+		else if (calculatedAttackCost >= 0 && lastSelectedUnit)
+			text = {tuIndicators[calculatedAttackCost], tuSeparator,
+			        tuIndicators[lastSelectedUnit->agent->modified_stats.time_units]};
+	}
+	else if (previewedPathCost == static_cast<int>(PreviewedPathCostSpecial::UNREACHABLE))
+		text = {pathPreviewUnreachable};
+	else if (previewedPathCost == static_cast<int>(PreviewedPathCostSpecial::TOO_FAR))
+		text = {pathPreviewTooFar};
+	else if (previewedPathCost >= 0)
+		text = {tuIndicators[previewedPathCost]};
+	float width = 0;
+	for (const auto &image : text)
+		width += image->size.x;
+	auto at = tileToOffsetScreenCoords(Vec3<float>(cursor) + Vec3<float>{.5f, .5f, 1}) -
+	          Vec2<float>{width / 2, 12};
+	for (const auto &image : text)
+	{
+		r.draw(image, at);
+		at.x += image->size.x;
 	}
 }
 
