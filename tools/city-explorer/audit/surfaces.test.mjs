@@ -61,7 +61,7 @@ test('glass, frame, wall and trim keep their own number', () => {
     assert.equal(at(map,108,2,30), 'paint');
     assert.equal(at(map,108,21,30), 'glass', 'dither is glass in the palette block of the frame too');
     assert.equal(at(map,97,10,5), 'paint');
-    assert.equal(at(map,97,10,30), 'wood');
+    assert.equal(at(map,97,10,30), 'crosswood');
     assert.equal(at(map,82,10,10), 'paint');
     assert.equal(at(map,447,10,10), null);
     // 143 is 02L99, a lift field over a white rim in inks 240 to 244 and block 2.
