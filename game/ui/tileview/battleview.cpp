@@ -1486,6 +1486,35 @@ void BattleView::registerBattleViewIntrospection()
 		    }
 		    const auto q = to_lower(query);
 		    auto gameState = weakState.lock();
+		    // "fence <tick>": hold the battle at the first update boundary at or after this tick,
+		    // whatever the speed, until the next fence. Orders given while it holds land on the
+		    // same tick in every run. "fence 0" lets go.
+		    if (gameState && gameState->current_battle && q.substr(0, 6) == "fence ")
+		    {
+			    view->harnessFence = std::strtoull(q.c_str() + 6, nullptr, 10);
+			    return format("fence={0} ticks={1}", view->harnessFence,
+			                  gameState->gameTime.getTicks());
+		    }
+		    // "trace <path>": log one line per completed update; "trace off" closes the file.
+		    if (gameState && gameState->current_battle && q.substr(0, 6) == "trace ")
+		    {
+			    if (view->harnessTrace.is_open())
+			    {
+				    view->harnessTrace.close();
+			    }
+			    if (q == "trace off")
+			    {
+				    return UString("trace=off");
+			    }
+			    view->harnessTrace.clear();
+			    view->harnessTrace.open(query.substr(6), std::ios::trunc);
+			    if (!view->harnessTrace)
+			    {
+				    return UString("trace=failed");
+			    }
+			    view->harnessTrace << traceBattleStep(*gameState) << std::endl;
+			    return format("trace={0}", query.substr(6));
+		    }
 		    // Bring the next live hostile into view. enemies_screen only reports units already
 		    // on screen, so a mission with survivors scattered across the map looked, to the
 		    // driver, exactly like a mission with one unreachable alien: it would sit clicking
@@ -2049,9 +2078,17 @@ void BattleView::update()
 	}
 	while (ticks > 0)
 	{
+		if (harnessFence && state->gameTime.getTicks() >= harnessFence)
+		{
+			break;
+		}
 		int ticksPerUpdate = UPDATE_EVERY_TICK ? 1 : hideDisplay ? 4 : ticks;
 		state->update(ticksPerUpdate);
 		ticks -= ticksPerUpdate;
+		if (harnessTrace.is_open())
+		{
+			harnessTrace << traceBattleStep(*state) << '\n';
+		}
 		if (hideDisplay)
 		{
 			if (battle.ticksWithoutSeenAction[battle.currentPlayer] == 0)

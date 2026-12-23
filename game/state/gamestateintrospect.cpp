@@ -2,6 +2,11 @@
 #include "framework/framework.h"
 #include "framework/harness.h"
 #include "game/state/battle/battle.h"
+#include "game/state/battle/battledoor.h"
+#include "game/state/battle/battleexplosion.h"
+#include "game/state/battle/battlehazard.h"
+#include "game/state/battle/battleitem.h"
+#include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
@@ -22,7 +27,9 @@
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/agent.h"
+#include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
+#include "game/state/shared/projectile.h"
 #include "library/strings_format.h"
 #include <map>
 #include <memory>
@@ -1435,28 +1442,58 @@ UString introspectGameState(GameState &state, const UString &query)
 	return "";
 }
 
-UString traceCityStep(const GameState &state)
+namespace
 {
-	uint64_t hash = 14695981039346656037ull;
-	const auto bytes = [&hash](const void *data, size_t size)
+// FNV-1a over the exact bytes, so a float that differs in its last bit shows up.
+struct TraceHash
+{
+	uint64_t value = 14695981039346656037ull;
+
+	void bytes(const void *data, size_t size)
 	{
 		for (size_t i = 0; i < size; i++)
 		{
-			hash = (hash ^ static_cast<const uint8_t *>(data)[i]) * 1099511628211ull;
+			value = (value ^ static_cast<const uint8_t *>(data)[i]) * 1099511628211ull;
 		}
-	};
-	const auto number = [&bytes](auto value) { bytes(&value, sizeof(value)); };
-	const auto vector = [&number](const auto &v)
+	}
+	template <typename T> void number(T v) { bytes(&v, sizeof(v)); }
+	template <typename T> void vector(const T &v)
 	{
 		number(v.x);
 		number(v.y);
 		number(v.z);
-	};
-	const auto text = [&bytes, &number](const UString &s)
+	}
+	void text(const UString &s)
 	{
 		number(s.size());
 		bytes(s.data(), s.size());
-	};
+	}
+};
+
+void hashEquipment(TraceHash &h, const AEquipment &e)
+{
+	h.text(e.type.id);
+	h.text(e.payloadType.id);
+	h.vector(Vec3<int>{e.equippedPosition.x, e.equippedPosition.y,
+	                   static_cast<int>(e.equippedSlotType)});
+	h.number(e.ammo);
+	h.number(e.armor);
+	h.number(e.primed);
+	h.number(e.activated);
+	h.number(e.triggerDelay);
+	h.number(e.readyToFire);
+	h.number(e.weapon_fire_ticks_remaining);
+	h.number(static_cast<int>(e.aimingMode));
+	h.number(e.inUse);
+}
+} // namespace
+
+UString traceCityStep(const GameState &state)
+{
+	TraceHash hash;
+	const auto number = [&hash](auto value) { hash.number(value); };
+	const auto vector = [&hash](const auto &v) { hash.vector(v); };
+	const auto text = [&hash](const UString &s) { hash.text(s); };
 
 	UString owned;
 	const auto player = state.getPlayer();
@@ -1520,7 +1557,221 @@ UString traceCityStep(const GameState &state)
 	uint64_t rng[2];
 	state.rng.getState(rng);
 	return format("tick={0} rng={1},{2} vehicles={3} hash={4}{5}", state.gameTime.getTicks(),
-	              rng[0], rng[1], state.vehicles.size(), hash, owned);
+	              rng[0], rng[1], state.vehicles.size(), hash.value, owned);
+}
+
+UString traceBattleStep(const GameState &state)
+{
+	const auto &battle = *state.current_battle;
+	TraceHash units, shots, hazards, doors, items, parts, vision, flow;
+	UString owned;
+	for (const auto &[id, u] : battle.units)
+	{
+		auto &h = units;
+		const auto &stats = u->agent->modified_stats;
+		h.text(id);
+		h.text(u->agent.id);
+		h.text(u->owner.id);
+		h.vector(u->position);
+		h.vector(u->goalPosition);
+		h.vector(u->velocity);
+		h.vector(Vec3<int>{u->facing.x, u->facing.y, 0});
+		h.vector(Vec3<int>{u->goalFacing.x, u->goalFacing.y, 0});
+		h.number(static_cast<int>(u->current_body_state));
+		h.number(static_cast<int>(u->target_body_state));
+		h.number(u->body_animation_ticks_remaining);
+		h.number(static_cast<int>(u->current_hand_state));
+		h.number(static_cast<int>(u->target_hand_state));
+		h.number(u->hand_animation_ticks_remaining);
+		h.number(u->firing_animation_ticks_remaining);
+		h.number(u->residual_aiming_ticks_remaining);
+		h.number(static_cast<int>(u->current_movement_state));
+		h.number(u->movement_ticks_passed);
+		h.number(u->turning_animation_ticks_remaining);
+		h.number(u->falling);
+		h.number(u->retreated);
+		h.number(u->destroyed);
+		h.number(static_cast<int>(u->weaponStatus));
+		h.number(static_cast<int>(u->targetingMode));
+		h.vector(u->targetTile);
+		h.text(u->targetUnit.id);
+		h.number(static_cast<int>(u->psiStatus));
+		h.number(static_cast<int>(u->moraleState));
+		h.number(u->stunDamage);
+		h.number(u->cloakTicksAccumulated);
+		h.number(u->fireDebuffTicksRemaining);
+		h.number(u->enzymeDebuffIntensity);
+		for (const auto &[part, wounds] : u->fatalWounds)
+		{
+			h.number(static_cast<int>(part));
+			h.number(wounds);
+		}
+		h.number(stats.health);
+		h.number(stats.time_units);
+		h.number(stats.stamina);
+		h.number(stats.morale);
+		h.number(stats.psi_energy);
+		UString gear;
+		for (const auto &e : u->agent->equipment)
+		{
+			hashEquipment(h, *e);
+			gear += format("{0}{1}@{2},{3}:{4}", gear.empty() ? "" : "+", e->type.id,
+			               e->equippedPosition.x, e->equippedPosition.y, e->ammo);
+		}
+		h.number(u->missions.size());
+		UString mission = "none";
+		for (const auto &m : u->missions)
+		{
+			h.number(static_cast<int>(m->type));
+			h.vector(m->targetLocation);
+			h.vector(Vec3<int>{m->targetFacing.x, m->targetFacing.y, 0});
+			h.number(m->currentPlannedPath.size());
+			for (const auto &step : m->currentPlannedPath)
+			{
+				h.vector(step);
+			}
+			if (mission == "none")
+			{
+				mission =
+				    format("{0}>{1},{2},{3}/{4}", static_cast<int>(m->type), m->targetLocation.x,
+				           m->targetLocation.y, m->targetLocation.z, m->currentPlannedPath.size());
+			}
+		}
+		vision.text(id);
+		vision.number(u->visibleUnits.size());
+		for (const auto &seen : u->visibleUnits)
+		{
+			vision.text(seen.id);
+		}
+		if (u->owner != battle.currentPlayer)
+		{
+			continue;
+		}
+		owned += format(
+		    " {0}={1},{2},{3};facing={4},{5};body={6};health={7};tu={8};stamina={9};mission={10};"
+		    "gear={11}",
+		    id, u->position.x, u->position.y, u->position.z, u->facing.x, u->facing.y,
+		    static_cast<int>(u->current_body_state), stats.health, stats.time_units, stats.stamina,
+		    mission, gear.empty() ? UString("-") : gear);
+	}
+	// These sets are ordered by address, which means nothing between two runs. Adding up a
+	// hash per member compares what is in them and not the order.
+	uint64_t shotSum = 0, hazardSum = 0, blastSum = 0;
+	for (const auto &p : battle.projectiles)
+	{
+		TraceHash h;
+		h.vector(p->position);
+		h.vector(p->velocity);
+		h.vector(p->targetPosition);
+		h.number(p->age);
+		h.number(p->damage);
+		h.number(p->delay_ticks_remaining);
+		h.text(p->firerUnit.id);
+		h.text(p->trackedUnit.id);
+		h.text(p->damageType.id);
+		shotSum += h.value;
+	}
+	shots.number(shotSum);
+	for (const auto &z : battle.hazards)
+	{
+		TraceHash h;
+		h.vector(z->position);
+		h.text(z->damageType.id);
+		h.number(z->power);
+		h.number(z->lifetime);
+		h.number(z->age);
+		h.number(z->fireOverlay);
+		h.number(z->frame);
+		h.number(z->ticksUntilVisible);
+		h.number(z->nextUpdateTicksAccumulated);
+		hazardSum += h.value;
+	}
+	hazards.number(hazardSum);
+	for (const auto &e : battle.explosions)
+	{
+		TraceHash h;
+		h.vector(e->position);
+		h.number(e->power);
+		h.number(e->ticksUntilExpansion);
+		h.number(e->locationsVisited.size());
+		blastSum += h.value;
+	}
+	shots.number(blastSum);
+	for (const auto &d : battle.doodads)
+	{
+		shots.text(d->type.id);
+		shots.vector(d->position);
+		shots.number(d->age);
+	}
+	for (const auto &[id, d] : battle.doors)
+	{
+		doors.text(id);
+		doors.number(d->operational);
+		doors.number(d->open);
+		doors.number(d->openTicksRemaining);
+		doors.number(d->animationTicksRemaining);
+	}
+	for (const auto &i : battle.items)
+	{
+		items.vector(i->position);
+		items.vector(i->velocity);
+		items.number(i->falling);
+		hashEquipment(items, *i->item);
+	}
+	for (const auto &m : battle.map_parts)
+	{
+		parts.text(m->type.id);
+		parts.vector(m->position);
+		parts.number(m->damaged);
+		parts.number(m->destroyed);
+		parts.number(m->falling);
+		parts.number(m->fallingSpeed);
+		parts.number(m->ticksUntilCollapse);
+		parts.number(m->burnTicksAccumulated);
+	}
+	for (const auto &[org, tiles] : battle.visibleTiles)
+	{
+		vision.text(org.id);
+		for (const bool seen : tiles)
+		{
+			vision.number(seen);
+		}
+	}
+	for (const auto &[org, seen] : battle.visibleUnits)
+	{
+		vision.text(org.id);
+		for (const auto &u : seen)
+		{
+			vision.text(u.id);
+		}
+	}
+	flow.number(battle.ticksWithoutAction);
+	flow.number(battle.turnEndAllowed);
+	flow.number(battle.missionEndTimer);
+	flow.number(battle.ticksUntilNextReinforcement);
+	flow.number(battle.score.combatRating);
+	flow.number(battle.score.casualtyPenalty);
+	flow.number(battle.score.friendlyFire);
+	flow.number(battle.score.equipmentLost);
+	for (const auto &u : battle.interruptUnits)
+	{
+		flow.text(u.first.id);
+		flow.number(u.second);
+	}
+	flow.number(state.messages.size());
+	uint64_t rng[2];
+	state.rng.getState(rng);
+	return format("tick={0} rng={1},{2} mode={3} turn={4} side={5} count={6},{7},{8},{9},{10}",
+	              state.gameTime.getTicks(), rng[0], rng[1],
+	              battle.mode == Battle::Mode::TurnBased ? "tb" : "rt", battle.currentTurn,
+	              battle.currentActiveOrganisation.id, battle.units.size(),
+	              battle.projectiles.size(), battle.hazards.size(), battle.items.size(),
+	              battle.map_parts.size()) +
+	       format(" units={0} shots={1} hazards={2} doors={3} items={4} parts={5} vision={6} "
+	              "flow={7}",
+	              units.value, shots.value, hazards.value, doors.value, items.value, parts.value,
+	              vision.value, flow.value) +
+	       owned;
 }
 
 void registerGameStateIntrospection(const sp<GameState> &state)
