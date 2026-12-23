@@ -94,6 +94,8 @@ class Pen:
         self.part()
         pick = mat if callable(mat) else lambda band, side: mat
         n, last = len(rings[0]), len(rings) - 1
+        if caps is True:
+            return self.shell(rings, pick)
         for i in range(last):
             inside = middle([*rings[i], *rings[i + 1]])
             for j in range(n):
@@ -105,6 +107,23 @@ class Pen:
                 self.face(rings[0], middle(rings[1]), pick(0, -1))
             if high:
                 self.face(rings[last], middle(rings[last - 1]), pick(last - 1, -1))
+
+    def shell(self, rings, pick):
+        """A closed loft. Its volume says which side is out, so thin twisted ones hold together."""
+        n, last = len(rings[0]), len(rings) - 1
+        faces = [([rings[i][j], rings[i][(j + 1) % n], rings[i + 1][(j + 1) % n], rings[i + 1][j]], pick(i, j)) for i in range(last) for j in range(n)]
+        faces += [(rings[0][::-1], pick(0, -1)), (rings[last], pick(last - 1, -1))]
+        faces = [([self.put(p) for p in points], mat) for points, mat in faces]
+        heart = faces[0][0][0]
+        volume = 0.0
+        for q, _ in faces:
+            m = sum(q, Vector()) / len(q) - heart
+            volume += sum(m.dot((a - heart).cross(b - heart)) for a, b in zip(q, q[1:] + q[:1]))
+        for q, mat in faces:
+            m = sum(q, Vector()) / len(q)
+            if sum(((a - m).cross(b - m) for a, b in zip(q, q[1:] + q[:1])), Vector()).length < 1e-7:
+                continue
+            self.mesh.f([self.corner(p) for p in (q if volume > 0 else q[::-1])], mat)
 
     def box(self, lo, hi, mat, bevel=0.0):
         (x, y, z), (X, Y, Z) = lo, hi
@@ -314,13 +333,13 @@ class Stuff:
         return self.new(name, "glow", color, 0.4, glow=strength)
 
 
-def stand(pen, metal, tyre, reach, hub, top, turn=0, sides=8):
+def stand(pen, metal, tyre, reach, hub, top, turn=0, sides=7):
     """A steel pole on four splayed legs with castors, for the lamps and the wind machine."""
     for i in range(4):
         with pen.at((0, 0), turn + i * 90):
-            pen.rod([(0, 0, hub), (reach * 0.55, 0, hub - 0.45), (reach, 0, 1.2)], [0.7, 0.6, 0.45], metal, 6)
-            pen.rod([(reach, -0.45, 0.62), (reach, 0.45, 0.62)], 1.0, tyre, 8)
-    pen.turn([(0, hub - 0.62), (1, hub - 0.6), (1.1, hub + 0.4), (0.55, hub + 0.7), (0, hub + 0.72)], metal, sides=sides)
+            pen.rod([(0, 0, hub), (reach * 0.55, 0, hub - 0.45), (reach, 0, 1.2)], [0.7, 0.6, 0.45], metal, 4)
+            pen.rod([(reach, -0.45, 0.62), (reach, 0.45, 0.62)], 1.0, tyre, 6)
+    pen.turn([(0, hub - 0.62), (1, hub - 0.6), (1.1, hub + 0.4), (0.5, hub + 0.72)], metal, sides=sides)
     pen.rod([(0, 0, hub), (0, 0, top)], 0.6, metal, sides)
 
 
