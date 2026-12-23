@@ -32,8 +32,8 @@ const purpleBed={
     placed:18,
     model:'purple-bed',
     copies:[
-        {cells:{'14F64':[0,0,0],'14F65':[1,0,0],'14F66':[0,1,0],'14F67':[1,1,0]},at:[25,24.2]},
-        {cells:{'15F135':[0,0,0],'15F136':[1,0,0],'15F137':[0,1,0],'15F138':[1,1,0]},at:[25,24.2]},
+        {cells:{'14F64':[0,0,0],'14F65':[1,0,0],'14F66':[0,1,0],'14F67':[1,1,0]},at:[30.2,22.7]},
+        {cells:{'15F135':[0,0,0],'15F136':[1,0,0],'15F137':[0,1,0],'15F138':[1,1,0]},at:[30.2,22.7]},
     ],
 };
 const caneBed={
@@ -50,8 +50,8 @@ const curtainedCot={
     copies:[
         {cells:{'28F183':[0,0,0]},model:'curtained-cot-head',at:[9,12]},
         {cells:{'28F184':[0,0,0]},model:'curtained-cot-foot',at:[9,12]},
-        {cells:{'28F185':[0,0,0]},model:'curtained-cot-foot',at:[12,11],yaw:90},
-        {cells:{'28F186':[0,0,0]},model:'curtained-cot-head',at:[12,11],yaw:90},
+        {cells:{'28F185':[0,0,0]},model:'curtained-cot-foot',at:[12,13],yaw:90},
+        {cells:{'28F186':[0,0,0]},model:'curtained-cot-head',at:[12,13],yaw:90},
     ],
 };
 const quartersBed={
