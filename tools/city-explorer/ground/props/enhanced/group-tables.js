@@ -1,16 +1,11 @@
-// Tables.
-import glassCoffeeTable from './glass-coffee-table.js';
-import {councilTable, meetingTable} from './meeting-table.js';
-import officeCounter from './office-counter.js';
-import foldingTable from './folding-table.js';
-import displayCase from './display-case.js';
-import kitchenWorktable from './kitchen-worktable.js';
-import turnedTable from './turned-table.js';
-import scrollLegTable from './scroll-leg-table.js';
-import fourLegTables from './four-leg-tables.js';
-import cafeTables from './cafe-tables.js';
-import banquetTable from './banquet-table.js';
-import oddTables from './odd-tables.js';
+// Tables. Every shape is a file in models/glb, made by models/source/table_runs.py
+// and small_tables.py.
+
+// Copies of one model: 'tag tag' or 'tag@yaw', all in the same spot of their tile.
+const each=(model,tags,at)=>tags.split(' ').map(entry=>{
+    const [tag,yaw]=entry.split('@');
+    return {model,cells:{[tag]:[0,0,0]},...(yaw && {yaw:Number(yaw)}),...(at && {at})};
+});
 
 export default {
     runs:{
@@ -38,6 +33,69 @@ export default {
         37:'329:05F60-63',
         50:'202:03F115 203:03F117 204:03F119-120 209:03F121-122 259:50F118 264:50F126 333:03F200 335:04F57 354:50F237',
     },
-    kinds:[glassCoffeeTable,meetingTable,councilTable,officeCounter,foldingTable,displayCase,kitchenWorktable,
-        turnedTable,scrollLegTable,...fourLegTables,...cafeTables,banquetTable,...oddTables],
+    kinds:[
+        {name:'Glass coffee table',placed:179,copies:[
+            ...each('glass-coffee-table-half','01F69 14F44 01F70@180 01F67@90 15F173@90 14F46@90 01F68@-90'),
+            ...each('glass-coffee-table-half','15F175 15F176@180',[12,12,4]),
+            ...each('glass-coffee-table-half','05F138 05F139@180 05F140@90 05F141@-90',[12,12,0]),
+            {model:'glass-coffee-table-slumped',cells:{'28F26':[0,0,0],'28F27':[1,0,0]}},
+            {model:'glass-coffee-table-tipped',cells:{'28F29':[0,0,0],'28F28':[0,1,0]}}]},
+        {name:'Meeting table',placed:330,copies:[
+            ...each('meeting-table-post','03F115 03F117'), ...each('meeting-table-middle','03F118 07F106'),
+            ...each('meeting-table-end','03F121 03F122@-90 03F120@180 06F111@180 03F119@90'),
+            ...each('meeting-table-report','06F128'), ...each('meeting-table-tray','06F129'),
+            ...each('meeting-table-coffee','06F130 36F87'), ...each('meeting-table-folder','06F131')]},
+        {name:'Council table',placed:181,copies:[
+            ...each('council-table-end','01F164 01F163@-90 01F162@180 01F165@90'),
+            ...each('council-table-middle','01F166 01F169'), ...each('council-table-post','01F167 01F168')]},
+        {name:'Office counter',placed:239,copies:[
+            ...each('leather-counter-straight','06F55 36F37 06F58@90 06F57@180 06F56@270'),
+            ...each('leather-counter-corner','06F61 36F39 06F62@90 36F40@90 06F59@180 06F60@270'),
+            ...each('leather-counter-fan','06F116 36F75'), ...each('leather-counter-fan-side','06F118'),
+            ...each('leather-counter-phone','06F117'), ...each('leather-counter-printer','06F119'),
+            ...each('leather-counter-printer-east','36F77'), ...each('leather-counter-corner-phone','06F120 36F78'),
+            ...each('leather-counter-corner-letters','06F121 36F79')]},
+        {name:'Folding table',placed:359,copies:[
+            ...each('folding-table-half','05F62 05F60@-90 05F63@180 05F61@90'), ...each('folding-table-books','06F114')]},
+        {name:'Display case',placed:92,copies:[
+            ...each('display-case-table','05F158@90',[12,12.5,1]), ...each('display-case-table','08F188@90',[11,13.5,1]),
+            ...each('display-case-table','05F159 30F187',[12.5,12,1]), ...each('display-case-table','08F189',[13.5,11,1]),
+            ...each('display-case-table','10F209',[10.3,9.8]), ...each('display-case-table','12F144',[11.5,13,1])]},
+        {name:'Kitchen worktable',placed:33,copies:[
+            ...each('kitchen-worktable-coffee','04F188',[12,12,0]), ...each('kitchen-worktable-kettle','04F189',[12,12,0]),
+            ...each('kitchen-worktable-pots','04F190',[12,12,0])]},
+        {name:'Turned wood table',placed:24,copies:[
+            ...each('turned-wood-table','05F15'), ...each('turned-wood-table-dark','26F36'),
+            ...each('turned-wood-table-phone','04F197',[12,12,0]), ...each('turned-wood-table-picture','04F198',[12,12,0])]},
+        {name:'Scroll-legged table',placed:50,copies:[
+            ...each('scroll-leg-side-table','06F2'), ...each('scroll-leg-table','05F173'), ...each('scroll-leg-table-broken','33F209')]},
+        {name:'Painted side table',placed:30,copies:[
+            ...each('painted-side-table','14F59',[14,14]), ...each('painted-side-table','15F97',[13.5,14.5]),
+            ...each('painted-side-table','15F126',[15.3,12.7]), ...each('cream-side-table','50F118',[14,14.6])]},
+        {name:'Plank-topped table',placed:8,copies:[
+            ...each('plank-topped-table','14F109',[14.5,14.5]), ...each('plank-topped-table-orange','15F96',[14,15])]},
+        {name:'Worn square table',placed:26,copies:[
+            ...each('worn-square-table','28F197',[14.5,14.5]), ...each('worn-square-table','28F198',[14,14])]},
+        {name:'Dark side table',placed:4,copies:each('dark-side-table','50F237',[12.2,14.2])},
+        {name:'Glass-topped card table',placed:115,copies:[
+            ...each('glass-card-table','03F200'), ...each('glass-card-table-cracked','33F203',[12.6,11.6,0])]},
+        {name:'Blue round table',placed:69,copies:each('blue-round-table','04F57',[13.9,13.5])},
+        {name:'Shelf table',placed:6,model:'shelf-table',copies:[{cells:{'02F217':[0,0,0],'02F216':[0,1,0]},at:[11.5,22.2]}]},
+        {name:'Cafe table',placed:62,copies:[
+            ...each('cafe-table-teal','08F225'), ...each('cafe-table-grey','10F199'), ...each('cafe-stand','10F198',[11,13])]},
+        {name:'Inlaid drum table',placed:26,copies:[
+            ...each('inlaid-drum-table','12F119'), ...each('inlaid-drum-table','15F98',[12,12,0])]},
+        {name:'Lounge table',placed:28,copies:[
+            ...each('lounge-table-sculpture','15F54'), ...each('lounge-table-bottle','15F55'), ...each('lounge-table-glasses','15F56')]},
+        {name:'Banquet table',placed:70,copies:[
+            ...each('dinner-table-round','15F187'), ...each('dinner-table-round-dark','50F126'),
+            {model:'dinner-table-square',cells:{'15F199':[0,0,0],'15F197':[1,0,0],'15F198':[0,1,0],'15F196':[1,1,0]}}]},
+        {name:'Plank coffee table',placed:4,model:'plank-coffee-table',copies:[{cells:{'14F124':[0,0,0],'14F125':[1,0,0]}}]},
+        {name:'Red-topped tub',placed:37,copies:each('red-topped-tub','06F74',[13.5,13.5])},
+        {name:'Stacked stools',placed:22,copies:each('stacked-stools','02F133')},
+        {name:'Corner console',placed:1,copies:each('corner-console-table','15F99')},
+        {name:'Camp bed',placed:42,model:'camp-bed-blanket',copies:[
+            {cells:{'28F179':[0,0,0],'28F180':[0,1,0]},at:[11.5,23.2]},
+            {cells:{'28F181':[0,0,0],'28F182':[1,0,0]},yaw:-90,at:[24.5,12.3,1]}]},
+    ],
 };
