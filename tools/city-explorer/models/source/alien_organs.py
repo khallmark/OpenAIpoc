@@ -40,7 +40,7 @@ def slits(R, flip=False, cap=False):
         return finish(m)
     cut = hide(f"{R}.cut.gill", 0x7A2C54, 0.38, depth=0.06)
     frame = hide(f"{R}.frame.hide", 0xA4A67A, 0.36, depth=0.04)
-    glow = lamp(f"{R}.slit.glow", 0xFAF6D0, 1.4)
+    glow = lamp(f"{R}.slit.glow", 0xF2E69C, 0.6)
     m.growth([(0, 11.3), (10, 11.1), (19.99, 11.3)], 24, lambda b, j: cut if j < 0 else body, at=(16, 8), ends=(False, True), lobes=lambda a, i: min(1, 7.4 / 11.3 / max(0.01, cos(a))))
     # One pair of slits is in the side that the tile's edge flattens.
     for x, y, c, s in ((23.4, 12, 1, 0), (14.3, 19.1, cos(1.73), sin(1.73))):
@@ -169,7 +169,7 @@ def gate_guns(R, fire=()):
     wedge(m, (0, 0), [(6, 11), (6.8, 16), (8.4, 18.4), (11, 19.2), (19.98, 18.6)], 180, 270, 18, body, dark, cut)
     h = lambda z: (z - 2) * TALL
     glow = lamp(f"{R}.flare.glow", 0xF0F2F4, 3.0) if fire else None
-    halo = lamp(f"{R}.halo.glow", 0x38BCAC, 1.6) if fire else None
+    halo = teal(R) if fire else None
     for i in eighths(m):
         if i == 3:  # the tile of the back quarter
             continue
@@ -188,6 +188,12 @@ def gate_guns(R, fire=()):
     finish(m, 1024)
 
 
+def teal(R):
+    """The bar round a beam. It is baked, because the maps only light the lamps
+    of a model that has a picture."""
+    return hide(f"{R}.halo.hide", 0x34D2BE, 0.3, depth=0.02)
+
+
 def ray(m, bright, halo, along, side, z, stations):
     """A teal bar with a bright line down each side. A station of width 0
     draws the bar to a point, so bars meet at a tile's corner."""
@@ -199,13 +205,11 @@ def ray(m, bright, halo, along, side, z, stations):
 
 def beam(R):
     m = Organ(R)
-    bright, halo = lamp(f"{R}.ray.glow", 0xF4FFFC, 3.5), lamp(f"{R}.halo.glow", 0x20B0A0, 1.5)
+    bright, halo = lamp(f"{R}.ray.glow", 0xF4FFFC, 3.5), teal(R)
     end = 12 * math.sqrt(2)
     for z in (16.6, 11.2):
         ray(m, bright, halo, Vector((1, 1, 0)).normalized(), Vector((1, -1, 0)).normalized(), (z - 2) * TALL, ((-end, 0), (0.7 - end, 1), (end - 0.7, 1), (end, 0)))
-    m.object()
-    for name in m.slots:
-        publish(bpy.data.materials[name], PAINT[name], {})
+    finish(m, 128)
 
 
 def stones(m, mat, put, seed, skip=lambda a, b: False):
