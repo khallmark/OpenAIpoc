@@ -13,7 +13,7 @@
 // and the hit and gas frames of TACDATA/PTANG.PCK. Its stun gas is green and
 // its alien gas purple. It draws no working look for most devices, so those
 // are this project's own.
-import {RISE} from './battle.js';
+import {RISE, inside} from './battle.js';
 
 const TAU = Math.PI*2;
 const clamp = x => Math.max(0, Math.min(1, x));
@@ -25,7 +25,7 @@ const length = v => Math.hypot(v[0], v[1], v[2]*RISE);
 const noise = (a, b = 0) => { const s = Math.sin(a*127.1 + b*311.7)*43758.5453; return s - Math.floor(s); };
 
 const sprite = (out, at, size, color, alpha, shape, rest) =>
-    alpha > .004 && out.sprites.push({at, size, color, alpha, shape, add: true, seed: 0, ...rest});
+    alpha > .004 && out.sprites.push({at: rest?.room ? inside(rest.room, at) : at, size, color, alpha, shape, add: true, seed: 0, ...rest});
 const beam = (out, from, to, width, color, alpha = 1, style = 1) =>
     alpha > .004 && out.beams.push({from, to, width, color, alpha, style});
 // Acts outlive the shot, so the viewer keeps their light apart from its own.
@@ -246,7 +246,7 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
         // Nothing burns over a hole.
         if (c.under(at) === c.floor) spots.push({at, size, seed: 1+i, pace, wait: d/radius*.3, quit, room: c.room(at)});
     }
-    const room = c.room(add(p, c.n, 2)), hold = at => at.map((v, i) => Math.max(room[i][0], Math.min(room[i][1], v)));
+    const room = c.room(add(p, c.n, 2)), hold = at => inside(room, at);
     for (let i = 0; i < PUFFS; i++) {
         const a = i*2.39996+rand()*.5, d = radius*.35*rand(), far = radius*(.5+rand()*.6);
         puffs.push({from: hold([p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, c.floor+8]), to: hold([p[0]+Math.cos(a)*far, p[1]+Math.sin(a)*far, Math.min(room[2][1]-4, c.floor+46)])});

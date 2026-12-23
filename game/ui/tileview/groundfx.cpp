@@ -13,6 +13,7 @@ namespace OpenApoc
 namespace
 {
 using V = Vec3<double>;
+using V2 = Vec2<double>;
 using Cell = Vec3<int>;
 constexpr double pi = 3.141592653589793;
 enum class Kind
@@ -290,10 +291,43 @@ struct Particle
 	double thin = 2; // how fast smoke clears
 	V hot{-1};       // the fire inside new smoke
 };
-// The solid sides round a blast, infinite where open.
+// The solid sides round a blast, infinite where open, and how far each one
+// runs along the next two axes.
+constexpr double unbounded = std::numeric_limits<double>::infinity();
 struct Room
 {
-	V low, high;
+	using Runs = std::array<V2, 2>;
+	V from;
+	std::array<V, 2> stop{V{-unbounded}, V{unbounded}};
+	std::array<std::array<Runs, 3>, 2> runs;
+	Room()
+	{
+		for (auto &side : runs)
+			side.fill({V2{-unbounded, unbounded}, V2{-unbounded, unbounded}});
+	}
+	// Where something that left the middle of the room for `to` comes to rest.
+	V hold(V to) const
+	{
+		V at = to;
+		for (int axis = 0; axis < 3; axis++)
+		{
+			bool high = to[axis] > from[axis];
+			double limit = stop[high][axis];
+			if (!((high ? to[axis] - limit : limit - to[axis]) > 0))
+				continue;
+			double k = (limit - from[axis]) / (to[axis] - from[axis]);
+			bool met = true;
+			for (int j = 0; j < 2; j++)
+			{
+				int next = (axis + 1 + j) % 3;
+				double p = from[next] + (to[next] - from[next]) * k;
+				met = met && p >= runs[high][axis][j].x && p <= runs[high][axis][j].y;
+			}
+			if (met)
+				at[axis] = limit;
+		}
+		return at;
+	}
 };
 struct Fragment
 {
@@ -598,7 +632,7 @@ struct FxStage
 				s.flames.push_back({to, size, 1. + i, pace, d / radius * .3, quit, roomAt(to, 48)});
 		}
 		s.room = scene.rooms.back();
-		auto hold = [&](V at) { return glm::max(s.room.low, glm::min(s.room.high, at)); };
+		auto hold = [&](V at) { return s.room.hold(at); };
 		for (int i = 0; i < puffCount; i++)
 		{
 			double a = i * 2.39996 + rand() * .5, d = radius * .35 * rand(),
@@ -606,7 +640,7 @@ struct FxStage
 			V way{cos(a), sin(a), 0};
 			s.plumes.push_back(
 			    {hold(V{p.x, p.y, floor + 8} + way * d),
-			     hold(V{p.x, p.y, std::min(s.room.high.z - 4, floor + 46)} + way * far)});
+			     hold(V{p.x, p.y, std::min(s.room.stop[1].z - 4, floor + 46)} + way * far)});
 		}
 		scene.marks.push_back({s.end, {p.x, p.y, floor}, radius * 1.4, .9});
 	}
@@ -643,8 +677,8 @@ struct FxStage
 	}
 	Room roomAt(V from, double reach) const
 	{
-		constexpr double open = std::numeric_limits<double>::infinity();
-		Room room{V{-open}, V{open}};
+		Room room;
+		room.from = from;
 		const Cell home = cell(from);
 		for (int axis = 0; axis < 3; axis++)
 			for (int side : {-1, 1})
@@ -658,11 +692,38 @@ struct FxStage
 					at[axis] = side > 0 ? c + 1 : c;
 					if (grid.find(at, (axis + 1) % 3) < 0)
 						continue;
-					(side < 0 ? room.low : room.high)[axis] = at[axis] * unit - side * 2;
+					room.stop[side > 0][axis] = at[axis] * unit - side * 2;
+					room.runs[side > 0][axis] = runs(at, axis, std::ceil(reach / 24) + 4);
 					break;
 				}
 			}
 		return room;
+	}
+	// Gaps such as doors count as wall when it goes on beyond them.
+	Room::Runs runs(Cell at, int axis, int far) const
+	{
+		const int next[] = {(axis + 1) % 3, (axis + 2) % 3};
+		const int reach[] = {next[0] == 2 ? 0 : far, next[1] == 2 ? 0 : far};
+		int low[] = {far, far}, high[] = {-far, -far};
+		for (int u = -reach[0]; u <= reach[0]; u++)
+			for (int v = -reach[1]; v <= reach[1]; v++)
+			{
+				Cell c = at;
+				c[next[0]] += u;
+				c[next[1]] += v;
+				if (grid.find(c, (axis + 1) % 3) < 0)
+					continue;
+				low[0] = std::min(low[0], u), high[0] = std::max(high[0], u);
+				low[1] = std::min(low[1], v), high[1] = std::max(high[1], v);
+			}
+		Room::Runs out;
+		for (int j = 0; j < 2; j++)
+		{
+			bool level = next[j] != 2;
+			out[j] = {level && low[j] > -far ? (at[next[j]] + low[j]) * 24. : -unbounded,
+			          level && high[j] < far ? (at[next[j]] + high[j] + 1) * 24. : unbounded};
+		}
+		return out;
 	}
 	void impact(const Cue &cue, Hit hit, double t)
 	{
@@ -1030,12 +1091,26 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		buffer.insert(buffer.end(), {float(alpha), float(shape), float(fmod(seed, 97.)),
 		                             inside ? -1.f : float(add)});
 		// The sides that face the camera. Open sides hide nothing.
-		const double facing[] = {cos(camera.yaw), sin(camera.yaw), 1};
+		const bool facing[] = {cos(camera.yaw) > 0, sin(camera.yaw) > 0, true};
+		static const Room open;
+		const Room &walls = room ? *room : open;
+		auto limit = [&](double v, bool high)
+		{
+			buffer.push_back(std::isfinite(v) ? v : high ? 1e6 : -1e6);
+		};
 		for (int axis = 0; axis < 3; axis++)
 		{
-			bool high = facing[axis] > 0;
-			double stop = room ? (high ? room->high : room->low)[axis] : 1e6;
-			buffer.push_back(room && std::isfinite(stop) ? stop : high ? 1e6 : -1e6);
+			// A wall that the effect has gone round hides nothing either.
+			bool high = facing[axis];
+			double stop = walls.stop[high][axis];
+			limit((at[axis] - stop) * (high ? 1 : -1) > 2 ? unbounded : stop, high);
+		}
+		// Walls run along one level axis, a ceiling along both.
+		for (auto [axis, j] : {std::pair{0, 0}, {1, 1}, {2, 0}, {2, 1}})
+		{
+			V2 run = walls.runs[facing[axis]][axis][j];
+			limit(run.x, false);
+			limit(run.y, true);
 		}
 	};
 	auto beam = [&](V from, V to, double width, V color, double alpha, int style)
@@ -1059,7 +1134,7 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		at.z -= .5 * p.gravity * age * age;
 		const Room *room = p.room < 0 ? nullptr : &scene.rooms[p.room];
 		if (room)
-			at = glm::max(room->low, glm::min(room->high, at));
+			at = room->hold(at);
 		// Smoke that began on a floor in view may rise above the cut.
 		if (!visible(p.shape == Shape::Smoke ? p.at : at))
 			continue;
@@ -1256,7 +1331,8 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		               const Room *room = nullptr)
 		{
 			if (alpha > .004)
-				sprite(at, size, color, alpha, shape, seed, shape == Shape::Smoke, room);
+				sprite(room ? room->hold(at) : at, size, color, alpha, shape, seed,
+				       shape == Shape::Smoke, room);
 		};
 		auto light = [&](V at, V color, double power, double radius)
 		{

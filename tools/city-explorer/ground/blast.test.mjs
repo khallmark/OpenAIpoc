@@ -18,10 +18,10 @@ async function blast() {
     const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
     gpu.setAtlas(pack);
     gpu.setMap(map);
-    function stage(id,at,yaw=Math.PI/4,pitch=.9,zoom=4) {
+    function stage(id,at,yaw=Math.PI/4,pitch=.9,zoom=4,from=at) {
         // No damage, so the floor above stays.
         const tl={units:[],shots:[],blasts:[],debris:[],removals:[],particles:[],lights:[],scorch:[],hits:[],acts:[]}, w=world(map);
-        impactAt(tl,w,{...arsenal[id],power:0},id,0,{point:at,normal:[0,0,1],part:null},random(7),()=>[.5,.5,.5],spans(w),new Set(),{z:Math.floor(at[2]/20)});
+        impactAt(tl,w,{...arsenal[id],power:0},id,0,{point:from,normal:[0,0,1],part:null},random(7),()=>[.5,.5,.5],spans(w),new Set(),{z:Math.floor(from[2]/20)});
         tl.particles.sort((a,b)=>a.t-b.t);
         const [u,v,z]=[at[0]-map.size[0]*12,at[1]-map.size[1]*12,at[2]-map.size[2]*10].map((n,i)=>n*(i===2 ? 2.30940108 : Math.SQRT2));
         const across=u*Math.sin(yaw)-v*Math.cos(yaw), up=z*Math.cos(pitch)-(u*Math.cos(yaw)+v*Math.sin(yaw))*Math.sin(pitch);
@@ -37,18 +37,21 @@ async function blast() {
             if (gl.getError()) throw Error('WebGL error on a blast');
             return data;
         }
-        // How many pixels an effect, or one layer of it, changes.
-        return (level,t,without='all')=>{
-            const a=draw(level,t), b=draw(level,t,without);
+        // How many pixels an effect, or one layer of it, changes in part of the view.
+        return (level,t,without='all',part=[0,1,0,1])=>{
+            const a=draw(level,t), b=draw(level,t,without), [x0,x1,y0,y1]=part;
             let count=0;
-            for (let i=0;i<a.length;i+=4) if ([0,1,2].some(k=>Math.abs(a[i+k]-b[i+k])>2)) count++;
+            for (let i=0;i<a.length;i+=4) if (i/4%canvas.width>=x0*canvas.width && i/4%canvas.width<x1*canvas.width && i/4/canvas.width>=y0*canvas.height && i/4/canvas.width<y1*canvas.height && [0,1,2].some(k=>Math.abs(a[i+k]-b[i+k])>2)) count++;
             return count;
         };
     }
     const layers=(changed,list)=>Object.fromEntries(Object.entries(list).map(([layer,t])=>[layer,changed(4,t,layer)]));
     // On the floor of the fourth storey, then against the west wall of the third.
     const at=[276,924,63], big=stage('launcher',at), fire=stage('launcherIN',at), wall=stage('launcherIN',[14,300,44],Math.PI,.25);
+    // The wall beside this blast ends 56 further on. Beyond it, the ring shows on the floor.
+    const corner=stage('dimension',[292,226,22],Math.PI/4,.9,8,[264.3,159.8,30.4]);
     return {
+        corner:corner(2,.13,'ring',[.45,.55,.45,.55]),
         hidden:{blast:[.1,.5,1.5].map(t=>big(5,t)), fire:[.1,4,9].map(t=>fire(5,t)), wall:[.1,4,9].map(t=>wall(4,t))},
         blast:layers(big,{glow:.05,fire:.3,ring:.2,spark:.2,smoke:2,light:.1}),
         fire:layers(fire,{flame:4,fire:4,orb:4,smoke:9,spot:10,light:4})
@@ -60,9 +63,10 @@ let page;
 try {
     page=await launch({width:480,height:300,ratio:1});
     await page.go(server.url+'/audit/');
-    const {hidden,...shown}=await page.run(`(${blast})()`);
-    if (process.env.SHOW) console.log(hidden,shown);
+    const {corner,hidden,...shown}=await page.run(`(${blast})()`);
+    if (process.env.SHOW) console.log(corner,hidden,shown);
     assert.deepEqual(page.errors,[]);
+    assert(corner>200,`the ring is cut off past the end of a wall: ${corner} pixels`);
     for (const [name,pixels] of Object.entries(hidden)) assert.deepEqual(pixels,[0,0,0],`${name}: an effect must not show through a floor or wall`);
     for (const [name,layers] of Object.entries(shown)) for (const [layer,pixels] of Object.entries(layers))
         assert(pixels>200,`${name}: ${layer} does not show: ${pixels} pixels`);

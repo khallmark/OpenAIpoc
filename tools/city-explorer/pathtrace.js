@@ -748,7 +748,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
         // drawn nearer the eye clear it, and land on the same pixels.
         clear(battle,[cos,sin,tilt,rise]) {
             const eye=[cos*rise,sin*rise,tilt/RISE];
-            return {...battle,sprites:battle.sprites.map(s=>s.add && s.shape!=='ring' ? {...s,at:s.at.map((v,i)=>v+eye[i]*s.size*1.2)} : s)};
+            return {...battle,sprites:battle.sprites.map(s=>s.add && s.shape!=='ring' ? {...s,from:s.at,at:s.at.map((v,i)=>v+eye[i]*s.size*1.2)} : s)};
         },
         draw({camera,time,view,viewport,center,front,rig,lights,lamps,fixed,carpet,battle,lifts,cells,walls,alien,texel}) {
             const [cos,sin,tilt,rise]=view.angle;

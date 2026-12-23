@@ -96,17 +96,25 @@ layout(location=1) in vec4 place;
 layout(location=2) in vec4 tint;
 layout(location=3) in vec3 info;
 layout(location=4) in vec3 room;
+layout(location=5) in vec4 sides;
+layout(location=6) in vec4 roof;
 out vec2 q;
 out vec4 col;
 flat out vec3 kind;
 flat out float ground;
-// The nearest solid sides of its room, then the depth and floor of its middle.
+// The solid sides of its room that face the camera, how far they run, then its
+// middle with the depth and floor of that.
 flat out vec3 walls;
+flat out vec4 span, cover;
+flat out vec3 middle;
 flat out vec2 heart;
 void main() {
     q=corner;
     ground=-9.;
     walls=room;
+    span=sides;
+    cover=roof;
+    middle=place.xyz;
     heart=vec2(-1e6,0.);
     col=tint;
     kind=info;
@@ -139,21 +147,33 @@ in vec4 col;
 flat in vec3 kind;
 flat in float ground;
 flat in vec3 walls;
+flat in vec4 span, cover;
+flat in vec3 middle;
 flat in vec2 heart;
 uniform highp sampler2D sceneDepth;
 uniform vec4 angle;
 uniform vec2 scale, pan;
 uniform vec3 center;
 out vec4 result;
+// How far a point lies outside a range, on a scale where 1 is well clear.
+float past(float p, vec2 ends) { return smoothstep(0.,10.,max(ends.x-p,p-ends.y)); }
+// The same for a wall. A shockwave thins out as it wraps round the end.
+float around(float p, vec2 ends) { return kind.x==5. ? smoothstep(-24.,46.,max(ends.x-p,p-ends.y)) : past(p,ends); }
 // How much of the effect shows past the solid drawn here. A wall or slab
-// outside its room hides it; a nearer object in the room does so softly. The
+// between it and the effect hides it, as far as that wall runs; a nearer object in the room does so softly. The
 // floor below does not, or it would slice every round sprite.
 float clear() {
     vec2 size=vec2(textureSize(sceneDepth,0)), v=((gl_FragCoord.xy/size)*2.-1.-pan)/scale;
     float z=-6000.*(texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).r*2.-1.), near=z*angle.w-v.y*angle.z;
     vec3 at=center+vec3((near*angle.xy+v.x*vec2(angle.y,-angle.x))/1.41421356,(z*angle.z+v.y*angle.w)/2.30940108);
-    if (any(greaterThan((at-walls)*vec3(sign(angle.xy),1.),vec3(1.)))) return 0.;
-    return at.z<heart.y ? 1. : 1.-smoothstep(3.,12.,z+heart.x);
+    vec3 side=vec3(sign(angle.xy),1.), way=at-middle, open=vec3(1.);
+    for (int i=0;i<3;i++) if ((at[i]-walls[i])*side[i]>1.) {
+        // Where the line from its middle meets this side.
+        vec3 p=middle+way*max(0.,(walls[i]-middle[i])/way[i]);
+        open[i]=i==0 ? around(p.y,span.xy) : i==1 ? around(p.x,span.zw) : max(past(p.x,cover.xy),past(p.y,cover.zw));
+    }
+    float shown=min(open.x,min(open.y,open.z));
+    return at.z<heart.y ? shown : shown*(1.-smoothstep(3.,12.,z+heart.x));
 }
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
@@ -369,7 +389,7 @@ export function effects(gl) {
     const transform = {2:3, 3:3, 4:3, 5:3};
     const passes = {
         box: {...link(boxVertex, boxFragment), ...layout(cube, {0:3,1:3}, {...transform,6:4})},
-        sprite: {...link(spriteVertex, spriteFragment), ...layout(quad, {0:2}, {1:4,2:4,3:3,4:3})},
+        sprite: {...link(spriteVertex, spriteFragment), ...layout(quad, {0:2}, {1:4,2:4,3:3,4:3,5:4,6:4})},
         beam: {...link(beamVertex, beamFragment), ...layout(strip, {0:2}, {1:4,2:4,3:4})}
     };
     gl.useProgram(passes.sprite.program);
@@ -424,11 +444,16 @@ export function effects(gl) {
         run(passes.box, boxes, view, gl.TRIANGLES);
     }
 
-    // The sides of a room that face the camera. Open sides hide nothing.
-    const near = ({angle}, room) => [0,1,2].map(i => {
-        const high = i===2 || angle[i]>0, stop = room?.[i][+high] ?? Infinity;
-        return Number.isFinite(stop) ? stop : high ? 1e6 : -1e6;
-    });
+    // The sides of a room that face the camera. Open sides hide nothing, nor does
+    // a wall that the effect has gone round. The tracer draws glows nearer the
+    // camera, and keeps their true place in `from`.
+    const near = ({angle}, {room, at, from = at} = {}) => {
+        const high = [angle[0]>0, angle[1]>0, true], limit = (v, up) => Number.isFinite(v) ? v : up ? 1e6 : -1e6;
+        const gone = (i, up) => room && (from[i]-room[i][+up])*(up ? 1 : -1) > 2;
+        const runs = i => (room?.[i][2+high[i]] ?? [[-Infinity,Infinity],[-Infinity,Infinity]]).map(([a, b]) => [limit(a, false), limit(b, true)]);
+        // Walls run along one level axis, a ceiling along both.
+        return [...high.map((up, i) => gone(i, up) ? limit(Infinity, up) : limit(room?.[i][+up] ?? Infinity, up)), ...runs(0)[0], ...runs(1)[1], ...runs(2).flat()];
+    };
 
     // Soften the floor under the feet of the new models.
     function shadows(view) {
@@ -443,7 +468,7 @@ export function effects(gl) {
     function translucent(frame, view) {
         const sprites = [];
         for (const s of [...frame.sprites].sort((a, b) => a.add - b.add))
-            sprites.push(...s.at, s.size, ...s.color, s.alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0, ...near(view, s.room));
+            sprites.push(...s.at, s.size, ...s.color, s.alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0, ...near(view, s));
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
         gl.depthMask(false);

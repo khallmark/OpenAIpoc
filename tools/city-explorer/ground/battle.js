@@ -327,20 +327,50 @@ function spread(w, p, n, to, room = 2) {
     return part === null ? to : mix(from, point, Math.max(0, 1 - room/(length(from, point) || 1)));
 }
 
-// The walls, floor and ceiling round a point as [low, high] per axis, infinite
-// where open. Furniture is no wall: fire rolls round it.
+// The walls, floor and ceiling round a point. Each axis has the low and high
+// stop, infinite where open, then how far each of them runs along the next two
+// axes. Furniture is no wall: fire rolls round it.
 function roomAt(w, from, reach) {
-    const home = from.map((v, i) => Math.floor(v / (i===2 ? 20 : 24)));
-    return [0,1,2].map(i => [-1,1].map(side => {
-        const unit = i===2 ? 20 : 24, last = Math.floor((from[i] + side*reach) / unit);
-        // A tile holds the wall or floor on its low side.
-        for (let c = home[i]; c !== last; c += side) {
-            const at = [...home];
-            at[i] = side > 0 ? c+1 : c;
-            if (w.alive(...at, (i+1)%3) !== undefined) return at[i]*unit - side*2;
+    const units = [24,24,20], home = from.map((v, i) => Math.floor(v/units[i])), none = [-Infinity, Infinity];
+    const room = units.map((unit, i) => {
+        const found = [-1,1].map(side => {
+            const last = Math.floor((from[i] + side*reach) / unit);
+            // A tile holds the wall or floor on its low side.
+            for (let c = home[i]; c !== last; c += side) {
+                const at = [...home];
+                at[i] = side > 0 ? c+1 : c;
+                if (w.alive(...at, (i+1)%3) !== undefined) return [at[i]*unit - side*2, runs(at, i)];
+            }
+            return [side*Infinity, [none, none]];
+        });
+        return [found[0][0], found[1][0], found[0][1], found[1][1]];
+    });
+    // Gaps such as doors count as wall when it goes on beyond them.
+    function runs(at, i) {
+        const far = Math.ceil(reach/24)+4, next = [(i+1)%3, (i+2)%3], ends = next.map(() => [Infinity, -Infinity]);
+        const [us, vs] = next.map(k => k===2 ? 0 : far);
+        for (let u = -us; u <= us; u++) for (let v = -vs; v <= vs; v++) {
+            const c = [...at];
+            c[next[0]] += u;
+            c[next[1]] += v;
+            if (w.alive(...c, (i+1)%3) !== undefined) [u, v].forEach((d, j) => { ends[j][0] = Math.min(ends[j][0], d); ends[j][1] = Math.max(ends[j][1], d); });
         }
-        return side*Infinity;
-    }));
+        return next.map((k, j) => k===2 ? none : [ends[j][0] === -far ? -Infinity : (at[k]+ends[j][0])*24, ends[j][1] === far ? Infinity : (at[k]+ends[j][1]+1)*24]);
+    }
+    return Object.assign(room, {from});
+}
+
+// Where something that left the middle of the room for `to` comes to rest.
+export function inside(room, to) {
+    return to.map((v, i) => {
+        const high = +(v > room.from[i]), stop = room[i][high], over = high ? v-stop : stop-v;
+        if (!(over > 0)) return v;
+        const k = (stop-room.from[i])/(v-room.from[i]);
+        return room[i][2+high].every(([low, top], j) => {
+            const n = (i+1+j)%3, at = room.from[n]+(to[n]-room.from[n])*k;
+            return at >= low && at <= top;
+        }) ? stop : v;
+    });
 }
 
 export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fallen, plan, from) {
@@ -476,8 +506,7 @@ export function sample(tl, t, cut, muzzles) {
         if (age > p.life) continue;
         const k = age / p.life, d = p.drag || 0;
         const travel = d ? (1 - Math.exp(-d*age)) / d : age;
-        const at = p.at.map((v, i) => v + p.v[i]*travel - (i===2 ? .5*p.g*age*age : 0));
-        p.room?.forEach(([low, high], i) => { at[i] = Math.max(low, Math.min(high, at[i])); });
+        const free = p.at.map((v, i) => v + p.v[i]*travel - (i===2 ? .5*p.g*age*age : 0)), at = p.room ? inside(p.room, free) : free;
         // Smoke that began on a floor in view may rise above the cut.
         if (!visible(p.shape==='smoke' ? p.at[2] : at[2])) continue;
         // Blast smoke hangs longer, and glows from the fire inside it at first.

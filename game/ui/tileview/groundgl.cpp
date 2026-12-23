@@ -774,7 +774,7 @@ struct GroundGL::State : ExplorerGL
 		Layout transform = {{2, 3}, {3, 3}, {4, 3}, {5, 3}};
 		Layout blocks = {{2, 3}, {3, 3}, {4, 3}, {5, 3}, {6, 4}};
 		Layout plane = {{0, 2}};
-		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}};
+		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}, {5, 4}, {6, 4}};
 		Layout rays = {{1, 4}, {2, 4}, {3, 4}};
 		if (!prepare(boxes, link(boxVertex, boxFragment), fxCube, corners, blocks) ||
 		    !prepare(particles, link(spriteVertex, spriteFragment), quad, plane, dots) ||

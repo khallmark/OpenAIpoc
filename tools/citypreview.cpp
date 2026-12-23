@@ -1452,7 +1452,7 @@ try
 			{
 				// One count per shape: glow, fire, smoke, star, orb, ring, ember and flame.
 				std::array<int, 14> shapes{};
-				for (size_t i = 8; i < fx.sprites.size(); i += 14)
+				for (size_t i = 8; i < fx.sprites.size(); i += 22)
 					shapes.at(fx.sprites[i])++;
 				std::cout << GroundFx::duration(*scene) << ' ';
 				for (int shape : {0, 1, 2, 3, 4, 5, 6, 13})
