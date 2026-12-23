@@ -26,7 +26,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <glm/common.hpp>
+#include <glm/glm.hpp>
 
 namespace OpenApoc
 {
