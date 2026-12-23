@@ -26,19 +26,24 @@ const alone=Object.entries({
     '05F187':[2,1,2], '05F188':[3,1,2], '05F189':[4,1,2], '05F217':[2,7,0], '05F218':[3,7,0], '05F219':[4,7,0],
 }).map(([tag,[x,y,z]])=>({cells:{[tag]:[0,0,0]},tile:[x,y,z],size:[6,8,3],at:[72-24*x,100-24*y,2-20*z]}));
 
+// The city craft's fins are too short for these two tiles, so alone they have
+// models of their own. The second tile only ever stands behind the first.
+const fins=[
+    {cells:{'05F205':[0,0,0],'05F191':[0,1,0]},model:'rescue-fin-long',scale:1},
+    {cells:{'05F191':[0,0,0]},model:'rescue-fin',scale:1},
+];
+
 // One station has its topmost tiles a row too far forward and another has none,
 // so there the tips of the fins are cut off.
 export default {
     name:'Rescue Transport',
     model:'rescue-transport',
     scale:11.8,
-    placed:61,
+    placed:71,
     copies:[
         {cells:grid('05F',lower,upper,`. . . . . .\n${top}`),optional:['05F174']},
         {cells:grid('05F',lower,upper,`. . . . . .\n. . . . . .\n${top}`)},
         {cells:grid('05F',lower,upper)},
-    ].map(copy=>({...copy,at:[72,100]})).concat(alone),
-    // The model has nothing in these two tiles, so alone they keep their old shape.
-    loose:{'05F191':10, '05F205':3},
+    ].map(copy=>({...copy,at:[72,100]})).concat(alone,fins),
     trim:.17,
 };
