@@ -97,6 +97,8 @@ class TileView : public Stage, public TileTransform
 	~TileView() override;
 
 	Vec2<int> getScreenOffset() const;
+	// The same without rounding in the 3D view, which moves by less than a pixel.
+	Vec2<float> viewOffset() const;
 	virtual void setScreenCenterTile(Vec2<float> center);
 	virtual void setScreenCenterTile(Vec3<float> center);
 	virtual void setScreenCenterTile(Vec2<int> center)
@@ -144,11 +146,11 @@ class TileView : public Stage, public TileTransform
 
 	template <typename T> Vec2<T> tileToOffsetScreenCoords(Vec3<T> c, TileViewMode v) const
 	{
-		return this->tileToScreenCoords(c, v) + Vec2<T>{this->getScreenOffset()};
+		return this->tileToScreenCoords(c, v) + Vec2<T>{this->viewOffset()};
 	}
 	template <typename T> Vec2<T> tileToOffsetScreenCoords(Vec3<T> c) const
 	{
-		return this->tileToScreenCoords(c, this->viewMode) + Vec2<T>{this->getScreenOffset()};
+		return this->tileToScreenCoords(c, this->viewMode) + Vec2<T>{this->viewOffset()};
 	}
 
 	template <typename T> Vec3<T> screenToTileCoords(Vec2<T> screenPos, T z, TileViewMode v) const
@@ -188,12 +190,11 @@ class TileView : public Stage, public TileTransform
 	template <typename T>
 	Vec3<T> offsetScreenToTileCoords(Vec2<T> screenPos, T z, TileViewMode v) const
 	{
-		return this->screenToTileCoords(screenPos - Vec2<T>{this->getScreenOffset()}, z, v);
+		return this->screenToTileCoords(screenPos - Vec2<T>{this->viewOffset()}, z, v);
 	}
 	template <typename T> Vec3<T> offsetScreenToTileCoords(Vec2<T> screenPos, T z) const
 	{
-		return this->screenToTileCoords(screenPos - Vec2<T>{this->getScreenOffset()}, z,
-		                                this->viewMode);
+		return this->screenToTileCoords(screenPos - Vec2<T>{this->viewOffset()}, z, this->viewMode);
 	}
 
 	// Stage control

@@ -2275,10 +2275,10 @@ void CityView::registerCityViewIntrospection()
 		    {
 			    const auto &drawn = view->sceneCount;
 			    return format("active={0} yaw={1} pitch={2} zoom={3} vehicles={4} models={5} "
-			                  "sprites={6}",
+			                  "sprites={6} lights={7}",
 			                  view->scene3d ? 1 : 0, view->orbit.yaw, view->orbit.pitch,
 			                  view->orbit.scale / CLASSIC_SCALE, drawn.vehicles, drawn.models,
-			                  drawn.sprites);
+			                  drawn.sprites, drawn.lights);
 		    }
 		    // "screen <x> <y> <z>": where a tile position is on the screen in this view.
 		    if (gameState && q.substr(0, 7) == "screen ")
@@ -4046,6 +4046,7 @@ void CityView::update()
 
 	// If we have 'follow vehicle' enabled we clobber any other movement that may have occurred in
 	// this frame
+	followed = nullptr;
 	if (this->followVehicle && this->updateSpeed != CityUpdateSpeed::Pause && !isoFollow)
 	{
 		if (activeTab == uiTabs[1] && !state->current_city->cityViewSelectedOwnedVehicles.empty())
@@ -4057,6 +4058,7 @@ void CityView::update()
 				if (!v->currentBuilding && !v->missions.empty())
 				{
 					this->setScreenCenterTile(v->position);
+					followed = v;
 				}
 			}
 		}
@@ -4073,6 +4075,7 @@ void CityView::update()
 					if (!a->currentVehicle->currentBuilding && !a->currentVehicle->missions.empty())
 					{
 						this->setScreenCenterTile(a->currentVehicle->position);
+						followed = a->currentVehicle;
 					}
 				}
 			}
@@ -4087,6 +4090,7 @@ void CityView::update()
 				if (!v->currentBuilding)
 				{
 					this->setScreenCenterTile(v->position);
+					followed = v;
 				}
 			}
 		}

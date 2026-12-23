@@ -99,8 +99,11 @@ extern "C"
 		const OAMount *mounts;
 		int32_t mountCount; // -1 when the player may not know the equipment
 		float position[3];
+		int32_t road;      // drives on the city's surface, which the renderer may follow
 		float facing;      // radians clockwise from north
 		float bank, pitch; // radians; positive leans left and climbs
+		float thrust;      // 0 to 1, for engines
+		float health;      // 0 to 1
 		float shadow;      // height of the ground below, which carries the shadow and keeps
 		                   // a model from sinking in; negative for none
 		uint8_t tint[4];
@@ -108,15 +111,37 @@ extern "C"
 		int32_t drawn;   // written by the renderer: OADrawn
 	} OASceneObject;
 
+	// A shot or a blast. Its light falls on what is around it.
+	typedef struct OALight
+	{
+		float position[3], tail[3]; // the tail runs from the position to the end of a beam
+		float color[3], radius;
+	} OALight;
+
+	enum OAWeather
+	{
+		OA_CLEAR,
+		OA_RAIN,
+		OA_STORM
+	};
+
 	typedef struct OASceneFrame
 	{
 		OACityFrame city; // originX and originY are unused
-		// Orthographic. 45, 30 and sqrt(2) reproduce the classic projection. Nothing more
-		// than 5000 units nearer than the center may be drawn: buildings that would hide
-		// the street from a low camera. See CityCamera::depth.
-		double yaw, pitch, scale, center[3];
+		// Orthographic. 45, 30 and sqrt(2) reproduce the classic projection. Nothing
+		// farther than `cut` toward the viewer may be drawn: buildings that would hide the
+		// street from a low camera. See CityCamera::depth.
+		double yaw, pitch, scale, center[3], cut;
 		OASceneObject *objects;
 		int32_t objectCount;
+		// Light the city by the game's clock instead of by its fading palette. The weather
+		// is only a look: the game has none.
+		int32_t dynamic, weather; // OAWeather
+		double hour;
+		const uint8_t *dayPalette, *duskPalette; // 256 RGBA entries each
+		const OALight *lights;
+		int32_t lightCount;
+		double seconds; // of the game's clock, for what turns and flickers
 	} OASceneFrame;
 
 	typedef struct OATileRendererV2

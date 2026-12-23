@@ -96,7 +96,17 @@ if (ground) {
         const { vertex, fragment } = Function('nearbyGLSL', models + '\nreturn {vertex,fragment}')(nearbyGLSL);
         shaders.modelVertex = vertex(project);
         shaders.modelFragment = fragment(
-            'uniform bool dusk;\nvec3 finish(vec3 rgb,vec3 n,vec3 world){return dusk?rgb*vec3(1.,.81,.79):rgb;}',
+            `uniform bool dusk;
+uniform float night;
+uniform vec4 angle;
+uniform vec3 focus;
+vec3 finish(vec3 rgb,vec3 n,vec3 world){
+ if(evening<0.)return dusk?rgb*vec3(1.,.81,.79):rgb;
+ // The city's haze, see relight() in renderer.js.
+ float away=max(0.,125.+dot(focus-world,normalize(vec3(angle.xy*angle.w,angle.z))));
+ float fog=1.-exp(-max(0.,away-75.)*.00021*(1.+wet*1.45));
+ return mix(rgb,mix(vec3(.67,.78,.86),vec3(.105,.17,.29),night),fog);
+}`,
             `${project.split('uniform vec3 center')[0]}
 uniform highp sampler2DShadow sunDepth;
 vec3 shelter(vec3 world,vec3 normal,out float outside){
@@ -104,13 +114,42 @@ vec3 shelter(vec3 world,vec3 normal,out float outside){
  return vec3(mix(.6,1.,texture(sunDepth,lightSpace(world+normal*2.)-vec3(0.,0.,.008))));
 }`,
         );
+        // The passes after the scene: reflections with rain and lightning, then the glow.
+        const pass = (file, name) => {
+            const found = readFileSync(join(root, file), 'utf8').match(
+                new RegExp(`const ${name}=link\\((\`[^\`]*\`),\\s*(\`[^\`]*\`)\\);`),
+            );
+            if (!found) throw Error(`Missing ${name} in ${file}`);
+            return found.slice(1).map((glsl) => Function('window', `return ${glsl}`)(window));
+        };
+        [shaders.screenVertex, shaders.mirrorFragment] = pass('reflections.js', 'mirrors');
+        [, shaders.glowFragment] = pass('renderer.js', 'glowProgram');
+        // Rain and lightning, as lines in pixels from the top left.
+        shaders.lineVertex = `#version 300 es
+layout(location=0) in vec2 position;
+layout(location=1) in vec2 edge; // across the line, and its strength
+uniform vec2 size;
+out vec2 side;
+void main(){
+ side=edge;
+ gl_Position=vec4(vec2(2.,-2.)*position/size+vec2(-1.,1.),0.,1.);
+}`;
+        shaders.lineFragment = `#version 300 es
+precision highp float;
+uniform vec3 color;
+in vec2 side;
+out vec4 result;
+void main(){
+ float x=1.-abs(side.x);
+ result=vec4(color,side.y*x*x*(3.-2.*x));
+}`;
         // Flat helpers share the projection: sprites and planar shadows.
         shaders.flatVertex = `#version 300 es
 ${project}
 layout(location=0) in vec3 position;
 uniform mat4 place;
 uniform vec4 quad; // sprite rectangle around the projected origin, in clip space
-uniform float ground;
+uniform vec3 ground; // slopes along X and Y, and the height at the origin
 uniform bool sprite;
 out vec2 st;
 void main(){
@@ -122,9 +161,10 @@ void main(){
   return;
  }
  vec3 p=(place*vec4(position,1.)).xyz;
- float drop=max(0.,p.z-ground);
+ float drop=max(0.,(p.z-dot(ground.xy,p.xy)-ground.z)/max(.2,1.-dot(ground.xy,toSun.xy)));
  st=vec2(0.);
- gl_Position=project(vec3(p.xy-drop*toSun.xy,ground+.4));
+ vec2 foot=p.xy-drop*toSun.xy;
+ gl_Position=project(vec3(foot,dot(ground.xy,foot)+ground.z+.4));
 }`;
         shaders.flatFragment = `#version 300 es
 precision highp float;
@@ -141,6 +181,17 @@ void main(){
     } else {
         shaders.cityVertex = vs;
         shaders.cityFragment = typeof fs === 'function' ? fs(false) : fs;
+    }
+    // The live view moves the camera's center to cut away what is near. Its haze and
+    // street lamps still belong around the point the player looks at.
+    if (mode === 'live') {
+        shaders.cityFragment = shaders.cityFragment.replace(/\bcenter\b/g, 'focus');
+        // Dissolve buildings toward that cut instead of slicing them open. The ground stays.
+        const start = 'void main(){';
+        if (shaders.cityFragment.split(start).length !== 2) throw Error('Missing city fragment entry point');
+        shaders.cityFragment = shaders.cityFragment.replace(start, `${start}
+ float beyond=gl_FragCoord.z*10000./64.;
+ if(beyond<1. && world.z>21. && beyond<fract(52.983*fract(dot(floor(gl_FragCoord.xy),vec2(.0671106,.00583715)))))discard;`);
     }
     if (mode === 'layers') {
         // Encode the nearest surface's draw floor for the live painter pass.

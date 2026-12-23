@@ -15,8 +15,13 @@ The header is text, one record per line, and ends at a blank line. Offsets are
 in bytes from there. All binary data is little endian:
 
   model KEY VERTEX_OFFSET COUNT INDEX_OFFSET COUNT TEXTURE_OFFSET SIZE
-  part LEVEL ERROR FIRST COUNT TEXTURED R G B METAL ROUGH GLOW_R GLOW_G GLOW_B
+  part LEVEL ERROR FIRST COUNT TEXTURED R G B METAL ROUGH GLOW_R GLOW_G GLOW_B MOVE
+  move fan|flame ROOT and a column-major 4x4 matrix
   slot NUMBER HIDDEN and a column-major 4x4 matrix
+
+MOVE is 0, or the number of the model's `move` line that places the part: a fan
+turns about its Z axis and a flame grows from ROOT on it. A model of a damaged
+craft has `:damaged` after its key.
 
 A vertex is eight floats: position, normal and texture coordinates. A model has
 three square RGB textures with full mip chains: colour at SIZE, then surface and
@@ -154,7 +159,7 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
         if node.get("name") == "mount":
             mount = np.linalg.inv(world)
     groups: dict[tuple, list[np.ndarray]] = {}
-    vertices, base, records = [], 0, []
+    vertices, base, records, moves = [], 0, [], 0
     slots = glb.info.get("slots") or {}
     for node, world in glb.nodes():
         name = node.get("name", "")
@@ -163,9 +168,17 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
             hidden = int(name in (glb.info.get("hidden") or []))
             values = " ".join(f"{v:.6g}" for v in world.T.reshape(-1))
             records.append(f"slot {int(name[5:])} {hidden} {values}")
-        # A flame burns only under thrust. The first version draws none.
-        if "mesh" not in node or name.startswith("flame"):
+        if "mesh" not in node:
             continue
+        move, kind = 0, next((k for k in ("fan", "flame") if name.startswith(k)), None)
+        if kind:
+            moves += 1
+            move = moves
+            top = max(glb.array(p["attributes"]["POSITION"])[:, 2].max()
+                      for p in glb.json["meshes"][node["mesh"]]["primitives"])
+            values = " ".join(f"{v:.6g}" for v in world.T.reshape(-1))
+            records.append(f"move {kind} {top:.6g} {values}")
+            world = np.eye(4)
         turn = np.linalg.inv(world[:3, :3]).T
         for p in glb.json["meshes"][node["mesh"]]["primitives"]:
             at = p["attributes"]
@@ -175,7 +188,7 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
             uv = glb.array(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else np.zeros((len(points), 2))
             vertices.append(np.hstack([points, normals, uv]).astype("<f4"))
             faces = glb.array(p["indices"]).astype(np.uint32) + base
-            groups.setdefault(material(glb, p["material"]), []).append(faces)
+            groups.setdefault((*material(glb, p["material"]), move), []).append(faces)
             base += len(points)
     vertex = np.vstack(vertices)
     shapes = {key: np.concatenate(faces) for key, faces in groups.items()}
@@ -209,7 +222,7 @@ def main() -> int:
     parser.add_argument("output", type=Path)
     parser.add_argument("--library", type=Path, default=LIBRARY)
     args = parser.parse_args()
-    header, blobs, offset, count = ["OAL1"], [], 0, 0
+    header, blobs, offset, count = ["OAL2"], [], 0, 0
 
     def store(blob: bytes) -> int:
         nonlocal offset
@@ -220,13 +233,16 @@ def main() -> int:
 
     for path in sorted(args.library.glob("*.glb")):
         glb = Glb(path)
-        # Battle models have other units; a damaged variant covers the same type.
-        if glb.info["kind"] not in ("craft", "ufo", "pod") or path.stem.endswith(".damaged"):
+        # Battle models have other units.
+        if glb.info["kind"] not in ("craft", "ufo", "pod"):
             continue
+        keys = glb.info.get("covers", [])
+        if base := glb.info.get("variantOf"):
+            keys = [f"{k}:damaged" for k in Glb(args.library / f"{base}.glb").info["covers"]]
         records, vertex, index, pixels, size = bake(glb)
         places = (store(vertex.tobytes()), len(vertex), store(index.tobytes()), len(index),
                   store(pixels), size)
-        for key in glb.info["covers"]:
+        for key in keys:
             header += [f"model {key} " + " ".join(map(str, places)), *records]
             count += 1
         levels: dict[int, list] = {}
