@@ -153,10 +153,8 @@ std::optional<float> Ground::height(Vec3<double> point) const
 Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 {
 	std::string line;
-	if (!std::getline(file, line) || line != "OAL3")
-		return;
+	bool good = std::getline(file, line) && line == "OAL3";
 	Model *model = nullptr;
-	bool good = true;
 	while (good && std::getline(file, line) && !line.empty())
 	{
 		std::istringstream row(line);
@@ -243,7 +241,8 @@ Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 		good = good && models.count(shape);
 	if (!good || !file)
 	{
-		std::cerr << "Live 3D: unusable model pack " << pack << '\n';
+		std::cerr << "Live 3D: no usable model pack at " << pack
+		          << ", using the classic view. Make it with tools/bake_live3d.py\n";
 		models.clear();
 	}
 }
@@ -253,7 +252,7 @@ bool Fleet::prepare()
 	if (surface)
 		return true;
 	for (auto shape : SHAPES)
-		if (!load(models.at(shape)))
+		if (!load(shape, models.at(shape)))
 			return false;
 	surface = ExplorerGL::link(modelVertex, modelFragment);
 	flat = ExplorerGL::link(flatVertex, flatFragment);
@@ -331,7 +330,7 @@ float Fleet::charge(float shot) const
 	return (.12f + 1.15f * breath()) * glm::smoothstep(-.25f, .7f, shot) + 2.5f * exp(-shot * 9);
 }
 
-bool Fleet::load(Model &model)
+bool Fleet::load(const std::string &type, Model &model)
 {
 	if (model.mesh)
 		return true;
@@ -349,7 +348,7 @@ bool Fleet::load(Model &model)
 	    !loadPictures(model, model.small, SMALL_PICTURE))
 	{
 		model.broken = true;
-		std::cerr << "Live 3D: unreadable model\n";
+		report("unreadable model " + type);
 		return false;
 	}
 	for (size_t i = 1; i < vertices.size(); i += 8)
@@ -396,7 +395,18 @@ bool Fleet::loadPictures(Model &model, std::array<GLuint, 3> &to, int limit)
 Fleet::Model *Fleet::find(const std::string &type)
 {
 	auto found = models.find(type);
-	return found != models.end() && load(found->second) ? &found->second : nullptr;
+	if (found == models.end())
+	{
+		report("no model of " + type);
+		return nullptr;
+	}
+	return load(type, found->second) ? &found->second : nullptr;
+}
+
+void Fleet::report(const std::string &problem)
+{
+	if (reported.insert(problem).second)
+		std::cerr << "Live 3D: " << problem << '\n';
 }
 
 // Put the hull and everything on its open mounts together. An item without a model or a
@@ -406,7 +416,8 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
                      std::vector<Piece> &pieces, glm::vec3 &floor)
 {
 	auto hull = object.type ? find(object.type) : nullptr;
-	if (hull && object.health < .5f)
+	// Few hulls have a damaged model.
+	if (hull && object.health < .5f && models.count(object.type + std::string(":damaged")))
 		if (auto damaged = find(object.type + std::string(":damaged")))
 			hull = damaged;
 	if (!hull)
@@ -464,6 +475,9 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 		auto slot = hull->slots.find(object.mounts[i].slot);
 		if (slot != hull->slots.end() && slot->second.hidden)
 			continue;
+		if (slot == hull->slots.end())
+			report(object.type + std::string(" has no mount ") +
+			       std::to_string(object.mounts[i].slot));
 		auto item = slot != hull->slots.end() ? find(object.mounts[i].type) : nullptr;
 		if (!item)
 		{
