@@ -1,8 +1,6 @@
 // The construction craft from the city, hovering just above the floor.
 import {grid} from './parts.js';
 
-export const runs={27:'273:27F154-198 318:27F200-218 341:27F223'};
-
 // Some copies have a hole in the bed, one has a wider hole, and one shows a
 // neighboring sprite under the cab.
 export default {
