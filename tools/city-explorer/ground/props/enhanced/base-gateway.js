@@ -115,7 +115,7 @@ function machine(k) {
     for (const s of [-1,1]) k.within(([x,y,z])=>[24-x,72+s*y,20+z],()=>arm(k));
 }
 
-const look={shell:227,side:70,under:208,face:237,gilt:169,bore:244,lens:235,edge:239,deck:227,foot:70,post:102,bronze:116,plate:126,ring:125,inner:78,lead:204,copper:89,drum:241,lid:83,well:129,panel:229,arm:159,glow:249,joint:247,red:216};
+const look={shell:228,side:70,under:208,face:237,gilt:169,bore:244,lens:235,edge:239,deck:227,foot:70,post:102,bronze:116,plate:126,ring:125,inner:78,lead:204,copper:89,drum:241,lid:83,well:129,panel:229,arm:159,glow:249,joint:247,red:247};
 const steel=['shell','face','deck','ring','post'];
 const surface=key=>steel.includes(key) ? 'steel' : key==='lens' ? 'chrome' : key==='gilt' || key==='bronze' ? 'gold' : key==='lead' ? 'plastic' : 'paint';
 const far=Object.fromEntries([[168,1,0],[170,1,1],[173,1,2],[177,1,3],[180,1,4]].flatMap(([n,x,y])=>[[`37F${n}`,[x,y,0]],[`37F${n+1}`,[x+1,y,0]]]));
