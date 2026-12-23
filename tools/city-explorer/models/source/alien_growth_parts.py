@@ -115,8 +115,8 @@ class Growth(Mesh):
             side = along.cross(out)
             side = side.normalized() if side.length > 1e-6 else Vector((1, 0, 0))
             w, h = (v[i] if isinstance(v, (list, tuple)) else v for v in (wide, high))
-            rows.append([self.v(p + side * s * w + out * o) for s, o in ((1, -sink), (0.5, h * 0.8), (-0.5, h * 0.8), (-1, -sink))])
-        self.grid(rows, mat)
+            rows.append([self.v(p + side * s * w + out * o) for s, o in ((1, -sink), (0, h), (-1, -sink))])
+        self.grid(rows, mat, flip=True)
 
     def blade(self, root, tip, wide, mat, lift=0.3, back=None):
         """A folded leaf from root to tip that shows on both sides."""
@@ -206,7 +206,7 @@ def hide(name, color, rough=0.45, dark=None, light=None, size=0.45, vein=None, n
     return name
 
 
-def lamp(name, color, power=2.2):
+def lamp(name, color, power=1.1):
     material(name, color, 0.4, glow=power, bevel=0)
     return name
 
