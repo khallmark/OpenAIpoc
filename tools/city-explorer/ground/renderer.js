@@ -6,6 +6,7 @@ import {LAMP_LIGHT, LAMP_GLOW, lampGLSL, haloVertex, haloFragment, haloSlices, c
 
 // City explorer's light projection, fitted to the current tactical map.
 // Tactical z steps project to twice the height of a horizontal texel.
+const COATS = 28; // Texture units above those of the ray tracers.
 const lighting = `
 uniform vec4 angle;
 uniform vec3 center;
@@ -76,6 +77,7 @@ layout(location=3) in vec2 spriteUV;
 layout(location=4) in float behind;
 layout(location=5) in float weave;
 layout(location=6) in vec3 sheet; // Smooth color of an unframed pane, or black
+layout(location=7) in uvec2 coat; // Place on a library model's picture, and its layer from 1
 uniform vec2 floors;
 uniform bool walls, classic, decal, frames;
 uniform int metal;
@@ -212,6 +214,15 @@ void main() {
             float turn=float((look>>12)&255)*.0245436926;
             grainway=vec3(cos(turn),sin(turn),0.);
             uv=vec2(8*(look&255)+4,4.);
+        }
+        int layer=int(coat.x>>12u|(coat.y>>12u)<<4u);
+        if (layer>0) {
+            coating=16;
+            grainway=vec3(float(layer-1));
+            padXY=vec2(coat&4095u)/4095.;
+        } else if (coat.x>0u) {
+            coating=16;
+            grainway=vec3(-1.,float(coat.x)/128.,float(coat.y)/4095.);
         }
     // Painted props: a plain coat, without the generated grain.
     } else if (finish>0 && spriteUV.y>.5) finish+=512;
@@ -434,6 +445,7 @@ flat in int finish;
 flat in int sprite;
 flat in vec2 slab;
 uniform sampler2D atlas;
+uniform highp sampler2DArray coatColor, coatForm;
 uniform highp sampler2DShadow sunDepth;
 uniform bool classic, decal, mesh, frames;
 ${paneFrame}
@@ -611,7 +623,8 @@ vec3 lightSurface(vec3 paint) {
         ambient=mix(roomLight,skyLight,exposure)+.05*shadingNormal.z;
         keyColor=keyLight;
         // Pool on level slabs, leave a thin wet sheen on inclined faces.
-        float level=glazing ? 0. : smoothstep(.88,.995,normal.z);
+        // Alien floors are always wet, but the props on them are not.
+        float level=glazing || (profile==2 && coating>=0) ? 0. : smoothstep(.88,.995,normal.z);
         float pool=puddles(world.xy)*level;
         // Organic alien floors glisten without rain.
         float soak=profile==2 ? .55*level*(.35+.65*pool) : wet*exposure*(glazing ? 0. : 1.-glass);
@@ -781,6 +794,17 @@ vec3 roomMirror(vec3 ray, float rough) {
     float strip=(1.-smoothstep(.2-.15*rough,.2+soft,across))*smoothstep(-.1,.25,ray.z)*(1.-smoothstep(2.2,4.,abs(dot(q,vec2(.6,.8)))));
     return view+(room+.25)*(strip*mix(1.25,.25,rough)+window*mix(1.1,.22,rough));
 }
+// The bumps of a library model, as models/live.js draws them.
+vec3 bumped(vec3 n, vec3 p, vec2 bump) {
+    vec3 dp=dFdx(p), dq=dFdy(p);
+    vec2 du=dFdx(padXY), dv=dFdy(padXY);
+    vec3 a=cross(dq,n), b=cross(n,dp), t=a*du.x+b*dv.x, u=a*du.y+b*dv.y;
+    float s=max(dot(t,t),dot(u,u));
+    if (s<1e-12) return n;
+    vec2 m=bump*2.-1.;
+    float hand=dot(cross(dp,dq),n)<0. ? -1. : 1.;
+    return normalize((t*m.x-u*m.y)*hand*inversesqrt(s)+n*sqrt(max(.01,1.-dot(m,m))));
+}
 // Real materials for the enhanced props, in the order of enhanced.js.
 vec3 propSurface(vec3 paint) {
     vec3 eye=vec3(angle.xy*angle.w,angle.z), n=normalize(smoothed);
@@ -827,9 +851,21 @@ vec3 propSurface(vec3 paint) {
     else if (coating==14) {
         float vein=abs(noise(p.xy*.5+p.z*.4)+.5*noise(p.yx*1.3-p.z*.9)-.75);
         paint*=mix(.93,1.,smoothstep(0.,.16,vein));
+        m=vec4(.12,.14,0.,0.);
+    } else if (coating==15) m=vec4(.7,.02,0.,.1);
+    float corner=1.;
+    bool shines=coating==16 && grainway.x<0.;
+    if (shines) m=vec4(max(.05,grainway.z),mix(.18,.015,grainway.z),0.,0.);
+    else if (coating==16) {
+        vec3 at=vec3(padXY,grainway.x);
+        vec4 tone=texture(coatColor,at), form=texture(coatForm,at);
+        paint=tone.rgb;
+        m=vec4(max(.05,tone.a),mix(mix(.18,.015,tone.a),.6,form.b),form.b,0.);
+        corner=form.a;
+        n=bumped(n,world*vec3(1.,1.,1.633),form.rg);
     }
     shadingNormal=n;
-    float shade=mix(.5,1.,openness);
+    float shade=mix(.5,1.,min(openness,corner));
     float facing=clamp(dot(n,eye),0.,1.), rim=pow(1.-facing,5.);
     vec3 body=lightSurface(paint)*shade;
     if (passView>0) return body;
@@ -845,6 +881,8 @@ vec3 propSurface(vec3 paint) {
     rgb+=paint*m.w*pow(1.-facing,2.5)*shade*(relit ? roomLight : vec3(.75));
     // Leaves glow a little where the light comes through them.
     if (coating==13 || coating==15) rgb+=paint*vec3(.5,.62,.2)*light*max(0.,-dot(n,key)+.35)*.5;
+    // Lamps of a library model add their own light, whatever the hour.
+    if (shines) rgb=pow(pow(max(rgb,0.),vec3(2.2))+pow(paint,vec3(2.2))*grainway.y,vec3(1./2.2));
     return rgb-.6*max(rgb-.94,vec3(0.));
 }
 // Screens, lamps and light cones on the reusable props. Neighbors start at
@@ -1649,13 +1687,15 @@ export function rearFinishes({size,instances,batches}, finishes, windows=[], top
     return behind;
 }
 
-// Enhanced compiles the scene again with this in front, so Vanilla and the
-// native viewer run the same code as before.
-const surfaceHeader = `#version 300 es
-#define SURFACES
-precision highp float;
-${sheenGLSL}
-${chartGLSL}`;
+// Every second texel each way, averaged, for the pictures on a phone.
+function halved(from, size) {
+    const half = size/2, out = new Uint8Array(half*half*4);
+    for (let y = 0; y < half; y++) for (let x = 0; x < half; x++) for (let k = 0; k < 4; k++) {
+        const i = 4*(2*y*size+2*x)+k;
+        out[4*(y*half+x)+k] = (from[i]+from[i+4]+from[i+4*size]+from[i+4*size+4])/4;
+    }
+    return out;
+}
 
 export function renderer(canvas) {
     // The opaque scene is cached offscreen. Animated frames redraw only the
@@ -1705,40 +1745,18 @@ export function renderer(canvas) {
     gl.uniform1i(rain.skyDepth, 6);
     gl.useProgram(caster.program);
     gl.uniform1i(caster.casting, true);
-    function bindUnits() {
-        gl.useProgram(composite.program);
-        for (const [name, unit] of [['image',2],['normals',3],['sceneDepth',4],['windows',7],['nearbyWalls',LIGHT_WALLS],['traits',15]]) gl.uniform1i(composite[name], unit);
-        for (const pass of [still, uniforms]) {
-            gl.useProgram(pass.program);
-            gl.uniform1i(pass.sunDepth, 1);
-            gl.uniform1i(pass.skyDepth, 6);
-            gl.uniform1i(pass.oddGlass, 8);
-            gl.uniform1i(pass.evenGlass, 9);
-            gl.uniform1i(pass.lampLight, LAMP_LIGHT);
-            gl.uniform1i(pass.lampGlow, LAMP_GLOW);
-            gl.uniform1i(gl.getUniformLocation(pass.program,'materials'),5);
-            gl.uniform1i(gl.getUniformLocation(pass.program,'nearbyWalls'),LIGHT_WALLS);
-        }
-    }
-    bindUnits();
-    // Both looks keep their programs. Enhanced builds its own on first use.
-    const looks = {plain:{uniforms, still, composite}};
-    let named = false;
-    function useSurfaces(on) {
-        if (on === named) return;
-        named = on;
-        if (on && !looks.named) {
-            const rich = source => source.replace('#version 300 es', () => surfaceHeader);
-            looks.named = {uniforms:link(rich(fragment), vertex, names),
-                still:link(rich(fragment.replace('#define NEARBY_WALLS', '')), vertex, names),
-                composite:link(rich(compositeFragment), fullScreen, compositeNames)};
-            looks.named.uniforms.spin = gl.getUniformLocation(looks.named.uniforms.program,'spin');
-            ({uniforms, still, composite} = looks.named);
-            bindUnits();
-        }
-        ({uniforms, still, composite} = on ? looks.named : looks.plain);
-        // The scene gains or loses the picture that holds each surface's traits.
-        targetW = null;
+    for (const pass of [still, uniforms]) {
+        gl.useProgram(pass.program);
+        gl.uniform1i(pass.sunDepth, 1);
+        gl.uniform1i(pass.skyDepth, 6);
+        gl.uniform1i(pass.oddGlass, 8);
+        gl.uniform1i(pass.evenGlass, 9);
+        gl.uniform1i(pass.lampLight, LAMP_LIGHT);
+        gl.uniform1i(pass.lampGlow, LAMP_GLOW);
+        gl.uniform1i(gl.getUniformLocation(pass.program,'materials'),5);
+        gl.uniform1i(gl.getUniformLocation(pass.program,'coatColor'),COATS);
+        gl.uniform1i(gl.getUniformLocation(pass.program,'coatForm'),COATS+1);
+        gl.uniform1i(gl.getUniformLocation(pass.program,'nearbyWalls'),LIGHT_WALLS);
     }
     const depth = gl.createTexture(), shadow = gl.createFramebuffer(), resolution = window.touchGPU ? 1024 : 1536;
     gl.activeTexture(gl.TEXTURE1);
@@ -1786,8 +1804,37 @@ export function renderer(canvas) {
     gl.bindVertexArray(null);
     let lampShare = 0, lamps = [], stops, rooms, broken = null;
     let moving=[], panes, rotor, model, art, setId, finishes, rims, carpet;
-    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops, surfaces}) {
-        useSurfaces(!!surfaces);
+    // The pictures of the library models on this map, several to a layer. They stay
+    // until another map needs others.
+    const coatBuffer = gl.createBuffer(), coatTextures = [gl.createTexture(), gl.createTexture()];
+    let coatsShown = null;
+    gl.vertexAttribI4ui(7, 0, 0, 0, 0);
+    function setCoats(coat, coats) {
+        if (!coat) { gl.disableVertexAttribArray(7); return; }
+        gl.bindBuffer(gl.ARRAY_BUFFER, coatBuffer);
+        gl.bufferData(gl.ARRAY_BUFFER, coat, gl.STATIC_DRAW);
+        gl.enableVertexAttribArray(7);
+        gl.vertexAttribIPointer(7, 2, gl.UNSIGNED_SHORT, 4, 0);
+        if (coatsShown === coats) return;
+        coatsShown = coats;
+        const {side, layers, spots} = coats, shrink = window.touchGPU ? 2 : 1;
+        ['color', 'form'].forEach((name, i) => {
+            gl.deleteTexture(coatTextures[i]);
+            coatTextures[i] = gl.createTexture();
+            gl.activeTexture(gl.TEXTURE0+COATS+i);
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, coatTextures[i]);
+            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, side/shrink, side/shrink, layers);
+            for (const {layer, x, y, size, coat: picture} of spots.values())
+                gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, x/shrink, y/shrink, layer, size/shrink, size/shrink, 1, gl.RGBA, gl.UNSIGNED_BYTE,
+                    shrink > 1 ? halved(picture[name], size) : picture[name]);
+            gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+            for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
+                                  [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]])
+                gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+        });
+        gl.activeTexture(gl.TEXTURE0);
+    }
+    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops, coat, coats}) {
         rotor = fan;
         finishes = walls ?? [];
         rims = tops ?? [];
@@ -1805,6 +1852,7 @@ export function renderer(canvas) {
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
         gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
         gl.vertexAttribPointer(3, 2, gl.FLOAT, false, 32, 24);
+        setCoats(coat, coats);
         if (trial) gl.bindTexture(gl.TEXTURE_2D, artwork);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, atlas.width, atlas.height, 0,
                       gl.RGBA, gl.UNSIGNED_BYTE, null);

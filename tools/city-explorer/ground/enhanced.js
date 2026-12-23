@@ -12,10 +12,10 @@ const code=Object.fromEntries(materials.map((name,i)=>[name,i]));
 // How open each point is: the share of short rays over the surface that clear
 // the prop itself and the floor. The prop is a grid of one-unit cells, and
 // `span` is its size in map tiles. A prop that `hangs` or goes on through the floor
-// has nothing dark under it.
-function openness(parts, [w,d,h], hangs) {
-    const X=24*w, Y=24*d, Z=34+20*tall*(h-1), W=X+2, D=Y+2, H=Math.ceil(Z)+2, most=40*Math.max(w,d,h);
-    const full=new Uint8Array(W*D*H), cell=(x,y,z)=>Math.floor(x)+1+W*(Math.floor(y)+1+D*(Math.floor(z)+1));
+// has nothing dark under it. One that lies `over` its edge reaches that far past it.
+function openness(parts, [w,d,h], {hangs,over=0}) {
+    const X=24*w+over, Y=24*d+over, Z=34+20*tall*(h-1), W=X+over+2, D=Y+over+2, H=Math.ceil(Z)+2, most=40*Math.max(w,d,h);
+    const full=new Uint8Array(W*D*H), cell=(x,y,z)=>Math.floor(x+over)+1+W*(Math.floor(y+over)+1+D*(Math.floor(z)+1));
     for (const {data} of parts) for (let i=0;i<data.length;i+=24) {
         const [a,b,c]=[0,8,16].map(j=>[data[i+j],data[i+j+1],data[i+j+2]*tall]);
         const size=Math.max(...[[a,b],[b,c],[c,a]].map(([p,q])=>Math.hypot(p[0]-q[0],p[1]-q[1],p[2]-q[2])));
@@ -39,7 +39,7 @@ function openness(parts, [w,d,h], hangs) {
             for (let t=1.6;t<7;t+=.9) {
                 const p=[x+d[0]*t+n[0]*.4,y+d[1]*t+n[1]*.4,z*tall+d[2]*t+n[2]*.4];
                 if (!hangs && p[2]<2*tall-.4 && d[2]<0) { clear=t/9; break; }
-                if (p[0]<0 || p[0]>=X || p[1]<0 || p[1]>=Y || p[2]>=Z) break;
+                if (p[0]<-over || p[0]>=X || p[1]<-over || p[1]>=Y || p[2]>=Z) break;
                 if (full[cell(...p)]) { clear=t/9; break; }
             }
             open+=facing*clear;
@@ -61,45 +61,78 @@ const oct=([x,y,z])=>{
 //           in eighths of a texel for leaves cut from the sprite
 //   second  128 + normal (9+9 bits) + openness (4 bits)
 // Clipping blends numbers, so an object is shaded whole, cut, and packed last.
-const pack=parts=>parts.map(({data,motion})=>{
-    const out=[];
-    for (let i=0;i<data.length;i+=12) {
+// `coat` holds each vertex's place on its model's picture, or -1 for none. Parts
+// that shine have no picture: theirs is -2 - shine and -1 - roughness.
+const pack=parts=>parts.map(({data,motion,model})=>{
+    const out=[], coat=model && [];
+    for (let i=0;i<data.length;i+=14) {
         const [u,v]=oct(data.slice(i+8,i+11)), look=data[i+6];
         out.push(...data.slice(i,i+6),look<0 ? look : Math.round(look*8)+512*Math.round(data[i+7]*8),
             128+u+512*v+2**18*Math.round(data[i+11]));
+        coat?.push(data[i+12],data[i+13]);
     }
-    return {data:out,motion};
+    return {data:out,motion,model,coat};
 });
 export const enhance=(parts,copy)=>pack(shade(parts,copy));
 
-// The part of a shaded object inside one map tile.
-function cut(parts, origin) {
-    return parts.map(({data,motion})=>{
+// The part of a shaded object inside one map tile, or up to `over` units past its sides.
+function cut(parts, origin, over=0) {
+    return parts.map(({data,motion,model})=>{
         const out=[];
-        for (let i=0;i<data.length;i+=36) {
-            let poly=[0,12,24].map(j=>data.slice(i+j,i+j+12));
+        for (let i=0;i<data.length;i+=42) {
+            let poly=[0,14,28].map(j=>data.slice(i+j,i+j+14));
             for (let axis=0;axis<3 && poly.length;axis++) {
-                const low=origin[axis]*(axis===2 ? 20 : 24);
-                poly=clip(poly,axis,low,1);
-                if (poly.length) poly=clip(poly,axis,low+(axis===2 ? 20 : 24),-1);
+                const low=origin[axis]*(axis===2 ? 20 : 24), past=axis===2 ? 0 : over;
+                poly=clip(poly,axis,low-past,1);
+                if (poly.length) poly=clip(poly,axis,low+past+(axis===2 ? 20 : 24),-1);
                 poly=poly.map(p=>p.map((v,k)=>k===axis ? v-low : v));
             }
             for (let j=2;j<poly.length;j++) out.push(...poly[0],...poly[j-1],...poly[j]);
         }
-        return {data:out,motion};
+        return {data:out,motion,model};
     });
 }
 
-// One set of parts for each tile of an object that spans several.
-export function enhanceWhole(parts, {name,yaw,span}, origins) {
-    const whole=shade(parts,{name,yaw,span});
-    return origins.map(origin=>pack(cut(whole,origin)));
+// One set of parts for each tile of an object that spans several. `body` is a
+// model from the library, already in place.
+export function enhanceWhole(parts, {name,yaw,span}, origins, body) {
+    const whole=parts ? shade(parts,{name,yaw,span}) : [];
+    if (body) {
+        // It joins the part that stands still. The others move.
+        const {data,model}=shadeModel(body,{name,yaw,span}), [still={data:[],motion:null}]=whole;
+        whole[0]={...still,data:still.data.concat(data),model};
+    }
+    return origins.map(origin=>pack(cut(whole,origin,kinds.get(name).over)));
 }
 
-// Each vertex keeps its position, flat normal, texture pair, smooth normal and openness.
+// A library model brings its own normals and pictures.
+function shadeModel({model,faces}, {name,yaw=0,span}) {
+    const flats=faces.map(({corners:[a,b,c]})=>{
+        const [u,v]=[b,c].map(p=>[0,1,2].map(k=>(p.at[k]-a.at[k])*(k===2 ? tall : 1)));
+        const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]], size=Math.hypot(...n);
+        // The maps are mirrored, which turns the order of the corners round.
+        return size>1e-9 ? n.map(e=>-e/size) : null;
+    });
+    const solid=faces.map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
+    const open=openness([{data:solid}],span,kinds.get(name)), seen=new Map(), data=[];
+    faces.forEach(({corners,ink,surface,coated,shine,rough},f)=>{
+        const flat=flats[f];
+        if (!flat) return;
+        const look=-(ink+256*code[surface]+4096*(Math.round(((yaw%360+360)%360)*256/360)%256));
+        for (const {at,normal,uv} of corners) {
+            const key=[...at,...normal].map(v=>Math.round(v*200)).join();
+            if (!seen.has(key)) seen.set(key,Math.round(15*open(...at,normal)));
+            data.push(...at,...flat,look,0,...normal,seen.get(key),...(coated ? uv : shine ? [-2-shine,-1-rough] : [-1,-1]));
+        }
+    });
+    return {data,model};
+}
+
+// Each vertex keeps its position, flat normal, texture pair, smooth normal,
+// openness and place on a picture, which only library models have.
 function shade(parts, {name,yaw=0,span=[1,1,1]}) {
-    const {surface,soft,hangs}=kinds.get(name), crease=Math.cos((soft ? 85 : 52)*Math.PI/180);
-    const open=openness(parts,span,hangs);
+    const {surface,soft,...reach}=kinds.get(name), crease=Math.cos((soft ? 85 : 52)*Math.PI/180);
+    const open=openness(parts,span,reach);
     const a=yaw*Math.PI/180, c=Math.cos(a), s=Math.sin(a);
     return parts.map(({data,keys,motion})=>{
         const count=data.length/24, corners=new Map(), area=new Float64Array(count), at=[];
@@ -147,7 +180,7 @@ function shade(parts, {name,yaw=0,span=[1,1,1]}) {
                 }
                 const size=Math.hypot(...n), smooth=size>1e-9 ? n.map(v=>v/size) : flat;
                 out.push(data[i],data[i+1],data[i+2],...flat,
-                    ...(texture ? [data[i+6],data[i+7]] : [look,0]),...smooth,light(at[f*3+j],flat,i));
+                    ...(texture ? [data[i+6],data[i+7]] : [look,0]),...smooth,light(at[f*3+j],flat,i),-1,-1);
             }
         }
         return {data:out,motion};
