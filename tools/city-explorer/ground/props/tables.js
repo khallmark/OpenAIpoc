@@ -30,7 +30,7 @@ export const deskLeg=(k,x,y)=>{
     k.box([x-.5,y-.5,0],[x+.5,y+.5,.4],243);
 };
 
-function book(k, at, yaw, [w,d,h], cover) {
+export function book(k, at, yaw, [w,d,h], cover) {
     k.at(at,yaw,()=>{
         k.box([-w/2+.1,-d/2+.15,.1],[w/2-.2,d/2-.15,h-.1],231);
         for (const z of [0,h-.12]) k.box([-w/2,-d/2,z],[w/2,d/2,z+.12],cover);
