@@ -113,7 +113,7 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
         for (const kind of ['screen','lamp','clear']) if (shaded[0].has(kind)) whole.push({data:shaded[0].get(kind),motion:{kind},model});
     }
     // Not every tile holds some of each moving part.
-    return origins.map(origin=>pack(cut(whole,origin,kinds.get(name).over,origin[2]===h-1 ? rises : 0).filter(({data},i)=>!i || data.length)));
+    return origins.map(origin=>pack(cut(whole,origin,kinds.get(name)?.over,origin[2]===h-1 ? rises : 0).filter(({data},i)=>!i || data.length)));
 }
 
 // A library model brings its own normals and pictures. Its vertices come sorted by
@@ -122,7 +122,8 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
 function shadeModel(bodies, {name,yaw=0,span}) {
     // Light reaches what stands behind a clear pane.
     const solid=bodies[0].faces.filter(f=>f.moves!=='clear').flatMap(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0]));
-    const kind=kinds.get(name), open=openness([{data:solid}],span,kind), seen=new Map();
+    // A rubble pile belongs to no kind.
+    const kind=kinds.get(name) ?? {}, open=openness([{data:solid}],span,kind), seen=new Map();
     return bodies.map(({faces})=>shadeFaces(faces,yaw,open,seen,kind.dull));
 }
 function shadeFaces(faces, yaw, open, seen, dull) {
