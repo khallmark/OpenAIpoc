@@ -12,7 +12,9 @@ TOP = 19.99
 
 
 def at(x, y, h):
-    return (x, -y, h * TALL)
+    """Rounded, so a corner on a tile edge lies exactly there. The map viewer cuts
+    objects at those edges, and a hair's width over would leave a sliver."""
+    return (round(x, 6), -round(y, 6), h * TALL)
 
 
 def skin(m, rows, mat, inside, wrap=False, smooth=True, close=False):
