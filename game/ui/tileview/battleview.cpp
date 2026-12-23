@@ -724,7 +724,8 @@ BattleView::BattleView(sp<GameState> gameState)
 	baseForm->findControlTyped<Graphic>("SQUAD_6_OVERLAY")
 	    ->addCallback(FormEventType::MouseClick, clickedSquad6);
 
-	std::function<void(int index)> clickedUnitPortrait = [this](int index)
+	std::function<void(FormsEvent * e, int index)> clickedUnitPortrait =
+	    [this](FormsEvent *e, int index)
 	{
 		if (!this->unitInfo[index].agent || this->unitInfo[index].faded)
 		{
@@ -732,6 +733,11 @@ BattleView::BattleView(sp<GameState> gameState)
 		}
 		bool ctrl = this->modifierRCtrl || this->modifierLCtrl;
 		StateRef<BattleUnit> unit = this->unitInfo[index].agent->unit;
+		if (Event::isPressed(e->forms().MouseInfo.Button, Event::MouseButton::Right))
+		{
+			this->battle.battleViewSelectedUnits.remove(unit);
+			return;
+		}
 		bool needZoom = !this->battle.battleViewSelectedUnits.empty() &&
 		                this->battle.battleViewSelectedUnits.front() == unit;
 		if (!ctrl)
@@ -753,18 +759,18 @@ BattleView::BattleView(sp<GameState> gameState)
 			this->zoomAt(unit->position);
 		}
 	};
-	std::function<void(FormsEvent * e)> clickedUnitPortrait1 = [clickedUnitPortrait](FormsEvent *)
-	{ clickedUnitPortrait(0); };
-	std::function<void(FormsEvent * e)> clickedUnitPortrait2 = [clickedUnitPortrait](FormsEvent *)
-	{ clickedUnitPortrait(1); };
-	std::function<void(FormsEvent * e)> clickedUnitPortrait3 = [clickedUnitPortrait](FormsEvent *)
-	{ clickedUnitPortrait(2); };
-	std::function<void(FormsEvent * e)> clickedUnitPortrait4 = [clickedUnitPortrait](FormsEvent *)
-	{ clickedUnitPortrait(3); };
-	std::function<void(FormsEvent * e)> clickedUnitPortrait5 = [clickedUnitPortrait](FormsEvent *)
-	{ clickedUnitPortrait(4); };
-	std::function<void(FormsEvent * e)> clickedUnitPortrait6 = [clickedUnitPortrait](FormsEvent *)
-	{ clickedUnitPortrait(5); };
+	std::function<void(FormsEvent * e)> clickedUnitPortrait1 = [clickedUnitPortrait](FormsEvent *e)
+	{ clickedUnitPortrait(e, 0); };
+	std::function<void(FormsEvent * e)> clickedUnitPortrait2 = [clickedUnitPortrait](FormsEvent *e)
+	{ clickedUnitPortrait(e, 1); };
+	std::function<void(FormsEvent * e)> clickedUnitPortrait3 = [clickedUnitPortrait](FormsEvent *e)
+	{ clickedUnitPortrait(e, 2); };
+	std::function<void(FormsEvent * e)> clickedUnitPortrait4 = [clickedUnitPortrait](FormsEvent *e)
+	{ clickedUnitPortrait(e, 3); };
+	std::function<void(FormsEvent * e)> clickedUnitPortrait5 = [clickedUnitPortrait](FormsEvent *e)
+	{ clickedUnitPortrait(e, 4); };
+	std::function<void(FormsEvent * e)> clickedUnitPortrait6 = [clickedUnitPortrait](FormsEvent *e)
+	{ clickedUnitPortrait(e, 5); };
 	baseForm->findControlTyped<Graphic>("UNIT_1")->addCallback(FormEventType::MouseClick,
 	                                                           clickedUnitPortrait1);
 	baseForm->findControlTyped<Graphic>("UNIT_2")->addCallback(FormEventType::MouseClick,
