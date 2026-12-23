@@ -162,6 +162,26 @@ not a missing-object verdict. Vehicle footprints count source pieces, not exact
 shape matches. Generator templates are directional. Split, stacked and unusual
 assemblies need the room views. A new variant needs a source fixture first.
 
+## Find props that still need a model
+
+`props.mjs` follows every placement to the mesh the Enhanced viewer draws. It
+needs a fresh extraction, but no baked packs, and takes about a minute.
+
+```sh
+node "$A/props.mjs" "$V" > "$D/props.json"
+```
+
+`props.json` in this directory sorts each sprite that had no model of its own.
+`missing` holds props by family. Modeled ones stay listed and count as `modeled`.
+`structure` holds walls, floors, stairs and terrain that are meant to stay that
+way. The sorting was done by eye.
+
+The run fails when a sprite has neither a model nor a listing, when a shared
+prop draws another prop's model, or when a listed sprite no longer falls back
+and no object in `ground/props/enhanced` claims it. Each run drops one listing
+and swaps one model to prove that both checks still fail.
+The output counts sectors only, and `rare` means placed five times or fewer.
+
 ## Read the family ledger
 
 Keep fixtures identical between revisions (`diff -qr BEFORE/components AFTER/components`).

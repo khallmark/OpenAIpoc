@@ -9,8 +9,8 @@ import washroom from './props/washroom.js';
 import machines from './props/machines.js';
 import plants from './props/plants.js';
 import decor from './props/decor.js';
-import {enhance, glowOf} from './enhanced.js';
-import {kinds} from './props/enhanced/index.js';
+import {enhance, enhanceWhole, glowOf} from './enhanced.js';
+import {groups, kinds} from './props/enhanced/index.js';
 
 export const families=[office,tables,seating,washroom,machines,plants,decor].flat();
 const copies=new Map(families.flatMap(f=>Object.entries(f.tags).map(([tag,copy])=>[tag,{...copy,family:f}])));
@@ -95,23 +95,24 @@ export function unpack(runs='') {
     }
     return out;
 }
-export const bindings=set=>[
+export const bindings=(set,style='vanilla')=>[
     ...(chairRuns[set] ?? []).flatMap(([first,...tags])=>tags.map((tag,i)=>[first+i,tag])),
-    ...unpack(packed[set])
+    ...unpack(packed[set]),
+    ...(style==='enhanced' ? groups.flatMap(({runs})=>unpack(runs[Number(set)])) : [])
 ].sort((a,b)=>a[0]-b[0]);
 
 // The reduced bake omits unused palette entries. Restore only missing
 // swatches in its reserved first row, never pixels in a sprite.
 //@inks
 export const inks={
-    6:0xa2efff, 7:0x71dbff, 8:0x3cc7ff, 9:0x309eff, 10:0x2479ff, 13:0x08824d, 14:0x185151, 17:0xdfdfdf,
+    6:0xa2efff, 7:0x71dbff, 8:0x3cc7ff, 9:0x309eff, 10:0x2479ff, 11:0x0465ff, 13:0x08824d, 14:0x185151, 15:0x711420, 17:0xdfdfdf,
     19:0xcfbaa6, 20:0xbeba9a, 21:0xaeae9a, 22:0xa6a69e, 24:0x8a9aa2, 25:0x8e8e8e, 27:0x86867d,
     28:0x828282, 31:0x717986, 36:0x717169, 39:0x696971, 41:0x616161, 45:0x595151, 51:0x713c61,
     52:0x4d4d4d, 58:0x514941, 59:0x495141, 60:0x49384d, 63:0x492030, 64:0x512830, 65:0x453428,
     66:0x453420, 68:0x2c2828, 70:0x283030, 73:0x413838, 75:0x384120, 77:0x1c2014, 78:0x1c1810,
     80:0x1c2828, 83:0x304541, 84:0x0c3c28, 85:0x143010, 88:0x410804, 89:0x7d3c20, 90:0x924134,
     91:0x9a5d2c, 92:0x928669, 93:0xaa9a86, 94:0xbaa28a, 97:0x9abea6, 98:0x8aaedb, 99:0x758ecf,
-    100:0x4d8adb, 101:0x4d69a6, 102:0x59829a, 103:0x418a71, 105:0x305d92, 106:0x344171, 107:0x007969,
+    100:0x4d8adb, 101:0x4d69a6, 102:0x59829a, 103:0x418a71, 104:0x206171, 105:0x305d92, 106:0x344171, 107:0x007969,
     110:0x82cbff, 113:0xc7928a, 114:0xbe8651, 115:0x967149, 116:0x8a654d, 117:0x866138, 118:0x71593c,
     119:0x61513c, 120:0xdbc7b6, 121:0xb6b2ae, 122:0x9ea69e, 123:0x8a968e, 124:0x828e82, 125:0x6d8271,
     126:0x657565, 127:0x55695d, 128:0x495d55, 129:0x495149, 130:0x414941, 132:0x383830, 133:0x303028,
@@ -126,7 +127,7 @@ export const inks={
     222:0xbebebe, 223:0xc3dbeb, 224:0x65c3aa, 225:0x38aa9a, 226:0x2c828e, 227:0x516979, 229:0x494951,
     230:0xefefef, 231:0xdbdfe7, 232:0xd7d7db, 233:0xc7cbc7, 234:0xb6b6b6, 235:0xa6a6a6, 236:0x969696,
     237:0x798686, 238:0x717171, 239:0x616569, 240:0x515555, 241:0x414141, 242:0x303034, 243:0x202020,
-    244:0x101010, 246:0x929a61, 247:0x8e7928, 249:0xc78a20,
+    244:0x101010, 246:0x929a61, 247:0x8e7928, 248:0x00289a, 249:0xc78a20,
 };
 //@end
 
@@ -147,7 +148,18 @@ function vanilla(tag) {
     return [{data,motion:null}];
 }
 const chair={name:'Cantilever chair'};
+const objects=new Map([...kinds.values()].flatMap(kind=>(kind.copies ?? []).flatMap(copy=>
+    Object.keys(copy.cells).map(tag=>[tag,{...copy,family:kind}]))));
+const pieces=new Map();
 function enhanced(tag) {
+    if (objects.has(tag)) {
+        if (!pieces.has(tag)) {
+            const copy=objects.get(tag), {family,cells,yaw}=copy, [w,d]=[0,1].map(k=>1+Math.max(...Object.values(cells).map(o=>o[k])));
+            const parts=place(shapeOf(copy,'enhanced'),{at:[12*w,12*d],look:family.look,...copy});
+            for (const [key,piece] of enhanceWhole(parts,{name:family.name,cells,yaw})) pieces.set(key,piece);
+        }
+        return pieces.get(tag);
+    }
     const copy=copies.get(tag) ?? {...chairPose(tag),family:chair}, {name}=copy.family;
     const plain=name===chair.name && !kinds.get(name).build;
     return enhance(plain ? vanilla(tag) : place(shapeOf(copy,'enhanced'),copy),{name,yaw:copy.yaw});
@@ -156,9 +168,30 @@ function enhanced(tag) {
 // them. Both share tags, poses, colors and moving parts.
 export const styles={vanilla,enhanced};
 
+// The map slots that make up complete objects. A tile whose neighbors are missing
+// or belong to something else is left out, so it keeps its original shape.
+// `tags` maps an atlas index to a tag.
+export function wholes({size:[w,h],instances}, tags) {
+    const at=new Map(), found=new Set();
+    for (let s=0;s<instances.length/4;s++) {
+        const [x,y,z,code]=instances.subarray(4*s,4*s+4), tag=(code&3)===3 && tags.get(code>>3);
+        if (objects.has(tag)) at.set((z*h+y)*w+x,{s,x,y,z,tag});
+    }
+    for (const {x,y,z,tag} of at.values()) {
+        const {cells}=objects.get(tag);
+        if (cells[tag].some(Boolean)) continue;
+        const members=Object.entries(cells).map(([name,[a,b,c]])=>{
+            const m=x+a<w && y+b<h ? at.get(((z+c)*h+y+b)*w+x+a) : undefined;
+            return m?.tag===name ? m.s : undefined;
+        });
+        if (!members.includes(undefined)) members.forEach(s=>found.add(s));
+    }
+    return found;
+}
+
 // Only the GPU sees the extra geometry, once per sprite regardless of room size.
 export function propModels({set,vertices,atlas}, style='vanilla') {
-    const list=bindings(set.id.slice(0,2));
+    const list=bindings(set.id.slice(0,2),style), tags=new Map(list);
     if (!list.length) return {vertices,scene:map=>map};
     const models=new Map(), meshes=new Map(), glowing=new Map(), chunks=[];
     let size=vertices.length;
@@ -186,12 +219,13 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
             atlas.pixels.set([rgb>>16,(rgb>>8)&255,rgb&255,255],4*(p+x+y*atlas.width));
     }
     function scene(map) {
-        const batches=[], moving=[], glows=[];
+        const batches=[], moving=[], glows=[], whole=wholes(map,tags);
         for (const batch of map.batches) {
             // Generic masks can share a batch with unrelated features.
             const at=i=>{
-                const cell=map.instances[batch.offset/2+i*4+3];
-                return (cell&3)===3 ? models.get(cell>>3) : undefined;
+                const slot=batch.offset/8+i, cell=map.instances[4*slot+3];
+                if ((cell&3)!==3 || objects.has(tags.get(cell>>3)) && !whole.has(slot)) return undefined;
+                return models.get(cell>>3);
             };
             for (let i=0;i<batch.copies;) {
                 const parts=at(i), first=i++;
