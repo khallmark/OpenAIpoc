@@ -1,7 +1,5 @@
 // The guns, rockets and lights of an X-COM base. Hidden backs are plain.
 import {circle} from './parts.js';
-import {library} from './library.js';
-import turretData from './library/xcom-base-turret.js';
 import {aim,arc,drawn,middle,mirror,piece,pieces,rod,slab,turned,upright} from './base-parts.js';
 
 // A chrome gun on a pillar against a wall, two floors tall. It faces up the y axis.
@@ -165,7 +163,6 @@ function launchFin(k) {
 }
 const fin={'37F127':[0,0,0],'37F126':[0,1,0],'37F125':[0,0,1],'37F124':[0,1,1]};
 
-const turret=library(turretData);
 const metals=names=>key=>names[key] ?? 'steel';
 export default [{
     name:'Base wall gun',
@@ -202,14 +199,6 @@ export default [{
     look:{body:83,steel:240,red:88,arm:102,lamp:98},
     surface:metals({red:'paint',lamp:'glaze'}),
     build:drawn(turretStand),
-},{
-    // The head is the turret from the model library, at its own size.
-    name:'Base turret',
-    placed:8,
-    copies:[{cells:{'37F232':[0,0,0]},at:middle,yaw:90},{cells:{'37F234':[0,0,0]},at:middle,yaw:180}],
-    look:turret.look,
-    surface:turret.surface,
-    build:k=>k.within(([x,y,z])=>[x,y,z+.1],()=>turret.draw(k,1)),
 },{
     name:'Base firing target',
     placed:2,
