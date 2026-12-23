@@ -12,24 +12,26 @@ def console():
     p = "ufo-eyed-console"
     m, f, u = ground(p), Flesh(1.2), Vector((0.94, 0, 0.34)).normalized()
     eye = Vector((4.2, 0, 22.4))
-    front = eye + u * 5.1
+    # The sprites show the glow from behind too.
+    lights = [u, Vector((-0.87, 0, 0.5)).normalized()]
     tips = [(9.6, s * 7.4, 14.6) for s in (-1, 1)]
     flip = lambda q: (q[0], -q[1], q[2])  # paint works in Blender's axes
     halo = [(0x4A1512, 5.2), (0x8E2A17, 3.9), (0xC2561A, 2.8), (0xE09A34, 1.9)]
-    hide = dark_hide(p, [([flip(front)], halo), ([flip(q) for q in tips], [(0x6E211A, 2.3)])])
-    core, tip = glow(p, "", 0xF6B82E, 1.2), glow(p, "tip", 0xD8452A, 1.0)
+    hide = dark_hide(p, [([flip(eye + w * 5.1) for w in lights], halo), ([flip(q) for q in tips], [(0x6E211A, 2.3)])])
+    core, tip = glow(p, "eye", 0xF3AA55, 0.35), glow(p, "tip", 0xEB4D18, 0.3)
     f.lump((0, 0, 1.9), (10.4, 10.4, 3.9), "b", 1.0)
     f.limb([(0, 0, 3.5), (-1.5, 0, 8.6), (-3.0, 0, 13.6), (-1.9, 0, 18.4), (1.2, 0, 20.6)], (4.4, 2.9, 2.5, 2.5, 3.0), "b", 2.0)
     f.lump(eye, (5.1, 5.1, 5.1), "b", 0.8)
     for s in (-1, 1):
         f.limb([(-2.4, s * 1.4, 13.4), (2.6, s * 4.6, 11.0), (7.2, s * 6.5, 10.8), (9.4, s * 7.3, 13.4)], (1.4, 1.15, 1.1, 0.9), "b", 0.9)
     f.skin(m, hide, 0.45, 640, floor=0.0)
-    # The pupil is a shallow lens on the front of the eye.
+    # Each light has a shallow lens at its middle.
     side = Vector((0, 1, 0))
-    up = u.cross(side)
-    rows = [[m.v(eye + u * (5.02 + h) + (side * cos(a) + up * sin(a)) * r) for a in (i * TAU / 12 for i in range(12))] for r, h in ((1.3, -0.12), (0.8, 0.2))]
-    m.grid(rows, core, wrap=True, flip=False)
-    m.f([rows[1][i] for i in range(12)], core)
+    for w in lights:
+        up = w.cross(side)
+        rows = [[m.v(eye + w * (5.02 + h) + (side * cos(a) + up * sin(a)) * r) for a in (i * TAU / 12 for i in range(12))] for r, h in ((1.3, -0.12), (0.8, 0.2))]
+        m.grid(rows, core, wrap=True, flip=False)
+        m.f([rows[1][i] for i in range(12)], core)
     for q in tips:
         m.ball(q, 1.25, tip, sides=6, rings=5)
     finish(m, organic=True)
@@ -99,9 +101,9 @@ def wreckage():
             path = sweep([(x, y, 2.5), (x + 1.0, y + 0.4, lerp(2.5, top, 0.32)), (x + lean * 0.15, y - 0.3, lerp(2.5, top, 0.6)), (x + lean * 0.7, y + 0.2, lerp(2.5, top, 0.84)), (x + lean, y, top)], 7)
             g.limb(path, [max(0.12, r * (0.80 + 1.1 * t) * (1 - t) ** 0.95) for t in (k / 7 for k in range(8))], "b")
         g.skin(m, mat, 0.5, triangles)
-    flames(glow(p, "flame", 0xE8420C, 0.9), ((3.6, -1.6, 13.6, 4.4, -5.0), (-1.4, -4.8, 10.0, 3.0, -3.6), (6.4, 2.8, 8.6, 3.2, -3.0), (-1.6, 1.2, 8.4, 3.6, -2.6)), 240)
-    flames(glow(p, "amber", 0xF49A2C, 1.0), ((7.4, -3.6, 9.0, 3.2, -3.0), (4.6, -5.8, 7.0, 2.9, -2.0), (8.0, 0.4, 6.4, 2.5, -1.4)), 130)
-    flames(glow(p, "violet", 0x96285E, 0.7), ((-0.2, 2.6, 12.0, 2.6, -5.0), (-5.0, 4.4, 9.0, 2.4, -3.2), (-5.4, -1.0, 7.4, 2.2, -2.6)), 150)
+    flames(glow(p, "flame", 0xCB1C0C, 0.4), ((3.6, -1.6, 13.6, 4.4, -5.0), (-1.4, -4.8, 10.0, 3.0, -3.6), (6.4, 2.8, 8.6, 3.2, -3.0), (-1.6, 1.2, 8.4, 3.6, -2.6)), 240)
+    flames(glow(p, "amber", 0xEF7D34, 0.3), ((7.4, -3.6, 9.0, 3.2, -3.0), (4.6, -5.8, 7.0, 2.9, -2.0), (8.0, 0.4, 6.4, 2.5, -1.4)), 130)
+    flames(glow(p, "violet", 0x8E2851, 0.3), ((-0.2, 2.6, 12.0, 2.6, -5.0), (-5.0, 4.4, 9.0, 2.4, -3.2), (-5.4, -1.0, 7.4, 2.2, -2.6)), 150)
     finish(m, 256)
 
 

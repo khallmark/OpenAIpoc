@@ -1,6 +1,5 @@
 // What the crew and the hulls of the UFOs carry, from models/source/ufo_*.py.
 // Every front points to +x until a copy turns it.
-import {grid} from './parts.js';
 
 // Sprites in map order along one axis, on floor `z` and from tile `first`.
 export const row=(axis,tags,z=0,[x,y]=[0,0])=>
@@ -19,30 +18,17 @@ const launcher=(axis,yaw,low,high=[],first=0)=>({model:high.length ? 'ufo-bomb-l
     cells:{...row(axis,low),...row(axis,high,1,axis==='x' ? [first,0] : [0,first])},at:axis==='x' ? [48,12,0] : [12,48,0],yaw});
 
 // The pair share the sprites of one row, and mirror each other.
-const north=grid('56F',`
-    .   .   44
-    .   .   246
-    229 228 227
-    248 .   248
-    248 .   248
-    223 .   221`,`
-    43  255 254
-    241 237 233
-    217 219 212
-    218 220 211
-    215 216 210
-    214 213 209`);
-const south=grid('56F',`
-    .   252 249
-    .   .   248
-    .   .   247
-    .   .   246
-    251 250 245`,`
-    244 240 236
-    243 239 235
-    242 238 234
-    241 237 233
-    232 231 230`);
+const level=(z,...rows)=>Object.assign({},...rows.map((tags,y)=>row('x',tags.map(n=>`56F${n}`),z,[0,y])));
+const north={
+    ...level(1,[43,255,254],[241,237,233],[217,219,212],[218,220,211],[215,216,210],[214,213,209]),
+    '56F44':[2,0,0],'56F246':[2,1,0],'56F229':[0,2,0],'56F228':[1,2,0],'56F227':[2,2,0],
+    '56F248':[[0,3,0],[2,3,0],[0,4,0],[2,4,0]],'56F223':[0,5,0],'56F221':[2,5,0],
+};
+const south={
+    ...level(1,[244,240,236],[243,239,235],[242,238,234],[241,237,233],[232,231,230]),
+    '56F252':[1,0,0],'56F249':[2,0,0],'56F248':[2,1,0],'56F247':[2,2,0],'56F246':[2,3,0],
+    '56F251':[0,4,0],'56F250':[1,4,0],'56F245':[2,4,0],
+};
 
 export default [
     {name:'Bone stand',placed:306,model:'ufo-bone-stand',copies:[
