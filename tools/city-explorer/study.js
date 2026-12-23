@@ -99,6 +99,8 @@ function thunder(audio,delay,deep){
  sound.connect(filter).connect(gain).connect(audio.destination);sound.start(start);
  return sound;
 }
+// Settings travel from map to map in the address. The usual value stays out of it.
+window.remember=(params,key,value,usual)=>value===usual?params.delete(key):params.set(key,value);
 window.study=(city,refresh,stormFrame,saved,openLab)=>{
  const panel=document.createElement('div');
  panel.id='study';
@@ -207,14 +209,32 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   });
   for(const name of ['Lit city','Base color','Normals','Voxel shade','Emission','Painted','Indirect light','Materials','Reflections'])passes.add(new Option(name));
   passes.onchange=()=>change(true);
-  if(saved){
-   if(saved.has('hour'))slider.value=saved.get('hour');
-   const pass=+saved.get('pass');
-   if(Number.isInteger(pass)&&pass>=0&&pass<passes.length)passes.selectedIndex=pass;
-   weather.setAttribute('aria-pressed',saved.get('weather')!=='0');
-   storm.setAttribute('aria-pressed',saved.get('storm')==='1');
-  }
  }
+ // City and Ground share the rain and Current. A city storm and the arcs in an
+ // alien building start differently, as do time and glow, so each has a key.
+ const keys=city?{amount:'hour',pass:'pass',storm:'storm'}:{amount:'glow',pass:'groundPass',storm:'arcs'};
+ const usual={amount:slider.value,storm:storm.getAttribute('aria-pressed')},pressed=b=>b.getAttribute('aria-pressed');
+ if(saved.has(keys.amount))slider.value=saved.get(keys.amount);
+ const pass=+saved.get(keys.pass);
+ if(Number.isInteger(pass)&&pass>=0&&pass<passes.length)passes.selectedIndex=pass;
+ weather.setAttribute('aria-pressed',saved.get('weather')!=='0');
+ if(saved.has(keys.storm))storm.setAttribute('aria-pressed',saved.get(keys.storm)==='1');
+ day.setAttribute('aria-pressed',saved.get('day')==='1');
+ /** Write this panel's choices for the next map. */
+ window.saveStudy=params=>{
+  // Compare shows its own weather; keep what it will put back.
+  const [daylight,wet,arcs]=beforeCompare ?? [day,weather,storm].map(pressed),flag=on=>on==='true'?'1':'0';
+  remember(params,'fixed',flag(pressed(fixed)),'0');
+  remember(params,keys.amount,slider.value,usual.amount);
+  remember(params,keys.pass,String(passes.selectedIndex),'0');
+  remember(params,'weather',flag(wet),'1');
+  remember(params,keys.storm,flag(arcs),flag(usual.storm));
+  if(!city)remember(params,'day',flag(daylight),'0');
+  if(!lab)return;
+  const on=Object.keys(lab.state).filter(key=>lab.state[key]===true);
+  if(on.length && pressed(lights)==='false')on.push('hidden');
+  remember(params,'lab',on.join(),'');
+ };
  function change(on){
   fixed.setAttribute('aria-pressed',!on);dynamic.setAttribute('aria-pressed',on);
   const n=+slider.value;
@@ -247,8 +267,8 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   lights.disabled=false;
  };
  panel.append(lights);
- if(new URLSearchParams(location.search).has('lab'))lights.click();
- change(saved?.get('fixed')!=='1');
+ if(saved.has('lab'))lights.onclick().then(()=>{if(lab && saved.get('lab').split(',').includes('hidden'))lights.click()});
+ change(saved.get('fixed')!=='1');
  // City: repaint the still frame. Ground: enable only the weather a setting can have.
  if(city)return ()=>{
   if(still.matches && !rain.hidden){
