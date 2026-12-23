@@ -32,16 +32,28 @@ def fabrics(name):
     return look, (look.new("seat.suit", 0x9C1A10, 0.7, bevel=0), look.new("roll.suit", 0xC49A52, 0.55, bevel=0), look.new("cloth.suit", 0x9E5C2C, 0.7, bevel=0))
 
 
-def marble(n, c, r):
-    return n.mix(n.math("MULTIPLY", n.ramp(n.noise(0.22, 3, distort=0.8), 0.45, 0.7), 0.35), c, rgb(0xA8A2A2)), r, None
+def mottled(n, c, r):
+    """Mauve marble with grey patches, like the steps beside it."""
+    return n.mix(n.ramp(n.noise(0.24, 3, distort=0.6), 0.5, 0.55), c, rgb(0x848382)), r, None
 
 
 def step(name, height, x, y, turn):
     def build():
         look, cloth = fabrics(name)
+        # The colors match the neighboring steps as the maps light them: every
+        # step has two pale sides and two dark ones.
+        top = look.new("top.plate", 0x8D828B, 0.7, custom=mottled, bevel=0)
+        pale = look.new("pale.plate", 0x8B8680, 0.7, bevel=0)
+        dark = look.new("side.plate", 0x504F4E, 0.7, bevel=0)
         m = Mesh("step")
         block = height * TALL
-        m.prism([(-12, -12), (12, -12), (12, 12), (-12, 12)], 0, block, look.new("step.plate", 0xB3B1B1, 0.5, custom=marble, bevel=0), axis="z", bevel=0)
+        ring = [(-12, -12), (12, -12), (12, 12), (-12, 12)]
+        low, high = [[m.v((a, b, z)) for a, b in ring] for z in (0, block)]
+        m.f(low[::-1], dark, False)
+        m.f(high, top, False)
+        for i, mat in enumerate((pale, dark, pale, dark)):
+            j = (i + 1) % 4
+            m.f((low[i], low[j], high[j], high[i]), mat, False)
         with moved(m, (x, -y, block - 0.02), (-turn, "Z")):
             cushion(m, *cloth)
         finish(m)
