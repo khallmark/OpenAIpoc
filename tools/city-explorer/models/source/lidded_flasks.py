@@ -15,7 +15,7 @@ def flask(name, size, at, color, shade):
     def build():
         sides, body, rows, (n, r, z, top) = SIZES[size]
         glaze = lacquer(f"{name}.body.paint", color, 0.14, shade)
-        band = metal(f"{name}.band.plate", 0x5A665C, 0.36, 0x202420)
+        band = lacquer(f"{name}.band.plate", 0x3E4840, 0.42, 0x202420)
         black = lacquer(f"{name}.stopper.dark", 0x202020, 0.3)
         m = Prop()
         with m.at((at[0] - 12, at[1] - 12, 0)):
