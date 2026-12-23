@@ -1,5 +1,21 @@
 import {turned, tip, rim, circle, up} from '../machines.js';
 
+// The turning hub and blades about the origin, facing +y. The film wind machine uses them too.
+export function blades(k) {
+    k.moving({kind:'spin',pivot:[0,2.6,0],axis:[0,1,0],rate:1.6},()=>{
+        turned(k,[0,0,0],[[0,1.7],[.95,1.7],[.95,2.9],[.75,3.4],[.4,3.7],[0,3.78]],41,4);
+        // Each blade bows forward along its middle.
+        for (let i=0;i<5;i++) {
+            const row=s=>[[.8,.32,.45],[1.9,.48,.62],[3,.52,.64],[4,.44,.52],[4.75,.22,.26]].map(([r,w,p])=>{
+                const a=i*Math.PI*.4+s*w+r*.06;
+                return [r*Math.cos(a),2.55+s*p+(1-s*s)*.18,up(r*Math.sin(a))];
+            });
+            const [a,b,c]=[row(-1),row(0),row(1)];
+            for (let j=1;j<5;j++) { k.sheet([a[j-1],b[j-1],b[j],a[j]],'blade'); k.sheet([b[j-1],c[j-1],c[j],b[j]],'blade'); }
+        }
+    });
+}
+
 // A fan with castors, a tilt knob, a vented motor, a domed cage of fine
 // wire and cambered blades.
 function fan(k) {
@@ -31,18 +47,7 @@ function fan(k) {
             k.tube(Array.from({length:17},(_,i)=>{ const a=i*Math.PI/8; return [r*Math.cos(a),y,up(r*Math.sin(a))]; }),.07,'metal',3);
         turned(k,[0,0,0],[[1.2,4.5],[1.15,4.75],[.8,4.95],[0,5]],'badge',4);
         turned(k,[0,0,0],[[0,4.4],[1.2,4.5]],'metal',4);
-        k.moving({kind:'spin',pivot:[0,2.6,0],axis:[0,1,0],rate:1.6},()=>{
-            turned(k,[0,0,0],[[0,1.7],[.95,1.7],[.95,2.9],[.75,3.4],[.4,3.7],[0,3.78]],41,4);
-            // Each blade bows forward along its middle.
-            for (let i=0;i<5;i++) {
-                const row=s=>[[.8,.32,.45],[1.9,.48,.62],[3,.52,.64],[4,.44,.52],[4.75,.22,.26]].map(([r,w,p])=>{
-                    const a=i*Math.PI*.4+s*w+r*.06;
-                    return [r*Math.cos(a),2.55+s*p+(1-s*s)*.18,up(r*Math.sin(a))];
-                });
-                const [a,b,c]=[row(-1),row(0),row(1)];
-                for (let j=1;j<5;j++) { k.sheet([a[j-1],b[j-1],b[j],a[j]],'blade'); k.sheet([b[j-1],c[j-1],c[j],b[j]],'blade'); }
-            }
-        });
+        blades(k);
     });
 }
 
