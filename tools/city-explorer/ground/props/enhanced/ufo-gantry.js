@@ -1,14 +1,16 @@
 // The two missile gantries of UFO 6: a drilled steel block that slides over a
 // frame on two pistons, with hull hide on its outer face. Three tiles wide, two
 // floors high. The pair mirror each other and share the sprites of one row.
-import {circle} from './parts.js';
-import {hide, hides, patch, skin, slice} from './ufo-parts.js';
+import {circle, grid} from './parts.js';
+import {hide, hides, patch, skin} from './ufo-parts.js';
 
 const [L,Rt,Lo,Hi]=[11,61,8,31];
 
-// A side wall with round, blind holes. Each hole sits in its own rectangle.
+// A side wall with round, blind holes. Each hole sits in its own rectangle. A
+// low hole on the far side is left out where it would run into a missing tile.
 function drilled(k,x,way,from,to,holes) {
-    const rows=[[18.2,Hi,holes.map(h=>[h,24.2])],[Lo,18.2,holes.slice(1).map(h=>[h-8.65,13.4])]];
+    const low=holes.slice(1).map(h=>[h-8.65,13.4]).filter(([y])=>way>0 || y%24>4.6 && y%24<19.4);
+    const rows=[[18.2,Hi,holes.map(h=>[h,24.2])],[Lo,18.2,low]];
     for (const [z,Z,list] of rows) {
         let edge=from;
         for (const [y,h] of list) {
@@ -32,6 +34,9 @@ function drilled(k,x,way,from,to,holes) {
     }
 }
 
+const cols=[0,1/6,1/3,.5,2/3,5/6,1], rows=[0,.2,.4,.6,.8,1];
+const swell=(f,outer,u,v)=>[L+u*(Rt-L),f+outer*(.3+3*Math.max(0,Math.sin(u*Math.PI))**.5*Math.max(0,Math.sin(v*Math.PI))**.5),Lo+v*(Hi-Lo)];
+
 function block(k,from,to,outer) {
     // The top is three strips with a channel for a piston rod on either side.
     const slots=[[20,25.4],[46.6,52]], near=outer<0 ? from+4 : from, far=outer<0 ? to : to-4;
@@ -46,15 +51,15 @@ function block(k,from,to,outer) {
         k.tube([[(x+X)/2,near,29.7],[(x+X)/2,far,29.7]],1.5,'rod',4);
     }
     patch(k,[[L,from,Lo],[Rt,from,Lo],[Rt,to,Lo],[L,to,Lo]],[0,0,-1],'pit');
-    const holes=outer<0 ? [23,40.3,57.6] : [71,88.3,105.6];
+    const holes=outer<0 ? [21.7,39,56.3] : [71,88.3,105.6];
     drilled(k,Rt,1,from,to,holes);
     drilled(k,L,-1,from,to,holes);
     // Slats on the inner face, and hide that bulges from the outer one.
     const y=outer<0 ? to : from;
-    patch(k,[[L,y,Lo],[Rt,y,Lo],[Rt,y,Hi],[L,y,Hi]],[0,-outer,0],'pit');
+    for (const [x,X,z,Z] of [[L,Rt,Lo,28.4],[L,20,28.4,Hi],[25.4,46.6,28.4,Hi],[52,Rt,28.4,Hi]])
+        patch(k,[[x,y,z],[X,y,z],[X,y,Z],[x,y,Z]],[0,-outer,0],'pit');
     for (let i=0;i<13;i++) k.box([17+i*3,Math.min(y,y-outer*.9),10.5],[18.6+i*3,Math.max(y,y-outer*.9),27],'steel');
-    const f=outer<0 ? from : to, cols=[0,1/6,1/3,.5,2/3,5/6,1], rows=[0,.2,.4,.6,.8,1];
-    const bulge=(u,v)=>[L+u*(Rt-L),f+outer*(.3+3*Math.sin(u*Math.PI)**.5*Math.sin(v*Math.PI)**.5),Lo+v*(Hi-Lo)];
+    const f=outer<0 ? from : to, bulge=(u,v)=>swell(f,outer,u,v);
     skin(k,cols.map(u=>[...rows.map(v=>bulge(u,v)),[L+u*(Rt-L),f,Hi],[L+u*(Rt-L),f,Lo]]),(band,j)=>j>=0 && j<5 ? hide(band,j+3) : 'edge');
 }
 
@@ -66,7 +71,6 @@ function frame(k,y,end,{rails,bars,low}) {
         beam([x,0,28],[x+4,end,31]);
         for (let f=6;f<end-3;f+=8) beam([x+1.4,f,31],[x+2.6,f+1.2,31.3],'pit');
     }
-    // The lower rail keeps one place within its tile, because one sprite serves both sides.
     for (const [x,f,F] of [[59,0,end-1],...rails]) beam([x,f,Lo],[x+2.5,F,Lo+2.2]);
     for (const f of [.95,end-6.3]) {
         for (const x of [L,Rt-8]) {
@@ -92,17 +96,25 @@ function frame(k,y,end,{rails,bars,low}) {
 }
 
 // Tiles the original leaves out get a closed face instead of a view inside.
-function seal(k,y,Y,back) {
-    patch(k,[[L,y,20.02],[48,y,20.02],[48,Y,20.02],[L,Y,20.02]],[0,0,-1],'pit');
-    patch(k,[[48.02,y,Lo],[48.02,Y,Lo],[48.02,Y,20],[48.02,y,20]],[-1,0,0],'pit');
+// `hull` is where the hide starts, if the gap reaches it.
+function seal(k,y,Y,back,hull) {
+    const at=(x,z)=>{
+        // Along the flat faces of the hide, not the curve they stand for.
+        const place=(list,t)=>{ const i=Math.max(1,list.findIndex(v=>v>=t)); return [i,(t-list[i-1])/(list[i]-list[i-1])]; };
+        const [i,s]=place(cols,(x-L)/(Rt-L)), [j,t]=place(rows,(z-Lo)/(Hi-Lo)), h=(a,b)=>swell(hull,-1,cols[a],rows[b])[1];
+        return hull===undefined ? y : (1-s)*((1-t)*h(i-1,j-1)+t*h(i-1,j))+s*((1-t)*h(i,j-1)+t*h(i,j));
+    };
+    const across=[L,...cols.map(u=>L+u*(Rt-L)).filter(x=>x>L && x<48),48], up=[Lo,...rows.map(v=>Lo+v*(Hi-Lo)).filter(z=>z>Lo && z<20),20];
+    across.slice(1).forEach((X,i)=>patch(k,[[across[i],at(across[i],20),20.02],[X,at(X,20),20.02],[X,Y,20.02],[across[i],Y,20.02]],[0,0,-1],'pit'));
+    up.slice(1).forEach((Z,i)=>patch(k,[[48.02,at(48,up[i]),up[i]],[48.02,Y,up[i]],[48.02,Y,Z],[48.02,at(48,Z),Z]],[-1,0,0],'pit'));
     patch(k,[[L,back,Lo],[48,back,Lo],[48,back,20],[L,back,20]],[0,-1,0],'pit');
 }
 
 const bodies={
     north(k) {
         block(k,11.4,61,-1);
-        frame(k,f=>61+f,65.4,{rails:[[L,0,10.9],[L,59.1,64]],bars:[[1.2,19,Rt-8],[62.4,19,23.9],[62.4,48.1,Rt-8]],low:Lo});
-        seal(k,9,48,48.02);
+        frame(k,f=>61+f,65.4,{rails:[[L,0,64]],bars:[[1.2,19,Rt-8],[62.4,19,23.9],[62.4,48.1,Rt-8]],low:Lo});
+        seal(k,9,48,48.02,11.4);
     },
     south(k) {
         block(k,61,110.6,1);
@@ -110,21 +122,38 @@ const bodies={
         seal(k,61,96,96.02);
     },
 };
-const list=(of,tags)=>Object.entries(tags).map(([tag,cell])=>({cells:{[tag]:[0,0,0]},at:[0,0,0],shape:{of,cell}}));
+const north=grid('56F',`
+    .   .   44
+    .   .   246
+    229 228 227
+    248 .   248
+    248 .   248
+    223 .   221`,`
+    43  255 254
+    241 237 233
+    217 219 212
+    218 220 211
+    215 216 210
+    214 213 209`);
+const south=grid('56F',`
+    .   252 249
+    .   .   248
+    .   .   247
+    .   .   246
+    251 250 245`,`
+    244 240 236
+    243 239 235
+    242 238 234
+    241 237 233
+    232 231 230`);
 
 export default {
     name:'Missile gantry',
-    placed:52,
-    copies:[
-        ...list('north',{'56F44':[2,0,0],'56F43':[0,0,1],'56F255':[1,0,1],'56F254':[2,0,1],'56F246':[2,1,0],'56F241':[0,1,1],'56F237':[1,1,1],'56F233':[2,1,1],
-            '56F229':[0,2,0],'56F228':[1,2,0],'56F227':[2,2,0],'56F217':[0,2,1],'56F219':[1,2,1],'56F212':[2,2,1],
-            '56F248':[2,3,0],'56F218':[0,3,1],'56F220':[1,3,1],'56F211':[2,3,1],'56F215':[0,4,1],'56F216':[1,4,1],'56F210':[2,4,1],
-            '56F223':[0,5,0],'56F221':[2,5,0],'56F214':[0,5,1],'56F213':[1,5,1],'56F209':[2,5,1]}),
-        ...list('south',{'56F252':[1,0,0],'56F249':[2,0,0],'56F247':[2,2,0],'56F244':[0,0,1],'56F240':[1,0,1],'56F236':[2,0,1],
-            '56F243':[0,1,1],'56F239':[1,1,1],'56F235':[2,1,1],'56F242':[0,2,1],'56F238':[1,2,1],'56F234':[2,2,1],
-            '56F251':[0,4,0],'56F250':[1,4,0],'56F245':[2,4,0],'56F232':[0,4,1],'56F231':[1,4,1],'56F230':[2,4,1]}),
-    ],
+    placed:2,
+    copies:[{cells:north,at:[0,0,0],shape:{end:'north'}},{cells:south,at:[0,0,0],shape:{end:'south'}}],
+    // Some low tiles on the far side are missing. `seal` closes the block there.
+    trim:.12,
     look:{...hides,wall:28,top:236,steel:28,bore:52,pit:243,rod:226,piston:133},
     surface:key=>key in hides ? 'leather' : key==='rod' ? 'chrome' : key==='pit' ? 'matte' : key==='piston' ? 'paint' : 'steel',
-    build:(k,{of,cell})=>slice(k,'gantry '+of,bodies[of],cell),
+    build:(k,{end})=>bodies[end](k),
 };

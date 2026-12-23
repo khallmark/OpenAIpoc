@@ -1,5 +1,5 @@
 // Helpers shared by the UFO fittings.
-import {build, clip, tall} from '../../shapes.js';
+import {tall} from '../../shapes.js';
 
 // A bone or stalk through [x, y, height, radius] knots, sampled `steps` times
 // between them and rounded at both ends.
@@ -37,22 +37,9 @@ export function skin(k,rings,ink) {
     for (const [i,way] of [[0,-1],[last,1]]) patch(k,rings[i],turn(rings[i]).map(v=>v*facing*way),ink(Math.min(i,last-1),-1));
 }
 
-// Some sprites belong to a different object in each tileset, so no list of
-// tiles fits them all. Such an object is drawn whole, and every sprite gets
-// the part that lies in its own tile.
-const bodies=new Map();
-export function slice(k,name,draw,cell) {
-    if (!bodies.has(name)) bodies.set(name,build(draw,null,true)[0].faces);
-    const size=[24,24,20], low=cell.map((v,i)=>v*size[i]);
-    for (const {points,normal,ink} of bodies.get(name)) {
-        let poly=points;
-        for (let axis=0;axis<3 && poly.length;axis++) {
-            poly=clip(poly,axis,low[axis],1);
-            if (poly.length) poly=clip(poly,axis,low[axis]+size[axis]-(axis===2 ? 1e-4 : 0),-1);
-        }
-        if (poly.length>2) patch(k,poly.map(p=>p.map((v,i)=>v-low[i])),[normal[0],normal[1],normal[2]/tall],ink);
-    }
-}
+// Sprites in map order along one axis, on floor `z` and from tile `first`.
+export const row=(axis,tags,z=0,[x,y]=[0,0])=>
+    Object.fromEntries(tags.map((tag,i)=>[tag,axis==='x' ? [x+i,y,z] : [x,y+i,z]]));
 
 // The mottled hide of the hulls, in patches a few units wide.
 const tones=['hide','hide','moss','rust','hide','moss','rust'];

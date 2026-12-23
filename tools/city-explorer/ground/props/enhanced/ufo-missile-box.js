@@ -1,7 +1,7 @@
 // A missile box sunk in a UFO's roof: a hatch of hull hide lifts a rack of
 // red-tipped missiles clear of a steel tray. Two by two tiles, opening to +x.
 import {tall} from '../../shapes.js';
-import {hide, hides, skin, slice} from './ufo-parts.js';
+import {hide, hides, skin} from './ufo-parts.js';
 
 const S=19.5, slope=Math.atan2(10.2*tall,38), [c,s]=[Math.cos(slope),Math.sin(slope)];
 // Along the hatch from its hinge, across it, and out from its face.
@@ -34,21 +34,19 @@ function box(k) {
     k.tube([[-19,-19,6.9],[-19,19,6.9]],.75,'rim',4);
 }
 
-const yaws={open0:0,open90:90,open180:180,open270:270};
-const whole=name=>k=>k.at([24,24,0],yaws[name],()=>box(k));
-const draw=(k,{of,cell})=>cell ? slice(k,'missile box '+of,whole(of),cell) : box(k);
-const tiles=tags=>Object.fromEntries(tags.map((tag,i)=>[tag,[i&1,i>>1,0]]));
-const full=(tags,yaw)=>({cells:tiles(tags),at:[24,24,0],yaw,shape:{of:'whole'}});
-const parts=(of,list)=>list.map(([tag,x,y])=>({cells:{[tag]:[0,0,0]},at:[0,0,0],shape:{of,cell:[x,y,0]}}));
+const tray=(tags,yaw,swaps={})=>({cells:Object.fromEntries(tags.map((tag,i)=>[tag,[i&1,i>>1,0]])),at:[24,24,0],yaw,swaps});
 
 export default {
     name:'Roof missile box',
-    placed:250,
-    // UFO 3 and UFO 7 share some sprites of the boxes that open to +x and -x.
-    copies:[full(['53F203','53F202','53F221','53F201'],90),full(['53F196','53F194','53F195','53F193'],270),full(['57F183','57F181','57F182','57F180'],270),
-        ...parts('open0',[['53F207',0,0],['53F205',1,0],['53F206',0,1],['53F204',1,1],['57F191',1,1]]),
-        ...parts('open180',[['53F200',0,0],['53F198',1,0],['53F199',0,1],['53F197',1,1],['57F185',1,0],['57F186',0,1]])],
+    placed:100,
+    // UFO 7 has its own version of some sprites.
+    copies:[
+        tray(['53F207','53F205','53F206','53F204'],0,{'57F191':'53F204'}),
+        tray(['53F203','53F202','53F221','53F201'],90),
+        tray(['53F200','53F198','53F199','53F197'],180,{'57F185':'53F198','57F186':'53F199'}),
+        tray(['53F196','53F194','53F195','53F193'],270,{'57F183':'53F196','57F181':'53F194','57F182':'53F195','57F180':'53F193'}),
+    ],
     look:{...hides,wall:52,floor:236,rim:234,rack:243,tip:216},
     surface:key=>key in hides ? 'leather' : key==='tip' ? 'plastic' : key==='rack' ? 'paint' : 'steel',
-    build:draw,
+    build:box,
 };
