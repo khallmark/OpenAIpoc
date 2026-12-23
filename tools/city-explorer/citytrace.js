@@ -14,9 +14,11 @@ const rays=`
 vec4 rayTexel(highp sampler2D data, int i) { return texelFetch(data,ivec2(i%${WIDTH},i/${WIDTH}),0); }
 uniform sampler2D rayNodes, rayTriangles, rayParts, rayPaint, atlas, materials, street;
 uniform ivec2 raySpan;
-uniform float night, alienMap; // 1 in the Alien Dimension: no panes, but bright lava.
+uniform float night, alienMap; // 1 in the Alien Dimension: no panes, but lava and crystals.
+// Lava and crystals keep some of their glow by day, as in the viewer.
+float dark() { return max(night,.4*alienMap); }
 int lampSlots() { return textureSize(street,0).x/400; }
-struct Hit { float t; vec3 normal; vec2 uv; float plain, tube, height; };
+struct Hit { float t; vec3 normal; vec2 uv; float plain, tube, height, kind; }; // kind: the numbers of alien/shapes.mjs
 bool boxMet(vec3 from, vec3 inverse, vec3 low, vec3 high, float far) {
     vec3 a=(low-from)*inverse, b=(high-from)*inverse, n=min(a,b), f=max(a,b);
     return max(max(n.x,n.y),max(n.z,0.))<=min(min(f.x,f.y),min(f.z,far));
@@ -61,7 +63,7 @@ bool follow(vec3 o, vec3 d, float reach, bool any, bool front, out Hit hit) {
             vec4 ab=rayTexel(rayPaint,2*i), c=rayTexel(rayPaint,2*i+1);
             best=t; found=true;
             vec3 n=turned(normalize(cross(u*AXES,v*AXES)),k);
-            hit=Hit(t*reach,dot(n,d)>0. ? -n : n,ab.xy+x*(ab.zw-ab.xy)+y*(c.xy-ab.xy),c.z,mesh.z,from.z+ray.z*t);
+            hit=Hit(t*reach,dot(n,d)>0. ? -n : n,ab.xy+x*(ab.zw-ab.xy)+y*(c.xy-ab.xy),c.z,mesh.z,from.z+ray.z*t,c.w);
         }
     }
     return found;
@@ -85,9 +87,9 @@ vec4 litOf(vec3 c, float mask, Hit hit, vec3 p, float blur) {
         vec4 l=texelFetch(street,ivec2(cell.x*lampSlots()+i,cell.y),0)*255.;
         if (l.w==0.) break;
         vec3 v=vec3(vec2(cell)*8.+4.+(l.xy-128.)*.5,l.z)-p;
-        if (length(v.xy)<3.5 && abs(v.z)<1.1) return vec4(1.,.8,.5,3.);
+        if (length(v.xy)<3.5 && abs(v.z)<1.1) return vec4(1.,.8,.5,6.);
     }
-    if (alienMap>0.) return vec4(c,2.2*smoothstep(.86,.97,c.r)*smoothstep(.35,.6,c.r-c.b));
+    if (alienMap>0.) return vec4(c,hit.kind==3. ? 4.5*smoothstep(.3,.6,c.r-c.b) : hit.kind==4. ? 1.2 : 0.);
     float u=abs(n.x)>abs(n.y) ? p.y : p.x;
     vec2 pane=vec2(u/5.,p.z/6.), edge=abs(fract(pane)-.5);
     float inner=(1.-smoothstep(.33,.46,edge.x))*(1.-smoothstep(.25,.38,edge.y));
@@ -100,15 +102,17 @@ vec4 litOf(vec3 c, float mask, Hit hit, vec3 p, float blur) {
     float on=source*panes*(1.-smoothstep(.08,.35,abs(n.z)))*step(21.,p.z);
     return vec4(mix(vec3(1.,.38,.06),vec3(1.,.81,.37),seed),2.2*on);
 }
+// The alien paint is already evened out, so it keeps closer to its palette.
+vec3 painted(vec3 c, float shade) { return alienMap>0. ? min(vec3(1.),c*mix(1.,shade*1.992,.3))*vec3(.8,.84,.9) : min(vec3(1.),c*shade*1.992); }
 void look(Hit hit, vec3 at, out vec3 albedo, out vec3 glow) {
     vec3 c=texelFetch(atlas,ivec2(hit.uv),0).rgb;
     vec4 m=texelFetch(materials,ivec2(hit.uv),0), lit=litOf(c,m.a,hit,at/AXES,0.);
-    albedo=linear(hit.plain>0. ? c : min(vec3(1.),c*m.b*1.992));
-    glow=night*lit.rgb*lit.rgb*lit.w*2.4;
+    albedo=linear(hit.plain>0. ? c : painted(c,m.b));
+    glow=dark()*lit.rgb*lit.rgb*lit.w*2.4;
 }
-void lampAt(int i, vec3 at, out vec4 lamp, out vec4 glow) {
+void lampAt(int i, vec3 at, out vec4 lamp, out vec3 glow) {
     ivec2 cell=ivec2(floor(at.xy/8.));
-    lamp=vec4(at+vec3(0.,0.,40.),1.); glow=vec4(0.);
+    lamp=vec4(at+vec3(0.,0.,40.),1.); glow=vec3(0.);
     if (night<=0. || any(lessThan(cell,ivec2(0))) || any(greaterThan(cell,ivec2(399)))) return;
     vec4 l=texelFetch(street,ivec2(cell.x*lampSlots()+i,cell.y),0)*255.;
     if (l.w<1.) return;
@@ -116,8 +120,9 @@ void lampAt(int i, vec3 at, out vec4 lamp, out vec4 glow) {
     vec3 p=vec3(vec2(cell)*8.+4.+(l.xy-128.)*.5,l.z-1.6), v=p-at/AXES;
     float far=length(v);
     lamp=vec4(p*AXES,.7);
-    glow=vec4(night*vec3(1.,.47,.15)*105.*smoothstep(.15,.85,v.z/max(.01,far))*(1.-smoothstep(18.,35.,far)),.6);
-}`;
+    glow=night*vec3(1.,.44,.13)*340.*smoothstep(.1,.75,v.z/max(.01,far))*(1.-smoothstep(16.,35.,far));
+}
+float housing(vec3 lamp, vec3 d) { return .6; }`;
 
 const projection=`
 // The viewer's overview camera, backwards. Its depth mixes unscaled heights.
@@ -133,9 +138,12 @@ vec3 clipOf(vec3 p, vec4 turn, vec2 size, vec2 shift) {
     return vec3(vec2(dot(v.xy,vec2(turn.y,-turn.x)),v.z*c-depth*turn.z)*size+shift,-(depth*c+v.z*turn.z)/5000.);
 }`;
 
-const world={rise:RISE, projection, rays, rough:'.012', strips:false, normals:true, sky:`
+const world={rise:RISE, projection, rays, rough:'.012', level:'.03', seen:'.35',
+    // Lava lies level with the rock, so no ray from the rock meets it. The viewer
+    // has already spread its light, and that of the crystals, through the map.
+    ambient:`    if (alienMap>0.) { vec3 spill=texture(bounce,(place.xyz+n*8.)/vec3(3200.,3200.,192.)).rgb; fill+=(.1+.9*night)*spill*spill*3.; }`, strips:false, normals:true, sky:`uniform sampler3D bounce;
 vec3 skyAt(vec3 d, bool seen) {
-    vec3 c=mix(sky*2.2+night*vec3(.05,.04,.06),sky*.8,pow(clamp(d.z,0.,1.),.45));
+    vec3 c=mix(fill*1.6+night*vec3(.03,.024,.036),fill*.8,pow(clamp(d.z,0.,1.),.45));
     if (d.z<0.) c*=.3;
     if (seen) c+=sunTint*4.*smoothstep(.9985,.9995,dot(d,sun));
     return c;
@@ -194,22 +202,23 @@ void main() {
         if (texel<1.) c=mix(reconstruct(hit.uv),c,smoothstep(.4,1.,texel));
     }
     vec4 m=textureLod(materials,hit.uv/size,0.);
-    vec3 own=hit.plain>0. ? c : min(vec3(1.),c*m.b*1.992);
+    vec3 own=hit.plain>0. ? c : painted(c,m.b);
     // The surface families the viewer uses for its own reflections.
     float glass=glassOf(c), leaf=smoothstep(.015,.12,c.g-max(c.r,c.b));
     float road=smoothstep(.68,.96,n.z)*(1.-smoothstep(20.,25.,p.z))*(1.-leaf)*(1.-glass);
-    float metal=max(smoothstep(.45,.85,min(c.r,c.b)),smoothstep(.24,.52,c.r-c.b))*(1.-road)*(1.-leaf)*(1.-glass);
+    float metal=max(smoothstep(.45,.85,min(c.r,c.b)),smoothstep(.24,.52,c.r-c.b)*smoothstep(.35,.6,c.g))*(1.-road)*(1.-leaf)*(1.-glass);
+    if (alienMap>0.) { glass=.8*float(hit.kind==4.); leaf=road=0.; metal=.15*float(hit.kind==5.); }
     float level=road*step(.96,n.z);
     float pool=level*smoothstep(.38,.72,.65*noise(p.xy*.045)+.35*noise(p.yx*.13));
     float base=min(.9,polish*(.3*glass+.1*metal+wet*(.14*level+.42*pool)+(1.-wet)*.02*level));
     vec4 lit=litOf(c,m.a,hit,p,smoothstep(.12,.45,texel*.2));
-    float on=min(1.,lit.w)*night;
+    float on=min(1.,lit.w)*dark();
     // Keep the viewer's relief, but let still water and glass lie flat.
     vec3 seen=texelFetch(seenNormals,px,0).rgb*2.-1.;
     if (dot(seen,seen)>.5 && dot(normalize(seen),n)>.4) n=normalize(mix(n,normalize(seen),.65*(1.-max(glass,level))));
     float fresnel=base+(1.-base)*pow(1.-clamp(dot(n,eye),0.,1.),5.)*min(1.,base*6.);
     paint=vec4(mix(sqrt(linear(own)),lit.rgb,on),fresnel*(1.-.8*on));
-    place.w=night*lit.w*1.6*step(.001,on);
+    place.w=dark()*lit.w*.75*step(.001,on);
     facing=packed(n);
 }`;
 
@@ -235,7 +244,7 @@ function build(instances, tube) {
                 for (const i of list) {
                     const at=24*i;
                     for (const j of [0,8,16]) triangles.push(v[at+j],v[at+j+1],v[at+j+2],0);
-                    paint.push(v[at+4],v[at+5],v[at+12],v[at+13],v[at+20],v[at+21],v[at+6],0);
+                    paint.push(v[at+4],v[at+5],v[at+12],v[at+13],v[at+20],v[at+21],v[at+6],v[at+7]);
                 }
                 return first*8+list.length;
             },4);
@@ -253,7 +262,7 @@ function build(instances, tube) {
 
 export function createCityTracer(gl, state, {instances,tube,alien,fragment,lampSlots,tools}) {
     const {head,balls}=tools, reconstruct=fragment.match(/vec3 reconstruct\([^]*?\n}/)[0];
-    const core=createCore(gl,state,{...world,lamps:lampSlots},surface(head,balls,reconstruct),{atlas:0,materials:5,street:7});
+    const core=createCore(gl,state,{...world,lamps:lampSlots},surface(head,balls,reconstruct),{atlas:0,materials:5,street:7,bounce:9});
     let scene, anchor, anchored, frames=0;
     function upload(data) {
         const height=Math.max(1,Math.ceil(data.length/4/WIDTH)), padded=new Float32Array(WIDTH*height*4), texture=gl.createTexture(), unit=gl.getParameter(gl.ACTIVE_TEXTURE);
@@ -283,15 +292,16 @@ export function createCityTracer(gl, state, {instances,tube,alien,fragment,lampS
             if (state.at) anchor=state.at;
             else if (spot!==anchored) { anchored=spot; anchor=[x,y,Math.max(17,z-20)]; }
             const stage=staging(state.show,state.clock ?? performance.now()/1000,anchor,1.7,RISE);
-            const lights=stage.lights.map(l=>({...l,at:metric(l.at),rgb:l.rgb.map(c=>c*.45)}));
+            const lights=stage.lights.map(l=>({...l,at:metric(l.at),rgb:l.rgb.map(c=>c*.6)}));
             for (const {position,tail,color,radius,intensity} of light.lights)
-                if (intensity>.01) lights.push({at:metric(position),tail:tail && metric(tail),r:Math.min(8,2+radius*.04),rgb:color.map(c=>c*c*intensity*radius*32)});
+                if (intensity>.01) lights.push({at:metric(position),tail:tail && metric(tail),r:Math.min(8,2+radius*.04),rgb:color.map(c=>c*c*intensity*radius*48)});
             const night=light.night, dim=state.room ?? 1;
             const view={angle:[Math.cos(yaw),Math.sin(yaw),Math.sin(tilt),Math.cos(tilt)],scale:[2*zoom/w,2*zoom/h],pan:[0,0]};
             gl.disable(gl.CULL_FACE);
             const drawn=core.draw({view:{...view,center:[x,y,z]},viewport,center:[x,y,z],texel:w/(zoom*viewport[0]),lights,balls:stage.balls.map(b=>({...b,at:metric(b.at)})),
                 moving:lights.length>0,stamp:[light.night,light.wet,light.sun],trees:scene.trees,screen:{image,seenNormals,sceneDepth},polish:state.polish ?? 1,
-                sky:light.sky.map(c=>c**2.2*dim*(1.25-.45*night)),sun:light.sun,sunTint:light.sunColor.map(c=>c**1.4*dim*(3.2-2.3*night)),
+                sky:light.sky.map((c,i)=>(c**2.2+(alien ? night*[.12,.085,.21][i] : 0))*dim*(.62+.7*night)*(light.wet ? 1.2 : 1)),sun:light.sun,
+                sunTint:light.sunColor.map(c=>c**(alien ? 1 : 1.4)*dim*(3.1-2.2*night)*(light.wet ? .55 : 1)),
                 values:{raySpan:{ints:scene.span},night,alienMap:+!!alien,wet:+!!light.wet,puffCount:{int:0},peopleCount:{int:0}}});
             gl.enable(gl.CULL_FACE);
             return drawn;
