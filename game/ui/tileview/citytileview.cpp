@@ -446,9 +446,13 @@ void CityTileView::render()
 			{
 				auto camera = this->sceneCamera(centerPos.z);
 				camera.center -= Vec3<double>{20, 20, 1} * Vec3<double>(map.voxelMapSize);
-				scene3d = tilePlugin->scene(
-				    r, state, dpySize, camera, *pal,
-				    {dynamicLight, weather, *day_palette, *twilight_palette}, sceneCount);
+				Vec3<float> place;
+				if (subject && subject->tileObject)
+					place = subject->tileObject->getDrawCenter();
+				scene3d = tilePlugin->scene(r, state, dpySize, camera, *pal,
+				                            {dynamicLight, weather, *day_palette, *twilight_palette,
+				                             subject && subject->tileObject ? &place : nullptr},
+				                            sceneCount);
 				vehiclesDrawn = scene3d ? sceneCount.vehicles : 0;
 			}
 			bool modeled = tilePlugin && !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&

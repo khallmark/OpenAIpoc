@@ -79,6 +79,9 @@ class TileView : public Stage, public TileTransform
 	// The segment under a screen position, from the top of the map to the bottom, and
 	// clipped to it: at a low angle the ends lie far outside.
 	std::pair<Vec3<float>, Vec3<float>> clickRay(Vec2<float> screen) const;
+	// The next stretch of this line, from 0 to 1, without the models that have faded.
+	std::pair<float, float> solid(Vec3<double> start, Vec3<double> way, double from,
+	                              double to) const;
 	// The camera in voxels, centered on the middle of the screen at this height.
 	CityCamera sceneCamera(float z) const;
 	void drawIsometric(Renderer &renderer, TileObject &object, Vec2<float> position, bool visible,

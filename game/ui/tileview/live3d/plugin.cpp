@@ -23,6 +23,14 @@ std::vector<int> owners(const CityMesh &mesh)
 {
 	std::vector<int> owner(100000, -1), reach(100000, INT_MAX);
 	std::vector<int> touched;
+	const auto own = [&](int cell)
+	{ return mesh.layout[cell] && mesh.scene.parts[cell] != City3D::Part::Original; };
+	for (int cell = 0; cell < 100000; cell++)
+		if (own(cell))
+		{
+			owner[cell] = cell;
+			reach[cell] = 0;
+		}
 	for (const auto &item : mesh.scene.instances)
 	{
 		touched.clear();
@@ -56,16 +64,13 @@ std::vector<int> owners(const CityMesh &mesh)
 		}
 		std::sort(touched.begin(), touched.end());
 		touched.erase(std::unique(touched.begin(), touched.end()), touched.end());
-		const auto own = [&](int cell)
-		{ return mesh.layout[cell] && mesh.scene.parts[cell] != City3D::Part::Original; };
 		for (int cell : touched)
 			for (int other : touched)
 			{
 				if (!own(other))
 					continue;
 				const int x = cell % 100 - other % 100, y = cell / 100 % 100 - other / 100 % 100,
-				          z = cell / 10000 - other / 10000,
-				          distance = own(cell) ? cell != other : x * x + y * y + z * z;
+				          z = cell / 10000 - other / 10000, distance = x * x + y * y + z * z;
 				if (distance < reach[cell])
 				{
 					reach[cell] = distance;
@@ -77,20 +82,44 @@ std::vector<int> owners(const CityMesh &mesh)
 }
 
 // The mesh leaves out what the part above hides. Add the tops of solid tiles under other tiles,
-// or the city would be open there when that part goes.
+// or the city would be open there when that part goes or fades.
 void cover(CityMesh &mesh)
 {
 	std::vector<bool> solid(mesh.tiles.size());
 	for (size_t i = 1; i < solid.size(); i++)
 		solid[i] = (mesh.tiles[i].solid >> 15 * 1024).count() == 1024;
-	for (int p = 0; p < 90000; p++)
+	const auto hidden = [&](int p)
 	{
 		const int id = mesh.layout[p];
-		if (id && solid[id] && mesh.layout[p + 10000] &&
-		    mesh.scene.parts[p] == City3D::Part::Original &&
-		    mesh.scene.parts[p + 10000] == City3D::Part::Original)
-			mesh.faces.push_back(
-			    {{p % 100, p / 100 % 100, p / 10000}, id, 4, 16, 0, 0, 32, 32, id});
+		return id && solid[id] && mesh.layout[p + 10000] &&
+		       mesh.scene.parts[p] == City3D::Part::Original;
+	};
+	// A hand-made model may lie in the plane of the ground that it hides. That ground stays a
+	// voxel lower.
+	const auto low = [&](int p)
+	{ return p < 10000 && hidden(p) && mesh.scene.parts[p + 10000] != City3D::Part::Original; };
+	for (int p = 0; p < 90000; p++)
+	{
+		if (!hidden(p))
+			continue;
+		const Vec3<int> cell{p % 100, p / 100 % 100, p / 10000};
+		const int id = mesh.layout[p];
+		const auto add = [&](int direction, int plane, int v, int height)
+		{ mesh.faces.push_back({cell, id, direction, plane, 0, v, 32, height, id}); };
+		if (mesh.scene.parts[p + 10000] == City3D::Part::Original)
+			add(4, 16, 0, 32);
+		if (!low(p))
+			continue;
+		add(4, 15, 0, 32);
+		// Close the step up to the ground around it.
+		if (cell.x > 0 && !low(p - 1))
+			add(0, 0, 15, 1);
+		if (cell.x < 99 && !low(p + 1))
+			add(1, 32, 15, 1);
+		if (cell.y > 0 && !low(p - 100))
+			add(2, 0, 15, 1);
+		if (cell.y < 99 && !low(p + 100))
+			add(3, 32, 15, 1);
 	}
 }
 
@@ -288,6 +317,8 @@ struct View
 			    (object.type && object.mountCount >= 0))
 				all.push_back(frame.seconds);
 		}
+		for (int i = 0; i < frame.fadeCount; i++)
+			all.insert(all.end(), {double(frame.fades[i].number), frame.fades[i].opacity});
 		for (int i = 0; i < frame.lightCount; i++)
 		{
 			const auto &light = frame.lights[i];
@@ -353,6 +384,7 @@ struct View
 				falling.push_back({cell, cell / 10000 * 16 + 8 - object.position[2]});
 			object.sprite.rgba = nullptr;
 		}
+		const std::vector<OAFade> fades(frame.fades, frame.fades + frame.fadeCount);
 		bool drawn = false;
 		const std::function<void()> objects = [&]
 		{ drawn = fleet->draw(frame, camera, dynamic ? &light : nullptr, *city->ground); };
@@ -366,7 +398,7 @@ struct View
 		if (!gpu.render(city->mesh, camera, size, palette, nullptr,
 		                {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
 		                 dynamic ? &light : nullptr, city->light.get(), focus, &finish, &pixels,
-		                 &gone, &city->owner, &falling}) ||
+		                 &gone, &city->owner, &falling, frame.faded, &fades}) ||
 		    !drawn || !finished)
 		{
 			std::cerr << "Live 3D: GLES3 pass unavailable, using the classic view\n";

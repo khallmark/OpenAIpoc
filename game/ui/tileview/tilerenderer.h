@@ -136,12 +136,25 @@ extern "C"
 		OA_STORM
 	};
 
+	// A model of the city that is transparent, because it hides what the view follows.
+	typedef struct OAFade
+	{
+		int32_t number; // where it stands, see OASceneFrame::faded
+		float opacity;
+	} OAFade;
+
 	typedef struct OASceneFrame
 	{
 		OACityFrame city; // originX and originY are unused
 		// Orthographic. 45, 30 and sqrt(2) reproduce the classic projection. The city keeps
 		// its full height from every angle, whatever it hides.
 		double yaw, pitch, scale, center[3];
+		// 100 x 100 x 10 like the layout: which of these models each part belongs to, or zero.
+		// Null when there are none. The farthest from the viewer comes first. Only their outer
+		// surface shows, never the inside.
+		const uint8_t *faded;
+		const OAFade *fades;
+		int32_t fadeCount;
 		OASceneObject *objects;
 		int32_t objectCount;
 		// Light the city by the game's clock instead of by its fading palette. The weather

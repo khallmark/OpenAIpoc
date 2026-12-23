@@ -2,6 +2,7 @@
 
 #include "game/ui/tileview/citylight.h"
 #include "game/ui/tileview/citymesh.h"
+#include "game/ui/tileview/tilerenderer.h"
 #include <array>
 #include <functional>
 #include <iosfwd>
@@ -71,6 +72,9 @@ class CityGL
 		// With `gone`: which of its parts are still falling. They cast their old shadow until the
 		// last is down.
 		const std::vector<Falling> *falling = nullptr;
+		// With `gone`: OASceneFrame::faded and its fades.
+		const uint8_t *faded = nullptr;
+		const std::vector<OAFade> *fades = nullptr;
 	};
 	// Tell a shader with NEARBY_LIGHT about the frame's shots and blasts.
 	static void nearby(unsigned program, const CityLight &light);
