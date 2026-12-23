@@ -39,6 +39,19 @@ test("every historical Ground weapon has a drawable comparison", async () => {
   }
 });
 
+test("the effect shapes are complete", () => {
+  const { json } = parse(readFileSync(new URL("effects.glb", import.meta.url)));
+  // Flat, except the jet, which leaves the origin along -Z, and the round ones.
+  const boxes = { flame: [[-1, 1], [-0.866, 0.866], [-1, 0]], flash: [[-1, 1], [-1, 1], [-1, 1]], ring: [[-1, 1], [0, 0], [-1, 1]], shield: [[-1, 1], [-1, 1], [-1, 1]] };
+  assert.deepEqual(json.nodes.map((n) => n.name).sort(), Object.keys(boxes));
+  for (const n of json.nodes) {
+    assert.deepEqual(Object.keys(n).sort(), ["mesh", "name"], `${n.name} is moved or has parts`);
+    const [{ attributes, indices }, ...more] = json.meshes[n.mesh].primitives, { min, max } = json.accessors[attributes.POSITION];
+    assert.ok(!more.length && indices >= 0 && "NORMAL" in attributes && "TEXCOORD_0" in attributes, n.name);
+    boxes[n.name].forEach(([low, high], k) => assert.ok(Math.abs(min[k] - low) < 0.005 && Math.abs(max[k] - high) < 0.005, `${n.name}: ${min} to ${max}`));
+  }
+});
+
 test("packing and parsing keep a model valid", () => assert.equal(broken("lancer-7000", () => {}), ""));
 
 const cases = [

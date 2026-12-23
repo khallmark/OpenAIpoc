@@ -1,5 +1,6 @@
 // Moving parts and light of vehicle equipment, for every viewer that shows it.
 //
+//   const createEffects = await openEffects();                     // once
 //   const effects = createEffects(craft, [...fitted equipment]);
 //   effects.pose(time, { throttle, burner, shot, active, hit });   // each frame
 //
@@ -16,7 +17,7 @@
 // looks are this project's own. Taken from the game: a cloaked craft is drawn
 // at 95/255 opacity, 1.5 s after its last shot; a muzzle flashes in the colour
 // of its shot; and shields are blue, like the one of the battlescape.
-import { T } from "./stage.js";
+import { T, openGLB } from "./stage.js";
 
 const CLOAK = { opacity: 95 / 255, delay: 1.5 };
 // One turn a second. A fan has up to 22 equal blades, so at 60 frames a second it
@@ -84,31 +85,16 @@ const PICTURES = {
   }),
 };
 
-/** Flat pieces that face several ways, so a soft picture fills a volume. */
-function planes(list) {
-  const position = [], uv = [], normal = [], index = [];
-  for (const corners of list) {
-    const n = position.length / 3, [a, b, , d] = corners.map((p) => new T.Vector3(...p)), up = b.sub(a).cross(d.sub(a)).normalize();
-    corners.forEach((p, i) => { position.push(...p); uv.push(...[[0, 0], [1, 0], [1, 1], [0, 1]][i]); normal.push(...up); });
-    index.push(n, n + 1, n + 2, n, n + 2, n + 3);
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute("position", new T.Float32BufferAttribute(position, 3));
-  g.setAttribute("normal", new T.Float32BufferAttribute(normal, 3));
-  g.setAttribute("uv", new T.Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  return g;
+/** Loads the shapes in effects.glb, then resolves to `createEffects`. They are
+ *  `flame`, a jet from the origin along -Z; `flash`, crossed planes for a round
+ *  light; `ring`, a flat square; and `shield`, a ball. All have a radius of one. */
+export async function openEffects() {
+  const { scene } = await openGLB("effects", new URL("./", import.meta.url).href);
+  const shapes = Object.fromEntries(scene.children.map((mesh) => [mesh.name, mesh.geometry]));
+  return (model, fitted) => createEffects(shapes, model, fitted);
 }
-// A jet from the origin along -Z, one unit long and one in radius.
-const jet = () => planes([0, 1, 2].map((k) => {
-  const x = Math.cos((k * Math.PI) / 3), y = Math.sin((k * Math.PI) / 3);
-  return [[-x, -y, 0], [x, y, 0], [x, y, -1], [-x, -y, -1]];
-}));
-const burst = () => planes([[[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0]], [[0, -1, -1], [0, -1, 1], [0, 1, 1], [0, 1, -1]], [[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]]]);
-const disc = () => planes([[[-1, 0, -1], [1, 0, -1], [1, 0, 1], [-1, 0, 1]]]);
-const ball = () => new T.SphereGeometry(1, 32, 20);
 
-export function createEffects(model, fitted = []) {
+function createEffects(shapes, model, fitted = []) {
   const root = model.root, items = [model, ...fitted].filter((m) => m.info.kind === "pod"), maps = {};
   root.updateMatrixWorld(true);
   const home = new T.Matrix4().copy(root.matrixWorld).invert();
@@ -142,10 +128,9 @@ export function createEffects(model, fitted = []) {
   }
 
   const fans = [], jets = [], glows = [], halos = [], guns = [], working = [];
-  const shapes = { jet: jet(), burst: burst() };
   /** A flame at `at` along -Z of its parent, for a nozzle of radius r. */
   function burn(parent, at, r, core) {
-    const j = { r, core, hot: light(parent, shapes.jet, "plume", JET), fire: light(parent, shapes.jet, "plume", FIRE), rim: light(parent, shapes.burst, "spot", JET), lamp: lamp(parent, JET, r * 26) };
+    const j = { r, core, hot: light(parent, shapes.flame, "plume", JET), fire: light(parent, shapes.flame, "plume", FIRE), rim: light(parent, shapes.flash, "spot", JET), lamp: lamp(parent, JET, r * 26) };
     for (const part of [j.hot, j.fire, j.rim]) part.position.copy(at);
     j.lamp.position.copy(at).z -= r * 3;
     jets.push(j);
@@ -184,7 +169,7 @@ export function createEffects(model, fitted = []) {
       if (!shown) continue;
       for (const o of own.filter((o) => lit.includes(o.material))) {
         o.geometry.computeBoundingSphere();
-        const { center, radius } = o.geometry.boundingSphere, halo = light(o, shapes.burst, "spot", color);
+        const { center, radius } = o.geometry.boundingSphere, halo = light(o, shapes.flash, "spot", color);
         halo.position.copy(center);
         halo.scale.setScalar(Math.max(0.3, radius * 1.5));
         halos.push({ halo, gun });
@@ -195,7 +180,7 @@ export function createEffects(model, fitted = []) {
       const moving = launcher || beam ? [] : nodes.filter((o) => o.name === "gun" || (o.name === id && called(/^saddle$/).length));
       const size = 0.5 + 0.055 * Math.abs(tip.position.z) + (launcher ? 0.25 : 0);
       const flashes = across.map((x) => {
-        const f = { ball: light(tip.parent, shapes.burst, "spot", spark), jet: light(tip.parent, shapes.jet, "plume", spark) };
+        const f = { ball: light(tip.parent, shapes.flash, "spot", spark), jet: light(tip.parent, shapes.flame, "plume", spark) };
         for (const part of Object.values(f)) part.position.set(x, tip.position.y, tip.position.z);
         f.jet.rotation.y = Math.PI; // forwards
         return f;
@@ -214,23 +199,23 @@ export function createEffects(model, fitted = []) {
       const parts = { ...d, item };
       const cover = half.clone().multiplyScalar(1.28).max(new T.Vector3(1, 1, 1).multiplyScalar(half.length() * 0.42));
       if (d.look === "shield") {
-        parts.shell = light(root, ball(), "net", d.color);
+        parts.shell = light(root, shapes.shield, "net", d.color);
         parts.shell.position.copy(middle);
         parts.shell.scale.copy(cover);
       } else if (d.look === "jump") {
-        parts.star = light(root, shapes.burst, "spot", d.color);
-        parts.ring = light(root, disc(), "ring", d.color);
+        parts.star = light(root, shapes.flash, "spot", d.color);
+        parts.ring = light(root, shapes.ring, "ring", d.color);
         for (const p of [parts.star, parts.ring]) p.position.copy(middle);
       } else if (d.look === "waves") {
-        parts.rings = [0, 1, 2].map(() => light(root, disc(), "ring", d.color));
+        parts.rings = [0, 1, 2].map(() => light(root, shapes.ring, "ring", d.color));
         for (const p of parts.rings) p.position.copy(middle);
       } else if (d.look === "lamps") {
-        parts.lamps = ends.slice(0, 3).map((e) => light(root, shapes.burst, "spot", d.color));
+        parts.lamps = ends.slice(0, 3).map((e) => light(root, shapes.flash, "spot", d.color));
         parts.lamps.forEach((l, k) => { l.position.copy(ends[k].at); l.scale.setScalar(0.35 + half.length() * 0.07); });
       } else if (d.look === "sight") {
-        parts.sight = light(root, shapes.jet, "plume", d.color);
+        parts.sight = light(root, shapes.flame, "plume", d.color);
         parts.sight.position.copy(ends[3].at);
-        parts.dot = light(root, shapes.burst, "spot", d.color);
+        parts.dot = light(root, shapes.flash, "spot", d.color);
         parts.dot.position.copy(ends[3].at);
       }
       parts.size = half.length();

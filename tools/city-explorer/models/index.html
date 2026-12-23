@@ -154,14 +154,14 @@
 <script type="module">
 import { T, createStage, load, play as start, release, attach, steady, wear, bounds, camera } from "./stage.js";
 import { oldVersions, hulls, align, drawOld } from "./old.js";
-import { createEffects } from "./effects.js";
+import { openEffects } from "./effects.js";
 import { lab, trial, openLab } from "../vehicles/hull.js";
 const $ = (q) => document.querySelector(q), canvas = $("canvas");
 const make = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const stage = createStage(canvas);
 const read = (path) => fetch(path).then((r) => (r.ok ? r.json() : Promise.reject(Error(`${path}: ${r.status}`))));
-const [rows, firsts, kit] = await Promise.all([read("checklist.json"), read("versions.json"), read("../vehicles/loadouts.json")]).catch((error) => {
-  $("#panes").textContent = `The model list could not be loaded. ${error.message}`;
+const [rows, firsts, kit, createEffects] = await Promise.all([read("checklist.json"), read("versions.json"), read("../vehicles/loadouts.json"), openEffects()]).catch((error) => {
+  $("#panes").textContent = `The models could not be loaded. ${error.message}`;
   throw error;
 });
 const address = new URL(location.href);

@@ -20,6 +20,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `sprites.py` | File with the original sprites and UFOpaedia pictures for the page |
 | `live.js` | Draws the models inside the city and ground viewers |
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
+| `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
 | `old.js` | The models the viewers drew before this library, shown beside the new ones |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
 | `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |

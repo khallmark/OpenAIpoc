@@ -345,8 +345,9 @@ let remastered,arriving=false;
 const REMASTERED={bike:'Hoverbike',valk:'Valkyrie Interceptor',hawk:'Hawk Air Warrior',scout:'Alien Scout'};
 async function remaster(fleet){
  const restore=()=>{gl.useProgram(fleet.shader);gl.bindVertexArray(fleet.vao)};
- const [{T:{Box3,Matrix4,Vector3},load,attach},{createPen},{createEffects,devices},rows]=await Promise.all([import('./models/stage.js'),import('./models/live.js'),import('./models/effects.js'),
+ const [{T:{Box3,Matrix4,Vector3},load,attach},{createPen},{openEffects,devices},rows]=await Promise.all([import('./models/stage.js'),import('./models/live.js'),import('./models/effects.js'),
   fetch('models/checklist.json').then(r=>r.json())]);
+ const createEffects=await openEffects();
  const finished=rows.filter(r=>r.model&&r.state!=='blockout'),named=new Map(finished.map(r=>[r.name,r.model])),models=new Map();
  const pen=createPen(gl,{project:sunlight+projection,finish:`
  uniform float moonlight;
