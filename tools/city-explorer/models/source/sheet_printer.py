@@ -21,11 +21,12 @@ def build():
     stack(m, body, [(3.7, 7.5, 6.9, 1), (4.1, 7.8, 7.2, 1), (5.5, 7.8, 7.2, 1), (6.1, 7.1, 6.5, 0.9)])
     for s, mat in ((1, well), (-1, paper)):
         part = lambda x, a, z, X, b, Z, c: block(m, (x, min(s * a, s * b), z), (X, max(s * a, s * b), Z), c)
-        part(-5.1, 6.5, 1.4, 5.1, 7, 3, seam)
-        part(-5.1, 6.8, 0.8, 5.1, 10.2, 1.3, mat)
-        for x in (-5.5, 5):
-            part(x, 6.8, 0.6, x + 0.5, 10.5, 2.1, body)
-        part(-5.1, 10, 0.6, 5.1, 10.5, 2.1, body)
+        part(-4.8, 6.5, 1.4, 4.8, 7, 3, seam)
+        # The trays stop short of the railing that shares some tiles.
+        part(-4.8, 6.8, 0.8, 4.8, 9.2, 1.3, mat)
+        for x in (-5.2, 4.7):
+            part(x, 6.8, 0.6, x + 0.5, 9.5, 2.1, body)
+        part(-4.8, 9, 0.6, 4.8, 9.5, 2.1, body)
     # Two feed slots in the side and a status strip along the lid.
     for z in (1.3, 2.3):
         block(m, (7.3, -5.4, z), (7.56, 5.4, z + 0.45), paper)
