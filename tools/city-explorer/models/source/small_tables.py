@@ -261,7 +261,7 @@ def worktable(k, f, item):
         k.block((s - 0.4, -9.4, WORKTOP - 2.4), (s + 0.4, 9.4, WORKTOP - 1.1), rail)
     with k.at((0, 0, WORKTOP)):
         if item == "coffee":
-            with k.at((5, -4.9), 0, (1.35, 1.25, 1)):
+            with k.at((5, -4.9), 0, (1.35, 1.25, 0.97)):
                 coffee_maker(k, f, 0x7C8830, 0x8E9A34)
         if item == "kettle":
             with k.at((3.6, 3.6), -45, (1.3, 1.3, 1.14)):
