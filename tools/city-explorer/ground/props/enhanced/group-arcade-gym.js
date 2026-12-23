@@ -1,6 +1,5 @@
 // Arcade, casino and gym. 10F159 and 27F232 are listed with this family but are
 // door sills lying in a gap in a wall, so they have no model here.
-import {hoodedLights, islandLights, slotScreen} from './arcade-screens.js';
 
 const one=(tag,at,more)=>({cells:{[tag]:[0,0,0]},at,...more});
 const right={yaw:90}, left={yaw:270}, round={yaw:180,model:'exercise-bike-round-front'};
@@ -13,7 +12,6 @@ const island=(set,n)=>({cells:{[`${set}F${n+3}`]:[0,0,0],[`${set}F${n+1}`]:[1,0,
 // One facing of the slot machine has a white door below, the other a dark grille.
 const door=(tag,more)=>one(tag,[13.9,14.7],more);
 const grille=(tag,more)=>one(tag,[15.2,15.8],{yaw:270,model:'slot-machine-grille',...more});
-const lit=()=>'glaze';
 
 export default {
     runs:{
@@ -57,21 +55,21 @@ export default {
         {name:'Gunman target',placed:5,model:'gunman-target',
             copies:[one('02F106',[15,15.6]),one('02F107',[15.6,15],left)]},
         {name:'Bullseye target',placed:3,model:'bullseye-target',copies:[one('02F108',[14.6,16.8])]},
-        {name:'Gaming island',placed:31,model:'gaming-island',surface:lit,build:islandLights,
+        {name:'Gaming island',placed:31,model:'gaming-island',
             copies:[island('05',80),island('08',238)]},
         {name:'Pool table',placed:37,model:'pool-table',
             copies:[long('05F151','05F150'),long('10F201','10F200'),
                 ...[['05F152','05F153'],['08F182','08F183'],['10F202','10F203']].map(pair=>wide(...pair,'pool-table-full-frame'))]},
         {name:'Brown pool table',placed:14,model:'brown-pool-table',
             copies:[long('35F183','35F182'),wide('35F184','35F185','brown-pool-table-runners')]},
-        {name:'Slot machine',placed:69,model:'slot-machine',surface:lit,build:slotScreen,
+        {name:'Slot machine',placed:69,model:'slot-machine',
             copies:[door('08F190'),door('10F210'),door('28F164'),door('35F188',{model:'maroon-slot-machine'}),
-                grille('05F149'),grille('08F191'),grille('28F165'),grille('35F189',{model:'maroon-slot-machine-grille',shape:'dark'})]},
+                grille('05F149'),grille('08F191'),grille('28F165'),grille('35F189',{model:'maroon-slot-machine-grille'})]},
         {name:'Cue rack',placed:38,model:'cue-rack',
             copies:[one('05F154',[12,2.6]),one('10F204',[12,2.6]),one('05F155',[2.6,13],left)]},
-        {name:'Hooded cabinet',placed:3,model:'hooded-arcade-cabinet',surface:lit,build:hoodedLights,copies:[one('05F157',[14.5,16.5])]},
+        {name:'Hooded cabinet',placed:3,model:'hooded-arcade-cabinet',copies:[one('05F157',[14.5,16.5])]},
         // The People Tubes paint theirs blue all over.
-        {name:'Blue hooded cabinet',placed:6,model:'blue-arcade-cabinet',surface:lit,build:hoodedLights,
+        {name:'Blue hooded cabinet',placed:6,model:'blue-arcade-cabinet',
             copies:[one('35F186',[14.5,16.5],left),one('35F187',[14.5,16.5])]},
     ],
 };
