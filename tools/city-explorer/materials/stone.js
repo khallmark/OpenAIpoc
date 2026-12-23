@@ -4,16 +4,25 @@ import {trim} from './glass.js';
 
 export default {
     finish: {stone: [.85,.02,0,0], marble: [.12,.14,0,0]},
-    detail: {
+    grain: {
         // Broken concrete in ground/effects.js has this same grit, so a slab, its
         // broken edge and the rubble are one material. A City unit is far longer,
         // and grit of that size would be lost there. It gets broad stains instead.
         stone: `
 #ifdef SURFACES
-        float close=1.-smoothstep(.06,.2,length(fwidth(p)));
-        float grit=grain3(p*1.7)*.55+grain3(p*4.1)*.45+(grain3(p*13.)-.5)*.7*close;
+        at=mat3(p*1.7,p*4.1,p*13.);
+        shows=vec3(near,near,near*(1.-smoothstep(.06,.2,wide)));
 #else
-        float grit=.25+grain3(p*.45)*.25+grain3(p*1.3)*.25;
+        at=mat3(p*.45,p*1.3,vec3(0.));
+        shows=vec3(near,near,0.);
+#endif`
+    },
+    detail: {
+        stone: `
+#ifdef SURFACES
+        float grit=grain.x*.55+grain.y*.45+(grain.z-.5)*.7*(1.-smoothstep(.06,.2,wide));
+#else
+        float grit=.25+grain.x*.25+grain.y*.25;
 #endif
         paint*=mix(1.,.62+.76*grit,near);`
     },

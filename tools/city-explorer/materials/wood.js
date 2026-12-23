@@ -6,9 +6,11 @@
 // The same fibre and contrast as the broken boards in ../ground/debris.js, so that
 // a floor, its snapped edge and the splinters read as one wood. The noise fills the
 // solid, so a cut across the boards shows end grain.
-const fibre=at=>`
-        bool lying=abs(n.z)>.7;
-        float fibre=grain3((${at})*vec3(.22,2.6,2.6))-.5;
+const place=at=>`
+        at[0]=(${at})*vec3(.22,2.6,2.6);
+        shows.x=near;`;
+const fibre=`
+        float fibre=grain.x-.5;
         paint*=1.+.32*fibre*near;
         // Lamps leave a faint worn sheen, but a mirrored room would gray dark boards.
         // Varnish is thinner over open grain.
@@ -16,10 +18,11 @@ const fibre=at=>`
 
 export default {
     finish: {wood: [.4,.04,0,0], crosswood: [.4,.04,0,0]},
-    detail: {
-        wood: fibre('lying ? p : p.zxy'),
-        crosswood: fibre('lying || abs(n.x)>abs(n.y) ? p.yxz : p')
+    grain: {
+        wood: place('abs(n.z)>.7 ? p : p.zxy'),
+        crosswood: place('abs(n.z)>.7 || abs(n.x)>abs(n.y) ? p.yxz : p')
     },
+    detail: {wood: fibre, crosswood: fibre},
     ground: {
         // Floorboards and parquet.
         'wood':'02G15 02G18-19 02G48 02G60-63 02G73-76 05G23-24 05G26 05G49-52 21G22-25 22G34-37 50G70 50G73 50G83 50G85 '+
