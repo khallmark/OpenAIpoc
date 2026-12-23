@@ -7,6 +7,7 @@
 #include <glm/mat4x4.hpp>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -136,6 +137,7 @@ class Fleet
 	std::ifstream file;
 	std::streamoff start = 0;
 	std::unordered_map<std::string, Model> models;
+	std::set<std::string> reported;
 	std::unordered_map<uint64_t, std::pair<GLuint, int>> pictures; // texture and last frame
 	GLuint surface = 0, flat = 0, plain = 0;
 	GLuint plume = 0, spot = 0, net = 0;
@@ -144,9 +146,11 @@ class Fleet
 	double seconds = 0;
 
 	bool prepare();
-	bool load(Model &model);
+	bool load(const std::string &type, Model &model);
 	bool loadPictures(Model &model, std::array<GLuint, 3> &to, int limit);
 	Model *find(const std::string &type);
+	// Tell once why a craft keeps its sprite.
+	void report(const std::string &problem);
 	void makePictures();
 	// Uneven but the same for the same moment of the game.
 	float flicker(int k) const;
