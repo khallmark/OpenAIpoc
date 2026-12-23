@@ -180,7 +180,7 @@ if(sets.length!==48||sectors!==446||plans!==63)throw Error('Incomplete ground ca
 console.log(`Ground (${full ? 'full' : 'reduced'}): ${sets.length} tilesets, ${sectors} sectors, ${plans} layouts`);
 files.set('ground/catalog.json',JSON.stringify({sets,full:!!full}));
 for(const file of ['nav.js','study.js'])files.set(file,source(file));
-for(const file of ['viewer.js','renderer.js','lamps.js','decode.js','chairs.js','props.js','enhanced.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url)).map(n=>`props/enhanced/${n}`),'arms.js','arsenal.js','battle.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
+for(const file of ['viewer.js','renderer.js','lamps.js','decode.js','chairs.js','props.js','enhanced.js','shapes.js',...['office','tables','seating','washroom','machines','plants','decor'].map(n=>`props/${n}.js`),...readdirSync(new URL('ground/props/enhanced/',import.meta.url)).map(n=>`props/enhanced/${n}`),'arms.js','arsenal.js','battle.js','debris.js','looks.js','effects.js','units.js','style.css'])files.set('ground/'+file,source('ground/'+file));
 const groundPage=source('ground/index.html')
  .replace(' data-only="alien battlescape"','');
 if(groundPage.includes('data-only="'))throw Error('Ground page layout changed');

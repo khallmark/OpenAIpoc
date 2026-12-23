@@ -1,6 +1,7 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
+import {breakage, loose} from './debris.js';
 import {propModels} from './props.js';
 import {mountGround} from '../playground/ground.js';
 let range;
@@ -35,7 +36,11 @@ function draw() {
         }
         if (fight.timeline) {
             const cut = [camera.solo ? (camera.level-1)*20 : -Infinity, camera.level*20];
-            camera.fx = sample(fight.timeline, fight.time, cut, units?.muzzles);
+            // Both looks play the same fight. Enhanced only draws what breaks differently.
+            const {timeline} = fight, enhanced = look === 'enhanced';
+            if (enhanced) fight.broken ??= breakage(map, timeline, {set: pack.set.id, atlas: prepared.atlas});
+            camera.fx = sample(enhanced ? fight.broken : timeline, fight.time, cut, units?.muzzles);
+            if (enhanced) camera.fx.pieces = loose(fight.broken.pieces ?? [], fight.time, cut);
             $('clock').value = fight.time;
             $('clockText').textContent = `${fight.time.toFixed(1)} s`;
         }
@@ -312,7 +317,7 @@ function clearFight() {
     range?.close();
     camera.fx = null;
     note();
-    fight.timeline = null;
+    fight.timeline = fight.broken = null;
     fight.playing = false;
     fight.time = 0;
     $('clock').value = 0;
