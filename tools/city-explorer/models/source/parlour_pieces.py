@@ -52,13 +52,22 @@ def filing_drawer():
     green = lacquer(look, "case.paint", 0x3D8069, 0.35, bevel=0.3)
     pale = lacquer(look, "front.paint", 0xB4B8B8, 0.4)
     shade = look.new("plinth.dark", 0x2A2E2C, 0.6, bevel=0)
-    steel = look.new("knob.trim", 0x8C9090, 0.3, 0.9, bevel=0)
+    steel = look.new("handle.trim", 0xB4B8BA, 0.25, 0.9, bevel=0)
+    card = look.new("label.paint", 0xE4E2D6, 0.6, bevel=0)
+    ink = look.new("ink.dark", 0x3A3C3E, 0.7, bevel=0)
     m = Mesh("drawer")
     m.box((-6.8, -6.6, 0), (6.8, 6.7, 1.2), shade, 0.05)
     # The front edge of the lid slopes down to the drawer.
     m.prism([(-7.05, 0.8), (6.9, 0.8), (6.9, 12.6), (6.2, 13.3), (-6.0, 13.3), (-7.05, 12.3)], -7.3, 7.3, green, axis="x", bevel=0.3)
     m.box((-6.6, -7.45, 1.6), (6.6, -6.9, 11.6), pale, 0.2)
-    m.lathe([(-7.35, 1.35), (-7.65, 1.3), (-7.7, 0.95), (-7.55, 0.8), (-8.0, 0.7), (-8.1, 0.45)], steel, at=(0, 0, 7.4), sides=16)
+    # A card in a steel holder with two typed lines, over a bent handle.
+    m.box((-2.25, -7.65, 7.8), (2.25, -7.4, 10.1), steel, 0.08)
+    m.box((-1.9, -7.72, 8.15), (1.9, -7.6, 9.75), card, 0)
+    for right, z in ((1.35, 9.15), (0.55, 8.55)):
+        m.box((-1.5, -7.76, z), (right, -7.7, z + 0.24), ink, 0)
+    for x in (-2.35, 2.35):
+        m.box((x - 0.5, -7.65, 4.7), (x + 0.5, -7.4, 6.0), steel, 0.08)
+    m.tube([(-2.35, -7.5, 5.35), (-2.35, -8.1, 5.35), (-2.0, -8.35, 5.35), (2.0, -8.35, 5.35), (2.35, -8.1, 5.35), (2.35, -7.5, 5.35)], 0.27, steel, sides=8)
     finish(m)
 
 
@@ -105,7 +114,7 @@ def jar():
 MODELS = {
     "cocktail-table": entry(cocktail, ["06F101"], "metal vessel: read as an ice bucket", "underside"),
     "pink-lamp-table": entry(reading_lamp, ["06F6"], "far sides", "bulb"),
-    "filing-drawer": entry(filing_drawer, ["11F69"], "back", "knob: the sprite shows a small round mark"),
+    "filing-drawer": entry(filing_drawer, ["11F69"], "back", "handle and label: the sprite shows only a small round mark"),
     "domed-lamp": entry(domed_lamp, ["15F246", "21F162"], "far sides", "underside", "ribs: they stand in for a clear dome"),
     "stoppered-jar": entry(jar, ["04F17"], "underside"),
 }
