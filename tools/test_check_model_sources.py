@@ -49,6 +49,31 @@ class ModelSources(unittest.TestCase):
             indices.insert(indices.end(), {n, under, n + 1, n + 1, under, under + 1});
         ''')))
 
+    def test_city_mesh_helpers(self):
+        for call in ('quad(foot[i], foot[j], shaft[j], shaft[i], ink)',
+                     'quad(point(i,r,h), point(i+1,r,h), point(i+1,R,H), point(i,R,H), paint, light)',
+                     'quad(...front, bedding, .54)',
+                     'frustum(0,0,16,0,0,0,16,3,walls,(x,y)=>front(x,y,3))',
+                     'frustum(...turnXY(edge,11,k),.32,0,...turnXY(0,11,k),.32,16,metal)',
+                     'block(x*k,y,-.48,.42,2.68,.6,dark)'):
+            with self.subTest(call=call):
+                self.assertEqual(1, len(list(additions(call, call + ';\n' + call))))
+                self.assertFalse(list(additions(call, call.replace(',', ',\n'))))
+
+    def test_city_runtime(self):
+        self.assertFalse(list(additions('', '''
+            function quad(a,b,c,d,paint,light=1) { vertices.push(a,b,c,d); }
+            function block(x,y,z,w,l,h,m) {}
+            void quad(Point a, Point b, Point c, Point d, const Paint &paint);
+            const projection = frustum(left,right,bottom,top,near,far);
+            frustum(...bounds, near, far);
+            camera . frustum(left,right,bottom,top,near,far,x,y,z);
+            const tile = block(map, [x,y,z], index(i,j,k));
+            tubes.push(place(tracks.get(ports), p));
+            remastered.draw(next, [x,y,z], pose);
+            gl.drawElements(gl.TRIANGLES, compact, gl.UNSIGNED_INT, offset*4);
+        ''')))
+
     def test_runtime(self):
         self.assertFalse(list(additions('', '''
             // old: k.box(a,b,c)
