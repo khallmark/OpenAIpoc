@@ -26,6 +26,15 @@ function portalFrame(seconds,positions,transits){
  });
 }
 
+// How large a ship is, from 0 to 1, and how far it flies as if at full speed for
+// that many seconds. `away` is the time since it came out or until it goes in.
+// It moves slowly near the gate, so it changes size inside the bubble. The flash
+// fires as it touches the pyramid's face, a fifth of a second from the middle.
+function portalShip(away){
+ const time=away+.2,t=Math.min(1,time/.8);
+ return {size:t*t*(3-2*t),flown:time*time/(time+.2)};
+}
+
 // Same orthographic basis as renderer.js project(), with nearer Z positive.
 function projectPortals(frame,[X,Y,Z],[a,b,t,c],[sx,sy]){
  const visible=[];
