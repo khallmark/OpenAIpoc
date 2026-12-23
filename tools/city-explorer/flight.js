@@ -59,14 +59,18 @@ function openFleet(){
  if(fleet)return;
  fleet=makeFleet();
  // The private page is one offline file and keeps the older models.
- if(location.protocol!=='file:')remaster(fleet).then(()=>{
-  $('remaster').hidden=$('versus').hidden=$('others').hidden=false;
+ arriving=location.protocol!=='file:';
+ if(arriving)remaster(fleet).catch(e=>console.warn('Using the older craft models.',e)).then(()=>{
+  arriving=false;
   if(!hangar.hidden)nameEquipment();
-  $('others').append(...remastered.others.map(name=>new Option(name)));
-  $('deviceLabel').hidden=false;$('device').append(...remastered.devices.map(name=>new Option(name)));
+  if(remastered){
+   $('others').hidden=$('deviceLabel').hidden=false;
+   $('others').append(...remastered.others.map(name=>new Option(name)));
+   $('device').append(...remastered.devices.map(name=>new Option(name)));
+  }
   range?.retry();
   if(flying)refreshFlight();else draw();
- }).catch(e=>console.warn('Using the older craft models.',e));
+ });
 }
 function enterFlight(){
  if(battleOn)closeBattle();
@@ -149,7 +153,7 @@ const portraits={
  hawk:[36,30,34,'Rendor Plasma Gun · Prophet Missile Array · Janitor Missile Array · SD Elite'],
  scout:[-60,24,43,'Light Disruptor Beam · Small Disruption Shield']
 };
-let selectedCraft,yaw,pitch,magnification,finish='new';
+let selectedCraft,yaw,pitch,magnification;
 function rotateModel(a,t){yaw=a;pitch=clamp(t,-90,90);refreshFlight()}
 function modelView(a,t){magnification=1;rotateModel(a,t)}
 function magnify(k){magnification=clamp(k*magnification,.5,3);refreshFlight()}
@@ -159,8 +163,7 @@ for(const button of models)button.onclick=()=>{
  nameEquipment();$('portrait').click();
 };
 function nameEquipment(){
- const waiting=remastered&&newCraft&&selectedCraft!=='other'&&!remastered.models.has(fleet[selectedCraft]);
- $('equipment').textContent=portraits[selectedCraft][3]+(waiting?' · no new model yet':'');
+ $('equipment').textContent=arriving?'Loading…':portraits[selectedCraft][3];
 }
 // The library also has craft that never flew in this viewer.
 $('others').onchange=async()=>{
@@ -170,7 +173,7 @@ $('others').onchange=async()=>{
  try{
   const model=await remastered.fitted(name);
   if($('others').value!==name)return remastered.release(model);
-  portraits.other=[150,24,model.radius,`${name} · new model only`];
+  portraits.other=[150,24,model.radius,name];
   fleet.other??=[0,0,0,0];
   const old=remastered.models.get(fleet.other);
   remastered.models.set(fleet.other,model);
@@ -178,16 +181,6 @@ $('others').onchange=async()=>{
   selectedCraft='other';$('equipment').textContent=portraits.other[3];$('portrait').click();
  }catch(e){console.error(e);$('equipment').textContent=`${name} could not be loaded.`}
 };
-// New models everywhere, or the older ones, or in the hangar both at once.
-function chooseFinish(which){
- finish=which;newCraft=which!=='old';
- $('remaster').setAttribute('aria-pressed',newCraft);
- for(const b of $('versus').children)b.setAttribute('aria-pressed',b.dataset.finish===which);
- if(flying)refreshFlight();else draw();
- if(!hangar.hidden)nameEquipment();
-}
-$('remaster').onclick=()=>chooseFinish(newCraft?'old':'new');
-for(const b of $('versus').children)b.onclick=()=>chooseFinish(b.dataset.finish);
 $('portrait').onclick=()=>modelView(portraits[selectedCraft][0],portraits[selectedCraft][1]);
 $('plan').onclick=()=>modelView(-90,90);
 $('belly').onclick=()=>modelView(90,-90);
@@ -215,18 +208,14 @@ function drawHangar(){
  const width=Math.round(w*k),height=Math.round(h*k);
  if(city.width!==width||city.height!==height){city.width=width;city.height=height}
  const top=$('fleet').getBoundingClientRect().bottom,bottom=$('fittings').getBoundingClientRect().top;
- const both=finish==='both'&&selectedCraft!=='other'&&remastered.models.has(fleet[selectedCraft]),half=both?w/2:w,lift=Math.round((h-top-bottom)*k/2);
+ const lift=Math.round((h-top-bottom)*k/2);
  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  gl.disable(gl.CULL_FACE);
  const a=yaw*rad,t=pitch*rad,r=portraits[selectedCraft][2],d=3*r;
- const extent=Math.min(half*.92,(bottom-top)*(selectedCraft==='scout'?.96:.91+.34*Math.cos(t)**2));
+ const extent=Math.min(w*.92,(bottom-top)*(selectedCraft==='scout'?.96:.91+.34*Math.cos(t)**2));
  useFleet(d*Math.cos(a)*Math.cos(t),d*Math.sin(a)*Math.cos(t),d*Math.sin(t)*Math.sqrt(1.5),a,t,d*extent*magnification/r,false);
- for(const [i,isNew] of (both?[true,false]:[newCraft||selectedCraft==='other']).entries()){
-  // Shift the whole view, so both halves keep the same camera.
-  gl.viewport(both?Math.round((i-.5)*width/2):0,lift,width,height);
-  newCraft=isNew;fleet.view(fleet.last);remastered?.effects(fleet[selectedCraft])?.pose(.46,{throttle:.7});fleet.place(fleet[selectedCraft],[0,0,0,0],0,0);
- }
- newCraft=finish!=='old';
+ gl.viewport(0,lift,width,height);
+ remastered?.effects(fleet[selectedCraft])?.pose(.46,{throttle:.7});fleet.place(fleet[selectedCraft],[0,0,0,0],0,0);
  activeProgram=program;gl.useProgram(program);gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
 }
 function useFleet(x,y,z,a,t,focal,dusk){

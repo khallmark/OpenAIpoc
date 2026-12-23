@@ -88,7 +88,8 @@
   "art": "item39",
   "state": "pilot",
   "model": "alien-detector",
-  "kind": "item"
+  "kind": "item",
+  "factions": ""
  },
  {
   "key": "AEQUIPMENTTYPE_ALIEN_EGG_S_VOMIT_TUBE",
@@ -104,7 +105,8 @@
   "art": "item26",
   "state": "pilot",
   "model": "alien-gas-grenade",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom"
  },
  {
   "key": "AEQUIPMENTTYPE_AUTO_CANNON_AP_CLIP",
@@ -113,7 +115,8 @@
   "art": "item12",
   "state": "pilot",
   "model": "auto-cannon-ap-clip",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_AUTO_CANNON_HE_CLIP",
@@ -122,7 +125,8 @@
   "art": "item13",
   "state": "pilot",
   "model": "auto-cannon-he-clip",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_AUTO_CANNON_IN_CLIP",
@@ -131,7 +135,8 @@
   "art": "item14",
   "state": "pilot",
   "model": "auto-cannon-in-clip",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_BOOMEROID",
@@ -140,7 +145,8 @@
   "art": "item42",
   "state": "pilot",
   "model": "boomeroid",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom alien"
  },
  {
   "key": "AEQUIPMENTTYPE_BRAINSUCKER_WEAPON",
@@ -157,7 +163,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "brainsucker-launcher",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "alien"
  },
  {
   "key": "AEQUIPMENTTYPE_BRAINSUCKER_POD",
@@ -166,7 +173,8 @@
   "art": "item56",
   "state": "pilot",
   "model": "brainsucker-pod",
-  "kind": "item"
+  "kind": "item",
+  "factions": "alien"
  },
  {
   "key": "AEQUIPMENTTYPE_ANTHROPOD_DEAD",
@@ -274,7 +282,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "debugger-cannon",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": ""
  },
  {
   "key": "AEQUIPMENTTYPE_DEVASTATOR_CANNON",
@@ -284,7 +293,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "devastator-cannon",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "xcom alien"
  },
  {
   "key": "AEQUIPMENTTYPE_DIMENSION_DESTABILISER",
@@ -293,7 +303,8 @@
   "art": "item36",
   "state": "pilot",
   "model": "dimension-destabiliser",
-  "kind": "item"
+  "kind": "item",
+  "factions": ""
  },
  {
   "key": "AEQUIPMENTTYPE_DIMENSION_FORCE_FIELD",
@@ -302,7 +313,8 @@
   "art": "item52",
   "state": "pilot",
   "model": "dimension-force-field",
-  "kind": "item"
+  "kind": "item",
+  "factions": ""
  },
  {
   "key": "AEQUIPMENTTYPE_DIMENSION_MISSILE",
@@ -311,7 +323,8 @@
   "art": "item47",
   "state": "pilot",
   "model": "dimension-missile",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom alien"
  },
  {
   "key": "AEQUIPMENTTYPE_DIMENSION_MISSILE_LAUNCHER",
@@ -321,7 +334,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "dimension-missile-launcher",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "xcom alien"
  },
  {
   "key": "AEQUIPMENTTYPE_DISRUPTOR_GUN",
@@ -330,7 +344,8 @@
   "art": "item40",
   "state": "pilot",
   "model": "disruptor-gun",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "xcom alien"
  },
  {
   "key": "AEQUIPMENTTYPE_ELERIUM",
@@ -338,7 +353,8 @@
   "group": "weapons and equipment",
   "state": "pilot",
   "model": "elerium",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_ENERGY_POD",
@@ -347,7 +363,8 @@
   "art": "item53",
   "state": "pilot",
   "model": "energy-pod",
-  "kind": "item"
+  "kind": "item",
+  "factions": ""
  },
  {
   "key": "AEQUIPMENTTYPE_ENTROPY_LAUNCHER",
@@ -356,7 +373,8 @@
   "art": "item45",
   "state": "pilot",
   "model": "entropy-launcher",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "alien"
  },
  {
   "key": "AEQUIPMENTTYPE_ENTROPY_POD",
@@ -365,7 +383,8 @@
   "art": "item57",
   "state": "pilot",
   "model": "entropy-pod",
-  "kind": "item"
+  "kind": "item",
+  "factions": "alien"
  },
  {
   "key": "AEQUIPMENTTYPE_FORCEWEB",
@@ -375,7 +394,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "forceweb",
-  "kind": "item"
+  "kind": "item",
+  "factions": ""
  },
  {
   "key": "AEQUIPMENTTYPE_HEAVY_LAUNCHER_AG_MISSILE",
@@ -384,7 +404,8 @@
   "art": "item18",
   "state": "pilot",
   "model": "heavy-launcher-ag-missile",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_HEAVY_LAUNCHER_HE_MISSILE",
@@ -393,7 +414,8 @@
   "art": "item19",
   "state": "pilot",
   "model": "heavy-launcher-he-missile",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_HEAVY_LAUNCHER_IN_MISSILE",
@@ -402,7 +424,8 @@
   "art": "item20",
   "state": "pilot",
   "model": "heavy-launcher-in-missile",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_HYPERWORM_S_BITE",
@@ -418,7 +441,8 @@
   "art": "item58",
   "state": "pilot",
   "model": "incendiary-grenade",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_ANTHROPOD_ALIVE",
@@ -526,7 +550,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "marsec",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_HEAD_UNIT",
@@ -536,7 +561,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "marsec",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_HEAVY_LAUNCHER",
@@ -546,7 +572,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "marsec-heavy-launcher",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE",
@@ -555,7 +582,8 @@
   "art": "item4",
   "state": "pilot",
   "model": "marsec-high-explosive",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_LEFT_ARM_UNIT",
@@ -565,7 +593,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "marsec",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_LEG_UNITS",
@@ -575,7 +604,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "marsec",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_M4000_GUN_CLIP",
@@ -584,7 +614,8 @@
   "art": "item8",
   "state": "pilot",
   "model": "marsec-m4000-gun-clip",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_M4000_MACHINE_GUN",
@@ -594,7 +625,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "m4000",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_MINILAUNCHER",
@@ -604,7 +636,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "marsec-minilauncher",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_PROXIMITY_MINE",
@@ -613,7 +646,8 @@
   "art": "item3",
   "state": "pilot",
   "model": "marsec-proximity-mine",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MARSEC_RIGHT_ARM_UNIT",
@@ -623,7 +657,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "marsec",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEDI-KIT",
@@ -632,7 +667,8 @@
   "art": "item54",
   "state": "pilot",
   "model": "medi-kit",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_AP_GRENADE",
@@ -641,7 +677,8 @@
   "art": "item0",
   "state": "pilot",
   "model": "megapol-ap-grenade",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_AUTO_CANNON",
@@ -651,7 +688,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "megapol-auto-cannon",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_BODY_ARMOR",
@@ -661,7 +699,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "megapol",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_HELMET",
@@ -671,7 +710,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "megapol",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LASER_POD",
@@ -680,7 +720,8 @@
   "art": "item10",
   "state": "pilot",
   "model": "megapol-laser-pod",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LASER_SNIPER_GUN",
@@ -690,7 +731,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "megapol-laser-sniper",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LAWPISTOL",
@@ -699,7 +741,8 @@
   "art": "item5",
   "state": "pilot",
   "model": "megapol-lawpistol",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LAWPISTOL_CLIP",
@@ -708,7 +751,8 @@
   "art": "item6",
   "state": "pilot",
   "model": "megapol-lawpistol-clip",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LEFT_ARM_ARMOR",
@@ -718,7 +762,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "megapol",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_LEG_ARMOR",
@@ -728,7 +773,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "megapol",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_PLASMA_GUN",
@@ -737,7 +783,8 @@
   "art": "item15",
   "state": "pilot",
   "model": "megapol-plasma-gun",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_PLASMA_POD",
@@ -746,7 +793,8 @@
   "art": "item16",
   "state": "pilot",
   "model": "megapol-plasma-pod",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_RIGHT_ARM_ARMOR",
@@ -756,7 +804,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "megapol",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_SMOKE_GRENADE",
@@ -765,7 +814,8 @@
   "art": "item2",
   "state": "pilot",
   "model": "megapol-smoke-grenade",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian alien"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_STUN_GRAPPLE",
@@ -775,7 +825,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "megapol-stun-grapple",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGAPOL_STUN_GRENADE",
@@ -784,7 +835,8 @@
   "art": "item1",
   "state": "pilot",
   "model": "megapol-stun-grenade",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MEGASPAWN_S_DISRUPTOR",
@@ -807,7 +859,8 @@
   "art": "item38",
   "state": "pilot",
   "model": "mind-bender",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MIND_SHIELD",
@@ -816,7 +869,8 @@
   "art": "item37",
   "state": "pilot",
   "model": "mind-shield",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MINILAUNCHER_AG_MISSILE",
@@ -825,7 +879,8 @@
   "art": "item22",
   "state": "pilot",
   "model": "minilauncher-ag-missile",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MINILAUNCHER_HE_MISSILE",
@@ -834,7 +889,8 @@
   "art": "item23",
   "state": "pilot",
   "model": "minilauncher-he-missile",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MINILAUNCHER_IN_MISSILE",
@@ -843,7 +899,8 @@
   "art": "item24",
   "state": "pilot",
   "model": "minilauncher-in-missile",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MOTION_SCANNER",
@@ -852,7 +909,8 @@
   "art": "item55",
   "state": "pilot",
   "model": "motion-scanner",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MULTI-TRACKER",
@@ -861,7 +919,8 @@
   "art": "item29",
   "state": "pilot",
   "model": "multi-tracker",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_MULTIWORM_S_SPIT",
@@ -877,7 +936,8 @@
   "art": "item30",
   "state": "pilot",
   "model": "psi-grenade",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_PERSONAL_CLOAKING_FIELD",
@@ -886,7 +946,8 @@
   "art": "item51",
   "state": "pilot",
   "model": "personal-cloaking-field",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom alien"
  },
  {
   "key": "AEQUIPMENTTYPE_PERSONAL_DISRUPTOR_SHIELD",
@@ -895,7 +956,8 @@
   "art": "item49",
   "state": "pilot",
   "model": "personal-disruptor-shield",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom alien"
  },
  {
   "key": "AEQUIPMENTTYPE_PERSONAL_TELEPORTER",
@@ -904,7 +966,8 @@
   "art": "item50",
   "state": "pilot",
   "model": "personal-teleporter",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom alien"
  },
  {
   "key": "AEQUIPMENTTYPE_POPPER_S_BOMB",
@@ -920,7 +983,8 @@
   "art": "item43",
   "state": "pilot",
   "model": "power-sword",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_PSICLONE",
@@ -928,7 +992,8 @@
   "group": "weapons and equipment",
   "state": "pilot",
   "model": "psiclone",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_PSIMORPH_S_MINDBENDER",
@@ -965,7 +1030,8 @@
   "art": "item32",
   "state": "pilot",
   "model": "toxigun",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "xcom"
  },
  {
   "key": "AEQUIPMENTTYPE_TOXIGUN_A-CLIP",
@@ -974,7 +1040,8 @@
   "art": "item33",
   "state": "pilot",
   "model": "toxigun-a-clip",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom"
  },
  {
   "key": "AEQUIPMENTTYPE_TOXIGUN_B-CLIP",
@@ -983,7 +1050,8 @@
   "art": "item34",
   "state": "pilot",
   "model": "toxigun-b-clip",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom"
  },
  {
   "key": "AEQUIPMENTTYPE_TOXIGUN_C-CLIP",
@@ -992,7 +1060,8 @@
   "art": "item35",
   "state": "pilot",
   "model": "toxigun-c-clip",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom"
  },
  {
   "key": "AEQUIPMENTTYPE_TRACKER_GUN",
@@ -1002,7 +1071,8 @@
   "hands": 2,
   "state": "pilot",
   "model": "megapol-tracker-gun",
-  "kind": "weapon"
+  "kind": "weapon",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_TRACKER_GUN_CLIP",
@@ -1011,7 +1081,8 @@
   "art": "item27",
   "state": "pilot",
   "model": "tracker-gun-clip",
-  "kind": "item"
+  "kind": "item",
+  "factions": "civilian"
  },
  {
   "key": "AEQUIPMENTTYPE_VORTEX_MINE",
@@ -1020,7 +1091,8 @@
   "art": "item48",
   "state": "pilot",
   "model": "vortex-mine",
-  "kind": "item"
+  "kind": "item",
+  "factions": "xcom alien"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_BODY_SHIELD",
@@ -1030,7 +1102,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "xcom-disruptor",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_HEAD_SHIELD",
@@ -1040,7 +1113,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "xcom-disruptor",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_LEFT_ARM_SHIELD",
@@ -1050,7 +1124,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "xcom-disruptor",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_LEG_SHIELDS",
@@ -1060,7 +1135,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "xcom-disruptor",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_RIGHT_ARM_SHIELD",
@@ -1070,7 +1146,8 @@
   "build": "armour part on the shared skeleton",
   "state": "pilot",
   "model": "xcom-disruptor",
-  "kind": "agent"
+  "kind": "agent",
+  "factions": "xcom"
  },
  {
   "key": "AEQUIPMENTTYPE_X-COM_BASE_TURRET_DISRUPTOR",
@@ -1504,7 +1581,8 @@
   "build": "gun pod: one body, different muzzles; twin versions carry two",
   "state": "pilot",
   "model": "40mm-auto-cannon",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_40MM_AUTO_CANNON_TURRET",
@@ -1514,7 +1592,8 @@
   "build": "ball turret: one shield, one or two guns",
   "state": "pilot",
   "model": "40mm-auto-cannon-turret",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_ADVANCED_CONTROL_SYSTEM",
@@ -1524,7 +1603,8 @@
   "build": "single devices",
   "state": "pilot",
   "model": "advanced-control-system",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom"
  },
  {
   "key": "VEQUIPMENTTYPE_AIRGUARD_ANTI-AIR_CANNON",
@@ -1534,7 +1614,8 @@
   "build": "ball turret: one shield, one or two guns",
   "state": "pilot",
   "model": "airguard-anti-air-cannon",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_BIO-TRANSPORT_MODULE",
@@ -1544,7 +1625,8 @@
   "build": "transport crate: one shell, three interiors",
   "state": "pilot",
   "model": "bio-transport-module",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_BOLTER_4000_LASER_GUN",
@@ -1554,7 +1636,8 @@
   "build": "gun pod: one body, different muzzles; twin versions carry two",
   "state": "pilot",
   "model": "bolter-4000",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_CARGO_MODULE",
@@ -1564,7 +1647,8 @@
   "build": "transport crate: one shell, three interiors",
   "state": "pilot",
   "model": "cargo-module",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_CLOAKING_FIELD",
@@ -1574,7 +1658,8 @@
   "build": "single devices",
   "state": "pilot",
   "model": "cloaking-field",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom alien"
  },
  {
   "key": "VEQUIPMENTTYPE_DIMENSION_SHIFTER",
@@ -1584,7 +1669,8 @@
   "build": "single devices",
   "state": "pilot",
   "model": "dimension-shifter",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom"
  },
  {
   "key": "VEQUIPMENTTYPE_DISRUPTOR_BOMB_LAUNCHER",
@@ -1594,7 +1680,8 @@
   "build": "alien bombs: one organic casing",
   "state": "pilot",
   "model": "disruptor-bomb-launcher",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom alien"
  },
  {
   "key": "VEQUIPMENTTYPE_DISRUPTOR_MULTI-BOMB_FRAGMENT",
@@ -1611,7 +1698,8 @@
   "build": "alien bombs: one organic casing",
   "state": "pilot",
   "model": "disruptor-multi-bomb-launcher",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom alien"
  },
  {
   "key": "VEQUIPMENTTYPE_GLM_AIR_DEFENSE",
@@ -1621,7 +1709,8 @@
   "build": "turret cannon: one cradle, three guns",
   "state": "pilot",
   "model": "glm-air-defense",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_GLM_ARRAY",
@@ -1631,7 +1720,8 @@
   "build": "missile launchers",
   "state": "pilot",
   "model": "glm-array",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_HEAVY_DISRUPTOR_BEAM",
@@ -1641,7 +1731,8 @@
   "build": "disruptor beam: one tube used two, two and four times",
   "state": "pilot",
   "model": "heavy-disruptor-beam",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom alien"
  },
  {
   "key": "VEQUIPMENTTYPE_HEAVY_WEAPONS_CONTROL",
@@ -1651,7 +1742,8 @@
   "build": "control box: one box used once, twice or three times",
   "state": "pilot",
   "model": "heavy-weapons-control",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_JANITOR_MISSILE_ARRAY",
@@ -1661,7 +1753,8 @@
   "build": "missile launchers",
   "state": "pilot",
   "model": "janitor-missile-array",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_JUSTICE_MISSILE_LAUNCHER",
@@ -1671,7 +1764,8 @@
   "build": "missile launchers",
   "state": "pilot",
   "model": "justice-missile-launcher",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_LANCER_7000_LASER_GUN",
@@ -1681,7 +1775,8 @@
   "build": "gun pod: one body, different muzzles; twin versions carry two",
   "state": "pilot",
   "model": "lancer-7000",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_LARGE_DISRUPTION_SHIELD",
@@ -1691,7 +1786,8 @@
   "build": "single devices",
   "state": "pilot",
   "model": "large-disruption-shield",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom alien"
  },
  {
   "key": "VEQUIPMENTTYPE_LASER_DEFENSE_ARRAY",
@@ -1701,7 +1797,8 @@
   "build": "gun pod: one body, different muzzles; twin versions carry two",
   "state": "pilot",
   "model": "laser-defense-array",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_LIGHT_DISRUPTOR_BEAM",
@@ -1711,7 +1808,8 @@
   "build": "disruptor beam: one tube used two, two and four times",
   "state": "pilot",
   "model": "light-disruptor-beam",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom alien"
  },
  {
   "key": "VEQUIPMENTTYPE_LIGHT_WEAPONS_CONTROL",
@@ -1721,7 +1819,8 @@
   "build": "control box: one box used once, twice or three times",
   "state": "pilot",
   "model": "light-weapons-control",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_LINEAGE_PLASMA_CANNON",
@@ -1731,7 +1830,8 @@
   "build": "gun pod: one body, different muzzles; twin versions carry two",
   "state": "pilot",
   "model": "lineage-plasma-cannon",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_MEDIUM_DISRUPTOR_BEAM",
@@ -1741,7 +1841,8 @@
   "build": "disruptor beam: one tube used two, two and four times",
   "state": "pilot",
   "model": "medium-disruptor-beam",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom alien"
  },
  {
   "key": "VEQUIPMENTTYPE_MEDIUM_WEAPONS_CONTROL",
@@ -1751,7 +1852,8 @@
   "build": "control box: one box used once, twice or three times",
   "state": "pilot",
   "model": "medium-weapons-control",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_METRO_MULTIPOWER_PLUS",
@@ -1761,7 +1863,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "metro-multipower-plus",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_METRO_POWERGRAV",
@@ -1771,7 +1874,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "metro-powergrav",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_METRO_ROADGRAV",
@@ -1781,7 +1885,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "metro-roadgrav",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_METRO_ROADHOG",
@@ -1791,7 +1896,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "metro-roadhog",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_METRO_TURBOGRAV",
@@ -1801,7 +1907,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "metro-turbograv",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_MISSILE_EVASION_MATRIX",
@@ -1811,7 +1918,8 @@
   "build": "single devices",
   "state": "pilot",
   "model": "missile-evasion-matrix",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_PASSENGER_MODULE",
@@ -1821,7 +1929,8 @@
   "build": "transport crate: one shell, three interiors",
   "state": "pilot",
   "model": "passenger-module",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_PLASMA_DEFENSE_ARRAY",
@@ -1831,7 +1940,8 @@
   "build": "gun pod: one body, different muzzles; twin versions carry two",
   "state": "pilot",
   "model": "plasma-defense-array",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_PLASMA_MULTI-SYSTEM",
@@ -1841,7 +1951,8 @@
   "build": "defence dome: small gun balls on one housing",
   "state": "pilot",
   "model": "plasma-multi-system",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_PLASMA_TURRET_CANNON",
@@ -1851,7 +1962,8 @@
   "build": "turret cannon: one cradle, three guns",
   "state": "pilot",
   "model": "plasma-turret-cannon",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_PROPHET_MISSILE_ARRAY",
@@ -1861,7 +1973,8 @@
   "build": "missile launchers",
   "state": "pilot",
   "model": "prophet-missile-array",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_RENDOR_PLASMA_GUN",
@@ -1871,7 +1984,8 @@
   "build": "gun pod: one body, different muzzles; twin versions carry two",
   "state": "pilot",
   "model": "rendor-plasma-gun",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_RETRIBUTION_MISSILE_LAUNCHER",
@@ -1881,7 +1995,8 @@
   "build": "missile launchers",
   "state": "pilot",
   "model": "retribution-missile-launcher",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_RUMBLE_CANNON",
@@ -1891,7 +2006,8 @@
   "build": "turret cannon: one cradle, three guns",
   "state": "pilot",
   "model": "rumble-cannon",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_DELUXE",
@@ -1901,7 +2017,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "sd-deluxe",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_ELITE",
@@ -1911,7 +2028,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "sd-elite",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_SPECIAL",
@@ -1921,7 +2039,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "sd-special",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_SPORTS",
@@ -1931,7 +2050,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "sd-sports",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_STANDARD",
@@ -1941,7 +2061,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "sd-standard",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_SD_TURBO",
@@ -1951,7 +2072,8 @@
   "build": "engines: a turbine and a slim booster in different numbers",
   "state": "pilot",
   "model": "sd-turbo",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom civilian"
  },
  {
   "key": "VEQUIPMENTTYPE_SMALL_DISRUPTION_SHIELD",
@@ -1961,7 +2083,8 @@
   "build": "single devices",
   "state": "pilot",
   "model": "small-disruption-shield",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom alien"
  },
  {
   "key": "VEQUIPMENTTYPE_STASIS_BOMB_LAUNCHER",
@@ -1971,7 +2094,8 @@
   "build": "alien bombs: one organic casing",
   "state": "pilot",
   "model": "stasis-bomb-launcher",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom alien"
  },
  {
   "key": "VEQUIPMENTTYPE_TELEPORTER",
@@ -1981,7 +2105,8 @@
   "build": "single devices",
   "state": "pilot",
   "model": "teleporter",
-  "kind": "pod"
+  "kind": "pod",
+  "factions": "xcom alien"
  },
  {
   "key": "AGENTTYPE_ANDROID",

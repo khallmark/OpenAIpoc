@@ -19,13 +19,7 @@
   label.line { display: flex; gap: .5rem; align-items: center; }
   label input[type=checkbox] { width: 1.1rem; height: 1.1rem; }
 
-  header { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; padding: .5rem .8rem; background: var(--panel); border-bottom: 1px solid var(--line); }
-  #site, #versions, #views { display: flex; flex-wrap: wrap; gap: .3rem; }
-  #site a { color: var(--warm); text-decoration: none; padding: .35rem .6rem; border-radius: 5px; }
-  #site a:hover { background: #2a323b; }
-  #site a[aria-current] { background: var(--warm); color: #14181c; }
-  #versions { margin-left: auto; align-items: center; }
-  #versions span { color: var(--soft); margin-right: .3rem; }
+  #topbar { grid-column: 1 / -1; padding: 10px 12px; background: #0c1723; border-bottom: 1px solid var(--line); }
 
   .panel { min-height: 0; display: flex; flex-direction: column; background: var(--panel); }
   .panel > h2 { font-size: 1rem; }
@@ -74,7 +68,7 @@
   @container (max-width: 150px) or (max-height: 210px) { figcaption span { display: none; } figure img { inset: 2rem 0 0; height: calc(100% - 2rem); } }
   figcaption a { color: var(--warm); }
   figcaption button { margin-top: .4rem; }
-  #views { padding: .5rem .8rem; border-top: 1px solid var(--line); background: var(--panel); }
+  #views { display: flex; flex-wrap: wrap; gap: .3rem; padding: .5rem .8rem; border-top: 1px solid var(--line); background: var(--panel); }
   #gallery { position: absolute; inset: 0; z-index: 1; overflow: auto; padding: 1rem 1.2rem 2rem; background: #20262d; }
   #gallery p { max-width: 46rem; margin: 0; }
   #gallery h2 { font-size: 1rem; }
@@ -84,14 +78,21 @@
   #gallery i { display: grid; place-items: center; font-style: normal; color: var(--soft); background: #1b2026; }
   #gallery small { display: block; color: var(--soft); }
 
-  @media (pointer: coarse) { button, select, input[type=search], #site a { min-height: 2.75rem; } #site a { display: flex; align-items: center; } }
+  @media (pointer: coarse) { button, select, input[type=search] { min-height: 2.75rem; } }
   @media (max-width: 760px) {
     /* Both panel headers stay on screen; an open one takes the full width. */
     body { grid-template: auto auto auto minmax(16rem, 1fr) / 1fr 1fr; overflow: auto; }
-    header { padding: .4rem; gap: .3rem; }
-    #site, #versions { width: 100%; flex-wrap: nowrap; }
-    #site a, #versions button { flex: 1 1 auto; justify-content: center; padding: .3rem .35rem; font-size: .88rem; white-space: nowrap; text-align: center; }
-    #versions span { display: none; }
+    /* Three rows: destinations, categories and Display, factions and light. */
+    body #topbar { display: grid; grid-template-columns: 1fr auto auto; padding: 8px; }
+    body #topbar .row, body #topbar .row > div:not(.bar) { display: contents; }
+    body #topbar .bar, body #topbar .menu { width: auto; }
+    body #topbar .bar button { flex: 1; justify-content: center; padding: 0 7px; }
+    body #topbar :is(#factions, #hours) button { padding: 0 4px; }
+    #places { grid-area: 1 / 1 / 2 / 4; }
+    #categories { grid-area: 2 / 1 / 3 / 3; }
+    #display { grid-area: 2 / 3; }
+    #factions { grid-area: 3 / 1; }
+    #hours { grid-area: 3 / 2 / 4 / 4; }
     #selector, #loadout, #selector.closed, #loadout.closed { width: auto; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; }
     .panel:not(.closed) { grid-column: 1 / -1; }
     .panel > div { max-height: 30dvh; }
@@ -105,25 +106,37 @@
     figcaption { font-size: .75rem; padding: .3rem .4rem; }
     figcaption b { font-size: .82rem; white-space: nowrap; }
   }
-  @media (max-height: 500px) { #views { flex-wrap: nowrap; overflow-x: auto; } #views button { flex: none; } header { flex-wrap: nowrap; gap: .3rem; padding: .2rem .4rem; } #site, #versions { flex-wrap: nowrap; white-space: nowrap; } #site a, #versions button { padding-inline: .4rem; font-size: .85rem; } #versions span { display: none; } }
+  @media (max-height: 500px) { #views { flex-wrap: nowrap; overflow-x: auto; } #views button { flex: none; } #topbar { padding: 4px 8px; } }
 </style>
 <body>
-<header>
-  <div id="site" role="navigation" aria-label="Viewers">
-    <a id="city" href="../">‹ Mega-Primus</a>
-    <a id="vehicles" href="?show=vehicles">Vehicles</a>
-    <a id="models" href="./">Models</a>
-    <a id="ground" href="../ground/">Battlescape</a>
+<header id="topbar">
+  <div class="row">
+    <nav id="places" aria-label="Viewers" data-here="models" data-root="../"></nav>
+    <details class="menu" id="display">
+      <summary class="bar">Display</summary>
+      <div>
+        <div id="versions"><h2>Side by side</h2></div>
+        <div><h2>Surface</h2><div id="surface" role="group" aria-label="Surface"></div></div>
+        <label class="tick" title="Anti-dither for the painted surfaces"><input id="lights" type="checkbox">Lighting lab</label>
+      </div>
+    </details>
   </div>
-  <div id="versions" role="group" aria-label="Versions to compare"><span>Compare</span></div>
-  <button id="lights" aria-pressed="false" title="Smooth the dithered paint">Anti-dither</button>
+  <div class="row">
+    <div>
+      <div id="categories" class="bar" role="group" aria-label="Category"></div>
+      <div id="factions" class="bar" role="group" aria-label="Faction"></div>
+    </div>
+    <div id="hours" class="bar" role="group" aria-label="Light"></div>
+  </div>
 </header>
+<script src="../nav.js"></script>
 <aside id="selector" class="panel">
-  <h2><button aria-controls="list" aria-expanded="true">Models</button></h2>
+  <h2><button aria-controls="list" aria-expanded="true"><span>Models</span></button></h2>
   <div id="list">
     <input type="search" placeholder="Find by name" aria-label="Find by name">
-    <button id="all" aria-pressed="false">All models</button>
-    <nav aria-label="Models"></nav>
+    <button id="all" aria-pressed="false">Show as pictures</button>
+    <p id="none" hidden></p>
+    <nav aria-label="List"></nav>
   </div>
 </aside>
 <main>
@@ -132,7 +145,7 @@
     <div id="panes"></div>
   </div>
   <div id="views" role="group" aria-label="View direction"></div>
-  <div id="gallery" hidden></div>
+  <div id="gallery" hidden><p></p></div>
 </main>
 <aside id="loadout" class="panel">
   <h2><button aria-controls="controls" aria-expanded="true">Loadout and view</button></h2>
@@ -151,11 +164,10 @@ const [rows, firsts, kit] = await Promise.all([read("checklist.json"), read("ver
   $("#panes").textContent = `The model list could not be loaded. ${error.message}`;
   throw error;
 });
-const address = new URL(location.href), cars = address.searchParams.get("show") === "vehicles";
+const address = new URL(location.href);
 const CRAFT = ["X-COM craft", "alien ships", "other vehicles"];
 const names = new Map(), modelOf = new Map(rows.filter((r) => r.group === "vehicle equipment").map((r) => [r.name, r.model]));
 for (const r of rows) {
-  if (cars && !CRAFT.includes(r.group)) continue;
   // An entry without a model still has an old model and a sprite to show.
   const ids = r.state === "missing" ? [r.name.toLowerCase().replace(/\W+/g, "-")] : r.looks ?? [r.model];
   for (const id of ids) if (id && !names.has(id)) names.set(id, r);
@@ -166,19 +178,27 @@ const linked = () => {
   const key = location.hash.slice(1);
   return [key, LOOKS[key], key && [...names].find(([, r]) => r.art?.replace(/^(xcom\d)[a-e]$/, "$1") === key)?.[0]].find((id) => names.has(id));
 };
+const CATEGORIES = { vehicles: "Vehicles", equipment: "Equipment", models: "Models" };
+const categoryOf = (id) => { const { group } = names.get(id); return CRAFT.includes(group) ? "vehicles" : group.endsWith("equipment") ? "equipment" : "models"; };
+// Equipment lists its factions in the checklist. People and craft have a group each.
+const FACTIONS = { xcom: "X-Com", civilian: "Civilian", alien: "Alien" };
+const SIDES = { agents: "xcom", "X-COM craft": "xcom", aliens: "alien", "alien ships": "alien", "other people": "civilian", "other vehicles": "civilian" };
+/** Every faction of every entry that shares a model. Some equipment has none. */
+const sides = new Map([...names].map(([id, row]) => [id, new Set([row, ...rows.filter((r) => r.model === id || r.looks?.includes(id))].flatMap((r) => (r.factions ?? SIDES[r.group]).split(" ")))]));
 /** The other game entries that this model serves, such as Upper Class Male for the Corporate Boss. */
 const shared = (id) => rows.filter((r) => r.model === id && !r.looks && r.name !== called(id)).map((r) => r.name).join(", ");
 const agents = [...names.keys()].filter((id) => names.get(id).kind === "agent"), weapons = [...names.keys()].filter((id) => names.get(id).kind === "weapon");
 const called = (id) => ({ megapol: "Megapol armour", "xcom-agent": "X-COM agent" })[id] ?? names.get(id).name + (names.get(id).looks ? ` ${names.get(id).looks.indexOf(id) + 1}` : "");
-const VERSIONS = { old: "Old model", new: "New model", current: "Current model", sprite: "Sprite", plate: "UFOpaedia" };
-const state = { id: linked() ?? (cars ? "hawk-air-warrior" : "megapol"), yaw: Math.PI / 4, pitch: Math.PI / 6, zoom: 1, surface: "finished", light: "day", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, weapon: "", over: "", engine: "cruise", fire: false, active: false, shown: { old: true, new: true, current: true, sprite: true, plate: true }, version: 0, view: "", unscaled: false };
+// `current` is the rebuilt model that every viewer draws. `new` is the first
+// draft of it, and `old` what the viewers drew before. Those two are for reference.
+const VERSIONS = { sprite: "Sprite", plate: "UFOpaedia", current: "3D model", new: "First draft", old: "Old model" };
+const state = { id: "", category: "", faction: "", yaw: Math.PI / 4, pitch: Math.PI / 6, zoom: 1, surface: "finished", light: "day", clip: "idle", play: !matchMedia("(prefers-reduced-motion: reduce)").matches, damaged: false, parts: {}, weapon: "", over: "", engine: "cruise", fire: false, active: false, shown: { sprite: true, plate: true, current: true, new: false, old: false }, version: 0, view: "", unscaled: false };
 let model, first, effects = [], fired = 0, worked = 0, old, versions = [], frame = null, middle = null, tall = 10, wide = 10, high = 10, job = 0, stale = true;
 const PARTS = ["helmet", "body", "left_arm", "right_arm", "legs"];
 // Ten posable bodies that the suits are cut to. Nothing of them is fetched
 // until one is chosen here or in the address, as in ?body=heavy-man#marsec.
 const FITTED = ["megapol", "marsec", "xcom-disruptor"];
 const BODIES = { "civilian-female": "Lean woman", "civilian-female-1": "Athletic woman", "civilian-female-2": "Fuller woman", "strong-woman": "Strong woman", "older-woman": "Older woman", "lean-man": "Lean man", "average-man": "Average man", "muscular-man": "Muscular man", "heavy-man": "Heavy man", "older-man": "Older man" };
-state.body = Object.hasOwn(BODIES, address.searchParams.get("body")) ? address.searchParams.get("body") : "";
 const worn = () => (FITTED.includes(state.id) ? state.body : "");
 const LIGHTS = { day: 0, dusk: 0.5, night: 1 };
 const ENGINES = { idle: { throttle: 0.05 }, cruise: { throttle: 0.7 }, afterburner: { throttle: 1, burner: 1 } };
@@ -205,20 +225,16 @@ function daylight() {
 }
 const title = (s) => s.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 
-// ---- The four views ------------------------------------------------------
+// ---- The views, side by side ------------------------------------------------------
 const panes = Object.fromEntries(Object.entries(VERSIONS).map(([key, name]) => {
   const note = make("span"), figure = make("figure", { className: "none" }, make("figcaption", {}, make("b", { textContent: name }), note));
   if (key === "sprite") figure.prepend(make("canvas"));
   if (key === "plate") figure.prepend(make("img", { alt: "" }));
   figure.dataset.version = key;
   $("#panes").append(figure);
-  const button = make("button", { textContent: name.replace(" model", ""), ariaPressed: "true", onclick: () => {
-    state.shown[key] = !state.shown[key];
-    button.ariaPressed = String(state.shown[key]);
-    show();
-  } });
-  $("#versions").append(button);
-  return [key, { figure, note, button }];
+  const tick = make("label", { className: "tick" }, make("input", { type: "checkbox", checked: state.shown[key], onchange: (e) => { state.shown[key] = e.target.checked; show(); } }), name);
+  $("#versions").append(tick);
+  return [key, { figure, note, tick }];
 }));
 /** Say what a view shows, or why it is empty. An empty one takes less room. */
 function tell(key, live, ...text) {
@@ -246,7 +262,7 @@ function arrange() {
   grid.gridTemplateColumns = under ? `repeat(${columns}, minmax(0, 1fr))` : shown.map((k) => (live.includes(k) || !live.length ? "minmax(0, 1fr)" : "150px")).join(" ");
   grid.gridTemplateRows = under && live.length ? `repeat(${Math.ceil(n / columns)}, minmax(0, 1fr))` : "minmax(0, 1fr)";
   grid.gridAutoRows = "auto";
-  panes.plate.button.hidden = !pack;
+  panes.plate.tick.hidden = !pack;
   stale = true;
 }
 new ResizeObserver(arrange).observe($("#stage"));
@@ -326,7 +342,7 @@ async function build(mine) {
   tell("current", true, `${worn() ? `Fitted to the ${BODIES[worn()].toLowerCase()}. The other viewers still draw the shared body` : "What the viewers draw now"}. ${measure(size)}.`);
   if (state.shown.new) {
     if (was && !was.change) tell("new", false, "This copy of the site was built without it.");
-    else if (!was || was.change === "none") tell("new", false, `The same as the current model. ${was ? `It has not changed since it was first finished on ${was.date}.` : "No earlier version is on record."}`);
+    else if (!was || was.change === "none") tell("new", false, `The same as the 3D model. ${was ? `It has not changed since it was first finished on ${was.date}.` : "No earlier version is on record."}`);
     else {
       const before = await equip(file, "first/", mine).catch((error) => { console.error(error); return null; });
       if (mine !== job) return before && release(before.root);
@@ -591,8 +607,6 @@ function options(info) {
     }
     if (!craft.refit) carry.push(make("p", { textContent: "In the game X-COM cannot change this loadout. Here you can try others." }));
   }
-  list.push(pick("surface", "Surface", [["finished", "Finished"], ["clay", "Clay"], ["wire", "Wireframe"]], state.surface, (v) => { state.surface = v; show(); }));
-  list.push(pick("light", "Light", Object.keys(LIGHTS).map((k) => [k, title(k)]), state.light, (v) => { state.light = v; daylight(); }));
   if (state.shown.old && versions.length > 1) list.push(pick("version", "Old model from", versions.map((v, i) => [String(i), v.label]), String(Math.min(state.version, versions.length - 1)), (v) => { state.version = +v; show(); }));
   const drawings = pack?.models[state.id] ?? [];
   if (state.shown.sprite && drawings.length > 1) list.push(pick("view", "Sprite", [["", "Same pose as the model"], ...drawings.map((v) => [v.label, v.label])], state.view, (v) => { state.view = v; show(); }));
@@ -614,7 +628,7 @@ function options(info) {
   if (names.get(state.id).damaged) list.push(tick("damaged", "Damaged", state.damaged, (v) => { state.damaged = v; show(); }));
   if (info.inferred) list.push(make("p", { textContent: `Not shown in the original art: ${info.inferred.join("; ")}.` }));
   const heading = (textContent) => make("h3", { textContent });
-  box.replaceChildren(...(carry.length ? [heading(info.kind === "agent" ? "Armament and armour" : "Loadout"), ...carry] : []), heading("View"), ...list);
+  box.replaceChildren(...(carry.length ? [heading(info.kind === "agent" ? "Armament and armour" : "Loadout"), ...carry] : []), ...(list.length ? [heading("View"), ...list] : []));
   if (held) document.getElementById(held)?.focus();
 }
 
@@ -631,44 +645,96 @@ for (const [id, small] of [["selector", false], ["loadout", true]]) {
     try { localStorage.setItem(key, open ? "open" : "closed"); } catch { /* as above */ }
   };
 }
-if (cars) {
-  document.title = document.title.replace("Models", "Vehicles");
-  $("#selector h2 button").textContent = "Vehicles";
-  $("#all").textContent = "All vehicles";
-  $("nav").ariaLabel = "Vehicles";
+/** Buttons of which one is pressed. Returns a function that presses one. */
+function choice(id, options, set) {
+  const buttons = Object.entries(options).map(([value, textContent]) => make("button", { textContent, value, onclick: () => set(value) }));
+  $(id).append(...buttons);
+  return (value) => buttons.forEach((b) => (b.ariaPressed = String(b.value === value)));
 }
-$(cars ? "#vehicles" : "#models").setAttribute("aria-current", "page");
+const surface = choice("#surface", { finished: "Finished", clay: "Clay", wire: "Wireframe" }, (v) => { state.surface = v; surface(v); show(); });
+const hour = choice("#hours", { day: "Day", dusk: "Dusk", night: "Night" }, (v) => { state.light = v; hour(v); daylight(); });
+surface(state.surface);
+hour(state.light);
 // The city keeps its camera in the address, so carry it from page to page.
 {
   const back = new URLSearchParams(location.search);
-  back.delete("show");
-  back.delete("body");
-  const search = (extra) => { const q = new URLSearchParams([...(extra ? [["show", extra]] : []), ...back]).toString(); return q && `?${q}`; };
-  $("#city").href = `../${search()}`;
-  $("#vehicles").href = `./${search("vehicles")}`;
-  $("#models").href = `./${search()}`;
-  $("#ground").href = `../ground/${search()}`;
+  for (const own of ["show", "faction", "gallery", "body"]) back.delete(own);
+  for (const link of Object.values(destinations)) { const target = new URL(link.href); target.search = back; link.href = target; }
 }
 
 // Every model as a picture. Models without a finished surface say so.
 function browse(open) {
   $("#gallery").hidden = !open;
   $("#all").ariaPressed = String(open);
-  if (open) { address.hash = ""; history.replaceState(null, "", address); }
+  if (open) { address.hash = ""; address.searchParams.set("gallery", 1); } else address.searchParams.delete("gallery");
+  history.replaceState(null, "", address);
   stale = true;
 }
 $("#all").onclick = () => browse($("#gallery").hidden);
-const listed = [...new Set(names.values())], count = (...s) => listed.filter((r) => s.includes(r.state)).length;
-$("#gallery").append(make("p", { textContent: `${names.size} ${cars ? "vehicles" : "looks"}, ${count("missing") ? `${count("missing")} of them without a remastered model yet` : "all of them with a remastered model"}. Choose one to see its old, new and current model beside the original sprite.` }));
+
+// ---- Categories and factions ---------------------------------------------
+const starts = { vehicles: "hawk-air-warrior", equipment: "megapol", models: "xcom-agent" }; // later the last one seen
+const listed = (id) => categoryOf(id) === state.category && (!state.faction || sides.get(id).has(state.faction));
+const category = choice("#categories", CATEGORIES, (v) => narrow({ category: v }));
+const faction = choice("#factions", { "": "All", ...FACTIONS }, (v) => narrow({ faction: v }));
+$("#factions").title = "Equipment is listed under everyone who makes, issues or carries it";
+/** Show what fits the category, the faction and the words in the search box. */
+function filter() {
+  const words = $("#list input").value.toLowerCase().trim();
+  const fits = ({ textContent, dataset: { id } }) => listed(id) && `${textContent} ${names.get(id).art ?? ""}`.toLowerCase().includes(words);
+  let heading, count = 0;
+  for (const e of $("#list nav").children) {
+    if (e.tagName === "H2") { heading = e; e.hidden = true; continue; }
+    e.hidden = !fits(e);
+    if (!e.hidden) { heading.hidden = false; count++; }
+  }
+  for (const s of document.querySelectorAll("#gallery section")) {
+    for (const e of s.children) e.hidden = !fits(e);
+    s.hidden = s.previousSibling.hidden = [...s.children].every((e) => e.hidden);
+  }
+  const place = [FACTIONS[state.faction], CATEGORIES[state.category].toLowerCase()].filter(Boolean).join(" ");
+  category(state.category);
+  faction(state.faction);
+  $("#selector h2 span").textContent = `${CATEGORIES[state.category]} (${count})`;
+  $("#none").hidden = count > 0;
+  $("#none").textContent = `No ${place} with that name. Try another category or All.`;
+  $("#gallery p").textContent = `${count} ${place}. Choose one to see it beside its sprite and UFOpaedia picture.`;
+}
+/** Change the category or faction, as one step for the Back button. */
+function narrow(change) {
+  if (Object.entries(change).every(([k, v]) => state[k] === v)) return;
+  Object.assign(state, change);
+  $("#list input").value = "";
+  address.searchParams.set("show", state.category);
+  if (state.faction) address.searchParams.set("faction", state.faction); else address.searchParams.delete("faction");
+  history.pushState(null, "", address);
+  filter();
+  if ($("#gallery").hidden) return choose([state.id, starts[state.category], ...names.keys()].find(listed));
+}
+/** Open what the address asks for. A link to one model decides its own category. */
+function visit() {
+  address.href = location.href;
+  const id = linked(), asked = (key) => address.searchParams.get(key), own = (from, key) => (Object.hasOwn(from, asked(key)) ? asked(key) : "");
+  state.category = id ? categoryOf(id) : own(CATEGORIES, "show") || "models";
+  state.faction = own(FACTIONS, "faction");
+  if (id && !listed(id)) { state.faction = ""; address.searchParams.delete("faction"); }
+  state.body = own(BODIES, "body");
+  filter();
+  const gallery = !id && address.searchParams.has("gallery"), next = id ?? [starts[state.category], ...names.keys()].find(listed);
+  if (!gallery) return choose(next);
+  state.id ||= next;
+  browse(true);
+}
 
 let aside = null; // the angle to go back to after one that suited a single sprite
 function choose(id) {
   if (aside) { const { button, ...angle } = aside; Object.assign(state, angle); pressed(button); }
+  starts[categoryOf(id)] = id;
   Object.assign(state, { id, parts: {}, weapon: "", over: "", clip: "idle", damaged: false, zoom: 1, version: 0, view: "", active: names.get(id).group === "vehicle equipment" });
   browse(false);
   address.hash = id;
   history.replaceState(null, "", address);
-  document.querySelectorAll("nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.id === id));
+  document.querySelectorAll("#list nav button").forEach((b) => b.setAttribute("aria-current", b.dataset.id === id));
   return show().then(() => {
     // Saucers and equipment were drawn from one side only. Start there.
     if (state.id !== id || sheet?.view.angles.length !== 1) return;
@@ -681,7 +747,7 @@ let group, shelf;
 for (const [id, r] of names) {
   if (r.group !== group) {
     group = r.group;
-    $("nav").append(make("h2", { textContent: title(group) }));
+    $("#list nav").append(make("h2", { textContent: title(group) }));
     $("#gallery").append(make("h2", { textContent: title(group) }), (shelf = make("section")));
   }
   const also = () => (shared(id) ? [make("small", { className: "also", textContent: `Also ${shared(id)}` })] : []);
@@ -690,18 +756,12 @@ for (const [id, r] of names) {
     if (matchMedia("(max-width: 760px)").matches && !$("#selector").classList.contains("closed")) $("#selector h2 button").click();
   } }, ...(missing ? [make("small", { textContent: "old only" })] : []), ...also());
   b.dataset.id = id;
-  $("nav").append(b);
-  shelf.append(make("button", { onclick: () => { b.click(); canvas.focus(); } }, missing ? make("i", { textContent: "Not built yet" }) : make("img", { src: `shots/${id}.webp`, alt: "", loading: "lazy" }), called(id), ...(r.state === "blockout" ? [make("small", { textContent: "Shape only" })] : []), ...also()));
+  $("#list nav").append(b);
+  const card = make("button", { onclick: () => { b.click(); canvas.focus(); } }, missing ? make("i", { textContent: "Not built yet" }) : make("img", { src: `shots/${id}.webp`, alt: "", loading: "lazy" }), called(id), ...(r.state === "blockout" ? [make("small", { textContent: "Shape only" })] : []), ...also());
+  card.dataset.id = id;
+  shelf.append(card);
 }
-$("#list input").oninput = (e) => {
-  const words = e.target.value.toLowerCase().trim();
-  let heading;
-  for (const e of $("nav").children) {
-    if (e.tagName === "H2") { heading = e; e.hidden = true; continue; }
-    e.hidden = !`${e.textContent} ${names.get(e.dataset.id).art ?? ""}`.toLowerCase().includes(words);
-    if (!e.hidden) heading.hidden = false;
-  }
-};
+$("#list input").oninput = filter;
 
 // ---- Camera --------------------------------------------------------------
 ["Front", "Front left", "Left", "Back left", "Back", "Back right", "Right", "Front right"].forEach((t, i) => look(t, (i * Math.PI) / 4, Math.PI / 6));
@@ -793,18 +853,18 @@ stage.renderer.setAnimationLoop(() => {
     renderer.render(stage.scene, eye);
   }
 });
-addEventListener("hashchange", () => { const id = linked(); if (id && id !== state.id) choose(id); });
-browse(!cars && !linked());
-document.querySelector(`nav [data-id="${state.id}"]`)?.scrollIntoView({ block: "center" });
-if ($("#gallery").hidden) await choose(state.id);
-else await show();
+// Also fires when the reader edits the address after the #.
+addEventListener("popstate", visit);
+const landing = visit();
+document.querySelector(`#list [data-id="${state.id}"]`).scrollIntoView({ block: "center" });
+await landing;
 // Its code loads on the first press, and the old hulls need another build.
-$("#lights").onclick = async ({ currentTarget: button }) => {
-  if (lab) return void (button.ariaPressed = String(trial.toggle()));
-  button.disabled = true;
-  try { await openLab(); button.ariaPressed = "true"; }
-  catch (error) { console.warn(error); button.title = "Unavailable on this device"; return; }
-  button.disabled = false;
+$("#lights").onchange = async ({ currentTarget: box }) => {
+  if (lab) return void (box.checked = trial.toggle());
+  box.disabled = true;
+  try { await openLab(); box.checked = true; }
+  catch (error) { console.warn(error); box.checked = false; box.parentNode.title = "Unavailable on this device"; return; }
+  box.disabled = false;
   await show();
 };
 if (address.searchParams.has("lab")) $("#lights").click();

@@ -7,16 +7,20 @@
     <link rel="icon" href="data:," />
     <style>
       html,body{height:100%}
-      @media(max-width:375px){#title select{width:98px}#title button{padding:0 5px}#title h1{margin:0 2px;font-size:14px}}
       *{box-sizing:border-box}body{margin:0;overflow:hidden;user-select:none;background:radial-gradient(ellipse at 50% 55%,#283f54,#101e30 71%,#0c1726);color:#f4f8ff;font:14px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--ice:#94e3f1;--line:#415568;--edge:max(18px,env(safe-area-inset-bottom));color-scheme:dark}
       #city{display:block;position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#city.turn{cursor:ew-resize}#city:active{cursor:grabbing}
-      header,footer{position:fixed;left:18px;right:18px;display:flex;justify-content:space-between;pointer-events:none;gap:8px}header{top:max(18px,env(safe-area-inset-top));align-items:flex-start}footer{bottom:var(--edge);align-items:flex-end}
+      footer{position:fixed;left:18px;right:18px;display:flex;justify-content:space-between;pointer-events:none;gap:8px;bottom:var(--edge);align-items:flex-end}
+      #topbar{position:fixed;left:12px;right:12px;top:max(10px,env(safe-area-inset-top));pointer-events:none}
+      #topbar h1{margin:0 8px 0 6px}#topbar h1 svg{width:27px;height:25px}
+      #topbar #district{width:118px;color:var(--ice)}#topbar #go{width:132px}
+      #topbar #battle{color:#ffa996}#topbar #battle svg{fill:currentColor;stroke:none}#topbar #battle[aria-pressed=true]{color:#2a0d08;background:#ff9f8a}
+      #topbar #mode svg{stroke:currentColor}
+      @media(max-width:760px){#topbar{left:8px;right:8px;top:max(8px,env(safe-area-inset-top))}#topbar h1{display:none}#topbar #title select{flex:1;width:0}#topbar #mode button{gap:4px;padding:0 8px}#topbar #mode svg{width:15px;height:15px}}
+      @media(max-width:400px),(max-height:500px){#topbar #mode svg{display:none}}
       .bar,aside,#loading{border:1px solid var(--line);border-radius:9px;background:rgba(10,24,40,.96);box-shadow:0 2px 12px #07101e5c;pointer-events:auto}.bar,section,h1{display:flex;align-items:center}.bar{padding:4px;gap:2px}section{gap:8px}h1{margin:0 6px;font-size:17px;letter-spacing:-.45px;gap:9px;white-space:nowrap}h1 svg{width:27px;height:25px}
       button,select{font:inherit;font-size:13px;font-weight:550;cursor:pointer;color:#e1edf8;background:transparent;border:0;border-radius:5px;min-height:36px;padding:0 13px;touch-action:manipulation}select{width:138px;padding:0 6px;background:#1d354a}button:hover,select:hover{background:#2a465d;color:white}button:focus-visible,select:focus-visible,canvas:focus-visible{outline:2px solid #ffd68a}button[aria-pressed=true]{color:#0d2535;background:var(--ice)}button:active{transform:translateY(1px)}button svg{width:19px;height:19px;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;fill:none;display:block;margin:auto}button.icon{width:38px;padding:0}i{height:21px;border-left:1px solid var(--line);margin:0 2px}
-      aside{padding:5px;width:164px}#map{width:100%;display:block;cursor:crosshair;touch-action:none;border-radius:4px}#coords{font:12px ui-monospace,monospace;display:flex;justify-content:space-between;padding:7px 3px 2px;color:#c8dfeb}#scale{color:var(--ice)}#hint{position:fixed;bottom:calc(var(--edge) + 4px);left:50%;transform:translateX(-50%);padding:9px 14px;white-space:nowrap;background:#081728e8;border-radius:6px;font-size:12px;color:#e1eaf3;pointer-events:none}#hint b{color:var(--ice);font-weight:600}#hint span{margin:0 10px;color:#89a2b6}#loading{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);padding:15px 22px;width:max-content;max-width:85%;line-height:1.6}#tools{flex-direction:column}#tools i{width:22px;height:1px;border:0;border-top:1px solid var(--line)}#pan,#orbit{display:flex;gap:7px;align-items:center;padding:0 10px}#mode{align-self:flex-end}#nav{align-items:flex-end}
-      @media(max-width:1040px){#hint{display:none}}@media(max-width:700px){header,footer{left:10px;right:10px}header{top:max(10px,env(safe-area-inset-top));flex-wrap:wrap;gap:5px}footer{bottom:max(10px,env(safe-area-inset-bottom))}aside{width:106px}#coords{font-size:10px;padding:5px 0 0}#mode{flex-direction:column}#mode button{width:100%}#mode svg{margin:0}h1{font-size:15px;gap:6px}h1 svg{width:22px}select{width:122px}button{font-size:12px;min-height:38px;padding:0 11px}#nav{gap:5px}#styles{margin-left:auto}#title{width:100%;justify-content:space-between}#title select{margin-left:auto}}@media(max-height:480px){aside{width:106px}#coords{font-size:10px}#tools{flex-direction:row}#tools i{width:1px;height:21px;border-left:1px solid var(--line)}#mode{flex-direction:row}#nav{flex-direction:column}#hint{display:none}}
-      #dusk,#lighting{padding:0 12px;min-height:44px}
-      #lighting:disabled{background:#0a1828;color:#8aa0b2;cursor:default}
+      aside{padding:5px;width:164px}#map{width:100%;display:block;cursor:crosshair;touch-action:none;border-radius:4px}#coords{font:12px ui-monospace,monospace;display:flex;justify-content:space-between;padding:7px 3px 2px;color:#c8dfeb}#scale{color:var(--ice)}#hint{position:fixed;bottom:calc(var(--edge) + 4px);left:50%;transform:translateX(-50%);padding:9px 14px;white-space:nowrap;background:#081728e8;border-radius:6px;font-size:12px;color:#e1eaf3;pointer-events:none}#hint b{color:var(--ice);font-weight:600}#hint span{margin:0 10px;color:#89a2b6}#loading{position:fixed;inset:50% auto auto 50%;transform:translate(-50%,-50%);padding:15px 22px;width:max-content;max-width:85%;line-height:1.6}#tools{flex-direction:column}#tools i{width:22px;height:1px;border:0;border-top:1px solid var(--line)}#pan,#orbit{display:flex;gap:7px;align-items:center;padding:0 10px}#nav{align-items:flex-end}
+      @media(max-width:1040px){#hint{display:none}}@media(max-width:700px){footer{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom))}aside{width:106px}#coords{font-size:10px;padding:5px 0 0}select{width:122px}button{font-size:12px;min-height:38px;padding:0 11px}#nav{gap:5px}}@media(max-height:480px){aside{width:106px}#coords{font-size:10px}#tools{flex-direction:row}#tools i{width:1px;height:21px;border-left:1px solid var(--line)}#hint{display:none}}
       footer button:disabled{opacity:.5;cursor:default}
       #picture{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;background:inherit}
       #divider{position:fixed;top:0;bottom:0;left:50%;width:44px;transform:translateX(-50%);cursor:ew-resize;touch-action:none;background:linear-gradient(90deg,transparent 21px,#f2fcff 21px 23px,transparent 23px);filter:drop-shadow(0 1px 3px #06162899)}
@@ -26,19 +30,6 @@
       #spriteStatus{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);padding:10px 16px;background:#0a1828ef;border-radius:6px;pointer-events:none;text-align:center}
       .locked #hint,.airborne #spriteStatus,:is(.locked,.airborne,.fighting) #weapons{display:none}
       @media(max-width:1320px){#hint{display:none}}
-      header{flex-wrap:wrap}header section{margin-left:auto}
-      @media(max-width:600px){header section{width:100%;gap:5px;flex-wrap:wrap}#styles{order:-1;width:100%;justify-content:space-between}#styles button{padding:0 3px;flex:1}#lighting{margin-left:auto}#lighting,#dusk{padding:0 10px;min-height:34px}}
-      @media(max-width:395px){#styles button{font-size:11px}h1 svg{display:none}}
-      #district{width:136px;color:var(--ice)}
-      @media(max-width:760px){#title h1{display:none}#title{flex:1}#title select{flex:1;min-width:0}#title button{white-space:nowrap}header{flex-wrap:wrap}}
-      @media(max-width:420px){#title select{font-size:12px;padding:0 3px}#title button{padding:0 6px}}
-      #fly{background:#ffc46e;color:#0b1a2d;display:flex;gap:6px;align-items:center}#fly:hover{background:#ffdc9b}
-      #ground:not([hidden]){display:flex;gap:6px;align-items:center;color:#ffce87;padding:0 10px}#ground svg{margin:0}
-      :is(#vehicles,#library):not([hidden]){display:flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:#ffce87;text-decoration:none;padding:0 10px;min-height:36px;border-radius:5px}:is(#vehicles,#library):hover{background:#2a465d}
-      @media(max-width:700px){#title{flex-wrap:wrap}#title select{min-width:104px}#title :is(#vehicles,#library,#ground):not([hidden]){flex:1;justify-content:center;font-size:13px}#title #ground svg{display:none}}
-      @media(max-width:850px){#title h1{display:none}}
-      @media(max-width:520px){#title #all{font-size:0;padding:0;width:32px}#all::after{content:'⛶';font-size:20px}}
-      #battle{display:flex;gap:6px;align-items:center;color:#ff9f8a}#battle svg{margin:0;fill:currentColor;stroke:none}#battle[aria-pressed=true]{color:#2a0d08;background:#ff9f8a}
       #battlePanel[hidden]{display:none}
       #battlePanel{position:fixed;left:50%;transform:translateX(-50%);width:1080px;max-width:calc(100% - 20px);gap:4px;white-space:nowrap}
       #battlePanel input{flex:1;min-width:0;margin:0;height:28px;accent-color:#ff9f8a;touch-action:manipulation}
@@ -58,12 +49,8 @@
       }
       @media(max-height:600px){
         .fighting footer{display:none}
-        #nav #mode{flex-direction:row}
-        #nav{flex-direction:column}
         #nav #tools{flex-direction:row}
         #nav #tools i{width:1px;height:21px;border-left:1px solid var(--line)}
-        #mode button{padding:0 6px;gap:4px}
-        #mode svg{display:none}
       }
       @media(max-height:600px) and (max-width:540px){footer aside{display:none}#nav{margin-left:auto}}
       /* Keep a clear lane for the comparison handle, including over the minimap. */
@@ -74,15 +61,9 @@
         .comparing footer aside{width:106px}
       }
       @media(max-height:440px){
-        .comparing header{top:5px;gap:4px}
-        .comparing header section{flex-wrap:nowrap;width:auto}
-        .comparing #styles{order:0;width:auto}
-        .comparing #styles button,.comparing #lighting,.comparing #dusk{padding:0 7px}
         .comparing footer aside{display:none}
         .comparing #nav{margin-left:auto;flex-direction:row}
-        .comparing footer:has(#map){bottom:58px}
-        .comparing #study{bottom:4px}
-        .comparing :is(header,footer) .bar{padding-block:2px}
+        .comparing footer .bar{padding-block:2px}
         #divider span{bottom:50%;transform:translateY(50%);left:48px;padding:4px 6px}
         #divider span:first-child{left:auto;right:48px}
       }
@@ -127,16 +108,59 @@
       <button role="slider" aria-label="Sprite share" aria-valuemin="8" aria-valuemax="92" aria-valuenow="50" title="Drag or use arrow keys to compare">‹ ›</button>
     </div>
     <div id="spriteStatus" role="status" hidden></div>
-    <header>
-      <div class="bar" id="title">
-        <h1>
+    <header id="topbar">
+      <div class="row">
+        <nav id="places" aria-label="Viewers" data-here="city" data-root="" data-only="city"></nav>
+        <div>
+          <div class="bar" id="mode" role="group" aria-label="Camera">
+            <button aria-pressed="true" id="pan" title="Drag to move">
+              <svg viewBox="0 0 24 24">
+                <path d="M3 12h18M12 3v18M6 9l-3 3 3 3m12-6 3 3-3 3M9 6l3-3 3 3m-6 12 3 3 3-3" /></svg
+              >Pan</button
+            ><button id="orbit" aria-pressed="false" title="Drag to rotate and tilt">
+              <svg viewBox="0 0 24 24">
+                <path d="M5 8a9 5 0 1 1-2 4M3 5v5h5" />
+                <circle cx="12" cy="12" r="2" /></svg
+              >Orbit
+            </button>
+            <button id="fly" title="Ride a Hoverbike or Valkyrie in first person"><svg viewBox="0 0 24 24"><path d="M2 16 12 3l10 13-10-4zM8 18l4-2 4 2"/></svg>Fly</button>
+            <button id="battle" aria-pressed="false" title="Replay a city battle: ship weapons, explosions and building collapse"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.2L21 9l-5 4.3L17.5 20 12 16.6 6.5 20 8 13.3 3 9l6.6-.8z"/></svg>Battle</button>
+          </div>
+          <button class="bar" id="light" aria-expanded="false" aria-controls="study" title="Time, weather and lighting">Light</button>
+          <details class="menu" id="display">
+            <summary class="bar">Display <b></b></summary>
+            <div>
+              <div id="styles" role="group" aria-label="Surface">
+                <button
+                  id="upscale"
+                  aria-pressed="true"
+                  title="Estimate intermediate pixels along sprite edges. Press F to compare with Filled."
+                >
+                  Upscaled</button
+                ><button id="filled" aria-pressed="false" title="Reconstructed surfaces with original sampling (F)">
+                  Filled</button
+                ><button class="source" id="projection" aria-pressed="false" title="Previous projection. Gray shows gaps.">Projection</button
+                ><button class="source" id="voxels" aria-pressed="false" title="Original occupancy without color">Voxels</button
+                ><button id="mesh" aria-pressed="false" title="Reconstructed geometry without textures">Mesh</button
+                ><button id="sprites" aria-pressed="false" title="Original city sprites at the classic angle">Sprites</button
+                ><button id="compare" aria-pressed="false" title="Slide between sprites and upscaled 3D">Compare</button>
+              </div>
+              <button id="lighting" aria-pressed="true" title="Shared lighting and shadows in Upscaled and Filled modes">Shading</button>
+              <button id="dusk" aria-pressed="false" title="Toggle the evening palette">Dusk</button>
+            </div>
+          </details>
+        </div>
+      </div>
+      <div class="row">
+        <div class="bar" id="title" role="group" aria-label="Mega-Primus">
+          <h1>
           <svg viewBox="0 0 28 26" aria-hidden="true">
             <path fill="#8fdfe9" d="M0 25V11h7v14zm9 0V5h2V2h2V0h2v2h2v3h2v20zm12 0V14h7v11z" />
             <path stroke="#1f465f" stroke-width="3" stroke-dasharray="2 2" d="M3 13v12m10-18v18m11-9v9" />
             <path fill="#ffc46e" d="M19 12V7h2V4h2v8z" /></svg
           >Mega-Primus
         </h1>
-        <select id="district" aria-label="City map">
+          <select id="district" aria-label="City map">
           <option value="1">Novice</option>
           <option value="2">Easy</option>
           <option value="3">Medium</option>
@@ -172,38 +196,9 @@
           <option value="35">Gold spire</option>
           <option value="4">Outer blocks</option>
         </select>
-        <button id="all" aria-label="Full city" title="Fit the entire city (Home)">Full city</button>
-        <a id="vehicles" href="models/?show=vehicles" title="Every craft with its loadout, old, new and original" hidden>Vehicles</a>
-        <a id="library" href="models/" title="Every model, old, new and original" hidden>Models</a>
-        <button id="ground" hidden title="Explore the ground missions"><svg viewBox="0 0 24 24"><path d="M2 7 12 2l10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>Battlescape</button>
-      </div>
-      <section>
-        <button
-          class="bar"
-          id="lighting"
-          aria-pressed="true"
-          title="Shared lighting and shadows in Upscaled and Filled modes"
-        >
-          Shading
-        </button>
-        <button class="bar" id="remaster" aria-pressed="true" title="Draw the remastered craft, or the older ones" hidden>New craft</button>
-        <button class="bar" id="dusk" aria-pressed="false" title="Toggle the evening palette">Dusk</button>
-        <div class="bar" id="styles" role="group" aria-label="Surface rendering">
-          <button
-            id="upscale"
-            aria-pressed="true"
-            title="Estimate intermediate pixels along sprite edges. Press F to compare with Filled."
-          >
-            Upscaled</button
-          ><button id="filled" aria-pressed="false" title="Reconstructed surfaces with original sampling (F)">
-            Filled</button
-          ><button class="source" id="projection" aria-pressed="false" title="Previous projection. Gray shows gaps.">Projection</button
-          ><button class="source" id="voxels" aria-pressed="false" title="Original occupancy without color">Voxels</button
-          ><button id="mesh" aria-pressed="false" title="Reconstructed geometry without textures">Mesh</button
-          ><button id="sprites" aria-pressed="false" title="Original city sprites at the classic angle">Sprites</button
-          ><button id="compare" aria-pressed="false" title="Slide between sprites and upscaled 3D">Compare</button>
+          <button id="all" aria-label="Full city" title="Fit the entire city (Home)">Full city</button>
         </div>
-      </section>
+      </div>
     </header>
     <footer>
       <aside>
@@ -216,20 +211,6 @@
         <div id="coords"><span id="xy"></span><span id="scale"></span></div>
       </aside>
       <section id="nav">
-        <div class="bar" id="mode">
-          <button aria-pressed="true" id="pan" title="Drag to move">
-            <svg viewBox="0 0 24 24">
-              <path d="M3 12h18M12 3v18M6 9l-3 3 3 3m12-6 3 3-3 3M9 6l3-3 3 3m-6 12 3 3 3-3" /></svg
-            >Pan</button
-          ><button id="orbit" aria-pressed="false" title="Drag to rotate and tilt">
-            <svg viewBox="0 0 24 24">
-              <path d="M5 8a9 5 0 1 1-2 4M3 5v5h5" />
-              <circle cx="12" cy="12" r="2" /></svg
-            >Orbit
-          </button>
-          <button id="fly" title="Ride a Hoverbike or Valkyrie in first person"><svg viewBox="0 0 24 24"><path d="M2 16 12 3l10 13-10-4zM8 18l4-2 4 2"/></svg>Fly</button>
-          <button id="battle" aria-pressed="false" title="Replay a city battle: ship weapons, explosions and building collapse"><svg viewBox="0 0 24 24"><path d="M12 2l2.4 6.2L21 9l-5 4.3L17.5 20 12 16.6 6.5 20 8 13.3 3 9l6.6-.8z"/></svg>Battle</button>
-        </div>
         <div class="bar" id="tools">
           <button class="icon" id="reset" aria-label="Reset angle" title="Reset angle (R)">
             <svg viewBox="0 0 24 24">
@@ -318,9 +299,6 @@
           <button data-model="hawk">Hawk</button><button data-model="scout">Scout</button>
         </div>
         <select class="bar" id="others" aria-label="More craft from the model library" hidden><option value="" disabled selected>More craft…</option></select>
-        <div class="bar" id="versus" role="group" aria-label="Model version" hidden>
-          <button data-finish="new" aria-pressed="true">New</button><button data-finish="both" aria-pressed="false">New and old</button><button data-finish="old" aria-pressed="false">Old</button>
-        </div>
         <button class="bar" id="backFlight">Back to flight</button>
       </nav>
       <div id="fittings">
@@ -335,6 +313,7 @@
     <div id="loading" role="status">Building Mega-Primus…</div>
     <script type="importmap">{"imports":{"three":"./characters/three.module.min.js"}}</script>
     <script>
+      /*nav*/
       /*study*/
       const $=id=>document.getElementById(id), city=$('city'), map=$('map');
       const gl=city.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'});
@@ -356,10 +335,10 @@
        /*battle*/
        let range;
        /*camera*/
-       if(!$('library').hidden){
+       if(destinations.models){
         const {mountCity}=await import('./playground/city.js');
         range=mountCity({canvas:city,instances,worldVertices,pick,pose,mount,trace,fittings,damageScene,weapon,
-         lend:(...loan)=>remastered?.lend(...loan),library:()=>!!remastered&&newCraft,
+         lend:(...loan)=>remastered?.lend(...loan),library:()=>!!remastered,
          view:()=>({X,Y,Z,angle,tilt,s}),
          focus:(x,y,z,zoom)=>{
           X=x;Y=y;Z=z;s=zoom;fit=false;
@@ -375,7 +354,7 @@
           if(scene!==next){closeBattle(true);scene=next}
           battleOn=!!next;battleT=t;intact=false;cameraName='free';update();
          }});
-        for(const button of [...modes,$('battle'),$('fly'),$('remaster')])
+        for(const button of [...modes,$('battle'),$('fly')])
          button.addEventListener('click',()=>range.close(),true);
        }
       }

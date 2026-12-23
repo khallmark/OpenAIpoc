@@ -5,30 +5,41 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Battlescape · OpenApoc</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
-  <header>
-    <!-- city link -->
-    <div id="brand">
-      <svg viewBox="0 0 36 36" aria-hidden="true"><path d="M2 11 18 3l16 8-16 8Z" fill="currentColor"/><path d="m2 17 16 8 16-8M2 24l16 8 16-8" stroke-width="3"/></svg>
-      <div>OpenApoc<strong>Battlescape</strong></div>
+  <header id="topbar">
+    <div class="row">
+      <nav id="places" aria-label="Viewers" data-here="battlescape" data-root="../" data-only="alien battlescape"></nav>
+      <div>
+        <button class="bar" id="light" aria-expanded="false" aria-controls="study" title="Weather and lighting">Light</button>
+        <details class="menu" id="display">
+          <summary class="bar">Display <b></b></summary>
+          <div>
+            <div id="modes" role="group" aria-label="View">
+              <button data-mode="model" aria-pressed="true">3D</button>
+              <button data-mode="mesh">Mesh</button>
+              <button data-mode="classic">Sprites</button>
+              <button data-mode="compare">Compare</button>
+            </div>
+            <div>
+              <h2>Props</h2>
+              <div id="looks" role="group" aria-label="Prop models">
+                <button data-look="vanilla" aria-pressed="true" title="Props that follow the original sprites (V)">Vanilla</button>
+                <button data-look="enhanced" aria-pressed="false" title="Props with finer shapes and real materials (V)">Enhanced</button>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
     </div>
-    <div id="location">
-      <button id="prev" aria-label="Previous tileset">‹</button>
-      <select id="tileset" aria-label="Skirmish tileset"></select>
-      <button id="next" aria-label="Next tileset">›</button>
-    </div>
-    <select id="layout" aria-label="Layout or sector"></select>
-    <div id="looks" class="tool" role="group" aria-label="Prop models">
-      <button data-look="vanilla" aria-pressed="true" title="Props that follow the original sprites (V)">Vanilla</button>
-      <button data-look="enhanced" aria-pressed="false" title="Props with finer shapes and real materials (V)">Enhanced</button>
-    </div>
-    <div id="modes" class="tool">
-      <button data-mode="model" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M2 7 12 2l10 5v10l-10 5-10-5ZM2 7l10 5 10-5M12 12v10"/></svg>3D</button>
-      <button data-mode="mesh">Mesh</button>
-      <button data-mode="classic">Sprites</button>
-      <button data-mode="compare"><svg viewBox="0 0 24 24"><path d="M12 1v22M9 4H3v16h6m6 0h6V4h-6"/></svg>Compare</button>
+    <div class="row">
+      <div class="bar" id="location" role="group" aria-label="Map">
+        <button id="prev" aria-label="Previous tileset">‹</button>
+        <select id="tileset" aria-label="Skirmish tileset"></select>
+        <button id="next" aria-label="Next tileset">›</button>
+        <select id="layout" aria-label="Layout or sector"></select>
+      </div>
     </div>
   </header>
   <main>
@@ -53,7 +64,6 @@
       <button id="fire" title="Fire, pause or resume (F)">Fire</button>
       <button id="replay" title="Replay from the first shot (B)" disabled>Replay</button>
       <button id="intact" title="Restore the intact building" disabled>Reset</button>
-      <button id="remaster" aria-pressed="true" title="Draw the remastered soldiers and weapons, or the older ones" hidden>New models</button>
       <select id="lineup" aria-label="Line-up" title="Stand the finished people or aliens on this floor" hidden>
         <option value="">No line-up</option><option value="agent">People</option><option value="alien">Aliens</option>
       </select>
@@ -65,8 +75,9 @@
     <div id="message" role="status">Loading map…</div>
   </main>
   <footer><span id="hint"></span><span id="source"></span></footer>
+  <script src="../nav.js"></script>
   <script src="../study.js"></script>
   <script type="importmap">{"imports":{"three":"../characters/three.module.min.js"}}</script>
-  <script type="module" src="viewer.js?v=3"></script>
+  <script type="module" src="viewer.js?v=4"></script>
 </body>
 </html>

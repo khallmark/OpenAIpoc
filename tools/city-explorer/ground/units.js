@@ -302,5 +302,5 @@ export async function openUnits(gl, redraw) {
         });
         return true;
     }
-    return {on: true, muzzles, equip, has: icon => Boolean(stock.get(icon)), fight, gather, parade, dismiss: () => { cast = []; turn++; release(); }};
+    return {muzzles, equip, has: icon => Boolean(stock.get(icon)), fight, gather, parade, dismiss: () => { cast = []; turn++; release(); }};
 }

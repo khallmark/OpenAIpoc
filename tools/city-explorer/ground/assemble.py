@@ -289,9 +289,10 @@ def build(cd, out):
         (out / 'playground' / name).write_text(source.replace('../ground/', '../'))
     viewer = out / 'viewer.js'
     viewer.write_text(viewer.read_text().replace('../playground/', './playground/'))
-    shutil.copyfile(HERE.parent / 'study.js', out / 'study.js')
+    for name in ('nav.js', 'study.js'):
+        shutil.copyfile(HERE.parent / name, out / name)
     page = out / 'index.html'
-    page.write_text(page.read_text().replace('../study.js', 'study.js'))
+    page.write_text(page.read_text().replace('../nav.js', 'nav.js').replace('../study.js', 'study.js'))
 
 
 if __name__ == '__main__':
