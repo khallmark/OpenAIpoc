@@ -366,9 +366,9 @@ city.addEventListener('webglcontextlost',()=>{
 // graphics card. Save the camera and hand that memory back. Chromium then drops
 // the hidden page, because the handler above edits its address; any other
 // browser loads the city again on return. A flight or battle has no address to
-// come back to, so those pages stay whole.
+// come back to, and a tour would forget where it began, so those pages stay whole.
 addEventListener('pagehide',e=>{
- if(!e.persisted||flying||battleOn)return;
+ if(!e.persisted||flying||battleOn||document.body.classList.contains('touring'))return;
  released=true;keepView();gl.getExtension('WEBGL_lose_context')?.loseContext();
 });
 addEventListener('pageshow',e=>{if(e.persisted&&released)location.reload()});
