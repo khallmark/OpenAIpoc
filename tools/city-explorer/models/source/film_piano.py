@@ -93,7 +93,7 @@ def piano():
     with pen.within(lambda p: (p[0], 59 - (p[2] - 12.4) * 0.45 + p[1], p[2])):
         pen.box((9, -0.2, 12.2), (37, 0.15, 15.6), edge, 0.1)
         pen.box((8.4, -0.2, 12.2), (37.6, 1, 12.6), edge)
-        for x in (11, 24):
+        for x in (11, 24.2):
             pen.box((x, 0.2, 12.6), (x + 10.5, 0.32, 17.2), s.new("paper", "paint", 0xEFEDE4, 0.8, custom=staves))
 
     # A blue cloth lies folded beside the sheets and hangs over the front.
