@@ -63,7 +63,7 @@ uniform sampler2D rayNodes, rayTriangles, rayParts, rayVertices, atlas;
 uniform ivec2 raySpan;
 uniform vec2 floors;
 uniform bool rayWalls;
-struct Hit { float t; vec3 normal; vec2 uv; int sprite; };
+struct Hit { float t; vec3 normal; vec2 uv; int sprite, at; vec2 across; }; // The triangle's first vertex, and where on it
 bool boxMet(vec3 from, vec3 inverse, vec3 low, vec3 high, float far) {
     vec3 a=(low-from)*inverse, b=(high-from)*inverse, n=min(a,b), f=max(a,b);
     return max(max(n.x,n.y),max(n.z,0.))<=min(min(f.x,f.y),min(f.z,far));
@@ -142,7 +142,7 @@ bool follow(vec3 o, vec3 d, float reach, bool any, bool front, out Hit hit) {
             if ((int(cell.w)&4)!=0 && texelFetch(atlas,ivec2(uv*float(textureSize(atlas,0).x)/2048.),0).a<.5) continue;
             if (any) return true;
             best=t; found=true;
-            hit=Hit(t*reach,normalize(n),uv,int(cell.w)>>3);
+            hit=Hit(t*reach,normalize(n),uv,int(cell.w)>>3,at,vec2(x,y));
         }
     }
     return found;
@@ -164,7 +164,32 @@ float shineOf(vec3 c, int sprite) {
     float bright=mix(max(c.r,max(c.g,c.b)),max(c.r,c.g)-.6*c.b,g.b);
     return 3.*min(1.,lampPower)*g.r*smoothstep(g.g-.12,g.g+.12,bright);
 }
+// A library model has its own picture. texel is the width to average, in map
+// units. False for a surface painted from the sprites.
+uniform highp usampler2D rayCoats;
+uniform highp sampler2DArray coatColor;
+bool pictured(Hit hit, float texel, out vec3 c) {
+    uvec2 coat[3];
+    vec3 p[3];
+    vec2 uv[3];
+    for (int i=0;i<3;i++) {
+        int n=hit.at+i;
+        coat[i]=texelFetch(rayCoats,ivec2(n%${WIDTH},n/${WIDTH}),0).xy;
+        uv[i]=vec2(coat[i]&4095u)/4095.;
+    }
+    // Packed as in the viewer's vertex shader.
+    int layer=int(coat[0].x>>12u|(coat[0].y>>12u)<<4u);
+    if (layer==0) return false;
+    for (int i=0;i<3;i++) p[i]=rayTexel(rayVertices,2*(hit.at+i)).xyz*AXES;
+    vec2 a=uv[1]-uv[0], b=uv[2]-uv[0];
+    float side=float(textureSize(coatColor,0).x), area=length(cross(p[1]-p[0],p[2]-p[0]));
+    float dense=side*sqrt(abs(a.x*b.y-a.y*b.x)/max(area,1e-6));
+    c=textureLod(coatColor,vec3(uv[0]+a*hit.across.x+b*hit.across.y,float(layer-1)),log2(max(1.,texel*dense))).rgb;
+    return true;
+}
 void look(Hit hit, vec3 at, out vec3 albedo, out vec3 glow) {
+    vec3 seen;
+    if (pictured(hit,.25,seen)) { albedo=linear(seen); glow=vec3(0.); return; }
     vec3 c=texelFetch(atlas,ivec2(hit.uv*float(textureSize(atlas,0).x)/2048.),0).rgb;
     albedo=linear(c);
     glow=albedo*max(glowOf(c),shineOf(c,hit.sprite));
@@ -176,19 +201,22 @@ void lampAt(int i, vec3 at, out vec4 lamp, out vec3 glow) {
     if (lampPower<=0. || any(lessThan(tile,ivec3(0))) || any(greaterThanEqual(tile,lampTiles))) return;
     int first=3*(tile.x+lampTiles.x*(tile.y+lampTiles.y*tile.z)), n=int(rayTexel(rayLamps,first+i/4)[i%4]);
     if (n==0) return;
-    int own=3*lampTiles.x*lampTiles.y*lampTiles.z+2*(n-1);
-    vec4 place=rayTexel(rayLamps,own), tint=rayTexel(rayLamps,own+1);
+    int own=3*(lampTiles.x*lampTiles.y*lampTiles.z+n-1);
+    vec4 place=rayTexel(rayLamps,own), tint=rayTexel(rayLamps,own+1), beam=rayTexel(rayLamps,own+2);
     // One above the cut still shines down into a room that is open to it.
     if (place.z<20.*floors.x) return;
     lamp=vec4(place.xyz*AXES,place.w);
     float fade=max(0.,1.-dot(lamp.xyz-at,lamp.xyz-at)/(tint.w*tint.w));
+    // The same soft edge as beamAt in ground/lamps.js.
+    if (beam.w>-1.) fade*=sqrt(smoothstep(beam.w,.5+.5*beam.w,dot(normalize(at-lamp.xyz),beam.xyz)));
     glow=tint.rgb*lampPower*rayTexel(rayLamps,first+2).x*fade*fade;
 }
 // How far a lamp's own fixture reaches towards a surface: the rest of its tile,
 // but not the floor under it or the walls on the tile's low sides.
 float housing(vec3 lamp, vec3 d) {
-    float h=mod(lamp.z/AXES.z,20.);
-    vec3 room=vec3(d.x>0. ? 9.5 : 12.1,d.y>0. ? 9.5 : 12.1,AXES.z*(d.z>0. ? max(0.,h-2.2) : 20.-h));
+    // A beam starts at its lens, so measure from the light and not the middle.
+    vec3 low=mod(lamp/AXES,vec3(24.,24.,20.));
+    vec3 room=AXES*mix(vec3(24.1,24.1,20.)-low,max(vec3(0.),low-vec3(2.5,2.5,2.2)),vec3(greaterThan(d,vec3(0.))));
     vec3 far=room/max(abs(d),vec3(1e-4));
     return min(far.x,min(far.y,far.z));
 }`;
@@ -228,14 +256,15 @@ void main() {
     // Smoothed edges leave the depth up to about a pixel off, which is many
     // units when zoomed out. A miss would light the viewer's lit paint again.
     float slack=1.5+texel, shine=0.;
-    if (follow(at+eye*slack,-eye,2.*slack,false,true,hit)) {
+    bool own=false; // A model's picture has no painted lamps
+    if (follow(at+eye*slack,-eye,2.*slack,false,true,hit) && !(own=pictured(hit,texel,c))) {
         vec2 size=vec2(textureSize(atlas,0)), coord=hit.uv*(size.x/2048.);
         float footprint=texel*size.x/2048.;
         c=textureLod(atlas,coord/size,log2(max(.001,footprint))).rgb;
         if (footprint<1.) c=mix(reconstruct(coord),c,smoothstep(.4,1.,footprint));
         shine=shineOf(c,hit.sprite);
     }
-    float glow=max(glowOf(c),shine);
+    float glow=own ? 0. : max(glowOf(c),shine);
     float chroma=max(abs(c.b-c.r),abs(c.b-c.g)), bright=dot(c,vec3(.3,.59,.11));
     float steel=(1.-smoothstep(.1,.22,chroma))*smoothstep(.22,.6,c.b);
     // Only walking height is polished, not the tops of crates.
@@ -700,7 +729,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
                 state.fail?.(e.message);
                 return false;
             } finally {
-                for (let i=0;i<8;i++) { gl.activeTexture(gl.TEXTURE0+first+i); gl.bindTexture(gl.TEXTURE_2D,null); }
+                for (let i=0;i<10;i++) { gl.activeTexture(gl.TEXTURE0+first+i); gl.bindTexture(gl.TEXTURE_2D,null); }
                 gl.activeTexture(unit);
                 gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,to);
                 gl.bindFramebuffer(gl.READ_FRAMEBUFFER,from);
@@ -776,9 +805,9 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
     }
 }
 
-export function createPathTracer(gl, state, tracer, fragmentSource) {
+export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
     const reconstruct=fragmentSource.match(/vec3 reconstruct\([^]*?\n}/)[0];
-    const core=createCore(gl,state,ground,surface(reconstruct),{atlas:0,image:2,normals:3,sceneDepth:4,lampLight:13,lampGlow:14});
+    const core=createCore(gl,state,ground,surface(reconstruct),{atlas:0,image:2,normals:3,sceneDepth:4,lampLight:13,lampGlow:14,coatColor:coats});
     let anchor, anchored;
     const metric=([x,y,z])=>[x,y,z*RISE];
     return {
@@ -840,7 +869,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
             const s=[-.72,.46,1.633], long=Math.hypot(...s);
             // The low ground mist and the spores of alien rooms are left out, as for units.
             return core.draw({view,viewport,center,texel,lights:list,balls,moving,stamp:[room,camera.level,camera.solo,walls,fixed.power,tracer.version],
-                trees:{rayNodes:nodes,rayTriangles:triangles,rayParts:parts,rayVertices:tracer.vertices(),rayLamps:tracer.lamps(fixed.lamps)},polish:state.polish ?? look.polish,
+                trees:{rayNodes:nodes,rayTriangles:triangles,rayParts:parts,rayVertices:tracer.vertices(),rayCoats:tracer.coats(),rayLamps:tracer.lamps(fixed.lamps)},polish:state.polish ?? look.polish,
                 sky,sun:s.map(v=>v/long),sunTint:sun,haze:[rig.haze[0],front],fogColor:this.rig(rig).fog,
                 values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,lampTiles:{ints3:fixed.size},lampPower:2.5*fixed.power,indoors:fill(rig.room,.56),rayWalls:{int:+walls},alien,carpet,
                     puffCount:{int:puffs.length},peopleCount:{int:people.length},
