@@ -88,12 +88,12 @@ def engine():
     m = Plan("engine", (6, 2))
     look = lambda slot, *a, **k: coat(f"{p}.{slot}", *a, axis="x", **k)
     mats = {
-        "drum": look("drum.trim", 0xC4C8CC, 0.24, 0.85, edge=0xF4F6F8),
-        "frame": look("frame.plate", 0xA6AAA8, 0.35, 0.7, edge=0xDCE0DE),
-        "core": look("core.plate", 0x5A5E68, 0.45, 0.6, bevel=0, pattern=packed),
+        "drum": look("drum.trim", 0xB2B6B9, 0.55, 0.3, edge=0xDADDDF),
+        "frame": look("frame.plate", 0x9A9E9D, 0.55, 0.3, edge=0xC6CAC9),
+        "core": look("core.plate", 0x4E525B, 0.6, 0.3, bevel=0, pattern=packed),
         "black": look("dark", 0x1E2022, 0.5, 0.4, edge=0x4A4E54),
-        "casing": look("casing.plate", 0x8B8E90, 0.33, 0.75, tint=0x808488, pattern=riveted),
-        "tip": look("tip.trim", 0xD6DAE0, 0.22, 0.85, bevel=0, pattern=pierced),
+        "casing": look("casing.plate", 0x74777A, 0.58, 0.3, tint=0x6A6E73, pattern=riveted),
+        "tip": look("tip.trim", 0xB6BBC4, 0.5, 0.3, bevel=0, pattern=pierced),
         "brown": look("brown.paint", 0x6E4426, 0.45, 0.3, edge=0x9A6A40),
         "cut": look("cut.dark", 0x3E4042, 0.65, 0.3, bevel=0),
     }
