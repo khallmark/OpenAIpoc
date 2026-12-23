@@ -1315,7 +1315,10 @@ void main(){
 		glEnable(GL_STENCIL_TEST);
 		glStencilFunc(GL_EQUAL, 0, 255);
 		glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
+		// The cells of the first pass are still bound.
+		glUniform1i(uniform("pierced"), !faded.empty());
 		draw(&camera, false, nullptr, 0, nullptr, part);
+		glUniform1i(uniform("pierced"), false);
 		glDisable(GL_STENCIL_TEST);
 		glDepthFunc(GL_LESS);
 	}
@@ -1452,8 +1455,7 @@ void main(){
 			glUniform1i(glGetUniformLocation(p, "models"), 4);
 			glUniform1i(glGetUniformLocation(p, "sharedShapes"), compact);
 			glUniform1i(glGetUniformLocation(p, "voxels"), 6); // see prepareLight()
-			if (p != program)
-				glUniform1i(glGetUniformLocation(p, p == nearest ? "gone" : "cells"), 8);
+			glUniform1i(glGetUniformLocation(p, p == fallen ? "cells" : "gone"), 8);
 		}
 		glUseProgram(program);
 #endif

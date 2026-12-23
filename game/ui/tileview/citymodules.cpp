@@ -1,5 +1,6 @@
 #include "game/ui/tileview/citymesh.h"
 #include <algorithm>
+#include <array>
 
 namespace OpenApoc::City3D
 {
@@ -40,9 +41,19 @@ sp<Model> wall(bool bend, bool inside, bool top)
 			shape->quad(point(i, a), point(i + 1, a), point(i + 1, b), point(i, b), shades[j],
 			            j >= 10 ? .82 + .12 * sin(i * pi / steps) : 1);
 		}
+	// The ends show when the next section fades. Fill the outline, but not the groove of the
+	// stripe.
+	std::vector<std::array<UV, 4>> end = {{{{2, -2}, {30, -2}, {31.95, 3}, {.05, 3}}},
+	                                      {{{.05, 3}, {31.95, 3}, {31.95, 11}, {.05, 11}}},
+	                                      {{{.05, 11}, {31.95, 11}, {30.45, 13.5}, {1.7, 13.5}}}};
+	for (const auto &edge : {UV{1.7, stripe - 1.5}, UV{stripe + 1, 30.45}})
+		end.push_back({{{edge.x, 13.5},
+		                {edge.y, 13.5},
+		                {std::min(edge.y, 30.), 13.95},
+		                {std::max(edge.x, 2.), 13.95}}});
 	for (int i : {0, steps})
-		shape->quad(point(i, {2, -2}), point(i, {30, -2}), point(i, {30, 13.5}),
-		            point(i, {2, 13.5}), 26);
+		for (const auto &q : end)
+			shape->quad(point(i, q[0]), point(i, q[1]), point(i, q[2]), point(i, q[3]), 26);
 	return shape;
 }
 

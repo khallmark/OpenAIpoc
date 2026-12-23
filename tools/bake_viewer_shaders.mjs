@@ -306,6 +306,16 @@ void main(){
  if((drop==0.?hazy(cells,2u):part(cells,0.))!=wanted || leftOut())discard; // see haze() and fall()
 }`;
         edit('cityFragment', 'in vec3 world;', `${inputs}${surface}`);
+        // A faded model no longer covers what stands beside it. Without this the end of a wall next
+        // to a faded gate stays as dark as if the gate were still against it.
+        edit('cityFragment', 'vec3 relight(', `uniform highp usampler3D gone;
+uniform bool pierced;
+float stands(vec3 q){
+ return pierced && texelFetch(gone,clamp(ivec3(q*vec3(100,100,12)),ivec3(0),ivec3(99,99,9)),0).r==3u?0.:1.;
+}
+vec3 relight(`);
+        edit('cityFragment', 'texture(voxels,q).r', 'texture(voxels,q).r*stands(q)');
+        edit('cityFragment', 'textureLod(voxels,q+vec3(0,0,.075),1.).r', '$&*stands(q+vec3(0,0,.075))');
         // A wide model meets the slope in one plain face with a line for each storey.
         edit('cityFragment', ' color=vec4(rgb,1.);', ` if(sunk>0. && column.z==0. && slope(world.xy)>level()){
   float storey=abs(fract((world.z-sunk)/16.)-.5)*16.;

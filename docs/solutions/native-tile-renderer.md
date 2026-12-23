@@ -145,9 +145,9 @@ people tube, a bridge, or a gate, tower or stretch of the city wall. Ground, hil
 single trees and roads on the ground stay. The module leaves those models out of its
 solid pass and blends their outer surface over the finished scene
 (`CityGL::State::haze()`), so no inside shows. Their shadows stay. The more of them
-stand in a row, the thinner each is drawn, so the vehicle stays clear. A click goes
-through a model that is more than half faded. A building that starts to fall turns solid
-again.
+stand in a row, the thinner each is drawn, so the vehicle stays clear. They no longer
+darken what stands beside them. A click goes through a model that is more than half
+faded. A building that starts to fall turns solid again.
 
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 
