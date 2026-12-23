@@ -12,10 +12,6 @@ export default {
 #ifdef SURFACES
         float close=1.-smoothstep(.06,.2,length(fwidth(p)));
         float grit=grain3(p*1.7)*.55+grain3(p*4.1)*.45+(grain3(p*13.)-.5)*.7*close;
-        // Without a false gleam, dark slabs would look darker than their art. A
-        // film of dust in the color of the broken core and some light make up for it.
-        float dark=1.-smoothstep(.1,.4,dot(paint,vec3(.3,.59,.11)));
-        paint=mix(paint,vec3(.36,.34,.31),.13*dark)*(1.+.2*dark);
 #else
         float grit=.25+grain3(p*.45)*.25+grain3(p*1.3)*.25;
 #endif

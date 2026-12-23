@@ -608,22 +608,19 @@ float vividOf(vec3 paint) {
 }
 vec3 lightSurface(vec3 paint) {
     vec3 albedo=paint;
-    bool guess=true;
+    bool guess=true, glows=false;
 #ifdef SURFACES
     guess=known==0;
+    glows=known==17; // Shows its own paint.
 #endif
-    // Named paint and wood keep the baked lift, or dark ones come out darker than the art.
-    bool lifted=guess;
-#ifdef SURFACES
-    lifted=guess||known==2||known==5||known==18;
-#endif
-    if(relit && finish==0 && !glazing && lifted){
+    if(relit && finish==0 && !glazing && !glows){
         // Name the mip level. An automatic one also reads the neighboring
         // pixels, which have no value here once they are discarded.
         vec2 size=vec2(textureSize(atlas,0));
         vec4 m=textureLod(materials,paintUV()*(size.x/2048.)/size,log2(max(.001,span*(size.x/2048.))));
-        if(guess)shadingNormal=mappedNormal(normal,world*vec3(1.,1.,1.633),uv,(m.rg-.502)*1.25);
+        // Room light alone leaves dark paint darker than its art, named or not.
         paint*=mix(1.,m.b*1.992,.6);
+        if (guess) shadingNormal=mappedNormal(normal,world*vec3(1.,1.,1.633),uv,(m.rg-.502)*1.25);
     }
     vec3 p=lightSpace(world);
     float visible=.25*(textureOffset(sunDepth,p,ivec2(-1,0))+textureOffset(sunDepth,p,ivec2(1,0))+
