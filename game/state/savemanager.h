@@ -19,6 +19,10 @@ enum class SaveType : unsigned
 	Quick = 2
 };
 
+// Write a save beside "path" and move it into place only once it is complete, so that a failed save
+// leaves the previous one as it was
+bool writeArchiveWithBackup(SerializationArchive *archive, const UString &path, bool pack);
+
 /* Metadata of save archive displayed in savemenu	*/
 class SaveMetadata
 {
