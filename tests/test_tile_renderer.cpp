@@ -1,4 +1,4 @@
-#include "game/ui/tileview/tilerenderer.h"
+#include "game/ui/tileview/battlerenderer.h"
 #include "tests/test_helpers.h"
 #include <SDL_loadso.h>
 #include <chrono>
@@ -340,11 +340,130 @@ static bool checkScene(const char *path)
 	return true;
 }
 
+// A green floor and a red square that lies flat, 20 library units above the feet of a unit.
+static void writeBattle(const std::filesystem::path &directory)
+{
+	std::filesystem::create_directories(directory / "battle");
+	auto write = [](std::ofstream &out, const auto &data)
+	{ out.write(reinterpret_cast<const char *>(data.data()), data.size() * sizeof(data[0])); };
+	const int corners[] = {0, 1, 2, 2, 1, 3};
+	std::vector<float> floor;
+	for (int i : corners)
+		for (float value : {i % 2 * 24.f, i / 2 * 24.f, 2.f, 0.f, 0.f, 1.f, 24.f, 50.f})
+			floor.push_back(value);
+	const std::vector<uint32_t> atlas(2048 * 80, 0xff28a028);
+	const std::string tileset = R"({"set":"09TEST","finishes":[],"tops":[],)"
+	                            R"("meshes":[[0,6,0,0,-1,-1,-1,-1,-1,""]],)"
+	                            R"("parts":[[1,0,0,0,0,"09G1"]],)"
+	                            R"("tube":-1,"joined":-1,"faces":[-1,-1,-1]})";
+	std::ofstream tiles(directory / "battle/09test.bin", std::ios::binary);
+	write(tiles, std::vector<uint32_t>{0x4c444e47, uint32_t(floor.size()), 2048, 80,
+	                                   uint32_t(tileset.size())});
+	write(tiles, floor);
+	write(tiles, atlas);
+	write(tiles, tileset);
+
+	const std::string unit =
+	    R"({"format":1,"names":["root"],"clips":{},"models":{"test":{"kind":"alien","art":"",)"
+	    R"("rig":"","hands":1,"nodes":[[0,-1,0,0,0,0,0,0,1,1,1,1]],"skins":[],)"
+	    R"("parts":[["body",0,-1,0,6,0,1,0,0,0,1,0,0,0,1]],"clips":{},"vertices":[0,4],)"
+	    R"("indices":[256,6],"pictures":[280,0],"covers":["AGENTTYPE_TEST"]}}})";
+	std::ofstream models(directory / "battle/models.dat", std::ios::binary);
+	write(models, std::vector<uint32_t>{uint32_t(unit.size())});
+	write(models, unit);
+	for (int i = 0; i < 4; i++)
+	{
+		std::vector<float> vertex(16);
+		vertex[0] = i % 2 ? 8 : -8;
+		vertex[1] = 20;
+		vertex[2] = i / 2 ? 8 : -8;
+		vertex[4] = 1;
+		write(models, vertex);
+	}
+	write(models, std::vector<uint32_t>{0, 1, 2, 2, 1, 3});
+}
+
+// Drivers finish compiling a shader when it first draws, so only a drawn battle proves that its
+// shaders work.
+static bool checkBattle(const char *path)
+{
+	std::unique_ptr<void, decltype(&SDL_UnloadObject)> library(SDL_LoadObject(path),
+	                                                           SDL_UnloadObject);
+	TEST_REQUIRE(library, "Could not load the 3D module: {0}", SDL_GetError());
+	auto entry = reinterpret_cast<decltype(&openapoc_battle_renderer_v1)>(
+	    SDL_LoadFunction(library.get(), "openapoc_battle_renderer_v1"));
+	TEST_REQUIRE(entry, "Missing battle renderer");
+	auto api = entry();
+	TEST_REQUIRE(api && api->frameSize == sizeof(OABattleFrame) &&
+	                 api->unitSize == sizeof(OABattleUnit),
+	             "The module and the game disagree about the battle's frame");
+
+	std::vector<OABattlePart> parts;
+	for (uint16_t i = 0; i < 64; i++)
+		parts.push_back({uint16_t(i % 8), uint16_t(i / 8), 0, OA_GROUND, 1});
+	OABattleUnit unit{};
+	unit.type = "AGENTTYPE_TEST";
+	unit.look = "";
+	unit.position[0] = unit.position[1] = 96;
+	unit.position[2] = 1.5;
+	unit.ground = -1;
+	OABattleFrame frame{};
+	frame.tileset = "09test";
+	frame.size[0] = frame.size[1] = 8;
+	frame.size[2] = 1;
+	frame.parts = parts.data();
+	frame.partCount = int(parts.size());
+	frame.revision = 1;
+	frame.units = &unit;
+	frame.unitCount = 1;
+	frame.yaw = 45;
+	frame.pitch = 30;
+	frame.scale = 2;
+	frame.center[0] = frame.center[1] = 96;
+	frame.center[2] = 2;
+	frame.level = frame.walls = 1;
+	frame.width = 160;
+	frame.height = 120;
+	OATileImage image{};
+	const auto folder = std::filesystem::temp_directory_path() / "openapoc-battle-fixture";
+	std::filesystem::remove_all(folder);
+	writeBattle(folder);
+	{
+		std::unique_ptr<void, decltype(api->destroy)> view(api->create(folder.string().c_str()),
+		                                                   api->destroy);
+		TEST_REQUIRE(view && api->scene(view.get(), &frame, &image),
+		             "The battle fell back to the classic view");
+		TEST_REQUIRE(image.width == 160 && image.height == 120, "The battle has the wrong size");
+		auto at = [&](int x, int y) { return image.rgba + (y * image.width + x) * 4; };
+		// A height is drawn sqrt(2) * cos(pitch) / sqrt(3 / 2) times as long as in the map.
+		const auto floor = at(30, 60), red = at(80, 60 - 34);
+		TEST_REQUIRE(floor[1] > 40 && floor[1] > 3 * floor[0] / 2 && floor[1] > 3 * floor[2] / 2,
+		             "Expected the green floor: {0} {1} {2}", floor[0], floor[1], floor[2]);
+		TEST_REQUIRE(unit.drawn == OA_DRAWN_MODEL && red[0] > 2 * red[1] && red[0] > 2 * red[2],
+		             "Expected the red model above the unit's feet: {0} {1} {2}", red[0], red[1],
+		             red[2]);
+		const int before = floor[0];
+		const OAShot shot{{0, 96, 2}, {192, 96, 2}, {1, 0, 0}, 4};
+		const OACloud smoke{OA_SMOKE, {96, 140, 2}, 12, {.5f, .5f, .5f}, 1, .5f, .5f};
+		const OALight light{{40, 150, 8}, {0, 0, 0}, {1, .2f, .1f}, 90};
+		frame.shots = &shot;
+		frame.clouds = &smoke;
+		frame.lights = &light;
+		frame.shotCount = frame.cloudCount = frame.lightCount = 1;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image), "A shot must draw");
+		TEST_REQUIRE(at(30, 60)[0] > before + 10, "A red light must reach the floor: {0} {1}",
+		             before, at(30, 60)[0]);
+	}
+	std::filesystem::remove_all(folder);
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	// The framework's own options follow the modules.
 	const bool scene = argc > 3 && std::strncmp(argv[3], "--", 2);
-	return argc >= 3 && checkModule(argv[1], argv[2]) && (!scene || checkScene(argv[3]))
+	return argc >= 3 && checkModule(argv[1], argv[2]) &&
+	               (!scene || (checkScene(argv[3]) && checkBattle(argv[3])))
 	           ? EXIT_SUCCESS
 	           : EXIT_FAILURE;
 }
