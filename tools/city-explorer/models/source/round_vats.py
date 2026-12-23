@@ -52,7 +52,8 @@ def plated(n, c, r):
 
 def ripples(light, amount):
     def pattern(n, c, r):
-        wide, fine = n.noise(0.12, 3, distort=0.8), n.noise(0.5, 3, distort=0.6)
+        # The middle tile of the water also stands in for the four beside it.
+        wide, fine = everywhere(n, 0.7), everywhere(n, 2.6)
         c = n.mix(n.math("MULTIPLY", n.ramp(wide, 0.42, 0.66), amount), c, rgb(light))
         return c, r, (n.math("ADD", wide, n.math("MULTIPLY", fine, 0.35)), 0.55)
     return pattern
@@ -70,10 +71,10 @@ def vat(name, level, wall, rim, lining, water):
 def water():
     p = "round-vat-water"
     m = vat(p, 15.6,
-            coat(f"{p}.wall.paint", 0xD3E3EE, 0.2, 0.35, pattern=polished),
+            coat(f"{p}.wall.paint", 0xE4EDF3, 0.28, 0.05, pattern=polished),
             coat(f"{p}.rim.paint", 0xA9C4DC, 0.25, 0.3, edge=0xE4F0F6),
             coat(f"{p}.lining.dark", 0x2C4A6C, 0.4, 0.1),
-            coat(f"{p}.water.visor", 0x2C5C94, 0.08, 0.0, soot=0.2, bevel=0, pattern=ripples(0x2A6480, 0.6)))
+            coat(f"{p}.water.visor", 0x2A6CB8, 0.12, 0.0, soot=0, bevel=0, pattern=ripples(0x2E7CA8, 0.5)))
     bake([m.object()], 1024, occlusion=6)
 
 
@@ -84,9 +85,9 @@ def grate():
             coat(f"{p}.rim.paint", 0xB08A34, 0.45, 0.1, tint=0x94652A, edge=0xE8CC58),
             coat(f"{p}.lining.dark", 0x4C4A40, 0.6, 0.1),
             coat(f"{p}.sewage.visor", 0x56809A, 0.12, 0.0, soot=0.2, bevel=0, pattern=ripples(0x8E9AA0, 0.7)))
-    bar = coat(f"{p}.bar.dark", 0x35362E, 0.5, 0.5, bevel=0)
+    bar = coat(f"{p}.bar.dark", 0x15160F, 0.6, 0.2, bevel=0)
     # Flat bars run corner to corner of the tiles, straight across the camera's view.
-    w, h = 0.42, math.sqrt(0.5)
+    w, h = 0.55, math.sqrt(0.5)
     for turn in (1, -1):
         top = 18.3 if turn > 0 else 18.2
         for d in range(-42, 43, 6):

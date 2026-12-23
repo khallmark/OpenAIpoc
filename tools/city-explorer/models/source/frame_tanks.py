@@ -49,10 +49,10 @@ def stained(n, c, r):
     """Old sheet steel: brown, green and blue tones that run down the sides."""
     wide = looped(n, 0.11, detail=4, rough=0.55)
     runs = looped(n, 0.42, up=0.25, detail=4, rough=0.6)
-    c = n.mix(n.ramp(wide, 0.47, 0.62), c, rgb(0x7D716F))
-    c = n.mix(n.math("MULTIPLY", n.ramp(wide, 0.46, 0.34), 0.9), c, rgb(0x676D6D))
-    c = n.mix(n.math("MULTIPLY", n.ramp(runs, 0.52, 0.72), 0.4), c, rgb(0x7B8190))
-    c = n.mix(n.math("MULTIPLY", n.ramp(runs, 0.44, 0.28), 0.3), c, rgb(0x545252))
+    c = n.mix(n.ramp(wide, 0.47, 0.62), c, rgb(0x635856))
+    c = n.mix(n.math("MULTIPLY", n.ramp(wide, 0.46, 0.34), 0.9), c, rgb(0x4F5555))
+    c = n.mix(n.math("MULTIPLY", n.ramp(runs, 0.52, 0.72), 0.4), c, rgb(0x5F6472))
+    c = n.mix(n.math("MULTIPLY", n.ramp(runs, 0.44, 0.28), 0.3), c, rgb(0x403E3E))
     return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", wide, 0.5), 0.35)), (runs, 0.12)
 
 
@@ -215,15 +215,15 @@ def trough():
 def copper():
     t = Tank("frame-tank-copper", 5)
     m = t.m
-    body = t.coat("trim", 0x8F6222, 0.36, 0.55, tint=0x885C22, edge=0xD9A04A, pattern=shaded(t.length))
-    cap = t.coat("cap.trim", 0xC98420, 0.2, 0.7, tint=0xB87222, edge=0xF0C860)
+    body = t.coat("trim", 0x74480F, 0.46, 0.35, tint=0x6C4412, edge=0xB07C30, pattern=shaded(t.length))
+    cap = t.coat("cap.trim", 0xB87418, 0.24, 0.6, tint=0xA8641A, edge=0xF0C04A)
     door = t.coat("door.trim", 0xAE5E26, 0.4, 0.4, tint=0xA1562A, edge=0xE08A3C)
     pane = t.coat("pane.visor", 0x0E1010, 0.12, 0.2, bevel=0)
     t.barrel(body, cap)
     t.plates(door, high(30.5))
     # The square housing over the middle, with dark windows on both sides.
     y0, y1, x, top = -20.0, 16.0, 31.5, high(39.7)
-    m.box((-x, y0, AXIS - 0.4), (x, y1, top), t.coat("house.trim", 0x8A5D20, 0.42, 0.45, tint=0x845820, edge=0xCB8A38), 0.6)
+    m.box((-x, y0, AXIS - 0.4), (x, y1, top), t.coat("house.trim", 0x71480F, 0.5, 0.3, tint=0x6A4412, edge=0xA87028), 0.6)
     for s in (-1, 1):
         for a, b in ((-18.6, -13.4), (-10.6, 10.6), (13.0, 15.0)):
             z0, z1 = high(22), high(36.4)
@@ -240,21 +240,21 @@ def copper():
 def steel():
     t = Tank("frame-tank-steel", 5, foot=0x4A4A52, frame=0x9A9C9C)
     m = t.m
-    body = t.coat("plate", 0x74706F, 0.5, 0.5, edge=0x9A9A9C, pattern=shaded(t.length, stained))
-    door = t.coat("door.plate", 0x74706F, 0.5, 0.45, edge=0xA6A6A8, pattern=ribbed)
-    strap = t.coat("strap.plate", 0x6C6F7A, 0.42, 0.6, tint=0x666A74, edge=0xA8AEBC)
+    body = t.coat("plate", 0x5A5655, 0.6, 0.25, edge=0x7E7E82, pattern=shaded(t.length, stained))
+    door = t.coat("door.plate", 0x5E5A5A, 0.55, 0.3, edge=0x8A8A90, pattern=ribbed)
+    strap = t.coat("strap.plate", 0x474952, 0.55, 0.3, tint=0x43464E, edge=0x6A6E7C)
     lamp = f"{t.name}.glow"
     material(lamp, 0xF4F4F0, glow=1.0)
     t.barrel(body)
     t.plates(door, high(30.5))
     t.band(-11.5, -5.2, 0.8, strap)
     t.band(-2.4, 3.9, 0.8, strap)
-    # A rail runs along the top on the right side.
+    # A low rail runs along the top on the right side.
     e = t.end
-    m.tube([(-13, -e + 6, high(38.9)), (-13, e + 1, high(38.9))], 0.8, t.frame, sides=6)
+    m.tube([(-14.5, -e + 8, high(36.9)), (-14.5, e - 5, high(36.9))], 0.8, t.frame, sides=6)
     for k in range(t.rows):
         y = -t.length / 2 + TILE * (k + 0.5)
-        m.box((-13.5, y - 0.5, high(33)), (-12.5, y + 0.5, high(38.9)), t.frame, 0)
+        m.box((-15, y - 0.5, high(33)), (-14, y + 0.5, high(36.9)), t.frame, 0)
     # The door's bright bar and the frame around its lower hatch.
     m.box((-12, -e - 3.7, high(20.4)), (11, -e - 2.9, high(21.2)), lamp, 0)
     for x0, x1, z0, z1 in ((-14, 14, 18.2, 18.7), (-14, -13.2, 9, 18.2), (13.2, 14, 9, 18.2), (-0.4, 0.4, 9, 18.2)):
@@ -271,7 +271,7 @@ N2O = [(-7.6, 1, -7.6, 8), (-7.6, 8, -3.8, 1), (-3.8, 1, -3.8, 8), (-1.9, 8, 0.6
 def gas():
     t = Tank("frame-tank-gas", 4)
     m = t.m
-    body = t.coat("paint", 0x9CBFA8, 0.36, 0.25, tint=0x98BAA5, edge=0xD4E0D6, pattern=shaded(t.length, seams))
+    body = t.coat("paint", 0x86A491, 0.42, 0.2, tint=0x829F8E, edge=0xC4D2C8, pattern=shaded(t.length, seams))
     cap = t.coat("cap.trim", 0xC6DCEC, 0.16, 0.65, tint=0xAFC6E4, edge=0xFFFFFF)
     door = t.coat("door.paint", 0x9ABEA6, 0.45, 0.1, edge=0xC8E0CE)
     ink = t.coat("ink.dark", 0x17181A, 0.5, 0.0, bevel=0)
@@ -302,7 +302,7 @@ LETTERS = {
 def silver():
     t = Tank("frame-tank-silver", 5)
     m = t.m
-    body = t.coat("plate", 0xACAEAA, 0.32, 0.55, tint=0x9FA6A4, edge=0xE2E4E2, pattern=shaded(t.length))
+    body = t.coat("plate", 0x8A8F8C, 0.42, 0.35, tint=0x80888A, edge=0xC8CACB, pattern=shaded(t.length))
     cap = t.coat("cap.trim", 0xD2D4D8, 0.16, 0.7, tint=0xC2C6D0, edge=0xFFFFFF)
     door = t.coat("door.paint", 0x9ABEA6, 0.45, 0.1, edge=0xC8E0CE)
     teal = t.coat("notice.paint", 0x18715F, 0.45, 0.05, bevel=0)
@@ -327,7 +327,7 @@ def silver():
     # A loose strap hangs from its front corner past the panels.
     m.prism([(33.2, 6), (34.4, 6), (34.2, z0 + 1), (32.6, z0 + 1)], -12, -9.4, t.frame, axis="y", bevel=0)
     # The grab rail near the back, on the right side.
-    m.box((-14.6, 30, high(35)), (-12.2, 53, high(39.8)), t.frame, 0.3)
+    m.box((-14.6, 36.3, high(35)), (-12.2, 53, high(39.8)), t.frame, 0.3)
     t.radiators()
     t.cradle()
     t.done()
