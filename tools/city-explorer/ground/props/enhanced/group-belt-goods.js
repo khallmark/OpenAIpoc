@@ -14,7 +14,7 @@ export default {
         ]},
         {name:'Sheet printer',placed:25,model:'sheet-printer',copies:[
             {cells:{'21F169':[0,0,0]},at:[12.5,11.5]},
-            {cells:{'21F170':[0,0,0]},at:[12,13.4],yaw:56},
+            {cells:{'21F170':[0,0,0]},at:[12.9,13.4],yaw:56},
         ]},
         {name:'Step-rim pot',placed:111,model:'step-rim-pot',copies:[
             {cells:{'21F171':[0,0,0]},at:[13.4,13.4]},
@@ -29,7 +29,7 @@ export default {
         ]},
         {name:'Arch lounger',placed:23,model:'arch-lounger',copies:[
             {cells:{'21F176':[0,0,0]},at:[15.1,13]},
-            {cells:{'21F177':[0,0,0]},at:[12,13.3],yaw:294},
+            {cells:{'21F177':[0,0,0]},at:[12,13.5],yaw:294},
             {cells:{'21F178':[0,0,0]},at:[13.5,14.1],yaw:180},
         ]},
         {name:'Gem canister',placed:24,model:'gem-canister',copies:[
