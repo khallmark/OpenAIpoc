@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 #include <tuple>
 
 namespace OpenApoc
@@ -331,4 +332,81 @@ double CityMesh::pickHeight(const CityCamera &camera, Vec2<double> cursor, Style
 	return camera.center.z;
 }
 
+void City3D::Instance::visit(std::vector<int> &cells) const
+{
+	cells.clear();
+	for (const auto &q : model->quads)
+	{
+		Point p[4];
+		for (int i = 0; i < 4; i++)
+			p[i] = world(q.points[i]);
+		const auto steps = [](Point a, Point b) {
+			return 1 +
+			       int(std::max({std::abs(a.x - b.x), std::abs(a.y - b.y), std::abs(a.z - b.z)}) /
+			           8);
+		};
+		const int n = std::max(steps(p[0], p[1]), steps(p[3], p[2])),
+		          m = std::max(steps(p[0], p[3]), steps(p[1], p[2]));
+		for (int i = 0; i <= n; i++)
+			for (int j = 0; j <= m; j++)
+			{
+				const double u = double(i) / n, v = double(j) / m;
+				const Point at =
+				    (p[0] * (1 - u) + p[1] * u) * (1 - v) + (p[3] * (1 - u) + p[2] * u) * v;
+				if (at.x < 0 || at.y < 0 || at.z < 0 || at.x >= 3200 || at.y >= 3200 || at.z >= 160)
+					continue;
+				const int cell = int(at.x) / 32 + 100 * (int(at.y) / 32) + 10000 * (int(at.z) / 16);
+				if (cells.empty() || cells.back() != cell)
+					cells.push_back(cell);
+			}
+	}
+	std::sort(cells.begin(), cells.end());
+	cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
+}
+
+void CityMesh::expose(int cell, int direction, int neighbour)
+{
+	const int id = layout[cell];
+	for (int d = 0; d < 5; d++)
+	{
+		if (neighbour >= 0 && d != direction)
+			continue;
+		for (const auto &r : patches(tiles[id], d, neighbour < 0 ? nullptr : &tiles[neighbour]))
+			// Sides that the sprite never showed repeat those opposite.
+			faces.push_back({{cell % 100, cell / 100 % 100, cell / 10000},
+			                 id,
+			                 d,
+			                 r.plane,
+			                 r.u,
+			                 r.v,
+			                 r.width,
+			                 r.height,
+			                 d % 2 ? id + 1024 * 31 : id});
+	}
+}
+
+void CityMesh::unroll(const std::vector<Colour> &palette)
+{
+	const int rows = int(tiles.size()) / 32 * 64;
+	std::vector<uint32_t> sheet(size_t(rows) * City3D::atlasWidth);
+	for (size_t i = 1; i < tiles.size(); i++)
+	{
+		paintTile(tiles[i], tiles[0], tiles[0]);
+		for (int y = 0; y < 64; y++)
+			for (int x = 0; x < 80; x++)
+			{
+				const auto c =
+				    palette[tiles[i].paint[clamp(y - 8, 0, 48) * 65 + clamp(x - 8, 0, 64)]];
+				const uint32_t rgb = (c.r + 8) / 17 << 8 | (c.g + 8) / 17 << 4 | (c.b + 8) / 17;
+				sheet[(i / 32 * 64 + y) * City3D::atlasWidth + i % 32 * 80 + x] = rgb << 12 | rgb;
+			}
+	}
+	scene.swatches.insert(scene.swatches.begin(), sheet.begin(), sheet.end());
+	std::set<City3D::Model *> moved;
+	for (const auto &item : scene.instances)
+		if (moved.insert(item.model.get()).second)
+			for (auto &quad : item.model->quads)
+				for (auto &uv : quad.uv)
+					uv.y += rows;
+}
 } // namespace OpenApoc

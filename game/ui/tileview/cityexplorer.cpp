@@ -68,9 +68,8 @@ constexpr Landmark places[] = {{"Downtown", -1, {1920, 1824, 54}, 33, 31},
                                {"Gold spire", 35},
                                {"Outer blocks", 4}};
 
-int tileId(UStringView name)
+int tileId(UStringView name, UStringView prefix)
 {
-	constexpr UStringView prefix = "CITYTILE_CITYMAP_";
 	if (name.substr(0, prefix.size()) != prefix)
 		return 0;
 	// Every part of the city asks on every frame, and std::from_chars is slow at that.
@@ -92,16 +91,25 @@ using namespace std::chrono_literals;
 bool CityInput::update(const GameState &state)
 {
 	const auto &city = *state.current_city;
+	const bool alien = state.current_city.id == "CITYMAP_ALIEN";
+	const UStringView prefix = alien ? "CITYTILE_ALIENMAP_" : "CITYTILE_CITYMAP_";
+	// Where a tile lies in the layout, or -1 in the border around it.
+	const auto index = [](Vec3<int> tile)
+	{
+		const auto p = tile - Vec3<int>{20, 20, 1};
+		return p.x < 0 || p.y < 0 || p.z < 0 || p.x >= 100 || p.y >= 100 || p.z >= 10
+		           ? -1
+		           : p.x + p.y * 100 + p.z * 10000;
+	};
 	bool supported = true;
 	falling = false;
 	layout.assign(100000, 0);
 	for (auto &part : city.scenery)
 	{
-		auto p = Vec3<int>(part->currentPosition) - Vec3<int>{20, 20, 1};
-		if (part->destroyed || p.x < 0 || p.y < 0 || p.z < 0 || p.x >= 100 || p.y >= 100 ||
-		    p.z >= 10)
+		const int cell = index(Vec3<int>(part->currentPosition));
+		if (part->destroyed || cell < 0)
 			continue;
-		int id = tileId(part->type.id);
+		int id = tileId(part->type.id, prefix);
 		if (!id)
 			supported = false;
 		if (part->falling)
@@ -109,7 +117,7 @@ bool CityInput::update(const GameState &state)
 			falling = true;
 			continue;
 		}
-		layout[p.x + p.y * 100 + p.z * 10000] = id;
+		layout[cell] = id;
 	}
 	if (!tiles.empty())
 		return supported;
@@ -119,7 +127,7 @@ bool CityInput::update(const GameState &state)
 	walls.assign(960, false);
 	for (auto &[name, type] : state.scenery_tile_types)
 	{
-		int id = tileId(name);
+		int id = tileId(name, prefix);
 		if (!id || !type || !type->voxelMap)
 			continue;
 		auto &tile = tiles[id];
@@ -138,6 +146,14 @@ bool CityInput::update(const GameState &state)
 		            {bounds.p0.x - 20, bounds.p0.y - 20, bounds.p1.x - 20, bounds.p1.y - 20});
 	}
 	findMasses();
+	if (alien)
+	{
+		untouched.assign(100000, 0);
+		for (const auto &[tile, type] : city.initial_tiles)
+			if (const int cell = index(tile); cell >= 0)
+				untouched[cell] = tileId(type.id, prefix);
+		return supported;
+	}
 	for (int p = 10000; p < 100000; p++)
 	{
 		// The tiles of cityroads.cpp: two ramps, and decks with pillars or nothing below.

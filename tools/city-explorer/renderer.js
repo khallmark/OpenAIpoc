@@ -558,7 +558,7 @@ void main(){
   vec4 sampleColor=surfaceSample(coord,size);
   // Quiet the repeating wasteland pattern outside the walls. Leave the
   // diagnostic projection, roads and every structure on top untouched.
-  if(tile.y>=169.&&tile.y<=174.)
+  if(!alien&&tile.y>=169.&&tile.y<=174.)
    sampleColor.rgb=mix(dusk?vec3(.16,.16,.22):vec3(.24,.30,.29),sampleColor.rgb,.09);
   if(inMotion || evening>=0.)rgb=relight(sampleColor.rgb,normal,coord,size);
   else if(lighting)rgb=lightSurface(sampleColor.rgb,normal);

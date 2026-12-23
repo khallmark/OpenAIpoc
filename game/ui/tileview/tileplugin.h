@@ -23,7 +23,7 @@ class TilePlugin
 	void *library = nullptr, *instance = nullptr;
 	const OATileRendererV1 *api = nullptr;
 	const OATileRendererV2 *api2 = nullptr;
-	CityInput input;
+	CityInput human, alien;
 	uint64_t revision = 0;
 	Vec2<int> position{};
 	struct Sprite

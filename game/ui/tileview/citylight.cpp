@@ -43,51 +43,42 @@ bool warm(Colour day, Colour dusk)
 	return dusk.r >= 224 && dusk.g >= 208 && dusk.b < 176 && day.r < 208;
 }
 
-std::vector<uint8_t> reliefMap(const std::vector<uint8_t> &atlas, const std::vector<Colour> &day,
-                               const std::vector<Colour> &dusk)
+struct Kind
 {
-	struct Kind
+	int luma;
+	float relief, target, power;
+	uint8_t glow;
+	Kind(Colour c, Colour e)
 	{
-		int luma;
-		float relief, target, power;
-		uint8_t glow;
-	};
-	std::array<Kind, 256> kinds;
-	for (int i = 0; i < 256; i++)
-	{
-		const Colour c = i ? day[i] : COLOUR_BLACK, e = i ? dusk[i] : COLOUR_BLACK;
-		const int luma = (c.r * 3 + c.g * 6 + c.b) / 10;
+		luma = (c.r * 3 + c.g * 6 + c.b) / 10;
 		const bool glass = c.b - c.r > 48 && c.b > 88, leaf = c.g > c.r + 14 && c.g > c.b + 8,
 		           metal = !glass && (c.r > c.b + 42 || luma > 175);
-		kinds[i] = {luma,
-		            glass   ? .14f
-		            : leaf  ? .8f
-		            : metal ? .38f
-		                    : .55f,
-		            leaf    ? 90.f
-		            : metal ? 176.f
-		            : glass ? 134.f
-		                    : 141.f,
-		            glass   ? .22f
-		            : leaf  ? .32f
-		            : metal ? .4f
-		                    : .54f,
-		            uint8_t(e.r >= 224 && e.g >= 208 && e.b < 176 && c.r < 222 ? 255 : 0)};
+		relief = glass ? .14f : leaf ? .8f : metal ? .38f : .55f;
+		target = leaf ? 90.f : metal ? 176.f : glass ? 134.f : 141.f;
+		power = glass ? .22f : leaf ? .32f : metal ? .4f : .54f;
+		glow = e.r >= 224 && e.g >= 208 && e.b < 176 && c.r < 222 ? 255 : 0;
 	}
+};
+
+// `kindAt` tells what an entry of the atlas looks like.
+template <typename T, typename F>
+std::vector<uint8_t> reliefMap(const std::vector<T> &atlas, F kindAt)
+{
+	const int rows = int(atlas.size() / atlasWidth);
 	std::vector<uint8_t> out(atlas.size() * 4);
 	const auto slope = [](float v) { return uint8_t(clamp(128 + v + .5f, 0.f, 255.f)); };
-	for (int y = 0; y < atlasHeight; y++)
+	for (int y = 0; y < rows; y++)
 		for (int x = 0; x < atlasWidth; x++)
 		{
 			const size_t i = size_t(y) * atlasWidth + x;
-			const auto &kind = kinds[atlas[i]];
+			const Kind &kind = kindAt(atlas[i]);
 			const int v = kind.luma;
 			const auto sample = [&](int dx, int dy)
 			{
 				const int a = x + dx, b = y + dy;
-				return a < 0 || b < 0 || a >= atlasWidth || b >= atlasHeight
+				return a < 0 || b < 0 || a >= atlasWidth || b >= rows
 				           ? v
-				           : kinds[atlas[size_t(b) * atlasWidth + a]].luma;
+				           : kindAt(atlas[size_t(b) * atlasWidth + a]).luma;
 			};
 			const int left = sample(-1, 0), right = sample(1, 0), up = sample(0, -1),
 			          down = sample(0, 1);
@@ -169,7 +160,7 @@ void fillSolid(std::vector<uint8_t> &solids, const Instance &item, double bottom
 } // namespace
 
 CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
-                           const std::vector<Colour> &dusk)
+                           const std::vector<Colour> &dusk, const std::vector<uint8_t> *cleared)
     : occupancy(400 * 400 * 24), solids(400 * 400 * 24), lamps(400 * 400 * 4 * lampSlots),
       radiance(200 * 200 * 12 * 4)
 {
@@ -180,6 +171,12 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 		auto texel = &radiance[(int(p.z) / 16 * 40000 + int(p.y) / 16 * 200 + int(p.x) / 16) * 4];
 		for (int i = 0; i < 3; i++)
 			texel[i] = std::max<int>(texel[i], color[i]);
+	};
+	const bool published = !mesh.scene.swatches.empty();
+	const auto gone = [&](Point p)
+	{
+		return cleared && p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < 3200 && p.y < 3200 &&
+		       p.z < 160 && (*cleared)[int(p.z) / 16 * 10000 + int(p.y) / 32 * 100 + int(p.x) / 32];
 	};
 	for (const auto &item : mesh.scene.instances)
 	{
@@ -193,7 +190,8 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 			}
 		// A street lamp: five pole faces and six head faces, see cityvegetation.cpp. Its
 		// pole is far thinner than an 8-unit cell and must not block the open sky.
-		const bool lamp = quads.size() == 11 && low == 2 && std::abs(high - 15.6) <= .01;
+		const bool lamp =
+		    !published && quads.size() == 11 && low == 2 && std::abs(high - 15.6) <= .01;
 		if (high - low >= 12 && item.radius >= 8)
 			fillSolid(solids, item, item.center.z + low);
 		double score = 0;
@@ -228,6 +226,23 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 				}
 				// Lit windows and blue glass throw their colour into the street.
 				const Point mid = (a + b + c) / 3.;
+				if (published)
+				{
+					// Lava and crystals colour the rock around them, see lighting.js.
+					const bool crystal = q.receiver == 4;
+					if ((!crystal && q.receiver != 3) || gone(mid))
+						continue;
+					const auto uv = (q.uv[0] + q.uv[j] + q.uv[j + 1]) / 3.f;
+					const auto ink =
+					    mesh.scene.swatches[size_t(uv.y) * atlasWidth + size_t(uv.x)] >> 12;
+					const Vec3<int> tint{int(ink >> 8 & 15) * 17, int(ink >> 4 & 15) * 17,
+					                     int(ink & 15) * 17};
+					if (crystal)
+						inject(mid, tint * 3 / 5);
+					else if (tint.x - tint.z > 110)
+						inject(mid + Point{0, 0, 4}, {255, 100, 24});
+					continue;
+				}
 				if (item.center.z + high <= 21 || mid.z <= 21 ||
 				    std::max({a.z, b.z, c.z}) - std::min({a.z, b.z, c.z}) < 1)
 					continue;
@@ -272,6 +287,12 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 				slot[3] = uint8_t(255 - d * 5);
 			}
 	}
+	if (cleared)
+		for (int z = 0; z < 20; z++)
+			for (int y = 0; y < 400; y++)
+				for (int x = 0; x < 400; x++)
+					if ((*cleared)[z / 2 * 10000 + y / 4 * 100 + x / 4])
+						occupancy[z * 160000 + y * 400 + x] = solids[z * 160000 + y * 400 + x] = 0;
 	// Spread the light to its neighbours, less through occupied cells.
 	for (int z = 0; z < 12; z++)
 		for (int y = 0; y < 200; y++)
@@ -299,6 +320,23 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 						                              from[k + 160000]))));
 				}
 	}
-	relief = reliefMap(mesh.scene.atlas, day, dusk);
+	std::vector<Kind> kinds;
+	if (published)
+	{
+		// The upper half of a swatch is its colour by day.
+		for (int i = 0; i < 4096; i++)
+		{
+			const auto level = [i](int shift) { return uint8_t((i >> shift & 15) * 17); };
+			const Colour c{level(8), level(4), level(0)};
+			kinds.emplace_back(c, c);
+		}
+		relief = reliefMap(mesh.scene.swatches,
+		                   [&](uint32_t swatch) -> const Kind & { return kinds[swatch >> 12]; });
+		return;
+	}
+	for (int i = 0; i < 256; i++)
+		kinds.emplace_back(i ? day[i] : COLOUR_BLACK, i ? dusk[i] : COLOUR_BLACK);
+	relief =
+	    reliefMap(mesh.scene.atlas, [&](uint8_t index) -> const Kind & { return kinds[index]; });
 }
 } // namespace OpenApoc

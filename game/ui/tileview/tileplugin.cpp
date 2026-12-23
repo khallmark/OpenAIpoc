@@ -109,6 +109,7 @@ TilePlugin::~TilePlugin()
 bool TilePlugin::city(const GameState &state, Vec2<int> size, Vec2<int> origin,
                       const Palette &palette)
 {
+	auto &input = human;
 	if (!api || !api->city || state.current_city.id != "CITYMAP_HUMAN" || size.x <= 0 ||
 	    size.y <= 0 || palette.colours.size() < 256 || !input.update(state) || input.falling)
 		return false;
@@ -391,8 +392,10 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	constexpr double pi = 3.141592653589793;
 	const Vec3<float> tile{32, 32, 16}, border{20, 20, 1};
 	count = {};
-	if (!api2 || state.current_city.id != "CITYMAP_HUMAN" || size.x <= 0 || size.y <= 0 ||
-	    palette.colours.size() < 256 || !input.update(state))
+	const bool dimension = state.current_city.id == "CITYMAP_ALIEN";
+	auto &input = dimension ? alien : human;
+	if (!api2 || (!dimension && state.current_city.id != "CITYMAP_HUMAN") || size.x <= 0 ||
+	    size.y <= 0 || palette.colours.size() < 256 || !input.update(state))
 		return false;
 	// The last four entries pulse all the time for UI indicators.
 	auto colours = reinterpret_cast<const uint8_t *>(palette.colours.data());
@@ -689,7 +692,9 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	const auto bytes = [](const Palette &colours)
 	{ return reinterpret_cast<const uint8_t *>(colours.colours.data()); };
 	const auto &time = state.gameTime;
-	auto hour = time.getHours();
+	// It is always noon in the Alien Dimension, and never rains, see CityTileView::update().
+	const int hour = dimension ? 12 : time.getHours();
+	const double late = dimension ? 0 : time.getMinutes() / 60. + time.getSeconds() / 3600.;
 	OASceneFrame frame{{input.tiles.data(), input.layout.data(), input.lots.data(),
 	                    int(input.lots.size() / 4), colours, hour < 6 || hour >= 18, size.x, size.y,
 	                    0, 0},
@@ -700,14 +705,15 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   objects.data(),
 	                   int(objects.size()),
 	                   look.dynamic,
-	                   look.weather,
-	                   hour + time.getMinutes() / 60. + time.getSeconds() / 3600.,
+	                   dimension ? int(OA_CLEAR) : look.weather,
+	                   hour + late,
 	                   bytes(look.day),
 	                   bytes(look.dusk),
 	                   lights.data(),
 	                   int(lights.size()),
 	                   (state.gameTime.getTicks() + state.current_city->map->stepFraction) /
-	                       double(TICKS_PER_SECOND)};
+	                       double(TICKS_PER_SECOND),
+	                   dimension ? input.untouched.data() : nullptr};
 	OATileImage result{};
 	if (!api2->scene(instance, &frame, &result) || !result.rgba || result.width != size.x ||
 	    result.height != size.y)

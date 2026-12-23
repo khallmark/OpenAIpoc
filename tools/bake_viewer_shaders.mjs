@@ -7,6 +7,7 @@ import { groundEffects } from './bake_ground_fx.mjs';
 import { nearbyGLSL } from './city-explorer/scene-light.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
 import { GAME_CODES } from './city-explorer/ground/casino.js';
+import { partOf } from './city-explorer/alien/terrain.mjs';
 
 // GroundGL supplies no library picture layers. Compiling the unused casino
 // screens crashes llvmpipe on the first native battle draw.
@@ -99,8 +100,19 @@ if (ground) {
     extra += `constexpr bool opaqueBeforeGlass=${source.includes('fx.opaque(')};\n`;
 } else {
     const declarations = source.split(/^function link\s*\(|^const program\s*=/m)[0];
-    // Only the Alien Dimension has a list of sites. The native renderer draws the city.
-    const { vs, fs, project } = Function('window', 'nearbyGLSL', 'sites', declarations + '\nreturn {vs,fs,project:sunlight+projection}')(window, nearbyGLSL);
+    // Only the Alien Dimension has a list of sites.
+    const evaluate = (sites) =>
+        Function('window', 'nearbyGLSL', 'sites', declarations + '\nreturn {vs,fs,project:sunlight+projection}')(window, nearbyGLSL, sites);
+    const { vs, fs, project } = evaluate();
+    // A screen pass as [vertex, fragment], from the call that links it in the viewer.
+    const pass = (file, name) => {
+        const text = readFileSync(join(root, file), 'utf8');
+        const found = text.match(new RegExp(`const ${name}=(?:sites&&)?link\\((\`[^\`]*\`),\\s*(\`[^\`]*\`)\\);`));
+        if (!found) throw Error(`Missing ${name} in ${file}`);
+        // The view helpers that several passes share.
+        const shared = readFileSync(join(root, 'reflections.js'), 'utf8').match(/^const viewGLSL=`[^`]*`;/m)?.[0] ?? '';
+        return found.slice(1).map((glsl) => Function('window', `${shared}\nreturn ${glsl}`)(window));
+    };
     if (mode === 'models') {
         // The model library's own surface shader, lit by the city's sun map.
         const models = readFileSync(join(root, 'models/live.js'), 'utf8')
@@ -128,14 +140,6 @@ vec3 shelter(vec3 world,vec3 normal,out float outside){
 }`,
         );
         // The passes after the scene: reflections with rain and lightning, then the glow.
-        const pass = (file, name) => {
-            const text = readFileSync(join(root, file), 'utf8');
-            const found = text.match(new RegExp(`const ${name}=link\\((\`[^\`]*\`),\\s*(\`[^\`]*\`)\\);`));
-            if (!found) throw Error(`Missing ${name} in ${file}`);
-            // The view helpers that several passes share.
-            const shared = text.match(/^const viewGLSL=`[^`]*`;/m)?.[0] ?? '';
-            return found.slice(1).map((glsl) => Function('window', `${shared}\nreturn ${glsl}`)(window));
-        };
         [shaders.screenVertex, shaders.mirrorFragment] = pass('reflections.js', 'mirrors');
         [, shaders.glowFragment] = pass('renderer.js', 'glowProgram');
         // Rain and lightning, as lines in pixels from the top left.
@@ -274,6 +278,47 @@ void main(){
             blastCount: 0,
             beacon: 'vec2(-1e6)',
         });
+        // The Alien Dimension is the viewer's own scene, whose shapes never change. Those of one
+        // tile say which levels of it they stand for, see CityMesh::claim(). The rest go by cell.
+        shaders.alienVertex = shaders.cityVertex;
+        edit('alienVertex', 'column=vec3(0.);base=-1e3;', 'column=vec3(0.);base=-1e3;levels=ivec2(0);');
+        edit('alienVertex', 'flat out float base;', 'flat out ivec2 levels;\nflat out float base;');
+        edit('alienVertex', 'base=pose.z;\n', `base=pose.z;
+   if(harm.z>0.){
+    int code=int(harm.z)-1;
+    levels=ivec2(code%10,code/10);column=vec3(floor(pose.xy/32.),2.);
+   }else{
+`);
+        edit('alienVertex', 'column=vec3(middle,1.);', 'column=vec3(middle,1.);}');
+        const { fs: alien } = evaluate([]);
+        shaders.alienFragment = fix(alien(false).replace(/\bcenter\b/g, 'focus'), {
+            ...constants,
+            lighting: true,
+            upscale: true,
+            unpainted: false,
+            passView: 0,
+            blastCount: 0,
+            beacon: 'vec2(-1e6)',
+        });
+        for (const [name, from] of [['alienDepth', 'cityDepth'], ['alienFallen', 'cityFallen']]) {
+            shaders[name] = shaders[from];
+            edit(name, 'flat in float base;', 'flat in ivec2 levels;\nflat in float base;');
+            // Above the ten levels that the other shapes ask lie those of the single tiles.
+            edit(name, 'ivec3(99,99,9)', 'textureSize(cells,0)-1');
+            edit(name, 'uint part(usampler3D cells){\n', `uint part(usampler3D cells){
+ if(column.z==2.){
+  int z=clamp(int(floor((world.z-.5)/16.)),levels.x,levels.y);
+  uint own=0u;
+  for(;own==0u&&z>=levels.x;z--)own=texelFetch(cells,ivec3(column.xy,z+10),0).r;
+  return own;
+ }
+`);
+        }
+        shaders.alienHoled = shaders.alienFallen;
+        edit('alienHoled', 'part(cells)!=wanted', 'part(cells)==wanted');
+        [shaders.murkVertex, shaders.murkFragment] = pass('murk.js', 'murk');
+        const kinds = [null, 'rock', 'pillar', 'tube', 'organism'];
+        extra += `constexpr unsigned char alienParts[]={${Array.from({ length: 960 }, (_, id) => kinds.indexOf(partOf(id)))}};\n`;
     }
     if (mode === 'layers') {
         // Encode the nearest surface's draw floor for the live painter pass.

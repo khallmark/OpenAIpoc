@@ -70,6 +70,12 @@ class CityMesh
 	std::vector<int> layout = std::vector<int>(100 * 100 * 10);
 	std::vector<Face> faces;
 	void build();
+	// Add the surfaces of a cell's own tile that face a neighbour with this tile, or with -1
+	// those within the cell.
+	void expose(int cell, int direction, int neighbour);
+	// Put the tiles' sprites above the swatches of a published scene, where the shader looks
+	// for them.
+	void unroll(const std::vector<Colour> &palette);
 	double pickHeight(const CityCamera &camera, Vec2<double> cursor,
 	                  Style style = Style::Filled) const;
 	void render(const CityCamera &camera, Vec2<int> size, const std::vector<Colour> &palette,
