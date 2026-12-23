@@ -7,7 +7,10 @@ import {gunzipSync} from 'node:zlib';
 
 const viewer = resolve(process.argv[2]);
 const {prepare,scene} = await import(`${viewer}/ground/model.js`);
-const {objects,piecesOf,propModels,styles} = await import(`${viewer}/ground/props.js`);
+const {inks,objects,piecesOf,propModels,styles} = await import(`${viewer}/ground/props.js`);
+const {loadModels} = await import(`${viewer}/ground/library.js`);
+await loadModels([...new Set(objects.flatMap(o => o.model ?? []))],inks,{pictures:false,
+    get:id => new Uint8Array(readFileSync(`${viewer}/models/glb/${id}.glb`)).buffer});
 const modeled = new Set(objects.flatMap(o => o.tiles.flatMap(t => t.tags)));
 const packs = `${viewer}/build/ground-explorer`;
 const {sets,palette} = JSON.parse(readFileSync(`${packs}/catalog.json`));
