@@ -1644,6 +1644,7 @@ export function renderer(canvas) {
         rims = tops ?? [];
         setId = set.id;
         model = data;
+        fills.clear();
         art = atlas;
         panes = windowSprites[set.id] ?? [];
         carpet = [0,1,2,3].map(i => (carpetSprites[set.id]?.[i] ?? -1)+1);
@@ -1945,14 +1946,20 @@ export function renderer(canvas) {
         }
         return stops;
     }
-    // A block is solid when its top covers the tile at full height.
+    // A block is solid when its top covers the tile at full height. That never
+    // changes, and damage asks about every block again.
+    const fills = new Map();
     function fillsTile(start, count) {
+        if (!fills.has(start)) fills.set(start, topArea(start, count) > 500);
+        return fills.get(start);
+    }
+    function topArea(start, count) {
         let area = 0;
         for (let i = start; i < start+count; i += 3) {
             const [a, b, c] = [i,i+1,i+2].map(j => model.subarray(8*j, 8*j+6));
             if (Math.min(a[2], b[2], c[2]) > 18 && a[5] > .9) area += Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
         }
-        return area > 500;
+        return area;
     }
     // Trace the fixed lamps once per map, then only around damage. Only Dynamic
     // light needs them, so this waits for the first frame that shows it.
