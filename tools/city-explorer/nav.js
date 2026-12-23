@@ -60,7 +60,7 @@ style.textContent=`
 }
 @media(max-width:380px){#topbar{font-size:12px}#topbar :is(.bar button,#places a){padding:0 5px}#topbar :is(button,summary).bar{padding:0 7px}}
 @media(pointer:coarse){#topbar :is(button,a,select,summary,.tick){min-height:40px}#topbar :is(button,summary).bar{min-height:50px}}
-@media(max-height:500px){#topbar{gap:4px}#topbar .bar{padding:2px}#topbar :is(button,a,select,summary){min-height:34px}#topbar :is(button,summary).bar{min-height:40px}}
+@media(max-height:500px){#topbar{gap:4px}#topbar .bar{padding:2px}#topbar :is(button,a,select,summary){min-height:34px;padding:0 9px}#topbar summary b{display:none}#topbar :is(button,summary).bar{min-height:40px}}
 `;
 document.head.append(style);
 
