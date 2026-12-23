@@ -11,6 +11,9 @@ const inset='0:paint 6:paint 9:paint 10:paint 11:paint 12:paint';
 
 export default {
     finish: {light: [1,0,0,0], paper: [.85,.02,0,0]},
+    // Green guide lights of the landing pads. The game's evening palette turns them
+    // red, while the paint around them dims.
+    inks: {light: '12'},
     ground: {
         // Lift fields, the bars of the Spawning Chamber and the beams of the Dimension Gate.
         'light':'01F126 01L55 01R39 15F64 35F190 35L50 35R42 37R92 40L6 40R6 48F178-179',
@@ -68,5 +71,32 @@ export default {
 
         // Cardboard boxes, newspapers and torn posters.
         'paper':'21F1-10 21F16-17 22F156-157 22F163-164 22F167-168 22F171-172 23F196 23F198 23F205 23F212 26F216 26F225 07F29 28R1-2'
+    },
+    // Globes, bulbs and tubes on walls.
+    lamps: {
+        [lit('1-1 16-16 18-18 137-138 158-158 209-214 230-230 245-245')]:'01L24 01L28 01R25 01R29 02L2 02L7 02L29 02R2 02R30 03R32 '+
+            '04L14 04L23 04R18 04R25 05L15 05R17 06L8 06L30 06L47 06L138 06R9 06R28 06R32 07L31 07R32 08L16 08R16 '+
+            '11L16 11L22 11R13 11R19 12L48 12R44 15L34 21L6 28L10 28L22 28R17 37L48 37R50',
+        // The wall or its trim is painted in some of those inks.
+        [lit('1-1 209-214')]:'02R6',
+        [lit('18-18 158-158 245-245')]:'06L26',
+        [lit('18-18 137-137')]:'06R49',
+        [lit('209-209 211-212')]:'10L22 10R22 22R19',
+        [lit('1-1 16-16 230-230 232-232')]:'12L25 12L53 12R23 12R49',
+        [lit('210-211')]:'15R39',
+        [lit('1-1 17-17 230-230')]:'05R12 19R14',
+        [lit('1-1 211-211 213-214')]:'21R6',
+        [lit('18-18 158-158 211-212')]:'22L1',
+        [lit('158-158 211-212')]:'22R1',
+        [lit('18-18 120-120')]:'01R22',
+        [lit('96-96 139-139 169-169')]:'19R11',
+        // Blue lanterns and tubes, and the pink lamps.
+        [lit('110-110 223-223')]:'08L20 08R20 10R46-47',
+        [lit('98-98 100-100 110-110 199-199')]:'10L47-48',
+        [lit('6-9 110-110')]:'01L21 08L2 08R2',
+        [lit('1-1 6-6 16-16')]:'06L39 06R41',
+        [lit('1-1 16-16 184-186 209-209')]:'01L17 01R17',
+        // People Tubes has its own palette.
+        [lit('63-64 74-74 84-84')]:'35R25-26'
     }
 };

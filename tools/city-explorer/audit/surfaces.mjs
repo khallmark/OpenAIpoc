@@ -73,7 +73,7 @@ function main(args) {
     } else if (JSON.stringify(Object.fromEntries(rows)) !== JSON.stringify(packed)) throw Error('ground/packed.js is out of date. Run this again with --write.');
 
     // Names like "street" stand for sheets that the City's models paint themselves.
-    const named = new Map([...surfaces, ...[...cityPictures].filter(([id]) => Number(id)).map(([id, picture]) => [`CITY ${id}`, picture])]);
+    const named = new Map([...[...surfaces].filter(([, {main}]) => main), ...[...cityPictures].filter(([id]) => Number(id)).map(([id, picture]) => [`CITY ${id}`, picture])]);
     const pictures = report(sheets, (set, layer, i) => packs[set]?.parts[layer*256+i]?.[3], named, props);
     writeFileSync(join(root, 'build/surfaces.json'), JSON.stringify(pictures));
     const kinds = [...LAYERS, 'city', 'alien', 'name'], states = ['named', 'model', 'guess', 'missing', 'unused'], table = {};
