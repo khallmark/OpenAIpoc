@@ -59,7 +59,7 @@ export default {
         'steel 0:paint 6:paint 9:paint 10:paint 11:paint 12:paint':
             // Frames around painted insets.
             '19L17-19 19R17-19 20L17-19 20R17-19 21L32-34 21R32-34 22L31-33 22R32-34 23L33-34 23R32-34 '+
-            '25L29-31 25R30-32 26L29-31 26R31-33 30L33-35 30R33-35 33L28-30 33R27-29',
+            '25L29-31 25R30-32 33L28-30 33R27-29',
         'steel 9:gold 10:gold':
             // Lift doors with brass edges.
             '06R30 26L1',
