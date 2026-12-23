@@ -183,14 +183,14 @@ static bool checkScene(const char *path)
 		TEST_REQUIRE(night > 0 && night < noon * 2 / 3, "Night {0} must be darker than noon {1}",
 		             night, noon);
 		// Equipment works as the game's state says, and only for a player who may know it.
-		auto shown = [&]
+		auto shown = [&](int channel = 2)
 		{
 			int total = 0;
 			if (!api->scene(view.get(), &frame, &image))
 				return -1;
 			for (int y = 5; y < 32; y++)
 				for (int x = 60; x < 100; x++)
-					total += at(x, y)[2];
+					total += at(x, y)[channel];
 			return total;
 		};
 		OAMount fitted[] = {{"GUN", 3, -1}, {"ENGINE", 4, -1}, {"LAMPS", -1, -1}};
@@ -207,9 +207,12 @@ static bool checkScene(const char *path)
 		TEST_REQUIRE(shown() == still, "A flash must end");
 		object.thrust = 1;
 		TEST_REQUIRE(shown() > still + 1000, "A hidden engine must burn at the craft's nozzle");
+		const int jet = shown(0);
+		object.burner = 1;
+		TEST_REQUIRE(shown(0) > jet + 1000, "A fast craft must burn with a full, warm flame");
 		object.mountCount = -1;
 		TEST_REQUIRE(shown() == still, "Unknown equipment must not show by its light");
-		object.thrust = 0;
+		object.thrust = object.burner = 0;
 		object.mountCount = 3;
 		TEST_REQUIRE(shown() > still + 1000, "The lamps of a device must flash");
 		object.mountCount = 0;

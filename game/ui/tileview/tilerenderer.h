@@ -104,6 +104,7 @@ extern "C"
 		float facing;      // radians clockwise from north
 		float bank, pitch; // radians; positive leans left and climbs
 		float thrust;      // 0 to 1, for engines
+		float burner;      // 0 to 1, how far the full flame of a fast craft has grown
 		float health;      // 0 to 1
 		float shield, hit; // what is left of the shield and how recently it was struck,
 		                   // 0 to 1; both zero when the player may not know of it
@@ -115,7 +116,7 @@ extern "C"
 		int32_t drawn;     // written by the renderer: OADrawn
 	} OASceneObject;
 
-	// A shot or a blast. Its light falls on what is around it.
+	// A shot, a blast or the full flame of an engine. Its light falls on what is around it.
 	typedef struct OALight
 	{
 		float position[3], tail[3]; // the tail runs from the position to the end of a beam

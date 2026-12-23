@@ -496,7 +496,8 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 	                      -v * b, u * b, t * r, 0,                             //
 	                      object.position[0], object.position[1], z, 1);
 	const auto before = pieces.size();
-	pieces.push_back({hull, place, level(*hull), object.thrust, INFINITY});
+	const float burner = object.burner, thrust = std::max(object.thrust, burner);
+	pieces.push_back({hull, place, level(*hull), thrust, burner, INFINITY});
 	for (int i = 0; i < object.mountCount; i++)
 	{
 		if (object.mounts[i].slot < 0)
@@ -511,19 +512,20 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 			return false;
 		}
 		const float shot = object.mounts[i].shot;
-		pieces.push_back({item, place * slot->second.place, level(*item), object.thrust,
+		pieces.push_back({item, place * slot->second.place, level(*item), thrust, burner,
 		                  shot < 0 ? INFINITY : shot});
 	}
 	return true;
 }
 
-// See createEffects() in models/effects.js. The game has no afterburner, no moment of a
-// jump and no use for the missile evasion matrix, so their looks are not here.
+// See createEffects() in models/effects.js. The game has no moment of a jump and no use
+// for the missile evasion matrix, so their looks are not here.
 void Fleet::work(const OASceneObject &object, const std::vector<Piece> &pieces, size_t first,
                  Craft &craft)
 {
 	const auto &hull = pieces[first];
-	const float throttle = hull.thrust, time = float(std::fmod(seconds, 3600));
+	const float throttle = hull.thrust, burner = hull.burner,
+	            time = float(std::fmod(seconds, 3600));
 	const auto add = [&](int shape, GLuint picture, const glm::mat4 &place, glm::vec3 color,
 	                     float power, float strength)
 	{
@@ -545,15 +547,21 @@ void Fleet::work(const OASceneObject &object, const std::vector<Piece> &pieces, 
 	{ return glm::rotate(place, float(City3D::pi), glm::vec3(0, 1, 0)); };
 	const auto burn = [&](const glm::mat4 &nozzle, float r, int k)
 	{
-		static const auto blue = light(0x58a8ff);
+		static const auto blue = light(0x58a8ff), orange = light(0xff7208);
 		if (throttle <= 0)
 			return;
-		const float wave = flicker(k), length = r * (2 + 11 * throttle) * (.9f + .2f * wave);
+		const float wave = flicker(k);
+		const float length = r * (2 + 11 * throttle - 5 * burner) * (.9f + .2f * wave);
+		const float wide = r * (3.7f + .5f * wave);
+		const auto color = glm::mix(blue, orange, .85f * burner);
 		add(Jet, plume, size(nozzle, {r * 1.7f, r * 1.7f, length}), blue, 1.6f + .8f * throttle,
-		    .25f + .65f * throttle);
-		add(Burst, spot, size(nozzle, glm::vec3(r * 1.6f)), blue, 1.5f, .15f + .3f * throttle);
-		shine(move(nozzle, {0, 0, -3 * r}), blue, r * 26,
-		      r * r * (10 + 50 * throttle) * (.8f + .4f * wave));
+		    .25f + .65f * throttle - .35f * burner);
+		add(Jet, plume, size(nozzle, {wide, wide, r * (6 + 22 * burner) * (.88f + .24f * wave)}),
+		    orange, 1.3f, .8f * burner);
+		add(Burst, spot, size(nozzle, glm::vec3(r * (1.6f + 1.8f * burner))), color, 1.5f,
+		    .15f + .3f * throttle + .25f * burner);
+		shine(move(nozzle, {0, 0, -3 * r}), color, r * 26,
+		      r * r * (10 + 50 * throttle + 170 * burner) * (.8f + .4f * wave));
 	};
 
 	// The craft's own axes: its size with what it carries, and its outermost points.
@@ -709,7 +717,8 @@ std::optional<glm::mat4> Fleet::placed(const Piece &piece, const Part &part) con
 	if (piece.thrust <= .12f)
 		return {};
 	const float wave = flicker(part.move);
-	const float length = std::max(.05f, .75f * piece.thrust * (.9f + .2f * wave)),
+	const float length =
+	                std::max(.05f, .75f * piece.thrust * (.9f + .2f * wave) + .45f * piece.burner),
 	            width = .55f + .3f * piece.thrust;
 	return glm::scale(glm::translate(at, glm::vec3(0, 0, move.root * (1 - length))),
 	                  glm::vec3(width, width, length));
@@ -758,8 +767,9 @@ void Fleet::drawModel(const Piece &piece, double scale, float opacity)
 		glBindTexture(GL_TEXTURE_2D, (*textures)[i]);
 	}
 	glBindVertexArray(model.mesh);
-	const float working =
-	    model.weapon.muzzles.empty() ? .3f + .7f * piece.thrust : charge(piece.shot);
+	const float working = model.weapon.muzzles.empty()
+	                          ? .3f + .7f * piece.thrust + .5f * piece.burner
+	                          : charge(piece.shot);
 	for (const auto &part : model.parts)
 	{
 		if (part.level != piece.level)
