@@ -1,5 +1,5 @@
 // Every hand weapon, load, thrown item and device of the tactical game, for
-// the weapons playground. battle.js keeps the eleven weapons of its scripted
+// the weapons playground. battle.js keeps the twelve weapons of its scripted
 // firefight; the rest are added here. `icon` is the Equip Unit sprite, which
 // also names the model. Colours and ranges follow the payload and trail tables
 // of the ISO's non-4 TACP.EXE (0x3019D8 and 0x20245E). Speed, damage and
@@ -23,7 +23,7 @@ export const arsenal = {
     autocannonIN: named(autocannon, 'Megapol Auto Cannon (Incendiary)', {...soft, tracer:26, color:[1,.5,.14], hit:'fire', spread:15}),
     launcher,
     launcherAG: named(launcher, 'Marsec Heavy Launcher (Alien Gas)', {...soft, ammo:18, color:[1,.45,.9], hit:'aliengas', spread:48}),
-    launcherIN: named(launcher, 'Marsec Heavy Launcher (Incendiary)', {...soft, ammo:20, hit:'fire', spread:36}),
+    launcherIN: weapons.launcherIN,
     mini: named(mini, 'Marsec MiniLauncher (HE)', {ammo:23}),
     miniAG: named(mini, 'Marsec MiniLauncher (Alien Gas)', {...soft, ammo:22, color:[1,.45,.9], hit:'aliengas', spread:26}),
     miniIN: named(mini, 'Marsec MiniLauncher (Incendiary)', {...soft, ammo:24, hit:'fire', spread:19}),

@@ -5,7 +5,7 @@ import {resolve} from 'node:path';
 import {gunzipSync} from 'node:zlib';
 
 const [viewer, source, full, reduced] = process.argv.slice(2).map(p => resolve(p));
-const {prepare} = await import(`${viewer}/ground/model.js`);
+const {prepare,rockRun} = await import(`${viewer}/ground/model.js`);
 const {decode} = await import(`${viewer}/ground/decode.js`);
 const packs = `${viewer}/build/ground-explorer`;
 const {palette} = JSON.parse(readFileSync(`${packs}/catalog.json`));
@@ -59,7 +59,23 @@ function expected(pack, key, parts, counts) {
         increment(counts,loose.has(i) ? 'loose' : parts[part].route);
     }
     const lifts = pack.tube === undefined ? null : liftClaims(slots,w,h,pack);
-    return {slots,size,loose,lifts};
+    return {slots,size,loose,lifts,rocks:rockFaces(slots,w,h,pack)};
+}
+
+// Corner rocks in a straight run take a straight face. Only the neighbors come
+// from the source slots here; validate.mjs checks the rule in rockRun itself.
+function rockFaces(slots,w,h,pack) {
+    const rocks = new Map(), faces = new Map();
+    if (!pack.faces) return faces;
+    for (let s=3; s<slots.length; s+=4) {
+        const tag = pack.parts[slots[s]]?.[3];
+        if (/^(51F10[2568]|52F107)$/.test(tag)) rocks.set(s>>2,Number(tag.slice(3)));
+    }
+    for (const [cell,n] of rocks) if (n===106 || n===108) {
+        const face = pack.faces[rockRun(rocks,cell,w,h)];
+        if (face !== undefined) faces.set(cell*4+3,face);
+    }
+    return faces;
 }
 
 // A shared shaft keeps its source sprite but moves its draw to the NW corner.
@@ -69,6 +85,23 @@ function liftClaims(slots,w,h,pack) {
     const tag = s => pack.parts[slots[s]]?.[3];
     const mesh = s => pack.meshes[pack.parts[slots[s]]?.[1]];
     const field = s => mesh(s)?.field || ['15F60','15F61','15F62','15F64'].includes(tag(s));
+    // Left and right walls live on the cell just inside each far edge
+    // and just outside each near edge. Never wrap into the next row.
+    function sides(base) {
+        const found = [];
+        for (const offset of [0,1]) {
+            const left=base+offset*4*w+1, right=base+offset*4+2;
+            if (field(left)) found.push(left);
+            if (field(right)) found.push(right);
+            if ((base/4)%w+2<w && field(left+8)) found.push(left+8);
+            if (base%floor+8*w<floor && field(right+8*w)) found.push(right+8*w);
+        }
+        return found;
+    }
+    // Dotted walls between the four cells belong to the same field.
+    function seams(base) {
+        return [base+5,base+4*w+5,base+4*w+2,base+4*w+6].filter(field);
+    }
     for (let pad=0; pad<slots.length; pad+=4) {
         const cap = pad+3;
         if (mesh(pad)?.onPad !== undefined) {
@@ -79,37 +112,30 @@ function liftClaims(slots,w,h,pack) {
             if (pad%floor+4*w<floor && mesh(south)?.onPad!==undefined) variants.set(south,mesh(south).onPad);
         }
         if (tag(pad)!=='01G131') continue;
+        // The pad draws the cone, so every field wall around it joins the shaft.
+        for (const s of sides(pad).concat(seams(pad))) variants.set(s,pack.joined);
         let gap;
         for (let base=pad+floor; base<slots.length && tag(base)!=='01G131'; base+=floor) {
             const cells = [base,base+4,base+4*w,base+4*w+4];
             const caps = cells.map(c=>c+3).filter(field);
-            // Left and right walls live on the cell just inside each far edge
-            // and just outside each near edge. Never wrap into the next row.
-            const sides = [];
-            for (const offset of [0,1]) {
-                const left=base+offset*4*w+1, right=base+offset*4+2;
-                if (field(left)) sides.push(left);
-                if (field(right)) sides.push(right);
-                if ((base/4)%w+2<w && field(left+8)) sides.push(left+8);
-                if (base%floor+8*w<floor && field(right+8*w)) sides.push(right+8*w);
-            }
-            if (caps.length<3 && sides.length<8) {
+            const walls = sides(base);
+            if (caps.length<3 && walls.length<8) {
                 if (gap || cells.some(c=>slots.subarray(c,c+4).some(Boolean))) break;
                 gap=base;
                 continue;
             }
-            const claims=caps.concat(sides);
+            const claims=caps.concat(walls);
             shafts.set(base,claims.shift());
             if (gap) shafts.set(gap,claims.shift());
             gap=undefined;
-            for (const s of claims) variants.set(s,pack.joined);
+            for (const s of claims.concat(seams(base))) variants.set(s,pack.joined);
         }
     }
     for (const slot of shafts.values()) variants.set(slot,pack.tube);
     return {shafts,variants};
 }
 
-function check(view, {slots,size,loose,lifts}, pack, classic) {
+function check(view, {slots,size,loose,lifts,rocks}, pack, classic) {
     assert.deepEqual(view.size,size);
     const [w,h,d] = size;
     if (classic) {
@@ -134,8 +160,8 @@ function check(view, {slots,size,loose,lifts}, pack, classic) {
             assert.equal(slot&3,code&3);
             const [sprite,index,alpha] = pack.parts[left[slot]];
             const model = loose.has(slot) ? pack.meshes[index].loose : index;
-            const mesh = pack.meshes[lifts?.variants.get(slot) ?? model];
-            assert(mesh.start===batch.start && mesh.count===batch.count, `wrong mesh ${view.key} ${slot}`);
+            const mesh = pack.meshes[lifts?.variants.get(slot) ?? rocks.get(slot) ?? model];
+            assert(mesh.start===batch.start && mesh.count===batch.count, `wrong mesh ${pack.set} ${view.key} at ${[x,y,z]} for ${pack.parts[left[slot]][3]}`);
             assert.equal(batch.effect,mesh.effect);
             assert.equal(Boolean(batch.glass),Boolean(mesh.glass));
             const cutout = alpha || mesh.field === true;
@@ -148,6 +174,7 @@ function check(view, {slots,size,loose,lifts}, pack, classic) {
 
 for (const [id,row] of Object.entries(report)) {
     const pack = JSON.parse(gunzipSync(readFileSync(`${packs}/${id}.gz`)));
+    pack.set = id;
     const {vertices,atlas,rotor} = prepare(pack,palette);
     const parts = row.parts = {};
     for (const [key,[sprite,index,alpha,tag]] of Object.entries(pack.parts)) {
