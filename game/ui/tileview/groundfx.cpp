@@ -282,6 +282,12 @@ struct Particle
 	V color;
 	double alpha;
 	Shape shape;
+	int room = -1;
+};
+// The solid sides round a blast, infinite where open.
+struct Room
+{
+	V low, high;
 };
 struct Fragment
 {
@@ -313,6 +319,7 @@ struct GroundFx::Timeline
 	std::vector<Actor> actors;
 	std::vector<FxEvent> events;
 	std::vector<Particle> particles;
+	std::vector<Room> rooms;
 	std::vector<Flash> lights;
 	std::vector<Mark> marks;
 	std::vector<Fragment> fragments;
@@ -542,6 +549,29 @@ struct FxStage
 			s.cloud.push_back({end, rand() * .1, size, rand() * 90, .45 + rand() * .95});
 		}
 	}
+	Room roomAt(V from, double reach) const
+	{
+		constexpr double open = std::numeric_limits<double>::infinity();
+		Room room{V{-open}, V{open}};
+		const Cell home = cell(from);
+		for (int axis = 0; axis < 3; axis++)
+			for (int side : {-1, 1})
+			{
+				double unit = axis == 2 ? 20 : 24;
+				int last = std::floor((from[axis] + side * reach) / unit);
+				// A tile holds the wall or floor on its low side.
+				for (int c = home[axis]; c != last; c += side)
+				{
+					Cell at = home;
+					at[axis] = side > 0 ? c + 1 : c;
+					if (grid.find(at, (axis + 1) % 3) < 0)
+						continue;
+					(side < 0 ? room.low : room.high)[axis] = at[axis] * unit - side * 2;
+					break;
+				}
+			}
+		return room;
+	}
 	void impact(const Cue &cue, Hit hit, double t)
 	{
 		V p = hit.point, n = hit.normal, c = cue.color;
@@ -575,6 +605,7 @@ struct FxStage
 				damage(hit.part, t, cue.power * (1 + rng()));
 			return;
 		}
+		size_t first = particles.size();
 		bool big = r > 40, dim = kind == Kind::dimension;
 		scene.lights.push_back({t, big ? 1.4 : .7, glow + V{0, 0, 6}, c, big ? 6. : 3.2});
 		auto origin = [&](double scale)
@@ -649,6 +680,7 @@ struct FxStage
 				                     1,
 				                     Shape::Glow});
 			}
+		size_t last = particles.size();
 		scene.marks.push_back({t, p, r * 1.3, 1});
 		for (int key : grid.order)
 			for (int i : grid.cells[key])
@@ -666,6 +698,10 @@ struct FxStage
 				for (int i : grid.cells[key])
 					if (!grid.parts[i].removed())
 						remove(i, t, true);
+		// Collapse dust joins the same list, so mark only the blast's own particles.
+		scene.rooms.push_back(roomAt(p + n * 2., r * 1.5));
+		for (size_t i = first; i < last; i++)
+			particles[i].room = scene.rooms.size() - 1;
 	}
 	void stageFalls(Actor &actor)
 	{
@@ -876,7 +912,7 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 	{ return p.z < camera.level * 20 && (!camera.solo || p.z >= (camera.level - 1) * 20); };
 	std::vector<float> additive;
 	auto sprite = [&](V at, double size, V color, double alpha, Shape shape, double seed = 0,
-	                  bool inside = false)
+	                  bool inside = false, const Room *room = nullptr)
 	{
 		bool add = shape != Shape::Smoke;
 		auto &buffer = add ? additive : out.sprites;
@@ -885,6 +921,14 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		append(buffer, color);
 		buffer.insert(buffer.end(), {float(alpha), float(shape), float(fmod(seed, 97.)),
 		                             inside ? -1.f : float(add)});
+		// The sides that face the camera. Open sides hide nothing.
+		const double facing[] = {cos(camera.yaw), sin(camera.yaw), 1};
+		for (int axis = 0; axis < 3; axis++)
+		{
+			bool high = facing[axis] > 0;
+			double stop = room ? (high ? room->high : room->low)[axis] : 1e6;
+			buffer.push_back(room && std::isfinite(stop) ? stop : high ? 1e6 : -1e6);
+		}
 	};
 	auto beam = [&](V from, V to, double width, V color, double alpha, int style)
 	{
@@ -905,7 +949,11 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		double k = age / p.life, travel = p.drag ? (1 - exp(-p.drag * age)) / p.drag : age;
 		V at = p.at + p.velocity * travel;
 		at.z -= .5 * p.gravity * age * age;
-		if (!visible(at))
+		const Room *room = p.room < 0 ? nullptr : &scene.rooms[p.room];
+		if (room)
+			at = glm::max(room->low, glm::min(room->high, at));
+		// Smoke that began on a floor in view may rise above the cut.
+		if (!visible(p.shape == Shape::Smoke ? p.at : at))
 			continue;
 		double fade = p.shape == Shape::Smoke ? std::min(1., age * 4) * (1 - k) * (1 - k) : 1 - k;
 		if (p.shape == Shape::Spark)
@@ -923,7 +971,7 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 				color = (hot + (color - hot) * std::min(1., k * 8)) * (1 - k * .6);
 			}
 			sprite(at, p.size + (p.endSize - p.size) * sqrt(k), color, p.alpha * fade, p.shape,
-			       p.start * 13.7 + p.at.x);
+			       p.start * 13.7 + p.at.x, false, room);
 		}
 	}
 	std::vector<Flash> lights;
@@ -1050,8 +1098,9 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 				if (age < 0 || age > 2.2)
 					continue;
 				V at = s.from + (s.to - s.from) * (double(j) / count);
+				bool seen = visible(at);
 				at.z += age * 7;
-				if (visible(at))
+				if (seen)
 					sprite(at, (5 + age * 9) * s.cue->size, {.66, .65, .63},
 					       .36 * (1 - age / 2.2) * std::min(1., age * 12), Shape::Smoke,
 					       j + s.start);

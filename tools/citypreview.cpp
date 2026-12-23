@@ -1449,7 +1449,7 @@ try
 			auto fx = GroundFx::sample(*scene, t, view);
 			if (std::string(argv[1]) == "--ground-timeline")
 			{
-				std::cout << GroundFx::duration(*scene) << ' ' << fx.sprites.size() / 11 << ' '
+				std::cout << GroundFx::duration(*scene) << ' ' << fx.sprites.size() / 14 << ' '
 				          << fx.beams.size() / 12 << ' ' << fx.debrisCount << ' '
 				          << fx.lights.size() / 4 << ' ' << fx.scorch.size() / 4;
 				for (auto id : fx.removed)

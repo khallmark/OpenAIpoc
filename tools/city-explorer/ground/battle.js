@@ -325,6 +325,22 @@ function spread(w, p, n, to, room = 2) {
     return part === null ? to : mix(from, point, Math.max(0, 1 - room/(length(from, point) || 1)));
 }
 
+// The walls, floor and ceiling round a point as [low, high] per axis, infinite
+// where open. Furniture is no wall: fire rolls round it.
+function roomAt(w, from, reach) {
+    const home = from.map((v, i) => Math.floor(v / (i===2 ? 20 : 24)));
+    return [0,1,2].map(i => [-1,1].map(side => {
+        const unit = i===2 ? 20 : 24, last = Math.floor((from[i] + side*reach) / unit);
+        // A tile holds the wall or floor on its low side.
+        for (let c = home[i]; c !== last; c += side) {
+            const at = [...home];
+            at[i] = side > 0 ? c+1 : c;
+            if (w.alive(...at, (i+1)%3) !== undefined) return at[i]*unit - side*2;
+        }
+        return side*Infinity;
+    }));
+}
+
 export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fallen, plan, from) {
     const p = hit.point, n = hit.normal, c = weapon.color;
     // Light from the surface itself would be stopped by it.
@@ -346,7 +362,7 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
         return;
     }
     // Fire and smoke start above the floor, or it would slice them.
-    const r = weapon.radius, big = r > 40, floor = Math.floor(p[2]/20)*20+2;
+    const r = weapon.radius, big = r > 40, floor = Math.floor(p[2]/20)*20+2, first = tl.particles.length;
     tl.blasts.push({t, at: p, radius: r, weapon: id});
     tl.lights.push({t, life: big ? 1.4 : .7, at: [glow[0], glow[1], glow[2]+6], color: c, power: big ? 6 : 3.2});
     const core = weapon.core ?? [1,.95,.8];
@@ -361,6 +377,8 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
         const a = i/30*Math.PI*2, d = r*1.4;
         return {t: t - .5, life: .5, at: [p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, p[2]+(rng()-.5)*20], v: [-Math.cos(a)*d*2, -Math.sin(a)*d*2, 0], g: 0, size: [3, 6], color: [.8,.5,1], alpha: 1, shape: 'glow', add: true};
     });
+    // Dust from what breaks joins the same list but is not held by the room.
+    const own = tl.particles.slice(first);
     tl.scorch.push({t, at: p, radius: r*1.3, power: 1});
     // Damage falls off with physical distance. Floor at ground level holds.
     const hitParts = [];
@@ -372,6 +390,9 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
     hitParts.sort(([a],[b]) => w.parts[a].id - w.parts[b].id);
     for (const [i, dmg] of hitParts) damage(tl, w, t, [i], dmg, rng, colorOf, baseline, fallen, plan);
     collapse(tl, w, t, rng, colorOf, baseline, fallen);
+    // Fire and smoke fill the space the blast leaves, not the rooms beyond it.
+    const room = roomAt(w, p.map((v, i) => v + n[i]*2), r*1.5);
+    for (const q of own) q.room = room;
 }
 
 function toughness(part) {
@@ -451,13 +472,15 @@ export function sample(tl, t, cut, muzzles) {
         const k = age / p.life, d = p.drag || 0;
         const travel = d ? (1 - Math.exp(-d*age)) / d : age;
         const at = p.at.map((v, i) => v + p.v[i]*travel - (i===2 ? .5*p.g*age*age : 0));
-        if (!visible(at[2])) continue;
+        p.room?.forEach(([low, high], i) => { at[i] = Math.max(low, Math.min(high, at[i])); });
+        // Smoke that began on a floor in view may rise above the cut.
+        if (!visible(p.shape==='smoke' ? p.at[2] : at[2])) continue;
         const fade = p.shape==='smoke' ? Math.min(1, age*4) * (1-k)*(1-k) : (1-k);
         const color = p.shape==='fire' ? mix([1,.95,.7], p.color, Math.min(1, k*8)).map(v => v*(1-k*.6)) : p.color;
         if (p.shape === 'spark') {
             const vel = p.v.map((v, i) => v*(d ? Math.exp(-d*age) : 1) - (i===2 ? p.g*age : 0));
             out.beams.push({from: at, to: at.map((v, i) => v - vel[i]*.02), width: p.size[0]*(.55-.35*k), color, alpha: fade, style: 0});
-        } else out.sprites.push({at, size: p.size[0] + (p.size[1]-p.size[0])*Math.sqrt(k), color, alpha: p.alpha*fade, shape: p.shape, add: !!p.add, seed: p.t*13.7 + p.at[0]});
+        } else out.sprites.push({at, size: p.size[0] + (p.size[1]-p.size[0])*Math.sqrt(k), color, alpha: p.alpha*fade, shape: p.shape, add: !!p.add, room: p.room, seed: p.t*13.7 + p.at[0]});
     }
     for (const s of tl.shots) {
         const w = s.gun ?? weapons[s.weapon], age = t - s.fire;
@@ -490,8 +513,9 @@ export function sample(tl, t, cut, muzzles) {
             const born = s.fire + (s.impact - s.fire) * j/count, age = t - born;
             if (age < 0 || age > 2.2) continue;
             const at = mix(from, s.to, j/count);
+            const seen = visible(at[2]);
             at[2] += age*7;
-            if (visible(at[2])) out.sprites.push({at, size: (5 + age*9)*w.size, color: [.66,.65,.63], alpha: .36*(1-age/2.2)*Math.min(1, age*12), shape: 'smoke', add: false, seed: j + s.fire});
+            if (seen) out.sprites.push({at, size: (5 + age*9)*w.size, color: [.66,.65,.63], alpha: .36*(1-age/2.2)*Math.min(1, age*12), shape: 'smoke', add: false, seed: j + s.fire});
         }
     }
     for (const b of tl.debris) {
