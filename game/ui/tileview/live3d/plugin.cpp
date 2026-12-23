@@ -27,7 +27,10 @@ struct View
 	std::vector<OACityTile> tiles;
 	std::vector<int> lots;
 	std::vector<Colour> palette;
-	std::vector<int> requested;
+	// The parts in the city being built or shown, and the game's own as of the last frame.
+	std::vector<int> requested, built, latest;
+	std::vector<uint8_t> gone;
+	std::chrono::steady_clock::time_point changed;
 	std::vector<Colour> day, dusk;
 	up<City> city;
 	up<CityGL> gpu;
@@ -44,15 +47,22 @@ struct View
 
 	explicit View(const char *directory) : directory(directory) {}
 
-	// Rebuilding takes longer than a frame. Until the new city is ready the game draws
-	// the classic one, which is always right.
+	// Building a city takes longer than a frame. Until the first is ready the game draws the
+	// classic one. After that the old city stays, without the parts that are gone, until the
+	// new one can replace it.
 	bool ready(const OASceneFrame &frame)
 	{
 		const auto &city = frame.city;
-		if (requested.empty() || !std::equal(requested.begin(), requested.end(), city.layout))
+		const auto now = std::chrono::steady_clock::now();
+		bool moved = latest.empty() || !std::equal(latest.begin(), latest.end(), city.layout);
+		if (moved)
 		{
-			if (pending.valid() && pending.wait_for(0ms) != std::future_status::ready)
-				return false;
+			latest.assign(city.layout, city.layout + 100000);
+			changed = now;
+		}
+		// A collapse changes the city many times. Build it once, when that is over.
+		if (requested != latest && !pending.valid() && (!this->city || now - changed > 1s))
+		{
 			if (tiles.empty())
 			{
 				tiles.assign(city.tiles, city.tiles + 960);
@@ -62,7 +72,7 @@ struct View
 				std::memcpy(day.data(), frame.dayPalette, 256 * 4);
 				std::memcpy(dusk.data(), frame.duskPalette, 256 * 4);
 			}
-			requested.assign(city.layout, city.layout + 100000);
+			requested = latest;
 			pending =
 			    std::async(std::launch::async,
 			               [this, layout = requested]
@@ -77,11 +87,11 @@ struct View
 				               return next;
 			               });
 		}
-		if (pending.valid())
+		if (pending.valid() && pending.wait_for(0ms) == std::future_status::ready)
 		{
-			if (pending.wait_for(0ms) != std::future_status::ready)
-				return false;
 			this->city = pending.get();
+			built = requested;
+			moved = true;
 			// They keep their GPU resources in the old city's context.
 			pixels = nullptr;
 			gpu = mkup<CityGL>();
@@ -89,6 +99,14 @@ struct View
 			air = mkup<Air>();
 			// Without models the classic view shows more than a city of sprites.
 			failed = fleet->empty();
+		}
+		if (this->city && moved)
+		{
+			gone.resize(100000);
+			for (int i = 0; i < 100000; i++)
+				// What sticks out above a part goes with it.
+				gone[i] = latest[i] ? 1 : built[i] || (i >= 10000 && gone[i - 10000] == 2) ? 2 : 0;
+			pixels = nullptr;
 		}
 		return this->city && !failed;
 	}
@@ -194,8 +212,8 @@ struct View
 		{ finished = air->draw(targets, camera, frame, light, *city->light); };
 		if (!gpu->render(city->mesh, camera, size, palette, nullptr,
 		                 {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
-		                  dynamic ? &light : nullptr, city->light.get(), focus, &finish,
-		                  &pixels}) ||
+		                  dynamic ? &light : nullptr, city->light.get(), focus, &finish, &pixels,
+		                  &gone}) ||
 		    !drawn || !finished)
 		{
 			std::cerr << "Live 3D: GLES3 pass unavailable, using the classic view\n";

@@ -57,6 +57,9 @@ class CityGL
 		// Fill what the city leaves empty and lend the picture until the next call, instead
 		// of copying it to `pixels`.
 		const Colour **opaque = nullptr;
+		// One byte for each of the city's cells: 0 empty, 1 standing, 2 gone since the mesh was
+		// built. Only the live view hides those.
+		const std::vector<uint8_t> *gone = nullptr;
 	};
 	// Tell a shader with NEARBY_LIGHT about the frame's shots and blasts.
 	static void nearby(unsigned program, const CityLight &light);
