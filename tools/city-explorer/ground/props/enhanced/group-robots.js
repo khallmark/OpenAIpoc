@@ -1,7 +1,6 @@
 // Robots and androids. The models face down the y axis, which points down and left
 // in the sprites. A sprite that faces right shows a robot's other arm raised, so it
 // has a mirrored model, turned to face down the x axis.
-import factoryRobot from './factory-robot.js';
 
 const front=(tag,at,model)=>({cells:{[tag]:[0,0,0]},at,...(model && {model})}), side=(...copy)=>({...front(...copy),yaw:-90});
 
@@ -24,7 +23,12 @@ export default {
         '35':'141:35F9-10 143:35F12-13',
         '50':'214:50F55-57 255:50F114 260:50F119',
     },
-    kinds:[factoryRobot,{
+    kinds:[{
+        name:'Factory robot',
+        placed:47,
+        model:'factory-robot',
+        copies:[front('27F108',[12.7,12.5])],
+    },{
         name:'Plinth robot',
         placed:113,
         model:'plinth-robot',
