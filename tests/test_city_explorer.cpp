@@ -401,8 +401,9 @@ static bool wallEnds()
 					if (shape == "bent" ? on(0, -16) : on(1, 16))
 						second += area;
 				}
-				// 32 wide and 16 high, less the slanted corners and a groove of 2.5 by .5.
-				const double outline = level == "top" ? 495.25 : 496.5;
+				// 32 wide and 16 high, less the slanted corners and a groove of 2.5 by .5. The
+				// foot, 28 wide, reaches .1 into the storey below.
+				const double outline = (level == "top" ? 495.25 : 496.5) + 2.8;
 				for (double area : {first, second})
 					TEST_REQUIRE(area > outline - 4 && area < outline - 1,
 					             "The ends of " + name + " do not fit its outline");
