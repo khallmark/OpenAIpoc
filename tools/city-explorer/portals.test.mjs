@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 
 const source=readFileSync(new URL('portals.js',import.meta.url),'utf8');
-const {portalFrame,projectPortals}=Function(source+'\nreturn {portalFrame,projectPortals}')();
+const {portalFrame,portalShip,projectPortals}=Function(source+'\nreturn {portalFrame,portalShip,projectPortals}')();
 
 test('seeking and wrapping preserve the gate and its light',()=>{
  const gates=[[2320,816,136],[2384,752,136]];
@@ -33,6 +33,17 @@ test('a crossing flashes at once, holds its bubble and leaves the gate bare',()=
  }
  assert.ok(at(2.7).open>0&&at(2.7).open<.1);
  for(const age of [-.01,2.8])assert.deepEqual(at(age),bare);
+});
+
+test('a ship is small at the gate, only grows and never backs up',()=>{
+ let last=portalShip(0);
+ assert.ok(last.size>0&&last.size<.2);
+ for(let away=.1;away<4;away+=.1){
+  const next=portalShip(away);
+  assert.ok(next.size>=last.size&&next.size<=1&&next.flown>last.flown);
+  last=next;
+ }
+ assert.equal(last.size,1);
 });
 
 test('projection keeps a partially visible rim and draws the far gate first',()=>{
