@@ -321,14 +321,22 @@ ${world.lamps ? `    if (chosen>lightCount) {
     if (open==0. || personBlocks(at,d,reach) || (reach>skip && follow(at,d,reach-skip,true,false,unused))) return vec3(0.);
     return tint*facing*open*total/weight[chosen];
 }
+// Glows along a ray. A floor or wall between the ray and the glow hides it.
 vec3 puffs(vec3 o, vec3 d, float reach) {
-    vec3 sum=vec3(0.);
+    vec3 sum=vec3(0.), from=sum, to=sum;
+    float all=0.;
     for (int i=0;i<puffCount;i++) {
         vec3 v=puffAt[i].xyz-o;
         float t=clamp(dot(v,d),0.,reach), away=length(v-d*t)/puffAt[i].w;
-        sum+=puffTint[i].rgb*exp(-3.*away*away);
+        vec3 glow=puffTint[i].rgb*exp(-3.*away*away);
+        float share=glow.r+glow.g+glow.b;
+        sum+=glow; all+=share; from+=share*(o+d*t); to+=share*puffAt[i].xyz;
     }
-    return sum;
+    if (all<.002) return sum;
+    vec3 way=(to-from)/all;
+    float far=length(way);
+    Hit unused;
+    return far>2. && follow(from/all,way/far,far-2.,true,false,unused) ? vec3(0.) : sum;
 }
 vec3 clampTo(vec3 c, float top) { return c*min(1.,top/max(1e-4,max(c.r,max(c.g,c.b)))); }
 void main() {
@@ -748,7 +756,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource) {
         // drawn nearer the eye clear it, and land on the same pixels.
         clear(battle,[cos,sin,tilt,rise]) {
             const eye=[cos*rise,sin*rise,tilt/RISE];
-            return {...battle,sprites:battle.sprites.map(s=>s.add && s.shape!=='ring' ? {...s,at:s.at.map((v,i)=>v+eye[i]*s.size*1.2)} : s)};
+            return {...battle,sprites:battle.sprites.map(s=>s.add && s.shape!=='ring' ? {...s,from:s.at,at:s.at.map((v,i)=>v+eye[i]*s.size*1.2)} : s)};
         },
         draw({camera,time,view,viewport,center,front,rig,lights,lamps,fixed,carpet,battle,lifts,cells,walls,alien,texel}) {
             const [cos,sin,tilt,rise]=view.angle;
