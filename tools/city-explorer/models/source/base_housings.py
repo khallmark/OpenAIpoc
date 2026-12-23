@@ -85,15 +85,46 @@ def rack(k):
         k.slab((10.6, y, 1), (13.4, Y, 18.6), "core")
 
 
+def gleam(name):
+    """A white, polished band along the upper slope of every rib, as the sprite
+    has them. It has to be metal: only a mirror of the ceiling lights gets that
+    bright on a map. The rest of a rib stays a dull gray."""
+    n = Existing(bpy.data.materials[name])
+    height = n.new("SeparateXYZ", {0: n.pos}).outputs["Z"]
+    across = n.math("FRACT", n.math("DIVIDE", n.math("SUBTRACT", height, 2.6 * TALL), 3.3 * TALL))
+    band = n.ramp(n.math("ABSOLUTE", n.math("SUBTRACT", across, 0.76)), 0.34, 0.14)
+    PAINT[name].update(color=n.mix(band, rgb(0x596161), rgb(0xE2E6EA)), metal=n.math("MULTIPLY", band, 0.7), rough=0.36)
+
+
 def drum(k):
     """A quarter of the ribbed drum at each corner of a housing."""
-    side = [(23.7, 0), (23.7, 2), (22, 2.6)]
-    for i in range(5):
-        side += [(23.6, 4.2 + i * 3.3), (22, 5.9 + i * 3.3)]
-    side += [(21.4, 19.5), (0, 19.5)]
-    k.turn(side, lambda band, _: "plate" if band == len(side) - 2 else "tube", 6, (0, pi / 2))
+    gleam("base-drum-quarter.tube.trim")
+    # The first and the last side are half as wide as the others, so that a side
+    # runs straight on into the next quarter and light crosses the seam evenly.
+    half = pi / 20
+    turns = [0, *(half * (1 + 2 * i) for i in range(5)), pi / 2]
+
+    def turn(profile, ink):
+        def point(r, z, i):
+            r *= cos(half) if i in (0, 6) else 1
+            return r * cos(turns[i]), r * sin(turns[i]), z
+        with k.joined():
+            for (r, z), (R, Z) in zip(profile, profile[1:]):
+                for i in range(6):
+                    face = [point(r, z, i), point(r, z, i + 1), point(R, Z, i + 1), point(R, Z, i)]
+                    x, y, h = mean(face)
+                    k.face(face, (x / 2, y / 2, h - 1), ink)
+
+    ribs = [[(23.7, 0), (23.7, 0.9), (22, 2.6)], *([(22, z), (23.6, z + 1.6), (22, z + 3.3)] for z in (2.6 + 3.3 * i for i in range(5)))]
+    for rib in ribs:
+        turn(rib, "tube")
+    turn([(22, 19.1), (21.4, 19.5)], "tube")
+    turn([(21.4, 19.5), (0, 19.5)], "plate")
+    # The cut sides follow the outline of the ribs, so nothing stands out of the
+    # grooves where two quarters meet.
     for move in (lambda p: p, lambda p: (p[1], p[0], p[2])):
-        k.face([move(p) for p in ((0, 0, 0), (23.7, 0, 0), (23.7, 0, 19.5), (0, 0, 19.5))], move((10, 1, 9)), "core")
+        for outline in ([(0, 0), (22, 0), (22, 19.1), (21.4, 19.5), (0, 19.5)], [(22, 0), *ribs[0]], *ribs[1:]):
+            k.face([move((r * cos(half), 0, z)) for r, z in outline], move((10, 1, 9)), "core")
     for i in range(3):
         with k.at(0, 0, 0, 18 + 27 * i), k.joined():
             path = [(23.9, 0.4), (23.9, 18.2), (21.4, 19.92), (9, 19.92)]
@@ -184,7 +215,7 @@ MODELS = library(
     base_crest_block_right=prop((110, 111), crest(True), pick("core", "plate", "bolt", "bar", "crest"), size=256, crease=62, guesses=BACK),
     base_crest_block_left=prop((101, 113), crest(False), pick("core", "plate", "bolt", "bar", "crest"), size=256, crease=62, guesses=BACK),
     base_pipe_rack=prop((100, 112), rack, pick("core", "plate", "bar", "brass"), size=256, crease=50),
-    base_drum_quarter=prop((104, 116, 122, 123), drum, pick("core", "plate", "tube", "strap"), size=256, guesses=["the plain cut sides"]),
+    base_drum_quarter=prop((104, 116, 122, 123), drum, pick("core", "plate", "tube", "strap"), size=256, bevel=0, guesses=["the plain cut sides"]),
     base_hoist_end_left=prop((105,), tripod(1), pick("siding", "chain", brass=GOLD), size=256, crease=55, guesses=BACK),
     base_hoist_end_right=prop((107,), tripod(-1), pick("siding", "chain", brass=GOLD), size=256, crease=55, guesses=BACK),
     base_hoist_rail=prop((106, 118), hoist, pick("siding", "chain", "hazard", brass=GOLD), size=256, crease=62, guesses=BACK),
