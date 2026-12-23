@@ -282,8 +282,10 @@ struct View
 				all.push_back(object.mounts[k].shot);
 			}
 			all.push_back(double(object.sprite.key));
-			// Fans and flames move by the clock, and so do the devices of the player's craft.
-			if (object.thrust > 0 || (object.type && object.mountCount >= 0))
+			// Fans, flames and gates move by the clock, and so do the devices of the player's
+			// craft.
+			if (object.thrust > 0 || Fleet::isGate(object) ||
+			    (object.type && object.mountCount >= 0))
 				all.push_back(frame.seconds);
 		}
 		for (int i = 0; i < frame.lightCount; i++)
@@ -357,7 +359,10 @@ struct View
 		bool finished = true;
 		const std::function<void(const std::array<unsigned, 3> &)> finish =
 		    [&](const std::array<unsigned, 3> &targets)
-		{ finished = air.draw(targets, camera, frame, light, *city->light); };
+		{
+			finished = air.draw(targets, camera, frame, light, *city->light,
+			                    [&] { return fleet->drawGates(frame, camera); });
+		};
 		if (!gpu.render(city->mesh, camera, size, palette, nullptr,
 		                {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
 		                 dynamic ? &light : nullptr, city->light.get(), focus, &finish, &pixels,

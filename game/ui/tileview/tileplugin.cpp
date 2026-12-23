@@ -384,6 +384,53 @@ Vec3<float> TilePlugin::glow(const OASprite &sprite)
 	return color;
 }
 
+void TilePlugin::watchGates(const GameState &state)
+{
+	const auto ticks = state.gameTime.getTicks();
+	const auto &city = *state.current_city;
+	// Frames far apart, a loaded game or another city say nothing about when a craft crossed.
+	if (watched != state.current_city.id || ticks < watchedAt ||
+	    ticks - watchedAt > 2 * TICKS_PER_SECOND)
+	{
+		crossings.clear();
+		aloft.clear();
+		away.clear();
+	}
+	const auto cross = [&](Vec3<float> position, int way)
+	{
+		// Some UFOs arrive elsewhere over the city.
+		constexpr float reach = 8;
+		const int gate = city.getNearestPortalIndex(position);
+		if (gate >= 0 && glm::length(city.portals[gate]->getPosition() - position) < reach)
+			crossings.push_back({gate, way, ticks});
+	};
+	std::map<UString, Vec3<float>> here;
+	std::set<UString> gone;
+	for (const auto &[id, v] : state.vehicles)
+	{
+		if (v->type->isGround())
+			continue;
+		if (v->betweenDimensions)
+			gone.insert(id);
+		if (v->tileObject && v->city == state.current_city)
+		{
+			here[id] = v->getPosition();
+			if (away.count(id))
+				cross(v->getPosition(), 1);
+		}
+		else if (auto last = aloft.find(id); last != aloft.end())
+		{
+			// The game has already moved it away. Go by where it was last seen.
+			if (v->betweenDimensions || v->city != state.current_city)
+				cross(last->second, -1);
+		}
+	}
+	aloft = std::move(here);
+	away = std::move(gone);
+	watched = state.current_city.id;
+	watchedAt = ticks;
+}
+
 bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
                        const CityCamera &camera, const Palette &palette, const SceneLook &look,
                        SceneCount &count)
@@ -627,8 +674,23 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	}
 	for (const auto &doodad : city.doodads)
 		effect(doodad);
-	for (const auto &portal : city.portals)
-		effect(portal);
+	watchGates(state);
+	for (size_t i = 0; i < city.portals.size(); i++)
+	{
+		const auto before = objects.size();
+		effect(city.portals[i]);
+		if (objects.size() == before)
+			continue;
+		auto &gate = objects.back();
+		gate.type = "DOODAD_6_DIMENSION_GATE";
+		gate.mountCount = -1;
+		for (const auto &crossing : crossings)
+			if (crossing.gate == int(i))
+			{
+				gate.crossing = crossing.way;
+				gate.crossed = float(ticks - crossing.ticks) / TICKS_PER_SECOND;
+			}
+	}
 	for (const auto &shot : city.projectiles)
 	{
 		if (!shot->tileObject || shot->delay_ticks_remaining > 0 ||

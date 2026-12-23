@@ -138,6 +138,20 @@ vec3 shelter(vec3 world,vec3 normal,out float outside){
         };
         [shaders.screenVertex, shaders.mirrorFragment] = pass('reflections.js', 'mirrors');
         [, shaders.glowFragment] = pass('renderer.js', 'glowProgram');
+        // The dimension gate composes its shaders in a function. Run it up to its first draw.
+        const linked = [];
+        const nothing = {
+            mesh: { name: 'bubble', geometry: { computeBoundingBox() {}, boundingBox: { min: { y: 0 }, max: { x: 0, y: 0 } } } },
+            levels: [{}],
+            material: { emissive: { toArray: () => [] }, opacity: 1 },
+        };
+        Function('link', 'model', `${readFileSync(join(root, 'portals.js'), 'utf8')}\nportalRenderer(null, link, model)`)(
+            (...glsl) => linked.push(glsl),
+            { parts: [nothing] },
+        );
+        if (linked.length !== 4) throw Error('The gate in portals.js no longer has four programs');
+        [[shaders.gateVertex, shaders.gateGlass], [, shaders.gateBars], [, shaders.gateBubble],
+            [shaders.sparkVertex, shaders.sparkFragment]] = linked;
         // Rain and lightning, as lines in pixels from the top left.
         shaders.lineVertex = `#version 300 es
 layout(location=0) in vec2 position;

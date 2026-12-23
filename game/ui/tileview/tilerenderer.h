@@ -117,6 +117,9 @@ extern "C"
 		int32_t cell;      // where a falling part of the city stood, one more than its index in
 		                   // the layout; zero for everything else. A part that still stands but
 		                   // is about to fall has no sprite.
+		int32_t crossing;  // of a dimension gate, whose type is DOODAD_6_DIMENSION_GATE: 1 when a
+		                   // craft last came out of it, -1 when one went in, 0 for neither
+		float crossed;     // seconds since then
 	} OASceneObject;
 
 	// A shot, a blast or the full flame of an engine. Its light falls on what is around it.

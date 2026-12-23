@@ -232,6 +232,8 @@ Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 			    halo.color.g >> halo.color.b;
 			model->halos.push_back(halo);
 		}
+		else if (kind == "opacity" && model)
+			row >> model->opacity;
 		else if (kind == "device" && model)
 			row >> model->device >> model->deviceColor.r >> model->deviceColor.g >>
 			    model->deviceColor.b;
@@ -880,12 +882,20 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	std::vector<Craft> crafts;
 	glows.clear();
 	std::vector<const OASceneObject *> sprites;
+	gates.clear();
 	for (int i = 0; i < frame.objectCount; i++)
 	{
 		auto &object = frame.objects[i];
+		// The fixed light has no pass over the finished city, so there a gate keeps its picture.
+		if (light && isGate(object) && findGate())
+		{
+			object.drawn = OA_DRAWN_MODEL;
+			gates.push_back(&object);
+			continue;
+		}
 		glm::vec3 floor;
 		const auto first = pieces.size();
-		if (assemble(object, frame.scale, ground, pieces, floor))
+		if (!isGate(object) && assemble(object, frame.scale, ground, pieces, floor))
 		{
 			object.drawn = OA_DRAWN_MODEL;
 			if (object.shadow < 0 && !object.road)
