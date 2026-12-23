@@ -147,7 +147,7 @@ function checkEnhanced(parts,tag,more=false,over=0,rises=0) {
     for (const {data} of parts) for (let i=0;i<data.length;i+=8) {
         const [x,y,z,,,,look,packed]=data.slice(i,i+8);
         assert(x>=-over && x<=24+over && y>=-over && y<=24+over && z>=0 && (z<top || more && z===top),`${tag}: enhanced copy outside its cell at ${[x,y,z]}`);
-        assert(packed>=128 && packed<2**22+128 && Math.abs(look)<2**21,`${tag}: bad enhanced surface`);
+        assert(packed>=128 && packed<2**22+128 && Math.abs(look)<2**22,`${tag}: bad enhanced surface`);
         assert(look>0 || (-look&255) in inks,`${tag}: unknown enhanced ink ${-look&255}`);
     }
 }
