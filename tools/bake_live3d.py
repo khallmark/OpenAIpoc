@@ -29,8 +29,9 @@ in bytes from there. All binary data is little endian:
 MOVE is 0, or the number of the model's `move` line that places the part: a fan
 turns about its Z axis, a flame grows from ROOT on it and a gun kicks back along
 it. The glow of a part that WORKS follows its engine or weapon. A model of a
-damaged craft has `:damaged` after its key. models/effects.js says how all of it
-looks. Colours are linear.
+damaged craft has `:damaged` after its key. The models `effect:flame`,
+`effect:flash` and `effect:shield` are unit shapes of light from effects.glb and
+have no records. models/effects.js says how all of it looks. Colours are linear.
 
 A vertex is eight floats: position, normal and texture coordinates. A model has
 three square RGB textures with full mip chains: colour at SIZE, then surface and
@@ -52,6 +53,8 @@ import numpy as np
 from PIL import Image
 
 LIBRARY = Path(__file__).parent / "city-explorer/models/glb"
+EFFECTS = LIBRARY.parent / "effects.glb"
+SHAPES = ("flame", "flash", "shield")  # Its ring is for looks that the game does not draw.
 RATIOS = (0.35, 0.1, 0.03)
 SHARP_ZOOM = 12  # Pixels per unit up to which the colour stays sharp
 TYPES = {5121: np.uint8, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
@@ -77,7 +80,7 @@ class Glb:
         size = struct.unpack_from("<I", data, 12)[0]
         self.json = json.loads(data[20 : 20 + size])
         self.data = data[28 + size :]
-        self.info = self.json["scenes"][0]["extras"]["openapoc"]
+        self.info = self.json["scenes"][0].get("extras", {}).get("openapoc", {})
 
     def view(self, index: int) -> bytes:
         v = self.json["bufferViews"][index]
@@ -119,6 +122,16 @@ def local_matrix(node: dict) -> np.ndarray:
     ]) * np.array(node.get("scale", (1, 1, 1)))
     m[:3, 3] = node.get("translation", (0, 0, 0))
     return m
+
+
+def corners(glb: Glb, primitive: dict, world: np.ndarray) -> np.ndarray:
+    """Return a primitive's vertices as the pack stores them."""
+    at = primitive["attributes"]
+    points = glb.array(at["POSITION"]) @ world[:3, :3].T + world[:3, 3]
+    normals = glb.array(at["NORMAL"]) @ np.linalg.inv(world[:3, :3])
+    normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
+    uv = glb.array(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else np.zeros((len(points), 2))
+    return np.hstack([points, normals, uv]).astype("<f4")
 
 
 def simplify(indices: np.ndarray, vertices: np.ndarray, ratio: float) -> tuple[np.ndarray, float]:
@@ -247,14 +260,9 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
             top = np.max([points.max(axis=0) for points in shape], axis=0)
             records.append(row("move", kind, top[2], top[0], *world.T.reshape(-1)))
             world = np.eye(4)
-        turn = np.linalg.inv(world[:3, :3]).T
         for p in glb.json["meshes"][node["mesh"]]["primitives"]:
-            at = p["attributes"]
-            points = glb.array(at["POSITION"]) @ world[:3, :3].T + world[:3, 3]
-            normals = glb.array(at["NORMAL"]) @ turn.T
-            normals /= np.maximum(np.linalg.norm(normals, axis=1, keepdims=True), 1e-9)
-            uv = glb.array(at["TEXCOORD_0"]) if "TEXCOORD_0" in at else np.zeros((len(points), 2))
-            vertices.append(np.hstack([points, normals, uv]).astype("<f4"))
+            vertices.append(corners(glb, p, world))
+            points = vertices[-1][:, :3]
             faces = glb.array(p["indices"]).astype(np.uint32) + base
             paint, called = material(glb, p["material"]), names[p["material"]]
             working = pod and called.endswith("glow")
@@ -331,6 +339,15 @@ def main() -> int:
             level[0] += int(r[4]) // 3
         print(f"{path.stem:32} {size:5} px  " +
               "  ".join(f"{n} (±{e:.2f})" for n, e in levels.values()))
+    effects = Glb(EFFECTS)
+    meshes = {node.get("name"): (effects.json["meshes"][node["mesh"]]["primitives"], world)
+              for node, world in effects.nodes() if "mesh" in node}
+    for name in SHAPES:
+        (primitive,), world = meshes[name]
+        vertex, index = corners(effects, primitive, world), effects.array(primitive["indices"])
+        places = (store(vertex.tobytes()), len(vertex),
+                  store(index.astype("<u4").tobytes()), len(index), offset, 0)
+        header.append(f"model effect:{name} " + " ".join(map(str, places)))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("wb") as out:
         out.write(("\n".join(header) + "\n\n").encode())
