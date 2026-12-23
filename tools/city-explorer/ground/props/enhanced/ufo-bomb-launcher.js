@@ -3,7 +3,6 @@
 import {circle} from './parts.js';
 import {tall} from '../../shapes.js';
 import {hide, hides, row, skin} from './ufo-parts.js';
-import {multiBomb} from './ufo-devices.js';
 
 const mirror=draw=>[-1,1].forEach(draw);
 
@@ -31,7 +30,7 @@ function cradle(k,[x,z],tilt) {
         band(k,0,7,8,1.1);
         band(k,33,39,7.4,1);
         mirror(m=>k.tube([[4,m*6.6,-4.4],[36,m*6.2,-4]],.8,'steel',4));
-        k.within(([a,b,h])=>[29+b,-a,h*tall],()=>multiBomb.draw(k,10,10.4));
+        k.tube([[-2,0,0],[4,0,0],[36,0,0],[56,0,0]],[3.2,3.8,3.8,3.2],'moss',8);
     });
 }
 
@@ -84,7 +83,7 @@ export default {
         {cells:upper('y',['55F251','55F250','55F249','55F248'],['55F247','55F246','55F245']),at:[12,48,0],yaw:90,shape:{state:'open'}},
         {cells:upper('x',['58F229','58F228','58F227','58F226'],['58F225','58F224','58F223']),at:[48,12,0],shape:{state:'open'}},
     ],
-    look:{...multiBomb.look,...hides,hide:203,rust:89,steel:28,bolt:234,chrome:234,plate:236,dark:243},
-    surface:key=>key in multiBomb.look ? multiBomb.surface(key) : key in hides ? 'leather' : key==='chrome' ? 'chrome' : key==='dark' ? 'matte' : 'steel',
+    look:{...hides,hide:203,rust:89,steel:28,bolt:234,chrome:234,plate:236,dark:243},
+    surface:key=>key in hides ? 'leather' : key==='chrome' ? 'chrome' : key==='dark' ? 'matte' : 'steel',
     build:(k,{state})=>k.within(([x,y,z])=>[x-48,y-12,z],()=>bodies[state](k)),
 };
