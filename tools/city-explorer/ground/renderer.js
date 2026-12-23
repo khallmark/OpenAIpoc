@@ -219,6 +219,9 @@ void main() {
             coating=16;
             grainway=vec3(float(layer-1));
             padXY=vec2(coat&4095u)/4095.;
+        } else if (coat.x>0u) {
+            coating=16;
+            grainway=vec3(-1.,float(coat.x)/128.,float(coat.y)/4095.);
         }
     // Painted props: a plain coat, without the generated grain.
     } else if (finish>0 && spriteUV.y>.5) finish+=512;
@@ -776,7 +779,9 @@ vec3 propSurface(vec3 paint) {
         m=vec4(.12,.14,0.,0.);
     } else if (coating==15) m=vec4(.7,.02,0.,.1);
     float corner=1.;
-    if (coating==16) {
+    bool shines=coating==16 && grainway.x<0.;
+    if (shines) m=vec4(max(.05,grainway.z),mix(.18,.015,grainway.z),0.,0.);
+    else if (coating==16) {
         vec3 at=vec3(padXY,grainway.x);
         vec4 tone=texture(coatColor,at), form=texture(coatForm,at);
         paint=tone.rgb;
@@ -801,6 +806,8 @@ vec3 propSurface(vec3 paint) {
     rgb+=paint*m.w*pow(1.-facing,2.5)*shade*(relit ? roomLight : vec3(.75));
     // Leaves glow a little where the light comes through them.
     if (coating==13 || coating==15) rgb+=paint*vec3(.5,.62,.2)*light*max(0.,-dot(n,key)+.35)*.5;
+    // Lamps of a library model add their own light, whatever the hour.
+    if (shines) rgb=pow(pow(max(rgb,0.),vec3(2.2))+pow(paint,vec3(2.2))*grainway.y,vec3(1./2.2));
     return rgb-.6*max(rgb-.94,vec3(0.));
 }
 // Screens, lamps and light cones on the reusable props. Neighbors start at
