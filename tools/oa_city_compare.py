@@ -27,7 +27,7 @@ import zipfile
 from pathlib import Path
 
 # Where the player was looking. Nothing in the simulation reads it.
-CAMERA_ONLY = {"cityViewScreenCenter"}
+CAMERA_ONLY = {"cityViewScreenCenter", "battleViewScreenCenter"}
 
 
 def fields(line: str) -> dict[str, str]:

@@ -6,6 +6,7 @@
 #include "game/ui/tileview/battletileview.h"
 #include "library/colour.h"
 #include "library/sp.h"
+#include <fstream>
 
 namespace OpenApoc
 {
@@ -156,6 +157,10 @@ class BattleView : public BattleTileView
 	int leftThrowDelay = 0;
 	int rightThrowDelay = 0;
 	int actionImpossibleDelay = 0;
+
+	// Set only by the harness "fence" and "trace" queries.
+	uint64_t harnessFence = 0;
+	std::ofstream harnessTrace;
 
 	void updateSelectionMode();
 	void updateSelectedUnits();
