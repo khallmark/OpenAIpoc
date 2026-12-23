@@ -37,6 +37,7 @@ class TilePlugin
 	// Classic pictures converted for a scene, valid for one state of the palette.
 	std::map<sp<Image>, std::pair<uint64_t, sp<RGBImage>>> pictures;
 	std::vector<uint8_t> picturePalette;
+	sp<RGBImage> sceneImage;
 	uint64_t lastPicture = 0;
 	std::map<uint64_t, Vec3<float>> glows; // average colour of a picture's bright pixels
 	Vec3<float> glow(const OASprite &sprite);

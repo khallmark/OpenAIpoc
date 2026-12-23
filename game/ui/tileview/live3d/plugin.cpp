@@ -6,6 +6,7 @@
 #include <cstring>
 #include <future>
 #include <iostream>
+#include <string_view>
 
 namespace
 {
@@ -25,7 +26,7 @@ struct View
 	std::string directory;
 	std::vector<OACityTile> tiles;
 	std::vector<int> lots;
-	std::vector<Colour> palette, pixels;
+	std::vector<Colour> palette;
 	std::vector<int> requested;
 	std::vector<Colour> day, dusk;
 	up<City> city;
@@ -35,6 +36,11 @@ struct View
 	// Only the worker touches a city that is being built.
 	std::future<up<City>> pending;
 	bool failed = false;
+	// The last picture, what it showed and how each object was drawn.
+	const Colour *pixels = nullptr;
+	std::vector<double> shown;
+	std::vector<int32_t> drawnAs;
+	uint64_t revision = 0;
 
 	explicit View(const char *directory) : directory(directory) {}
 
@@ -77,6 +83,7 @@ struct View
 				return false;
 			this->city = pending.get();
 			// They keep their GPU resources in the old city's context.
+			pixels = nullptr;
 			gpu = mkup<CityGL>();
 			fleet = mkup<Fleet>(directory + "/models.dat");
 			air = mkup<Air>();
@@ -86,10 +93,71 @@ struct View
 		return this->city && !failed;
 	}
 
+	// Everything the picture depends on. Rain and storms never hold still.
+	static std::vector<double> contents(const OASceneFrame &frame)
+	{
+		std::vector<double> all{frame.yaw,
+		                        frame.pitch,
+		                        frame.scale,
+		                        frame.center[0],
+		                        frame.center[1],
+		                        frame.center[2],
+		                        frame.cut,
+		                        frame.dynamic ? frame.hour : 0,
+		                        double(frame.city.width),
+		                        double(frame.city.height),
+		                        double(frame.city.dusk),
+		                        double(frame.dynamic)};
+		const auto add = [&](const float *values, int count)
+		{ all.insert(all.end(), values, values + count); };
+		const auto name = [&](const char *text)
+		{ all.push_back(double(text ? std::hash<std::string_view>{}(text) >> 11 : 0)); };
+		for (int i = 0; i < frame.objectCount; i++)
+		{
+			const auto &object = frame.objects[i];
+			add(object.position, 3);
+			for (auto value :
+			     {object.facing, object.bank, object.pitch, object.thrust, object.health,
+			      object.shield, object.hit, float(object.aiming), object.shadow})
+				all.push_back(value);
+			all.insert(all.end(), object.tint, object.tint + 4);
+			name(object.type);
+			for (int k = 0; k < object.mountCount; k++)
+			{
+				name(object.mounts[k].type);
+				all.push_back(object.mounts[k].slot);
+				all.push_back(object.mounts[k].shot);
+			}
+			all.push_back(double(object.sprite.key));
+			// Fans and flames move by the clock, and so do the devices of the player's craft.
+			if (object.thrust > 0 || (object.type && object.mountCount >= 0))
+				all.push_back(frame.seconds);
+		}
+		for (int i = 0; i < frame.lightCount; i++)
+		{
+			const auto &light = frame.lights[i];
+			for (auto values : {light.position, light.tail, light.color})
+				add(values, 3);
+			all.push_back(light.radius);
+		}
+		const auto colours = frame.dynamic ? frame.dayPalette : frame.city.palette;
+		all.insert(all.end(), colours, colours + 252 * 4);
+		return all;
+	}
+
 	bool scene(OASceneFrame &frame, OATileImage &image)
 	{
 		if (failed || !ready(frame))
 			return false;
+		auto now = contents(frame);
+		const bool still = !frame.dynamic || frame.weather == OA_CLEAR;
+		if (pixels && still && now == shown)
+		{
+			for (int i = 0; i < frame.objectCount; i++)
+				frame.objects[i].drawn = drawnAs[i];
+			image = picture(frame);
+			return true;
+		}
 		const auto &view = frame.city;
 		const Vec2<int> size{view.width, view.height};
 		CityCamera camera;
@@ -116,7 +184,7 @@ struct View
 		// The last four entries pulse for UI indicators. A change repaints every texture.
 		palette.resize(256);
 		std::memcpy(palette.data(), dynamic ? frame.dayPalette : view.palette, 252 * 4);
-		pixels.resize(size_t(size.x) * size.y);
+		pixels = nullptr;
 		bool drawn = false;
 		const std::function<void()> objects = [&]
 		{ drawn = fleet->draw(frame, camera, dynamic ? &light : nullptr, *city->ground); };
@@ -124,25 +192,33 @@ struct View
 		const std::function<void(const std::array<unsigned, 3> &)> finish =
 		    [&](const std::array<unsigned, 3> &targets)
 		{ finished = air->draw(targets, camera, frame, light, *city->light); };
-		if (!gpu->render(city->mesh, camera, size, palette, pixels.data(),
+		if (!gpu->render(city->mesh, camera, size, palette, nullptr,
 		                 {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
-		                  dynamic ? &light : nullptr, city->light.get(), focus, &finish}) ||
+		                  dynamic ? &light : nullptr, city->light.get(), focus, &finish,
+		                  &pixels}) ||
 		    !drawn || !finished)
 		{
 			std::cerr << "Live 3D: GLES3 pass unavailable, using the classic view\n";
 			failed = true;
 			return false;
 		}
-		for (int y = 0; y < size.y; y++)
-			for (int x = 0; x < size.x; x++)
-			{
-				auto &pixel = pixels[size_t(y) * size.x + x];
-				if (!pixel.a)
-					pixel = CityMesh::background(size, x, y);
-				pixel.a = 255;
-			}
-		image = {reinterpret_cast<const uint8_t *>(pixels.data()), size.x, size.y, 0, 0, 0};
+		shown = still ? std::move(now) : std::vector<double>{};
+		drawnAs.clear();
+		for (int i = 0; i < frame.objectCount; i++)
+			drawnAs.push_back(frame.objects[i].drawn);
+		++revision;
+		image = picture(frame);
 		return true;
+	}
+
+	OATileImage picture(const OASceneFrame &frame) const
+	{
+		return {reinterpret_cast<const uint8_t *>(pixels),
+		        frame.city.width,
+		        frame.city.height,
+		        0,
+		        0,
+		        revision};
 	}
 };
 

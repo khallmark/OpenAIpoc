@@ -26,10 +26,14 @@ struct ExplorerGL
 	EGLConfig config{};
 	Vec2<int> viewport{};
 	GLuint frame = 0, color = 0, depth = 0, resolve = 0, resolvedColor = 0;
+	GLuint transfer = 0;
+	void *lent = nullptr;
+	GLsizeiptr lentSize = 0;
 	~ExplorerGL();
 	bool open();
 	bool resize(Vec2<int> size, int samples = 0);
 	bool read(Colour *pixels);
+	const Colour *lend(GLuint from);
 	static GLuint link(const char *vertex, const char *fragment);
 };
 } // namespace OpenApoc
