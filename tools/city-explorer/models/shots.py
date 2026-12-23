@@ -4,7 +4,7 @@ python shots.py
 python shots.py --level N OUTPUT ID ...
 
 Draws each GLB with capture.mjs and saves shots/ID.webp. shots/shots.json keeps
-the hash of the file each picture shows, so only changed models are redrawn.
+the hash of the full model each picture shows, so only changed models are redrawn.
 The pictures show the new models only, never original art.
 
 --level draws the named models at one level of detail, 0 being the closest, and
@@ -12,7 +12,6 @@ saves OUTPUT/ID-N.png. It leaves shots/ alone.
 """
 
 import argparse
-import hashlib
 import json
 import struct
 import subprocess
@@ -21,6 +20,8 @@ import tempfile
 from pathlib import Path
 
 from PIL import Image
+
+from levels import identity
 
 HERE = Path(__file__).resolve().parent
 SHOTS = HERE / "shots"
@@ -47,8 +48,8 @@ def capture(jobs, output):
 def draw_level(level, output, models):
     jobs = []
     for name in models:
-        _, gltf, info = read(HERE / "glb" / f"{name}.glb")
-        if level and not any(n.get("name", "").endswith(f"_lod{level}") for n in gltf["nodes"]):
+        _, _, info = read(HERE / "glb" / f"{name}.glb")
+        if level > len(info["levels"]["errors"]):
             raise SystemExit(f"{name} has no level {level}")
         jobs.append({"model": name, "level": level, "views": [view(info, f"{name}-{level}.png")]})
     capture(jobs, output)
@@ -73,7 +74,7 @@ def main():
         if info["kind"] == "clips":
             continue
         # People play shared clips, but their own file decides when they look different.
-        wanted[file.stem] = hashlib.sha256(data).hexdigest()[:16]
+        wanted[file.stem] = identity(data)[:16]
         if taken.get(file.stem) == wanted[file.stem] and (SHOTS / f"{file.stem}.webp").exists():
             continue
         jobs.append({"model": file.stem, "views": [view(info, f"{file.stem}.png")]})

@@ -12,10 +12,11 @@ paints the body a warning colour and counts how much shows from eight sides."""
 
 import math
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE), str(HERE.parent / "source")]
+sys.path[:0] = [str(HERE), str(HERE.parent / "source"), str(HERE.parent)]
 sys.dont_write_bytecode = True
 
 import bmesh
@@ -25,6 +26,7 @@ from mathutils import Matrix, Vector
 from mathutils.kdtree import KDTree
 
 import humanoid_clips as clips
+import levels
 import make
 import refit
 from fit import UNIT, fitted
@@ -43,7 +45,10 @@ def load(name):
     """The objects of one finished model, without its clips: a suit may turn
     the shared body's arms its own way, which would be wrong on another body."""
     before, clips_before = set(bpy.data.objects), set(bpy.data.actions)
-    bpy.ops.import_scene.gltf(filepath=str(HERE.parent / "glb" / f"{name}.glb"))
+    with tempfile.TemporaryDirectory() as folder:
+        full = Path(folder, f"{name}.glb")  # Blender would also bring in the simpler levels.
+        full.write_bytes(levels.without((HERE.parent / "glb" / full.name).read_bytes()))
+        bpy.ops.import_scene.gltf(filepath=str(full))
     for a in set(bpy.data.actions) - clips_before:
         bpy.data.actions.remove(a)
     return {o.name.split(".")[0]: o for o in set(bpy.data.objects) - before}

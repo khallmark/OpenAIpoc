@@ -278,14 +278,15 @@ if(CITY_RENDERER_JS)
 				LIBRARY_OUTPUT_DIRECTORY "$<1:${live3d_dir}>")
 			configure_file(tileview/live3d/modinfo.xml "${live3d_dir}/modinfo.xml" COPYONLY)
 		endif()
-		if(NOT APPLE AND EXISTS "${city_dir}/craft.js")
+		if(NOT APPLE AND EXISTS "${city_dir}/models/legacy-craft.glb")
 			set(fleet "${CMAKE_CURRENT_BINARY_DIR}/cityfleet.h")
 			set(controls "${CMAKE_CURRENT_BINARY_DIR}/citycontrols.h")
 			set(baker "${CMAKE_SOURCE_DIR}/tools/bake_city_fleet.mjs")
 			add_custom_command(OUTPUT "${fleet}" "${controls}"
 				COMMAND ${CITY_NODE} "${baker}" "${city_dir}" "${fleet}" "${controls}"
-				DEPENDS "${baker}" "${CITY_RENDERER_JS}" "${city_dir}/craft.js"
-					"${city_dir}/scene-light.js"
+				DEPENDS "${baker}" "${CITY_RENDERER_JS}" "${city_dir}/scene-light.js"
+					"${city_dir}/models/legacy-craft.glb" "${city_dir}/models/old-craft.js"
+					"${city_dir}/models/validate.mjs" "${city_dir}/models/spec.json"
 					"${city_dir}/flight.js" "${city_dir}/explore.template" VERBATIM)
 			target_sources(OpenApoc_GameUI PRIVATE tileview/cityflight.cpp "${fleet}" "${controls}")
 			target_compile_definitions(OpenApoc_GameUI PUBLIC CITY_FLIGHT)

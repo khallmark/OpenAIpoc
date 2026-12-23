@@ -7,7 +7,7 @@ import { characterMaterial, paintedGeometry, sampleGrid } from "../characters/ri
 import { itemModel } from "../vehicles/equipment.js";
 import { hullMaterial, spriteAtlas, loadHull, dollMap, placeModel } from "../vehicles/hull.js";
 import { weapons } from "../ground/battle.js";
-import { nearbyGLSL } from "../scene-light.js";
+import { paint } from "./old-craft.js";
 
 const at = (path) => new URL(`../${path}`, import.meta.url).href;
 const get = async (path, as) => {
@@ -144,21 +144,13 @@ async function pod(name) {
   return workshop([itemModel(item, CELL)]);
 }
 
-// craft.js uploads its four hulls through a WebGL context. Give it one that
-// only keeps the vertices, and draw them with its own fragment shader.
+// These four are frozen. `_finish` is the number of each corner's paint.
 async function flight(name) {
-  const source = await get("craft.js", "text");
-  let fragment, vertices;
-  const gl = new Proxy({}, { get: (_, k) => (k === "bufferData" ? (_, d) => { if (d instanceof Float32Array) vertices = d; } : () => ({})) });
-  const fleet = new Function("gl", "link", "sunlight", "projection", "clamp", "nearbyGLSL", "haze", "nightHaze", `${source}\nreturn makeFleet();`)(gl, (_, f) => (fragment = f), "", "", T.MathUtils.clamp, nearbyGLSL,
-    "dusk?vec3(.99,.66,.49):vec3(.77,.89,.96)", "vec3(.105,.17,.29)");
-  const [first, count] = fleet[name], data = new T.InterleavedBuffer(vertices.slice(first * 7, (first + count) * 7), 7);
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute("position", new T.InterleavedBufferAttribute(data, 3, 0));
-  geometry.setAttribute("finish", new T.InterleavedBufferAttribute(data, 1, 3));
-  geometry.setAttribute("normal", new T.InterleavedBufferAttribute(data, 3, 4));
+  const { scene } = await openGLB("legacy-craft", new URL("./", import.meta.url).href);
+  const geometry = scene.getObjectByName(name).geometry.toNonIndexed(); // bounds() depends on the order of the corners
+  geometry.setAttribute("finish", geometry.getAttribute("_finish"));
   const uniforms = { toward: { value: new T.Vector3() }, time: { value: 0 }, moonlight: { value: 0 }, dusk: { value: false }, studio: { value: true } };
-  const material = new T.RawShaderMaterial({ glslVersion: T.GLSL3, side: T.DoubleSide, uniforms, fragmentShader: fragment.replace(/^#version.*\n/, ""),
+  const material = new T.RawShaderMaterial({ glslVersion: T.GLSL3, side: T.DoubleSide, uniforms, fragmentShader: paint,
     vertexShader: `in vec3 position,normal;
       in float finish;
       uniform mat4 modelViewMatrix,projectionMatrix;

@@ -53,6 +53,7 @@
 !/models/
 /models/*
 !/models/legacy-weapons.glb
+!/models/legacy-craft.glb
 !/models/effects.glb
 !/models/*.md
 !/models/*.mjs
@@ -62,6 +63,8 @@
 !/models/compare.py
 !/models/shots.py
 !/models/sprites.py
+!/models/tiers.py
+!/models/levels.py
 !/models/spec.json
 !/models/checklist.json
 !/models/versions.json
