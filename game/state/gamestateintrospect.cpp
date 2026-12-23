@@ -1,6 +1,8 @@
 #include "game/state/gamestateintrospect.h"
+#include "framework/filesystem.h"
 #include "framework/framework.h"
 #include "framework/harness.h"
+#include "framework/serialization/serialize.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/city/base.h"
@@ -20,6 +22,7 @@
 #include "game/state/rules/city/facilitytype.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
+#include "game/state/savemanager.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/organisation.h"
@@ -27,6 +30,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <system_error>
 #include <vector>
 
 namespace OpenApoc
@@ -694,7 +698,12 @@ UString introspectGameState(GameState &state, const UString &query)
 	if (query.size() > 5 && to_lower(query.substr(0, 5)) == "save ")
 	{
 		const auto path = query.substr(5);
-		if (!state.saveGame(path))
+		// Long runs save over the same checkpoint, so a failed save must not cost them the last.
+		// A save can replace a directory; refuse, as a mistyped path would delete its contents.
+		std::error_code error;
+		const auto archive = SerializationArchive::createArchive();
+		if (fs::is_directory(path, error) || !state.serialize(archive.get()) ||
+		    !writeArchiveWithBackup(archive.get(), path, true))
 		{
 			return "";
 		}
