@@ -868,6 +868,12 @@ vec3 propSurface(vec3 paint) {
     }
     shadingNormal=n;
     float shade=mix(.5,1.,openness);
+    // Shrubs and pines wear the original art, which has its own shadows painted in.
+    if (coating==15) {
+        shade=mix(.75,1.,openness);
+        vec2 size=vec2(textureSize(atlas,0));
+        if (relit) paint*=artLift(textureLod(materials,uv*(size.x/2048.)/size,0.).b);
+    }
     float facing=clamp(dot(n,eye),0.,1.), rim=pow(1.-facing,5.);
     vec3 body=lightSurface(paint)*shade;
     if (passView>0) return body;
