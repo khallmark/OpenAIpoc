@@ -47,7 +47,7 @@ const copy=(pose,cells,size,tile=[0,0,0],capped)=>({cells,at:[0,0,0],shape:{pose
 
 export default {
     name:'Power dome',
-    placed:100,
+    placed:85,
     copies:[
         copy('front',front(0,[154,152,150],[160,158,156]),[3,1,2],[0,1,0]),
         copy('front',front(0,[155,153,151],[161,159,157]),[3,1,2]),
