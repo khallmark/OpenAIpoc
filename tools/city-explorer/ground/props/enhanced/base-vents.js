@@ -125,11 +125,11 @@ const quarter=k=>k.within(([x,y,z])=>[y,24-x,z],()=>pylon(k));
 const paints=names=>key=>names[key] ?? 'paint';
 export default [
     {name:'Base roof vent',placed:163,copies:[['37F140',0,'vent'],['37F141',90,'vent'],['37F146',0,'hatch'],['37F147',90,'hatch']].map(([tag,yaw,shape])=>({cells:{[tag]:[0,0,0]},at:middle,yaw,shape})),
-        look:{case:240,end:128,frame:83,rim:234,dark:208,glass:208,slat:221,louver:21,light:167},surface:paints({slat:'steel',rim:'steel',glass:'glass',light:'plastic'}),build:drawn(gable)},
+        look:{case:42,end:228,frame:83,rim:234,dark:208,glass:208,slat:221,louver:21,light:167},surface:paints({slat:'steel',rim:'steel',glass:'glass',light:'plastic'}),build:drawn(gable)},
     {name:'Base tube frame',placed:9,copies:[{cells:{'37F142':[0,0,0]},at:middle},{cells:{'37F143':[0,0,0]},at:middle,yaw:-90}],
-        look:{tube:221,bar:21,foot:68},surface:paints({tube:'chrome'}),build:drawn(frame)},
+        look:{tube:233,bar:21,foot:68},surface:paints({tube:'chrome'}),build:drawn(frame)},
     {name:'Base tube frame end',placed:3,copies:[{cells:{'37F144':[0,0,0]},at:middle}],
-        look:{tube:221,bar:21,pad:119},surface:paints({tube:'chrome',pad:'leather'}),build:drawn(frameEnd)},
+        look:{tube:233,bar:21,pad:119},surface:paints({tube:'chrome',pad:'leather'}),build:drawn(frameEnd)},
     {name:'Base pylon',placed:2,copies:[piece({'37F139':[0,0,0],'37F138':[0,1,0],'37F137':[0,0,1],'37F136':[0,1,1]})],
         look:{case:240,smooth:239,lid:70,pale:120,groove:68,brace:41,lamp:20},surface:paints({smooth:'steel',lamp:'plastic'}),build:pieces(pylon)},
     {name:'Base pylon, turned',placed:3,copies:[piece({'37F135':[0,0,0],'37F134':[1,0,0],'37F133':[0,0,1]}),piece({'37F132':[1,0,1]})],
