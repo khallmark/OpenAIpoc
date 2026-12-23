@@ -8,7 +8,7 @@ export default {
         'paint':'02F99 02F101 02F130-132 02L8 02L32-33 02R7 02R32-33 12F121-122 15F104 15F106 15F247 '+
             '15L10 15L75 15L79 15L81 15R11-12 15R15 15R59 15R62',
         'paint 10:fabric':'15F241',
-        'matte':'02L19 02L38-39 02L58 02L65 02R17 02R38-39',
+        'matte':'02L38-39 02L58 02L65 02R38-39',
         'matte 4:wood 11:wood':'07L36',
         'matte 7:wood 11:wood':'07L74',
         'matte 7:wood 8:wood 11:wood':'07R37',
