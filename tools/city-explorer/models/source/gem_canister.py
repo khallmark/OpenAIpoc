@@ -6,6 +6,24 @@ from appliance_parts import *
 USES = SHARED
 
 
+# What the sprites paint down the drum's right side, in degrees from the middle
+# of the view. The hidden side repeats it. A metal finish would shine them pale.
+BANDS = [(7, 16, "ochre", 0xC47C1C), (16, 35, "brown", 0x82502F), (35, 48, "dusk", 0x8C6A60), (48, 90, "dark", 0x46220F)]
+
+
+def drum_sides(m, look, copper, low, high, r):
+    """The drum's wall, split where its bands begin and end."""
+    cuts = [(0, 7, copper)] + [(a, b, look.paint(name, color, 0.6)) for a, b, name, color in BANDS] + [(90, 180, copper)]
+    ring = []
+    for half in (0, 180):
+        for a, b, mat in cuts:
+            n = math.ceil((b - a) / 23)
+            ring += [(half + a + (b - a) * i / n, mat) for i in range(n)]
+    cols = [[m.v(Vector((r * cos(math.radians(45 - a)), r * sin(math.radians(45 - a)), z))) for z in (low, high)] for a, _ in ring]
+    for k, (_, mat) in enumerate(ring):
+        m.grid([cols[k], cols[(k + 1) % len(cols)]], mat, wrap=False, flip=False)
+
+
 def canister(name, drum, spire):
     def build():
         look = Goods(name)
@@ -19,7 +37,8 @@ def canister(name, drum, spire):
         for k in range(3):
             a = k * TAU / 3 + 0.79
             m.lathe([(BELT, 0.45), (z + 0.4, 0.45)], leg, axis="z", at=(3.9 * cos(a), 3.9 * sin(a), 0), sides=5)
-        m.lathe([(z, 0), (z, 4.7), (top - 0.5, 4.7)], copper, axis="z", sides=16, caps=False, flow=1)
+        m.lathe([(z, 0), (z, 4.7)], copper, axis="z", sides=16, caps=False, flow=1)
+        drum_sides(m, look, copper, z, top - 0.5, 4.7)
         m.lathe([(top - 0.5, 4.7), (top, 5.5), (top + 1, 5.5), (top + 1.6, 4.6), (top + 2.9, 1.7), (top + 3.3, 1.35),
                  (top + 3.9, 1.75), (top + 3.9 + h(spire * 0.7), 1.1), (top + 3.9 + h(spire), 0)], lid, axis="z", sides=16, caps=False, flow=1)
         for k in range(4):
