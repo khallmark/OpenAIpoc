@@ -376,8 +376,9 @@ static bool groundDestination()
 }
 #endif
 
-// The end of a wall shows when the section beside it fades or falls. Its faces must cover the
-// whole outline, apart from the groove of the red stripe, or the hollow inside shows.
+// The end of a wall shows when the section beside it fades or falls. Its faces must fill the
+// outline, apart from the groove of the red stripe, or the hollow inside shows. They stay a hair
+// inside, because on the same edge they show through the wall as a dark line at some zooms.
 static bool wallEnds()
 {
 	for (std::string shape : {"straight", "bent"})
@@ -402,8 +403,9 @@ static bool wallEnds()
 				}
 				// 32 wide and 16 high, less the slanted corners and a groove of 2.5 by .5.
 				const double outline = level == "top" ? 495.25 : 496.5;
-				TEST_REQUIRE(std::abs(first - outline) < .1 && std::abs(second - outline) < .1,
-				             "An open end on " + name);
+				for (double area : {first, second})
+					TEST_REQUIRE(area > outline - 4 && area < outline - 1,
+					             "The ends of " + name + " do not fit its outline");
 			}
 	return true;
 }
