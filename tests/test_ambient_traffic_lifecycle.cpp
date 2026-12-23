@@ -573,6 +573,9 @@ bool test_police_patrols()
 				result.push_back(v);
 		return result;
 	};
+	// MegaPol spends its money on random aircraft first, and with too many it sends fewer patrols.
+	// The standard library decides how those rolls fall, so leave nothing to spend.
+	police->balance = 0;
 	state->fillOrgStartingProperty();
 	auto opening = patrols();
 	for (auto mode : {type, road})
