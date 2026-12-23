@@ -137,9 +137,8 @@ class Fleet
 	std::streamoff start = 0;
 	std::unordered_map<std::string, Model> models;
 	std::unordered_map<uint64_t, std::pair<GLuint, int>> pictures; // texture and last frame
-	GLuint surface = 0, flat = 0, plain = 0, shapes = 0;
+	GLuint surface = 0, flat = 0, plain = 0;
 	GLuint plume = 0, spot = 0, net = 0;
-	std::vector<std::pair<int, int>> shapeRanges; // first index and count
 	std::vector<Glow> glows;
 	int frames = 0;
 	double seconds = 0;
@@ -148,7 +147,7 @@ class Fleet
 	bool load(Model &model);
 	bool loadPictures(Model &model, std::array<GLuint, 3> &to, int limit);
 	Model *find(const std::string &type);
-	void makeShapes();
+	void makePictures();
 	// Uneven but the same for the same moment of the game.
 	float flicker(int k) const;
 	float breath() const;

@@ -119,6 +119,9 @@ Other owners' craft show only what Classic shows: the hull, its damage and a fin
 cloak. The game keeps no moment of a teleport or dimension shift and does not use the
 missile evasion matrix, so those looks are left out.
 
+The flame, flash and shield shapes come from `tools/city-explorer/models/effects.glb`,
+which the pack also holds. The module refuses a pack without them.
+
 Close to the street, what stands between the viewer and the street dissolves.
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 
