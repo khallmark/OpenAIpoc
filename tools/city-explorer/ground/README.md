@@ -262,7 +262,7 @@ be loaded. Parts without a picture that shine, such as lamps, keep the file's em
 and roughness. Start the name of a `glow` material with `screen`, such as
 `slot-machine.screen-bright.glow`, and its faces play like a screen. With `blink` they
 pulse like a lamp. Both also light the room.
-**Full ray tracing** paints its rays from the same pictures.
+**Full ray tracing** paints a model from its own pictures too.
 
 A kind that Vanilla draws too, from `props/*.js` or `chairs.js`, can also set `model`.
 `models` names other files by tag, such as `'04F78'` for one in another color, or by
