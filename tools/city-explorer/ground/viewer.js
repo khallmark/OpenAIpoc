@@ -162,6 +162,8 @@ function share() {
         const target = new URL(link.href);
         target.search = location.search;
         if (place === 'city' || place === 'alien') toMap(target, place === 'alien');
+        // Leaving for the City or Models ends a tour.
+        if (!target.pathname.endsWith('/ground/')) target.searchParams.delete('tour');
         link.href = target;
     }
 }
@@ -462,13 +464,14 @@ $('seed').onchange = () => {
 // Fixed reference camera: centre a world point at a zoom relative to fit.
 function focus(point, scale = 3, yaw = iso.yaw, pitch = iso.pitch) {
     liftView = false;
+    Object.assign(camera, aim(point, fitZoom*scale, yaw, pitch));
+    draw();
+}
+function aim(point, zoom, yaw, pitch) {
     const v = [(point[0]-map.size[0]*12)*Math.SQRT2, (point[1]-map.size[1]*12)*Math.SQRT2, (point[2]-map.size[2]*10)*2.30940108];
     const depth = v[0]*Math.cos(yaw)+v[1]*Math.sin(yaw);
     const sx = v[0]*Math.sin(yaw)-v[1]*Math.cos(yaw), sy = v[2]*Math.cos(pitch)-depth*Math.sin(pitch);
-    Object.assign(camera, {yaw, pitch, zoom: fitZoom*scale});
-    camera.x = -sx*camera.zoom;
-    camera.y = sy*camera.zoom;
-    draw();
+    return {yaw, pitch, zoom, x: -sx*zoom, y: sy*zoom};
 }
 // Reproducible captures: groundFx.load(seed, floor) then groundFx.seek(seconds).
 window.groundFx = {
@@ -619,6 +622,40 @@ try {
             if (camera.pass) $('passes').selectedIndex=0;
             changeMode('model');
         }});
+    // The tour's code loads on the first press, or for an address that names a shot.
+    let demo;
+    const openDemo = async shot => {
+        demo ??= import('../tour/ground.js').then(({mountGroundTour}) => mountGroundTour({
+            canvas, view: camera, params: chosen, button: $('demo'), aim, floor,
+            map: () => map, layout: () => layout.value,
+            set: id => id ? catalog.sets.find(s => s.id === id) : pack?.set,
+            file: set => model ? `${set.id}.gz` : set.file,
+            async load(set, choice, level) {
+                tileset.value = set.id;
+                await load(choice, level);
+            },
+            look(pose) { liftView = false; Object.assign(camera, pose); draw(); },
+            // Pan and zoom relative to Fit, so they hold in another window size.
+            framing: () => liftView ? {lift: true} : {x: camera.x/camera.zoom, y: camera.y/camera.zoom, scale: camera.zoom/fitZoom},
+            reframe({yaw, pitch, x, y, scale, lift}) {
+                Object.assign(camera, {yaw, pitch});
+                if (lift) { liftView = true; return closeUp(); }
+                const zoom = fitZoom*scale;
+                Object.assign(camera, {zoom, x: x*zoom, y: y*zoom});
+                draw();
+            },
+            carry(params) { window.saveStudy(params); },
+            write: () => pack && keepPlace(),
+            clear() { range?.close(); clearFight(); lineUp(''); $('message').hidden = true; }
+        }));
+        try { window.tour = await demo; await window.tour.start(shot); }
+        catch (e) { demo = null; console.warn('The tour is unavailable.', e); $('demo').title = 'Unavailable. Press to try again.'; }
+    };
+    if (destinations.models) {
+        $('demo').hidden = false;
+        $('demo').onclick = () => openDemo();
+        if (chosen.has('tour')) openDemo(chosen.get('tour'));
+    }
     openLibrary();
     if(location.search.includes('bench'))window.renderStudy=(spill,time)=>gpu.draw({...camera,spill},time);
 } catch (e) { error(e); }
