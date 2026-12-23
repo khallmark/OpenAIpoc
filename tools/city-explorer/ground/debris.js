@@ -32,15 +32,15 @@ const materials = Object.fromEntries(Object.entries({
     }
 }).map(([set, names]) => [set, new Map(Object.entries(names).flatMap(([name, ids]) => range(ids).map(id => [id, name])))]));
 
-// Whether a tileset breaks into pieces. All others keep their boxes.
+// Whether a whole tileset breaks into pieces. In all others only robots do.
 export const breaks = set => set in materials;
 
-// Pieces wanted per part. They shrink together to stay inside the budget.
-const wanted = {wood: 5, streaked: 5, slab: 6, carpet: 6, wall: 6, panel: 6, rail: 6, fill: 10, metal: 4, glass: 6, fitting: 5};
+// Pieces wanted per part. A `robot` is any sprite in the `metal` list. They shrink together to stay inside the budget.
+const wanted = {wood: 5, streaked: 5, slab: 6, carpet: 6, wall: 6, panel: 6, rail: 6, fill: 10, metal: 4, glass: 6, fitting: 5, robot: 7};
 // Paint for faces that have none of their own.
-const RUBBLE = [.36,.34,.31], DUST = [.47,.44,.40], RUST = [.30,.17,.10];
+const RUBBLE = [.36,.34,.31], DUST = [.47,.44,.40], RUST = [.30,.17,.10], STEEL = [.30,.31,.33];
 // How much of each a blast throws clear. The rest goes down with the floor.
-const thrown = {wood: .3, streaked: .3, panel: .35, rail: .3, wall: .3, carpet: .1, slab: .08, fill: .06, metal: .45, glass: .6, fitting: .45};
+const thrown = {wood: .3, streaked: .3, panel: .35, rail: .3, wall: .3, carpet: .1, slab: .08, fill: .06, metal: .45, glass: .6, fitting: .45, robot: .55};
 const timber = new Set(['wood', 'streaked']), masonry = new Set(['slab', 'carpet', 'wall', 'rail', 'fill']);
 // Where the rail on a wall starts and ends.
 const RAIL = [11.2, 14.25];
@@ -50,7 +50,9 @@ const mix = (a, b, k) => a.map((v, i) => v+(b[i]-v)*k);
 const SETTLE = .4;
 
 // How many versions of each piece ../models/glb/debris.glb holds, named kind_n.
-export const versions = {board: 4, block: 4, plaster: 4, clad: 3, grit: 2, crumb: 2, sliver: 2, bed: 3, end: 3, side: 2, lip: 3, strip: 2, rod: 2, shard: 2, cloth: 2};
+export const versions = {board: 4, block: 4, plaster: 4, clad: 3, grit: 2, crumb: 2, sliver: 2, bed: 3, end: 3, side: 2, lip: 3, strip: 2, rod: 2, shard: 2, cloth: 2, tube: 3, casing: 3, joint: 2, scrap: 2};
+// Those that run along x and lie on z.
+const lying = new Set(['strip', 'rod', 'shard', 'cloth', 'tube', 'casing', 'joint']);
 const pick = (name, rand) => `${name}_${Math.floor(rand()*versions[name])}`;
 
 // Column i is where the piece's own axis i points, in physical units.
@@ -123,6 +125,12 @@ function fracture(part, name, count, rand, boards) {
     if (name==='metal') return thin(count, 'strip', () => rand() < .65 ? [7+13*rand(), .9, .9] : [5+7*rand(), 3+3*rand(), .5]);
     if (name==='glass') return thin(count, 'shard', () => [2+5*rand(), 1.5+3*rand(), .3]);
     if (name==='fitting') return thin(count, 'strip', () => [3+8*rand()**1.5, 2+3.5*rand(), .5+.8*rand()]);
+    // A robot comes apart at its joints: the body's casing first, then limbs, panels and
+    // the collars that held them, over a handful of small bits.
+    if (name==='robot') return [
+        ['casing', () => [9+3*rand(), 7+2*rand(), 5]], ['tube', () => [10+4*rand(), 2.6, 2.6]], ['strip', () => [7+3*rand(), 5+2*rand(), .5]],
+        ['joint', () => [5+rand(), 5+rand(), 1.8]], ['scrap'], ['tube', () => [7+3*rand(), 1.8, 1.8]], ['casing', () => [6+rand(), 5+rand(), 3.5]]
+    ].slice(0, count).flatMap(([shape, size]) => size ? thin(1, shape, size) : [crumbs(shape, 7)]);
     // Carpet tears into limp scraps. The slab below it is ordinary rubble.
     const scraps = name==='carpet' ? thin(Math.min(2, count-1), 'cloth', () => [6+6*rand(), 5+4*rand(), 1.6]) : [];
     const left = count-scraps.length, handfuls = left > 3 ? 2 : left > 1 ? 1 : 0, plastered = name==='wall';
@@ -155,13 +163,15 @@ function paintOf(atlas, sprite, piece, at) {
     return n ? sum.map(v => v/n) : RUBBLE;
 }
 
-export function breakage(map, timeline, {set, atlas, limit = 1024}) {
-    const known = materials[set];
-    if (!known) return timeline;
-    const w = world(map), {parts} = w;
-    const material = i => known.get(parts[i].sprite) ?? 'fitting';
+// `metal` lists the sprites that break into robot parts, with paints for each. They do
+// so in every tileset. Where nobody has listed the rest, it keeps its boxes.
+export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new Map()}) {
+    const known = materials[set], w = world(map), {parts} = w;
+    const material = i => metal.has(parts[i].sprite) ? 'robot' : known?.get(parts[i].sprite) ?? 'fitting';
+    const removals = known ? timeline.removals : timeline.removals.filter(r => material(r.part)==='robot');
+    if (!known && !removals.length) return timeline;
     // Shell casings have no part and stay as they are.
-    const plain = timeline.debris.filter(d => d.part===undefined);
+    const ours = new Set(removals.map(r => parts[r.part].id)), plain = timeline.debris.filter(d => !ours.has(d.part));
     const loss = new Map(timeline.removals.map(r => [r.part, r.t]));
     const until = i => loss.get(i) ?? Infinity;
     const seeded = (part, salt) => random(Math.imul(part.id+1, 2654435761)+salt);
@@ -238,7 +248,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
 
     // Broken masonry leaves a heap, as deep as a 0.3 m slab makes when it lies loose.
     const beds = new Map();
-    for (const {part: i, t} of timeline.removals) if (masonry.has(material(i))) {
+    for (const {part: i, t} of removals) if (masonry.has(material(i))) {
         const part = parts[i], x = part.center[0], y = part.center[1], under = support(x, y, part.z*20, t);
         const key = `${part.x},${part.y},${under.height}`, land = t+Math.sqrt(2*Math.max(0, part.center[2]-under.height)/G);
         const bed = beds.get(key) ?? {i, part, x: part.x*24+12, y: part.y*24+12, under, falls: []};
@@ -264,7 +274,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
             legs: [{t, life: 0, from: at, to: at, turn: spin, spin}], end: under.until, piles, scale: [.05, 1], hot: 0, paint: DUST, shade: .8});
     }
     // A floor that still stands beside a new hole keeps a broken lip.
-    for (const {part: i, t} of timeline.removals) for (const [axis, sign] of parts[i].kind ? [] : [[0,-1],[0,1],[1,-1],[1,1]]) {
+    for (const {part: i, t} of removals) for (const [axis, sign] of parts[i].kind ? [] : [[0,-1],[0,1],[1,-1],[1,1]]) {
         const part = parts[i], beside = (w.cell(part.x+(axis ? 0 : sign), part.y+(axis ? sign : 0), part.z) || []).find(n => parts[n].kind===0);
         if (budget < 1 || beside===undefined || until(beside) <= t) continue;
         const name = material(beside), boarded = timber.has(name);
@@ -282,7 +292,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
             shade: 1, sooty: name==='carpet'});
     }
 
-    const total = timeline.removals.reduce((n, r) => n+wanted[material(r.part)], 0), share = Math.min(1, budget/total);
+    const total = removals.reduce((n, r) => n+wanted[material(r.part)], 0), share = Math.min(1, budget/total);
     let spare = 0;
     for (let start = 0; start < timeline.removals.length;) {
         // Parts lost in the same instant go together, so none blocks another.
@@ -291,6 +301,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
         while (timeline.removals[next]?.t===t) w.removed.add(timeline.removals[next++].part);
         for (const {part: i, cause} of timeline.removals.slice(start, next)) {
             const name = material(i);
+            if (!known && name!=='robot') continue;
             spare += wanted[name]*share;
             const count = Math.floor(spare+1e-9);
             spare -= count;
@@ -331,13 +342,14 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
                 }
                 tumble(legs, piece, half, from, turn, t+drop, push, rand, blast);
                 // Mesh axes: long pieces run along x and lie on z, blocks keep their painted face on z.
-                const up = piece.spread || piece.shape==='strip' || piece.shape==='rod' || piece.shape==='shard' || piece.shape==='cloth' ? 2 : piece.grain===undefined ? piece.face : thin;
+                const up = piece.spread || lying.has(piece.shape) ? 2 : piece.grain===undefined ? piece.face : thin;
                 const along = piece.grain ?? (up+1)%3, side = 3-up-along;
-                const paint = piece.spread ? DUST : piece.paint ?? paintOf(atlas, part.sprite, piece, origin);
+                const robot = name==='robot', own = metal.get(part.sprite);
+                const paint = robot ? own.length ? own[Math.floor((.25+.75*rand())*own.length)] : STEEL : piece.spread ? DUST : piece.paint ?? paintOf(atlas, part.sprite, piece, origin);
                 add({part: i, material: name, shape: pick(piece.shape, rand), half: cutHalf, order: [along, side, up], flip: [1, (along+1)%3===side ? 1 : -1, 1], legs,
                     // Handfuls spread out as they land. Sections fall whole, then shatter.
                     scale: piece.spread ? [.2, 1, t+drop, .4] : [1, keep, t+drop, .14],
-                    hot: blast ? .3 : 0, paint: mix(paint, DUST, .08+.22*rand()).map(((k) => v => v*k)(.72+.3*rand())), shade: .75+.15*(rand()+rand())});
+                    hot: blast ? .3 : 0, paint: mix(paint, DUST, (.08+.22*rand())*(robot ? .4 : 1)).map(((k) => v => v*k)(robot ? .95+.2*rand() : .72+.3*rand())), shade: .75+.15*(rand()+rand())});
             }
         }
         start = next;
@@ -361,7 +373,7 @@ export function loose(pieces, t, cut) {
         const [small, full, when, over] = p.scale, size = small+(full-small)*(p.piles ? grown(p.piles, t) : Math.max(0, Math.min(1, (t-when)/over)));
         const axes = turned(mix(leg.turn, leg.spin, k));
         const placed = p.order.map((axis, i) => axes[axis].map((v, n) => v*p.half[axis]*(p.piles && i<2 ? 1 : size)*p.flip[i]/(n===2 ? RISE : 1)));
-        out.push({shape: p.shape, at, axes: placed, paint: p.paint, shade: p.shade, sooty: p.sooty,
+        out.push({shape: p.shape, at, axes: placed, paint: p.paint, shade: p.shade, sooty: p.sooty, shine: p.material==='robot',
             glow: p.hot*Math.max(0, 1-(t-p.legs[0].t)*1.4)});
     }
     return out;

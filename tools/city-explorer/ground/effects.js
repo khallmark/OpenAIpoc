@@ -117,12 +117,12 @@ layout(location=4) in vec3 ay;
 layout(location=5) in vec3 az;
 layout(location=6) in vec4 paint;
 layout(location=7) in vec3 skin;
-// How light it is, and whether it is still part of a floor that takes soot.
-layout(location=8) in vec2 shade;
+// How light it is, whether it is still part of a floor that takes soot, and whether it shines.
+layout(location=8) in vec3 finish;
 out vec3 n, color, world;
 out vec2 uv;
 out float bare, glow, dim, height;
-flat out float sooty;
+flat out float sooty, shine;
 void main() {
     const vec3 rise=vec3(1.,1.,1.633);
     vec3 x=ax*rise, y=ay*rise, z=az*rise, p=middle+ax*corner.x+ay*corner.y+az*corner.z;
@@ -131,8 +131,9 @@ void main() {
     glow=paint.a;
     uv=skin.xy;
     bare=skin.z;
-    dim=shade.x;
-    sooty=shade.y;
+    dim=finish.x;
+    sooty=finish.y;
+    shine=finish.z;
     world=p;
     // Above the floor of this storey, for the shade where pieces touch down.
     height=(p.z-floor(middle.z/20.)*20.-2.)*1.633;
@@ -147,13 +148,19 @@ ${sceneFx}
 in vec3 n, color, world;
 in vec2 uv;
 in float bare, glow, dim, height;
-flat in float sooty;
+flat in float sooty, shine;
+uniform vec4 angle;
 uniform sampler2D stuff, relief;
 out vec4 result;
 void main() {
     vec3 rgb=mix(color*(.84+.32*texture(relief,uv).r),texture(stuff,uv).rgb*dim,bare);
     vec3 key=normalize(vec3(-.72,.46,1.633));
     rgb*=.5+.55*max(0.,dot(normalize(n),key))+.08*n.z;
+    if (shine>0.) {
+        // Bare metal and enamel catch the key light and a pale ceiling.
+        vec3 face=normalize(n), eye=vec3(angle.xy*angle.w,angle.z), ray=reflect(-eye,face);
+        rgb=rgb*.9+shine*(.35*pow(max(0.,dot(face,normalize(key+eye))),24.)+.16*smoothstep(.2,.95,ray.z))*(1.-.6*bare);
+    }
     rgb*=mix(.55,1.,smoothstep(-.5,4.,height));
     if (sooty>0.) rgb=fxSurface(rgb,color,world,normalize(n));
     result=vec4(mix(rgb,vec3(1.,.6,.25)+color*.5,glow),1.);
@@ -484,7 +491,7 @@ export function effects(gl) {
             return texture;
         });
         gl.activeTexture(gl.TEXTURE0);
-        pieces = {textures, passes: new Map([...shapes].map(([name, shape]) => [name, {...passes.piece, ...layout(shape, {0:3,1:3,7:3}, {...transform,6:4,8:2})}]))};
+        pieces = {textures, passes: new Map([...shapes].map(([name, shape]) => [name, {...passes.piece, ...layout(shape, {0:3,1:3,7:3}, {...transform,6:4,8:3})}]))};
     }
     // Armour shares the box shader, with paint at location 6 per vertex
     // rather than per instance. Reduced builds have no roster module.
@@ -525,7 +532,7 @@ export function effects(gl) {
         }
         if (pieces && frame.pieces?.length) {
             const loose = new Map([...pieces.passes.keys()].map(name => [name, []]));
-            for (const p of frame.pieces) loose.get(p.shape).push(...p.at, ...p.axes.flat(), ...p.paint, p.glow, p.shade, p.sooty ? 1 : 0);
+            for (const p of frame.pieces) loose.get(p.shape).push(...p.at, ...p.axes.flat(), ...p.paint, p.glow, p.shade, p.sooty ? 1 : 0, p.shine ? 1 : 0);
             pieces.textures.forEach((texture, i) => {
                 gl.activeTexture(gl.TEXTURE0+PIECES+i);
                 gl.bindTexture(gl.TEXTURE_2D, texture);

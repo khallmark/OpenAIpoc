@@ -8,11 +8,12 @@ import {RISE, sample, stage, world} from './battle.js';
 import {check, parse} from '../models/validate.mjs';
 import {breakage, loose, versions} from './debris.js';
 import {decode} from './decode.js';
+import {metalOf} from './props.js';
 
-function open(id) {
+function open(id, view = 0) {
     const raw = gunzipSync(readFileSync(new URL(`../scenes/ground-${id}.bin`, import.meta.url)));
     const {set, views, atlas, vertices} = decode(raw.buffer.slice(raw.byteOffset, raw.byteOffset+raw.length));
-    return {set: set.id, map: views[0], atlas, vertices};
+    return {set: set.id, map: views[view], atlas, vertices};
 }
 const police = open('02');
 const fights = [[1,42], [2,42], [2,7], [2,8], [3,42]].map(([level, seed]) =>
@@ -135,6 +136,24 @@ test('scraps of carpet land with their pile up', () => {
 test('a tileset without materials keeps its boxes', () => {
     const {plain} = fights[0];
     assert.equal(breakage(police.map, plain, {...police, set: '01'}), plain);
+});
+
+test('robots break into metal parts of their own colors in any tileset', () => {
+    const school = open('04', 12), level = 1, teal = [.1, .6, .6];
+    const plain = stage(school.map, {...school, level, seed: 5}), {parts} = world(school.map);
+    const metal = new Map([...metalOf(school.set).keys()].map(sprite => [sprite, [teal]]));
+    const robots = plain.removals.filter(r => metal.has(parts[r.part].sprite)), ids = new Set(robots.map(r => parts[r.part].id));
+    assert(robots.length > 5 && robots.length < plain.removals.length);
+    const {pieces, debris} = breakage(school.map, plain, {...school, metal});
+    // Only the robots' boxes go, and never for more pieces than there were boxes.
+    assert.deepEqual(debris, plain.debris.filter(d => !ids.has(d.part)));
+    assert(pieces.length <= plain.debris.length-debris.length);
+    for (const {part, t} of robots) {
+        const own = pieces.filter(p => p.part===part);
+        assert(own.length > 1 && own.every(p => p.legs[0].t===t), `robot ${part} left ${own.length} parts`);
+        for (const {paint: [r, g]} of own) assert(g > 1.5*r, `a robot's part is ${r.toFixed(2)} red, ${g.toFixed(2)} green`);
+    }
+    assert.equal(pieces.length, pieces.filter(p => robots.some(r => r.part===p.part)).length);
 });
 
 test('concrete drops into the hole and light parts fly', () => {
