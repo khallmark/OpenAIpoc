@@ -67,9 +67,10 @@ export default {
         model:'treatment-robot',
         copies:[side('03F102',[12,13.6]),{...side('03F101',[12,13.6]),yaw:90}],
     },{
+        // Taller than a storey. The tile above it is empty.
         name:'Strut robot',
         placed:1,
         model:'strut-robot',
-        copies:[front('33F214',[12,12])],
+        copies:[{...front('33F214',[12,11.5]),rises:1}],
     }],
 };

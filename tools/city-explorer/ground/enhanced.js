@@ -75,8 +75,8 @@ const pack=parts=>parts.map(({data,motion,model})=>{
 });
 export const enhance=(parts,copy)=>pack(shade(parts,copy));
 
-// The part of a shaded object inside one map tile.
-function cut(parts, origin) {
+// The part of a shaded object inside one map tile, and in the storeys it `rises` over.
+function cut(parts, origin, rises) {
     return parts.map(({data,motion,model})=>{
         const out=[];
         for (let i=0;i<data.length;i+=42) {
@@ -84,7 +84,7 @@ function cut(parts, origin) {
             for (let axis=0;axis<3 && poly.length;axis++) {
                 const low=origin[axis]*(axis===2 ? 20 : 24);
                 poly=clip(poly,axis,low,1);
-                if (poly.length) poly=clip(poly,axis,low+(axis===2 ? 20 : 24),-1);
+                if (poly.length) poly=clip(poly,axis,low+(axis===2 ? 20*(1+rises) : 24),-1);
                 poly=poly.map(p=>p.map((v,k)=>k===axis ? v-low : v));
             }
             for (let j=2;j<poly.length;j++) out.push(...poly[0],...poly[j-1],...poly[j]);
@@ -94,15 +94,17 @@ function cut(parts, origin) {
 }
 
 // One set of parts for each tile of an object that spans several. `body` is a
-// model from the library, already in place.
-export function enhanceWhole(parts, {name,yaw,span}, origins, body) {
+// model from the library, already in place. `rises` counts the storeys the object
+// stands into above its own tiles. Its top tile draws that part.
+export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, body) {
+    const span=[w,d,h+rises];
     const whole=parts ? shade(parts,{name,yaw,span}) : [];
     if (body) {
         // It joins the part that stands still. The others move.
         const {data,model}=shadeModel(body,{name,yaw,span}), [still={data:[],motion:null}]=whole;
         whole[0]={...still,data:still.data.concat(data),model};
     }
-    return origins.map(origin=>pack(cut(whole,origin)));
+    return origins.map(origin=>pack(cut(whole,origin,origin[2]===h-1 ? rises : 0)));
 }
 
 // A library model brings its own normals and pictures.

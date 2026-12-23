@@ -190,10 +190,10 @@ const pieces=new Map();
 // The parts for each tile of an object, in the order of its `tiles`.
 export function piecesOf(object) {
     if (!pieces.has(object)) {
-        const {family,tiles,yaw,span}=object;
+        const {family,tiles,yaw,span,rises}=object;
         const copy={at:[12*span[0],12*span[1]],...object,look:{...family.look,...object.look}};
         const parts=family.build && place(shapeOf(object,'enhanced'),copy);
-        pieces.set(object,enhanceWhole(parts,{name:family.name,yaw,span},tiles.map(t=>t.origin),object.model && bodyOf(object)));
+        pieces.set(object,enhanceWhole(parts,{name:family.name,yaw,span,rises},tiles.map(t=>t.origin),object.model && bodyOf(object)));
     }
     return pieces.get(object);
 }

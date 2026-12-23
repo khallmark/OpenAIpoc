@@ -1,5 +1,5 @@
 """Strut robot: a thin robot in mid-step with a smooth barrel chest and red
-lamps for ears. Its sprite is taller than a floor, so it is scaled to fit."""
+lamps for ears. It is taller than a floor, and stands where the floor above is open."""
 
 from prop_robot_parts import *
 
@@ -8,7 +8,7 @@ LOOK = {"shell": ("plate", 0xAEB8B8, 0.28, 0.35), "joint": ("dark", 0x565B60, 0.
 
 
 def build():
-    bot = Bot("strut-robot", LOOK, scale=0.62)
+    bot = Bot("strut-robot", LOOK)
     bot.turned([(0, 22.3), (1.4, 22.5), (2.2, 23.8), (2.5, 25), (2.4, 26.5), (1.7, 27.8), (0, 28.4)], "shell", sides=14, squash=(1, 1.15), caps=False)
     bot.visor((0, 0), 2.68, 24.6, 25.6, "joint", reach=50, deep=1.12)
     bot.turned([(1, 20), (1, 22.7)], "joint", sides=8, caps=False)
