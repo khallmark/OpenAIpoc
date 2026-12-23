@@ -289,7 +289,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new M
         const half = axis ? [12, deep, thick*RISE] : [deep, 12, thick*RISE], legs = [{t, life: 0, from, to: from, turn, spin: turn}];
         add({part: i, material: 'lip', shape: pick(kind, rand), half, order: [axis, 1-axis, 2], flip: [-sign, rand()<.5 ? 1 : -1, 1], legs, end: until(beside),
             scale: [1, 1, t, 1], hot: 0, paint: paintOf(atlas, parts[beside].sprite, {lo: next, hi: next.map((v, k) => v+[24,24,2][k]), face: 2}, next),
-            shade: 1, sooty: name==='carpet'});
+            shade: 1, sooty: boarded || name==='carpet'});
     }
 
     const total = removals.reduce((n, r) => n+wanted[material(r.part)], 0), share = Math.min(1, budget/total);
