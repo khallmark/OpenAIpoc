@@ -30,8 +30,11 @@ export function readModel(buffer) {
         const at=start+(view.byteOffset ?? 0)+byteOffset;
         return i=>new Type(buffer.slice(at+i*step,at+i*step+n*Type.BYTES_PER_ELEMENT));
     }
-    const faces=[], materials=doc.materials.map(({name,emissiveFactor,pbrMetallicRoughness:p={}})=>({
-        slot:name.split('.').at(-1), color:(p.baseColorFactor ?? emissiveFactor ?? [1,1,1]).slice(0,3), textured:p.baseColorTexture!==undefined}));
+    const faces=[], materials=doc.materials.map(({name,emissiveFactor=[0,0,0],extensions,pbrMetallicRoughness:p={}})=>{
+        const color=(p.baseColorFactor ?? [1,1,1]).slice(0,3), light=Math.max(...emissiveFactor)*(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
+        // `shine` is how much light it gives off, in shares of its own color.
+        return {slot:name.split('.').at(-1),color,textured:p.baseColorTexture!==undefined,rough:p.roughnessFactor ?? 1,shine:light/Math.max(.001,...color)};
+    });
     // The library has y up and z ahead of the nose. Maps are mirrored.
     const turn=([x,y,z])=>[x,z,y];
     const walk=(index,parent)=>{
@@ -106,15 +109,15 @@ async function decode(pictures) {
 const models=new Map();
 export const modelOf=id=>models.get(id);
 
-/** Fetch the models a tileset needs, and forget the others. True when one was new.
- *  A model that cannot be loaded leaves the original shapes on the maps. */
+/** Fetch the models a tileset needs, and forget the others. Tells whether one was
+ *  new, and which could not be loaded. The next call tries those again. */
 export async function loadModels(ids, inks, {get, pictures=true}={}) {
     get??=async id=>{
         const response=await fetch(new URL(`../models/glb/${id}.glb`,import.meta.url));
         if (!response.ok) throw Error(`${id}: ${response.status}`);
         return response.arrayBuffer();
     };
-    const missing=ids.filter(id=>!models.has(id));
+    const missing=ids.filter(id=>!models.has(id)), failed=[];
     const found=await Promise.all(missing.map(async id=>{
         try {
             const model=readModel(await get(id));
@@ -124,11 +127,12 @@ export async function loadModels(ids, inks, {get, pictures=true}={}) {
         } catch (error) {
             if (!pictures) throw error;
             console.warn(`Prop model ${id} is unavailable.`,error);
+            failed.push(id);
         }
     }));
     for (const id of models.keys()) if (!ids.includes(id)) models.delete(id);
     for (const entry of found) if (entry) models.set(...entry);
-    return found.some(Boolean);
+    return {added:found.some(Boolean),failed};
 }
 
 /** Room for the pictures of these models in square layers, the largest first. */
@@ -154,5 +158,8 @@ export function arrange(ids) {
 /** A model as a triangle list for enhanced.js, in its own units with z up. */
 export function modelFaces(id) {
     const {faces,materials,coat}=modelOf(id);
-    return faces.map(({corners,material,ink})=>({corners,ink,coated:Boolean(coat && materials[material].textured),surface:SURFACES[materials[material].slot] ?? 'matte'}));
+    return faces.map(({corners,material,ink})=>{
+        const {slot,textured,rough,shine}=materials[material];
+        return {corners,ink,rough,shine,coated:Boolean(coat && textured),surface:SURFACES[slot] ?? 'matte'};
+    });
 }

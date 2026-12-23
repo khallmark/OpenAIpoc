@@ -68,6 +68,12 @@ function resolveMap(pack, tags, map, drawn, vertices, plain, right) {
             }
         }
     }
+    for (const batch of drawn.empty ?? []) for (let i=0; i<batch.copies; i++) {
+        const [x,y,z,code] = map.instances.subarray(batch.offset/2+4*i,batch.offset/2+4*i+4), tag = tags.get(`${code>>3}/${code&3}`);
+        const at = () => `${pack.set} ${map.key} at ${[x,y,z]}`;
+        assert(modelsOf(tag).some(p => !p.motion && !p.data.length),`nothing drawn for ${tag} in ${at()}`);
+        found.push({tag,route:'shared',at});
+    }
     return found;
 }
 
