@@ -105,12 +105,12 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
     const span=[w,d,h+rises];
     const whole=parts ? shade(parts,{name,yaw,span}) : [];
     if (bodies) {
-        // What stands still joins the first part. Its screens and lamps follow, and
-        // have no simpler levels.
+        // What stands still joins the first part. Its screens, lamps and clear
+        // panes follow, and have no simpler levels.
         const [still={data:[],motion:null}]=whole, [{model}]=bodies, shaded=shadeModel(bodies,{name,yaw,span});
         const [full,...levels]=shaded.map((moves,i)=>({...still,data:still.data.concat(moves.get(null) ?? []),model,error:bodies[i].error}));
         whole[0]={...full,levels};
-        for (const kind of ['screen','lamp']) if (shaded[0].has(kind)) whole.push({data:shaded[0].get(kind),motion:{kind},model});
+        for (const kind of ['screen','lamp','clear']) if (shaded[0].has(kind)) whole.push({data:shaded[0].get(kind),motion:{kind},model});
     }
     // Not every tile holds some of each moving part.
     return origins.map(origin=>pack(cut(whole,origin,kinds.get(name).over,origin[2]===h-1 ? rises : 0).filter(({data},i)=>!i || data.length)));
@@ -120,7 +120,8 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
 // how they move, with null for those that stand still. Every level is as open to
 // the light as the full model, so a change of level does not change the shade.
 function shadeModel(bodies, {name,yaw=0,span}) {
-    const solid=bodies[0].faces.flatMap(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0]));
+    // Light reaches what stands behind a clear pane.
+    const solid=bodies[0].faces.filter(f=>f.moves!=='clear').flatMap(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0]));
     const kind=kinds.get(name), open=openness([{data:solid}],span,kind), seen=new Map();
     return bodies.map(({faces})=>shadeFaces(faces,yaw,open,seen,kind.dull));
 }
