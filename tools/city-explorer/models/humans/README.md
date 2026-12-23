@@ -19,7 +19,6 @@ uniforms and armour are fitted to. Nothing here changes the finished models in
 | `fitting.py` | Dresses people in suits, poses, renders and checks them |
 | `moves.py` | Solves the shared poses again for one skeleton |
 | `export.py` | Writes fitted suits and their clips as game models |
-| `unsimplified.py` | Builds suits without simpler levels, to compare with |
 
 Face paint, muscle relief, hairlines and hems are all drawn on the unshaped
 mesh, so one drawing fits every build.
@@ -60,9 +59,9 @@ skeleton. `check=1` prints how much of the body shows from eight sides.
 
 ## Export
 
-`export.py` writes a person's suits and clips into `glb/`, and thins the suits
-with `level_parts.py`. It needs suits built by the same revision. The models
-page shows them under "Wearer (experimental)"; nothing else loads them.
+`export.py` writes a person's suits and clips into `glb/`. It needs suits built
+by the same revision. `../tiers.py` then makes their simpler levels of detail.
+The models page shows them under "Wearer (experimental)"; nothing else loads them.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python export.py -- \
@@ -77,7 +76,6 @@ means exporting again in the same pull request:
 | Changed | Out of date |
 | --- | --- |
 | `glb/megapol.glb`, `glb/marsec.glb` or `glb/xcom-disruptor.glb` | That suit on all ten bodies |
-| `source/level_parts.py` | All 30 suits |
 | `source/humanoid_clips.py` | All 10 clip files and the Disruptors |
 | `source/floor_parts.py` | The Disruptors |
 | `source/kit.py`, `bodysuit_parts.py`, `suit_parts.py` or `humanoid_parts.py` | All 40 files |
@@ -94,9 +92,6 @@ suit's own file. They play only when the Disruptor is the suit that the other
 parts are put on. With a weapon in both hands, `steady()` in `stage.js` moves
 the left hand afterwards and lifts the elbow again if the fin needs it. It does
 the same for the rim of Marsec's upper arm.
-
-`unsimplified.py` builds the same suits without thinning them, both before and
-after the fitting, so that a check can see what the simpler levels lose.
 
 ## Not done yet
 

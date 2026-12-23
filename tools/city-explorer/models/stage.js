@@ -3,6 +3,7 @@
 import * as T from "three";
 import { GLTFLoader } from "./vendor/GLTFLoader.js";
 import { RoomEnvironment } from "./vendor/RoomEnvironment.js";
+import { choose } from "./tiers.js";
 
 export { T };
 const loader = new GLTFLoader();
@@ -104,32 +105,59 @@ export async function load(id, base = "glb/") {
       }
     }
   });
-  levels(gltf.scene);
+  await simpler(gltf, info);
   const mixer = new T.AnimationMixer(gltf.scene);
   return { id, root: gltf.scene, clips, mixer, info, upper: new Set((await spec).upper[info.rig]) };
 }
 
 const skinned = (node) => (node.isSkinnedMesh ? [node] : node.children.filter((c) => c.isSkinnedMesh));
 
-// `body_lod1` is a simpler copy of `body` for a smaller size on screen. Keep
-// its geometry with the full one and take it out of the scene, so the closest
-// level is all that anyone sees who does not ask, and wear() moves them all.
-function levels(root) {
-  const copies = [];
-  root.traverse((o) => { if (/_lod[1-9]$/.test(o.name)) copies.push(o); });
-  for (const copy of copies) {
-    const [, part, level] = copy.name.match(/^(.+)_lod(\d)$/);
-    for (const mesh of skinned(copy)) {
-      const full = skinned(root.getObjectByName(part)).find((m) => m.material.name === mesh.material.name);
-      (full.geometry.levels ??= [full.geometry])[level] = mesh.geometry;
+// The simpler levels inside the file; see levels.py. Each has fewer triangles
+// over the vertices of the full model, so only their indices are read here.
+async function simpler({ scene, parser }, { id, levels }) {
+  // An earlier version in first/ has none and is always drawn in full.
+  if (!levels?.errors.length) return;
+  const { nodes, meshes } = parser.json, found = [];
+  // three.js renames a node that is called like its scene, so go by the file's
+  // own numbers. A node of several materials holds one mesh for each.
+  scene.traverse((o) => {
+    const own = parser.associations.get(o) ?? {};
+    if (own.nodes === undefined) return;
+    for (const mesh of own.primitives === undefined ? o.children : [o]) {
+      const part = parser.associations.get(mesh);
+      if (part?.primitives !== undefined && (mesh === o || part.nodes === undefined)) found.push([mesh, nodes[own.nodes], part.primitives]);
     }
-    copy.removeFromParent();
-  }
+  });
+  // The parts of one file change level together, so they share its errors.
+  const errors = [0, ...levels.errors];
+  await Promise.all(found.map(async ([mesh, node, k]) => {
+    const { POSITION } = meshes[node.mesh].primitives[k].attributes, ids = node.extensions?.MSFT_lod.ids;
+    const steps = await Promise.all((ids ?? levels.errors).map(async (step) => {
+      if (!ids) return mesh.geometry; // A node without levels never changes.
+      const less = new T.BufferGeometry(), part = meshes[nodes[step].mesh].primitives.find((p) => p.attributes.POSITION === POSITION);
+      Object.assign(less.attributes, mesh.geometry.attributes);
+      // A level may not need a material at all.
+      return less.setIndex(part ? await parser.getDependency("accessor", part.indices) : []);
+    }));
+    if (steps.length !== levels.errors.length) throw Error(`${id}: ${node.name} has ${steps.length} levels of ${levels.errors.length}`);
+    mesh.geometry.levels = Object.assign([mesh.geometry, ...steps], { errors });
+  }));
 }
 
 /** Show another level of detail: 0 is the closest. */
 export function detail(root, level) {
   root.traverse((o) => { const all = o.geometry?.levels; if (all) (o.geometry = all[Math.min(level, all.length - 1)]).levels = all; });
+}
+
+/** Show what a view needs at this many device pixels per unit; see tiers.js. */
+export function adapt(root, scale) {
+  root.traverse((o) => {
+    const all = o.geometry?.levels;
+    if (!all?.errors) return;
+    const level = (o.userData.level = choose(all.errors, scale, o.userData.level));
+    o.geometry = all[Math.min(level, all.length - 1)];
+    o.geometry.levels = all;
+  });
 }
 
 /** Free a model's GPU memory once nothing shows it. */

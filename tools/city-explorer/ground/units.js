@@ -2,8 +2,7 @@
 // the firefight, and a line-up of the finished people or aliens. The page
 // keeps its older figures when the library is missing.
 import {RISE, RELEASE, suits, weapons, openFloor} from './battle.js';
-import {project, build, LIGHT_WALLS} from './effects.js';
-import {arms} from './arms.js';
+import {project, LIGHT_WALLS} from './effects.js';
 import {groundLight} from '../scene-light.js';
 
 const LIBRARY = '../models/';
@@ -11,11 +10,6 @@ const LIBRARY = '../models/';
 const WORN = ['X-COM Agent (Human)', 'Megapol Body Armor', 'Marsec Body Unit', 'X-COM Body Shield'];
 // The default camera looks along this diagonal, so the line-up faces it.
 const YAW = Math.PI/4, TO_CAMERA = [Math.cos(YAW)*Math.cos(Math.PI/6), Math.sin(YAW)*Math.cos(Math.PI/6), Math.sin(Math.PI/6)/RISE];
-
-// Device pixels to a unit below which a soldier needs only the next level of
-// detail. A level holds until the zoom is a tenth past its limit, so a view at
-// the limit does not flicker between two.
-const SIMPLER = [9, 4.5];
 
 // The frame's light is that of a sheltered room. Scale it as the scene shader
 // lights a floor at the same point: under the sky or a roof, in sun or shadow.
@@ -144,24 +138,22 @@ export async function openUnits(gl, redraw) {
     new Set(people).forEach(arm);
     // The aliens' own soldier stands in for units with `alien: true`. It shares
     // the human skeleton, clips and hands. Fetched when the first one appears;
-    // a soldier takes its place only if it cannot be had.
-    const invader = finished.find(r => r.name==='Anthropod')?.model;
-    let alien = null, called = !invader;
+    // nothing is drawn until it is here.
+    let alien = null, called = false;
     function enemy() {
         if (!called) {
             called = true;
-            open(invader).then(arm).catch(e => { console.warn('The Anthropod could not be loaded.', e); return people[0]; })
-                .then(model => { alien = model; redraw(); });
+            open(finished.find(r => r.name==='Anthropod')?.model).then(arm)
+                .then(model => { alien = model; redraw(); }, e => console.warn('The Anthropod could not be loaded, so it is not drawn.', e));
         }
-        return invader ? alien : people[0];
+        return alien;
     }
-    // Where each weapon ends in the firing pose. The older weapons are boxes.
+    // Where each weapon ends in the firing pose.
     const muzzles = {}, grip = people[0].root.getObjectByName('grip_r').matrixWorld;
     function measure(key, item) {
         const swung = item.throw || item.kind==='slash';
         pose(people[0], [swung ? ['throw', RELEASE, 1] : [clip(item, 'fire'), .04, 1]]);
-        const tip = swung ? new T.Vector3() : stock.get(item.icon)?.root.getObjectByName('muzzle')?.getWorldPosition(new T.Vector3())
-            ?? (arms[key] ? new T.Vector3(0, arms[key][0][2], Math.max(...arms[key].map(([x,,, half]) => x+half))) : new T.Vector3(0, 0, 2));
+        const tip = swung ? new T.Vector3() : stock.get(item.icon)?.root.getObjectByName('muzzle')?.getWorldPosition(new T.Vector3()) ?? new T.Vector3(0, 0, 2);
         const {x, y, z} = tip.applyMatrix4(grip);
         muzzles[key] = [z, -x, y/RISE];
     }
@@ -172,7 +164,7 @@ export async function openUnits(gl, redraw) {
     function equip(key, item) {
         if (!muzzles[key] && !ordered.has(key)) {
             ordered.add(key);
-            fetchItems([item]).catch(e => console.warn(`${item.name} could not be loaded.`, e)).then(() => { measure(key, item); redraw(); });
+            fetchItems([item]).catch(e => console.warn('An item is not drawn.', e)).then(() => { measure(key, item); redraw(); });
         }
         return muzzles[key];
     }
@@ -187,16 +179,17 @@ export async function openUnits(gl, redraw) {
         });
     }
 
-    let lod = 0;
+    // The view has no perspective, so all copies of a model share its level of detail.
+    let size = Infinity;
+    const draw = (model, place) => pen.draw(model, place, size, model.held ??= new WeakMap());
     function light({rig, hazy, front, angle, scale, pan, center, sceneLight = groundLight(rig, RISE, [])}) {
-        const [cos, sin, tilt, rise] = angle, size = scale[0]*gl.drawingBufferWidth/Math.SQRT2;
-        while (lod < SIMPLER.length && size < SIMPLER[lod]) lod++;
-        while (lod && size > SIMPLER[lod-1]*1.1) lod--;
+        const [cos, sin, tilt, rise] = angle;
+        size = scale[0]*gl.drawingBufferWidth/Math.SQRT2;
         pen.use({angle, scale, pan, center, room: rig.room, open: rig.sky, key: rig.key, fog: rig.fog, haze: hazy ? rig.haze[0] : 0, front,
             sceneLight, ortho: true, eye: [cos*rise, sin*rise, tilt]});
     }
 
-    function fight({units: soldiers, items}, view, boxes) {
+    function fight({units: soldiers, items}, view) {
         light(view);
         for (const {icon, at, dir, roll} of items) {
             const model = stock.get(icon);
@@ -204,7 +197,7 @@ export async function openUnits(gl, redraw) {
             // Missiles stand on their tails in the library. Lay them along the way.
             const place = stand(at, Math.atan2(dir[1], dir[0]));
             place.multiply(new T.Matrix4().makeRotationX(roll || Math.PI/2-Math.atan2(dir[2]*RISE, Math.hypot(dir[0], dir[1]))));
-            pen.draw(model, place);
+            draw(model, place);
         }
         for (const u of soldiers) {
             const see = u.fade ?? 1;
@@ -228,15 +221,10 @@ export async function openUnits(gl, redraw) {
             const feet = [u.at[0], u.at[1], u.at[2]-9], place = stand(feet, yaw);
             if (view.lampLit) pen.use({sceneLight: view.lampLit(u.at)});
             veil(person, see);
-            pen.draw(person, place, lod);
+            draw(person, place);
             view.spots.push([...feet, 9]);
-            const hand = place.multiply(person.root.getObjectByName('grip_r').matrixWorld);
             // A weapon's origin is its grip.
-            if (gun) { veil(gun, see); pen.draw(gun, hand); }
-            else if (!u.empty && arms[u.weapon]) {
-                const [left, up, barrel, at] = [0,1,2,3].map(i => new T.Vector3().setFromMatrixColumn(hand, i).multiply(new T.Vector3(1,1,RISE)).toArray());
-                build(boxes, arms[u.weapon], at, barrel, left.map(v => -v), up);
-            }
+            if (gun) { veil(gun, see); draw(gun, place.multiply(person.root.getObjectByName('grip_r').matrixWorld)); }
         }
     }
 
@@ -302,7 +290,7 @@ export async function openUnits(gl, redraw) {
             pose(model, [['idle', (time ?? 0)/1000 + (time==null ? 0 : i*1.3), 1]]);
             if (view.lampLit) pen.use({sceneLight: view.lampLit([at[0], at[1], at[2]+9])});
             veil(model, 1); // The firefight may have left it cloaked.
-            pen.draw(model, stand(at, YAW), lod);
+            draw(model, stand(at, YAW));
             view.spots.push(spot);
         });
         return true;

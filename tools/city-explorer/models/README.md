@@ -19,9 +19,11 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `versions.mjs`, `versions.json` | The first finished version of every model, as a place in Git history |
 | `sprites.py` | File with the original sprites and UFOpaedia pictures for the page |
 | `live.js` | Draws the models inside the city and ground viewers |
+| `tiers.py`, `levels.py` | Makes the simpler levels of detail and puts them into the GLBs |
+| `tiers.js` | Which level a view needs |
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
 | `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
-| `old.js` | The models the viewers drew before this library, shown beside the new ones |
+| `old.js`, `old-craft.js` | The models the viewers drew before this library, shown beside the new ones and nowhere else |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
 | `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
 
@@ -36,6 +38,7 @@ blender --background --factory-startup --python-exit-code 1 --python source/buil
 node validate.mjs
 node --test validate.test.mjs
 python3 shots.py
+uv run tiers.py
 python3 checklist.py ../../../data/mods/base/base_gamestate
 node versions.mjs
 ```
@@ -43,6 +46,11 @@ node versions.mjs
 `shots.py` needs Pillow and Chrome, and redraws only the models that changed.
 `python3 shots.py --level 2 OUTPUT megapol` draws a model at one level of detail
 instead, to compare the levels.
+`tiers.py` makes the levels of detail of new and changed models, which takes a
+few seconds for a pod and up to two minutes for a person. After a change to the
+script itself it makes all of them again, in about 20 minutes on eight cores.
+`uv run tiers.py --check` makes them in memory and compares. `validate.mjs`, and
+so CI, fails if a model has no levels, stale ones or an unlisted lack of them.
 `versions.mjs` needs the whole Git history and a commit with the new model.
 
 Without a name after `--`, every model is built. To preview, run this from the
@@ -82,6 +90,8 @@ the same equipment and animation where they have them:
   transformed by `old.js`'s `weapon`, exported with three.js r170). Groups use
   the Equip Unit icon IDs. This comparison must not track changes to the live
   weapons or replace the current models in `glb/`.
+  `legacy-craft.glb` freezes the four hulls that `craft.js` drew then, and
+  `old-craft.js` keeps their paint.
 - **Sprite** and **UFOpaedia:** the original art. Where the two differ, the
   UFOpaedia picture decides how a model should look. People's sprites are drawn
   1.39 times larger than the models, so they are shown at 72%; a tick shows them
@@ -152,14 +162,22 @@ pull requests and Pages.
   kneeling knees and prone elbows within half a unit of the floor and lists the
   models that may go deeper. Creatures have their own rig and clips in their own file, whose
   clips may also move and scale bones; a loader must apply all three.
-- **Levels of detail:** a model on a shared rig may carry simpler copies of its
-  parts: `body_lod1`, `body_lod2` and so on beside `body`. A level holds all
-  five parts, on the same skeleton and with the same materials and textures,
-  and has fewer triangles than the level before. Bones, sockets and clips are
-  shared, so a weapon or an aim fits every level. `stage.js` shows the closest
-  one; a viewer picks another with `pen.draw(craft, place, level)`. A loader
-  that ignores levels must skip nodes that end in `_lod` and a digit.
-  `levels()` in `source/level_parts.py` makes them from finished parts.
+- **Levels of detail:** the GLB holds them all. The scene is the full model, which
+  is the closest level. `tiers.py` adds up to three simpler ones with the extension
+  `MSFT_lod`: extra nodes outside the scene whose meshes use the vertices, materials
+  and textures of the full model and bring only their own triangles. So paint,
+  normals, skin weights, clips and sockets are the same at every level, and a loader
+  that ignores the extension draws the full model. `levels.py` describes the format.
+  Slots and moving parts stay on the full model's nodes. The error of a level is the
+  largest distance to the full model in model units, at rest and in the poses that
+  bend the limbs most. A thin plate, key or label is hardly nearer than what lies
+  under it, so a piece that would still cover more than about a pixel stays whole.
+  A viewer draws the simplest level whose error stays below 0.75 device pixels
+  (`tiers.js`); a simpler one must stay 15% below that to take
+  over, so a view at the limit does not flicker. Corners where two parts of a suit
+  meet never move, so parts of any two suits meet at any two levels. A model that
+  cannot lose a fifth of its triangles keeps full detail and is listed with the
+  reason under `fullOnly` in `spec.json`.
 - **Attachment points:** empty nodes. `grip_r`, `grip_l`, `back` and
   `overhead` on agents; `grip`, `support` and `muzzle` on weapons;
   `slot_00` and up on craft, numbered as in the original equipment layout;
