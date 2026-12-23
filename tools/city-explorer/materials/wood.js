@@ -36,13 +36,13 @@ export default {
             // Tables, shelves, benches, posts to climb and crates.
             '01F14 01F131 02F96-97 02F134-135 03F148 03F207-208 04F197-198 05F15 05F154-155 05F173 '+
             '06F2 06F18-19 06F74 07F58-62 07F64-65 07F69 10F4-9 10F11-12 10F16-18 10F20-22 10F204 14F120-121 14F125 '+
-            '18F93-94 26F36 27F51 28F176 28F178-181 28F187-188 30F163 30F165 35F142-143 '+
+            '18F93-94 26F36 27F51 28F176 28F178 28F187-188 30F163 30F165 35F142-143 '+
             // Rims of round tables with a glass top.
             '01F67-70 05F138-141 14F44 15F173 15F175-176 28F26-29',
         // A floor of long streaks, with a dark version in the Hydro-Farm.
         'crosswood':'02G20-25 04G49-50 18G40 18G47-50 '+
             // Desks and bookcases with level boards, and tables and benches whose boards run along Y.
-            '01F132-135 02F36-43 04F22-29 05F124-127 07F70-73 14F30-33 14F116-119 14F122-124 15F184 28F175 28F177 28F182 35F145',
+            '01F132-135 02F36-43 04F22-29 05F124-127 07F70-73 14F30-33 14F116-119 14F122-124 15F184 28F175 28F177 35F145',
         // The same with steel strips and rings let into it.
         'crosswood 2:steel':'02G26-35 18G41-43 18G55-59',
         'crosswood 3:steel 15:steel':'18G30-35 18G37-38',
