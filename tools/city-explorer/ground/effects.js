@@ -26,23 +26,27 @@ float fxNoise(vec2 p) {
     return mix(mix(fxHash(i),fxHash(i+vec2(1,0)),f.x),mix(fxHash(i+vec2(0,1)),fxHash(i+1.),f.x),f.y);
 }
 vec3 fxSurface(vec3 lit, vec3 paint, vec3 world, vec3 normal) {
-    vec3 rgb=lit;
+    vec3 glow=vec3(0.);
+    float clean=1.;
     vec2 grain=world.xy+world.z*vec2(.7,1.1);
     float n=fxScorches>0 ? .5+.35*fxNoise(grain*.16)+.25*fxNoise(grain*.55) : 1.;
-    for (int i=0;i<${SCORCH};i++) {
-        if (i>=fxScorches) break;
+    // Newest first: once soot has covered a point, older marks change nothing.
+    for (int i=fxScorches-1;i>=0;i--) {
+        if (clean<.04) break;
         vec3 d=(world-fxScorch[i].xyz)*vec3(1.,1.,1.633);
         float r=fxScorch[i].w, k=1.-smoothstep(r*.25,r,length(d));
         // The far side of the wall that was hit stays clean.
         k*=smoothstep(-3.,-1.,dot(normal,fxScorch[i].xyz-world));
-        if (k<.004) continue;
+        // Too faint to see, so not worth a ray.
+        if (k*fxBurn[i].x<.02) continue;
 #ifdef NEARBY_WALLS
         // Nor does it pass through a wall or floor. Furniture does not stop it.
         k*=smoothstep(.02,.2,nearbyPath(world+normal*vec3(3.,3.,2.),fxScorch[i].xyz));
 #endif
-        rgb*=1.-.72*fxBurn[i].x*k*n;
-        rgb+=vec3(1.,.38,.08)*fxBurn[i].y*k*k*n*.9;
+        glow+=clean*vec3(1.,.38,.08)*fxBurn[i].y*k*k*n*.9;
+        clean*=1.-.72*fxBurn[i].x*k*n;
     }
+    vec3 rgb=lit*clean+glow;
     for (int i=0;i<${LIGHTS};i++) {
         if (i>=fxLights) break;
         vec3 d=(fxLight[i].xyz-world)*vec3(1.,1.,1.633);
