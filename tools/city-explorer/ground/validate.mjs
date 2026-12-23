@@ -139,7 +139,7 @@ for (const family of families) for (const tag of Object.keys(family.tags)) {
         checkVertices(data,tag);
     }
 }
-// `more` is set when the same object goes on in the storey above.
+// `more` is set when the object goes on in the storey above, or is cut off there.
 function checkEnhanced(parts,tag,more=false) {
     for (const {data} of parts) for (let i=0;i<data.length;i+=8) {
         const [x,y,z,,,,look,packed]=data.slice(i,i+8);
@@ -172,7 +172,7 @@ for (const object of objects) {
     for (const [i,parts] of piecesOf(object).entries()) {
         const {tag,tags,origin:[x,y,z]}=tiles[i];
         for (const t of tags) assert(!propTags.has(t),`${t}: also a shared prop`);
-        checkEnhanced(parts,tag,tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1));
+        checkEnhanced(parts,tag,trim>0 || tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1));
         for (const {data} of parts) pieces+=surface(Array.from({length:data.length/24},(_,f)=>[0,8,16].map(j=>data.slice(f*24+j,f*24+j+3))));
     }
     const {family}=object, scale=object.scale ?? 1;
