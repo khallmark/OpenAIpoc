@@ -10,6 +10,7 @@
 #include "game/ui/tileview/groundgl.h"
 #include <SDL.h>
 #include <algorithm>
+#include <array>
 #include <boost/property_tree/json_parser.hpp>
 #include <filesystem>
 #include <fstream>
@@ -1449,8 +1450,14 @@ try
 			auto fx = GroundFx::sample(*scene, t, view);
 			if (std::string(argv[1]) == "--ground-timeline")
 			{
-				std::cout << GroundFx::duration(*scene) << ' ' << fx.sprites.size() / 11 << ' '
-				          << fx.beams.size() / 12 << ' ' << fx.debrisCount << ' '
+				// One count per shape: glow, fire, smoke, star, orb, ring, ember and flame.
+				std::array<int, 14> shapes{};
+				for (size_t i = 8; i < fx.sprites.size(); i += 22)
+					shapes.at(fx.sprites[i])++;
+				std::cout << GroundFx::duration(*scene) << ' ';
+				for (int shape : {0, 1, 2, 3, 4, 5, 6, 13})
+					std::cout << shapes[shape] << ' ';
+				std::cout << fx.beams.size() / 12 << ' ' << fx.debrisCount << ' '
 				          << fx.lights.size() / 4 << ' ' << fx.scorch.size() / 4;
 				for (auto id : fx.removed)
 					std::cout << ' ' << id;
