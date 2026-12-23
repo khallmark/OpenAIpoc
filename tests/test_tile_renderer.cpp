@@ -79,13 +79,20 @@ static bool checkModule(const char *path, const char *fixture)
 	return true;
 }
 
-// A red square lying flat, four units up, with one open mount.
+// A red square lying flat, four units up, with one open mount and an engine inside. The
+// light of its nozzle, its gun and its lamps is blue and well above it.
 static void writeModels(const std::filesystem::path &directory)
 {
 	std::filesystem::create_directories(directory);
 	std::ofstream out(directory / "models.dat", std::ios::binary);
-	out << "OAL2\nmodel HULL 0 4 128 6 152 0\npart 0 0 0 6 0 1 0 0 0 1 0 0 0 0\n"
-	       "slot 3 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1\n\n";
+	const std::string place = " 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1\n", mesh = " 0 4 128 6 152 0\n",
+	                  part = "part 0 0 0 6 0 1 0 0 0 1 0 0 0 0 0\n";
+	out << "OAL3\nmodel HULL" << mesh << part << "slot 3 0" << place << "slot 4 1" << place
+	    << "size -8 4 -8 8 4 8\nend 0 12 0\nend 0 12 0\nend 0 12 0\nend 0 12 0\n"
+	       "exhaust 0 12 0\n"
+	    << "model GUN" << mesh << part << "weapon gun 4 0 0 1\nmuzzle 0 12 0\n"
+	    << "model ENGINE" << mesh << part << "move flame 0 2" << place << "model LAMPS" << mesh
+	    << part << "device lamps 0 0 1\n\n";
 	for (int i = 0; i < 4; i++)
 	{
 		const float vertex[] = {i & 1 ? 8.f : -8.f, 4, i & 2 ? 8.f : -8.f, 0, 1, 0, 0, 0};
@@ -117,7 +124,7 @@ static bool checkScene(const char *path)
 		std::fill_n(layout.begin() + y * 100 + 40, 20, 1);
 	uint8_t palette[256 * 4] = {0, 0, 0, 0, 120, 120, 120, 255};
 	const uint8_t green[] = {0, 255, 0, 255};
-	const OAMount unknown{"NOTHING", 3};
+	const OAMount unknown{"NOTHING", 3, -1};
 	OASceneObject object{};
 	object.health = 1;
 	object.id = "VEHICLE_1";
@@ -175,6 +182,52 @@ static bool checkScene(const char *path)
 		const int night = sum(20, 60), dark = sum(60, 60);
 		TEST_REQUIRE(night > 0 && night < noon * 2 / 3, "Night {0} must be darker than noon {1}",
 		             night, noon);
+		// Equipment works as the game's state says, and only for a player who may know it.
+		auto shown = [&]
+		{
+			int total = 0;
+			if (!api->scene(view.get(), &frame, &image))
+				return -1;
+			for (int y = 5; y < 32; y++)
+				for (int x = 60; x < 100; x++)
+					total += at(x, y)[2];
+			return total;
+		};
+		OAMount fitted[] = {{"GUN", 3, -1}, {"ENGINE", 4, -1}, {"LAMPS", -1, -1}};
+		object.mounts = fitted;
+		object.mountCount = 2;
+		frame.seconds = .5;
+		const int still = shown();
+		TEST_REQUIRE(object.drawn == OA_DRAWN_MODEL && still >= 0, "Expected a fitted craft");
+		fitted[0].shot = 0;
+		const int flash = shown();
+		TEST_REQUIRE(flash > still + 1000 && shown() == flash,
+		             "A shot must flash, and hold while the clock stands: {0} {1}", still, flash);
+		fitted[0].shot = 3;
+		TEST_REQUIRE(shown() == still, "A flash must end");
+		object.thrust = 1;
+		TEST_REQUIRE(shown() > still + 1000, "A hidden engine must burn at the craft's nozzle");
+		object.mountCount = -1;
+		TEST_REQUIRE(shown() == still, "Unknown equipment must not show by its light");
+		object.thrust = 0;
+		object.mountCount = 3;
+		TEST_REQUIRE(shown() > still + 1000, "The lamps of a device must flash");
+		object.mountCount = 0;
+		object.shield = 1;
+		const int shield = shown();
+		object.hit = 1;
+		TEST_REQUIRE(shield > still && shown() > shield,
+		             "A shield must show, and more when struck");
+		object.shield = object.hit = 0;
+		// The red square hides the grey ground until it cloaks.
+		shown();
+		const int solid = at(80, 60 - 14)[1];
+		object.tint[3] = 95;
+		shown();
+		const int cloaked = at(80, 60 - 14)[1];
+		TEST_REQUIRE(object.drawn == OA_DRAWN_MODEL && cloaked > solid,
+		             "The ground must show through a cloaked craft: {0} {1}", solid, cloaked);
+		object.tint[3] = 255;
 		frame.lights = &blast;
 		frame.lightCount = 1;
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && sum(60, 60) > dark * 5 / 4,

@@ -46,19 +46,40 @@ class Fleet
 		int first, count;
 		bool textured;
 		float color[3], metalRough[2], glow[3];
-		int move; // one past its index, or zero
+		bool works; // its glow follows the engine or weapon
+		int move;   // one past its index, or zero
 	};
-	// A fan turns about its Z axis. A flame grows from its root on it.
+	// A fan turns about its Z axis. A flame grows from its root on it, and a gun kicks
+	// back along it.
 	struct Move
 	{
-		bool flame;
-		float root;
+		enum Kind
+		{
+			Fan,
+			Flame,
+			Recoil
+		} kind;
+		float root, radius;
 		glm::mat4 place;
 	};
 	struct Slot
 	{
 		bool hidden;
 		glm::mat4 place;
+	};
+	// How a weapon flashes, with one muzzle for each barrel.
+	struct Weapon
+	{
+		bool launcher = false, beam = false;
+		float size = 0;
+		glm::vec3 color{};
+		std::vector<glm::vec3> muzzles;
+	};
+	struct Halo
+	{
+		glm::vec3 center;
+		float radius;
+		glm::vec3 color;
 	};
 	struct Model
 	{
@@ -67,6 +88,13 @@ class Fleet
 		std::vector<Part> parts;
 		std::map<int, Slot> slots;
 		std::vector<Move> moves;
+		Weapon weapon;
+		std::vector<Halo> halos;
+		std::string device; // what it shows outside the hull: lamps, sight or nothing
+		glm::vec3 deviceColor{};
+		glm::vec3 low{}, high{};
+		std::vector<glm::vec3> ends; // the outermost points to port, starboard, up and ahead
+		std::optional<glm::vec3> exhaust;
 		GLuint mesh = 0;
 		// Small pictures stay loaded. Full ones are only for close views.
 		std::array<GLuint, 3> small{}, full{};
@@ -79,14 +107,40 @@ class Fleet
 		Model *model;
 		glm::mat4 place;
 		int level;
-		float thrust;
+		float thrust, shot; // seconds since its shot
+	};
+	// A piece of light, added to what is behind it.
+	struct Glow
+	{
+		int shape;
+		GLuint picture;
+		glm::mat4 place;
+		glm::vec3 color;
+		float strength;
+	};
+	// Light that a craft's own fire throws on it.
+	struct Lamp
+	{
+		glm::vec3 at;
+		float reach;
+		glm::vec3 color;
+	};
+	struct Craft
+	{
+		size_t end; // one past its last piece
+		glm::vec3 floor;
+		float opacity;
+		std::vector<Lamp> lamps;
 	};
 
 	std::ifstream file;
 	std::streamoff start = 0;
 	std::unordered_map<std::string, Model> models;
 	std::unordered_map<uint64_t, std::pair<GLuint, int>> pictures; // texture and last frame
-	GLuint surface = 0, flat = 0, plain = 0;
+	GLuint surface = 0, flat = 0, plain = 0, shapes = 0;
+	GLuint plume = 0, spot = 0, net = 0;
+	std::vector<std::pair<int, int>> shapeRanges; // first index and count
+	std::vector<Glow> glows;
 	int frames = 0;
 	double seconds = 0;
 
@@ -94,12 +148,22 @@ class Fleet
 	bool load(Model &model);
 	bool loadPictures(Model &model, std::array<GLuint, 3> &to, int limit);
 	Model *find(const std::string &type);
+	void makeShapes();
+	// Uneven but the same for the same moment of the game.
+	float flicker(int k) const;
+	float breath() const;
+	float charge(float shot) const;
 	// Where a part is now, or nothing if it does not show.
 	std::optional<glm::mat4> placed(const Piece &piece, const Part &part) const;
 	bool assemble(const OASceneObject &object, double scale, const Ground &ground,
 	              std::vector<Piece> &pieces, glm::vec3 &floor);
+	// Add the light of a craft's engines, weapons and devices.
+	void work(const OASceneObject &object, const std::vector<Piece> &pieces, size_t first,
+	          Craft &craft);
 	void setLight(const OASceneFrame &frame, const CityLight *light);
-	void drawModel(const Piece &piece, double scale);
+	void setLamps(const Craft &craft);
+	void drawModel(const Piece &piece, double scale, float opacity);
+	void drawGlows();
 	void drawSprite(const OASceneObject &object, const OASceneFrame &frame);
 };
 } // namespace OpenApoc
