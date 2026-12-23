@@ -117,6 +117,7 @@ bool CityInput::update(const GameState &state)
 	// may have disappeared from this particular city.
 	tiles.resize(960);
 	walls.assign(960, false);
+	closed.assign(960, false);
 	for (auto &[name, type] : state.scenery_tile_types)
 	{
 		int id = tileId(name);
@@ -126,6 +127,7 @@ bool CityInput::update(const GameState &state)
 		tile.general = type->tile_type == SceneryTileType::TileType::General;
 		tile.building = tile.general && type->value;
 		walls[id] = type->tile_type == SceneryTileType::TileType::CityWall;
+		closed[id] = type->walk_mode == SceneryTileType::WalkMode::None;
 		stamp(tile, type->sprite);
 		stamp(tile, type->overlaySprite);
 		for (int i = 0; i < 16384; i++)

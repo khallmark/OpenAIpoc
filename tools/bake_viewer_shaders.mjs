@@ -236,9 +236,8 @@ uint part(usampler3D cells){
 }`;
         shaders.cityDepth = `${cells}
 uniform usampler3D gone;
-uniform bool pierced;
 void main(){
- if(pierced && part(gone)==2u)discard;
+ if(part(gone)==2u)discard;
 }`;
         // The parts that fall together, by the same rule.
         shaders.cityFallen = `${cells}
@@ -247,6 +246,19 @@ uniform uint wanted;
 void main(){
  if(part(cells)!=wanted)discard;
 }`;
+        // A faded model no longer covers what stands beside it. Without this the end of a wall next
+        // to a faded gate stays as dark as if the gate were still against it.
+        edit('cityFragment', 'vec3 relight(', `uniform highp usampler3D gone;
+uniform bool parted;
+float stands(vec3 q){
+ return parted && texelFetch(gone,clamp(ivec3(q*vec3(100,100,12)),ivec3(0),ivec3(99,99,9)),0).r==3u?0.:1.;
+}
+vec3 relight(`);
+        edit('cityFragment', 'texture(voxels,q).r', 'texture(voxels,q).r*stands(q)');
+        edit('cityFragment', 'textureLod(voxels,q+vec3(0,0,.075),1.).r', '$&*stands(q+vec3(0,0,.075))');
+        // What fades is drawn with the light that the viewer uses while the camera moves.
+        edit('cityFragment', 'const bool inMotion=false;', 'uniform bool inMotion;');
+        edit('cityFragment', 'if(inMotion || evening>=0.)', 'if(evening>=0.)');
         extra += '#define CITY_DEPTH\n';
         // What the live view never changes. A constant lets the compiler drop the code behind it.
         const fix = (glsl, constants) => {

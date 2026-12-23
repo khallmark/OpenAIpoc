@@ -402,6 +402,32 @@ CityCamera TileView::sceneCamera(float z) const
 	return camera;
 }
 
+std::pair<float, float> TileView::solid(Vec3<double> start, Vec3<double> way, double from,
+                                        double to) const
+{
+	double first = to;
+	while (from < to)
+	{
+		// Look just past the edge, into the part that the line enters.
+		const auto part = glm::floor(start + way * (from + 1e-6));
+		const bool open = tilePlugin && tilePlugin->open(Vec3<int>(part) - Vec3<int>{20, 20, 1});
+		if (open && first < to)
+			return {float(first), float(from)};
+		if (!open && first == to)
+			first = from;
+		double next = to;
+		for (int axis : {0, 1, 2})
+			if (std::abs(way[axis]) > 1e-6)
+				next = std::min(next,
+				                (part[axis] + (way[axis] > 0 ? 1 : 0) - start[axis]) / way[axis]);
+		from = std::max(next, from + 1e-6);
+		if (open)
+			// Just past the edge, or it could count as part of the model in front.
+			from += .01 / glm::length(way);
+	}
+	return {float(std::min(first, to)), float(to)};
+}
+
 std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 {
 	const auto local = screen - this->viewOffset();
@@ -425,8 +451,21 @@ std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 		if (from < to)
 		{
 			using Type = TileObject::Type;
-			bottom = top + way * to;
-			top += way * from;
+			const auto start = top, first = top + way * from, last = top + way * to;
+			for (float at = from; at < to;)
+			{
+				const auto [begin, end] = solid(start, way, at, to);
+				top = start + way * begin;
+				if (end >= to || map.findCollision(top, start + way * end,
+				                                   {Type::Scenery, Type::Vehicle}, nullptr, true))
+					break;
+				at = end;
+			}
+			bottom = last;
+			// Vehicles never fade.
+			if (top != first)
+				if (auto hit = map.findCollision(first, top, {Type::Vehicle}, nullptr, true))
+					return {hit.position, bottom};
 			// The picture sets wheels on its own ramps, which are smoother than the game's
 			// blocks, so on a slope a car shows a little above its place in the game.
 			const auto seen =
@@ -436,8 +475,8 @@ std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 			for (float lift : {2.0f / 16, 4.0f / 16})
 			{
 				const Vec3<float> lower{0, 0, lift};
-				const auto hit =
-				    map.findCollision(top - lower, bottom - lower, {Type::Vehicle}, nullptr, true);
+				const auto hit = map.findCollision(first - lower, bottom - lower, {Type::Vehicle},
+				                                   nullptr, true);
 				if (!hit || (seen && hit.position.z + lift < seen.position.z))
 					continue;
 				const auto car = std::static_pointer_cast<TileObjectVehicle>(hit.obj)->getVehicle();

@@ -1,3 +1,5 @@
+#include "game/ui/tileview/cityfade.h"
+#include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/citymesh.h"
 #ifdef CITY_FLIGHT
 #include "game/ui/tileview/cityflight.h"
@@ -10,7 +12,10 @@
 #endif
 #include "tests/test_helpers.h"
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <cstring>
+#include <thread>
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
@@ -41,6 +46,78 @@ static bool cameraProjection()
 	                 std::abs(camera.depth(nearer) - camera.depth(anchor) - 40) < 1e-6 &&
 	                 camera.depth(anchor + Vec3<double>{0, 0, 16}) > camera.depth(anchor),
 	             "Depth must grow toward the viewer without moving the picture");
+	return true;
+}
+
+static bool followFade()
+{
+	// Two towers in one lot, one on each side of a car, and a walkway over the road further on.
+	CityInput input;
+	input.tiles.resize(960);
+	input.walls.assign(960, false);
+	input.closed.assign(960, false);
+	input.closed[300] = true;
+	for (int id : {1, 104, 200, 209, 300})
+		std::memset(input.tiles[id].solid, 1, sizeof(input.tiles[id].solid));
+	input.tiles[200].general = input.tiles[200].building = 1;
+	input.lots = {40, 40, 60, 60};
+	input.layout.assign(100000, 0);
+	const auto cell = [](int x, int y, int z) { return x + y * 100 + z * 10000; };
+	std::fill_n(input.layout.begin(), 10000, 1);
+	for (int z = 1; z < 8; z++)
+		input.layout[cell(47, 47, z)] = input.layout[cell(53, 53, z)] = 200;
+	// The far tower has an entrance, which is a road and no part of a building, and a tree.
+	input.layout[cell(53, 53, 1)] = 300;
+	input.layout[cell(54, 53, 1)] = 104;
+	for (int x = 45; x < 56; x++)
+		input.layout[cell(x, 30, 2)] = 209;
+	input.findMasses();
+
+	CityCamera camera;
+	camera.pitch = 20;
+	CityFade fade;
+	const auto watch = [&](const Vec3<double> *car, float seconds, std::vector<int> falling = {})
+	{
+		using Clock = std::chrono::steady_clock;
+		for (const auto end = Clock::now() + std::chrono::duration<float>(seconds);
+		     Clock::now() < end;)
+		{
+			fade.update(input, camera, car, falling);
+			std::this_thread::sleep_for(std::chrono::milliseconds(20));
+		}
+		fade.update(input, camera, car, falling);
+	};
+	const Vec3<double> between{50.5 * 32, 50.5 * 32, 16}, under{50.5 * 32, 30.5 * 32, 16};
+	watch(&between, .02f);
+	TEST_REQUIRE(fade.list().size() == 1 && fade.list()[0].opacity > .5f && !fade.open({53, 53, 3}),
+	             "A tower must fade smoothly");
+	watch(&between, .5f);
+	TEST_REQUIRE(fade.list().size() == 1 && fade.list()[0].opacity < .5f,
+	             "Only the tower before the car must fade, not {0} models", fade.list().size());
+	for (int z = 1; z < 8; z++)
+		TEST_REQUIRE(fade.open({53, 53, z}) && !fade.open({47, 47, z}),
+		             "All of that tower must fade, and nothing of the one behind, at {0}", z);
+	TEST_REQUIRE(!fade.open({53, 53, 0}) && !fade.open({54, 53, 1}),
+	             "The ground and the tree must stay");
+	const Vec3<double> behind{44.5 * 32, 44.5 * 32, 16};
+	camera.pitch = 12;
+	watch(&behind, .5f);
+	float clear = 1;
+	for (const auto &layer : fade.list())
+		clear *= 1 - layer.opacity;
+	TEST_REQUIRE(fade.list().size() == 2 && clear > .59f,
+	             "Two towers must not cover the car more than 40%, but {0} leave {1}",
+	             fade.list().size(), clear);
+	camera.pitch = 20;
+	watch(&under, 1.2f);
+	TEST_REQUIRE(fade.open({45, 30, 2}) && fade.open({55, 30, 2}) && !fade.open({53, 53, 3}) &&
+	                 fade.list().size() == 1,
+	             "The walkway must fade from end to end, and the tower must be back");
+	watch(&between, 1.2f, {1 + cell(53, 53, 7)});
+	TEST_REQUIRE(fade.list().empty(), "A tower that falls must be solid");
+	watch(&between, .5f);
+	watch(nullptr, 1.f);
+	TEST_REQUIRE(!fade.where() && fade.list().empty(), "Without a car nothing may stay faded");
 	return true;
 }
 
@@ -391,6 +468,7 @@ int main(int argc, char **argv)
 	if (config().parseOptions(argc, argv))
 		return EXIT_FAILURE;
 	return runTestSuite({{"Orbit and zoom", cameraProjection},
+	                     {"What hides a followed vehicle", followFade},
 	                     {"Exposed faces", exposedFaces},
 #ifdef CITY_GLES
 	                     {"City sprite camera and palettes", citySprites},

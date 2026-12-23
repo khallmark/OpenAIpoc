@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/ui/tileview/cityfade.h"
 #include "game/ui/tileview/cityinput.h"
 #include "library/sp.h"
 #include "library/strings.h"
@@ -24,6 +25,7 @@ class TilePlugin
 	const OATileRendererV1 *api = nullptr;
 	const OATileRendererV2 *api2 = nullptr;
 	CityInput input;
+	CityFade fade;
 	uint64_t revision = 0;
 	Vec2<int> position{};
 	struct Sprite
@@ -60,7 +62,7 @@ class TilePlugin
   public:
 	struct SceneCount
 	{
-		int vehicles = 0, models = 0, sprites = 0, lights = 0, falling = 0;
+		int vehicles = 0, models = 0, sprites = 0, lights = 0, falling = 0, faded = 0;
 	};
 	// How the 3D view is lit. The palettes are the city's fixed ones, not the fading one.
 	struct SceneLook
@@ -68,6 +70,8 @@ class TilePlugin
 		bool dynamic;
 		int weather;
 		const Palette &day, &dusk;
+		// The place on the map that nothing may hide, or null. See CityFade.
+		const Vec3<float> *subject;
 	};
 	// Open the trusted module the player chose and set path to its mod folder, or return null.
 	// The caller unloads it.
@@ -81,5 +85,7 @@ class TilePlugin
 	// Draw the live city through this camera, or return false and draw nothing.
 	bool scene(Renderer &r, const GameState &state, Vec2<int> size, const CityCamera &camera,
 	           const Palette &palette, const SceneLook &look, SceneCount &count);
+	// Whether a click goes through this part, which the last scene showed as faded.
+	bool open(Vec3<int> part) const { return fade.open(part); }
 };
 } // namespace OpenApoc

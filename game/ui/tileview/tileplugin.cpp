@@ -686,6 +686,15 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	if (lights.size() > most)
 		lights.resize(most);
 	count.lights = int(lights.size());
+	std::vector<int> falling;
+	for (const auto &object : objects)
+		if (object.cell)
+			falling.push_back(object.cell);
+	Vec3<double> subject{};
+	if (look.subject)
+		subject = Vec3<double>((*look.subject - border) * tile);
+	fade.update(input, camera, look.subject ? &subject : nullptr, falling);
+	count.faded = int(fade.list().size());
 	const auto bytes = [](const Palette &colours)
 	{ return reinterpret_cast<const uint8_t *>(colours.colours.data()); };
 	const auto &time = state.gameTime;
@@ -697,6 +706,9 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   camera.pitch,
 	                   camera.scale,
 	                   {camera.center.x, camera.center.y, camera.center.z},
+	                   fade.where(),
+	                   fade.list().data(),
+	                   int(fade.list().size()),
 	                   objects.data(),
 	                   int(objects.size()),
 	                   look.dynamic,

@@ -123,8 +123,21 @@ The flame, flash and shield shapes come from `tools/city-explorer/models/effects
 which the pack also holds. The module refuses a pack without them.
 
 The city keeps its full height from every angle. Nothing is lowered, cut open or left out
-to show a vehicle, whether the view follows it or not, so a building or a hill can hide
-one. Turn or tilt the view then. A click hits the nearest thing on the screen.
+to show a vehicle, so a building or a hill can hide one. Turn or tilt the view then, or
+follow the vehicle. A click hits the nearest thing on the screen.
+
+While Follow Vehicle is on, also on pause, what stands between the camera and the vehicle
+or the street beside it turns transparent, and comes back when the view is clear. This is
+all that following changes. `CityFade` looks along lines from the vehicle to the camera and
+fades whole models: a building with its entrances and scaffolds, a walkway, a stretch of
+people tube, a bridge, or a gate, tower or stretch of the city wall. Ground, hills,
+single trees and roads on the ground stay. The module sorts the triangles of those models
+out once, when they start or stop to fade (`CityGL::State::separate()`). It draws the city
+without them and blends their outer surface over the finished scene (`haze()`), so no
+inside shows. Their shadows stay. The more of them stand in a row, the thinner each is
+drawn, so the vehicle stays clear. They no longer darken what stands beside them. A click
+goes through a model that is more than half faded. A building that starts to fall turns
+solid again.
 
 The city is not rebuilt while a part falls or is about to, however long the game is paused.
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.

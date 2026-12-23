@@ -76,6 +76,9 @@ class CityTileView : public TileView
   protected:
 	// What Follow Vehicle keeps in the middle, or nothing.
 	sp<Vehicle> followed;
+	// The same also on pause or when it waits, and the view may move away. Nothing may hide it in
+	// the 3D view.
+	sp<Vehicle> subject;
 
   private:
 	// Input for the 3D view, applied when the next frame is drawn.
