@@ -2,7 +2,7 @@ import {pieces} from '../decor.js';
 import {limb} from './parts.js';
 
 // A plinth with rounded corners and softly rolled edges over a recessed foot.
-function plinth(k,x,y,h) {
+export function plinth(k,x,y,h) {
     const ring=([inset,z])=>{
         const r=.7-inset*.5;
         return [[1,1],[-1,1],[-1,-1],[1,-1]].flatMap(([u,v],c)=>[0,1,2].map(i=>{
