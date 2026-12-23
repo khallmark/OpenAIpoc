@@ -1,6 +1,7 @@
 // Swaps repeated props for shared models at draw time, in the private viewer
 // and both baked formats. The original batches still decide damage and falls.
-import {build, place} from './shapes.js';
+import {build, clip, place, rigid, tall} from './shapes.js';
+import {arrange, modelFaces, modelOf} from './library.js';
 import {chairPose, chairRuns, placeChair} from './chairs.js';
 import office from './props/office.js';
 import tables from './props/tables.js';
@@ -156,16 +157,41 @@ export const objects=[...kinds.values()].flatMap(family=>(family.copies ?? []).m
     const {cells,swaps={},optional=[]}=copy;
     const tiles=Object.entries(cells).flatMap(([tag,at])=>(Array.isArray(at[0]) ? at : [at]).map(origin=>
         ({tag,origin,tags:[tag,...Object.keys(swaps).filter(other=>swaps[other]===tag)],optional:optional.includes(tag)})));
-    return {...copy,family,tiles,span:[0,1,2].map(k=>1+Math.max(...tiles.map(t=>t.origin[k])))};
+    return {...copy,model:copy.model ?? family.model,family,tiles,span:[0,1,2].map(k=>1+Math.max(...tiles.map(t=>t.origin[k])))};
 }));
+// The library models a tileset can show.
+export function modelsOf(set) {
+    const here=new Set(bindings(set.slice(0,2),'enhanced').map(([,tag])=>tag));
+    return [...new Set(objects.filter(o=>o.model && o.tiles.some(t=>t.tags.some(tag=>here.has(tag)))).map(o=>o.model))];
+}
+// An object's library model, moved to its place on the maps. `scale` is the map
+// units for one unit of the model. Where the maps repeat a part of a larger model,
+// `tile` is the low corner of that part and `size` the tiles of the whole.
+export function bodyOf({model,family,span,tile,...copy}) {
+    const scale=copy.scale ?? family.scale, size=copy.size ?? family.size ?? span, [i,j,k]=tile ?? [0,0,0];
+    const {turn,move}=rigid({at:[12*size[0]-24*i,12*size[1]-24*j,2-20*k],...copy,scale});
+    let faces=modelFaces(model).map(face=>({...face,corners:face.corners.map(({at:[x,y,z],normal,uv})=>
+        ({at:move([x,y,z/tall]),normal:turn(normal),uv}))}));
+    if (tile) faces=faces.flatMap(face=>{
+        let poly=face.corners.map(({at,normal,uv})=>[...at,...normal,...uv]);
+        for (let axis=0;axis<3 && poly.length;axis++) {
+            poly=clip(poly,axis,0,1);
+            if (poly.length) poly=clip(poly,axis,span[axis]*(axis===2 ? 20 : 24),-1);
+        }
+        const corners=poly.map(p=>({at:p.slice(0,3),normal:p.slice(3,6),uv:p.slice(6)}));
+        return corners.slice(2).map((_,n)=>({...face,corners:[corners[0],corners[n+1],corners[n+2]]}));
+    });
+    return {model,faces};
+}
 const objectTags=new Set(objects.flatMap(o=>o.tiles.flatMap(t=>t.tags)));
 const pieces=new Map();
 // The parts for each tile of an object, in the order of its `tiles`.
 export function piecesOf(object) {
     if (!pieces.has(object)) {
         const {family,tiles,yaw,span}=object;
-        const parts=place(shapeOf(object,'enhanced'),{at:[12*span[0],12*span[1]],...object,look:{...family.look,...object.look}});
-        pieces.set(object,enhanceWhole(parts,{name:family.name,yaw,span},tiles.map(t=>t.origin)));
+        const copy={at:[12*span[0],12*span[1]],...object,look:{...family.look,...object.look}};
+        const parts=family.build && place(shapeOf(object,'enhanced'),copy);
+        pieces.set(object,enhanceWhole(parts,{name:family.name,yaw,span},tiles.map(t=>t.origin),object.model && bodyOf(object)));
     }
     return pieces.get(object);
 }
@@ -212,8 +238,12 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
     const list=bindings(set.id.slice(0,2),style), tags=new Map(list);
     if (!list.length) return {vertices,scene:map=>map};
     const models=new Map(), meshes=new Map(), chunks=[];
+    const ready=objects.filter(o=>!o.model || modelOf(o.model));
+    const coats=arrange(style==='enhanced' ? modelsOf(set.id).filter(id=>modelOf(id)?.coat) : []), places=[];
     let size=vertices.length;
-    const add=parts=>({glow:style==='enhanced' ? glowOf(parts,inks) : null,parts:parts.map(({data,motion})=>{
+    const add=parts=>({glow:style==='enhanced' ? glowOf(parts,inks) : null,parts:parts.map(({data,motion,model,coat})=>{
+        const spot=coats.spots.get(model);
+        if (spot) places.push([size/4,coat,spot]);
         const mesh={start:size/8,count:data.length/8,motion};
         chunks.push([size,data]);
         size+=data.length;
@@ -225,11 +255,22 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         models.set(index,meshes.get(tag));
     }
     const here=new Set(tags.values());
-    for (const object of objects)
+    for (const object of ready)
         if (object.tiles.every(t=>t.optional || t.tags.some(tag=>here.has(tag)))) meshes.set(object,piecesOf(object).map(add));
     const data=new Float32Array(size);
     data.set(vertices);
     for (const [at,values] of chunks) data.set(values,at);
+    // Twelve bits for each place on a layer, and the layer above them, from 1.
+    let coat=null;
+    if (places.length) {
+        coat=new Uint16Array(size/4);
+        for (const [at,uv,{layer,x,y,size:side}] of places) for (let i=0;i<uv.length;i+=2) {
+            if (uv[i]<-.5) continue;
+            const [u,v]=[x+uv[i]*side,y+uv[i+1]*side].map(p=>Math.max(0,Math.min(4095,Math.round(p/coats.side*4095))));
+            coat[at+i]=u|(layer+1&15)<<12;
+            coat[at+i+1]=v|(layer+1>>4)<<12;
+        }
+    }
     if (atlas.width===1024) for (const [index,rgb] of Object.entries(inks)) {
         const p=index*4;
         if (atlas.pixels[p*4+3]) continue;
@@ -244,7 +285,7 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
                 const slot=batch.offset/8+i, cell=map.instances[4*slot+3];
                 if ((cell&3)!==3) return undefined;
                 const piece=whole.get(slot);
-                return piece ? meshes.get(piece.object)[piece.tile] : models.get(cell>>3);
+                return piece ? meshes.get(piece.object)?.[piece.tile] : models.get(cell>>3);
             };
             for (let i=0;i<batch.copies;) {
                 const model=at(i), first=i++;
@@ -266,5 +307,5 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
             sum+Math.max(0,1-Math.hypot(...position.map((v,k)=>v-glow.position[k]))/glow.radius),0);
         return {...map,batches,moving,glows};
     }
-    return {vertices:data,scene};
+    return {vertices:data,scene,coat,coats};
 }
