@@ -20,11 +20,26 @@ function cloudTile(){
  const tile=gl.createTexture();
  gl.activeTexture(gl.TEXTURE13);gl.bindTexture(gl.TEXTURE_2D,tile);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.R8,size,size,0,gl.RED,gl.UNSIGNED_BYTE,pixels);
- gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+ // The clouds read the full size, and the fog of the Alien Dimension softer copies.
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.generateMipmap(gl.TEXTURE_2D);
  gl.activeTexture(gl.TEXTURE0);
  return tile;
 }
 let clouds;
+// Where a pixel of the finished scene lies in the world. Needs the uniforms of view().
+const viewGLSL=`float depth(vec2 uv){
+ float z=texture(depthMap,uv).r;
+ return flight?.5/max(1e-6,1.-z):(z-.5)*10000.;
+}
+// Invert project() for both the overview and perspective camera. The city
+// compresses vertical distances before (flight) or during (overview) rotation.
+vec3 worldPoint(vec2 uv,float d){
+ vec2 xy=(2.*uv-1.)/scale*(flight?d:1.);
+ float c=basis.w*(flight?1.:sqrt(2./3.)),t=basis.z;
+ vec2 plane=vec2(-t*xy.y-c*d,c*xy.y-t*d)/(t*t+c*c);
+ return camera+vec3(vec2(basis.y,-basis.x)*xy.x+basis.xy*plane.x,plane.y*(flight?sqrt(1.5):1.));
+}
+`;
 // Trace in camera space against the same depth buffer used to hide the fleet.
 const mirrors=link(`#version 300 es
 out vec2 st;
@@ -39,19 +54,7 @@ uniform float flash,waterTime,night;
 uniform bool flight,debugHits,inMotion;
 in vec2 st;
 out vec4 color;
-float depth(vec2 uv){
- float z=texture(depthMap,uv).r;
- return flight?.5/max(1e-6,1.-z):(z-.5)*10000.;
-}
-// Invert project() for both the overview and perspective camera. The city
-// compresses vertical distances before (flight) or during (overview) rotation.
-vec3 worldPoint(vec2 uv,float d){
- vec2 xy=(2.*uv-1.)/scale*(flight?d:1.);
- float c=basis.w*(flight?1.:sqrt(2./3.)),t=basis.z;
- vec2 plane=vec2(-t*xy.y-c*d,c*xy.y-t*d)/(t*t+c*c);
- return camera+vec3(vec2(basis.y,-basis.x)*xy.x+basis.xy*plane.x,plane.y*(flight?sqrt(1.5):1.));
-}
-vec3 stormSky(vec3 ray){
+${viewGLSL}vec3 stormSky(vec3 ray){
  // A curved ceiling rolls into the haze instead of stretching at the horizon.
  float h=max(0.,ray.z);
  vec2 p=camera.xy+ray.xy*(295.-camera.z)/sqrt(h*h+.055);
@@ -176,6 +179,12 @@ function beginReflections(w,h){
  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Reflection buffer unavailable');
  gl.activeTexture(gl.TEXTURE0);targetW=w;targetH=h;
 }
+function view(loc){
+ const zoom=flying?flightZoom:s;
+ gl.uniform1i(loc('flight'),flying);gl.uniform3f(loc('camera'),X,Y,Z);
+ gl.uniform4f(loc('basis'),Math.cos(angle),Math.sin(angle),Math.sin(tilt),Math.cos(tilt));
+ gl.uniform2f(loc('scale'),zoom*2/innerWidth,zoom*2/innerHeight);
+}
 function reflectScene(moving=false){
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
  gl.useProgram(mirrors);
@@ -188,14 +197,11 @@ function reflectScene(moving=false){
  gl.activeTexture(gl.TEXTURE0);
  if(flying && waterTime>=0.)clouds??=cloudTile();
  gl.uniform1i(loc('cloudMap'),13);gl.uniform1f(loc('night'),clamp((sunHour-16)/3,0,1));
- gl.uniform1i(loc('flight'),flying);gl.uniform1i(loc('debugHits'),lightingPass===8);
+ gl.uniform1i(loc('debugHits'),lightingPass===8);
  gl.uniform1i(loc('inMotion'),moving && !lightingPass);
- gl.uniform3f(loc('camera'),X,Y,Z);
  gl.uniform3fv(loc('impact'),impact??[0,0,-10000]);
  gl.uniform1f(loc('flash'),flash);gl.uniform1f(loc('waterTime'),waterTime);
- const zoom=flying?flightZoom:s;
- gl.uniform4f(loc('basis'),Math.cos(angle),Math.sin(angle),Math.sin(tilt),Math.cos(tilt));
- gl.uniform2f(loc('scale'),zoom*2/innerWidth,zoom*2/innerHeight);
+ view(loc);
  gl.disable(gl.CULL_FACE);gl.disable(gl.DEPTH_TEST);gl.drawArrays(gl.TRIANGLES,0,3);
  if(flying && flash && impact && !lightingPass){
   const distance=Math.hypot(impact[0]-X,impact[1]-Y);
@@ -204,5 +210,6 @@ function reflectScene(moving=false){
   }
  }
  gl.enable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
+ drawMurk(moving);
  if(!moving && sunHour>17 && !lightingPass)bloom(Math.min(1,(sunHour-17)/2)*(1.-flash*.72));
 }

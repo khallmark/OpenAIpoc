@@ -360,7 +360,9 @@ ${named&&!sites?` if(known>0){
  // No windows or lamps light this map at night, so its sky keeps a violet glow.
  if(alien)sky+=night*vec3(.30,.22,.34);
  vec3 key=sceneKey;
- vec3 halfWay=normalize(eye+sun);
+${sites?` // Little of the day gets through the murk.
+ sky*=vec3(.66,.61,.74);key*=vec3(.66,.52,.6);
+`:''} vec3 halfWay=normalize(eye+sun);
  float shine=inMotion?0.:pow(max(0.,dot(N,halfWay)),mix(10.,56.,gloss));
  vec3 lit=albedo*sky*ao+key*visibility*(albedo*max(0.,dot(N,sun))+shine*(1.-night)*(.06+.55*gloss));
  // Where a reflected ray leaves the screen, the horizon still follows
@@ -801,13 +803,13 @@ function numbers(packed){
  window.uploadRows(gl,atlasWidth,atlasHeight,gl.RED_INTEGER,gl.UNSIGNED_BYTE,found);
  for(const side of [gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,side,gl.NEAREST);
  gl.activeTexture(gl.TEXTURE0);
- surfacePrograms.named=[link(vs,fs(false,light)),link(vs,fs(true,light))];
- for(const each of surfacePrograms.named){gl.useProgram(each);gl.uniform1i(gl.getUniformLocation(each,'surfaceNumbers'),15)}
  return {numbers:result,marks,paint:table.map(entry=>entry>>>31?entry&0xffffff:0xffffffff)};
 }
 async function loadSurfaces(){
  const [light,packed]=await Promise.all([import('./surface-light.js'),sites?null:fetchScene('materials')]);
  const numbered=packed&&numbers(packed);
+ surfacePrograms.named=[link(vs,fs(false,light)),link(vs,fs(true,light))];
+ for(const each of surfacePrograms.named){gl.useProgram(each);gl.uniform1i(gl.getUniformLocation(each,'surfaceNumbers'),15)}
  gl.useProgram(program);
  return numbered??{};
 }
