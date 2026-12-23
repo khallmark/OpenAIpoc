@@ -133,6 +133,8 @@ is shown. Change their numbers together. Only the depth passes (`cityDepth`, `ci
 discard what is left out. Hills are lowered point by point, since they have no walls to
 fill a step. A building that collapses there sinks behind the same cut with its roof on. Each
 of its columns stays closed while any part of it stands and goes down as one piece.
+The overpass and its ramps stay whole (`CityInput::bridges`): cars drive on it, and one can
+see below it.
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 
 The module exports `openapoc_tile_renderer_v2`. The host rejects a module whose

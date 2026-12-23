@@ -92,7 +92,7 @@ class TileView : public Stage, public TileTransform
 	double sceneCut() const;
 	// Voxels: the least that stays standing, for a view of the street and from the air, and the
 	// height of the cut from which it spares every building. Buildings rise from a little behind
-	// the point looked at, so that a bridge right above it is lowered too.
+	// the point looked at, so that a tube right above it is lowered too.
 	static constexpr double CUT_LOW = 40, CUT_HIGH = 76, CUT_NONE = 216, CUT_SLOPE = 4,
 	                        CUT_BACK = 48;
 	void drawIsometric(Renderer &renderer, TileObject &object, Vec2<float> position, bool visible,
