@@ -4,11 +4,13 @@
 // beams, fire, smoke and flashes as premultiplied additive or "over" quads.
 import {RISE} from './battle.js';
 import {arms, figure} from './arms.js';
-import {shapes as pieceShapes} from './debris.js';
 
 export const LIGHTS = 8, SCORCH = 48;
 // Texture unit of the walls that stop a shot's light.
 export const LIGHT_WALLS = 10;
+// Texture units of the broken pieces: their material, then its relief. The models
+// in ../models/live.js use the same two, and both bind theirs before each draw.
+const PIECES = 11;
 
 // Appended to the scene fragment shader. Bright surfaces stay readable:
 // soot darkens paint, flashes add colour scaled by how the surface faces them.
@@ -102,8 +104,8 @@ void main() {
     result=vec4(mix(rgb,vec3(1.,.6,.25)+color*.5,glow),1.);
 }`;
 
-// Everything in debris.js. Paint covers the finished faces; torn ends and broken
-// sides show the core, with grain along a board and grit in masonry.
+// The pieces of ../models/glb/debris.glb, stretched to what broke. A face keeps the
+// paint of its part as far as it is not `bare`; the rest shows the model's material.
 const pieceVertex = `#version 300 es
 ${project}
 layout(location=0) in vec3 corner;
@@ -113,23 +115,20 @@ layout(location=3) in vec3 ax;
 layout(location=4) in vec3 ay;
 layout(location=5) in vec3 az;
 layout(location=6) in vec4 paint;
-layout(location=7) in float inside;
-layout(location=8) in vec4 heart;
-layout(location=9) in float seed;
-out vec3 local, n, color, core;
-out float bare, glow, height;
-flat out float look, mark;
+layout(location=7) in vec3 skin;
+layout(location=8) in float shade;
+out vec3 n, color;
+out vec2 uv;
+out float bare, glow, dim, height;
 void main() {
     const vec3 rise=vec3(1.,1.,1.633);
     vec3 x=ax*rise, y=ay*rise, z=az*rise, p=middle+ax*corner.x+ay*corner.y+az*corner.z;
     n=normalize(x*side.x/dot(x,x)+y*side.y/dot(y,y)+z*side.z/dot(z,z));
-    local=corner*vec3(length(x),length(y),length(z));
     color=paint.rgb;
     glow=paint.a;
-    core=heart.rgb;
-    look=heart.a;
-    mark=seed;
-    bare=inside;
+    uv=skin.xy;
+    bare=skin.z;
+    dim=shade;
     // Above the floor of this storey, for the shade where pieces touch down.
     height=(p.z-floor(middle.z/20.)*20.-2.)*1.633;
     gl_Position=project(p);
@@ -137,30 +136,13 @@ void main() {
 
 const pieceFragment = `#version 300 es
 precision highp float;
-in vec3 local, n, color, core;
-in float bare, glow, height;
-flat in float look, mark;
+in vec3 n, color;
+in vec2 uv;
+in float bare, glow, dim, height;
+uniform sampler2D stuff, relief;
 out vec4 result;
-float hash(vec3 p) { return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
-float noise(vec3 p) {
-    vec3 i=floor(p), f=fract(p);
-    f=f*f*(3.-2.*f);
-    vec4 a=vec4(hash(i),hash(i+vec3(1,0,0)),hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)));
-    vec4 b=vec4(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)));
-    vec4 m=mix(a,b,f.z);
-    vec2 q=mix(m.xy,m.zw,f.y);
-    return mix(q.x,q.y,f.x);
-}
 void main() {
-    vec3 at=local+mark*7.;
-    // Detail finer than a pixel fades to its average instead of shimmering.
-    float near=1.-smoothstep(.25,.9,length(fwidth(local)));
-    float fibre=noise(at*vec3(.22,2.6,2.6)), close=1.-smoothstep(.06,.2,length(fwidth(local)));
-    float grit=noise(at*1.7)*.55+noise(at*4.1)*.45+(noise(at*13.)-.5)*.7*close;
-    // Concrete under floorboards is marked by a value above one.
-    bool concrete=bare>1.5;
-    float detail=mix(.5,concrete ? grit : look>1.5 ? .4+.2*grit : look>.5 ? fibre : grit,near);
-    vec3 rgb=mix(color*(.84+.32*detail),(concrete ? vec3(.36,.34,.31) : core)*(.62+.76*detail),min(1.,bare));
+    vec3 rgb=mix(color*(.84+.32*texture(relief,uv).r),texture(stuff,uv).rgb*dim,bare);
     vec3 key=normalize(vec3(-.72,.46,1.633));
     rgb*=.5+.55*max(0.,dot(normalize(n),key))+.08*n.z;
     rgb*=mix(.55,1.,smoothstep(-.5,4.,height));
@@ -474,7 +456,24 @@ export function effects(gl) {
     };
     gl.useProgram(passes.sprite.program);
     gl.uniform1i(gl.getUniformLocation(passes.sprite.program, 'sceneDepth'), 4);
-    const pieces = pieceShapes().map(shape => ({...passes.piece, ...layout(shape, {0:3,1:3,7:1}, {...transform,6:4,8:4,9:1})}));
+    // Broken pieces wait for their model. Until then the fight plays without them.
+    let pieces = null;
+    function setPieces({shapes, pictures}) {
+        gl.useProgram(passes.piece.program);
+        ['stuff','relief'].forEach((name, i) => gl.uniform1i(gl.getUniformLocation(passes.piece.program, name), PIECES+i));
+        const textures = pictures.map(picture => {
+            const texture = gl.createTexture();
+            gl.activeTexture(gl.TEXTURE0+PIECES);
+            gl.bindTexture(gl.TEXTURE_2D, texture);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, picture);
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            return texture;
+        });
+        gl.activeTexture(gl.TEXTURE0);
+        pieces = {textures, passes: new Map([...shapes].map(([name, shape]) => [name, {...passes.piece, ...layout(shape, {0:3,1:3,7:3}, {...transform,6:4,8:1})}]))};
+    }
     // Armour shares the box shader, with paint at location 6 per vertex
     // rather than per instance. Reduced builds have no roster module.
     let armour = [];
@@ -512,9 +511,16 @@ export function effects(gl) {
             }
             boxes.push(...b.at, ...axes.flatMap((a, i) => toWorld(a.map(v => v*b.half[i]))), ...b.color, b.glow);
         }
-        const loose = pieces.map(() => []);
-        for (const p of frame.pieces ?? []) loose[p.shape].push(...p.at, ...p.axes.flat(), ...p.paint, p.glow, ...p.core, p.look, p.seed);
-        pieces.forEach((pass, i) => run(pass, loose[i], view, gl.TRIANGLES));
+        if (pieces && frame.pieces?.length) {
+            const loose = new Map([...pieces.passes.keys()].map(name => [name, []]));
+            for (const p of frame.pieces) loose.get(p.shape).push(...p.at, ...p.axes.flat(), ...p.paint, p.glow, p.shade);
+            pieces.textures.forEach((texture, i) => {
+                gl.activeTexture(gl.TEXTURE0+PIECES+i);
+                gl.bindTexture(gl.TEXTURE_2D, texture);
+            });
+            gl.activeTexture(gl.TEXTURE0);
+            for (const [name, pass] of pieces.passes) run(pass, loose.get(name), view, gl.TRIANGLES);
+        }
         const suits = armour.map(() => []);
         // Rounds and grenades without a model are boxes. False means that the
         // models are on their way, so draw nothing yet.
@@ -578,5 +584,5 @@ export function effects(gl) {
         gl.uniform2fv(u.fxBurn, B);
         gl.uniform1i(u.fxScorches, marks.length);
     }
-    return {opaque, shadows, translucent, scene, setRoster};
+    return {opaque, shadows, translucent, scene, setRoster, setPieces};
 }

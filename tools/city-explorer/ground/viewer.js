@@ -1,7 +1,7 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
-import {breakage, loose} from './debris.js';
+import {breakage, breaks, loose} from './debris.js';
 import {propModels} from './props.js';
 import {surfaceMap} from './surfaces.js';
 import {mountGround} from '../playground/ground.js';
@@ -22,7 +22,7 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let look = 'vanilla';
 // False until the model library has loaded, undefined if it could not.
 let units = false;
-let gpu, catalog, model, pack, map, prepared, props, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
+let gpu, catalog, model, pack, map, prepared, props, request, frame, fitZoom, pulse, checkFrame, configure, liftView, pieces;
 
 reducedMotion.onchange = draw;
 function draw() {
@@ -202,6 +202,18 @@ function climate(id) {
 function dress() {
     props[look] ??= propModels(prepared, look);
     gpu.setAtlas({...prepared, vertices: props[look].vertices, surfaces: look === 'enhanced' ? surfaceMap(prepared) : null});
+    if (look === 'enhanced' && breaks(prepared.set.id)) pieces ??= fetchPieces();
+}
+// What Enhanced breaks into, for the tilesets that need it. A fight without the
+// file shows its holes, but nothing lies in them.
+async function fetchPieces() {
+    try {
+        gpu.setPieces(await (await import('./pieces.js')).openPieces());
+        draw();
+    } catch (e) {
+        console.error('The broken pieces could not be loaded.', e);
+        note('Broken pieces could not be loaded. Reload the page to try again.');
+    }
 }
 function chooseLook(name) {
     if (name === look) return;

@@ -110,6 +110,7 @@ function(openapoc_copy_app_data target)
 		COMMAND "${CMAKE_COMMAND}"
 			-D "SRC=${CMAKE_SOURCE_DIR}/data"
 			-D "DST=${_dest}"
+			-D "LOCK=${CMAKE_BINARY_DIR}/copy_bundle_data.lock"
 			-P "${CMAKE_SOURCE_DIR}/cmake/apple/copy_bundle_data.cmake"
 		COMMENT "Copying OpenApoc data into ${target} (excluding ISO)")
 endfunction()

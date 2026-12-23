@@ -2878,5 +2878,5 @@ export function renderer(canvas) {
         lab = next;
         trial = opened;
     }
-    return {setLab, setAtlas, setMap, setRoster: fx.setRoster, setUnits: u => { units = u; }, draw};
+    return {setLab, setAtlas, setMap, setRoster: fx.setRoster, setPieces: fx.setPieces, setUnits: u => { units = u; }, draw};
 }
