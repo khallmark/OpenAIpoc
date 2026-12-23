@@ -5,14 +5,17 @@ import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {chairRuns, placeChair} from './chairs.js';
-import {bindings, copyOf, families, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
+import {bindings, bodyOf, copyOf, families, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
 import {groups, kinds} from './props/enhanced/index.js';
 import {place} from './shapes.js';
+import {loadModels} from './library.js';
 import {damagedInstances, liftSpans, rearFinishes, windowSprites} from './renderer.js';
 import {stage, sample as battleFrame} from './battle.js';
 import {armourMesh} from './effects.js';
 
 const root = new URL('../build/ground-explorer/', import.meta.url);
+await loadModels([...new Set(objects.flatMap(o=>o.model ?? []))],inks,{pictures:false,
+    get:id=>new Uint8Array(readFileSync(new URL(`../models/glb/${id}.glb`,import.meta.url))).buffer});
 const {sets, palette} = JSON.parse(readFileSync(new URL('catalog.json', root)));
 assert.equal(sets.length, 48);
 assert.equal(palette.length, 768);
@@ -172,7 +175,9 @@ for (const object of objects) {
         checkEnhanced(parts,tag,tiles.some(({origin:c})=>c[0]===x && c[1]===y && c[2]===z+1));
         for (const {data} of parts) pieces+=surface(Array.from({length:data.length/24},(_,f)=>[0,8,16].map(j=>data.slice(f*24+j,f*24+j+3))));
     }
-    const scale=object.scale ?? 1, body=surface(shapeOf(object,'enhanced').flatMap(p=>p.faces.map(f=>f.points)))*scale*scale;
+    const {family}=object, scale=object.scale ?? 1;
+    const drawn=family.build ? surface(shapeOf(object,'enhanced').flatMap(p=>p.faces.map(f=>f.points)))*scale*scale : 0;
+    const model=object.model ? surface(bodyOf(object).faces.map(f=>f.corners.map(c=>c.at))) : 0, body=drawn+model;
     assert(pieces/body<1+1e-6 && pieces/body>1-trim-1e-6,`${name}: the pieces cover ${pieces/body} of the body`);
 }
 const placedObjects={}, loose={};
