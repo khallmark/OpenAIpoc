@@ -36,7 +36,7 @@ jobs:
         env:
           CHROMIUM: /usr/bin/google-chrome
         run: >-
-          node --test scene-light.test.mjs settings.test.mjs tour/city.test.mjs playground/shot.test.mjs playground/controls.test.mjs
+          node --test scene-light.test.mjs battle.test.mjs settings.test.mjs tour/city.test.mjs playground/shot.test.mjs playground/controls.test.mjs
           ground/debris.test.mjs ground/lamps.test.mjs ground/slopes.test.mjs ground/stairs.test.mjs ground/surfaces.test.mjs ground/blast.test.mjs
           audit/perf.test.mjs
       - name: Check Pages availability

@@ -182,6 +182,8 @@ function along({points:P,d},s){
 }
 const distance=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);
 
+// How far a building has sunk: 0 standing, 1 down.
+const progress=(b,t)=>t<b.fall?0:Math.min(1,(t-b.fall)/b.span)**2;
 function damageScene(rng,aId=-1,bId=-1,crash=0,scout=null){
  cells??=buildCells();
  const shots=[],effects=[],scars=[],fires=[],falls=[],ruin=new Map();
@@ -190,7 +192,6 @@ function damageScene(rng,aId=-1,bId=-1,crash=0,scout=null){
   if(!b){const it=instances[id];b={id,it,hp:(id===aId?1.6:1)*(6+span(it)*it.radius/60),hits:[],total:0,fall:Infinity,span:1,seed:rng(),burning:false};ruin.set(id,b)}
   return b;
  }
- const progress=(b,t)=>t<b.fall?0:Math.min(1,(t-b.fall)/b.span)**2;
  function solid(x,y,z,t){
   if(z<=.5||x<0||y<0||x>=3200||y>=3200)return {id:-1};
   if(z>=height[(y|0)*3200+(x|0)])return null;
@@ -241,6 +242,11 @@ function damageScene(rng,aId=-1,bId=-1,crash=0,scout=null){
   if(hit.id>=0)damage(hit.id,t,w.damage,pos);
  }
  return {shots,effects,scars,fires,falls,ruin,impact,damage,wreck,topple,solid};
+}
+// The middle of the wall that looks at another building.
+function facing(it,to){
+ const d=Math.hypot(to.x-it.x,to.y-it.y)||1,k=Math.min(1,it.radius*.7/d);
+ return [it.x+(to.x-it.x)*k,it.y+(to.y-it.y)*k,it.low+span(it)*.5];
 }
 // Script the engagement: a Scout bombards the tallest downtown tower until
 // it falls, interceptors arrive, stray fire chews the skyline, and the downed
@@ -376,8 +382,10 @@ function stage(seed){
  const target=wreck(bId);
  target.total=Math.max(target.total,target.hp);target.hits.push([crash,target.total]);
  if(target.fall===Infinity)topple(target,crash+.35);
- for(const [id,b] of [...ruin])if(b.fall===Infinity&&Math.hypot(b.it.x-B.x,b.it.y-B.y)<90)damage(id,crash+.2,b.hp*.5,[b.it.x,b.it.y,b.it.low+span(b.it)*.5]);
- fires.push({t0:crash+.2,t1:Infinity,pos:[...wreckage],size:9,seed:rng()*1e9|0});
+ // The Scout tears the tower open before it falls.
+ target.open=crash;
+ for(const [id,b] of [...ruin])if(b.fall===Infinity&&Math.hypot(b.it.x-B.x,b.it.y-B.y)<90)damage(id,crash+.2,b.hp*.5,facing(b.it,B));
+ fires.push({t0:crash+.2,t1:Infinity,pos:[...wreckage],size:9,seed:rng()*1e9|0,rides:target});
  for(const b of ruin.values())b.hits.sort((a,b)=>a[0]-b[0]);
  effects.sort((a,b)=>a.t-b.t);
  return {seed,A,B,aId,bId,crafts,scout,xcom,doom,crash,shots,effects,scars,fires,falls,ruin,bomb};
@@ -477,8 +485,9 @@ const streak=(p,o,w,px,rgb,a,cover=0)=>put(true,p[0],p[1],p[2],w,o[0],o[1],o[2],
 function sphere(s,i){const z=rnd(s,i,1)*1.5-.5,a=rnd(s,i,2)*6.2832,r=Math.sqrt(1-z*z);return [r*Math.cos(a),r*Math.sin(a),z]}
 function burst(e,age,lights){
  const B=e.blast,r=B.r*e.scale,L=B.life,p=e.pos,s=e.seed;
- if(age<L*1.3)lights.push([...p,r*6,B.light.map(c=>c*1.6*(1-age/(L*1.3)))]);
- if(age<.2)sprite(true,p,r*(1.3+3*age),18,B.flash,.8*(1-age/.2),0);
+ // The light peaks with the flash, then follows the fire down.
+ if(age<L*1.3)lights.push([...p,r*6,B.light.map(c=>c*2.2*(1-age/(L*1.3))**2)]);
+ if(age<.14)sprite(true,p,r*(1.3+4*age),18,B.flash,.9*(1-age/.14),0);
  // Blue like the shield in models/effects.js. Its reference is the battlescape's
  // DOODAD_27_SHIELD; no City sprite of a shield is known.
  if(e.shield&&age<.5)sprite(true,p,e.shield===true?24:e.shield,10,[.24,.61,1],.8*(1-age/.5),4);
@@ -526,23 +535,42 @@ function burst(e,age,lights){
   sprite(true,p,r*(1+(i+1)*3*Math.sqrt(a)),12,B.ringColor||[1,.65,.3],.6*(1-a),4);
  }
 }
+// How high a fire burns: it catches, stands, then sinks to embers. Larger
+// fires last longer. `heat` outlives the flames and goes cold with the embers.
+const burning=f=>6+f.size;
+const flame=(f,age)=>smooth(age/.6)*(1-smooth((age/burning(f)-.55)/.45));
+const heat=(f,age)=>smooth(age/.6)*(1-smooth((age/burning(f)-1)/.8));
 function burn(f,t,lights){
- if(t<f.t0)return;
- const s=f.seed,p=f.pos,size=f.size,stop=Math.min(t,f.t1);
- lights.push([p[0],p[1],p[2]+size,size*11,[1,.45,.12].map(c=>c*(.75+.25*Math.sin(t*13+s%7))*(t<f.t1?1:Math.max(0,1-(t-f.t1)))) ]);
+ const s=f.seed,size=f.size,total=t-f.t0,out=t<f.t1?1:Math.max(0,1-(t-f.t1));
+ if(total<0||total>burning(f)*1.8+6)return;
+ // A fire on a falling building comes down with it.
+ const at=t=>{const [x,y,z]=f.pos,foot=f.rides?.it.low+4;return [x,y,f.rides?foot+(z-foot)*(1-progress(f.rides,t)):z]};
+ const p=at(t),high=flame(f,total),warm=heat(f,total),stop=Math.min(t,f.t1);
+ const glow=(.18*warm+.82*high)*out;
+ if(glow>.01)lights.push([p[0],p[1],p[2]+size,size*11,[1,.45,.12].map(c=>c*(.75+.25*Math.sin(t*13+s%7))*glow)]);
  for(let k=Math.max(0,Math.ceil((t-.9-f.t0)*14));k<=Math.floor((stop-f.t0)*14);k++){
-  const age=t-f.t0-k/14,a=age/.9;
-  sprite(true,[p[0]+(rnd(s,k)-.5)*size*1.3+age*3,p[1]+(rnd(s,k,1)-.5)*size*1.3-age*2,p[2]+age*size*3],size*(1-.5*a)+.4,4,[1,1,1],1,1,a,k%97,rnd(s,k,2)*6);
+  const age=t-f.t0-k/14,a=age/.9,h=flame(f,k/14),p=at(f.t0+k/14);
+  // Fewer and smaller tongues as it sinks.
+  if(rnd(s,k,5)>h*1.4)continue;
+  const w=size*(.35+.65*h);
+  sprite(true,[p[0]+(rnd(s,k)-.5)*w*1.3+age*3,p[1]+(rnd(s,k,1)-.5)*w*1.3-age*2,p[2]+age*w*3],w*(1-.5*a)+.4,4,[1,1,1],1,1,a,k%97,rnd(s,k,2)*6);
+ }
+ const embers=(1-high)*warm*out*smooth(total/burning(f)*3-1);
+ if(embers>.02)for(let i=0;i<14;i++){
+  const beat=.55+.45*Math.sin(t*(1.5+2*rnd(s,i,6))+i*2.4);
+  sprite(true,[p[0]+(rnd(s,i,7)-.5)*size*1.8,p[1]+(rnd(s,i,8)-.5)*size*1.8,p[2]+rnd(s,i,9)*size*.5],size*(.12+.14*rnd(s,i,10)),1.6,[1,.3,.06],embers*beat,0);
  }
  for(let k=Math.max(0,Math.ceil((t-6-f.t0)*5));k<=Math.floor((stop-f.t0)*5);k++){
-  const age=t-f.t0-k/5,life=6,grey=.14+.18*age/life;
-  sprite(false,[p[0]+age*6+(rnd(s,k,3)-.5)*size,p[1]-age*3,p[2]+size+age*10],size*(1.1+age*.9),3,[grey,grey,grey*1.05],.55*(1-age/life)*Math.min(1,age*2),2,0,k%89,rnd(s,k,4)*6);
+  const age=t-f.t0-k/5,life=6,grey=.14+.18*age/life,h=heat(f,k/5),p=at(f.t0+k/5);
+  // Thickest while the flames die, then it thins out with the embers.
+  if(rnd(s,k,11)>h*1.5)continue;
+  sprite(false,[p[0]+age*6+(rnd(s,k,3)-.5)*size,p[1]-age*3,p[2]+size+age*10],size*(1.1+age*.9),3,[grey,grey,grey*1.05],(.4+.25*h*(1-flame(f,k/5)))*(1-age/life)*Math.min(1,age*2),2,0,k%89,rnd(s,k,4)*6);
  }
 }
 function topple(b,t,lights){
  const age=t-b.fall,it=b.it,s=Math.floor(b.seed*1e9),r=it.radius;
  if(age<0||age>12)return;
- if(age<.8)lights.push([it.x,it.y,it.low+span(it)*.4,r*5,[1,.6,.3].map(c=>c*2*(1-age/.8))]);
+ if(age<.8)lights.push([it.x,it.y,it.low+span(it)*.4,r*5,[1,.6,.3].map(c=>c*2*(1-age/.8)**2)]);
  for(let i=0;i<40;i++){
   const a=age-rnd(s,i)*1.2,life=7;if(a<0||a>life)continue;
   const angle=i/40*6.2832+rnd(s,i,1),reach=r*(.5+.7*rnd(s,i,2))+a*14*(1-a/14);
@@ -574,7 +602,7 @@ function stageCity(){
  let signature=0;
  const texel=new Float32Array(4);
  for(const [id,b] of scene.ruin){
-  const it=b.it,c=t<b.fall?0:Math.min(1,(t-b.fall)/b.span)**2;
+  const it=b.it,c=progress(b,t);
   let total=0;for(const [when,sum] of b.hits)if(when<=t)total=sum;
   const harm=t>=b.fall?1:Math.min(1,total/b.hp);
   signature+=Math.round(c*6);
@@ -619,7 +647,11 @@ function stageCity(){
   gl.activeTexture(gl.TEXTURE0);
  }
  gl.uniform4fv(uniform('blasts'),data);gl.uniform1i(uniform('blastCount'),scars.length);
- gl.uniform4f(uniform('blastBox'),...box);gl.uniform1f(uniform('battleTime'),t);
+ gl.uniform4f(uniform('blastBox'),...box);
+ const opened=intact?[]:scene.falls.filter(b=>t>=(b.open??b.fall)).sort((a,b)=>span(b.it)*b.it.radius-span(a.it)*a.it.radius).slice(0,8);
+ gl.uniform1i(uniform('openedCount'),opened.length);
+ if(opened.length)gl.uniform4fv(uniform('opened'),opened.flatMap(({it})=>[it.x,it.y,it.radius+4,it.low]));
+ gl.uniform1f(uniform('battleTime'),t);
  // Particles and lights come from the same moment. Gather them once per frame.
  alphaCount=addCount=0;
  if(!intact){
@@ -845,7 +877,7 @@ function closeBattle(keepPanel=false){
   gl.texSubImage2D(gl.TEXTURE_2D,0,index%2048,index>>11,1,1,gl.RGBA,gl.FLOAT,texel);
  }
  harmCache.clear();lastBake=-1;scarKey=-1;
- gl.uniform1i(uniform('blastCount'),0);
+ gl.uniform1i(uniform('blastCount'),0);gl.uniform1i(uniform('openedCount'),0);
  alphaCount=addCount=0;update();
 }
 function battleKey(e){
@@ -868,4 +900,10 @@ window.addEventListener('resize',()=>{if(battleOn && cameraName!=='free' && unto
 window.cityBattle={open:openBattle,seek,camera:battleCamera,play,
  // Draw this moment now and wait for the GPU; returns milliseconds.
  render(){clearTimeout(settle);queued=false;const t0=performance.now();draw();gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));return performance.now()-t0},
-get time(){return battleT},get scene(){return scene}};
+get time(){return battleT},get scene(){return scene},
+ // How many sprites of each layer the last frame drew.
+ get layers(){
+  const names=['glow','fire','smoke','streak','ring','debris','dust'],count=Object.fromEntries(names.map(n=>[n,0]));
+  for(const [buffer,n] of [[alphaBuffer,alphaCount],[glowBuffer,addCount]])for(let i=0;i<n;i++)count[names[buffer[i*16+12]]]++;
+  return {...count,light:sceneLight.lights.length};
+ }};
