@@ -150,6 +150,11 @@ uv run tools/bake_battle3d.py cd.iso build/mods/live3d/battle
 uv run tools/bake_battle_models.py build/mods/live3d/battle/models.dat
 ```
 
+People, aliens and items also switch between the levels in their GLBs. The tactical camera
+has no perspective, so every copy of a model has the same level. Bodies that others step
+on are always measured at full detail. Bake `models.dat` again after an update: the module
+stays Classic with a pack of another format.
+
 Z and X turn the view, R and F tilt it, the wheel zooms, T restores the classic angle,
 B hides the walls and G switches to Classic and back within a battle. E still ends the
 turn. The view stays Classic when a tileset or model is missing. A

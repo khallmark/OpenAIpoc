@@ -1,5 +1,6 @@
 #include "game/ui/tileview/live3d/people.h"
 #include "game/ui/tileview/explorergl.h"
+#include "game/ui/tileview/live3d/levels.h"
 #include "unitshaders.h"
 #include <algorithm>
 #include <boost/property_tree/json_parser.hpp>
@@ -99,7 +100,7 @@ People::People(const std::string &pack) : file(pack, std::ios::binary)
 	std::istringstream stream(text);
 	Tree data;
 	boost::property_tree::read_json(stream, data);
-	if (data.get<int>("format") != 1)
+	if (data.get<int>("format") != 2)
 		return;
 	names = row<std::string>(data.get_child("names"));
 	auto readClips = [&](const Tree &from, std::map<std::string, Clip> &to)
@@ -146,12 +147,14 @@ People::People(const std::string &pack) : file(pack, std::ios::binary)
 			                       std::stoi(v.at(2)),
 			                       std::stoi(v.at(3)),
 			                       std::stoi(v.at(4)),
-			                       n(5) != 0,
-			                       {n(6), n(7), n(8)},
-			                       {n(9), n(10)},
-			                       {n(11), n(12), n(13)},
-			                       n(14)});
+			                       std::stoi(v.at(5)),
+			                       n(6) != 0,
+			                       {n(7), n(8), n(9)},
+			                       {n(10), n(11)},
+			                       {n(12), n(13), n(14)},
+			                       n(15)});
 		}
+		model.errors = row<float>(entry.get_child("errors"));
 		// What is seen through goes last.
 		std::stable_partition(model.parts.begin(), model.parts.end(),
 		                      [](const Part &p) { return p.opacity >= 1; });
@@ -666,7 +669,7 @@ const People::Relief &People::relief(const OABattleUnit &u, const Outfit &outfit
 			return;
 		for (const auto &part : model.parts)
 		{
-			if (only && part.name != only)
+			if (part.level || (only && part.name != only))
 				continue;
 			std::vector<glm::mat4> bones;
 			if (part.skin < 0)
@@ -745,7 +748,7 @@ void People::render(Model &model, const Pose &pose, const glm::mat4 &place, floa
 	int bound = -2;
 	for (const auto &part : model.parts)
 	{
-		if (only && part.name != only)
+		if (part.level != model.level || (only && part.name != only))
 			continue;
 		if (part.skin != bound && part.skin >= 0)
 		{
@@ -938,6 +941,9 @@ bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> si
 		glUniform4fv(at("nearbyColor"), lights, fx.tints.data());
 		glUniform3fv(at("nearbyTail"), lights, fx.tails.data());
 	}
+	// A unit of the library is as long as a texel of the map.
+	for (auto &[id, model] : models)
+		model.level = chooseLevel(model.errors, camera.zoom, model.level);
 	lying.clear();
 	for (int i = 0; i < frame.unitCount; i++)
 	{

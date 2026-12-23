@@ -361,7 +361,8 @@ static bool checkScene(const char *path)
 	return true;
 }
 
-// A green floor and a red square that lies flat, 20 library units above the feet of a unit.
+// A green floor and a red square that lies flat, 20 library units above the feet of a unit. From
+// afar the square is blue, with an error of .6 units.
 static void writeBattle(const std::filesystem::path &directory)
 {
 	std::filesystem::create_directories(directory / "battle");
@@ -385,9 +386,10 @@ static void writeBattle(const std::filesystem::path &directory)
 	write(tiles, tileset);
 
 	const std::string unit =
-	    R"({"format":1,"names":["root"],"clips":{},"models":{"test":{"kind":"alien","art":"",)"
+	    R"({"format":2,"names":["root"],"clips":{},"models":{"test":{"kind":"alien","art":"",)"
 	    R"("rig":"","hands":1,"nodes":[[0,-1,0,0,0,0,0,0,1,1,1,1]],"skins":[],)"
-	    R"("parts":[["body",0,-1,0,6,0,1,0,0,0,1,0,0,0,1]],"clips":{},"vertices":[0,4],)"
+	    R"("parts":[["body",0,0,-1,0,6,0,1,0,0,0,1,0,0,0,1],)"
+	    R"(["body",1,0,-1,0,6,0,0,0,1,0,1,0,0,0,1]],"errors":[0.6],"clips":{},"vertices":[0,4],)"
 	    R"("indices":[256,6],"pictures":[280,0],"covers":["AGENTTYPE_TEST"]}}})";
 	std::ofstream models(directory / "battle/models.dat", std::ios::binary);
 	write(models, std::vector<uint32_t>{uint32_t(unit.size())});
@@ -463,7 +465,21 @@ static bool checkBattle(const char *path)
 		TEST_REQUIRE(unit.drawn == OA_DRAWN_MODEL && red[0] > 2 * red[1] && red[0] > 2 * red[2],
 		             "Expected the red model above the unit's feet: {0} {1} {2}", red[0], red[1],
 		             red[2]);
-		const int before = floor[0];
+		// The simpler shape serves up to 1.25 pixels to a unit, and takes over again below 1.09.
+		const std::pair<double, bool> zooms[] = {{1.2, false}, {1.1, false}, {1.07, true},
+		                                         {1.2, true},  {1.3, false}, {1.2, false}};
+		for (auto [zoom, simpler] : zooms)
+		{
+			frame.scale = zoom * std::sqrt(2.);
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image), "Every zoom must draw");
+			const auto pixel = at(80, 60 - int(24 * zoom));
+			TEST_REQUIRE((pixel[2] > pixel[0]) == simpler && pixel[1] < pixel[0] + pixel[2],
+			             "Expected the {0} shape at {1} pixels to a unit: {2} {3} {4}",
+			             simpler ? "simpler" : "full", zoom, pixel[0], pixel[1], pixel[2]);
+		}
+		frame.scale = 2;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image), "The first view must draw again");
+		const int before = at(30, 60)[0];
 		const OAShot shot{{0, 96, 2}, {192, 96, 2}, {1, 0, 0}, 4};
 		const OACloud smoke{OA_SMOKE, {96, 140, 2}, 12, {.5f, .5f, .5f}, 1, .5f, .5f};
 		const OALight light{{40, 150, 8}, {0, 0, 0}, {1, .2f, .1f}, 90};

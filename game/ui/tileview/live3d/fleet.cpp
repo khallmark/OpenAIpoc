@@ -1,6 +1,7 @@
 #include "game/ui/tileview/live3d/fleet.h"
 #include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/explorergl.h"
+#include "game/ui/tileview/live3d/levels.h"
 #include "modelshaders.h"
 #include <algorithm>
 #include <cmath>
@@ -18,11 +19,6 @@ namespace
 constexpr int SUN = 2, BASE = 11, SURFACE = 12, BUMPS = 15;
 constexpr int SMALL_PICTURE = 128;
 constexpr int CLOSE_MODELS = 8;
-// Where the simpler shape would show: its error in pixels.
-constexpr double VISIBLE_ERROR = .75;
-// A simpler shape must beat that by this much, so that a view at the limit does not flicker.
-// Keep both as they are in models/tiers.js.
-constexpr double HOLD_LEVEL = 1.15;
 
 // The shapes of light. Jet is one unit long and points along -Z from the origin.
 enum Shape
@@ -179,11 +175,18 @@ Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 		else if (kind == "part" && model)
 		{
 			Part p;
-			row >> p.level >> p.error >> p.first >> p.count >> p.textured >> p.color[0] >>
+			float error = 0;
+			row >> p.level >> error >> p.first >> p.count >> p.textured >> p.color[0] >>
 			    p.color[1] >> p.color[2] >> p.metalRough[0] >> p.metalRough[1] >> p.glow[0] >>
 			    p.glow[1] >> p.glow[2] >> p.works >> p.move;
-			good = p.move >= 0 && p.move <= int(model->moves.size()) && p.first >= 0 &&
-			       p.count >= 0 && p.first + p.count <= model->indexCount;
+			good = p.level >= 0 && p.level < 16 && p.move >= 0 &&
+			       p.move <= int(model->moves.size()) && p.first >= 0 && p.count >= 0 &&
+			       p.first + p.count <= model->indexCount;
+			if (good && p.level)
+			{
+				model->errors.resize(std::max(model->errors.size(), size_t(p.level)), INFINITY);
+				model->errors[p.level - 1] = error;
+			}
 			model->parts.push_back(p);
 		}
 		else if (kind == "slot" && model)
@@ -430,20 +433,10 @@ bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &gr
 	// The hull is mount -1. Another model on the same mount starts afresh.
 	auto level = [&](const Model &model, int mount)
 	{
-		const auto simplest = [&](double limit)
-		{
-			int best = 0;
-			for (const auto &part : model.parts)
-				if (part.error * scale <= limit)
-					best = std::max(best, part.level);
-			return best;
-		};
-		int best = simplest(VISIBLE_ERROR);
 		auto &[drawn, last] = known.second[mount];
-		if (object.id && drawn == &model && best > last)
-			best = std::max(last, simplest(VISIBLE_ERROR / HOLD_LEVEL));
+		last = chooseLevel(model.errors, scale, object.id && drawn == &model ? last : -1);
 		drawn = &model;
-		return last = best;
+		return last;
 	};
 	// Library axes: X to port, Y up and the nose along Z. See craft.js.
 	const float a = object.facing + float(City3D::pi), u = cos(a), v = sin(a);
