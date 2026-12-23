@@ -88,3 +88,13 @@ export function smooth(table,v) {
     const [a,b,c,d]=[i-2,i-1,i,i+1].map(j=>table[Math.max(0,Math.min(n,j))]), t=Math.max(0,Math.min(1,(v-b[0])/(c[0]-b[0])));
     return b.map((x,k)=>x+t/2*(c[k]-a[k]+t*(2*a[k]-5*x+4*c[k]-d[k]+t*(3*x-a[k]-3*c[k]+d[k]))));
 }
+
+// The `cells` of an object drawn as a plan: one text for each floor, with the
+// sprite numbers of a row side by side and a dot where the maps have none.
+export function grid(prefix, ...floors) {
+    const cells={};
+    floors.forEach((floor,z)=>floor.trim().split('\n').forEach((row,y)=>row.trim().split(/\s+/).forEach((n,x)=>{
+        if (n!=='.') (cells[prefix+n]??=[]).push([x,y,z]);
+    })));
+    return cells;
+}
