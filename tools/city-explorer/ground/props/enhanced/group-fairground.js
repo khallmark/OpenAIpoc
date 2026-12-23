@@ -1,10 +1,32 @@
-// Fairground and stage pieces. The shapes are GLBs from models/source/. Each is
+// Fairground and stage pieces, and the big generator. The shapes are GLBs from models/source/. Each is
 // built from its storey's own zero, so every copy names its height.
 const turned=(tags,at)=>Object.entries(tags).map(([tag,yaw])=>({cells:{[tag]:[0,0,0]},yaw,at}));
 const middle=[12,12,0];
+const quarters=sides=>Object.entries(sides).flatMap(([side,tags])=>tags.map((tag,i)=>
+    ({model:`generator-${side}-${['front','middle','back'][i]}`,cells:{[tag]:[0,0,0]},at:middle})));
 
 export default {
-    runs:{8:'228:08F94-100',10:'408:10F235-248',11:'115:11F10'},
+    runs:{1:'163:01F1-12',
+        2:'202:01F1-12',
+        3:'85:01F1-9 96:01F12',
+        4:'158:01F1-9 169:01F12',
+        5:'155:01F1-12',
+        7:'245:01F1-9 256:01F12',
+        8:'228:08F94-100',
+        10:'408:10F235-248 217:01F1-12',
+        11:'107:01F1-8 115:11F10 116:01F10-12',
+        12:'195:01F1-9 206:01F12',
+        15:'160:01F1-12',
+        18:'102:01F1-12',
+        19:'116:01F1-12',
+        21:'154:01F1 155:01F4 156:01F7 157:01F10',
+        22:'181:01F1-12',
+        23:'192:01F1-12',
+        25:'105:01F1-12',
+        26:'123:01F1-12',
+        27:'187:01F1 189:01F4',
+        32:'102:01F1-12',
+        33:'105:01F1-12'},
     kinds:[{
         name:'Port pylon base',
         placed:53,
@@ -50,9 +72,16 @@ export default {
         model:'ring-goal-leg',
         copies:[{cells:{'10F243':[0,0,0]},at:[9,3,0]},{cells:{'10F248':[0,0,0]},at:[11,2.2,0]}],
     },{
-        name:'Park generator end',
-        placed:9,
-        model:'park-generator-end',
-        copies:[{cells:{'11F10':[0,0,0]},at:middle}],
+        // The big generator is four quarters round a shaft, and its middle repeats.
+        // The two lower left models also stand in the escalators' group.
+        name:'Big generator, upper half',
+        placed:2383,
+        hangs:true,
+        copies:quarters({'upper-right':['01F1','01F2','01F3'],'upper-left':['01F4','01F5','01F6']}),
+    },{
+        name:'Big generator, lower half',
+        placed:1747,
+        copies:[...quarters({'lower-right':['01F7','01F8','01F9'],'lower-left':['01F10','01F11','01F12']}),
+            {model:'generator-lower-right-back',cells:{'11F10':[0,0,0]},at:middle}],
     }],
 };
