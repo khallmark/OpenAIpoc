@@ -1408,12 +1408,19 @@ const dayRigs = {city:{...rigs.city,...daylight}, ufo:{...rigs.ufo,...daylight}}
 
 // Batch offsets, lift spans and hits all refer to the same baked slots.
 // Hide a destroyed part above every floor without changing its neighbours.
-export function damagedInstances(instances, removed) {
-    if (!removed.size) return instances;
+// Rubble in `shown` takes the place of the part it was.
+export function damagedInstances(instances, removed, shown=[]) {
+    if (!removed.size && !shown.length) return instances;
     const cells = instances.slice();
     for (const i of removed) cells[4*i+2] = 65535;
+    for (const {batch} of shown) cells[batch.offset/2+2] = batch.z;
     return cells;
 }
+// Rubble lies where a blast destroyed a part, until the floor under it goes too.
+export const rubble = (wrecks=[], blasted, removed) => wrecks.filter(({part, floor}) => blasted.has(part) && !removed.has(floor));
+// The tracers sort every place once per map, so they start with all rubble shown.
+const withRubble = map => map.wrecks?.length ? {...map, instances:damagedInstances(map.instances, new Set(), map.wrecks),
+    batches:[...map.batches, ...map.wrecks.map(w => w.batch)]} : map;
 
 // A draw can contain fans with different ceilings. Keep adjacent fans
 // instanced only when their entire paths match, including in Solo mode.
@@ -2139,7 +2146,7 @@ export function renderer(canvas) {
         }
         upload(paneCells, data);
     }
-    let map, shadowKey, solid, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
+    let map, shadowKey, standing, solid, glass, framedGlass, lifts, fans, parts, cells, savedView, tops, hull, skyReady, hidden;
     const intact = new Set();
     // Light from a storm reaches a room only near glazing in an outside wall:
     // on the map edge or facing a column open to the sky.
@@ -2277,14 +2284,13 @@ export function renderer(canvas) {
     }
     function setMap(scene) {
         map = scene;
-        solid = plainFloors(scene, setId).filter(b=>!b.glass);
+        standing = plainFloors(scene, setId).filter(b=>!b.glass);
         glass = scene.batches.filter(b=>b.glass && b.effect!=='joined').map(b=>{
             const shell=curvedShell(setId,scene.instances[b.offset/2+3]);
             const sprite = scene.instances[b.offset/2+3]>>3;
             return {...b, shell, even:evenDither(sprite), sheet:b.effect==='membrane' ? [0,0,0] : sheetColor(sprite)};
         });
         framedGlass = glass.filter(b=>!b.shell);
-        parts = solid.concat(glass);
         moving = scene.moving ?? [];
         storm.next = 0;
         storm.hullNext = 0;
@@ -2293,16 +2299,19 @@ export function renderer(canvas) {
         upload(rears, behind);
         expandPanes(behind);
         hidden = null;
-        trial?.tracer.load(model, scene);
-        hide(intact);
+        trial?.tracer.load(model, withRubble(scene));
+        hide(intact, intact);
     }
-    function hide(removed) {
+    function hide(removed, blasted) {
         if (hidden?.size===removed.size && [...removed].every(i=>hidden.has(i))) return;
         // Without earlier damage to compare with, the map itself is new.
         const changed = hidden && [...new Set([...hidden, ...removed])].filter(i => hidden.has(i) !== removed.has(i))
             .map(i => [...map.instances.subarray(4*i, 4*i+3)]).filter(([,,z]) => z < map.size[2]);
         hidden = removed;
-        cells = damagedInstances(map.instances, removed);
+        const shown = rubble(map.wrecks, blasted, removed);
+        solid = shown.length ? standing.concat(shown.map(w => w.batch)) : standing;
+        parts = solid.concat(glass);
+        cells = damagedInstances(map.instances, removed, shown);
         lifts = liftSpans({...map, instances:cells});
         fans = rotor ? lifts.map(span=>({...span,...rotor})) : [];
         savedView = shadowKey = null;
@@ -2574,7 +2583,7 @@ export function renderer(canvas) {
 
     function draw(camera, time) {
         if (!map) return;
-        hide(camera.fx?.removed ?? intact);
+        hide(camera.fx?.removed ?? intact, camera.fx?.blasted ?? intact);
         const {yaw, pitch, zoom, x, y, level, solo, walls, mode, split} = camera;
         const w = canvas.clientWidth, h = canvas.clientHeight;
         // Phones and tablets keep about 2.2 million shaded pixels. That is
@@ -2953,7 +2962,7 @@ export function renderer(canvas) {
         const opened = next.open(gl, fragment);
         if (art) opened.art.adopt(artwork, materials, art.width, art.height);
         if (map) {
-            opened.tracer.load(model, map);
+            opened.tracer.load(model, withRubble(map));
             opened.tracer.place(cells, rearSprites);
         }
         lab = next;

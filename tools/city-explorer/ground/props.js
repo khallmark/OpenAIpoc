@@ -12,6 +12,7 @@ import plants from './props/plants.js';
 import decor from './props/decor.js';
 import {enhance, enhanceWhole, glowOf} from './enhanced.js';
 import {groups, kinds} from './props/enhanced/index.js';
+import {wreckModels, wrecksOf} from './wrecks.js';
 
 export const families=[office,tables,seating,washroom,machines,plants,decor].flat();
 const copies=new Map(families.flatMap(f=>Object.entries(f.tags).map(([tag,copy])=>[tag,{...copy,family:f}])));
@@ -235,12 +236,35 @@ export function wholes({size:[w,h],instances}, tags) {
     return found;
 }
 
+const heap=model=>enhanceWhole(null,{name:'Rubble',span:[1,1,1]},[[0,0,0]],bodyOf({model,family:{},span:[1,1,1]}))[0];
+// The rubble of each part that leaves some. It takes an instance after those of
+// the map, hidden until renderer.js finds the part destroyed and its floor intact.
+// Sprite 8191 is no sprite, so nothing takes the rubble for the lamp it once was.
+function wrecksIn({instances,size:[w,h]}, remains, heaps) {
+    const floors=new Map(), wrecks=[], extra=[];
+    const cell=i=>instances[i]+w*(instances[i+1]+h*instances[i+2]);
+    for (let i=0;i<instances.length;i+=4) if (!(instances[i+3]&3)) floors.set(cell(i),i/4);
+    for (let i=0;i<instances.length;i+=4) {
+        const mesh=(instances[i+3]&3)===3 && heaps.get(remains.get(instances[i+3]>>3)), floor=floors.get(cell(i));
+        if (!mesh || floor===undefined) continue;
+        const [x,y,z]=instances.subarray(i,i+3);
+        wrecks.push({part:i/4,floor,batch:{z,start:mesh.start,count:mesh.count,copies:1,offset:2*(instances.length+extra.length)}});
+        extra.push(x,y,65535,8191*8+3);
+    }
+    if (!wrecks.length) return {wrecks,instances};
+    const all=new Uint16Array(instances.length+extra.length);
+    all.set(instances);
+    all.set(extra,instances.length);
+    return {wrecks,instances:all};
+}
+
 // Only the GPU sees the extra geometry, once per sprite regardless of room size.
 export function propModels({set,vertices,atlas}, style='vanilla') {
     const list=bindings(set.id.slice(0,2),style), tags=new Map(list);
-    if (!list.length) return {vertices,scene:map=>map};
+    const remains=style==='enhanced' ? wrecksOf(set.id) : new Map();
+    if (!list.length && !remains.size) return {vertices,scene:map=>map};
     const models=new Map(), meshes=new Map(), chunks=[];
-    const coats=arrange(style==='enhanced' ? modelsOf(set.id).filter(id=>modelOf(id)?.coat) : []), places=[];
+    const coats=arrange(style==='enhanced' ? [...modelsOf(set.id),...wreckModels(set.id)].filter(id=>modelOf(id)?.coat) : []), places=[];
     let size=vertices.length;
     const add=parts=>({glow:style==='enhanced' ? glowOf(parts,inks) : null,parts:parts.map(({data,motion,model,coat})=>{
         const spot=coats.spots.get(model);
@@ -263,6 +287,8 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         if (!object.model || modelOf(object.model)) meshes.set(object,piecesOf(object).map(add));
         else if (style==='enhanced') meshes.set(object,object.tiles.map(()=>unseen));
     }
+    // A heap that is still loading is left out, since nothing shows it yet.
+    const heaps=new Map([...new Set(remains.values())].filter(modelOf).map(model=>[model,add(heap(model)).parts[0]]));
     const data=new Float32Array(size);
     data.set(vertices);
     for (const [at,values] of chunks) data.set(values,at);
@@ -318,7 +344,7 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         // A row of lamps shares its light, or the overlap would wash out the room.
         for (const glow of glows) glow.crowd=glows.reduce((sum,{position})=>
             sum+Math.max(0,1-Math.hypot(...position.map((v,k)=>v-glow.position[k]))/glow.radius),0);
-        return {...map,batches,moving,glows,empty};
+        return {...map,batches,moving,glows,empty,...wrecksIn(map,remains,heaps)};
     }
     return {vertices:data,scene,coat,coats};
 }

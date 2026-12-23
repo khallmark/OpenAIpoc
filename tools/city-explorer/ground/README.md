@@ -231,6 +231,11 @@ pieces than boxes, and they can't change what breaks or when: `debris.test.mjs`
 checks both. All other tilesets still break into boxes. To add one, list its
 sprites by material at the top of `debris.js`.
 
+In Enhanced, a prop that a blast destroys leaves the rubble the game names for it.
+`wrecks.js` lists the furniture in 13 tilesets whose rubble has a library model. It
+stays until the floor under it goes. A prop that falls with a collapsing building
+leaves none, and neither does one whose rubble has no model yet.
+
 Whole objects, such as the four-poster bed, the red car and the two-floor park
 statue, are in the enhanced set only. Each file lists its `copies`: the tag and
 offset of every tile in `cells`, and a `yaw` when the same object also faces another

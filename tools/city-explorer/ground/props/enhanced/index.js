@@ -76,6 +76,7 @@ export const groups=[
 ];
 
 export const kinds=new Map([
+    {name:'Rubble'}, // Placed by wrecks.js.
     filingCabinet, bookcase, deskDrawerEnd, deskLegEnd, steelTable, steelShelfTable,
     roundTable, roundStool, whiteSideChair, giltDiningChair, parkBench, coatStand,
     toilet, litterBin, washbasin, payphone, photocopier, kitchen,

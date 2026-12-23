@@ -4,6 +4,7 @@ import {stage, sample} from './battle.js';
 import {breakage, loose} from './debris.js';
 import {inks, modelsOf, propModels} from './props.js';
 import {loadModels} from './library.js';
+import {wreckModels} from './wrecks.js';
 import {surfaceMap} from './surfaces.js';
 import {mountGround} from '../playground/ground.js';
 let range;
@@ -207,7 +208,7 @@ function dress() {
 // Library models arrive after the map. Their places stay empty until then, and
 // when one cannot be loaded the page says so.
 async function fetchProps(wanted) {
-    const {added, failed} = await loadModels(modelsOf(wanted.set.id), inks);
+    const {added, failed} = await loadModels([...modelsOf(wanted.set.id), ...wreckModels(wanted.set.id)], inks);
     if (prepared !== wanted) return;
     if (added) delete props.enhanced;
     if (look !== 'enhanced') return;

@@ -7,6 +7,10 @@ import {gunzipSync} from 'node:zlib';
 import {RISE, sample, stage, world} from './battle.js';
 import {breakage, loose} from './debris.js';
 import {decode} from './decode.js';
+import {loadModels} from './library.js';
+import {inks, propModels} from './props.js';
+import {damagedInstances, rubble} from './renderer.js';
+import {wreckModels, wrecksOf} from './wrecks.js';
 
 function open(id) {
     const raw = gunzipSync(readFileSync(new URL(`../scenes/ground-${id}.bin`, import.meta.url)));
@@ -135,4 +139,38 @@ test('boards take their color from the floor they were', () => {
         .filter(p => p.material==='wood' && !p.piles && p.scale[0]===1);
     assert(boards.length > 50);
     for (const {paint: [r, , b]} of boards) assert(r > 2*b, `a board is ${r.toFixed(2)} red, ${b.toFixed(2)} blue`);
+});
+
+test('a blasted prop leaves rubble until its floor goes', async () => {
+    const file = id => new Uint8Array(readFileSync(new URL(`../models/glb/${id}.glb`, import.meta.url))).buffer;
+    await loadModels(wreckModels(police.set), inks, {pictures: false, get: file});
+    const {map} = police, scene = propModels({...police, set: {id: police.set}}, 'enhanced').scene(map), d = map.size[2];
+    const leaves = wrecksOf(police.set), {parts, cell} = world(map), size = map.instances.length;
+    const lying = (tl, t) => {
+        const {removed, blasted} = sample(tl, t), cells = damagedInstances(scene.instances, removed, rubble(scene.wrecks, blasted, removed));
+        return new Set(Array.from({length: (cells.length-size)/4}, (_, i) => cells.subarray(size+4*i, size+4*i+3)).filter(at => at[2] < d).map(String));
+    };
+    // Seed 21 blows up a prop, and then the floor its rubble lies on.
+    for (const seed of [7, 21]) {
+        const fight = stage(map, {...police, level: 2, seed});
+        let last = new Set(), dropped = 0;
+        for (const t of [0, ...fight.removals.map(r => r.t)]) {
+            const gone = fight.removals.filter(r => r.t <= t), lost = new Set(gone.map(r => r.part)), want = new Set();
+            for (const {part} of gone) {
+                const {x, y, z, kind, sprite} = parts[part], floor = cell(x, y, z).find(i => parts[i].kind === 0);
+                if (kind === 3 && leaves.has(sprite) && floor !== undefined && !lost.has(floor)) want.add(`${x},${y},${z}`);
+            }
+            const now = lying(fight, t);
+            assert.deepEqual(now, want);
+            dropped += [...last].filter(at => !now.has(at)).length;
+            last = now;
+        }
+        assert(last.size > 0);
+        assert.equal(dropped > 0, seed === 21);
+        // The same parts leave nothing when they fall with the building.
+        const fallen = {...fight, removals: fight.removals.map(r => ({...r, cause: 'collapse'}))};
+        assert.equal(lying(fallen, fight.duration).size, 0);
+    }
+    // Nothing else on the map may move or change.
+    assert.deepEqual(scene.instances.subarray(0, size), map.instances);
 });
