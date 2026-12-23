@@ -256,7 +256,8 @@ as the cargo bed in `autotrans.js`. `library.js` reads the files after the map h
 loaded. Until then the object's place is empty, and the page says when a file could not
 be loaded. Parts without a picture that shine, such as lamps, keep the file's emission
 and roughness. Start the name of a `glow` material with `screen`, such as
-`slot-machine.screen-bright.glow`, and its faces play like a screen. With `blink` they
+`slot-machine.screen-bright.glow`, and its faces play like a screen. `screen-poker`,
+`screen-blackjack` and `screen-reels` play that game instead, see `casino.js`. With `blink` they
 pulse like a lamp. Both also light the room.
 
 A kind that Vanilla draws too, from `props/*.js` or `chairs.js`, can also set `model`.

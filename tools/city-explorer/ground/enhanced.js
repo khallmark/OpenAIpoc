@@ -62,7 +62,8 @@ const oct=([x,y,z])=>{
 //   second  128 + normal (9+9 bits) + openness (4 bits)
 // Clipping blends numbers, so an object is shaded whole, cut, and packed last.
 // `coat` holds each vertex's place on its model's picture, or -1 for none. Parts
-// that shine have no picture: theirs is -2 - shine and -1 - roughness.
+// that shine have no picture: theirs is -2 - shine and -1 - roughness. A casino game
+// adds 2 + 2*code to the first number, see casino.js.
 const pack=parts=>parts.map(({data,motion,model})=>{
     const out=[], coat=model && [];
     for (let i=0;i<data.length;i+=14) {
@@ -121,7 +122,7 @@ function shadeModel({faces}, {name,yaw=0,span}) {
     });
     const solid=faces.map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
     const open=openness([{data:solid}],span,kinds.get(name)), seen=new Map(), parts=new Map();
-    faces.forEach(({corners,ink,surface,coated,shine,rough,moves=null},f)=>{
+    faces.forEach(({corners,ink,surface,coated,shine,rough,game,moves=null},f)=>{
         const flat=flats[f];
         if (!flat) return;
         if (!parts.has(moves)) parts.set(moves,[]);
@@ -130,7 +131,7 @@ function shadeModel({faces}, {name,yaw=0,span}) {
         for (const {at,normal,uv} of corners) {
             const key=[...at,...normal].map(v=>Math.round(v*200)).join();
             if (!seen.has(key)) seen.set(key,Math.round(15*open(...at,normal)));
-            data.push(...at,...flat,look,0,...normal,seen.get(key),...(coated ? uv : shine ? [-2-shine,-1-rough] : [-1,-1]));
+            data.push(...at,...flat,look,0,...normal,seen.get(key),...(coated ? uv : game!==undefined ? [uv[0]+2*game+2,uv[1]] : shine ? [-2-shine,-1-rough] : [-1,-1]));
         }
     });
     return parts;
