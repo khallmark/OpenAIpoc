@@ -70,6 +70,8 @@ test('the reduced packs keep the material of every named picture', () => {
         return decode(raw.buffer.slice(raw.byteOffset, raw.byteOffset+raw.byteLength));
     };
     const police = surfaceMap(load('02')).numbers, flats = surfaceMap(load('15')).numbers;
+    // 404 is 01F130, a lift field over a plastic rim.
+    assert.equal(at(police,404,20,30,.5), 'light');
     assert.equal(at(flats,106,20,30,.5), 'glass');
     assert.equal(at(flats,59,20,30,.5), 'paint');
     assert.equal(at(flats,45,24,48,.5), 'fabric');
@@ -77,8 +79,8 @@ test('the reduced packs keep the material of every named picture', () => {
     assert.equal(surfaceMap({...load('40'), set:{id:'00NONE'}}), null);
 });
 test('every name is a real material', () => {
-    for (const [tag, {main, frame, blocks}] of surfaces)
-        for (const n of [main, frame, ...blocks.values()]) assert(names[n], `${tag}: ${n}`);
+    for (const [tag, {main, frame, blocks, inks}] of surfaces)
+        for (const n of [main, frame, ...blocks.values(), ...inks.values()]) assert(names[n], `${tag}: ${n}`);
 });
 test('every City map has a material for its shapes, and all of the first street', () => {
     const open = file => { const raw = gunzipSync(readFileSync(new URL(`../scenes/${file}.bin`, import.meta.url))); return raw.buffer.slice(raw.byteOffset, raw.byteOffset+raw.byteLength); };
