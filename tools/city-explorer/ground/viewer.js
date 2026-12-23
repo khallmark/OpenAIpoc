@@ -1,7 +1,7 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
-import {breakage, loose} from './debris.js';
+import {breakage, breaks, loose} from './debris.js';
 import {propModels} from './props.js';
 import {surfaceMap} from './surfaces.js';
 import {mountGround} from '../playground/ground.js';
@@ -199,10 +199,10 @@ function climate(id) {
 function dress() {
     props[look] ??= propModels(prepared, look);
     gpu.setAtlas({...prepared, vertices: props[look].vertices, surfaces: look === 'enhanced' ? surfaceMap(prepared) : null});
-    if (look === 'enhanced') pieces ??= fetchPieces();
+    if (look === 'enhanced' && breaks(prepared.set.id)) pieces ??= fetchPieces();
 }
-// What Enhanced breaks into. A fight without the file shows its holes, but nothing
-// lies in them.
+// What Enhanced breaks into, for the tilesets that need it. A fight without the
+// file shows its holes, but nothing lies in them.
 async function fetchPieces() {
     try {
         gpu.setPieces(await (await import('./pieces.js')).openPieces());
