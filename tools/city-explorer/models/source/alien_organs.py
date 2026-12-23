@@ -231,11 +231,13 @@ def stones(m, mat, put, seed, skip=lambda a, b: False):
 def wall_skins(R):
     s = lambda kind, slot, c, rough=0.24, **kw: hide(f"{R}.{kind}.{slot}", c, rough, **{"depth": 0.05, **kw})
     return {
-        "dark": s("gap", "dark", 0x1A1410, 0.6), "stone": s("stone", "plate", 0x84806A, 0.42, dark=0x4A4838, light=0xE0DCC4, size=0.35, depth=0.08), "cobble": s("cobble", "plate", 0x8A8668, 0.42, dark=0x4E4A34, light=0xE0DCC0, size=0.35, depth=0.08),
+        "moss": s("moss", "hide", 0x3C4424, 0.5, dark=0x20260F, light=0x6A7440, size=0.4), "dark": s("gap", "dark", 0x1A1410, 0.6), "stone": s("stone", "plate", 0x84806A, 0.42, dark=0x4A4838, light=0xE0DCC4, size=0.35, depth=0.08), "cobble": s("cobble", "plate", 0x8A8668, 0.42, dark=0x4E4A34, light=0xE0DCC0, size=0.35, depth=0.08),
         "node": s("node", "hide", 0x24883E, dark=0x10481E, light=0x7CD88C, size=0.5), "gland": s("gland", "skin", 0x8E4A2E, dark=0x552616, light=0xD0906A, size=0.4), "pip": s("pip", "gill", 0xE86A70, 0.2),
-        "tissue": s("tissue", "gill", 0x8E4C74, dark=0x5A2846, light=0xC088AE, size=0.5), "lens": s("lens", "hide", 0x34AC9A, 0.12, light=0xB8F4E4), "rib": s("rib", "claw", 0xD6CBB8, 0.32, dark=0x94866C, light=0xFAF4E8),
+        "tissue": s("tissue", "gill", 0x7E3E66, dark=0x4C203C, light=0xAC7098, size=0.5), "lens": s("lens", "hide", 0x34AC9A, 0.12, light=0xB8F4E4), "rib": s("rib", "claw", 0xD6CBB8, 0.32, dark=0x94866C, light=0xFAF4E8),
         "web": s("web", "skin", 0xA29E98, 0.45, dark=0x74706C, light=0xCCC6C0), "sac": s("sac", "skin", 0x2A54D8, 0.10, dark=0x142C8C, light=0x90B4FF, size=0.22), "lid": s("lid", "claw", 0xB4B6AC, 0.3),
         "gold": s("gold", "skin", 0xC89428, 0.22, dark=0x7E5610, light=0xF4D870, size=0.4), "red": s("red", "gill", 0xA8201C, 0.28),
+        "quick": s("quick", "gill", 0xC04884, 0.24, dark=0x8E2C60, light=0xE884B4, size=0.4), "hood": s("hood", "skin", 0x584858, 0.45, dark=0x3A2C3A, light=0x7A5A74, size=0.4), "sinew": s("sinew", "skin", 0x8E8C88, 0.42, dark=0x55534E, light=0xBEBAB4, size=0.4),
+        "hull": s("hull", "hide", 0x5E5226, 0.36, dark=0x342C12, light=0x8E7C3A, size=0.4), "knob": s("knob", "hide", 0x90965A, 0.24, dark=0x5C6430, light=0xD0D49A, size=0.4),
     }
 
 
@@ -276,59 +278,147 @@ def gut(R, flip=False):
     finish(m, 512)
 
 
-def both(m, points, mat):
-    for ring in (points, points[::-1]):
-        m.f([m.v(m.at(p)) for p in ring], mat, False)
+def seen(u, v, s, r=0.0):
+    """The map point that the sprite draws at pixel (u, v). s is x + y, so a
+    larger s is nearer to the viewer. r keeps a round part inside the tile."""
+    x, y = (s + u - 24) / 2, (s - u + 24) / 2
+    return clamp(x, 0.1 + r, 23.9 - r), clamp(y, 0.1 + r, 23.9 - r), (40 + s / 2 - v) / 2
+
+
+def cord(m, points, r, mat, sides=7, fine=1, floor=0.0):
+    """A limb through (u, v, s) points. r is one radius, or one for each."""
+    line = []
+    for i, q in enumerate(points):
+        k = r[i] if isinstance(r, (list, tuple)) else r
+        x, y, z = seen(*q, k)
+        line.append((x, y, max(z, floor + k / TALL), k))
+    m.limb(line, sides, mat, fine=fine)
+
+
+def sheet(m, points, mat, floor=0.0):
+    """A thin skin over (u, v, s) points in order, shown from both sides."""
+    pts = [seen(*q) for q in points]
+    pts = [(x, y, max(z, floor)) for x, y, z in pts]
+    for i in range(1, len(pts) - 1):
+        # Both sides share each triangle. Split in two ways, they would shade each other.
+        for ring in ((0, i, i + 1), (i + 1, i, 0)):
+            m.f([m.v(m.at(pts[k])) for k in ring], mat, False)
+
+
+def bead(m, u, v, s, r, mat, sides=10, rings=6, high=None):
+    x, y, z = seen(u, v, s, r)
+    m.orb((x, y, max(z, 2 + r / TALL)), r, mat, sides, rings, high=high)
 
 
 def web(R, flip=False):
-    """The pale web that spreads over the top of that block, with a ribbed hood."""
+    """The pale frame that lies over the top of that block. A hood of thin
+    ribs leans back from it, open between the ribs."""
     m, S = Organ(R, flip=flip), Skins(R)
-    A, B, C_, N, M_, L = (1, 23, 0.6), (23, 23, 0.6), (23, 1, 5), (11.6, 17.6, 4.2), (20.4, 9.4, 2.6), (6.4, 9.4, 7.6)
-    for tri in ((A, B, N), (N, B, M_), (B, C_, M_), (A, N, L)):
-        both(m, tri, S["web"])
-    for line in ((A, N), (N, B), (N, M_, C_), (B, M_), (B, C_), (A, L), (L, N)):
-        m.limb([(*p, 0.6 if i and len(line) < 3 else 0.9) for i, p in enumerate(line)], 8, S["rib"])
-    hood = lambda a, t: (14.6 + 9.2 * cos(t) ** 1.25 * cos(a), 8.8 + 8.6 * cos(t) ** 1.25 * sin(a), 0.6 + 9.6 * sin(t))
-    ts = (0, 0.3, 0.6, 0.9, 1.2, 1.5)
-    m.skin([[hood(-k * TAU / 20, t) for k in range(20)] for t in ts], S["dark"], ends=(False, True))
-    for i in range(10):
-        a = i * TAU / 10
-        line = (0.05, 0.35, 0.7, 1.05, 1.4)
-        m.rib([hood(a, t) for t in line], [(cos(t) * cos(a), cos(t) * sin(a), sin(t)) for t in line], [1.3, 1.2, 1.0, 0.75, 0.4], [0.7, 0.7, 0.6, 0.5, 0.3], S["tissue"])
-    m.orb((14.6, 8.8, 10.2), 1.2, S["tissue"], 8, 6)
-    for x, y, z in ((6.6, 18.6, 3.4), (21.4, 15.6, 2.8)):
-        m.orb((x, y, z), 1.6, S["lens"], 12, 8)
+    A, N, Q, C_ = (0, 51, 24), (16, 48, 30), (30, 46, 32), (47, 43, 24)
+    F, G, H = (24, 62, 47), (28, 55, 43), (36, 53, 35.5)
+    bar = S["rib"]
+    cord(m, (A, (8, 50, 27), N), (0.7, 1.0, 1.2), bar, 8)
+    cord(m, (N, (23, 47, 32), Q, (39, 44.5, 29), C_), (1.2, 1.0, 1.0, 0.95, 0.9), bar, 8)
+    cord(m, (N, (20.5, 51.5, 38), (23, 56, 43.5), F), (1.2, 1.0, 0.9, 1.0), bar, 8)
+    cord(m, (F, G, (32, 53.5, 39), H, (42, 49, 29.8), C_), (0.8, 0.75, 0.8, 0.9, 0.7, 0.6), bar)
+    cord(m, (Q, (33, 49.5, 34.5), H), 0.8, bar)
+    sheet(m, (N, Q, H, G, F, (20.5, 51.5, 38)), S["web"])
+    sheet(m, (Q, C_, (42, 49, 29.8), H), S["web"])
+    # The panel that stands up at the left, with a lens at its edge.
+    top, elbow = (22, 32, 16), (13, 41, 22)
+    cord(m, (N, (19.5, 41, 24), top), (1.0, 0.8, 0.45), bar)
+    cord(m, ((8, 49, 25), elbow, top), (0.4, 0.5, 0.4), bar, 6)
+    cord(m, (elbow, (19.5, 41, 24)), 0.4, bar, 5)
+    sheet(m, (N, (8, 49, 25), elbow, top, (19.5, 41, 24)), S["web"])
+    cord(m, ((7.5, 48.5, 26), (10, 45, 25.5), (12.5, 42, 24.5)), (0.5, 1.3, 0.5), S["lens"], 9, 2)
+    cord(m, ((27.5, 59.5, 43), (31, 57.5, 40), (35.5, 54.8, 36)), (0.7, 1.7, 0.6), S["lens"], 10, 2)
+    # The spine climbs from the frame to the peak. Ribs fall from it to the
+    # frame on one side and to a low hem on the other.
+    flesh, pink = S["tissue"], S["quick"]
+    peak = (35.5, 27.5, 18)
+    cord(m, ((20, 45, 28), (24, 41, 28), (30, 35, 26), (34, 30, 22), peak, (36, 25.5, 17.5)), (1.1, 1.15, 1.0, 0.9, 0.7, 0.2), flesh, 8)
+    m.growth([(0.4, 6.4), (3, 6.2), (6, 4.8), (8.2, 2.6), (9, 0.2)], 12, S["dark"], at=(14.6, 6.4), ends=(False, False))
+    for line, mat in (
+        (((23, 42, 28), (27, 43, 30), (28.5, 46, 32)), pink), (((26, 39, 27.6), (31, 41, 30), (33.5, 45.2, 31)), pink), (((29, 36, 26.6), (35, 39, 28.5), (38, 44.4, 29)), pink),
+        (((32, 33, 24.6), (38, 37, 26), (42.3, 43.6, 27)), flesh), (((34, 30, 22), (40.5, 34.5, 23), (45.5, 42.5, 25)), flesh), ((peak, (40.5, 30.5, 19), (44.5, 36, 21), C_), flesh),
+        (((26, 39, 27.6), (22.5, 40.5, 24)), flesh), (((29, 36, 26.6), (22, 37, 20)), flesh), (((32, 33, 24.6), (27, 32.5, 20), (22, 34.5, 17)), flesh), ((peak, (29, 29, 15), top), flesh),
+        ((top, (19, 40, 11), (18.5, 45, 10)), flesh), (((29, 29, 15), (28, 37, 7), (27, 42, 6)), flesh), ((peak, (37, 35, 14.5), (38, 45, 15)), flesh),
+    ):
+        cord(m, line, [0.8] * (len(line) - 1) + [0.6], mat, 6)
+    sheet(m, (peak, (34, 30, 22), (30, 35, 26), (24, 41, 28), (20, 45, 28), (19.5, 41, 24), top, (29, 29, 15)), S["hood"])
+    sheet(m, (peak, (40.5, 30.5, 19), (40.5, 34.5, 23), (34, 30, 22)), S["hood"])
+    sheet(m, ((34, 30, 22), (40.5, 34.5, 23), (38, 37, 26), (32, 33, 24.6)), S["hood"])
     finish(m)
 
 
 def maw(R, flip=False):
-    """A block whose front corner is eaten away. Ribs fan out over the hollow
-    from one side, and a double lip curls round its foot."""
+    """A stone cap over a tangle of organs. Pale loops and a webbed fan hang
+    from its side, and a double lip curls round the foot like a basket."""
     m, S = Organ(R, flip=flip), Skins(R)
-    plan = [(1.3, 1.3), (21.6, 1.3), (21.6, 8), (8, 21.6), (1.3, 21.6)]
-    m.skin([[(x, y, z) for x, y in plan[::-1]] for z in (1.7, 17.2)], S["dark"], smooth=False)
-    m.box_((0.7, 0.7, 16.8), (22.6, 22.6, 18.9), S["dark"])
-    stones(m, S["cobble"], lambda a, b, o: (24 - a, b, 18.7 + o * 0.7), 15)
-    stones(m, S["stone"], lambda a, b, o: (1.4 - o, a * 0.9, HIGH(b)), 17)
-    stones(m, S["stone"], lambda a, b, o: ((24 - a) * 0.9, 1.4 - o, HIGH(b)), 18)
-    hub = (22.4, 7, 6.4)
-    tops = [(22.6, 1.4, 16.8), (22.9, 7, 17), (22.9, 13, 17), (22.6, 18.6, 17), (20.6, 22.4, 17), (14, 22.8, 17)]
-    for a, b in zip(tops, tops[1:]):
-        both(m, (hub, a, b), S["web"])
-    for i, p in enumerate(tops):
-        m.limb([(*hub, 0.8), (lerp(hub[0], p[0], 0.5) + 0.3, lerp(hub[1], p[1], 0.5), lerp(hub[2], p[2], 0.5), 0.65), (*p, 0.8)], 7, S["red" if i in (2, 4) else "rib"])
-    lip = [(22.6, 1.6, 16), (22.7, 2.2, 11), (22.6, 4, 6.8), (22, 8, 3.8), (20.6, 13.4, 2.9), (17.6, 18, 2.8), (13, 21, 2.8), (8, 22.2, 2.8), (3, 22.6, 2.7)]
-    m.limb([(*p, r) for p, r in zip(lip, (0.8, 1, 1.2, 1.3, 1.3, 1.25, 1.1, 0.8, 0.3))], 9, S["rib"], fine=2)
-    m.limb([(x - 1.3, y - 1.3, z + 1.3, r * 1.25) for (x, y, z), r in zip(lip[2:], (0.6, 1.1, 1.2, 1.1, 0.9, 0.6, 0.2))], 8, S["gold"], fine=2)
-    for s in (1.4, 3):
-        m.limb([(13.6 - s, 18.6 - s * 0.4, 3, 0.5), (8, 19.8 - s * 0.8, 3.4, 0.45), (2, 21.6 - s * 0.4, 2.6, 0.2)], 6, S["gold"])
-    m.limb([(2.4, 22.4, 16.4, 1.3), (6.4, 22.2, 14.8, 1.5), (10, 21, 12.6, 1.5), (12.6, 18.6, 10.4, 1.2), (13.6, 17, 8.6, 0.4)], 9, S["node"], fine=2)
-    for x, y, z, r, kind in ((2.6, 21.4, 13, 2.4, "gland"), (2.8, 22.9, 13.4, 0.9, "pip"), (4.4, 21.4, 7.4, 1.6, "gland"), (13.4, 17.6, 7.4, 2.5, "node"), (8, 21, 16, 1.7, "node")):
-        m.orb((x, min(y, 23.9 - r), z), r, S[kind], 10, 7)
-    m.limb([(10.8, 18.8, 5, 1), (14, 17.6, 5.4, 1.2), (17.6, 14.6, 5.8, 0.8)], 8, S["tissue"])
-    m.limb([(18.4, 14, 6.4, 1), (18.6, 14.6, 4.4, 0.7), (17.8, 15.4, 2.9, 0.1)], 7, S["lens"])
-    finish(m)
+    side = lambda u, v, d=0.0: (u, v, 71 - u - d)  # on the tile's side that faces up the x axis
+    m.skin([[(x, y, z) for x, y in ((0.8, 12.6), (20, 0.8), (0.8, 0.8))] for z in (1.8, 18.4)], S["dark"], smooth=False)
+    # The cap ends short of the front corner, where the organs come out.
+    m.skin([[(x, y, z) for x, y in ((0.7, 23), (13, 23), (23, 13), (23, 0.7), (0.7, 0.7))] for z in (18, 19)], S["moss"], smooth=False)
+    stones(m, S["cobble"], lambda a, b, o: (24 - a, b, 18.8 + o * 0.7), 15, lambda a, b: b - a > 9)
+    stones(m, S["stone"], lambda a, b, o: (1.4 - o, a * 0.9, HIGH(b)), 17, lambda a, b: a > 12)
+    stones(m, S["stone"], lambda a, b, o: ((24 - a) * 0.9, 1.4 - o, HIGH(b)), 18, lambda a, b: a < 4)
+    pale, gray, gold = S["rib"], S["sinew"], S["gold"]
+    knot = (38.5, 41, 31.5)
+    # The main rib runs under the front corner. A knobbed web fills its far side.
+    cord(m, ((13, 21, 35), (20, 23.8, 36), (29, 32, 34.5), knot), (0.8, 1.15, 1.15, 1.2), pale, 9, 2)
+    sheet(m, (knot, (29, 32, 34.5), (22, 25, 36), (18, 21.5, 35), (26, 20.4, 35), (33, 20.2, 34.6), (41.5, 17.4, 29), (41.5, 29, 29)), S["web"])
+    cord(m, ((28, 21, 35.4), (27.6, 25, 36.6), (26, 28.6, 35.8)), 0.4, pale, 5)
+    for v in (21.5, 28.5):
+        bead(m, 35, v, 34, 1.45, S["knob"], high=2.1)
+    # Two loops, one over the other. The lower one holds a gold bulb.
+    loop = lambda u, v, w, h: [side(u + w * cos(t), v + h * sin(t), 0.6) for t in (k * TAU / 10 for k in range(11))]
+    cord(m, loop(42.6, 23, 3.4, 5.8), 0.75, pale, 6)
+    cord(m, loop(43.2, 36, 3.3, 7), 0.8, pale, 6)
+    bead(m, 42.4, 39.4, 27.4, 1.9, gold, 11, 7, high=2.4)
+    bead(m, 44, 33.5, 22, 1.9, S["dark"], high=3.4)
+    bead(m, 42, 35, 22, 1.5, S["tissue"], high=2.6)
+    bead(m, 42.6, 22.6, 23, 2.0, S["tissue"], high=3.6)
+    bead(m, 42.4, 23.4, 26.4, 1.2, S["dark"], 8, 5, high=2)
+    cord(m, ((46, 15.4, 24.5), (46.5, 19, 24), (46.5, 24, 24)), (1.1, 1.2, 0.7), S["tissue"])
+    # The fan of gray ribs, with raw red slits between them.
+    cord(m, ((17.5, 35, 28), (21, 32, 30), (24.5, 30.6, 31.5), (31, 37.6, 32), knot), (0.5, 0.75, 0.95, 0.9, 0.8), gray, 7)
+    cord(m, ((22.5, 33.6, 30), (26, 38.6, 31), (31, 42.4, 31.6), (38, 42.6, 31.4)), (0.6, 0.85, 0.9, 0.9), gray, 7)
+    cord(m, ((23.4, 32, 30), (28, 37.6, 30.6), (33.5, 40.8, 31), knot), 0.6, gray, 6)
+    cord(m, ((25.8, 28.6, 33), (28.6, 32.2, 33), (32, 36.4, 32.6)), (0.4, 0.9, 0.4), S["red"], 7)
+    cord(m, ((25, 33.6, 30.6), (28.4, 37.2, 31), (32.5, 40, 31.2)), (0.35, 0.75, 0.35), S["red"], 6)
+    sheet(m, (knot, (24.5, 30.6, 30.6), (22.5, 33.6, 29), (26, 38.6, 30), (31, 42.4, 30.6)), S["web"])
+    sheet(m, (knot, (22, 25.6, 34), (24.5, 30.6, 31)), S["web"])
+    # The lip: a pale rim outside, a thick gold one inside, and a dark hull between.
+    rim = (side(46.4, 30), side(47, 37), side(46.2, 44), side(42.5, 50), (36, 55.4, 35.4), (28, 58.4, 42.6), (19, 58, 41.6), (12, 55.6, 34.6))
+    inner = ((38.6, 42, 31.4), (38, 44.5, 31.6), (36.6, 47.5, 32), (33.5, 51.6, 34), (29.5, 54.4, 37), (24, 55.2, 38.4), (17.5, 54.6, 36), (11, 53, 31.4))
+    cord(m, rim, (0.6, 0.8, 1.0, 1.15, 1.2, 1.2, 1.0, 0.4), pale, 8, 2, floor=2)
+    cord(m, inner, (0.8, 1.3, 1.45, 1.4, 1.25, 1.0, 0.8, 0.4), gold, 8, 2, floor=2.3)
+    for (a, b), (c, d) in zip(zip(rim, rim[1:]), zip(inner, inner[1:])):
+        sheet(m, (a, b, d, c), S["hull"], floor=2.1)
+    m.f([m.v(m.at((x, y, 2.2))) for x, y in ((3, 3), (3, 18), (8, 21), (16, 20.5), (20.5, 16), (21.4, 8), (18, 3))], S["dark"], False)
+    # Thin gold cords tie the lip's end to the hollow's left side.
+    cord(m, ((14.5, 40, 25), (15.6, 47, 27), (18, 52, 33)), (0.4, 0.5, 0.6), gold, 5, floor=2)
+    for line in (((3.5, 51.5, 26.6), (8.5, 49.6, 28), (14.6, 47.4, 28)), ((8.5, 49.6, 28), (10.5, 52.6, 32), (14, 54, 34)), ((9, 47.4, 26), (12.6, 49.4, 29), (17, 50.4, 31))):
+        cord(m, line, (0.35, 0.45, 0.4), gold, 5, floor=2)
+    sheet(m, ((0.6, 51, 24), (8.5, 49.8, 27), (14.6, 47.8, 27.4), (17, 52, 32), (11, 53.4, 32)), gray, floor=2.1)
+    # A green arm hangs from the cap and curls round the fan. A tube with a
+    # bright gland points out under it.
+    cord(m, ((4.6, 18.4, 27), (9, 19, 30), (14, 21, 32), (18.4, 24, 33), (20.8, 28, 33), (20, 32, 31), (18, 35, 29)), (1.2, 1.5, 1.5, 1.6, 1.5, 1.1, 0.4), S["node"], 9, 2)
+    cord(m, ((6.4, 24.4, 27), (11, 24, 28.6), (15, 26.4, 28), (17.6, 31, 25)), (1.5, 1.9, 2.0, 1.6), S["hull"], 10, 2)
+    cord(m, ((7, 22.8, 29), (11.6, 22.6, 31.4), (15.4, 25, 31.4)), (0.3, 0.6, 0.3), gold, 5)
+    bead(m, 5.4, 24, 27.4, 2.0, S["gland"], 11, 7, high=2.9)
+    bead(m, 5.2, 23.6, 28.6, 1.1, gold, 8, 5, high=1.7)
+    cord(m, ((14.4, 28, 24), (12.4, 34, 25), (15.6, 38, 25), (13, 44, 24), (14, 50, 26)), (0.9, 0.8, 0.7, 0.7, 0.5), gray, 6, floor=2)
+    cord(m, ((8, 39, 25.4), (11.6, 35.6, 25), (17.5, 35, 27)), 0.5, gray, 5)
+    bead(m, 8, 39, 26, 1.3, S["gland"], 9, 6)
+    bead(m, 20.6, 38.8, 30, 2.4, S["node"], 11, 7)
+    bead(m, 23.6, 39.8, 32, 1.1, S["gland"], 8, 5)
+    # The tongue, with two blue beads at its tip, and a teal fin.
+    cord(m, ((18, 46, 31), (23.5, 45.4, 33), (29, 43.2, 31)), (0.9, 1.2, 0.8), S["quick"], 8)
+    for v in (43.8, 47.2):
+        bead(m, 18.4, v, 31.6, 0.8, S["sac"], 8, 5)
+    cord(m, ((32.6, 44.4, 31), (30.6, 46.6, 32), (28.8, 50, 32.6)), (1.4, 1.2, 0.1), S["lens"], 7)
+    finish(m, 1024)
 
 
 GUESS = ["the sides away from the map's camera"]

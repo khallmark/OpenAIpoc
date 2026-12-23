@@ -37,8 +37,8 @@ class Kit:
                 "cup": lambda: skin("hide", (0x1F8A44, 0x0E4A24, 0x62C060), 0.34, size=0.6, depth=0.08),
                 "frame": lambda: skin("hide", (0xA6A878, 0x62683C, 0xDCDCB0), 0.36, size=0.5, depth=0.06),
                 "cap": lambda: skin("hide", (0x5A6A30, 0x2E3818, 0x8C9C54), 0.40, size=0.4, depth=0.16, vein=0x9670A0, net_size=0.30, net_wide=0.07),
-                "lamp": lambda: lamp(f"{R}.lamp.glow", 0xD4DC34, 0.6),
-                "tube": lambda: lamp(f"{R}.tube.glow", 0xE8EAA0, 0.6),
+                "lamp": lambda: bulb(f"{R}.lamp.glow"),
+                "tube": lambda: lamp(f"{R}.tube.glow", 0xB4B25A, 1.6, 1.0),
             }[kind]()
         return self.done[kind]
 
