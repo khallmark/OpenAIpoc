@@ -5,7 +5,7 @@
 export default {
     runs:{21:'219:21F164-198 256:21F201-219',30:'134:30F158-160'},
     kinds:[
-        {name:'Factory copier',placed:18,model:'factory-copier',copies:[{cells:{'21F164':[0,0,0]},at:[13.1,12.8],yaw:315}]},
+        {name:'Factory copier',placed:18,model:'factory-copier',copies:[{cells:{'21F164':[0,0,0]},at:[13.8,13],yaw:315}]},
         {name:'Slot toaster',placed:26,model:'slot-toaster',copies:[
             {cells:{'21F165':[0,0,0]},at:[9,13],yaw:300},
             {cells:{'21F166':[0,0,0]},at:[11.6,13],yaw:62},
