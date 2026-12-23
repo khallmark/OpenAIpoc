@@ -1,5 +1,6 @@
 // A low platform with a flat top and five lipped tiers. Units walk over it, so
-// the top stays at the 12.5 units the sprite and the game's records give it.
+// the top stays at the sprite's 12.5 units. The People Tubes record agrees; the
+// Shopping Mall record says 15.
 // The middle repeats on some maps, so each tile is its own piece. The sprites
 // hide the straight rear side, drawn plain, and the turn at the far end.
 import {pick} from './surface.js';
