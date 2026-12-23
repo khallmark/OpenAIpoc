@@ -31,11 +31,11 @@ def lounger(name, half, seat, back, edge, torn=False):
         with k.within(slip):
             if torn:
                 k.push([(-6, 2.7), (7, 2.7), (7, 3), (-6, 3)], 0.4 - inner, inner - 0.4, soft)
-            k.quilt([(6.9, 2.8), (7.4, 3.7), (6.6, 4.9), (-6, 4.9)], (0, 3.6), marks, soft)
+            k.quilt([(7.2, 2.8), (6.8, 4.7), (-6, 4.9)], (0, 3.6), marks, soft)
             k.face([(x, -6, z) for x, z in ((-inner, 2.8), (inner, 2.8), (inner, 4.7), (-inner, 4.7))], (0, 0, 4), soft)
         sag = (lambda p: (p[0] + 0.09 * (p[2] - 4), p[1] + 0.05 * (p[2] - 4), p[2] - 0.045 * p[0])) if torn else (lambda p: p)
         with k.within(sag):
-            k.push(leaned([(-6.3, 3.6), (-5.1, 3.6), (-5.1, 11.4), (-5.4, 11.8), (-6, 11.8), (-6.3, 11.4)], LEAN, 4), 0.12 - inner, inner - 0.12, rear)
+            k.push(leaned([(-6.3, 3.6), (-5.1, 3.6), (-5.1, 11.4), (-5.5, 11.8), (-6.3, 11.8)], LEAN, 4), 0.12 - inner, inner - 0.12, rear)
             if torn:
                 at = lambda x, z, out=0.07: (x, -5.1 + (z - 4) * LEAN + out, z)
                 k.face([at(*p) for p in ((0.2, 9.6), (0.9, 8), (0.7, 6.4), (-0.4, 5.2), (-0.7, 6.9), (-0.3, 8.6))], (0, -9, 7), flat(f"{name}.slit", 0x101010))
