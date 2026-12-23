@@ -16,16 +16,19 @@ def balloon(name, half):
         for s in SIDES:
             k.face([(s * x, y, z) for y, z in ((-6.6, 2), (-3.8, 2), (-3.8, 8), (-6.6, 8))], (0, -5, 5), blue)
         # One roll goes round the seat as arms and lower back. A fatter one tops the back.
-        side = [(arm, 5.2, 5.6), (arm - 0.7, -3.1, 6)]
+        side = [(arm, 5.2, 5.6), (arm - 0.3, -3.3, 5.7)]
         k.roll([*side, *((-x, y, z) for x, y, z in side[::-1])], 2.2, blue, 5)
-        k.roll([(0.3 - arm, -4.5, 8.7), (0, -5.1, 9.1), (arm - 0.3, -4.5, 8.7)], 2.45, blue, 5)
+        k.roll([(0.3 - arm, -4.5, 8.6), (0, -5, 8.9), (arm - 0.3, -4.5, 8.6)], 2.45, blue, 5)
         for s in SIDES:
             a, b = s * (arm - 0.9), s * (half - 0.7)
             k.face([(a, 5.4, 1.7), (b, 5.4, 1.7), (b, 5.6, 5), (a, 5.6, 5)], (a, 0, 3), blue)
-            k.face([(b, -4, 1.7), (b, 5.4, 1.7), (b, 5.6, 5), (b, -4, 5)], (0, 0, 3), blue)
+            k.face([(b, -4, 1.7), (b, 5.4, 1.7), (b, 5.6, 5.2), (b, -4, 6)], (0, 0, 3), blue)
+            # Behind the gaps between the cushions.
+            k.face([(a, -4, 3), (a, 5.4, 3), (a, 5.4, 5.4), (a, -4, 5.4)], (b, 0, 4), blue)
+        k.face([(0.3 - arm, -4.4, 4.5), (arm - 0.3, -4.4, 4.5), (arm - 0.3, -4.4, 9), (0.3 - arm, -4.4, 9)], (0, -6, 6), blue)
         x = half + 0.3
         frame = lambda s: [(s * x, 6.2, 0.4), (s * x, -8, 0.4), (s * (x - 0.4), -8, 8.6)]
-        k.rod([*frame(-1), *frame(1)[::-1]], 0.48, pipe, 3, (False, False), 0.5)
+        k.rod([*frame(-1), *frame(1)[::-1]], 0.48, pipe, 3, (True, True), 0.5)
         k.finish()
     return build
 
