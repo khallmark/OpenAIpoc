@@ -12,28 +12,34 @@ const range = text => text.split(' ').flatMap(r => {
     return Array.from({length: to-from+1}, (_, i) => from+i);
 });
 
-// What each sprite is made of, read from the artwork. `panel` is a plastered wall
-// over timber wainscot, `fill` the solid blocks between storeys. Every other part
-// of a listed tileset is a `fitting`: furniture, doors and machines.
+// What each sprite is made of, read from the full-size artwork: the reduced atlas
+// hides the holes in a grating. Boards run along x, or along y where `streaked`.
+// `panel` is plaster over timber wainscot, `rail` a plastered wall with one wooden
+// rail, `fill` the steel frame between storeys, which breaks as the concrete round it.
+// Every other part of a listed tileset is a `fitting`: furniture, doors and machines.
 const materials = Object.fromEntries(Object.entries({
     '02POLICE': {
-        wood: '14 17-32 39 50-53 57 62-65',
-        slab: '0-5 9-13 33-36 38 41-49 54-56 58-61 66-68',
-        carpet: '6-8 37 40',
-        wall: '75-77 89-93 106-107 116 121 124 138 146-147 159-165 177-178 187 192-193 195-196 201',
-        panel: '94 96-99 102 125-127 135 167-170 174',
+        wood: '14 39 50-53 57 62-65',
+        streaked: '17-32',
+        slab: '0-5 9-12 33-36 38 41-49 54-56 58-61 66-68',
+        carpet: '40',
+        wall: '75-77 89-93 99 106-107 110-111 116 121 124 130 134 138 146-147 159-165 177-178 181-182 187 192-193 195-196 201',
+        panel: '94 96-98 126 167-170',
+        rail: '102 125 127 135 174',
         fill: '416-419',
-        metal: '74 78-88 120 137 148-158 191 194',
-        glass: '108-111 128-130 134 179-182 401 403'
+        metal: '6-8 13 37 74 78-88 120 137 148-158 191 194',
+        glass: '108-109 128-129 179-180 401 403'
     }
 }).map(([set, names]) => [set, new Map(Object.entries(names).flatMap(([name, ids]) => range(ids).map(id => [id, name])))]));
 
 // Pieces wanted per part. They shrink together to stay inside the budget.
-const wanted = {wood: 5, slab: 6, carpet: 6, wall: 6, panel: 6, fill: 10, metal: 4, glass: 6, fitting: 5};
+const wanted = {wood: 5, streaked: 5, slab: 6, carpet: 6, wall: 6, panel: 6, rail: 6, fill: 10, metal: 4, glass: 6, fitting: 5};
 const TIMBER = [.56,.41,.26], RUBBLE = [.36,.34,.31], PLASTER = [.55,.53,.47], DUST = [.47,.44,.40], STEEL = [.30,.31,.33], RUST = [.30,.17,.10];
 // How much of each a blast throws clear. The rest goes down with the floor.
-const thrown = {wood: .3, panel: .35, wall: .3, carpet: .1, slab: .08, fill: .06, metal: .45, glass: .6, fitting: .45};
-const masonry = new Set(['slab', 'carpet', 'wall', 'fill']);
+const thrown = {wood: .3, streaked: .3, panel: .35, rail: .3, wall: .3, carpet: .1, slab: .08, fill: .06, metal: .45, glass: .6, fitting: .45};
+const timber = new Set(['wood', 'streaked']), masonry = new Set(['slab', 'carpet', 'wall', 'rail', 'fill']);
+// Where the rail on a wall starts and ends.
+const RAIL = [11.2, 14.25];
 const mix = (a, b, k) => a.map((v, i) => v+(b[i]-v)*k);
 
 // Seconds a heap takes to spread once something lands on it.
@@ -91,24 +97,29 @@ function fracture(part, name, count, rand, boards) {
         return box(mid.map((v, i) => v-[l,w,h][i]/2/(i===2 ? RISE : 1)), mid.map((v, i) => v+[l,w,h][i]/2/(i===2 ? RISE : 1)), {shape, look, core, grain: 0});
     });
     if (count < 1) return [];
-    if (name==='wood') {
-        const solid = Math.max(1, count-1);
-        const boards = [0,1,2,3,4,5].sort((a, b) => (a*5+part.id)%6-(b*5+part.id)%6).slice(0, solid).map(i => box([0,i*4+.1,1.5], [24,i*4+3.9,2], {grain: 0, core: TIMBER, shape: 'board', look: WOOD}));
-        // Snapped across and split along the grain, never evenly.
-        for (let i = 0; i < boards.length; i++) {
-            if (rand() < .75) boards[i] = cut(boards[i], 0, .3+.55*rand())[rand() < .5 ? 0 : 1];
-            if (rand() < .3) boards[i] = cut(boards[i], 1, .35+.4*rand())[rand() < .5 ? 0 : 1];
-        }
+    if (timber.has(name)) {
+        const solid = Math.max(1, count-1), grain = name==='wood' ? 0 : 1, across = 1-grain;
+        // Three planks to a tile, as painted. Most split along the grain, never evenly.
+        const planks = [0,1,2].sort((a, b) => (a*2+part.id)%3-(b*2+part.id)%3).map(i =>
+            box([0,0,1.5].with(across, i*8+.1), [24,24,2].with(across, i*8+7.9), {grain, core: TIMBER, shape: 'board', look: WOOD}));
+        const boards = [];
+        for (let i = 0; i < 3 && boards.length < solid; i++)
+            boards.push(...(rand() < .75 ? cut(planks[i], across, .35+.3*rand()) : [planks[i]]).slice(0, solid-boards.length));
+        for (let i = 0; i < boards.length; i++) if (rand() < .75) boards[i] = cut(boards[i], grain, .3+.55*rand())[rand() < .5 ? 0 : 1];
         return count > 1 ? [...boards, crumbs('sliver', TIMBER, 7)] : boards;
     }
-    if (name==='panel') {
-        const along = 1-face, reach = v => face===0 ? [3,24,v] : [24,3,v], low = Math.max(1, Math.floor(count/2));
+    if (name==='panel' || name==='rail') {
+        const along = 1-face, reach = v => face===0 ? [3,24,v] : [24,3,v];
+        const low = name==='rail' ? 1 : Math.max(1, Math.floor(count/2)), from = name==='rail' ? RAIL[0] : 2, high = RAIL[1]-from;
         const boards = Array.from({length: low}, (_, i) =>
-            box([0,0,2+10*i/low].with(face, 2.1), reach(2+10*(i+.75)/low), {grain: along, core: TIMBER, shape: 'board', look: WOOD}));
+            box([0,0,from+high*i/low].with(face, 2.1), reach(from+high*(i+.75)/low), {grain: along, core: TIMBER, shape: 'board', look: WOOD}));
         for (let i = 0; i < boards.length; i++) if (rand() < .7) boards[i] = cut(boards[i], along, .35+.5*rand())[rand() < .5 ? 0 : 1];
-        const rest = count-low;
-        return rest < 1 ? boards : [...boards, ...stone([0,0,12], reach(20), Math.max(1, rest-1), PLASTER, 8), ...(rest > 1 ? [crumbs('grit', PLASTER, 6)] : [])];
+        const rest = count-low, loose = rest > 1 ? 1 : 0, below = name==='rail' ? Math.floor((rest-loose)*2/3) : 0;
+        return [...boards, ...(below ? stone([0,0,0], reach(RAIL[0]), below, PLASTER, 8) : []),
+            ...(rest-loose-below > 0 ? stone([0,0,RAIL[1]], reach(20), rest-loose-below, PLASTER, 8) : []), ...(loose ? [crumbs('grit', PLASTER, 6)] : [])];
     }
+    // A grating or plate floor buckles into sheets, with a few bars torn loose.
+    if (name==='metal' && part.kind===0) return thin(count, 'strip', SMOOTH, STEEL, () => rand() < .3 ? [8+12*rand(), .9, .9] : [8+8*rand(), 5+5*rand(), .5]);
     if (name==='metal') return thin(count, 'strip', SMOOTH, STEEL, () => rand() < .65 ? [7+13*rand(), .9, .9] : [5+7*rand(), 3+3*rand(), .5]);
     if (name==='glass') return thin(count, 'shard', SMOOTH, [.62,.76,.78], () => [2+5*rand(), 1.5+3*rand(), .3]);
     if (name==='fitting') return thin(count, 'strip', SMOOTH, STEEL, () => [3+8*rand()**1.5, 2+3.5*rand(), .5+.8*rand()]);
@@ -254,19 +265,19 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
     for (const {part: i, t} of timeline.removals) for (const [axis, sign] of parts[i].kind ? [] : [[0,-1],[0,1],[1,-1],[1,1]]) {
         const part = parts[i], beside = (w.cell(part.x+(axis ? 0 : sign), part.y+(axis ? sign : 0), part.z) || []).find(n => parts[n].kind===0);
         if (budget < 1 || beside===undefined || until(beside) <= t) continue;
-        const name = material(beside), timber = name==='wood';
-        if (!timber && !masonry.has(name)) continue;
+        const name = material(beside), boarded = timber.has(name);
+        if (!boarded && !masonry.has(name)) continue;
         const rand = seeded(part, 2+axis*2+(sign+1)/2), next = corner(parts[beside]), from = corner(part), turn = [0,0,0];
-        const kind = timber ? axis===0 ? 'end' : 'side' : 'lip', deep = {end: 8, side: 6, lip: 6}[kind]*(.75+.5*rand());
+        const kind = boarded ? axis===(name==='wood' ? 0 : 1) ? 'end' : 'side' : 'lip', deep = {end: 8, side: 6, lip: 6}[kind]*(.75+.5*rand());
         from[axis] += sign < 0 ? 0 : 24;
         from[1-axis] += 12;
         // Just under the surface it hangs from, so the two never fight.
         const thick = (w.cell(parts[beside].x, parts[beside].y, part.z-1) || []).some(n => material(n)==='fill') ? 3.5 : 1;
         from[2] += 1.96-thick;
         const half = axis ? [12, deep, thick*RISE] : [deep, 12, thick*RISE], legs = [{t, life: 0, from, to: from, turn, spin: turn}];
-        add({part: i, material: 'lip', shape: pick(kind, rand), half, order: [axis, 1-axis, 2], flip: [-sign, rand()<.5 ? 1 : -1, 1], look: timber ? WOOD : GRIT, legs, end: until(beside),
+        add({part: i, material: 'lip', shape: pick(kind, rand), half, order: [axis, 1-axis, 2], flip: [-sign, rand()<.5 ? 1 : -1, 1], look: boarded ? WOOD : GRIT, legs, end: until(beside),
             scale: [1, 1, t, 1], hot: 0, paint: paintOf(atlas, parts[beside].sprite, {lo: next, hi: next.map((v, k) => v+[24,24,2][k]), face: 2}, next),
-            core: timber ? TIMBER : RUBBLE, seed: rand()*50});
+            core: boarded ? TIMBER : RUBBLE, seed: rand()*50});
     }
 
     const total = timeline.removals.reduce((n, r) => n+wanted[material(r.part)], 0), share = Math.min(1, budget/total);
@@ -283,7 +294,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
             spare -= count;
             if (!count) continue;
             const part = parts[i], rand = seeded(part, 0), origin = corner(part),
-                over = name==='fill' ? (w.cell(part.x, part.y, part.z+1) || []).find(n => parts[n].kind===0 && material(n)==='wood') : undefined;
+                over = name==='fill' ? (w.cell(part.x, part.y, part.z+1) || []).find(n => parts[n].kind===0 && timber.has(material(n))) : undefined;
             const boards = over!==undefined && until(over) <= t ? paintOf(atlas, parts[over].sprite, {lo: corner(parts[over]), hi: corner(parts[over]).map((v, k) => v+[24,24,2][k]), face: 2}, corner(parts[over])) : null;
             const cutUp = fracture(part, name, count, rand, boards);
             const lo = [0,1,2].map(k => Math.min(...cutUp.map(p => p.lo[k]))), hi = [0,1,2].map(k => Math.max(...cutUp.map(p => p.hi[k])));
@@ -395,7 +406,7 @@ const board = seed => mesh(quad => {
     splinters(quad, rand, right, 1, -1, 1, 4);
     splinters(quad, rand, left, -1, -1, 1, 4);
 });
-// Where floorboards snapped: six planks, each ending somewhere else.
+// Where floorboards snapped: three planks, each ending somewhere else.
 // `layered` puts them on the broken concrete they were laid on, marked by inside = 2.
 const layered = (build, seed) => mesh(quad => {
     const squash = (at, by) => ([x, y, z]) => [x, y, at+by*z];
@@ -404,10 +415,10 @@ const layered = (build, seed) => mesh(quad => {
 });
 const boardEnds = (quad, seed) => {
     const rand = random(seed);
-    for (let i = 0; i < 6; i++) {
-        const y0 = -1+i/3+.01, y1 = y0+.313, root = .02+.72*rand()**1.3;
+    for (let i = 0; i < 3; i++) {
+        const y0 = -1+i*2/3+.01, y1 = y0+.647, root = .02+.72*rand()**1.3;
         slats(quad, -.12, root, y0, y1);
-        splinters(quad, rand, root, Math.min(1, root+.1+.3*rand()), y0, y1, 2);
+        splinters(quad, rand, root, Math.min(1, root+.1+.3*rand()), y0, y1, 4);
     }
 };
 // Alongside a board only stretches of the next one hold on, split along the grain.
@@ -524,12 +535,12 @@ const block = seed => mesh(quad => rock(quad, seed));
 const clad = seed => mesh(quad => {
     const rand = random(seed);
     rock((a, b, c, d) => quad(...[a, b, c, d].map(([x, y, z]) => [x, y, z*.84-.16]), 2), seed);
-    for (let i = 0; i < 4; i++) {
-        const y0 = -.86+i*.43+.015, y1 = y0+.4, x0 = -.45-.35*rand(), x1 = .45+.35*rand();
+    for (let i = 0; i < 2; i++) {
+        const y0 = -.86+i*.86+.015, y1 = y0+.83, x0 = -.45-.35*rand(), x1 = .45+.35*rand();
         const lift = (a, b, c, d, inside) => quad(...[a, b, c, d].map(([x, y, z]) => [x, y, .84+.16*z]), inside);
         slats(lift, x0, x1, y0, y1);
-        splinters(lift, rand, x1, Math.min(1.15, x1+.4), y0, y1, 3);
-        splinters(lift, rand, x0, Math.max(-1.15, x0-.4), y0, y1, 3);
+        splinters(lift, rand, x1, Math.min(1.15, x1+.4), y0, y1, 5);
+        splinters(lift, rand, x0, Math.max(-1.15, x0-.4), y0, y1, 5);
     }
 });
 const builders = {board, block, clad, grit: seed => handful(seed, 15, false), sliver: seed => handful(seed, 11, true), bed: heap,
