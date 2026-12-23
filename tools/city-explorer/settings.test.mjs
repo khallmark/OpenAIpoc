@@ -66,6 +66,13 @@ test('settings survive every kind of map change',{timeout:600000},async()=>{
 
         await leave("destinations.models.click()");
         await until("location.pathname.includes('/models/') && !document.querySelector('#lights').checked && !!document.querySelector('#lab')?.hidden",'the models');
+        // Switches changed in Models reach the next page and a reload.
+        const flip=on=>page.run(`{const box=document.querySelector('#lab').shadowRoot.querySelector('#undither');box.checked=${on};box.dispatchEvent(new Event('change',{bubbles:true}))}`);
+        const kept=()=>page.run("[location.href,destinations.city.href,destinations.battlescape.href].map(link=>new URL(link).searchParams.get('lab')).join()");
+        await flip(false);
+        assert.equal(await kept(),',,');
+        await flip(true);
+        assert.equal(await kept(),Array(3).fill('undither,hidden').join());
         await leave("destinations.battlescape.click()");
         await until(`location.pathname.includes('/ground/') && !!window.groundFx && document.querySelector('#message').hidden && !!window.lab`,'the last map');
         assert.deepEqual(await read(),inside,'City to Models to Battlescape');

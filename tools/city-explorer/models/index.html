@@ -859,10 +859,25 @@ const landing = visit();
 document.querySelector(`#list [data-id="${state.id}"]`).scrollIntoView({ block: "center" });
 await landing;
 // Its code loads on the first press, and the old hulls need another build.
+/** Write the switches into the address and the links, as City and Ground do. */
+function keepLab() {
+  // Ray tracing has no switch here, so hand on what the last page asked for.
+  const on = (address.searchParams.get("lab") ?? "").split(",").filter((key) => key && key !== "hidden" && !(key in trial.state));
+  on.push(...Object.keys(trial.state).filter((key) => trial.state[key] === true));
+  if (on.length && !$("#lights").checked) on.push("hidden");
+  const links = Object.values(destinations), pages = links.map((link) => new URL(link.href));
+  for (const page of [address, ...pages]) if (on.length) page.searchParams.set("lab", on); else page.searchParams.delete("lab");
+  links.forEach((link, i) => { link.href = pages[i]; });
+  history.replaceState(history.state, "", address);
+}
 $("#lights").onchange = async ({ currentTarget: box }) => {
-  if (lab) return void (box.checked = trial.toggle());
+  if (lab) { box.checked = trial.toggle(); return keepLab(); }
   box.disabled = true;
-  try { await openLab(); box.checked = true; }
+  try {
+    await openLab();
+    box.checked = true;
+    document.querySelector("#lab").shadowRoot.addEventListener("change", keepLab);
+  }
   catch (error) { console.warn(error); box.checked = false; box.parentNode.title = "Unavailable on this device"; return; }
   box.disabled = false;
   await show();
