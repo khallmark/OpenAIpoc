@@ -246,14 +246,25 @@ Robots are the exception: in every tileset they break into casings, limbs, plate
 collars in their own colors, from the same file. Put `breaks:'metal'` in a `group-*.js`
 file to break its objects the same way.
 
-In Enhanced, a hospital prop that is shot or blown up leaves one of five rubble
-piles, as in the original. `remains.js` lists which prop becomes which, read from the
-damaged feature in `FEATMAP.DAT`: 107 of the 132 on the maps leave one. The renderer
-works the piles out from the parts that are gone, so scrubbing back removes them. A
-pile goes when its floor does, and a prop that falls with its floor leaves none. A
-prop that leaves a pile throws no loose boxes; everything else still does. To
-add a tileset, build its piles for the model library and list them in `remains.js`.
-`remains.test.mjs` checks when and where they stand.
+Enhanced also leaves rubble, by the original's rules. `remains.js` holds them and
+their tables, read from `FEATMAP.DAT`, the wall and floor files beside it, and
+`RUBBLE.DAT`:
+
+- A prop that is shot or blown up turns into its damaged form, if that has a model.
+- A part without a damaged form falls when an explosion destroys it. Most walls
+  have none. So does everything in a section that collapses, and a heap whose
+  floor goes.
+- A part falls to the first floor below it, and leaves the first of five heaps
+  there. Each later one turns the heap into the next. Walls have their own five.
+  Nothing is left where a part of the same kind still stands.
+
+`settle()` works this out once for a fight, from the parts it removes and when, so
+scrubbing back undoes it. Heaps are only drawn: they stop no shots and change
+nothing that breaks. A part's loose boxes go when its heap appears. Heaps of props
+and floors are turned by tile, so a wide collapse doesn't repeat one outline. The Police
+Station takes only the first rule, because `debris.js` already piles up its
+concrete. Alien Dimension buildings list no heaps, and UFOs none for walls.
+`remains.test.mjs` checks the rules by hand-made columns of tiles and in real fights.
 
 Whole objects, such as the four-poster bed, the red car and the two-floor park
 statue, are in the enhanced set only. Each file lists its `copies`: the tag and

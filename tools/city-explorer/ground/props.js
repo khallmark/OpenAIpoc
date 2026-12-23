@@ -13,7 +13,7 @@ import plants from './props/plants.js';
 import decor from './props/decor.js';
 import {enhance, enhanceWhole, glowOf} from './enhanced.js';
 import {groups, kinds} from './props/enhanced/index.js';
-import {remainsOf} from './remains.js';
+import {brittleOf, heapsOf, remainsOf} from './remains.js';
 
 export const families=[office,tables,seating,washroom,machines,plants,decor].flat();
 const copies=new Map(families.flatMap(f=>Object.entries(f.tags).map(([tag,copy])=>[tag,{...copy,family:f}])));
@@ -173,7 +173,7 @@ export const allModels=()=>[...new Set([...objects.map(o=>o.model),...[...copies
 export function modelsOf(set) {
     const here=new Set(bindings(set.slice(0,2),'enhanced').map(([,tag])=>tag));
     const whole=objects.filter(o=>o.tiles.some(t=>t.tags.some(tag=>here.has(tag)))).map(o=>o.model);
-    const destroyed=remainsOf(set.slice(0,2)).map(([model])=>model);
+    const destroyed=[...remainsOf(set.slice(0,2)).map(([model])=>model),...Object.values(heapsOf(set.slice(0,2))).flat()];
     return [...new Set([...whole,...[...here].map(fittedModel),...destroyed])].filter(Boolean);
 }
 // The sprites that break into metal parts, each with eight paints of its own from
@@ -199,9 +199,10 @@ export function metalOf(set) {
 // An object's library model, moved to its place on the maps. `scale` is the map
 // units for one unit of the model. Where the maps repeat a part of a larger model,
 // `tile` is the low corner of that part and `size` the tiles of the whole. `exchange`
-// names two plain materials that trade places on the model's front half. `error` is
-// how far a level of detail strays from the full model, in map units.
-export function bodyOf({model,family,span,tile,...copy}, level=0) {
+// names two plain materials that trade places on the model's front half. `mirrored`
+// swaps across and down, which turns a heap at a left wall into one at a right wall.
+// `error` is how far a level of detail strays from the full model, in map units.
+export function bodyOf({model,family,span,tile,mirrored,...copy}, level=0) {
     const scale=copy.scale ?? family.scale, size=copy.size ?? family.size ?? span, [i,j,k]=tile ?? [0,0,0];
     const {turn,move}=rigid({at:[12*size[0]-24*i,12*size[1]-24*j,2-20*k],...copy,scale});
     // A turn leaves tiny errors that would push a face on a tile's edge out of it.
@@ -217,13 +218,16 @@ export function bodyOf({model,family,span,tile,...copy}, level=0) {
         const corners=poly.map(p=>({at:p.slice(0,3),normal:p.slice(3,6),uv:p.slice(6)}));
         return corners.slice(2).map((_,n)=>({...face,corners:[corners[0],corners[n+1],corners[n+2]]}));
     });
+    if (mirrored) faces=faces.map(face=>({...face,corners:face.corners.map(({at:[x,y,z],normal:[a,b,c],uv})=>
+        ({at:[y,x,z],normal:[b,a,c],uv})).reverse()}));
     return {model,faces,error:level && modelOf(model).levels[level-1].error*(scale ?? 1)};
 }
 // A pile fills one tile and has no sprite on the maps, so it isn't in `objects`.
 const heaps=new Map();
-function pileOf(model) {
-    if (!heaps.has(model)) heaps.set(model,{model,family:{name:'Rubble'},tiles:[{origin:[0,0,0]}],span:[1,1,1]});
-    return heaps.get(model);
+function pileOf(model, {yaw=0,mirrored=false}={}) {
+    const key=[model,yaw,mirrored].join();
+    if (!heaps.has(key)) heaps.set(key,{model,yaw,mirrored,family:{name:'Rubble'},tiles:[{origin:[0,0,0]}],span:[1,1,1]});
+    return heaps.get(key);
 }
 const objectTags=new Set(objects.flatMap(o=>o.tiles.flatMap(t=>t.tags)));
 // The same at every level of detail, the full one first.
@@ -316,11 +320,20 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         else if (style==='enhanced') meshes.set(object,object.tiles.map(()=>unseen));
     }
     // Piles belong to no map tile until something breaks. See remains.js.
-    const remains=new Map();
-    if (style==='enhanced') for (const [model,sprites] of remainsOf(set.id.slice(0,2))) {
-        if (!modelOf(model)) continue;
-        const {parts:[pile]}=add(piecesOf(pileOf(model))[0]);
-        for (const sprite of sprites) remains.set(sprite,pile);
+    const remains=new Map(), heaps={}, brittle=brittleOf(set.id.slice(0,2)), piles=new Map();
+    // Heaps on open floor are turned by tile, so a wide collapse doesn't repeat itself.
+    const pile=(model,wall)=>{
+        const key=[model,wall].join();
+        if (modelOf(model) && !piles.has(key)) {
+            const poses=wall ? [{mirrored:wall==='2'}] : [0,90,180,270].map(yaw=>({yaw}));
+            const turns=poses.map(pose=>add(piecesOf(pileOf(model,pose))[0]).parts[0]);
+            piles.set(key,{...turns[0],turns});
+        }
+        return piles.get(key);
+    };
+    if (style==='enhanced') {
+        for (const [model,sprites] of remainsOf(set.id.slice(0,2))) if (modelOf(model)) for (const sprite of sprites) remains.set(sprite,pile(model,''));
+        for (const [kind,list] of Object.entries(heapsOf(set.id.slice(0,2)))) heaps[kind]=list.map(model=>pile(model,kind<3 ? kind : ''));
     }
     const data=new Float32Array(size);
     data.set(vertices);
@@ -383,7 +396,7 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         // A row of lamps shares its light, or the overlap would wash out the room.
         for (const glow of glows) glow.crowd=glows.reduce((sum,{position})=>
             sum+Math.max(0,1-Math.hypot(...position.map((v,k)=>v-glow.position[k]))/glow.radius),0);
-        return {...map,batches,moving,glows,empty,remains};
+        return {...map,batches,moving,glows,empty,remains,heaps,brittle};
     }
     return {vertices:data,scene,coat,coats};
 }
