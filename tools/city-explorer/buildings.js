@@ -809,7 +809,8 @@ function enamel(c){
    const fleck=art[474*3185+65*(12+y%h)+24+x%w]===146;
    image[y*panelSize+x]=fleck?highlight:c;
   }
-  enamels.set(c,{image,w,h,sample:sheet(image,panelSize,panelSize,8)});
+  enamels.set(c,{image,w,h,plain:c,sample:sheet(image,panelSize,panelSize,8)});
+  sheets.at(-1).plain=c;
  }
  return enamels.get(c);
 }

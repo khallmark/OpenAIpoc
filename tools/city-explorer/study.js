@@ -11,7 +11,7 @@ window.recoverViewer=(canvas,message,reload=()=>location.reload())=>{
 };
 // Keep individual transfers small, including when a new ground atlas replaces the old one.
 window.uploadRows=(gl,width,height,format,type,data)=>{
- const stride=width*(format===gl.RED || type===gl.UNSIGNED_SHORT_4_4_4_4?1:4);
+ const stride=width*(format===gl.RED || format===gl.RED_INTEGER || type===gl.UNSIGNED_SHORT_4_4_4_4?1:4);
  const rows=Math.max(1,Math.floor(1048576/(stride*data.BYTES_PER_ELEMENT)));
  for(let y=0;y<height;y+=rows){
   const strip=data.subarray(y*stride,(y+rows)*stride);
@@ -19,7 +19,8 @@ window.uploadRows=(gl,width,height,format,type,data)=>{
  }
 };
 // RG: signed relief slopes. B: inverse broad illumination. A: dusk emission.
-window.materialMap=(gl,width,height,pixels,palette,texture=gl.createTexture())=>{
+// Ground has no dusk paint. There A can hold a material number from surfaces.js.
+window.materialMap=(gl,width,height,pixels,palette,texture=gl.createTexture(),surfaces=null)=>{
  gl.activeTexture(gl.TEXTURE5);
  gl.bindTexture(gl.TEXTURE_2D,texture);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
@@ -48,6 +49,7 @@ window.materialMap=(gl,width,height,pixels,palette,texture=gl.createTexture())=>
    const dusk=palette[i]&4095;
    data[p+3]=(dusk>>8)>=14 && ((dusk>>4)&15)>=13 && (dusk&15)<=10 && r<222?255:0;
   }
+  if(surfaces)data[p+3]=surfaces[i];
   if(p+4===data.length || i+1===luma.length){
    const count=(p+4)/(width*4);
    gl.texSubImage2D(gl.TEXTURE_2D,0,0,(i+1)/width-count,width,count,gl.RGBA,gl.UNSIGNED_BYTE,bytes);
@@ -97,6 +99,8 @@ function thunder(audio,delay,deep){
  sound.connect(filter).connect(gain).connect(audio.destination);sound.start(start);
  return sound;
 }
+// Settings travel from map to map in the address. The usual value stays out of it.
+window.remember=(params,key,value,usual)=>value===usual?params.delete(key):params.set(key,value);
 window.study=(city,refresh,stormFrame,saved,openLab)=>{
  const panel=document.createElement('div');
  panel.id='study';
@@ -169,7 +173,7 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   day.setAttribute('aria-pressed','false');
   day.onclick=()=>{day.setAttribute('aria-pressed',day.getAttribute('aria-pressed')!=='true');change(true)};
   panel.append(day);
-  for(const name of ['Lit','Base color','Normals','Sky exposure','Wet surfaces'])passes.add(new Option(name));
+  for(const name of ['Lit','Base color','Normals','Sky exposure','Wet surfaces','Materials'])passes.add(new Option(name));
   storm.title='Localized lightning, arcs and thunder';
   storm.onclick=()=>{
    const on=storm.getAttribute('aria-pressed')!=='true';
@@ -205,14 +209,32 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   });
   for(const name of ['Lit city','Base color','Normals','Voxel shade','Emission','Painted','Indirect light','Materials','Reflections'])passes.add(new Option(name));
   passes.onchange=()=>change(true);
-  if(saved){
-   if(saved.has('hour'))slider.value=saved.get('hour');
-   const pass=+saved.get('pass');
-   if(Number.isInteger(pass)&&pass>=0&&pass<passes.length)passes.selectedIndex=pass;
-   weather.setAttribute('aria-pressed',saved.get('weather')!=='0');
-   storm.setAttribute('aria-pressed',saved.get('storm')==='1');
-  }
  }
+ // City and Ground share the rain and Current. A city storm and the arcs in an
+ // alien building start differently, as do time and glow, so each has a key.
+ const keys=city?{amount:'hour',pass:'pass',storm:'storm'}:{amount:'glow',pass:'groundPass',storm:'arcs'};
+ const usual={amount:slider.value,storm:storm.getAttribute('aria-pressed')},pressed=b=>b.getAttribute('aria-pressed');
+ if(saved.has(keys.amount))slider.value=saved.get(keys.amount);
+ const pass=+saved.get(keys.pass);
+ if(Number.isInteger(pass)&&pass>=0&&pass<passes.length)passes.selectedIndex=pass;
+ weather.setAttribute('aria-pressed',saved.get('weather')!=='0');
+ if(saved.has(keys.storm))storm.setAttribute('aria-pressed',saved.get(keys.storm)==='1');
+ day.setAttribute('aria-pressed',saved.get('day')==='1');
+ /** Write this panel's choices for the next map. */
+ window.saveStudy=params=>{
+  // Compare shows its own weather; keep what it will put back.
+  const [daylight,wet,arcs]=beforeCompare ?? [day,weather,storm].map(pressed),flag=on=>on==='true'?'1':'0';
+  remember(params,'fixed',flag(pressed(fixed)),'0');
+  remember(params,keys.amount,slider.value,usual.amount);
+  remember(params,keys.pass,String(passes.selectedIndex),'0');
+  remember(params,'weather',flag(wet),'1');
+  remember(params,keys.storm,flag(arcs),flag(usual.storm));
+  if(!city)remember(params,'day',flag(daylight),'0');
+  if(!lab)return;
+  const on=Object.keys(lab.state).filter(key=>lab.state[key]===true);
+  if(on.length && pressed(lights)==='false')on.push('hidden');
+  remember(params,'lab',on.join(),'');
+ };
  function change(on){
   fixed.setAttribute('aria-pressed',!on);dynamic.setAttribute('aria-pressed',on);
   const n=+slider.value;
@@ -245,8 +267,8 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   lights.disabled=false;
  };
  panel.append(lights);
- if(new URLSearchParams(location.search).has('lab'))lights.click();
- change(saved?.get('fixed')!=='1');
+ if(saved.has('lab'))lights.onclick().then(()=>{if(lab && saved.get('lab').split(',').includes('hidden'))lights.click()});
+ change(saved.get('fixed')!=='1');
  // City: repaint the still frame. Ground: enable only the weather a setting can have.
  if(city)return ()=>{
   if(still.matches && !rain.hidden){

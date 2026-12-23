@@ -1,6 +1,7 @@
 import {effects, sceneFx, LIGHT_WALLS} from './effects.js';
 import {RISE} from './battle.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
+import {finishGLSL, detailGLSL, sheenGLSL, nearbySheenGLSL, chartGLSL} from '../surface-light.js';
 import {LAMP_LIGHT, LAMP_GLOW, lampGLSL, haloVertex, haloFragment, haloSlices, clearPath, detail, findLamps, glowTable, lampRooms, lampSprites, markRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
 
 // City explorer's light projection, fitted to the current tactical map.
@@ -219,6 +220,9 @@ void main() {
             coating=16;
             grainway=vec3(float(layer-1));
             padXY=vec2(coat&4095u)/4095.;
+        } else if (coat.x>0u) {
+            coating=16;
+            grainway=vec3(-1.,float(coat.x)/128.,float(coat.y)/4095.);
         }
     // Painted props: a plain coat, without the generated grain.
     } else if (finish>0 && spriteUV.y>.5) finish+=512;
@@ -462,6 +466,7 @@ uniform int profile, passView;
 uniform vec3 skyLight, roomLight, keyLight;
 uniform float night, wet, glow;
 float exposure, reflectivity, emission, sunlit, pane, span;
+${finishGLSL}
 // A carpet's painted diamond sits below the projected slab. Line them up, and
 // stay inside the diamond so its joins don't pick up the filler or the trim.
 vec2 paintUV() {
@@ -529,9 +534,67 @@ float skyExposure(vec3 n) {
     }
     return open*.25;
 }
+#ifdef SURFACES
+// The material number of this texel, see ../materials. Zero is unknown, and
+// keeps the color rules below.
+int known=0;
+layout(location=2) out vec4 surfaceTraits;
+// A named pane is half clear and its frame is solid, see evenTint. Average along
+// the slope of the wall, where the painted bars step down every second texel.
+float barsAt(vec2 at, float footprint) {
+    vec2 size=vec2(textureSize(atlas,0)), way=vec2(1.,abs(normal.x)>abs(normal.y) ? -.5 : .5)/size;
+    float lod=log2(max(1.,footprint)), filled=0.;
+    for (float i=-.75;i<1.;i+=.5) filled+=.25*textureLod(atlas,at+way*i,lod).a;
+    return smoothstep(-1.,1.,(filled-.75)/max(.03,.2*footprint));
+}
+#define framed(atlas,at,lod) (known>0 && textureSize(atlas,0).x==2048 ? barsAt(at,exp2(lod)) : framed(atlas,at,lod))
+// What a named surface mirrors: only the shade of the room, bright above and dark
+// below. A flat floor mirrors one single spot of the room at a time, so a lamp
+// or window in it would turn the whole floor white at some camera angles.
+vec3 roomShade(vec3 ray, float rough) {
+    return (relit ? mix(roomLight,skyLight,exposure) : vec3(.74))*mix(.4,1.,smoothstep(-.4-.5*rough,.5+.5*rough,ray.z));
+}
+#define grain2 noise
+${detailGLSL}
+// Light of a named material, added up in linear light. The even and the direct
+// light keep the strength they have in Vanilla on a matte surface.
+vec3 surfaceLight(vec3 paint, vec3 even, vec3 key, float direct, vec3 lamps) {
+    if (known==17) return paint;
+    vec4 m=finishes[known-1];
+    vec3 eye=vec3(angle.xy*angle.w,angle.z), n=shadingNormal, p=world*vec3(1.,1.,1.633);
+    materialDetail(known,p,n,1.-smoothstep(.2,1.,length(fwidth(world))),paint,m);
+    vec3 base=toLinear(paint), dim=toLinear(even);
+    vec3 sun1=toLinear(even+key)-dim, glow=toLinear(even+lamps)-dim;
+    vec3 body=base*(dim+sun1*direct+glow);
+    // Panes add their reflection after this, over what lies behind them.
+    if (glazing) return toDisplay(body);
+    float facing=max(.001,dot(n,eye)), rim=pow(1.-min(1.,facing),5.);
+    // Gold colors what it mirrors. Steel and chrome barely do.
+    vec3 tint=mix(vec3(1.),base/max(.02,max(base.r,max(base.g,base.b))),known==13 ? m.z : .4*m.z);
+    // The dark marks stamped into a metal sheet mirror less than the sheet.
+    float polish=mix(1.,min(1.,.05+dot(paint,vec3(.39,.77,.14))),m.z);
+    vec3 straight=m.y*polish*tint, grazing=vec3((1.-m.x)*(1.-m.y)*rim), mirror=straight+grazing;
+    // The room is close by, so a flat face mirrors more of the ceiling higher up.
+    vec3 seen=reflect(-eye,n)+vec3(0.,0.,(fract(world.z*.05)-.5)*.5*(1.-abs(n.z)));
+    // The painter already added what the surface mirrors seen straight on, so the
+    // room only shades the paint there. Added again, it would gray dark metal.
+    vec3 room=toLinear(roomShade(seen,m.x)), full=toLinear(roomShade(vec3(0.,0.,1.),m.x));
+    vec3 rgb=body*(1.-mirror+straight*room/max(full,vec3(.001)))+room*grazing;
+    // Indoors the key light stands for a whole ceiling, which has no highlight of
+    // its own. One would gray a flat floor, or turn it white from some angles.
+    rgb+=sun1*sunlit*exposure*sheenOf(n,eye,normalize(sun*vec3(1.,1.,1.633)),m.x)*mirror;
+    rgb+=body*m.w*pow(1.-min(1.,facing),2.5);
+    rgb=toDisplay(rgb);
+    return rgb-.6*max(rgb-.94,vec3(0.));
+}
+#endif
 vec3 lightSurface(vec3 paint) {
     vec3 albedo=paint;
-    if(relit && finish==0 && !glazing){
+    bool guess=true;
+#ifdef SURFACES
+    guess=known==0;
+#endif
+    if(relit && finish==0 && !glazing && guess){
         // Name the mip level. An automatic one also reads the neighboring
         // pixels, which have no value here once they are discarded.
         vec2 size=vec2(textureSize(atlas,0));
@@ -549,6 +612,9 @@ vec3 lightSurface(vec3 paint) {
     vec3 ambient=vec3(.71,.76,.84)+.055*shadingNormal.z;
     vec3 keyColor=vec3(.36,.29,.19);
     float glass=smoothstep(.16,.44,paint.b-paint.r)*smoothstep(.25,.6,paint.b);
+#ifdef SURFACES
+    if (!guess) glass=known==10 ? 1. : 0.;
+#endif
     float sheen=0.;
     if (relit) {
         // Underground and alien interiors never see rain. Everywhere else
@@ -582,8 +648,19 @@ vec3 lightSurface(vec3 paint) {
         if (passView==4) return vec3(sheen,reflectivity,soak);
     }
     vec3 rgb=paint*(ambient+keyColor*direct);
+#ifdef SURFACES
+    if (!guess) {
+        vec3 lamps=vec3(0.);
 #ifdef FIXED_LAMPS
-    if (relit && lampRoom.w>0.) {
+        if (relit && lampRoom.w>0.) lamps=lampsAt(world,normal)*lampRoom.w*1.5;
+#endif
+        rgb=surfaceLight(paint,ambient,keyColor,direct,lamps);
+        float white=smoothstep(.45,.85,dot(paint,vec3(.3,.59,.11)));
+        rgb-=max(rgb-max(paint,vec3(.82)),vec3(0.))*white;
+    }
+#endif
+#ifdef FIXED_LAMPS
+    if (guess && relit && lampRoom.w>0.) {
         rgb+=(.05+.95*paint)*lampsAt(world,normal)*lampRoom.w*1.5;
         // Dark paint may glare under a lamp. White tiles stop at their own
         // paint, or their joints and fittings would wash out.
@@ -596,6 +673,14 @@ vec3 lightSurface(vec3 paint) {
         rgb+=mix(roomLight,skyLight,exposure)*sheen*(.05+.35*fresnel)+keyColor*sheen*pow(max(0.,dot(shadingNormal,normalize(key+eye))),60.)*visible*2.;
     }
 
+#ifdef SURFACES
+    if (!guess) {
+#ifdef FIXED_LAMPS
+        if (relit) rgb=mix(rgb,min(vec3(1.),albedo*1.4+.08),lampShine(sprite,albedo)*min(1.,glow));
+#endif
+        return rgb;
+    }
+#endif
     // Use the city palette cues conservatively: rooms also have blue paint
     // and wooden furniture, and their sprites already contain highlights.
     float brass=smoothstep(.25,.58,paint.r-paint.b)*smoothstep(.07,.31,paint.g-paint.b);
@@ -732,17 +817,14 @@ vec3 propSurface(vec3 paint) {
     float pixelSize=max(length(dFdx(p)),length(dFdy(p)));
     float detail=1.-smoothstep(.12,.7,pixelSize), micro=1.-smoothstep(.04,.2,pixelSize);
     float blot=noise(p.xy*.35+p.z*.21)-.5, speck=noise(p.xy*5.+p.z*3.7)-.5;
-    // rough, mirror at the center, metal, velvet edge
-    vec4 m=vec4(.85,.02,0.,0.);
+    vec4 m=finishes[min(coating,15)]; // 16 brings its own
     if (coating==1) {
         // Powder coat with a faint orange peel.
-        m=vec4(.26,.1,0.,0.);
         n=normalize(n+.035*micro*(vec3(noise(p.xy*7.+p.z*7.),noise(p.yx*7.+p.z*6.+9.),noise(p.xy*6.-p.z*7.+4.))-.5));
         paint*=1.+.05*blot;
-    } else if (coating==2) m=vec4(.1,.62,1.,0.);
-    else if (coating==3) {
+    } else if (coating==3) {
         float hair=noise(vec2(along*.35,over*9.))*.6+noise(vec2(along*1.1,over*23.))*.4-.5;
-        m=vec4(.38+.25*hair*detail,.42,1.,0.);
+        m.x+=.25*hair*detail;
         paint*=1.+.2*hair*detail;
     } else if (coating==4) {
         // Growth rings drift along the board, with pores between them.
@@ -751,32 +833,29 @@ vec3 propSurface(vec3 paint) {
         float pore=noise(vec2(along*.5,over*11.));
         paint*=1.+detail*(.2*(ring-.5)-.16*smoothstep(.62,.95,pore))+.1*blot+.05;
         paint.b*=.95;
-        m=vec4(.24+.2*(1.-ring),.085,0.,0.);
+        m.x+=.2*(1.-ring);
     } else if (coating==5) {
         vec2 t=vec2(along,over)*5.5;
         float weave=sin(t.x*3.14159)*sin(t.y*3.14159);
         paint*=1.+.13*weave*micro+.09*blot;
-        m=vec4(.95,.01,0.,.42);
     } else if (coating==6) {
         float a=noise(vec2(along,over)*3.1), b=noise(vec2(over,along)*6.3+7.);
         float crack=smoothstep(.36,.5,abs(a-b)+.25);
         paint*=1.+.13*(crack-.7)*micro+.1*blot;
         n=normalize(n+.1*micro*vec3(a-.5,b-.5,a-b));
-        m=vec4(.34,.09,0.,.08);
-    } else if (coating==7) m=vec4(.24,.09,0.,0.);
-    else if (coating==8) { m=vec4(.05,.2,0.,0.); paint*=1.+.04*blot; }
-    else if (coating==9) m=vec4(.03,.26,0.,0.);
+    } else if (coating==8) paint*=1.+.04*blot;
     else if (coating==10) paint*=1.+.24*speck*detail+.16*blot;
     else if (coating==11) paint*=1.+.03*speck;
-    else if (coating==12) { m=vec4(.24,.55,1.,0.); paint=mix(paint,vec3(.86,.62,.27),.35)*(1.+.1*blot); }
-    else if (coating==13) { m=vec4(.42,.05,0.,.12); paint*=1.+.22*blot; }
+    else if (coating==12) paint=mix(paint,vec3(.86,.62,.27),.35)*(1.+.1*blot);
+    else if (coating==13) paint*=1.+.22*blot;
     else if (coating==14) {
         float vein=abs(noise(p.xy*.5+p.z*.4)+.5*noise(p.yx*1.3-p.z*.9)-.75);
         paint*=mix(.93,1.,smoothstep(0.,.16,vein));
-        m=vec4(.12,.14,0.,0.);
-    } else if (coating==15) m=vec4(.7,.02,0.,.1);
+    }
     float corner=1.;
-    if (coating==16) {
+    bool shines=coating==16 && grainway.x<0.;
+    if (shines) m=vec4(max(.05,grainway.z),mix(.18,.015,grainway.z),0.,0.);
+    else if (coating==16) {
         vec3 at=vec3(padXY,grainway.x);
         vec4 tone=texture(coatColor,at), form=texture(coatForm,at);
         paint=tone.rgb;
@@ -801,6 +880,8 @@ vec3 propSurface(vec3 paint) {
     rgb+=paint*m.w*pow(1.-facing,2.5)*shade*(relit ? roomLight : vec3(.75));
     // Leaves glow a little where the light comes through them.
     if (coating==13 || coating==15) rgb+=paint*vec3(.5,.62,.2)*light*max(0.,-dot(n,key)+.35)*.5;
+    // Lamps of a library model add their own light, whatever the hour.
+    if (shines) rgb=pow(pow(max(rgb,0.),vec3(2.2))+pow(paint,vec3(2.2))*grainway.y,vec3(1./2.2));
     return rgb-.6*max(rgb-.94,vec3(0.));
 }
 // Screens, lamps and light cones on the reusable props. Neighbors start at
@@ -827,6 +908,22 @@ void shade() {
     // Measure the paint before any pixel is discarded.
     vec2 dx=dFdx(uv), dy=dFdy(uv);
     span=sqrt(max(dot(dx,dx),dot(dy,dy)));
+#ifdef SURFACES
+    float across=float(textureSize(atlas,0).x)/2048.;
+    // Read one whole texel, since two numbers have no average. Plain inks look
+    // theirs up in the corner of the sprite's cell, by palette block.
+    int ink=finish>512 ? finish-512 : finish;
+    if (coating<0 && ink>=0 && ink<256) known=int(texelFetch(materials,ink==0 ? ivec2(paintUV()*across) :
+        ivec2(vec2(sprite&31,sprite>>5)*vec2(64.,80.)*across+vec2(ink>>4,8.*across)),0).a*255.+.5);
+    if (passView==5) {
+        vec4 paint=texelFetch(atlas,ivec2(paintUV()*across),0);
+        if ((decal || (cutout!=0 && !glazing)) && paint.a<.5) discard;
+        // A library model's picture has no name, but its lamps are lights.
+        int shown=coating==16 ? (grainway.x<0. ? 17 : 0) : coating>=0 ? coating+1 : known;
+        color=vec4(chartOf(shown)*(.62+.38*abs(dot(normal,normalize(vec3(.35,.55,.8))))),1.);
+        return;
+    }
+#endif
     if (metal==4 && !mesh) {
         // The sprite holds one fixed view of the glass, and its clear texels
         // hold filler. Projecting either would smear them over the shell.
@@ -845,11 +942,26 @@ void shade() {
         // the next tile covers, which would rule lines across the glass.
         if (shell.z>1.) paint=vec3(.173,.51,.557);
         float glint=shell.z>1. ? 0. : smoothstep(.965,.996,dot(v,vec3(-.247,.062,.967)));
+#ifdef SURFACES
+        // The real lights make this highlight, so it can move.
+        if (known>0) glint=0.;
+#endif
         // Only rounded corners glint. Along a straight side the normal stays
         // the same, which would stretch the oval into a bar.
         glint*=smoothstep(.1,.6,2.*abs(n.x*n.y)/max(.0001,dot(n.xy,n.xy)));
         paint=mix(paint,vec3(1.),glint);
         lightSurface(paint); // Finds the sky exposure.
+#ifdef SURFACES
+        if (known>0) {
+            float rim=pow(1.-abs(dot(n,eye)),5.);
+            vec3 body=toLinear(paint*(relit ? min(vec3(1.),mix(roomLight,skyLight,exposure)+.5*keyLight) : vec3(1.)));
+            vec3 seen=toLinear(roomShade(reflect(-eye,n),.5));
+            vec3 beam=toLinear(relit ? keyLight : vec3(.36,.29,.19))*sheenOf(n,eye,normalize(sun*vec3(1.,1.,1.633)),.3)*sunlit;
+            float mirror=.04+.96*rim;
+            color=vec4(toDisplay(mix(body,seen,mirror)+.04*beam),min(.92,.5+.42*rim+.04*max(beam.r,beam.g)));
+            return;
+        }
+#endif
         vec3 level=relit ? min(vec3(1.),mix(roomLight,skyLight,exposure)+.5*keyLight) : vec3(1.);
         color=vec4(paint*mix(level,vec3(1.),.35*glint),.5+.3*glint);
         return;
@@ -952,6 +1064,10 @@ void main(){
     pane=layered && tissue==0 ? 1. : 0.; // How much of this is clear glass
     info=vec4(0.);
     shade();
+#ifdef SURFACES
+    vec4 traits=finishes[max(0,known-1)];
+    surfaceTraits=known>0 && known<17 && !glazing ? vec4(1.-traits.x,traits.yz,1.) : vec4(0.);
+#endif
     if (classic) return;
     if (layered) {
         // Sprites dither glass on alternate pixels. Panes on the same pixels
@@ -1047,6 +1163,10 @@ uniform bool weather;
 uniform float splitPixel;
 ${sceneFx}
 out vec4 color;
+#ifdef SURFACES
+uniform highp sampler2D traits;
+${nearbySheenGLSL}
+#endif
 vec2 ripples(vec2 xy, float t) {
     vec2 g=xy/6.5, base=floor(g-.5), push=vec2(0.);
     for (int j=0;j<4;j++) {
@@ -1149,6 +1269,10 @@ void main() {
     }
     vec3 normal=octDecode(n4.rg);
     color.rgb=fxSurface(rgb,c.rgb,world,normal)+nearbyLight(world,normal)*(.16+.84*c.rgb);
+#ifdef SURFACES
+    vec4 m=texelFetch(traits,px,0);
+    if (m.a>.5 && nearbyCount>0) color.rgb=toDisplay(toLinear(color.rgb)+(1.-fxBurnt)*nearbySheen(world,normal,vec3(angle.xy*angle.w,angle.z),toLinear(c.rgb),vec4(1.-m.x,m.yz,0.)));
+#endif
 }`;
 
 // Streaks fall to the first surface the overhead map finds. A drop above
@@ -1573,6 +1697,14 @@ function halved(from, size) {
     return out;
 }
 
+// Enhanced compiles the scene again with this in front, so Vanilla and the
+// native viewer run the same code as before.
+const surfaceHeader = `#version 300 es
+#define SURFACES
+precision highp float;
+${sheenGLSL}
+${chartGLSL}`;
+
 export function renderer(canvas) {
     // The opaque scene is cached offscreen. Animated frames redraw only the
     // composite, glass, lift light, rain and lightning on top of it.
@@ -1597,23 +1729,23 @@ export function renderer(canvas) {
         return uniforms;
     }
     const names = ['pivot','axle','effect','clock','layered','under','oddGlass','evenGlass','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow','carpet','lampRoom','lampLight','lampGlow'];
-    const caster = link(shadowFragment), uniforms = link(fragment, vertex, names);
+    const caster = link(shadowFragment);
+    let uniforms = link(fragment, vertex, names);
     // The still scene gets its shot light in the composite. Leave the walk
     // through the walls out of it: even unused, it doubles the frame time.
-    const still = link(fragment.replace('#define NEARBY_WALLS', ''), vertex, names);
+    let still = link(fragment.replace('#define NEARBY_WALLS', ''), vertex, names);
     for (const pass of [caster, uniforms]) {
         pass.spin = gl.getUniformLocation(pass.program,'spin');
     }
     const fx = effects(gl);
     let units;
     const flux = link(fluxFragment,fluxVertex,['beam']);
-    const composite = link(compositeFragment, fullScreen, ['image','normals','sceneDepth','light','flashColor','fogColor',
+    const compositeNames = ['image','normals','sceneDepth','light','flashColor','fogColor',
         'skyColor','flash','fog','time','rain','front','profile','steps','weather','viewport','windows','splitPixel',
-        'fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches','nearbyWalls']);
+        'fxLight','fxTint','fxLights','fxScorch','fxBurn','fxScorches','nearbyWalls','traits'];
+    let composite = link(compositeFragment, fullScreen, compositeNames);
     const rain = link(rainFragment, rainVertex, ['normals','skyDepth','time','cut','top','area','pixel','wind','tint']);
     const bolt = link(boltFragment, boltVertex, ['normals','pixel','tint']);
-    gl.useProgram(composite.program);
-    for (const [name, unit] of [['image',2],['normals',3],['sceneDepth',4],['windows',7],['nearbyWalls',LIGHT_WALLS]]) gl.uniform1i(composite[name], unit);
     gl.useProgram(bolt.program);
     gl.uniform1i(bolt.normals, 3);
     gl.useProgram(rain.program);
@@ -1621,18 +1753,42 @@ export function renderer(canvas) {
     gl.uniform1i(rain.skyDepth, 6);
     gl.useProgram(caster.program);
     gl.uniform1i(caster.casting, true);
-    for (const pass of [still, uniforms]) {
-        gl.useProgram(pass.program);
-        gl.uniform1i(pass.sunDepth, 1);
-        gl.uniform1i(pass.skyDepth, 6);
-        gl.uniform1i(pass.oddGlass, 8);
-        gl.uniform1i(pass.evenGlass, 9);
-        gl.uniform1i(pass.lampLight, LAMP_LIGHT);
-        gl.uniform1i(pass.lampGlow, LAMP_GLOW);
-        gl.uniform1i(gl.getUniformLocation(pass.program,'materials'),5);
-        gl.uniform1i(gl.getUniformLocation(pass.program,'coatColor'),COATS);
-        gl.uniform1i(gl.getUniformLocation(pass.program,'coatForm'),COATS+1);
-        gl.uniform1i(gl.getUniformLocation(pass.program,'nearbyWalls'),LIGHT_WALLS);
+    function bindUnits() {
+        gl.useProgram(composite.program);
+        for (const [name, unit] of [['image',2],['normals',3],['sceneDepth',4],['windows',7],['nearbyWalls',LIGHT_WALLS],['traits',15]]) gl.uniform1i(composite[name], unit);
+        for (const pass of [still, uniforms]) {
+            gl.useProgram(pass.program);
+            gl.uniform1i(pass.sunDepth, 1);
+            gl.uniform1i(pass.skyDepth, 6);
+            gl.uniform1i(pass.oddGlass, 8);
+            gl.uniform1i(pass.evenGlass, 9);
+            gl.uniform1i(pass.lampLight, LAMP_LIGHT);
+            gl.uniform1i(pass.lampGlow, LAMP_GLOW);
+            gl.uniform1i(gl.getUniformLocation(pass.program,'materials'),5);
+            gl.uniform1i(gl.getUniformLocation(pass.program,'coatColor'),COATS);
+            gl.uniform1i(gl.getUniformLocation(pass.program,'coatForm'),COATS+1);
+            gl.uniform1i(gl.getUniformLocation(pass.program,'nearbyWalls'),LIGHT_WALLS);
+        }
+    }
+    bindUnits();
+    // Both looks keep their programs. Enhanced builds its own on first use.
+    const looks = {plain:{uniforms, still, composite}};
+    let named = false;
+    function useSurfaces(on) {
+        if (on === named) return;
+        named = on;
+        if (on && !looks.named) {
+            const rich = source => source.replace('#version 300 es', () => surfaceHeader);
+            looks.named = {uniforms:link(rich(fragment), vertex, names),
+                still:link(rich(fragment.replace('#define NEARBY_WALLS', '')), vertex, names),
+                composite:link(rich(compositeFragment), fullScreen, compositeNames)};
+            looks.named.uniforms.spin = gl.getUniformLocation(looks.named.uniforms.program,'spin');
+            ({uniforms, still, composite} = looks.named);
+            bindUnits();
+        }
+        ({uniforms, still, composite} = on ? looks.named : looks.plain);
+        // The scene gains or loses the picture that holds each surface's traits.
+        targetW = null;
     }
     const depth = gl.createTexture(), shadow = gl.createFramebuffer(), resolution = window.touchGPU ? 1024 : 1536;
     gl.activeTexture(gl.TEXTURE1);
@@ -1710,12 +1866,14 @@ export function renderer(canvas) {
         });
         gl.activeTexture(gl.TEXTURE0);
     }
-    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops, coat, coats}) {
+    function setAtlas({vertices: data, atlas, rotor: fan, set, finishes: walls, tops, surfaces, coat, coats}) {
+        useSurfaces(!!surfaces);
         rotor = fan;
         finishes = walls ?? [];
         rims = tops ?? [];
         setId = set.id;
         model = data;
+        fills.clear();
         art = atlas;
         panes = windowSprites[set.id] ?? [];
         carpet = [0,1,2,3].map(i => (carpetSprites[set.id]?.[i] ?? -1)+1);
@@ -1732,8 +1890,9 @@ export function renderer(canvas) {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, atlas.width, atlas.height, 0,
                       gl.RGBA, gl.UNSIGNED_BYTE, null);
         window.uploadRows(gl, atlas.width, atlas.height, gl.RGBA, gl.UNSIGNED_BYTE, atlas.pixels);
+        for (const {x,y,width,height,pixels} of surfaces?.panes ?? []) gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
         gl.generateMipmap(gl.TEXTURE_2D);
-        window.materialMap(gl,atlas.width,atlas.height,atlas.pixels,null,materials);
+        window.materialMap(gl,atlas.width,atlas.height,atlas.pixels,null,materials,surfaces?.numbers);
         gl.activeTexture(gl.TEXTURE0+LAMP_GLOW);
         gl.bindTexture(gl.TEXTURE_2D, lampSpriteTexture);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 64, 64, 0, gl.RGBA, gl.UNSIGNED_BYTE, glowTable(set.id));
@@ -1789,8 +1948,10 @@ export function renderer(canvas) {
     // Desktop renders multisampled and resolves; phones render directly.
     const samples = window.touchGPU ? 0 : Math.min(4, gl.getParameter(gl.MAX_SAMPLES));
     const sceneFrame = gl.createFramebuffer(), resolveFrame = gl.createFramebuffer();
-    const sceneTextures = [gl.createTexture(), gl.createTexture(), gl.createTexture()];
+    const sceneTextures = [gl.createTexture(), gl.createTexture(), gl.createTexture()], traits = gl.createTexture();
     let renderbuffers = [], targetW, targetH;
+    // Color, normals, and in Enhanced the traits of the surface.
+    const colors = () => [0, 1, 2].slice(0, named ? 3 : 2).map(i => gl.COLOR_ATTACHMENT0+i);
     function sizeTargets(w, h) {
         if (w === targetW && h === targetH) return;
         targetW = w;
@@ -1803,28 +1964,38 @@ export function renderer(canvas) {
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
             gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
         }
+        // One texel is enough while nothing uses it.
+        gl.activeTexture(gl.TEXTURE15);
+        gl.bindTexture(gl.TEXTURE_2D, traits);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, named ? w : 1, named ? h : 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+        for (const side of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, side, gl.NEAREST);
         gl.activeTexture(gl.TEXTURE0);
         const attach = (frame, targets, buffer) => {
             gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
             for (const [i, target] of targets.entries()) {
-                const point = i===2 ? gl.DEPTH_ATTACHMENT : gl.COLOR_ATTACHMENT0+i;
+                const point = i===2 ? gl.DEPTH_ATTACHMENT : gl.COLOR_ATTACHMENT0+Math.min(i,2);
                 if (buffer) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, point, gl.RENDERBUFFER, target);
                 else gl.framebufferTexture2D(gl.FRAMEBUFFER, point, gl.TEXTURE_2D, target, 0);
             }
-            gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+            if (!named) {
+                if (buffer) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.RENDERBUFFER, null);
+                else gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT2, gl.TEXTURE_2D, null, 0);
+            }
+            gl.drawBuffers(colors());
             if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw Error('Cannot create the scene buffer.');
         };
+        const textures = named ? [...sceneTextures, traits] : sceneTextures;
         if (samples) {
             for (const buffer of renderbuffers) gl.deleteRenderbuffer(buffer);
-            renderbuffers = [gl.RGBA8, gl.RGBA8, gl.DEPTH_COMPONENT24].map(format => {
+            renderbuffers = [gl.RGBA8, gl.RGBA8, gl.DEPTH_COMPONENT24, ...(named ? [gl.RGBA8] : [])].map(format => {
                 const buffer = gl.createRenderbuffer();
                 gl.bindRenderbuffer(gl.RENDERBUFFER, buffer);
                 gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, format, w, h);
                 return buffer;
             });
             attach(sceneFrame, renderbuffers, true);
-            attach(resolveFrame, sceneTextures, false);
-        } else attach(sceneFrame, sceneTextures, false);
+            attach(resolveFrame, textures, false);
+        } else attach(sceneFrame, textures, false);
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
     // Nearest glass on each half of the checkerboard. The scene keeps its own
@@ -1847,13 +2018,13 @@ export function renderer(canvas) {
         gl.disable(gl.SCISSOR_TEST);
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, sceneFrame);
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolveFrame);
-        for (const i of [0, 1]) {
-            gl.readBuffer(gl.COLOR_ATTACHMENT0+i);
-            gl.drawBuffers(i ? [gl.NONE, gl.COLOR_ATTACHMENT1] : [gl.COLOR_ATTACHMENT0]);
+        for (const [i, target] of colors().entries()) {
+            gl.readBuffer(target);
+            gl.drawBuffers(colors().slice(0, i+1).map(each => each === target ? each : gl.NONE));
             gl.blitFramebuffer(0, 0, targetW, targetH, 0, 0, targetW, targetH,
                                gl.COLOR_BUFFER_BIT | (i ? 0 : gl.DEPTH_BUFFER_BIT), gl.NEAREST);
         }
-        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+        gl.drawBuffers(colors());
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     }
 
@@ -2018,14 +2189,20 @@ export function renderer(canvas) {
         }
         return stops;
     }
-    // A block is solid when its top covers the tile at full height.
+    // A block is solid when its top covers the tile at full height. That never
+    // changes, and damage asks about every block again.
+    const fills = new Map();
     function fillsTile(start, count) {
+        if (!fills.has(start)) fills.set(start, topArea(start, count) > 500);
+        return fills.get(start);
+    }
+    function topArea(start, count) {
         let area = 0;
         for (let i = start; i < start+count; i += 3) {
             const [a, b, c] = [i,i+1,i+2].map(j => model.subarray(8*j, 8*j+6));
             if (Math.min(a[2], b[2], c[2]) > 18 && a[5] > .9) area += Math.abs((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]))/2;
         }
-        return area > 500;
+        return area;
     }
     // Trace the fixed lamps once per map, then only around damage. Only Dynamic
     // light needs them, so this waits for the first frame that shows it.
@@ -2061,6 +2238,17 @@ export function renderer(canvas) {
         for (const axis of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, axis, gl.CLAMP_TO_EDGE);
         gl.activeTexture(gl.TEXTURE0);
     }
+    // A post stands on the edge of its tile like a wall, but light and soot pass
+    // it. It covers at most half of the edge.
+    function narrow(start, count, kind) {
+        if (kind !== 1 && kind !== 2) return false;
+        let low = 24, high = 0;
+        for (let j = start*8+2-kind; j < (start+count)*8; j += 8) {
+            low = Math.min(low, model[j]);
+            high = Math.max(high, model[j]);
+        }
+        return count > 0 && high-low <= 12;
+    }
     // What stands in the way of a shot's light. A wall that breaks lets it out.
     const wallTexture = gl.createTexture();
     function lightWalls() {
@@ -2068,6 +2256,7 @@ export function renderer(canvas) {
         for (const {start, count, offset, copies} of solid) {
             let top = 0;
             for (let j = start*8+2; j < (start+count)*8; j += 8) top = Math.max(top, model[j]);
+            if (narrow(start, count, cells[offset/2+3]&3)) continue;
             for (let i = offset/2; i < offset/2+4*copies; i += 4) {
                 const [x, y, z, c] = cells.subarray(i, i+4), kind = c&3;
                 if (z >= d) continue;
@@ -2526,6 +2715,12 @@ export function renderer(canvas) {
         gl.disable(gl.SCISSOR_TEST);
         gl.enable(gl.DEPTH_TEST);
         gl.depthFunc(gl.ALWAYS);
+        if (named) {
+            // The models borrow this unit.
+            gl.activeTexture(gl.TEXTURE15);
+            gl.bindTexture(gl.TEXTURE_2D, traits);
+            gl.activeTexture(gl.TEXTURE0);
+        }
         gl.useProgram(composite.program);
         cameraView(composite);
         const battle = !pass && cut<canvas.width && camera.fx;

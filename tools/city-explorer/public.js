@@ -17,7 +17,10 @@ const strip=new Uint16Array(64*atlasWidth);
 function uploadPaint(shift){
  for(let y=0;y<atlasHeight;y+=64){
   const rows=Math.min(64,atlasHeight-y),start=y*atlasWidth;
-  for(let i=0;i<rows*atlasWidth;i++)strip[i]=((surface[start+i]>>shift)<<4)|15;
+  if(surfaceLook)for(let i=0;i<rows*atlasWidth;i++){
+   const plain=surfaceLook.paint[surfaceLook.marks[start+i]];
+   strip[i]=(((plain===0xffffffff?surface[start+i]:plain)>>shift)<<4)|15;
+  }else for(let i=0;i<rows*atlasWidth;i++)strip[i]=((surface[start+i]>>shift)<<4)|15;
   gl.texSubImage2D(gl.TEXTURE_2D,0,0,y,atlasWidth,rows,gl.RGBA,gl.UNSIGNED_SHORT_4_4_4_4,strip.subarray(0,rows*atlasWidth));
  }
 }

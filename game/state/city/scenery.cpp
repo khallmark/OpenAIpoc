@@ -17,7 +17,8 @@
 #include "game/state/tilemap/tileobject_doodad.h"
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
-#include <limits.h>
+#include <algorithm>
+#include <vector>
 
 namespace OpenApoc
 {
@@ -278,7 +279,7 @@ bool Scenery::findSupport(bool allowClinging)
 		    type->tile_type == SceneryTileType::TileType::CityWall ||
 		    type->tile_type == SceneryTileType::TileType::PeopleTubeJunction)
 		{
-			std::set<sp<Scenery>> supports;
+			std::vector<sp<Scenery>> supports;
 			int startX = pos.x - 1;
 			int endX = pos.x + 1;
 			int startY = pos.y - 1;
@@ -321,7 +322,7 @@ bool Scenery::findSupport(bool allowClinging)
 								continue;
 							}
 							// Remember in case there's two of them soft supported
-							supports.insert(mp);
+							supports.push_back(mp);
 							// Cannot be supported by single adjacent people's tube junk
 							if (mp->type->tile_type ==
 							    SceneryTileType::TileType::PeopleTubeJunction)
@@ -347,35 +348,13 @@ bool Scenery::findSupport(bool allowClinging)
 			// - Our hardness is one less than weakest of them
 			if (supports.size() > 1)
 			{
-				std::set<sp<Scenery>> bestSupports;
-				int hadrness;
-				for (hadrness = 1; hadrness > INT_MIN; hadrness--)
-				{
-					std::set<sp<Scenery>> newSupports;
-					for (auto &mp : supports)
-					{
-						if (mp->supportHardness == hadrness)
-						{
-							bestSupports.insert(mp);
-							newSupports.insert(mp);
-							if (bestSupports.size() > 1)
-							{
-								break;
-							}
-						}
-					}
-					if (bestSupports.size() > 1)
-					{
-						break;
-					}
-					for (auto &mp : newSupports)
-					{
-						supports.erase(mp);
-					}
-				}
-
-				supportHardness = hadrness - 1;
-				for (auto &mp : bestSupports)
+				// Equally hard ones stay in map order, so that memory layout never decides
+				std::stable_sort(supports.begin(), supports.end(),
+				                 [](const sp<Scenery> &a, const sp<Scenery> &b)
+				                 { return a->supportHardness > b->supportHardness; });
+				supports.resize(2);
+				supportHardness = supports.back()->supportHardness - 1;
+				for (auto &mp : supports)
 				{
 					mp->supportedParts.insert(currentPosition);
 					supportedBy.emplace_back(mp->currentPosition);
@@ -442,7 +421,7 @@ bool Scenery::findSupport(bool allowClinging)
 						continue;
 					}
 					// Find two supports
-					std::set<sp<Scenery>> supports;
+					std::vector<sp<Scenery>> supports;
 					for (auto &z : listZ)
 					{
 						if (x < 0 || x >= map.size.x || y < 0 || y >= map.size.y || z < 0 ||
@@ -467,7 +446,7 @@ bool Scenery::findSupport(bool allowClinging)
 								{
 									continue;
 								}
-								supports.insert(mp);
+								supports.push_back(mp);
 							}
 						}
 					}
@@ -494,7 +473,7 @@ bool Scenery::findSupport(bool allowClinging)
 			int endY = pos.y + 1;
 			int z = pos.z - 1;
 			// Find two supports
-			std::set<sp<Scenery>> supports;
+			std::vector<sp<Scenery>> supports;
 			for (int x = startX; x <= endX; x++)
 			{
 				for (int y = startY; y <= endY; y++)
@@ -523,7 +502,7 @@ bool Scenery::findSupport(bool allowClinging)
 							{
 								continue;
 							}
-							supports.insert(mp);
+							supports.push_back(mp);
 						}
 					}
 				} // For every x and y

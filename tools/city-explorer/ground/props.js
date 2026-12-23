@@ -87,7 +87,7 @@ const packed={
 };
 //@end
 
-function unpack(runs='') {
+export function unpack(runs='') {
     const out=[];
     for (const run of runs.split(' ').filter(Boolean)) {
         const [first,from,to]=run.match(/^(\d+):(\w+)(?:-(\d+))?$/).slice(1);
@@ -240,7 +240,6 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
     const list=bindings(set.id.slice(0,2),style), tags=new Map(list);
     if (!list.length) return {vertices,scene:map=>map};
     const models=new Map(), meshes=new Map(), chunks=[];
-    const ready=objects.filter(o=>!o.model || modelOf(o.model));
     const coats=arrange(style==='enhanced' ? modelsOf(set.id).filter(id=>modelOf(id)?.coat) : []), places=[];
     let size=vertices.length;
     const add=parts=>({glow:style==='enhanced' ? glowOf(parts,inks) : null,parts:parts.map(({data,motion,model,coat})=>{
@@ -257,16 +256,26 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         models.set(index,meshes.get(tag));
     }
     const here=new Set(tags.values());
-    for (const object of ready)
-        if (object.tiles.every(t=>t.optional || t.tags.some(tag=>here.has(tag)))) meshes.set(object,piecesOf(object).map(add));
+    // An object waits for its model unseen. The vanilla shape would pass for it.
+    const unseen={glow:null,parts:[{start:0,count:0}]};
+    for (const object of objects) {
+        if (!object.tiles.every(t=>t.optional || t.tags.some(tag=>here.has(tag)))) continue;
+        if (!object.model || modelOf(object.model)) meshes.set(object,piecesOf(object).map(add));
+        else if (style==='enhanced') meshes.set(object,object.tiles.map(()=>unseen));
+    }
     const data=new Float32Array(size);
     data.set(vertices);
     for (const [at,values] of chunks) data.set(values,at);
     // Twelve bits for each place on a layer, and the layer above them, from 1.
+    // Layer 0 has no picture, and holds how much a part shines and its roughness.
     let coat=null;
     if (places.length) {
         coat=new Uint16Array(size/4);
         for (const [at,uv,{layer,x,y,size:side}] of places) for (let i=0;i<uv.length;i+=2) {
+            if (uv[i]<=-2) {
+                coat[at+i]=Math.max(1,Math.min(4095,Math.round((-2-uv[i])*128)));
+                coat[at+i+1]=Math.min(4095,Math.round((-1-uv[i+1])*4095));
+            }
             if (uv[i]<-.5) continue;
             const [u,v]=[x+uv[i]*side,y+uv[i+1]*side].map(p=>Math.max(0,Math.min(4095,Math.round(p/coats.side*4095))));
             coat[at+i]=u|(layer+1&15)<<12;
@@ -280,7 +289,7 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
             atlas.pixels.set([rgb>>16,(rgb>>8)&255,rgb&255,255],4*(p+x+y*atlas.width));
     }
     function scene(map) {
-        const batches=[], moving=[], glows=[], whole=wholes(map,tags);
+        const batches=[], moving=[], glows=[], empty=[], whole=wholes(map,tags);
         for (const batch of map.batches) {
             // Generic masks can share a batch with unrelated features.
             const at=i=>{
@@ -300,15 +309,16 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
                     const at=batch.offset/2+n*4;
                     glows.push({...glow,cell:at,position:glow.at.map((v,k)=>v+map.instances[at+k]*[24,24,20][k])});
                 }
-                // A tile the object doesn't reach draws nothing. The renderer takes a count of 0 for a flat sprite.
-                if (still.count) batches.push({...run,start:still.start,count:still.count});
+                // A tile the object doesn't reach draws nothing. The renderer takes a count of 0
+                // for a flat sprite, so these are listed apart, for the audit.
+                (still.count ? batches : empty).push({...run,start:still.start,count:still.count});
                 for (const {start,count,motion} of live) moving.push({...run,start,count,motion});
             }
         }
         // A row of lamps shares its light, or the overlap would wash out the room.
         for (const glow of glows) glow.crowd=glows.reduce((sum,{position})=>
             sum+Math.max(0,1-Math.hypot(...position.map((v,k)=>v-glow.position[k]))/glow.radius),0);
-        return {...map,batches,moving,glows};
+        return {...map,batches,moving,glows,empty};
     }
     return {vertices:data,scene,coat,coats};
 }
