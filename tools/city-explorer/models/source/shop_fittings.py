@@ -71,7 +71,7 @@ def display(back, coat, collar, bar):
             p.board((-0.22, 1.5, z), (0.22, 1.95, z + 0.3), M.badge, "k")
         p.board((1.2, 1.3, 11), (2.2, 1.85, 11.5), M.badge, "k")
         # Each pane is one face that looks out, so only one layer lies over the uniform.
-        M.own("pane", "glass", 0xA2AEAE, 0.08, 0.0, alpha=0.15, bevel=0)
+        M.own("pane", "glass", 0xA2AEAE, 0.08, 0.0, alpha=0.11, bevel=0)
         glass = Panes("panes")
         for turn in (0, 90, -90):
             glass.at(0, 0, turn, lambda: glass.patch(-W + 0.9, 1.1, W - 0.9, 16.4, W - 0.3, M.pane))
