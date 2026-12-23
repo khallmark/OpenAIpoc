@@ -23,7 +23,9 @@ const times=(a,b)=>b.map((_,i)=>[0,1,2,3].reduce((n,k)=>n+a[k*4+i%4]*b[(i>>2)*4+
 const move=(m,p,w)=>[0,1,2].map(i=>m[i]*p[0]+m[4+i]*p[1]+m[8+i]*p[2]+m[12+i]*w);
 
 /** Triangles and pictures of a GLB. Each corner has its place, normal and texture
- *  position, turned the way the maps lie: x across, y ahead of the nose, z up. */
+ *  position, turned the way the maps lie: x across, y ahead of the nose, z up.
+ *  `levels` are the simpler ones that models/tiers.py put into the file, each with
+ *  its error in the model's units and its own faces over the same corners. */
 export function readModel(buffer) {
     const head=new DataView(buffer), size=head.getUint32(12,true), start=28+size;
     const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,size)));
@@ -33,7 +35,8 @@ export function readModel(buffer) {
         const at=start+(view.byteOffset ?? 0)+byteOffset;
         return i=>new Type(buffer.slice(at+i*step,at+i*step+n*Type.BYTES_PER_ELEMENT));
     }
-    const faces=[], materials=doc.materials.map(({name,emissiveFactor=[0,0,0],extensions,pbrMetallicRoughness:p={}})=>{
+    const faces=[], levels=(doc.scenes[doc.scene ?? 0].extras?.openapoc?.levels?.errors ?? []).map(error=>({error,faces:[]}));
+    const materials=doc.materials.map(({name,emissiveFactor=[0,0,0],extensions,pbrMetallicRoughness:p={}})=>{
         const color=(p.baseColorFactor ?? [1,1,1]).slice(0,3), light=Math.max(...emissiveFactor)*(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
         // `shine` is how much light it gives off, in shares of its own color.
         const [part,slot]=name.split('.').slice(-2);
@@ -45,10 +48,20 @@ export function readModel(buffer) {
         const node=doc.nodes[index], m=times(parent,matrix(node));
         if (node.skin!==undefined) throw Error('Props are drawn without a skeleton');
         for (const {attributes:a,indices,material} of node.mesh===undefined ? [] : doc.meshes[node.mesh].primitives) {
-            const [at,normal,uv,corner]=[a.POSITION,a.NORMAL,a.TEXCOORD_0,indices].map(i=>i===undefined ? null : read(i));
+            const [at,normal,uv]=[a.POSITION,a.NORMAL,a.TEXCOORD_0].map(i=>i===undefined ? null : read(i));
             const corners=Array.from({length:doc.accessors[a.POSITION].count},(_,i)=>({
                 at:turn(move(m,at(i),1)),normal:turn(move(m,normal(i),0)),uv:uv ? [...uv(i)] : [0,0]}));
-            for (let i=0;i<doc.accessors[indices].count;i+=3) faces.push({material,corners:[0,1,2].map(k=>corners[corner(i+k)[0]])});
+            const add=(to,index)=>{
+                const spot=read(index);
+                for (let i=0;i<doc.accessors[index].count;i+=3) to.push({material,corners:[0,1,2].map(k=>corners[spot(i+k)[0]])});
+            };
+            add(faces,indices);
+            const steps=node.extensions?.MSFT_lod?.ids;
+            levels.forEach((level,k)=>{
+                // A node without levels never changes. A level may not need a material at all.
+                const less=steps ? doc.meshes[doc.nodes[steps[k]].mesh].primitives.find(p=>p.attributes.POSITION===a.POSITION)?.indices : indices;
+                if (less!==undefined) add(level.faces,less);
+            });
         }
         node.children?.forEach(child=>walk(child,m));
     };
@@ -59,7 +72,7 @@ export function readModel(buffer) {
         return new Blob([new Uint8Array(buffer,start+(view.byteOffset ?? 0),view.byteLength)],{type:mimeType});
     };
     const own=doc.materials.find(m=>m.pbrMetallicRoughness?.baseColorTexture);
-    return {faces,materials,pictures:own ? [own.pbrMetallicRoughness.baseColorTexture,own.pbrMetallicRoughness.metallicRoughnessTexture,own.normalTexture].map(picture) : null};
+    return {faces,levels,materials,pictures:own ? [own.pbrMetallicRoughness.baseColorTexture,own.pbrMetallicRoughness.metallicRoughnessTexture,own.normalTexture].map(picture) : null};
 }
 
 const lab=(r,g,b)=>{
@@ -126,7 +139,7 @@ export async function loadModels(ids, inks, {get, pictures=true}={}) {
         try {
             const model=readModel(await get(id));
             model.coat=pictures && model.pictures ? await decode(model.pictures) : null;
-            inkFaces(model,inks);
+            for (const {faces} of [model,...model.levels]) inkFaces({...model,faces},inks);
             return [id,model];
         } catch (error) {
             if (!pictures) throw error;
@@ -159,10 +172,12 @@ export function arrange(ids) {
     return {side,layers,spots};
 }
 
-/** A model as a triangle list for enhanced.js, in its own units with z up. The two
- *  materials named in `exchange` trade places on the front half. */
-export function modelFaces(id, exchange=[]) {
-    const {faces,materials,coat}=modelOf(id), pair=exchange.map(name=>faces.find(f=>materials[f.material].name===name));
+/** A model as a triangle list for enhanced.js, in its own units with z up, at a
+ *  level of detail from 0, the full one. The two materials named in `exchange`
+ *  trade places on the front half. */
+export function modelFaces(id, exchange=[], level=0) {
+    const model=modelOf(id), {materials,coat}=model, {faces}=level ? model.levels[level-1] : model;
+    const pair=exchange.map(name=>model.faces.find(f=>materials[f.material].name===name));
     return faces.map(face=>{
         const {corners}=face, ahead=corners.every(({at})=>at[1]>0), k=ahead ? pair.findIndex(f=>f?.material===face.material) : -1;
         const {material,ink}=k<0 ? face : pair[1-k];
