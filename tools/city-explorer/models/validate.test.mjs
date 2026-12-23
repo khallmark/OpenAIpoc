@@ -30,6 +30,15 @@ test("every suit cut to a body is valid and current", () => {
   assert.equal(models.size, 40);
 });
 
+test("every historical Ground weapon has a drawable comparison", async () => {
+  const { weapons } = await import("../ground/battle.js");
+  const { json } = parse(readFileSync(new URL("legacy-weapons.glb", import.meta.url)));
+  for (const { icon } of Object.values(weapons)) {
+    const group = node(json, `item${icon}`);
+    assert.ok(group?.children.some((i) => json.meshes[json.nodes[i].mesh]?.primitives.length), `item${icon}`);
+  }
+});
+
 test("packing and parsing keep a model valid", () => assert.equal(broken("lancer-7000", () => {}), ""));
 
 const cases = [

@@ -1,0 +1,48 @@
+[
+  {
+    "error": 0,
+    "indices": 0,
+    "instances": 0,
+    "pixels": 0,
+    "shot": false,
+    "state": "cold"
+  },
+  {
+    "exception": "view.units?.has is not a function",
+    "shot": true,
+    "state": "cold"
+  },
+  "Model checklist: 503",
+  {
+    "error": 0,
+    "indices": 0,
+    "instances": 14,
+    "pixels": 7196,
+    "shot": false,
+    "state": "failed"
+  },
+  {
+    "error": 0,
+    "indices": 0,
+    "instances": 1,
+    "pixels": 1740,
+    "shot": true,
+    "state": "failed"
+  },
+  {
+    "error": 0,
+    "indices": 81756,
+    "instances": 0,
+    "pixels": 7300,
+    "shot": false,
+    "state": "loaded"
+  },
+  {
+    "error": 0,
+    "indices": 5502,
+    "instances": 0,
+    "pixels": 368,
+    "shot": true,
+    "state": "loaded"
+  }
+]

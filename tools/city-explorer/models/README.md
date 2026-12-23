@@ -76,7 +76,11 @@ the same equipment and animation where they have them:
   history by `../pages.mjs`. When it looks the same as the 3D model, the page
   says so instead of drawing it twice. A plain file server has no history, so
   this view needs a build.
-- **Old model:** what the viewers drew before this library, by their own code.
+- **Old model:** what the viewers drew before this library. `legacy-weapons.glb`
+  freezes the 11 distinct Ground weapons from `bcc1ed05b` (`ground/arms.js`,
+  transformed by `old.js`'s `weapon`, exported with three.js r170). Groups use
+  the Equip Unit icon IDs. This comparison must not track changes to the live
+  weapons or replace the current models in `glb/`.
 - **Sprite** and **UFOpaedia:** the original art. Where the two differ, the
   UFOpaedia picture decides how a model should look. People's sprites are drawn
   1.39 times larger than the models, so they are shown at 72%; a tick shows them
