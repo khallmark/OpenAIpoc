@@ -15,9 +15,9 @@ def tub():
         return n.mix(n.math("MULTIPLY", k, 0.5), c, rgb(0xD0A28B)), n.math("ADD", r, n.math("MULTIPLY", k, 0.15)), None
 
     enamel = f"{p}.enamel.paint"
-    material(enamel, 0xDFC09C, 0.34, 0.0, custom=aged, bevel=0.15)
+    material(enamel, 0xDFC09C, 0.34, 0.0, custom=aged, bevel=0)
     rim = f"{p}.rim.trim"
-    material(rim, 0xDDBB98, 0.3, 0.0, custom=aged, bevel=0.15)
+    material(rim, 0xDDBB98, 0.3, 0.0, custom=aged, bevel=0)
     legs = f"{p}.leg.plate"
     material(legs, 0x9A705A, 0.5, 0.3, bevel=0.1)
     rubble = stone(f"{p}.rubble.dark", 0x5F5856, 0x6E6D66, 0.7, 0.3)
@@ -60,9 +60,11 @@ def tub():
              + [(x + r * 0.6 * cos(i * TAU / 5 + k), -y + r * 0.5 * sin(i * TAU / 5 + k), (h - rand(k, i + 9)) * UP) for i in range(5)], rubble)
     # Two thin legs hold the right end. The left end lies on a stone.
     for s in (-1, 1):
-        m.tube([(15.2, s * 7.0, 5.4 * UP), (15.4, s * 7.7, 4.2 * UP), (15.6, s * 8.2, 1.0), (15.7, s * 8.6, 0.4)], lambda t: lerp(1.15, 0.85, t), legs, sides=6)
+        m.tube([(12.6, s * 3.6, 4.6 * UP), (14.0, s * 5.8, 4.5 * UP), (15.2, s * 7.6, 3.4 * UP), (15.7, s * 8.4, 1.6), (15.8, s * 8.6, 0.4)], lambda t: lerp(1.15, 0.85, t), legs, sides=6)
         m.lathe([(0.0, 1.5), (0.5, 1.45), (1.0, 0.9)], legs, axis="z", at=(15.8, s * 8.7, 0), sides=8)
     m.box((-16.5, -4.2, 0), (-8.5, 4.6, 3.1 * UP), rubble, 0.5)
+    # Glazed surfaces show the grain of a quick bake.
+    bpy.context.scene.cycles.samples = 64
     bake([m.object()], 1024, occlusion=6)
 
 

@@ -16,7 +16,8 @@ LOOKS = {
 def finishes(p, look):
     names = ("plaster.paint", "wall.plate", "edge.trim", "rubble.plate", "pale.claw")
     for name, (base, patch) in zip(names, LOOKS[look]):
-        stone(f"{p}.{name}", base, patch, 0.35 if name == "plaster.paint" else 0.6)
+        smooth = name == "plaster.paint"
+        stone(f"{p}.{name}", base, patch, 0.3 if smooth else 0.6, grain=0.02 if smooth else 0.12)
     return [f"{p}.{n}" for n in names]
 
 
