@@ -1,5 +1,6 @@
 // Where the organisms stand. models/organisms.glb holds their shapes.
-const ground = 16, isPod = id => id>=64 && id<=494;
+const ground = 16;
+export const isPod = id => id>=64 && id<=494;
 
 // One organism of each kind stands clear of its neighbours. `region` is where
 // (tiles) and `center` where it meets the ground, from the region's corner.

@@ -1,15 +1,18 @@
 import {createHash} from 'node:crypto';
 import {clamp} from './paint.mjs';
+import {isPod} from './organisms.mjs';
 import {hash,material,model} from './shapes.mjs';
 
 const between = (a,b) => id => id>=a && id<=b;
 const either = (...tests) => id => tests.some(t=>typeof t==='number'?t===id:t(id));
 // ALIENMAP tile families, read from their sprites.
-const isTube = either(between(50,58),61);
+const isTube = either(between(50,58),61), holds = either(59,60,62,63);
 const isLava = either(between(495,505),between(557,572),between(588,596));
 const isFlora = between(573,579), isMoss = between(602,613);
 const isCrystal = between(581,629), isStone = between(31,34);
 const isRock = either(between(1,46),isLava,between(537,547),548,549,between(552,556),601,isMoss,630,631);
+/** What a tile is part of. Shapes of one kind join up across tiles. The game asks, too. */
+export const partOf = id => isRock(id)?'rock':holds(id)?'pillar':isTube(id)?'tube':isPod(id)?'organism':null;
 /** How far the stone columns of a tile stand out, in map units. */
 const rough = id => id===1||id>=6&&id<=30||id>=547&&id<=549||id===538?7:id===2?5:id>=31&&id<=46||id===630||id===631?2.4:id===3?1.8:
     id>=495&&id<=505?2.6:id===4?.35:0;
@@ -141,7 +144,6 @@ export function terrain(map,art,piece) {
     }
 
     // Basalt pillars. A tube they carry runs between the outer columns.
-    const holds=either(59,60,62,63);
     for (let y=0;y<100;y++) for (let x=0;x<100;x++) {
         let n=0;
         while (holds(at(x,y,n+1))) n++;
