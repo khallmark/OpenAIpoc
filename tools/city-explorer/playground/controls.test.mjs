@@ -20,7 +20,7 @@ async function scenarios() {
         $('#open').click();
         [12,12,2,104,12,11].forEach((n,i)=>set(coordinates[i],n));
         return {$,set,
-            load(on=true) { units={on,equip:()=>[9,0,9]}; range.retry(); },
+            load() { units={equip:()=>[9,0,9]}; range.retry(); },
             state:()=>({open:!$('section').hidden,unit:$('#unit').value,gun:$('#gun').value,at:coordinates.map(i=>+i.value),
                 fire:!$('#fire').disabled,time:+$('[type=range]').value,alien:camera.fx?.units[0].alien ?? null,
                 aiming:$('#Aim').getAttribute('aria-pressed'),text:$('output').textContent})};
@@ -59,11 +59,6 @@ async function scenarios() {
     result.closed=p.state();
     p.$('#open').click();
     result.reopened=p.state();
-
-    p=mount();
-    alien(p);
-    p.load(false);
-    result.off=p.state();
     return result;
 }
 
@@ -93,9 +88,6 @@ test('an alien picked before its model loads becomes ready without disturbing ot
         assert.equal(r.closed.open,false);
         assert.equal(r.closed.alien,null);
         assert.equal(r.reopened.fire,true);
-
-        assert.equal(r.off.fire,false);
-        assert.match(r.off.text,/Enable New models/);
     } finally {
         await page?.close();
         server.close();

@@ -773,7 +773,7 @@ function frameWide(){
  const top=battlePanel.getBoundingClientRect().bottom+10;
  // On narrow screens the map controls reach the middle of the view too.
  let bottom=innerHeight-70;
- for(const el of [$('study'),$('nav'),document.querySelector('footer aside')]){
+ for(const el of [$('nav'),document.querySelector('footer aside')]){
   const r=el?.getBoundingClientRect();
   if(r?.height&&r.top>innerHeight/2&&r.right>innerWidth*.25&&r.left<innerWidth*.75)bottom=Math.min(bottom,r.top);
  }

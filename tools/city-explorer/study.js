@@ -100,33 +100,20 @@ function thunder(audio,delay,deep){
 window.study=(city,refresh,stormFrame,saved,openLab)=>{
  const panel=document.createElement('div');
  panel.id='study';
+ panel.className='bar';
  panel.innerHTML=`<style>
- #study{position:fixed;z-index:9;bottom:16px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:5px;background:#091929f7;padding:5px;border:1px solid #507184;border-radius:10px;font:13px system-ui;color:white;white-space:nowrap}
- #study button{padding:0 10px;min-height:36px;width:auto} #study label{margin-left:6px;color:#b4cbdb} #study output{width:44px;color:#ffd188;font-variant-numeric:tabular-nums} #study input{width:min(17vw,180px);accent-color:#ffbf6c}
- #hint,.airborne #study{display:none!important}
- body:has(#dynamic[aria-pressed=true]) :is(#lighting,#dusk){display:none}
- @media(max-width:1550px){footer:has(#map){bottom:76px}}
- #study #weather,#study #storm,#study #passes{position:static;height:36px;border-radius:7px;width:auto;padding:0 9px;font:600 13px system-ui}
- #study #passes{width:116px}#study [disabled]{opacity:.4;cursor:default}
- @media(max-width:760px){#study #passes{display:none}#study #weather,#study #storm{padding:0 5px;font-size:11px}}
+ #topbar #study{gap:3px}
+ #study label{margin-left:8px;color:#b4cbdb} #study output{width:46px;color:#ffd188;font-variant-numeric:tabular-nums} #study input{width:120px;min-width:60px;margin:0 4px;accent-color:#ffbf6c}
+ #hint{display:none!important}
+ body:has(#dynamic[aria-pressed=true]) #study :is(#lighting,#dusk),body:has(#fixed[aria-pressed=true]) #study :is(label,input,output,#weather,#storm,#day){display:none}
  #rain{position:fixed;inset:0;pointer-events:none;width:100%;height:100%}
- #weather,#storm{position:fixed;right:152px;top:18px;background:#0b1c30;color:#a8ecf5;border:1px solid #507184;height:38px;width:60px;padding:0}
- #storm{right:218px;width:82px}.airborne #storm{display:none}
- #weather[aria-pressed=true],#storm[aria-pressed=true]{background:#94e3f1;color:#0d2535}
- @media(max-width:1130px) and (min-height:601px){#nav #mode{flex-direction:column}}
- #study a{color:#99eef7;text-decoration:none;padding:6px} #camera{bottom:76px}
- @media(max-width:1060px){#study input{width:13vw}}
- @media(max-width:860px){footer:has(#map){bottom:72px}}
- @media(max-width:770px){#study{bottom:6px;gap:2px;font-size:11px}#study button{padding:0 5px;font-size:11px}#study label{display:none}#study output{width:34px}#camera{bottom:61px}footer:has(#map){bottom:65px}}
- @media(max-width:770px) and (min-height:501px){aside.tool{bottom:115px}}
- #passes{background:#0b1c30;color:#a8ecf5;border:1px solid #507184}
- @media(max-width:460px){#study{flex-wrap:wrap;width:calc(100% - 20px);justify-content:center}#study input{width:23vw}footer:has(#map){bottom:106px}#camera{bottom:94px}aside.tool{bottom:148px}}
+ @media(max-width:760px){#study{justify-content:center}#topbar #study button{padding:0 9px}#study label{display:none}#study input{flex:1}}
  @media(max-width:680px){
-  body:has(#weapons[data-open]) #study{top:6px;bottom:auto}
-  body:has(#weapons[data-open]) :is(header,footer,#battle,#info,#camera,aside.tool){display:none}
+  body:has(#weapons[data-open]) :is(footer,#battle,#info,#camera,aside.tool,#topbar .row>:not(#study)){display:none}
+  body:has(#weapons[data-open]) #topbar #study{display:flex;position:static}
  }
- </style><button id="fixed">Current</button><button id="dynamic">Dynamic</button><label for="amount">${city?'Time':'Glow'}</label><input aria-label="${city?'Time of day':'Lift spill and lamp glow'}" id="amount" type="range" min="${city?6:0}" max="${city?22:150}" step="${city?.25:5}" value="${city?21:100}"><output></output><a href="${city?'ground/#02/13/1':'../#57'}">${city?'Lift':'City'} ↗</a>`;
- document.body.append(panel);
+ </style><button id="fixed">Current</button><button id="dynamic">Dynamic</button><label for="amount">${city?'Time':'Glow'}</label><input aria-label="${city?'Time of day':'Lift spill and lamp glow'}" id="amount" type="range" min="${city?6:0}" max="${city?22:150}" step="${city?.25:5}" value="${city?21:100}"><output></output>`;
+ document.querySelector('#topbar .row:last-child').append(panel);
  const [fixed,dynamic,slider,out]=panel.querySelectorAll('button,input,output');
  const passes=document.createElement('select');
  const day=document.createElement('button');
@@ -171,7 +158,10 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
  }
  weather.id='weather';weather.textContent='Rain';weather.setAttribute('aria-pressed','true');
  storm.id='storm';storm.textContent='ϟ Storm';storm.setAttribute('aria-pressed',city?'false':'true');
- passes.id='passes';passes.setAttribute('aria-label','Lighting pass');
+ passes.id='passes';
+ const views=document.createElement('label');
+ views.append('Lighting pass',passes);
+ document.querySelector('#display>div').append(views);
  if(!city){
   // Ground maps draw their own rain and lightning in 3D. Each setting
   // decides which weather it can have.
@@ -189,7 +179,7 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
   };
   weather.onclick=()=>{weather.setAttribute('aria-pressed',weather.getAttribute('aria-pressed')!=='true');change(true)};
   passes.onchange=()=>change(true);
-  panel.append(weather,storm,passes);
+  panel.append(weather,storm);
   window.rumble=(delay,deep)=>{
    if(audio && storm.getAttribute('aria-pressed')==='true' && !document.hidden && !still.matches)sound=thunder(audio,delay,deep);
   };
@@ -207,8 +197,7 @@ window.study=(city,refresh,stormFrame,saved,openLab)=>{
    storm.setAttribute('aria-pressed','false');
    weather.setAttribute('aria-pressed',weather.getAttribute('aria-pressed')!=='true');change(true);
   };
-  panel.querySelector('a').remove();
-  panel.append(weather,storm,passes);
+  panel.append(weather,storm,document.getElementById('lighting'),document.getElementById('dusk'));
   still.onchange=()=>{stopStorm();change(dynamic.getAttribute('aria-pressed')==='true')};
   document.addEventListener('visibilitychange',()=>{
    if(document.hidden){cancelAnimationFrame(animation);stopStorm()}

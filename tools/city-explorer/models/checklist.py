@@ -4,7 +4,8 @@ python checklist.py BASE_GAMESTATE
 
 BASE_GAMESTATE is the archive the extractor writes to
 data/mods/base/base_gamestate. Names, keys and picture numbers come from it
-and from data/common_patch. The state of each entry comes from the GLBs. The
+and from data/common_patch. The aliens' equipment sets come from
+data/submods beside it. The state of each entry comes from the GLBs. The
 result is checklist.json and CHECKLIST.md; both hold names only, no game art.
 """
 
@@ -58,6 +59,46 @@ def load(archive, table):
             if value.findtext("name") and key not in found:
                 found[key] = value
     return found
+
+
+def keys(text, prefix):
+    return set(re.findall(rf"{prefix}_[\w-]+", text))
+
+
+def owners(archive, base):
+    """Who makes or carries each piece of equipment, as {key: factions}.
+
+    X-COM: made in its workshops, issued at the start, worn as armour or
+    standard on its craft. Civilian: made by a company or gang of the city.
+    Alien: in the aliens' equipment sets or standard on their ships. Some
+    unused items belong to nobody.
+    """
+    found = defaultdict(set)
+    for table in ("agent_equipment", "vehicle_equipment"):
+        for key, value in load(archive, table).items():
+            if value.findtext("type") == "Armor":
+                found[key].add("xcom")
+            if value.findtext("manufacturer", "").strip() not in ("", "ORG_X-COM", "ORG_ALIEN"):
+                found[key].add("civilian")
+    for value in ET.fromstring(archive.read("gamestate/research.xml")).iter("value"):
+        if value.findtext("type") == "Engineering":
+            found[value.findtext("itemId", "").strip()].add("xcom")
+    start = re.search(r"<initial_agent_equipment>.*?</initial_agent_equipment>", archive.read("gamestate.xml").decode(), re.S)
+    for key in keys(start[0], "AEQUIPMENTTYPE"):
+        found[key].add("xcom")
+    # The aliens' sets are the same at every difficulty.
+    sets = zipfile.ZipFile(base / "data/submods/org.openapoc.base/difficulty0").read("gamestate/equipment_sets.xml").decode()
+    for key in keys(sets, "AEQUIPMENTTYPE"):
+        found[key].add("alien")
+    fleet = json.loads((HERE.parent / "vehicles/loadouts.json").read_text())["vehicles"]
+    types = {value.findtext("name"): key.replace("VEHICLETYPE_", "") for key, value in load(archive, "vehicle_types").items()}
+    items = {value.findtext("name"): key for key, value in load(archive, "vehicle_equipment").items()}
+    for name, craft in fleet.items():
+        owner = "alien" if types[name].startswith("ALIEN_") else "xcom" if types[name] in XCOM_CRAFT else "civilian"
+        for *_, item in craft["slots"]:
+            if item:
+                found[items[item]].add(owner)
+    return {key: [f for f in ("xcom", "civilian", "alien") if f in who] for key, who in found.items()}
 
 
 def packs(value):
@@ -145,7 +186,9 @@ def pictures(row):
 def main():
     if len(sys.argv) != 2:
         raise SystemExit(__doc__)
-    rows, (built, damaged) = collect(zipfile.ZipFile(sys.argv[1])), models()
+    archive = zipfile.ZipFile(sys.argv[1])
+    rows, (built, damaged) = collect(archive), models()
+    factions = owners(archive, Path(sys.argv[1]).parent)
     unknown = set(built) - {r["key"] for r in rows}
     if unknown:
         raise SystemExit(f"Models cover keys the game does not have: {sorted(unknown)}")
@@ -161,6 +204,9 @@ def main():
                 r["looks"] = [m[0] for m in found]
             if r["model"] in damaged:
                 r["damaged"] = True
+            # The groups of people and craft already say whose they are.
+            if "equipment" in r["group"]:
+                r["factions"] = " ".join(factions.get(r["key"], []))
     rows.sort(key=lambda r: (ORDER.index(r["group"]), r["name"], r["key"]))
     (HERE / "checklist.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False) + "\n")
 

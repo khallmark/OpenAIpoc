@@ -128,14 +128,14 @@ Pages builds use the Characters viewer's Megapol, Marsec and Disruptor armour.
 The fourth agent wears a second Megapol suit. Each pose turns with its held
 item. The private offline viewer plays the same timeline with simple figures.
 
-**New models** switches between those figures and the finished suits and weapons
-of the [model library](../models/README.md). `units.js` picks them from
+With the [model library](../models/README.md), its finished suits and weapons
+take the place of those figures. `units.js` picks them from
 `models/checklist.json`: a suit that is not finished borrows one that is, and a
 weapon that is not finished stays a box from `arms.js` in the new soldier's hand.
 The **Line-up** list stands the finished people or aliens on open cells of the
 selected floor. Its textures are only as wide as the closest view can show, ten
 texels to a unit of skin, and less for a large group or a phone. They are freed
-when the line-up goes. Neither button appears in a build without the library.
+when the line-up goes. The list does not appear in a build without the library.
 
 For reference frames, open the console and run `groundFx.load(7, 2)`, then
 `groundFx.focus([300,150,30], 3.2)` and `groundFx.seek(17.83)`.

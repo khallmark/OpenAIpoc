@@ -11,7 +11,7 @@ try {
     const city = new URL('?map=5#transfer', site).href;
     await page.goto(city);
     await page.waitForSelector('#loading[hidden]');
-    await page.click('#ground');
+    await page.click('#places [data-place=battlescape]');
     await page.waitForSelector('#levels button[value="3"]');
     await page.click('#levels button[value="3"]');
     await page.click('#solo');
