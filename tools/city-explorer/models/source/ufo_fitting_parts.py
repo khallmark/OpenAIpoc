@@ -94,10 +94,8 @@ def dark_hide(p, lights=()):
 
 
 def glow(p, name, tone, power):
-    full = f"{p}.{name}.glow" if name else f"{p}.glow"
-    material(full, tone, bevel=0)
-    PAINT[full]["glow"] = power
-    return full
+    material(f"{p}.{name}.glow", tone, glow=power, bevel=0)
+    return f"{p}.{name}.glow"
 
 
 def hull(p, size=0.85, red=0.62):
@@ -138,7 +136,5 @@ def finish(m, size=512, occlusion=5.0, organic=False, tiles=(1, 1)):
         bake([ob], size, occlusion=occlusion, margin=4)
     # Fire and lamps shine by themselves and should not mirror the room.
     for slot in ob.material_slots:
-        if slot.material.name.endswith("glow"):
-            b = next(n for n in slot.material.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
-            b.inputs["Base Color"].default_value = (*[0.3 * v for v in b.inputs["Base Color"].default_value[:3]], 1)
-            b.inputs["Roughness"].default_value = 1.0
+        if slot.material.name.endswith(".glow"):
+            next(n for n in slot.material.node_tree.nodes if n.type == "BSDF_PRINCIPLED").inputs["Roughness"].default_value = 1.0
