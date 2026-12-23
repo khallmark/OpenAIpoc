@@ -185,6 +185,9 @@ kills the game and leaves a short, broken file.
 The module exports `openapoc_battle_renderer_v1` from
 [`battlerenderer.h`](../../game/ui/tileview/battlerenderer.h).
 
+`test_tile_renderer` draws a small made-up battle with this module, on CI too. Drivers finish
+compiling a shader at its first draw, so a shader can build and link and still crash there.
+
 ## Replacing the module
 
 Implement `openapoc_tile_renderer_v1` from
