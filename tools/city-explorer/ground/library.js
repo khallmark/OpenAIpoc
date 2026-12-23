@@ -38,8 +38,8 @@ export function readModel(buffer) {
     const faces=[], materials=doc.materials.map(({name,emissiveFactor=[0,0,0],extensions,pbrMetallicRoughness:p={}})=>{
         const color=(p.baseColorFactor ?? [1,1,1]).slice(0,3), light=Math.max(...emissiveFactor)*(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
         // `shine` is how much light it gives off, in shares of its own color.
-        const [part,slot]=name.split('.').slice(-2);
-        return {name:name.slice(name.indexOf('.')+1),slot,...(slot==='glow' && {moves:MOTIONS[part.split('-')[0]],game:gameCode(part)}),color,textured:p.baseColorTexture!==undefined,rough:p.roughnessFactor ?? 1,shine:light/Math.max(.001,...color)};
+        const [part,slot]=name.split('.').slice(-2), clear=slot==='glass' && (p.baseColorFactor?.[3] ?? 1)<.5;
+        return {name:name.slice(name.indexOf('.')+1),slot,...(slot==='glow' && {moves:MOTIONS[part.split('-')[0]],game:gameCode(part)}),...(clear && {moves:'clear'}),color,textured:p.baseColorTexture!==undefined,rough:p.roughnessFactor ?? 1,shine:light/Math.max(.001,...color)};
     });
     // The library has y up and z ahead of the nose. Maps are mirrored.
     const turn=([x,y,z])=>[x,z,y];
