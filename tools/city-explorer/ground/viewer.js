@@ -10,7 +10,10 @@ const canvas = document.querySelector('canvas');
 window.recoverViewer(canvas, $('message'));
 const tileset = $('tileset'), layout = $('layout'), divider = $('divider');
 const iso = {yaw: Math.PI/4, pitch: Math.PI/6};
-const camera = {...iso, mode: 'model', walls: true, solo: false, split: .5};
+// City and Ground name the same pictures differently.
+const styles = {model: 'upscale', mesh: 'mesh', classic: 'sprites', compare: 'compare'};
+const chosen = new URLSearchParams(location.search);
+const camera = {...iso, mode: 'model', walls: chosen.get('walls') !== '0', solo: chosen.get('solo') === '1', split: .5};
 const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const fight = {timeline: null, time: 0, playing: false, start: 0, seed: 7};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -128,8 +131,27 @@ function floor(level) {
 // last seen there, so switching between the two returns to it.
 const placeOf = set => set.group === 'Alien buildings' ? 'alien' : 'battlescape';
 function keepPlace() {
-    history.replaceState(history.state, '', `#${pack.set.id.slice(0,2)}/${layout.value}/${camera.level}${look==='enhanced' ? '/enhanced' : ''}`);
-    destinations[placeOf(pack.set)].href = location.href;
+    const place = `#${pack.set.id.slice(0,2)}/${layout.value}/${camera.level}`;
+    remember(chosen, 'solo', camera.solo ? '1' : '0', '0');
+    remember(chosen, 'walls', camera.walls ? '1' : '0', '1');
+    remember(chosen, 'props', look, 'vanilla');
+    window.saveStudy?.(chosen);
+    const address = new URL(location.href);
+    address.search = chosen;
+    address.hash = place+(look==='enhanced' ? '/enhanced' : '');
+    history.replaceState(history.state, '', address);
+    // The props stay as they are on this page, so a link must not bring back older ones.
+    destinations[placeOf(pack.set)].hash = place;
+    share();
+}
+// Every link carries the settings. The two that stay on this page must match
+// its address up to the #, or they would load it again.
+function share() {
+    for (const link of Object.values(destinations)) {
+        const target = new URL(link.href);
+        target.search = location.search;
+        link.href = target;
+    }
 }
 /** Offer the maps of a destination and mark its link. */
 function arriveAt(place) {
@@ -202,8 +224,6 @@ function showLayout(level) {
         button.onclick = () => floor(i);
         $('levels').append(button);
     }
-    camera.solo = false;
-    camera.walls = true;
     floor(map.occupied.has(level) ? level : view.floor ?? Math.max(...map.occupied));
     fit();
 }
@@ -396,7 +416,10 @@ $('prev').onclick = () => step(-1);
 $('next').onclick = () => step(1);
 tileset.onchange = () => load();
 layout.onchange = () => showLayout();
-for (const button of $('modes').children) button.onclick = () => changeMode(button.dataset.mode);
+for (const button of $('modes').children) button.onclick = () => {
+    changeMode(button.dataset.mode);
+    remember(chosen, 'mode', styles[camera.mode], 'upscale');
+};
 for (const button of $('looks').children) button.onclick = () => chooseLook(button.dataset.look);
 $('solo').onclick = () => { camera.solo = !camera.solo; floor(camera.level); };
 $('walls').onclick = () => { camera.walls = !camera.walls; floor(camera.level); };
@@ -479,11 +502,8 @@ divider.onpointermove = e => {
 
 try {
     // The address keeps the city's camera for the way back.
-    for (const link of Object.values(destinations)) {
-        const target = new URL(link.href);
-        target.search = location.search;
-        link.href = target;
-    }
+    share();
+    for (const link of Object.values(destinations)) link.addEventListener('click', () => { if (pack) keepPlace(); });
     // Without a # the browser would load this page again and forget the maps seen.
     destinations.battlescape.hash = '#02/13/1';
     gpu = renderer(canvas);
@@ -516,11 +536,13 @@ try {
     else if (!catalog.full) {
         for (const button of document.querySelectorAll('[data-mode=classic], [data-mode=compare]')) button.remove();
     }
-    changeMode('model');
+    const asked = Object.keys(styles).find(mode => styles[mode] === chosen.get('mode'));
+    changeMode(document.querySelector(`[data-mode=${asked}]`) ? asked : 'model');
+    if (chosen.get('props') === 'enhanced') chooseLook('enhanced');
     configure = window.study(false, (value, pass, rain, storm, day) => {
         Object.assign(camera, {lit: value != null, spill: value != null ? value/100 : 0, glow: (value ?? 100)/100, pass, rain, storm, day});
         draw();
-    }, null, null, openLab);
+    }, null, chosen, openLab);
     // Back, Forward and the two links that stay on this page.
     window.onhashchange = visit;
     await visit();

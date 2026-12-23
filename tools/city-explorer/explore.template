@@ -318,6 +318,8 @@
       const $=id=>document.getElementById(id), city=$('city'), map=$('map');
       const gl=city.getContext('webgl2',{alpha:true,antialias:false,powerPreference:'high-performance'});
       const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+      // Writes the viewer's settings for the next map, once this one has loaded.
+      let carry=()=>{};
       async function start(number=1){
        if(!gl)throw Error('This view needs WebGL 2. Enable hardware acceleration or try another browser.');
        /*private*/
@@ -368,7 +370,12 @@
       $('loading').textContent=`Building Mega-Primus · ${label}…`;
       document.title=`Mega-Primus · ${label}`;
       // A navigation releases the old map's WebGL buffers before allocating the next city.
-      district.onchange=()=>{url.searchParams.set('map',district.value);url.searchParams.delete('view');url.hash='';location.assign(url)};
+      district.onchange=()=>{
+        carry(url.searchParams);
+        url.searchParams.set('map',district.value);
+        for(const key of ['view','fit'])url.searchParams.delete(key);
+        url.hash='';location.assign(url);
+      };
       start(+selected).catch(e=>{
         if(gl?.isContextLost())return;
         $('loading').hidden=false;$('loading').textContent=e.message;console.error(e);

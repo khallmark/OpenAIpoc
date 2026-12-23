@@ -867,5 +867,10 @@ $("#lights").onchange = async ({ currentTarget: box }) => {
   box.disabled = false;
   await show();
 };
-if (address.searchParams.has("lab")) $("#lights").click();
+if (address.searchParams.has("lab")) {
+  const box = $("#lights");
+  await box.onchange({ currentTarget: box });
+  // The panel was put away on the last page with its effects still on.
+  if (lab && address.searchParams.get("lab").split(",").includes("hidden")) box.click();
+}
 </script>

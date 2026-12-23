@@ -14,6 +14,8 @@ Choose **Jump to → Senate**, then **Battlescape** to explore a Senate mission.
 
 Browse [48 ground tilesets](ground/README.md), including [Robot Factory](https://khallmark.github.io/OpenApoc/ground/#23/01/3), [Procreation Park](https://khallmark.github.io/OpenApoc/ground/#11/11/3) and [X-COM Base](https://khallmark.github.io/OpenApoc/ground/#37/plan0/4). Drag to rotate, Shift-drag to pan and use the floor buttons to cut away roofs. **Display** holds the ways to draw a map: **Mesh** shows the models without their paint, and **Compare** lets you slide between the original sprites and the 3D reconstruction. The URL tracks the tileset, layout and floor.
 
+Your display style, lighting, time, weather and lab effects stay on when you move to another map. The address carries every setting you changed, so a copied link opens with the same picture. City and Ground keep their own time or glow, lighting pass and storm.
+
 Select **Models** on any page to see the [model library](models/README.md#every-version-side-by-side): the original sprite, the UFOpaedia picture and the 3D model, side by side. The top bar picks vehicles, equipment or models, and who has them. The list on the left picks the model and the panel on the right its loadout; each folds away on its own. **Open there** above an old character leads to the older roster. Try [Anthropod in Studio](https://khallmark.github.io/OpenApoc/characters/?view=studio#antrp) to orbit, zoom in and play a walk cycle. See [the roster guide](characters/README.md) for controls and reconstruction details.
 
 ## Lighting and replays

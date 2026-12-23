@@ -326,14 +326,18 @@ function saveView(target){
  const params=target.searchParams;
  params.set('map',number);
  params.set('view',[X,Y,Z,...(freeAngle??[angle,tilt]),s].join(','));
- const mode=modes[requestedMode]??modes.find(b=>b.getAttribute('aria-pressed')==='true');
- params.set('mode',mode.id);
- params.set('split',split);
- params.set('hour',$('amount').value);
- params.set('pass',lightingPass);
- for(const id of ['fixed','weather','storm','lighting','dusk'])params.set(id,$(id).getAttribute('aria-pressed')==='true'?'1':'0');
  if(fit)params.set('fit','1');else params.delete('fit');
+ saveSettings(params);
 }
+function saveSettings(params){
+ const mode=modes[requestedMode]??modes.find(b=>b.getAttribute('aria-pressed')==='true');
+ remember(params,'mode',mode.id,'upscale');
+ remember(params,'split',String(split),'50');
+ remember(params,'lighting',lighting.getAttribute('aria-pressed')==='true'?'1':'0','1');
+ remember(params,'dusk',$('dusk').getAttribute('aria-pressed')==='true'?'1':'0','0');
+ saveStudy(params);
+}
+carry=saveSettings;
 city.addEventListener('webglcontextlost',()=>{
  if(flying||battleOn||+district.value!==number)return;
  keepView();
@@ -350,11 +354,12 @@ const params=url.searchParams,saved=params.get('view')?.split(',').map(Number);
 const resume=!initial && saved?.length===6 && saved.every(Number.isFinite) && saved[5]>0 && saved[5]<=18;
 if(resume){
  [X,Y,Z,angle,tilt,s]=saved;fit=params.get('fit')==='1';
- if(params.has('split')&&Number.isFinite(+params.get('split')))split=clamp(+params.get('split'),8,92);
- if(params.get('lighting')==='0')lighting.click();
- if(params.get('dusk')==='1')$('dusk').click();
  update();
 }
+// Settings also reach a city with no saved camera, such as the next difficulty.
+if(params.has('split')&&Number.isFinite(+params.get('split')))split=clamp(+params.get('split'),8,92);
+if(params.get('lighting')==='0')lighting.click();
+if(params.get('dusk')==='1')$('dusk').click();
 {
  // The link back and the Back button both return to this camera.
  const {alien,battlescape,models}=destinations;
@@ -365,7 +370,10 @@ if(resume){
   37:10,38:6,44:8,50:number===1?19:4,52:33,53:number===4?19:27,57:32,
   62:[25,22,25,25,26][number-1],park:11,terminal:8,tubes:35,transfer:35,lift:35};
  for(const link of [alien,battlescape,models])link?.addEventListener('click',()=>{
+  // The address also holds the other viewers' settings. Hand those on.
   const target=new URL(link.href);
+  target.search=location.search;
+  for(const key of ['battle','t','cam'])target.searchParams.delete(key);
   saveView(target);
   if(link===battlescape){
    let set=2,best=96;
@@ -388,7 +396,7 @@ const repaintWeather=window.study(true,(hour,pass,rain)=>{
  sunHour=hour;
  if(scrubbing && !flying){update();return}
  if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw()})}
-},stormFrame,resume?params:null,openLab);
+},stormFrame,params,openLab);
 if(url.searchParams.has('bench'))window.renderStudy=h=>{if(h!==undefined)sunHour=h;draw()};
 const requested=url.searchParams.get('mode');
 // ?battle=seed&t=seconds&cam=wide|close|crash|free opens a reproducible frame.
