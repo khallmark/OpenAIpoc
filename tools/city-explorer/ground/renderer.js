@@ -1,7 +1,7 @@
 import {effects, sceneFx, LIGHT_WALLS} from './effects.js';
 import {RISE} from './battle.js';
 import {groundLight, nearbyGLSL, bindNearby} from '../scene-light.js';
-import {finishGLSL, sheenGLSL, nearbySheenGLSL, chartGLSL} from '../surface-light.js';
+import {finishGLSL, detailGLSL, sheenGLSL, nearbySheenGLSL, chartGLSL} from '../surface-light.js';
 import {LAMP_LIGHT, LAMP_GLOW, lampGLSL, haloVertex, haloFragment, haloSlices, clearPath, detail, findLamps, glowTable, lampRooms, lampSprites, markRooms, retraceLamps, sealBlock, traceLamps} from './lamps.js';
 
 // City explorer's light projection, fitted to the current tactical map.
@@ -523,7 +523,7 @@ float skyExposure(vec3 n) {
     return open*.25;
 }
 #ifdef SURFACES
-// The material number of this texel, see surfaces.js. Zero is unknown, and
+// The material number of this texel, see ../materials. Zero is unknown, and
 // keeps the color rules below.
 int known=0;
 layout(location=2) out vec4 surfaceTraits;
@@ -542,20 +542,15 @@ float barsAt(vec2 at, float footprint) {
 vec3 roomShade(vec3 ray, float rough) {
     return (relit ? mix(roomLight,skyLight,exposure) : vec3(.74))*mix(.4,1.,smoothstep(-.4-.5*rough,.5+.5*rough,ray.z));
 }
+#define grain2 noise
+${detailGLSL}
 // Light of a named material, added up in linear light. The even and the direct
 // light keep the strength they have in Vanilla on a matte surface.
 vec3 surfaceLight(vec3 paint, vec3 even, vec3 key, float direct, vec3 lamps) {
     if (known==17) return paint;
     vec4 m=finishes[known-1];
     vec3 eye=vec3(angle.xy*angle.w,angle.z), n=shadingNormal, p=world*vec3(1.,1.,1.633);
-    // Fine grain belongs to the object and fades before it can shimmer.
-    float detail=1.-smoothstep(.2,1.,length(fwidth(world)));
-    if (known==4) {
-        vec2 brush=vec2(p.x+p.y,abs(n.z)>.7 ? p.x-p.y : p.z);
-        float hair=noise(brush*vec2(.35,9.))*.6+noise(brush*vec2(1.1,23.))*.4-.5;
-        paint*=1.+.1*hair*detail;
-        m.x+=.25*hair*detail;
-    } else if (known==11) paint*=1.+.12*(noise(p.xy*5.+p.z*3.7)-.5)*detail;
+    materialDetail(known,p,n,1.-smoothstep(.2,1.,length(fwidth(world))),paint,m);
     vec3 base=toLinear(paint), dim=toLinear(even);
     vec3 sun1=toLinear(even+key)-dim, glow=toLinear(even+lamps)-dim;
     vec3 body=base*(dim+sun1*direct+glow);

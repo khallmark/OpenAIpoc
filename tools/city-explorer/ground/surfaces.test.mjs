@@ -306,7 +306,7 @@ async function barriers() {
 // the light toward the eye, which lies nearer to the viewer.
 async function highlights() {
     const {renderer}=await import('/ground/renderer.js');
-    const {names}=await import('/ground/surfaces.js');
+    const {names}=await import('/materials/index.js');
     const canvas=document.createElement('canvas');
     canvas.style='width:360px;height:220px';
     document.body.append(canvas);

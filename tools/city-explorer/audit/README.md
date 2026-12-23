@@ -118,5 +118,5 @@ node audit/surfaces.mjs 02POLICE/14/5
 ```
 
 The first run of `surfaces.mjs` covers the whole game, the second one floor. After
-a change to the names in `ground/surfaces.js`, add `--write` to update the atlas
-list in the same file.
+a change in `materials/`, add `--write` to update the atlas numbers in
+`ground/packed.js`.

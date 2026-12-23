@@ -1,13 +1,32 @@
 // How a named material answers light. City and Ground Enhanced share this; the
-// names are in ground/surfaces.js and citysurfaces.mjs.
-// Roughness, mirror at the center, metal, velvet edge. In the order of
-// ground/enhanced.js, with painted lights at the end.
+// materials are in materials/.
+import {gather, names, number} from './materials/index.js';
+
+const decimal=v=>Number.isInteger(v) ? `${v}.` : String(v), finish=new Map(gather('finish'));
+// Roughness, mirror at the center, metal, velvet edge.
 export const finishGLSL = `
-const vec4 finishes[17]=vec4[17](
-    vec4(.85,.02,0.,0.),vec4(.26,.1,0.,0.),vec4(.1,.62,1.,0.),vec4(.38,.42,1.,0.),
-    vec4(.24,.085,0.,0.),vec4(.95,.01,0.,.42),vec4(.34,.09,0.,.08),vec4(.24,.09,0.,0.),
-    vec4(.05,.2,0.,0.),vec4(.03,.26,0.,0.),vec4(.85,.02,0.,0.),vec4(.85,.02,0.,0.),
-    vec4(.24,.55,1.,0.),vec4(.42,.05,0.,.12),vec4(.12,.14,0.,0.),vec4(.7,.02,0.,.1),vec4(1.,0.,0.,0.));`;
+const vec4 finishes[${names.length-1}]=vec4[${names.length-1}](
+    ${names.slice(1).map(name=>`vec4(${finish.get(name).map(decimal)})`).join(',')});`;
+
+// Fine grain belongs to the object and fades before it can shimmer. p is a place
+// in the world with equal axes in Ground, and near is 1 up close. grain2 is the
+// noise of each renderer, and grain3 is for grain that runs through a solid, such as
+// wood fibre and concrete.
+export const detailGLSL = `
+float grainAt(vec3 p) { return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
+float grain3(vec3 p) {
+    vec3 i=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    vec4 a=vec4(grainAt(i),grainAt(i+vec3(1,0,0)),grainAt(i+vec3(0,1,0)),grainAt(i+vec3(1,1,0)));
+    vec4 b=vec4(grainAt(i+vec3(0,0,1)),grainAt(i+vec3(1,0,1)),grainAt(i+vec3(0,1,1)),grainAt(i+vec3(1,1,1)));
+    vec4 m=mix(a,b,f.z);
+    vec2 q=mix(m.xy,m.zw,f.y);
+    return mix(q.x,q.y,f.x);
+}
+void materialDetail(int number, vec3 p, vec3 n, float near, inout vec3 paint, inout vec4 m) {
+${gather('detail').map(([name,code])=>`    if (number==${number(name)}) {${code}
+    }`).join('\n')}
+}`;
 
 export const sheenGLSL = `
 vec3 toLinear(vec3 c) { return pow(max(c,vec3(0.)),vec3(2.2)); }
