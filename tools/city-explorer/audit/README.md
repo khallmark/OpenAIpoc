@@ -100,4 +100,5 @@ Chromium draws in software: use `frames=.1 runs=1`, and compare such times only
 with each other. The JSON names the renderer.
 
 `shots=DIR` saves three frames of each scene. Two builds that draw the same
-picture on one machine give files with the same bytes.
+picture on one machine give files with the same bytes. `perf.test.mjs` checks
+that, and the counts, on a built `_site`.

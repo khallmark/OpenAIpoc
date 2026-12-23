@@ -563,6 +563,11 @@ function particleProgram(){
  gl.bindVertexArray(null);
  return {shader,vao,buffer,data:new Float32Array(16*16384)};
 }
+// Scars that open walls: the shader cuts to .3 of the radius, give or take its
+// noise of .225. A building leans by up to a third of its height as it falls.
+let holes=[];
+const pierced=({x,y,radius,low,high})=>holes.some(({pos,r})=>
+ Math.hypot(x-pos[0],y-pos[1])<radius+.53*r+.35*(high-low));
 // Called before the city draws: damage, shadows and scars for this moment.
 function stageCity(){
  const t=intact?0:battleT,scars=[],lights=[];
@@ -586,6 +591,7 @@ function stageCity(){
  // Later impacts can displace a smaller scar even after the uniform array fills.
  const visibleCount=scars.length;
  scars.sort((a,b)=>b.r-a.r);scars.length=Math.min(scars.length,64);
+ holes=scars.filter(({r})=>r>=7);
  const data=new Float32Array(256),box=[1e9,1e9,-1e9,-1e9];
  scars.forEach(({pos,r},i)=>{
   data.set([...pos,r],i*4);
