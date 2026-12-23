@@ -35,8 +35,8 @@ def half(name, mirror):
 
     m.loft(ring([(0.35, 0, 1), (0.35, 0, 0), (0.35, 8, 0), (0.35, 8, 1)]), lambda j, i: post if j == 1 and i == 3 else panel, panel)
     for z, Z in ((0, 0.8), (6.8, 8)):
-        m.loft(ring([(0.6, z, 0), (0.1, z, 0), (0.1, Z, 0), (0.6, Z, 0)]), band, bevel=0.1)
-    m.loft(ring([(0, 7.95, 1), (0, 7.95, 0), (0, 8.55, 0), (0, 8.55, 1)]), top, bevel=0.2)
+        m.loft(ring([(0.6, z, 0), (0.1, z, 0), (0.1, Z, 0), (0.6, Z, 0)]), band)
+    m.loft(ring([(0, 8, 1), (0, 8, 0), (0, 8.55, 0), (0, 8.55, 1)]), top, bevel=0.2)
 
     # The tray hangs from the inner side and slopes to the clerk.
     drop = lambda y: 8.25 - (y + 6.4) * 0.1
