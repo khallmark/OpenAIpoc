@@ -246,6 +246,15 @@ Robots are the exception: in every tileset they break into casings, limbs, plate
 collars in their own colors, from the same file. Put `breaks:'metal'` in a `group-*.js`
 file to break its objects the same way.
 
+In Enhanced, a hospital prop that is shot or blown up leaves one of five rubble
+piles, as in the original. `remains.js` lists which prop becomes which, read from the
+damaged feature in `FEATMAP.DAT`: 107 of the 132 on the maps leave one. The renderer
+works the piles out from the parts that are gone, so scrubbing back removes them. A
+pile goes when its floor does, and a prop that falls with its floor leaves none. A
+prop that leaves a pile throws no loose boxes; everything else still does. To
+add a tileset, build its piles for the model library and list them in `remains.js`.
+`remains.test.mjs` checks when and where they stand.
+
 Whole objects, such as the four-poster bed, the red car and the two-floor park
 statue, are in the enhanced set only. Each file lists its `copies`: the tag and
 offset of every tile in `cells`, and a `yaw` when the same object also faces another
