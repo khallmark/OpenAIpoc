@@ -101,15 +101,18 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
     const span=[w,d,h+rises];
     const whole=parts ? shade(parts,{name,yaw,span}) : [];
     if (body) {
-        // It joins the part that stands still. The others move.
-        const {data,model}=shadeModel(body,{name,yaw,span}), [still={data:[],motion:null}]=whole;
-        whole[0]={...still,data:still.data.concat(data),model};
+        // What stands still joins the first part. Its screens and lamps follow.
+        const [still={data:[],motion:null}]=whole, shaded=shadeModel(body,{name,yaw,span});
+        whole[0]={...still,data:still.data.concat(shaded.get(null) ?? []),model:body.model};
+        for (const kind of ['screen','lamp']) if (shaded.has(kind)) whole.push({data:shaded.get(kind),motion:{kind},model:body.model});
     }
-    return origins.map(origin=>pack(cut(whole,origin,kinds.get(name)?.over,origin[2]===h-1 ? rises : 0)));
+    // Not every tile holds some of each moving part.
+    return origins.map(origin=>pack(cut(whole,origin,kinds.get(name)?.over,origin[2]===h-1 ? rises : 0).filter(({data},i)=>!i || data.length)));
 }
 
-// A library model brings its own normals and pictures.
-function shadeModel({model,faces}, {name,yaw=0,span}) {
+// A library model brings its own normals and pictures. Its vertices come sorted by
+// how they move, with null for those that stand still.
+function shadeModel({faces}, {name,yaw=0,span}) {
     const flats=faces.map(({corners:[a,b,c]})=>{
         const [u,v]=[b,c].map(p=>[0,1,2].map(k=>(p.at[k]-a.at[k])*(k===2 ? tall : 1)));
         const n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]], size=Math.hypot(...n);
@@ -117,10 +120,12 @@ function shadeModel({model,faces}, {name,yaw=0,span}) {
         return size>1e-9 ? n.map(e=>-e/size) : null;
     });
     const solid=faces.map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
-    const open=openness([{data:solid}],span,kinds.get(name) ?? {}), seen=new Map(), data=[];
-    faces.forEach(({corners,ink,surface,coated,shine,rough},f)=>{
+    const open=openness([{data:solid}],span,kinds.get(name) ?? {}), seen=new Map(), parts=new Map();
+    faces.forEach(({corners,ink,surface,coated,shine,rough,moves=null},f)=>{
         const flat=flats[f];
         if (!flat) return;
+        if (!parts.has(moves)) parts.set(moves,[]);
+        const data=parts.get(moves);
         const look=-(ink+256*code[surface]+4096*(Math.round(((yaw%360+360)%360)*256/360)%256));
         for (const {at,normal,uv} of corners) {
             const key=[...at,...normal].map(v=>Math.round(v*200)).join();
@@ -128,7 +133,7 @@ function shadeModel({model,faces}, {name,yaw=0,span}) {
             data.push(...at,...flat,look,0,...normal,seen.get(key),...(coated ? uv : shine ? [-2-shine,-1-rough] : [-1,-1]));
         }
     });
-    return {data,model};
+    return parts;
 }
 
 // Each vertex keeps its position, flat normal, texture pair, smooth normal,

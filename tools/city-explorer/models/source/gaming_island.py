@@ -40,9 +40,11 @@ def island():
         "o": mat("orange", "paint", 0xEF7D34, 0.35, bevel=0), "p": mat("pad", "plate", 0xA2AEAE, 0.45, bevel=0),
         "w": mat("white", "paint", 0xD2D2D2, 0.35, bevel=0), "k": mat("black", "dark", 0x3A3C3C, 0.45, bevel=0),
     }
-    glow = {k: mat(name, "glow", c, glow=g) for k, name, c, g in (
-        ("y", "amber", 0xEBD718, 1.2), ("o", "orange", 0xEF7D34, 1.2), ("g", "green", 0x349251, 1.1), ("r", "red", 0xE02412, 1.3),
-        ("w", "white", 0xEFEFEF, 1.0), ("m", "magenta", 0xC33892, 1.2), ("c", "cyan", 0x65C3AA, 1.1), ("k", "unlit", 0x202222, 0.6))}
+    lights = (("y", "amber", 0xEBD718, 1.2), ("o", "orange", 0xEF7D34, 1.2), ("g", "green", 0x349251, 1.1), ("r", "red", 0xE02412, 1.3),
+              ("w", "white", 0xEFEFEF, 1.0), ("m", "magenta", 0xC33892, 1.2), ("c", "cyan", 0x65C3AA, 1.1), ("k", "unlit", 0x202222, 0.6))
+    # The map viewer plays the screens and pulses what blinks.
+    screen, lamp = ({k: mat(f"{part}-{name}", "glow", c, glow=g) for k, name, c, g in lights if k in used}
+                    for part, used in (("screen", "yogkrw"), ("blink", "rygomc")))
     m = Mesh("gaming-island")
     loft(m, [ring(11.6, 0), ring(11.6, 8.4), ring(12.6, 8.8), ring(19.4, 9.9), ring(19.8, 10), ring(19.8, 12.4), ring(19.9, 12.5), ring(19.9, 12.9),
              ring(19.2, 13), ring(9.4, 14.4), ring(8.4, 16.3), ring(5.2, 16.6)],
@@ -58,7 +60,7 @@ def island():
             xf, n = slope((-9.4, 14.4 * H), (-8.4, 16.3 * H))
             with moved(m, xf):
                 quad(m, -3.1, 0.25 - n, 3.1, n - 0.25, edge, 0.05)
-                picture(m, 2.7, n - 0.45, shows[i % 2], glow, 0.12)
+                picture(m, 2.7, n - 0.45, shows[i % 2], screen, 0.12)
         # Fins from the rim to the middle, rising inward.
         with moved(m, turn(45 * i + 22.5)):
             rows = [[m.v((x, -y, z)) for x, z in ((-b, 21.0), (b, 21.0), (a, t * H - 0.5), (0, t * H), (-a, t * H - 0.5))]
@@ -69,8 +71,8 @@ def island():
     # A turret of coloured lamps.
     m.lathe([(26.8, 5.2), (27.6, 4.9), (27.9, 3.4), (28.6, 3.2), (28.75, 2.4)], edge, axis="z", sides=16)
     for i, k in enumerate("rygomcry"):
-        m.lathe([(27.5, 0.78), (28.4, 0.68), (28.8, 0.3)], glow[k], axis="z", at=(4.2 * cos(i * TAU / 8), 4.2 * sin(i * TAU / 8), 0), sides=8)
-    m.lathe([(28.6, 1.55), (29.05, 1.3), (29.3, 0.6)], glow["r"], axis="z", sides=12)
+        m.lathe([(27.5, 0.78), (28.4, 0.68), (28.8, 0.3)], lamp[k], axis="z", at=(4.2 * cos(i * TAU / 8), 4.2 * sin(i * TAU / 8), 0), sides=8)
+    m.lathe([(28.6, 1.55), (29.05, 1.3), (29.3, 0.6)], lamp["r"], axis="z", sides=12)
     finish(m, 1024, 4.0)
 
 
