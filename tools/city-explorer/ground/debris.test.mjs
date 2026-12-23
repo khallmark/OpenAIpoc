@@ -5,7 +5,8 @@ import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {gunzipSync} from 'node:zlib';
 import {RISE, sample, stage, world} from './battle.js';
-import {breakage, loose} from './debris.js';
+import {check, parse} from '../models/validate.mjs';
+import {breakage, loose, versions} from './debris.js';
 import {decode} from './decode.js';
 
 function open(id) {
@@ -104,6 +105,19 @@ test('the order parts are drawn in changes nothing but their slots', () => {
         assert.deepEqual(other.removals.map(r => ({...r, part: last-r.part})), plain.removals);
         assert.deepEqual(pieces.map(p => ({...p, part: last-p.part})), breakage(police.map, plain, police).pieces);
     }
+});
+
+test('the model holds every piece a fight can ask for', () => {
+    const file = readFileSync(new URL('../models/glb/debris.glb', import.meta.url)), {nodes, meshes, materials} = parse(file).json;
+    assert.deepEqual(check(file, 'debris').errors, []);
+    const drawn = new Map(nodes.filter(n => n.mesh!==undefined).map(n => [n.name, n]));
+    for (const [name, count] of Object.entries(versions)) for (let i = 0; i < count; i++) {
+        const node = drawn.get(`${name}_${i}`);
+        assert(node?.extras.half.length===3, `no ${name}_${i}`);
+        for (const {attributes, material} of meshes[node.mesh].primitives)
+            assert(attributes.TEXCOORD_1!==undefined && materials[material].pbrMetallicRoughness.baseColorTexture, `${name}_${i} is not finished`);
+    }
+    for (const {plain} of fights) for (const {shape} of breakage(police.map, plain, police).pieces) assert(drawn.has(shape), `no ${shape}`);
 });
 
 test('a tileset without materials keeps its boxes', () => {

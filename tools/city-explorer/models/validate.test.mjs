@@ -406,7 +406,7 @@ test("every model has a picture of its current file", () => {
 
 test("the checklist agrees with the models", () => {
   const rows = JSON.parse(readFileSync(new URL("checklist.json", import.meta.url))), { models } = all();
-  for (const [id, m] of models) if (!m.variantOf && m.kind !== "clips") for (const key of m.covers) {
+  for (const [id, m] of models) if (!m.variantOf && !["clips", "prop"].includes(m.kind)) for (const key of m.covers) {
     const row = rows.find((r) => r.key === key);
     const looks = row?.looks ?? [row?.model];
     assert.ok(looks.includes(id), `${key}: run checklist.py again`);
