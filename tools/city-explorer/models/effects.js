@@ -87,9 +87,12 @@ const PICTURES = {
 
 /** Loads the shapes in effects.glb, then resolves to `createEffects`. They are
  *  `flame`, a jet from the origin along -Z; `flash`, crossed planes for a round
- *  light; `ring`, a flat square; and `shield`, a ball. All have a radius of one. */
-export async function openEffects() {
-  const { scene } = await openGLB("effects", new URL("./", import.meta.url).href);
+ *  light; `ring`, a flat square; and `shield`, a ball. All have a radius of one.
+ *  With `lost`, a file that cannot be had is reported there, and craft keep
+ *  their fans, glows and lamps. Without it, the promise rejects. */
+export async function openEffects(lost) {
+  const file = openGLB("effects", new URL("./", import.meta.url).href);
+  const { scene } = await (lost ? file.catch((e) => { lost(e); return { scene: new T.Group() }; }) : file);
   const shapes = Object.fromEntries(scene.children.map((mesh) => [mesh.name, mesh.geometry]));
   return (model, fitted) => createEffects(shapes, model, fitted);
 }
@@ -117,7 +120,7 @@ function createEffects(shapes, model, fitted = []) {
     const m = new T.MeshStandardMaterial({ name: "effect", color: 0, emissive: color, emissiveIntensity: 1, roughness: 1, metalness: 0, map: (maps[map] ??= PICTURES[map]()), transparent: true, opacity: 0, blending: T.AdditiveBlending, depthWrite: false, side: T.DoubleSide });
     const mesh = new T.Mesh(shape, m);
     mesh.frustumCulled = mesh.visible = false;
-    parent.add(mesh);
+    if (shape) parent.add(mesh);
     mesh.show = (opacity, power = 1) => { mesh.visible = opacity > 0.004; m.opacity = clamp(opacity); m.emissiveIntensity = power; };
     return mesh;
   }
