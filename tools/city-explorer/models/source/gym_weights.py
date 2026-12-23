@@ -98,7 +98,7 @@ def pair():
 def trio():
     k = Set("barbell-trio")
     k.barbell((0.1, -0.8), -75, 21, 4.7, 1.9, "blue")
-    k.barbell((-1.65, -7.3), -30, 9.1, 3.4, 1.5, "blue")
+    k.barbell((-1.65, -6.85), -30, 8.3, 3.4, 1.5, "blue")
     k.barbell((7.3, -7.7), -79, 8.9, 3.4, 1.5, "blue")
     finish(k.m)
 
