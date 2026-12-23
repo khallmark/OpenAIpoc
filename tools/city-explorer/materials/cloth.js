@@ -37,7 +37,9 @@ export default {
             '03F75-80 05F132-137 05F142-143 06F51-54 10F43-50 12F94 12F125-130 14F38-39 14F41 14F48-51 14F64-67 '+
             '14F77-78 14F83-86 14F100-101 14F110-111 15F40-43 15F102-103 15F117-118 15F135-138 15F147-148 15F187 '+
             '15F196-199 28F171-174 28F179-186 28F189-190 33F196-201 33F204-207 36F33 36F112-117 '+
-            '50F103-105 50F113 50F126',
+            '50F103-105 50F113 50F126 '+
+            // Carpeted stairs with thin stone edges, which a second material would dot.
+            '37F39-40',
         'fabric 10:wood':'05F144-147 14F112-115 50F234',
         'fabric 10:wood 11:wood':'11F34 11F36',
         // The park's checked parasols, over wooden tables.
@@ -45,10 +47,9 @@ export default {
         // Pool tables.
         'fabric 6:paint 12:paint 10:wood 11:wood 14:steel':'05F150-153 08F182-183 10F200-203',
         'fabric 6:paint 13:paint':'35F182-185',
-        // Carpeted stairs.
+        // Carpeted stairs between stone sides.
         'fabric 3:stone 4:stone 8:stone 15:stone':'01F100 01F102',
         'fabric 2:stone 3:stone 8:stone 15:stone':'36F118-123',
-        'fabric 1:stone 2:stone 3:stone 4:stone 8:stone 13:stone':'37F39-40',
         'fabric 1:stone 4:stone 5:stone 7:stone 8:stone 15:stone':'01F103 01F105',
         'leather':'08F212-214 08F216-221 33F180 33F183-185',
         'leather 1:steel 14:steel':'07F56-57'
