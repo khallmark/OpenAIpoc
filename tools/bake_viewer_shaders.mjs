@@ -187,11 +187,41 @@ void main(){
     if (mode === 'live') {
         shaders.cityFragment = shaders.cityFragment.replace(/\bcenter\b/g, 'focus');
         // Dissolve buildings toward that cut instead of slicing them open. The ground stays.
-        const start = 'void main(){';
-        if (shaders.cityFragment.split(start).length !== 2) throw Error('Missing city fragment entry point');
-        shaders.cityFragment = shaders.cityFragment.replace(start, `${start}
+        // Only the depth pass needs to know: the city then lights the pixels that are left.
+        shaders.cityDepth = `#version 300 es
+precision highp float;
+in vec3 world;
+void main(){
  float beyond=gl_FragCoord.z*10000./64.;
- if(beyond<1. && world.z>21. && beyond<fract(52.983*fract(dot(floor(gl_FragCoord.xy),vec2(.0671106,.00583715)))))discard;`);
+ if(beyond<1. && world.z>21. && beyond<fract(52.983*fract(dot(floor(gl_FragCoord.xy),vec2(.0671106,.00583715)))))discard;
+}`;
+        extra += '#define CITY_DEPTH\n';
+        // What the live view never changes. A constant lets the compiler drop the code behind it.
+        const fix = (glsl, constants) => {
+            for (const [name, value] of Object.entries(constants)) {
+                const line = new RegExp(`^uniform (\\w+) ([\\w,]*\\b${name}\\b[\\w,]*);$`, 'm');
+                if (!line.test(glsl)) throw Error(`Missing uniform ${name}`);
+                glsl = glsl.replace(line, (_, type, names) => {
+                    const rest = names.split(',').filter((other) => other !== name);
+                    return `const ${type} ${name}=${value};` + (rest.length ? `\nuniform ${type} ${rest};` : '');
+                });
+            }
+            return glsl;
+        };
+        const constants = { style: 0, flight: false, traffic: false };
+        shaders.cityVertex = fix(
+            shaders.cityVertex.replace('#version 300 es', '$&\ninvariant gl_Position;'),
+            constants,
+        );
+        shaders.cityFragment = fix(shaders.cityFragment, {
+            ...constants,
+            lighting: true,
+            upscale: true,
+            unpainted: false,
+            passView: 0,
+            blastCount: 0,
+            beacon: 'vec2(-1e6)',
+        });
     }
     if (mode === 'layers') {
         // Encode the nearest surface's draw floor for the live painter pass.
