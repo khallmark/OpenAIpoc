@@ -138,7 +138,7 @@ vec3 clipOf(vec3 p, vec4 turn, vec2 size, vec2 shift) {
     return vec3(vec2(dot(v.xy,vec2(turn.y,-turn.x)),v.z*c-depth*turn.z)*size+shift,-(depth*c+v.z*turn.z)/5000.);
 }`;
 
-const world={rise:RISE, projection, rays, rough:'.012', level:'.03', seen:'.35',
+const world={rise:RISE, projection, rays, rough:'.012', level:'.03', seen:'.35', start:'.7',
     // Lava lies level with the rock, so no ray from the rock meets it. The viewer
     // has already spread its light, and that of the crystals, through the map.
     ambient:`    if (alienMap>0.) { vec3 spill=texture(bounce,(place.xyz+n*8.)/vec3(3200.,3200.,192.)).rgb; fill+=(.1+.9*night)*spill*spill*3.; }`, strips:false, normals:true, sky:`uniform sampler3D bounce;
