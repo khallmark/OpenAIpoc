@@ -1,14 +1,14 @@
 // The construction craft from the city, hovering just above the floor.
 import {grid} from './parts.js';
-import {library} from './library.js';
-import data from './library/construction-vehicle.js';
 
-const model=library(data);
+export const runs={27:'273:27F154-198 318:27F200-218 341:27F223'};
 
 // Some copies have a hole in the bed, one has a wider hole, and one shows a
 // neighboring sprite under the cab.
 export default {
     name:'Construction Vehicle',
+    model:'construction-vehicle',
+    scale:11.6,
     placed:11,
     copies:[{cells:grid('27F',`
         214 215 216 216 217 218
@@ -33,7 +33,4 @@ export default {
         '27F172':1, '27F173':21, '27F174':18, '27F175':20, '27F176':1, '27F177':3, '27F178':14, '27F184':1,
         '27F185':2, '27F187':1, '27F188':1, '27F191':1,
     },
-    look:{...model.look,'amber.glow/0':213,'red.glow/0':216},
-    surface:model.surface,
-    build:k=>model.draw(k,11.6),
 };
