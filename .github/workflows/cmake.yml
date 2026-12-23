@@ -42,7 +42,7 @@ jobs:
       run: sudo apt-get update
 
     - name: Install dependencies
-      run: sudo apt-get install libsdl2-dev cmake build-essential git libunwind8-dev libboost-locale-dev libboost-filesystem-dev libboost-program-options-dev qt6-base-dev libvorbis-dev ninja-build
+      run: sudo apt-get install libsdl2-dev cmake build-essential git libunwind8-dev libboost-locale-dev libboost-filesystem-dev libboost-program-options-dev qt6-base-dev libvorbis-dev ninja-build libegl-dev libgles-dev librsvg2-dev zlib1g-dev
 
     - name: Install gcc-14
       run: sudo apt install gcc-14 g++-14
@@ -72,3 +72,12 @@ jobs:
       # Execute tests defined by the CMake configuration.
       # See https://cmake.org/cmake/help/latest/manual/ctest.1.html for more detail
       run: ctest -C $BUILD_TYPE
+
+    - name: Compare Battlescape effects in the browser and native viewers
+      # Counts each effect layer in the checked-in maps, so it needs no GPU.
+      # The default build leaves the native viewer out.
+      run: |
+        cmake --build "${{runner.workspace}}/build" --target OpenApoc_Explorer
+        for map in 02 15 19 27 53; do
+          node tools/check_ground_fx.mjs tools/city-explorer/ground "tools/city-explorer/scenes/ground-$map.bin" "${{runner.workspace}}/build/bin/OpenApoc_Explorer"
+        done
