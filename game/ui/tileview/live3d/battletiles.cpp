@@ -3,6 +3,7 @@
 #include <boost/property_tree/json_parser.hpp>
 #include <cstring>
 #include <fstream>
+#include <iostream>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -135,20 +136,22 @@ int rockRun(const std::unordered_map<int, int> &rocks, int index, Vec3<int> size
 }
 } // namespace
 
-BattleTiles::BattleTiles(const std::string &pack)
+BattleTiles::BattleTiles(const std::string &pack, const std::string &pictures)
 {
 	std::ifstream file(pack, std::ios::binary);
 	std::array<uint32_t, 5> header{};
 	file.read(reinterpret_cast<char *>(header.data()), sizeof(header));
 	const auto [magic, floats, width, height, text] = header;
-	if (!file || magic != 0x4c444e47 || !floats || floats % 24 || width != 2048 || !height ||
+	if (!file || magic != 0x324c4e47 || !floats || floats % 24 || width != 2048 || !height ||
 	    height > 8192 || floats > 1u << 28 || text > 1u << 24)
 		throw std::runtime_error("Unusable battle tileset " + pack);
 	map.vertices.resize(floats);
 	map.atlasSize = {int(width), int(height)};
 	map.atlas.resize(size_t(width) * height);
+	map.coat.resize(floats / 4);
 	std::string json(text, '\0');
 	file.read(reinterpret_cast<char *>(map.vertices.data()), floats * sizeof(float));
+	file.read(reinterpret_cast<char *>(map.coat.data()), map.coat.size() * sizeof(uint16_t));
 	file.read(reinterpret_cast<char *>(map.atlas.data()), map.atlas.size() * sizeof(Colour));
 	file.read(json.data(), text);
 	if (!file)
@@ -199,6 +202,194 @@ BattleTiles::BattleTiles(const std::string &pack)
 	const auto ways = numbers(data.get_child("faces"));
 	for (size_t i = 0; i < faces.size(); i++)
 		faces[i] = known(ways.at(i));
+	loadProps(data.get_child("props"), pictures);
+}
+
+int BattleTiles::piece(const boost::property_tree::ptree &levels,
+                       const boost::property_tree::ptree &moving, int shared)
+{
+	const int known = int(map.vertices.size() / 8);
+	auto level = [&](const boost::property_tree::ptree &row, int from)
+	{
+		std::vector<float> f;
+		for (const auto &field : row)
+			f.push_back(from && f.empty() ? 0 : field.second.get_value<float>());
+		const GroundMesh::Level made{int(f.at(from)), int(f.at(from + 1)), from ? 0 : f.at(2)};
+		if (made.start < 0 || made.count < 0 || made.start + made.count > known)
+			throw std::runtime_error("Invalid prop in " + map.tileset);
+		return made;
+	};
+	Piece made{{}, {}, shared};
+	for (const auto &row : levels)
+		made.levels.push_back(level(row.second, 0));
+	if (made.levels.empty())
+		throw std::runtime_error("A prop without a shape in " + map.tileset);
+	for (const auto &row : moving)
+	{
+		const auto kind = row.second.front().second.data();
+		if (kind != "screen" && kind != "lamp" && kind != "clear")
+			throw std::runtime_error("Unknown prop motion " + kind + " in " + map.tileset);
+		made.moving.push_back({kind == "screen" ? GroundMesh::Screen
+		                       : kind == "lamp" ? GroundMesh::Lamp
+		                                        : GroundMesh::Clear,
+		                       level(row.second, 1)});
+	}
+	pieces.push_back(std::move(made));
+	return int(pieces.size()) - 1;
+}
+
+void BattleTiles::loadProps(const boost::property_tree::ptree &props, const std::string &pictures)
+{
+	using Tree = boost::property_tree::ptree;
+	auto fields = [](const Tree &row)
+	{
+		std::vector<const Tree *> found;
+		for (const auto &field : row)
+			found.push_back(&field.second);
+		return found;
+	};
+	int shared = 0;
+	for (const auto &row : props.get_child("whole"))
+	{
+		Whole whole;
+		for (const auto &tile : row.second)
+		{
+			const auto f = fields(tile.second);
+			Whole::Tile made{
+			    {f.at(0)->get_value<int>(), f.at(1)->get_value<int>(), f.at(2)->get_value<int>()},
+			    f.at(3)->get_value<int>() != 0,
+			    {},
+			    piece(*f.at(5), *f.at(6), shared)};
+			for (const auto &tag : *f.at(4))
+				made.tags.insert(tag.second.data());
+			whole.tiles.push_back(std::move(made));
+		}
+		while (whole.anchor < whole.tiles.size() && whole.tiles[whole.anchor].optional)
+			whole.anchor++;
+		if (whole.anchor == whole.tiles.size())
+			throw std::runtime_error("A prop without a fixed tile in " + map.tileset);
+		wholes.push_back(std::move(whole));
+		shared++;
+	}
+	for (const auto &row : props.get_child("single"))
+	{
+		const auto f = fields(row.second);
+		singles[f.at(0)->data()] = piece(*f.at(1), *f.at(2), shared++);
+	}
+	if (const auto &old = props.get_child("old"); !old.empty())
+	{
+		std::cerr << "Live 3D battle: no library model in " << map.tileset << " for";
+		for (const auto &tag : old)
+			std::cerr << ' ' << tag.second.data();
+		std::cerr << '\n';
+	}
+
+	std::ifstream file(pictures, std::ios::binary);
+	uint32_t text = 0;
+	file.read(reinterpret_cast<char *>(&text), sizeof(text));
+	if (!file || text > 1u << 24)
+		throw std::runtime_error("Unusable prop pictures " + pictures);
+	std::string json(text, '\0');
+	file.read(json.data(), text);
+	std::istringstream stream(json);
+	Tree places;
+	boost::property_tree::read_json(stream, places);
+	map.pictureLayers = props.get<int>("layers");
+	map.pictureSide = 512; // half of what arrange() in ground/library.js fills
+	for (const auto &row : props.get_child("pictures"))
+	{
+		const auto f = fields(row.second);
+		const auto model = f.at(0)->data();
+		// Not a path: some names hold a point.
+		const auto found = places.find(model);
+		if (found == places.not_found())
+			throw std::runtime_error("No picture of prop " + model);
+		const auto place = numbers(found->second);
+		GroundMesh::Picture picture{f.at(1)->get_value<int>(),
+		                            f.at(2)->get_value<int>() / 2,
+		                            f.at(3)->get_value<int>() / 2,
+		                            place.at(1),
+		                            {},
+		                            {}};
+		if (picture.side * 2 != f.at(4)->get_value<int>() || picture.layer < 0 ||
+		    picture.layer >= map.pictureLayers || picture.x < 0 || picture.y < 0 ||
+		    picture.x + picture.side > map.pictureSide ||
+		    picture.y + picture.side > map.pictureSide)
+			throw std::runtime_error("The picture of prop " + model + " does not fit");
+		const size_t size = size_t(picture.side) * picture.side * 4;
+		file.seekg(std::streamoff(sizeof(text)) + text + place.at(0));
+		for (auto *to : {&picture.color, &picture.form})
+		{
+			to->resize(size);
+			file.read(reinterpret_cast<char *>(to->data()), size);
+		}
+		if (!file)
+			throw std::runtime_error("Incomplete prop pictures " + pictures);
+		map.pictures.push_back(std::move(picture));
+	}
+}
+
+// Where two props could claim a tile, the one listed first gets it. A prop with a tile missing
+// or taken is left out, and its tiles keep their original shapes.
+std::unordered_map<int, int> BattleTiles::props(const std::vector<uint32_t> &records,
+                                                Vec3<int> size) const
+{
+	std::unordered_map<int, int> found;
+	std::unordered_map<int, const std::string *> at;
+	std::unordered_map<std::string, std::vector<int>> cells;
+	for (auto record : records)
+	{
+		const int i = record >> 10, id = record & 1023;
+		if (id >> 8 != OA_FEATURE)
+			continue;
+		const auto &tag = parts[id].tag;
+		at[i] = &tag;
+		cells[tag].push_back(i);
+		if (auto single = singles.find(tag); single != singles.end())
+			found[i] = single->second;
+	}
+	std::unordered_set<int> taken;
+	std::vector<std::pair<int, int>> members;
+	for (const auto &whole : wholes)
+	{
+		const auto &anchor = whole.tiles[whole.anchor];
+		for (const auto &tag : anchor.tags)
+		{
+			const auto starts = cells.find(tag);
+			if (starts == cells.end())
+				continue;
+			for (int start : starts->second)
+			{
+				members.clear();
+				bool complete = true;
+				for (const auto &tile : whole.tiles)
+				{
+					const auto p = Vec3<int>{start % size.x, start / size.x % size.y,
+					                         start / (size.x * size.y)} +
+					               tile.origin - anchor.origin;
+					const int i = (p.z * size.y + p.y) * size.x + p.x;
+					const bool inside = p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < size.x &&
+					                    p.y < size.y && p.z < size.z;
+					const auto there = inside ? at.find(i) : at.end();
+					if (there != at.end() && tile.tags.count(*there->second) && !taken.count(i))
+						members.push_back({i, tile.piece});
+					else if (!tile.optional)
+					{
+						complete = false;
+						break;
+					}
+				}
+				if (!complete)
+					continue;
+				for (auto [i, piece] : members)
+				{
+					taken.insert(i);
+					found[i] = piece;
+				}
+			}
+		}
+	}
+	return found;
 }
 
 bool BattleTiles::plain(int sprite) const
@@ -249,11 +440,14 @@ void BattleTiles::place(const OABattleFrame &frame)
 	const auto sections =
 	    tube >= 0 ? liftSections(fields, fans, occupied, size) : std::unordered_map<int, int>{};
 
+	const auto drawnProps = props(records, size);
+
 	// Runs of one shape, in the order a floor first meets their group.
 	struct Run
 	{
 		int shape;
 		bool slab;
+		int piece;
 		std::vector<std::array<uint16_t, 4>> cells;
 	};
 	std::vector<std::vector<std::vector<Run>>> floors(size.z);
@@ -290,20 +484,24 @@ void BattleTiles::place(const OABattleFrame &frame)
 		if (drawn.texture >= 0)
 			cell[3] = drawn.texture * 8 + kind;
 		const bool slab = plain(cell[3] >> 3);
+		const auto prop = kind == OA_FEATURE ? drawnProps.find(i) : drawnProps.end();
+		const int piece = prop == drawnProps.end() ? -1 : prop->second;
 		auto &floor = floors[cell[2]];
 		auto [group, fresh] =
 		    groups[cell[2]].emplace(drawn.group >= 0 ? drawn.group : shape, floor.size());
 		if (fresh)
 			floor.emplace_back();
 		auto &runs = floor[group->second];
-		if (runs.empty() || runs.back().shape != shape || runs.back().slab != slab)
-			runs.push_back({shape, slab, {}});
+		if (runs.empty() || runs.back().shape != shape || runs.back().slab != slab ||
+		    runs.back().piece != piece)
+			runs.push_back({shape, slab, piece, {}});
 		runs.back().cells.push_back(
 		    {uint16_t(cell[0]), uint16_t(cell[1]), uint16_t(cell[2]), uint16_t(cell[3])});
 	}
 	map.size = size;
 	map.instances.clear();
 	map.batches.clear();
+	map.moving.clear();
 	for (int z = 0; z < size.z; z++)
 		for (const auto &runs : floors[z])
 			for (const auto &run : runs)
@@ -313,6 +511,23 @@ void BattleTiles::place(const OABattleFrame &frame)
 				    {run.slab ? 0 : shape.start, run.slab ? CONCRETE_SLAB : shape.count,
 				     int(run.cells.size()), z, map.instances.size() * sizeof(map.instances[0]),
 				     shape.glass, shape.effect});
+				if (run.piece >= 0)
+				{
+					const auto &piece = pieces[run.piece];
+					auto &batch = map.batches.back();
+					batch.start = piece.levels[0].start;
+					batch.count = piece.levels[0].count;
+					if (piece.levels.size() > 1)
+						batch.levels = piece.levels;
+					batch.shared = piece.shared;
+					for (const auto &[motion, part] : piece.moving)
+						map.moving.push_back({motion,
+						                      {part.start, part.count, batch.copies, z,
+						                       batch.offset, false, batch.effect}});
+					// The prop has nothing in this tile. A count of 0 would draw its sprite.
+					if (!batch.count)
+						batch.copies = 0;
+				}
 				map.instances.insert(map.instances.end(), run.cells.begin(), run.cells.end());
 			}
 	map.revision = frame.revision;

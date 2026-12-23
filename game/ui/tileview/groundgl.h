@@ -15,12 +15,34 @@ struct GroundFx;
 struct GroundCamera;
 struct GroundMesh
 {
+	// A shape at one level of detail, and how far it strays from the full one in map units.
+	struct Level
+	{
+		int start, count;
+		float error;
+	};
 	struct Batch
 	{
 		int start, count, copies, floor;
 		size_t offset;
 		bool glass = false;
 		std::string effect = {};
+		// A prop's levels from fine to coarse, and which props share the level drawn now.
+		std::vector<Level> levels = {};
+		int shared = -1;
+	};
+	// What moves or lets light through on a prop. The numbers are the shader's.
+	enum Motion
+	{
+		Screen = 1,
+		Lamp = 2,
+		Clear = 5
+	};
+	// Two RGBA pictures of a library model and their place on the layers.
+	struct Picture
+	{
+		int layer, x, y, side;
+		std::vector<uint8_t> color, form;
 	};
 	Vec3<int> size;
 	int level = 0;
@@ -34,6 +56,11 @@ struct GroundMesh
 	std::vector<float> vertices;
 	std::vector<std::vector<float>> suits;
 	std::vector<Batch> batches;
+	std::vector<std::pair<Motion, Batch>> moving;
+	// Each vertex's place on the pictures, two numbers as propModels() in props.js packs them.
+	std::vector<uint16_t> coat;
+	std::vector<Picture> pictures;
+	int pictureSide = 0, pictureLayers = 0;
 	std::vector<std::array<uint16_t, 4>> instances, sprites;
 	std::vector<int> finishes, tops;
 	// A live map: count up after changing the instances and batches.
