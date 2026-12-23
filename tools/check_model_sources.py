@@ -1,0 +1,86 @@
+"""Reject new authored mesh recipes, without grandfathering whole legacy files."""
+
+import re
+import subprocess
+import sys
+from collections import Counter
+from pathlib import Path
+
+
+# These are modelling APIs used by this project, not general buffer or draw APIs.
+PRIMITIVE = re.compile(
+    r"\bnew\s+(?:\w+\s*\.\s*)?(?:Box|Sphere|Cone|Cylinder|Tube|Torus|Lathe|Capsule|"
+    r"Dodecahedron|Icosahedron|Octahedron|Tetrahedron|Extrude|Plane|Ring|Circle)Geometry\s*\("
+    r"|\b(?:k|kit|shape)\s*\.\s*(?:box|tube|ball|loft|face|prism|sheet|lathe)\s*\("
+    r"|\b(?:m|shape|model|mesh|out)\s*(?:\.|->)\s*(?:quad|frustum)\s*\("
+    r"|\bplane\s*\(\s*\{[^}]+\}\s*,\s*\{"
+    r"|\bflat\s*\(\s*k\s*,\s*\[\s*\["
+    r"|\b(?:lathe|makeBox|makeSphere|makeCylinder)\s*\("
+    r"|\bbuild\s*\(\s*\w+\s*,\s*(?:arms\s*\[|\[\s*\[\s*0\s*,\s*0\s*,\s*0\s*,)"
+)
+PACKED_PROP = re.compile(r'''\bpoints\s*:\s*['"][A-Za-z0-9+/=]{64,}['"]\s*,\s*faces\s*:''')
+NON_CODE = re.compile(r'''//[^\n]*|/\*[\s\S]*?\*/|`(?:\\.|[^`])*`|"(?:\\.|[^"\n])*"|'(?:\\.|[^'\n])*' ''', re.X)
+MODEL = {'.obj', '.gltf', '.fbx', '.dae', '.stl', '.ply', '.3ds', '.usdz'}
+
+
+def recipes(source):
+    for match in PACKED_PROP.finditer(source):
+        yield source.count('\n', 0, match.start()) + 1, match[0]
+    code = NON_CODE.sub(lambda m: '\n' * m[0].count('\n') + ' ', source)
+    for match in PRIMITIVE.finditer(code):
+        # Match the call, not its line: reformatting or editing adjacent code is fine.
+        line = code.count('\n', 0, match.start()) + 1
+        depth = 0
+        for end in range(code.index('(', match.start()), len(code)):
+            if code[end] == '(':
+                depth += 1
+            elif code[end] == ')':
+                depth -= 1
+                if not depth:
+                    break
+        yield line, ''.join(code[match.start():end + 1].split())
+
+
+def additions(before, after):
+    known = Counter(recipe for _, recipe in recipes(before))
+    for line, recipe in recipes(after):
+        if known[recipe] == 0:
+            yield line, recipe
+        else:
+            known[recipe] -= 1
+
+
+def git(*args):
+    return subprocess.check_output(['git', *args]).decode()
+
+
+def check(base, target=None):
+    base = git('merge-base', base, target or 'HEAD').strip()
+    old = set(git('ls-tree', '-rz', '--name-only', base).split('\0'))
+    refs = [base, target] if target else [base]
+    changed = git('diff', '--no-renames', '--name-only', '--diff-filter=AM', '-z', *refs).split('\0')
+    if not target:
+        changed += git('ls-files', '--others', '--exclude-standard', '-z').split('\0')
+    for name in changed:
+        path = Path(name)
+        if not name or name.startswith(('dependencies/', 'tests/')) or '/vendor/' in name:
+            continue
+        if path.suffix.lower() in MODEL:
+            yield name, 1, 'non-GLB model'
+        elif path.suffix in {'.js', '.mjs', '.ts', '.html', '.template', '.cpp', '.cc', '.h', '.hpp'}:
+            if '.test.' in name or name.endswith('.min.js'):
+                continue
+            before = git('show', f'{base}:{name}') if name in old else ''
+            after = git('show', f'{target}:{name}') if target else path.read_text()
+            for line, recipe in additions(before, after):
+                yield name, line, recipe[:90]
+
+
+if __name__ == '__main__':
+    if len(sys.argv) not in (2, 3):
+        sys.exit('Usage: python3 tools/check_model_sources.py BASE_REF [TARGET_REF]')
+    errors = list(check(*sys.argv[1:]))
+    for name, line, recipe in errors[:20]:
+        print(f'{name}:{line}: {recipe}')
+    if errors:
+        sys.exit(f'{len(errors)} new model source(s). Author geometry in GLB; see docs/glb-migration.md.')

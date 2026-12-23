@@ -56,6 +56,7 @@ export function createStage(canvas) {
   return { renderer, scene, pivot, light, hour };
 }
 
+export { open as openGLB };
 async function open(id, base) {
   // Keep the files, not the decoded textures: each caller changes its copy.
   const url = `${base}${id}.glb`;

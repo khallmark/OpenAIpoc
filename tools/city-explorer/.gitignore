@@ -39,6 +39,7 @@
 !/ground/README.md
 !/models/
 /models/*
+!/models/legacy-weapons.glb
 !/models/*.md
 !/models/*.mjs
 !/models/*.js
