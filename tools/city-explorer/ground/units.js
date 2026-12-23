@@ -81,14 +81,17 @@ export async function openUnits(gl, redraw) {
     // Models of weapons, rounds and devices, by the number of their icon.
     const stock = new Map();
     async function fetchItems(items) {
-        await Promise.all(items.flatMap(({icon, ammo}) => [icon, ammo ?? icon]).map(async icon => {
+        const done = await Promise.allSettled(items.flatMap(({icon, ammo}) => [icon, ammo ?? icon]).map(async icon => {
             try {
                 const model = await open(finished.find(r => r.art===`item${icon}`).model);
                 model.root.updateMatrixWorld(true);
                 stock.set(icon, model);
-            } catch (e) { console.warn(`The model of item ${icon} could not be loaded, so it is not drawn.`, e); }
+            } catch (cause) { throw Error(`The model of item ${icon} could not be loaded.`, {cause}); }
         }));
+        const failed = done.find(d => d.reason);
+        if (failed) throw failed.reason;
     }
+    // The fight does not start with a weapon missing. Opening again retries.
     await fetchItems(Object.values(weapons));
     // The game says which weapons take both hands. The rest use the clips that
     // leave the left arm free.
@@ -161,7 +164,7 @@ export async function openUnits(gl, redraw) {
     function equip(key, item) {
         if (!muzzles[key] && !ordered.has(key)) {
             ordered.add(key);
-            fetchItems([item]).then(() => { measure(key, item); redraw(); });
+            fetchItems([item]).catch(e => console.warn('An item is not drawn.', e)).then(() => { measure(key, item); redraw(); });
         }
         return muzzles[key];
     }

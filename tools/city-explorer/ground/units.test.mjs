@@ -1,5 +1,5 @@
 // CHROMIUM=... node --test ground/units.test.mjs
-// A soldier or gun whose GLB is late or missing is not drawn, and nothing else is drawn for it.
+// A soldier or gun whose GLB is late or missing is not drawn, and nothing else is drawn for it. A fight waits for its weapons.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {serve, launch, out} from '../audit/browser.mjs';
@@ -8,12 +8,13 @@ import {serve, launch, out} from '../audit/browser.mjs';
 async function scenario() {
     document.head.append(Object.assign(document.createElement('script'), {type:'importmap', textContent:'{"imports":{"three":"/characters/three.module.min.js"}}'}));
     const web = window.fetch, said = [];
-    let gate = async () => true;
+    let gate = async () => true, listed = null;
     window.fetch = async (url, ...rest) => {
         const id = String(url).match(/glb\/(.+)\.glb$/)?.[1];
-        return id && !await gate(id) ? new Response('', {status: 404}) : web(url, ...rest);
+        if (listed && String(url).endsWith('checklist.json')) return Response.json((await (await web(url)).json()).filter(listed));
+        return id && !await gate(id) ? new Response('', {status: 503}) : web(url, ...rest);
     };
-    console.warn = (...args) => said.push(args[0]);
+    console.warn = (...args) => said.push(args.map(a => a?.message ?? a).join(' '));
     const [{openUnits}, {groundShot}, {rigs}] = await Promise.all([import('/ground/units.js'), import('/playground/ground.js'), import('/ground/renderer.js')]);
     const gl = document.querySelector('canvas').getContext('webgl2'), draw = gl.drawElements.bind(gl);
     let calls = 0;
@@ -33,10 +34,22 @@ async function scenario() {
     });
     const result = {said};
 
-    gate = async id => id!=='megapol-plasma-gun' && id!=='anthropod';
+    // A fight waits for all of its weapons, whether a file fails or the list lacks one.
+    const refused = () => openUnits(gl, () => {}).then(() => 'opened', e => e.message);
+    gate = async id => id!=='m4000';
+    result.failedGun = await refused();
+    gate = async () => true;
+    listed = r => r.art!=='item7';
+    result.unlistedGun = await refused();
+    listed = null;
+
+    // One item from the panel does not hold up the rest.
+    gate = async id => id!=='megapol-stun-grapple' && id!=='anthropod';
     let units = await openUnits(gl, () => {});
     result.armed = shoot(units, false, 'm4000');
-    result.missingGun = shoot(units, false, 'plasma');
+    units.equip('stun', {icon: 25});
+    await loaded(() => said.length);
+    result.missingGun = shoot(units, false, 'stun');
     shoot(units, true, 'm4000');
     await loaded(() => said.length > 1);
     result.missingAlien = shoot(units, true, 'm4000');
@@ -60,12 +73,14 @@ test('only loaded library models are drawn', async () => {
         page = await launch({width: 200, height: 200, ratio: 1});
         await page.go(server.url+'/audit/');
         const r = await page.run(`(${scenario})()`), nothing = [1, 0, 0];
+        assert.equal(r.failedGun, 'The model of item 7 could not be loaded.');
+        assert.equal(r.unlistedGun, 'The model of item 7 could not be loaded.');
         assert(r.armed[1] > r.missingGun[1] && r.missingGun[1] > 0, 'the soldier is drawn without the gun');
         assert.equal(r.missingGun[2], 0, 'no boxes in place of the gun');
         assert.deepEqual(r.lateAlien, nothing, 'nobody stands in while the alien loads');
         assert(r.alien[1] > 0);
         assert.deepEqual(r.missingAlien, nothing, 'nobody stands in for a missing alien');
-        assert.match(r.said.join(), /item 15 could not be loaded.*Anthropod could not be loaded/);
+        assert.match(r.said.join(), /item 25 could not be loaded.*Anthropod could not be loaded/);
         assert.deepEqual(page.errors, []);
     } finally {
         await page?.close();
