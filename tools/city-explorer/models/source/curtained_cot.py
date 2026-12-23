@@ -85,6 +85,10 @@ def half(name, t, seed):
         m.sheet(rows, scrap, lambda p: Vector((p.x + W, 0, p.z - 15)), wrap=True, smooth=False)
         m.flat(rows[0], scrap, (0, -t, 0))
         m.flat(rows[1], scrap, (0, t, 0))
+
+        # The poles arrive at a slant. Square their ends to the tile's edge.
+        for v in m.verts:
+            v.y = max(-12, min(12, v.y))
         finish(m, 512)
     return build
 

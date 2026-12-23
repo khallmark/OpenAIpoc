@@ -245,10 +245,18 @@ names a sprite that may stand in for another, and `optional` names those that ma
 missing. A sprite can belong to several objects, because its neighbors decide which
 one it is part of. `loose` counts the ones the maps also place on their own.
 
-Finished files in `models/glb` can stand on the maps too. `import_model.py` removes
-what can't be seen, simplifies the rest to a triangle budget and picks palette colors.
-`library.js` draws the result, as `autotrans.js` shows. Rerun the command in the first
-line of a file in `props/enhanced/library` when its GLB changes.
+Files in `models/glb` stand on the maps with their own pictures. A kind sets `model`
+to the file's name, and a copy may name another one. `scale` is the map units for one
+unit of the file, which a craft from the city needs. A file's zero height is the top of
+the floor, 2 steps up; `at:[x,y,0]` puts it at the storey's zero instead. A copy that
+shows only part of a larger model sets `tile`, the low corner of that part, and `size`,
+the tiles of the whole. `build` is optional then, and adds shapes the file lacks, such
+as the cargo bed in `autotrans.js`. `library.js` reads the files after the map has
+loaded. Until then, or when a file is missing, the original shapes stay.
+
+Older kinds use `import_model.py`, which simplifies a GLB to a triangle budget and
+palette colors, and `props/enhanced/library.js`, which draws the result. New ones should
+use `model`.
 
 Parts drawn with `moving` animate: fan blades, screens, and lamps with their
 light beams. The renderer adds them after the cached still image, so a room
