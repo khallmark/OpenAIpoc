@@ -115,7 +115,7 @@ def assemble(cd):
     page = page.replace("/*scene-light*/", light.replace("export ", ""))
     for name in ("nav", "study", "private", "surface", "modules", "buildings", "districts", "vegetation", "transit",
                  "landmarks", "geometry", "lighting", "renderer", "craft", "physics", "flight", "sprites",
-                 "reflections", "storm", "battle", "portals", "sites", "camera"):
+                 "reflections", "murk", "storm", "battle", "portals", "sites", "camera"):
         source = (root / f"{name}.js").read_text(encoding="utf-8")
         page = page.replace(f"/*{name}*/", source)
     page = page.replace("TUBE_PORTS", json.dumps(ports.tolist()))

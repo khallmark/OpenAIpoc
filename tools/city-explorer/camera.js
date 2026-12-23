@@ -94,6 +94,7 @@ function draw(moving=false,scale=1){
  if(picture.hidden||!divider.hidden)drawCity(w,h,width,height,animated||scale<1,portals);
  // Lights drift and noise settles, so keep drawing. A replay has its own loop.
  if(tracing()&&!playing&&!queued){queued=true;requestAnimationFrame(cameraFrame)}
+ if(!moving)driftMurk();
  if(flying)return;
  ctx.putImageData(mini,0,0);markSites(ctx);ctx.beginPath();
  for(const [i,j] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
@@ -247,6 +248,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   // Without the tracer, show the picture the viewer already has.
   if(!drawn){flightZoom=focal;reflectScene(moving)}
   if(battleOn)drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
+  if(drawn)drawMurk(moving);
   if(drawn&&sceneLight.night)bloom(.6*sceneLight.night);
   repaintWeather();
  }else if(reflective){
@@ -270,7 +272,7 @@ function cameraFrame(now){
  requestAnimationFrame(end=>{
   if(!inMotion||flying||playing)return;
   // Start the idle timer after rendering so a slow frame can't reset its own sample.
-  if(!queued)settle=setTimeout(()=>{if(scale<1)draw();else inMotion=false},150);
+  if(!queued)settle=setTimeout(()=>{if(scale<1)draw();else{inMotion=false;driftMurk()}},150);
   if(document.hidden)return;
   sampleTime+=Math.min(100,end-now);
   if(++samples<6)return;
@@ -436,7 +438,8 @@ window.onkeydown=e=>{
 };
 window.onresize=()=>{if(!divider.hidden)slide(split);update()};
 document.addEventListener('visibilitychange',()=>{
- if(!document.hidden&&$('loading').hidden&&!gl.isContextLost())flying?refreshFlight():update();
+ if(document.hidden)driftMurk();
+ else if($('loading').hidden&&!gl.isContextLost())flying?refreshFlight():update();
 });
 for(const option of [...$('go').options])if(option.value&&option.value!=='center'&&!views[option.value])option.remove();
 // The private page is one offline file without the model library.
