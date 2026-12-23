@@ -100,11 +100,12 @@ out float openness;
 flat out int cutout;
 flat out int finish;
 flat out int sprite;
-flat out vec2 slab;
+flat out vec3 slab; // The corner of a carpet's sprite, and 1 if it is speckled.
 uniform ivec4 carpet; // Sprites plus one. The native viewer leaves it at zero.
+uniform uvec4 speckled[2]; // One bit for each speckled carpet that Enhanced names.
 void main() {
     int kind = int(cell.w) & 3;
-    slab=vec2(-1.);
+    slab=vec3(-1.);
     dither=weave;
     tint=sheet;
     // Slim glass wall posts share the membrane finish with alien tissue.
@@ -226,7 +227,10 @@ void main() {
         }
     // Painted props: a plain coat, without the generated grain.
     } else if (finish>0 && spriteUV.y>.5) finish+=512;
-    if (kind==0 && finish==0 && surface.z>.9 && any(equal(ivec4(id)+1,carpet))) slab=base;
+    if (kind==0 && finish==0 && surface.z>.9) {
+        bool speck=id<256. && (speckled[int(id)>>7][(int(id)>>5)&3]>>uint(int(id)&31)&1u)==1u;
+        if (speck || any(equal(ivec4(id)+1,carpet))) slab=vec3(base,speck);
+    }
     // The stone plinth has square corners outside the turned metalwork.
     if (metal==2 || (metal==1 && length(position.xy-12.)<12.)) {
         spindle=position.xy-12.;
@@ -443,7 +447,7 @@ in float openness;
 flat in int cutout;
 flat in int finish;
 flat in int sprite;
-flat in vec2 slab;
+flat in vec3 slab;
 uniform sampler2D atlas;
 uniform highp sampler2DArray coatColor, coatForm;
 uniform highp sampler2DShadow sunDepth;
@@ -471,10 +475,19 @@ ${finishGLSL}
 // stay inside the diamond so its joins don't pick up the filler or the trim.
 vec2 paintUV() {
     if (slab.x<0. || classic) return uv;
-    vec2 p=uv-slab-vec2(24.,36.);
+    vec2 p=uv-slab.xy-vec2(24.,36.);
     // A reduced texel is twice as wide, so it reaches the trim sooner.
-    p=clamp(vec2(p.y+.5*p.x,p.y-.5*p.x),.5,textureSize(atlas,0).x==2048 ? 23.5 : 22.5);
-    return slab+vec2(24.+p.x-p.y,36.+1.5+.5*(p.x+p.y));
+    float top=1.5, low=.5, high=textureSize(atlas,0).x==2048 ? 23.5 : 22.5;
+    // Speckled diamonds start a row apart, and those that start early or late are a
+    // row shorter. Stay half a texel inside each, so its joins never blend with the
+    // trim. Vanilla and the reduced atlas have no speckled floors.
+    if (slab.z>.5) {
+        bool early=texelFetch(atlas,ivec2(slab.xy)+ivec2(4,46),0).a>.5, late=texelFetch(atlas,ivec2(slab.xy)+ivec2(24,37),0).a<.5;
+        top=early ? .5 : late ? 1.5 : 1.;
+        if (early || late) { low=1.; high=23.; }
+    }
+    p=clamp(vec2(p.y+.5*p.x,p.y-.5*p.x),low,high);
+    return slab.xy+vec2(24.+p.x-p.y,36.+top+.5*(p.x+p.y));
 }
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 info;
@@ -1744,7 +1757,7 @@ export function renderer(canvas) {
         }
         return uniforms;
     }
-    const names = ['pivot','axle','effect','clock','layered','under','oddGlass','evenGlass','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow','carpet','lampRoom','lampLight','lampGlow'];
+    const names = ['pivot','axle','effect','clock','layered','under','oddGlass','evenGlass','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow','carpet','speckled','lampRoom','lampLight','lampGlow'];
     const caster = link(shadowFragment);
     let uniforms = link(fragment, vertex, names);
     // The still scene gets its shot light in the composite. Leave the walk
@@ -1893,9 +1906,12 @@ export function renderer(canvas) {
         art = atlas;
         panes = windowSprites[set.id] ?? [];
         carpet = [0,1,2,3].map(i => (carpetSprites[set.id]?.[i] ?? -1)+1);
+        const speckled = new Uint32Array(8);
+        for (const i of surfaces?.speckled ?? []) speckled[i>>5] |= 1<<(i&31);
         for (const pass of [still, uniforms]) {
             gl.useProgram(pass.program);
             gl.uniform4iv(pass.carpet, carpet);
+            gl.uniform4uiv(pass.speckled, speckled);
         }
         upload(vertices, data);
         gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);

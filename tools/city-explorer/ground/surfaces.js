@@ -13,13 +13,15 @@ function parse(text) {
         inks:new Map(rest.filter(rule=>rule.includes('-')).map(rule=>rule.split(/[-:]/)).flatMap(([from,to,name])=>
             Array.from({length:to-from+1},(_,i)=>[Number(from)+i,number(name)])))};
 }
+const each=tags=>tags.split(' ').flatMap(run=>{
+    const [,prefix,from,to=from]=run.match(/^(\d\d[GLRF])(\d+)(?:-(\d+))?$/);
+    return Array.from({length:to-from+1},(_,i)=>prefix+(Number(from)+i));
+});
 export const surfaces=once(gather('ground').flatMap(([text,tags])=>{
     const surface=parse(text);
-    return tags.split(' ').flatMap(run=>{
-        const [,prefix,from,to=from]=run.match(/^(\d\d[GLRF])(\d+)(?:-(\d+))?$/);
-        return Array.from({length:to-from+1},(_,i)=>[prefix+(Number(from)+i),surface]);
-    });
+    return each(tags).map(tag=>[tag,surface]);
 }));
+const speckles=new Set(gather('speckled').flatMap(([,tags])=>each(tags)));
 
 // `numbers` has one per texel, for the spare channel of the relief texture.
 // `panes` holds new paint for glass: one even tint, with the frame as it was.
@@ -27,6 +29,7 @@ export function surfaceMap({set,atlas:{width,height,pixels}}) {
     const list=unpack(packed[set.id.slice(0,2)]);
     if (!list.length) return null;
     const numbers=new Uint8Array(width*height), panes=[], full=width===2048, scale=width/2048, glass=number('glass');
+    const speckled=full ? list.filter(([,tag])=>speckles.has(tag)).map(([sprite])=>sprite) : [];
     // The first row holds one swatch per palette entry. The reduced atlas mixes
     // its texels, so there every picture keeps to its first material.
     const index=new Map();
@@ -81,5 +84,5 @@ export function surfaceMap({set,atlas:{width,height,pixels}}) {
         if (n) for (const q of clear) paint.set([...sum.map(c=>Math.round(c/n)),128],4*q);
         return {x,y,width:w,height:h,pixels:paint};
     }
-    return {numbers,panes};
+    return {numbers,panes,speckled};
 }
