@@ -206,9 +206,15 @@ def hide(name, color, rough=0.45, dark=None, light=None, size=0.45, vein=None, n
     return name
 
 
-def lamp(name, color, power=1.1):
-    material(name, color, 0.4, glow=power, bevel=0)
+def lamp(name, color, power=1.1, rough=0.4):
+    material(name, color, rough, glow=power, bevel=0)
     return name
+
+
+def bulb(name):
+    """The yellow-green light of these plants. The paint is dark and dull,
+    because a bright room adds its own light and turns pale paint white."""
+    return lamp(name, 0x8A9E24, 2.5, 1.0)
 
 
 def finish(mesh, size=512):
