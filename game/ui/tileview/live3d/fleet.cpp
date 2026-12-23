@@ -21,13 +21,14 @@ constexpr int CLOSE_MODELS = 8;
 // Where the simpler shape would show: its error in pixels.
 constexpr double VISIBLE_ERROR = .75;
 
-// The shapes of light, see planes() in models/effects.js.
+// The shapes of light. Jet is one unit long and points along -Z from the origin.
 enum Shape
 {
 	Jet,
 	Burst,
 	Ball
 };
+constexpr const char *SHAPES[] = {"effect:flame", "effect:flash", "effect:shield"};
 // The model shader takes this many lamps for one craft.
 constexpr size_t LAMPS = 6;
 
@@ -238,6 +239,8 @@ Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 		good = good && bool(row);
 	}
 	start = file.tellg();
+	for (auto shape : SHAPES)
+		good = good && models.count(shape);
 	if (!good || !file)
 	{
 		std::cerr << "Live 3D: unusable model pack " << pack << '\n';
@@ -249,12 +252,15 @@ bool Fleet::prepare()
 {
 	if (surface)
 		return true;
+	for (auto shape : SHAPES)
+		if (!load(models.at(shape)))
+			return false;
 	surface = ExplorerGL::link(modelVertex, modelFragment);
 	flat = ExplorerGL::link(flatVertex, flatFragment);
 	if (!surface || !flat)
 		return false;
 	glGenVertexArrays(1, &plain);
-	makeShapes();
+	makePictures();
 	glUseProgram(surface);
 	for (auto [name, unit] :
 	     {std::pair{"sunDepth", SUN}, {"base", BASE}, {"surface", SURFACE}, {"bumps", BUMPS}})
@@ -268,8 +274,8 @@ bool Fleet::prepare()
 	return glGetError() == GL_NO_ERROR;
 }
 
-// The pictures and shapes at the top of models/effects.js.
-void Fleet::makeShapes()
+// The pictures at the top of models/effects.js.
+void Fleet::makePictures()
 {
 	using glm::smoothstep;
 	const auto beyond = [](float a, float b, float x) { return 1 - smoothstep(a, b, x); };
@@ -304,53 +310,6 @@ void Fleet::makeShapes()
 		              return (.1f + .9f * beyond(.02f, .14f, second - first)) *
 		                     smoothstep(0.f, .12f, v) * smoothstep(0.f, .12f, 1 - v);
 	              });
-
-	std::vector<float> vertices;
-	std::vector<uint32_t> indices;
-	const auto vertex = [&](glm::vec3 p, glm::vec3 n, float u, float v)
-	{ vertices.insert(vertices.end(), {p.x, p.y, p.z, n.x, n.y, n.z, u, v}); };
-	// Flat pieces that face several ways, so a soft picture fills a volume.
-	const auto plane = [&](glm::vec3 a, glm::vec3 b, glm::vec3 c, glm::vec3 d)
-	{
-		const auto n = uint32_t(vertices.size() / 8);
-		const auto up = glm::normalize(glm::cross(b - a, d - a));
-		vertex(a, up, 0, 0);
-		vertex(b, up, 1, 0);
-		vertex(c, up, 1, 1);
-		vertex(d, up, 0, 1);
-		indices.insert(indices.end(), {n, n + 1, n + 2, n, n + 2, n + 3});
-	};
-	auto finish = [&, first = 0]() mutable
-	{
-		shapeRanges.emplace_back(first, int(indices.size()) - first);
-		first = int(indices.size());
-	};
-	// A jet from the origin along -Z, one unit long and one in radius.
-	for (int k = 0; k < 3; k++)
-	{
-		const float x = cos(k * float(City3D::pi) / 3), y = sin(k * float(City3D::pi) / 3);
-		plane({-x, -y, 0}, {x, y, 0}, {x, y, -1}, {-x, -y, -1});
-	}
-	finish();
-	plane({-1, -1, 0}, {1, -1, 0}, {1, 1, 0}, {-1, 1, 0});
-	plane({0, -1, -1}, {0, -1, 1}, {0, 1, 1}, {0, 1, -1});
-	plane({-1, 0, -1}, {1, 0, -1}, {1, 0, 1}, {-1, 0, 1});
-	finish();
-	constexpr int across = 32, down = 20;
-	const auto base = uint32_t(vertices.size() / 8);
-	for (int j = 0; j <= down; j++)
-		for (int i = 0; i <= across; i++)
-		{
-			const float a = i * 2 * float(City3D::pi) / across, b = j * float(City3D::pi) / down;
-			const glm::vec3 p(-cos(a) * sin(b), cos(b), sin(a) * sin(b));
-			vertex(p, p, float(i) / across, 1 - float(j) / down);
-			if (i == across || j == down)
-				continue;
-			const uint32_t n = base + j * (across + 1) + i, under = n + across + 1;
-			indices.insert(indices.end(), {n, under, n + 1, n + 1, under, under + 1});
-		}
-	finish();
-	shapes = upload(vertices, indices);
 }
 
 float Fleet::flicker(int k) const
@@ -809,18 +768,17 @@ void Fleet::drawGlows()
 	}
 	glActiveTexture(GL_TEXTURE0 + BASE);
 	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_ZERO, GL_ONE);
-	glBindVertexArray(shapes);
 	for (const auto &glow : glows)
 	{
-		const auto [first, count] = shapeRanges[glow.shape];
+		const auto &shape = models.at(SHAPES[glow.shape]);
 		const glm::mat3 upright(glow.place);
+		glBindVertexArray(shape.mesh);
 		glBindTexture(GL_TEXTURE_2D, glow.picture);
 		glUniformMatrix4fv(at(surface, "place"), 1, GL_FALSE, glm::value_ptr(glow.place));
 		glUniformMatrix3fv(at(surface, "upright"), 1, GL_FALSE, glm::value_ptr(upright));
 		glUniform4f(at(surface, "color"), 0, 0, 0, glow.strength);
 		glUniform3fv(at(surface, "glow"), 1, glm::value_ptr(glow.color));
-		glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_INT,
-		               reinterpret_cast<void *>(intptr_t(first) * 4));
+		glDrawElements(GL_TRIANGLES, shape.indexCount, GL_UNSIGNED_INT, nullptr);
 	}
 	glUniform1i(at(surface, "added"), 0);
 }
