@@ -124,7 +124,7 @@ void main() {
     }
     cutout = int(cell.w) & 4;
     // The original never drew the north and west sides of a wall.
-    bool rear=!classic && !decal && ((kind==1 && surface.x<-.9) || (kind==2 && surface.y<-.9));
+    bool rear=!classic && !decal && spriteUV.y<127.5 && ((kind==1 && surface.x<-.9) || (kind==2 && surface.y<-.9));
     float id = rear ? behind : floor(cell.w/8.);
     sprite=int(id);
     vec2 base = vec2(mod(id,32.)*64.,floor(id/32.)*80.)+vec2(8.,16.);

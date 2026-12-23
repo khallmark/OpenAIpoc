@@ -301,6 +301,15 @@ layers never overlap. Glass with a higher alpha is drawn solid. `exchange` names
 materials without a picture that trade places on the front half, for sprites that have a
 craft's beacons the other way round.
 
+Lamps are painted on wall sprites, and the wall has to stay. A kind with `wall:true`,
+such as those in `group-wall-lamps.js`, hangs its model on the wall instead of
+replacing the tile. Each copy names one wall sprite, and `at` puts the model at the
+wall's face, 3 steps in from the edge. `fixtures` in `props.js` lists them by sprite.
+The renderer gets a second batch for the wall's slot, marked `fixture`, so the lamp
+goes when the wall breaks or is hidden. Only parts that stand still are drawn, so
+`screen` and `blink` don't work there, and a fixture lights its room only if
+`lamps.js` lists its wall sprite.
+
 On alien maps and in craft, bright saturated paint glows and pulses like living tissue. Set
 `dull:true` on a kind whose library model is only painted that way. Its lamps still shine.
 

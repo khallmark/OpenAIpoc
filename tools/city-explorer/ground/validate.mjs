@@ -5,7 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {chairPose, chairRuns, placeChair} from './chairs.js';
-import {allModels, bindings, bodyOf, copyOf, families, fittedModel, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
+import {allModels, bindings, bodyOf, copyOf, families, fittedModel, fixtures, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
 import {groups, kinds} from './props/enhanced/index.js';
 import {place} from './shapes.js';
 import {loadModels} from './library.js';
@@ -237,6 +237,13 @@ for (const {id, count} of sets) {
             }
             for (const {object,tile} of whole.values())
                 if (tile===object.tiles.findIndex(t=>!t.optional)) placedObjects[object.family.name]=(placedObjects[object.family.name] ?? 0)+1;
+            // A lamp hangs on its wall once, and the wall is still drawn behind it.
+            const slotsOf=list=>list.flatMap(b=>Array.from({length:b.copies},(_,n)=>b.offset/8+n)).sort((a,b)=>a-b);
+            const hung=slotsOf(shown.batches.filter(b=>b.fixture));
+            assert.deepEqual(hung,[...Array(map.instances.length/4).keys()].filter(s=>(map.instances[4*s+3]&3)!==3 && fixtures.has(tagAt(s))),`${id} ${key}: fixtures`);
+            const kept=new Set(slotsOf(shown.batches.filter(b=>!b.fixture && b.start*8<vertices.length)));
+            assert(hung.every(s=>kept.has(s)),`${id} ${key}: a fixture took the place of its wall`);
+            for (const s of hung) { const {name}=fixtures.get(tagAt(s)).family; placedObjects[name]=(placedObjects[name] ?? 0)+1; }
             // Repeat one tile in place of another: that object goes back to its old shape.
             for (const [s,{object,tile}] of whole) {
                 const {optional,tags:allowed}=object.tiles[tile], trial=objects.indexOf(object)+'/'+tile;

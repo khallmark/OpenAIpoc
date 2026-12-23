@@ -161,6 +161,8 @@ export const objects=[...kinds.values()].flatMap(family=>(family.copies ?? []).m
         ({tag,origin,tags:[tag,...Object.keys(swaps).filter(other=>swaps[other]===tag)],optional:optional.includes(tag)})));
     return {...copy,model:copy.model ?? family.model,family,tiles,span:[0,1,2].map(k=>1+Math.max(...tiles.map(t=>t.origin[k])))};
 }));
+// What hangs on a wall, by the wall sprite it is painted on. The wall itself stays.
+export const fixtures=new Map(objects.filter(o=>o.family.wall).map(o=>[o.tiles[0].tag,o]));
 // The library model of a prop that Vanilla draws too. Its kind names one in `model`,
 // and others in `models` by tag or by shape. Colors differ by tag.
 export function fittedModel(tag) {
@@ -319,6 +321,7 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
         if (!object.model || modelOf(object.model)) meshes.set(object,piecesOf(object).map(parts=>add(parts,held)));
         else if (style==='enhanced') meshes.set(object,object.tiles.map(()=>unseen));
     }
+    const hung=new Map(list.flatMap(([index,tag])=>fixtures.has(tag) ? [[index,meshes.get(fixtures.get(tag))]] : []));
     // Piles belong to no map tile until something breaks. See remains.js.
     const remains=new Map(), heaps={}, brittle=brittleOf(set.id.slice(0,2)), piles=new Map();
     // Heaps on open floor are turned by tile, so a wide collapse doesn't repeat itself.
@@ -391,6 +394,13 @@ export function propModels({set,vertices,atlas}, style='vanilla') {
                 // for a flat sprite, so these are listed apart, for the audit.
                 (still.count ? batches : empty).push({...run,...still});
                 for (const {start,count,motion} of live) moving.push({...run,start,count,motion});
+            }
+            // A wall's fixture shares its slot, so it goes when the wall does.
+            const fixture=i=>{ const cell=map.instances[batch.offset/2+4*i+3], kind=cell&3; return kind===1 || kind===2 ? hung.get(cell>>3)?.[0].parts[0] : undefined; };
+            if (hung.size) for (let i=0;i<batch.copies;) {
+                const still=fixture(i), first=i++;
+                while (i<batch.copies && fixture(i)===still) i++;
+                if (still?.count) batches.push({z:batch.z,offset:batch.offset+first*8,copies:i-first,...still,fixture:true});
             }
         }
         // A row of lamps shares its light, or the overlap would wash out the room.
