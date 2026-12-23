@@ -609,23 +609,26 @@ float vividOf(vec3 paint) {
     float hi=max(paint.r,max(paint.g,paint.b)), lo=min(paint.r,min(paint.g,paint.b));
     return smoothstep(.3,.55,hi-lo)*smoothstep(.5,.85,hi);
 }
+// Room light alone leaves dark paint darker than its art. The baked map, read here
+// from its blue channel, makes up for it, and dims bright paint a little.
+float artLift(float baked) { return mix(1.,baked*1.992,.6); }
 // A shader compiler copies this into every place that calls it. Named materials make
 // it long, so only one place in shade() asks for them. The others pass 0, which drops
 // that part again.
 vec3 lightMaterial(vec3 paint, int number) {
     vec3 albedo=paint;
     bool guess=number==0, lifted=true;
+    float least=0.;
 #ifdef SURFACES
-    // The lift dims bright paint, which chrome needs. Painted lights show their own.
-    lifted=number!=3 && number!=17;
+    lifted=number!=17; // Painted lights show their own paint.
+    if (number==3) least=1.; // Chrome would look dull if it were dimmed.
 #endif
     if(relit && finish==0 && !glazing && lifted){
         // Name the mip level. An automatic one also reads the neighboring
         // pixels, which have no value here once they are discarded.
         vec2 size=vec2(textureSize(atlas,0));
         vec4 m=textureLod(materials,paintUV()*(size.x/2048.)/size,log2(max(.001,span*(size.x/2048.))));
-        // Room light alone leaves dark paint darker than its art, named or not.
-        paint*=mix(1.,m.b*1.992,.6);
+        paint*=max(least,artLift(m.b));
         if (guess) shadingNormal=mappedNormal(normal,world*vec3(1.,1.,1.633),uv,(m.rg-.502)*1.25);
     }
     vec3 p=lightSpace(world);
