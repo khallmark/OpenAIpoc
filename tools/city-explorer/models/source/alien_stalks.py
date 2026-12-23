@@ -48,7 +48,7 @@ def skins(R, purple):
     def get(kind):
         if kind not in done:
             name = f"{R}.{kind}.{'glow' if kind == 'orb' else slot[kind]}"
-            done[kind] = (lamp(name, 0xCCE63C, 0.6) if purple else lamp(name, 0xF4F2E6)) if kind == "orb" else make[kind](name)
+            done[kind] = (bulb(name) if purple else lamp(name, 0xF4F2E6)) if kind == "orb" else make[kind](name)
         return done[kind]
     return get
 
