@@ -132,7 +132,7 @@ function paintOf(atlas, sprite, piece, at) {
             return piece.lo[k]+(piece.hi[k]-piece.lo[k])*f-at[k];
         });
         const x = Math.floor((sprite%32*64+8+Math.min(47, 24+p[0]-p[1]))*scale);
-        const y = Math.floor((Math.floor(sprite/32)*80+8+Math.max(0, 40+(p[0]+p[1])/2-2*p[2]))*scale);
+        const y = Math.floor((Math.floor(sprite/32)*80+16+Math.max(0, 40+(p[0]+p[1])/2-2*p[2]))*scale);
         const o = 4*(y*atlas.width+x);
         if (!(atlas.pixels[o+3] > 128)) continue;
         for (let k = 0; k < 3; k++) sum[k] += atlas.pixels[o+k]/255;
