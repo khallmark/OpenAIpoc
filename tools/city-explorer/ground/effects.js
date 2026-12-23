@@ -26,18 +26,27 @@ float fxNoise(vec2 p) {
     return mix(mix(fxHash(i),fxHash(i+vec2(1,0)),f.x),mix(fxHash(i+vec2(0,1)),fxHash(i+1.),f.x),f.y);
 }
 vec3 fxSurface(vec3 lit, vec3 paint, vec3 world, vec3 normal) {
-    vec3 rgb=lit;
+    vec3 glow=vec3(0.);
+    float clean=1.;
     vec2 grain=world.xy+world.z*vec2(.7,1.1);
     float n=fxScorches>0 ? .5+.35*fxNoise(grain*.16)+.25*fxNoise(grain*.55) : 1.;
-    for (int i=0;i<${SCORCH};i++) {
-        if (i>=fxScorches) break;
+    // Newest first: once soot has covered a point, older marks change nothing.
+    for (int i=fxScorches-1;i>=0;i--) {
+        if (clean<.04) break;
         vec3 d=(world-fxScorch[i].xyz)*vec3(1.,1.,1.633);
         float r=fxScorch[i].w, k=1.-smoothstep(r*.25,r,length(d));
         // The far side of the wall that was hit stays clean.
         k*=smoothstep(-3.,-1.,dot(normal,fxScorch[i].xyz-world));
-        rgb*=1.-.72*fxBurn[i].x*k*n;
-        rgb+=vec3(1.,.38,.08)*fxBurn[i].y*k*k*n*.9;
+        // Too faint to see, so not worth a ray.
+        if (k*fxBurn[i].x<.02) continue;
+#ifdef NEARBY_WALLS
+        // Nor does it pass through a wall or floor. Furniture does not stop it.
+        k*=smoothstep(.02,.2,nearbyPath(world+normal*vec3(3.,3.,2.),fxScorch[i].xyz));
+#endif
+        glow+=clean*vec3(1.,.38,.08)*fxBurn[i].y*k*k*n*.9;
+        clean*=1.-.72*fxBurn[i].x*k*n;
     }
+    vec3 rgb=lit*clean+glow;
     for (int i=0;i<${LIGHTS};i++) {
         if (i>=fxLights) break;
         vec3 d=(fxLight[i].xyz-world)*vec3(1.,1.,1.633);
@@ -161,13 +170,27 @@ layout(location=0) in vec2 corner;
 layout(location=1) in vec4 place;
 layout(location=2) in vec4 tint;
 layout(location=3) in vec3 info;
+layout(location=4) in vec3 room;
+layout(location=5) in vec4 sides;
+layout(location=6) in vec4 roof;
 out vec2 q;
 out vec4 col;
 flat out vec3 kind;
 flat out float ground;
+// The solid sides of its room that face the camera, how far they run, then its
+// middle with the depth and floor of that.
+flat out vec3 walls;
+flat out vec4 span, cover;
+flat out vec3 middle;
+flat out vec2 heart;
 void main() {
     q=corner;
     ground=-9.;
+    walls=room;
+    span=sides;
+    cover=roof;
+    middle=place.xyz;
+    heart=vec2(-1e6,0.);
     col=tint;
     kind=info;
     if (info.x>=5. && info.x<9.) {
@@ -175,6 +198,7 @@ void main() {
         return;
     }
     gl_Position=project(place.xyz);
+    heart=vec2(gl_Position.z*6000.,floor(place.z/20.)*20.+2.5);
     if (info.x==13.) {
         // A flame stands on its base.
         gl_Position.xy+=vec2(corner.x*1.15,corner.y+.8)*place.w*1.41421356*scale;
@@ -197,7 +221,35 @@ in vec2 q;
 in vec4 col;
 flat in vec3 kind;
 flat in float ground;
+flat in vec3 walls;
+flat in vec4 span, cover;
+flat in vec3 middle;
+flat in vec2 heart;
+uniform highp sampler2D sceneDepth;
+uniform vec4 angle;
+uniform vec2 scale, pan;
+uniform vec3 center;
 out vec4 result;
+// How far a point lies outside a range, on a scale where 1 is well clear.
+float past(float p, vec2 ends) { return smoothstep(0.,10.,max(ends.x-p,p-ends.y)); }
+// The same for a wall. A shockwave thins out as it wraps round the end.
+float around(float p, vec2 ends) { return kind.x==5. ? smoothstep(-24.,46.,max(ends.x-p,p-ends.y)) : past(p,ends); }
+// How much of the effect shows past the solid drawn here. A wall or slab
+// between it and the effect hides it, as far as that wall runs; a nearer object in the room does so softly. The
+// floor below does not, or it would slice every round sprite.
+float clear() {
+    vec2 size=vec2(textureSize(sceneDepth,0)), v=((gl_FragCoord.xy/size)*2.-1.-pan)/scale;
+    float z=-6000.*(texelFetch(sceneDepth,ivec2(gl_FragCoord.xy),0).r*2.-1.), near=z*angle.w-v.y*angle.z;
+    vec3 at=center+vec3((near*angle.xy+v.x*vec2(angle.y,-angle.x))/1.41421356,(z*angle.z+v.y*angle.w)/2.30940108);
+    vec3 side=vec3(sign(angle.xy),1.), way=at-middle, open=vec3(1.);
+    for (int i=0;i<3;i++) if ((at[i]-walls[i])*side[i]>1.) {
+        // Where the line from its middle meets this side.
+        vec3 p=middle+way*max(0.,(walls[i]-middle[i])/way[i]);
+        open[i]=i==0 ? around(p.y,span.xy) : i==1 ? around(p.x,span.zw) : max(past(p.x,cover.xy),past(p.y,cover.zw));
+    }
+    float shown=min(open.x,min(open.y,open.z));
+    return at.z<heart.y ? shown : shown*(1.-smoothstep(3.,12.,z+heart.x));
+}
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
     vec2 i=floor(p), f=fract(p);
@@ -254,7 +306,7 @@ void main() {
         a*=step(r,.98);
     }
     // Fade every shape out before the edge of its square.
-    a=clamp(a,0.,1.)*smoothstep(1.,kind.x>6.5 ? .97 : .7,r)*smoothstep(ground,ground+.35,q.y)*col.a;
+    a=clamp(a,0.,1.)*smoothstep(1.,kind.x>6.5 ? .97 : .7,r)*smoothstep(ground,ground+.35,q.y)*col.a*clear();
     // Overlapping fire hides some of what is behind it. Purely added light
     // would pile up to flat white.
     result=vec4(rgb*a,kind.z<.5 ? a : kind.x==1. || kind.x==13. ? a*.85 : a*.4);
@@ -412,10 +464,12 @@ export function effects(gl) {
     const transform = {2:3, 3:3, 4:3, 5:3};
     const passes = {
         box: {...link(boxVertex, boxFragment), ...layout(cube, {0:3,1:3}, {...transform,6:4})},
-        sprite: {...link(spriteVertex, spriteFragment), ...layout(quad, {0:2}, {1:4,2:4,3:3})},
+        sprite: {...link(spriteVertex, spriteFragment), ...layout(quad, {0:2}, {1:4,2:4,3:3,4:3,5:4,6:4})},
         piece: link(pieceVertex, pieceFragment),
         beam: {...link(beamVertex, beamFragment), ...layout(strip, {0:2}, {1:4,2:4,3:4})}
     };
+    gl.useProgram(passes.sprite.program);
+    gl.uniform1i(gl.getUniformLocation(passes.sprite.program, 'sceneDepth'), 4);
     const pieces = pieceShapes().map(shape => ({...passes.piece, ...layout(shape, {0:3,1:3,7:1}, {...transform,6:4,8:4,9:1})}));
     // Armour shares the box shader, with paint at location 6 per vertex
     // rather than per instance. Reduced builds have no roster module.
@@ -470,12 +524,23 @@ export function effects(gl) {
         run(passes.box, boxes, view, gl.TRIANGLES);
     }
 
+    // The sides of a room that face the camera. Open sides hide nothing, nor does
+    // a wall that the effect has gone round. The tracer draws glows nearer the
+    // camera, and keeps their true place in `from`.
+    const near = ({angle}, {room, at, from = at} = {}) => {
+        const high = [angle[0]>0, angle[1]>0, true], limit = (v, up) => Number.isFinite(v) ? v : up ? 1e6 : -1e6;
+        const gone = (i, up) => room && (from[i]-room[i][+up])*(up ? 1 : -1) > 2;
+        const runs = i => (room?.[i][2+high[i]] ?? [[-Infinity,Infinity],[-Infinity,Infinity]]).map(([a, b]) => [limit(a, false), limit(b, true)]);
+        // Walls run along one level axis, a ceiling along both.
+        return [...high.map((up, i) => gone(i, up) ? limit(Infinity, up) : limit(room?.[i][+up] ?? Infinity, up)), ...runs(0)[0], ...runs(1)[1], ...runs(2).flat()];
+    };
+
     // Soften the floor under the feet of the new models.
     function shadows(view) {
         gl.depthMask(false);
         gl.enable(gl.BLEND);
         gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-        run(passes.sprite, view.spots.flatMap(([x, y, z, r]) => [x,y,z+.2,r, 0,0,0,.6, 6,0,0]), view, gl.TRIANGLE_STRIP);
+        run(passes.sprite, view.spots.flatMap(([x, y, z, r]) => [x,y,z+.2,r, 0,0,0,.6, 6,0,0, ...near(view)]), view, gl.TRIANGLE_STRIP);
         gl.disable(gl.BLEND);
         gl.depthMask(true);
     }
@@ -483,7 +548,7 @@ export function effects(gl) {
     function translucent(frame, view) {
         const sprites = [];
         for (const s of [...frame.sprites].sort((a, b) => a.add - b.add))
-            sprites.push(...s.at, s.size, ...s.color, s.alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0);
+            sprites.push(...s.at, s.size, ...s.color, s.alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0, ...near(view, s));
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
         gl.depthMask(false);

@@ -774,12 +774,14 @@ struct GroundGL::State : ExplorerGL
 		Layout transform = {{2, 3}, {3, 3}, {4, 3}, {5, 3}};
 		Layout blocks = {{2, 3}, {3, 3}, {4, 3}, {5, 3}, {6, 4}};
 		Layout plane = {{0, 2}};
-		Layout dots = {{1, 4}, {2, 4}, {3, 3}};
+		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}, {5, 4}, {6, 4}};
 		Layout rays = {{1, 4}, {2, 4}, {3, 4}};
 		if (!prepare(boxes, link(boxVertex, boxFragment), fxCube, corners, blocks) ||
 		    !prepare(particles, link(spriteVertex, spriteFragment), quad, plane, dots) ||
 		    !prepare(beams, link(beamVertex, beamFragment), strip, plane, rays))
 			return false;
+		glUseProgram(particles.shader);
+		glUniform1i(glGetUniformLocation(particles.shader, "sceneDepth"), 4);
 		suits.resize(map.suits.size());
 		for (size_t i = 0; i < suits.size(); ++i)
 			prepare(suits[i], boxes.shader, map.suits[i], painted, transform);
