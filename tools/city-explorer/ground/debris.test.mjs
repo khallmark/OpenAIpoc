@@ -89,3 +89,17 @@ test('concrete drops into the hole and light parts fly', () => {
     // Half a tile, against more than a whole one.
     assert(mean(out.fill) < 12 && mean(out.metal) > 20, `${mean(out.fill)} ${mean(out.metal)}`);
 });
+
+test('boards take their color from the floor they were', () => {
+    // The published atlas, where a sprite is surrounded by clear texels. Only the top of
+    // each floor tile is painted, where the renderer's paintUV() reads it.
+    const {plain} = fights[1], size = 2048, pixels = new Uint8Array(size*size*4);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const v = y%80-16, across = Math.abs(x%64-8-24);
+        if (v >= 36+across/2 && v <= 60-across/2) pixels.set([200, 100, 20, 255], 4*(y*size+x));
+    }
+    const boards = breakage(police.map, plain, {set: police.set, atlas: {width: size, height: size, pixels}}).pieces
+        .filter(p => p.material==='wood' && !p.piles && p.scale[0]===1);
+    assert(boards.length > 50);
+    for (const {paint: [r, , b]} of boards) assert(r > 2*b, `a board is ${r.toFixed(2)} red, ${b.toFixed(2)} blue`);
+});
