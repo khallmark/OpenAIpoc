@@ -10,8 +10,8 @@ USES = ["film_parts.py"]
 
 # The buildings stand at an angle: ALONG follows their fronts and BACK leads into them.
 ALONG, BACK = (0.52, -0.8542), (-0.8542, -0.52)
-HALL, BLOCK = ((42, 71.4), 19, 16), ((59, 54.9), 21, 22)  # front corner, width and depth
-FOOT, ROOF, SIDE = 19.6, 32.4, 17.0
+HALL, BLOCK = ((42, 71.1), 19, 16), ((59, 54.9), 21, 22)  # front corner, width and depth
+FOOT, ROOF, SIDE = 19.6, 32.4, 16.8
 
 
 def spot(p, a, b):
@@ -192,7 +192,7 @@ def landmark(model, kind):
         if kind == "plain":
             foot(pen, s, 12, 36)
         else:
-            spot_ = (24, 36) if kind == "middle" else (12.2, 12.2)
+            spot_ = (24, 36) if kind == "middle" else (12, 12)
             tower(pen, s, *spot_)
             monster(pen, s, *spot_)
         finish(pen, 1024)

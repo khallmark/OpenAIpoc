@@ -76,8 +76,10 @@ def block(tag):
             plan = lambda e: ([(x + c + e, y + e), (X - c - e, y + e), (X - e, y + c + e), (X - e, Y - c - e), (X - c - e, Y - e), (x + c + e, Y - e), (x + e, Y - c - e), (x + e, y + c + e)] if c
                               else [(x + e, y + e), (X - e, y + e), (X - e, Y - e), (x + e, Y - e)])
             ring = lambda z, e=0: [(*p, z) for p in plan(e)]
+            # A tower on a podium starts at its roof, so no two walls share a plane.
+            low = max([0, *(H - 0.02 for a, b, A, B, H, *_ in TILES[tag] if H < h and a <= x and b <= y and A >= X and B >= Y)])
             # The walls end in a low parapet round a sunken roof.
-            pen.loft([ring(0), ring(top)], wall, caps=False)
+            pen.loft([ring(low), ring(top)], wall, caps=False)
             outer, inner, heart = ring(top), ring(top, 0.45), ((x + X) / 2, (y + Y) / 2, 0)
             for j in range(len(outer)):
                 k = (j + 1) % len(outer)
