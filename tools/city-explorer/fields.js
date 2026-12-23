@@ -194,7 +194,7 @@ in vec4 own, shifted;
 uniform sampler2D behind;
 uniform vec3 eye, squash;
 uniform bool ortho, far;
-uniform vec2 ground;
+uniform vec2 cut; // Where the floor cuts the shell, and whether it does
 layout(location=0) out vec4 result;
 ${shellGLSL(1)}
 ${trace ? "" : `uniform vec3 glow;\nuniform bool staged;\n${finish}`}
@@ -203,7 +203,7 @@ void main() {
   float facing=dot(N,V), wave;
   if (facing<0. != far) discard;
   vec4 light=fieldGlow(0,at,facing,wave);
-  if (ground.y>0.) light.rgb+=fieldColor[0].rgb*.8*light.a*exp(-abs(world.z-ground.x)*1.3);
+  if (cut.y>0.) light.rgb+=fieldColor[0].rgb*.8*light.a*exp(-abs(world.z-cut.x)*1.3);
 ${trace ? "" : `  // Haze hides the light of a far shell, and must not be added twice.
   light.rgb=max(vec3(0.),finish(light.rgb,N,world)-finish(vec3(0.),N,world));`}
   if (far) { result=vec4(light.rgb*.4,0.); return; }
@@ -303,7 +303,7 @@ export function createFields(gl, { project, finish = CLEAR }) {
       gl.uniformMatrix4fv(at("place"), false, m);
       gl.uniformMatrix3fv(at("upright"), false, turned.flat().map((v) => v * side));
       gl.uniform1f(at("lens"), field.look.bend);
-      gl.uniform2f(at("ground"), field.floor ?? 0, field.floor === undefined ? 0 : 1);
+      gl.uniform2f(at("cut"), field.floor ?? 0, field.floor === undefined ? 0 : 1);
       const values = shellValues([field], 1);
       for (const [name, v] of Object.entries(values)) gl.uniform4fv(at(`${name}[0]`), v);
       gl.bindVertexArray(ball.vao);
