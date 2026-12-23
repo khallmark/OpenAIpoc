@@ -279,7 +279,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
         const half = axis ? [12, deep, thick*RISE] : [deep, 12, thick*RISE], legs = [{t, life: 0, from, to: from, turn, spin: turn}];
         add({part: i, material: 'lip', shape: pick(kind, rand), half, order: [axis, 1-axis, 2], flip: [-sign, rand()<.5 ? 1 : -1, 1], legs, end: until(beside),
             scale: [1, 1, t, 1], hot: 0, paint: paintOf(atlas, parts[beside].sprite, {lo: next, hi: next.map((v, k) => v+[24,24,2][k]), face: 2}, next),
-            shade: 1});
+            shade: 1, sooty: name==='carpet'});
     }
 
     const total = timeline.removals.reduce((n, r) => n+wanted[material(r.part)], 0), share = Math.min(1, budget/total);
@@ -361,7 +361,7 @@ export function loose(pieces, t, cut) {
         const [small, full, when, over] = p.scale, size = small+(full-small)*(p.piles ? grown(p.piles, t) : Math.max(0, Math.min(1, (t-when)/over)));
         const axes = turned(mix(leg.turn, leg.spin, k));
         const placed = p.order.map((axis, i) => axes[axis].map((v, n) => v*p.half[axis]*(p.piles && i<2 ? 1 : size)*p.flip[i]/(n===2 ? RISE : 1)));
-        out.push({shape: p.shape, at, axes: placed, paint: p.paint, shade: p.shade,
+        out.push({shape: p.shape, at, axes: placed, paint: p.paint, shade: p.shade, sooty: p.sooty,
             glow: p.hot*Math.max(0, 1-(t-p.legs[0].t)*1.4)});
     }
     return out;
