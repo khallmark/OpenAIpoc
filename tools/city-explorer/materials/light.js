@@ -6,6 +6,8 @@ const around=(name,...blocks)=>Array.from({length:16},(_,block)=>block).filter(b
 const lit=inks=>inks.split(' ').map(run=>`${run}:light`).join(' ');
 // The keys and indicators of a control panel.
 const dark='6-12 96-96 110-111 161-163 184-192 199-202 209-217 249-249', keys=`${dark} 149-151 245-245`;
+// The painted insets in the steel walls of the factories.
+const inset='0:paint 6:paint 9:paint 10:paint 11:paint 12:paint';
 
 export default {
     finish: {light: [1,0,0,0], paper: [.85,.02,0,0]},
@@ -28,9 +30,9 @@ export default {
         [`steel ${lit('102-102 119-119 157-157 166-166 176-177')}`]:'35G67-69 35G71',
         [`steel ${lit('62-66 77-77 102-102 119-119 157-157 166-166 176-177')}`]:'35G70',
         // Strips in the steel walls of the factories, the warehouses and the base.
-        [`steel ${lit('200-202')}`]:'26R31-33',
-        [`steel ${lit('204-205')}`]:'26L29-31',
-        [`steel ${lit('158-159 245-245')}`]:'30L33-35 30R33-35',
+        [`steel ${inset} ${lit('200-202')}`]:'26R31-33',
+        [`steel ${inset} ${lit('204-205')}`]:'26L29-31',
+        [`steel ${inset} ${lit('158-159 245-245')}`]:'30L33-35 30R33-35',
         [`steel ${lit('158-159 245-245 249-249')}`]:'37F19-20 37L15 37R6',
         [`steel ${lit('80-80 88-90 162-166 216-218')}`]:'32L26 32R27',
         // Fungus lamps and glowing spores.
