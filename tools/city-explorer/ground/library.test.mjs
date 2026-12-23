@@ -7,7 +7,7 @@ import {launch, out, serve} from '../audit/browser.mjs';
 // Holds the library's checklist back until the test answers for it.
 const gate = `{
     const real=window.fetch, held=[];
-    window.fetch=(...a)=>String(a[0]).endsWith('checklist.json') ? new Promise((done,fail)=>held.push({done:()=>done(real(...a)),fail:()=>fail(Error('offline'))})) : real(...a);
+    window.fetch=(...a)=>window.broken && String(a[0]).endsWith(window.broken) ? Promise.resolve(new Response(null,{status:503})) : String(a[0]).endsWith('checklist.json') ? new Promise((done,fail)=>held.push({done:()=>done(real(...a)),fail:()=>fail(Error('offline'))})) : real(...a);
     window.answer=how=>held.shift()[how]();
     window.asked=()=>held.length;
 }`;
@@ -70,5 +70,17 @@ try {
         await until(page, `(${state}).time>0`);
         assert.equal((await page.run(state)).fx, true, 'the waiting fight starts by itself');
         assert.equal((await page.run(state)).note, '');
+    });
+    // The list is there, but the file of one weapon is not.
+    await open(async page => {
+        await page.run(`window.broken='/m4000.glb'; document.getElementById('fire').click(); answer('done')`);
+        await until(page, `document.querySelector('#battleNote button')`);
+        const failed = await page.run(state);
+        assert.equal(failed.time, 0, 'no fight without one of its weapons');
+        assert.equal(failed.fx, false);
+        await page.run(`window.broken=''; document.querySelector('#battleNote button').click()`);
+        await until(page, 'window.asked()');
+        await page.run(`answer('done')`);
+        await until(page, `(${state}).time>0`);
     });
 } finally { server.close(); }
