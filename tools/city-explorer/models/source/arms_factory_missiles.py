@@ -36,13 +36,13 @@ def metal(p, name, hue, light, *rings):
         c = n.mix(n.math("MULTIPLY", cut, 0.7), c, rgb(0x17181C))
         return c, r, (n.math("SUBTRACT", 1.0, cut), 0.08)
     full = f"{p}.{name}"
-    material(full, hue, 0.40, 0.75, custom=paint, wear=(0xA6AAAC, 0.3), bevel=0.12)
+    material(full, hue, 0.66, 0.35, custom=paint, wear=(0xA6AAAC, 0.3), bevel=0.12)
     return full
 
 
 def surfaces(p, *names, rings=()):
     M = coat(p, *names)
-    M.body = metal(p, "body.plate", 0x4C5152, 0x62686A, *rings)
+    M.body = metal(p, "body.plate", 0x3E4344, 0x52585A, *rings)
     M.light = metal(p, "light.trim", 0x848E88, 0x9CA69E)
     return M
 
