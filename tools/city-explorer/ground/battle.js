@@ -478,7 +478,8 @@ function shatter(tl, w, part, t, rng, colorOf, count, size) {
         }
         const g = 420, vz = v[2], dz = at[2] - rest;
         const land = (vz + Math.sqrt(vz*vz + 2*g*Math.max(0, dz))) / g;
-        tl.debris.push({part: part.i, t, land, at, v, rest, g, size: [size*(1.2+rng()*2.6), size*(1+rng()*2.2), size*(.8+rng()*1.8)],
+        // The stable id, not the draw slot, which a mesh rebake can move.
+        tl.debris.push({part: part.id, t, land, at, v, rest, g, size: [size*(1.2+rng()*2.6), size*(1+rng()*2.2), size*(.8+rng()*1.8)],
             spin: [(rng()-.5)*14, (rng()-.5)*14, (rng()-.5)*14], color: colorOf(part.i).map(c => c*(.75+.35*rng()))});
     }
 }
