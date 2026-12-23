@@ -52,6 +52,14 @@ def axes(n):
     return n.new("SeparateXYZ", {0: n.pos}).outputs
 
 
+def everywhere(n, scale):
+    """Noise that repeats after a tile both ways across the map."""
+    x = axes(n)
+    p = [n.math("MULTIPLY", n.math(f, n.math("MULTIPLY", v, TAU / TILE)), scale) for v in x[:2] for f in ("COSINE", "SINE")]
+    at = n.new("CombineXYZ", {0: p[0], 1: p[1], 2: p[2]}).outputs[0]
+    return n.new("TexNoise", {"Vector": at, "W": p[3], "Scale": 1.0, "Detail": 3}, noise_dimensions="4D").outputs[0]
+
+
 def prop(covers, *inferred):
     return {"kind": "prop", "space": "ground", "status": "pilot", "covers": covers, "inferred": list(inferred)}
 

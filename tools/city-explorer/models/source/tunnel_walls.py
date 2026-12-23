@@ -91,27 +91,19 @@ def wall(m, mats, tile, x=None, y=None, bx=1, by=1, level="up", foot=False):
             m.face([near[i], near[k], far[k], far[i]], mid, mats["shell"])
 
 
-def everywhere(n, scale):
-    """Noise that repeats after a tile both ways across the map."""
-    x = axes(n)
-    p = [n.math("MULTIPLY", n.math(f, n.math("MULTIPLY", v, TAU / TILE)), scale) for v in x[:2] for f in ("COSINE", "SINE")]
-    at = n.new("CombineXYZ", {0: p[0], 1: p[1], 2: p[2]}).outputs[0]
-    return n.new("TexNoise", {"Vector": at, "W": p[3], "Scale": 1.0, "Detail": 3}, noise_dimensions="4D").outputs[0]
-
-
 def drips(top, reach):
     """Rust that has run down from the lip."""
     def pattern(n, c, r):
         edge = n.math("ADD", axes(n)[2], n.math("MULTIPLY", n.math("SUBTRACT", everywhere(n, 9), 0.5), reach * 2.4))
         k = n.math("MULTIPLY", n.ramp(edge, top - reach, top - reach * 0.2), 0.8)
-        return n.mix(k, c, rgb(0x7E4C22)), n.math("ADD", r, n.math("MULTIPLY", k, 0.3)), None
+        return n.mix(k, c, rgb(0x5C3412)), n.math("ADD", r, n.math("MULTIPLY", k, 0.3)), None
     return pattern
 
 
 def paints(p, rust, top):
     marks = dict(pattern=drips(top, 9)) if rust else {}
-    mats = {"shell": coat(f"{p}.paint", 0x2C8C9A, 0.3, 0.25, edge=0x64C4B4, soot=0.25, **marks),
-            "lining": coat(f"{p}.lining.paint", 0x22707E, 0.36, 0.25, soot=0.25, bevel=0)}
+    mats = {"shell": coat(f"{p}.paint", 0x1E7A7E, 0.45, 0.1, tint=0x22868A, soot=0.25, bevel=0, **marks),
+            "lining": coat(f"{p}.lining.paint", 0x1B5F68, 0.45, 0.1, soot=0.25, bevel=0)}
     if rust:
         mats["rust"] = coat(f"{p}.rust.paint", 0x96551F, 0.7, 0.2, soot=0.3)
     return mats

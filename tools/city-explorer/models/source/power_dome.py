@@ -57,12 +57,12 @@ def dome(p, shallow):
         # One map leaves out the upper floor, so a lid closes the lower one. A whole
         # dome hides it.
         top, lid = 19.95, []
-        for y in (WALL, 8, 13, 18, 22, 24.4):
-            lid.append((wide * math.sqrt(max(0, 1 - (y / deep) ** 2 - ((top - LOW) / tall) ** 2)), face + way * y, top))
+        for y in (WALL + 1, 8, 13, 18, 22):
+            lid.append((wide * 0.93 * math.sqrt(max(0, 1 - (y / deep) ** 2 - ((top - LOW) / tall) ** 2)), face + way * y, top))
         m.face([(x + w, *p) for w, *p in lid] + [(x - w, *p) for w, *p in reversed(lid)], (x, face + way * 10, LOW), shell)
         # The maps also place each half alone, so the cut between them is closed.
         for s in (-1, 1):
-            m.face(arc(0.895, 13 + s * 0.05), (x, 24 + s, LOW), shell)
+            m.face(arc(0.875, 13 + s * 0.05), (x, 24 + s, LOW), shell)
     bake([m.object()], 1024, occlusion=5)
 
 
