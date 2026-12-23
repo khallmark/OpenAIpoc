@@ -67,9 +67,18 @@ async function openLab(){
  return trial;
 }
 const still=matchMedia('(prefers-reduced-motion: reduce)');
+// The guide lights of the landing pads are lit for one second and dark for the
+// next, with a short fade between. Draw often during the fade, then rest.
+const fade=500;
 let blink;
+function padLight(){
+ if(still.matches)return 1;
+ const now=performance.now(),t=Math.min(1,now%1000/fade),on=t*t*(3-2*t);
+ return Math.floor(now/1000)%2?1-on:on;
+}
 function blinkSoon(){
- blink=setTimeout(()=>{if(queued||inMotion||document.hidden)blinkSoon();else draw()},1010-performance.now()%1000);
+ const past=performance.now()%1000;
+ blink=setTimeout(()=>{if(queued||inMotion||document.hidden)blinkSoon();else draw()},past<fade?33:1001-past);
 }
 still.addEventListener('change',()=>update());
 const tracing=()=>trial?.state.path&&!flying&&!style&&sunHour!==null&&!lightingPass&&$('mesh')?.getAttribute('aria-pressed')!=='true';
@@ -89,7 +98,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(surfaceLook){
   // The craft borrow this unit.
   gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,surfaceLook.numbers);gl.activeTexture(gl.TEXTURE0);
-  gl.uniform1f(uniform('lampOn'),still.matches||Math.floor(performance.now()/1000)%2===0?1:0);
+  gl.uniform1f(uniform('lampOn'),padLight());
  }
  gl.uniform1f(uniform('wet'),raining?1:0);
  gl.uniform1f(uniform('night'),sceneLight.night);
@@ -118,7 +127,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
   const far=(r-depth)*c-mid*t+half*Math.abs(t);
   return far>0&&side<=r+far*w/(2*focal)&&Math.abs(mid*c-depth*t)<=r*Math.abs(t)+half*c+far*h/(2*focal);
  }
- // The pads' lights change once a second, and nothing else needs a new picture then.
+ // Nothing but the pads' lights needs these pictures.
  clearTimeout(blink);
  if(!still.matches&&!flying&&!traced&&sceneLight.night>=.5&&surfaceLook?.lamps.some(([x,y])=>visible(x-X,y-Y,23)))blinkSoon();
  if(style)comparisonShade??=uploadShadow(3,referenceShadows());
@@ -175,7 +184,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(traced){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   cityPath??=lab.cityLab(gl,trial.state,{instances,tube:tubeMaterial,fragment:fs(false),lampSlots});
-  const drawn=cityPath.draw({camera:[X,Y,Z,angle,tilt,s],size:[w,h],viewport:[pixelWidth,pixelHeight],light:sceneLight,targets});
+  const drawn=cityPath.draw({camera:[X,Y,Z,angle,tilt,s],size:[w,h],viewport:[pixelWidth,pixelHeight],light:sceneLight,targets,surfaceNumbers:surfaceLook?.numbers,lampOn:padLight()});
   gl.useProgram(program);
   // Without the tracer, show the picture the viewer already has.
   if(!drawn){flightZoom=focal;reflectScene(moving)}

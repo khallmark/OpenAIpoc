@@ -142,7 +142,8 @@ vec3 skyAt(vec3 d, bool seen) {
 
 const surface=(head,balls,reconstruct)=>`${head(world)}${balls}${rays}
 uniform sampler2D image, seenNormals, sceneDepth;
-uniform float polish, texel, wet;
+uniform highp usampler2D surfaceNumbers;
+uniform float polish, texel, wet, lampOn;
 layout(location=0) out vec4 paint;
 layout(location=1) out vec4 place;
 layout(location=2) out vec4 facing;
@@ -209,6 +210,18 @@ void main() {
     float fresnel=base+(1.-base)*pow(1.-clamp(dot(n,eye),0.,1.),5.)*min(1.,base*6.);
     paint=vec4(mix(sqrt(linear(own)),lit.rgb,on),fresnel*(1.-.8*on));
     place.w=night*lit.w*1.6*step(.001,on);
+    // The guide lights of the landing pads and their glow, as in renderer.js. They
+    // blink, so they stay out of the bounced light, which is averaged over time.
+    float block=exp2(clamp(ceil(log2(max(.001,texel))),0.,3.));
+    uint mark=texelFetch(surfaceNumbers,ivec2((floor(hit.uv/block)+.5)*block),0).r;
+    if (night>=.5 && (mark&63u)==17u) { paint=vec4(vec3(1.,.12,.12)*mix(.5,1.,lampOn),0.); place.w=mix(.1,1.,lampOn); }
+    else if (night>=.5 && (mark&64u)!=0u) {
+        float glow=.8*lampOn*lampOn*m.a*m.a;
+        // Lay red light over the moonlight, about .12 here, and leave the paint's own color alone.
+        vec3 pad=paint.rgb*paint.rgb;
+        paint.rgb=sqrt(mix(pad,vec3(1.,.015,.015)*(.25+.75*pad),glow/(glow+.12)));
+        place.w+=glow;
+    }
     facing=packed(n);
 }`;
 
@@ -253,7 +266,7 @@ function build(instances, tube) {
 export function createCityTracer(gl, state, {instances,tube,fragment,lampSlots,tools}) {
     const {head,balls}=tools, reconstruct=fragment.match(/vec3 reconstruct\([^]*?\n}/)[0];
     const core=createCore(gl,state,{...world,lamps:lampSlots},surface(head,balls,reconstruct),{atlas:0,materials:5,street:7});
-    let scene, anchor, anchored, frames=0;
+    let scene, anchor, anchored, unnamed, frames=0;
     function upload(data) {
         const height=Math.max(1,Math.ceil(data.length/4/WIDTH)), padded=new Float32Array(WIDTH*height*4), texture=gl.createTexture(), unit=gl.getParameter(gl.ACTIVE_TEXTURE);
         padded.set(data);
@@ -272,10 +285,20 @@ export function createCityTracer(gl, state, {instances,tube,fragment,lampSlots,t
         get samples() { return core.samples; },
         get frames() { return frames; },
         get built() { return scene?.took; },
-        draw({camera:[x,y,z,yaw,tilt,zoom],size:[w,h],viewport,light,targets:[image,seenNormals,sceneDepth]}) {
+        draw({camera:[x,y,z,yaw,tilt,zoom],size:[w,h],viewport,light,targets:[image,seenNormals,sceneDepth],surfaceNumbers,lampOn}) {
             if (!scene) {
                 const start=performance.now(), {nodes,triangles,paint,parts,span}=build(instances,tube);
                 scene={span,trees:{rayNodes:upload(nodes),rayTriangles:upload(triangles),rayParts:upload(parts),rayPaint:upload(paint)},took:performance.now()-start};
+            }
+            // Vanilla names no surfaces. One empty texel stands in for the numbers.
+            if (!surfaceNumbers && !unnamed) {
+                const unit=gl.getParameter(gl.ACTIVE_TEXTURE);
+                unnamed=gl.createTexture();
+                gl.activeTexture(gl.TEXTURE0+FIRST);
+                gl.bindTexture(gl.TEXTURE_2D,unnamed);
+                gl.texStorage2D(gl.TEXTURE_2D,1,gl.R8UI,1,1);
+                gl.bindTexture(gl.TEXTURE_2D,null);
+                gl.activeTexture(unit);
             }
             frames++;
             const spot=[state.show,state.stage].join();
@@ -289,9 +312,9 @@ export function createCityTracer(gl, state, {instances,tube,fragment,lampSlots,t
             const view={angle:[Math.cos(yaw),Math.sin(yaw),Math.sin(tilt),Math.cos(tilt)],scale:[2*zoom/w,2*zoom/h],pan:[0,0]};
             gl.disable(gl.CULL_FACE);
             const drawn=core.draw({view:{...view,center:[x,y,z]},viewport,center:[x,y,z],texel:w/(zoom*viewport[0]),lights,balls:stage.balls.map(b=>({...b,at:metric(b.at)})),
-                moving:lights.length>0,stamp:[light.night,light.wet,light.sun],trees:scene.trees,screen:{image,seenNormals,sceneDepth},polish:state.polish ?? 1,
+                moving:lights.length>0,stamp:[light.night,light.wet,light.sun],trees:scene.trees,screen:{image,seenNormals,sceneDepth,surfaceNumbers:surfaceNumbers ?? unnamed},polish:state.polish ?? 1,
                 sky:light.sky.map(c=>c**2.2*dim*(1.25-.45*night)),sun:light.sun,sunTint:light.sunColor.map(c=>c**1.4*dim*(3.2-2.3*night)),
-                values:{raySpan:{ints:scene.span},night,wet:+!!light.wet,puffCount:{int:0},peopleCount:{int:0}}});
+                values:{raySpan:{ints:scene.span},night,wet:+!!light.wet,lampOn,puffCount:{int:0},peopleCount:{int:0}}});
             gl.enable(gl.CULL_FACE);
             return drawn;
         }
