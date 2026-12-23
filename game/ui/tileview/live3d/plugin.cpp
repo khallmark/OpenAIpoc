@@ -31,7 +31,8 @@ std::vector<int> owners(const CityMesh &mesh)
 			Point p[4];
 			for (int i = 0; i < 4; i++)
 				p[i] = item.world(q.points[i]);
-			const auto steps = [](Point a, Point b) {
+			const auto steps = [](Point a, Point b)
+			{
 				return 1 + int(std::max({std::abs(a.x - b.x), std::abs(a.y - b.y),
 				                         std::abs(a.z - b.z)}) /
 				               8);

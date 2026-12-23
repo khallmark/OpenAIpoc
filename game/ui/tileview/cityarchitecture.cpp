@@ -413,7 +413,8 @@ void terraces(Model &m)
 
 void arboretum(Model &m, Sheet view)
 {
-	auto end = [=](double x) {
+	auto end = [=](double x)
+	{
 		return [=](double, double y, double z)
 		{ return view(112 + x - y, 120 + (x + y) * .5 - z); };
 	};
@@ -543,7 +544,8 @@ void Builder::senate(Model &m)
 	auto bay = [&](Point a, Point b, int top, Sheet sample)
 	{
 		m.quad(a, b, {b.x, b.y, top}, {a.x, a.y, top},
-		       [&](double x, double y, double z) {
+		       [&](double x, double y, double z)
+		       {
 			       return sample(x == a.x && y == a.y ? 2 : sample.w - 2,
 			                     z == top ? 2 : sample.h - 2);
 		       });

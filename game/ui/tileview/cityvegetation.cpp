@@ -112,7 +112,8 @@ void plant(Model &m, Tree tree, double ground, double clearance)
 	bool round = (ground && c.h <= 10) || (c.stem >= 4 && c.w <= 5);
 	auto skirt = ring(r, c.stem + crown * .11, 0),
 	     middle = ring(r * (round ? .93 : .6), c.stem + crown * .59, .29);
-	auto skin = [&](double a, double b, double z) {
+	auto skin = [&](double a, double b, double z)
+	{
 		return UV{c.x + (a - x - b + y) * .81, c.y + (ground + h - z) * (c.h - c.stem - 1) / crown};
 	};
 	for (int i = 0; i < 6; i++)
@@ -307,7 +308,8 @@ void Builder::vegetation()
 	auto landscape = [&](Model &m, int t)
 	{
 		int left = ox + 8, top = oy + 4 + 60 * (t - 94);
-		auto surface = [](int c) {
+		auto surface = [](int c)
+		{
 			return c > 27 && c != 50 && c != 86 && c != 87 && (c < 102 || c > 111) && c != 145 &&
 			       c != 147;
 		};
