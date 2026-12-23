@@ -423,7 +423,7 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
         if (d < r) hitParts.push([part.i, weapon.power * (1 - Math.pow(d/r, 1.5))]);
     }
     hitParts.sort(([a],[b]) => w.parts[a].id - w.parts[b].id);
-    for (const [i, dmg] of hitParts) damage(tl, w, t, [i], dmg, rng, colorOf, baseline, fallen, plan);
+    for (const [i, dmg] of hitParts) damage(tl, w, t, [i], dmg, rng, colorOf, baseline, fallen, plan, true);
     collapse(tl, w, t, rng, colorOf, baseline, fallen);
     // Fire and smoke fill the space the blast leaves, not the rooms beyond it.
     const room = roomAt(w, p.map((v, i) => v + n[i]*2), r*1.5);
@@ -435,12 +435,12 @@ function toughness(part) {
     return base * (.7 + .6*hash(part.id, 3));
 }
 
-function damage(tl, w, t, list, dmg, rng, colorOf, baseline, fallen, plan) {
+function damage(tl, w, t, list, dmg, rng, colorOf, baseline, fallen, plan, explosive = false) {
     for (const i of list) {
         const part = w.parts[i];
         if (w.removed.has(i) || (part.z === 0 && part.kind === 0) || dmg < toughness(part)) continue;
         w.removed.add(i);
-        tl.removals.push({t, part: i, cause: 'blast'});
+        tl.removals.push({t, part: i, cause: 'blast', explosive});
         shatter(tl, w, part, t, rng, colorOf, 4 + Math.floor(rng()*4), 1);
     }
 }
@@ -458,7 +458,8 @@ function collapse(tl, w, t, rng, colorOf, baseline, fallen) {
         const part = w.parts[i];
         w.removed.add(i);
         const delay = .25 + .05*part.z + rng()*.25;
-        tl.removals.push({t: t+delay, part: i, cause: 'collapse'});
+        // `due` is when it gives way. It holds nothing up from then on.
+        tl.removals.push({t: t+delay, part: i, cause: 'collapse', due: t});
         shatter(tl, w, part, t+delay, rng, colorOf, 3 + Math.floor(rng()*3), 1.6);
         tl.particles.push({t: t+delay+.4, life: 3+rng()*2, at: [part.center[0], part.center[1], part.z*20], v: [(rng()-.5)*20,(rng()-.5)*20,10], g: -5, drag: 1, size: [10, 30], color: [.42,.39,.35], alpha: .5, shape: 'smoke'});
     }
@@ -497,14 +498,9 @@ export function sample(tl, t, cut, muzzles) {
         const c = (from[0]-x)/9, s = (from[1]-y)/9;
         return [x + c*ahead - s*right, y + s*ahead + c*right, from[2]-9+height];
     };
-    const removed = new Set(), wrecked = new Set();
-    for (const r of tl.removals) {
-        if (r.t > t) break;
-        removed.add(r.part);
-        // What falls with its floor breaks up. Only a direct hit leaves remains.
-        if (r.cause === 'blast') wrecked.add(r.part);
-    }
-    const out = {removed, wrecked, sprites: [], beams: [], boxes: [], items: [], lights: [], shake: 0, scorch: [], units: []};
+    const removed = new Set();
+    for (const r of tl.removals) { if (r.t > t) break; removed.add(r.part); }
+    const out = {t, removals: tl.removals, removed, sprites: [], beams: [], boxes: [], items: [], lights: [], shake: 0, scorch: [], units: []};
     const visible = z => !cut || (z < cut[1] && z >= cut[0]);
     for (const p of tl.particles) {
         const age = t - p.t;
