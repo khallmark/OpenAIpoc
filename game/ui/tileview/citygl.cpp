@@ -717,8 +717,14 @@ struct CityGL::State : ExplorerGL
 	static void fill(const CityLightMap &map)
 	{
 		glActiveTexture(GL_TEXTURE6);
-		glTexImage3D(GL_TEXTURE_3D, 0, GL_R8, 400, 400, 24, 0, GL_RED, GL_UNSIGNED_BYTE,
-		             map.occupancy.data());
+		std::vector<uint8_t> cells(map.occupancy.size() * 2);
+		for (size_t i = 0; i < map.occupancy.size(); i++)
+		{
+			cells[2 * i] = map.occupancy[i];
+			cells[2 * i + 1] = map.solids[i];
+		}
+		glTexImage3D(GL_TEXTURE_3D, 0, GL_RG8, 400, 400, 24, 0, GL_RG, GL_UNSIGNED_BYTE,
+		             cells.data());
 		glGenerateMipmap(GL_TEXTURE_3D);
 		glActiveTexture(GL_TEXTURE7);
 		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 400 * CityLightMap::lampSlots, 400, 0, GL_RGBA,

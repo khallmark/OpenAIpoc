@@ -1,6 +1,7 @@
 #include "game/ui/tileview/citylight.h"
 #include "game/ui/tileview/cityraster.h"
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -103,9 +104,74 @@ std::vector<uint8_t> reliefMap(const std::vector<uint8_t> &atlas, const std::vec
 }
 } // namespace
 
+namespace
+{
+// Fill the cells between the lowest and highest surface of one model, see fill() in lighting.js.
+void fillSolid(std::vector<uint8_t> &solids, const Instance &item, double bottom)
+{
+	const auto low = [](double v) { return std::max(0, int(std::floor(v / 8)) - 1); };
+	const auto high = [](double v) { return std::min(400, int(std::ceil(v / 8)) + 1); };
+	const int x0 = low(item.center.x - item.radius), y0 = low(item.center.y - item.radius),
+	          w = high(item.center.x + item.radius) - x0,
+	          d = high(item.center.y + item.radius) - y0;
+	if (w <= 0 || d <= 0)
+		return;
+	struct Cell
+	{
+		uint16_t hits = 0; // of four by four samples
+		bool up = false;   // whether the lowest surface faces up
+		float low = 1e9f, high = 0;
+	};
+	std::vector<Cell> cells(size_t(w) * d);
+	for (const auto &q : item.model->quads)
+		for (int j : {1, 2})
+		{
+			const Point a = item.world(q.points[0]), b = item.world(q.points[j]) - a,
+			            c = item.world(q.points[j + 1]) - a;
+			const double area = det(b, c);
+			if (std::abs(area) < 1e-5)
+				continue;
+			const auto first = [](double v, int from) { return std::max(from * 4, int(v / 2)); };
+			const auto last = [](double v, int to) { return std::min<double>(to * 4, v / 2); };
+			const double right = last(a.x + std::max({0., b.x, c.x}), x0 + w),
+			             lower = last(a.y + std::max({0., b.y, c.y}), y0 + d);
+			for (int k = first(a.y + std::min({0., b.y, c.y}), y0); k < lower; k++)
+				for (int i = first(a.x + std::min({0., b.x, c.x}), x0); i < right; i++)
+				{
+					const Point p{2 * i + 1 - a.x, 2 * k + 1 - a.y, 0};
+					const double r = det(p, c) / area, t = det(b, p) / area;
+					if (r < 0 || t < 0 || r + t > 1)
+						continue;
+					auto &cell = cells[size_t(k / 4 - y0) * w + i / 4 - x0];
+					const float h = float(a.z + b.z * r + c.z * t);
+					if (h < cell.low)
+					{
+						cell.low = h;
+						cell.up = area > 0;
+					}
+					cell.high = std::max(cell.high, h);
+					cell.hits |= 1 << (k % 4 * 4 + i % 4);
+				}
+		}
+	for (int i = 0; i < w * d; i++)
+	{
+		const auto &cell = cells[i];
+		// Trees and poles cover too little of a cell to count.
+		if (std::bitset<16>(cell.hits).count() < 8)
+			continue;
+		// Nothing closes the bottom of a building that stands on the ground.
+		const double from = cell.up ? bottom : cell.low;
+		for (long z = std::max(0L, std::lround(from / 8));
+		     z < std::min(24L, std::lround(cell.high / 8)); z++)
+			solids[z * 160000 + (y0 + i / w) * 400 + x0 + i % w] = 255;
+	}
+}
+} // namespace
+
 CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
                            const std::vector<Colour> &dusk)
-    : occupancy(400 * 400 * 24), lamps(400 * 400 * 4 * lampSlots), radiance(200 * 200 * 12 * 4)
+    : occupancy(400 * 400 * 24), solids(400 * 400 * 24), lamps(400 * 400 * 4 * lampSlots),
+      radiance(200 * 200 * 12 * 4)
 {
 	const auto inject = [&](Point p, Vec3<int> color)
 	{
@@ -128,6 +194,8 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 		// A street lamp: five pole faces and six head faces, see cityvegetation.cpp. Its
 		// pole is far thinner than an 8-unit cell and must not block the open sky.
 		const bool lamp = quads.size() == 11 && low == 2 && std::abs(high - 15.6) <= .01;
+		if (high - low >= 12 && item.radius >= 8)
+			fillSolid(solids, item, item.center.z + low);
 		double score = 0;
 		Point roof{};
 		for (const auto &q : quads)
