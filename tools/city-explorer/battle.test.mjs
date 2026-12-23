@@ -1,7 +1,8 @@
 // CHROMIUM=/path/to/chrome node battle.test.mjs, after node pages.mjs scenes _site
 // Lights a tower from behind and from the front, then checks that each part of
 // a missile hit, the crash and a fire shows when it is due and ends. Before
-// that, fires the weapons playground, which must not need the replay opened.
+// that, fires the weapons playground, which must not need the replay opened, and
+// draws a struck shield.
 import assert from 'node:assert/strict';
 import {launch, out, serve} from './audit/browser.mjs';
 
@@ -64,6 +65,26 @@ async function weapon() {
     return {layers, drawn:differ(shown,bare), noise:differ(shown,again)};
 }
 
+// Draws the Scout's struck shield until its library model has loaded and the
+// shell of fields.js shows. Gives the WebGL error of that frame.
+async function shield() {
+    const c=cityBattle, gl=document.querySelector('canvas').getContext('webgl2'), end=performance.now()+90000;
+    let shells=0;
+    gl.drawElements=function(...a) {
+        if (gl.getUniformLocation(gl.getParameter(gl.CURRENT_PROGRAM),'fieldColor[0]')) shells++;
+        return WebGL2RenderingContext.prototype.drawElements.apply(this,a);
+    };
+    c.open(1,2,'close',false);
+    for (;;) {
+        while (gl.getError());
+        c.seek(c.scene.effects.find(e=>e.shield).t+.1);
+        c.render();
+        const error=gl.getError();
+        if (shells || performance.now()>end) { delete gl.drawElements; return {shown:shells>0, error}; }
+        await new Promise(done=>setTimeout(done,250));
+    }
+}
+
 const server=await serve(out);
 let page;
 try {
@@ -76,6 +97,7 @@ try {
     assert(hit.layers.fire>5 && hit.layers.smoke>5,'a missile hit must have fire and smoke');
     assert.equal(hit.noise,0,'the same moment of a shot must draw the same picture');
     assert(hit.drawn>200,`a missile hit must show before the replay has opened: ${hit.drawn} pixels`);
+    assert.deepEqual(await page.run(`(${shield})()`),{shown:true,error:0},'a struck shield must draw without a WebGL error');
     const {shown,face,fire}=await page.run(`(${battle})()`);
     if (process.env.SHOW) console.log(shown,face,fire);
     assert.deepEqual(page.errors,[]);
