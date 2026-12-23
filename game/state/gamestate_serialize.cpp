@@ -7,6 +7,8 @@
 #include "game/state/gamestate_serialize_generated.h"
 #include "game/state/rules/city/scenerytiletype.h"
 #include "library/voxel.h"
+#include <algorithm>
+#include <charconv>
 
 namespace OpenApoc
 {
@@ -80,6 +82,50 @@ void serializeIn(const GameState *, SerializationNode *node, std::vector<bool> &
 	if (!node)
 		return;
 	vector = node->getValueBoolVector();
+}
+
+// Battle::linkCost is special: millions of values, nearly all -1. A node per value took over
+// 1.5 GB to save, so each grid is one string of "value count" pairs.
+void serializeIn(const GameState *state, SerializationNode *node,
+                 std::map<BattleUnitType, std::vector<int>> &linkCost)
+{
+	if (!node)
+		return;
+	auto entry = node->getNodeOpt("entry");
+	if (!entry || !entry->getNodeOpt("runs"))
+	{
+		// Older saves have a node per value
+		serializeIn<BattleUnitType, std::vector<int>>(state, node, linkCost);
+		return;
+	}
+	for (; entry; entry = entry->getNextSiblingOpt("entry"))
+	{
+		BattleUnitType type;
+		serializeIn(state, entry->getNodeReq("type"), type);
+		auto runsNode = entry->getNodeReq("runs");
+		const auto runs = runsNode->getValue();
+		auto &costs = linkCost[type];
+		costs.clear();
+		const char *pos = runs.data();
+		const char *end = pos + runs.size();
+		while (pos != end)
+		{
+			int cost = 0;
+			int count = 0;
+			auto result = std::from_chars(pos, end, cost);
+			if (result.ec == std::errc() && result.ptr != end && *result.ptr == ' ')
+			{
+				result = std::from_chars(result.ptr + 1, end, count);
+			}
+			if (result.ec != std::errc() || count <= 0 || (result.ptr != end && *result.ptr != ' '))
+			{
+				throw SerializationException("Invalid link cost runs", runsNode);
+			}
+			costs.insert(costs.end(), count, cost);
+			pos = result.ptr == end ? end : result.ptr + 1;
+		}
+		costs.shrink_to_fit();
+	}
 }
 
 void serializeIn(const GameState *, SerializationNode *node, sp<VoxelSlice> &ptr)
@@ -193,6 +239,31 @@ void serializeOut(SerializationNode *node, const std::vector<bool> &vector,
                   const std::vector<bool> &)
 {
 	node->setValueBoolVector(vector);
+}
+
+void serializeOut(SerializationNode *node,
+                  const std::map<BattleUnitType, std::vector<int>> &linkCost,
+                  const std::map<BattleUnitType, std::vector<int>> &)
+{
+	for (const auto &[type, costs] : linkCost)
+	{
+		UString runs;
+		for (auto it = costs.begin(); it != costs.end();)
+		{
+			const auto next = std::find_if(it, costs.end(), [it](int cost) { return cost != *it; });
+			if (!runs.empty())
+			{
+				runs += ' ';
+			}
+			runs += std::to_string(*it) + ' ' + std::to_string(next - it);
+			it = next;
+		}
+		auto entry = node->addNode("entry");
+		// Not "key": older builds require one, so they reject the save instead of loading it
+		// without any costs and reading past the end of an empty grid.
+		serializeOut(entry->addNode("type"), type, type);
+		entry->addNode("runs", runs);
+	}
 }
 
 void serializeOut(SerializationNode *node, const VoxelMap &map, const VoxelMap &ref)
