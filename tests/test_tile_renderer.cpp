@@ -7,10 +7,32 @@
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <random>
 #include <thread>
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
+
+// A new folder for one test, removed with it. Other runs may be using their own.
+struct Folder
+{
+	std::filesystem::path path;
+	Folder()
+	{
+		std::random_device random;
+		do
+			path = std::filesystem::temp_directory_path() /
+			       ("openapoc-tile-renderer-" + std::to_string(random()));
+		while (!std::filesystem::create_directory(path));
+	}
+	~Folder()
+	{
+		std::error_code ignored;
+		std::filesystem::remove_all(path, ignored);
+	}
+	Folder(const Folder &) = delete;
+	Folder &operator=(const Folder &) = delete;
+};
 
 static bool checkModule(const char *path, const char *fixture)
 {
@@ -173,8 +195,8 @@ static bool checkScene(const char *path)
 	auto at = [&](int x, int y) { return image.rgba + (y * image.width + x) * 4; };
 	auto sum = [&](int x, int y) { return at(x, y)[0] + at(x, y)[1] + at(x, y)[2]; };
 
-	const auto folder = std::filesystem::temp_directory_path() / "openapoc-scene-fixture";
-	std::filesystem::remove_all(folder);
+	const Folder owned;
+	const auto &folder = owned.path;
 	writeModels(folder);
 	{
 		std::unique_ptr<void, decltype(api->destroy)> view(api->create(folder.string().c_str()),
@@ -316,7 +338,6 @@ static bool checkScene(const char *path)
 			std::this_thread::sleep_for(50ms);
 		}
 	}
-	std::filesystem::remove_all(folder);
 	return true;
 }
 
@@ -405,8 +426,8 @@ static bool checkBattle(const char *path)
 	frame.width = 160;
 	frame.height = 120;
 	OATileImage image{};
-	const auto folder = std::filesystem::temp_directory_path() / "openapoc-battle-fixture";
-	std::filesystem::remove_all(folder);
+	const Folder owned;
+	const auto &folder = owned.path;
 	writeBattle(folder);
 	{
 		std::unique_ptr<void, decltype(api->destroy)> view(api->create(folder.string().c_str()),
@@ -434,7 +455,6 @@ static bool checkBattle(const char *path)
 		TEST_REQUIRE(at(30, 60)[0] > before + 10, "A red light must reach the floor: {0} {1}",
 		             before, at(30, 60)[0]);
 	}
-	std::filesystem::remove_all(folder);
 	return true;
 }
 
