@@ -17,7 +17,7 @@ def arm(m, a, near, far, z, mats):
     def p(r, h, w, side=0.0):
         return C + r * c - side * s, C + r * s + side * c, z + h, w
     m.limb([p(near, 14.4, 1.2), p(lerp(near, far, 0.25), 15.4, 1.5), p(lerp(near, far, 0.6), 16.6, 1.15), p(far - 2.4, 18.0, 1.3)], 8, pink)
-    m.limb([p(far - 3.2, 17.7, 0.7), p(far - 1.6, 18.5, 1.75), p(far, 18.0, 1.85), p(far + 1.0, 15.6, 1.45), p(far + 1.5, 11.0, 1.1)], 8, bone, ends=(True, False))
+    m.limb([p(far - 2.8, 18.0, 0.9), p(far - 1.4, 18.4, 1.6), p(far, 17.5, 1.7), p(far + 1.0, 14.8, 1.4), p(far + 1.5, 11.0, 1.1)], 8, bone, ends=(True, False))
     m.limb([p(far + 1.5, 11.2, 1.12), p(far + 1.5, 6.6, 0.75), p(far + 1.0, 1.6, 0.08)], 7, white)
     for side in (-1, 0, 1):
         m.limb([p(near + 1.5, 14.6, 0.75, side * 0.6), p(near + 0.9, 13.0, 0.55, side * 1.9), p(near + 0.6, 10.6, 0.08, side * 2.3)], 5, hook)
@@ -26,6 +26,14 @@ def arm(m, a, near, far, z, mats):
 def square(a):
     """Rounds a circle out towards the corners of its tile."""
     return (abs(cos(a)) ** 5 + abs(sin(a)) ** 5) ** -0.2
+
+
+def notch(p, flip):
+    """Keeps a pad out of the empty tile whose corner it passes."""
+    x, y, *rest = (p[1], p[0], *p[2:]) if flip else p
+    over = max(0.0, min(x - 23.9, y - 71.9))
+    x, y = x - over, y - over
+    return (y, x, *rest) if flip else (x, y, *rest)
 
 
 def pad(m, start, end, z, wide, mats, box=None):
@@ -71,7 +79,7 @@ def heart():
     m.growth([(1.6, 15.0), (2.4, 14.6), (4, 12.6), (6, 10.2), (8.5, 8.4), (14, 7.8), (19.9, 7.8)], 26, lambda b, j: M["cut"] if j < 0 and b > 0 else M["dark"], at=at, lobes=lambda a, i: 1 + 0.05 * cos(8 * a + i), smooth=2, ends=(False, True))
     m.growth([(20, 7.8), (26, 8.2), (28.4, 8.8), (29.4, 10.6), (31.4, 11.5), (35, 11.5), (38, 11.2), (39.94, 11.2)], 30, lambda b, j: M["cut"] if j < 0 else M["dark"] if b < 4 else M["flesh"], at=at,
              lobes=lambda a, i: square(a) ** min(1, i / 4) * (1 + (0.035 * sin(5 * a + i * 1.8) + 0.025 * sin(8 * a - i * 2.1)) * (1 if i > 1.5 and i < 6.5 else 0)), smooth=2, ends=(False, True))
-    m.growth([(39.95, 11.2), (43, 11.4), (47, 11.8), (49.6, 12.2)], 30, M["flesh"], at=at, lobes=lambda a, i: square(a) * (1 + (0.03 * sin(5 * a + i * 1.8) + 0.02 * sin(8 * a - i * 2.1)) * (1 if i > 0.4 else 0)), smooth=2, ends=(False, False))
+    m.growth([(39.95, 11.2), (43, 11.2), (47, 11.3), (49.6, 11.4)], 30, M["flesh"], at=at, lobes=lambda a, i: square(a) * (1 + (0.03 * sin(5 * a + i * 1.8) + 0.02 * sin(8 * a - i * 2.1)) * (1 if i > 0.4 else 0)), smooth=2, ends=(False, False))
     m.growth([(49.0, 10.6), (49.2, 11.7), (50.4, 11.95), (51.8, 11.95), (52.6, 11.4)], 30, M["lip"], at=at, lobes=lambda a, i: square(a), ends=(False, False))
     # The crown is pleated from its rim to a dimple at the top.
     m.growth([(51.4, 11.5), (53.2, 11.9), (55.2, 11.4), (56.9, 9.8), (58.2, 7.2), (58.9, 4.0), (59.1, 0.05)], 42, M["crown"], at=at,
@@ -97,10 +105,12 @@ def heart():
     pad(m, (52, 52), (8, 8), 6.2, 8.4, P)
     for flip in (False, True):
         for a, b, w in (((48, 57), (3.5, 55), 6.4), ((50, 69), (4.5, 88.5), 6.4)):
+            m.at = lambda p, flip=flip: Growth.at(m, notch(p, flip))
             pad(m, a[::-1] if flip else a, b[::-1] if flip else b, 6.2, w, P)
+    del m.at
     A = (M["pink"], M["bone"], M["white"], M["hook"])
     for i in range(4):
-        arm(m, i * TAU / 4, 9.5, 41.0, 20, A)
+        arm(m, i * TAU / 4, 9.5, 32.5, 20, A)
         arm(m, (i + 0.5) * TAU / 4, 9.0, 46.0, 20, A)
     finish(m, 1024)
 
