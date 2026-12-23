@@ -110,18 +110,18 @@ def piano():
         a, b = lid[i], lid[(i + 1) % n]
         x, y = into(a, b)
         pen.face([put(a, 0), put(b, 0), put(b, t), put(a, t)], put(((a[0] + b[0]) / 2 + x * 0.3, (a[1] + b[1]) / 2 + y * 0.3), t / 2), case)
-    for h, side, mat in ((0, 6, under), (t, -6, case)):
+    for h, side, mat in ((0, 6, under), (t, -6, edge)):
         for i in range(1, half):
             q = [put(p, h) for p in (lid[i - 1], lid[i], lid[n - 1 - i], lid[n - i])]
             m = middle(q)
             pen.face(q, (m[0], m[1], m[2] + side), mat)
-    panel, inlay = inset(lid, 3), s.new("panel", "paint", 0x6E6A68, 0.18)
-    panel[half - 2:half + 2] = (3.85, 53), (3.85, 54), (43.7, 54), (43.2, 53.2)  # square at the keyboard
+    # A paler panel lies inside a wide brown border, clear of the tail.
+    inlay = s.new("panel", "paint", 0x57514E, 0.3)
+    rows = [[put((x, y), t + 0.06) for x in (a + 4.4, b - 4.4)] for y, a, b in SIDES if 16 <= y <= 51]
     pen.part()
-    for i in range(1, half):
-        q = [put(p, t + 0.06) for p in (panel[i - 1], panel[i], panel[n - 1 - i], panel[n - i])]
-        m = middle(q)
-        pen.face(q, (m[0], m[1], m[2] - 6), inlay)
+    for (a, b), (c, d) in zip(rows, rows[1:]):
+        m = middle([a, b, c, d])
+        pen.face([a, b, d, c], (m[0], m[1], m[2] - 6), inlay)
     for y in (22, 38, 53):
         pen.rod([(1, y - 1.2, RIM + 0.2), (1, y + 1.2, RIM + 0.2)], 0.35, s.brass, 6)
     pen.rod([(43, 51.5, RIM - 0.4), put((38.5, 51), 0.05)], 0.36, s.brass, 6)
