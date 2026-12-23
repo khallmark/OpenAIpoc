@@ -47,6 +47,8 @@ async function scenarios() {
     p=mount();
     alien(p);
     p.set(p.$('#unit'),'agent');
+    result.agentWaiting=p.state();
+    p.load();
     p.$('#impact').click();
     result.agent=p.state();
     p.load();
@@ -82,6 +84,8 @@ test('an alien picked before its model loads becomes ready without disturbing ot
         assert.equal(r.end,'Repeat');
         assert.deepEqual(r.again,{text:'Pause',time:0},'one press replays a shot dragged to its end');
 
+        assert.equal(r.agentWaiting.fire,false,'nobody fires without a model');
+        assert.equal(r.agentWaiting.alien,null);
         assert.ok(r.agent.time>0);
         assert.deepEqual(r.agentAfter,r.agent);
 

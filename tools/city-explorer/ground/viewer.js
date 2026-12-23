@@ -20,7 +20,9 @@ const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
 const fight = {timeline: null, time: 0, playing: false, start: 0, seed: 7};
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let look = 'vanilla';
-let gpu, units, catalog, model, pack, map, prepared, props, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
+// False until the model library has loaded, undefined if it could not.
+let units = false;
+let gpu, catalog, model, pack, map, prepared, props, request, frame, fitZoom, pulse, checkFrame, configure, liftView;
 
 reducedMotion.onchange = draw;
 function draw() {
@@ -33,7 +35,7 @@ function draw() {
         // The shot's own light, then that of fires, gas and devices.
         if (range?.active && camera.fx) camera.fx.nearby = [...range.lights, ...camera.fx.lights.filter(l => l.act)
             .map(({at, color, power, radius}) => ({position: at, color, intensity: power, radius}))].slice(0, 8);
-        if (fight.playing) {
+        if (fight.playing && units) {
             // A queued frame can predate the click that resumed playback.
             fight.time = clamp((time-fight.start)/1000, fight.time, fight.timeline.duration);
             if (fight.time >= fight.timeline.duration) play(false);
@@ -43,8 +45,9 @@ function draw() {
             // Both looks play the same fight. Enhanced only draws what breaks differently.
             const {timeline} = fight, enhanced = look === 'enhanced';
             if (enhanced) fight.broken ??= breakage(map, timeline, {set: pack.set.id, atlas: prepared.atlas});
-            camera.fx = sample(enhanced ? fight.broken : timeline, fight.time, cut, units?.muzzles);
-            if (enhanced) camera.fx.pieces = loose(fight.broken.pieces ?? [], fight.time, cut);
+            // Without its soldiers and weapons, a fight shows only the intact map.
+            camera.fx = units ? sample(enhanced ? fight.broken : timeline, fight.time, cut, units.muzzles) : null;
+            if (enhanced && units) camera.fx.pieces = loose(fight.broken.pieces ?? [], fight.time, cut);
             $('clock').value = fight.time;
             $('clockText').textContent = `${fight.time.toFixed(1)} s`;
         }
@@ -53,7 +56,7 @@ function draw() {
         const view = shake ? {...camera, x: camera.x+shake*6*Math.sin(t*1.7), y: camera.y+shake*5*Math.cos(t*2.3)} : camera;
         const moving = gpu.draw(view, reducedMotion.matches ? null : time);
         $('zoom').value = `${Math.round(camera.zoom / fitZoom * 100)}%`;
-        if (moving || fight.playing) {
+        if (moving || fight.playing && units) {
             if (moving === 'traced') return draw();
             // Pace the effect at 30 Hz. Back off after a slow frame
             // without permanently freezing the lift after a map load.
@@ -302,8 +305,37 @@ function orbit(delta, pitch = camera.pitch) {
     draw();
 }
 function note(text = '') {
+    const failed = !text && units === undefined;
+    if (fight.timeline && units === false) text ||= 'Loading soldiers and weapons…';
+    if (failed) text = 'The models could not be loaded. ';
     $('battleNote').textContent = text;
     $('battleNote').hidden = !text;
+    if (!failed) return;
+    const button = document.createElement('button');
+    button.textContent = 'Try again';
+    button.onclick = openLibrary;
+    $('battleNote').append(button);
+}
+// The map does not need the model library. A fight waits for it, also after a
+// failed load.
+async function openLibrary() {
+    gpu.setUnits(units = false);
+    note();
+    try {
+        const {openUnits} = await import('./units.js');
+        units = await openUnits(canvas.getContext('webgl2'), () => { range.retry(); draw(); });
+        $('lineup').hidden = false;
+    } catch (e) {
+        console.warn('No fights: the model library could not be loaded.', e);
+        units = undefined;
+    }
+    // Never undefined, which would bring in the renderer's own figures.
+    gpu.setUnits(units ?? false);
+    range.retry();
+    note();
+    // Start the clock of a fight that waited.
+    if (fight.playing) play(true);
+    else draw();
 }
 // Stand the line-up on this floor, near the middle of the view.
 async function gather(show) {
@@ -329,15 +361,15 @@ function lineUp(kind) {
     range?.close();
     $('lineup').value = kind;
     note();
-    units?.dismiss();
+    if (units) units.dismiss();
     if (kind) gather(true);
     draw();
 }
 function clearFight() {
     range?.close();
     camera.fx = null;
-    note();
     fight.timeline = fight.broken = null;
+    note();
     fight.playing = false;
     fight.time = 0;
     $('clock').value = 0;
@@ -357,6 +389,7 @@ function arm() {
         return false;
     }
     fight.timeline = timeline;
+    note();
     $('clock').max = fight.timeline.duration;
     $('clock').disabled = $('replay').disabled = $('intact').disabled = false;
     return true;
@@ -563,19 +596,6 @@ try {
             if (camera.pass) $('passes').selectedIndex=0;
             changeMode('model');
         }});
-    // The model library is optional. Fetch it after the map. A fight that
-    // starts sooner has nobody in it until the models arrive.
-    gpu.setUnits(false);
-    import('./units.js').then(async ({openUnits}) => {
-        units = await openUnits(canvas.getContext('webgl2'), () => { range.retry(); draw(); });
-        gpu.setUnits(units);
-        range.retry();
-        $('lineup').hidden = false;
-        draw();
-    }).catch(e => {
-        console.warn('Using the older Ground figures; model library unavailable.', e);
-        gpu.setUnits();
-        draw();
-    });
+    openLibrary();
     if(location.search.includes('bench'))window.renderStudy=(spill,time)=>gpu.draw({...camera,spill},time);
 } catch (e) { error(e); }
