@@ -431,8 +431,9 @@ ${named?` if(known>0&&known!=17){
  }
  if(passView==4)return emission;
  rgb+=(alien?max(night,.4):night)*emission;
-${named?` // A lamp shows its own paint, whatever light falls on it.
- if(known==17)rgb=paint;
+${named?` // A lamp shows its own paint, whatever light falls on it. The only ones here are
+ // the guide lights of the landing pads, which the evening palette turns red.
+ if(known==17)rgb=night<.5?paint:vec3(1.,.19,.19);
 `:''} float distanceToEye=flight?length(center-world):max(0.,125.+dot(center-world,eye));
  float fog=1.-exp(-max(0.,distanceToEye-75.)*(flight?.00166:.00021)*(1.+wet*1.45));
  rgb=mix(rgb,mix(${sites?haze:'vec3(.67,.78,.86)'},${nightHaze},night),fog);
