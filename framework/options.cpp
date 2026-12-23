@@ -532,7 +532,7 @@ ConfigOptionBool optionBattlescapeVertScroll("OpenApoc.NewFeature", "Battlescape
                                              tr("Mousewheel changes vertical level in battlescape"),
                                              true);
 ConfigOptionBool optionSingleSquadSelect("OpenApoc.NewFeature", "SingleSquadSelect",
-                                         tr("Select squad with single click"), false);
+                                         tr("Select squad with single click"), true);
 ConfigOptionInt
     optionMaxTileRepair("OpenApoc.Mod", "MaxTileRepair",
                         tr("Construction Vehicles will repair a maximum of X Tiles per night"), 5);
