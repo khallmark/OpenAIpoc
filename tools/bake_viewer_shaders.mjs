@@ -120,11 +120,12 @@ vec3 shelter(vec3 world,vec3 normal,out float outside){
         );
         // The passes after the scene: reflections with rain and lightning, then the glow.
         const pass = (file, name) => {
-            const found = readFileSync(join(root, file), 'utf8').match(
-                new RegExp(`const ${name}=link\\((\`[^\`]*\`),\\s*(\`[^\`]*\`)\\);`),
-            );
+            const text = readFileSync(join(root, file), 'utf8');
+            const found = text.match(new RegExp(`const ${name}=link\\((\`[^\`]*\`),\\s*(\`[^\`]*\`)\\);`));
             if (!found) throw Error(`Missing ${name} in ${file}`);
-            return found.slice(1).map((glsl) => Function('window', `return ${glsl}`)(window));
+            // The view helpers that several passes share.
+            const shared = text.match(/^const viewGLSL=`[^`]*`;/m)?.[0] ?? '';
+            return found.slice(1).map((glsl) => Function('window', `${shared}\nreturn ${glsl}`)(window));
         };
         [shaders.screenVertex, shaders.mirrorFragment] = pass('reflections.js', 'mirrors');
         [, shaders.glowFragment] = pass('renderer.js', 'glowProgram');
