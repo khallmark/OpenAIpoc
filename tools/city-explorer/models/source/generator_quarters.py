@@ -63,11 +63,17 @@ def quarter(name, front):
                 # The last facets of the grille meet in its middle.
                 face(m, [d, c, b, a] if r1 else [hull(0, y1, 0), b, a], ink)
 
-        # The rim is flat on top, from the hull in to the rail beside it.
+        # The rim is flat on top, from the hull in to the rail beside it. The
+        # sprite draws its outer edge straight, so a lip crosses the grooves.
         rim = look("rim.plate", 0x7D7979, 0.95, bevel=0)
+        side = 18 if front else 24
+        face(m, [(0, side, z(19.6)), (0, 0, z(19.6)), (0, 0, z(19.97)), (0, side, z(19.97))], rim)
+        face(m, [(0, 0, z(19.97)), (2, 0, z(19.97)), (2, side, z(19.97)), (0, side, z(19.97))], rim)
+        if front:
+            face(m, [(2, side, z(19.6)), (0, side, z(19.6)), (0, side, z(19.97)), (2, side, z(19.97))], rim)
         for (y, r), (y1, r1) in zip(profile, profile[1:]):
-            inner = 3.9 if front and y >= 21 else 2
-            if y1 > y and max(24 - r, 24 - r1) < inner + 0.2:
+            inner = 3.9 if y >= 21 else 2
+            if y >= side and y1 > y and max(24 - r, 24 - r1) < inner + 0.2:
                 face(m, [(24 - r, y, z(19.97)), (inner, y, z(19.97)), (inner, y1, z(19.97)), (min(inner, 24 - r1), y1, z(19.97))], rim)
 
         # Seen when the floor above is hidden. The other quarters are painted
