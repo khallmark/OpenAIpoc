@@ -416,34 +416,47 @@ double TileView::sceneCut() const
 	return AHEAD + (std::max(0., STREET - camera.center.z) + spare) / camera.toward().z;
 }
 
-float TileView::shownFrom(Vec3<double> start, Vec3<double> way, double from, double to) const
+double TileView::openTop(Vec3<double> cut, Vec2<double> at, double back) const
 {
-	// The cutaway of lowered() in tools/bake_viewer_shaders.mjs. Each tile is shown up to one
-	// height, which only grows away from the viewer, so a line that is below it stays below.
+	// The same as level() and slope() in tools/bake_viewer_shaders.mjs.
+	const double yaw = glm::radians(orbit.yaw);
+	const double level = clamp(cut.z, CUT_LOW, CUT_HIGH) + 4 * std::max(0., cut.z - CUT_NONE);
+	const double ahead = (at.x - cut.x) * std::cos(yaw) + (at.y - cut.y) * std::sin(yaw);
+	return std::max(level, cut.z - CUT_SLOPE * (ahead + back));
+}
+
+std::pair<float, float> TileView::shown(Vec3<double> start, Vec3<double> way, double from,
+                                        double to) const
+{
+	// The cutaway of lowered() in tools/bake_viewer_shaders.mjs: each tile has one height.
 	const Vec3<double> voxels = map.voxelMapSize;
 	const auto camera = sceneCamera(centerPos.z);
 	const auto cut = camera.center + camera.toward() * sceneCut();
-	const double yaw = glm::radians(orbit.yaw);
-	const double level = clamp(cut.z, CUT_LOW, CUT_HIGH) + 4 * std::max(0., cut.z - CUT_NONE);
+	double first = to;
 	while (from < to)
 	{
 		// Look just past the edge, into the tile that the line enters.
 		const auto tile = glm::floor(start + way * (from + 1e-6));
-		const auto middle = (tile + .5) * voxels - cut;
-		const double ahead = middle.x * std::cos(yaw) + middle.y * std::sin(yaw);
-		const double top = std::max(level, cut.z - CUT_SLOPE * (ahead + CUT_BACK));
+		const double building = tilePlugin->top({int(tile.x) - 20, int(tile.y) - 20});
+		const double top =
+		    building > 0
+		        ? building + voxels.z
+		        : openTop(cut, {(tile.x + .5) * voxels.x, (tile.y + .5) * voxels.y}, CUT_BACK);
 		const double below = (top / voxels.z - start.z) / way.z;
 		double next = to;
 		for (int axis : {0, 1})
 			if (std::abs(way[axis]) > 1e-6)
 				next = std::min(next,
 				                (tile[axis] + (way[axis] > 0 ? 1 : 0) - start[axis]) / way[axis]);
-		if (below < next)
+		// A lower building may stand behind a higher one.
+		if (first < to && below > from)
+			return {float(first), float(from)};
+		if (first == to && below < next)
 			// Just past the edge, or it could count as part of the tile in front.
-			return float(std::max(from, below) + .01 / glm::length(way));
+			first = std::max(from, below) + .01 / glm::length(way);
 		from = std::max(next, from + 1e-6);
 	}
-	return float(to);
+	return {float(std::min(first, to)), float(to)};
 }
 
 std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
@@ -468,11 +481,19 @@ std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 		}
 		if (from < to)
 		{
-			const auto first = top + way * from, last = top + way * to;
-			top += way * shownFrom(top, way, from, to);
+			using Type = TileObject::Type;
+			const auto start = top, first = top + way * from, last = top + way * to;
+			for (float at = from; at < to;)
+			{
+				const auto [begin, end] = shown(start, way, at, to);
+				top = start + way * begin;
+				if (end >= to || map.findCollision(top, start + way * end,
+				                                   {Type::Scenery, Type::Vehicle}, nullptr, true))
+					break;
+				at = end;
+			}
 			bottom = last;
 			// Vehicles are never cut away.
-			using Type = TileObject::Type;
 			if (top != first)
 				if (auto hit = map.findCollision(first, top, {Type::Vehicle}, nullptr, true))
 					return {hit.position, bottom};

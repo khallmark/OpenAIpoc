@@ -445,10 +445,13 @@ void CityTileView::render()
 			if (scene3d)
 			{
 				auto camera = this->sceneCamera(centerPos.z);
-				camera.center -= Vec3<double>{20, 20, 1} * Vec3<double>(map.voxelMapSize);
+				const auto cut = camera.center + camera.toward() * this->sceneCut();
+				const auto corner = Vec3<double>{20, 20, 1} * Vec3<double>(map.voxelMapSize);
+				camera.center -= corner;
 				scene3d = tilePlugin->scene(
-				    r, state, dpySize, camera, 5000 + this->sceneCut(), *pal,
-				    {dynamicLight, weather, *day_palette, *twilight_palette}, sceneCount);
+				    r, state, dpySize, camera, 5000 + this->sceneCut(), [&](Vec2<double> at)
+				    { return openTop(cut, {at.x + corner.x, at.y + corner.y}, 0) - corner.z; },
+				    *pal, {dynamicLight, weather, *day_palette, *twilight_palette}, sceneCount);
 				vehiclesDrawn = scene3d ? sceneCount.vehicles : 0;
 			}
 			bool modeled = tilePlugin && !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&

@@ -311,7 +311,7 @@ struct View
 		if (!gpu.render(city->mesh, camera, size, palette, nullptr,
 		                {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
 		                 dynamic ? &light : nullptr, city->light.get(), focus, &finish, &pixels,
-		                 &gone, &city->owner, &falling}) ||
+		                 &gone, &city->owner, &falling, frame.tops}) ||
 		    !drawn || !finished)
 		{
 			std::cerr << "Live 3D: GLES3 pass unavailable, using the classic view\n";

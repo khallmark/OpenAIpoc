@@ -5,6 +5,7 @@
 #include "library/strings.h"
 #include "library/vec.h"
 #include <array>
+#include <functional>
 #include <map>
 #include <string>
 #include <tuple>
@@ -24,6 +25,7 @@ class TilePlugin
 	const OATileRendererV1 *api = nullptr;
 	const OATileRendererV2 *api2 = nullptr;
 	CityInput input;
+	std::vector<float> tops;
 	uint64_t revision = 0;
 	Vec2<int> position{};
 	struct Sprite
@@ -77,6 +79,9 @@ class TilePlugin
 	bool hasScene() const { return api2 != nullptr; }
 	// Draw the live city through this camera, or return false and draw nothing.
 	bool scene(Renderer &r, const GameState &state, Vec2<int> size, const CityCamera &camera,
-	           double cut, const Palette &palette, const SceneLook &look, SceneCount &count);
+	           double cut, const std::function<double(Vec2<double>)> &open, const Palette &palette,
+	           const SceneLook &look, SceneCount &count);
+	// How high the building on this tile stood in the last scene, in voxels, or zero for none.
+	float top(Vec2<int> tile) const;
 };
 } // namespace OpenApoc

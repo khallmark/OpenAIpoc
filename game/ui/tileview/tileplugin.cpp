@@ -377,8 +377,16 @@ Vec3<float> TilePlugin::glow(const OASprite &sprite)
 	return color;
 }
 
+float TilePlugin::top(Vec2<int> tile) const
+{
+	if (tops.empty() || tile.x < 0 || tile.y < 0 || tile.x >= 100 || tile.y >= 100)
+		return 0;
+	return tops[tile.y * 100 + tile.x];
+}
+
 bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
-                       const CityCamera &camera, double cut, const Palette &palette,
+                       const CityCamera &camera, double cut,
+                       const std::function<double(Vec2<double>)> &open, const Palette &palette,
                        const SceneLook &look, SceneCount &count)
 {
 	constexpr double pi = 3.141592653589793;
@@ -654,6 +662,16 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	if (lights.size() > 8)
 		lights.resize(8);
 	count.lights = int(lights.size());
+	// A building is as low as its lowest tile would be.
+	std::vector<float> lowest(10001, INFINITY);
+	for (int i = 0; i < 10000; i++)
+		if (int mass = input.mass[i])
+			lowest[mass] =
+			    std::min(lowest[mass], float(open({i % 100 * 32 + 16, i / 100 * 32 + 16})));
+	tops.assign(10000, 0);
+	for (int i = 0; i < 10000; i++)
+		if (int mass = input.mass[i])
+			tops[i] = lowest[mass];
 	const auto bytes = [](const Palette &colours)
 	{ return reinterpret_cast<const uint8_t *>(colours.colours.data()); };
 	const auto &time = state.gameTime;
@@ -666,6 +684,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   camera.scale,
 	                   {camera.center.x, camera.center.y, camera.center.z},
 	                   cut,
+	                   tops.data(),
 	                   objects.data(),
 	                   int(objects.size()),
 	                   look.dynamic,

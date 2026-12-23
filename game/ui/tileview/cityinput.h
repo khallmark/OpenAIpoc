@@ -12,9 +12,15 @@ struct CityInput
 {
 	std::vector<OACityTile> tiles;
 	std::vector<int32_t> lots, layout;
+	// 100 x 100. The building that each tile belongs to, from 1, or zero. What stood there
+	// still counts after it falls. Towers of one lot that nothing joins are separate. A stretch
+	// of the city wall counts as a building.
+	std::vector<int> mass;
+	std::vector<bool> walls; // the catalogue's pieces of city wall
 	// A part of the city is in the air. The layout leaves it out.
 	bool falling = false;
 	bool update(const GameState &state);
+	void findMasses();
 	// The height of the road or ground beside this point, in voxels. The game drives at
 	// the base of a road tile, a little below its visible surface. Negative if none.
 	float surface(Vec3<float> point) const;

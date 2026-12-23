@@ -152,6 +152,8 @@ static bool checkScene(const char *path)
 	frame.center[0] = frame.center[1] = 1600;
 	frame.center[2] = 16;
 	frame.cut = 2000;
+	std::vector<float> tops(10000);
+	frame.tops = tops.data();
 	frame.objects = &object;
 	frame.objectCount = 1;
 	frame.dynamic = 1;

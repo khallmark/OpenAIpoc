@@ -116,6 +116,7 @@ bool CityInput::update(const GameState &state)
 	// Read the entire catalogue: reconstructed facades also sample tiles that
 	// may have disappeared from this particular city.
 	tiles.resize(960);
+	walls.assign(960, false);
 	for (auto &[name, type] : state.scenery_tile_types)
 	{
 		int id = tileId(name);
@@ -124,6 +125,7 @@ bool CityInput::update(const GameState &state)
 		auto &tile = tiles[id];
 		tile.general = type->tile_type == SceneryTileType::TileType::General;
 		tile.building = tile.general && type->value;
+		walls[id] = type->tile_type == SceneryTileType::TileType::CityWall;
 		stamp(tile, type->sprite);
 		stamp(tile, type->overlaySprite);
 		for (int i = 0; i < 16384; i++)
@@ -135,7 +137,89 @@ bool CityInput::update(const GameState &state)
 		lots.insert(lots.end(),
 		            {bounds.p0.x - 20, bounds.p0.y - 20, bounds.p1.x - 20, bounds.p1.y - 20});
 	}
+	findMasses();
 	return supported;
+}
+
+void CityInput::findMasses()
+{
+	std::vector<int> lot(10000);
+	mass.assign(10000, 0);
+	for (size_t i = 0; i < lots.size(); i += 4)
+		for (int y = std::max(0, lots[i + 1]); y < std::min(100, lots[i + 3]); y++)
+			for (int x = std::max(0, lots[i]); x < std::min(100, lots[i + 2]); x++)
+				lot[y * 100 + x] = int(i / 4) + 1;
+	// The two lowest storeys do not count: the street view leaves them standing, and a plaza
+	// would join the towers around it.
+	// The lot of the building there, -1 for the city wall, or zero.
+	const auto stands = [&](int tile, int z)
+	{
+		const int part = layout[z * 10000 + tile];
+		return walls[part] ? -1 : tiles[part].building ? lot[tile] : 0;
+	};
+	const auto around = [&](int tile, const auto &visit)
+	{
+		if (tile % 100)
+			visit(tile - 1);
+		if (tile % 100 < 99)
+			visit(tile + 1);
+		if (tile >= 100)
+			visit(tile - 100);
+		if (tile < 9900)
+			visit(tile + 100);
+	};
+	std::vector<int> found;
+	for (int seed = 0, count = 0; seed < 10000; seed++)
+	{
+		const auto tall = [&](int tile)
+		{
+			for (int z = 2; z < 10; z++)
+				if (stands(tile, z))
+					return true;
+			return false;
+		};
+		if (mass[seed] || !tall(seed))
+			continue;
+		mass[seed] = ++count;
+		std::vector<int> next{seed};
+		while (!next.empty())
+		{
+			const int tile = next.back();
+			next.pop_back();
+			found.push_back(tile);
+			around(tile,
+			       [&](int other)
+			       {
+				       if (mass[other])
+					       return;
+				       for (int z = 2; z < 10; z++)
+					       if (stands(tile, z) && stands(tile, z) == stands(other, z))
+					       {
+						       mass[other] = count;
+						       next.push_back(other);
+						       return;
+					       }
+			       });
+		}
+	}
+	// The rest of a lot follows the nearest of its buildings: eaves, porches and trees. The tubes
+	// that cross it do not.
+	const auto crossed = [&](int tile)
+	{
+		for (int z = 2; z < 10; z++)
+			if (int part = layout[z * 10000 + tile]; part && !tiles[part].general)
+				return true;
+		return false;
+	};
+	for (size_t i = 0; i < found.size(); i++)
+		around(found[i],
+		       [&](int other)
+		       {
+			       if (mass[other] || !lot[other] || lot[other] != lot[found[i]] || crossed(other))
+				       return;
+			       mass[other] = mass[found[i]];
+			       found.push_back(other);
+		       });
 }
 
 float CityInput::surface(Vec3<float> point) const

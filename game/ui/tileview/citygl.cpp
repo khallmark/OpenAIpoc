@@ -1097,6 +1097,18 @@ void main(){
 		return true;
 	}
 
+	// How high each building may stand.
+	GLuint standing = 0;
+	void stand(const float *tops)
+	{
+		if (!standing)
+			standing = texture(10, GL_TEXTURE_2D, GL_NEAREST);
+		glActiveTexture(GL_TEXTURE10);
+		glBindTexture(GL_TEXTURE_2D, standing);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_R32F, 100, 100, 0, GL_RED, GL_FLOAT, tops);
+		glActiveTexture(GL_TEXTURE0);
+	}
+
 	// Draw parts of the city some way below where they stood.
 	void fall(const CityCamera &camera, const std::vector<Falling> &parts,
 	          const std::vector<int> &owner)
@@ -1321,13 +1333,15 @@ void main(){
 		glFrontFace(GL_CW);
 		geometry(mesh, compact);
 #ifdef CITY_DEPTH
-		for (auto p : {nearest, fallen})
+		for (auto p : {program, nearest, fallen})
 		{
 			glUseProgram(p);
+			glUniform1i(glGetUniformLocation(p, "tops"), 10);
 			glUniform1i(glGetUniformLocation(p, "models"), 4);
 			glUniform1i(glGetUniformLocation(p, "sharedShapes"), compact);
 			glUniform1i(glGetUniformLocation(p, "voxels"), 6); // see prepareLight()
-			glUniform1i(glGetUniformLocation(p, p == nearest ? "gone" : "cells"), 8);
+			if (p != program)
+				glUniform1i(glGetUniformLocation(p, p == nearest ? "gone" : "cells"), 8);
 		}
 		glUseProgram(program);
 #endif
@@ -1473,7 +1487,7 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
                     const std::vector<Colour> &palette, Colour *pixels, Settings settings)
 {
 	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish, opaque, gone,
-	            owner, falling] = settings;
+	            owner, falling, tops] = settings;
 	if (mesh.scene.swatches.empty() && mesh.scene.atlas.size() != atlasWidth * atlasHeight)
 		return false;
 	RestoreContext restore;
@@ -1494,6 +1508,7 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		return false;
 #ifdef CITY_DEPTH
 	const bool pierced = gone && s.pierce(*gone, *owner, *falling);
+	s.stand(tops);
 #endif
 	if (map && !s.castSun(camera, size, light))
 		return false;
