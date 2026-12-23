@@ -15,7 +15,7 @@ function open(id) {
 }
 const police = open('02');
 const fights = [[1,42], [2,42], [2,7], [2,8], [3,42]].map(([level, seed]) =>
-    ({level, plain: stage(police.map, {...police, level, seed})}));
+    ({level, seed, plain: stage(police.map, {...police, level, seed})}));
 const all = [-Infinity, Infinity];
 
 test('the look changes only what is drawn of the debris', () => {
@@ -73,6 +73,18 @@ test('pieces start inside their part and settle on something that stands', () =>
     }
 });
 
+test('the order parts are drawn in changes nothing but their slots', () => {
+    const slots = police.map.instances, instances = slots.slice(), last = slots.length/4-1;
+    for (let i = 0; i <= last; i++) instances.set(slots.subarray(4*i, 4*i+4), 4*(last-i));
+    const map = {...police.map, instances};
+    for (const {level, seed, plain} of fights) {
+        const other = stage(map, {...police, level, seed}), {pieces} = breakage(map, other, police);
+        assert.deepEqual(other.debris, plain.debris);
+        assert.deepEqual(other.removals.map(r => ({...r, part: last-r.part})), plain.removals);
+        assert.deepEqual(pieces.map(p => ({...p, part: last-p.part})), breakage(police.map, plain, police).pieces);
+    }
+});
+
 test('a tileset without materials keeps its boxes', () => {
     const {plain} = fights[0];
     assert.equal(breakage(police.map, plain, {...police, set: '01'}), plain);
@@ -88,4 +100,18 @@ test('concrete drops into the hole and light parts fly', () => {
     const mean = list => list.reduce((a, b) => a+b, 0)/list.length;
     // Half a tile, against more than a whole one.
     assert(mean(out.fill) < 12 && mean(out.metal) > 20, `${mean(out.fill)} ${mean(out.metal)}`);
+});
+
+test('boards take their color from the floor they were', () => {
+    // The published atlas, where a sprite is surrounded by clear texels. Only the top of
+    // each floor tile is painted, where the renderer's paintUV() reads it.
+    const {plain} = fights[1], size = 2048, pixels = new Uint8Array(size*size*4);
+    for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+        const v = y%80-16, across = Math.abs(x%64-8-24);
+        if (v >= 36+across/2 && v <= 60-across/2) pixels.set([200, 100, 20, 255], 4*(y*size+x));
+    }
+    const boards = breakage(police.map, plain, {set: police.set, atlas: {width: size, height: size, pixels}}).pieces
+        .filter(p => p.material==='wood' && !p.piles && p.scale[0]===1);
+    assert(boards.length > 50);
+    for (const {paint: [r, , b]} of boards) assert(r > 2*b, `a board is ${r.toFixed(2)} red, ${b.toFixed(2)} blue`);
 });
