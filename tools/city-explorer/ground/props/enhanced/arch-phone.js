@@ -30,7 +30,7 @@ export default {
         {cells:{'21F217':[0,0,0]},at:[11.5,12.5],yaw:0,shape:false,look:{body:20}},
         {cells:{'21F218':[0,0,0]},at:[13,13],yaw:80,shape:true,look:{body:25,frame:222}},
         {cells:{'21F219':[0,0,0]},at:[11.5,12.5],yaw:0,shape:true,look:{body:170,frame:213}},
-    ].map(copy=>({...copy,look:{handset:230,dark:134,arm:28,screen:132,...copy.look}})),
+    ].map(copy=>({...copy,look:{handset:230,dark:134,arm:28,screen:72,...copy.look}})),
     surface:key=>({arm:'chrome',screen:'glass',dark:'matte'})[key] ?? 'plastic',
     build:phone,
 };

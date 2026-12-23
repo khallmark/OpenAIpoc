@@ -39,7 +39,7 @@ export default {
         {cells:{'21F167':[0,0,0]},at:[9,11],yaw:0},
         {cells:{'21F168':[0,0,0]},at:[9.5,12.5],yaw:270},
     ],
-    look:{base:85,steel:221,top:132,slot:68,wire:234},
+    look:{base:85,steel:221,top:72,slot:68,wire:222},
     surface:key=>({base:'plastic',steel:'steel',top:'paint',slot:'matte',wire:'chrome'})[key],
     build:toaster,
 };

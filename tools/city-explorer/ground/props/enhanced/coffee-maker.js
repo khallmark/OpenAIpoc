@@ -55,7 +55,7 @@ export default {
         {cells:{'30F159':[0,0,0]},at:[12.5,13.5],yaw:250,...slanted},
         {cells:{'30F160':[0,0,0]},at:[13,13],yaw:55,...straight},
     ],
-    look:{shell:230,front:232,trim:233,dark:242,glass:135,jug:230,lamp:150},
+    look:{shell:230,front:232,trim:233,dark:72,glass:135,jug:230,lamp:150},
     surface:key=>({shell:'plastic',front:'plastic',trim:'steel',dark:'plastic',glass:'glass',jug:'glaze',lamp:'glass'})[key],
     build:maker,
 };

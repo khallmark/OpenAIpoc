@@ -16,7 +16,7 @@ function mixer(k,twin) {
     }
 }
 
-const ochre={body:170};
+const ochre={body:114};
 
 export default {
     name:'Cylinder mixer',
@@ -25,7 +25,7 @@ export default {
         {cells:{'21F175':[0,0,0]},at:[12.5,14.3],yaw:0,shape:true,look:{body:238}},
         {cells:{'21F179':[0,0,0]},at:[14,14],yaw:350,shape:false,look:ochre},
         {cells:{'21F180':[0,0,0]},at:[14,14],yaw:37,shape:false,look:ochre},
-    ].map(copy=>({...copy,look:{dark:132,steel:236,...copy.look}})),
+    ].map(copy=>({...copy,look:{dark:72,steel:25,...copy.look}})),
     surface:key=>({dark:'matte',steel:'steel'})[key] ?? 'paint',
     build:mixer,
 };

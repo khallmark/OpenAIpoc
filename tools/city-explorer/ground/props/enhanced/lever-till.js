@@ -36,7 +36,7 @@ function till(k,style) {
     k.lathe([[0,7.88],[.67,8.06],[.95,8.5],[.67,8.94],[0,9.12]],'knob',{at:[-W-1.3,-2.1],sides:4});
 }
 
-const gold={body:173,cheek:170,panel:120,key:158,bar:120}, brown={body:174,cheek:170,panel:173,key:169,bar:169};
+const gold={body:173,cheek:170,panel:18,key:211,bar:18}, brown={body:174,cheek:170,panel:173,key:169,bar:169};
 
 export default {
     name:'Lever till',
@@ -49,7 +49,7 @@ export default {
         {cells:{'21F188':[0,0,0]},at:[14.3,13],yaw:210,look:{...brown,key:236}},
         {cells:{'21F189':[0,0,0]},at:[16.5,13.5],yaw:0,look:gold},
         {cells:{'21F190':[0,0,0]},at:[12,14],yaw:270,look:{body:221,cheek:234,panel:221,key:24,bar:234}},
-    ].map(copy=>({...copy,look:{gap:134,post:234,knob:216,...copy.look}})),
+    ].map(copy=>({...copy,look:{gap:85,post:234,knob:216,...copy.look}})),
     surface:key=>({post:'chrome',knob:'glaze',gap:'matte',key:'plastic'})[key] ?? 'paint',
     build:till,
 };
