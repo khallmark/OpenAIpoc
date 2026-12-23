@@ -101,7 +101,7 @@ function shelve(k,row,skip,room,z,name) {
 
 // A rounded spine between two covers that stand a hair proud of the pages.
 // Titled books get a label and two raised, gilt bands.
-function book(k,w,h,d,ink,label,titled) {
+export function book(k,w,h,d,ink,label,titled) {
     const arc=[[0,d+.28],[w*.15,d+.06],[w*.5,d],[w*.85,d+.06],[w,d+.28]], plan=[[0,7.7],...arc,[w,7.7]];
     k.loft([0,h].map(z=>plan.map(p=>[...p,z])),ink,{caps:false,open:true});
     k.face(plan.map(p=>[...p,h-.05]),[w/2,4,0],ink[0]+'page');
