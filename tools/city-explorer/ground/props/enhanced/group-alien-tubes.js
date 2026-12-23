@@ -3,7 +3,7 @@
 const tube=(name,placed,model,yaws)=>({
     name, placed, model,
     copies:Object.entries(yaws).map(([tag,yaw])=>({cells:{[tag]:[0,0,0]},at:[12,12,0],yaw})),
-    hangs:true,
+    hangs:true, dull:true,
 });
 
 export default {
