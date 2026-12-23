@@ -1,0 +1,147 @@
+#pragma once
+
+// Native mod boundary for the live 3D battle, beside the city's in tilerenderer.h and with the
+// same lifetime rules. The game passes only what the current player may see: tiles that nobody
+// discovered yet and units, shots or clouds out of sight are missing here. Do not guess at them.
+//
+// Lengths are texels of the tactical map: a tile is 24 x 24 x 20, z points up.
+#include "game/ui/tileview/tilerenderer.h"
+
+#ifdef __cplusplus
+extern "C"
+{
+#endif
+
+	// A map part at rest. `kind` is OA_GROUND to OA_FEATURE and `number` its place in that
+	// table of the tileset.
+	typedef struct OABattlePart
+	{
+		uint16_t x, y, z;
+		uint8_t kind, number;
+	} OABattlePart;
+
+	// A map part that moves: a door between open and closed, or a part that falls.
+	typedef struct OAMovingPart
+	{
+		float position[3];
+		int32_t kind, number;
+		float open; // 0 closed to 1 open; always 0 for what falls
+	} OAMovingPart;
+
+	enum OABody
+	{
+		OA_STANDING,
+		OA_FLYING,
+		OA_KNEELING,
+		OA_PRONE,
+		OA_JUMPING,
+		OA_THROWING,
+		OA_DOWNED,
+		OA_DEAD
+	};
+
+	enum OAHand
+	{
+		OA_AT_EASE,
+		OA_AIMING,
+		OA_FIRING
+	};
+
+	enum OAGait
+	{
+		OA_STILL,
+		OA_WALK,
+		OA_RUN,
+		OA_STRAFE,
+		OA_BACKWARD,
+		OA_BRAINSUCK
+	};
+
+	typedef struct OABattleUnit
+	{
+		const char *type;      // AGENTTYPE_*
+		const char *look;      // the picture set of its body, which tells variants apart
+		const char *armour[5]; // body, helmet, left arm, right arm, legs: AEQUIPMENTTYPE_* or null
+		const char *item;      // in its hands: AEQUIPMENTTYPE_* or null
+		float position[3], facing;              // the feet; radians clockwise from north
+		int32_t body, nextBody, hand, nextHand; // OABody, OAHand
+		float bodyDone, handDone;               // how far the change is, 0 to 1
+		int32_t gait;                           // OAGait
+		float stride;                           // place in the walking cycle, 0 to 1
+		float aim;                              // radians above level
+		float phase;                            // keeps idle units out of step
+		float ground;                           // height of its shadow; negative for none
+		int32_t large, cloaked, lift;           // lift: on a lift, whose beam must not hide it
+		int32_t drawn;                          // written by the renderer: OADrawn
+	} OABattleUnit;
+
+	typedef struct OABattleItem
+	{
+		const char *type; // AEQUIPMENTTYPE_*
+		float position[3], facing;
+		int32_t drawn; // written by the renderer: OADrawn
+	} OABattleItem;
+
+	enum OACloudKind
+	{
+		OA_FIRE,
+		OA_SMOKE,
+		OA_BLAST
+	};
+
+	typedef struct OACloud
+	{
+		int32_t kind; // OACloudKind
+		float position[3], radius, color[3], alpha;
+		float age; // 0 to 1 of its life
+		float seed;
+	} OACloud;
+
+	typedef struct OAShot
+	{
+		float from[3], to[3], color[3], width;
+	} OAShot;
+
+	typedef struct OABattleFrame
+	{
+		const char *tileset; // such as 01senate
+		int32_t size[3];     // of the map in tiles
+		const OABattlePart *parts;
+		int32_t partCount;
+		uint64_t revision; // changes with the parts
+		const OAMovingPart *moving;
+		int32_t movingCount;
+		OABattleUnit *units;
+		int32_t unitCount;
+		OABattleItem *items;
+		int32_t itemCount;
+		const OACloud *clouds;
+		int32_t cloudCount;
+		const OAShot *shots;
+		int32_t shotCount;
+		const OALight *lights;
+		int32_t lightCount;
+		// Orthographic, in degrees. 45, 30 and sqrt(2) reproduce the classic projection. The
+		// center is the point in the middle of the screen.
+		double yaw, pitch, scale, center[3];
+		int32_t level;       // draw the floors below this one
+		int32_t solo, walls; // only the top one of them; draw walls
+		int32_t width, height;
+		double seconds; // of the game's clock
+	} OABattleFrame;
+
+	typedef struct OABattleRendererV1
+	{
+		uint32_t frameSize, unitSize; // sizeof(OABattleFrame), sizeof(OABattleUnit)
+		void *(*create)(const char *modDirectory);
+		void (*destroy)(void *instance);
+		// Fill an opaque image of the frame's size. Return zero to have the game draw this frame
+		// in the classic view, with classic picking.
+		int (*scene)(void *instance, OABattleFrame *frame, OATileImage *image);
+	} OABattleRendererV1;
+
+	const OABattleRendererV1 *openapoc_battle_renderer_v1(void);
+
+#ifdef __cplusplus
+}
+#endif
