@@ -936,6 +936,7 @@ vec3 propSurface(vec3 paint) {
 ${casinoGLSL}
 // Clear panes on the reusable props: one even tint, with what stands behind them
 // easy to see. Only a slanting view turns them into a mirror.
+uniform float paneAlpha; // The alpha of its material
 vec4 clearPane(vec3 paint) {
     vec3 eye=vec3(angle.xy*angle.w,angle.z), n=normalize(smoothed);
     shadingNormal=n;
@@ -943,7 +944,7 @@ vec4 clearPane(vec3 paint) {
     lightSurface(paint); // Finds the sky exposure.
     float rim=pow(1.-clamp(dot(n,eye),0.,1.),5.);
     vec3 level=relit ? min(vec3(1.),mix(roomLight,skyLight,exposure)+.5*keyLight) : vec3(1.);
-    return vec4(mix(paint*level,roomMirror(reflect(-eye,n),.6),.3+.7*rim),.11+.6*rim);
+    return vec4(mix(paint*level,roomMirror(reflect(-eye,n),.6),.3+.7*rim),paneAlpha+.6*rim);
 }
 // Screens, lamps and light cones on the reusable props. Neighbors start at
 // different points in the cycle.
@@ -1796,7 +1797,7 @@ export function renderer(canvas) {
         }
         return uniforms;
     }
-    const names = ['pivot','axle','effect','clock','layered','under','oddGlass','evenGlass','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow','carpet','speckled','lampRoom','lampLight','lampGlow'];
+    const names = ['pivot','axle','effect','paneAlpha','clock','layered','under','oddGlass','evenGlass','source','skyDepth','relit','animated','profile','passView','skyLight','roomLight','keyLight','night','wet','glow','carpet','speckled','lampRoom','lampLight','lampGlow'];
     const caster = link(shadowFragment);
     let uniforms = link(fragment, vertex, names);
     // The still scene gets its shot light in the composite. Leave the walk
@@ -2907,6 +2908,7 @@ export function renderer(canvas) {
                 for (const batch of moving) {
                     const {motion}=batch;
                     if (motion.kind!==kind) continue;
+                    if (clear) gl.uniform1f(uniforms.paneAlpha,motion.alpha);
                     if (kind==='spin') {
                         gl.uniform3fv(uniforms.pivot,motion.pivot);
                         gl.uniform3fv(uniforms.axle,motion.axis);
