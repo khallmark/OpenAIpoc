@@ -34,7 +34,8 @@ const materials = Object.fromEntries(Object.entries({
 
 // Pieces wanted per part. They shrink together to stay inside the budget.
 const wanted = {wood: 5, streaked: 5, slab: 6, carpet: 6, wall: 6, panel: 6, rail: 6, fill: 10, metal: 4, glass: 6, fitting: 5};
-const TIMBER = [.56,.41,.26], RUBBLE = [.36,.34,.31], PLASTER = [.55,.53,.47], DUST = [.47,.44,.40], STEEL = [.30,.31,.33], RUST = [.30,.17,.10];
+// Paint for faces that have none of their own.
+const RUBBLE = [.36,.34,.31], DUST = [.47,.44,.40], RUST = [.30,.17,.10];
 // How much of each a blast throws clear. The rest goes down with the floor.
 const thrown = {wood: .3, streaked: .3, panel: .35, rail: .3, wall: .3, carpet: .1, slab: .08, fill: .06, metal: .45, glass: .6, fitting: .45};
 const timber = new Set(['wood', 'streaked']), masonry = new Set(['slab', 'carpet', 'wall', 'rail', 'fill']);
@@ -45,13 +46,9 @@ const mix = (a, b, k) => a.map((v, i) => v+(b[i]-v)*k);
 // Seconds a heap takes to spread once something lands on it.
 const SETTLE = .4;
 
-// How many versions of each mesh there are, in the order shapes() lists them.
-const pools = {board: 4, block: 4, clad: 3, grit: 2, sliver: 2, bed: 3, end: 3, side: 2, lip: 3, strip: 2, shard: 2, cloth: 2};
-const first = {};
-Object.entries(pools).reduce((n, [name, count]) => (first[name] = n, n+count), 0);
-const pick = (name, rand) => first[name]+Math.floor(rand()*pools[name]);
-// How the shader paints each: grit, wood grain, or smooth.
-const GRIT = 0, WOOD = 1, SMOOTH = 2;
+// How many versions of each piece ../models/glb/debris.glb holds, named kind_n.
+export const versions = {board: 4, block: 4, plaster: 4, clad: 3, grit: 2, crumb: 2, sliver: 2, bed: 3, end: 3, side: 2, lip: 3, strip: 2, rod: 2, shard: 2, cloth: 2};
+const pick = (name, rand) => `${name}_${Math.floor(rand()*versions[name])}`;
 
 // Column i is where the piece's own axis i points, in physical units.
 function turned([a, b, c]) {
@@ -83,57 +80,57 @@ function fracture(part, name, count, rand, boards) {
     const at = [part.x*24, part.y*24, part.z*20], face = part.kind===1 ? 0 : part.kind===2 ? 1 : 2;
     const box = (lo, hi, rest) => ({lo: lo.map((v, i) => v+at[i]), hi: hi.map((v, i) => v+at[i]), face, ...rest});
     const whole = part.kind===0 ? [24,24,2] : face===0 ? [3,24,20] : face===1 ? [24,3,20] : [24,24,20];
-    const stone = (lo, hi, n, core, most) => crumble([box(lo, hi, {core, shape: 'block', look: GRIT})], n, rand)
+    const stone = (lo, hi, n, shape, most) => crumble([box(lo, hi, {shape})], n, rand)
         // Most of the mass ends up as small stones. Few large ones survive.
         .map(p => ({...p, size: 2.8+(most-2.8)*rand()**1.6}));
     // Loose bits too small to be worth a piece each travel as one handful.
-    const crumbs = (shape, core, radius) => {
+    const crumbs = (shape, radius) => {
         const middle = whole.map(v => v/2), r = radius*(.7+.6*rand());
-        return box(middle.map(v => v-.5), middle.map(v => v+.5), {shape, core, look: shape==='sliver' ? WOOD : GRIT, spread: [r, r*(.6+.4*rand()), 1.1+rand()]});
+        return box(middle.map(v => v-.5), middle.map(v => v+.5), {shape, spread: [r, r*(.6+.4*rand()), 1.1+rand()]});
     };
     // Thin things: bars, sheets, scraps and shards, anywhere in the part.
-    const thin = (n, shape, look, core, size) => Array.from({length: n}, () => {
+    const thin = (n, shape, size) => Array.from({length: n}, () => {
         const [l, w, h] = size(), mid = whole.map(v => v*(.2+.6*rand()));
-        return box(mid.map((v, i) => v-[l,w,h][i]/2/(i===2 ? RISE : 1)), mid.map((v, i) => v+[l,w,h][i]/2/(i===2 ? RISE : 1)), {shape, look, core, grain: 0});
+        return box(mid.map((v, i) => v-[l,w,h][i]/2/(i===2 ? RISE : 1)), mid.map((v, i) => v+[l,w,h][i]/2/(i===2 ? RISE : 1)), {shape, grain: 0});
     });
     if (count < 1) return [];
     if (timber.has(name)) {
         const solid = Math.max(1, count-1), grain = name==='wood' ? 0 : 1, across = 1-grain;
         // Three planks to a tile, as painted. Most split along the grain, never evenly.
         const planks = [0,1,2].sort((a, b) => (a*2+part.id)%3-(b*2+part.id)%3).map(i =>
-            box([0,0,1.5].with(across, i*8+.1), [24,24,2].with(across, i*8+7.9), {grain, core: TIMBER, shape: 'board', look: WOOD}));
+            box([0,0,1.5].with(across, i*8+.1), [24,24,2].with(across, i*8+7.9), {grain, shape: 'board'}));
         const boards = [];
         for (let i = 0; i < 3 && boards.length < solid; i++)
             boards.push(...(rand() < .75 ? cut(planks[i], across, .35+.3*rand()) : [planks[i]]).slice(0, solid-boards.length));
         for (let i = 0; i < boards.length; i++) if (rand() < .75) boards[i] = cut(boards[i], grain, .3+.55*rand())[rand() < .5 ? 0 : 1];
-        return count > 1 ? [...boards, crumbs('sliver', TIMBER, 7)] : boards;
+        return count > 1 ? [...boards, crumbs('sliver', 7)] : boards;
     }
     if (name==='panel' || name==='rail') {
         const along = 1-face, reach = v => face===0 ? [3,24,v] : [24,3,v];
         const low = name==='rail' ? 1 : Math.max(1, Math.floor(count/2)), from = name==='rail' ? RAIL[0] : 2, high = RAIL[1]-from;
         const boards = Array.from({length: low}, (_, i) =>
-            box([0,0,from+high*i/low].with(face, 2.1), reach(from+high*(i+.75)/low), {grain: along, core: TIMBER, shape: 'board', look: WOOD}));
+            box([0,0,from+high*i/low].with(face, 2.1), reach(from+high*(i+.75)/low), {grain: along, shape: 'board'}));
         for (let i = 0; i < boards.length; i++) if (rand() < .7) boards[i] = cut(boards[i], along, .35+.5*rand())[rand() < .5 ? 0 : 1];
         const rest = count-low, loose = rest > 1 ? 1 : 0, below = name==='rail' ? Math.floor((rest-loose)*2/3) : 0;
-        return [...boards, ...(below ? stone([0,0,0], reach(RAIL[0]), below, PLASTER, 8) : []),
-            ...(rest-loose-below > 0 ? stone([0,0,RAIL[1]], reach(20), rest-loose-below, PLASTER, 8) : []), ...(loose ? [crumbs('grit', PLASTER, 6)] : [])];
+        return [...boards, ...(below ? stone([0,0,0], reach(RAIL[0]), below, 'plaster', 8) : []),
+            ...(rest-loose-below > 0 ? stone([0,0,RAIL[1]], reach(20), rest-loose-below, 'plaster', 8) : []), ...(loose ? [crumbs('crumb', 6)] : [])];
     }
     // A grating or plate floor buckles into sheets, with a few bars torn loose.
-    if (name==='metal' && part.kind===0) return thin(count, 'strip', SMOOTH, STEEL, () => rand() < .3 ? [8+12*rand(), .9, .9] : [8+8*rand(), 5+5*rand(), .5]);
-    if (name==='metal') return thin(count, 'strip', SMOOTH, STEEL, () => rand() < .65 ? [7+13*rand(), .9, .9] : [5+7*rand(), 3+3*rand(), .5]);
-    if (name==='glass') return thin(count, 'shard', SMOOTH, [.62,.76,.78], () => [2+5*rand(), 1.5+3*rand(), .3]);
-    if (name==='fitting') return thin(count, 'strip', SMOOTH, STEEL, () => [3+8*rand()**1.5, 2+3.5*rand(), .5+.8*rand()]);
+    if (name==='metal' && part.kind===0) return thin(count, 'strip', () => rand() < .3 ? [8+12*rand(), .9, .9] : [8+8*rand(), 5+5*rand(), .5]);
+    if (name==='metal') return thin(count, 'strip', () => rand() < .65 ? [7+13*rand(), .9, .9] : [5+7*rand(), 3+3*rand(), .5]);
+    if (name==='glass') return thin(count, 'shard', () => [2+5*rand(), 1.5+3*rand(), .3]);
+    if (name==='fitting') return thin(count, 'strip', () => [3+8*rand()**1.5, 2+3.5*rand(), .5+.8*rand()]);
     // Carpet tears into limp scraps. The slab below it is ordinary rubble.
-    const scraps = name==='carpet' ? thin(Math.min(2, count-1), 'cloth', SMOOTH, [.25,.28,.36], () => [6+6*rand(), 5+4*rand(), 1.6]) : [];
-    const left = count-scraps.length, handfuls = left > 3 ? 2 : left > 1 ? 1 : 0, core = name==='wall' ? PLASTER : RUBBLE;
+    const scraps = name==='carpet' ? thin(Math.min(2, count-1), 'cloth', () => [6+6*rand(), 5+4*rand(), 1.6]) : [];
+    const left = count-scraps.length, handfuls = left > 3 ? 2 : left > 1 ? 1 : 0, plastered = name==='wall';
     // Some of the concrete comes down with its floorboards still on.
     const clad = boards ? Math.min(2, Math.floor((left-handfuls)/3)) : 0;
-    const faced = crumble(clad ? [box([0,0,16.5], [24,24,20], {core: TIMBER, shape: 'clad', look: WOOD, paint: boards})] : [], clad, rand).map(p => ({...p, size: 8+7*rand()}));
-    const blocks = stone([0,0,0], clad ? [24,24,16] : whole, left-handfuls-clad, core, name==='fill' ? 11 : 9).map(p => name==='carpet' ? {...p, paint: RUBBLE} : p);
+    const faced = crumble(clad ? [box([0,0,16.5], [24,24,20], {shape: 'clad', paint: boards})] : [], clad, rand).map(p => ({...p, size: 8+7*rand()}));
+    const blocks = stone([0,0,0], clad ? [24,24,16] : whole, left-handfuls-clad, plastered ? 'plaster' : 'block', name==='fill' ? 11 : 9).map(p => name==='carpet' ? {...p, paint: RUBBLE} : p);
     // Now and then a length of the steel that ran through the slab.
-    const bars = name==='fill' && rand() < .6 ? thin(1, 'strip', SMOOTH, RUST, () => [9+11*rand(), .5, .5]).map(p => ({...p, paint: RUST})) : [];
+    const bars = name==='fill' && rand() < .6 ? thin(1, 'rod', () => [9+11*rand(), .5, .5]).map(p => ({...p, paint: RUST})) : [];
     if (bars.length) blocks.pop();
-    return [...bars, ...faced, ...blocks, ...scraps, ...Array.from({length: handfuls}, () => crumbs('grit', core, name==='fill' ? 9 : 7))];
+    return [...bars, ...faced, ...blocks, ...scraps, ...Array.from({length: handfuls}, () => crumbs(plastered ? 'crumb' : 'grit', name==='fill' ? 9 : 7))];
 }
 
 // The average paint on the outer face of a piece, from the part's own sprite.
@@ -258,8 +255,8 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
         }
         const spin = [0, 0, rand()*6.3];
         // It sinks out of sight with the floor that carried it.
-        add({part: i, material: 'bed', shape: pick('bed', rand), half: [17.5+3*rand(), 17.5+3*rand(), height], order: [0,1,2], flip: [1,1,1], look: GRIT,
-            legs: [{t, life: 0, from: at, to: at, turn: spin, spin}], end: under.until, piles, scale: [.05, 1], hot: 0, paint: DUST, core: RUBBLE.map(v => v*.8), seed: rand()*50});
+        add({part: i, material: 'bed', shape: pick('bed', rand), half: [17.5+3*rand(), 17.5+3*rand(), height], order: [0,1,2], flip: [1,1,1],
+            legs: [{t, life: 0, from: at, to: at, turn: spin, spin}], end: under.until, piles, scale: [.05, 1], hot: 0, paint: DUST, shade: .8});
     }
     // A floor that still stands beside a new hole keeps a broken lip.
     for (const {part: i, t} of timeline.removals) for (const [axis, sign] of parts[i].kind ? [] : [[0,-1],[0,1],[1,-1],[1,1]]) {
@@ -275,9 +272,9 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
         const thick = (w.cell(parts[beside].x, parts[beside].y, part.z-1) || []).some(n => material(n)==='fill') ? 3.5 : 1;
         from[2] += 1.96-thick;
         const half = axis ? [12, deep, thick*RISE] : [deep, 12, thick*RISE], legs = [{t, life: 0, from, to: from, turn, spin: turn}];
-        add({part: i, material: 'lip', shape: pick(kind, rand), half, order: [axis, 1-axis, 2], flip: [-sign, rand()<.5 ? 1 : -1, 1], look: boarded ? WOOD : GRIT, legs, end: until(beside),
+        add({part: i, material: 'lip', shape: pick(kind, rand), half, order: [axis, 1-axis, 2], flip: [-sign, rand()<.5 ? 1 : -1, 1], legs, end: until(beside),
             scale: [1, 1, t, 1], hot: 0, paint: paintOf(atlas, parts[beside].sprite, {lo: next, hi: next.map((v, k) => v+[24,24,2][k]), face: 2}, next),
-            core: boarded ? TIMBER : RUBBLE, seed: rand()*50});
+            shade: 1});
     }
 
     const total = timeline.removals.reduce((n, r) => n+wanted[material(r.part)], 0), share = Math.min(1, budget/total);
@@ -329,13 +326,13 @@ export function breakage(map, timeline, {set, atlas, limit = 1024}) {
                 }
                 tumble(legs, piece, half, from, turn, t+drop, push, rand, blast);
                 // Mesh axes: long pieces run along x and lie on z, blocks keep their painted face on z.
-                const up = piece.spread || piece.shape==='strip' || piece.shape==='shard' || piece.shape==='cloth' ? 2 : piece.grain===undefined ? piece.face : thin;
+                const up = piece.spread || piece.shape==='strip' || piece.shape==='rod' || piece.shape==='shard' || piece.shape==='cloth' ? 2 : piece.grain===undefined ? piece.face : thin;
                 const along = piece.grain ?? (up+1)%3, side = 3-up-along;
                 const paint = piece.spread ? DUST : piece.paint ?? paintOf(atlas, part.sprite, piece, origin);
-                add({part: i, material: name, shape: pick(piece.shape, rand), half: cutHalf, order: [along, side, up], flip: [1, (along+1)%3===side ? 1 : -1, 1], legs, look: piece.look,
+                add({part: i, material: name, shape: pick(piece.shape, rand), half: cutHalf, order: [along, side, up], flip: [1, (along+1)%3===side ? 1 : -1, 1], legs,
                     // Handfuls spread out as they land. Sections fall whole, then shatter.
                     scale: piece.spread ? [.2, 1, t+drop, .4] : [1, keep, t+drop, .14],
-                    hot: blast ? .3 : 0, paint: mix(paint, DUST, .08+.22*rand()).map(((k) => v => v*k)(.72+.3*rand())), core: piece.core.map(((k) => v => v*k)(.75+.3*rand())), seed: rand()*50});
+                    hot: blast ? .3 : 0, paint: mix(paint, DUST, .08+.22*rand()).map(((k) => v => v*k)(.72+.3*rand())), shade: .75+.15*(rand()+rand())});
             }
         }
         start = next;
@@ -359,190 +356,8 @@ export function loose(pieces, t, cut) {
         const [small, full, when, over] = p.scale, size = small+(full-small)*(p.piles ? grown(p.piles, t) : Math.max(0, Math.min(1, (t-when)/over)));
         const axes = turned(mix(leg.turn, leg.spin, k));
         const placed = p.order.map((axis, i) => axes[axis].map((v, n) => v*p.half[axis]*(p.piles && i<2 ? 1 : size)*p.flip[i]/(n===2 ? RISE : 1)));
-        out.push({shape: p.shape, at, axes: placed, paint: p.paint, core: p.core, look: p.look, seed: p.seed,
+        out.push({shape: p.shape, at, axes: placed, paint: p.paint, shade: p.shade,
             glow: p.hot*Math.max(0, 1-(t-p.legs[0].t)*1.4)});
     }
     return out;
 }
-
-// Unit meshes from -1 to 1: position, normal, and how much of the inside shows.
-function mesh(build) {
-    const out = [];
-    build((a, b, c, d, inside) => {
-        for (const [p, q, r] of [[a,b,c],[a,c,d]]) {
-            const u = q.map((v, i) => v-p[i]), v = r.map((n, i) => n-p[i]);
-            const n = [u[1]*v[2]-u[2]*v[1], u[2]*v[0]-u[0]*v[2], u[0]*v[1]-u[1]*v[0]], l = Math.hypot(...n) || 1;
-            for (const s of [p,q,r]) out.push(...s, ...n.map(e => e/l), inside);
-        }
-    });
-    return out;
-}
-// Torn wood from `root` to near `tip`, across y0 to y1. Neighbouring fibres break at
-// about the same place, with a few long splinters, so it never looks like a comb.
-function splinters(quad, rand, root, tip, y0, y1, strands) {
-    const right = tip > root, face = (a, b, c, d, inside) => right ? quad(a, b, c, d, inside) : quad(d, c, b, a, inside);
-    const edges = Array.from({length: strands+1}, (_, i) => i/strands+(i && i<strands ? (rand()-.5)*.9/strands : 0));
-    let far = rand();
-    for (let i = 0; i < strands; i++) {
-        far = Math.max(.04, Math.min(.75, far+(rand()-.5)*.55));
-        const out = root+(tip-root)*(rand()<.22 ? .75+.25*rand() : far), a = y0+(y1-y0)*edges[i], b = y0+(y1-y0)*edges[i+1];
-        const m = a+(b-a)*(.2+.6*rand()), wide = (b-a)*(.08+.3*rand()), top = .2+.8*rand(), low = Math.max(-1, top-.3-.7*rand());
-        face([root,a,1], [out,m-wide,top], [out,m+wide,top], [root,b,1], .35);
-        face([root,b,-1], [out,m+wide,low], [out,m-wide,low], [root,a,-1], 1);
-        face([root,a,-1], [out,m-wide,low], [out,m-wide,top], [root,a,1], .9);
-        face([root,b,1], [out,m+wide,top], [out,m+wide,low], [root,b,-1], .9);
-        face([out,m-wide,low], [out,m+wide,low], [out,m+wide,top], [out,m-wide,top], 1);
-    }
-}
-function slats(quad, x0, x1, y0, y1) {
-    quad([x0,y0,1], [x1,y0,1], [x1,y1,1], [x0,y1,1], 0);
-    quad([x0,y1,-1], [x1,y1,-1], [x1,y0,-1], [x0,y0,-1], .5);
-    quad([x0,y0,-1], [x1,y0,-1], [x1,y0,1], [x0,y0,1], .4);
-    quad([x1,y1,-1], [x0,y1,-1], [x0,y1,1], [x1,y1,1], .4);
-}
-const board = seed => mesh(quad => {
-    const rand = random(seed), left = -.55-.35*rand(), right = .55+.35*rand();
-    slats(quad, left, right, -1, 1);
-    splinters(quad, rand, right, 1, -1, 1, 4);
-    splinters(quad, rand, left, -1, -1, 1, 4);
-});
-// Where floorboards snapped: three planks, each ending somewhere else.
-// `layered` puts them on the broken concrete they were laid on, marked by inside = 2.
-const layered = (build, seed) => mesh(quad => {
-    const squash = (at, by) => ([x, y, z]) => [x, y, at+by*z];
-    build((a, b, c, d, inside) => quad(...[a, b, c, d].map(squash(.9, .1)), inside), seed);
-    slabEdge((a, b, c, d) => quad(...[a, b, c, d].map(squash(-.1, .9)).map(([x, y, z]) => [x*.8, y, z]), 2), seed+1);
-});
-const boardEnds = (quad, seed) => {
-    const rand = random(seed);
-    for (let i = 0; i < 3; i++) {
-        const y0 = -1+i*2/3+.01, y1 = y0+.647, root = .02+.72*rand()**1.3;
-        slats(quad, -.12, root, y0, y1);
-        splinters(quad, rand, root, Math.min(1, root+.1+.3*rand()), y0, y1, 4);
-    }
-};
-// Alongside a board only stretches of the next one hold on, split along the grain.
-const boardSide = (quad, seed) => {
-    const rand = random(seed);
-    for (let y = -1+.15*rand(); y < .85;) {
-        const end = Math.min(1, y+.25+.6*rand()), wide = .25+.75*rand(), a = y+.12*rand(), b = end-.16*rand();
-        quad([-.1,y,1], [wide,a,.8], [wide*.7,b,.8], [-.1,end,1], .15);
-        quad([-.1,y,-1], [wide,a,-.6], [wide,a,.8], [-.1,y,1], 1);
-        quad([wide,a,-.6], [wide*.7,b,-.6], [wide*.7,b,.8], [wide,a,.8], 1);
-        quad([wide*.7,b,-.6], [-.1,end,-1], [-.1,end,1], [wide*.7,b,.8], 1);
-        y = end+.05+.35*rand();
-    }
-};
-// A broken slab edge: jagged on top, and undercut below.
-const slabEdge = (quad, seed) => {
-    const rand = random(seed), n = 11, line = Array.from({length: n+1}, (_, i) => {
-        const x = i===0 || i===n ? .12+.2*rand() : .08+.92*rand()**1.7;
-        return {y: -1+2*(i+(i && i<n ? (rand()-.5)*.7 : 0))/n, x, low: x*(.3+.9*rand()), mid: x*(.8+.4*rand())};
-    });
-    for (let i = 0; i < n; i++) {
-        const a = line[i], b = line[i+1];
-        quad([-.1,a.y,1], [a.x,a.y,1], [b.x,b.y,1], [-.1,b.y,1], .1);
-        quad([a.mid,a.y,.1], [b.mid,b.y,.1], [b.x,b.y,1], [a.x,a.y,1], .9);
-        quad([a.low,a.y,-1], [b.low,b.y,-1], [b.mid,b.y,.1], [a.mid,a.y,.1], 1);
-    }
-};
-// Small loose bits lying around a point, denser in the middle.
-const handful = (seed, count, long) => mesh(quad => {
-    const rand = random(seed);
-    for (let i = 0; i < count; i++) {
-        const a = rand()*2*Math.PI, r = rand()**.8, x = Math.cos(a)*r, y = Math.sin(a)*r, turn = rand()*Math.PI;
-        const l = long ? .1+.3*rand() : .05+.13*rand()**2, wide = long ? .012+.03*rand() : l*(.5+.5*rand()), h = long ? .25+.3*rand() : .3+.7*rand()*l/.18, shade = rand();
-        const p = (u, v, z) => [x+(u*Math.cos(turn)*l-v*Math.sin(turn)*wide), y+(u*Math.sin(turn)*l+v*Math.cos(turn)*wide), z];
-        const base = [p(-1,-.6,0), p(.7,-1,0), p(1,.5,0), p(-.5,1,0)], top = [p(-.6,-.4,h), p(.5,-.6,h*.8), p(.6,.3,h*.9), p(-.4,.6,h*.7)];
-        quad(...top, shade);
-        for (let k = 0; k < 4; k++) quad(base[k], base[(k+1)%4], top[(k+1)%4], top[k], shade);
-    }
-});
-// What a broken slab leaves: stones of every size heaped on fines, most of them
-// small. Lengths are in units for a heap 19 wide and 7 high.
-const heap = seed => mesh(quad => {
-    const rand = random(seed), n = 9, lobes = [rand()*6, rand()*6];
-    const height = (x, y) => {
-        const a = Math.atan2(y, x), edge = .86+.1*Math.sin(3*a+lobes[0])+.06*Math.sin(5*a+lobes[1]);
-        return Math.max(0, 1-(Math.hypot(x, y)/edge)**3);
-    };
-    const grid = Array.from({length: n+1}, (_, i) => Array.from({length: n+1}, (_, j) => {
-        const x = 2*(i+(rand()-.5)*.6)/n-1, y = 2*(j+(rand()-.5)*.6)/n-1, h = height(x, y);
-        return [x, y, h ? h*(.42+.2*rand()) : -.1];
-    }));
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) quad(grid[i][j], grid[i+1][j], grid[i+1][j+1], grid[i][j+1], 1);
-    for (let i = 0; i < 150; i++) {
-        const a = rand()*2*Math.PI, d = Math.sqrt(rand())*1.02, x = Math.cos(a)*d, y = Math.sin(a)*d;
-        const size = .45+2.7*rand()**3.2, axes = turned([rand()*6.3, rand()*6.3, rand()*6.3]), shape = [size, size*(.55+.4*rand()), size*(.4+.4*rand())];
-        const z = height(x, y)*(.42+.4*rand())+size*.35/7, shade = .15+.8*rand();
-        const at = [0,1,2,3,4,5,6,7].map(c => {
-            const p = [c&1 ? 1 : -1, c&2 ? 1 : -1, c&4 ? 1 : -1].map((v, k) => v*shape[k]*(.62+.38*rand()));
-            const q = [0,1,2].map(k => axes[0][k]*p[0]+axes[1][k]*p[1]+axes[2][k]*p[2]);
-            return [x+q[0]/19, y+q[1]/19, z+q[2]/7];
-        });
-        for (const [p, q, u, v] of [[1,3,7,5],[0,4,6,2],[2,6,7,3],[0,1,5,4],[4,5,7,6],[0,2,3,1]]) quad(at[p], at[q], at[u], at[v], shade);
-    }
-});
-// Sheet metal and bars, kinked where they gave way.
-const strip = seed => mesh(quad => {
-    const rand = random(seed), bends = [[-1,0], [-.45+.3*rand(),.4+rand()*1.6], [.25+.3*rand(),-.2+rand()], [1,rand()*1.8]];
-    for (let i = 0; i < 3; i++) {
-        const [a, u] = bends[i], [b, v] = bends[i+1];
-        quad([a,-1,u+1], [b,-1,v+1], [b,1,v+1], [a,1,u+1], 0);
-        quad([a,1,u-1], [b,1,v-1], [b,-1,v-1], [a,-1,u-1], .6);
-        quad([a,-1,u-1], [b,-1,v-1], [b,-1,v+1], [a,-1,u+1], .3);
-        quad([b,1,v-1], [a,1,u-1], [a,1,u+1], [b,1,v+1], .3);
-    }
-    quad([1,-1,bends[3][1]-1], [1,1,bends[3][1]-1], [1,1,bends[3][1]+1], [1,-1,bends[3][1]+1], 1);
-    quad([-1,1,-1], [-1,-1,-1], [-1,-1,1], [-1,1,1], 1);
-});
-const shard = seed => mesh(quad => {
-    const rand = random(seed), p = [[-1,-.7+.5*rand()], [.2+.6*rand(),-1], [1,.1+.5*rand()], [-.4+.4*rand(),1]];
-    quad(...p.map(([x, y]) => [x,y,1]), 0);
-    quad(...[...p].reverse().map(([x, y]) => [x,y,-1]), .2);
-    for (let i = 0; i < 4; i++) { const a = p[i], b = p[(i+1)%4]; quad([...a,-1], [...b,-1], [...b,1], [...a,1], .8); }
-});
-// A limp scrap that follows the bumps below it, with a torn outline.
-const cloth = seed => mesh(quad => {
-    const rand = random(seed), n = 5, grid = Array.from({length: n+1}, (_, i) => Array.from({length: n+1}, (_, j) => {
-        const pull = i===0 || j===0 || i===n || j===n ? .72+.28*rand() : 1, x = (2*i/n-1)*pull, y = (2*j/n-1)*pull;
-        return [x, y, -.6+.9*Math.sin(x*2.3+seed)*Math.sin(y*2.9+seed*2)+.5*rand()];
-    }));
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) quad(grid[i][j], grid[i+1][j], grid[i+1][j+1], grid[i][j+1], 0);
-});
-// A block with two dressed faces, on z, and broken sides. Few, large facets keep
-// it angular: rounder shapes read as pebbles.
-const rock = (quad, seed) => {
-    const rand = random(seed), n = 7, ring = [], heights = [-1, -.15+.4*rand(), 1];
-    // Walk the outline of a square, pulling some points in to break it.
-    for (let i = 0; i < n; i++) {
-        const a = (i+.15+.7*rand())/n*2*Math.PI, square = 1/Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
-        ring.push([Math.cos(a)*square, Math.sin(a)*square]);
-    }
-    const level = heights.map((z, k) => ring.map(([x, y]) => {
-        const pull = k===1 ? 1-.1*rand() : .74+.26*rand();
-        return [x*pull, y*pull, k===1 ? z+(rand()-.5)*.5 : z*(1-.22*rand()*rand())];
-    }));
-    for (let i = 0; i < n; i++) {
-        const j = (i+1)%n;
-        for (const k of [0,1]) quad(level[k][i], level[k][j], level[k+1][j], level[k+1][i], 1);
-        quad([0,0,1], level[2][i], level[2][j], [0,0,1], 0);
-        quad([0,0,-1], level[0][j], level[0][i], [0,0,-1], .4);
-    }
-};
-const block = seed => mesh(quad => rock(quad, seed));
-// The same, with a few boards on top that end at different places.
-const clad = seed => mesh(quad => {
-    const rand = random(seed);
-    rock((a, b, c, d) => quad(...[a, b, c, d].map(([x, y, z]) => [x, y, z*.84-.16]), 2), seed);
-    for (let i = 0; i < 2; i++) {
-        const y0 = -.86+i*.86+.015, y1 = y0+.83, x0 = -.45-.35*rand(), x1 = .45+.35*rand();
-        const lift = (a, b, c, d, inside) => quad(...[a, b, c, d].map(([x, y, z]) => [x, y, .84+.16*z]), inside);
-        slats(lift, x0, x1, y0, y1);
-        splinters(lift, rand, x1, Math.min(1.15, x1+.4), y0, y1, 5);
-        splinters(lift, rand, x0, Math.max(-1.15, x0-.4), y0, y1, 5);
-    }
-});
-const builders = {board, block, clad, grit: seed => handful(seed, 15, false), sliver: seed => handful(seed, 11, true), bed: heap,
-    end: seed => layered(boardEnds, seed), side: seed => layered(boardSide, seed), lip: seed => mesh(quad => slabEdge(quad, seed)), strip, shard, cloth};
-export const shapes = () => Object.entries(pools).flatMap(([name, count]) => Array.from({length: count}, (_, i) => builders[name](5+i*18)));
