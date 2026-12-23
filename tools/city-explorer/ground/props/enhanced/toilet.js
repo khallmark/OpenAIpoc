@@ -1,8 +1,8 @@
 import {circle, relief} from './parts.js';
 import {pick} from './surface.js';
 
-// A pedestal pan with a rolled rim, a hinged seat and a raised lid.
-export function pan(k) {
+// A pedestal pan with a rolled rim, a hinged seat and a panelled high cistern with a pull chain.
+function toilet(k) {
     const oval=[1,1.15], bowl={at:[0,2.3],sides:12,squash:oval};
     // One smooth skin runs from the flared foot over the rolled rim into the trap.
     k.lathe([[3.05,0],[3.2,.12],[3.05,.32],[2.45,.85],[2.2,1.4],[2.3,2.1],[2.75,2.75],[3.45,3.35],[4,3.85],[4.35,4.25],
@@ -21,11 +21,7 @@ export function pan(k) {
         k.box([x-.55,-3.25,4.45],[x+.55,-2.3,4.75],'metal',.2);
         k.tube([[x-.5,-2.75,5.05],[x+.5,-2.75,5.05]],.32,'metal',8);
     }
-}
 
-// The pan under a panelled high cistern with a pull chain.
-function toilet(k) {
-    pan(k);
     // The cistern: a panelled tank under an overhanging lid with a lip.
     k.box([-4.3,-7.4,13.2],[4.3,-4.1,17.1],'tank',.5);
     relief(k,[-3.7,13.75],[3.7,16.55],[[0,-4.2],[0,-4.05],[.25,-3.92],[.55,-3.92],[.75,-4.02]],'tank');
@@ -36,11 +32,7 @@ function toilet(k) {
     k.tube([[0,-5.8,12.9],[0,-5.8,5],[0,-5.65,4.3],[0,-5.1,3.75],[0,-4.3,3.5],[0,-1.9,3.5]],.5,'pipe',6);
     k.tube([[0,-2.6,3.5],[0,-1.9,3.5]],.68,'pipe',8);
 
-    pullChain(k);
-}
-
-// The lever pivots on a boss and carries a chain of real links.
-export function pullChain(k) {
+    // The lever pivots on a boss and carries a chain of real links.
     k.tube([[4.1,-5.8,16.2],[4.5,-5.8,16.2]],.45,'chain',8);
     k.tube([[4.4,-5.8,16.2],[6.6,-5.8,16.25],[7,-5.8,16.05],[7,-5.8,15.75]],.2,'chain',6);
     for (let i=0;i<9;i++) {
