@@ -144,7 +144,10 @@ For reference frames, open the console and run `groundFx.load(7, 2)`, then
 
 In Dynamic light, [lamps.js](lamps.js) lists the sprites that are painted as a
 light source: wall lamps, sconces, floodlights, consoles, slot machines, magma
-and alien growths. Each one lights the room around it in its own color.
+and alien growths. Each one lights the room around it in its own color. The film
+studio's lamps and hanging spotlights throw a beam instead. `beams` gives each
+one its direction and the place of its lens. **Full ray tracing** follows the
+same beams, and paints Blender models from their own pictures.
 
 A map can hold over 1,700 lamps, so the viewer traces them once, when it
 first shows the map in Dynamic light, into a 3D texture with eight samples per tile. Walls, floors and solid
@@ -156,7 +159,8 @@ reach it best, counting shots, enhanced props and lamps.
 
 The list uses each tileset's own sprite numbers. Check it against the sprites if
 the atlas order changes. `node ground/lamps.test.mjs` checks shadows, doorways and
-relighting on made-up rooms. The native viewer doesn't use the lamps yet.
+relighting on made-up rooms. The native renderer bakes in the same list and
+traces it in `groundlighting.cpp`, so a change to the light belongs in both.
 
 ## What the layouts represent
 

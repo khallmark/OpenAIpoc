@@ -108,7 +108,18 @@ const kinds = {
     arcade: {color:[.8,.45,1], reach:3, power:.55, height:11, glow:.9, from:.55, cool:1, halo:.16},
     spores: {color:[.75,1,.4], reach:4, power:.75, height:9, glow:1},
     pod: {color:[.68,1,.42], reach:3.5, power:.5, height:8, glow:1},
-    plasma: {color:[.35,1,.95], reach:4.5, power:.9, height:10, glow:1}
+    plasma: {color:[.35,1,.95], reach:4.5, power:.9, height:10, glow:1},
+    fresnel: {color:[1,.84,.56], reach:7, power:1.9, height:15, glow:.3, from:.92, halo:.2, cone:46},
+    barndoor: {color:[1,.93,.76], reach:7, power:1.6, height:15, glow:.6, halo:.2, cone:42},
+    gel: {color:[.36,1,.7], reach:5.5, power:.45, height:4.5, glow:.6, halo:.1, cone:44}
+};
+
+// Studio lights throw a beam. Each sprite has its own direction, as a true vector
+// on the map, and a place on its tile where the middle would be off the lamp.
+// Kinds with a cone, in degrees from the axis to the edge, need an entry here.
+const beams = {
+    '50': {331:{aim:[.2,0,-.98], at:[7.8,6.9]}, 342:{aim:[0,.79,-.61], at:[12,13.5]}, 346:{aim:[.79,0,-.61], at:[13.5,12]},
+        352:{aim:[.98,0,-.21], at:[14.7,12]}, 353:{aim:[0,.98,-.21], at:[12,14.7]}}
 };
 
 // Local sprite numbers, which both GND formats share. Read off the original
@@ -150,7 +161,7 @@ const catalog = {
     '46': {magma:[67,68,69,70], spores:[82,96], pod:[172]},
     '47': {magma:[35,36,37,38], spores:[115,117,119,122,133], pod:[125,171]},
     '48': {acid:[56,57,58,59], plasma:[60,61,62,98,99,100,101,102,103]},
-    '50': {pink:[134], globe:[138], flood:[229,230,232,233,352,353], screen:[262]},
+    '50': {pink:[134], globe:[138], flood:[229,230,232,233], fresnel:[342,346], barndoor:[352,353], gel:[331], screen:[262]},
     '51': {fire:[134]},
     '52': {fire:[104]},
     '53': {fire:[125]},
@@ -165,7 +176,7 @@ const catalog = {
 export function lampSprites(setId) {
     const found = new Map();
     for (const [kind, sprites] of Object.entries(catalog[setId.slice(0,2)] ?? {}))
-        for (const sprite of sprites) found.set(sprite, kinds[kind]);
+        for (const sprite of sprites) found.set(sprite, {...kinds[kind], ...beams[setId.slice(0,2)]?.[sprite]});
     return found;
 }
 
@@ -183,10 +194,22 @@ export function findLamps(setId, [w, h, d], cells) {
     if (sprites.size) for (let i = 0; i < cells.length; i += 4) {
         const [x, y, z, c] = cells.subarray(i, i+4), lamp = sprites.get(c>>3), kind = c&3;
         if (!lamp || x >= w || y >= h || z >= d) continue;
-        lamps.push({position:[(x+(kind===1 ? .2 : .5))*24, (y+(kind===2 ? .2 : .5))*24, z*20+lamp.height],
-            color:lamp.color, radius:lamp.reach*24, intensity:lamp.power, halo:lamp.halo ?? .34});
+        const [u, v] = lamp.at ?? [kind===1 ? 4.8 : 12, kind===2 ? 4.8 : 12];
+        lamps.push({position:[x*24+u, y*24+v, z*20+lamp.height],
+            color:lamp.color, radius:lamp.reach*24, intensity:lamp.power, halo:lamp.halo ?? .34,
+            ...(lamp.aim && {aim:lamp.aim, edge:Math.cos(lamp.cone*Math.PI/180)})});
     }
     return lamps;
+}
+
+// How much of a lamp's light goes toward a point: all of it inside the beam,
+// none past its edge, and all around for a lamp without one.
+export function beamAt({position, aim, edge}, at) {
+    if (!aim) return 1;
+    const way = at.map((v, k) => (v-position[k])*(k === 2 ? 1.633 : 1));
+    const along = way.reduce((sum, v, k) => sum+v*aim[k], 0)/(Math.hypot(...way) || 1);
+    const t = Math.max(0, Math.min(1, 2*(along-edge)/(1-edge)));
+    return t*t*(3-2*t);
 }
 
 // Close all six sides of a tile filled by a solid block. Lamps the original
@@ -239,14 +262,17 @@ export const detail = 2;
 export function traceLamps(size, stops, lamps) {
     const [w, h, d] = size.map(n => n*detail), step = [24/detail, 24/detail, 20/detail];
     const light = new Float32Array(w*h*d*3);
-    for (const {position, color, radius, intensity} of lamps) {
+    for (const lamp of lamps) {
+        const {position, color, radius, intensity} = lamp;
         const low = position.map((p, k) => Math.max(0, Math.floor((p-radius/(k === 2 ? 1.633 : 1))/step[k])));
         const high = position.map((p, k) => Math.min([w,h,d][k]-1, Math.floor((p+radius/(k === 2 ? 1.633 : 1))/step[k])));
         for (let z = low[2]; z <= high[2]; z++) for (let y = low[1]; y <= high[1]; y++) for (let x = low[0]; x <= high[0]; x++) {
             const at = [(x+.5)*step[0], (y+.5)*step[1], (z+.5)*step[2]];
             const far = Math.hypot(at[0]-position[0], at[1]-position[1], 1.633*(at[2]-position[2]))/radius;
             if (far >= 1) continue;
-            const power = intensity*(1-far)**2*clearPath(size, stops, position, at);
+            const sent = intensity*(1-far)**2*beamAt(lamp, at);
+            if (sent < .003) continue;
+            const power = sent*clearPath(size, stops, position, at);
             if (power < .003) continue;
             const j = 3*(x+w*(y+h*z));
             for (let k = 0; k < 3; k++) light[j+k] += color[k]*power;

@@ -71,7 +71,7 @@ if (ground) {
         for (let id = 1; id <= 58; id++) {
             const set = String(id).padStart(2,'0'), table = glowTable(set);
             for (const [sprite, l] of lampSprites(set)) {
-                sources.push(`{${id},${sprite},${l.height},${l.reach*24},${l.power},${l.halo ?? .34},{${l.color}},{${table.slice(sprite*4,sprite*4+4)}}}`);
+                sources.push(`{${id},${sprite},${l.height},${l.reach*24},${l.power},${l.halo ?? .34},{${l.color}},{${l.at ?? [0,0]}},{${l.aim ?? [0,0,0]}},${l.aim ? Math.cos(l.cone*Math.PI/180) : -2},{${table.slice(sprite*4,sprite*4+4)}}}`);
             }
         }
         const curves = Object.keys(shells).flatMap(key => Array.from({length:shells[key].last+1}, (_,i) => {
@@ -80,7 +80,7 @@ if (ground) {
         }).filter(Boolean));
         extra += `constexpr struct Shell { int set,sprite; float shape[3]; } curves[]={${curves}};
             constexpr int haloSlices=${haloSlices};
-            constexpr struct LampType { int set,sprite,height; double radius,power,halo,color[3]; unsigned char glow[4]; } lampTypes[]={${sources}};
+            constexpr struct LampType { int set,sprite; double height,radius,power,halo,color[3],at[2],aim[3],edge; unsigned char glow[4]; } lampTypes[]={${sources}};
             constexpr int paneIds[][2]={${Object.entries(windowSprites).flatMap(([key,ids])=>ids.map(i=>`{${parseInt(key)},${i}}`))}};
             constexpr int carpets[][5]={${Object.entries(carpetSprites).map(([key,ids])=>`{${parseInt(key)},${[0,1,2,3].map(i=>(ids[i]??-1)+1)}}`)}};\n`;
         const rows = lights.map(

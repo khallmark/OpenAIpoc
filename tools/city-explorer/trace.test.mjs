@@ -61,4 +61,7 @@ test('each tile lists its strongest lamps and makes up for the rest', () => {
     assert.equal(tile(3,1,0)[8],1);
     const crowd=lampGrid(size,[...lamps,lamp(12,156,1)]), at=12*(9*6);
     assert.ok(Math.abs(crowd[at+8]-(LAMPS+1)/LAMPS)<1e-6);
+    // A beam along +X reaches the tiles it faces, and none behind it.
+    const aimed=lampGrid(size,[{...lamp(108,84,1),aim:[1,0,0],edge:.7}]), lit=x=>aimed[12*(x+9*3)];
+    assert.deepEqual([0,2,4,5,6].map(lit),[0,0,1,1,1]);
 });
