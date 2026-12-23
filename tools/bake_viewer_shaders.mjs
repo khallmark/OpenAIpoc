@@ -194,8 +194,18 @@ void main(){
         // Only the depth pass needs to know: the city then lights the pixels that are left.
         shaders.cityDepth = `#version 300 es
 precision highp float;
+precision highp usampler3D;
 in vec3 world;
+uniform usampler3D gone;
+uniform bool pierced;
+uniform vec3 toward;
+uint cell(vec3 at){return texelFetch(gone,clamp(ivec3(floor(at/vec3(32,32,16))),ivec3(0),ivec3(99,99,9)),0).r;}
 void main(){
+ // A surface belongs to the cell just behind it, or to the one in front when seen from inside.
+ if(pierced){
+  uint behind=cell(world-.5*toward);
+  if(behind==2u || (behind==0u && cell(world+.5*toward)==2u))discard;
+ }
  float beyond=gl_FragCoord.z*10000./64.;
  if(beyond<1. && world.z>21. && beyond<fract(52.983*fract(dot(floor(gl_FragCoord.xy),vec2(.0671106,.00583715)))))discard;
 }`;

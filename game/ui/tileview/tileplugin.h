@@ -60,7 +60,7 @@ class TilePlugin
   public:
 	struct SceneCount
 	{
-		int vehicles = 0, models = 0, sprites = 0, lights = 0;
+		int vehicles = 0, models = 0, sprites = 0, lights = 0, falling = 0;
 	};
 	// How the 3D view is lit. The palettes are the city's fixed ones, not the fading one.
 	struct SceneLook

@@ -902,6 +902,32 @@ void main(){
 		return same;
 	}
 
+	// Leave out the cells that are gone. Returns whether that changed.
+	std::vector<uint8_t> gone;
+	GLuint goneCells = 0;
+	bool pierce(const std::vector<uint8_t> &now)
+	{
+		if (now == gone)
+			return false;
+		const bool any = std::find(now.begin(), now.end(), 2) != now.end();
+		if (any)
+		{
+			if (!goneCells)
+				goneCells = texture(8, GL_TEXTURE_3D, GL_NEAREST);
+			glActiveTexture(GL_TEXTURE8);
+			glBindTexture(GL_TEXTURE_3D, goneCells);
+			glTexImage3D(GL_TEXTURE_3D, 0, GL_R8UI, 100, 100, 10, 0, GL_RED_INTEGER,
+			             GL_UNSIGNED_BYTE, now.data());
+			glActiveTexture(GL_TEXTURE0);
+		}
+		glUseProgram(nearest);
+		glUniform1i(glGetUniformLocation(nearest, "gone"), 8);
+		glUniform1i(glGetUniformLocation(nearest, "pierced"), any);
+		glUseProgram(program);
+		gone = now;
+		return true;
+	}
+
 	// Find the nearest surface of each pixel first, so that the costly light is worked out
 	// once. Of two in one plane the first wins, as it would without this.
 	void lay(const CityCamera &camera, const Area *part = nullptr)
@@ -909,6 +935,8 @@ void main(){
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 		glUseProgram(nearest);
 		look(nearest, camera, viewport, false);
+		const auto toward = camera.toward();
+		glUniform3f(glGetUniformLocation(nearest, "toward"), toward.x, toward.y, toward.z);
 		std::swap(program, nearest);
 		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 		draw(&camera, false, nullptr, 0, nullptr, part);
@@ -1178,7 +1206,8 @@ bool CityGL::renderCraft(int model, int facing, double bank, double pitch, Vec2<
 bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> size,
                     const std::vector<Colour> &palette, Colour *pixels, Settings settings)
 {
-	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish, opaque] = settings;
+	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish, opaque, gone] =
+	    settings;
 	if (mesh.scene.swatches.empty() && mesh.scene.atlas.size() != atlasWidth * atlasHeight)
 		return false;
 	RestoreContext restore;
@@ -1199,8 +1228,8 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 	if (light && !s.beginLit(size))
 		return false;
 #ifdef CITY_DEPTH
-	const bool painted = s.paint(mesh, palette, dusk);
-	const bool same = s.seen(camera, size, focus, light, dusk) && !painted;
+	const bool painted = s.paint(mesh, palette, dusk), pierced = gone && s.pierce(*gone);
+	const bool same = s.seen(camera, size, focus, light, dusk) && !painted && !pierced;
 #else
 	s.paint(mesh, palette, dusk);
 #endif
