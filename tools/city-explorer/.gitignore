@@ -53,6 +53,7 @@
 !/models/
 /models/*
 !/models/legacy-weapons.glb
+!/models/effects.glb
 !/models/*.md
 !/models/*.mjs
 !/models/*.js
