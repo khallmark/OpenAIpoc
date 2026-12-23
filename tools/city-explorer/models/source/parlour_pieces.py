@@ -70,7 +70,7 @@ def domed_lamp():
     rim = look.new("rim.trim", 0x4A62B4, 0.25, 0.2, bevel=0)
     globe = look.new("globe.visor", 0x277678, 0.15, vary=(0x1D5F5C, 0.35, 0.6), bevel=0)
     cap = look.new("cap.paint", 0x456DCF, 0.2, bevel=0)
-    pane = look.new("dome.glass", 0x9CCBF4, 0.06, alpha=0.28, bevel=0)
+    rib = look.new("rib.paint", 0x9CCBF4, 0.12, bevel=0)
     m = Mesh("lamp")
     m.box((-5, -5, 0.3), (5, 5, 13.7), dark, 0.05)
     # Each corner is a bundle of three square posts.
@@ -83,8 +83,11 @@ def domed_lamp():
         m.box((s * 5.15 - 0.3, -0.7, 0.5), (s * 5.15 + 0.3, 0.7, 13.4), strip, 0.08)
     m.lathe([(13.6, 6.8), (14.6, 6.95), (15.0, 6.7), (15.0, 6.3), (14.4, 6.1), (14.3, 1.0)], rim, axis="z", sides=24)
     m.lathe([(14.2, 5.0), (17.6, 5.2), (19.4, 4.9), (21.0, 4.0), (22.1, 2.5), (22.5, 0.8)], globe, axis="z", sides=20)
-    dome = [(14.7, 6.45), (22.4, 6.45)] + [(22.4 + 6.45 * sin(t), 6.45 * cos(t)) for t in (0.35, 0.7, 1.02)]
-    m.lathe(dome, pane, axis="z", sides=24, caps=False)
+    # The maps draw glass solid, so ribs mark the dome and leave the globe in view.
+    arc = [(6.45 * cos(t), 22.4 + 6.45 * sin(t)) for t in (0.35, 0.7, 1.02)]
+    for i in range(8):
+        a = (i + 0.5) * TAU / 8
+        m.tube([(r * cos(a), r * sin(a), z) for r, z in [(6.45, 14.7), (6.45, 22.4)] + arc], 0.16, rib, sides=5)
     m.lathe([(27.75, 3.55), (28.45, 2.6), (28.9, 1.4), (29.05, 0.5)], cap, axis="z", sides=20)
     finish(m)
 
@@ -103,6 +106,6 @@ MODELS = {
     "cocktail-table": entry(cocktail, ["06F101"], "metal vessel: read as an ice bucket", "underside"),
     "pink-lamp-table": entry(reading_lamp, ["06F6"], "far sides", "bulb"),
     "filing-drawer": entry(filing_drawer, ["11F69"], "back", "knob: the sprite shows a small round mark"),
-    "domed-lamp": entry(domed_lamp, ["15F246", "21F162"], "far sides", "underside"),
+    "domed-lamp": entry(domed_lamp, ["15F246", "21F162"], "far sides", "underside", "ribs: they stand in for a clear dome"),
     "stoppered-jar": entry(jar, ["04F17"], "underside"),
 }
