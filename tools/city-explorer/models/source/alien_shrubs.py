@@ -82,7 +82,7 @@ def sack(R):
     m, F = Growth(R), fresh(R)
     rows = [(1.7, 6.5), (2.2, 8.4), (4, 10.2), (6.2, 10.9), (8.6, 10.3), (11, 8.3), (13.2, 5.8), (15, 3.8), (16.6, 3.0)]
     skin = hide(f"{R}.sack.skin", 0x1C7474, 0.24, dark=0x0C4038, light=0x78B4CC, size=0.18, depth=0.10, shade=(12, 1, 0x0E5434))
-    slit = lamp(f"{R}.slit.glow", 0xC8EE5C)
+    slit = lamp(f"{R}.slit.glow", 0xC8E63C, 0.6)
     m.growth(rows, 32, skin, lobes=lambda a, i: 1 + 0.03 * cos(8 * a) * (1 if 0 < i < 7 else 0), ends=(False, False))
     frill(m, F, (12, 12), 15.8, 6.8, 3.9, 8, 3)
     for i in range(8):
