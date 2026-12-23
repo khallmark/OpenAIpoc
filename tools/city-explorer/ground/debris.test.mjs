@@ -15,7 +15,7 @@ function open(id) {
 }
 const police = open('02');
 const fights = [[1,42], [2,42], [2,7], [2,8], [3,42]].map(([level, seed]) =>
-    ({level, plain: stage(police.map, {...police, level, seed})}));
+    ({level, seed, plain: stage(police.map, {...police, level, seed})}));
 const all = [-Infinity, Infinity];
 
 test('the look changes only what is drawn of the debris', () => {
@@ -70,6 +70,18 @@ test('pieces start inside their part and settle on something that stands', () =>
             const gap = z-Math.max(0, ...near.filter(top => top <= z));
             assert(gap < 14, `a piece floats ${gap.toFixed(1)} above the floor at ${[x,y,z]}`);
         }
+    }
+});
+
+test('the order parts are drawn in changes nothing but their slots', () => {
+    const slots = police.map.instances, instances = slots.slice(), last = slots.length/4-1;
+    for (let i = 0; i <= last; i++) instances.set(slots.subarray(4*i, 4*i+4), 4*(last-i));
+    const map = {...police.map, instances};
+    for (const {level, seed, plain} of fights) {
+        const other = stage(map, {...police, level, seed}), {pieces} = breakage(map, other, police);
+        assert.deepEqual(other.debris, plain.debris);
+        assert.deepEqual(other.removals.map(r => ({...r, part: last-r.part})), plain.removals);
+        assert.deepEqual(pieces.map(p => ({...p, part: last-p.part})), breakage(police.map, plain, police).pieces);
     }
 });
 
