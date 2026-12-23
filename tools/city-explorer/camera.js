@@ -27,7 +27,7 @@ function draw(moving=false,scale=1){
  if(fit)s=fitScale();
  range?.refresh();
  const lights=battleOn?stageCity():[];
- sceneLight=cityLight(sunHour,raining,range?.active?range.lights:lights);
+ sceneLight=cityLight(sunHour,raining,range?.active?[...range.lights,...lights.filter(l=>l.aura)]:lights);
  bakeSun(sceneLight,lastBake);
  const animated=moving&&(flying||playing);
  const budget=tracing()?1100000:window.touchGPU?(animated?360000:1600000):(animated?720000:3600000);
@@ -165,11 +165,13 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving){
  if(traced){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   cityPath??=lab.cityLab(gl,trial.state,{instances,tube:tubeMaterial,fragment:fs(false),lampSlots});
-  const drawn=cityPath.draw({camera:[X,Y,Z,angle,tilt,s],size:[w,h],viewport:[pixelWidth,pixelHeight],light:sceneLight,targets});
+  const drawn=cityPath.draw({camera:[X,Y,Z,angle,tilt,s],size:[w,h],viewport:[pixelWidth,pixelHeight],light:sceneLight,targets,fields:battleOn?battleShells():[]});
+  remastered?.trace(drawn?cityPath.mirror:null);
   gl.useProgram(program);
   // Without the tracer, show the picture the viewer already has.
   if(!drawn){flightZoom=focal;reflectScene(moving)}
   if(battleOn)drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
+  remastered?.trace(null);
   if(drawn&&sceneLight.night)bloom(.6*sceneLight.night);
   repaintWeather();
  }else if(reflective){flightZoom=focal;reflectScene(moving);repaintWeather()}
