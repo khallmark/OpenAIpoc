@@ -136,7 +136,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  if(moving && !battleOn && !lightingPass && sunHour!==null && !style && picture.hidden && $('mesh')?.getAttribute('aria-pressed')!=='true'){
   activeProgram=travelProgram;gl.useProgram(activeProgram);
  }
- if(surfaceLook){
+ if(surfaceLook?.numbers){
   // The craft borrow this unit.
   gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,surfaceLook.numbers);gl.activeTexture(gl.TEXTURE0);
  }
@@ -371,9 +371,8 @@ $('dusk').onclick=()=>{
  art?.adopt(atlas,reliefMap,atlasWidth,atlasHeight,{keep:1,solid:true});update();
 };
 // Vanilla lights the original paint by its color. Enhanced knows what each
-// surface is made of. The private page has no material files, and the Alien
-// Dimension already names its own. Its hidden buttons keep the city's choice.
-$('looks').parentElement.hidden=!sharedShapes||!!sites;
+// surface is made of. The private page has no material files.
+$('looks').parentElement.hidden=!sharedShapes;
 let nextLook,changingLook=false;
 async function chooseLook(name){
  const buttons=[...$('looks').children];
@@ -550,10 +549,7 @@ const repaintWeather=window.study(sites?'alien':true,(hour,pass,rain)=>{
  if(scrubbing && !flying){update();return}
  if(!queued){queued=true;requestAnimationFrame(()=>{if(queued)draw()})}
 },stormFrame,params,openLab);
-if(params.get('look')==='enhanced'&&sharedShapes){
- if(sites)for(const button of $('looks').children)button.setAttribute('aria-pressed',button.dataset.look==='enhanced');
- else chooseLook('enhanced');
-}
+if(params.get('look')==='enhanced'&&sharedShapes)chooseLook('enhanced');
 if(url.searchParams.has('bench'))window.renderStudy=h=>{if(h!==undefined)sunHour=h;draw()};
 const requested=url.searchParams.get('mode');
 // ?battle=seed&t=seconds&cam=wide|close|crash|free opens a reproducible frame.

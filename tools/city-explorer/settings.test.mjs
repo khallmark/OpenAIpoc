@@ -49,6 +49,7 @@ test('settings survive every kind of map change',{timeout:600000},async()=>{
 
         await leave("destinations.alien.click()");
         await until(`document.title==='Alien Dimension' && document.querySelector('#loading').hidden && window.lab?.state.undither && document.querySelector('#lights').getAttribute('aria-pressed')==='false'`,'the Alien Dimension');
+        await enhanced();
         assert.deepEqual(await read(),chosen,'City to Alien Dimension');
         // Noon is the usual hour here but not in the city, so it must travel.
         await page.run(`{const time=document.querySelector('#amount');time.value=12;time.oninput();

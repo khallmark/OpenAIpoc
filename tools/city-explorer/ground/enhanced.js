@@ -6,7 +6,7 @@ import {clip, tall} from './shapes.js';
 import {kinds} from './props/enhanced/index.js';
 
 // Walls and floors use the same list, see ../materials.
-export const materials=names.slice(1,-1);
+export const materials=names.slice(1,names.indexOf('light'));
 const code=Object.fromEntries(materials.map((name,i)=>[name,i]));
 
 // How open each point is: the share of short rays over the surface that clear
