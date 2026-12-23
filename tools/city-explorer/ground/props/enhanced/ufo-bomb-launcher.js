@@ -2,7 +2,8 @@
 // toward +x. Closed, the cover lies over the cradle; open, both tip upward.
 import {circle} from './parts.js';
 import {tall} from '../../shapes.js';
-import {hide, hides, skin, slice} from './ufo-parts.js';
+import {hide, hides, row, skin} from './ufo-parts.js';
+import {multiBomb} from './ufo-devices.js';
 
 const mirror=draw=>[-1,1].forEach(draw);
 
@@ -30,6 +31,7 @@ function cradle(k,[x,z],tilt) {
         band(k,0,7,8,1.1);
         band(k,33,39,7.4,1);
         mirror(m=>k.tube([[4,m*6.6,-4.4],[36,m*6.2,-4]],.8,'steel',4));
+        k.within(([a,b,h])=>[29+b,-a,h*tall],()=>multiBomb.draw(k,10,10.4));
     });
 }
 
@@ -70,23 +72,19 @@ function open(k) {
 }
 
 const bodies={closed,open};
-const draw=(k,{state,cell})=>cell ? slice(k,'bomb launcher '+state,bodies[state],cell) : k.within(([x,y,z])=>[x-48,y-12,z],()=>bodies[state](k));
-// Sprites in map order along one axis, from tile `first` of floor `z`.
-const row=(axis,tags,z=0,first=0)=>Object.fromEntries(tags.map((tag,i)=>[tag,axis==='x' ? [first+i,0,z] : [0,first+i,z]]));
-const piece=(tag,i)=>({cells:{[tag]:[0,0,0]},at:[0,0,0],shape:{state:'closed',cell:[i,0,0]}});
+const upper=(axis,low,high,first=0)=>({...row(axis,low),...row(axis,high,1,axis==='x' ? [first,0] : [0,first])});
 
 export default {
     name:'Hull bomb launcher',
-    placed:70,
+    placed:34,
     copies:[
         {cells:row('x',['55F219','55F218','55F217','55F216']),at:[48,12,0],yaw:180,shape:{state:'closed'}},
-        // UFO 5 and UFO 8 share the last sprite of the one that points to +x.
-        ...['55F211','55F210','55F209','55F208'].map(piece),...['58F222','58F221','58F220'].map(piece),
-        {cells:{...row('y',['55F237','55F236','55F235','55F234']),...row('y',['55F233','55F232','55F231'],1,1)},at:[12,48,0],yaw:270,shape:{state:'open'}},
-        {cells:{...row('y',['55F251','55F250','55F249','55F248']),...row('y',['55F247','55F246','55F245'],1)},at:[12,48,0],yaw:90,shape:{state:'open'}},
-        {cells:{...row('x',['58F229','58F228','58F227','58F226']),...row('x',['58F225','58F224','58F223'],1)},at:[48,12,0],shape:{state:'open'}},
+        {cells:row('x',['55F211','55F210','55F209','55F208']),at:[48,12,0],shape:{state:'closed'},swaps:{'58F222':'55F211','58F221':'55F210','58F220':'55F209'}},
+        {cells:upper('y',['55F237','55F236','55F235','55F234'],['55F233','55F232','55F231'],1),at:[12,48,0],yaw:270,shape:{state:'open'}},
+        {cells:upper('y',['55F251','55F250','55F249','55F248'],['55F247','55F246','55F245']),at:[12,48,0],yaw:90,shape:{state:'open'}},
+        {cells:upper('x',['58F229','58F228','58F227','58F226'],['58F225','58F224','58F223']),at:[48,12,0],shape:{state:'open'}},
     ],
-    look:{...hides,hide:203,rust:89,steel:28,bolt:234,chrome:234,plate:236,dark:243},
-    surface:key=>key in hides ? 'leather' : key==='chrome' ? 'chrome' : key==='dark' ? 'matte' : 'steel',
-    build:draw,
+    look:{...multiBomb.look,...hides,hide:203,rust:89,steel:28,bolt:234,chrome:234,plate:236,dark:243},
+    surface:key=>key in multiBomb.look ? multiBomb.surface(key) : key in hides ? 'leather' : key==='chrome' ? 'chrome' : key==='dark' ? 'matte' : 'steel',
+    build:(k,{state})=>k.within(([x,y,z])=>[x-48,y-12,z],()=>bodies[state](k)),
 };
