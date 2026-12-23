@@ -557,8 +557,10 @@ layout(location=2) out vec4 surfaceTraits;
 // the slope of the wall, where the painted bars step down every second texel.
 float barsAt(vec2 at, float footprint) {
     vec2 size=vec2(textureSize(atlas,0)), way=vec2(1.,abs(normal.x)>abs(normal.y) ? -.5 : .5)/size;
-    float lod=log2(max(1.,footprint)), filled=0.;
-    for (float i=-.75;i<1.;i+=.5) filled+=.25*textureLod(atlas,at+way*i,lod).a;
+    float lod=log2(max(1.,footprint));
+    // Written out, since a loop here costs a Mac 2.5 ms a frame while the camera turns.
+    float filled=.25*(textureLod(atlas,at-way*.75,lod).a+textureLod(atlas,at-way*.25,lod).a+
+        textureLod(atlas,at+way*.25,lod).a+textureLod(atlas,at+way*.75,lod).a);
     return smoothstep(-1.,1.,(filled-.75)/max(.03,.2*footprint));
 }
 #define framed(atlas,at,lod) (known>0 && textureSize(atlas,0).x==2048 ? barsAt(at,exp2(lod)) : framed(atlas,at,lod))
@@ -601,18 +603,22 @@ vec3 surfaceLight(vec3 paint, vec3 even, vec3 key, float direct, vec3 lamps) {
     rgb=toDisplay(rgb);
     return rgb-.6*max(rgb-.94,vec3(0.));
 }
+#else
+const int known=0;
 #endif
 float vividOf(vec3 paint) {
     float hi=max(paint.r,max(paint.g,paint.b)), lo=min(paint.r,min(paint.g,paint.b));
     return smoothstep(.3,.55,hi-lo)*smoothstep(.5,.85,hi);
 }
-vec3 lightSurface(vec3 paint) {
+// A shader compiler copies this into every place that calls it. Named materials make
+// it long, so only one place in shade() asks for them. The others pass 0, which drops
+// that part again.
+vec3 lightMaterial(vec3 paint, int number) {
     vec3 albedo=paint;
-    bool guess=true, lifted=true;
+    bool guess=number==0, lifted=true;
 #ifdef SURFACES
-    guess=known==0;
     // The lift dims bright paint, which chrome needs. Painted lights show their own.
-    lifted=known!=3 && known!=17;
+    lifted=number!=3 && number!=17;
 #endif
     if(relit && finish==0 && !glazing && lifted){
         // Name the mip level. An automatic one also reads the neighboring
@@ -634,7 +640,7 @@ vec3 lightSurface(vec3 paint) {
     vec3 keyColor=vec3(.36,.29,.19);
     float glass=smoothstep(.16,.44,paint.b-paint.r)*smoothstep(.25,.6,paint.b);
 #ifdef SURFACES
-    if (!guess) glass=known==10 ? 1. : 0.;
+    if (!guess) glass=number==10 ? 1. : 0.;
 #endif
     float sheen=0.;
     if (relit) {
@@ -649,7 +655,7 @@ vec3 lightSurface(vec3 paint) {
         float pool=puddles(world.xy)*level;
 #ifdef SURFACES
         // Grass and leaves get wet, but the water sinks in.
-        if (known==14 || known==16) pool=0.;
+        if (number==14 || number==16) pool=0.;
 #endif
         // Organic alien floors glisten without rain.
         float soak=profile==2 ? .55*level*(.35+.65*pool) : wet*exposure*(glazing ? 0. : 1.-glass);
@@ -704,7 +710,7 @@ vec3 lightSurface(vec3 paint) {
         if (relit) rgb=mix(rgb,min(vec3(1.),albedo*1.4+.08),lampShine(sprite,albedo)*min(1.,glow));
 #endif
         // Alien and craft lights keep the glow and pulse of the composite pass.
-        if (relit && known==17 && (profile==2 || profile==3)) {
+        if (relit && number==17 && (profile==2 || profile==3)) {
             emission=vividOf(paint)*(profile==2 ? 1. : .7);
             rgb=mix(rgb,paint*(1.+.4*glow),emission*glow*.55);
         }
@@ -740,6 +746,7 @@ vec3 lightSurface(vec3 paint) {
     }
     return mix(rgb,paint,lamp);
 }
+vec3 lightSurface(vec3 paint) { return lightMaterial(paint,0); }
 // Let the sprite supply the patina, not a second fixed reflection. The
 // bright ceiling strips slide along the ridges as the viewer turns.
 vec3 columnFinish(vec3 paint) {
@@ -1028,24 +1035,24 @@ void shade() {
         }
         if (pixel.a<.5) discard;
     }
-    if (frames && (cutout!=0 || metal==3 || framed(atlas,coord/size,log2(max(.001,span*(size.x/2048.))))<.9)) discard;
+    if (frames) {
+        if (cutout!=0 || metal==3) discard;
+        if (framed(atlas,coord/size,log2(max(.001,span*(size.x/2048.))))<.9) discard;
+    }
     if (mesh) { color=vec4(lightSurface(vec3(.65,.72,.78)),1.); return; }
     // The debug passes show these parts like any other surface.
     if (effect>0 && effect<4 && passView==0) { color=propLight(pixel.rgb); return; }
     if (coating>=0) { color=vec4(propSurface(coating==15 ? textureLod(atlas,coord/size,0.).rgb : pixel.rgb),1.); return; }
-    if (finish>512) { color=vec4(lightSurface(pixel.rgb),1.); return; }
     if (finish<0) { color=vec4(liftFinish(pixel.rgb),1.); return; }
-    if (finish>0 && finish<=255) {
-        float detail=1.-smoothstep(.2,1.,length(fwidth(world)));
-        color=vec4(lightSurface(material(pixel.rgb,detail)),1.);
-        return;
-    }
     float footprint=span*(size.x/2048.);
+    // Plain shapes have one ink all over, and nothing to filter.
+    bool inked=finish>512 || (finish>0 && finish<=255);
     // An unframed pane has nothing to draw but its color. Projecting its
     // dithered sprite would repeat stray specks and filler on every tile.
-    bool plain=tint!=vec3(0.);
-    vec3 rgb=plain ? tint : textureLod(atlas,coord/size,log2(max(.001,footprint))).rgb;
-    if (!plain && footprint<1.) {
+    bool plain=tint!=vec3(0.) && !inked;
+    vec3 rgb=plain ? tint : inked ? pixel.rgb : textureLod(atlas,coord/size,log2(max(.001,footprint))).rgb;
+    if (inked && finish<=255) rgb=material(rgb,1.-smoothstep(.2,1.,length(fwidth(world))));
+    if (!plain && !inked && footprint<1.) {
         vec3 near;
         if (slab.x>=0. && size.x==2048.) {
             // Edge reconstruction joins woven speckle into diagonal streaks.
@@ -1055,8 +1062,9 @@ void shade() {
         } else near=reconstruct(coord);
         rgb=mix(near,rgb,smoothstep(.4,1.,footprint));
     }
-    color=vec4(finish>255 ? columnFinish(rgb) : lightSurface(rgb),1.);
-    if (glazing && cutout==0) {
+    if (finish>255 && !inked) color=vec4(columnFinish(rgb),1.);
+    else color=vec4(lightMaterial(rgb,known),1.);
+    if (glazing && cutout==0 && !inked) {
         float facing=clamp(dot(normal,vec3(angle.xy*angle.w,angle.z)),0.,1.);
         float rim=pow(1.-facing,3.);
         vec3 sky=vec3(.62,.83,1.);

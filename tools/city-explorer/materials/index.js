@@ -1,6 +1,7 @@
 // What the game's surfaces are made of, one file per material. Each holds:
 //   finish  roughness, mirror at the center, metal, velvet edge
-//   detail  GLSL for fine grain, see detailGLSL in ../surface-light.js
+//   grain   GLSL that places the grain inside a solid, see detailGLSL in ../surface-light.js
+//   detail  GLSL for fine detail, see the same
 //   inks    the palette entries that mean this material on plain City shapes
 //   ground  Battlescape pictures by art tag, see ground/assemble.py
 //   lamps   the lit inks of Battlescape pictures whose wall may belong to another file

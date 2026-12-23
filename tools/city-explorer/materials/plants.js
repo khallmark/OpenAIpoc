@@ -2,12 +2,16 @@
 // Bare earth has the finish of stone: dull, dry and gritty.
 export default {
     finish: {foliage: [.92,.01,0,.08], leaf: [.42,.05,0,.12]},
-    detail: {
+    grain: {
         // Tufts, with single blades between them. The art already paints the flecks. A
         // tuft is wide enough to stay longer than near, until it is two pixels across.
         foliage: `
-        float tuft=grain3(p*.5), blade=grain3(p*2.1);
-        paint*=1.+.24*(tuft-.5)*(1.-smoothstep(1.,2.2,length(fwidth(p))))+.24*(blade-.5)*near;`
+        at=mat3(p*.5,p*2.1,vec3(0.));
+        shows=vec3(1.-smoothstep(1.,2.2,wide),near,0.);`
+    },
+    detail: {
+        foliage: `
+        paint*=1.+.24*(grain.x-.5)*shows.x+.24*(grain.y-.5)*near;`
     },
     inks: {foliage: '41-51 160-171'},
     ground: {
