@@ -27,9 +27,8 @@ export default {
         // sirius_temple.py
         {name:'Temple brazier',placed:100,copies:[one('36F109','temple-brazier-bowl'),one('36F110','temple-brazier-pyramid')]},
         {name:'Thorn spire',placed:42,model:'thorn-spire',copies:[one('36F111')]},
-        // port_ribbons.py
-        {name:'Ribbon sculpture',placed:68,copies:['monolith','cane','swan','spike','lyre','knot','seven','loop']
-            .map((shape,i)=>one(`08F${172+i}`,`port-ribbon-${shape}`))},
+        // port_numbers.py, the Space Port's gates 1 to 8
+        {name:'Port number',placed:68,copies:[1,2,3,4,5,6,7,8].map(n=>one(`08F${171+n}`,`port-number-${n}`))},
         // winged_statues.py
         {name:'Winged statue',placed:11,copies:[one('28F201','winged-statue-landing'),one('28F203','winged-statue-seated')]},
         // film_monsters.py. The dragon hangs in the air.
