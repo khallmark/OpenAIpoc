@@ -271,7 +271,7 @@ bool leftOut(){
  if(sunk==0.)return world.z>shown()+.01;
  // Halls and domes are hollow, and keep their roofs.
  if(building(column.z>0.?column.xy:world.xy)>0.)return false;
- // A tube, a bridge, a tree or a lamp over open ground would only cover the street. Low walls
+ // A tube, a tree or a lamp over open ground would only cover the street. Low walls
  // around the lots reach up to 30 and have nothing below them.
  return world.z>30.1 && textureLod(voxels,vec3(world.xy/3200.,2.5/24.),0.).r>.5 &&
         textureLod(voxels,vec3(world.xy/3200.,3.5/24.),0.).r<.25;

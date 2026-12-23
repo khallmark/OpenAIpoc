@@ -672,6 +672,9 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	for (int i = 0; i < 10000; i++)
 		if (int mass = input.mass[i])
 			tops[i] = lowest[mass];
+	// Cars drive on a bridge and one can see below it, so it stays whole: nothing is this high.
+	for (int tile : input.bridges)
+		tops[tile] = 160;
 	const auto bytes = [](const Palette &colours)
 	{ return reinterpret_cast<const uint8_t *>(colours.colours.data()); };
 	const auto &time = state.gameTime;

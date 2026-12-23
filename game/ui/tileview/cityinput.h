@@ -17,6 +17,8 @@ struct CityInput
 	// of the city wall counts as a building.
 	std::vector<int> mass;
 	std::vector<bool> walls; // the catalogue's pieces of city wall
+	// The tiles of 100 x 100 with a road on pillars, or a ramp up to one.
+	std::vector<int> bridges;
 	// A part of the city is in the air. The layout leaves it out.
 	bool falling = false;
 	bool update(const GameState &state);

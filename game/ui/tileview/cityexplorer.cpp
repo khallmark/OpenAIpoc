@@ -138,6 +138,15 @@ bool CityInput::update(const GameState &state)
 		            {bounds.p0.x - 20, bounds.p0.y - 20, bounds.p1.x - 20, bounds.p1.y - 20});
 	}
 	findMasses();
+	for (int p = 10000; p < 100000; p++)
+	{
+		// The tiles of cityroads.cpp: two ramps, and decks with pillars or nothing below.
+		const int id = layout[p], below = layout[p - 10000];
+		const bool ramp = id == 54 || id == 55;
+		const bool deck = id == 31 || id == 32 || id == 34 || (id >= 39 && id <= 41);
+		if (ramp || (deck && (!below || below == 19)))
+			bridges.push_back(p % 10000);
+	}
 	return supported;
 }
 
