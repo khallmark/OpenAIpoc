@@ -1,9 +1,9 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample} from './battle.js';
-import {breakage, breaks, loose} from './debris.js';
-import {propModels} from './props.js';
-import {surfaceMap} from './surfaces.js';
+import {breakage, loose} from './debris.js';
+import {inks, modelsOf, propModels} from './props.js';
+import {loadModels} from './library.js';
 import {mountGround} from '../playground/ground.js';
 let range;
 
@@ -198,25 +198,29 @@ function climate(id) {
 // of. The camera, the floor and a running firefight all carry over.
 function dress() {
     props[look] ??= propModels(prepared, look);
-    gpu.setAtlas({...prepared, vertices: props[look].vertices, surfaces: look === 'enhanced' ? surfaceMap(prepared) : null});
-    if (look === 'enhanced' && breaks(prepared.set.id)) pieces ??= fetchPieces();
+    const {vertices, coat, coats} = props[look];
+    gpu.setAtlas({...prepared, vertices, coat, coats});
+    if (look === 'enhanced') fetchProps(prepared);
 }
-// What Enhanced breaks into, for the tilesets that need it. A fight without the
-// file shows its holes, but nothing lies in them.
-async function fetchPieces() {
-    try {
-        gpu.setPieces(await (await import('./pieces.js')).openPieces());
-        draw();
-    } catch (e) {
-        console.error('The broken pieces could not be loaded.', e);
-        note('Broken pieces could not be loaded. Reload the page to try again.');
-    }
+// Library models arrive after the map. Their places stay empty until then, and
+// when one cannot be loaded the page says so.
+async function fetchProps(wanted) {
+    const {added, failed} = await loadModels(modelsOf(wanted.set.id), inks);
+    if (prepared !== wanted) return;
+    if (added) delete props.enhanced;
+    if (look !== 'enhanced') return;
+    if (failed.length) error(Error(`Could not load ${failed.length} prop model${failed.length === 1 ? '' : 's'}, so ${failed.length === 1 ? 'its place is' : 'their places are'} empty. Reload to try again.`));
+    if (!added) return;
+    dress();
+    if (map) gpu.setMap(props[look].scene(map));
+    draw();
 }
 function chooseLook(name) {
     if (name === look) return;
     look = name;
     for (const button of $('looks').children) button.setAttribute('aria-pressed', button.dataset.look === look);
     if (!map) return;
+    $('message').hidden = true;
     dress();
     gpu.setMap(props[look].scene(map));
     keepPlace();
