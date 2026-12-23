@@ -263,6 +263,8 @@ const numbers=runs=>runs.split(' ').filter(Boolean).flatMap(run=>{
 export const remainsOf=set=>Object.entries(remains[set] ?? {}).map(([model,runs])=>[model,numbers(runs)]);
 /** The models of a tileset's heaps by kind of part: 1 and 2 for walls, 3 for the rest. */
 export const heapsOf=set=>heaps[set] ? {...(set<'51' && {1:wallHeaps,2:wallHeaps}),3:heaps[set].split(' ')} : {};
+/** Every rubble model, for the list on the Models page. */
+export const rubble=[...new Set([...Object.values(remains).flatMap(Object.keys),...wallHeaps,...Object.values(heaps).flatMap(list=>list.split(' '))])];
 /** The parts that fall when they are blown up, as the maps number them. */
 export const brittleOf=set=>new Set((brittle[set] ?? []).flatMap((runs,kind)=>numbers(runs).map(n=>n<<3|kind)));
 
