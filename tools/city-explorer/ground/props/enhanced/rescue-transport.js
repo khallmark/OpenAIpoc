@@ -1,5 +1,5 @@
 // The rescue craft from the city, parked nose first in its station. Its sprites have
-// the red and blue beacons the other way round, so it has a file of its own.
+// the red and blue beacons the other way round, so those two trade places here.
 import {grid} from './parts.js';
 
 const lower=`
@@ -38,7 +38,8 @@ const fins=[
 // so there the tips of the fins are cut off.
 export default {
     name:'Rescue Transport',
-    model:'rescue-transport-parked',
+    model:'rescue-transport',
+    exchange:['red.glow','blue.glow'],
     scale:11.8,
     placed:71,
     copies:[

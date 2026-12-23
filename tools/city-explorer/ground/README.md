@@ -255,7 +255,8 @@ the tiles of the whole. `build` is optional then, and adds shapes the file lacks
 as the cargo bed in `autotrans.js`. `library.js` reads the files after the map has
 loaded. Until then the object's place is empty, and the page says when a file could not
 be loaded. Parts without a picture that shine, such as lamps, keep the file's emission
-and roughness.
+and roughness. `exchange` names two such materials that trade places on the front half,
+for sprites that have a craft's beacons the other way round.
 
 Older kinds use `import_model.py`, which simplifies a GLB to a triangle budget and
 palette colors, and `props/enhanced/library.js`, which draws the result. New ones should

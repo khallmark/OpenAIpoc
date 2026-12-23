@@ -33,7 +33,7 @@ export function readModel(buffer) {
     const faces=[], materials=doc.materials.map(({name,emissiveFactor=[0,0,0],extensions,pbrMetallicRoughness:p={}})=>{
         const color=(p.baseColorFactor ?? [1,1,1]).slice(0,3), light=Math.max(...emissiveFactor)*(extensions?.KHR_materials_emissive_strength?.emissiveStrength ?? 1);
         // `shine` is how much light it gives off, in shares of its own color.
-        return {slot:name.split('.').at(-1),color,textured:p.baseColorTexture!==undefined,rough:p.roughnessFactor ?? 1,shine:light/Math.max(.001,...color)};
+        return {name:name.slice(name.indexOf('.')+1),slot:name.split('.').at(-1),color,textured:p.baseColorTexture!==undefined,rough:p.roughnessFactor ?? 1,shine:light/Math.max(.001,...color)};
     });
     // The library has y up and z ahead of the nose. Maps are mirrored.
     const turn=([x,y,z])=>[x,z,y];
@@ -155,10 +155,13 @@ export function arrange(ids) {
     return {side,layers,spots};
 }
 
-/** A model as a triangle list for enhanced.js, in its own units with z up. */
-export function modelFaces(id) {
-    const {faces,materials,coat}=modelOf(id);
-    return faces.map(({corners,material,ink})=>{
+/** A model as a triangle list for enhanced.js, in its own units with z up. The two
+ *  materials named in `exchange` trade places on the front half. */
+export function modelFaces(id, exchange=[]) {
+    const {faces,materials,coat}=modelOf(id), pair=exchange.map(name=>faces.find(f=>materials[f.material].name===name));
+    return faces.map(face=>{
+        const {corners}=face, ahead=corners.every(({at})=>at[1]>0), k=ahead ? pair.findIndex(f=>f?.material===face.material) : -1;
+        const {material,ink}=k<0 ? face : pair[1-k];
         const {slot,textured,rough,shine}=materials[material];
         return {corners,ink,rough,shine,coated:Boolean(coat && textured),surface:SURFACES[slot] ?? 'matte'};
     });
