@@ -140,6 +140,7 @@ precision highp float;
 in vec3 local, n, color, core;
 in float bare, glow, height;
 flat in float look, mark;
+uniform vec4 angle;
 out vec4 result;
 float hash(vec3 p) { return fract(sin(dot(p,vec3(127.1,311.7,74.7)))*43758.5453); }
 float noise(vec3 p) {
@@ -163,6 +164,11 @@ void main() {
     vec3 rgb=mix(color*(.84+.32*detail),(concrete ? vec3(.36,.34,.31) : core)*(.62+.76*detail),min(1.,bare));
     vec3 key=normalize(vec3(-.72,.46,1.633));
     rgb*=.5+.55*max(0.,dot(normalize(n),key))+.08*n.z;
+    if (look>2.5) {
+        // Bare metal and enamel catch the key light and a pale ceiling.
+        vec3 face=normalize(n), eye=vec3(angle.xy*angle.w,angle.z), ray=reflect(-eye,face);
+        rgb=rgb*.9+(.35*pow(max(0.,dot(face,normalize(key+eye))),24.)+.16*smoothstep(.2,.95,ray.z))*(1.-.6*min(1.,bare));
+    }
     rgb*=mix(.55,1.,smoothstep(-.5,4.,height));
     result=vec4(mix(rgb,vec3(1.,.6,.25)+color*.5,glow),1.);
 }`;
