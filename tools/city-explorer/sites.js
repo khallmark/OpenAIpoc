@@ -21,7 +21,7 @@ if(sites){
  siteCard=document.createElement('div');siteCard.id='site';siteCard.className='bar';siteCard.hidden=true;siteCard.setAttribute('role','status');
  siteCard.innerHTML='<div><strong></strong><br><small></small></div><button>Zoom to site</button><a>Open in Battlescape</a><button class="icon" aria-label="Close" title="Close">✕</button>';
  const [zoomTo,close]=siteCard.querySelectorAll('button');
- zoomTo.onclick=()=>jump('s'+selectedSite.id);close.onclick=()=>select(null);
+ zoomTo.onclick=()=>jump('s'+selectedSite.id);close.onclick=()=>{select(null);update()};
  siteCard.querySelector('a').onclick=()=>{
   // Go the way of the Battlescape link, which keeps this camera.
   destinations.battlescape.click();return false;
