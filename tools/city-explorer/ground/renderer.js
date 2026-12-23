@@ -677,7 +677,8 @@ vec3 lightMaterial(vec3 paint, int number) {
 #endif
         rgb=surfaceLight(paint,ambient,keyColor,direct,lamps);
         float white=smoothstep(.45,.85,dot(paint,vec3(.3,.59,.11)));
-        rgb-=max(rgb-max(paint,vec3(.82)),vec3(0.))*white;
+        // Pale stone is dull and stops at its own paint. The rest may shine a little.
+        rgb-=max(rgb-(number==11 ? paint : max(paint,vec3(.82))),vec3(0.))*white;
     }
 #endif
 #ifdef FIXED_LAMPS
