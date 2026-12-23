@@ -5,7 +5,7 @@ const TYPES={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array
 const WIDTH={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
 
 // The library's material slots, as materials and inks of the props. They color
-// what has no picture, such as a lamp, and what the ray tracers see.
+// what has no picture, such as a lamp.
 const SURFACES={plate:'steel',trim:'chrome',dark:'plastic',paint:'paint',suit:'fabric',grip:'plastic',visor:'glass',glass:'glass',
     glow:'glaze',skin:'matte',hide:'leather',vein:'leather',gill:'glaze',claw:'plastic'};
 
@@ -68,7 +68,7 @@ const lab=(r,g,b)=>{
     return [.2105*l+.7936*m-.0041*s,1.978*l-2.4286*m+.4506*s,.026*l+.7828*m-.8087*s];
 };
 
-// The nearest palette color of every face. The ray tracers paint props with it.
+// The nearest palette color of every face, for those without a picture.
 function inkFaces({faces,materials,coat},inks) {
     const table=Object.entries(inks).map(([i,rgb])=>[Number(i),lab(rgb>>16,rgb>>8&255,rgb&255)]), seen=new Map();
     const byte=v=>255*(v<=.0031308 ? v*12.92 : 1.055*v**(1/2.4)-.055);
