@@ -65,6 +65,7 @@ import baseEquipment from './group-base-equipment.js';
 import alienPlants from './group-alien-plants.js';
 import alienTubes from './group-alien-tubes.js';
 import ufoFittings from './group-ufo-fittings.js';
+import wallLamps from './group-wall-lamps.js';
 
 // Objects with no vanilla shape, one file per family. `runs` ties them to the
 // atlas like `packed` in props.js: the first index, then the tags that follow it.
@@ -73,7 +74,8 @@ export const families={
     smallRoom, counters, arcadeGym, shopStock, filmSets, statues,
     garden, escalators, examTables, bodies, fairground, robots,
     groundVehicles, machines, vats, ordnance, containers, beltGoods,
-    wreckage, cartons, baseEquipment, alienPlants, alienTubes, ufoFittings
+    wreckage, cartons, baseEquipment, alienPlants, alienTubes, ufoFittings,
+    wallLamps
 };
 export const groups=Object.values(families);
 
