@@ -56,6 +56,7 @@
 "devastator-cannon": {"date":"2026-12-22","commit":"24f2e660d3b11f2f0ce85959d3da8214e182f171","blob":"f4d8adbe8f4c10e0d9281956e167b57a5eed1e45"},
 "dimension-destabiliser": {"date":"2026-12-22","commit":"a05d1a4f9a04493932053288fedd580bb58302b3","blob":"35ee2460bd29d7e7ad4949a85ca18fbc94a455bc"},
 "dimension-force-field": {"date":"2026-12-22","commit":"a05d1a4f9a04493932053288fedd580bb58302b3","blob":"d481b70f3c9e1d88d92278e1639ac078afabbddb"},
+"dimension-gate": {"date":"2026-12-23","commit":"3b89e3321a7c8658ca400ed039083e85d8aeec10","blob":"9f2c812cd9410f6284c5d8eb0ddd2dbf52e4148c"},
 "dimension-missile": {"date":"2026-12-22","commit":"4aad269a4616efea81768309bd0e322c601d1cb9","blob":"22a3cdd2c773e0a87367f1e27c71175e42b10add"},
 "dimension-missile-launcher": {"date":"2026-12-22","commit":"e3349a1773dc847fceea70767e60488d210e21d7","blob":"292daf4a9723213c6b9992c35c22462fcc07f083"},
 "dimension-probe": {"date":"2026-12-22","commit":"6fc5e211c05b9a70633f022df1d7ab3abd841cef","blob":"7899579ae091726ccd421bac94aebcf8d49e4065"},
