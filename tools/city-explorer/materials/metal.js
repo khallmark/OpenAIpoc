@@ -18,8 +18,10 @@ export default {
         // and make walls dark and gray. Shots and lamps still mirror in full.
         chrome: `
         m.y*=.4;`,
+        // The sun spreads wide on it, instead of burning a white spot into a dome.
         gold: `
-        m.y*=.4;`
+        m.y*=.4;
+        m.x=.7;`
     },
     inks: {steel: '20-27', gold: '65-75'},
     ground: {
