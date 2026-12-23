@@ -867,6 +867,11 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		glUniform1i(glGetUniformLocation(caster, "casting"), 1);
 		glUseProgram(program);
 		glUniform1i(glGetUniformLocation(program, "sunDepth"), 1);
+		// The web viewer's library models have no pictures here. Their inputs still need the
+		// right types, or every draw fails.
+		glVertexAttribI4ui(7, 0, 0, 0, 0);
+		for (auto key : {"coatColor", "coatForm"})
+			glUniform1i(glGetUniformLocation(program, key), 15);
 		GLuint textures[2];
 		glGenTextures(2, textures);
 		glActiveTexture(GL_TEXTURE1);
