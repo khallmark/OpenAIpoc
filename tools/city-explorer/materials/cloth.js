@@ -18,6 +18,10 @@ export default {
         paint*=1.+.12*crease*near;
         m.x+=.12*crease*near;`
     },
+    // Speckled carpets keep each texel whole, since joining the specks makes streaks.
+    speckled: ['01G46 01G96 02G49 03G70 04G15 06G17 07G70 08G99-100 08G102-103 12G18 12G21 12G27 12G30 12G40-41 '+
+        '14G2 14G4 14G9 14G21 14G24 14G30 15G12-13 15G43 15G52 15G54 15G76-77 15G85 15G87 28G61-62 28G78 '+
+        '36G62-63 50G46-47 50G52-53 50G76'],
     ground: {
         // Woven floors, and the mats of the gyms. Dark copies belong to unlit rooms.
         'fabric':'01G40 01G46 01G96 01G113-114 02G49 03G70 04G15 06G17 06G74-76 07G70 08G30-37 08G80-87 08G99-100 08G102-103 '+
