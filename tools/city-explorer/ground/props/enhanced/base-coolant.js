@@ -127,7 +127,7 @@ function pump(k) {
     mirror(s=>k.loft([[17,10.2],[21,10],[23.4,7.4]].map(([y,z])=>[[36+s*3.8,y,z-3],[36+s*6.4,y,z-3],[36+s*6.4,y,z],[36+s*3.8,y,z]]),'steel'));
 }
 
-const tankLook={rim:120,coil:183,back:167,ring:205,dome:241,hub:205,label:159,pipe:237};
+const tankLook={rim:120,coil:183,back:167,ring:205,dome:241,hub:205,label:159,pipe:127};
 const paints=names=>key=>names[key] ?? 'steel';
 const brown={...tankLook,coil:167};
 export default [

@@ -155,7 +155,7 @@ const mounted=(k,shape)=>{
     else gear[shape](k);
 };
 
-const inks={core:206,plate:240,bolt:234,bar:236,crest:163,brass:171,tube:231,strap:167,siding:236,chain:229,hazard:158,chrome:231};
+const inks={core:86,plate:42,bolt:234,bar:236,crest:163,brass:171,tube:231,strap:167,siding:236,chain:229,hazard:158,chrome:231};
 const surface=key=>({core:'paint',plate:'paint',crest:'paint',strap:'paint',siding:'paint',hazard:'paint',brass:'paint',chrome:'chrome',tube:'chrome'})[key] ?? 'steel';
 const two=(a,b,shape)=>[{cells:{['37F'+a]:[0,0,0]},at:middle,shape},...(b ? [{cells:{['37F'+b]:[0,0,0]},at:middle,yaw:-90,shape}] : [])];
 export default [

@@ -1,5 +1,7 @@
 // The guns, rockets and lights of an X-COM base. Hidden backs are plain.
 import {circle} from './parts.js';
+import {library} from './library.js';
+import turretData from './library/xcom-base-turret.js';
 import {aim,arc,drawn,middle,mirror,piece,pieces,rod,slab,turned,upright} from './base-parts.js';
 
 // A chrome gun on a pillar against a wall, two floors tall. It faces up the y axis.
@@ -163,12 +165,13 @@ function launchFin(k) {
 }
 const fin={'37F127':[0,0,0],'37F126':[0,1,0],'37F125':[0,0,1],'37F124':[0,1,1]};
 
+const turret=library(turretData);
 const metals=names=>key=>names[key] ?? 'steel';
 export default [{
     name:'Base wall gun',
     placed:4,
     copies:[{cells:{'37F2':[0,0,0],'37F1':[0,0,1]},at:middle},{cells:{'37F7':[0,0,0],'37F8':[0,0,1]},at:middle,yaw:-90}],
-    look:{pad:52,wall:70,chrome:221,steel:237,cream:19,red:216,bore:244},
+    look:{pad:52,wall:70,chrome:221,steel:38,cream:19,red:216,bore:244},
     surface:metals({pad:'paint',wall:'paint',chrome:'chrome',cream:'paint',red:'paint',bore:'matte'}),
     build:drawn(wallGun),
 },{
@@ -182,14 +185,14 @@ export default [{
     name:'Base twin lamp',
     placed:96,
     copies:[{cells:{'37F9':[0,0,0]},at:middle},{cells:{'37F10':[0,0,0]},at:middle,yaw:-90}],
-    look:{foot:118,dark:77,brass:142,trim:41,lid:70,box:239,lens:208},
+    look:{foot:118,dark:77,brass:142,trim:41,lid:70,box:42,lens:208},
     surface:metals({foot:'paint',dark:'paint',brass:'paint',lid:'paint',lens:'glass'}),
     build:drawn(twinLamp),
 },{
     name:'Base wall buttress',
     placed:214,
     copies:[{cells:{'37F19':[0,0,0]},at:middle},{cells:{'37F20':[0,0,0]},at:middle,yaw:-90}],
-    look:{dark:133,vane:92,brown:66,rib:119,light:158},
+    look:{dark:133,vane:92,brown:66,rib:119,light:245},
     surface:metals({dark:'paint',brown:'paint',rib:'paint',light:'plastic'}),
     build:drawn(buttress),
 },{
@@ -199,6 +202,14 @@ export default [{
     look:{body:83,steel:240,red:88,arm:102,lamp:98},
     surface:metals({red:'paint',lamp:'glaze'}),
     build:drawn(turretStand),
+},{
+    // The head is the turret from the model library, at its own size.
+    name:'Base turret',
+    placed:8,
+    copies:[{cells:{'37F232':[0,0,0]},at:middle,yaw:90},{cells:{'37F234':[0,0,0]},at:middle,yaw:180}],
+    look:turret.look,
+    surface:turret.surface,
+    build:k=>k.within(([x,y,z])=>[x,y,z+.1],()=>turret.draw(k,1)),
 },{
     name:'Base firing target',
     placed:2,

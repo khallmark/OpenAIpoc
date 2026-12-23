@@ -74,7 +74,7 @@ function pillar(k) {
     });
 }
 
-const inks={shell:70,panel:78,rib:167,spot:142,band:92,end:66,glow:246,hood:141};
+const inks={shell:70,panel:78,rib:167,spot:142,band:143,end:66,glow:246,hood:141};
 const surface=()=>'paint';
 const quarters=(first,yaws)=>yaws.map((yaw,i)=>({cells:{['37F'+(first+i)]:[0,0,0]},at:middle,yaw}));
 export default [
