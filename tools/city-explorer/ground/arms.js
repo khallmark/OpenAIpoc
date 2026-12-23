@@ -17,6 +17,7 @@ export const arms = {
     dimension: [[6,0,1.6,7,1.4,1.4,gun],[14.5,0,1.6,3,.5,.5,steel],[3,0,1.6,.6,1.7,1.7,[.95,.5,.15]],[0,0,-1.2,.6,.6,1.4,[.5,.32,.2]]],
     grenade: [[1,0,0,1.5,1.4,1.4,[.42,.5,.25]],[1,0,1.6,.5,.5,.3,[.85,.3,.15],1]]
 };
+arms.launcherIN = arms.launcher;
 
 // A soldier stand-in, feet at the origin facing +X. The 3D tactical
 // characters thread owns real suits; this only gives the gun a body.
