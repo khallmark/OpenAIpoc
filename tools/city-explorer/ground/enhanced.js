@@ -101,10 +101,10 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
     const span=[w,d,h+rises];
     const whole=parts ? shade(parts,{name,yaw,span}) : [];
     if (body) {
-        // What stands still joins the first part. Its screens and lamps follow.
+        // What stands still joins the first part. Its screens, lamps and clear panes follow.
         const [still={data:[],motion:null}]=whole, shaded=shadeModel(body,{name,yaw,span});
         whole[0]={...still,data:still.data.concat(shaded.get(null) ?? []),model:body.model};
-        for (const kind of ['screen','lamp']) if (shaded.has(kind)) whole.push({data:shaded.get(kind),motion:{kind},model:body.model});
+        for (const kind of ['screen','lamp','clear']) if (shaded.has(kind)) whole.push({data:shaded.get(kind),motion:{kind},model:body.model});
     }
     // Not every tile holds some of each moving part.
     return origins.map(origin=>pack(cut(whole,origin,kinds.get(name).over,origin[2]===h-1 ? rises : 0).filter(({data},i)=>!i || data.length)));
@@ -119,7 +119,8 @@ function shadeModel({faces}, {name,yaw=0,span}) {
         // The maps are mirrored, which turns the order of the corners round.
         return size>1e-9 ? n.map(e=>-e/size) : null;
     });
-    const solid=faces.map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
+    // Light reaches what stands behind a clear pane.
+    const solid=faces.filter(f=>f.moves!=='clear').map(({corners})=>corners.flatMap(c=>[...c.at,0,0,0,0,0])).flat();
     const kind=kinds.get(name), open=openness([{data:solid}],span,kind), seen=new Map(), parts=new Map();
     faces.forEach(({corners,ink,surface,coated,shine,rough,moves=null},f)=>{
         const flat=flats[f];
