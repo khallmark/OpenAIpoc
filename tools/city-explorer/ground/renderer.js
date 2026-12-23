@@ -611,7 +611,8 @@ vec3 lightSurface(vec3 paint) {
         ambient=mix(roomLight,skyLight,exposure)+.05*shadingNormal.z;
         keyColor=keyLight;
         // Pool on level slabs, leave a thin wet sheen on inclined faces.
-        float level=glazing ? 0. : smoothstep(.88,.995,normal.z);
+        // Alien floors are always wet, but the props on them are not.
+        float level=glazing || (profile==2 && coating>=0) ? 0. : smoothstep(.88,.995,normal.z);
         float pool=puddles(world.xy)*level;
         // Organic alien floors glisten without rain.
         float soak=profile==2 ? .55*level*(.35+.65*pool) : wet*exposure*(glazing ? 0. : 1.-glass);
