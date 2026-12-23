@@ -576,12 +576,6 @@ try {
         if (map) draw();
         return trial;
     }
-    if (destinations.models) {
-        import('../characters/ground.js').then(({createGroundCharacter}) => {
-            gpu.setRoster(createGroundCharacter);
-            if (fight.timeline) draw();
-        }).catch(e => console.warn('Using basic Ground figures; the detailed ones are unavailable.', e));
-    }
     catalog = await (await fetch('catalog.json?v=2',{cache:'no-cache'})).json();
     if (catalog.palette) model = await import('./model.js');
     else if (!catalog.full) {
