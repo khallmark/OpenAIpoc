@@ -93,7 +93,15 @@ bool ExplorerGL::open()
 		return false;
 	if (!context)
 	{
+#ifdef __APPLE__
+		// ANGLE's default here is Apple's deprecated OpenGL. The values are
+		// EGL_PLATFORM_ANGLE_ANGLE, its TYPE attribute and TYPE_METAL.
+		const EGLAttrib metal[] = {0x3203, 0x3489, EGL_NONE};
+		display =
+		    eglGetPlatformDisplay(0x3202, reinterpret_cast<void *>(EGL_DEFAULT_DISPLAY), metal);
+#else
 		display = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+#endif
 		const EGLint format[] = {EGL_SURFACE_TYPE,
 		                         EGL_PBUFFER_BIT,
 		                         EGL_RENDERABLE_TYPE,
