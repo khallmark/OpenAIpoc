@@ -94,9 +94,12 @@ GroundLighting::GroundLighting(const GroundMesh &map,
 		}
 		Point p{(x + ((c & 3) == 1 ? .2 : .5)) * 24, (y + ((c & 3) == 2 ? .2 : .5)) * 24,
 		        z * 20 + l->height};
+		Point aim{l->aim[0], l->aim[1], l->aim[2]};
+		if (l->edge > -1)
+			p = {x * 24 + l->at[0], y * 24 + l->at[1], p.z};
 		Point color{l->color[0], l->color[1], l->color[2]};
 		bool alive = placements[i][2] < size.z;
-		trace(p, color, l->radius, l->power, alive);
+		trace(p, color, l->radius, l->power, aim, l->edge, alive);
 		if (alive)
 			for (double value : {p.x, p.y, p.z, l->radius * .24, color.x * l->halo,
 			                     color.y * l->halo, color.z * l->halo})
@@ -138,7 +141,8 @@ double GroundLighting::path(Point from, Point to) const
 	return 0;
 }
 
-void GroundLighting::trace(Point p, Point color, double radius, double power, bool active)
+void GroundLighting::trace(Point p, Point color, double radius, double power, Point aim,
+                           double edge, bool active)
 {
 	// Broken lamps stop emitting, but their rooms retain the original ambient reduction.
 	double wide = 3 * radius / 24, cx = p.x / 24 - .5, cy = p.y / 24 - .5, cz = floor(p.z / 20);
@@ -163,7 +167,18 @@ void GroundLighting::trace(Point p, Point color, double radius, double power, bo
 				double far = std::hypot(d.x, d.y, d.z * 1.633) / radius;
 				if (far >= 1)
 					continue;
-				double intensity = power * ((1 - far) * (1 - far)) * path(p, at);
+				double sent = power * ((1 - far) * (1 - far));
+				if (edge > -1)
+				{
+					// The same soft edge as beamAt in the viewer's lamps.js.
+					double along = (d.x * aim.x + d.y * aim.y + d.z * 1.633 * aim.z) /
+					               std::max(far * radius, 1e-9);
+					double t = std::clamp(2 * (along - edge) / (1 - edge), 0., 1.);
+					sent *= t * t * (3 - 2 * t);
+				}
+				if (sent < .003)
+					continue;
+				double intensity = sent * path(p, at);
 				if (intensity < .003)
 					continue;
 				auto &rgb = direct[x + 2 * size.x * (y + 2 * size.y * z)];
