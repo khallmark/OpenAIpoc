@@ -146,7 +146,6 @@ class GameState : public std::enable_shared_from_this<GameState>
 	std::map<int, std::list<std::pair<StateRef<AgentType>, Vec2<int>>>> initial_aliens;
 
 	std::map<UString, EconomyInfo> economy;
-	std::vector<int> fireHazardPowerTable;
 
 	StateRef<Organisation> player;
 	StateRef<Organisation> aliens;

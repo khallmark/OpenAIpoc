@@ -23,7 +23,8 @@ static bool checkMissionDelay(int rate, unsigned speed)
 	battle->missionEndTimer = 1;
 	FrameSchedule schedule({}, FrameSchedule::originalRate, rate);
 	unsigned draws = 0;
-	while (battle->missionEndTimer <= TICKS_PER_TURN && state.gameTime.getTicks() <= 576)
+	const unsigned elapsed = 576 * speed;
+	while (battle->missionEndTimer <= TICKS_PER_TURN && state.gameTime.getTicks() <= elapsed)
 	{
 		const auto work = schedule.advance(schedule.nextDeadline());
 		if (work.simulate)
@@ -31,9 +32,9 @@ static bool checkMissionDelay(int rate, unsigned speed)
 		draws += work.render;
 	}
 	state.current_battle.reset();
-	// AI thinks every 36 ticks at the start of the step, before the clock advances.
-	return battle->missionEndTimer == 577 && state.gameTime.getTicks() == 576 && draws > 0 &&
-	       battle->aiBlock.ticksLastThink == 540;
+	// The base game's mission timer counts simulation calls, while AI uses game time.
+	return battle->missionEndTimer == 577 && state.gameTime.getTicks() == elapsed && draws > 0 &&
+	       battle->aiBlock.ticksLastThink == elapsed - 36;
 }
 
 static bool checkBattleTimers()
@@ -106,9 +107,9 @@ int main()
 	GameState state;
 	Battle battle;
 	battle.participants.emplace_back(&state, "ORG_PLAYER");
-	battle.updateTB(state, 4);
-	if (battle.ticksWithoutAction != 4 ||
-	    battle.ticksWithoutSeenAction[battle.participants.front()] != 4)
+	battle.updateTB(state);
+	if (battle.ticksWithoutAction != 1 ||
+	    battle.ticksWithoutSeenAction[battle.participants.front()] != 1)
 		return 9;
 	if (!checkBattleTimers())
 		return 10;

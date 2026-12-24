@@ -2,7 +2,6 @@
 #include "framework/configfile.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battledoor.h"
-#include "game/state/battle/battlehazard.h"
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
@@ -1124,14 +1123,9 @@ BattleMap::fillMap(std::vector<std::list<std::pair<Vec3<int>, sp<BattleMapPart>>
 						case BattleMapPartType::AutoConvert::Fire:
 						{
 							StateRef<DamageType> dt = {&state, "DAMAGETYPE_INCENDIARY"};
-							auto hazard = b->placeHazard(
-							    state, propertyOwner, nullptr, dt, pair.first + shift,
-							    dt->hazardType->getLifetime(state) * 2, 0, 1, false);
-							// TACP FUN_0007aba0 converts preplaced feature marker 25 to 0x99.
-							const auto overlay = BattleHazard::encodeFireOverlay(25);
-							if (hazard &&
-							    BattleHazard::fireOverlayPower(state.fireHazardPowerTable, overlay))
-								hazard->fireOverlay = overlay;
+							b->placeHazard(state, propertyOwner, nullptr, dt, pair.first + shift,
+							               // Make it already hot
+							               dt->hazardType->getLifetime(state) * 2, 0, 1, false);
 							break;
 						}
 						case BattleMapPartType::AutoConvert::Smoke:

@@ -89,8 +89,6 @@ int main(int argc, char **argv)
 	    vanillaInvasionDelayTicks(INVASION_DELAY_MINUTE_MAX, INVASION_DELAY_SECOND_MAX) !=
 	        3 * TICKS_PER_DAY)
 		return 5;
-	if (state->fireHazardPowerTable.size() != 27 || !state->fireHazardPowerTable[25])
-		return 6;
 
 	auto craft = city.placeVehicle(*state, {state.get(), "VEHICLETYPE_VALKYRIE_INTERCEPTOR"},
 	                               state->getPlayer(), {20, 20, 2}, 0.0f);

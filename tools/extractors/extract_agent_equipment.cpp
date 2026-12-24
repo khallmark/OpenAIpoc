@@ -205,10 +205,6 @@ void InitialGameStateExtractor::extractAgentEquipment(GameState &state) const
 	auto &data_t = this->tacp;
 	auto &data_u = this->ufo2p;
 
-	state.fireHazardPowerTable.clear();
-	for (unsigned i = 0; i < data_t.fire_hazard_power_table->count(); i++)
-		state.fireHazardPowerTable.push_back(data_t.fire_hazard_power_table->get(i));
-
 	auto gameObjectSpriteTabFileName = UString("xcom3/tacdata/gameobj.tab");
 	auto gameObjectSpriteTabFile = fw().data->fs.open(gameObjectSpriteTabFileName);
 	if (!gameObjectSpriteTabFile)
@@ -498,7 +494,6 @@ void InitialGameStateExtractor::extractAgentEquipment(GameState &state) const
 		}
 
 		e->artifact = edata.artifact != 0;
-		e->hazardResist = edata.unknown01;
 
 		unsigned payload_idx = std::numeric_limits<unsigned>::max();
 		switch (edata.type)

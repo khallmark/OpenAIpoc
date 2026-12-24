@@ -6,7 +6,7 @@ set(TEST_SUPPORT_SOURCES test_windows_report_mode.cpp)
 
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
 		test_unicode test_colour test_backtrace test_strings test_frameschedule
-		test_gametime test_stage_commands test_city_timing test_battle_hazard
+		test_gametime test_stage_commands test_city_timing
 		test_gravlift_lineoffire test_squad_assignment test_starting_base)
 
 foreach(TEST ${TEST_LIST})
