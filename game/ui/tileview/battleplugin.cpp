@@ -416,6 +416,17 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		cloud.age = d->lifetime > 0 ? std::min(1.f, float(d->age) / d->lifetime) : 0;
 		cloud.alpha = light;
 		cloud.seed = std::fmod(d->position.x * .37f + d->position.y * .71f, 1.f);
+		// Smoke and gas spread as doodads too, but they do not burn.
+		const auto &id = d->type.id;
+		if (id == "DOODAD_18_SMOKE" || id == "DOODAD_19_ALIEN_GAS" || id == "DOODAD_20_STUN_GAS")
+		{
+			cloud.kind = OA_SMOKE;
+			cloud.radius = 15;
+			put(cloud.color, color * light);
+			cloud.alpha = 1 - cloud.age;
+			clouds.push_back(cloud);
+			continue;
+		}
 		clouds.push_back(cloud);
 		shine(d->position, d->position, color * light * (1 - cloud.age), 30 + cloud.radius * 4);
 	}
@@ -437,8 +448,13 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 			continue;
 		sp<Image> picture;
 		for (const auto &sprite : shot->projectile_sprites)
-			if (sprite && !picture)
-				picture = sprite;
+			if (sprite)
+			{
+				auto spread = [&](const sp<Image> &p)
+				{ const auto c = hue(p, palette).color; return std::max({c.x, c.y, c.z}) - std::min({c.x, c.y, c.z}); };
+				if (!picture || spread(sprite) > spread(picture))
+					picture = sprite;
+			}
 		const auto color = hue(picture, palette).color;
 		OAShot o{};
 		put(o.from, tail * TEXELS);

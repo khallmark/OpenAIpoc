@@ -1578,6 +1578,38 @@ void BattleView::registerBattleViewIntrospection()
 			    return format("sx={0} sy={1} tile={2},{3},{4}", onScreen ? (int)screen.x : -1,
 			                  onScreen ? (int)screen.y : -1, tx, ty, tz);
 		    }
+		    if (gameState && gameState->current_battle && q.substr(0, 3) == "fx ")
+		    {
+			    char what[16], id[96];
+			    Vec3<float> at, v{0, 0, 0};
+			    if (sscanf(query.c_str(), "%*s %15s %95s %f %f %f %f %f %f", what, id, &at.x, &at.y,
+			               &at.z, &v.x, &v.y, &v.z) < 5)
+				    return UString("ERR fx");
+			    auto &b = *gameState->current_battle;
+			    const UString kind = what;
+			    if (kind == "doodad")
+			    {
+				    b.placeDoodad({gameState.get(), id}, at);
+				    return UString("ok");
+			    }
+			    auto w = StateRef<AEquipmentType>(gameState.get(), id);
+			    if (kind == "blast")
+			    {
+				    b.addExplosion(*gameState, at, w->explosion_graphic, w->damage_type, w->damage,
+				                   w->explosion_depletion_rate, b.currentPlayer);
+				    return format("doodad={0} damage={1}", w->explosion_graphic.id, w->damage);
+			    }
+			    v *= w->speed * PROJECTILE_VELOCITY_MULTIPLIER;
+			    auto p = mksp<Projectile>(
+			        w->guided ? Projectile::Type::Missile : Projectile::Type::Beam,
+			        StateRef<BattleUnit>(gameState.get(), b.units.begin()->first),
+			        StateRef<BattleUnit>(), at + v, at, v, w->turn_rate, w->ttl, w->damage,
+			        w->projectile_delay, w->explosion_depletion_rate, w->tail_size,
+			        w->projectile_sprites, w->impact_sfx, w->explosion_graphic, w->damage_type);
+			    b.map->addObjectToMap(p);
+			    b.projectiles.insert(p);
+			    return format("doodad={0} missile={1}", w->explosion_graphic.id, w->guided);
+		    }
 		    // "view3d": whether the last frame was the 3D view, its camera, and what it held. A
 		    // silent fallback must not pass for 3D.
 		    if (gameState && q == "view3d")
