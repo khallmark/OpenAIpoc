@@ -1,6 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {gunzipSync} from 'node:zlib';
 import {serve,launch} from './audit/browser.mjs';
+
+test('both streams above the twin falls descend continuously to the cliff lip',()=>{
+    const read=name=>readFileSync(new URL(name,import.meta.url));
+    const decode=Function(read('decode.js')+'\nreturn decodeScene;')();
+    const data=gunzipSync(read('scenes/city-alien.bin'));
+    const {instances}=decode(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
+    for (const [x,y,axis,lip] of [[2448,1232,0,80],[2384,1296,1,96]]) {
+        const v=instances.find(p=>p.x===x && p.y===y && p.z===0).shape.vertices;
+        const heights=new Set();
+        for (let i=0;i<v.length;i+=8) {
+            if (v[i+7]!==3 || v[i+1-axis]!==0) continue;
+            const along=v[i+axis]+16;
+            assert.ok(Math.abs(v[i+2]-(lip+16-along/2))<.01,`step at ${x},${y} + ${along}`);
+            heights.add(v[i+2]);
+        }
+        assert.equal(heights.size,7);
+    }
+});
 
 // Runs in Chromium on the built site. The Alien Dimension shares the city's
 // page, so each must find its own map and camera again.
