@@ -81,6 +81,9 @@ class TileView : public Stage, public TileTransform
 	std::pair<Vec3<float>, Vec3<float>> clickRay(Vec2<float> screen) const;
 	// Whether the part of the map at this place has faded, so that a click goes through it.
 	bool faded(Vec3<double> place) const;
+	// The first of these things on a line, but no scenery that has faded.
+	Collision findClicked(Vec3<float> from, Vec3<float> to,
+	                      const std::set<TileObject::Type> &types) const;
 	// The next stretch of this line, from 0 to 1, without the models that have faded.
 	std::pair<float, float> solid(Vec3<double> start, Vec3<double> way, double from,
 	                              double to) const;

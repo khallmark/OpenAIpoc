@@ -407,6 +407,26 @@ bool TileView::faded(Vec3<double> place) const
 	return tilePlugin && tilePlugin->open(Vec3<int>(glm::floor(place)) - Vec3<int>{20, 20, 1});
 }
 
+Collision TileView::findClicked(Vec3<float> from, Vec3<float> to,
+                                const std::set<TileObject::Type> &types) const
+{
+	const auto way = to - from;
+	const auto voxels = glm::abs(way * Vec3<float>(map.voxelMapSize));
+	// Enough to leave a voxel.
+	const auto step = way * 1.5f / std::max({voxels.x, voxels.y, voxels.z});
+	// A collision search goes from voxel to voxel, so at an edge it may step into a model that has
+	// faded. Go on behind that voxel.
+	while (auto hit = map.findCollision(from, to, types, nullptr, true))
+	{
+		if (hit.obj->getType() != TileObject::Type::Scenery || !faded(hit.position))
+			return hit;
+		from = hit.position + step;
+		if (!(glm::dot(to - from, way) > 0))
+			break;
+	}
+	return {};
+}
+
 std::pair<float, float> TileView::solid(Vec3<double> start, Vec3<double> way, double from,
                                         double to) const
 {
@@ -461,18 +481,8 @@ std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 			{
 				const auto [begin, end] = solid(start, way, at, to);
 				top = start + way * begin;
-				const auto hit = map.findCollision(top, start + way * end,
-				                                   {Type::Scenery, Type::Vehicle}, nullptr, true);
-				if (hit && hit.obj->getType() == Type::Scenery && faded(hit.position))
-				{
-					// The search goes from voxel to voxel, so at an edge it may step into a model
-					// that has faded. Go on just past that voxel.
-					at = std::max(at, glm::dot(hit.position - start, way) / glm::dot(way, way)) +
-					     1 / (32 * glm::length(way));
-					top = last;
-					continue;
-				}
-				if (hit || end >= to)
+				if (end >= to ||
+				    findClicked(top, start + way * end, {Type::Scenery, Type::Vehicle}))
 					break;
 				at = end;
 			}
@@ -483,8 +493,7 @@ std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 					return {hit.position, bottom};
 			// The picture sets wheels on its own ramps, which are smoother than the game's
 			// blocks, so on a slope a car shows a little above its place in the game.
-			const auto seen =
-			    map.findCollision(top, bottom, {Type::Scenery, Type::Vehicle}, nullptr, true);
+			const auto seen = findClicked(top, bottom, {Type::Scenery, Type::Vehicle});
 			if (seen && seen.obj->getType() == Type::Vehicle)
 				return {top, bottom};
 			for (float lift : {2.0f / 16, 4.0f / 16})
