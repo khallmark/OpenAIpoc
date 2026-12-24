@@ -167,9 +167,14 @@ uv run tools/bake_battle3d.py cd.iso build/mods/live3d/battle
 uv run tools/bake_battle_models.py build/mods/live3d/battle/models.dat
 ```
 
-People, aliens and items also switch between the levels in their GLBs. The tactical camera
-has no perspective, so every copy of a model has the same level. Bodies that others step
-on are always measured at full detail. Bake `models.dat` again after an update: the module
+The tileset packs include the model library's props, placed by the web viewer's own code,
+and `props.dat` holds the pictures of those models, about 600 MB. A prop over several tiles
+needs all of them: once one is destroyed, the others get their original shapes back. A wall
+lamp goes with its wall.
+
+People, aliens, items and props also switch between the levels in their GLBs. The tactical
+camera has no perspective, so every copy of a model has the same level. Bodies that others
+step on are always measured at full detail. Bake both packs again after an update: the module
 stays Classic with a pack of another format.
 
 Z and X turn the view, R and F tilt it, the wheel zooms, T restores the classic angle,
