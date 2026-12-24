@@ -1,0 +1,163 @@
+*** Begin Patch
+*** Update File: .amp/in/orb-backup/rain-parity/bake_viewer_shaders.mjs
+@@
+-        return {groundVertex:vertex, groundShadow:shadowFragment, groundFragment:fragment,
++        return {rainVertex,rainFragment,groundVertex:vertex, groundShadow:shadowFragment, groundFragment:fragment,
+*** Update File: .amp/in/orb-backup/rain-parity/game/ui/tileview/groundgl.h
+@@
+ 	const GroundFx *effects = nullptr;
+ 	bool lit = false;
+ 	bool spill = true;
++	int rig = -1, pass = 0;
++	bool rain = false;
++	double ratio = 1;
+ };
+*** Update File: .amp/in/orb-backup/rain-parity/groundgl.cpp
+@@
+-	int profile = 0;
++	int profile = 0, defaultProfile = 0, lastPass = 0;
++	bool wet = false;
++	GLuint drops = 0, rainVAO = 0;
+@@
+ 	bool initScene(const GroundMesh &map)
+ 	{
++		drops = link(rainVertex, rainFragment);
++		if (!drops) return false;
++		glGenVertexArrays(1, &rainVAO);
++		glUseProgram(drops);
++		glUniform1i(glGetUniformLocation(drops, "normals"), 3);
++		glUniform1i(glGetUniformLocation(drops, "skyDepth"), 6);
+ 		composite = link(fullScreen, compositeFragment);
+@@
+-		profile = n == 37 ? 1 : n >= 39 && n <= 48 ? 2 : n >= 51 ? 3 : n == 11 || n == 28 ? 0 : 4;
++		defaultProfile = n == 37 ? 1 : n >= 39 && n <= 48 ? 2 : n >= 51 ? 3 : n == 11 || n == 28 ? 0 : 4;
++		glUseProgram(program);
++		glUniform1i(glGetUniformLocation(program, "materials"), 5);
++		glUniform1i(glGetUniformLocation(program, "skyDepth"), 6);
++		materials(map);
++		return true;
++	}
++
++	void weather(const GroundCamera &c)
++	{
++		int next = c.rig < 0 ? defaultProfile : c.rig;
++		bool water = c.lit && c.rain && next == 0;
++		if (profile != next || wet != water || lastPass != c.pass) savedView = {};
++		profile = next;
++		lastPass = c.pass;
++		wet = water;
++		glUseProgram(composite);
++		glUniform1f(glGetUniformLocation(composite, "rain"), wet && !c.pass);
+ 		const auto &rig = groundRigs[profile];
+@@
+ 		glUniform1f(glGetUniformLocation(program, "night"), rig.night);
+ 		glUniform1f(glGetUniformLocation(program, "glow"), 1);
+-		glUniform1i(glGetUniformLocation(program, "materials"), 5);
+-		glUniform1i(glGetUniformLocation(program, "skyDepth"), 6);
+-		materials(map);
+-		return true;
++		glUniform1f(glGetUniformLocation(program, "wet"), wet);
++		glUniform1i(glGetUniformLocation(program, "passView"), c.pass);
++	}
++
++	void rain(const GroundMesh &map, const GroundCamera &c)
++	{
++		double w = viewport.x / c.ratio, h = viewport.y / c.ratio;
++		double x0 = map.size.x * 24, y0 = map.size.y * 24, x1 = 0, y1 = 0;
++		for (int x : {0, viewport.x})
++			for (int y : {0, viewport.y})
++				for (int z : {0, map.size.z * 20})
++				{
++					double sx = (x - viewport.x * .5 - c.pan.x) / c.zoom;
++					double sy = (viewport.y * .5 - y + c.pan.y) / c.zoom;
++					double vz = (z - map.size.z * 10) * 2.30940108;
++					double a = (vz * cos(c.pitch) - sy) / std::max(.05, sin(c.pitch));
++					double u = (a * cos(c.yaw) + sx * sin(c.yaw)) / sqrt(2.) + map.size.x * 12;
++					double v = (a * sin(c.yaw) - sx * cos(c.yaw)) / sqrt(2.) + map.size.y * 12;
++					x0 = std::min(x0, u); y0 = std::min(y0, v);
++					x1 = std::max(x1, u); y1 = std::max(y1, v);
++				}
++		glEnable(GL_BLEND);
++		glDepthMask(false);
++		glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
++		glBindVertexArray(rainVAO);
++		glUseProgram(drops);
++		view(drops, map, c);
++		auto at = [&](const char *name) {return glGetUniformLocation(drops, name);};
++		glUniform2f(at("pixel"), 2/w, 2/h);
++		glUniform1f(at("time"), std::max(0., c.milliseconds) / 1000);
++		glUniform1f(at("cut"), c.level * 20);
++		glUniform1f(at("top"), map.size.z * 20 + 70);
++		glUniform4f(at("area"), std::max(0., x0), std::max(0., y0), std::min(map.size.x*24., x1), std::min(map.size.y*24., y1));
++		glUniform2f(at("wind"), .16, -.07);
++		glUniform3f(at("tint"), .42, .5, .62);
++		bool touch = resolution == 1024;
++		glDrawArraysInstanced(GL_TRIANGLES, 0, 6, std::round(std::min(touch ? 2400. : 4800., w*h/(touch ? 380 : 240))));
++		glBindVertexArray(0);
++		glUseProgram(program);
++		glDepthMask(true);
++		glDisable(GL_BLEND);
+ 	}
+@@
+-		glUniform1i(glGetUniformLocation(composite, "weather"), c.lit);
++		glUniform1i(glGetUniformLocation(composite, "weather"), c.lit && !c.pass);
+@@
+ 		const auto &fx = camera.effects ? *camera.effects : empty;
+ 		damage(map, fx);
++		if (camera.pass) camera.effects = nullptr;
+@@
+ #ifdef GROUND_COMPOSITE
++		weather(camera);
+ 		emit = beginScene(map, camera);
+ #endif
+@@
+ 			overlay(map, camera, fx, false);
+ 		}
+ #endif
++		if (wet && !camera.pass) rain(map, camera);
+ 	}
+*** End Patch
+
+*** Begin Patch
+*** Add File: .amp/in/orb-backup/rain-parity/driver.cpp
++#include "game/ui/tileview/groundfx.h"
++#include "game/ui/tileview/groundgl.h"
++#include <fstream>
++#include <iostream>
++#include <zlib.h>
++using namespace OpenApoc;
++using namespace std;
++int main(int argc, char **argv) {
++    auto file=gzopen(argv[1],"rb"); if (!file) return 1;
++    vector<uint8_t> bytes(96*1024*1024);
++    int n=gzread(file,bytes.data(),bytes.size()); if(n<=0||!gzeof(file)) return 2;
++    gzclose(file); bytes.resize(n);
++    auto map=GroundMesh::decode(bytes,0);
++    ifstream armour(argv[2],ios::binary);
++    if (armour) {
++        map.suits.resize(3);
++        for(auto &mesh:map.suits){uint32_t count;armour.read((char*)&count,4);mesh.resize(count);armour.read((char*)mesh.data(),count*4);if(!armour) return 3;}
++    }
++    auto timeline=GroundFx::stage(map,atoi(argv[3]),atoi(argv[4]));
++    GroundGL renderer(GroundGL::Quality::Touch);
++    vector<Colour> image(480*360);
++    GroundCamera c{};c.walls=c.lit=true;c.spill=false;c.ratio=2;
++    cin>>c.yaw>>c.pitch>>c.zoom>>c.pan.x>>c.pan.y;c.zoom*=c.ratio;c.pan*=c.ratio;
++    string path; double t;
++    while(cin>>path>>t>>c.level>>c.solo>>c.rig>>c.pass>>c.rain>>c.milliseconds){
++        auto fx=GroundFx::sample(*timeline,t,c);c.effects=&fx;
++        if(!renderer.render(map,c,{480,360},image.data()))return 4;
++        ofstream(path,ios::binary).write((char*)image.data(),image.size()*4);
++        cout<<path;for(auto p:fx.removed)cout<<" "<<p;cout<<endl;
++    }
++}
+*** Add File: .amp/in/orb-backup/rain-parity/build.sh
++set -e
++source .amp/in/orb-backup/alien-env.sh
++r=$b/rain-parity
++v=$b/replay-v2/src
++for f in groundgl driver;do
++  g++ -std=c++17 -O2 -ffp-contract=off -DGROUND_FX -I"$r" -I"$v" -I. -Idependencies/glm -Idependencies/fmt/include $(sdl2-config --cflags) -c "$r/$f.cpp" -o "$r/$f.o"
++done
++(pushd build/tools; sed -E "s@-Wl,--dependency-file=[^ ]*.*-o ../bin/OpenApoc_Explorer@$r/driver.o $r/groundgl.o $b/replay-pane/full/groundfx.o -o $r/check@" CMakeFiles/OpenApoc_Explorer.dir/link.txt | bash)
+*** End Patch
