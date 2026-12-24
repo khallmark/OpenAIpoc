@@ -21,18 +21,18 @@ function cabinet(k) {
 // each edge, and says what every edge is: front, back, closed end or open end.
 // Double cases are two halves whose open ends meet in the middle.
 const half=11.999, deep=10.7, leg=deep-half;
-export const outline={
+const outline={
     straight:ends=>[[[-half,-deep/2],'b'],[[half,-deep/2],ends[1]],[[half,deep/2],'f'],[[-half,deep/2],ends[0]]],
     // Corner outlines start at the notch, so a fan of triangles fills them.
     corner:kinds=>[[leg,leg],[leg,half],[-half,half],[-half,-half],[half,-half],[half,leg]].map((p,i)=>[p,kinds[i]]),
 };
 const wood=116, light=115, board=116, inset=118, dark=180, lining=66;
 const lip=.55, side=.8;
-export const shelves=[11.9,6.8,1.75];
+const shelves=[11.9,6.8,1.75];
 
 // Width, height, tone, and degrees of lean to the left. A lone width is a
 // gap, and a list of tones is a pile lying flat.
-export const rows=[
+const rows=[
     [[2.2,3.7,0],[2.2,3.7,0],[1.6,3.2,1],[2.6,4,1],[1.5,3.6,2],[1.5,3.6,2],[1.5,3.3,3,11],[.8],[2.2,3.9,3],[2.2,3.9,3],[1.8,3.4,2]],
     [[1.9,3.9,0],[2.6,3.5,0],[1.8,3.9,1],[1.8,3.9,1],[1.8,3.9,1],[1],[1.5,3.1,2],[2.2,4,2],[1.7,3.6,3],[1.7,3.6,3],[1.7,3.6,3],[1.4,3.2,2,9]],
     [[1.9,3.8,0],[2.7,4,1],[1.5,3.3,0],[2.1,3.7,1],[1.5,3.4,2,12],[2,3.9,2],[2,3.9,2],[.4],[5,[3,4,3]],[1.7,3.8,1]],
@@ -147,7 +147,7 @@ const inky=books('a',115,92,[205,244,204,64],[128,244,206,59],[165,78,59,45,165]
 const forest=books('a',115,92,[205,88,64,106],[64,84,165,128],[63,88,14,106,88]);
 
 const inner={kinds:'fcbbcf'}, outer={kinds:'bcffcb'}, turned={kinds:'bcfbcf'}, mirrored={...turned,mirror:true};
-export const flip=make=>(k,shape)=>shape.mirror ? k.within(([x,y,z])=>[y,x,z],()=>make(k,shape)) : make(k,shape);
+const flip=make=>(k,shape)=>shape.mirror ? k.within(([x,y,z])=>[y,x,z],()=>make(k,shape)) : make(k,shape);
 // Fronts face +y against the y=0 wall, or +x against the x=0 wall.
 const south={at:[12,5.36],yaw:0}, east={at:[5.36,12],yaw:270};
 const first={ends:'co'}, second={ends:'oc'}, single={ends:'cc'};
