@@ -4,6 +4,7 @@
 #include "framework/logger.h"
 #include "framework/palette.h"
 #include "library/sp.h"
+#include <algorithm>
 #include <cstring>
 
 namespace OpenApoc
@@ -104,6 +105,16 @@ void RGBImage::blit(sp<RGBImage> src, sp<RGBImage> dst, Vec2<unsigned int> srcOf
 }
 
 RGBImage::~RGBImage() = default;
+
+void RGBImage::flipVertical()
+{
+	for (unsigned y = 0; y < size.y / 2; y++)
+	{
+		auto top = pixels.get() + y * size.x;
+		auto bottom = pixels.get() + (size.y - 1 - y) * size.x;
+		std::swap_ranges(top, top + size.x, bottom);
+	}
+}
 
 RGBImageLock::RGBImageLock(sp<RGBImage> img, ImageLockUse use) : img(img), use(use)
 {
