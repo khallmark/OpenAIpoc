@@ -135,8 +135,9 @@ void main(){
  vec3 viewNormal=normalize(vec3(dot(n.xy,vec2(basis.y,-basis.x)),n.z*basis.w-forward*basis.z,-forward*basis.w-n.z*basis.z));
  vec3 dir=reflect(flight?normalize(pos):vec3(0.,0.,1.),viewNormal);
  float previous=0.,last=0.;
- // The steps grow with the distance, but no longer than the head of a street lamp is
- // tall. A longer step jumps over it, and its reflection breaks up into flecks.
+ // The steps grow with the distance. A long one jumps over the head of a street lamp and
+ // breaks its reflection into flecks, so a still view caps them. Phones and moving views
+ // cannot afford that many.
  float pace=inMotion?4.4:${window.touchGPU?'2.':'1.'},reach=pace>1.?100.:1.8;
  for(float i=pace;last<98.;i+=pace){
   float t=min(last+reach,i*(.74+.17*i));
