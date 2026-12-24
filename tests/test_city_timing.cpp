@@ -8,6 +8,8 @@
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/shared/organisation.h"
 #include "tests/test_helpers.h"
+#include <algorithm>
+#include <cmath>
 
 using namespace OpenApoc;
 

@@ -7,6 +7,9 @@
 #include "framework/renderer.h"
 #include "framework/sound.h"
 #include "game/state/battle/battle.h"
+#include <algorithm>
+#include <cmath>
+#include <glm/glm.hpp>
 
 namespace OpenApoc
 {
