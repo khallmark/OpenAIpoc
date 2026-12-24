@@ -29,7 +29,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `../fields.js` | Shields and cloaks, for this page, City, Battlescape and their ray tracers |
 | `old.js`, `old-craft.js` | The models the viewers drew before this library, shown beside the new ones and nowhere else |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
-| `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
+| `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder. `meshopt_decoder.js` is meshoptimizer 1.3.0 |
 
 ## Preview a dance
 

@@ -31,6 +31,8 @@ const cityHook = `window.perf={
   fly(){$('fly').click();pause(false);cancelAnimationFrame(animation);quality=1},flying:()=>!!fleet&&!arriving,
   restart(){cancelAnimationFrame(animation);reseed();battle=encounter(height,downtown);rider=battle.bike;clock=0;ride()},
   flyOn(dt){cancelAnimationFrame(animation);battle.advance(dt,null,false);clock=battle.ticks/144;ride()}};
+// The land outside the walls arrives after the city. Older builds have none.
+(typeof sceneryLoaded==='undefined'?Promise.resolve():sceneryLoaded).then(()=>{perf.loaded=true});
 if(url.searchParams.has('bench'))`;
 const groundHook = `{const gl=canvas.getContext('webgl2');window.perf={ready:()=>!!units&&!!map,
   arm(seed,level){fight.seed=seed;floor(level);clearFight();arm();return fight.timeline.duration},
@@ -74,7 +76,7 @@ export async function until(page, test, what, limit=120000) {
     for (const end = Date.now()+limit; Date.now() < end; await pause(100)) if (await page.run(`Boolean(${test})`)) return;
     throw Error(`${what} did not become ready. ${page.errors.splice(0).join(' ')}`);
 }
-export const city = (page, url, map, extra='') => page.go(`${url}/?bench&map=${map}${extra}`).then(() => until(page, 'window.perf', `City ${map}`));
+export const city = (page, url, map, extra='') => page.go(`${url}/?bench&map=${map}${extra}`).then(() => until(page, 'window.perf?.loaded', `City ${map}`));
 async function ground(page, url, hash) {
     await page.go(`${url}/ground/?bench#${hash}`);
     await until(page, 'window.perf?.ready()', `Ground ${hash}`);

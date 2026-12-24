@@ -915,6 +915,8 @@ gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
 gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,400*lampSlots,400,0,gl.RGBA,gl.UNSIGNED_BYTE,lights);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.uniform1i(uniform('street'),7);
 let cityShade,comparisonShade;
+// Where the sun stood for the shadow map in use. toronto.js reads the same map.
+const sunView={toSun:[0,0,1],evening:-1,localShadow:[0,0,0]};
 function createSun(){
  const size=window.touchGPU?2048:3376,depth=gl.createTexture(),frame=gl.createFramebuffer();
  gl.activeTexture(gl.TEXTURE2);gl.bindTexture(gl.TEXTURE_2D,depth);
@@ -941,6 +943,7 @@ function createSun(){
  const covered=box && wasLocal===local && damage===collapseStep && corners.every(([x,y])=>x>=box.left&&x<=box.right&&y>=box.top&&y<=box.bottom);
  // Dusk changes emission while the shadow direction holds steady.
  if(covered && direction===lastDirection)return;
+ sunView.toSun=sun;sunView.evening=direction===null?-1:direction*direction;
  for(const p of [depthProgram,travelProgram,program]){
   gl.useProgram(p);
   gl.uniform3fv(gl.getUniformLocation(p,'toSun'),sun);
@@ -958,6 +961,7 @@ function createSun(){
  // The origin must describe the depth map in use, so move it only with a new one.
  const snap=(center,slope)=>Math.round((center-(ceiling/2-48)*slope-span/2)*size/span)*span/size;
  const origin=local?[snap((left+right)/2,sun[0]),snap((top+bottom)/2,sun[1]),size]:[0,0,0];
+ sunView.localShadow=origin;
  for(const p of [travelProgram,program,depthProgram]){
   gl.useProgram(p);
   gl.uniform3fv(gl.getUniformLocation(p,'localShadow'),origin);

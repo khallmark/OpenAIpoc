@@ -58,6 +58,9 @@
 !/models/curtain.glb
 !/models/city-wall.glb
 !/models/city-port.glb
+!/models/toronto/
+/models/toronto/*
+!/models/toronto/*.glb
 !/models/*.md
 !/models/*.mjs
 !/models/*.js
