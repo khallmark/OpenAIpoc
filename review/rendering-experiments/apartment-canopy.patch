@@ -1,0 +1,56 @@
+Historical experiment only. Transcribed from two recorded edits against
+83988a3bc9e63655d084ff0d4546f61385bafd7c. No original final blob hash or
+visual verification survives. Current glazing uses a different approach.
+
+diff --git a/tools/city-explorer/ground/renderer.js b/tools/city-explorer/ground/renderer.js
+index 8875fb9ba..d01cbda7d 100644
+--- a/tools/city-explorer/ground/renderer.js
++++ b/tools/city-explorer/ground/renderer.js
+@@ -315,7 +315,7 @@ flat in int cutout;
+ flat in int finish;
+ uniform sampler2D atlas;
+ uniform highp sampler2DShadow sunDepth;
+-uniform bool classic, decal, mesh;
++uniform bool classic, decal, mesh, apartments;
+ uniform vec4 source;
+ ${globalThis.relief}
+ ${weatherNoise}
+@@ -573,9 +573,18 @@ void shade() {
+         color.a=.39+.34*rim;
+         // The checkerboard leaves the lift dots exposed. Keep it near 1:1,
+         // then return to smooth glazing on close-ups and oblique views.
+-        if (size.x==2048.) {
++        bool canopy=apartments && normal.z!=0.;
++        if (size.x==2048. || canopy) {
+             float skew=max(length(dx-vec2(1.,0.)),length(dy+vec2(0.,1.)));
+-            color=mix(textureLod(atlas,coord/size,0.),color,smoothstep(0.,.45,skew));
++            vec4 pane=textureLod(atlas,coord/size,0.);
++            // Reduced 15F23–34 loses the odd checker in each 2x2 block.
++            // Interpolate between texel centers like the full atlas so a
++            // fractional pan doesn't flip the whole pattern at once.
++            if (size.x==1024.) {
++                vec2 odd=abs(mod(uv+.5,2.)-1.);
++                pane.a=mix(odd.x,1.-odd.x,odd.y);
++            }
++            color=mix(pane,color,smoothstep(0.,.45,skew));
+         }
+     }
+ }
+@@ -928,7 +937,7 @@ export function renderer(canvas) {
+         return uniforms;
+     }
+     const caster = link(shadowFragment), uniforms = link(fragment, vertex,
+-        ['source','skyDepth','relit','profile','passView','skyLight','roomLight','keyLight','night','wet','glow']);
++        ['source','skyDepth','relit','profile','passView','skyLight','roomLight','keyLight','night','wet','glow','apartments']);
+     for (const pass of [caster, uniforms]) {
+         pass.spin = gl.getUniformLocation(pass.program,'spin');
+         pass.landing = gl.getUniformLocation(pass.program,'landing');
+@@ -989,6 +998,8 @@ export function renderer(canvas) {
+         window.uploadRows(gl, atlas.width, atlas.height, gl.RGBA, gl.UNSIGNED_BYTE, atlas.pixels);
+         gl.generateMipmap(gl.TEXTURE_2D);
+         window.materialMap(gl,atlas.width,atlas.height,atlas.pixels,null,materials);
++        gl.useProgram(uniforms.program);
++        gl.uniform1i(uniforms.apartments,set.id==='15ACPOSH');
+     }
+ 
+     // Overhead depth for shelter. One texel covers about three units, a

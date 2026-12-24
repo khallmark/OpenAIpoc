@@ -1,0 +1,231 @@
+diff --git a/tools/city-explorer/characters/roster.test.js b/tools/city-explorer/characters/roster.test.js
+index d15193757e6b793aaa1e4df78b8bb008ce9b552c..fe3c0acef446bf22f035a73e759d44acb2f8d482 100644
+--- a/tools/city-explorer/characters/roster.test.js
++++ b/tools/city-explorer/characters/roster.test.js
+@@ -11,12 +11,16 @@ function check(condition, message) {
+ 
+ async function select(key) {
+   $("#" + key).click();
++  await ready();
++  check(stage.dataset.model.startsWith(key + "-"), `failed to load ${key}`);
++}
++
++async function ready() {
+   const deadline = performance.now() + 60000;
+   while ($("#play").disabled) {
+     check(performance.now() < deadline, $("output").textContent);
+     await new Promise(requestAnimationFrame);
+   }
+-  check(stage.dataset.model.startsWith(key + "-"), `failed to load ${key}`);
+ }
+ 
+ async function change(name) {
+@@ -40,6 +44,43 @@ for (const name of ["Cycle", "Idle", "Kneeling", "Prone", "Idle"]) {
+ $("#reset").click();
+ check($("#stats").textContent.startsWith("7° / 6°"), "portrait reset failed");
+ 
++// A facing picked while the next portrait is loading takes precedence.
++const loading = select("xcom4");
++$("#strip").children[5].click();
++$("#plus").click();
++await loading;
++check($("#stats").textContent.startsWith("225° / 30°"), "late portrait replaced facing");
++check($("#zoom").textContent === "120%", "late portrait replaced zoom");
++
++const gl = stage.getContext("webgl2");
++const loss = gl.getExtension("WEBGL_lose_context");
++if (loss) {
++  await change("Cycle");
++  timeline.value = 350;
++  timeline.oninput();
++  const once = (type) => new Promise((resolve, reject) => {
++    const timer = setTimeout(() => reject(new Error(`Timed out: ${type}`)), 10000);
++    stage.addEventListener(type, () => {
++      clearTimeout(timer);
++      resolve();
++    }, { once: true });
++  });
++  const lost = once("webglcontextlost");
++  loss.loseContext();
++  await lost;
++  check($("#play").disabled, "play still enabled during context loss");
++  const restored = once("webglcontextrestored");
++  // The browser must finish dispatching the loss event before a restore.
++  setTimeout(() => loss.restoreContext(), 0);
++  await restored;
++  await ready();
++  check(gl.getError() === gl.NO_ERROR, "WebGL error after restore");
++  check(!$("output").textContent, $("output").textContent);
++  check(timeline.value === "350" && $("#play").textContent.includes("Resume"), "lost paused frame");
++  check($("#stats").textContent.startsWith("225° / 30°"), "lost facing after restore");
++  check($("#zoom").textContent === "120%", "lost zoom after restore");
++}
++
+ for (const [key, counts] of [
+   ["multi", [9, 10, 10, 10, 10, 9, 10, 10]],
+   ["queen", [9, 8, 8, 7, 8]],
+diff --git a/tools/city-explorer/characters/style.css b/tools/city-explorer/characters/style.css
+index 6dc18c1d1d7f4919652bdde8d8074eabb96444ca..a7c0163b1afe3355928ffeb808755de66bc7a516 100644
+--- a/tools/city-explorer/characters/style.css
++++ b/tools/city-explorer/characters/style.css
+@@ -247,6 +247,9 @@ article canvas {
+ article canvas:active {
+   cursor: grabbing;
+ }
++section:has(output:not(:empty)) article > * {
++  visibility: hidden;
++}
+ output {
+   position: absolute;
+   inset: 45% 0 auto;
+diff --git a/tools/city-explorer/characters/viewer.js b/tools/city-explorer/characters/viewer.js
+index 6d3b1a7be8a141e21ee13125f0213220089bef5e..f0f3b7b66f03860d6df2eec1c9f788d4a05d6bce 100644
+--- a/tools/city-explorer/characters/viewer.js
++++ b/tools/city-explorer/characters/viewer.js
+@@ -122,9 +122,15 @@ function pause() {
+   play.textContent = clip ? "▶ Resume" : "▶ Play cycle";
+ }
+ panel?.addEventListener("close", pause);
++document.addEventListener("visibilitychange", () => {
++  if (paused) return;
++  cancelAnimationFrame(tick);
++  if (!document.hidden) animate();
++});
+ function animate() {
+   paused = false;
+   play.textContent = "Ⅱ Pause";
++  if (document.hidden) return;
+   let last = performance.now();
+   function step(now) {
+     clock =
+@@ -152,7 +158,7 @@ play.onclick = () => {
+   else pause();
+ };
+ function draw() {
+-  if (!model) return;
++  if (!model || play.disabled) return;
+   const w = stage.clientWidth,
+     h = stage.clientHeight;
+   if (!w || !h) return;
+@@ -277,12 +283,10 @@ function draw() {
+   );
+ }
+ function match(angle) {
++  showArt = false;
+   yaw = angle;
+   pitch = 30;
+-  if (study) {
+-    showArt = false;
+-    updateMode();
+-  }
++  if (study) updateMode();
+   draw();
+ }
+ function thumbnail(img, index) {
+@@ -377,7 +381,30 @@ async function illustration(key) {
+ function hasPlate(item) {
+   return item.group === "Alien" && !["antrp", "skel", "bsk", "gun"].includes(item.key);
+ }
+-async function load(newCharacter = false) {
++let lost = false, resume;
++stage.addEventListener("webglcontextlost", (event) => {
++  event.preventDefault();
++  lost = true;
++  ++request;
++  if (model && !play.disabled) resume = { clock, paused };
++  pause();
++  play.disabled = studyButton.disabled = referenceButton.disabled = true;
++  // Release old handles before Three installs a new context. The rig's
++  // depth projections live only in render targets and must be rebuilt.
++  study?.dispose();
++  study = null;
++  hull.dispose();
++  restored?.dispose();
++  for (const t of textures) t.dispose();
++  $("output").textContent = "Waiting for graphics to recover…";
++});
++stage.addEventListener("webglcontextrestored", () => {
++  lost = false;
++  if (unit) load(resume);
++});
++async function load(previous) {
++  if (!previous) resume = null;
++  if (lost) return;
+   pause();
+   play.disabled = studyButton.disabled = referenceButton.disabled = true;
+   const next = pose.value === "Cycle" ? unit.clip : null;
+@@ -400,12 +427,11 @@ async function load(newCharacter = false) {
+   if (detailed || alien) plate.src = asset(key + "-art.png");
+   $("output").textContent = "Loading…";
+   try {
+-    const [buf, neural, basic, models, turn, surface, sculpt] =
++    const [buf, neural, basic, turn, surface, sculpt] =
+       await Promise.all([
+         fetch(asset(data.path + ".bin")).then((r) => r.arrayBuffer()),
+         new T.TextureLoader().loadAsync(asset(data.path + "-neural.webp")),
+         new T.TextureLoader().loadAsync(asset(data.path + "-4.png")),
+-        detailed && study?.name !== name ? createStudies(renderer, [name]) : null,
+         repainted &&
+           fetch(asset(unit.key + "-painted.bin")).then((r) => r.arrayBuffer()),
+         repainted &&
+@@ -418,6 +444,10 @@ async function load(newCharacter = false) {
+     const mismatched = next && !next.pulse &&
+       (reference.naturalHeight !== 2 * next.size * next.length ||
+         reference.naturalWidth !== 2 * next.size * data.ids.length);
++    const models =
++      token === request && !mismatched && detailed && study?.name !== name
++        ? await createStudies(renderer, [name])
++        : null;
+     if (token !== request || mismatched) {
+       neural.dispose();
+       basic.dispose();
+@@ -452,8 +482,8 @@ async function load(newCharacter = false) {
+     textures = surface ? [neural, basic, surface] : [neural, basic];
+     for (const t of textures) t.flipY = false;
+     clip = next;
+-    clock = 0;
+-    timeline.value = 0;
++    clock = previous?.clock ?? 0;
++    timeline.value = clock * 1000;
+     timeline.hidden = !clip;
+     play.hidden = !unit.clip;
+     play.disabled = false;
+@@ -468,7 +498,7 @@ async function load(newCharacter = false) {
+     }
+     portrait = plate;
+     // A pose change in sprite comparison should not reopen the portrait.
+-    if (newCharacter || alien || showArt) referenceView(!!study && articulated && !clip);
++    if (!previous && showArt) referenceView(!!study && articulated && !clip);
+     studyButton.textContent = detailed ? "Articulated" : "Painted";
+     studyButton.disabled = studyButton.hidden = !study && !restored;
+     referenceButton.disabled = referenceButton.hidden = !study;
+@@ -483,11 +513,11 @@ async function load(newCharacter = false) {
+       }),
+     );
+     $("output").textContent = "";
+-    if (!showArt && !data.ids.includes(((Math.round(yaw / 45) % 8) + 8) % 8))
++    if (!previous && !showArt && !data.ids.includes(((Math.round(yaw / 45) % 8) + 8) % 8))
+       match(data.ids[0] * 45);
+     else draw();
+     stage.dataset.model = clip ? unit.key + "-cycle" : data.path;
+-    if (clip && (!panel || panel.open)) animate();
++    if (clip && !previous?.paused && (!panel || panel.open)) animate();
+     else pause();
+   } catch (error) {
+     if (token === request)
+@@ -526,9 +556,13 @@ function select(item) {
+   updateAddress();
+   zoom = 1;
+   pan.set(0, 0);
+-  load(true);
++  showArt = true;
++  load();
+ }
+-pose.onchange = () => load();
++pose.onchange = () => {
++  if (pose.value === "Plate") showArt = true;
++  return load();
++};
+ const compare = $("#compare");
+ compare.onclick = (e) => {
+   const panel = $("#source");
