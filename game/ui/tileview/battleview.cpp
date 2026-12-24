@@ -1375,9 +1375,6 @@ void BattleView::render()
 	// Pause icon
 	if (battle.mode == Battle::Mode::TurnBased)
 	{
-		int PAUSE_ICON_BLINK_TIME = 30;
-		pauseIconTimer++;
-		pauseIconTimer %= PAUSE_ICON_BLINK_TIME * 2;
 		if (updateSpeed == BattleUpdateSpeed::Pause && pauseIconTimer > PAUSE_ICON_BLINK_TIME)
 		{
 			fw().renderer->draw(
@@ -1431,6 +1428,10 @@ void BattleView::update()
 
 	// Parent update
 	BattleTileView::update();
+	if (!realTime && !hideDisplay)
+	{
+		pauseIconTimer = (pauseIconTimer + 1) % (PAUSE_ICON_BLINK_TIME * 2);
+	}
 
 	// Update debug menu
 	if (!config().getBool("OpenApoc.NewFeature.DebugCommandsVisible"))

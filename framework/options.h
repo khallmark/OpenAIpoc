@@ -28,6 +28,7 @@ extern ConfigOptionBool mouseCaptureOption;
 
 extern ConfigOptionInt frameLimit;
 extern ConfigOptionInt targetFPS;
+extern ConfigOptionInt renderFPS;
 extern ConfigOptionInt swapInterval;
 
 extern ConfigOptionBool autoScrollOption;

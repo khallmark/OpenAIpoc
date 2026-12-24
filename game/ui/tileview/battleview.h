@@ -192,6 +192,7 @@ class BattleView : public BattleTileView
 	SquadInfo createSquadInfo(int index);
 	void updateSquadInfo(int index);
 
+	static constexpr int PAUSE_ICON_BLINK_TIME = 30;
 	sp<Image> pauseIcon;
 	int pauseIconTimer = 0;
 

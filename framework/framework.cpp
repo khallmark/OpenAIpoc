@@ -5,6 +5,7 @@
 #include "framework/data.h"
 #include "framework/event.h"
 #include "framework/filesystem.h"
+#include "framework/frameschedule.h"
 #include "framework/image.h"
 #include "framework/jukebox.h"
 #include "framework/logger_file.h"
@@ -302,46 +303,37 @@ Framework *Framework::tryGetInstance() { return instance; }
 
 void Framework::run(sp<Stage> initialStage)
 {
-	size_t frameCount = Options::frameLimit.get();
+	const size_t updateLimit = Options::frameLimit.get();
 	if (!createWindow)
 	{
 		LogError("Trying to run framework without window");
 		return;
 	}
-	size_t frame = 0;
-	LogInfo("Program loop started");
-
-	auto target_frame_duration =
-	    std::chrono::duration<int64_t, std::micro>(1000000 / Options::targetFPS.get());
+	size_t updates = 0;
+	const int targetFPS = Options::targetFPS.get();
+	const int updateRate = targetFPS > 0 ? targetFPS : 60;
+	int renderRate = Options::renderFPS.get();
+	if (renderRate <= 0)
+	{
+		SDL_DisplayMode mode;
+		const int display = SDL_GetWindowDisplayIndex(p->window);
+		renderRate =
+		    display >= 0 && SDL_GetCurrentDisplayMode(display, &mode) == 0 && mode.refresh_rate > 0
+		        ? mode.refresh_rate
+		        : 60;
+	}
+	LogInfo("Program loop started: {0} updates/s, {1} renders/s", updateRate, renderRate);
 
 	p->ProgramStages.push(initialStage);
 
 	this->renderer->setPalette(this->data->loadPalette("xcom3/ufodata/pal_06.dat"));
-	auto expected_frame_time = std::chrono::steady_clock::now();
-
-	bool frame_time_limited_warning_shown = false;
+	using Clock = FrameSchedule::Clock;
+	FrameSchedule schedule(Clock::now(), updateRate, renderRate);
 
 	while (!p->quitProgram)
 	{
-		auto frame_time_now = std::chrono::steady_clock::now();
-		if (expected_frame_time > frame_time_now)
-		{
-			auto time_to_sleep = expected_frame_time - frame_time_now;
-			auto time_to_sleep_us =
-			    std::chrono::duration_cast<std::chrono::microseconds>(time_to_sleep);
-			LogDebug("sleeping for {0} us", time_to_sleep_us.count());
-			std::this_thread::sleep_for(time_to_sleep);
-			continue;
-		}
-		expected_frame_time += target_frame_duration;
-		frame++;
-
-		if (!frame_time_limited_warning_shown &&
-		    frame_time_now > expected_frame_time + 5 * target_frame_duration)
-		{
-			frame_time_limited_warning_shown = true;
-			LogWarning("Over 5 frames behind - likely vsync limited?");
-		}
+		std::this_thread::sleep_until(schedule.nextDeadline());
+		const auto work = schedule.advance(Clock::now());
 
 		processEvents();
 
@@ -349,8 +341,10 @@ void Framework::run(sp<Stage> initialStage)
 		{
 			break;
 		}
+		if (work.update)
 		{
 			p->ProgramStages.current()->update();
+			updates++;
 		}
 
 		// Iterate a copy. REPLACEALL and QUIT below clear the stage stack, which destroys
@@ -360,12 +354,13 @@ void Framework::run(sp<Stage> initialStage)
 		// this batch are still discarded by the clear() below -- without the undefined
 		// behaviour.
 		const auto commandsThisFrame = stageCommands;
+		bool stageChanged = false;
 		for (const StageCmd &cmd : commandsThisFrame)
 		{
 			switch (cmd.cmd)
 			{
 				case StageCmd::Command::CONTINUE:
-					break;
+					continue;
 				case StageCmd::Command::REPLACE:
 					p->ProgramStages.pop();
 					p->ProgramStages.push(cmd.nextStage);
@@ -389,16 +384,20 @@ void Framework::run(sp<Stage> initialStage)
 			{
 				break;
 			}
+			stageChanged = true;
 		}
 		stageCommands.clear();
+		if (p->ProgramStages.isEmpty())
+			break;
+		// Time spent loading a stage does not belong to the new stage.
+		if (stageChanged)
+			schedule.resetUpdates(Clock::now());
 
-		auto surface = p->scaleSurface ? p->scaleSurface : p->defaultSurface;
-		RendererSurfaceBinding b(*this->renderer, surface);
+		if (work.render)
 		{
+			auto surface = p->scaleSurface ? p->scaleSurface : p->defaultSurface;
+			RendererSurfaceBinding b(*this->renderer, surface);
 			this->renderer->clear();
-		}
-		if (!p->ProgramStages.isEmpty())
-		{
 			p->ProgramStages.current()->render();
 			if (p->toolTipImage)
 			{
@@ -411,15 +410,13 @@ void Framework::run(sp<Stage> initialStage)
 				this->renderer->clear();
 				this->renderer->drawScaled(p->scaleSurface, {0, 0}, p->windowSize);
 			}
-			{
-				this->renderer->flush();
-				this->renderer->newFrame();
-				SDL_GL_SwapWindow(p->window);
-			}
+			this->renderer->flush();
+			this->renderer->newFrame();
+			SDL_GL_SwapWindow(p->window);
 		}
-		if (frameCount && frame == frameCount)
+		if (updateLimit && updates == updateLimit)
 		{
-			LogWarning("Quitting hitting frame count limit of {0}", (unsigned long long)frame);
+			LogWarning("Quitting at update limit of {0}", updates);
 			p->quitProgram = true;
 		}
 	}

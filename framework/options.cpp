@@ -241,9 +241,11 @@ ConfigOptionBool mouseCaptureOption("Framework", "MouseCapture",
                                     tr("Enable mouse capture for the window"), false);
 
 ConfigOptionInt targetFPS("Framework", "TargetFPS",
-                          tr("The target FPS count - affects game speed!"), 60);
+                          tr("Stage updates per second (affects game speed)"), 60);
+ConfigOptionInt renderFPS("Framework", "RenderFPS",
+                          tr("Frames per second (0 = display refresh rate, or 60 if unknown)"), 0);
 ConfigOptionInt frameLimit("Framework", "FrameLimit",
-                           tr("Quit after this many frames - 0 = unlimited"), 0);
+                           tr("Quit after this many stage updates (0 = unlimited)"), 0);
 ConfigOptionInt swapInterval("Framework", "SwapInterval",
                              tr("Swap interval (0 = tear, 1 = wait for vsync"), 0);
 

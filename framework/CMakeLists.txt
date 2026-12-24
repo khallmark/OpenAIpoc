@@ -35,6 +35,7 @@ set (FRAMEWORK_HEADER_FILES
 	data.h
 	event.h
 	font.h
+	frameschedule.h
 	framework.h
 	filesystem.h
 	fs.h

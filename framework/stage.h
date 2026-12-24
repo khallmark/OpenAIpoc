@@ -95,13 +95,13 @@ class Stage : public std::enable_shared_from_this<Stage>
 
 	/*
 	    Function: Update
-	    Called for each game tick based upon the <FRAMES_PER_SECOND>.
+	    Called at Framework.TargetFPS. A stage decides how many game ticks to advance.
 	*/
 	virtual void update() = 0;
 
 	/*
 	    Function: Render
-	    This function is called when the screen needs to be redrawn
+	    A redraw may follow zero, one or several updates. Do not advance game time here.
 	*/
 	virtual void render() = 0;
 

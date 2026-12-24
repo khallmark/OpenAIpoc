@@ -420,30 +420,8 @@ void BattleTileView::render()
 
 	if (hideDisplay)
 	{
-		hiddenBarTicksAccumulated++;
-		if (hiddenBarTicksAccumulated > 10)
-		{
-			updateHiddenBar();
-		}
 		hiddenForm->render();
 		return;
-	}
-
-	// Rotate Icons
-	{
-		healingIconTicksAccumulated++;
-		healingIconTicksAccumulated %= 2 * HEALING_ICON_ANIMATION_DELAY;
-		lowMoraleIconTicksAccumulated++;
-		lowMoraleIconTicksAccumulated %= 2 * LOWMORALE_ICON_ANIMATION_DELAY;
-		psiIconTicksAccumulated++;
-		psiIconTicksAccumulated %= 2 * PSI_ICON_ANIMATION_DELAY;
-		selectionFrameTicksAccumulated++;
-		selectionFrameTicksAccumulated %= 2 * SELECTION_FRAME_ANIMATION_DELAY;
-		iconAnimationTicksAccumulated++;
-		iconAnimationTicksAccumulated %= targetLocationIcons.size() * TARGET_ICONS_ANIMATION_DELAY;
-		focusAnimationTicksAccumulated++;
-		focusAnimationTicksAccumulated %=
-		    (2 * FOCUS_ICONS_ANIMATION_FRAMES - 2) * FOCUS_ICONS_ANIMATION_DELAY;
 	}
 
 	// screenOffset.x/screenOffset.y is the 'amount added to the tile coords' - so we want
@@ -1592,6 +1570,31 @@ void BattleTileView::render()
 void BattleTileView::update()
 {
 	TileView::update();
+
+	if (hideDisplay)
+	{
+		hiddenBarTicksAccumulated++;
+		if (hiddenBarTicksAccumulated > 10)
+		{
+			updateHiddenBar();
+		}
+	}
+	else
+	{
+		healingIconTicksAccumulated++;
+		healingIconTicksAccumulated %= 2 * HEALING_ICON_ANIMATION_DELAY;
+		lowMoraleIconTicksAccumulated++;
+		lowMoraleIconTicksAccumulated %= 2 * LOWMORALE_ICON_ANIMATION_DELAY;
+		psiIconTicksAccumulated++;
+		psiIconTicksAccumulated %= 2 * PSI_ICON_ANIMATION_DELAY;
+		selectionFrameTicksAccumulated++;
+		selectionFrameTicksAccumulated %= 2 * SELECTION_FRAME_ANIMATION_DELAY;
+		iconAnimationTicksAccumulated++;
+		iconAnimationTicksAccumulated %= targetLocationIcons.size() * TARGET_ICONS_ANIMATION_DELAY;
+		focusAnimationTicksAccumulated++;
+		focusAnimationTicksAccumulated %=
+		    (2 * FOCUS_ICONS_ANIMATION_FRAMES - 2) * FOCUS_ICONS_ANIMATION_DELAY;
+	}
 
 	// Pulsate palette colors
 	colorCurrent += (colorForward ? 1 : -1);

@@ -305,15 +305,6 @@ void CityTileView::render()
 	Renderer &r = *fw().renderer;
 	r.clear();
 
-	// Rotate Icons
-	{
-		selectionFrameTicksAccumulated++;
-		selectionFrameTicksAccumulated %= 2 * SELECTION_FRAME_ANIMATION_DELAY;
-		portalImageTicksAccumulated++;
-		portalImageTicksAccumulated %=
-		    state.city_common_image_list->portalStrategic.size() * PORTAL_FRAME_ANIMATION_DELAY;
-	}
-
 	// screenOffset.x/screenOffset.y is the 'amount added to the tile coords' - so we want
 	// the inverse to tell which tiles are at the screen bounds
 	auto topLeft = offsetScreenToTileCoords(Vec2<int>{-isoTileSize.x, -isoTileSize.y}, 0);
@@ -1013,6 +1004,12 @@ void CityTileView::update()
 {
 	TileView::update();
 	counter = (counter + 1) % COUNTER_MAX;
+
+	selectionFrameTicksAccumulated++;
+	selectionFrameTicksAccumulated %= 2 * SELECTION_FRAME_ANIMATION_DELAY;
+	portalImageTicksAccumulated++;
+	portalImageTicksAccumulated %=
+	    state.city_common_image_list->portalStrategic.size() * PORTAL_FRAME_ANIMATION_DELAY;
 
 	// Pulsate palette colors
 	colorCurrent += colorForward;
