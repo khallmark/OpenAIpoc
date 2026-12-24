@@ -774,8 +774,6 @@ void Framework::displayInitialise()
 	SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
-	SDL_GL_SetSwapInterval(Options::swapInterval.get());
-
 	ScreenMode mode = optionsScreenMode();
 	if (mode == ScreenMode::Unknown)
 	{
@@ -861,6 +859,12 @@ void Framework::displayInitialise()
 	SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &bitsAlpha);
 	LogInfo("  RGBA bits: {0}-{1}-{2}-{3}", bitsRed, bitsGreen, bitsBlue, bitsAlpha);
 	SDL_GL_MakeCurrent(p->window, p->context); // for good measure?
+	const int interval = Options::swapInterval.get();
+	if (SDL_GL_SetSwapInterval(interval) != 0)
+	{
+		LogWarning("Could not set swap interval to {0}: {1}", interval, SDL_GetError());
+	}
+	LogInfo("  Swap interval: {0}", SDL_GL_GetSwapInterval());
 	SDL_ShowCursor(SDL_DISABLE);
 
 	p->registeredRenderers["GLES_3_0"].reset(getGLES30RendererFactory());
