@@ -237,6 +237,8 @@ class BattleView : public BattleTileView
 	void begin() override;
 	void refresh();
 	void resume() override;
+	void simulate() override;
+	void checkMissionEnd();
 	void update() override;
 	void render() override;
 	void finish() override;

@@ -2,6 +2,7 @@
 
 #include "library/sp.h"
 #include "stage.h"
+#include <list>
 #include <vector>
 
 namespace OpenApoc
@@ -63,6 +64,8 @@ class StageStack
 
 	bool isEmpty();
 	void clear();
+	// Process lifecycle callbacks in FIFO order. False requests shutdown.
+	bool drainCommands(std::list<StageCmd> &commands);
 };
 
 }; // namespace OpenApoc

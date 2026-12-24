@@ -49,6 +49,9 @@ void dumpOptionsToLog()
 	dumpOption(mouseCaptureOption);
 
 	dumpOption(targetFPS);
+	dumpOption(simSpeed);
+	dumpOption(renderFPS);
+	dumpOption(profileFrames);
 	dumpOption(frameLimit);
 	dumpOption(swapInterval);
 
@@ -241,11 +244,14 @@ ConfigOptionBool mouseCaptureOption("Framework", "MouseCapture",
                                     tr("Enable mouse capture for the window"), false);
 
 ConfigOptionInt targetFPS("Framework", "TargetFPS",
-                          tr("Stage updates per second (affects game speed)"), 60);
+                          tr("Simulation steps per second (0 = original pace times SimSpeed)"), 0);
+ConfigOptionFloat simSpeed("Framework", "SimSpeed", tr("Original game speed multiplier"), 1.0f);
+ConfigOptionInt profileFrames("Framework", "ProfileFrames",
+                              tr("Report timing after this many frames (0 = off)"), 0);
 ConfigOptionInt renderFPS("Framework", "RenderFPS",
                           tr("Frames per second (0 = display refresh rate, or 60 if unknown)"), 0);
 ConfigOptionInt frameLimit("Framework", "FrameLimit",
-                           tr("Quit after this many stage updates (0 = unlimited)"), 0);
+                           tr("Quit after this many simulation steps (0 = unlimited)"), 0);
 ConfigOptionInt swapInterval("Framework", "SwapInterval",
                              tr("Swap interval (0 = tear, 1 = wait for vsync"), 0);
 

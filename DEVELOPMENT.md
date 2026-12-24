@@ -60,6 +60,21 @@ ctest --test-dir build
 
 For a specific failing test, run the generated test executable directly from the build tree. Keep tests focused on behaviour and regression risk: small unit tests for isolated logic, broader tests for changes that touch serialization, data extraction, game state, city simulation, or battlescape rules.
 
+### Checking game speed independently of rendering
+
+The original DOS City and Tactical loops wait for the next BIOS timer tick, about 18.2065 times per real second. City advances the game clock by 0, 1, 2, 4 or 6 units per iteration, with 36 units per game second. Tactical uses 0, 1, 2 or 4. OpenApoc stores four ticks per original unit, so the default scheduler runs **72.826 simulation steps per real second** and keeps 144 ticks per game second. At City speed 2, one real minute advances the clock by about 61 game seconds. Turbo skips the wait and advances to the next five-minute boundary.
+
+Run the same save at the same speed twice, changing only the render target:
+
+```sh
+./build/bin/OpenApoc --Framework.TargetFPS=0 --Framework.RenderFPS=15 --Framework.ProfileFrames=60
+./build/bin/OpenApoc --Framework.TargetFPS=0 --Framework.RenderFPS=120 --Framework.ProfileFrames=60
+```
+
+Compare `Frame profile` lines after loading. The game schedules simulation, 60 Hz interface updates and drawing separately. A step while paused advances no game ticks. Drawing interpolates moving objects between the last two samples without writing positions back to the simulation. All three share the main thread: slow draws can reduce actual FPS, and a sustained overload can also slow the game. The scheduler skips missed draws, catches up after short stalls and discards delays longer than 250 ms or spent switching stages.
+
+`Framework.RenderFPS=0` uses display refresh at startup, falling back to 60. `Framework.SwapInterval` controls VSync separately. `Framework.SimSpeed` scales the original pace. An explicit positive `Framework.TargetFPS` overrides that multiplier, including `60` in an existing configuration. Set it to `0` to use the original pace. `Framework.FrameLimit` counts scheduled simulation steps, not draws. `Framework.ProfileFrames=0` disables profiling.
+
 ## Formatting And Static Checks
 
 Follow `CODE_STYLE.md` for C++ style, naming, indentation, formatting, and clang-tidy guidance. Do not duplicate or reinterpret those rules here.

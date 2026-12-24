@@ -369,7 +369,7 @@ void CityTileView::render()
 							for (size_t obj_id = 0; obj_id < object_count; obj_id++)
 							{
 								auto &obj = tile->drawnObjects[layer][obj_id];
-								Vec2<float> pos = tileToOffsetScreenCoords(obj->getCenter());
+								Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(obj));
 								bool visible = true;
 
 								switch (obj->getType())
@@ -525,14 +525,16 @@ void CityTileView::render()
 			{
 				Vec3<float> size = obj->type->size.at(obj->type->getVoxelMapFacing(obj->facing));
 				size /= 2;
-				Vec2<float> pTop = tileToOffsetScreenCoords(obj->getPosition() +
-				                                            Vec3<float>{-size.x, -size.y, size.z});
+				const auto center =
+				    obj->tileObject ? drawCenter(obj->tileObject) : obj->getPosition();
+				Vec2<float> pTop =
+				    tileToOffsetScreenCoords(center + Vec3<float>{-size.x, -size.y, size.z});
 				Vec2<float> pLeft =
-				    tileToOffsetScreenCoords(obj->getPosition() + Vec3<float>{-size.x, +size.y, 0});
+				    tileToOffsetScreenCoords(center + Vec3<float>{-size.x, +size.y, 0});
 				Vec2<float> pRight =
-				    tileToOffsetScreenCoords(obj->getPosition() + Vec3<float>{size.x, -size.y, 0});
-				Vec2<float> pBottom = tileToOffsetScreenCoords(
-				    obj->getPosition() + Vec3<float>{size.x, size.y, -size.z});
+				    tileToOffsetScreenCoords(center + Vec3<float>{size.x, -size.y, 0});
+				Vec2<float> pBottom =
+				    tileToOffsetScreenCoords(center + Vec3<float>{size.x, size.y, -size.z});
 
 				int idx = vehiclesBracketsIndex[obj];
 				r.draw(selectionBrackets[idx][0], {pLeft.x - 2.0f, pTop.y - 2.0f});
@@ -568,7 +570,7 @@ void CityTileView::render()
 								bool friendly = false;
 								bool hostile = false;
 								auto &obj = tile->drawnObjects[layer][obj_id];
-								Vec2<float> pos = tileToOffsetScreenCoords(obj->getCenter());
+								Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(obj));
 
 								switch (obj->getType())
 								{
@@ -855,7 +857,8 @@ void CityTileView::render()
 			for (auto &obj : vehiclesToDraw)
 			{
 				auto vehicle = std::get<0>(obj);
-				Vec2<float> pos = tileToOffsetScreenCoords(vehicle->position);
+				Vec2<float> pos = tileToOffsetScreenCoords(
+				    vehicle->tileObject ? drawCenter(vehicle->tileObject) : vehicle->position);
 				if (vehicle->tileObject)
 				{
 					vehicle->tileObject->draw(r, *this, pos, this->viewMode, true, 0,

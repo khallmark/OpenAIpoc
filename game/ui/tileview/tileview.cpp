@@ -27,6 +27,7 @@ void TileView::begin() { autoScroll = config().getBool("Options.Misc.AutoScroll"
 
 void TileView::pause()
 {
+	previousCenters.clear();
 	scrollUpKB = false;
 	scrollDownKB = false;
 	scrollLeftKB = false;
@@ -260,6 +261,31 @@ void TileView::setSelectedTilePosition(Vec3<int> newPosition)
 		selectedTilePosition.y = map.size.y - 1;
 	if (selectedTilePosition.z >= map.size.z)
 		selectedTilePosition.z = map.size.z - 1;
+}
+
+void TileView::rememberCenter(const sp<TileObject> &object)
+{
+	if (object)
+		previousCenters.emplace(object, object->getCenter());
+}
+
+Vec3<float> TileView::drawCenter(const sp<TileObject> &object) const
+{
+	const auto center = object->getCenter();
+	const auto type = object->getType();
+	if (type != TileObject::Type::Vehicle && type != TileObject::Type::Unit &&
+	    type != TileObject::Type::Shadow && type != TileObject::Type::Projectile)
+		return center;
+	const auto sample = previousCenters.find(object);
+	if (sample == previousCenters.end())
+		return center;
+	auto offset = sample->second - center;
+	// Shadows stay on the ground. Don't slide across the map on a teleport or launch.
+	if (type == TileObject::Type::Shadow)
+		offset.z = 0;
+	if (glm::dot(offset, offset) > 4.0f)
+		return center;
+	return center + offset * (1.0f - fw().getStepFraction());
 }
 
 void TileView::applyScrolling()

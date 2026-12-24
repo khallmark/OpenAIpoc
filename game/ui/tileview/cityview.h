@@ -131,6 +131,8 @@ class CityView : public CityTileView
 	void begin() override;
 	void resume() override;
 	void refreshBaseView();
+	void simulate() override;
+	bool isTurbo() const override { return updateSpeed == CityUpdateSpeed::Speed5; }
 	void update() override;
 	void render() override;
 	void eventOccurred(Event *e) override;

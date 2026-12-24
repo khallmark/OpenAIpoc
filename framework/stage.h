@@ -93,10 +93,11 @@ class Stage : public std::enable_shared_from_this<Stage>
 	*/
 	virtual void eventOccurred(Event *e) = 0;
 
-	/*
-	    Function: Update
-	    Called at Framework.TargetFPS. A stage decides how many game ticks to advance.
-	*/
+	// Only gameplay stages advance the world. Turbo requests another step without waiting.
+	virtual void simulate() {}
+	virtual bool isTurbo() const { return false; }
+
+	// Forms, scrolling and interface timers run at 60 Hz of elapsed time, even when paused.
 	virtual void update() = 0;
 
 	/*

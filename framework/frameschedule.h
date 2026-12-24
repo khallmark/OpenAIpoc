@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 
 namespace OpenApoc
 {
@@ -12,55 +13,78 @@ class FrameSchedule
 	using Clock = std::chrono::steady_clock;
 	struct Work
 	{
+		bool simulate;
 		bool update;
 		bool render;
 	};
 
-	// Allow five steps per overdue draw, or 50 ms worth at higher update rates.
-	// With blocking 60 Hz swaps, five steps alone would cap a 1000 Hz run at 300 updates/s.
-	FrameSchedule(Clock::time_point start, int updatesPerSecond, int rendersPerSecond)
-	    : updatePeriod(period(updatesPerSecond)), renderPeriod(period(rendersPerSecond)),
-	      nextUpdate(start), nextRender(start), catchUpLimit(std::max(5, updatesPerSecond / 20))
+	// Both original loops wait for one BIOS tick. Four OpenApoc steps advance the
+	// same amount of game time, preserving the 144-tick save and physics units.
+	static constexpr double originalRate = 4.0 * 1193182 / 65536;
+	static double simulationRate(int target, double speed)
+	{
+		if (target > 0)
+			return target;
+		return originalRate * (std::isfinite(speed) && speed > 0 ? speed : 1.0);
+	}
+
+	FrameSchedule(Clock::time_point start, double stepsPerSecond, int rendersPerSecond)
+	    : stepPeriod(period(stepsPerSecond)), renderPeriod(period(rendersPerSecond)),
+	      nextStep(start), nextUpdate(start), nextRender(start),
+	      catchUpLimit(std::max<int64_t>(5, std::chrono::milliseconds(50) / stepPeriod))
 	{
 	}
 
-	Clock::time_point nextDeadline() const { return std::min(nextUpdate, nextRender); }
+	Clock::time_point nextDeadline() const { return std::min({nextStep, nextUpdate, nextRender}); }
 
-	void resetUpdates(Clock::time_point now) { nextUpdate = now + updatePeriod; }
-
-	Work advance(Clock::time_point now)
+	void resetUpdates(Clock::time_point now)
 	{
+		nextStep = now + stepPeriod;
+		nextUpdate = now + uiPeriod;
+		deferredRenders = 0;
+	}
+
+	float fraction(Clock::time_point now) const
+	{
+		return std::clamp(1.0f - float((nextStep - now).count()) / stepPeriod.count(), 0.0f, 1.0f);
+	}
+
+	Work advance(Clock::time_point now, bool turbo = false)
+	{
+		const bool simulate = turbo || now >= nextStep;
 		const bool update = now >= nextUpdate;
+		// Discard load/suspend time independently for each clock. Turbo has no BIOS wait.
+		if (simulate)
+			nextStep = (turbo || now - nextStep > maxDebt ? now : nextStep) + stepPeriod;
 		if (update)
-		{
-			// Never replay a load or a suspend as a burst of simulation steps.
-			if (now - nextUpdate > std::chrono::milliseconds(250))
-				resetUpdates(now);
-			else
-				nextUpdate += updatePeriod;
-		}
+			nextUpdate = (now - nextUpdate > maxDebt ? now : nextUpdate) + uiPeriod;
 
 		// Pay back short swap stalls one update at a time, servicing events and commands
 		// between steps. Bound the wait for a draw even if updates alone saturate the CPU.
-		if (now < nextRender || (now >= nextUpdate && ++deferredRenders < catchUpLimit))
-			return {update, false};
+		if (now < nextRender ||
+		    (now >= std::min(nextStep, nextUpdate) && ++deferredRenders < catchUpLimit))
+			return {simulate, update, false};
 
 		deferredRenders = 0;
 		// Skip missed presents without shifting the phase of the next one.
 		nextRender += (1 + (now - nextRender) / renderPeriod) * renderPeriod;
-		return {update, true};
+		return {simulate, update, true};
 	}
 
   private:
-	static Clock::duration period(int rate)
+	static Clock::duration period(double rate)
 	{
-		return std::max(Clock::duration{1}, Clock::duration(std::chrono::seconds(1)) / rate);
+		using Seconds = std::chrono::duration<double>;
+		return std::chrono::duration_cast<Clock::duration>(
+		    Seconds(std::clamp(1.0 / rate, Seconds(Clock::duration{1}).count(), 3600.0)));
 	}
 
-	const Clock::duration updatePeriod, renderPeriod;
-	Clock::time_point nextUpdate, nextRender;
-	const int catchUpLimit;
-	int deferredRenders = 0;
+	static constexpr auto maxDebt = std::chrono::milliseconds(250);
+	const Clock::duration uiPeriod = period(60);
+	const Clock::duration stepPeriod, renderPeriod;
+	Clock::time_point nextStep, nextUpdate, nextRender;
+	const int64_t catchUpLimit;
+	int64_t deferredRenders = 0;
 };
 
 } // namespace OpenApoc

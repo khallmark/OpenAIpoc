@@ -65,4 +65,56 @@ void StageStack::clear()
 		this->pop();
 }
 
+bool StageStack::drainCommands(std::list<StageCmd> &commands)
+{
+	// Pop before invoking callbacks: begin/pause/resume/finish may append more commands.
+	unsigned remaining = 1024;
+	while (!commands.empty())
+	{
+		if (!remaining--)
+		{
+			LogError("Stage command loop exceeded 1024 commands");
+			break;
+		}
+		auto cmd = std::move(commands.front());
+		commands.pop_front();
+		switch (cmd.cmd)
+		{
+			case StageCmd::Command::CONTINUE:
+				continue;
+			case StageCmd::Command::REPLACE:
+				pop();
+				push(cmd.nextStage);
+				break;
+			case StageCmd::Command::REPLACEALL:
+			{
+				// Ignore commands from the discarded stack, but retain the pending tail.
+				std::list<StageCmd> tail;
+				tail.swap(commands);
+				clear();
+				commands = std::move(tail);
+				push(cmd.nextStage);
+				break;
+			}
+			case StageCmd::Command::PUSH:
+				push(cmd.nextStage);
+				break;
+			case StageCmd::Command::POP:
+				pop();
+				break;
+			case StageCmd::Command::QUIT:
+				clear();
+				commands.clear();
+				return false;
+		}
+	}
+	if (!commands.empty())
+	{
+		clear();
+		commands.clear();
+		return false;
+	}
+	return !isEmpty();
+}
+
 }; // namespace OpenApoc

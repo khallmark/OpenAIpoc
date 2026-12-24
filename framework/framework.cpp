@@ -309,9 +309,9 @@ void Framework::run(sp<Stage> initialStage)
 		LogError("Trying to run framework without window");
 		return;
 	}
-	size_t updates = 0;
-	const int targetFPS = Options::targetFPS.get();
-	const int updateRate = targetFPS > 0 ? targetFPS : 60;
+	size_t steps = 0;
+	const double stepRate =
+	    FrameSchedule::simulationRate(Options::targetFPS.get(), Options::simSpeed.get());
 	int renderRate = Options::renderFPS.get();
 	if (renderRate <= 0)
 	{
@@ -322,79 +322,58 @@ void Framework::run(sp<Stage> initialStage)
 		        ? mode.refresh_rate
 		        : 60;
 	}
-	LogInfo("Program loop started: {0} updates/s, {1} renders/s", updateRate, renderRate);
+	LogInfo("Program loop started: {0:.4f} steps/s, 60 UI updates/s, {1} renders/s", stepRate,
+	        renderRate);
 
 	p->ProgramStages.push(initialStage);
+	if (!p->ProgramStages.drainCommands(stageCommands))
+		return;
 
 	this->renderer->setPalette(this->data->loadPalette("xcom3/ufodata/pal_06.dat"));
 	using Clock = FrameSchedule::Clock;
-	FrameSchedule schedule(Clock::now(), updateRate, renderRate);
+	const int profileFrames = Options::profileFrames.get();
+	int frames = 0, simulations = 0, uiUpdates = 0;
+	Clock::duration logic{}, draw{}, swap{};
+	auto start = Clock::now();
+	FrameSchedule schedule(start, stepRate, renderRate);
 
 	while (!p->quitProgram)
 	{
-		std::this_thread::sleep_until(schedule.nextDeadline());
-		const auto work = schedule.advance(Clock::now());
-
+		if (!p->ProgramStages.current()->isTurbo())
+			std::this_thread::sleep_until(schedule.nextDeadline());
+		const auto now = Clock::now();
 		processEvents();
-
-		if (p->ProgramStages.isEmpty())
-		{
+		if (p->quitProgram || p->ProgramStages.isEmpty())
 			break;
+		const auto work = schedule.advance(now, p->ProgramStages.current()->isTurbo());
+		if (work.simulate && stageCommands.empty())
+		{
+			p->ProgramStages.current()->simulate();
+			steps++;
+			if (profileFrames > 0)
+				simulations++;
 		}
-		if (work.update)
+		if (work.update && stageCommands.empty())
 		{
 			p->ProgramStages.current()->update();
-			updates++;
+			if (profileFrames > 0)
+				uiUpdates++;
 		}
-
-		// Iterate a copy. REPLACEALL and QUIT below clear the stage stack, which destroys
-		// every stage and everything it owns; anything in that teardown that queues another
-		// stage command appends to this very vector mid-iteration and invalidates the
-		// range-for. Copying keeps the existing semantics -- commands raised while processing
-		// this batch are still discarded by the clear() below -- without the undefined
-		// behaviour.
-		const auto commandsThisFrame = stageCommands;
-		bool stageChanged = false;
-		for (const StageCmd &cmd : commandsThisFrame)
+		const bool changed = !stageCommands.empty();
+		if (changed)
 		{
-			switch (cmd.cmd)
-			{
-				case StageCmd::Command::CONTINUE:
-					continue;
-				case StageCmd::Command::REPLACE:
-					p->ProgramStages.pop();
-					p->ProgramStages.push(cmd.nextStage);
-					break;
-				case StageCmd::Command::REPLACEALL:
-					p->ProgramStages.clear();
-					p->ProgramStages.push(cmd.nextStage);
-					break;
-				case StageCmd::Command::PUSH:
-					p->ProgramStages.push(cmd.nextStage);
-					break;
-				case StageCmd::Command::POP:
-					p->ProgramStages.pop();
-					break;
-				case StageCmd::Command::QUIT:
-					p->quitProgram = true;
-					p->ProgramStages.clear();
-					break;
-			}
-			if (p->quitProgram)
-			{
+			if (!p->ProgramStages.drainCommands(stageCommands))
 				break;
-			}
-			stageChanged = true;
-		}
-		stageCommands.clear();
-		if (p->ProgramStages.isEmpty())
-			break;
-		// Time spent loading a stage does not belong to the new stage.
-		if (stageChanged)
+			// Time spent loading a stage does not belong to the new stage.
 			schedule.resetUpdates(Clock::now());
+		}
 
+		const auto drawStart = Clock::now();
+		if (profileFrames > 0)
+			logic += drawStart - now;
 		if (work.render)
 		{
+			stepFraction = changed ? 1.0f : schedule.fraction(drawStart);
 			auto surface = p->scaleSurface ? p->scaleSurface : p->defaultSurface;
 			RendererSurfaceBinding b(*this->renderer, surface);
 			this->renderer->clear();
@@ -412,11 +391,31 @@ void Framework::run(sp<Stage> initialStage)
 			}
 			this->renderer->flush();
 			this->renderer->newFrame();
+			const auto swapStart = Clock::now();
 			SDL_GL_SwapWindow(p->window);
+			if (profileFrames > 0)
+			{
+				const auto end = Clock::now();
+				draw += swapStart - drawStart;
+				swap += end - swapStart;
+				if (++frames == profileFrames)
+				{
+					const double seconds = std::chrono::duration<double>(end - start).count();
+					auto ms = [frames](Clock::duration t)
+					{ return std::chrono::duration<double, std::milli>(t).count() / frames; };
+					LogWarning("Frame profile: {0:.2f} steps/s, {1:.2f} UI/s, {2:.2f} FPS; per "
+					           "frame: logic {3:.2f} ms, draw {4:.2f} ms, swap {5:.2f} ms",
+					           simulations / seconds, uiUpdates / seconds, frames / seconds,
+					           ms(logic), ms(draw), ms(swap));
+					frames = simulations = uiUpdates = 0;
+					logic = draw = swap = Clock::duration::zero();
+					start = end;
+				}
+			}
 		}
-		if (updateLimit && updates == updateLimit)
+		if (updateLimit && steps == updateLimit)
 		{
-			LogWarning("Quitting at update limit of {0}", updates);
+			LogWarning("Quitting at step limit of {0}", steps);
 			p->quitProgram = true;
 		}
 	}
