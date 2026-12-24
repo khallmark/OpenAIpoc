@@ -15,6 +15,18 @@ static constexpr unsigned TICKS_PER_HOUR = TICKS_PER_MINUTE * 60;
 static constexpr unsigned TICKS_PER_DAY = TICKS_PER_HOUR * 24;
 static constexpr unsigned TURBO_TICKS = 5 * 60 * TICKS_PER_SECOND;
 
+constexpr uint64_t vanillaTicks(uint64_t ticks) { return ticks * TICKS_MULTIPLIER; }
+
+// UFO2P 0xCF5F8 and 0xAD1F9: inclusive rolls in whole seconds and minutes.
+static constexpr int INITIAL_INVASION_DELAY_SECOND_MAX = 7200;
+static constexpr int INVASION_DELAY_MINUTE_MAX = 2820;
+static constexpr int INVASION_DELAY_SECOND_MAX = 3600;
+
+constexpr unsigned vanillaInvasionDelayTicks(int minuteRoll, int secondRoll)
+{
+	return TICKS_PER_DAY + minuteRoll * TICKS_PER_MINUTE + secondRoll * TICKS_PER_SECOND;
+}
+
 class GameTime
 {
   private:
@@ -48,7 +60,7 @@ class GameTime
 
 	unsigned int getFirstDayOfCurrentWeek() const;
 
-	unsigned int getLastDayOfCurrentWeek() const;
+	unsigned int daysUntilSunday() const;
 
 	unsigned int getLastDayOfCurrentMonth() const;
 

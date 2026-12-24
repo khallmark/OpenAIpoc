@@ -112,5 +112,13 @@ int main()
 		return 9;
 	if (!checkBattleTimers())
 		return 10;
+	if (clock.getTicksBetween(1, 22, 59, 59, 1, 23, 59, 59) != 518400 ||
+	    clock.getTicksBetween(1, 23, 59, 59, 2, 0, 0, 0) != 144 ||
+	    clock.getTicksBetween(2, 0, 0, 0, 1, 23, 59, 59) != 0)
+		return 11;
+	// The campaign begins on Tuesday March 7. March 31 is Friday, April 2 is Sunday.
+	if (GameTime(24 * TICKS_PER_DAY).daysUntilSunday() != 2 ||
+	    GameTime(26 * TICKS_PER_DAY).daysUntilSunday() != 0)
+		return 12;
 	return 0;
 }

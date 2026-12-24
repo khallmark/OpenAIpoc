@@ -159,14 +159,10 @@ unsigned int GameTime::getFirstDayOfCurrentWeek() const
 	}
 }
 
-unsigned int GameTime::getLastDayOfCurrentWeek() const
+unsigned int GameTime::daysUntilSunday() const
 {
 	const unsigned short dayOfWeek = getPtime(this->ticks).date().day_of_week();
-	unsigned int daysBeforeWeekEnd = 7 - dayOfWeek;
-	if (dayOfWeek == 0) // Already sunday
-		daysBeforeWeekEnd = 0;
-
-	return getPtime(this->ticks + (daysBeforeWeekEnd * TICKS_PER_DAY)).date().year_month_day().day;
+	return (7 - dayOfWeek) % 7;
 }
 
 unsigned int GameTime::getLastDayOfCurrentMonth() const
@@ -192,19 +188,9 @@ unsigned int GameTime::getTicksBetween(unsigned int fromDays, unsigned int fromH
                                        unsigned int toDays, unsigned int toHours,
                                        unsigned int toMinutes, unsigned int toSeconds) const
 {
-	if (fromDays <= toDays && fromHours <= toHours && fromMinutes <= toMinutes &&
-	    fromSeconds < toSeconds)
-	{
-		unsigned int days_diff_in_ticks = (toDays - fromDays) * TICKS_PER_DAY;
-		unsigned int hours_diff_in_ticks = (toHours - fromHours) * TICKS_PER_HOUR;
-		unsigned int minutes_diff_in_ticks = (toMinutes - fromMinutes) * TICKS_PER_MINUTE;
-		unsigned int seconds_diff_in_ticks = (toSeconds - fromSeconds) * TICKS_PER_SECOND;
-
-		return days_diff_in_ticks + hours_diff_in_ticks + minutes_diff_in_ticks +
-		       seconds_diff_in_ticks;
-	}
-	else
-		return 0;
+	const auto from = ((fromDays * 24 + fromHours) * 60 + fromMinutes) * 60 + fromSeconds;
+	const auto to = ((toDays * 24 + toHours) * 60 + toMinutes) * 60 + toSeconds;
+	return to > from ? (to - from) * TICKS_PER_SECOND : 0;
 }
 
 uint64_t GameTime::getTicks() const { return ticks; }

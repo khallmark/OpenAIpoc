@@ -181,6 +181,9 @@ class Vehicle : public StateObject<Vehicle>,
 		Destroyed
 	};
 	VehicleStatus status = VehicleStatus::Operational;
+	// Generated civilian trips retire on arrival instead of accumulating parked vehicles.
+	// Purchased fleets and vehicles in older saves keep the default.
+	bool ambientTraffic = false;
 
 	// Adjusts position by altitude preference
 	Vec3<int> getPreferredPosition(Vec3<int> position) const;
@@ -199,6 +202,7 @@ class Vehicle : public StateObject<Vehicle>,
 	Vec3<float> goalPosition = {0, 0, 0};
 	std::list<Vec3<float>> goalWaypoints;
 	Vec3<float> velocity = {0, 0, 0};
+	float requestedFlightSpeed = 0.0f;
 	float facing = 0.0f;
 	float goalFacing = 0.0f;
 	float angularVelocity = 0.0f;

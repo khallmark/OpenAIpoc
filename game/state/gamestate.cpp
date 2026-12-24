@@ -522,6 +522,11 @@ void GameState::fillOrgStartingProperty()
 		o.second->updateHirableAgents(*this);
 		for (auto &m : o.second->recurring_missions[{this, "CITYMAP_HUMAN"}])
 		{
+			if (o.first == "ORG_TRANSTELLAR" && m.usesSpaceLinerSchedule())
+			{
+				m.time = gameTime.getTicks() + vanillaTicks(randBoundsInclusive(rng, 0, 10000));
+				continue;
+			}
 			m.time +=
 			    gameTime.getTicks() +
 			    randBoundsInclusive(rng, (uint64_t)0,
@@ -650,8 +655,9 @@ void GameState::startGame()
 
 	newGame = true;
 	firstDetection = true;
-	nextInvasion = gameTime.getTicks() + 10 * TICKS_PER_HOUR +
-	               randBoundsInclusive(rng, 0, (int)(2 * TICKS_PER_HOUR));
+	nextInvasion =
+	    gameTime.getTicks() + 10 * TICKS_PER_HOUR +
+	    randBoundsInclusive(rng, 0, INITIAL_INVASION_DELAY_SECOND_MAX) * TICKS_PER_SECOND;
 }
 
 // Both start modes exclude the building seeded with aliens during startup.
@@ -883,8 +889,9 @@ void GameState::invasion()
 		nextInvasion += TICKS_PER_MINUTE;
 		return;
 	}
-	nextInvasion = gameTime.getTicks() + 24 * TICKS_PER_HOUR +
-	               randBoundsInclusive(rng, 0, (int)(72 * TICKS_PER_HOUR));
+	const auto minutes = randBoundsInclusive(rng, 0, INVASION_DELAY_MINUTE_MAX);
+	const auto seconds = randBoundsInclusive(rng, 0, INVASION_DELAY_SECOND_MAX);
+	nextInvasion = gameTime.getTicks() + vanillaInvasionDelayTicks(minutes, seconds);
 
 	auto invadingCity = StateRef<City>{this, "CITYMAP_ALIEN"};
 	auto invadingOrg = StateRef<Organisation>{this, "ORG_ALIEN"};
@@ -1173,6 +1180,16 @@ void GameState::update(unsigned int ticks)
 			updateAfterBattle();
 		}
 
+		// A turbo jump must let each traffic batch travel only for the time after its departure.
+		const bool humanCity = current_city.id == "CITYMAP_HUMAN";
+		const unsigned interval = humanCity ? City::AMBIENT_TRAFFIC_TICKS : TURBO_TICKS;
+		unsigned remaining = interval - gameTime.getTicks() % interval;
+		while (ticks > remaining)
+		{
+			update(remaining);
+			ticks -= remaining;
+			remaining = interval;
+		}
 		current_city->update(*this, ticks);
 
 		for (auto &o : this->organisations)
@@ -1210,7 +1227,9 @@ void GameState::update(unsigned int ticks)
 
 		const auto seconds = gameTime.addTicks(ticks);
 
-		if (gameTime.getTicks() > nextInvasion)
+		if (humanCity && ticks == remaining)
+			current_city->dispatchAmbientTraffic(*this);
+		if (gameTime.getTicks() >= nextInvasion)
 		{
 			invasion();
 		}

@@ -90,6 +90,7 @@ class Organisation : public StateObject<Organisation>
 		MissionPattern pattern;
 		int maxLiners = 16;
 
+		bool usesSpaceLinerSchedule() const;
 		void execute(GameState &state, StateRef<City> city, StateRef<Organisation> owner);
 
 		RecurringMission() = default;

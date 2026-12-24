@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/state/gametime.h"
 #include "game/state/stateobject.h"
 #include "library/sp.h"
 #include "library/vec.h"
@@ -131,6 +132,11 @@ class City : public StateObject<City>, public std::enable_shared_from_this<City>
 	                         bool playSound, bool expired);
 
 	void update(GameState &state, unsigned int ticks);
+	// UFO2P 0xCFEFD reloads the human city's traffic timer every 30 game seconds.
+	static constexpr unsigned AMBIENT_TRAFFIC_TICKS = vanillaTicks(0x438);
+	int dispatchAmbientTraffic(GameState &state);
+	bool hasVehicleAccess(const Building &building, const VehicleType &type) const;
+	static const std::vector<UString> &ambientTrafficTypes();
 	void hourlyLoop(GameState &state);
 	void dailyLoop(GameState &state);
 	void weeklyLoop(GameState &state);

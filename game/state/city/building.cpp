@@ -539,7 +539,8 @@ void Building::updateCargo(GameState &state)
 				continue;
 			}
 			// Check if company provides ferries and vehicle available
-			if (!v.second->missions.empty() || !v.second->owner->providesTransportationServices)
+			if (v.second->ambientTraffic || !v.second->missions.empty() ||
+			    !v.second->owner->providesTransportationServices)
 			{
 				continue;
 			}
