@@ -75,7 +75,7 @@ Compare `Frame profile` lines after loading. The game schedules simulation, 60 H
 
 `Framework.RenderFPS=0` uses display refresh at startup, falling back to 60. `Framework.SwapInterval` controls VSync separately. `Framework.SimSpeed` scales the original pace. An explicit positive `Framework.TargetFPS` overrides that multiplier, including `60` in an existing configuration. Set it to `0` to use the original pace. `Framework.FrameLimit` counts scheduled simulation steps, not draws. `Framework.ProfileFrames=0` disables profiling.
 
-`Framework.ScrollSpeed` sets the camera speed in screen pixels per second (default 600). Both maps integrate scrolling over elapsed draw time, including while paused. The profile reports draw calls and sprites per frame alongside logic, draw and swap time.
+`Framework.ScrollSpeed` sets the camera speed in screen pixels per second (default 600). Both maps integrate elapsed time at input changes, UI updates and draws, including while paused. To check slow displays, set `RenderFPS=5` and tap an arrow key between draws. The camera should still move. The profile reports draw calls and sprites per frame alongside logic, draw and swap time.
 
 Rebuild `extract-data` to pick up the civilian and space liner schedules and the fire power table. Start a new campaign to exercise the 30-second traffic batches. Saves with the older civilian mission patterns keep those trips instead of also dispatching a new batch. Only preplaced fire with a known power uses the original row and contact timers. Other hazards keep their existing behavior.
 

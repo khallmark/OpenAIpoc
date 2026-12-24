@@ -1570,7 +1570,7 @@ void BattleTileView::render()
 
 void BattleTileView::update()
 {
-
+	applyScrolling();
 	if (hideDisplay)
 	{
 		hiddenBarTicksAccumulated++;

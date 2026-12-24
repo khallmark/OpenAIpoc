@@ -1006,6 +1006,7 @@ void CityTileView::render()
 
 void CityTileView::update()
 {
+	applyScrolling();
 	counter = (counter + 1) % COUNTER_MAX;
 
 	selectionFrameTicksAccumulated++;

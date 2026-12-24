@@ -28,13 +28,15 @@ void TileView::begin() { autoScroll = config().getBool("Options.Misc.AutoScroll"
 void TileView::pause()
 {
 	previousCenters.clear();
+	resetScrolling();
+}
+
+void TileView::resetScrolling()
+{
 	lastScrollTime = {};
 	scrollVelocity = {0, 0};
 	scrollUpM = scrollDownM = scrollLeftM = scrollRightM = false;
-	scrollUpKB = false;
-	scrollDownKB = false;
-	scrollLeftKB = false;
-	scrollRightKB = false;
+	scrollUpKB = scrollDownKB = scrollLeftKB = scrollRightKB = false;
 }
 
 void TileView::resume() { autoScroll = config().getBool("Options.Misc.AutoScroll"); }
@@ -43,6 +45,11 @@ void TileView::finish() {}
 
 void TileView::eventOccurred(Event *e)
 {
+	// A press and release can both arrive between draws. Account for the old direction first.
+	if (e->type() == EVENT_KEY_DOWN || e->type() == EVENT_KEY_UP ||
+	    (autoScroll && e->type() == EVENT_MOUSE_MOVE))
+		applyScrolling();
+
 	if (e->type() == EVENT_KEY_DOWN)
 	{
 		switch (e->keyboard().KeyCode)
@@ -167,10 +174,7 @@ void TileView::eventOccurred(Event *e)
 	}
 	else if (e->type() == EVENT_WINDOW_DEACTIVATE)
 	{
-		scrollUpKB = false;
-		scrollDownKB = false;
-		scrollLeftKB = false;
-		scrollRightKB = false;
+		resetScrolling();
 	}
 	else if (e->type() == EVENT_FINGER_MOVE)
 	{

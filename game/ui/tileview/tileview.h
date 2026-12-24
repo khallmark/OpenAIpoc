@@ -52,6 +52,7 @@ class TileView : public Stage, public TileTransform
 	bool autoScroll = false;
 	std::chrono::steady_clock::time_point lastScrollTime{};
 	Vec2<float> scrollVelocity{0, 0};
+	void resetScrolling();
 
 	Vec2<int> dpySize;
 
