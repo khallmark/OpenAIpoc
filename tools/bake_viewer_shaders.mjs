@@ -306,7 +306,7 @@ vec3 relight(`);
             beacon: 'vec2(-1e6)',
         });
         // The Alien Dimension is the viewer's own scene, whose shapes never change. Those of one
-        // tile say which levels of it they stand for, see CityMesh::claim(). The rest go by cell.
+        // tile say which levels of it they stand for, see AlienCity::claim(). The rest go by cell.
         shaders.alienVertex = shaders.cityVertex;
         edit('alienVertex', 'column=vec3(0.);base=-1e3;', 'column=vec3(0.);base=-1e3;levels=ivec2(0);');
         edit('alienVertex', 'flat out float base;', 'flat out ivec2 levels;\nflat out float base;');
