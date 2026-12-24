@@ -107,7 +107,9 @@ def bookcase(outline, looks=(), stained=None, stain=0x7A4548, mirror=False):
                 along(e, lambda: p.board((a, SET, 0), (b, END, 16.3), getattr(M, ("dark_" if i == stained else "oak_") + across), "bt"))
             elif e.kind == "b":
                 a, b = clear(e, {"c": END, "o": 0, "b": .3, "f": LIP}, -.65)
-                along(e, lambda: p.board((a, .3, 0), (b, .65, 16.3), M.lining, "bt"))
+                # Books hide what reaches through the back. Without them it has to stand in
+                # front of the globe of a wall lamp, which ends 6.65 from the wall.
+                along(e, lambda: p.board((a, .3, 0), (b, .65 if looks else 6.9, 16.3), M.lining, "bt"))
 
         # Seen from the front, a row starts at the far end of its edge. At an outside
         # corner the first row stops behind the end of the second.
