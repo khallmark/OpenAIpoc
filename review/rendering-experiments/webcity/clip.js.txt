@@ -1,0 +1,19 @@
+// A craft crosses behind a tower while the camera follows it, and the same camera without the craft.
+(async()=>{
+ pause(true);cancelAnimationFrame(animation);raining=false;sunHour=13;battle.pulses.length=0;
+ const target=battle.scout;rider=battle.bike;rider.target=target;
+ const tx=45*32+12,ty=60*32+12,cx=tx+190;let most=0;const N=120,log=[];
+ const others=battle.actors.filter(v=>v!==target&&v!==rider);
+ const shot=async name=>{const b=await new Promise(r=>gl.canvas.toBlob(r,'image/jpeg',.92));await fetch('/'+name,{method:'POST',body:b})};
+ for(let n=0;n<N;n++){
+  const u=n/(N-1);
+  Object.assign(rider,{x:cx,y:ty,z:70});others.forEach(v=>Object.assign(v,{x:cx+600,y:ty}));
+  const spot={x:tx-115,y:ty-170+340*u,z:62,angle:Math.PI/2,bank:0,pitch:0};
+  for(const on of [1,0]){
+   following=on===1;Object.assign(target,spot);if(on)ride();else Object.assign(target,{x:cx+600,y:ty});
+   ride();draw(false);cancelAnimationFrame(animation);
+   await shot((on?'a':'b')+String(n).padStart(3,'0')+'.jpg');
+  }
+ }
+ return 'done';
+})()

@@ -1,0 +1,29 @@
+// Is any scenery changed because a followed craft stands behind it? Runs inside the page's own scope.
+(()=>{
+ pause(true);cancelAnimationFrame(animation);raining=false;sunHour=13;battle.pulses.length=0;
+ const target=battle.scout;rider=battle.bike;rider.target=target;
+ const others=battle.actors.filter(v=>v!==target&&v!==rider);
+ const H=(x,y)=>x<0||y<0||x>=3200||y>=3200?999:height[(y|0)*3200+(x|0)];
+ const grab=()=>{ride();draw(false);cancelAnimationFrame(animation);const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,p=new Uint8Array(w*h*4);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,p);return p};
+ const diff=(a,b)=>{let n=0;for(let i=0;i<a.length;i+=4)if(a[i]!==b[i]||a[i+1]!==b[i+1]||a[i+2]!==b[i+2])n++;return n};
+ const out=[],seen=[];
+ for(let ty=300;ty<2900&&out.length<12;ty+=32)for(let tx=300;tx<2900&&out.length<12;tx+=32){
+  if(seen.some(([x,y])=>Math.hypot(x-tx,y-ty)<250))continue;
+  let solid=true;for(const i of [-22,-11,0,11,22])for(const j of [-22,-11,0,11,22])if(H(tx+i,ty+j)<60)solid=false;
+  if(!solid)continue;
+  for(let a=0;a<8;a++){
+   const d=[Math.cos(a*Math.PI/4),Math.sin(a*Math.PI/4)],c=[tx-d[0]*190,ty-d[1]*190],far=[tx+d[0]*120,ty+d[1]*120],near=[tx-d[0]*95,ty-d[1]*95];
+   let ok=true;for(let i=-20;i<=20;i+=10)for(let j=-20;j<=20;j+=10){if(H(c[0]+i,c[1]+j)>45||H(far[0]+i,far[1]+j)>25||H(near[0]+i,near[1]+j)>45)ok=false}
+   if(!ok)continue;
+   Object.assign(rider,{x:c[0],y:c[1],z:55});following=true;
+   others.forEach(v=>Object.assign(v,{x:c[0]-d[0]*600,y:c[1]-d[1]*600,z:55}));
+   Object.assign(target,{x:far[0],y:far[1],z:38});const A=grab(),pose=[X,Y,Z,angle,tilt],A2=grab();
+   // The same camera without the craft.
+   following=false;rider.x=pose[0];Object.assign(target,{x:c[0]-d[0]*600,y:c[1]-d[1]*600});[angle,tilt]=pose.slice(3);const B=grab();
+   Object.assign(target,{x:near[0],y:near[1],z:55});const C=grab();
+   out.push({tower:[tx>>5,ty>>5],top:H(tx,ty),view:a*45,repeat:diff(A,A2),behind:diff(A,B),inFront:diff(C,B),pixels:A.length/4});
+   seen.push([tx,ty]);break;
+  }
+ }
+ return JSON.stringify(out);
+})()
