@@ -135,10 +135,12 @@ void main(){
  vec3 viewNormal=normalize(vec3(dot(n.xy,vec2(basis.y,-basis.x)),n.z*basis.w-forward*basis.z,-forward*basis.w-n.z*basis.z));
  vec3 dir=reflect(flight?normalize(pos):vec3(0.,0.,1.),viewNormal);
  float previous=0.,last=0.;
- int steps=inMotion?5:${window.touchGPU?11:22};
- for(int i=1;i<=steps;i++){
-  float stepIndex=float(i)*22./float(steps);
-  float t=stepIndex*(.74+.17*stepIndex);
+ // The steps grow with the distance. A long one jumps over the head of a street lamp and
+ // breaks its reflection into flecks, so a still view caps them. Phones and moving views
+ // cannot afford that many.
+ float pace=inMotion?4.4:${window.touchGPU?'2.':'1.'},reach=pace>1.?100.:1.8;
+ for(float i=pace;last<98.;i+=pace){
+  float t=min(last+reach,i*(.74+.17*i));
   vec3 p=pos+t*dir;
   if(flight && p.z<.5)break;
   vec2 uv=.5+.5*scale*p.xy/(flight?p.z:1.);
@@ -153,9 +155,12 @@ void main(){
     vec2 probe=.5+.5*scale*test.xy/(flight?test.z:1.);
     if(test.z>=depth(probe)){hi=mid;uv=probe;}else lo=mid;
    }
-   if(pos.z+dir.z*hi-depth(uv)>3.)break;
+   // The picture holds only the near side of things. A ray far behind it passes by,
+   // and between the two the hit fades, or ripples would cut it into flecks.
+   float solid=1.-smoothstep(3.,9.,pos.z+dir.z*hi-depth(uv));
+   if(solid<=0.){previous=diff;last=t;continue;}
    vec3 hit=illuminate(texture(image,uv),texture(normals,uv),worldPoint(uv,depth(uv))).rgb;
-   float weight=m.a*smoothstep(0.,.08,min(edge.x,edge.y))*(1.-smoothstep(56.,100.,t));
+   float weight=m.a*solid*smoothstep(0.,.08,min(edge.x,edge.y))*(1.-smoothstep(56.,100.,t));
    color.rgb=debugHits?hit:mix(color.rgb,hit,weight);
    break;
   }
