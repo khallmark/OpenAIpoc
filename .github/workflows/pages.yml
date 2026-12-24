@@ -48,7 +48,7 @@ jobs:
       - name: Check Pages availability
         # Another branch deploys only when someone starts this workflow for it
         # and the github-pages environment allows that branch.
-        if: (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') && github.repository == 'khallmark/OpenApoc'
+        if: (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch') && github.repository == 'khallmark/OpenAIpoc'
         id: site
         env:
           GH_TOKEN: ${{ github.token }}

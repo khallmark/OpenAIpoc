@@ -238,7 +238,7 @@ Every unit that is not X-COM's is scaled when created: health, time units, stami
 
 A hit rolls 50% to 150% of weapon power, the target's damage modifier applies, then the armour of the body part is subtracted [ENGINE game/state/battle/battleunit.cpp]. An eighth of an explosive's damage lands as stun.
 
-> **Engine today (NA-WEAR, wear landed, cap open).** Natural armour loses `damage x 3 / armour` on every hit, like worn armour, and is gone when the loss reaches its value `[EXE TACP FUN_0005f860]`. Develop matches since [#148](https://github.com/khallmark/OpenApoc/pull/148). The same routine caps one hit on an X-COM agent's head, arms or legs at a third of maximum health; develop has no cap.
+> **Engine today (NA-WEAR, wear landed, cap open).** Natural armour loses `damage x 3 / armour` on every hit, like worn armour, and is gone when the loss reaches its value `[EXE TACP FUN_0005f860]`. Develop matches since [#148](https://github.com/khallmark/OpenAIpoc/pull/148). The same routine caps one hit on an X-COM agent's head, arms or legs at a third of maximum health; develop has no cap.
 
 ### 5.2 Hits to kill
 

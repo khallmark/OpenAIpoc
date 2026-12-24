@@ -31,7 +31,7 @@ In the last two cases the Cult raids carry the payroll. If a raid brings in 15,0
 
 ## What is still wrong in the engine
 
-The opening economy (G4) is fixed in [#151](https://github.com/khallmark/OpenApoc/pull/151): a new game opens with 100,000 and 80,000 a week. Natural armour on aliens and guards wears away hit by hit since [#148](https://github.com/khallmark/OpenApoc/pull/148). The December work fixed the takeover rule, alien stat scaling, raid objectives, the alien-building research order, alien spread and detection. What remains, in fix order, is in [04](04-engine-fidelity.md). The ones that change play most:
+The opening economy (G4) is fixed in [#151](https://github.com/khallmark/OpenAIpoc/pull/151): a new game opens with 100,000 and 80,000 a week. Natural armour on aliens and guards wears away hit by hit since [#148](https://github.com/khallmark/OpenAIpoc/pull/148). The December work fixed the takeover rule, alien stat scaling, raid objectives, the alien-building research order, alien spread and detection. What remains, in fix order, is in [04](04-engine-fidelity.md). The ones that change play most:
 
 | Fix | Today | Original |
 | --- | --- | --- |

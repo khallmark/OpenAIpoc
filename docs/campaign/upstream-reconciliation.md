@@ -5,7 +5,7 @@
 
 This document is the deliverable for OPE-1 ("Reconcile landed and in-flight upstream PRs"). It produces no code change against `master`. It records which upstream pull requests are landed or in flight, classifies every file in `origin/develop`'s outgoing range against `OpenApoc/master`, and flags every place a campaign mini (OPE-7..OPE-22) would collide with an in-flight upstream PR.
 
-Remotes used: `OpenApoc` = canonical `OpenApoc/OpenApoc` (read-only reference point for this classification). `origin` = `khallmark/OpenApoc` (the fork this document is committed and PR'd against). The remote named `upstream` in some local checkouts is a mirror of the fork, not the canonical project, and was not used for any comparison here.
+Remotes used: `OpenApoc` = canonical `OpenApoc/OpenApoc` (read-only reference point for this classification). `origin` = `khallmark/OpenAIpoc` (the fork this document is committed and PR'd against). The remote named `upstream` in some local checkouts is a mirror of the fork, not the canonical project, and was not used for any comparison here.
 
 A note on cross-repo references: this document refers to upstream pull/issue numbers as plain text ("upstream PR 1634", "upstream issue 1631") rather than `owner/repo#N` or a full URL, everywhere it appears in a commit message or PR title/body for this change, to avoid generating an unwanted cross-repo notification on `OpenApoc/OpenApoc`. Inside this file's own body, bare numbers (`#1634`) are used interchangeably with "PR 1634" purely for readability — GitHub does not generate cross-repo notification events from file content, only from commit messages, and issue/PR titles, bodies, and comments.
 

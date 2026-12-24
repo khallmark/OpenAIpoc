@@ -16,7 +16,7 @@ if(!scenes||!output)throw Error('Usage: node pages.mjs scenes output [full-groun
 // A missing or changed archive must never silently publish the reduced viewer.
 async function releaseScenes(tag,name,digest){
  if(process.env.GITHUB_ACTIONS!=='true' && process.env.FULL_VIEWER!=='1')return;
- const url=`https://github.com/khallmark/OpenApoc/releases/download/${tag}/${name}.tar`;
+ const url=`https://github.com/khallmark/OpenAIpoc/releases/download/${tag}/${name}.tar`;
  const response=await fetch(url);
  if(!response.ok)throw Error(`${name} release: HTTP ${response.status}`);
  const input=Buffer.from(await response.arrayBuffer());
@@ -33,7 +33,7 @@ const files=new Map();
 
 // Link crawlers read the initial HTML without running the WebGL viewer.
 function addPage(path,html,title,description,alt){
- const url=`https://khallmark.github.io/OpenApoc/${path}`;
+ const url=`https://khallmark.github.io/OpenAIpoc/${path}`;
  const image=`${path}preview.jpg`;
  files.set(image,readFileSync(new URL(image,import.meta.url)));
  files.set(`${path}index.html`,html.replace(/<title>.*?<\/title>/,`<title>${title}</title>

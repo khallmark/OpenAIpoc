@@ -310,7 +310,7 @@ Winning raid 10 wins the game; there is no all-buildings test. Raid score is cre
 
 > **Engine today (TD12; harsher).** Each interval the engine spawns up to four reinforcements on free pad tiles, drawn from Anthropod, Spitter and Skeletoid, until 36 aliens stand [ENGINE battle.cpp `spawnReinforcements`]. The original spawns one. At the Control Chamber that is up to 24 a minute. With the objective rule landed and this one open, a raid on develop is harder than the original's, and it cannot be ended by killing. Every plan here is to break objectives fast and leave.
 
-> **Engine today.** Aliens have 16% more health and 64% more natural armour at this difficulty. Since [#148](https://github.com/khallmark/OpenApoc/pull/148) that armour wears, as in the original. An Auto Cannon AP or Plasma hit does no damage to a Megaspawn's fresh body armour (60 against best rolls of 60 and 52), but it wears it: about 24 and 29 body hits kill. 03 has the hits-to-kill table before and after.
+> **Engine today.** Aliens have 16% more health and 64% more natural armour at this difficulty. Since [#148](https://github.com/khallmark/OpenAIpoc/pull/148) that armour wears, as in the original. An Auto Cannon AP or Plasma hit does no damage to a Megaspawn's fresh body armour (60 against best rolls of 60 and 52), but it wears it: about 24 and 29 body hits kill. 03 has the hits-to-kill table before and after.
 
 ### 6.4 Entry gate
 

@@ -1,6 +1,6 @@
 # Ground missions
 
-[Explore ground missions](https://khallmark.github.io/OpenApoc/ground/) in the Mega-Primus viewer. It reconstructs terrain and stages scripted firefights without running OpenApoc. For the public version see the [main build](../README.md). To rebuild from your Apocalypse CD and compare against the original sprites, run from `tools/city-explorer`:
+[Explore ground missions](https://khallmark.github.io/OpenAIpoc/ground/) in the Mega-Primus viewer. It reconstructs terrain and stages scripted firefights without running OpenApoc. For the public version see the [main build](../README.md). To rebuild from your Apocalypse CD and compare against the original sprites, run from `tools/city-explorer`:
 
 ```sh
 uv run ground/assemble.py /path/to/cd.iso /path/to/OpenApoc

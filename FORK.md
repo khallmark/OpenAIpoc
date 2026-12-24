@@ -1,4 +1,4 @@
-# khallmark/OpenApoc — the `develop` fork
+# khallmark/OpenAIpoc — the `develop` fork
 
 This is a working fork of [OpenApoc/OpenApoc](https://github.com/OpenApoc/OpenApoc). It is not a
 series of pull requests. `develop` is the only branch that matters here. It is built to do three
