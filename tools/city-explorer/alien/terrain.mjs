@@ -21,6 +21,29 @@ const N = 6, size = 32/N;
 /** Keep off the last pixels of a tile's top, which show its dark front sides. */
 const inset = v => .5+v*30.3/32;
 
+// The collision map samples a one-level ramp as six horizontal treads. In the
+// sprite the stream runs straight down it. Move both sides of each short riser
+// onto that plane, keeping the outside banks and any actual cliff at the head.
+export function smoothLavaRamp(v) {
+    const tops=[];
+    for (let i=0;i<v.length;i+=48)
+        if (v[i+7]===material.lava && v[i+2]===v[i+18]) tops.push(v[i+2]);
+    if (tops.length!==N*N) return;
+    for (const axis of [0,1]) {
+        const low=tops.at(-1)-2;
+        if (low%16 || !tops.every((h,i)=>{
+            const step=axis===0?i%N:Math.floor(i/N);
+            return step===0?h>=low+16:h===low+[16,12,10,8,4,2][step];
+        })) continue;
+        for (let i=0;i<v.length;i+=8) {
+            if (Math.abs(v[i+1-axis])===16) continue;
+            const z=low+(16-v[i+axis])/2;
+            if (Math.abs(v[i+2]-z)<=3) v[i+2]=z;
+        }
+        return;
+    }
+}
+
 /** Rebuild the rock from the map's own heights and set the models on it. */
 export function terrain(map,art,piece) {
     const {layout,tops}=map,placements=[],shapes=new Map();
@@ -118,6 +141,7 @@ export function terrain(map,art,piece) {
                 }
             }
         }
+        smoothLavaRamp(shape.vertices);
         return shape;
     }
     const kindOf=id=>isLava(id)?material.lava:isMoss(id)?material.flora:material.rock;
