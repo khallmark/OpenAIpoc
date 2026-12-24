@@ -51,6 +51,7 @@ void dumpOptionsToLog()
 	dumpOption(targetFPS);
 	dumpOption(simSpeed);
 	dumpOption(renderFPS);
+	dumpOption(scrollSpeed);
 	dumpOption(profileFrames);
 	dumpOption(frameLimit);
 	dumpOption(swapInterval);
@@ -250,6 +251,8 @@ ConfigOptionInt profileFrames("Framework", "ProfileFrames",
                               tr("Report timing after this many frames (0 = off)"), 0);
 ConfigOptionInt renderFPS("Framework", "RenderFPS",
                           tr("Frames per second (0 = display refresh rate, or 60 if unknown)"), 0);
+ConfigOptionInt scrollSpeed("Framework", "ScrollSpeed",
+                            tr("Map scrolling speed, in screen pixels per second"), 600);
 ConfigOptionInt frameLimit("Framework", "FrameLimit",
                            tr("Quit after this many simulation steps (0 = unlimited)"), 0);
 ConfigOptionInt swapInterval("Framework", "SwapInterval",

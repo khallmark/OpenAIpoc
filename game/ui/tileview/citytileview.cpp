@@ -302,6 +302,7 @@ void CityTileView::eventOccurred(Event *e)
 
 void CityTileView::render()
 {
+	applyScrolling();
 	Renderer &r = *fw().renderer;
 	r.clear();
 
@@ -1005,7 +1006,6 @@ void CityTileView::render()
 
 void CityTileView::update()
 {
-	TileView::update();
 	counter = (counter + 1) % COUNTER_MAX;
 
 	selectionFrameTicksAccumulated++;

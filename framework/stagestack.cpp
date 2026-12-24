@@ -12,6 +12,7 @@ void StageStack::push(sp<Stage> newStage)
 		this->current()->pause();
 
 	this->Stack.push_back(newStage);
+	this->generation++;
 	newStage->begin();
 }
 
@@ -23,6 +24,7 @@ sp<Stage> StageStack::pop()
 	{
 		result->finish();
 		Stack.pop_back();
+		this->generation++;
 	}
 
 	// If there's still an item on the stack, resume it
@@ -65,56 +67,88 @@ void StageStack::clear()
 		this->pop();
 }
 
-bool StageStack::drainCommands(std::list<StageCmd> &commands)
+StageCommandDrainResult StageStack::drainCommands(std::list<StageCmd> &commands,
+                                                  size_t commandLimit)
 {
-	// Pop before invoking callbacks: begin/pause/resume/finish may append more commands.
-	unsigned remaining = 1024;
+	const auto terminate = [this, &commands](StageCommandDrainResult result)
+	{
+		commands.clear();
+		this->clear();
+		// Lifecycle callbacks invoked by clear() may have queued more commands. Terminal results
+		// suppress all of that work rather than allowing it to escape into another transaction.
+		commands.clear();
+		return result;
+	};
+
+	size_t processed = 0;
 	while (!commands.empty())
 	{
-		if (!remaining--)
+		if (processed >= commandLimit)
 		{
-			LogError("Stage command loop exceeded 1024 commands");
-			break;
+			LogError("Stage command transaction exceeded the {0}-command limit", commandLimit);
+			return terminate(StageCommandDrainResult::Overflow);
 		}
-		auto cmd = std::move(commands.front());
+
+		const StageCmd cmd = commands.front();
 		commands.pop_front();
+		processed++;
+		if (!cmd.isValid())
+		{
+			LogError("Invalid stage command {0}: next stage presence does not match command type",
+			         static_cast<int>(cmd.cmd));
+			return terminate(StageCommandDrainResult::Invalid);
+		}
+
 		switch (cmd.cmd)
 		{
 			case StageCmd::Command::CONTINUE:
-				continue;
+				break;
 			case StageCmd::Command::REPLACE:
-				pop();
-				push(cmd.nextStage);
+				this->pop();
+				this->push(cmd.nextStage);
 				break;
 			case StageCmd::Command::REPLACEALL:
 			{
-				// Ignore commands from the discarded stack, but retain the pending tail.
-				std::list<StageCmd> tail;
-				tail.swap(commands);
-				clear();
-				commands = std::move(tail);
-				push(cmd.nextStage);
+				// REPLACEALL is an authority boundary. Preserve work that was already behind it,
+				// suppress commands emitted while doomed stages finish/resume, then retain work
+				// emitted by the replacement's begin() after the preexisting FIFO tail.
+				std::list<StageCmd> preexisting;
+				preexisting.splice(preexisting.end(), commands);
+				this->clear();
+				commands.clear();
+				this->push(cmd.nextStage);
+				commands.splice(commands.begin(), preexisting);
 				break;
 			}
 			case StageCmd::Command::PUSH:
-				push(cmd.nextStage);
+				this->push(cmd.nextStage);
 				break;
 			case StageCmd::Command::POP:
-				pop();
+				this->pop();
 				break;
 			case StageCmd::Command::QUIT:
-				clear();
-				commands.clear();
-				return false;
+				return terminate(StageCommandDrainResult::Quit);
 		}
 	}
-	if (!commands.empty())
-	{
-		clear();
-		commands.clear();
-		return false;
-	}
-	return !isEmpty();
+	return StageCommandDrainResult::Complete;
+}
+
+StageCommandDrainDecision
+drainStageCommandTransaction(StageStack &stack, std::list<StageCmd> &commands, bool &quitRequested)
+{
+	const auto result = stack.drainCommands(commands);
+	const auto decision = decideStageCommandDrain(result, quitRequested, stack.isEmpty());
+	if (!decision.runSucceeded || result == StageCommandDrainResult::Quit)
+		quitRequested = true;
+	return decision;
+}
+
+StageCommandDrainDecision beginStageCommandTransaction(StageStack &stack,
+                                                       std::list<StageCmd> &commands,
+                                                       sp<Stage> initialStage, bool &quitRequested)
+{
+	commands.emplace_back(StageCmd::Command::PUSH, initialStage);
+	return drainStageCommandTransaction(stack, commands, quitRequested);
 }
 
 }; // namespace OpenApoc

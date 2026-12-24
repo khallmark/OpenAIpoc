@@ -301,13 +301,13 @@ Framework &Framework::getInstance()
 }
 Framework *Framework::tryGetInstance() { return instance; }
 
-void Framework::run(sp<Stage> initialStage)
+bool Framework::run(sp<Stage> initialStage)
 {
 	const size_t updateLimit = Options::frameLimit.get();
 	if (!createWindow)
 	{
 		LogError("Trying to run framework without window");
-		return;
+		return false;
 	}
 	size_t steps = 0;
 	const double stepRate =
@@ -325,14 +325,16 @@ void Framework::run(sp<Stage> initialStage)
 	LogInfo("Program loop started: {0:.4f} steps/s, 60 UI updates/s, {1} renders/s", stepRate,
 	        renderRate);
 
-	p->ProgramStages.push(initialStage);
-	if (!p->ProgramStages.drainCommands(stageCommands))
-		return;
+	const auto initial =
+	    beginStageCommandTransaction(p->ProgramStages, stageCommands, initialStage, p->quitProgram);
+	if (!initial.continueStageWork)
+		return initial.runSucceeded;
 
 	this->renderer->setPalette(this->data->loadPalette("xcom3/ufodata/pal_06.dat"));
 	using Clock = FrameSchedule::Clock;
 	const int profileFrames = Options::profileFrames.get();
 	int frames = 0, simulations = 0, uiUpdates = 0;
+	uint64_t calls = 0, sprites = 0;
 	Clock::duration logic{}, draw{}, swap{};
 	auto start = Clock::now();
 	FrameSchedule schedule(start, stepRate, renderRate);
@@ -346,79 +348,96 @@ void Framework::run(sp<Stage> initialStage)
 		if (p->quitProgram || p->ProgramStages.isEmpty())
 			break;
 		const auto work = schedule.advance(now, p->ProgramStages.current()->isTurbo());
-		if (work.simulate && stageCommands.empty())
+		const auto generation = p->ProgramStages.getGeneration();
+		const auto updateStage = [&]()
 		{
-			p->ProgramStages.current()->simulate();
-			steps++;
-			if (profileFrames > 0)
-				simulations++;
-		}
-		if (work.update && stageCommands.empty())
+			if (work.simulate && stageCommands.empty())
+			{
+				p->ProgramStages.current()->simulate();
+				steps++;
+				if (profileFrames > 0)
+					simulations++;
+			}
+			if (work.update && stageCommands.empty())
+			{
+				p->ProgramStages.current()->update();
+				if (profileFrames > 0)
+					uiUpdates++;
+			}
+		};
+		const auto drawStage = [&]()
 		{
-			p->ProgramStages.current()->update();
-			if (profileFrames > 0)
-				uiUpdates++;
-		}
-		const bool changed = !stageCommands.empty();
-		if (changed)
-		{
-			if (!p->ProgramStages.drainCommands(stageCommands))
-				break;
-			// Time spent loading a stage does not belong to the new stage.
-			schedule.resetUpdates(Clock::now());
-		}
+			const bool changed = generation != p->ProgramStages.getGeneration();
+			if (changed)
+			{
+				// Time spent loading a stage does not belong to the new stage.
+				schedule.resetUpdates(Clock::now());
+			}
 
-		const auto drawStart = Clock::now();
-		if (profileFrames > 0)
-			logic += drawStart - now;
-		if (work.render)
-		{
-			stepFraction = changed ? 1.0f : schedule.fraction(drawStart);
-			auto surface = p->scaleSurface ? p->scaleSurface : p->defaultSurface;
-			RendererSurfaceBinding b(*this->renderer, surface);
-			this->renderer->clear();
-			p->ProgramStages.current()->render();
-			if (p->toolTipImage)
-			{
-				renderer->draw(p->toolTipImage, p->toolTipPosition);
-			}
-			this->cursor->render();
-			if (p->scaleSurface)
-			{
-				RendererSurfaceBinding scaleBind(*this->renderer, p->defaultSurface);
-				this->renderer->clear();
-				this->renderer->drawScaled(p->scaleSurface, {0, 0}, p->windowSize);
-			}
-			this->renderer->flush();
-			this->renderer->newFrame();
-			const auto swapStart = Clock::now();
-			SDL_GL_SwapWindow(p->window);
+			const auto drawStart = Clock::now();
 			if (profileFrames > 0)
+				logic += drawStart - now;
+			if (work.render)
 			{
-				const auto end = Clock::now();
-				draw += swapStart - drawStart;
-				swap += end - swapStart;
-				if (++frames == profileFrames)
+				stepFraction = changed ? 1.0f : schedule.fraction(drawStart);
+				auto surface = p->scaleSurface ? p->scaleSurface : p->defaultSurface;
+				RendererSurfaceBinding b(*this->renderer, surface);
+				this->renderer->clear();
+				p->ProgramStages.current()->render();
+				if (p->toolTipImage)
 				{
-					const double seconds = std::chrono::duration<double>(end - start).count();
-					auto ms = [frames](Clock::duration t)
-					{ return std::chrono::duration<double, std::milli>(t).count() / frames; };
-					LogWarning("Frame profile: {0:.2f} steps/s, {1:.2f} UI/s, {2:.2f} FPS; per "
-					           "frame: logic {3:.2f} ms, draw {4:.2f} ms, swap {5:.2f} ms",
-					           simulations / seconds, uiUpdates / seconds, frames / seconds,
-					           ms(logic), ms(draw), ms(swap));
-					frames = simulations = uiUpdates = 0;
-					logic = draw = swap = Clock::duration::zero();
-					start = end;
+					renderer->draw(p->toolTipImage, p->toolTipPosition);
+				}
+				this->cursor->render();
+				if (p->scaleSurface)
+				{
+					RendererSurfaceBinding scaleBind(*this->renderer, p->defaultSurface);
+					this->renderer->clear();
+					this->renderer->drawScaled(p->scaleSurface, {0, 0}, p->windowSize);
+				}
+				this->renderer->flush();
+				if (profileFrames > 0)
+				{
+					calls += renderer->drawCalls();
+					sprites += renderer->sprites();
+				}
+				this->renderer->newFrame();
+				const auto swapStart = Clock::now();
+				SDL_GL_SwapWindow(p->window);
+				if (profileFrames > 0)
+				{
+					const auto end = Clock::now();
+					draw += swapStart - drawStart;
+					swap += end - swapStart;
+					if (++frames == profileFrames)
+					{
+						const double seconds = std::chrono::duration<double>(end - start).count();
+						auto ms = [frames](Clock::duration t)
+						{ return std::chrono::duration<double, std::milli>(t).count() / frames; };
+						LogWarning("Frame profile: {0:.2f} steps/s, {1:.2f} UI/s, {2:.2f} FPS; per "
+						           "frame: logic {3:.2f} ms, draw {4:.2f} ms, swap {5:.2f} ms, "
+						           "{6} draw calls, {7} sprites",
+						           simulations / seconds, uiUpdates / seconds, frames / seconds,
+						           ms(logic), ms(draw), ms(swap), calls / frames, sprites / frames);
+						calls = sprites = 0;
+						frames = simulations = uiUpdates = 0;
+						logic = draw = swap = Clock::duration::zero();
+						start = end;
+					}
 				}
 			}
-		}
+		};
+		const auto decision = runStageWorkTransaction(p->ProgramStages, stageCommands,
+		                                              p->quitProgram, updateStage, drawStage);
+		if (!decision.continueStageWork)
+			return decision.runSucceeded;
 		if (updateLimit && steps == updateLimit)
 		{
 			LogWarning("Quitting at step limit of {0}", steps);
 			p->quitProgram = true;
 		}
 	}
+	return true;
 }
 
 void Framework::processEvents()

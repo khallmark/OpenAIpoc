@@ -28,21 +28,22 @@ class StageCmd
 	sp<Stage> nextStage;
 
 	StageCmd() : cmd(Command::CONTINUE) {}
-	StageCmd(Command cmd, sp<Stage> nextStage = nullptr) : cmd(cmd), nextStage(nextStage)
+	StageCmd(Command cmd, sp<Stage> nextStage = nullptr) : cmd(cmd), nextStage(nextStage) {}
+
+	bool isValid() const
 	{
 		switch (cmd)
 		{
 			case Command::REPLACE:
 			case Command::REPLACEALL:
 			case Command::PUSH:
-				LogAssert(nextStage != nullptr);
-				break;
+				return nextStage != nullptr;
 			case Command::CONTINUE:
 			case Command::POP:
 			case Command::QUIT:
-				LogAssert(nextStage == nullptr);
-				break;
+				return nextStage == nullptr;
 		}
+		return false;
 	}
 };
 
@@ -97,7 +98,7 @@ class Stage : public std::enable_shared_from_this<Stage>
 	virtual void simulate() {}
 	virtual bool isTurbo() const { return false; }
 
-	// Forms, scrolling and interface timers run at 60 Hz of elapsed time, even when paused.
+	// Forms and interface timers run at 60 Hz of elapsed time, even when paused.
 	virtual void update() = 0;
 
 	/*

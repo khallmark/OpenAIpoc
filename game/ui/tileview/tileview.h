@@ -6,6 +6,7 @@
 #include "library/colour.h"
 #include "library/sp.h"
 #include "library/vec.h"
+#include <chrono>
 #include <map>
 
 #define STRAT_TILE_X 8
@@ -49,6 +50,8 @@ class TileView : public Stage, public TileTransform
 	bool scrollRightM = false;
 
 	bool autoScroll = false;
+	std::chrono::steady_clock::time_point lastScrollTime{};
+	Vec2<float> scrollVelocity{0, 0};
 
 	Vec2<int> dpySize;
 
@@ -62,8 +65,6 @@ class TileView : public Stage, public TileTransform
   public:
 	int maxZDraw;
 	Vec3<float> centerPos;
-	Vec2<float> isoScrollSpeed;
-	Vec2<float> stratScrollSpeed;
 
 	sp<Palette> pal;
 	bool debugVisible = false;
@@ -172,7 +173,6 @@ class TileView : public Stage, public TileTransform
 	void pause() override;
 	void resume() override;
 	void finish() override;
-	void update() override;
 	void eventOccurred(Event *e) override;
 	bool isTransition() override;
 

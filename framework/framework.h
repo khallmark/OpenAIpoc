@@ -4,6 +4,7 @@
 #include "library/sp.h"
 #include "library/strings.h"
 #include "library/vec.h"
+#include <cstdlib>
 #include <functional>
 #include <future>
 
@@ -23,6 +24,11 @@ class JukeBox;
 class StageCmd;
 class Stage;
 class RGBImage;
+
+constexpr int frameworkRunExitCode(bool runSucceeded)
+{
+	return runSucceeded ? EXIT_SUCCESS : EXIT_FAILURE;
+}
 
 class Framework
 {
@@ -55,7 +61,7 @@ class Framework
 	static Framework &getInstance();
 	static Framework *tryGetInstance();
 
-	void run(sp<Stage> initialStage);
+	bool run(sp<Stage> initialStage);
 	// Presentation only: progress from the last completed simulation step to the next.
 	float getStepFraction() const { return stepFraction; }
 	void processEvents();

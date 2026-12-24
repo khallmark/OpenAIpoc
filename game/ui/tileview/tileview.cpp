@@ -3,6 +3,7 @@
 #include "framework/event.h"
 #include "framework/framework.h"
 #include "framework/keycodes.h"
+#include "framework/options.h"
 #include "framework/renderer.h"
 #include "framework/sound.h"
 #include "game/state/battle/battle.h"
@@ -15,8 +16,7 @@ TileView::TileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
     : Stage(), map(map), isoTileSize(isoTileSize), stratTileSize(stratTileSize),
       viewMode(initialMode), dpySize(fw().displayGetWidth(), fw().displayGetHeight()),
       strategyViewBoxColour(212, 176, 172, 255), strategyViewBoxThickness(2.0f),
-      selectedTilePosition(0, 0, 0), maxZDraw(map.size.z), centerPos(0, 0, 0),
-      isoScrollSpeed(0.5, 0.5), stratScrollSpeed(2.0f, 2.0f)
+      selectedTilePosition(0, 0, 0), maxZDraw(map.size.z), centerPos(0, 0, 0)
 {
 	LogInfo("dpySize: {0}", dpySize);
 }
@@ -28,6 +28,9 @@ void TileView::begin() { autoScroll = config().getBool("Options.Misc.AutoScroll"
 void TileView::pause()
 {
 	previousCenters.clear();
+	lastScrollTime = {};
+	scrollVelocity = {0, 0};
+	scrollUpM = scrollDownM = scrollLeftM = scrollRightM = false;
 	scrollUpKB = false;
 	scrollDownKB = false;
 	scrollLeftKB = false;
@@ -290,47 +293,32 @@ Vec3<float> TileView::drawCenter(const sp<TileObject> &object) const
 
 void TileView::applyScrolling()
 {
-	Vec3<float> newPos = this->centerPos;
-	if (this->viewMode == TileViewMode::Isometric)
+	if (fw().stageGetCurrent().get() != this)
+		return;
+	using Clock = std::chrono::steady_clock;
+	const auto now = Clock::now();
+	const auto previous = lastScrollTime;
+	lastScrollTime = now;
+	if (previous == Clock::time_point{})
+		return;
+	const float dt = std::min(0.1f, std::chrono::duration<float>(now - previous).count());
+	Vec2<float> wanted{(scrollRightKB || scrollRightM) - (scrollLeftKB || scrollLeftM),
+	                   (scrollDownKB || scrollDownM) - (scrollUpKB || scrollUpM)};
+	if (wanted != Vec2<float>{0, 0})
+		wanted =
+		    glm::normalize(wanted) * static_cast<float>(std::max(1, Options::scrollSpeed.get()));
+	else if (glm::length(scrollVelocity) < 1.0f)
 	{
-		if (scrollLeftKB || scrollLeftM)
-		{
-			newPos.x -= isoScrollSpeed.x;
-			newPos.y += isoScrollSpeed.y;
-		}
-		if (scrollRightKB || scrollRightM)
-		{
-			newPos.x += isoScrollSpeed.x;
-			newPos.y -= isoScrollSpeed.y;
-		}
-		if (scrollUpKB || scrollUpM)
-		{
-			newPos.y -= isoScrollSpeed.y;
-			newPos.x -= isoScrollSpeed.x;
-		}
-		if (scrollDownKB || scrollDownM)
-		{
-			newPos.y += isoScrollSpeed.y;
-			newPos.x += isoScrollSpeed.x;
-		}
-	}
-	else if (this->viewMode == TileViewMode::Strategy)
-	{
-		if (scrollLeftKB || scrollLeftM)
-			newPos.x -= stratScrollSpeed.x;
-		if (scrollRightKB || scrollRightM)
-			newPos.x += stratScrollSpeed.x;
-		if (scrollUpKB || scrollUpM)
-			newPos.y -= stratScrollSpeed.y;
-		if (scrollDownKB || scrollDownM)
-			newPos.y += stratScrollSpeed.y;
-	}
-	else
-	{
-		LogError("Unknown view mode");
+		scrollVelocity = {0, 0};
+		return;
 	}
 
-	this->setScreenCenterTile(newPos);
+	// Integrate the easing curve over the whole draw interval. Sampling its endpoint
+	// instead makes a low frame rate move the camera farther during acceleration.
+	constexpr float ease = 0.06f;
+	const auto change = (wanted - scrollVelocity) * (1.0f - std::exp(-dt / ease));
+	scrollVelocity += change;
+	setScreenCenterTile(centerPos + screenToTileCoords(wanted * dt - change * ease, 0.0f));
 }
 
 void TileView::renderStrategyOverlay(Renderer &r)
@@ -383,5 +371,4 @@ void TileView::renderStrategyOverlay(Renderer &r)
 	}
 }
 
-void TileView::update() { applyScrolling(); }
 }; // namespace OpenApoc

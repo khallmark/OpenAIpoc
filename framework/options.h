@@ -31,6 +31,7 @@ extern ConfigOptionInt targetFPS;
 extern ConfigOptionFloat simSpeed;
 extern ConfigOptionInt profileFrames;
 extern ConfigOptionInt renderFPS;
+extern ConfigOptionInt scrollSpeed;
 extern ConfigOptionInt swapInterval;
 
 extern ConfigOptionBool autoScrollOption;

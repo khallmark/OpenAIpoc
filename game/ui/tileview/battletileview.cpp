@@ -414,6 +414,7 @@ void BattleTileView::eventOccurred(Event *e)
 
 void BattleTileView::render()
 {
+	applyScrolling();
 	Renderer &r = *fw().renderer;
 	r.clear();
 	r.setPalette(this->pal);
@@ -1569,7 +1570,6 @@ void BattleTileView::render()
 
 void BattleTileView::update()
 {
-	TileView::update();
 
 	if (hideDisplay)
 	{

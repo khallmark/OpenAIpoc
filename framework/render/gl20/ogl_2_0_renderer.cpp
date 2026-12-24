@@ -668,6 +668,11 @@ class GLPaletteImage : public RendererImageData
 class OGL20Renderer : public Renderer
 {
   private:
+	unsigned textured = 0, solid = 0;
+	unsigned drawCalls() const override { return textured + solid; }
+	unsigned sprites() const override { return textured; }
+	void newFrame() override { textured = solid = 0; }
+
 	sp<RGBProgram> rgbProgram;
 	sp<SolidColourProgram> colourProgram;
 	sp<PaletteProgram> paletteProgram;
@@ -838,6 +843,7 @@ class OGL20Renderer : public Renderer
 		colourProgram->setUniforms(this->currentSurface->size, flipY, c);
 		Quad q(pos, Rect<float>{{0, 0}, {1, 1}});
 		q.draw(colourProgram->posLoc);
+		solid++;
 	}
 	void drawRect(Vec2<float> position, Vec2<float> size, Colour c, float thickness = 1.0) override
 	{
@@ -969,6 +975,7 @@ class OGL20Renderer : public Renderer
 		TexParam<gl20::TEXTURE_MIN_FILTER> min(img.texID, filter);
 		Quad q(pos, Rect<float>{{0, 0}, {1, 1}}, rotationCenter, rotationAngleRadians);
 		q.draw(rgbProgram->posLoc, rgbProgram->texcoordLoc);
+		textured++;
 	}
 	void drawPalette(GLPaletteImage &img, Vec2<float> offset, Vec2<float> size,
 	                 Colour tint = {255, 255, 255, 255})
@@ -985,6 +992,7 @@ class OGL20Renderer : public Renderer
 		    static_cast<GLPalette *>(this->currentPalette->rendererPrivateData.get())->texID, 1);
 		Quad q(pos, Rect<float>{{0, 0}, {1, 1}});
 		q.draw(paletteProgram->posLoc, paletteProgram->texcoordLoc);
+		textured++;
 	}
 
 	void drawSurface(FBOData &fbo, Vec2<float> offset, Vec2<float> size, Scaler scaler,
@@ -1015,6 +1023,7 @@ class OGL20Renderer : public Renderer
 		TexParam<gl20::TEXTURE_MIN_FILTER> min(fbo.tex, filter);
 		Quad q(pos, Rect<float>{{0, 0}, {1, 1}});
 		q.draw(rgbProgram->posLoc, rgbProgram->texcoordLoc);
+		textured++;
 	}
 
 	void drawLine(Vec2<float> p0, Vec2<float> p1, Colour c, float thickness) override
@@ -1026,6 +1035,7 @@ class OGL20Renderer : public Renderer
 		colourProgram->setUniforms(this->currentSurface->size, flipY, c);
 		Line l(p0, p1, thickness);
 		l.draw(colourProgram->posLoc);
+		solid++;
 	}
 	// These can be called from any thread - e.g. from the Image destructors
 	void delete_texture_object(GLuint id)
