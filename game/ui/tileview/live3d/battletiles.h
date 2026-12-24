@@ -28,8 +28,15 @@ class BattleTiles
 	// What a prop draws in one tile.
 	struct Piece
 	{
+		struct Moving
+		{
+			GroundMesh::Motion motion;
+			float alpha;
+			GroundMesh::Level shape;
+		};
 		std::vector<GroundMesh::Level> levels;
-		std::vector<std::pair<GroundMesh::Motion, GroundMesh::Level>> moving;
+		std::vector<float> errors;
+		std::vector<Moving> moving;
 		int shared;
 	};
 	// A prop over several tiles, as wholes() in ground/props.js knows them.
@@ -48,6 +55,7 @@ class BattleTiles
 	std::vector<Piece> pieces;
 	std::vector<Whole> wholes;
 	std::unordered_map<std::string, int> singles;
+	std::unordered_map<std::string, int> fixtures; // what hangs on a wall, which stays
 	int piece(const boost::property_tree::ptree &levels, const boost::property_tree::ptree &moving,
 	          int shared);
 	void loadProps(const boost::property_tree::ptree &props, const std::string &pictures);

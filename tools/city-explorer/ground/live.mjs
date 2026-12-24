@@ -4,7 +4,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {loadModels, modelOf} from './library.js';
 import {prepare} from './model.js';
-import {bindings, fittedModel, inks, modelsOf, objects, propModels, wholes} from './props.js';
+import {bindings, fittedModel, fixtures, inks, modelsOf, objects, propModels, wholes} from './props.js';
 
 const [, , source, out] = process.argv;
 const pack = JSON.parse(readFileSync(source));
@@ -50,13 +50,14 @@ function drawn(size, placed) {
     return {map, meshes: placed.map((_, i) => {
         const still = [...batches, ...empty].find(b => b.offset === 8 * i && b.start !== undefined);
         return still && [(still.levels ?? [still]).map(({start, count}, k) => [start, count, still.errors?.[k] ?? 0]),
-            moving.filter(b => b.offset === 8 * i).map(({start, count, motion}) => [motion.kind, start, count])];
+            moving.filter(b => b.offset === 8 * i).map(({start, count, motion}) => [motion.kind, start, count, motion.alpha ?? 1])];
     })};
 }
 // In the order in which wholes() lets them claim a slot. A tile is its place, whether it may be
 // missing, its tags and what it draws.
 const whole = [];
 for (const object of objects) {
+    if (object.family.wall) continue;
     const here = object.tiles.map(t => t.tags.filter(tag => cells.has(tag)));
     if (object.tiles.some((t, i) => !t.optional && !here[i].length)) continue;
     const used = object.tiles.map((_, i) => i).filter(i => here[i].length);
@@ -66,18 +67,23 @@ for (const object of objects) {
         throw Error(`${pack.id}: no mesh for ${object.model ?? object.family.name}`);
     whole.push(used.map((tile, i) => [...object.tiles[tile].origin, +object.tiles[tile].optional, here[tile], ...found[i]]));
 }
-const single = [], old = [];
+const single = [], hung = [], old = [];
 for (const [cell, tag] of list) {
-    if (fittedModel(tag)) single.push([tag, ...drawn([1, 1, 1], [[0, 0, 0, cell << 3 | 3]]).meshes[0]]);
+    if (fixtures.has(tag)) {
+        // It shares the slot of its wall, and which side that is on doesn't matter.
+        const [mesh] = drawn([1, 1, 1], [[0, 0, 0, cell << 3 | 1]]).meshes;
+        if (!mesh?.[0][0][1]) throw Error(`${pack.id}: no mesh for the fixture on ${tag}`);
+        hung.push([tag, ...mesh]);
+    } else if (fittedModel(tag)) single.push([tag, ...drawn([1, 1, 1], [[0, 0, 0, cell << 3 | 3]]).meshes[0]]);
     else if (!objects.some(o => o.tiles.some(t => t.tags.includes(tag)))) old.push(tag);
 }
 const pictures = [...props.coats.spots].map(([model, {layer, x, y, size}]) => [model, layer, x, y, size]);
 const metadata = Buffer.from(JSON.stringify({set: pack.id, meshes, parts, rotor, finishes, tops, tube: index(pack.tube),
     joined: index(pack.joined), faces: ['x+', 'y+', 'y-'].map(way => index(pack.faces?.[way])),
-    props: {whole, single, old, layers: props.coats.layers, pictures}}));
+    props: {whole, single, fixtures: hung, old, layers: props.coats.layers, pictures}}));
 // Two numbers a vertex: its place on a picture, see propModels().
 const coat = props.coat ?? new Uint16Array(props.vertices.length / 4);
 const header = new Uint32Array([0x324c4e47, props.vertices.length, atlas.width, atlas.height, metadata.length]);
 writeFileSync(out, Buffer.concat([header, props.vertices, coat, atlas.pixels, metadata].map(a => Buffer.from(a.buffer, a.byteOffset, a.byteLength))));
 console.log(pack.id, parts.length, 'parts', meshes.length, 'meshes', props.vertices.length / 24, 'triangles', atlas.width, 'x', atlas.height,
-    whole.length, 'whole props', single.length, 'single', old.length, 'without a model', props.coats.layers, 'layers');
+    whole.length, 'whole props', single.length, 'single', hung.length, 'on walls', old.length, 'without a model', props.coats.layers, 'layers');

@@ -1,6 +1,7 @@
 #include "game/ui/tileview/groundgl.h"
 #include "game/ui/tileview/explorergl.h"
 #include "game/ui/tileview/groundlighting.h"
+#include "game/ui/tileview/live3d/levels.h"
 #ifdef GROUND_FX
 #include "game/ui/tileview/groundfx.h"
 #endif
@@ -207,7 +208,13 @@ struct GroundGL::State : ExplorerGL
 		glVertexAttribPointer(2, 4, GL_UNSIGNED_SHORT, false, 0, reinterpret_cast<void *>(offset));
 	}
 
-	enum class GlassPass{Frames, Depth, Under, Front};
+	enum class GlassPass
+	{
+		Frames,
+		Depth,
+		Under,
+		Front
+	};
 	void drawPanes(GLuint pass, const GroundCamera &camera, GlassPass stage)
 	{
 		bool frames = stage == GlassPass::Frames;
@@ -813,12 +820,12 @@ struct GroundGL::State : ExplorerGL
 #ifdef GROUND_FX
 		constexpr float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1}, strip[] = {0, -1, 1, -1, 0, 1, 1, 1};
 		// Boxes carry paint per instance, while fitted suits carry it per vertex.
-		Layout corners = {{0, 3}, { 1, 3 }}, painted = {{0, 3}, {1, 3}, { 6, 4 }};
-		Layout transform = {{2, 3}, {3, 3}, {4, 3}, { 5, 3 }};
-		Layout blocks = {{2, 3}, {3, 3}, {4, 3}, {5, 3}, { 6, 4 }};
-		Layout plane = {{ 0, 2 }};
-		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}, {5, 4}, { 6, 4 }};
-		Layout rays = {{1, 4}, {2, 4}, { 3, 4 }};
+		Layout corners = {{0, 3}, {1, 3}}, painted = {{0, 3}, {1, 3}, {6, 4}};
+		Layout transform = {{2, 3}, {3, 3}, {4, 3}, {5, 3}};
+		Layout blocks = {{2, 3}, {3, 3}, {4, 3}, {5, 3}, {6, 4}};
+		Layout plane = {{0, 2}};
+		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}, {5, 4}, {6, 4}};
+		Layout rays = {{1, 4}, {2, 4}, {3, 4}};
 		if (!prepare(boxes, link(boxVertex, boxFragment), fxCube, corners, blocks) ||
 		    !prepare(particles, link(spriteVertex, spriteFragment), quad, plane, dots) ||
 		    !prepare(beams, link(beamVertex, beamFragment), strip, plane, rays))
@@ -933,26 +940,6 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		glActiveTexture(GL_TEXTURE0);
 	}
 
-	// choose() in models/tiers.js. `scale` is pixels per map unit.
-	int choose(const GroundMesh::Batch &b, double scale)
-	{
-		if (b.shared >= int(levels.size()))
-			levels.resize(b.shared + 1, -1);
-		auto best = [&](double limit)
-		{
-			int level = 0;
-			for (size_t k = 1; k < b.levels.size(); k++)
-				if (b.levels[k].error * scale <= limit)
-					level = int(k);
-			return level;
-		};
-		auto &last = levels[b.shared];
-		const int finest = best(.75);
-		return last = last < 0 || finest <= last
-		                  ? finest
-		                  : std::max(std::min(last, int(b.levels.size()) - 1), best(.75 / 1.15));
-	}
-
 	void view(GLuint pass, const GroundMesh &map, const GroundCamera &camera)
 	{
 		glUniform3f(glGetUniformLocation(pass, "center"), map.size.x * 12., map.size.y * 12.,
@@ -994,7 +981,11 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 			}
 			else if (pass == program && !b.levels.empty())
 			{
-				const auto &level = b.levels[choose(b, camera.zoom * sqrt(2.))];
+				if (b.shared >= int(levels.size()))
+					levels.resize(b.shared + 1, -1);
+				auto &last = levels[b.shared];
+				last = chooseLevel(b.errors, camera.zoom * sqrt(2.), last);
+				const auto &level = b.levels[last];
 				glDrawArraysInstanced(GL_TRIANGLES, level.start, level.count, b.copies);
 			}
 			else if (b.count)
@@ -1021,11 +1012,13 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 				glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 				glDepthMask(false);
 			}
-			for (const auto &[motion, b] : map.moving)
+			for (const auto &[motion, alpha, b] : map.moving)
 			{
 				if (motion != kind || b.floor >= camera.level ||
 				    (camera.solo && b.floor != camera.level - 1))
 					continue;
+				if (kind == GroundMesh::Clear)
+					glUniform1f(glGetUniformLocation(program, "paneAlpha"), alpha);
 				placement(b.offset);
 				glDrawArraysInstanced(GL_TRIANGLES, b.start, b.count, b.copies);
 			}

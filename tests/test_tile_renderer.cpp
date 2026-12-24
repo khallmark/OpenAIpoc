@@ -388,12 +388,14 @@ static void writeBattle(const std::filesystem::path &directory)
 	const std::vector<uint32_t> atlas(2048 * 80, 0xff28a028);
 	const std::string tileset = R"({"set":"09TEST","finishes":[],"tops":[],)"
 	                            R"("meshes":[[0,6,0,0,-1,-1,-1,-1,-1,""]],)"
-	                            R"("parts":[[1,0,0,0,0,"09G1"],[769,0,0,0,0,"09F1"],)"
+	                            R"("parts":[[1,0,0,0,0,"09G1"],[257,0,0,0,0,"09L1"],)"
+	                            R"([258,0,0,0,0,"09L2"],[769,0,0,0,0,"09F1"],)"
 	                            R"([770,0,0,0,0,"09F2"]],)"
 	                            R"("tube":-1,"joined":-1,"faces":[-1,-1,-1],)"
 	                            R"("props":{"whole":[[[0,0,0,0,["09F1"],[[6,6,0],[12,6,0.5]],[]],)"
 	                            R"([0,1,0,0,["09F2"],[[6,6,0],[12,6,0.5]],[]]]],)"
 	                            R"("single":[],"old":[],"layers":1,)"
+	                            R"("fixtures":[["09L1",[[6,6,0],[12,6,0.5]],[]]],)"
 	                            R"("pictures":[["test",0,0,0,1024]]}})";
 	std::ofstream tiles(directory / "battle/09test.bin", std::ios::binary);
 	write(tiles, std::vector<uint32_t>{0x324c4e47, uint32_t(floor.size()), 2048, 80,
@@ -554,6 +556,15 @@ static bool checkBattle(const char *path)
 		frame.partCount--;
 		frame.revision = 3;
 		if (!expect(2, "neither", "neither"))
+			return false;
+		// A lamp hangs on one kind of wall only, and has its own levels.
+		parts.pop_back();
+		parts.back() = {5, 3, 0, OA_LEFT_WALL, 1};
+		parts.push_back({5, 4, 0, OA_LEFT_WALL, 2});
+		frame.parts = parts.data();
+		frame.partCount = int(parts.size());
+		frame.revision = 4;
+		if (!expect(2, "blue", "neither") || !expect(1.2, "white", "neither"))
 			return false;
 	}
 	return true;
