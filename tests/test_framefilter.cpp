@@ -17,7 +17,12 @@ int main(int argc, char **argv)
 	const Colour grey{128, 128, 128};
 	auto image = mksp<RGBImage>(Vec2<unsigned>{7, 5}, grey);
 	RGBImageLock pixels(image, ImageLockUse::Read);
-	if (!filter->process(image, {}, {7, 5}) || pixels.get({3, 1}).r >= pixels.get({3, 2}).r)
+	const auto *output = filter->process(image, {}, {7, 5});
+	const auto stride = 4 * image->size.x;
+	if (!output || output[stride] >= output[2 * stride])
+		return EXIT_FAILURE;
+	// The filter lends its result separately. The readback must still contain Classic.
+	if (pixels.get({0, 1}) != grey || pixels.get({0, 2}) != grey)
 		return EXIT_FAILURE;
 
 	// A key release affects only one input batch. Bypass must preserve every input byte.
