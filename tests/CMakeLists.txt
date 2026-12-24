@@ -4,6 +4,11 @@ PROJECT (OpenApoc_Tests CXX C)
 # An empty file (#ifdef'd out) on non-win32
 set(TEST_SUPPORT_SOURCES test_windows_report_mode.cpp)
 
+add_executable(test_framefilter test_framefilter.cpp ${TEST_SUPPORT_SOURCES})
+target_link_libraries(test_framefilter OpenApoc_Framework)
+add_dependencies(test_framefilter crt)
+add_test(NAME test_framefilter COMMAND test_framefilter $<TARGET_FILE:crt>)
+
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
 		test_unicode test_colour test_backtrace test_strings
 		test_gravlift_lineoffire test_squad_assignment test_starting_base)

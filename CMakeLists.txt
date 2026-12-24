@@ -161,6 +161,11 @@ if (NOT APPLE)
 		install(DIRECTORY ${CMAKE_SOURCE_DIR}data/ DESTINATION share/OpenApoc)
 endif()
 
+add_library(crt SHARED EXCLUDE_FROM_ALL examples/framefilter/crt.c)
+target_include_directories(crt PRIVATE ${CMAKE_SOURCE_DIR})
+set_target_properties(crt PROPERTIES PREFIX "" C_STANDARD 11 C_VISIBILITY_PRESET default
+                      WINDOWS_EXPORT_ALL_SYMBOLS ON)
+
 if(ENABLE_TESTS)
 	enable_testing()
 	add_subdirectory(tests)
