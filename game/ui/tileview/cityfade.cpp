@@ -70,19 +70,28 @@ void CityFade::findModels(const CityInput &input)
 			continue;
 		}
 		models[seed] = ++count;
-		std::vector<int> next{seed};
+		std::vector<int> found{seed};
+		// A building may have a wing outside its lot. As in findMasses, the two lowest storeys do
+		// not join anything.
+		int owner = 0;
 		const auto visit = [&](int cell)
 		{
-			if (models[cell] || kind(cell) != type ||
-			    (type == Building && input.mass[cell % 10000]))
+			if (kind(cell) != type)
+				return;
+			if (const int mass = input.mass[cell % 10000]; mass && type == Building)
+			{
+				if (cell >= 20000)
+					owner = mass;
+				return;
+			}
+			if (models[cell])
 				return;
 			models[cell] = count;
-			next.push_back(cell);
+			found.push_back(cell);
 		};
-		while (!next.empty())
+		for (size_t i = 0; i < found.size(); i++)
 		{
-			const int cell = next.back(), x = cell % 100, y = cell / 100 % 100;
-			next.pop_back();
+			const int cell = found[i], x = cell % 100, y = cell / 100 % 100;
 			if (type != Station)
 			{
 				if (x)
@@ -101,6 +110,9 @@ void CityFade::findModels(const CityInput &input)
 			if (cell < 90000)
 				visit(cell + 10000);
 		}
+		if (owner)
+			for (int cell : found)
+				models[cell] = owner;
 	}
 }
 

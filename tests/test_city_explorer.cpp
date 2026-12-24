@@ -71,6 +71,14 @@ static bool followFade()
 	input.layout[cell(54, 53, 1)] = 104;
 	for (int x = 45; x < 56; x++)
 		input.layout[cell(x, 30, 2)] = 209;
+	// Another tower, at the edge of its lot. Outside the lot stand a wing, and a shed that touches
+	// only the lowest storeys.
+	input.lots.insert(input.lots.end(), {70, 70, 74, 74});
+	for (int z = 1; z < 8; z++)
+		input.layout[cell(73, 73, z)] = 200;
+	for (int z = 1; z < 6; z++)
+		input.layout[cell(74, 73, z)] = 200;
+	input.layout[cell(73, 74, 1)] = 200;
 	input.findMasses();
 
 	CityCamera camera;
@@ -113,6 +121,11 @@ static bool followFade()
 	TEST_REQUIRE(fade.open({45, 30, 2}) && fade.open({55, 30, 2}) && !fade.open({53, 53, 3}) &&
 	                 fade.list().size() == 1,
 	             "The walkway must fade from end to end, and the tower must be back");
+	const Vec3<double> beside{70.5 * 32, 70.5 * 32, 16};
+	watch(&beside, 1.2f);
+	TEST_REQUIRE(fade.open({73, 73, 7}) && fade.open({74, 73, 1}) && fade.open({74, 73, 5}) &&
+	                 !fade.open({73, 74, 1}) && fade.list().size() == 1,
+	             "A wing outside the lot must fade with its tower, and a shed must not");
 	watch(&between, 1.2f, {1 + cell(53, 53, 7)});
 	TEST_REQUIRE(fade.list().empty(), "A tower that falls must be solid");
 	watch(&between, .5f);
