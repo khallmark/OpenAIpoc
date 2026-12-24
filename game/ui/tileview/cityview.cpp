@@ -4503,8 +4503,7 @@ bool CityView::handleMouseDown(Event *e)
 		// anything
 		const auto [clickTop, clickBottom] =
 		    this->clickRay(Vec2<float>{e->mouse().X, e->mouse().Y});
-		auto collision = state->current_city->map->findCollision(
-		    clickTop, clickBottom, sceneryPortalVehicleSet, nullptr, true);
+		auto collision = findClicked(clickTop, clickBottom, sceneryPortalVehicleSet);
 
 		auto position = collision.position;
 		bool portal = false;
