@@ -79,6 +79,8 @@ class TileView : public Stage, public TileTransform
 	// The segment under a screen position, from the top of the map to the bottom, and
 	// clipped to it: at a low angle the ends lie far outside.
 	std::pair<Vec3<float>, Vec3<float>> clickRay(Vec2<float> screen) const;
+	// Whether the part of the map at this place has faded, so that a click goes through it.
+	bool faded(Vec3<double> place) const;
 	// The next stretch of this line, from 0 to 1, without the models that have faded.
 	std::pair<float, float> solid(Vec3<double> start, Vec3<double> way, double from,
 	                              double to) const;

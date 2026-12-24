@@ -402,6 +402,11 @@ CityCamera TileView::sceneCamera(float z) const
 	return camera;
 }
 
+bool TileView::faded(Vec3<double> place) const
+{
+	return tilePlugin && tilePlugin->open(Vec3<int>(glm::floor(place)) - Vec3<int>{20, 20, 1});
+}
+
 std::pair<float, float> TileView::solid(Vec3<double> start, Vec3<double> way, double from,
                                         double to) const
 {
@@ -410,7 +415,7 @@ std::pair<float, float> TileView::solid(Vec3<double> start, Vec3<double> way, do
 	{
 		// Look just past the edge, into the part that the line enters.
 		const auto part = glm::floor(start + way * (from + 1e-6));
-		const bool open = tilePlugin && tilePlugin->open(Vec3<int>(part) - Vec3<int>{20, 20, 1});
+		const bool open = faded(part);
 		if (open && first < to)
 			return {float(first), float(from)};
 		if (!open && first == to)
@@ -456,8 +461,18 @@ std::pair<Vec3<float>, Vec3<float>> TileView::clickRay(Vec2<float> screen) const
 			{
 				const auto [begin, end] = solid(start, way, at, to);
 				top = start + way * begin;
-				if (end >= to || map.findCollision(top, start + way * end,
-				                                   {Type::Scenery, Type::Vehicle}, nullptr, true))
+				const auto hit = map.findCollision(top, start + way * end,
+				                                   {Type::Scenery, Type::Vehicle}, nullptr, true);
+				if (hit && hit.obj->getType() == Type::Scenery && faded(hit.position))
+				{
+					// The search goes from voxel to voxel, so at an edge it may step into a model
+					// that has faded. Go on just past that voxel.
+					at = std::max(at, glm::dot(hit.position - start, way) / glm::dot(way, way)) +
+					     1 / (32 * glm::length(way));
+					top = last;
+					continue;
+				}
+				if (hit || end >= to)
 					break;
 				at = end;
 			}
