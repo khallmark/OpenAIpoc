@@ -1,5 +1,6 @@
 #pragma once
 
+#include "framework/framefilter_api.h"
 #include "framework/logger.h"
 #include "library/sp.h"
 
@@ -104,6 +105,8 @@ class Stage : public std::enable_shared_from_this<Stage>
 	    This function is called when the screen needs to be redrawn
 	*/
 	virtual void render() = 0;
+
+	virtual OAView frameView() const { return {}; }
 
 	/*
 	    Function: IsTransition
