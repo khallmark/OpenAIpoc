@@ -139,11 +139,11 @@ function driftMurk(){
  if(!sites||calm.matches||document.hidden||flying||playing||queued||sunHour===null||lightingPass||tracing()||!picture.hidden||gl.isContextLost())return;
  // A gate lies over the fog and moves by its own clock.
  if(!gatePlay.hidden)return;
- // The scene is still in its buffers. A slow GPU repaints less often.
+ // Lava moves under the fog, so refresh the scene as well as the overlay.
  murkFrame=setTimeout(()=>requestAnimationFrame(()=>{
   if(queued||flying||playing||!targetW||city.width!==targetW||city.height!==targetH)return;
   const from=performance.now();
-  reflectScene();
-  requestAnimationFrame(()=>{murkCost=performance.now()-from;driftMurk()});
- }),Math.max(24,murkCost>40?murkCost*5:0));
+  draw();
+  requestAnimationFrame(()=>{murkCost=performance.now()-from});
+ }),Math.max(24,Math.min(100,murkCost*.5)));
 }

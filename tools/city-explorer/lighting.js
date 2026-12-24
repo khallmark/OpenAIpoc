@@ -27,7 +27,16 @@ for(const item of instances){
    const u=Math.floor((raw[i+4]+raw[i+12]+raw[i+20])/3),w=Math.floor((raw[i+5]+raw[i+13]+raw[i+21])/3);
    const c=surface[u+w*atlasWidth]>>12,r=(c>>8)*17,g=((c>>4)&15)*17,b=(c&15)*17,at=[0,1,2].map(j=>(v[i+j]+v[i+8+j]+v[i+16+j])/3);
    if(raw[i+7]===4)inject(...at,r*.6,g*.6,b*.6);
-   else if(r-b>110)inject(at[0],at[1],at[2]+4,255,100,24);
+   else if(r-b>110){
+    const [x,y,z]=at;
+    inject(x,y,z+4,255,100,24);
+    // Keep separate sources above and below a cliff. See CityLightMap.
+    for(let j=Math.max(0,(y>>3)-5);j<=Math.min(399,(y>>3)+5);j++)for(let k=Math.max(0,(x>>3)-5);k<=Math.min(399,(x>>3)+5);k++){
+     const dx=x-8*k-4,dy=y-8*j-4,score=255-Math.round(5*Math.hypot(dx,dy));
+     const slot=4*((400*j+k)*lampSlots+Math.floor(z/48));
+     if(score>lights[slot+3])lights.set([128+Math.round(dx*2),128+Math.round(dy*2),Math.round(z),score],slot);
+    }
+   }
   }
  }else if(sharedShapes && item.high>21){
   const raw=item.shape.vertices;
@@ -53,6 +62,21 @@ for(const item of instances){
   if(slot===end)continue;
   lights.copyWithin(slot+4,slot,end-4);
   lights.set([128+dx*2,128+dy*2,z,255-d*5],slot);
+ }
+}
+// On the alien map the last four lamp slots are 4 by 4 columns: the highest rock,
+// the height of the lava (only the game uses it), its direction and its bank.
+if(sites){
+ const column=(x,y)=>4*((400*(y>>1)+(x>>1))*lampSlots+4+(x&1)+2*(y&1));
+ for(let y=0;y<800;y++)for(let x=0;x<800;x++){
+  let top=0;
+  for(let j=0;j<4;j++)for(let i=0;i<4;i++)top=Math.max(top,height[(4*y+j)*3200+4*x+i]);
+  lights[column(x,y)]=top;
+ }
+ const byte=p=>parseInt(flow.slice(p,p+2),16);
+ for(let p=0;p<flow.length;p+=260)for(let i=0;i<64;i++){
+  const at=column(8*byte(p)+(i&7),8*byte(p+2)+(i>>3));
+  lights[at+2]=byte(p+4+4*i);lights[at+3]=byte(p+6+4*i);
  }
 }
 // Diffuse across six neighbors, attenuating transmission through occupied cells.

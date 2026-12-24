@@ -173,6 +173,14 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 			texel[i] = std::max<int>(texel[i], color[i]);
 	};
 	const bool published = !mesh.scene.swatches.empty();
+	// On the alien map the last four lamp slots are 4x4 columns for local rays.
+	// Red is the highest solid surface, green the height of molten rock, blue its
+	// direction and alpha its depth behind the bank.
+	const auto column = [&](int x, int y) -> uint8_t *
+	{
+		const int slot = 4 + (x / 4 % 2) + 2 * (y / 4 % 2);
+		return &lamps[4 * ((y / 8 * 400 + x / 8) * lampSlots + slot)];
+	};
 	const auto gone = [&](Point p)
 	{
 		return cleared && p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < 3200 && p.y < 3200 &&
@@ -220,8 +228,16 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 						    {
 							    const int h = std::lround(a.z + (b.z - a.z) * r + (c.z - a.z) * t);
 							    if (h >= 0 && h < 192)
+							    {
 								    occupancy[h / 8 * 160000 + i / 3200 / 8 * 400 + i % 3200 / 8] =
 								        255;
+								    if (published &&
+								        !gone({double(i % 3200), double(i / 3200), double(h)}))
+								    {
+									    auto cell = column(i % 3200, i / 3200);
+									    cell[0] = std::max<int>(cell[0], h);
+								    }
+							    }
 						    });
 				}
 				// Lit windows and blue glass throw their colour into the street.
@@ -239,8 +255,29 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 					                     int(ink & 15) * 17};
 					if (crystal)
 						inject(mid, tint * 3 / 5);
-					else if (tint.x - tint.z > 110)
+					else if (tint.x - tint.z > 110 && mid.x >= 0 && mid.y >= 0 && mid.z >= 0 &&
+					         mid.x < 3200 && mid.y < 3200 && mid.z < 192)
+					{
 						inject(mid + Point{0, 0, 4}, {255, 100, 24});
+						auto cell = column(int(mid.x), int(mid.y));
+						cell[1] = std::max<int>(cell[1], std::lround(mid.z));
+						// One nearest emitter per height band, as in lighting.js.
+						const int cx = int(mid.x) / 8, cy = int(mid.y) / 8;
+						for (int y = std::max(0, cy - 5); y <= std::min(399, cy + 5); y++)
+							for (int x = std::max(0, cx - 5); x <= std::min(399, cx + 5); x++)
+							{
+								const double dx = mid.x - 8 * x - 4, dy = mid.y - 8 * y - 4;
+								const int score = 255 - std::lround(5 * std::hypot(dx, dy));
+								auto slot =
+								    &lamps[4 * ((400 * y + x) * lampSlots + int(mid.z) / 48)];
+								if (score <= slot[3])
+									continue;
+								slot[0] = std::lround(128 + dx * 2);
+								slot[1] = std::lround(128 + dy * 2);
+								slot[2] = std::lround(mid.z);
+								slot[3] = score;
+							}
+					}
 					continue;
 				}
 				if (item.center.z + high <= 21 || mid.z <= 21 ||
@@ -286,6 +323,20 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 				slot[2] = uint8_t(z);
 				slot[3] = uint8_t(255 - d * 5);
 			}
+	}
+	const auto &flow = mesh.scene.flow;
+	const auto byte = [&](size_t p) { return std::stoi(flow.substr(p, 2), nullptr, 16); };
+	for (size_t p = 0; p < flow.size(); p += 260)
+	{
+		const int left = 32 * byte(p), top = 32 * byte(p + 2);
+		if (left >= 3200 || top >= 3200)
+			continue;
+		for (int i = 0; i < 64; i++)
+		{
+			auto cell = column(left + i % 8 * 4, top + i / 8 * 4);
+			cell[2] = uint8_t(byte(p + 4 + 4 * i));
+			cell[3] = uint8_t(byte(p + 6 + 4 * i));
+		}
 	}
 	if (cleared)
 		for (int z = 0; z < 20; z++)
