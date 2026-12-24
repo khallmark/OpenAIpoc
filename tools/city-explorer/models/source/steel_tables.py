@@ -1,6 +1,7 @@
 """Steel work tables, plain and with a shelf. Each top fills its tile, so a row of
 them reads as one counter. The brushed streaks only change across the tile, so
-they run on from one table to the next."""
+they run on from one table to the next. The rim has no bevel, which would light
+up as a line at every joint."""
 
 from garden_parts import *
 
@@ -10,8 +11,10 @@ EDGE = 11.999
 
 def brushed(n, c, r):
     y = split(n)[1]
-    line = n.new("TexNoise", {"W": n.math("MULTIPLY", y, 1.1), "Detail": 5.0, "Roughness": .7}, noise_dimensions="1D").outputs[0]
-    c = n.mix(n.ramp(line, .3, .7), n.mix(1.0, c, (.86, .87, .88), "MULTIPLY"), c)
+    streak = lambda pitch, detail: n.new("TexNoise", {"W": n.math("MULTIPLY", y, pitch), "Detail": detail, "Roughness": .6}, noise_dimensions="1D").outputs[0]
+    line = streak(1.1, 5.0)
+    c = n.mix(n.ramp(streak(.2, 1.5), .3, .7), n.mix(1.0, c, (.4, .4, .42), "MULTIPLY"), c)
+    c = n.mix(n.ramp(line, .3, .7), n.mix(1.0, c, (.88, .88, .89), "MULTIPLY"), c)
     return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", line, .5), .12)), (line, .012)
 
 
@@ -22,12 +25,12 @@ def square(r, z):
 def top(m, z, e, sheet, dark):
     """A sheet folded down into a rim, with a flat underside set up inside it."""
     middle = (0, 0, z - .7)
-    m.face(square(e - .12, z), middle, sheet)
-    rings = [square(e - .12, z), square(e, z - .1), square(e, z - 1.3), square(e - .7, z - 1.3)]
+    m.face(square(e, z), middle, sheet)
+    rings = [square(e, z), square(e, z - 1.3), square(e - .7, z - 1.3)]
     for k, (a, b) in enumerate(zip(rings, rings[1:])):
         for i in range(4):
             j = (i + 1) % 4
-            m.face([a[i], a[j], b[j], b[i]], middle, sheet if k < 2 else dark)
+            m.face([a[i], a[j], b[j], b[i]], middle, dark if k else sheet)
     lip, high = square(e - .7, z - 1.3), square(e - .7, z - .4)
     for i in range(4):
         j = (i + 1) % 4
@@ -52,7 +55,7 @@ def frame(m, z, tube, dark, foot):
 def table(name, high, shelf=False):
     def build():
         sheet, tube, dark, foot = (f"{name}.{part}" for part in ("sheet.plate", "leg.plate", "rail.plate", "foot.dark"))
-        material(sheet, 0x989A9C, .42, .75, bevel=.1, custom=brushed)
+        material(sheet, 0x989A9C, .42, .75, bevel=0, custom=brushed)
         material(tube, 0x909294, .38, .8, bevel=0)
         material(dark, 0x666A6E, .5, .7, bevel=.06)
         material(foot, 0x303034, .7, bevel=.06)
