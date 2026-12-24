@@ -1637,6 +1637,135 @@ void Battle::updatePathfinding(GameState &, unsigned int ticks)
 	}
 }
 
+int Battle::fireRowsPerVanillaTick(int mapSizeY, int mapSizeZ)
+{
+	if (mapSizeY <= 0 || mapSizeZ <= 0)
+	{
+		return 0;
+	}
+	// TACP FUN_0007aba0/FUN_0007b7f8: complete X rows per tick.
+	return mapSizeY * mapSizeZ / 0x48;
+}
+
+void Battle::advanceFireRowCursor(int mapSizeY, int mapSizeZ, int &rowY, int &rowZ)
+{
+	if (mapSizeY <= 0 || mapSizeZ <= 0)
+	{
+		rowY = 0;
+		rowZ = 0;
+		return;
+	}
+	rowY++;
+	if (rowY >= mapSizeY)
+	{
+		rowY = 0;
+		rowZ++;
+		if (rowZ >= mapSizeZ)
+		{
+			rowZ = 0;
+		}
+	}
+}
+
+bool Battle::advanceFireContactCounter(unsigned &counter)
+{
+	const bool contactPass = counter == 0x24;
+	if (contactPass)
+	{
+		counter = 0;
+	}
+	counter++;
+	return contactPass;
+}
+
+unsigned Battle::consumeVanillaFireTicks(unsigned &accumulatedTicks, unsigned ticks)
+{
+	accumulatedTicks += ticks;
+	const unsigned vanillaTicks = accumulatedTicks / TICKS_MULTIPLIER;
+	accumulatedTicks %= TICKS_MULTIPLIER;
+	return vanillaTicks;
+}
+
+void Battle::runFireSchedulerTicks(unsigned vanillaTicks, int mapSizeY, int mapSizeZ, int &rowY,
+                                   int &rowZ, unsigned &contactCounter,
+                                   const FireRowCallback &processRow,
+                                   const FireContactCallback &processContact)
+{
+	if (rowY < 0 || rowY >= mapSizeY)
+	{
+		rowY = 0;
+	}
+	if (rowZ < 0 || rowZ >= mapSizeZ)
+	{
+		rowZ = 0;
+	}
+	for (unsigned tick = 0; tick < vanillaTicks; tick++)
+	{
+		const int rows = fireRowsPerVanillaTick(mapSizeY, mapSizeZ);
+		for (int row = 0; row < rows; row++)
+		{
+			processRow(rowY, rowZ);
+			advanceFireRowCursor(mapSizeY, mapSizeZ, rowY, rowZ);
+		}
+		if (advanceFireContactCounter(contactCounter))
+		{
+			processContact();
+		}
+	}
+}
+
+void Battle::updateFireScheduler(GameState &state, unsigned int ticks)
+{
+	if (!map || mode != Mode::RealTime)
+	{
+		return;
+	}
+	const unsigned vanillaTicks = consumeVanillaFireTicks(fireSchedulerTicksAccumulated, ticks);
+	processFireSchedulerIterations(state, vanillaTicks);
+}
+
+void Battle::processFireSchedulerIterations(GameState &state, unsigned vanillaTicks)
+{
+	if (!map)
+	{
+		return;
+	}
+	runFireSchedulerTicks(
+	    vanillaTicks, map->size.y, map->size.z, fireSchedulerRowY, fireSchedulerRowZ,
+	    fireSchedulerContactCounter,
+	    [&](int rowY, int rowZ)
+	    {
+		    // Terrain destruction can remove or replace a hazard during this pass.
+		    std::vector<sp<BattleHazard>> row;
+		    for (auto &hazard : hazards)
+		    {
+			    if (!hazard || BattleHazard::fireOverlayStage(hazard->fireOverlay) < 0 ||
+			        static_cast<int>(hazard->position.y) != rowY ||
+			        static_cast<int>(hazard->position.z) != rowZ)
+			    {
+				    continue;
+			    }
+			    row.push_back(hazard);
+		    }
+		    for (auto &hazard : row)
+		    {
+			    if (hazard->advanceOriginalFireOverlay(state))
+				    hazards.erase(hazard);
+		    }
+	    },
+	    [&]()
+	    {
+		    auto currentHazards = hazards;
+		    for (auto &hazard : currentHazards)
+		    {
+			    if (hazard && BattleHazard::fireOverlayStage(hazard->fireOverlay) >= 0)
+			    {
+				    hazard->applyOriginalFireItemEffect(state);
+			    }
+		    }
+	    });
+}
+
 void Battle::update(GameState &state, unsigned int ticks)
 {
 
@@ -1662,6 +1791,7 @@ void Battle::update(GameState &state, unsigned int ticks)
 			break;
 		}
 	}
+	updateFireScheduler(state, ticks);
 	updateProjectiles(state, ticks);
 	for (auto &o : this->doors)
 	{
@@ -2383,6 +2513,9 @@ void Battle::endTurn(GameState &state)
 	auto it = ++std::find(participants.begin(), participants.end(), currentActiveOrganisation);
 	if (it == participants.end())
 	{
+		// TACP FUN_000b8c50 runs the global fire scheduler for 400 vanilla
+		// iterations when the turn-based organisation cycle wraps.
+		processFireSchedulerIterations(state, 400);
 		currentTurn++;
 		it = participants.begin();
 	}

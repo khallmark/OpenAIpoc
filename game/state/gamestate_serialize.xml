@@ -50,6 +50,7 @@
     <member type="Section">battle_common_image_list</member>
     <member type="Section">battle_common_sample_list</member>
     <member type="Section">economy</member>
+    <member>fireHazardPowerTable</member>
     <member>player</member>
     <member>aliens</member>
     <member>civilian</member>
@@ -662,6 +663,10 @@
     <member>doors</member>
     <member>explosions</member>
     <member>hazards</member>
+    <member>fireSchedulerTicksAccumulated</member>
+    <member>fireSchedulerRowY</member>
+    <member>fireSchedulerRowZ</member>
+    <member>fireSchedulerContactCounter</member>
     <member>participants</member>
     <member>leadershipBonus</member>
     <member>aiBlock</member>
@@ -923,6 +928,7 @@
     <member>power</member>
     <member>lifetime</member>
     <member>age</member>
+    <member>fireOverlay</member>
     <member>frame</member>
     <member>ticksUntilVisible</member>
     <member>frameChangeTicksAccumulated</member>
@@ -1245,6 +1251,7 @@
     <member>bioRemains</member>
     <member>launcher</member>
     <member>artifact</member>
+    <member>hazardResist</member>
     <member>body_sprite</member>
     <member>damage_modifier</member>
     <member>body_part</member>

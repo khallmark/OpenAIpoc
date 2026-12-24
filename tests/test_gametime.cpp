@@ -6,6 +6,7 @@
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/battle/damage.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tilemap.h"
 #include "game/state/tilemap/tileobject_projectile.h"
@@ -48,7 +49,9 @@ static bool checkBattleTimers()
 	shot->sprite_distance = 0.25f;
 	shot->tail_length = 4;
 	shot->velocity = {9, 0, 0};
-	shot->lifetime = 10;
+	shot->lifetime = 0.75f;
+	state.damage_types["DAMAGETYPE_TEST"] = mksp<DamageType>();
+	shot->damageType = {&state, "DAMAGETYPE_TEST"};
 	shot->delay_ticks_remaining = 3;
 	battle->map->addObjectToMap(shot);
 	battle->projectiles.insert(shot);
@@ -62,12 +65,12 @@ static bool checkBattleTimers()
 	// Six ticks in two batches: three ticks of flight at 1/4 tile per tick.
 	state.update(2);
 	state.update(4);
-	shot->tileObject->removeFromMap();
-	shot->tileObject.reset();
+	const bool atRange = shot->tileObject && shot->position.x == 1.25f && shot->age == 0.75f;
+	state.update(1);
 	state.current_battle.reset();
-	return shot->position.x == 1.25f && shot->delay_ticks_remaining == 0 &&
-	       hazard->ticksUntilVisible == 0 && hazard->nextUpdateTicksAccumulated == 6 &&
-	       blast->ticksUntilExpansion == 2;
+	return atRange && !shot->tileObject && battle->projectiles.empty() &&
+	       shot->delay_ticks_remaining == 0 && hazard->ticksUntilVisible == 0 &&
+	       hazard->nextUpdateTicksAccumulated == 7 && blast->ticksUntilExpansion == 1;
 }
 
 int main()

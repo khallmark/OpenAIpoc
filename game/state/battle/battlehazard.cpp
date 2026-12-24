@@ -19,6 +19,123 @@
 
 namespace OpenApoc
 {
+uint8_t BattleHazard::encodeFireOverlay(unsigned stage)
+{
+	return FIRE_OVERLAY_TYPE | (stage & FIRE_OVERLAY_INDEX_MASK);
+}
+
+int BattleHazard::fireOverlayStage(uint8_t overlay)
+{
+	// TACP FUN_0007ad94 @ non-4 file 0xD5838: only overlay type 2 is fire.
+	return (overlay >> 6) == 2 ? overlay & FIRE_OVERLAY_INDEX_MASK : -1;
+}
+
+int BattleHazard::fireOverlayPower(const std::vector<int> &powerTable, uint8_t overlay)
+{
+	const int stage = fireOverlayStage(overlay);
+	if (stage < 0 || static_cast<size_t>(stage) >= powerTable.size())
+	{
+		return 0;
+	}
+	// TACP FUN_0007ae18 @ non-4 file 0xD58BC.
+	return powerTable[stage];
+}
+
+bool BattleHazard::advanceFireOverlay(const std::vector<int> &powerTable, uint8_t &overlay)
+{
+	const int stage = fireOverlayStage(overlay);
+	if (stage < 0 || fireOverlayPower(powerTable, overlay) == 0)
+	{
+		overlay = 0;
+		return false;
+	}
+	const int nextStage = stage + 1;
+	if (static_cast<size_t>(nextStage) >= powerTable.size() || powerTable[nextStage] == 0)
+	{
+		overlay = 0;
+		return false;
+	}
+	// TACP FUN_0007b3dc @ non-4 file 0xD5E80: increment index, retain type 2.
+	overlay = encodeFireOverlay(nextStage);
+	return true;
+}
+
+bool BattleHazard::advanceOriginalFireOverlay(GameState &state)
+{
+	const int oldStage = fireOverlayStage(fireOverlay);
+	if (oldStage < 0 || fireOverlayPower(state.fireHazardPowerTable, fireOverlay) == 0 ||
+	    !tileObject)
+	{
+		return false;
+	}
+
+	auto tile = tileObject->getOwningTile();
+	sp<BattleMapPart> feature;
+	sp<BattleMapPart> ground;
+	for (auto &object : tile->ownedObjects)
+	{
+		if (object->getType() == TileObject::Type::Feature)
+		{
+			feature = std::static_pointer_cast<TileObjectBattleMapPart>(object)->getOwner();
+			break;
+		}
+		if (object->getType() == TileObject::Type::Ground)
+		{
+			ground = std::static_pointer_cast<TileObjectBattleMapPart>(object)->getOwner();
+		}
+	}
+	auto terrain = feature ? feature : ground;
+
+	const bool stageContinues = advanceFireOverlay(state.fireHazardPowerTable, fireOverlay);
+	const bool specialFeatureExtinguishes =
+	    feature && feature->type->height == 39 && feature->type->fire_resist == 255;
+
+	const bool terrainBurned =
+	    terrain && BattleMapPart::fireStageBurns(oldStage, terrain->type->fire_burn_time);
+	if (terrainBurned)
+	{
+		terrain->die(state);
+	}
+
+	if (!stageContinues || !terrain || specialFeatureExtinguishes || terrainBurned)
+	{
+		fireOverlay = 0;
+		// FUN_0007b3dc clears the tile overlay; it does not establish the
+		// legacy OpenApoc smoke-on-expiry side effect.
+		die(state, false);
+		return true;
+	}
+	return false;
+}
+
+void BattleHazard::applyOriginalFireItemEffect(GameState &state)
+{
+	if (!tileObject)
+	{
+		return;
+	}
+	const int effectPower = fireOverlayPower(state.fireHazardPowerTable, fireOverlay);
+	if (effectPower == 0)
+	{
+		return;
+	}
+	auto tile = tileObject->getOwningTile();
+	auto objects = tile->ownedObjects;
+	for (auto &object : objects)
+	{
+		if (tile->ownedObjects.find(object) == tile->ownedObjects.end() ||
+		    object->getType() != TileObject::Type::Item)
+		{
+			continue;
+		}
+		auto item = std::static_pointer_cast<TileObjectBattleItem>(object)->getItem();
+		if (item)
+		{
+			item->applyFireHazard(state, effectPower);
+		}
+	}
+}
+
 BattleHazard::BattleHazard(GameState &state, StateRef<DamageType> damageType, bool delayVisibility)
     : damageType(damageType), hazardType(damageType->hazardType)
 {
@@ -513,14 +630,18 @@ bool BattleHazard::update(GameState &state, unsigned int ticks)
 		frame %= hazardType->fire ? 2 : HAZARD_FRAME_COUNT;
 	}
 
-	if (realTime)
+	if (realTime && !fireOverlayPower(state.fireHazardPowerTable, fireOverlay))
 	{
 		return updateInner(state, ticks);
 	}
 	return false;
 }
 
-bool BattleHazard::updateTB(GameState &state) { return updateInner(state, TICKS_PER_TURN); }
+bool BattleHazard::updateTB(GameState &state)
+{
+	return !fireOverlayPower(state.fireHazardPowerTable, fireOverlay) &&
+	       updateInner(state, TICKS_PER_TURN);
+}
 
 void BattleHazard::updateTileVisionBlock(GameState &state)
 {

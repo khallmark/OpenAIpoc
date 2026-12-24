@@ -81,6 +81,8 @@ TACP::TACP(std::string file_name)
 
 	this->agent_equipment.reset(new DataChunk<AgentEquipmentData>(
 	    file, AGENT_EQUIPMENT_DATA_OFFSET_START, AGENT_EQUIPMENT_DATA_OFFSET_END));
+	this->fire_hazard_power_table.reset(new DataChunk<uint8_t>(
+	    file, FIRE_HAZARD_POWER_TABLE_OFFSET_START, FIRE_HAZARD_POWER_TABLE_OFFSET_END));
 
 	this->agent_armor.reset(new DataChunk<AgentArmorData>(file, AGENT_ARMOR_DATA_OFFSET_START,
 	                                                      AGENT_ARMOR_DATA_OFFSET_END));

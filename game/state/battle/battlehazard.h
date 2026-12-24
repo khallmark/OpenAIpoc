@@ -5,6 +5,8 @@
 #include "game/state/stateobject.h"
 #include "library/sp.h"
 #include "library/vec.h"
+#include <cstdint>
+#include <vector>
 
 #define HAZARD_FRAME_COUNT 3
 // FIXME: This is a MADE UP VALUE!
@@ -39,6 +41,10 @@ class BattleHazard : public std::enable_shared_from_this<BattleHazard>
 	unsigned lifetime = 0;
 	// Time already lived for most hazards, stage for fire
 	unsigned age = 0;
+	// TACP type 2 occupies the high bits. Zero keeps legacy hazards on the old path.
+	static constexpr uint8_t FIRE_OVERLAY_TYPE = 0x80;
+	static constexpr uint8_t FIRE_OVERLAY_INDEX_MASK = 0x3f;
+	uint8_t fireOverlay = 0;
 	unsigned int frame = 0;
 	unsigned ticksUntilVisible = 0;
 	unsigned frameChangeTicksAccumulated = 0;
@@ -53,6 +59,13 @@ class BattleHazard : public std::enable_shared_from_this<BattleHazard>
 	void die(GameState &state, bool violently);
 	void dieAndRemove(GameState &state, bool violently);
 	void updateTileVisionBlock(GameState &state);
+
+	static uint8_t encodeFireOverlay(unsigned stage);
+	static int fireOverlayStage(uint8_t overlay);
+	static int fireOverlayPower(const std::vector<int> &powerTable, uint8_t overlay);
+	static bool advanceFireOverlay(const std::vector<int> &powerTable, uint8_t &overlay);
+	bool advanceOriginalFireOverlay(GameState &state);
+	void applyOriginalFireItemEffect(GameState &state);
 
 	// these return true if this hazard has died and needs to be deleted
 	bool update(GameState &state, unsigned int ticks);

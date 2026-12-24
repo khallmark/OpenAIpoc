@@ -77,6 +77,10 @@ static_assert(sizeof(struct AgentEquipmentData) == 18, "Invalid agent_equipment_
 #define AGENT_EQUIPMENT_DATA_OFFSET_START 3154678
 #define AGENT_EQUIPMENT_DATA_OFFSET_END 3156244
 
+// TACP FUN_0007ae18 indexes this table by the six-bit fire overlay stage.
+#define FIRE_HAZARD_POWER_TABLE_OFFSET_START 0x2E2AF4
+#define FIRE_HAZARD_POWER_TABLE_OFFSET_END 0x2E2B0F
+
 struct AgentArmorData
 {
 	uint8_t unknown01;
