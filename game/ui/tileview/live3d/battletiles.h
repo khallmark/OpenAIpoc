@@ -23,6 +23,8 @@ class BattleTiles
 	// The parts between tiles, which change on every frame.
 	void move(const OABattleFrame &frame);
 	GroundMesh map;
+	// What the pack was baked from, see ground/stamps.mjs. Empty in older packs.
+	std::string stamp;
 
   private:
 	// What a prop draws in one tile.

@@ -1,4 +1,5 @@
 #include "game/ui/tileview/live3d/battle.h"
+#include "battlestamps.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -138,7 +139,11 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 		if (people->empty())
 			throw std::runtime_error("no battle models");
 		gpu = mkup<GroundGL>();
+		// A tileset's name starts with its number.
+		outdated = people->stamp != PEOPLE_STAMP ||
+		           tiles->stamp != TILESET_STAMPS[std::stoi(tiles->map.tileset.substr(0, 2))];
 	}
+	frame.outdated = outdated;
 	static const bool timed = std::getenv("LIVE3D_TIMES");
 	using Clock = std::chrono::steady_clock;
 	const auto start = Clock::now();

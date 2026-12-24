@@ -321,11 +321,22 @@ if(CITY_RENDERER_JS)
 				COMMAND ${CITY_NODE} "${battle_baker}" "${city_dir}" "${battle_out}/unitshaders.h"
 				DEPENDS "${battle_baker}" ${shader_inputs} ${ground_inputs}
 					"${city_dir}/models/live.js" VERBATIM)
+			file(GLOB_RECURSE stamp_inputs CONFIGURE_DEPENDS "${city_dir}/ground/props/*.js"
+				"${city_dir}/materials/*.js" "${city_dir}/models/glb/*.glb")
+			add_custom_command(OUTPUT "${battle_out}/battlestamps.h"
+				COMMAND ${CITY_NODE} "${city_dir}/ground/stamps.mjs" header
+					"${battle_out}/battlestamps.h"
+				DEPENDS "${city_dir}/ground/stamps.mjs" "${city_dir}/ground/live.mjs"
+					"${city_dir}/ground/assemble.py" "${city_dir}/models/checklist.json"
+					"${CMAKE_SOURCE_DIR}/tools/bake_battle3d.py"
+					"${CMAKE_SOURCE_DIR}/tools/bake_battle_models.py"
+					${ground_inputs} ${stamp_inputs} VERBATIM)
 			target_sources(OpenApoc_Live3d PRIVATE tileview/live3d/battle.cpp
 				tileview/live3d/battletiles.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
 				tileview/groundmesh.cpp tileview/groundfx.cpp tileview/groundlighting.cpp
 				tileview/groundmotion.cpp "${battle_out}/groundshaders.h"
-				"${battle_out}/groundart.h" "${battle_out}/unitshaders.h")
+				"${battle_out}/groundart.h" "${battle_out}/unitshaders.h"
+				"${battle_out}/battlestamps.h")
 			set_source_files_properties(tileview/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)
 		endif()
 		if(NOT APPLE AND EXISTS "${city_dir}/models/legacy-craft.glb")

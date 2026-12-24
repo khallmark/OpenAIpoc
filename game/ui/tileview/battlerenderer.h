@@ -127,7 +127,8 @@ extern "C"
 		int32_t level;       // draw the floors below this one
 		int32_t solo, walls; // only the top one of them; draw walls
 		int32_t width, height;
-		double seconds; // of the game's clock
+		double seconds;   // of the game's clock
+		int32_t outdated; // written by the renderer: its packs were baked from other models
 	} OABattleFrame;
 
 	typedef struct OABattleRendererV1

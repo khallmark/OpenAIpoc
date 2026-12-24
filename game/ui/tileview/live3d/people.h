@@ -30,6 +30,8 @@ class People
   public:
 	explicit People(const std::string &pack);
 	bool empty() const { return models.empty(); }
+	// What the pack was baked from, see ground/stamps.mjs. Empty in older packs.
+	std::string stamp;
 	// Call from GroundCamera::actors. Marks what it drew and adds the contact shadows.
 	// With `riders`, draw only the units on lifts again, over the beam.
 	bool draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> size,

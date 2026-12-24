@@ -33,6 +33,7 @@ class BattlePlugin
 	{
 		int parts = 0, moving = 0, units = 0, items = 0, models = 0, clouds = 0, shots = 0,
 		    lights = 0;
+		bool outdated = false; // the packs were baked from other models than the module's
 	};
 
 	// Null when there is no such module.

@@ -177,6 +177,12 @@ camera has no perspective, so every copy of a model has the same level. Bodies t
 step on are always measured at full detail. Bake both packs again after an update: the module
 stays Classic with a pack of another format.
 
+Each pack also stores a stamp of the models and prop shapes it was baked from. The module is
+built with the stamps of its own checkout, from `ground/stamps.mjs`. When they differ, the
+old pack is still drawn, and the battle's message line and the log say that it is outdated.
+`gs view3d` then has `outdated=1`. Build the module after an update too: an old one doesn't
+know about newer models. The city's `models.dat` has no stamp.
+
 Z and X turn the view, R and F tilt it, the wheel zooms, T restores the classic angle,
 B hides the walls and G switches to Classic and back within a battle. E still ends the
 turn. The view stays Classic when a tileset or model is missing. A
