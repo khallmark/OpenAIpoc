@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { groundEffects } from './bake_ground_fx.mjs';
 import { uncloakedGLSL } from './city-explorer/fields.js';
 import { nearbyGLSL } from './city-explorer/scene-light.js';
+import { lavaGLSL, lavaTerrainGLSL } from './city-explorer/lava.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
 import { GAME_CODES } from './city-explorer/ground/casino.js';
 import { partOf } from './city-explorer/alien/terrain.mjs';
@@ -103,7 +104,8 @@ if (ground) {
     const declarations = source.split(/^function link\s*\(|^const program\s*=/m)[0];
     // Only the Alien Dimension has a list of sites.
     const evaluate = (sites) =>
-        Function('window', 'nearbyGLSL', 'sites', declarations + '\nreturn {vs,fs,project:sunlight+projection}')(window, nearbyGLSL, sites);
+        Function('window', 'nearbyGLSL', 'sites', 'lavaGLSL', 'lavaTerrainGLSL', declarations +
+            '\nreturn {vs,fs,project:sunlight+projection}')(window, nearbyGLSL, sites, lavaGLSL, lavaTerrainGLSL);
     const { vs, fs, project } = evaluate();
     // A screen pass as [vertex, fragment], from the call that links it in the viewer.
     const pass = (file, name) => {

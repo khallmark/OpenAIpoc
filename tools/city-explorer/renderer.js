@@ -238,6 +238,7 @@ float shadowCoverage(float receiver){
 // The Alien Dimension names its materials: 3 lava, 4 crystal, 5 flesh, 6 flora.
 // The city infers glass, leaves, metal and wet road from its paint instead.
 const bool alien=${!!sites};
+${sites?lavaGLSL+lavaTerrainGLSL:''}
 float made(float kind){return alien && tile.w==kind?1.:0.;}
 float molten(vec3 paint){return made(3.)*smoothstep(.3,.6,paint.r-paint.b);}
 float localGlass=0.;${named?`
@@ -399,7 +400,7 @@ ${named?` if(known>0&&known!=17){
  float windowLight=max(m.a,glass*.8)*panes*(1.-smoothstep(.08,.35,abs(n.z)))*step(21.,world.z);
  if(alien)windowLight=0.;
  vec3 emission=mix(vec3(1.,.38,.06),vec3(1.,.81,.37),seed)*windowLight*1.12;
- if(alien)emission=paint*(1.35*molten(paint)+.5*made(4.));
+ if(alien)emission=paint*.5*made(4.);
  else if(tile.w<0.){
   emission=glass*paint*vec3(.16,.38,.29);
   if(tile.w<=-2.){
@@ -421,7 +422,7 @@ ${named?` if(known>0&&known!=17){
  }else rgb*=1.-.8*night*windowLight;
  ivec2 cell=ivec2(world.xy/8.);
  int lampSlots=textureSize(street,0).x/400;
- for(int i=0;i<lampSlots;i++){
+ if(!alien)for(int i=0;i<lampSlots;i++){
   vec4 lamp=texelFetch(street,ivec2(cell.x*lampSlots+i,cell.y),0)*255.;
   if(lamp.w==0.)break;
   vec3 delta=vec3(vec2(cell)*8.+4.+(lamp.xy-128.)*.5,lamp.z)-world;
@@ -434,7 +435,11 @@ ${named?` if(known>0&&known!=17){
   float shineRoad=max(0.,dot(reflect(-normalize(delta),N),eye));
   rgb+=night*warm*puddles*pow(shineRoad,14.)*spot;
  }
- if(passView==4)return emission;
+${sites?` float hot=made(3.)>0.?lavaMask(paint,world,n):0.;
+ vec3 melt=hot>0.?magma(world,n):vec3(0.);
+ if(passView==4)return emission+melt*hot;
+ rgb=mix(rgb+lavaLight(world,n,eye)*(.04+1.15*albedo),melt,hot);
+`:''} if(passView==4)return emission;
  rgb+=(alien?max(night,.4):night)*emission;
 ${named?` // A lamp shows its own paint, whatever light falls on it. The only ones here are
  // the guide lights of the landing pads, which the evening palette turns red. At
@@ -446,7 +451,7 @@ ${named?` // A lamp shows its own paint, whatever light falls on it. The only on
  float fog=1.-exp(-max(0.,distanceToEye-75.)*(flight?.00166:.00021)*(1.+wet*1.45));
  rgb=mix(rgb,mix(${sites?haze:'vec3(.67,.78,.86)'},${nightHaze},night),fog);
  // Integrate the last stretch of the viewing ray up to the visible surface.
- if(!inMotion && night>0. && world.z<20.){
+ if(!alien && !inMotion && night>0. && world.z<20.){
   float scatter=0.;
   const int samples=${window.touchGPU?5:12};
   float stride=min(32.,distanceToEye)/float(samples);

@@ -105,6 +105,8 @@ struct Scene
 	std::vector<uint8_t> atlas, height, shade, referenceShade;
 	// Published scenes pack two RGB444 swatches per texel instead of palette indices.
 	std::vector<uint32_t> swatches;
+	// The lava currents of the Alien Dimension as hexadecimal digits, see alien/flow.mjs.
+	std::string flow;
 	std::vector<uint16_t> sun;
 	std::vector<int> decks; // The paved cells of the Space Port's lot.
 	double detailHeight(Point base, Point delta) const;

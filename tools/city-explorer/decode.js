@@ -31,11 +31,12 @@ function decodeScene(buffer){
   instances.push({shape:shapes[id],x,y,z,k,radius});
  }
  const outside=read(Uint8Array,10000);
- // A city lists its cameras. The Alien Dimension adds its sites and a small map.
+ // A city lists its cameras. The Alien Dimension adds its sites, a small map and
+ // the currents of its lava, see alien/flow.mjs.
  const info=JSON.parse(new TextDecoder().decode(read(Uint8Array,length)));
- const {views,sites,mini}=info.sites?info:{views:info};
+ const {views,sites,mini,flow}=info.sites?info:{views:info};
  if(offset!==buffer.byteLength||outside.some(x=>x>1)||
-    (sites?sites.length!==10||sites.some(site=>!views['s'+site.id])||!/^[0-9a-f]{120000}$/.test(mini):!views[1]||!views[44])||
+    (sites?sites.length!==10||sites.some(site=>!views['s'+site.id])||!/^[0-9a-f]{120000}$/.test(mini)||!flow||flow.length%260||/[^0-9a-f]/.test(flow):!views[1]||!views[44])||
     Object.values(views).some(v=>v.length!==7||!v.every(Number.isFinite)))throw Error('Invalid map information');
- return {surface,instances,outside,views,sites,mini};
+ return {surface,instances,outside,views,sites,mini,flow};
 }

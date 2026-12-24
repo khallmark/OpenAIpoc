@@ -6,6 +6,8 @@
 #endif
 #include "game/ui/tileview/explorergl.h"
 #include <algorithm>
+#include <chrono>
+#include <cstdlib>
 #include <cstring>
 #include <glm/common.hpp>
 #include <glm/vector_relational.hpp>
@@ -1530,6 +1532,14 @@ void main(){
 
 	void lightUniforms(const CityLight &light, Vec3<double> focus)
 	{
+		if (alien)
+		{
+			using namespace std::chrono;
+			static const auto start = steady_clock::now();
+			static const bool trace = !std::getenv("LIVE3D_NO_LAVA_RAYS");
+			glUniform1f(uniform("lavaTime"), duration<float>(steady_clock::now() - start).count());
+			glUniform1i(uniform("lavaRays"), trace);
+		}
 		glUniform1f(uniform("wet"), light.wet);
 		glUniform1f(uniform("night"), light.night);
 		glUniform3f(uniform("sceneSun"), light.sun.x, light.sun.y, light.sun.z);
@@ -1746,7 +1756,8 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		return false;
 #ifdef CITY_DEPTH
 	const bool painted = s.paint(mesh, palette, dusk);
-	const bool same = s.seen(camera, size, focus, light, dusk) && !painted && !pierced;
+	const bool same =
+	    s.seen(camera, size, focus, light, dusk) && !painted && !pierced && !(s.alien && light);
 #else
 	s.paint(mesh, palette, dusk);
 #endif
