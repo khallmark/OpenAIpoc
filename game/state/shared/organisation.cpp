@@ -428,17 +428,21 @@ void Organisation::updateMissions(GameState &state)
 			m.execute(state, state.current_city, currentOrg);
 		}
 	}
-	// Find all idle rescue-capable craft
+	// Only the player can recover craft still falling or sliding. Keep crashed
+	// targets in map order so each idle rescuer needn't scan all city traffic.
 	std::vector<StateRef<Vehicle>> rescueTransports;
+	std::vector<std::pair<UString, sp<Vehicle>>> rescueCandidates;
 	for (auto &v : state.vehicles)
 	{
+		if (v.second->crashed)
+			rescueCandidates.push_back(v);
 		if (v.second->owner.id == id && v.second->missions.empty() &&
 		    v.second->type->canRescueCrashed)
 		{
 			rescueTransports.emplace_back(&state, v.first);
 		}
 	}
-	if (rescueTransports.empty())
+	if (rescueTransports.empty() || rescueCandidates.empty())
 	{
 		return;
 	}
@@ -460,7 +464,7 @@ void Organisation::updateMissions(GameState &state)
 	{
 		StateRef<Vehicle> target;
 		// Rescue owned
-		for (auto &v : state.vehicles)
+		for (auto &v : rescueCandidates)
 		{
 			if (v.second->city == rescueTransport->city && v.second->owner.id == id &&
 			    claimedVictims.find(v.first) == claimedVictims.end() &&
@@ -473,7 +477,7 @@ void Organisation::updateMissions(GameState &state)
 		// Rescue allies but not aliens
 		if (!target)
 		{
-			for (auto &v : state.vehicles)
+			for (auto &v : rescueCandidates)
 			{
 				if (v.second->city == rescueTransport->city &&
 				    v.second->owner != state.getAliens() && v.second->owner.id != id &&
