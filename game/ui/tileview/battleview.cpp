@@ -1584,11 +1584,12 @@ void BattleView::registerBattleViewIntrospection()
 		    {
 			    const auto &drawn = view->sceneCount;
 			    return format("active={0} yaw={1} pitch={2} zoom={3} parts={4} moving={5} "
-			                  "units={6} models={7} items={8} clouds={9} shots={10} lights={11}",
+			                  "units={6} models={7} items={8} clouds={9} shots={10} lights={11} "
+			                  "outdated={12}",
 			                  view->scene3d ? 1 : 0, view->orbit.yaw, view->orbit.pitch,
 			                  view->orbit.scale / CLASSIC_SCALE, drawn.parts, drawn.moving,
 			                  drawn.units, drawn.models, drawn.items, drawn.clouds, drawn.shots,
-			                  drawn.lights);
+			                  drawn.lights, drawn.outdated ? 1 : 0);
 		    }
 		    // "pick X Y": the tile a click there would mean.
 		    if (gameState && q.substr(0, 5) == "pick ")
@@ -2017,6 +2018,16 @@ void BattleView::update()
 
 	// Parent update
 	BattleTileView::update();
+
+	if (sceneCount.outdated && !toldOutdated)
+	{
+		toldOutdated = true;
+		LogWarning("The packs of the live 3D battle are outdated. Bake them again, see "
+		           "docs/solutions/native-tile-renderer.md");
+		auto ticker = baseForm->findControlTyped<Ticker>("NEWS_TICKER");
+		ticker->addMessage(
+		    tr("3D battle packs are outdated and may show old models. Bake them again."));
+	}
 
 	// Update debug menu
 	if (!config().getBool("OpenApoc.NewFeature.DebugCommandsVisible"))

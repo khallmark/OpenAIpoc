@@ -502,8 +502,8 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		failed = true;
 		return false;
 	}
-	count = {int(parts.size()),  int(moving.size()), int(units.size()), int(items.size()), 0,
-	         int(clouds.size()), int(shots.size()),  int(lights.size())};
+	count = {int(parts.size()),  int(moving.size()), int(units.size()),  int(items.size()),  0,
+	         int(clouds.size()), int(shots.size()),  int(lights.size()), frame.outdated != 0};
 	// What is missing from the picture could still shoot, be shot at or be picked up.
 	auto whole = [&](const auto &things)
 	{

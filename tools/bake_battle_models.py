@@ -27,6 +27,7 @@ import argparse
 import json
 import re
 import struct
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -181,7 +182,9 @@ def main() -> None:
         covers = sorted(key for key in covers if (key, path.stem) not in same)
         if glb.info.get("kind") in KINDS and covers:
             models[path.stem] = model(pack, glb, 2 if path.stem in both else 1, covers)
-    text = json.dumps(dict(format=2, clips=shared, models=models, names=list(pack.names)), separators=(",", ":")).encode()
+    stamp = subprocess.run(["node", LIBRARY.parents[1] / "ground/stamps.mjs", "people"],
+                           check=True, capture_output=True, text=True).stdout.strip()
+    text = json.dumps(dict(format=2, stamp=stamp, clips=shared, models=models, names=list(pack.names)), separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(struct.pack("<I", len(text)) + text + pack.blob)

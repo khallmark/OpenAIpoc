@@ -102,6 +102,7 @@ People::People(const std::string &pack) : file(pack, std::ios::binary)
 	boost::property_tree::read_json(stream, data);
 	if (data.get<int>("format") != 2)
 		return;
+	stamp = data.get<std::string>("stamp", "");
 	names = row<std::string>(data.get_child("names"));
 	auto readClips = [&](const Tree &from, std::map<std::string, Clip> &to)
 	{

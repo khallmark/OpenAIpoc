@@ -148,6 +148,7 @@ class BattleView : public BattleTileView
 	std::set<sp<BattleUnit>> unitsSkipped;
 
 	BattleSelectionState selectionState;
+	bool toldOutdated = false; // that the packs of the 3D view are
 	bool modifierLShift = false;
 	bool modifierRShift = false;
 	bool modifierLAlt = false;

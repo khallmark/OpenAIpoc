@@ -18,6 +18,7 @@ class BattleScene
 	up<GroundGL> gpu;
 	up<BattleTiles> tiles;
 	up<People> people;
+	bool outdated = false;
 	std::vector<Colour> pixels;
 };
 } // namespace OpenApoc
