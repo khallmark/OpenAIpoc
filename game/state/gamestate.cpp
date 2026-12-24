@@ -433,6 +433,8 @@ void GameState::initState()
 		// This lets workers to move around
 		updateOrgFinances();
 		updateOrgFinances();
+		// The first UFOs need the alien buildings' parts, which are only linked above
+		updateUfoGrowth();
 	}
 
 	// Run necessary methods for different types
@@ -2127,12 +2129,13 @@ void GameState::updateEndOfWeek(bool gameStart)
 {
 	// At startup initState warms up finances after initCity links buildings to their owners.
 	// Assessing funding here would cap the starting income against an untaxed Government.
+	// It also adds the first UFOs, which grow only while the alien buildings have parts.
 	if (!gameStart)
 	{
 		updateOrgFinances();
+		updateUfoGrowth();
 	}
 
-	updateUfoGrowth();
 	updateItemMarket();
 
 	if (!gameStart)

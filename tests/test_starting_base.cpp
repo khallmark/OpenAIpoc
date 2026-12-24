@@ -368,9 +368,28 @@ void checkNewGameFunding(GameState &state, int difficulty)
 	      "First payment should cover the default payroll and base upkeep exactly once");
 }
 
+// UFO2P.EXE (ISO non-4) growth table, file 0x155010: week 1 adds 9 probes and 9 scouts.
+void checkNewGameUfos(const GameState &state)
+{
+	std::map<UString, int> fleet;
+	for (const auto &[id, vehicle] : state.vehicles)
+	{
+		if (vehicle->owner.id == "ORG_ALIEN")
+		{
+			check(vehicle->city.id == "CITYMAP_ALIEN" && vehicle->tileObject,
+			      "Starting UFO is not flying in the Alien Dimension");
+			++fleet[vehicle->type.id];
+		}
+	}
+	const std::map<UString, int> expected = {{"VEHICLETYPE_ALIEN_PROBE", 9},
+	                                         {"VEHICLETYPE_ALIEN_SCOUT", 9}};
+	check(fleet == expected, "New game must start with the UFOs of week 1");
+}
+
 void testDifficulty(int difficulty)
 {
 	auto normal = prepare(difficulty);
+	checkNewGameUfos(*normal);
 	const auto normalSites = normal->getStartingBaseBuildings();
 	check(normalSites.size() > 1, "Too few eligible sites");
 	auto rng = normal->rng;
