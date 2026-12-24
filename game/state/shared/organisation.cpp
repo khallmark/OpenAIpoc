@@ -423,7 +423,11 @@ void Organisation::updateMissions(GameState &state)
 #endif
 	for (auto &m : recurring_missions[state.current_city])
 	{
-		if (m.time <= state.gameTime.getTicks())
+		// The City clock handles the two liner countdowns, including turbo and dimension changes.
+		if (id == "ORG_TRANSTELLAR" && state.current_city.id == "CITYMAP_HUMAN" &&
+		    m.usesSpaceLinerSchedule())
+			continue;
+		if (m.time < state.gameTime.getTicks())
 		{
 			m.execute(state, state.current_city, currentOrg);
 		}
@@ -1236,26 +1240,28 @@ void Organisation::RecurringMission::execute(GameState &state, StateRef<City> ci
 {
 	if (owner.id == "ORG_TRANSTELLAR" && city.id == "CITYMAP_HUMAN" && usesSpaceLinerSchedule())
 	{
-		// UFO2P.EXE 0xC57C0: reset even when no port can accept the flight.
-		time =
-		    state.gameTime.getTicks() + vanillaTicks(randBoundsInclusive(state.rng, 7500, 12500));
 		auto type = *pattern.allowedTypes.begin();
 		std::vector<StateRef<Building>> ports;
 		for (auto &port : city->spaceports)
 			if (port->isAlive() && city->hasVehicleAccess(*port, *type))
 				ports.push_back(port);
-		if (ports.empty())
-			return;
-		auto port = pickRandom(state.rng, ports);
-		const bool inbound = pattern.target == MissionPattern::Target::ArriveFromSpace;
-		auto liner =
-		    inbound ? city->placeVehicle(state, type, owner,
-		                                 VehicleMission::getRandomMapEdgeCoordinates(state, city))
-		            : city->placeVehicle(state, type, owner, port);
-		liner->homeBuilding = port;
-		liner->ambientTraffic = true;
-		liner->setMission(state, inbound ? VehicleMission::gotoBuilding(state, *liner)
-		                                 : VehicleMission::departToSpace(state, *liner));
+		if (!ports.empty())
+		{
+			auto port = pickRandom(state.rng, ports);
+			const bool inbound = pattern.target == MissionPattern::Target::ArriveFromSpace;
+			auto liner =
+			    inbound
+			        ? city->placeVehicle(state, type, owner,
+			                             VehicleMission::getRandomMapEdgeCoordinates(state, city))
+			        : city->placeVehicle(state, type, owner, port);
+			liner->homeBuilding = port;
+			liner->ambientTraffic = true;
+			liner->setMission(state, inbound ? VehicleMission::gotoBuilding(state, *liner)
+			                                 : VehicleMission::departToSpace(state, *liner));
+		}
+		// UFO2P 0xC57C0: roll after the attempt, including when no port can accept it.
+		time =
+		    state.gameTime.getTicks() + vanillaTicks(randBoundsInclusive(state.rng, 7500, 12500));
 		return;
 	}
 	time = state.gameTime.getTicks() +

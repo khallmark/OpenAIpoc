@@ -122,6 +122,7 @@ class GameState : public std::enable_shared_from_this<GameState>
 	bool fundingTerminated = false;
 	bool firstDetection = false;
 	uint64_t nextInvasion = 0;
+	unsigned ambientTrafficTicks = 0;
 
 	StateRefMap<AgentType> agent_types;
 	StateRefMap<AgentBodyType> agent_body_types;
@@ -239,6 +240,9 @@ class GameState : public std::enable_shared_from_this<GameState>
 
   private:
 	void grantPlayerStartingProperty(const sp<Base> &base);
+	void updateCity(unsigned ticks, bool turbo);
+	void updateCityTimers(unsigned ticks, bool turbo);
+	void tryInvasion();
 
   public:
 	void invasion();
@@ -265,7 +269,7 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void updateBeforeBattle();
 	void updateAfterBattle();
 
-	void updateEndOfSecond(unsigned seconds);
+	void updateEndOfSecond();
 	void updateEndOfFiveMinutes();
 	void updateEndOfHour();
 	void updateEndOfDay();

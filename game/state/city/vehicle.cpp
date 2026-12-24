@@ -422,9 +422,6 @@ class FlyingVehicleMover : public VehicleMover
 		auto ticksToTurn = ticks;
 		auto ticksToMove = ticks;
 		float flightSpeed = glm::length(vehicle.velocity);
-		// A save predating requestedFlightSpeed already has its cruise/turn velocity.
-		if (vehicle.requestedFlightSpeed == 0)
-			vehicle.requestedFlightSpeed = flightSpeed;
 
 		unsigned lastTicksToTurn = 0;
 		unsigned lastTicksToMove = 0;
@@ -490,8 +487,7 @@ class FlyingVehicleMover : public VehicleMover
 				Vec3<float> vectorToGoal = vehicle.goalPosition - vehicle.position;
 				// UFO2P.EXE 0x9BEFE. Keep speed across tile boundaries, including turns.
 				unsigned slice = ticksToMove;
-				if (vehicle.type->type != VehicleType::Type::UFO &&
-				    std::abs(flightSpeed - vehicle.requestedFlightSpeed) > 0.0001f)
+				if (traffic && std::abs(flightSpeed - vehicle.requestedFlightSpeed) > 0.0001f)
 				{
 					constexpr unsigned period = vanillaTicks(2);
 					unsigned phase = (state.gameTime.getTicks() + ticks - ticksToMove) % period;
@@ -594,11 +590,10 @@ class FlyingVehicleMover : public VehicleMover
 							speed = glm::length(vectorToGoal) * TICK_SCALE /
 							        trafficTravelTicks(delta, cruise);
 						}
+						vehicle.requestedFlightSpeed = speed;
 					}
-					vehicle.requestedFlightSpeed = speed;
 					vehicle.velocity =
-					    glm::normalize(vectorToGoal) *
-					    (vehicle.type->type == VehicleType::Type::UFO ? speed : flightSpeed);
+					    glm::normalize(vectorToGoal) * (traffic ? flightSpeed : speed);
 					Vec2<float> targetFacingVector = {vectorToGoal.x, vectorToGoal.y};
 					// New facing as well?
 					if (targetFacingVector.x != 0.0f || targetFacingVector.y != 0.0f)
@@ -631,16 +626,15 @@ class FlyingVehicleMover : public VehicleMover
 					{
 						Vec3<float> vectorToGoal =
 						    (vehicle.goalPosition - vehicle.position) * VELOCITY_SCALE_CITY;
-						int ticksToMove = std::max(
-						    floorf(glm::length(vectorToGoal) / speed * (float)TICK_SCALE) - 5.0f,
-						    2.0f);
+						int ticksToMove =
+						    std::max(floorf(glm::length(vectorToGoal) /
+						                    glm::length(vehicle.velocity) * (float)TICK_SCALE) -
+						                 5.0f,
+						             2.0f);
 						if (ticksToMove < vehicle.ticksToTurn)
 						{
-							float factor =
+							vehicle.velocity *=
 							    std::abs(vehicle.angularVelocity) * TURNING_SLOW_DOWN_CORRECTION;
-							vehicle.requestedFlightSpeed *= factor;
-							if (vehicle.type->type == VehicleType::Type::UFO)
-								vehicle.velocity *= factor;
 						}
 					}
 				}
@@ -2357,7 +2351,7 @@ void Vehicle::update(GameState &state, unsigned int ticks)
 	}
 }
 
-void Vehicle::updateEachSecond(GameState &state, unsigned seconds)
+void Vehicle::updateEachSecond(GameState &state)
 {
 	// Consume fuel if out in city
 	if (tileObject && !crashed && !falling && !sliding)
@@ -2366,9 +2360,9 @@ void Vehicle::updateEachSecond(GameState &state, unsigned seconds)
 		// Only the player's vehicles use fuel, as only they are refuelled
 		if (owner == state.getPlayer() && (!this->isIdle() || !this->type->isGround()))
 		{
-			fuelSpentTicks += seconds * TICKS_PER_SECOND;
+			fuelSpentTicks += TICKS_PER_SECOND;
 		}
-		while (fuelSpentTicks >= FUEL_TICKS_PER_UNIT)
+		if (fuelSpentTicks > FUEL_TICKS_PER_UNIT)
 		{
 			fuelSpentTicks -= FUEL_TICKS_PER_UNIT;
 			sp<VEquipment> engine = getEngine();
@@ -2416,7 +2410,6 @@ void Vehicle::updateEachSecond(GameState &state, unsigned seconds)
 						}
 						die(state, true);
 					}
-					break;
 				}
 			}
 		}

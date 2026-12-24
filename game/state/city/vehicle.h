@@ -376,7 +376,7 @@ class Vehicle : public StateObject<Vehicle>,
 	bool getNewGoal(GameState &state, int &turboTiles);
 
 	void update(GameState &state, unsigned int ticks);
-	void updateEachSecond(GameState &state, unsigned seconds);
+	void updateEachSecond(GameState &state);
 	void updateCargo(GameState &state);
 	void updateSprite(GameState &state);
 
