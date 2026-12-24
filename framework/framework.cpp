@@ -5,6 +5,7 @@
 #include "framework/data.h"
 #include "framework/event.h"
 #include "framework/filesystem.h"
+#include "framework/framefilter.h"
 #include "framework/image.h"
 #include "framework/jukebox.h"
 #include "framework/logger_file.h"
@@ -55,6 +56,9 @@ UString Framework::getDataDir() const { return Options::dataPathOption.get(); }
 
 UString Framework::getCDPath() const { return Options::cdPathOption.get(); }
 
+static ConfigOptionString frameFilterPath("Framework", "FrameFilter",
+                                          "Absolute path to a trusted native frame filter");
+
 Framework *Framework::instance = nullptr;
 class FrameworkPrivate
 {
@@ -79,6 +83,7 @@ class FrameworkPrivate
 	Vec2<int> windowSize;
 
 	sp<Surface> scaleSurface;
+	up<FrameFilter> frameFilter;
 	up<ThreadPool> threadPool;
 
 	std::atomic<int> toolTipTimerId = 0;
@@ -310,6 +315,7 @@ void Framework::run(sp<Stage> initialStage)
 	}
 	size_t frame = 0;
 	LogInfo("Program loop started");
+	p->frameFilter = FrameFilter::load(frameFilterPath.get());
 
 	auto target_frame_duration =
 	    std::chrono::duration<int64_t, std::micro>(1000000 / Options::targetFPS.get());
@@ -411,6 +417,9 @@ void Framework::run(sp<Stage> initialStage)
 				this->renderer->clear();
 				this->renderer->drawScaled(p->scaleSurface, {0, 0}, p->windowSize);
 			}
+			if (p->frameFilter)
+				p->frameFilter->present(*renderer, p->ProgramStages.current()->frameView(),
+				                        p->displaySize);
 			{
 				this->renderer->flush();
 				this->renderer->newFrame();
@@ -449,6 +458,8 @@ void Framework::processEvents()
 			LogError("Invalid event on queue");
 			continue;
 		}
+		if (p->frameFilter)
+			p->frameFilter->observe(*e);
 		this->cursor->eventOccured(e.get());
 		if (e->type() == EVENT_KEY_DOWN)
 		{
@@ -942,6 +953,7 @@ void Framework::displayInitialise()
 
 void Framework::displayShutdown()
 {
+	p->frameFilter.reset();
 	this->cursor.reset();
 	if (!p->window)
 	{
