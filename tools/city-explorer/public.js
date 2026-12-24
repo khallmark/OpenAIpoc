@@ -9,7 +9,7 @@ async function loadSprites(){
  if(image.length!==2048+6400*3360)throw Error('Incomplete sprite image');
  return image;
 }
-const {surface,instances,outside,views,sites,mini:overhead}=decodeScene(await fetchScene('city'));
+const {surface,instances,outside,views,sites,flow,mini:overhead}=decodeScene(await fetchScene('city'));
 const wallShapes=WALL_SHAPES[number];
 if(wallShapes)for(const {shape} of instances)shape.wall=wallShapes[shape.id];
 const atlasWidth=4096,atlasHeight=surface.length/atlasWidth;
