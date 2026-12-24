@@ -24,7 +24,9 @@ test("craft keep their models when the effect shapes cannot be loaded", async ()
   try {
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: lose });
     await page.city(server.url, 1);
-    await page.run(`document.getElementById("fly").click(), document.getElementById("inspect").click()`);
+    await page.run(`document.getElementById("fly").click()`);
+    await until(page, `document.body.classList.contains("airborne")`);
+    await page.run(`document.getElementById("inspect").click()`);
     await until(page, `!/Loading/.test(document.getElementById("equipment").textContent)`);
     // Library models are drawn by index, one call for each part. The hangar
     // draws a chosen craft on the next frame.

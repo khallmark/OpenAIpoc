@@ -26,6 +26,16 @@ With **Dynamic** light, thick banks of fog roll over the ground. They glow over 
 
 Layout, heights and colors come from the game's map. The organisms, crystals, flora and tubes are fitted to its sprites, so the sides that the original never showed are inferred.
 
+## Old Toronto
+
+The land outside the walls is downtown Toronto in ruins, as in the game's Live3D view: the shore of Lake Ontario, the stadium, the CN Tower, the Union Station rail corridor and the Gardiner Expressway, at their real places. It loads after the city, about 13 MB for the first map and 3 MB for each one after it. If it cannot load, the city stands alone as before. Sprites, Mesh, the lighting passes, the path tracer, the Alien Dimension and the offline page leave it out.
+
+`toronto.js` draws it and [`wasteland.js`](wasteland.js) paints it. `models/toronto/shared.glb` holds the ruins that all five maps draw and a picture of the ground. `map-1.glb` to `map-5.glb` hold what stands near each map's own walls. `toronto-bake.mjs` makes them from the game's own scenery, and its first lines say how. It lets a surface move about 3 units near the city and 8 far away, where a floor is 5 units high.
+
+`scenery.solids` lists the ruins, rubble, decks, supports and trains for collisions. It is ready before a flight begins, and `scenery` is null where there are none.
+
+The buildings contain information licensed under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/). The tracks and the highway are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. The page shows both credits beside the minimap.
+
 ## Dimension gate
 
 Choose **Jump to → Dimension gate (demo)** in Upscaled with Dynamic lighting, or open `?weather=0#portal`. It is the game's gate in 3D: a dusty red four-sided pyramid that spins in a swirl of blue and white sparks. When a ship crosses, the gate flashes and the marbled bubble from its UFOpaedia picture opens for a moment. Right-drag to orbit it. Press **P** or **Pause gate** to freeze it. In each 14.2-second loop a Scout comes out at 4 seconds and a Valkyrie goes in at 11.2. Zoom out to see the other two gates. Jump elsewhere to end the demo. Reduced motion starts paused.

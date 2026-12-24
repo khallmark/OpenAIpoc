@@ -124,6 +124,8 @@ def assemble(cd):
     # Only City parts. Everything else in models/ belongs to the model library.
     models = [base64.b64encode((root / "models" / name).read_bytes()).decode() for name in CITY_MODELS]
     page = page.replace("CITY_MODELS", json.dumps(models))
+    # The ruins outside the walls are too large for a single file.
+    page = page.replace("/*toronto*/", "const scenery=null;")
     curtain = base64.b64encode((root / "models/curtain.glb").read_bytes()).decode()
     page = page.replace("/*curtain*/", (root / "curtain.js").read_text().replace(
         "CURTAIN_FILE", "data:model/gltf-binary;base64," + curtain))
