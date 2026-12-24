@@ -192,6 +192,7 @@ class BattleView : public BattleTileView
 	SquadInfo createSquadInfo(int index);
 	void updateSquadInfo(int index);
 
+	static constexpr int PAUSE_ICON_BLINK_TIME = 30;
 	sp<Image> pauseIcon;
 	int pauseIconTimer = 0;
 
@@ -236,6 +237,8 @@ class BattleView : public BattleTileView
 	void begin() override;
 	void refresh();
 	void resume() override;
+	void simulate() override;
+	void checkMissionEnd();
 	void update() override;
 	void render() override;
 	void finish() override;

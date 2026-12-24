@@ -53,7 +53,6 @@ class BuildingFunction;
 class UFOMissionPreference;
 
 static const int MAX_MESSAGES = 50;
-static const unsigned ORIGINAL_TICKS = 36;
 static const bool UPDATE_EVERY_TICK = false;
 
 class GameScore
@@ -123,6 +122,7 @@ class GameState : public std::enable_shared_from_this<GameState>
 	bool fundingTerminated = false;
 	bool firstDetection = false;
 	uint64_t nextInvasion = 0;
+	unsigned ambientTrafficTicks = 0;
 
 	StateRefMap<AgentType> agent_types;
 	StateRefMap<AgentBodyType> agent_body_types;
@@ -240,6 +240,9 @@ class GameState : public std::enable_shared_from_this<GameState>
 
   private:
 	void grantPlayerStartingProperty(const sp<Base> &base);
+	void updateCity(unsigned ticks, bool turbo);
+	void updateCityTimers(unsigned ticks, bool turbo);
+	void tryInvasion();
 
   public:
 	void invasion();

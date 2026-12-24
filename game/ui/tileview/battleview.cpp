@@ -36,6 +36,8 @@
 #include "game/state/tilemap/tileobject_battlehazard.h"
 #include "game/state/tilemap/tileobject_battlemappart.h"
 #include "game/state/tilemap/tileobject_battleunit.h"
+#include "game/state/tilemap/tileobject_projectile.h"
+#include "game/state/tilemap/tileobject_shadow.h"
 #include "game/ui/battle/battledebriefing.h"
 #include "game/ui/battle/battleturnbasedconfirmbox.h"
 #include "game/ui/components/controlgenerator.h"
@@ -1375,9 +1377,6 @@ void BattleView::render()
 	// Pause icon
 	if (battle.mode == Battle::Mode::TurnBased)
 	{
-		int PAUSE_ICON_BLINK_TIME = 30;
-		pauseIconTimer++;
-		pauseIconTimer %= PAUSE_ICON_BLINK_TIME * 2;
 		if (updateSpeed == BattleUpdateSpeed::Pause && pauseIconTimer > PAUSE_ICON_BLINK_TIME)
 		{
 			fw().renderer->draw(
@@ -1425,23 +1424,9 @@ void BattleView::setSelectedTab(sp<Form> tabPtr)
 	this->activeTab = tabPtr;
 }
 
-void BattleView::update()
+void BattleView::simulate()
 {
 	bool realTime = battle.mode == Battle::Mode::RealTime;
-
-	// Parent update
-	BattleTileView::update();
-
-	// Update debug menu
-	if (!config().getBool("OpenApoc.NewFeature.DebugCommandsVisible"))
-	{
-		debugVisible = false;
-	}
-	else if (debugHotkeyMode)
-	{
-		debugVisible = true;
-	}
-	debugOverlay->setVisible(debugVisible);
 
 	// Update turn based stuff
 	if (!realTime)
@@ -1506,7 +1491,7 @@ void BattleView::update()
 				unitsSkipped.insert(unitPendingConfirmation);
 				this->zoomAt(unitPendingConfirmation->position);
 				fw().stageQueueCommand({StageCmd::Command::PUSH, executePlanPopup});
-				break;
+				return;
 			}
 			if (!unitPendingConfirmation)
 			{
@@ -1540,9 +1525,20 @@ void BattleView::update()
 			ticks = 4;
 			break;
 	}
+	previousCenters.clear();
 	if (hideDisplay)
 	{
 		ticks = 16;
+	}
+	else if (ticks)
+	{
+		for (const auto &entry : battle.units)
+		{
+			rememberCenter(entry.second->tileObject);
+			rememberCenter(entry.second->shadowObject);
+		}
+		for (const auto &projectile : battle.projectiles)
+			rememberCenter(projectile->tileObject);
 	}
 	while (ticks > 0)
 	{
@@ -1576,7 +1572,32 @@ void BattleView::update()
 		}
 	}
 
+	// A draw or another input event can precede the next UI update. Drop units
+	// that died or left the map before either can use their tile objects.
 	updateSelectedUnits();
+	checkMissionEnd();
+}
+
+void BattleView::update()
+{
+	const bool realTime = battle.mode == Battle::Mode::RealTime;
+	BattleTileView::update();
+	if (!realTime && !hideDisplay)
+	{
+		pauseIconTimer = (pauseIconTimer + 1) % (PAUSE_ICON_BLINK_TIME * 2);
+	}
+
+	// Update debug menu
+	if (!config().getBool("OpenApoc.NewFeature.DebugCommandsVisible"))
+	{
+		debugVisible = false;
+	}
+	else if (debugHotkeyMode)
+	{
+		debugVisible = true;
+	}
+	debugOverlay->setVisible(debugVisible);
+
 	updateSelectionMode();
 	updateSoldierButtons();
 
@@ -1765,7 +1786,10 @@ void BattleView::update()
 	}
 	// Store screen center for serialisation
 	battle.battleViewScreenCenter = centerPos;
+}
 
+void BattleView::checkMissionEnd()
+{
 	if (battle.missionEndTimer > TICKS_END_MISSION)
 	{
 		UString message;

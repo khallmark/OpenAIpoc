@@ -16,13 +16,8 @@ int main(int argc, char *argv[])
 	}
 	LogInfo("Starting OpenApoc \"{0}\"", OPENAPOC_VERSION);
 
-	{
-		up<Framework> fw(new Framework(UString(argv[0]), true));
-
-		fw->run(mksp<BootUp>());
-
-		UI::unload();
-	}
-
-	return 0;
+	up<Framework> fw(new Framework(UString(argv[0]), true));
+	const bool success = fw->run(mksp<BootUp>());
+	UI::unload();
+	return frameworkRunExitCode(success);
 }

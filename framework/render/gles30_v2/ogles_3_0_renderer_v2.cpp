@@ -585,6 +585,7 @@ class SpriteDrawMachine
 
   public:
 	unsigned int used_buffers = 0;
+	unsigned int spriteCount = 0;
 	SpriteDrawMachine(unsigned int bufferSize, unsigned int bufferCount,
 	                  Vec2<unsigned int> spritesheet_page_size)
 	    : current_buffer(0), palette_spritesheet(spritesheet_page_size, GL::R8UI),
@@ -654,6 +655,7 @@ class SpriteDrawMachine
 			this->flush(viewport_size, flip_y);
 		}
 		this->buffers[this->current_buffer]->pushRGB(sprite, screenPos, screenSize, tint);
+		spriteCount++;
 	}
 	void draw(sp<PaletteImage> i, Vec2<float> screenPos, Vec2<float> screenSize,
 	          Vec2<unsigned int> viewport_size, bool flip_y, Colour tint = {255, 255, 255, 255})
@@ -669,6 +671,7 @@ class SpriteDrawMachine
 			this->flush(viewport_size, flip_y);
 		}
 		this->buffers[this->current_buffer]->pushPalette(sprite, screenPos, screenSize, tint);
+		spriteCount++;
 	}
 };
 
@@ -1314,8 +1317,18 @@ class OGLES30Renderer final : public Renderer
 		renderer_dead = true;
 	}
 
+	unsigned drawCalls() const override
+	{
+		return spriteMachine->used_buffers + texturedMachine->used_buffers +
+		       colouredDrawMachine->used_buffers;
+	}
+	unsigned sprites() const override
+	{
+		return spriteMachine->spriteCount + texturedMachine->used_buffers;
+	}
 	void newFrame() override
 	{
+		spriteMachine->spriteCount = 0;
 		if (this->spriteMachine->used_buffers > this->maxSpriteBuffers)
 		{
 			LogInfo("New max sprite buffers: {0}", this->spriteMachine->used_buffers);

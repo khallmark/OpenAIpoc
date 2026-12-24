@@ -6,6 +6,7 @@
 namespace OpenApoc
 {
 
+// The original clock wraps at 36. Saved game time uses four subdivisions per original tick.
 static constexpr unsigned VANILLA_TICKS_PER_SECOND = 36;
 static constexpr unsigned TICKS_MULTIPLIER = 4;
 static constexpr unsigned TICKS_PER_SECOND = VANILLA_TICKS_PER_SECOND * TICKS_MULTIPLIER;
@@ -13,6 +14,18 @@ static constexpr unsigned TICKS_PER_MINUTE = TICKS_PER_SECOND * 60;
 static constexpr unsigned TICKS_PER_HOUR = TICKS_PER_MINUTE * 60;
 static constexpr unsigned TICKS_PER_DAY = TICKS_PER_HOUR * 24;
 static constexpr unsigned TURBO_TICKS = 5 * 60 * TICKS_PER_SECOND;
+
+constexpr uint64_t vanillaTicks(uint64_t ticks) { return ticks * TICKS_MULTIPLIER; }
+
+// UFO2P 0xCF5F8 and 0xAD1F9: inclusive rolls in whole seconds and minutes.
+static constexpr int INITIAL_INVASION_DELAY_SECOND_MAX = 7200;
+static constexpr int INVASION_DELAY_MINUTE_MAX = 2820;
+static constexpr int INVASION_DELAY_SECOND_MAX = 3600;
+
+constexpr unsigned vanillaInvasionDelayTicks(int minuteRoll, int secondRoll)
+{
+	return TICKS_PER_DAY + minuteRoll * TICKS_PER_MINUTE + secondRoll * TICKS_PER_SECOND;
+}
 
 class GameTime
 {
@@ -28,7 +41,8 @@ class GameTime
 	GameTime() = default;
 	GameTime(uint64_t ticks);
 
-	void addTicks(uint64_t ticks);
+	// Returns the number of whole-second boundaries crossed, including the endpoint.
+	uint64_t addTicks(uint64_t ticks);
 
 	unsigned int getHours() const;
 
@@ -46,7 +60,7 @@ class GameTime
 
 	unsigned int getFirstDayOfCurrentWeek() const;
 
-	unsigned int getLastDayOfCurrentWeek() const;
+	unsigned int daysUntilSunday() const;
 
 	unsigned int getLastDayOfCurrentMonth() const;
 

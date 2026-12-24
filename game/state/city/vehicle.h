@@ -52,10 +52,8 @@ static const int FV_CHANCE_TO_RECOVER_VEHICLE = 100;
 static const int FV_CHANCE_TO_RECOVER_EQUIPMENT = 90;
 // How much percent is "scrapped" sold for
 static const int FV_SCRAPPED_COST_PERCENT = 25;
-// How much ticks is accumulated per second of engine usage
-static const int FUEL_TICKS_PER_SECOND = 144;
-// How much ticks is required to spend one unit of fuel
-static const int FUEL_TICKS_PER_UNIT = 40000;
+// Preserve the existing calibration of 40,000 engine ticks per unit at 144 ticks/s.
+static constexpr int FUEL_TICKS_PER_UNIT = 10000 * TICKS_MULTIPLIER;
 // Correction factor for turning slowdown mechanic, purely found by data analysis, could not
 // establish any logical conclusion
 static const float TURNING_SLOW_DOWN_CORRECTION = 38.893f;
@@ -183,6 +181,9 @@ class Vehicle : public StateObject<Vehicle>,
 		Destroyed
 	};
 	VehicleStatus status = VehicleStatus::Operational;
+	// Generated civilian trips retire on arrival instead of accumulating parked vehicles.
+	// Purchased fleets and vehicles in older saves keep the default.
+	bool ambientTraffic = false;
 
 	// Adjusts position by altitude preference
 	Vec3<int> getPreferredPosition(Vec3<int> position) const;
@@ -201,6 +202,7 @@ class Vehicle : public StateObject<Vehicle>,
 	Vec3<float> goalPosition = {0, 0, 0};
 	std::list<Vec3<float>> goalWaypoints;
 	Vec3<float> velocity = {0, 0, 0};
+	float requestedFlightSpeed = 0.0f;
 	float facing = 0.0f;
 	float goalFacing = 0.0f;
 	float angularVelocity = 0.0f;

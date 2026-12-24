@@ -52,7 +52,10 @@ class Renderer
 	virtual void flush() = 0;
 	virtual UString getName() = 0;
 
-	virtual void newFrame() {};
+	// Read after flushing and before newFrame resets the counters.
+	virtual unsigned drawCalls() const { return 0; }
+	virtual unsigned sprites() const { return 0; }
+	virtual void newFrame() {}
 
 	virtual sp<Surface> getDefaultSurface() = 0;
 };

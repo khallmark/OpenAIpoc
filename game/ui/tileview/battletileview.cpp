@@ -414,36 +414,15 @@ void BattleTileView::eventOccurred(Event *e)
 
 void BattleTileView::render()
 {
+	applyScrolling();
 	Renderer &r = *fw().renderer;
 	r.clear();
 	r.setPalette(this->pal);
 
 	if (hideDisplay)
 	{
-		hiddenBarTicksAccumulated++;
-		if (hiddenBarTicksAccumulated > 10)
-		{
-			updateHiddenBar();
-		}
 		hiddenForm->render();
 		return;
-	}
-
-	// Rotate Icons
-	{
-		healingIconTicksAccumulated++;
-		healingIconTicksAccumulated %= 2 * HEALING_ICON_ANIMATION_DELAY;
-		lowMoraleIconTicksAccumulated++;
-		lowMoraleIconTicksAccumulated %= 2 * LOWMORALE_ICON_ANIMATION_DELAY;
-		psiIconTicksAccumulated++;
-		psiIconTicksAccumulated %= 2 * PSI_ICON_ANIMATION_DELAY;
-		selectionFrameTicksAccumulated++;
-		selectionFrameTicksAccumulated %= 2 * SELECTION_FRAME_ANIMATION_DELAY;
-		iconAnimationTicksAccumulated++;
-		iconAnimationTicksAccumulated %= targetLocationIcons.size() * TARGET_ICONS_ANIMATION_DELAY;
-		focusAnimationTicksAccumulated++;
-		focusAnimationTicksAccumulated %=
-		    (2 * FOCUS_ICONS_ANIMATION_FRAMES - 2) * FOCUS_ICONS_ANIMATION_DELAY;
 	}
 
 	// screenOffset.x/screenOffset.y is the 'amount added to the tile coords' - so we want
@@ -817,7 +796,7 @@ void BattleTileView::render()
 									default:
 										break;
 								}
-								Vec2<float> pos = tileToOffsetScreenCoords(obj->getCenter());
+								Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(obj));
 								obj->draw(r, *this, pos, this->viewMode,
 								          revealWholeMap || objectVisible, currentLevel, friendly,
 								          hostile);
@@ -1087,7 +1066,7 @@ void BattleTileView::render()
 								}
 								if (draw)
 								{
-									Vec2<float> pos = tileToOffsetScreenCoords(obj->getCenter());
+									Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(obj));
 									obj->draw(r, *this, pos, this->viewMode,
 									          revealWholeMap || objectVisible, currentLevel,
 									          friendly, hostile);
@@ -1240,7 +1219,7 @@ void BattleTileView::render()
 				for (auto &obj : unitsToDrawFocusArrows)
 				{
 					float largeOffset = obj.second ? 2.0f : 1.0f;
-					Vec2<float> pos = tileToOffsetScreenCoords(obj.first->getCenter());
+					Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(obj.first));
 
 					r.draw(battle.common_image_list->focusArrows[0],
 					       pos - imgOffset + largeOffset * offset1 + offset * offsetd14);
@@ -1446,7 +1425,7 @@ void BattleTileView::render()
 									default:
 										break;
 								}
-								Vec2<float> pos = tileToOffsetScreenCoords(obj->getCenter());
+								Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(obj));
 								obj->draw(r, *this, pos, this->viewMode,
 								          revealWholeMap || objectVisible, currentLevel);
 							}
@@ -1545,7 +1524,7 @@ void BattleTileView::render()
 			for (auto &obj : unitsToDraw)
 			{
 				auto unit = std::get<0>(obj);
-				Vec2<float> pos = tileToOffsetScreenCoords(unit->getCenter());
+				Vec2<float> pos = tileToOffsetScreenCoords(drawCenter(unit));
 				unit->draw(r, *this, pos, this->viewMode, std::get<1>(obj), std::get<2>(obj),
 				           std::get<3>(obj), std::get<4>(obj));
 				// Draw unit selection brackets
@@ -1591,7 +1570,31 @@ void BattleTileView::render()
 
 void BattleTileView::update()
 {
-	TileView::update();
+	applyScrolling();
+	if (hideDisplay)
+	{
+		hiddenBarTicksAccumulated++;
+		if (hiddenBarTicksAccumulated > 10)
+		{
+			updateHiddenBar();
+		}
+	}
+	else
+	{
+		healingIconTicksAccumulated++;
+		healingIconTicksAccumulated %= 2 * HEALING_ICON_ANIMATION_DELAY;
+		lowMoraleIconTicksAccumulated++;
+		lowMoraleIconTicksAccumulated %= 2 * LOWMORALE_ICON_ANIMATION_DELAY;
+		psiIconTicksAccumulated++;
+		psiIconTicksAccumulated %= 2 * PSI_ICON_ANIMATION_DELAY;
+		selectionFrameTicksAccumulated++;
+		selectionFrameTicksAccumulated %= 2 * SELECTION_FRAME_ANIMATION_DELAY;
+		iconAnimationTicksAccumulated++;
+		iconAnimationTicksAccumulated %= targetLocationIcons.size() * TARGET_ICONS_ANIMATION_DELAY;
+		focusAnimationTicksAccumulated++;
+		focusAnimationTicksAccumulated %=
+		    (2 * FOCUS_ICONS_ANIMATION_FRAMES - 2) * FOCUS_ICONS_ANIMATION_DELAY;
+	}
 
 	// Pulsate palette colors
 	colorCurrent += (colorForward ? 1 : -1);

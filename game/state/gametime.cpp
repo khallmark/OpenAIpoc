@@ -159,14 +159,10 @@ unsigned int GameTime::getFirstDayOfCurrentWeek() const
 	}
 }
 
-unsigned int GameTime::getLastDayOfCurrentWeek() const
+unsigned int GameTime::daysUntilSunday() const
 {
 	const unsigned short dayOfWeek = getPtime(this->ticks).date().day_of_week();
-	unsigned int daysBeforeWeekEnd = 7 - dayOfWeek;
-	if (dayOfWeek == 0) // Already sunday
-		daysBeforeWeekEnd = 0;
-
-	return getPtime(this->ticks + (daysBeforeWeekEnd * TICKS_PER_DAY)).date().year_month_day().day;
+	return (7 - dayOfWeek) % 7;
 }
 
 unsigned int GameTime::getLastDayOfCurrentMonth() const
@@ -192,19 +188,9 @@ unsigned int GameTime::getTicksBetween(unsigned int fromDays, unsigned int fromH
                                        unsigned int toDays, unsigned int toHours,
                                        unsigned int toMinutes, unsigned int toSeconds) const
 {
-	if (fromDays <= toDays && fromHours <= toHours && fromMinutes <= toMinutes &&
-	    fromSeconds < toSeconds)
-	{
-		unsigned int days_diff_in_ticks = (toDays - fromDays) * TICKS_PER_DAY;
-		unsigned int hours_diff_in_ticks = (toHours - fromHours) * TICKS_PER_HOUR;
-		unsigned int minutes_diff_in_ticks = (toMinutes - fromMinutes) * TICKS_PER_MINUTE;
-		unsigned int seconds_diff_in_ticks = (toSeconds - fromSeconds) * TICKS_PER_SECOND;
-
-		return days_diff_in_ticks + hours_diff_in_ticks + minutes_diff_in_ticks +
-		       seconds_diff_in_ticks;
-	}
-	else
-		return 0;
+	const auto from = ((fromDays * 24 + fromHours) * 60 + fromMinutes) * 60 + fromSeconds;
+	const auto to = ((toDays * 24 + toHours) * 60 + toMinutes) * 60 + toSeconds;
+	return to > from ? (to - from) * TICKS_PER_SECOND : 0;
 }
 
 uint64_t GameTime::getTicks() const { return ticks; }
@@ -228,39 +214,20 @@ void GameTime::clearFlags()
 	weekPassedFlag = false;
 }
 
-void GameTime::addTicks(uint64_t ticks)
+uint64_t GameTime::addTicks(uint64_t elapsed)
 {
-	this->ticks += ticks;
-	uint64_t secondTicks = this->ticks % (TICKS_PER_SECOND);
-	uint64_t fiveMinutesTicks = this->ticks % (5 * TICKS_PER_MINUTE);
-	if (fiveMinutesTicks < ticks)
-	{
-		secondPassedFlag = true;
-		fiveMinutesPassedFlag = true;
-		uint64_t hourTicks = this->ticks % TICKS_PER_HOUR;
-		if (hourTicks < ticks)
-		{
-			hourPassedFlag = true;
-			uint64_t dayTicks = this->ticks % TICKS_PER_DAY;
-			if (dayTicks < ticks)
-			{
-				uint64_t days = this->ticks / TICKS_PER_DAY;
-				dayPassedFlag = true;
-				// game starts on Tuesday, so week rolls on day 6
-				if (days % 7 == 6)
-				{
-					weekPassedFlag = true;
-				}
-			}
-		}
-	}
-	else
-	{
-		if (secondTicks < ticks)
-		{
-			secondPassedFlag = true;
-		}
-	}
+	const auto before = ticks;
+	ticks += elapsed;
+	const auto seconds = ticks / TICKS_PER_SECOND - before / TICKS_PER_SECOND;
+	secondPassedFlag |= seconds != 0;
+	fiveMinutesPassedFlag |= ticks / TURBO_TICKS != before / TURBO_TICKS;
+	hourPassedFlag |= ticks / TICKS_PER_HOUR != before / TICKS_PER_HOUR;
+	const auto oldDay = before / TICKS_PER_DAY;
+	const auto newDay = ticks / TICKS_PER_DAY;
+	dayPassedFlag |= newDay != oldDay;
+	// Day zero is Tuesday. The first Monday starts after six days.
+	weekPassedFlag |= (newDay + 1) / 7 != (oldDay + 1) / 7;
+	return seconds;
 }
 
 GameTime GameTime::midday() { return GameTime(TICKS_PER_HOUR * 12); }

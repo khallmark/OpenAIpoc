@@ -46,6 +46,7 @@
 #include "game/state/tilemap/collision.h"
 #include "game/state/tilemap/tileobject_projectile.h"
 #include "game/state/tilemap/tileobject_scenery.h"
+#include "game/state/tilemap/tileobject_shadow.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "game/ui/base/basescreen.h"
 #include "game/ui/base/researchscreen.h"
@@ -1927,7 +1928,7 @@ void CityView::render()
 		this->surface = mksp<Surface>(fw().displayGetSize());
 	}
 
-	if (drawCity)
+	if (drawCity || !previousCenters.empty())
 	{
 		this->drawCity = false;
 		RendererSurfaceBinding b(*fw().renderer, this->surface);
@@ -2070,8 +2071,9 @@ void CityView::render()
 	}
 }
 
-void CityView::update()
+void CityView::simulate()
 {
+	previousCenters.clear();
 	unsigned int ticks = 0;
 	int day = state->gameTime.getDay();
 	bool turbo = false;
@@ -2080,13 +2082,7 @@ void CityView::update()
 		case CityUpdateSpeed::Pause:
 			ticks = 0;
 			break;
-		/* POSSIBLE FIXME: 'vanilla' apoc appears to implement Speed1 as 1/2 speed - that is
-		 * only
-		 * every other call calls the update loop, meaning that the later update tick counts are
-		 * halved as well.
-		 * This effectively means that all openapoc tick counts count for 1/2 the value of
-		 * vanilla
-		 * apoc ticks */
+		// UFO2P advances the clock on every frame, including Speed 1.
 		case CityUpdateSpeed::Speed1:
 			ticks = 1;
 			break;
@@ -2111,8 +2107,6 @@ void CityView::update()
 			}
 			break;
 	}
-	baseForm->findControl("BUTTON_SPEED5")->Enabled = this->state->canTurbo();
-
 	if (turbo)
 	{
 		this->state->updateTurbo();
@@ -2123,6 +2117,20 @@ void CityView::update()
 	}
 	else
 	{
+		if (ticks)
+		{
+			for (const auto &entry : state->vehicles)
+			{
+				const auto &vehicle = entry.second;
+				if (vehicle->city == state->current_city)
+				{
+					rememberCenter(vehicle->tileObject);
+					rememberCenter(vehicle->shadowObject);
+				}
+			}
+			for (const auto &projectile : state->current_city->projectiles)
+				rememberCenter(projectile->tileObject);
+		}
 		while (ticks > 0)
 		{
 			int ticksPerUpdate = UPDATE_EVERY_TICK ? 1 : ticks;
@@ -2192,6 +2200,12 @@ void CityView::update()
 		}
 	}
 
+	this->drawCity = true;
+}
+
+void CityView::update()
+{
+	baseForm->findControl("BUTTON_SPEED5")->Enabled = this->state->canTurbo();
 	this->drawCity = true;
 	CityTileView::update();
 

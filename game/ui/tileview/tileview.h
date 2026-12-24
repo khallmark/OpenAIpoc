@@ -6,6 +6,8 @@
 #include "library/colour.h"
 #include "library/sp.h"
 #include "library/vec.h"
+#include <chrono>
+#include <map>
 
 #define STRAT_TILE_X 8
 #define STRAT_TILE_Y 8
@@ -20,8 +22,12 @@ class Palette;
 class TileView : public Stage, public TileTransform
 {
   protected:
-	// Formula: FPS / DESIRED_ANIMATIONS_PER_SECOND
+	// The view owns the previous sample. Weak keys never keep removed units on the map.
+	std::map<wp<TileObject>, Vec3<float>, std::owner_less<>> previousCenters;
+	void rememberCenter(const sp<TileObject> &object);
+	Vec3<float> drawCenter(const sp<TileObject> &object) const;
 
+	// Interface ticks per animation frame at 60 UI updates/s.
 	static const int SELECTION_FRAME_ANIMATION_DELAY = 60 / 5;
 	static const int PORTAL_FRAME_ANIMATION_DELAY = 60 / 15;
 	// How many pixels from edge trigger scroll
@@ -44,6 +50,9 @@ class TileView : public Stage, public TileTransform
 	bool scrollRightM = false;
 
 	bool autoScroll = false;
+	std::chrono::steady_clock::time_point lastScrollTime{};
+	Vec2<float> scrollVelocity{0, 0};
+	void resetScrolling();
 
 	Vec2<int> dpySize;
 
@@ -57,8 +66,6 @@ class TileView : public Stage, public TileTransform
   public:
 	int maxZDraw;
 	Vec3<float> centerPos;
-	Vec2<float> isoScrollSpeed;
-	Vec2<float> stratScrollSpeed;
 
 	sp<Palette> pal;
 	bool debugVisible = false;
@@ -167,7 +174,6 @@ class TileView : public Stage, public TileTransform
 	void pause() override;
 	void resume() override;
 	void finish() override;
-	void update() override;
 	void eventOccurred(Event *e) override;
 	bool isTransition() override;
 

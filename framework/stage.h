@@ -28,21 +28,22 @@ class StageCmd
 	sp<Stage> nextStage;
 
 	StageCmd() : cmd(Command::CONTINUE) {}
-	StageCmd(Command cmd, sp<Stage> nextStage = nullptr) : cmd(cmd), nextStage(nextStage)
+	StageCmd(Command cmd, sp<Stage> nextStage = nullptr) : cmd(cmd), nextStage(nextStage) {}
+
+	bool isValid() const
 	{
 		switch (cmd)
 		{
 			case Command::REPLACE:
 			case Command::REPLACEALL:
 			case Command::PUSH:
-				LogAssert(nextStage != nullptr);
-				break;
+				return nextStage != nullptr;
 			case Command::CONTINUE:
 			case Command::POP:
 			case Command::QUIT:
-				LogAssert(nextStage == nullptr);
-				break;
+				return nextStage == nullptr;
 		}
+		return false;
 	}
 };
 
@@ -93,15 +94,16 @@ class Stage : public std::enable_shared_from_this<Stage>
 	*/
 	virtual void eventOccurred(Event *e) = 0;
 
-	/*
-	    Function: Update
-	    Called for each game tick based upon the <FRAMES_PER_SECOND>.
-	*/
+	// Only gameplay stages advance the world. Turbo requests another step without waiting.
+	virtual void simulate() {}
+	virtual bool isTurbo() const { return false; }
+
+	// Forms and interface timers run at 60 Hz of elapsed time, even when paused.
 	virtual void update() = 0;
 
 	/*
 	    Function: Render
-	    This function is called when the screen needs to be redrawn
+	    A redraw may follow zero, one or several updates. Do not advance game time here.
 	*/
 	virtual void render() = 0;
 

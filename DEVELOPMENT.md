@@ -60,6 +60,27 @@ ctest --test-dir build
 
 For a specific failing test, run the generated test executable directly from the build tree. Keep tests focused on behaviour and regression risk: small unit tests for isolated logic, broader tests for changes that touch serialization, data extraction, game state, city simulation, or battlescape rules.
 
+### Checking game speed independently of rendering
+
+The original DOS City and Tactical loops wait for the next BIOS timer tick, about 18.2065 times per real second. City advances the game clock by 0, 1, 2, 4 or 6 units per iteration, with 36 units per game second. Tactical uses 0, 1, 2 or 4. OpenApoc stores four ticks per original unit, so the default scheduler runs **72.826 simulation steps per real second** and keeps 144 ticks per game second. At City speed 2, one real minute advances the clock by about 61 game seconds. Turbo skips the wait and advances to the next five-minute boundary.
+
+Run the same save at the same speed twice, changing only the render target:
+
+```sh
+./build/bin/OpenApoc --Framework.TargetFPS=0 --Framework.RenderFPS=15 --Framework.ProfileFrames=60
+./build/bin/OpenApoc --Framework.TargetFPS=0 --Framework.RenderFPS=120 --Framework.ProfileFrames=60
+```
+
+Compare `Frame profile` lines after loading. The game schedules simulation, 60 Hz interface updates and drawing separately. A step while paused advances no game ticks. Drawing interpolates moving objects between the last two samples without writing positions back to the simulation. All three share the main thread: slow draws can reduce actual FPS, and a sustained overload can also slow the game. The scheduler skips missed draws, catches up after short stalls and discards delays longer than 250 ms or spent switching stages.
+
+`Framework.RenderFPS=0` uses display refresh at startup, falling back to 60. `Framework.SwapInterval` controls VSync separately. `Framework.SimSpeed` scales the original pace. An explicit positive `Framework.TargetFPS` overrides that multiplier, including `60` in an existing configuration. Set it to `0` to use the original pace. `Framework.FrameLimit` counts scheduled simulation steps, not draws. `Framework.ProfileFrames=0` disables profiling.
+
+`Framework.ScrollSpeed` sets the camera speed in screen pixels per second (default 600). Both maps integrate elapsed time at input changes, UI updates and draws, including while paused. To check slow displays, set `RenderFPS=5` and tap an arrow key between draws. The camera should still move. The profile reports draw calls and sprites per frame alongside logic, draw and swap time.
+
+Rebuild `extract-data` and start a new campaign to check civilian traffic and space liners. In the human city, normal play dispatches traffic every 30 game seconds. Turbo skips that timer. Saves with older civilian missions keep those trips instead of also dispatching new batches. Both modes reset the two liner timers every fifth minute. Time in the alien dimension pauses these timers and the invasion countdown.
+
+The original City clock charges the invasion countdown twice in normal play: once for elapsed time and again at each five-minute mark. Turbo only charges the second amount, even for a partial jump. A normal step triggers an attempt at zero. The five-minute check leaves an exact zero for the next check. The initial roll is 10–12 hours and subsequent rolls are 24–72 hours, so the roll alone does not predict the time until a visible incursion. `test_city_timing` exercises both paths.
+
 ## Formatting And Static Checks
 
 Follow `CODE_STYLE.md` for C++ style, naming, indentation, formatting, and clang-tidy guidance. Do not duplicate or reinterpret those rules here.

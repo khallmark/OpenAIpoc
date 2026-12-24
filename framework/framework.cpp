@@ -5,6 +5,7 @@
 #include "framework/data.h"
 #include "framework/event.h"
 #include "framework/filesystem.h"
+#include "framework/frameschedule.h"
 #include "framework/image.h"
 #include "framework/jukebox.h"
 #include "framework/logger_file.h"
@@ -300,129 +301,143 @@ Framework &Framework::getInstance()
 }
 Framework *Framework::tryGetInstance() { return instance; }
 
-void Framework::run(sp<Stage> initialStage)
+bool Framework::run(sp<Stage> initialStage)
 {
-	size_t frameCount = Options::frameLimit.get();
+	const size_t updateLimit = Options::frameLimit.get();
 	if (!createWindow)
 	{
 		LogError("Trying to run framework without window");
-		return;
+		return false;
 	}
-	size_t frame = 0;
-	LogInfo("Program loop started");
+	size_t steps = 0;
+	const double stepRate =
+	    FrameSchedule::simulationRate(Options::targetFPS.get(), Options::simSpeed.get());
+	int renderRate = Options::renderFPS.get();
+	if (renderRate <= 0)
+	{
+		SDL_DisplayMode mode;
+		const int display = SDL_GetWindowDisplayIndex(p->window);
+		renderRate =
+		    display >= 0 && SDL_GetCurrentDisplayMode(display, &mode) == 0 && mode.refresh_rate > 0
+		        ? mode.refresh_rate
+		        : 60;
+	}
+	LogInfo("Program loop started: {0:.4f} steps/s, 60 UI updates/s, {1} renders/s", stepRate,
+	        renderRate);
 
-	auto target_frame_duration =
-	    std::chrono::duration<int64_t, std::micro>(1000000 / Options::targetFPS.get());
-
-	p->ProgramStages.push(initialStage);
+	const auto initial =
+	    beginStageCommandTransaction(p->ProgramStages, stageCommands, initialStage, p->quitProgram);
+	if (!initial.continueStageWork)
+		return initial.runSucceeded;
 
 	this->renderer->setPalette(this->data->loadPalette("xcom3/ufodata/pal_06.dat"));
-	auto expected_frame_time = std::chrono::steady_clock::now();
-
-	bool frame_time_limited_warning_shown = false;
+	using Clock = FrameSchedule::Clock;
+	const int profileFrames = Options::profileFrames.get();
+	int frames = 0, simulations = 0, uiUpdates = 0;
+	uint64_t calls = 0, sprites = 0;
+	Clock::duration logic{}, draw{}, swap{};
+	auto start = Clock::now();
+	FrameSchedule schedule(start, stepRate, renderRate);
 
 	while (!p->quitProgram)
 	{
-		auto frame_time_now = std::chrono::steady_clock::now();
-		if (expected_frame_time > frame_time_now)
-		{
-			auto time_to_sleep = expected_frame_time - frame_time_now;
-			auto time_to_sleep_us =
-			    std::chrono::duration_cast<std::chrono::microseconds>(time_to_sleep);
-			LogDebug("sleeping for {0} us", time_to_sleep_us.count());
-			std::this_thread::sleep_for(time_to_sleep);
-			continue;
-		}
-		expected_frame_time += target_frame_duration;
-		frame++;
-
-		if (!frame_time_limited_warning_shown &&
-		    frame_time_now > expected_frame_time + 5 * target_frame_duration)
-		{
-			frame_time_limited_warning_shown = true;
-			LogWarning("Over 5 frames behind - likely vsync limited?");
-		}
-
+		if (!p->ProgramStages.current()->isTurbo())
+			std::this_thread::sleep_until(schedule.nextDeadline());
+		const auto now = Clock::now();
 		processEvents();
-
-		if (p->ProgramStages.isEmpty())
-		{
+		if (p->quitProgram || p->ProgramStages.isEmpty())
 			break;
-		}
+		const auto work = schedule.advance(now, p->ProgramStages.current()->isTurbo());
+		const auto generation = p->ProgramStages.getGeneration();
+		const auto updateStage = [&]()
 		{
-			p->ProgramStages.current()->update();
-		}
+			if (work.simulate && stageCommands.empty())
+			{
+				p->ProgramStages.current()->simulate();
+				steps++;
+				if (profileFrames > 0)
+					simulations++;
+			}
+			if (work.update && stageCommands.empty())
+			{
+				p->ProgramStages.current()->update();
+				if (profileFrames > 0)
+					uiUpdates++;
+			}
+		};
+		const auto drawStage = [&]()
+		{
+			const bool changed = generation != p->ProgramStages.getGeneration();
+			if (changed)
+			{
+				// Time spent loading a stage does not belong to the new stage.
+				schedule.resetUpdates(Clock::now());
+			}
 
-		// Iterate a copy. REPLACEALL and QUIT below clear the stage stack, which destroys
-		// every stage and everything it owns; anything in that teardown that queues another
-		// stage command appends to this very vector mid-iteration and invalidates the
-		// range-for. Copying keeps the existing semantics -- commands raised while processing
-		// this batch are still discarded by the clear() below -- without the undefined
-		// behaviour.
-		const auto commandsThisFrame = stageCommands;
-		for (const StageCmd &cmd : commandsThisFrame)
-		{
-			switch (cmd.cmd)
+			const auto drawStart = Clock::now();
+			if (profileFrames > 0)
+				logic += drawStart - now;
+			if (work.render)
 			{
-				case StageCmd::Command::CONTINUE:
-					break;
-				case StageCmd::Command::REPLACE:
-					p->ProgramStages.pop();
-					p->ProgramStages.push(cmd.nextStage);
-					break;
-				case StageCmd::Command::REPLACEALL:
-					p->ProgramStages.clear();
-					p->ProgramStages.push(cmd.nextStage);
-					break;
-				case StageCmd::Command::PUSH:
-					p->ProgramStages.push(cmd.nextStage);
-					break;
-				case StageCmd::Command::POP:
-					p->ProgramStages.pop();
-					break;
-				case StageCmd::Command::QUIT:
-					p->quitProgram = true;
-					p->ProgramStages.clear();
-					break;
-			}
-			if (p->quitProgram)
-			{
-				break;
-			}
-		}
-		stageCommands.clear();
-
-		auto surface = p->scaleSurface ? p->scaleSurface : p->defaultSurface;
-		RendererSurfaceBinding b(*this->renderer, surface);
-		{
-			this->renderer->clear();
-		}
-		if (!p->ProgramStages.isEmpty())
-		{
-			p->ProgramStages.current()->render();
-			if (p->toolTipImage)
-			{
-				renderer->draw(p->toolTipImage, p->toolTipPosition);
-			}
-			this->cursor->render();
-			if (p->scaleSurface)
-			{
-				RendererSurfaceBinding scaleBind(*this->renderer, p->defaultSurface);
+				stepFraction = changed ? 1.0f : schedule.fraction(drawStart);
+				auto surface = p->scaleSurface ? p->scaleSurface : p->defaultSurface;
+				RendererSurfaceBinding b(*this->renderer, surface);
 				this->renderer->clear();
-				this->renderer->drawScaled(p->scaleSurface, {0, 0}, p->windowSize);
-			}
-			{
+				p->ProgramStages.current()->render();
+				if (p->toolTipImage)
+				{
+					renderer->draw(p->toolTipImage, p->toolTipPosition);
+				}
+				this->cursor->render();
+				if (p->scaleSurface)
+				{
+					RendererSurfaceBinding scaleBind(*this->renderer, p->defaultSurface);
+					this->renderer->clear();
+					this->renderer->drawScaled(p->scaleSurface, {0, 0}, p->windowSize);
+				}
 				this->renderer->flush();
+				if (profileFrames > 0)
+				{
+					calls += renderer->drawCalls();
+					sprites += renderer->sprites();
+				}
 				this->renderer->newFrame();
+				const auto swapStart = Clock::now();
 				SDL_GL_SwapWindow(p->window);
+				if (profileFrames > 0)
+				{
+					const auto end = Clock::now();
+					draw += swapStart - drawStart;
+					swap += end - swapStart;
+					if (++frames == profileFrames)
+					{
+						const double seconds = std::chrono::duration<double>(end - start).count();
+						auto ms = [frames](Clock::duration t)
+						{ return std::chrono::duration<double, std::milli>(t).count() / frames; };
+						LogWarning("Frame profile: {0:.2f} steps/s, {1:.2f} UI/s, {2:.2f} FPS; per "
+						           "frame: logic {3:.2f} ms, draw {4:.2f} ms, swap {5:.2f} ms, "
+						           "{6} draw calls, {7} sprites",
+						           simulations / seconds, uiUpdates / seconds, frames / seconds,
+						           ms(logic), ms(draw), ms(swap), calls / frames, sprites / frames);
+						calls = sprites = 0;
+						frames = simulations = uiUpdates = 0;
+						logic = draw = swap = Clock::duration::zero();
+						start = end;
+					}
+				}
 			}
-		}
-		if (frameCount && frame == frameCount)
+		};
+		const auto decision = runStageWorkTransaction(p->ProgramStages, stageCommands,
+		                                              p->quitProgram, updateStage, drawStage);
+		if (!decision.continueStageWork)
+			return decision.runSucceeded;
+		if (updateLimit && steps == updateLimit)
 		{
-			LogWarning("Quitting hitting frame count limit of {0}", (unsigned long long)frame);
+			LogWarning("Quitting at step limit of {0}", steps);
 			p->quitProgram = true;
 		}
 	}
+	return true;
 }
 
 void Framework::processEvents()
@@ -778,8 +793,6 @@ void Framework::displayInitialise()
 	SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
 
-	SDL_GL_SetSwapInterval(Options::swapInterval.get());
-
 	ScreenMode mode = optionsScreenMode();
 	if (mode == ScreenMode::Unknown)
 	{
@@ -865,6 +878,12 @@ void Framework::displayInitialise()
 	SDL_GL_GetAttribute(SDL_GL_ALPHA_SIZE, &bitsAlpha);
 	LogInfo("  RGBA bits: {0}-{1}-{2}-{3}", bitsRed, bitsGreen, bitsBlue, bitsAlpha);
 	SDL_GL_MakeCurrent(p->window, p->context); // for good measure?
+	const int interval = Options::swapInterval.get();
+	if (SDL_GL_SetSwapInterval(interval) != 0)
+	{
+		LogWarning("Could not set swap interval to {0}: {1}", interval, SDL_GetError());
+	}
+	LogInfo("  Swap interval: {0}", SDL_GL_GetSwapInterval());
 	SDL_ShowCursor(SDL_DISABLE);
 
 	p->registeredRenderers["GLES_3_0"].reset(getGLES30RendererFactory());

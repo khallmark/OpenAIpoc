@@ -423,22 +423,30 @@ void Organisation::updateMissions(GameState &state)
 #endif
 	for (auto &m : recurring_missions[state.current_city])
 	{
+		// The City clock handles the two liner countdowns, including turbo and dimension changes.
+		if (id == "ORG_TRANSTELLAR" && state.current_city.id == "CITYMAP_HUMAN" &&
+		    m.usesSpaceLinerSchedule())
+			continue;
 		if (m.time < state.gameTime.getTicks())
 		{
 			m.execute(state, state.current_city, currentOrg);
 		}
 	}
-	// Find all idle rescue-capable craft
+	// Only the player can recover craft still falling or sliding. Keep crashed
+	// targets in map order so each idle rescuer needn't scan all city traffic.
 	std::vector<StateRef<Vehicle>> rescueTransports;
+	std::vector<std::pair<UString, sp<Vehicle>>> rescueCandidates;
 	for (auto &v : state.vehicles)
 	{
-		if (v.second->owner.id == id && v.second->missions.empty() &&
+		if (v.second->crashed)
+			rescueCandidates.push_back(v);
+		if (!v.second->ambientTraffic && v.second->owner.id == id && v.second->missions.empty() &&
 		    v.second->type->canRescueCrashed)
 		{
 			rescueTransports.emplace_back(&state, v.first);
 		}
 	}
-	if (rescueTransports.empty())
+	if (rescueTransports.empty() || rescueCandidates.empty())
 	{
 		return;
 	}
@@ -460,7 +468,7 @@ void Organisation::updateMissions(GameState &state)
 	{
 		StateRef<Vehicle> target;
 		// Rescue owned
-		for (auto &v : state.vehicles)
+		for (auto &v : rescueCandidates)
 		{
 			if (v.second->city == rescueTransport->city && v.second->owner.id == id &&
 			    claimedVictims.find(v.first) == claimedVictims.end() &&
@@ -473,7 +481,7 @@ void Organisation::updateMissions(GameState &state)
 		// Rescue allies but not aliens
 		if (!target)
 		{
-			for (auto &v : state.vehicles)
+			for (auto &v : rescueCandidates)
 			{
 				if (v.second->city == rescueTransport->city &&
 				    v.second->owner != state.getAliens() && v.second->owner.id != id &&
@@ -709,7 +717,8 @@ void Organisation::updateVehicleAgentPark(GameState &state)
 		int countVehicles = 0;
 		for (auto &v : state.vehicles)
 		{
-			if (v.second->owner.id == id && v.second->type == entry.first)
+			if (!v.second->ambientTraffic && v.second->owner.id == id &&
+			    v.second->type == entry.first)
 			{
 				countVehicles++;
 			}
@@ -1213,9 +1222,48 @@ Organisation::MissionPattern::MissionPattern(uint64_t minIntervalRepeat, uint64_
 {
 }
 
+bool Organisation::RecurringMission::usesSpaceLinerSchedule() const
+{
+	// Existing saves keep their next due time and the old extractor's 2–6 minute bounds.
+	return (pattern.target == MissionPattern::Target::ArriveFromSpace ||
+	        pattern.target == MissionPattern::Target::DepartToSpace) &&
+	       pattern.allowedTypes.size() == 1 &&
+	       pattern.allowedTypes.begin()->id == "VEHICLETYPE_SPACE_LINER" &&
+	       ((pattern.minIntervalRepeat == 2 * TICKS_PER_MINUTE &&
+	         pattern.maxIntervalRepeat == 6 * TICKS_PER_MINUTE) ||
+	        (pattern.minIntervalRepeat == vanillaTicks(7500) &&
+	         pattern.maxIntervalRepeat == vanillaTicks(12500)));
+}
+
 void Organisation::RecurringMission::execute(GameState &state, StateRef<City> city,
                                              StateRef<Organisation> owner)
 {
+	if (owner.id == "ORG_TRANSTELLAR" && city.id == "CITYMAP_HUMAN" && usesSpaceLinerSchedule())
+	{
+		auto type = *pattern.allowedTypes.begin();
+		std::vector<StateRef<Building>> ports;
+		for (auto &port : city->spaceports)
+			if (port->isAlive() && city->hasVehicleAccess(*port, *type))
+				ports.push_back(port);
+		if (!ports.empty())
+		{
+			auto port = pickRandom(state.rng, ports);
+			const bool inbound = pattern.target == MissionPattern::Target::ArriveFromSpace;
+			auto liner =
+			    inbound
+			        ? city->placeVehicle(state, type, owner,
+			                             VehicleMission::getRandomMapEdgeCoordinates(state, city))
+			        : city->placeVehicle(state, type, owner, port);
+			liner->homeBuilding = port;
+			liner->ambientTraffic = true;
+			liner->setMission(state, inbound ? VehicleMission::gotoBuilding(state, *liner)
+			                                 : VehicleMission::departToSpace(state, *liner));
+		}
+		// UFO2P 0xC57C0: roll after the attempt, including when no port can accept it.
+		time =
+		    state.gameTime.getTicks() + vanillaTicks(randBoundsInclusive(state.rng, 7500, 12500));
+		return;
+	}
 	time = state.gameTime.getTicks() +
 	       randBoundsInclusive(state.rng, pattern.minIntervalRepeat, pattern.maxIntervalRepeat);
 

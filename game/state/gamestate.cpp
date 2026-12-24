@@ -522,6 +522,11 @@ void GameState::fillOrgStartingProperty()
 		o.second->updateHirableAgents(*this);
 		for (auto &m : o.second->recurring_missions[{this, "CITYMAP_HUMAN"}])
 		{
+			if (o.first == "ORG_TRANSTELLAR" && m.usesSpaceLinerSchedule())
+			{
+				m.time = gameTime.getTicks() + vanillaTicks(randBoundsInclusive(rng, 0, 10000));
+				continue;
+			}
 			m.time +=
 			    gameTime.getTicks() +
 			    randBoundsInclusive(rng, (uint64_t)0,
@@ -650,8 +655,9 @@ void GameState::startGame()
 
 	newGame = true;
 	firstDetection = true;
-	nextInvasion = gameTime.getTicks() + 10 * TICKS_PER_HOUR +
-	               randBoundsInclusive(rng, 0, (int)(2 * TICKS_PER_HOUR));
+	nextInvasion =
+	    gameTime.getTicks() + 10 * TICKS_PER_HOUR +
+	    randBoundsInclusive(rng, 0, INITIAL_INVASION_DELAY_SECOND_MAX) * TICKS_PER_SECOND;
 }
 
 // Both start modes exclude the building seeded with aliens during startup.
@@ -877,15 +883,18 @@ void GameState::grantPlayerStartingProperty(const sp<Base> &base)
 
 void GameState::invasion()
 {
-	auto invadedCity = StateRef<City>{this, "CITYMAP_HUMAN"};
-	if (current_city != invadedCity)
-	{
-		nextInvasion += TICKS_PER_MINUTE;
+	if (current_city.id != "CITYMAP_HUMAN")
 		return;
-	}
-	nextInvasion = gameTime.getTicks() + 24 * TICKS_PER_HOUR +
-	               randBoundsInclusive(rng, 0, (int)(72 * TICKS_PER_HOUR));
+	// Both DOS paths roll a new delay after the attempt, even if no fleet was available.
+	tryInvasion();
+	const auto minutes = randBoundsInclusive(rng, 0, INVASION_DELAY_MINUTE_MAX);
+	const auto seconds = randBoundsInclusive(rng, 0, INVASION_DELAY_SECOND_MAX);
+	nextInvasion = gameTime.getTicks() + vanillaInvasionDelayTicks(minutes, seconds);
+}
 
+void GameState::tryInvasion()
+{
+	auto invadedCity = StateRef<City>{this, "CITYMAP_HUMAN"};
 	auto invadingCity = StateRef<City>{this, "CITYMAP_ALIEN"};
 	auto invadingOrg = StateRef<Organisation>{this, "ORG_ALIEN"};
 
@@ -1164,15 +1173,65 @@ void GameState::update(unsigned int ticks)
 	{
 		this->current_battle->update(*this, ticks);
 		gameTime.addTicks(ticks);
+		return;
 	}
+	updateCity(ticks, false);
+}
+
+void GameState::updateCityTimers(unsigned ticks, bool turbo)
+{
+	const bool human = current_city.id == "CITYMAP_HUMAN";
+	const auto end = gameTime.getTicks() + ticks;
+	// Saves store absolute deadlines. Move them with the clock when a countdown is frozen.
+	if (!human || turbo)
+		nextInvasion += ticks;
 	else
 	{
-		// Roll back to time before battle and stuff
-		if (gameTimeBeforeBattle.getTicks() != 0)
+		// UFO2P 0xCFA51: normal expiry precedes the calendar, including on a fifth minute.
+		if (nextInvasion <= end)
 		{
-			updateAfterBattle();
+			invasion();
+			nextInvasion += ticks;
 		}
+		ambientTrafficTicks += ticks;
+		if (ambientTrafficTicks >= City::AMBIENT_TRAFFIC_TICKS)
+		{
+			ambientTrafficTicks = 0;
+			current_city->dispatchAmbientTraffic(*this);
+		}
+	}
 
+	auto company = organisations.find("ORG_TRANSTELLAR");
+	if (company == organisations.end())
+		return;
+	for (auto &m : company->second->recurring_missions[{this, "CITYMAP_HUMAN"}])
+	{
+		if (!m.usesSpaceLinerSchedule())
+			continue;
+		if (!human || turbo)
+			m.time += ticks;
+		else if (m.time <= end)
+		{
+			m.execute(*this, current_city, {this, company->first});
+			m.time += ticks;
+		}
+	}
+}
+
+void GameState::updateCity(unsigned remaining, bool turbo)
+{
+	if (gameTimeBeforeBattle.getTicks() != 0)
+		updateAfterBattle();
+
+	while (remaining > 0)
+	{
+		const unsigned untilBoundary = TURBO_TICKS - gameTime.getTicks() % TURBO_TICKS;
+		unsigned ticks = std::min(remaining, untilBoundary);
+		// Limit bulk updates, but don't split a normal step when its traffic timer expires.
+		if (!turbo && current_city.id == "CITYMAP_HUMAN")
+			ticks = std::min(ticks, City::AMBIENT_TRAFFIC_TICKS);
+		// Turbo stops at the first five-minute boundary, even after a partial jump.
+		remaining = turbo ? 0 : remaining - ticks;
 		current_city->update(*this, ticks);
 
 		for (auto &o : this->organisations)
@@ -1208,16 +1267,10 @@ void GameState::update(unsigned int ticks)
 
 		cleanUpDeathNote();
 
-		gameTime.addTicks(ticks);
-
-		if (gameTime.getTicks() > nextInvasion)
-		{
-			invasion();
-		}
-		if (gameTime.secondPassed())
-		{
-			this->updateEndOfSecond();
-		}
+		updateCityTimers(ticks, turbo);
+		const auto seconds = gameTime.addTicks(ticks);
+		for (uint64_t i = 0; i < seconds; i++)
+			updateEndOfSecond();
 		if (gameTime.fiveMinutesPassed())
 		{
 			this->updateEndOfFiveMinutes();
@@ -1266,6 +1319,26 @@ void GameState::updateEndOfSecond()
 
 void GameState::updateEndOfFiveMinutes()
 {
+	if (current_city.id == "CITYMAP_HUMAN")
+	{
+		// UFO2P 0xAD1DF: reset both liners before the independent five-minute debit.
+		auto company = organisations.find("ORG_TRANSTELLAR");
+		if (company != organisations.end())
+		{
+			for (auto &m : company->second->recurring_missions[current_city])
+			{
+				if (m.usesSpaceLinerSchedule())
+					m.time = gameTime.getTicks() + vanillaTicks(randBoundsInclusive(rng, 0, 10000));
+			}
+		}
+
+		// Equality leaves zero until the next check. Even a partial turbo jump costs five minutes.
+		if (nextInvasion < gameTime.getTicks() + TURBO_TICKS)
+			invasion();
+		else
+			nextInvasion -= TURBO_TICKS;
+	}
+
 	// TakeOver calculation stops when org is taken over
 	for (auto &o : this->organisations)
 	{
@@ -1813,14 +1886,7 @@ void GameState::updateTurbo()
 	{
 		LogError("Called when canTurbo() is false");
 	}
-	unsigned ticksToUpdate = TURBO_TICKS;
-	// Turbo always re-aligns to TURBO_TICKS (5 minutes)
-	unsigned int align = this->gameTime.getTicks() % TURBO_TICKS;
-	if (align != 0)
-	{
-		ticksToUpdate -= align;
-	}
-	this->update(ticksToUpdate);
+	updateCity(TURBO_TICKS, true);
 	this->updateAfterTurbo();
 }
 

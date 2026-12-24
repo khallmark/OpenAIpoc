@@ -5,7 +5,8 @@ PROJECT (OpenApoc_Tests CXX C)
 set(TEST_SUPPORT_SOURCES test_windows_report_mode.cpp)
 
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
-		test_unicode test_colour test_backtrace test_strings
+		test_unicode test_colour test_backtrace test_strings test_frameschedule
+		test_gametime test_stage_commands test_city_timing
 		test_gravlift_lineoffire test_squad_assignment test_starting_base)
 
 foreach(TEST ${TEST_LIST})
@@ -15,7 +16,7 @@ foreach(TEST ${TEST_LIST})
 				OpenApoc_GameState)
 		target_compile_definitions(${TEST} PRIVATE -DUNIT_TEST)
 		set(test_args)
-		if("${TEST}" STREQUAL "test_starting_base")
+		if("${TEST}" STREQUAL "test_starting_base" OR "${TEST}" STREQUAL "test_city_timing")
 				list(APPEND test_args --Game.ModPath=${CMAKE_SOURCE_DIR}/data/mods --Game.Mods=base
 						--Game.Save.Directory=${CMAKE_CURRENT_BINARY_DIR}/starting-base-saves
 						--OpenApoc.NewFeature.SeedRng=false --Config.Read=false --Config.Save=false)

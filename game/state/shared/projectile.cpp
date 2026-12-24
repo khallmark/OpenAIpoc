@@ -137,9 +137,10 @@ void Projectile::update(GameState &state, unsigned int ticks)
 
 	// Remove projectile if it's ran out of life or fell off the end of the world
 	auto mapSize = this->tileObject->map.size;
+	// TACP 0xB91A2 / TACP4 0xB8A71: a shot can still hit at its exact range.
+	const bool expired = firerVehicle ? age >= lifetime : age > lifetime;
 	if (newPosition.x < 0 || newPosition.x >= mapSize.x || newPosition.y < 0 ||
-	    newPosition.y >= mapSize.y || newPosition.z < 0 || newPosition.z >= mapSize.z ||
-	    this->age >= this->lifetime)
+	    newPosition.y >= mapSize.y || newPosition.z < 0 || newPosition.z >= mapSize.z || expired)
 	{
 		die(state, true, true, true);
 		return;
