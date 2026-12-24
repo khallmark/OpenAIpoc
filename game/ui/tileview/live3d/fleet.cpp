@@ -1020,4 +1020,84 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 		}
 	return glGetError() == GL_NO_ERROR;
 }
+
+// Only the caps placed by citymodules.cpp emit light. Keep the sheet out of
+// the city's depth, shadow, picking and occupancy passes, even on a bend.
+void Fleet::drawCurtain(const OASceneFrame &frame, const CityCamera &camera,
+                        const std::vector<City3D::Instance> &walls, const std::vector<int> &built)
+{
+	using Wall = City3D::Model::Wall;
+	auto straight = find("curtain:straight"), bend = find("curtain:bend");
+	if (!straight || !bend)
+		return; // A pack from before the curtain.
+	if (!curtain)
+	{
+		curtain = ExplorerGL::link(curtainVertex, curtainFragment);
+		if (!curtain)
+			return;
+		glGenBuffers(1, &sections);
+		glBindBuffer(GL_ARRAY_BUFFER, sections);
+		for (auto model : {straight, bend})
+		{
+			glBindVertexArray(model->mesh);
+			for (int slot : {3, 4})
+			{
+				glEnableVertexAttribArray(slot);
+				glVertexAttribDivisor(slot, 1);
+				glVertexAttribPointer(slot, slot == 3 ? 4 : 3, GL_FLOAT, GL_FALSE, 28,
+				                      reinterpret_cast<void *>(slot == 3 ? 0 : 16));
+			}
+		}
+	}
+	std::vector<glm::vec3> ships;
+	for (int i = 0; i < frame.objectCount; i++)
+	{
+		const auto &o = frame.objects[i];
+		if (o.id && !o.road && o.tint[3] && o.drawn)
+			ships.push_back(glm::make_vec3(o.position));
+	}
+	std::vector<std::array<float, 7>> rows[2];
+	for (const auto &item : walls)
+	{
+		const auto wall = item.model->wall;
+		const glm::vec3 p = item.center;
+		const int cell = int(p.x / 32) + 100 * int(p.y / 32) + 10000 * int(p.z / 16);
+		// A falling vent occupies three cells. Its mesh can outlive its cap until the rebuild.
+		const auto gone = [&](int i) { return frame.city.layout[i] != built[i]; };
+		if (gone(cell) || (wall == Wall::Vent && (gone(cell + 10000) || gone(cell + 20000))))
+			continue;
+		glm::vec3 ship{0, 0, -1000};
+		float nearest = 80 * 80;
+		for (auto v : ships)
+		{
+			const auto d = p + glm::vec3(0, 0, 38) - v;
+			if (glm::dot(d, d) < nearest)
+			{
+				nearest = glm::dot(d, d);
+				ship = v;
+			}
+		}
+		const float k = item.rotation + (wall == Wall::Vent ? 4 : 0);
+		rows[wall == Wall::Bent].push_back({p.x, p.y, p.z + 14, k, ship.x, ship.y, ship.z});
+	}
+	setCamera(curtain, frame, camera, nullptr);
+	glUniform1i(at(curtain, "base"), BASE);
+	glActiveTexture(GL_TEXTURE0 + BASE);
+	glEnable(GL_BLEND);
+	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_FALSE);
+	glBindBuffer(GL_ARRAY_BUFFER, sections);
+	for (auto model : {straight, bend})
+	{
+		const auto &batch = rows[model == bend];
+		glBindTexture(GL_TEXTURE_2D, model->small[0]);
+		glBindVertexArray(model->mesh);
+		glBufferData(GL_ARRAY_BUFFER, batch.size() * sizeof(batch[0]), batch.data(),
+		             GL_STREAM_DRAW);
+		glDrawElementsInstanced(GL_TRIANGLES, model->indexCount, GL_UNSIGNED_INT, nullptr,
+		                        int(batch.size()));
+	}
+	glDepthMask(GL_TRUE);
+	glDisable(GL_BLEND);
+}
 } // namespace OpenApoc

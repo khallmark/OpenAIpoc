@@ -141,6 +141,7 @@ still.addEventListener('change',()=>update());
 const tracing=()=>trial?.state.path&&!flying&&!style&&sunHour!==null&&!lightingPass&&$('mesh')?.getAttribute('aria-pressed')!=='true';
 function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  const fast=flying && moving;
+ if(fleet)fleet.placed.length=0;
  art?.bind(trial.state);
  if(city.width!==pixelWidth||city.height!==pixelHeight){city.width=pixelWidth;city.height=pixelHeight}
  const reflective=sunHour!==null && (!lightingPass || lightingPass===8),traced=tracing();
@@ -257,6 +258,14 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
    if(reflective)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
    drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
   }
+  if(!traced)sealWall();
+ }
+ function sealWall(){
+  if(!drawCurtain||lightingPass)return;
+  if(reflective&&!traced)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+  const ships=fleet?.placed??[];
+  if(flying)ships.push(rider); // The pilot's own hull is outside the view.
+  drawCurtain([a,b,t,c],[zoom*2/w,zoom*2/h],ships);
  }
  if(activeProgram!==program){activeProgram=program;gl.useProgram(program)}
  if(traced){
@@ -268,6 +277,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   // Without the tracer, show the picture the viewer already has.
   if(!drawn){flightZoom=focal;reflectScene(moving)}
   if(battleOn)drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
+  if(drawn)sealWall();
   remastered?.trace(null);
   if(drawn)drawMurk(moving);
   if(drawn&&sceneLight.night)bloom(.6*sceneLight.night);

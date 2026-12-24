@@ -124,6 +124,9 @@ def assemble(cd):
     # Only City parts. Everything else in models/ belongs to the model library.
     models = [base64.b64encode((root / "models" / name).read_bytes()).decode() for name in CITY_MODELS]
     page = page.replace("CITY_MODELS", json.dumps(models))
+    curtain = base64.b64encode((root / "models/curtain.glb").read_bytes()).decode()
+    page = page.replace("/*curtain*/", (root / "curtain.js").read_text().replace(
+        "CURTAIN_FILE", "data:model/gltf-binary;base64," + curtain))
     page = page.replace("TUBE_PORTS", json.dumps(ports.tolist()))
     page = page.replace("CITY_MAPS", json.dumps(maps)).replace("TILE_COUNT", str(len(rows)))
     return page.replace("CITY_CATALOG", pack(raw))

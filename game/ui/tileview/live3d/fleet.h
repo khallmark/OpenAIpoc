@@ -38,6 +38,8 @@ class Fleet
 	bool draw(OASceneFrame &frame, const CityCamera &camera, const CityLight *light,
 	          const Ground &ground);
 	bool empty() const { return models.empty(); }
+	void drawCurtain(const OASceneFrame &frame, const CityCamera &camera,
+	                 const std::vector<City3D::Instance> &walls, const std::vector<int> &built);
 	static bool isGate(const OASceneObject &object);
 	// Draw the gates that draw() found, over the finished picture of the city. Its colour and
 	// depth are on the texture units of Air. See gates.cpp.
@@ -147,6 +149,7 @@ class Fleet
 	std::unordered_map<std::string, std::pair<int, std::map<int, std::pair<const Model *, int>>>>
 	    levels;
 	GLuint surface = 0, flat = 0, plain = 0;
+	GLuint curtain = 0, sections = 0;
 	// A dimension gate: its shapes in the order of GATE_PARTS, and what this frame shows of it.
 	static constexpr const char *GATE_PARTS[] = {"bubble", "pyramid", "edges", "cool", "hot"};
 	std::array<Model *, 5> gateParts{};

@@ -359,6 +359,17 @@ def main() -> int:
         places = (store(vertex.tobytes()), len(vertex),
                   store(index.astype("<u4").tobytes()), len(index), offset, 0)
         header.append(f"model effect:{name} " + " ".join(map(str, places)))
+    curtain = Glb(EFFECTS.with_name("curtain.glb"))
+    pictures = maps(curtain)
+    size = pictures["color"].width
+    pixels = store(paint_maps(pictures, size))
+    for name in ("straight", "bend"):
+        (primitive,) = next(m for m in curtain.json["meshes"] if m["name"] == name)["primitives"]
+        vertex = corners(curtain, primitive, np.eye(4))
+        index = curtain.array(primitive["indices"])
+        places = (store(vertex.tobytes()), len(vertex), store(index.astype("<u4").tobytes()),
+                  len(index), pixels, size)
+        header.append(f"model curtain:{name} " + " ".join(map(str, places)))
     gate = Glb(args.library / "dimension-gate.glb")
     pictures = maps(gate)
     size = pictures["color"].width

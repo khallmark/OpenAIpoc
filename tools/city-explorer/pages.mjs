@@ -7,6 +7,7 @@ import {decode as ground} from './ground/decode.js';
 import {repairStairs} from './ground/stairs.mjs';
 import {repairSlopes} from './ground/slopes.mjs';
 import {change,history} from './models/versions.mjs';
+import {cityParts} from './cityparts.js';
 
 // Build from the viewer sources and checked render files only. A
 // private offline page must never be an input to the Pages assembly step.
@@ -52,10 +53,27 @@ function addPage(path,html,title,description,alt){
 
 const sprites=spriteDirectory || await releaseScenes('viewer-assets-v1','city-sprites',
  'a7996f25b43267ab2f0c3adfa131dd01ecefc5444b6c7092443883a46e47eff9');
+// MPD3 drops model names. Match the actual packed corners of each cap once at
+// build time, ignoring atlas coordinates. The vent adds its blades after the cap.
+const caps=Array.from(cityParts([readFileSync(new URL('models/city-wall.glb',import.meta.url))]))
+ .filter(([name])=>name.endsWith('-top'));
+const wallShapes={};
 for(let i=1;i<=5;i++){
  const name=`city-${i}.bin`,data=readFileSync(join(scenes,name));
  const raw=gunzipSync(data,{maxOutputLength:96*1024*1024});
  const {instances,views}=decode(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
+ const tags=wallShapes[i]={};
+ for(const {vertices:v,id} of new Set(instances.map(item=>item.shape))){
+  for(const [name,quads] of caps){
+   if(v.length<48*quads.length)continue;
+   if(quads.every(({corners},q)=>corners.every((point,k)=>point.every((x,j)=>
+    Math.round(x*128)===128*v[48*q+[0,8,16,40][k]+j])))){
+    tags[id]=v.length>48*quads.length?'vent':name.split('-')[1];
+    break;
+   }
+  }
+ }
+ for(const kind of ['straight','bent','vent'])if(!Object.values(tags).includes(kind))throw Error(`Missing ${kind} wall in ${name}`);
  if(instances.length<1000)throw Error('Incomplete scene');
  console.log(`${name}: ${instances.length} placements, ${Object.keys(views).length} landmarks`);
  files.set(name,data);
@@ -165,7 +183,8 @@ for(const file of ['characters/three.module.min.js','characters/three.LICENSE.tx
  'vehicles/index.html','vehicles/loadouts.json','vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','ground/looks.js'])files.set(file,source(file));
 console.log(`Models: ${shelf.length} files, ${fitted.length} for fitted bodies, ${[...files.keys()].filter(f=>f.startsWith('models/first/')).length} earlier versions`);
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);
-let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js'))
+let page=source('explore.template').replace('/*private*/',()=>source('decode.js')+source('public.js').replace('WALL_SHAPES',JSON.stringify(wallShapes)))
+ .replace('/*curtain*/',()=>source('curtain.js').replace('CURTAIN_FILE','models/curtain.glb'))
  .replace('/*nav*/',()=>source('nav.js'))
  .replace('/*study*/',()=>source('study.js'))
  .replace('/*scene-light*/',"const {cityLight,nearbyGLSL,bindNearby}=await import('./scene-light.js');")
@@ -176,6 +195,7 @@ if(page.includes('data-only="'))throw Error('City page layout changed');
 if(alienPicture)page=page.replace('const alienPicture=false','const alienPicture=true');
 if(!sprites)page=page.replace(/<button id="(sprites|compare)"[^>]*>[^<]*<\/button\s*>/g,'');
 for(const name of ['geometry','lighting','renderer','craft','physics','flight','sprites','reflections','murk','storm','battle','portals','sites','camera'])page=page.replace(`/*${name}*/`,()=>source(`${name}.js`));
+files.set('models/curtain.glb',readFileSync(new URL('models/curtain.glb',import.meta.url)));
 if(/atob\(|CITY_CATALOG|CITY_MAPS|class="source"|\/\*private\*\//.test(page))throw Error('Unexpected source in public build');
 addPage('',page,'X-COM: Apocalypse | Explore Mega-Primus in 3D',
  'Fly a Hoverbike through Mega-Primus, follow the people tubes and explore all five city maps in your browser.',

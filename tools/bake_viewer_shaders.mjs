@@ -143,6 +143,8 @@ vec3 shelter(vec3 world,vec3 normal,out float outside){
         // The passes after the scene: reflections with rain and lightning, then the glow.
         [shaders.screenVertex, shaders.mirrorFragment] = pass('reflections.js', 'mirrors');
         [, shaders.glowFragment] = pass('renderer.js', 'glowProgram');
+        const curtain = readFileSync(join(root, 'curtain.js'), 'utf8').split('async function loadCurtain')[0];
+        [shaders.curtainVertex, shaders.curtainFragment] = Function(`${curtain}\nreturn curtainShaders`)()(project);
         // The dimension gate composes its shaders in a function. Run it up to its first draw.
         const linked = [];
         const nothing = {

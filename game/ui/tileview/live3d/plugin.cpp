@@ -146,6 +146,7 @@ void pave(CityMesh &mesh, std::vector<int> &owner)
 struct City
 {
 	CityMesh mesh;
+	std::vector<City3D::Instance> walls;
 	std::vector<int> owner;
 	up<CityLightMap> light;
 	up<Ground> ground;
@@ -238,6 +239,9 @@ struct View
 				               loadCityTiles(mesh, tiles.data(), lots.data(), int(lots.size() / 4));
 				               mesh.layout = layout;
 				               mesh.build();
+				               for (const auto &item : mesh.scene.instances)
+					               if (item.model->wall != City3D::Model::Wall::None)
+						               next->walls.push_back(item);
 				               cover(mesh);
 				               next->owner = owners(mesh);
 				               pave(mesh, next->owner);
@@ -413,6 +417,8 @@ struct View
 				lamp.ground = lamp.sky * .38f;
 			}
 			drawn = fleet->draw(frame, camera, dynamic ? &lamp : nullptr, *city->ground);
+			if (drawn && !city->walls.empty())
+				fleet->drawCurtain(frame, camera, city->walls, built);
 		};
 		bool finished = true;
 		const std::function<void(const std::array<unsigned, 3> &)> finish =
