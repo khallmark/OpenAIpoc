@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Battlescape · OpenApoc</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <header id="topbar">
@@ -66,7 +66,10 @@
       <button id="replay" title="Replay from the first shot (B)" disabled>Replay</button>
       <button id="intact" title="Restore the intact building" disabled>Reset</button>
       <select id="lineup" aria-label="Line-up" title="Stand the finished people or aliens on this floor" hidden>
-        <option value="">No line-up</option><option value="agent">People</option><option value="alien">Aliens</option>
+        <option value="">No line-up</option><option value="agent">People</option><option value="alien">Aliens</option><option value="everyone">Everyone</option>
+      </select>
+      <select id="dance" aria-label="Dance" hidden>
+        <option value="">Dance off</option>
       </select>
       <input id="clock" type="range" min="0" max="30" step="0.01" value="0" aria-label="Battle time" disabled>
       <output id="clockText"></output>

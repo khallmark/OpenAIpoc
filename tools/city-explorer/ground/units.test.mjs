@@ -3,6 +3,30 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {serve, launch, out} from '../audit/browser.mjs';
+import {danceBattle, finale} from './units.js';
+
+test('humans and aliens trade six-second turns before a shared victory freeze', () => {
+    assert.deepEqual(danceBattle(3, false), [['breakbeat', 3, 1]]);
+    assert.equal(danceBattle(3, true)[0][0], 'salute');
+    assert.deepEqual(danceBattle(9, true), [['power', 3, 1]]);
+    assert.equal(danceBattle(9, false)[0][0], 'salute');
+    for (const alien of [false, true]) {
+        assert.deepEqual(danceBattle(14, alien), [['victory', 1.5, 1]]);
+        assert.deepEqual(danceBattle(16, alien), danceBattle(0, alien));
+        for (const t of [6, 12, 16]) assert.equal(danceBattle(t, alien)[0][2], 1);
+        assert.deepEqual(danceBattle(15.875, alien).map(step => step[2]), [.5, .5]);
+    }
+});
+
+test('the alien wings mirror the salute, hit one pose for four beats and loop together', () => {
+    assert.deepEqual(finale(.5, true), [['salute', 1.5, 1]]);
+    assert.deepEqual(finale(.5, false), [['salute', .5, 1]]);
+    for (const left of [true, false]) {
+        for (const t of [3.5, 4, 5, 5.49]) assert.deepEqual(finale(t, left), [['victory', 1.5, 1]]);
+        assert.deepEqual(finale(6, left), finale(0, left));
+        for (const t of [1.875, 5.875]) assert.deepEqual(finale(t, left).map(step => step[2]), [.5, .5]);
+    }
+});
 
 // Runs in Chromium with the real files. `gate` decides what a GLB's request gets.
 async function scenario() {

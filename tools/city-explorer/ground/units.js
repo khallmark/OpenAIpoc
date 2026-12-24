@@ -12,6 +12,35 @@ const WORN = ['X-COM Agent (Human)', 'Megapol Body Armor', 'Marsec Body Unit', '
 // The default camera looks along this diagonal, so the line-up faces it.
 const YAW = Math.PI/4, TO_CAMERA = [Math.cos(YAW)*Math.cos(Math.PI/6), Math.sin(YAW)*Math.cos(Math.PI/6), Math.sin(Math.PI/6)/RISE];
 
+// Twelve beats at 120 bpm. The wings salute in opposite directions, then
+// everyone hits the same two hops and holds the big third accent for four beats.
+export function finale(seconds, left) {
+    const t = seconds % 6;
+    const salute = left ? 2 - t : t;
+    if (t < 1.75) return [['salute', salute, 1]];
+    if (t < 2) {
+        const weight = (t - 1.75)*4;
+        return [['salute', salute, 1-weight], ['victory', 0, weight]];
+    }
+    if (t < 5.5) return [['victory', Math.min(t-2, 1.5), 1]];
+    const weight = Math.max(0, (t-5.75)*4);
+    return [['victory', t-4, 1-weight], ['salute', 0, weight]];
+}
+
+// Two twelve-beat solos and eight beats together. Both sides pass through
+// the same cheering pose at each handoff, including the loop boundary.
+export function danceBattle(seconds, alien) {
+    const t = seconds % 16, together = t >= 12;
+    const cheer = ['salute', 1.5 - .1*Math.sin(4*Math.PI*t), 1];
+    if (!together && alien !== (t >= 6)) return [cheer];
+    const beat = t % 6, duration = together ? 4 : 6;
+    const weight = Math.min(1, 4*beat, 4*(duration-beat));
+    const lead = [together ? 'victory' : alien ? 'power' : 'breakbeat', together ? Math.min(beat, 1.5) : beat, weight];
+    if (weight === 1) return [lead];
+    cheer[2] = 1-weight;
+    return [cheer, lead];
+}
+
 // The frame's light is that of a sheltered room. Scale it as the scene shader
 // lights a floor at the same point: under the sky or a roof, in sun or shadow.
 const shelter = `
@@ -42,6 +71,7 @@ export async function openUnits(gl, redraw) {
     const [{T, load, bounds, steady}, {createPen}, rows] = await Promise.all([import('../models/stage.js'), import('../models/live.js'),
         fetch(`${LIBRARY}checklist.json`).then(r => r.ok ? r.json() : Promise.reject(Error(`Model checklist: ${r.status}`)))]);
     const finished = rows.filter(r => r.model && !['missing','blockout','no model needed'].includes(r.state));
+    const aliens = new Set(finished.filter(r => r.group==='aliens').flatMap(r => r.looks ?? [r.model]));
     const pen = createPen(gl, {project, finish, shelter});
     pen.use({});
     const program = gl.getParameter(gl.CURRENT_PROGRAM);
@@ -102,10 +132,10 @@ export async function openUnits(gl, redraw) {
 
     // Blend clips given as [name, seconds, weight]. Nothing carries over from
     // the last call, so scrubbing and replays give the same pose.
-    function pose(model, mix) {
+    function pose(model, mix, clips = model.clips) {
         model.mixer.stopAllAction();
         for (const [name, time, weight] of mix) {
-            const clip = model.clips.find(c => c.name===name) ?? model.clips[0];
+            const clip = clips.find(c => c.name===name) ?? clips[0];
             if (!clip || !weight) continue;
             const action = model.mixer.clipAction(clip).play();
             action.time = time % clip.duration;
@@ -231,19 +261,42 @@ export async function openUnits(gl, redraw) {
     }
 
     let cast = [], turn = 0;
+    // A linked model owns its loadout. Never attach equipment to the fight's cached units.
+    async function solo(params) {
+        const {attach, wear} = await import('../models/stage.js');
+        const read = (id, fitted = false) => {
+            if (!/^[\w.-]+$/.test(id)) throw Error('Invalid model name');
+            return load(id, `${LIBRARY}${fitted ? 'humans/' : ''}glb/`);
+        };
+        const id = params.get('dancer'), model = await read(id, id.includes('.') && !id.endsWith('.damaged'));
+        const {body, kind, slots} = model.info;
+        if (kind === 'agent') {
+            model.legs = params.get('legs') ?? undefined;
+            for (const part of ['helmet','body','left_arm','right_arm','legs']) {
+                const name = params.get(part);
+                if (name) wear(model, await read(body ? `${body}.${name}` : name, !!body), part);
+            }
+            if (params.has('weapon')) attach(model, 'grip_r', await read(params.get('weapon')), 'grip');
+        }
+        for (const slot of Object.keys(slots ?? {})) if (params.has(slot)) attach(model, slot, await read(params.get(slot)), 'mount');
+        return Object.assign(model, pen.upload(model.root));
+    }
     // Stand the line-up near a point: the largest first and the rest beside
     // it, across the screen. Returns what to frame and who found no room.
-    async function gather(kind, map, level, near) {
+    async function gather(kind, map, level, near, params) {
         const mine = ++turn;
         // Aliens on the shared skeleton are of the kind "agent", so the group
         // decides. The Overspawn is as large as a building and stays in the city.
-        const ids = new Set(finished.filter(r => ['agent','alien'].includes(r.kind) && (r.group==='aliens')===(kind==='alien') && r.build!=='city creature').flatMap(r => r.looks ?? [r.model])), models = [];
+        const ids = kind === 'solo' ? new Set(['solo']) : new Set(finished.filter(r =>
+            ['agent','alien'].includes(r.kind) && r.build!=='city creature' &&
+            (kind==='everyone' || (r.group==='aliens')===(kind==='alien'))).flatMap(r => r.looks ?? [r.model])), models = [];
         // The closest view shows ten pixels to a unit. Together, that much
         // detail is too much memory for a large group or a phone.
         const needed = Math.min(10, 160/ids.size) / (window.touchGPU ? 2 : 1);
         // One at a time, so only one is ever unpacked at full size.
         for (const id of ids) {
-            const model = await open(id, needed).catch(e => console.warn(`${id} is missing from the line-up.`, e));
+            if (kind === 'solo' && !guests.has(id)) guests.set(id, solo(params));
+            const model = kind === 'solo' ? await guests.get(id) : await open(id, needed).catch(e => console.warn(`${id} is missing from the line-up.`, e));
             if (mine !== turn) return null; // replaced or dismissed meanwhile
             if (model) models.push(model);
         }
@@ -253,10 +306,12 @@ export async function openUnits(gl, redraw) {
         const troupe = models.map(model => {
             pose(model, [['idle', 0, 1]]);
             const box = bounds(model.root), size = box.getSize(new T.Vector3()), {x, z} = box.getCenter(new T.Vector3());
-            return {model, size, offset: turned(x, z)};
+            const scale = kind === 'solo' && (!model.info.rig || model.id === 'overspawn') ? 18/Math.max(size.x, size.y, size.z) : 1;
+            return {model, size: size.multiplyScalar(scale), offset: turned(x*scale, z*scale), scale, lift: model.info.rig ? 0 : -box.min.y*scale/RISE};
         }).sort((a, b) => b.size.x*b.size.z - a.size.x*a.size.z);
         cast = [];
-        for (const {model, size, offset} of troupe) {
+        for (const {model, size, offset, scale, lift} of troupe) {
+            const alien = aliens.has(model.id);
             // Sample the footprint closely enough to touch every cell under it.
             // Corners alone miss a wall that a small unit straddles.
             const nx = Math.ceil(size.x/10)+1, nz = Math.ceil(size.z/10)+1, under = [];
@@ -265,6 +320,7 @@ export async function openUnits(gl, redraw) {
             for (let gy = 1; gy < floor.height*2; gy++) for (let gx = 1; gx < floor.width*2; gx++) {
                 const x = gx*12, y = gy*12, dx = x-near[0], dy = y-near[1];
                 let score = Math.hypot(dx*s-dy*c, 3*(dx*c+dy*s));
+                if (kind === 'everyone' && (dx*s-dy*c)*(alien ? 1 : -1) < 12) score += 180;
                 if (best && score >= best.score || !floor.clear([[gx>>1, gy>>1]])) continue;
                 const cells = [...new Set(under.map(([a, b]) => `${Math.floor((x+a)/24)},${Math.floor((y+b)/24)}`))];
                 if (cells.some(cell => taken.has(cell)) || !floor.clear(cells.map(cell => cell.split(',').map(Number)))) continue;
@@ -275,27 +331,52 @@ export async function openUnits(gl, redraw) {
                 if (!floor.seen([x+c*size.z*.45, y+s*size.z*.45, floor.z+1], TO_CAMERA)) score += 400;
                 if (!best || score < best.score) best = {score, x, y, cells, frame};
             }
-            if (!best) { missing.push(rows.find(r => (r.looks ?? [r.model]).includes(model.id)).name); continue; }
-            if (!cast.length) near = [best.x, best.y];
+            if (!best) { missing.push(rows.find(r => (r.looks ?? [r.model]).includes(model.id))?.name ?? model.id); continue; }
+            if (!cast.length && kind !== 'everyone') near = [best.x, best.y];
             best.cells.forEach(cell => taken.add(cell));
             const {x, y, frame} = best;
-            cast.push({model, frame, at: [x-offset[0], y-offset[1], floor.z], spot: [x, y, floor.z, Math.min(size.x, size.z)*.75]});
+            cast.push({model, alien, frame, scale, at: [x-offset[0], y-offset[1], floor.z+lift], spot: [x, y, floor.z, Math.min(size.x, size.z)*.75]});
         }
         const [l, r, b, t] = [0,1,2,3].map(i => Math[i%2 ? 'max' : 'min'](...cast.map(u => u.frame[i])));
+        for (const unit of cast) unit.left = unit.frame[0]+unit.frame[1] < l+r;
         return {missing, width: r-l, height: t-b, middle: [-(b+t)*c+(l+r)/2*s, -(b+t)*s-(l+r)/2*c, floor.z]};
     }
-    // Draw the line-up. Without a time, everyone holds the first frame.
+    let selection = 0, start, lead = '';
+    async function changeDance(name) {
+        const mine = ++selection, group = cast;
+        if (name) {
+            const {dances} = await import('../models/dances.js');
+            for (const {model} of group) {
+                if (mine !== selection || cast !== group) return;
+                model.dances ??= await dances(model, model.legs);
+            }
+        }
+        if (mine !== selection || group !== cast) return;
+        start = undefined;
+        for (const unit of group) unit.dance = name;
+    }
+    // Explicit playback can move the cast while reduced motion holds the scenery still.
     function parade(view, time) {
         if (!cast.length) return false;
         light(view);
-        cast.forEach(({model, at, spot}, i) => {
-            pose(model, [['idle', (time ?? 0)/1000 + (time==null ? 0 : i*1.3), 1]]);
+        const now = time ?? performance.now();
+        start ??= now;
+        const t = (now-start)/1000 % 16;
+        lead = cast[0].dance !== 'battle' ? '' : t < 6 ? 'Humans' : t < 12 ? 'Aliens' : 'Together';
+        cast.forEach(({model, at, spot, dance, scale, left, alien}, i) => {
+            const seconds = dance ? (now-start)/1000 : time == null ? 0 : time/1000 + i*1.3;
+            const mix = dance === 'battle' ? danceBattle(seconds, alien) :
+                dance === 'finale' ? finale(seconds, left) : [[dance || 'idle', seconds, 1]];
+            pose(model, mix, dance ? model.dances : model.clips);
             if (view.lampLit) pen.use({sceneLight: view.lampLit([at[0], at[1], at[2]+9])});
             veil(model, 1); // The firefight may have left it thin.
-            draw(model, stand(at, YAW));
+            const place = stand(at, YAW);
+            if (scale !== 1) place.scale(new T.Vector3(scale, scale, scale));
+            draw(model, place);
             view.spots.push(spot);
         });
         return true;
     }
-    return {muzzles, equip, has: icon => Boolean(stock.get(icon)), fight, gather, parade, dismiss: () => { cast = []; turn++; release(); }};
+    return {muzzles, equip, has: icon => Boolean(stock.get(icon)), fight, gather, changeDance, parade,
+        get lead() { return lead; }, dismiss: () => { cast = []; lead = ''; turn++; release(); }};
 }

@@ -370,6 +370,76 @@ async function openStage(t) {
   return import("./stage.js");
 }
 
+test("all selectable models play seven looping dances and restore their pose", async (t) => {
+  const { load, T, pose: stance, attach } = await openStage(t);
+  const { dances } = await import("./dances.js");
+  const { shelves } = await import("../ground/props/enhanced/index.js");
+  const rows = JSON.parse(readFileSync(new URL("checklist.json", import.meta.url)));
+  const roster = new Set([...rows.flatMap((r) => r.looks ?? [r.model]), ...shelves.flatMap(([, ids]) => ids)].filter(Boolean));
+  const damaged = [...roster].filter((id) => rows.some((r) => r.model === id && r.damaged)).map((id) => `${id}.damaged`);
+  const fitted = listed("humans/glb").filter((id) => !id.endsWith(".clips"));
+  t.diagnostic(`Entries: ${roster.size}, damaged variants: ${damaged.length}, fitted suits: ${fitted.length}`);
+  for (const id of [...roster, ...damaged, ...fitted]) {
+    const model = await load(id, fitted.includes(id) ? "humans/glb/" : "glb/");
+    const { root, info } = model, mixer = new T.AnimationMixer(root);
+    if (info.rig === "humanoid") {
+      attach(model, "grip_r", await load("m4000"), "grip");
+      stance(model, "walk", 0.36, "aim");
+    }
+    const clips = await dances(model);
+    assert.deepEqual(clips.map((c) => c.name).sort(), ["breakbeat", "power", "robot", "salute", "shuffle", "swing", "victory"], id);
+    for (const clip of clips) {
+      const label = `${id} ${clip.name}`;
+      assert.equal(clip.duration, ["power", "breakbeat"].includes(clip.name) ? 6 : 2, label);
+      const nodes = new Set(clip.tracks.map((track) => {
+        const name = track.name.split(".")[0], node = name ? root.getObjectByName(name) : root;
+        assert.ok(node, `${label}: ${name}`);
+        const n = track.getValueSize();
+        assert.deepEqual(track.values.slice(0, n), track.values.slice(-n), `${label}: ${track.name}`);
+        return node;
+      }));
+      const pose = () => [...nodes].flatMap((o) => [...o.position, ...o.quaternion, ...o.scale]);
+      const rest = pose();
+      mixer.clipAction(clip).play();
+      mixer.setTime(0);
+      const start = pose();
+      mixer.setTime(0.25);
+      assert.ok(pose().some((v, i) => Math.abs(v - start[i]) > 0.01), label);
+      if (info.rig === "humanoid") {
+        const feet = ["foot_l", "foot_r"].map((n) => root.getObjectByName(n));
+        mixer.setTime(0);
+        const planted = feet.map((o) => o.getWorldPosition(new T.Vector3()));
+        const position = (name) => root.getObjectByName(name).getWorldPosition(new T.Vector3());
+        let freeze;
+        for (let i = 1; i < clip.duration * 24; i++) {
+          mixer.setTime(i / 24);
+          if (clip.name === "power") {
+            if (i >= 66 && i <= 90) {
+              const head = position("head");
+              assert.ok(Math.hypot(head.x, head.z) < 0.01 && position("hips").y > head.y, `${label}: headspin ${i}`);
+            }
+            if (i >= 104 && i <= 124) {
+              const palm = position("hand_l");
+              assert.ok(Math.hypot(palm.x, palm.z) < 0.01 && Math.abs(palm.y) < 1.5 &&
+                position("head").y > palm.y && position("hips").y > position("head").y, `${label}: palm ${palm.toArray()}`);
+              freeze ??= pose();
+              assert.ok(pose().every((v, k) => Math.abs(v - freeze[k]) < 1e-5), `${label}: handstand ${i}`);
+            }
+          } else {
+            const drift = feet.map((o, k) => o.getWorldPosition(new T.Vector3()).distanceTo(planted[k]));
+            const kicking = clip.name === "shuffle" || clip.name === "breakbeat";
+            assert.ok((kicking ? Math.min(...drift) : Math.max(...drift)) < 0.01, `${label}: frame ${i}, drift ${drift}`);
+          }
+          const hand = root.getObjectByName("grip_r"), gun = hand.getObjectByName("grip");
+          assert.ok(hand.getWorldPosition(new T.Vector3()).distanceTo(gun.getWorldPosition(new T.Vector3())) < 0.001, label);
+        }
+      }
+      mixer.stopAllAction();
+      assert.deepEqual(pose(), rest, label);
+    }
+  }
+});
+
 test("a viewer loads the levels of every model", async (t) => {
   const { load } = await openStage(t);
   for (const folder of ["glb/", "humans/glb/"]) for (const [id, { kind, steps }] of all(fileURLToPath(new URL(folder, import.meta.url))).models) {

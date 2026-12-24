@@ -64,6 +64,10 @@
 !/models/*.html
 !/models/checklist.py
 !/models/compare.py
+!/models/dances.py
+!/models/dances/
+/models/dances/*
+!/models/dances/*.glb
 !/models/shots.py
 !/models/sprites.py
 !/models/tiers.py

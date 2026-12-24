@@ -31,6 +31,48 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
 | `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
 
+## Preview a dance
+
+In Models, choose **Dance** under View. **Isolate** hides the comparisons.
+Clear **Play** to freeze a frame, or choose **Off** to return to the previous
+pose. **View in scenery** opens the equipped model on a Battlescape floor.
+Rigid objects and the city-sized Overspawn are displayed as miniatures there.
+For a group, pick **People**, **Aliens** or **Everyone** in the Battlescape line-up.
+Try **Everyone → Break crew** for synchronized robot hits, low kickouts and a
+double spin. **Power moves** strings together windmills, a headspin and a
+one-handed freeze. Anchored creatures pulse and wave on the same beats.
+**Aliens → Victory finale** mirrors the two sides of the line-up,
+then holds the whole group in a victory pose for two seconds before looping.
+**Everyone → Humans vs aliens** gives humans (including civilians) six seconds
+of Break crew, then aliens answer with six seconds of Power moves. The other
+team cheers. Both teams finish together for four seconds. Use
+`LIVE3D_DANCE=battle` with the preview pack below for the same turns in place.
+A crowded floor can leave some units out.
+
+The Live3D battle renderer can preview the same loops on stationary, standing
+units at ease. Build a separate preview mod's pack from the repository root:
+
+```sh
+uv run tools/bake_battle_models.py --dances MOD_FOLDER/battle/models.dat
+```
+
+Launch the game with that Live3D mod and set `LIVE3D_DANCE=finale` for the
+six-second alien group routine. Rebuild older preview packs to include the
+alien roster. Aliens stay in their battle positions and join on the current
+beat when they come to rest. Humans keep their normal poses.
+
+For everyone including civilians, set `LIVE3D_DANCE` to `power`, `breakbeat`, `swing`, `shuffle`, `robot`,
+`victory` or `salute` in the game's environment. Relaunch with a
+different value to switch, or unset it for normal poses. This uses the battle
+clock, so pausing the battle pauses playback. Classic, city craft and loose
+items do not use this preview.
+
+To rebuild the separate animation GLBs, run
+`blender -b -t 2 --python-exit-code 1 -P dances.py` followed by
+`node ground-dances.mjs` in this directory. The second pass fits the power
+moves to the floor using the rendered skins. Shared rigs use a representative
+body, so hats, weapons and armour can extend through the floor.
+
 ## Build and check
 
 Blender 5.3.0 is required. A build is repeatable on the same machine and

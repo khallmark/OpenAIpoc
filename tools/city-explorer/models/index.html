@@ -38,6 +38,7 @@
   #selector input, #all { width: 100%; margin-bottom: .5rem; }
   nav h2, #controls h3, #gallery h2 { font-size: .8rem; margin: .8rem 0 .3rem; color: var(--soft); }
   #controls h3:first-child { margin-top: 0; }
+  #controls a { margin-left: .75rem; color: var(--warm); white-space: nowrap; }
   #controls p { margin: .5rem 0; color: var(--soft); font-size: .87rem; }
   nav button { display: block; width: 100%; text-align: left; margin-bottom: 2px; }
   nav small { float: right; color: var(--soft); }
@@ -155,6 +156,7 @@
 <script type="module">
 import { T, createStage, load, adapt, detail, play as start, release, attach, steady, wear, bounds, camera } from "./stage.js";
 import { oldVersions, hulls, align, drawOld } from "./old.js";
+import { dances, routines } from "./dances.js";
 import { openEffects } from "./effects.js";
 import { lab, trial, openLab } from "../vehicles/hull.js";
 import { shelves } from "../ground/props/enhanced/index.js";
@@ -348,12 +350,15 @@ async function build(mine) {
   if (lab) retouch();
   play();
   const box = bounds(model.root);
+  model.normalBox = box;
   fit(box);
   daylight();
   const { info } = model, size = box.getSize(new T.Vector3());
   versions = oldVersions(row, info);
   animate(model);
   options(info);
+  if (dance) await selectDance(dance, true);
+  if (mine !== job) return;
   work();
   tell("current", true, `${worn() ? `Fitted to the ${BODIES[worn()].toLowerCase()}. The other viewers still draw the shared body` : "What the viewers draw now"}. ${measure(size)}.`);
   if (state.shown.new) {
@@ -367,7 +372,7 @@ async function build(mine) {
         first = before;
         stage.pivot.add(first.root);
         if (lab) retouch();
-        play();
+        if (dance) start(first, state.clip, state.over); else play();
         const size = bounds(first.root).getSize(new T.Vector3());
         animate(first);
         work();
@@ -520,6 +525,47 @@ function drawSprite(eye, scale) {
   if (panes.sprite.note.textContent !== text) panes.sprite.note.textContent = text;
 }
 
+let dance = "", wasPlaying;
+async function selectDance(value, rebuilding = false) {
+  const item = model;
+  if (value && !item.dances) {
+    $("#dance").disabled = true;
+    try {
+      item.dances = await dances(item, state.parts.legs);
+    } catch (error) {
+      if (item !== model) return;
+      console.error(error);
+      value = "";
+    }
+    if (item !== model) return;
+  }
+  if (!dance) wasPlaying = state.play;
+  dance = value;
+  if (!dance) state.play = wasPlaying;
+  else if (!rebuilding) state.play = true;
+  // A separate mixer leaves even a paused, layered pose at the same frame.
+  item.danceMixer?.stopAllAction();
+  if (dance) {
+    const mixer = item.danceMixer ??= new T.AnimationMixer(item.root);
+    const clip = T.AnimationClip.findByName(item.dances, dance);
+    mixer.clipAction(clip).play();
+    // Frame the whole phrase once, so the camera never follows the bounce.
+    const box = new T.Box3();
+    for (let i = 0; i < 16; i++) {
+      mixer.setTime(i * clip.duration / 16);
+      box.union(bounds(item.root));
+    }
+    mixer.setTime(0);
+    fit(box);
+  } else {
+    fit(item.normalBox);
+    middle = bounds(item.root).getCenter(new T.Vector3());
+  }
+  options(item.info);
+  if (!item.dances) $("#dance").parentElement.after(make("p", { role: "alert", textContent: "Dance clips unavailable. Try again." }));
+  stale = true;
+}
+
 function play() {
   for (const m of [model, first]) {
     const clip = m?.clips.find((c) => c.name === state.clip) ?? m?.clips[0];
@@ -628,19 +674,32 @@ function options(info) {
   const drawings = pack?.models[state.id] ?? [];
   if (state.shown.sprite && drawings.length > 1) list.push(pick("view", "Sprite", [["", "Same pose as the model"], ...drawings.map((v) => [v.label, v.label])], state.view, (v) => { state.view = v; show(); }));
   if (state.shown.sprite && drawings.some((v) => Math.abs((v.px ?? 0) - UNITS) < 0.01)) list.push(tick("unscaled", "Sprite at its own size", state.unscaled, (v) => { state.unscaled = v; stale = true; }));
-  if (model?.clips.length) {
+  if (model) list.push(pick("dance", "Dance", [["", "Off"], ...routines], dance, selectDance));
+  if (model && dance) {
+    list.push(make("button", { textContent: "Isolate", title: "Show only the current model", onclick: () => {
+      for (const [key, pane] of Object.entries(panes)) pane.tick.querySelector("input").checked = state.shown[key] = key === "current";
+      arrange();
+      options(info);
+    } }));
+    const query = new URLSearchParams({ dancer: model.id, dance });
+    if (state.weapon && info.kind === "agent") query.set("weapon", state.weapon);
+    if (info.kind === "agent") for (const p of PARTS) if (state.parts[p] && state.parts[p] !== state.id) query.set(p, state.parts[p]);
+    for (const [i, name] of loadout()?.mounts ?? []) if (name && info.slots?.[socket(i)] && !info.hidden?.includes(socket(i))) query.set(socket(i), modelOf.get(name));
+    list.push(make("a", { textContent: "View in scenery ↗", href: `../ground/?${query}`, target: "_blank", rel: "noopener" }));
+  }
+  if (model?.clips.length && !dance) {
     const current = model.clips.some((c) => c.name === state.clip) ? state.clip : model.clips[0].name;
     state.clip = current;
     list.push(pick("clip", "Animation", model.clips.map((c) => [c.name, title(c.name)]), current, (v) => { state.clip = v; play(); sprite(job); }));
     if (model.upper.size) list.push(pick("over", "Upper body", [["", "Same animation"], ...model.clips.map((c) => [c.name, title(c.name)])], state.over, (v) => { state.over = v; play(); }));
-    list.push(tick("play", "Play", state.play, (v) => (state.play = v)));
   }
+  if (dance || model?.clips.length) list.push(tick("play", "Play", state.play, (v) => (state.play = v)));
   if (effects[0]) {
     const { has } = effects[0], now = (key) => (v) => { state[key] = v; if (!state.play) work(); };
     if (has.engine) list.push(pick("engine", "Engine", Object.keys(ENGINES).map((k) => [k, title(k)]), state.engine, now("engine")));
     if (has.weapon) list.push(tick("fire", "Fire", state.fire, (v) => { fired = 0; now("fire")(v); }));
     if (has.device) list.push(tick("active", "Devices switched on", state.active, now("active")));
-    if (!model.clips.length) list.push(tick("play", "Play", state.play, (v) => { state.play = v; if (!v) work(); }));
+    if (!model.clips.length && !dance) list.push(tick("play", "Play", state.play, (v) => { state.play = v; if (!v) work(); }));
   }
   const steps = levelsOf(model);
   if (steps.length > 1) list.push(pick("detail", "Detail", [["", "Follows the zoom"], ...steps.map((n, k) => [String(k), `${k ? `Level ${k}` : "Full"}: ${n.toLocaleString()} triangles`])], state.detail, (v) => { state.detail = v; stale = true; }));
@@ -835,12 +894,13 @@ stage.renderer.setAnimationLoop(() => {
   const ratio = Math.min(2, devicePixelRatio), { yaw, pitch } = state;
   if (canvas.width !== Math.floor(w * ratio) || canvas.height !== Math.floor(h * ratio)) { stage.renderer.setPixelRatio(ratio); stage.renderer.setSize(w, h, false); stale = true; }
   // Draw only when something moved: up to four views are a lot for a phone.
-  const moving = state.play && (model?.clips.length || effects.length), now = [yaw, pitch, state.zoom, ratio].join();
+  const moving = state.play && (dance || model?.clips.length || effects.length), now = [yaw, pitch, state.zoom, ratio].join();
   if (!moving && !stale && now === seen) return;
   seen = now;
   stale = false;
   if (moving) {
-    for (const m of [model, first]) if (m) { m.mixer.update(Math.min(dt, 0.1)); steady(m); }
+    if (dance) model?.danceMixer?.update(Math.min(dt, 0.1));
+    else for (const m of [model, first]) if (m) { m.mixer.update(Math.min(dt, 0.1)); steady(m); }
     work(Math.min(dt, 0.1));
     stale = false;
   }

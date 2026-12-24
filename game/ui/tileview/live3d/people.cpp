@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <boost/property_tree/json_parser.hpp>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/type_ptr.hpp>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 
@@ -26,6 +28,16 @@ constexpr float CONTACT_SHADOW = 6; // a sprite shape of ground/effects.js
 constexpr float VEILED = .22f;
 // The game stands units 1.5 texels above a tile's base; the drawn floors are 2 thick.
 constexpr float FLOOR = .5f;
+const char *const dance = std::getenv("LIVE3D_DANCE");
+const bool groupFinale = dance && !std::strcmp(dance, "finale");
+const bool danceBattle = dance && !std::strcmp(dance, "battle");
+
+bool atRest(const OABattleUnit &u)
+{
+	return u.body == OA_STANDING && u.nextBody == OA_STANDING && u.gait == OA_STILL &&
+	       u.hand == OA_AT_EASE && u.nextHand == OA_AT_EASE;
+}
+
 // The square around a lying body whose heights are known, in texels.
 constexpr int SPAN = 64;
 // A body this far above a unit's feet lies on another floor, not in its way.
@@ -126,6 +138,7 @@ People::People(const std::string &pack) : file(pack, std::ios::binary)
 		model.kind = entry.get<std::string>("kind");
 		model.art = entry.get<std::string>("art");
 		model.humanoid = entry.get<std::string>("rig") == "humanoid";
+		model.alienFinale = entry.get<bool>("alienFinale", false);
 		model.hands = entry.get<int>("hands");
 		for (const auto &node : entry.get_child("nodes"))
 		{
@@ -804,7 +817,23 @@ bool People::item(const char *type, const glm::mat4 &place, float opacity)
 	return true;
 }
 
-bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds, GroundFx &fx)
+// Match ground/units.js: mirrored salutes, two hops and a four-beat freeze.
+std::vector<People::Step> People::finale(double seconds, bool left)
+{
+	const float t = std::fmod(seconds, 6.);
+	if (t < 2)
+	{
+		const float blend = std::max(0.f, (t - 1.75f) * 4);
+		return {{"salute", left ? 2 - t : t, 1 - blend}, {"victory", 0, blend}};
+	}
+	if (t < 5.5f)
+		return {{"victory", std::min(t - 2, 1.5f), 1}};
+	const float blend = std::max(0.f, (t - 5.75f) * 4);
+	return {{"victory", t - 4, 1 - blend}, {"salute", 0, blend}};
+}
+
+bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds, GroundFx &fx,
+                    bool leftWing)
 {
 	const auto [body, worn] = outfit(u);
 	if (!body || !load(*body))
@@ -868,9 +897,45 @@ bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds,
 			}
 			return top * afoot;
 		};
-	const auto pose =
-	    this->pose(*body, steps(u, *body, hands, seconds),
-	               raised ? std::clamp(u.aim, -.6f, .6f) : 0, left, under, share(u, low));
+	// Preview only at rest. The weapon follows the grip, but the off hand dances freely.
+	auto motion = steps(u, *body, hands, seconds);
+	if (dance && atRest(u))
+	{
+		if (groupFinale && body->alienFinale && clip(*body, "salute") && clip(*body, "victory"))
+		{
+			motion = finale(seconds, leftWing);
+			left = nullptr;
+		}
+		else if (danceBattle && clip(*body, "salute") && clip(*body, "victory") &&
+		         clip(*body, body->alienFinale ? "power" : "breakbeat"))
+		{
+			// Match the Battlescape viewer's two six-second turns and joint finish.
+			const float t = std::fmod(seconds, 16.);
+			const bool together = t >= 12;
+			const float local = std::fmod(t, 6.f);
+			const float duration = together ? 4.f : 6.f;
+			const float weight = together || body->alienFinale == (t >= 6)
+			                         ? std::min({1.f, 4 * local, 4 * (duration - local)})
+			                         : 0.f;
+			motion = {{"salute", 1.5f - .1f * std::sin(12.566371f * t), 1 - weight},
+			          {together            ? "victory"
+			           : body->alienFinale ? "power"
+			                               : "breakbeat",
+			           together ? std::min(local, 1.5f) : local, weight}};
+			left = nullptr;
+		}
+		else if (const auto *loop = clip(*body, dance);
+		         loop && (!std::strcmp(dance, "swing") || !std::strcmp(dance, "shuffle") ||
+		                  !std::strcmp(dance, "robot") || !std::strcmp(dance, "victory") ||
+		                  !std::strcmp(dance, "salute") || !std::strcmp(dance, "breakbeat") ||
+		                  !std::strcmp(dance, "power")))
+		{
+			motion = {{dance, float(std::fmod(seconds, loop->duration)), 1, false}};
+			left = nullptr;
+		}
+	}
+	const auto pose = this->pose(*body, motion, raised ? std::clamp(u.aim, -.6f, .6f) : 0, left,
+	                             under, share(u, low));
 	if (body->humanoid)
 		for (int i = 0; i < 5; i++)
 		{
@@ -945,17 +1010,30 @@ bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> si
 	// A unit of the library is as long as a texel of the map.
 	for (auto &[id, model] : models)
 		model.level = chooseLevel(model.errors, camera.zoom, model.level);
+	// Split the cast along the projected screen axis, independent of unit order.
+	auto side = [&](const OABattleUnit &u) { return b * u.position[0] - a * u.position[1]; };
+	float first = std::numeric_limits<float>::max(), last = -first;
 	lying.clear();
 	for (int i = 0; i < frame.unitCount; i++)
 	{
 		const auto &u = frame.units[i];
 		const auto wears = outfit(u);
+		if (groupFinale && wears.body && wears.body->alienFinale && atRest(u))
+		{
+			first = std::min(first, side(u));
+			last = std::max(last, side(u));
+		}
 		if (share(u, down) <= 0 || !wears.body)
 			continue;
 		const float base = u.position[2] + FLOOR, feet[3]{u.position[0], u.position[1], base};
 		lying.push_back({&u, &relief(u, wears), glm::inverse(stand(feet, u.facing - float(M_PI_2))),
 		                 base, share(u, down)});
 	}
+	auto drawUnit = [&](OABattleUnit &u, GroundFx &effects)
+	{
+		return person(u, camera, frame.seconds, effects,
+		              groupFinale && side(u) < (first + last) / 2);
+	};
 	glEnable(GL_DEPTH_TEST);
 	glDepthMask(GL_TRUE);
 	glDisable(GL_BLEND);
@@ -966,7 +1044,7 @@ bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> si
 		GroundFx shadows;
 		for (int i = 0; i < frame.unitCount; i++)
 			if (frame.units[i].lift)
-				person(frame.units[i], camera, frame.seconds, shadows);
+				drawUnit(frame.units[i], shadows);
 		glDepthFunc(GL_LESS);
 		return glGetError() == GL_NO_ERROR;
 	}
@@ -980,8 +1058,7 @@ bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> si
 		item.drawn = this->item(item.type, place, 1) ? OA_DRAWN_MODEL : OA_NOT_DRAWN;
 	}
 	for (int i = 0; i < frame.unitCount; i++)
-		frame.units[i].drawn =
-		    person(frame.units[i], camera, frame.seconds, fx) ? OA_DRAWN_MODEL : OA_NOT_DRAWN;
+		frame.units[i].drawn = drawUnit(frame.units[i], fx) ? OA_DRAWN_MODEL : OA_NOT_DRAWN;
 	return glGetError() == GL_NO_ERROR;
 }
 } // namespace OpenApoc

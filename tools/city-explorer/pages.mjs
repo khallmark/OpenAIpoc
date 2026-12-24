@@ -168,6 +168,8 @@ for(const file of ['legacy-weapons.glb','legacy-craft.glb','effects.glb'])files.
 for(const file of ['index.html','stage.js','live.js','tiers.js','effects.js','old.js','old-craft.js','spec.json','checklist.json',...readdirSync(new URL('models/vendor/',import.meta.url)).map(f=>'vendor/'+f)])files.set('models/'+file,source('models/'+file));
 for(const file of readdirSync(new URL('models/shots/',import.meta.url)).filter(f=>f.endsWith('.webp')))files.set('models/shots/'+file,readFileSync(new URL('models/shots/'+file,import.meta.url)));
 for(const file of shelf)files.set('models/glb/'+file,readFileSync(new URL('models/glb/'+file,import.meta.url)));
+files.set('models/dances.js',source('models/dances.js'));
+for(const file of readdirSync(new URL('models/dances/',import.meta.url)).filter(f=>f.endsWith('.glb')))files.set('models/dances/'+file,readFileSync(new URL('models/dances/'+file,import.meta.url)));
 // The suits cut to ten bodies. The page fetches one only when its wearer is chosen.
 const fitted=readdirSync(new URL('models/humans/glb/',import.meta.url)).filter(f=>f.endsWith('.glb'));
 for(const file of fitted)files.set('models/humans/glb/'+file,readFileSync(new URL('models/humans/glb/'+file,import.meta.url)));

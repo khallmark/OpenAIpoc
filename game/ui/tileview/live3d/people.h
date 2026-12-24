@@ -71,6 +71,7 @@ class People
 	{
 		std::string id, kind, art;
 		bool humanoid = false;
+		bool alienFinale = false;
 		int hands = 1;
 		std::vector<Node> nodes;
 		std::vector<Skin> skins;
@@ -137,7 +138,9 @@ class People
 	const Relief &relief(const OABattleUnit &unit, const Outfit &outfit);
 	void render(Model &model, const Pose &pose, const glm::mat4 &place, float opacity,
 	            const char *only = nullptr, const Model *wearer = nullptr);
-	bool person(OABattleUnit &unit, const GroundCamera &camera, double seconds, GroundFx &fx);
+	static std::vector<Step> finale(double seconds, bool left);
+	bool person(OABattleUnit &unit, const GroundCamera &camera, double seconds, GroundFx &fx,
+	            bool leftWing);
 	bool item(const char *type, const glm::mat4 &place, float opacity);
 };
 } // namespace OpenApoc
