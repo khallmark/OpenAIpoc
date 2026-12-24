@@ -1,0 +1,113 @@
+#include "framework/frameschedule.h"
+#include "game/state/battle/battle.h"
+#include "game/state/battle/battledoor.h"
+#include "game/state/battle/battleexplosion.h"
+#include "game/state/battle/battlehazard.h"
+#include "game/state/battle/battlescanner.h"
+#include "game/state/battle/battleunit.h"
+#include "game/state/gamestate.h"
+#include "game/state/shared/projectile.h"
+#include "game/state/tilemap/tilemap.h"
+#include "game/state/tilemap/tileobject_projectile.h"
+
+using namespace OpenApoc;
+
+// Run the real battle update with no combatants, advancing only at simulation deadlines.
+static bool checkMissionDelay(int rate, unsigned speed)
+{
+	GameState state;
+	auto battle = mksp<Battle>();
+	battle->map.reset(new TileMap({1, 1, 1}, VELOCITY_SCALE_BATTLE, {24, 24, 20}, {}));
+	state.current_battle = battle;
+	battle->missionEndTimer = 1;
+	FrameSchedule schedule({}, FrameSchedule::originalRate, rate);
+	unsigned draws = 0;
+	while (battle->missionEndTimer <= TICKS_PER_TURN && state.gameTime.getTicks() <= 576)
+	{
+		const auto work = schedule.advance(schedule.nextDeadline());
+		if (work.simulate)
+			state.update(speed);
+		draws += work.render;
+	}
+	state.current_battle.reset();
+	// AI thinks every 36 ticks at the start of the step, before the clock advances.
+	return battle->missionEndTimer == 577 && state.gameTime.getTicks() == 576 && draws > 0 &&
+	       battle->aiBlock.ticksLastThink == 540;
+}
+
+static bool checkBattleTimers()
+{
+	GameState state;
+	auto battle = mksp<Battle>();
+	state.current_battle = battle;
+	battle->map.reset(new TileMap({3, 1, 1}, VELOCITY_SCALE_BATTLE, {24, 24, 20},
+	                              {{TileObject::Type::Projectile}}));
+	auto shot = mksp<Projectile>();
+	shot->position = shot->previousPosition = {0.5f, 0.5f, 0.5f};
+	shot->spritePositions.push_back(shot->position);
+	shot->sprite_distance = 0.25f;
+	shot->tail_length = 4;
+	shot->velocity = {9, 0, 0};
+	shot->lifetime = 10;
+	shot->delay_ticks_remaining = 3;
+	battle->map->addObjectToMap(shot);
+	battle->projectiles.insert(shot);
+	auto hazard = mksp<BattleHazard>();
+	hazard->ticksUntilVisible = 5;
+	battle->hazards.insert(hazard);
+	auto blast = mksp<BattleExplosion>();
+	blast->ticksUntilExpansion = 8;
+	battle->explosions.insert(blast);
+
+	// Six ticks in two batches: three ticks of flight at 1/4 tile per tick.
+	state.update(2);
+	state.update(4);
+	shot->tileObject->removeFromMap();
+	shot->tileObject.reset();
+	state.current_battle.reset();
+	return shot->position.x == 1.25f && shot->delay_ticks_remaining == 0 &&
+	       hazard->ticksUntilVisible == 0 && hazard->nextUpdateTicksAccumulated == 6 &&
+	       blast->ticksUntilExpansion == 2;
+}
+
+int main()
+{
+	GameTime clock(143);
+	if (clock.addTicks(0) || clock.secondPassed() || clock.addTicks(1) != 1 ||
+	    !clock.secondPassed())
+		return 1;
+	if (clock.addTicks(1) || !clock.secondPassed() || clock.fiveMinutesPassed())
+		return 2;
+	clock.clearFlags();
+	if (clock.secondPassed() || clock.addTicks(43200 - 145) != 299 || !clock.fiveMinutesPassed())
+		return 3;
+	if (clock.addTicks(TURBO_TICKS) != 300 || clock.hourPassed())
+		return 4;
+	clock = GameTime(6 * TICKS_PER_DAY - 1);
+	clock.addTicks(1);
+	if (!clock.weekPassed() || !clock.dayPassed() || !clock.hourPassed() ||
+	    !clock.fiveMinutesPassed() || !clock.secondPassed())
+		return 5;
+	clock.clearFlags();
+	clock.addTicks(TICKS_PER_DAY);
+	if (!clock.dayPassed() || clock.weekPassed())
+		return 6;
+	clock.addTicks(7 * TICKS_PER_DAY);
+	if (!clock.weekPassed())
+		return 7;
+	for (int rate : {15, 60, 144})
+		for (unsigned speed : {1, 2, 4})
+			if (!checkMissionDelay(rate, speed))
+				return 8;
+
+	GameState state;
+	Battle battle;
+	battle.participants.emplace_back(&state, "ORG_PLAYER");
+	battle.updateTB(state, 4);
+	if (battle.ticksWithoutAction != 4 ||
+	    battle.ticksWithoutSeenAction[battle.participants.front()] != 4)
+		return 9;
+	if (!checkBattleTimers())
+		return 10;
+	return 0;
+}

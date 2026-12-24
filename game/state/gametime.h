@@ -6,6 +6,7 @@
 namespace OpenApoc
 {
 
+// The original clock wraps at 36. Saved game time uses four subdivisions per original tick.
 static constexpr unsigned VANILLA_TICKS_PER_SECOND = 36;
 static constexpr unsigned TICKS_MULTIPLIER = 4;
 static constexpr unsigned TICKS_PER_SECOND = VANILLA_TICKS_PER_SECOND * TICKS_MULTIPLIER;
@@ -28,7 +29,8 @@ class GameTime
 	GameTime() = default;
 	GameTime(uint64_t ticks);
 
-	void addTicks(uint64_t ticks);
+	// Returns the number of whole-second boundaries crossed, including the endpoint.
+	uint64_t addTicks(uint64_t ticks);
 
 	unsigned int getHours() const;
 

@@ -1208,7 +1208,7 @@ void GameState::update(unsigned int ticks)
 
 		cleanUpDeathNote();
 
-		gameTime.addTicks(ticks);
+		const auto seconds = gameTime.addTicks(ticks);
 
 		if (gameTime.getTicks() > nextInvasion)
 		{
@@ -1216,7 +1216,7 @@ void GameState::update(unsigned int ticks)
 		}
 		if (gameTime.secondPassed())
 		{
-			this->updateEndOfSecond();
+			this->updateEndOfSecond(seconds);
 		}
 		if (gameTime.fiveMinutesPassed())
 		{
@@ -1242,8 +1242,9 @@ void GameState::update(unsigned int ticks)
 	}
 }
 
-void GameState::updateEndOfSecond()
+void GameState::updateEndOfSecond(unsigned seconds)
 {
+	// Cargo and idle orders inspect the final state once. Only fuel accrues per elapsed second.
 	for (auto &b : current_city->buildings)
 	{
 		b->updateCargo(*this);
@@ -1252,7 +1253,7 @@ void GameState::updateEndOfSecond()
 	{
 		if (v.second->city == current_city)
 		{
-			v.second->updateEachSecond(*this);
+			v.second->updateEachSecond(*this, seconds);
 		}
 	}
 	for (auto &a : this->agents)

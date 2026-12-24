@@ -3601,7 +3601,7 @@ void BattleUnit::updateAttacking(GameState &state, unsigned int ticks)
 		// Decrement timer for residual aiming
 		if (residual_aiming_ticks_remaining > 0)
 		{
-			residual_aiming_ticks_remaining -= ticks;
+			residual_aiming_ticks_remaining -= std::min(residual_aiming_ticks_remaining, ticks);
 		}
 		else if (canHandStateChange(HandState::AtEase))
 		{

@@ -53,7 +53,6 @@ class BuildingFunction;
 class UFOMissionPreference;
 
 static const int MAX_MESSAGES = 50;
-static const unsigned ORIGINAL_TICKS = 36;
 static const bool UPDATE_EVERY_TICK = false;
 
 class GameScore
@@ -266,7 +265,7 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void updateBeforeBattle();
 	void updateAfterBattle();
 
-	void updateEndOfSecond();
+	void updateEndOfSecond(unsigned seconds);
 	void updateEndOfFiveMinutes();
 	void updateEndOfHour();
 	void updateEndOfDay();

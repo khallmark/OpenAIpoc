@@ -228,39 +228,20 @@ void GameTime::clearFlags()
 	weekPassedFlag = false;
 }
 
-void GameTime::addTicks(uint64_t ticks)
+uint64_t GameTime::addTicks(uint64_t elapsed)
 {
-	this->ticks += ticks;
-	uint64_t secondTicks = this->ticks % (TICKS_PER_SECOND);
-	uint64_t fiveMinutesTicks = this->ticks % (5 * TICKS_PER_MINUTE);
-	if (fiveMinutesTicks < ticks)
-	{
-		secondPassedFlag = true;
-		fiveMinutesPassedFlag = true;
-		uint64_t hourTicks = this->ticks % TICKS_PER_HOUR;
-		if (hourTicks < ticks)
-		{
-			hourPassedFlag = true;
-			uint64_t dayTicks = this->ticks % TICKS_PER_DAY;
-			if (dayTicks < ticks)
-			{
-				uint64_t days = this->ticks / TICKS_PER_DAY;
-				dayPassedFlag = true;
-				// game starts on Tuesday, so week rolls on day 6
-				if (days % 7 == 6)
-				{
-					weekPassedFlag = true;
-				}
-			}
-		}
-	}
-	else
-	{
-		if (secondTicks < ticks)
-		{
-			secondPassedFlag = true;
-		}
-	}
+	const auto before = ticks;
+	ticks += elapsed;
+	const auto seconds = ticks / TICKS_PER_SECOND - before / TICKS_PER_SECOND;
+	secondPassedFlag |= seconds != 0;
+	fiveMinutesPassedFlag |= ticks / TURBO_TICKS != before / TURBO_TICKS;
+	hourPassedFlag |= ticks / TICKS_PER_HOUR != before / TICKS_PER_HOUR;
+	const auto oldDay = before / TICKS_PER_DAY;
+	const auto newDay = ticks / TICKS_PER_DAY;
+	dayPassedFlag |= newDay != oldDay;
+	// Day zero is Tuesday. The first Monday starts after six days.
+	weekPassedFlag |= (newDay + 1) / 7 != (oldDay + 1) / 7;
+	return seconds;
 }
 
 GameTime GameTime::midday() { return GameTime(TICKS_PER_HOUR * 12); }

@@ -2264,7 +2264,7 @@ void Vehicle::update(GameState &state, unsigned int ticks)
 	manualFire = false;
 }
 
-void Vehicle::updateEachSecond(GameState &state)
+void Vehicle::updateEachSecond(GameState &state, unsigned seconds)
 {
 	// Consume fuel if out in city
 	if (tileObject && !crashed && !falling && !sliding)
@@ -2273,9 +2273,9 @@ void Vehicle::updateEachSecond(GameState &state)
 		// Only the player's vehicles use fuel, as only they are refuelled
 		if (owner == state.getPlayer() && (!this->isIdle() || !this->type->isGround()))
 		{
-			fuelSpentTicks += FUEL_TICKS_PER_SECOND;
+			fuelSpentTicks += seconds * TICKS_PER_SECOND;
 		}
-		if (fuelSpentTicks > FUEL_TICKS_PER_UNIT)
+		while (fuelSpentTicks >= FUEL_TICKS_PER_UNIT)
 		{
 			fuelSpentTicks -= FUEL_TICKS_PER_UNIT;
 			sp<VEquipment> engine = getEngine();
@@ -2323,6 +2323,7 @@ void Vehicle::updateEachSecond(GameState &state)
 						}
 						die(state, true);
 					}
+					break;
 				}
 			}
 		}
