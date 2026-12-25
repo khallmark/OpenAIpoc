@@ -1,7 +1,11 @@
 #include "framework/configfile.h"
 #include "framework/logger.h"
+#include "game/state/city/vehicle.h"
+#include "game/state/gamestate.h"
+#include "game/state/rules/city/vehicletype.h"
 #include "game/state/tilemap/collision.h"
 #include "game/state/tilemap/tilemap.h"
+#include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/voxel.h"
 #include <array>
 #include <utility>
@@ -53,6 +57,29 @@ static void test_collision(const TileMap &map, Vec3<float> line_start, Vec3<floa
 	}
 }
 
+// A craft outside the map is kept in the nearest tile inside it, so a shot through that tile
+// looks for the craft's voxels at negative indices. That has to be a miss.
+static void test_craft_outside_map(TileMap &map, sp<VoxelMap> voxels)
+{
+	GameState state;
+	auto type = mksp<VehicleType>();
+	type->size[0.0f] = {1, 1, 1};
+	type->voxelMaps[0.0f] = type->voxelMapsLOS[0.0f] = {voxels};
+	state.vehicle_types["VEHICLETYPE_TEST"] = type;
+	auto craft = mksp<Vehicle>();
+	craft->type = {&state, "VEHICLETYPE_TEST"};
+	craft->position = {50.5, 50.5, 5.5};
+	map.addObjectToMap(state, craft);
+	test_collision(map, {48.5, 50.5, 5.5}, {52.5, 50.5, 5.5}, craft->tileObject);
+	craft->setPosition({50.5, 50.5, 12.5});
+	test_collision(map, {48.5, 50.5, 9.5}, {52.5, 50.5, 9.5}, nullptr);
+	craft->setPosition({102.5, 50.5, 5.5});
+	test_collision(map, {99.5, 48.5, 5.5}, {99.5, 52.5, 5.5}, nullptr);
+	craft->setPosition({50.5, 102.5, 5.5});
+	test_collision(map, {48.5, 99.5, 5.5}, {52.5, 99.5, 5.5}, nullptr);
+	craft->tileObject->removeFromMap();
+}
+
 int main(int argc, char **argv)
 {
 	if (config().parseOptions(argc, argv))
@@ -76,7 +103,10 @@ int main(int argc, char **argv)
 	}
 
 	// LayerMap is only used for drawing
-	TileMap map{{100, 100, 10}, {1, 1, 1}, {32, 32, 16}, {{TileObject::Type::Scenery}}};
+	TileMap map{{100, 100, 10},
+	            {1, 1, 1},
+	            {32, 32, 16},
+	            {{TileObject::Type::Scenery, TileObject::Type::Vehicle}}};
 
 	// Spawn some objects
 	std::vector<std::pair<Vec3<float>, sp<TileObject>>> objects = {
@@ -122,6 +152,7 @@ int main(int argc, char **argv)
 	{
 		test_collision(map, collision.first[0], collision.first[1], collision.second);
 	}
+	test_craft_outside_map(map, filled_tilemap_32_32_16);
 
 	return EXIT_SUCCESS;
 }
