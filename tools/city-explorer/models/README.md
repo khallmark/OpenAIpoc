@@ -236,6 +236,9 @@ pull requests and Pages.
 - **Blood:** models leave it out. The sprites of a falling and dead Queenspawn
   include a purple pool on the floor, which a viewer has to draw itself.
 - **Damage:** a second file named `<model>.damaged` with the same sockets.
+- **Turning parts:** the Ground viewer turns a prop's node called `spin` about its
+  origin and the way it faces. A prop has at most one, such as the blades of a desk
+  fan. Native battles draw it standing still.
 - **Names:** no spaces, `.`, `[`, `]`, `:` or `/` in node names; three.js
   changes them.
 - **Closed parts:** faces point outwards. The validator checks every closed
