@@ -1508,6 +1508,11 @@ void main(){
 				return false;
 		}
 		glActiveTexture(GL_TEXTURE0);
+		for (auto p : {nearest, fallen, solid, veil, caster, holed, program})
+		{
+			glUseProgram(p);
+			glUniform1i(glGetUniformLocation(p, "surrounded"), true);
+		}
 		// Cast the shadows again.
 		sunDirection = landDirection = INFINITY;
 		return glGetError() == GL_NO_ERROR;
