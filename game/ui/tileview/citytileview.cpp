@@ -382,13 +382,13 @@ void CityTileView::render()
 	// Follow the window and move the camera on every drawn frame: drawing happens while the
 	// window is being resized and under open dialogs, when update() does not run.
 	refreshDisplaySize();
+	const auto before = centerPos;
 	if (scene3d)
 		applyOrbit();
 	else
 		zoomBy = 1;
-	const auto before = centerPos;
 	applyScrolling();
-	// The land goes on around the city in 3D, but scrolling stops when its edge is in the middle.
+	// The land goes on around the city in 3D, but scrolling and zooming stop near its edge.
 	// Following or jumping to something may still lead further out, and back from there.
 	if (scene3d && state.current_city.id == "CITYMAP_HUMAN")
 		for (int axis : {0, 1})
