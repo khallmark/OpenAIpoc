@@ -867,9 +867,9 @@ struct CityGL::State : ExplorerGL
 		}
 		const bool local = light && area.right - area.left + 200 + ceiling * 2.1 < span - 4 &&
 		                   area.bottom - area.top + 200 + ceiling * .53 < span - 4;
-		const bool turned =
-		    light ? !(std::abs(direction - sunDirection) < .002f) : !std::isnan(sunDirection);
-		if (turned || local != sunLocal ||
+		const auto turned = [&](float from)
+		{ return light ? !(std::abs(direction - from) < .002f) : !std::isnan(from); };
+		if (turned(sunDirection) || local != sunLocal ||
 		    (local && (area.left < sunArea.left || area.top < sunArea.top ||
 		               area.right > sunArea.right || area.bottom > sunArea.bottom)))
 		{
@@ -896,8 +896,11 @@ struct CityGL::State : ExplorerGL
 #ifdef CITY_DEPTH
 			glUseProgram(solid);
 			glUniform3f(glGetUniformLocation(solid, "toSun"), toSun.x, toSun.y, toSun.z);
-			if (turned)
+			if (toronto && turned(landDirection))
+			{
 				shadeLand(Vec3<double>(toSun));
+				landDirection = direction;
+			}
 #endif
 			// Casters outside the view reach into it by their height along the light.
 			const double dx = ceiling * toSun.x, dy = ceiling * toSun.y;
@@ -1427,6 +1430,7 @@ void main(){
 
 	// The land around the city, see wasteland.js.
 	const Toronto *toronto = nullptr;
+	float landDirection = INFINITY; // of the sun in landShadow, as sunDirection
 	struct Ruins
 	{
 		GLuint array = 0, data = 0;
@@ -1505,7 +1509,7 @@ void main(){
 		}
 		glActiveTexture(GL_TEXTURE0);
 		// Cast the shadows again.
-		sunDirection = INFINITY;
+		sunDirection = landDirection = INFINITY;
 		return glGetError() == GL_NO_ERROR;
 	}
 	// Leave out the walls that face away. Broken ones are a little askew.
@@ -1539,8 +1543,6 @@ void main(){
 	static constexpr int landShadows = 4096;
 	void shadeLand(Vec3<double> toSun)
 	{
-		if (!toronto)
-			return;
 		glActiveTexture(GL_TEXTURE15);
 		glBindTexture(GL_TEXTURE_2D, 0);
 		glBindFramebuffer(GL_FRAMEBUFFER, landFrame);
