@@ -210,7 +210,8 @@ export function bodyOf({model,family,span,tile,mirrored,...copy}, level=0) {
     // A turn leaves tiny errors that would push a face on a tile's edge out of it.
     const snap=v=>Math.round(v*1e6)/1e6;
     let faces=modelFaces(model,family.exchange,level).map(face=>({...face,corners:face.corners.map(({at:[x,y,z],normal,uv})=>
-        ({at:move([x,y,z/tall]).map(snap),normal:turn(normal),uv}))}));
+        ({at:move([x,y,z/tall]).map(snap),normal:turn(normal),uv})),
+        ...(face.spin && {spin:{pivot:move(face.spin.pivot.map((v,k)=>k===2 ? v/tall : v)),axis:turn(face.spin.axis),rate:1.6}})}));
     if (tile) faces=faces.flatMap(face=>{
         let poly=face.corners.map(({at,normal,uv})=>[...at,...normal,...uv]);
         for (let axis=0;axis<3 && poly.length;axis++) {

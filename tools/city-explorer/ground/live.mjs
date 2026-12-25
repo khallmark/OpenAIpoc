@@ -36,7 +36,7 @@ globalThis.OffscreenCanvas = class {
             ({width, height, data: new Uint8ClampedArray(4 * width * height)})};
     }
 };
-const {failed} = await loadModels(modelsOf(pack.id), inks, {get: async id => {
+const {failed} = await loadModels(modelsOf(pack.id), inks, {spins: false, get: async id => {
     const file = readFileSync(new URL(`../models/glb/${id}.glb`, import.meta.url));
     return file.buffer.slice(file.byteOffset, file.byteOffset + file.length);
 }});

@@ -105,12 +105,15 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
     const span=[w,d,h+rises];
     const whole=parts ? shade(parts,{name,yaw,span}) : [];
     if (bodies) {
-        // What stands still joins the first part. Its screens, lamps and clear
-        // panes follow, and have no simpler levels.
+        // What stands still joins the first part. Its blades, screens, lamps and
+        // clear panes follow, and have no simpler levels.
         const [still={data:[],motion:null}]=whole, [{model}]=bodies, shaded=shadeModel(bodies,{name,yaw,span});
         const [full,...levels]=shaded.map((moves,i)=>({...still,data:still.data.concat(moves.get(null) ?? []),model,error:bodies[i].error}));
         whole[0]={...full,levels};
-        for (const kind of ['screen','lamp','clear']) if (shaded[0].has(kind)) whole.push({data:shaded[0].get(kind),motion:{kind,...(kind==='clear' && {alpha:bodies[0].faces.find(f=>f.moves===kind).alpha})},model});
+        for (const kind of ['spin','screen','lamp','clear']) if (shaded[0].has(kind)) {
+            const {alpha,spin}=bodies[0].faces.find(f=>f.moves===kind);
+            whole.push({data:shaded[0].get(kind),motion:{kind,...(kind==='clear' && {alpha}),...spin},model});
+        }
     }
     // Not every tile holds some of each moving part.
     return origins.map(origin=>pack(cut(whole,origin,kinds.get(name)?.over,origin[2]===h-1 ? rises : 0).filter(({data},i)=>!i || data.length)));
@@ -142,7 +145,7 @@ function shadeFaces(faces, yaw, open, seen, dull) {
         for (const {at,normal,uv} of corners) {
             const key=[...at,...normal].map(v=>Math.round(v*200)).join();
             if (!seen.has(key)) seen.set(key,Math.round(15*open(...at,normal)));
-            data.push(...at,...flat,look,0,...normal,seen.get(key),...(coated ? uv : game!==undefined ? [uv[0]+2*game+2,uv[1]] : shine ? [-2-shine,-1-rough] : [-1,-1]));
+            data.push(...at,...flat,look,0,...normal,moves==='spin' ? 15 : seen.get(key),...(coated ? uv : game!==undefined ? [uv[0]+2*game+2,uv[1]] : shine ? [-2-shine,-1-rough] : [-1,-1]));
         }
     });
     return parts;
