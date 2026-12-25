@@ -326,7 +326,7 @@ async function loadToronto(){
  }
  let shapes;
  return {
-  /** Takes most of a second the first time, and is the same list after that. */
+  /** Takes about 0.15 s the first time, and is the same list after that. */
   get solids(){return shapes??=torontoSolids(layers)},drawn:0,
   /** Draw the land into the picture of the city. `view` has the camera and what drawCity() can see. */
   draw({basis,scale,visible,inView,runs,dusk}){
