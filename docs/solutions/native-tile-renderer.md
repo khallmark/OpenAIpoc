@@ -96,6 +96,30 @@ their equipment switch between the levels of detail in their GLBs by the same ru
 the web viewers (`models/tiers.js`). The view stays Classic while the city mesh builds,
 and whenever the module or its models are missing. A vehicle without a model keeps its sprite.
 
+Outside the walls lies what is left of Toronto, at its true place and size: one unit is 0.6 m
+and one tile 19 m. The old street grid is turned upright, 17.4 degrees, which lines it up with
+the city's roads. City Hall is eight tiles below the middle, so the CN Tower, the rail corridor
+and the Gardiner Expressway lie between the wall and the lake. `tools/bake_toronto.py` breaks
+about 53,700 real buildings into cells, decides which still stand and packs them with the shore,
+streets, tracks and highway into `tools/city-explorer/scenes/toronto.bin`. Its first lines say
+where the data comes from. `toronto.cpp` cuts the ruins for each of the five city maps and builds
+their surfaces, and `wasteland.js` paints them, the lake and the city's own bare land. Without
+`toronto.bin` the module logs a message and leaves the surroundings empty.
+
+Ruins near the wall stay below 1/1.45 of their distance to it, so at the classic angle they do
+not cover the city. From other angles the parts of a ruin that hide the city or the shield on its
+wall fade to about a fifth: `hiding()` in `wasteland.js` follows the line of sight over the height
+of each city tile. The ruins are only scenery. Shots pass through them, and scrolling stops when
+the edge of the city is in the middle of the picture.
+
+The buildings, shore and streets contain information licensed under the
+[Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/): the Toronto
+Centreline and 3D Massing data sets. The tracks and the highway are ©
+[OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. The height
+of the highway comes from Natural Resources Canada's
+[CanElevation](https://open.canada.ca/data/en/dataset/7069387e-9986-4297-9f55-0288e9676947) laser
+scan, under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
+
 Dynamic light follows the game's clock: the sun and its shadows move, then street
 lamps and windows take over. Shots, blasts and full engine flames light what is around
 them, eight at most, and one of those places is kept for the strongest flame. The game
