@@ -36,7 +36,8 @@ export const outsideVertex=`
 // each tile, and 0 on bare land. The result changes slowly, so the ruins fade without an edge.
 export const hidingGLSL=`
 float hiding(vec3 at){
- vec2 slant=-angle.xy*angle.w/angle.z;
+ // Never exactly along an axis, which would divide by zero.
+ vec2 slant=1e-5-angle.xy*angle.w/angle.z;
  // Only the part of the line that is low enough and over the city matters.
  vec2 from=(vec2(-32.)-at.xy)/slant,to=(vec2(3232.)-at.xy)/slant;
  float start=max(max(min(from.x,to.x),min(from.y,to.y)),max(0.,at.z-200.)),end=min(min(max(from.x,to.x),max(from.y,to.y)),at.z-16.);
@@ -44,7 +45,7 @@ float hiding(vec3 at){
  int steps=int(min(32.,ceil((end-start)*length(slant)/28.)))+1;
  float most=0.;
  for(int i=0;i<steps&&most<1.;i++){
-  float drop=mix(start,end,(float(i)+.5)/float(steps));
+  float drop=mix(start,end,(float(i)+1.)/float(steps));
   vec2 p=at.xy+slant*drop,past=max(abs(p-1600.)-1600.,0.)/32.;
   float city=textureLod(dryness,p/3200.,0.).b*255.*max(0.,1.-max(past.x,past.y));
   most=max(most,smoothstep(0.,16.,city-at.z+drop));

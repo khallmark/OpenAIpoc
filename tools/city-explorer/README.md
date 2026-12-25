@@ -34,7 +34,7 @@ The land outside the walls is downtown Toronto in ruins, as in the game's Live3D
 
 A ruin that hides the city fades to about a fifth, and only where it does. `hiding()` in `wasteland.js` follows the line of sight down over the height of each city tile. `drawFaint()` lays these parts over the finished scene and keeps the depth of what stands behind them. In flight nothing fades.
 
-`scenery.solids` lists the ruins, rubble, decks, supports and trains for collisions. It is ready before a flight begins, and `scenery` is null where there are none.
+`scenery.solids` lists the ruins, rubble, decks, supports and trains for collisions. It is built when first read, which takes most of a second. `scenery` is null until the ruins have loaded, which can be after a flight has begun, and where there are none.
 
 The buildings contain information licensed under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/). The tracks and the highway are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. The page shows both credits beside the minimap.
 
