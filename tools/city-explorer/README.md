@@ -163,4 +163,4 @@ Its organisms, flora, crystals, mushrooms, tubes, basalt pillars, loose stones, 
 
 GitHub Actions never needs access to the source material.
 
-The code is licensed under GPL-3.0 (see LICENSE). This is an unofficial fan project. Original game art and trademarks belong to their respective owners.
+The code is licensed under GPL-3.0 (see LICENSE). `scenes/toronto.bin` contains information licensed under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/), and tracks and roads © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. This is an unofficial fan project. Original game art and trademarks belong to their respective owners.
