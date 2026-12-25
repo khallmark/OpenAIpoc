@@ -97,7 +97,7 @@ static bool followFade()
 		fade.update(input, camera, car, falling);
 	};
 	const Vec3<double> between{50.5 * 32, 50.5 * 32, 16}, under{50.5 * 32, 30.5 * 32, 16};
-	watch(&between, .02f);
+	fade.update(input, camera, &between, {}); // One step, so a late wake-up cannot finish the fade.
 	TEST_REQUIRE(fade.list().size() == 1 && fade.list()[0].opacity > .5f && !fade.open({53, 53, 3}),
 	             "A tower must fade smoothly");
 	watch(&between, .5f);
