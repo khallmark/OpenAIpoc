@@ -1,16 +1,132 @@
+// A flight leg sweeps an ellipsoid. Stretch Z so the hull is a sphere, then
+// measure the shortest distance between the entire segment and each triangle.
+function flightSpace(items,vertices,faces,land){
+ const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+ const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+ const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+ const along=(a,d,t)=>[a[0]+t*d[0],a[1]+t*d[1],a[2]+t*d[2]];
+ const unit=t=>Math.max(0,Math.min(1,t));
+ // Toronto batches span many city tiles. Use larger buckets there so a
+ // late download doesn't allocate a city-sized grid for every district.
+ const cityCells=new Map(),districts=new Map();
+ function cells(grid,x,y,X,Y,visit){
+  const size=grid===districts?256:32;
+  for(let j=Math.floor(y/size);j<=Math.floor(Y/size);j++)for(let i=Math.floor(x/size);i<=Math.floor(X/size);i++)
+   if(visit(j*1024+i))return true;
+  return false;
+ }
+ function add(low,high,entry){
+  const grid=entry.mesh?districts:cityCells;
+  cells(grid,low[0],low[1],high[0],high[1],key=>{
+   if(!grid.has(key))grid.set(key,[]);
+   grid.get(key).push(entry);
+  });
+ }
+ for(const it of items){
+  const {x,y,radius:r}=it;
+  add([x-r,y-r],[x+r,y+r],{it,low:it.low,high:it.high});
+ }
+ // The offline build also draws unreplaced voxel faces. Layer 16 is
+ // the original box behind a replacement, visible only in diagnostic modes.
+ for(let i=0;i<faces.length;i+=8){
+  const z=faces[i+2];if(z&16)continue;
+  add([32*faces[i],32*faces[i+1]],[32*faces[i]+32,32*faces[i+1]+32],{face:i,low:16*(z&15),high:16*(1+(z&15))});
+ }
+ for(const mesh of land)add(mesh.low,mesh.high,{mesh,low:mesh.low[2]-(mesh.part==='deck'?2.6:0),high:mesh.high[2]});
+ return function corridor(from,to,r){
+  const h=Math.min(8,r),stretch=r/h,rr=r*r;
+  const x=Math.min(from.x,to.x)-r,X=Math.max(from.x,to.x)+r;
+  const y=Math.min(from.y,to.y)-r,Y=Math.max(from.y,to.y)+r;
+  const z=Math.min(from.z,to.z)-h,Z=Math.max(from.z,to.z)+h;
+  if(z<0||to.z>=192)return false;
+  if(!land.length&&(x<0||y<0||X>=3200||Y>=3200))return false;
+  if(land.length){
+   if(x< -6592||y< -6592||X>=9792||Y>=9792)return false;
+   // Toronto draws ground at 16 outside, and an underlay at 14 under the city.
+   if(z<14||((x<0||y<0||X>=3200||Y>=3200)&&z<16))return false;
+  }
+  const d=[to.x-from.x,to.y-from.y,(to.z-from.z)*stretch],dd=dot(d,d);
+  function edge(a,b){
+   const e=sub(b,a),ee=dot(e,e),de=dot(d,e),ae=dot(a,e),ad=dot(a,d);
+   const det=dd*ee-de*de;
+   let t=det>0?unit((ad*ee-ae*de)/det):0;
+   const u=ee?unit((de*t-ae)/ee):0;
+   if(dd)t=unit((ad+u*de)/dd);
+   const gap=along(along(a,e,u),d,-t);
+   return dot(gap,gap)<rr;
+  }
+  function triangle(ax,ay,az,bx,by,bz,cx,cy,cz){
+   if(Math.max(ax,bx,cx)<x||Math.min(ax,bx,cx)>X||Math.max(ay,by,cy)<y||Math.min(ay,by,cy)>Y||
+      Math.max(az,bz,cz)<z||Math.min(az,bz,cz)>Z)return false;
+   const a=[ax-from.x,ay-from.y,(az-from.z)*stretch],b=[bx-from.x,by-from.y,(bz-from.z)*stretch],c=[cx-from.x,cy-from.y,(cz-from.z)*stretch];
+   const n=cross(sub(b,a),sub(c,a)),nn=dot(n,n);
+   if(!nn)return false;
+   const nd=dot(n,d),na=dot(n,a),t=nd?unit(na/nd):0,dist=na-t*nd;
+   if(dist*dist>=rr*nn)return false;
+   const p=[t*d[0],t*d[1],t*d[2]];
+   const inside=(u,v)=>dot(n,cross(sub(v,u),sub(p,u)))>=0;
+   return inside(a,b)&&inside(b,c)&&inside(c,a)||edge(a,b)||edge(b,c)||edge(c,a);
+  }
+  const seen=new Set();
+  function blocked(entries){
+   for(const entry of entries??[]){
+    if(entry.high<z||entry.low>Z||seen.has(entry))continue;
+    seen.add(entry);
+    const {it,face,mesh}=entry;
+    if(it){
+     const v=vertices(it);
+     for(let i=0;i<v.length;i+=24)if(triangle(v[i],v[i+1],v[i+2],v[i+8],v[i+9],v[i+10],v[i+16],v[i+17],v[i+18]))return true;
+    }else if(mesh){
+     if(mesh.high[0]<x||mesh.low[0]>X||mesh.high[1]<y||mesh.low[1]>Y)continue;
+     const {positions:v,indices,scale,origin:o}=mesh;
+     // A ruin batch can span hundreds of units. Reject distant triangles
+     // in packed coordinates before allocating their world-space points.
+     const left=(x-o[0])/scale,right=(X-o[0])/scale,top=(y-o[1])/scale,bottom=(Y-o[1])/scale;
+     const point=i=>[o[0]+scale*v[i],o[1]+scale*v[i+1],o[2]+scale*v[i+2]];
+     for(let i=0;i<indices.length;i+=3){
+      const u=3*indices[i],w=3*indices[i+1],q=3*indices[i+2];
+      if(Math.max(v[u],v[w],v[q])<left||Math.min(v[u],v[w],v[q])>right||
+         Math.max(v[u+1],v[w+1],v[q+1])<top||Math.min(v[u+1],v[w+1],v[q+1])>bottom)continue;
+      const a=point(u),b=point(w),c=point(q);
+      if(triangle(...a,...b,...c))return true;
+      if(mesh.part==='deck'){
+       a[2]-=2.6;b[2]-=2.6;c[2]-=2.6;
+       if(triangle(...a,...b,...c))return true;
+      }
+     }
+    }else{
+     const dir=faces[face+3]&7,p=faces[face+3]>>3,uv=faces[face+4],wh=faces[face+5];
+     function corner(i,j){
+      const u=(uv&31)+i*(wh&63),v=(uv>>5)+j*(wh>>6);
+      return [32*faces[face]+(dir<2?p:u),32*faces[face+1]+(dir<2?u:dir<4?p:v),entry.low+(dir<4?v:p)];
+     }
+     const a=corner(0,0),c=corner(1,1);
+     if(triangle(...a,...corner(1,0),...c)||triangle(...a,...c,...corner(0,1)))return true;
+    }
+   }
+  }
+  return !cells(cityCells,x,y,X,Y,key=>blocked(cityCells.get(key)))&&
+   (!land.length||!cells(districts,x,y,X,Y,key=>blocked(districts.get(key))));
+ };
+}
+
 // City units already include VELOCITY_SCALE_CITY (32,32,16). The explorer
 // drops the native border and first floor, so level 6 is centered at Z=88.
-function encounter(height,downtown,random=Math.random){
+function encounter(height,downtown,random=Math.random,space){
+ const currentSolids=()=>typeof scenery==='undefined'?null:scenery?.solids??null;
+ let solids=currentSolids();
+ space??=flightSpace(instances,worldVertices,rectangles,solids??[]);
  const level=z=>1+Math.floor(z/16),center=l=>16*l-8;
  const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y,a.z-b.z);
  const heading=(a,b)=>Math.atan2(a.y-b.y,a.x-b.x);
  const delta=a=>Math.atan2(Math.sin(a),Math.cos(a));
- const tile=p=>(p.x>>5)+100*(p.y>>5)+10000*level(p.z);
+ // Toronto extends beyond both edges of the 100-tile city. Reservations
+ // must not wrap onto another row or altitude when crossing the curtain.
+ const tile=p=>(p.x>>5)+1024*(p.y>>5)+1024*1024*level(p.z);
  const actors=[],pulses=[];
  let ticks=0,remainder=0;
 
- // Both exports have the rendered skyline, but only the private build has
- // occupancy masks. Cache 4x4 maxima for swept hull and sight checks.
+ // Keep skyline checks for initial placement above roofs and weapon sight only.
  const roofs=new Uint8Array(800*800);
  for(let y=0;y<3200;y++)for(let x=0;x<3200;x++){
   const k=(y>>2)*800+(x>>2);
@@ -59,7 +175,7 @@ function encounter(height,downtown,random=Math.random){
     if(dx*dx+dy*dy<gap*gap&&Math.abs(dz)<16)return false;
    }
   }
-  return corridor(v,p,v.radius);
+  return space(v,p,v.radius);
  }
 
  // ISO non-4 UFO2P.EXE, vehicle records at 0x189c8c. Loaded speeds
@@ -69,7 +185,7 @@ function encounter(height,downtown,random=Math.random){
    speed,aggression,range,radius,altitude:6,mode:1,turn:speed*Math.PI/(36*32*1.5),
    angle:model==='scout'?-Math.PI/2:Math.PI/2,bank:0,pitch:0,goal:null,target:null,
    action:'Patrol',nextAction:0,nextPulse:0};
-  while(v.z<center(12)&&!clear(v.x,v.y,v.z,radius))v.z+=16;
+  while(v.z<center(12)&&(!clear(v.x,v.y,v.z,radius)||!space(v,v,radius)))v.z+=16;
   actors.push(v);
   return v;
  }
@@ -108,8 +224,8 @@ function encounter(height,downtown,random=Math.random){
     const toward=h===v.altitude||Math.sign(v.altitude-h)===k;
     const bias=toward ? .5 : 0;
     const g=cost+Math.sqrt(i*i+j*j+k*k)-bias;
-    if(costs.get(id)<=g||!clear(q.x,q.y,q.z,v.radius))continue;
-    if(first?!corridor(p,q,v.radius):!available(v,q))continue;
+    if(costs.get(id)<=g)continue;
+    if(first?!space(p,q,v.radius):!available(v,q))continue;
     costs.set(id,g);open.push({p:q,cost:g,score:g+remaining(q),first:first||q});
    }
   }
@@ -198,6 +314,14 @@ function encounter(height,downtown,random=Math.random){
   if(available(v,q))Object.assign(v,q);
  }
  function advance(dt,controls,paused=false){
+  // Toronto publishes a complete mesh list asynchronously. Check once per
+  // frame, including manual flight while the rest of the encounter is paused.
+  const next=currentSolids();
+  if(next!==solids){
+   solids=next;
+   space=flightSpace(instances,worldVertices,rectangles,solids??[]);
+   for(const v of actors)if(v.goal&&!space(v,v.goal,v.radius))v.goal=null;
+  }
   remainder+=dt*144;
   const count=Math.floor(remainder+1e-9);remainder-=count;
   for(let i=0;i<count;i++){

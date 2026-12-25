@@ -162,8 +162,9 @@ async function readToronto(path,decoder){
 }
 
 // Everything that stops a craft, for physics.js. Tracks and streets lie on the ground.
-function torontoSolids(layers){
+async function torontoSolids(layers){
  const solids=[];
+ let start=performance.now();
  function add(part,{corners,stride,indices},first,n){
   const from=indices.subarray(first,first+n),seen=new Map(),points=[],own=new Uint32Array(n);
   const raw=new Int16Array(corners.buffer),step=stride/2,low=[1e9,1e9,1e9],high=[-1e9,-1e9,-1e9];
@@ -181,6 +182,11 @@ function torontoSolids(layers){
   solids.push({part,low,high,positions:Int16Array.from(points),indices:own,origin:[1600,1600,16],scale:.25});
  }
  for(const layer of layers)for(const {parts} of layer.groups)for(const {part,first,n} of parts){
+  if(performance.now()-start>=4){
+   if(globalThis.scheduler?.yield)await scheduler.yield();
+   else await new Promise(resolve=>setTimeout(resolve,0));
+   start=performance.now();
+  }
   if(part==='ruin'||part==='rubble'){add(part,layer,first,n);continue}
   const name={road:'deck',concrete:'support',train:'train'}[part];
   if(!name)continue;
@@ -324,10 +330,11 @@ async function loadToronto(){
   drawGroups(()=>true);
   gl.disable(gl.POLYGON_OFFSET_FILL);gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.viewport(...area);
  }
- let shapes;
+ // Publish the drawing and collision geometry together. Flight may already
+ // be running, so keep mesh preparation out of the first motion step.
+ const solidsForFlight=await torontoSolids(layers);
  return {
-  /** Takes about 0.15 s the first time, and is the same list after that. */
-  get solids(){return shapes??=torontoSolids(layers)},drawn:0,
+  solids:solidsForFlight,drawn:0,
   /** Draw the land into the picture of the city. `view` has the camera and what drawCity() can see. */
   draw({basis,scale,visible,inView,runs,dusk}){
    // As drawPatrol() and stormSky() paint it.
