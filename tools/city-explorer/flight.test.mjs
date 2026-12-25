@@ -88,3 +88,33 @@ test('a running flight picks up late ruins and drops them when the map changes',
  fly(2);
  assert(v.x>=5&&v.x<5.4);
 });
+
+test('a pilot below the land when Toronto arrives can still climb out, but not dive or slide',()=>{
+ // Before the ruins load, bare land has no ground and the hull may go down to 0.
+ const speck={part:'ruin',low:[-6000,-6000,16],high:[-5990,-5990,20],origin:[1600,1600,16],scale:.25,
+  positions:Int16Array.of(-30400,-30400,0,-30360,-30400,0,-30400,-30360,16),indices:Uint32Array.of(0,1,2)};
+ const viewer=Function(`
+  let scenery=null;
+  const instances=[],rectangles=[],worldVertices=null;
+  ${source('physics.js')}
+  return {encounter,load:land=>{scenery=land}};
+ `)();
+ const sim=viewer.encounter(new Uint8Array(3200*3200),[50,50],()=>.5),v=sim.bike;
+ Object.assign(v,point(976,144,20),{angle:0});
+ const fly=(forward,up)=>sim.advance(1,{v,angle:0,forward,turn:0,up},true);
+ fly(0,-1);
+ assert(v.z>=5&&v.z<5.4);
+ viewer.load({solids:[speck]});
+ const {x,z}=v;
+ fly(0,-1);fly(1,0);
+ assert.deepEqual([v.x,v.z],[x,z]);
+ fly(0,1);
+ assert(v.z>z+50,`stuck at ${v.z}`);
+ // Once out, the land holds again: 14 plus the hull.
+ for(let i=0;i<3;i++)fly(0,-1);
+ assert(v.z>=19&&v.z<19.4);
+ // From a legal height, a shallow climb may not cut the higher land outside.
+ const space=flightSpace([],null,[],[speck]);
+ assert(space(point(8,120,19.5),point(8,120,20),5));
+ assert(!space(point(8,120,19.5),point(2,120,20),5));
+});
