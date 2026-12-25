@@ -3,9 +3,9 @@ import {readFileSync} from 'node:fs';
 import {loadModel} from './model.mjs';
 
 // Isolate flight rules from roof detours and random sidesteps.
-const encounter=Function(readFileSync(new URL('physics.js',import.meta.url),'utf8')+'\nreturn encounter;')();
+const {encounter,flightSpace}=Function(readFileSync(new URL('physics.js',import.meta.url),'utf8')+'\nreturn {encounter,flightSpace};')();
 const flat=new Uint8Array(3200*3200);
-const patrol=()=>encounter(flat,[50,50],()=>.9);
+const patrol=()=>encounter(flat,[50,50],()=>.9,flightSpace([],null,[],[]));
 for(const [model,speed] of [['bike',56],['valk',52]]){
  const sim=patrol(),v=sim[model],start=v.y;
  assert.equal(v.z,88);
