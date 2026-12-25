@@ -240,7 +240,8 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  }
  drawRuns(details);
  // The passes and the plain mesh show the city's own surfaces.
- if(scenery&&!style&&!lightingPass&&!traced&&$('mesh')?.getAttribute('aria-pressed')!=='true'){
+ const land=scenery&&!style&&!lightingPass&&!traced&&$('mesh')?.getAttribute('aria-pressed')!=='true';
+ if(land){
   scenery.draw({basis:[a,b,t,c],scale:[zoom*2/w,zoom*2/h],visible,inView,runs,dusk:$('dusk').getAttribute('aria-pressed')==='true'});
  }
  if(!style){
@@ -264,6 +265,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
    drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
   }
   if(!traced)sealWall();
+  if(land)scenery.drawFaint(reflective?sceneFrame:null,pixelWidth,pixelHeight);
  }
  function sealWall(){
   if(!drawCurtain||lightingPass)return;

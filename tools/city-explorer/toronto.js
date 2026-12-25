@@ -1,6 +1,6 @@
 // Old Toronto around Mega-Primus: the ruins from models/toronto/, their shadows and the ground.
 // The game draws the same scenery in Live3D. Both paint it with wasteland.js.
-function torontoShaders({wastelandGLSL,outsidePaint}){
+function torontoShaders({wastelandGLSL,outsidePaint,hidingGLSL}){
  // Corners come in quarter units from the middle of the city, see toronto-bake.mjs.
  const place=`#version 300 es
 ${sunlight}
@@ -70,8 +70,7 @@ vec3 fog(vec3 rgb){
  vec3 haze=mix(dusk?vec3(.99,.66,.49):vec3(.67,.78,.86),${nightHaze},night);
  return mix(rgb,flight?mix(haze,horizon,smoothstep(600.,2600.,far)):haze,mist);
 }`;
- return {
-  land:[place,`#version 300 es
+ const land=`#version 300 es
 ${light}
 in float open;
 in vec3 reach; // from the camera, where the numbers are small enough for an exact normal
@@ -82,6 +81,22 @@ void main(){
  vec3 paint=outside==1?wasteland(world.xy,pixel):ruin(round(normal*128.)/128.,max(length(fwidth(world))*.6,.001))*(tile.z<1.5?1.42:tile.z<3.5?1.18:1.);
  if(dusk)paint*=vec3(.68,.6,.82);
  color=vec4(fog(shade(paint,normal,outside==2&&tile.z<3.5?mix(.55,1.5,open):1.)),1.);
+}`;
+ // `thin` picks the parts that hide the city, or the others.
+ const split=`uniform bool thin;
+${hidingGLSL}
+void main(){
+ float hidden=hiding(world);
+ if((hidden>.004)!=thin)discard;`;
+ return {
+  land:[place,land],
+  veil:[place,land.replace('void main(){',split).replace(/1\.\);\n}$/,'thin?faint(hidden):1.);\n}')],
+  veilDepth:[place,`#version 300 es
+precision highp float;
+in vec3 world;
+uniform vec4 angle;
+uniform sampler2D dryness;
+${split}
 }`],
   shadow:[place,`#version 300 es
 void main(){}`],
@@ -187,7 +202,7 @@ async function loadToronto(){
  await decoder.ready;
  const packs=await Promise.all(['shared',`map-${number}`].map(name=>readToronto(`models/toronto/${name}.glb`,decoder)));
  const layers=packs.flatMap(pack=>pack.layers),{image}=packs[0];
- const [land,shadow,dry]=Object.values(torontoShaders(paint)).map(([vertex,fragment])=>{
+ const [land,veil,veilDepth,shadow,dry]=Object.values(torontoShaders(paint)).map(([vertex,fragment])=>{
   const shader=link(vertex,fragment),places=new Map();
   return {shader,at:name=>places.has(name)?places.get(name):places.set(name,gl.getUniformLocation(shader,name)).get(name)};
  });
@@ -218,16 +233,22 @@ async function loadToronto(){
  const oldMap=texture(8);
  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB8,gl.RGB,gl.UNSIGNED_BYTE,image);image.close();
  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.generateMipmap(gl.TEXTURE_2D);
- // How near each tile is to bare land, up to 4 tiles away, and whether it is bare itself.
- const near=new Uint8Array(20000);
+ // How near each tile is to bare land, up to 4 tiles away, whether it is bare itself, and how high
+ // the city reaches there, as hiding() in wasteland.js reads it.
+ const near=new Uint8Array(30000),top=Array.from(outside,bare=>bare?0:32);
+ for(let i=0;i<solids.length;i++)if(solids[i]||occupancy[i]){
+  // Some of the city stands on bare land, whose own surface is in the third level.
+  const at=(i%160000/1600|0)*100+(i%400>>2),level=i/160000|0;
+  if(level>2)top[at]=Math.max(top[at],level*8+24);
+ }
  for(let y=0;y<100;y++)for(let x=0;x<100;x++){
   let best=Math.min(x+1,y+1,100-x,100-y);
   for(let j=Math.max(0,y-4);j<=Math.min(99,y+4);j++)for(let i=Math.max(0,x-4);i<=Math.min(99,x+4);i++)
    if(outside[j*100+i])best=Math.min(best,Math.hypot(i-x,j-y));
-  near.set([255*clamp(1-best/4,0,1),outside[y*100+x]*255],2*(y*100+x));
+  near.set([255*clamp(1-best/4,0,1),outside[y*100+x]*255,top[y*100+x]],3*(y*100+x));
  }
  const dryness=texture(8);
- gl.texImage2D(gl.TEXTURE_2D,0,gl.RG8,100,100,0,gl.RG,gl.UNSIGNED_BYTE,near);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGB8,100,100,0,gl.RGB,gl.UNSIGNED_BYTE,near);
  // The city's shadow map covers little more than the city. The ruins stand still, so theirs
  // only follows the sun.
  const size=window.touchGPU?2048:4096,ruinDepth=texture(8),frame=gl.createFramebuffer();
@@ -241,7 +262,7 @@ async function loadToronto(){
 
  // Units that others bind again before each use, and 3, which only the offline page needs.
  const units=[[8,oldMap,'toronto'],[15,dryness,'dryness'],[3,ruinDepth,'ruinDepth']];
- for(const {shader,at} of [land,dry]){
+ for(const {shader,at} of [land,veil,veilDepth,dry]){
   gl.useProgram(shader);
   for(const [i,,name] of units)gl.uniform1i(at(name),i);
   gl.uniform1i(at('sunDepth'),2);gl.uniform1i(at('street'),7);gl.uniform1i(at('models'),4);
@@ -250,7 +271,7 @@ async function loadToronto(){
  gl.useProgram(program);
  const dried=new Set(instances.filter(({x,y,low})=>{
   const i=clamp(x>>5,0,99),j=clamp(y>>5,0,99);
-  return low<48&&near[2*(j*100+i)];
+  return low<48&&near[3*(j*100+i)];
  }));
 
  function drawGroups(shown){
@@ -267,6 +288,28 @@ async function loadToronto(){
    flush();
   }
   return triangles;
+ }
+ // The groups that may have some of the city behind them, seen from this direction.
+ let hiders,hidingFrom;
+ function findHiders([a,b,t,c]){
+  if(String([a,b,t,c])===hidingFrom)return;
+  hidingFrom=String([a,b,t,c]);hiders=new Set();
+  const tile=v=>clamp(Math.floor(v/32),0,99);
+  for(const {groups} of layers)search:for(const group of groups){
+   const run=(group.high-16)*c/t,reach=group.radius+48;
+   for(let y=tile(group.y-Math.max(0,run*b)-reach);y<=tile(group.y+Math.max(0,-run*b)+reach);y++)
+    for(let x=tile(group.x-Math.max(0,run*a)-reach);x<=tile(group.x+Math.max(0,-run*a)+reach);x++){
+     if(!top[y*100+x])continue;
+     const i=group.x-x*32-16,j=group.y-y*32-16,along=clamp(i*a+j*b,0,run);
+     if(Math.hypot(i-along*a,j-along*b)<reach){hiders.add(group);continue search}
+    }
+  }
+ }
+ // The depth of the picture without the ruins that fade.
+ const behind=gl.createFramebuffer(),behindDepth=gl.createRenderbuffer(),behindSize=[0,0];
+ function keepDepth(from,to,w,h){
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER,from);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,to);
+  gl.blitFramebuffer(0,0,w,h,0,0,w,h,gl.DEPTH_BUFFER_BIT,gl.NEAREST);
  }
  let cast;
  function castRuins(toSun){
@@ -290,7 +333,7 @@ async function loadToronto(){
    castRuins(sceneLight.toSun);
    for(const [i,texture] of units){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,texture)}
    gl.activeTexture(gl.TEXTURE0);
-   for(const {shader,at} of [dry,land]){
+   for(const {shader,at} of [dry,veil,veilDepth,land]){
     gl.useProgram(shader);
     gl.uniform3f(at('center'),X,Y,Z);gl.uniform4fv(at('angle'),basis);gl.uniform2fv(at('scale'),scale);
     gl.uniform1i(at('flight'),flying);gl.uniform1i(at('dusk'),dusk);
@@ -299,14 +342,21 @@ async function loadToronto(){
     gl.uniform1f(at('night'),sceneLight.night);gl.uniform1f(at('wet'),raining?1:0);
     gl.uniform3fv(at('horizon'),horizon);
    }
-   gl.uniform1i(land.at('outside'),2);
+   for(const {shader,at} of [veil,veilDepth,land]){gl.useProgram(shader);gl.uniform1i(at('outside'),2)}
    // In flight the haze has closed at this distance.
    const shown=({x,y,radius,high})=>flying?visible(x-X,y-Y,radius,16,high,2600):visible(x-X,y-Y,radius,16,high);
    // Depth first, as the city does. Each pixel is then lit once.
    gl.colorMask(false,false,false,false);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,4);
-   drawGroups(shown);
+   // A pilot looks along the streets, so there nothing fades.
+   if(flying)hiders=hidingFrom=undefined;else findHiders(basis);
+   const plain=group=>!hiders?.has(group)&&shown(group);
+   this.faint=hiders?.size?group=>hiders.has(group)&&shown(group):null;
+   drawGroups(plain);
+   if(this.faint){gl.useProgram(veilDepth.shader);gl.uniform1i(veilDepth.at('thin'),0);drawGroups(this.faint)}
    gl.colorMask(true,true,true,true);gl.disable(gl.POLYGON_OFFSET_FILL);
-   this.drawn=drawGroups(shown);
+   if(this.faint){gl.useProgram(veil.shader);gl.uniform1i(veil.at('thin'),0);this.drawn=drawGroups(this.faint)}else this.drawn=0;
+   gl.useProgram(land.shader);
+   this.drawn+=drawGroups(plain);
    gl.uniform1i(land.at('outside'),1);
    gl.bindVertexArray(ground);gl.drawArrays(gl.TRIANGLES,0,flying?cells.length/3:around);
    gl.useProgram(dry.shader);gl.bindVertexArray(detailVAO);
@@ -316,6 +366,34 @@ async function loadToronto(){
    for(let i=0;i<list.length;i+=2)gl.drawArrays(gl.TRIANGLES,list[i],list[i+1]-list[i]);
    gl.depthMask(true);gl.disable(gl.BLEND);gl.disable(gl.POLYGON_OFFSET_FILL);
    gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
+   if(surfaceLook?.numbers){gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,surfaceLook.numbers);gl.activeTexture(gl.TEXTURE0)}
+   gl.useProgram(activeProgram);
+  },
+  /** Lay the ruins that hide the city over the finished scene, each pixel once. `buffer` is where
+   *  the reflections read it, and its depth stays that of what lies behind. */
+  drawFaint(buffer,w,h){
+   if(!this.faint)return;
+   if(buffer){
+    if(String(behindSize)!==String([w,h])){
+     gl.bindFramebuffer(gl.FRAMEBUFFER,behind);gl.bindRenderbuffer(gl.RENDERBUFFER,behindDepth);
+     gl.renderbufferStorage(gl.RENDERBUFFER,gl.DEPTH_COMPONENT24,w,h);
+     gl.framebufferRenderbuffer(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.RENDERBUFFER,behindDepth);
+     behindSize.splice(0,2,w,h);
+    }
+    keepDepth(buffer,behind,w,h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+   }
+   for(const [i,texture] of units){gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,texture)}
+   gl.activeTexture(gl.TEXTURE0);gl.disable(gl.CULL_FACE);
+   gl.useProgram(veilDepth.shader);gl.uniform1i(veilDepth.at('thin'),1);
+   gl.colorMask(false,false,false,false);gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,4);
+   drawGroups(this.faint);
+   gl.colorMask(true,true,true,true);gl.disable(gl.POLYGON_OFFSET_FILL);
+   gl.useProgram(veil.shader);gl.uniform1i(veil.at('thin'),1);
+   gl.enable(gl.BLEND);gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
+   drawGroups(this.faint);
+   gl.disable(gl.BLEND);gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);
+   if(buffer){keepDepth(behind,buffer,w,h);gl.bindFramebuffer(gl.FRAMEBUFFER,buffer)}
    if(surfaceLook?.numbers){gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,surfaceLook.numbers);gl.activeTexture(gl.TEXTURE0)}
    gl.useProgram(activeProgram);
   }

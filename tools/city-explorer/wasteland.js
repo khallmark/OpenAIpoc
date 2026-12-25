@@ -24,18 +24,42 @@ export const outsideVertex=`
    gl_Position=vec4((world.xy-high*toSun.xy-1600.)/4096.,1.-high/500.,1.);
    return;
   }
-  gl_Position=project(world);
+  reach=world-center;gl_Position=project(world);
   // Ruins reach further than the depth range of the city. Squeeze what is near its ends.
   float z=abs(gl_Position.z);
   if(z>.9)gl_Position.z=sign(gl_Position.z)*(.9+.0999*(1.-exp((.9-z)*10.)));
   return;
  }`;
 
+// How much of Mega-Primus lies behind a point of a ruin, from 0 to 1. This follows the line of sight
+// down to the ground, over the height of the city in the blue of `dryness`: 16 more than the top of
+// each tile, and 0 on bare land. The result changes slowly, so the ruins fade without an edge.
+export const hidingGLSL=`
+float hiding(vec3 at){
+ vec2 slant=-angle.xy*angle.w/angle.z;
+ // Only the part of the line that is low enough and over the city matters.
+ vec2 from=(vec2(-32.)-at.xy)/slant,to=(vec2(3232.)-at.xy)/slant;
+ float start=max(max(min(from.x,to.x),min(from.y,to.y)),max(0.,at.z-200.)),end=min(min(max(from.x,to.x),max(from.y,to.y)),at.z-16.);
+ if(start>=end)return 0.;
+ int steps=int(min(32.,ceil((end-start)*length(slant)/28.)))+1;
+ float most=0.;
+ for(int i=0;i<steps&&most<1.;i++){
+  float drop=mix(start,end,(float(i)+.5)/float(steps));
+  vec2 p=at.xy+slant*drop,past=max(abs(p-1600.)-1600.,0.)/32.;
+  float city=textureLod(dryness,p/3200.,0.).b*255.*max(0.,1.-max(past.x,past.y));
+  most=max(most,smoothstep(0.,16.,city-at.z+drop));
+ }
+ return most;
+}
+// What is left of a ruin that hides the city.
+float faint(float hidden){return mix(1.,.22,hidden);}
+`;
+
 export const wastelandGLSL=`
 uniform int outside; // 0 the city, 1 the ground around it, 2 ruins, 3 ruins as the sun sees them
 uniform highp sampler2DShadow ruinDepth;
 uniform sampler2D toronto; // shore, streets and foundations
-uniform sampler2D dryness; // 1 on bare land, down to 0 a few tiles away
+uniform sampler2D dryness; // 1 on bare land, down to 0 a few tiles away. Then see hidingGLSL
 // Paint of our own, which needs none of what the artist's sprites do.
 bool plain=false;
 vec2 slope=vec2(0.);
@@ -196,7 +220,9 @@ float sunlit(vec3 p,float visible){
 export const outsidePaint=`
   float pixel=length(fwidth(world.xy))*.7;
   if(outside>=2){
-   plain=true;sampleColor.rgb=ruin(normal,max(length(fwidth(world))*.6,.001))*(tile.z<1.5?1.42:tile.z<3.5?1.18:1.);
+   plain=true;
+   // The windows of a wall sit at its direction times its place on the map, so round off the noise.
+   sampleColor.rgb=ruin(round(normal*128.)/128.,max(length(fwidth(world))*.6,.001))*(tile.z<1.5?1.42:tile.z<3.5?1.18:1.);
   }else if(outside==1||(tile.y>=169.&&tile.y<=174.)){
    plain=true;sampleColor.rgb=wasteland(world.xy,pixel);
   }else if(normal.z>.3&&world.z<48.){
