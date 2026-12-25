@@ -230,6 +230,7 @@ void main(){
 flat out vec3 column;
 flat out float base; // where a model starts, or far below
 uniform int outside; // see wasteland.js
+uniform bool surrounded;
 out vec3 reach; // from the point the player looks at
 const float level=16.; // the top of the bare land
 void main(){
@@ -242,7 +243,7 @@ void main(){
         // The land goes on past the end of the map, so the ground there has no side to show.
         edit('cityVertex', ' world=vec3(cell.xy,mod(cell.z,16.))*vec3(32.,32.,16.)+local;\n', `$&
  float end=dir<2?world.x:world.y;
- if(dir<4 && mod(cell.z,16.)==0. && (end==0.||end==3200.)){gl_Position=vec4(2.,2.,2.,1.);return;}
+ if(surrounded && dir<4 && mod(cell.z,16.)==0. && (end==0.||end==3200.)){gl_Position=vec4(2.,2.,2.,1.);return;}
 `);
         // Only the depth passes need to know what is gone: the city then lights the pixels that
         // are left.

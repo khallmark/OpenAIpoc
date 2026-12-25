@@ -60,6 +60,7 @@ export const wastelandGLSL=`
 uniform int outside; // 0 the city, 1 the ground around it, 2 ruins, 3 ruins as the sun sees them
 uniform highp sampler2DShadow ruinDepth;
 uniform sampler2D toronto; // shore, streets and foundations
+uniform bool surrounded; // whether there is such a map
 uniform sampler2D dryness; // 1 on bare land, down to 0 a few tiles away. Then see hidingGLSL
 // Paint of our own, which needs none of what the artist's sprites do.
 bool plain=false;
@@ -105,7 +106,7 @@ vec3 wasteland(vec2 at,float pixel){
  vec2 map=(at-1600.)/16384.+.5;
  vec3 old=texture(toronto,map).rgb;
  // Past the end of the map only the shore goes on.
- float known=(1.-smoothstep(.485,.498,max(abs(map.x-.5),abs(map.y-.5))));
+ float known=surrounded?1.-smoothstep(.485,.498,max(abs(map.x-.5),abs(map.y-.5))):0.;
  float street=old.g*255.-128.+11.*(mid-.5)+7.*(small-.5);
  float asphalt=known*(1.-smoothstep(-2.,3.+pixel,street))*(1.-.75*smoothstep(.45,.75,drift(at/83.+3.)));
  soil=mix(soil,vec3(.185,.188,.192)*(.85+.3*small),.85*asphalt);
