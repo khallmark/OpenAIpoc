@@ -1,6 +1,7 @@
 #include "game/ui/tileview/citygl.h"
 #include "cityshaders.h"
 #include "game/ui/tileview/cityflight.h"
+#include "game/ui/tileview/live3d/toronto.h"
 #ifdef CITY_FLIGHT
 #include "cityfleet.h"
 #endif
@@ -8,6 +9,7 @@
 #include <algorithm>
 #include <cstring>
 #include <glm/common.hpp>
+#include <glm/geometric.hpp>
 #include <glm/vector_relational.hpp>
 #include <iostream>
 #include <map>
@@ -374,6 +376,9 @@ struct CityGL::State : ExplorerGL
 	void geometry(const CityMesh &mesh, bool compact)
 	{
 		tiles(mesh);
+#ifdef CITY_DEPTH
+		dry(mesh);
+#endif
 		instances.clear();
 		if (!detail)
 			glGenVertexArrays(1, &detail);
@@ -888,6 +893,12 @@ struct CityGL::State : ExplorerGL
 				glUniform3f(glGetUniformLocation(p, "localShadow"), sunShadow.x, sunShadow.y,
 				            sunShadow.z);
 			}
+#ifdef CITY_DEPTH
+			glUseProgram(solid);
+			glUniform3f(glGetUniformLocation(solid, "toSun"), toSun.x, toSun.y, toSun.z);
+			if (turned)
+				shadeLand(Vec3<double>(toSun));
+#endif
 			// Casters outside the view reach into it by their height along the light.
 			const double dx = ceiling * toSun.x, dy = ceiling * toSun.y;
 			const Area casters{sunArea.left + std::min(dx, 0.), sunArea.top + std::min(dy, 0.),
@@ -1414,12 +1425,342 @@ void main(){
 		return true;
 	}
 
+	// The land around the city, see wasteland.js.
+	const Toronto *toronto = nullptr;
+	struct Ruins
+	{
+		GLuint array = 0, data = 0;
+	};
+	std::vector<Ruins> ruins;
+	// The height of the city and its shield on each tile as hiding() in wasteland.js reads it, and
+	// the depth of the picture without the ruins that fade.
+	std::vector<uint8_t> tops;
+	GLuint veil = 0, behind = 0, behindDepth = 0;
+	Vec2<int> behindSize{};
+	GLuint landMap = 0, dryness = 0, corners = 0, landShadow = 0, landFrame = 0, ground = 0;
+	static bool bare(int id) { return id >= 169 && id <= 174; }
+	bool settle(const Toronto &land)
+	{
+		toronto = &land;
+		if (!landMap)
+			landMap = texture(14, GL_TEXTURE_2D, GL_LINEAR_MIPMAP_LINEAR);
+		glActiveTexture(GL_TEXTURE14);
+		glBindTexture(GL_TEXTURE_2D, landMap);
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, land.side, land.side, 0, GL_RGB, GL_UNSIGNED_BYTE,
+		             land.map.data());
+		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+		glGenerateMipmap(GL_TEXTURE_2D);
+		for (auto &old : ruins)
+		{
+			glDeleteVertexArrays(1, &old.array);
+			glDeleteBuffers(1, &old.data);
+		}
+		ruins.assign(land.blocks.size(), {});
+		size_t most = 0;
+		for (const auto &block : land.blocks)
+			most = std::max(most, block.vertices.size() / 4);
+		std::vector<GLuint> order;
+		order.reserve(most * 6);
+		for (GLuint i = 0; i < most; i++)
+			for (GLuint k : {0, 1, 2, 0, 2, 3})
+				order.push_back(i * 4 + k);
+		glBindVertexArray(0);
+		buffer(GL_ARRAY_BUFFER, corners, order);
+		using Corner = Toronto::Vertex;
+		for (size_t i = 0; i < ruins.size(); i++)
+		{
+			glGenVertexArrays(1, &ruins[i].array);
+			glBindVertexArray(ruins[i].array);
+			buffer(GL_ARRAY_BUFFER, ruins[i].data, land.blocks[i].vertices);
+			// The light and the kind share the last number.
+			glVertexAttribPointer(0, 4, GL_SHORT, GL_FALSE, sizeof(Corner), nullptr);
+			glVertexAttribPointer(1, 2, GL_SHORT, GL_FALSE, sizeof(Corner),
+			                      reinterpret_cast<void *>(offsetof(Corner, along)));
+			glEnableVertexAttribArray(0);
+			glEnableVertexAttribArray(1);
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, corners);
+		}
+		glBindVertexArray(0);
+		if (!ground)
+		{
+			glGenVertexArrays(1, &ground);
+			landShadow = texture(15, GL_TEXTURE_2D, GL_LINEAR);
+			glTexStorage2D(GL_TEXTURE_2D, 1, GL_DEPTH_COMPONENT24, landShadows, landShadows);
+			glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_COMPARE_MODE, GL_COMPARE_REF_TO_TEXTURE);
+			GLint before = 0;
+			glGetIntegerv(GL_FRAMEBUFFER_BINDING, &before);
+			glGenFramebuffers(1, &landFrame);
+			glBindFramebuffer(GL_FRAMEBUFFER, landFrame);
+			glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, landShadow,
+			                       0);
+			const GLenum none = GL_NONE;
+			glDrawBuffers(1, &none);
+			glReadBuffer(GL_NONE);
+			const bool complete =
+			    glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
+			glBindFramebuffer(GL_FRAMEBUFFER, before);
+			if (!complete)
+				return false;
+		}
+		glActiveTexture(GL_TEXTURE0);
+		// Cast the shadows again.
+		sunDirection = INFINITY;
+		return glGetError() == GL_NO_ERROR;
+	}
+	// Leave out the walls that face away. Broken ones are a little askew.
+	void ruin(size_t i, Vec3<double> toward) const
+	{
+		const auto &walls = toronto->blocks[i].walls;
+		const auto draw = [](int from, int to)
+		{
+			if (from < to)
+				glDrawElements(GL_TRIANGLES, (to - from) / 4 * 6, GL_UNSIGNED_INT,
+				               reinterpret_cast<void *>(from / 4 * 6 * sizeof(GLuint)));
+		};
+		glBindVertexArray(ruins[i].array);
+		int from = 0, to = walls[0];
+		const std::array<double, 4> faces{toward.x, -toward.x, toward.y, -toward.y};
+		for (int k = 0; k < 4; k++)
+		{
+			if (faces[k] < -.2)
+				continue;
+			if (to != walls[k])
+			{
+				draw(from, to);
+				from = walls[k];
+			}
+			to = walls[k + 1];
+		}
+		draw(from, to);
+	}
+
+	// The ruins shade each other and the land. They stand still, so this follows only the sun.
+	static constexpr int landShadows = 4096;
+	void shadeLand(Vec3<double> toSun)
+	{
+		if (!toronto)
+			return;
+		glActiveTexture(GL_TEXTURE15);
+		glBindTexture(GL_TEXTURE_2D, 0);
+		glBindFramebuffer(GL_FRAMEBUFFER, landFrame);
+		glViewport(0, 0, landShadows, landShadows);
+		glEnable(GL_DEPTH_TEST);
+		glDepthMask(GL_TRUE);
+		glDisable(GL_CULL_FACE);
+		glClear(GL_DEPTH_BUFFER_BIT);
+		glEnable(GL_POLYGON_OFFSET_FILL);
+		glPolygonOffset(1.5, 4);
+		glUseProgram(solid);
+		glUniform1i(glGetUniformLocation(solid, "outside"), 3);
+		for (size_t i = 0; i < ruins.size(); i++)
+			ruin(i, toSun);
+		glUniform1i(glGetUniformLocation(solid, "outside"), 0);
+		glDisable(GL_POLYGON_OFFSET_FILL);
+		glBindVertexArray(0);
+		glBindTexture(GL_TEXTURE_2D, landShadow);
+		glActiveTexture(GL_TEXTURE0);
+	}
+
+	// How near each place is to bare land.
+	void dry(const CityMesh &mesh)
+	{
+		if (alien)
+			return;
+		constexpr float reach = 4;
+		std::vector<uint8_t> near(30000);
+		tops.assign(10000, 0);
+		for (int y = 0; y < 100; y++)
+			for (int x = 0; x < 100; x++)
+			{
+				float best = std::min({x + 1, y + 1, 100 - x, 100 - y});
+				for (int j = std::max(0, y - 4); j <= std::min(99, y + 4); j++)
+					for (int i = std::max(0, x - 4); i <= std::min(99, x + 4); i++)
+						if (bare(mesh.layout[j * 100 + i]))
+							best = std::min(best, std::hypot(float(i - x), float(j - y)));
+				const int tile = y * 100 + x;
+				near[tile * 3] = uint8_t(255 * clamp(1 - best / reach, 0.f, 1.f));
+				near[tile * 3 + 1] = bare(mesh.layout[tile]) ? 255 : 0;
+				for (int z = 9; z >= 0 && !tops[tile]; z--)
+					if (const int id = mesh.layout[z * 10000 + tile]; z ? id : id && !bare(id))
+						tops[tile] = uint8_t(z * 16 + 32);
+			}
+		// The shield stands 64 units high on the wall, see Fleet::drawCurtain().
+		for (const auto &item : mesh.scene.instances)
+			if (item.model->wall != City3D::Model::Wall::None)
+			{
+				auto &top = tops[int(item.center.y / 32) * 100 + int(item.center.x / 32)];
+				top = uint8_t(std::clamp(int(item.center.z) + 14 + 64, int(top), 255));
+			}
+		for (size_t i = 0; i < tops.size(); i++)
+			near[i * 3 + 2] = tops[i];
+		if (!dryness)
+			dryness = texture(3, GL_TEXTURE_2D, GL_LINEAR);
+		glActiveTexture(GL_TEXTURE3);
+		glBindTexture(GL_TEXTURE_2D, dryness);
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 100, 100, 0, GL_RGB, GL_UNSIGNED_BYTE, near.data());
+		glActiveTexture(GL_TEXTURE0);
+	}
+
+	// Whether some of the city may lie behind a group of ruins.
+	bool hides(const Toronto::Block &block, Vec3<double> toward) const
+	{
+		const Vec2<double> start{block.x, block.y};
+		const Vec2<double> end =
+		    start - Vec2<double>{toward.x, toward.y} * (block.height / toward.z);
+		const double reach = block.radius + 48, run = glm::dot(end - start, end - start);
+		const auto tile = [](double v) { return std::clamp(int(std::floor(v / 32)), 0, 99); };
+		for (int y = tile(std::min(start.y, end.y) - reach);
+		     y <= tile(std::max(start.y, end.y) + reach); y++)
+			for (int x = tile(std::min(start.x, end.x) - reach);
+			     x <= tile(std::max(start.x, end.x) + reach); x++)
+			{
+				if (!tops[y * 100 + x])
+					continue;
+				const Vec2<double> to = Vec2<double>{x * 32 + 16, y * 32 + 16} - start;
+				const double along =
+				    run > 0 ? std::clamp(glm::dot(to, end - start) / run, 0., 1.) : 0;
+				if (glm::length(to - (end - start) * along) < reach)
+					return true;
+			}
+		return false;
+	}
+
+	// Lay the ruins that hide the city over it, each pixel once. What is drawn later goes by the
+	// depth of the city behind them, so a craft there stays in full sight.
+	void fadeRuins(const CityCamera &camera, const std::vector<size_t> &groups)
+	{
+		GLint target = 0;
+		glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
+		if (!behind)
+		{
+			glGenFramebuffers(1, &behind);
+			glGenRenderbuffers(1, &behindDepth);
+		}
+		if (behindSize != viewport)
+		{
+			glBindFramebuffer(GL_FRAMEBUFFER, behind);
+			glBindRenderbuffer(GL_RENDERBUFFER, behindDepth);
+			glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, viewport.x, viewport.y);
+			glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER,
+			                          behindDepth);
+			behindSize = viewport;
+		}
+		const auto copyDepth = [&](GLuint from, GLuint to)
+		{
+			glBindFramebuffer(GL_READ_FRAMEBUFFER, from);
+			glBindFramebuffer(GL_DRAW_FRAMEBUFFER, to);
+			glBlitFramebuffer(0, 0, viewport.x, viewport.y, 0, 0, viewport.x, viewport.y,
+			                  GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+		};
+		copyDepth(target, behind);
+		glBindFramebuffer(GL_FRAMEBUFFER, target);
+		const Vec3<double> toward(camera.toward());
+		glUseProgram(veil);
+		glUniform1i(glGetUniformLocation(veil, "thin"), true);
+		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+		for (size_t i : groups)
+			ruin(i, toward);
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glUseProgram(program);
+		glUniform1i(uniform("outside"), 2);
+		glUniform1i(uniform("thin"), true);
+		// Leave the city's own surface to the finishing touches.
+		GLint second = GL_NONE;
+		glGetIntegerv(GL_DRAW_BUFFER1, &second);
+		const GLenum both[] = {GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1};
+		const GLenum one[] = {GL_COLOR_ATTACHMENT0, GL_NONE};
+		if (second != GL_NONE)
+			glDrawBuffers(2, one);
+		glEnable(GL_BLEND);
+		glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
+		glDepthFunc(GL_EQUAL);
+		for (size_t i : groups)
+			ruin(i, toward);
+		glDepthFunc(GL_LESS);
+		glDisable(GL_BLEND);
+		if (second != GL_NONE)
+			glDrawBuffers(2, both);
+		glUniform1i(uniform("thin"), false);
+		glUniform1i(uniform("outside"), 0);
+		copyDepth(behind, target);
+		glBindFramebuffer(GL_FRAMEBUFFER, target);
+	}
+
+	// Paint the land where the city leaves the picture empty, and the ruins that stand in it.
+	void surroundings(const CityCamera &camera)
+	{
+		if (!toronto)
+			return;
+		// The models of the fleet share these units.
+		glActiveTexture(GL_TEXTURE14);
+		glBindTexture(GL_TEXTURE_2D, landMap);
+		glActiveTexture(GL_TEXTURE15);
+		glBindTexture(GL_TEXTURE_2D, landShadow);
+		glActiveTexture(GL_TEXTURE0);
+		glDisable(GL_CULL_FACE);
+		std::vector<std::pair<double, size_t>> order;
+		for (size_t i = 0; i < ruins.size(); i++)
+		{
+			const auto &block = toronto->blocks[i];
+			const auto low = camera.project({block.x, block.y, 0}),
+			           high = camera.project({block.x, block.y, block.height + 16});
+			const double r = block.radius * camera.scale;
+			if (std::abs(low.x) < viewport.x * .5 + r && low.y > viewport.y * -.5 - r &&
+			    high.y < viewport.y * .5 + r)
+				order.push_back({-camera.depth({block.x, block.y, 0}), i});
+		}
+		const Vec3<double> toward(camera.toward());
+		// The nearest first. As in the city, light only what shows.
+		std::sort(order.begin(), order.end());
+		std::vector<size_t> hiding;
+		glUseProgram(solid);
+		look(solid, camera, viewport, false);
+		glUniform1i(glGetUniformLocation(solid, "outside"), 2);
+		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+		for (const auto &[depth, i] : order)
+			if (hides(toronto->blocks[i], toward))
+				hiding.push_back(i);
+			else
+				ruin(i, toward);
+		if (!hiding.empty())
+		{
+			glUseProgram(veil);
+			look(veil, camera, viewport, false);
+			glUniform1i(glGetUniformLocation(veil, "outside"), 2);
+			glUniform1i(glGetUniformLocation(veil, "thin"), false);
+			for (size_t i : hiding)
+				ruin(i, toward);
+			glUseProgram(solid);
+		}
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glUniform1i(glGetUniformLocation(solid, "outside"), 0);
+		glUseProgram(program);
+		glUniform1i(uniform("outside"), 2);
+		glDepthFunc(GL_EQUAL);
+		for (const auto &[depth, i] : order)
+			ruin(i, toward);
+		glDepthFunc(GL_LESS);
+		glUniform1i(uniform("outside"), 1);
+		glDepthMask(GL_FALSE);
+		glBindVertexArray(ground);
+		glDrawArrays(GL_TRIANGLES, 0, 3);
+		glDepthMask(GL_TRUE);
+		glUniform1i(uniform("outside"), 0);
+		if (!hiding.empty())
+			fadeRuins(camera, hiding);
+		glBindVertexArray(0);
+	}
+
 	// Find the nearest surface of each pixel first, so that the costly light is worked out
 	// once. Of two in one plane the first wins, as it would without this.
 	void lay(const CityCamera &camera, const Area *part = nullptr)
 	{
 		glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 		apart = !faded.empty();
+		glActiveTexture(GL_TEXTURE3);
+		glBindTexture(GL_TEXTURE_2D, dryness);
+		glActiveTexture(GL_TEXTURE0);
 		lookFirst(camera, [&] { draw(&camera, false, nullptr, 0, nullptr, part); });
 		glUniform1i(uniform("parted"), apart);
 		glDepthFunc(GL_EQUAL);
@@ -1431,6 +1772,7 @@ void main(){
 		apart = false;
 		glDisable(GL_STENCIL_TEST);
 		glDepthFunc(GL_LESS);
+		surroundings(camera);
 	}
 
 	void copy(GLuint from, GLuint to, int colours)
@@ -1559,6 +1901,15 @@ void main(){
 		solid = link(alien ? alienVertex : cityVertex, "#version 300 es\nvoid main(){}");
 		if (!nearest || !fallen || !solid)
 			return false;
+		if (!alien)
+		{
+			veil = link(cityVertex, ruinDepths);
+			if (!veil)
+				return false;
+			glUseProgram(veil);
+			glUniform1i(glGetUniformLocation(veil, "models"), 4);
+			glUniform1i(glGetUniformLocation(veil, "dryness"), 3);
+		}
 #endif
 		glUseProgram(program);
 		glEnable(GL_DEPTH_TEST);
@@ -1566,6 +1917,9 @@ void main(){
 		geometry(mesh, compact);
 #ifdef CITY_DEPTH
 		glUniform1i(uniform("gone"), 8);
+		glUniform1i(uniform("toronto"), 14);
+		glUniform1i(uniform("ruinDepth"), 15);
+		glUniform1i(uniform("dryness"), 3);
 		for (auto p : {nearest, fallen, solid})
 		{
 			glUseProgram(p);
@@ -1717,7 +2071,7 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
                     const std::vector<Colour> &palette, Colour *pixels, Settings settings)
 {
 	const auto [style, lighting, dusk, flight, extra, light, map, focus, finish, opaque, gone,
-	            owner, falling, faded, fades] = settings;
+	            owner, falling, faded, fades, outside] = settings;
 	if (mesh.scene.swatches.empty() && mesh.scene.atlas.size() != atlasWidth * atlasHeight)
 		return false;
 	RestoreContext restore;
@@ -1737,6 +2091,8 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 	if (map && !s.prepareLight(*map))
 		return false;
 #ifdef CITY_DEPTH
+	if (outside && s.toronto != outside && !s.settle(*outside))
+		return false;
 	const bool pierced = gone && s.pierce(*gone, *owner, *falling, faded);
 #endif
 	if (map && !s.castSun(camera, size, light))
