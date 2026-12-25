@@ -177,7 +177,10 @@ struct View
 	up<Fleet> fleet;
 	up<Toronto> toronto;
 	Air air;
-	// Only the worker touches a city that is being built.
+	// The bare land that `toronto` was cut for.
+	std::vector<uint8_t> settled;
+	// Only the worker touches a city that is being built. A view that closes waits for it here, so
+	// all that the worker uses comes before this.
 	std::future<up<City>> pending;
 	std::future<void> freed;
 	bool failed = false;
@@ -191,7 +194,6 @@ struct View
 
 	// The city can do without its surroundings. They depend on which of the five city maps this is,
 	// but not on what falls in it later.
-	std::vector<uint8_t> settled;
 	up<Toronto> settle(const std::vector<int> &layout)
 	{
 		auto open = Toronto::openLand(layout);
