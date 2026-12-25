@@ -84,7 +84,7 @@ class CityTileView : public TileView
 	// Input for the 3D view, applied when the next frame is drawn.
 	bool want3d = true;
 	bool dynamicLight = true;
-	int weather = OA_RAIN;
+	int weather = OA_CLEAR;
 	Vec2<int> orbitKeys{};
 	bool resetOrbit = false;
 	double zoomBy = 1;
