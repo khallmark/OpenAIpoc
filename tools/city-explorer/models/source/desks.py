@@ -10,7 +10,7 @@ USES = ["tabletop_parts.py"]
 
 TOP = 13
 # The boards of the top from back to front: where each ends, and its color.
-BOARDS = ((-6.4, 0x874C3D), (-2.7, 0x7F472D), (.9, 0x844A36), (3.7, 0x945444), (6.6, 0xA26E44), (8.6, 0xAC7662), (10, 0x9C6546))
+BOARDS = ((-6.4, 0x803926), (-2.7, 0x793515), (.9, 0x7D371F), (3.7, 0x8D3F2B), (6.6, 0x9A5B28), (8.6, 0xA36249), (10, 0x94512C))
 
 
 def boards(shift):
@@ -34,14 +34,14 @@ def boards(shift):
 class Desk(Finish):
     def __init__(self, model, joint):
         super().__init__(model)
-        self.top = self.new("top.paint", 0x844A36, 0.38, bevel=0, custom=boards(12 - 12 * joint))
-        self.leg = self.wood("leg", 0x925440, "z")
-        self.rail = self.wood("rail", 0x784430)
-        self.cross = self.wood("cross", 0x784430, "y")
-        self.side = self.wood("side", 0xA36F4A, "y")
-        self.face = self.wood("face", 0x8F503C)
-        self.panel = self.wood("panel", 0x834A36)
-        self.lining = self.wood("lining", 0x563427, "y")
+        self.top = self.new("top.paint", 0x7D371F, 0.38, bevel=0, custom=boards(12 - 12 * joint))
+        self.leg = self.wood("leg", 0x8B3F27, "z")
+        self.rail = self.wood("rail", 0x72331A)
+        self.cross = self.wood("cross", 0x72331A, "y")
+        self.side = self.wood("side", 0x9B5C2F, "y")
+        self.face = self.wood("face", 0x883B23)
+        self.panel = self.wood("panel", 0x7C371F)
+        self.lining = self.wood("lining", 0x522819, "y")
         self.foot = self.dark("foot")
         self.edge = self.steel("edge", 0x9AA59E, 0.4, 0.6)
         self.grip = self.chrome("grip")
