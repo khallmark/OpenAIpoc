@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {loadModels, modelOf} from './library.js';
-import {bindings, inks, objects, piecesOf, propModels} from './props.js';
+import {bindings, bodyOf, inks, objects, piecesOf, propModels} from './props.js';
 
 const id='autotrans', object=objects.find(o=>o.model===id), file=readFileSync(new URL(`../models/glb/${id}.glb`,import.meta.url));
 // The file with one more level, as models/levels.py describes, that keeps only the
@@ -52,4 +52,19 @@ test('a level keeps the parts that stand outside the tiles', async () => {
     await loadModels([id],inks,{get:()=>new Uint8Array(file).buffer,pictures:false});
     modelOf(id).levels=[{error:.1,faces:modelOf(id).faces}];
     for (const [{data,levels}] of piecesOf(object)) assert.equal(levels?.[0].data.length ?? 0,data.length);
+});
+
+test('the blades of a fan turn about their hub, whichever way it faces', async () => {
+    const id='desk-drawer-fan', file=readFileSync(new URL(`../models/glb/${id}.glb`,import.meta.url));
+    await loadModels([id],inks,{get:()=>new Uint8Array(file).buffer,pictures:false});
+    for (const yaw of [0,90,180,270]) {
+        const blades=bodyOf({model:id,family:{},span:[1,1,1],yaw}).faces.filter(f=>f.moves==='spin'), {pivot,axis:[a,b,c]}=blades[0].spin;
+        // A quarter turn puts each of the four blades where the next one was. The
+        // renderer turns in real space, where a unit of height is 1.633 across.
+        const spots=blades.flatMap(f=>f.corners.map(({at})=>at.map((v,k)=>(v-pivot[k])*(k===2 ? 1.633 : 1))));
+        for (const [x,y,z] of spots.filter(s=>Math.hypot(...s)>1)) {
+            const along=a*x+b*y+c*z, next=[b*z-c*y+a*along,c*x-a*z+b*along,a*y-b*x+c*along];
+            assert(spots.some(s=>Math.hypot(...s.map((v,k)=>v-next[k]))<.03),`${yaw}: a blade leaves its cage`);
+        }
+    }
 });
