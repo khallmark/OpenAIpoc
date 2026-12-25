@@ -6,7 +6,8 @@
 //
 // BLOCKS holds blocks-1.bin to blocks-5.bin: the exact quads that the game's Live3D view draws
 // around each map, one group after another (see Toronto::Block). TORONTO_BIN is the scene file
-// that the game reads. Corners shared by two groups never move, so the groups still meet.
+// that the game reads. Neither is in this repository until the game's own scenery is.
+// Corners shared by two groups never move, so the groups still meet.
 import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';

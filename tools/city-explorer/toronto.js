@@ -257,8 +257,9 @@ async function loadToronto(){
  gl.bindFramebuffer(gl.FRAMEBUFFER,frame);
  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,ruinDepth,0);
  gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
- if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Cannot create the shadow map of the ruins.');
+ const complete=gl.checkFramebufferStatus(gl.FRAMEBUFFER)===gl.FRAMEBUFFER_COMPLETE;
  gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.activeTexture(unit);
+ if(!complete)throw Error('Cannot create the shadow map of the ruins.');
 
  // Units that others bind again before each use, and 3, which only the offline page needs.
  const units=[[8,oldMap,'toronto'],[15,dryness,'dryness'],[3,ruinDepth,'ruinDepth']];
@@ -323,8 +324,10 @@ async function loadToronto(){
   drawGroups(()=>true);
   gl.disable(gl.POLYGON_OFFSET_FILL);gl.bindFramebuffer(gl.FRAMEBUFFER,target);gl.viewport(...area);
  }
+ let shapes;
  return {
-  solids:torontoSolids(layers),drawn:0,
+  /** Takes most of a second the first time, and is the same list after that. */
+  get solids(){return shapes??=torontoSolids(layers)},drawn:0,
   /** Draw the land into the picture of the city. `view` has the camera and what drawCity() can see. */
   draw({basis,scale,visible,inView,runs,dusk}){
    // As drawPatrol() and stormSky() paint it.
@@ -409,15 +412,3 @@ const sceneryLoaded=sites?Promise.resolve():loadToronto().then(land=>{
  if(!flying)update();
 })
  .catch(e=>{console.warn('Old Toronto could not be loaded.',e);gl.useProgram(program)});
-// A flight reads scenery.solids as it begins, so an early one waits for them.
-let landed=false;sceneryLoaded.then(()=>{landed=true});
-const takeOff=$('fly').onclick;
-$('fly').onclick=async()=>{
- if(!landed){
-  $('fly').disabled=true;$('loading').textContent='Loading old Toronto…';$('loading').hidden=false;
-  await sceneryLoaded;
-  $('fly').disabled=false;$('loading').hidden=true;
-  if(flying||gl.isContextLost())return;
- }
- takeOff();
-};
