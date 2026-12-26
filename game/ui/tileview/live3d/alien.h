@@ -25,7 +25,7 @@ class AlienCity
 	{
 		const City3D::Instance *item;
 		City3D::Point low, high;
-		bool inverted = false; // its surfaces face inward
+		bool inverted = false; // its corners run the other way around
 	};
 	std::vector<Skin> skins;
 

@@ -9,7 +9,7 @@
 #include <climits>
 #include <cmath>
 #include <fstream>
-#include <glm/glm.hpp>
+#include <glm/geometric.hpp>
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
@@ -178,7 +178,7 @@ void AlienCity::wrap()
 			for (int j : {1, 2})
 				volume += glm::dot(p[0], glm::cross(p[j], p[j + 1]));
 		}
-		skin.inverted = volume < 0;
+		skin.inverted = volume > 0;
 		skins.push_back(skin);
 	}
 }
