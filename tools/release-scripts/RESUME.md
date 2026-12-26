@@ -52,3 +52,12 @@ The untouched package on a GitHub machine ends with "No functional renderer foun
 
 ## 26 Dec, 12:05 UTC: MERGING HANDED OVER
 Thread T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff merges now. Do not start merge-green here again until merging is handed back.
+
+Do not merge branch fix/mod-list-copies: it waits for a decision by Kevin.
+0103ee23b: no CI subscription (I deleted the automatic one for this branch); check with: gh run list --branch khallmark/downloads
+
+Windows, 12:22 UTC: the download from run 51939626023 passed Classic and 3D with GALLIUM_DRIVER=llvmpipe. Mesa default driver calls exit() in SwapBuffers, not our bug. TODO in the README of the downloads (with the next push of #494): needs an OpenGL driver; 3D switch under Mods.
+Worktree trywin has local edits (no debugger step, patient keyup). Push it with a new run ID in tools/try_run.txt to test the next Windows package.
+Overspawn PR (alien growth thread) adds a vehicle type: extract the data again after it lands; the Downloads workflow does so by itself.
+Sliding doors swing in live 3D: groundgl.cpp spin reset comes after map.loose. Owner of the fix: T-01a2b1e4-7700. #536 landed 12:40 (aeebf84fa). #541 duplicates it. Round 5 passed at 93712e122 + #536; Mods switch passed (modswitch.py classic OUT 354,258). Testing packages of Downloads run 51947467597 (f7690e353).
+#505 landed 12:41 (fb352fcc1); #495 can rebase now (conflict in playground/controls.js), its thread does it on a new branch. #540 green, waits for #530.
