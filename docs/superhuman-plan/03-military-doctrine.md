@@ -298,7 +298,7 @@ Launch per the ladder; full clear or ML-8 per 5.4. Civilians are present unless 
 ### 6.2 UFO recoveries (ML-23)
 
 - Probe and Scout wrecks are unmanned: one agent recovers them. Every other wreck is a ground battle against the crew aboard `[ENGINE vehicle_types.xml crew_downed]`: Fast Attack 11, Escort 13, Destroyer 14, Transporter 15, Bomber 15, Assault 18, Mothership 25, Battleship 30. Bomber, Battleship and Mothership crews hold Micronoids; Escort, Battleship and Mothership hold Megaspawn.
-- **The three alien-system topics need a won ground mission at a manned UFO** `[EXE RR-12, RR-13]`. **Engine today** (softer): a Probe or Scout wreck, or a lost manned recovery, also unlocks them [ENGINE battle.cpp `exitBattle`]. The plan does not use that.
+- **The three alien-system topics need a won ground mission at a manned UFO** `[EXE RR-12, RR-13]`. The engine matches.
 - Squad A flies E1 and E3 (the first won manned recovery and the won Transporter recovery, 02) with all the lethal kit. Minimum for a Transporter or Fast Attack wreck: 8 soldiers, 6 lethal kits, a Cargo Module, and a Bio-Transport Module when 02 wants specimens (RS-14). Decline Bomber, Escort, Battleship and Mothership wrecks until the kit can hurt what is inside (5.2). Starting values `[MEASURE BM-13]`.
 - Only a flying craft can start a recovery [ENGINE vehiclemission.cpp]. Never leave one (ML-9).
 

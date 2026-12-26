@@ -3277,7 +3277,9 @@ void Battle::exitBattle(GameState &state)
 	// List of vehicle loot
 	std::map<StateRef<VEquipmentType>, int> vehicleLoot;
 
-	if (state.current_battle->mission_type == MissionType::UfoRecovery)
+	// UFO2P.EXE file 0x115C06: only a won recovery gives up the craft's equipment and secrets
+	if (state.current_battle->mission_type == MissionType::UfoRecovery &&
+	    state.current_battle->playerWon)
 	{
 		auto vehicle = state.current_battle->mission_location_vehicle;
 		for (auto &e : vehicle->loot)
@@ -3713,9 +3715,12 @@ void Battle::exitBattle(GameState &state)
 		{
 			state.eventFromBattle = GameEventType::MissionCompletedVehicle;
 			auto vehicle = state.current_battle->mission_location_vehicle;
-			for (auto &u : vehicle->type->researchUnlock)
+			if (state.current_battle->playerWon)
 			{
-				u->forceComplete(&state);
+				for (auto &u : vehicle->type->researchUnlock)
+				{
+					u->forceComplete(&state);
+				}
 			}
 			vehicle->die(state, true);
 			break;

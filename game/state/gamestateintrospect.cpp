@@ -948,9 +948,7 @@ UString introspectGameState(GameState &state, const UString &query)
 			}
 			// battle_map is what decides whether recovering this craft costs a battle at all:
 			// UfoRecoveryBegin only starts a mission when the type has one, and otherwise fires
-			// UfoRecoveryUnmanned and force-completes the same research for free
-			// (cityview.cpp:4363-4380). Recovering the battle-free types is therefore a way to
-			// advance the alien-craft tech chain without feeding soldiers into a fight.
+			// UfoRecoveryUnmanned, which unlocks only the craft's own type.
 			n++;
 			out += (out.empty() ? "" : "|") +
 			       format("{0}:battle={1}=>{2}", v.first, v.second->battle_map ? 1 : 0, unlocks);
@@ -1374,9 +1372,8 @@ UString introspectGameState(GameState &state, const UString &query)
 			}
 			n++;
 			// Report the craft type and whether recovering it costs a battle. A wreck whose type
-			// has no battle_map is recovered unmanned and force-completes the same alien-craft
-			// research for free (cityview.cpp:4363-4380), so a driver short of soldiers should
-			// go for those first rather than take a crash-site fight it will lose.
+			// has no battle_map is recovered unmanned and unlocks only its own type's research.
+			// The alien-craft systems need a won crash-site battle.
 			out += (out.empty() ? "" : "|") +
 			       format("{0}:type={1},battle={2},tile={3},here={4},falling={5},sliding={6},"
 			              "pos={7},{8},{9}",
