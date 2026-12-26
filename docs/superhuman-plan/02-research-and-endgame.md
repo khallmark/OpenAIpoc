@@ -158,7 +158,7 @@ With a mean of 9.55 guards a raid, at least one Disruptor Gun turns up in 88% of
 | Units per specimen, live or dead: Anthropod, Brainsucker, Hyperworm, Micronoid, Popper, Skeletoid, Spitter 1; Chrysalis, Egg 2; Multiworm 5; Psimorph 5 live, 12 dead; Megaspawn 12; Queenspawn 20. | [ENGINE `agent_equipment.xml` `store_space`] |
 | The module is not sold. Research 9,000, then manufacture 4,000 man-hours and 700 each. Cargo and Passenger Modules are on the market from week 1 (300 and 400). A manufactured Bio-Transport hull arrives with four Cargo and four Bio-Transport Modules. | [ENGINE `research.xml`, `economy.xml`, `vehicle_types.xml`] |
 
-> **Engine today (TD19, softer).** For a UFO recovery the engine pools every X-COM craft within 5 tiles of the wreck (`OpenApoc.NewFeature.AllowNearbyVehicleLootPickup`, default on), so a second craft parked nearby saves the specimens; the original does not. Fit both modules to the craft that lands.
+> **Engine today (TD19).** Matches: for a UFO recovery only the craft sent there carries loot and specimens home. Fit both modules to that craft. The option `OpenApoc.NewFeature.AllowNearbyVehicleLootPickup`, now off by default, lets craft within 5 tiles of the wreck help.
 
 ### 4.2 What to capture
 
