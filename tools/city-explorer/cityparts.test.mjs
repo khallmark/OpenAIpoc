@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {readFileSync} from 'node:fs';
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import test from 'node:test';
 import {cityParts} from './cityparts.js';
 
@@ -143,6 +145,27 @@ test('native and web agree on every fortress face and its resolved paint',
  const result=spawnSync(process.env.CITY_PARTS_TEST,['--compare-parts'],{input:input.join(' '),encoding:'utf8'});
  if(result.error)throw result.error;
  assert.equal(result.status,0,result.stderr);
+});
+
+const cmake=!spawnSync('cmake',['--version']).error;
+test('extra data in a City model does not move what the game reads',{skip:!cmake},()=>{
+ const folder=mkdtempSync(join(tmpdir(),'city-models-'));
+ // A few faces are enough, and keep CMake quick.
+ const few=j=>j.nodes.length=2;
+ const header=(name,edit)=>{
+  writeFileSync(join(folder,name+'.glb'),variant(edit));
+  const out=join(folder,name+'.h');
+  const run=spawnSync('cmake',['-DOUTPUT='+out,'-DMODELS='+join(folder,name+'.glb'),'-P',
+   new URL('../../cmake/CityModels.cmake',import.meta.url).pathname],{encoding:'utf8'});
+  assert.equal(run.status,0,run.stderr);
+  return readFileSync(out,'utf8');
+ };
+ try{
+  const plain=header('plain',few);
+  for(const key of ['bufferViews','accessors'])
+   assert.ok(header(key,j=>{few(j);for(const o of j[key])o.extras={note:'x'}})===plain,key);
+  assert.ok(header('primitives',j=>{few(j);for(const m of j.meshes)for(const p of m.primitives)p.extras={}})===plain,'primitives');
+ }finally{rmSync(folder,{recursive:true})}
 });
 
 test('the flutes of the derelict shaft keep their width all round',()=>{
