@@ -9,6 +9,9 @@
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include "framework/os/ios_scene.h"
+#endif
 #endif
 
 namespace OpenApoc
@@ -168,11 +171,13 @@ void applyAppBundleDisplayDefaults(const UString &programPath)
 	}
 	// The auto rule only reaches 2x above 2560 points, which no iPad is, so a
 	// 640x480 UI would sit in a small box in the middle of a 13-inch screen with
-	// targets far under the ~44pt a finger needs. AutoScale must stay false:
-	// computeUiScale pins the scale back to 1 whenever it is set.
+	// targets far under the ~44pt a finger needs. An iPhone is only about 400 points
+	// high, so the UI fills it at 1x already, and at 2x displayRefreshSize() has to
+	// double the map's area to fit it, which halves soldiers and vehicles to 17 points.
+	// AutoScale must stay false: computeUiScale pins the scale back to 1 whenever it is set.
 	if (!config().optionOverridden("Framework.Screen.UiScale"))
 	{
-		Options::screenUiScaleOption.set(2);
+		Options::screenUiScaleOption.set(iosIsPad() ? 2 : 1);
 	}
 	return;
 #endif

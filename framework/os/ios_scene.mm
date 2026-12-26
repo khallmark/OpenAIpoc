@@ -37,11 +37,16 @@
 }
 @end
 
+bool OpenApoc::iosIsPad()
+{
+	return UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad;
+}
+
 const char *OpenApoc::iosOrientations()
 {
 	// iPadOS 26 and later show even a landscape-only app upright when the iPad is held that way.
 	// Unless SDL accepts it too, it lays the game out sideways and the right side is off screen.
-	if (UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPad)
+	if (iosIsPad())
 	{
 		return "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown";
 	}
