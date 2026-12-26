@@ -1,4 +1,4 @@
-**Merge order: after #584.** This finishes the intact Alien Dimension city: the Food Chamber gets its remodeled pod, the Alien Farm's eyes get the city sprite's color, and a gap under the Dimension Gates' rear tube is closed.
+**Merge order: none. #584 is on develop, and this PR needs nothing else.** This finishes the intact Alien Dimension city: the Food Chamber gets its remodeled pod, the Alien Farm's eyes get the city sprite's color, and a gap under the Dimension Gates' rear tube is closed.
 
 ![Food Chamber: sprite, old model and new model without light, then old and new in the city's light](https://ampcode.com/user-content/artifacts/f721661bfbd087f32eb0262542f10a0777e527827bb854bc53125a96fc3561e1-followup-food-pod.jpg)
 

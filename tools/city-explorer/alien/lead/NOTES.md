@@ -1,12 +1,10 @@
 # Alien Dimension models: how to pick this up
 
-## Now (26 December, 14:45 UTC). This section wins over anything below.
+## Now (26 December, 14:42 UTC). This section wins over anything below.
 
-- **#584** waits for its last build, then for merge thread T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff.
-- **Follow-up PR, once #584 is on develop.** The gate foot passed, so all three fixes go in. Cherry-pick the commits after 06589059
-  from `alien-city/follow-up` (bb9114a75) onto a new branch from develop, without force-pushing. Bake again and expect sha256
-  663a208d... for the unpacked scene. The text is `pr5.md`, complete. All 36 viewer tests passed on that branch.
-  `alien-city/follow-up-no-gate` and `pr5-no-gate.md` are not needed any more.
+- **#584** is on develop (8677c2e4e).
+- **#593**, branch `alien-city/last-fixes` (46a5c1782), is the last PR for the intact city: Food pod, farm eyes, gate foot. The merge
+  thread T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff has it queued. `alien-city/follow-up` and `-no-gate` are not needed any more.
 - **Damaged buildings in native live 3D:** branch `alien-city/damage`, by T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a. It replaces the
   original sprites on cut surfaces with GLB paint. Its state, plan and native test steps are in `alien/source/cuts.md` there.
   - **State:** 48364a8e holds only that plan. No paint is replaced yet.
