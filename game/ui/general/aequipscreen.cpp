@@ -309,7 +309,7 @@ void AEquipScreen::registerAEquipActions()
 	    [previous](const UString &verb, const std::vector<UString> &args) -> UString
 	    {
 		    if (verb == "aequip_select" || verb == "aequip_equip" || verb == "aequip_unequip" ||
-		        verb == "aequip_reload")
+		        verb == "aequip_reload" || verb == "aequip_hand")
 		    {
 			    auto screen = activeEquipScreen.lock();
 			    if (!screen)
@@ -376,6 +376,39 @@ UString AEquipScreen::harnessAction(const UString &verb, const std::vector<UStri
 		return format("OK agent={0} mode={1} base={2} weapons={3} equipment={4} items={5}", args[0],
 		              modeName(getMode()), getAgentBase(agent) ? 1 : 0, weapons,
 		              agent->equipment.size(), inventoryItems.size());
+	}
+
+	// aequip_hand <item type id>: drag a carried item to the empty left hand, in battle or at base.
+	if (verb == "aequip_hand")
+	{
+		if (args.size() != 1 || selectedAgents.empty() || getMode() == Mode::Enemy)
+		{
+			return "ERR usage: aequip_hand <item type id>, with an agent selected";
+		}
+		auto agent = selectedAgents.front();
+		if (agent->getFirstItemInSlot(EquipmentSlotType::LeftHand))
+		{
+			return "ERR the left hand is not empty";
+		}
+		for (const auto &e : agent->equipment)
+		{
+			if (e->type.id != args[0] || e->equippedSlotType == EquipmentSlotType::RightHand)
+			{
+				continue;
+			}
+			const auto hand = agent->findFirstSlotByType(EquipmentSlotType::LeftHand, e->type);
+			if (hand.x == -1 || !tryPickUpItem(agent, e->equippedPosition, false))
+			{
+				return "ERR item cannot be moved to the left hand";
+			}
+			const bool placed = tryPlaceItem(agent, hand);
+			refreshInventoryItems();
+			displayAgent(agent);
+			updateAgentControl(agent);
+			paperDoll->updateEquipment();
+			return placed ? "OK left=" + args[0] : UString("ERR item was not placed");
+		}
+		return "ERR item is not on the selected agent";
 	}
 
 	// Named paper-doll operations for pre-mission refits. These use the very same pickup,
