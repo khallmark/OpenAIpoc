@@ -5,7 +5,10 @@ sheets, so the models are open at the back; each half is closed where they meet.
 
 One is a film poster in a raised frame. Three printings share its mesh: fresh,
 faded, and one that has lost its blue. The other is a wall under layers of torn
-paper, thin sheets that lift from it only where they curl."""
+paper, thin sheets that lift from it only where they curl. It has a second set of
+colors for left walls, which the sprites draw in shade."""
+
+from functools import partial
 
 import numpy as np
 
@@ -311,8 +314,11 @@ def residue():
     return p
 
 
-def bills():
-    name = "wall-poster-bills"
+# How far each layer of the torn paper sinks into shade on a left wall.
+SHADE = {"board": 0.1, "white": 0.72, "lilac": 0.3, "brown": 0.4}
+
+
+def bills(name, shade={}):
     stains = residue().image(name)
 
     def streaked(low, high, amount, tint=None, under=0.0):
@@ -334,7 +340,12 @@ def bills():
             return c, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", run, 0.5), 0.15)), (n.noise(1.3, 4), 0.12)
         return custom
 
-    make = lambda part, color, custom: material(f"{name}.{part}.paint", color, 0.85, bevel=0, custom=custom, grime=(0x2C2E2E, 0.45), grime_size=0.8).name
+    def make(part, color, custom):
+        def shaded(n, c, r):
+            c, *rest = custom(n, c, r)
+            return n.mix(shade[part], c, rgb(0x1A1814)), *rest
+        return material(f"{name}.{part}.paint", color, 0.85, bevel=0, custom=shaded if shade else custom, grime=(0x2C2E2E, 0.45), grime_size=0.8).name
+
     board = make("board", 0x5C6060, lambda n, c, r: streaked(0x46494A, 0x666A6A, 0.45)(n, look_up(n, stains), r))
     white = make("white", 0xBDC2C0, streaked(0x868E8E, 0xD6D8D6, 0.75, (0x7C92CC, 0.6, 3.2, 0.7), 0.7))
     lilac = make("lilac", 0x7C86A2, streaked(0xA4ACAE, 0x6E7890, 0.75, under=0.6))
@@ -380,9 +391,11 @@ def bills():
 
 
 FILM = ["the title: only SPACE can be read on the wall", "the creatures' faces and hands", "open back"]
+BILLS = ["what the paper once showed", "how far the sheets curl", "open back"]
 MODELS = {
     "wall-poster-film": prop(poster("wall-poster-film", "fresh"), ["12L29", "12L30", "12R52", "12R53"], FILM),
     "wall-poster-film-faded": prop(poster("wall-poster-film-faded", "faded"), ["28R3", "28R4"], FILM),
     "wall-poster-film-greyed": prop(poster("wall-poster-film-greyed", "greyed"), ["28L2", "28L4"], FILM),
-    "wall-poster-bills": prop(bills, ["28L1", "28R1", "28R2"], ["what the paper once showed", "how far the sheets curl", "open back"]),
+    "wall-poster-bills": prop(partial(bills, "wall-poster-bills"), ["28R1", "28R2"], BILLS),
+    "wall-poster-bills-shaded": prop(partial(bills, "wall-poster-bills-shaded", SHADE), ["28L1"], BILLS),
 }
