@@ -6,7 +6,8 @@ damage.
 
 ## What works
 
-- Nothing is replaced yet. The branch holds only these notes.
+- `source/cuts.py` makes `models/cuts.glb`: broken stone, red flesh, green pulp and the teal tissue of tubes. Nothing
+  uses them yet.
 - The way to damage chosen parts in the native game works, see below.
 
 From reading the code:
@@ -19,8 +20,8 @@ From reading the code:
 ## What is left
 
 1. Pictures of the damage as it looks now.
-2. `source/cuts.py` and `models/cuts.glb`: flesh for organisms and tubes, broken stone for rock and tiles 45, 46, 630
-   and 631, and an inside for pillars.
+2. (done) `source/cuts.py` and `models/cuts.glb`: flesh for organisms and tubes, broken stone for rock and tiles 45, 46, 630
+   and 631, and the same stone for pillars, whose outer paint is as grey as the ground.
 3. Bake the paint into `city-alien.bin`, after all other paint so that the rest of the sheet stays as it is, and tell the
    game where it lies.
 4. Let the alien shader paint the cut faces from it by their place in the world. One projection for all directions,
