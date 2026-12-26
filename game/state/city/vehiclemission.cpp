@@ -1642,6 +1642,12 @@ bool VehicleMission::isFinishedInternal(GameState &state, Vehicle &v)
 		case MissionType::Teleport:
 			return true;
 		case MissionType::AttackBuilding:
+			// UFO2P FUN_0005a918 at 0x5aca4: UFOs with orders left go on to another building.
+			if (targetBuilding && !targetBuilding->isAlive() && v.owner == state.getAliens())
+			{
+				targetBuilding = v.city->pickAlienTarget(state);
+				return !targetBuilding;
+			}
 			return targetBuilding &&
 			       (!targetBuilding->isAlive() || !v.canDamageBuilding(targetBuilding));
 		default:
