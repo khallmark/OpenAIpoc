@@ -1,7 +1,7 @@
 """Rubble heaps where a City building fell: broken slabs, brick, bent bars and loose
-stones on a low mound. The voxels decide what is hit, and they do not follow the
-sprites of 220 and 222 to 225, so those heaps show the sprite's pieces moved inside
-the voxels. The sides away from the classic camera are inferred."""
+stones. The voxels decide what is hit. 219 and 221 stay within them. The voxels of 220
+and 222 to 225 do not follow their sprites, so those heaps follow the sprite instead,
+over their own tile. The sides away from the classic camera are inferred."""
 
 import math
 import sys
@@ -105,13 +105,28 @@ class Heap:
         feet = feet or [0] * (n + 1)
         side = lambda i, h: across * wide * (i / n - .5) * (1 + (taper - 1) * h)
         at = lambda i, h: base + up * h + side(i, h)
+        self.strips([(at(i, feet[i]), at(i, ends[i])) for i in range(n + 1)], back, inks, rim, (wide, base.x))
+
+    def panel(self, tops, plane, back, inks=GREY, rim=RIM, lean=.15):
+        """A broken slab standing on the ground, with its upper edge at the texels tops,
+        from left to right. plane gives x + y along its foot, for each u."""
+        ends = []
+        for u, v in tops:
+            s = plane(u) if callable(plane) else plane
+            z = (32 + s / 2 - v) / (1 + lean / 2)
+            ends.append((on(u, 32 + s / 2), on(u, v, z)))
+        self.strips(ends, V((*back, 0)), inks, rim, tops[0])
+
+    def strips(self, ends, back, inks, rim, key):
+        """Join (foot, top) pairs into a slab. back is its thickness."""
         front, crown, dark, rear = inks
+        n = len(ends) - 1
         for i in range(n):
             j = i + 1
-            a, b, c, d = at(i, feet[i]), at(j, feet[j]), at(j, ends[j]), at(i, ends[i])
+            (a, d), (b, c) = ends[i], ends[j]
             A, B, C, D = (p + back for p in (a, b, c, d))
             # A stain runs unevenly across the front.
-            e, f = (p.lerp(q, .3 + .5 * rand(wide, base.x, k)) for p, q, k in ((a, d, i), (b, c, j)))
+            e, f = (p.lerp(q, .3 + .5 * rand(*key, k)) for p, q, k in ((a, d, i), (b, c, j)))
             faces = [([d, c, f, e], crown), ([e, f, b, a], front), ([C, D, A, B], rear),
                      ([D, C, c, d], crown), ([B, A, a, b], DARK)]
             left, right = ([A, D, d, a], dark), ([c, C, B, b], rim)
@@ -146,6 +161,8 @@ class Heap:
         for i, p in enumerate(path):
             along = (path[min(i + 1, len(path) - 1)] - path[max(i - 1, 0)]).normalized()
             side = along.cross(V((0, 0, 1)) if abs(along.z) < .9 else V((1, -1, 0))).normalized() * wide / 2
+            if i and side.dot(rings[-1][1] - rings[-1][0]) < 0:  # Keep the section from turning over
+                side = -side
             rise = side.cross(along).normalized() * wide / 2
             rings.append([p - side - rise, p + side - rise, p + side + rise, p - side + rise])
         for a, b in pairwise(rings):
@@ -211,24 +228,25 @@ def brick_ramp(h):
 
 
 def toppled_tower(h):
-    """220: one tall slab still standing, brick and slabs against its foot."""
-    h.stone((0, 8, 0), (31, 13, 2), 21, GREY, 0)
-    h.slab((.4, 11.6, 0), (0, 9.8, 12.6), 7.4, 2.2, (.8, .92, 1.02, .97, .84), GREY, taper=.8, turn=24)
-    h.slab((-9.6, 11.6, 0), (-10.2, 8, 7), 8, 1.6, (.5, .8, 1.02, .72, .9), MID, turn=20)
-    h.slab((9.8, 9.4, 0), (8.6, 5, 6.8), 7, 1.8, (.95, 1.03, .7, .5), BRIGHT, turn=16)
-    h.slab((-5.4, 5, 0), (-4.6, 2.8, 7.4), 6, 1.4, (.6, 1, .85), GREY, turn=30)
-    h.stone((5.6, 12.6, 0), (5, 4.6, 5), 22, PALE)
-    h.stone((12.4, 13, 0), (4.4, 4.4, 3.6), 23, GREY)
-    h.stone((1.6, 14, 0), (4.6, 3, 2.8), 24, BRIGHT, 10)
-    h.stone((-4.4, 13.4, 0), (4, 3.6, 3.4), 25, BRICK)
-    h.stone((-13.6, 11.6, 0), (3.4, 4, 2.6), 26, DUST)
-    h.stone((13.2, 5, 0), (4, 5, 4.6), 27, MID)
-    h.stone((3, 3.4, 0), (7, 5, 5), 28, GREY)
-    h.stone((-12, 3.2, 0), (5, 4.6, 4), 29, BRICK)
-    for i, (x, y) in enumerate(((-14.6, 7.6), (14.4, 9), (-7, 15), (7, 15), (14.4, 1.6), (-14.6, 14.8))):
-        h.chip((x, y, 0), 1.8 + .3 * (i % 3), 400 + i, (BRICK, GREY, PALE, MID)[i % 4])
-    h.bar((4.6, 9, 3), (6, 8, 6.6), (8.6, 9, 7.6), (11, 11.6, 6.6))
-    h.bar((-7, 9, 3), (-6, 10, 6.4), (-4.6, 12.4, 7.4))
+    """220: one tall slab still standing, brick and slabs in front of it."""
+    h.panel([(36, 12), (37, 9.6), (38.4, 8.4), (41, 8.6), (43, 7.4)], -16, (0, -1.6), GREY, lean=.04)
+    h.panel([(32, 17.6), (34, 16.4), (37, 17), (40, 17.6), (44, 16.4)], -9, (0, -2.4), GREY)
+    h.panel([(23.6, 19.4), (25, 17.4), (28, 16.8), (30, 17.4)], -11, (0, -1.8), MID)
+    h.panel([(17, 26), (19.6, 24.4), (22, 22.6), (25, 21)], -8, (0, -2), MID)
+    h.panel([(42, 25), (43.6, 20), (45, 19), (46.6, 21), (48.4, 24)], -3, (-1, -1.6), BRICK)
+    h.panel([(46, 26), (49, 27), (52, 25.4), (53.4, 26.4)], 0, (0, -2), BRIGHT)
+    h.panel([(34, 28.6), (37, 27.6), (40, 28.8), (43, 26.4), (47, 27.6)], 5, (0, -2), MID)
+    h.panel([(30, 35), (33, 34), (36, 34.6), (39, 34), (43, 35), (45, 36)], 11, (0, -1.6), BRIGHT)
+    h.panel([(28, 33.4), (30, 32.6), (32, 30), (34.4, 31)], 6, (0, -1.6), GREY)
+    h.stone(on(48.4, 33.6), (4, 4, 3.4), 23, GREY)
+    h.stone(on(38, 39), (2, 2, 2), 24, PALE)
+    h.stone(on(18.6, 28), (2.6, 2.6, 2), 26, DUST)
+    h.stone((-6, -1, 0), (6, 6, 3), 28, GREY)
+    h.stone((2, -9, 0), (7, 5, 4), 29, MID)
+    for i, (u, v) in enumerate(((24.6, 29.6), (24.6, 32.6), (52, 32), (36, 38.4), (33, 38))):
+        h.chip(on(u, v), 1.7, 400 + i, (GREY, BRICK)[i % 2])
+    h.bar(on(31, 24, 2), on(30.4, 21, 4), on(30.6, 17.6, 7))
+    h.bar(on(32, 35, 1), on(33, 32, 2.4), on(35, 30.6, 3.4))
 
 
 def slab_field(h):
@@ -251,73 +269,82 @@ def slab_field(h):
 
 
 def lone_post(h):
-    """222: a thin post in a clump of brick, with grey blocks at both ends."""
-    h.stone((6, 1, 0), (19, 9, 1.6), 41, (123, 87, 87, 87), 0)
-    h.slab((.3, .8, 0), (-.1, .2, 7), 2.4, 1.3, (.94, 1.02), GREY, taper=.7, turn=32)
-    h.slab((8.6, 5, 0), (6.6, .6, 4), 6.6, 1.6, (.8, 1, .9, 1.02, .7), BRIGHT, rim=DARK, turn=26)
-    h.stone((13, 1.4, 0), (5.4, 6, 4.2), 42, PALE, 8)
-    h.stone((-1.6, 3.8, 0), (4, 3.4, 3.2), 43, GREY, 30)
-    h.stone((3.2, 3.8, 0), (3.6, 3.4, 2.8), 44, BRICK, 15)
-    h.stone((4.6, -2, 0), (5, 3.4, 3.4), 45, BRIGHT, 10)
-    h.stone((9.6, -2, 0), (4, 3.4, 3), 46, GREY, 80)
-    h.stone((-1.6, -1.6, 0), (4, 4, 3.8), 47, BRICK, 50)
-    h.stone((12, 5, 0), (2.6, 2, 1.8), 48, BRICK, 20)
-    for i, (x, y) in enumerate(((-3, 1), (14.8, 5), (10, 5.2), (14.6, -3), (7, -3), (0, 5.2))):
-        h.chip((x, y, 0), 1.6 + .3 * (i % 3), 420 + i, (BRICK, GREY, MID, PALE)[i % 4])
-    h.bar((3.4, 5.6, .8), (6, 5.7, 1.6), (9.6, 5.5, .9), wide=.7)
-    h.bar((2.4, 1, 3), (3.6, .4, 5), (4.6, 1.6, 4), wide=.6)
+    """222: a thin post behind a clump of brick, with grey blocks at both ends."""
+    h.panel([(28.6, 23.6), (30.4, 21.6)], 2, (0, -1.3), GREY, lean=.03)
+    h.panel([(27.6, 31.4), (29, 29), (31, 30.4)], 6, (0, -1.6), BRICK)
+    h.panel([(24.8, 34.4), (26.4, 33.4), (30, 33)], 13, (0, -2), GREY)
+    h.panel([(23.4, 40), (25, 38.6), (28, 39)], lambda u: u - 1, (0, -2), BRICK, lean=.05)
+    h.panel([(32, 35), (33, 32.4), (34.6, 32.6), (37, 34.4), (39, 35.4), (41, 38)], 12, (0, -2.4), BRICK)
+    h.panel([(30, 40.6), (32, 38.4), (35, 38), (39, 39.4)], 24, (0, -2.6), BRIGHT)
+    h.panel([(44, 36.4), (45.6, 35), (49, 35.4), (51.4, 36.6)], lambda u: 63 - u, (-3, 0), PALE, lean=.05)
+    h.stone(on(21.6, 40.6), (2.6, 2.4, 2), 43, GREY)
+    h.stone(on(31, 45), (3, 3, 3), 44, BRIGHT, 10)
+    h.stone(on(41, 41), (3.4, 3.4, 3), 45, BRICK, 20)
+    h.stone((3, 0, 0), (6, 6, 3.4), 46, GREY, 15)
+    h.stone((9, -1, 0), (5, 5, 3.6), 47, MID, 40)
+    h.chip(on(24.6, 43.6), 1.8, 420, BRICK)
+    h.chip(on(36, 44), 1.8, 421, GREY)
+    h.bar(on(32.6, 45, .5), on(35, 45, .8), on(37.6, 44.6, .5))
+    h.bar(on(31, 37, 3), on(31.6, 34, 5), on(33, 32.6, 6))
 
 
 def broken_wall(h):
-    """223: a broad piece of wall with a pale block at its right."""
-    h.mound([11, 8.6, 10.6, 8, 11, 9.4, 7.6, 10.4, 8, 9.6, 7.4, 10], 2.8, 5)
-    h.slab((.8, 1.8, 0), (-.6, -.2, 6.7), 8, 2, (.7, .9, 1.02, .98, .8), GREY, taper=.7, turn=20)
-    h.slab((7, -3.4, 0), (5.6, -4.4, 5.2), 5, 2, (.8, 1, .88), PALE, turn=26)
-    h.slab((-4.6, 8.4, 0), (-6, 5.4, 4.6), 3.8, 1.3, (.6, 1.02, .8), BRIGHT, rim=86, turn=-12)
-    h.slab((6, 5.4, 0), (5, 3.6, 4.4), 4.6, 1.4, (1, .8, .5), MID, turn=16)
-    h.stone((.6, 8.8, 0), (4, 3.6, 2.6), 51, GREY)
-    h.stone((9, 2.6, 0), (3.4, 3.6, 2.8), 52, DUST)
-    h.stone((-8.4, 1.6, 0), (4.4, 4, 3.4), 53, GREY)
-    h.stone((-5, -6.4, 0), (6, 5, 4.4), 54, MID)
-    h.stone((2.4, -8.6, 0), (4.6, 3.6, 3.2), 55, GREY)
-    h.bar((2.4, 5, 2), (3.4, 5.4, 4.4), (5.6, 4.6, 5.2), (8, 3.8, 4.4))
-    h.bar((-3, 4, 2.4), (-4, 4.4, 4.8), (-6, 3, 5.2))
+    """223: a broad piece of wall with a pale block in front at its right."""
+    h.panel([(25, 16), (26.4, 12), (28.4, 9), (30.4, 7.4), (33, 6.8), (36, 8)], -21, (0, -1.8), GREY, lean=.02)
+    h.panel([(37, 18), (39.6, 17), (43, 15.4), (46, 14.6), (48.6, 15)], -12, (0, -1.4), PALE, lean=.04)
+    h.panel([(33.6, 21), (35, 19.4), (37.6, 20.4)], -2, (0, -1.6), GREY)
+    h.panel([(17, 23), (18.6, 21), (21, 20.4)], -14, (0, -1.8), BRIGHT, rim=86)
+    h.panel([(39.4, 25), (42, 23), (46, 22.6), (49, 25)], -6, (0, -2), MID)
+    h.panel([(38, 28.6), (40, 27.6), (44, 27), (47, 26), (50.4, 26.6)], -3, (0, -1.6), DUST)
+    h.panel([(29.6, 29), (31, 28), (33, 29.6)], 2, (0, -1.4), GREY)
+    h.stone(on(24.4, 22.4), (4, 4, 3), 51, GREY)
+    h.stone(on(22, 30), (1.8, 1.8, 1.8), 52, PALE)
+    h.stone(on(50, 30.4), (3, 3, 2.6), 53, GREY)
+    h.stone((-1, -5, 0), (7, 6, 4.4), 54, MID)
+    h.stone((5, -3, 0), (6, 5, 5), 55, GREY)
+    for i, (u, v) in enumerate(((29.4, 25), (45, 32), (42, 32.6), (31, 33), (18, 25))):
+        h.chip(on(u, v), 1.6, 440 + i, (GREY, MID, BRICK)[i % 3])
+    h.bar(on(39, 24, 3), on(38.6, 20, 6), on(39.6, 16.6, 8))
+    h.bar(on(48, 29, 1.4), on(50.6, 27.6, 3), on(52.4, 28.6, 2))
 
 
 def spire(h):
-    """224: a sharp spire, a second slab at its right and a pale block at its left."""
-    h.mound([9, 11, 8.4, 10.6, 8, 11, 9.4, 7.6, 10, 8, 9.6, 7.6], 2, 6)
-    h.slab((-.2, 1.2, 0), (-.4, .4, 8.8), 6, 1.8, (.5, .8, 1.02, .66), GREY, taper=.45, turn=24)
-    h.slab((4.6, -1.4, 0), (4, -3, 5.6), 4.6, 1.6, (.7, 1.02, .86, .5), MID, turn=22)
-    h.slab((-4.2, 8, 0), (-5, 5.2, 3.2), 5, 1.8, (.8, 1, .9), (84, 120, 85, 85), rim=86, turn=10)
-    h.stone((3.4, 6.8, 0), (5, 4, 3), 61, PALE)
-    h.stone((8.4, 2, 0), (3.6, 3.6, 2.6), 62, GREY)
-    h.stone((7.4, -5, 0), (4, 4, 2.8), 63, DUST)
-    h.stone((-1.6, -5, 0), (5.6, 4.6, 5), 64, GREY)
-    h.stone((-7.6, -2, 0), (4, 5, 2.8), 65, MID)
-    h.stone((.4, 9.8, 0), (2.6, 2.4, 1.6), 66, BRICK)
-    h.bar((1.6, 2.6, 2.6), (2.4, 3.4, 5), (4, 3.4, 5.6), (5.6, 4, 4.6))
-    h.bar((-3.4, 1, 2.4), (-4.6, .8, 5), (-6, 1.6, 5.4))
+    """224: a sharp spire at the back edge, a second slab and a pale block."""
+    h.panel([(6.6, 16.4), (7.6, 14), (9, 11), (10.4, 9.6), (13, 10.6), (14.6, 14), (16, 16.6)], lambda u: 3 - u, (-1.2, 0), GREY, lean=0)
+    h.panel([(14, 20), (16, 18), (18.6, 17.6), (20.6, 18.4), (22, 22)], -5, (0, -1.6), MID)
+    h.panel([(1.2, 25.4), (3, 24.6), (5.6, 24)], -.6, (0, -1.8), DUST, rim=86, lean=.05)
+    h.panel([(5.6, 23.4), (9, 22.6), (13, 23), (16, 24)], -3, (0, -1.6), GREY, lean=.1)
+    h.panel([(9, 29), (11, 27.6), (14, 28)], 4, (0, -1.8), PALE)
+    h.panel([(14, 31.4), (16, 30.6), (19, 30), (21.6, 31)], 3, (0, -1.6), DUST)
+    h.panel([(20, 29.6), (22, 27.4), (24.4, 28.6), (26, 30.6)], 1, (0, -1.6), GREY)
+    h.stone(on(12.6, 35.4), (2.8, 2.8, 2.4), 61, GREY)
+    h.stone(on(25.6, 33.6), (3, 3, 2), 62, MID)
+    h.stone((-8, -4, 0), (6, 5, 5), 64, GREY)
+    h.stone((-4, 3, 0), (5, 6, 4), 65, MID)
+    for i, (u, v) in enumerate(((7, 34), (17.6, 36), (21.4, 35), (26, 35), (28, 32.4))):
+        h.chip(on(u, v), 1.6, 460 + i, (GREY, MID, BRICK)[i % 3])
+    h.bar(on(15, 27, 2.4), on(14.6, 23, 5), on(16, 19.6, 7))
+    h.bar(on(23, 32, 1.4), on(25, 30, 2.6), on(27, 31, 1.6))
 
 
 def twin_slabs(h):
-    """225: a tall slab and a lower shard with its steel showing, wide debris around."""
-    h.mound([14, 11, 14.6, 10.6, 13, 10, 13.6, 9.6, 12, 9.4, 13, 10.6], 2.8, 7)
-    h.slab((2, .2, 0), (1, -.8, 7.8), 5.6, 1.8, (.8, .94, 1.02, .9), GREY, taper=.8, turn=22)
-    h.slab((-3, 4.8, 0), (-3.4, 3.4, 5.8), 5, 1.6, (.5, 1.02, .8, .62), (27, 86, 87, 87), turn=20)
-    h.slab((4.4, 7.8, 0), (3.4, 5.2, 4.4), 6, 1.8, (.6, .95, 1.03, .7), MID, turn=14)
-    h.slab((8.8, -1.4, 0), (7.4, -2.6, 4.4), 4.6, 1.6, (1, .8, .55), GREY, turn=18)
-    h.stone((9, 4.4, 0), (4, 4, 3.4), 71, PALE)
-    h.stone((10.4, -6, 0), (3.6, 3.4, 2.4), 72, BRICK)
-    h.stone((13, -2.4, 0), (2.4, 2.4, 1.6), 73, BRIGHT)
-    h.stone((-7.6, 8, 0), (3.4, 3, 2.2), 74, BRICK)
-    h.stone((-2, 12.4, 0), (3, 2.6, 1.8), 75, DUST)
-    h.stone((7, 11, 0), (3.4, 3, 2), 76, GREY)
-    h.stone((-6.6, -4.4, 0), (6.4, 6, 4.6), 77, GREY)
-    h.stone((2, -9, 0), (6, 4.4, 3.6), 78, MID)
-    h.stone((-11.6, 1, 0), (3.4, 4, 2), 79, GREY)
-    h.bar((-5, 5, 2.6), (-6, 4.6, 4.6), (-8, 5.4, 3.8), (-9.4, 7, 2))
-    h.bar((6, 3, 3), (6.6, 2, 5.4), (7.4, 1.6, 4.2))
+    """225: a tall slab at the back edge, a lower shard with its steel showing, a bank of debris."""
+    h.panel([(46.6, 15.6), (47.4, 13), (49, 11.6), (51.6, 10.8), (54, 10.6)], lambda u: u - 61, (0, -1.4), GREY, lean=0)
+    h.panel([(36, 20), (37.6, 17.6), (40, 14.6), (42, 16.8), (44, 18.6)], -9, (0, -1.6), (27, 86, 87, 87))
+    h.panel([(34, 25), (37, 24.4), (41, 24.8), (45, 24)], 1, (0, -2), MID)
+    h.panel([(45, 25), (48, 23), (52, 22.6), (56, 23.6)], 2, (-1, -1.6), GREY)
+    h.panel([(56, 26), (58.6, 24.6), (61, 26.6), (62.4, 28.6)], -1.4, (-1.8, 0), BRICK, lean=.05)
+    h.panel([(39.6, 32), (42, 31), (46, 31.6)], 11, (0, -2), MID)
+    h.panel([(46, 32), (49, 30.4), (53, 31), (55, 32)], 6, (0, -1.8), DUST)
+    h.panel([(32.6, 31), (34, 29.4), (37, 30)], 4, (0, -1.4), GREY)
+    h.stone(on(28, 31), (3, 3, 2.4), 71, BRICK)
+    h.stone(on(57.4, 32.4), (3, 3, 2.6), 72, PALE)
+    h.stone((2, -8, 0), (7, 6, 5), 77, GREY)
+    h.stone((6, 0, 0), (7, 6, 4.4), 78, MID)
+    for i, (u, v) in enumerate(((31, 32), (36, 35), (52, 37), (60, 32), (26.6, 30.4))):
+        h.chip(on(u, v), 1.6, 480 + i, (GREY, MID, BRICK)[i % 3])
+    h.bar(on(36, 29, 2), on(37.4, 25.6, 4), on(36.6, 21.6, 7))
+    h.bar(on(57, 31, 1.6), on(58.6, 28, 3.4), on(60.6, 27, 3.6))
 
 
 HEAPS = {219: brick_ramp, 220: toppled_tower, 221: slab_field, 222: lone_post,
