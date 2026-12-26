@@ -148,8 +148,13 @@ class GameState : public std::enable_shared_from_this<GameState>
 	int difficulty = 0;
 	bool fundingTerminated = false;
 	uint64_t nextInvasion = 0;
+	// Which building of the city the next search for aliens starts at
+	unsigned int nextBuildingToSearch = 0;
 	// Set by winning the Control Chamber raid: the next incursion is a mass assault.
 	bool massAssaultArmed = false;
+	// UFOs by type that were launched without being in stock. The original's stock goes below zero
+	// for them. As many in the dimension are not available until the weekly growth makes up for it.
+	std::map<UString, int> ufosOwed;
 
 	StateRefMap<AgentType> agent_types;
 	StateRefMap<AgentBodyType> agent_body_types;
@@ -246,7 +251,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	// Called on a newly started Game to setup initial state that isn't serialized in (random
 	// vehicle positions etc.) - it is not called
-	void startGame();
+	// A seed other than zero comes before those in the options.
+	void startGame(uint64_t fixedSeed = 0);
 	// Called after serializing in to hook up 'secondary' data (stuff that is derived from stuff
 	// that is serialized but not serialized itself). This should also be called on starting a new
 	// game after startGame()

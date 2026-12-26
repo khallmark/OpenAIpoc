@@ -137,9 +137,13 @@ class UFO2P
 	{
 		return VAmmoType::getPrefix() + canon_string(this->craft_ammo_names->get(idx));
 	}
+	UString getVehicleName(int idx) const
+	{
+		return idx == VEHICLE_OVERSPAWN ? "Overspawn" : this->vehicle_names->get(idx);
+	}
 	UString getVehicleId(int idx) const
 	{
-		return VehicleType::getPrefix() + canon_string(this->vehicle_names->get(idx));
+		return VehicleType::getPrefix() + canon_string(this->getVehicleName(idx));
 	}
 
 	static void fillCrew(GameState &state, CrewData crew,

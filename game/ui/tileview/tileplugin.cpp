@@ -580,10 +580,20 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			auto facing = float(std::remainder(v->facing + (45 - camera.yaw) * pi / 180, 2 * pi));
 			if (facing < 0)
 				facing += float(2 * pi);
+			// The lower layers go in as pictures of their own, under the last one.
+			if (!v->type->walk_sprites.empty())
+			{
+				auto layers = v->getWalkingLayers(VehicleType::getDirectionLarge(facing));
+				image = layers.back();
+				layers.pop_back();
+				for (const auto &layer : layers)
+					add(v->tileObject->getDrawCenter(),
+					    picture(layer, Vec2<float>(v->type->image_offset) * -1.0f, palette));
+			}
 			auto bank = v->type->directional_sprites.find(v->banking);
 			if (bank == v->type->directional_sprites.end())
 				bank = v->type->directional_sprites.find(VehicleType::Banking::Flat);
-			if (bank != v->type->directional_sprites.end())
+			if (!image && bank != v->type->directional_sprites.end())
 			{
 				auto found = bank->second.find(VehicleType::getDirectionLarge(facing));
 				if (found == bank->second.end())

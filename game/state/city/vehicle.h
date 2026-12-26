@@ -436,6 +436,9 @@ class Vehicle : public StateObject<Vehicle>,
 
 	// Following members are not serialized, but rather setup during game
 
+	// The Overspawn's current frame seen from this side: shadow, lower part, upper part
+	std::vector<sp<Image>> getWalkingLayers(VehicleType::Direction direction) const;
+
 	up<VehicleMover> mover;
 	sp<Doodad> smokeDoodad;
 	std::list<sp<Image>>::iterator animationFrame;

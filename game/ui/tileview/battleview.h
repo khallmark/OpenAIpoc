@@ -252,6 +252,9 @@ class BattleView : public BattleTileView
 	sp<bool> harnessAlive;
 	void render() override;
 	void finish() override;
+	bool enterBackground() override;
+	Vec3<int> touchedTile(Vec2<int> screen) const;
+	void showStrategyMap(bool show) override;
 	void eventOccurred(Event *e) override;
 	bool handleKeyDown(Event *e);
 	void handleMouseScroll(Event *e);

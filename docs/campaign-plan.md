@@ -6,8 +6,8 @@
 > - **Takeover (sections 2.2, 2.7, 13).** It is a threshold: no roll can succeed while an organisation
 >   reads 49% or less, and each is tested every 5 hours, not every 125 minutes at any reading.
 > - **Security Stations (section 9) are not inert.** Each places four turrets in a base defence.
-> - **UFO growth (section 3.7).** The original stops it when the Control Chamber falls; only this
->   engine uses the Organic Factory.
+> - **UFO growth (section 3.7).** It stops when the Control Chamber falls, in the original and in this
+>   engine. The Organic Factory has no part in it.
 > - **Alien buildings (section 10).** The order is right but counted from 0; the superhuman plan counts
 >   from 1. A raid is won by destroying the building's objectives, not by killing everyone.
 
@@ -265,7 +265,6 @@ Order of operations at the roll:
 2. `updateUfoGrowth` — **the alien fleet is reinforced**. See [§3](#3-the-campaign-spine--the-alien-order-of-battle).
 3. `updateItemMarket` — every market price and stock level is re-rolled. See [§11.1](#111-the-market).
 4. `weeklyPlayerUpdate` — government income paid, then **salaries and base upkeep deducted**.
-5. `City::weeklyLoop` → `generatePortals` — **the dimension gates move**.
 
 **[V]** Weekly overheads at game start: 10 Soldiers × $600 + 15 technical staff × $800 =
 **$18 000/week in salary alone**, before facility upkeep
@@ -497,30 +496,17 @@ enter a crash site, so keep a full-capacity carrier on standby.
 
 ---
 
-### 3.7 The Organic Factory shuts the tap off
+### 3.7 The Control Chamber shuts the tap off
 
-***[V]*** — and this is the single largest strategic lever no source guide mentions.
+**[V]** Winning the raid on the **Control Chamber**, the sixth building, stops the weekly UFO
+reinforcement for good (`GameState::updateUfoGrowth`, UFO2P `FUN_0006edac`). From then on the alien
+fleet can only shrink. The Organic Factory, the eighth building, has no part in it, whatever its
+Ufopaedia entry suggests.
 
-`updateUfoGrowth` returns immediately unless `UFOGrowth::craftFactoryIntact` is true
-([gamestate.cpp:1545](../game/state/gamestate.cpp#L1545),
-[ufogrowth.cpp:51](../game/state/rules/city/ufogrowth.cpp#L51)). That predicate walks
-`CITYMAP_ALIEN` looking for a **living `BUILDINGFUNCTION_ORGANIC_FACTORY`**.
-
-The Organic Factory is **alien-dimension building #7** ([§10.2](#102-the-sequence)). Its Ufopaedia
-entry is the giveaway: it "produces strange organic mushrooms which grow into Alien craft."
-
-> **Destroy the Organic Factory and the weekly UFO reinforcement stops permanently.** No more
-> Battleships, no more Motherships, no more DEFAULT-list top-ups. The alien fleet becomes a fixed,
-> shrinking pool that you can grind down to nothing.
-
-This reframes the whole back half of the campaign. The nine post-entry raids are not a uniform
-grind — **#7 is the one that ends the war of attrition**, and everything after it is cleanup
-against a fleet that can no longer replace its losses. If you are struggling to hold the city while
-working through the alien dimension, the answer is to push *harder* to reach #7, not to fall back
-and defend.
-
-Note the fail-open branch: if no Organic Factory exists in the state at all, `craftFactoryIntact`
-returns `true`. The gate only bites once the building exists and has been destroyed.
+The same win brings **one mass assault**: at the next incursion up to 20 craft of every type but the
+Probe attack buildings all over the city (`GameState::launchMassAssault`). It does not come if the
+aliens have fewer than 10 such craft left, so thin the fleet out before the sixth raid, or have your
+interceptors ready.
 
 ---
 
@@ -963,7 +949,7 @@ be budgeted at double **[S/LIL]**.
 | 4 | Incubator | 20 |
 | 5 | Control Chamber | 22 |
 | 6 | Spawning Chamber | 23 |
-| 7 | **Organic Factory** — UFO growth stops here | 25 |
+| 7 | **Organic Factory** | 25 |
 | 8 | Megapod Chamber | 26 |
 | 9 | **Dimension Gate Generator — victory** | **28** |
 
@@ -1196,7 +1182,7 @@ The reconciliations worth knowing before you follow any single guide verbatim.
 | 15 | *This guide, v1*: "week 13 is a difficulty spike" | A `master` **data defect** — week 13 is missing from the shipped patch. The EXE has it, and it is an Attack peak (30 %), not a general spike. Week 14 was also wrong. | **[D]** |
 | 16 | *This guide, v1*: "first UFO wave lands 22:00–24:00 on day 0; cadence 1–4 days" | `master` invents the opening delay. The EXE uses one formula throughout: **24–72 h**. Day 0 has no wave. | **[D]** |
 | 17 | *This guide, v1*: "infiltration decay scales with difficulty, up to −108/day" | The difficulty term lives in the **divisor** (`42 − difficulty`), which makes infiltration accrue *faster*. Decay is **−12/day at every difficulty**. | **[D]** |
-| 18 | All three guides: the alien dimension is a uniform grind | **Destroying the Organic Factory (#7) permanently stops weekly UFO growth** ([§3.7](#37-the-organic-factory-shuts-the-tap-off)). No guide mentions it. | **[V]** |
+| 18 | All three guides: the alien dimension is a uniform grind | **Winning the Control Chamber raid (#6) permanently stops weekly UFO growth** and brings one mass assault ([§3.7](#37-the-control-chamber-shuts-the-tap-off)). No guide mentions it. | **[V]** |
 | 19 | All three guides: agents improve by training | Combat awards stats too, on a second track ([§2.5](#25-healing-and-training--the-hourly-engine)). Gym-only agents improve strictly slower than agents who also fight. | **[V]** |
 | 20 | "Androids cannot improve their stats" **[AOW]** | They cannot **train** (`canTrain=false`) but they do gain from combat at **10 %** rate. Hybrids have the *same* rates as humans; their psi edge is starting stats, not learning rate. | **[D]** |
 | 21 | Marketing / folklore: "the AI learns" | Retail learns from tactical orders across battles. OpenApoc tests the model offline but still uses fixed rules in play. See [§16](#16-ai-fidelity--and-the-learning-ai-question). | **[V]** |
@@ -1242,7 +1228,7 @@ Re-checked against **`khallmark/FixShitUp`**. Several items from this document's
 | `UFO_MISSION_PREFERENCE_13` missing; week 14 wrong | Extracted from the EXE instead of hand-copied |
 | Invasion delay invented (`10 h` opener, 24–96 h cadence) | EXE formula, 24–72 h throughout |
 | Infiltration difficulty term in the wrong place | `42 − difficulty` divisor, matching `FUN_0007fcc0` |
-| UFO growth unconditional | Gated on a living Organic Factory ([§3.7](#37-the-organic-factory-shuts-the-tap-off)) |
+| UFO growth unconditional | Stops with the Control Chamber raid ([§3.7](#37-the-control-chamber-shuts-the-tap-off)) |
 
 ### Still open
 

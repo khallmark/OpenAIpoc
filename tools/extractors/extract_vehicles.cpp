@@ -10,6 +10,7 @@
 #include "library/voxel.h"
 #include "tools/extractors/common/ufo2p.h"
 #include "tools/extractors/extractors.h"
+#include <array>
 #include <cstring>
 #include <list>
 #include <map>
@@ -134,14 +135,12 @@ void InitialGameStateExtractor::extractVehicles(GameState &state) const
 
 		state.vehicle_types[id] = std::make_shared<VehicleType>();
 		auto &vehicle = state.vehicle_types[id];
-		auto name = data.vehicle_names->get(i);
-		vehicle->name = name;
+		vehicle->name = data.getVehicleName(i);
 		vehicle->manufacturer = {&state, data.getOrgId(v.manufacturer)};
 		// We draw objects based on centre, therefore we must adjust here
 		vehicle->image_offset = {v.image_position_1, v.image_position_2 * 3.0f / 4.0f};
 
-		auto ped =
-		    format("{0}{1}", UfopaediaEntry::getPrefix(), canon_string(data.vehicle_names->get(i)));
+		auto ped = format("{0}{1}", UfopaediaEntry::getPrefix(), canon_string(vehicle->name));
 		vehicle->ufopaedia_entry = {&state, ped};
 
 		if (i < 10)
@@ -328,6 +327,53 @@ void InitialGameStateExtractor::extractVehicles(GameState &state) const
 					           (int)(v.shadow_graphic + image_offset++));
 					vehicle->directional_shadow_sprites[dir] = fw().data->loadImage(str);
 				}
+			}
+		}
+		else if (v.movement_type == 2)
+		{
+			vehicle->type = VehicleType::Type::ATV;
+			vehicle->mapIconType = VehicleType::MapIconType::LargeCircle;
+			// The original places it by the foot, we by the centre
+			vehicle->image_offset = {v.image_position_1, v.image_position_2 - v.size_z * 8};
+			// Each frame of over-.uf is nine 32-bit words: a shadow, an upper and a lower image,
+			// then -1 for no more. The first frames of each direction are in over-.ad.
+			auto file = fw().data->fs.open("xcom3/ufodata/over-.uf");
+			const auto frameData = file.readAll();
+			const auto frames = reinterpret_cast<const std::array<int32_t, 9> *>(frameData.get());
+			const auto animation = [&](unsigned first, unsigned count)
+			{
+				std::vector<sp<Image>> layers;
+				if (first + count > file.size() / sizeof(*frames))
+				{
+					LogError("over-.uf is too short");
+					return layers;
+				}
+				for (auto frame = first; frame < first + count; frame++)
+				{
+					const auto load = [&](const char *loader, char part, int32_t image)
+					{
+						layers.push_back(fw().data->loadImage(
+						    format("{0}:xcom3/ufodata/over-{1}.pck:xcom3/ufodata/over-{1}.tab:{2}",
+						           loader, part, image)));
+					};
+					load("PCKSHADOWAT", 's', frames[frame][0]);
+					load("PCK", 'b', frames[frame][2]);
+					load("PCK", 'a', frames[frame][1]);
+				}
+				return layers;
+			};
+			using Direction = VehicleType::Direction;
+			vehicle->walk_sprites = {{Direction::N, animation(20, 10)},
+			                         {Direction::E, animation(30, 10)},
+			                         {Direction::S, animation(0, 10)},
+			                         {Direction::W, animation(10, 10)}};
+			vehicle->attack_sprites = {{Direction::N, animation(176, 6)},
+			                           {Direction::E, animation(182, 6)},
+			                           {Direction::S, animation(164, 6)},
+			                           {Direction::W, animation(170, 6)}};
+			for (const auto &[direction, layers] : vehicle->walk_sprites)
+			{
+				vehicle->directional_sprites[VehicleType::Banking::Flat][direction] = layers.back();
 			}
 		}
 		else

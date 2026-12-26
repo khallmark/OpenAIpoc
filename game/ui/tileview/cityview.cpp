@@ -44,6 +44,7 @@
 #include "game/state/rules/city/vammotype.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
+#include "game/state/savemanager.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
@@ -76,6 +77,7 @@
 #include "game/ui/general/notificationscreen.h"
 #include "game/ui/general/videoscreen.h"
 #include "game/ui/tileview/cityexplorer.h"
+#include "game/ui/tileview/tour.h"
 #include "game/ui/ufopaedia/ufopaediacategoryview.h"
 #include "game/ui/ufopaedia/ufopaediaview.h"
 #include "library/sp.h"
@@ -2059,6 +2061,8 @@ void CityView::renderCityScene()
 	if (viewMode == TileViewMode::Strategy)
 		state->current_city->outside = nullptr;
 	CityTileView::render();
+	if (Tour::running())
+		return Tour::render();
 	if (DEBUG_SHOW_VEHICLE_PATH || DEBUG_SHOW_VEHICLE_TARGETS)
 	{
 		static const Colour groundColor = {255, 255, 64, 255};
@@ -2875,6 +2879,11 @@ void CityView::update()
 			break;
 	}
 	baseForm->findControl("BUTTON_SPEED5")->Enabled = this->state->canTurbo();
+	if (Tour::running())
+	{
+		turbo = false;
+		ticks = Tour::paused() ? 0 : 1;
+	}
 
 	if (turbo)
 	{
@@ -2968,6 +2977,7 @@ void CityView::update()
 		}
 	}
 
+	Tour::update(*state);
 	CityTileView::update();
 	showProblems();
 
@@ -4135,8 +4145,17 @@ void CityView::initiateBuildingMission(sp<GameState> state, StateRef<Building> b
 	         loadBattleBuilding(state, building, hotseat, raid, agents, nullptr))});
 }
 
+bool CityView::enterBackground() { return SaveManager().specialSaveGame(SaveType::Auto, state); }
+
+void CityView::showStrategyMap(bool show)
+{
+	baseForm->findControlTyped<CheckBox>("BUTTON_TOGGLE_STRATMAP")->setChecked(show);
+}
+
 void CityView::eventOccurred(Event *e)
 {
+	if (Tour::eventOccurred(e))
+		return;
 	if (overlayTab->isVisible())
 	{
 		overlayTab->eventOccured(e);
@@ -4146,8 +4165,10 @@ void CityView::eventOccurred(Event *e)
 	// Exclude mouse down events that are over the form
 	if (activeTab->eventIsWithin(e) || baseForm->eventIsWithin(e) || overlayTab->eventIsWithin(e))
 	{
-		// We pass this event so that scroll can work
-		if (e->type() != EVENT_MOUSE_MOVE)
+		// We pass this event so that scroll can work, and the fingers of a gesture that began on
+		// the map so that it does not stop or stick when one reaches the form
+		if (e->type() != EVENT_MOUSE_MOVE && e->type() != EVENT_FINGER_MOVE &&
+		    e->type() != EVENT_FINGER_UP)
 		{
 			return;
 		}
@@ -4352,7 +4373,7 @@ bool CityView::handleKeyDown(Event *e)
 				case SDLK_p:
 				{
 					LogWarning("Moving portals...");
-					state->current_city->generatePortals(*state);
+					state->current_city->movePortals(*state);
 				}
 			}
 		}

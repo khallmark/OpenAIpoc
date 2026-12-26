@@ -22,7 +22,7 @@ await MeshoptSimplifier.ready;await MeshoptEncoder.ready;
 // How far a surface may move, in map units. A floor is 5 units high. The game's own cells are 5
 // units wide up to 3072 units from the middle and 10 beyond.
 const NEAR=3,FAR=8,RUBBLE=3;
-const CREDIT='Buildings: City of Toronto 3D Massing, contains information licensed under the Open Government Licence - Toronto. Tracks and highways: (c) OpenStreetMap contributors, ODbL.';
+const CREDIT='Buildings and streets: City of Toronto 3D Massing and Toronto Centreline, contains information licensed under the Open Government Licence - Toronto. Tracks and highways: (c) OpenStreetMap contributors, ODbL.';
 const KINDS=[['outer wall',.42,.38,.34],['torn floors',.24,.22,.2],['broken top',.3,.27,.23],['roof',.3,.28,.25],['rubble',.3,.26,.22],,
  ['road',.23,.23,.23],['concrete',.39,.37,.34],['rail bed',.22,.18,.15],['train',.26,.24,.18],['streetcar track',.2,.19,.18]];
 

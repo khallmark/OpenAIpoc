@@ -109,7 +109,6 @@ class City : public StateObject<City>, public std::enable_shared_from_this<City>
 	std::vector<sp<Scenery>> activeScenery;
 	std::list<sp<Doodad>> doodads;
 	std::vector<sp<Doodad>> portals;
-	std::list<Vec3<float>> curPortalPosList;
 
 	// In the order they were fired. Dodging, point defence and hits depend on it, so it must not
 	// follow memory addresses.
@@ -179,11 +178,13 @@ class City : public StateObject<City>, public std::enable_shared_from_this<City>
 	static const std::vector<UString> &ambientTrafficTypes();
 	void hourlyLoop(GameState &state);
 	void dailyLoop(GameState &state);
-	void weeklyLoop(GameState &state);
 
 	void generatePortals(GameState &state);
+	// UFO2P FUN_000706f8: every gate drifts, further each week, or stays if it finds no room.
+	void movePortals(GameState &state);
 	int getNearestPortalIndex(Vec3<float> position) const;
-	bool canPlacePortal(Vec3<float> position);
+	bool canPlacePortal(Vec3<int> position) const;
+	void placePortal(GameState &state, Vec3<int> position);
 	void updateInfiltration(GameState &state);
 	void repairVehicles(GameState &state);
 	void repairScenery(GameState &state, bool debugRepair = false);

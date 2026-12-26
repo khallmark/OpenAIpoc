@@ -44,6 +44,13 @@ class TestStage final : public Stage
 	void update() override { updates++; }
 	void render() override { renders++; }
 	bool isTransition() override { return false; }
+	bool savesProgress = false;
+	unsigned int backgrounds = 0;
+	bool enterBackground() override
+	{
+		backgrounds++;
+		return savesProgress;
+	}
 };
 
 bool test_lifecycle_callbacks_join_live_fifo()
@@ -722,6 +729,25 @@ bool test_stage_generation_tracks_mutations()
 	return true;
 }
 
+bool test_background_saves_from_the_top_stage_that_can()
+{
+	StageStack stack;
+	std::vector<sp<TestStage>> stages;
+	for (int i = 0; i < 4; i++)
+	{
+		stages.push_back(mksp<TestStage>());
+		stack.push(stages.back());
+	}
+	stages[0]->savesProgress = stages[2]->savesProgress = true;
+	stack.enterBackground();
+	TEST_REQUIRE(stages[3]->backgrounds == 1, "the active stage is asked first");
+	TEST_REQUIRE(stages[2]->backgrounds == 1, "a stage under a dialog still saves");
+	TEST_REQUIRE(stages[1]->backgrounds == 0 && stages[0]->backgrounds == 0,
+	             "stages under the one that saved must not save over it");
+	StageStack().enterBackground();
+	return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -754,5 +780,7 @@ int main(int argc, char **argv)
 	    {"null_stage_commands_fail_without_escaping_lifecycle_work",
 	     test_null_stage_commands_fail_without_escaping_lifecycle_work},
 	    {"stage_generation_tracks_mutations", test_stage_generation_tracks_mutations},
+	    {"background_saves_from_the_top_stage_that_can",
+	     test_background_saves_from_the_top_stage_that_can},
 	});
 }

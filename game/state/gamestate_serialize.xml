@@ -75,7 +75,9 @@
     <member>difficulty</member>
     <member>fundingTerminated</member>
     <member>nextInvasion</member>
+    <member>nextBuildingToSearch</member>
     <member>massAssaultArmed</member>
+    <member>ufosOwed</member>
   </object>
   <object external="true">
     <name>BattleMapTileset</name>
@@ -687,6 +689,9 @@
     <member>fireSchedulerRowY</member>
     <member>fireSchedulerRowZ</member>
     <member>fireSchedulerContactCounter</member>
+    <member>originalCollapse</member>
+    <member>collapseChecks</member>
+    <member>collapseTicksAccumulated</member>
     <member>participants</member>
     <member>leadershipBonus</member>
     <member>aiBlock</member>
@@ -873,6 +878,7 @@
     <member>healingBodyPart</member>
     <member>isHealing</member>
     <member>woundTicksAccumulated</member>
+    <member>healingTicksAccumulated</member>
     <member>regenTicksAccumulated</member>
     <member>stunDamage</member>
     <member>enzymeDebuffTicksAccumulated</member>
@@ -1150,7 +1156,6 @@
     <member>investment</member>
     <member>prestige</member>
     <member>ticksDetectionTimeOut</member>
-    <member>ticksDetectionAttemptAccumulated</member>
     <member>detected</member>
     <member>timeOfLastAttackEvent</member>
     <member>researchUnlock</member>
@@ -1305,7 +1310,6 @@
     <member>max_ammo</member>
     <member>burst</member>
     <member>recharge</member>
-    <member>rechargeTB</member>
     <member>speed</member>
     <member>projectile_sprites</member>
     <member>damage</member>
@@ -1516,6 +1520,8 @@
     <member>shadow_offset</member>
     <member>directional_shadow_sprites</member>
     <member>animation_sprites</member>
+    <member>walk_sprites</member>
+    <member>attack_sprites</member>
     <member>crashed_sprite</member>
     <member>height</member>
     <member>size</member>
@@ -1689,6 +1695,8 @@
     <value>DepartToSpace</value>
     <value>ArriveFromDimensionGate</value>
     <value>InvestigateBuilding</value>
+    <value>DropOverspawn</value>
+    <value>Rampage</value>
   </enum>
   <enum>
     <name>AgentMission::MissionType</name>

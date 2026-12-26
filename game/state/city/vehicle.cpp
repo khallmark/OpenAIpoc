@@ -727,6 +727,13 @@ class GroundVehicleMover : public VehicleMover
 			return;
 		}
 
+		if (!vehicle.missions.empty() &&
+		    vehicle.missions.front().type == VehicleMission::MissionType::Rampage)
+		{
+			vehicle.missions.front().updateRampage(state, vehicle, ticks);
+			return;
+		}
+
 		auto ticksToMove = ticks;
 		// This is amount of ticks (on average) per 1 tile travelled
 		// a units travels 4 speed per second in tiles, where 4 is ticks_per_sec/tick_scale
@@ -2581,7 +2588,11 @@ void Vehicle::updateEachSecond(GameState &state)
 	{
 		if (owner == state.getAliens())
 		{
-			if (city.id == "CITYMAP_HUMAN")
+			if (type->type == VehicleType::Type::ATV)
+			{
+				setMission(state, VehicleMission::rampage(state, *this));
+			}
+			else if (city.id == "CITYMAP_HUMAN")
 			{
 				setMission(state, VehicleMission::gotoPortal(state, *this));
 			}
@@ -3427,6 +3438,8 @@ Vehicle::addMission(GameState &state, VehicleMission mission, bool toBack)
 		case VehicleMission::MissionType::Patrol:
 		case VehicleMission::MissionType::GotoPortal:
 		case VehicleMission::MissionType::InfiltrateSubvert:
+		case VehicleMission::MissionType::DropOverspawn:
+		case VehicleMission::MissionType::Rampage:
 		case VehicleMission::MissionType::OfferService:
 		case VehicleMission::MissionType::Teleport:
 		case VehicleMission::MissionType::DepartToSpace:
@@ -3490,6 +3503,8 @@ bool Vehicle::setMission(GameState &state, VehicleMission mission)
 		case VehicleMission::MissionType::Patrol:
 		case VehicleMission::MissionType::GotoPortal:
 		case VehicleMission::MissionType::InfiltrateSubvert:
+		case VehicleMission::MissionType::DropOverspawn:
+		case VehicleMission::MissionType::Rampage:
 		case VehicleMission::MissionType::OfferService:
 		case VehicleMission::MissionType::Teleport:
 		case VehicleMission::MissionType::DepartToSpace:

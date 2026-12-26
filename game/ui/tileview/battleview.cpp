@@ -38,6 +38,7 @@
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/battle/damage.h"
 #include "game/state/rules/city/facilitytype.h"
+#include "game/state/savemanager.h"
 #include "game/state/shared/aequipment.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tileobject_battlehazard.h"
@@ -51,6 +52,7 @@
 #include "game/ui/general/messagebox.h"
 #include "game/ui/general/messagelogscreen.h"
 #include "game/ui/general/savemenu.h"
+#include "game/ui/tileview/tour.h"
 #include "library/sp.h"
 #include "library/strings_format.h"
 #include <algorithm>
@@ -1398,6 +1400,8 @@ void BattleView::render()
 	{
 		return;
 	}
+	if (Tour::running())
+		return Tour::render();
 
 	baseForm->render();
 	debugOverlay->render();
@@ -2142,6 +2146,8 @@ void BattleView::update()
 	{
 		ticks = 16;
 	}
+	if (Tour::paused())
+		ticks = 0;
 	while (ticks > 0)
 	{
 		if (harnessFence && state->gameTime.getTicks() >= harnessFence)
@@ -2181,6 +2187,8 @@ void BattleView::update()
 			}
 		}
 	}
+
+	Tour::update(*state);
 
 	if (config().getBool("Options.Misc.ActionMusic"))
 	{
@@ -2380,7 +2388,7 @@ void BattleView::update()
 	// Store screen center for serialisation
 	battle.battleViewScreenCenter = centerPos;
 
-	if (battle.missionEndTimer > TICKS_END_MISSION)
+	if (battle.missionEndTimer > TICKS_END_MISSION && !Tour::running())
 	{
 		UString message;
 		if (battle.playerWon || battle.buildingDisabled)
@@ -3619,8 +3627,56 @@ void BattleView::orderHeal(BodyPart part)
 	unit->useMedikit(*state, part);
 }
 
+// The tile under a finger, or that of the unit whose body is there. A body is drawn over the tiles
+// behind it, which a mouse shows by marking the tile it is over. The selected units do not count,
+// so that they can still be sent to those tiles.
+Vec3<int> BattleView::touchedTile(Vec2<int> screen) const
+{
+	auto touched = tileAt(screen);
+	if (scene3d || viewMode != TileViewMode::Isometric)
+	{
+		return touched;
+	}
+	const auto &seen = battle.visibleUnits[battle.currentPlayer];
+	const auto &selected = battle.battleViewSelectedUnits;
+	float nearest = 0.0f;
+	for (const auto &[id, unit] : battle.units)
+	{
+		const StateRef<BattleUnit> ref{state.get(), id};
+		if (!unit->tileObject || !unit->isConscious() || (int)unit->position.z != touched.z ||
+		    (unit->owner != battle.currentPlayer && !seen.count(ref)) ||
+		    std::find(selected.begin(), selected.end(), ref) != selected.end())
+		{
+			continue;
+		}
+		const auto feet = tileToOffsetScreenCoords(unit->position);
+		const float height = unit->getCurrentHeight() * isoTileSize.z / 40.0f;
+		const float halfWidth = isoTileSize.x / (unit->isLarge() ? 2.0f : 4.0f);
+		if (std::abs(screen.x - feet.x) <= halfWidth && screen.y >= feet.y - height &&
+		    screen.y <= feet.y && feet.y > nearest)
+		{
+			nearest = feet.y;
+			touched = unit->position;
+		}
+	}
+	return touched;
+}
+
+bool BattleView::enterBackground()
+{
+	// A skirmish must not replace the campaign that the last automatic save holds.
+	return battle.skirmish || SaveManager().specialSaveGame(SaveType::Auto, state);
+}
+
+void BattleView::showStrategyMap(bool show)
+{
+	baseForm->findControlTyped<CheckBox>("BUTTON_TOGGLE_STRATMAP")->setChecked(show);
+}
+
 void BattleView::eventOccurred(Event *e)
 {
+	if (Tour::eventOccurred(e))
+		return;
 	baseForm->eventOccured(e);
 	bool eventWithin = false;
 	for (auto &f : itemForms)
@@ -3637,8 +3693,10 @@ void BattleView::eventOccurred(Event *e)
 	// Exclude mouse down events that are over the form
 	if (eventWithin || activeTab->eventIsWithin(e) || baseForm->eventIsWithin(e))
 	{
-		// We pass this event so that scroll can work
-		if (e->type() != EVENT_MOUSE_MOVE)
+		// We pass this event so that scroll can work, and the fingers of a gesture that began on
+		// the map so that it does not stop or stick when one reaches the form
+		if (e->type() != EVENT_MOUSE_MOVE && e->type() != EVENT_FINGER_MOVE &&
+		    e->type() != EVENT_FINGER_UP)
 		{
 			return;
 		}
@@ -3665,6 +3723,10 @@ void BattleView::eventOccurred(Event *e)
 			}
 			break;
 		case EVENT_MOUSE_DOWN:
+			if (e->mouse().Touch)
+			{
+				setSelectedTilePosition(touchedTile({e->mouse().X, e->mouse().Y}));
+			}
 			if (handleMouseDown(e))
 			{
 				return;

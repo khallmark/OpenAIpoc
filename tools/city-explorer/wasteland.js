@@ -93,6 +93,32 @@ vec2 plates(vec2 p){
 }
 // Detail of this size fades before a pixel covers it.
 float shown(float size,float pixel){return 1.-smoothstep(.25,.7,pixel/size);}
+// Pieces that lie about, at most one to a square: how much of one is here, its shadow and its number.
+vec3 pieces(vec2 at,float size,float often,float pixel){
+ float show=shown(size*.5,pixel);
+ if(show<=0.)return vec3(0.);
+ vec2 p=at/size;
+ ivec2 i=ivec2(floor(p));
+ float luck=wild(i+17);
+ if(luck>=often)return vec3(0.);
+ // Where fewer lie, they fade out instead of being cut.
+ show*=smoothstep(0.,.06,often-luck);
+ float turn=6.28*wild(i+71),blur=.02+.5*pixel/size,c=cos(turn),n=sin(turn);
+ vec2 reach=vec2(.10,.07)+vec2(.17,.12)*vec2(wild(i+29),wild(i+43));
+ vec2 f=fract(p)-.5-.15*(vec2(wild(i+5),wild(i+11))-.5),g=f+.06*normalize(toSun.xy+vec2(1e-4));
+ vec2 d=abs(vec2(c*f.x+n*f.y,c*f.y-n*f.x))-reach,e=abs(vec2(c*g.x+n*g.y,c*g.y-n*g.x))-reach;
+ return vec3(show*(1.-smoothstep(-blur,blur,max(d.x,d.y))),show*(1.-smoothstep(-blur,blur+.05,max(e.x,e.y))),wild(i+97));
+}
+// Concrete and brick of three sizes on the ground. The largest are parts of walls and floors.
+vec3 strew(vec3 ground,vec2 at,float much,float grit,float pixel){
+ for(int k=0;k<3;k++){
+  vec3 piece=pieces(at+float(k)*vec2(3.7,1.9),k==0?15.:k==1?6.3:2.7,much*(k==0?.45:k==1?.8:1.),pixel);
+  ground*=1.-.55*piece.y*(1.-piece.x);
+  vec3 stuff=mix(vec3(.45,.43,.39),vec3(.40,.23,.165),step(.7,piece.z))*(.62+.5*fract(piece.z*7.))*(.85+.3*grit);
+  ground=mix(ground,stuff,piece.x);
+ }
+ return ground;
+}
 vec3 wasteland(vec2 at,float pixel){
  float tiles=length(max(abs(at-1600.)-1600.,0.))/32.;
  float broad=drift(at/420.),patchy=drift(at/130.+7.),mid=mix(.5,drift(at/37.),shown(37.,pixel));
@@ -117,6 +143,12 @@ vec3 wasteland(vec2 at,float pixel){
  float slab=known*smoothstep(.35,.65,old.b+.3*(small-.5));
  vec3 rubble=mix(vec3(.37,.35,.315),vec3(.34,.235,.185),step(.55,drift(at/95.+13.)))*(.55+.5*small+.35*grit);
  soil=mix(soil,rubble,.72*slab);
+ // Concrete and brick lie about, most of it below the walls it fell from. Weeds grow between.
+ float foot=textureLod(toronto,map,2.).b;
+ float strewn=known*clamp(.15+.7*smoothstep(.02,.6,foot)+.16*smoothstep(.5,.8,drift(at/70.+61.)),0.,.8);
+ float weed=smoothstep(.56,.74,drift(at/1.9+7.)*.55+.45*drift(at/31.+17.)+.12*(small-.5))*shown(1.9,pixel);
+ soil=mix(soil,vec3(.205,.215,.095)*(.7+.6*grit),.62*weed*known*(1.-.75*asphalt));
+ if(known>0.)soil=strew(soil,at,strewn,grit,pixel);
 
  float shore=(old.r*255.-128.)*4.*step(.02,tiles)+(1.-step(.02,tiles))*500.;
  shore+=46.*(patchy-.5)+22.*(mid-.5);
@@ -174,9 +206,11 @@ vec3 ruin(vec3 n,float pixel){
    float f=fract(high/5.),soft=.04+.08*pixel,column=abs(fract(along/11.)-.5);
    float slab=max(1.-smoothstep(.17,.17+soft,min(f,1.-f)*1.6),1.-smoothstep(.07,.07+soft,column));
    if(tower)return vec3(.38,.365,.335);
-   return mix(vec3(.075,.066,.058)+.07*drift(vec2(along/5.,high/3.)),vec3(.38,.355,.31)*(.75+.4*grit),slab);
+   vec3 floors=mix(vec3(.075,.066,.058)+.07*drift(vec2(along/5.,high/3.)),vec3(.38,.355,.31)*(.75+.4*grit),slab);
+   // From afar they are only a darker wall. Bare stripes of a few pixels would look like static.
+   return mix(vec3(.245,.222,.19)*(.8+.4*drift(vec2(along/19.,high/13.))),floors,clamp(1.5-pixel/1.5,0.,1.));
   }
-  if(kind<2.5)return mix(vec3(.36,.335,.29),vec3(.31,.21,.145),.6*smoothstep(.5,.9,drift(world.xy/9.)))*(.68+.5*grit);
+  if(kind<2.5)return strew(mix(vec3(.335,.315,.28),vec3(.31,.21,.145),.6*smoothstep(.5,.9,drift(world.xy/9.)))*(.62+.5*grit),world.xy,.7,grit,pixel);
   if(dome){
    // The stadium's turf, faded and torn, and rows of seats around it.
    float worn=drift(world.xy/17.+3.),row=distance(world.xy,vec2(290.,3595.))/3.2;
@@ -201,7 +235,7 @@ vec3 ruin(vec3 n,float pixel){
   top=mix(top,metal,plant*inside);
   // Where the deck fell in, its beams cross the dark.
   float fallen=drift(world.xy/29.+41.)+.22*(mix(.5,drift(world.xy/6.),shown(6.,pixel))-.5);
-  float pit=smoothstep(.765,.785+pixel*.08,fallen),rim=smoothstep(.72,.765,fallen)*(1.-pit);
+  float pit=smoothstep(.765,.785+pixel*.025,fallen),rim=smoothstep(.72,.765,fallen)*(1.-pit)*sharp;
   vec2 beam=abs(fract(world.xy/vec2(4.,16.))-.5);
   vec3 below=mix(vec3(.10,.09,.08)*(.7+.7*grit),vec3(.27,.16,.105),max(step(.40,beam.x),step(.46,beam.y))*sharp);
   top=mix(top*(1.+.35*rim),below,pit);
@@ -213,8 +247,9 @@ vec3 ruin(vec3 n,float pixel){
   slope=vec2(0.);
   float broken=.6*mix(.5,drift(world.xy/5.),shown(5.,pixel))+.4*mix(.5,drift(world.xy/1.6),shown(1.6,pixel));
   vec3 rubble=mix(vec3(.36,.335,.295),vec3(.315,.215,.16),smoothstep(.45,.75,drift(world.xy/33.+9.)));
-  rubble=mix(rubble,vec3(.18,.125,.095),smoothstep(.72,.8,broken));
-  return mix(soil,rubble*(.58+.95*broken),smoothstep(.2,1.8,high));
+  rubble=mix(rubble,vec3(.18,.125,.095),.45*smoothstep(.72,.8,broken));
+  rubble=strew(rubble*(.58+.95*broken),world.xy,.85,grit,pixel);
+  return mix(soil,rubble,smoothstep(.2,1.8,high));
  }
  if(kind<6.5){
   float d=abs(uv.x),mark=step(.6,fract(uv.y/15.))*(1.-smoothstep(.3,.3+pixel,abs(abs(d-3.)-3.)));
@@ -246,6 +281,13 @@ vec3 ruin(vec3 n,float pixel){
  vec3 rust=mix(vec3(.27,.145,.085),vec3(.16,.095,.065),grit);
  if(up>15.)return vec3(.085,.075,.065)+.05*rust;
  vec3 body;
+ if(paint>3.5){
+  // What was left on the streets: burnt out, white, grey, red, blue or yellow. Glass above 4.
+  if(paint<4.5)return mix(vec3(.10,.085,.075),rust,.35+.65*smoothstep(.35,.7,rot))*(.8+.4*grit);
+  body=paint<5.5?vec3(.52,.52,.49):paint<6.5?vec3(.27,.28,.29):paint<7.5?vec3(.42,.12,.09):paint<8.5?vec3(.13,.21,.34):vec3(.50,.37,.10);
+  body=mix(body,vec3(.045,.05,.055),step(abs(up-5.5),1.)*sharp);
+  return mix(body*(.72+.3*grit),mix(rust,vec3(.33,.29,.23),step(11.,up)*.6),.8*smoothstep(.4,.75,rot));
+ }
  if(paint<.5){
   // GO Transit's coaches: white, with green at the foot and the end, and two rows of windows.
   body=mix(vec3(.11,.33,.18),vec3(.60,.61,.57),step(3.1,up));

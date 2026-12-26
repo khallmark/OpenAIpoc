@@ -75,6 +75,15 @@ void TileObjectVehicle::drawStatic(Renderer &r, sp<Vehicle> vehicle, TileTransfo
 				    vehicle->type->directional_sprites.at(vehicle->banking).at(vehicle->direction);
 			}
 
+			if (!vehicle->type->walk_sprites.empty())
+			{
+				for (const auto &layer : vehicle->getWalkingLayers(vehicle->direction))
+				{
+					r.draw(layer, screenPosition - vehicle->type->image_offset);
+				}
+				break;
+			}
+
 			if (!closestImage)
 			{
 				LogError("No image found for vehicle");
@@ -194,8 +203,8 @@ Vec3<float> TileObjectVehicle::getVoxelCentrePosition() const
 	// Simple version:
 	auto objPos = this->getCenter();
 	auto v = getVehicle();
-	// Fire at crashed's top or ground's centre
-	if (v->crashed || v->type->isGround())
+	// Fire at crashed's top or road vehicle's centre
+	if (v->crashed || v->type->type == VehicleType::Type::Road)
 	{
 		return Vec3<float>(objPos.x, objPos.y, objPos.z + (float)v->type->height / 2.0f / 16.0f);
 	}

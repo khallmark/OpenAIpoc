@@ -425,29 +425,22 @@ void City::dailyLoop(GameState &state)
 	}
 }
 
-void City::weeklyLoop(GameState &state) { generatePortals(state); }
-
-bool City::canPlacePortal(Vec3<float> position)
+bool City::canPlacePortal(Vec3<int> position) const
 {
-	if (!(map->tileIsValid(position) && map->getTile(position)->ownedObjects.empty()))
+	if (!map->tileIsValid(position))
 	{
 		return false;
 	}
-
-	for (int i = 1; i < 5; i++)
+	for (int z = -1; z <= 1; z++)
 	{
-		for (int x = -1; x <= 1; x++)
+		for (int y = -1; y <= 1; y++)
 		{
-			for (int y = -1; y <= 1; y++)
+			for (int x = -1; x <= 1; x++)
 			{
-				for (int z = -2; z <= 2; z++)
+				const auto tile = position + Vec3<int>{x, y, z};
+				if (map->tileIsValid(tile) && map->getTile(tile)->presentScenery)
 				{
-					const auto newTile = position + Vec3<float>(x * i, y * i, z);
-
-					if (!(map->tileIsValid(newTile) && map->getTile(newTile)->ownedObjects.empty()))
-					{
-						return false;
-					}
+					return false;
 				}
 			}
 		}
@@ -475,175 +468,107 @@ int City::getNearestPortalIndex(Vec3<float> position) const
 	return best;
 }
 
+void City::placePortal(GameState &state, Vec3<int> position)
+{
+	auto doodad = mksp<Doodad>((Vec3<float>)position + Vec3<float>{0.5f, 0.5f, 0.5f},
+	                           StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
+	doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
+	map->addObjectToMap(doodad);
+	portals.push_back(doodad);
+}
+
 void City::generatePortals(GameState &state)
 {
-	const static auto zWeight = {1, 1, 3, 4, 6};
-	const static double portalDev = 25.0;
+	static const int ITER_LIMIT = 1000;
+
+	if (!initial_portals.empty())
+	{
+		for (auto &p : initial_portals)
+		{
+			placePortal(state, p);
+		}
+		cityViewScreenCenter = pickRandom(state.rng, initial_portals);
+		return;
+	}
+
+	std::vector<Vec3<int>> linkedPositions;
+	if (this->id != "CITYMAP_HUMAN")
+	{
+		auto humanIt = state.cities.find("CITYMAP_HUMAN");
+		if (humanIt != state.cities.end())
+		{
+			for (auto &humanPortal : humanIt->second->portals)
+			{
+				linkedPositions.push_back(humanPortal->position);
+			}
+			if (linkedPositions.empty())
+			{
+				linkedPositions.assign(humanIt->second->initial_portals.begin(),
+				                       humanIt->second->initial_portals.end());
+			}
+		}
+	}
+	for (auto &pos : linkedPositions)
+	{
+		auto place = pos;
+		for (int i = 0; i < ITER_LIMIT && !canPlacePortal(place); i++)
+		{
+			place = pos + Vec3<int>{i % 7 - 3, i / 7 % 7 - 3, 0};
+		}
+		if (canPlacePortal(place))
+		{
+			placePortal(state, place);
+			initial_portals.push_back(place);
+		}
+	}
 
 	if (portals.empty())
 	{
-		if (!initial_portals.empty())
+		// UFO2P FUN_0006eab0. Its map starts at our tile {20, 20, 1}.
+		for (int p = 0; p < 3; p++)
 		{
-			for (auto &p : initial_portals)
+			for (int i = 0; i < ITER_LIMIT; i++)
 			{
-				auto doodad = mksp<Doodad>((Vec3<float>)p + Vec3<float>{0.5f, 0.5f, 0.5f},
-				                           StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-				doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-				map->addObjectToMap(doodad);
-				this->portals.push_back(doodad);
-			}
-			auto pos = pickRandom(state.rng, initial_portals);
-			cityViewScreenCenter = pos;
-		}
-		else
-		{
-			static const int iterLimit = 1000;
-			for (auto &p : portals)
-			{
-				p->remove(state);
-			}
-			this->portals.clear();
-
-			std::vector<Vec3<float>> linkedPositions;
-			if (this->id != "CITYMAP_HUMAN")
-			{
-				auto humanIt = state.cities.find("CITYMAP_HUMAN");
-				if (humanIt != state.cities.end())
+				const Vec3<int> place = {randBoundsInclusive(state.rng, 20, 117),
+				                         randBoundsInclusive(state.rng, 20, 117),
+				                         randBoundsInclusive(state.rng, 3, 8)};
+				if (canPlacePortal(place))
 				{
-					for (auto &humanPortal : humanIt->second->portals)
-					{
-						linkedPositions.push_back(humanPortal->position -
-						                          Vec3<float>{0.5f, 0.5f, 0.5f});
-					}
-					if (linkedPositions.empty())
-					{
-						for (auto &p : humanIt->second->initial_portals)
-						{
-							linkedPositions.push_back((Vec3<float>)p);
-						}
-					}
-				}
-			}
-
-			if (!linkedPositions.empty())
-			{
-				for (auto &pos : linkedPositions)
-				{
-					Vec3<float> place = pos;
-					if (!canPlacePortal(place))
-					{
-						bool found = false;
-						for (int i = 0; i < iterLimit; i++)
-						{
-							Vec3<float> tryPos =
-							    pos + Vec3<float>{static_cast<float>(i % 7 - 3),
-							                      static_cast<float>(i / 7 % 7 - 3), 0};
-							if (canPlacePortal(tryPos))
-							{
-								place = tryPos;
-								found = true;
-								break;
-							}
-						}
-						if (!found)
-						{
-							continue;
-						}
-					}
-					auto doodad =
-					    mksp<Doodad>(place + Vec3<float>{0.5f, 0.5f, 0.5f},
-					                 StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-					doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-					map->addObjectToMap(doodad);
-					this->portals.push_back(doodad);
-					initial_portals.push_back(Vec3<int>{place});
-				}
-			}
-
-			if (portals.empty())
-			{
-				std::normal_distribution<double> xyPos(70.0, portalDev);
-				std::discrete_distribution<int> zPos(zWeight.begin(), zWeight.end());
-
-				for (int p = 0; p < 3; p++)
-				{
-					for (int i = 0; i < iterLimit; i++)
-					{
-						Vec3<float> pos(std::clamp(static_cast<int>(xyPos(state.rng)), 20, 120),
-						                std::clamp(static_cast<int>(xyPos(state.rng)), 20, 120),
-						                zPos(state.rng) + 4);
-						if (canPlacePortal(pos))
-						{
-							auto doodad = mksp<Doodad>(
-							    pos + Vec3<float>{0.5f, 0.5f, 0.5f},
-							    StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-							doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-							map->addObjectToMap(doodad);
-							this->portals.push_back(doodad);
-							break;
-						}
-					}
+					placePortal(state, place);
+					break;
 				}
 			}
 		}
 	}
-	else
+}
+
+void City::movePortals(GameState &state)
+{
+	static const int TRIES = 5;
+	// 10 tiles beyond the original's map on every side
+	static const int MIN_XY = 10;
+	static const int MAX_XY = 130;
+
+	const int reach = 2 * static_cast<int>(state.gameTime.getWeek()) + 15;
+	const auto roll = [&state, reach](int from)
 	{
-		if (this->id == "CITYMAP_HUMAN")
+		int to;
+		do
 		{
-			curPortalPosList.clear();
-
-			static const int iterLimit = 1000;
-			for (auto &p : portals)
+			to = from + randBoundsInclusive(state.rng, -reach, reach);
+		} while (to < MIN_XY || to > MAX_XY);
+		return to;
+	};
+	for (auto &portal : portals)
+	{
+		const Vec3<int> from = portal->getPosition();
+		for (int i = 0; i < TRIES; i++)
+		{
+			const Vec3<int> to = {roll(from.x), roll(from.y), randBoundsInclusive(state.rng, 3, 9)};
+			if (canPlacePortal(to))
 			{
-				curPortalPosList.push_back(p->position);
-				p->remove(state);
-			}
-			this->portals.clear();
-
-			int week = state.gameTime.getWeek();
-			int offset = (2 * week) + 15;
-			std::uniform_int_distribution<int> newxyOffset(-offset, offset);
-			std::discrete_distribution<int> newzPos(zWeight.begin(), zWeight.end());
-
-			for (int p = 0; p < 3; p++)
-			{
-				bool portalPlaced = false;
-				for (int i = 0; i < iterLimit; i++)
-				{
-					Vec3<float> newPos(std::clamp(newxyOffset(state.rng) +
-					                                  static_cast<int>(curPortalPosList.back().x),
-					                              20, 120),
-					                   std::clamp(newxyOffset(state.rng) +
-					                                  static_cast<int>(curPortalPosList.back().y),
-					                              20, 120),
-					                   newzPos(state.rng) + 4);
-
-					if (canPlacePortal(newPos))
-					{
-						auto doodad =
-						    mksp<Doodad>(newPos + Vec3<float>{0.5f, 0.5f, 0.5f},
-						                 StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-						doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-						map->addObjectToMap(doodad);
-						this->portals.push_back(doodad);
-						curPortalPosList.pop_back();
-						portalPlaced = true;
-						break;
-					}
-				}
-				if (!portalPlaced)
-				{
-					auto currentPos = curPortalPosList.back();
-					auto doodad =
-					    mksp<Doodad>(currentPos + Vec3<float>{0.5f, 0.5f, 0.5f},
-					                 StateRef<DoodadType>{&state, "DOODAD_6_DIMENSION_GATE"});
-					doodad->voxelMap = state.city_common_image_list->portalVoxelMap;
-					map->addObjectToMap(doodad);
-					this->portals.push_back(doodad);
-					curPortalPosList.pop_back();
-					// break;
-				}
+				portal->setPosition((Vec3<float>)to + Vec3<float>{0.5f, 0.5f, 0.5f});
+				break;
 			}
 		}
 	}
