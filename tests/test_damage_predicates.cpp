@@ -1,5 +1,12 @@
 #include "framework/configfile.h"
+#include "game/state/battle/battle.h"
+#include "game/state/battle/battledoor.h"
+#include "game/state/battle/battlescanner.h"
+#include "game/state/battle/battleunit.h"
+#include "game/state/gamestate.h"
 #include "game/state/rules/battle/damage.h"
+#include "game/state/rules/doodadtype.h"
+#include "game/state/shared/doodad.h"
 #include "tests/test_helpers.h"
 #include <array>
 
@@ -65,6 +72,27 @@ static bool test_predicates()
 	return true;
 }
 
+static bool test_grenade_origin()
+{
+	GameState state;
+	Battle battle;
+	const UString gas = "DOODAD_20_STUN_GAS", blast = "DOODAD_30_EXPLODING_PAYLOAD";
+	state.doodad_types[gas] = mksp<DoodadType>();
+	state.doodad_types[blast] = mksp<DoodadType>();
+	auto stun = mksp<DamageType>();
+	stun->blockType = DamageType::BlockType::Gas;
+	stun->effectType = DamageType::EffectType::Stun;
+	stun->explosionDoodad = {&state, gas};
+	state.damage_types["DAMAGETYPE_STUN_GAS"] = stun;
+	state.damage_types["DAMAGETYPE_EXPLOSIVE"] = mksp<DamageType>();
+	battle.addExplosion(state, {1, 2, 0}, {}, {&state, "DAMAGETYPE_STUN_GAS"}, 80, 10, {});
+	TEST_REQUIRE(!stun->doesImpactDamage() && battle.doodads.back()->type.id == gas,
+	             "Stun must vent gas at the origin without a destructive flash");
+	battle.addExplosion(state, {1, 2, 0}, {}, {&state, "DAMAGETYPE_EXPLOSIVE"}, 120, 10, {});
+	TEST_REQUIRE(battle.doodads.back()->type.id == blast, "HE must retain its initial blast");
+	return true;
+}
+
 static bool test_deal_damage()
 {
 	DamageType dt;
@@ -87,6 +115,7 @@ int main(int argc, char **argv)
 	applyDeterministicTestConfig();
 	return runTestSuite({
 	    {"predicates", test_predicates},
+	    {"grenade_origin", test_grenade_origin},
 	    {"deal_damage", test_deal_damage},
 	});
 }
