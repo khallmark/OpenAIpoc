@@ -23,6 +23,7 @@
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "library/sp.h"
 #include <algorithm>
+#include <cmath>
 #include <random>
 
 namespace OpenApoc
@@ -70,7 +71,7 @@ void TileMap::addObjectToMap(sp<Projectile> projectile)
 	// FIXME: mksp<> doesn't work for private (but accessible due to friend)
 	// constructors?
 	sp<TileObjectProjectile> obj(new TileObjectProjectile(*this, projectile));
-	obj->setPosition(projectile->getPosition());
+	obj->setPosition(nearest(projectile->getPosition()));
 	projectile->tileObject = obj;
 }
 
@@ -131,7 +132,7 @@ void TileMap::addObjectToMap(sp<Doodad> doodad)
 	// FIXME: mksp<> doesn't work for private (but accessible due to friend)
 	// constructors?
 	sp<TileObjectDoodad> obj(new TileObjectDoodad(*this, doodad));
-	obj->setPosition(doodad->getPosition());
+	obj->setPosition(nearest(doodad->getPosition()));
 	doodad->tileObject = obj;
 }
 
@@ -234,6 +235,15 @@ bool TileMap::tileIsValid(Vec3<int> tile) const
 	    tile.x < 0 || tile.x >= this->size.x)
 		return false;
 	return true;
+}
+
+Vec3<float> TileMap::nearest(Vec3<float> position) const
+{
+	for (int i = 0; i < 3; i++)
+	{
+		position[i] = clamp(position[i], 0.0f, std::nextafter(float(size[i]), 0.0f));
+	}
+	return position;
 }
 
 sp<Image> TileMap::dumpVoxelView(const Rect<int> viewRect, const TileTransform &transform,
