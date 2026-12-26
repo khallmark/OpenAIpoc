@@ -1,10 +1,12 @@
-**Left to do:** the Food and Sleeping orb must recheck the factory's veins and the foot of the farm's wall, which changed after `c21b9414`, the last checked commit.
+**Left to do:** the Food and Sleeping orb must check the farm's eyes, which were repainted after `3ff24b55`, the last checked commit.
 
 # Alien Farm and Maintenance Factory
 
 `farm-maintenance.py` builds `../models/farm-maintenance.glb` in Blender 5.3. `farm-maintenance.json` holds the outline of the first models, measured from `organisms.glb`; the script keeps the new surfaces inside it, to within 0.5 units. The farm's seven forked roots are the exception: the original has a few thick roots where the first model had 24 thin claws, so they lie up to 11 units from the old surface, low on the ground.
 
 Two things are not from the original, whose sprite shows only the near side. The roots on the farm's far side are inferred. The back of both bodies repeats the paint and the small surface detail of the front.
+
+The farm's eyes take the pinkish violet of the city sprite's lit side. The UFOpaedia shows them blue-violet.
 
 ```sh
 blender --background --factory-startup --python-exit-code 1 --python alien/source/farm-maintenance.py
