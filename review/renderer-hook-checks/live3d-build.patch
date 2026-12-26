@@ -1,0 +1,7 @@
+diff --git a/game/ui/CMakeLists.txt b/game/ui/CMakeLists.txt
+index 2cef27da..64c8a13c 100644
+--- a/game/ui/CMakeLists.txt
++++ b/game/ui/CMakeLists.txt
+@@ -271 +271 @@ if(CITY_RENDERER_JS)
+-			add_library(OpenApoc_Live3d MODULE EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp
++			add_library(OpenApoc_Live3d MODULE EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp tileview/live3d/hooks.cpp
