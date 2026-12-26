@@ -28,18 +28,26 @@ node $C/unchanged.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/
 node $C/spots.mjs /tmp/v/tubes/ce tools/city-explorer/build/alien/map.bin tube/
 $C/game.sh ~/private/kit/p3d-alien-saves-1/fly.save /tmp/v/tubes/city-alien.bin [classic]
 python3 tools/oa_harness.py "gs view3d"       # active=1 is live 3D, active=0 is Classic
-python3 $C/goto.py X Y Z YAW PITCH ZOOM /path/outside/git.png
+python3 $C/shoot.py ~/private/runs/new- bend:78.5,42.5,4.5,45,30,4   # NAME:X,Y,Z,YAW,PITCH,ZOOM in game tiles; 28 s each
+node $C/legs.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce tools/city-explorer/build/alien/map.bin tube/
 ```
 
 ## State
 
-- The game, the live3d module, data extraction and the 3D vehicle pack all built without errors.
+- **Native live 3D works on this orb.** `game.sh` starts the display and the game, installs the given scene, and waits for `active=1`.
 - Baking the unchanged checkout gives the committed `city-alien.bin` byte for byte, 929 rows.
-- Draft tubes: 929 to 1073 rows, +228,711 bytes, 509,168-byte GLB, 608 or 704 triangles per tube. Only the 232 tube placements changed. This was a draft, so there is no verdict.
-- Not yet run: `game.sh` and `goto.py`. Live 3D has not been seen on this orb yet.
+- `goto.py` never settles at high zoom, because one slow frame pans about 120 pixels. `shoot.py` aims with the wheel instead.
+- `amp orb service status` reports success for a service that does not exist, so `game.sh` looks for the display's socket.
+
+### tubes, final commit c18f650e on alien-city/tubes (no verdict yet)
+
+- 929 to 1073 rows (+144 of 150), +228,819 bytes, GLB 509,168 bytes, one 1024 x 512 RGB texture.
+- 608 triangles for a straight tube (was 192) and 704 for a bend (was 320).
+- Only the 232 tube placements changed, all at the same spots. Every other placement keeps its shape and paint.
+- The Blender script reproduces the GLB byte for byte.
 
 ## Next
 
-1. Run `game.sh`, confirm `active=1`, capture, and report to the lead.
-2. Write the web captures (front, behind, sprites, normal fog and light) and the flight-leg comparison with `flightSpace` from `physics.js`, in both directions.
-3. Wait for the lead to send the final tubes commit, then check it in full, including that the Blender script reproduces the GLB.
+1. Finish the native pictures of the tubes, old and new, front and behind, and look for gaps and flicker.
+2. Run `legs.mjs` and compare with the author: 213 newly pass, none newly blocked.
+3. Web captures: original, old and new, front and behind, and one with normal fog and light. Then the verdict to the lead.
