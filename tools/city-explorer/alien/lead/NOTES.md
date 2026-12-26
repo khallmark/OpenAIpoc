@@ -9,7 +9,8 @@
   - **Left:** the verdict of checker T-01a2b1f3-0b93-708f-a4a6-bb093ff3f1f3 (looks, falling tube, gate or rock, code). Author:
     T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a. When it passes: mark the PR ready, drop the sentence about the draft, and tell merge
     thread T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, which was told to wait.
-  - All checks passed at a85cc08f1, `test_city_rules` included. The head only adds the green inside of Incubator tile 107.
+  - All GitHub checks passed at 20c13e764. After the verdict, release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 also has to pass a fresh-build
+    Alien Dimension playtest; it has been asked to start.
 - **Leftover to report:** `ground.glb` holds shapes only. The intact ground's paint comes from the original sprites on the player's
   disc, like the human city's. The lead chose this to keep original art out of Git and told Kevin.
 - **No orb may run `sudo`.** Kevin's permission guard stops the thread until he answers in person.
