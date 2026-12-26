@@ -105,6 +105,16 @@ bool hasAuthored(const std::string &name)
 	                   [&](const auto &part) { return part.name == name; });
 }
 
+void append(Model &m, const Model &part, double x, double z)
+{
+	for (auto q : part.quads)
+	{
+		for (auto &p : q.points)
+			p += Point{x, 0, z};
+		m.quads.push_back(q);
+	}
+}
+
 sp<Model> groundPart(int tile)
 {
 	if (!((tile >= 1 && tile <= 12) || (tile >= 169 && tile <= 176) ||

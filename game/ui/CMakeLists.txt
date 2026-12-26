@@ -6,7 +6,9 @@ find_package (Threads REQUIRED)
 
 set(CITY_MODEL_SOURCES
 	tileview/cityarchitecture.cpp
-	tileview/citydistricts.cpp
+	tileview/cityslums.cpp
+	tileview/cityoffices.cpp
+	tileview/citylandmarks.cpp
 	tileview/citybuildings.cpp
 	tileview/citymesh.cpp
 	tileview/citymodel.cpp
@@ -17,26 +19,10 @@ set(CITY_MODEL_SOURCES
 	tileview/citytransit.cpp
 	tileview/cityvegetation.cpp)
 # The City's GLB models, for every target that builds CITY_MODEL_SOURCES.
-set(CITY_MODELS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-wall.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-port.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-bridges.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-streets.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-lanes.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-hills.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-arches.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-sheds.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-oddments.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-supports.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-flyovers.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-fixtures.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-rubble.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-heaps.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-ground.glb")
-foreach(model IN LISTS CITY_MODELS)
-	if(NOT EXISTS "${model}")
-		message(FATAL_ERROR "City model ${model} is missing. The game cannot draw its city without it.")
-	endif()
-endforeach()
+file(GLOB CITY_MODELS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-*.glb")
+if(NOT CITY_MODELS)
+	message(FATAL_ERROR "The City models are missing. The game cannot draw its city without them.")
+endif()
 set(city_models_dir "${CMAKE_CURRENT_BINARY_DIR}/citymodels")
 set(city_models_script "${CMAKE_SOURCE_DIR}/cmake/CityModels.cmake")
 list(JOIN CITY_MODELS "," city_models)
@@ -272,7 +258,8 @@ if(CITY_RENDERER_JS)
 		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs"
 			"${city_dir}/scene-light.js" "${city_dir}/surface-light.js" "${city_dir}/fields.js"
 			"${city_dir}/wasteland.js" "${city_dir}/lava.js" "${city_dir}/citysurfaces.mjs"
-			"${city_dir}/ground/casino.js" "${city_dir}/ground/burning.js")
+			"${city_dir}/ground/casino.js" "${city_dir}/ground/burning.js"
+			"${city_dir}/ground/backs.js")
 		file(GLOB materials CONFIGURE_DEPENDS "${city_dir}/materials/*.js")
 		list(APPEND shader_inputs ${materials})
 		if(EXISTS "${city_dir}/study.js")
@@ -357,6 +344,7 @@ if(CITY_RENDERER_JS)
 					"${CMAKE_SOURCE_DIR}/tools/bake_battle_models.py"
 					${ground_inputs} ${stamp_inputs} VERBATIM)
 			target_sources(OpenApoc_Live3d PRIVATE tileview/live3d/battle.cpp
+				tileview/live3d/effects.cpp
 				tileview/live3d/battletiles.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
 				tileview/groundmesh.cpp tileview/groundlighting.cpp
 				tileview/groundmotion.cpp "${battle_out}/groundshaders.h"

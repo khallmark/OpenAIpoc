@@ -7,7 +7,7 @@ const source=name=>readFileSync(new URL(name,import.meta.url),'utf8');
 const {flightSpace,encounter}=Function(source('physics.js')+'\nreturn {flightSpace,encounter}')();
 const point=(x,y,z)=>({x,y,z});
 
-test('Novice: the thin wall at y=1392 stops the pilot even without a roof sample',()=>{
+test('Novice: the thin wall at y=762 stops the pilot even without a roof sample',()=>{
  const data=gunzipSync(readFileSync(new URL('scenes/city-1.bin',import.meta.url)));
  const space=Function('buffer','flightSpace',source('decode.js')+`
   const {instances}=decodeScene(buffer),sharedShapes=true;
@@ -15,12 +15,12 @@ test('Novice: the thin wall at y=1392 stops the pilot even without a roof sample
   ${source('geometry.js')}
   return flightSpace(instances,worldVertices,[],[]);
  `)(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),flightSpace);
- const sim=encounter(new Uint8Array(3200*3200),[60,57],()=>.5,space),v=sim.bike;
- Object.assign(v,point(1529+1/3,1417,108));
+ const sim=encounter(new Uint8Array(3200*3200),[53,36],()=>.5,space),v=sim.bike;
+ Object.assign(v,point(1344,787,32.5));
  sim.advance(1,{v,angle:v.angle,forward:1,turn:0,up:0},true);
- assert(v.y>=1397&&v.y<1397.4);
- assert(!space(point(v.x,1417,108),point(v.x,1382,108),5));
- assert(space(v,point(v.x,1417,108),5));
+ assert(v.y>=767&&v.y<767.4);
+ assert(!space(point(v.x,787,v.z),point(v.x,752,v.z),5));
+ assert(space(v,point(v.x,787,v.z),5));
 });
 
 test('a rebuilt opening replaces the old voxel face; a remaining corner still clips the hull',()=>{
