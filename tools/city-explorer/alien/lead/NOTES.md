@@ -29,7 +29,7 @@ State on 26 December, 13:31 UTC.
 | control | bce143f3 passed; in #573 | nothing |
 | incubator-spawning | 304c7739 passed; in #573 | optional: turn the faces outward, invisible in both games |
 | gate-mushrooms | c3623121; mushrooms passed | flora orb rechecks the gate's fingers and tube |
-| food-sleeping | fea7b394: Sleeping pods passed, native too; the Food pod is being reworked, see below | later PR, with or without the Food pod |
+| food-sleeping | 23cc3d0f: Food pod reworked, stones orb rechecks it; Sleeping pods unchanged since fea7b394, which passed, native too | later PR; if the Food pod has not passed, take fea7b394 without it, see below |
 | farm-maintenance | 3ff24b55, same model as d090030e, which passed | later PR; unseen in native live 3D and fog |
 
 ## Food pod: bring it closer to its sprite
