@@ -84,7 +84,7 @@ if (ground) {
             'BACK',
             'backGLSL',
             ...Object.keys(surfaceLight),
-            declarations + '\nreturn {lights:profiles.map(name => rigs[name]),windowSprites,liningSprites,carpetSprites,shells,curvedShell}',
+            declarations + '\nreturn {lights:[rigs,{...rigs,...dayRigs}].map(set => profiles.map(name => set[name])),windowSprites,liningSprites,carpetSprites,shells,curvedShell}',
         )(window, window, sceneFx, nearbyGLSL, lampGLSL, lensGLSL, casinoGLSL, GAME_CODES, BACK, backGLSL, ...Object.values(surfaceLight));
         const sources = [];
         for (let id = 1; id <= 58; id++) {
@@ -103,13 +103,13 @@ if (ground) {
             constexpr int paneIds[][2]={${Object.entries(windowSprites).flatMap(([key,ids])=>ids.map(i=>`{${parseInt(key)},${i}}`))}};
             constexpr int liningIds[][2]={${Object.entries(liningSprites).flatMap(([key,ids])=>ids.map(i=>`{${parseInt(key)},${i}}`))}};
             constexpr int carpets[][5]={${Object.entries(carpetSprites).map(([key,ids])=>`{${parseInt(key)},${[0,1,2,3].map(i=>(ids[i]??-1)+1)}}`)}};\n`;
-        const rows = lights.map(
+        const [dark, day] = lights.map((set) => set.map(
             ({ sky, room, key, night, fog, haze, skyColor, bio = [0, 0, 0] }) =>
                 `{{${sky}},{${room}},{${key}},${night},{${fog}},{${haze}},{${skyColor}},{${bio}}}`,
-        );
+        ));
         extra += `#define GROUND_COMPOSITE\nconstexpr struct GroundRig {
             float sky[3], room[3], key[3], night, fog[3], haze[2], skyColor[3], bio[3];
-        } groundRigs[]={${rows}};\n`;
+        } groundRigs[]={${dark}}, groundDayRigs[]={${day}};\n`;
     }
     extra += `constexpr bool liftSeams=${/walls\s*\?\s*8\s*:\s*0/.test(source)};\n`;
     extra += `constexpr bool opaqueBeforeGlass=${source.includes('fx.opaque(')};\n`;

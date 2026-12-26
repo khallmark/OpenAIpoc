@@ -126,6 +126,8 @@ struct GroundCamera
 	const GroundFx *effects = nullptr;
 	bool lit = false;
 	bool spill = true;
+	// 0 by day to 1 after dark. Only maps under the open sky look different.
+	float night = 1;
 	// Called with the opaque scenery drawn and glass still to come. It may change any state
 	// but the frame buffer.
 	const std::function<void(const GroundStage &)> *actors = nullptr;

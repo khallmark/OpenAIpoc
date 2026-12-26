@@ -1192,6 +1192,38 @@ static bool checkBattle(const char *path)
 		TEST_REQUIRE(wrong && !api->scene(wrong.get(), &other, &image),
 		             "Renaming a pack must not change its tileset");
 	}
+	// Under the open sky the light follows the clock. A room looks the same at any hour.
+	{
+		std::ifstream packed(folder / "battle/09test.bin", std::ios::binary);
+		std::string pack{std::istreambuf_iterator<char>(packed), {}};
+		pack.replace(pack.find("09TEST"), 6, "11TEST");
+		std::ofstream(folder / "battle/11test.bin", std::ios::binary) << pack;
+		for (const char *tileset : {"11test", "09test"})
+		{
+			std::unique_ptr<void, decltype(api->destroy)> view(api->create(folder.string().c_str()),
+			                                                   api->destroy);
+			auto now = frame;
+			now.tileset = tileset;
+			// The green floor on the second day, from one view, so that a kept picture shows too.
+			const auto green = [&](double hour)
+			{
+				now.seconds = (24 + hour) * 3600;
+				return view && api->scene(view.get(), &now, &image)
+				           ? int(image.rgba[(60 * image.width + 30) * 4 + 1])
+				           : -1;
+			};
+			const int dark = green(23), noon = green(12), dusk = green(18), late = green(23);
+			if (*tileset == '1')
+				TEST_REQUIRE(dark > 0 && noon > dark * 5 / 4 && dusk > dark && dusk < noon &&
+				                 late == dark,
+				             "Expected daylight outdoors: {0} at 23:00, {1} at 12:00, {2} at "
+				             "18:00, {3} at 23:00",
+				             dark, noon, dusk, late);
+			else
+				TEST_REQUIRE(dark > 0 && noon == dark && dusk == dark,
+				             "The hour must not change a room: {0} {1} {2}", dark, noon, dusk);
+		}
+	}
 	{
 		std::unique_ptr<void, decltype(api->destroy)> view(api->create(folder.string().c_str()),
 		                                                   api->destroy);
