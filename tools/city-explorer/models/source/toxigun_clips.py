@@ -18,17 +18,19 @@ def body(m, look, phial):
     loft(m, steel, [[(s * wide(z), y, z) for y, z in low] for s in (-1, 1)], smooth=False)
     for lo, hi in ((-88, -64), (64, 88)):
         m.lathe([(lo, 47), (hi, 47)], steel, axis="x", at=(0, 107, 58), sides=20)
-    m.lathe([(-70, 38), (-22, 38)], look.glow("hot", phial[0], 0.7), axis="x", at=(0, 107, 62), sides=14, caps=False)
-    m.lathe([(-22, 38), (22, 38)], look.glow("warm", phial[1], 0.7), axis="x", at=(0, 107, 62), sides=14, caps=False)
-    m.lathe([(22, 38), (70, 38)], look.glow("deep", phial[2], 0.75), axis="x", at=(0, 107, 62), sides=14, caps=False)
+    hot = look.glow("hot", phial[0], 0.7)
+    warm = look.glow("warm", phial[1], 0.7)
+    deep = look.glow("deep", phial[2], 0.75)
+    m.lathe([(-70, 38, hot), (-22, 38, warm), (22, 38), (70, 38)], deep, axis="x", at=(0, 107, 62), sides=14)
     # Dart barrel, nose down.
     with moved(m, (0, 82, -19), (11, "X")):
         m.lathe([(98, 14), (98, 21), (-60, 21)], look.gunmetal, sides=14)
         m.lathe([(-52, 22), (-54, 26), (-80, 26), (-82, 23)], steel, sides=16)
-        m.lathe([(-80, 24), (-84, 27), (-98, 27), (-100, 25), (-100, 20)], look.black, sides=16, caps=False)
-        m.lathe([(-100, 20), (-72, 18), (-72, 0)], look.void, sides=16, caps=False, flow=-1)
+        # Stop the bore in front of the steel collar so its cap stays dark.
+        m.lathe([(-80, 24), (-84, 27), (-98, 27), (-100, 25), (-100, 20),
+                 (-100, 20, look.void), (-84, 18, look.void)], look.black, sides=16)
     for s in (-1, 1):
-        m.lathe([(s * 92, 30), (s * 104, 17), (s * 122, 12), (s * 138, 17), (s * 150, 30)], steel, axis="x", at=(0, 96, 48), sides=12, caps=False)
+        m.lathe([(s * 92, 30), (s * 104, 17), (s * 122, 12), (s * 138, 17), (s * 150, 30)], steel, axis="x", at=(0, 96, 48), sides=12)
 
 
 def pod(m, look):
@@ -41,7 +43,7 @@ def horn(m, look):
 
 def talon(m, look):
     m.lathe([(112, 18), (112, 24), (106, 27), (92, 27), (88, 25), (84, 27), (78, 27)], look.chrome, sides=14)
-    m.lathe([(80, 24), (64, 33), (34, 39), (0, 38), (-30, 31), (-46, 27), (-46, 27), (-48, 24)], look.chrome, sides=14, caps=False)
+    m.lathe([(80, 24), (64, 33), (34, 39), (0, 38), (-30, 31), (-46, 27), (-46, 27), (-48, 24)], look.chrome, sides=14)
     path = [(0, -44, 0), (0, -66, -1), (0, -92, -5), (0, -118, -12), (0, -140, -22)]
     m.tube(path, lambda t: 26 * (1 - t) ** 0.8 + 1.5, look.chrome, sides=12)
 

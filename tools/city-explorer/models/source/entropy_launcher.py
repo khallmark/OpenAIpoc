@@ -28,15 +28,15 @@ def build():
     rows = []
     for px, py, w, h in [(130, 262, 4, 4), (92, 262, 13, 12), (78, 262, 24, 22), (71, 262, 34, 32), (72, 262, 40, 38), (80, 262, 42, 40)]:
         rows.append([P.at(px, py - h * sin(a), w * cos(a)) for a in [i * TAU / 24 for i in range(24)]])
-    loft(m, rows, lambda k, i: BLACK if k == 0 else LIP)
-    rows = []
-    for px, py, w, h in [(79, 262, 38, 36), (84, 261, 43, 40), (130, 259, 47, 42), (190, 255, 58, 46), (250, 248, 74, 50), (320, 238, 92, 56), (390, 226, 102, 62), (450, 212, 100, 66), (510, 196, 92, 68), (545, 190, 70, 56)]:
+    # Continue the lip into the neck. A separate neck cap blocks the throat.
+    lip_end = len(rows) - 1
+    for px, py, w, h in [(84, 261, 43, 40), (130, 259, 47, 42), (190, 255, 58, 46), (250, 248, 74, 50), (320, 238, 92, 56), (390, 226, 102, 62), (450, 212, 100, 66), (510, 196, 92, 68), (545, 190, 70, 56)]:
         row = []
         for a in [i * TAU / 24 for i in range(24)]:
             p = Vector(P.at(px, py - h * sin(a), w * cos(a)))
             row.append(p + Vector((cos(a), 0, sin(a))) * 0.05 * noise.noise(p * 3.3))
         rows.append(row)
-    loft(m, rows, PINK)
+    loft(m, rows, lambda k, i: BLACK if k == 0 else LIP if k < lip_end else PINK)
     for s in (-1, 1):  # two glossy black domes
         m.xf = Matrix.Translation(P.at(318, 184, s * 48)) @ Matrix.Rotation(math.radians(24), 4, "X") @ Matrix.Rotation(math.radians(s * -14), 4, "Y")
         m.ball((0, 0, 0), (P.r(52), P.r(92), P.r(46)), LENS, sides=18, rings=12)

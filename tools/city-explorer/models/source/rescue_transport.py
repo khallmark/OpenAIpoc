@@ -35,7 +35,7 @@ def build():
     m.prism(outline, -2.86, -2.48, PAINT_, axis="y", bevel=0.09)
     for s in (-1, 1):
         m.lathe([(-2.80, 0.31), (-2.89, 0.29), (-2.89, 0.25)], PAINT_, at=(s * 1.58, 0, 3.38), sides=16, caps=False)
-        m.lathe([(-2.875, 0.27), (-2.88, 0.0)], DARK, at=(s * 1.58, 0, 3.38), sides=16, caps=False, flow=-1)
+        m.lathe([(-2.85, 0.27), (-2.875, 0.27), (-2.88, 0.0)], DARK, at=(s * 1.58, 0, 3.38), sides=16, flow=-1)
         # Slot pressed into the upright.
         solid(m, [oval(s * 2.60, f, 2.05, a, b, 16, power=0.7) for f, a, b in ((2.84, 0.18, 0.62), (2.885, 0.17, 0.60), (2.89, 0.10, 0.5))], DARK)
 
@@ -54,8 +54,8 @@ def build():
     for s in (-1, 1):
         m.tube([(s * 1.45, -2.05, 3.55), (s * 1.45, -2.05, 4.18)], 0.13, TRIM, 8)
         m.box((min(s * 0.92, s * 2.02), -2.30, 4.29), (max(s * 0.92, s * 2.02), -1.80, 4.66), BLUE if s > 0 else RED, 0.07, taper=lambda p: (p.x * (1 - 0.08 * max(0, p.z - 4.3)), p.y, p.z))
-        m.lathe([(-1.80, 0.12), (-2.0, 0.22), (-2.38, 0.25), (-2.42, 0.22)], TRIM, at=(s * 0.44, 0, 4.56), sides=14)
-        m.lathe([(-2.40, 0.21), (-2.47, 0.0)], LAMP, at=(s * 0.44, 0, 4.56), sides=14, caps=False, flow=-1)
+        m.lathe([(-1.80, 0.12), (-2.0, 0.22), (-2.38, 0.25), (-2.42, 0.22)], TRIM, at=(s * 0.44, 0, 4.52), sides=14)
+        m.lathe([(-2.40, 0.21), (-2.47, 0.0)], LAMP, at=(s * 0.44, 0, 4.52), sides=14, caps=False, flow=-1)
 
     # Chrome nose: central jet intake between two square lamp pods.
     solid(m, [oval(0, f, z, a, b, 26, power=0.8) for f, a, b, z in ((4.6, 2.2, 0.50, 0.90), (5.8, 1.9, 0.62, 0.86), (6.6, 1.35, 0.68, 0.80), (6.9, 1.12, 0.68, 0.78))], TRIM)
@@ -63,10 +63,9 @@ def build():
     fan(m, (0, 7.46, 0.80), 0.66, TRIM, DARK, deep=0.65, blades=6, squash=(1.38, 1), rim=0.15)
     for s in (-1, 1):
         rows = [oval(s * x, f, z, a, b, 20, power=0.5) for f, x, z, a, b in ((2.95, 2.86, 1.72, 0.05, 0.05), (3.6, 2.72, 1.50, 0.22, 0.24), (4.5, 2.55, 1.22, 0.42, 0.52), (5.5, 2.42, 0.98, 0.56, 0.74), (6.5, 2.34, 0.88, 0.62, 0.80), (7.16, 2.30, 0.86, 0.62, 0.80), (7.24, 2.30, 0.86, 0.58, 0.76), (7.18, 2.30, 0.86, 0.52, 0.70))]
-        solid(m, rows, lambda i, j: TRIM)
-        solid(m, [oval(s * 2.30, f, 0.86, a, b, 20, power=0.5) for f, a, b in ((7.10, 0.54, 0.72), (7.19, 0.52, 0.70))], DARK)
-        for z in (1.20, 0.50):
-            lamp(m, (s * 2.32, 7.28, z), 0.27, TRIM, LAMP, 0.12)
+        solid(m, rows, TRIM)
+        # One low headlight and a small amber marker per chrome pod.
+        lamp(m, (s * 2.32, 7.28, 0.56), 0.30, TRIM, LAMP, 0.14)
         egg(m, (s * 1.93, 7.24, 1.18), (0.07, 0.07, 0.07), f"{R}.amber.glow", 8, 6)
 
         # Black tube bars round the pod and back along the flank.
@@ -74,10 +73,12 @@ def build():
         low = [(1.40, 7.42, 0.52), (1.62, 7.60, 0.40), (2.10, 7.66, 0.18), (2.70, 7.62, 0.10), (3.10, 7.30, 0.14), (3.24, 6.60, 0.26), (3.30, 5.4, 0.34), (3.34, 4.4, 0.62), (3.36, 3.0, 0.76), (3.36, 1.6, 0.80), (3.22, 1.0, 0.80)]
         high, low = ([(s * x, -f, z) for x, f, z in spline(p, 2)] for p in (high, low))
         for path in (high, low):
-            m.tube(path, 0.095, DARK, 6)
+            # Return both ends into the nose and the body side.
+            m.tube([(s * 1.40, -6.65, path[0][2]), *path, (s * 2.75, -1.0, path[-1][2])], 0.095, DARK, 6)
         for k in (0, 3, 9, 12, 15, 17):
             m.tube([high[k], low[k]], 0.085, DARK, 6)
         spot(m, (s * 2.12, 3.22, 3.18), 0.22, TRIM, LAMP, stem=0.6)
+        m.lathe([(-3.55, 0.21), (-3.58, 0.21), (-3.59, 0.15)], TRIM, at=(s * 2.12, 0, 3.18), sides=12)
 
         # Hazard panel, window and chrome strakes along the flank.
         door(m, body, [(-4.75, 2.40), (-1.55, 2.30)], [(-4.75, 3.42), (-1.55, 3.30)], STRIPE, PAINT_, s, 0.02, 8)

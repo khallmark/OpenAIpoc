@@ -51,7 +51,8 @@ def body(arm, M):
     for s in ("l", "r"):
         m.on(s)
         shoulder(m, M)
-    shallow(m)
+    # Keep the buckle and both hems above the floor when lying face down.
+    shallow(m, k=0.40)
     return m.object(arm)
 
 
@@ -108,10 +109,10 @@ def legs(arm, M):
         band(m, sh, 0.17, 0.27, 0.26, M.bright, 18)
         m.shell(sh, (85, 99, 5), 0.30, 0.94, M.black, 0.20, 7)
         m.shell(sh, (-24, 24, 6), lambda q: 0.30 + 0.10 * abs(2 * q - 1), 0.93, M.red, 0.26, 6, bulge=0.06)
-        boot(m, M.red, M.sole, 1.24, -2.95, M.bright, 1.16, heel=1.75)
+        boot(m, M.red, M.sole, 1.24, -2.75, M.bright, 1.16, heel=1.35)
         m.rigid("foot")
         m.shell(lambda u, v, d=0.0: Vector((1.78 + (0.92 + d) * sin(math.radians(u)), -0.35 - 1.5 * v, 0.30 + (1.36 - 0.42 * v + d) * cos(math.radians(u)))), (-62, 62, 10), 0.0, 0.62, M.bright, 0.12, 5)
-    shallow(m)
+    shallow(m, k=0.40)
     return m.object(arm)
 
 

@@ -156,9 +156,13 @@ def build():
         # The plate shows more stubs on the left leg than on the right.
         for z, a in ((14.2, -52), (10.6, -58), (7.0, -50), (12.4, 215), (8.6, 212))[: 5 if s == "l" else 4]:
             t = 2 + (17 - z) / 5 if z > 12 else 3 + (12 - z) / 4 if z > 8 else 4 + (8 - z) / 3.4
-            p, _ = leg(t, math.radians(a))
+            p, weight = leg(t, math.radians(a))
             q = (p - Vector((6.1, 1.5, p.z))).normalized()
-            m.pipe(p - q * 1.0, p + q * 1.7 + Vector((0, 0, 0.3)), 0.95, VEIN, "thigh_l" if z > 11 else "shin_l", 8, GILL)
+            # Follow the skin across the knee, including when the legs fold under the body.
+            first = len(m.verts)
+            m.pipe(p - q * 1.0, p + q * 1.7 + Vector((0, 0, 0.3)), 0.95, VEIN, "shin_l", 8, GILL)
+            for i in range(first, len(m.verts)):
+                m.weights[i] = weight
 
         # Hoses: shoulder to skull, down the back of the arms, round the leg.
         m.hose([(11.0, 1.0, 43.6), (10.6, 0.9, 46.6), (8.6, 0.8, 48.0), (6.6, 0.4, 46.8), (5.4, -0.4, 43.6)], 0.62, VEIN, ("claw_l", "neck"))
