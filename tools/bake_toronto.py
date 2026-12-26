@@ -837,7 +837,7 @@ class Wrecks:
         count = 0
         # The fallen highway, its pillars and the railway, but not a deck high enough to drive under.
         low = np.array([p for kind, p, _ in self.surfaces
-                        if kind in (TRAIN, CONCRETE) or kind == ROAD and min(q[2] for q in p) < 7])
+                        if kind == TRAIN or kind in (ROAD, CONCRETE) and min(q[2] for q in p) < 7])
         low = low[(np.abs(low[..., :2] - MIDDLE) < NEAR + 450).all((1, 2)), :, :2]
         u, v = np.meshgrid(*[np.linspace(0, 1, 13)] * 2)
         weights = np.stack([(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v], -1).reshape(-1, 4)

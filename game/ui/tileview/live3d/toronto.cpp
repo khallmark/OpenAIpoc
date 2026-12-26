@@ -910,9 +910,9 @@ Toronto::Toronto(const std::string &file, const std::vector<uint8_t> &open,
 			x += values[1 + 3 * k] / 16.f;
 			y += values[2 + 3 * k] / 16.f;
 		}
-		// A car goes or stays whole, as its first surface says. The longest reaches 13 units.
+		// A car goes or stays whole, as its first surface says. The longest reaches 22 units.
 		if (uint8_t(values[0]) != Train || values[0] & 256)
-			dropped = room(x, y) < (uint8_t(values[0]) == Train ? 20 : 10);
+			dropped = room(x, y) < (uint8_t(values[0]) == Train ? 24 : 10);
 		if (dropped)
 			continue;
 		// The fine cells reach 3072 units from the middle.
