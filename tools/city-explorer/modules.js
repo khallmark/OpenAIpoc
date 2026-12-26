@@ -162,54 +162,9 @@ function place(shape,p,k=0,levels=1,radius=24){
  return instance;
 }
 
-// The rounded side faces +X. Each sheet has its own lighting. Use both rear
-// views for the shell and the two forward views for the blades and arch.
-function makeVent(){
- const shape=authored('wall-straight-outer-top'),{quad}=shape;
- const views=[stack(132,126,122),stack(133,127,123),stack(131,128,124),stack(130,129,125)];
- const sample=(k,u,v)=>{
-  const [x,y]=views[k](u,v),s=sheets[k];return s.image[(Math.floor(y)-s.y)*s.w+Math.floor(x)-s.x];
- };
- // Trace the three overlapping metal courses. Keep their seams horizontal
- // rather than projecting the curved seam from one side onto the other.
- const levels=[[10,16],[21,15.7],[21.6,15],[22,15.8],[27,15.2],[33.5,14],[34,13.3],[34.5,14],[38,12.9],[42,11],[45,8],[47,5],[48,0]];
- for(let j=1;j<levels.length;j++){
-  const [z,r]=levels[j-1],[Z,R]=levels[j];
-  const shell=(a,r,z)=>[r*Math.cos(a),r*Math.sin(a),z];
-  for(let i=-12;i<12;i++){
-   const a=i*Math.PI/24,b=(i+1)*Math.PI/24,k=i>=0?0:1;
-   const skin=(x,y,h)=>{
-    const v=j<3?55:j<7?43:clamp(69-h,21,31);
-    const u=(j<7?32:35)-y*(j<7?.73:.54);
-    return views[k](k?Math.min(u-1,j<3?34:37):Math.max(u,j<7?21:24),v);
-   };
-   quad(shell(a,r,z),shell(b,r,z),shell(b,R,Z),shell(a,R,Z),j===2||j===6?147:skin);
-  }
-  for(const sign of [-1,1]){
-   const band=(x,w,h)=>[x,sign*w,h];
-   const red=sign>0?sample(0,15,42):j<9?sample(1,47,42):[39,38,36,34][j-9];
-   quad(band(-8,r,z),band(0,r,z),band(0,R,Z),band(-8,R,Z),red,.87+.16*j/levels.length);
-   quad(band(-8,r,z),band(-8,r*.86,z),band(-8,R*.86,Z),band(-8,R,Z),39);
-   quad(band(-8,r*.86,z),band(-5,r*.86,z),band(-5,R*.86,Z),band(-8,R*.86,Z),182);
-  }
-  quad([-5,-r,z],[-5,r,z],[-5,R,Z],[-5,-R,Z],87);
- }
- // Sample one slat in each lit orientation, rectifying the diagonal first.
- // Repeat along the height with a real recess behind every blade.
- const blade=(k,phase)=>{
-  const u=k===3?25:39;
-  return sample(k,u,35+phase);
- };
- for(let i=0;i<5;i++){
-  const z=16+5.9*i,w=[13.6,13.3,12.8,11.7,10][i],W=[13.3,12.8,11.7,10,6.4][i];
-  quad([-8,-w,z+1],[-8,w,z+1],[-5,W,z+4.4],[-5,-W,z+4.4],blade(3,-1));
-  quad([-8,-w,z],[-8,w,z],[-8,w,z+1],[-8,-w,z+1],blade(2,1));
-  quad([-8,-w,z+1],[-8,w,z+1],[-7.5,w,z+2],[-7.5,-w,z+2],blade(3,2));
- }
- quad([-16,-15,13],[-16,15,13],[-8,15,16],[-8,-15,16],23);
- return shape;
-}
-const vent=clad(makeVent()),vents=[],walls=new Map();
+// The rounded side faces +X. Its shell shows the two rear views of the original.
+const vent=clad(append(authored('wall-straight-outer-top'),
+  authored('wall-vent',{ventsouth:stack(132,126,122),ventnorth:stack(133,127,123)}))),vents=[],walls=new Map();
 vent.wall='vent';
 for(let p=10000;p<layout.length;p++){
  const t=layout[p];

@@ -178,8 +178,8 @@ const vegetation=new Set();
  // The clean and derelict shafts share an L-shaped collision mask. Revolve
  // the fluted inner lining and extend the four lips to the pavement.
  function shaft(t,apron){
-  // The Space Port's liner is a GLB. Its outer sides still show the sprite's stone.
-  const shape=apron?authored('port-shaft'):model(),{quad}=shape;
+  if(apron)return append(authored('port-shaft'),authored('port-shaft-sides',{tile:(u,v)=>uv(t,u,v)}));
+  const shape=model(),{quad}=shape;
   let rim=0;
   while(occupied(t,16*32+rim))rim++;
   const radius=16-rim/2;
@@ -191,7 +191,6 @@ const vegetation=new Set();
   for(let i=0;i<32;i++){
    const a=i*Math.PI/16,b=(i+1)*Math.PI/16;
    quad(corner(a,0),corner(b,0),corner(b,16),corner(a,16),stone);
-   if(apron)continue;
    quad(corner(a,16),corner(b,16),ring(b,radius,16),ring(a,radius,16),lip);
    quad(ring(a,radius,16),ring(b,radius,16),ring(b,radius-.5,15),ring(a,radius-.5,15),t===13?20:145);
    quad(ring(a,radius-.5,15),ring(b,radius-.5,15),ring(b,radius-1,0),ring(a,radius-1,0),lining);

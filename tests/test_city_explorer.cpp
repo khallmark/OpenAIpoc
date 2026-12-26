@@ -540,6 +540,37 @@ static bool tubeRims()
 	return true;
 }
 
+// The towers of the Space Port carry a dish or a wing in the tiles above and beside them.
+static bool portTowers()
+{
+	const auto bounds = [](const std::string &name)
+	{
+		const auto part = City3D::authored(name);
+		City3D::Point low(INFINITY), high(-INFINITY);
+		for (const auto &q : part->quads)
+			for (const auto &p : q.points)
+			{
+				low = glm::min(low, p);
+				high = glm::max(high, p);
+			}
+		return std::make_pair(low, high);
+	};
+	TEST_REQUIRE(std::abs(bounds("port-tower").second.z - 112) < .001 &&
+	                 std::abs(bounds("port-tower-low").second.z - 80) < .001,
+	             "The dishes stand on the towers, seven and five levels up");
+	for (const std::string wing : {"port-wing-498", "port-wing-509"})
+	{
+		const auto [low, high] = bounds(wing);
+		TEST_REQUIRE(low.z == 0 && high.z <= 16 && low.y >= -16 && high.y <= 16,
+		             wing + " leaves its tile");
+		// The shaft of the tower is 26 wide in the next tile: from 19 to 45.
+		const auto joint = wing == "port-wing-498" ? high.x : -low.x;
+		const auto free = wing == "port-wing-498" ? -low.x : high.x;
+		TEST_REQUIRE(joint > 19 && joint < 20 && free < 16, wing + " does not meet its tower");
+	}
+	return true;
+}
+
 int compareCityExplorer(bool frames);
 int compareGroundExplorer(bool desktop);
 int main(int argc, char **argv)
@@ -570,6 +601,7 @@ int main(int argc, char **argv)
 	                     {"Reconstructed road and raw collision geometry", rebuiltRamp},
 	                     {"Closed ends of the city wall", wallEnds},
 	                     {"Joins of the people tubes", tubeRims},
+	                     {"Towers and wings of the Space Port", portTowers},
 	                     {"Two-tile sun bed", narrowSunBed},
 	                     {"District rotunda and entrance", rotundaCourses},
 	                     {"Twin plant fin joints", plantFinJoints},

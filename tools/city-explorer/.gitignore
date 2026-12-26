@@ -59,7 +59,9 @@
 !/models/curtain.glb
 !/models/city-wall.glb
 !/models/city-port.glb
+!/models/city-terminal.glb
 !/models/city-tubes.glb
+!/models/city-vent.glb
 !/models/toronto/
 /models/toronto/*
 !/models/toronto/*.glb

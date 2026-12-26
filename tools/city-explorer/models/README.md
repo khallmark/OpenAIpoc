@@ -24,6 +24,8 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
 | `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
 | `city-port.glb` | The towers, dishes, edge walls and shafts of the Space Port's lot, see [City parts](#city-parts). The file is the source, no script makes it |
+| `city-terminal.glb` | The terminal of the Space Port, its two towers with their wings, and the outer sides of a shaft, see [City parts](#city-parts). The file is the source, no script makes it |
+| `city-vent.glb` | The vent in the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-tubes.glb` | The people tubes, their junctions and the transfer towers, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-wall.glb` | The sections of the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
 | `curtain.glb` | The city wall's transparent air seal. `straight` and `bend` share the filament texture. Their origins sit on the cap, 14 units above the tile base. Rebuild `models.dat` with `tools/bake_live3d.py` after editing this file. |
@@ -267,8 +269,8 @@ The scene's `extras.openapoc` describes the file:
 
 ## City parts
 
-`city-wall.glb` and `city-port.glb` hold shapes of the city itself, which the game and the web City
-place by the original map. Edit it in Blender. These files are not library models:
+The `city-*.glb` files hold shapes of the city itself, which the game and the web City
+place by the original map. Edit them in Blender. These files are not library models:
 they have no pictures, levels or `extras`, and `validate.mjs` does not read them.
 
 - One node is one shape, and the code finds it by its name. Nodes stand apart only
@@ -291,6 +293,14 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
   gets a `tower-dock` for each tube, moved up 16 for each level. Its picture `tower` is the
   original parts 90, 89 and 88 on top of each other, 65 by 81 texels. `n`, `e`, `s` and `w` differ
   only in light and paint. A test compares the 28 corners where the parts meet.
+- `wall-vent` is added to `wall-straight-outer-top`, which must stay first: `pages.mjs` finds the
+  vents by the faces of the wall's cap. Its pictures `ventsouth` and `ventnorth` are the original parts
+  132, 126, 122 and 133, 127, 123 on top of each other.
+- `port-terminal` covers all 8 by 2 tiles of the terminal. Its pictures `crown`, `doors` and `letters`
+  are read from the front of the sprites by `starport()` and have 160 by 42, 160 by 50 and 42 by 14 texels. A
+  `port-tower` stands at each end, or a `port-tower-low` where the map has two levels less.
+  `port-shaft-sides` belongs around `port-shaft`.
+- `port-wing-498` and `port-wing-509` reach 3.4 into the next tile, because the tower is narrower than its tile.
 - Two triangles that follow each other and share the first and last corner of the
   first one are one quad. Indices and `COLOR_0` have 16 bits, and nothing is
   interleaved, as Blender exports them. Choose **Active Vertex Color** in the exporter. A

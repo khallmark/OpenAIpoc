@@ -481,59 +481,14 @@ void Builder::starport(Model &m, const Rows &rows)
 	auto doors = detail(160, 50, [&](int x, int y) { return front(x - 77, 56 - y, false); });
 	auto letters = detail(42, 14, [&](int x, int y)
 	                      { return front(-12 + 38 * (x / 14) + x % 14, 149 - y, true); });
-	auto panel = [&](Sheet wall, int l, int r, double y, int z, int Z, int v, int V)
-	{
-		m.quad({l, y, z}, {r, y, z}, {r, y, Z}, {l, y, Z}, [&](double x, double, double h)
-		       { return wall(2 + 2 * (x + 80), 2 + 2 * (h == z ? v : V)); });
-	};
-	extrusion(m, -94, 94, {{-31, 0}, {-31, 64}, {31, 64}, {31, 0}}, {27, 25, 147}, 27);
-	panel(doors, -13, 13, 31.2, 0, 20, 50, 29);
-	m.frustum(0, 20, 13, 20, 0, 20, 13, 84, 27, 23);
-	panel(doors, -13, 13, 33.1, 20, 48, 29, 0);
-	panel(crown, -13, 13, 33.1, 48, 84, 42, 1);
+	// The pictures have two atlas texels for each of the sprite's, and a border.
+	auto fine = [](Sheet view)
+	{ return [view](double u, double v) { return view(2 + 2 * u, 2 + 2 * v); }; };
+	m = *authored("port-terminal",
+	              {{"crown", fine(crown)}, {"doors", fine(doors)}, {"letters", fine(letters)}});
 	for (int s : {-1, 1})
-	{
-		for (int x : {13, 52})
-		{
-			int a = s * x, b = s * (x == 13 ? 52 : 76);
-			panel(doors, a, b, 32.1, 0, 48, 50, 0);
-			panel(crown, a, b, 32.1, 48, 79, 42, 9);
-		}
-		m.frustum(s * 85, 23, 9.2, 0, s * 85, 23, 9.2, 63, 27, 26);
-		for (int z : {5, 9, 13, 33, 37, 41, 53, 57, 61})
-			m.frustum(s * 90, 28, 5, z, s * 90, 28, 5, z + 1, 23);
-		int x = s * 112, top = rows[6][s < 0 ? 0 : 7] == 507 ? 112 : 80;
-		m.frustum(x, -16, 13, 0, x, -16, 13, 64, {147, 27, 26, 147});
-		m.frustum(x, -16, 13, 64, x, -16, 13, top, {147, 27, 26, 147}, 24);
-		for (int k = 0; k < 4; k++)
-		{
-			auto p = [&](int u, int z) { return rotate(u, -13.2, z, k) + Point{x, -16, 0}; };
-			m.quad(p(-5, top - 26), p(5, top - 26), p(11, top - 2), p(-11, top - 2),
-			       k % 2 ? 11 : 8);
-		}
-		m.frustum(x, -16, 15, top - 2, x, -16, 16, top, 147, 25);
-		for (int y : {-16, 16})
-			m.quad({s * 94, y, 66}, {s * 94, y, 91}, {s * 120, y, 71}, {s * 120, y, 66}, 26);
-	}
-	extrusion(m, -96, 96, {{-32, 63}, {-32, 79}, {-28, 81}, {28, 81}, {32, 79}, {32, 63}},
-	          {27, 24, 23, 24, 27}, 26);
-	for (int s : {-1, 1})
-		m.frustum(65 * s, 0, 14, 81, 75 * s, 0, 3, 95, 25, 23);
-	capsule(m, -42, 42, 15, {81, 91, 94}, {27, 24}, 23);
-	capsule(m, -51, 51, 19, {94, 97}, {27}, 23);
-	for (int i = 0; i < 3; i++)
-	{
-		int x = (i - 1) * 38;
-		auto p = [&](int u, double y, int z) { return Point{x + u, y, 97 + z}; };
-		for (int y : {-2, 2})
-			m.quad(p(-10, y, 0), p(2, y, 0), p(10, y, 22), p(-10, y, 22), 71);
-		m.quad(p(-10, 2.1, 4), p(4, 2.1, 4), p(4, 2.1, 18), p(-10, 2.1, 18),
-		       [&](double a, double, double h)
-		       { return letters(2 + 2 * (14 * i + a - x + 10), 2 + 2 * (115 - h)); });
-		m.quad(p(-10, -2, 22), p(10, -2, 22), p(10, 2, 22), p(-10, 2, 22), 68);
-		for (int u : {-10, 10})
-			m.quad(p(u < 0 ? u : 2, -2, 0), p(u < 0 ? u : 2, 2, 0), p(u, 2, 22), p(u, -2, 22), 74);
-	}
+		append(m, *authored(rows[6][s < 0 ? 0 : 7] == 507 ? "port-tower" : "port-tower-low"),
+		       s * 112);
 }
 
 void Builder::senate(Model &m)

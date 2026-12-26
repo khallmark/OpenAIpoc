@@ -68,66 +68,10 @@ void crossTower(Model &m, Sheet view)
 
 void Builder::modules()
 {
+	// The rounded side faces +X. Its shell shows the two rear views of the original.
 	auto vent = authored("wall-straight-outer-top");
-	Sheet views[] = {stack({132, 126, 122}), stack({133, 127, 123}), stack({131, 128, 124}),
-	                 stack({130, 129, 125})};
-	auto sample = [&](int k, int u, int v)
-	{
-		auto xy = views[k](u, v);
-		return pixel(xy.x, xy.y);
-	};
-	// Roll the shell around the blades. Keep each course level across the seam.
-	double levels[][2] = {{10, 16},   {21, 15.7}, {21.6, 15}, {22, 15.8}, {27, 15.2},
-	                      {33.5, 14}, {34, 13.3}, {34.5, 14}, {38, 12.9}, {42, 11},
-	                      {45, 8},    {47, 5},    {48, 0}};
-	for (int j = 1; j < 13; j++)
-	{
-		auto [z, r] = levels[j - 1];
-		auto [Z, R] = levels[j];
-		auto shell = [](double a, double radius, double h)
-		{ return Point{radius * cos(a), radius * sin(a), h}; };
-		for (int i = -12; i < 12; i++)
-		{
-			double a = i * pi / 24, b = (i + 1) * pi / 24;
-			Paint skin = [&](double, double y, double h)
-			{
-				double v = j < 3   ? 55
-				           : j < 7 ? 43
-				                   : clamp(69 - h, 21., 31.),
-				       u = (j < 7 ? 32 : 35) - y * (j < 7 ? .73 : .54);
-				return i < 0 ? views[1](std::min(u - 1, j < 3 ? 34. : 37.), v)
-				             : views[0](std::max(u, j < 7 ? 21. : 24.), v);
-			};
-			vent->quad(shell(a, r, z), shell(b, r, z), shell(b, R, Z), shell(a, R, Z),
-			           j == 2 || j == 6 ? 147 : skin);
-		}
-		for (int s : {-1, 1})
-		{
-			auto band = [&](double x, double w, double h) { return Point{x, s * w, h}; };
-			int red[] = {39, 38, 36, 34};
-			vent->quad(band(-8, r, z), band(0, r, z), band(0, R, Z), band(-8, R, Z),
-			           s > 0   ? sample(0, 15, 42)
-			           : j < 9 ? sample(1, 47, 42)
-			                   : red[j - 9],
-			           .87 + .16 * j / 13);
-			vent->quad(band(-8, r, z), band(-8, r * .86, z), band(-8, R * .86, Z), band(-8, R, Z),
-			           39);
-			vent->quad(band(-8, r * .86, z), band(-5, r * .86, z), band(-5, R * .86, Z),
-			           band(-8, R * .86, Z), 182);
-		}
-		vent->quad({-5, -r, z}, {-5, r, z}, {-5, R, Z}, {-5, -R, Z}, 87);
-	}
-	double widths[] = {13.6, 13.3, 12.8, 11.7, 10, 6.4};
-	for (int i = 0; i < 5; i++)
-	{
-		double z = 16 + 5.9 * i, w = widths[i], W = widths[i + 1];
-		vent->quad({-8, -w, z + 1}, {-8, w, z + 1}, {-5, W, z + 4.4}, {-5, -W, z + 4.4},
-		           sample(3, 25, 34));
-		vent->quad({-8, -w, z}, {-8, w, z}, {-8, w, z + 1}, {-8, -w, z + 1}, sample(2, 39, 36));
-		vent->quad({-8, -w, z + 1}, {-8, w, z + 1}, {-7.5, w, z + 2}, {-7.5, -w, z + 2},
-		           sample(3, 25, 37));
-	}
-	vent->quad({-16, -15, 13}, {-16, 15, 13}, {-8, 15, 16}, {-8, -15, 16}, 23);
+	append(*vent, *authored("wall-vent", {{"ventsouth", stack({132, 126, 122})},
+	                                      {"ventnorth", stack({133, 127, 123})}}));
 	clad(*vent);
 	vent->wall = Model::Wall::Vent;
 	std::map<int, sp<Model>> walls;

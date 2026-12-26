@@ -18,7 +18,9 @@ set(CITY_MODEL_SOURCES
 	tileview/cityvegetation.cpp)
 # The City's GLB models, for every target that builds CITY_MODEL_SOURCES.
 set(CITY_MODELS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-wall.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-vent.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-port.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-terminal.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-tubes.glb")
 foreach(model IN LISTS CITY_MODELS)
 	if(NOT EXISTS "${model}")

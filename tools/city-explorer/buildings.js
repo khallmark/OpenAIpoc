@@ -825,7 +825,6 @@ function detailSheet(w,h,source){
  return (u,v)=>sample(2+2*u,2+2*v);
 }
 function starport(rows){
- const shape=model(),{frustum,quad}=shape;
  // Undo the half-pixel rise of the six front columns. The sign overlaps
  // the lintel in projection, so read the top floor separately.
  function front(u,h,sign){
@@ -843,46 +842,8 @@ function starport(rows){
  });
  const doors=detailSheet(160,50,(x,y)=>front(x-77,56-y,false));
  const letters=detailSheet(42,14,(x,y)=>front(-12+38*Math.floor(x/14)+x%14,149-y,true));
- // Keep each panel below the bake's 64-sample limit. The projecting
- // keystone continues the same gold band but has a taller crown.
- function panel(wall,l,r,y,z,Z,v,V){
-  quad([l,y,z],[r,y,z],[r,y,Z],[l,y,Z],[wall(l+80,v),wall(r+80,v),wall(r+80,V),wall(l+80,V)]);
- }
- extrusion(shape,-94,94,[[-31,0],[-31,64],[31,64],[31,0]],[27,25,147],27);
- panel(doors,-13,13,31.2,0,20,50,29);
- frustum(0,20,13,20,0,20,13,84,27,steelRoof);
- panel(doors,-13,13,33.1,20,48,29,0);
- panel(crown,-13,13,33.1,48,84,42,1);
- for(const s of [-1,1]){
-  for(const x of [13,52]){
-   const a=s*x,b=s*(x===13?52:76);
-   panel(doors,a,b,32.1,0,48,50,0);
-   panel(crown,a,b,32.1,48,79,42,9);
-  }
-  frustum(s*85,23,9.2,0,s*85,23,9.2,63,27,26);
-  for(const z of [5,9,13,33,37,41,53,57,61])frustum(s*90,28,5,z,s*90,28,5,z+1,23);
-  const x=s*112,top=rows[6][s<0?0:7]===507?112:80;
-  frustum(x,-16,13,0,x,-16,13,64,[147,27,26,147]);
-  frustum(x,-16,13,64,x,-16,13,top,[147,27,26,147],24);
-  for(let k=0;k<4;k++){
-   const p=(u,z)=>{const [a,b]=turnXY(u,-13.2,k);return [x+a,b-16,z]};
-   quad(p(-5,top-26),p(5,top-26),p(11,top-2),p(-11,top-2),k%2?11:8);
-  }
-  frustum(x,-16,15,top-2,x,-16,16,top,147,25);
-  for(const y of [-16,16])quad([s*94,y,66],[s*94,y,91],[s*120,y,71],[s*120,y,66],26);
- }
- extrusion(shape,-96,96,[[-32,63],[-32,79],[-28,81],[28,81],[32,79],[32,63]],[27,24,steelRoof,24,27],26);
- for(const s of [-1,1])frustum(65*s,0,14,81,75*s,0,3,95,25,23);
- capsule(shape,-42,42,15,[81,91,94],[27,24],steelRoof);
- capsule(shape,-51,51,19,[94,97],[27],steelRoof);
- for(const [i,x] of [-38,0,38].entries()){
-  const point=(u,y,z)=>[x+u,y,97+z];
-  for(const y of [-2,2])quad(point(-10,y,0),point(2,y,0),point(10,y,22),point(-10,y,22),71);
-  quad(point(-10,2.1,4),point(4,2.1,4),point(4,2.1,18),point(-10,2.1,18),
-   (a,b,h)=>letters(14*i+a-x+10,115-h));
-  quad(point(-10,-2,22),point(10,-2,22),point(10,2,22),point(-10,2,22),68);
-  for(const u of [-10,10])quad(point(u<0?u:2,-2,0),point(u<0?u:2,2,0),point(u,2,22),point(u,-2,22),74);
- }
+ const shape=authored('port-terminal',{crown,doors,letters});
+ for(const [x,end] of [[-112,0],[112,7]])append(shape,authored(rows[6][end]===507?'port-tower':'port-tower-low'),x);
  return shape;
 }
 function storefront([[t]]){

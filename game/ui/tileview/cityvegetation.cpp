@@ -152,9 +152,13 @@ void monument(Model &m, int radius)
 
 void shaft(Model &m, int t, double radius, bool apron)
 {
-	// The Space Port's liner is a GLB. Its outer sides still show the sprite's stone.
 	if (apron)
+	{
 		m = *authored("port-shaft");
+		append(m, *authored("port-shaft-sides",
+		                    {{"tile", [t](double u, double v) { return tileUV(t, u, v); }}}));
+		return;
+	}
 	auto ring = [](double a, double r, double z) { return Point{r * cos(a), r * sin(a), z}; };
 	auto corner = [&](double a, double z)
 	{ return ring(a, 16 / std::max(std::abs(cos(a)), std::abs(sin(a))), z); };
@@ -168,8 +172,6 @@ void shaft(Model &m, int t, double radius, bool apron)
 	{
 		double a = i * pi / 16, b = (i + 1) * pi / 16;
 		m.quad(corner(a, 0), corner(b, 0), corner(b, 16), corner(a, 16), stone);
-		if (apron)
-			continue;
 		m.quad(corner(a, 16), corner(b, 16), ring(b, radius, 16), ring(a, radius, 16),
 		       t == 13 ? 22 : lip);
 		m.quad(ring(a, radius, 16), ring(b, radius, 16), ring(b, radius - .5, 15),
