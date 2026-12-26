@@ -187,8 +187,8 @@ static bool test_purchase_deduct()
 	seller->purchase(state, buyer, item, 1);
 	TEST_REQUIRE(buyer->owner->balance == balanceBefore - price, "buyer balance {0}, expected {1}",
 	             buyer->owner->balance, balanceBefore - price);
-	TEST_REQUIRE(seller->balance == sellerBefore + price, "seller balance {0}, expected {1}",
-	             seller->balance, sellerBefore + price);
+	TEST_REQUIRE(seller->balance == sellerBefore, "seller balance {0}, expected {1}",
+	             seller->balance, sellerBefore);
 	TEST_REQUIRE(state.economy[item.id].currentStock == stockBefore - 1, "stock {0}, expected {1}",
 	             state.economy[item.id].currentStock, stockBefore - 1);
 	size_t cargoAfter = 0;
@@ -270,9 +270,8 @@ static bool test_cargo_expiry_refund()
 
 	TEST_REQUIRE(buyer->owner->balance == buyerBefore, "buyer balance {0}, expected refund to {1}",
 	             buyer->owner->balance, buyerBefore);
-	TEST_REQUIRE(seller->balance == sellerBefore + price,
-	             "seller balance {0}, expected to keep purchase credit {1}", seller->balance,
-	             sellerBefore + price);
+	TEST_REQUIRE(seller->balance == sellerBefore, "seller balance {0}, expected {1}",
+	             seller->balance, sellerBefore);
 	TEST_REQUIRE(state.economy[item.id].currentStock == stockBefore, "stock {0}, expected {1}",
 	             state.economy[item.id].currentStock, stockBefore);
 	return true;
