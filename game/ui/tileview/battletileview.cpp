@@ -28,6 +28,7 @@
 #include "game/state/tilemap/tileobject_battlemappart.h"
 #include "game/state/tilemap/tileobject_battleunit.h"
 #include "game/state/tilemap/tileobject_shadow.h"
+#include "game/ui/tileview/tileplugin.h"
 #include "library/line.h"
 #include "library/strings_format.h"
 #include "library/voxel.h"
