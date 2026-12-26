@@ -1,6 +1,6 @@
 # City models: where the work stands
 
-Written 26 December 2026, 13:05 UTC, by the lead of the city models:
+Written 26 December 2026, 13:25 UTC, by the lead of the city models:
 https://ampcode.com/threads/T-01a2b1e4-0f5a-73ea-86ca-0bb03028e618. Draft PR #546 (`city-wip/joined`) has the test results.
 This branch holds notes and helper scripts only. Never merge it.
 
@@ -22,13 +22,20 @@ It started from develop at 93712e122. On top, in this order:
 It is a working branch. Its commits are unsigned and it has a merge commit. For develop, make a new branch on top of
 #556, which replaces #528, with signed commits and no merge commit (`signpush.py`).
 
-## Branches on top of `city-wip/joined`, oldest first
+7. The tube posts 91–93 and the broken vents 122, 124 and 128 (a4e6dff49). With them, no part of the five maps is drawn from code
+   or voxels any more (`census.mjs`).
+8. The reviewed fixes of the port, office, slum, mill and civic orbs, without the warehouse, and a bake (360c0a029).
+9. A wall behind the straight galleries, map-side shades for the gallery ends, catwalk 209 at y = -2, and a bake (77ceff5fc).
 
-- `city-wip/joined` (e4dc1e7da): the head that CI tested. Its CMake check, which runs the full native suite, passed.
-- `city-wip/joined-next` (a4e6dff49): adds the tube posts 91–93 and the broken vents 122, 124 and 128. With it, no part of the
-  five maps is drawn from code or voxels any more (`census.mjs`). `validate.mjs` passes.
-- `city-wip/joined-fixes` (f2d985fcd): adds the first fixes of the port, offices, slums, civic and mills orbs. NOT ready: the bake is
-  old, no review is in, and `validate.mjs` stops at the terminal (1632,1376 is 126 high instead of 151). The port orb was asked why.
+`city-wip/joined` and `city-wip/joined-fixes` are both at 77ceff5fc. The three city tests, `validate.mjs`, the recipe check and the
+game against the web City pass there. `city-wip/joined-next` is an older step.
+
+## Next
+
+1. Wait for the full CI on #546, and for the release thread to merge #556. Fix what CI finds.
+2. Once #544 is in, export the ruins of Toronto again (below) and bake.
+3. Make a new branch on develop with signed commits and no merge commits (`signpush.py`), in PRs that people can review. Tell the
+   release thread, https://ampcode.com/threads/T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95, before and after each merge.
 
 ## The orbs' branches
 
@@ -39,11 +46,11 @@ Every commit message lists the models: right, fixed, still wrong, not checked.
 | `city-fit/supports` | Legs 947–951 | passed | https://ampcode.com/threads/T-01a2b1f2-8bcf-73f5-ac33-818d39ffdf7b |
 | `city-fit/streets` | Junctions 43–51, legs of 18 and 19 | passed | https://ampcode.com/threads/T-01a2b1f2-e857-7083-858b-05ee7b46f998 |
 | `city-fit/tubes` | Posts and broken vents (joined); new lift and wall vent (left out) | none yet | https://ampcode.com/threads/T-01a2b1f2-cce7-70c0-9a3e-7efb50bdc513 |
-| `city-fit/port` | Space Port | better than before; take it, faults below | https://ampcode.com/threads/T-01a2b1f2-bdca-74ae-8e21-8e3b86c9882b |
-| `city-fit/civic` | Senate, spires, towers | better, except `stepped_hall` and a gap in `senate`; both asked for | https://ampcode.com/threads/T-01a2b1f2-affe-717d-8838-2accc8b1b519 |
-| `city-fit/mills` | Industry | rubble orb | https://ampcode.com/threads/T-01a2b1f2-9c37-7525-8e0a-56d40f53f3a2 |
-| `city-fit/offices` | Offices, apartments, shops | streets orb | https://ampcode.com/threads/T-01a2b1f2-7dba-73c1-927a-36f8ff030368 |
-| `city-fit/slums` | Slums, scaffold, catwalks, plants, lamps | supports orb | https://ampcode.com/threads/T-01a2b1f2-dc2a-73c4-90a4-4fdd7514e7ed |
+| `city-fit/port` | Space Port | joined; faults below | https://ampcode.com/threads/T-01a2b1f2-bdca-74ae-8e21-8e3b86c9882b |
+| `city-fit/civic` | Senate, spires, towers | joined, with `stepped_hall` and the gap in `senate` fixed | https://ampcode.com/threads/T-01a2b1f2-affe-717d-8838-2accc8b1b519 |
+| `city-fit/mills` | Industry | joined, except the warehouse: its new canopy was wrong on 42 of 85 | https://ampcode.com/threads/T-01a2b1f2-9c37-7525-8e0a-56d40f53f3a2 |
+| `city-fit/offices` | Offices, apartments, shops | joined; the galleries were fixed after it | https://ampcode.com/threads/T-01a2b1f2-7dba-73c1-927a-36f8ff030368 |
+| `city-fit/slums` | Slums, scaffold, catwalks, plants, lamps | joined; catwalk 209 was moved after it | https://ampcode.com/threads/T-01a2b1f2-dc2a-73c4-90a4-4fdd7514e7ed |
 
 The mills and civic orbs edit different functions of one script: merge the script, then run it to build `city-landmarks.glb`.
 
@@ -56,8 +63,12 @@ The mills and civic orbs edit different functions of one script: merge the scrip
   line 422. The code is in the civic orb's thread, untested.
 - Port: the dark sides are speckled. In `buildings.js`, give `starport` the finish `c=>[7,11,241].includes(c)?null:material(c)` and the
   `port-wing` parts `enamel`, and do the same in `clad()` in `citymodel.cpp`.
-- Furnace with one stack, map 2: with the newest `city-fit/mills`, add `if(depth===4)addLandmark(shape,authored('furnace-rear'),0,y);`
-  after the hall in `citylandmarks.js`, and `if (depth == 4) append(m, authored("furnace-rear"), offset);` in `citylandmarks.cpp`.
+- Furnace with one stack, map 2: `furnace-rear` was tried and left out. It had jagged seams and stray wings.
+- Industry: an orange band on the skylights, the near visor stripe of `large_hangar`, blue vaults, and cross-links 400 and 409 that float.
+- Offices: 906 misses 15.6% of its outline and 143 misses 12.2%. The gold ledge of 143 should run out to the corners. 156 and 157 lack the
+  teal bands on their wall ends. On map 1 near 66,42,5 the blue roof has small pale patches.
+- The fortress and roof models have no underside. At 39 places a corner of 200, 205 or 208 hangs over a round corner of 196, open from below.
+- 206: its pipes stand up to 11 units outside the voxels, so a shot can pass through one. 202's chimneys: 9 units.
 - Street 19 has ribbed steel sides where its sprite has the plain ones of 17 (ink 26). Drop its `girder` case in
   `city_streets_parts.py`, and its 4 panels in `validate.mjs`.
 - "Teal row" is probably the green terminal, `terminal()`, map 1 at 50,7, level 3 (parts 340–357). Its roof should be one raised plate
@@ -69,8 +80,7 @@ The mills and civic orbs edit different functions of one script: merge the scrip
   must move with them, and 495 should be dark outside. The horns on 484 and 492 are too small.
 - Port terminal: a saw-toothed line at the front roof edge on map 1, perhaps from a row too many in the `crown` picture. The dark
   slanting band under the right-hand end plate is missing.
-- Slums: the newest `city-fit/slums` needs `catwalk-test.patch` (in the slums orb) for two tests in `cityparts.test.mjs`. The glass of
-  204 should stand 4 units in, and groves 104, 106, 107 and 109 have one crown each that is too wide.
+- Slums: the glass of 204 should stand 4 units in, and groves 104, 106, 107 and 109 have one crown each that is too wide.
 - Hospital: the shafts end at 138 without a top, and a brown triangle shows on each outer face. Broadcast: slanted windows, a flatter
   base. Rotunda: a seam at the top of the dome. Terraces: the slanted recess is missing.
 - Plinth, plain block and landing 607 are smooth where the sprites are rough stone.
