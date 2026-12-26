@@ -25,6 +25,14 @@ class BattleTiles
 	GroundMesh map;
 	// What the pack was baked from, see ground/stamps.mjs. Empty in older packs.
 	std::string stamp;
+	// What a part is made of: its main material, numbered as in ../materials/index.js of the web
+	// viewer, and the colours over its picture. Empty for a part without a picture.
+	struct Made
+	{
+		int material = 0;
+		std::vector<Vec3<float>> paints;
+	};
+	Made made(int kind, int number) const;
 
   private:
 	// What a prop draws in one tile.

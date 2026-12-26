@@ -215,6 +215,12 @@ and `props.dat` holds the pictures of those models, about 950 MB. A prop over se
 needs all of them: once one is destroyed, the others get their original shapes back. A wall
 lamp goes with its wall.
 
+`bake_battle_models.py` also writes `debris.dat`: the broken pieces of the web viewer's
+`debris.glb`. What breaks in a battle then flies apart as wood, metal, glass, stone or alien
+tissue, in its own colours, and the pieces stay where they land. The game never reads them back,
+so they cannot block a shot or a step. They are not in saves. Without this file a battle shows no
+pieces, and the log says so. At most 2,000 pieces lie around; the oldest go first.
+
 People, aliens, items and props also switch between the levels in their GLBs. The tactical
 camera has no perspective, so every copy of a model has the same level. Bodies that others
 step on are always measured at full detail. Bake both packs again after an update: the module
@@ -237,6 +243,7 @@ that battle, because whatever is missing from the picture could still shoot or b
 | Thing | Passed when |
 | --- | --- |
 | Map parts, items, smoke, fire, blasts, shots | Their tile is discovered |
+| What broke, for its pieces | Its tile is discovered, and it broke in the last five seconds |
 | Units | They are the player's, are in `visibleUnits`, or are down |
 | Lights and shadows | What casts them is passed |
 

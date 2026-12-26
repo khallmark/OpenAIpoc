@@ -345,7 +345,7 @@ if(CITY_RENDERER_JS)
 					${ground_inputs} ${stamp_inputs} VERBATIM)
 			target_sources(OpenApoc_Live3d PRIVATE tileview/live3d/battle.cpp
 				tileview/live3d/effects.cpp
-				tileview/live3d/battletiles.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
+				tileview/live3d/battletiles.cpp tileview/live3d/debris.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
 				tileview/groundmesh.cpp tileview/groundlighting.cpp
 				tileview/groundmotion.cpp "${battle_out}/groundshaders.h"
 				"${battle_out}/groundart.h" "${battle_out}/unitshaders.h"

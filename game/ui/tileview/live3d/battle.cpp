@@ -56,6 +56,7 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 		if (set < 0 || size_t(set) >= std::size(TILESET_STAMPS))
 			throw std::runtime_error("Wrong battle tileset " + tiles->map.tileset);
 		people = mkup<People>(directory + "/battle/models.dat");
+		debris = mkup<Debris>(directory + "/battle/debris.dat");
 		// Without models the classic view shows more than an empty map would.
 		if (people->empty())
 			throw std::runtime_error("no battle models");
@@ -74,6 +75,7 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 		tiles->place(frame);
 	const auto placed = Clock::now();
 	tiles->move(frame);
+	debris->update(frame, *tiles);
 
 	GroundCamera camera{};
 	camera.yaw = frame.yaw * M_PI / 180;
@@ -98,6 +100,7 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 	const std::function<void(const GroundStage &)> actors = [&](const GroundStage &stage)
 	{
 		drawn = people->draw(frame, camera, size, stage, fx);
+		debris->draw(frame, camera, size, stage, fx);
 		battleShots(frame, camera, fx);
 	};
 	camera.actors = &actors;

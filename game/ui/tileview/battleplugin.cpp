@@ -356,6 +356,23 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		++partsRevision;
 	}
 
+	std::vector<OABreak> breaks;
+	for (const auto &b : battle.breaks)
+	{
+		// Longer than any frame takes. The renderer knows which ones it has seen.
+		if (b.tick + 5 * TICKS_PER_SECOND < state.gameTime.getTicks() || !visible(b.position))
+			continue;
+		const StateRef<BattleMapPartType> type{&state, b.type};
+		const auto &part = identify(*type, type.id);
+		if (part.kind < 0)
+			continue;
+		OABreak o{b.id, part.kind, part.number, {}, {}, b.blast.has_value()};
+		put(o.position, (b.position - Vec3<float>{.5f, .5f, 0}) * TEXELS);
+		if (b.blast)
+			put(o.blast, (Vec3<float>(*b.blast) + .5f) * TEXELS);
+		breaks.push_back(o);
+	}
+
 	std::vector<OACloud> clouds;
 	const double seconds = state.gameTime.getTicks() / double(TICKS_PER_SECOND);
 	struct Lamp
@@ -861,6 +878,8 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	frame.width = size.x;
 	frame.height = size.y;
 	frame.seconds = seconds;
+	frame.breaks = breaks.data();
+	frame.breakCount = int(breaks.size());
 	OATileImage result{};
 	if (!api->scene(instance, &frame, &result) || !result.rgba || result.width != size.x ||
 	    result.height != size.y)

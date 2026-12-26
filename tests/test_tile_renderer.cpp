@@ -1120,6 +1120,17 @@ static void writeBattle(const std::filesystem::path &directory, bool damaged = f
 		write(models, vertex);
 	}
 	write(models, std::vector<uint32_t>{0, 1, 2, 2, 1, 3});
+
+	// Every broken piece of a floor is a blue square.
+	const std::string broken =
+	    R"({"shapes":{"block_0":[0,6],"block_1":[0,6],"block_2":[0,6],"block_3":[0,6],)"
+	    R"("grit_0":[0,6],"grit_1":[0,6]},"vertices":6,"size":1})";
+	std::ofstream pieces(directory / "battle/debris.dat", std::ios::binary);
+	write(pieces, std::vector<uint32_t>{uint32_t(broken.size())});
+	write(pieces, broken);
+	for (int i : corners)
+		write(pieces, std::vector<float>{i % 2 * 2.f - 1, i / 2 * 2.f - 1, 1, 0, 0, 1, 0, 0, 1});
+	write(pieces, std::vector<uint32_t>{0xffff2020});
 }
 
 // Drivers finish compiling a shader when it first draws, so only a drawn battle proves that its
@@ -1558,6 +1569,32 @@ static bool checkBattle(const char *path)
 			             "A shot must show up to one storey above the view: {0}", height);
 		}
 		frame.shotCount = 0;
+		// The pieces of a floor that broke fly, land and stay, until an older save is loaded.
+		const auto blue = [&]()
+		{
+			int count = 0;
+			for (int i = 0; i < image.width * image.height; i++)
+				count += image.rgba[i * 4 + 2] > 2 * image.rgba[i * 4 + 1];
+			return count;
+		};
+		const int whole = blue();
+		const OABreak broken{1, OA_GROUND, 1, {84, 84, 0}, {}, 0};
+		frame.breaks = &broken;
+		frame.breakCount = 1;
+		frame.seconds = 10;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && blue() > whole + 20,
+		             "What broke must show its pieces: {0} {1}", whole, blue());
+		frame.breakCount = 0;
+		frame.seconds = 12;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && blue() > whole + 20,
+		             "The pieces must stay: {0} {1}", whole, blue());
+		const auto landed = pixels();
+		frame.seconds = 14;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && pixels() == landed,
+		             "The pieces must come to rest");
+		frame.seconds = 0;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && pixels() == empty,
+		             "An older save must not keep the pieces");
 		// Whether the pixel at the middle of a tile of the prop is blue, white or neither.
 		const auto look = [&](int y)
 		{

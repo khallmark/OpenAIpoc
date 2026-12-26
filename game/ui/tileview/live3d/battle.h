@@ -2,6 +2,7 @@
 
 #include "game/ui/tileview/battlerenderer.h"
 #include "game/ui/tileview/live3d/battletiles.h"
+#include "game/ui/tileview/live3d/debris.h"
 #include "game/ui/tileview/live3d/people.h"
 #include "game/ui/tileview/live3d/retry.h"
 
@@ -20,6 +21,7 @@ class BattleScene
 	up<GroundGL> gpu;
 	up<BattleTiles> tiles;
 	up<People> people;
+	up<Debris> debris;
 	bool outdated = false;
 	std::vector<Colour> pixels;
 };
