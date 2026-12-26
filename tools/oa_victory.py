@@ -902,7 +902,10 @@ class Victory:
                              f"holding fire over the city rather than shooting the buildings we "
                              f"are paid to protect")
                 else:
-                    intercept_ufos(self.d)
+                    if not intercept_ufos(self.d) and self.d.status().stage != "CityView":
+                        # The arrival notification opened over the attempt. Try again as soon as
+                        # it is dismissed: by the end of the cooldown the UFOs have left.
+                        self.last_intercept = 0.0
             # Turbo, whenever the engine will grant it. GameState::updateTurbo advances
             # TURBO_TICKS -- five game-minutes -- per frame, against six ticks per frame at
             # Speed4. Measured with modals actively cleared: 1,627 ticks/s at Speed4 versus

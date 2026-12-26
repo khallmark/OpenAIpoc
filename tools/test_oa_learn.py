@@ -308,6 +308,23 @@ def test_air_patrol_gates_interceptor_purchase():
     assert m["buy_interceptor"].called and any("air_patrol 12" in s for s in said), said
 
 
+def test_interception_is_retried_once_a_popup_has_been_dismissed():
+    data = base_data(vehicles={"ufos_in_city": "2"})
+    popup = Status("NotificationScreen", 1280, 720, "")
+    for stage, retried in ((popup, True), (None, False)):
+        with TemporaryDirectory() as tmp, \
+                patch.multiple(oa_victory, **{h: DEFAULT for h in HELPERS}) as m:
+            m["raid_infiltrated_building"].return_value = "nothing-reported"
+            m["equip_craft"].return_value = "nothing"
+            for name in HELPERS:
+                if name not in ("raid_infiltrated_building", "equip_craft"):
+                    m[name].return_value = 0
+            v = make_victory(tmp, {}, data, stage=stage)
+            v.city_turn()
+            assert m["intercept_ufos"].called
+            assert (v.last_intercept == 0.0) == retried
+
+
 def test_min_soldiers_gates_hiring():
     data = base_data(agents={"armed": "20", "soldiers": "20", "soldiers_fit": "20"})
     m, _ = turn({}, data)
