@@ -95,7 +95,13 @@ const vegetation=new Set();
   }
   return shape;
  }
- // The original collision volumes hid some or all of the ground below.
+ // The original collision volumes hid some or all of the ground below. These buildings
+ // stand on pillars, taper or stop short of the edge of their tile, so it shows.
+ const open=[
+  [140,140],[149,157],[163,168],[231,239],[275,278],[284,287],[309,313],[333,339],[350,368],
+  [389,397],[454,477],[481,516],[609,611],[628,634],[657,662],[677,693],[705,706],[717,718],
+  [765,781],[817,834],[885,895],[904,908],[914,940]
+ ];
  const floors=new Map();
  function floor(p){
   const ground=layout[p-10000];
@@ -114,6 +120,7 @@ const vegetation=new Set();
    if(!shapes.has(t))shapes.set(t,authored(t%2?'lamp-odd':'lamp-even',tile(t)));
    install(shapes.get(t),p,false);continue;
   }
+  if(p>=10000&&p<20000&&replaced.has(p)&&open.some(([a,b])=>t>=a&&t<=b)&&occupied(layout[p-10000],15*1024))floor(p);
   if(!t||replaced.has(p))continue;
   if(t===13||t===177||t===211){
    const apron=t===13&&aprons.has(apronLevel(p)),key=apron?'apron':t;

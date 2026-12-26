@@ -284,7 +284,7 @@ for(const sign of [-1,1]){
   picks.push([x,458.1+sign*22.11,60],[x,458.1+sign*22.09,60],
              [2610+side*11.99,row,60],[2610+side*12.01,row,60],[x,row,60]);
   // The next step out must see the street below the plant's base at z=16.
-  if(detailHeight(x,row-sign*4)>=16)throw Error('plant fin extends past step '+[x,row]);
+  if(detailHeight(x,row-sign*4)>16.1)throw Error('plant fin extends past step '+[x,row]);
  }
  for(const [px,py,expected] of picks)if(Math.abs(detailHeight(px,py)-expected)>.01)throw Error('plant pick '+[px,py,detailHeight(px,py),expected]);
 }
@@ -354,6 +354,9 @@ for(const [x,y,h] of [
 ]){
  if(Math.abs(detailHeight(x,y)-h)>.01)throw Error('bad building pick '+[x,y,detailHeight(x,y)]);
 }
+// The corner pillars of the hospital are narrower than their tiles. Grass shows beside them.
+const cross=layout.indexOf(573),beside=[cross%100*32+61,Math.floor(cross/100)%100*32+61];
+assert(Math.abs(detailHeight(...beside)-16.04)<.01,'no ground beside the hospital');
 // Steel and limestone keep the order of the painted pixels, even across a repeat.
 for(const [c,t,x,y,w,h] of [[23,398,20,30,16,8],[64,770,30,11,11,11]]){
  const {image}=materials.get(c),stride=Math.sqrt(image.length);

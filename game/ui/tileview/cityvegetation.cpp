@@ -148,6 +148,13 @@ void Builder::vegetation()
 		}
 		place(m, p, 0, 0, 24, Part::Rebuilt);
 	};
+	// These buildings stand on pillars, taper or stop short of the edge of their tile, so the
+	// ground below them shows. Keep the list the same as in vegetation.js.
+	constexpr int open[][2] = {{140, 140}, {149, 157}, {163, 168}, {231, 239}, {275, 278},
+	                           {284, 287}, {309, 313}, {333, 339}, {350, 368}, {389, 397},
+	                           {454, 477}, {481, 516}, {609, 611}, {628, 634}, {657, 662},
+	                           {677, 693}, {705, 706}, {717, 718}, {765, 781}, {817, 834},
+	                           {885, 895}, {904, 908}, {914, 940}};
 	for (int p = 0; p < 100000; p++)
 	{
 		int t = tile(p);
@@ -160,6 +167,11 @@ void Builder::vegetation()
 			place(m, p, 0, 0, 24, Part::Rebuilt);
 			continue;
 		}
+		if (p >= 10000 && p < 20000 && scene.parts[p] != Part::Original &&
+		    std::any_of(std::begin(open), std::end(open),
+		                [t](const int(&r)[2]) { return t >= r[0] && t <= r[1]; }) &&
+		    occupied(tile(p - 10000), 15 * 1024))
+			floor(p);
 		if (!t || scene.parts[p] != Part::Original)
 			continue;
 		if (t == 13 || t == 177 || t == 211)
