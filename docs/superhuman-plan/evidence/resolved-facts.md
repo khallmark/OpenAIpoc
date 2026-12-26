@@ -32,8 +32,8 @@ Each entry has four parts: **Rule** (original game, Superhuman = engine difficul
 | "No reversal path for a takeover" (v_takeover T4) | A won Food Chamber raid frees the Mutant Alliance (2.1). Every other takeover is permanent. |
 | Difficulty enters takeover play "only via five items"; no initial alien crews (T8, T16) | The EXE seeds Brainsucker 1..4 and Anthropod 1..5 in one random building at `d` = 4 (2.2). |
 | T10 "blocked on RE / approximation" | Exact: guard tier + 3 when taken over (2.1). |
-| X-COM downing a Government craft costs -20 (F05) | Non-UFO craft: -10 once, about 12 kills to the cutoff; -20 is UFO-only. Engine -30 (4.1). |
-| Empty-building investigation "match" (F08) | Diverges, low: the EXE ripples, the engine does not; the alert/arrival route costs nothing in both (4.1). |
+| X-COM downing a Government craft costs -20 (F05) | Non-UFO craft: -10 once, about 12 kills to the cutoff; -20 is UFO-only. (4.1) |
+| Empty-building investigation "match" (F08) | The EXE ripples, and so does the engine now; the alert/arrival route costs nothing in both (4.1). |
 | Relations recover only via rift offers, kills, +25; on-demand bribe unbound (F14, F17) | Four recovery paths; bribe bound at `FUN_00097234` (4.1). |
 | Raid-launch -60 is persistent (F09a, F-M11) | Transient: the post-battle mirror wipes it (4.1, 10.4). |
 | "Two consecutive bad weeks end funding" (G2) | Cumulative over completed weeks, one-Monday lag (3.1). |
@@ -70,7 +70,7 @@ Each entry has four parts: **Rule** (original game, Superhuman = engine difficul
 **Engine today.** [ENGINE] The roll and the rate match since `dc0a0409`: `Organisation::takeOver` (state/shared/organisation.cpp) flips iff inclusive `rand(0..100) < v - 100`, and each organisation is tested once per 5 h (`TICKS_PER_TAKEOVER_ATTEMPT`, state/shared/organisation.h). Test `takeover_roll_ufo2p_rules` (tests/test_organisation.cpp): no takeover at `v` = 100, 45-54% at 150, none before 5 h and one within 20 h at 200. T12 (one owner halving, then the takeover halving) matches since `bc4bf2c5` (11.2). Residue, low (T2): each organisation keeps its own random phase instead of the slot counter, so there is no Government-first order, and the test also runs in the alien dimension. Still open:
 - **T4/F14, harsher.** No Food Chamber reset: the only write of `takenOver` sets it true, and the raid branch of `Battle::exitBattle` (state/battle/battle.cpp) has no function-specific code. A taken-over Mutant Alliance stays lost. The EXE bytes at file `0x1159E9` were re-read in December and match the rule above.
 - **T10, softer.** Guards of a taken-over organisation are not three tiers stronger: the equipment lookup in `AgentGenerator::createAgent` (state/shared/agent.cpp) uses `org->tech_level` with no takeover term.
-- T13 (frozen view of the Aliens) was not re-checked.
+- **T13, matches.** `Organisation::adjustRelationTo` freezes the views the Cult and taken-over organisations hold of the Aliens.
 
 **Strategy consequence.** No organisation can flip while its displayed infiltration is 49% or less. Above raw 100 it is tested every 5 h and a flip is never undone (the Government's ends funding the next Monday). The Mutant Alliance exception exists only in the original. `03-military-doctrine.md` owns the trigger ladder that acts before 50%.
 
@@ -173,32 +173,32 @@ Primitive `FUN_0005faf0`: `M[A][B]` += delta, clamp +-100; no change if A is X-C
 
 | Event (X-COM acts) | EXE | Engine today |
 | --- | --- | --- |
-| Building hit, **intentional** fire (ordered attack or manual), tile survives | owner -5 | -5 (`Scenery::handleCollision`, state/city/scenery.cpp) |
-| Same, tile destroyed | owner -25 in one call; a firer that is neither X-COM nor Aliens gets +5 (cap 95) | -5 then -20 |
-| **Stray** fire, tile survives / destroyed | 0 / -5 | -5 / -25: intent only decides whether the owner's craft launch. **Open, harsher** [F02, critical] |
+| Building hit, **intentional** fire (ordered attack or manual), tile survives | owner -5 | same (`Scenery::handleCollision`, state/city/scenery.cpp) |
+| Same, tile destroyed | owner -25 in one call; a firer that is neither X-COM nor Aliens gets +5 (cap 95) | same |
+| **Stray** fire, tile survives / destroyed | 0 / -5 | same [F02] |
 | Alien fire on any building | only `M[owner][Aliens]`; score only | same [F04] |
-| Non-UFO craft (Gov/Megapol/police/civilian) destroyed outright | victim -10 once (+2 on the firer's view if the firer is not X-COM); no hostility test; no crash stage | -30 once (-5 if already hostile), with ripple (`Vehicle::adjustRelationshipOnDowned`, state/city/vehicle.cpp); test `vehicle_downed_relation_adjustment` still pins -30. **Open, harsher** [F05 adjudicated, high] |
-| UFO downed (health below its crash word, once) | Aliens -20; a finishing hit -10 | -5 once; crash threshold `<=` where the EXE is strict |
-| Government/Megapol ripple from a UFO kill | about +2 per UFO downed, +1 per outright kill | about +0.6 (float ripple in `Organisation::adjustRelationTo`) [F06 medium-high] |
-| Investigate Building on a building with all 13 crew bytes zero | owner -(5 + d) = -9 WITH ripple (Megapol building: Government about -3); no battle; Egg/Chrysalis-only (indices 0, 4) = no penalty, no battle | -9 no ripple; Egg/Chrysalis starts a battle [F08 adjudicated, low; file unchanged since October] |
+| Non-UFO craft (Gov/Megapol/police/civilian) destroyed outright | victim -10 once (+2 on the firer's view if the firer is not X-COM); no hostility test; no crash stage | same (`Vehicle::adjustRelationshipOnDowned`, state/city/vehicle.cpp) [F05]. Our craft fall before they are gone, so the charge comes when the fall starts |
+| UFO downed (health below its crash word, once) | Aliens -20; a finishing hit -10 | same [F05] |
+| Government/Megapol ripple from a UFO kill | about +2 per UFO downed, +1 per outright kill | same [F06] |
+| Investigate Building on a building with all 13 crew bytes zero | owner -(5 + d) = -9 WITH ripple (Megapol building: Government about -3); no battle; Egg/Chrysalis-only (indices 0, 4) = no penalty, no battle | same, except that a building with only Eggs or Chrysalises starts a battle [F08, low, open] |
 | Alert/arrival investigation route | no cost | no cost |
 | Tactical kill (TACP `FUN_00060720`), `S` = victim score byte (humans 10) | killer -1 (fire, bleed): nothing; same org: stop; victim org's view of killer -3S (not hostile) or -S/2 (hostile <= -50); orgs allied (>= 75) to the victim -S/2; orgs hostile to the victim +S/4; victim excluded from the ally loop | fixed -30 / -5 / -5 / +2 (right only for `S` = 10) in `BattleUnit::die` (state/battle/battleunit.cpp); the victim's organisation counts as its own ally, an extra -5 per kill (**F11b, open, harsher**); friendly fire still runs the loops (F12) [F11 medium] |
 | "Raid Building" launch (battle kind 3) | writes X-COM's own row `M[X-COM][owner]` <= -60; the post-battle mirror rewrites row 0 from column 0, so it is transient | forces -100 at battle start (state/rules/battle/battlemap.cpp); transient too, because the post-battle code in state/battle/battle.cpp rewrites X-COM's row from each organisation's own view [F-M11 adjudicated] |
 | Org attacks X-COM (battle kind 4) | persistent `M[org][X-COM]` <= -60 (when kind 4 fires is not analysed, section 13) | absent [F09b low] |
 | Post-battle hit from the `worth` counter | tiered, on the building owner, win or lose (4.3) | absent [F10] |
-| Rift offer accepted | relation := 0 if negative else +25 | any positive relation jumps to 100 and exactly 0 stays 0 (`Organisation::signTreatyWith`); test `sign_treaty` pins it. **Open, softer** [F15b engine_bug] |
+| Rift offer accepted | relation := 0 if negative else +25 | same (`Organisation::signTreatyWith`) [F15b] |
 
-Funding-cutoff distance from Government 65 (needs -116): EXE about 5 intentional destroyed tiles, or 24 intentional surviving hits, or 24 stray destroyed tiles, or about 12 Government craft; engine 5 destroyed tiles of any intent, 24 hits of any intent, or 4 craft [DERIVED].
+Funding-cutoff distance from Government 65 (needs -116): EXE about 5 intentional destroyed tiles, or 24 intentional surviving hits, or 24 stray destroyed tiles, or about 12 Government craft [DERIVED].
 
-**Recovery (no drift; adjudicated F14).** Neither EXE nor engine has any periodic writer; a relation lost to damage or kills never heals passively. Paths: (1) hourly rift offer `FUN_00096bc8` (one org per call, each org every 27 h): needs `snapshot - M[org][X-COM] > 15`, `M < 25`, org not taken over/Aliens, `rand16(0..100) > 10(d+1)` (49.5% at Superhuman); price `max(1, -M/2) x (d+1) x clamp(|org balance|, 1000, 400000)/1000 + 1000(d+1) + rand(0..2000d+4000)`; accept pays the org and sets 0/+25 [F15a match]. (2) On-demand bribe via Diplomacy "Offer settlement" `FUN_00097234`: refused if taken over, allied to Aliens or already allied; the `+5000 + 3000d` term is confirmed, the rest compared only partly [F17]. (3) Alliance request `FUN_000978c0`: relation to 100; offered at 25..74 after a rise > 15, or with > 2 common enemies (engine: enum only, engine_missing). (4) Ripple rewards from UFO/alien kills. Org-vs-org incidents move +2/+7/+12 and -5/-15/-25 and match [F18].
+**Recovery (no drift; adjudicated F14).** Neither EXE nor engine has any periodic writer; a relation lost to damage or kills never heals passively. Paths: (1) hourly rift offer `FUN_00096bc8` (one org per call, each org every 27 h): needs `snapshot - M[org][X-COM] > 15`, `M < 25`, org not taken over/Aliens, `rand16(0..100) > 10(d+1)` (49.5% at Superhuman); price `max(1, -M/2) x (d+1) x clamp(|org balance|, 1000, 400000)/1000 + 1000(d+1) + rand(0..2000d+4000)`; accept pays the org and sets 0/+25 [F15a match]. (2) On-demand bribe via Diplomacy "Offer settlement" `FUN_00097234`: refused if taken over, allied to Aliens or already allied; the relation rises in steps of 5 until its label changes, for `steps x 5 x (d+1) x (clamp(|org balance|, 1000, 400000)/10)/100 + 5000 + 3000d`, all integer, no ripple [F17]. (3) Alliance request `FUN_000978c0`: relation to 100; offered at 25..74 after a rise > 15, or with > 2 common enemies (engine: enum only, engine_missing). (4) Ripple rewards from UFO/alien kills. Org-vs-org incidents move +2/+7/+12 and -5/-15/-25 and match [F18].
 
 **Strategy consequence.** WHEN a sponsor's relation falls THEN only those four levers exist; never fire at buildings the squad is not ordered to attack (a stray destroyed tile is -5 in the EXE and -25 in the engine), never shoot Government/Megapol craft, and count an Investigate on an empty building as -9 with its owner (the emergency sweep in `03-military-doctrine.md` spends that on purpose).
 
-**Review.** F02, F06, F11, F15b survived; F05, F08, F14 adjudicated; F04, F13, F18, F19 single-source-unrefuted; F10 bound 2026-12 (4.3); the rest of the F17 formula unbound (lead: compare `Organisation::costOfBribeBy` to `FUN_00097234`). The 13-byte loop bound of the empty-building gate `FUN_000b426c` was not re-read against the 14-slot record.
+**Review.** F02, F06, F11, F15b survived; F05, F08, F14 adjudicated; F04, F13, F18, F19 single-source-unrefuted; F10 bound 2026-12 (4.3); F17 bound 2026-12. The 13-byte loop bound of the empty-building gate `FUN_000b426c` was not re-read against the 14-slot record.
 
 ### 4.2 Hostile, allied and tier thresholds [F13, BD09, F-M15, G13]
 
-**Rule.** [EXE] AI predicates (`FUN_00091db0`: raids, detection halving, park refill, loot gate) use hostile <= -50 and allied (`FUN_00091de4`) >= 75 (bytes `0xCE`, `0x4B`); the weekly FUNDING cutoff is strict < -50; UI tiers as in section 0. **Engine today.** [ENGINE] Open (BD09, medium; direction mixed). `Organisation::isRelatedTo` (state/shared/organisation.cpp) uses float `x < -50` for everything, so exactly -50 is not hostile for raids (`setRaidMissions`), the detection halving (`Building::detect`) or the loot gate. Fix: add an inclusive predicate for raids, detection and park refill; leave funding strict. **Consequence.** Keep sponsors above -50 for raids/detection, Government >= -50 for funding. **Review.** BD09 survived; F13, F-M15 single-source-unrefuted.
+**Rule.** [EXE] AI predicates (`FUN_00091db0`: raids, detection halving, park refill, loot gate) use hostile <= -50 and allied (`FUN_00091de4`) >= 75 (bytes `0xCE`, `0x4B`); the weekly FUNDING cutoff is strict < -50; UI tiers as in section 0. **Engine today.** [ENGINE] Same: `Organisation::isRelatedTo` (state/shared/organisation.cpp) counts -50 as Hostile and -25 as Unfriendly, and `GameState::weeklyPlayerUpdate` tests the funding cut separately. **Consequence.** Keep sponsors above -50 for raids/detection, Government >= -50 for funding. **Review.** BD09 survived; F13, F-M15 single-source-unrefuted.
 
 ### 4.3 The post-battle `worth` counter [BD14b, F10, F-M13]
 
@@ -494,7 +494,6 @@ Measured score profiles belong to `06-benchmark.md`; none exists yet for the bas
 | Fix key | Difference on develop | Entry |
 | --- | --- | --- |
 | NA-WEAR, parts 2 and 3 | X-COM has no max health / 3 cap per hit, and the unit's own modifier is not applied behind worn armour. | 5.4 |
-| F02+F05 | Stray fire costs -5 per hit and -25 per destroyed tile (original 0 and -5); a downed Government craft -30 (original -10). | 4.1 |
 | F11b | The victim's organisation counts as its own ally: an extra -5 per kill. | 4.1 |
 | BD14a+BD16 | Losing a base kills every agent and craft present, even with a second base (original re-homes them). | 6.5 |
 | BD03 | Base-defence attackers are the building's whole crew, eggs and residents included (original: the UFO's crew minus three species). | 6.2 |
@@ -514,7 +513,6 @@ Measured score profiles belong to `06-benchmark.md`; none exists yet for the bas
 | T10 | Guards of taken-over organisations are not three tiers stronger. | 2.1 |
 | F9 | 34% of UFO launch slots (escorts, attack slots) skip the score-gated gear. | 8.7 |
 | F6 | Reset timer 24-72 h with one drain; half the original's incursions if its double drain is real. | 8.6 |
-| F15b | Accepting a rift offer at any positive relation jumps to 100. | 4.1 |
 | V-AG-01, -02, -04 | Six training roll sets per day (original one); wounded agents train; psi unclamped. | 9.1 |
 | BD13 | A base building dies only when no tile is left (original: at 90% of value lost). | 6.5 |
 | BD14b, F10 | No repair bill after a won base defence and no `worth` relation tier. | 4.3 |
@@ -525,11 +523,9 @@ Measured score profiles belong to `06-benchmark.md`; none exists yet for the bas
 | Fix key | Difference on develop | Entry |
 | --- | --- | --- |
 | UFO_GROWTH_STOP + VC-10 | Growth stops at the Organic Factory (8th raid), not the Control Chamber (6th), and no mass assault follows the 6th raid. Fix both in one change. | 8.4, 8.5 |
-| BD09 | Hostile is strict `< -50` everywhere (original `<= -50` except funding). | 4.2 |
 | RAID-UNITS | A Raid on an infested building fights its aliens and deletes them (original: guards only, and the crew moves next door). Harder raid, but it clears an infestation. | 2.3 |
 | F11, F12 | Per-kill relation constants are right only for victims worth 10. | 4.1 |
 | F7 | Withdrawal threshold from the role table, not the package slot. | 8.8 |
-| F17 | Bribe price compared only in part. | 4.1 |
 | BD05, BD15, F2, T2 residue, slot 13 | Low-impact residues. | 6.1, 8.6, 2.1, 2.2 |
 | V-AG-14 | The original's learning tactical AI is not ported (documentation fix only). | 9.5 |
 

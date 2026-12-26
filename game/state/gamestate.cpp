@@ -2272,7 +2272,8 @@ bool GameState::weeklyPlayerUpdate()
 			player->balance += oldIncome;
 		}
 
-		const bool hostile = government->isRelatedTo(player) == Organisation::Relation::Hostile;
+		// Unlike every other hostility test, this one lets exactly -50 pass
+		const bool hostile = government->getRelationTo(player) < -50;
 		if (hostile || previousWeeks < -2400)
 		{
 			// File 0xF7090 takes this week's payment back unconditionally; the latch is permanent.

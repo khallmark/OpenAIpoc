@@ -1038,38 +1038,44 @@ float Organisation::getRelationTo(const StateRef<Organisation> &other) const
 void Organisation::adjustRelationTo(GameState &state, StateRef<Organisation> other, float value,
                                     bool applyReputationRipple)
 {
-	StateRef<Organisation> thisOrg{&state, id};
-	current_relations[other] = clamp(current_relations[other] + value, -100.0f, 100.0f);
+	// UFO2P.EXE file 0xC2194. Relations are whole numbers and every division truncates.
+	const StateRef<Organisation> thisOrg{&state, id};
+	const StateRef<Organisation> player = state.getPlayer();
+	const int delta = (int)value;
+	// Neither the Cult nor a taken-over organisation changes its mind about the Aliens
+	const auto isFixed = [&](const StateRef<Organisation> &org)
+	{ return other == state.getAliens() && (org.id == "ORG_CULT_OF_SIRIUS" || org->takenOver); };
 
-	// The ripple never runs mid-battle (relations should not visibly flip while a fight is in
-	// progress), and only when the caller opts in - most adjustRelationTo() calls are narrative
-	// nudges that should not cascade into every other org's standing.
-	if (applyReputationRipple && !state.current_battle)
+	// X-COM has no view of its own, only the mirror below
+	if (thisOrg != player && thisOrg != other && !isFixed(thisOrg))
 	{
-		// Ally ripple: every other org (bar X-COM, which only ever follows the mirror below)
-		// reacts to this change in proportion to how much it likes us, with extra damping if it
-		// dislikes us. The ripple uses the raw requested delta, not the amount actually applied
-		// after clamping.
-		StateRef<Organisation> playerOrg = state.getPlayer();
-		for (auto &pair : state.organisations)
+		current_relations[other] = clamp((int)getRelationTo(other) + delta, -100, 100);
+
+		// Third parties react in proportion to how much they like us, and half as much if they
+		// dislike us. The ripple uses the requested delta, not what was left after clamping. It
+		// never runs in the alien dimension or mid-battle.
+		if (applyReputationRipple && !state.current_battle &&
+		    state.current_city.id != "CITYMAP_ALIEN")
 		{
-			StateRef<Organisation> k{&state, pair.first};
-			if (k == thisOrg || k == other || k == playerOrg)
+			for (auto &pair : state.organisations)
 			{
-				continue;
-			}
-			float allyFactor = pair.second->getRelationTo(thisOrg) / 2.0f;
-			if (allyFactor < 0.0f)
-			{
-				allyFactor /= 2.0f;
-			}
-			float ripple = (allyFactor * value) / 100.0f;
-			float rippled = pair.second->getRelationTo(other) + ripple;
-			// The original silently drops the ripple if it would cross a boundary, rather than
-			// clamping it to the boundary.
-			if (rippled > -100.0f && rippled < 100.0f)
-			{
-				pair.second->current_relations[other] = rippled;
+				StateRef<Organisation> k{&state, pair.first};
+				if (k == thisOrg || k == other || k == player || k == state.getCivilian() ||
+				    isFixed(k))
+				{
+					continue;
+				}
+				int factor = (int)k->getRelationTo(thisOrg) / 2;
+				if (factor < 0)
+				{
+					factor /= 2;
+				}
+				const int rippled = (int)k->getRelationTo(other) + factor * delta / 100;
+				// Dropped, not clamped, when it would reach the end of the scale
+				if (rippled > -100 && rippled < 100)
+				{
+					k->current_relations[other] = rippled;
+				}
 			}
 		}
 	}
@@ -1100,30 +1106,46 @@ void Organisation::establishRelation(StateRef<Organisation> other, float relatio
 	long_term_relations[other] = relation;
 }
 
-Organisation::Relation Organisation::isRelatedTo(const StateRef<Organisation> &other) const
+// UFO2P.EXE file 0xF62EC. Only the funding cut treats exactly -50 as not hostile.
+static Organisation::Relation relationTier(float x)
 {
-	float x = this->getRelationTo(other);
-	// FIXME: Make the thresholds read from serialized GameState?
-	if (x < -50)
+	if (x <= -50)
 	{
-		return Relation::Hostile;
+		return Organisation::Relation::Hostile;
 	}
-	else if (x < -25)
+	else if (x <= -25)
 	{
-		return Relation::Unfriendly;
+		return Organisation::Relation::Unfriendly;
 	}
 	else if (x < 25)
 	{
-		return Relation::Neutral;
+		return Organisation::Relation::Neutral;
 	}
 	else if (x < 75)
 	{
-		return Relation::Friendly;
+		return Organisation::Relation::Friendly;
 	}
 	else
 	{
-		return Relation::Allied;
+		return Organisation::Relation::Allied;
 	}
+}
+
+// How far a bribe moves a relation: steps of five until the label changes (file 0xF98D8)
+static int bribeImprovement(float relation)
+{
+	int improvement = 0;
+	while (relationTier(relation) != Organisation::Relation::Allied &&
+	       relationTier(relation + improvement) == relationTier(relation))
+	{
+		improvement += 5;
+	}
+	return improvement;
+}
+
+Organisation::Relation Organisation::isRelatedTo(const StateRef<Organisation> &other) const
+{
+	return relationTier(getRelationTo(other));
 }
 
 bool Organisation::isPositiveTo(const StateRef<Organisation> &other) const
@@ -1146,31 +1168,16 @@ bool Organisation::isNegativeTo(const StateRef<Organisation> &other) const
  */
 int Organisation::costOfBribeBy(GameState &state, const StateRef<Organisation> &other) const
 {
-	float improvement;
-	float x = this->getRelationTo(other);
-	if (x < -50) // Hostile
-	{
-		improvement = -50.0f - x;
-	}
-	else if (x < -25) // Unfriendly
-	{
-		improvement = -25.0f - x;
-	}
-	else if (x < 25) // Neutral
-	{
-		improvement = 25.0f - x;
-	}
-	else if (x < 75) // Friendly
-	{
-		improvement = 75.0f - x;
-	}
-	else // Allied (relationship cannot be improved)
+	const int improvement = bribeImprovement(getRelationTo(other));
+	// An ally cannot be improved, and friends of the Aliens refuse to negotiate
+	if (improvement == 0 || takenOver ||
+	    (state.getAliens() && isRelatedTo(state.getAliens()) == Relation::Allied))
 	{
 		return 0;
 	}
 
-	return (state.difficulty + 1) * std::max((int)improvement, 1) * clamp(balance / 1000, 1, 400) +
-	       state.difficulty * 3000 + 5000;
+	const int wealth = clamp(std::abs(balance), 1000, 400000) / 10;
+	return improvement * (state.difficulty + 1) * wealth / 100 + state.difficulty * 3000 + 5000;
 }
 
 /**
@@ -1205,37 +1212,15 @@ int Organisation::diplomaticRiftOffer(GameState &state, const StateRef<Organisat
  */
 bool Organisation::bribedBy(GameState &state, StateRef<Organisation> other, int bribe)
 {
-	if (bribe <= 0 || other->balance < bribe || bribe < costOfBribeBy(state, other))
-	{
-		return false;
-	}
-
-	float improvement;
-	float x = this->getRelationTo(other);
-	if (x < -50) // Hostile
-	{
-		improvement = -50.0f - x;
-	}
-	else if (x < -25) // Unfriendly
-	{
-		improvement = -25.0f - x;
-	}
-	else if (x < 25) // Neutral
-	{
-		improvement = 25.0f - x;
-	}
-	else if (x < 75) // Friendly
-	{
-		improvement = 75.0f - x;
-	}
-	else // Allied (relationship cannot be improved)
+	const int cost = costOfBribeBy(state, other);
+	if (cost == 0 || other->balance < bribe || bribe < cost)
 	{
 		return false;
 	}
 
 	balance += bribe;
 	other->balance -= bribe;
-	adjustRelationTo(state, other, improvement);
+	adjustRelationTo(state, other, bribeImprovement(getRelationTo(other)));
 	return true;
 }
 
@@ -1257,11 +1242,11 @@ void Organisation::signTreatyWith(GameState &state, StateRef<Organisation> other
 	StateRef<Organisation> currentOrg{&state, id};
 	const float myRelation = this->getRelationTo(other);
 	const float newValue = (forceAlliance)    ? 100.0f
-	                       : (myRelation > 0) ? std::max(myRelation + 25, 100.0f)
-	                                          : 0;
+	                       : (myRelation < 0) ? 0.0f
+	                                          : std::min(myRelation + 25, 100.0f);
 
 	establishRelation(other, newValue);
-	other->establishRelation(currentOrg, std::max(newValue, other->getRelationTo(currentOrg)));
+	other->establishRelation(currentOrg, newValue);
 
 	balance += bribe;
 	other->balance -= bribe;
@@ -1302,7 +1287,7 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 	{
 		case OrganisationRaid::Type::Attack:
 		{
-			target->owner->adjustRelationTo(state, owner, -5.0f);
+			target->owner->adjustRelationTo(state, owner, -5.0f, true);
 			owner->adjustRelationTo(state, target->owner, +2.0f);
 			fw().pushEvent(
 			    new GameBuildingEvent(GameEventType::OrganisationAttackBuilding, target, owner));
@@ -1325,7 +1310,7 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 			}
 			else
 			{
-				target->owner->adjustRelationTo(state, owner, -15.0f);
+				target->owner->adjustRelationTo(state, owner, -15.0f, true);
 				owner->adjustRelationTo(state, target->owner, +7.0f);
 				fw().pushEvent(
 				    new GameBuildingEvent(GameEventType::OrganisationRaidBuilding, target, owner));
@@ -1349,7 +1334,7 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 			}
 			else
 			{
-				target->owner->adjustRelationTo(state, owner, -25.0f);
+				target->owner->adjustRelationTo(state, owner, -25.0f, true);
 				owner->adjustRelationTo(state, target->owner, +12.0f);
 				fw().pushEvent(
 				    new GameBuildingEvent(GameEventType::OrganisationStormBuilding, target, owner));
@@ -1440,10 +1425,14 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 		{
 			if (target->owner != state.player && target->owner != state.aliens)
 			{
-				target->owner->adjustRelationTo(state, owner,
-				                                -50.0f - target->owner->getRelationTo(owner));
-				owner->adjustRelationTo(state, target->owner,
-				                        -50.0f - owner->getRelationTo(target->owner));
+				// File 0xF5441: the target meets the raider by as much as the raider was past
+				// -50, and the raider stops being hostile.
+				const float hostility = -50.0f - owner->getRelationTo(target->owner);
+				target->owner->adjustRelationTo(state, owner, hostility, true);
+				if (hostility >= 0)
+				{
+					owner->adjustRelationTo(state, target->owner, hostility + 5);
+				}
 				fw().pushEvent(
 				    new GameBuildingEvent(GameEventType::OrganisationTreatySigned, target, owner));
 			}

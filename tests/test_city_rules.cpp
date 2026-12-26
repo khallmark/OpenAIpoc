@@ -17,6 +17,7 @@
 #include "game/state/rules/battle/battlemapparttype.h"
 #include "game/state/rules/battle/battlemaptileset.h"
 #include "game/state/rules/city/facilitytype.h"
+#include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/rules/city/ufogrowth.h"
 #include "game/state/rules/city/ufoincursion.h"
 #include "game/state/rules/city/ufomissionpreference.h"
@@ -27,6 +28,9 @@
 #include "game/state/shared/agent.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
+#include "game/state/shared/projectile.h"
+#include "game/state/tilemap/collision.h"
+#include "game/state/tilemap/tileobject_scenery.h"
 #include "library/rect.h"
 #include "library/sp.h"
 #include "tests/test_helpers.h"
@@ -3392,6 +3396,92 @@ static bool test_downed_craft_scores_once()
 	return true;
 }
 
+// UFO2P.EXE file 0xB8A27: aimed shots offend a building's owner more than stray ones
+static bool test_building_hits_offend_by_intent()
+{
+	auto &state = *g_state;
+	StateRef<City> city = {&state, "CITYMAP_HUMAN"};
+	const auto player = state.getPlayer();
+	StateRef<Organisation> megapol{&state, "ORG_MEGAPOL"};
+	StateRef<Organisation> marsec{&state, "ORG_MARSEC"};
+	const auto place = [&](const char *type, StateRef<Organisation> owner)
+	{ return city->placeVehicle(state, {&state, type}, owner, Vec3<float>{70, 70, 11}, 0.0f); };
+	auto ours = place("VEHICLETYPE_VALKYRIE_INTERCEPTOR", player);
+	auto theirs = place("VEHICLETYPE_VALKYRIE_INTERCEPTOR", marsec);
+
+	// Every tile that has a hard, ordinary piece of building in it can take one shot
+	std::vector<sp<Scenery>> parts;
+	for (auto &s : city->scenery)
+	{
+		if (s->building && s->building->owner == megapol && !s->type->commonProperty &&
+		    !s->type->isLandingPad && s->isAlive() && s->tileObject && s->type->constitution > 0)
+		{
+			parts.push_back(s);
+		}
+	}
+	const auto shoot = [&](const sp<Vehicle> &firer, bool manual, bool destroy)
+	{
+		while (!parts.empty() && (!parts.back()->tileObject || !parts.back()->isAlive()))
+		{
+			parts.pop_back();
+		}
+		if (parts.empty())
+		{
+			LogError("Megapol has no building left to shoot at");
+			return;
+		}
+		Collision c;
+		c.obj = parts.back()->tileObject;
+		c.projectile = mksp<Projectile>();
+		c.projectile->firerVehicle = {&state, Vehicle::getId(state, firer)};
+		c.projectile->manualFire = manual;
+		c.projectile->damage = destroy ? 10000 : 0;
+		megapol->current_relations[firer->owner] = 0;
+		firer->owner->current_relations[megapol] = 0;
+		parts.back()->handleCollision(state, c);
+	};
+
+	const struct
+	{
+		bool manual, destroy;
+		float relation;
+	} cases[] = {{false, false, 0}, {false, true, -5}, {true, false, -5}, {true, true, -25}};
+	for (const auto &shot : cases)
+	{
+		shoot(ours, shot.manual, shot.destroy);
+		TEST_CHECK(megapol->getRelationTo(player) == shot.relation,
+		           "aimed {0}, destroyed {1}: {2}, expected {3}", shot.manual, shot.destroy,
+		           megapol->getRelationTo(player), shot.relation);
+	}
+
+	shoot(theirs, false, false);
+	TEST_REQUIRE(!parts.empty(), "no building parts left");
+	auto target = parts.back()->building;
+	theirs->missions.clear();
+	theirs->missions.push_front(VehicleMission::attackBuilding(state, *theirs, target));
+	shoot(theirs, false, true);
+	TEST_CHECK(megapol->getRelationTo(marsec) == -25 && marsec->getRelationTo(megapol) == 5,
+	           "ordered attack by Marsec: {0} and {1}, expected -25 and 5",
+	           megapol->getRelationTo(marsec), marsec->getRelationTo(megapol));
+
+	// Under orders against another building it is a stray shot
+	for (auto &b : city->buildings)
+	{
+		if (b->owner != megapol && b->owner != marsec)
+		{
+			theirs->missions.front().targetBuilding = b;
+			break;
+		}
+	}
+	shoot(theirs, false, true);
+	TEST_CHECK(megapol->getRelationTo(marsec) == -5, "a miss that hits a neighbour cost {0}",
+	           megapol->getRelationTo(marsec));
+
+	ours->die(state, true);
+	theirs->die(state, true);
+	return true;
+}
+
 // Only the Overspawn is charged for the scenery it walks through (UFO2P.EXE file 0xA423D), never a
 // craft that falls on a building.
 static bool test_falling_craft_costs_no_city_damage()
@@ -3521,6 +3611,7 @@ int main(int argc, char **argv)
 	    {"aliens_reaching_a_base_do_not_start_a_defence",
 	     test_aliens_reaching_a_base_do_not_start_a_defence},
 	    {"downed_craft_scores_once", test_downed_craft_scores_once},
+	    {"building_hits_offend_by_intent", test_building_hits_offend_by_intent},
 	    {"falling_craft_costs_no_city_damage", test_falling_craft_costs_no_city_damage},
 	});
 }

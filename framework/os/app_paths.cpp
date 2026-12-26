@@ -5,6 +5,8 @@
 #include "framework/logger.h"
 #include "framework/options.h"
 #include <SDL.h>
+#include <algorithm>
+#include <array>
 #include <fstream>
 #include <physfs.h>
 
@@ -96,6 +98,108 @@ bool isRelativeDefaultPath(const UString &value, const char *defaultValue)
 	return value == defaultValue;
 }
 
+namespace
+{
+
+// Where the 2048 bytes of user data sit inside each sector of a disc image.
+struct SectorLayout
+{
+	std::streamoff size;
+	std::streamoff dataOffset;
+};
+constexpr SectorLayout kIsoSectors{2048, 0};
+constexpr std::array<SectorLayout, 4> kBinSectors{{{2048, 0}, {2352, 16}, {2352, 24}, {2336, 8}}};
+
+// True if the ISO 9660 root directory lists XCOM3, the directory every version of the disc keeps
+// the game in. Only a few sectors are read, so this is cheap enough to run on every launch.
+bool imageHoldsGame(const fs::path &image, const SectorLayout &layout)
+{
+	constexpr size_t kSectorData = 2048;
+	constexpr uint32_t kMaxRootSectors = 32;
+	std::ifstream in(image, std::ios::binary);
+	std::array<unsigned char, kSectorData> sector;
+	auto readSector = [&](uint32_t index)
+	{
+		in.seekg(static_cast<std::streamoff>(index) * layout.size + layout.dataOffset);
+		in.read(reinterpret_cast<char *>(sector.data()), sector.size());
+		return static_cast<bool>(in);
+	};
+	auto readU32 = [&](size_t offset)
+	{
+		return static_cast<uint32_t>(sector[offset]) |
+		       static_cast<uint32_t>(sector[offset + 1]) << 8 |
+		       static_cast<uint32_t>(sector[offset + 2]) << 16 |
+		       static_cast<uint32_t>(sector[offset + 3]) << 24;
+	};
+
+	// The primary volume descriptor is sector 16, with the root directory's record at byte 156.
+	if (!readSector(16) || sector[0] != 1 || std::string(&sector[1], &sector[6]) != "CD001")
+	{
+		return false;
+	}
+	const uint32_t rootSector = readU32(158);
+	const uint32_t rootSectors =
+	    std::min<uint32_t>(readU32(166) / static_cast<uint32_t>(kSectorData), kMaxRootSectors);
+	for (uint32_t i = 0; i < rootSectors; i++)
+	{
+		if (!readSector(rootSector + i))
+		{
+			return false;
+		}
+		// Records never cross a sector; a zero length means the rest of this one is padding.
+		for (size_t record = 0; record + 33 < kSectorData && sector[record] != 0;
+		     record += sector[record])
+		{
+			const size_t nameLength = sector[record + 32];
+			if (record + 33 + nameLength > kSectorData)
+			{
+				break;
+			}
+			const char *name = reinterpret_cast<const char *>(&sector[record + 33]);
+			if (to_lower(UString(name, nameLength)) == "xcom3")
+			{
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// The image a cue sheet names, matched without regard to case because sheets written on Windows
+// often disagree with the file on disk. Empty if it is not beside the sheet.
+fs::path cueSheetImage(const fs::path &cue)
+{
+	std::ifstream in(cue);
+	std::string line;
+	while (std::getline(in, line))
+	{
+		const auto keyword = line.find_first_not_of(" \t");
+		if (keyword == std::string::npos || to_lower(line.substr(keyword, 5)) != "file ")
+		{
+			continue;
+		}
+		const auto open = line.find('"');
+		const auto close = line.rfind('"');
+		if (open == std::string::npos || close <= open)
+		{
+			return {};
+		}
+		const UString wanted = to_lower(line.substr(open + 1, close - open - 1));
+		std::error_code ec;
+		for (const auto &entry : fs::directory_iterator(cue.parent_path(), ec))
+		{
+			if (to_lower(entry.path().filename().string()) == wanted)
+			{
+				return entry.path();
+			}
+		}
+		return {};
+	}
+	return {};
+}
+
+} // namespace
+
 bool cdPathLooksValid(const UString &path)
 {
 	if (path.empty())
@@ -106,7 +210,14 @@ bool cdPathLooksValid(const UString &path)
 	fs::path p(path);
 	if (fs::is_regular_file(p, ec))
 	{
-		return true;
+		if (to_lower(p.extension().string()) != ".cue")
+		{
+			return imageHoldsGame(p, kIsoSectors);
+		}
+		const fs::path image = cueSheetImage(p);
+		return !image.empty() &&
+		       std::any_of(kBinSectors.begin(), kBinSectors.end(), [&](const SectorLayout &layout)
+		                   { return imageHoldsGame(image, layout); });
 	}
 	if (!fs::is_directory(p, ec))
 	{

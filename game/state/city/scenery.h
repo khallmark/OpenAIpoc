@@ -54,11 +54,11 @@ class Scenery : public SupportedMapPart, public std::enable_shared_from_this<Sce
 
 	// Update relation with attacker which killed or hit us
 	void updateRelationWithAttacker(GameState &state, StateRef<Organisation> attackerOrg,
-	                                bool killed);
+	                                bool deliberate, bool killed);
 
 	bool handleCollision(GameState &state, Collision &c);
-	// Returns true if sound and doodad were handled by it
-	bool applyDamage(GameState &state, int power, StateRef<Organisation> attackerOrg = nullptr);
+	// Returns true if the hit destroyed this scenery
+	bool applyDamage(GameState &state, int power);
 	// Subtract from X-COM's "Damage to City" score (week and total). See handleCollision.
 	static void chargeCityDamage(GameState &state, int value);
 	// Whether a projectile hit is charged: human city, building scenery, firer is X-COM or Aliens.

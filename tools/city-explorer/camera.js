@@ -161,6 +161,8 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   gl.activeTexture(gl.TEXTURE15);gl.bindTexture(gl.TEXTURE_2D,surfaceLook.numbers);gl.activeTexture(gl.TEXTURE0);
   gl.uniform1f(uniform('lampOn'),padLight());
  }
+ const lavaTime=trial?.state.clock??(still.matches?0:performance.now()/1000);
+ if(sites)gl.uniform1f(uniform('lavaTime'),lavaTime);
  gl.uniform1f(uniform('wet'),raining?1:0);
  gl.uniform1f(uniform('night'),sceneLight.night);
  gl.uniform3fv(uniform('sceneSun'),sceneLight.sun);
@@ -285,7 +287,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  if(traced){
   gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
   cityPath??=lab.cityLab(gl,trial.state,{instances,tube:tubeMaterial,alien:!!sites,fragment:fs(false),lampSlots});
-  const drawn=cityPath.draw({camera:[X,Y,Z,angle,tilt,s],size:[w,h],viewport:[pixelWidth,pixelHeight],light:sceneLight,targets,surfaceNumbers:surfaceLook?.numbers,lampOn:padLight(),fields:battleOn?battleShells():[]});
+  const drawn=cityPath.draw({camera:[X,Y,Z,angle,tilt,s],size:[w,h],viewport:[pixelWidth,pixelHeight],light:sceneLight,targets,surfaceNumbers:surfaceLook?.numbers,lampOn:padLight(),lavaTime,fields:battleOn?battleShells():[]});
   remastered?.trace(drawn?cityPath.mirror:null);
   gl.useProgram(program);
   // Without the tracer, show the picture the viewer already has.

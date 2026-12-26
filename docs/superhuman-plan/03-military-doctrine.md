@@ -23,7 +23,7 @@ Rule IDs are `ML-n`. Fix keys (G4, NA-WEAR, BD03 ...) are those of [04](04-engin
 - **Product P** of a building: function speed x owner's organisation speed. The Government's speed is 1: its buildings are P = 5 (the Senate), 3 (Eden Mansions, Quadrax Tower) or 2 (eight warehouses and slum blocks).
 - **Speed-sum** of a crew: sum of count x species speed (Anthropod, Skeletoid, Spitter, Micronoid 2; Psimorph 3; Brainsucker, Multiworm, Hyperworm, Popper, Megaspawn, Queenspawn 1; Egg, Chrysalis 0) [ENGINE agent_types.xml].
 - **Sweep**: an Exterminate mission in a building. **Land and leave**: a sweep aborted on entry. **Blind sweep**: a sweep of a building nothing has located.
-- Relation labels: Allied 75 and up, Friendly 25, Neutral -25, Unfriendly -50, Hostile below -50 [ENGINE organisation.cpp `isRelatedTo`].
+- Relation labels: Allied 75 and up, Friendly 25, Neutral -24, Unfriendly -49, Hostile -50 and below [ENGINE organisation.cpp `isRelatedTo`].
 
 ## 2. Government containment
 
@@ -40,7 +40,7 @@ Rule IDs are `ML-n`. Fix keys (G4, NA-WEAR, BD03 ...) are those of [04](04-engin
 | Effects | Relation to X-COM -100; the Government's fails the funding test at the next Monday for good; bribes and offers refused; no decay | [EXE T3-T5]; funding in 01 |
 | Empty sweep | Exterminate on a building with no alien: no battle, owner's relation to X-COM -9. Answering an alert costs nothing if the flag has gone by arrival | [EXE `FUN_000b426c`, F08]; [ENGINE game/ui/city/buildingscreen.cpp; game/ui/tileview/cityview.cpp] |
 
-**Engine today:** a building holding only Eggs or Chrysalises starts a battle, where the original starts none and charges nothing (F08); and the owner's relation falls -5 for every X-COM projectile that hits its building, stray or not (F02+F05, harsher; 4.4).
+**Engine today:** a building holding only Eggs or Chrysalises starts a battle, where the original starts none and charges nothing (F08).
 
 ### 2.2 What one drop is worth
 
@@ -226,7 +226,7 @@ Kept from the start: both Phoenix Hovercars (Bolter and Janitor) and the Valkyri
 ### 4.4 What fire costs
 
 - **City damage (score).** Every projectile hit on a human-city building, by X-COM or alien fire, costs the tile's value, destroyed or not `[EXE C6]` [ENGINE game/state/city/scenery.cpp `handleCollision`].
-- **Relations.** Original: a stray hit costs nothing unless the tile is destroyed (-5); an ordered or manual hit -5, -25 if destroyed `[EXE F01-F05]`. **Engine today** (F02+F05, harsher): every X-COM hit on a building costs its owner -5 with ripple, a human craft shot down -30 [ENGINE scenery.cpp `updateRelationWithAttacker`; vehicle.cpp `adjustRelationshipOnDowned`]. Six stray hits on Government roofs cost more than ML-5's three sweeps.
+- **Relations.** Original: a stray hit costs nothing unless the tile is destroyed (-5); an ordered or manual hit -5, -25 if destroyed `[EXE F01-F05]`. A human craft shot down costs -10. The engine does the same [ENGINE scenery.cpp `updateRelationWithAttacker`; vehicle.cpp `adjustRelationshipOnDowned`].
 - **Escalation.** At each midnight alien craft gear unlocks on the UFO Shot Down score, this week plus last: 1,000 small shield, 2,000 large shield, 4,000 cloak, 8,000 teleporter `[EXE F9]`. **Engine today** (F9, softer): escort and attack ships launch without the new gear.
 - **Speed.** Speed 5 is refused while a hostile organisation's craft flies a mission [ENGINE gamestate.cpp `checkCityTurbo`].
 

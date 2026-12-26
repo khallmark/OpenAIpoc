@@ -199,7 +199,7 @@ Framework::Framework(const UString programName, bool createWindow)
 	// below gates the touch-synthesized SDL_MOUSEBUTTONDOWN/UP (SDL_TOUCH_MOUSEID) just enough
 	// to add what SDL can't: a tap vs. drag distinction and a long-press right click.
 	SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "1");
-	SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+	SDL_SetHint(SDL_HINT_ORIENTATIONS, iosOrientations());
 #endif
 #endif
 	// Clicking a background window should only raise it, never also act in the game.
@@ -1100,6 +1100,9 @@ void Framework::translateSdlEvents()
 						break;
 					case SDL_WINDOWEVENT_SIZE_CHANGED:
 					case SDL_WINDOWEVENT_RESIZED:
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+						fitIosGameView();
+#endif
 						displayRefreshSize();
 						fwE = new DisplayEvent(EVENT_WINDOW_RESIZE);
 						fwE->display().X = 0;
@@ -1215,15 +1218,13 @@ void Framework::displayInitialise()
 	// #version 110 -- so this stays opt-in rather than being inferred from the renderer list.
 	[[maybe_unused]] const bool requestCoreProfile = Options::glProfileOption.get() == "core";
 
-	int display_flags = 0;
+	// SDL_WINDOW_ALLOW_HIGHDPI is an enum value, not a preprocessor macro.
+	int display_flags = SDL_WINDOW_ALLOW_HIGHDPI;
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 	// Exclusive fullscreen selects the portrait framebuffer on landscape devices.
-	// Keep the drawable in points to avoid an extra full-screen scale pass.
 	display_flags |= SDL_WINDOW_BORDERLESS;
 	ScreenMode mode = ScreenMode::Windowed;
 #else
-	// SDL_WINDOW_ALLOW_HIGHDPI is an enum value, not a preprocessor macro.
-	display_flags |= SDL_WINDOW_ALLOW_HIGHDPI;
 	ScreenMode mode = optionsScreenMode();
 #endif
 	if (mode == ScreenMode::Unknown)

@@ -250,7 +250,7 @@ if(CITY_RENDERER_JS)
 		set(shader_baker "${CMAKE_SOURCE_DIR}/tools/bake_viewer_shaders.mjs")
 		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs"
 			"${city_dir}/scene-light.js" "${city_dir}/surface-light.js" "${city_dir}/fields.js"
-			"${city_dir}/wasteland.js"
+			"${city_dir}/wasteland.js" "${city_dir}/lava.js"
 			"${city_dir}/ground/casino.js" "${city_dir}/ground/burning.js")
 		file(GLOB materials CONFIGURE_DEPENDS "${city_dir}/materials/*.js")
 		list(APPEND shader_inputs ${materials})

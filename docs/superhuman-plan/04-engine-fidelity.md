@@ -21,12 +21,13 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | Key | Rule now in the engine | Engine | Test | Fix commit | Left over |
 | --- | --- | --- | --- | --- | --- |
 | `BD01` | Alien movement and detection never start a base defence. | `game/state/city/building.cpp` `Building::detect`, `alienMovement` | `test_city_rules` `aliens_reaching_a_base_do_not_start_a_defence` | `879d0d73` | The test forces a detection and checks only that the base survives. |
-| `G2` (`G1`, `G3`, `G9`, `SCORE-C7`) | Monday funding: old income credited; cut for good if the Government is hostile or earlier weeks sum below -2,400; score tier; stored cap at half the Government balance. | `game/state/gamestate.cpp` `GameState::weeklyPlayerUpdate` | `test_weekly_funding` `credit_cap_and_debit`, `cutoff_uses_the_previous_weeks`, `cutoff_boundaries` | `879d0d73` | "Hostile" is a float test below -50 (`BD09`). |
+| `G2` (`G1`, `G3`, `G9`, `SCORE-C7`) | Monday funding: old income credited; cut for good if the Government is hostile or earlier weeks sum below -2,400; score tier; stored cap at half the Government balance. | `game/state/gamestate.cpp` `GameState::weeklyPlayerUpdate` | `test_weekly_funding` `credit_cap_and_debit`, `cutoff_uses_the_previous_weeks`, `cutoff_boundaries` | `879d0d73` | None. |
 | `G4` | A new game keeps the difficulty's opening balance and weekly income: 100,000 and 80,000 (140,000 - 10,000 x difficulty and 92,000 - 3,000 x difficulty). Nothing is paid or charged before the first Monday. [EXE `FUN_000b94c0`, file `0x11BC47` and `0x11BC5D`; resolved-facts 3.3] | `game/state/gamestate.cpp` `GameState::updateEndOfWeek` | `test_starting_base` `checkNewGameFunding`, all five difficulties | [#151](https://github.com/khallmark/OpenAIpoc/pull/151) | The original's two quiet Government debits are not reproduced: a new game leaves the Government 2,319,503 (observed), so its cap does not bind. Saves from older builds keep their old balance and income. |
 | `F-M1+F-M2+F-M3` (`F-M4`) | Weekly market: the row's first week picks the rule, not its maker. Unsold loot and X-COM goods decay by whole-number steps, and the standing stock cuts their price; city goods move 1% for each unit from the middle stock, at most 3%. | `game/state/city/economyinfo.cpp` `EconomyInfo::update` | `test_economy` | AI-1694 | Stock and price run row by row instead of in two passes. Only the order of random numbers differs. |
 | `G8` (`VC-14`) | X-COM is closed down when its balance is below -5,000 after the weekly bills. [EXE `FUN_00060ea4`, file `0xC3548`] | `gamestate.cpp` `GameState::weeklyPlayerUpdate` | `test_weekly_funding` `bad_debts_end_the_game` | AI-1695 | The harness still ends a run by its own rule (`tools/oa_victory.py` `bankrupt`). |
 | `SCORE-C1`, `SCORE-C4`, `SCORE-C6` | Research and incident points are booked in the simulation. A downed craft scores once. A falling craft is not charged for the buildings it hits. | `research.cpp` `Lab::update`; `building.cpp` `Building::detect`; `vehicle.cpp` `adjustRelationshipOnDowned`, `updateFalling` | `test_starting_base` `checkLabWork`; `test_city_rules` `detection_ufo2p_rules`, `downed_craft_scores_once`, `falling_craft_costs_no_city_damage` | AI-1695 | An X-COM craft lost to a crash without an attacker costs nothing. The original's only callers are in its projectile code, so this probably matches. |
 | `SCORE-C0` (`TD17`, `TD18`) | Killing anyone who is not hostile costs their value. The leadership bonus is 0 once 30 times the casualty points exceed 1,000. Stunned enemies, eggs and chrysalises score with or without storage. A brainsucked agent costs three times its value, once. Only equipment left behind in a lost battle counts as lost. | `battle.cpp` `BattleScore`, `Battle::finishBattle`; `battleunit.cpp` `BattleUnit::die`; `battleunitmission.cpp` | `test_battle_score` | AI-1696 | Not done: points for enemies still standing after a forced win in the Alien Dimension (Part D2, not decoded), and a Corporate Boss worth 0. |
+| `F02+F05` (`F01`, `F06`, `T13`), `F15b`, `BD09`, `F17` | Relations are whole numbers with the original's ripple. An aimed hit on a building costs 5, or 25 if it destroys the part; a stray one 0 or 5. A craft destroyed costs 10, a UFO forced down 20. A rift treaty adds 25. A relation of -50 is hostile, except for the funding cut. Bribes follow the original's price. | `organisation.cpp` `adjustRelationTo`, `isRelatedTo`, `costOfBribeBy`, `signTreatyWith`; `scenery.cpp` `handleCollision`; `vehicle.cpp` `adjustRelationshipOnDowned` | `test_org_relations`; `test_diplomacy`; `test_organisation`; `test_city_rules` `building_hits_offend_by_intent` | AI-1699 | A building that holds only Eggs or Chrysalises still starts a battle (`F08`). |
 | `T1` | Takeover only if `rand(0..100) < raw - 100`; raw is twice the displayed percentage. Nothing flips at raw 100 or less: "displayed 49 or less" is safe. | `game/state/shared/organisation.cpp` `Organisation::takeOver` | `test_organisation` `takeover_roll_ufo2p_rules` | `dc0a0409` | No rate check at raw 200; nothing at 0, 1, 50. |
 | `T2` | Each organisation is tested once every 5 hours. | `organisation.h` `TICKS_PER_TAKEOVER_ATTEMPT` | same | `dc0a0409` | Random phase per organisation instead of the original's slot order; not limited to the human city. Fidelity only; no fix planned. |
 | `SCORE-C2` (`BD07`, `T12`) | The original's detection roll; crew weight x100 on Day 1 before 16:00; no forced detection of X-COM buildings. | `building.cpp` `Building::detect`, `updateDetection` | `test_city_rules` `detection_ufo2p_rules`, `detection_weights_from_exe` | `bc4bf2c5` | A timer per building (110 minutes at Superhuman) instead of five buildings every 5 minutes. |
@@ -48,11 +49,11 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
-| harsher | `NA-WEAR` parts 2 and 3; `BD14a+BD16`; `F02+F05` (`F01`, `F06`, `T13`); `BD03` (`BD05`); `F11b` (`F12`) | 3.1 |
-| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `V-AG-01` (`V-AG-02`, `V-AG-04`); `RR-09+RR-10+F-M12`; `F-M7`; `T10`; `F9`; `F6` reset; `F15b`; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| harsher | `NA-WEAR` parts 2 and 3; `BD14a+BD16`; `BD03` (`BD05`); `F11b` (`F12`) | 3.1 |
+| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `V-AG-01` (`V-AG-02`, `V-AG-04`); `RR-09+RR-10+F-M12`; `F-M7`; `T10`; `F9`; `F6` reset; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
 | harsher, endgame | `TD12` (`TD13`); `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
-| neutral or mixed | `BD09` (`F13-thresholds`, `F-M15`, `G13`); `F11`; `F7`; `RAID-UNITS` (new key); `F17` (unbound, no change planned); `V-AG-14` (do not port) | 3.4 |
+| neutral or mixed | `F11`; `F7`; `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
 
 Findings that match, or are low-impact with no action, are in `evidence/findings-summary.md` (193 rows).
 
@@ -75,7 +76,7 @@ Each block has up to six parts. **Original:** the 1997 rule. **Engine:** what de
 
 ### 3.1 First group: the engine is harsher than the original
 
-Order: `NA-WEAR` parts 2 and 3, `BD14a+BD16`, `F02+F05`, `BD03`, then the three small ones. Then re-baseline.
+Order: `NA-WEAR` parts 2 and 3, `BD14a+BD16`, `BD03`, then the three small ones. Then re-baseline.
 
 #### `NA-WEAR` - natural armour wears, and hits on X-COM are capped
 
@@ -115,14 +116,6 @@ Order: `NA-WEAR` parts 2 and 3, `BD14a+BD16`, `F02+F05`, `BD03`, then the three 
 - **Test first.** In `tests/test_base_die.cpp`: `base_die_rehomes_with_second_base` (three agents and a craft present, two agents away; after the loss all are alive and homed at the other base) and `base_die_last_base_ends`.
 - **Play.** Today: never lose or retreat from a defence; everyone and every craft in the building dies. After the fix a second base saves the people; a retreat still loses the building and its stores.
 - **Risk.** Which base receives them, and whether quarters can overflow, is [UNBOUND]; allow overflow.
-
-#### `F02+F05` - relation cost of stray fire and downed craft
-
-- **Original.** A hit on a building tile costs relation by intent: an ordered or manual shot -5 if the tile survives and -25 if destroyed, in one step; a stray shot 0 or -5. A non-UFO craft destroyed outright costs -10 once (+2 on a third-party firer's side). A UFO forced down costs the Aliens -20 once, and -10 for the finishing hit. Third parties follow by an integer ripple that leaves out X-COM and Civilians. [EXE `FUN_0005faf0`; resolved-facts 4.1]
-- **Engine.** Every hit costs -5 and a destroying hit another -20, whatever the intent. A downed craft costs -30 (or -5 if already hostile). The crash test is "at or below" where the original is "below". The ripple is float and includes Civilians. [ENGINE `game/state/city/scenery.cpp` `Scenery::handleCollision`, `updateRelationWithAttacker`; `game/state/city/vehicle.cpp` `Vehicle::adjustRelationshipOnDowned`; `organisation.cpp` `Organisation::adjustRelationTo`]
-- **Change.** Three commits: (a) work out intent first and charge once per hit by the table above, own organisation nothing, human city only; (b) -10 for a craft kill, -20 once on the first crossing strictly below crash health, nothing in `startFalling`; (c) integer ripple, last, because it changes test expectations elsewhere.
-- **Test first.** Rewrite `vehicle_downed_relation_adjustment` in `tests/test_org_relations.cpp` (it asserts -30 and float ripples). Add `scenery_hit_intent` (four cases; a destroyed ordered tile is one step of -25) and `ufo_crash_threshold`.
-- **Play.** From a Government relation of 65 the funding cut is 116 points away: about 24 destroyed stray tiles or 12 Government craft in the original, against 5 destroyed tiles of any intent or 4 craft today [DERIVED].
 
 #### `BD03` - who attacks in a UFO base defence
 
@@ -183,7 +176,6 @@ Land these after the re-baseline; each makes the game harder. Order: `BD08`, the
 - **`T10`. Original:** guard equipment tier +3 when the organisation is taken over. [EXE `FUN_000b46c4`] **Engine:** no takeover term in the guards' `EquipmentSet::getForType` call. [ENGINE `agent.cpp`] **Test first:** `taken_over_guard_tier`. **Play:** raiding a taken-over organisation meets better guns.
 - **`F9`. Original:** every incursion craft, escorts and attackers included, carries the gear unlocked by the lifetime UFOs-shot-down score (1,000, 2,000, 4,000, 8,000). [EXE `FUN_00097b90`] **Engine:** `GameState::invasion` equips only the primary ships. **Change:** call `equipDefaultEquipment` in the escort and attack loops. **Test first:** `escort_gear_gate`. **Play:** the later air war is harder than engine logs show.
 - **`F6` reset.** The reset timer (24 to 72 h) matches the binary, but the binary drains the counter in two places, per frame and per 5 game minutes. At normal speed that would halve every interval: first UFO about 17:00 to 18:00 on Day 1, then one every 12 to 36 h. [EXE `FUN_0006d384`, `FUN_0004ab04`; read statically only] The engine drains once. **Do not change** until the original is watched running (section 6). **Play:** plan air cover for the engine's rate; twice the rate is the risk case.
-- **`F15b`. Original:** accepting a rift offer sets a negative relation to 0 and adds 25 to any other. [EXE `FUN_00096bc8`] **Engine:** any positive relation becomes 100. [ENGINE `organisation.cpp` `Organisation::signTreatyWith`] **Test first:** extend `sign_treaty` in `tests/test_diplomacy.cpp` (10 to 35, 0 to 25). **Play:** do not plan on a rift restoring an ally.
 - **`BD13`. Original:** a building is dead when its remaining tiles are worth less than a tenth of the original sum. **Engine:** dead only when no building tile remains. [ENGINE `building.cpp` `Building::buildingPartChange`, `isAlive`] **Change:** port the value test; it needs a baseline per building (section 6). **Test first:** new `tests/test_base_collapse.cpp` (91% lost is dead, 89% alive). **Play:** bombardment destroys a base sooner than the engine shows.
 - **`BD14b` with `F-M13` and `F10`. Original:** the mission record carries `worth`, the number of map parts destroyed in the battle, counted each time a part is replaced by its damaged form, so one tile can count more than once. After a won base defence X-COM pays 50 x worth. After a building mission in the human city the building's owner pays 50 x worth whatever the result, and a relation step follows: nothing up to 69 events, then -1 per 20 events to -10 at 250, then -1 per 50 to a floor of -50. [EXE TACP `FUN_000630a0`, `FUN_00087f68`; UFO2P `FUN_000b32ac`; record offset +0xA4] **Engine:** no counter, no charge. **Change:** count part replacements in the battle and debit afterwards. Hold the relation step until its call's arguments are decoded. **Test first:** `destroyed_parts_are_billed`. **Play:** a won defence costs 50 per part destroyed; on a Cult raid the money falls on the Cult; explosives in a friendly owner's building will cost relation once the step lands. **Risk:** no test of who fired was found, so alien explosives probably count.
 
@@ -226,11 +218,9 @@ Order: `TD12`, `T4/F14`, then the growth stop and the wave in one commit, then `
 
 ### 3.4 Neutral keys: any time, each proven by its test alone
 
-- **`BD09`. Original:** the tests used for raids, the detection halving and the park refill count -50 as hostile and 75 as allied; the funding cut is strict. [EXE `FUN_00091db0`, `FUN_00091de4`] **Engine:** one float test, strictly below -50, for all. [ENGINE `organisation.cpp` `Organisation::isRelatedTo`] **Change:** a separate inclusive predicate for the three uses; leave `isRelatedTo` and funding alone. **Test first:** `hostile_inclusive_threshold`.
-- **`F11`. Original:** per-kill relation changes scale with the victim's score value S (humans 10): -3S or -S/2 for the victim's organisation, -S/2 for its allies, +S/4 for its enemies. [EXE TACP `FUN_00060720`] **Engine:** constants right only for S = 10. [ENGINE `battleunit.cpp` `BattleUnit::die`] **Test first:** `per_kill_constants` (a Queenspawn kill gives +12, not +2). Lands with `F11b`, after `BD09`.
+- **`F11`. Original:** per-kill relation changes scale with the victim's score value S (humans 10): -3S or -S/2 for the victim's organisation, -S/2 for its allies, +S/4 for its enemies. [EXE TACP `FUN_00060720`] **Engine:** constants right only for S = 10. [ENGINE `battleunit.cpp` `BattleUnit::die`] **Test first:** `per_kill_constants` (a Queenspawn kill gives +12, not +2). Lands with `F11b`.
 - **`F7`. Original:** a UFO breaks off when its health is between crash health and constitution x the package slot's percentage. [EXE `FUN_0006da88`] **Engine:** the percentage comes from `UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE`; the original's formula exists as `VehicleMission::incursionTypeThreshold`, called only by tests. **Test first:** `withdrawal_band_per_hull`.
 - **`RAID-UNITS`. Original:** the Raid button fields X-COM and the owner's guards only, no aliens and no civilians, and afterwards moves the building's whole alien crew to one neighbour. [EXE `FUN_000ac348` kind 3, file offsets `0xac5e1` to `0xac5f5`; `FUN_000b32ac` call at `0xb3792`; static reading; upstream #1738 agrees] **Engine:** a `RaidHumans` battle takes the building's crew into the fight and deletes it. [ENGINE `battlemap.cpp` `BattleMap::createBattle`, the raid branch; `battle.cpp` `Battle::finishBattle`] **Change:** spawn no aliens in that branch; leave the crew for `relocateAliens`. **Test first:** `raid_fields_no_aliens` in `test_battle_original_rules.cpp` (an infested building: no alien unit in the battle; afterwards its crew is in one neighbour). **Play:** today a Cult raid on an infested temple also fights its aliens, and clears them; after the fix it meets guards only and clears nothing (01, EC-16 to EC-23). Mixed for the player.
-- **`F17`.** The bribe's `5,000 + 3,000 x difficulty` term is confirmed; the other term is not compared. [EXE `FUN_00097234`] No change until it is.
 - **`V-AG-14`.** The original's battle AI refits a model after each battle; the engine uses fixed heuristics. Do not port (section 5).
 
 ---
@@ -247,7 +237,6 @@ Order: `TD12`, `T4/F14`, then the growth stop and the wave in one commit, then `
 | Organic Factory lookups | `test_gamestate_ufo_growth_wiring.cpp` | The same gate | same |
 | `overspawn_invasion` | `test_city_rules.cpp` | The Overspawn ship must infiltrate | `BD02` |
 | `unmanned_ufo_loot` | `test_city_rules.cpp` | An unmanned wreck hands over loot | `RR-12+RR-13` |
-| `vehicle_downed_relation_adjustment` | `test_org_relations.cpp` | -30 and float ripples | `F02+F05` |
 | `ufo_withdraw_band`, role-table cases | `test_city_rules.cpp`, `test_ufoincursion.cpp` | The role table as the source | `F7` |
 
 4. **Thin tests behind "landed".** No test takes a raid win through to "the next topic is startable"; the scaling and post-battle tests are narrow (1.1). Add the missing cases with the neighbouring fix.
@@ -294,7 +283,6 @@ Ordered by what the answer would change. "Blocks" is the fix that waits for it.
 | 7 | Turret shot counts; turrets when the 60 unit slots run out | Value of a station beyond the third | turret weapons | `FUN_00059f54` slot argument |
 | 8 | Success flag on a retreat; which base receives re-homed people | Whether a retreat after the fight unlocks research | `RR-13` edge, `BD14a` choice | TACP `FUN_000aff9c`; `FUN_000b3270` |
 | 9 | Loot recovery and cargo capacity | Whether a raid craft needs a Cargo Module in the original (the engine discards loot without one) | none | TACP `FUN_00011A90`, `FUN_00014008` |
-| 10 | Bribe price first term | Whether the engine's price is the original's | `F17` | `FUN_00097234` against `Organisation::costOfBribeBy` |
 | 11 | Smaller: reinforcement intervals (TACP VA `0x1ED344`); objective-tile damage; battle kind 4 and its lasting -60 (`FUN_000ac348`); guard composition tables; accuracy direction; alien tier handicap; attack-incursion targets; battle-map size by unit count; whether days in the alien dimension advance the calendar | Minor | none | The register's "Validator RE leads" |
 | 12 | Data work, not RE: intact-value baseline of every building on all five maps | The 90% rule | `BD13` | Derive from the original map files (done for two maps) |
 
@@ -308,7 +296,7 @@ Closed: what `worth` counts and how it travels between the two programs; the Foo
 | --- | --- | --- |
 | `BD15` | mixed | The infiltration target picker uses a diamond of 30 tiles; the original uses `2 x max + min` of the offsets up to 60 and needs 10% of the building intact. |
 | Unit caps | softer | The original caps a battle at 60 units in all; the engine caps each side at 36. Goes with `BD03`. |
-| `F08`, `T13` | softer, mixed | Pass the ripple flag from the empty-building investigation, and start no battle in a building that holds only Eggs or Chrysalises; freeze taken-over and Cult views of the Aliens. All go with the ripple commit of `F02+F05`. |
+| `F08` | softer | Start no battle in a building that holds only Eggs or Chrysalises. |
 | `RR-02`, `RR-08`, `V-AG-11` | softer | Gate lab staff on full health; cap repair at 12 per bay per hour per vehicle; halve the post-battle speed gain. |
 | `SCORE-C4`, `SCORE-EQLEVEL` | softer, harsher | Charge a craft lost with no attacker; emit all 10 alien equipment tiers (inert below a tactical score of 1,000). |
 | `TD19`, `VC-8` | settings | `AllowNearbyVehicleLootPickup=0` and `CrashingDimensionGate=false` match the original. The first baseline keeps the defaults (both on); switching is a harness change between batches (06 section 2.3). |

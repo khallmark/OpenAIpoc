@@ -310,7 +310,8 @@ class Vehicle : public StateObject<Vehicle>,
 	void die(GameState &state, bool silent = false, StateRef<Vehicle> attacker = nullptr);
 	void crash(GameState &state, StateRef<Vehicle> attacker);
 	void startFalling(GameState &state, StateRef<Vehicle> attacker = nullptr);
-	void adjustRelationshipOnDowned(GameState &state, StateRef<Vehicle> attacker);
+	void adjustRelationshipOnDowned(GameState &state, StateRef<Vehicle> attacker,
+	                                bool crashLanding = false);
 	bool isDead() const;
 	bool canDefend() const;
 

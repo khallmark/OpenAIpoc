@@ -21,7 +21,7 @@ class Toronto
 		int16_t x, y, z;       // quarter units from the middle and the ground
 		uint8_t light;         // that reaches this corner from the sky
 		uint8_t kind;          // see ruin() in wasteland.js
-		int16_t along, across; // on a road or track, in sixteenths of a unit
+		int16_t along, across; // for the paint of a road, track or train, in sixteenths
 	};
 	// Ruins that stand together, for leaving out what is not in the picture. Four vertices make
 	// a surface.
