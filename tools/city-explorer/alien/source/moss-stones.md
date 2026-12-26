@@ -11,17 +11,19 @@ blender -b --factory-startup -P alien/source/moss-stones.py
 
 **The bake stops until `stone/*` leaves `models/stone.glb` and `moss/*` leaves `models/flora.glb`**, because it rejects a name that exists twice. The lead makes that change.
 
-Works:
+What it builds:
 
-- Stones are basalt columns inside the outline of the first models, which `moss-stones.json` holds. The foot of each one lies in the rock at all 468 places.
+- The large stones of tiles 31, 32 and 34 stand where the original shows them. `ORIGINAL` in the script holds their places in sprite pixels.
+- The low stones of tile 33 and the small ones beside the large ones stay inside the outline of the first models, which `moss-stones.json` holds.
 - Moss has the first models' tufts, repainted, with low cushions between them. The script keeps each cushion below the lowest place that a craft can touch.
-- The scene grows by 32 rows of paint and 48 KB.
+- The foot of every stone lies in the rock at all 468 places. The scene grows by 32 rows of paint and 43 KB.
 
-Flight, compared with the first models through the web viewer's own `flightSpace`, for hulls of radius 5, 17 and 21 round every placement:
+Flight was compared with the first models through the web viewer's own `flightSpace`, for hulls of radius 5, 17 and 21 round every placement:
 
 - Moss: no difference in 1.2 million legs.
-- Stones: no leg newly blocked. Of 1.6 million legs, all starting within 0.6 units of touching something, 1.6% newly pass, because of the cracks and the broken crowns. A hull can stand at most 2.6 units lower than before.
+- Stones: of 1.6 million legs that start within 0.6 units of touching something, 10.0% are newly blocked and 5.4% newly pass, because the large stones moved.
+- No open place on a grid round the stones is cut off. A coarse search called 66 places cut off, and a finer one found a way out of each.
 
 Clicks and weapon preview shots land on the cushions, the tallest of which is 2.07 units high. In sampled shots 8% moved, by up to 1.5 units from straight above, 3.6 at 30 degrees and 7.6 at 15 degrees.
 
-In progress: the lead asked for the large stones of tiles 31, 32 and 34 to stand where the original shows them. `ORIGINAL` in the script does that. **The numbers above for the stones are from c26d054b, before that change.** Next: compare the pictures, repeat the flight comparison, and check that no open place is cut off.
+Left: another orb checks the group. The native 3D game has not been run with these models.
