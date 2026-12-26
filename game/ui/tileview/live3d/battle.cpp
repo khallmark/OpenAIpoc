@@ -1,5 +1,6 @@
 #include "game/ui/tileview/live3d/battle.h"
 #include "battlestamps.h"
+#include "game/ui/tileview/citylight.h"
 #include "game/ui/tileview/live3d/effects.h"
 #include <SDL_filesystem.h>
 #include <SDL_stdinc.h>
@@ -86,6 +87,11 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 	camera.walls = frame.walls;
 	camera.lit = true;
 	camera.milliseconds = frame.seconds * 1000;
+	// Dawn and dusk come when they do in the City. In steps, since each one draws the still
+	// scenery again.
+	constexpr float steps = 64;
+	camera.night =
+	    std::round(CityLight::at(std::fmod(frame.seconds / 3600, 24), false).night * steps) / steps;
 	// The ground scene turns about the middle of the map.
 	const double a = std::cos(camera.yaw), b = std::sin(camera.yaw);
 	const double u = (frame.center[0] - frame.size[0] * 12) * SQRT2,

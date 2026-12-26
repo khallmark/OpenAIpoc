@@ -232,6 +232,11 @@ old pack is still drawn, and the battle's message line and the log say that it i
 `gs view3d` then has `outdated=1`. Build the module after an update too: an old one doesn't
 know about newer models. The city's `models.dat` has no stamp.
 
+The street, slum and UFO maps lie under the open sky. Their light follows the game's clock like
+the City's: dark after 19:00, light from 7:00, with two hours of dusk and dawn before. It mixes
+`groundDayRigs` and `groundRigs`, the web viewer's Day switch on and off. Other maps look the
+same at any hour.
+
 Z and X turn the view, R and F tilt it, the wheel zooms, T restores the classic angle,
 B hides the walls and G switches to Classic and back within a battle. E still ends the
 turn. The view stays Classic when a tileset or model is missing. A
