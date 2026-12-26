@@ -83,13 +83,12 @@ def section(m, lens, k, storey, case, grid, floor, light):
     high = low + 5 * ROW
     bar = BAR / RISE
     a, b = low - bar, high + bar
-    # The panel above and below the lattice, and the four ends of the box. The top
-    # of the board is bare metal, like the top of the wall.
+    # The panel above and below the lattice, and the four ends of the box.
     flat(m, FACE, u0, u1, h0, a, case)
     flat(m, FACE, u0, u1, b, h1, case)
     for h, up in ((h0 + INSET * storey, False), (h1 - INSET * (1 - storey), True)):
         p = [(0, u0, h), (FACE, u0, h), (FACE, u1, h), (0, u1, h)]
-        quad(m, p if up else p[::-1], grid if up and storey else case)
+        quad(m, p if up else p[::-1], case)
     for u, right in ((u0 + INSET * (k > 0), False), (u1 - INSET * (k < 3), True)):
         p = [(0, u, h0), (FACE, u, h0), (FACE, u, a), (FRONT, u, a), (FRONT, u, b), (FACE, u, b), (FACE, u, h1), (0, u, h1)]
         for part in ((0, 1, 6, 7), (2, 3, 4, 5)):
