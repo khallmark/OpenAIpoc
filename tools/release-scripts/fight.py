@@ -25,6 +25,7 @@ try:
     threading.Thread(target=pictures, daemon=True).start()
     r = s.fight_skirmish(d, {'anthropod': 4, 'popper': 2, 'hyperworm': 2}, budget_s=budget); print(r)
     done.set(); check('battle was fought', r.result_kind == 'gameplay', r.reason)
+    if not r.decided: print('undecided:', d.h.send('gs battle')[:400])
     check('battle was decided', r.decided, f'{r.outcome}, {r.survivors} of {r.started_with} left, {r.seconds:.0f} s')
     shot(d, 'fight-end'); print('stage', d.status().stage)
     check('game keeps running', g.proc.poll() is None)
