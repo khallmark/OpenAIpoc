@@ -220,7 +220,7 @@ test('the catwalks take their paint from inside their sprites',()=>{
   assert.equal(painted.length,6,name);
   for(const {uv,corners} of painted){
    const floor=corners.every(p=>Math.abs(p[2]-1.5)<.001);
-   const [low,high]=side<0?floor?[7.3,13.8]:[15,18.3]:floor?[38.4,45.2]:[46.5,49.8];
+   const [low,high]=side<0?floor?[7.3,13.8]:[16.4,19.5]:floor?[38.4,45.2]:[46.5,49.8];
    for(const [u,v] of uv){
     assert.ok(u>=8&&u<=55&&v>=14&&v<=41,`${name} ${u} ${v}`);
     const across=v+side*u/2;

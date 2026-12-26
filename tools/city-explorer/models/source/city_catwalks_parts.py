@@ -41,8 +41,10 @@ def catwalk(tile, k, center, trim, bar):
         return paint(.94 * u, v - near * 3.9 if shaded else v, z)
 
     def panel(x, y, z):
-        # The parapet in front, on all four faces.
-        return paint(.94 * along(x, y)[0], near * w, 1.4 + (z - base) * .75)
+        # The parapet in front, on all four faces. In 209 a dark seam lies right above it, and
+        # its foot reaches the lower edge of the sprite, so its paint starts lower and is shorter.
+        length, foot = (.94, 1.4) if k else (.9, 0)
+        return paint(length * along(x, y)[0], near * w, foot + (z - base) * .75)
 
     def beam(a, b, r, inks, cap=None):
         """A square bar from a to b along u or z, or both. The lights are those of City posts."""
