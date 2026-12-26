@@ -81,6 +81,32 @@ def storey(part, tile):
         part.quad((-16, -16, 16), (16, -16, 16), (16, 16, 16), (-16, 16, 16), ("tile", project))
 
 
+def tiled_roof(part, tile):
+    # The red roofs run on over many tiles. Their flat part has the same height in both
+    # tiles and reaches the edge, so that no rim or seam shows between neighbours.
+    def inside(paint, scale=.86):
+        # Keep off the dark outline of the picture.
+        sheet, project = paint
+        return sheet, lambda x, y, z: project(x*scale, y*scale, z)
+
+    if tile == 896:
+        part.course(15, 0, 15, 8.5, WALLS)
+        part.course(15, 8.5, 16, 9, 179)
+        part.course(16, 9, 16, 10, 178, inside(FRONT))
+        return
+    part.course(16, 0, 16, 9, WALLS)
+    part.course(16, 9, 16, 10, 178)
+    for s, paint in ((1, FRONT), (-1, BACK)):
+        def p(x, y, z):
+            return s*x, s*y, z
+
+        part.quad(p(8, -16, 10), p(16, -16, 10), p(16, 16, 10), p(8, 16, 10), inside(("sheet", project)))
+        # A steep roof along the middle, with a glazed gable at each end.
+        part.quad(p(0, -16, 24), p(8, -16, 10), p(8, 16, 10), p(0, 16, 24),
+                  ("sheet", lambda x, y, z, paint=paint, s=s: paint[1](x + s*2, y*.7, z - 1)), 1.06 if s < 0 else 1)
+        part.quad(p(-8, 16, 10), p(8, 16, 10), p(0, 16, 24), p(-8, 16, 10), paint, 1 if s > 0 else .87)
+
+
 def little_roof(part, tile):
     if tile == 160:
         part.course(16, 0, 16, 3, WALLS, FRONT)
@@ -90,15 +116,12 @@ def little_roof(part, tile):
 
             part.quad(p(-16, -16, 3), p(16, -16, 3), p(15, -15, 4), p(-15, -15, 4), 107)
             part.quad(p(-15, -15, 4), p(15, -15, 4), p(14, -14, 3), p(-14, -14, 3), 108)
-    elif tile == 896:
-        part.course(15, 0, 15, 5, WALLS)
-        part.course(16, 5, 16, 6, WALLS)
-        part.course(16, 6, 0, 10, FRONT)
+    elif tile in (896, 897):
+        tiled_roof(part, tile)
     else:
         half = {
             144: [(0, 16), (5, 15.5), (9, 14), (12, 11.5), (14, 8), (14, 4), (16, 4)],
             145: [(0, 12), (2, 11), (3, 9), (13, 4), (16, 4)],
-            897: [(0, 16), (2, 15), (9, 8), (16, 6)],
         }[tile]
         profile = [(-x, z) for x, z in half[:0:-1]] + half
         for (x, z), (u, h) in pairwise(profile):

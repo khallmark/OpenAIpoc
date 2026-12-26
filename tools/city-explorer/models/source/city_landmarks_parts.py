@@ -1308,23 +1308,48 @@ def terminal_wing():
     m.span(-96, 96, [(-15, 0), (-15, 77), (-13, 80), (13, 80), (15, 77), (15, 0)], [27, 24, 23, 24, 27], 26)
     yield m
     m = Landmark("terminal-bay")
-    m.capsule(-48, 48, 12, [80, 88, 93], [26, 24], 23)
-    for a in (-38, 0, 38):
-        m.course(a, 0, 5, 93, a, 0, 8, 102, 73, 69)
+    # A pylon in the middle of the bay carries two wings, which sweep back and up.
+    m.course(0, 3, 13, 78, 0, 3, 13, 92, 27, 24)
+    m.quad((-13, 17, 20), (13, 17, 20), (13, 17, 95), (-13, 17, 95), 26)
+    m.quad((-13, 15, 20), (13, 15, 20), (13, 17, 20), (-13, 17, 20), 27)
+    for x in (-13, 13):
+        m.quad((x, 15, 20), (x, 17, 20), (x, 17, 95), (x, 15, 95), 27)
+
+    def edge(t, s, front, low=0):
+        x, rise = s*(13+51*t), 14*t*t-low
+        return (x, 18-28*t**1.1, 95+rise) if front else (x, -15+2*t, 96+rise)
+
+    m.quad((-13, -15, 96), (13, -15, 96), (13, 18, 95), (-13, 18, 95), 23)
+    m.quad((-13, -15, 92), (13, -15, 92), (13, 18, 91), (-13, 18, 91), 87)
+    for y, z in ((-15, 96), (18, 95)):
+        m.quad((-13, y, z-4), (13, y, z-4), (13, y, z), (-13, y, z), 26)
     for s in (-1, 1):
-        for d in (14, 24, 34, 44):
-            u, h = d*s, 17+d*.55
-            m.quad((u-3, 15.2, 0), (u+3, 15.2, 0), (u+3, 15.2, h), (u-3, 15.2, h), 225)
-        for z in (54, 57):
-            m.quad((0, 15.2, z), (s*64, 15.2, z), (s*64, 15.2, z+3), (0, 15.2, z+3), 73 if z == 54 else 69)
-
-        def arc(j, r):
-            return s*r*cos(j*pi/16), 16.2, 69+r*sin(j*pi/16)
-
-        for j in range(8):
-            m.quad(arc(j, 3), arc(j, 10), arc(j+1, 10), arc(j+1, 3), 71)
-        m.quad((s*3, 16.2, 63), (s*10, 16.2, 63), (s*10, 16.2, 69), (s*3, 16.2, 69), 71)
-    m.quad((-9, 15.3, 0), (9, 15.3, 0), (9, 15.3, 20), (-9, 15.3, 20), 224)
+        for i in range(8):
+            t, u = i/8, (i+1)/8
+            for low, ink in ((0, 23), (4, 87)):
+                m.quad(edge(t, s, False, low), edge(u, s, False, low), edge(u, s, True, low), edge(t, s, True, low), ink)
+            for front in (False, True):
+                m.quad(edge(t, s, front, 4), edge(u, s, front, 4), edge(u, s, front), edge(t, s, front), 26)
+        m.quad(edge(1, s, False, 4), edge(1, s, True, 4), edge(1, s, True), edge(1, s, False), 26)
+        # A strut holds each wing on the wall.
+        m.course(s*34, -9, 4, 80, s*40, -9, 3, 97, [27, 26, 24, 26])
+        # Lamps along the rear edge, glass and gilded rails on both faces of the wall.
+        m.course(s*38, -13, 4, 97, s*38, -13, 5, 104, 73, 69)
+        for y in (-15.2, 15.2):
+            for d in (15, 25, 36, 47):
+                m.quad((s*d-3, y, 7), (s*d+3, y, 7), (s*d+3, y, 30+d/2), (s*d-3, y, 30+d/2), 225)
+        for y in (-15.4, 15.4, 17.2):
+            for z in (64, 67):
+                m.quad((0, y, z), (s*(13 if y > 16 else 64), y, z), (s*(13 if y > 16 else 64), y, z+3), (0, y, z+3),
+                       73 if z == 64 else 69)
+    m.course(0, -13, 5, 95, 0, -13, 7, 105, 73, 69)
+    for i in range(24):
+        (x, z), (X, Z) = [(8*sin(j*pi/12), 83+8*cos(j*pi/12)) for j in (i, i+1)]
+        m.quad((0, 17.2, 83), (x, 17.2, z), (X, 17.2, Z), (0, 17.2, 83), 71)
+    for x in (-3, 0, 3):
+        m.quad((x-.6, 17.4, 78), (x+.6, 17.4, 78), (x+.6, 17.4, 88), (x-.6, 17.4, 88), 18 if x else 75)
+    for y in (-15.3, 15.3):
+        m.quad((-11, y, 6), (11, y, 6), (11, y, 20), (-11, y, 20), 224)
     yield m
 
 
