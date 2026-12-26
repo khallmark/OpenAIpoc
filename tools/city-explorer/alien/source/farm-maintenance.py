@@ -3,8 +3,8 @@
     blender --background --factory-startup --python-exit-code 1 --python alien/source/farm-maintenance.py
 
 writes alien/models/farm-maintenance.glb. farm-maintenance.json holds the
-outline of the first models: craft stop at every face, so everything here is
-drawn inside it. No original art is read.
+outline of the first models: craft stop at every face, so everything but the
+farm's roots is drawn inside it. No original art is read.
 
 x and y are map units, y towards the viewer, and heights have the same scale.
 The baker copies the paint under every quad to a shared sheet, so each quad
@@ -80,7 +80,6 @@ class Outline:
         self.center = np.array(o["center"])
         self.table = np.array(o["radius"])
         self.low, self.high = rad(o["low"]), rad(o["high"])
-        self.limbs = o["limbs"]
 
     def of(self, table, turn, lift):
         n, m = table.shape[1], table.shape[0]
@@ -203,9 +202,20 @@ ROOT, ROOT_GRID = (588, 72), (8, 10)
 FOOT, FOOT_GRID = (696, 72), (12, 6)
 LEG, LEG_GRID = (852, 84), (10, 8)
 HORN, HORN_GRID = (588, 204), (10, 13)
-VEIN, VEIN_GRID = (720, 204), (2, 4)
+VEIN, VEIN_GRID = (720, 204), (2, 2)
 
 SKIRT = [(facing(-14 + 36 * k), rad(23.5), 6.3, 12.0) for k in range(10)]
+# Where each root leaves the foot, then for each of its tips the swing, the reach
+# and the share of the way at which it parts from the trunk.
+ROOTS = [
+    (-40, [(-24, 50, 0.22), (3, 56, 0.5), (21, 46, 0.4)]),
+    (8, [(-19, 47, 0.35), (-3, 55, 0.5), (22, 52, 0.2)]),
+    (60, [(-17, 50, 0.25), (13, 55, 0.4)]),
+    (107, [(-21, 46, 0.3), (2, 53, 0.5), (19, 49, 0.25)]),
+    (157, [(-15, 52, 0.3), (14, 47, 0.35)]),
+    (207, [(-20, 48, 0.25), (4, 54, 0.45), (20, 47, 0.35)]),
+    (268, [(-20, 53, 0.3), (-1, 47, 0.5), (20, 51, 0.2)]),
+]
 DOME = [(facing(-23 + 60 * k), rad(63.5), 6.7, 9.7) for k in range(6)]
 
 
@@ -214,7 +224,7 @@ DOME = [(facing(-23 + 60 * k), rad(63.5), 6.7, 9.7) for k in range(6)]
 
 class Farm(Outline):
     """A mound of mottled hide with a ring of glassy eyes round its foot,
-    another round its crown, and claws that hold the ground."""
+    another round its crown, and forked roots that hold the ground."""
 
     def __init__(self):
         super().__init__("farm")
@@ -239,7 +249,7 @@ class Farm(Outline):
         p = half(turn, self.of(self.quiet, turn, lift) * np.cos(lift), np.sin(lift) * 34)
         inset = 0.4 + 1.1 * step(0.4, 0.7, cloud(p * 0.11, 3, 2))
         inset = inset + 1.9 * (1 - step(0.8, 1.2, near)) - 0.6 * np.exp(-((near - 1.3) / 0.2) ** 2)
-        # Folds run down to the claws, and meet on the crown.
+        # Folds run down the foot, and meet on the crown.
         folds = 0.5 + 0.5 * np.cos(12 * (turn - facing(0)))
         inset = inset + 1.8 * folds**2 * (1 - step(rad(-12), rad(9), lift))
         inset = inset + 1.3 * (0.5 + 0.5 * np.cos(6 * (turn - facing(-23)))) ** 2 * step(rad(74), rad(82), lift)
@@ -255,8 +265,8 @@ class Farm(Outline):
         for k, eye in enumerate(SKIRT + DOME):
             self.eye(m, eye, k == 0)
         m.body = len(m.quads)
-        for k, limb in enumerate(self.limbs):
-            self.claw(m, np.array(limb["line"]), k, k == 0)
+        for k, (at, tips) in enumerate(ROOTS):
+            self.root(m, at, tips, k)
         return m
 
     def spot(self, eye, across, along):
@@ -293,17 +303,20 @@ class Farm(Outline):
         for j in range(LIP_GRID[1]):
             m.grid(rings[:, j : j + 2].transpose(1, 0, 2), (LIP[0], LIP[1] + j * CELL), LIP_GRID[0], lambda _, i: (c[i] + c[i + 1]) / 2, first)
 
-    def claw(self, m, line, k, first):
-        """A knuckled claw inside the first model's plain one."""
-        line = line[:-1]
-        rows = ROOT_GRID[1]
-        t = np.linspace(0, len(line) - 1, rows + 1)
-        q = np.stack([np.interp(t, np.arange(len(line)), line[:, i]) for i in range(4)], -1)
-        big = line[0, 3] > 2
-        q[:, 3] *= 0.96 * (0.91 + 0.09 * np.cos(t * (2.3 if big else 2.9) + k))
-        q[-1, 3] = 0.05
-        ridge = lambda j, a: 1 - 0.13 * (0.5 + 0.5 * np.cos(4 * a + 0.4 * j))
-        m.tube(q, ROOT, ROOT_GRID[0], shape=ridge, first=first)
+    def root(self, m, at, tips, k):
+        """Thick arms that leave the foot as one webbed trunk and part on the way
+        to their tips, low on the ground."""
+        t = np.linspace(0, 1, ROOT_GRID[1] + 1)
+        for i, (swing, reach, fork) in enumerate(tips):
+            away = 28 + (reach - 28) * t
+            bend = 11 * np.sin(t * 6.5 + 2.4 * i + 1.7 * k) * t * (1 - t) * 2
+            turn = facing(at + swing * (0.16 + 0.84 * step(fork - 0.2, 1.05, t)) + bend)
+            thick = np.interp(t, [0, 0.2, 0.45, 0.7, 0.9, 1], [6.2, 5.3, 4.1, 2.7, 1.5, 0.15])
+            thick = thick * (1 + 0.1 * np.sin(t * 13 + 2 * i + k))
+            high = np.interp(t, [0, 0.15, 0.35, 0.6, 0.85, 1], [7.5, 5.0, 2.8, 1.5, 0.7, 0.3])
+            line = np.stack([self.center[0] + away * np.cos(turn), self.center[1] + away * np.sin(turn), high, thick], -1)
+            knots = lambda j, a: (1 - 0.15 * (0.5 + 0.5 * np.cos(3 * a + 0.5 * j + i))) / np.hypot(np.cos(a), np.sin(a) / 0.72)
+            m.tube(line, ROOT, ROOT_GRID[0], shape=knots, first=k == i == 0)
 
 
 # --------------------------------------------------- the maintenance factory
@@ -315,6 +328,7 @@ class Plant(Outline):
 
     def __init__(self):
         super().__init__("maintenance")
+        self.limbs = OUTLINE["maintenance"]["limbs"]
         self.quiet = self.table
 
     def groove(self, turn, lift):
@@ -413,7 +427,7 @@ class Plant(Outline):
         m.grid(rings, FOOT, FOOT_GRID[0], np.array([line[0, 0], line[0, 1], -20.0]), first)
 
     def vessels(self, m):
-        """Cords that branch over the lobes."""
+        """Cords that branch over the lobes and end at the clefts."""
         rnd = np.random.default_rng(8)
         starts = [(facing(a), rad(e), h, 1.0) for a, e, h in (
             (-72, 30, 2.6), (-48, 8, 0.4), (-30, 40, 3.6), (-20, -8, 2.9), (12, 24, -0.5), (18, -14, 0.2), (30, 48, -1.2), (52, 30, 0.1), (60, 2, 0.5),
@@ -429,7 +443,7 @@ class Plant(Outline):
                 head += rnd.normal(0, 0.42)
                 turn += 2.3 * math.cos(head) / max(8, 46 * math.cos(lift))
                 lift += 2.3 * math.sin(head) / 46
-                if abs(lift) > rad(68):
+                if abs(lift) > rad(68) or self.groove(turn, lift) > 0.25:
                     break
                 if size > 0.5 and i in (4, 8):
                     starts.append((turn, lift, head + (0.9 if i == 4 else -0.9), size * 0.6))
@@ -443,7 +457,7 @@ class Plant(Outline):
             side = np.cross(d, out)
             side /= np.linalg.norm(side, axis=1, keepdims=True)
             w = w[:, None]
-            rows = np.stack([c + side * w * 1.1 - out * 0.35, c + out * np.minimum(w, 0.3), c - side * w * 1.1 - out * 0.35])
+            rows = np.stack([c + side * w * 2 - out * 0.1, c + out * np.minimum(w, 0.2), c - side * w * 2 - out * 0.1])
             for j in range(2):
                 m.grid(rows[j : j + 2], (VEIN[0], VEIN[1] + j * CELL), VEIN_GRID[0], self.center, first)
                 first = first and j == 0
@@ -485,7 +499,7 @@ def paint(farm, plant):
     turn, lift = u * math.pi, np.interp(1 - v, np.linspace(0, 1, FARM_GRID[1] + 1), farm.lifts(FARM_GRID[1]))
     p = half(turn, farm.of(farm.quiet, turn, lift) * np.cos(lift), np.sin(lift) * 34)
     near = np.minimum(farm.near(turn, lift, SKIRT), farm.near(turn, lift, DOME))
-    c = mix(rgb(0x98586A), rgb(0xF8BCB0), step(0.36, 0.58, cloud(p * 0.13, 41)))
+    c = mix(rgb(0x9A4E68), rgb(0xF8B4AC), step(0.36, 0.58, cloud(p * 0.13, 41)))
     c = mix(c, rgb(0x6E3428), 0.85 * step(0.5, 0.58, cloud(p * 0.19, 47)))
     c = mix(c, rgb(0x3E1A66), 0.92 * step(0.51, 0.56, cloud(p * 0.17, 53, 3)) * step(1.15, 1.35, near))
     c = mix(c, rgb(0xE2B8AE), 0.35 * np.exp(-((near - 1.25) / 0.1) ** 2))
@@ -498,22 +512,22 @@ def paint(farm, plant):
     turn, lift = u * math.pi, np.interp(1 - v, np.linspace(0, 1, PLANT_GRID[1] + 1), plant.lifts(PLANT_GRID[1]))
     p = half(turn, 46 * np.cos(lift), 46 * np.sin(lift))
     deep = plant.groove(turn, lift)
-    c = mix(rgb(0xC46688), rgb(0xFFBEC4), step(0.36, 0.6, cloud(p * 0.075, 61)))
-    c = mix(c, rgb(0x963A68), 0.6 * step(0.5, 0.68, cloud(p * 0.2, 67)))
-    c = mix(c, rgb(0xC43C54), 0.45 * step(0.54, 0.7, cloud(p * 0.05, 71, 3)))
-    c = mix(c, rgb(0x6E2050), 0.45 * step(0.52, 0.66, cloud(p * np.array([0.12, 0.12, 0.3]), 73)))
-    c = mix(c, rgb(0xF6CEC8), 0.25 * cords(p * 0.13, 79, 0.014))
-    c = mix(c, rgb(0x48103A), 0.9 * step(0.2, 0.9, deep))
-    c = mix(c, rgb(0x6E3058), 0.5 * (1 - step(rad(-62), rad(-22), lift)))
+    c = mix(rgb(0xF09CA6), rgb(0xFFC4BE), step(0.36, 0.6, cloud(p * 0.075, 61)))
+    c = mix(c, rgb(0xC46880), 0.45 * step(0.5, 0.68, cloud(p * 0.2, 67)))
+    c = mix(c, rgb(0xE08898), 0.35 * step(0.54, 0.7, cloud(p * 0.05, 71, 3)))
+    c = mix(c, rgb(0xAC5070), 0.35 * step(0.52, 0.66, cloud(p * np.array([0.12, 0.12, 0.3]), 73)))
+    c = mix(c, rgb(0xFFD6CE), 0.3 * cords(p * 0.13, 79, 0.03))
+    c = mix(c, rgb(0x702048), 0.85 * step(0.2, 0.95, deep))
+    c = mix(c, rgb(0x9C5068), 0.5 * (1 - step(rad(-62), rad(-22), lift)))
     put(sheet, PLANT_SKIN, c)
 
     # Violet glass, brightest above the middle, with a pale glint.
     u, v = cells(EYE_GRID)
     k = np.interp(v, np.linspace(0, 1, 6), [0, 0.3, 0.56, 0.78, 0.94, 1.04])
     x, y = k * np.cos(u * TAU), k * np.sin(u * TAU)
-    c = mix(rgb(0x6A20E6), rgb(0x3A0A9C), step(0.25, 1.0, np.hypot(x, y + -0.12)))
-    c = mix(c, rgb(0x9A58F6), 0.75 * (1 - step(0.0, 0.62, np.hypot(x * 1.3, (y - 0.38) * 1.1))))
-    c = mix(c, rgb(0xE2CCFF), 0.8 * (1 - step(0.05, 0.2, np.hypot(x * 1.5, (y - 0.48)))))
+    c = mix(rgb(0x7000DC), rgb(0x44009A), step(0.25, 1.0, np.hypot(x, y + -0.12)))
+    c = mix(c, rgb(0x9A38F0), 0.55 * (1 - step(0.0, 0.62, np.hypot(x * 1.3, (y - 0.38) * 1.1))))
+    c = mix(c, rgb(0xE2C4FF), 0.65 * (1 - step(0.05, 0.2, np.hypot(x * 1.5, (y - 0.48)))))
     c = mix(c, rgb(0x1C0648), step(0.9, 1.02, k))
     # Four bits a channel would show as rings, so scatter the steps.
     c = c + (np.random.default_rng(3).random(c.shape[:2])[..., None] - 0.5) * 15
@@ -526,19 +540,18 @@ def paint(farm, plant):
 
     u, v = cells(ROOT_GRID)
     p = ring(u, v, 1.6, 12)
-    c = mix(rgb(0xA86058), rgb(0xFFC8B6), step(0.35, 0.66, cloud(p * np.array([1.6, 1.6, 0.35]), 97)))
-    c = mix(c, rgb(0x5A2F42), 0.65 * step(0.52, 0.68, cloud(p * 0.7, 101)))
-    c = mix(c, rgb(0x4A2434), 0.7 * (1 - step(0.0, 0.25, v)))
-    put(sheet, ROOT, mix(c, rgb(0x2E1822), step(0.8, 0.98, v)))
+    c = mix(rgb(0xB87068), rgb(0xFFD2C0), step(0.34, 0.6, cloud(p * np.array([1.5, 1.5, 0.16]), 97)))
+    c = mix(c, rgb(0x6A3444), 0.6 * step(0.54, 0.7, cloud(p * np.array([1.1, 1.1, 0.3]), 101)))
+    put(sheet, ROOT, mix(c, rgb(0x5A2C34), 0.8 * step(0.8, 1.0, v)))
 
     u, v = cells(LEG_GRID)
     p = ring(u, v, 3, 16)
-    c = mix(rgb(0xA8587C), rgb(0xDC9CAC), step(0.36, 0.64, cloud(p * np.array([0.9, 0.9, 0.18]), 103)))
+    c = mix(rgb(0xCC7C90), rgb(0xFABAB8), step(0.36, 0.64, cloud(p * np.array([0.9, 0.9, 0.18]), 103)))
     put(sheet, LEG, mix(c, rgb(0x5C2448), 0.7 * step(0.55, 1.0, v)))
 
     u, v = cells(FOOT_GRID)
     p = ring(u, 0 * v, 3 + 5 * v, 1)
-    c = mix(rgb(0xB4668A), rgb(0xE6AEB8), step(0.36, 0.64, cloud(p * 0.5, 107)))
+    c = mix(rgb(0xD07E94), rgb(0xFCBEBC), step(0.36, 0.64, cloud(p * 0.5, 107)))
     c = mix(c, rgb(0x7A3860), 0.5 * (0.5 + 0.5 * np.cos(v * 26)) * step(0.2, 0.6, v))
     put(sheet, FOOT, mix(c, rgb(0x5A2648), step(0.86, 1.0, v)))
 
@@ -552,7 +565,7 @@ def paint(farm, plant):
     put(sheet, HORN, mix(c, rgb(0x2A0818), step(wall + 1.5, wall + 2.8, k)))
 
     u, v = cells(VEIN_GRID)
-    c = mix(rgb(0xF4B4B4), rgb(0xFFE2DA), step(0.3, 0.7, cloud(ring(u, 0 * v, 1.2, 1) * 1.2, 113)))
+    c = mix(rgb(0xF4A8AE), rgb(0xFFC8C4), 0.8 * (1 - np.abs(2 * v - 1)))
     put(sheet, VEIN, c)
     return sheet
 
@@ -609,6 +622,11 @@ def main():
     # The noise of the shadow would cost more in the scene file than the paint.
     pad = np.pad(dark, 1, mode="edge")
     dark = sum(pad[1 + i : SHEET + 1 + i, 1 + j : SHEET + 1 + j] * (2 - abs(i)) * (2 - abs(j)) for i in (-1, 0, 1) for j in (-1, 0, 1)) / 16
+    # A vessel is part of the skin, so it takes no shadow from it.
+    dark[VEIN[1] : VEIN[1] + VEIN_GRID[1] * CELL, VEIN[0] : VEIN[0] + VEIN_GRID[0] * CELL] = 0.85
+    # Nor does a root turn black where it leaves the foot.
+    root = dark[ROOT[1] : ROOT[1] + ROOT_GRID[1] * CELL, ROOT[0] : ROOT[0] + ROOT_GRID[0] * CELL]
+    root[:] = 0.6 + 0.4 * root
     c = paint(farm, plant)
     c = np.clip(c * (0.32 + 0.74 * dark[..., None]), 0, 255)
     # The scene keeps four bits of each channel.
