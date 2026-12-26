@@ -50,11 +50,11 @@ function exteriors({rectangles:r,ground,lay,model,instances,apronPaint}){
  }
 }
 
-const [, , input,output]=process.argv;
-if(!input||!output)throw Error('Usage: node bake.mjs private/index.html scenes');
+const [, , input,output,...maps]=process.argv;
+if(!input||!output)throw Error('Usage: node bake.mjs private/index.html scenes [map ...]');
 const load=loadModel(input);
 mkdirSync(output,{recursive:true});
-for(let number=1;number<=5;number++){
+for(const number of maps.length?maps.map(Number):[1,2,3,4,5]){
  const scene=await load(number),{bytes,marks}=(exteriors(scene),bakeScene(scene,cityMaterial));
  writeFileSync(join(output,`city-${number}.bin`),bytes);
  writeFileSync(join(output,`materials-${number}.bin`),marks);

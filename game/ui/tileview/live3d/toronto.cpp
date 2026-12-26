@@ -92,13 +92,15 @@ class Room
 
 std::vector<uint8_t> Toronto::openLand(const std::vector<int> &layout)
 {
-	const auto bare = [&](int i) { return layout[i] >= 169 && layout[i] <= 177; };
+	// Parts 175 to 177 are the slum's shafts and the ground under its catwalks. They are city and
+	// carry no ruins, but some bare land can only be reached across them.
+	const auto passable = [&](int i) { return layout[i] >= 169 && layout[i] <= 177; };
 	std::vector<uint8_t> open(CITY * CITY);
 	std::vector<int> next;
 	const auto visit = [&](int x, int y)
 	{
 		const int i = y * CITY + x;
-		if (x < 0 || y < 0 || x >= CITY || y >= CITY || open[i] || !bare(i))
+		if (x < 0 || y < 0 || x >= CITY || y >= CITY || open[i] || !passable(i))
 			return;
 		open[i] = 1;
 		next.push_back(i);
@@ -118,6 +120,9 @@ std::vector<uint8_t> Toronto::openLand(const std::vector<int> &layout)
 		visit(x, y - 1);
 		visit(x, y + 1);
 	}
+	for (size_t i = 0; i < open.size(); i++)
+		if (layout[i] > 174)
+			open[i] = 0;
 	return open;
 }
 

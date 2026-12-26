@@ -47,7 +47,7 @@ jobs:
         env:
           CHROMIUM: /usr/bin/google-chrome
         run: >-
-          node --test flight.test.mjs scene-light.test.mjs portals.test.mjs alien.test.mjs battle.test.mjs tour/city.test.mjs tour/ground.test.mjs tour/repeat.test.mjs playground/shot.test.mjs playground/controls.test.mjs
+          node --test cityparts.test.mjs flight.test.mjs scene-light.test.mjs portals.test.mjs alien.test.mjs battle.test.mjs tour/city.test.mjs tour/ground.test.mjs tour/repeat.test.mjs playground/shot.test.mjs playground/controls.test.mjs
           ground/debris.test.mjs ground/lamps.test.mjs ground/levels.test.mjs ground/library.test.mjs ground/slopes.test.mjs ground/stairs.test.mjs ground/surfaces.test.mjs ground/units.test.mjs ground/blast.test.mjs
           audit/perf.test.mjs audit/surfaces.test.mjs models/effects.test.mjs
       - name: Check Pages availability
