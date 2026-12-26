@@ -356,7 +356,8 @@ for(const [x,y,h] of [
  [1632,1637,64], // Adjacent tips must not form a bridge.
  [1412,1645,66],[1436,1645,66],
  [1424,1439.9,64],[1424,1440.1,64],
- [1632,1376,151],[1594,1376,151],[1670,1376,151],[1523,1360,158.33],
+ [1586,1365.5,145.474],[1624,1365.5,145.474],[1662,1365.5,145.474],
+ [1596,1365.5,141.263],[1634,1365.5,141.263],[1672,1365.5,141.263],[1523,1360,158.33],
  [1840,1200,48],[464,528,142],[518,528,104],[566,436,53],[566,620,53]
 ]){
  if(Math.abs(detailHeight(x,y)-h)>.01)throw Error('bad building pick '+[x,y,detailHeight(x,y)]);
@@ -395,7 +396,7 @@ assert(hasColumn(terminal,[73,...Array(11).fill(207),69,71]),'terminal plaque le
 // stamping the same 18 by 9 patch across its whole width and height.
 const steel=materials.get(27);
 const shades=new Set([...steel.image].map(c=>colors[3*c]|colors[3*c+1]<<8|colors[3*c+2]<<16));
-const rear=terminal.findIndex((x,i)=>i%48===0&&x===-94&&terminal[i+1]===-31&&terminal[i+8]===94&&terminal[i+17]===-31);
+const rear=terminal.findIndex((x,i)=>i%48===0&&x===-92&&terminal[i+1]===-31&&terminal[i+8]===92&&terminal[i+17]===-31);
 assert(rear>=0);
 const origin=Math.floor(terminal[rear+4])+atlasWidth*Math.floor(terminal[rear+21]);
 for(const offset of [steel.w,steel.h*atlasWidth]){
@@ -407,8 +408,8 @@ for(const offset of [steel.w,steel.h*atlasWidth]){
  }
  assert(changes>160,'repeating terminal wall');
 }
-// The white hall, 268, and the gold ziggurat, 280, have another front than back, as in the original.
-for(const [t,num,rotation] of [[889,10,1],[417,1,2],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,2],[782,2,2],[652,3,0],[268,2,0],[280,2,0]]){
+// The white hall, 268, the gold ziggurat, 280, and the hangars, 301 and 782, have another front than back, as in the original.
+for(const [t,num,rotation] of [[889,10,1],[417,1,2],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,0],[782,2,0],[652,3,0],[268,2,0],[280,2,0]]){
  const pieces=[...architecture].filter(p=>layout[p]===t);
  if(pieces.length!==num)throw Error(t+' count '+pieces.length);
  for(const p of pieces){
