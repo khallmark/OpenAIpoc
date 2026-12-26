@@ -1277,6 +1277,34 @@ void Battle::initialUnitSpawn(GameState &state)
 
 void Battle::setMode(Mode mode) { this->mode = mode; }
 
+void Battle::recordBreak(const GameState &state, const BattleMapPart &part)
+{
+	// Enough for the largest collapse between two pictures
+	constexpr size_t KEPT = 1024;
+	const Vec3<int> cell = part.position;
+	Break broken{breaks.empty() ? 1 : breaks.back().id + 1,
+	             state.gameTime.getTicks(),
+	             part.type.id,
+	             part.position,
+	             std::nullopt,
+	             part.falling};
+	if (!part.falling)
+	{
+		for (const auto &explosion : explosions)
+		{
+			if (explosion->locationsVisited.count(cell))
+			{
+				broken.blast = explosion->getPosition();
+			}
+		}
+	}
+	breaks.push_back(std::move(broken));
+	if (breaks.size() > KEPT)
+	{
+		breaks.pop_front();
+	}
+}
+
 sp<Doodad> Battle::placeDoodad(StateRef<DoodadType> type, Vec3<float> position)
 {
 	auto doodad = mksp<Doodad>(position, type);

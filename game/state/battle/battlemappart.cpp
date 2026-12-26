@@ -53,6 +53,7 @@ void BattleMapPart::die(GameState &state, bool explosive, bool violently)
 		}
 	}
 
+	state.current_battle->recordBreak(state, *this);
 	bool mustCheckForObjective = type->missionObjective;
 	const bool wasIndependent = type->independent_structure;
 
