@@ -94,9 +94,9 @@ STAGE_FORMS = {
 #   ack    -- control that acknowledges a purely informational screen
 #   select -- rows to select in the embedded agent/vehicle assignment list before acting
 RESPONSES = {
-    # Alien incident at a building: send agents + a craft to investigate (this is what spawns
-    # the tactical mission).
-    "AlertScreen":            {"act": "BUTTON_EXTERMINATE", "ack": "BUTTON_QUIT", "select": True},
+    # Alien incident at a building: note it and close. This screen sends whoever is on foot;
+    # raid_infiltrated_building flies the whole crewed squad there instead.
+    "AlertScreen":            {"act": "BUTTON_QUIT", "ack": "BUTTON_QUIT", "select": False},
     # Our base is under attack -- proceed into the defence battle.
     "BaseDefenseScreen":      {"act": "BUTTON_QUIT", "ack": "BUTTON_QUIT", "select": False},
     # Leave buildings alone. Investigating one and finding no aliens costs the owner
@@ -1378,51 +1378,31 @@ class Driver:
             st = self.status()
         return st
 
-    def select_armed_squad(self, st: Status, want: int = 6) -> int:
-        """Select soldiers who can fight in an alert or building screen; returns how many.
+    def select_armed_squad(self, st: Status, want: int | None = None) -> int:
+        """Select soldiers who can fight on a building's screen; returns how many.
 
-        BUTTON_EXTERMINATE refuses outright with nobody selected, and with the wrong people
-        selected it sends them to die. The two screens differ in who actually goes:
-
-        * AlertScreen sends each selected craft, and the investigation then takes EVERY soldier
-          aboard the craft at the building, selected or not (CityView's CommenceInvestigation).
-          So a craft is sent only if nobody aboard is unarmed; otherwise armed soldiers go on
-          foot.
-        * BuildingScreen starts the battle with exactly the selected soldiers, so selecting the
-          armed ones is enough.
-
-        This used to click the first six rows and the first craft by pixel offset, whoever they
-        were. Rows now come from the screen's own harness detail, which says where each is drawn
-        and whether its soldier carries a weapon.
+        BUTTON_EXTERMINATE refuses outright with nobody selected, and starts the battle with
+        exactly the soldiers selected, so an unarmed one would be sent to die.
         """
-        soldiers = [r for r in assignment_rows(st, "soldier_rows") if len(r) >= 7 and r[3] == 1]
-        armed = [r for r in soldiers if r[6] == 1]
+        want = want or MAX_SQUAD
 
         def selected() -> int:
             return detail_int(self.status().detail, "selected_agents") or 0
 
-        def click_rows(rows) -> int:
-            count = selected()
-            for x, y, *_ in rows:
-                if count >= want:
-                    break
-                self.h.click_xy(x, y)
+        clicked: set[int] = set()
+        for _ in range(8):
+            rows = [r for r in assignment_rows(self.status(), "soldier_rows") if len(r) >= 7]
+            left = [i for i, r in enumerate(rows) if r[6] == 1 and i not in clicked]
+            if not left or selected() >= want:
+                break
+            shown = [i for i in left if rows[i][3] == 1]
+            for i in shown[:want - selected()]:
+                self.h.click_xy(*rows[i][:2])
+                clicked.add(i)
                 time.sleep(0.1)
-                count = selected()
-            return count
-
-        if st.stage == "AlertScreen":
-            craft = [r for r in assignment_rows(st, "boarding")
-                     if len(r) >= 9 and r[4] == 1 and r[5] == 1 and r[7] > 0 and r[8] == 0]
-            if craft:
-                best = max(craft, key=lambda r: r[7])
-                self.h.click_xy(best[0], best[1])
-                time.sleep(0.15)
-                count = click_rows([r for r in armed if r[2] == 1 and r[5] == best[6]])
-                if count:
-                    return count
-            return click_rows([r for r in armed if r[2] == 0])
-        return click_rows(armed)
+            if not shown and not scroll_assignment(self, rows[left[0]][1]):
+                break
+        return selected()
 
     def note_alert(self, st: Status) -> None:
         """Remember a building an alert has just named.
@@ -1468,11 +1448,8 @@ class Driver:
     def respond_to_event(self, st: Status) -> bool:
         """Engage with an interrupting screen. Returns True if we acted on it."""
         if st.stage == "AlertScreen":
-            # Remember the incident, then answer it from this screen through RESPONSES below:
-            # armed soldiers only (select_armed_squad), or acknowledge if none is free. Quitting
-            # to raid from the target's BuildingScreen instead could not work -- that screen lists
-            # only soldiers already at the building -- and ended every incident in "No Agents
-            # Selected".
+            # Remember the incident; RESPONSES only acknowledges it, and raid_infiltrated_building
+            # flies the crewed squad there.
             self.note_alert(st)
         if st.stage == "MessageBox":
             # A MessageBox is not always an acknowledgement. YesNoCancel boxes -- RecruitScreen's
@@ -2164,6 +2141,11 @@ def soldiers_at_building(d: Driver, building_id: str) -> int:
     return int(reply.get("soldiers", "-1") or -1)
 
 
+def squad_wanted(d: Driver, building_id: str) -> int:
+    """Fewest armed soldiers worth sending in there."""
+    return MIN_SQUAD if building_id in d.base_threats else driver_strategy(d)["min_squad"]
+
+
 def send_raid_squad(d: Driver, building_id: str, where: str) -> str:
     """Fly a crewed transport to a building; the raid itself runs once the squad has landed.
 
@@ -2190,6 +2172,10 @@ def send_raid_squad(d: Driver, building_id: str, where: str) -> str:
     if not fleet:
         return "no-armed-transport"
     idx, flags = max(fleet, key=lambda c: fighters(c[1]))
+    wanted = squad_wanted(d, building_id)
+    if fighters(flags) < wanted:
+        d.say(f"  [raid] {fighters(flags)} armed soldier(s) aboard, {wanted} wanted; staying home")
+        return "squad-too-small"
     if not select_craft(d, flags.get("id", str(idx))):
         return "transport-not-selectable"
     info = d.h.gs(f"centre_on_building {building_id}")
@@ -2229,7 +2215,7 @@ def detail_int(detail: str | None, field: str) -> int | None:
 
 
 # A raid is not started against more than this many aliens per armed soldier available.
-RAID_MAX_ODDS = 3
+RAID_MAX_ODDS = 2
 
 
 def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
@@ -2313,7 +2299,7 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
     d.say(f"  [raid] clearing {where}"
           + (f" ({crew_here} aliens)" if crew_here else ""))
     building_id = info.get("building")
-    if building_id and soldiers_at_building(d, building_id) == 0:
+    if building_id and 0 <= soldiers_at_building(d, building_id) < squad_wanted(d, building_id):
         return send_raid_squad(d, building_id, where)
     d.raid_en_route = None
 
@@ -4046,9 +4032,14 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0,
             if mission_type == "base_defense":
                 d.say("[battle] BASE DEFENCE - no withdrawal; losing the base ends the campaign")
             d.shot("battle_start")
+            d.say(f"[battle] {b}")
+            if not policy:
+                from oa_command import command_battle
+                reason = command_battle(d, mission_type, started_with, t0 + budget_s)
+                d.say(f"[battle] command ended: {reason}")
+                continue
             d.click_id("BUTTON_SPEED3", st)      # fastest real-time battle speed
             time.sleep(0.5)
-            d.say(f"[battle] {b}")
 
         # Select the squad, then advance it. BattleView binds no number keys at all -- SDLK_1 is
         # simply not handled -- so the old d.h.key("1") did nothing whatsoever and the squad
@@ -5079,7 +5070,7 @@ def buy_named(d: Driver, wanted: list | dict, qty: int = 8, category: str = "BUT
 # Fewest soldiers worth flying a mission with -- so also the fewest seats a craft needs to count
 # as a troop transport at all -- and the most one craft is asked to carry.
 MIN_SQUAD = 4
-MAX_SQUAD = 6
+MAX_SQUAD = 12
 
 
 @dataclass(frozen=True)
@@ -5143,12 +5134,11 @@ def rank_transports(fleet: list[Craft], want: int = MAX_SQUAD,
 def squad_size(soldiers: int, pax: int, garrison: int = 4) -> tuple[int, int]:
     """(soldiers to put aboard a craft with `pax` seats, soldiers held back at the base).
 
-    Aliens attack the BASE, so a garrison stays; but the reserve scales with the roster, because a
-    flat reserve of four means a campaign with four soldiers never flies a mission, and at least
-    one soldier always goes. The squad is then capped by the seats: asking for six on a four-seater
-    seats four and leaves two standing on the pad.
+    A strong squad comes first and the garrison is whoever is left over: splitting ten soldiers
+    six and four lost both halves in turn, and clearing buildings is what prevents base attacks.
+    The squad is then capped by the seats.
     """
-    held = min(max(0, garrison), soldiers // 2) if soldiers > 1 else 0
+    held = min(max(0, garrison), max(0, soldiers - 8))
     spare = max(0, min(MAX_SQUAD, soldiers - held))
     return max(0, min(spare, pax)), held
 
@@ -5249,6 +5239,20 @@ def assignment_rows(st: Status, field: str) -> list[tuple[int, ...]]:
     return rows
 
 
+def scroll_assignment(d: Driver, y: int) -> bool:
+    """Scroll the soldier list so the row drawn at screen height y comes to its middle."""
+    viewport = d.live_rect("AGENT_SELECT_BOX")
+    reply = d.h.send("control AGENT_SELECT_SCROLL get")
+    scroll = dict(p.split("=", 1) for p in reply.split() if "=" in p)
+    if not viewport or "max" not in scroll:
+        return False
+    value = int(scroll.get("value", "0")) + y - (viewport["y"] + viewport["h"] // 2)
+    value = max(int(scroll.get("min", "0")), min(int(scroll["max"]), value))
+    d.h.send(f"control AGENT_SELECT_SCROLL set {value}")
+    time.sleep(0.25)
+    return True
+
+
 def crew_transport(d: Driver, garrison: int | None = None) -> int:
     """Board a capacity-ranked flyer using resolved UI rows and verify every drop via gs.
 
@@ -5266,7 +5270,7 @@ def crew_transport(d: Driver, garrison: int | None = None) -> int:
     ranked = rank_transports(fleet, MAX_SQUAD, failures)
     if gate:
         ranked = [c for c in ranked if c.shifter]
-    elif not ranked and buy_troop_transport(d, fleet):
+    elif not ranked and not _flying_crewed(d) and buy_troop_transport(d, fleet):
         fleet = _fleet(d)
         ranked = rank_transports(fleet, MAX_SQUAD, failures)
     if not ranked:
@@ -5294,18 +5298,6 @@ def crew_transport(d: Driver, garrison: int | None = None) -> int:
                      if len(r) >= 7 and r[6] == best.idx and r[5] == 1
                      and r[3] >= take and (not gate or r[2] == 1)), None)
 
-    def scroll_to(y: int) -> bool:
-        viewport = d.live_rect("AGENT_SELECT_BOX")
-        reply = d.h.send("control AGENT_SELECT_SCROLL get")
-        scroll = dict(p.split("=", 1) for p in reply.split() if "=" in p)
-        if not viewport or "max" not in scroll:
-            return False
-        value = int(scroll.get("value", "0")) + y - (viewport["y"] + viewport["h"] // 2)
-        value = max(int(scroll.get("min", "0")), min(int(scroll["max"]), value))
-        d.h.send(f"control AGENT_SELECT_SCROLL set {value}")
-        time.sleep(0.25)
-        return True
-
     aboard = best.crew
     attempted: set[int] = set()
     try:
@@ -5328,7 +5320,7 @@ def crew_transport(d: Driver, garrison: int | None = None) -> int:
             source = rows[0][5]
             group = rows[0][4]
             if rows[0][3] == 0:
-                if not scroll_to(rows[0][1]):
+                if not scroll_assignment(d, rows[0][1]):
                     break
                 rows = [r for r in assignment_rows(d.status(), "soldier_rows")
                         if len(r) >= 6 and r[5] == source and r[4] == group]
@@ -5358,7 +5350,7 @@ def crew_transport(d: Driver, garrison: int | None = None) -> int:
                 if target is None:
                     break
                 if target[4] == 0:
-                    if not scroll_to(target[1]):
+                    if not scroll_assignment(d, target[1]):
                         break
                     target = target_row(d.status())
                     if target is None or target[4] == 0:

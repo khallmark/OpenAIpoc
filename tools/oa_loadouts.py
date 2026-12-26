@@ -12,6 +12,8 @@ import math
 ARMOR_SLOTS = ("Body", "Legs", "Helmet", "LeftArm", "RightArm")
 HANDS = {"RightHand", "LeftHand"}
 RESERVE = 40000
+TYPICAL_ARMOR = 12
+OBJECTIVE_DAMAGE = 100      # breaks a constitution-82 objective tile at the damage roll's middle
 
 
 def rows(detail: str) -> list[dict]:
@@ -89,7 +91,9 @@ def weapon_rank(gun: dict, payload: dict, role: str, mission: str,
     by the battle policy (campaign-plan 12.2). Structural damage uses terrain modifiers.
     """
     factors = [payload["modifiers"][e] for e in enemies if e in payload["modifiers"]]
-    damage = payload["damage"] * (sum(factors) / len(factors) / 100 if factors else 1)
+    # Armor takes its value off every hit, so many light hits are worth less than a few heavy ones.
+    damage = max(1, payload["damage"] * (sum(factors) / len(factors) / 100 if factors else 1)
+                 - TYPICAL_ARMOR)
     efficiency = damage * max(1, payload["accuracy"]) / max(1, payload["fire_ticks"])
     weight = max(1, gun["weight"] + (payload["weight"] if payload is not gun else 0))
     toxin = payload["damage_type"] in ("DAMAGETYPE_TOXIN_B", "DAMAGETYPE_TOXIN_C")
@@ -191,9 +195,6 @@ def plan_loadouts(catalog: dict[str, dict], roster: list[dict], mission: str,
                 # Supply margin is policy: two spare clips normally; five in the dimension,
                 # with one more on the two highest difficulties (10.3, 14).
                 plan.clips = (6 if mission == "alien_dimension" else 3) + int(difficulty >= 3)
-            if mission == "alien_dimension" and role != "heavy" and payload["damage_type"] not in (
-                    "DAMAGETYPE_TOXIN_B", "DAMAGETYPE_TOXIN_C"):
-                plan.gaps.append("alien dimension requires researched Toxin B or C and a Toxigun")
         else:
             plan.gaps.append("no researched firearm with matching ammunition available")
         def extra(kind, count=1, damage_type="", preferred=""):
@@ -213,10 +214,16 @@ def plan_loadouts(catalog: dict[str, dict], roster: list[dict], mission: str,
         if role == "assault":
             extra("Grenade", 2, "DAMAGETYPE_EXPLOSIVE")
         if mission == "alien_dimension":
-            # 10.3: mines for objectives, Devastator for walls, toxin for aliens.
-            extra("Grenade", 2, "DAMAGETYPE_EXPLOSIVE", "AEQUIPMENTTYPE_VORTEX_MINE")
-            if "AEQUIPMENTTYPE_VORTEX_MINE" not in plan.extras:
-                plan.gaps.append("alien dimension objective kit needs researched Vortex Mines")
+            # 10.3: mines for objectives, Devastator for walls, toxin for aliens. Every objective
+            # tile has constitution 82, which a Marsec High Explosive also breaks.
+            breakers = [e for e in choices if e["kind"] == "Grenade" and
+                        e["damage_type"] == "DAMAGETYPE_EXPLOSIVE" and
+                        e["damage"] >= OBJECTIVE_DAMAGE]
+            if breakers:
+                plan.extras[max(breakers, key=lambda e: e["damage"])["id"]] += 2
+            else:
+                plan.gaps.append("alien dimension objective kit needs Marsec High Explosive "
+                                 "or Vortex Mines")
         elif role in ("assault", "support"):
             stunners = [e for e in choices if e["kind"] == "Weapon" and
                         e["damage_type"] == "DAMAGETYPE_STUN" and e["recharge"] > 0]
