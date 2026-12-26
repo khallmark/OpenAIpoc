@@ -12,7 +12,7 @@ struct CityInput
 {
 	std::vector<OACityTile> tiles;
 	std::vector<int32_t> lots, layout;
-	// The Alien Dimension's layout before any damage. Empty for the human city.
+	// The layout before any damage.
 	std::vector<int32_t> untouched;
 	// 100 x 100. The building that each tile belongs to, from 1, or zero. What stood there
 	// still counts after it falls. Towers of one lot that nothing joins are separate. A stretch

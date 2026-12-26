@@ -1853,6 +1853,11 @@ CityView::~CityView()
 	// correct for the "Abandon Game" case too: the stack becomes MainMenu, nothing re-registers,
 	// and the stale handler simply forwards. The cost is one delegation hop per dead view.
 	harnessAlive.reset();
+	// They ask this view. Another one of the same game sets its own with its next picture.
+	for (auto &[id, city] : state->cities)
+	{
+		city->outside = nullptr;
+	}
 }
 
 void CityView::begin()
@@ -4688,6 +4693,16 @@ bool CityView::handleMouseDown(Event *e)
 			if (!vehicle && !scenery && !portal)
 			{
 				position = projectile->position;
+			}
+		}
+
+		if (selectionState == CitySelectionState::ManualControl &&
+		    buttonPressed == Event::MouseButton::Left && !vehicle && !projectile)
+		{
+			if (const auto land = landAt({e->mouse().X, e->mouse().Y}, collision))
+			{
+				orderFire(*land);
+				return true;
 			}
 		}
 

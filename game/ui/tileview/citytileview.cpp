@@ -20,6 +20,7 @@
 #include "game/state/shared/agent.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
+#include "game/state/tilemap/collision.h"
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include <algorithm>
@@ -153,6 +154,24 @@ bool CityTileView::sceneKey(int key, bool down)
 			return true;
 	}
 	return false;
+}
+
+std::optional<Vec3<float>> CityTileView::landAt(Vec2<float> screen, const Collision &seen) const
+{
+	const auto &outside = state.current_city->outside;
+	if (!outside || (seen && (seen.obj->getType() != TileObject::Type::Scenery ||
+	                          !tilePlugin->bare(Vec3<int>(seen.obj->getPosition())))))
+		return {};
+	// Some ruins are higher than the map.
+	const auto local = screen - this->viewOffset();
+	Vec3<float> at;
+	const auto struck =
+	    outside(this->screenToTileCoords(local, 40), this->screenToTileCoords(local, 1), 0, at);
+	if (struck == City::Struck::Nothing || (seen && struck == City::Struck::Ground))
+		return {};
+	// Shots end at the top of the map, so aim lower at the same ruin.
+	at.z = std::min(at.z, map.size.z - 0.5f);
+	return at;
 }
 
 void CityTileView::applyOrbit()
@@ -462,6 +481,13 @@ void CityTileView::render()
 				                            sceneCount);
 				vehiclesDrawn = scene3d ? sceneCount.vehicles : 0;
 			}
+			// Shots meet the ruins only where they are to be seen.
+			if (!scene3d)
+				state.current_city->outside = nullptr;
+			else if (state.current_city.id == "CITYMAP_HUMAN")
+				state.current_city->outside =
+				    [this](Vec3<float> from, Vec3<float> to, int power, Vec3<float> &at)
+				{ return tilePlugin->strike(from, to, power, at); };
 			bool modeled = tilePlugin && !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&
 			               !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS && !DEBUG_SHOW_TUBES &&
 			               maxZDraw == map.size.z &&
@@ -720,6 +746,7 @@ void CityTileView::render()
 		break;
 		case TileViewMode::Strategy:
 		{
+			state.current_city->outside = nullptr;
 			r.setPalette(mod_day_palette[colorCurrent]);
 
 			// Params are: friendly, hostile, selected (0 = not, 1 = small, 2 = large)

@@ -1,4 +1,5 @@
 #include "game/ui/tileview/battlerenderer.h"
+#include "library/vec.h"
 #include "tests/test_helpers.h"
 #include <SDL_loadso.h>
 #include <chrono>
@@ -148,7 +149,7 @@ static bool checkScene(const char *path)
 	TEST_REQUIRE(entry, "Missing renderer ABI v2");
 	auto api = entry();
 	TEST_REQUIRE(api && api->frameSize == sizeof(OASceneFrame) &&
-	                 api->objectSize == sizeof(OASceneObject),
+	                 api->objectSize == sizeof(OASceneObject) && api->strike,
 	             "The module and the game disagree about the frame");
 
 	// Flat ground around one square model.
@@ -182,6 +183,7 @@ static bool checkScene(const char *path)
 	frame.dynamic = 1;
 	frame.hour = 12;
 	frame.dayPalette = frame.duskPalette = palette;
+	frame.untouched = layout.data();
 	OATileImage image{};
 	using namespace std::chrono_literals;
 	auto waitForScene = [&](void *view)
@@ -345,6 +347,119 @@ static bool checkScene(const char *path)
 			for (int z : {50, 84})
 				TEST_REQUIRE(red(1744, 1616, z), "The hill is missing at height {0} of 88", z);
 		}
+	}
+	// The real ruins of Toronto, which lie beside the module. Shots at the foot of the highest one
+	// near the city bring it down, and it is down as well in a game that starts from these hits.
+	const auto toronto = std::filesystem::path(path).parent_path() / "toronto.bin";
+	if (std::filesystem::exists(toronto))
+	{
+		std::filesystem::copy_file(toronto, folder / "toronto.bin");
+		const auto create = [&]
+		{
+			return std::unique_ptr<void, decltype(api->destroy)>(
+			    api->create(folder.string().c_str()), api->destroy);
+		};
+		// The game keeps them in tiles, and gives them back from those.
+		const Vec3<float> tile{32, 32, 16}, border{20, 20, 1};
+		std::vector<OARuinHit> hits;
+		bool exact = true;
+		const auto strike =
+		    [&](void *view, Vec3<float> from, Vec3<float> to, float power, Vec3<float> &at)
+		{
+			const int struck = api->strike(view, &from.x, &to.x, power, &at.x);
+			if (power > 0 && struck >= OA_STRUCK_RUIN)
+			{
+				const Vec3<float> kept = at / tile + border, back = (kept - border) * tile;
+				hits.push_back({{back.x, back.y, back.z}, power});
+				exact &= back == at;
+			}
+			return struck;
+		};
+		// How high the ruins are at a place.
+		const auto height = [&](void *view, float x, float y)
+		{
+			Vec3<float> at{x, y, 0};
+			return strike(view, {x, y, 900}, {x, y, 0}, 0, at) == OA_STRUCK_RUIN ? at.z : 0;
+		};
+		auto view = create();
+		TEST_REQUIRE(view && waitForScene(view.get()), "Expected a city among ruins");
+		Vec3<float> top{0, 0, 0};
+		for (float y = 3300; y < 4200; y += 20)
+			for (float x = 0; x < 3200; x += 20)
+				if (const float z = height(view.get(), x, y); z > top.z)
+					top = {x, y, z};
+		TEST_REQUIRE(top.z > 100, "Expected a tower south of the city, not {0} units", top.z);
+		frame.center[0] = top.x;
+		frame.center[1] = top.y;
+		frame.center[2] = top.z / 2;
+		frame.pitch = 30;
+		frame.scale = 1;
+		const auto draw = [&](void *view)
+		{
+			std::vector<uint8_t> copy;
+			if (api->scene(view, &frame, &image))
+				copy.assign(image.rgba, image.rgba + image.width * image.height * 4);
+			return copy;
+		};
+		// The part of the pixels that differ.
+		const auto differ = [](const std::vector<uint8_t> &a, const std::vector<uint8_t> &b)
+		{
+			if (a.empty() || a.size() != b.size())
+				return 1.;
+			int count = 0;
+			for (size_t i = 0; i < a.size(); i += 4)
+				count += std::abs(a[i] - b[i]) + std::abs(a[i + 1] - b[i + 1]) +
+				             std::abs(a[i + 2] - b[i + 2]) >
+				         30;
+			return count * 4. / double(a.size());
+		};
+		const auto whole = draw(view.get());
+		Vec3<float> at;
+		TEST_REQUIRE(strike(view.get(), {top.x, top.y, top.z + 60}, {0, top.y, top.z + 60}, 80,
+		                    at) == OA_STRUCK_NOTHING &&
+		                 height(view.get(), top.x, top.y) == top.z,
+		             "A shot over the ruins must not touch them");
+		const float foot = 16 + (top.z - 16) / 3;
+		bool collapsed = false;
+		for (int i = 0; i < 60 && !collapsed; i++)
+		{
+			const float aside = float(i % 5 - 2) * 12;
+			collapsed =
+			    strike(view.get(), {top.x + aside, top.y - 150.3f, foot + .7f},
+			           {top.x + aside + .1f, top.y + 150, foot}, 80, at) == OA_STRUCK_COLLAPSE &&
+			    height(view.get(), top.x, top.y) < top.z / 2;
+		}
+		TEST_REQUIRE(collapsed, "{0} hits did not bring the tower down", hits.size());
+		TEST_REQUIRE(exact, "The game's units must keep the exact place of a hit");
+
+		// Damaged ground at the edge of the city looks like bare land. It is no new room for ruins.
+		const auto untouched = layout;
+		frame.untouched = untouched.data();
+		std::fill_n(layout.begin() + 9700, 300, 169);
+		frame.ruinHits = hits.data();
+		frame.ruinHitCount = int(hits.size());
+		auto later = create();
+		TEST_REQUIRE(later && waitForScene(later.get()), "Expected the city among broken ruins");
+		for (float y = top.y - 200; y <= top.y + 200; y += 5)
+			for (float x = top.x - 200; x <= top.x + 200; x += 5)
+				TEST_REQUIRE(height(view.get(), x, y) == height(later.get(), x, y),
+				             "The same hits left other ruins at {0}, {1}", x, y);
+		// The view that saw it fall ends with the same picture.
+		const auto broken = draw(later.get());
+		later.reset();
+		TEST_REQUIRE(differ(whole, broken) > .01, "The picture does not show the collapse");
+		const auto deadline = std::chrono::steady_clock::now() + 60s;
+		double left = 1;
+		while ((left = differ(draw(view.get()), broken)) > .001)
+		{
+			TEST_REQUIRE(std::chrono::steady_clock::now() < deadline,
+			             "The ruins fell to another picture: {0} of it differs", left);
+			frame.seconds += .05;
+			std::this_thread::sleep_for(20ms);
+		}
+		frame.untouched = layout.data();
+		frame.ruinHits = nullptr;
+		frame.ruinHitCount = 0;
 	}
 	std::filesystem::remove(folder / "models.dat");
 	{

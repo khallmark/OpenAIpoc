@@ -4,6 +4,7 @@
 #include "game/ui/tileview/tileview.h"
 #include "library/sp.h"
 #include "library/vec.h"
+#include <optional>
 
 namespace OpenApoc
 {
@@ -79,6 +80,9 @@ class CityTileView : public TileView
 	// The same also on pause or when it waits, and the view may move away. Nothing may hide it in
 	// the 3D view.
 	sp<Vehicle> subject;
+	// The place that this point of the screen shows outside the city or on a ruin, if nothing of
+	// the city that `seen` found there is in front or shows through.
+	std::optional<Vec3<float>> landAt(Vec2<float> screen, const Collision &seen) const;
 
   private:
 	// Input for the 3D view, applied when the next frame is drawn.
