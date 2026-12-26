@@ -278,10 +278,16 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
 - The material `ink-26` is colour 26 of the game's palette. The paint is laid on
   from the player's own data, so the colour in the file is only a preview.
 - The numbers in `port-wall-484` and `port-dish-497` are the original map part each one stands for.
-- `COLOR_0` is the fixed light of a face, in grey. Its first corner counts.
+- Any other material names a picture that the code lays on from the player's own data, because the
+  original art stays out of Git. `tile` is the original picture of the part itself, 65 by 49 texels.
+  `TEXCOORD_0` is the place in the picture, with 256 texels to 1. To see it in Blender, put the
+  picture in the top left corner of an image of 256 by 256.
+- `COLOR_0` is the fixed light of a face, in grey. Its first corner counts. A face that is
+  brighter than white has an alpha below 1: its light is the grey divided by the alpha.
 - Two triangles that follow each other and share the first and last corner of the
   first one are one quad. Indices and `COLOR_0` have 16 bits, and nothing is
-  interleaved, as Blender exports them.
+  interleaved, as Blender exports them. Choose **Active Vertex Color** in the exporter. A
+  bent quad comes back from Blender as two triangles, which draws the same.
 - An end stops 0.05 inside the outline, because a shared edge shows from outside as
   a dark line. A rim behind the sides closes that gap, and the foot of each end
   reaches 0.1 into the storey below.

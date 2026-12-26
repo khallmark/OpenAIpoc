@@ -138,12 +138,16 @@ function model({shadows=false}={}){
  }
  return {vertices,quad,frustum};
 }
-// A shape from the City's GLB models, by its name there.
+// A shape from the City's GLB models, by its name there. `pictures` has a function for each
+// picture in its materials, from a place in the picture to one in the atlas.
 const parts=cityParts(CITY_MODELS.map(data=>Uint8Array.from(atob(data),c=>c.charCodeAt(0))));
-function authored(name){
+function authored(name,pictures={}){
  if(!parts.has(name))throw Error(`The City's GLB models have no ${name}`);
  const part=model();
- for(const {corners,ink,light} of parts.get(name))part.quad(...corners,ink,light);
+ for(const {corners,ink,light,picture,uv} of parts.get(name)){
+  if(picture&&!pictures[picture])throw Error(`${name} needs the picture ${picture}`);
+  part.quad(...corners,picture?uv.map(at=>pictures[picture](...at)):ink,light);
+ }
  return part;
 }
 function place(shape,p,k=0,levels=1,radius=24){

@@ -79,10 +79,19 @@ foreach(file IN LISTS models)
 		foreach(j RANGE ${final})
 			get(slot meshes ${mesh} primitives ${j} material)
 			get(material materials ${slot} name)
-			if(NOT material MATCHES "^ink-([0-9]+)$" OR CMAKE_MATCH_1 GREATER 255)
-				message(FATAL_ERROR "City model ${file}: ${name} has the material ${material}, not ink-0 to ink-255")
+			# Either one colour of the palette, or a picture that the caller of authored() lays on.
+			set(ink -1)
+			set(picture "")
+			set(places 0)
+			if(material MATCHES "^ink-([0-9]+)$" AND CMAKE_MATCH_1 LESS 256)
+				set(ink ${CMAKE_MATCH_1})
+			elseif(material MATCHES "^[a-z]+$")
+				set(picture ${material})
+				get(places meshes ${mesh} primitives ${j} attributes TEXCOORD_0)
+				locate(places count ${places} VEC2 5126)
+			else()
+				message(FATAL_ERROR "City model ${file}: ${name} has the material ${material}, not ink-0 to ink-255 or a picture")
 			endif()
-			set(ink ${CMAKE_MATCH_1})
 			get(points meshes ${mesh} primitives ${j} attributes POSITION)
 			get(light meshes ${mesh} primitives ${j} attributes COLOR_0)
 			get(indices meshes ${mesh} primitives ${j} indices)
@@ -90,7 +99,7 @@ foreach(file IN LISTS models)
 			locate(light count ${light} VEC4 5123)
 			locate(indices count ${indices} SCALAR 5123)
 			string(APPEND parts
-				"\t{\"${name}\", cityModel${number}, ${ink}, ${points}, ${light}, ${indices}, ${count}},\n")
+				"\t{\"${name}\", \"${picture}\", cityModel${number}, ${ink}, ${points}, ${places}, ${light}, ${indices}, ${count}},\n")
 		endforeach()
 	endforeach()
 	math(EXPR number "${number}+1")
@@ -99,9 +108,9 @@ endforeach()
 file(WRITE "${OUTPUT}" "// Written by cmake/CityModels.cmake. Offsets are in bytes from the start of the file.
 ${arrays}constexpr struct
 {
-	const char *name;
+	const char *name, *picture;
 	const unsigned char *file;
-	int ink, points, light, indices, count;
+	int ink, points, places, light, indices, count;
 } cityParts[] = {
 ${parts}};
 ")

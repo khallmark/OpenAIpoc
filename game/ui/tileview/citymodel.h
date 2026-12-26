@@ -78,8 +78,11 @@ struct Model
 		frustum(x, y, w, z, X, Y, W, Z, {side, side, side, side}, cap);
 	}
 };
-// A shape from the City's GLB models, by its name there. See cmake/CityModels.cmake.
-sp<Model> authored(const std::string &name);
+// A shape from the City's GLB models, by its name there. See cmake/CityModels.cmake. Each picture
+// in its materials needs a function from a place in the picture to one in the atlas.
+using Pictures = std::map<std::string, std::function<UV(double, double)>>;
+sp<Model> authored(const std::string &name, const Pictures &pictures = {});
+bool hasAuthored(const std::string &name);
 UV paint(int t, double x, double y, double z);
 Paint elevation(int t, int k);
 void extrusion(Model &m, double x, double X, const std::vector<UV> &profile,
