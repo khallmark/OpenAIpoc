@@ -13,32 +13,6 @@ void post(Model &m, double r, double lo, double hi)
 		m.quad(point(i, lo), point(i + 1, lo), point(i + 1, hi), point(i, hi), metal[i]);
 }
 
-void catwalk(Model &m, Sheet deck, int k)
-{
-	double w = k ? 8 : 6;
-	auto at = [&](double u, double v, double z) { return rotate(u, v, z, k); };
-	m.quad(at(-16, -w, 3), at(16, -w, 3), at(16, w, 3), at(-16, w, 3),
-	       [&](double x, double y, double) { return deck(32 + x - y, 29 + (x + y) / 2); });
-	m.quad(at(-16, -w, 0), at(16, -w, 0), at(16, w, 0), at(-16, w, 0), 87);
-	for (double v : {-w, w})
-	{
-		m.quad(at(-16, v, 0), at(16, v, 0), at(16, v, 3), at(-16, v, 3), k ? 147 : 195);
-		for (double u : {-15.6, 15.6})
-		{
-			auto p = at(u, v, 0);
-			m.frustum(p.x, p.y, .42, 0, p.x, p.y, .42, 11, {87, 147, 195, 86}, 195);
-		}
-		auto h = [](double u) { return 6 + 5 * u * u / 256; };
-		for (int u = -16; u < 16; u += 4)
-		{
-			int a = u + 4;
-			m.quad(at(u, v, h(u)), at(a, v, h(a)), at(a, v, h(a) - .6), at(u, v, h(u) - .6), 87);
-			m.quad(at(u, v - .32, h(u)), at(a, v - .32, h(a)), at(a, v + .32, h(a)),
-			       at(u, v + .32, h(u)), k ? 147 : 195);
-		}
-	}
-}
-
 // The tubes, their junctions and the transfer towers are kits in city-tubes.glb. A tile still
 // has one shape, put together from the parts of its own connections.
 constexpr const char *sides[] = {"n", "e", "s", "w"};
@@ -80,9 +54,10 @@ void Builder::transit()
 		return mask;
 	};
 	auto skin = stack({90, 89, 88});
-	sp<Model> walks[] = {mksp<Model>(), mksp<Model>()};
+	// The open suspension walks of the industrial district.
+	sp<Model> walks[2];
 	for (int i : {0, 1})
-		catwalk(*walks[i], stack({209 + i}), i);
+		walks[i] = authored("catwalk-" + std::to_string(209 + i), {{"tile", stack({209 + i})}});
 	std::map<int, sp<Model>> stations, tracks, posts;
 	for (int p = 0; p < 100000; p++)
 	{
