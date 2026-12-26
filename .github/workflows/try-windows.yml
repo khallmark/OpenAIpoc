@@ -45,7 +45,7 @@ jobs:
       - name: Play
         shell: bash
         run: |
-          export REPO="$PWD" PKG="$PWD/pkg/OpenApoc-Windows" OA_TARGET_FPS=30; bad=0
+          here="$(pwd -W)"; export REPO="$here" PKG="$here/pkg/OpenApoc-Windows" OA_TARGET_FPS=30; bad=0
           for m in classic live3d; do
             python tools/try_play.py $m out/$m > $m.log 2>&1 || bad=1
             cat $m.log
