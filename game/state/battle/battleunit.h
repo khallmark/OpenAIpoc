@@ -451,7 +451,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	bool hasLineToUnit(const sp<BattleUnit> unit, bool useLOS = false) const;
 	// Clear LOF means no friendly fire and no map part in between
 	// Clear LOS means nothing in between
-	bool hasLineToPosition(Vec3<float> targetPosition, bool useLOS = false) const;
+	bool hasLineToPosition(Vec3<float> targetPosition, bool useLOS = false,
+	                       const sp<BattleUnit> target = nullptr) const;
 
 	// Psi
 	// Mind Shield, TACP FUN_00066474 (B3-G1-wounds-gadgets.md): while a shield is held in either
