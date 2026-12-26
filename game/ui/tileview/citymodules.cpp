@@ -1,12 +1,42 @@
 #include "game/ui/tileview/citymesh.h"
 #include <algorithm>
+#include <iterator>
 
 namespace OpenApoc::City3D
 {
 void Builder::modules()
 {
+	// The city wall is smooth steel, not mottled like the stone in the same greys. Read
+	// down its side in the original: a dark lip, a white shine below the cap, then
+	// ever darker to the foot. A row is a quarter of a level.
+	constexpr int shine[] = {22, 22, 22, 21, 21,  20,  18,  17,  16,  16, 16, 16, 16, 16,
+	                         16, 17, 18, 19, 20,  21,  21,  21,  22,  22, 22, 22, 22, 22,
+	                         22, 23, 23, 23, 23,  23,  23,  24,  24,  24, 24, 24, 24, 25,
+	                         25, 25, 25, 25, 25,  26,  26,  26,  26,  26, 27, 27, 27, 27,
+	                         27, 27, 27, 27, 147, 147, 147, 147, 147, 147};
+	constexpr int rows = std::size(shine);
+	const auto sheen = sheet(16, rows + 12, 8);
+	for (int y = 0; y < sheen.h; y++)
+		for (int x = 0; x < sheen.w; x++)
+			pixel(sheen.x + x, sheen.y + y) = shine[clamp(y - 6, 0, rows - 1)];
+	const auto steel = [&](Model &model)
+	{
+		for (auto &q : model.quads)
+		{
+			double low = q.points[0].z;
+			for (auto &p : q.points)
+				low = std::min(low, double(p.z));
+			// Leave the red line and the groove around it.
+			if (q.index < 20 || q.index > 27 || (low > 13.4 && low < 13.9))
+				continue;
+			for (int i = 0; i < 4; i++)
+				q.uv[i] = sheen(8, 6.5 + 4 * (14 - q.points[i].z));
+			q.index = -1;
+		}
+	};
 	// The rounded side faces +X. Its shell shows the two rear views of the original.
 	auto vent = authored("wall-straight-outer-top");
+	steel(*vent);
 	append(*vent, *authored("wall-vent", {{"ventsouth", stack({132, 126, 122})},
 	                                      {"ventnorth", stack({133, 127, 123})}}));
 	clad(*vent);
@@ -29,6 +59,7 @@ void Builder::modules()
 			             (inside ? "-inner" : "-outer") + (top ? "-top" : "-lower"));
 			if (top)
 				m->wall = bend ? Model::Wall::Bent : Model::Wall::Straight;
+			steel(*m);
 			clad(*m);
 		}
 		place(m, p, rotation[(t - 110) % 4]);
@@ -116,9 +147,10 @@ void Builder::modules()
 				auto a = c[i], b = c[(i + 1) % 4];
 				int sign = i == 0 || i == 3 ? -1 : 1;
 				if (a.z || b.z)
-					m->quad(
-					    a, b, {b.x, b.y, 0}, {a.x, a.y, 0}, [&](double x, double y, double z)
-					    { return tileUV(2, 32 + sign * (x - y), 32 + sign * (x + y) * .5 - z); });
+					m->quad(a, b, {b.x, b.y, 0}, {a.x, a.y, 0},
+					        [&](double x, double y, double z) {
+						        return tileUV(2, 32 + sign * (x - y), 32 + sign * (x + y) * .5 - z);
+					        });
 			}
 		}
 		place(m, p);

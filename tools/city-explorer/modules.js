@@ -162,8 +162,31 @@ function place(shape,p,k=0,levels=1,radius=24){
  return instance;
 }
 
+// The city wall is smooth steel, not mottled like the stone in the same greys. Read
+// down its side in the original: a dark lip, a white shine below the cap, then
+// ever darker to the foot. A row is a quarter of a level.
+const shine=[22,22,22,21,21,20,18,17,16,16,16,16,16,16,16,17,18,19,20,21,21,21,22,22,22,22,22,22,22,23,23,23,23,23,
+ 23,24,24,24,24,24,24,25,25,25,25,25,25,26,26,26,26,26,27,27,27,27,27,27,27,27,147,147,147,147,147,147];
+let steelSheet;
+function steel(shape){
+ if(!steelSheet){
+  const w=16,h=shine.length+12,image=new Uint8Array(w*h);
+  for(let y=0;y<h;y++)image.fill(shine[clamp(y-6,0,shine.length-1)],y*w,(y+1)*w);
+  steelSheet=sheet(image,w,h,8);
+ }
+ const v=shape.vertices;
+ for(let i=0;i<v.length;i+=48){
+  const ink=Math.floor(v[i+4]),z=[0,8,16,40].map(k=>v[i+k+2]);
+  // Leave the red line and the groove around it.
+  if(!v[i+6]||ink<20||ink>27||Math.min(...z)>13.4&&Math.min(...z)<13.9)continue;
+  for(let k=i;k<i+48;k+=8){
+   [v[k+4],v[k+5]]=steelSheet(8,6.5+4*(14-v[k+2]));v[k+6]=0;
+  }
+ }
+ return shape;
+}
 // The rounded side faces +X. Its shell shows the two rear views of the original.
-const vent=clad(append(authored('wall-straight-outer-top'),
+const vent=clad(append(steel(authored('wall-straight-outer-top')),
   authored('wall-vent',{ventsouth:stack(132,126,122),ventnorth:stack(133,127,123)}))),vents=[],walls=new Map();
 vent.wall='vent';
 for(let p=10000;p<layout.length;p++){
@@ -178,7 +201,7 @@ for(let p=10000;p<layout.length;p++){
  const bend=t<118,inside=t<114,top=!(layout[p+10000]>=110&&layout[p+10000]<=133);
  const k=bend?[2,3,1,0][(t-110)%4]:[2,3,1,0][t-118];
  const key=4*Number(bend)+2*Number(inside)+Number(top);
- if(!walls.has(key))walls.set(key,clad(authored(`wall-${bend?'bent':'straight'}-${inside?'inner':'outer'}-${top?'top':'lower'}`)));
+ if(!walls.has(key))walls.set(key,clad(steel(authored(`wall-${bend?'bent':'straight'}-${inside?'inner':'outer'}-${top?'top':'lower'}`))));
  if(top)walls.get(key).wall=bend?'bent':'straight';
  place(walls.get(key),p,k);
 }
