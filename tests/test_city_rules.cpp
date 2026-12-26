@@ -2109,6 +2109,180 @@ static bool test_militarized_from_org_type()
 	return true;
 }
 
+// UFO2P.EXE file 0xF4704: hostile organisations plan raids on whatever X-COM owns now, with the
+// odds at files 0x188E4C and 0x188E6A
+static bool test_raids_reach_bought_bases()
+{
+	auto &state = *g_state;
+	auto player = state.getPlayer();
+	const StateRef<City> city{&state, "CITYMAP_HUMAN"};
+	StateRef<Organisation> cult{&state, "ORG_CULT_OF_SIRIUS"};
+	StateRef<Organisation> megapol{&state, "ORG_MEGAPOL"};
+	const auto difficulty = state.difficulty;
+	const auto timer = state.organisation_raid_rules.nextRaidTimer;
+
+	// The Government sells one of its buildings
+	StateRef<Building> bought;
+	for (const auto &b : city->buildings)
+	{
+		if (b->owner == state.getGovernment() && !b->base)
+		{
+			bought = b;
+			break;
+		}
+	}
+	TEST_REQUIRE((bool)bought, "no Government building");
+	const int workforce = bought->currentWorkforce;
+	const int room = bought->maximumWorkforce;
+	bought->owner = player;
+	bought->updateWorkforce(state);
+	TEST_CHECK(bought->currentWorkforce == 0, "{0} civilians still work for X-COM",
+	           bought->currentWorkforce);
+
+	std::map<StateRef<Organisation>, std::map<StateRef<City>, std::list<Organisation::RaidMission>>>
+	    missionsBefore;
+	std::map<StateRef<Organisation>, std::map<StateRef<Organisation>, float>> relationsBefore;
+	for (auto &o : state.organisations)
+	{
+		const StateRef<Organisation> org{&state, o.first};
+		missionsBefore[org] = o.second->raid_missions;
+		relationsBefore[org] = o.second->current_relations;
+		o.second->raid_missions.clear();
+	}
+
+	// How often each incident comes up against X-COM. Its workforce is 0, so the Cult uses the
+	// last row of its table, and Megapol, which never does, the middle row of the other one.
+	const auto odds = [&](StateRef<Organisation> raider, int level)
+	{
+		state.difficulty = level;
+		for (auto &r : raider->current_relations)
+		{
+			r.second = r.first == player ? -60.0f : 0.0f;
+		}
+		std::map<OrganisationRaid::Type, int> seen;
+		const int runs = 4000;
+		for (int i = 0; i < runs; i++)
+		{
+			state.organisation_raid_rules.nextRaidTimer = 0;
+			raider->setRaidMissions(state, city);
+			for (const auto &m : raider->raid_missions[city])
+			{
+				seen[m.type]++;
+				const auto delay = m.time - state.gameTime.getTicks();
+				if (m.target->owner != player || delay < 50 * TICKS_PER_MINUTE ||
+				    delay > 1250 * TICKS_PER_MINUTE)
+				{
+					seen[OrganisationRaid::Type::None]++;
+				}
+			}
+			raider->raid_missions.clear();
+		}
+		std::map<OrganisationRaid::Type, float> percent;
+		for (const auto &s : seen)
+		{
+			percent[s.first] = 100.0f * s.second / runs;
+		}
+		return percent;
+	};
+	const auto near = [](float value, float expected) { return std::abs(value - expected) < 3.0f; };
+	auto percent = odds(cult, 4);
+	TEST_CHECK(percent[OrganisationRaid::Type::None] == 0, "an incident has a bad target or time");
+	TEST_CHECK(near(percent[OrganisationRaid::Type::Raid], 25.0f) &&
+	               percent[OrganisationRaid::Type::Storm] == 0,
+	           "the Cult raids {0}% and storms {1}%", percent[OrganisationRaid::Type::Raid],
+	           percent[OrganisationRaid::Type::Storm]);
+	percent = odds(cult, 0);
+	TEST_CHECK(near(percent[OrganisationRaid::Type::Raid], 8.2f), "a Novice's Cult raids {0}%",
+	           percent[OrganisationRaid::Type::Raid]);
+	percent = odds(megapol, 4);
+	TEST_CHECK(near(percent[OrganisationRaid::Type::Raid], 36.8f) &&
+	               near(percent[OrganisationRaid::Type::Storm], 25.0f),
+	           "Megapol raids {0}% and storms {1}%", percent[OrganisationRaid::Type::Raid],
+	           percent[OrganisationRaid::Type::Storm]);
+
+	// The bought building is as likely as any other X-COM one
+	std::map<StateRef<Building>, int> targets;
+	int owned = 0;
+	for (const auto &b : city->buildings)
+	{
+		owned += b->owner == player;
+	}
+	for (int i = 0; i < 2000; i++)
+	{
+		targets[player->pickRandomBuilding(state, city)]++;
+	}
+	TEST_CHECK(targets.size() == (size_t)owned && near(targets[bought] / 20.0f, 100.0f / owned),
+	           "{0} of {1} X-COM buildings are targets, the new one {2} times in 2000",
+	           targets.size(), owned, targets[bought]);
+
+	// Ten incidents at a time, and none against the aliens
+	cult->current_relations[state.getAliens()] = -60.0f;
+	for (int i = 0; i < 40; i++)
+	{
+		state.organisation_raid_rules.nextRaidTimer = 0;
+		cult->setRaidMissions(state, city);
+	}
+	size_t waiting = 0, againstAliens = 0;
+	for (const auto &m : cult->raid_missions[city])
+	{
+		waiting++;
+		againstAliens += m.target->owner == state.getAliens();
+	}
+	TEST_CHECK(waiting == 10 && againstAliens == 0, "{0} incidents wait, {1} against the aliens",
+	           waiting, againstAliens);
+
+	// Only a base can be raided; on X-COM's other buildings nothing happens
+	for (const auto type : {OrganisationRaid::Type::Attack, OrganisationRaid::Type::Raid,
+	                        OrganisationRaid::Type::Storm})
+	{
+		cult->current_relations[player] = -60.0f;
+		player->current_relations[cult] = -60.0f;
+		Organisation::RaidMission(0, type, bought).execute(state, city, cult);
+		TEST_CHECK(cult->current_relations[player] == -60.0f &&
+		               player->current_relations[cult] == -60.0f,
+		           "incident {0} on a building without a base changed relations", (int)type);
+	}
+
+	// Incitement: Megapol's worst enemy falls 25 with the target, if the target prefers Megapol
+	StateRef<Organisation> victim{&state, "ORG_MARSEC"};
+	StateRef<Building> office;
+	for (const auto &b : city->buildings)
+	{
+		if (b->owner == victim)
+		{
+			office = b;
+		}
+	}
+	TEST_REQUIRE((bool)office, "Marsec has no building");
+	for (const float liked : {10.0f, -10.0f})
+	{
+		for (auto &r : megapol->current_relations)
+		{
+			r.second = r.first == cult ? -80.0f : 0.0f;
+		}
+		victim->current_relations[megapol] = liked;
+		victim->current_relations[cult] = 0.0f;
+		Organisation::RaidMission(0, OrganisationRaid::Type::Incite, office)
+		    .execute(state, city, megapol);
+		TEST_CHECK(victim->current_relations[cult] == (liked > 0 ? -25.0f : 0.0f),
+		           "Marsec's view of the Cult is {0} when it gives Megapol {1}",
+		           victim->current_relations[cult], liked);
+	}
+
+	for (auto &o : state.organisations)
+	{
+		const StateRef<Organisation> org{&state, o.first};
+		o.second->raid_missions = missionsBefore[org];
+		o.second->current_relations = relationsBefore[org];
+	}
+	bought->owner = state.getGovernment();
+	bought->maximumWorkforce = room;
+	bought->currentWorkforce = workforce;
+	state.difficulty = difficulty;
+	state.organisation_raid_rules.nextRaidTimer = timer;
+	return true;
+}
+
 static bool test_nearby_intact_buildings()
 {
 	// FUN_0006f5e4: first 15 intact buildings in building order within a +-14 box.
@@ -3740,6 +3914,7 @@ int main(int argc, char **argv)
 	    {"ufo_incursion_follow_type", test_ufo_incursion_follow_type},
 	    {"subversion_prefers_one_known_base", test_subversion_prefers_one_known_base},
 	    {"militarized_from_org_type", test_militarized_from_org_type},
+	    {"raids_reach_bought_bases", test_raids_reach_bought_bases},
 	    {"nearby_intact_buildings", test_nearby_intact_buildings},
 	    {"ufo_recovery_unlocks", test_ufo_recovery_unlocks},
 	    {"cequip_score_req", test_cequip_score_req},
