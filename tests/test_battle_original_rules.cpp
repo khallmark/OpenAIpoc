@@ -966,6 +966,23 @@ static bool test_reinforcement_items_can_be_drawn()
 		}
 	}
 	TEST_REQUIRE(drawable > 0, "no item has battle images");
+	// The rolled items include pods that hatch a brainsucker during the battle.
+	const StateRef<AgentType> brainsucker = {&state, "AGENTTYPE_BRAINSUCKER"};
+	TEST_REQUIRE(state.battle_unit_image_packs.count(brainsucker->shadow_pack.id),
+	             "a hatched brainsucker needs {0}", brainsucker->shadow_pack.id);
+	for (auto &appearance : brainsucker->image_packs)
+	{
+		for (auto &part : appearance)
+		{
+			TEST_REQUIRE(state.battle_unit_image_packs.count(part.second.id),
+			             "a hatched brainsucker needs {0}", part.second.id);
+		}
+	}
+	for (auto &pack : brainsucker->animation_packs)
+	{
+		TEST_REQUIRE(state.battle_unit_animation_packs.count(pack.id),
+		             "a hatched brainsucker needs {0}", pack.id);
+	}
 	state.current_battle = nullptr;
 	return true;
 }

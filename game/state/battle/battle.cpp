@@ -3774,6 +3774,12 @@ void Battle::unloadResources(GameState &state)
 	unloadAnimationPacks(state);
 }
 
+bool Battle::expectsReinforcements() const
+{
+	return std::any_of(participants.begin(), participants.end(),
+	                   [](const auto &o) { return !o->guard_types_reinforcements.empty(); });
+}
+
 void Battle::loadImagePacks(GameState &state)
 {
 	if (state.battle_unit_image_packs.size() > 0)
@@ -3824,10 +3830,12 @@ void Battle::loadImagePacks(GameState &state)
 		}
 	}
 
-	// Reinforcements arrive during the battle with equipment rolled then, so any item may be drawn.
-	if (std::any_of(participants.begin(), participants.end(),
-	                [](const auto &o) { return !o->guard_types_reinforcements.empty(); }))
+	// Reinforcements arrive during the battle with equipment rolled then, so any item may be drawn
+	// and any pod may hatch a brainsucker.
+	if (expectsReinforcements())
 	{
+		imagePacks.insert(brainsucker);
+		imagePacks.insert(brainsucker + "s");
 		for (const auto &e : state.agent_equipment)
 		{
 			imagePacks.insert(BattleUnitImagePack::getNameFromID(e.second->body_image_pack.id));
@@ -4005,6 +4013,10 @@ void Battle::loadAnimationPacks(GameState &state)
 				}
 			}
 		}
+	}
+	if (expectsReinforcements())
+	{
+		animationPacks.insert(brainsucker);
 	}
 	// Load all used animation packs
 	for (auto &animationPackName : animationPacks)
