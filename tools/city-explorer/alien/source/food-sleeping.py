@@ -294,7 +294,7 @@ def sleep_point(a, t):
         D = B * B - A * C
         # A soft rim, or the grid would cut each bulb's edge into steps.
         far = np.where(D > 0, (-B + np.sqrt(np.maximum(D, 0))) / A, 0)
-        far = np.where(far > husk, husk + (far - husk) * smooth(0, 0.06, D / A), far)
+        far = np.where(far > husk, husk + (far - husk) * smooth(0, 0.4, D / A), far)
         second = np.where(far > first, first, np.maximum(second, far))
         first = np.maximum(first, far)
     # Each bulb is round, and its top reaches the outline.
