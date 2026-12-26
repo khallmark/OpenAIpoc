@@ -615,10 +615,15 @@ export function effects(gl) {
             }
             const heart = clamp01((sum/FULL-.42)/.45), order = s.shape==='fire' ? -1e9 : s.plume ? 1e9 : s.at[0]*angle[0]+s.at[1]*angle[1];
             if (s.plume) { drawn.push([order, s, [s.at[0], s.at[1], s.at[2]+(s.at[2]-level*20)*heart*1.2], s.size, s.color, alpha]); continue; }
-            if (s.shape==='fire') { drawn.push([order, s, s.at, s.size*(1+.3*heart), [1, .3+.2*heart, .045+.06*heart], alpha*(1+.5*heart)]); continue; }
+            if (s.shape==='fire') {
+                // Flames hide most of the glow under a blaze, so half of it will do there.
+                const kept = s.seed%2 ? 1-heart : 1;
+                if (kept > .01) drawn.push([order, s, s.at, s.size, [1, .3+.2*heart, .045+.06*heart], alpha*(1+.5*heart)*kept]);
+                continue;
+            }
             const luck = Math.floor(s.seed)*.618034%1, tall = luck > .66 ? .9+2.2*(luck-.66) : .1;
             // Towers cover part of the bed, so it thins out below them.
-            const thin = luck < .42 ? 1-heart : 1;
+            const thin = luck < .5 ? 1-heart : 1;
             if (thin <= .01) continue;
             const lean = (east*angle[1]-north*angle[0])/Math.max(sum, 1e-6)/REACH;
             drawn.push([order, s, s.at, s.size*(1+heart*tall*.6), [heart, lean*(.5+heart), 1+heart*tall*.35], alpha*thin]);
