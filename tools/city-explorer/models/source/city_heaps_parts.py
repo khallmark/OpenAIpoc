@@ -23,6 +23,24 @@ BRICK = (122, 121, 123, 123)
 BRIGHT = (121, 120, 122, 123)
 RIM, DARK, STEEL = 25, 111, (25, 27)
 
+# Where each sprite has no transparent texel: left, top, right, bottom.
+SOLID = {
+        219: ((30, 30, 41, 43), (45, 28, 56, 35), (22, 29, 30, 34), (30, 34, 45, 42), (33, 26, 39, 44), (42, 25, 47, 31), (42, 33, 53, 37), (23, 26,
+          26, 35), (19, 33, 23, 36), (28, 37, 46, 40), (48, 27, 56, 30), (24, 27, 27, 36), (31, 27, 39, 30), (41, 28, 57, 31)),
+        220: ((40, 11, 45, 38), (36, 12, 39, 39), (25, 17, 33, 25), (32, 30, 49, 36), (40, 26, 53, 32), (38, 8, 44, 27), (22, 23, 28, 27), (35, 18,
+          46, 27), (30, 33, 46, 37), (25, 17, 45, 22), (33, 24, 48, 27), (20, 25, 25, 28), (24, 19, 30, 26), (36, 28, 54, 32)),
+        221: ((11, 23, 20, 36), (30, 22, 34, 40), (11, 26, 34, 31), (23, 38, 30, 45), (37, 29, 43, 37), (14, 25, 21, 39), (8, 30, 25, 34), (30, 35,
+          40, 39), (12, 20, 17, 37), (24, 33, 27, 38), (29, 21, 32, 36), (22, 23, 26, 26), (15, 21, 18, 41), (36, 31, 42, 38)),
+        222: ((32, 37, 39, 46), (41, 35, 48, 41), (29, 24, 32, 36), (25, 33, 29, 42), (33, 33, 36, 37), (42, 34, 47, 42), (32, 38, 41, 43), (24, 43,
+          27, 46), (30, 43, 33, 47), (28, 29, 32, 33), (33, 35, 38, 38)),
+        223: ((26, 15, 45, 22), (27, 10, 37, 15), (40, 22, 46, 30), (34, 10, 37, 30), (30, 7, 36, 10), (40, 24, 49, 29), (20, 19, 23, 23), (39, 14,
+          45, 26), (17, 22, 20, 25), (30, 29, 33, 32), (38, 28, 42, 31), (24, 18, 45, 21), (47, 26, 50, 30), (31, 14, 38, 23)),
+        224: ((6, 18, 20, 27), (9, 10, 14, 31), (17, 22, 23, 33), (1, 24, 7, 31), (11, 30, 18, 35), (23, 30, 27, 34), (7, 14, 15, 18), (0, 26, 14,
+          29), (19, 22, 22, 35), (2, 24, 7, 32), (6, 16, 16, 19), (17, 17, 20, 34), (17, 28, 25, 31)),
+        225: ((46, 17, 56, 35), (34, 24, 59, 31), (36, 19, 44, 24), (49, 11, 55, 17), (42, 23, 53, 36), (32, 27, 62, 30), (38, 16, 42, 19), (41, 34,
+          45, 38), (32, 27, 39, 32), (47, 13, 55, 17), (42, 24, 59, 33)),
+}
+
 
 def rand(*seed):
     x = math.sin(sum((i + 1) * 12.9898 * s for i, s in enumerate(seed)) + 4.1) * 43758.5453
@@ -33,6 +51,25 @@ def on(u, v, z=0):
     """The point at height z that the classic camera sees at the texel (u, v)."""
     s, d = 2 * (v - 32 + z), u - 32
     return V(((s + d) / 2, (s - d) / 2, z))
+
+
+def speckle(tile, points):
+    """The sprite's own texels for a face that the classic camera sees. The face takes
+    those it covers, or the nearest patch without a hole."""
+    uv = [(32 + p.x - p.y, 32 + (p.x + p.y) / 2 - p.z) for p in points]
+    (l, r), (t, b) = ((min(a), max(a)) for a in zip(*uv))
+
+    def fit(patch):
+        cost, moves = 0, []
+        for low, high, a, z in ((l, r, patch[0] + .1, patch[2] - .1), (t, b, patch[1] + .1, patch[3] - .1)):
+            size = high - low
+            k = min(1, (z - a) / max(size, .01))
+            start = min(max(low, a), z - size * k)
+            cost += abs(start - low) + 3 * size * (1 - k)
+            moves.append((low, k, start))
+        return cost, moves
+    _, ((l, k, a), (t, m, c)) = min((fit(patch) for patch in SOLID[tile]), key=lambda f: f[0])
+    return "tile", lambda x, y, z: (a + (32 + x - y - l) * k, c + (32 + (x + y) / 2 - z - t) * m)
 
 
 class Heap:
@@ -191,6 +228,9 @@ class Heap:
                 continue
             wall = .915 - .07 * n.x + .07 * n.y
             light = round(wall + (1.02 - wall) * n.z if n.z > 0 else wall + .1 * n.z, 3)
+            if own is not None and n.x + n.y + n.z > .05:
+                ink = speckle(self.tile, points)
+                light = round((1 + light) / 2, 3)  # The sprite is shaded already
             for i in range(1, len(points) - 1, 2):
                 last = points[min(i + 2, len(points) - 1)]
                 part.quad(*(tuple(p) for p in (points[0], points[i], points[i + 1], last)), ink, light)
