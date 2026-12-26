@@ -66,8 +66,9 @@ add_openapoc_test(test_alien_behaviour_option)
 add_openapoc_test(test_game_event_pause)
 add_openapoc_test(test_city_damage_score)
 add_openapoc_test(test_city_explorer)
-target_sources(test_city_explorer PRIVATE city_explorer_compare.cpp)
-target_link_libraries(test_city_explorer OpenApoc_GameUI)
+target_sources(test_city_explorer PRIVATE city_explorer_compare.cpp
+	"${CMAKE_SOURCE_DIR}/game/ui/tileview/live3d/toronto.cpp")
+target_link_libraries(test_city_explorer OpenApoc_GameUI OpenApoc_Miniz)
 if(CITY_NODE)
 	add_test(NAME test_city_parts COMMAND "${CMAKE_COMMAND}" -E env
 		"CITY_PARTS_TEST=$<TARGET_FILE:test_city_explorer>" "${CITY_NODE}" --test
