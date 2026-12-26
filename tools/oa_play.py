@@ -2188,21 +2188,8 @@ def send_raid_squad(d: Driver, building_id: str, where: str) -> str:
         return "squad-too-small"
     if not select_craft(d, flags.get("id", str(idx))):
         return "transport-not-selectable"
-    info = d.h.gs(f"centre_on_building {building_id}")
-    try:
-        bx, by = (int(v) for v in info.get("at", "").split(",")[:2])
-    except ValueError:
+    if not fly_to_building(d, building_id):
         return "bad-coords"
-    # [Shift]+[Alt]+right-click a building orders the selected craft there
-    # (CityView::handleClickedBuilding); a plain right-click would open its screen instead.
-    disarm_order(d)
-    d.h.send("keydown Left Shift")
-    d.h.send("keydown Left Alt")
-    try:
-        d.h.click_xy(bx, by, button="right")
-    finally:
-        d.h.send("keyup Left Alt")
-        d.h.send("keyup Left Shift")
     d.raid_en_route = (building_id, time.time())
     d.say(f"  [raid] flying {fighters(flags)} armed soldier(s) to {where} to clear it")
     return "en-route"
@@ -2519,81 +2506,61 @@ def raid_alien_building(d: Driver) -> str | BattleResult:
     return win_battle(d, budget_s=2400)
 
 
+def select_wing(d: Driver, craft: list[str]) -> bool:
+    """Select exactly these craft: a plain click drops the old selection, Ctrl adds to it."""
+    if not craft or not select_craft(d, craft[0]):
+        return False
+    rows = dict(part.partition("=")[::2]
+                for part in d.h.gs("owned_craft_rows").get("detail", "").split("|"))
+    d.h.send("keydown Left Ctrl")
+    try:
+        for cid in craft[1:]:
+            at = [int(v) for v in rows.get(cid, "").split(",") if v]
+            if len(at) == 3 and at[2]:
+                d.h.click_xy(at[0], at[1])
+                time.sleep(0.1)
+    finally:
+        d.h.send("keyup Left Ctrl")
+    time.sleep(0.1)
+    return True
+
+
+def fly_to_building(d: Driver, building_id: str) -> bool:
+    """[Shift]+[Alt]+right-click a building: the selected craft go there
+    (CityView::handleClickedBuilding); a plain right-click would open its screen instead."""
+    info = d.h.gs(f"centre_on_building {building_id}")
+    try:
+        bx, by = (int(v) for v in info.get("at", "").split(",")[:2])
+    except ValueError:
+        return False
+    disarm_order(d)
+    d.h.send("keydown Left Shift")
+    d.h.send("keydown Left Alt")
+    try:
+        d.h.click_xy(bx, by, button="right")
+    finally:
+        d.h.send("keyup Left Alt")
+        d.h.send("keyup Left Shift")
+    return True
+
+
 def station_at_gates(d: Driver) -> int:
-    """Hold armed craft on the dimension gates instead of waiting for alerts.
+    """Park the uncrewed fighters in the building nearest the dimension gates.
 
-    campaign-plan.md already prescribes this and the driver never did it: "Do not wait for alerts.
-    Detection is throttled and lossy; active patrolling beats it." What the driver did instead was
-    react to hostiles ALREADY in the city, which means every interception is a dogfight over
-    occupied buildings.
-
-    That is expensive in a way the score sheet makes explicit. Scenery::die debits cityDamage for
-    a destroyed tile regardless of who destroyed it (game/state/city/scenery.cpp:1338) -- our own
-    missiles and the wrecks of the UFOs we shoot down are charged to us exactly like alien
-    bombardment. Measured over one run to day 15: ufos_downed +300 against city_damage -1134, with
-    three of five craft lost and no crewed transport left, so ZERO ground missions were ever flown
-    while 73 hostiles walked the city and infiltration climbed to 1240. Winning the air war over
-    the rooftops cost more than losing it would have.
-
-    Gates are where UFOs arrive, so a craft holding station there engages before the UFO reaches
-    anything breakable. Issued the way a player does it: select the craft, centre the view on a
-    portal, LEFT-click it. Right-click is "fly through the gate" and belongs to goto_portal().
-
-    Craft parked in the base are deliberately NOT filtered out -- a hangar queen is exactly what
-    should be sent to hold a gate, and the move order takes it off by itself
-    (VehicleMission::takeOffCheck).
+    UFOs stay about thirty seconds of game time, and craft launched from a base across the city
+    arrive after they have gone. Parked craft burn no fuel, where a hovering patrol would run dry
+    between incursions. The gates move every week, so this is worth calling again.
     """
-    st = d.status()
-    if st.stage != "CityView":
+    if d.status().stage != "CityView":
         return 0
-
-    fighters = []
-    for idx, flags in craft_flags(d):
-        if flags.get("armed") != "1" or flags.get("flying") != "1":
-            continue
-        fighters.append((int(flags.get("pax", "0") or 0), idx))
-    if not fighters:
+    post = d.h.gs("gate_building").get("building", "-")
+    away = [f["id"] for _, f in craft_flags(d)
+            if f.get("armed") == f.get("flying") == f.get("idle") == "1"
+            and f.get("crew") == "0" and f.get("at") != post]
+    if post == "-" or not away or not select_wing(d, away) or not fly_to_building(d, post):
         return 0
-
-    # Reserve the roomiest flying craft as the squad transport, station the rest. Derived from the
-    # fleet rather than hardcoded: "hoverbikes and hovercars" are the small-capacity flyers
-    # (pax=4); the Valkyrie (pax=12) is the transport. A fixed threshold would need a magic number
-    # and would rot as soon as the fleet changes -- reserving the largest adapts by itself.
-    fighters.sort(reverse=True)
-    reserved_pax, reserved_idx = fighters[0]
-    fighters = [idx for _p, idx in fighters[1:]]
-    if not fighters:
-        d.say(f"  [gates] only one armed flyer (craft {reserved_idx}, pax={reserved_pax}); "
-              f"holding it back as transport")
-        return 0
-
-    if not d.click_id("BUTTON_TAB_2", st):
-        return 0
-    time.sleep(0.35)
-    lst = d.controls(d.status()).get("OWNED_VEHICLE_LIST")
-    if lst is None or lst.w <= 0:
-        return 0
-
-    sent = 0
-    for idx in fighters:
-        d.h.click_xy(lst.x + 16 + idx * 36, lst.y + lst.h // 2)
-        time.sleep(0.25)
-        # Re-centre per craft: selecting a vehicle can move the camera, which would leave stale
-        # screen coordinates pointing at whatever now occupies that pixel.
-        info = d.h.gs("centre_on_portal")
-        if info.get("centred") != "1":
-            continue
-        time.sleep(0.4)
-        try:
-            px, py = (int(v) for v in info["at"].split(",")[:2])
-        except (KeyError, ValueError):
-            continue
-        d.h.ok(f"click {px} {py}")
-        time.sleep(0.4)
-        sent += 1
-    if sent:
-        d.say(f"  [gates] {sent} armed craft ordered to hold station on a dimension gate")
-    return sent
+    d.say(f"  [gates] {len(away)} fighter(s) sent to wait at {post}")
+    return len(away)
 
 
 def parse_craft_flags(detail: str) -> list[tuple[int, str, dict[str, str]]]:
@@ -3230,6 +3197,25 @@ def visit_ufopaedia(d: Driver) -> bool:
     return ok
 
 
+def parse_airspace(raw: str | None) -> list[dict]:
+    """The mine= or ufos= field of gs airspace."""
+    craft = []
+    for entry in (raw or "-").split("|"):
+        bits = entry.split(":")
+        if len(bits) > 3:
+            craft.append({"id": bits[0], "type": bits[1],
+                          "at": tuple(int(v) for v in bits[2].split(",")),
+                          **dict(b.split("=", 1) for b in bits[3:])})
+    return craft
+
+
+def chasing(d: Driver) -> int:
+    """How many of our craft in the air are after a UFO that is still there."""
+    air = d.h.gs("airspace")
+    live = {u["id"] for u in parse_airspace(air.get("ufos"))}
+    return sum(m["target"] in live for m in parse_airspace(air.get("mine")))
+
+
 def intercept_ufos(d: Driver) -> int:
     """Order a craft to attack a UFO, the way a player would.
 
@@ -3241,24 +3227,6 @@ def intercept_ufos(d: Driver) -> int:
     st = d.status()
     if st.stage != "CityView":
         return 0
-    if not d.click_id("BUTTON_TAB_2", st):
-        d.say("  [intercept] no vehicle tab")
-        return 0
-    time.sleep(0.4)
-    st = d.status()
-    lst = d.controls(st).get("OWNED_VEHICLE_LIST")
-    if lst is None or lst.w <= 0:
-        d.say("  [intercept] vehicle list not resolvable")
-        return 0
-    # Horizontal strip of craft icons. Send the whole wing, not one craft: each plain click
-    # *replaces* the selection, so the previous loop left exactly one interceptor engaged however
-    # many were sitting on the pad. Ctrl makes selection additive (cityview.cpp:340 ->
-    # orderSelect additive).
-    #
-    # The score maths rewards this directly. A UFO killed scores; a UFO that loiters and leaves
-    # costs; and city_damage from UFO weapons is the largest single drain on the live board
-    # (-356, against +150 for kills). More guns on target means shorter engagements and less of
-    # both.
     # Only send craft that can actually fight: flying and armed. A Stormdog is a *road* vehicle
     # and a Hovercar with no gun is a passenger, and ordering either after an airborne UFO is not
     # interception -- it is a vehicle driving around while the UFO keeps bombing the city, which
@@ -3268,15 +3236,14 @@ def intercept_ufos(d: Driver) -> int:
     # risks the squad aboard as well as the airframe, and it is the only thing that can collect a
     # downed UFO -- which is what unlocks the research chain. Losing it stalls the entire route to
     # victory, so crewed craft are used for interception only if there is nothing else flying.
-    ICON_W = 36
     fighters, crewed_fighters = [], []
     for idx, flags in craft_flags(d):
         if flags.get("flying") != "1" or flags.get("armed") != "1":
             continue
         if flags.get("crew") == "0":
-            fighters.append(idx)
+            fighters.append(flags.get("id", ""))
         else:
-            crewed_fighters.append(idx)
+            crewed_fighters.append(flags.get("id", ""))
     if not fighters:
         # Do not send the troop transport to dogfight. It carries the squad that wins ground
         # missions, and losing it costs the craft, the agents aboard, and the ability to reach the
@@ -3296,24 +3263,12 @@ def intercept_ufos(d: Driver) -> int:
         d.escape_key()
         return 0
 
-    d.h.send("keydown Left Ctrl")
-    try:
-        # Two craft, not the whole wing. Every projectile that hits a building costs 5 relation
-        # with its owner, and destroying a tile costs 20 -- Scenery::handleCollision charges it
-        # against whoever fired, our own interceptors included (scenery.cpp:1158-1186, 1195). Most
-        # buildings belong to the government, and government relation below -50 terminates funding
-        # outright. That is how relation reached -80 in a campaign with only two BuildingScreen
-        # visits: not infiltration, our own missed shots over a dense city. Sending four craft at
-        # one UFO is four times the stray fire for no more kills.
-        for slot in fighters[:2]:
-            x = lst.x + 16 + slot * ICON_W
-            if x >= lst.x + lst.w:
-                break
-            d.h.click_xy(x, lst.y + lst.h // 2)
-            time.sleep(0.1)
-    finally:
-        d.h.send("keyup Left Ctrl")
-    time.sleep(0.2)
+    # Every projectile that hits a building costs 5 relation with its owner and destroying a tile
+    # costs 20 (scenery.cpp:1158-1186), so the whole fleet is not worth sending. Four light craft
+    # are the fewest that stand a chance against a transporter.
+    if not select_wing(d, fighters[:4]):
+        d.say("  [intercept] no fighter could be selected")
+        return 0
 
     st = d.status()
     if not d.click_id("BUTTON_VEHICLE_ATTACK", st):
@@ -3321,11 +3276,14 @@ def intercept_ufos(d: Driver) -> int:
         return 0
     time.sleep(0.3)
 
-    # Bring a UFO into view and click it as the target of the armed attack order. Always centre
-    # first: reading ufos_screen straight off gives coordinates for craft anywhere in the city,
-    # including well outside the viewport, and the driver spent whole minutes re-issuing an
-    # attack order at a screen corner where the click hit nothing.
-    if d.h.gs("centre_on_ufo").get("centred") != "1":
+    # Go for the UFO closest to our craft: the visit is over before a far one can be reached.
+    # Always centre before clicking, since the map only shows part of the city.
+    air = d.h.gs("airspace")
+    mine, ufos = parse_airspace(air.get("mine")), parse_airspace(air.get("ufos"))
+    target = min(ufos, default=None, key=lambda u: (min(
+        (sum((a - b) ** 2 for a, b in zip(u["at"], m["at"])) for m in mine), default=0),
+        int(u["hp"].split("/")[0])))
+    if not target or d.h.gs(f"centre_on_ufo {target['id']}").get("centred") != "1":
         stage = d.status().stage
         d.say("  [intercept] no UFO on the city map" if stage == "CityView" else
               f"  [intercept] interrupted by {stage}")
@@ -3348,8 +3306,13 @@ def intercept_ufos(d: Driver) -> int:
     ux, uy = live[0]
     d.h.click_xy(ux, uy)
     time.sleep(0.5)
-    after = d.h.gs("turbo")
-    d.say(f"  [intercept] attack ordered on UFO at {ux},{uy}; {after}")
+    # Craft still in the hangar take the order too, but only show up here once they lift off.
+    sent = d.h.gs("selected")
+    if not str(sent.get("mission", "")).startswith(("AttackVehicle", "TakeOff")):
+        d.say(f"  [intercept] the order on {target['id']} did not land: {sent}")
+        disarm_order(d)
+        return 0
+    d.say(f"  [intercept] {target['type']} {target['id']} hp={target['hp']}: {sent}")
     return 1
 
 
