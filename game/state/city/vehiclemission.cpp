@@ -534,13 +534,10 @@ VehicleMission VehicleMission::selfDestruct(GameState &state, Vehicle &v)
 	return mission;
 }
 
-VehicleMission VehicleMission::arriveFromDimensionGate(GameState &state, Vehicle &v, int ticks,
-                                                       int zoneMode, int scatter)
+VehicleMission VehicleMission::arriveFromDimensionGate(GameState &state, Vehicle &v, int ticks)
 {
 	VehicleMission mission;
 	mission.type = MissionType::ArriveFromDimensionGate;
-	mission.incursionZoneMode = zoneMode;
-	mission.incursionScatter = scatter;
 	// find max delay arrival and increment
 	int lastTicks = -DIMENSION_GATE_DELAY;
 	for (auto &v2 : state.vehicles)
@@ -1653,6 +1650,11 @@ bool VehicleMission::isFinishedInternal(GameState &state, Vehicle &v)
 	}
 }
 
+namespace
+{
+Vec2<int> attackPosition(GameState &state, const Rect<int> &bounds);
+} // namespace
+
 void VehicleMission::start(GameState &state, Vehicle &v)
 {
 	switch (this->type)
@@ -2065,11 +2067,8 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 					return;
 				}
 
-				std::uniform_int_distribution<int> xPos(targetBuilding->bounds.p0.x - 5,
-				                                        targetBuilding->bounds.p1.x + 5);
-				std::uniform_int_distribution<int> yPos(targetBuilding->bounds.p0.y - 5,
-				                                        targetBuilding->bounds.p1.y + 5);
-				setPathTo(state, v, v.getPreferredPosition(xPos(state.rng), yPos(state.rng)),
+				const auto xy = attackPosition(state, targetBuilding->bounds);
+				setPathTo(state, v, v.getPreferredPosition(xy.x, xy.y),
 				          getDefaultIterationCount(v));
 			}
 
@@ -2705,11 +2704,8 @@ void VehicleMission::start(GameState &state, Vehicle &v)
 					{
 						v.addMission(state, VehicleMission::gotoBuilding(state, v));
 					}
-					else if (incursionZoneMode >= 0)
-					{
-						takeIncursionSpawnPosition(state, v, incursionZoneMode, incursionScatter);
-					}
-					else
+					// A craft with orders goes straight to them.
+					else if (v.missions.size() < 2)
 					{
 						takePositionNearPortal(state, v);
 					}
@@ -3951,6 +3947,27 @@ int clampIncursionTile(int value)
 	return value;
 }
 
+// UFO2P FUN_0003b35c: a point up to four tiles outside the building's edge on each axis.
+Vec2<int> attackPosition(GameState &state, const Rect<int> &bounds)
+{
+	const auto pick = [&state](int low, int high)
+	{
+		const int roll = incursionRand16(state, 9);
+		return roll < 5 ? low - roll : high + roll - 5;
+	};
+	Vec2<int> xy;
+	for (int attempt = 0; attempt < 10; attempt++)
+	{
+		xy = {pick(bounds.p0.x, bounds.p1.x - 1), pick(bounds.p0.y, bounds.p1.y - 1)};
+		const auto original = xy - Vec2<int>{CITY_BORDER, CITY_BORDER};
+		if (original.x >= 0 && original.x < 100 && original.y >= 0 && original.y < 100)
+		{
+			break;
+		}
+	}
+	return xy;
+}
+
 bool acceptIncursionZone0(int x, int y)
 {
 	if (x < 0 || x > 100 || y < 0 || y > 100)
@@ -4092,14 +4109,18 @@ Vec2<int> VehicleMission::computeIncursionSpawnXY(GameState &state, int baseX, i
 	return {x, y};
 }
 
-void VehicleMission::takeIncursionSpawnPosition(GameState &state, Vehicle &v, int zoneMode,
-                                                int scatter)
+void VehicleMission::wander(GameState &state, Vehicle &v, Vec2<int> from, int zoneMode, int scatter,
+                            int legs)
 {
-	const int baseX = static_cast<int>(v.position.x);
-	const int baseY = static_cast<int>(v.position.y);
-	const auto xy = computeIncursionSpawnXY(state, baseX, baseY, zoneMode, scatter,
-	                                        v.city && v.city.id == "CITYMAP_ALIEN");
-	v.addMission(state, VehicleMission::gotoLocation(state, v, v.getPreferredPosition(xy.x, xy.y)));
+	for (int i = 0; i < legs; i++)
+	{
+		from = computeIncursionSpawnXY(state, from.x - CITY_BORDER, from.y - CITY_BORDER, zoneMode,
+		                               scatter) +
+		       Vec2<int>{CITY_BORDER, CITY_BORDER};
+		v.addMission(state,
+		             VehicleMission::gotoLocation(state, v, v.getPreferredPosition(from.x, from.y)),
+		             true);
+	}
 }
 
 void VehicleMission::takePositionNearPortal(GameState &state, Vehicle &v)

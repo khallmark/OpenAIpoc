@@ -3,16 +3,23 @@
 #include "framework/logger.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
+#include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/rules/city/ufoincursion.h"
 #include "game/state/rules/city/ufomissionpreference.h"
 #include "game/state/rules/city/vehicletype.h"
+#include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
+#include "game/state/tilemap/tilemap.h"
+#include "game/state/tilemap/tileobject_scenery.h"
 #include "test_helpers.h"
+#include <algorithm>
 #include <list>
 #include <map>
+#include <set>
 #include <vector>
 
 // Launches real incursions from the extracted packages and checks what the craft do.
@@ -166,6 +173,269 @@ static bool test_escorts_launch_with_gear_for_the_score()
 	return true;
 }
 
+// FUN_0005d288, the distance the original uses for target choice.
+static int ufoDistance(Vec2<int> a, Vec2<int> b)
+{
+	const int dx = std::abs(a.x - b.x);
+	const int dy = std::abs(a.y - b.y);
+	return 2 * std::max(dx, dy) + std::min(dx, dy);
+}
+
+static const VehicleMission *findMission(const Vehicle &v, VehicleMission::MissionType type)
+{
+	for (auto &m : v.missions)
+	{
+		if (m.type == type)
+		{
+			return &m;
+		}
+	}
+	return nullptr;
+}
+
+static Vec2<int> gateOf(const Vehicle &v)
+{
+	const auto p = v.city->portals.at(v.destinationPortalIndex)->getPosition();
+	return {static_cast<int>(p.x), static_cast<int>(p.y)};
+}
+
+// Turns most of a building's tiles into rubble, leaving `keep` percent of its value.
+static void wreck(GameState &state, Building &building, int keep)
+{
+	auto &map = *building.city->map;
+	int left = 0;
+	for (int z = 0; z < map.size.z; z++)
+	{
+		for (int y = building.bounds.p0.y; y < building.bounds.p1.y; y++)
+		{
+			for (int x = building.bounds.p0.x; x < building.bounds.p1.x; x++)
+			{
+				auto scenery = map.getTile(x, y, z)->presentScenery;
+				if (scenery && scenery->type->tile_type == SceneryTileType::TileType::General)
+				{
+					left += scenery->type->value;
+				}
+			}
+		}
+	}
+	for (int z = map.size.z - 1; z >= 0; z--)
+	{
+		for (int y = building.bounds.p0.y; y < building.bounds.p1.y; y++)
+		{
+			for (int x = building.bounds.p0.x; x < building.bounds.p1.x; x++)
+			{
+				auto scenery = map.getTile(x, y, z)->presentScenery;
+				if (!scenery || scenery->type->tile_type != SceneryTileType::TileType::General ||
+				    (left - scenery->type->value) * 100 < building.originalValue * keep)
+				{
+					continue;
+				}
+				left -= scenery->type->value;
+				scenery->tileObject->removeFromMap();
+				building.buildingPartChange(state, {x, y, z}, false);
+			}
+		}
+	}
+}
+
+// FUN_00070140: Infiltration takes any standing building whose centre is within 60 of the gate,
+// whoever owns it.
+static bool test_infiltration_targets_are_near_the_gate()
+{
+	std::set<UString> targets;
+	for (int run = 0; run < 6; run++)
+	{
+		// Infiltration package 18: three Scouts and two Probes.
+		auto state = gameWithFleet({{"VEHICLETYPE_ALIEN_SCOUT", 3}, {"VEHICLETYPE_ALIEN_PROBE", 2}},
+		                           UFOIncursion::PrimaryMission::Infiltration);
+		TEST_REQUIRE(state, "no game");
+		state->rng.seed(100 + run);
+		state->invasion();
+		auto scouts = launched(*state, "VEHICLETYPE_ALIEN_SCOUT");
+		TEST_REQUIRE(scouts.size() == 3, "launched {0} scouts", scouts.size());
+		for (auto &scout : scouts)
+		{
+			const auto m = findMission(*scout, VehicleMission::MissionType::InfiltrateSubvert);
+			if (!m)
+			{
+				continue;
+			}
+			TEST_REQUIRE(m->targetBuilding, "infiltration has no target at launch");
+			const int distance =
+			    ufoDistance(gateOf(*scout), Building::boundsCenter(m->targetBuilding->bounds));
+			TEST_CHECK(distance <= 60, "target is {0} away from the gate", distance);
+			targets.insert(m->targetBuilding.id);
+		}
+	}
+	TEST_CHECK(targets.size() > 5, "only {0} different targets", targets.size());
+	return true;
+}
+
+// With nothing to infiltrate the craft wanders for its package's count of legs, then leaves
+// (FUN_0006da88 at 0x6dd52, FUN_0003a910 at 0x3acf3). Package 18 gives its Scouts three.
+static bool test_craft_without_a_target_wander_then_leave()
+{
+	auto state = gameWithFleet({{"VEHICLETYPE_ALIEN_SCOUT", 3}, {"VEHICLETYPE_ALIEN_PROBE", 2}},
+	                           UFOIncursion::PrimaryMission::Infiltration);
+	TEST_REQUIRE(state, "no game");
+	for (auto &b : state->cities["CITYMAP_HUMAN"]->buildings)
+	{
+		wreck(*state, *b, 0);
+		TEST_REQUIRE(b->isRuined(), "{0} still stands", b.id);
+	}
+	state->invasion();
+	auto scouts = launched(*state, "VEHICLETYPE_ALIEN_SCOUT");
+	TEST_REQUIRE(scouts.size() == 3, "launched {0} scouts", scouts.size());
+	for (auto &scout : scouts)
+	{
+		int legs = 0;
+		for (auto &m : scout->missions)
+		{
+			TEST_CHECK(m.type != VehicleMission::MissionType::InfiltrateSubvert,
+			           "scout infiltrates a ruin");
+			if (m.type == VehicleMission::MissionType::GotoLocation)
+			{
+				legs++;
+				// Zone 1 is the ring 10..90 of the original map, which starts at tile 20 here.
+				TEST_CHECK(m.targetLocation.x >= 30 && m.targetLocation.x <= 110 &&
+				               m.targetLocation.y >= 30 && m.targetLocation.y <= 110,
+				           "leg to {0} is outside the package's zone", m.targetLocation);
+			}
+		}
+		TEST_CHECK(legs == 3, "scout has {0} legs", legs);
+	}
+	return true;
+}
+
+// Only package 42 has escorts without a leader. They wander five legs.
+static bool test_leaderless_escorts_wander()
+{
+	auto state = gameWithFleet({{"VEHICLETYPE_ALIEN_MOTHERSHIP", 1},
+	                            {"VEHICLETYPE_ALIEN_ESCORT", 3},
+	                            {"VEHICLETYPE_ALIEN_BOMBER", 2}},
+	                           UFOIncursion::PrimaryMission::Overspawn);
+	TEST_REQUIRE(state, "no game");
+	state->invasion();
+	auto escorts = launched(*state, "VEHICLETYPE_ALIEN_ESCORT");
+	TEST_REQUIRE(escorts.size() == 3, "launched {0} escorts", escorts.size());
+	for (auto &escort : escorts)
+	{
+		const auto legs = std::count_if(
+		    escort->missions.begin(), escort->missions.end(), [](const VehicleMission &m)
+		    { return m.type == VehicleMission::MissionType::GotoLocation; });
+		TEST_CHECK(legs == 5, "escort has {0} legs", legs);
+	}
+	for (auto &bomber : launched(*state, "VEHICLETYPE_ALIEN_BOMBER"))
+	{
+		TEST_CHECK(findMission(*bomber, VehicleMission::MissionType::AttackBuilding),
+		           "bomber does not attack");
+	}
+	return true;
+}
+
+// FUN_0006cfb4 at 0x6d1e0: one attack target per gate. The best of
+// 200 - distance - the Aliens' view of the owner + random(100), never an ally or a victim.
+static bool test_attack_targets()
+{
+	int enemies = 0;
+	int attacks = 0;
+	for (int run = 0; run < 12; run++)
+	{
+		// Attack package 27: three Destroyers.
+		auto state = gameWithFleet({{"VEHICLETYPE_ALIEN_DESTROYER", 3}},
+		                           UFOIncursion::PrimaryMission::Attack);
+		TEST_REQUIRE(state, "no game");
+		state->rng.seed(200 + run);
+		auto taken = state->organisations["ORG_MEGAPOL"];
+		taken->takenOver = true;
+		// Government is the one organisation the Aliens hate in this test.
+		auto aliens = state->getAliens();
+		for (auto &org : state->organisations)
+		{
+			aliens->current_relations[{state.get(), org.first}] =
+			    org.first == "ORG_GOVERNMENT" || org.first == "ORG_MEGAPOL" ? -100.0f : 60.0f;
+		}
+		state->invasion();
+		std::map<int, UString> targetOfGate;
+		for (auto &craft : launched(*state, "VEHICLETYPE_ALIEN_DESTROYER"))
+		{
+			const auto m = findMission(*craft, VehicleMission::MissionType::AttackBuilding);
+			TEST_REQUIRE(m && m->targetBuilding, "no attack target at launch");
+			attacks++;
+			TEST_CHECK(!m->targetBuilding->owner->takenOver, "attacks a taken-over owner");
+			enemies += m->targetBuilding->owner.id == "ORG_GOVERNMENT" ? 1 : 0;
+			const auto known =
+			    targetOfGate.emplace(craft->destinationPortalIndex, m->targetBuilding.id);
+			TEST_CHECK(known.first->second == m->targetBuilding.id, "two targets for gate {0}",
+			           craft->destinationPortalIndex);
+		}
+	}
+	TEST_CHECK(attacks == 36, "{0} attacks", attacks);
+	// Government owns a small part of the city. A 160 point lead outweighs most of the distance.
+	TEST_CHECK(enemies >= 24, "only {0} of {1} attacks hit the enemy", enemies, attacks);
+	return true;
+}
+
+// FUN_000702e4: with no known base, Subversion goes anywhere in the city, but not to an ally or
+// an organisation the Aliens already run.
+static bool test_subversion_targets()
+{
+	int far = 0;
+	for (int run = 0; run < 6; run++)
+	{
+		auto state = gameWithFleet({{"VEHICLETYPE_ALIEN_PROBE", 3}},
+		                           UFOIncursion::PrimaryMission::Subversion);
+		TEST_REQUIRE(state, "no game");
+		state->rng.seed(300 + run);
+		for (auto &org : state->organisations)
+		{
+			org.second->takenOver = org.first != "ORG_GOVERNMENT" && org.first != "ORG_MEGAPOL";
+		}
+		state->getAliens()->current_relations[{state.get(), "ORG_MEGAPOL"}] = 75.0f;
+		state->invasion();
+		for (auto &craft : launched(*state, "VEHICLETYPE_ALIEN_PROBE"))
+		{
+			const auto m = findMission(*craft, VehicleMission::MissionType::InfiltrateSubvert);
+			TEST_REQUIRE(m && m->targetBuilding, "no subversion target at launch");
+			TEST_CHECK(m->targetBuilding->owner.id == "ORG_GOVERNMENT", "subverts {0}",
+			           m->targetBuilding->owner.id);
+			far +=
+			    ufoDistance(gateOf(*craft), Building::boundsCenter(m->targetBuilding->bounds)) > 60;
+		}
+	}
+	TEST_CHECK(far > 0, "every target was near the gate");
+	return true;
+}
+
+// FUN_00070acc: a building is out once less than a tenth of its value stands, and its aliens die
+// with it. The starting value in each .bld record equals the sum this engine computes.
+static bool test_ruined_buildings()
+{
+	auto state = gameWithFleet({}, UFOIncursion::PrimaryMission::Infiltration);
+	TEST_REQUIRE(state, "no game");
+	auto city = state->cities["CITYMAP_HUMAN"];
+	auto building = city->buildings.front();
+	TEST_REQUIRE(building->originalValue > 0, "building has no value");
+	const StateRef<AgentType> spitter = {state.get(), "AGENTTYPE_SPITTER"};
+	building->current_crew[spitter] = 10;
+	wreck(*state, *building, 12);
+	TEST_CHECK(!building->isRuined() && building->current_crew[spitter] == 10,
+	           "a building with 12% left counts as ruined");
+	wreck(*state, *building, 5);
+	TEST_CHECK(building->isRuined() && building->isAlive(), "a building with 5% left still stands");
+	TEST_CHECK(building->current_crew[spitter] == 0, "{0} aliens live in a ruin",
+	           building->current_crew[spitter]);
+	return true;
+}
+
+// The original halves inclusive bounds, so a building over tiles 10 to 13 has its centre at 11.
+static bool test_building_centre()
+{
+	TEST_CHECK((Building::boundsCenter({{10, 20}, {14, 25}}) == Vec2<int>{11, 22}), "centre {0}",
+	           Building::boundsCenter({{10, 20}, {14, 25}}));
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -186,5 +456,12 @@ int main(int argc, char **argv)
 	return runTestSuite({
 	    {"damaged_craft_leave_at_package_percent", test_damaged_craft_leave_at_package_percent},
 	    {"escorts_launch_with_gear_for_the_score", test_escorts_launch_with_gear_for_the_score},
+	    {"infiltration_targets_are_near_the_gate", test_infiltration_targets_are_near_the_gate},
+	    {"craft_without_a_target_wander_then_leave", test_craft_without_a_target_wander_then_leave},
+	    {"leaderless_escorts_wander", test_leaderless_escorts_wander},
+	    {"attack_targets", test_attack_targets},
+	    {"subversion_targets", test_subversion_targets},
+	    {"ruined_buildings", test_ruined_buildings},
+	    {"building_centre", test_building_centre},
 	});
 }

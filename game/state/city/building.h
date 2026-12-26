@@ -130,6 +130,8 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	void buildingPartChange(GameState &state, Vec3<int> part, bool intact);
 	int getAverageConstitution() const;
 	bool isAlive() const;
+	// Less than a tenth of the starting value stands. The Aliens leave such a building alone.
+	bool isRuined() const;
 	bool occupied() const;
 
 	// Following members are not serialized, but rather are set in City::initCity method
@@ -138,6 +140,8 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	Vec3<int> carEntranceLocation = {-1, -1, -1};
 	std::set<Vec3<int>> landingPadLocations;
 	std::set<Vec3<int>> buildingParts;
+	// Value of the building's tiles on the city's original map
+	int originalValue = 0;
 };
 
 }; // namespace OpenApoc

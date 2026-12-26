@@ -71,7 +71,7 @@ UString AlertScreen::harnessDetail() const
 		{
 			refs.push_back(b);
 			bounds.push_back(b->bounds);
-			intact.push_back(b->isAlive());
+			intact.push_back(!b->isRuined());
 		}
 		for (int i :
 		     Building::rankNearbyIntact(bounds, intact, Building::boundsCenter(building->bounds)))

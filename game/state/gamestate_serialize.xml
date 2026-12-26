@@ -514,8 +514,6 @@
     <member>targetBuilding</member>
     <member>targetVehicle</member>
     <member>targets</member>
-    <member>incursionZoneMode</member>
-    <member>incursionScatter</member>
     <member>timeToSnooze</member>
     <member>missionCounter</member>
     <member>currentPlannedPath</member>
