@@ -223,58 +223,91 @@ def roof_slats():
     return m
 
 
-def lantern(levels, tip):
-    m = Landmark(f"lantern-{levels}" + ("-tip" if tip else ""))
-    h = 16 * levels
-    shoulder = h - (18 if tip else 8)
-    profile = [(10, 0)]
-    for z in range(shoulder % 32, shoulder, 32):
-        if z:
-            profile.append((10, z, 22))
-        profile.extend([(12, z, 109), (12, z+2, 33), (10, z+5, 106)])
-    profile.extend([(10, shoulder, 21), (9, shoulder+3, 109), (8, shoulder+4, 33),
-                    (7, h-3, 18), (4, h-1, 17), (0, h, 16)])
-    m.rings(0, 0, profile, 24)
+def spire(name, levels, tip):
+    """Four fins round a stack of green bells. A white dome or, one level higher, a pale cone ends it."""
+    m = Landmark(name)
+    top = 16*levels - (32 if tip else 16)
+
+    def glow(i):
+        return cos((i+.5)*pi/16 - .7*pi)
+
+    def green(i):
+        return 108 - round(1.5+1.5*glow(i))
+
+    def pale(i):
+        return 209 if glow(i) > .3 else 207
+
+    def lathe(profile, sides):
+        for (r, z), (R, Z), paint in profile:
+            for i in sides:
+                a, b = i*pi/16, (i+1)*pi/16
+                m.quad((r*cos(a), r*sin(a), z), (r*cos(b), r*sin(b), z), (R*cos(b), R*sin(b), Z),
+                       (R*cos(a), R*sin(a), Z), paint(i) if callable(paint) else paint, .92+.08*glow(i))
+
+    def bell(radius, z, neck, height):
+        # A red rim hangs below a skirt that sweeps up to the neck.
+        middle = neck+(radius-neck)*.36
+        lathe([((neck-2, z-.5), (radius, z), 109), ((radius, z), (radius-.2, z+1.7), 32),
+               ((radius-.2, z+1.7), (middle, z+height*.5), green), ((middle, z+height*.5), (neck, z+height), green)],
+              range(32))
+
+    # Each bell is smaller than the one below. The top bell carries the dome.
+    rims = [(12, 15.5, 8)] if top else []
+    rims += [(z, 13, 7.5) for z in range(46, top-8, 32)]
+    rims.append((top+7.5, 10.5, 6.7))
+    lathe([((4, 0), (4, rims[0][0]), 109)], range(32))
+    for (z, radius, neck), (Z, *_) in zip(rims, [*rims[1:], (top+16.5, 0)]):
+        height = min(10, Z-z)
+        bell(radius, z, neck, height)
+        if Z-z > height:
+            # White windows look out between the fins.
+            window = [i for i in range(32) if 1 <= i % 8 <= 6]
+            lathe([((neck, z+height), (neck-1, Z), 108)], [i for i in range(32) if i not in window])
+            lathe([((neck, z+height), (neck-1, Z), pale)], window)
+    dome = [(6.7, top+16.5), (6.7, top+21), (5.8, top+24), (3.6, top+26.2), (0, top+27)]
+    lathe([(a, b, pale) for a, b in pairwise(dome[:2] if tip else dome)], range(32))
+    if tip:
+        lathe([((6.7, top+18), (7, top+21), pale)], range(32))
+        bell(8, top+20.5, 6, 8)
+        lathe([((6, top+28.5), (5.8, top+33), pale)], range(32))
+        bell(6.6, top+32.5, 5.4, 5)
+        cone = [(5.4, top+37.5), (4.9, top+41), (3.8, top+44.5), (2, top+47), (0, top+47.8)]
+        lathe([(a, b, pale) for a, b in pairwise(cone)], range(32))
+
+    # The fins rise straight, then lean in against the top bell. An arch below leaves four feet.
+    outer = [(17, 0), *([(17, top-6)] if top else []), (16.5, top+1), (15.4, top+6), (12.5, top+12), (9.5, top+18), (7.4, top+21)]
+    if not top:
+        outer = [(16.5, 0), *outer[2:]]
+    steps = sorted({0, 2.5, 5, 7, *(z for _, z in outer), *range(16, max(top-6, 0), 16)})
+
+    def reach(line, z):
+        for (r, a), (R, b) in pairwise(line):
+            if a <= z <= b:
+                return r+(R-r)*(z-a)/(b-a)
+        return line[-1][0]
+
+    foot = [(15, 0), (12, 2.5), (8.5, 5), (4, 7)]
     for k in range(4):
-        for i in range(8):
-            for s in (-1, 1):
-                def p(j, u):
-                    a = j*pi/16
-                    return *turn(10+u*cos(a) if u else 5, 0 if u == 6 else s*3, k), sin(a)**3 * (h-4)
-
-                m.quad(p(i, 0), p(i, 5), p(i+1, 5), p(i+1, 0), 109)
-                m.quad(p(i, 5), p(i, 6), p(i+1, 6), p(i+1, 5), 106 if s > 0 else 108)
-    return m
-
-
-def green_spire():
-    m = Landmark("green-spire")
-    profile = [(0, 12), (14, 12), (16, 14), (18, 14), (20, 10), (45, 10), (48, 12), (50, 12),
-               (52, 9), (69, 9), (71, 12), (73, 12), (76, 9), (81, 8), (83, 9), (84, 9),
-               (89, 7), (95, 2), (96, 0)]
-    for k, light in enumerate((1, .94, .84, .93)):
         def p(x, y, z):
             return *turn(x, y, k), z
 
-        def arc(i, r, z):
-            return p(r*cos(i*pi/16), r*sin(i*pi/16), z)
-
-        def skin(x, y, h):
-            u, v = turn(x, y, -k)
-            return 34 + (u-v)*.83, 112 + (u+v)/2 - h
-
-        for i in range(8):
-            for (z, r), (Z, R) in pairwise(profile):
-                paint = 32 if Z in (18, 50, 73, 84) else ("view", skin)
-                if Z >= 89:
-                    paint = 207 if i < 4 else 209
-                m.quad(arc(i, r, z), arc(i+1, r, z), arc(i+1, R, Z), arc(i, R, Z), paint, light)
-        ribs = [(0, 15), (12, 16), (55, 16), (65, 14), (72, 11), (79, 6)]
-        for (z, r), (Z, R) in pairwise(ribs):
-            for d in (-3, 3):
-                m.quad(p(5, d, z), p(r, d, z), p(R, d, Z), p(5, d, Z), 109 if d < 0 else 108)
-                m.quad(p(r, d, z), p(r+1, 0, z), p(R+1, 0, Z), p(R, d, Z), 106 if Z > 65 else 109, .86 if d < 0 else 1)
+        for z, Z in pairwise(steps):
+            r, R = reach(outer, z), reach(outer, Z)
+            q, Q = (min(reach(foot, h), a) for h, a in ((z, r), (Z, R)))
+            for s in (-1.5, 1.5):
+                m.quad(p(q, s, z), p(r, s, z), p(R, s, Z), p(Q, s, Z), 110 if k % 2 else 108)
+            m.quad(p(r, -1.5, z), p(r, 1.5, z), p(R, 1.5, Z), p(R, -1.5, Z), 60 if k % 2 else 61)
+            if q != Q:
+                m.quad(p(q, -1.5, z), p(q, 1.5, z), p(Q, 1.5, Z), p(Q, -1.5, Z), 109)
     return m
+
+
+def lantern(levels, tip):
+    return spire(f"lantern-{levels}" + ("-tip" if tip else ""), levels, tip)
+
+
+def green_spire():
+    return spire("green-spire", 6, True)
 
 
 def pitched(name, profile, depth, u, v, offset=0):
