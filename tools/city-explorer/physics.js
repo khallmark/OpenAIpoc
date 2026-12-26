@@ -32,8 +32,24 @@ function flightSpace(items,vertices,faces,land){
   const z=faces[i+2];if(z&16)continue;
   add([32*faces[i],32*faces[i+1]],[32*faces[i]+32,32*faces[i+1]+32],{face:i,low:16*(z&15),high:16*(1+(z&15))});
  }
- for(const mesh of land)add(mesh.low,mesh.high,{mesh,low:mesh.low[2]-(mesh.part==='deck'?2.6:0),high:mesh.high[2]});
- return function corridor(from,to,r){
+ // The ruins arrive after the city and change under fire. The index of the city stays.
+ function settle(meshes){
+  land=meshes;districts.clear();
+  for(const mesh of land)add(mesh.low,mesh.high,{mesh,low:mesh.low[2]-(mesh.part==='deck'?2.6:0),high:mesh.high[2]});
+ }
+ settle(land);
+ function corridor(from,to,r){
+  if(sweep(from,to,r))return true;
+  if(!land.length||to.z<=from.z)return false;
+  // Rubble can land on a craft, or under it. It may climb out of what touches it already.
+  const held=new Map();
+  sweep(from,from,r,null,held);
+  sweep(from,{...from,z:from.z+32},.01,null,held,'rubble');
+  return held.size>0&&sweep(from,to,r,held);
+ }
+ // With `found`, collects the triangles of the land in the way, of one part or all, and goes on.
+ // Those in `held`, and rubble with them, stop nothing.
+ function sweep(from,to,r,held,found,part){
   const h=Math.min(8,r),stretch=r/h,rr=r*r;
   const x=Math.min(from.x,to.x)-r,X=Math.max(from.x,to.x)+r;
   const y=Math.min(from.y,to.y)-r,Y=Math.max(from.y,to.y)+r;
@@ -91,11 +107,14 @@ function flightSpace(items,vertices,faces,land){
       if(Math.max(v[u],v[w],v[q])<left||Math.min(v[u],v[w],v[q])>right||
          Math.max(v[u+1],v[w+1],v[q+1])<top||Math.min(v[u+1],v[w+1],v[q+1])>bottom)continue;
       const a=point(u),b=point(w),c=point(q);
-      if(triangle(...a,...b,...c))return true;
-      if(mesh.part==='deck'){
+      let hit=triangle(...a,...b,...c);
+      if(!hit&&mesh.part==='deck'){
        a[2]-=2.6;b[2]-=2.6;c[2]-=2.6;
-       if(triangle(...a,...b,...c))return true;
+       hit=triangle(...a,...b,...c);
       }
+      if(!hit||held&&(mesh.part==='rubble'||held.get(mesh)?.has(i)))continue;
+      if(!found)return true;
+      if(!part||part===mesh.part)(found.get(mesh)??found.set(mesh,new Set()).get(mesh)).add(i);
      }
     }else{
      const dir=faces[face+3]&7,p=faces[face+3]>>3,uv=faces[face+4],wh=faces[face+5];
@@ -108,9 +127,10 @@ function flightSpace(items,vertices,faces,land){
     }
    }
   }
-  return !cells(cityCells,x,y,X,Y,key=>blocked(cityCells.get(key)))&&
+  return (found||!cells(cityCells,x,y,X,Y,key=>blocked(cityCells.get(key))))&&
    (!land.length||!cells(districts,x,y,X,Y,key=>blocked(districts.get(key))));
- };
+ }
+ return Object.assign(corridor,{settle});
 }
 
 // City units already include VELOCITY_SCALE_CITY (32,32,16). The explorer
@@ -322,7 +342,7 @@ function encounter(height,downtown,random=Math.random,space){
   const next=currentSolids();
   if(next!==solids){
    solids=next;
-   space=flightSpace(instances,worldVertices,rectangles,solids??[]);
+   space.settle(solids??[]);
    for(const v of actors)if(v.goal&&!space(v,v.goal,v.radius))v.goal=null;
   }
   remainder+=dt*144;

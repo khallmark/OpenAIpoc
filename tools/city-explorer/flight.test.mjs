@@ -147,3 +147,25 @@ test('the energy dome stands on the outer walls, clears an inner one and leaves 
  for(const at of ['656,1280,46','1936,1280,46','1280,1936,46','1024,656,46','1600,656,62'])assert(foot.has(at),at);
  assert(middle>700&&middle<=824,`${middle} over the inner wall`);
 });
+
+test('a craft under a fresh heap of rubble can climb out, but not through a ruin above it',()=>{
+ // Over (120,120), 120 units wide and 35 high, which is as high as rubble gets.
+ const heap={part:'rubble',low:[60,60,16],high:[180,180,51],origin:[1600,1600,16],scale:.25,
+  positions:Int16Array.of(-6160,-6160,0,-5680,-6160,0,-5680,-5680,0,-6160,-5680,0,-5920,-5920,140),indices:Uint32Array.of(0,1,4,1,2,4,2,3,4,3,0,4)};
+ const roof={part:'ruin',low:[60,60,100],high:[180,180,100],origin:[1600,1600,16],scale:.25,
+  positions:Int16Array.of(-6160,-6160,336,-5680,-6160,336,-5680,-5680,336,-6160,-5680,336),indices:Uint32Array.of(0,1,2,0,2,3)};
+ const space=flightSpace([],null,[],[]);
+ const climb=(from,to)=>space(point(120,120,from),point(120,120,to),5);
+ for(const inside of [24,48]){
+  space.settle([heap]);
+  assert(climb(inside,140),`stuck at ${inside}`);
+  assert(!climb(140,inside));
+  space.settle([heap,roof]);
+  assert(!climb(inside,140));
+ }
+ // Beside the heap it is a wall like any other.
+ space.settle([heap]);
+ assert(!space(point(40,120,30),point(120,120,30),5));
+ space.settle([]);
+ assert(climb(140,40));
+});
