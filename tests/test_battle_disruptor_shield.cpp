@@ -288,13 +288,11 @@ static bool test_disruptor_shield_regenerates()
 //
 // The second half of this test covers the other side of the same field: AEquipment::updateInner()
 // applies a generic recharge to every item with recharge > 0, at TICKS_PER_RECHARGE
-// (= TICKS_PER_TURN, one per four selected-canon game-seconds) in real-time mode and rechargeTB per
-// turn - values hardcoded for the Disruptor Shield in tools/extractors/extract_agent_equipment.cpp
-// since 2016.
-// The shield's charge has exactly one bound regen, +1 per 36 vanilla ticks via the unit dispatcher.
-// OpenApoc treats that interval as one game-second under its selected observational 36-TPS canon,
-// so the generic path is a second regen of the same field at a rate nothing supports, and
-// "Follow-up 1(a)-continued" additionally binds the only full recharge to battle load.
+// (= TICKS_PER_TURN, one per four selected-canon game-seconds) in real-time mode, which is the rate
+// of weapons. The shield's charge has exactly one bound regen, +1 per 36 vanilla ticks via the unit
+// dispatcher. OpenApoc treats that interval as one game-second under its selected observational
+// 36-TPS canon, so the generic path is a second regen of the same field at a rate nothing supports,
+// and "Follow-up 1(a)-continued" additionally binds the only full recharge to battle load.
 static bool test_disruptor_shield_item_charge_tracks_the_buffer()
 {
 	auto &state = *g_state;

@@ -38,10 +38,14 @@
 namespace OpenApoc
 {
 
-static const unsigned TICKS_REGEN_PER_TURN = TICKS_PER_TURN * 3;
+// TACP FUN_000B8C50: turn based mode runs this long once every side has had its turn
+static const unsigned TICKS_PER_ROUND = vanillaTicks(400);
 static const unsigned TICKS_PER_PSI_CHECK = TICKS_PER_SECOND / 2;
-// FIXME: Seems to correspond to vanilla behavior, but ensure it's right
-static const unsigned TICKS_PER_WOUND_EFFECT = TICKS_PER_TURN;
+// TACP 0x662A8 and 0xB8E2C
+static const unsigned TICKS_PER_WOUND_EFFECT = vanillaTicks(100);
+// TACP FUN_000A5498: real time to close one wound
+static const unsigned TICKS_PER_MEDIKIT_HEAL = vanillaTicks(150);
+static const int MEDIKIT_HEAL_HEALTH = 5;
 static const unsigned TICKS_PER_ENZYME_EFFECT = TICKS_PER_SECOND / 9;
 static const unsigned TICKS_PER_FIRE_EFFECT = TICKS_PER_SECOND;
 // FIXME: Ensure correct
@@ -263,8 +267,10 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	BodyPart healingBodyPart = BodyPart::Body;
 	// Is using a medikit
 	bool isHealing = false;
-	// Ticks towards next wound damage or medikit heal application
+	// Ticks towards next wound damage
 	unsigned int woundTicksAccumulated = 0;
+	// Ticks towards closing the next wound with a medikit
+	unsigned int healingTicksAccumulated = 0;
 	// Ticks towards next regeneration of stats (psi, stamina, stun)
 	unsigned int regenTicksAccumulated = 0;
 	// Stun damage acquired
@@ -812,14 +818,14 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 
 	// Main update function
 	void update(GameState &state, unsigned int ticks);
-	// Update function for TB (called when unit's turn begins
+	// Update function for TB (called once every side has had its turn)
 	void updateTB(GameState &state);
 	// Updates unit's cloak status
 	void updateCloak(GameState &state, unsigned int ticks);
 	// Updates the Disruptor Shield's unit-level capacity/current buffer: grants/clears the
 	// worn-shield capacity bonus and regenerates current at TICKS_PER_DISRUPTOR_SHIELD_REGEN
 	void updateDisruptorShield(GameState &state, unsigned int ticks);
-	// Updates unit bleeding, debuffs and morale states
+	// Updates unit bleeding and debuffs
 	void updateStateAndStats(GameState &state, unsigned int ticks);
 	// Updates unit's morale
 	void updateMorale(GameState &state, unsigned int ticks);
