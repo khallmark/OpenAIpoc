@@ -50,7 +50,7 @@ class UnitAIVanilla : public UnitAI
 	// so they can be tested. Those two remain private and need a populated tile map just to be
 	// reached (getAttackDecision -> canAttackUnit -> hasLineToUnit -> map.findCollision), which
 	// is why the arithmetic that actually decides between weapons lives out here instead. The
-	// precedent is TacticalAIVanilla::retreatChancePercent(). See tests/test_unit_ai_priority.cpp.
+	// precedent is TacticalAIVanilla::withdrawChance(). See tests/test_unit_ai_priority.cpp.
 
 	// The documented ranking function: "Priority is CTH * DAMAGE / TIME". Ordering is the
 	// contract; the absolute value is not compared against anything but other priorities.

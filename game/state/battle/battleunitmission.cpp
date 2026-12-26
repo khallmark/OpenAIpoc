@@ -1604,7 +1604,8 @@ void BattleUnitMission::update(GameState &state, BattleUnit &u, unsigned int tic
 		{
 			if (finished)
 			{
-				if (allowRunningAway)
+				// A unit under psionic control stays (TACP 0x224AC)
+				if (allowRunningAway && !u.isPsiControlled())
 				{
 					if (u.tileObject->getOwningTile()->getHasExit(u.isLarge()))
 					{

@@ -8,6 +8,7 @@
 #include <cfloat>
 #include <cmath>
 #include <glm/glm.hpp>
+#include <map>
 #include <vector>
 
 namespace OpenApoc
@@ -80,57 +81,48 @@ sp<AIMovement> UnitAIHelper::getFallbackMovement(GameState &state, BattleUnit &u
 	return nullptr;
 }
 
-sp<AIMovement> UnitAIHelper::getRetreatMovement(GameState &state, BattleUnit &u, bool forced)
+sp<AIMovement> UnitAIHelper::getRetreatMovement(GameState &state,
+                                                const std::list<StateRef<BattleUnit>> &units)
 {
-	// Chance to take retreat is 1% per each morale missing
-	if (!forced && randBoundsExclusive(state.rng, 0, 100) >= u.agent->modified_stats.morale)
-	{
-		return nullptr;
-	}
+	// TACP 0x9C65C gives up after this many exits
+	constexpr int MAX_EXITS_TRIED = 21;
 
-	StateRef<BattleUnit> closestEnemy;
-	for (auto &unit : state.current_battle->visibleEnemies[u.owner])
+	auto &map = *state.current_battle->map;
+	auto &exits = state.current_battle->exits;
+	Vec3<int> middle = {0, 0, 0};
+	auto pathfinder = units.front();
+	for (auto &u : units)
 	{
-		if (!closestEnemy || glm::length(unit->position - u.position) <
-		                         glm::length(closestEnemy->position - u.position))
+		middle += (Vec3<int>)u->position;
+		if (u->isLarge())
 		{
-			closestEnemy = unit;
+			pathfinder = u;
 		}
 	}
+	middle /= (int)units.size();
 
-	// Rate exits based (crudely) on distance to unit pos and from closest enemy
-	auto &map = *state.current_battle->map;
-	std::set<Vec3<int>> badExits;
-	std::list<Vec3<int>> goodExits;
-	float closestDistance = FLT_MAX;
-	for (auto &pos : state.current_battle->exits)
+	// A floor counts as ten tiles
+	std::multimap<int, Vec3<int>> byDistance;
+	for (auto it = exits.begin(); it != exits.end();)
 	{
-		if (!map.getTile(pos)->hasExit)
+		if (!map.getTile(*it)->hasExit)
 		{
-			badExits.insert(pos);
+			it = exits.erase(it);
 			continue;
 		}
-		auto dist =
-		    BattleUnitTileHelper::getDistanceStatic(u.position, pos) -
-		    (closestEnemy ? BattleUnitTileHelper::getDistanceStatic(closestEnemy->position, pos)
-		                  : 0.0f);
-		if (dist < closestDistance)
-		{
-			closestDistance = dist;
-			goodExits.push_front(pos);
-		}
-		else
-		{
-			goodExits.push_back(pos);
-		}
+		const auto away = (*it - middle) * Vec3<int>{1, 1, 10};
+		byDistance.emplace(away.x * away.x + away.y * away.y + away.z * away.z, *it);
+		++it;
 	}
-	for (auto &pos : badExits)
+	int tried = 0;
+	for (auto &[distance, pos] : byDistance)
 	{
-		state.current_battle->exits.erase(pos);
-	}
-	for (auto &pos : goodExits)
-	{
-		if (state.current_battle->findShortestPath(u.position, pos, {map, u}).back() != pos)
+		if (tried++ == MAX_EXITS_TRIED)
+		{
+			break;
+		}
+		if (state.current_battle->findShortestPath(pathfinder->position, pos, {map, *pathfinder})
+		        .back() != pos)
 		{
 			continue;
 		}

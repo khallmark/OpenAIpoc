@@ -1285,7 +1285,7 @@ and OpenApoc issue #265:
 | Default AI (turn, return fire) | implemented | |
 | Aggressive | implemented as a no-op | correct — matches `ai.txt` |
 | Panic Run / Freeze / Berserk | implemented | |
-| Tactical retreat chance | implemented | `neutralizedPercent − 50`; the older formula was always zero |
+| Tactical retreat chance | implemented | 1 − (share of the side standing × squad health share × squad morale share)^x, TACP `0x9BF90`. x grows with time and is shared among the AI squads |
 | Group teleporter move | implemented | full-teleporter units teleport, the rest walk |
 | Mind Shield (+30, cap 200) | implemented | locked to TACP `FUN_0009b780` @ `0x9B780` |
 | Cover | partial | [UnitAIHelper](../game/state/battle/ai/unitaihelper.cpp#L146) compares allied positions with staying put. Map waypoints are missing. |

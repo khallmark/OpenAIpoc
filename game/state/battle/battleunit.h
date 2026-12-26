@@ -480,7 +480,7 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// unit that sees it, so the only definition (in battleunit.cpp) was unreachable from
 	// anywhere else and any caller elsewhere would have failed to link. Class statics both fix
 	// that and give tests/test_psionics.cpp a real seam onto the cost table - the precedent is
-	// TacticalAIVanilla::retreatChancePercent(), extracted for exactly the same reason.
+	// TacticalAIVanilla::withdrawChance(), extracted for exactly the same reason.
 	static int getPsiCost(PsiStatus status, bool attack = true);
 	// Get chance of psi attack going through psi defence
 	static int getPsiAttackChance(int psiAttack, int psiDefense, PsiStatus status,
@@ -495,6 +495,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	                    StateRef<AEquipmentType> item);
 	// Stop / break psi attack
 	void stopAttackPsi(GameState &state);
+	// Return whether another unit controls this one with psionics
+	bool isPsiControlled() const;
 	// Change unit's owner (mind control)
 	void changeOwner(GameState &state, StateRef<Organisation> newOwner);
 
@@ -723,6 +725,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	bool isThrowing() const;
 	// Whether unit is moving (has Goto Location queued)
 	bool isMoving() const;
+	// Return whether unit was told to leave by an exit
+	bool isWithdrawing() const;
 	// Whether unit is doing a specific mission (has it queued)
 	bool isDoing(BattleUnitMission::Type missionType) const;
 	// Return unit's general type
