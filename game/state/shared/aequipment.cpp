@@ -164,18 +164,15 @@ int AEquipment::getAccuracy(BodyState bodyState, MovementState movementState,
 	// Firing mode: Auto increases dispersion and Aimed decreases by factors of 2
 	agentDispersion *= 0.5f * (float)fireMode;
 
-	// Moving affects dispersion
-	switch (movementState)
+	// Moving affects dispersion. TACP 0x646EE goes by the unit's speed: 0.8 when still and 1.25
+	// above two fifths of its best. Walking is half of that best and crawling a third.
+	if (movementState == MovementState::None)
 	{
-		case MovementState::None:
-			agentDispersion *= 0.8f;
-			break;
-		case MovementState::Running:
-			agentDispersion *= 1.25f;
-			break;
-		default:
-			agentDispersion *= 0.95f;
-			break;
+		agentDispersion *= 0.8f;
+	}
+	else if (bodyState != BodyState::Prone)
+	{
+		agentDispersion *= 1.25f;
 	}
 
 	// Body state affects dispersion
@@ -199,6 +196,7 @@ int AEquipment::getAccuracy(BodyState bodyState, MovementState movementState,
 	float healthDispersion = 0.0f;
 	float woundDispersion = 0.0f;
 	float berserkDispersion = 0.0f;
+	float brainsuckerDispersion = 0.0f;
 	if (ownerAgent)
 	{
 		auto unit = ownerAgent->unit;
@@ -238,17 +236,21 @@ int AEquipment::getAccuracy(BodyState bodyState, MovementState movementState,
 		// Health penalty
 		healthDispersion =
 		    (float)(ownerAgent->current_stats.health - ownerAgent->modified_stats.health) /
-		    (float)ownerAgent->modified_stats.health;
+		    (float)ownerAgent->current_stats.health;
 
 		// Berserk penalty
 		berserkDispersion = unit->moraleState == MoraleState::Berserk ? 2.0f : 0.0f;
+
+		// TACP 0x64988: hardly possible with a brainsucker on the head
+		brainsuckerDispersion = unit->brainSucker ? 10.0f : 0.0f;
 	}
 
-	float totalDispersion =
-	    sqrtf(agentDispersion * agentDispersion + weaponDispersion * weaponDispersion +
-	          healthDispersion * healthDispersion + woundDispersion * woundDispersion +
-	          berserkDispersion * berserkDispersion);
-	return std::max(0, (int)(100.0f - totalDispersion * 100.0f));
+	float totalDispersion = sqrtf(
+	    agentDispersion * agentDispersion + weaponDispersion * weaponDispersion +
+	    healthDispersion * healthDispersion + woundDispersion * woundDispersion +
+	    berserkDispersion * berserkDispersion + brainsuckerDispersion * brainsuckerDispersion);
+	// Below 0 when the unit is berserk or its arm is wounded
+	return (int)(100.0f - totalDispersion * 100.0f);
 }
 
 int AEquipment::getWeight() const
