@@ -2,7 +2,7 @@ import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {existsSync,mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
-import {gunzipSync} from 'node:zlib';
+import {gunzipSync,gzipSync} from 'node:zlib';
 import {decode as ground} from './ground/decode.js';
 import {repairStairs} from './ground/stairs.mjs';
 import {repairSlopes} from './ground/slopes.mjs';
@@ -139,8 +139,10 @@ if(roster){
   if(!/^[\w-]+\.(bin|png|webp|json)$/.test(name))throw Error(`Unexpected character file ${name}`);
   const data=readFileSync(join(roster,name));
   if(!data.length)throw Error(`Empty character asset ${name}`);
-  bytes+=data.length;
-  files.set('characters/'+name,data);
+  // Half the size, see characters/unpack.js.
+  const packed=name.endsWith('.bin')?gzipSync(data,{level:9}):data;
+  bytes+=packed.length;
+  files.set('characters/'+name,packed);
  }
  for(const file of ['viewer.js','style.css'])files.set('characters/'+file,source('characters/'+file));
  files.set('characters/index.html',source('characters/index.html'));
@@ -194,7 +196,7 @@ for(const [id,version] of Object.entries(firsts)){
 // The history above compares the files as they are in the repository.
 for(const [file,glb] of files)if(/^models\/(glb|first|humans\/glb)\//.test(file))files.set(file,compact(glb));
 files.set('models/versions.json',JSON.stringify(firsts));
-for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/aliens.js','characters/ground.js',
+for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/unpack.js','characters/aliens.js','characters/ground.js',
  'vehicles/index.html','vehicles/loadouts.json','vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','ground/looks.js'])files.set(file,source(file));
 console.log(`Models: ${shelf.length} files, ${fitted.length} for fitted bodies, ${[...files.keys()].filter(f=>f.startsWith('models/first/')).length} earlier versions`);
 console.log(`City sprite comparisons: ${sprites?'enabled':'disabled'}`);

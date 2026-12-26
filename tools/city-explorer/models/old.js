@@ -4,6 +4,7 @@
 import { T, bounds, camera, openGLB } from "./stage.js";
 import { createStudies } from "../characters/studies.js";
 import { characterMaterial, paintedGeometry, sampleGrid } from "../characters/rig.js";
+import { unpack } from "../characters/unpack.js";
 import { itemModel } from "../vehicles/equipment.js";
 import { hullMaterial, spriteAtlas, loadHull, dollMap, placeModel } from "../vehicles/hull.js";
 import { weapons } from "../ground/battle.js";
@@ -13,7 +14,7 @@ const at = (path) => new URL(`../${path}`, import.meta.url).href;
 const get = async (path, as) => {
   const r = await fetch(at(path));
   if (!r.ok) throw Error(`${path} is missing. Build the old viewers' files first; see README.md.`);
-  return r[as]();
+  return as === "arrayBuffer" ? unpack(r) : r[as]();
 };
 const texture = (path) => new T.TextureLoader().loadAsync(at(path));
 // Pixels per library unit, as in compare.py, and the city's sprite height per unit.

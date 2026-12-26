@@ -1,6 +1,7 @@
 import * as T from "./three.module.min.js";
 import { characterMaterial, paintedGeometry, sampleGrid } from "./rig.js";
 import { createStudies } from "./studies.js";
+import { unpack } from "./unpack.js";
 
 const $ = (s) => document.querySelector(s);
 const asset = (name) => new URL(name, import.meta.url).href;
@@ -243,7 +244,7 @@ function thumbnail(img, index) {
 }
 async function illustration(key) {
   const [buffer, map, back] = await Promise.all([
-    fetch(asset(key + "-plate.bin")).then((r) => r.arrayBuffer()),
+    fetch(asset(key + "-plate.bin")).then(unpack),
     new T.TextureLoader().loadAsync(asset(key + "-plate.webp")),
     new T.TextureLoader().loadAsync(asset(key + "-back.webp")),
   ]);
@@ -332,12 +333,12 @@ async function load(newCharacter = false) {
   try {
     const [buf, neural, basic, models, turn, surface, sculpt] =
       await Promise.all([
-        fetch(asset(data.path + ".bin")).then((r) => r.arrayBuffer()),
+        fetch(asset(data.path + ".bin")).then(unpack),
         new T.TextureLoader().loadAsync(asset(data.path + "-neural.webp")),
         new T.TextureLoader().loadAsync(asset(data.path + "-4.png")),
         detailed && study?.name !== name ? createStudies(renderer, [name]) : null,
         repainted &&
-          fetch(asset(unit.key + "-painted.bin")).then((r) => r.arrayBuffer()),
+          fetch(asset(unit.key + "-painted.bin")).then(unpack),
         repainted &&
           new T.TextureLoader().loadAsync(asset(unit.key + "-painted.webp")),
         alien ? illustration(key) : null,

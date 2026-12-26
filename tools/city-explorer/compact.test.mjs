@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {gzipSync} from 'node:zlib';
 import {compact} from './compact.mjs';
+import {unpack} from './characters/unpack.js';
 import {readModel} from './ground/library.js';
 
 const open=id=>readFileSync(new URL(`models/glb/${id}.glb`,import.meta.url));
@@ -37,6 +39,12 @@ for(const id of ['anthropod','balloon-armchair','debris'])test(`${id} keeps its 
   const cut=(glb,{doc})=>{const v=doc.bufferViews[doc.images[k].bufferView],at=28+glb.readUInt32LE(12)+(v.byteOffset??0);return glb.subarray(at,at+v.byteLength)};
   assert.ok(cut(from,a).equals(cut(to,b)),`picture ${i}`);
  });
+ // The bounds are shorter to write, and still the same 32-bit numbers.
+ for(const mesh of b.doc.meshes)for(const {attributes:{POSITION:i}} of mesh.primitives)for(const key of ['min','max']){
+  const old=a.doc.accessors[i][key],fresh=b.doc.accessors[i][key];
+  assert.deepEqual(fresh.map(Math.fround),old.map(Math.fround));
+  assert.ok(JSON.stringify(fresh).length<=JSON.stringify(old).length);
+ }
  assert.ok(compact(to).equals(to),'a second pass changes nothing');
 });
 
@@ -49,4 +57,10 @@ test('the battle maps read a packed prop as they read the original',()=>{
   corner.normal.forEach((v,j)=>assert.ok(Math.abs(v-now.normal[j])<.006));
   corner.uv.forEach((v,j)=>assert.ok(Math.abs(v-now.uv[j])<8e-6));
  }));
+});
+
+test('the character files read the same packed and as they are',async()=>{
+ const data=Buffer.from(Float32Array.from({length:3000},(_,i)=>Math.sin(i)).buffer);
+ for(const file of [data,gzipSync(data)])assert.ok(Buffer.from(await unpack(new Response(file))).equals(data));
+ assert.equal((await unpack(new Response(new Uint8Array(1)))).byteLength,1);
 });
