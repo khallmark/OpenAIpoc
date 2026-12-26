@@ -24,6 +24,10 @@ SUPPORT_RANGE = 18        # soldiers further than this from a contact close up i
 FUSE_S = 6
 SOFT_TILE = 30            # an objective no tougher than this breaks under ordinary gunfire
 EGG = "AGENTTYPE_MULTIWORM_EGG"
+# Guns whose hit breaks a hard objective tile, so it can be done from outside the blast.
+LAUNCHERS = ("AEQUIPMENTTYPE_MARSEC_HEAVY_LAUNCHER", "AEQUIPMENTTYPE_DEVASTATOR_CANNON")
+SHOT_S = 3                # one aimed shot at an objective and its flight
+SHOTS_PER_STAND = 2       # a tile that survives this many shots is hidden from where he stands
 BREAKERS = ("AEQUIPMENTTYPE_VORTEX_MINE", "AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE")
 
 
@@ -95,8 +99,8 @@ class Commander:
         self.charge: dict | None = None       # the demolition under way
         self.no_throw: set[tuple] = set()     # (column, tile) a throw did not work from
         self.unable: set[str] = set()         # soldiers whose last charge stayed in the hand
-        self.volley_until = 0                 # the current volley or walk at a soft objective
-        self.volleys = 0
+        self.gunners: dict[str, dict] = {}    # soldier -> the objective he is shooting at
+        self.no_shot: set[tuple] = set()      # (tile, ground cell) that did not work
 
     # -- plumbing ------------------------------------------------------------------------------
     def gs(self, query: str) -> dict:
@@ -166,6 +170,11 @@ class Commander:
     def opening(self, squad: list[dict]) -> None:
         self.each_squad(squad, "BUTTON_AIMED", "BUTTON_AGGRESSIVE", "BUTTON_WALK",
                         "BUTTON_MOVE_INDIVIDUALLY")
+        # A missile fired at will at a nearby alien hurts the squad more than the alien.
+        for unit in squad:
+            if self.mission == "raid_aliens" and unit.get("gun") in LAUNCHERS:
+                self.select(unit)
+                self.press("BUTTON_CEASE_FIRE")
 
     def contact(self, squad: list[dict], foes: list[dict]) -> None:
         """Soldiers near a hostile stop and face it, and at-will fire does the rest; the others
@@ -301,19 +310,18 @@ class Commander:
             self.fall_back(squad, foes)
             return None if self.run_for(SLICE) else "ended"
 
-        sapper = None
+        busy = set()
         if self.mission == "raid_aliens":
             if self.gs("battle").get("building_disabled") == "1":
                 self.d.say("  [command] building disabled; leaving")
                 self.want_out = True
                 return None
             tiles = parse_tiles(self.gs("battle_objectives").get("at"))
-            soft = [t for t in tiles if t[3] <= SOFT_TILE]
-            if soft and not foes:
-                self.shoot_objective(squad, soft)
-                return None if self.run_for(SLICE) else "ended"
-            sapper = self.break_objectives(squad, foes, [t for t in tiles if t not in soft])
-        fighters = [u for u in squad if can_fight(u) and u["id"] != sapper]
+            busy = self.shoot_objectives(squad, foes, tiles)
+            sapper = self.break_objectives([u for u in squad if u["id"] not in busy], foes,
+                                           [t for t in tiles if t[3] > SOFT_TILE])
+            busy.add(sapper)
+        fighters = [u for u in squad if can_fight(u) and u["id"] not in busy]
         if foes and fighters:
             self.contact(fighters, foes)
         elif fighters and not self.charge and self.now - self.last_contact > CONTACT_HOLD_S * TICKS_PER_SECOND:
@@ -372,27 +380,51 @@ class Commander:
                     break
                 self.barred[cell(tile)] = self.now + 120 * TICKS_PER_SECOND
 
-    def shoot_objective(self, squad: list[dict], tiles: list[tuple]) -> None:
-        """Walk up to the nearest soft objective and fire at it, from a new side each time."""
-        if self.now < self.volley_until:
-            return
-        here = centroid(squad)
-        target = min(tiles, key=lambda t: distance(t, here))
-        shooters = sorted((u for u in squad if can_fight(u)),
-                          key=lambda u: distance(u["at"], target))
-        self.volleys += 1
-        if self.volleys % 2:
-            stands = sorted((t for t in parse_tiles(
-                self.gs("battle_ground {} {} {}".format(*target[:3])).get("at"))
-                if 3 <= distance(t, target) <= 7), key=lambda t: distance(t, here))
+    def shoot_objectives(self, squad: list[dict], foes: list[dict], tiles: list[tuple]) -> set:
+        """Shoot at the objectives each gun can break. Returns the soldiers doing it.
+
+        Everyone can break a soft tile, but half the squad keeps fighting while hostiles are in
+        sight. Hard tiles are left to the launchers, which fire from outside the blast.
+        """
+        soft = [t for t in tiles if t[3] <= SOFT_TILE]
+        armed = [u for u in squad if can_fight(u)]
+        plans = [(u, tiles) for u in armed if u["gun"] in LAUNCHERS]
+        if soft:
+            rifles = sorted((u for u in armed if u["gun"] not in LAUNCHERS),
+                            key=lambda u: min(distance(u["at"], t) for t in soft))
+            plans += [(u, soft) for u in (rifles[:len(squad) // 2] if foes else rifles)]
+        cell = lambda t: (t[0] // 3, t[1] // 3, t[2])
+        for uid in set(self.gunners) - {u["id"] for u, wanted in plans if wanted}:
+            del self.gunners[uid]
+        for unit, wanted in plans:
+            if not wanted:
+                continue
+            job = self.gunners.setdefault(unit["id"], {"tile": None, "until": 0, "shots": 0})
+            if self.now < job["until"]:
+                continue
+            if job["tile"] not in wanted:
+                taken = {j["tile"] for u, j in self.gunners.items() if u != unit["id"]}
+                job.update(shots=0, tile=min(
+                    wanted, key=lambda t: (t in taken, distance(unit["at"], t))))
+                self.d.say(f"  [command] {unit['id']} takes the objective at {job['tile'][:3]}; "
+                           f"{len(tiles)} seen")
+            tile, near = job["tile"], 3 if job["tile"] in soft else 8
+            here = (tile, cell(unit["at"]))
+            if job["shots"] >= SHOTS_PER_STAND:
+                self.no_shot.add(here)
+            if near <= distance(unit["at"], tile) <= near + 6 and here not in self.no_shot:
+                self.fire_tile(unit, tile)
+                job.update(shots=job["shots"] + 1, until=self.now + SHOT_S * TICKS_PER_SECOND)
+                continue
+            stands = [t for t in parse_tiles(
+                self.gs("battle_ground {} {} {}".format(*tile[:3])).get("at"))
+                if near <= distance(t, tile) <= near + 6 and (tile, cell(t)) not in self.no_shot]
             if stands:
-                self.move(stands[(self.volleys // 2 * 7) % len(stands)], squad)
-            self.volley_until = self.now + 6 * TICKS_PER_SECOND
-            return
-        self.d.say(f"  [command] firing at the objective at {target[:3]}; {len(tiles)} seen")
-        for unit in shooters[:4]:
-            self.fire_tile(unit, target)
-        self.volley_until = self.now + 4 * TICKS_PER_SECOND
+                self.move(min(stands, key=lambda t: distance(t, unit["at"])), [unit])
+            else:
+                self.no_shot = {n for n in self.no_shot if n[0] != tile}
+            job.update(shots=0, until=self.now + 4 * TICKS_PER_SECOND)
+        return set(self.gunners)
 
     def break_objectives(self, squad: list[dict], foes: list[dict],
                          tiles: list[tuple]) -> str | None:
