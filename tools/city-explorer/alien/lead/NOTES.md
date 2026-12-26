@@ -26,11 +26,11 @@ State on 26 December, 12:26 UTC.
 | Group | Commit | Who checks it |
 | --- | --- | --- |
 | tubes | 707a4ee6 passed; the merge thread has PR #538 and waits for green CI | done |
-| control | 217ef24c | checker |
+| control | 217ef24c passed except two slits in the shell; author is closing them | checker, next commit |
 | pillars-craters | e13eb3c9, no defects so far, native done | incubator orb |
 | organic | 8652e234 failed on shape; author is reshaping it | pillars orb |
-| gate-mushrooms | a5771ba7 | flora orb |
-| flora | 77b4d37e passed except the black sides of `flora/576/2/0.4`; author is painting them | gate orb, that mat only |
+| gate-mushrooms | a5771ba7 needs two fingers and an open pink tube on the gate; author has both | flora orb, next commit |
+| flora | bf2ec764, black sides painted | gate orb, that mat only |
 | megapod | 82126f52 passed, native too; goes into the second PR | done |
 | crystals | 0bc6f632 | megapod orb |
 | incubator-spawning | 304c7739 | control orb |
@@ -38,8 +38,9 @@ State on 26 December, 12:26 UTC.
 | moss-stones | 164c109d | tubes orb |
 | farm-maintenance | c21b9414 | food-sleeping orb |
 
-- Rock and lava: `alien-city/ground-glb`, thread T-01a2b237-01a5-7679-978e-41922f8d3542. The GLB holds shapes, texture
-  coordinates and materials only. The paint comes from the disc at bake time, and no original pixels or map layout go into Git.
+- Rock and lava: done, `alien-city/ground-glb` ba61ded3. The lead rebuilt it: the scene is byte-identical and the GLB holds no
+  picture. It goes into the second PR, which also removes the `REBUILT` exception from `tools/check_model_sources.py`,
+  its test and one sentence of `docs/glb-migration.md`. Run the unit test and that check before pushing.
 - Follow-up after the ground lands: the level moss tiles round each plant field are painted by `terrain.mjs` and look coarser
   than the new mats, so a straight seam shows close up. Accepted for New Year. List it as a leftover.
 - Kevin's other option: open the gap under the Control Chamber's shell. It stays closed for now.
