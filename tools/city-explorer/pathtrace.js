@@ -5,7 +5,7 @@
 // Traced: soft shadows from glowing spheres, mirror and glass, and light that
 // bounces between surfaces with the colour of the art. Invented for the demo:
 // the glowing orbs, the balls and how polished a floor is. The 1997 art has no
-// such data. Approximated: a person is a capsule that only casts shadows, and a
+// such data, but Enhanced names materials, and only the smooth ones mirror. Approximated: a person is a capsule that only casts shadows, and a
 // fireball is a soft glow in reflections. A shield of fields.js lights the room
 // from its whole surface, shows in every mirror and mirrors the scene itself; a
 // cloaked person lets most light through. Not traced: map glass, sprites used
@@ -233,7 +233,8 @@ float housing(vec3 lamp, vec3 d) {
 
 // Full size: what each pixel shows. Colour and reflectance, then position and glow.
 const surface=reconstruct=>`${head(ground)}${balls}${rays}
-uniform sampler2D image, normals, sceneDepth;
+uniform sampler2D image, normals, sceneDepth, surfaceTraits;
+uniform bool named; // whether surfaceTraits holds smoothness, mirror and metal
 uniform float polish, texel;
 layout(location=0) out vec4 paint;
 layout(location=1) out vec4 place;
@@ -284,6 +285,9 @@ void main() {
     // Only walking height is polished, not the tops of crates.
     float level=n.z>.8 && mod(place.z,20.)<3.6 ? 1. : 0.;
     float base=level>0. ? polish*(.65+.7*bright) : .03+.3*steel*min(1.,polish*3.);
+    vec4 traits=named ? texelFetch(surfaceTraits,px,0) : vec4(0.);
+    // The reflection is sharp, so rough surfaces show little of it.
+    if (traits.a>.5) base=level>0. ? base*smoothstep(.1,.7,traits.x) : traits.y*traits.x*traits.x;
     // The mirror pass has no color of its own, so even bare metal keeps half its paint.
     if (own==2) base=mix(.05,.5,form.b)*(1.-tone.a)*(1.-.6*tone.a);
     // The viewer's own puddles and waxed floors.
@@ -909,7 +913,7 @@ export function createCore(gl, state, world, surfaceSource, units, first=FIRST) 
 
 export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
     const reconstruct=fragmentSource.match(/vec3 reconstruct\([^]*?\n}/)[0];
-    const core=createCore(gl,state,ground,surface(reconstruct),{atlas:0,image:2,normals:3,sceneDepth:4,lampLight:13,lampGlow:14,coatColor:coats,coatForm:coats+1});
+    const core=createCore(gl,state,ground,surface(reconstruct),{atlas:0,image:2,normals:3,sceneDepth:4,lampLight:13,lampGlow:14,surfaceTraits:15,coatColor:coats,coatForm:coats+1});
     let anchor, anchored;
     const metric=([x,y,z])=>[x,y,z*RISE];
     return {
@@ -934,7 +938,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
             const eye=[cos*rise,sin*rise,tilt/RISE];
             return {...battle,sprites:battle.sprites.map(s=>s.add && s.shape!=='ring' ? {...s,from:s.at,at:s.at.map((v,i)=>v+eye[i]*s.size*1.2)} : s)};
         },
-        draw({camera,time,view,viewport,center,front,rig,lights,lamps,fixed,carpet,battle,lifts,cells,walls,alien,texel}) {
+        draw({camera,time,view,viewport,center,front,rig,lights,lamps,fixed,carpet,battle,lifts,cells,walls,alien,named,texel}) {
             const [cos,sin,tilt,rise]=view.angle;
             // Where the middle of the view meets the floor.
             const z=(camera.level-1)*20+2, vz=(z-center[2])*2.30940108;
@@ -974,7 +978,7 @@ export function createPathTracer(gl, state, tracer, fragmentSource, coats) {
             return core.draw({view,viewport,center,texel,lights:list,balls,fields:battle?.fields,moving,stamp:[room,camera.level,camera.solo,walls,fixed.power,tracer.version],
                 trees:{rayNodes:nodes,rayTriangles:triangles,rayParts:parts,rayVertices:tracer.vertices(),rayCoats:tracer.coats(),rayLamps:tracer.lamps(fixed.lamps)},polish:state.polish ?? look.polish,
                 sky,sun:s.map(v=>v/long),sunTint:sun,haze:[rig.haze[0],front],fogColor:this.rig(rig).fog,
-                values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,lampTiles:{ints3:fixed.size},lampPower:2.5*fixed.power,indoors:fill(rig.room,.56),rayWalls:{int:+walls},alien,carpet,
+                values:{raySpan:{ints:[tracer.scene.top,tracer.scene.end]},floors:view.floors,lampTiles:{ints3:fixed.size},lampPower:2.5*fixed.power,indoors:fill(rig.room,.56),rayWalls:{int:+walls},named:{int:+named},alien,carpet,
                     puffCount:{int:puffs.length},peopleCount:{int:people.length},
                     peopleSolid:Array.from({length:PEOPLE},(_,i)=>1-(1-SEEN)*(people[i]?.cloak?.veil ?? 0)),
                     'puffAt[0]':{list:puffs.map(p=>[...metric(p.at),Math.max(1,p.size*.8)])},
