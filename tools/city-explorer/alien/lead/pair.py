@@ -1,4 +1,4 @@
-"""pair.py OUT.jpg OLD_SITE NEW_SITE LABEL=x,y,z,scale ... : before and after with the viewer's normal fog and light."""
+"""pair.py OUT.jpg OLD_SITE NEW_SITE LABEL=x,y,z,zoom (up to 18) ... : before and after with the viewer's normal fog and light."""
 import subprocess,sys,time,threading,http.server,functools
 out,old,new,*views=sys.argv[1:]
 class Q(http.server.SimpleHTTPRequestHandler):

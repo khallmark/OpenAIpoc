@@ -7,30 +7,34 @@ Lead thread: https://ampcode.com/threads/T-01a2b1e4-eb42-744d-af38-6ac5a9c97f2d.
 Each group saves its work on `alien-city/GROUP`, with its state in `alien/source/GROUP.md`.
 The checker is on `alien-city/checker`. Nothing has been merged yet.
 
-State on 26 December, 12:10 UTC. Every group has delivered. All twelve bake together: 2,625 of 4,096
-paint rows, a 12.99 MB scene, and the old packs `organisms`, `stone`, `flora` and `mushrooms` are gone.
+State on 26 December, 12:26 UTC.
 
-- `alien-city/ground` holds the fix that makes a fresh bake match the shipped lava. It must be the first commit of the first model PR.
-- `take.sh WORKTREE GROUP...` does steps 3, 4, 6 and 7 below in a worktree based on that branch.
-- Merge order: tubes first, then whichever groups pass.
+- **Tubes:** PR #538, branch `alien-city/first-models`, commit 7912d88a. It also holds the fix that makes a fresh bake
+  match the shipped lava. It waits for CI and for the checker to pass tubes 707a4ee6, including native live 3D.
+- **Merging:** do not merge yourself. When CI is green and the check has passed, send the PR number, commit and check result to
+  T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, which does every merge.
+- **Later groups:** put them into one or two PRs. The release thread asked for as few as possible.
+- `take.sh WORKTREE GROUP...` does steps 3, 4, 6 and 7 below. `viewertests.sh WORKTREE` runs the viewer tests.
+  `pair.py` takes before and after pictures. Publish those with `amp.thread_file_url({public:true})`, but never original art.
+- develop at 93712e12 needs `-DUSE_PCH=ON` to compile the native game.
 
 | Group | Commit | Who checks it |
 | --- | --- | --- |
-| tubes | c18f650e passed except the skin; the author is repainting the net | checker |
-| control | 217ef24c | checker |
-| pillars-craters | 537093fa | organic orb |
-| organic | 8652e234 | pillars orb |
+| tubes | 707a4ee6 | checker |
+| control | 217ef24c | checker, after the tubes |
+| pillars-craters | 8201b3bd, no defects so far, native done | incubator orb |
+| organic | 8652e234 failed on shape; author is reshaping it | pillars orb |
 | gate-mushrooms | a5771ba7 | flora orb |
 | flora | 77b4d37e, unless a place gets cut off | gate orb |
 | megapod | 82126f52 | crystals orb |
 | crystals | 0bc6f632 | megapod orb |
 | incubator-spawning | 304c7739 | control orb |
-| food-sleeping | not handed over yet | incubator orb, not asked yet |
-| moss-stones | not handed over yet | nobody yet |
-| farm-maintenance | roots, eye color and factory color being changed | nobody yet |
+| food-sleeping | 0d35e02a | moss-stones orb |
+| moss-stones | 164c109d | tubes orb |
+| farm-maintenance | author still changing roots, eyes and color | nobody yet |
 
-- Rock and lava: `alien-city/ground-glb`, thread T-01a2b237-01a5-7679-978e-41922f8d3542. Its GLB must not be pushed
-  until Kevin says whether the original tile pixels in its texture may go into Git.
+- Rock and lava: `alien-city/ground-glb`, thread T-01a2b237-01a5-7679-978e-41922f8d3542. The GLB holds shapes, texture
+  coordinates and materials only. The paint comes from the disc at bake time, and no original pixels or map layout go into Git.
 - Kevin's other option: open the gap under the Control Chamber's shell. It stays closed for now.
 
 ## To merge a group
