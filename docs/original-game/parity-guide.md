@@ -572,6 +572,7 @@ Hazards are one byte per tile at `0x1D3738`, a type in the top two bits (0 smoke
 | `0xBCC97`, `0xBB456` | Turn based contact, by time units spent and left over |
 | `0x7D7C2`, `0x7DD91`, `0x7DF1A` | What gas, incendiary and explosive blasts leave |
 | `0x22410` | Smoke from Poppers, enzyme and landing scenery |
+| `0x46028` | A Popper's trail: only while the player sees it (`+0x25E`), 3 times its current pace (`+0xF8`) |
 | `0x75F4A` | Sight through smoke and gas |
 
 `unused01` at catalog `+0xF` allocates a **type-4 doodad** on burn-out (`FUN_000598d4` @ file

@@ -316,10 +316,15 @@ void BattleUnit::setPosition(GameState &state, const Vec3<float> &pos, bool goal
 			// Notify motion scanners
 			state.current_battle->notifyScanners(position);
 			tilesMoved++;
-			// Poppers leave a trail, thicker the faster they are
-			if (agent->type->spreadHazardDamageType)
+			// TACP.EXE v1.0 0x46028: a Popper leaves a trail only while the player sees it, thicker
+			// the faster it is going
+			auto &seen = state.current_battle->visibleUnits[state.current_battle->currentPlayer];
+			if (agent->type->spreadHazardDamageType && seen.find({&state, id}) != seen.end())
 			{
-				state.current_battle->addSmoke(state, oldPosition, 3 * getMovementSpeed());
+				const int pace = current_movement_state == MovementState::Running
+				                     ? getMovementSpeed()
+				                     : getMovementSpeed() / 2;
+				state.current_battle->addSmoke(state, oldPosition, 3 * pace);
 			}
 		}
 	}
