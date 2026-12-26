@@ -120,10 +120,12 @@ void lampAt(int i, vec3 at, out vec4 lamp, out vec3 glow) {
     lamp=vec4(at+vec3(0.,0.,40.),1.); glow=vec3(0.);
     if (any(lessThan(cell,ivec2(0))) || any(greaterThan(cell,ivec2(399)))) return;
     if (alienMap>0.) {
-        vec4 source=lavaSource(cell,i);
+        vec4 source=lavaSource(at.xy,i);
         if (source.w==0.) return;
-        lamp=vec4((source.xyz+vec3(0,0,5))*AXES,3.);
-        glow=vec3(1.,.18,.018)*650.*lavaPower(source.xyz)*(1.-smoothstep(12.,38.,distance(at,lamp.xyz)));
+        vec3 v=source.xyz-at/AXES;
+        float window=max(0.,1.-dot(v,v)/12100.);
+        lamp=vec4(source.xyz*AXES,5.);
+        glow=mix(vec3(1.,.125,.008),vec3(1.,.05,.006),smoothstep(10.,80.,length(v)))*3000.*source.w*lavaPower(source.xyz)*window*window;
         return;
     }
     if (night<=0.) return;
@@ -228,13 +230,10 @@ void main() {
     float on=min(1.,lit.w)*dark();
     if (alienMap>0.) {
         if (hit.kind==3.) on=lavaMask(c,p,n);
-        // Give the basalt beside a flow a weak reflection, not a glass finish.
+        // The glazed patches near a flow, as in lavaLight().
         if (hit.kind<=3. && on<.5) {
-            ivec2 cell=clamp(ivec2(p.xy/8.),ivec2(0),ivec2(399));
-            for (int i=0;i<4;i++) {
-                vec4 source=lavaSource(cell,i);
-                if (source.w>0.) base=max(base,.045*polish*(1.-smoothstep(20.,42.,distance(p,source.xyz))));
-            }
+            vec4 source=lavaSource(p.xy,0);
+            if (source.w>0.) base=max(base,.3*polish*glaze(p,n)*(1.-smoothstep(50.,110.,distance(p,source.xyz))));
         }
     }
     // Keep the viewer's relief, but let still water and glass lie flat.
@@ -298,7 +297,7 @@ function build(instances, tube) {
 
 export function createCityTracer(gl, state, {instances,tube,alien,fragment,lampSlots,tools}) {
     const {head,balls}=tools, reconstruct=fragment.match(/vec3 reconstruct\([^]*?\n}/)[0];
-    const core=createCore(gl,state,{...world,lamps:alien?4:lampSlots},surface(head,balls,reconstruct),{atlas:0,materials:5,street:7,bounce:9});
+    const core=createCore(gl,state,{...world,lamps:alien?12:lampSlots},surface(head,balls,reconstruct),{atlas:0,materials:5,street:7,bounce:9});
     let scene, anchor, anchored, unnamed, frames=0;
     function upload(data) {
         const height=Math.max(1,Math.ceil(data.length/4/WIDTH)), padded=new Float32Array(WIDTH*height*4), texture=gl.createTexture(), unit=gl.getParameter(gl.ACTIVE_TEXTURE);
@@ -348,8 +347,8 @@ export function createCityTracer(gl, state, {instances,tube,alien,fragment,lampS
             gl.disable(gl.CULL_FACE);
             const drawn=core.draw({view:{...view,center:[x,y,z]},viewport,center:[x,y,z],texel:w/(zoom*viewport[0]),lights,fields,balls:stage.balls.map(b=>({...b,at:metric(b.at)})),
                 moving:alien || lights.length>0 || fields?.length>0,stamp:[light.night,light.wet,light.sun],trees:scene.trees,screen:{image,seenNormals,sceneDepth,surfaceNumbers:surfaceNumbers ?? unnamed},polish:state.polish ?? 1,
-                sky:light.sky.map((c,i)=>(c**2.2+(alien ? night*[.12,.085,.21][i] : 0))*dim*(.62+.7*night)*(light.wet ? 1.2 : 1)),sun:light.sun,
-                sunTint:light.sunColor.map(c=>c**(alien ? 1 : 1.4)*dim*(3.1-2.2*night)*(light.wet ? .55 : 1)),
+                sky:light.sky.map((c,i)=>(alien ? [.5,.55,.72][i] : 1)*(c**2.2+(alien ? night*[.12,.085,.21][i] : 0))*dim*(.62+.7*night)*(light.wet ? 1.2 : 1)),sun:light.sun,
+                sunTint:light.sunColor.map(c=>c**(alien ? 1 : 1.4)*(alien ? .55 : 1)*dim*(3.1-2.2*night)*(light.wet ? .55 : 1)),
                 values:{raySpan:{ints:scene.span},night,alienMap:+!!alien,lavaTime,wet:+!!light.wet,lampOn,puffCount:{int:0},peopleCount:{int:0}}});
             gl.enable(gl.CULL_FACE);
             return drawn;

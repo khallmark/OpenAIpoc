@@ -436,9 +436,34 @@ ${named?` if(known>0&&known!=17){
   rgb+=night*warm*puddles*pow(shineRoad,14.)*spot;
  }
 ${sites?` float hot=made(3.)>0.?lavaMask(paint,world,n):0.;
- vec3 melt=hot>0.?magma(world,n):vec3(0.);
+ vec2 body=vec2(0.);
+ vec3 melt=hot>0.?magma(world,n,body):vec3(0.),glints=vec3(0.);
+ vec2 slope=vec2(dFdx(body.y),dFdy(body.y));
  if(passView==4)return emission+melt*hot;
- rgb=mix(rgb+lavaLight(world,n,eye)*(.04+1.15*albedo),melt,hot);
+ if(hot<1.){
+  float jitter=.25+.5*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  vec3 spill=lavaLight(world,N,n,eye,jitter,glints);
+  if(spill.r+glints.r>0.){
+   // Add light as light, and let what is very bright roll off instead of clipping.
+   vec3 stone=pow(albedo,vec3(2.2));
+   stone=mix(stone,vec3(dot(stone,vec3(.3,.5,.2))),.6)*1.7+.012;
+   // Beside so much orange the eye sees less of the blue in the rock.
+   vec3 sum=pow(max(rgb,0.),vec3(2.2))*mix(vec3(1.),vec3(1.,.72,.42),min(1.,1.5*spill.r))+spill*stone*ao+glints*.8;
+   float peak=max(sum.r,.001),rolled=peak<.35?peak:.8-.45*exp((.35-peak)/.45);
+   sum=mix(min(sum,1.),sum/peak*rolled,step(sum.b,peak));
+   rgb=pow(sum,vec3(1./2.2));
+  }
+ }
+ if(hot>0.){
+  // Cold skin is black glass. Its folds catch the sky and the heat around them.
+  vec3 dx=dFdx(world),dy=dFdy(world);
+  float area=max(1e-4,dot(cross(dx,dy),cross(dx,dy)));
+  vec3 up=normalize(cross(dy,dx)),tilt=(cross(dy,up)*slope.x+cross(up,dx)*slope.y)/sqrt(area);
+  vec3 bent=normalize(n+clamp(tilt,-1.2,1.2)*(dot(up,n)>0.?1.:-1.)*.9);
+  float sheen=pow(max(0.,dot(bent,normalize(eye+normalize(vec3(-.5,.35,.8))))),12.),side=max(0.,dot(bent,normalize(vec3(-.6,.2,.6))));
+  melt+=body.x*(vec3(.2,.19,.24)*sheen+vec3(.075,.062,.07)*side)*(1.-.5*night);
+  rgb=mix(rgb,melt,hot);
+ }
 `:''} if(passView==4)return emission;
  rgb+=(alien?max(night,.4):night)*emission;
 ${named?` // A lamp shows its own paint, whatever light falls on it. The only ones here are

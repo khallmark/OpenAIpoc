@@ -5,7 +5,7 @@ const lampSlots=8;
 // `solids` fills each building from its lowest surface to its top, so that it
 // stops the light of an explosion. Occupancy only has the surfaces themselves.
 const occupancy=new Uint8Array(400*400*24),solids=new Uint8Array(400*400*24),lights=new Uint8Array(400*400*4*lampSlots);
-const rooftops=[];
+const rooftops=[],molten=sites&&new Uint8Array(800*800);
 // Inject the luminous facade samples into a coarser RGB irradiance volume.
 const radiance=new Uint8Array(200*200*12*4);
 function inject(x,y,z,r,g,b){
@@ -18,7 +18,7 @@ for(const item of instances){
  // Separate lamp placements from vegetation.js: five pole faces and six head faces.
  const lamp=!sites && v.length===528 && item.shape.low===2 && Math.abs(item.shape.high-15.6)<=.01;
  // A pole is far thinner than an 8-unit cell, so it must not block the open sky.
- rasterize(v,!lamp);
+ rasterize(v,!lamp,item.shape.vertices);
  if(item.high-item.low>=12&&item.radius>=8)fill(v,item);
  if(sites){
   // Lava and crystals color the rock around them.
@@ -30,12 +30,6 @@ for(const item of instances){
    else if(r-b>110){
     const [x,y,z]=at;
     inject(x,y,z+4,255,100,24);
-    // Keep separate sources above and below a cliff. See CityLightMap.
-    for(let j=Math.max(0,(y>>3)-5);j<=Math.min(399,(y>>3)+5);j++)for(let k=Math.max(0,(x>>3)-5);k<=Math.min(399,(x>>3)+5);k++){
-     const dx=x-8*k-4,dy=y-8*j-4,score=255-Math.round(5*Math.hypot(dx,dy));
-     const slot=4*((400*j+k)*lampSlots+Math.floor(z/48));
-     if(score>lights[slot+3])lights.set([128+Math.round(dx*2),128+Math.round(dy*2),Math.round(z),score],slot);
-    }
    }
   }
  }else if(sharedShapes && item.high>21){
@@ -65,11 +59,11 @@ for(const item of instances){
  }
 }
 // On the alien map the last four lamp slots are 4 by 4 columns: the highest rock,
-// the height of the lava (only the game uses it), its direction and its bank.
+// the height of the lava, its direction and its bank. The first four list the lava nearby.
 if(sites){
  const column=(x,y)=>4*((400*(y>>1)+(x>>1))*lampSlots+4+(x&1)+2*(y&1));
  for(let y=0;y<800;y++)for(let x=0;x<800;x++){
-  let top=0;
+  let top=0;lights[column(x,y)+1]=molten[800*y+x];
   for(let j=0;j<4;j++)for(let i=0;i<4;i++)top=Math.max(top,height[(4*y+j)*3200+4*x+i]);
   lights[column(x,y)]=top;
  }
@@ -78,6 +72,7 @@ if(sites){
   const at=column(8*byte(p)+(i&7),8*byte(p+2)+(i>>3));
   lights[at+2]=byte(p+4+4*i);lights[at+3]=byte(p+6+4*i);
  }
+ (await import('./lava.js')).lavaLamps(lights);
 }
 // Diffuse across six neighbors, attenuating transmission through occupied cells.
 for(let z=0;z<12;z++)for(let y=0;y<200;y++)for(let x=0;x<200;x++){
@@ -120,7 +115,7 @@ function fill(v,item){
   for(let z=Math.max(0,Math.round(from/8));z<Math.min(24,Math.round(high[c]/8));z++)solids[z*160000+p]=255;
  }
 }
-function rasterize(v,solid){
+function rasterize(v,solid,raw){
 let roof,score=0;
 for(let i=0;i<v.length;i+=24){
  const x=v[i],y=v[i+1],z=v[i+2],u=v[i+8],w=v[i+9],a=v[i+16],b=v[i+17];
@@ -135,6 +130,7 @@ for(let i=0;i<v.length;i+=24){
   if(r>=0&&t>=0&&r+t<=1){
    const p=j*3200+k,h=Math.round(z+(v[i+10]-z)*r+(v[i+18]-z)*t);
    height[p]=Math.max(height[p],h);
+   if(sites&&raw[i+7]===3){const at=800*(j>>2)+(k>>2);molten[at]=Math.max(molten[at],h)}
    if(solid)occupancy[(h>>3)*160000+(j>>3)*400+(k>>3)]=255;
   }
  }
