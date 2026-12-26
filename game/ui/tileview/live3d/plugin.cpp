@@ -365,6 +365,13 @@ struct View
 				}
 			}
 			all.push_back(double(object.sprite.key));
+			if (const auto *walker = object.walker)
+			{
+				all.insert(all.end(), {double(walker->action), double(walker->phase),
+				                       double(walker->shadow.key), double(walker->lower.key)});
+				if (walker->action == OA_WALKER_IDLE)
+					all.push_back(frame.seconds);
+			}
 			// Fans, flames and gates move by the clock, and so do the devices of the player's
 			// craft.
 			if (object.thrust > 0 || Fleet::isGate(object) ||
@@ -623,9 +630,9 @@ int strike(void *instance, const float from[3], const float to[3], float power, 
 #else
 #define OA_EXPORT __attribute__((visibility("default")))
 #endif
-extern "C" OA_EXPORT const OATileRendererV4 *openapoc_tile_renderer_v4()
+extern "C" OA_EXPORT const OATileRendererV5 *openapoc_tile_renderer_v5()
 {
-	static const OATileRendererV4 api{
+	static const OATileRendererV5 api{
 	    sizeof(OASceneFrame), sizeof(OASceneObject), create, destroy, scene, strike};
 	return &api;
 }

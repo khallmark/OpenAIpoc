@@ -1,11 +1,13 @@
 #pragma once
 
 #include "game/ui/tileview/citylight.h"
+#include "game/ui/tileview/live3d/people.h"
 #include "game/ui/tileview/tilerenderer.h"
 #include <GLES3/gl3.h>
 #include <fstream>
 #include <glm/mat4x4.hpp>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -145,9 +147,11 @@ class Fleet
 		glm::vec3 floor;
 		glm::vec4 tint;
 		std::vector<Lamp> lamps;
+		People::Figure figure;
 	};
 
 	std::ifstream file;
+	std::unique_ptr<People> people;
 	std::streamoff start = 0;
 	std::unordered_map<std::string, Model> models;
 	std::set<std::string> reported;
@@ -192,7 +196,7 @@ class Fleet
 	void setLamps(const Craft &craft);
 	void drawModel(const Piece &piece, double scale, const glm::vec4 &tint);
 	void drawGlows();
-	void drawSprite(const OASceneObject &object, const OASceneFrame &frame);
+	void drawSprite(const OASceneObject &object, const OASceneFrame &frame, const OASprite &sprite);
 	void drawPlume(const OASceneObject &object, const OASceneFrame &frame);
 };
 } // namespace OpenApoc

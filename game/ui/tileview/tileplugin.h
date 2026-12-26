@@ -21,12 +21,13 @@ class Renderer;
 class RGBImage;
 class TileObject;
 class Palette;
+class Vehicle;
 
 class TilePlugin
 {
 	void *library = nullptr, *instance = nullptr;
 	const OATileRendererV1 *api = nullptr;
-	const OATileRendererV4 *api2 = nullptr;
+	const OATileRendererV5 *api2 = nullptr;
 	CityInput human, alien;
 	CityFade fade;
 	uint64_t revision = 0;
@@ -102,6 +103,7 @@ class TilePlugin
 	// Tell the player, once, why the chosen module does not run
 	static void reportFailure(void *library, UString reason = "");
 	static up<TilePlugin> load();
+	static OAWalker walkerPose(const Vehicle &vehicle);
 	~TilePlugin();
 	bool city(const GameState &state, Vec2<int> size, Vec2<int> origin, const Palette &palette);
 	void drawLayer(Renderer &r, int z) const;

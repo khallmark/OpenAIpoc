@@ -24,6 +24,12 @@ class People
 {
   public:
 	explicit People(const std::string &pack);
+	People(const std::string &pack, std::streamoff offset);
+	// One pose for the city's surface, shadow and cloak passes. The caller supplies the
+	// active program and owns blending. An empty function asks for the classic sprite.
+	using Figure = std::function<void(GLuint, const glm::vec4 &)>;
+	Figure figure(const char *type, const char *action, float time, bool fraction, double scale,
+	              const glm::mat4 &place);
 	bool empty() const { return models.empty(); }
 	// What the pack was baked from, see ground/stamps.mjs. Empty in older packs.
 	std::string stamp;
@@ -160,7 +166,8 @@ class People
 	const Relief &relief(const OABattleUnit &unit, const Outfit &outfit);
 	const Box &box(const Model &model, const Pose &pose, const char *only);
 	void render(Model &model, const Pose &pose, const glm::mat4 &place, float opacity,
-	            const char *only = nullptr, const Model *wearer = nullptr);
+	            const char *only = nullptr, const Model *wearer = nullptr, GLuint city = 0,
+	            glm::vec3 tint = glm::vec3(1));
 	static std::vector<Step> finale(double seconds, bool left);
 	// Without `show` nothing of the unit is drawn but its shadow.
 	bool person(OABattleUnit &unit, const GroundCamera &camera, double seconds, GroundFx &fx,

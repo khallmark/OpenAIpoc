@@ -89,8 +89,11 @@ glm::quat swing(glm::vec3 from, glm::vec3 to)
 }
 } // namespace
 
-People::People(const std::string &pack) : file(pack, std::ios::binary)
+People::People(const std::string &pack) : People(pack, 0) {}
+
+People::People(const std::string &pack, std::streamoff offset) : file(pack, std::ios::binary)
 {
+	file.seekg(offset);
 	uint32_t length = 0;
 	file.read(reinterpret_cast<char *>(&length), 4);
 	if (!file || length > 1u << 26)
@@ -99,7 +102,7 @@ People::People(const std::string &pack) : file(pack, std::ios::binary)
 	file.read(text.data(), length);
 	if (!file)
 		return;
-	base = 4 + int64_t(length);
+	base = offset + 4 + int64_t(length);
 	std::istringstream stream(text);
 	Tree data;
 	boost::property_tree::read_json(stream, data);
@@ -965,16 +968,37 @@ const People::Relief &People::relief(const OABattleUnit &u, const Outfit &outfit
 	return top;
 }
 
+People::Figure People::figure(const char *type, const char *action, float time, bool fraction,
+                              double scale, const glm::mat4 &place)
+{
+	auto *model = find(type);
+	if (!model || !clip(*model, action) || !load(*model))
+		return {};
+	model->level = chooseLevel(model->errors, scale, model->level);
+	auto posed = pose(*model, {{action, time, 1, fraction}}, 0, nullptr);
+	return [this, model, place, posed = std::move(posed)](GLuint city, const glm::vec4 &tint)
+	{
+		render(*model, posed, place, tint.a, nullptr, nullptr, city, glm::vec3(tint));
+		// Rigid craft and their shadows share these programs.
+		glUniform1i(glGetUniformLocation(city, "skinned"), 0);
+		glUniformMatrix4fv(glGetUniformLocation(city, "local"), 1, false,
+		                   glm::value_ptr(glm::mat4(1)));
+	};
+}
+
 void People::render(Model &model, const Pose &pose, const glm::mat4 &place, float opacity,
-                    const char *only, const Model *wearer)
+                    const char *only, const Model *wearer, GLuint city, glm::vec3 tint)
 {
 	if (!load(model))
 		return;
-	glUniformMatrix4fv(at("place"), 1, false, glm::value_ptr(place));
-	const auto upright = glm::mat3(glm::scale(glm::mat4(1), glm::vec3(1, 1, RISE)) * place);
-	glUniformMatrix3fv(at("upright"), 1, false, glm::value_ptr(upright));
-	glUniform1i(at("textured"), model.size > 0);
-	glUniform1i(at("bumpy"), model.size > 0);
+	const auto uniform = [&](const char *name)
+	{ return city ? glGetUniformLocation(city, name) : at(name); };
+	const float rise = city ? std::sqrt(2.f / 3) : RISE;
+	glUniformMatrix4fv(uniform("place"), 1, false, glm::value_ptr(place));
+	const auto upright = glm::mat3(glm::scale(glm::mat4(1), glm::vec3(1, 1, rise)) * place);
+	glUniformMatrix3fv(uniform("upright"), 1, false, glm::value_ptr(upright));
+	glUniform1i(uniform("textured"), model.size > 0);
+	glUniform1i(uniform("bumpy"), model.size > 0);
 	for (int i = 0; i < 3; i++)
 	{
 		glActiveTexture(GL_TEXTURE0 + std::array{BASE, SURFACE, BUMPS}[i]);
@@ -998,21 +1022,22 @@ void People::render(Model &model, const Pose &pose, const glm::mat4 &place, floa
 					for (int c = 0; c < 4; c++)
 						rows[i * 12 + r * 4 + c] = bone[c][r];
 			}
-			glUniform4fv(at("bones"), unitBones * 3, rows.data());
+			glUniform4fv(uniform("bones"), unitBones * 3, rows.data());
 			bound = part.skin;
 		}
-		glUniform1i(at("skinned"), part.skin >= 0);
+		glUniform1i(uniform("skinned"), part.skin >= 0);
 		const auto local = part.skin >= 0 ? glm::mat4(1) : placed(model, part.node, pose, wearer);
-		glUniformMatrix4fv(at("local"), 1, false, glm::value_ptr(local));
+		glUniformMatrix4fv(uniform("local"), 1, false, glm::value_ptr(local));
 		const float see = part.opacity * opacity;
 		if (solid && see < 1)
 			continue;
-		glUniform4f(at("color"), part.color[0], part.color[1], part.color[2], see);
-		glUniform3fv(at("glow"), 1, part.glow);
-		glUniform2fv(at("metalRough"), 1, part.metalRough);
-		glUniform1i(at("textured"), part.textured);
-		glUniform1i(at("bumpy"), part.textured);
-		if (see < 1)
+		glUniform4f(uniform("color"), part.color[0] * tint.r, part.color[1] * tint.g,
+		            part.color[2] * tint.b, see);
+		glUniform3fv(uniform("glow"), 1, part.glow);
+		glUniform2fv(uniform("metalRough"), 1, part.metalRough);
+		glUniform1i(uniform("textured"), part.textured);
+		glUniform1i(uniform("bumpy"), part.textured);
+		if (!city && see < 1)
 		{
 			glEnable(GL_BLEND);
 			glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE,
@@ -1020,7 +1045,8 @@ void People::render(Model &model, const Pose &pose, const glm::mat4 &place, floa
 		}
 		glDrawElements(GL_TRIANGLES, part.count, GL_UNSIGNED_INT,
 		               reinterpret_cast<void *>(size_t(part.first) * 4));
-		glDisable(GL_BLEND);
+		if (!city)
+			glDisable(GL_BLEND);
 	}
 	glBindVertexArray(0);
 }

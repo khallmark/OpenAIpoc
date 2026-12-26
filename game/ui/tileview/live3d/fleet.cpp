@@ -155,13 +155,16 @@ Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 {
 	std::string line;
 	bool good = std::getline(file, line) && line == "OAL3";
+	std::streamoff peopleOffset = -1;
 	Model *model = nullptr;
 	while (good && std::getline(file, line) && !line.empty())
 	{
 		std::istringstream row(line);
 		std::string kind;
 		row >> kind;
-		if (kind == "model")
+		if (kind == "people")
+			row >> peopleOffset;
+		else if (kind == "model")
 		{
 			std::string key;
 			row >> key;
@@ -265,6 +268,17 @@ Fleet::Fleet(const std::string &pack) : file(pack, std::ios::binary)
 		          << ", using the classic view. Make it with tools/bake_live3d.py\n";
 		models.clear();
 	}
+	else if (peopleOffset >= 0)
+	{
+		try
+		{
+			people = std::make_unique<People>(pack, start + peopleOffset);
+		}
+		catch (const std::exception &e)
+		{
+			report(std::string("unusable City characters: ") + e.what());
+		}
+	}
 }
 
 bool Fleet::prepare()
@@ -290,6 +304,7 @@ bool Fleet::prepare()
 	glUniformMatrix4fv(at(surface, "local"), 1, GL_FALSE, glm::value_ptr(same));
 	glUseProgram(flat);
 	glUniform1i(at(flat, "picture"), BASE);
+	glUniformMatrix4fv(at(flat, "local"), 1, GL_FALSE, glm::value_ptr(same));
 	return glGetError() == GL_NO_ERROR;
 }
 
@@ -443,7 +458,8 @@ static glm::mat4 hullPose(const OASceneObject &object, float lowest, const Groun
 	{
 		// Stand on what is drawn below the front and the back.
 		constexpr double reach = 6;
-		const Vec3<double> middle{object.position[0], object.position[1], z},
+		const Vec3<double> middle{object.position[0], object.position[1],
+		                          object.walker ? under : z},
 		    ahead{-v * reach, u * reach, 0};
 		const auto front = ground.height(middle + ahead), back = ground.height(middle - ahead),
 		           here = ground.height(middle);
@@ -948,9 +964,11 @@ void Fleet::drawPlume(const OASceneObject &object, const OASceneFrame &frame)
 	glUniform3f(plume, 0, 0, 0);
 }
 
-void Fleet::drawSprite(const OASceneObject &object, const OASceneFrame &frame)
+void Fleet::drawSprite(const OASceneObject &object, const OASceneFrame &frame,
+                       const OASprite &sprite)
 {
-	const auto &sprite = object.sprite;
+	if (!sprite.rgba)
+		return;
 	auto &[texture, used] = pictures[sprite.key];
 	glActiveTexture(GL_TEXTURE0 + BASE);
 	if (!texture)
@@ -1066,29 +1084,49 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 		glm::vec3 floor;
 		const auto first = pieces.size();
 		bool shadowOnly = object.mountCount == OA_SHADOW_ONLY;
-		if (!isGate(object) && !isWreckPlume(object) &&
-		    assemble(object, frame.scale, ground, pieces, floor, fire, shadowOnly))
+		People::Figure figure;
+		if (object.walker && object.type)
+		{
+			const auto &walker = *object.walker;
+			const char *action = object.health <= 0                ? "dead"
+			                     : walker.action == OA_WALKER_SLAM ? "slam"
+			                     : walker.action == OA_WALKER_WALK ? "walk"
+			                                                       : "idle";
+			const bool idle = walker.action == OA_WALKER_IDLE && object.health > 0;
+			// City models use the hull's axes and scale, with the origin at the soles.
+			const auto place = hullPose(object, 0, ground, floor);
+			if (people)
+				figure = people->figure(object.type, action, idle ? float(seconds) : walker.phase,
+				                        !idle, frame.scale, place);
+			if (!figure)
+				report(std::string("no model of ") + object.type);
+		}
+		if (figure || (!object.walker && !isGate(object) && !isWreckPlume(object) &&
+		               assemble(object, frame.scale, ground, pieces, floor, fire, shadowOnly)))
 		{
 			object.drawn = shadowOnly ? OA_DRAWN_SPRITE : OA_DRAWN_MODEL;
 			if (object.shadow < 0 && !object.road)
 				floor.z = NAN;
 			const auto tint =
 			    glm::vec4(object.tint[0], object.tint[1], object.tint[2], object.tint[3]);
-			auto &craft = crafts.emplace_back(Craft{pieces.size(), floor, tint / 255.f, {}});
+			auto &craft = crafts.emplace_back(
+			    Craft{pieces.size(), floor, tint / 255.f, {}, std::move(figure)});
 			if (shadowOnly)
 				craft.tint.a = 0;
 			else if (craft.tint.a < 1)
 			{
-				const auto &p = pieces[first].place[3]; // includes the height of the road
+				const auto p = craft.figure ? glm::make_vec3(object.position)
+				                            : glm::vec3(pieces[first].place[3]);
 				layers.push_back({camera.depth({p.x, p.y, p.z}), &object, crafts.size() - 1});
 			}
 			// What works on it would tell the player what it carries.
-			if (object.mountCount >= 0)
+			if (!craft.figure && object.mountCount >= 0)
 				work(object, pieces, first, craft);
 			if (!shadowOnly)
 				continue;
 		}
-		if (object.sprite.rgba)
+		if (object.sprite.rgba ||
+		    (object.walker && (object.walker->lower.rgba || object.walker->shadow.rgba)))
 		{
 			object.drawn = OA_DRAWN_SPRITE;
 			const Vec3<double> p{object.position[0], object.position[1], object.position[2]};
@@ -1105,6 +1143,8 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	const auto drawCraft = [&](size_t index)
 	{
 		const auto &craft = crafts[index];
+		if (craft.figure)
+			craft.figure(surface, craft.tint);
 		for (size_t i = index ? crafts[index - 1].end : 0; i < craft.end; i++)
 			drawModel(pieces[i], frame.scale, craft.tint);
 	};
@@ -1138,6 +1178,8 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	{
 		const auto floor = craft.floor;
 		glUniform3fv(at(flat, "ground"), 1, glm::value_ptr(floor));
+		if (craft.figure && !std::isnan(floor.z))
+			craft.figure(flat, craft.tint);
 		for (; next < craft.end; next++)
 		{
 			const auto &piece = pieces[next];
@@ -1178,7 +1220,14 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 			if (isWreckPlume(object))
 				drawPlume(object, frame);
 			else
-				drawSprite(object, frame);
+			{
+				if (object.walker)
+				{
+					drawSprite(object, frame, object.walker->shadow);
+					drawSprite(object, frame, object.walker->lower);
+				}
+				drawSprite(object, frame, object.sprite);
+			}
 			continue;
 		}
 		// Cloaked craft show what is behind them, but not their own insides.

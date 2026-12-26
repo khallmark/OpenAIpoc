@@ -1,6 +1,6 @@
 #pragma once
 
-// Native mod boundary. Export openapoc_tile_renderer_v1 or _v4; a different ABI needs
+// Native mod boundary. Export openapoc_tile_renderer_v1 or _v5; a different ABI needs
 // a different symbol. No C++ ownership, game pointers or graphics handles cross it.
 #include <stdint.h>
 
@@ -65,7 +65,7 @@ extern "C"
 
 	const OATileRendererV1 *openapoc_tile_renderer_v1(void);
 
-	// Version 4 draws the whole live city from any angle: scenery and moving objects
+	// Version 5 draws the whole live city from any angle: scenery and moving objects
 	// together, with one depth buffer. The game keeps the camera, input, visibility,
 	// simulation and everything drawn over the city.
 	//
@@ -99,6 +99,20 @@ extern "C"
 		OA_SHADOW_ONLY = -2
 	};
 
+	enum OAWalkerAction
+	{
+		OA_WALKER_IDLE,
+		OA_WALKER_WALK,
+		OA_WALKER_SLAM
+	};
+
+	typedef struct OAWalker
+	{
+		int32_t action;         // OAWalkerAction
+		float phase;            // fraction of the current walk or attack cycle
+		OASprite shadow, lower; // under the upper sprite, only for fallback
+	} OAWalker;
+
 	typedef struct OASceneObject
 	{
 		const char *id;   // the game's name for this vehicle; null for an effect
@@ -126,6 +140,7 @@ extern "C"
 		int32_t crossing;  // of a dimension gate, whose type is DOODAD_6_DIMENSION_GATE: 1 when a
 		                   // craft last came out of it, -1 when one went in, 0 for neither
 		float crossed;     // seconds since then
+		const OAWalker *walker; // null for ordinary craft
 	} OASceneObject;
 
 	// A shot, a blast or the full flame of an engine. Its light falls on what is around it.
@@ -196,7 +211,7 @@ extern "C"
 		int32_t collapsing;
 	} OASceneFrame;
 
-	typedef struct OATileRendererV4
+	typedef struct OATileRendererV5
 	{
 		uint32_t frameSize, objectSize; // sizeof(OASceneFrame), sizeof(OASceneObject)
 		// Same lifetime rules as version 1.
@@ -210,11 +225,11 @@ extern "C"
 		// Without power this only looks.
 		int (*strike)(void *instance, const float from[3], const float to[3], float power,
 		              float at[3]);
-	} OATileRendererV4;
+	} OATileRendererV5;
 
-	const OATileRendererV4 *openapoc_tile_renderer_v4(void);
+	const OATileRendererV5 *openapoc_tile_renderer_v5(void);
 
-	// Optional v4 extension. Query a launch pose before clipping sprites and ranking lights.
+	// Optional v5 extension. Query a launch pose before clipping sprites and ranking lights.
 	// For scene(), mount points into the corresponding object's mount list.
 	typedef struct OAFire
 	{

@@ -122,8 +122,8 @@ up<TilePlugin> TilePlugin::load()
 	if (!plugin->library)
 		return nullptr;
 	auto name = rendererMod.get();
-	if (auto scene = reinterpret_cast<decltype(&openapoc_tile_renderer_v4)>(
-	        SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v4")))
+	if (auto scene = reinterpret_cast<decltype(&openapoc_tile_renderer_v5)>(
+	        SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v5")))
 	{
 		auto api = scene();
 		// The sizes catch a module built from another version of the header.
@@ -137,13 +137,14 @@ up<TilePlugin> TilePlugin::load()
 			return nullptr;
 		}
 		plugin->api2 = api;
-		LogInfo("Loaded v4 tile renderer {0}", name);
+		LogInfo("Loaded v5 tile renderer {0}", name);
 		return plugin;
 	}
-	if (SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v3") ||
+	if (SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v4") ||
+	    SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v3") ||
 	    SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v2"))
 	{
-		LogWarning("Tile renderer {0} needs an update to v4, using classic", name);
+		LogWarning("Tile renderer {0} needs an update to v5, using classic", name);
 		return nullptr;
 	}
 	auto entry = reinterpret_cast<decltype(&openapoc_tile_renderer_v1)>(
@@ -398,6 +399,28 @@ bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> p
 	return true;
 }
 
+OAWalker TilePlugin::walkerPose(const Vehicle &v)
+{
+	// Rampage moves directly, without setting velocity. Interpolate between the same
+	// frames as Vehicle::getWalkingLayers, even across a turn.
+	OAWalker walker{};
+	if (v.missions.empty() || v.missions.front().type != VehicleMission::MissionType::Rampage)
+		return walker;
+	const auto &mission = v.missions.front();
+	if (mission.timeToSnooze)
+	{
+		walker.action = OA_WALKER_SLAM;
+		walker.phase = 1 - float(mission.timeToSnooze) / VehicleMission::RAMPAGE_TICKS_PER_TILE;
+	}
+	else if (!mission.currentPlannedPath.empty())
+	{
+		constexpr int cycle = 10 * 29; // ten frames, 29 ticks each
+		walker.action = OA_WALKER_WALK;
+		walker.phase = float(v.animationDelay % cycle) / cycle;
+	}
+	return walker;
+}
+
 OASprite TilePlugin::picture(const sp<Image> &image, Vec2<float> offset, const Palette &palette)
 {
 	if (!image)
@@ -534,6 +557,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	};
 	// Lists keep their elements in place, so the frame can point into them.
 	std::list<std::vector<OAMount>> mounts;
+	std::list<OAWalker> walkers;
 	auto add = [&](Vec3<float> position, OASprite sprite) -> OASceneObject *
 	{
 		auto at = (position - border) * tile;
@@ -579,6 +603,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		// Pick the classic picture that this camera would see. At 45 degrees it is
 		// the one the classic view draws.
 		sp<Image> image;
+		OAWalker *walker = nullptr;
 		if (v->type->type == VehicleType::Type::UFO)
 			image = v->crashed ? v->type->crashed_sprite : *v->animationFrame;
 		else
@@ -586,15 +611,15 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			auto facing = float(std::remainder(v->facing + (45 - camera.yaw) * pi / 180, 2 * pi));
 			if (facing < 0)
 				facing += float(2 * pi);
-			// The lower layers go in as pictures of their own, under the last one.
+			// Keep all three layers on one object so a model replaces the whole sprite.
 			if (!v->type->walk_sprites.empty())
 			{
-				auto layers = v->getWalkingLayers(VehicleType::getDirectionLarge(facing));
+				const auto layers = v->getWalkingLayers(VehicleType::getDirectionLarge(facing));
+				const auto offset = Vec2<float>(v->type->image_offset) * -1.f;
+				walker = &walkers.emplace_back(walkerPose(*v));
+				walker->shadow = picture(layers[0], offset, palette);
+				walker->lower = picture(layers[1], offset, palette);
 				image = layers.back();
-				layers.pop_back();
-				for (const auto &layer : layers)
-					add(v->tileObject->getDrawCenter(),
-					    picture(layer, Vec2<float>(v->type->image_offset) * -1.0f, palette));
 			}
 			auto bank = v->type->directional_sprites.find(v->banking);
 			if (bank == v->type->directional_sprites.end())
@@ -614,6 +639,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			continue;
 		++count.vehicles;
 		object->id = id.c_str();
+		object->walker = walker;
 		object->road = v->type->isGround();
 		// The engines of aircraft reach 10 to 15. All burn small and blue at low speed.
 		const float speed = glm::length(v->velocity);
@@ -622,7 +648,16 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		object->health = float(v->getHealth()) / std::max(1, v->getMaxHealth());
 		object->facing = v->facing;
 		attitude(*object, v->banking, v->velocity);
-		if (v->type->isGround())
+		if (walker)
+		{
+			// The rampage position is the middle of the body, well above the road
+			// probe's reach. Probe at the feet, leaving the sprite origin unchanged.
+			const float feet = object->position[2] - v->type->size.begin()->second.z * tile.z / 2;
+			object->shadow = input.surface({object->position[0], object->position[1], feet});
+			if (object->shadow < 0)
+				object->shadow = feet;
+		}
+		else if (v->type->isGround())
 		{
 			// Turn at the pace of the drive: a right angle in about a third of a tile.
 			// Without steps in between, as on pause, the shown heading holds.
@@ -634,10 +669,9 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 				object->facing = last->second.shown + std::clamp(turn, -limit, limit);
 			}
 			shown[id] = {object->facing, ticks};
-		}
-		if (v->type->isGround())
 			object->shadow =
 			    input.surface({object->position[0], object->position[1], object->position[2]});
+		}
 		// A shadow that found no ground lies at zero, below this map's floor.
 		else if (v->shadowObject)
 			object->shadow = (v->shadowObject->getDrawCenter().z - border.z) * tile.z;

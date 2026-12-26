@@ -134,7 +134,7 @@ if (ground) {
         const models = readFileSync(join(root, 'models/live.js'), 'utf8')
             .split(/export function createPen/)[0]
             .replace(/^import .*$/gm, '');
-        const { vertex, fragment } = Function('nearbyGLSL', 'cloakGLSL', models + '\nreturn {vertex,fragment}')(nearbyGLSL, uncloakedGLSL);
+        const { vertex, fragment, skinGLSL } = Function('nearbyGLSL', 'cloakGLSL', models + '\nreturn {vertex,fragment,skinGLSL}')(nearbyGLSL, uncloakedGLSL);
         shaders.modelVertex = vertex(project);
         shaders.modelFragment = fragment(
             `uniform bool dusk;
@@ -196,8 +196,9 @@ void main(){
         // Flat helpers share the projection: sprites and planar shadows.
         shaders.flatVertex = `#version 300 es
 ${project}
+${skinGLSL}
 layout(location=0) in vec3 position;
-uniform mat4 place;
+uniform mat4 place,local;
 uniform vec4 quad; // sprite rectangle around the projected origin, in clip space
 uniform vec3 ground; // slopes along X and Y, and the height at the origin
 uniform bool sprite;
@@ -210,7 +211,9 @@ void main(){
   gl_Position=project(place[3].xyz)+vec4(quad.xy+q*quad.zw,-.004,0.);
   return;
  }
- vec3 p=(place*vec4(position,1.)).xyz;
+ vec4 point=local*vec4(position,1.);
+ if(skinned)point=skin()*point;
+ vec3 p=(place*point).xyz;
  float drop=max(0.,(p.z-dot(ground.xy,p.xy)-ground.z)/max(.2,1.-dot(ground.xy,toSun.xy)));
  st=vec2(0.);
  vec2 foot=p.xy-drop*toSun.xy;
