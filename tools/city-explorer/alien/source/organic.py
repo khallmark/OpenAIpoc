@@ -295,13 +295,13 @@ def body(angle, s):
 
     # Paint. Light and shadow come from the viewer; only creases darken here.
     mott, fine = noise(p, 11, 3, 61), noise(p, 2.2, 3, 67)
-    c = np.broadcast_to(rgb(0xC4A160), s.shape + (3,)).copy()
-    c = over(c, 0xEBDCAA, step(-0.2, 0.7, mott + 0.5 * swell) * 0.8)
-    c = over(c, 0x97863A, step(-0.05, 0.8, noise(p, 15, 3, 71)) * 0.65)
-    c = over(c, 0x8A5A30, step(0.0, 0.9, noise(p, 9, 3, 73) + 0.3 * step(30, 5, z)) * 0.6)
+    c = np.broadcast_to(rgb(0xC9B084), s.shape + (3,)).copy()
+    c = over(c, 0xF2E8CC, step(-0.2, 0.7, mott + 0.5 * swell) * 0.8)
+    c = over(c, 0x9C9254, step(-0.05, 0.8, noise(p, 15, 3, 71)) * 0.65)
+    c = over(c, 0x8C6644, step(0.0, 0.9, noise(p, 9, 3, 73) + 0.3 * step(30, 5, z)) * 0.6)
     pale = np.exp(-(turn(angle, 100) / 34) ** 2) * step(6, 14, z) * step(46, 30, z)
-    c = over(c, 0xF3E8C0, pale * 0.55)
-    c = over(c, 0xFAF2D2, step(0.0, 0.7, fine + 0.4 * sponge) * 0.8)
+    c = over(c, 0xFFF8E4, pale * 0.8)
+    c = over(c, 0xFFFAEA, step(0.0, 0.7, fine + 0.4 * sponge) * 0.8)
     c = over(c, 0x5E3E20, step(0.1, 0.8, -fine - 0.5 * sponge) * 0.7)
     fibre = noise(np.stack([arc * 1.0, s * 0.13, z * 0], -1), 1.7, 2, 79)
     c = over(c, 0x5E3A22, step(0.1, 0.7, fibre) * step(18, 5, z) * 0.55)
@@ -332,31 +332,32 @@ def body(angle, s):
 
 # ------------------------------------------------------------------- eggs
 
-# Where each egg stands (x, y), then the first model's radius and height. Its
-# neighbours, and so the gaps between them, stay as they were. What follows is
-# read from the sprite: width and height in the old shape, where its pale
-# flank faces (degrees on the map, 45 is towards the camera), how much of it is
-# pale, a yellow-green tint, and a pale foot. Eggs 8 to 10 stand behind the
-# tent, where the sprite shows little or nothing; they borrow another's skin.
+# Where each egg stands (x, y), then its radius and height, as in the first model
+# so that craft fly as before. Three follow the sprite instead: the second is
+# narrower, and the fourth and twelfth are taller. The rest is read from
+# the sprite: where the pale flank faces (degrees on the map, 45 is towards the
+# camera), how much is pale, a yellow-green tint, and a pale foot. Eggs 8 to 10
+# of the ring stand where the sprite shows little or nothing; they borrow
+# another's skin.
 EGGS = [
-    (53.0, 8.4, 11.12, 25.4, 0.97, 0.98, 88, 0.42, 0.2, 0.2),
-    (42.0, 29.1, 10.50, 24.0, 0.94, 0.95, 100, 0.50, 0.7, 0.0),
-    (25.3, 44.6, 11.55, 26.4, 0.97, 0.97, 80, 0.62, 0.5, 0.1),
-    (3.5, 51.4, 11.42, 26.1, 0.98, 1.00, 95, 0.74, 0.8, 0.8),
-    (-19.8, 49.4, 9.75, 22.3, 0.98, 0.99, 85, 0.80, 0.5, 0.9),
-    (-38.5, 35.2, 11.12, 25.4, 0.98, 1.00, 105, 0.72, 0.6, 0.3),
-    (-50.9, 15.3, 9.65, 22.1, 0.97, 0.97, 118, 0.55, 0.4, 0.2),
-    (-51.7, -8.2, 10.05, 23.0, 0.97, 0.98, 230, 0.5, 0, 0),
-    (-42.6, -29.5, 10.32, 23.6, 0.98, 1.00, 215, 0.5, 0, 0),
-    (-26.6, -46.9, 9.73, 22.2, 0.97, 0.98, 290, 0.5, 0, 0),
-    (-3.5, -52.6, 10.25, 23.4, 0.98, 1.00, 92, 0.60, 0.7, 0.1),
-    (19.5, -48.6, 11.26, 25.7, 0.98, 1.00, 90, 0.76, 0.6, 0.7),
-    (39.7, -36.3, 9.61, 21.9, 0.97, 0.97, 98, 0.45, 0.2, 0.8),
-    (51.3, -15.4, 12.08, 27.6, 0.97, 0.98, 95, 0.48, 0.3, 0.5),
+    (53.0, 8.4, 11.12, 25.4, 88, 0.40, 0.2, 0.2),
+    (42.0, 29.1, 9.00, 24.0, 100, 0.62, 0.7, 0.0),
+    (25.3, 44.6, 11.55, 26.4, 80, 0.62, 0.5, 0.1),
+    (3.5, 51.4, 11.42, 34.0, 95, 0.88, 0.8, 0.8),
+    (-19.8, 49.4, 9.75, 22.3, 85, 0.98, 0.5, 0.9),
+    (-38.5, 35.2, 11.12, 25.4, 105, 1.02, 0.6, 0.3),
+    (-50.9, 15.3, 9.65, 22.1, 118, 0.70, 0.4, 0.2),
+    (-51.7, -8.2, 10.05, 23.0, 230, 0.5, 0, 0),
+    (-42.6, -29.5, 10.32, 23.6, 215, 0.5, 0, 0),
+    (-26.6, -46.9, 9.73, 22.2, 290, 0.5, 0, 0),
+    (-3.5, -52.6, 10.25, 23.4, 92, 0.70, 0.7, 0.1),
+    (19.5, -48.6, 11.26, 31.0, 90, 0.66, 0.6, 0.7),
+    (39.7, -36.3, 9.61, 21.9, 98, 0.81, 0.2, 0.8),
+    (51.3, -15.4, 12.08, 27.6, 95, 0.48, 0.3, 0.5),
 ]
 SHARED = {7: 5, 8: 2, 9: 10}
 OLD_EGG = ([0, 0.03, 0.117, 0.25, 0.413, 0.587, 0.75, 0.883, 0.97, 1], [0, 0.389, 0.713, 0.924, 1, 0.946, 0.787, 0.557, 0.287, 0])
-NEW_EGG = ([0, 0.03, 0.117, 0.25, 0.413, 0.587, 0.75, 0.883, 0.97, 1], [0, 0.389, 0.713, 0.924, 1, 0.94, 0.755, 0.50, 0.235, 0])
+NEW_EGG = ([0, 0.03, 0.117, 0.25, 0.413, 0.587, 0.75, 0.883, 0.97, 1], [0, 0.389, 0.713, 0.924, 1, 0.945, 0.775, 0.535, 0.26, 0])
 EGG = (28, 13)
 EGG_CELL = (5, 12)
 # Rows stand closer together at the round ends.
@@ -365,15 +366,15 @@ EGG_ROWS = np.array([0, 0.02, 0.07, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.74, 0.
 
 def egg(n, angle, t, skin=None):
     """Points and paint of egg n at angles in degrees and heights 0 to 1."""
-    x, y, r, h, wide, tall, *_ = EGGS[n]
+    x, y, r, h, *_ = EGGS[n]
     k = SHARED.get(n, n)
     *_, face, pale, green, light = EGGS[k]
     angle = np.asarray(angle, float)
-    paint = angle - (EGGS[n][6] - face if k != n else 0)
+    paint = angle - (EGGS[n][4] - face)
     a, b = np.radians(angle), np.radians(paint)
     ring = np.interp(t, *NEW_EGG)
     q = np.stack([ring * r * np.cos(b), ring * r * np.sin(b), t * h * 0.95], -1) + 100 * k
-    lump = 0.05 * noise(q, 8, 2, 101) - 0.02
+    lump = np.minimum(0.04 * noise(q, 8, 2, 101) + 0.01, 0)
     rng = np.random.default_rng(200 + k)
     arc, high = b * r * 0.9, t * h * 1.15
     starts = [(rng.uniform(0, TAU) * r * 0.9, rng.uniform(0, 3), 1) for _ in range(6)] + [(rng.uniform(0, TAU) * r * 0.9, h * rng.uniform(0.85, 1.0), -1) for _ in range(5)]
@@ -389,11 +390,11 @@ def egg(n, angle, t, skin=None):
     flank = 0.5 + 0.5 * np.cos(np.radians(turn(paint, face)))
     show = flank * 1.0 + 0.75 * pale - 0.6 * step(0.5, 1.0, t) + 0.42 * mott + 0.45 * fine
     show = np.maximum(step(0.35, 1.25, show), 0.5 * step(0.1, 0.95, mott + 0.5 * fine))
-    c = np.broadcast_to(rgb(0x7C3426), t.shape + (3,)).copy()
-    c = over(c, 0xA2523A, step(0.0, 0.7, fine) * 0.7)
-    c = over(c, 0x4E1A16, step(0.0, 0.8, -mott + 0.5 * step(0.6, 1, t)) * 0.75)
-    meat = over(np.broadcast_to(rgb(0xC9AC7C), c.shape), 0xEFE0BC, step(0.0, 0.6, fine))
-    meat = over(meat, 0xB0A048, green * step(-0.1, 0.7, noise(q, 5, 2, 131) + 0.6 * step(0.3, 0.75, t)) * 0.9)
+    c = np.broadcast_to(rgb(0x84483A), t.shape + (3,)).copy()
+    c = over(c, 0xAA6C58, step(0.0, 0.7, fine) * 0.7)
+    c = over(c, 0x542822, step(0.0, 0.8, -mott + 0.5 * step(0.6, 1, t)) * 0.75)
+    meat = over(np.broadcast_to(rgb(0xD0BE9C), c.shape), 0xFCF6E6, step(0.0, 0.6, fine))
+    meat = over(meat, 0xB4AC6C, green * step(-0.1, 0.7, noise(q, 5, 2, 131) + 0.6 * step(0.3, 0.75, t)) * 0.9)
     meat = over(meat, 0xE8B49C, light * step(0.45, 0.15, t) * 0.7)
     c = over(c, meat, show * 0.95)
     c = over(c, 0x5A241A, step(0.25, 0.8, -fine) * 0.5)
@@ -403,10 +404,10 @@ def egg(n, angle, t, skin=None):
     c = over(c, 0x1E0C0A, pore * 0.85)
     c = over(c, 0x240E0A, step(0.12, 0.0, t) * 0.75)
 
-    limit = np.interp(t * tall, *OLD_EGG) * r * 0.975
-    out = np.minimum(ring * r * wide * (1 + lump) + (0.4 * vein - 0.35 * pore) * step(0, 0.1, t) * step(1, 0.9, t), limit)
+    limit = np.interp(t, *OLD_EGG) * r * 0.98
+    out = np.minimum(ring * r * (1 + lump) + (0.4 * vein - 0.35 * pore) * step(0, 0.1, t) * step(1, 0.9, t), limit)
     out = np.where((t <= 0) | (t >= 1), 0, out)
-    return np.stack([x + out * np.cos(a), y + out * np.sin(a), np.maximum(0.02, t * h * tall)], -1), c
+    return np.stack([x + out * np.cos(a), y + out * np.sin(a), np.maximum(0.02, t * h)], -1), c
 
 
 # ------------------------------------------------------------------ roots
@@ -496,7 +497,7 @@ def build():
     for k in own:
         patch(*place[k], EGG_CELL[0] * n, EGG_CELL[1] * m, lambda u, v: egg(k, u * 360, np.interp(v * m, np.arange(m + 1), EGG_ROWS))[1])
     for k in range(len(EGGS)):
-        turned = EGGS[k][6] - EGGS[SHARED[k]][6] if k in SHARED else 0
+        turned = EGGS[k][4] - EGGS[SHARED.get(k, k)][4]
         a, t = np.meshgrid(np.arange(n + 1) * 360 / n + turned, EGG_ROWS)
         grid, _ = egg(k, a, t)
         grid[:, -1] = grid[:, 0]
