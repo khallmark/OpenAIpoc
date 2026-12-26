@@ -1,7 +1,7 @@
 """shoot.py OUT_PREFIX NAME:X,Y,Z,YAW,PITCH,ZOOM ...: pictures of game tiles from the paused native 3D view.
 
 Aims with the wheel, because one slow frame of the software renderer pans too far to settle."""
-import sys,time
+import random,sys,time
 sys.path.insert(0,'/home/user/workspace/repo/tools')
 from oa_harness import send
 def h(s):
@@ -17,12 +17,12 @@ def shot(prefix,name,x,y,z,yaw,pitch,zoom):
         h('scroll 511 250 -1'); time.sleep(.15)
     for name_,keys,target in (('yaw','qe',yaw),('pitch','rf',pitch)):
         sign=None
-        for _ in range(60):
+        for n in range(60): # a slow frame turns 9 degrees, so accept a near miss after a few tries
             now=view(name_); d=target-now
             if name_=='yaw': d=(d+180)%360-180
-            if abs(d)<4: break
+            if abs(d)<(4 if n<12 else 10): break
             key=keys[0] if sign is None else keys[0] if d*sign>0 else keys[1]
-            hold(key,min(.6,max(.04,abs(d)/150)))
+            hold(key,min(.6,abs(d)/150) if abs(d)>20 else random.uniform(.01,.12))
             if sign is None:
                 moved=view(name_)-now
                 if name_=='yaw': moved=(moved+180)%360-180

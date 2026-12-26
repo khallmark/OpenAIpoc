@@ -29,6 +29,9 @@ node $C/spots.mjs /tmp/v/tubes/ce tools/city-explorer/build/alien/map.bin tube/
 $C/game.sh ~/private/kit/p3d-alien-saves-1/fly.save /tmp/v/tubes/city-alien.bin [classic]
 python3 tools/oa_harness.py "gs view3d"       # active=1 is live 3D, active=0 is Classic
 python3 $C/shoot.py ~/private/runs/new- bend:78.5,42.5,4.5,45,30,4   # NAME:X,Y,Z,YAW,PITCH,ZOOM in game tiles; 28 s each
+node $C/joins.mjs /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce tools/city-explorer/build/alien/map.bin tube/   # tubes only
+node $C/outline.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin 1872,720,48                       # skin distance at one placement
+node $C/web.mjs /tmp/site-clear /tmp/v/tubes/city-alien.bin ~/private/runs/web-new- bend:1872,720,56,45,30,6,lighting=0
 node $C/legs.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce tools/city-explorer/build/alien/map.bin tube/
 ```
 
@@ -45,9 +48,15 @@ node $C/legs.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tub
 - 608 triangles for a straight tube (was 192) and 704 for a bend (was 320).
 - Only the 232 tube placements changed, all at the same spots. Every other placement keeps its shape and paint.
 - The Blender script reproduces the GLB byte for byte.
+- Joins: every tube-to-tube join shares all its corners, and only the 12 rims at the 6 organism ends stay open. In the old scene 62 tubes had an end that did not match its neighbour.
+- Paint against the sprites: middle green 34,102,85 (original 28,105,89, old model 17,85,68). Yellow covers 16.9% (original 17.2%, old model 31.3%).
+- Skin: at most about 0.56 from any old surface point, on `tube/52`. The creases are 0.4 deep.
+- Flight, a grid of 912,600 legs for hull radii 5, 17 and 21, both directions: no difference at all. Random legs are still running.
+- Web pictures (front, behind, original): the bends, runs and hoops follow the original. No gaps seen.
 
 ## Next
 
-1. Finish the native pictures of the tubes, old and new, front and behind, and look for gaps and flicker.
-2. Run `legs.mjs` and compare with the author: 213 newly pass, none newly blocked.
-3. Web captures: original, old and new, front and behind, and one with normal fog and light. Then the verdict to the lead.
+1. Native pictures of the old and new tubes from the front and behind are being taken (`~/private/runs/tubes`). Look at them.
+2. Finish the random flight legs, with the author's first version (2f212643) as a control that must show more passing.
+3. Look at `tube/end` from behind: its dark mouth shows beside the building at 1407,784. Compare with the old one.
+4. Send the verdict to the lead with sheets as private attachments. Never push pictures to GitHub.
