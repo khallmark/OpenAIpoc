@@ -93,7 +93,7 @@ Not checked: the native game's own flight mode, flicker in motion, a view from d
 
 - The rear tube's open foot now ends inside the head all round, at least 0.39 model units deep (nearest skin; the author says 0.53). It stood 1.41 outside before. No dark lip in Fly mode on any of the three gates.
 - Only the 24 triangles of the tube's lowest ring moved, 2.5 units down. Texture, coordinates and all mushroom nodes are identical. Rows stay at 1,185. The script reproduces the GLB byte for byte.
-- 40,000 legs per hull near the tubes, both ways: nothing newly blocked for 17 and 21, 14 for hull 5, all under the head. The reachable grid is the same, cell for cell in number, and the portals are unchanged.
+- 40,000 legs per hull near the tubes, both ways: nothing newly blocked for 17 and 21, 14 for hull 5 (7 legs, both ways). `footlegs.mjs` shows that all their ends lie inside the closed head, so none is in air a craft can reach. The reachable grid is the same, cell for cell in number, and the portals are unchanged.
 
 ## Next
 
