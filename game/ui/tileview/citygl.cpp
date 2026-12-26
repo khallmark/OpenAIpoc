@@ -893,15 +893,6 @@ struct CityGL::State : ExplorerGL
 				glUniform3f(glGetUniformLocation(p, "localShadow"), sunShadow.x, sunShadow.y,
 				            sunShadow.z);
 			}
-#ifdef CITY_DEPTH
-			glUseProgram(solid);
-			glUniform3f(glGetUniformLocation(solid, "toSun"), toSun.x, toSun.y, toSun.z);
-			if (toronto && turned(landDirection))
-			{
-				shadeLand(Vec3<double>(toSun));
-				landDirection = direction;
-			}
-#endif
 			// Casters outside the view reach into it by their height along the light.
 			const double dx = ceiling * toSun.x, dy = ceiling * toSun.y;
 			const Area casters{sunArea.left + std::min(dx, 0.), sunArea.top + std::min(dy, 0.),
@@ -928,6 +919,16 @@ struct CityGL::State : ExplorerGL
 			glActiveTexture(GL_TEXTURE0);
 			glUseProgram(program);
 		}
+#ifdef CITY_DEPTH
+		if (toronto && turned(landDirection))
+		{
+			landDirection = direction;
+			glUseProgram(solid);
+			glUniform3f(glGetUniformLocation(solid, "toSun"), toSun.x, toSun.y, toSun.z);
+			shadeLand(Vec3<double>(toSun));
+			glUseProgram(program);
+		}
+#endif
 		if (light)
 			light->shadow = sunShadow;
 		return glGetError() == GL_NO_ERROR;
@@ -1434,8 +1435,10 @@ void main(){
 	struct Ruins
 	{
 		GLuint array = 0, data = 0;
+		uint64_t version = 0;
 	};
 	std::vector<Ruins> ruins;
+	size_t surfaces = 0; // that `corners` has room for
 	// The height of the city and its shield on each tile as hiding() in wasteland.js reads it, and
 	// the depth of the picture without the ruins that fade.
 	std::vector<uint8_t> tops;
@@ -1456,36 +1459,7 @@ void main(){
 		glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
 		glGenerateMipmap(GL_TEXTURE_2D);
 		for (auto &old : ruins)
-		{
-			glDeleteVertexArrays(1, &old.array);
-			glDeleteBuffers(1, &old.data);
-		}
-		ruins.assign(land.blocks.size(), {});
-		size_t most = 0;
-		for (const auto &block : land.blocks)
-			most = std::max(most, block.vertices.size() / 4);
-		std::vector<GLuint> order;
-		order.reserve(most * 6);
-		for (GLuint i = 0; i < most; i++)
-			for (GLuint k : {0, 1, 2, 0, 2, 3})
-				order.push_back(i * 4 + k);
-		glBindVertexArray(0);
-		buffer(GL_ARRAY_BUFFER, corners, order);
-		using Corner = Toronto::Vertex;
-		for (size_t i = 0; i < ruins.size(); i++)
-		{
-			glGenVertexArrays(1, &ruins[i].array);
-			glBindVertexArray(ruins[i].array);
-			buffer(GL_ARRAY_BUFFER, ruins[i].data, land.blocks[i].vertices);
-			// The light and the kind share the last number.
-			glVertexAttribPointer(0, 4, GL_SHORT, GL_FALSE, sizeof(Corner), nullptr);
-			glVertexAttribPointer(1, 2, GL_SHORT, GL_FALSE, sizeof(Corner),
-			                      reinterpret_cast<void *>(offsetof(Corner, along)));
-			glEnableVertexAttribArray(0);
-			glEnableVertexAttribArray(1);
-			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, corners);
-		}
-		glBindVertexArray(0);
+			old.version = 0;
 		if (!ground)
 		{
 			glGenVertexArrays(1, &ground);
@@ -1513,9 +1487,64 @@ void main(){
 			glUseProgram(p);
 			glUniform1i(glGetUniformLocation(p, "surrounded"), true);
 		}
-		// Cast the shadows again.
-		sunDirection = landDirection = INFINITY;
+		// The ground around the city has changed, and so have its shadows.
+		sunDirection = INFINITY;
 		return glGetError() == GL_NO_ERROR;
+	}
+	// Take over the blocks that are others since the last picture. Returns whether it changes.
+	bool raise()
+	{
+		if (!toronto)
+			return false;
+		const auto &blocks = toronto->blocks;
+		// What falls moves in every picture.
+		bool changed = ruins.size() != blocks.size() || int(blocks.size()) > toronto->standing;
+		for (size_t i = blocks.size(); i < ruins.size(); i++)
+		{
+			glDeleteVertexArrays(1, &ruins[i].array);
+			glDeleteBuffers(1, &ruins[i].data);
+		}
+		ruins.resize(blocks.size());
+		size_t most = surfaces;
+		for (const auto &block : blocks)
+			most = std::max(most, block.vertices.size() / 4);
+		glBindVertexArray(0);
+		if (most > surfaces)
+		{
+			// Some room for the edges of new holes.
+			surfaces = most + most / 4;
+			std::vector<GLuint> order;
+			order.reserve(surfaces * 6);
+			for (GLuint i = 0; i < surfaces; i++)
+				for (GLuint k : {0, 1, 2, 0, 2, 3})
+					order.push_back(i * 4 + k);
+			buffer(GL_ARRAY_BUFFER, corners, order);
+		}
+		using Corner = Toronto::Vertex;
+		for (size_t i = 0; i < ruins.size(); i++)
+		{
+			auto &ruin = ruins[i];
+			if (ruin.version == blocks[i].version)
+				continue;
+			ruin.version = blocks[i].version;
+			changed = true;
+			// Cast the shadows again.
+			if (int(i) < toronto->standing)
+				landDirection = INFINITY;
+			if (!ruin.array)
+				glGenVertexArrays(1, &ruin.array);
+			glBindVertexArray(ruin.array);
+			buffer(GL_ARRAY_BUFFER, ruin.data, blocks[i].vertices);
+			// The light and the kind share the last number.
+			glVertexAttribPointer(0, 4, GL_SHORT, GL_FALSE, sizeof(Corner), nullptr);
+			glVertexAttribPointer(1, 2, GL_SHORT, GL_FALSE, sizeof(Corner),
+			                      reinterpret_cast<void *>(offsetof(Corner, along)));
+			glEnableVertexAttribArray(0);
+			glEnableVertexAttribArray(1);
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, corners);
+		}
+		glBindVertexArray(0);
+		return changed;
 	}
 	// Leave out the walls that face away. Broken ones are a little askew.
 	void ruin(size_t i, Vec3<double> toward) const
@@ -1527,6 +1556,17 @@ void main(){
 				glDrawElements(GL_TRIANGLES, (to - from) / 4 * 6, GL_UNSIGNED_INT,
 				               reinterpret_cast<void *>(from / 4 * 6 * sizeof(GLuint)));
 		};
+		if (!walls[4])
+			return;
+		const auto sink = [](double drop)
+		{
+			GLint program = 0;
+			glGetIntegerv(GL_CURRENT_PROGRAM, &program);
+			glUniform1f(glGetUniformLocation(program, "sunk"), float(drop));
+		};
+		const bool falls = int(i) >= toronto->standing;
+		if (falls)
+			sink(toronto->blocks[i].drop);
 		glBindVertexArray(ruins[i].array);
 		int from = 0, to = walls[0];
 		const std::array<double, 4> faces{toward.x, -toward.x, toward.y, -toward.y};
@@ -1542,9 +1582,11 @@ void main(){
 			to = walls[k + 1];
 		}
 		draw(from, to);
+		if (falls)
+			sink(0);
 	}
 
-	// The ruins shade each other and the land. They stand still, so this follows only the sun.
+	// The ruins shade each other and the land, except what is on its way down.
 	static constexpr int landShadows = 4096;
 	void shadeLand(Vec3<double> toSun)
 	{
@@ -1560,7 +1602,7 @@ void main(){
 		glPolygonOffset(1.5, 4);
 		glUseProgram(solid);
 		glUniform1i(glGetUniformLocation(solid, "outside"), 3);
-		for (size_t i = 0; i < ruins.size(); i++)
+		for (int i = 0; i < toronto->standing; i++)
 			ruin(i, toSun);
 		glUniform1i(glGetUniformLocation(solid, "outside"), 0);
 		glDisable(GL_POLYGON_OFFSET_FILL);
@@ -1726,7 +1768,7 @@ void main(){
 		glUniform1i(glGetUniformLocation(solid, "outside"), 2);
 		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 		for (const auto &[depth, i] : order)
-			if (hides(toronto->blocks[i], toward))
+			if (int(i) >= toronto->standing || hides(toronto->blocks[i], toward))
 				hiding.push_back(i);
 			else
 				ruin(i, toward);
@@ -2100,7 +2142,7 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 #ifdef CITY_DEPTH
 	if (outside && s.toronto != outside && !s.settle(*outside))
 		return false;
-	const bool pierced = gone && s.pierce(*gone, *owner, *falling, faded);
+	const bool pierced = gone && s.pierce(*gone, *owner, *falling, faded), raised = s.raise();
 #endif
 	if (map && !s.castSun(camera, size, light))
 		return false;
@@ -2109,7 +2151,7 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 		return false;
 #ifdef CITY_DEPTH
 	const bool painted = s.paint(mesh, palette, dusk);
-	const bool same = s.seen(camera, size, focus, light, dusk) && !painted && !pierced;
+	const bool same = s.seen(camera, size, focus, light, dusk) && !painted && !pierced && !raised;
 #else
 	s.paint(mesh, palette, dusk);
 #endif

@@ -35,6 +35,7 @@ namespace OpenApoc
 {
 namespace
 {
+const Vec3<float> tile{32, 32, 16}, border{20, 20, 1};
 // A data mod must never be able to opt the user into running native code.
 ConfigOptionString rendererMod("Game", "TileRenderer",
                                "Trusted active mod containing the native tile renderer");
@@ -75,7 +76,7 @@ up<TilePlugin> TilePlugin::load()
 		// The sizes catch a module built from another version of the header.
 		if (!api || api->frameSize != sizeof(OASceneFrame) ||
 		    api->objectSize != sizeof(OASceneObject) || !api->create || !api->destroy ||
-		    !api->scene || !(plugin->instance = api->create(path.c_str())))
+		    !api->scene || !api->strike || !(plugin->instance = api->create(path.c_str())))
 		{
 			LogWarning("Cannot initialize v2 tile renderer {0}, using classic", name);
 			return nullptr;
@@ -437,7 +438,6 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
                        SceneCount &count)
 {
 	constexpr double pi = 3.141592653589793;
-	const Vec3<float> tile{32, 32, 16}, border{20, 20, 1};
 	count = {};
 	const bool dimension = state.current_city.id == "CITYMAP_ALIEN";
 	auto &input = dimension ? alien : human;
@@ -767,6 +767,12 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	count.faded = int(fade.list().size());
 	const auto bytes = [](const Palette &colours)
 	{ return reinterpret_cast<const uint8_t *>(colours.colours.data()); };
+	// There are never fewer, because a loaded game gets a view of its own.
+	for (size_t i = ruinHits.size(); !dimension && i < city.ruinHits.size(); i++)
+	{
+		const auto at = (city.ruinHits[i].position - border) * tile;
+		ruinHits.push_back({{at.x, at.y, at.z}, float(city.ruinHits[i].power)});
+	}
 	const auto &time = state.gameTime;
 	// It is always noon in the Alien Dimension, and never rains, see CityTileView::update().
 	const int hour = dimension ? 12 : time.getHours();
@@ -792,7 +798,10 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   int(lights.size()),
 	                   (state.gameTime.getTicks() + state.current_city->map->stepFraction) /
 	                       double(TICKS_PER_SECOND),
-	                   dimension ? input.untouched.data() : nullptr};
+	                   input.untouched.data(),
+	                   dimension,
+	                   ruinHits.data(),
+	                   int(ruinHits.size())};
 	OATileImage result{};
 	if (!api2->scene(instance, &frame, &result) || !result.rgba || result.width != size.x ||
 	    result.height != size.y)
@@ -816,5 +825,27 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	}
 	r.draw(sceneImage, {0, 0});
 	return true;
+}
+
+bool TilePlugin::bare(Vec3<int> part) const
+{
+	part -= Vec3<int>(border);
+	if (part.x < 0 || part.y < 0 || part.z || part.x >= 100 || part.y >= 100)
+		return false;
+	const int id = human.layout[part.y * 100 + part.x];
+	return id >= 169 && id <= 177;
+}
+
+City::Struck TilePlugin::strike(Vec3<float> from, Vec3<float> to, int power, Vec3<float> &at) const
+{
+	from = (from - border) * tile;
+	to = (to - border) * tile;
+	Vec3<float> place{0, 0, 0};
+	const int struck = api2->strike(instance, &from.x, &to.x, float(power), &place.x);
+	at = place / tile + border;
+	return struck == OA_STRUCK_COLLAPSE ? City::Struck::Collapse
+	       : struck == OA_STRUCK_RUIN   ? City::Struck::Ruin
+	       : struck == OA_STRUCK_GROUND ? City::Struck::Ground
+	                                    : City::Struck::Nothing;
 }
 } // namespace OpenApoc
