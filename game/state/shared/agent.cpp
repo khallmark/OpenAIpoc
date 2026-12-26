@@ -1032,6 +1032,11 @@ void Agent::die(GameState &state, bool silent)
 
 bool Agent::isDead() const { return getHealth() <= 0; }
 
+bool Agent::isApplicant(const GameState &state) const
+{
+	return owner != state.getPlayer() && (type->playable || type->role != AgentType::Role::Soldier);
+}
+
 void Agent::handleDeath(GameState &state)
 {
 	if (isDead() && status == AgentStatus::Alive)

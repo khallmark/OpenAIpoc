@@ -1488,7 +1488,6 @@
     <member>pendingPolice</member>
     <member>exeOrgIndex</member>
     <member>parkBudgetWeight</member>
-    <member>hirableAgentTypes</member>
   </object>
   <object>
     <name>VehicleType</name>

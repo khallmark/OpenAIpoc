@@ -157,7 +157,7 @@ When the Bio-Transport Module is done the Workshop builds two (700 and 4,000 man
 
 **Original** [EXE RR-10]: once a day, for each of the four classes, the oldest third of the listed applicants may leave and up to three arrive, whatever any organisation thinks of X-COM. Mean 1.5 arrivals a class a day. Employed plus listed are capped at 100 agents and 50 per technical class inside 180 persons [EXE RR-09]. A base refuses a seventh small lab or workshop and a fifth large one [EXE F-M12].
 
-**Engine today (RR-09 + RR-10 + F-M12, open, softer).** Each organisation rolls for new applicants with chance `25 + relation` percent (half of `50 + relation` when negative), a hostile organisation supplies nobody, a third of the unhired leave each day, and there are no caps [ENGINE game/state/shared/organisation.cpp `updateHirableAgents`]. At start relations that is 2.29 soldiers and 2.57 per technical class a day [DERIVED 08 section 2.1]. 08's late case multiplies supply by 0.6, which is the original's 1.5. The harness keeps inside the original's caps itself; 08's peak of 45 soldiers and 40 technicians is well inside them.
+The engine does the same [ENGINE game/state/gamestate.cpp `updateApplicants`; game/state/city/base.cpp `canBuildFacility`]. 08's peak of 45 soldiers and 40 technicians is well inside the caps. Its section 2.1 still counts with the engine's earlier supply of 2.29 soldiers and 2.57 per technical class a day; its late case multiplies that by 0.6, which is the original's 1.5.
 
 ### 5.2 Rules
 

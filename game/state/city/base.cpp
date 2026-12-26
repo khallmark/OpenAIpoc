@@ -315,9 +315,23 @@ Base::BuildError Base::canBuildFacility(StateRef<FacilityType> type, Vec2<int> p
 			LogError("Building disappeared");
 			return BuildError::OutOfBounds;
 		}
-		else if (building->owner->balance - type->buildCost < 0)
+		// UFO2P.EXE file 0xCB914. The original keeps at least one credit.
+		if (building->owner->balance <= type->buildCost)
 		{
 			return BuildError::NoMoney;
+		}
+		const auto isLab = [](const StateRef<FacilityType> &t)
+		{
+			return t->capacityType == FacilityType::Capacity::Chemistry ||
+			       t->capacityType == FacilityType::Capacity::Physics ||
+			       t->capacityType == FacilityType::Capacity::Workshop;
+		};
+		const auto labs =
+		    std::count_if(facilities.begin(), facilities.end(), [&](const sp<Facility> &f)
+		                  { return isLab(f->type) && f->type->size == type->size; });
+		if (isLab(type) && labs >= (type->size == 1 ? 6 : 4))
+		{
+			return BuildError::TooManyLabs;
 		}
 	}
 	return BuildError::NoError;

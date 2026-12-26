@@ -19,11 +19,6 @@
   <entry>
     <key>ORG_CIVILIAN</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_BIOCHEMIST</key><value><first>0</first><second>2</second></value></entry>
-		<entry><key>AGENTTYPE_X-COM_MECHANIC</key><value><first>0</first><second>1</second></value></entry>
-		<entry><key>AGENTTYPE_X-COM_QUANTUM_PHYSICIST</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
       <!-- Civilians do not spawn security -->
       <!-- However, these fields are used to spawn civilians -->
       <average_guards>10</average_guards>
@@ -76,10 +71,6 @@
   <entry>
     <key>ORG_CYBERWEB</key>
     <value>
-      <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_MECHANIC</key><value><first>0</first><second>1</second></value></entry>
-		<entry><key>AGENTTYPE_X-COM_QUANTUM_PHYSICIST</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
 	  <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -91,9 +82,6 @@
   <entry>
     <key>ORG_DIABLO</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_AGENT_HUMAN</key><value><first>0</first><second>1</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_GANGSTER</entry>
 	  </guard_types_reinforcements>
@@ -114,9 +102,6 @@
   <entry>
     <key>ORG_ENERGEN</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_MECHANIC</key><value><first>0</first><second>1</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -128,10 +113,6 @@
   <entry>
     <key>ORG_EVONET</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_BIOCHEMIST</key><value><first>0</first><second>1</second></value></entry>
-		<entry><key>AGENTTYPE_X-COM_MECHANIC</key><value><first>0</first><second>1</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -154,9 +135,6 @@
   <entry>
     <key>ORG_GENERAL_METRO</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_MECHANIC</key><value><first>0</first><second>1</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -179,9 +157,6 @@
   <entry>
     <key>ORG_GRAVBALL_LEAGUE</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_AGENT_HUMAN</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -193,9 +168,6 @@
   <entry>
     <key>ORG_LIFETREE</key>
     <value>
-      <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_BIOCHEMIST</key><value><first>0</first><second>1</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -207,10 +179,6 @@
   <entry>
     <key>ORG_MARSEC</key>
     <value>
-      <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_MECHANIC</key><value><first>0</first><second>1</second></value></entry>
-		<entry><key>AGENTTYPE_X-COM_QUANTUM_PHYSICIST</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -222,9 +190,6 @@
   <entry>
     <key>ORG_MEGAPOL</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_AGENT_HUMAN</key><value><first>0</first><second>1</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_POLICE</entry>
 	  </guard_types_reinforcements>
@@ -236,9 +201,6 @@
   <entry>
     <key>ORG_MUTANT_ALLIANCE</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_AGENT_HYBRID</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -250,9 +212,6 @@
   <entry>
     <key>ORG_NANOTECH</key>
     <value>
-      <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_BIOCHEMIST</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -264,9 +223,6 @@
   <entry>
     <key>ORG_NUTRIVEND</key>
     <value>
-      <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_BIOCHEMIST</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -278,9 +234,6 @@
   <entry>
     <key>ORG_OSIRON</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_AGENT_HUMAN</key><value><first>0</first><second>1</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_GANGSTER</entry>
 	  </guard_types_reinforcements>
@@ -301,9 +254,6 @@
   <entry>
     <key>ORG_PSYKE</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_AGENT_HUMAN</key><value><first>0</first><second>1</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_GANGSTER</entry>
 	  </guard_types_reinforcements>
@@ -324,9 +274,6 @@
   <entry>
     <key>ORG_SANCTUARY_CLINIC</key>
     <value>
-      <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_BIOCHEMIST</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -338,9 +285,6 @@
   <entry>
     <key>ORG_SENSOVISION</key>
     <value>
-      <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_MECHANIC</key><value><first>0</first><second>1</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -352,10 +296,6 @@
   <entry>
     <key>ORG_SOLMINE</key>
     <value>
-      <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_MECHANIC</key><value><first>0</first><second>1</second></value></entry>
-		<entry><key>AGENTTYPE_X-COM_QUANTUM_PHYSICIST</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -367,10 +307,6 @@
   <entry>
     <key>ORG_SUPERDYNAMICS</key>
     <value>
-      <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_MECHANIC</key><value><first>0</first><second>1</second></value></entry>
-		<entry><key>AGENTTYPE_X-COM_QUANTUM_PHYSICIST</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -382,9 +318,6 @@
   <entry>
     <key>ORG_SYNTHEMESH</key>
     <value>
-      <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_MECHANIC</key><value><first>0</first><second>1</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
@@ -396,9 +329,6 @@
   <entry>
     <key>ORG_S_E_L_F_</key>
     <value>
-	  <hirableAgentTypes>
-	    <entry><key>AGENTTYPE_X-COM_AGENT_ANDROID</key><value><first>0</first><second>2</second></value></entry>
-	  </hirableAgentTypes>
       <guard_types_reinforcements>
 		<entry>AGENTTYPE_BUILDING_SECURITY</entry>
 	  </guard_types_reinforcements>
