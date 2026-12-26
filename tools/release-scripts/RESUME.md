@@ -103,3 +103,9 @@ Classic. Saving in the middle of a collapse is already tested on #574. Do not ho
 - On the Mac the collapse click did not reach the building (nothing fell). Find out why (Retina scale?) before relying on it there.
 - #571 merged (a38a37dfa). Round 9 should include it, and #585 if it has landed.
 - Round 8 (8b99c24b5) passed. Collapse step FAILED in live 3D: falling columns are not drawn, because tileplugin.cpp reads City::activeScenery and #574 keeps them in City::fallingColumns. Sent to the destruction thread T-01a2b1d9-e0ea-73d2-bc3d-0303b6ba47fb with pictures. Repeat collapse.sh when the fix lands; "3D view saw falling parts" must pass.
+- Round 9 runs by chain9.sh: round, collapse step, then onemap.py 40SPAWN (/tmp/play9-spawn.log).
+- Kevin sees two rule changes he can veto: #580 incursions (merged; undoing needs a revert) and, when ready, #587 ten battle rules.
+
+## Never run sudo
+Kevin's permission guard stops the thread until he answers in person. That includes `sudo dmesg`.
+For memory use `free -m` and the log of the process. `provision.sh` needs sudo, so ask first.

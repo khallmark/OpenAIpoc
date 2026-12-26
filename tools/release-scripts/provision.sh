@@ -1,4 +1,6 @@
 #!/bin/bash
+# sudo stops the whole thread until Kevin answers in person. Run this only after he agreed.
+[ "$ALLOW_SUDO" = yes ] || { echo "Needs sudo: ask Kevin first."; exit 1; }
 # Prepare a fresh orb to build and play the combined game.
 set -ex
 cd /home/user/workspace/repo
