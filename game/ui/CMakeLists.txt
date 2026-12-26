@@ -19,22 +19,10 @@ set(CITY_MODEL_SOURCES
 	tileview/citytransit.cpp
 	tileview/cityvegetation.cpp)
 # The City's GLB models, for every target that builds CITY_MODEL_SOURCES.
-set(CITY_MODELS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-wall.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-vent.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-port.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-terminal.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-tubes.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-street.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-plants.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-slums.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-offices.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-landmarks.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-derelict.glb")
-foreach(model IN LISTS CITY_MODELS)
-	if(NOT EXISTS "${model}")
-		message(FATAL_ERROR "City model ${model} is missing. The game cannot draw its city without it.")
-	endif()
-endforeach()
+file(GLOB CITY_MODELS CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-*.glb")
+if(NOT CITY_MODELS)
+	message(FATAL_ERROR "The City models are missing. The game cannot draw its city without them.")
+endif()
 set(city_models_dir "${CMAKE_CURRENT_BINARY_DIR}/citymodels")
 set(city_models_script "${CMAKE_SOURCE_DIR}/cmake/CityModels.cmake")
 list(JOIN CITY_MODELS "," city_models)

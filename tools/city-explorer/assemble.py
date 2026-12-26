@@ -15,11 +15,6 @@ from struct import unpack_from
 import numpy as np
 import pycdlib
 
-# game/ui/CMakeLists.txt lists the same files for the game.
-CITY_MODELS = ["city-wall.glb", "city-vent.glb", "city-port.glb", "city-terminal.glb",
-               "city-tubes.glb", "city-street.glb", "city-plants.glb", "city-slums.glb",
-               "city-offices.glb", "city-landmarks.glb", "city-derelict.glb"]
-
 
 def read(cd, name):
     buf = io.BytesIO()
@@ -126,7 +121,7 @@ def assemble(cd):
         source = (root / f"{name}.js").read_text(encoding="utf-8")
         page = page.replace(f"/*{name}*/", source.replace("export ", "") if name == "cityparts" else source)
     # Only City parts. Everything else in models/ belongs to the model library.
-    models = [base64.b64encode((root / "models" / name).read_bytes()).decode() for name in CITY_MODELS]
+    models = [base64.b64encode(path.read_bytes()).decode() for path in sorted((root / "models").glob("city-*.glb"))]
     page = page.replace("CITY_MODELS", json.dumps(models))
     # The ruins outside the walls are too large for a single file.
     page = page.replace("/*toronto*/", "const scenery=null;")

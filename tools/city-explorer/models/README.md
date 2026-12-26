@@ -275,7 +275,8 @@ The scene's `extras.openapoc` describes the file:
 
 ## City parts
 
-The game and the web City place the `city-*.glb` files by the original map. Edit them
+The game and the web City read every `city-*.glb` in this folder, and place their nodes by the original map. No list names
+the files. A node's name may occur in one file only. Edit them
 in Blender, except the slums, the offices, the landmarks and the derelict parts. For those, edit
 `source/city_slums_parts.py`, `city_offices_parts.py`, `city_landmarks_parts.py` or `city_derelict_parts.py`
 and run it from `tools/city-explorer/models` with Blender 5.3.0, for example:

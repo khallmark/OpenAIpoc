@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import test from 'node:test';
 import {cityParts} from './cityparts.js';
 
 const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
-const files=JSON.parse(read('assemble.py').match(/^CITY_MODELS = (\[.*?\])/ms)[1]);
+const files=readdirSync(new URL('models/',import.meta.url)).filter(name=>/^city-.*\.glb$/.test(name)).sort();
 const models=files.map(name=>readFileSync(new URL('models/'+name,import.meta.url)));
 const parts=cityParts(models);
 const fortress=new Map([[197,[25,24]],[198,[25,24]],[199,[25,24]],[200,[25,24]],
@@ -26,9 +26,7 @@ function assemble(tiles,files=models){
   return {instances,modules,ids,architecture,authored};`)(layout,files.map(m=>m.toString('base64')),cityParts);
 }
 
-test('the game and assembler register the same picture-free City files',()=>{
- const native=read('../../game/ui/CMakeLists.txt').match(/set\(CITY_MODELS [^)]+\)/)[0];
- assert.deepEqual([...native.matchAll(/models\/([^"]+\.glb)/g)].map(m=>m[1]).sort(),files.slice().sort());
+test('the City files hold no pictures',()=>{
  assert.ok(files.includes('city-slums.glb'));
  for(const file of models){
   const json=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)));
