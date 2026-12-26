@@ -296,7 +296,9 @@ def pitched(name, profile, depth, u, v, offset=0):
 def warehouse():
     # Model a three-bay span. The two projected ends occupy columns 0..64
     # and 96..160, so the caller can move them apart with the end walls.
-    return pitched("warehouse", [(-32, 30), (-27, 34), (-16, 40), (0, 44), (16, 40), (27, 34), (32, 30)], 48, 80, 88)
+    # The painted hall stops short of its lot: x -31.5..26.5, y -42.5..42.5.
+    profile = [(-29, 30), (-24.5, 34), (-14.5, 40), (0, 44), (14.5, 40), (24.5, 34), (29, 30)]
+    return pitched("warehouse", profile, 42.5, 77.5, 86.75, -2.5)
 
 
 def block():
@@ -537,17 +539,35 @@ def garden(arch):
 
 def small_hangar():
     profile = [(-33, 12), (-31, 20), (-24, 29), (-13, 36), (0, 38), (13, 36), (24, 29), (31, 20), (33, 12)]
-    m = pitched("small-hangar", profile, 40, 96, 96)
+    m = Landmark("small-hangar")
+    for (x, z), (X, Z) in pairwise(profile):
+        s = -1 if x < 0 else 1
+        steep = max(abs(x), abs(X)) > 24
+        m.quad((x, -40, z), (X, -40, Z), (X, 40, Z), (x, 40, z), 179 if steep else 178, 1.06 if s < 0 else 1)
+        for t in (-1, 1):
+            m.quad((x, 40*t, 0), (X, 40*t, 0), (X, 40*t, Z), (x, 40*t, z), facade(96, 96, t), 1 if t > 0 else .87)
     for s in (-1, 1):
-        paint, x = facade(96, 96, s), s*33
-        m.quad((x, -22, 11), (x, 22, 11), (x, 22, 30), (x, -22, 30), paint)
-        m.quad((x, -22, 30), (x, 22, 30), (s*24, 22, 30), (s*24, -22, 30), paint)
+        x = s*33
+        m.quad((x, -40, 0), (x, 40, 0), (x, 40, 12), (x, -40, 12), 179)
+        for y in (-37, 37):
+            m.course(s*35, y, 4, 0, s*34, y, 3, 10, 179, 178)
+        # A bay with a lean-to skylight stands out of each side.
+        m.quad((x, -22, 0), (x, 22, 0), (x, 22, 30), (x, -22, 30), 122)
+        for y in (-13, 0, 13):
+            m.quad((x*1.01, y-4.5, 4), (x*1.01, y+4.5, 4), (x*1.01, y+4.5, 23), (x*1.01, y-4.5, 23), 147)
+        m.quad((s*32, -20, 30.6), (s*32, 20, 30.6), (s*25, 20, 33.1), (s*25, -20, 33.1), 10)
         for y in (-22, 22):
-            m.quad((x, y, 11), (x, y, 30), (s*24, y, 30), (s*24, y, 11), paint)
-        m.quad((3*s, -40, 36), (3*s, 40, 36), (3*s, 40, 46), (3*s, -40, 46), paint)
+            m.quad((x, y, 0), (x, y, 30), (s*22, y, 34), (s*22, y, 0), 179)
+        m.quad((x, -22, 30), (x, 22, 30), (s*22, 22, 34), (s*22, -22, 34), 178)
+        # Panes along the lantern on the ridge.
+        m.quad((3*s, -40, 36), (3*s, 40, 36), (3*s, 40, 46), (3*s, -40, 46), 122)
+        for y in range(-32, 33, 16):
+            m.quad((3.1*s, y-4, 38), (3.1*s, y+4, 38), (3.1*s, y+4, 46), (3.1*s, y-4, 46), 11 if s > 0 else 9)
         for y in (-40, 40):
             m.quad((-3, y, 36), (3, y, 36), (3, y, 46), (-3, y, 46), 121)
-    m.quad((-3, -40, 46), (3, -40, 46), (3, 40, 46), (-3, 40, 46), facade(96, 96))
+    m.quad((-3, -40, 46), (3, -40, 46), (3, 40, 46), (-3, 40, 46), 178)
+    for y in range(-32, 33, 16):
+        m.quad((-3, y-4, 46.1), (3, y-4, 46.1), (3, y+4, 46.1), (-3, y+4, 46.1), 7)
     return m
 
 
@@ -670,23 +690,65 @@ def large_hangar():
 
 def broadcast(compact):
     m = Landmark("broadcast-short" if compact else "broadcast")
-    front, back, reverse = facade(80, 184), facade(48, 168, -1), facade(48, 200, -1)
-    for z, Z, w, W in [(0, 14, 27, 27), (14, 17, 27, 24), (17, 27, 24, 23), (27, 36, 23, 15)]:
-        m.course(0, 16, w, z, 0, 16, W, Z, [reverse, front, front, reverse], front)
+    front, back = facade(80, 184), facade(48, 168, -1)
     walls = [back, front, front, back]
-    m.course(-16, 0, 14, 27, -16, 0, 14, 112, walls)
+    rear = -16 if compact else -46
+
+    # Rounded green terraces around the shaft, cut off at the edge of the lot.
+    def ring(r):
+        points = []
+        for i in range(32):
+            a = (i+.5)*pi/16
+            points.append((max(-32, min(32, -16+r*cos(a))), max(rear, min(46, r*sin(a)))))
+        return points + points[:1]
+
+    for low, high, r, wall, top in [(0, 15, 35, 109, 105), (15, 19, 31.5, 227, 227), (19, 32, 32, 109, 105)]:
+        for i, (a, b) in enumerate(pairwise(ring(r))):
+            if a == b:
+                continue
+            light = .9+.1*sin((i+1)*pi/16)
+            m.quad((*a, low), (*b, low), (*b, high), (*a, high), wall, light)
+            m.quad((-16, 0, high), (*a, high), (*b, high), (-16, 0, high), top)
+            m.quad((*a, high-1.5), (*b, high-1.5), (*b, high+.05), (*a, high+.05), top, light)
+
+    def prism(profile, y, Y, side, top):
+        # Extrude a convex outline in x and z between two depths.
+        for a, b in pairwise(profile + profile[:1]):
+            m.quad((a[0], y, a[1]), (b[0], y, b[1]), (b[0], Y, b[1]), (a[0], Y, a[1]),
+                   top if a[1] > 40 or b[1] > 40 else side)
+        for d in (y, Y):
+            for b, c in pairwise(profile[1:]):
+                m.quad(*((q[0], d, q[1]) for q in (profile[0], b, c, profile[0])), side)
+
+    # The stair to the door, between two purple cheeks.
+    for k in range(5):
+        m.course(4-3*k, 0, 13, 32+3*k, 4-3*k, 0, 13, 35+3*k, [146, 84, 86, 146], 84)
+    prism([(-21, 45), (3, 45), (10, 32), (17, 32), (7, 51), (-21, 51)], 13.5, 16.5, 159, 155)
+    prism([(1, 32), (14, 32), (12, 59), (3, 60)], -16, -13, 159, 157)
+    # Glass: a sloping canopy beside the stair, two low lights and the pavilion at the foot.
+    m.course(-10, 19.5, 6.5, 32, -12, 17, 3.5, 44, [227, 226, 225, 225], 224)
+    m.course(13, 2, 4, 15, 13, 2, 4, 19, [227, 207, 226, 226], 226)
+    m.course(-6, 25, 11, 0, -6, 25, 10, 13, [228, 228, 227, 227], 225)
+    m.course(16, -4, 4.5, 0, 16, -4, 4.5, 9, 207, 206)
+    # Above the stair the shaft is clear in the picture. Mirror that part down to the terrace.
+    # Its left edge lies four columns into the picture.
+    faces = [facade(84, 184), facade(52, 168, -1)]
+    faces = [faces[1], faces[0], faces[0], faces[1]]
+    for low, high, skins in [(32, 62, [("view", lambda x, y, z, f=w[1]: f(x, y, 124-z)) for w in faces]),
+                             (62, 112, faces)]:
+        m.course(-16, 0, 14, low, -16, 0, 14, high, skins)
     if compact:
-        m.course(-16, 0, 16, 42, -16, 0, 18, 50, [159, 156, 155, 158], 154)
+        m.course(-16, 0, 16, 50, -16, 0, 18, 56, [159, 156, 155, 158], 154)
     for s in (-1, 1):
         def p(x, y, z):
             return x*s-16, max(-16, y*s) if compact else y*s, z
 
-        m.quad(p(-15, 33, 110), p(15, 33, 110), p(15, 33, 114), p(-15, 33, 114), 159)
-        m.quad(p(-15, 0, 114), p(15, 0, 114), p(15, 33, 114), p(-15, 33, 114), front if s > 0 else back)
+        m.quad(p(-15, 33, 110), p(15, 33, 110), p(15, 33, 114), p(-15, 33, 114), 157)
+        m.quad(p(-15, 0, 114), p(15, 0, 114), p(15, 33, 114), p(-15, 33, 114), 151)
         m.quad(p(15, -33, 110), p(15, 33, 110), p(15, 33, 114), p(15, -33, 114), 158)
         m.quad(p(-15, 0, 110), p(15, 0, 110), p(15, 33, 110), p(-15, 33, 110), 159)
         for y in (-9, 4):
-            m.quad(p(14.1, y, 42), p(14.1, y+5, 42), p(14.1, y+5, 110), p(14.1, y, 110), 11)
+            m.quad(p(14.1, y, 46), p(14.1, y+5, 46), p(14.1, y+5, 110), p(14.1, y, 110), 11)
         m.course(-16, 0, 1, 135, -16, s*9, .55, 144, 21, 17)
     m.course(-16, 0, 15, 114, -16, 0, 15, 132, walls, front)
     m.course(-16, 0, 4, 132, -16, 0, 3, 136, 20, 17)
