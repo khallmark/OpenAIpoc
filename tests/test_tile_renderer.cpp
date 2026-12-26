@@ -72,7 +72,8 @@ static bool checkModule(const char *path, const char *fixture)
 	using namespace std::chrono_literals;
 	auto waitForFrame = [&]()
 	{
-		auto deadline = std::chrono::steady_clock::now() + 10s;
+		// The first frame loads Mesa and LLVM, which can take over 10 s from a slow disk.
+		auto deadline = std::chrono::steady_clock::now() + 60s;
 		while (!api->city(view.get(), &frame, &image))
 		{
 			if (std::chrono::steady_clock::now() >= deadline)
