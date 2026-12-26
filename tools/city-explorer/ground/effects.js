@@ -205,7 +205,7 @@ void main() {
     heart=vec2(gl_Position.z*6000.,floor(place.z/20.)*20.+2.5);
     if (info.x==13.) {
         // A flame stands on its base.
-        gl_Position.xy+=vec2(corner.x*1.15,corner.y+.8)*place.w*1.41421356*scale;
+        gl_Position.xy+=vec2(corner.x*1.1,corner.y*1.3+1.05)*place.w*1.41421356*scale;
         gl_Position.z-=.6*place.w/6000.;
         return;
     }
@@ -265,12 +265,27 @@ void main() {
     float r=length(q), s=kind.y, a=0.;
     if (kind.x==13.) {
         vec4 gas=burningGas(q,floor(s),fract(s)*256.);
+        if (gas.a<.004) discard;
         a=gas.a*col.a*clear();
-        result=vec4(gas.rgb*a,a*.94);
+        // Flames shine through each other. Where many overlap they settle at gold,
+        // because each still hides part of what is behind it.
+        result=vec4(gas.rgb*a*1.1,a*.78);
+        return;
+    }
+    if (kind.z<-1.) {
+        // Smoke over a fire: dark on top, lit from below by the flames.
+        float thin=1.-r*r;
+        if (thin<=0. || q.y<ground) discard;
+        float big=billow(q*1.9+s*3.7), small=billow(q*4.6-s*1.3+big);
+        a=smoothstep(.08,.9,thin+big*.95+small*.45)*smoothstep(0.,.3,thin)*smoothstep(ground,ground+.35,q.y)*col.a;
+        if (a<.004) discard;
+        a*=clear();
+        float under=clamp(.55-q.y*.75-big*.9-small*.6,0.,1.);
+        result=vec4((col.rgb*(1.+1.1*big+.8*small)+(-1.-kind.z)*vec3(.55,.17,.035)*under*under)*a,a);
         return;
     }
     vec3 rgb=col.rgb;
-    float n=noise(q*2.6+s)*.6+noise(q*5.3-s)*.4;
+    float n=kind.x==1. || kind.x==2. || kind.x==5. ? noise(q*2.6+s)*.6+noise(q*5.3-s)*.4 : 0.;
     if (kind.x==0.) a=exp(-r*r*4.);
     else if (kind.x==1.) { a=smoothstep(1.,.25,r+.45*(n-.5)); rgb*=1.+1.4*(1.-r)*(1.-r); }
     else if (kind.x==2.) a=smoothstep(1.,.15,r+.55*(n-.45))*.9;
@@ -591,7 +606,7 @@ export function effects(gl) {
                 coverage.set(key, free-s.cover);
                 alpha *= free;
             }
-            sprites.push(...s.at, s.size, ...s.color, alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0, ...near(view, s));
+            sprites.push(...s.at, s.size, ...s.color, alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1-(s.lit ?? 0) : 0, ...near(view, s));
         }
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
