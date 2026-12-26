@@ -2465,6 +2465,35 @@ void CityView::registerCityViewIntrospection()
 			                  gameState->getPlayer()->balance >= bestPrice ? 1 : 0,
 			                  gameState->player_bases.size(), (int)screen.x, (int)screen.y);
 		    }
+		    // The building closest to all the dimension gates on the map, to park fighters in.
+		    if (gameState && q == "gate_building")
+		    {
+			    UString best = "-";
+			    float bestDistance = 0;
+			    for (const auto &ref : gameState->current_city->buildings)
+			    {
+				    const auto bld = ref.getSp();
+				    if (!bld || !bld->isAlive() || bld->landingPadLocations.empty() ||
+				        bld->owner->isRelatedTo(gameState->getPlayer()) ==
+				            Organisation::Relation::Hostile)
+				    {
+					    continue;
+				    }
+				    const Vec3<float> pad = *bld->landingPadLocations.begin();
+				    float distance = 0;
+				    for (const auto &portal : gameState->current_city->portals)
+				    {
+					    distance += glm::length(portal->getPosition() - pad);
+				    }
+				    if (best == "-" || distance < bestDistance)
+				    {
+					    best = ref.id;
+					    bestDistance = distance;
+				    }
+			    }
+			    return format("portals={0} building={1}", gameState->current_city->portals.size(),
+			                  best);
+		    }
 		    if (gameState && q.substr(0, 18) == "centre_on_building")
 		    {
 			    // Frame one NAMED building. This exists so a driver can act on what the game has
@@ -2777,10 +2806,12 @@ void CityView::registerCityViewIntrospection()
 			    }
 			    return UString("centred=0");
 		    }
-		    if (gameState &&
-		        (q == "centre_on_ufo" || q == "centre_on_own" || q == "centre_on_crash"))
+		    if (gameState && (q.substr(0, 13) == "centre_on_ufo" || q == "centre_on_own" ||
+		                      q == "centre_on_crash"))
 		    {
 			    const auto aliens = gameState->getAliens();
+			    // "centre_on_ufo ID" picks one of several, as clicking it on the map would.
+			    const UString wanted = q.size() > 14 ? query.substr(14) : UString("");
 			    if (q == "centre_on_own")
 			    {
 				    const auto owner = gameState->getPlayer();
@@ -2808,7 +2839,8 @@ void CityView::registerCityViewIntrospection()
 				    const bool wantCrashed = (q == "centre_on_crash");
 				    if (!vehicle || !vehicle->owner || !vehicle->tileObject ||
 				        vehicle->city != gameState->current_city ||
-				        vehicle->crashed != wantCrashed || vehicle->owner.id != aliens.id)
+				        vehicle->crashed != wantCrashed || vehicle->owner.id != aliens.id ||
+				        (!wanted.empty() && !wantCrashed && v.first != wanted))
 				    {
 					    continue;
 				    }

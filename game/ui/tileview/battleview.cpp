@@ -1748,7 +1748,8 @@ void BattleView::registerBattleViewIntrospection()
 				    }
 				    return format("count={0} at={1}", count, count ? out : UString("-"));
 			    }
-			    const auto unexplored = [&](int x, int y, int z) {
+			    const auto unexplored = [&](int x, int y, int z)
+			    {
 				    return battle.map->tileIsValid({x, y, z}) &&
 				           !battle.getVisible(player, x, y, z);
 			    };

@@ -67,6 +67,8 @@ from oa_play import (
     _flying_crewed,
     crew_transport,
     clear_attack_orders,
+    chasing,
+    station_at_gates,
     intercept_ufos,
     new_game,
     recover_crash_sites,
@@ -90,6 +92,7 @@ RECOVER_COOLDOWN_S = 90.0
 # Re-issuing an attack order every pass only re-arms a craft that is already flying at the
 # target, and it starves the game of the frames it needs to actually resolve the fight.
 INTERCEPT_COOLDOWN_S = 25.0
+CITY_RUN_S = 1.5         # the clock runs this long between planning turns
 CREW_COOLDOWN_S = 60.0
 # Topics finish and labs fall idle; an idle lab is research that is not happening. Re-checking
 # costs a few seconds of game time and is the difference between a campaign that advances up the
@@ -165,6 +168,7 @@ class Victory:
         self.d: Driver | None = None
         self.restarts = 0
         self.last_recover = 0.0
+        self.last_station = 0.0
         self.last_intercept = 0.0
         self.last_crew = 0.0
         self.last_research = 0.0
@@ -657,8 +661,8 @@ class Victory:
         v = self.d.h.gs("vehicles")
         crashed = int(v.get("ufos_crashed", "0") or 0)
         in_city = int(v.get("ufos_in_city", "0") or 0)
-        if in_city:
-            set_speed(self.d, 0)  # they leave within game-minutes: give this turn's orders paused
+        # Plan with the clock stopped, as a player does: a turn can outlast a whole UFO visit.
+        set_speed(self.d, 0)
         # Flying craft carrying a real squad, not vehicles-with-a-soldier: gs vehicles counts a road
         # bike with one soldier aboard, which kept the re-crew gate shut while every recovery
         # was refused.
@@ -884,6 +888,10 @@ class Victory:
                 self.say(f"craft weapons: {outcome}")
                 self.last_vequip_outcome = outcome
 
+        if not in_city and time.time() - self.last_station > 20.0:
+            self.last_station = time.time()
+            station_at_gates(self.d)
+
         if in_city > 0:
             if time.time() - self.last_intercept > INTERCEPT_COOLDOWN_S:
                 self.last_intercept = time.time()
@@ -949,7 +957,6 @@ class Victory:
             else:
                 self.turbo_held = 0
                 set_speed(self.d, 5 if self.d.h.gs("turbo").get("can_turbo") == "1" else 4)
-            time.sleep(1.0)  # the next turn pauses again, so let the orders play out first
         else:
             # No live UFO left in the city, so anything still holding an attack order is just
             # pinning canTurbo() false and freezing the clock.
@@ -957,6 +964,21 @@ class Victory:
             if int(t.get("attack_missions", "0") or 0) > 0:
                 clear_attack_orders(self.d)
             set_speed(self.d, 5)  # nothing hostile left; turbo is safe and ~1681x faster
+
+    def run_city(self, ufos_overhead: bool) -> None:
+        """Let the orders play out for a moment, stopping as soon as a UFO arrives."""
+        until = time.time() + CITY_RUN_S
+        while time.time() < until and self.d.status().stage == "CityView":
+            if not ufos_overhead and int(self.d.h.gs("vehicles").get("ufos_in_city", "0") or 0):
+                set_speed(self.d, 0)
+                self.last_intercept = 0.0
+                return
+            # The target got away or fell: go for the next one while it is still here.
+            if ufos_overhead and time.time() - self.last_intercept > 3.0 and not chasing(self.d):
+                set_speed(self.d, 0)
+                self.last_intercept = 0.0
+                return
+            time.sleep(0.05)
 
     def next_campaign(self, why: str) -> bool:
         """Retire the finished run and begin a new one. False if there is no time left to bother.
@@ -1313,7 +1335,9 @@ class Victory:
                     continue
                 if st.stage == "CityView":
                     self.stuck_since = 0.0
+                    overhead = int(self.d.h.gs("vehicles").get("ufos_in_city", "0") or 0) > 0
                     self.city_turn()
+                    self.run_city(overhead)
                     result = self.last_battle_result
                     if self.validation and result and not result.decided:
                         return self.finish_undecided(result)
@@ -1342,7 +1366,8 @@ class Victory:
                     last_report = time.time()
                     t = self.d.h.gs("time")
                     self.say(f"progress {self.progress} | {t}")
-                time.sleep(0.8)
+                if st.stage != "CityView":
+                    time.sleep(0.8)
             except TimeoutError as exc:
                 self.say(f"timed out waiting on a stage: {exc}")
                 if self.validation:

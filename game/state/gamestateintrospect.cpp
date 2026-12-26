@@ -1393,6 +1393,38 @@ UString introspectGameState(GameState &state, const UString &query)
 	{
 		return describeVehicles(state);
 	}
+	// Our craft and the UFOs in the air over the city being shown, as the map shows them.
+	if (q == "airspace")
+	{
+		UString mine, ufos;
+		for (const auto &v : state.vehicles)
+		{
+			const auto &craft = v.second;
+			if (!craft || !craft->tileObject || craft->city != state.current_city ||
+			    craft->crashed || craft->type->isGround())
+			{
+				continue;
+			}
+			const bool own = craft->owner == state.getPlayer();
+			if (!own && craft->owner != state.getAliens())
+			{
+				continue;
+			}
+			const Vec3<int> at = craft->getPosition();
+			UString target = "-";
+			if (!craft->missions.empty() && craft->missions.front().targetVehicle)
+			{
+				target = craft->missions.front().targetVehicle.id;
+			}
+			auto &out = own ? mine : ufos;
+			out += format("{0}{1}:{2}:{3},{4},{5}:hp={6}/{7}:shield={8}:speed={9}:target={10}",
+			              out.empty() ? "" : "|", v.first, craft->type.id, at.x, at.y, at.z,
+			              craft->getHealth(), craft->getMaxHealth(), craft->getShield(),
+			              (int)craft->getSpeed(), target);
+		}
+		return format("mine={0} ufos={1}", mine.empty() ? UString("-") : mine,
+		              ufos.empty() ? UString("-") : ufos);
+	}
 	// Performance diagnosis: how many vehicles the world holds, and whose. Every one is updated
 	// every tick, so unbounded growth is CPU and memory the game never gives back.
 	if (q == "vehicle_census")
