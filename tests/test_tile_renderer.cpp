@@ -115,6 +115,7 @@ static void writeModels(const std::filesystem::path &directory)
 	out << "OAL3\nmodel HULL" << mesh << part << "slot 3 0" << place << "slot 4 1" << place
 	    << "size -8 4 -8 8 4 8\nend 0 12 0\nend 0 12 0\nend 0 12 0\nend 0 12 0\n"
 	       "exhaust 0 12 0\n"
+	    << "model UFO" << mesh << part << "port 1 3 -2 5\n"
 	    << "model GUN" << mesh << part << "weapon gun 4 0 0 1\nmuzzle 0 12 0\n"
 	    << "model TWIN" << mesh << part << "weapon gun 1 0 0 1\nmuzzle -2 0 6\nmuzzle 2 0 6\n"
 	    << "model ENGINE" << mesh << part << "move flame 0 2" << place << "model LAMPS" << mesh
@@ -238,6 +239,9 @@ static bool checkScene(const char *path)
 		object.mounts = fitted;
 		object.mountCount = 2;
 		frame.seconds = .5;
+		object.mountCount = -1;
+		const int bare = shown();
+		object.mountCount = 2;
 		const int still = shown();
 		TEST_REQUIRE(object.drawn == OA_DRAWN_MODEL && still >= 0, "Expected a fitted craft");
 		fitted[0].shot = 0;
@@ -258,6 +262,21 @@ static bool checkScene(const char *path)
 		TEST_REQUIRE(fire->muzzle(view.get(), 0, &object, &round, tip) &&
 		                 std::abs(tip[0] - 1606) < .01f && std::abs(tip[1] - 1598) < .01f,
 		             "The next shot must leave the other barrel");
+		object.mountCount = -1;
+		TEST_REQUIRE(fire->muzzle(view.get(), 0, &object, &round, tip) &&
+		                 std::abs(tip[0] - 1606) < .01f && std::abs(tip[1] - 1598) < .01f &&
+		                 shown() == bare,
+		             "A craft must fire from a gun that the player may not see");
+		object.mountCount = 2;
+		object.type = "UFO";
+		twin.slot = 1;
+		TEST_REQUIRE(fire->muzzle(view.get(), 0, &object, &round, tip) &&
+		                 std::abs(tip[0] - 1597) < .01f && std::abs(tip[1] - 1595) < .01f,
+		             "A hull without mounts must fire from its port: {0} {1}", tip[0], tip[1]);
+		twin.slot = 0;
+		TEST_REQUIRE(!fire->muzzle(view.get(), 0, &object, &round, tip),
+		             "A port must serve only its own slot");
+		object.type = "HULL";
 		twin.slot = 4;
 		TEST_REQUIRE(!fire->muzzle(view.get(), 0, &object, &round, tip),
 		             "A hidden mount has no visible muzzle");

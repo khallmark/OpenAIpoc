@@ -10,6 +10,7 @@
 #include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
+#include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/agenttype.h"
@@ -3350,6 +3351,50 @@ static bool test_downed_craft_scores_once()
 	return true;
 }
 
+// The 3D city draws each shot from the mount of its weapon, whoever owns the craft. The path that
+// decides the hits still starts at the craft's own muzzle.
+static bool test_every_craft_fires_from_its_mount()
+{
+	auto &state = *g_state;
+	StateRef<City> city = {&state, "CITYMAP_HUMAN"};
+	const struct
+	{
+		const char *type;
+		StateRef<Organisation> owner;
+		std::vector<int> slots;
+	} cases[] = {{"VEHICLETYPE_VALKYRIE_INTERCEPTOR", state.getPlayer(), {0, 1}},
+	             {"VEHICLETYPE_VALKYRIE_INTERCEPTOR", {&state, "ORG_MARSEC"}, {0, 1}},
+	             {"VEHICLETYPE_ALIEN_MOTHERSHIP", state.getAliens(), {0, 1, 2}}};
+	for (const auto &expected : cases)
+	{
+		auto craft = city->placeVehicle(state, {&state, expected.type}, expected.owner,
+		                                Vec3<float>{70, 70, 11}, 0.0f);
+		if (craft->equipment.empty())
+			craft->equipDefaultEquipment(state);
+		std::vector<int> slots;
+		for (const auto &item : craft->equipment)
+		{
+			if (item->type->type != EquipmentSlotType::VehicleWeapon)
+				continue;
+			item->ammo = item->type->max_ammo;
+			item->weaponState = VEquipment::WeaponState::Ready;
+			TEST_REQUIRE(item->fire(state, {60, 70, 11}), "{0} did not fire", item->type.id);
+			const auto &shot = city->projectiles.back();
+			TEST_CHECK(shot->launch.hull == expected.type, "shot from hull '{0}'",
+			           shot->launch.hull);
+			TEST_CHECK(shot->position == craft->getMuzzleLocation(), "{0} moved the path",
+			           item->type.id);
+			slots.push_back(shot->launch.slot);
+		}
+		std::sort(slots.begin(), slots.end());
+		TEST_CHECK(slots == expected.slots, "{0} of {1} fired from {2} slots, first {3}",
+		           expected.type, expected.owner.id, slots.size(), slots.empty() ? -1 : slots[0]);
+		city->projectiles.clear();
+		craft->die(state, true);
+	}
+	return true;
+}
+
 // UFO2P.EXE file 0xB8A27: aimed shots offend a building's owner more than stray ones
 static bool test_building_hits_offend_by_intent()
 {
@@ -3564,6 +3609,7 @@ int main(int argc, char **argv)
 	    {"aliens_reaching_a_base_do_not_start_a_defence",
 	     test_aliens_reaching_a_base_do_not_start_a_defence},
 	    {"downed_craft_scores_once", test_downed_craft_scores_once},
+	    {"every_craft_fires_from_its_mount", test_every_craft_fires_from_its_mount},
 	    {"building_hits_offend_by_intent", test_building_hits_offend_by_intent},
 	    {"falling_craft_costs_no_city_damage", test_falling_craft_costs_no_city_damage},
 	});

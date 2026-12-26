@@ -98,6 +98,7 @@ class Fleet
 		std::vector<Part> parts;
 		std::vector<float> errors; // of each simpler level, in model units
 		std::map<int, Slot> slots;
+		std::map<int, glm::vec3> ports; // where weapons that the hull does not show fire from
 		std::vector<Move> moves;
 		Weapon weapon;
 		std::vector<Halo> halos;

@@ -19,6 +19,7 @@ in bytes from there. All binary data is little endian:
   part LEVEL ERROR FIRST COUNT TEXTURED R G B METAL ROUGH GLOW_R GLOW_G GLOW_B WORKS MOVE
   move fan|flame|recoil|rotor ROOT RADIUS and a column-major 4x4 matrix
   slot NUMBER HIDDEN and a column-major 4x4 matrix
+  port NUMBER X Y Z            where a weapon that the hull does not show fires from, by slot
   size MIN_X MIN_Y MIN_Z MAX_X MAX_Y MAX_Z
   end X Y Z                    the outermost points to port, starboard, up and ahead
   exhaust X Y Z                where the fire of an engine inside the hull leaves
@@ -65,6 +66,9 @@ WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4}
 POWDER = 0xFFB050
 SHOTS = ((r"disruptor|stasis", 0xD788C4), (r"bolter|lancer|laser|plasma", 0xFCFCBC))
 LAUNCHERS = r"missile|bomb|glm|multi-system"
+# The original pictures of the alien ships show no guns. Their equipment layouts, all alike, hold
+# a weapon ahead of the middle and one on each side: port and ahead, as shares of the half size.
+PORTS = ((0, .5), (.8, .5), (-.8, .5))
 DEVICES = {
     "advanced-control-system": ("lamps", 0x4AA0FF),
     "bio-transport-module": ("lamps", 0xDDE8FF),
@@ -200,6 +204,28 @@ def works(glb: Glb, mount: np.ndarray, core) -> list[str]:
     return records
 
 
+def ports(points: np.ndarray, faces: np.ndarray) -> list[str]:
+    """Put the weapons of an alien ship on the underside of its hull."""
+    low, high = points.min(axis=0), points.max(axis=0)
+    middle, half = (low + high) / 2, (high - low) / 2
+    a, b, c = (points[faces.reshape(-1, 3)[:, i]] for i in range(3))
+    records = []
+    for slot, (port, ahead) in enumerate(PORTS):
+        for share in np.arange(1, 0, -.05):  # move in from an edge that is not there
+            x, z = (middle + half * (port, 0, ahead) * share)[[0, 2]]
+            # The heights at which an upright line there meets the hull.
+            with np.errstate(divide="ignore", invalid="ignore"):
+                area = (b[:, 0] - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (b[:, 2] - a[:, 2])
+                u = ((x - a[:, 0]) * (c[:, 2] - a[:, 2]) - (c[:, 0] - a[:, 0]) * (z - a[:, 2])) / area
+                v = ((b[:, 0] - a[:, 0]) * (z - a[:, 2]) - (x - a[:, 0]) * (b[:, 2] - a[:, 2])) / area
+            hit = (u >= 0) & (v >= 0) & (u + v <= 1)
+            if hit.any():
+                y = (a[:, 1] + u * (b[:, 1] - a[:, 1]) + v * (c[:, 1] - a[:, 1]))[hit].min()
+                records.append(row("port", slot, x, y, z))
+                break
+    return records
+
+
 def maps(glb: Glb) -> dict[str, Image.Image]:
     """The model's three pictures. Every textured material shares them."""
     g, found = glb.json, {}
@@ -300,6 +326,8 @@ def bake(glb: Glb) -> tuple[list[str], np.ndarray, np.ndarray, bytes, int]:
     for way in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 0, 1)):
         records.append(row("end", *points[(points @ way).argmax()]))
     shapes = {key: [np.concatenate(level) for level in zip(*faces)] for key, faces in groups.items()}
+    if glb.info["kind"] == "ufo":
+        records += ports(vertex[:, :3], np.concatenate([made[0] for made in shapes.values()]))
     index, first = [], 0
     for level, error in enumerate((0, *errors(glb))):
         for key, made in shapes.items():

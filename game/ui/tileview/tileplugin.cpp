@@ -634,6 +634,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			continue;
 		object->type = v->type.id.c_str();
 		object->mountCount = -1;
+		hulls.emplace(id, objects.size() - 1);
 		if (v->owner != state.getPlayer())
 			continue;
 		// The player's own craft fade in the last moments before the cloak counts.
@@ -662,7 +663,6 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		auto &list = mounts.emplace_back();
 		// OAFire borrows pointers into this list until the scene call returns.
 		list.reserve(v->equipment.size());
-		hulls.emplace(id, objects.size() - 1);
 		for (const auto &item : v->equipment)
 		{
 			int slot = 0;
