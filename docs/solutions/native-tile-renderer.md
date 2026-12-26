@@ -223,8 +223,9 @@ pieces, and the log says so. At most 2,000 pieces lie around; the oldest go firs
 
 People, aliens, items and props also switch between the levels in their GLBs. The tactical
 camera has no perspective, so every copy of a model has the same level. Bodies that others
-step on are always measured at full detail. Bake both packs again after an update: the module
-stays Classic with a pack of another format.
+step on are always measured at full detail. A railing's model is the shape of its wall, so
+a standing railing changes level the same way and one that falls keeps its full shape. Bake
+both packs again after an update: the module stays Classic with a pack of another format.
 
 Each pack also stores a stamp of the models and prop shapes it was baked from. The module is
 built with the stamps of its own checkout, from `ground/stamps.mjs`. When they differ, the

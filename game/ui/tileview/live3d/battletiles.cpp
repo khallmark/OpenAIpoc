@@ -219,18 +219,30 @@ BattleTiles::BattleTiles(const std::string &pack, const std::string &pictures)
 	const int vertexCount = floats / 8;
 	for (const auto &row : data.get_child("meshes"))
 	{
-		std::vector<std::string> f;
-		for (const auto &field : row.second)
-			f.push_back(field.second.data());
-		auto n = [&](int i) { return std::stoi(f.at(i)); };
+		const auto f = fields(row.second);
+		auto n = [&](size_t i) { return std::stoi(f.at(i)->data()); };
 		// See ground/live.mjs: 1 is the field of a lift, 3 one with a rim, 2 a shape cut out.
 		const int kind = n(3);
 		shapes.push_back({n(0), n(1), n(2) != 0, kind == 1 || kind == 3, kind == 2, kind == 3, n(4),
 		                  n(5), n(6), n(7), n(8), f.size() > 10 ? n(10) : -1,
-		                  f.size() > 11 ? n(11) : -1, f.at(9)});
-		const auto &shape = shapes.back();
+		                  f.size() > 11 ? n(11) : -1, f.at(9)->data()});
+		auto &shape = shapes.back();
 		if (shape.start < 0 || shape.count < 0 || shape.start + shape.count > vertexCount)
 			throw std::runtime_error("Invalid shape in " + pack);
+		// A railing's model is the shape of its wall, and has the simpler levels of a prop. A pack
+		// from before lists none, and that railing keeps its full shape.
+		if (f.size() <= 12 || f.at(12)->empty())
+			continue;
+		shape.levels.push_back({shape.start, shape.count});
+		for (const auto &level : fields(*f.at(12)))
+		{
+			const auto g = fields(*level);
+			const GroundMesh::Level made{std::stoi(g.at(0)->data()), std::stoi(g.at(1)->data())};
+			if (made.start < 0 || made.count < 0 || made.start + made.count > vertexCount)
+				throw std::runtime_error("Invalid shape in " + pack);
+			shape.levels.push_back(made);
+			shape.errors.push_back(g.at(2)->get_value<float>());
+		}
 	}
 	auto known = [&](int shape)
 	{
@@ -257,6 +269,11 @@ BattleTiles::BattleTiles(const std::string &pack, const std::string &pictures)
 	for (size_t i = 0; i < faces.size(); i++)
 		faces[i] = known(ways.at(i));
 	loadProps(data.get_child("props"), pictures);
+	// Each shape with levels changes level on its own, as the tiles of one prop do.
+	int shared = int(pieces.size());
+	for (auto &shape : shapes)
+		if (!shape.levels.empty())
+			shape.shared = shared++;
 }
 
 int BattleTiles::piece(const boost::property_tree::ptree &levels,
@@ -652,7 +669,7 @@ void BattleTiles::place(const OABattleFrame &frame)
 				    {run.slab ? 0 : shape.start, run.slab ? CONCRETE_SLAB : shape.count,
 				     int(run.cells.size()), z, map.instances.size() * sizeof(map.instances[0]),
 				     shape.glass, shape.effect});
-				const auto fit = [&](const Piece &piece)
+				const auto fit = [&](const auto &piece)
 				{
 					auto &batch = map.batches.back();
 					batch.start = piece.levels[0].start;
@@ -664,6 +681,10 @@ void BattleTiles::place(const OABattleFrame &frame)
 					}
 					batch.shared = piece.shared;
 				};
+				// A railing stands at one of its model's levels, like a prop. Falling, it keeps
+				// the full shape.
+				if (!run.slab && !shape.levels.empty())
+					fit(shape);
 				if (run.piece >= 0)
 				{
 					const auto &piece = pieces[run.piece];

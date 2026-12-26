@@ -81,6 +81,12 @@ class BattleTiles
 		bool rim; // The field has the rim of a lift.
 		int texture, group, loose, underColumn, onPad, square, collar;
 		std::string effect;
+		// A railing's model is the shape of its wall. Like a prop it has levels from fine to
+		// coarse, with the error of each simpler one, and `shared` says which shapes change level
+		// together.
+		std::vector<GroundMesh::Level> levels = {};
+		std::vector<float> errors = {};
+		int shared = -1;
 	};
 	struct Part
 	{

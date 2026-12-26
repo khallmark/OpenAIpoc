@@ -89,15 +89,16 @@ for (const [cell, tag] of list) {
     } else if (fittedModel(tag)) single.push([tag, ...drawn([1, 1, 1], [[0, 0, 0, cell << 3 | 3]]).meshes[0]]);
     else if (!objects.some(o => o.tiles.some(t => t.tags.includes(tag)))) old.push(tag);
 }
-// A railing's model is the shape of its wall, so the game draws it like any other wall, also while
-// it falls. That leaves no room for simpler levels. A tileset also has railings that none of its
-// maps use. They have no binding, and keep the shape made by code.
+// A railing's model is the shape of its wall, so the game draws it like any other wall. Standing, it
+// draws a simpler level of the model as any prop does; falling, it keeps the full shape. A tileset
+// also has railings that none of its maps use. They have no binding, and keep the shape made by code.
 for (const part of parts) {
     const [, , , , , tag] = part, cell = cells.get(tag);
     if (!fences.has(tag) || cell === undefined) continue;
-    const [[[start, count]]] = drawn([1, 1, 1], [[0, 0, 0, cell << 3 | 1]]).meshes[0];
+    const [[[start, count], ...simpler]] = drawn([1, 1, 1], [[0, 0, 0, cell << 3 | 1]]).meshes[0];
     if (!count) throw Error(`${pack.id}: no mesh for the railing ${tag}`);
-    part[2] = meshes.push([start, count, 0, 0, -1, -1, -1, -1, -1, '']) - 1;
+    // The last is each simpler level of the model as start, count and error.
+    part[2] = meshes.push([start, count, 0, 0, -1, -1, -1, -1, -1, '', -1, -1, simpler]) - 1;
 }
 // A battle also shows damaged parts, which the list that the web viewer uses leaves out.
 const {numbers = [], panes = [], speckled = []} = surfaceMap({set: pack, atlas},
