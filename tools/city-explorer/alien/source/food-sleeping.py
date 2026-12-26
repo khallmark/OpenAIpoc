@@ -382,12 +382,12 @@ def food_paint(porous):
     pit = pit * porous
     fold = leather(p * (0.62, 0.40, 0.62), 31)
     blot = noise(p * 0.11, 41, 3)
-    c = mix(rgb(0xAB8A80), rgb(0xCDB09E), smooth(0.35, 0.65, blot))
-    c = mix(c, rgb(0x9C6E78), 0.5 * smooth(0.5, 0.7, noise(p * 0.17, 47, 2)))
+    c = mix(rgb(0xAC7A6C), rgb(0xCC9A84), smooth(0.35, 0.65, blot))
+    c = mix(c, rgb(0x9C606C), 0.5 * smooth(0.5, 0.7, noise(p * 0.17, 47, 2)))
     c = mix(rgb(0x5E3E40), c, 0.30 + 0.70 * fold)
-    c = mix(c, rgb(0xF0DACA), 0.32 * smooth(0.6, 1.0, fold) * smooth(0.40, 0.7, noise(p * 0.8, 43, 2)))
+    c = mix(c, rgb(0xF0CCB8), 0.32 * smooth(0.6, 1.0, fold) * smooth(0.40, 0.7, noise(p * 0.8, 43, 2)))
     # Paler, taut skin over the crown; raw and wet at the foot.
-    c = mix(c, rgb(0xD8C0B2), 0.35 * smooth(60, 67, y))
+    c = mix(c, rgb(0xD8B09E), 0.35 * smooth(60, 67, y))
     c = mix(c, rgb(0xB06460), 0.45 * (1 - smooth(6, 19, y)))
     c = mix(c, rgb(0xEAC4B4), 0.4 * (1 - smooth(1, 9, y)) * smooth(0.5, 0.75, fold))
     on, halo = near_veins(food_veins(), a, y)
