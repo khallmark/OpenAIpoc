@@ -14,6 +14,7 @@
 
 - Round the gates, 45,000 random legs: 673 newly blocked and 873 newly passing, nearly all at the height of the fingers. Another 68 blocked legs lie in sealed pockets inside the old heads, which nothing could reach. For craft of radius 5, 17 and 21 the blocked legs are 163, 242 and 268, and the passing ones 259, 305 and 309.
 - Of 6,888 straight flights right across the three gates, both ways, 148, 108 and 120 close and 102, 86 and 110 open for the three sizes.
+- All three sizes still fit at the middle of every dimension portal and can reach it, but the spire and the tube now stand nearer the portals. Of 3,000 straight lines through the middle of a portal, from every side, 1,781 are clear for radius 5 (1,932 before), 633 for 17 (1,163 before) and 276 for 21 (843 before). Counting only the way in, 2,344, 1,594 and 1,254 are clear (2,421, 1,936 and 1,741 before).
 - Round the mushrooms, 81,000 random legs: 6,185 newly blocked by the taller caps and 1,181 newly passing.
 - No place is cut off for any of the three sizes, between tile centers or on a grid of 8 units round the gates. Craft lose only the spots that the caps and fingers now fill, and spots too close to them.
 
