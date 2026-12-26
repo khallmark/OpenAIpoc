@@ -16,6 +16,7 @@
 #include "framework/filesystem.h"
 #include "framework/framework.h"
 #include "game/state/battle/ai/aidecision.h"
+#include "game/state/battle/ai/unitaihelper.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battledoor.h"
 #include "game/state/battle/battlemappart.h"
@@ -1736,6 +1737,77 @@ static bool test_shots_stray_both_ways()
 	return true;
 }
 
+// TACP 0x9BF90: a squad that is all but beaten makes for an exit, though never in a raid on the
+// aliens' own buildings. 0x224AC: a unit under psionic control does not leave.
+static bool test_beaten_squads_withdraw()
+{
+	auto &state = *g_state;
+	for (const auto type : {Battle::MissionType::UfoRecovery, Battle::MissionType::RaidAliens})
+	{
+		auto alien = startUfoBattle(state, {&state, "AGENTTYPE_ANTHROPOD"});
+		TEST_REQUIRE((bool)alien, "no battle");
+		auto &battle = *state.current_battle;
+		battle.mode = Battle::Mode::RealTime;
+		battle.mission_type = type;
+		TEST_REQUIRE(!battle.exits.empty(), "no exits");
+		auto soldier =
+		    battle.spawnUnit(state, state.getPlayer(), {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"},
+		                     alien->position, {1, 0}, BodyState::Standing);
+		TEST_REQUIRE((bool)soldier, "no soldier");
+		alien->agent->current_stats.health = 200;
+		alien->agent->modified_stats.health = 1;
+		alien->agent->modified_stats.morale = 100;
+		bool ordered = false;
+		// Two minutes: an order comes after 19 seconds on average
+		for (int i = 0; i < 120 * 4 && !ordered; i++)
+		{
+			for (auto &unit : {alien, soldier})
+			{
+				unit->agent->equipment.clear();
+				unit->fatalWounds.clear();
+			}
+			state.update(TICKS_PER_SECOND / 4);
+			TEST_REQUIRE(state.current_battle && alien->isConscious(), "battle over");
+			ordered = alien->isWithdrawing();
+		}
+		TEST_CHECK(ordered == (type == Battle::MissionType::UfoRecovery),
+		           "mission type {0}: withdrawal ordered {1}", (int)type, ordered);
+		state.current_battle = nullptr;
+	}
+
+	for (bool controlled : {false, true})
+	{
+		auto alien = startUfoBattle(state, {&state, "AGENTTYPE_ANTHROPOD"});
+		TEST_REQUIRE((bool)alien, "no battle");
+		auto &battle = *state.current_battle;
+		battle.mode = Battle::Mode::RealTime;
+		auto soldier =
+		    battle.spawnUnit(state, state.getPlayer(), {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"},
+		                     alien->position, {1, 0}, BodyState::Standing);
+		TEST_REQUIRE((bool)soldier, "no soldier");
+		alien->agent->equipment.clear();
+		soldier->agent->equipment.clear();
+		if (controlled)
+		{
+			alien->psiAttackers["BATTLEUNIT_NOBODY"] = PsiStatus::Control;
+		}
+		const auto movement =
+		    UnitAIHelper::getRetreatMovement(state, {StateRef<BattleUnit>(&state, alien->id)});
+		TEST_REQUIRE((bool)movement, "no way out");
+		alien->executeAIMovement(state, *movement);
+		TEST_REQUIRE(alien->isWithdrawing(), "order refused");
+		for (int i = 0; i < 180 * 4 && alien->isWithdrawing() && !alien->retreated; i++)
+		{
+			state.update(TICKS_PER_SECOND / 4);
+		}
+		TEST_CHECK(alien->retreated == !controlled, "controlled {0}, left {1}, at {2}, exit {3}",
+		           controlled, alien->retreated, alien->position, movement->targetLocation);
+		alien->psiAttackers.clear();
+		state.current_battle = nullptr;
+	}
+	return true;
+}
+
 // Attack table at 0x1C6F20 (Probe, Control, Stun, Panic: 8 32 16 10 to begin, 3 4 5 3 to go on).
 // Real time 0x8879C: a check every 19 ticks, the first at once, takes 8. Turn based 0x89B8C: a
 // tenth of the time units, then steps from 17 to 400 by 18 that take 4. 0xB8D85 adds 21 checks in a
@@ -1935,6 +2007,7 @@ int main(int argc, char **argv)
 	    {"what_spoils_a_shot", test_what_spoils_a_shot},
 	    {"cloaking_field", test_cloaking_field},
 	    {"shots_stray_both_ways", test_shots_stray_both_ways},
+	    {"beaten_squads_withdraw", test_beaten_squads_withdraw},
 	    {"psionic_attacks", test_psionic_attacks},
 	    {"psionic_defence", test_psionic_defence},
 	});

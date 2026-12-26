@@ -13,6 +13,8 @@ namespace OpenApoc
 class GameState;
 class Organisation;
 
+static constexpr uint64_t TACTICAL_AI_THINK_INTERVAL = TICKS_PER_SECOND / 4;
+
 // Represents an AI that controls all units on the tactical as a whole
 class TacticalAI
 {

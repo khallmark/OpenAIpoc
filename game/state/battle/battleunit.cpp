@@ -104,7 +104,7 @@ bool BattleUnit::hasMindShieldInHand() const
 // typeModifiedDamage` (including exact equality) breaks the buffer and every point of the
 // incoming damage passes through untouched - the buffer's pre-hit value never partially offsets
 // it. Extracted as a pure, static, directly-testable step (mirroring
-// TacticalAIVanilla::retreatChancePercent()) because BattleUnit::applyDamage() itself needs a
+// TacticalAIVanilla::withdrawChance()) because BattleUnit::applyDamage() itself needs a
 // live tileObject/TileMap to reach past the shield check, which no lock test in this suite
 // constructs (see tests/test_unit_ai_priority.cpp).
 BattleUnit::DisruptorShieldHitResult BattleUnit::resolveDisruptorShieldHit(int current,
@@ -1246,6 +1246,12 @@ bool BattleUnit::sustainPsiAttack(GameState &state, int effect)
 	return true;
 }
 
+bool BattleUnit::isPsiControlled() const
+{
+	return std::any_of(psiAttackers.begin(), psiAttackers.end(),
+	                   [](const auto &a) { return a.second == PsiStatus::Control; });
+}
+
 void BattleUnit::stopAttackPsi(GameState &state)
 {
 	if (psiStatus == PsiStatus::NotEngaged)
@@ -1544,6 +1550,13 @@ bool BattleUnit::isMoving() const
 {
 	return isDoing(BattleUnitMission::Type::GotoLocation) ||
 	       isDoing(BattleUnitMission::Type::ReachGoal);
+}
+
+bool BattleUnit::isWithdrawing() const
+{
+	return std::any_of(
+	    missions.begin(), missions.end(), [](const auto &m)
+	    { return m->type == BattleUnitMission::Type::GotoLocation && m->allowRunningAway; });
 }
 
 bool BattleUnit::isDoing(BattleUnitMission::Type missionType) const
@@ -4079,6 +4092,11 @@ void BattleUnit::updateAI(GameState &state, unsigned int)
 
 	// Decide
 	auto decision = aiList.think(state, *this);
+	// Whoever is on the way out shoots back but does not turn round
+	if (isWithdrawing() && moraleState == MoraleState::Normal)
+	{
+		decision.movement = nullptr;
+	}
 	if (!decision.isEmpty())
 	{
 		LogInfo("AI {0} for unit {1} decided to {2}", decision.ai, id, decision.getName());
