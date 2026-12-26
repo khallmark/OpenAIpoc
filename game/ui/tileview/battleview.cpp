@@ -52,6 +52,7 @@
 #include "game/ui/general/messagebox.h"
 #include "game/ui/general/messagelogscreen.h"
 #include "game/ui/general/savemenu.h"
+#include "game/ui/tileview/tour.h"
 #include "library/sp.h"
 #include "library/strings_format.h"
 #include <algorithm>
@@ -1399,6 +1400,8 @@ void BattleView::render()
 	{
 		return;
 	}
+	if (Tour::running())
+		return Tour::render();
 
 	baseForm->render();
 	debugOverlay->render();
@@ -2143,6 +2146,8 @@ void BattleView::update()
 	{
 		ticks = 16;
 	}
+	if (Tour::paused())
+		ticks = 0;
 	while (ticks > 0)
 	{
 		if (harnessFence && state->gameTime.getTicks() >= harnessFence)
@@ -2182,6 +2187,8 @@ void BattleView::update()
 			}
 		}
 	}
+
+	Tour::update(*state);
 
 	if (config().getBool("Options.Misc.ActionMusic"))
 	{
@@ -3668,6 +3675,8 @@ void BattleView::showStrategyMap(bool show)
 
 void BattleView::eventOccurred(Event *e)
 {
+	if (Tour::eventOccurred(e))
+		return;
 	baseForm->eventOccured(e);
 	bool eventWithin = false;
 	for (auto &f : itemForms)
