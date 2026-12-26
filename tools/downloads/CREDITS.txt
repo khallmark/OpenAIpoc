@@ -6,7 +6,8 @@ The data folder holds tables, map layouts and small shot sprites that were read 
 
 Ruined Toronto (toronto.bin):
 - Contains information licensed under the Open Government Licence - Toronto: the Toronto
-  Centreline and 3D Massing data sets. https://open.toronto.ca/open-data-license/
+  Centreline, 3D Massing and Topographic Mapping - Physical Location of Trees data sets.
+  https://open.toronto.ca/open-data-license/
 - Rail tracks and highway (c) OpenStreetMap contributors, under the Open Database License.
   https://www.openstreetmap.org/copyright
 - Highway height from Natural Resources Canada's CanElevation, under the Open Government
