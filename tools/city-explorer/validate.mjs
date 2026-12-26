@@ -385,7 +385,7 @@ assert(hasColumn(terminal,[73,...Array(11).fill(207),69,71]),'terminal plaque le
 // stamping the same 18 by 9 patch across its whole width and height.
 const steel=materials.get(27);
 const shades=new Set([...steel.image].map(c=>colors[3*c]|colors[3*c+1]<<8|colors[3*c+2]<<16));
-const rear=terminal.findIndex((x,i)=>i%48===0&&x===-94&&terminal[i+1]===-31&&terminal[i+8]===94);
+const rear=terminal.findIndex((x,i)=>i%48===0&&x===-94&&terminal[i+1]===-31&&terminal[i+8]===94&&terminal[i+17]===-31);
 assert(rear>=0);
 const origin=Math.floor(terminal[rear+4])+atlasWidth*Math.floor(terminal[rear+21]);
 for(const offset of [steel.w,steel.h*atlasWidth]){
