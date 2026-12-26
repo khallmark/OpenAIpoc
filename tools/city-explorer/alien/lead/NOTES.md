@@ -7,12 +7,20 @@ Lead thread: https://ampcode.com/threads/T-01a2b1e4-eb42-744d-af38-6ac5a9c97f2d.
 Each group saves its work on `alien-city/GROUP`, with its state in `alien/source/GROUP.md`.
 The checker is on `alien-city/checker`. Nothing has been merged yet.
 
-State on 26 December, 13:48 UTC.
+State on 26 December, 14:02 UTC.
 
 - **Merged:** #561 (develop f07b74468): tubes, megapod, ground, pillars-craters, flora.
 - **Merged:** #573 (develop 4b5a88b5c): crystals, moss-stones, organic, control, incubator-spawning.
-- **Last model PR, not opened:** branch `alien-city/last-models`, on develop after #573. It holds farm-maintenance so far. Add
-  gate-mushrooms and food-sleeping with `take.sh` once they pass, bake last, run `viewertests.sh`, then open the PR.
+- **PR #584**, branch `alien-city/last-models` (06589059): gate-mushrooms, the Sleeping pods at fea7b394, farm-maintenance and the
+  baked scene. The merge thread merges it when its checks pass.
+- **Follow-up PR, after #584:** three small changes, each with its own checker. Take each group's GLB and script onto a new branch
+  from develop, bake last, run `viewertests.sh`. Leave out any that has not passed.
+  1. Food pod, aa2a0e2f or later, checked by the stones orb. Take the whole `food-sleeping.glb` and remove `food` from
+     `organisms.glb`, which empties and deletes it.
+  2. Gate: the rear tube's foot, sunk into the head. Author T-01a2b1f3-4869-70e5-8c1c-7575a93ee1b9, checked by
+     T-01a2b211-4308-7616-af69-81c6f1d86f45.
+  3. Farm: eyes repainted to the sprite's pinkish violet. Author T-01a2b1f3-3d99-7401-b933-95a3b3d09714, checked by the food orb
+     T-01a2b1f3-2d8f-7218-b491-38aed31a6959.
 - The release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 fixes the flaky `ground/library.test.mjs`. It explained the native
   crash: the test orb copied a new `tiles.so` over the one the running game used. Stop the game before copying a module.
 - **Pictures:** `pair.py` takes before and after pictures. Publish with `amp.thread_file_url({public:true})`. Push no pictures to
@@ -27,9 +35,9 @@ State on 26 December, 13:48 UTC.
 | organic | 38626d66 merged in #573 | nothing |
 | control | bce143f3 merged in #573 | nothing |
 | incubator-spawning | 304c7739 merged in #573 | optional: turn the faces outward, invisible in both games |
-| gate-mushrooms | c3623121; mushrooms passed | the checker T-01a2b211-4308-7616-af69-81c6f1d86f45 rechecks the gate; the flora orb is stuck on a permission prompt |
-| food-sleeping | aa2a0e2f: Food pod with the spike gone and a lighter hide, stones orb rechecks it; Sleeping pods unchanged since fea7b394, which passed, native too | last model PR; if the Food pod has not passed, take fea7b394 without the node `food`, see below |
-| farm-maintenance | 3ff24b55, same model as d090030e, which passed | on `alien-city/last-models`; unseen in native live 3D and fog |
+| gate-mushrooms | c3623121 passed; in #584 | follow-up: the tube's foot |
+| food-sleeping | Sleeping pods fea7b394 passed; in #584 | follow-up: Food pod aa2a0e2f, being checked |
+| farm-maintenance | 3ff24b55 passed; in #584 | follow-up: eye color; unseen in native live 3D |
 
 ## Food pod: bring it closer to its sprite
 
@@ -44,13 +52,11 @@ The Space asked for this on 26 December. The `food` model at fea7b394 differs fr
 For the crown and band, look at the old model (`food` in `organisms.glb`). The author, T-01a2b1f3-2d8f-7218-b491-38aed31a6959, has
 this list, and T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a checks the result.
 
-Do not hold the later PR for it. If the gate passes first, ship without the new Food pod: remove the node `food` from
-`food-sleeping.glb` with `drop.py`, and keep the old `food` in `organisms.glb`. Remove only `sleeping/*` there. `take.sh` removes both,
-so do this group by hand.
+The Food pod did not make #584, so the city keeps its older one until the follow-up PR.
 
 ## Gate: decided by the Space, open to Kevin's veto
 
-Build the later PR with the gate at c3623121, which matches the sprite. Put this table in its text, so Kevin can veto it:
+#584 has the gate at c3623121, which matches the sprite, and this table, so Kevin can veto it:
 
 3,000 straight flights through the three portals, from every side. Every hull still fits in the middle of every portal and can reach it.
 
