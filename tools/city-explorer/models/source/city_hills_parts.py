@@ -59,14 +59,14 @@ def bank(tile, heights):
         part.quad(a, b, c, c, *grass(a, b, c))
         part.quad(a, c, d, d, *grass(a, c, d))
     # A road can cut across the bank and bare the side below its incline. The sides stand a
-    # hair inside the edge: right on it, they show as dark lines through the grass of the
-    # next bank wherever the edge runs through the middle of the pixels.
+    # hair inside the edge and below it: right on it, or above the grass that slopes away from
+    # it, they show as dark lines wherever the edge runs through the middle of the pixels.
     for i, a in enumerate(ground):
         b = ground[(i + 1) % 4]
         if a[2] or b[2]:
             x, y = ((0, INSET), (-INSET, 0), (0, -INSET), (INSET, 0))[i]
-            a, b = ((p[0] + x, p[1] + y, p[2]) for p in (a, b))
-            part.quad(a, b, (*b[:2], 0), (*a[:2], 0), SOIL_BEHIND if i in (0, 3) else SOIL)
+            a, b = ((p[0] + x, p[1] + y, p[2] - INSET) for p in (a, b))
+            part.quad(a, b, (*b[:2], -INSET), (*a[:2], -INSET), SOIL_BEHIND if i in (0, 3) else SOIL)
     return part
 
 
