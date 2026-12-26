@@ -272,7 +272,7 @@ Closed: what `worth` counts and how it travels between the two programs; the Foo
 | `F08` | softer | Start no battle in a building that holds only Eggs or Chrysalises. |
 | `RR-02`, `RR-08`, `V-AG-11` | softer | Gate lab staff on full health; cap repair at 12 per bay per hour per vehicle; halve the post-battle speed gain. |
 | `SCORE-C4`, `SCORE-EQLEVEL` | softer, harsher | Charge a craft lost with no attacker; emit all 10 alien equipment tiers (inert below a tactical score of 1,000). |
-| `TD19`, `VC-8` | settings | `AllowNearbyVehicleLootPickup=0` and `CrashingDimensionGate=false` match the original. The first baseline keeps the defaults (both on); switching is a harness change between batches (06 section 2.3). |
+| `VC-8` | settings | `CrashingDimensionGate=false` matches the original. The first baseline keeps the default (on); switching is a harness change between batches (06 section 2.3). `AllowNearbyVehicleLootPickup` is off by default since AI-1729 (`TD19`). |
 
 ---
 
