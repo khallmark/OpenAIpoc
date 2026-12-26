@@ -32,20 +32,23 @@ City order #501, #517, #520, #526. Merge only #501 and #517 until T-01a2b1e4-0f5
 #495 at 2c25a022d: DO NOT MERGE. Rebase after #509 and #505. In mainmenu.form keep both buttons (BUTTON_DEMO is the tour's). Its thread asked Kevin for permission to force-push. Unproven: the "battles are skipped" test, native CI, all 66 native shots, 99 of 108 web shots, comparison with develop.
 #521 landed (validate.mjs crash fixed; merged before its CI, approved by the Space).
 
-## 12:04 UTC
+## About 12:00 UTC
 #504 (surfaces, draft): the Space asked me to watch, mark ready and merge it when every check passes; it is on merge-list.txt. AFTER IT LANDS rebuild battle packs and the 3D module together.
 Raid crash fixes: branch fix/battle-crashes-after-511 (on #511's head 4e71a2e61): f97afe0ba = #510 rebased, 61b9af261 = #525 (AI uses an item it no longer holds). After #511 lands: cherry-pick both onto develop through one PR, run ctest, merge, close #510 and #525 as replaced. #514 matters: with it, raid rehearsals disabled alien buildings for the first time.
 Campaign driver: campaign/battle-command at cc7463c3f, no PR.
 
-## 12:07 UTC
+## About 12:00 UTC
 Battle order: #511, #514, #519, #524. HOLD #519 and #524 until T-01a2b1d9-2472-74d9-9a62-27e6ab1bd558 sends its combined test result. The raid fixes (#510, #525) conflict only in tests/test_battle_original_rules.cpp; keep both sets of tests.
 #517 conflicts with develop since #501 landed; rebase in worktree /home/user/workspace/city517.
 
-## 12:10 UTC
+## About 12:00 UTC
 #528@bd3f9e47 replaces #517, #520, #526 (closed). Its reviews passed; on merge-list.txt.
 
-## 12:13 UTC
+## About 12:00 UTC
 Hold on #519 and #524 lifted: 87 of 87 tests pass on 40587308 (all four battle PRs together). After #511 lands, build ONE branch from develop with the commits of #514, #519, #524, then f97afe0ba and 61b9af261, then #512; run ctest; one PR replaces them all.
 
-## Windows, 12:16 UTC
+## Windows, about 12:00 UTC
 The untouched package on a GitHub machine ends with "No functional renderer found": expected, that machine has no OpenGL driver and the game window needs desktop OpenGL (ANGLE is only for the 3D module). Comparing Mesa drivers in the Try Windows run.
+
+## 26 Dec, 12:05 UTC: MERGING HANDED OVER
+Thread T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff merges now. Do not start merge-green here again until merging is handed back.
