@@ -899,6 +899,7 @@ Toronto::Toronto(const std::string &file, const std::vector<uint8_t> &open,
 	const Room room{open};
 	int32_t count;
 	read(&count, 4);
+	bool dropped = false;
 	for (int i = 0; i < count; i++)
 	{
 		int16_t values[21];
@@ -909,7 +910,10 @@ Toronto::Toronto(const std::string &file, const std::vector<uint8_t> &open,
 			x += values[1 + 3 * k] / 16.f;
 			y += values[2 + 3 * k] / 16.f;
 		}
-		if (room(x, y) < 10)
+		// A car goes or stays whole, as its first surface says. The longest reaches 13 units.
+		if (uint8_t(values[0]) != Train || values[0] & 256)
+			dropped = room(x, y) < (uint8_t(values[0]) == Train ? 20 : 10);
+		if (dropped)
 			continue;
 		// The fine cells reach 3072 units from the middle.
 		auto &to = place(std::max(std::abs(x - MIDDLE), std::abs(y - MIDDLE)) < 3072 ? 0 : 1,

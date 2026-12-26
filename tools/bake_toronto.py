@@ -41,12 +41,13 @@ The file is one zlib stream. All values are little endian, and all data of one k
   per chunk: 32 * 32 bytes: the height of the rubble in eighths of a unit
   int32 count of surfaces of tracks, roads and trains, then for each
     int16 kind, 4 * x, y, z in quarter units and 4 * two numbers for its paint in sixteenths, on a
-    road or track the way across and along it
+    road or track the way across and along it. The first surface of each car has 256 added to
+    its kind, and the others of that car follow it
 
 The shore is 128 at the water's edge and falls by one for each 4 units into the lake. Streets
 hold the distance to the nearest edge of one, 128 at the edge and lower inside. The kinds are
 those of ruin() in wasteland.js, which paints them by the last eight numbers. See Wrecks.car() for
-those of trains.
+those of trains and Wrecks.vehicle() for those of vehicles.
 """
 
 import collections
@@ -579,9 +580,12 @@ class Wrecks:
         self.bridges = np.concatenate(points)
         self.near = cKDTree(self.bridges[:, :2])
         self.surfaces = []
+        # Which of them belong to one car, van or railway car. The renderer keeps or drops it whole.
+        self.whole, self.things = [], 0
 
     def quad(self, corners, kind, along=((0, 0),) * 4):
         self.surfaces.append((kind, corners, along))
+        self.whole.append(self.things if kind == TRAIN else 0)
 
     def box(self, middle, ahead, right, up, kind):
         """All but the bottom."""
@@ -696,6 +700,7 @@ class Wrecks:
         right = np.array([-ahead[1] * c, ahead[0] * c, s])
         up = np.array([ahead[1] * s, -ahead[0] * s, c])
         middle = np.array(middle, float)
+        self.things += 1
 
         def at(i, j, k):
             return tuple(middle + ahead * i * long / 2 + right * j * wide / 2
@@ -803,6 +808,7 @@ class Wrecks:
         ahead = np.array([math.cos(way), math.sin(way)])
         right = np.array([-ahead[1], ahead[0]])
         start = 64 * paint
+        self.things += 1
 
         def shell(first, last, side, low, top, slope, v):
             """`slope` is how much shorter and narrower it is on top."""
@@ -818,7 +824,7 @@ class Wrecks:
                 self.quad([at(*a, 0), at(*b, 0), at(*b, 1), at(*a, 1)], TRAIN,
                           ((start, v), (start + long, v), (start + long, v + 3), (start, v + 3)))
 
-        half, low = long / 2, .15 if burnt else .45
+        half, low = long / 2, 0 if burnt else .2
         body = high * (.55 if cabin else 1)
         shell(-half, half, wide / 2, low, low + body, .15, 0 if cabin else 4)
         if cabin:
@@ -829,6 +835,14 @@ class Wrecks:
         sizes = [((7.6, 3.1, 2.5, True), .78), ((8.6, 3.3, 3.2, True), .1),
                  ((14, 4.1, 5.4, False), .08), ((20.3, 4.3, 5.2, False), .04)]
         count = 0
+        # The fallen highway, its pillars and the railway, but not a deck high enough to drive under.
+        low = np.array([p for kind, p, _ in self.surfaces
+                        if kind in (TRAIN, CONCRETE) or kind == ROAD and min(q[2] for q in p) < 7])
+        low = low[(np.abs(low[..., :2] - MIDDLE) < NEAR + 450).all((1, 2)), :, :2]
+        u, v = np.meshgrid(*[np.linspace(0, 1, 13)] * 2)
+        weights = np.stack([(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v], -1).reshape(-1, 4)
+        blocked = cKDTree((weights @ low).reshape(-1, 2))
+        taken = collections.defaultdict(list)
         for line, half, name in streets:
             along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
 
@@ -862,8 +876,15 @@ class Wrecks:
                     k += 1
                 turn = (luck(name, n, 58) - .5) * (.12 if parked else 1.1 * luck(name, n, 59))
                 nose = np.array([math.cos(way + turn), math.sin(way + turn)]) * sizes[k][0][0] / 2
-                if any(stands(r) for r in (at, at + nose, at - nose)):
+                door = np.array([-nose[1], nose[0]]) * sizes[k][0][1] / sizes[k][0][0]
+                spots = [at + nose * i + door * j for i in (-1, -.5, 0, .5, 1) for j in (-1, 0, 1)]
+                square = tuple(int(v // 32) for v in at)
+                others = [r for i in (-1, 0, 1) for j in (-1, 0, 1)
+                          for r in taken[square[0] + i, square[1] + j]]
+                if (any(stands(r) for r in spots) or blocked.query(spots)[0].min() < 1.6
+                        or others and cKDTree(others).query(spots)[0].min() < 2.2):
                     continue
+                taken[square] += spots
                 burnt = luck(name, n, 60) < .35
                 # Burnt out, white, grey, red, blue, yellow.
                 paint = 4 if burnt else 5 + int(luck(name, n, 61) ** 1.5 * 5)
@@ -958,8 +979,8 @@ def transport(answer, scans, levels, streets):
             lanes = int(re.match(r"\d+", tags.get("lanes", "1") or "1")[0])
             wrecks.road(points, name, lanes, tags.get("bridge", "no") != "no")
     wrecks.trains(joined(ways), standing(levels))
-    wrecks.traffic(streets, standing(levels))
     wrecks.mast()
+    wrecks.traffic(streets, standing(levels))
     corners = np.array([p for _, p, _ in wrecks.surfaces])
     corners[..., :2] -= MIDDLE
     along = np.array([u for _, _, u in wrecks.surfaces])
@@ -970,7 +991,10 @@ def transport(answer, scans, levels, streets):
     data["kind"] = [kind for kind, _, _ in wrecks.surfaces]
     data["corners"] = np.round(corners * 4).clip(-32767, 32767)
     data["along"] = np.round(along * 16)
-    data = data[(np.abs(corners[..., :2]) < HALF - 8).all((1, 2))]
+    inside = (np.abs(corners[..., :2]) < HALF - 8).all((1, 2))
+    data, whole = data[inside], np.array(wrecks.whole)[inside]
+    # The first surface of each car has 256 more.
+    data["kind"] += 256 * ((whole > 0) & (whole != np.r_[0, whole[:-1]])).astype("<i2")
     return struct.pack("<i", len(data)) + data.tobytes()
 
 
