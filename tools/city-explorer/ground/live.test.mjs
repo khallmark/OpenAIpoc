@@ -10,6 +10,8 @@ import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {bindings, fences, objects} from './props.js';
 
+const spec = JSON.parse(readFileSync(new URL('../models/spec.json', import.meta.url)));
+
 // Every part is a solid block, 24 by 24 by 20 steps with one bit for each.
 const block = Buffer.alloc(24 * 24 * 20 / 8, 255).toString('base64');
 
@@ -66,7 +68,8 @@ test('a railing that no map of its tileset uses keeps its own shape', () => {
         // Only a model has simpler levels, each as start, count and error, from fine to coarse.
         const [, count, ...row] = meshes[mesh], simpler = row[10];
         if (!used.has(tag)) { assert.equal(simpler, undefined, `${tag} has no model`); continue; }
-        assert(simpler.length, `${tag} has no simpler level`);
+        // A small one may need all its triangles, as spec.json says.
+        assert(simpler.length || spec.fullOnly[fences.get(tag).model], `${tag} has no simpler level`);
         let last = [0, count, 0];
         for (const level of simpler) {
             assert(level[1] > 0 && level[1] <= last[1] && level[2] > last[2], `${tag}: ${level} after ${last}`);
