@@ -1280,4 +1280,10 @@ bool Building::isRuined() const
 	return value * 10 < originalValue;
 }
 
+bool Building::isAlienTarget(GameState &state) const
+{
+	return state.getAliens()->isRelatedTo(owner) != Organisation::Relation::Allied &&
+	       !owner->takenOver && !isRuined();
+}
+
 } // namespace OpenApoc
