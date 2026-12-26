@@ -144,24 +144,39 @@ def silver_ball(m, x, y, z):
 def landing(t):
     m = Landmark(f"landing-{t}")
     if t == 142:
-        # One tooth of a brick hall's saw roof: a blue pane that slopes from the ridge,
-        # with a strip of glass down each end.
-        m.course(0, 0, 16, 0, 0, 0, 16, 16, [73, 75, 75, 73], 178)
-        for y in (-16, 16):
-            m.quad((-1, y, 16), (16, y, 16), (-1, y, 23), (-1, y, 16), 10)
-            m.quad((-3, y*1.01, 1), (2, y*1.01, 1), (2, y*1.01, 22), (-3, y*1.01, 23), 8)
-        m.quad((-1, -16, 23), (-1, 16, 23), (16, 16, 16), (16, -16, 16), 11)
-        m.quad((-1, -16, 16), (-1, 16, 16), (-1, 16, 23), (-1, -16, 23), 9)
-        m.quad((-1.6, -16, 23), (-1.6, 16, 23), (0, 16, 23.4), (0, -16, 23.4), 8)
+        # A glass fin stands between two brick shoulders, and its round nose shows at each end.
+        shoulder = [(16, 16), (14, 15.5), (10, 12), (7, 8), (5, 0)]
+        for s in (-1, 1):
+            m.quad((16*s, -16, 0), (16*s, 16, 0), (16*s, 16, 16), (16*s, -16, 16), 75 if s > 0 else 179)
+            for (x, z), (X, Z) in pairwise(shoulder):
+                m.quad((x*s, -16, z), (X*s, -16, Z), (X*s, 16, Z), (x*s, 16, z), 73 if x == 16 else 121)
+                for y in (-16, 16):
+                    m.quad((x*s, y, 0), (X*s, y, 0), (X*s, y, Z), (x*s, y, z), 179, 1 if y > 0 else .86)
+        fin = [(-5, 0, 6), (-5, 17, 7), (-4, 21, 8), (-2, 23, 9), (1, 22, 10), (4, 17, 11), (4, 0, 11)]
+        for (x, z, _), (X, Z, ink) in pairwise(fin):
+            m.quad((x, -16, z), (x, 16, z), (X, 16, Z), (X, -16, Z), ink)
+        for y, tip in ((-16, -19), (16, 19)):
+            nose = [(-5, y, 17), (-3, tip, 22), (1, tip, 22), (4, y, 17)]
+            for (x, a, z), (X, b, Z), ink in zip(nose, nose[1:], (6, 7, 8)):
+                m.quad((x, a, 0), (X, b, 0), (X, b, Z), (x, a, z), ink)
+            m.quad((-5, y, 17), (-3, tip, 22), (-2, y, 23), (-4, y, 21), 8)
+            m.quad((-3, tip, 22), (1, tip, 22), (1, y, 22), (-2, y, 23), 9)
+            m.quad((1, tip, 22), (4, y, 17), (1, y, 22), (1, tip, 22), 10)
     elif t == 159:
-        for z in (0, 8):
-            m.course(0, 0, 14, z, 0, 0, 16, z + 5, [27, 229, 105, 108])
-            m.course(0, 0, 16, z + 5, 0, 0, 16, z + 8, [147, 26, 27, 87], 241)
+        m.course(0, 0, 16, 0, 0, 0, 16, 16, [147, 27, 108, 147], 241)
+        for z in (3, 11):
+            for y in (-16.1, 16.1):
+                m.quad((-16, y, z), (16, y, z), (16, y, z+1.2), (-16, y, z+1.2), 7)
+            for x in (-16.1, 16.1):
+                m.quad((x, -16, z), (x, 16, z), (x, 16, z+1.2), (x, -16, z+1.2), 10)
     elif t == 226:
         # The white block in front of the two drums, with a round-nosed control deck.
-        m.course(-1, -1, 15, 0, -1, -1, 15, 5, [24, 25, 21, 23])
-        m.course(-1, -1, 16, 5, -1, -1, 16, 7, 18, 16)
-        m.span(-12, 9, [(14, 1.2), (14.1, 1.2), (14.1, 4), (14, 4)], 7, 7)
+        # Its front edge stands on two legs before a recess.
+        m.span(-16, 14, [(-16, 0), (-16, 5), (7, 5), (7, 0)], [26, 26, 87], 85)
+        for x in (-16, 11):
+            m.span(x, x+3, [(11, 0), (11, 5), (14, 5), (14, 0)], [26, 26, 23], 85)
+        m.course(-1, -1, 16, 5, -1, -1, 16, 7, [18, 145, 18, 18], 16)
+        m.quad((-17, -17, 5), (15, -17, 5), (15, 15, 5), (-17, 15, 5), 26)
         for (r, z), (R, Z), color in (((8, 7), (8, 11.5), None), ((8.6, 11.5), (8.6, 16), 19)):
             line = [(8, -15.9), (8, 5)] + [(8*cos(i*pi/12), 5+8*sin(i*pi/12)) for i in range(1, 12)]
             line += [(-8, 5), (-8, -15.9)]
@@ -187,8 +202,14 @@ def landing(t):
             m.quad((x, y, 6), (X, Y, 6), (X, Y, 7), (x, y, 7), 225)
             m.quad((x, y, 7), (X, Y, 7), (X, Y, 9), (x, y, 9), 19)
         m.quad((*ring[0], 9), (*ring[1], 9), (*ring[2], 9), (*ring[0], 9), 16)
-    elif t in (413, 469):
-        m.span(-16, 16, [(-16, 0), (-16, 16), (-12 if t == 413 else -9, 16), (8 if t == 413 else -9, 0)], 26, 24)
+    elif t == 469:
+        m.span(-1, 5, [(-16, 0), (-16, 16), (-4, 16), (-4, 0)], [27, 26, 24], 147)
+    elif t == 413:
+        # A ramp that stands on part 469.
+        for x, light in ((-1, 1), (5, .9)):
+            m.quad((x, -16, 0), (x, -4, 0), (x, -16, 16), (x, -16, 0), 147, light)
+        m.quad((-1, -4, 0), (5, -4, 0), (5, -16, 16), (-1, -16, 16), 24)
+        m.quad((-1, -16, 0), (5, -16, 0), (5, -16, 16), (-1, -16, 16), 27)
     elif t == 751:
         m.rings(-5, 1, [(11, 0), (11, 3, 80), (10, 4, 78), (0, 4, 77)], 24)
         silver_ball(m, -5, 1, 4)
@@ -204,10 +225,11 @@ def blue_vault(t):
     m = Landmark(f"blue-vault-{t}")
 
     def pt(u, v, z):
-        return (v, u, z) if t in (481, 489) else (u, v, z)
+        # The pair along X stands 7 behind the middle of its tile, as in the sprites.
+        return (v, u, z) if t in (481, 489) else (u, v-7, z)
 
     def arc(x, i, r):
-        return pt(x, r * cos(i*pi/16), 6 + r * sin(i*pi/16))
+        return pt(x, r*.8*cos(i*pi/16), 6 + r * sin(i*pi/16))
 
     for i, color in enumerate((134, 133, 132, 131, 130, 10, 9, 8, 7, 8, 9, 10, 131, 132, 133, 134)):
         m.quad(arc(-16, i, 10), arc(16, i, 10), arc(16, i+1, 10), arc(-16, i+1, 10), color)
@@ -217,17 +239,23 @@ def blue_vault(t):
         for x in (-16, 16):
             m.quad(arc(x, i, 10), arc(x, i+1, 10), arc(x, i+1, 7), arc(x, i, 7), 26)
     for s in (-1, 1):
-        for r in (7*s, 10*s):
+        for r in (5.6*s, 8*s):
             m.quad(pt(-16, r, 0), pt(16, r, 0), pt(16, r, 6), pt(-16, r, 6), 25)
-        m.quad(pt(-16, 0, 0), pt(16, 0, 0), pt(16, s*10, 0), pt(-16, s*10, 0), 26)
+        m.quad(pt(-16, 0, 0), pt(16, 0, 0), pt(16, s*8, 0), pt(-16, s*8, 0), 26)
     return m
 
 
 def cross_link(t):
     m = Landmark(f"cross-link-{t}")
-    h = 2 if t == 400 else 0
-    m.span(-6, 6, [(-16, h), (-16, h+5), (16, h+5), (16, h)], [26, 23, 26], 26)
-    m.quad((-6, -16, h), (6, -16, h), (6, 16, h), (-6, 16, h), 27)
+    if t == 409:
+        # A piece of the glass spout of the works.
+        m.tube([(-6, 1, 0), (4, 1, 16)], 4.6, [228, 226, 225, 224, 224, 225, 227, 229], caps=225)
+    else:
+        # The nose of the works' ledge.
+        for z, ink in ((0, 27), (3, 23)):
+            m.quad((-16, -11, z), (-5, -7, z), (-5, 7, z), (-16, 11, z), ink)
+        for a, b, ink in (((-16, 11), (-5, 7), 25), ((-5, 7), (-5, -7), 147), ((-5, -7), (-16, -11), 26), ((-16, -11), (-16, 11), 26)):
+            m.quad((*a, 0), (*b, 0), (*b, 3), (*a, 3), ink)
     return m
 
 
@@ -348,7 +376,24 @@ def warehouse():
     # and 96..160, so the caller can move them apart with the end walls.
     # The painted hall stops short of its lot, 2.5 off the middle. Here it stands in the middle.
     profile = [(-29, 30), (-24.5, 34), (-14.5, 40), (0, 44), (14.5, 40), (24.5, 34), (29, 30)]
-    return pitched("warehouse", profile, 42.5, 77.5, 86.75)
+    m = pitched("warehouse", profile, 42.5, 77.5, 86.75)
+    # A canopy on two posts stands before the door at each end.
+    for s in (-1, 1):
+        def p(x, y, z):
+            return s*x, s*y, z
+
+        light = 1 if s > 0 else .86
+        m.quad(p(-29, 42.7, 0), p(-3, 42.7, 0), p(-3, 42.7, 14), p(-29, 42.7, 14), 244, light)
+        m.quad(p(-32, 42.5, 18), p(-1, 42.5, 18), p(-1, 48, 18), p(-32, 48, 18), 24)
+        m.quad(p(-32, 42.5, 14), p(-1, 42.5, 14), p(-1, 48, 14), p(-32, 48, 14), 147)
+        m.quad(p(-32, 48, 14), p(-1, 48, 14), p(-1, 48, 18), p(-32, 48, 18), 25, light)
+        for x in (-32, -1):
+            m.quad(p(x, 42.5, 14), p(x, 48, 14), p(x, 48, 18), p(x, 42.5, 18), 147)
+        for x in (-32, -4):
+            m.quad(p(x, 48, 0), p(x+3, 48, 0), p(x+3, 48, 14), p(x, 48, 14), 26, light)
+            for a in (x, x+3):
+                m.quad(p(a, 42.5, 0), p(a, 48, 0), p(a, 48, 14), p(a, 42.5, 14), 147)
+    return m
 
 
 def block():
@@ -359,13 +404,20 @@ def block():
 
 def skylights():
     m = Landmark("skylights")
-    front, back = facade(64, 64), facade(64, 64, -1)
-    walls = [back, front, front, back]
-    m.course(0, 0, 26, 0, 0, 0, 26, 33, walls)
-    m.course(0, 0, 28, 33, 0, 0, 28, 34, walls)
-    m.course(0, 0, 28, 34, 0, 0, 0, 40, walls)
-    for y in (-16, 16):
-        m.course(3, y, 7, 35, 3, y, 5, 40, 19, 17)
+
+    def wall(sign):
+        # The painted walls stop short of the lot and of its foot. Stretch them over both.
+        project = facade(64, 64, sign)[1]
+        return "view", lambda x, y, z: project(x*.94, y*.94, 4+z*.86)
+
+    front, back = wall(1), wall(-1)
+    m.course(0, 0, 26, 0, 0, 0, 26, 35, [back, front, front, back])
+    m.course(0, 0, 27.5, 35, 0, 0, 27.5, 36, 121)
+    m.course(0, 0, 27.5, 36, 0, 0, 0, 41, [177, 178, 176, 176])
+    m.quad((-27.5, -27.5, 35), (27.5, -27.5, 35), (27.5, 27.5, 35), (-27.5, 27.5, 35), 121)
+    for y in (-15, 15):
+        # A low white dome on two of the slopes.
+        m.rings(3, y, [(9, 37), (8.5, 39, 20), (7, 41, 18), (4, 42.4, 16), (0, 43, 16)], 16)
     return m
 
 
@@ -629,31 +681,34 @@ def small_hangar():
     for (x, z), (X, Z) in pairwise(profile):
         s = -1 if x < 0 else 1
         steep = max(abs(x), abs(X)) > 24
-        m.quad((x, -40, z), (X, -40, Z), (X, 40, Z), (x, 40, z), 179 if steep else 178, 1.06 if s < 0 else 1)
+        m.quad((x, -40, z), (X, -40, Z), (X, 40, Z), (x, 40, z), (123 if s > 0 else 179) if steep else 178, 1.06 if s < 0 else 1)
         for t in (-1, 1):
             m.quad((x, 40*t, 0), (X, 40*t, 0), (X, 40*t, Z), (x, 40*t, z), facade(96, 96, t), 1 if t > 0 else .87)
     for s in (-1, 1):
         x = s*33
-        m.quad((x, -40, 0), (x, 40, 0), (x, 40, 12), (x, -40, 12), 179)
+        m.quad((x, -40, 0), (x, 40, 0), (x, 40, 12), (x, -40, 12), 123 if s > 0 else 179)
         for y in (-37, 37):
             m.course(s*35, y, 4, 0, s*34, y, 3, 10, 179, 178)
         # A bay with a lean-to skylight stands out of each side.
-        m.quad((x, -22, 0), (x, 22, 0), (x, 22, 30), (x, -22, 30), 122)
-        for y in (-13, 0, 13):
-            m.quad((x*1.01, y-4.5, 4), (x*1.01, y+4.5, 4), (x*1.01, y+4.5, 23), (x*1.01, y-4.5, 23), 147)
+        m.quad((x, -22, 0), (x, 22, 0), (x, 22, 30), (x, -22, 30), 244 if s > 0 else 123)
+        # A low step lies along the foot of each side.
+        m.quad((s*33, -30, 3), (s*43, -30, 2), (s*43, 24, 2), (s*33, 24, 3), 179)
+        m.quad((s*43, -30, 0), (s*43, 24, 0), (s*43, 24, 2), (s*43, -30, 2), 122)
+        for y in (-30, 24):
+            m.quad((s*33, y, 0), (s*43, y, 0), (s*43, y, 2), (s*33, y, 3), 180)
         m.quad((s*32, -20, 30.6), (s*32, 20, 30.6), (s*25, 20, 33.1), (s*25, -20, 33.1), 10)
         for y in (-22, 22):
             m.quad((x, y, 0), (x, y, 30), (s*22, y, 34), (s*22, y, 0), 179)
         m.quad((x, -22, 30), (x, 22, 30), (s*22, 22, 34), (s*22, -22, 34), 178)
         # Panes along the lantern on the ridge.
         m.quad((3*s, -40, 36), (3*s, 40, 36), (3*s, 40, 46), (3*s, -40, 46), 122)
-        for y in range(-32, 33, 16):
-            m.quad((3.1*s, y-4, 38), (3.1*s, y+4, 38), (3.1*s, y+4, 46), (3.1*s, y-4, 46), 11 if s > 0 else 9)
+        for y in range(-36, 37, 12):
+            m.quad((3.1*s, y-3, 38), (3.1*s, y+3, 38), (3.1*s, y+3, 46), (3.1*s, y-3, 46), 11 if s > 0 else 9)
         for y in (-40, 40):
             m.quad((-3, y, 36), (3, y, 36), (3, y, 46), (-3, y, 46), 121)
     m.quad((-3, -40, 46), (3, -40, 46), (3, 40, 46), (-3, 40, 46), 178)
-    for y in range(-32, 33, 16):
-        m.quad((-3, y-4, 46.1), (3, y-4, 46.1), (3, y+4, 46.1), (-3, y+4, 46.1), 7)
+    for y in range(-36, 37, 12):
+        m.quad((-3, y-3, 46.1), (3, y-3, 46.1), (3, y+3, 46.1), (-3, y+3, 46.1), 7)
     return m
 
 
@@ -794,7 +849,8 @@ def large_hangar():
     m = Landmark("large-hangar")
     profile = [(0, 73), (15, 71), (30, 65), (40, 59), (45, 54), (49, 40), (51, 26), (57, 22), (57, 0)]
     front = facade(128, 144)
-    rear = "view", lambda x, v, h: front[1](v, 48, h)
+    # No sprite shows the far end, so it is plain brick.
+    rear = 180
     for s in (-1, 1):
         paint = facade(128, 144, s)
         for (y, z), (Y, Z) in pairwise(profile):
@@ -806,6 +862,16 @@ def large_hangar():
         for d in (-1, 1):
             x = 39*d
             m.quad((x, 0, 79), (x, s*27, 73), (x, s*27, 63), (x, 0, 65), facade(128, 144, d))
+        # A brick visor with six panes rises outwards from each eave.
+        x = -54
+        for i in range(13):
+            X = x+(5 if i % 2 else 78/7)
+            for t in (0, 1.2):
+                m.quad((x, s*(45+t), 54), (X, s*(45+t), 54), (X, s*(51.5+t), 65), (x, s*(51.5+t), 65), 7 if i % 2 else 31)
+            m.quad((x, s*51.5, 65), (X, s*51.5, 65), (X, s*52.7, 65), (x, s*52.7, 65), 6 if i % 2 else 177)
+            x = X
+        for x in (-54, 54):
+            m.quad((x, s*45, 54), (x, s*46.2, 54), (x, s*52.7, 65), (x, s*51.5, 65), 123)
     return m
 
 
@@ -1289,16 +1355,17 @@ def red_bays():
     # A low annexe behind the bridge.
     box(-20, -3, -34, -10, 0, 17.5, 25, 23)
     box(-4, 12, -41, 36, 28.5, 36.5, 183, 36)
-    box(-3.5, 11.5, -40.5, 35.5, 0, 28.5, 26, 26)
+    box(-3.9, 11.9, -40.9, 35.9, 0, 28.5, 24, 24)
     for y in (-41, -9, 23):
         Y = y+13
         box(12, 45, y, Y, 28.5, 36.5, 183, 36)
-        for e, light in ((y+.5, .86), (Y-.5, 1)):
+        for e, light in ((y+.1, .86), (Y-.1, 1)):
             m.quad((11, e, 0), (28, e, 0), (44, e, 28.5), (11, e, 28.5), 24, light)
-        m.quad((28, y+.5, 0), (28, Y-.5, 0), (44, Y-.5, 28.5), (44, y+.5, 28.5), 27)
+        m.quad((28, y+.1, 0), (28, Y-.1, 0), (44, Y-.1, 28.5), (44, y+.1, 28.5), 27)
         for a, b in ((y+1, y+5.5), (y+7.5, y+12)):
-            m.quad((45.1, a, 29.3), (45.1, b, 29.3), (45.1, b, 35.7), (45.1, a, 35.7), 147)
-        box(20, 29, y, Y, 0, 4, 183, 181)
+            m.quad((45.1, a, 29.3), (45.1, b, 29.3), (45.1, b, 35.7), (45.1, a, 35.7), 244)
+        # The red foot runs the whole length of the arm.
+        box(-4.2, 29, y-.3, Y+.3, 0, 4, 183, 181)
     # The rounded end of glass, floor to frame.
     for i in range(8):
         (x, y), (X, Y) = [(-39.5-5*cos(j*pi/8), 21+4*sin(j*pi/8)) for j in (i, i+1)]
@@ -1319,7 +1386,7 @@ def red_bays():
     return m
 
 
-def plant_wing(s):
+def plant_wing(s, plain=False):
     # Both ends use the seven-row composite. The entire end moves as a
     # unit when there are additional links between the two buildings.
     m = Landmark("plant-front" if s > 0 else "plant-back")
@@ -1337,6 +1404,10 @@ def plant_wing(s):
     end = "view", lambda x, y, z: (340+abs(x), 277+abs(x)/2-z)
     rear = "view", lambda x, y, z: (350+abs(x), 210-z)
     trim = "view", lambda x, y, z: (340+x, 64-z)
+    lid = roof
+    if plain:
+        # The furnaces have no composite of their own, so inks stand in for it.
+        red, metal, wall, end, rear, trim, lid = 179, 24, 147, 26, 147, 87, 19
     for side in (-1, 1):
         def at(x, y, z):
             return pt(side*x, y, z)
@@ -1368,7 +1439,7 @@ def plant_wing(s):
         depths = [0, 3.25, 7.875, 12]
         for row, (y, Y) in enumerate(pairwise(depths)):
             x, X = 15.625-Y, 0 if row == 2 else 15.625-depths[row+2]
-            m.quad(corner(0, y, 44), corner(x, y, 44), corner(x, Y, 44), corner(0, Y, 44), ("view", cap))
+            m.quad(corner(0, y, 44), corner(x, y, 44), corner(x, Y, 44), corner(0, Y, 44), 24 if plain else ("view", cap))
             for along in (False, True):
                 def a(z):
                     return corner(x, Y, z)
@@ -1381,7 +1452,7 @@ def plant_wing(s):
                 exposed = side < 0 and s < 0
                 top, base = 43 if side > 0 and s > 0 and not along else 44, 14 if exposed else 3
                 if exposed:
-                    m.quad(a(3), b(3), b(base), a(base), ("view", fin), light)
+                    m.quad(a(3), b(3), b(base), a(base), 227 if plain else ("view", fin), light)
 
                 # Keep each upright inside its four columns of the picture.
                 def panel(u, v, z):
@@ -1392,9 +1463,9 @@ def plant_wing(s):
                     low = 2.5 if row == 2 and along and z == base else .5
                     return min(left+3.5, max(left+low, U)), min(154.5, max(118.5, V))
 
-                m.quad(a(base), b(base), b(top), a(top), ("view", panel), light)
+                m.quad(a(base), b(base), b(top), a(top), (227 if along else 225) if plain else ("view", panel), light)
                 if top < 44:
-                    m.quad(a(top), b(top), b(44), a(44), ("view", cap), light)
+                    m.quad(a(top), b(top), b(44), a(44), 24 if plain else ("view", cap), light)
 
     # Column, foot and head of the glazing at each knot of the curved wall.
     bays = [(71, 170.5, 148.5), (64, 175, 153), (59, 180, 158), (58, 185, 163), (60, 191, 169),
@@ -1413,12 +1484,13 @@ def plant_wing(s):
         arch = 63 <= a[0] < 90 and not hidden
         pier = b[0] in (63, 98, 139) or i == 0
         l, r = bay(a, a[1]-a[2]), bay(b, b[1]-b[2])
-        m.quad(bay(a, 0), bay(b, 0), r, l, 146 if pier else back if hidden else roof)
+        pane = (225 if a[0] < 98 else 228) if plain else back if hidden else roof
+        m.quad(bay(a, 0), bay(b, 0), r, l, 146 if pier else pane)
         m.quad(l, r, bay(b, 44), bay(a, 44), 146 if arch else 87)
         m.quad(pt(0, 22, 44), bay(a, 44), bay(b, 44), pt(0, 22, 44), metal if arch else red)
     y = origin+s*32
     m.course(0, y, 13, 44, 0, y, 13, 49, [146, 87, 146, 87], 146)
-    m.course(0, y, 12, 49, 0, y, 12, 56, [147, 86, 195, 87], roof)
+    m.course(0, y, 12, 49, 0, y, 12, 56, [147, 86, 195, 87], lid)
     profile = [(44, 1.18), (48, 1), (55, .87), (62, .87), (68, .97), (70, 1), (70, .88), (65, .83), (47, .75)]
     stack = -5.9+s*41
 
@@ -1439,11 +1511,13 @@ def plant_wing(s):
     return m
 
 
-def plant_link():
+def plant_link(plain=False):
     m = Landmark("plant-link")
     lo, hi = -28, 16.2
     wall = "wall", lambda x, y, z: (370-y, 210-z)
     roof = "roof", lambda x, y, z: (370+x-y, 115.5+(x+y)/2)
+    if plain:
+        wall, roof = 26, 24
     for s in (-1, 1):
         x = 2+12*s
         m.quad((x, lo, 0), (x, hi, 0), (x, hi, 44), (x, lo, 44), wall)
@@ -1634,48 +1708,34 @@ def approach(full):
 
 
 def furnace():
-    m = Landmark("furnace-spine")
-    m.span(-12, 12, [(-52, 0), (-52, 44), (52, 44), (52, 0)], [26, 23, 26], 26)
-    yield m
-    m = Landmark("furnace-hall")
-    red = "tile", lambda u, v, z: facade(32, 32)[1](u*.1-4, v*.16+5, 11)
-    m.span(-25, 25, [(-24, 0), (-24, 43), (0, 43), (24, 43), (24, 0)], [87, red, 23, 87], 27)
-    for s in (-1, 1):
-        def p(i, z):
-            return s*(25+22*sin(i*pi/12)), 24*cos(i*pi/12), z
+    # The same works as the plant: a row of rear halls, joined by links, that ends in a front hall.
+    # Each hall stands on the map cell of its stack.
+    def named(name, *sources):
+        m = Landmark(name)
+        for part, dy, keep in sources:
+            for points, paint, uv, light in part.faces:
+                if keep(points):
+                    m.faces.append((tuple((x, y+dy, z) for x, y, z in points), paint, uv, light))
+        return m
 
-        for i in range(12):
-            z, Z = 21+10*sin(i*pi/12), 21+10*sin((i+1)*pi/12)
-            m.quad(p(i, 0), p(i+1, 0), p(i+1, Z), p(i, z), 27 if i in (0, 11) else 224+i//2)
-            m.quad(p(i, z), p(i+1, Z), p(i+1, 43), p(i, 43), 87)
-            m.quad((s*25, 0, 43.1), p(i, 43), p(i+1, 43), (s*25, 0, 43.1), red)
-        m.course(34*s, -17, 6, 35, 34*s, -17, 6, 44, 182, 36)
-    yield m
-    for rim in (64, 70):
-        m = Landmark(f"furnace-stack-{rim}")
-        m.rings(0, -8, [(14, 44), (12, 52, 147), (12, rim-5, 244), (14, rim, 87),
-                        (12, rim, 85), (10, 46, 244), (0, 46, 244)], 32)
-        m.course(0, 19, 12, 43, 0, 19, 12, 51, 87)
-        m.course(0, 19, 14, 51, 0, 19, 1, 59, [21, 22, 18, 19], 17)
-        yield m
-    m = Landmark("furnace-entry")
+    def core(name, x, y, Y, z):
+        # Out of sight inside a hall.
+        m = Landmark(name)
+        m.span(-x, x, [(y, 1), (y, z), (Y, z), (Y, 1)], 26, 26)
+        return m
 
-    def entry(i, z):
-        return 6+23*cos(i*pi/24), 22+35*sin(i*pi/24), z
+    def glazing(points):
+        return min(y for _, y, _ in points) > 54.5 and max(z for *_, z in points) <= 44
 
-    for i in range(24):
-        m.quad(entry(i, 0), entry(i+1, 0), entry(i+1, 23), entry(i, 23), 224+i//4)
-        m.quad(entry(i, 23), entry(i+1, 23), entry(i+1, 42), entry(i, 42), 87)
-        m.quad((6, 22, 42), entry(i, 42), entry(i+1, 42), (6, 22, 42), 23)
-    yield m
-    m = Landmark("furnace-pipe")
-
-    def pipe(i, y):
-        return 5*cos(i*pi/8), y, 48+5*sin(i*pi/8)
-
-    for i, c in enumerate([87, 86, 85, 145, 85, 86, 87, 244]*2):
-        m.quad(pipe(i, 23), pipe(i+1, 23), pipe(i+1, 81), pipe(i, 81), c)
-    yield m
+    front, rear = plant_wing(1, True), plant_wing(-1, True)
+    yield core("furnace-spine", 9, -30, 30, 30)
+    yield core("furnace-hall", 28, -4, 14, 40)
+    yield named("furnace-stack-64", (rear, 64, lambda p: True))
+    yield named("furnace-stack-70", (front, -32, lambda p: not glazing(p)))
+    # The rear of a bank with one stack only. No code places it yet: see the commit message.
+    yield named("furnace-rear", (rear, 64, lambda p: max(z for *_, z in p) <= 44.1 and min(y for _, y, _ in p) <= 36.1))
+    yield named("furnace-entry", (front, -32, glazing))
+    yield named("furnace-pipe", (plant_link(True), 64, lambda p: True))
 
 
 def terminal_wing():
