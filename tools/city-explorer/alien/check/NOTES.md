@@ -42,7 +42,7 @@ node $C/legs.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tub
 - `goto.py` never settles at high zoom, because one slow frame pans about 120 pixels. `shoot.py` aims with the wheel instead.
 - `amp orb service status` reports success for a service that does not exist, so `game.sh` looks for the display's socket.
 
-### tubes, final commit c18f650e on alien-city/tubes (no verdict yet)
+### tubes, final commit c18f650e on alien-city/tubes (verdict sent 26 December, 11:58 UTC: not a pass yet, only because of the skin detail)
 
 - 929 to 1073 rows (+144 of 150), +228,819 bytes, GLB 509,168 bytes, one 1024 x 512 RGB texture.
 - 608 triangles for a straight tube (was 192) and 704 for a bend (was 320).
@@ -56,7 +56,10 @@ node $C/legs.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tub
 - The dark mouth of `tube/end` shows from behind the Incubator, with the same gap as in the old scene.
 - **Problem:** the sprites show an irregular net of pale lines and no rings. The new tubes have regular ring creases and only a faint net. The final handover and tubes.md do not say that the rings are inferred.
 
+Not checked: the native game's own flight mode, flicker in motion, the Enhanced look, `alien.test.mjs`.
+
 ## Next
 
-1. Confirm the skin problem on a same-scale crop, then send the verdict to the lead with sheets as private attachments. Never push pictures to GitHub.
-2. Wait for the next group.
+1. Send the lead the sheets as private attachments, if the upload limit refused them before. Never push pictures to GitHub.
+2. If the tubes come back repainted, repeat `variant.sh`, `unchanged.mjs`, `outline.mjs`, `RANDOM=1 LEGS=30000 legs.mjs`, and the web and native pictures.
+3. Check the next group that the lead sends.
