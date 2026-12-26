@@ -18,6 +18,7 @@ static const unsigned int TICKS_PER_DETECTION_ATTEMPT[5] = {
     70 * TICKS_PER_MINUTE, 80 * TICKS_PER_MINUTE, 85 * TICKS_PER_MINUTE, 95 * TICKS_PER_MINUTE,
     110 * TICKS_PER_MINUTE};
 static const unsigned int TICKS_DETECTION_TIMEOUT = 6 * TICKS_PER_HOUR;
+constexpr int ALIEN_INCIDENT_SCORE = -30;
 // How frequently building attack events are emitted
 static const unsigned int TICKS_ATTACK_EVENT_TIMEOUT = TICKS_PER_HOUR;
 // Alien movement / post-battle retreat housing (FUN_0006f5e4): the first 15 intact buildings in

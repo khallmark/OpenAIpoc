@@ -70,7 +70,7 @@ The result is stored, so tiers compound: four weeks below -1,600 take 80,000 to 
 
 **Engine today.** Matches since fix G4 ([#151](https://github.com/khallmark/OpenAIpoc/pull/151)): a new game opens at 100,000 with 80,000 a week, and the first scoreless Monday leaves 157,300 on the starting payroll with nothing bought [ENGINE gamestate.cpp `updateEndOfWeek`; `test_starting_base`]. Before the fix the weekly pass ran once at new game, so campaigns opened at 180,000 with 10,000 a week and lost 12,700 each Monday. Saves started on such a build keep that economy; for them the plan is 08's variant b: no Hoverbikes on Day 1, half the air budget, three Cult raids a week.
 
-**Engine today (G8, open, softer).** The original ends the game at the first Monday that leaves the balance below -5,000 [EXE G8]. Develop has no such rule; `GameLost` fires only when the last base dies. The harness must apply the -5,000 rule itself, or its survival days are not the original's.
+**Engine today (G8, landed).** The game ends at the first Monday that leaves the balance below -5,000, as in the original [EXE G8].
 
 ### 2.3 What a soldier, a scientist and an engineer are worth
 
@@ -394,13 +394,13 @@ What moves the score [EXE SCORE-C1 to C7 unless marked]:
 
 | Source | Size | Note |
 | --- | --- | --- |
-| Research | The topic's score once: 99 topics, 21,010 in all. Anthropod autopsy 200, alien-building topics 300 to 480 | [ENGINE research.xml]. **Engine today (SCORE-C1, open):** credited in a UI handler and sometimes lost |
+| Research | The topic's score once: 99 topics, 21,010 in all. Anthropod autopsy 200, alien-building topics 300 to 480 | [ENGINE research.xml]. |
 | Tactical | Kills, captures, loot, leadership; losses subtract | About +250 a Cult raid |
 | UFO shot down by X-COM | Probe 50, Scout 100, Transporter 150, Fast Attack 200, Destroyer or Escort 250, Assault Ship or Bomber 300, Battleship 500, Mothership 700 | [ENGINE vehicle_types.xml `score`] |
 | Alien ship leaving through a gate | Minus a quarter of that hull score | |
 | New building incident | -30 each | |
 | X-COM craft lost | Minus its score: Hoverbike 10, Phoenix 40, Valkyrie 150, Bio-Transport 250 | |
-| City damage | Minus 0 to 40 a hit on a building, about 9 on average | **Engine today (SCORE-C6, open, harsher):** every crashing vehicle that ploughs through a building is charged too |
+| City damage | Minus 0 to 40 a hit on a building, about 9 on average | |
 | Alien building destroyed | +250 to +500 | |
 
 ### 9.3 The Government's relation

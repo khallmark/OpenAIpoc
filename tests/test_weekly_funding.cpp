@@ -249,6 +249,20 @@ static bool test_unfinished_facilities_cost_nothing()
 	return true;
 }
 
+static bool test_bad_debts_end_the_game()
+{
+	// UFO2P.EXE file 0xC3548 ends the campaign below -5000 after the overheads, funded or not.
+	Funding solvent(0, -5000, 0);
+	TEST_CHECK(!solvent.state.weeklyPlayerUpdate(), "a balance of -5000 is still allowed");
+	Funding bankrupt(0, -5001, 0);
+	TEST_CHECK(bankrupt.state.weeklyPlayerUpdate(), "a balance of -5001 ends the game");
+	Funding rescued(92000, -90000, 1000000);
+	TEST_CHECK(!rescued.state.weeklyPlayerUpdate(), "this week's income is paid first");
+	Funding cut(92000, -5001, 1000000, -100.0f);
+	TEST_CHECK(cut.state.weeklyPlayerUpdate(), "losing the funding does not skip the test");
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	if (config().parseOptions(argc, argv))
@@ -262,5 +276,6 @@ int main(int argc, char **argv)
 	     {"cutoff_boundaries", test_cutoff_boundaries},
 	     {"two_billion_credit_guard", test_two_billion_credit_guard},
 	     {"unfinished_facilities_cost_nothing", test_unfinished_facilities_cost_nothing},
-	     {"alien_buildings_destroyed_counts", test_alien_buildings_destroyed_counts}});
+	     {"alien_buildings_destroyed_counts", test_alien_buildings_destroyed_counts},
+	     {"bad_debts_end_the_game", test_bad_debts_end_the_game}});
 }

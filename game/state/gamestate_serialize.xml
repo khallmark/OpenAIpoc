@@ -422,6 +422,7 @@
     <value>MissionCompletedBuildingAlien</value>
     <value>GameWon</value>
     <value>GameLost</value>
+    <value>GameLostDebts</value>
     <value>None</value>
     <value>VehicleModuleScrapped</value>
     <value>AgentOutOfAmmo</value>

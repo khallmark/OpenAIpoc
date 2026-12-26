@@ -225,7 +225,7 @@ Kept from the start: both Phoenix Hovercars (Bolter and Janitor) and the Valkyri
 
 ### 4.4 What fire costs
 
-- **City damage (score).** Every projectile hit on a human-city building, by X-COM or alien fire, costs the tile's value, destroyed or not `[EXE C6]` [ENGINE game/state/city/scenery.cpp `handleCollision`]. **Engine today** (SCORE-C6, harsher): a falling craft that ploughs through building scenery is charged too. Bring UFOs down over roads when there is a choice.
+- **City damage (score).** Every projectile hit on a human-city building, by X-COM or alien fire, costs the tile's value, destroyed or not `[EXE C6]` [ENGINE game/state/city/scenery.cpp `handleCollision`].
 - **Relations.** Original: a stray hit costs nothing unless the tile is destroyed (-5); an ordered or manual hit -5, -25 if destroyed `[EXE F01-F05]`. **Engine today** (F02+F05, harsher): every X-COM hit on a building costs its owner -5 with ripple, a human craft shot down -30 [ENGINE scenery.cpp `updateRelationWithAttacker`; vehicle.cpp `adjustRelationshipOnDowned`]. Six stray hits on Government roofs cost more than ML-5's three sweeps.
 - **Escalation.** At each midnight alien craft gear unlocks on the UFO Shot Down score, this week plus last: 1,000 small shield, 2,000 large shield, 4,000 cloak, 8,000 teleporter `[EXE F9]`. **Engine today** (F9, softer): escort and attack ships launch without the new gear.
 - **Speed.** Speed 5 is refused while a hostile organisation's craft flies a mission [ENGINE gamestate.cpp `checkCityTurbo`].

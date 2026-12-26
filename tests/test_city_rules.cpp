@@ -7,6 +7,7 @@
 #include "game/state/city/city.h"
 #include "game/state/city/facility.h"
 #include "game/state/city/research.h"
+#include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
 #include "game/state/gamestate.h"
@@ -3196,7 +3197,14 @@ static bool test_detection_ufo2p_rules()
 	owner->current_relations[state.getAliens()] = 0;
 	owner->current_relations[state.getPlayer()] = 0;
 	state.gameTime = GameTime(10 * TICKS_PER_HOUR);
+	const auto savedWeekScore = state.weekScore;
+	const auto savedTotalScore = state.totalScore;
 	const int dayOne = countDetections(200);
+	TEST_CHECK(state.weekScore.alienIncidents == savedWeekScore.alienIncidents - 30 * dayOne &&
+	               state.totalScore.alienIncidents == savedTotalScore.alienIncidents - 30 * dayOne,
+	           "each incident costs 30 points as it happens");
+	state.weekScore = savedWeekScore;
+	state.totalScore = savedTotalScore;
 	state.gameTime = GameTime(TICKS_PER_DAY + 10 * TICKS_PER_HOUR);
 	const int dayTwo = countDetections(200);
 	TEST_REQUIRE(dayOne > 60, "day-one boost found the egg {0}/200 times", dayOne);
@@ -3391,6 +3399,64 @@ static bool test_new_game_seed_and_first_incursion()
 	return true;
 }
 
+// UFO2P.EXE file 0xFAA90 marks a craft as scored, so finishing a falling one costs nothing more.
+static bool test_downed_craft_scores_once()
+{
+	auto &state = *g_state;
+	StateRef<City> city = {&state, "CITYMAP_HUMAN"};
+	const int before = state.weekScore.craftShotDownXCom;
+	const auto place = [&](const char *type, StateRef<Organisation> owner)
+	{ return city->placeVehicle(state, {&state, type}, owner, Vec3<float>{70, 70, 11}, 0.0f); };
+	auto craft = place("VEHICLETYPE_VALKYRIE_INTERCEPTOR", state.getPlayer());
+	auto ufo = place("VEHICLETYPE_ALIEN_SCOUT", state.getAliens());
+	const StateRef<Vehicle> attacker(&state, Vehicle::getId(state, ufo));
+	const int expected = before - craft->type->score;
+	craft->startFalling(state, attacker);
+	TEST_CHECK(state.weekScore.craftShotDownXCom == expected, "shot down: {0}, expected {1}",
+	           state.weekScore.craftShotDownXCom, expected);
+	craft->die(state, true, attacker);
+	TEST_CHECK(state.weekScore.craftShotDownXCom == expected, "finished off: {0}, expected {1}",
+	           state.weekScore.craftShotDownXCom, expected);
+	ufo->die(state, true);
+	return true;
+}
+
+// Only the Overspawn is charged for the scenery it walks through (UFO2P.EXE file 0xA423D), never a
+// craft that falls on a building.
+static bool test_falling_craft_costs_no_city_damage()
+{
+	auto &state = *g_state;
+	StateRef<City> city = {&state, "CITYMAP_HUMAN"};
+	const auto intactScenery = [&]
+	{
+		return std::count_if(city->scenery.begin(), city->scenery.end(), [](const auto &s)
+		                     { return s->building && s->isAlive() && !s->damaged; });
+	};
+	const auto intactBefore = intactScenery();
+	const int before = state.weekScore.cityDamage;
+	auto building = city->buildings.begin();
+	for (int i = 0; i < 20 && building != city->buildings.end(); i++, building++)
+	{
+		const auto middle = Building::boundsCenter((*building)->bounds);
+		auto craft = city->placeVehicle(
+		    state, {&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}, state.getPlayer(),
+		    Vec3<float>{middle.x + 0.5f, middle.y + 0.5f, city->size.z - 0.5f}, 0.0f);
+		craft->startFalling(state);
+		for (int tick = 0; tick < 5000 && craft->falling && craft->tileObject; tick++)
+		{
+			craft->update(state, 1);
+		}
+		if (craft->tileObject)
+		{
+			craft->die(state, true);
+		}
+	}
+	TEST_REQUIRE(intactScenery() < intactBefore, "no falling craft broke a building");
+	TEST_CHECK(state.weekScore.cityDamage == before, "falling craft were charged {0}",
+	           before - state.weekScore.cityDamage);
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -3483,5 +3549,7 @@ int main(int argc, char **argv)
 	    // Last: it advances the RNG and moves alien crews about.
 	    {"aliens_reaching_a_base_do_not_start_a_defence",
 	     test_aliens_reaching_a_base_do_not_start_a_defence},
+	    {"downed_craft_scores_once", test_downed_craft_scores_once},
+	    {"falling_craft_costs_no_city_damage", test_falling_craft_costs_no_city_damage},
 	});
 }

@@ -37,9 +37,9 @@ result is checked only after the score call. The tile does not have to be destro
 A separate routine scans a moving vehicle's swept footprint for obstructing scenery. With collision
 state `vehicle+0xF6 == 5` it removes the tile (file `0xA3EEC`), finds the building covering it and
 charges the saved value. The responsible organisation is hard-coded to 1 rather than read from
-the vehicle, so this charge applies **whoever owns the vehicle**. It has no human-city check of its
-own; its caller filters vehicles to the current city. That this path fires in the alien city in
-practice is untested.
+the vehicle. Both of its callers first test the movement type, and only the **Overspawn** passes
+(ruling SCORE-C6 in `docs/superhuman-plan/evidence/adjudications.md`). A falling or crashing craft
+never gets here.
 
 ## Not charged
 
@@ -50,7 +50,7 @@ contain no score update. Collapses and generic scenery death are not charged.
 
 - `Scenery::hitChargesCityDamage` and `Scenery::chargeCityDamage` charge a projectile hit on
   building scenery in the human city fired by X-COM or the Aliens, by the pre-hit value.
-- The falling-vehicle plow-through charges regardless of owner.
+- A falling craft that hits a building is not charged.
 - `Scenery::die` no longer charges every destroyed tile, so collapses and other organisations' fire
   cost X-COM nothing.
 - `tests/test_city_damage_score.cpp` covers who is charged and checks that the charge lands in both

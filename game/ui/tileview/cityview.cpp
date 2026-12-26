@@ -4805,6 +4805,7 @@ bool CityView::handleGameStateEvent(Event *e)
 			case GameEventType::MissionCompletedVehicle:
 			case GameEventType::GameWon:
 			case GameEventType::GameLost:
+			case GameEventType::GameLostDebts:
 			{
 				// Never pause for these
 				break;
@@ -4935,8 +4936,6 @@ bool CityView::handleGameStateEvent(Event *e)
 			{
 				LogError("Invalid spotted event");
 			}
-			state->totalScore.alienIncidents += ALIEN_INCIDENT_SCORE;
-			state->weekScore.alienIncidents += ALIEN_INCIDENT_SCORE;
 			fw().soundBackend->playSample(
 			    pickRandom(state->rng, state->city_common_sample_list->alertSounds));
 			zoomLastEvent();
@@ -5012,8 +5011,6 @@ bool CityView::handleGameStateEvent(Event *e)
 			{
 				LogError("Invalid research event");
 			}
-			state->totalScore.researchCompleted += ev->topic->score;
-			state->weekScore.researchCompleted += ev->topic->score;
 			this->state->research.resortTopicList();
 			sp<Facility> lab_facility;
 			for (auto &base : state->player_bases)
@@ -5238,6 +5235,7 @@ bool CityView::handleGameStateEvent(Event *e)
 		break;
 		case GameEventType::GameWon:
 		case GameEventType::GameLost:
+		case GameEventType::GameLostDebts:
 		{
 			// Upstream's ending: pause and say what happened. On top of it, OK plays the original
 			// game's own ending cutscene before returning to the main menu.
