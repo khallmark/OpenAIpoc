@@ -812,7 +812,8 @@ int City::dispatchAmbientTraffic(GameState &state)
 		for (const auto &b : buildings)
 		{
 			if (!b || !b->owner || b->owner == player || b->owner == aliens ||
-			    (!filmTraffic && aliensAbout && b->owner->getRelationTo(aliens) <= 74) || !canUse(b))
+			    (!filmTraffic && aliensAbout && b->owner->getRelationTo(aliens) <= 74) ||
+			    !canUse(b))
 			{
 				continue;
 			}

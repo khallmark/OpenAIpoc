@@ -1,5 +1,3 @@
-#include "game/ui/tileview/film.h"
-#include "game/ui/tileview/flying.h"
 #include "game/ui/tileview/tileplugin.h"
 #include "framework/configfile.h"
 #include "framework/image.h"
@@ -27,6 +25,8 @@
 #include "game/state/tilemap/tileobject_shadow.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "game/ui/tileview/citymesh.h"
+#include "game/ui/tileview/film.h"
+#include "game/ui/tileview/flying.h"
 #include <SDL_loadso.h>
 #include <algorithm>
 #include <cmath>
@@ -315,8 +315,7 @@ bool TilePlugin::drawObject(Renderer &r, const TileObject &object, Vec2<float> p
 				if (item->type->type == EquipmentSlotType::VehicleGeneral)
 					continue;
 				if (std::none_of(initial.begin(), initial.end(),
-				                 [&](const auto &slot)
-				                 {
+				                 [&](const auto &slot) {
 					                 return slot.first == item->equippedPosition &&
 					                        slot.second.id == item->type.id;
 				                 }))
@@ -662,8 +661,11 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		{
 			const auto at = object->position;
 			const float x = -std::sin(v->facing) * tile.x, y = std::cos(v->facing) * tile.y,
-			            away = flying() ? float(std::hypot(at[0] - camera.center.x, at[1] - camera.center.y)) : 1e9f,
-			            power = (away < 260 ? .14f : 1.f) * object->burner * (1 + 2 * object->burner) * object->tint[3] / 255;
+			            away = flying() ? float(std::hypot(at[0] - camera.center.x,
+			                                               at[1] - camera.center.y))
+			                            : 1e9f,
+			            power = (away < 260 ? .14f : 1.f) * object->burner *
+			                    (1 + 2 * object->burner) * object->tint[3] / 255;
 			if (away < 26)
 				continue; // the pilot does not see by his own flame
 			flames.push_back({{at[0] + x * .5f, at[1] + y * .5f, at[2]},

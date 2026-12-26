@@ -1,4 +1,3 @@
-#include "game/ui/tileview/film.h"
 #include "game/ui/tileview/battleplugin.h"
 #include "framework/image.h"
 #include "framework/logger.h"
@@ -25,6 +24,7 @@
 #include "game/state/tilemap/tileobject_shadow.h"
 #include "game/ui/tileview/burning.h"
 #include "game/ui/tileview/citymesh.h"
+#include "game/ui/tileview/film.h"
 #include "game/ui/tileview/tileplugin.h"
 #include <SDL_loadso.h>
 #include <algorithm>
@@ -218,10 +218,9 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		if (part.kind < 0)
 			continue;
 		const Vec3<float> corner = p->position - Vec3<float>{.5f, .5f, 0};
-		if (Film::stage.on &&
-		    (part.kind != 0 || int(corner.z) != int(Film::stage.z) ||
-		     std::hypot(corner.x + .5f - Film::stage.x, corner.y + .5f - Film::stage.y) >
-		         Film::stage.radius))
+		if (Film::stage.on && (part.kind != 0 || int(corner.z) != int(Film::stage.z) ||
+		                       std::hypot(corner.x + .5f - Film::stage.x,
+		                                  corner.y + .5f - Film::stage.y) > Film::stage.radius))
 			continue;
 		if (!p->falling && !ajar)
 		{

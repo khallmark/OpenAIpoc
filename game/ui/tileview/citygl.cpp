@@ -7,8 +7,8 @@
 #include "cityfleet.h"
 #endif
 #include "game/ui/tileview/explorergl.h"
-#include <cstdlib>
 #include <algorithm>
+#include <cstdlib>
 #include <cstring>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
@@ -886,7 +886,8 @@ struct CityGL::State : ExplorerGL
 			area = {std::min(area.left, p.x), std::min(area.top, p.y), std::max(area.right, p.x),
 			        std::max(area.bottom, p.y)};
 		}
-		const bool local = light && !flying() && area.right - area.left + 200 + ceiling * 2.1 < span - 4 &&
+		const bool local = light && !flying() &&
+		                   area.right - area.left + 200 + ceiling * 2.1 < span - 4 &&
 		                   area.bottom - area.top + 200 + ceiling * .53 < span - 4;
 		const auto turned = [&](float from)
 		{ return light ? !(std::abs(direction - from) < .002f) : !std::isnan(from); };
@@ -1092,8 +1093,7 @@ void main(){
 		if (flying())
 		{
 			list.erase(std::remove_if(list.begin(), list.end(),
-			                          [&](const CityLight::Source &s)
-			                          {
+			                          [&](const CityLight::Source &s) {
 				                          return !inFlight(camera, size, Vec3<double>(s.position),
 				                                           s.radius + glm::length(s.tail));
 			                          }),
@@ -1104,7 +1104,7 @@ void main(){
 				          return glm::distance(Vec3<double>(a.position), camera.center) <
 				                 glm::distance(Vec3<double>(b.position), camera.center);
 			          });
-			return {{size.x * -.5, size.y * -.5, size.x * .5, size.y * .5}};
+			return {{ size.x * -.5, size.y * -.5, size.x * .5, size.y * .5 }};
 		}
 		const auto dark = [&](const CityLight::Source &source)
 		{

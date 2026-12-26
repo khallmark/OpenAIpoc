@@ -1,44 +1,44 @@
 #include "game/ui/tileview/film.h"
 #include "framework/filmsound.h"
 #include "framework/framework.h"
-#include "framework/sound_interface.h"
-#include "framework/renderer.h"
 #include "framework/image.h"
 #include "framework/logger.h"
+#include "framework/renderer.h"
+#include "framework/sound_interface.h"
+#include "framework/stage.h"
 #include "game/state/battle/battle.h"
+#include "game/state/battle/battlehazard.h"
 #include "game/state/battle/battleunit.h"
 #include "game/state/battle/battleunitmission.h"
-#include "game/state/battle/battlehazard.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
 #include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/aequipmenttype.h"
+#include "game/state/rules/agenttype.h"
 #include "game/state/rules/city/citycommonsamplelist.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/rules/doodadtype.h"
+#include "game/state/shared/aequipment.h"
 #include "game/state/shared/agent.h"
 #include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
 #include "game/state/tilemap/tilemap.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
 #include "game/ui/tileview/battletileview.h"
-#include "game/ui/tileview/citytileview.h"
 #include "game/ui/tileview/battleview.h"
-#include "framework/stage.h"
-#include "game/state/rules/aequipmenttype.h"
-#include "game/state/shared/aequipment.h"
-#include "game/state/rules/agenttype.h"
+#include "game/ui/tileview/citytileview.h"
 #include <SDL_events.h>
 #include <SDL_video.h>
 #include <array>
 #include <cmath>
-#include <glm/geometric.hpp>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <glm/geometric.hpp>
 #include <iostream>
 #include <map>
 #include <sstream>
@@ -61,8 +61,8 @@ struct Shot
 	int w = 3840, h = 2160, fps = 60, every = 1, warm = 0;
 	std::string out, follow, subject, sounds;
 	bool ui = false, fly = false; // fly: a perspective camera with its eye at the key
-	std::string aim;               // which craft it looks at
-	std::string classic; // the same picture in the old graphics goes here
+	std::string aim;              // which craft it looks at
+	std::string classic;          // the same picture in the old graphics goes here
 	int zoom = 2;
 	double swing = 0; // how much of the followed craft's heading the camera turns with
 	std::vector<Key> keys;
@@ -136,7 +136,7 @@ void done() { std::remove(std::getenv("OA_FILM")); }
 
 std::map<std::string, sp<Vehicle>> cast;
 std::map<std::string, std::pair<double, Vec3<float>>> spins; // degrees a second, and where it hangs
-std::map<std::string, Vec3<float>> marks; // what they keep firing at
+std::map<std::string, Vec3<float>> marks;                    // what they keep firing at
 sp<Vehicle> star(const std::string &name)
 {
 	auto found = cast.find(name);
@@ -177,11 +177,11 @@ void direct(GameState &state, const std::string &text)
 			l >> x >> y >> z >> facing;
 		else
 			l >> gate;
-		const StateRef<Organisation> org =
-		    owner == "x"   ? state.getPlayer()
-		    : owner == "a" ? state.getAliens()
-		    : owner == "c" ? state.getCivilian()
-		                   : StateRef<Organisation>{&state, "ORG_" + owner};
+		const StateRef<Organisation> org = owner == "x"   ? state.getPlayer()
+		                                   : owner == "a" ? state.getAliens()
+		                                   : owner == "c"
+		                                       ? state.getCivilian()
+		                                       : StateRef<Organisation>{&state, "ORG_" + owner};
 		StateRef<VehicleType> t{&state, "VEHICLETYPE_" + type};
 		sp<Vehicle> v;
 		if (what == "spawn")
@@ -218,7 +218,8 @@ void direct(GameState &state, const std::string &text)
 				for (auto &e : v->equipment)
 					e->ammo = 5000;
 			}
-			else if (!v->addEquipment(state, StateRef<VEquipmentType>{&state, "VEQUIPMENTTYPE_" + item}))
+			else if (!v->addEquipment(state,
+			                          StateRef<VEquipmentType>{&state, "VEQUIPMENTTYPE_" + item}))
 				std::cerr << "film: no room for " << item << " in " << name << '\n';
 		return;
 	}
@@ -240,9 +241,12 @@ void direct(GameState &state, const std::string &text)
 			aliens[{&state, "AGENTTYPE_" + kind}] = number;
 		StateRef<Building> place = nearest(x, y);
 		const std::vector<std::vector<std::string>> sets{
-		    {"MEGAPOL_HELMET", "MEGAPOL_BODY_ARMOR", "MEGAPOL_LEFT_ARM_ARMOR", "MEGAPOL_RIGHT_ARM_ARMOR", "MEGAPOL_LEG_ARMOR"},
-		    {"MARSEC_HEAD_UNIT", "MARSEC_BODY_UNIT", "MARSEC_LEFT_ARM_UNIT", "MARSEC_RIGHT_ARM_UNIT", "MARSEC_LEG_UNITS"},
-		    {"X-COM_HEAD_SHIELD", "X-COM_BODY_SHIELD", "X-COM_LEFT_ARM_SHIELD", "X-COM_RIGHT_ARM_SHIELD", "X-COM_LEG_SHIELDS"}};
+		    {"MEGAPOL_HELMET", "MEGAPOL_BODY_ARMOR", "MEGAPOL_LEFT_ARM_ARMOR",
+		     "MEGAPOL_RIGHT_ARM_ARMOR", "MEGAPOL_LEG_ARMOR"},
+		    {"MARSEC_HEAD_UNIT", "MARSEC_BODY_UNIT", "MARSEC_LEFT_ARM_UNIT",
+		     "MARSEC_RIGHT_ARM_UNIT", "MARSEC_LEG_UNITS"},
+		    {"X-COM_HEAD_SHIELD", "X-COM_BODY_SHIELD", "X-COM_LEFT_ARM_SHIELD",
+		     "X-COM_RIGHT_ARM_SHIELD", "X-COM_LEG_SHIELDS"}};
 		std::list<StateRef<Agent>> agents;
 		auto base = state.current_base;
 		for (int i = 0; i < soldiers; i++)
@@ -251,8 +255,9 @@ void direct(GameState &state, const std::string &text)
 			auto agent = state.agent_generator.createAgent(
 			    state, state.getPlayer(),
 			    StateRef<AgentType>{&state, std::string("AGENTTYPE_X-COM_AGENT_") + kinds[i % 4]});
-			std::list<const AEquipmentType *> kit = EquipmentSet::getForType(state, EquipmentSet::Type::Human, tech)
-			               ->generateEquipmentList(state);
+			std::list<const AEquipmentType *> kit =
+			    EquipmentSet::getForType(state, EquipmentSet::Type::Human, tech)
+			        ->generateEquipmentList(state);
 			for (const auto &item : sets[(armour == 3 ? i : armour) % 3])
 				kit.push_back(state.agent_equipment["AEQUIPMENTTYPE_" + item].get());
 			for (auto &t : kit)
@@ -271,12 +276,16 @@ void direct(GameState &state, const std::string &text)
 		}
 		else
 		{
-			auto ufo = city.placeVehicle(state, {&state, "VEHICLETYPE_" + craft}, state.getAliens());
-			auto ours = city.placeVehicle(state, {&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"}, state.getPlayer());
-			Battle::beginBattle(state, false, state.getAliens(), agents, &aliens, ref(ours), ref(ufo));
+			auto ufo =
+			    city.placeVehicle(state, {&state, "VEHICLETYPE_" + craft}, state.getAliens());
+			auto ours = city.placeVehicle(state, {&state, "VEHICLETYPE_VALKYRIE_INTERCEPTOR"},
+			                              state.getPlayer());
+			Battle::beginBattle(state, false, state.getAliens(), agents, &aliens, ref(ours),
+			                    ref(ufo));
 		}
 		Battle::enterBattle(state);
-		fw().stageQueueCommand({StageCmd::Command::REPLACEALL, mksp<BattleView>(state.shared_from_this())});
+		fw().stageQueueCommand(
+		    {StageCmd::Command::REPLACEALL, mksp<BattleView>(state.shared_from_this())});
 		return;
 	}
 	if (what == "dimension")
@@ -289,8 +298,9 @@ void direct(GameState &state, const std::string &text)
 	{
 		for (auto &[id, v] : state.vehicles)
 			if (v->tileObject && v->city == state.current_city)
-				std::cerr << "film: who " << v->type.id.substr(12) << ' ' << int((v->position.x - 20) * 32) << ' '
-				          << int((v->position.y - 20) * 32) << ' ' << int((v->position.z - 1) * 16) << ' '
+				std::cerr << "film: who " << v->type.id.substr(12) << ' '
+				          << int((v->position.x - 20) * 32) << ' ' << int((v->position.y - 20) * 32)
+				          << ' ' << int((v->position.z - 1) * 16) << ' '
 				          << int(v->facing * 180 / PI) << ' ' << glm::length(v->velocity) << '\n';
 		return;
 	}
@@ -299,13 +309,15 @@ void direct(GameState &state, const std::string &text)
 		std::string type;
 		float x0, y0, x1 = 0, y1 = 0;
 		l >> name >> type >> x0 >> y0;
-		const StateRef<VehicleType> t{&state, type == "any" ? "VEHICLETYPE_CIVILIAN_CAR" : "VEHICLETYPE_" + type};
+		const StateRef<VehicleType> t{&state, type == "any" ? "VEHICLETYPE_CIVILIAN_CAR"
+		                                                    : "VEHICLETYPE_" + type};
 		if (what == "adopt")
 		{
 			float least = 1e9;
 			for (auto &[id, v] : state.vehicles)
 				if (v->tileObject && v->city == state.current_city &&
-				    (type == "any" ? v->type->isGround() : v->type == t) && glm::length(v->velocity) > 0)
+				    (type == "any" ? v->type->isGround() : v->type == t) &&
+				    glm::length(v->velocity) > 0)
 				{
 					const float dx = v->position.x - x0, dy = v->position.y - y0;
 					if (dx * dx + dy * dy < least)
@@ -315,7 +327,8 @@ void direct(GameState &state, const std::string &text)
 					}
 				}
 			if (auto v = star(name))
-				std::cerr << "film: adopted " << v->type.id << " at " << v->position.x << ' ' << v->position.y << ' ' << v->position.z << '\n';
+				std::cerr << "film: adopted " << v->type.id << " at " << v->position.x << ' '
+				          << v->position.y << ' ' << v->position.z << '\n';
 			return;
 		}
 		l >> x1 >> y1;
@@ -388,8 +401,8 @@ void direct(GameState &state, const std::string &text)
 		l >> power >> from.x >> from.y >> from.z >> to.x >> to.y >> to.z;
 		const auto tiles = [](Vec3<float> p)
 		{ return Vec3<float>{p.x / 32 + 20, p.y / 32 + 20, p.z / 16 + 1}; };
-		const auto struck = city.outside ? city.outside(tiles(from), tiles(to), power, at)
-		                                 : City::Struck::Nothing;
+		const auto struck =
+		    city.outside ? city.outside(tiles(from), tiles(to), power, at) : City::Struck::Nothing;
 		if (struck == City::Struck::Nothing || struck == City::Struck::Ground)
 		{
 			std::cerr << "film: no ruin on " << text << '\n';
@@ -490,8 +503,8 @@ void direct(GameState &state, const std::string &text)
 		v->altitude = Vehicle::Altitude::Low;
 	else if (what == "down")
 	{
-		v->health = std::max(1, v->type->crash_health > 0 ? v->type->crash_health
-		                                                  : v->getMaxHealth() / 4);
+		v->health =
+		    std::max(1, v->type->crash_health > 0 ? v->type->crash_health : v->getMaxHealth() / 4);
 		if (v->type->type == VehicleType::Type::UFO)
 			v->crash(state, nullptr);
 		else
@@ -526,8 +539,10 @@ struct Ear
 				found->second += std::isalnum(c) ? c : '_';
 			const auto &f = sample.format;
 			const uint32_t bytes = sample.sampleCount * f.getSampleSize() * f.channels;
-			std::ofstream out(std::string(std::getenv("OA_SOUNDS")) + "/" + found->second + ".wav", std::ios::binary);
-			const auto put = [&](uint32_t v, int n) { out.write(reinterpret_cast<const char *>(&v), n); };
+			std::ofstream out(std::string(std::getenv("OA_SOUNDS")) + "/" + found->second + ".wav",
+			                  std::ios::binary);
+			const auto put = [&](uint32_t v, int n)
+			{ out.write(reinterpret_cast<const char *>(&v), n); };
 			out << "RIFF";
 			put(36 + bytes, 4);
 			out << "WAVEfmt ";
@@ -702,20 +717,21 @@ bool CityTileView::film()
 				       Vec3<double>{32, 32, 16};
 			const auto d = seen - camera.center;
 			camera.yaw = std::atan2(-d.y, -d.x) * 180 / PI + k.yaw;
-			camera.pitch = std::atan2(-d.z * std::sqrt(2. / 3), std::hypot(d.x, d.y)) * 180 / PI + k.pitch;
+			camera.pitch =
+			    std::atan2(-d.z * std::sqrt(2. / 3), std::hypot(d.x, d.y)) * 180 / PI + k.pitch;
 		}
-		fw().soundBackend->setListenerPosition(Vec3<float>(camera.center / Vec3<double>{32, 32, 16}) + Vec3<float>{20, 20, 1});
+		fw().soundBackend->setListenerPosition(
+		    Vec3<float>(camera.center / Vec3<double>{32, 32, 16}) + Vec3<float>{20, 20, 1});
 		Film::hour = k.hour;
 		setenv("OA_PASS", std::to_string(k.pass).c_str(), 1);
 		Vec3<float> place;
 		auto seen = star(shot.subject);
 		if (seen && seen->tileObject)
 			place = seen->tileObject->getDrawCenter();
-		return tilePlugin->scene(
-		    r, state, {shot.w, shot.h}, camera, *day_palette,
-		    {true, OA_CLEAR, *day_palette, *twilight_palette,
-		     seen && seen->tileObject ? &place : nullptr},
-		    sceneCount);
+		return tilePlugin->scene(r, state, {shot.w, shot.h}, camera, *day_palette,
+		                         {true, OA_CLEAR, *day_palette, *twilight_palette,
+		                          seen && seen->tileObject ? &place : nullptr},
+		                         sceneCount);
 	};
 	setenv("OA_FLY", shot.fly ? "1" : "0", 1);
 	Film::sink = [](const uint8_t *, int, int) {};
@@ -811,14 +827,21 @@ namespace
 void tune(Film::Pose &p, const std::vector<std::string> &words, unsigned &face)
 {
 	static const std::map<std::string, std::vector<std::string>> suits{
-	    {"megapol", {"MEGAPOL_BODY_ARMOR", "MEGAPOL_HELMET", "MEGAPOL_LEFT_ARM_ARMOR", "MEGAPOL_RIGHT_ARM_ARMOR", "MEGAPOL_LEG_ARMOR"}},
-	    {"marsec", {"MARSEC_BODY_UNIT", "MARSEC_HEAD_UNIT", "MARSEC_LEFT_ARM_UNIT", "MARSEC_RIGHT_ARM_UNIT", "MARSEC_LEG_UNITS"}},
-	    {"xcom", {"X-COM_BODY_SHIELD", "X-COM_HEAD_SHIELD", "X-COM_LEFT_ARM_SHIELD", "X-COM_RIGHT_ARM_SHIELD", "X-COM_LEG_SHIELDS"}}};
+	    {"megapol",
+	     {"MEGAPOL_BODY_ARMOR", "MEGAPOL_HELMET", "MEGAPOL_LEFT_ARM_ARMOR",
+	      "MEGAPOL_RIGHT_ARM_ARMOR", "MEGAPOL_LEG_ARMOR"}},
+	    {"marsec",
+	     {"MARSEC_BODY_UNIT", "MARSEC_HEAD_UNIT", "MARSEC_LEFT_ARM_UNIT", "MARSEC_RIGHT_ARM_UNIT",
+	      "MARSEC_LEG_UNITS"}},
+	    {"xcom",
+	     {"X-COM_BODY_SHIELD", "X-COM_HEAD_SHIELD", "X-COM_LEFT_ARM_SHIELD",
+	      "X-COM_RIGHT_ARM_SHIELD", "X-COM_LEG_SHIELDS"}}};
 	static const char *slots[] = {"body", "helmet", "left", "right", "legs"};
 	for (const auto &word : words)
 	{
 		const auto at = word.find('=');
-		const std::string key = word.substr(0, at), value = at == std::string::npos ? "" : word.substr(at + 1);
+		const std::string key = word.substr(0, at),
+		                  value = at == std::string::npos ? "" : word.substr(at + 1);
 		const float number = float(std::atof(value.c_str()));
 		if (key == "suit")
 		{
@@ -988,10 +1011,9 @@ bool BattleTileView::film()
 				empty(EquipmentSlotType::RightHand);
 				empty(EquipmentSlotType::LeftHand);
 			}
-			auto item = agent.addEquipmentByType(state, kind,
-			                                     what == "kit" ? EquipmentSlotType::LeftHand
-			                                                   : EquipmentSlotType::RightHand,
-			                                     true);
+			auto item = agent.addEquipmentByType(
+			    state, kind,
+			    what == "kit" ? EquipmentSlotType::LeftHand : EquipmentSlotType::RightHand, true);
 			if (!item)
 			{
 				std::cerr << "film: no hand for " << type << '\n';
@@ -1005,7 +1027,8 @@ bool BattleTileView::film()
 					return;
 				item->prime(true);
 				agent.modified_stats.strength = 100;
-				if (!u.setMission(state, BattleUnitMission::throwItem(u, item, Vec3<int>(at->second->position))))
+				if (!u.setMission(state, BattleUnitMission::throwItem(
+				                             u, item, Vec3<int>(at->second->position))))
 					std::cerr << "film: cannot throw " << type << '\n';
 				return;
 			}
@@ -1042,10 +1065,16 @@ bool BattleTileView::film()
 			int n;
 			l >> name >> type >> n;
 			for (const auto &[id, u] : battle.units)
-				if (u->isConscious() && (type == "alien" ? u->owner == state.getAliens() : type == "xcom" ? u->owner == state.getPlayer() : u->owner == state.getCivilian()) && n-- == 0)
+				if (u->isConscious() &&
+				    (type == "alien"  ? u->owner == state.getAliens()
+				     : type == "xcom" ? u->owner == state.getPlayer()
+				                      : u->owner == state.getCivilian()) &&
+				    n-- == 0)
 				{
 					units[name] = u;
-					std::cerr << "film: cast " << name << " = " << id << ' ' << u->agent->type.id << ' ' << u->position.x << ' ' << u->position.y << ' ' << u->position.z << '\n';
+					std::cerr << "film: cast " << name << " = " << id << ' ' << u->agent->type.id
+					          << ' ' << u->position.x << ' ' << u->position.y << ' '
+					          << u->position.z << '\n';
 				}
 		}
 		else if (what == "arena")
@@ -1065,7 +1094,8 @@ bool BattleTileView::film()
 						auto *tile = battle.map->getTile(cx, cy, cz);
 						int cost = tile->getPassable(false, 24) && tile->getCanStand() ? 0 : 3;
 						for (const auto &o : tile->ownedObjects)
-							if (o->getType() == TileObject::Type::LeftWall || o->getType() == TileObject::Type::RightWall)
+							if (o->getType() == TileObject::Type::LeftWall ||
+							    o->getType() == TileObject::Type::RightWall)
 								cost += 4;
 							else if (o->getType() == TileObject::Type::Feature)
 								cost += 1;
@@ -1079,37 +1109,52 @@ bool BattleTileView::film()
 						int cost = 0;
 						for (int dy = -3; dy <= 3; dy++)
 							for (int dx = -2; dx <= reach + 2; dx++)
-								cost += bad[cz][(cy + dy) * size.x + cx + dx] * (std::abs(dy) < 3 ? 2 : 1);
+								cost += bad[cz][(cy + dy) * size.x + cx + dx] *
+								        (std::abs(dy) < 3 ? 2 : 1);
 						found.push_back({cost, {cx, cy, cz}});
 					}
-			std::stable_sort(found.begin(), found.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+			std::stable_sort(found.begin(), found.end(),
+			                 [](const auto &a, const auto &b) { return a.first < b.first; });
 			std::vector<Vec3<int>> kept;
 			for (const auto &[cost, at] : found)
 			{
-				if (std::any_of(kept.begin(), kept.end(), [&, at = at](const auto &q) { return q.z == at.z && std::abs(q.x - at.x) < reach + 2 && std::abs(q.y - at.y) < 6; }))
+				if (std::any_of(kept.begin(), kept.end(),
+				                [&, at = at](const auto &q) {
+					                return q.z == at.z && std::abs(q.x - at.x) < reach + 2 &&
+					                       std::abs(q.y - at.y) < 6;
+				                }))
 					continue;
 				kept.push_back(at);
 				if (int(kept.size()) <= k)
 					continue;
-				std::cerr << "film: arena " << k << " at " << at.x << ' ' << at.y << ' ' << at.z << " cost " << cost << '\n';
+				std::cerr << "film: arena " << k << " at " << at.x << ' ' << at.y << ' ' << at.z
+				          << " cost " << cost << '\n';
 				for (const auto &[id, other] : battle.units) // clear the floor
-					if (other != u->second && other->tileObject && int(other->position.z) == at.z && std::abs(other->position.x - at.x - reach / 2) < reach / 2 + 4 && std::abs(other->position.y - at.y) < 5)
+					if (other != u->second && other->tileObject && int(other->position.z) == at.z &&
+					    std::abs(other->position.x - at.x - reach / 2) < reach / 2 + 4 &&
+					    std::abs(other->position.y - at.y) < 5)
 					{
-						const Vec3<int> away{(at.x + size.x / 2) % size.x, (at.y + size.y / 2) % size.y, 0};
+						const Vec3<int> away{(at.x + size.x / 2) % size.x,
+						                     (at.y + size.y / 2) % size.y, 0};
 						for (int t = 0; t < 400; t++)
 						{
-							const Vec3<int> spot{(away.x + t % 20) % size.x, (away.y + t / 20) % size.y, at.z};
+							const Vec3<int> spot{(away.x + t % 20) % size.x,
+							                     (away.y + t / 20) % size.y, at.z};
 							auto *tile = battle.map->getTile(spot);
-							if (!tile->getPassable(other->isLarge(), 32) || !tile->getCanStand() || tile->getUnitIfPresent(true))
+							if (!tile->getPassable(other->isLarge(), 32) || !tile->getCanStand() ||
+							    tile->getUnitIfPresent(true))
 								continue;
-							other->setPosition(state, {spot.x + .5f, spot.y + .5f, tile->getRestingPosition().z}, true);
+							other->setPosition(
+							    state, {spot.x + .5f, spot.y + .5f, tile->getRestingPosition().z},
+							    true);
 							other->goalPosition = other->position;
 							break;
 						}
 					}
 				auto *tile = battle.map->getTile(at);
 				u->second->missions.clear();
-				u->second->setPosition(state, {at.x + .5f, at.y + .5f, tile->getRestingPosition().z}, true);
+				u->second->setPosition(
+				    state, {at.x + .5f, at.y + .5f, tile->getRestingPosition().z}, true);
 				u->second->goalPosition = u->second->position;
 				u->second->resetGoal();
 				return;
@@ -1135,14 +1180,19 @@ bool BattleTileView::film()
 					for (int dx = -ring; dx <= ring; dx++)
 					{
 						const Vec3<int> at = want + Vec3<int>{dx, dy, 0};
-						if (std::max(std::abs(dx), std::abs(dy)) != ring || !battle.map->tileIsValid(at))
+						if (std::max(std::abs(dx), std::abs(dy)) != ring ||
+						    !battle.map->tileIsValid(at))
 							continue;
 						auto *tile = battle.map->getTile(at);
-						if (!tile->getPassable(false, u->second->agent->type->bodyType->maxHeight) ||
+						if (!tile->getPassable(false,
+						                       u->second->agent->type->bodyType->maxHeight) ||
 						    !tile->getCanStand() || tile->getUnitIfPresent(true))
 							continue;
 						u->second->missions.clear();
-						u->second->setPosition(state, {at.x + .5f, at.y + .5f, at.z + tile->getRestingPosition().z - at.z}, true);
+						u->second->setPosition(
+						    state,
+						    {at.x + .5f, at.y + .5f, at.z + tile->getRestingPosition().z - at.z},
+						    true);
 						u->second->goalPosition = u->second->position;
 						u->second->resetGoal();
 						return;
@@ -1165,7 +1215,8 @@ bool BattleTileView::film()
 			battle.placeHazard(state, state.getAliens(), nullptr, {&state, "DAMAGETYPE_" + damage},
 			                   {int(x), int(y), int(z)}, ttl, power, 1, false);
 		}
-		else if (what == "go" || what == "run" || what == "rush" || what == "health" || what == "move" || what == "attack" || what == "hold")
+		else if (what == "go" || what == "run" || what == "rush" || what == "health" ||
+		         what == "move" || what == "attack" || what == "hold")
 		{
 			l >> name;
 			sp<BattleUnit> u;
@@ -1215,8 +1266,7 @@ bool BattleTileView::film()
 			}
 			l >> x >> y >> z;
 			u->setMovementMode(what == "go" ? MovementMode::Walking : MovementMode::Running);
-			u->setMission(state, BattleUnitMission::gotoLocation(
-			                         *u, {int(x), int(y), int(z)}));
+			u->setMission(state, BattleUnitMission::gotoLocation(*u, {int(x), int(y), int(z)}));
 		}
 		else
 			std::cerr << "film: what is " << what << "?\n";
@@ -1287,7 +1337,8 @@ bool BattleTileView::film()
 		camera.scale = k.scale;
 		camera.center = {k.x, k.y, k.z}; // texels: 24 x 24 x 20 a tile
 		if (Film::stage.on)
-			camera.center += Vec3<double>{Film::stage.x, Film::stage.y, Film::stage.z} * Vec3<double>{24, 24, 20};
+			camera.center += Vec3<double>{Film::stage.x, Film::stage.y, Film::stage.z} *
+			                 Vec3<double>{24, 24, 20};
 		else if (shot.follow == "pin")
 		{
 			// stays where the first alien stood when the shot began
@@ -1298,7 +1349,8 @@ bool BattleTileView::film()
 		}
 		else if (auto followed = units.find(shot.follow); followed != units.end())
 			camera.center += Vec3<double>(followed->second->position) * Vec3<double>{24, 24, 20};
-		fw().soundBackend->setListenerPosition(Vec3<float>(camera.center / Vec3<double>{24, 24, 20}));
+		fw().soundBackend->setListenerPosition(
+		    Vec3<float>(camera.center / Vec3<double>{24, 24, 20}));
 		if (!battlePlugin->scene(r, state, {shot.w, shot.h}, camera, {0, top, walls, true}, *pal,
 		                         sceneCount))
 		{

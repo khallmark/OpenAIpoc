@@ -1,6 +1,6 @@
 #include "game/ui/tileview/citygl.h"
-#include "game/ui/tileview/flying.h"
 #include "game/ui/tileview/explorergl.h"
+#include "game/ui/tileview/flying.h"
 #include "game/ui/tileview/live3d/fleet.h"
 #include "modelshaders.h"
 #include <algorithm>
@@ -106,7 +106,8 @@ bool Fleet::drawGates(const OASceneFrame &frame, const CityCamera &camera)
 			if (far < 20)
 				continue;
 			gate.zoom = float(1 / far);
-			gate.origin = {(x * basis.y - y * basis.x) * scale.x / far, (h * c - along * t) * scale.y / far};
+			gate.origin = {(x * basis.y - y * basis.x) * scale.x / far,
+			               (h * c - along * t) * scale.y / far};
 			gate.depth = float(-far);
 		}
 		gate.time = float(std::fmod(frame.seconds, LOOP));

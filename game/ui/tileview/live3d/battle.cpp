@@ -265,7 +265,8 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 		static std::vector<float> back;
 		static Vec2<int> made{0, 0};
 		const float *tint = nullptr;
-		static const float tints[4][3]{{.32f, .5f, .75f}, {.75f, .3f, .22f}, {.35f, .7f, .42f}, {.6f, .38f, .78f}};
+		static const float tints[4][3]{
+		    {.32f, .5f, .75f}, {.75f, .3f, .22f}, {.35f, .7f, .42f}, {.6f, .38f, .78f}};
 		tint = tints[std::atoi(std::getenv("OA_STAGE")) & 3];
 		if (made != size)
 		{
@@ -280,12 +281,14 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 					const float w = (y - size.y * .86f) / size.y;
 					const float floor = std::exp(-(u * u * 2 + w * w * 220)) * .35f;
 					// Noise finer than a step of the screen hides the bands.
-					const float grain = std::fmod(std::sin(x * 12.9898f + y * 78.233f) * 43758.5453f, 1.f);
+					const float grain =
+					    std::fmod(std::sin(x * 12.9898f + y * 78.233f) * 43758.5453f, 1.f);
 					back[size_t(y) * size.x + x] = 9 + 105 * glow + 120 * floor + grain * 1.6f;
 				}
 		}
 		if (std::getenv("OA_DEBUG"))
-			std::cerr << "stage alpha " << int(pixels[0].a) << ' ' << back[size.x * (size.y / 2) + size.x / 2] << std::endl;
+			std::cerr << "stage alpha " << int(pixels[0].a) << ' '
+			          << back[size.x * (size.y / 2) + size.x / 2] << std::endl;
 		for (size_t i = 0; i < pixels.size(); i++)
 		{
 			auto &p = pixels[i];
@@ -300,8 +303,8 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 		}
 	}
 	else
-	for (auto &pixel : pixels)
-		pixel.a = 255;
+		for (auto &pixel : pixels)
+			pixel.a = 255;
 	image = {reinterpret_cast<const uint8_t *>(pixels.data()), size.x, size.y, 0, 0, 0};
 	return true;
 }

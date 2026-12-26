@@ -1,4 +1,3 @@
-#include "game/ui/tileview/film.h"
 #include "game/ui/tileview/citytileview.h"
 #include "framework/data.h"
 #include "framework/event.h"
@@ -24,6 +23,7 @@
 #include "game/state/tilemap/collision.h"
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
+#include "game/ui/tileview/film.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -493,9 +493,9 @@ void CityTileView::render()
 				state.current_city->outside =
 				    [this](Vec3<float> from, Vec3<float> to, int power, Vec3<float> &at)
 				{ return tilePlugin->strike(from, to, power, at); };
-			bool modeled = tilePlugin && !(Film::on && !want3d) && !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&
-			               !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS && !DEBUG_SHOW_TUBES &&
-			               maxZDraw == map.size.z &&
+			bool modeled = tilePlugin && !(Film::on && !want3d) && !DEBUG_WALK_MODE_DISPLAY &&
+			               DEBUG_ISOLATED_LAYER < 0 && !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS &&
+			               !DEBUG_SHOW_TUBES && maxZDraw == map.size.z &&
 			               tilePlugin->city(state, dpySize,
 			                                tileToOffsetScreenCoords(Vec3<int>{20, 20, 1}), *pal);
 
