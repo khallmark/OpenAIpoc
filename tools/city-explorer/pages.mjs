@@ -8,6 +8,7 @@ import {repairStairs} from './ground/stairs.mjs';
 import {repairSlopes} from './ground/slopes.mjs';
 import {change,history} from './models/versions.mjs';
 import {cityParts} from './cityparts.js';
+import {compact} from './compact.mjs';
 
 // Build from the viewer sources and checked render files only. A
 // private offline page must never be an input to the Pages assembly step.
@@ -182,6 +183,8 @@ for(const [id,version] of Object.entries(firsts)){
  version.change=change(glb,files.get(`models/glb/${id}.glb`));
  if(version.change!=='none')files.set(`models/first/${id}.glb`,glb);
 }
+// The history above compares the files as they are in the repository.
+for(const [file,glb] of files)if(/^models\/(glb|first|humans\/glb)\//.test(file))files.set(file,compact(glb));
 files.set('models/versions.json',JSON.stringify(firsts));
 for(const file of ['characters/three.module.min.js','characters/three.LICENSE.txt','characters/studies.js','characters/rig.js','characters/aliens.js','characters/ground.js',
  'vehicles/index.html','vehicles/loadouts.json','vehicles/equipment.js','vehicles/hull.js','ground/arms.js','ground/battle.js','ground/looks.js'])files.set(file,source(file));
