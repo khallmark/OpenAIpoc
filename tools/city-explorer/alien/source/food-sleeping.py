@@ -81,6 +81,33 @@ SLEEP = outline(36, 10, (
     'h?=IDijkeDtgEf0n~sK<rjmq}rkIJ6ou{m-t*V`tfr_1vf{~q)gpZq|qobprmxzOvoQ{H!osNZ%m!PAgq@tRUW^{>kWO#~qYH@>>mzS57f@@`b'
     'h;?Ooigjmkd5)HsmzITbTwGvPQd(kSVPtK4f`NZ|Zev?pU|3gOVqIKhW^#dlgL`aaP*74*Qd3q^P+C}9S5Q@1Tvkm`Qc_Y<RZ&n_SX)<2Pgh%4'
     'Dk>%&At59xD=H-=8x<TQDJm)|CL9<bCMqi`B_$pa79%Mu'))
+# The crown's distance from the fan point, every 3 degrees up, 72 to a turn.
+CROWN_AT = outline(72, 10, (
+    'r>Cy5va_+Vv9htUv$C$LsI0KGxVyWzva+(Vw!6K!v#_tIr>d>7vaztSv9YkRvaqeHsI0KGxVyc-y0x>jx4gf-xU{jXrKYa1v9htTv9YnTvaznJsI'
+    '9QHxVpNww6d<Swz|8wv9GPCsH?58v9YkQv9YkRvahYGsjaZIxVyc+y0x;ix4XW)xU{gWsj089v9htTva+(WvaqhLtFE!Nxw^W!xvr|VxVpNywXv<'
+    'MtE;ZCu(7eRv9YnSv9GSJtgf-Oxw^c*y0){kw!6N(xV5pZt*)=Hu(7hUva_?Zv97JHuCTMVxx2i*x~i$Rw!6EzwzILWt*)-Fud%YSv9hwVu&%DIu'
+    'CTMVxVpW-yR@*dw!FW)xVE#fv9PbNu(7nXva__av8}GKu(P$dyS=}_x~QhMxxT%-x3#peudlAHt+BJRva_?Yudc7Ku(P$dxV*o?yRogYx4po;y12'
+    'Env$C<Tu(P$ava__bv9GYQvbDCkyuZP~xu>SMzQDk}xwo~mvaztLs<N}Pv9hzWuduPPvbDCjyT8G~x~!<RxxK=^yt=ovw6d|Vv9!0du(P$bv$3+X'
+    'w6(aqzQM!4xu&JJy}!c1yt%iuv$L|QtFyGSv9h$Yv9YqVv$eOny}`r4xvsIdxxT}}zr4A&wzRdhwzs&jt+ThcwzRgkwYIvwz{JA7wXCqVy~4!8zP'
+    '!1%wY0OZueP<Yud=nawY0XiwYIsuz{A15xVE^tyuro8!M(e<xVO5wyt})tskFGdySlr%wz<5(!o<P6xw^T$zQDu7z`eY<x3##pxVpEmt+KbdySlo'
+    '!wz#{$!o<SEzq`1%y~M}G!oa<{xw^f-!N9()skXbmz`?(}xx2o>!^FhK#K6GC!NkSH!oR(_xw^i;z`nY#thBnm!N9$_xVyf=#KgzR#k{$`zQf4I#'
+    'KOP3y1Kr?#Kpj_tGB(t#l*n8xx2l<#Ky_Y%E-vc&CJNf!oR$_xx2o=#lpO>uD89y#lye5xx2l;!NthT%EQCS$H~dY#lgS4xw*i`$;ra8t-8O&%E-'
+    'aHxw^c-#mLOi(9g}#(ap%k!@#_{xw^l_$;Q63vAMv-$;QCExw*W)!^g|e(9O-z(a_Dv#KFG2xVgm1%*(~Ju)M*@&CJ2OySu)^$ji{v)Y8+`)6mPv'
+    '#=*V1x4FX0&B(yEw7kR0%*evMy1Ko=#mLUn)X~z^)Y8w&$HTt8yS&HD&(6rWwZO&9(ay%ey}-lA%+S=<*4Eb6*3{9?$;H9GxxC5G(8|QRxWLEG(9'
+    'Fiby}!f8%FWT%*VotA*VWX|%*e#RzQ4)O($LJjxWmcL($UPsz{SYS(9_r0*x1<E*w)q3&dSEXzr@VZ(ap!cyTi)Q)6vMo!NthS&Ck}^+1c6I+1S_'
+    '9(9Foh!o$qc)zZ(vyvEGX)6>nw!p6zY(%0MD+uPgQ+uGUH(aXuf!pF_j)6dGnzsAha)Y8hu!^X+Z&(zr4+uPgQ+uPdL)6dJt!^g_d)Y8zyzsSwe)'
+    '78wz#mCFe)7abF+}zyU+}qpN(ap)l#K+Il)6mSs!pF?f)6&hz#mCCc(bn19+}zyU+}+#Q)6mSu!N$qX($USr!N<(d($UMs!pF+a(%IYF-QC>X+}q'
+    'pN(96idy~51V(a+1nz{ktb($UPu!N$tX(bd=6-QC>W-QC;Q)6dJp!N$wa(9X-o#mCFf&d|)o!^g?X(bn19-P_#V+uGOC%*w~Vyu{7V&dtlgzsAeW'
+    '&(F-o!o$PL(A3!5+uYsV+}zpL(#^=i$I8sj&CJQh#KgwR&CSfn$jr^q)Y#bA+T7gR+1S<6&(6!p$jZ&l&CJQczr@MR&CScm$;Zgi)z{eB+T7jT+u'
+    'GRH)6mY!)6ve&&CJTk$H&LY%+1Zr(AC%3+S%FJ+}_^Y+1c3H+1J(8(9O-w%*)Bf#>dLb%+1Zs(bd@5+S%FJ+uh#X+}qjN*xA|F)X~q*&CAQn&CSf'
+    'q%+Jlw*4f+K+uGaQ-re2Z+uPdP+}qjL)6vh*&dkis&dkcm%g@cu)!5qG+uGaQ+}+*Y+}qmP+uPdM*3{C|($mt@)YQ__)6>w>*Vx+J+uPjT-QC^Y+'
+    '}zyU+}qmM)YQ__)6&z_)YH(=(bLb-*4WzH+uPjT-QC^Y-Q3&U+}qmN+1c9L+uYmQ+S=ON+uGUK*xK6L+uPgR+Sk_F+uYmR+uGXL*xA|H+S%IK*xB'
+    '0K+uGUK*xK6L+uPgR+S}XP+uPgQ+uPdO+}+*Y-rn5X+uPgR-QL{X+}+*W+uPgP*woe7+1lIN+uYmR+}z#W-Q3&S+1lIP-QC>W+}+*W+uPgP*w@(D'
+    '*Vx+I+uYpU;Nalk;NRWc+}zyW-{9ci-{0Tg-rd~W+Su9J+uPjT-rnEe;Nalj-`?HZ+T7mX-{9ci-{0Tg-rn8Y+1T0H+1lLR-rwKf;Nalk;NRWd-Q'
+    'C^Z-{9cj;Nalj-rnBc+}qpS+}+;Z-{9cj;Nalk-{0Nb+uh#Y-{9cj;Nalj-rnBc+}zvS+}+;Z-{9cj;Nalk-`?Kd-rnBc-r(Ti;Nalj-{0Tg-`?N'
+    'f-{0Tg;Nalk;Nalk-`?Kc+}_^a-{9cj;Nalk-{0Tg-`?Kd-{0Tg;Nalk-{0Tg-`?Kd-rnBc-rwKf-{0Tg-{0Tg-{0Tg-{0Tg-{0Tg-{0Tg-rnBb-'
+    'QM2b-{0Tg-{0Tg-{0Tg-{0Tg-{0Tg-{0Tg-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBb-QM2b-rnBc-rnBc-rnBc-rn'
+    'Bc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc-rnBc'))
 # The nine roots round the stem, every 1.5 units, 144 to a turn. Between the
 # roots, where the old foot had gaps, it holds 0.
 FOOT = outline(144, 9.5, (
@@ -207,7 +234,7 @@ def food_radius(a, y):
     body = smooth(13, 27, y) * (1 - smooth(66, 74, y))
     cords = np.abs(np.sin(6 * a + 0.5 * np.sin(y / 3.1) + 1.1 * np.sin(2 * a)))
     stem = 1 - smooth(14, 25, y)
-    r = limit * (1 - 0.07 * body * crease) * (1 - 0.10 * stem * (1 - cords) ** 2)
+    r = limit * (1 - 0.045 * body * crease) * (1 - 0.06 * stem * (1 - cords) ** 2)
     deep = body * crease + 0.6 * stem * (1 - cords) ** 3
     # Each root is a ridge that sinks as it leaves the stem.
     root = reach(FOOT, 1.5, a, y) * (1 - 0.05 * np.abs(np.sin(11 * a + y / 4)) ** 3)
@@ -239,22 +266,12 @@ def pores(a, y):
     return smooth(0.10, 0.30, edge) * smooth(0.0, 0.30, band) * there
 
 
-def fan_limit(a, tilt):
-    """How far a ray from the husk's fan point runs inside the outline."""
-    far, inside = np.zeros(a.shape), np.ones(a.shape, bool)
-    for d in np.arange(0.05, 24, 0.05):
-        y = FAN + d * np.sin(tilt)
-        inside &= (y < 88.1) & (d * np.cos(tilt) <= reach(SLEEP, 2, a, y))
-        far = np.where(inside, d, far)
-    return far
-
-
 def sleep_point(a, t):
     """t runs from the hanging tip, 0, to the crown, 1."""
     fan = t > SPLIT
     y = np.where(fan, FAN, np.interp(t, SLEEP_T, SLEEP_Y))
     tilt = np.where(fan, (t - SPLIT) / (1 - SPLIT) * math.pi / 2, 0)
-    limit = np.maximum(np.where(fan, fan_limit(a, tilt), reach(SLEEP, 2, a, y)) - 0.05, 0)
+    limit = np.maximum(np.where(fan, reach(CROWN_AT, math.pi / 60, a, tilt), reach(SLEEP, 2, a, y)) - 0.05, 0)
     d = np.stack([np.cos(a) * np.cos(tilt), np.sin(tilt), np.sin(a) * np.cos(tilt)], -1)
     # The husk below the bulbs, with a hem where the legs leave it.
     swell = 0.028 * np.sin(2 * a + 0.6) + 0.02 * np.sin(6 * a - y / 13)
@@ -282,7 +299,7 @@ def sleep_point(a, t):
     deep = np.where(fan | (y > 56), smooth(0.3, 2.4, limit - r), 0)
     deep = np.maximum(deep, 0.75 * smooth(hem - 2.6, hem - 1.0, y) * (1 - smooth(hem - 1.0, hem - 0.2, y)))
     # Creases stay too shallow for a craft to sink in. The paint keeps them dark.
-    r = limit - 1.1 * np.tanh((limit - r) / 1.1)
+    r = limit - 0.6 * np.tanh((limit - r) / 0.6)
     return np.stack([0 * y - 0.31, y, 0 * y + 0.27], -1) + d * r[..., None], deep, bulb
 
 
