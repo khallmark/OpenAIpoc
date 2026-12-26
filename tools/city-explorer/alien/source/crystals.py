@@ -23,12 +23,12 @@ SIDES = 5
 
 # Dark foot to pale tip.
 RAMPS = {
-    "teal": ["286959", "388e71", "4d9e82", "61b292", "79c7a2", "92e7b2", "aeebdf", "cffffb"],
+    "teal": ["286959", "388e71", "4d9e82", "61b292", "71dbaa", "92e7b2", "aeebdf", "cffffb"],
     "green": ["308600", "49b60c", "59c310", "79c714", "9acf18", "bed71c", "dfdf24", "f4f27c"],
     "violet": ["693061", "8a4182", "9a4596", "aa4daa", "ba55ba", "cb69cb", "db8adb", "f6c8f6"],
 }
 # The original teal is the palest of the three.
-LIFT = {"teal": 1.1, "green": 0.1, "violet": -0.4}
+LIFT = {"teal": 0.95, "green": 0.1, "violet": -0.4}
 # Tiles at the edge of bare rock hold a smaller cluster, moved away from it.
 TILES = {
     "teal": {584: None, 581: (-3, -3), 583: (-3, -3), 585: (-3, -3), 586: (-3, 3), 587: (3, -3)},
