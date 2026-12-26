@@ -403,8 +403,8 @@ function texels(t){
 }
 const paving={straight,tee,crossing,road,girder:trim,oldstraight:oldStraight,oldtee:oldTee,
  grass:texels(60),grassalong:texels(61),soil:texels(2)};
-const narrowDecks=new Set([31,32,34,39,40,41,54,55]);
-const isRoad=t=>t>=14&&t<=55&&![33,35,36,37,38,42,53].includes(t)||t>=178&&t<=193||t>=937&&t<=940;
+const narrowDecks=new Set([31,32,33,34,39,40,41,42,54,55]);
+const isRoad=t=>(t>=14&&t<=55||t>=178&&t<=194||t>=937&&t<=940||t>=953&&t<=956)&&parts.has(`scenery-${t}`);
 const terrain=new Map();
 for(let p=0;p<layout.length;p++){
  const t=layout[p],hill=t>=60&&t<=71;
