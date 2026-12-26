@@ -1,3 +1,4 @@
+#include "game/ui/tileview/film.h"
 #include "game/ui/tileview/battleplugin.h"
 #include "framework/image.h"
 #include "framework/logger.h"
@@ -217,6 +218,11 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		if (part.kind < 0)
 			continue;
 		const Vec3<float> corner = p->position - Vec3<float>{.5f, .5f, 0};
+		if (Film::stage.on &&
+		    (part.kind != 0 || int(corner.z) != int(Film::stage.z) ||
+		     std::hypot(corner.x + .5f - Film::stage.x, corner.y + .5f - Film::stage.y) >
+		         Film::stage.radius))
+			continue;
 		if (!p->falling && !ajar)
 		{
 			resting.push_back({uint16_t(corner.x), uint16_t(corner.y), uint16_t(corner.z),
@@ -420,6 +426,45 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		// Any angle will do, as long as it stays.
 		o.facing = std::fmod(item->position.x * 1.7f + item->position.y * 2.9f, 2 * PI);
 		items.push_back(o);
+	}
+
+	if (Film::stage.on)
+	{
+		units.clear();
+		items.clear();
+		clouds.clear();
+		for (const auto &[name, p] : Film::stage.poses)
+		{
+			const Vec3<float> at = Vec3<float>{p.x, p.y, p.z} * TEXELS;
+			if (p.thing)
+			{
+				OABattleItem o{};
+				o.type = p.type.c_str();
+				put(o.position, at);
+				o.facing = p.facing;
+				items.push_back(o);
+				continue;
+			}
+			OABattleUnit o{};
+			o.type = p.type.c_str();
+			o.look = p.look.c_str();
+			for (int i = 0; i < 5; i++)
+				o.armour[i] = p.armour[i].empty() ? nullptr : p.armour[i].c_str();
+			o.item = p.item.empty() ? nullptr : p.item.c_str();
+			put(o.position, at);
+			o.facing = p.facing;
+			o.body = o.nextBody = p.body;
+			o.hand = o.nextHand = p.hand;
+			o.bodyDone = 1;
+			o.handDone = p.handDone;
+			o.gait = p.gait;
+			o.stride = p.stride;
+			o.aim = p.aim;
+			o.ground = o.position[2];
+			o.large = p.large;
+			o.cloaked = p.cloaked;
+			units.push_back(o);
+		}
 	}
 
 	for (const auto &h : battle.hazards)
@@ -629,6 +674,11 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		}
 	}
 	count.models = int(units.size());
+	if (Film::sink)
+	{
+		Film::sink(result.rgba, size.x, size.y);
+		return true;
+	}
 	auto image = mksp<RGBImage>(Vec2<unsigned>(size));
 	{
 		RGBImageLock lock(image);

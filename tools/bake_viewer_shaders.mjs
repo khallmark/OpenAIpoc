@@ -161,6 +161,13 @@ vec3 shelter(vec3 world,vec3 normal,out float outside){
         if (linked.length !== 4) throw Error('The gate in portals.js no longer has four programs');
         [[shaders.gateVertex, shaders.gateGlass], [, shaders.gateBars], [, shaders.gateBubble],
             [shaders.sparkVertex, shaders.sparkFragment]] = linked;
+        shaders.modelFragment = shaders.modelFragment
+            .replace('uniform vec3 focus;', 'uniform vec3 focus;uniform bool ortho;')
+            .replace('uniform bool textured,bumpy,ortho,staged,added;', 'uniform bool textured,bumpy,staged,added;')
+            .replace('float away=max(0.,125.+dot(focus-world,normalize(vec3(angle.xy*angle.w,angle.z))));', 'float away=ortho?max(0.,125.+dot(focus-world,normalize(vec3(angle.xy*angle.w,angle.z)))):2.*length(focus-world);');
+        for (const name of ['gateVertex', 'gateGlass', 'gateBars', 'gateBubble', 'sparkVertex', 'sparkFragment'])
+            shaders[name] = shaders[name].replace('float clipDepth(float near){return .5-(depth+near)*.0001;}',
+                'uniform bool flight;\n float clipDepth(float near){return flight?1.-.5/max(.51,-(depth+near)):.5-(depth+near)*.0001;}');
         // Rain and lightning, as lines in pixels from the top left.
         shaders.lineVertex = `#version 300 es
 layout(location=0) in vec2 position;
@@ -352,7 +359,17 @@ float hash2(vec2 p)`);
             }
             return glsl;
         };
-        const constants = { style: 0, flight: false, traffic: false };
+        const constants = { style: 0, traffic: false };
+        // Film copy: the perspective branch stays in, with thinner haze and a real horizon.
+        edit('cityVertex', '  float depth=((level-center.z)*angle.w-at.y)/angle.z;', `  if(flight){
+   vec2 far=vec2(gl_VertexID==0?-1.:gl_VertexID==1?1.:0.,gl_VertexID==2?1.2:-1.);
+   world=vec3(1600.+far*90000.,level);uv=vec2(32.,16.);tile=vec4(0.,169.,4.,1.);
+   gl_Position=project(world);
+   return;
+  }
+  float depth=((level-center.z)*angle.w-at.y)/angle.z;`);
+        edit('cityVertex', '  if(z>.9)gl_Position.z', '  if(!flight&&z>.9)gl_Position.z');
+        edit('cityFragment', '(flight?.00166:.00021)', '(flight?.00042:.00021)');
         shaders.cityVertex = fix(
             shaders.cityVertex.replace('#version 300 es', '$&\ninvariant gl_Position;'),
             constants,
@@ -362,7 +379,6 @@ float hash2(vec2 p)`);
             lighting: true,
             upscale: true,
             unpainted: false,
-            passView: 0,
             blastCount: 0,
             beacon: 'vec2(-1e6)',
         });
@@ -384,7 +400,6 @@ float hash2(vec2 p)`);
             lighting: true,
             upscale: true,
             unpainted: false,
-            passView: 0,
             blastCount: 0,
             beacon: 'vec2(-1e6)',
         });

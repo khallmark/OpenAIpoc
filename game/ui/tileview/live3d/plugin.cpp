@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <chrono>
 #include <climits>
+#include <cstdlib>
 #include <cstring>
 #include <future>
 #include <iostream>
@@ -322,7 +323,8 @@ struct View
 	// Everything the picture depends on. Rain and storms never hold still.
 	static std::vector<double> contents(const OASceneFrame &frame, const Fleet::Fire &fire)
 	{
-		std::vector<double> all{frame.yaw,
+		std::vector<double> all{double(std::atoi(std::getenv("OA_PASS") ? std::getenv("OA_PASS") : "0")),
+		                        frame.yaw,
 		                        frame.pitch,
 		                        frame.scale,
 		                        frame.center[0],
@@ -405,6 +407,8 @@ struct View
 			image = picture(frame);
 			return true;
 		}
+		if (std::getenv("OA_FILM"))
+			setenv("OA_CLOCK", std::to_string(frame.seconds).c_str(), 1);
 		const auto &view = frame.city;
 		const Vec2<int> size{view.width, view.height};
 		CityCamera camera;

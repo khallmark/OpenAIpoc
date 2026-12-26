@@ -1,3 +1,4 @@
+#include "game/ui/tileview/film.h"
 #include "game/ui/tileview/cityfade.h"
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/citymesh.h"
@@ -125,7 +126,7 @@ void CityFade::update(const CityInput &input, const CityCamera &camera, const Ve
 	constexpr float LEAST = .28f; // how solid a model stays
 	constexpr float COVER = .4f;  // and how much several in a row may cover together
 	const auto now = std::chrono::steady_clock::now();
-	const float dt = std::min(.1f, std::chrono::duration<float>(now - last).count());
+	const float dt = Film::on ? Film::dt : std::min(.1f, std::chrono::duration<float>(now - last).count());
 	last = now;
 	std::map<int, double> blocks;
 	size_t row = 1; // the most models on one line

@@ -748,6 +748,7 @@ static void requestCivilianTrip(GameState &state, City &city, int limit)
 		rider->missions.clear();
 }
 
+int filmTraffic = 0;
 int City::dispatchAmbientTraffic(GameState &state)
 {
 	// UFO2P FUN_00034860, run by FUN_0006d384 in the human city when its countdown runs out.
@@ -785,7 +786,7 @@ int City::dispatchAmbientTraffic(GameState &state)
 		}
 	}
 	const int room = (playerVehicles < 20 ? 35 : 55 - playerVehicles) - othersAbout;
-	const int batch = std::max(0, std::min(wanted, room));
+	const int batch = filmTraffic ? filmTraffic : std::max(0, std::min(wanted, room));
 
 	// The draw: a roll of 0..16 (FUN_0005d1d8(16) at 0x348ff) mapped to a vehicle type.
 	static const int rollToType[17] = {0, 0, 0, 0, 0, 0, 1, 2, 2, 2, 3, 4, 5, 6, 7, 7, 7};
@@ -811,7 +812,7 @@ int City::dispatchAmbientTraffic(GameState &state)
 		for (const auto &b : buildings)
 		{
 			if (!b || !b->owner || b->owner == player || b->owner == aliens ||
-			    (aliensAbout && b->owner->getRelationTo(aliens) <= 74) || !canUse(b))
+			    (!filmTraffic && aliensAbout && b->owner->getRelationTo(aliens) <= 74) || !canUse(b))
 			{
 				continue;
 			}
