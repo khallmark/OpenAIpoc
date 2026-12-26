@@ -136,10 +136,12 @@ void Projectile::update(GameState &state, unsigned int ticks)
 	this->age += glm::length(((float)ticks / TICK_SCALE) * this->velocity);
 
 	// Remove projectile if it's ran out of life or fell off the end of the world
-	auto mapSize = this->tileObject->map.size;
-	if (newPosition.x < 0 || newPosition.x >= mapSize.x || newPosition.y < 0 ||
-	    newPosition.y >= mapSize.y || newPosition.z < 0 || newPosition.z >= mapSize.z ||
-	    this->age >= this->lifetime)
+	const auto &map = this->tileObject->map;
+	const bool beside = newPosition.x < 0 || newPosition.x >= map.size.x || newPosition.y < 0 ||
+	                    newPosition.y >= map.size.y;
+	// The ruins around the city go on past the end of the map, and so do shots at them
+	if ((beside && !(firerVehicle && state.current_city->outside)) || newPosition.z < 0 ||
+	    newPosition.z >= map.size.z || this->age >= this->lifetime)
 	{
 		die(state, true, true, true);
 		return;
@@ -147,7 +149,7 @@ void Projectile::update(GameState &state, unsigned int ticks)
 
 	// Move projectile to new position
 	this->position = newPosition;
-	this->tileObject->setPosition(newPosition);
+	this->tileObject->setPosition(map.nearest(newPosition));
 
 	// Spawn projectile sprite points
 	while (glm::length(spritePositions.front() - position) > sprite_distance)
