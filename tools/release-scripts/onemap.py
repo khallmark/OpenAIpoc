@@ -29,6 +29,7 @@ try:
         st = d.status()
         if st.stage == 'BattleBriefing': d.click_id('BUTTON_REAL_TIME', st)
         elif st.stage == 'BattlePreStart': d.click_id('BUTTON_OK', st)
+        elif st.stage == 'MessageBox': shot(d, 'message'); print('message box', d.h.send('controls')[:300], flush=True); d.h.key('Return')
         time.sleep(2)
     check('battle starts', d.status().stage == 'BattleView', d.status().stage)
     view(d, 'battle'); d.h.key('t'); time.sleep(3)

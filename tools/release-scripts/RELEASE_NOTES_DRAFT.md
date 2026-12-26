@@ -29,9 +29,11 @@
 ## Decided to leave out
 - #589 (mods can filter the picture or draw the maps) and #590 (separate 3D mod): drafts, after this release. My choice, Kevin can overrule.
 
-## Coming
-- #608 (landed f89436e45; its owner measured 169 smoking tiles instead of 869 after 44 s): Poppers lay smoke only while X-COM can see them, as in TACP.EXE. Before, two Poppers filled a base with smoke.
-- #599 (waiting for round 12): every building, plant and tube of the human city is a Blender model, in the game and on the web.
+## Models and battles
+- #608 (landed f89436e45): Poppers lay smoke only while X-COM can see them, as in TACP.EXE. Its owner measured 169 smoking tiles instead of 869 after 44 s.
+- #611 (landed 08b57716b, played in round 14; replaces #599): every building, plant and tube of the human city is a Blender model, in the game and on the web.
+- #610 (passed my Alien Dimension playtest, waiting to merge): damaged alien buildings show flesh, pulp or broken stone where they are cut. Pictures: .amp/in/artifacts/round15/.
+- #613 (waiting, round 16; replaces #595): 657 models for battle walls, stairs, machines, plants, UFO hulls and craft. Three battle packs must be baked again.
 
 ## City air combat (#605, landed e9275919e; reported by the money thread)
 - UFOs aim as in the original, and shots that miss fly about half as far. A lost defence costs 669 points on average in eight simulated visits, down from 838: buildings 238 (was 538), lost craft 431 (was 300).
@@ -40,5 +42,5 @@
 - Difficulty measured before #605: attacking five UFOs with four light fighters is worse than leaving them alone.
 
 ## Collapse freeze
-- #609 (queued): the first big collapse in 3D froze for 10.5 s with software graphics, 1.25 s after the fix (owner's test, empty Mesa cache). My own timings used a warm ~/.cache/mesa_shader_cache_db, so they do not show a first collapse. Real graphics card untested.
-- #605 fight proof (merger, e9275919e): Classic and 3D, 300 simulated seconds each, two mid-fight reloads each, no crash. Building penalty -386 at 300 s. #609 landed 715442598.
+- #609 (landed 715442598): the first big collapse in 3D froze for 10.5 s with software graphics, 1.25 s after the fix (owner's test, empty Mesa cache). My own timings used a warm ~/.cache/mesa_shader_cache_db, so they do not show a first collapse. Real graphics card untested.
+- #605 fight proof (merger, e9275919e): Classic and 3D, 300 simulated seconds each, two mid-fight reloads each, no crash. Building penalty -386 at 300 s.
