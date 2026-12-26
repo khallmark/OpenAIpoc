@@ -4607,6 +4607,12 @@ void BattleUnit::executeAIAction(GameState &state, AIAction &action)
 		return;
 	}
 
+	// The decision outlives a throw: a grenade that has left our hands cannot be used again.
+	if (action.item && action.item->ownerAgent != agent)
+	{
+		return;
+	}
+
 	// Equip item we're going to use
 	if (action.item)
 	{
