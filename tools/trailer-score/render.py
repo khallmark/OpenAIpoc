@@ -48,6 +48,11 @@ def bar_of(mel, i):
 	return [(b - 4 * i, d, k) for b, d, k in mel if 4 * i <= b < 4 * i + 4]
 
 
+def hand(s, key):
+	"""Uneven accents of a two-handed roll."""
+	return (1, .55, .78, .6)[s % 4] * rng("roll", key, s).uniform(.88, 1.1)
+
+
 class Score:
 	def __init__(self, form):
 		self.tp = Tempo(form)
@@ -223,7 +228,7 @@ class Score:
 				mx.add("arp", t, pluck(k + 12, .8, round(.5 + .5 * w, 1)), .9)
 				mx.add("moog", t, moog(33, .1, 1, round(.6 + .5 * w, 1)), .8 if s % 2 == 0 else .45)
 				if s % 2 == 0 or i >= n // 2:
-					mx.add("snare", t, snare(.8, 165 + 20 * w, .13, .4, s % 3), .10 + .48 * w ** 1.4)
+					mx.add("snare", t, snare(.8, 165 + 20 * w, .13, .4, (s * 5 + i) % 7), (.12 + .55 * w ** 1.4) * hand(s, i))
 				if s % (4 if i < n // 2 else 2) == 0:
 					mx.add("taiko", t, taiko(.9, 60 + 14 * w, .4, s % 3), .85 + .4 * w)
 				if s % 4 == 0:
@@ -258,20 +263,30 @@ class Score:
 		for i in range(n):
 			part = 3 * i // n
 			last = i == n - 1
-			breakbeat(mx, at, i, FILLS[0] if (last or i % 8 == 7) else BREAKS[(i * 3 + part) % 4], 1.05, 1 + .1 * part)
+			# Two bars where the floor drops out, so the battle lands harder.
+			thin = n >= 6 and i >= n - 2
+			if thin:
+				pat = dict(K="................", S="........x..x.xxx" if last else "................", g="..x....x..x....x", h="x...x...x...x...")
+				if not last:
+					mx.hit(at(i), "cut", .8, "Fight falls away for two bars; slow motion or a wide shot")
+					mx.add("boom", at(i), boom(.8, 29, 90, 3, 8))
+			else:
+				pat = FILLS[0] if i % 8 == 7 else BREAKS[(i * 3 + part) % 4]
+			breakbeat(mx, at, i, pat, .8 if thin else 1.05, .8 if thin else 1 + .1 * part)
 			base = 26 + ((-4, -4, 1, 1)[i % 4] if part == 1 else 0)
-			for b, d, k in self.RIFF[i % 4]:
+			for b, d, k in () if thin else self.RIFF[i % 4]:
 				kk = base + k
 				mx.add("bass", at(i, b), reese(kk if kk >= 28 else kk + 12, round(d * q, 3), 1, 1 + .1 * part, round((i * .2) % 1, 2)))
 			if i % 2 == 0:
 				ch = tuple(notes(stabs[(i // 2) % 6]))
 				mx.add("braam", at(i), braam(ch, round(2.2 * q, 3), 1, i % 4), .95)
 				mx.add("crash", at(i), crash(.7, 2.4, i), .8 if i else 0)
-				if i:
+				if i and not thin:
 					mx.hit(at(i), "cut", .75, "Brass stab on the downbeat")
-				mx.add("braam", at(i + 1, 1.5), braam(ch, round(.45 * q, 3), .9, 5), .7)
-				mx.add("braam", at(i + 1, 2.25), braam(ch, round(.45 * q, 3), .9, 6), .6)
-				mx.hit(at(i + 1, 1.5), "accent", .5, "Off-beat double stab, first of two")
+				if not thin and i + 1 < n:
+					mx.add("braam", at(i + 1, 1.5), braam(ch, round(.45 * q, 3), .9, 5), .7)
+					mx.add("braam", at(i + 1, 2.25), braam(ch, round(.45 * q, 3), .9, 6), .6)
+					mx.hit(at(i + 1, 1.5), "accent", .5, "Off-beat double stab, first of two")
 			for x, vv, p in ((2.5, .6, .5), (3.75, .45, -.6)) if i % 2 else ((1.75, .5, -.5),):
 				mx.add("metal", at(i, x), metal(vv, (330, 415, 277)[i % 3], .8, i % 5), .8, p)
 			if part >= 1:
@@ -283,8 +298,8 @@ class Score:
 			if part == 2:
 				v = notes(("D3 A3 D4 F4", "D3 A3 D4 G#4", "Eb3 Bb3 Eb4 G4", "E3 A3 C#4 G4")[i % 4])
 				for s in range(16):
-					mx.add("spic", at(i, s / 4), spic(v[(0, 1, 2, 3, 2, 1, 3, 1)[s % 8]] + 12, .95 if s % 3 == 0 else .55), .8)
-				for x in (0, .75, 1.5, 2.5, 3):
+					mx.add("spic", at(i, s / 4), spic(v[(0, 1, 2, 3, 2, 1, 3, 1)[s % 8]] + 12, .95 if s % 3 == 0 else .55), .45 if thin else .8)
+				for x in () if thin else (0, .75, 1.5, 2.5, 3):
 					mx.add("taiko", at(i, x), taiko(.8, 64, .4, int(x * 2)), .6)
 		self.swell(at(n), 1.2, .6, 5)
 
@@ -393,7 +408,7 @@ class Score:
 					mx.add("arp2", at(i, s / 4), pluck(v[(0, 2, 1, 3)[s // 2 % 4]] + 24, .85, .8), .85, .65 * (-1) ** (s // 2))
 				if closing:
 					w = (i - (n - 2)) / 2 + s / 32
-					mx.add("snare", at(i, s / 4), snare(.9, 190 + 30 * w, .09, .8, s % 3), .2 + .6 * w)
+					mx.add("snare", at(i, s / 4), snare(.9, 165 + 20 * w, .14, .35, (s * 5 + i) % 7), (.18 + .5 * w) * hand(s, i + 50))
 			for s in range(8):
 				mx.add("bass", at(i, s / 2), reese(root + (12 if s in (3, 6) and second else 0), round(.44 * q, 3), 1, 1.1 if second else .85, round((s / 8 + i * .1) % 1, 1)))
 			if i % 2 == 0:
@@ -403,13 +418,13 @@ class Score:
 					mx.add("strings", at(i), strings(k, d, 1, 1.2, .1, .3), .5)
 				mel = bar_of(DOME, j)
 				self.tune("brass", at, i, mel, brass, 2, up, 1, 1.45, bright=1.5, rel=.25)
-				self.tune("brass", at, i, mel, brass, 2, up - 12, 1, .8, bright=1.3, rel=.25)
+				self.tune("brass", at, i, mel, brass, 2, up - 12, 1, .5, bright=1.3, rel=.25)
 				self.tune("choir", at, i, mel, choir, 2, up + 12, 1, .8, vow="ah", att=.06, rel=.3)
 				self.tune("strings", at, i, COUNTER[j], strings, 2, up + 12, 1, .8, bright=1.3, att=.1, rel=.3)
 				if second:
 					self.tune("brass", at, i, mel, brass, 2, up + 12, .85, .7, bright=1.2, rel=.2)
 				lead += [(at(i, b * 2) - at(0), at(i, (b + d2) * 2) - at(i, b * 2), m(k) + up + 12, .9) for b, d2, k in COUNTER[j]]
-				mx.add("braam", at(i), braam((root, root + 12, root + 19), round(3 * q, 3), .9, j), .6)
+				mx.add("braam", at(i), braam((root, root + 12, root + 19), round(3 * q, 3), .9, j), .45)
 				mx.add("crash", at(i), crash(1, 3, i))
 				if i == n - 8:
 					mx.add("boom", at(i), boom(1.1, 30, 120, 3, 5))
@@ -417,7 +432,7 @@ class Score:
 				elif i:
 					mx.hit(at(i), "cut", .8, "Theme chord change")
 		mx.add("lead", at(0), line(lead, .06, 16, 1.1), .6)
-		mx.add("riser", at(n - 4), riser(at(n) - at(n - 4) - .04, 1.1, 250, 9500, 9, 53))
+		mx.add("riser", at(n - 4), riser(at(n) - at(n - 4) - .04, .8, 250, 7500, 9, 53))
 		mx.hit(at(n - 2), "accent", .8, "Final roll: fastest cutting")
 
 	def title(self):
