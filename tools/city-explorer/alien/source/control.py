@@ -458,6 +458,8 @@ def top(out, sheet):
         flat = np.stack([r * np.cos(a), r * np.sin(a)], -1)
         middle = (flat[1:, 1:] + flat[1:, :-1] + flat[:-1, 1:] + flat[:-1, :-1]) / 4
         keep = np.ones(middle.shape[:2], bool)
+        b = (np.arange(sides) + .5) * TAU / sides
+        halves = np.stack([np.cos(b), np.sin(b)], 1) * (shares[-1] * rim(b))[:, None]  # corners of the next, finer ring
         for pit in list(left):
             x, y, size = pit
             way, share = math.atan2(y, x) % TAU, math.hypot(x, y) / rim(np.array(math.atan2(y, x)))
@@ -472,17 +474,14 @@ def top(out, sheet):
             if not keep[j:j + high, columns].all():
                 raise ValueError(f"The hole at {x}, {y} meets another")
             keep[j:j + high, columns] = False
-            loop = [(j, i + n) for n in range(wide)] + [(j + n, i + wide) for n in range(high)] + [(j + high, i + wide - n) for n in range(wide)] + [(j + high - n, i) for n in range(high)]
-            hole(out, sheet, color, np.array([flat[b, c % sides] for b, c in loop]), pit)
+            loop = [(j, i + n) for n in range(wide)] + [(j + n, i + wide) for n in range(high)] + [(j + high, i + wide - n) for n in np.arange(0, wide, .5 if k < 2 and j + high == len(middle) else 1)] + [(j + high - n, i) for n in range(high)]
+            corners = np.array([flat[b, int(c) % sides] if c % 1 == 0 else halves[math.floor(c) % sides] for b, c in loop])
+            hole(out, sheet, color, corners, np.append(0, np.cumsum(np.abs(np.diff(loop, axis=0)).sum(1))) / (2 * (wide + high)), pit)
         first = sheet.place(sides, 12, [12] * len(middle), lambda u, v: color(between(flat, u, v)))
-        finer = None
-        if k < 2:
-            b = (np.arange(sides) + .5) * TAU / sides
-            finer = lift(np.stack([np.cos(b), np.sin(b)], 1) * (shares[-1] * rim(b))[:, None])
         raised, centers = lift(flat), lift(middle)
         if k == 2:  # flat cells at the edge catch the light evenly
             centers[-1] = (raised[-1, 1:] + raised[-1, :-1] + raised[-2, 1:] + raised[-2, :-1]) / 4
-        out.grid(raised, first, 12, [12] * len(middle), UP, centers, keep, False if finer is None else finer)
+        out.grid(raised, first, 12, [12] * len(middle), UP, centers, keep, lift(halves) if k < 2 else False)
         if k == 0:
             hub = np.stack([flat[0] * 0, flat[0]])
             first = sheet.place(sides, 4, [4], lambda u, v: color(between(hub, u, v)))[0]
@@ -494,12 +493,13 @@ def top(out, sheet):
         raise ValueError(f"No room for the holes {left}")
 
 
-def hole(out, sheet, color, loop, pit):
-    """Fill the loop with rings round a breathing hole."""
+def hole(out, sheet, color, loop, shares, pit):
+    """Fill the loop with rings round a breathing hole. shares says how far
+    along the loop each corner is."""
     x, y, size = pit
     way = np.unwrap(slit(loop[:, 0], loop[:, 1], pit)[1])
     turn = math.atan2(y, x)
-    even = way[0] + np.arange(len(loop)) * math.copysign(TAU / len(loop), way[-1] - way[0])
+    even = way[0] + shares * math.copysign(TAU, way[-1] - way[0])
     way = way * .5 + (even + np.mean(way - even)) * .5
     c, s = math.cos(turn), math.sin(turn)
     oval = lambda r: np.stack([x + r * (.82 * np.sin(way) * c - 1.22 * np.cos(way) * s), y + r * (.82 * np.sin(way) * s + 1.22 * np.cos(way) * c)], 1)
