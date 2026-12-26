@@ -210,7 +210,7 @@ def column(shape, end, foot, radius, faces, ends, rnd, joint):
     end += [rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), rnd.uniform(-0.6, 0.3)]
     radius *= rnd.uniform(0.95, 1.04)
     way = end - foot
-    foot -= way * (foot[2] + 1.6) / way[2]  # below the lowest rock
+    foot -= way * (foot[2] + 5.5) / way[2]  # below the lowest rock, at the brink of a cliff
     way /= np.linalg.norm(way)
     a = np.array((1, 0, 0)) - way * way[0]
     a /= np.linalg.norm(a)
