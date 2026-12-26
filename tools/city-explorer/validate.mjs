@@ -402,7 +402,7 @@ for(const offset of [steel.w,steel.h*atlasWidth]){
  assert(changes>160,'repeating terminal wall');
 }
 // The white hall, 268, and the gold ziggurat, 280, have another front than back, as in the original.
-for(const [t,num,rotation] of [[889,10,1],[417,1,1],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,2],[782,2,2],[652,3,0],[268,2,0],[280,2,0]]){
+for(const [t,num,rotation] of [[889,10,1],[417,1,2],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,2],[782,2,2],[652,3,0],[268,2,0],[280,2,0]]){
  const pieces=[...architecture].filter(p=>layout[p]===t);
  if(pieces.length!==num)throw Error(t+' count '+pieces.length);
  for(const p of pieces){

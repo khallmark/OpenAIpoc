@@ -1023,50 +1023,88 @@ def house(tall):
 
 def gold_spire():
     m = Landmark("gold-spire")
-    profile = [(0, 22), (55, 22), (58, 21), (60, 20), (61, 27), (65, 27), (106, 23), (111, 22), (112, 20)]
+
+    def section(r):
+        # Four round pillars with a flat panel between each pair. The groove on the far side
+        # of a panel, seen from the front or the back, is wide and holds a pipe.
+        loop = []
+        for k in range(4):
+            s = 1 if k % 2 else -1
+            steps = [(.45, 0), (.45, 5), (.16, 5), (.16, 1.5), (-.38, 1.5), (-.38, 4), (-.45, 4), (-.45, 0)]
+            for t, depth in steps if s < 0 else [(-t, d) for t, d in steps[::-1]]:
+                loop.append((*turn(r-depth, -t*r, k), "deep" if depth > 3 else k))
+            for j in range(1, 8):
+                a = j*pi/16
+                loop.append((*turn(r*(.45+.55*cos(a)), r*(.45+.55*sin(a)), k), "round"))
+        return loop
+
+    def skin(a, b, z, c, d, Z):
+        # Lay the speckled gold on from the front, and turned round from the back. Where a face
+        # is edge on, use a plain part of a pillar.
+        n = (b[1]-a[1], a[0]-b[0])
+        facing = (n[0]+n[1])/max(hypot(*n), .001)
+        low = 62 if z >= 62 else 0
+
+        def plain(x, y, h):
+            return 58+max(-4, min(4, (x+y)/6)), 104-(h-low)*.7
+
+        if "deep" in (a[2], b[2]) and a[2] != "round" and b[2] != "round":
+            paint = 75
+        elif abs(facing) > .5:
+            paint = facade(64, 160, copysign(1, facing))
+        else:
+            paint = "view", plain
+        m.quad((*a[:2], z), (*b[:2], z), (*d[:2], Z), (*c[:2], Z), paint)
+
+    def ring(loop, i):
+        return loop[i % len(loop)]
+
+    for rows in ([(0, 22.3), (56, 22.3), (58.5, 21.6), (59.5, 20)], [(62, 25.5), (63.5, 27.2), (124.5, 22.4), (126.5, 21.6), (127, 20)]):
+        for (z, r), (Z, R) in pairwise(rows):
+            low, high = section(r), section(R)
+            for i in range(len(low)):
+                skin(ring(low, i), ring(low, i+1), z, ring(high, i), ring(high, i+1), Z)
+        # The yellow caps, and the dark underside of the upper half.
+        for z, r, ink in ((rows[0][0], rows[0][1], 75), (rows[-1][0], rows[-1][1], 139)):
+            loop = section(r)
+            hole = 14.5 if z == 127 else 0
+            for i in range(len(loop)):
+                a, b = ring(loop, i), ring(loop, i+1)
+                c, d = [(x*hole/hypot(x, y), y*hole/hypot(x, y)) for x, y, _ in (a, b)]
+                m.quad((*a[:2], z), (*b[:2], z), (*d, z), (*c, z), ink)
+                if hole:
+                    m.quad((*c, z), (*d, z), (d[0]*.6, d[1]*.6, 119), (c[0]*.6, c[1]*.6, 119), 225 if c[1] < c[0] else 227)
+                    m.quad((c[0]*.6, c[1]*.6, 119), (d[0]*.6, d[1]*.6, 119), (0, 0, 118), (0, 0, 118), 228)
+    m.course(0, 0, 14, 59, 0, 0, 14, 63, 75)
+
     for k in range(4):
-        def p(x, y, z):
-            return *turn(x, y, k), z
+        s = 1 if k % 2 else -1
 
-        def skin(x, y, h):
-            u, v = turn(x, y, -k)
-            return 64+min(25, max(-25, (u-v)*.88)), min(162, max(54, 169+(u+v)/2-h))
+        def at(t, r, z):
+            return *turn(r, s*t, k), z
 
-        def corner(r, z, j):
-            a = j*pi/16
-            return p(r*(.51+.49*cos(a)), r*(.51+.49*sin(a)), z)
-
-        for (z, r), (Z, R) in pairwise(profile):
-            for j in range(8):
-                light = (.87+.13*sin(j*pi/8)) * (1, .94, .89, .93)[k]
-                color = 69 if Z >= 111 else 74 if Z == 61 else ("view", skin)
-                m.quad(corner(r, z, j), corner(r, z, j+1), corner(R, Z, j+1), corner(R, Z, j), color, light)
-                if Z == 112:
-                    m.quad((0, 0, Z), corner(R, Z, j), corner(R, Z, j+1), (0, 0, Z), 68)
-            for s in (-1, 1):
-                def panel(x, y, h):
-                    return 64+s*(16-min(abs(x), abs(y))*.8), min(160, max(54, 166-h))
-
-                m.quad(p(r, 0, z), p(r, .51*r*s, z), p(R, .51*R*s, Z), p(R, 0, Z), 69 if Z > 106 else ("view", panel), .94)
-                m.quad(p(r+.3, 0, z), p(r+.3, 1.2*s, z), p(R+.3, 1.2*s, Z), p(R+.3, 0, Z), 108 if s < 0 else 106)
-                if Z == 112:
-                    m.quad((0, 0, Z), p(R, 0, Z), p(R, .51*R*s, Z), (0, 0, Z), 68)
+        normal = (*turn(1, 0, k), 0)
+        green = (105, 107, 108, 109, 108, 107)
+        m.tube([at(5.4, 19.6, 0), at(5.4, 19.6, 53), at(4.4, 20.2, 55.6), at(1, 21, 57)], .9, green, normal)
+        m.tube([at(0, 26, 64), at(4, 25, 64), at(5.8, 23.6, 66), at(5.2, 19.8, 119), at(4.6, 18.8, 124), at(3, 17, 127.4),
+                at(2, 14, 127.4)], .9, green, normal)
 
         def leaf(i, j):
             a, b = i/10, j*pi/6
-            w = 8*sin(pi*a)
-            return p(26*a, w*cos(b), 110+17*a+w*.72*sin(b))
+            w = sin(pi*a**.85)**.75
+            return *turn(27*a, 8.5*w*cos(b), k), 119+20*a+(9 if sin(b) > 0 else 6)*w*sin(b)
 
         for i in range(10):
-            for j, color in enumerate((108, 106, 104, 105, 106, 107, 108, 109, 110, 110, 109, 108)):
-                m.quad(leaf(i, j), leaf(i+1, j), leaf(i+1, j+1), leaf(i, j+1), color, (1, 1.05, .89, .95)[k])
-    m.course(0, 0, 12, 0, 0, 0, 12, 112, 73, 68)
+            for j in range(12):
+                shine = sin((j+.5)*pi/6)+.35*cos((j+.5)*pi/6)*(1 if k in (0, 1) else -1)
+                ink = 103 if shine > 1 and 3 < i < 8 else round(107-2.2*shine)
+                m.quad(leaf(i, j), leaf(i+1, j), leaf(i+1, j+1), leaf(i, j+1), ink)
     return m
 
 
 def podium():
     m = Landmark("podium")
-    m.rings(0, 0, [(39, 0), (39, 3, 74), (38, 3, 70), (38, 14, 72), (36, 16, 68), (0, 16, 69)])
+    m.rings(0, 0, [(37, 0), (37, 2, 141), (38, 3, 143), (38.5, 13, 142), (40, 14.5, 140), (39.5, 16, 138), (0, 16, 139)])
     yield m
     # Each glazed wing and its neighbouring fin can be missing independently.
     for k in range(4):
@@ -1074,27 +1112,33 @@ def podium():
 
         def point(i, j):
             a, b = i*pi/20, j*pi/24
-            return *turn(27*cos(a), 34+13*sin(a)*cos(b), k), 21*sin(a)*sin(b)
+            return *turn(28*cos(a), 34+14*sin(a)*cos(b), k), 23*sin(a)*sin(b)
 
         for i in range(20):
             for j in range(24):
-                shine = hypot((i-9)/10, (j-7)/9)
-                c = 224+floor(shine*4+.5) if k in (0, 3) else 227+floor(shine*2)
-                m.quad(point(i, j), point(i+1, j), point(i+1, j+1), point(i, j+1), min(229, c))
+                a, b = (i+.5)*pi/20, (j+.5)*pi/24
+                x, y = turn(cos(a)/28, sin(a)*cos(b)/14, k)
+                n = x, y, sin(a)*sin(b)/23
+                shine = (-.35*n[0]+.5*n[1]+.79*n[2])/hypot(*n)
+                ink = 224 if shine > .95 else 225 if shine > .84 else 226 if shine > .68 else 227 if shine > .42 else 228 if shine > .05 else 229
+                m.quad(point(i, j), point(i+1, j), point(i+1, j+1), point(i, j+1), ink)
         yield m
         for rise in (30, 42):
             m = Landmark(f"podium-fin-{k}-{rise}")
+            # The two at the sides stand closer to the tower.
+            middle = 32 if k % 2 else 48
 
-            def edge(i, s):
+            def edge(i, r, s):
                 a = i*pi/24
-                u, v = 41+14*cos(a), s*2
-                return *turn(u+v, u-v, k), rise*sin(a)
+                u, v = middle+r*cos(a), s
+                return *turn(u+v, u-v, k), (rise+3+(r-6.5)*2)*sin(a)
 
             for i in range(24):
                 for s in (-1, 1):
-                    a, b = edge(i, s), edge(i+1, s)
-                    m.quad((*a[:2], 0), (*b[:2], 0), b, a, 107)
-                m.quad(edge(i, -1), edge(i+1, -1), edge(i+1, 1), edge(i, 1), 105)
+                    a, b = edge(i, 5.5, s), edge(i+1, 5.5, s)
+                    m.quad((*a[:2], 0), (*b[:2], 0), b, a, 109)
+                    m.quad(a, b, edge(i+1, 6.5, s), edge(i, 6.5, s), 106)
+                m.quad(edge(i, 6.5, -1), edge(i+1, 6.5, -1), edge(i+1, 6.5, 1), edge(i, 6.5, 1), 105)
             yield m
 
 
