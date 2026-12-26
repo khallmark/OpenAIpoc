@@ -589,3 +589,43 @@ def test_an_armed_attack_is_cancelled_before_a_building_is_clicked():
     with patch.object(oa_play.time, "sleep"), patch.object(oa_play, "return_to_city"):
         oa_play.crew_transport(d)
     assert ("click 400 300 right", False) in seen
+
+
+def test_a_soldier_is_selected_even_when_alone_in_his_squad():
+    # BattleView::orderSelect: a click on the only soldier selected clears the selection.
+    squads = {0: ["A", "B"], 1: ["C"]}
+    selected, held, target = [], set(), None
+    def send(command):
+        verb, _, what = command.partition(" ")
+        if what.startswith("SQUAD_"):
+            selected[:] = squads[int(what.split("_")[1]) - 1]
+        elif verb in ("keydown", "keyup"):
+            (held.add if verb == "keydown" else held.discard)(what)
+        return "OK"
+    def click(x, y, button="left"):
+        if "Left Ctrl" in held and button == "right":
+            selected[:] = [u for u in selected if u != target]
+        else:
+            selected[:] = [] if selected == [target] else [target]
+    d = Mock()
+    d.h.send.side_effect, d.h.click_xy.side_effect = send, click
+    commander = oa_command.Commander(d, "raid_aliens", 3)
+    commander.manned = {0: 2, 1: 1}
+    with patch.object(commander, "centre", return_value=(5, 5)), patch.object(oa_command.time, "sleep"):
+        for target, squad in (("A", 0), ("B", 0), ("C", 1), ("C", 1)):
+            commander.select({"id": target, "squad": squad, "at": (1, 1, 0)})
+            assert selected == [target]
+
+
+def test_a_raid_with_nothing_left_to_break_objectives_leaves():
+    soldier = {"hp": 40, "max": 40, "gun": "AEQUIPMENTTYPE_MEGAPOL_LASER_SNIPER_GUN", "rounds": 9}
+    charge = {**soldier, "nades": "AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE~1"}
+    launcher = {**soldier, "gun": oa_command.LAUNCHERS[0], "rounds": 1}
+    hard, soft = (1, 1, 0, oa_command.SOFT_TILE + 1), (2, 2, 0, oa_command.SOFT_TILE)
+    assert oa_command.spent(14, [soldier] * 3, [hard])
+    assert not oa_command.spent(14, [soldier, charge], [hard])
+    assert not oa_command.spent(14, [soldier, launcher], [hard])
+    assert oa_command.spent(14, [soldier, {**launcher, "rounds": 0, "clips": 0}], [hard])
+    assert not oa_command.spent(14, [soldier] * 3, [hard, soft])
+    assert not oa_command.spent(14, [soldier] * 3, []), "objectives may still be unseen"
+    assert not oa_command.spent(14, [soldier] * 7, [hard])

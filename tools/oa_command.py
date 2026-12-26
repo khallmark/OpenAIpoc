@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import re
 import time
+from collections import Counter
 
 TICKS_PER_SECOND = 144
 SLICE = TICKS_PER_SECOND // 2
@@ -78,6 +79,14 @@ def can_fight(unit: dict) -> bool:
         and unit.get("control", 1) == 1
 
 
+def spent(started: int, squad: list[dict], tiles: list[tuple]) -> bool:
+    """Half the raid is gone and nobody left can break an objective tile that has been seen."""
+    fit = [u for u in squad if u["hp"] * 2 > u["max"]]
+    return bool(tiles) and len(fit) * 2 < started and all(t[3] > SOFT_TILE for t in tiles) \
+        and not any(set(grenades(u)) & set(BREAKERS) or (u.get("gun") in LAUNCHERS and can_fight(u))
+                    for u in squad)
+
+
 class Commander:
     """One battle. step() returns None while it goes on, or the reason control should return."""
 
@@ -89,6 +98,7 @@ class Commander:
         self.last_contact = -10 ** 9
         self.now = 0
         self.t0 = None
+        self.manned: dict[int, int] = {}      # squad -> soldiers still up in it
         self.legs: dict[int, tuple] = {}      # group -> (tile, ordered at)
         self.visited: dict[tuple, int] = {}   # ground cell -> when a soldier was last near it
         self.barred: dict[tuple, int] = {}    # ground cell -> not worth another try before this
@@ -140,10 +150,16 @@ class Commander:
         return self.h.send(f"control {control}").startswith("OK")
 
     def select(self, unit: dict) -> None:
-        """Select exactly this soldier: Ctrl+right clears him, a plain click on him selects."""
+        """Select exactly this soldier: pick his squad, then click him.
+
+        Clicking the only soldier selected clears the selection, so the last one left in a squad
+        is taken out of it first.
+        """
         squad = int(unit.get("squad", 0))
         self.press(f"SQUAD_{squad + 1}_OVERLAY")
         x, y = self.centre(unit["at"])
+        if self.manned.get(squad, 0) < 2:
+            self.with_keys(["Left Ctrl"], lambda: self.h.click_xy(x, y, button="right"))
         self.h.click_xy(x, y)
 
     def with_keys(self, keys, action) -> None:
@@ -214,6 +230,7 @@ class Commander:
         if unit.get("left") != item:
             self.press("BUTTON_INVENTORY")
             if not self.until("AEquipScreen"):
+                self.d.say(f"  [command] {unit['id']} could not open his inventory")
                 return None
             reply = self.h.send(f"action aequip_hand {item}")
             self.press("BUTTON_OK")
@@ -280,6 +297,7 @@ class Commander:
         if "mine" not in view:
             return "no-battle"
         squad, foes = parse_units(view["mine"]), parse_units(view["foes"])
+        self.manned = Counter(int(u.get("squad", 0)) for u in squad)
         if self.t0 is None:
             reply = self.gs("fence 1")
             self.now = int(reply.get("ticks", 0))
@@ -317,6 +335,10 @@ class Commander:
                 self.want_out = True
                 return None
             tiles = parse_tiles(self.gs("battle_objectives").get("at"))
+            if spent(self.started, squad, tiles):
+                self.d.say(f"  [command] {len(squad)} left and nothing to break the rest with")
+                self.want_out = True
+                return None
             busy = self.shoot_objectives(squad, foes, tiles)
             sapper = self.break_objectives([u for u in squad if u["id"] not in busy], foes,
                                            [t for t in tiles if t[3] > SOFT_TILE])
