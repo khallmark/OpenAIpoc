@@ -12,6 +12,8 @@
 #include "framework/configfile.h"
 #include "framework/framework.h"
 #include "game/state/battle/battle.h"
+#include "game/state/battle/battledoor.h"
+#include "game/state/battle/battlemappart.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
@@ -377,6 +379,77 @@ static bool test_defenders_are_whoever_is_there()
 	return true;
 }
 
+// UFO2P.EXE file 0x115950: $50 for each broken part, from the building's owner or, for a base
+// that was held, from X-COM. The owner also blames X-COM once more than 50 parts are broken.
+static bool test_broken_parts_are_billed()
+{
+	auto &state = *g_state;
+	auto player = state.getPlayer();
+	StateRef<Base> base{&state, state.player_bases.begin()->first};
+	StateRef<Building> site;
+	for (auto &b : base->building->city->buildings)
+	{
+		if (b->owner.id == "ORG_MEGAPOL" && b->battle_map)
+		{
+			site = b;
+			break;
+		}
+	}
+	TEST_REQUIRE((bool)site, "no Megapol building");
+	auto owner = site->owner;
+
+	const auto fight = [&](StateRef<Building> place, bool won, int parts)
+	{
+		std::list<StateRef<Agent>> agents;
+		if (place == site)
+		{
+			agents.push_back(
+			    state.agent_generator.createAgent(state, player, AgentType::Role::Soldier));
+			agents.back()->homeBuilding = base->building;
+			agents.back()->city = place->city;
+			agents.back()->enterBuilding(state, place);
+		}
+		const std::map<StateRef<AgentType>, int> aliens = {{{&state, "AGENTTYPE_ANTHROPOD"}, 1}};
+		const int none = 0;
+		Battle::beginBattle(state, false, state.getAliens(), agents, &aliens, &none, &none, {},
+		                    place);
+		Battle::enterBattle(state);
+		int broken = 0;
+		for (const auto &part : std::list<sp<BattleMapPart>>(state.current_battle->map_parts))
+		{
+			if (broken < parts && part->isAlive() && !part->door)
+			{
+				part->die(state);
+				broken++;
+			}
+		}
+		state.current_battle->playerWon = won;
+		Battle::finishBattle(state);
+		Battle::exitBattle(state);
+		return broken;
+	};
+	struct Case
+	{
+		int parts;
+		float blame;
+	};
+	for (const auto &c : {Case{50, 0}, Case{69, 0}, Case{150, 5}, Case{250, 10}, Case{350, 12}})
+	{
+		owner->current_relations[player] = 50.0f;
+		const int balance = owner->balance;
+		TEST_REQUIRE(fight(site, false, c.parts) == c.parts, "too few parts to break");
+		TEST_CHECK(owner->balance == balance - 50 * c.parts, "{0} parts cost {1} {2}", c.parts,
+		           owner.id, balance - owner->balance);
+		TEST_CHECK(owner->getRelationTo(player) == 50.0f - c.blame, "{0} parts: relation {1}",
+		           c.parts, owner->getRelationTo(player));
+	}
+	const int funds = player->balance;
+	TEST_REQUIRE(fight(base->building, true, 30) == 30 && base->building->base, "the base fell");
+	TEST_CHECK(player->balance == funds - 1500, "repairs after holding the base cost {0}",
+	           funds - player->balance);
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -405,6 +478,7 @@ int main(int argc, char **argv)
 
 	const int rc = runTestSuite({
 	    {"defenders_are_whoever_is_there", test_defenders_are_whoever_is_there},
+	    {"broken_parts_are_billed", test_broken_parts_are_billed},
 	    {"second_base_takes_everyone_in", test_second_base_takes_everyone_in},
 	    {"base_die_with_occupants", test_base_die_with_occupants},
 	});

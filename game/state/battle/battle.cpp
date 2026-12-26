@@ -3641,6 +3641,33 @@ void Battle::exitBattle(GameState &state)
 		}
 	}
 
+	// UFO2P.EXE file 0x115950: broken parts are paid for by whoever owns the building, and the
+	// owner blames X-COM for them, whether the mission succeeded or not
+	const int brokenParts = state.current_battle->brokenParts;
+	constexpr int REPAIR_COST = 50;
+	if (state.current_battle->mission_type == Battle::MissionType::AlienExtermination ||
+	    state.current_battle->mission_type == Battle::MissionType::RaidHumans)
+	{
+		auto owner = state.current_battle->mission_location_building->owner;
+		if (owner != state.getPlayer())
+		{
+			owner->balance -= REPAIR_COST * brokenParts;
+			int blame = 0;
+			if (brokenParts > 250)
+			{
+				blame = std::min(50, 10 + (brokenParts - 250) / 50);
+			}
+			else if (brokenParts > 50)
+			{
+				blame = (brokenParts - 50) / 20;
+			}
+			if (blame > 0)
+			{
+				owner->adjustRelationTo(state, state.getPlayer(), -blame, true);
+			}
+		}
+	}
+
 	// Event and result
 	// FIXME: IS there a better way to pass events? They get cleared if we just pushEvent() them!
 	bool victory = false;
@@ -3697,6 +3724,7 @@ void Battle::exitBattle(GameState &state)
 			if (state.current_battle->playerWon)
 			{
 				state.eventFromBattle = GameEventType::MissionCompletedBase;
+				state.getPlayer()->balance -= REPAIR_COST * brokenParts;
 				state.missionLocationBattleBuilding =
 				    state.current_battle->mission_location_building;
 			}
