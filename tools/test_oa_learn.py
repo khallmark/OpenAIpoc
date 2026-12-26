@@ -359,7 +359,7 @@ def test_infil_speed_is_the_clock_speed_while_buildings_await_a_sweep():
     for gene, expect in ((None, 3), (5, 5), (4, 4)):
         m, _ = turn({} if gene is None else {"infil_speed": gene}, data, alerted=["B"])
         speeds = [c.args[1] for c in m["set_speed"].call_args_list]
-        assert speeds == [expect], (gene, speeds)
+        assert speeds == [0, expect], (gene, speeds)  # orders are given paused
 
 
 def test_min_lab_skill_gates_scientist_hiring():
