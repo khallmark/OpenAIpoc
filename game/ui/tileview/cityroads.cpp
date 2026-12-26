@@ -29,6 +29,7 @@ void Builder::roads()
 	{
 		bool deck = kind == Kind::Deck;
 		auto sheetData = sheet(deck ? 48 : 144, deck ? 104 : 144);
+		scene.prints.back().picture = Street;
 		auto weathered = [&](int x, int y) { return sprite(178, 32 + x - y, 16 + (x + y) / 2); };
 		auto sidewalk = [&](double s, double d)
 		{

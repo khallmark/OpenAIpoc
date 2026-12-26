@@ -127,6 +127,7 @@ void pave(CityMesh &mesh, std::vector<int> &owner)
 					    c == 22 || c == 24 ? c + 1 : c;
 				}
 			const City3D::Sheet sheet{left, top, width, height};
+			mesh.scene.prints.push_back({sheet, t});
 			floor = City3D::authored("ground-cover", {{"ground", [&](double u, double v)
 			                                           { return sheet(u + 1, v + 1); }}});
 			for (auto &quad : floor->quads)

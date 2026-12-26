@@ -17,6 +17,7 @@ void Builder::vegetation()
 {
 	// The paint of city-plants.glb: the four park floors and the crowns, side by side.
 	const auto plants = sheet(160, 240);
+	scene.prints.back().picture = Plants;
 	const Pictures pictures{
 	    {"plants", [&](double u, double v) { return UV{plants.x + u, plants.y + v}; }}};
 	// The crowns of relatively unobstructed trees in the art. The GLB counts on their order.
