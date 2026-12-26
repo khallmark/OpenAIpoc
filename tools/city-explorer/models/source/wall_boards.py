@@ -121,9 +121,10 @@ def bar(m, y0, y1, h0, h1, x0, x1, mat, runs_on=""):
             face(m, [back[i], back[j], front[j], front[i]], mat)
 
 
-def notice(name, look, wide, low, high, sheets):
+def notice(name, look, wide, low, high, sheets, over=0):
     """A framed board with a name rail on top. sheets: left, bottom, width and
-    height in units from the panel's lower left corner, the paper's color, what is on it."""
+    height in units from the panel's lower left corner, the paper's color, what is on it.
+    The top rail runs back over the wall by `over`, where the wall's top has board paint."""
 
     def build():
         frame, edge, strip, letters, ground, ink = look
@@ -155,6 +156,9 @@ def notice(name, look, wide, low, high, sheets):
         m = Mesh("board")
         bar(m, y0, y1, low, sill, 0, 1.3, wood)
         bar(m, y0, y1, rail, high, 0, 1.3, wood)
+        if over:
+            bar(m, y0, y1, 19.9, high, -over, 0, wood)
+            face(m, [(-over, y1, z(19.9)), (-over, y0, z(19.9)), (-over, y0, z(high)), (-over, y1, z(high))], wood)
         for a, b in ((y0, y0 + 1.3), (y1 - 1.3, y1)):
             bar(m, a, b, sill, rail, 0, 1.15, wood)
         face(m, [(0.4, y0 + 1.3, z(sill)), (0.4, y1 - 1.3, z(sill)), (0.4, y1 - 1.3, z(rail)), (0.4, y0 + 1.3, z(rail))], print_)
@@ -248,16 +252,16 @@ def police(a, b, c):
 
 
 def school(a, b, c):
-    return [(0.7, 2.6, 4.2, 5, b, "photo"), (5.6, 3.8, 3.6, 3.6, c, "title"), (6.2, 0.5, 2.8, 2.7, b, ""), (9.8, 1, 5, 4.4, a, "title"),
-            (10.3, 5.8, 4, 2.3, c, ""), (15.5, 3.2, 3.8, 4.8, c, "")]
+    return [(1.2, 2.6, 4.2, 5, b, "photo"), (6.2, 3.8, 3.6, 3.6, c, "title"), (6.8, 0.5, 2.8, 2.7, b, ""), (10.4, 1, 5, 4.4, a, "title"),
+            (10.9, 5.8, 4, 2.3, c, ""), (16.3, 3.2, 3.8, 4.8, c, "")]
 
 
 GUESSES = ["what is written: the sprites only hint at it", "sides away from the camera"]
 MODELS = {
     "wall-board-notice-police": prop(notice("wall-board-notice-police", POLICE, 23.4, 8.6, 19.3, police(WHITE, GREY, CREAM)), ["02R24"], GUESSES),
     "wall-board-notice-police-shade": prop(notice("wall-board-notice-police-shade", POLICE_SHADE, 23.4, 8.6, 19.3, police(ASH, DIM, TAN)), ["02L22"], GUESSES),
-    "wall-board-notice-school": prop(notice("wall-board-notice-school", SCHOOL, 22.6, 11.1, 19.9, school(WHITE, GREY, CREAM)), ["04R10"], GUESSES),
-    "wall-board-notice-school-shade": prop(notice("wall-board-notice-school-shade", SCHOOL_SHADE, 22.6, 11.1, 19.9, school(ASH, DIM, TAN)), ["04L8"], GUESSES),
+    "wall-board-notice-school": prop(notice("wall-board-notice-school", SCHOOL, 23.9, 11.1, 20.15, school(WHITE, GREY, CREAM), 3), ["04R10"], GUESSES),
+    "wall-board-notice-school-shade": prop(notice("wall-board-notice-school-shade", SCHOOL_SHADE, 23.9, 11.1, 20.15, school(ASH, DIM, TAN), 3), ["04L8"], GUESSES),
     "wall-board-door": prop(door_board("wall-board-door"), ["02L4"], ["cork: the sprite shows a plain brown panel"]),
     "wall-board-chalk-left": prop(blackboard("wall-board-chalk-left", "left"), ["04L26", "04R28"], GUESSES),
     "wall-board-chalk-right": prop(blackboard("wall-board-chalk-right", "right"), ["04L27", "04R29"], GUESSES),
