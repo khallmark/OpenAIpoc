@@ -22,8 +22,6 @@ Flight was compared with the first models through the web viewer's own `flightSp
 
 - Moss: no difference in 1.2 million legs.
 - Stones: of 1.6 million legs that start within 0.6 units of touching something, 10.0% are newly blocked and 5.4% newly pass, because the large stones moved.
-- No open place on a grid round the stones is cut off. A coarse search called 66 places cut off, and a finer one found a way out of each.
+- For a hull of radius 5, eight small pockets beside `stone/32/1`, `stone/32/2`, `stone/32/3` and `stone/34/1` are now sealed. The largest holds hull centers in a space of 1.88 x 2.88 x 3.12 units. A craft cannot enter a sealed pocket, so no route closes. A search in 0.5 unit steps found none for radius 17 or 21.
 
 Clicks and weapon preview shots land on the cushions, the tallest of which is 2.07 units high. In sampled shots 8% moved, by up to 1.5 units from straight above, 3.6 at 30 degrees and 7.6 at 15 degrees.
-
-Left: another orb checks the group. The native 3D game has not been run with these models.
