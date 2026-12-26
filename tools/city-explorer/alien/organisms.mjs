@@ -1,4 +1,4 @@
-// Where the organisms stand. models/organisms.glb holds their shapes.
+// Where the organisms stand. The packs in models/ hold their shapes.
 const ground = 16;
 export const isPod = id => id>=64 && id<=494;
 
