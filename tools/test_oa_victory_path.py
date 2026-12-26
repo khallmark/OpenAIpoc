@@ -231,9 +231,12 @@ def test_fighters_only_attack_what_they_can_bring_down():
     ship = ufo.format("V1", "ASSAULT_SHIP", 10, 850, 200)      # needs 650
     transporter = ufo.format("V2", "TRANSPORTER", 40, 400, 150)  # needs 250
     hurt = ufo.format("V3", "ASSAULT_SHIP", 10, 350, 200)      # needs 150
+    scout = ufo.format("V4", "SCOUT", 10, 120, 35)             # needs 85
+    probe = ufo.format("V5", "PROBE", 10, 80, 15)              # needs 65
     for ufos, fighters, target, wing in (
             ([ship], 8, None, 0), ([ship, transporter], 8, "V2", 7), ([transporter], 6, None, 0),
-            ([ship, hurt], 5, "V3", 4)):
+            ([ship, hurt], 6, None, 0), ([ship, hurt], 7, "V3", 7), ([scout], 4, "V4", 4),
+            ([probe], 3, "V5", 3)):
         d = Mock()
         d.status.return_value = oa_play.Status("CityView", 1280, 720, "")
         d.h.display_size.return_value = (1280, 720)

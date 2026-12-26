@@ -3395,6 +3395,8 @@ def chasing(d: Driver) -> int:
 # What a light fighter can be counted on to do to its target in one visit. Four bring down a Scout,
 # which takes 85. Five failed against a damaged Fast Attack Ship that needed 194.
 FIGHTER_DAMAGE = 22
+# A Transporter's wreck opens the way to the gate craft, so it is worth attacking at longer odds.
+TRANSPORTER_DAMAGE = 40
 
 
 def intercept_ufos(d: Driver) -> int:
@@ -3454,9 +3456,14 @@ def intercept_ufos(d: Driver) -> int:
 
     def damage_needed(ufo) -> int:
         return int(ufo["hp"].split("/")[0]) + int(ufo["shield"]) - int(ufo.get("crash", "0"))
+
+    def wing_needed(ufo) -> int:
+        each = TRANSPORTER_DAMAGE if "TRANSPORTER" in ufo["type"] else FIGHTER_DAMAGE
+        return -(-damage_needed(ufo) // each)
+
     # UFOs only fire back, and what misses hits the city. Six replays of a day 13 visit cost 1,168
     # points on average when four fighters attacked, and 300 when they stayed home.
-    beatable = [u for u in ufos if damage_needed(u) <= FIGHTER_DAMAGE * len(fighters)]
+    beatable = [u for u in ufos if wing_needed(u) <= len(fighters)]
     if not beatable:
         d.say(f"  [intercept] {len(fighters)} fighter(s) cannot bring down "
               f"{', '.join(sorted(u['type'].split('ALIEN_')[-1] for u in ufos))}; staying out of it")
@@ -3465,7 +3472,7 @@ def intercept_ufos(d: Driver) -> int:
 
     # Every projectile that hits a building costs 5 relation with its owner and destroying a tile
     # costs 20 (scenery.cpp:1158-1186), so send no more than the UFO needs, but never under four.
-    wing = max(4, -(-damage_needed(target) // FIGHTER_DAMAGE))
+    wing = max(4, wing_needed(target))
     fighters.sort(key=lambda f: gap(target, f))
     if not select_wing(d, [f["id"] for f in fighters[:wing]]):
         d.say("  [intercept] no fighter could be selected")
