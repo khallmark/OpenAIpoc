@@ -762,9 +762,9 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	                 BodyPart bodyPart, DamageSource source,
 	                 StateRef<BattleUnit> attacker = nullptr);
 	// Apply damage directly (after all calculations)
-	void applyDamageDirect(GameState &state, int damage, bool fatalWound,
-	                       BodyPart fatalWoundPart, int stunPower,
-	                       StateRef<BattleUnit> attacker = nullptr, bool violent = true);
+	void applyDamageDirect(GameState &state, int damage, bool fatalWound, BodyPart fatalWoundPart,
+	                       int stunPower, StateRef<BattleUnit> attacker = nullptr,
+	                       bool violent = true);
 	// Calculate chance of resisting psi-damage and apply damage to morale
 	void applyMoraleDamage(int moraleDamage, int psiAttackPower, GameState &state);
 

@@ -617,8 +617,8 @@ void BattleHazard::applyEffect(GameState &state)
 			    &state, std::static_pointer_cast<TileObjectBattleUnit>(obj)->getUnit()->id};
 			// TACP's recovered contact path raises a separate fire-intensity byte.
 			// Keep legacy direct unit damage until its decay/damage consumer is bound.
-			u->applyDamage(state, power, damageType,
-			               u->pickBlastBodyPart(state, *damageType), DamageSource::Hazard);
+			u->applyDamage(state, power, damageType, u->pickBlastBodyPart(state, *damageType),
+			               DamageSource::Hazard);
 		}
 	}
 }

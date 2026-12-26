@@ -546,8 +546,8 @@ sp<BattleUnit> makeSturdyUnit(GameState &state, const sp<Battle> &battle,
 	auto unit = makeUnit(state, battle, owner, type);
 	unit->agent->current_stats.health = health;
 	unit->agent->modified_stats.health = health;
-	for (auto part : {BodyPart::Body, BodyPart::Legs, BodyPart::Helmet, BodyPart::LeftArm,
-	                  BodyPart::RightArm})
+	for (auto part :
+	     {BodyPart::Body, BodyPart::Legs, BodyPart::Helmet, BodyPart::LeftArm, BodyPart::RightArm})
 	{
 		unit->remainingNaturalArmour[part] = 0;
 	}
@@ -560,11 +560,10 @@ sp<BattleUnit> makeSturdyUnit(GameState &state, const sp<Battle> &battle,
 static bool test_natural_armour_is_on_the_right_part()
 {
 	auto &state = *g_state;
-	const std::map<UString, std::array<int, 3>> expected = {
-	    {"AGENTTYPE_SKELETOID", {14, 16, 15}},
-	    {"AGENTTYPE_SPITTER", {7, 7, 6}},
-	    {"AGENTTYPE_MEGASPAWN", {28, 37, 34}},
-	    {"AGENTTYPE_MULTIWORM", {3, 8, 7}}};
+	const std::map<UString, std::array<int, 3>> expected = {{"AGENTTYPE_SKELETOID", {14, 16, 15}},
+	                                                        {"AGENTTYPE_SPITTER", {7, 7, 6}},
+	                                                        {"AGENTTYPE_MEGASPAWN", {28, 37, 34}},
+	                                                        {"AGENTTYPE_MULTIWORM", {3, 8, 7}}};
 	for (const auto &[id, armour] : expected)
 	{
 		StateRef<AgentType> type{&state, id};
@@ -599,8 +598,8 @@ static bool test_limb_hits_are_capped()
 		const int lost = healthLost(state, *unit, 60, damage, part);
 		TEST_REQUIRE(lost == want, "{0} part {1} lost {2}, want {3}", id, (int)part, lost, want);
 	}
-	auto unit = makeSturdyUnit(state, battle, state.getAliens(),
-	                           {&state, "AGENTTYPE_ANTHROPOD"}, 101);
+	auto unit =
+	    makeSturdyUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_ANTHROPOD"}, 101);
 	TEST_REQUIRE(healthLost(state, *unit, 33, damage, BodyPart::Legs) == 33, "33 was capped");
 	state.current_battle = nullptr;
 	return true;
@@ -613,8 +612,8 @@ static bool test_wearer_modifier_applies_behind_worn_armour()
 	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
 	auto unit = makeSturdyUnit(state, battle, state.getPlayer(),
 	                           {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"}, 200);
-	auto armour = unit->agent->addEquipmentByType(
-	    state, {&state, "AEQUIPMENTTYPE_MEGAPOL_BODY_ARMOR"}, true);
+	auto armour =
+	    unit->agent->addEquipmentByType(state, {&state, "AEQUIPMENTTYPE_MEGAPOL_BODY_ARMOR"}, true);
 	TEST_REQUIRE((bool)armour, "could not put body armour on the test soldier");
 	auto damage = makeExactDamage(state, "WORN", DamageType::EffectType::None);
 	damage->modifiers[armour->type->damage_modifier] = 150;
@@ -634,13 +633,12 @@ static bool test_wearer_modifier_applies_behind_worn_armour()
 	             unit->stunDamage, rating);
 
 	// Stun is reduced by the unit's own modifier both before and after natural armour.
-	auto alien = makeSturdyUnit(state, battle, state.getAliens(),
-	                            {&state, "AGENTTYPE_ANTHROPOD"}, 200);
+	auto alien =
+	    makeSturdyUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_ANTHROPOD"}, 200);
 	damage->modifiers[alien->agent->type->damage_modifier] = 50;
 	alien->remainingNaturalArmour[BodyPart::Body] = 10;
 	alien->applyDamage(state, 100, damage, BodyPart::Body, DamageSource::Blast, {});
-	TEST_REQUIRE(alien->stunDamage == 20, "alien stun {0}, want (100/2 - 10)/2",
-	             alien->stunDamage);
+	TEST_REQUIRE(alien->stunDamage == 20, "alien stun {0}, want (100/2 - 10)/2", alien->stunDamage);
 	damage->modifiers[alien->agent->type->damage_modifier] = 100;
 	alien->stunDamage = 250;
 	alien->applyDamage(state, 100, damage, BodyPart::Body, DamageSource::Blast, {});
@@ -794,8 +792,7 @@ static bool test_hit_location()
 	for (const auto &c : cases)
 	{
 		const auto part = partHit(c.type, c.posture, c.facing, c.x, c.y, c.height);
-		TEST_REQUIRE(part == c.want, "case {0}: part {1}, want {2}", index, (int)part,
-		             (int)c.want);
+		TEST_REQUIRE(part == c.want, "case {0}: part {1}, want {2}", index, (int)part, (int)c.want);
 		index++;
 	}
 	std::map<BodyPart, int> front;

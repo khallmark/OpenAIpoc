@@ -1914,8 +1914,8 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 	}
 
 	// What passes worn armour is reduced again by the unit's own modifier (0x5FAC2..0x5FBBC). Stun
-	// has its own routine (0x605AD..0x606C0): worn armour stops it with its full rating however worn
-	// it is, and the second reduction applies behind natural armour too.
+	// has its own routine (0x605AD..0x606C0): worn armour stops it with its full rating however
+	// worn it is, and the second reduction applies behind natural armour too.
 	const bool stun = damageType->dealsStunDamage();
 	if (armor && stun)
 	{
@@ -1929,11 +1929,10 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 
 	// 0x5FBDF..0x5FC3E: the wound roll sees the whole hit, and a part is only wounded once.
 	const int maxHealth = agent->current_stats.health;
-	const bool fatalWound =
-	    damageType->dealsFatalWounds() && !agent->type->immuneToFatalWounds &&
-	    damage > maxHealth / 8 &&
-	    randBoundsInclusive(state.rng, 0, 100) < 100 * damage / maxHealth &&
-	    fatalWounds[bodyPart] == 0;
+	const bool fatalWound = damageType->dealsFatalWounds() && !agent->type->immuneToFatalWounds &&
+	                        damage > maxHealth / 8 &&
+	                        randBoundsInclusive(state.rng, 0, 100) < 100 * damage / maxHealth &&
+	                        fatalWounds[bodyPart] == 0;
 
 	// 0x5FC40..0x5FC74: a hit on an arm or the legs takes at most a third of maximum health.
 	if (!stun && agent->type->hitLayout != HitLayout::Creature &&
@@ -2296,8 +2295,8 @@ void BattleUnit::updateCloak(GameState &state [[maybe_unused]], unsigned int tic
 void BattleUnit::updateDisruptorShield(GameState &state, unsigned int ticks)
 {
 	// TACP.EXE v1.0 FUN_00057A04 rebuilds the buffer from the carried shields: 100 points of
-	// capacity and the item's own charge for each one. FUN_00066474 then restores one point a second
-	// to the unit and to the first shield that is not full.
+	// capacity and the item's own charge for each one. FUN_00066474 then restores one point a
+	// second to the unit and to the first shield that is not full.
 	disruptorShieldCapacity = 0;
 	disruptorShieldCurrent = 0;
 	sp<AEquipment> charging;
