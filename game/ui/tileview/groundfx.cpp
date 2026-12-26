@@ -1116,7 +1116,8 @@ GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &c
 		const bool facing[] = {cos(camera.yaw) > 0, sin(camera.yaw) > 0, true};
 		static const Room open;
 		const Room &walls = room ? *room : open;
-		auto limit = [&](double v, bool high) {
+		auto limit = [&](double v, bool high)
+		{
 			buffer.push_back(std::isfinite(v) ? v : high ? 1e6 : -1e6);
 		};
 		for (int axis = 0; axis < 3; axis++)

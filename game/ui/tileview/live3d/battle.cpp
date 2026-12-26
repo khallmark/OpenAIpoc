@@ -40,6 +40,8 @@ GroundFx effects(const OABattleFrame &frame, const GroundCamera &camera)
 	auto sprite = [&](const float *at, float up, float size, const float *color, float alpha,
 	                  Shape shape, float seed)
 	{
+		if (alpha <= 0)
+			return;
 		const bool add = shape != Smoke;
 		auto &to = add ? added : fx.sprites;
 		addSprite(to, camera,
