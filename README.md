@@ -34,6 +34,11 @@ game against the web City pass there. `city-wip/joined-next` is an older step.
 
 ## Next
 
+State at 14:40 UTC: `city-wip/land` (c87e6aea6) holds the three commits, unsigned, on b0774e4f0 (with #581) plus #586 at 856ad34cc. Each
+passes all 89 native tests, the web checks and the comparison (`landtest.sh`; `datatest.sh` extracts the data that the tests need). If #586
+lands unchanged and nothing else touches these files, run `land.py origin/develop`, check that its tree equals `city-wip/land` apart from
+develop's other changes, and go to step 4.
+
 The release thread, https://ampcode.com/threads/T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, has merged #556 and #553. The new PR made
 from this work waits for #586, which replaced #577, and for #581 if it is queued by then. #546 is never merged.
 
