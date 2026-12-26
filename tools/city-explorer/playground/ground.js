@@ -1,4 +1,4 @@
-import {world,trace,spans,random,impactAt,floorUnder,stageFalls,suits,sample,unitAt,RISE} from '../ground/battle.js';
+import {world,trace,collapse,random,impactAt,floorUnder,stageFalls,suits,sample,unitAt,RISE} from '../ground/battle.js';
 import {firing,waiting,working} from '../ground/looks.js';
 import {arsenal,alienItems} from '../ground/arsenal.js';
 import {mix,projection} from './shot.js';
@@ -31,12 +31,14 @@ export function groundShot(map,vertices,alien,id,at,aim,muzzle) {
     const yaw=Math.atan2(aim[1]-eye[1],aim[0]-eye[0]), c=Math.cos(yaw), s=Math.sin(yaw);
     const [ahead,right,height]=Array.isArray(muzzle) ? muzzle : [9,0,9];
     const metres=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1],(a[2]-b[2])*RISE);
-    const rng=random(7), looks=random(11), standing=spans(w), fallen=new Set(), rounds=[];
+    const rng=random(7), looks=random(11), rounds=[], grey=()=>[.5,.48,.44];
+    const falls=collapse(tl,map,w,rng,grey);
     const [speed,delay]=payloads[id] ?? [];
     const gap=delay ? delay/144 : gun.gap;
     let first;
     for (let i=0;i<gun.burst;i++) {
         const shot=fire+i*gap, launch={unit:0,weapon:id,gun,fire:shot};
+        falls.until(shot);
         tl.shots.push(launch);
         const from=measure?.(unitAt(tl,0,shot)) ?? [at[0]+ahead*c-right*s,at[1]+ahead*s+right*c,at[2]+height];
         if (trace(w,eye,from).part!==null) throw Error('No room for the barrel. Move back from cover.');
@@ -68,17 +70,18 @@ export function groundShot(map,vertices,alien,id,at,aim,muzzle) {
         const impact=launch.impact+(gun.fuse ?? 0);
         if (gun.fuse) waiting(tl,gun,{t:launch.impact,at:launch.to,rand:looks});
         // A blade that reaches nothing leaves no mark.
-        if (gun.kind!=='slash' || hit.part!==null) impactAt(tl,w,gun,id,impact,hit,rng,()=>[.5,.48,.44],standing,fallen,{z});
+        if (gun.kind!=='slash' || hit.part!==null) impactAt(tl,w,gun,id,impact,hit,rng,grey,falls);
         // Light from the surface itself would be stopped by it.
         if (gun.kind==='slash' && hit.part===null) continue;
         const hops=gun.hops && Array.from({length:gun.hops},(_,j)=>launch.impact+j*gun.fuse/(1.15*gun.hops));
         rounds.push({fire:shot,impact,from,to:launch.to,hops,glow:launch.to.map((n,k)=>n+hit.normal[k]*5)});
     }
+    falls.until(Infinity);
     tl.removals.sort((a,b)=>a.t-b.t);
     tl.particles.sort((a,b)=>a.t-b.t);
     unit.falls=stageFalls(unit,w,map.batches,vertices,new Map(tl.removals.map(r=>[r.part,r.t])));
     const last=tl.shots.at(-1).impact+(gun.fuse ?? 0);
-    const end=Math.max(last+(gun.soft || !rounds.length ? 1 : 5.5),...tl.acts.map(a=>a.t+a.life+.2));
+    const end=Math.max(last+(gun.soft || !rounds.length ? 1 : 5.5),...tl.acts.map(a=>a.t+a.life+.2),...tl.removals.map(r=>(r.hit ?? r.t)+2));
     return {from:tl.shots[0].from,to:first.to,glow:rounds[0]?.glow,rounds,quiet:gun.throw,beam:gun.kind==='laser',fire,impact:rounds[0]?.impact ?? last,color:gun.color,
         tracer:gun.tracer,soft:gun.soft,radius:gun.radius ?? 0,duration:end,hit:first.hit,
         result:gun.soft ? '' : `${tl.removals.length} ${tl.removals.length===1?'part':'parts'} lost`,frame};
