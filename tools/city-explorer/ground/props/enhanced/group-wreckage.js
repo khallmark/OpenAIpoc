@@ -60,6 +60,7 @@ const scrap={
 };
 
 export default {
+    breaks:'frame',
     runs:{
         6:'381:06F193 382:06F195',
         8:'169:08F5 170:08F9-10',

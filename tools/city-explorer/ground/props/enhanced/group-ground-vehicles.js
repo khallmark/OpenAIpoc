@@ -8,6 +8,7 @@ import cementMixer from './cement-mixer.js';
 import burntOutCar from './burnt-out-car.js';
 
 export default {
+    breaks:'frame',
     runs:{
         5:'153:05F19-20 296:05F174-205 328:05F207-223 345:05F226-231 351:05F234-237 355:05F239 356:05F242-245 360:05F249-251',
         8:'184:08F38-39 186:05F20 187:08F41-45',

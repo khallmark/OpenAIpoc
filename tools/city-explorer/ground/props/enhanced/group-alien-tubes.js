@@ -7,6 +7,7 @@ const tube=(name,placed,model,yaws)=>({
 });
 
 export default {
+    breaks:'flesh',
     runs:{39:'157:39F172-191 189:39F204-207'},
     kinds:[
         tube('Alien tube',568,'alien-tube',{'39F176':0,'39F177':90}),

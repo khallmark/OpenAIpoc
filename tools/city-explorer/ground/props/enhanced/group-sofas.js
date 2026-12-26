@@ -9,6 +9,7 @@ const deep=(model,tag,next,yaw,at)=>({model,cells:{[tag]:[0,0,0],[next]:[0,1,0]}
 const sections=(model,yaw,at,...tags)=>['left','middle','right'].map((part,i)=>seat(`${model}-${part}`,tags[i],yaw,at));
 
 export default {
+    breaks:'drape',
     runs:{
         1:'227:01F71-82',
         3:'99:03F75-80 192:03F207-208',
