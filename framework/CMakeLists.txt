@@ -9,6 +9,7 @@ set (FRAMEWORK_SOURCE_FILES
 	data.cpp
 	event.cpp
 	font.cpp
+	framefilter.cpp
 	framework.cpp
 	image.cpp
 	jukebox.cpp
@@ -35,6 +36,8 @@ set (FRAMEWORK_HEADER_FILES
 	data.h
 	event.h
 	font.h
+	framefilter.h
+	framefilter_api.h
 	frameschedule.h
 	framework.h
 	filesystem.h

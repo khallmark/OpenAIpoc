@@ -241,6 +241,12 @@ class BattleView : public BattleTileView
 	void checkMissionEnd();
 	void update() override;
 	void render() override;
+	OAView frameView() const override
+	{
+		if (hideDisplay)
+			return {};
+		return {OA_BATTLE, {centerPos.x, centerPos.y, centerPos.z}};
+	}
 	void finish() override;
 	void eventOccurred(Event *e) override;
 	bool handleKeyDown(Event *e);

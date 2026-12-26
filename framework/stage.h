@@ -1,5 +1,6 @@
 #pragma once
 
+#include "framework/framefilter_api.h"
 #include "framework/logger.h"
 #include "library/sp.h"
 
@@ -106,6 +107,8 @@ class Stage : public std::enable_shared_from_this<Stage>
 	    A redraw may follow zero, one or several updates. Do not advance game time here.
 	*/
 	virtual void render() = 0;
+
+	virtual OAView frameView() const { return {}; }
 
 	/*
 	    Function: IsTransition
