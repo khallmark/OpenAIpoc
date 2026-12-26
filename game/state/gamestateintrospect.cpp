@@ -1641,7 +1641,7 @@ UString traceBattleStep(const GameState &state)
 		h.number(static_cast<int>(u->psiStatus));
 		h.number(static_cast<int>(u->moraleState));
 		h.number(u->stunDamage);
-		h.number(u->cloakTicksAccumulated);
+		h.number(u->cloaked);
 		h.number(u->fireIntensity);
 		h.number(u->enzymeDebuffIntensity);
 		for (const auto &[part, wounds] : u->fatalWounds)

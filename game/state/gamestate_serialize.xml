@@ -885,7 +885,7 @@
     <member>moraleTicksAccumulated</member>
     <member>initialTU</member>
     <member>reserveShotCost</member>
-    <member>cloakTicksAccumulated</member>
+    <member>cloaked</member>
     <member>ticksUntillNextCry</member>
     <member>disruptorShieldCapacity</member>
     <member>disruptorShieldCurrent</member>

@@ -120,7 +120,7 @@ worked-example baseline the rest of this table is compared against.**
 | Mind Shield | `0x05` | **BOUND** (reconfirmed, see above) |
 | Disruptor Shield | `0x08` | **BOUND** — regen cadence, recharge trigger, damage-type modifier, and overflow behaviour all resolved, see below |
 | MultiTracker | `0x04` | **BOUND** — traced past the local cluster to a live, widely-called candidate-list builder shared with Motion Scanner; see below |
-| Cloaking Field | `0x0a` | **BOUND (partial)** — recognized by two consumers, unique effect not found; see below and cross-ref K1 |
+| Cloaking Field | `0x0a` | **BOUND** — hides the unit while held; see [K1-cloak.md](K1-cloak.md) |
 | Dimension Force Field | `0x0b` | **NOT BOUND** — recognized only as a UI-picker fallback, no effect consumer |
 | Vortex Analyzer | `0x03` | **NOT BOUND — no reader, dead in original** (within the 20-function set searched) |
 | Structure Probe | `0x02` | **NOT BOUND — no reader, dead in original** (within the 20-function set searched) |
@@ -281,9 +281,10 @@ tied to the buffer delta, but the exact arithmetic wasn't traced beyond what's s
 doesn't affect the four bound answers, since the unit-level buffer update is the one the shield's
 observable behaviour depends on).
 
-### Cloaking Field (`0x0a`) — BOUND (partial), cross-ref K1
+### Cloaking Field (`0x0a`) — BOUND, see K1
 
-Two consumers found, no unique per-tick/per-use effect function:
+The concealment itself is in `FUN_00076ec8`; see [K1-cloak.md](K1-cloak.md). These two consumers only
+choose or show the item:
 
 - **AI equip-priority switch** (`FUN_0008A524`, case `10`) — identical gated `×0xc` scoring
   formula as Mind Shield/Disruptor Shield (same "shield class" treatment).
@@ -291,12 +292,6 @@ Two consumers found, no unique per-tick/per-use effect function:
   display" picker: returns the Disruptor Shield's slot index if worn, else the first of
   Teleporter (`0x09`) / Cloaking Field (`0x0a`) / Dimension Force Field (`0x0b`) found, in that
   priority order. This is a UI/status-icon selection, not a gameplay effect.
-
-The per-unit tick dispatcher `FUN_00066474` (Mind Shield's home) has **no case for `0x0a`** — so
-whatever the concealment mechanic actually is, it is not implemented alongside Mind Shield's tick.
-This is consistent with, and does not add new evidence beyond, the existing K1 finding
-(`docs/original-game/parity-guide.md` §K1: "cloak tick thresholds unbound"). Recommend treating
-Cloak as owned by K1, not re-opened as a second G1 sub-investigation.
 
 ### Dimension Force Field (`0x0b`) — NOT BOUND
 
@@ -370,7 +365,6 @@ TACP.EXE**, not merely unwired in OpenApoc.
   not something the shield owns.
 - Do not implement the Disruptor Shield full recharge as periodic (per-turn/per-day) — it is
   one-time, at battle load, per the traced `main()` caller graph.
-- Do not invent a Cloaking Field detection/concealment mechanism from this file — see K1.
 - Do not invent what MultiTracker's registered "candidate" represents in gameplay terms, or what
   `FUN_000A2F80` does with it — the chain is confirmed live and worth implementing a basic
   presence/toggle from, but its downstream UI/gameplay effect was not traced in this session.

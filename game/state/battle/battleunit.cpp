@@ -188,6 +188,7 @@ void BattleUnit::init(GameState &state)
 	owner = agent->owner;
 	agent->unit = {&state, id};
 	aiList.init(state, *this);
+	updateCloak(state);
 }
 
 void BattleUnit::destroy()
@@ -379,61 +380,44 @@ void BattleUnit::refreshUnitVisibility(GameState &state)
 	}
 }
 
+float BattleUnit::getSightRange() const
+{
+	return agent->type.id == "AGENTTYPE_PSIMORPH" ? VIEW_DISTANCE_PSIMORPH : VIEW_DISTANCE;
+}
+
 bool BattleUnit::isWithinVision(Vec3<int> pos)
 {
 	auto diff = pos - (Vec3<int>)position;
 	// Distance quick check
-	if (diff.x * diff.x + diff.y * diff.y > VIEW_DISTANCE * VIEW_DISTANCE)
+	const float range = getSightRange();
+	if (diff.x * diff.x + diff.y * diff.y > range * range)
 	{
 		return false;
 	}
-	// Static units have 360 vision
-	if (agent->type->bodyType->allowed_movement_states.size() == 1)
+	if (diff.x == 0 && diff.y == 0)
 	{
 		return true;
 	}
-	// Facing: Any, check if we're at the correct side
-	if (diff.x * facing.x < 0 || diff.y * facing.y < 0)
-	{
-		return false;
-	}
+	// TACP 0x63A44: the target's bearing, in 16 steps split at slopes of 1/4, 2/3, 3/2 and 4
+	// (0x4ADDC), may be up to 3 steps from the facing.
 	// Facing: Diagonally
 	if (facing.x != 0 && facing.y != 0)
 	{
-		// Nothing to be done, we already checked above
+		const int x = diff.x * facing.x;
+		const int y = diff.y * facing.y;
+		return 2 * x + 3 * y >= 0 && 3 * x + 2 * y >= 0;
 	}
 	// Facing: Along one of axes
-	else
-	{
-		// Facing: Along X
-		if (facing.x != 0)
-		{
-			// Already checked if we're at the correct side above
-			// Now we only need to check if we're inside the cone
-			if (std::abs(diff.x) < std::abs(diff.y))
-			{
-				return false;
-			}
-		}
-		// Facing: Along Y
-		else
-		{
-			// Already checked if we're at the correct side above
-			// Now we only need to check if we're inside the cone
-			if (std::abs(diff.x) > std::abs(diff.y))
-			{
-				return false;
-			}
-		}
-	}
-	return true;
+	const int ahead = diff.x * facing.x + diff.y * facing.y;
+	const int aside = std::abs(facing.x != 0 ? diff.y : diff.x);
+	return aside <= 4 * ahead;
 }
 
 void BattleUnit::calculateVisionToTerrain(GameState &state)
 {
 	auto &battle = *state.current_battle;
 
-	static const int lazyLimit = 5 * 9;
+	static const int lazyLimit = 9 * 9;
 	std::set<int> discoveredBlocks;
 	auto &visibleBlocks = battle.visibleBlocks.at(owner);
 
@@ -592,41 +576,24 @@ void BattleUnit::calculateVisionToLosBlocksLazy(GameState &state, std::set<int> 
 	auto &visibleBlocks = battle.visibleBlocks.at(owner);
 	auto &tileToLosBlock = battle.tileToLosBlock;
 
-	// Basically, we're checking in five directions on Z-scale, and in five directions on  XY scale
+	// Basically, we're checking in nine directions on Z-scale, and in nine directions on XY scale
 	// Values are picked so that atan of these values give relatively even angle distributions
 
 	// First value is multiplier for XY part of vector, second value is vector's Z
 	static const std::vector<Vec2<float>> zTarget = {{0.18f, 1.0f},  {1.0f, 1.0f},  {1.0f, 0.55f},
 	                                                 {1.0f, 0.18f},  {1.0f, 0.0f},  {1.0f, -0.18f},
 	                                                 {1.0f, -0.55f}, {1.0f, -1.0f}, {0.18f, -1.0f}};
-	// First value is X, second value is Y
-	static const std::vector<Vec2<float>> diagTarget = {
-	    {0.18f, 1.0f}, {0.55f, 1.0f}, {1.0f, 1.0f}, {1.0f, 0.55f}, {1.0f, 0.18f}};
-
-	// Value for the coordinate which is zero in the facing (Y if facing along X etc.)
-	static const std::vector<float> dirTarget = {-0.82f, -0.45f, 0.0f, 0.45f, 0.82f};
+	// The XY directions cover the whole width of sight, see isWithinVision
+	const float facingAngle = atan2f(facing.y, facing.x);
+	const float angleStep = glm::radians(19.0f);
 
 	for (int z = 0; z < 9; z++)
 	{
-		for (int xy = 0; xy < 5; xy++)
+		for (int xy = -4; xy <= 4; xy++)
 		{
-			Vec3<float> targetVector;
-			if (facing.x != 0 && facing.y != 0)
-			{
-				targetVector = {(float)facing.x * diagTarget.at(xy).x * zTarget.at(z).x,
-				                (float)facing.y * diagTarget.at(xy).y * zTarget.at(z).x,
-				                zTarget.at(z).y};
-			}
-			else if (facing.x != 0)
-			{
-				targetVector = {(float)facing.x * zTarget.at(z).x,
-				                dirTarget.at(xy) * zTarget.at(z).x, zTarget.at(z).y};
-			}
-			else
-			{
-				targetVector = {dirTarget.at(xy) * zTarget.at(z).x,
-				                (float)facing.y * zTarget.at(z).x, zTarget.at(z).y};
-			}
+			const float angle = facingAngle + xy * angleStep;
+			Vec3<float> targetVector = {cosf(angle) * zTarget.at(z).x,
+			                            sinf(angle) * zTarget.at(z).x, zTarget.at(z).y};
 			targetVector = glm::normalize(targetVector) * (float)VIEW_DISTANCE;
 
 			auto c = map.findCollision(eyesPos, eyesPos + targetVector, mapPartSet, tileObject,
@@ -656,23 +623,36 @@ bool BattleUnit::calculateVisionToUnit(GameState &state, BattleUnit &u)
 	{
 		return false;
 	}
-	auto maxRange = VIEW_DISTANCE / (u.isCloaked() ? 2 : 1);
+	// TACP 0x733D0: a Spitter needs no line of sight up close
+	if (agent->type.id == "AGENTTYPE_SPITTER")
+	{
+		// 0x1F040: a straight step costs 2, a diagonal one 3
+		const auto steps = glm::abs((Vec3<int>)u.position - (Vec3<int>)position);
+		const int across = 2 * std::max(steps.x, steps.y) + std::min(steps.x, steps.y);
+		const int up = 2 * steps.z;
+		if (std::max(across, up) + std::min(across, up) / 2 <= SPITTER_SENSE_DISTANCE)
+		{
+			return true;
+		}
+	}
+	const float maxRange = getSightRange() - (u.isCloaked() ? VIEW_DISTANCE_LOST_TO_CLOAK : 0.0f);
+	// TACP 0x73313: units look each other in the eye
+	const auto head = u.getEyeLocation();
 	if (!u.isLarge())
 	{
-		auto c = map.findCollision(eyesPos, u.tileObject->getCenter(), mapPartSet, tileObject, true,
-		                           false, maxRange);
+		auto c = map.findCollision(eyesPos, head, mapPartSet, tileObject, true, false, maxRange);
 		return !c && !c.outOfRange;
 	}
 	// A large unit is visible if any of its occupied tiles has a clear line to it, not just a
 	// single point at the exact geometric centre of its 2x2 block -- which sits precisely on the
 	// corner shared by all 8 of its tiles, a degenerate raycast endpoint that can clip terrain it
-	// has no business clipping. Check each of the four ground-level tiles it occupies.
+	// has no business clipping. Check above each of the four ground-level tiles it occupies.
 	Vec3<int> corner = (Vec3<int>)u.position;
 	for (int dx = -1; dx <= 0; dx++)
 	{
 		for (int dy = -1; dy <= 0; dy++)
 		{
-			Vec3<float> target = {corner.x + dx + 0.5f, corner.y + dy + 0.5f, u.position.z + 0.5f};
+			Vec3<float> target = {corner.x + dx + 0.5f, corner.y + dy + 0.5f, head.z};
 			auto c =
 			    map.findCollision(eyesPos, target, mapPartSet, tileObject, true, false, maxRange);
 			if (!c && !c.outOfRange)
@@ -1619,8 +1599,6 @@ bool BattleUnit::isAIControlled(GameState &state) const
 	return owner != state.current_battle->currentPlayer;
 }
 
-bool BattleUnit::isCloaked() const { return cloakTicksAccumulated >= CLOAK_TICKS_REQUIRED_UNIT; }
-
 AIType BattleUnit::getAIType() const
 {
 	switch (moraleState)
@@ -2251,8 +2229,7 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 		// Unit regeneration
 		updateRegen(state, ticks);
 	}
-	// Unit cloak - even in TB unit returns to cloaked after firing based on time
-	updateCloak(state, ticks);
+	updateCloak(state);
 	// Disruptor Shield capacity/current buffer. It only recharges between rounds in TB
 	updateDisruptorShield(state, realTime ? ticks : 0);
 	// Unit events - was under fire, was requested to give way etc.
@@ -2356,29 +2333,21 @@ void BattleUnit::updateTB(GameState &state)
 	}
 
 	// Miscellaneous state updates, as well as unit's stats
-	updateCloak(state, TICKS_PER_ROUND);
 	updateDisruptorShield(state, TICKS_PER_ROUND);
 	updateStateAndStats(state, TICKS_PER_ROUND);
 	updateRegen(state, TICKS_PER_ROUND);
 }
 
-void BattleUnit::updateCloak(GameState &state [[maybe_unused]], unsigned int ticks)
+void BattleUnit::updateCloak(GameState &state)
 {
-	if (isConscious())
+	// TACP 0x76EC8: holding it is enough, and neither moving nor firing gives the unit away
+	auto hides = [&state](const sp<AEquipment> &item)
 	{
-		auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
-		auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
-
-		if (cloakTicksAccumulated < CLOAK_TICKS_REQUIRED_UNIT)
-		{
-			cloakTicksAccumulated += ticks;
-		}
-		if ((!e1 || e1->type->type != AEquipmentType::Type::CloakingField) &&
-		    (!e2 || e2->type->type != AEquipmentType::Type::CloakingField))
-		{
-			cloakTicksAccumulated = 0;
-		}
-	}
+		return item && item->type->type == AEquipmentType::Type::CloakingField &&
+		       item->canBeUsed(state);
+	};
+	cloaked = isConscious() && (hides(agent->getFirstItemInSlot(EquipmentSlotType::LeftHand)) ||
+	                            hides(agent->getFirstItemInSlot(EquipmentSlotType::RightHand)));
 }
 
 void BattleUnit::updateDisruptorShield(GameState &state, unsigned int ticks)
@@ -4004,7 +3973,6 @@ void BattleUnit::updateFiring(GameState &state, sp<AEquipment> &weaponLeft,
 					// Can fire and can afford firing, FIRE!
 					firingWeapon->fire(state, targetPosAdjusted,
 					                   targetingMode == TargetingMode::Unit ? targetUnit : nullptr);
-					cloakTicksAccumulated = 0;
 					if (agent->type->inventory)
 					{
 						displayedItem = firingWeapon->type;
@@ -5001,7 +4969,6 @@ void BattleUnit::dropDown(GameState &state)
 	state.current_battle->checkMissionEnd(state, false, true);
 	state.current_battle->checkIfBuildingDisabled(state);
 	// Reset states, cancel actions
-	cloakTicksAccumulated = 0;
 	stopAttacking();
 	stopAttackPsi(state);
 	// Iterate over copy as stopAttackPsi will modify the map.
@@ -5546,8 +5513,8 @@ bool BattleUnit::useItem(GameState &state, sp<AEquipment> item)
 		case AEquipmentType::Type::Teleporter:
 			return false;
 		// Items that do nothing via an explicit "use" action.
-		// CloakingField and DisruptorShield are passive: both are bound (docs/original-game/
-		// findings/B3-G1-wounds-gadgets.md) as per-tick effects driven off simply being worn
+		// CloakingField and DisruptorShield are passive: both take effect simply by being
+		// worn or held
 		// (see BattleUnit::updateCloak / BattleUnit::updateDisruptorShield), not a triggered
 		// action, so returning false here is correct rather than "not yet implemented".
 		case AEquipmentType::Type::AlienDetector:
