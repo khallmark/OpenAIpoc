@@ -46,7 +46,7 @@ class Module
 
 	Vec2<double> turning{0, 0}; // from the keys, -1 to 1
 	uint64_t lastMs = 0;
-	bool classic = false, dynamic = true, battle = false, walls = true;
+	bool classic = false, dynamic = true, battle = false, walls = true, deep = false;
 	int weather = Clear;
 
 	struct Heading
@@ -161,7 +161,10 @@ SceneObject *Module::add(const OAMapFrame &frame, Vec3<float> position, const Sc
 	const auto at = toCity(position);
 	// A generous margin: the largest craft and its shadow, or a whole picture.
 	const auto screen = shown.project(at);
-	const double margin = 160 * shown.scale;
+	const double ahead = shown.ahead(at);
+	if (ahead * shown.distance < -160)
+		return nullptr;
+	const double margin = 160 * shown.scale / std::max(ahead, 1e-3);
 	if (std::abs(screen.x) > frame.width / 2 + margin ||
 	    std::abs(screen.y) > frame.height / 2 + margin)
 		return nullptr;
@@ -335,6 +338,8 @@ void Module::pickLights(const OAMapFrame &frame)
 	constexpr size_t most = 8;
 	const auto outside = [&](const SceneLight &light)
 	{
+		if (shown.distance > 0)
+			return false;
 		const Vec3<double> at(vec(light.position)), tail(vec(light.tail));
 		const auto a = shown.project(at), b = shown.project(at + tail);
 		const double x = frame.width * .5 + light.radius * shown.scale + 1,
@@ -369,13 +374,18 @@ void Module::aim(const OAMapFrame &frame)
 	lastMs = frame.timeMs;
 	player.orbit(turning.x * passed * 90, turning.y * passed * 45);
 	shown = player;
+	// As wide as a lens of 50 degrees up the picture sees at the center.
+	if (deep)
+		shown.distance = frame.height / (2 * std::tan(25 * pi / 180)) / shown.scale;
 	shown.center = place(frame.view.center);
 	if (const auto *shot = frame.shot)
 	{
 		shown.center = place(shot->target);
 		// The line of sight counts from north, the camera from the axis of x.
 		shown.yaw = shot->yaw * 180 / pi + 90;
-		shown.pitch = std::clamp(shot->pitch * 180 / pi, 9., 90.);
+		shown.distance = double(shot->distance) * unit.x;
+		// An eye may look level or up. A parallel view cannot.
+		shown.pitch = std::clamp(shot->pitch * 180 / pi, shown.distance > 0 ? -80. : 9., 90.);
 		shown.scale = std::min(frame.width / (shot->size[0] * unit.x),
 		                       frame.height / (shot->size[1] * unit.x));
 	}
@@ -441,6 +451,7 @@ int Module::render(const OAMapFrame &frame, OAMapImage &image, std::string &why)
 	scene.yaw = shown.yaw;
 	scene.pitch = shown.pitch;
 	scene.scale = shown.scale;
+	scene.distance = shown.distance;
 	for (int i = 0; i < 3; i++)
 		scene.center[i] = shown.center[i];
 	scene.objects = objects.data();
@@ -476,7 +487,10 @@ bool Module::project(uint64_t id, const float world[3], float screen[2]) const
 {
 	if (!id || id != shownId)
 		return false;
-	const auto at = shown.project(place({world[0], world[1], world[2]}));
+	const auto point = place({world[0], world[1], world[2]});
+	if (shown.ahead(point) <= 0)
+		return false;
+	const auto at = shown.project(point);
 	screen[0] = float(at.x + middle[0]);
 	screen[1] = float(at.y + middle[1]);
 	return true;
@@ -487,13 +501,25 @@ bool Module::ray(uint64_t id, const float screen[2], float nearest[3], float far
 	if (!id || id != shownId)
 		return false;
 	const Vec2<double> at{screen[0] - middle[0], screen[1] - middle[1]};
-	const auto meet = [&](double height, float *out)
+	const auto put = [&](Vec3<double> point, float *out)
 	{
-		const auto place = Vec3<float>(shown.plane(at, (height - start.z) * unit.z)) / unit + start;
+		const auto place = Vec3<float>(point) / unit + start;
 		std::copy_n(&place.x, 3, out);
 	};
-	meet(top, nearest);
-	meet(0, farthest);
+	const auto height = [&](double z) { return (z - start.z) * unit.z; };
+	const auto eye = shown.eye();
+	auto from = shown.plane(at, height(top)), to = shown.plane(at, height(0));
+	if (shown.distance > 0)
+	{
+		// Look up at the top of the map instead of down at its bottom, and start at the eye
+		// unless that is above the map.
+		if (glm::dot(to - eye, to - eye) > glm::dot(from - eye, from - eye) && from.z > eye.z)
+			to = from;
+		if (eye.z <= height(top))
+			from = eye;
+	}
+	put(from, nearest);
+	put(to, farthest);
 	return true;
 }
 
@@ -501,7 +527,11 @@ bool Module::scroll(uint64_t id, const float pixels[2], float tiles[2]) const
 {
 	if (!id || id != shownId)
 		return false;
-	const auto moved = shown.plane({pixels[0], pixels[1]}, shown.center.z) - shown.center;
+	auto level = shown;
+	level.distance = 0;
+	if (shown.distance > 0)
+		level.pitch = std::max(level.pitch, 30.);
+	const auto moved = level.plane({pixels[0], pixels[1]}, shown.center.z) - shown.center;
 	tiles[0] = float(moved.x / unit.x);
 	tiles[1] = float(moved.y / unit.y);
 	return true;
@@ -509,6 +539,7 @@ bool Module::scroll(uint64_t id, const float pixels[2], float tiles[2]) const
 
 // Q and E turn the City. E ends the turn in Battle, so Z and X turn it there and B hides its walls.
 // R and F tilt the view, the wheel zooms and T restores the classic angle.
+// P switches between a parallel view and a perspective.
 // G switches to the classic view and back. In the City, L gives its plain light and K changes
 // the weather.
 bool Module::key(const OAInput &event)
@@ -554,6 +585,9 @@ bool Module::key(const OAInput &event)
 				player.resetAngles();
 				player.scale = classicScale;
 			}
+			return true;
+		case 'p':
+			deep ^= down;
 			return true;
 		case 'g':
 			classic ^= down;

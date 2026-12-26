@@ -1,6 +1,7 @@
 #include "citygl.h"
 #include "cityshaders.h"
 #include "explorergl.h"
+#include "lens.h"
 #include "toronto.h"
 #include <algorithm>
 #include <cstring>
@@ -30,8 +31,10 @@ RestoreContext::~RestoreContext()
 
 namespace
 {
-bool attach(GLuint program, GLenum kind, const char *source)
+bool attach(GLuint program, GLenum kind, const char *text)
 {
+	const auto shaped = withLens(text);
+	const auto source = shaped.c_str();
 	auto shader = glCreateShader(kind);
 	glShaderSource(shader, 1, &source, nullptr);
 	glCompileShader(shader);
@@ -468,9 +471,13 @@ struct CityGL::State : ExplorerGL
 	{
 		const double yaw = camera.yaw * pi / 180, pitch = camera.pitch * pi / 180;
 		const auto at = [program](const char *name) { return glGetUniformLocation(program, name); };
-		glUniform3f(at("center"), camera.center.x, camera.center.y, camera.center.z);
-		glUniform4f(at("angle"), cos(yaw), sin(yaw), sin(pitch), sqrt(2. / 3) * cos(pitch));
-		glUniform2f(at("scale"), camera.scale * 2 / window.x, camera.scale * 2 / window.y);
+		const bool flight = camera.distance > 0;
+		const auto center = flight ? camera.eye() : camera.center;
+		glUniform1i(at("flight"), flight);
+		glUniform3f(at("center"), center.x, center.y, center.z);
+		glUniform4f(at("angle"), cos(yaw), sin(yaw), sin(pitch),
+		            (flight ? 1 : sqrt(2. / 3)) * cos(pitch));
+		glUniform2f(at("scale"), camera.focal() * 2 / window.x, camera.focal() * 2 / window.y);
 	}
 
 	// Draw the tiles' own faces next, or the hand-made surfaces.
@@ -527,6 +534,19 @@ struct CityGL::State : ExplorerGL
 				       batch.center.y - batch.radius < shaded->bottom;
 			if (!camera)
 				return true;
+			if (camera->distance > 0)
+			{
+				const Vec3<double> middle{batch.center.x, batch.center.y, batch.high / 2};
+				const double r = batch.radius + batch.high / 2,
+				             ahead = camera->ahead(middle) * camera->distance + r;
+				if (ahead <= 0)
+					return false;
+				// Twice the reach allows for the slant of the picture's sides.
+				const auto at = camera->project(middle) * (ahead - r);
+				const double wide = viewport.x * .5 * ahead + 2 * r * camera->focal(),
+				             tall = viewport.y * .5 * ahead + 2 * r * camera->focal();
+				return std::abs(at.x) <= wide && std::abs(at.y) <= tall;
+			}
 			auto d = batch.center - camera->center;
 			const double x = d.x * b - d.y * a, reach = batch.radius * t + batch.high / 2 * c;
 			const double y = (d.x * a + d.y * b) * t - (batch.high / 2 - camera->center.z) * c;
@@ -935,6 +955,11 @@ void main(){
 		auto &list = light.sources;
 		const auto dark = [&](const CityLight::Source &source)
 		{
+			if (camera.distance > 0)
+			{
+				join(parts, {size.x * -.5, size.y * -.5, size.x * .5, size.y * .5});
+				return false;
+			}
 			const auto a = camera.project(source.position),
 			           b = camera.project(source.position + source.tail);
 			const double r = source.radius * camera.scale + 1;
@@ -957,7 +982,8 @@ void main(){
 	{
 		std::vector<double> now{camera.yaw,      camera.pitch,    camera.scale,   camera.center.x,
 		                        camera.center.y, camera.center.z, double(size.x), double(size.y),
-		                        focus.x,         focus.y,         focus.z,        double(dusk)};
+		                        camera.distance, focus.x,         focus.y,        focus.z,
+		                        double(dusk)};
 		if (light)
 			for (auto v : {light->sun, light->sunColor, light->sky,
 			               Vec3<float>(light->night, light->wet, 0)})
@@ -1619,12 +1645,24 @@ void main(){
 			const auto &block = toronto->blocks[i];
 			const auto low = camera.project({block.x, block.y, 0}),
 			           high = camera.project({block.x, block.y, block.height + 16});
+			if (camera.distance > 0)
+			{
+				const double reach = (block.radius + block.height) / camera.distance;
+				if (camera.ahead({block.x, block.y, 0}) > -reach)
+					order.push_back({-camera.depth({block.x, block.y, 0}), i});
+				continue;
+			}
 			const double r = block.radius * camera.scale;
 			if (std::abs(low.x) < viewport.x * .5 + r && low.y > viewport.y * -.5 - r &&
 			    high.y < viewport.y * .5 + r)
 				order.push_back({-camera.depth({block.x, block.y, 0}), i});
 		}
-		const Vec3<double> toward(camera.toward());
+		const auto toward = [&](size_t i)
+		{
+			const auto &block = toronto->blocks[i];
+			return camera.distance > 0 ? camera.eye() - Vec3<double>{block.x, block.y, 0}
+			                           : camera.toward();
+		};
 		// The nearest first. As in the city, light only what shows.
 		std::sort(order.begin(), order.end());
 		std::vector<size_t> hiding;
@@ -1633,10 +1671,11 @@ void main(){
 		glUniform1i(glGetUniformLocation(solid, "outside"), 2);
 		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
 		for (const auto &[depth, i] : order)
-			if (int(i) >= toronto->standing || hides(toronto->blocks[i], toward))
+			if (int(i) >= toronto->standing || camera.distance > 0 ||
+			    hides(toronto->blocks[i], toward(i)))
 				hiding.push_back(i);
 			else
-				ruin(i, toward);
+				ruin(i, toward(i));
 		if (!hiding.empty())
 		{
 			glUseProgram(veil);
@@ -1644,7 +1683,7 @@ void main(){
 			glUniform1i(glGetUniformLocation(veil, "outside"), 2);
 			glUniform1i(glGetUniformLocation(veil, "thin"), false);
 			for (size_t i : hiding)
-				ruin(i, toward);
+				ruin(i, toward(i));
 			glUseProgram(solid);
 		}
 		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
@@ -1653,7 +1692,7 @@ void main(){
 		glUniform1i(uniform("outside"), 2);
 		glDepthFunc(GL_EQUAL);
 		for (const auto &[depth, i] : order)
-			ruin(i, toward);
+			ruin(i, toward(i));
 		glDepthFunc(GL_LESS);
 		glUniform1i(uniform("outside"), 1);
 		glDepthMask(GL_FALSE);
@@ -2001,7 +2040,6 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 	int mode = style == CityMesh::Style::Projection ? 1 : style == CityMesh::Style::Voxels ? 2 : 0;
 	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, upscale ? GL_LINEAR : GL_NEAREST);
 	glViewport(0, 0, size.x, size.y);
-	glUniform1i(s.uniform("flight"), 0);
 	s.look(s.program, camera, size);
 	glUniform1i(s.uniform("lighting"), lighting);
 	glUniform1i(s.uniform("dusk"), dusk);

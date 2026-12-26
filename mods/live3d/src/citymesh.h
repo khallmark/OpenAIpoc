@@ -17,6 +17,8 @@ class CityCamera
 	double yaw = 45, pitch = 30;
 	Vec3<double> center = {1600, 1600, 26};
 	double scale = 1;
+	// From the eye to the center, where the scale holds. Zero for a parallel view.
+	double distance = 0;
 	Vec2<double> project(Vec3<double> point) const;
 	Vec3<double> plane(Vec2<double> screen, double height) const;
 	void orbit(double horizontal, double vertical);
@@ -26,6 +28,11 @@ class CityCamera
 	double fitScale(Vec2<int> viewport) const;
 	// How far toward the viewer a point lies from the center, as the renderer orders it.
 	double depth(Vec3<double> point) const;
+	// How far a point lies before the eye, as a share of the distance: 1 at the center.
+	double ahead(Vec3<double> point) const;
+	Vec3<double> eye() const;
+	// Pixels at a unit before the eye, or at any point of a parallel view.
+	double focal() const { return distance > 0 ? scale * distance : scale; }
 	// The offset that changes depth by one and stays on the same screen position.
 	Vec3<double> toward() const;
 	void fit(Vec2<int> viewport);

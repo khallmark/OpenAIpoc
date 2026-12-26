@@ -111,6 +111,7 @@ struct BattleFrame
 	// Orthographic, in degrees. 45, 30 and sqrt(2) reproduce the classic projection. The
 	// center is the point in the middle of the screen.
 	double yaw, pitch, scale, center[3];
+	double distance;     // from the eye to the center in texels along the ground, 0 for none
 	int32_t level;       // draw the floors below this one
 	int32_t solo, walls; // only the top one of them; draw walls
 	int32_t width, height;
