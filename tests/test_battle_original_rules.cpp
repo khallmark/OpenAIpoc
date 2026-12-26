@@ -22,6 +22,7 @@
 #include "game/state/battle/battlemappart.h"
 #include "game/state/battle/battlescanner.h"
 #include "game/state/battle/battleunit.h"
+#include "game/state/battle/battleunitmission.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
 #include "game/state/city/vehicle.h"
@@ -1020,6 +1021,10 @@ static bool test_low_morale_brings_panic_and_recovery()
 		battle->mode = turnBased ? Battle::Mode::TurnBased : Battle::Mode::RealTime;
 		unit->moraleState = MoraleState::PanicFreeze;
 		morale = 0;
+		unit->facing = {0, 1};
+		unit->addMission(state,
+		                 BattleUnitMission::turn(*unit, unit->position + Vec3<float>{1, 1, 0}));
+		unit->beginTurning(state, {1, 1});
 		const std::vector<int> want =
 		    turnBased ? std::vector<int>{20, 60} : std::vector<int>{5, 10, 15, 20, 25, 30, 55};
 		for (const int next : want)
@@ -1031,6 +1036,9 @@ static bool test_low_morale_brings_panic_and_recovery()
 			           next);
 		}
 		TEST_CHECK(unit->moraleState == MoraleState::Normal, "panic did not end above 30");
+		TEST_CHECK(unit->facing == unit->goalFacing || !unit->missions.empty(),
+		           "turn based {0}: panic ended halfway through a turn and left the unit there",
+		           turnBased);
 	}
 	state.current_battle = nullptr;
 	return true;

@@ -8,7 +8,10 @@ import {RISE, fitReleases, sample, stage, stageFalls, world} from './battle.js';
 import {check, parse} from '../models/validate.mjs';
 import {breakage, loose, versions} from './debris.js';
 import {decode} from './decode.js';
-import {metalOf} from './props.js';
+import {names} from '../materials/index.js';
+import {packed} from './packed.js';
+import {metalOf, unpack} from './props.js';
+import {surfaces} from './surfaces.js';
 
 function open(id, view = 0) {
     const raw = gunzipSync(readFileSync(new URL(`../scenes/ground-${id}.bin`, import.meta.url)));
@@ -176,9 +179,26 @@ test('scraps of carpet land with their pile up', () => {
     assert(scraps > 20);
 });
 
-test('a tileset without materials keeps its boxes', () => {
-    const {plain} = fights[0];
-    assert.equal(breakage(police.map, plain, {...police, set: '01'}), plain);
+test('every tileset breaks into what its parts are made of', () => {
+    // Pieces of glass must not come from a wall of flesh. The shapes each material may leave:
+    const leaves = {glass: /^shard/, steel: /^(strip|tube)/, wood: /^(board|sliver|plaster|crumb)/, tissue: /^cloth/, chitin: /^(plaster|crumb)/, stone: /^(block|plaster|grit|crumb)/};
+    const seen = new Set();
+    for (const id of ['07', '18', '22', '41', '50']) {
+        const pack = open(id), tags = new Map(unpack(packed[id])), {parts} = world(pack.map);
+        for (const seed of [7, 42]) {
+            const plain = stage(pack.map, {...pack, level: 1, seed}), {pieces, debris} = breakage(pack.map, plain, pack);
+            assert((pieces.length > 0)===(plain.removals.length > 0) && pieces.length+debris.length <= plain.debris.length, `${pieces.length} pieces on ${id}`);
+            const lost = new Set(plain.removals.map(r => parts[r.part].id));
+            assert(debris.every(d => !lost.has(d.part)), `boxes are left on ${id}`);
+            for (const {part, shape, material} of pieces) {
+                const made = names[surfaces.get(tags.get(parts[part].sprite))?.main];
+                if (!leaves[made] || material==='lip') continue;
+                assert.match(shape, leaves[made], `${made} on ${id} left a ${shape}`);
+                seen.add(made);
+            }
+        }
+    }
+    assert.deepEqual([...seen].sort(), Object.keys(leaves).sort());
 });
 
 test('robots break into metal parts of their own colors in any tileset', () => {
@@ -188,15 +208,15 @@ test('robots break into metal parts of their own colors in any tileset', () => {
     const robots = plain.removals.filter(r => metal.has(parts[r.part].sprite)), ids = new Set(robots.map(r => parts[r.part].id));
     assert(robots.length > 5 && robots.length < plain.removals.length);
     const {pieces, debris} = breakage(school.map, plain, {...school, metal});
-    // Only the robots' boxes go, and never for more pieces than there were boxes.
-    assert.deepEqual(debris, plain.debris.filter(d => !ids.has(d.part)));
+    // Never more pieces than there were boxes.
+    assert(debris.every(d => !ids.has(d.part)));
     assert(pieces.length <= plain.debris.length-debris.length);
     for (const {part, t} of robots) {
         const own = pieces.filter(p => p.part===part);
         assert(own.length > 1 && own.every(p => p.legs[0].t===t), `robot ${part} left ${own.length} parts`);
         for (const {paint: [r, g]} of own) assert(g > 1.5*r, `a robot's part is ${r.toFixed(2)} red, ${g.toFixed(2)} green`);
     }
-    assert.equal(pieces.length, pieces.filter(p => robots.some(r => r.part===p.part)).length);
+    assert(pieces.every(p => (p.material==='robot')===robots.some(r => r.part===p.part)));
 });
 
 test('concrete drops into the hole and light parts fly', () => {

@@ -228,24 +228,28 @@ one, its finer shape. Both sets share tags, positions, colors and moving parts,
 so switching never changes the map or a firefight. Add `/enhanced` to a map link
 to open it that way.
 
-Enhanced also changes how the Police Station breaks. `debris.js` reads the finished
-fight and swaps its plain boxes for pieces of what broke. Storeys are treated as
-0.3 m of concrete with thin floorboards on top, so a broken floor drops mostly
-straight down, light parts fly out, and the heap is as deep as that slab makes when
-it lies loose. Holes keep a torn edge that shows both layers. There are never more
-pieces than boxes, and they can't change what breaks or when: `debris.test.mjs`
-checks both. All other tilesets still break into boxes. To add one, list its
-sprites by material at the top of `debris.js`.
+Enhanced also changes how things break. `debris.js` reads the finished fight and
+swaps its plain boxes for pieces of what broke: boards, blocks and plaster, shards,
+bent metal, cloth, leaves, or the torn tissue and shell of alien buildings. It takes
+the material of each part from `../materials`, the list that also lights it, and
+`breaking` at the top of `debris.js` says how each material breaks as a floor, a wall
+and a prop. A `group-*.js` file sets the same for its objects with `breaks`. There
+are never more pieces than boxes, and they can't change what breaks or when:
+`debris.test.mjs` checks both.
+
+The Police Station has a finer list of its own. Its storeys are treated as 0.3 m of
+concrete with thin floorboards on top, so a broken floor drops mostly straight down,
+light parts fly out, and the heap is as deep as that slab makes when it lies loose.
+Holes in floors of stone or boards keep a torn edge.
 
 The pieces are models: `../models/source/debris.py` builds several versions of each
 kind and bakes their materials into `../models/glb/debris.glb`. `pieces.js` loads
-the file when Enhanced opens a tileset that needs it, `debris.js` picks a version
+the file when Enhanced opens a map, `debris.js` picks a version
 and decides its size, paint and path, and `effects.js` draws it. Without the file a
 fight shows the holes and a note, but no pieces.
 
-Robots are the exception: in every tileset they break into casings, limbs, plates and
-collars in their own colors, from the same file. Put `breaks:'metal'` in a `group-*.js`
-file to break its objects the same way.
+Robots break into casings, limbs, plates and collars in their own colors, from the
+same file. Put `breaks:'metal'` in a `group-*.js` file to break its objects that way.
 
 Enhanced also leaves rubble, by the original's rules. `remains.js` holds them and
 their tables, read from `FEATMAP.DAT`, the wall and floor files beside it, and
