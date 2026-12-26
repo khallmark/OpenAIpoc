@@ -36,7 +36,7 @@ State on 26 December, 14:02 UTC.
 | control | bce143f3 merged in #573 | nothing |
 | incubator-spawning | 304c7739 merged in #573 | optional: turn the faces outward, invisible in both games |
 | gate-mushrooms | c3623121 passed; in #584 | follow-up: the tube's foot |
-| food-sleeping | Sleeping pods fea7b394 passed; in #584 | follow-up: Food pod aa2a0e2f, being checked |
+| food-sleeping | Sleeping pods in #584; Food pod aa2a0e2f passed, native too | on `alien-city/follow-up`, which sits on #584 |
 | farm-maintenance | 3ff24b55 passed; in #584 | follow-up: eye color; unseen in native live 3D |
 
 ## Food pod: bring it closer to its sprite
