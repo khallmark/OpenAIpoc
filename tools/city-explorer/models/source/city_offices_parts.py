@@ -1,0 +1,312 @@
+"""Build city-offices.glb in Blender. One node per matched City tile."""
+
+import math
+import sys
+from itertools import pairwise
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.dont_write_bytecode = True
+from city_parts import Part, export  # noqa: E402
+
+
+def turn(x, y, k):
+    return ((x, y), (-y, x), (-x, -y), (y, -x))[k % 4]
+
+
+def project(x, y, z):
+    return 32 + x - y, 32 + (x + y) / 2 - z
+
+
+def elevation(k):
+    # Flatten recessed windows onto the intact vertical part of the tile.
+    def wall(x, y, z):
+        u = min(15.5, max(-15.5, turn(x, y, -k)[0]))
+        return project(*((16, u) if k % 2 else (-u, 16)), min(15.5, max(1, z)))
+
+    return "tile", wall
+
+
+# Roofs use the padded composite sheet. Its two visible exposures cover the back too.
+FRONT = "sheet", project
+BACK = "sheet", lambda x, y, z: project(-x, -y, z)
+WALLS = [BACK, FRONT, FRONT, BACK]
+
+
+class Office(Part):
+    def course(self, radius, z, upper, height, sides, cap=None, *, center=(0, 0), peak=None):
+        def ring(origin, r, h):
+            x, y = origin
+            return [(x + a, y + b, h) for a, b in (turn(-r, -r, k) for k in range(4))]
+
+        bottom = ring(center, radius, z)
+        top = ring(peak or center, upper, height)
+        for i, light in enumerate((.86, .83, 1, .97)):
+            j = (i + 1) % 4
+            paint = sides[i] if isinstance(sides, list) else sides
+            self.quad(bottom[i], bottom[j], top[j], top[i], paint, light)
+        if cap is not None:
+            self.quad(*top, cap)
+
+
+def storey(part, tile):
+    low, high, width = {
+        140: (0, 16, 6), 141: (0, 15, 2), 158: (4, 14, 15),
+        901: (4, 14, 13), 907: (0, 10, 15), 908: (6, 16, 15),
+    }.get(tile, (2, 14, 14))
+    for k in range(4):
+        paint = elevation(k)
+
+        def p(u, r, z):
+            return *turn(u, -r, k), z
+
+        def face(a, b, z, top, r):
+            part.quad(p(a, r, z), p(b, r, z), p(b, r, top), p(a, r, top), paint)
+
+        if low:
+            face(-16, 16, 0, low, 16)
+        if high < 16:
+            face(-16, 16, high, 16, 16)
+        face(-width, width, low, high, 14.8)
+        for sign in (-1, 1):
+            u = sign * width
+            face(u, sign * 16, low, high, 16)
+            part.quad(p(u, 16, low), p(u, 14.8, low), p(u, 14.8, high), p(u, 16, high),
+                      159 if tile >= 898 else 75)
+        for z in (low, high):
+            if 0 < z < 16:
+                part.quad(p(-width, 16, z), p(width, 16, z), p(width, 14.8, z), p(-width, 14.8, z),
+                          87 if z == high else paint)
+    if tile in (141, 151, 153, 158, 164, 167, 890, 891, 892, 898, 901, 902, 903, 907):
+        part.quad((-16, -16, 16), (16, -16, 16), (16, 16, 16), (-16, 16, 16), ("tile", project))
+
+
+def little_roof(part, tile):
+    if tile == 160:
+        part.course(16, 0, 16, 3, WALLS, FRONT)
+        for k in range(4):
+            def p(x, y, z):
+                return *turn(x, y, k), z
+
+            part.quad(p(-16, -16, 3), p(16, -16, 3), p(15, -15, 4), p(-15, -15, 4), 107)
+            part.quad(p(-15, -15, 4), p(15, -15, 4), p(14, -14, 3), p(-14, -14, 3), 108)
+    elif tile == 896:
+        part.course(15, 0, 15, 5, WALLS)
+        part.course(16, 5, 16, 6, WALLS)
+        part.course(16, 6, 0, 10, FRONT)
+    else:
+        half = {
+            144: [(0, 16), (5, 15.5), (9, 14), (12, 11.5), (14, 8), (14, 4), (16, 4)],
+            145: [(0, 12), (2, 11), (3, 9), (13, 4), (16, 4)],
+            897: [(0, 16), (2, 15), (9, 8), (16, 6)],
+        }[tile]
+        profile = [(-x, z) for x, z in half[:0:-1]] + half
+        for (x, z), (u, h) in pairwise(profile):
+            part.quad((x, -16, z), (u, -16, h), (u, 16, h), (x, 16, z),
+                      BACK if x < 0 else FRONT, 1.06 if x < 0 else 1)
+            for y in (-16, 16):
+                part.quad((x, y, 0), (u, y, 0), (u, y, h), (x, y, z),
+                          FRONT if y > 0 else BACK, 1 if y > 0 else .87)
+        for x, z in (profile[0], profile[-1]):
+            part.quad((x, -16, 0), (x, 16, 0), (x, 16, z), (x, -16, z),
+                      FRONT if x > 0 else BACK, 1 if x > 0 else 1.08)
+
+
+def corner_bays(part, tile):
+    part.course(16, 0, 16, 4, WALLS, 122)
+    part.course(13, 4, 13, 13, WALLS, 121)
+    for k in range(4):
+        center = turn(10, 10, k)
+        bay = "sheet", lambda x, y, z: project(*turn(x, y, -k), z)
+        part.course(5.7, 4, 5.7, 10, bay, center=center)
+        part.course(5.7, 10, 4.7, 13, bay, center=center)
+        part.course(4.7, 13, 3, 14.5, bay, 121, center=center)
+
+
+def corner_office(part, tile):
+    # The octagon uses a sheet over the chamfer. The other two have painted trim.
+    rounded = tile == 161
+    half = {143: 10, 161: 8, 899: 9}[tile]
+    steps = 6 if rounded else 1
+    cap = FRONT if tile == 899 else 106 if rounded else 71
+    center = (0, 0, 16)
+    for k in range(4):
+        def p(x, y, z):
+            return *turn(x, y, k), z
+
+        a = (-half, -16)
+        for j in range(steps + 1):
+            angle = j * math.pi / (2 * steps)
+            b = (half + (16 - half) * math.sin(angle), -half - (16 - half) * math.cos(angle))
+            if tile == 899:
+                paint = WALLS[k]
+            elif j == 0:
+                paint = elevation(k)
+            else:
+                paint = (107, 109, 122)[(j - 1) % 3] if rounded else 73
+            part.quad(p(*a, 0), p(*b, 0), p(*b, 16), p(*a, 16), paint)
+            part.quad(center, p(*a, 16), p(*b, 16), center, cap)
+            a = b
+
+
+def office_base(part, tile):
+    top = 9 if tile == 162 else 16
+    part.course(11, 0, 11, top, [229, 229, 225, 225], 75)
+    for k in range(4):
+        part.course(4, 0, 4, top, [74, 75, 178, 179], 72, center=turn(12, 12, k))
+    if tile == 162:
+        part.course(16, 9, 16, 16, [elevation(k) for k in range(4)], 71)
+
+
+def trestle(part, tile):
+    foot = [159, 123, 93, 94]
+    for x in (-9, 9):
+        for y in (-9, 9):
+            if tile == 904:
+                part.course(4, 0, 5, 15, [123, 123, 176, 119], center=(x, y))
+            else:
+                for d in (-1, 1):
+                    part.course(2.6, 0, 2, 15, foot, center=(x + 4*d, y), peak=(x + d, y))
+                    part.course(2.6, 0, 2, 15, foot, center=(x, y + 4*d), peak=(x, y + d))
+                part.course(3.5, 14, 4, 16, foot, 119, center=(x, y))
+    if tile == 904:
+        part.course(16, 15, 16, 16, 159, 95)
+    elif tile == 906:
+        part.course(3, 0, 3, 16, [147, 229, 225, 159], 147)
+
+
+def storefront(part, tile):
+    h = 8 if tile < 137 else 16
+    part.course(13, 0, 13, h, [11, 11, 7, 7])
+    if h == 8:
+        part.course(14, 8, 16, 10, [122, 122, 119, 119])
+        part.course(16, 10, 16, 16, [146, 75, 72, 146], 86)
+    else:
+        part.course(14, 0, 14, 2, [27, 27, 24, 24], 23)
+    for k in range(4):
+        part.course(2, 0, 2, h, [27, 27, 25, 25], center=turn(14, 14, k))
+
+        def p(u, z):
+            return *turn(u, -13.1, k), z
+
+        for u in (-9, -3, 3, 9):
+            part.quad(p(u - .6, 0), p(u + .6, 0), p(u + .6, h), p(u - .6, h), 173 if k == 2 else 122)
+
+
+def piers(part, tile):
+    if tile in (156, 157):
+        # The two open-ended runs form an L behind the corner piers.
+        for x, end, y, back in ((-16, 16, -16, -9), (-16, -9, -9, 16)):
+            part.quad((x, y, 0), (end, y, 0), (end, y, 16), (x, y, 16), 75)
+            part.quad((x, y, 16), (end, y, 16), (end, back, 16), (x, back, 16), 74)
+            for a in (x, end):
+                part.quad((a, y, 0), (a, back, 0), (a, back, 16), (a, y, 16), 74)
+            part.quad((x, back, 16), (end, back, 16), (end, back, 0), (x, back, 0), 73)
+    else:
+        if tile == 147:
+            part.course(16, 0, 12, 4, 73, 69)
+        part.course(9, 4 if tile == 147 else 0, 8, 16, [228, 228, 224, 225], 82)
+    for k in range(4):
+        center = turn(12, 12, k)
+        part.course(3.6, 0, 3.6, 13, [75, 74, 72, 73], center=center)
+        part.course(3.6, 13, 4, 16, 72, 69, center=center)
+    if tile in (146, 156):
+        part.course(16, 15, 16, 16, 83, 84)
+
+
+# Each row is a quarter turn at a time, first the curved then the straight
+# section at each height. Bake the exposure of each panel in map orientation.
+GALLERIES = (
+    (911, 909, 925, 913), (912, 910, 924, 926),
+    (916, 914, 928, 918), (917, 915, 927, 929),
+    (921, 919, 931, 923), (922, 920, 930, 932),
+)
+
+
+def gallery(part, tile):
+    row = next(i for i, tiles in enumerate(GALLERIES) if tile in tiles)
+    k = GALLERIES[row].index(tile)
+    corner, cap, plinth = row % 2 == 0, row < 2, row >= 4
+    steps = 24 if corner else 3
+    if cap:
+        profile = [(32 * math.sin(i * math.pi / 32), 2 + 14 * math.cos(i * math.pi / 32))
+                   for i in range(17)]
+        lit = (225, 225, 225, 225, 225, 225, 224, 224, 226, 226, 225, 225, 224, 225, 226, 226)
+        shade = (225, 226, 226, 227, 228, 228, 229, 229, 229, 228, 227, 226, 226, 227, 228, 229)
+    elif plinth:
+        profile = [(0, 16), (32, 16), (32, 14), (31, 13), (31, 3), (32, 2)]
+    else:
+        profile = [(0, 16), (27, 16), (30, 15.6), (31.5, 14.4), (32, 12), (32, 2)]
+        lit, shade = (225, 226, 226, 225, 226), (225, 226, 227, 228, 229)
+    profile.append((32, 0))
+
+    def point(i, pair):
+        r, z = pair
+        if corner:
+            a = i * math.pi / (2 * steps)
+            x, y = r * math.cos(a) - 16, r * math.sin(a) - 16
+        else:
+            x, y = r - 16, (-16, -14, 14, 16)[i]
+        # The readers snap to 1/65536. Round the outer plinth inward at the
+        # first bevel to keep the 45-degree tie on the wall axis in clad().
+        if plinth and corner and r == 32:
+            if i == 1:
+                x = math.floor(x * 65536) / 65536
+            if i == steps - 1:
+                y = math.floor(y * 65536) / 65536
+        return *(snap(v) for v in turn(x, y, k)), z
+
+    def snap(v):
+        # A vault vertex can land just below a packed half-step. Keep it
+        # on that side when choosing between the two nearest reader values.
+        n = round(v * 65536)
+        if n % 512 == 256 and n > v * 65536:
+            n -= 1
+        return n / 65536
+
+    # Pane lighting relies on profile order within each strip, then the two ends.
+    for i in range(steps):
+        angle = ((i + .5) / steps if corner else 0) * math.pi / 2 + k * math.pi / 2
+        dark = min(1, max(0, .5 + .55 * (math.cos(angle) - math.sin(angle))))
+
+        def band(lo, hi):
+            return math.floor(lo + (hi - lo) * dark + .5)
+
+        frame = i in (0, steps - 1)
+        for j, (p, q) in enumerate(pairwise(profile)):
+            if plinth:
+                ink = band(225, 229) if j == 3 and not frame else band(67, 70)
+            elif q[1] == 0:
+                ink = band(70, 74)
+            elif frame or (cap and j in (0, 15)):
+                ink = band(68, 69)
+            else:
+                ink = band(lit[j], shade[j])
+            part.quad(point(i, p), point(i + 1, p), point(i + 1, q), point(i, q), ink)
+    for i in (0, steps):
+        for p, q in pairwise(profile):
+            part.quad(point(i, p), point(i, q), point(i, (q[0], 0)), point(i, (p[0], 0)),
+                      69 if i else 75)
+
+
+def offices():
+    for build, tiles in (
+        (storey, (140, 141, 148, 149, 150, 151, 153, 154, 158, 164, 165, 166, 167,
+                  890, 891, 892, 893, 894, 895, 898, 901, 902, 903, 907, 908)),
+        (little_roof, (144, 145, 160, 896, 897)),
+        (corner_bays, (900,)),
+        (corner_office, (143, 161, 899)),
+        (office_base, (155, 162, 163, 168)),
+        (trestle, (904, 905, 906)),
+        (storefront, range(134, 140)),
+        (piers, (146, 147, 156, 157)),
+        (gallery, range(909, 933)),
+    ):
+        for tile in tiles:
+            part = Office(f"office-{tile}")
+            build(part, tile)
+            yield part
+
+
+if __name__ == "__main__":
+    export("city-offices.glb", offices())
