@@ -7,7 +7,7 @@ writes alien/models/tubes.glb. A tube fills one 32-unit map tile, with its axis
 ribs, and wears the same hide, so any two ends that face each other meet.
 The ribs lie on the plain 16-sided tubes that craft were first cleared to fly
 around, and nothing may reach further out. The creases are too narrow for a hull
-to sink into, so craft still stop where they did.
+to sink far into, so craft stop almost exactly where they did.
 """
 
 from pathlib import Path
