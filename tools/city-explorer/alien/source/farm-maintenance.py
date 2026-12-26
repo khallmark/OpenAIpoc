@@ -402,6 +402,7 @@ class Plant(Outline):
         """A foot that grips with a scalloped edge."""
         line = line[:-1]
         q = self.spread(line, FOOT_GRID[1])
+        q[0, 3] *= 0.75  # closes round the stalk
         n = 2 * FOOT_GRID[0]
         a = np.arange(n + 1) * TAU / n
         rings = []
@@ -485,9 +486,8 @@ def paint(farm, plant):
     p = half(turn, farm.of(farm.quiet, turn, lift) * np.cos(lift), np.sin(lift) * 34)
     near = np.minimum(farm.near(turn, lift, SKIRT), farm.near(turn, lift, DOME))
     c = mix(rgb(0x7E4E56), rgb(0xD8A8A2), step(0.4, 0.64, cloud(p * 0.13, 41)))
-    c = mix(c, rgb(0x5E3430), 0.9 * step(0.49, 0.6, cloud(p * 0.2, 47)))
-    c = mix(c, rgb(0x3A2158), 0.92 * step(0.51, 0.57, cloud(p * 0.15, 53, 3)) * step(1.15, 1.35, near))
-    c = mix(c, rgb(0xE4BDB0), 0.5 * cords(p * 0.17, 59, 0.02) * step(1.1, 1.4, near))
+    c = mix(c, rgb(0x5E3430), 0.9 * step(0.47, 0.56, cloud(p * 0.19, 47)))
+    c = mix(c, rgb(0x3A2158), 0.92 * step(0.48, 0.55, cloud(p * 0.17, 53, 3)) * step(1.15, 1.35, near))
     c = mix(c, rgb(0xE2B8AE), 0.35 * np.exp(-((near - 1.25) / 0.1) ** 2))
     c = mix(c, rgb(0x2A1424), 0.8 * (1 - step(1.0, 1.16, near)))
     c = mix(c, rgb(0x4A2634), 0.5 * (1 - step(rad(-14), rad(4), lift)))
@@ -502,7 +502,7 @@ def paint(farm, plant):
     c = mix(c, rgb(0x9A4668), 0.6 * step(0.5, 0.68, cloud(p * 0.2, 67)))
     c = mix(c, rgb(0xB23A4C), 0.6 * step(0.54, 0.7, cloud(p * 0.05, 71, 3)))
     c = mix(c, rgb(0x7E3456), 0.35 * step(0.52, 0.66, cloud(p * np.array([0.12, 0.12, 0.3]), 73)))
-    c = mix(c, rgb(0xF6CEC8), 0.55 * cords(p * 0.10, 79, 0.016))
+    c = mix(c, rgb(0xF6CEC8), 0.25 * cords(p * 0.13, 79, 0.014))
     c = mix(c, rgb(0x55183C), 0.85 * step(0.2, 0.9, deep))
     c = mix(c, rgb(0x6E3058), 0.5 * (1 - step(rad(-62), rad(-22), lift)))
     put(sheet, PLANT_SKIN, c)
@@ -552,7 +552,7 @@ def paint(farm, plant):
     put(sheet, HORN, mix(c, rgb(0x2A0818), step(wall + 1.5, wall + 2.8, k)))
 
     u, v = cells(VEIN_GRID)
-    c = mix(rgb(0xD88C98), rgb(0xFADCD2), step(0.3, 0.7, cloud(ring(u, 0 * v, 1.2, 1) * 1.2, 113)))
+    c = mix(rgb(0xE4A0A4), rgb(0xF6D2CA), step(0.3, 0.7, cloud(ring(u, 0 * v, 1.2, 1) * 1.2, 113)))
     put(sheet, VEIN, c)
     return sheet
 
