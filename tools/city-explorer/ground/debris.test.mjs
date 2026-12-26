@@ -81,19 +81,22 @@ test('pieces replace boxes without adding to them', () => {
         const {pieces, debris} = breakage(police.map, plain, police);
         assert(pieces.length <= 1024 && pieces.length+debris.length <= plain.debris.length);
         assert.equal(breakage(police.map, plain, {...police, limit: 50}).pieces.length <= 50, true);
-        // Every part gives way to its own pieces at the moment it goes. A heap builds up once they land.
-        const lost = new Map(plain.removals.map(r => [r.part, r.t]));
-        for (const p of pieces) assert(p.material==='bed' ? p.legs[0].t >= lost.get(p.part) : p.legs[0].t===lost.get(p.part));
+        // A part that came loose falls whole. It gives way to its pieces when it hits something.
+        const lost = new Map(plain.removals.map(r => [r.part, r.hit ?? r.t]));
+        const loose = new Map(plain.removals.map(r => [r.part, r.t]));
+        for (const {material, part, legs: [{t}]} of pieces)
+            assert(material==='bed' ? t >= lost.get(part) : t===(material==='lip' ? loose : lost).get(part));
     }
 });
 
 test('pieces start inside their part and settle on something that stands', () => {
     for (const {plain} of fights) {
         const {pieces} = breakage(police.map, plain, police), w = world(police.map);
+        const drops = new Map(plain.removals.map(r => [r.part, r.drops ?? 0]));
         for (const {part, material, legs: [{from}]} of pieces) {
             if (material==='bed' || material==='lip') continue;
-            const {x, y, z} = w.parts[part];
-            assert(from.every((v, i) => v >= [x*24-2, y*24-2, z*20][i] && v <= [x*24+26, y*24+26, z*20+20][i]), `part ${part} starts at ${from}`);
+            const {x, y, z} = w.parts[part], low = z*20-drops.get(part);
+            assert(from.every((v, i) => v >= [x*24-2, y*24-2, low][i] && v <= [x*24+26, y*24+26, low+20][i]), `part ${part} starts at ${from}`);
         }
         for (const r of plain.removals) w.removed.add(r.part);
         // Broken lips hang from a floor that stands. Everything else has had time to land.
@@ -124,9 +127,9 @@ test('a heap grows only as the parts above it come down', () => {
             const falls = plain.removals.filter(({part: i}) => parts[i].x===x && parts[i].y===y && parts[i].z*20+20 > floor);
             const height = t => Math.abs(loose([bed], t, all)[0]?.axes[2][2] ?? 0);
             const end = Math.min(bed.end, plain.duration+9)-.01, full = height(end);
-            for (const {t} of falls) {
+            for (const {t: loose, hit: t = loose} of falls) {
                 // One part makes at most 6.4 units of rubble, and each later one 4.2 more, drawn at RISE to the unit.
-                const down = falls.filter(r => r.t < t).length, most = down ? 2.2+4.2*down : 0;
+                const down = falls.filter(r => (r.hit ?? r.t) < t).length, most = down ? 2.2+4.2*down : 0;
                 if (t >= end) continue;
                 assert(height(t)*RISE <= most+1e-6, `${height(t)} of rubble at ${x},${y} after ${down} parts`);
                 if (down && height(t) < full-.1) waited++;
