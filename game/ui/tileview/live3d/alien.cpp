@@ -9,6 +9,7 @@
 #include <climits>
 #include <cmath>
 #include <fstream>
+#include <glm/geometric.hpp>
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
@@ -161,16 +162,23 @@ void AlienCity::wrap()
 		if (!item.center.z)
 			continue;
 		Skin skin{&item, City3D::Point(INFINITY), City3D::Point(-INFINITY)};
+		double volume = 0;
 		for (const auto &quad : item.model->quads)
-			for (const auto &p : quad.points)
+		{
+			const auto &p = quad.points;
+			for (int j : {1, 2})
+				volume += glm::dot(p[0], glm::cross(p[j], p[j + 1]));
+			for (const auto &point : p)
 			{
-				const auto at = item.world(p);
+				const auto at = item.world(point);
 				for (int axis : {0, 1, 2})
 				{
 					skin.low[axis] = std::min(skin.low[axis], at[axis]);
 					skin.high[axis] = std::max(skin.high[axis], at[axis]);
 				}
 			}
+		}
+		skin.reversed = volume > 0;
 		skins.push_back(skin);
 	}
 }
@@ -192,7 +200,7 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 			continue;
 		// How often the outline of the skin at the cut goes around each corner, as the lines from
 		// the corner to all four sides count it. In a hollow of the skin they cancel out.
-		std::array<std::array<int, 33>, 33> turns{}, sides{}; // and a bit for each side with skin
+		std::array<std::array<int, 33>, 33> turns{};
 		for (const auto &quad : skin.item->model->quads)
 		{
 			std::array<City3D::Point, 4> p;
@@ -214,7 +222,7 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 				if (!crosses)
 					continue;
 				// Inside is positive. Seen along Y the axes have the other order.
-				const int hand = axis == 1 ? 1 : -1;
+				const int hand = (axis == 1) != skin.reversed ? 1 : -1;
 				for (const auto &[along, over, sign] :
 				     {std::tuple{up, across, hand}, {across, up, -hand}})
 				{
@@ -228,20 +236,16 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 						const double at = low[over] + (high[over] - low[over]) * (i - low[along]) /
 						                                  (high[along] - low[along]);
 						for (int k = 0; k <= width; k++)
-						{
-							const int v = along == up ? i : k, u = along == up ? k : i;
-							turns[v][u] += k < at ? way : -way;
-							sides[v][u] |= (k < at ? 1 : 2) << (along == up ? 2 : 0);
-						}
+							(along == up ? turns[i][k] : turns[k][i]) += k < at ? way : -way;
 					}
 				}
 			}
 		}
-		// Some skins have gaps, so one line will do. Next to a gap the count outside is negative.
-		// So it is within the few parts that are wound the other way, but skin surrounds those.
+		// Some skins have gaps, so one line will do. A few of their parts are reversed: three
+		// lines tell them from the outside.
 		for (int v = 0; v <= rows; v++)
 			for (int u = 0; u <= 32; u++)
-				if (turns[v][u] > 0 || (turns[v][u] && sides[v][u] == 15))
+				if (turns[v][u] > 0 || turns[v][u] < -2)
 					inside[v].set(u);
 	}
 	std::bitset<1024> squares;
