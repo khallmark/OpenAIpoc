@@ -22,6 +22,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shutil
 import signal
 import time
 import traceback
@@ -265,6 +267,12 @@ class Victory:
         try:
             self.d.h.ok(f"save {self.checkpoint}")
             self.last_checkpoint = time.time()
+            # Keep a dated copy: evidence, and a way to reproduce whatever happens next.
+            day = float(self.d.h.gs("time").get("ticks", "0")) / (144 * 86400)
+            archive = self.out / "saves" / f"day{day:06.2f}-{re.sub('[^a-z0-9]+', '-', why)}.save"
+            archive.parent.mkdir(exist_ok=True)
+            if why != "periodic" or not list(archive.parent.glob(f"day{int(day):03d}.*")):
+                shutil.copy(self.checkpoint, archive)
             self.say(f"checkpoint ({why})")
         except (HarnessError, OSError) as exc:
             self.say(f"checkpoint FAILED ({why}): {exc}")
@@ -456,6 +464,8 @@ class Victory:
             self.receipt.event("battle", source=source, **result.as_dict())
 
     def infiltration_raid(self, source: str) -> None:
+        if self.d.raid_en_route:
+            self.save("before raid")
         result = raid_infiltrated_building(self.d)
         self.record_raid(source, result)
         if isinstance(result, BattleResult) and result.decided:
@@ -535,6 +545,7 @@ class Victory:
             if time.time() - self.last_endgame > 60.0:
                 self.last_endgame = time.time()
                 if int(alien.get("raidable", "0") or 0) > 0:
+                    self.save("before alien raid")
                     result = raid_alien_building(self.d)
                     self.record_raid("ALIEN BUILDING RAID", result)
                     if isinstance(result, BattleResult) and (
@@ -594,6 +605,7 @@ class Victory:
                     return False
             self.progress["crossing_to"] = "CITYMAP_ALIEN"
             self.flush()
+            self.save("before crossing")
             if goto_portal(self.d):
                 self.progress.pop("crossing_to", None)
                 self.last_endgame = 0.0
@@ -655,7 +667,8 @@ class Victory:
             self.best_crashed = crashed
             self.say(f"UFO down (total wrecks {crashed})")
 
-        if crewed == 0 and time.time() - self.last_crew > CREW_COOLDOWN_S:
+        # Top the squad up too: crew_transport does nothing when it is full or away.
+        if time.time() - self.last_crew > CREW_COOLDOWN_S:
             # Without a Soldier aboard a craft, recoverVehicle is refused outright and the whole
             # artifact chain stalls, so this is worth re-doing whenever it lapses. It only works
             # while the craft is parked in the same building as the agents, so after a mission it
@@ -1285,76 +1298,11 @@ class Victory:
                     # "where are the aliens" was silently dead, and no infiltration raid ever had
                     # an address to go to.
                     self.d.note_alert(st)
-                    # EXTERMINATE is refused outright when no craft can take the squad -- with a
-                    # MessageBox, after which the alert is still up. Retrying it on the next pass
-                    # produced an endless dispatch/refuse loop that froze the clock for as long
-                    # as the alert stood. Try once, then get out of the way and let the city run;
-                    # the incident will come back around when a craft is free.
-                    # Do not send a token force. Mission #2 of the losing run put four agents
-                    # against twenty-three aliens and lost all four; the guides put a working
-                    # squad at around six.
-                    #
-                    # Correcting an earlier comment here that was simply wrong about the engine:
-                    # declining an incident does NOT cost score. The -30 alienIncidents penalty is
-                    # charged when a building's alien crew is *detected*, before any response, and
-                    # is not refunded or repeated based on what the player does about it. What a
-                    # wiped squad costs is far worse -- dead agents also drag the tactical score
-                    # negative even on a mission that is won.
-                    # Do not answer an alert whose aliens have already left. Investigating a
-                    # building and finding nothing costs its owner -5 - difficulty relation
-                    # (buildingscreen.cpp:154-166), crews relocate on a timer, and 39 such
-                    # investigations drove the government from +85 to -100 -- Hostile -- which
-                    # latches fundingTerminated permanently. STATUS reports the alert's building
-                    # and its current crew via the stage detail hook.
-                    detail = st.detail or ""
-                    if "crew=0" in detail:
-                        self.say(f"alert building is already empty ({detail}); not investigating")
-                        if not self.d.click_id("BUTTON_QUIT", st):
-                            self.d.h.key("Escape")
-                        time.sleep(0.5)
-                        continue
-
-                    fit_now = int(self.d.h.gs("agents").get("soldiers_fit", "0") or 0)
-                    min_squad = self.strategy["min_squad"]
-                    # Aliens next to one of our bases lead to base defences: a crew spreading
-                    # from here can move in and expose the base to subversion UFOs. Answer those
-                    # with whatever armed squad there is; min_squad guards ordinary incidents only.
-                    threat = detail_int(st.detail, "threatens_base") == 1
-                    if threat:
-                        self.say(f"incident beside one of our bases ({detail}); answering it "
-                                 f"whatever the squad size")
-                    if fit_now < min_squad and not threat:
-                        self.say(f"only {fit_now} fit soldiers < min_squad {min_squad}; not "
-                                 f"dispatching a token force")
-                        if not self.d.click_id("BUTTON_QUIT", st):
-                            self.d.h.key("Escape")
-                        time.sleep(0.6)
-                        continue
-                    # Dispatch from the alert itself, armed soldiers only. This screen sends
-                    # the squad and the engine takes it from there: the trip, then "Commence
-                    # investigation" on arrival. Moving dispatch to the target's BuildingScreen
-                    # (to refit first) could not work -- that screen lists only soldiers already
-                    # AT the building -- and every incident ended in "No Agents Selected".
-                    # Refitting is continuous anyway (city_turn's arm_squad).
-                    sent = self.d.select_armed_squad(st)
-                    if sent and self.d.click_id("BUTTON_EXTERMINATE", st):
-                        self.say(f"incident: {sent} armed soldier(s) dispatched from the alert")
-                    else:
-                        self.say("incident: no armed squad free; acknowledging the alert")
-                        if not self.d.click_id("BUTTON_QUIT", st):
-                            self.d.escape_key(st.stage)
-                        if threat:
-                            # Acknowledging is not an answer when the crew can walk into the
-                            # base: that is exactly how a run went from a lost raid and eleven
-                            # unarmed recruits to four base defences. Arm whoever is home now and
-                            # go -- the alert put this building at the head of the sweep queue.
-                            time.sleep(0.5)
-                            self.say("base threat unanswered: arming the squad and sweeping now")
-                            arm_squad(self.d, agents=self.armoury_size())
-                            self.infiltration_raid("infiltration raid (base threat)")
-                            result = self.last_battle_result
-                            if self.validation and result and not result.decided:
-                                return self.finish_undecided(result)
+                    # Only acknowledge it: city_turn flies the whole crewed squad to the building.
+                    # Dispatching from this screen sent whoever happened to be on foot, and two
+                    # soldiers met nineteen aliens while eight sat in the transport.
+                    if not self.d.click_id("BUTTON_QUIT", st):
+                        self.d.escape_key(st.stage)
                     time.sleep(0.5)
                     continue
                 if st.stage == "CityView":

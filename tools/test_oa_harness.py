@@ -191,26 +191,13 @@ def test_harness_regressions():
     # observed 15 units in a base defence, every one unarmed, killed one at a time by a single alien.
     # Whoever flew out was not home when it happened.
     #
-    # But the reserve must SCALE. A flat "hold back four" means a campaign with four soldiers never
-    # flies a mission, which is the same cannot-fight failure in a different costume. Every roster
-    # size must both send someone and keep someone.
+    # But a strong squad comes first: splitting a small roster lost both halves in turn. Eight fly
+    # before anyone garrisons, and every roster size must still send someone.
     # Calls the real sizing function, not a copy of its formula: a copy keeps passing while the
     # driver does something else. A twelve-seater, so the seats never bind and the garrison rule does.
-    def _crew_split(soldiers, garrison=4):
-        take, _held = oa_play.squad_size(soldiers, 12, garrison)
-        return take, max(0, soldiers - take)
-
-    for _n in (12, 10, 6, 4, 3, 2):
-        _take, _home = _crew_split(_n)
-        check(_take >= 1, f"{_n} soldiers must still be able to fly a mission, take={_take}")
-        check(_home >= 1, f"{_n} soldiers must leave someone to defend the base, home={_home}")
-        check(_take <= 6, f"a transport holds six, tried to take {_take}")
-
-    # A single soldier flies -- holding them back defends a base that will lose anyway for want of
-    # any mission ever being flown.
-    check(_crew_split(1) == (1, 0), f"one soldier flies, got {_crew_split(1)}")
-    # A full roster fills the transport and still leaves a real garrison.
-    check(_crew_split(12) == (6, 6), f"a full roster fills the craft AND garrisons, got {_crew_split(12)}")
+    for _n, _want in ((1, 1), (2, 2), (6, 6), (8, 8), (10, 8), (12, 8), (16, 12)):
+        _take = oa_play.squad_size(_n, 12, 4)[0]
+        check(_take == _want, f"{_n} soldiers should send {_want}, sent {_take}")
 
     check("garrison" in inspect.getsource(oa_play.crew_transport),
           "crew_transport must reserve a garrison rather than taking the first six")
@@ -318,18 +305,6 @@ def test_harness_regressions():
                  (520, 210, 1, 1, 2, 1, 1), (520, 236, 1, 1, 2, 1, 1),    # aboard craft 1
                  (520, 262, 1, 1, 2, 1, 1)]
     unarmed_at = {r[:2] for r in _soldiers if r[6] == 0}
-
-    _alert = SquadScreen("AlertScreen", _boarding, _soldiers)
-    _n = SquadPicker(_alert).select_armed_squad(SquadPicker(_alert).status())
-    check(_alert.clicked[0] == (500, 200) and _n == 3,
-          f"an alert sends the fully armed craft with its crew, got {_alert.clicked} ({_n})")
-    check((500, 100) not in _alert.clicked and not unarmed_at & set(_alert.clicked),
-          f"never the craft carrying an unarmed soldier, nor an unarmed soldier: {_alert.clicked}")
-
-    _mixed = SquadScreen("AlertScreen", _boarding[:1], [r for r in _soldiers if r[5] != 1])
-    _n = SquadPicker(_mixed).select_armed_squad(SquadPicker(_mixed).status())
-    check(_n == 2 and set(_mixed.clicked) == {(100, 100), (100, 152)},
-          f"with no fully armed craft, armed soldiers go on foot: {_mixed.clicked} ({_n})")
 
     _bld = SquadScreen("BuildingScreen", _boarding, _soldiers)
     _n = SquadPicker(_bld).select_armed_squad(SquadPicker(_bld).status())
