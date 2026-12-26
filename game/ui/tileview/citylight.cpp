@@ -174,8 +174,11 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 	};
 	const bool published = !mesh.scene.swatches.empty();
 	// On the alien map the last four lamp slots are 4x4 columns for local rays.
-	// Red is the highest solid surface, green the height of molten rock, blue its
-	// direction and alpha its depth behind the bank.
+	// Red is the highest solid surface, green the height of molten rock, blue its age
+	// and alpha its depth behind the bank. The rows below the map hold the sheet that
+	// its crust slides on, see lava.js.
+	if (published)
+		lamps.resize(400 * 600 * 4 * lampSlots);
 	const auto column = [&](int x, int y) -> uint8_t *
 	{
 		const int slot = 4 + (x / 4 % 2) + 2 * (y / 4 % 2);
@@ -326,16 +329,21 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 	}
 	const auto &flow = mesh.scene.flow;
 	const auto byte = [&](size_t p) { return std::stoi(flow.substr(p, 2), nullptr, 16); };
-	for (size_t p = 0; p < flow.size(); p += 260)
+	for (size_t p = 0; p < flow.size(); p += 772)
 	{
 		const int left = 32 * byte(p), top = 32 * byte(p + 2);
 		if (left >= 3200 || top >= 3200)
 			continue;
 		for (int i = 0; i < 64; i++)
 		{
-			auto cell = column(left + i % 8 * 4, top + i / 8 * 4);
-			cell[2] = uint8_t(byte(p + 4 + 4 * i));
-			cell[3] = uint8_t(byte(p + 6 + 4 * i));
+			const int x = left / 4 + i % 8, y = top / 4 + i / 8;
+			const size_t from = p + 4 + 12 * i;
+			auto cell = column(4 * x, 4 * y);
+			cell[3] = uint8_t(byte(from));
+			cell[2] = uint8_t(byte(from + 2));
+			for (int j = 0; j < 4; j++)
+				lamps[4 * (3200 * (400 + y / 4) + 800 * (y % 4) + x) + j] =
+				    uint8_t(byte(from + 4 + 2 * j));
 		}
 	}
 	if (cleared)

@@ -36,7 +36,7 @@ function decodeScene(buffer){
  const info=JSON.parse(new TextDecoder().decode(read(Uint8Array,length)));
  const {views,sites,mini,flow}=info.sites?info:{views:info};
  if(offset!==buffer.byteLength||outside.some(x=>x>1)||
-    (sites?sites.length!==10||sites.some(site=>!views['s'+site.id])||!/^[0-9a-f]{120000}$/.test(mini)||!flow||flow.length%260||/[^0-9a-f]/.test(flow):!views[1]||!views[44])||
+    (sites?sites.length!==10||sites.some(site=>!views['s'+site.id])||!/^[0-9a-f]{120000}$/.test(mini)||!flow||flow.length%772||/[^0-9a-f]/.test(flow):!views[1]||!views[44])||
     Object.values(views).some(v=>v.length!==7||!v.every(Number.isFinite)))throw Error('Invalid map information');
  return {surface,instances,outside,views,sites,mini,flow};
 }

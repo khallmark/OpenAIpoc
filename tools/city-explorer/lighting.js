@@ -4,7 +4,7 @@
 const lampSlots=8;
 // `solids` fills each building from its lowest surface to its top, so that it
 // stops the light of an explosion. Occupancy only has the surfaces themselves.
-const occupancy=new Uint8Array(400*400*24),solids=new Uint8Array(400*400*24),lights=new Uint8Array(400*400*4*lampSlots);
+const occupancy=new Uint8Array(400*400*24),solids=new Uint8Array(400*400*24),lights=new Uint8Array(400*(sites?600:400)*4*lampSlots);
 const rooftops=[];
 // Inject the luminous facade samples into a coarser RGB irradiance volume.
 const radiance=new Uint8Array(200*200*12*4);
@@ -65,7 +65,8 @@ for(const item of instances){
  }
 }
 // On the alien map the last four lamp slots are 4 by 4 columns: the highest rock,
-// the height of the lava (only the game uses it), its direction and its bank.
+// the height of the lava (only the game uses it), its age and its bank. The rows
+// below the map hold the sheet that its crust slides on, see lavaColumn in lava.js.
 if(sites){
  const column=(x,y)=>4*((400*(y>>1)+(x>>1))*lampSlots+4+(x&1)+2*(y&1));
  for(let y=0;y<800;y++)for(let x=0;x<800;x++){
@@ -74,9 +75,10 @@ if(sites){
   lights[column(x,y)]=top;
  }
  const byte=p=>parseInt(flow.slice(p,p+2),16);
- for(let p=0;p<flow.length;p+=260)for(let i=0;i<64;i++){
-  const at=column(8*byte(p)+(i&7),8*byte(p+2)+(i>>3));
-  lights[at+2]=byte(p+4+4*i);lights[at+3]=byte(p+6+4*i);
+ for(let p=0;p<flow.length;p+=772)for(let i=0;i<64;i++){
+  const x=8*byte(p)+(i&7),y=8*byte(p+2)+(i>>3),from=p+4+12*i,at=column(x,y);
+  lights[at+3]=byte(from);lights[at+2]=byte(from+2);
+  for(let j=0;j<4;j++)lights[4*(3200*(400+(y>>2))+800*(y&3)+x)+j]=byte(from+4+2*j);
  }
 }
 // Diffuse across six neighbors, attenuating transmission through occupied cells.

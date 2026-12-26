@@ -26,25 +26,30 @@ test('the currents lead from both lips of the twin falls down onto the plain',()
     const read=name=>readFileSync(new URL(name,import.meta.url));
     const data=gunzipSync(read('scenes/city-alien.bin'));
     const {flow}=Function(read('decode.js')+'\nreturn decodeScene;')()(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength));
-    const byte=p=>parseInt(flow.slice(p,p+2),16),cells=new Map();
-    for (let p=0;p<flow.length;p+=260) for (let i=0;i<64;i++) cells.set(800*(8*byte(p+2)+(i>>3))+8*byte(p)+(i&7),[byte(p+4+4*i),byte(p+6+4*i)]);
-    // Blend four cells, as the shader does: a direction and the depth behind the bank.
+    const number=(p,digits)=>parseInt(flow.slice(p,p+digits),16),cells=new Map();
+    for (let p=0;p<flow.length;p+=772) for (let i=0;i<64;i++) {
+        const from=p+4+12*i;
+        cells.set(800*(8*number(p+2,2)+(i>>3))+8*number(p,2)+(i&7),[(number(from,2)-128)/8,number(from+4,4)/16,number(from+8,4)/16]);
+    }
+    // Blend four cells, as the shader does: the depth behind the bank, and how the
+    // sheet of crust turns. Crust slides along its first axis, so its second stays.
     const current=(x,y)=>{
-        const u=x/4-.5,v=y/4-.5,i=Math.floor(u),j=Math.floor(v),sum=[0,0,0];
-        for (const [a,b] of [[0,0],[1,0],[0,1],[1,1]]) {
-            const [turn,bank]=cells.get(800*(j+b)+i+a)??[0,0],w=(a?u-i:1-u+i)*(b?v-j:1-v+j),angle=(turn-1)/254*2*Math.PI;
-            if (turn) {sum[0]+=w*Math.cos(angle);sum[1]+=w*Math.sin(angle)}
-            sum[2]+=w*(bank-128)/8;
-        }
-        return sum;
+        const u=x/4-.5,v=y/4-.5,i=Math.floor(u),j=Math.floor(v),f=u-i,g=v-j;
+        const [a,b,c,d]=[[0,0],[1,0],[0,1],[1,1]].map(([p,q])=>cells.get(800*(j+q)+i+p)??[-16,0,0]);
+        const along=k=>[((b[k]-a[k])*(1-g)+(d[k]-c[k])*g)/4,((c[k]-a[k])*(1-f)+(d[k]-b[k])*f)/4];
+        const [[ux,uy],[vx,vy]]=[along(1),along(2)],pace=Math.hypot(vx,vy);
+        return [vy/pace,-vx/pace,(a[0]*(1-f)+b[0]*f)*(1-g)+(c[0]*(1-f)+d[0]*f)*g,pace,ux*vy-uy*vx];
     };
     // The plain begins past the foot of the last cliff on either side.
     for (const [start,arrived] of [[[2412,1229],(x,y)=>x>2560],[[2386,1258],(x,y)=>y>1400]]) {
         let [x,y]=start;
         for (let step=0;step<300&&!arrived(x,y);step++) {
-            const [dx,dy,depth]=current(x,y);
+            const [dx,dy,depth,pace,area]=current(x,y);
             assert.ok(depth>-1,`left the channel from ${start} at ${x},${y}`);
-            x+=dx;y+=dy;
+            assert.ok(pace>.4&&pace<2.5&&area>.2,`the crust is torn or folded over at ${x},${y}`);
+            // Crust grinds along a bank in a bend. Push it off again.
+            const [east,south]=[current(x+2,y)[2]-depth,current(x,y+2)[2]-depth],push=depth<2?.5/Math.max(.1,Math.hypot(east,south)):0;
+            x+=dx+push*east;y+=dy+push*south;
         }
         assert.ok(arrived(x,y),`stuck at ${x},${y} from ${start}`);
     }

@@ -12,34 +12,40 @@ float slag(vec2 p){
  f=f*f*(3.-2.*f);
  return mix(mix(basalt(i),basalt(i+vec2(1,0)),f.x),mix(basalt(i+vec2(0,1)),basalt(i+1.),f.x),f.y);
 }
-// Highest rock, height of the lava, direction and bank of a 4 by 4 column.
+// Smooth noise with its slope: value, d/dx, d/dy.
+vec3 slope(vec2 p){
+ vec2 i=floor(p),f=fract(p),u=f*f*(3.-2.*f),d=6.*f*(1.-f);
+ float a=basalt(i),b=basalt(i+vec2(1,0)),c=basalt(i+vec2(0,1)),e=a-b-c+basalt(i+1.);
+ return vec3(a+(b-a)*u.x+(c-a)*u.y+e*u.x*u.y,d*vec2(b-a+e*u.y,c-a+e*u.x));
+}
+// Highest rock, height of the lava, age and bank of a 4 by 4 column.
 vec4 lavaColumn(ivec2 q){
  q=clamp(q,ivec2(0),ivec2(799));
  return texelFetch(street,ivec2((q.x/2)*8+4+(q.x&1)+2*(q.y&1),q.y/2),0)*255.;
 }
-// Downstream direction, and the depth behind the bank in map units.
-vec3 flowAt(vec2 xy){
- vec2 g=xy*.25-.5,f=fract(g);
- ivec2 base=ivec2(floor(g));
- vec3 sum=vec3(0.);
- for(int k=0;k<4;k++){
-  ivec2 o=ivec2(k&1,k>>1);
-  vec2 t=lavaColumn(base+o).ba,w=mix(1.-f,f,vec2(o));
-  float turn=(t.x-1.)*.0247369;
-  sum+=w.x*w.y*vec3(t.x>.5?vec2(cos(turn),sin(turn)):vec2(0.),(t.y-128.)/8.);
- }
- return sum;
+// The crust slides over the map like a sheet, see alien/flow.mjs. A fall carries
+// the sheet down with it, and stretches it to more than twice its length.
+const float DROP=.42,PACE=2.3;
+vec2 sheet(ivec2 q){
+ vec4 s=texelFetch(street,ivec2(q.x+800*(q.y&3),400+q.y/4),0)*255.;
+ return (s.xz*256.+s.yw)/16.;
 }
-// The course at a point: depth, distance below the lip of a fall, and above its foot.
-vec3 course(vec3 p,vec3 n){
- if(abs(n.z)>.5)return vec3(flowAt(p.xy).z,0.,99.);
- vec2 o=normalize(n.xy)*3.;
- float lip=lavaColumn(ivec2((p.xy-o)*.25)).r,foot=min(p.z,lavaColumn(ivec2((p.xy+o)*.25)).r);
- return vec3(mix(flowAt(p.xy+o).z,flowAt(p.xy-o).z,clamp((p.z-foot)/max(1.,lip-foot),0.,1.)),max(0.,lip-p.z),p.z-foot);
+struct Flow{vec2 at,du,dv;float depth,age;}; // place on the sheet, and how it turns with x and y
+Flow flowAt(vec3 p){
+ vec2 g=p.xy*.25-.5,f=fract(g);
+ ivec2 base=clamp(ivec2(floor(g)),ivec2(0),ivec2(798));
+ vec4 c[4];
+ for(int k=0;k<4;k++){
+  ivec2 q=base+ivec2(k&1,k>>1);
+  c[k]=vec4(sheet(q),lavaColumn(q).ab);
+ }
+ vec4 low=mix(c[0],c[1],f.x),high=mix(c[2],c[3],f.x),all=mix(low,high,f.y);
+ vec2 dx=mix(c[1]-c[0],c[3]-c[2],f.y).xy*.25,dy=(high-low).xy*.25;
+ return Flow(all.xy-vec2(DROP*p.z,0.),vec2(dx.x,dy.x),vec2(dx.y,dy.y),(all.z-128.)/8.,all.w*8.);
 }
 float lavaMask(vec3 paint,vec3 p,vec3 n){
  float ragged=slag(vec2(p.x+p.y,p.x-p.y+p.z)*.27)-.5;
- float mask=smoothstep(-.35,.35,course(p,n).x+1.5*ragged);
+ float mask=smoothstep(-.35,.35,flowAt(p).depth+1.5*ragged);
  // Loose stones stand a little higher in a pool, and the sprite paints them gray.
  if(mask>0.&&n.z>.97&&paint.r-paint.b<.2){
   float level=p.z;
@@ -48,61 +54,104 @@ float lavaMask(vec3 paint,vec3 p,vec3 n){
  }
  return mask;
 }
-// Rafts of cooled crust: how solid the skin is here. 'open' of them have not formed.
-float rafts(vec2 p,float size,float gap,float open){
- p+=.34*size*(vec2(slag(p/size*1.7),slag(p.yx/size*1.7+9.))-.5)*2.;
- vec2 q=p/size,i=floor(q);
- float near=9.,next=9.,kind=0.;
- for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){
-  vec2 c=i+vec2(x,y);
-  float h=basalt(c+3.7),d=length(c+.15+.7*vec2(h,basalt(c.yx+17.1))-q);
-  if(d<near){next=near;near=d;kind=fract(h*91.7);}else next=min(next,d);
- }
- return step(open,kind)*smoothstep(gap,gap+.9,(next-near)*size*.7);
-}
-// Heat of the skin, 0 cold crust to 1 yellow-hot, for a point carried by the current.
-float skin(vec2 p,float depth,float pool){
- float melt=.6+.34*(slag(p*.16)-.5)+.2*(slag(p*.47)-.5)+.13*smoothstep(0.,3.5,depth);
- float crust=0.;
- if(pool<.98)crust=(1.-pool)*.85*rafts(p,5.2,.75,.5);
- if(pool>.02)crust+=pool*rafts(p,15.,1.1+2.6*slag(p*.045),.16);
- // Hot veins split a plate, and its rough skin catches a little of the glow.
- float cold=.05+.13*slag(p*.9)+.09*slag(p*2.3);
- cold+=pool*.3*(1.-smoothstep(0.,.07,abs(slag(p*.21+40.)-.5)));
- return mix(melt,cold,crust);
-}
+// Color of glowing rock, from cold through dull red and orange to yellow-white.
 vec3 glowing(float heat){
- vec3 c=mix(vec3(.05,.032,.032),vec3(.4,.035,.008),smoothstep(.1,.33,heat));
- c=mix(c,vec3(.93,.17,.012),smoothstep(.27,.5,heat));
- c=mix(c,vec3(1.,.47,.045),smoothstep(.47,.7,heat));
- return mix(c,vec3(1.,.84,.33),smoothstep(.66,.9,heat));
+ vec3 c=vec3(.34,.018,.006)*smoothstep(.04,.3,heat);
+ c=mix(c,vec3(.86,.1,.01),smoothstep(.24,.5,heat));
+ c=mix(c,vec3(1.,.36,.025),smoothstep(.46,.72,heat));
+ c=mix(c,vec3(1.,.72,.17),smoothstep(.7,.93,heat));
+ return mix(c,vec3(1.,.95,.62),smoothstep(.92,1.15,heat));
 }
-const float LIFE=7.;
-vec3 magma(vec3 p,vec3 n){
- vec3 at=course(p,n);
- float pool=smoothstep(6.,15.,at.x),heat=0.;
- vec2 wall=abs(n.z)>.5?vec2(0.):normalize(n.xy);
- // Follow the skin upstream to where it formed. Two generations overlap, so old
- // crust melts back while new crust forms and nothing ever jumps. Neighborhoods
- // take turns, or the whole map would change at once.
- for(int k=0;k<2;k++){
-  float age=lavaTime/LIFE+.45*slag(p.xy*.016)+.5*float(k),young=fract(age);
-  float left=young*LIFE,fallen=min(left,at.y/11.);
-  vec2 q=p.xy-wall*1.5;
-  left-=fallen;
-  for(int j=0;j<5;j++){
-   vec3 f=flowAt(q);
-   float deep=smoothstep(6.,15.,f.z);
-   vec2 churn=deep*1.3*vec2(sin(q.y*.11+q.x*.04),sin(q.x*.09-q.y*.05+2.));
-   q-=(f.xy*mix(5.,1.6,deep)+churn)*left*.2;
-  }
-  // A fall stretches the skin that comes over its lip.
-  q+=wall*(at.y-11.*fallen)*.5+vec2(37.,-53.)*(2.*floor(age)+float(k));
-  heat+=smoothstep(.2,.8,1.-abs(2.*young-1.))*skin(q,at.x,pool);
+// Plates of crust: distance to the nearest crack, the way to it, and a number for the plate.
+struct Plate{float edge;vec2 way;float kind;};
+Plate plates(vec2 p,float size){
+ vec2 q=p/size,i=floor(q),seed[9];
+ float near=9.;
+ int own=0;
+ Plate plate;
+ for(int k=0;k<9;k++){
+  vec2 c=i+vec2(k%3,k/3)-1.;
+  float a=basalt(c+3.7),b=basalt(c.yx+17.1);
+  // Plates jostle, so cracks open on one side and close on the other.
+  seed[k]=c+.5+.27*vec2(sin(6.28*a+lavaTime*(.1+.09*b)),sin(6.28*b+lavaTime*(.19-.09*a)))+.45*(vec2(b,a)-.5)-q;
+  float d=dot(seed[k],seed[k]);
+  if(d<near){near=d;own=k;plate.kind=fract(a*91.7+b*13.3);}
  }
- heat+=.1*smoothstep(0.,6.,at.y)+.22*exp(-at.z/5.);
- // The banks chill the edge first.
- return glowing(heat*mix(.5,1.,smoothstep(-.4,1.7,at.x)));
+ // A soft minimum rounds the corners, where three plates meet and grind.
+ float sum=0.;
+ vec2 way=vec2(0.);
+ for(int k=0;k<9;k++){
+  if(k==own)continue;
+  vec2 to=normalize(seed[k]-seed[own]);
+  float w=exp(-17.*dot(.5*(seed[k]+seed[own]),to));
+  sum+=w;way+=w*to;
+ }
+ plate.edge=-log(sum)*size/17.;plate.way=way/sum;
+ return plate;
+}
+// Where the current brings hotter lava. It lights the rock as it passes.
+float surge(vec2 at){return slag((at-vec2(PACE*lavaTime,0.))*vec2(.045,.09)+7.);}
+// The skin of the lava, seen with pixels this many map units wide. Real channel lava
+// is a thick raft of crust between two chilled levees. It glows where it tears.
+vec3 magma(vec3 p,vec3 n,float pixel){
+ Flow flow=flowAt(p);
+ vec2 at=flow.at-vec2(PACE*lavaTime,0.);
+ float wall=1.-smoothstep(.3,.75,abs(n.z));
+ // Only a real fall tears the crust, not the small step where two slopes meet.
+ if(wall>0.){
+  vec2 past=normalize(n.xy)*3.;
+  wall*=smoothstep(5.,18.,lavaColumn(ivec2((p.xy-past)*.25)).r-lavaColumn(ivec2((p.xy+past)*.25)).r);
+ }
+ float pool=smoothstep(6.,13.,flow.depth);
+ float squeeze=length(flow.du)/mix(1.,1.6,pool); // over 1 the crust piles up, under 1 it tears
+ float pile=smoothstep(1.02,1.4,squeeze)*(1.-wall),tear=max(.8*wall,smoothstep(.98,.7,squeeze));
+ float fresh=exp(-flow.age/260.),hot=surge(flow.at);
+ float melt=.55+.38*fresh+.36*(hot-.5)+.16*wall;
+ vec3 rough=slope(at*.31),grain=slope(at*1.3+3.);
+ // Keep each bend gentler than its length, or the plates would fold into rings.
+ vec2 bent=at+11.*(vec2(slag(at*.045+30.),slag(at.yx*.045+70.))-.5)+1.9*(vec2(rough.x,slag(at.yx*.33+9.))-.5)+.45*(vec2(grain.x,slag(at.yx*1.2))-.5);
+ // Rafts as wide as the channel, and the shards they crack into.
+ Plate raft=plates(bent*vec2(.8,1.),26.),shard=plates(bent*vec2(.75,1.)+40.,8.5);
+ float gape=slag(at*.08+lavaTime*.03),split=clamp(.25+tear+.9*(slag(at*.055+60.)-.5)+.45*(1.-pool)-.5*pile,0.,1.);
+ float w1=(.1+2.6*gape*gape*gape)*(1.+tear)*(1.-.7*pile)*mix(.6,1.,pool);
+ // Some cracks have healed, so plates join into larger rafts of every shape.
+ float heal=smoothstep(.52,.34,slag(at*.05+130.))*(1.-tear);
+ w1-=1.3*heal;
+ float w2=mix(-1.6,.32*(1.+1.5*tear),split);
+ float soft=.3+.7*pixel;
+ float rift=(1.-smoothstep(w1-.2,w1+soft,raft.edge))*smoothstep(-.7,.1,w1),crack=1.-smoothstep(w2-.2,w2+soft,shard.edge);
+ float open=max(rift,crack*smoothstep(-1.,.2,w2));
+ // Rock near a crack still glows, dull red within a step.
+ float ember=max(.8*(1.-.8*heal)*exp(-max(0.,raft.edge-w1)/.9),.7*split*exp(-max(0.,shard.edge-w2)/.55));
+ // Ropes: the skin wrinkles into arcs, held back at the banks. Bends press it into folds.
+ float lag=at.x+4.5*exp(-.35*max(0.,flow.depth))+1.7*rough.x+7.*slag(at*vec2(.11,.16)+50.);
+ float r1=lag*1.7,r2=lag*.62+1.;
+ float ropy=clamp(2.6*(slag(at*.1+20.)-.42),0.,1.)*(1.-.8*pool)*(1.-smoothstep(.5,1.4,pixel))*(1.-wall);
+ float rope=1.-abs(sin(r1)),fold=1.-abs(sin(r2));
+ // How thick the lid is. Young skin is a film that the melt shines through.
+ float lid=clamp(1.15-.62*fresh*(1.-.7*pool)-.5*(hot-.5)-.3*wall,.3,1.);
+ float skin=.3*(1.-lid)+.3*ember*melt+.16*ropy*rope*rope*(1.3-lid)+.34*pile*fold*fold*fold*smoothstep(.3,.75,slag(at*vec2(.2,.13)+90.));
+ float strand=slag(vec2(at.x*.09,at.y*1.5));
+ skin+=wall*.34*smoothstep(.4,.8,strand);
+ // A narrow crack has cooled. A wide one bares the yellow melt.
+ float bare=mix(melt-.26*exp(-1.6*max(0.,max(w1*rift,w2*crack))),melt+.32*(strand-.55),wall)+.16*(rough.x-.5);
+ float heat=mix(skin+.1*(grain.x-.5)*(1.4-lid),bare,open);
+ // Levees: crust that has stopped, and the bright seam where the raft shears past it.
+ float shear=flow.depth-1.3-1.1*rough.x-.5*grain.x;
+ vec3 still=slope(flow.at*.7);
+ float levee=1.-smoothstep(-.25,.25,shear);
+ heat=mix(max(heat,(melt-.02)*exp(-abs(shear)/(.35+.5*pixel))),.12+.3*still.x*still.x+.2*exp(shear/.5),levee);
+ // Light of the sky on slabs that tilt, fold and stand proud of the cracks.
+ vec2 tilt=.42*vec2(sin(raft.kind*40.+lavaTime*.31),sin(raft.kind*90.+lavaTime*.23))+(vec2(shard.kind,fract(shard.kind*5.7))-.5)*mix(.35,1.,split);
+ tilt-=raft.way*1.3*exp(-raft.edge/1.2)+shard.way*split*exp(-shard.edge/.8);
+ tilt.x-=ropy*.8*sign(sin(r1))*cos(r1)+pile*1.2*sign(sin(r2))*cos(r2);
+ tilt+=.16*grain.yz+.3*rough.yz;
+ tilt=mix(tilt,1.2*still.yz,levee);
+ vec3 rise=vec3(flow.du*tilt.x+flow.dv*tilt.y,-DROP*tilt.x);
+ vec3 N=normalize(n-.8*(rise-n*dot(rise,n)));
+ vec3 crust=vec3(.115,.104,.108)*(.8+.4*grain.x)*(.12+1.35*max(0.,dot(N,vec3(-.64,.07,.765))));
+ crust+=vec3(.26,.26,.3)*pow(max(0.,dot(N,vec3(-.02,.47,.88))),22.);
+ return crust*(1.-smoothstep(.25,.6,heat))+glowing(heat);
 }
 // No street lamps here. Slots 0..3 hold the nearest hot triangle in each
 // 48-unit height band, 4..7 the four columns above.
@@ -112,8 +161,8 @@ vec4 lavaSource(ivec2 cell,int band){
 }
 // Hot patches pass by and light the bank in turn.
 float lavaPower(vec3 p){
- vec2 way=flowAt(p.xy).xy;
- return .55+.9*slag(p.xy*.11-way*lavaTime*.4);
+ ivec2 q=clamp(ivec2(p.xy*.25),ivec2(0),ivec2(799));
+ return (.25+1.05*surge(sheet(q)-vec2(DROP*p.z,0.)))*(.75+.5*exp(-lavaColumn(q).b/32.));
 }
 `;
 
@@ -139,14 +188,14 @@ vec3 lavaLight(vec3 p,vec3 n,vec3 eye){
    if(dist>=38.)continue;
    nearFlow=true;
    vec2 weight=mix(1.-f,f,vec2(offset));
-   float power=weight.x*weight.y*lavaPower(source.xyz)*(1.-smoothstep(2.,38.,dist))*(.22+.78*max(0.,dot(n,v)/max(.01,dist)));
+   float power=weight.x*weight.y*lavaPower(source.xyz)*min(1.4,130./(40.+dist*dist))*(1.-smoothstep(16.,38.,dist))*(.22+.78*max(0.,dot(n,v)/max(.01,dist)));
    if(lavaRays){
     for(float t=3.;t<dist-3.;t+=2.){
      vec3 at=mix(p+n*1.7,p+v,t/dist);
      if(lavaColumn(ivec2(at.xy*.25)).r>at.z+1.){power=0.;break;}
     }
    }
-   light+=vec3(1.,.21,.02)*power;
+   light+=vec3(1.,.25,.03)*power;
   }
  }
  if(nearFlow&&lavaRays){
@@ -155,7 +204,7 @@ vec3 lavaLight(vec3 p,vec3 n,vec3 eye){
    vec3 at=p+n*2.+ray*t;
    vec2 h=lavaColumn(ivec2(at.xy*.25)).rg;
    if(h.x<at.z)continue;
-   if(h.y>0.&&abs(h.y-at.z)<4.)light+=.19*magma(at,vec3(0,0,1))*(1.-t/48.);
+   if(h.y>0.&&abs(h.y-at.z)<4.)light+=.19*magma(at,vec3(0,0,1),1.5)*(1.-t/48.);
    break;
   }
  }

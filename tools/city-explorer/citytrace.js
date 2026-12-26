@@ -78,7 +78,10 @@ vec4 litOf(vec3 c, float mask, Hit hit, vec3 p, float blur) {
     vec3 n=hit.normal;
     if (alienMap>0.) {
         float hot=hit.kind==3. ? lavaMask(c,p,n) : 0.;
-        return hot>0. ? vec4(magma(p,n),4.5*hot) : vec4(c,hit.kind==4. ? 1.2 : 0.);
+        if (hot<=0.) return vec4(c,hit.kind==4. ? 1.2 : 0.);
+        // Yellow melt shines far more than dull red crust.
+        vec3 skin=magma(p,n,blur);
+        return vec4(skin,hot*mix(1.1,4.5,smoothstep(.06,.5,skin.g-skin.b)));
     }
     if (hit.tube<0.) {
         vec2 offset=abs(mod(p.xy,32.)-16.);
@@ -111,7 +114,7 @@ vec4 litOf(vec3 c, float mask, Hit hit, vec3 p, float blur) {
 vec3 painted(vec3 c, float shade) { return alienMap>0. ? min(vec3(1.),c*mix(1.,shade*1.992,.3))*vec3(.8,.84,.9) : min(vec3(1.),c*shade*1.992); }
 void look(Hit hit, vec3 at, out vec3 albedo, out vec3 glow) {
     vec3 c=texelFetch(atlas,ivec2(hit.uv),0).rgb;
-    vec4 m=texelFetch(materials,ivec2(hit.uv),0), lit=litOf(c,m.a,hit,at/AXES,0.);
+    vec4 m=texelFetch(materials,ivec2(hit.uv),0), lit=litOf(c,m.a,hit,at/AXES,alienMap);
     albedo=linear(hit.plain>0. ? c : painted(c,m.b));
     glow=dark()*lit.rgb*lit.rgb*lit.w*2.4;
 }
@@ -123,7 +126,7 @@ void lampAt(int i, vec3 at, out vec4 lamp, out vec3 glow) {
         vec4 source=lavaSource(cell,i);
         if (source.w==0.) return;
         lamp=vec4((source.xyz+vec3(0,0,5))*AXES,3.);
-        glow=vec3(1.,.18,.018)*650.*lavaPower(source.xyz)*(1.-smoothstep(12.,38.,distance(at,lamp.xyz)));
+        glow=vec3(1.,.21,.018)*280.*lavaPower(source.xyz)*(1.-smoothstep(12.,38.,distance(at,lamp.xyz)));
         return;
     }
     if (night<=0.) return;
@@ -224,7 +227,7 @@ void main() {
     float level=road*step(.96,n.z);
     float pool=level*smoothstep(.38,.72,.65*noise(p.xy*.045)+.35*noise(p.yx*.13));
     float base=min(.9,polish*(.3*glass+.1*metal+wet*(.14*level+.42*pool)+(1.-wet)*.02*level));
-    vec4 lit=litOf(c,m.a,hit,p,smoothstep(.12,.45,texel*.2));
+    vec4 lit=litOf(c,m.a,hit,p,alienMap>0. ? texel : smoothstep(.12,.45,texel*.2));
     float on=min(1.,lit.w)*dark();
     if (alienMap>0.) {
         if (hit.kind==3.) on=lavaMask(c,p,n);

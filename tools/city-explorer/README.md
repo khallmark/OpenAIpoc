@@ -24,7 +24,18 @@ Select **Models** on any page to see the [model library](models/README.md#every-
 
 With **Dynamic** light, thick banks of fog roll over the ground. They glow over lava and crystals, hide the edge of the map, and leave gaps that open and close as they drift. They part around the selected site. **Current** shows the plain palette without it. Fog and lava stand still when your browser asks for reduced motion.
 
-Choose **Lava falls**, **Lava pools** or **Great crater** to see the currents. `alien/flow.mjs` traces every channel from its highest lava when the scene is baked, and stores the downstream direction and the distance to the bank every four units. The browser and native Live3D read that field in `lava.js`, so crust rides along each channel and over each fall. It changes no simulation state. Browser Dynamic approximates the glow with nearby sources. **Full ray tracing** casts shadow and reflection rays against scene triangles, including off-screen terrain. Native Dynamic traces those local rays against a 4-unit height field, which cannot resolve overhangs or thin details. Set `LIVE3D_NO_LAVA_RAYS=1` before launch to compare the untraced glow. Fog still uses the diffuse light volume in both modes.
+Choose **Lava falls**, **Lava pools** or **Great crater** to see the currents. The look follows real channel lava: rafts of dark crust drift between chilled levees, crack, rock and heal, and wrinkle into ropes where a bend or a bank presses them together. The melt cools from yellow at a source to dull red far downstream, and a fall tears the crust and bares younger melt.
+
+`alien/flow.mjs` traces every channel from its highest lava when the scene is baked. It then lays a flat sheet over all lava, one axis along the current and one across, and stores it every four units with the age of the crust and the distance to the bank. `lava.js` slides the crust along that sheet, so a raft keeps its shape around bends and passes over a fall without a seam. Where the sheet had to squeeze, the crust piles up. Where it had to stretch, the crust tears. None of this changes the simulation.
+
+| View | Light of the lava on the rock |
+|---|---|
+| Browser, Dynamic | Not traced: the nearest sources, plus a glow around bright pixels |
+| Browser, Full ray tracing | Shadow and reflection rays against the scene's triangles, including off-screen terrain |
+| Game, Live3D | Shadow and reflection rays through a 4-unit height field, which cannot resolve overhangs or thin parts |
+| Game, `LIVE3D_NO_LAVA_RAYS=1` | Not traced, as in Dynamic |
+
+The light that rafts and folds seem to catch is a fixed sky light in the shader in every mode, and the fog always uses the diffuse light volume.
 
 Layout, heights and colors come from the game's map. The organisms, crystals, flora and tubes are fitted to its sprites, so the sides that the original never showed are inferred.
 

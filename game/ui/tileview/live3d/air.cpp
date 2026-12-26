@@ -1,6 +1,7 @@
 #include "game/ui/tileview/live3d/air.h"
 #include "game/ui/tileview/explorergl.h"
 #include "modelshaders.h"
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <glm/geometric.hpp>
@@ -282,7 +283,10 @@ bool Air::draw(const std::array<unsigned, 3> &targets, const CityCamera &camera,
 	glBindVertexArray(plain);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 
-	if (light.night > 0 && !shine(size, light.night * (1 - flash * .72f)))
+	// Lava shines into the air by day, too. Only its map has rows for the crust.
+	const bool lava = map.lamps.size() > 400 * 400 * 4 * CityLightMap::lampSlots;
+	const float strength = std::max(lava ? .6f : 0.f, light.night * (1 - flash * .72f));
+	if (strength > 0 && !shine(size, strength))
 		return false;
 	if (!gates())
 		return false;

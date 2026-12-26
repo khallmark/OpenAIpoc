@@ -216,5 +216,7 @@ function reflectScene(moving=false){
  }
  gl.enable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
  drawMurk(moving);
- if(!moving && sunHour>17 && !lightingPass)bloom(Math.min(1,(sunHour-17)/2)*(1.-flash*.72));
+ // Lava shines into the air by day, too.
+ const shine=Math.max(sites?.6:0,Math.min(1,(sunHour-17)/2)*(1.-flash*.72));
+ if((sites||!moving) && shine>0 && !lightingPass)bloom(shine);
 }

@@ -783,7 +783,8 @@ struct CityGL::State : ExplorerGL
 		             cells.data());
 		glGenerateMipmap(GL_TEXTURE_3D);
 		glActiveTexture(GL_TEXTURE7);
-		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 400 * CityLightMap::lampSlots, 400, 0, GL_RGBA,
+		glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 400 * CityLightMap::lampSlots,
+		             int(map.lamps.size()) / (1600 * CityLightMap::lampSlots), 0, GL_RGBA,
 		             GL_UNSIGNED_BYTE, map.lamps.data());
 		glActiveTexture(GL_TEXTURE9);
 		glTexImage3D(GL_TEXTURE_3D, 0, GL_RGBA8, 200, 200, 12, 0, GL_RGBA, GL_UNSIGNED_BYTE,

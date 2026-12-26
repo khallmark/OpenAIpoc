@@ -39,9 +39,11 @@ function distance(inside,value) {
 }
 
 /**
- * Hexadecimal digits: per 32-unit tile its column and row, then 8 by 8 cells of
- * direction (0 is still, 1 to 255 once around) and depth behind the bank (128 is
- * the bank, 8 a unit).
+ * Hexadecimal digits: per 32-unit tile its column and row, then for 8 by 8 cells
+ * the depth behind the bank (128 is the bank, 8 a unit), the way from the source
+ * (8 units a step), and the crust's own map: 16 bits along the current and 16
+ * across it, 16 a unit. Crust that slides along that map follows every bend, and
+ * what the map squeezes or stretches is where it piles up or tears.
  */
 export function lavaFlow(instances,surface,width) {
     const {paint,height}=molten(instances,surface,width);
@@ -75,6 +77,13 @@ export function lavaFlow(instances,surface,width) {
             front=next;
         }
     }
+    // Crust thickens on its way. A fall breaks it up and bares younger melt.
+    const age=new Float32Array(n*n).fill(255);
+    for (const i of [...wet].sort((a,b)=>along[a]-along[b])) {
+        let from=-1;
+        for (const [dx,dy] of steps) {const j=i+dy*n+dx;if (along[j]<along[i]&&height[j]>=height[i]-6&&(from<0||along[j]<along[from])) from=j}
+        age[i]=from<0?0:age[from]*(height[from]-height[i]>12?.4:1)+(along[i]-along[from])/2;
+    }
     let fx=new Float32Array(n*n),fy=new Float32Array(n*n);
     for (const i of wet) for (const [dx,dy] of steps) {
         const j=i+dy*n+dx;
@@ -98,18 +107,132 @@ export function lavaFlow(instances,surface,width) {
         }
         fx=gx;fy=gy;
     }
-    // Lava wells up around a source instead of leaving it from a single point.
-    for (const i of wet) if (along[i]<3) fx[i]=fy[i]=0;
-    const hex=v=>v.toString(16).padStart(2,'0');
+    // A pool drifts as one, toward the stream that drains it.
+    const pool=new Int32Array(n*n);
+    let pools=0;
+    for (const i of wet) {
+        if (bank[i]<9||pool[i]) continue;
+        pool[i]=++pools;
+        let front=[i],sum=[0,0];
+        const own=[i];
+        for (let ring=0;front.length;) {
+            const next=[];
+            for (const c of front) for (const [dx,dy] of steps) {
+                const j=c+dy*n+dx;
+                if (pool[j]||!isWet[j]||(ring?false:bank[j]<9)) continue;
+                pool[j]=pools;next.push(j);own.push(j);
+            }
+            // The last three rings are its shallows. What lies past them is a stream.
+            if (!next.length&&!ring) {front=own.slice();ring=1;continue}
+            if (ring&&++ring>4) {for (const j of next) {sum[0]+=fx[j];sum[1]+=fy[j];pool[j]=0;own.pop()} break}
+            front=next;
+        }
+        const l=Math.hypot(...sum);
+        for (const j of own) {fx[j]=l?sum[0]/l:1;fy[j]=l?sum[1]/l:0}
+    }
+    for (let pass=0;pass<4;pass++) {
+        const gx=fx.slice(),gy=fy.slice();
+        for (const i of wet) {
+            gx[i]=gy[i]=0;
+            for (const [dx,dy] of [[0,0],...steps]) {const j=i+dy*n+dx;if (isWet[j]) {gx[i]+=fx[j];gy[i]+=fy[j]}}
+            const l=Math.hypot(gx[i],gy[i])||1;gx[i]/=l;gy[i]/=l;
+        }
+        fx=gx;fy=gy;
+    }
+    // Over a cliff there is only one way: straight down its face.
+    const over=[];
+    for (const i of wet) {
+        let x=0,y=0;
+        for (let b=-2;b<3;b++) for (let a=-2;a<3;a++) {const j=i+b*n+a;if (isWet[j]) {const rise=Math.abs(height[j]-height[i])>12?Math.sign(height[i]-height[j]):0;x+=a*rise;y+=b*rise}}
+        if (x||y) over.push([i,x/Math.hypot(x,y),y/Math.hypot(x,y)]);
+    }
+    for (const [i,x,y] of over) {fx[i]=x;fy[i]=y}
+    const {u,v}=sheet(fx,fy,bank,pool);
+    const hex=(v,digits=2)=>Math.max(0,Math.min(16**digits-1,Math.round(v))).toString(16).padStart(digits,'0');
     let text='';
     for (let row=0;row<n/8;row++) for (let column=0;column<n/8;column++) {
         let tile='',near=false;
         for (let y=0;y<8;y++) for (let x=0;x<8;x++) {
-            const i=(row*8+y)*n+column*8+x,turn=Math.atan2(fy[i],fx[i])/(2*Math.PI);
+            const i=(row*8+y)*n+column*8+x;
             near||=bank[i]>-8;
-            tile+=hex(fx[i]||fy[i]?1+Math.round((turn+1)%1*254):0)+hex(Math.max(0,Math.min(255,Math.round(128+8*bank[i]))));
+            tile+=hex(128+8*bank[i])+hex(old(i))+hex(16*u[i],4)+hex(16*v[i],4);
         }
         if (near) text+=hex(column)+hex(row)+tile;
     }
     return text;
+
+    function old(i) {
+        let sum=0,count=0;
+        for (let b=-2;b<3;b++) for (let a=-2;a<3;a++) {const j=i+b*n+a;if (isWet[j]) {sum+=age[j];count++}}
+        return count?sum/count:255;
+    }
+}
+
+/**
+ * Lay a flat sheet over all lava: `u` grows along the current and `v` across it,
+ * a unit per unit, or more in a pool, where the same sheet then slides slower.
+ * No sheet fits every bend and fork, so take the closest in least squares.
+ */
+function sheet(fx,fy,bank,pool) {
+    const cells=[],index=new Int32Array(n*n).fill(-1);
+    for (let y=1;y<n-1;y++) for (let x=1;x<n-1;x++) {const i=y*n+x;if (bank[i]>-9) {index[i]=cells.length;cells.push(i)}}
+    // Beside a stream the sheet goes on the way it is, so that nothing turns at the bank.
+    const dx=fx.slice(),dy=fy.slice();
+    let edge=new Set(cells.filter(i=>!dx[i]&&!dy[i]));
+    while (edge.size) {
+        const found=[];
+        for (const i of edge) {
+            let a=0,b=0;
+            for (const j of [i-1,i+1,i-n,i+n]) {a+=dx[j];b+=dy[j]}
+            const l=Math.hypot(a,b);
+            if (l>1e-3) found.push([i,a/l,b/l]);
+        }
+        if (!found.length) break;
+        for (const [i,a,b] of found) {dx[i]=a;dy[i]=b;edge.delete(i)}
+    }
+    const scale=cells.map(i=>pool[i]?1.6:1),links=[];
+    for (let c=0;c<cells.length;c++) for (const [x,y] of [[1,0],[0,1]]) {
+        const o=index[cells[c]+y*n+x];
+        if (o<0) continue;
+        const i=cells[c],j=cells[o],size=(scale[c]+scale[o])*cell/2,a=(dx[i]+dx[j])/2,b=(dy[i]+dy[j])/2;
+        links.push([c,o,Math.min(bank[i],bank[j])>0?1:.05,size*(a*x+b*y),size*(a*y-b*x)]);
+    }
+    // Conjugate gradients on the normal equations of all neighbor differences.
+    const solve=k=>{
+        const m=cells.length,x=new Float64Array(m),r=new Float64Array(m),p=new Float64Array(m),q=new Float64Array(m);
+        for (const l of links) {r[l[1]]+=l[2]*l[k];r[l[0]]-=l[2]*l[k]}
+        p.set(r);
+        let rr=r.reduce((a,b)=>a+b*b,0);
+        const goal=rr*1e-10;
+        for (let step=0;step<6000&&rr>goal;step++) {
+            q.fill(0);
+            for (const [a,b,w] of links) {const d=w*(p[b]-p[a]);q[b]+=d;q[a]-=d}
+            let pq=0;
+            for (let i=0;i<m;i++) pq+=p[i]*q[i];
+            const t=rr/pq,old=rr;
+            rr=0;
+            for (let i=0;i<m;i++) {x[i]+=t*p[i];r[i]-=t*q[i];rr+=r[i]*r[i]}
+            for (let i=0;i<m;i++) p[i]=r[i]+rr/old*p[i];
+        }
+        // Every separate patch starts at zero.
+        const low=new Float64Array(m).fill(none),patch=new Int32Array(m).fill(-1),out=new Float32Array(n*n);
+        for (let s=0;s<m;s++) {
+            if (patch[s]>=0) continue;
+            patch[s]=s;
+            for (const stack=[s];stack.length;) {
+                const c=stack.pop();
+                low[s]=Math.min(low[s],x[c]);
+                for (const step of [1,-1,n,-n]) {const o=index[cells[c]+step];if (o>=0&&patch[o]<0) {patch[o]=s;stack.push(o)}}
+            }
+        }
+        for (let i=0;i<m;i++) out[cells[i]]=x[i]-low[patch[i]];
+        return out;
+    };
+    const u=solve(3),v=solve(4);
+    // The outermost cells only serve to blend. Repeat their neighbor.
+    for (let pass=0;pass<8;pass++) for (let i=n;i<n*n-n;i++) if (index[i]<0) {
+        const j=[i-1,i+1,i-n,i+n].find(j=>index[j]>=0);
+        if (j!==undefined) {u[i]=u[j];v[i]=v[j]}
+    }
+    return {u,v};
 }

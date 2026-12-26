@@ -110,7 +110,7 @@ BakedCity BakedCity::decode(std::istream &input)
 	boost::property_tree::read_json(stream, presets);
 	// The Alien Dimension lists its sites and lava currents, too.
 	scene.flow = presets.get<std::string>("flow", "");
-	if (scene.flow.size() % 260 ||
+	if (scene.flow.size() % 772 ||
 	    scene.flow.find_first_not_of("0123456789abcdef") != std::string::npos)
 		throw std::runtime_error("Invalid MPD3 currents");
 	if (auto views = presets.get_child_optional("views"))

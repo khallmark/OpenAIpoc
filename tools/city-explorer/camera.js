@@ -289,7 +289,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   if(drawn)sealWall();
   remastered?.trace(null);
   if(drawn)drawMurk(moving);
-  if(drawn&&sceneLight.night)bloom(.6*sceneLight.night);
+  if(drawn&&(sites||sceneLight.night))bloom(.6*(sites?1:sceneLight.night));
   repaintWeather();
  }else if(reflective){
   flightZoom=focal;reflectScene(moving);

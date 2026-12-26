@@ -435,10 +435,14 @@ ${named?` if(known>0&&known!=17){
   float shineRoad=max(0.,dot(reflect(-normalize(delta),N),eye));
   rgb+=night*warm*puddles*pow(shineRoad,14.)*spot;
  }
-${sites?` float hot=made(3.)>0.?lavaMask(paint,world,n):0.;
- vec3 melt=hot>0.?magma(world,n):vec3(0.);
+${sites?` float hot=made(3.)>0.?lavaMask(paint,world,n):0.,pixel=length(fwidth(world))*.7;
+ vec3 melt=hot>0.?magma(world,n,pixel):vec3(0.);
  if(passView==4)return emission+melt*hot;
- rgb=mix(rgb+lavaLight(world,n,eye)*(.04+1.15*albedo),melt,hot);
+ // The red cracks beside a stream glow as the current passes.
+ if(made(3.)>0.)rgb=mix(rgb,glowing(.05+.3*surge(flowAt(world).at)),molten(paint)*.9);
+ // Beside a glow this strong the eye loses the blue of the sky.
+ vec3 glow=lavaLight(world,n,eye);
+ rgb=mix(rgb*(1.-vec3(0.,.22,.5)*min(1.,1.5*glow.r))+glow*(.04+1.15*albedo),melt,hot);
 `:''} if(passView==4)return emission;
  rgb+=(alien?max(night,.4):night)*emission;
 ${named?` // A lamp shows its own paint, whatever light falls on it. The only ones here are
@@ -917,7 +921,7 @@ for(const axis of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T,gl.TEXTURE_WRAP_R])gl.tex
 gl.uniform1i(uniform('bounce'),9);
 gl.uniform2f(uniform('beacon'),searchlight[0],searchlight[1]);
 gl.activeTexture(gl.TEXTURE7);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());
-gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,400*lampSlots,400,0,gl.RGBA,gl.UNSIGNED_BYTE,lights);
+gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,400*lampSlots,lights.length/(1600*lampSlots),0,gl.RGBA,gl.UNSIGNED_BYTE,lights);
 gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.uniform1i(uniform('street'),7);
 let cityShade,comparisonShade;
 // Where the sun stood for the shadow map in use. toronto.js reads the same map.
