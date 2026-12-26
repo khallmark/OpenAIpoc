@@ -1,0 +1,62 @@
+name: Try Windows
+# Temporary: plays a finished Windows download with Mesa's software OpenGL. Never merge this branch.
+on:
+  push:
+    branches: [khallmark/try-windows]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  play:
+    runs-on: windows-2022
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PYTHONUTF8: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-mesa xz
+      - name: Unpack the download
+        shell: bash
+        run: |
+          mkdir pkg && gh run download "$(cat tools/try_run.txt)" -R "$GITHUB_REPOSITORY" -n OpenApoc-Windows -D pkg
+          cd pkg && 7z x -bd -y OpenApoc-Windows.zip >/dev/null && ls -la OpenApoc-Windows && du -sh OpenApoc-Windows
+      - name: Get the test disc and the software driver
+        shell: msys2 {0}
+        run: |
+          curl -fsS --retry 3 http://s2.jonnyh.net/pub/cd_minimal.iso.xz -o cd.iso.xz
+          echo "4e0e93a4110c2e52778d1468b96d02bd062324121773c345913ebf6852000631  cd.iso.xz" | sha256sum -c -
+          xz -d cd.iso.xz
+          cp cd.iso pkg/OpenApoc-Windows/data/cd.iso
+          out=pkg/OpenApoc-Windows
+          cp /ucrt64/bin/opengl32.dll "$out/"
+          ldd /ucrt64/bin/opengl32.dll | awk '$3 ~ /^\/ucrt64/ {print $3}' | sort -u | xargs -I{} cp {} "$out/"
+      - name: Prepare 3D battles as a player does
+        shell: cmd
+        run: |
+          cd pkg\OpenApoc-Windows
+          call "Prepare 3D battles.bat" %CD%\data\cd.iso < NUL
+          dir "%APPDATA%\OpenApoc\OpenApoc\live3d-battle"
+      - name: Play
+        shell: bash
+        run: |
+          export REPO="$PWD" PKG="$PWD/pkg/OpenApoc-Windows" OA_TARGET_FPS=30; bad=0
+          for m in classic live3d; do
+            python tools/try_play.py $m out/$m > $m.log 2>&1 || bad=1
+            cat $m.log
+          done
+          for f in out/*/*.log; do echo "== $f"; tail -c 3000 "$f"; done
+          exit $bad
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: windows-play
+          path: |
+            out/**/*.png
+            out/**/*.log
+            *.log
