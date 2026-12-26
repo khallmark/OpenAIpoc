@@ -80,7 +80,7 @@ def vent(tile, base, turned, red):
         z += 4.5
     heights = sorted(heights)
     for a, b in zip(heights, heights[1:]):
-        ink = 85 if (a - base) % 4.5 < 3 else 146
+        ink = 85 if (a - base) % 4.5 < 3 else 87
         wa, wb = width(a), width(b)
         ea, eb = max(0, wa - EDGE), max(0, wb - EDGE)
         for p, q, r, t, paint in ((wa, ea, eb, wb, 183), (ea, -ea, -eb, eb, ink), (-ea, -wa, -wb, -eb, 183)):
@@ -101,12 +101,12 @@ def vents():
     lid(top, rings[-1], 33, True)
     upper, rings = vent(124, 32, True, 33)
     lid(upper, rings[-1], 33, True)
-    # 128 stands on a people tube, whose round top ends 2.75 below this level.
+    # 128 stands on a people tube. Its ring ends 2.75 below this level, and its glass lies lower.
     middle, rings = vent(128, 16, True, 36)
     lid(middle, rings[0], 87, False)
     foot = [(-6, -4), (6, -4), (6, 4), (-6, 4)]
     for a, b in zip(foot, foot[1:] + foot[:1]):
-        middle.quad((*a, -3.6), (*b, -3.6), (*b, 0), (*a, 0), 87)
+        middle.quad((*a, -7), (*b, -7), (*b, 0), (*a, 0), 87)
     return [top, upper, middle]
 
 

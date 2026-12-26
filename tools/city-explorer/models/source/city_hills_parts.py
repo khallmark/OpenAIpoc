@@ -12,6 +12,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from city_parts import Part, export  # noqa: E402
 
+INSET = 1 / 64  # Of the soil sides, in map units.
 CORNERS = (-16, -16), (16, -16), (16, 16), (-16, 16)
 # The height of the ground at each corner, read from the original voxels.
 HEIGHTS = {
@@ -57,10 +58,14 @@ def bank(tile, heights):
         a, b, c, d = ground[n:] + ground[:n]
         part.quad(a, b, c, c, *grass(a, b, c))
         part.quad(a, c, d, d, *grass(a, c, d))
-    # A road can cut across the bank and bare the side below its incline.
+    # A road can cut across the bank and bare the side below its incline. The sides stand a
+    # hair inside the edge: right on it, they show as dark lines through the grass of the
+    # next bank wherever the edge runs through the middle of the pixels.
     for i, a in enumerate(ground):
         b = ground[(i + 1) % 4]
         if a[2] or b[2]:
+            x, y = ((0, INSET), (-INSET, 0), (0, -INSET), (INSET, 0))[i]
+            a, b = ((p[0] + x, p[1] + y, p[2]) for p in (a, b))
             part.quad(a, b, (*b[:2], 0), (*a[:2], 0), SOIL_BEHIND if i in (0, 3) else SOIL)
     return part
 
