@@ -121,6 +121,7 @@ struct Result
 	std::vector<std::tuple<int, Key, bool>> trace;
 	// Which parts each part held up before the cut.
 	std::vector<std::set<std::pair<Vec3<int>, Type>>> links;
+	std::deque<Battle::Break> breaks;
 	bool settled = false;
 };
 
@@ -222,6 +223,7 @@ Result collapse(const std::set<Key> &layout, const std::vector<Key> &cuts, unsig
 	for (size_t i = ground; i < keys.size(); i++)
 		if (!fell[i] && !gone[i])
 			result.standing.insert(keys[i]);
+	result.breaks = battle->breaks;
 	g_state->current_battle = nullptr;
 	return result;
 }
@@ -344,6 +346,32 @@ bool test_original_landing_damage()
 	TEST_CHECK(!breaksFloorBelow(2, 60, 1), "A light floor must not break a stronger one");
 	TEST_CHECK(breaksFloorBelow(6, 173, 3), "A longer fall must do more damage");
 	TEST_CHECK(!breaksFloorBelow(60, 255, 3), "Nothing breaks a part of strength 255");
+	return true;
+}
+
+bool test_breaks_are_recorded()
+{
+	// Cut parts break where they stood. The rest break once each, at the bottom of their fall.
+	const std::vector<Key> cuts{post(4, 6, 0), post(8, 6, 0)};
+	for (const bool original : {false, true})
+	{
+		const auto result = collapse(span(), cuts, 0, original);
+		size_t lost = 0, cut = 0, fell = 0;
+		for (const auto &[tick, key, destroyed] : result.trace)
+			lost += destroyed;
+		unsigned id = 0;
+		for (const auto &part : result.breaks)
+		{
+			TEST_CHECK(part.id == ++id, "Break {0} is numbered {1}", id, part.id);
+			TEST_CHECK(!part.blast, "Nothing exploded here");
+			if (part.type == partType(Type::Ground, true).id)
+				continue;
+			(part.fell ? fell : cut)++;
+			TEST_CHECK(part.position.z < 1, "A part broke at height {0}", part.position.z);
+		}
+		TEST_CHECK(cut == cuts.size() && cut + fell == lost,
+		           "{0} parts were lost, but {1} were cut and {2} fell", lost, cut, fell);
+	}
 	return true;
 }
 
@@ -619,6 +647,7 @@ int main(int argc, char **argv)
 	    {"severed_supports", test_severed_supports},
 	    {"original_rules", test_original_rules},
 	    {"original_landing_damage", test_original_landing_damage},
+	    {"breaks_are_recorded", test_breaks_are_recorded},
 	    {"collapse_ignores_memory_layout", test_collapse_ignores_memory_layout},
 	    {"city_collapse", test_city_collapse},
 	    {"city_original_rules", test_city_original_rules},
