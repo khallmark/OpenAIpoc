@@ -62,10 +62,10 @@ void Builder::landmark(Model &m, const Rows &rows, int type)
 					std::copy_n(rows[z].begin() + 2 * i, 2, padded[z].begin() + n * i);
 			// The projected ends of the three-bay source occupy columns 0..64 and 96..160.
 			auto sheet = composite(padded, n);
-			m = *authored("warehouse", {{"view", [=](double u, double v) {
-				                             return u > 64 ? sheet(u + 32 * (n - 3), v)
-				                                           : sheet(u, v + 16 * (n - 3));
-			                             }}});
+			m = *authored(
+			    "warehouse",
+			    {{"view", [=](double u, double v)
+			      { return u > 64 ? sheet(u + 32 * (n - 3), v) : sheet(u, v + 16 * (n - 3)); }}});
 			for (auto &q : m.quads)
 				for (auto &p : q.points)
 					p.y *= n / 3.;

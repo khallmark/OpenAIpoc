@@ -411,10 +411,9 @@ People::Pose People::pose(const Model &model, const std::vector<Step> &steps, fl
 		};
 		auto replaced = [&](const Track &track)
 		{
-			return std::any_of(own->begin(), own->end(),
-			                   [&](const Track &o) {
-				                   return ofArm(o) && o.name == track.name && o.path == track.path;
-			                   });
+			return std::any_of(
+			    own->begin(), own->end(), [&](const Track &o)
+			    { return ofArm(o) && o.name == track.name && o.path == track.path; });
 		};
 		for (int from = 0; from < 2; from++)
 			for (const auto &track : from ? *own : source->tracks)
@@ -432,7 +431,8 @@ People::Pose People::pose(const Model &model, const std::vector<Step> &steps, fl
 				mix.weight[track.path] += step.weight;
 				if (track.path == 1)
 				{
-					auto read = [&](int n) {
+					auto read = [&](int n)
+					{
 						return glm::quat(values[n * 4 + 3], values[n * 4], values[n * 4 + 1],
 						                 values[n * 4 + 2]);
 					};
@@ -635,7 +635,8 @@ std::vector<People::Step> People::steps(const OABattleUnit &u, const Model &mode
 			return first({"hatch"}, done, true);
 		if (u.body == OA_THROWING)
 			return first({"throw"}, .5f + done * .5f, true);
-		auto word = [](int body) {
+		auto word = [](int body)
+		{
 			return body == OA_KNEELING ? "kneel" : body == OA_PRONE ? "prone" : "stand";
 		};
 		const std::string from = word(u.body), to = word(u.nextBody);
