@@ -3667,6 +3667,28 @@ int Vehicle::getMaxHealth() const
 
 int Vehicle::getHealth() const { return this->health; }
 
+int Vehicle::getResaleValue(const GameState &state) const
+{
+	// UFO2P.EXE file 0xF0140. Damage lowers the price of the hull only, and ammunition is worth
+	// nothing.
+	const auto priceOf = [&state](const UString &id)
+	{
+		const auto economy = state.economy.find(id);
+		return economy == state.economy.end() ? 0 : economy->second.currentPrice;
+	};
+	int value = priceOf(type.id);
+	for (const auto &e : type->initial_equipment_list)
+	{
+		value -= priceOf(e.second.id);
+	}
+	value = value * getHealth() / getMaxHealth();
+	for (const auto &e : equipment)
+	{
+		value += priceOf(e->type.id);
+	}
+	return value;
+}
+
 int Vehicle::getMaxShield() const
 {
 	return this->type->getMaxShield(EquipmentTypeIterator(equipment.begin()),

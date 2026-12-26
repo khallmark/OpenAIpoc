@@ -360,6 +360,8 @@ class Vehicle : public StateObject<Vehicle>,
 
 	int getMaxHealth() const;
 	int getHealth() const;
+	// What the market pays for this craft as it stands
+	int getResaleValue(const GameState &state) const;
 
 	int getMaxShield() const;
 	int getShield() const;
