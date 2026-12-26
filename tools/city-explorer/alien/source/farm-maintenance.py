@@ -485,9 +485,9 @@ def paint(farm, plant):
     turn, lift = u * math.pi, np.interp(1 - v, np.linspace(0, 1, FARM_GRID[1] + 1), farm.lifts(FARM_GRID[1]))
     p = half(turn, farm.of(farm.quiet, turn, lift) * np.cos(lift), np.sin(lift) * 34)
     near = np.minimum(farm.near(turn, lift, SKIRT), farm.near(turn, lift, DOME))
-    c = mix(rgb(0x7E4E56), rgb(0xD8A8A2), step(0.4, 0.64, cloud(p * 0.13, 41)))
-    c = mix(c, rgb(0x5E3430), 0.9 * step(0.47, 0.56, cloud(p * 0.19, 47)))
-    c = mix(c, rgb(0x3A2158), 0.92 * step(0.48, 0.55, cloud(p * 0.17, 53, 3)) * step(1.15, 1.35, near))
+    c = mix(rgb(0x7C3E50), rgb(0xE2A098), step(0.4, 0.64, cloud(p * 0.13, 41)))
+    c = mix(c, rgb(0x562622), 0.9 * step(0.47, 0.56, cloud(p * 0.19, 47)))
+    c = mix(c, rgb(0x32125A), 0.92 * step(0.48, 0.55, cloud(p * 0.17, 53, 3)) * step(1.15, 1.35, near))
     c = mix(c, rgb(0xE2B8AE), 0.35 * np.exp(-((near - 1.25) / 0.1) ** 2))
     c = mix(c, rgb(0x2A1424), 0.8 * (1 - step(1.0, 1.16, near)))
     c = mix(c, rgb(0x4A2634), 0.5 * (1 - step(rad(-14), rad(4), lift)))
@@ -498,12 +498,12 @@ def paint(farm, plant):
     turn, lift = u * math.pi, np.interp(1 - v, np.linspace(0, 1, PLANT_GRID[1] + 1), plant.lifts(PLANT_GRID[1]))
     p = half(turn, 46 * np.cos(lift), 46 * np.sin(lift))
     deep = plant.groove(turn, lift)
-    c = mix(rgb(0xB9657F), rgb(0xE9AEB2), step(0.38, 0.66, cloud(p * 0.075, 61)))
-    c = mix(c, rgb(0x9A4668), 0.6 * step(0.5, 0.68, cloud(p * 0.2, 67)))
-    c = mix(c, rgb(0xB23A4C), 0.6 * step(0.54, 0.7, cloud(p * 0.05, 71, 3)))
-    c = mix(c, rgb(0x7E3456), 0.35 * step(0.52, 0.66, cloud(p * np.array([0.12, 0.12, 0.3]), 73)))
+    c = mix(rgb(0xB24E78), rgb(0xF4AAB6), step(0.38, 0.66, cloud(p * 0.075, 61)))
+    c = mix(c, rgb(0x862C5C), 0.65 * step(0.5, 0.68, cloud(p * 0.2, 67)))
+    c = mix(c, rgb(0xB82A44), 0.55 * step(0.54, 0.7, cloud(p * 0.05, 71, 3)))
+    c = mix(c, rgb(0x6E2050), 0.45 * step(0.52, 0.66, cloud(p * np.array([0.12, 0.12, 0.3]), 73)))
     c = mix(c, rgb(0xF6CEC8), 0.25 * cords(p * 0.13, 79, 0.014))
-    c = mix(c, rgb(0x55183C), 0.85 * step(0.2, 0.9, deep))
+    c = mix(c, rgb(0x48103A), 0.9 * step(0.2, 0.9, deep))
     c = mix(c, rgb(0x6E3058), 0.5 * (1 - step(rad(-62), rad(-22), lift)))
     put(sheet, PLANT_SKIN, c)
 
@@ -526,7 +526,7 @@ def paint(farm, plant):
 
     u, v = cells(ROOT_GRID)
     p = ring(u, v, 1.6, 12)
-    c = mix(rgb(0x9A625E), rgb(0xE6BFB2), step(0.35, 0.66, cloud(p * np.array([1.6, 1.6, 0.35]), 97)))
+    c = mix(rgb(0x96504E), rgb(0xEEB4A4), step(0.35, 0.66, cloud(p * np.array([1.6, 1.6, 0.35]), 97)))
     c = mix(c, rgb(0x5A2F42), 0.65 * step(0.52, 0.68, cloud(p * 0.7, 101)))
     c = mix(c, rgb(0x4A2434), 0.7 * (1 - step(0.0, 0.25, v)))
     put(sheet, ROOT, mix(c, rgb(0x2E1822), step(0.8, 0.98, v)))
@@ -610,7 +610,7 @@ def main():
     pad = np.pad(dark, 1, mode="edge")
     dark = sum(pad[1 + i : SHEET + 1 + i, 1 + j : SHEET + 1 + j] * (2 - abs(i)) * (2 - abs(j)) for i in (-1, 0, 1) for j in (-1, 0, 1)) / 16
     c = paint(farm, plant)
-    c = np.clip(c * (0.42 + 0.62 * dark[..., None]), 0, 255)
+    c = np.clip(c * (0.32 + 0.74 * dark[..., None]), 0, 255)
     # The scene keeps four bits of each channel.
     c = np.round(c / 17) * 17 / 255
 
