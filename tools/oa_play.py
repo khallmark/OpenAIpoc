@@ -2815,6 +2815,23 @@ def build_second_base(d: Driver) -> str:
     return "bought"
 
 
+def select_main_base(d: Driver, st: Status) -> None:
+    """Show the base with the labs, stores and quarters on the city screen.
+
+    A click on the second base's building, or orders refused because of it, leave that base
+    selected. It is an empty shell: it has no labs, and nobody can be hired into it.
+    """
+    d.click_id("BUTTON_TAB_1", st)
+    time.sleep(0.35)
+    d.click_id("BUTTON_BASE_1", d.status())
+    time.sleep(0.2)
+
+
+def open_main_base(d: Driver, st: Status) -> bool:
+    select_main_base(d, st)
+    return d.click_id("BUTTON_SHOW_BASE", d.status())
+
+
 def build_facility(d: Driver, want: str = "FACILITYTYPE_ADVANCED_WORKSHOP") -> bool:
     """Construct a base facility. Returns True when one is actually placed.
 
@@ -2854,9 +2871,7 @@ def build_facility(d: Driver, want: str = "FACILITYTYPE_ADVANCED_WORKSHOP") -> b
         return False
     before = info.get("base", "")
 
-    d.click_id("BUTTON_TAB_1", st)
-    time.sleep(0.35)
-    if not d.click_id("BUTTON_SHOW_BASE", d.status()):
+    if not open_main_base(d, st):
         return False
     try:
         st = d.wait_for("BaseScreen", 30)
@@ -2935,9 +2950,7 @@ def manufacture(d: Driver, want: str = "MANUFACTURE_BIO-TRANSPORT", qty: int = 1
     st = d.status()
     if st.stage != "CityView":
         return False
-    d.click_id("BUTTON_TAB_1", st)
-    time.sleep(0.35)
-    if not d.click_id("BUTTON_SHOW_BASE", d.status()):
+    if not open_main_base(d, st):
         return False
     try:
         d.wait_for("BaseScreen", 30)
@@ -3080,9 +3093,7 @@ def assign_research(d: Driver) -> bool:
     d.say(f"[research] before: {before}")
 
     st = d.wait_for("CityView", 60)
-    d.click_id("BUTTON_TAB_1", st); time.sleep(0.4)
-    st = d.status()
-    if not d.click_id("BUTTON_SHOW_BASE", st):
+    if not open_main_base(d, st):
         d.say("[research] could not open base screen"); return False
     try:
         st = d.wait_for("BaseScreen", 30)
@@ -3211,8 +3222,7 @@ def visit_economy(d: Driver) -> bool:
     test them.
     """
     st = d.wait_for("CityView", 60)
-    d.click_id("BUTTON_TAB_1", st); time.sleep(0.4)
-    if not d.click_id("BUTTON_SHOW_BASE", d.status()):
+    if not open_main_base(d, st):
         return False
     try:
         st = d.wait_for("BaseScreen", 30)
@@ -4350,9 +4360,7 @@ def open_buysell(d: Driver) -> bool:
     st = d.status()
     if st.stage != "CityView":
         return False
-    d.click_id("BUTTON_TAB_1", st)
-    time.sleep(0.35)
-    if not d.click_id("BUTTON_SHOW_BASE", d.status()):
+    if not open_main_base(d, st):
         return False
     try:
         d.wait_for("BaseScreen", 30)
@@ -4861,9 +4869,7 @@ def hire_staff(d: Driver, want: int = 6, role: str = "BUTTON_SOLDIERS",
     st = d.status()
     if st.stage != "CityView":
         return 0
-    d.click_id("BUTTON_TAB_1", st)
-    time.sleep(0.35)
-    if not d.click_id("BUTTON_SHOW_BASE", d.status()):
+    if not open_main_base(d, st):
         return 0
     try:
         d.wait_for("BaseScreen", 30)
@@ -4938,7 +4944,9 @@ def hire_staff(d: Driver, want: int = 6, role: str = "BUTTON_SOLDIERS",
         if st.stage == "CityView":
             break
         if st.stage == "MessageBox":
-            d.click_id("BUTTON_OK", st) or d.h.key("Return")
+            # Orders the game refused are asked about again on the way out: drop them.
+            if not d.h.send("control BUTTON_NO2").startswith("OK"):
+                d.click_id("BUTTON_OK", st) or d.h.key("Return")
         elif st.stage in ("RecruitScreen", "BaseScreen"):
             d.click_id("BUTTON_OK", st)
         else:
@@ -5042,9 +5050,7 @@ def _open_equip_screen(d: Driver) -> bool:
     if st.stage != "CityView":
         d.say(f"  [equip] not on CityView (on {st.stage}); cannot open the equip screen")
         return False
-    d.click_id("BUTTON_TAB_1", st)
-    time.sleep(0.35)
-    if not d.click_id("BUTTON_SHOW_BASE", d.status()):
+    if not open_main_base(d, st):
         d.say("  [equip] could not open the base screen")
         return False
     try:
