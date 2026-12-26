@@ -235,10 +235,10 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 				}
 			}
 		}
-		// Some skins have gaps. Two lines will do, or skin on all sides.
+		// Some skins have gaps, so three sides will do.
 		for (int v = 0; v <= rows; v++)
 			for (int u = 0; u <= 32; u++)
-				if (std::abs(turns[v][u]) > 1 || sides[v][u] == 15)
+				if (turns[v][u] && std::bitset<4>(sides[v][u]).count() > 2)
 					inside[v].set(u);
 	}
 	std::bitset<1024> squares;
