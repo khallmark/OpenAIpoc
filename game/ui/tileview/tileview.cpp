@@ -1,4 +1,5 @@
 #include "game/ui/tileview/tileview.h"
+#include "game/ui/tileview/tour.h"
 #include "framework/configfile.h"
 #include "framework/event.h"
 #include "framework/framework.h"
@@ -392,6 +393,17 @@ void TileView::applyScrolling()
 	}
 
 	this->setScreenCenterTile(newPos);
+}
+
+void TileView::followTour()
+{
+	if (!Tour::running())
+		return;
+	const auto pose = Tour::pose(dpySize, map.size, sceneTile);
+	orbit.yaw = pose.yaw;
+	orbit.pitch = pose.pitch;
+	orbit.scale = pose.scale;
+	centerPos = pose.center;
 }
 
 CityCamera TileView::sceneCamera(float z) const

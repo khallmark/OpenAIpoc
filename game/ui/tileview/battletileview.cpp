@@ -1,4 +1,5 @@
 #include "game/ui/tileview/battletileview.h"
+#include "game/ui/tileview/tour.h"
 #include "forms/form.h"
 #include "forms/graphic.h"
 #include "forms/ui.h"
@@ -688,6 +689,9 @@ void BattleTileView::render()
 	else
 		zoomBy = 1;
 	applyScrolling();
+	followTour();
+	if (Tour::running())
+		battle.battleViewZLevel = Tour::floor(maxZDraw);
 	Renderer &r = *fw().renderer;
 	r.clear();
 	if (Options::optionUiAnimations.get())
