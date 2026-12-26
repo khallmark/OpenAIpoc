@@ -2349,6 +2349,7 @@
               <type>All</type>
               <topics>
                 <entry>RESEARCH_DIMENSION_MISSILE_LAUNCHER</entry>
+                <entry>RESEARCH_DIMENSION_MISSILE</entry>
               </topics>
             </entry>
           </research>
@@ -2376,6 +2377,7 @@
               <type>All</type>
               <topics>
                 <entry>RESEARCH_DIMENSION_MISSILE_LAUNCHER</entry>
+                <entry>RESEARCH_DIMENSION_MISSILE</entry>
               </topics>
             </entry>
           </research>
