@@ -215,6 +215,7 @@ function reflectScene(moving=false){
   }
  }
  gl.enable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.useProgram(program);
+ if(sites&&!lightingPass)bloom(0,1);
  drawMurk(moving);
  if(!moving && sunHour>17 && !lightingPass)bloom(Math.min(1,(sunHour-17)/2)*(1.-flash*.72));
 }

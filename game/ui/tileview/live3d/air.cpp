@@ -203,7 +203,7 @@ void Air::bolt(const CityCamera &camera, Vec2<int> size, float flash)
 }
 
 // Light bleeds from what is bright. See bloom() in renderer.js.
-bool Air::shine(Vec2<int> size, float strength)
+bool Air::shine(const CityCamera &camera, Vec2<int> size, float strength, float heat, float time)
 {
 	GLint target;
 	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
@@ -230,6 +230,11 @@ bool Air::shine(Vec2<int> size, float strength)
 	glGenerateMipmap(GL_TEXTURE_2D);
 	glUseProgram(glow);
 	glUniform1f(at(glow, "strength"), strength);
+	glUniform1f(at(glow, "heat"), heat);
+	// Embers keep their place over the map while the camera moves.
+	const auto corner = camera.project({0, 0, 0});
+	glUniform4f(at(glow, "embers"), float((-corner.x - size.x * .5) / camera.scale),
+	            float((corner.y - size.y * .5) / camera.scale), float(camera.scale), time);
 	glEnable(GL_BLEND);
 	glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ONE);
 	glBindVertexArray(plain);
@@ -240,7 +245,7 @@ bool Air::shine(Vec2<int> size, float strength)
 
 bool Air::draw(const std::array<unsigned, 3> &targets, const CityCamera &camera,
                const OASceneFrame &frame, const CityLight &light, const CityLightMap &map,
-               const std::function<bool()> &gates)
+               const std::function<bool()> &gates, float heat)
 {
 	if (!prepare())
 		return false;
@@ -282,7 +287,8 @@ bool Air::draw(const std::array<unsigned, 3> &targets, const CityCamera &camera,
 	glBindVertexArray(plain);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 
-	if (light.night > 0 && !shine(size, light.night * (1 - flash * .72f)))
+	if ((light.night > 0 || heat > 0) &&
+	    !shine(camera, size, light.night * (1 - flash * .72f), heat, float(time)))
 		return false;
 	if (!gates())
 		return false;
