@@ -34,10 +34,16 @@ game against the web City pass there. `city-wip/joined-next` is an older step.
 
 ## Next
 
-1. Wait for the full CI on #546, and for the release thread to merge #556. Fix what CI finds.
-2. If the ruins of Toronto change on develop again, export them again (below).
-3. Make a new branch on develop with signed commits and no merge commits (`signpush.py`), in PRs that people can review. Tell the
-   release thread, https://ampcode.com/threads/T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95, before and after each merge.
+The release thread, https://ampcode.com/threads/T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, merges #556, then #553, then the new PR made
+from this work. #577 is ahead of it too. #546 is never merged.
+
+1. `city-wip/rehearsal` (015f9162c) is the joined city with #556, #553 and #577 merged in. It is tested. Fetch it as `rehearse`.
+2. Once those three are on develop, run `land.py origin/develop`. It makes the branch `land` with three commits (`land-steps.txt`).
+   A conflicting file takes the tested answer of the rehearsal, so read what it lists. A new name there needs a look by hand.
+3. On `land`: `assemble.py`, `validate.mjs`, a bake that must equal the scenes, the recipe check, the native tests and the comparison.
+   Test the first two commits as well: only the last one has been tested so far.
+4. Push it with `signpush.py` to a new branch, open the PR with the pictures of #546, and tell the release thread.
+5. If `toronto.bin` changed on develop, export the ruins again (below).
 
 ## The orbs' branches
 
