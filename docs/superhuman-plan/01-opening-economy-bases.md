@@ -37,6 +37,7 @@ Tags: **[EXE id]** bound to the 1997 binaries, the id being a validation key (pr
 | Prices | One price per row for buying and selling. Buying from a maker whose view of X-COM is -50 or lower is refused. An unresearched alien item sells for 0 | [EXE F-M5] |
 | Cancel and demolish | Cancelling a build refunds `cost x days left / build days`. A finished facility refunds nothing | [EXE G9] |
 | Undelivered order | Refunded after 6 game hours | [ENGINE game/state/city/vehicle.h `TICKS_CARGO_TTL`] |
+| Who delivers | The maker sends a purchase on its own transport, so a hostile Transtellar does not stop it. Transtellar carries only transfers between bases | [EXE UFO2P file 0xF340C, 0xF1E98]; [ENGINE buyandsellscreen.cpp, organisation.cpp] |
 
 Facilities [ENGINE facility_types.xml]:
 

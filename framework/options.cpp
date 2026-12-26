@@ -413,7 +413,7 @@ ConfigOptionBool optionGravliftLineOfFire("OpenApoc.NewFeature", "GravliftLineOf
                                           true);
 ConfigOptionBool optionFerryChecksRelationshipWhenBuying(
     "OpenApoc.NewFeature", "FerryChecksRelationshipWhenBuying",
-    tr("Transtellar checks relationship when buying items"), true);
+    tr("Transtellar checks relationship when buying items"), false);
 ConfigOptionBool optionAllowManualCityTeleporters("OpenApoc.NewFeature",
                                                   "AllowManualCityTeleporters",
                                                   tr("Allow manual use of teleporters in city"),
@@ -439,7 +439,7 @@ ConfigOptionBool optionAllowAttackingOwnedVehicles("OpenApoc.NewFeature",
                                                    tr("Allow attacking owned vehicles"), true);
 ConfigOptionBool optionCallExistingFerry("OpenApoc.NewFeature", "CallExistingFerry",
                                          tr("Call existing transport instead of spawning them"),
-                                         true);
+                                         false);
 ConfigOptionBool
     optionAlternateVehicleShieldSound("OpenApoc.NewFeature", "AlternateVehicleShieldSound",
                                       tr("Hitting vehicle shield produces alternate sound"), true);
