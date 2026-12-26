@@ -94,9 +94,12 @@ void Graphic::update()
 {
 	Control::update();
 
-	if (image && AutoSize)
+	if (image && AutoSize && Vec2<unsigned int>(Size) != image->size)
 	{
+		// The parent has already drawn this control at its old size, and without a mouse
+		// moving over it nothing else asks for a redraw.
 		Size = image->size;
+		setDirty();
 	}
 }
 
