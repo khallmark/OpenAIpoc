@@ -47,6 +47,8 @@ class Scenery : public SupportedMapPart, public std::enable_shared_from_this<Sce
 	std::list<Vec3<int>> supportedBy;
 
 	bool damaged = false;
+	// Left by a falling column in this place, whatever stood here before
+	bool rubble = false;
 	bool falling = false;
 	float fallingSpeed = 0.0f;
 	bool destroyed = false;
@@ -67,6 +69,11 @@ class Scenery : public SupportedMapPart, public std::enable_shared_from_this<Sce
 	// Handles scenery ceasing to exist (fatal damage or fell on something)
 	// Forced to destroy regardless of damaged types
 	void die(GameState &state, bool forced = false);
+	// The steps of the original's collapse (see City::breakScenery)
+	void becomeDamaged(GameState &state, StateRef<SceneryTileType> damagedType);
+	void becomeRubble(StateRef<SceneryTileType> rubbleType);
+	void startFalling(GameState &state);
+	void remove(GameState &state);
 	// Collapses mappart immediately
 	void collapse(GameState &state);
 	// Whether mappart is queued to collapse

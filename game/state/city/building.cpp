@@ -1147,6 +1147,23 @@ void Building::underAttack(GameState &state, StateRef<Organisation> attacker)
 
 void Building::collapse(GameState &state)
 {
+	if (config().getBool("OpenApoc.NewFeature.OriginalCollapse"))
+	{
+		// UFO2P 0xB3D4C knocks out the level that stands on the ground and leaves the rest to fall
+		for (int y = bounds.p0.y; y < bounds.p1.y; y++)
+		{
+			for (int x = bounds.p0.x; x < bounds.p1.x; x++)
+			{
+				const Vec3<int> cell{x, y, 2};
+				city->breakScenery(state, cell);
+				if (const auto left = city->map->getTile(cell)->presentScenery)
+				{
+					left->remove(state);
+				}
+			}
+		}
+		return;
+	}
 	std::list<sp<Scenery>> sceneryToCollapse;
 	for (auto &p : buildingParts)
 	{
