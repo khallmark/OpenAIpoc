@@ -40,13 +40,15 @@ jobs:
       - name: Find out why the game quits
         shell: msys2 {0}
         run: |
-          mkdir -p diag; cd pkg/OpenApoc-Windows
+          set +e +o pipefail
+          mkdir -p diag; ls pkg/OpenApoc-Windows/*.dll; cd pkg/OpenApoc-Windows
           args="--Framework.Data=data --Framework.CD=data/cd.iso --Game.SkipIntro=1 --Config.Save=0 --Config.Read=0 --Logger.dialogLevel=0 --Logger.FileLevel=4 --Framework.AudioBackends=null --Framework.Harness.Enable=1 --Framework.Harness.Port=17900"
           try() { # NAME: runs the game for 60 s and notes how it ends
             timeout 60 ./OpenApoc.exe $args > ../../diag/$1.log 2>&1; echo "RESULT $1 exit=$? (124 means it was still running)"; tail -25 ../../diag/$1.log
           }
           mkdir ../mesa; for f in $(cat ../mesa.txt); do mv $f ../mesa/; done
           try untouched
+          SDL_OPENGL_ES_DRIVER=1 try angle
           cp ../mesa/* .
           try mesa
           GALLIUM_DRIVER=llvmpipe try mesa-cpu
@@ -55,6 +57,7 @@ jobs:
             GALLIUM_DRIVER=$v timeout 90 gdb -batch -ex 'set breakpoint pending on' -ex 'break ExitProcess' -ex 'break RtlExitUserProcess' -ex run -ex 'bt 40' -ex 'info threads' --args ./OpenApoc.exe $args > ../../diag/gdb-${v:-default}.log 2>&1 || true
             tail -60 ../../diag/gdb-${v:-default}.log
           done
+          true
       - name: Prepare 3D battles as a player does
         shell: cmd
         run: |
