@@ -719,10 +719,10 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	shields = std::move(held);
 
 	const auto &city = *state.current_city;
-	for (const auto &part : city.activeScenery)
+	const auto fall = [&](const sp<Scenery> &part)
 	{
 		if (!part->tileObject || !(part->falling || part->willCollapse()))
-			continue;
+			return;
 		// The city that the renderer knows leaves out the border.
 		const auto from = part->initialPosition - Vec3<int>(border);
 		const bool known = from.x >= 0 && from.y >= 0 && from.z >= 0 && from.x < 100 &&
@@ -733,7 +733,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			// It still stands as a part of the city, which needs no picture of it.
 			if (cell)
 				objects.emplace_back().cell = cell;
-			continue;
+			return;
 		}
 		++count.falling;
 		for (const auto &image : {part->type->sprite, part->type->overlaySprite})
@@ -745,7 +745,13 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 				if (object)
 					object->cell = cell;
 			}
-	}
+	};
+	for (const auto &part : city.activeScenery)
+		fall(part);
+	// By the original's rules parts fall in columns instead.
+	for (const auto &column : city.fallingColumns)
+		for (const auto &part : column.parts)
+			fall(part);
 	for (const auto &doodad : city.doodads)
 		effect(doodad);
 	watchGates(state);
