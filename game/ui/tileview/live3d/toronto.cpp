@@ -824,7 +824,9 @@ Toronto::Toronto(const std::string &file, const std::vector<uint8_t> &open,
 	const auto read = [&](void *to, size_t bytes)
 	{
 		check(data && bytes <= size - at);
-		std::memcpy(to, static_cast<const char *>(data.get()) + at, bytes);
+		// A flat chunk has no layers, and an empty vector may hand over a null pointer.
+		if (bytes)
+			std::memcpy(to, static_cast<const char *>(data.get()) + at, bytes);
 		at += bytes;
 	};
 	char magic[4];
