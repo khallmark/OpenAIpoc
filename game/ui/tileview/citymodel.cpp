@@ -52,7 +52,8 @@ sp<Model> authored(const std::string &name, const Pictures &pictures)
 			// The file has equal axes and Y up. The map's levels are lower than its tiles are wide.
 			std::array<float, 3> p;
 			read(part.points + vertex * 12, p);
-			const auto exact = [](double v) { return std::round(v * 65536) / 65536; };
+			// Halves round up, as Math.round does in cityparts.js.
+			const auto exact = [](double v) { return std::floor(v * 65536 + .5) / 65536; };
 			return Point{exact(p[0]), exact(p[2]), exact(p[1] * std::sqrt(1.5))};
 		};
 		// The light of a face above 1 has an alpha below 1.
