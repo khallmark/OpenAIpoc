@@ -37,13 +37,13 @@ Every commit message lists the models: right, fixed, still wrong, not checked.
 | Branch | What | Review | Thread |
 |---|---|---|---|
 | `city-fit/supports` | Legs 947–951 | passed | https://ampcode.com/threads/T-01a2b1f2-8bcf-73f5-ac33-818d39ffdf7b |
-| `city-fit/streets` | Junctions 43–51, legs of 18 and 19 | lanes orb | https://ampcode.com/threads/T-01a2b1f2-e857-7083-858b-05ee7b46f998 |
+| `city-fit/streets` | Junctions 43–51, legs of 18 and 19 | passed | https://ampcode.com/threads/T-01a2b1f2-e857-7083-858b-05ee7b46f998 |
 | `city-fit/tubes` | Posts and broken vents (joined); new lift and wall vent (left out) | none yet | https://ampcode.com/threads/T-01a2b1f2-cce7-70c0-9a3e-7efb50bdc513 |
-| `city-fit/port` | Space Port | hills orb | https://ampcode.com/threads/T-01a2b1f2-bdca-74ae-8e21-8e3b86c9882b |
-| `city-fit/civic` | Senate, spires, towers | heaps orb | https://ampcode.com/threads/T-01a2b1f2-affe-717d-8838-2accc8b1b519 |
+| `city-fit/port` | Space Port | better than before; take it, faults below | https://ampcode.com/threads/T-01a2b1f2-bdca-74ae-8e21-8e3b86c9882b |
+| `city-fit/civic` | Senate, spires, towers | better, except `stepped_hall` and a gap in `senate`; both asked for | https://ampcode.com/threads/T-01a2b1f2-affe-717d-8838-2accc8b1b519 |
 | `city-fit/mills` | Industry | rubble orb | https://ampcode.com/threads/T-01a2b1f2-9c37-7525-8e0a-56d40f53f3a2 |
-| `city-fit/offices` | Offices, apartments, shops | none yet | https://ampcode.com/threads/T-01a2b1f2-7dba-73c1-927a-36f8ff030368 |
-| `city-fit/slums` | Slums, scaffold, catwalks, plants, lamps | none yet | https://ampcode.com/threads/T-01a2b1f2-dc2a-73c4-90a4-4fdd7514e7ed |
+| `city-fit/offices` | Offices, apartments, shops | streets orb | https://ampcode.com/threads/T-01a2b1f2-7dba-73c1-927a-36f8ff030368 |
+| `city-fit/slums` | Slums, scaffold, catwalks, plants, lamps | supports orb | https://ampcode.com/threads/T-01a2b1f2-dc2a-73c4-90a4-4fdd7514e7ed |
 
 The mills and civic orbs edit different functions of one script: merge the script, then run it to build `city-landmarks.glb`.
 
@@ -58,6 +58,21 @@ The mills and civic orbs edit different functions of one script: merge the scrip
   `port-wing` parts `enamel`, and do the same in `clad()` in `citymodel.cpp`.
 - Furnace with one stack, map 2: with the newest `city-fit/mills`, add `if(depth===4)addLandmark(shape,authored('furnace-rear'),0,y);`
   after the hall in `citylandmarks.js`, and `if (depth == 4) append(m, authored("furnace-rear"), offset);` in `citylandmarks.cpp`.
+- Street 19 has ribbed steel sides where its sprite has the plain ones of 17 (ink 26). Drop its `girder` case in
+  `city_streets_parts.py`, and its 4 panels in `validate.mjs`.
+- "Teal row" is probably the green terminal, `terminal()`, map 1 at 50,7, level 3 (parts 340–357). Its roof should be one raised plate
+  with a slanted outline, and it lacks the dark ends with small green blocks beside the white cylinders.
+- Shop fronts 134–139: one symmetric model stands for six different pieces. They need new models.
+- Offices 143, 144, 145, 155, 161, 899, 904 and 906 follow their sprites and leave craft in the web City less room beside or above
+  them. If Kevin wants the room back, narrow 161 and 899.
+- Port walls 488 and 496 lost the dark opening that their sprites show, and stand about 7 units too far forward (+Y). Bends 487 and 495
+  must move with them, and 495 should be dark outside. The horns on 484 and 492 are too small.
+- Port terminal: a saw-toothed line at the front roof edge on map 1, perhaps from a row too many in the `crown` picture. The dark
+  slanting band under the right-hand end plate is missing.
+- Slums: the newest `city-fit/slums` needs `catwalk-test.patch` (in the slums orb) for two tests in `cityparts.test.mjs`. The glass of
+  204 should stand 4 units in, and groves 104, 106, 107 and 109 have one crown each that is too wide.
+- Hospital: the shafts end at 138 without a top, and a brown triangle shows on each outer face. Broadcast: slanted windows, a flatter
+  base. Rotunda: a seam at the top of the dome. Terraces: the slanted recess is missing.
 - Plinth, plain block and landing 607 are smooth where the sprites are rough stone.
 
 Streets 16–21 and 180–185 and bridge 34 keep their paint. The dark patches in their sprites are painted shadows.
