@@ -1,5 +1,5 @@
-// The renderer reads these from the shadow receiver of each surface.
-export const material = {rock:0, lava:3, crystal:4, flesh:5, flora:6};
+// The renderer reads these from the shadow receiver of each surface. Only the cuts of the live game are tissue.
+export const material = {rock:0, lava:3, crystal:4, flesh:5, flora:6, tissue:7};
 
 /** Repeatable noise from whole numbers, 0 to 1. */
 export function hash(...values) {

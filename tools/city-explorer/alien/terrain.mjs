@@ -13,6 +13,13 @@ const isRock = either(between(1,46),isLava,between(537,547),548,549,between(552,
 /** What a tile is part of. Shapes of one kind join up across tiles. The game asks, too. */
 export const partOf = id => isRock(id)?'rock':holds(id)?'pillar':isTube(id)?'tube':isPod(id)?'organism':null;
 
+/** The insides in models/cuts.glb, in the order in which the scene lists their places. */
+export const cuts = ['stone','flesh','pulp','tube'];
+// The incubators, megapods and gates are green outside, too.
+const isGreen = either(between(109,191),between(403,439));
+/** Which of them a tile shows where damage cuts it open. The game asks. */
+export const cutOf = id => isTube(id)?'tube':isGreen(id)?'pulp':isPod(id)?'flesh':'stone';
+
 /** Set the ground and the models that stand on it. */
 export function terrain({layout,tops},piece) {
     const placements=[];
