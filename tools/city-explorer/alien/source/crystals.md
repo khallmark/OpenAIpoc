@@ -9,14 +9,14 @@
 - The export has all 40 models and bakes. A full tile has 45 crystals and an edge tile has 29; the first version had 23 and 15.
 - The big crystals stand where they did, and each keeps one corner at its old point. Extra crystals fill the gaps between them.
 - The bake uses 993 paint rows, 64 more than before (limit 150). `city-alien.bin` grows by about 0.3 MB (limit 1 MB).
-- The build before this one changed 1 of 180,000 random flight legs near the crystals: it was newly blocked. None newly passed.
+- Flight near the crystals, tested with the web viewer's own hull check on 300,000 random legs: 1 is newly blocked (hull 5, tile 626 at 47,11) and 1 newly passes (hull 17, tile 584 at 35,92). Both are grazes. The largest hull that fits changed by less than 0.006 units.
+- Mean brightness from the front, unlit (original, first version, this one): violet 135, 128, 133; teal 180, 151, 154; green 176, 154, 168.
 
 ## What is left
 
-- This build moves the extra crystals further from open air to clear that leg, and has brighter paint. Its flight test and its brightness against the original are not checked yet.
 - Nobody has looked at a picture of this shape and paint yet. Uploads were refused.
 - Still to do: Enhanced look, normal fog and light, a flight past one cluster, and the two comparison sheets.
 
 ## Next step
 
-Finish the flight test on this build, then compare violet, teal and green with the original from the front and from behind.
+Look at violet, teal and green beside the original, from the front and from behind, and correct what looks wrong.
