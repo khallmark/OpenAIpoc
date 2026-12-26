@@ -247,6 +247,13 @@ bool ExplorerGL::read(Colour *pixels)
 	return picture;
 }
 
+float lavaTime()
+{
+	using namespace std::chrono;
+	static const auto start = steady_clock::now();
+	return duration<float>(steady_clock::now() - start).count();
+}
+
 struct CityGL::State : ExplorerGL
 {
 	GLuint program = 0, detail = 0, modelTexture = 0;
@@ -1925,10 +1932,8 @@ void main(){
 	{
 		if (alien)
 		{
-			using namespace std::chrono;
-			static const auto start = steady_clock::now();
 			static const bool trace = !std::getenv("LIVE3D_NO_LAVA_RAYS");
-			glUniform1f(uniform("lavaTime"), duration<float>(steady_clock::now() - start).count());
+			glUniform1f(uniform("lavaTime"), lavaTime());
 			glUniform1i(uniform("lavaRays"), trace);
 		}
 		glUniform1f(uniform("wet"), light.wet);

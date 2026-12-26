@@ -5,6 +5,7 @@
 #include <cmath>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <map>
 
 namespace OpenApoc
 {
@@ -157,6 +158,91 @@ void fillSolid(std::vector<uint8_t> &solids, const Instance &item, double bottom
 			solids[z * 160000 + (y0 + i / w) * 400 + x0 + i % w] = 255;
 	}
 }
+// List the lava that lights each 16-unit cell, see lavaLamps() in lava.js.
+void lavaLamps(std::vector<uint8_t> &lamps)
+{
+	const auto column = [&](int x, int y)
+	{ return &lamps[4 * ((400 * (y >> 1) + (x >> 1)) * 8 + 4 + (x & 1) + 2 * (y & 1))]; };
+	const auto hot = [](const uint8_t *cell) { return cell[1] > 0 && cell[3] >= 128; };
+	std::map<int, std::array<int, 4>> pieces;  // position by size, and the size
+	std::vector<std::array<uint8_t, 4>> roots; // where embers start
+	const auto add = [&](int x, int y, int z, int size)
+	{
+		auto &piece = pieces[(x / 20 * 160 + y / 20) * 160 + z / 20];
+		for (auto [i, v] : {std::pair{0, x}, {1, y}, {2, z}, {3, 1}})
+			piece[i] += v * size;
+	};
+	for (int y = 1; y < 799; y++)
+		for (int x = 1; x < 799; x++)
+		{
+			const auto at = column(x, y);
+			if (!hot(at))
+				continue;
+			add(4 * x + 2, 4 * y + 2, at[1], 16);
+			int drop = 0;
+			for (auto [dx, dy] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
+				if (const auto next = column(x + dx, y + dy); hot(next))
+					drop = std::max(drop, next[1] - at[1]);
+			// The foot of a fall throws many sparks.
+			roots.insert(roots.end(), drop > 8 ? 30 : 1,
+			             {uint8_t(x / 4), uint8_t(y / 4), uint8_t(x % 4 + y % 4 * 4),
+			              uint8_t(std::min(255, drop + 1))});
+			// The face of a fall, a little in front of the wall.
+			for (auto [dx, dy] : {std::pair{1, 0}, {-1, 0}, {0, 1}, {0, -1}})
+				if (const auto next = column(x + dx, y + dy); hot(next) && at[1] - next[1] > 8)
+					for (int h = next[1] + 4; h < at[1]; h += 8)
+						add(4 * x + 2 + 5 * dx, 4 * y + 2 + 5 * dy, h, 32);
+		}
+	struct Lamp
+	{
+		double rank;
+		std::array<uint8_t, 4> texel;
+	};
+	std::vector<std::vector<Lamp>> lists(200 * 200);
+	for (const auto &[key, piece] : pieces)
+	{
+		const auto [a, b, c, size] = piece;
+		const int x = (2 * a + size) / (2 * size), y = (2 * b + size) / (2 * size),
+		          z = (2 * c + size) / (2 * size);
+		for (int j = std::max(0, y / 16 - 7); j <= std::min(199, y / 16 + 7); j++)
+			for (int i = std::max(0, x / 16 - 7); i <= std::min(199, x / 16 + 7); i++)
+			{
+				int low = 255, high = 0;
+				for (int k = 0; k < 16; k++)
+				{
+					const int top = column(4 * i + k % 4, 4 * j + k / 4)[0];
+					low = std::min(low, top);
+					high = std::max(high, top);
+				}
+				const int dx = x - 16 * i - 8, dy = y - 16 * j - 8,
+				          dz = std::max({0, z - high, low - z}), d2 = dx * dx + dy * dy + dz * dz;
+				if (d2 >= 14400)
+					continue;
+				const double window = 1 - d2 / 14400.;
+				lists[200 * j + i].push_back({size / (d2 + 90.) * window * window,
+				                              {uint8_t(dx + 128), uint8_t(dy + 128), uint8_t(z),
+				                               uint8_t(std::min(255, (2 * size + 3) / 6))}});
+			}
+	}
+	for (int n = 0; n < int(lists.size()); n++)
+	{
+		auto &list = lists[n];
+		std::sort(list.begin(), list.end(), [](const Lamp &a, const Lamp &b)
+		          { return a.rank != b.rank ? a.rank > b.rank : a.texel < b.texel; });
+		for (int k = 0; k < 16; k++)
+		{
+			std::array<uint8_t, 4> texel{};
+			if (k < 12 && k < int(list.size()))
+				texel = list[k].texel;
+			const size_t root = 4 * n + k - 12;
+			if (k >= 12 && root < 12288 && !roots.empty())
+				texel = roots[root * roots.size() / 12288];
+			std::copy(
+			    texel.begin(), texel.end(),
+			    &lamps[4 * ((400 * (n / 200 * 2 + k / 8) + n % 200 * 2 + k / 4 % 2) * 8 + k % 4)]);
+		}
+	}
+}
 } // namespace
 
 CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
@@ -173,7 +259,8 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 			texel[i] = std::max<int>(texel[i], color[i]);
 	};
 	const bool published = !mesh.scene.swatches.empty();
-	// On the alien map the last four lamp slots are 4x4 columns for local rays.
+	// On the alien map the first four lamp slots list the lava nearby, see lavaLamps(). The
+	// last four are 4x4 columns for local rays.
 	// Red is the highest solid surface, green the height of molten rock, blue its
 	// direction and alpha its depth behind the bank.
 	const auto column = [&](int x, int y) -> uint8_t *
@@ -236,6 +323,8 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 								    {
 									    auto cell = column(i % 3200, i / 3200);
 									    cell[0] = std::max<int>(cell[0], h);
+									    if (q.receiver == 3)
+										    cell[1] = std::max<int>(cell[1], h);
 								    }
 							    }
 						    });
@@ -255,29 +344,8 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 					                     int(ink & 15) * 17};
 					if (crystal)
 						inject(mid, tint * 3 / 5);
-					else if (tint.x - tint.z > 110 && mid.x >= 0 && mid.y >= 0 && mid.z >= 0 &&
-					         mid.x < 3200 && mid.y < 3200 && mid.z < 192)
-					{
+					else if (tint.x - tint.z > 110)
 						inject(mid + Point{0, 0, 4}, {255, 100, 24});
-						auto cell = column(int(mid.x), int(mid.y));
-						cell[1] = std::max<int>(cell[1], std::lround(mid.z));
-						// One nearest emitter per height band, as in lighting.js.
-						const int cx = int(mid.x) / 8, cy = int(mid.y) / 8;
-						for (int y = std::max(0, cy - 5); y <= std::min(399, cy + 5); y++)
-							for (int x = std::max(0, cx - 5); x <= std::min(399, cx + 5); x++)
-							{
-								const double dx = mid.x - 8 * x - 4, dy = mid.y - 8 * y - 4;
-								const int score = 255 - std::lround(5 * std::hypot(dx, dy));
-								auto slot =
-								    &lamps[4 * ((400 * y + x) * lampSlots + int(mid.z) / 48)];
-								if (score <= slot[3])
-									continue;
-								slot[0] = std::lround(128 + dx * 2);
-								slot[1] = std::lround(128 + dy * 2);
-								slot[2] = std::lround(mid.z);
-								slot[3] = score;
-							}
-					}
 					continue;
 				}
 				if (item.center.z + high <= 21 || mid.z <= 21 ||
@@ -338,6 +406,8 @@ CityLightMap::CityLightMap(const CityMesh &mesh, const std::vector<Colour> &day,
 			cell[3] = uint8_t(byte(p + 6 + 4 * i));
 		}
 	}
+	if (published)
+		lavaLamps(lamps);
 	if (cleared)
 		for (int z = 0; z < 20; z++)
 			for (int y = 0; y < 400; y++)

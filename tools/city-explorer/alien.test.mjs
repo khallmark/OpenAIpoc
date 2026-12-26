@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {serve,launch} from './audit/browser.mjs';
+import {lavaLamps} from './lava.js';
 
 test('both streams above the twin falls descend continuously to the cliff lip',()=>{
     const read=name=>readFileSync(new URL(name,import.meta.url));
@@ -48,6 +49,27 @@ test('the currents lead from both lips of the twin falls down onto the plain',()
         }
         assert.ok(arrived(x,y),`stuck at ${x},${y} from ${start}`);
     }
+});
+
+test('lava lights the rock around it, down the whole face of a fall and no farther',()=>{
+    const lights=new Uint8Array(400*400*8*4),column=(x,y)=>4*((400*(y>>1)+(x>>1))*8+4+(x&1)+2*(y&1));
+    // A stream along X in rows 200 and 201 drops from 90 to 10 between columns 299 and 300.
+    for (let y=200;y<202;y++) for (let x=280;x<320;x++) lights.set([x<300?90:10,x<300?90:10,1,140],column(x,y));
+    lavaLamps(lights);
+    // Lamps of the 16-unit cell at a point, as lavaSource() reads them.
+    const near=(x,y)=>{
+        const i=x>>4,j=y>>4,lamps=[];
+        for (let k=0;k<12;k++) {
+            const [a,b,z,size]=lights.subarray(4*((400*(2*j+(k>>3))+2*i+(k>>2&1))*8+(k&3)));
+            if (!size) break;
+            lamps.push([16*i+8+a-128,16*j+8+b-128,z]);
+        }
+        return lamps;
+    };
+    const foot=near(1208,824);
+    assert.ok(foot.every(([x,y])=>x>=1120&&x<1280&&y>=800&&y<808),JSON.stringify(foot));
+    for (const height of [30,50,70]) assert.ok(foot.some(([x,,z])=>Math.abs(x-1200)<12&&Math.abs(z-height)<=10),`no light from the fall at ${height}`);
+    assert.deepEqual(near(1208,1000),[]);
 });
 
 // Runs in Chromium on the built site. The Alien Dimension shares the city's

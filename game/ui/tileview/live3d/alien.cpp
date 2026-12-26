@@ -5,7 +5,6 @@
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/explorergl.h"
 #include <algorithm>
-#include <chrono>
 #include <climits>
 #include <cmath>
 #include <fstream>
@@ -207,12 +206,18 @@ bool Murk::prepare()
 	if (program)
 		return true;
 	program = ExplorerGL::link(murkVertex, murkFragment);
-	if (!program)
+	embers = ExplorerGL::link(emberVertex, emberFragment);
+	if (!program || !embers)
 		return false;
+	glGenTextures(1, &scene);
 	glGenVertexArrays(1, &plain);
 	glUseProgram(program);
-	for (auto [name, unit] : {std::pair{"depthMap", 12}, {"cloudMap", 13}, {"bounce", 9}})
+	for (auto [name, unit] :
+	     {std::pair{"depthMap", 12}, {"cloudMap", 13}, {"bounce", 9}, {"street", 7}, {"scene", 8}})
 		glUniform1i(glGetUniformLocation(program, name), unit);
+	glUseProgram(embers);
+	for (auto [name, unit] : {std::pair{"depthMap", 12}, {"street", 7}})
+		glUniform1i(glGetUniformLocation(embers, name), unit);
 	// Seamless turbulence, see cloudTile() in reflections.js.
 	constexpr int size = 512;
 	std::vector<uint8_t> pixels(size * size);
@@ -251,23 +256,44 @@ bool Murk::draw(const CityCamera &camera, Vec2<int> size, float night)
 {
 	if (!prepare())
 		return false;
-	using namespace std::chrono;
-	static const auto start = steady_clock::now();
 	const double yaw = camera.yaw * City3D::pi / 180, pitch = camera.pitch * City3D::pi / 180;
+	const float time = lavaTime();
+	const auto view = [&](GLuint pass)
+	{
+		const auto at = [pass](const char *name) { return glGetUniformLocation(pass, name); };
+		glUseProgram(pass);
+		glUniform1f(at("lavaTime"), time);
+		glUniform3f(at("camera"), camera.center.x, camera.center.y, camera.center.z);
+		glUniform4f(at("basis"), std::cos(yaw), std::sin(yaw), std::sin(pitch), std::cos(pitch));
+		glUniform2f(at("scale"), 2 * camera.scale / size.x, 2 * camera.scale / size.y);
+	};
 	const auto at = [this](const char *name) { return glGetUniformLocation(program, name); };
-	glUseProgram(program);
-	glUniform1f(at("time"), duration<float>(steady_clock::now() - start).count());
+	glEnable(GL_BLEND);
+	glBindVertexArray(plain);
+	// Embers first, so that they glow and shimmer like the rest of the picture.
+	view(embers);
+	glBlendFunc(GL_ONE, GL_ONE);
+	glDrawArrays(GL_TRIANGLES, 0, 3 * 12288);
+	GLint target, reading;
+	glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &target);
+	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &reading);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, target);
+	glActiveTexture(GL_TEXTURE8);
+	glBindTexture(GL_TEXTURE_2D, scene);
+	glCopyTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 0, 0, size.x, size.y, 0);
+	glGenerateMipmap(GL_TEXTURE_2D);
+	glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+	for (auto axis : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T})
+		glTexParameteri(GL_TEXTURE_2D, axis, GL_CLAMP_TO_EDGE);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, reading);
+	view(program);
+	glUniform1f(at("time"), time);
 	glUniform1f(at("night"), night);
 	glUniform1i(at("steps"), 18);
-	glUniform3f(at("camera"), camera.center.x, camera.center.y, camera.center.z);
-	glUniform4f(at("basis"), std::cos(yaw), std::sin(yaw), std::sin(pitch), std::cos(pitch));
-	glUniform2f(at("scale"), 2 * camera.scale / size.x, 2 * camera.scale / size.y);
 	// The craft may use this unit for their own textures.
 	glActiveTexture(GL_TEXTURE13);
 	glBindTexture(GL_TEXTURE_2D, clouds);
-	glEnable(GL_BLEND);
 	glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
-	glBindVertexArray(plain);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 	glDisable(GL_BLEND);
 	return glGetError() == GL_NO_ERROR;

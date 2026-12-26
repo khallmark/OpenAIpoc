@@ -30,6 +30,9 @@ struct BakedCity
 	int groundSet(int number, City3D::Point center) const;
 };
 
+// Seconds since the first lava was drawn. The lava, its light and the embers all move by it.
+float lavaTime();
+
 // Keep the 3D context separate from the framework's 2D renderer. The scene is
 // immutable while the explorer is open, so upload it and bake sunlight once.
 struct FlightView;

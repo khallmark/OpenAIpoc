@@ -116,7 +116,7 @@ if (ground) {
         if (!found) throw Error(`Missing ${name} in ${file}`);
         // The view helpers that several passes share.
         const shared = readFileSync(join(root, 'reflections.js'), 'utf8').match(/^const viewGLSL=`[^`]*`;/m)?.[0] ?? '';
-        return found.slice(1).map((glsl) => Function('window', `${shared}\nreturn ${glsl}`)(window));
+        return found.slice(1).map((glsl) => Function('window', 'lavaGLSL', `${shared}\nreturn ${glsl}`)(window, lavaGLSL));
     };
     if (mode === 'models') {
         // The model library's own surface shader, lit by the city's sun map.
@@ -406,6 +406,7 @@ float hash2(vec2 p)`);
         }
         shaders.alienHoled = shaders.alienFallen;
         edit('alienHoled', 'part(cells)!=wanted', 'part(cells)==wanted');
+        [shaders.emberVertex, shaders.emberFragment] = pass('murk.js', 'embers');
         [shaders.murkVertex, shaders.murkFragment] = pass('murk.js', 'murk');
         const kinds = [null, 'rock', 'pillar', 'tube', 'organism'];
         extra += `constexpr unsigned char alienParts[]={${Array.from({ length: 960 }, (_, id) => kinds.indexOf(partOf(id)))}};\n`;

@@ -160,7 +160,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   gl.uniform1f(uniform('lampOn'),padLight());
  }
  const lavaTime=trial?.state.clock??(still.matches?0:performance.now()/1000);
- if(sites)gl.uniform1f(uniform('lavaTime'),lavaTime);
+ if(sites){gl.uniform1f(uniform('lavaTime'),lavaTime);gl.uniform1i(uniform('lavaRays'),!window.touchGPU)}
  gl.uniform1f(uniform('wet'),raining?1:0);
  gl.uniform1f(uniform('night'),sceneLight.night);
  gl.uniform3fv(uniform('sceneSun'),sceneLight.sun);

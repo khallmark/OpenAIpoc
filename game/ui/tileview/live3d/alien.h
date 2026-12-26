@@ -40,14 +40,14 @@ class AlienCity
 	}
 };
 
-// The fog over the finished picture, see murk.js.
+// The fog over the finished picture, and the embers and hot air in it, see murk.js.
 class Murk
 {
-	unsigned program = 0, clouds = 0, plain = 0;
+	unsigned program = 0, embers = 0, clouds = 0, scene = 0, plain = 0;
 	bool prepare();
 
   public:
-	// Needs the scene's depth on unit 12 and the bounced light on unit 9.
+	// Needs the scene's depth on unit 12, the lava map on 7 and the bounced light on 9.
 	bool draw(const CityCamera &camera, Vec2<int> size, float night);
 };
 } // namespace OpenApoc
