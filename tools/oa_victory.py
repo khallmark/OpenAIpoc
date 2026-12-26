@@ -62,8 +62,6 @@ from oa_play import (
     arm_squad,
     detail_int,
     unarmed_at_base,
-    hire_engineers,
-    hire_scientists,
     hire_soldiers,
     _flying_crewed,
     crew_transport,
@@ -71,7 +69,10 @@ from oa_play import (
     chasing,
     land_idle_craft,
     station_at_gates,
+    fit_bio_module,
     fit_passenger_modules,
+    hire_technicians,
+    lab_vacancies,
     intercept_ufos,
     new_game,
     recover_crash_sites,
@@ -96,6 +97,7 @@ RECOVER_RETRY_S = 5.0       # wait before ordering again when the last order did
 # Re-issuing an attack order every pass only re-arms a craft that is already flying at the
 # target, and it starves the game of the frames it needs to actually resolve the fight.
 INTERCEPT_COOLDOWN_S = 25.0
+BED_FLOOR = 30000        # below this the money belongs to weapons and craft
 CITY_RUN_S = 1.5         # the clock runs this long between planning turns
 CREW_COOLDOWN_S = 60.0
 RAID_SEATS = 20           # room for the squad that beat the Dimension Gate in rehearsal
@@ -181,6 +183,7 @@ class Victory:
         self.last_research = 0.0
         self.last_hire = 0.0
         self.recruited_day = ""
+        self.lab_visit = None         # what the labs looked like when a visit started nothing
         self.stuck_since = 0.0
         self.last_build = 0.0
         self.last_equip = 0.0
@@ -380,7 +383,7 @@ class Victory:
             self.say("no checkpoint to resume from")
             return False
         # A checkpoint written by an already-unstable process can load into a game that dies on
-        # the first interaction -- verified directly: hire_scientists runs cleanly on a fresh
+        # the first interaction -- verified directly: hiring runs cleanly on a fresh
         # game but killed the resumed one three times running. Past a few consecutive failures,
         # the save itself is the problem, so retire it and start a genuinely new campaign rather
         # than restart-looping into the same broken state for ever.
@@ -591,7 +594,7 @@ class Victory:
                 labs = self.d.h.gs("research").get("labs_detail", "")
                 for project in ("MANUFACTURE_BIO-TRANSPORT", "MANUFACTURE_EXPLORER",
                                 "MANUFACTURE_RETALIATOR", "MANUFACTURE_ANNIHILATOR"):
-                    if (project in labs and
+                    if (f"{project}(" in labs and
                             self.progress.get("gate_craft_manufacture_started") != project):
                         self.record("gate_craft_manufacture_started", project)
                         self.say(f"=== GATE CRAFT MANUFACTURE IN PROGRESS: {project} ===")
@@ -727,13 +730,17 @@ class Victory:
         # Soldiers parked across town defend nothing; bring idle squads home first.
         if not self.recovering:
             recall_stranded_squads(self.d)
+            # The transport is home only between flights, so this is the moment to fit it out.
+            if not in_city:
+                fit_bio_module(self.d)
         armed_now = int(self.d.h.gs("agents").get("armed", "0") or 0)
         due = INFIL_COOLDOWN_S if not self.d.alerted_buildings else 0.0
         # A crew beside a base is swept with whoever is armed; raid_infiltrated_building still
         # refuses odds the squad cannot win.
         needed = 1 if self.d.urgent_buildings else self.strategy["infil_min_armed"]
+        # The transport stays on the ground while UFOs are overhead. A visit is soon over.
         if armed_now >= needed and time.time() - self.last_infil_raid >= due \
-                and not self.recovering:
+                and not self.recovering and not in_city:
             self.last_infil_raid = time.time()
             self.infiltration_raid("infiltration raid")
             result = self.last_battle_result
@@ -776,17 +783,17 @@ class Victory:
             min_lab_skill = self.strategy["min_lab_skill"]
             empty_lab = any(":built:" in lab and ":staff=0:" in lab
                             for lab in r.get("labs_detail", "").split("|"))
-            if (skill < min_lab_skill or empty_lab) and time.time() - self.last_hire > 180.0:
-                # Scientists get dispatched to incidents along with everyone else and die there,
-                # which silently throttles the whole research chain.
+            vacancies = lab_vacancies(r.get("labs_detail", ""))
+            short_lab = any(":size=large:" in lab for lab in r.get("labs_detail", "").split("|")) \
+                and any(vacancies.values())
+            if (skill < min_lab_skill or empty_lab or short_lab) \
+                    and time.time() - self.last_hire > 180.0:
+                # Technicians die in base defences, and each advanced lab opens ten empty seats.
                 self.last_hire = time.time()
-                self.say(f"lab skill {skill} < min_lab_skill {min_lab_skill}, empty={empty_lab} "
-                         "- recruiting scientists and engineers")
-                hire_scientists(self.d, want=4)
-                # And engineers, which nothing was hiring at all. The workshop is what pays for
-                # the campaign once there is anything worth manufacturing, and the guide says to
-                # make space for them rather than wait.
-                hire_engineers(self.d, want=4)
+                self.say(f"lab skill {skill}, min_lab_skill {min_lab_skill}, empty seats "
+                         f"{vacancies} - recruiting technicians")
+                self.lab_visit = None
+                hire_technicians(self.d, vacancies)
             # Only make the trip when there is something to assign. A research pass takes tens of
             # seconds -- walking both lab lists, opening ResearchSelect per lab -- and it was
             # firing every 45 seconds regardless, so the driver lived on the research screen with
@@ -794,11 +801,14 @@ class Victory:
             # 0 recoveries. startable counts topics that could actually be picked right now, so
             # when it is zero the whole trip is wasted and the game is better off left running.
             startable = int(r.get("startable", "0") or 0)
-            if (idle > 0 and startable > 0) or skill < min_lab_skill or empty_lab:
+            visit = (idle, startable, done, skill, str(vacancies))
+            if ((idle > 0 and startable > 0) or skill < min_lab_skill or empty_lab or short_lab) \
+                    and visit != self.lab_visit:
                 self.say(f"{idle} lab(s) idle, {startable} startable, skill {skill}, "
                          f"{done} complete - reassigning")
-                assign_research(self.d)
-            elif idle > 0:
+                # A visit that started nothing is not worth repeating until something changes.
+                self.lab_visit = None if assign_research(self.d) else visit
+            elif idle > 0 and visit != self.lab_visit:
                 self.say(f"{idle} lab(s) idle but nothing startable - waiting for unlocks")
             self.progress["research_complete"] = done
             self.flush()
@@ -811,8 +821,16 @@ class Victory:
             for facility, milestone, label in (
                     ("FACILITYTYPE_ADVANCED_QUANTUM_PHYSICS_LAB", "advanced_physics_lab_built",
                      "advanced quantum physics lab"),
-                    ("FACILITYTYPE_ADVANCED_WORKSHOP", "advanced_workshop_built", "advanced workshop")):
+                    ("FACILITYTYPE_ADVANCED_WORKSHOP", "advanced_workshop_built", "advanced workshop"),
+                    ("FACILITYTYPE_ADVANCED_BIOCHEMISTRY_LAB", "advanced_biochemistry_lab_built",
+                     "advanced biochemistry lab")):
                 fac = self.d.h.gs("facilities")
+                if "BIOCHEMISTRY" in facility and not all(
+                        lab in fac.get("base", "") for lab in
+                        ("FACILITYTYPE_ADVANCED_QUANTUM_PHYSICS_LAB", "FACILITYTYPE_ADVANCED_WORKSHOP")):
+                    # Twice the seats for the research between alien buildings, but the gate craft
+                    # comes first for money and floor space.
+                    continue
                 if facility in fac.get("base", ""):
                     if (f"{facility}:0" in fac.get("base", "") and
                             milestone + "_ready" not in self.progress.get("milestones", [])):
@@ -821,6 +839,14 @@ class Victory:
                 elif facility in fac.get("offer", "") and build_facility(self.d, facility):
                     self.record(milestone)
                     self.say(f"=== {label} under construction ===")
+
+            # Beds for the squad and for a full set of technicians, ten of them per advanced lab.
+            fac = self.d.h.gs("facilities")
+            rooms = fac.get("base", "")
+            wanted = self.strategy["min_soldiers"] + 15 + 5 * rooms.count("FACILITYTYPE_ADVANCED_")
+            if int(fac.get("beds", "0") or 0) < wanted and int(money.get("balance", "0") or 0) > BED_FLOOR \
+                    and build_facility(self.d, "FACILITYTYPE_LIVING_QUARTERS"):
+                self.say(f"more living quarters: {fac.get('beds')} beds, {wanted} wanted")
 
         # Arm whoever is unarmed. This is not housekeeping: an unarmed agent in a base defence
         # is a free kill, and losing the base loses the campaign outright.
