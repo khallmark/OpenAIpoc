@@ -17,9 +17,11 @@ Works:
 - Moss has the first models' tufts, repainted, with low cushions between them. The script keeps each cushion below the lowest place that a craft can touch.
 - The scene grows by 32 rows of paint and 48 KB.
 
-Flight, compared with the first models through the viewer's own `flightSpace`, for hulls of radius 5, 17 and 21 at every placement:
+Flight, compared with the first models through the web viewer's own `flightSpace`, for hulls of radius 5, 17 and 21 round every placement:
 
 - Moss: no difference in 1.2 million legs.
-- Stones: no leg newly blocked. Of 1.6 million legs within 0.6 units of touching, 1.6% newly pass, because of the cracks and the broken crowns.
+- Stones: no leg newly blocked. Of 1.6 million legs, all starting within 0.6 units of touching something, 1.6% newly pass, because of the cracks and the broken crowns. A hull can stand at most 2.6 units lower than before.
 
-Left: look at the final pictures, then fly past a stone in the viewer.
+Clicks and weapon preview shots land on the cushions, the tallest of which is 2.07 units high. In sampled shots 8% moved, by up to 1.5 units from straight above, 3.6 at 30 degrees and 7.6 at 15 degrees.
+
+Left: the lead removes the old names, and another orb checks the group. The native 3D game has not been run with these models.
