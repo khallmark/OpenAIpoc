@@ -27,6 +27,10 @@ Label::~Label() = default;
 
 void Label::eventOccured(Event *e)
 {
+	if (scroller && scroller->dragContent(e, *this, Orientation::Vertical))
+	{
+		return;
+	}
 	Control::eventOccured(e);
 	if (scroller && e->type() == EVENT_FORM_INTERACTION &&
 	    e->forms().EventFlag == FormEventType::MouseMove &&
