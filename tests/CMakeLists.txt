@@ -66,8 +66,19 @@ add_openapoc_test(test_alien_behaviour_option)
 add_openapoc_test(test_game_event_pause)
 add_openapoc_test(test_city_damage_score)
 add_openapoc_test(test_city_explorer)
-target_sources(test_city_explorer PRIVATE city_explorer_compare.cpp)
-target_link_libraries(test_city_explorer OpenApoc_GameUI)
+target_sources(test_city_explorer PRIVATE city_explorer_compare.cpp
+	"${CMAKE_SOURCE_DIR}/game/ui/tileview/live3d/toronto.cpp")
+target_link_libraries(test_city_explorer OpenApoc_GameUI OpenApoc_Miniz)
+add_openapoc_test(test_battle_effects)
+# The effects of the live 3D battle's module need no graphics, so they are tested as they are.
+target_sources(test_battle_effects PRIVATE
+	"${CMAKE_SOURCE_DIR}/game/ui/tileview/live3d/effects.cpp")
+target_link_libraries(test_battle_effects OpenApoc_GameUI)
+if(CITY_NODE)
+	add_test(NAME test_city_parts COMMAND "${CMAKE_COMMAND}" -E env
+		"CITY_PARTS_TEST=$<TARGET_FILE:test_city_explorer>" "${CITY_NODE}" --test
+		"${CMAKE_SOURCE_DIR}/tools/city-explorer/cityparts.test.mjs")
+endif()
 if(TARGET OpenApoc_Voxel)
 	file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/tile-fixture/models.dat"
 		"OAM1\nTEST:3:Idle 4 2 1 -9 7\n\nskipabcdefgh")
@@ -80,6 +91,11 @@ if(TARGET OpenApoc_Voxel)
 	add_dependencies(test_tile_renderer OpenApoc_Voxel)
 	if(scene_module)
 		add_dependencies(test_tile_renderer OpenApoc_Live3d)
+		add_dependencies(test_city_explorer OpenApoc_Live3d)
+		target_sources(test_city_explorer PRIVATE
+			"${CMAKE_SOURCE_DIR}/game/ui/tileview/groundlighting.cpp")
+		target_include_directories(test_city_explorer PRIVATE "${CMAKE_BINARY_DIR}/game/ui/live3d")
+		target_compile_definitions(test_city_explorer PRIVATE TEST_GROUND_LIGHTING)
 		# Mesa then needs no display.
 		set_tests_properties(test_tile_renderer PROPERTIES ENVIRONMENT "EGL_PLATFORM=surfaceless")
 	endif()

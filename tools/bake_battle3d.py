@@ -124,10 +124,12 @@ def main():
         chunk = np.frombuffer(assemble.read(cd, path + '/BUILDING.DAT'), '<u4', 3).tolist()
         sectors, _ = assemble.read_sectors(cd, name, files, chunk)
         packs[name] = assemble.tiles(cd, name, sectors, masks, originals)
+    for name, pack in packs.items():
+        join(pack, assemble.tiles(cd, name, {'': spare(cd, name, pack)}, masks, originals))
+    assemble.lend(packs.values())
     models = set()
     with tempfile.TemporaryDirectory() as scratch:
         for name, pack in packs.items():
-            join(pack, assemble.tiles(cd, name, {'': spare(cd, name, pack)}, masks, originals))
             if name == '35TUBES':
                 pack['palette'] = list(assemble.read(cd, f'MAPS/{name}/MAPUNITS/PALETTE.PAL'))
             source = Path(scratch, f'{name}.json')

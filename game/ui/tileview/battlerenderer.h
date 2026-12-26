@@ -47,14 +47,19 @@ extern "C"
 		OA_FIRING
 	};
 
+// How much higher than far a target one floor up and one tile away is drawn: a floor is 40
+// pixels high and a tile 24 texels of 1.633 as wide.
+#define OA_AIM_RISE 1.361f
+
 	enum OAGait
 	{
 		OA_STILL,
 		OA_WALK,
 		OA_RUN,
-		OA_STRAFE,
+		OA_STRAFE, // to its left
 		OA_BACKWARD,
-		OA_BRAINSUCK
+		OA_BRAINSUCK,
+		OA_STRAFE_RIGHT
 	};
 
 	typedef struct OABattleUnit
@@ -70,13 +75,14 @@ extern "C"
 		float bodyDone, handDone;               // how far the change is, 0 to 1
 		int32_t gait;                           // OAGait
 		float stride;                           // place in the walking cycle, 0 to 1
-		float aim;                              // radians above level
+		float aim;                              // radians above level, as drawn: OA_AIM_RISE
 		float phase;                            // keeps idle units out of step
 		float ground;                           // height of its shadow; negative for none
 		int32_t large, cloaked, lift;           // lift: on a lift, whose beam must not hide it
 		int32_t drawn;                          // written by the renderer: OADrawn
 		float muzzle[3];                        // written with the posed weapon, in map texels
 		int32_t hasMuzzle;
+		int32_t itemPiece; // of `item`, as OABattleItem::piece
 	} OABattleUnit;
 
 	// A visible shot keeps its original socket after the shooter moves or changes weapons.
@@ -93,6 +99,9 @@ extern "C"
 		float position[3], facing;
 		int32_t drawn; // written by the renderer: OADrawn
 		OARelease release;
+		// Which piece of a suit of armour it is, counted from 1 in the order of
+		// OABattleUnit::armour. 0 for anything else, which is its whole model.
+		int32_t piece;
 	} OABattleItem;
 
 	enum OACloudKind
@@ -100,7 +109,9 @@ extern "C"
 		OA_FIRE,
 		OA_SMOKE,
 		OA_BLAST,
-		OA_IMPACT
+		OA_IMPACT,
+		OA_FIREBALL, // one tile of a spreading explosion
+		OA_SHIELD
 	};
 
 	typedef struct OACloud
@@ -111,6 +122,9 @@ extern "C"
 		float seed;
 	} OACloud;
 
+	// A stretch of a projectile in one colour, `to` nearer its head. A projectile comes head
+	// first, as one stretch for each colour along its tail. `width` is negative on a stretch
+	// that continues the one before it. A stretch without length is a head alone.
 	// The unitSize check also gates this shot layout: the muzzle fields above were added
 	// together with these launch fields. Never index shots with a mismatched unitSize.
 	typedef struct OAShot
@@ -148,9 +162,15 @@ extern "C"
 		int32_t width, height;
 		double seconds;   // of the game's clock
 		int32_t outdated; // written by the renderer: its packs were baked from other models
+		// Recheck shots shifted by a posed muzzle. One byte per tile, x fastest.
+		// Null when no displacement needs a discovery check.
+		const uint8_t *discovered;
 	} OABattleFrame;
 
-	typedef struct OABattleRendererV1
+	// The number in these two names goes up with every change to what the structures above
+	// mean. The sizes alone do not tell: pieces of armour and the step to the right, which
+	// made this the second version, went into bytes that were there before.
+	typedef struct OABattleRendererV3
 	{
 		uint32_t frameSize, unitSize; // sizeof(OABattleFrame), sizeof(OABattleUnit)
 		void *(*create)(const char *modDirectory);
@@ -158,9 +178,9 @@ extern "C"
 		// Fill an opaque image of the frame's size. Return zero to have the game draw this frame
 		// in the classic view, with classic picking.
 		int (*scene)(void *instance, OABattleFrame *frame, OATileImage *image);
-	} OABattleRendererV1;
+	} OABattleRendererV3;
 
-	const OABattleRendererV1 *openapoc_battle_renderer_v1(void);
+	const OABattleRendererV3 *openapoc_battle_renderer_v3(void);
 
 #ifdef __cplusplus
 }

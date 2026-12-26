@@ -10,6 +10,7 @@
 #include <list>
 #include <optional>
 #include <set>
+#include <tuple>
 #include <vector>
 
 namespace OpenApoc
@@ -46,9 +47,19 @@ class BattleTileView : public TileView
 
   protected:
 	sp<Form> hiddenForm;
+	void selectAt(Vec2<int> screen);
 
   private:
 	LayerDrawingMode layerDrawingMode;
+	// Recast a stationary pointer only when its projection changes.
+	std::optional<Vec2<int>> mapPointer;
+	std::tuple<double, double, double, Vec3<float>, Vec2<int>, TileViewMode, bool>
+	    pointerProjection;
+	auto projection() const
+	{
+		return std::make_tuple(orbit.yaw, orbit.pitch, orbit.scale, centerPos, dpySize, viewMode,
+		                       scene3d);
+	}
 	GameState &state;
 	Battle &battle;
 
@@ -99,7 +110,6 @@ class BattleTileView : public TileView
 	// The optional 3D view and its input, applied when the next frame is drawn.
 	up<BattlePlugin> battlePlugin;
 	bool want3d = true, wallsShown = true;
-	Vec2<int> orbitKeys{};
 	bool resetOrbit = false;
 	double zoomBy = 1;
 	Vec2<int> zoomAt{};
