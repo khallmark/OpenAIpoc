@@ -40,7 +40,7 @@ def disruptor():
     m.lathe([(100, 11), (103, 15), (110, 16), (113, 13), (124, 20), (138, 25), (200, 25), (201, 22), (214, 21), (217, 24), (232, 24), (236, 21), (248, 21), (252, 23), (262, 20), (264, 8)], hide, sides=16)
     a = [math.radians(d) for d in range(-78, 79, 26)]
     strap(m, bone, [(26 * sin(t), 170, 27 * cos(t)) for t in a], (0, 1, 0), 60, 9)
-    hoop(m, look.steel, 25, 3.2, 206, axis="y", sides=16, seg=5)
+    hoop(m, look.steel, 24, 3.2, 206, axis="y", sides=16, seg=5)
     for k in range(3):
         t = math.radians(120 * k + 90)
         x, z = 11 * cos(t), 11 * sin(t)
@@ -85,17 +85,24 @@ def teleporter():
     for tri in (((0.10, 0.14), (0.47, 0.78), (0.76, 0.26)), ((0.52, 0.80), (0.90, 0.88), (0.76, 0.34))):
         (a, b, c), n = tri, 4
 
-        def at(i, j):
+        def at(i, j, radius):
             u, v = (a[k] + (b[k] - a[k]) * i / n + (c[k] - a[k]) * j / n for k in (0, 1))
             t = math.radians(lerp(-19, 34, v))
-            return m.v((lerp(-82, 92, u), -156 * cos(t), 156 * sin(t)))
+            return m.v((lerp(-82, 92, u), -radius * cos(t), radius * sin(t)))
 
-        ids = {(i, j): at(i, j) for i in range(n + 1) for j in range(n + 1 - i)}
-        for i, j in ids:
-            if i + j < n:
-                m.f((ids[i, j], ids[i, j + 1], ids[i + 1, j]), mark)
-            if i + j < n - 1:
-                m.f((ids[i + 1, j], ids[i, j + 1], ids[i + 1, j + 1]), mark)
+        # Sink the sides of each curved inlay into the faceted screen.
+        rims = []
+        for radius in (152, 156):
+            ids = {(i, j): at(i, j, radius) for i in range(n + 1) for j in range(n + 1 - i)}
+            for i, j in ids:
+                if i + j < n:
+                    face = (ids[i, j], ids[i, j + 1], ids[i + 1, j])
+                    m.f(face if radius == 156 else face[::-1], mark)
+                if i + j < n - 1:
+                    face = (ids[i + 1, j], ids[i, j + 1], ids[i + 1, j + 1])
+                    m.f(face if radius == 156 else face[::-1], mark)
+            rims.append([ids[0, k] for k in range(n)] + [ids[k, n - k] for k in range(n)] + [ids[n - k, 0] for k in range(n)])
+        m.grid(rims, mark, wrap=True, smooth=False)
     # Controls under the lid: a red frame and two pink levers.
     pink = look.new("lever.paint", 0xD868B0, 0.35, 0.0, vary=(0xA8428A, 2.0, 0.5))
     with moved(m, (28, "X"), (0, 0, 118)):
@@ -104,7 +111,7 @@ def teleporter():
         for y in (-42, 39):
             m.box((-80, y, -4), (-38, y + 9, 4.5), mark, 0)
         strap(m, pink, [(18, 34, 6), (42, 26, 12), (62, 4, 14), (64, -22, 12), (52, -44, 5)], (0, 0, 1), 18, lambda t: 6 + 20 * sin(pi * t))
-        m.prism([(24, 66), (70, 72), (46, 26)], 0, 18, pink, axis="z", bevel=2)
+        m.prism([(24, 66), (70, 72), (46, 26)], -12, 18, pink, axis="z", bevel=2)
     done(m.object(), (0, 0, 0))
 
 
@@ -122,14 +129,14 @@ def cloak():
     with moved(m, (-134, 0, 0)):
         chip(m, look, 50, 43, -12, 5)
         beam = look.glow("beam", 0xF4F0B0, 0.9)
-        m.box((-86, -4, 2), (62, 4, 9), beam, 0)
-        m.box((-4, -84, 3), (4, 84, 8), beam, 0)
+        m.box((-86, -4, -13), (62, 4, 9), beam, 0)
+        m.box((-4, -84, -12), (4, 84, 8), beam, 0)
     # Hinge: a hide roller between two bone knuckles.
     for y in (-110, 82):
         m.lathe([(y, 15), (y + 4, 20), (y + 24, 20), (y + 28, 15)], bone, axis="y", at=(12, 0, 0), sides=12)
-    m.lathe([(-116, 12), (-111, 12)], hide, axis="y", at=(12, 0, 0), sides=10)
-    m.lathe([(111, 12), (116, 12)], hide, axis="y", at=(12, 0, 0), sides=10)
-    m.lathe([(-81, 22), (81, 22)], hide, axis="y", at=(14, 0, 0), sides=14)
+    m.lathe([(-116, 12), (-108, 12)], hide, axis="y", at=(12, 0, 0), sides=10)
+    m.lathe([(108, 12), (116, 12)], hide, axis="y", at=(12, 0, 0), sides=10)
+    m.lathe([(-84, 22), (84, 22)], hide, axis="y", at=(14, 0, 0), sides=14)
     # The grip hangs outwards; four finger lobes run down its front.
     with moved(m, (14, 0, 0), (-24, "Y")):
         m.prism([(-122, -22), (-118, -40), (-20, -52), (-20, -12)], -13, 13, hide, axis="x", bevel=3)

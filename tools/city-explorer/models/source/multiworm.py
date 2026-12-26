@@ -98,6 +98,8 @@ def solve(v):
     if "gape" in v:  # the lips stretch without moving the neck
         w, l, h = pose["spine_1"]["size"]
         pose["spine_1"]["size"] = (w * (1 + 0.25 * v["gape"]), l * (1 + 0.12 * v["gape"]), h * (1 + v["gape"]))
+    # Let act() lift the lowest point onto the floor even in the bunched pose.
+    pose["root"] = {"move": (0, 0, -1)}
     return pose
 
 
@@ -195,13 +197,16 @@ def build():
         root = Vector((5.0 * sin(a), -18.95 + (0 if up else 0.12) + back, 4.0 + 2.72 * cos(a)))
         down = Vector((-0.20 * sin(a) + 0.25 * lean, 0, -1 if up else 1)).normalized()
         # The gum climbs the tooth instead of sitting on it like a bead.
-        m.tube([root - down * 0.55, root - down * 0.2, root + down * 0.12, root + down * 0.34], lambda t, r=thick: r * [1.5, 1.72, 1.42, 1.02][round(t * 3)], LIP, sides=12, caps=False)
+        m.tube([root - down * 0.55, root - down * 0.2, root + down * 0.12, root + down * 0.34], lambda t, r=thick: r * [1.5, 1.72, 1.42, 1.02][round(t * 3)], LIP, sides=12)
         fang(m, root - down * 0.3, root + down * long + Vector((0, 0.16 * long, 0)), (0, -0.34 * long, 0), thick, FANG)
     for i in range(14):  # small teeth deeper in the throat
         a = (i + 0.5 + 0.2 * sin(i * 5.1)) * TAU / 14
         y = -14.8 + 0.5 * sin(i * 3.7)
-        m.bone = WORM.bone(y)
-        fang(m, (4.1 * sin(a), y, 4.05 + 2.15 * cos(a)), (2.9 * sin(a), y - 0.9, 4.05 + 1.35 * cos(a)), (0, 0, 0), 0.24, FANG, 6, 3)
+        # Seat the roots in the wider throat where the cheeks turn back.
+        station = y - WORM.back(a, y)
+        z, rx, rz = curve(MAW, station)
+        m.bone = WORM.bone(station)
+        fang(m, ((rx + 0.2) * sin(a), y, z + (rz + 0.2) * cos(a)), (2.9 * sin(a), y - 0.9, 4.05 + 1.35 * cos(a)), (0, 0, 0), 0.24, FANG, 6, 3)
 
     def stub(turn, y, r, long, lean=0.45):
         """A torn-off sucker: a flared root, a waist and a raw, open end."""
@@ -209,14 +214,13 @@ def build():
         m.bone = WORM.bone(y)
         back = m.xf.to_3x3().inverted() @ Vector((0, 1, 0))
         path = [Vector((0, 0, -0.8)), Vector((0, 0, long * 0.15)) + back * 0.05, Vector((0, 0, long * 0.55)) + back * lean * long * 0.35, Vector((0, 0, long)) + back * lean * long]
-        m.tube(path, lambda t: r * [2.3, 1.5, 1.05, 0.78][round(t * 3)], HIDE, sides=14, caps=False)
+        rows = m.tube(path, lambda t: r * [2.3, 1.5, 1.05, 0.78][round(t * 3)], HIDE, sides=14, caps=False)
+        m.cap(rows[0], HIDE)
         tip, out = path[-1], (path[-1] - path[-2]).normalized()
-        d = path[-1] - path[-2]
-        rim = m.verts[-14:]
         inv = m.xf.inverted()
-        rim = [inv @ p for p in rim]
+        rim = [inv @ m.verts[i] for i in rows[-1]]
         ring = lambda f, k: [m.v(tip + out * f * r + (p - tip) * k) for p in rim]
-        m.grid([ring(0, 1.0), ring(0.14, 0.80), ring(-0.30, 0.52), ring(-0.45, 0.03)], LIP, wrap=True, flip=True)
+        m.grid([rows[-1], ring(0.14, 0.80), ring(-0.30, 0.52), [m.v(tip - out * 0.45 * r)] * 14], LIP, wrap=True, flip=True)
         m.xf = Matrix()
 
     for s in stubs:
@@ -225,8 +229,7 @@ def build():
     for turn, y, r in craters:
         m.xf = WORM.frame(math.radians(turn), y)
         m.bone = WORM.bone(y)
-        m.lathe([(-0.35 - r * 0.8, r * 2.3), (r * 0.10, r * 1.6), (r * 0.36, r * 1.15), (r * 0.34, r * 0.88), (r * 0.1, r * 0.62)], HIDE, axis="z", sides=12, caps=False, flow=1)
-        m.lathe([(r * 0.1, r * 0.63), (-0.12, 0.0)], LIP, axis="z", sides=12, caps=False, flow=1)
+        m.lathe([(-0.35 - r * 0.8, r * 2.3), (r * 0.10, r * 1.6), (r * 0.36, r * 1.15), (r * 0.34, r * 0.88), (r * 0.1, r * 0.62, LIP), (-0.12, 0.0)], HIDE, axis="z", sides=12, flow=1)
         m.xf = Matrix()
     # The rims bend with the hide under them, so none lifts off when it bunches up.
     for i in range(first, len(m.verts)):

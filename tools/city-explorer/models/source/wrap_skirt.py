@@ -268,21 +268,6 @@ class Wrap(Skirt):
         return super().turns(x, hips)
 
 
-def relax(m, first, centre, reach, turns=8):
-    """Smooth out a crease in the vertices from first on, near centre."""
-    near = {}
-    for f in m.faces:
-        if min(f) >= first:
-            for a, b in zip(f, (*f[1:], f[0])):
-                near.setdefault(a, set()).add(b)
-                near.setdefault(b, set()).add(a)
-    pull = {i: 0.6 * smoothstep(reach, reach * 0.4, (Vector((abs(m.verts[i].x), *m.verts[i].yz)) - Vector(centre)).length) for i in near}
-    for _ in range(turns):
-        moved = {i: m.verts[i].lerp(sum((m.verts[j] for j in sorted(near[i])), Vector()) / len(near[i]), k) for i, k in pull.items() if k > 0}
-        for i, p in moved.items():
-            m.verts[i] = p
-
-
 def wrap_skirt(name):
     """rw1: teal turban wound to a coil behind, black laced bandeau, bare waist
     and a draped teal wrap skirt, short at the front and long at the back."""
@@ -378,9 +363,8 @@ def wrap_skirt(name):
 
         def sleeve(s):
             def make(m):
-                first = len(m.verts)
-                arm(m, s, c["arm"], 0.62, 0.97, rows=22, hollow=False, wrist=0.385, slim=True, onto=skin_)
-                relax(m, first, (3.4, 0.1, 18.0), 1.9)
+                # Carry the round shoulder down the upper arm, tapering to the bare elbow.
+                arm(m, s, c["arm"], 0.62, 0.97, grow=lambda v: 0.22 * smoothstep(0.50, 0.14, v), hollow=False, wrist=0.385, slim=True)
                 hand(m, s, c["skin"], 0.80)
             return make
         person({"body": body, "legs": legs, "helmet": helmet, "left_arm": sleeve("l"), "right_arm": sleeve("r")}, skirt=skirt)

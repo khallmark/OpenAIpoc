@@ -44,6 +44,7 @@ def cultist_body(arm, M):
         at, size = (2.98, -0.34, 18.25), (0.96, 1.12, 0.76)
         pad(m, at, size, M.plate)
         shoulder_trim(m, at, size, M.plate, M.trim)
+    shallow(m, waist=0.76, chest=1.0)
     return m.object(arm)
 
 
@@ -138,10 +139,14 @@ def cult_arm(side):
 # ------------------------------------------------------------------- leader
 
 
-def shallow(m, y=-2.2, k=0.62):
-    """Press in what bulges in front of y above the thighs. Thick armour would
-    otherwise go deep into the floor when its wearer lies on it."""
-    m.verts = [Vector((p.x, y + (p.y - y) * k, p.z)) if p.y < y and p.z > 10 else p for p in m.verts]
+def shallow(m, k=0.62, *, waist=None, chest=None):
+    """Flatten the belt and hem where they bear on the floor. Fade back to
+    the breastplate's depth above the waist, keeping the layers together."""
+    waist = k if waist is None else waist
+    chest = k if chest is None else chest
+    for p in m.verts:
+        if p.y < -2.2 and p.z > 10:
+            p.y = -2.2 + (p.y + 2.2) * lerp(waist, chest, smoothstep(15, 17, p.z))
 
 
 def leader_body(arm, M):
@@ -174,17 +179,19 @@ def leader_body(arm, M):
         m.on(s)
         # Wide and flat, so the plum upper arm shows below as in the sprite.
         at, size = (3.52, -0.28, 18.35), (1.26, 1.30, 0.80)
+        first = len(m.verts)
         pad(m, at, size, M.plate, low=18.4, high=20.9)
         shoulder_trim(m, at, size, M.plate, M.trim, 0.14)
         # Two more lames ride over the dome towards the neck.
-        first = len(m.verts)
         keep = turned(m, at, y=-5)
         m.xf = m.xf @ Matrix.Diagonal((*size, 1))
         for z0, r0 in ((1.15, 1.78), (2.15, 1.66)):
-            m.lathe([(z0, r0 - 0.16), (z0, r0), (z0 + 0.18, r0 + 0.03), (z0 + 0.95, r0 - 0.20 - 0.10 * z0)], M.plate, axis="z", sides=22, caps=False, squash=(1, 1.10), flow=1)
+            inner = (z0, r0 - 0.16)
+            m.lathe([inner, (z0, r0), (z0 + 0.18, r0 + 0.03), (z0 + 0.95, r0 - 0.20 - 0.10 * z0), inner], M.plate, axis="z", sides=18, caps=False, squash=(1, 1.10), flow=1)
         m.xf = keep
-        bend_with(m, first, lambda z: mix(f"clavicle_{s}", f"upperarm_{s}", smoothstep(20.9, 18.4, z)))
-    shallow(m)
+        # The rim, studs and lames must swing with the dome when aiming.
+        bend_with(m, first, lambda z: mix(f"clavicle_{s}", f"upperarm_{s}", smoothstep(22.5, 18.4, z)))
+    shallow(m, waist=0.38)
     return m.object(arm)
 
 
@@ -215,7 +222,7 @@ def leader_legs(arm, M):
         # The plate bends with the leg, or its upper half hangs loose when kneeling.
         bend_with(m, first, lambda z, s=s: mix(f"thigh_{s}", f"shin_{s}", (8.24 - z) / 1.48))
         boot(m, shoe, M.sole, 1.05, -2.8, M.dark if s == "l" else M.plate, 1.0, heel=1.45)
-    shallow(m)
+    shallow(m, waist=0.38)
     return m.object(arm)
 
 

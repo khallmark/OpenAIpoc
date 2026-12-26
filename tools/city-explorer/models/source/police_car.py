@@ -88,6 +88,7 @@ def build():
         # Spear along the flank.
         rail(m, [(s * (flank(section(f), 1.18) + 0.01), f, 1.18) for f in (5.0, 3.0, 1.0, -1.0, -3.0, -4.6)], 0.035, 0.045, TRIM, 6)
         spot(m, (s * 2.25, 3.95, 2.02), 0.15, TRIM, LAMP)
+        m.lathe([(-4.17, 0.14), (-4.195, 0.14), (-4.20, 0.10)], TRIM, at=(s * 2.25, 0, 2.02), sides=12)
         m.tube([(s * 2.20, -1.95, 1.62), (s * 2.32, -1.95, 1.90)], 0.03, TRIM, 6)
         egg(m, (s * 2.33, 1.90, 1.98), (0.14, 0.07, 0.13), TRIM, 12, 6)
         # Tail: chrome fin end over the lamp.

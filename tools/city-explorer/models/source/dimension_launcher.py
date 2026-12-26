@@ -67,7 +67,8 @@ def build():
     for k in range(n):
         t = k / (n - 1)
         q = P.r(7.0 + 0.8 * sin(t * TAU * 7) + 1.2 * smoothstep(0.86, 1, t))
-        c = Vector(P.at(lerp(266, 270, t), lerp(14, 50, t)))
+        # The centre groove leaves only ten pixels of hide below the axis.
+        c = Vector(P.at(lerp(266, 270, t), 8 if k == 0 else lerp(14, 50, t)))
         rows.append([c + Vector((q * 0.92 * cos(a), q * 1.1 * sin(a), 0)) for a in [i * TAU / 14 for i in range(14)]])
     loft(m, rows, BLACK)
 

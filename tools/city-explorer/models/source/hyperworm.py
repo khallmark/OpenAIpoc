@@ -82,7 +82,7 @@ N = len(JOINTS)
 HEIGHT = [curve(BODY, y)[0] for y in JOINTS]
 
 
-def solve(v):
+def solve(v, grounded=True):
     """v gives each joint a place (sideways, along, up) and a girth."""
     pts = [(v["side"][i], v["along"][i], v["up"][i]) for i in range(N)]
     sizes = []
@@ -97,6 +97,9 @@ def solve(v):
     nod = v.get("nod", 0.0)  # the head turns further than the neck
     if nod:
         pose["spine_1"]["turn"] = Quaternion((1, 0, 0), math.radians(nod)) @ pose["spine_1"]["turn"]
+    if grounded:
+        # Start below the floor so act() plants the lowest point of each arch.
+        pose["root"] = {"move": (0, 0, -1)}
     return pose
 
 
@@ -238,15 +241,14 @@ def build():
 
     for turn, y, r in knobs:  # grey nodules with a dimple
         m.xf, m.bone = WORM.frame(math.radians(turn), y), WORM.bone(y)
-        m.lathe([(-0.14, r * 1.7), (r * 0.35, r * 1.18), (r * 0.82, r * 0.86), (r * 1.02, r * 0.52), (r * 0.94, r * 0.28), (r * 0.70, 0.0)], HIDE, axis="z", sides=14, caps=False, flow=1)
+        m.lathe([(-0.14, r * 1.7), (r * 0.35, r * 1.18), (r * 0.82, r * 0.86), (r * 1.02, r * 0.52), (r * 0.94, r * 0.28), (r * 0.70, 0.0)], HIDE, axis="z", sides=14, flow=1)
     for turn, y, r in pits:
         m.xf, m.bone = WORM.frame(math.radians(turn), y), WORM.bone(y)
-        m.lathe([(-0.10, r * 2.0), (r * 0.30, r * 1.4), (r * 0.42, r * 1.05), (r * 0.1, r * 0.7)], HIDE, axis="z", sides=9, caps=False, flow=1)
-        m.lathe([(r * 0.1, r * 0.71), (-0.05, 0.0)], EYE, axis="z", sides=9, caps=False, flow=1)
+        m.lathe([(-0.10, r * 2.0), (r * 0.30, r * 1.4), (r * 0.42, r * 1.05), (r * 0.1, r * 0.7, EYE), (-0.05, 0.0)], HIDE, axis="z", sides=9, flow=1)
     for turn, y in eyes:  # a small lidded eye above each corner of the maw
         m.xf, m.bone = WORM.frame(math.radians(turn), y), WORM.bone(y)
         m.ball((0, 0, 0.0), (0.17, 0.21, 0.13), EYE, 12, 8)
-        m.lathe([(-0.10, 0.36), (0.05, 0.29), (0.11, 0.22), (0.05, 0.17)], HIDE, axis="z", sides=14, caps=False, flow=1, squash=(0.9, 1.15))
+        m.lathe([(-0.10, 0.36), (0.05, 0.29), (0.11, 0.22), (0.05, 0.17), (-0.10, 0.14), (-0.10, 0.36)], HIDE, axis="z", sides=14, caps=False, flow=1, squash=(0.9, 1.15))
     m.xf = Matrix()
 
     ob = m.object(arm)
@@ -254,7 +256,7 @@ def build():
 
     act(arm, "idle", 3.0, idle, loop=True)
     act(arm, "walk", 0.72, walk, loop=True)
-    act(arm, "bite", 1.75, lambda t: solve(BITE(t)))
+    act(arm, "bite", 1.75, lambda t: solve(BITE(t), grounded=False))
     act(arm, "die", 1.6, lambda t: solve(DIE(t)))
     hold(arm, "dead", solve(SHRUNK))
 

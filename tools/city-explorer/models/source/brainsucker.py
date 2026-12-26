@@ -257,7 +257,7 @@ def build():
         m.ball(p - q * 0.26, 0.36, EYE, 16, 10)
         # A thick, slanted lid closes round it.
         m.xf = Matrix.Translation(p) @ q.to_track_quat("Z", "Y").to_matrix().to_4x4() @ Matrix.Rotation(math.radians(-28 if p.x > 0 else 28), 4, "Z")
-        m.lathe([(-0.24, 0.66), (0.02, 0.53), (0.12, 0.44), (0.10, 0.36), (-0.08, 0.30)], HIDE, axis="z", sides=16, caps=False, flow=1, squash=(1.12, 0.80))
+        m.lathe([(-0.24, 0.66), (0.02, 0.53), (0.12, 0.44), (0.10, 0.36), (-0.08, 0.30), (-0.24, 0.66)], HIDE, axis="z", sides=16, caps=False, flow=1, squash=(1.12, 0.80))
         m.xf = Matrix()
     m.bone, m.xf = "pod", Matrix.Translation(PARK)
     m.lathe(POD, RIND, axis="z", sides=24, caps=True, flow=1)

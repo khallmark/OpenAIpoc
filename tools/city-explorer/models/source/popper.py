@@ -111,8 +111,9 @@ def solve(v):
 
 
 STAND = {"body": (0, 0, -0.15), "tilt": (0, 0, 0), "neck": (4, 2, 2), "head": 0, "jaw": 0, "look": 0, "twist": 0, "l": (2.4, -2.1, 0.0, 0.0), "r": (-2.3, -1.2, 0.0, 0.0)}
-FLOP = STAND | {"body": (0.3, 0.6, -4.75), "tilt": (-4, 7, 0), "neck": (25, -12, -13), "head": -26, "jaw": 9, "look": -10, "twist": 10, "girth": (1.12, 1.05, 0.86),
-                "l": (3.5, 5.6, 0.0, 0.0), "r": (-4.6, 8.8, 0.5, -20.0), "splay_l": 175.0, "splay_r": 160.0, "roll_l": 0.0, "roll_r": -30.0, "knee_l": (0.8, -1.0, 0.25), "knee_r": (-1.0, 0.1, 0.5)}
+# Lower the hips and both world-space foot targets together. act() seats the skin on the floor.
+FLOP = STAND | {"body": (0.3, 0.6, -5.1), "tilt": (-4, 7, 0), "neck": (25, -12, -13), "head": -26, "jaw": 9, "look": -10, "twist": 10, "girth": (1.12, 1.05, 0.86),
+                "l": (3.5, 5.6, -0.35, 0.0), "r": (-4.6, 8.8, 0.15, -20.0), "splay_l": 175.0, "splay_r": 160.0, "roll_l": 0.0, "roll_r": -30.0, "knee_l": (0.8, -1.0, 0.25), "knee_r": (-1.0, 0.1, 0.5)}
 
 
 def idle(x):

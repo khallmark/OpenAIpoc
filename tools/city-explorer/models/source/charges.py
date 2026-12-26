@@ -16,9 +16,9 @@ def mine():
     m.xf = Matrix.Rotation(math.radians(90), 4, "X") @ Matrix.Scale(0.0118, 4) @ Matrix.Translation((0, 0, -45))
     m.lathe([(8, 0), (2, 120), (0, 172)], shell, axis="z", sides=24, caps=False, flow=1)  # the sprites show an orange back
     m.lathe([(0, 172), (4, 186), (18, 190), (30, 184), (34, 176)], look.black, axis="z", sides=24, caps=False, flow=1)
-    m.lathe([(33, 178), (46, 130), (58, 90), (64, 66)], shell, axis="z", sides=24, caps=False, flow=1)
-    m.lathe([(62, 62), (76, 70), (96, 84), (112, 92), (116, 90), (116, 86), (100, 74)], look.new("bowl.paint", 0x5A1410, 0.28, 0.5, vary=(0x300806, 1.4, 0.7), wear=(0xB05040, 0.4)), axis="z", sides=24, caps=False, flow=1)
-    m.lathe([(98, 76), (101, 40), (102, 0)], look.glow("lamp", 0xC40628, 0.3), axis="z", sides=20, caps=False, flow=1)
+    m.lathe([(34, 176), (46, 130), (58, 90), (64, 66)], shell, axis="z", sides=24, caps=False, flow=1)
+    m.lathe([(64, 66), (76, 70), (96, 84), (112, 92), (116, 90), (116, 86), (100, 74)], look.new("bowl.paint", 0x5A1410, 0.28, 0.5, vary=(0x300806, 1.4, 0.7), wear=(0xB05040, 0.4)), axis="z", sides=24, caps=False, flow=1)
+    m.lathe([(100, 74), (101, 40), (102, 0)], look.glow("lamp", 0xC40628, 0.3), axis="z", sides=24, caps=False, flow=1)
     m.lathe([(100, 12), (112, 9), (116, 4), (172, 2.5)], look.black, axis="z", sides=6)
     m.ball((0, 0, 174), 5, look.black, sides=6, rings=4)
     path = [(198, -2), (199, 20), (190, 36), (132, 52), (80, 68), (74, 76), (86, 98), (98, 118), (92, 126), (80, 124), (74, 104)]
@@ -63,8 +63,8 @@ def charge():
         for s in SEGMENTS[figure]:
             u, v, flat = bars[s]
             w, h = (7, 1.4) if flat else (1.4, 6.5)
-            at = lambda p, q: (lerp(96, 12, i / 2) - (u + p) * 1.5, 11 - (v + q), 142.6)
-            m.f([m.v(at(-w, -h)), m.v(at(-w, h)), m.v(at(w, h)), m.v(at(w, -h))][::-1], lamp, False)
+            x, y = lerp(96, 12, i / 2) - u * 1.5, 11 - v
+            m.box((x - w * 1.5, y - h, 141), (x + w * 1.5, y + h, 142.6), lamp, 0)
     for x in (104, 52):
         m.lathe([(136, 5), (150, 8), (172, 4), (174, 0)], look.chrome, axis="z", at=(x, 58, 0), sides=8, caps=False)
     m.ball((-6, 56, 146), 10, look.chrome, sides=8, rings=6)
