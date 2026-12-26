@@ -13,7 +13,7 @@
 //
 // The three primitives that arithmetic is made of are now public statics on UnitAIVanilla -
 // attackPriority(), blastDamageContribution() and aoeIsWorthThrowing() - called from the same two
-// private methods as before. The precedent is TacticalAIVanilla::retreatChancePercent(),
+// private methods as before. The precedent is TacticalAIVanilla::withdrawChance(),
 // extracted for exactly this reason (tests/test_tactical_ai_retreat.cpp). The decision *plumbing*
 // (candidate enumeration, LOS, movement selection) still needs a tile map and is still not
 // covered here; what is covered is every number that plumbing compares.

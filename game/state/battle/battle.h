@@ -183,7 +183,6 @@ class Battle : public std::enable_shared_from_this<Battle>
 	up<TileMap> map;
 
 	std::list<StateRef<Organisation>> participants;
-	std::map<StateRef<Organisation>, int> leadershipBonus;
 
 	AIBlockTactical aiBlock;
 
@@ -278,7 +277,6 @@ class Battle : public std::enable_shared_from_this<Battle>
 	void checkMissionEnd(GameState &state, bool retreated, bool forceReCheck = false);
 	void checkIfBuildingDisabled(GameState &state);
 	bool tryDisableBuilding();
-	void refreshLeadershipBonus(StateRef<Organisation> org);
 	void updateReinforcements(GameState &state, unsigned int ticks);
 	void spawnReinforcement(GameState &state);
 	std::optional<Vec3<int>> findReinforcementPad(Xorshift128Plus<uint32_t> &rng) const;
@@ -324,16 +322,27 @@ class Battle : public std::enable_shared_from_this<Battle>
 	sp<BattleUnit> placeUnit(GameState &state, StateRef<Agent> agent);
 	sp<BattleUnit> placeUnit(GameState &state, StateRef<Agent> agent, Vec3<float> position);
 	sp<BattleItem> placeItem(GameState &state, sp<AEquipment> item, Vec3<float> position);
-	sp<BattleHazard> placeHazard(GameState &state, StateRef<Organisation> owner,
-	                             StateRef<BattleUnit> unit, StateRef<DamageType> type,
-	                             Vec3<int> position, int ttl, int power,
-	                             int initialAgeTTLDivizor = 1, bool delayVisibility = true);
+	sp<BattleHazard> getHazard(Vec3<int> position) const;
+	// Density of the smoke on a tile, 0 if it holds anything else
+	int getSmoke(Vec3<int> position) const;
+	// Sets what a tile holds, whatever was there before. A value of 0 clears it.
+	sp<BattleHazard> placeHazard(GameState &state, StateRef<DamageType> type, Vec3<int> position,
+	                             int value, bool delayVisibility = true);
+	void removeHazard(GameState &state, sp<BattleHazard> hazard);
+	// Smoke given off by a unit or by falling scenery
+	void addSmoke(GameState &state, Vec3<int> position, int amount);
+	// Moves half of a cloud to a random neighbour. Returns what is left of it.
+	int spreadGas(GameState &state, StateRef<DamageType> type, Vec3<int> position, int density);
+	// Lets a fire or a burning unit set light to a random neighbour
+	void spreadFire(GameState &state, Vec3<int> position, int power);
+	// Fires and burning units at the edges of the map or on its top level never spread
+	bool canFireSpreadFrom(Vec3<int> position) const;
+	void updateHazard(GameState &state, Vec3<int> position);
 	sp<BattleScanner> addScanner(GameState &state, AEquipment &item);
 	void removeScanner(GameState &state, AEquipment &item);
 
 	static void accuracyAlgorithmBattle(GameState &state, Vec3<float> firePosition,
-	                                    Vec3<float> &target, int accuracy, bool cloaked,
-	                                    bool thrown = false);
+	                                    Vec3<float> &target, int accuracy, bool cloaked);
 
 	// Turn based functions
 

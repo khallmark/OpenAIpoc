@@ -80,7 +80,20 @@ turn-based play, mid-order reload, abort and the `4` build.
 
 ## Current OpenApoc tactics
 
-[ai.txt](../../../tools/extractors/docs/ai.txt) already specifies Panic Run, Panic Freeze, Berserk, Default, Aggressive, Normal, Cautious, and Vanilla. OpenApoc implements a vanilla-style priority (`CTH * DAMAGE / TIME`) in [unitaivanilla.cpp](../../../game/state/battle/ai/unitaivanilla.cpp). Tactical retreat chance is `neutralizedPercent - 50` ([tacticalaivanilla.cpp](../../../game/state/battle/ai/tacticalaivanilla.cpp)).
+[ai.txt](../../../tools/extractors/docs/ai.txt) already specifies Panic Run, Panic Freeze, Berserk, Default, Aggressive, Normal, Cautious, and Vanilla. OpenApoc implements a vanilla-style priority (`CTH * DAMAGE / TIME`) in [unitaivanilla.cpp](../../../game/state/battle/ai/unitaivanilla.cpp).
+
+### Withdrawal
+
+[tacticalaivanilla.cpp](../../../game/state/battle/ai/tacticalaivanilla.cpp) follows the decision at TACP VA `0x9BF90`, called at `0x9640E` once the planner has scored every order for a squad. The squad leaves with chance `1 - s^x`:
+
+- `s` is (units of the side standing / all it brought) × (squad's mean health / mean maximum) × (mean morale / 100). Panicking, stunned and dead units are not part of the squad.
+- `x` is `(2 - best) × ticks / 300` (constants at `0xE3254`). `best` is the highest expected outcome among the squad's orders, 0 to 2, and `ticks` is the length of the frame.
+- Nobody withdraws from a raid on an alien building (`[0x1ED2CC] == 1` and `[0x1ED2F4] == 1`), and a squad on its way out does not roll again.
+
+The squad runs to the exit nearest its middle that it can reach, a floor counting as ten tiles, and gives up after 21 exits (`0x9C65C`). It leaves on arrival unless it is under psionic control (`0x224AC`).
+
+Two inputs are estimates. The planner takes at least 12 frames for each squad in turn, so the port spreads the chance over 12 frames per AI squad. No live planner scores orders here, so `best` is 1, an even outcome: the 1,491 squad orders in `EXPER0.DAT` were graded 0.95 on average.
+
 
 [Cover movement](../../../game/state/battle/ai/unitaihelper.cpp#L146-L239) compares exposure at the unit's position and allied positions. Staying put can win. The fork does not yet include the original map waypoints.
 
@@ -88,8 +101,8 @@ turn-based play, mid-order reload, abort and the `4` build.
 
 - Normal: cautious engagement and potshots
 - Aggressive: ignore risk — `UnitAIBehavior` returns immediately (`ai.txt` “Nothing?”)
-- Panic Run: drop hands on entry; flee to an adjacent LOS block farther from the closest globally visible enemy; always run
-- Wounded movement/shooting penalty and medkit use in cover (no recovered constants)
+- Panic Run: keep what is in hand (no handler drops it: TACP `0xB3610`, `0xB32DC`); flee to an adjacent LOS block farther from the closest globally visible enemy; always run
+- Medkit use in cover (no recovered constants)
 - Hostile patterns: crawl under fire, smoke, retreat, regroup
 
 Done from the same issue: group move passes `useTeleporter=true` (full-ammo units teleport, the rest walk). Mind Shield `useItem` adds 30, cap 200 (flat TACP `FUN_0009b780` @ `0x9B780`).

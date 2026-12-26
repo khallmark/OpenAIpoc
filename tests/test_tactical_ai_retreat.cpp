@@ -2,28 +2,36 @@
 #include "game/state/battle/ai/tacticalaivanilla.h"
 #include "game/state/battle/ai/unitailowmorale.h"
 #include "tests/test_helpers.h"
+#include <cmath>
+#include <vector>
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
 
-static bool expectChance(int total, int active, int expected)
+// TACP 0x9BF90: 1 - (side standing x squad health x squad morale) ^ x, with x = 1 after 3,600
+// original ticks for every AI squad when the squad expects an even fight
+static bool test_withdraw_chance()
 {
-	const int got = TacticalAIVanilla::retreatChancePercent(total, active);
-	TEST_REQUIRE(got == expected, "retreatChancePercent({0},{1}) = {2}, expected {3}", total,
-	             active, got, expected);
-	return true;
-}
-
-static bool test_retreat_table()
-{
-	TEST_REQUIRE(expectChance(10, 10, 0), "10/10");
-	TEST_REQUIRE(expectChance(10, 6, 0), "6/10");
-	TEST_REQUIRE(expectChance(10, 5, 0), "5/10");
-	TEST_REQUIRE(expectChance(10, 4, 10), "4/10");
-	TEST_REQUIRE(expectChance(10, 0, 50), "0/10");
-	TEST_REQUIRE(expectChance(1, 1, 0), "1/1");
-	TEST_REQUIRE(expectChance(1, 0, 50), "0/1");
-	TEST_REQUIRE(expectChance(0, 0, 0), "0/0");
+	struct Case
+	{
+		int total, active, maxHealth, health, morale, squads;
+		float ticks, want;
+	};
+	const std::vector<Case> cases = {
+	    {10, 10, 80, 80, 100, 1, 3600, 0.0f},  {10, 5, 80, 80, 100, 1, 3600, 0.5f},
+	    {10, 10, 80, 20, 100, 1, 3600, 0.75f}, {10, 10, 80, 80, 60, 1, 3600, 0.4f},
+	    {4, 2, 100, 50, 50, 2, 7200, 0.875f},  {4, 1, 100, 100, 100, 3, 5400, 0.5f},
+	    {4, 1, 100, 100, 100, 1, 1800, 0.5f},  {4, 4, 100, 100, 0, 1, 1, 1.0f},
+	    {0, 0, 0, 0, 0, 0, 3600, 0.0f},
+	};
+	for (const auto &c : cases)
+	{
+		const float got = TacticalAIVanilla::withdrawChance(c.total, c.active, c.maxHealth,
+		                                                    c.health, c.morale, c.squads, c.ticks);
+		TEST_CHECK(std::abs(got - c.want) < 0.0001f,
+		           "{0}/{1} standing, health {2}/{3}, morale {4}, {5} squads: {6}, want {7}",
+		           c.active, c.total, c.health, c.maxHealth, c.morale, c.squads, got, c.want);
+	}
 	return true;
 }
 
@@ -60,7 +68,7 @@ int main(int argc, char **argv)
 	}
 	applyDeterministicTestConfig();
 	return runTestSuite({
-	    {"retreat_table", test_retreat_table},
+	    {"withdraw_chance", test_withdraw_chance},
 	    {"panic_run_farther_from_enemy", test_panic_run_farther_from_enemy},
 	});
 }

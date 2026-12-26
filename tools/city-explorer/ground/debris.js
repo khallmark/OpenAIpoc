@@ -246,11 +246,14 @@ export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new M
         return legs;
     }
 
+    // What came loose breaks where it lands. Until then the renderer draws it whole.
+    const broken = removals => removals.map(({part, cause, t, hit = t, drops = 0}) => ({part, cause, t: hit, drops})).sort((a, b) => a.t-b.t);
+
     // Broken masonry leaves a heap, as deep as a 0.3 m slab makes when it lies loose.
     const beds = new Map();
-    for (const {part: i, t} of removals) if (masonry.has(material(i))) {
-        const part = parts[i], x = part.center[0], y = part.center[1], under = support(x, y, part.z*20, t);
-        const key = `${part.x},${part.y},${under.height}`, land = t+Math.sqrt(2*Math.max(0, part.center[2]-under.height)/G);
+    for (const {part: i, t, drops} of broken(removals)) if (masonry.has(material(i))) {
+        const part = parts[i], x = part.center[0], y = part.center[1], under = support(x, y, part.z*20-drops, t);
+        const key = `${part.x},${part.y},${under.height}`, land = t+Math.sqrt(2*Math.max(0, part.center[2]-drops-under.height)/G);
         const bed = beds.get(key) ?? {i, part, x: part.x*24+12, y: part.y*24+12, under, falls: []};
         bed.falls.push([land, material(i)==='fill' ? 1 : .45]);
         beds.set(key, bed);
@@ -294,34 +297,31 @@ export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new M
 
     const total = removals.reduce((n, r) => n+wanted[material(r.part)], 0), share = Math.min(1, budget/total);
     let spare = 0;
-    for (let start = 0; start < timeline.removals.length;) {
+    const breaks = broken(timeline.removals);
+    for (let start = 0, gone = 0; start < breaks.length;) {
         // Parts lost in the same instant go together, so none blocks another.
-        const {t} = timeline.removals[start];
+        const {t} = breaks[start];
         let next = start;
-        while (timeline.removals[next]?.t===t) w.removed.add(timeline.removals[next++].part);
-        for (const {part: i, cause} of timeline.removals.slice(start, next)) {
+        while (breaks[next]?.t===t) next++;
+        while (timeline.removals[gone]?.t<=t) w.removed.add(timeline.removals[gone++].part);
+        for (const {part: i, cause, drops} of breaks.slice(start, next)) {
             const name = material(i);
             if (!known && name!=='robot') continue;
             spare += wanted[name]*share;
             const count = Math.floor(spare+1e-9);
             spare -= count;
             if (!count) continue;
-            const part = parts[i], rand = seeded(part, 0), origin = corner(part),
+            const part = parts[i], rand = seeded(part, 0), origin = corner(part), down = v => v.with(2, v[2]-drops),
                 over = name==='fill' ? (w.cell(part.x, part.y, part.z+1) || []).find(n => parts[n].kind===0 && timber.has(material(n))) : undefined;
             const boards = over!==undefined && until(over) <= t ? paintOf(atlas, parts[over].sprite, {lo: corner(parts[over]), hi: corner(parts[over]).map((v, k) => v+[24,24,2][k]), face: 2}, corner(parts[over])) : null;
             const cutUp = fracture(part, name, count, rand, boards);
-            const lo = [0,1,2].map(k => Math.min(...cutUp.map(p => p.lo[k]))), hi = [0,1,2].map(k => Math.max(...cutUp.map(p => p.hi[k])));
-            const middle = mix(lo, hi, .5);
+            const middle = down([0,1,2].map(k => (Math.min(...cutUp.map(p => p.lo[k]))+Math.max(...cutUp.map(p => p.hi[k])))/2));
             const blast = cause==='blast' && (timeline.blasts.find(b => b.t===t) ?? timeline.hits.find(h => h.t===t));
-            // An unsupported section drops in one piece, tipping a little.
-            const under = support(middle[0], middle[1], lo[2], t);
-            const drop = blast ? 0 : Math.sqrt(2*Math.max(0, lo[2]-under.height)/G);
-            const tip = [(rand()-.5)*.5, (rand()-.5)*.5, 0], tipped = turned(tip);
             for (const piece of cutUp) {
-                const cutHalf = piece.spread ?? [0,1,2].map(k => spanOf(piece, k)/2), begin = mix(piece.lo, piece.hi, .5);
+                const cutHalf = piece.spread ?? [0,1,2].map(k => spanOf(piece, k)/2), begin = down(mix(piece.lo, piece.hi, .5));
                 const keep = piece.size ? Math.min(1, piece.size/2/Math.max(...cutHalf)) : 1, half = cutHalf.map(v => v*keep);
                 const thin = half.indexOf(Math.min(...half)), legs = [];
-                let from = begin, turn = [0,0,0], push;
+                let push;
                 if (blast) {
                     const away = begin.map((v, k) => (v-blast.at[k])*(k===2 ? RISE : 1)), far = Math.hypot(...away) || 1;
                     // Only light or small pieces fly. A floor slab is pushed down and gives way;
@@ -330,17 +330,9 @@ export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new M
                     const speed = clear ? 40+95*rand() : part.kind===1 || part.kind===2 ? 18+30*rand() : 4+14*rand(), stray = clear ? 45 : 14;
                     push = [away[0]/far*speed+(rand()-.5)*stray, away[1]/far*speed+(rand()-.5)*stray, clear ? 30+65*rand() : 0];
                 } else {
-                    if (drop) {
-                        const off = begin.map((v, k) => (v-middle[k])*(k===2 ? RISE : 1));
-                        const to = [0,1,2].map(k => middle[k]+tipped.reduce((s, axis, n) => s+axis[k]*off[n], 0)/(k===2 ? RISE : 1));
-                        to[2] = Math.max(under.height+half[thin]/RISE, to[2]-(lo[2]-under.height));
-                        legs.push({t, life: drop, from, to, turn, spin: tip});
-                        from = to;
-                        turn = tip;
-                    }
                     push = [(begin[0]-middle[0])*(.8+2*rand())+(rand()-.5)*30, (begin[1]-middle[1])*(.8+2*rand())+(rand()-.5)*30, 8+38*rand()];
                 }
-                tumble(legs, piece, half, from, turn, t+drop, push, rand, blast);
+                tumble(legs, piece, half, begin, [0,0,0], t, push, rand, blast);
                 // Mesh axes: long pieces run along x and lie on z, blocks keep their painted face on z.
                 const up = piece.spread || lying.has(piece.shape) ? 2 : piece.grain===undefined ? piece.face : thin;
                 const along = piece.grain ?? (up+1)%3, side = 3-up-along;
@@ -348,7 +340,7 @@ export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new M
                 const paint = robot ? own.length ? own[Math.floor((.25+.75*rand())*own.length)] : STEEL : piece.spread ? DUST : piece.paint ?? paintOf(atlas, part.sprite, piece, origin);
                 add({part: i, material: name, shape: pick(piece.shape, rand), half: cutHalf, order: [along, side, up], flip: [1, (along+1)%3===side ? 1 : -1, 1], legs,
                     // Handfuls spread out as they land. Sections fall whole, then shatter.
-                    scale: piece.spread ? [.2, 1, t+drop, .4] : [1, keep, t+drop, .14],
+                    scale: piece.spread ? [.2, 1, t, .4] : [1, keep, t, .14],
                     hot: blast ? .3 : 0, paint: mix(paint, DUST, (.08+.22*rand())*(robot ? .4 : 1)).map(((k) => v => v*k)(robot ? .95+.2*rand() : .72+.3*rand())), shade: .75+.15*(rand()+rand())});
             }
         }

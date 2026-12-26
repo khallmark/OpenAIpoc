@@ -2,32 +2,23 @@
 
 ## Verdict
 
-> **NOT BOUND — closed negative.** All 19 functions that read `agent_general_data`'s `type`
-> field in this session's live `OpenApocOG_TACP` Ghidra project were examined. Three of them
-> *recognize* type `0x0a` (a UI status-icon picker, an AI equip-priority `×0xc` scoring case, and
-> an AI combat order-preference check — the last one new this session). **None implements a
-> concealment/detection-suppression effect.** No accumulator, threshold-compare, "is-concealed"
-> flag, detection-radius modifier, or break-on-fire logic exists anywhere in the traced code. The
-> third recognizer's downstream order handler was traced to a plain per-unit decay counter with no
-> dispatch semantics — see "New consumer #3" below for the full trace, including where an initial
-> reading in this session was wrong and how it was corrected.
->
-> Cloaking Field is structurally identical to Vortex Analyzer / Structure Probe / Alien Detector
-> (G1): recognized by catalog entry, inventoriable, and consulted by UI/AI bookkeeping, but with
-> **zero implemented runtime gameplay effect** in TACP.EXE. Do not invent a tick-based concealment
-> mechanic for OpenApoc's `BattleUnit::updateCloak`/visibility code on the strength of this binary;
-> there is nothing here to port. If OpenApoc keeps a passive cloak effect, it is prior art with no
-> original-game basis — say so in the parity guide rather than presenting it as recovered.
->
-> This also directly answers the parity guide's framing of the blocker ("cloak tick thresholds
-> unbound"): `FUN_00066474` (candidate #17 below) **is** the per-unit tick dispatcher — reached on
-> the 36-vanilla-tick cadence from the same main-loop caller (`FUN_00011620`) that drives Mind
-> Shield's and Disruptor Shield's cadences, and the exact function where Mind Shield's
-> `+30/cap 200` regen lives. Under the repository's observational 36-TPS compatibility canon that
-> interval is one game-second; the binary site itself binds the interval, not absolute cadence. It
-> has **no case for type `0x0a` at either hand-slot block**. There is no tick site in the original
-> that reads or compares a cloak-engage threshold, because the one function that would host it
-> doesn't have one.
+**BOUND.** Holding a cloaking field in either hand hides a unit. `FUN_00076ec8` (TACP.EXE v1.0,
+file `0xD196C`) returns 1 when an item in hand belongs to the general category (`2`), has general
+index `0x1a` (the Personal Cloaking Field, read at `0x2B2855`) and can be used by its owner
+(`FUN_00023960`). It has three callers:
+
+| Caller | Effect |
+|---|---|
+| `0x747A7`, in the sight line `FUN_0007453c` | Takes 600 of the viewer's 1200, so the unit is seen at half the range: 12.5 tiles in the open |
+| `0x648EF`, in the aiming routine `FUN_00064698` | Adds `2000 / (distance + 3)` to the spread of a shot at the unit, where a straight tile counts as 2 |
+| `0x1DD99` | A wrapper called nine times between `0xAC999` and `0xAEFE4`; not read |
+
+There is no delay and no accumulator, and neither firing nor moving ends it. OpenApoc's two second
+delay came from a forum post and is gone.
+
+The rest of this file lists the readers of the `type` field of `agent_general_data`
+(`0x2B2E7A`). `FUN_00076ec8` is not among them because it compares the item's index in the table
+instead of that field, so finding no concealment there does not mean the original has none.
 
 Agent: this session (K1 cloak lock-in). Lab: `OpenApoc-og-research`, project
 `ghidra_projects/OpenApocOG_TACP.rep`, program `TACP.EXE` (non-4), loader

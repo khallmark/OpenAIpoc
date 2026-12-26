@@ -10,6 +10,7 @@
 #include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
+#include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/aequipmenttype.h"
 #include "game/state/rules/agenttype.h"
@@ -3597,6 +3598,48 @@ static bool test_downed_craft_scores_once()
 }
 
 // UFO2P.EXE file 0xDCB18: who asks X-COM for work each day
+static bool test_nobody_else_lives_in_a_bought_base()
+{
+	// An applicant housed in the building X-COM had bought counted against the new base, which has
+	// no quarters, and every hire at every base was refused from then on.
+	auto &state = *g_state;
+	const auto player = state.getPlayer();
+	const auto seller = state.getGovernment();
+	TEST_REQUIRE(seller->buildings.size() > 1, "the government needs a building to spare");
+	auto building = seller->buildings.back();
+	const auto residents = [&]
+	{
+		return std::count_if(state.agents.begin(), state.agents.end(),
+		                     [&](const auto &a)
+		                     {
+			                     return !a.second->isDead() && a.second->homeBuilding == building &&
+			                            a.second->isApplicant(state);
+		                     });
+	};
+	const auto before = residents();
+	building->changeOwner(state, player);
+	TEST_CHECK(building->owner == player, "X-COM does not own the building");
+	for (int day = 0; day < 300; day++)
+	{
+		state.updateApplicants();
+		TEST_REQUIRE(residents() <= before, "day {0}: an applicant moved into X-COM's base", day);
+	}
+
+	Base base(state, building);
+	auto lodger = std::find_if(state.agents.begin(), state.agents.end(), [&](const auto &a)
+	                           { return !a.second->isDead() && a.second->isApplicant(state); });
+	TEST_REQUIRE(lodger != state.agents.end(), "no applicant to lodge");
+	const auto home = lodger->second->homeBuilding;
+	lodger->second->homeBuilding = building;
+	TEST_CHECK(base.getUsage(state, FacilityType::Capacity::Quarters) == 0,
+	           "an applicant fills X-COM's quarters");
+	lodger->second->homeBuilding = home;
+	building->changeOwner(state, seller);
+	TEST_CHECK(std::count(seller->buildings.begin(), seller->buildings.end(), building) == 1,
+	           "the seller did not get its building back");
+	return true;
+}
+
 static bool test_applicants_come_and_go()
 {
 	auto &state = *g_state;
@@ -3722,6 +3765,50 @@ static bool test_applicants_come_and_go()
 	{
 		auto o = org;
 		o->current_relations[player] = relation;
+	}
+	return true;
+}
+
+// The 3D city draws each shot from the mount of its weapon, whoever owns the craft. The path that
+// decides the hits still starts at the craft's own muzzle.
+static bool test_every_craft_fires_from_its_mount()
+{
+	auto &state = *g_state;
+	StateRef<City> city = {&state, "CITYMAP_HUMAN"};
+	const struct
+	{
+		const char *type;
+		StateRef<Organisation> owner;
+		std::vector<int> slots;
+	} cases[] = {{"VEHICLETYPE_VALKYRIE_INTERCEPTOR", state.getPlayer(), {0, 1}},
+	             {"VEHICLETYPE_VALKYRIE_INTERCEPTOR", {&state, "ORG_MARSEC"}, {0, 1}},
+	             {"VEHICLETYPE_ALIEN_MOTHERSHIP", state.getAliens(), {0, 1, 2}}};
+	for (const auto &expected : cases)
+	{
+		auto craft = city->placeVehicle(state, {&state, expected.type}, expected.owner,
+		                                Vec3<float>{70, 70, 11}, 0.0f);
+		if (craft->equipment.empty())
+			craft->equipDefaultEquipment(state);
+		std::vector<int> slots;
+		for (const auto &item : craft->equipment)
+		{
+			if (item->type->type != EquipmentSlotType::VehicleWeapon)
+				continue;
+			item->ammo = item->type->max_ammo;
+			item->weaponState = VEquipment::WeaponState::Ready;
+			TEST_REQUIRE(item->fire(state, {60, 70, 11}), "{0} did not fire", item->type.id);
+			const auto &shot = city->projectiles.back();
+			TEST_CHECK(shot->launch.hull == expected.type, "shot from hull '{0}'",
+			           shot->launch.hull);
+			TEST_CHECK(shot->position == craft->getMuzzleLocation(), "{0} moved the path",
+			           item->type.id);
+			slots.push_back(shot->launch.slot);
+		}
+		std::sort(slots.begin(), slots.end());
+		TEST_CHECK(slots == expected.slots, "{0} of {1} fired from {2} slots, first {3}",
+		           expected.type, expected.owner.id, slots.size(), slots.empty() ? -1 : slots[0]);
+		city->projectiles.clear();
+		craft->die(state, true);
 	}
 	return true;
 }
@@ -3944,7 +4031,9 @@ int main(int argc, char **argv)
 	     test_aliens_reaching_a_base_do_not_start_a_defence},
 	    {"downed_craft_scores_once", test_downed_craft_scores_once},
 	    {"applicants_come_and_go", test_applicants_come_and_go},
+	    {"every_craft_fires_from_its_mount", test_every_craft_fires_from_its_mount},
 	    {"building_hits_offend_by_intent", test_building_hits_offend_by_intent},
 	    {"falling_craft_costs_no_city_damage", test_falling_craft_costs_no_city_damage},
+	    {"nobody_else_lives_in_a_bought_base", test_nobody_else_lives_in_a_bought_base},
 	});
 }

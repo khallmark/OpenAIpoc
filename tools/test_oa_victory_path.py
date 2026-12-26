@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import oa_command
 import oa_play
 import oa_victory
 
@@ -295,7 +296,7 @@ def test_crew_chooses_gate_craft_even_when_an_ordinary_craft_has_the_squad():
         if q == "centre_on_base":
             return {"centred": "1", "at": "400,300,0"}
         if q == "agents":
-            return {"soldiers": "12"}
+            return {"soldiers": "6"}
         if q == "interceptors":
             return {"detail": "0:Valk:flying=1,crew=6,shifter=0,pax=6,row=0|"
                     f"1:Bio:flying=1,crew={6 if boarded[0] else 0},shifter=1,pax=12,row=1"}
@@ -381,11 +382,14 @@ def test_outnumbered_raid_reads_debrief_after_withdrawal():
         d.status.side_effect = [oa_play.Status(stage, 1280, 720, "")
                                 for stage in ("BattleView", "BattleDebriefing")]
         d.h.screen_craft.return_value = []
+        def withdraw(driver, *_):
+            driver.last_battle["withdrew"] = True
+            return "left"
         reports = iter([{"mission_type": "raid_aliens", "mode": "rt", "mine_alive": "2",
-                         "foes_alive": "12", "building_disabled": "0"}] * 2 + [
+                         "foes_alive": "12", "building_disabled": "0"}] + [
             {"mission_type": "raid_aliens", "mine_alive": "1", "building_disabled": disabled}])
         d.h.gs.side_effect = lambda q: next(reports) if q == "battle" else {}
-        with patch.object(oa_play.time, "sleep"), patch.object(oa_play, "leave_battle", return_value=True):
+        with patch.object(oa_play.time, "sleep"), patch.object(oa_command, "command_battle", withdraw):
             result = oa_play.win_battle(d)
         assert result.outcome is expected and result.withdrew and result.survivors == 1
 
@@ -433,7 +437,7 @@ def test_victory_retries_manufacture_and_waits_for_home_after_a_won_raid():
 def test_first_visit_unlocks_research_before_any_raid_is_available():
     with TemporaryDirectory() as tmp, patch.object(oa_victory, "goto_portal", return_value=True) as portal:
         v = oa_victory.Victory(Path(tmp), Path(tmp), 1234)
-        v.d = portal_driver("0:Bio:flying=1,shifter=1,crew=6,city=CITYMAP_HUMAN,home=1")
+        v.d = portal_driver("0:Bio:flying=1,shifter=1,crew=14,city=CITYMAP_HUMAN,home=1")
         original = v.d.h.gs.side_effect
         city = {"current_city": "CITYMAP_HUMAN", "raidable": "0"}
         topic = {"deps_satisfied": "0", "complete": "0"}
@@ -461,7 +465,7 @@ def test_victory_pending_crossing_blocks_base_work_during_cooldown():
             patch.object(oa_victory, "goto_portal", return_value=False) as portal:
         v = oa_victory.Victory(Path(tmp), Path(tmp), 1234)
         v.say = Mock()
-        v.d = portal_driver("0:Bio:flying=1,shifter=1,crew=6,city=CITYMAP_HUMAN")
+        v.d = portal_driver("0:Bio:flying=1,shifter=1,crew=14,city=CITYMAP_HUMAN")
         original = v.d.h.gs.side_effect
         v.d.h.gs.side_effect = lambda q: {"current_city": "CITYMAP_HUMAN", "raidable": "1"} if q == "alien_buildings" else original(q)
         assert v.dimension_turn()
@@ -566,3 +570,83 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             test()
     print("all victory path tests passed")
+
+
+def test_an_armed_attack_is_cancelled_before_a_building_is_clicked():
+    # An attack order left armed swallows the click, and the squad never opens the building.
+    d, armed = Mock(raid_en_route=None, urgent_buildings=set()), [True]
+    def send(command):
+        if command == "control BUTTON_CLOSE click":
+            armed[0] = False
+        return "OK"
+    d.h.send.side_effect = send
+    d.h.gs.side_effect = lambda q: {"centre_on_base": {"centred": "1", "at": "400,300,0"},
+                                    "interceptors": {"detail": "0:Valk:flying=1,crew=0,pax=6,row=0"},
+                                    "agents": {"soldiers": "6"}}.get(q, {})
+    d.status.return_value = oa_play.Status("CityView", 1280, 720, "")
+    seen = []
+    d.h.ok.side_effect = lambda command: seen.append((command, armed[0]))
+    with patch.object(oa_play.time, "sleep"), patch.object(oa_play, "return_to_city"):
+        oa_play.crew_transport(d)
+    assert ("click 400 300 right", False) in seen
+
+
+def test_a_soldier_is_selected_even_when_alone_in_his_squad():
+    # BattleView::orderSelect: a click on the only soldier selected clears the selection.
+    squads = {0: ["A", "B"], 1: ["C"]}
+    selected, held, target = [], set(), None
+    def send(command):
+        verb, _, what = command.partition(" ")
+        if what.startswith("SQUAD_"):
+            selected[:] = squads[int(what.split("_")[1]) - 1]
+        elif verb in ("keydown", "keyup"):
+            (held.add if verb == "keydown" else held.discard)(what)
+        return "OK"
+    def click(x, y, button="left"):
+        if "Left Ctrl" in held and button == "right":
+            selected[:] = [u for u in selected if u != target]
+        else:
+            selected[:] = [] if selected == [target] else [target]
+    d = Mock()
+    d.h.send.side_effect, d.h.click_xy.side_effect = send, click
+    commander = oa_command.Commander(d, "raid_aliens", 3)
+    commander.manned = {0: 2, 1: 1}
+    with patch.object(commander, "centre", return_value=(5, 5)), patch.object(oa_command.time, "sleep"):
+        for target, squad in (("A", 0), ("B", 0), ("C", 1), ("C", 1)):
+            commander.select({"id": target, "squad": squad, "at": (1, 1, 0)})
+            assert selected == [target]
+
+
+def test_a_raid_with_nothing_left_to_break_objectives_leaves():
+    soldier = {"hp": 40, "max": 40, "gun": "AEQUIPMENTTYPE_MEGAPOL_LASER_SNIPER_GUN", "rounds": 9}
+    charge = {**soldier, "nades": "AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE~1"}
+    launcher = {**soldier, "gun": oa_command.LAUNCHERS[0], "rounds": 1}
+    hard, soft = (1, 1, 0, oa_command.SOFT_TILE + 1), (2, 2, 0, oa_command.SOFT_TILE)
+    assert oa_command.spent(14, [soldier] * 3, [hard])
+    assert not oa_command.spent(14, [soldier, charge], [hard])
+    assert not oa_command.spent(14, [soldier, launcher], [hard])
+    assert oa_command.spent(14, [soldier, {**launcher, "rounds": 0, "clips": 0}], [hard])
+    assert not oa_command.spent(14, [soldier] * 3, [hard, soft])
+    assert not oa_command.spent(14, [soldier] * 3, []), "objectives may still be unseen"
+    assert not oa_command.spent(14, [soldier] * 7, [hard])
+
+
+def test_a_building_sweep_is_left_when_it_starts_costing_soldiers():
+    # Nobody the squad leaves behind stays in the building, so only an alien raid is worth losses.
+    man = "A:1,1,0:hp={}:max=40:squad=0:gun=G:rounds=9"
+    foe = "X:9,9,0:kind=AGENTTYPE_ANTHROPOD"
+    def leaves(mission, hp, started, foes=foe, at_once=False):
+        d = Mock(last_battle={})
+        commander = oa_command.Commander(d, mission, started, at_once)
+        replies = {"battle_squad": {"mine": man.format(hp), "foes": foes}, "fence 1": {"ticks": "1"},
+                   "battle_abort": {"lost": "0"}}
+        d.status.return_value = oa_play.Status("BattleDebriefing", 1280, 720, "")
+        with patch.object(commander, "gs", side_effect=lambda q: replies.get(q, {})), \
+                patch.object(commander, "run_for", return_value=True):
+            return commander.step() == "left"
+    assert not leaves("extermination", 40, 1), "an unhurt squad fights on"
+    assert leaves("extermination", 19, 1), "badly wounded"
+    assert leaves("extermination", 40, 2), "one is down"
+    assert not leaves("extermination", 40, 2, foes="-"), "nobody is shooting at them"
+    assert not leaves("raid_aliens", 40, 2), "the objectives still stand"
+    assert leaves("extermination", 40, 1, foes="-", at_once=True)

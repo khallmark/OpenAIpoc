@@ -97,9 +97,9 @@ def stone():
 # Name, material of shapes.mjs and paint. cutOf() in terrain.mjs says which tile shows which.
 KINDS = [
     ("stone", "rock", stone()),
-    ("flesh", "flesh", tissue((84, 20, 24), (164, 56, 50), (214, 146, 122), (196, 108, 96), 80, 1.8)),
-    ("pulp", "flesh", tissue((38, 50, 14), (104, 126, 42), (178, 190, 96), (156, 84, 62), 80, 1.8)),
-    ("tube", "flesh", tissue((18, 52, 48), (62, 132, 108), (170, 204, 142), (190, 172, 84), 80, 1.8)),
+    ("flesh", "tissue", tissue((84, 20, 24), (164, 56, 50), (214, 146, 122), (196, 108, 96), 80, 1.8)),
+    ("pulp", "tissue", tissue((38, 50, 14), (104, 126, 42), (178, 190, 96), (156, 84, 62), 80, 1.8)),
+    ("tube", "tissue", tissue((18, 52, 48), (62, 132, 108), (170, 204, 142), (190, 172, 84), 80, 1.8)),
 ]
 
 

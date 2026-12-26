@@ -175,12 +175,12 @@ def test_garrison_reaches_crew_transport():
         d.strategy = Strategy({"garrison": garrison_gene})
         with patch.object(oa_play.time, "sleep"):
             assert oa_play.crew_transport(d) == 1
-        assert base.vehicles[0].crew == 6
+        assert base.vehicles[0].crew == 12
         return [m for m in d.said if "stay to defend" in m]
     assert "2 stay to defend" in held(2)[0], held(2)
     assert "8 stay to defend" in held(8)[0], held(8)
     # Small rosters expose the amount actually boarded, rather than only the log.
-    for garrison, expected in ((2, 6), (8, 5)):
+    for garrison, expected in ((2, 8), (8, 8)):
         base = FakeBase([FakeVehicle("Transport_1", True, 12)], 10)
         d = FakeDriver(base)
         d.strategy = Strategy({"garrison": garrison})
@@ -244,7 +244,8 @@ class FakeDriver:
         self.h = FakeHarness(data)
         self.strategy = strategy
         self.alerted_buildings = list(alerted)
-        self.base_threats = set()
+        self.urgent_buildings = set()
+        self.raid_en_route = None
         self.stranded_since = {}
         self.said, self.calls = [], []
         self.last_battle = {}
@@ -288,7 +289,7 @@ def turn(strategy, data, alerted=()):
         m["raid_infiltrated_building"].return_value = "nothing-reported"
         m["equip_craft"].return_value = "nothing"
         for name in ("buy_interceptor", "buy_vehicles", "hire_soldiers", "sell_surplus_loot",
-                     "crew_transport", "arm_squad"):
+                     "crew_transport", "arm_squad", "intercept_ufos"):
             m[name].return_value = 0
         v = make_victory(tmp, strategy, data, alerted)
         v.city_turn()
@@ -305,6 +306,23 @@ def test_air_patrol_gates_interceptor_purchase():
     assert not m["buy_interceptor"].called, "5 fliers >= air_patrol 4 must not buy"
     m, said = turn({"air_patrol": 12}, base_data())
     assert m["buy_interceptor"].called and any("air_patrol 12" in s for s in said), said
+
+
+def test_interception_is_retried_once_a_popup_has_been_dismissed():
+    data = base_data(vehicles={"ufos_in_city": "2"})
+    popup = Status("NotificationScreen", 1280, 720, "")
+    for stage, retried in ((popup, True), (None, False)):
+        with TemporaryDirectory() as tmp, \
+                patch.multiple(oa_victory, **{h: DEFAULT for h in HELPERS}) as m:
+            m["raid_infiltrated_building"].return_value = "nothing-reported"
+            m["equip_craft"].return_value = "nothing"
+            for name in HELPERS:
+                if name not in ("raid_infiltrated_building", "equip_craft"):
+                    m[name].return_value = 0
+            v = make_victory(tmp, {}, data, stage=stage)
+            v.city_turn()
+            assert m["intercept_ufos"].called
+            assert (v.last_intercept == 0.0) == retried
 
 
 def test_min_soldiers_gates_hiring():
@@ -341,7 +359,7 @@ def test_infil_speed_is_the_clock_speed_while_buildings_await_a_sweep():
     for gene, expect in ((None, 3), (5, 5), (4, 4)):
         m, _ = turn({} if gene is None else {"infil_speed": gene}, data, alerted=["B"])
         speeds = [c.args[1] for c in m["set_speed"].call_args_list]
-        assert speeds == [expect], (gene, speeds)
+        assert speeds == [0, expect], (gene, speeds)  # orders are given paused
 
 
 def test_min_lab_skill_gates_scientist_hiring():
@@ -353,25 +371,29 @@ def test_min_lab_skill_gates_scientist_hiring():
     assert m["hire_scientists"].called and any("min_lab_skill 1600" in s for s in said), said
 
 
-def test_min_squad_gates_incident_dispatch():
+def test_a_small_squad_still_flies_to_clear_a_building():
+    def flight(fighters):
+        d = MagicMock()
+        d.strategy, d.raid_en_route = Strategy({}), None
+        d.h.gs.side_effect = lambda q: {"centre_on_building B": {"at": "5,6"}}.get(q, {})
+        craft = [(0, "Valkyrie", {"id": "V", "flying": "1", "fighters": str(fighters),
+                                  "city": "CITYMAP_HUMAN"})]
+        with patch.object(oa_play, "craft_flags", return_value=[(i, f) for i, _, f in craft]), \
+                patch.object(oa_play, "select_craft", return_value=True):
+            return oa_play.send_raid_squad(d, "B", "B")
+
+    # The building is cleared even if the squad leaves at once, so two are enough.
+    assert flight(2) == "en-route"
+    assert flight(1) == "squad-too-small"
+
+
+def test_an_alert_is_acknowledged_not_answered_from_its_own_screen():
     alert = Status("AlertScreen", 1280, 720, "", "crew=5")
-    data = base_data(agents={"armed": "5", "soldiers": "5", "soldiers_fit": "5"})
-
-    def dispatched(strategy):
-        with TemporaryDirectory() as tmp, patch.object(oa_victory.time, "sleep"):
-            v = make_victory(tmp, strategy, data, stage=alert)
-            v.start = lambda: None
-            v.game = MagicMock()
-            v.alive = lambda: True
-            v.run(0.00002)
-            return "BUTTON_EXTERMINATE" in v.d.calls and "select_armed_squad" in v.d.calls
-
-    assert not dispatched({}), "5 fit < default min_squad 6: decline"
-    assert dispatched({"min_squad": 3}), "5 fit >= min_squad 3: dispatch"
-    # The same small squad answers an incident beside one of our bases: a crew spreading from
-    # there can walk into the base, and a base defence is the worst event a campaign has.
-    alert = Status("AlertScreen", 1280, 720, "", "crew=5_threatens_base=1")
-    assert dispatched({}), "an incident that threatens a base is answered below min_squad"
+    with TemporaryDirectory() as tmp, patch.object(oa_victory.time, "sleep"):
+        v = make_victory(tmp, {}, base_data(), stage=alert)
+        v.start, v.game, v.alive = lambda: None, MagicMock(), lambda: True
+        v.run(0.00002)
+    assert "BUTTON_QUIT" in v.d.calls and "BUTTON_EXTERMINATE" not in v.d.calls
 
 
 # ---------------------------------------------------------------------------
@@ -918,16 +940,21 @@ def test_endgame_defaults_and_manufacture_preference_reach_current_helpers():
 
 def test_crossing_gene_delays_departure_and_allows_survivors_home():
     from test_oa_victory_path import portal_driver
-    for minimum, should_cross in ((1, True), (4, False)):
+    # The gene sets the crew of the first visit. A raid always waits for a full squad.
+    for raidable, crew, minimum, should_cross in (
+            ("0", 2, 1, True), ("0", 2, 4, False), ("1", 13, 1, False), ("1", 14, 1, True)):
         with TemporaryDirectory() as tmp, patch.object(oa_victory, "goto_portal", return_value=True) as go, \
                 patch.object(oa_victory, "crew_transport", return_value=0), \
+                patch.object(oa_victory, "fit_passenger_modules") as fit, \
                 patch.object(oa_victory, "set_speed"):
-            detail = "0:Bio:flying=1,shifter=1,crew=2,city=CITYMAP_HUMAN,transit=0"
+            detail = f"0:Bio:flying=1,shifter=1,crew={crew},city=CITYMAP_HUMAN,transit=0"
             data = base_data(interceptors={"detail": detail},
-                             alien_buildings={"current_city": "CITYMAP_HUMAN", "raidable": "1"})
+                             alien_buildings={"current_city": "CITYMAP_HUMAN", "raidable": raidable})
+            data["topic RESEARCH_THE_ALIEN_DIMENSION"] = {"deps_satisfied": "0", "complete": "0"}
             v = make_victory(tmp, {"cross_min_crew": minimum}, data)
             assert v.dimension_turn() == should_cross
             assert go.called == should_cross
+            assert fit.called == (raidable == "1")
     d = portal_driver("0:Bio:flying=1,shifter=1,crew=2,city=CITYMAP_HUMAN")
     d.strategy = Strategy({"cross_min_crew": 4})
     assert not oa_play.select_gate_craft(d, "CITYMAP_HUMAN")

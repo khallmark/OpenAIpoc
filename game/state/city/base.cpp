@@ -226,7 +226,7 @@ void Base::die(GameState &state, bool collapse)
 		}
 	}
 	building->base.clear();
-	building->owner = state.getGovernment();
+	building->changeOwner(state, state.getGovernment());
 	building.clear();
 
 	state.player_bases.erase(Base::getId(state, shared_from_this()));
@@ -689,7 +689,8 @@ int Base::getCapacityUsed(GameState &state, FacilityType::Capacity type) const
 		case FacilityType::Capacity::Quarters:
 			for (const auto &a : state.agents)
 			{
-				if (a.second->homeBuilding == building)
+				// Older saves can have another organisation's applicant living here.
+				if (a.second->homeBuilding == building && a.second->owner == building->owner)
 				{
 					total++;
 				}

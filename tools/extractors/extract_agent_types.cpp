@@ -840,9 +840,6 @@ void InitialGameStateExtractor::extractAgentTypes(GameState &state) const
 		if (i == UNIT_TYPE_POPPER)
 		{
 			a->spreadHazardDamageType = {&state, "DAMAGETYPE_SMOKE"};
-			a->spreadHazardMinPower = 1;
-			a->spreadHazardMaxPower = 1;
-			a->spreadHazardTTLDivizor = 2;
 		}
 
 		// Sounds

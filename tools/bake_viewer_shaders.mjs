@@ -12,6 +12,7 @@ import { flameGLSL } from './city-explorer/ground/burning.js';
 import { lensGLSL } from './city-explorer/ground/effects.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
 import { GAME_CODES } from './city-explorer/ground/casino.js';
+import { cityMaterial, cityPictures } from './city-explorer/citysurfaces.mjs';
 import { cutOf, cuts, partOf } from './city-explorer/alien/terrain.mjs';
 
 // GroundGL supplies no library picture layers. Compiling the unused casino
@@ -239,7 +240,7 @@ void main(){
 }`;
     } else {
         shaders.cityVertex = vs;
-        shaders.cityFragment = typeof fs === 'function' ? fs(false) : fs;
+        shaders.cityFragment = typeof fs === 'function' ? fs(false, mode === 'live' ? surfaceLight : undefined) : fs;
     }
     // A falling part is drawn with a moved center, see State::fall() in citygl.cpp. Its haze and
     // street lamps still belong around the point the player looks at.
@@ -323,6 +324,8 @@ float stands(vec3 q){
 vec3 relight(`);
         edit('cityFragment', 'texture(voxels,q).r', 'texture(voxels,q).r*stands(q)');
         edit('cityFragment', 'textureLod(voxels,q+vec3(0,0,.075),1.).r', '$&*stands(q+vec3(0,0,.075))');
+        // The bare land and the ruins are no pictures of the City.
+        edit('cityFragment', 'int mark=numberAt(coord);', '$&if(plain)mark=0;');
         // What fades is drawn with the light that the viewer uses while the camera moves.
         edit('cityFragment', 'const bool inMotion=false;', 'uniform bool inMotion;');
         edit('cityFragment', 'if(inMotion || evening>=0.)', 'if(evening>=0.)');
@@ -394,7 +397,7 @@ float hash2(vec2 p)`);
  uv=vec2(mod(rect.z,4096.),rect.w)+2.*place;
  tile=vec4(1.,-2.,0.,floor(rect.z/4096.));`);
         const { fs: alien } = evaluate([]);
-        shaders.alienFragment = fix(alien(false).replace(/\bcenter\b/g, 'focus'), {
+        shaders.alienFragment = fix(alien(false, surfaceLight).replace(/\bcenter\b/g, 'focus'), {
             ...constants,
             lighting: true,
             upscale: true,
@@ -419,6 +422,21 @@ float hash2(vec2 p)`);
         }
         shaders.alienHoled = shaders.alienFallen;
         edit('alienHoled', 'part(cells)!=wanted', 'part(cells)==wanted');
+        // The material of each ink of a CITY picture, or of one of the sheets in citymodel.h.
+        const sheets = ['street', 'plants', 'roof'], runs = [];
+        for (const name of cityPictures.keys()) {
+            const picture = typeof name === 'number' ? name : 1024 + sheets.indexOf(name);
+            if (picture < 1024 && typeof name !== 'number') continue; // the bare land
+            for (let ink = 0; ink < 256; ink++) {
+                const { number } = cityMaterial({ picture: name }, ink), last = runs.at(-1);
+                if (last?.[0] === picture && last[3] === number) last[2] = ink;
+                else runs.push([picture, ink, ink, number]);
+            }
+        }
+        extra += `constexpr struct CitySurface { short picture; unsigned char first, last, number; } citySurfaces[]={${runs.map((run) => `{${run}}`)}};\n`;
+        // And of a plain ink, with 128 for those that lose the pattern standing for a highlight.
+        const inks = Array.from({ length: 256 }, (_, ink) => cityMaterial({ plain: ink }, ink));
+        extra += `constexpr unsigned char cityInks[]={${inks.map(({ number, even }) => number + (even ? 128 : 0))}};\n`;
         [shaders.murkVertex, shaders.murkFragment] = pass('murk.js', 'murk');
         const kinds = [null, 'rock', 'pillar', 'tube', 'organism'];
         extra += `constexpr unsigned char alienParts[]={${Array.from({ length: 960 }, (_, id) => kinds.indexOf(partOf(id)))}};\n`;

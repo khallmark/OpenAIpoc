@@ -22,6 +22,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shutil
 import signal
 import time
 import traceback
@@ -47,6 +49,7 @@ from oa_play import (
     equip_craft,
     verify_battle_capabilities,
     build_facility,
+    select_main_base,
     return_to_city,
     goto_portal,
     raid_alien_building,
@@ -65,6 +68,10 @@ from oa_play import (
     _flying_crewed,
     crew_transport,
     clear_attack_orders,
+    chasing,
+    land_idle_craft,
+    station_at_gates,
+    fit_passenger_modules,
     intercept_ufos,
     new_game,
     recover_crash_sites,
@@ -85,10 +92,14 @@ MAX_RESTARTS = 40
 # One recovery order per wreck is enough; re-issuing every second only fights the craft's own
 # pathing and floods the log.
 RECOVER_COOLDOWN_S = 90.0
+RECOVER_RETRY_S = 5.0       # wait before ordering again when the last order did not land
 # Re-issuing an attack order every pass only re-arms a craft that is already flying at the
 # target, and it starves the game of the frames it needs to actually resolve the fight.
 INTERCEPT_COOLDOWN_S = 25.0
+CITY_RUN_S = 1.5         # the clock runs this long between planning turns
 CREW_COOLDOWN_S = 60.0
+RAID_SEATS = 20           # room for the squad that beat the Dimension Gate in rehearsal
+RAID_CREW = 14            # smallest squad that won an alien building in rehearsal
 # Topics finish and labs fall idle; an idle lab is research that is not happening. Re-checking
 # costs a few seconds of game time and is the difference between a campaign that advances up the
 # alien-building chain and one that stops after its first two topics.
@@ -163,10 +174,13 @@ class Victory:
         self.d: Driver | None = None
         self.restarts = 0
         self.last_recover = 0.0
+        self.recovering = False
+        self.last_station = 0.0
         self.last_intercept = 0.0
         self.last_crew = 0.0
         self.last_research = 0.0
         self.last_hire = 0.0
+        self.recruited_day = ""
         self.stuck_since = 0.0
         self.last_build = 0.0
         self.last_equip = 0.0
@@ -265,6 +279,12 @@ class Victory:
         try:
             self.d.h.ok(f"save {self.checkpoint}")
             self.last_checkpoint = time.time()
+            # Keep a dated copy: evidence, and a way to reproduce whatever happens next.
+            day = float(self.d.h.gs("time").get("ticks", "0")) / (144 * 86400)
+            archive = self.out / "saves" / f"day{day:06.2f}-{re.sub('[^a-z0-9]+', '-', why)}.save"
+            archive.parent.mkdir(exist_ok=True)
+            if why != "periodic" or not list(archive.parent.glob(f"day{int(day):03d}.*")):
+                shutil.copy(self.checkpoint, archive)
             self.say(f"checkpoint ({why})")
         except (HarnessError, OSError) as exc:
             self.say(f"checkpoint FAILED ({why}): {exc}")
@@ -445,7 +465,7 @@ class Victory:
     def record_raid(self, source: str, result: str | BattleResult) -> None:
         # Dispatch, travel and refused orders are not battles or learner credit.
         self.last_battle_result = result if isinstance(result, BattleResult) else None
-        if result in ("nothing-reported", "outmatched"):
+        if result == "nothing-reported":
             return
         self.say(f"{source}: {result}")
         if not isinstance(result, BattleResult):
@@ -456,9 +476,11 @@ class Victory:
             self.receipt.event("battle", source=source, **result.as_dict())
 
     def infiltration_raid(self, source: str) -> None:
+        if self.d.raid_en_route:
+            self.save("before raid")
         result = raid_infiltrated_building(self.d)
         self.record_raid(source, result)
-        if isinstance(result, BattleResult) and result.decided:
+        if isinstance(result, BattleResult) and (result.decided or result.withdrew):
             self.progress["infil_raids"] = self.progress.get("infil_raids", 0) + 1
             self.flush()
 
@@ -535,6 +557,7 @@ class Victory:
             if time.time() - self.last_endgame > 60.0:
                 self.last_endgame = time.time()
                 if int(alien.get("raidable", "0") or 0) > 0:
+                    self.save("before alien raid")
                     result = raid_alien_building(self.d)
                     self.record_raid("ALIEN BUILDING RAID", result)
                     if isinstance(result, BattleResult) and (
@@ -577,23 +600,29 @@ class Victory:
         if "gate_craft_ready" not in self.progress.get("milestones", []):
             self.record("gate_craft_ready")
             self.say("=== GATE CRAFT READY: owned craft reports shifter=1 ===")
-        ready = [f for f in squad if int(f.get("crew", "0")) >= self.strategy["cross_min_crew"]]
+        # One soldier is enough for the first visit, which only unlocks research. A raid needs a
+        # squad, and a new gate craft has to be given seats for one.
+        raiding = int(alien.get("raidable", "0") or 0) > 0
+        minimum = max(self.strategy["cross_min_crew"], RAID_CREW if raiding else 0)
+        for craft in gate if raiding else []:
+            fit_passenger_modules(self.d, craft.get("id", ""), RAID_SEATS)
+        ready = [f for f in squad if int(f.get("crew", "0")) >= minimum]
         if not ready and time.time() - self.last_crew > CREW_COOLDOWN_S:
             self.last_crew = time.time()
             crew_transport(self.d)
             squad = [f for _, f in craft_flags(self.d)
                      if f.get("shifter") == "1" and int(f.get("crew", "0")) > 0]
-            ready = [f for f in squad
-                     if int(f.get("crew", "0")) >= self.strategy["cross_min_crew"]]
+            ready = [f for f in squad if int(f.get("crew", "0")) >= minimum]
         if ready:
             # The first visit unlocks The Alien Dimension. Check the loaded game, since a
             # checkpoint can predate the crossing recorded in the run log.
-            if not int(alien.get("raidable", "0") or 0):
+            if not raiding:
                 dimension = self.d.h.gs("topic RESEARCH_THE_ALIEN_DIMENSION")
                 if dimension.get("deps_satisfied") != "0" or dimension.get("complete") != "0":
                     return False
             self.progress["crossing_to"] = "CITYMAP_ALIEN"
             self.flush()
+            self.save("before crossing")
             if goto_portal(self.d):
                 self.progress.pop("crossing_to", None)
                 self.last_endgame = 0.0
@@ -645,6 +674,8 @@ class Victory:
         v = self.d.h.gs("vehicles")
         crashed = int(v.get("ufos_crashed", "0") or 0)
         in_city = int(v.get("ufos_in_city", "0") or 0)
+        # Plan with the clock stopped, as a player does: a turn can outlast a whole UFO visit.
+        set_speed(self.d, 0)
         # Flying craft carrying a real squad, not vehicles-with-a-soldier: gs vehicles counts a road
         # bike with one soldier aboard, which kept the re-crew gate shut while every recovery
         # was refused.
@@ -655,7 +686,8 @@ class Victory:
             self.best_crashed = crashed
             self.say(f"UFO down (total wrecks {crashed})")
 
-        if crewed == 0 and time.time() - self.last_crew > CREW_COOLDOWN_S:
+        # Top the squad up too: crew_transport does nothing when it is full or away.
+        if time.time() - self.last_crew > CREW_COOLDOWN_S:
             # Without a Soldier aboard a craft, recoverVehicle is refused outright and the whole
             # artifact chain stalls, so this is worth re-doing whenever it lapses. It only works
             # while the craft is parked in the same building as the agents, so after a mission it
@@ -666,9 +698,15 @@ class Victory:
             if crew_transport(self.d) == 0:
                 self.say("could not crew a craft yet (craft probably still out)")
 
-        if crewed > 0 and crashed > 0 and time.time() - self.last_recover > RECOVER_COOLDOWN_S:
+        # A wreck opens the research that everything later needs, and it does not last. While the
+        # transport is on its way there, no building sweep may take it back.
+        self.recovering = (self.recovering and crashed > 0
+                           and time.time() - self.last_recover <= RECOVER_COOLDOWN_S)
+        if crewed > 0 and crashed > 0 and not self.recovering \
+                and time.time() - self.last_recover > RECOVER_RETRY_S:
             self.last_recover = time.time()
-            if recover_crash_sites(self.d):
+            self.recovering = bool(recover_crash_sites(self.d))
+            if self.recovering:
                 self.progress["recoveries"] += 1
                 self.flush()
 
@@ -687,16 +725,19 @@ class Victory:
         # driver trekking to the city screen for nothing; when there is a confirmed address it is
         # just delay, and delay is what loses the infiltration race.
         # Soldiers parked across town defend nothing; bring idle squads home first.
-        recall_stranded_squads(self.d)
+        if not self.recovering:
+            recall_stranded_squads(self.d)
         armed_now = int(self.d.h.gs("agents").get("armed", "0") or 0)
         due = INFIL_COOLDOWN_S if not self.d.alerted_buildings else 0.0
         # A crew beside a base is swept with whoever is armed; raid_infiltrated_building still
         # refuses odds the squad cannot win.
-        needed = 1 if self.d.base_threats else self.strategy["infil_min_armed"]
-        if armed_now >= needed and time.time() - self.last_infil_raid >= due:
+        needed = 1 if self.d.urgent_buildings else self.strategy["infil_min_armed"]
+        if armed_now >= needed and time.time() - self.last_infil_raid >= due \
+                and not self.recovering:
             self.last_infil_raid = time.time()
             self.infiltration_raid("infiltration raid")
-            if self.last_battle_result and not self.last_battle_result.decided:
+            result = self.last_battle_result
+            if result and not (result.decided or result.withdrew):
                 return
 
         # A second base is the cheapest insurance in the game. GameLost is raised on exactly
@@ -766,6 +807,7 @@ class Victory:
         # flag. A failed placement, a destroyed base, or a resumed save must remain retryable.
         if time.time() - self.last_build > 90.0:
             self.last_build = time.time()
+            select_main_base(self.d, self.d.status())      # gs facilities reads the base shown
             for facility, milestone, label in (
                     ("FACILITYTYPE_ADVANCED_QUANTUM_PHYSICS_LAB", "advanced_physics_lab_built",
                      "advanced quantum physics lab"),
@@ -798,7 +840,10 @@ class Victory:
         # Replace losses, and arm them if the armoury can.
         fit = int(ag.get("soldiers_fit", "0") or 0)
         min_soldiers = self.strategy["min_soldiers"]
-        if fit < min_soldiers and time.time() - self.last_hire > 180.0:
+        # People come looking for work at midnight, and up to a third of them have gone by the next.
+        today = self.d.h.gs("time").get("day", "")
+        if fit < min_soldiers and today != self.recruited_day:
+            self.recruited_day = today
             # Only recruit people we can actually arm. An unarmed agent is not a neutral
             # addition: in a base defence every person present is dropped into the fight whether
             # they can shoot or not, and the campaign that was lost went down with 21 mostly
@@ -806,11 +851,9 @@ class Victory:
             # precisely because it never diluted its ten armed veterans -- armed 10 of 10.
             stock = int(self.d.h.gs("stores").get("weapons", "0") or 0)
             if stock <= 0:
-                self.last_hire = time.time()
                 self.say(f"{fit} fit soldiers but no weapons in stores - buying before hiring")
                 arm_squad(self.d, agents=self.armoury_size())
             else:
-                self.last_hire = time.time()
                 want = min(min_soldiers - fit + 2, stock)
                 self.say(f"{fit} fit soldiers < min_soldiers {min_soldiers}, {stock} weapons in "
                          f"stock - recruiting {want}")
@@ -869,7 +912,16 @@ class Victory:
                 self.say(f"craft weapons: {outcome}")
                 self.last_vequip_outcome = outcome
 
+        # A UFO that has landed still counts as in the city, so look at what is really flying.
+        hovering = 0
+        if self.d.h.gs("airspace").get("ufos", "-") == "-":
+            hovering = land_idle_craft(self.d)
+        if not in_city and time.time() - self.last_station > 20.0:
+            self.last_station = time.time()
+            station_at_gates(self.d)
+
         if in_city > 0:
+            ordered = chasing(self.d)
             if time.time() - self.last_intercept > INTERCEPT_COOLDOWN_S:
                 self.last_intercept = time.time()
                 # Every shot that misses a UFO and hits a building costs 5 relation with its
@@ -889,7 +941,11 @@ class Victory:
                              f"holding fire over the city rather than shooting the buildings we "
                              f"are paid to protect")
                 else:
-                    intercept_ufos(self.d)
+                    ordered = intercept_ufos(self.d)
+                    if not ordered and self.d.status().stage != "CityView":
+                        # The arrival notification opened over the attempt. Try again as soon as
+                        # it is dismissed: by the end of the cooldown the UFOs have left.
+                        self.last_intercept = 0.0
             # Turbo, whenever the engine will grant it. GameState::updateTurbo advances
             # TURBO_TICKS -- five game-minutes -- per frame, against six ticks per frame at
             # Speed4. Measured with modals actively cleared: 1,627 ticks/s at Speed4 versus
@@ -931,6 +987,10 @@ class Victory:
             else:
                 self.turbo_held = 0
                 set_speed(self.d, 5 if self.d.h.gs("turbo").get("can_turbo") == "1" else 4)
+            if ordered:
+                # A visit lasts a few seconds at the slowest speed, and each new target needs a
+                # new order before the UFOs leave.
+                set_speed(self.d, 1)
         else:
             # No live UFO left in the city, so anything still holding an attack order is just
             # pinning canTurbo() false and freezing the clock.
@@ -938,6 +998,23 @@ class Victory:
             if int(t.get("attack_missions", "0") or 0) > 0:
                 clear_attack_orders(self.d)
             set_speed(self.d, 5)  # nothing hostile left; turbo is safe and ~1681x faster
+        if hovering:
+            set_speed(self.d, 1)  # fast-forwarding would run them out of fuel
+
+    def run_city(self, ufos_overhead: bool) -> None:
+        """Let the orders play out for a moment, stopping as soon as a UFO arrives."""
+        until = time.time() + CITY_RUN_S
+        while time.time() < until and self.d.status().stage == "CityView":
+            if not ufos_overhead and int(self.d.h.gs("vehicles").get("ufos_in_city", "0") or 0):
+                set_speed(self.d, 0)
+                self.last_intercept = 0.0
+                return
+            # The target got away or fell: go for the next one while it is still here.
+            if ufos_overhead and time.time() - self.last_intercept > 0.5 and not chasing(self.d):
+                set_speed(self.d, 0)
+                self.last_intercept = 0.0
+                return
+            time.sleep(0.05)
 
     def next_campaign(self, why: str) -> bool:
         """Retire the finished run and begin a new one. False if there is no time left to bother.
@@ -1285,81 +1362,18 @@ class Victory:
                     # "where are the aliens" was silently dead, and no infiltration raid ever had
                     # an address to go to.
                     self.d.note_alert(st)
-                    # EXTERMINATE is refused outright when no craft can take the squad -- with a
-                    # MessageBox, after which the alert is still up. Retrying it on the next pass
-                    # produced an endless dispatch/refuse loop that froze the clock for as long
-                    # as the alert stood. Try once, then get out of the way and let the city run;
-                    # the incident will come back around when a craft is free.
-                    # Do not send a token force. Mission #2 of the losing run put four agents
-                    # against twenty-three aliens and lost all four; the guides put a working
-                    # squad at around six.
-                    #
-                    # Correcting an earlier comment here that was simply wrong about the engine:
-                    # declining an incident does NOT cost score. The -30 alienIncidents penalty is
-                    # charged when a building's alien crew is *detected*, before any response, and
-                    # is not refunded or repeated based on what the player does about it. What a
-                    # wiped squad costs is far worse -- dead agents also drag the tactical score
-                    # negative even on a mission that is won.
-                    # Do not answer an alert whose aliens have already left. Investigating a
-                    # building and finding nothing costs its owner -5 - difficulty relation
-                    # (buildingscreen.cpp:154-166), crews relocate on a timer, and 39 such
-                    # investigations drove the government from +85 to -100 -- Hostile -- which
-                    # latches fundingTerminated permanently. STATUS reports the alert's building
-                    # and its current crew via the stage detail hook.
-                    detail = st.detail or ""
-                    if "crew=0" in detail:
-                        self.say(f"alert building is already empty ({detail}); not investigating")
-                        if not self.d.click_id("BUTTON_QUIT", st):
-                            self.d.h.key("Escape")
-                        time.sleep(0.5)
-                        continue
-
-                    fit_now = int(self.d.h.gs("agents").get("soldiers_fit", "0") or 0)
-                    min_squad = self.strategy["min_squad"]
-                    # Aliens next to one of our bases lead to base defences: a crew spreading
-                    # from here can move in and expose the base to subversion UFOs. Answer those
-                    # with whatever armed squad there is; min_squad guards ordinary incidents only.
-                    threat = detail_int(st.detail, "threatens_base") == 1
-                    if threat:
-                        self.say(f"incident beside one of our bases ({detail}); answering it "
-                                 f"whatever the squad size")
-                    if fit_now < min_squad and not threat:
-                        self.say(f"only {fit_now} fit soldiers < min_squad {min_squad}; not "
-                                 f"dispatching a token force")
-                        if not self.d.click_id("BUTTON_QUIT", st):
-                            self.d.h.key("Escape")
-                        time.sleep(0.6)
-                        continue
-                    # Dispatch from the alert itself, armed soldiers only. This screen sends
-                    # the squad and the engine takes it from there: the trip, then "Commence
-                    # investigation" on arrival. Moving dispatch to the target's BuildingScreen
-                    # (to refit first) could not work -- that screen lists only soldiers already
-                    # AT the building -- and every incident ended in "No Agents Selected".
-                    # Refitting is continuous anyway (city_turn's arm_squad).
-                    sent = self.d.select_armed_squad(st)
-                    if sent and self.d.click_id("BUTTON_EXTERMINATE", st):
-                        self.say(f"incident: {sent} armed soldier(s) dispatched from the alert")
-                    else:
-                        self.say("incident: no armed squad free; acknowledging the alert")
-                        if not self.d.click_id("BUTTON_QUIT", st):
-                            self.d.escape_key(st.stage)
-                        if threat:
-                            # Acknowledging is not an answer when the crew can walk into the
-                            # base: that is exactly how a run went from a lost raid and eleven
-                            # unarmed recruits to four base defences. Arm whoever is home now and
-                            # go -- the alert put this building at the head of the sweep queue.
-                            time.sleep(0.5)
-                            self.say("base threat unanswered: arming the squad and sweeping now")
-                            arm_squad(self.d, agents=self.armoury_size())
-                            self.infiltration_raid("infiltration raid (base threat)")
-                            result = self.last_battle_result
-                            if self.validation and result and not result.decided:
-                                return self.finish_undecided(result)
+                    # Only acknowledge it: city_turn flies the whole crewed squad to the building.
+                    # Dispatching from this screen sent whoever happened to be on foot, and two
+                    # soldiers met nineteen aliens while eight sat in the transport.
+                    if not self.d.click_id("BUTTON_QUIT", st):
+                        self.d.escape_key(st.stage)
                     time.sleep(0.5)
                     continue
                 if st.stage == "CityView":
                     self.stuck_since = 0.0
+                    overhead = int(self.d.h.gs("vehicles").get("ufos_in_city", "0") or 0) > 0
                     self.city_turn()
+                    self.run_city(overhead)
                     result = self.last_battle_result
                     if self.validation and result and not result.decided:
                         return self.finish_undecided(result)
@@ -1388,7 +1402,8 @@ class Victory:
                     last_report = time.time()
                     t = self.d.h.gs("time")
                     self.say(f"progress {self.progress} | {t}")
-                time.sleep(0.8)
+                if st.stage != "CityView":
+                    time.sleep(0.8)
             except TimeoutError as exc:
                 self.say(f"timed out waiting on a stage: {exc}")
                 if self.validation:

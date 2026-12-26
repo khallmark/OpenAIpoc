@@ -202,6 +202,8 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		return look.reveal || (known && i < known->size() && (*known)[i]);
 	};
 	auto shown = [&](float z) { return z >= look.bottom && z < look.top; };
+	// Shots also show one storey higher, as in the classic view. Large aliens fire from there.
+	auto shotShown = [&](float z) { return z >= look.bottom && z < look.top + 1; };
 
 	std::vector<OABattlePart> resting;
 	resting.reserve(parts.size() + 64);
@@ -281,6 +283,12 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 
 	std::vector<OABattleUnit> units;
 	std::map<UString, int> firers;
+	// Units without an inventory hold no item, so their newest shot tells the weapon.
+	std::map<UString, sp<Projectile>> attacks;
+	for (const auto &shot : battle.projectiles)
+		if (shot->firerUnit && !shot->firerUnit->agent->type->inventory)
+			if (auto &last = attacks[shot->firerUnit.id]; !last || shot->age < last->age)
+				last = shot;
 	std::list<UString> looks;
 	for (const auto &[id, unit] : battle.units)
 	{
@@ -309,6 +317,13 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		const auto &held = u.displayedItem;
 		if (held)
 			o.item = held.id.c_str();
+		else if (auto attack = attacks.find(id); attack != attacks.end())
+		{
+			const auto &weapon = attack->second->firingWeapon;
+			o.item = weapon.c_str();
+			const auto left = u.agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
+			o.leftHand = left && left->type.id == weapon;
+		}
 		put(o.position, u.position * TEXELS);
 		o.facing = std::atan2(float(u.facing.x), float(-u.facing.y));
 		o.body = int(u.current_body_state);
@@ -373,10 +388,9 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		units.push_back(o);
 		if (o.item)
 			firers.emplace(id, int(units.size()));
-		if (u.fireDebuffTicksRemaining > 0)
+		if (u.fireIntensity > 0)
 		{
-			const float left =
-			    std::min(1.f, float(u.fireDebuffTicksRemaining) / (3 * TICKS_PER_SECOND));
+			const float left = std::min(1.f, u.fireIntensity / 75.f);
 			OACloud cloud{OA_FIRE, {},       10,          {flame.x, flame.y, flame.z},
 			              .8f,     1 - left, o.phase / 10};
 			put(cloud.position, u.position * TEXELS);
@@ -389,10 +403,10 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 	auto release = [&](OARelease &out, const UString &owner, const UString &weapon,
 	                   Vec3<float> origin, Vec3<float> &tip, bool &knownTip)
 	{
-		if (weapon.empty() || !visible(origin) || !shown(origin.z))
+		if (weapon.empty() || !visible(origin) || !shotShown(origin.z))
 			return;
 		put(out.launch, origin * TEXELS);
-		if (knownTip && visible(tip) && shown(tip.z))
+		if (knownTip && visible(tip) && shotShown(tip.z))
 		{
 			out.tipKnown = true;
 			put(out.tip, tip * TEXELS);
@@ -428,19 +442,13 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		    !visible(h->position))
 			continue;
 		const bool fire = h->hazardType->fire;
-		// Scheduled fires advance their overlay, not the legacy age counter.
-		const int stage = BattleHazard::fireOverlayStage(h->fireOverlay);
 		const float strength =
-		    !fire        ? 1 - std::min(1.f, float(h->age) / float(std::max(1u, h->lifetime))) * .6f
-		    : stage >= 0 ? std::min(1.f, BattleHazard::fireOverlayPower(state.fireHazardPowerTable,
-		                                                                h->fireOverlay) /
-		                                     75.f)
-		                 : std::max(0.f, 1 - std::abs(float(h->age) / 10 - 1) / 11);
+		    fire ? h->getFirePower(state) / 75.f : float(h->value) / BattleHazard::MAX_VALUE;
 		OACloud cloud{};
 		cloud.kind = fire ? OA_FIRE : OA_SMOKE;
 		put(cloud.position, h->position * TEXELS);
 		cloud.radius = fire ? 11 + 5 * strength : 15;
-		const auto shade = fire ? Hue{} : hue(h->hazardType->getFrame(h->age, h->frame), palette);
+		const auto shade = fire ? Hue{} : hue(h->sprite, palette);
 		const auto color = fire ? flame : shade.color * shade.light;
 		put(cloud.color, color);
 		cloud.alpha = fire ? .6f + .4f * strength : strength;
@@ -483,14 +491,14 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		    shot->projectile_sprites.empty() || shot->spritePositions.empty())
 			continue;
 		const auto head = shot->position;
-		if (!visible(head) || !shown(head.z))
+		if (!visible(head) || !shotShown(head.z))
 			continue;
 		// Only the stretch in view.
 		auto tail = head;
 		bool clipped = false;
 		for (const auto &point : shot->spritePositions)
 		{
-			if (!visible(point) || !shown(point.z))
+			if (!visible(point) || !shotShown(point.z))
 			{
 				clipped = true;
 				break;

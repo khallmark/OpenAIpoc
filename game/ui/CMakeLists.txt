@@ -22,7 +22,16 @@ set(CITY_MODELS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-wall.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-bridges.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-streets.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-lanes.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-hills.glb")
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-hills.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-arches.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-sheds.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-oddments.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-supports.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-flyovers.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-fixtures.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-rubble.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-heaps.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-ground.glb")
 foreach(model IN LISTS CITY_MODELS)
 	if(NOT EXISTS "${model}")
 		message(FATAL_ERROR "City model ${model} is missing. The game cannot draw its city without it.")
@@ -262,7 +271,7 @@ if(CITY_RENDERER_JS)
 		set(shader_baker "${CMAKE_SOURCE_DIR}/tools/bake_viewer_shaders.mjs")
 		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs"
 			"${city_dir}/scene-light.js" "${city_dir}/surface-light.js" "${city_dir}/fields.js"
-			"${city_dir}/wasteland.js" "${city_dir}/lava.js"
+			"${city_dir}/wasteland.js" "${city_dir}/lava.js" "${city_dir}/citysurfaces.mjs"
 			"${city_dir}/ground/casino.js" "${city_dir}/ground/burning.js")
 		file(GLOB materials CONFIGURE_DEPENDS "${city_dir}/materials/*.js")
 		list(APPEND shader_inputs ${materials})
@@ -349,7 +358,7 @@ if(CITY_RENDERER_JS)
 					${ground_inputs} ${stamp_inputs} VERBATIM)
 			target_sources(OpenApoc_Live3d PRIVATE tileview/live3d/battle.cpp
 				tileview/live3d/battletiles.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
-				tileview/groundmesh.cpp tileview/groundfx.cpp tileview/groundlighting.cpp
+				tileview/groundmesh.cpp tileview/groundlighting.cpp
 				tileview/groundmotion.cpp "${battle_out}/groundshaders.h"
 				"${battle_out}/groundart.h" "${battle_out}/unitshaders.h"
 				"${battle_out}/battlestamps.h")
@@ -375,7 +384,8 @@ if(CITY_RENDERER_JS)
 			if(EXISTS "${city_dir}/ground/effects.js")
 				set(fx_art "${CMAKE_CURRENT_BINARY_DIR}/groundart.h")
 				list(APPEND shader_inputs "${city_dir}/ground/effects.js" "${city_dir}/ground/arms.js"
-					"${city_dir}/ground/battle.js" "${city_dir}/ground/looks.js" "${city_dir}/ground/lamps.js")
+					"${city_dir}/ground/battle.js" "${city_dir}/ground/looks.js" "${city_dir}/ground/lamps.js"
+					"${city_dir}/ground/strengths.js")
 				target_sources(OpenApoc_GameUI PRIVATE tileview/groundfx.cpp "${fx_art}")
 				target_compile_definitions(OpenApoc_GameUI INTERFACE GROUND_FX)
 				set_source_files_properties(tileview/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)

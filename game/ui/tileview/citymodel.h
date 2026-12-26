@@ -37,6 +37,20 @@ struct Sheet
 		return {x + clamp(u, 1., w - 2.), y + clamp(v, 1., h - 2.)};
 	}
 };
+// What a sheet was painted from, which tells its material: a CITY picture, one of these, or else
+// a plain ink. See tools/city-explorer/citysurfaces.mjs.
+enum Picture
+{
+	NoPicture = -1,
+	Street = 1024,
+	Plants,
+	Roof
+};
+struct Print
+{
+	Sheet sheet;
+	int picture = NoPicture, plain = 0;
+};
 // Flat materials refer to palette indices. Projected materials are evaluated once at build time.
 struct Paint
 {
@@ -83,6 +97,9 @@ using Pictures = std::map<std::string, std::function<UV(double, double)>>;
 // A shape from the City's GLB models, by its name there. See cmake/CityModels.cmake.
 sp<Model> authored(const std::string &name, const Pictures &pictures = {});
 bool hasAuthored(const std::string &name);
+// The sides of a part of the ground from the GLB models, in the order of CityMesh::Face. Their
+// corners follow the columns of patches(), then its rows. Null if the tile is no ground.
+sp<Model> groundPart(int tile);
 UV paint(int t, double x, double y, double z);
 Paint elevation(int t, int k);
 void extrusion(Model &m, double x, double X, const std::vector<UV> &profile,
@@ -125,7 +142,8 @@ struct Scene
 	};
 	std::vector<Cut> cuts;
 	std::vector<uint16_t> sun;
-	std::vector<int> decks; // The paved cells of the Space Port's lot.
+	std::vector<Print> prints; // the sheets beside the tiles' own pictures
+	std::vector<int> decks;    // The paved cells of the Space Port's lot.
 	double detailHeight(Point base, Point delta) const;
 	void skyline(const CityMesh &mesh);
 };

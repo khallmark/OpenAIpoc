@@ -95,6 +95,15 @@ bool Building::hasAliens() const
 	return false;
 }
 
+void Building::changeOwner(GameState &state, StateRef<Organisation> newOwner)
+{
+	const StateRef<Building> self{&state, getId(state, shared_from_this())};
+	auto &old = owner->buildings;
+	old.erase(std::remove(old.begin(), old.end(), self), old.end());
+	owner = newOwner;
+	owner->buildings.push_back(self);
+}
+
 void Building::initBuilding(GameState &state)
 {
 	// Initialize economy data, done in the map/city editor or when game starts for the first time

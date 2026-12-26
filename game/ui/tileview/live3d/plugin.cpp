@@ -78,7 +78,10 @@ void cover(CityMesh &mesh)
 		const Vec3<int> cell{p % 100, p / 100 % 100, p / 10000};
 		const int id = mesh.layout[p];
 		const auto add = [&](int direction, int plane, int v, int height)
-		{ mesh.faces.push_back({cell, id, direction, plane, 0, v, 32, height, id}); };
+		{
+			mesh.faces.push_back({cell, id, direction, plane, 0, v, 32, height, id, 0,
+			                      mesh.groundSide(id, direction)});
+		};
 		if (mesh.scene.parts[p + 10000] == City3D::Part::Original)
 			add(4, 16, 0, 32);
 		if (!low(p))
@@ -124,6 +127,7 @@ void pave(CityMesh &mesh, std::vector<int> &owner)
 					    c == 22 || c == 24 ? c + 1 : c;
 				}
 			const City3D::Sheet sheet{left, top, width, height};
+			mesh.scene.prints.push_back({sheet, t});
 			floor = mksp<City3D::Model>();
 			City3D::Quad quad{
 			    {Point{-16, -16, 16.04}, {16, -16, 16.04}, {16, 16, 16.04}, {-16, 16, 16.04}},

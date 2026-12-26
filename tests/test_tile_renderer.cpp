@@ -115,6 +115,7 @@ static void writeModels(const std::filesystem::path &directory)
 	out << "OAL3\nmodel HULL" << mesh << part << "slot 3 0" << place << "slot 4 1" << place
 	    << "size -8 4 -8 8 4 8\nend 0 12 0\nend 0 12 0\nend 0 12 0\nend 0 12 0\n"
 	       "exhaust 0 12 0\n"
+	    << "model UFO" << mesh << part << "port 1 3 -2 5\n"
 	    << "model GUN" << mesh << part << "weapon gun 4 0 0 1\nmuzzle 0 12 0\n"
 	    << "model TWIN" << mesh << part << "weapon gun 1 0 0 1\nmuzzle -2 0 6\nmuzzle 2 0 6\n"
 	    << "model ENGINE" << mesh << part << "move flame 0 2" << place << "model LAMPS" << mesh
@@ -238,6 +239,9 @@ static bool checkScene(const char *path)
 		object.mounts = fitted;
 		object.mountCount = 2;
 		frame.seconds = .5;
+		object.mountCount = -1;
+		const int bare = shown();
+		object.mountCount = 2;
 		const int still = shown();
 		TEST_REQUIRE(object.drawn == OA_DRAWN_MODEL && still >= 0, "Expected a fitted craft");
 		fitted[0].shot = 0;
@@ -258,6 +262,21 @@ static bool checkScene(const char *path)
 		TEST_REQUIRE(fire->muzzle(view.get(), 0, &object, &round, tip) &&
 		                 std::abs(tip[0] - 1606) < .01f && std::abs(tip[1] - 1598) < .01f,
 		             "The next shot must leave the other barrel");
+		object.mountCount = -1;
+		TEST_REQUIRE(fire->muzzle(view.get(), 0, &object, &round, tip) &&
+		                 std::abs(tip[0] - 1606) < .01f && std::abs(tip[1] - 1598) < .01f &&
+		                 shown() == bare,
+		             "A craft must fire from a gun that the player may not see");
+		object.mountCount = 2;
+		object.type = "UFO";
+		twin.slot = 1;
+		TEST_REQUIRE(fire->muzzle(view.get(), 0, &object, &round, tip) &&
+		                 std::abs(tip[0] - 1597) < .01f && std::abs(tip[1] - 1595) < .01f,
+		             "A hull without mounts must fire from its port: {0} {1}", tip[0], tip[1]);
+		twin.slot = 0;
+		TEST_REQUIRE(!fire->muzzle(view.get(), 0, &object, &round, tip),
+		             "A port must serve only its own slot");
+		object.type = "HULL";
 		twin.slot = 4;
 		TEST_REQUIRE(!fire->muzzle(view.get(), 0, &object, &round, tip),
 		             "A hidden mount has no visible muzzle");
@@ -551,13 +570,18 @@ static void writeBattle(const std::filesystem::path &directory)
 	write(pictures, form);
 
 	const std::string unit =
-	    R"({"format":2,"names":["root","spine","grip_r","muzzle"],"clips":{},"models":{)"
+	    R"({"format":2,"names":["root","spine","grip_r","muzzle","muzzle_l","muzzle_r"],"clips":{},"models":{)"
 	    R"("test":{"kind":"agent","art":"","rig":"humanoid","hands":1,)"
 	    R"("nodes":[[0,-1,0,0,0,0,0,0,1,1,1,1],[1,0,0,10,0,0,0,0,1,1,1,1],)"
 	    R"([2,1,2,0,3,0,0,0,1,1,1,1]],"skins":[],)"
 	    R"("parts":[["body",0,0,-1,0,6,0,1,0,0,0,1,0,0,0,1],)"
 	    R"(["body",1,0,-1,0,6,0,0,0,1,0,1,0,0,0,1]],"errors":[0.6],"clips":{},"vertices":[0,4],)"
 	    R"("indices":[256,6],"pictures":[280,0],"covers":["AGENTTYPE_TEST"]},)"
+	    R"("beast":{"kind":"alien","art":"","rig":"own","hands":1,"skins":[],)"
+	    R"("nodes":[[0,-1,0,0,0,0,0,0,1,1,1,1],[4,0,4,8,6,0,0,0,1,1,1,1],)"
+	    R"([5,0,-4,8,6,0,0,0,1,1,1,1]],"parts":[["body",0,0,-1,0,6,0,1,0,0,0,1,0,0,0,1]],)"
+	    R"("errors":[],"clips":{},"vertices":[0,4],"indices":[256,6],"pictures":[280,0],)"
+	    R"("covers":["AGENTTYPE_BEAST"]},)"
 	    R"("gun":{"kind":"weapon","art":"","rig":"","hands":1,"skins":[],"parts":[],)"
 	    R"("nodes":[[0,-1,0,2,1,0,0,0,1,1,1,1],[3,0,0,0,5,0,0,0,1,1,1,1]],)"
 	    R"("errors":[],"clips":{},"vertices":[0,4],"indices":[256,6],"pictures":[280,0],)"
@@ -681,6 +705,24 @@ static bool checkBattle(const char *path)
 		unit.item = nullptr;
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && !unit.hasMuzzle,
 		             "Removing the weapon must clear the muzzle");
+		// An alien shoots from its own body, and one with two weapons from the right side.
+		unit.type = "AGENTTYPE_BEAST";
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && !unit.hasMuzzle,
+		             "An alien that does not attack has no muzzle");
+		unit.item = "AEQUIPMENTTYPE_BUILT_IN";
+		for (const int left : {0, 1})
+		{
+			unit.leftHand = left;
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image) && unit.hasMuzzle &&
+			                 std::abs(unit.muzzle[0] - (left ? 92 : 100)) < .01f &&
+			                 std::abs(unit.muzzle[1] - 90) < .01f &&
+			                 std::abs(unit.muzzle[2] - (2 + 8 / 1.633f)) < .01f,
+			             "Each built-in weapon must fire from its own arm: {0} {1}", left,
+			             unit.muzzle[0]);
+		}
+		unit.type = "AGENTTYPE_TEST";
+		unit.item = nullptr;
+		unit.leftHand = 0;
 		// Compare the rendered round, not just the socket returned by the model. Even
 		// with no gun left in hand, its trail must start at the saved barrel tip.
 		OAShot round{
@@ -700,6 +742,20 @@ static bool checkBattle(const char *path)
 		round.to[1] = 78;
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && pixels() == released,
 		             "The rendered path must match the barrel after switching weapons");
+		// A large alien fires from the storey above the one in view.
+		frame.shotCount = 0;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image), "An empty view must draw");
+		const auto empty = pixels();
+		frame.shotCount = 1;
+		for (const auto &[height, drawn] : {std::pair<float, bool>{21, true}, {41, false}})
+		{
+			// Nearer the camera by as much, so that both would land in the picture.
+			round.from[0] = round.from[1] = 88 + height;
+			round.to[0] = round.to[1] = 100 + height;
+			round.from[2] = round.to[2] = height;
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image) && (pixels() != empty) == drawn,
+			             "A shot must show up to one storey above the view: {0}", height);
+		}
 		frame.shotCount = 0;
 		// Whether the pixel at the middle of a tile of the prop is blue, white or neither.
 		const auto look = [&](int y)

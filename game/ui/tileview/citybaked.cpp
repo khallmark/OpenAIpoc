@@ -125,7 +125,7 @@ BakedCity BakedCity::decode(std::istream &input)
 			const Scene::Cut cut{v[i], v[i + 1], v[i + 2]};
 			if (cut.left < 0 || cut.left + Scene::Cut::width > 4096 || cut.top < 0 ||
 			    cut.top + Scene::Cut::height > int(area / 4096) || cut.material < 0 ||
-			    cut.material > 6)
+			    cut.material > 7)
 				throw std::runtime_error("Invalid MPD3 cut");
 			scene.cuts.push_back(cut);
 		}

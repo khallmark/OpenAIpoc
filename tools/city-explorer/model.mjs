@@ -8,7 +8,7 @@ export function loadModel(path){
  const run=Function('document','mapIndex',html.slice(begin,end)+`
   return {lots,materials,paint,vents,vent,detailHeight,detailData,raised,modules,layout,sheets,turnXY,footprints,trim,
    patterns,partners,debris,replaced,architecture,vegetation,isPart,seen,sheetY,rowHeight,stations,transfer,
-   tracks,junction,towers,tubes,posts,walks,ids,art,atlasWidth,colors,rectangles,roofs,views,instances,
+   tracks,junction,towers,tubes,posts,walks,ids,art,atlasWidth,colors,rectangles,ground,lay,roofs,views,instances,
    evening,atlasHeight,model,outside,buf,count,height,shade,referenceShadows,loadSprites,apronPaint};
  }return start(mapIndex);`);
  return number=>run({getElementById:()=>({getContext:()=>true})},number);

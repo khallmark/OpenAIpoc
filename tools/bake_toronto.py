@@ -11,15 +11,18 @@ It takes about five minutes on an M2 Max. SOURCES is a folder with these downloa
   centreline.gpkg   "Toronto Centreline (TCL)" version 2 in EPSG:2952
   massing/          "3D Massing", the 2025 shapefile, unpacked
   multipatch/       "3D Massing", the 2026 multipatch geodatabase, unpacked
+  trees/            "Topographic Mapping - Physical Location of Trees", unpacked
   transport.json    the answer of overpass-api.de to QUERY below
   lidar/            four tiles of the 2023 laser scan, TRCA/GTA_2023 in the CanElevation point
                     clouds: ..._E6290_N48320, E6290_N48330, E6300_N48320 and E6300_N48330
 
-The first three are City of Toronto Open Data, under the Open Government Licence - Toronto
-(open.toronto.ca/dataset/toronto-centreline-tcl and /3d-massing). The laser scan, which only
-gives the height of the raised highway, is from Natural Resources Canada. The tracks and the
-highway are (c) OpenStreetMap contributors, under the ODbL. The file in the repository has
-OpenStreetMap's data of 24 December 2026, and a later answer bakes a slightly different one.
+The first four are City of Toronto Open Data, under the Open Government Licence - Toronto
+(open.toronto.ca/dataset/toronto-centreline-tcl, /3d-massing and
+/topographic-mapping-physical-location-of-trees). The laser scan, which only gives the height
+of the raised highway, is from Natural Resources Canada. The tracks and the highway are (c)
+OpenStreetMap contributors, under the ODbL. The file in the repository has OpenStreetMap's data of
+24 December 2026 and the trees as downloaded on 26 December 2026. Later ones bake a slightly
+different file.
 
 The land keeps true directions and distances. One unit of the city is 0.6 m, so that a road of
 one tile is 19 m wide. The old street grid leans 17.4 degrees. It is turned upright, which lines
@@ -39,15 +42,15 @@ The file is one zlib stream. All values are little endian, and all data of one k
   per chunk: height * 32 * 32 bytes: 0 for air, 1 for what fell, 2 for what stands
   per chunk: (height + 1) * 32 * 32 bytes: where the corner before each cell really is, or 0
   per chunk: 32 * 32 bytes: the height of the rubble in eighths of a unit
-  int32 count of surfaces of tracks, roads and trains, then for each
+  int32 count of surfaces of tracks, roads, cars and trees, then for each
     int16 kind, 4 * x, y, z in quarter units and 4 * two numbers for its paint in sixteenths, on a
-    road or track the way across and along it. The first surface of each car has 256 added to
-    its kind, and the others of that car follow it
+    road or track the way across and along it. The first surface of each car or tree has 256
+    added to its kind, and its others follow it. A tree starts with the three sides of its trunk
 
 The shore is 128 at the water's edge and falls by one for each 4 units into the lake. Streets
 hold the distance to the nearest edge of one, 128 at the edge and lower inside. The kinds are
 those of ruin() in wasteland.js, which paints them by the last eight numbers. See Wrecks.car() for
-those of trains and Wrecks.vehicle() for those of vehicles.
+those of trains, Wrecks.vehicle() for those of vehicles and Wrecks.tree() for those of trees.
 """
 
 import collections
@@ -107,7 +110,7 @@ CARS = {COACH: (43.2, 5., 8.1, ((.8, 0), (1, .22), (1, .68), (.7, 1)), (5, 12)),
         BOXCAR: (28., 5., 7.4, ((1, 0), (1, 1)), (4, 14))}
 # GO's green and white, then the paints of freight.
 PAINTS = {COACH: (0,), BOXCAR: (1, 2, 3)}
-ROAD, CONCRETE, TRACK, TRAIN, TRAM = range(6, 11)
+ROAD, CONCRETE, TRACK, TRAIN, TRAM, TREE = range(6, 12)
 
 SHEETS = """48G 48H 48J 48K 49G_NORTH 49G_SOUTH 49H 49J 49K 50F 50G_NORTH_1 50G_NORTH_2 50G_NORTH_3
 50G_SOUTH_1 50G_SOUTH_2 50G_SOUTH_3 50H_NORTH 50H_SOUTH_1 50H_SOUTH_2 50H_SOUTH_3 50J 50K 51G
@@ -580,12 +583,12 @@ class Wrecks:
         self.bridges = np.concatenate(points)
         self.near = cKDTree(self.bridges[:, :2])
         self.surfaces = []
-        # Which of them belong to one car, van or railway car. The renderer keeps or drops it whole.
+        # Which of them belong to one vehicle, railway car or tree. The renderer keeps or drops it whole.
         self.whole, self.things = [], 0
 
     def quad(self, corners, kind, along=((0, 0),) * 4):
         self.surfaces.append((kind, corners, along))
-        self.whole.append(self.things if kind == TRAIN else 0)
+        self.whole.append(self.things if kind in (TRAIN, TREE) else 0)
 
     def box(self, middle, ahead, right, up, kind):
         """All but the bottom."""
@@ -830,18 +833,21 @@ class Wrecks:
         if cabin:
             shell(-half * .62, half * .38, wide / 2 - .15, low + body, low + high, .7, 4)
 
+    def blocked(self, *kinds):
+        """Points all over the cars and these kinds, but not over a deck high enough to pass under."""
+        low = np.array([p for kind, p, _ in self.surfaces
+                        if kind == TRAIN or kind in kinds and min(q[2] for q in p) < 7])
+        low = low[(np.abs(low[..., :2] - MIDDLE) < NEAR + 450).all((1, 2)), :, :2]
+        u, v = np.meshgrid(*[np.linspace(0, 1, 13)] * 2)
+        weights = np.stack([(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v], -1).reshape(-1, 4)
+        return cKDTree((weights @ low).reshape(-1, 2))
+
     def traffic(self, streets, stands):
         """What was left on the streets. See streets()."""
         sizes = [((7.6, 3.1, 2.5, True), .78), ((8.6, 3.3, 3.2, True), .1),
                  ((14, 4.1, 5.4, False), .08), ((20.3, 4.3, 5.2, False), .04)]
         count = 0
-        # The fallen highway, its pillars and the railway, but not a deck high enough to drive under.
-        low = np.array([p for kind, p, _ in self.surfaces
-                        if kind == TRAIN or kind in (ROAD, CONCRETE) and min(q[2] for q in p) < 7])
-        low = low[(np.abs(low[..., :2] - MIDDLE) < NEAR + 450).all((1, 2)), :, :2]
-        u, v = np.meshgrid(*[np.linspace(0, 1, 13)] * 2)
-        weights = np.stack([(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v], -1).reshape(-1, 4)
-        blocked = cKDTree((weights @ low).reshape(-1, 2))
+        blocked = self.blocked(ROAD, CONCRETE)
         taken = collections.defaultdict(list)
         for line, half, name in streets:
             along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
@@ -891,6 +897,63 @@ class Wrecks:
                 self.vehicle(sizes[k][0], paint, at, way + turn, burnt)
                 count += 1
         print(count, "vehicles", flush=True)
+
+    def trees(self, file, stands):
+        """What is left of the City's trees, where they stood. About four in ten are gone, some
+        because a ruin stands there now. The others have lost up to two fifths of the height that the
+        survey gives in metres."""
+        points = np.array([s.points[0] for s in file.iterShapes()])
+        points = place(np.stack(from_crs(4326).transform(points[:, 0], points[:, 1]), -1))
+        blocked, count = self.blocked(ROAD, CONCRETE, TRACK, TRAM), 0
+        for i in np.flatnonzero(np.abs(points - MIDDLE).max(1) < NEAR):
+            tall, name = file.record(i, fields=["DERIVED_HE", "OBJECTID"])
+            if luck(name, 71) < .3 or not tall or blocked.query(points[i])[0] < 2.5:
+                continue
+            if any(stands(points[i] + d) for d in ((0, 0), (2, 0), (-2, 0), (0, 2), (0, -2))):
+                continue
+            self.tree(points[i], min(tall, 30) / METRES * (.62 + .38 * luck(name, 72)), int(name))
+            count += 1
+        print(count, "trees", flush=True)
+
+    def tree(self, foot, tall, name):
+        """A bare trunk of three sides with some limbs. Its paint gets a number of the tree and how
+        far up a corner is."""
+        self.things += 1
+        turn, fallen = 2 * math.pi * luck(name, 73), luck(name, 74) < .12
+        lean = 1.5 if fallen else .02 + .16 * luck(name, 75) ** 2
+        flat = np.array([math.cos(turn), math.sin(turn), 0])
+        axis = flat * math.sin(lean) + np.array([0, 0, math.cos(lean)])
+        right = np.array([-flat[1], flat[0], 0])
+        front = np.cross(axis, right)
+        thick = min(2.2, max(.8, tall * .06))
+        foot = np.array([*foot, thick * .7 if fallen else -.5])
+        paint = 60 * luck(name, 76)
+
+        def ring(up, wide):
+            return [foot + axis * tall * up + (right * math.cos(a) + front * math.sin(a)) * wide
+                    for a in (0, 2.1, 4.2)]
+
+        low, top = ring(0, thick), ring(1, thick * .22)
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            self.quad([low[a], low[b], top[b], top[a]], TREE,
+                      ((paint, 0), (paint, 0), (paint, 1), (paint, 1)))
+        for k in range(5 + int(4 * luck(name, 77))):
+            up = .3 + .62 * luck(name, k, 78)
+            way = 2.4 * k + 1.3 * luck(name, k, 79) + turn
+            out = right * math.cos(way) + front * math.sin(way) + axis * (.45 + .7 * luck(name, k, 80))
+            out *= tall * (.26 + .26 * luck(name, k, 81)) * (1.3 - up)
+            start = foot + axis * tall * up
+            half = np.array([0, 0, thick * .5 * (1.3 - up)])
+            if start[2] + out[2] < .2:
+                continue
+            self.quad([start - half, start + out - half * .2, start + out + half * .2, start + half],
+                      TREE, ((paint, up), (paint, 1), (paint, 1), (paint, up)))
+            # Where a limb forks.
+            fork = start + out * .5
+            twig = out * .45 + np.cross(axis, out) * (.5 if k % 2 else -.5)
+            if fork[2] + twig[2] > .2:
+                self.quad([fork - half * .6, fork + twig - half * .15, fork + twig + half * .15,
+                           fork + half * .6], TREE, ((paint, 1),) * 4)
 
     def mast(self):
         """The top of the CN Tower, in pieces beside it."""
@@ -952,7 +1015,7 @@ def standing(levels):
     return stands
 
 
-def transport(answer, scans, levels, streets):
+def transport(answer, scans, levels, streets, trees):
     """Tracks, roads and what stands on them, as the file has them."""
     wrecks = Wrecks(scans)
     to = from_crs(4326)
@@ -981,6 +1044,7 @@ def transport(answer, scans, levels, streets):
     wrecks.trains(joined(ways), standing(levels))
     wrecks.mast()
     wrecks.traffic(streets, standing(levels))
+    wrecks.trees(trees, standing(levels))
     corners = np.array([p for _, p, _ in wrecks.surfaces])
     corners[..., :2] -= MIDDLE
     along = np.array([u for _, _, u in wrecks.surfaces])
@@ -993,12 +1057,14 @@ def transport(answer, scans, levels, streets):
     data["along"] = np.round(along * 16)
     inside = (np.abs(corners[..., :2]) < HALF - 8).all((1, 2))
     data, whole = data[inside], np.array(wrecks.whole)[inside]
-    # The first surface of each car has 256 more.
+    # The first surface of each car or tree has 256 more.
     data["kind"] += 256 * ((whole > 0) & (whole != np.r_[0, whole[:-1]])).astype("<i2")
     return struct.pack("<i", len(data)) + data.tobytes()
 
 
 def main(sources, out):
+    import shapefile
+
     sources = Path(sources)
 
     def find(pattern):
@@ -1009,7 +1075,7 @@ def main(sources, out):
 
     centreline, answer = find("centreline.gpkg")[0], find("transport.json")[0]
     massing, meshes = find("massing/**/*.shp")[0], find("multipatch/**/*.gdb")[0]
-    scans = find("lidar/*.laz")
+    scans, trees = find("lidar/*.laz"), shapefile.Reader(str(find("trees/**/*.shp")[0]))
     ground = ground_map(centreline, massing)
     print("ground", flush=True)
     with tempfile.TemporaryDirectory() as folder:
@@ -1026,7 +1092,7 @@ def main(sources, out):
             codes.append(code.transpose(2, 1, 0).tobytes())
             heaps.append(heap.T.tobytes())
     packed = zlib.compress(b"".join([*head, ground, *states, *codes, *heaps,
-                                     transport(answer, scans, levels, streets(centreline))]), 9)
+                                     transport(answer, scans, levels, streets(centreline), trees)]), 9)
     Path(out).write_bytes(packed)
     print(f"{len(packed) / 1e6:.2f} MB")
 

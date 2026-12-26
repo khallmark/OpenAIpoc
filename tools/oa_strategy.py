@@ -65,7 +65,7 @@ GENES: dict[str, Gene] = {
         "Victory.city_turn: fit soldiers below this -> hire_soldiers", numeric=True),
     "min_squad": Gene(
         6, (3, 4, 6, 8),
-        "Victory.run AlertScreen: fewer fit soldiers than this -> decline the incident",
+        "oa_play.raid_infiltrated_building: fewer soldiers than this clear a building without a fight",
         numeric=True),
     "intercept_min_relation": Gene(
         25, (0, 15, 25, 40),

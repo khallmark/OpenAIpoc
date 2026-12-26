@@ -148,111 +148,34 @@ std::tuple<AIDecision, bool> UnitAILowMorale::think(GameState &state, BattleUnit
 			}
 			case AIType::Berserk:
 			{
-				// Determine if we have a weapon in hand
-				auto e1 = u.agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
-				auto e2 = u.agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
-				auto canFire = ((e1 && e1->canFire(state)) || (e2 && e2->canFire(state)));
-				// Roll for what kind of action we take with berserk
-				int roll = randBoundsExclusive(state.rng, 0, 100);
-				// 20% chance to attack a friendly, 40% chance to attack an enemy, 40% chance to
-				// attack random tile
-				int shootType = roll < 20 ? 1 : (roll < 60 ? 2 : 3);
-				// Intentional fall-through in case we cannot find a valid target
-				switch (shootType)
+				// TACP 0xB3134: fire at the usual target, or anywhere near when there is none
+				sp<BattleUnit> target;
+				for (auto &enemy : u.visibleEnemies)
 				{
-					case 1:
+					if (u.canAttackUnit(state, enemy) != WeaponStatus::NotFiring &&
+					    (!target || glm::distance(enemy->position, u.position) <
+					                    glm::distance(target->position, u.position)))
 					{
-						// Pick a random friendly within 5 tiles of us
-						std::list<sp<BattleUnit>> victims;
-						for (auto &unit : state.current_battle->units)
-						{
-							if (unit.second->owner != u.owner)
-							{
-								continue;
-							}
-							auto distance = glm::distance(unit.second->position, u.position);
-							if (distance < 5.0f)
-							{
-								victims.push_back(unit.second);
-							}
-						}
-						if (!victims.empty())
-						{
-							auto victim = pickRandom(state.rng, victims);
-							if (!canFire)
-							{
-								decision.movement = mksp<AIMovement>();
-								decision.movement->type = AIMovement::Type::Turn;
-								decision.movement->targetLocation = victim->position;
-								break;
-							}
-							else
-							{
-								if (u.canAttackUnit(state, victim) != WeaponStatus::NotFiring)
-								{
-									decision.action = mksp<AIAction>();
-									decision.action->type = AIAction::Type::AttackWeaponUnit;
-									decision.action->targetUnit = {&state, victim};
-									decision.action->weaponStatus = WeaponStatus::FiringBothHands;
-									break;
-								}
-							}
-						}
+						target = enemy;
 					}
-					case 2:
-					{
-						// Pick a random visible enemy
-						if (!u.visibleEnemies.empty())
-						{
-							auto target = pickRandom(state.rng, u.visibleEnemies);
-							if (!canFire)
-							{
-								decision.movement = mksp<AIMovement>();
-								decision.movement->type = AIMovement::Type::Turn;
-								decision.movement->targetLocation = target->position;
-								break;
-							}
-							else
-							{
-								if (u.canAttackUnit(state, target) != WeaponStatus::NotFiring)
-								{
-									decision.action = mksp<AIAction>();
-									decision.action->type = AIAction::Type::AttackWeaponUnit;
-									decision.action->targetUnit = target;
-									decision.action->weaponStatus = WeaponStatus::FiringBothHands;
-									break;
-								}
-							}
-						}
-					}
-					case 3:
-					{
-						int x = randBoundsInclusive(state.rng, -10, 10);
-						int y = randBoundsInclusive(state.rng, -10, 10);
-						int z = randBoundsInclusive(state.rng, -1, 1);
-
-						auto targetPos = (Vec3<int>)u.position + Vec3<int>{x, y, z};
-						auto &map = u.tileObject->map;
-
-						if (targetPos.x < 0)
-							targetPos.x = 0;
-						if (targetPos.y < 0)
-							targetPos.y = 0;
-						if (targetPos.z < 0)
-							targetPos.z = 0;
-						if (targetPos.x >= map.size.x)
-							targetPos.x = map.size.x - 1;
-						if (targetPos.y >= map.size.y)
-							targetPos.y = map.size.y - 1;
-						if (targetPos.z >= map.size.z)
-							targetPos.z = map.size.z - 1;
-
-						decision.action = mksp<AIAction>();
-						decision.action->type = AIAction::Type::AttackWeaponTile;
-						decision.action->targetLocation = targetPos;
-						decision.action->weaponStatus = WeaponStatus::FiringBothHands;
-						break;
-					}
+				}
+				decision.action = mksp<AIAction>();
+				decision.action->weaponStatus = WeaponStatus::FiringBothHands;
+				if (target)
+				{
+					decision.action->type = AIAction::Type::AttackWeaponUnit;
+					decision.action->targetUnit = {&state, target};
+				}
+				else
+				{
+					const auto size = u.tileObject->map.size;
+					const Vec3<int> tile =
+					    Vec3<int>(u.position) + Vec3<int>{randBoundsInclusive(state.rng, -10, 10),
+					                                      randBoundsInclusive(state.rng, -10, 10),
+					                                      randBoundsInclusive(state.rng, -1, 1)};
+					decision.action->type = AIAction::Type::AttackWeaponTile;
+					decision.action->targetLocation =
+					    glm::clamp(tile, Vec3<int>{0, 0, 0}, size - Vec3<int>{1, 1, 1});
 				}
 				return std::make_tuple(decision, true);
 			}

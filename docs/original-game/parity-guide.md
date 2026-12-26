@@ -49,8 +49,7 @@ R&D and implementation run of 2026-08-24. Raw verdicts in [findings/](findings/)
 | **G1 · Dimension Force Field (0x0b)** | **NOT BOUND** | UI-picker fallback only, no effect consumer. |
 | **B3** wounded legs | **IMPLEMENTED** | The wound counters are unit bytes `+0x52` to `+0x56`, in the order legs, body, left arm, right arm, head. For kinds 0 and 1 (people and human-shaped aliens) wounded legs cost 1 point of real time speed, down to 1 (`FUN_0005b4dc`, VA `0x5B556`), and 10 time units at the start of a turn (`FUN_000bb7ac`, VA `0xBB819`). Every unit starts its turn with at least 10. Several wounds cost no more than one. Engine: `BattleUnit::getMovementSpeed`, `beginTurn`. Arms and accuracy are still open. |
 | **B3** wounded penalty *(superseded for the legs)* | **NOT BOUND — closed** | Five independent methods exhausted, including a cross-check against the pointer table discovered *after* the first pass. Wound-counter struct offset not established. No magnitude, split or body-part specificity invented. |
-| **K1** cloak | **NOT BOUND — closed negative** *(was OPEN LEAD; the 20 unexamined functions have now been examined)* | All 19 functions reading `agent_general_data`'s `type` field enumerated and characterised. Three recognize type `0x0a` — a UI status-icon picker, the AI equip-priority `×0xc` scoring case, and a previously undocumented AI order-preference check whose downstream handler traces to a plain per-unit decay counter with no cloak-specific behaviour. **None implements concealment.** No accumulator, threshold-compare, is-concealed flag, detection-radius modifier or break-on-fire logic exists. Decisive: `FUN_00066474`, the per-unit tick dispatcher hosting Mind Shield's `+30/cap 200` and the Disruptor Shield's regen, has **no `0x0a` case at either hand slot** — the one function that would host a cloak tick threshold does not have one. The cloak is structurally identical to the G1 dead gadgets: catalogued, inventoriable, consulted by UI/AI bookkeeping, zero runtime effect. OpenApoc's `CLOAK_TICKS_REQUIRED_UNIT` is forum prior art with no original-game basis, now labelled as such at the constant. *(An initial mid-session misreading of a decay counter as a dispatch key was caught in review and corrected in the finding rather than hidden.)* |
-| **K1** cloak | **NOT BOUND** | No reader of the `agent_general_data` type field found. Raised a separate audit item — see below. |
+| **K1** cloak | **BOUND, implemented** | `FUN_00076ec8`: a usable cloaking field in either hand halves the range at which the unit is seen and spreads shots at it, with no delay. See [K1-cloak.md](findings/K1-cloak.md). |
 | **O1** bribe / rift | **NOT BOUND** | The binary's one relation-adjustment primitive `FUN_0005faf0` was walked to its roots; none touch an org funds field. Stays prior-art. |
 | **O2** cargo seize | **PARTIAL** | Org `+8` **confirmed a funds field, not relation**. Event-type → cargo mapping still unbound; there is no path from `Building::updateCargo`'s seize check into any of the four event types. `Cargo::seize` still must not be wired from it. |
 | **M1** city music | **NOT BOUND** | A real `getnextmusic` consumer was found and a call edge traced from the UFO mission-arrival handler — but `FUN_000b523c` has **~49 call sites** across menus, base screens and mission code, so that edge is indistinguishable from routine per-screen polling. Not a city-combat trigger. *(Corrected: an earlier pass in the same session read a truncated log as 2 callers and reported BOUND.)* |
@@ -70,7 +69,7 @@ R&D and implementation run of 2026-08-24. Raw verdicts in [findings/](findings/)
 | **C2** secondary objectives | **NOT BOUND — clean triple negative** | The three mechanics the extracted briefings describe are absent from the original too, so no code should be written from them. *Queen live capture:* real, but generic — research records 32/33 gate `RESEARCH_QUEENSPAWN` on the live specimen and `_AUTOPSY` on the dead one, and all 13 alien species have the identical pair with no anomaly in the Queen's row. Already implemented. No score bonus or relation change singles her out. *Sectoid rescue → Mutant alliance:* TACP's debrief screen has 9 fixed line items and no rescue/civilian field; `Sectoid` appears exactly once in the whole binary — the briefing prose itself. All four direct writers of UFO2P's org-relation matrix examined (going beyond O1's earlier caller-walk, and finding a previously-unexamined organisation-founding event); none is reachable from a tactical battle result. *Evacuation phase:* no countdown, timer or self-destruct text anywhere in TACP. The `units will be lost if left in combat zone` string was traced through its pointer-table slot to its resolver, and its own neighbours in the packed pool are `Abort mission?` / `Yes` / `No` — it is the standard abort-mission dialog, matching OpenApoc's existing `winnerHasRetreated` retreat, not a scripted post-disable timer. |
 | **C2** mushrooms / briefings | **IMPLEMENTED** | Objective *mechanic* already worked. The residual — ten unextracted TACP briefings — is now extracted and shown pre-battle. Offsets read from the binary rather than trusted, both CRC32s matched, and the −0x2200 4-build slide was **measured byte-for-byte**, not assumed. |
 | **U1(a)** mission counter | **IMPLEMENTED — with named deviations** | `advanceMissionCounterOnArrival` wired into `AttackBuilding`'s per-arrival re-entry, with the incursion spawn sites passing the extracted `+0x1B`. Four parity deviations declared rather than hidden — see below. **Second pass:** the original three tests drove `advanceMissionCounterOnArrival()` directly and left the *call site* in `VehicleMission::start()` untested — deleting that one line failed nothing. `ufo_mission_counter_decrements_from_mission_start` now drives the real `start()` on a UFO placed in the extracted `CITYMAP_HUMAN`, and was verified red with the call site removed. |
-| **A2 · A4** test seams | **CLOSED — the first attempt had locked nothing** | Both rows shipped tests that could not fail: A2 asserted local constants against themselves because `getPsiCost()` had internal linkage from a namespace-scope `static` declaration in a header (a latent undefined-reference for any caller, independent of the test), and A4 froze local copies of `cth*damage/time` and of the AOE friendly-fire rule. Four functions promoted to public statics (`BattleUnit::getPsiCost`/`getPsiAttackChance`, `UnitAIVanilla::attackPriority`/`blastDamageContribution`/`aoeIsWorthThrowing`), following `TacticalAIVanilla::retreatChancePercent()`. All three locks verified red by mutation. |
+| **A2 · A4** test seams | **CLOSED — the first attempt had locked nothing** | Both rows shipped tests that could not fail: A2 asserted local constants against themselves because `getPsiCost()` had internal linkage from a namespace-scope `static` declaration in a header (a latent undefined-reference for any caller, independent of the test), and A4 froze local copies of `cth*damage/time` and of the AOE friendly-fire rule. Four functions promoted to public statics (`BattleUnit::getPsiCost`/`getPsiAttackChance`, `UnitAIVanilla::attackPriority`/`blastDamageContribution`/`aoeIsWorthThrowing`), following `TacticalAIVanilla::withdrawChance()`. All three locks verified red by mutation. |
 
 **Two honesty notes carried from the implementations, neither a blocker:**
 
@@ -226,7 +225,7 @@ mission counter from base exposure) and two Class C items come from
 | Class | Items | IDs |
 |---|---|---|
 | **A — implementable now** | 4 | A1 multi-tile units · A2 psionics parity · A3 TU-reservation parity · A4 attack-priority parity |
-| **B — blocked on RE** | 15 | B1 cover · B2 evasive · B3 wounded penalty · B4 wounded medkit · B5 enzyme · F1 fire remainder · K1 cloak · G1 dead gadgets · V1 vehicle dodge · V2 ground engagement · O1 bribe/rift · O2 cargo seize · M1 city music · U1 mission counter · U2 base exposure |
+| **B — blocked on RE** | 15 | B1 cover · B2 evasive · B3 wounded penalty · B4 wounded medkit · B5 enzyme · F1 fire remainder · G1 dead gadgets · V1 vehicle dodge · V2 ground engagement · O1 bribe/rift · O2 cargo seize · M1 city music · U1 mission counter · U2 base exposure |
 | **C — no evidence** | 4 | C1 umbilical · C2 mushroom feedback · C3 late bombing · C4 Apocalypse attack |
 
 Class B dominates, and that is the honest shape of the remaining work: **this is a reverse-
@@ -369,55 +368,11 @@ bounds 1 and 2; and the "exactly one draw tile, inside the block" invariant is s
 Per §0 that is not a lock test, so it was not committed. This row stays **UNVERIFIED**, and the
 above is why.
 
-### A2 · Psionics timing parity
+### A2 · Psionics
 
-*Gap matrix: "implemented (parity unverified), medium."*
-
-The numbers are already recovered — in prior-art, not the binary — and are implemented. What is
-missing is anything that **holds them in place**. `TICKS_PER_PSI_CHECK = TICKS_PER_SECOND / 2`
-([battleunit.h:41](../../game/state/battle/battleunit.h#L41)) is exactly the kind of constant that
-a later TPS refactor silently breaks.
-
-From [psionics.txt](../../tools/extractors/docs/psionics.txt), applied each half-second:
-
-| Attack | Initial cost | Upkeep / sec |
-|---|---|---|
-| Control | 32 | 8 |
-| Panic | 10 | 4 |
-| Stun | 16 | 10 |
-| Probe | 8 | 6 |
-| *(regen)* | — | +1 |
-
-**Steps**
-
-1. Write the lock test below and confirm it passes today — this is the rare case where a passing
-   test is the deliverable, because it is a **freeze**, not a fix.
-2. Assert against the `psionics.txt` values by name, with the file cited in a comment, so a future
-   editor sees the provenance.
-3. Add an assertion that `TICKS_PER_PSI_CHECK * 2 == TICKS_PER_SECOND`, so the half-second cadence
-   fails loudly under a TPS change rather than drifting.
-
-**Lock test** — `tests/test_psionics.cpp`: `psi_costs_match_prior_art`,
-`psi_upkeep_per_second`, `psi_regen_one_per_second`, `psi_check_cadence_is_half_second`.
-
-**Do not** change any of these numbers to "feel better". They are prior-art, marked as such; the
-test's job is to make a future change deliberate.
-
-**Closed — with a correction to the first attempt.** The first version of `psi_costs_match_prior_art`
-asserted local constants against themselves and could never fail, because `getPsiCost()` was
-declared `static` at namespace scope in `battleunit.h`. That gives internal linkage in every
-translation unit that sees the header while the only definition lives in `battleunit.cpp`, so the
-test could not call it — and neither could anything else, making the declaration a latent
-undefined-reference independent of the test. `getPsiCost()` and its sibling `getPsiAttackChance()`
-are now public statics on `BattleUnit`, following `TacticalAIVanilla::retreatChancePercent()`, and
-the test drives the real cost table across both the attack and upkeep columns. Verified red by
-changing Stun's initial cost from 16 to 17.
-
-One divergence is deliberately locked to the code rather than to `psionics.txt`: Panic upkeep is
-`3` per half-second check (6/sec) where the document implies `2` (4/sec). Control, Stun and Probe
-all match exactly and so do all four initial costs, which makes a transcription slip likelier than
-the document being wrong — but that is an inference, and TACP has not been asked. See
-[findings/A2-psi-panic-upkeep-divergence.md](findings/A2-psi-panic-upkeep-divergence.md).
+*Done.* Costs, effects, chances and timing come from TACP:
+[findings/A2-psi-panic-upkeep-divergence.md](findings/A2-psi-panic-upkeep-divergence.md). Tests:
+`test_psionics` and `psionic_attacks`, `psionic_defence` in `test_battle_original_rules`.
 
 ### A3 · TU reservation parity
 
@@ -458,7 +413,7 @@ nothing, since editing `unitaivanilla.cpp` left the test green.
 
 The three primitives that arithmetic is made of are now public statics on `UnitAIVanilla` —
 `attackPriority()`, `blastDamageContribution()` and `aoeIsWorthThrowing()` — called from the same
-two private methods as before, again following `TacticalAIVanilla::retreatChancePercent()`.
+two private methods as before, again following `TacticalAIVanilla::withdrawChance()`.
 `aoeIsWorthThrowing()` is written as `!(net < 0.0f)` rather than `net >= 0.0f` so a NaN net keeps
 the original's "don't veto" outcome instead of silently flipping it. Verified red by dropping the
 hostile/friendly sign convention.
@@ -524,7 +479,7 @@ a tile good cover*.
    `AIMovement` + `AIAction` pair; do not fold it into the movement.
 
 **Lock test** — extend [tests/test_tactical_ai_retreat.cpp](../../tests/test_tactical_ai_retreat.cpp),
-whose current lock is *"retreat + panic run only"*:
+whose current lock is *"withdrawal chance + panic run only"*:
 
 - `cautious_unit_takes_cover` — a Cautious unit under fire with a scoring tile available returns a
   non-null movement toward it.
@@ -598,107 +553,29 @@ Depends on **both** B1 (cover) and B3 (knowing a unit is impaired). The AI has n
 
 **Lock test** — `wounded_ai_heals_in_cover` in `tests/test_battle_use_item.cpp`.
 
-### B5 · Entropy Enzyme
+### B5 · Entropy Enzyme and F1 · Fire, smoke and gas
 
-*Gap matrix: missing (prior-art only), **high**. [next-implementation.md](next-implementation.md)
-item 2.*
+*Done.* The rules are in rows "Entropy Enzyme" and "Fire, smoke and gas" of
+[04-engine-fidelity.md](../superhuman-plan/04-engine-fidelity.md). Enzyme is not a hazard: it is unit
+byte `+0x25A`, set at VA `0x5DE8F` and worked off by `FUN_000220AC` every 6 ticks.
 
-**Evidence.** TACP strings `Entropy Enzyme`, RAW path `GASEXPLS`.
-[version01readme.txt](../../tools/extractors/docs/version01readme.txt) lists enzyme as an
-approximation.
+Hazards are one byte per tile at `0x1D3738`, a type in the top two bits (0 smoke, 1 anti-alien gas,
+2 fire, 3 stun gas) and a value in the rest. All addresses are VAs in the ISO `TACP.EXE` v1.0.
 
-**Current behaviour — both constants are invented.**
+| Routine | What it does |
+| --- | --- |
+| `0x7ABA0` | Fire and smoke placed on the map |
+| `0x7AE78`, `0x7AA20`, `0x7AA8C` | Gas spread; what floors and walls hold back |
+| `0x7B0D0`, `0x7B3DC`, table `0x293050` | Fire spread, stages and burning scenery |
+| `0x7B7F8` | Scheduler: `mapY x mapZ / 72` rows a tick, contacts every 36 ticks |
+| `0x7BD8C`, `0x7BCB8` | A unit's contact with a hazard, and burning |
+| `0xBCC97`, `0xBB456` | Turn based contact, by time units spent and left over |
+| `0x7D7C2`, `0x7DD91`, `0x7DF1A` | What gas, incendiary and explosive blasts leave |
+| `0x22410` | Smoke from Poppers, enzyme and landing scenery |
+| `0x75F4A` | Sight through smoke and gas |
 
-- `#define HAZARD_SPREAD_CHANCE 10 // out of 100` —
-  [battlehazard.h:14](../../game/state/battle/battlehazard.h#L14), directly under
-  `// FIXME: This is a MADE UP VALUE!` on [line 12](../../game/state/battle/battlehazard.h#L12).
-  Consumed at [battlehazard.cpp:396](../../game/state/battle/battlehazard.cpp#L396) and
-  [:425](../../game/state/battle/battlehazard.cpp#L425).
-- `TICKS_PER_ENZYME_EFFECT`: resolved. Enzyme is not a hazard. It is unit byte `+0x25A`, set at VA
-  `0x5DE8F` and worked off by `FUN_000220AC` every 6 ticks.
-
-**RE steps**
-
-1. The fire work already bound a large part of this subsystem — `FUN_0007c110` (item resist),
-   `FUN_0007ad94` (type-2 overlay decode), `FUN_0007ae18` (27-byte power lookup),
-   `FUN_0007b3dc` (stage/extinction). **Enzyme almost certainly shares the hazard tick.** Start by
-   checking whether enzyme is a *type* on the same structure rather than a separate system.
-2. The unbound generic path is `FUN_0001eee8` / `FUN_0007b0d0` (placement / spread RNG). Bind those
-   and `HAZARD_SPREAD_CHANCE` disappears as a concept — spread becomes a recovered neighbour
-   selection, not a flat percentage.
-3. Enzyme's distinguishing behaviour is armour damage. Look for a reader of the armour value on the
-   hazard-contact path, separate from the health path.
-
-**Implementation, once bound**
-
-1. Delete `HAZARD_SPREAD_CHANCE` outright. Do not retune it.
-2. Route generic hazards through the recovered placement/spread functions, as fire already is via
-   `Battle::updateFireScheduler`.
-
-**Lock test** — extend [tests/test_battle_hazard.cpp](../../tests/test_battle_hazard.cpp)
-(existing locks: `fire_hazard_item_resist`, `fire_overlay_power_progression`,
-`fire_overlay_terrain_threshold`, `fire_scheduler_state_machine`) with `enzyme_armour_damage`,
-`enzyme_tick_cadence`, `hazard_spread_uses_recovered_rng`.
-
-**Do not** tune `HAZARD_SPREAD_CHANCE` to a nicer number. It is not a parameter; it is a placeholder
-that should cease to exist.
-
-### F1 · Fire — the remaining unbound quarter
-
-*Gap matrix: **partial**, high. [next-implementation.md](next-implementation.md) item 2.*
-
-Most of fire is bound and is some of the best work in the tree —
-`Battle::updateFireScheduler` implements real-time `FUN_0007b7f8` (one vanilla iteration per four
-OpenApoc ticks; `(mapY × mapZ) / 0x48` complete X rows via persistent Y/Z cursors; then
-check/reset/run/increment the `0x24` item-contact counter), and turn-based round wrap runs
-`FUN_000b8c50`'s 400-iteration batch with item contacts and no unit contacts.
-
-**Still unbound:** unit fire intensity · generic placement/spread RNG (`FUN_0001eee8` /
-`FUN_0007b0d0`) · `HAZARD_SPREAD_CHANCE` (shared with B5) · `ttl` and AOE expansion ticks.
-
-**RE steps**
-
-1. Unit intensity — find the reader of the per-unit fire value distinct from
-   `TICKS_PER_FIRE_EFFECT` ([battleunit.h:46](../../game/state/battle/battleunit.h#L46)).
-2. Neighbour selection — `FUN_0007b0d0` is the target. Capture the neighbour ordering and the RNG
-   call, then confirm `FUN_0001eee8` is the generic placement entry.
-3. `unused01` at catalog `+0xF` allocates a **type-4 doodad** on burn-out
-   (`FUN_000598d4` @ file `0xB4378` → `FUN_00058e84` @ `0xB3928`). It is a **visual slot with no
-   damage reader** — do not wire damage from it.
-
-**Do not** invent placement seed 10, map `age`/`power`, or an `INC` cadence. Overlay `INC` is
-`FUN_0007b3dc` on the tile overlay byte at `0xF3738` and nothing else.
-
-### K1 · Personal Cloaking Field
-
-*Gap matrix: missing (prior-art only), **high**.*
-
-**Current behaviour.** `CLOAK_TICKS_REQUIRED_UNIT = TICKS_PER_SECOND * 2`
-([battleunit.h:64](../../game/state/battle/battleunit.h#L64)) — the comment cites *"Yataka Shimaoka
-on forums"*, i.e. **community folklore, not the binary**. The accumulator is at
-[battleunit.cpp:2114](../../game/state/battle/battleunit.cpp#L2114): it increments while a
-`CloakingField` is in either hand and resets to zero otherwise.
-`BattleUnit::useItem` returns `false` for `Type::CloakingField`
-([battleunit.cpp:5144](../../game/state/battle/battleunit.cpp#L5144)) — the item is passive.
-
-**Blocker.** Cloak tick thresholds unbound. TACP type `0x0a` is extracted; the *timing* is not.
-
-**RE steps**
-
-1. Xref `Personal Cloaking Field` in TACP. Note the gap matrix already records this string as
-   having **empty bound function xrefs** — expect to work from the equipment type instead.
-2. Find readers of equipment type `0x0a` on the unit-update path. The target is the comparison
-   against an accumulator — the original's equivalent of `CLOAK_TICKS_REQUIRED_UNIT`.
-3. Capture both edges: how long inaction takes to *gain* concealment, and what *breaks* it.
-   OpenApoc currently breaks it only on unequip; the original very likely breaks it on firing.
-
-**Implementation, once bound**
-
-1. Replace the constant, and delete the forum attribution comment.
-2. If firing breaks cloak, reset the accumulator in the fire path, not in `updateStateAndStats`.
-
-**Lock test** — `tests/test_battle_cloak.cpp`: `cloak_engages_after_recovered_delay`,
-`cloak_breaks_on_fire`, `cloak_resets_on_unequip`.
+`unused01` at catalog `+0xF` allocates a **type-4 doodad** on burn-out (`FUN_000598d4` @ file
+`0xB4378`). It is a visual slot with no damage reader, so do not wire damage from it.
 
 ### G1 · Dead gadgets — MultiTracker, Vortex Analyzer, Disruptor Shield
 
@@ -894,7 +771,6 @@ Dependency-ordered, not value-ordered. Value is in the notes.
 | 3 | **B1 cover metric** | B | **Highest value in the guide.** Gates B2 and B4, and re-tunes every tactical difficulty judgement. Do this before any balance work. |
 | 4 | B5 + F1 hazard RNG | B | One binding session closes both; deletes `HAZARD_SPREAD_CHANCE`. |
 | 5 | A1 multi-tile units | A | Self-contained engine work, no binding. Good parallel task. |
-| 6 | K1 cloak | B | Small, isolated, replaces a forum-sourced constant. |
 | 7 | B3 → B4 wounded | B | B4 needs B1 and B3. |
 | 8 | U1, U2, O1, O2, G1, M1, V1 | B | Long-tail bindings; several may end as recorded negative results. |
 | 9 | C1, C3, C4 | C | Confirmed absent from both binaries — close them. **C2 is no longer Class C**; it moves into the Class B queue with a real TACP string behind it. |

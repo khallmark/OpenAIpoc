@@ -26,9 +26,9 @@ Code that carries a row, by role: the **loop** (`tools/oa_victory.py`, `tools/oa
 | EC-33 to EC-38: score bands, Government relation check | B, D3: read the funding screen before the ack (H-26); score from ScoreScreen totals (H-37) | SCORE-C1, SCORE-C6, F02+F05, F11b | BM-3 by cause |
 | EC-30 to EC-32: paying the Government or a supplier back, settlement offers | B: read organisation and price, then answer (H-5) | F15b, F17 | BM-3; offers read and accepted (log) |
 | EC-6 to EC-10: soldiers, technicians, beds first | F2: hire into a named base, best applicant, bed check (H-16, H-17) | RR-09+RR-10+F-M12 | soldiers and busy labs per day (timeline) |
-| EC-11, EC-12: base 2 at its milestone, never Day 1 | B: purchase switched off (H-2). F2: select base, stage garrison, buy, confirm presence, build, hire | BD08, BD14a+BD16, BD04+TD10+TD8+TD9, BD13 | BM-12, BM-6 (06 experiment 2) |
+| EC-11, EC-12: base 2 at its milestone, never Day 1 | B: purchase switched off (H-2). F2: select base, stage garrison, buy, confirm presence, build, hire | BD08, BD14a+BD16, BD04+TD10, BD13 | BM-12, BM-6 (06 experiment 2) |
 | Starting-base planner (declared arm of 01, no rule number) | not built: no runner sets `OpenApoc.NewFeature.ChooseStartingBaseLocation` or `CustomStartingBaseLayout` (both default off), and `new_game` cannot answer their screens; A2 records engine argv so such a run cannot be mixed in | none | BM-9 with argv |
-| EC-13 to EC-15: garrison after dilution, two Security Stations, never empty | D: garrison reserved before a squad is picked (H-13); loaded weapons counted, not weapons (H-15). F2 for base 2 | BD04+TD10+TD8+TD9, BD03, BD14a+BD16 | BM-10, BM-7, BM-6 |
+| EC-13 to EC-15: garrison after dilution, two Security Stations, never empty | D: garrison reserved before a squad is picked (H-13); loaded weapons counted, not weapons (H-15). F2 for base 2 | BD04+TD10, BD03, BD14a+BD16 | BM-10, BM-7, BM-6 |
 | EC-16, EC-18, EC-19, EC-21 to EC-23: Cult of Sirius raids (pillar) | F1: raid a named temple with RAID, cargo craft, loot read and sold (H-20); window read from the Cult's displayed infiltration | NA-WEAR, T10, F-M1+F-M2+F-M3; RAID-UNITS | BM-19, BM-18; probe fact sheet |
 | EC-17, EC-20: score cap and raid pace | F1: tactical score read from ScoreScreen before and after each raid | none | BM-19; tactical score per raid (probe) |
 | EC-24: never raid a sponsor or supplier | F1: the raid verb takes a temple by name and nothing else | F11 | relation labels of the eight (log) |
@@ -61,7 +61,7 @@ Code that carries a row, by role: the **loop** (`tools/oa_victory.py`, `tools/oa
 | ML-17, ML-18: lethal kit; armour judged by remaining value | B: purchases commit and are verified after delivery (H-1, H-8). Reading armour value on the equip screen is not built | NA-WEAR | BM-10, BM-11 |
 | ML-19 to ML-21: one sortie a day, real time with pause, target order | tactical module `tools/oa_ai.py`; pause on contact and target order are not scheduled | none | BM-13 |
 | ML-32: aliens in an X-COM building are a sweep target | B: classify by how the battle was entered (H-9) | BD03 | BM-8 against BM-7 |
-| ML-27, ML-28, ML-30, ML-31: garrison, never empty, two stations, base 2 | as EC-11 to EC-15 above | BD04+TD10+TD8+TD9, BD03, BD14a+BD16 | BM-10, BM-12, BM-7, BM-6 |
+| ML-27, ML-28, ML-30, ML-31: garrison, never empty, two stations, base 2 | as EC-11 to EC-15 above | BD04+TD10, BD03, BD14a+BD16 | BM-10, BM-12, BM-7, BM-6 |
 | ML-29: never leave a base defence | loop: leaving is already refused for base defences; a budget expiry re-enters (H-25) | BD14a+BD16, BD14b | BM-7, BM-6 |
 | ML-10 to ML-16: air war, fire discipline, no hold-fire gate | B: hold-fire removed (H-4). Fleet choice, sortie size and rearming not scheduled (H-21) | F02+F05, F11b, SCORE-C6, F9, F7 | weekly score (timeline); no BM yet |
 | ML-23: UFO recoveries | as RS-18 to RS-25 above | RR-12, RR-13 | BM-13 |

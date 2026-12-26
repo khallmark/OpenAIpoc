@@ -275,26 +275,22 @@ void Battle::initBattle(GameState &state, bool first)
 	{
 		aiBlock.beginTurnRoutine(state, o);
 	}
-	// leadership
-	for (auto &o : participants)
-	{
-		refreshLeadershipBonus(o);
-	}
-	// Let pre-placed fires spawn smokes
-	StateRef<DamageType> dt = {&state, "DAMAGETYPE_INCENDIARY"};
-	std::list<sp<BattleHazard>> fires;
+	// TACP.EXE v1.0 0x7ABA0: smoke placed on the map starts next to its marker, not on it
+	std::vector<sp<BattleHazard>> smokes;
 	for (auto &h : hazards)
 	{
-		if (h->damageType == dt)
+		if (h->isSmoke())
 		{
-			fires.push_back(h);
+			smokes.push_back(h);
 		}
 	}
-	for (auto &f : fires)
+	for (auto &h : smokes)
 	{
-		f->grow(state);
-		f->grow(state);
-		f->grow(state);
+		const auto type = h->damageType;
+		const Vec3<int> marker = h->position;
+		removeHazard(state, h);
+		spreadGas(state, type, marker, BattleHazard::MAX_VALUE);
+		spreadGas(state, type, marker, BattleHazard::MAX_VALUE);
 	}
 	// Update units (uses TB function as that's the only thing that needs update)
 	for (auto &u : units)
@@ -1366,7 +1362,6 @@ sp<BattleUnit> Battle::placeUnit(GameState &state, StateRef<Agent> agent)
 	unit->strategyImages = state.battle_common_image_list->strategyImages;
 	unit->genericHitSounds = state.battle_common_sample_list->genericHitSounds;
 	unit->squadNumber = -1;
-	unit->cloakTicksAccumulated = CLOAK_TICKS_REQUIRED_UNIT;
 	unit->initCryTimer(state);
 	unit->position = {-1.0, -1.0, -1.0};
 	units[id] = unit;
@@ -1428,79 +1423,200 @@ sp<BattleItem> Battle::placeItem(GameState &state, sp<AEquipment> item, Vec3<flo
 	return bitem;
 }
 
-sp<BattleHazard> Battle::placeHazard(GameState &state, StateRef<Organisation> owner,
-                                     StateRef<BattleUnit> unit, StateRef<DamageType> type,
-                                     Vec3<int> position, int ttl, int power,
-                                     int initialAgeTTLDivizor, bool delayVisibility)
+sp<BattleHazard> Battle::getHazard(Vec3<int> position) const
 {
-	bool fire = type->hazardType->fire;
-	auto hazard = mksp<BattleHazard>(state, type, delayVisibility);
-	hazard->ownerOrganisation = owner;
-	hazard->ownerUnit = unit;
-	hazard->position = position;
-	hazard->position += Vec3<float>{0.5f, 0.5f, 0.5f};
-	if (fire)
+	// The map does not exist yet while it is being generated
+	if (!map)
 	{
-		// lifetime means nothing for fire
-		hazard->lifetime = 0;
-		// age means how "powerful" the fire is, where 10 is most powerful and 110 is almost dead
-		hazard->age = 100 - ttl * 6;
-		// Fire is growing, when fading this will be negative
-		hazard->power = randBoundsInclusive(state.rng, 1, 2);
+		return nullptr;
+	}
+	for (auto &obj : map->getTile(position)->ownedObjects)
+	{
+		if (obj->getType() == TileObject::Type::Hazard)
+		{
+			return std::static_pointer_cast<TileObjectBattleHazard>(obj)->getHazard();
+		}
+	}
+	return nullptr;
+}
+
+int Battle::getSmoke(Vec3<int> position) const
+{
+	auto hazard = getHazard(position);
+	return hazard && hazard->isSmoke() ? hazard->value : 0;
+}
+
+sp<BattleHazard> Battle::placeHazard(GameState &state, StateRef<DamageType> type,
+                                     Vec3<int> position, int value, bool delayVisibility)
+{
+	auto hazard = getHazard(position);
+	if (hazard && (value <= 0 || hazard->damageType != type))
+	{
+		removeHazard(state, hazard);
+		hazard = nullptr;
+	}
+	if (value <= 0)
+	{
+		return nullptr;
+	}
+	const bool added = !hazard;
+	if (added)
+	{
+		hazard = mksp<BattleHazard>(state, type, delayVisibility);
+		hazard->position = Vec3<float>{position} + Vec3<float>{0.5f, 0.5f, 0.5f};
+		hazards.insert(hazard);
+	}
+	hazard->value = std::min(value, BattleHazard::MAX_VALUE);
+	if (map)
+	{
+		if (added)
+		{
+			map->addObjectToMap(hazard);
+		}
+		hazard->updateTileVisionBlock(state);
+	}
+	return hazard;
+}
+
+void Battle::removeHazard(GameState &state, sp<BattleHazard> hazard)
+{
+	hazard->value = 0;
+	hazard->updateTileVisionBlock(state);
+	hazard->tileObject->removeFromMap();
+	hazard->tileObject.reset();
+	hazards.erase(hazard);
+}
+
+void Battle::addSmoke(GameState &state, Vec3<int> position, int amount)
+{
+	// TACP.EXE v1.0 FUN_00022410
+	auto hazard = getHazard(position);
+	if (hazard && hazard->isFire())
+	{
+		return;
+	}
+	placeHazard(state, {&state, "DAMAGETYPE_SMOKE"}, position,
+	            amount + randBoundsInclusive(state.rng, 0, 10) + getSmoke(position), false);
+}
+
+int Battle::spreadGas(GameState &state, StateRef<DamageType> type, Vec3<int> position, int density)
+{
+	// TACP.EXE v1.0 FUN_0007ae78
+	static const std::vector<Vec3<int>> directions = {{1, 0, 0},  {0, 1, 0}, {0, -1, 0},
+	                                                  {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}};
+	const auto target = position + pickRandom(state.rng, directions);
+	if (!map->tileIsValid(target))
+	{
+		return density;
+	}
+	auto existing = getHazard(target);
+	if ((existing && existing->damageType != type) ||
+	    BattleHazard::getSpreadResistance(*map, position, target, type->blockType) >= density)
+	{
+		return density;
+	}
+	// Only smoke counts what is there already. The gases overwrite it.
+	const int half = (density + getSmoke(target)) / 2;
+	placeHazard(state, type, target, half, false);
+	return half;
+}
+
+bool Battle::canFireSpreadFrom(Vec3<int> position) const
+{
+	return position.x > 0 && position.y > 0 && position.x < map->size.x - 1 &&
+	       position.y < map->size.y - 1 && position.z < map->size.z - 1;
+}
+
+// Resistance of scenery to fire. The original's record for "nothing here" cannot burn.
+static int getFireResistance(const sp<BattleMapPart> &part)
+{
+	return part ? part->type->fire_resist : 255;
+}
+
+static sp<BattleMapPart> getMapPart(const TileMap &map, Vec3<int> position, TileObject::Type type)
+{
+	for (auto &obj : map.getTile(position)->ownedObjects)
+	{
+		if (obj->getType() == type)
+		{
+			return std::static_pointer_cast<TileObjectBattleMapPart>(obj)->getOwner();
+		}
+	}
+	return nullptr;
+}
+
+void Battle::spreadFire(GameState &state, Vec3<int> position, int power)
+{
+	// TACP.EXE v1.0 FUN_0007b0d0. Fire never goes down, and only walls hold it back: it climbs
+	// through floors.
+	static const std::vector<Vec3<int>> directions = {
+	    {1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {-1, 0, 0}, {0, 0, 1}};
+	const int strength = power + randBoundsInclusive(state.rng, 0, 10);
+	const auto target = position + pickRandom(state.rng, directions);
+	auto existing = getHazard(target);
+	if (existing && existing->isFire())
+	{
+		return;
+	}
+	if (target.z == position.z &&
+	    BattleHazard::getSpreadResistance(*map, position, target, DamageType::BlockType::Fire) >=
+	        strength)
+	{
+		return;
+	}
+	const int resistance =
+	    std::min(getFireResistance(getMapPart(*map, target, TileObject::Type::Feature)),
+	             getFireResistance(getMapPart(*map, target, TileObject::Type::Ground)));
+	if (resistance < 255 && strength > resistance)
+	{
+		placeHazard(state, {&state, "DAMAGETYPE_INCENDIARY"}, target, 1, false);
+	}
+}
+
+void Battle::updateHazard(GameState &state, Vec3<int> position)
+{
+	auto hazard = getHazard(position);
+	if (!hazard)
+	{
+		return;
+	}
+	if (!hazard->isFire())
+	{
+		const auto type = hazard->damageType;
+		placeHazard(state, type, position, spreadGas(state, type, position, hazard->value));
+		return;
+	}
+	// TACP.EXE v1.0 FUN_0007b3dc
+	const int stage = hazard->value;
+	if (canFireSpreadFrom(position))
+	{
+		spreadFire(state, position, hazard->getFirePower(state));
+	}
+	hazard->value++;
+	auto feature = getMapPart(*map, position, TileObject::Type::Feature);
+	auto terrain = feature ? feature : getMapPart(*map, position, TileObject::Type::Ground);
+	const bool fireproofBlock =
+	    feature && feature->type->height == 39 && feature->type->fire_resist == 255;
+	if (hazard->getFirePower(state) == 0 || fireproofBlock)
+	{
+		removeHazard(state, hazard);
 	}
 	else
 	{
-		hazard->lifetime = ttl;
-		hazard->age = hazard->lifetime * (initialAgeTTLDivizor - 1) / initialAgeTTLDivizor;
-		hazard->power = power;
+		if (position.z < map->size.z - 1)
+		{
+			spreadGas(state, {&state, "DAMAGETYPE_SMOKE"}, position, 32);
+		}
+		// With nothing to burn, a fire still smokes once before it goes out
+		if (!terrain)
+		{
+			removeHazard(state, hazard);
+		}
 	}
-	// Remove existing hazard, ensure possible to do this, place this
-	if (map)
+	if (terrain && BattleMapPart::fireStageBurns(stage, terrain->type->fire_burn_time))
 	{
-		auto tile = map->getTile(position);
-		if (!tile)
-		{
-			return nullptr;
-		}
-		// Cannot add non-fire hazard if tile is blocked or fire hazard if nothing is there to burn
-		// at
-		if ((!fire && tile->height * 40.0f > 38.0f) || (fire && tile->height * 40.0f < 1.0f))
-		{
-			return nullptr;
-		}
-		// Clear existing hazards
-		sp<BattleHazard> existingHazard;
-		for (auto &obj : tile->ownedObjects)
-		{
-			if (obj->getType() == TileObject::Type::Hazard)
-			{
-				existingHazard = std::static_pointer_cast<TileObjectBattleHazard>(obj)->getHazard();
-			}
-		}
-		if (existingHazard)
-		{
-			// Fire cannot spread into another fire
-			if (fire && existingHazard->hazardType->fire)
-			{
-				return nullptr;
-			}
-			else
-			{
-				// Nothing can spread into a fire that's eating up a feature
-				if (existingHazard->hazardType->fire)
-				{
-					LogWarning(
-					    "Ensure we are not putting out a fire that is attached to a feature!");
-				}
-				existingHazard->dieAndRemove(state, false);
-			}
-		}
-		map->addObjectToMap(hazard);
-		hazard->updateTileVisionBlock(state);
+		terrain->die(state);
 	}
-	// Insert new hazard
-	hazards.insert(hazard);
-	return hazard;
 }
 
 sp<BattleScanner> Battle::addScanner(GameState &state, AEquipment &item)
@@ -1886,33 +2002,28 @@ void Battle::processFireSchedulerIterations(GameState &state, unsigned vanillaTi
 	    fireSchedulerContactCounter,
 	    [&](int rowY, int rowZ)
 	    {
-		    std::vector<sp<BattleHazard>> deadHazards;
-		    for (auto &hazard : hazards)
+		    for (int x = 0; x < map->size.x && !hazards.empty(); x++)
 		    {
-			    if (!hazard || BattleHazard::fireOverlayStage(hazard->fireOverlay) < 0 ||
-			        static_cast<int>(hazard->position.y) != rowY ||
-			        static_cast<int>(hazard->position.z) != rowZ)
-			    {
-				    continue;
-			    }
-			    if (hazard->advanceOriginalFireOverlay(state))
-			    {
-				    deadHazards.push_back(hazard);
-			    }
-		    }
-		    for (auto &hazard : deadHazards)
-		    {
-			    hazards.erase(hazard);
+			    updateHazard(state, {x, rowY, rowZ});
 		    }
 	    },
 	    [&]()
 	    {
-		    auto currentHazards = hazards;
-		    for (auto &hazard : currentHazards)
+		    // In turn based mode units meet hazards as they spend time units
+		    if (mode == Mode::RealTime)
 		    {
-			    if (hazard && BattleHazard::fireOverlayStage(hazard->fireOverlay) >= 0)
+			    for (auto &u : units)
 			    {
-				    hazard->applyOriginalFireItemEffect(state);
+				    u.second->applyHazardContact(state);
+			    }
+		    }
+		    const auto currentItems = items;
+		    for (auto &item : currentItems)
+		    {
+			    auto hazard = item->tileObject ? getHazard(item->position) : nullptr;
+			    if (hazard && hazard->isFire())
+			    {
+				    item->applyFireHazard(state, hazard->getFirePower(state));
 			    }
 		    }
 	    });
@@ -1954,12 +2065,9 @@ void Battle::update(GameState &state, unsigned int ticks)
 		auto d = *it++;
 		d->update(state, ticks);
 	}
-	for (auto it = this->hazards.begin(); it != this->hazards.end();)
+	for (auto &h : this->hazards)
 	{
-		if ((*it)->update(state, ticks))
-			it = hazards.erase(it);
-		else
-			++it;
+		h->update(state, ticks);
 	}
 	for (auto it = this->explosions.begin(); it != this->explosions.end();)
 	{
@@ -2088,12 +2196,13 @@ void Battle::updateTBBegin(GameState &state)
 
 void Battle::updateTBEnd(GameState &state)
 {
-	for (auto it = this->hazards.begin(); it != this->hazards.end();)
+	// TACP.EXE v1.0 0xBB456: time units left over are spent where the unit stands
+	for (auto &u : units)
 	{
-		if ((*it)->ownerOrganisation == currentActiveOrganisation && (*it)->updateTB(state))
-			it = hazards.erase(it);
-		else
-			++it;
+		if (u.second->owner == currentActiveOrganisation)
+		{
+			u.second->spendTimeInHazard(state, u.second->agent->modified_stats.time_units);
+		}
 	}
 	for (auto it = this->items.begin(); it != this->items.end();)
 	{
@@ -2393,44 +2502,6 @@ bool Battle::tryDisableBuilding()
 	return true;
 }
 
-void Battle::refreshLeadershipBonus(StateRef<Organisation> org)
-{
-	Rank highestRank = Rank::Rookie;
-	for (auto &u : units)
-	{
-		if (u.second->owner != org || u.second->isDead() || u.second->retreated)
-		{
-			continue;
-		}
-		if ((int)u.second->agent->rank > (int)highestRank)
-		{
-			highestRank = u.second->agent->rank;
-		}
-	}
-	switch (highestRank)
-	{
-		case Rank::Rookie:
-		case Rank::Squaddie:
-			leadershipBonus[org] = 0;
-			break;
-		case Rank::SquadLeader:
-			leadershipBonus[org] = 5;
-			break;
-		case Rank::Sergeant:
-			leadershipBonus[org] = 10;
-			break;
-		case Rank::Captain:
-			leadershipBonus[org] = 15;
-			break;
-		case Rank::Colonel:
-			leadershipBonus[org] = 25;
-			break;
-		case Rank::Commander:
-			leadershipBonus[org] = 50;
-			break;
-	}
-}
-
 void Battle::updateReinforcements(GameState &state, unsigned int ticks)
 {
 	if (reinforcementsInterval <= 0)
@@ -2618,7 +2689,7 @@ void Battle::queuePathfindingRefresh(Vec3<int> tile)
 }
 
 void Battle::accuracyAlgorithmBattle(GameState &state, Vec3<float> firePosition,
-                                     Vec3<float> &target, int accuracy, bool cloaked, bool thrown)
+                                     Vec3<float> &target, int accuracy, bool cloaked)
 {
 	float dispersion = 100 - accuracy;
 	// Introduce minimal dispersion?
@@ -2627,20 +2698,23 @@ void Battle::accuracyAlgorithmBattle(GameState &state, Vec3<float> firePosition,
 	if (cloaked)
 	{
 		dispersion *= dispersion;
+		// TACP 0x64960 counts whole tiles
+		const Vec3<int> from = firePosition / VELOCITY_SCALE_BATTLE;
+		const Vec3<int> to = target / VELOCITY_SCALE_BATTLE;
 		float cloakDispersion =
-		    2000.0f / (BattleUnitTileHelper::getDistanceStatic(firePosition, target) / 4.0f + 3.0f);
+		    2000.0f / (BattleUnitTileHelper::getDistanceStatic(from, to) / 2.0f + 3.0f);
 		dispersion += cloakDispersion * cloakDispersion;
 		dispersion = sqrtf(dispersion);
 	}
 
-	auto delta = (target - firePosition) * dispersion / 1000.0f;
-	if (delta.x == 0.0f && delta.y == 0.0f && delta.z == 0.0f)
+	// TACP 0x64A84 has 40 steps to a level, and the engine 20
+	const Vec3<float> toOriginal = {1.0f, 1.0f, 2.0f};
+	const auto delta = (target - firePosition) * toOriginal * dispersion / 1000.0f;
+	const float length = glm::length(delta);
+	if (length == 0.0f)
 	{
 		return;
 	}
-
-	float length_vector =
-	    1.0f / std::sqrt(delta.x * delta.x + delta.y * delta.y + delta.z * delta.z);
 
 	std::vector<float> rnd(3);
 	while (true)
@@ -2659,14 +2733,13 @@ void Battle::accuracyAlgorithmBattle(GameState &state, Vec3<float> firePosition,
 	float k2 = (2 * randBoundsInclusive(state.rng, 0, 1) - 1) * rnd[2] *
 	           std::sqrt(-2 * std::log(rnd[0]) / rnd[0]);
 
-	// Vertical misses only go down
-	auto diffVertical =
-	    Vec3<float>{length_vector * delta.x * delta.z, length_vector * delta.y * delta.z,
-	                std::min(0.0f, -length_vector * (delta.x * delta.x + delta.y * delta.y))} *
-	    k1;
-	auto diffHorizontal = Vec3<float>{-delta.y, delta.x, 0.0f} * k2;
-	auto diff = (diffVertical + diffHorizontal) *
-	            (thrown ? Vec3<float>{3.0f, 3.0f, 0.0f} : Vec3<float>{1.0f, 1.0f, 0.33f});
+	// Two directions across the line of fire: one level, one upright. Upright misses count a third.
+	const auto level = delta.x == 0.0f && delta.y == 0.0f
+	                       ? Vec3<float>{1.0f, 0.0f, 0.0f}
+	                       : glm::normalize(Vec3<float>{delta.y, -delta.x, 0.0f});
+	const auto upright = glm::cross(level, delta / length);
+	auto diff = (upright * k1 + level * k2) * length / toOriginal;
+	diff.z /= 3.0f;
 	target += diff;
 }
 
@@ -2678,14 +2751,13 @@ void Battle::beginTurn(GameState &state)
 		return;
 	}
 
-	// Cancel mind control
+	// TACP 0x8A334: probes end with each side's turn, other attacks when the round does
 	for (auto &u : units)
 	{
-		if (u.second->owner != currentActiveOrganisation)
+		if (u.second->psiStatus == PsiStatus::Probe)
 		{
-			continue;
+			u.second->stopAttackPsi(state);
 		}
-		u.second->stopAttackPsi(state);
 	}
 
 	// Update everything related to this turn

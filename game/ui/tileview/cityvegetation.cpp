@@ -229,6 +229,7 @@ void lamp(Model &m, int t)
 void Builder::vegetation()
 {
 	const auto gardenSheet = sheet(160, 240);
+	scene.prints.back().picture = Plants;
 	const int ox = gardenSheet.x, oy = gardenSheet.y;
 	int slot = 0;
 	auto foliage = [&](int t, int u, int v, int w, int h, double stem)

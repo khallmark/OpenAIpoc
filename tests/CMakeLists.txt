@@ -107,7 +107,9 @@ add_openapoc_test(test_diplomacy)
 add_openapoc_test(test_research)
 add_openapoc_test(test_agent_mission)
 add_openapoc_test(test_vehicle_mission)
-add_openapoc_test(test_battle_hazard)
+add_openapoc_test(test_battle_hazard ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_battle_use_item)
 add_openapoc_test(test_game_end)
 add_openapoc_test(test_harness)
@@ -184,6 +186,9 @@ add_openapoc_test(test_battle_disruptor_shield ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_city_turbo ARGS
+		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
+		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
+add_openapoc_test(test_city_timing ARGS
 		${CMAKE_SOURCE_DIR}/data/mods/base/data/submods/org.openapoc.base/difficulty0
 		${CMAKE_SOURCE_DIR}/data/mods/base/base_gamestate)
 add_openapoc_test(test_battle_original_rules ARGS

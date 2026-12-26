@@ -127,19 +127,7 @@ int AEquipment::getAccuracy(BodyState bodyState, MovementState movementState,
 		accuracy = agent->modified_stats.accuracy;
 	}
 
-	if (thrown)
-	{
-		return (int)accuracy;
-		// Throwing accuracy is unaffected by movement, stance or mode of fire
-	}
-
-	StateRef<AEquipmentType> payload = getPayloadType();
-	if (!payload)
-	{
-		payload = *type->ammo_types.begin();
-	}
-
-	if (this->type->type != AEquipmentType::Type::Weapon)
+	if (!thrown && this->type->type != AEquipmentType::Type::Weapon)
 	{
 		LogError("getAccuracy (non-thrown) called on non-weapon");
 		return 0;
@@ -150,8 +138,16 @@ int AEquipment::getAccuracy(BodyState bodyState, MovementState movementState,
 	// Take agent and weapon's accuracy
 
 	auto agentAccuracy = accuracy;
-	auto payloadAccuracy =
-	    type->type == AEquipmentType::Type::Weapon ? (float)payload->accuracy : 100.0f;
+	auto payloadAccuracy = 100.0f;
+	if (!thrown)
+	{
+		StateRef<AEquipmentType> payload = getPayloadType();
+		if (!payload)
+		{
+			payload = *type->ammo_types.begin();
+		}
+		payloadAccuracy = payload->accuracy;
+	}
 
 	// Calculate dispersion, the inverse of accuracy, and scale values to 0-1 for simplicity
 
@@ -162,27 +158,28 @@ int AEquipment::getAccuracy(BodyState bodyState, MovementState movementState,
 	weaponDispersion *= 0.5f;
 
 	// Firing mode: Auto increases dispersion and Aimed decreases by factors of 2
-	agentDispersion *= 0.5f * (float)fireMode;
+	// A throw is as wild as Auto (TACP 0x8100C)
+	agentDispersion *= thrown ? 2.0f : 0.5f * (float)fireMode;
 
-	// Moving affects dispersion
-	switch (movementState)
+	// Moving affects dispersion. TACP 0x646EE goes by the unit's speed: 0.8 when still and 1.25
+	// above two fifths of its best. Walking is half of that best and crawling a third.
+	if (movementState == MovementState::None)
 	{
-		case MovementState::None:
-			agentDispersion *= 0.8f;
-			break;
-		case MovementState::Running:
-			agentDispersion *= 1.25f;
-			break;
-		default:
-			agentDispersion *= 0.95f;
-			break;
+		agentDispersion *= 0.8f;
+	}
+	else if (bodyState != BodyState::Prone)
+	{
+		agentDispersion *= 1.25f;
 	}
 
 	// Body state affects dispersion
 	switch (bodyState)
 	{
 		case BodyState::Flying:
-			agentDispersion *= 1.15f;
+			if (!thrown)
+			{
+				agentDispersion *= 1.15f;
+			}
 			break;
 		case BodyState::Kneeling:
 			agentDispersion *= 0.8f;
@@ -195,37 +192,51 @@ int AEquipment::getAccuracy(BodyState bodyState, MovementState movementState,
 			break;
 	}
 
-	// Checks that apply only if weapon is in agent inventory
+	// Checks that apply only if somebody holds the item
 	float healthDispersion = 0.0f;
 	float woundDispersion = 0.0f;
 	float berserkDispersion = 0.0f;
-	if (ownerAgent)
+	float brainsuckerDispersion = 0.0f;
+	if (agent)
 	{
-		auto unit = ownerAgent->unit;
+		auto unit = agent->unit;
+		const bool inHand = equippedSlotType == EquipmentSlotType::LeftHand ||
+		                    equippedSlotType == EquipmentSlotType::RightHand;
 
+		if (thrown)
+		{
+			if (equippedSlotType == EquipmentSlotType::LeftHand)
+			{
+				agentDispersion *= 1.1f;
+			}
+		}
 		// Checks that apply only if weapon is in hand
-		if (equippedSlotType == EquipmentSlotType::LeftHand ||
-		    equippedSlotType == EquipmentSlotType::RightHand)
+		else if (inHand)
 		{
 			// Big guns have a penalty if other hand is occupied : 1.4x dispersion
 			if (type->equipscreen_size.x * type->equipscreen_size.y > 4 &&
-			    ownerAgent->getFirstItemInSlot(EquipmentSlotType::LeftHand) &&
-			    ownerAgent->getFirstItemInSlot(EquipmentSlotType::RightHand))
+			    agent->getFirstItemInSlot(EquipmentSlotType::LeftHand) &&
+			    agent->getFirstItemInSlot(EquipmentSlotType::RightHand))
 			{
 				agentDispersion *= 1.4f;
 			}
 		}
 
 		// 1.5 dispersion for every fatal wound in the arm used to hold the weapon
-		// Assume right hand if not yet holding it in hands
-		if (ownerAgent->type->inventory)
+		// Assume right hand if not yet holding it in hands, but throwing from the pack takes both
+		if (agent->type->inventory && thrown && !inHand)
+		{
+			woundDispersion = 1.5f * (float)(unit->fatalWounds[BodyPart::LeftArm] +
+			                                 unit->fatalWounds[BodyPart::RightArm]);
+		}
+		else if (agent->type->inventory)
 		{
 			woundDispersion = 1.5f * (float)(equippedSlotType == EquipmentSlotType::LeftHand
 			                                     ? unit->fatalWounds[BodyPart::LeftArm]
 			                                     : unit->fatalWounds[BodyPart::RightArm]);
 		}
 		// Wound dispersion for aliens without inventory
-		else
+		else if (!thrown)
 		{
 			int totalWounds = 0;
 			for (auto &entry : unit->fatalWounds)
@@ -236,19 +247,22 @@ int AEquipment::getAccuracy(BodyState bodyState, MovementState movementState,
 		}
 
 		// Health penalty
-		healthDispersion =
-		    (float)(ownerAgent->current_stats.health - ownerAgent->modified_stats.health) /
-		    (float)ownerAgent->modified_stats.health;
+		healthDispersion = (float)(agent->current_stats.health - agent->modified_stats.health) /
+		                   (float)agent->current_stats.health;
 
 		// Berserk penalty
 		berserkDispersion = unit->moraleState == MoraleState::Berserk ? 2.0f : 0.0f;
+
+		// TACP 0x64988: hardly possible with a brainsucker on the head
+		brainsuckerDispersion = unit->brainSucker ? 10.0f : 0.0f;
 	}
 
-	float totalDispersion =
-	    sqrtf(agentDispersion * agentDispersion + weaponDispersion * weaponDispersion +
-	          healthDispersion * healthDispersion + woundDispersion * woundDispersion +
-	          berserkDispersion * berserkDispersion);
-	return std::max(0, (int)(100.0f - totalDispersion * 100.0f));
+	float totalDispersion = sqrtf(
+	    agentDispersion * agentDispersion + weaponDispersion * weaponDispersion +
+	    healthDispersion * healthDispersion + woundDispersion * woundDispersion +
+	    berserkDispersion * berserkDispersion + brainsuckerDispersion * brainsuckerDispersion);
+	// Below 0 when the unit is berserk or its arm is wounded
+	return (int)(100.0f - totalDispersion * 100.0f);
 }
 
 int AEquipment::getWeight() const
@@ -293,8 +307,8 @@ static sp<AEquipment> getAutoreloadAmmoType(const AEquipment &weapon)
 	LogAssert(weapon.type->type == AEquipmentType::Type::Weapon);
 	LogAssert(weapon.getPayloadType() != weapon.type);
 
-	// Check if the auto-reload option is disabled
-	if (!Options::optionAutoReload.get())
+	// Check if the auto-reload option is disabled. Nobody can reload a base turret by hand.
+	if (!Options::optionAutoReload.get() && weapon.ownerAgent->type->inventory)
 	{
 		return nullptr;
 	}
@@ -454,7 +468,8 @@ void AEquipment::updateInner(GameState &state, unsigned int ticks)
 
 bool AEquipment::canBeUsed(GameState &state) const
 {
-	if (ownerAgent)
+	// A base turret can fire the gun it was built with before the player can use one
+	if (ownerAgent && ownerAgent->type->inventory)
 	{
 		return type->canBeUsed(state, ownerAgent->owner);
 	}
@@ -771,18 +786,35 @@ void AEquipment::fire(GameState &state, Vec3<float> targetPosition, StateRef<Bat
 			item->prime();
 		}
 		item->ownerUnit = ownerAgent->unit;
+		// TACP 0x62B89: the shot strays first, then the item flies to where it points
+		auto strayed = targetPosition * VELOCITY_SCALE_BATTLE;
+		Battle::accuracyAlgorithmBattle(
+		    state, unit->getMuzzleLocation() * VELOCITY_SCALE_BATTLE, strayed,
+		    getAccuracy(unit->current_body_state, unit->current_movement_state,
+		                unit->fire_aiming_mode),
+		    targetUnit && targetUnit->isCloaked());
+		const Vec3<int> aimedAt = targetPosition;
+		targetPosition = strayed / VELOCITY_SCALE_BATTLE;
 		float velocityXY = 0.0f;
 		float velocityZ = 0.0f;
-		if (!getVelocityForLaunch(*unit, targetPosition, velocityXY, velocityZ))
+		if (!state.current_battle->map->tileIsValid(targetPosition) ||
+		    !getVelocityForLaunch(*unit, targetPosition, velocityXY, velocityZ))
+		{
+			targetPosition = aimedAt;
+			velocityXY = 0.0f;
+			velocityZ = 0.0f;
+		}
+		if (velocityXY == 0.0f &&
+		    !getVelocityForLaunch(*unit, targetPosition, velocityXY, velocityZ))
 		{
 			LogError("Firing a launcher with no valid trajectory?");
 			return;
 		}
-		// Throw item (accuracy applied inside)
+		// Throw item (the thrower's accuracy is applied inside)
 
 		for (int shot_number = 0; shot_number < number_of_shots; shot_number++)
 		{
-			item->throwItem(state, targetPosition, velocityXY, velocityZ, true);
+			item->throwItem(state, targetPosition, velocityXY, velocityZ);
 			auto pod = item->ownerItem.lock();
 			pod->launcher = type.id;
 			pod->launchPosition = pod->position;
@@ -856,7 +888,7 @@ void AEquipment::fire(GameState &state, Vec3<float> targetPosition, StateRef<Bat
 }
 
 void AEquipment::throwItem(GameState &state, Vec3<int> targetPosition, float velocityXY,
-                           float velocityZ, bool launch)
+                           float velocityZ)
 {
 	auto &unit = *ownerUnit;
 	Vec3<float> position = unit.getThrownItemLocation();
@@ -866,32 +898,24 @@ void AEquipment::throwItem(GameState &state, Vec3<int> targetPosition, float vel
 		    pickRandom(state.rng, state.battle_common_sample_list->throwSounds), position);
 	}
 
-	// This will be modified by the accuracy algorithm
-	Vec3<float> targetLocationModified =
-	    Vec3<float>(targetPosition) + Vec3<float>{0.5f, 0.5f, 0.0f};
-	// This is proper target vector, stored to get difference later
-	Vec3<float> targetVector = targetLocationModified - position;
-	// Apply accuracy (if launching apply normal, narrower spread)
-	Battle::accuracyAlgorithmBattle(state, position, targetLocationModified,
+	Vec3<float> direction = {(float)targetPosition.x + 0.5f - position.x,
+	                         (float)targetPosition.y + 0.5f - position.y, 0.0f};
+	// prevent normalizing of 0 vector throwing exception
+	if (direction.x != 0.0f || direction.y != 0.0f)
+	{
+		direction = glm::normalize(direction);
+	}
+	auto velocity =
+	    (direction * velocityXY + Vec3<float>{0.0f, 0.0f, velocityZ}) * VELOCITY_SCALE_BATTLE;
+	// TACP 0x80AB6 spoils the item's speed, not the tile it was meant for
+	Battle::accuracyAlgorithmBattle(state, {0.0f, 0.0f, 0.0f}, velocity,
 	                                getAccuracy(unit.current_body_state,
 	                                            unit.current_movement_state, unit.fire_aiming_mode,
 	                                            true),
-	                                false, !launch);
-	Vec3<float> targetVectorModified = targetLocationModified - position;
-	// Calculate difference in lengths to modify velocity
-	float targetVectorDifference = glm::length(targetVectorModified) / glm::length(targetVector);
-
-	velocityXY *= targetVectorDifference;
-	velocityZ *= targetVectorDifference;
+	                                false);
 
 	auto bi = state.current_battle->placeItem(state, shared_from_this(), position);
-	// prevent normalizing of 0 vector throwing exception
-	Vec3<float> norm = {0.0f, 0.0f, 0.0f};
-	if (targetVectorModified.x != 0.0f && targetVectorModified.y != 0.0f)
-	{
-		norm = glm::normalize(Vec3<float>{targetVectorModified.x, targetVectorModified.y, 0.0f});
-	}
-	bi->velocity = (norm * velocityXY + Vec3<float>{0.0f, 0.0f, velocityZ}) * VELOCITY_SCALE_BATTLE;
+	bi->velocity = velocity;
 	bi->falling = true;
 	// 36 / (velocity length) = enough ticks to pass 1 whole tile
 	bi->ownerInvulnerableTicks =
@@ -934,19 +958,24 @@ bool AEquipment::needsReload() const
 	return type->type == AEquipmentType::Type::Weapon && ammo == 0 && !type->ammo_types.empty();
 }
 
-// Alexey Andronov: Istrebitel
-// Made up values calculated by trying several throws in game
-// This formula closely resembles results I've gotten
-// But it may be completely wrong
-float AEquipment::getMaxThrowDistance(int weight, int strength, int heightDifference)
+// TACP 0x7F110: how fast a unit can throw, in the original's voxels a tick
+int AEquipment::getThrowSpeed(int weight, int strength)
 {
-	static float max = 30.0f;
-	if (weight <= 2)
+	const int muscle = 49 * strength * strength / 25;
+	const int load = weight * weight;
+	if (load >= muscle)
 	{
-		return max;
+		return 0;
 	}
-	int mod = heightDifference > 0 ? heightDifference : heightDifference * 2;
-	return std::max(0.0f, std::min(max, (float)strength / ((float)weight - 1) - 2 + mod));
+	return (7 * strength / 160 + 16) * (muscle - load) / (128 * load + muscle);
+}
+
+// How far an item gets at that speed, at the original's gravity (TACP 0x7F230: 0.242 t x t)
+float AEquipment::getMaxThrowDistance(int weight, int strength, float height)
+{
+	const float speed = getThrowSpeed(weight, strength);
+	const float flat = speed * speed / 0.484f;
+	return sqrtf(std::max(0.0f, flat * (flat + 2.0f * 40.0f * height))) / 24.0f;
 }
 
 // Calculate starting velocity among xy and z to reach target
@@ -1012,19 +1041,14 @@ bool AEquipment::calculateNextVelocityForThrow(float distanceXY, float diffZ, fl
 	return false;
 }
 
-bool AEquipment::getVelocityForThrowLaunch(const BattleUnit *unit, const TileMap &map, int strength,
-                                           int weight, Vec3<float> startPos, Vec3<int> target,
+bool AEquipment::getVelocityForThrowLaunch(const BattleUnit *unit, const TileMap &map,
+                                           Vec3<float> startPos, Vec3<int> target,
                                            float &velocityXY, float &velocityZ)
 {
-	// Check distance to target
 	Vec3<int> pos = startPos;
 	Vec3<float> targetVectorXY = target - pos;
 	targetVectorXY = {targetVectorXY.x, targetVectorXY.y, 0.0f};
 	float distance = glm::length(targetVectorXY);
-	if (distance >= getMaxThrowDistance(weight, strength, pos.z - target.z))
-	{
-		return false;
-	}
 
 	// Calculate trajectory
 	bool valid = true;
@@ -1040,6 +1064,14 @@ bool AEquipment::getVelocityForThrowLaunch(const BattleUnit *unit, const TileMap
 	}
 	return valid;
 }
+
+bool AEquipment::isWithinThrow(int strength, Vec3<float> startPos, Vec3<int> target) const
+{
+	const Vec2<int> across = {target.x - (int)startPos.x, target.y - (int)startPos.y};
+	return glm::length(Vec2<float>(across)) <
+	       getMaxThrowDistance(getWeight(), strength, startPos.z - target.z);
+}
+
 bool AEquipment::getCanThrow(const TileMap &map, int strength, Vec3<float> startPos,
                              Vec3<int> target)
 {
@@ -1051,8 +1083,8 @@ bool AEquipment::getCanThrow(const TileMap &map, int strength, Vec3<float> start
 bool AEquipment::getVelocityForThrow(const TileMap &map, int strength, Vec3<float> startPos,
                                      Vec3<int> target, float &velocityXY, float &velocityZ) const
 {
-	return getVelocityForThrowLaunch(nullptr, map, strength, getWeight(), startPos, target,
-	                                 velocityXY, velocityZ);
+	return isWithinThrow(strength, startPos, target) &&
+	       getVelocityForThrowLaunch(nullptr, map, startPos, target, velocityXY, velocityZ);
 }
 
 bool AEquipment::getCanThrow(const BattleUnit &unit, Vec3<int> target)
@@ -1065,9 +1097,29 @@ bool AEquipment::getCanThrow(const BattleUnit &unit, Vec3<int> target)
 bool AEquipment::getVelocityForThrow(const BattleUnit &unit, Vec3<int> target, float &velocityXY,
                                      float &velocityZ) const
 {
-	return getVelocityForThrowLaunch(&unit, unit.tileObject->map,
-	                                 unit.agent->modified_stats.strength, getWeight(),
-	                                 unit.getThrownItemLocation(), target, velocityXY, velocityZ);
+	// TACP 0x7F110: the left hand is weaker, and so is a wounded arm. Throwing from the pack takes
+	// one good arm.
+	int strength = unit.agent->modified_stats.strength;
+	const bool leftHand = equippedSlotType == EquipmentSlotType::LeftHand;
+	const bool rightHand = equippedSlotType == EquipmentSlotType::RightHand;
+	if (leftHand)
+	{
+		strength = strength * 9 / 10;
+	}
+	auto isWounded = [&unit](BodyPart arm)
+	{
+		const auto wounds = unit.fatalWounds.find(arm);
+		return wounds != unit.fatalWounds.end() && wounds->second > 0;
+	};
+	if (unit.agent->type->inventory && (leftHand || isWounded(BodyPart::RightArm)) &&
+	    (rightHand || isWounded(BodyPart::LeftArm)))
+	{
+		strength /= 4;
+	}
+	const auto startPos = unit.getThrownItemLocation();
+	return isWithinThrow(strength, startPos, target) &&
+	       getVelocityForThrowLaunch(&unit, unit.tileObject->map, startPos, target, velocityXY,
+	                                 velocityZ);
 }
 
 bool AEquipment::getVelocityForLaunch(const BattleUnit &unit, Vec3<int> target, float &velocityXY,
@@ -1080,9 +1132,8 @@ bool AEquipment::getVelocityForLaunch(const BattleUnit &unit, Vec3<int> target, 
 	// speed
 	velocityXY =
 	    (float)getPayloadType()->speed * PROJECTILE_VELOCITY_MULTIPLIER / VELOCITY_SCALE_BATTLE.x;
-	return getVelocityForThrowLaunch(&unit, unit.tileObject->map,
-	                                 unit.agent->modified_stats.strength, payloadType->weight,
-	                                 unit.getThrownItemLocation(), target, velocityXY, velocityZ);
+	return getVelocityForThrowLaunch(&unit, unit.tileObject->map, unit.getThrownItemLocation(),
+	                                 target, velocityXY, velocityZ);
 }
 
 sp<Image> AEquipment::getEquipmentArmorImage() const { return this->type->body_sprite; }

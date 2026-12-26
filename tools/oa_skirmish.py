@@ -55,6 +55,7 @@ ALIEN_SLIDERS = {
     "multiworm": "NUM_MULTIWORM_SLIDER",
     "popper": "NUM_POPPER_SLIDER",
     "psimorph": "NUM_PSI_SLIDER",
+    "queenspawn": "QUEENSPAWN",       # a checkbox: there is one or none
     "skeletoid": "NUM_SKEL_SLIDER",
     "spitter": "NUM_SPITTER_SLIDER",
 }
@@ -237,9 +238,10 @@ def fight_skirmish(d: Driver, aliens: dict, real_time: bool = True,
 
     try:
         d.h.control("DEFAULT_ALIENS", "set", "false")
-        d.h.control("QUEENSPAWN", "set", "false")
         for name, slider in ALIEN_SLIDERS.items():
-            d.h.control(slider, "set", str(aliens.get(name, 0)))
+            count = aliens.get(name, 0)
+            d.h.control(slider, "set", str(count) if name != "queenspawn"
+                        else "true" if count else "false")
     except HarnessError as exc:
         return setup_failure(d, f"alien_force_rejected: {exc}")
 
