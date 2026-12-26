@@ -109,7 +109,7 @@ void Builder::roads()
 	{
 		const int t = tile(p);
 		const bool hill = t >= 60 && t <= 71;
-		if (!hill && (t < 14 || t > 55) && (t < 178 || t > 194) && (t < 937 || t > 940) &&
+		if (!hill && (t < 14 || t > 59) && (t < 178 || t > 194) && (t < 937 || t > 940) &&
 		    (t < 947 || t > 951) && (t < 953 || t > 956))
 			continue;
 		const auto name = "scenery-" + std::to_string(t);
