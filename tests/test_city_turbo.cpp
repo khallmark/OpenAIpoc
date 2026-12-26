@@ -24,12 +24,32 @@
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/shared/organisation.h"
 #include "game/state/tilemap/tilemap.h"
+#include <algorithm>
 #include <iostream>
 
 using namespace OpenApoc;
 
 namespace
 {
+
+sp<GameState> newGame(const UString &common, const UString &gamestate)
+{
+	auto state = mksp<GameState>();
+	if (!state->loadGame(common))
+	{
+		LogError("Failed to load common gamestate");
+		return nullptr;
+	}
+	if (!state->loadGame(gamestate))
+	{
+		LogError("Failed to load supplied gamestate");
+		return nullptr;
+	}
+	state->startGame();
+	state->initState();
+	state->fillPlayerStartingProperty();
+	return state;
+}
 
 // Clears every vehicle's mission list and any in-flight projectiles, so each
 // scenario below starts from a known-clean canTurbo()==true baseline and only the
@@ -299,6 +319,60 @@ bool test_stale_attack_vehicle_mission_does_not_block(sp<GameState> state)
 	return ok;
 }
 
+// The calendar launches an incursion at the end of a turbo step, and its craft come through the
+// gate a moment later. Turbo must stop there, or the next step plays the whole visit unseen.
+// Needs a new game: the craft of the scenarios above would block turbo by themselves.
+bool test_incursion_stops_turbo(sp<GameState> state)
+{
+	if (!expectCanTurbo(*state, true, "baseline-before-incursion"))
+		return false;
+
+	const auto visitors = [&](bool onMap)
+	{
+		return std::count_if(state->vehicles.begin(), state->vehicles.end(),
+		                     [&](const auto &v)
+		                     {
+			                     return v.second->owner == state->getAliens() &&
+			                            v.second->city == state->current_city &&
+			                            (v.second->tileObject != nullptr) == onMap;
+		                     });
+	};
+	state->nextInvasion = state->gameTime.getTicks();
+	state->updateTurbo();
+	if (visitors(false) == 0 || visitors(true) != 0)
+	{
+		LogError("expected an incursion waiting at the gate");
+		return false;
+	}
+	if (!expectCanTurbo(*state, false, "incursion-between-dimensions"))
+		return false;
+
+	bool seen = false;
+	for (unsigned tick = 0; tick < 2 * TURBO_TICKS && visitors(true) + visitors(false) > 0; tick++)
+	{
+		state->update(1);
+		seen |= visitors(true) > 0;
+	}
+	if (!seen || visitors(true) + visitors(false) > 0)
+	{
+		LogError("expected the incursion to cross the city and leave");
+		return false;
+	}
+	bool ok = expectCanTurbo(*state, true, "incursion-gone-home");
+
+	// A craft on its way into the other city is nobody's business here.
+	for (auto &v : state->vehicles)
+	{
+		if (v.second->owner == state->getAliens())
+		{
+			v.second->betweenDimensions = true;
+			v.second->setMission(*state,
+			                     VehicleMission::arriveFromDimensionGate(*state, *v.second, 1));
+		}
+	}
+	return ok && expectCanTurbo(*state, true, "arriving-in-the-alien-dimension");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -322,21 +396,12 @@ int main(int argc, char **argv)
 
 	Framework fw("OpenApoc", false);
 
-	auto state = mksp<GameState>();
-	if (!state->loadGame(common_name))
+	auto state = newGame(common_name, gamestate_name);
+	auto incursionState = newGame(common_name, gamestate_name);
+	if (!state || !incursionState)
 	{
-		LogError("Failed to load common gamestate");
 		return EXIT_FAILURE;
 	}
-	if (!state->loadGame(gamestate_name))
-	{
-		LogError("Failed to load supplied gamestate");
-		return EXIT_FAILURE;
-	}
-
-	state->startGame();
-	state->initState();
-	state->fillPlayerStartingProperty();
 
 	bool allPassed = true;
 	allPassed &= test_idle_hostile_aggressive_does_not_block(state);
@@ -344,6 +409,7 @@ int main(int argc, char **argv)
 	allPassed &= test_hostile_aggressive_with_mission_blocks(state);
 	allPassed &= test_live_attack_vehicle_mission_blocks(state);
 	allPassed &= test_stale_attack_vehicle_mission_does_not_block(state);
+	allPassed &= test_incursion_stops_turbo(incursionState);
 
 	if (!allPassed)
 	{
