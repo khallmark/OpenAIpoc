@@ -38,7 +38,7 @@ def build():
     m = Mesh("hull")
     # Centre body: round nose, long bonnet, flat floor, tapering tail.
     keys = [(F(15.2), 2.15, 0.72, Z(0.80)), (F(13), 2.3, 0.95, Z(0.95)), (F(10), 2.35, 1.10, Z(1.05)), (F(6.5), 2.3, 1.15, Z(1.08)),
-            (F(3.6), 2.12, 1.08, Z(1.05)), (F(1.8), 1.78, 0.95, Z(1.0)), (F(0.95), 1.36, 0.82, Z(0.98)), (F(0.45), 0.85, 0.70, Z(0.98))]
+            (F(3.6), 2.12, 1.08, Z(1.05)), (F(1.8), 1.78, 0.95, Z(1.0)), (F(0.95), 1.36, 0.82, Z(0.98)), (F(0.50), 0.69, 0.68, Z(0.98))]
     body(m, keys, RED, 26, power=2.5, n=36, foot=-0.86, ends=(True, False))
     # Chrome nose ring with the spoked fan of the plate. It belongs to the
     # hull; the engine in slot 2 sits out of sight behind it.
@@ -51,7 +51,13 @@ def build():
     bubble(m)
     # V badge on the bonnet.
     for s in (-1, 1):
-        m.tube([(0, -F(1.35), Z(1.80)), (s * 0.16, -F(1.85), Z(1.90)), (s * 0.42, -F(2.6), Z(1.98))], lambda t: 0.06 * (1 - 0.7 * t), CHROME, sides=5)
+        path = []
+        for k in range(9):
+            t = k / 8
+            x, f = 0.52 * t, F(1.15 + 1.35 * t)
+            w, h, z = curve(keys, f)
+            path.append((s * x, -f, z + h * (1 - (x / w) ** 2.5) ** 0.4))
+        m.tube(path, lambda t: 0.065 * (1 - 0.65 * t), CHROME, sides=8)
 
     for s in (-1, 1):
         x = s * 2.46

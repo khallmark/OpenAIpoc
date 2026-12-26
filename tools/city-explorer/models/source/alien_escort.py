@@ -1,5 +1,5 @@
 """Alien Escort: a broad, soft disc round a tall, dented snout. Follows the
-09UFO-F plate and the city sprites; one hull was fitted to both outlines."""
+10UFO-F plate and the city sprites; one hull was fitted to both outlines."""
 
 from saucer_parts import *
 
@@ -38,7 +38,7 @@ def build():
     # The snout leans over a lump on the viewer's left and is dented on the right.
     hull = limpet(RIM, PROFILE, [(-80, 0.27, 3.2, 1.5), (75, 0.23, 3.4, -2.2), (-20, 0.13, 2.4, -0.5), *((d, v, 2.2, 0.5) for d, v, *_ in SACS)], sag=SAG, ripple=0.5)
     m = Mesh(R)
-    shell(m, hull, skin, 0.9, [(0.94, -1.1), (0.7, -1.5), (0.35, -1.8), (0, -1.9)], rings=32, mask=lambda d, v: 1 - smoothstep(0.25, 1, (hull(d, v) - hull(75, 0.24)).length / 4.2))
+    shell(m, hull, skin, 0.9, [(0.94, -1.1), (0.7, -1.5), (0.35, -1.8), (0, -1.9)], rings=32, mask=lambda d, v: 1 - smoothstep(0.25, 1, (hull(d, v) - hull(75, 0.24)).length / 7.0))
     for d, v, size, turn in SACS:
         m.xf = frame(hull, d, v, turn)
         m.ball((0, 0, 0), (size, size * 0.5, 0.45), bag, sides=16, rings=8)

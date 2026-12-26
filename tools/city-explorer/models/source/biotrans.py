@@ -3,6 +3,7 @@
 of the side pods is 0."""
 
 from xcom_craft_parts import *
+from craft_seams_parts import CraftMesh
 
 R = "biotrans"
 RED, CHROME, DARK, VISOR = (f"{R}.{s}" for s in ("paint", "trim", "dark", "visor"))
@@ -13,7 +14,7 @@ Z = lambda z: z - 1.7
 def build():
     paints(R, seams=(2.4, 1.2), wear=0.3)
     material(f"{R}.claw", 0xD27A1C, 0.35, 0.1, bevel=0)
-    m = Mesh("hull")
+    m = CraftMesh("hull")
     # Bus body with a domed roof and a glazed, sloping face.
     hull = Hull([(F(1.45), 1.35, Z(0.75), Z(1.65)), (F(2.2), 1.85, Z(0.62), Z(2.25)), (F(3.4), 2.20, Z(0.55), Z(3.0)), (F(4.6), 2.34, Z(0.5), Z(3.32)),
                  (F(7.0), 2.40, Z(0.5), Z(3.45)), (F(9.6), 2.34, Z(0.55), Z(3.38)), (F(11.6), 2.05, Z(0.7), Z(3.12)), (F(12.9), 1.62, Z(0.9), Z(2.75))], 3.4)
@@ -36,7 +37,7 @@ def build():
 
     # Nose turbine: chrome ring, spokes and a bullet.
     y = Z(0.72)
-    turned(m, [(F(2.6), 0.55), (F(1.7), 0.80), (F(1.2), 0.98), (F(0.8), 0.98), (F(0.62), 0.88), (F(0.62), 0.78), (F(0.8), 0.72), (F(1.35), 0.68)], CHROME, (0, 0, y), 30, caps=False, flow=-1)
+    turned(m, [(F(2.6), 0), (F(2.6), 0.55), (F(1.7), 0.80), (F(1.2), 0.98), (F(0.8), 0.98), (F(0.62), 0.88), (F(0.62), 0.78), (F(0.8), 0.72), (F(1.35), 0.68)], CHROME, (0, 0, y), 30, caps=False, flow=-1)
     turned(m, [(F(1.3), 0.70), (F(1.3), 0)], DARK, (0, 0, y), 30, caps=False, flow=-1)
     for i in range(10):
         m.xf = Matrix.Translation((0, -F(1.0), y)) @ Matrix.Rotation(i * TAU / 10, 4, "Y")
@@ -69,6 +70,11 @@ def build():
         m.box((min(s * 2.0, s * 2.7), -F(4.2), Z(0.55)), (max(s * 2.0, s * 2.7), -F(11.0), Z(1.35)), DARK, 0.1)
         # Spotlight and four gills on the shoulder, four roof ports behind.
         lamp(m, R, s * 2.42, F(4.05), Z(2.62), 0.20, 0.55, 12)
+        # Close the exposed lamp back and seat it against the curved shoulder.
+        turned(m, [(F(4.60), 0.184), (F(4.73), 0.14), (F(4.78), 0)], CHROME,
+               (s * 2.42, 0, Z(2.62)), 12, caps=False, flow=1)
+        m.box((min(s * 2.0, s * 2.42), -F(4.23), Z(2.49)),
+              (max(s * 2.0, s * 2.42), -F(4.58), Z(2.72)), RED, 0.04)
         for k in range(4):
             u = 4.75 + 0.27 * k
             a, b = hull.at(F(u), s * 1.0, 0.03), hull.at(F(u), s * 0.72, 0.03)
@@ -85,4 +91,4 @@ def build():
 
 MODELS = {R: (build, {"kind": "craft", "space": "city", "status": "pilot", "covers": ["VEHICLETYPE_BIOTRANS"],
                       "slots": {"slot_00": "weapon"}, "inferred": ["underside", "rear hatch"]})}
-USES = ["xcom_craft_parts.py"]
+USES = ["xcom_craft_parts.py", "craft_seams_parts.py"]

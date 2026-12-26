@@ -4,6 +4,7 @@ are a cowl, a saddle and a tail with a slatted back rest. u runs back from the
 nose and z up from the belly."""
 
 from xcom_craft_parts import *
+from craft_seams_parts import CraftMesh
 
 LONG = 10.7
 MID = 1.7
@@ -84,7 +85,7 @@ def blazer():
     p = "blazer-turbo-bike"
     coats(p)
     RED, CHROME, DARK, VISOR = slots_for(p)
-    m = Mesh("hull")
+    m = CraftMesh("hull")
     cowl = shell(m, [(0.0, 0.55, 1.55, 2.10), (0.35, 1.12, 1.20, 2.45), (1.0, 1.55, 0.72, 2.75), (2.2, 1.92, 0.22, 3.10), (3.8, 2.06, 0.03, 3.45), (4.7, 1.92, 0.0, 3.35), (5.5, 1.50, 0.0, 2.65), (6.3, 1.16, 0.0, 1.95), (7.6, 1.10, 0.08, 1.75), (8.6, 0.8, 0.3, 1.5)], RED, 34, n=36)
     tail = shell(m, [(7.35, 1.02, 1.0, 3.05), (7.7, 1.22, 0.75, 3.32), (8.6, 1.32, 0.62, 3.28), (9.5, 1.14, 0.78, 2.85), (10.2, 0.80, 1.10, 2.38), (10.6, 0.35, 1.45, 2.0)], RED, 16)
     # Tall smoked screen on a chrome rim.
@@ -118,7 +119,7 @@ def hover():
     p = "hoverbike"
     coats(p)
     RED, CHROME, DARK, VISOR = slots_for(p)
-    m = Mesh("hull")
+    m = CraftMesh("hull")
     x = 1.15   # bike to the left, its shorter equipment car to the right
     cowl = shell(m, [(0.0, 0.45, 1.35, 1.95), (0.4, 1.0, 0.95, 2.35), (1.2, 1.42, 0.48, 2.70), (2.5, 1.70, 0.15, 3.05), (3.7, 1.74, 0.03, 3.15), (4.6, 1.52, 0.0, 2.85), (5.4, 1.15, 0.0, 2.15), (6.2, 1.0, 0.0, 1.75), (7.6, 1.05, 0.05, 1.7), (9.0, 0.95, 0.25, 1.5), (9.9, 0.55, 0.7, 1.35)], RED, 34, x, n=32)
     tail = shell(m, [(6.75, 0.95, 0.9, 2.75), (7.1, 1.18, 0.6, 3.02), (8.2, 1.26, 0.5, 2.88), (9.4, 1.02, 0.75, 2.52), (10.2, 0.60, 1.30, 2.26), (10.7, 0.12, 1.98, 2.14)], RED, 16, x)
@@ -166,4 +167,4 @@ MODELS = {
                                    "slots": {"slot_00": "engine"}, "hidden": ["slot_00"],
                                    "inferred": ["underside", "tail end", "engine in the open waist"]}),
 }
-USES = ["xcom_craft_parts.py"]
+USES = ["xcom_craft_parts.py", "craft_seams_parts.py"]
