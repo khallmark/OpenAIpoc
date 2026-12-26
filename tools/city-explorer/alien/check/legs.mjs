@@ -1,4 +1,4 @@
-// [RANDOM=1 to skip the grid] [LEGS=random legs per hull] legs.mjs OLD.bin NEW.bin VARIANT_CE MAP.bin PREFIX: fly every short leg near a group's models, in both directions,
+// [REACH=units round the origin, TALL=height above it, for buildings] [RANDOM=1 to skip the grid] [LEGS=random legs per hull] legs.mjs OLD.bin NEW.bin VARIANT_CE MAP.bin PREFIX: fly every short leg near a group's models, in both directions,
 // against the old and the new scene, with the viewer's own flightSpace().
 import {readFileSync} from 'node:fs';import {pathToFileURL} from 'node:url';
 import {scene,world} from './decode.mjs';
@@ -14,7 +14,8 @@ const space=(file,want)=>{const s=scene(file),cache=new Map();
  return flightSpace(s.items.filter(want),i=>{if(!cache.has(i))cache.set(i,world(s,i));return cache.get(i)},[],[])};
 const oldOnes=space(oldBin,mine),newOnes=space(newBin,mine),rest=space(newBin,i=>!mine(i)),hull={bike:5,valk:17,scout:21};
 // Legs between tile centers, as the viewer's pilots fly them, and half-tile legs, as a person steers.
-const cells=new Set();for(const p of placed)for(let k=-2;k<=2;k++)for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++)cells.add([Math.floor(p.x/32)+i,Math.floor(p.y/32)+j,Math.floor(p.z/16)+1+k].join());
+const reach=+(process.env.REACH??40),tall=+(process.env.TALL??0),R=Math.ceil(reach/32),K=Math.max(2,Math.ceil(tall/16)+1);
+const cells=new Set();for(const p of placed)for(let k=-2;k<=K;k++)for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++)cells.add([Math.floor(p.x/32)+i,Math.floor(p.y/32)+j,Math.floor(p.z/16)+1+k].join());
 const total={};const samples={blocked:[],opened:[]};
 for(const [name,r] of Object.entries(hull)){
  const t=total[name]={legs:0,blockedBefore:0,differ:0,newlyBlocked:0,newlyPass:0,oneWayOld:0,oneWayNew:0};
@@ -33,7 +34,7 @@ let seed=1;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;retur
 for(const [name,r] of Object.entries(hull)){
  const t=total[name+' random']={legs:0,blockedBefore:0,differ:0,newlyBlocked:0,newlyPass:0,oneWayOld:0,oneWayNew:0};
  for(let n=0;n<+(process.env.LEGS??150000);n++){const p=placed[Math.floor(random()*placed.length)],w=(v,a)=>v+(2*random()-1)*a;
-  const from={x:w(p.x,40+r),y:w(p.y,40+r),z:Math.max(24,w(p.z+11,34))},to={x:w(from.x,32),y:w(from.y,32),z:Math.max(24,w(from.z,16))};
+  const from={x:w(p.x,reach+r),y:w(p.y,reach+r),z:tall?24+random()*(p.z+tall):Math.max(24,w(p.z+11,34))},to={x:w(from.x,32),y:w(from.y,32),z:Math.max(24,w(from.z,16))};
   const a=[oldOnes(from,to,r),oldOnes(to,from,r)],b=[newOnes(from,to,r),newOnes(to,from,r)];
   if(a[0]!==a[1])t.oneWayOld++;if(b[0]!==b[1])t.oneWayNew++;
   for(const d of [0,1]){t.legs++;if(!a[d])t.blockedBefore++;if(a[d]===b[d])continue;t.differ++;if(!(d?rest(to,from,r):rest(from,to,r)))continue;
