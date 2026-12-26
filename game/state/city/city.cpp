@@ -420,7 +420,7 @@ void City::dailyLoop(GameState &state)
 		// check if employment situation changes in the building
 		for (auto &b : buildings)
 		{
-			b->updateWorkforce();
+			b->updateWorkforce(state);
 		}
 	}
 }
