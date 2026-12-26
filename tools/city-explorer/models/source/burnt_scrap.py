@@ -412,9 +412,10 @@ def chart(name, layers):
     return img
 
 
-def burnt(name, tones, shape, light):
+def burnt(name, tones, shape, light, loose=1.0):
     """Burnt metal: chips of each surface's own three tones, laid out as the
-    bodies and patches are. Sides the camera barely sees are sooty."""
+    bodies and patches are. Sides the camera barely sees are sooty. loose is how much of
+    the chips that lie about singly shows."""
     of = lambda kind, table: [p[-1] for p in table[shape] if p[0] == kind]
     burns = chart(name + "-burns", [of(k, PATCHES) for k in ("char", "ember", "wine")])
     grounds = chart(name + "-grounds", [of("pale", PATCHES), of("soot", SHAPES), of("dust", SHAPES)])
@@ -459,11 +460,11 @@ def burnt(name, tones, shape, light):
         # Whole stretches are browner or sootier than the rest.
         lay("dust", part(n.ramp(n.noise(0.4, 3), 0.5, 0.58), 0.7))
         # Loose chips of bare metal, soot and rust.
-        lay("pale", part(among(dice[2], 0.88, 0.9), 0.6))
-        lay("char", part(among(dice[2], 0.24, 0.22), 0.85))
-        lay("ember", part(among(dice[1], 0.9, 0.92), 0.6))
+        lay("pale", part(among(dice[2], 0.88, 0.9), 0.6 * loose))
+        lay("char", part(among(dice[2], 0.24, 0.22), 0.85 * loose))
+        lay("ember", part(among(dice[1], 0.9, 0.92), 0.6 * loose))
         if "wine" in tones:
-            lay("wine", part(among(dice[1], 0.08, 0.06), 0.7))
+            lay("wine", part(among(dice[1], 0.08, 0.06), 0.7 * loose))
         lay("pale", part(patch(ground[0]), 0.8))
         lay("char", part(n.math("SUBTRACT", 1.0, broad), 0.75))
         lay("char", part(patch(part(burn[0], 1.2)), front))
