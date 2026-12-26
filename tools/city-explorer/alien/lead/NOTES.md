@@ -31,8 +31,25 @@ State on 26 December, 13:16 UTC.
 | control | bce143f3 passed; in #565 | nothing |
 | incubator-spawning | 304c7739 passed; in #565 | optional: turn the faces outward, invisible in both games |
 | gate-mushrooms | c3623121; mushrooms passed | flora orb rechecks the gate's fingers and tube |
-| food-sleeping | fea7b394 passed | later PR; its native live 3D check is still running. Do not post the first Food and Sleeping sheet or `moss-stones-as-played.jpg`: their fog and Enhanced labels are wrong |
+| food-sleeping | fea7b394: Sleeping pods passed; the Food pod is being reworked, see below | later PR, with or without the Food pod |
 | farm-maintenance | 3ff24b55, same model as d090030e, which passed | later PR; unseen in native live 3D and fog |
+
+## Food pod: bring it closer to its sprite
+
+The Space asked for this on 26 December. The `food` model at fea7b394 differs from the city sprite:
+
+- It has red veins, a crease and a dark line down the front. The sprite has none.
+- Its crown is matte. The sprite's is smooth and shiny.
+- Its pores are a patch on the left. The sprite's dark pitted band runs right across the crown.
+- In flat light its hide is paler than the sprite's brown-grey.
+
+Start from the old model's shiny crown and full band (`food` in `organisms.glb`). Check the UFOpaedia picture first: if it shows the
+veins or the crease, keep them and say so on the PR. The author is T-01a2b1f3-2d8f-7218-b491-38aed31a6959, the checker
+T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a.
+
+Do not hold the later PR for it. If the gate passes first, ship without the new Food pod: remove the node `food` from
+`food-sleeping.glb` with `drop.py`, and keep the old `food` in `organisms.glb`. Remove only `sleeping/*` there. `take.sh` removes both,
+so do this group by hand.
 
 ## Gate: decided by the Space, open to Kevin's veto
 
