@@ -16,7 +16,7 @@ export const outsideVertex=`
    return;
   }
   // Corners come in quarter units from the middle of the city, see Toronto::Vertex.
-  world=vec3(cell.xy*.25+1600.,cell.z*.25+level-sunk);uv=rect.xy/16.;
+  world=vec3(cell.xy*.25+1600.,cell.z*.25+level);uv=rect.xy/16.;
   glazing=vec2(0.,mod(cell.w,256.)/255.);tile=vec4(0.,-3.,floor(cell.w/256.),0.);
   if(outside==3){
    // Along the light, for ruinDepth.
@@ -61,7 +61,6 @@ uniform int outside; // 0 the city, 1 the ground around it, 2 ruins, 3 ruins as 
 uniform highp sampler2DShadow ruinDepth;
 uniform sampler2D toronto; // shore, streets and foundations
 uniform bool surrounded; // whether there is such a map
-uniform float sunk; // how far falling ruins have come down
 uniform sampler2D dryness; // 1 on bare land, down to 0 a few tiles away. Then see hidingGLSL
 // Paint of our own, which needs none of what the artist's sprites do.
 bool plain=false;
@@ -144,7 +143,7 @@ vec3 wasteland(vec2 at,float pixel){
 // Concrete, brick and steel that nobody has kept for a century. Kinds: 0 outside walls, 1 torn open,
 // 2 broken tops, 3 roofs, 4 rubble, 6 roads, 7 their concrete, 8 tracks, 9 trains, 10 streetcar tracks.
 vec3 ruin(vec3 n,float pixel){
- float kind=tile.z,high=world.z-16.+sunk,grit=mix(.5,drift(world.xy/2.7+high/1.9),shown(2.7,pixel));
+ float kind=tile.z,high=world.z-16.,grit=mix(.5,drift(world.xy/2.7+high/1.9),shown(2.7,pixel));
  bool tower=distance(world.xy,vec2(647.,3485.))<64.&&high>14.,dome=distance(world.xy,vec2(290.,3595.))<215.;
  float seed=drift(world.xy/140.+3.);
  // Along the wall, whichever way it faces.

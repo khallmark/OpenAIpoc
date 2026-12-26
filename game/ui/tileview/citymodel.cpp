@@ -38,7 +38,7 @@ void Model::frustum(double x, double y, double w, double z, double X, double Y, 
 		quad(u[0], u[1], u[2], u[3], cap);
 }
 
-sp<Model> authored(const std::string &name)
+sp<Model> authored(const std::string &name, const Pictures &pictures)
 {
 	auto model = mksp<Model>();
 	for (const auto &part : cityParts)
@@ -55,6 +55,26 @@ sp<Model> authored(const std::string &name)
 			const auto exact = [](double v) { return std::round(v * 65536) / 65536; };
 			return Point{exact(p[0]), exact(p[2]), exact(p[1] * std::sqrt(1.5))};
 		};
+		// The light of a face above 1 has an alpha below 1.
+		const auto light = [&](int vertex)
+		{
+			std::array<uint16_t, 4> color;
+			read(part.light + vertex * 8, color);
+			return float(color[0]) / color[3];
+		};
+		const bool flat = part.ink >= 0;
+		const auto paint = [&](int vertex) -> Vec2<float>
+		{
+			// As with any flat paint, clad() turns the ink into a material.
+			if (flat)
+				return {part.ink + .5f, atlasHeight - .5f};
+			std::array<float, 2> place;
+			read(part.places + vertex * 8, place);
+			const auto picture = pictures.find(part.picture);
+			if (picture == pictures.end())
+				throw std::out_of_range(name + " needs the picture " + part.picture);
+			return picture->second(place[0] * 256., place[1] * 256.);
+		};
 		std::vector<uint16_t> indices(part.count);
 		std::memcpy(indices.data(), part.file + part.indices, part.count * 2);
 		for (int i = 0; i < part.count; i += 3)
@@ -67,19 +87,31 @@ sp<Model> authored(const std::string &name)
 				d = indices[i + 5];
 				i += 3;
 			}
-			uint16_t light;
-			read(part.light + a * 8, light);
-			// As with any flat paint, clad() turns the ink into a material.
-			const Vec2<float> ink(part.ink + .5f, atlasHeight - .5f);
 			model->quads.push_back({{corner(a), corner(b), corner(c), corner(d)},
-			                        {ink, ink, ink, ink},
-			                        light / 65535.f,
+			                        {paint(a), paint(b), paint(c), paint(d)},
+			                        light(a),
 			                        part.ink});
 		}
 	}
 	if (model->quads.empty())
 		throw std::out_of_range("The City's GLB models have no " + name);
 	return model;
+}
+
+bool hasAuthored(const std::string &name)
+{
+	return std::any_of(std::begin(cityParts), std::end(cityParts),
+	                   [&](const auto &part) { return part.name == name; });
+}
+
+void append(Model &m, const Model &part, double x, double z)
+{
+	for (auto q : part.quads)
+	{
+		for (auto &p : q.points)
+			p += Point{x, 0, z};
+		m.quads.push_back(q);
+	}
 }
 
 int Builder::tile(int p) const { return p < 0 || p >= 100000 ? 0 : mesh.layout[p]; }

@@ -143,20 +143,6 @@ extern "C"
 		float opacity;
 	} OAFade;
 
-	// A shot that broke some of the ruins around the human city.
-	typedef struct OARuinHit
-	{
-		float position[3], power; // the damage of the shot
-	} OARuinHit;
-
-	enum OAStruck
-	{
-		OA_STRUCK_NOTHING,
-		OA_STRUCK_GROUND,
-		OA_STRUCK_RUIN,
-		OA_STRUCK_COLLAPSE // and some of the ruin came down
-	};
-
 	typedef struct OASceneFrame
 	{
 		OACityFrame city; // originX and originY are unused
@@ -179,13 +165,9 @@ extern "C"
 		const OALight *lights;
 		int32_t lightCount;
 		double seconds; // of the game's clock, for what turns and flickers
-		// The city as it was before any damage, like city.layout, and whether it is that of the
-		// Alien Dimension.
+		// The Alien Dimension as it was before any damage, like city.layout. Null in the human
+		// city.
 		const int32_t *untouched;
-		int32_t dimension;
-		// All that the ruins have taken in this game, the oldest first. The game keeps them.
-		const OARuinHit *ruinHits;
-		int32_t ruinHitCount;
 	} OASceneFrame;
 
 	typedef struct OATileRendererV2
@@ -197,11 +179,6 @@ extern "C"
 		// Fill an opaque image of the frame's size. Return zero to have the game draw
 		// this frame in the classic view, with classic picking.
 		int (*scene)(void *instance, OASceneFrame *frame, OATileImage *image);
-		// What a shot meets first on its way through the ruins that the last frame showed, see
-		// OAStruck, and where. It breaks a ruin at once, and the game adds that to `ruinHits`.
-		// Without power this only looks.
-		int (*strike)(void *instance, const float from[3], const float to[3], float power,
-		              float at[3]);
 	} OATileRendererV2;
 
 	const OATileRendererV2 *openapoc_tile_renderer_v2(void);

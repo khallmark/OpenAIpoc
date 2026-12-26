@@ -686,8 +686,9 @@ function tubeMaterial(v){
 // Fit whole panes between its gold ribs, including across the 45-degree seam.
 function galleryWindows(v){
  if(sites)return;
- const stride=6*48,steps=v.length/stride-2;
- if(steps!==24&&steps!==3)return;
+ // The panes come first, then their gold frame.
+ const stride=6*48,steps=v.length<26*stride?3:24;
+ if(v.length<(steps+2)*stride)return;
  const plinth=v[3*48+2]===13,wall=plinth?3:4,top=plinth?13:12;
  for(let i=wall*48;i<steps*stride;i+=stride){
   if(v[i+2]!==top||v[i+10]!==top||v[i+18]!==top-10||v[i+42]!==top-10||v[i+6]||v[i+7])return;

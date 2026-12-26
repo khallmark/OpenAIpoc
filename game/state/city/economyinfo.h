@@ -17,6 +17,6 @@ class EconomyInfo
 	int lastStock = 0;
 
 	// Returns if new item
-	bool update(GameState &state);
+	bool update(GameState &state, bool xcom);
 };
 } // namespace OpenApoc

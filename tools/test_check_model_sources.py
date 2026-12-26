@@ -1,6 +1,6 @@
 import unittest
 
-from check_model_sources import REBUILT, additions
+from check_model_sources import REBUILT, additions, moved_recipes
 
 
 class ModelSources(unittest.TestCase):
@@ -10,6 +10,16 @@ class ModelSources(unittest.TestCase):
         self.assertFalse(list(additions(old, old.replace('91', '\n91') + ' draw();')))
         self.assertTrue(list(additions(old, old + '\n' + old)))
         self.assertTrue(list(additions(old, old.replace('91', '92'))))
+
+    def test_city_family_move_consumes_each_removed_call_once(self):
+        call = 'shape.quad(a,b,c,d,paint);'
+        old = ('buildings.js', call, '')
+        new = ('offices.js', '', call)
+        self.assertFalse(list(moved_recipes([new, old])))
+        self.assertEqual(1, len(list(moved_recipes([old, new, new]))))
+        self.assertEqual(1, len(list(moved_recipes([('buildings.js', call, call), new]))))
+        edited = ('slums.js', '', call.replace('paint', 'other'))
+        self.assertEqual(1, len(list(moved_recipes([old, edited]))))
 
     def test_authored_geometry(self):
         for source in ('new T.SphereGeometry(1, 32, 20)', 'new\n BoxGeometry(1,2,3)',

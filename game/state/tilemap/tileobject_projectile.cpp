@@ -82,7 +82,7 @@ void TileObjectProjectile::addToDrawnTiles(Tile *)
 			maxCoords = {pos.x, pos.y, pos.z};
 		}
 	}
-	TileObject::addToDrawnTiles(map.getTile(map.nearest(maxCoords)));
+	TileObject::addToDrawnTiles(map.getTile(maxCoords));
 }
 
 sp<Projectile> TileObjectProjectile::getProjectile() const { return projectile.lock(); }

@@ -10,7 +10,6 @@
 #include "game/state/city/vehiclemission.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/city/citycommonimagelist.h"
-#include "game/state/rules/city/citycommonsamplelist.h"
 #include "game/state/rules/city/scenerytiletype.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
@@ -279,32 +278,6 @@ void City::update(GameState &state, unsigned int ticks)
 	for (auto &p : projectiles)
 	{
 		auto c = p->checkProjectileCollision(*map);
-		if (outside && p->tileObject)
-		{
-			Vec3<float> at;
-			const auto struck =
-			    outside(p->previousPosition, c ? c.position : p->position, p->damage, at);
-			if (struck != Struck::Nothing)
-			{
-				p->position = at;
-				if (struck != Struck::Ground && p->damage > 0)
-				{
-					ruinHits.push_back({at, p->damage});
-				}
-				if (struck == Struck::Collapse)
-				{
-					for (const auto &way :
-					     {Vec3<float>{0, 0, 0}, {-1, 0, 0}, {1, 0, 0}, {0, -1, 0}, {0, 1, 0}})
-					{
-						placeDoodad({&state, "DOODAD_5_SMOKE_EXPLOSION"}, at + way * 0.8f);
-					}
-					fw().soundBackend->playSample(state.city_common_sample_list->sceneryExplosion,
-					                              at);
-				}
-				kill(p, true, true);
-				continue;
-			}
-		}
 		if (c)
 		{
 			bool displayDoodad = true;

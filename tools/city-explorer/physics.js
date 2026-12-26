@@ -43,10 +43,7 @@ function flightSpace(items,vertices,faces,land){
   if(land.length){
    if(x< -6592||y< -6592||X>=9792||Y>=9792)return false;
    // Toronto draws ground at 16 outside, and an underlay at 14 under the city.
-   // A hull that was already lower when the land arrived may only climb out.
-   const floor=(x,y,X,Y)=>x<0||y<0||X>=3200||Y>=3200?16:14;
-   const under=from.z-h<floor(from.x-r,from.y-r,from.x+r,from.y+r);
-   if(z<floor(x,y,X,Y)&&!(under&&to.z>from.z))return false;
+   if(z<14||((x<0||y<0||X>=3200||Y>=3200)&&z<16))return false;
   }
   const d=[to.x-from.x,to.y-from.y,(to.z-from.z)*stretch],dd=dot(d,d);
   function edge(a,b){

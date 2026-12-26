@@ -3,7 +3,6 @@
 #include "game/state/stateobject.h"
 #include "library/sp.h"
 #include "library/vec.h"
-#include <functional>
 #include <list>
 #include <map>
 #include <set>
@@ -76,15 +75,6 @@ class RoadSegment
 	std::list<Vec3<int>> findPathThrough(int id) const;
 };
 
-// A shot that broke some of the ruins around the human city. Only the 3D view knows the ruins, and
-// from these it works out what is left of them.
-class RuinHit
-{
-  public:
-	Vec3<float> position = {0, 0, 0};
-	int power = 0;
-};
-
 class City : public StateObject<City>, public std::enable_shared_from_this<City>
 {
   public:
@@ -112,21 +102,6 @@ class City : public StateObject<City>, public std::enable_shared_from_this<City>
 	// In the order they were fired. Dodging, point defence and hits depend on it, so it must not
 	// follow memory addresses.
 	std::list<sp<Projectile>> projectiles;
-
-	// What stands outside the city belongs to nobody, so breaking it costs no score, money or
-	// relations. In the order it was hit.
-	std::vector<RuinHit> ruinHits;
-	enum class Struck
-	{
-		Nothing,
-		Ground,
-		Ruin,
-		Collapse
-	};
-	// Follow a shot from one place to the next through what stands outside, break what it hits and
-	// set where. Without power it only looks. Set while the 3D view shows the ruins. Not
-	// serialized.
-	std::function<Struck(Vec3<float> from, Vec3<float> to, int power, Vec3<float> &at)> outside;
 
 	up<TileMap> map;
 

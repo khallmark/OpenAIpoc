@@ -109,22 +109,8 @@ their surfaces, and `wasteland.js` paints them, the lake and the city's own bare
 Ruins near the wall stay below 1/1.45 of their distance to it, so at the classic angle they do
 not cover the city. From other angles the parts of a ruin that hide the city or the shield on its
 wall fade to about a fifth: `hiding()` in `wasteland.js` follows the line of sight over the height
-of each city tile. Scrolling stops when the edge of the city is in the middle of the picture.
-
-Shots break the ruins, also past the edge of the map, and in manual control a click aims at them.
-They belong to nobody, so this costs no score, money or relations. While the 3D view shows the
-human city it sets `City::outside`, and `City::update()` asks that where a shot meets a ruin.
-Classic and the strategy map show no ruins, so there shots end at the edge of the map as before. The
-save keeps only the place and power of each hit in `City::ruinHits`. `Toronto` applies them in the
-same order when it builds the ruins. The same ruins are left because `chance()` depends only on the
-place, places are rounded to what the game's units hold exactly, and the land is cut for the city
-before any damage.
-
-`Toronto::strike()` breaks the cells around a hit, and `collapse()` finds what comes down with them:
-a cell that leans more than three cells from its support, a floor with less than 45% of its area
-left below it, and a part too thin for its height. About three tenths of it becomes rubble. A worker
-builds the changed blocks again, and only those are uploaded. A pointed remnant can still stand
-for a few hits.
+of each city tile. The ruins are only scenery. Shots pass through them, and scrolling stops when
+the edge of the city is in the middle of the picture.
 
 The buildings, shore and streets contain information licensed under the
 [Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/): the Toronto
@@ -161,8 +147,9 @@ missile evasion matrix, so those looks are left out.
 The flame, flash and shield shapes come from `tools/city-explorer/models/effects.glb`,
 which the pack also holds. The module refuses a pack without them.
 
-The city wall and the Space Port's towers, dishes, edge walls and shafts come from
-`city-wall.glb` and `city-port.glb` in `tools/city-explorer/models/`, which the build
+The city wall, the Space Port's towers, dishes, edge walls and shafts, the street lamps, the
+lift shaft, the park gardens and the groves come from `city-wall.glb`, `city-port.glb`,
+`city-street.glb` and `city-plants.glb` in `tools/city-explorer/models/`, which the build
 writes into the game and its modules. The web City uses the same files.
 
 The city keeps its full height from every angle. Nothing is lowered, cut open or left out

@@ -2096,12 +2096,14 @@ void GameState::updateItemMarket()
 		for (const auto &entry : map)
 		{
 			const UString &id = entry.first;
+			const auto &item = entry.second;
 			const auto econIt = this->economy.find(id);
 			if (econIt == this->economy.end())
 			{
 				continue;
 			}
-			if (econIt->second.update(*this))
+			const bool xcom = item->manufacturer == this->player;
+			if (econIt->second.update(*this, xcom))
 			{
 				newItems.push_back(id);
 			}

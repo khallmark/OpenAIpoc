@@ -247,7 +247,6 @@ void main(){
 flat out vec3 column;
 flat out float base; // where a model starts, or far below
 uniform int outside; // see wasteland.js
-uniform float sunk;
 uniform bool surrounded;
 out vec3 reach; // from the point the player looks at
 const float level=16.; // the top of the bare land
@@ -288,17 +287,16 @@ uniform usampler3D gone;
 void main(){
  if(part(gone)==2u)discard;
 }`;
-        // The parts of the ruins that hide the city, or the others. What falls ends at the ground.
+        // The parts of the ruins that hide the city, or the others.
         shaders.ruinDepths = `#version 300 es
 precision highp float;
 in vec3 world;
 uniform vec4 angle;
 uniform sampler2D dryness;
 uniform bool thin;
-uniform float sunk;
 ${hidingGLSL}
 void main(){
- if((sunk>0.&&world.z<16.)||(hiding(world)>.004)!=thin)discard;
+ if((hiding(world)>.004)!=thin)discard;
 }`;
         // The parts that fall together, by the same rule.
         shaders.cityFallen = `${cells}

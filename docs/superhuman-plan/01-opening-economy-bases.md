@@ -315,7 +315,7 @@ Stun-first raids are a probe arm, not doctrine. A Stun Grapple (400) knocks out 
 
 **Original** [EXE F-M1 to F-M4, F-M6]. Each Monday every row's stock decays (mean survival about 0.70) and then its price is tested. For goods X-COM can make and for alien goods, Psiclone and Elerium included, the price is cut 3 to 15% when the post-decay stock is at or above half the row's maximum; it never rises again. A sale pays the price shown and adds its units to stock, so the cut lands on later sales. Human-made rows drift 3% a week and ignore our sales. **A craft sale writes no stock, so craft prices never fall.**
 
-**Engine today (F-M1 to F-M4, landed).** The same rules [ENGINE game/state/city/economyinfo.cpp `EconomyInfo::update`; test_economy.cpp]. Craft sales write no stock here either [ENGINE game/ui/base/buyandsellscreen.cpp].
+**Engine today (F-M1 + F-M2 + F-M3, open, softer).** Goods X-COM manufactures are cut by the week's sold quantity. The fifteen priced goods of this kind that X-COM does not make, Psiclone and Elerium among them, are frozen at base price for ever [ENGINE game/state/city/economyinfo.cpp `EconomyInfo::update`; gamestate.cpp `updateItemMarket`]. Cult-loot income in develop is therefore overstated beyond about six weeks. Craft sales write no stock here either [ENGINE game/ui/base/buyandsellscreen.cpp].
 
 ### 8.2 Products
 

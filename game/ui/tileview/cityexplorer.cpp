@@ -148,12 +148,14 @@ bool CityInput::update(const GameState &state)
 		            {bounds.p0.x - 20, bounds.p0.y - 20, bounds.p1.x - 20, bounds.p1.y - 20});
 	}
 	findMasses();
-	untouched.assign(100000, 0);
-	for (const auto &[tile, type] : city.initial_tiles)
-		if (const int cell = index(tile); cell >= 0)
-			untouched[cell] = tileId(type.id, prefix);
 	if (alien)
+	{
+		untouched.assign(100000, 0);
+		for (const auto &[tile, type] : city.initial_tiles)
+			if (const int cell = index(tile); cell >= 0)
+				untouched[cell] = tileId(type.id, prefix);
 		return supported;
+	}
 	for (int p = 10000; p < 100000; p++)
 	{
 		// The tiles of cityroads.cpp: two ramps, and decks with pillars or nothing below.

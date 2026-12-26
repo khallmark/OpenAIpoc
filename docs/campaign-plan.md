@@ -986,45 +986,52 @@ measurements.
 ***[V]***
 
 `EconomyInfo::update` runs at every Monday roll
-([economyinfo.cpp](../game/state/city/economyinfo.cpp)) and follows UFO2P.EXE (stock at file
-0xF8BDC, price at 0xF8D20). The row's first week on sale picks the rule, not its maker. Every
-division rounds down.
+([economyinfo.cpp](../game/state/city/economyinfo.cpp)). It behaves **differently** for goods
+manufactured by X-COM and goods manufactured by anyone else.
 
-**Goods the city restocks** (first week 1 or later: Marsec, Megapol, General Metro…):
-
-```
-middle       = (minStock + maxStock) / 2
-currentStock = clamp(rand(0, middle + currentStock), minStock, maxStock)
-price       += 1 % for each unit below the middle, -1 % for each unit above, at most 3 %
-price        = clamp(price, basePrice / 2, basePrice × 2)
-```
-
-**[D]** AOW says "whatever we haven't bought at week's end is lost forever." The original
-**re-rolls** the stock instead, and unbought stock raises the upper bound of the next roll. Buying a
-line out therefore **lowers** next week's expected stock. A line that is not on sale yet has no
-stock, so its price rises 3 % a week until it arrives.
-
-**Goods nobody restocks** (first week 0: everything X-COM makes, alien loot, Psiclone, Elerium, the
-AG missiles):
+**Third-party goods** (Marsec, Megapol, General Metro…):
 
 ```
-currentStock -= currentStock / 8
-currentStock -= currentStock / 5      // 60 % of weeks
-currentStock -= currentStock / 3      // 30 % of weeks, after both cuts above
-if   currentStock >= 2 × maxStock : price -= 10–15 %
-elif currentStock >=     maxStock : price -=  5–10 %
-elif currentStock >= maxStock / 2 : price -=  3–5 %
-price = clamp(price, basePrice / 2, basePrice × 2)
+lastStock    = currentStock
+averageStock = (minStock + maxStock) / 2
+currentStock = clamp(rand(0, averageStock + lastStock), minStock, maxStock)
+price        ×= 97–100 % if stock > average, ×100–103 % if stock < average   (week > 1)
+price         = clamp(price, basePrice × 0.5, basePrice × 2.0)
 ```
 
-What counts is the stock still unsold, so one large sale can cut the price for several weeks. The
-price of these goods never recovers.
+**[D]** AOW says "whatever we haven't bought at week's end is lost forever." That is not what the
+code does. Stock is **re-rolled**, and unbought stock *raises* the upper bound of next week's roll
+(`averageStock + lastStock`). Buying a line out therefore **lowers** next week's expected stock.
+The practical advice — buy scarce consumables before the roll — survives, but the reason is that
+prices drift with scarcity, not that stock evaporates.
 
-> **Rule: spread sales of loot and manufactured items over many types.** Keep the standing stock of
-> each below half its maximum.
+**X-COM-manufactured goods** — this is where selling gets punished:
 
-**[V]** Craft are the exception. Selling one adds nothing to the market stock, in the original or
-here, so craft prices never fall.
+```
+soldThisWeek = max(0, currentStock - lastStock)      // your sales inflate currentStock
+if soldThisWeek > 2 × maxStock : price ×= 85–95 %
+elif soldThisWeek >     maxStock : price ×= 90–95 %
+elif soldThisWeek > maxStock / 2 : price ×= 95–97 %
+price = clamp(price, basePrice / 2, basePrice)
+```
+
+**[V]** X-COM craft carry `maxStock = 2` ([wongFaq.txt](../tools/extractors/docs/wongFaq.txt) §16.1.9;
+loaded verbatim by [extract_economy.cpp](../tools/extractors/extract_economy.cpp)). So for a Biotrans:
+
+| Sold in one week | Price effect |
+|---|---|
+| 1 | none |
+| 2 | ×95–97 % |
+| 3–4 | ×90–95 % |
+| 5+ | ×85–95 % |
+
+Price never recovers — the ceiling is `basePrice` and only ever ratchets down to the
+`basePrice / 2` floor ($17 000 for a Biotrans).
+
+> **Rule: sell at most one X-COM-manufactured craft per week.** Dumping ten Biotrans converts a
+> permanent $34 000 income stream into a permanent $17 000 one. None of the three guides states
+> this, and AOW's "unloaded 99 of them to the market" advice is actively harmful for anything
+> X-COM manufactures. It remains fine for *alien loot*, which X-COM does not manufacture.
 
 **[V]** Buying is a state-level operation (`Organisation::purchase`,
 [organisation.cpp:229](../game/state/shared/organisation.cpp#L229)); it decrements `currentStock`.
