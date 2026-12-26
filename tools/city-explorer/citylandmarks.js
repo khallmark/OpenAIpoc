@@ -180,7 +180,7 @@ function spirePodium(rows){
  }
  return shape;
 }
-function blueVault([[t]]){return authored(`blue-vault-${t}`)}
+function blueVault([[t]]){return authored(`gallery-${t}`,{tile:landmarkTile(t)})}
 function landing([[t]]){
  return authored(`landing-${t}`);
 }
@@ -220,7 +220,7 @@ function approach(rows){
 }
 // The two cross-links are suspended between adjacent works at different
 // heights. Never fill the air between them with a solid foundation.
-function crossLink([[t]]){return authored(`cross-link-${t}`)}
+const crossLink=blueVault;
 function plinth(rows){return authored('plinth-'+(rows[0][0]===590?590:rows.length))}
 function roofSlats(){return authored('roof-slats-655')}
 function plainBlock(){return authored('plain-block-357')}

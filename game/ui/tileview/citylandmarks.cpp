@@ -410,12 +410,6 @@ void Builder::district(Model &m, const Rows &rows, int t)
 		case 466:
 			podium(m, rows);
 			break;
-		case 481:
-		case 483:
-		case 489:
-		case 491:
-			m = *authored("blue-vault-" + std::to_string(t));
-			break;
 		case 889:
 		case 887:
 		case 885:
@@ -442,7 +436,12 @@ void Builder::district(Model &m, const Rows &rows, int t)
 			break;
 		case 400:
 		case 409:
-			m = *authored("cross-link-" + std::to_string(t));
+		case 481:
+		case 483:
+		case 489:
+		case 491:
+			m = *authored("gallery-" + std::to_string(t),
+			              {{"tile", [t](double u, double v) { return tileUV(t, u, v); }}});
 			break;
 		case 590:
 		case 356:
