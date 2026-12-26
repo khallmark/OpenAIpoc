@@ -81,8 +81,9 @@ and the follow-on "string resolver" investigation this triggered
   investigation. No reader inside a TU or accuracy computation was found, because no path from
   any wound-related string to any code was found at all.
 - **Do not** infer a wound penalty magnitude, subtraction-vs-percentage split, or body-part
-  specificity from this file. None of that is evidenced. `game/state/battle/battleunit.h:42`'s
-  `TICKS_PER_WOUND_EFFECT` FIXME stays open.
+  specificity from this file. None of that is evidenced. (The counters were found later, on 26
+  December 2026: unit bytes `+0x52` to `+0x56`. See the B3 rows in
+  [parity-guide.md](../parity-guide.md).)
 - If [METHOD-tacp-string-resolver.md](METHOD-tacp-string-resolver.md) later binds the pool's
   token/index mechanism, re-open this row from the `TU cost per wound: ` lead — that string is
   still the strongest indirect evidence the original modelled a per-wound cost, it is simply not

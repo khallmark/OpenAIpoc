@@ -789,6 +789,90 @@ static bool test_weight_and_leg_wounds_slow_units()
 	return true;
 }
 
+// 0x662A8 bleeds every 100 ticks. FUN_000A5498 closes a wound after 150 ticks of standing still.
+static bool test_wounds_bleed_while_a_medikit_closes_them()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	auto unit = makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+	auto &stats = unit->agent->modified_stats;
+	unit->agent->current_stats.health = stats.health = 100;
+	unit->fatalWounds[BodyPart::Legs] = 2;
+	unit->fatalWounds[BodyPart::Body] = 1;
+	TEST_REQUIRE((bool)unit->agent->addEquipmentByType(state, {&state, "AEQUIPMENTTYPE_MEDI-KIT"},
+	                                                   EquipmentSlotType::RightHand, true),
+	             "no medi-kit in hand");
+	// Original ticks to health and leg wounds. The medi-kit starts at 300, a step at 500 restarts
+	// it.
+	const std::map<int, std::pair<int, int>> want = {
+	    {99, {100, 2}}, {100, {97, 2}}, {300, {91, 2}}, {449, {88, 2}}, {450, {93, 1}},
+	    {500, {91, 1}}, {649, {89, 1}}, {650, {94, 0}}, {700, {93, 0}}};
+	for (int tick = 1; tick <= 700; tick++)
+	{
+		unit->current_movement_state = tick == 500 ? MovementState::Normal : MovementState::None;
+		unit->updateStateAndStats(state, vanillaTicks(1));
+		if (want.count(tick))
+		{
+			const auto [health, wounds] = want.at(tick);
+			TEST_CHECK(stats.health == health && unit->fatalWounds[BodyPart::Legs] == wounds,
+			           "tick {0}: health {1} and {2} leg wounds, want {3} and {4}", tick,
+			           stats.health, unit->fatalWounds[BodyPart::Legs], health, wounds);
+		}
+		if (tick == 300)
+		{
+			unit->useMedikit(state, BodyPart::Legs);
+		}
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
+// FUN_000B8C50 runs 400 ticks for every unit when the last side has had its turn. 0x3FE15: a
+// medi-kit gives no health back in this mode.
+static bool test_turn_based_rounds_run_400_ticks()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	battle->mode = Battle::Mode::TurnBased;
+	auto unit = makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+	auto &agent = *unit->agent;
+	agent.current_stats.health = agent.modified_stats.health = 100;
+	unit->fatalWounds[BodyPart::Body] = 2;
+	unit->stunDamage = 20;
+	agent.equipment.clear();
+	auto carry = [&](const UString &id, int ammo)
+	{
+		auto item = mksp<AEquipment>();
+		item->type = {&state, id};
+		item->ammo = ammo;
+		agent.equipment.push_back(item);
+		return item;
+	};
+	auto shield = carry("AEQUIPMENTTYPE_PERSONAL_DISRUPTOR_SHIELD", 40);
+	auto gun = carry("AEQUIPMENTTYPE_DISRUPTOR_GUN", 5);
+	unit->updateDisruptorShield(state, 0);
+
+	battle->endTurn(state);
+	TEST_CHECK(agent.modified_stats.health == 100 && unit->stunDamage == 20 && shield->ammo == 40 &&
+	               gun->ammo == 5,
+	           "something changed before the last side had its turn");
+	battle->endTurn(state);
+	TEST_CHECK(agent.modified_stats.health == 92, "health {0}, want 100 - 4 x 2",
+	           agent.modified_stats.health);
+	TEST_CHECK(unit->stunDamage == 9, "stun {0}, want 20 - 11", unit->stunDamage);
+	TEST_CHECK(shield->ammo == 51, "shield {0}, want 40 + 11", shield->ammo);
+	TEST_CHECK(gun->ammo == 16, "gun {0}, want 5 + 11", gun->ammo);
+
+	const int timeUnits = agent.modified_stats.time_units;
+	TEST_REQUIRE(unit->useMedikit(state, BodyPart::Body), "could not use the medi-kit");
+	TEST_CHECK(agent.modified_stats.health == 92 && unit->fatalWounds[BodyPart::Body] == 1 &&
+	               agent.modified_stats.time_units == timeUnits - timeUnits * 150 / 400,
+	           "health {0}, {1} wounds, {2} of {3} time units", agent.modified_stats.health,
+	           unit->fatalWounds[BodyPart::Body], agent.modified_stats.time_units, timeUnits);
+	state.current_battle = nullptr;
+	return true;
+}
+
 // FUN_00063B34
 static bool test_hit_location()
 {
@@ -1032,6 +1116,8 @@ int main(int argc, char **argv)
 	    {"shields_add_up_and_break", test_shields_add_up_and_break},
 	    {"a_part_is_wounded_once_by_the_whole_hit", test_a_part_is_wounded_once_by_the_whole_hit},
 	    {"weight_and_leg_wounds_slow_units", test_weight_and_leg_wounds_slow_units},
+	    {"wounds_bleed_while_a_medikit_closes_them", test_wounds_bleed_while_a_medikit_closes_them},
+	    {"turn_based_rounds_run_400_ticks", test_turn_based_rounds_run_400_ticks},
 	    {"hit_location", test_hit_location},
 	    {"blasts", test_blasts},
 	    {"older_saves_get_the_right_parts", test_older_saves_get_the_right_parts},

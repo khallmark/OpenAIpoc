@@ -423,30 +423,19 @@ void AEquipment::updateInner(GameState &state, unsigned int ticks)
 	// periodic trigger
 	// (docs/original-game/findings/B3-G1-wounds-gadgets.md, "Follow-up 1(a)" and
 	// "1(a)-continued"). The generic path below would be a second regen of the same field at
-	// TICKS_PER_RECHARGE (one per four selected-canon game-seconds) in real-time mode and
-	// rechargeTB per turn - rates that come from hardcoded 2016 literals in
-	// tools/extractors/extract_agent_equipment.cpp, not from the binary. Left in the extractor
-	// rather than zeroed there so the exclusion is visible at the point of use and does not depend
-	// on a data regen to take effect.
+	// the rate of weapons (FUN_0005ABC8), which is not the shield's.
 	auto payload = getPayloadType();
 	if (payload && payload->recharge > 0 && ammo < payload->max_ammo &&
 	    type->type != AEquipmentType::Type::DisruptorShield)
 	{
-		if (state.current_battle->mode == Battle::Mode::TurnBased)
-		{
-			ammo += payload->rechargeTB;
-			ammo = std::min(payload->max_ammo, ammo);
-		}
-		else
-		{
-			recharge_ticks_accumulated += ticks;
-			if (recharge_ticks_accumulated > TICKS_PER_RECHARGE)
-			{
-				recharge_ticks_accumulated = 0;
-				ammo += payload->recharge;
-				ammo = std::min(payload->max_ammo, ammo);
-			}
-		}
+		// FUN_0005ABC8 runs every 144 ticks in real time (0x663D8), and every 36 of the 400 ticks
+		// between rounds in turn based mode (0xB8E6F)
+		const bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
+		const unsigned interval = realTime ? TICKS_PER_RECHARGE : TICKS_PER_SECOND;
+		recharge_ticks_accumulated += realTime ? ticks : TICKS_PER_ROUND;
+		ammo = std::min(payload->max_ammo,
+		                ammo + payload->recharge * (int)(recharge_ticks_accumulated / interval));
+		recharge_ticks_accumulated %= interval;
 	}
 
 	// Process primed explosives

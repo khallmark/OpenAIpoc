@@ -2175,6 +2175,7 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 
 	if (realTime)
 	{
+		updateMorale(state, ticks);
 		// Miscellaneous state updates, as well as unit's stats
 		updateStateAndStats(state, ticks);
 		// Unit regeneration
@@ -2182,8 +2183,8 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 	}
 	// Unit cloak - even in TB unit returns to cloaked after firing based on time
 	updateCloak(state, ticks);
-	// Disruptor Shield capacity/current buffer
-	updateDisruptorShield(state, ticks);
+	// Disruptor Shield capacity/current buffer. It only recharges between rounds in TB
+	updateDisruptorShield(state, realTime ? ticks : 0);
 	// Unit events - was under fire, was requested to give way etc.
 	updateEvents(state);
 	// Idling: Auto-movement, auto-body change when idling
@@ -2285,10 +2286,10 @@ void BattleUnit::updateTB(GameState &state)
 	}
 
 	// Miscellaneous state updates, as well as unit's stats
-	updateCloak(state, TICKS_PER_TURN);
-	updateDisruptorShield(state, TICKS_PER_TURN);
-	updateStateAndStats(state, TICKS_PER_TURN);
-	updateRegen(state, TICKS_REGEN_PER_TURN);
+	updateCloak(state, TICKS_PER_ROUND);
+	updateDisruptorShield(state, TICKS_PER_ROUND);
+	updateStateAndStats(state, TICKS_PER_ROUND);
+	updateRegen(state, TICKS_PER_ROUND);
 }
 
 void BattleUnit::updateCloak(GameState &state [[maybe_unused]], unsigned int ticks)
@@ -2347,18 +2348,9 @@ void BattleUnit::updateDisruptorShield(GameState &state, unsigned int ticks)
 
 void BattleUnit::updateStateAndStats(GameState &state, unsigned int ticks)
 {
-	bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
-
 	if (isDead())
 	{
 		return;
-	}
-
-	// Morale (units under mind control cannot have low morale event)
-	if ((realTime || owner == state.current_battle->currentActiveOrganisation) && isConscious() &&
-	    owner == agent->owner)
-	{
-		updateMorale(state, ticks);
 	}
 
 	// Fatal wounds / healing
@@ -2399,6 +2391,12 @@ void BattleUnit::updateStateAndStats(GameState &state, unsigned int ticks)
 
 void BattleUnit::updateMorale(GameState &state, unsigned int ticks)
 {
+	// Units under mind control cannot have low morale event
+	if (!isConscious() || owner != agent->owner)
+	{
+		return;
+	}
+
 	auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
 	auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
 
@@ -2504,6 +2502,19 @@ void BattleUnit::updateWoundsAndHealing(GameState &state, unsigned int ticks)
 			isHealing = true;
 		}
 	}
+	if (isHealing)
+	{
+		const bool still = current_movement_state == MovementState::None && !falling &&
+		                   current_body_state == target_body_state;
+		healingTicksAccumulated = still ? healingTicksAccumulated + ticks : 0;
+		if (healingTicksAccumulated >= TICKS_PER_MEDIKIT_HEAL)
+		{
+			healingTicksAccumulated = 0;
+			isHealing = --fatalWounds[healingBodyPart] > 0;
+			agent->modified_stats.health = std::min(
+			    agent->modified_stats.health + MEDIKIT_HEAL_HEALTH, agent->current_stats.health);
+		}
+	}
 
 	bool unconscious = isUnconscious();
 	woundTicksAccumulated += ticks;
@@ -2520,21 +2531,8 @@ void BattleUnit::updateWoundsAndHealing(GameState &state, unsigned int ticks)
 					    std::min(w.second, std::max(0, agent->modified_stats.health)));
 				}
 				agent->modified_stats.health -= w.second;
-				if (isHealing && healingBodyPart == w.first)
-				{
-					w.second--;
-					// healing fatal wound heals 5hp, as well as 1hp we just dealt in damage
-					agent->modified_stats.health += 6;
-					agent->modified_stats.health =
-					    std::min(agent->modified_stats.health, agent->current_stats.health);
-				}
 			}
 		}
-	}
-	// If fully healed the body part
-	if (isHealing && fatalWounds[healingBodyPart] == 0)
-	{
-		isHealing = false;
 	}
 	// If died or went unconscious due to wounds
 	if (isDead())
@@ -5583,13 +5581,14 @@ bool BattleUnit::useMedikit(GameState &state, BodyPart part)
 			LogWarning("Notify unsufficient TU for medikit");
 			return false;
 		}
+		// TACP 0x3FE15: only real time gives health back
 		fatalWounds[part]--;
-		agent->modified_stats.health += 5;
 	}
-	else
+	else if (!isHealing || healingBodyPart != part)
 	{
 		isHealing = true;
 		healingBodyPart = part;
+		healingTicksAccumulated = 0;
 	}
 	return true;
 }
