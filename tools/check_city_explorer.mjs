@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-const [, , htmlPath, test = 'build/bin/test_city_explorer'] = process.argv;
-if (!htmlPath) throw Error('usage: node tools/check_city_explorer.mjs path/to/index.html [test_city_explorer]');
+const [, , htmlPath, test = 'build/bin/test_city_explorer', ...maps] = process.argv;
+if (!htmlPath) throw Error('usage: node tools/check_city_explorer.mjs path/to/index.html [test_city_explorer [map ...]]');
 const html = readFileSync(htmlPath, 'utf8');
 const start = html.indexOf('const $='), end = html.indexOf('// WebGL renderer');
 if (start < 0 || end < start || !html.includes('const [packed,lots]=')) throw Error('Expected the private five-map explorer');
@@ -23,7 +23,7 @@ const exportScene = `
          pixels.filter((_,i)=>i%4===0),height,shade,referenceShadows(),new Float64Array(rays)];
  }return start(mapNumber);`;
 const load=Function('document','mapNumber',model+exportScene);
-for(let map=1;map<=5;map++){
+for(const map of maps.length?maps.map(Number):[1,2,3,4,5]){
  console.log(`CITYMAP${map}`);
  const arrays = await load({getElementById:()=>({getContext:()=>true})},map);
  const input = Buffer.concat(arrays.map(a=>Buffer.from(a.buffer,a.byteOffset,a.byteLength)));
