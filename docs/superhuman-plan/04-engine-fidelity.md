@@ -269,7 +269,6 @@ Closed: what `worth` counts and how it travels between the two programs; the Foo
 | `BD15` | mixed | The infiltration target picker uses a diamond of 30 tiles; the original uses `2 x max + min` of the offsets up to 60 and needs 10% of the building intact. |
 | Unit caps | softer | The original caps a battle at 60 units in all; the engine caps each side at 36. Goes with `BD03`. |
 | `F08` | softer | Start no battle in a building that holds only Eggs or Chrysalises. |
-| `V-AG-11` | softer | Halve the post-battle speed gain. |
 | `SCORE-C4`, `SCORE-EQLEVEL` | softer, harsher | Charge a craft lost with no attacker; emit all 10 alien equipment tiers (inert below a tactical score of 1,000). |
 | `VC-8` | settings | `CrashingDimensionGate=false` matches the original. The first baseline keeps the default (on); switching is a harness change between batches (06 section 2.3). `AllowNearbyVehicleLootPickup` is off by default since AI-1729 (`TD19`). |
 
