@@ -66,7 +66,7 @@ I compared its City commit (b19df29e1) with this branch. It has no City model or
 
 ## Testing
 
-- [x] On each commit: all 89 native tests, `validate.mjs` and the model source check pass, the baked scenes match a fresh bake, and the game matches the web City on all five maps
+- [x] On each commit: all native tests, `validate.mjs` and the model source check pass, the baked scenes match a fresh bake, and the game matches the web City on all five maps
 - [x] `./tools/check_ignored_binaries.sh`
 - [x] Orbs that did not make them compared the bridge legs, junctions, Space Port, offices, slums, industry and civic buildings with the original pictures. The models they found worse were fixed or left out.
 - [x] A second orb passed the tube posts and all 24 gallery parts. It found the faults that commits 4 and 5 fix.
@@ -82,6 +82,6 @@ I compared its City commit (b19df29e1) with this branch. It has no City model or
 
 ## Links
 
-Replaces the drafts #535 and #546, and #604
+Replaces #599, #604 and the drafts #535 and #546
 Part of AI-1707
 

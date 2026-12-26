@@ -34,12 +34,12 @@ game against the web City pass there. `city-wip/joined-next` is an older step.
 
 ## Next
 
-https://github.com/khallmark/OpenAIpoc/pull/599 (`city/buildings-from-glb`, 5432beffe) holds this work as six signed commits on develop
-a49462160. The last three fix the broken vents, catwalk 209 and the galleries' night windows, and take in the hill fix of #604. #556, #553, #581, #592 and #586 are merged. The release thread,
-https://ampcode.com/threads/T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, merges #599. #546 and #535 are replaced by it and never merged.
-#595 rebases after #599 without its City models, and keeps the drawing-code changes listed in the description of #599.
+https://github.com/khallmark/OpenAIpoc/pull/611 (`city/buildings-glb-2`, 9b1f9aac2) replaces #599 and holds this work as six signed commits on develop
+85754251a. The last three fix the broken vents, catwalk 209 and the galleries' night windows, and take in the hill fix of #604. #556, #553, #581, #592 and #586 are merged. The release thread,
+https://ampcode.com/threads/T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, merges #611. #546 and #535 are replaced by it and never merged.
+#595 rebases after #611 without its City models, and keeps the drawing-code changes listed in the description of #611.
 
-If #599 no longer fits develop:
+If #611 no longer fits develop:
 
 1. Fetch `city-wip/rehearsal` as `rehearse`, the tag `city-rehearsed` as `rehearsed`, and `refs/pull/556/head` as `refs/pr/556`.
 2. First try a plain rebase of the six commits onto develop, then bake once. `land.py` knows only the first three.
