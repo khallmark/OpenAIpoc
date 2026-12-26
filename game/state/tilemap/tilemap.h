@@ -189,6 +189,8 @@ class TileMap
 	unsigned int getLayerCount() const;
 	bool tileIsValid(int x, int y, int z) const;
 	bool tileIsValid(Vec3<int> tile) const;
+	// The same place, or the nearest on the map for what is outside
+	Vec3<float> nearest(Vec3<float> position) const;
 
 	sp<Image> dumpVoxelView(const Rect<int> viewRect, const TileTransform &transform, float maxZ,
 	                        bool fast = false, bool los = false) const;

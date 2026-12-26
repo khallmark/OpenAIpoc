@@ -163,9 +163,9 @@ struct View
 	std::vector<Colour> palette;
 	// The parts in the city being built or shown, and the game's own as of the last frame.
 	std::vector<int> requested, built, latest;
-	// Only in the Alien Dimension: the untouched map, and the viewer's scene of it.
-	std::vector<int> untouched;
-	up<AlienCity> alien;
+	std::vector<int> untouched; // the map before any damage
+	bool dimension = false;     // whether that is the Alien Dimension
+	up<AlienCity> alien;        // the viewer's scene of it
 	Murk murk;
 	// The other city, once it was shown. Both stay, so that switching between them is quick.
 	up<View> other;
@@ -194,25 +194,26 @@ struct View
 	explicit View(const char *directory) : directory(directory) {}
 
 	// The city can do without its surroundings. They depend on which of the five city maps this is,
-	// but not on what falls in it later.
-	up<Toronto> settle(const std::vector<int> &layout)
+	// but not on what falls in it, or a loaded game would get other ruins.
+	up<Toronto> settle(const std::vector<Toronto::Hit> &hits)
 	{
-		auto open = Toronto::openLand(layout);
-		int changed = settled.empty() ? 10000 : 0;
-		for (size_t i = 0; i < settled.size(); i++)
-			changed += open[i] != settled[i];
-		if (changed < 500)
+		if (!settled.empty())
 			return nullptr;
-		settled = std::move(open);
+		settled = Toronto::openLand(untouched);
 		try
 		{
-			return mkup<Toronto>(directory + "/toronto.bin", settled);
+			return mkup<Toronto>(directory + "/toronto.bin", settled, hits);
 		}
 		catch (const std::exception &e)
 		{
 			std::cerr << "Live 3D: No land around the city. " << e.what() << '\n';
 			return nullptr;
 		}
+	}
+
+	static Toronto::Hit hit(const OARuinHit &from)
+	{
+		return {{from.position[0], from.position[1], from.position[2]}, from.power};
 	}
 
 	// Building a city takes longer than a frame. Until the first is ready the game draws the
@@ -243,19 +244,22 @@ struct View
 				dusk.resize(256);
 				std::memcpy(day.data(), frame.dayPalette, 256 * 4);
 				std::memcpy(dusk.data(), frame.duskPalette, 256 * 4);
-				if (frame.untouched)
-					untouched.assign(frame.untouched, frame.untouched + 100000);
+				untouched.assign(frame.untouched, frame.untouched + 100000);
+				dimension = frame.dimension;
 			}
 			requested = latest;
+			std::vector<Toronto::Hit> hits;
+			std::transform(frame.ruinHits, frame.ruinHits + frame.ruinHitCount,
+			               std::back_inserter(hits), hit);
 			pending =
 			    std::async(std::launch::async,
-			               [this, layout = requested]
+			               [this, layout = requested, hits = std::move(hits)]
 			               {
 				               auto next = mkup<City>();
-				               if (untouched.empty())
-					               next->land = settle(layout);
+				               if (!dimension)
+					               next->land = settle(hits);
 				               auto &mesh = next->mesh;
-				               if (!untouched.empty())
+				               if (dimension)
 				               {
 					               if (!alien)
 						               alien = mkup<AlienCity>(this->directory + "/city-alien.bin",
@@ -287,7 +291,12 @@ struct View
 		{
 			last = std::exchange(this->city, pending.get());
 			if (this->city->land)
+			{
 				toronto = std::move(this->city->land);
+				// The last ones took what was fired since.
+				while (toronto->strikes < frame.ruinHitCount)
+					toronto->strike(hit(frame.ruinHits[toronto->strikes]));
+			}
 			built = requested;
 			moved = true;
 			if (!fleet)
@@ -368,7 +377,7 @@ struct View
 	// The view of the city in this frame.
 	View &of(const OASceneFrame &frame)
 	{
-		if (latest.empty() || untouched.empty() == !frame.untouched)
+		if (latest.empty() || dimension == bool(frame.dimension))
 			return *this;
 		if (!other)
 			other = mkup<View>(directory.c_str());
@@ -379,6 +388,8 @@ struct View
 	{
 		if (failed || !ready(frame))
 			return false;
+		if (toronto && toronto->advance(frame.seconds))
+			pixels = nullptr;
 		auto now = contents(frame);
 		const bool still = !frame.dynamic || (frame.weather == OA_CLEAR && !alien);
 		if (pixels && still && now == shown)
@@ -501,6 +512,19 @@ struct View
 		return true;
 	}
 
+	int strike(Vec3<float> from, Vec3<float> to, float power, Vec3<float> &at)
+	{
+		if (!toronto)
+			return other ? other->strike(from, to, power, at) : OA_STRUCK_NOTHING;
+		const auto struck = toronto->trace(from, to, at);
+		if (struck != Toronto::Ruin)
+			return struck == Toronto::Earth ? OA_STRUCK_GROUND : OA_STRUCK_NOTHING;
+		// The save has to give back exactly this place, also in the game's units.
+		at = glm::round(at * 16.f) / 16.f;
+		// A few loose cells are no collapse.
+		return power > 0 && toronto->strike({at, power}) > 40 ? OA_STRUCK_COLLAPSE : OA_STRUCK_RUIN;
+	}
+
 	OATileImage picture(const OASceneFrame &frame) const
 	{
 		return {reinterpret_cast<const uint8_t *>(pixels),
@@ -538,6 +562,15 @@ int scene(void *instance, OASceneFrame *frame, OATileImage *image)
 		return 0;
 	}
 }
+int strike(void *instance, const float from[3], const float to[3], float power, float at[3])
+{
+	Vec3<float> place{0, 0, 0};
+	const int struck = static_cast<View *>(instance)->strike({from[0], from[1], from[2]},
+	                                                         {to[0], to[1], to[2]}, power, place);
+	for (int i = 0; i < 3; i++)
+		at[i] = place[i];
+	return struck;
+}
 } // namespace
 
 #ifdef _WIN32
@@ -547,7 +580,7 @@ int scene(void *instance, OASceneFrame *frame, OATileImage *image)
 #endif
 extern "C" OA_EXPORT const OATileRendererV2 *openapoc_tile_renderer_v2()
 {
-	static const OATileRendererV2 api{sizeof(OASceneFrame), sizeof(OASceneObject), create, destroy,
-	                                  scene};
+	static const OATileRendererV2 api{
+	    sizeof(OASceneFrame), sizeof(OASceneObject), create, destroy, scene, strike};
 	return &api;
 }

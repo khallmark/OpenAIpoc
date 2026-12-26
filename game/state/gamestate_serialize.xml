@@ -1014,6 +1014,7 @@
     <member type="Section">doodads</member>
     <member type="Section">portals</member>
     <member type="Section">projectiles</member>
+    <member>ruinHits</member>
     <member>initial_portals</member>
     <member>tileToRoadSegmentMap</member>
     <member>roadSegments</member>
@@ -1029,6 +1030,11 @@
     <member>cityViewSelectedEngineers</member>
     <member>cityViewSelectedOrganisation</member>
     <member>cityViewOrgButtonIndex</member>
+  </object>
+  <object>
+    <name>RuinHit</name>
+    <member>position</member>
+    <member>power</member>
   </object>
   <object>
     <name>RoadSegment</name>
