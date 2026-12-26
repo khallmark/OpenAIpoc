@@ -1732,8 +1732,13 @@ def furnace():
     yield core("furnace-hall", 28, -4, 14, 40)
     yield named("furnace-stack-64", (rear, 64, lambda p: True))
     yield named("furnace-stack-70", (front, -32, lambda p: not glazing(p)))
-    # The rear of a bank with one stack only. No code places it yet: see the commit message.
-    yield named("furnace-rear", (rear, 64, lambda p: max(z for *_, z in p) <= 44.1 and min(y for _, y, _ in p) <= 36.1))
+    # The rear of a bank with one stack only. No code places it yet. furnaceBank() needs, after the hall:
+    #   citylandmarks.js:  if(depth===4)addLandmark(shape,authored('furnace-rear'),0,y);
+    #   citylandmarks.cpp: if (depth == 4) append(m, authored("furnace-rear"), offset);
+    back = named("furnace-rear", (rear, 64, lambda p: max(z for *_, z in p) <= 44.1 and min(y for _, y, _ in p) <= -14.9))
+    # A little smaller than the front hall, so that no two walls or roofs share a plane.
+    back.faces = [(tuple((x*.99, y, z*.99) for x, y, z in points), *rest) for points, *rest in back.faces]
+    yield back
     yield named("furnace-entry", (front, -32, glazing))
     yield named("furnace-pipe", (plant_link(True), 64, lambda p: True))
 
