@@ -570,3 +570,22 @@ if __name__ == "__main__":
         if name.startswith("test_"):
             test()
     print("all victory path tests passed")
+
+
+def test_an_armed_attack_is_cancelled_before_a_building_is_clicked():
+    # An attack order left armed swallows the click, and the squad never opens the building.
+    d, armed = Mock(raid_en_route=None, base_threats=set()), [True]
+    def send(command):
+        if command == "control BUTTON_CLOSE click":
+            armed[0] = False
+        return "OK"
+    d.h.send.side_effect = send
+    d.h.gs.side_effect = lambda q: {"centre_on_base": {"centred": "1", "at": "400,300,0"},
+                                    "interceptors": {"detail": "0:Valk:flying=1,crew=0,pax=6,row=0"},
+                                    "agents": {"soldiers": "6"}}.get(q, {})
+    d.status.return_value = oa_play.Status("CityView", 1280, 720, "")
+    seen = []
+    d.h.ok.side_effect = lambda command: seen.append((command, armed[0]))
+    with patch.object(oa_play.time, "sleep"), patch.object(oa_play, "return_to_city"):
+        oa_play.crew_transport(d)
+    assert ("click 400 300 right", False) in seen
