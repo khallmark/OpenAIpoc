@@ -335,6 +335,173 @@ void checkTraining(GameState &state)
 	state.current_base->facilities = facilities;
 }
 
+// UFO2P.EXE files 0x10DAE4 (workshops), 0x10D2DC (staff) and 0xCF104 (repair)
+void checkWorkshop(const sp<GameState> &state)
+{
+	auto &base = *state->current_base;
+	auto player = state->getPlayer();
+	const auto funds = player->balance;
+	const auto facilities = base.facilities;
+	const auto found =
+	    std::find_if(base.facilities.begin(), base.facilities.end(), [](const auto &f)
+	                 { return f->lab && f->lab->type == ResearchTopic::Type::Engineering; });
+	check(found != base.facilities.end(), "No starting workshop");
+	StateRef<Lab> lab = (*found)->lab;
+
+	std::vector<StateRef<Agent>> engineers;
+	for (int i = 0; i < 10; i++)
+	{
+		auto agent = state->agent_generator.createAgent(*state, player, AgentType::Role::Engineer);
+		agent->homeBuilding = agent->currentBuilding = base.building;
+		agent->current_stats.engineering_skill = 100;
+		agent->current_stats.health = agent->modified_stats.health = 50;
+		engineers.push_back(agent);
+	}
+	const UString topicId = "RESEARCH_TEST_WORKSHOP";
+	auto topic = mksp<ResearchTopic>();
+	topic->type = ResearchTopic::Type::Engineering;
+	topic->item_type = ResearchTopic::ItemType::VehicleEquipment;
+	topic->cost = 1000;
+	state->research.topics[topicId] = topic;
+	for (const auto &e : base.inventoryVehicleEquipment)
+	{
+		if (StateRef<VEquipmentType>{state.get(), e.first}->store_space > 0)
+		{
+			topic->itemId = e.first;
+		}
+	}
+	check(!topic->itemId.empty(), "No equipment to make");
+	auto &stock = base.inventoryVehicleEquipment[topic->itemId];
+	const auto stockBefore = stock;
+	const int space = StateRef<VEquipmentType>{state.get(), topic->itemId}->store_space;
+
+	UString wrong;
+	const auto expect = [&](const UString &what, int got, int wanted)
+	{
+		if (got != wanted)
+		{
+			wrong += format("{0}: {1}, not {2}. ", what, got, wanted);
+		}
+	};
+	// Starts an order and works on it, then gives the number of items made
+	const auto work = [&](int staff, unsigned manHours, int quantity, int hours)
+	{
+		stock = 0;
+		lab->assigned_agents = {engineers.begin(), engineers.begin() + staff};
+		topic->man_hours = manHours;
+		Lab::setResearch(lab, {state.get(), topicId}, state);
+		Lab::setQuantity(lab, quantity);
+		for (int i = 0; i < hours; i++)
+		{
+			Lab::update(TICKS_PER_HOUR, lab, state);
+		}
+		return static_cast<int>(stock);
+	};
+	const auto cancel = [&]() { Lab::setResearch(lab, {state.get(), ""}, state); };
+
+	player->balance = 100000;
+	expect("5 engineers made", work(5, 400, 50, 3), 3);
+	cancel();
+	expect("10 engineers made", work(10, 400, 50, 3), 7);
+	expect("money left", player->balance, 100000 - 12 * 1000);
+	cancel();
+	engineers[0]->modified_stats.health = 49;
+	expect("with one injured, 10 engineers made", work(10, 1000, 50, 9), 8);
+	cancel();
+	engineers[0]->modified_stats.health = 50;
+
+	// The price comes back only before anything is done
+	player->balance = 100000;
+	work(5, 500, 2, 0);
+	cancel();
+	expect("money after an order that never began", player->balance, 100000);
+	expect("made before cancelling", work(5, 500, 2, 1), 1);
+	cancel();
+	expect("money after an order that began", player->balance, 98000);
+
+	// The last thousand does not pay for another item
+	player->balance = 2000;
+	expect("made with money for two", work(5, 500, 2, 2), 1);
+	expect("money left after two", player->balance, 1000);
+	expect("orders still open", (bool)lab->current_project, 0);
+
+	// Full stores keep what was made and stop the next one
+	player->balance = 100000;
+	Lab::setResearch(lab, {state.get(), topicId}, state);
+	Lab::setQuantity(lab, 2);
+	stock = 0;
+	while (base.getCapacityUsed(*state, FacilityType::Capacity::Stores) + space <=
+	       base.getCapacityTotal(FacilityType::Capacity::Stores))
+	{
+		stock++;
+	}
+	const int full = stock;
+	Lab::update(TICKS_PER_HOUR, lab, state);
+	Lab::update(TICKS_PER_HOUR, lab, state);
+	expect("stock in full stores", stock, full + 1);
+	expect("orders still open with full stores", (bool)lab->current_project, 0);
+
+	// Two repair bays mend one craft no faster than one, and five craft share evenly
+	std::vector<sp<Vehicle>> craft;
+	std::map<sp<Vehicle>, int> healthBefore;
+	for (int i = 0; i < 5; i++)
+	{
+		auto v = base.building->city->placeVehicle(
+		    *state, {state.get(), "VEHICLETYPE_PHOENIX_HOVERCAR"}, player, base.building);
+		v->homeBuilding = base.building;
+		craft.push_back(v);
+	}
+	for (auto v : base.building->currentVehicles)
+	{
+		healthBefore[v] = v->health;
+		v->health = v->getMaxHealth();
+	}
+	base.facilities.clear();
+	const auto addBay = [&]()
+	{
+		auto bay =
+		    mksp<Facility>(StateRef<FacilityType>{state.get(), "FACILITYTYPE_VEHICLE_REPAIR_BAY"});
+		bay->buildTime = 0;
+		base.facilities.push_back(bay);
+	};
+	addBay();
+	expect("points in a repair bay", base.getCapacityTotal(FacilityType::Capacity::Repair), 12);
+	for (auto &v : craft)
+	{
+		v->health = 1;
+	}
+	base.building->city->repairVehicles(*state);
+	for (auto &v : craft)
+	{
+		expect("health of one of five", v->health, 3);
+		v->health = v->getMaxHealth();
+	}
+	addBay();
+	craft[0]->health = 1;
+	base.building->city->repairVehicles(*state);
+	expect("health with two bays", craft[0]->health, 13);
+
+	for (auto &[v, health] : healthBefore)
+	{
+		v->health = health;
+	}
+	for (auto &v : craft)
+	{
+		v->die(*state, true);
+	}
+	state->cleanUpDeathNote();
+	lab->assigned_agents.clear();
+	for (auto &agent : engineers)
+	{
+		state->agents.erase(agent.id);
+	}
+	stock = stockBefore;
+	state->research.topics.erase(topicId);
+	base.facilities = facilities;
+	player->balance = funds;
+	check(wrong.empty(), wrong.c_str());
+}
+
 // A committed layout must support assignment and completion of lab work.
 void checkLabWork(const sp<GameState> &state)
 {
@@ -656,6 +823,7 @@ void testDifficulty(int difficulty)
 			checkConstructionLimits(*state);
 			checkTraining(*state);
 			checkConstruction(*state);
+			checkWorkshop(state);
 			checkLabWork(state);
 		}
 		LogInfo(
