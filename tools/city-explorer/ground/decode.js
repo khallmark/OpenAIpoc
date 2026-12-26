@@ -27,6 +27,7 @@ export function decode(buffer) {
     if (rotor && (![rotor.start,rotor.count].every(n=>Number.isSafeInteger(n)&&n>=0) ||
         rotor.count%3 || (rotor.start+rotor.count)*8>length)) throw Error('Invalid lift rotor');
     for (const view of views) {
+        view.set=set.id;
         let size=0;
         view.batches=view.batches.map(([start,count,copies,z,glass=false,effect])=>{
             if (![start,count,copies,z].every(n=>Number.isSafeInteger(n)&&n>=0) || !copies ||

@@ -996,6 +996,44 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 	}
 
 #ifdef GROUND_COMPOSITE
+#ifdef GROUND_FX
+	// Whole parts on their way down. The cached scene has let go of them.
+	void falling(const GroundMesh &map, const GroundCamera &camera, const GroundFx &fx)
+	{
+		if (fx.falling.empty())
+			return;
+		const auto rear = finishes(map);
+		const auto metal = glGetUniformLocation(program, "metal");
+		glDisableVertexAttribArray(2);
+		glDisableVertexAttribArray(4);
+		for (auto [part, down] : fx.falling)
+		{
+			const auto &cell = map.instances[part];
+			const float z = cell[2] - down / 20;
+			if (z > camera.level - 1 || (camera.solo && z < camera.level - 1))
+				continue;
+			glVertexAttrib4f(2, cell[0], cell[1], z, cell[3]);
+			glVertexAttrib1f(4, rear[part]);
+			auto draw = [&](const GroundMesh::Batch &b)
+			{
+				if (!b.count || part < b.offset / 8 || part >= b.offset / 8 + b.copies)
+					return;
+				glUniform1i(metal, b.effect == "bronze" ? 1 : b.effect == "gilt" ? 2 : 0);
+				glDrawArrays(GL_TRIANGLES, b.start, b.count);
+			};
+			for (const auto &b : map.batches)
+				if (!b.glass && b.effect != "joined")
+					draw(b);
+			for (const auto &p : panes)
+				if (!p.shell)
+					draw(p.batch);
+		}
+		glUniform1i(metal, 0);
+		glEnableVertexAttribArray(2);
+		glEnableVertexAttribArray(4);
+	}
+#endif
+
 	void moving(const GroundMesh &map, const GroundCamera &camera)
 	{
 		if (map.moving.empty())
@@ -1175,6 +1213,9 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		glUniform1i(glGetUniformLocation(program, "animated"), 1);
 		glUniform1i(glGetUniformLocation(program, "metal"), 0);
 		glUniform1i(glGetUniformLocation(program, "decal"), 0);
+#ifdef GROUND_FX
+		falling(map, camera, fx);
+#endif
 		if (!camera.mesh)
 			moving(map, camera);
 		glUniform1f(glGetUniformLocation(program, "spin"),

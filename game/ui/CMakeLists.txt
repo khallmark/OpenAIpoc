@@ -341,7 +341,7 @@ if(CITY_RENDERER_JS)
 					${ground_inputs} ${stamp_inputs} VERBATIM)
 			target_sources(OpenApoc_Live3d PRIVATE tileview/live3d/battle.cpp
 				tileview/live3d/battletiles.cpp tileview/live3d/people.cpp tileview/groundgl.cpp
-				tileview/groundmesh.cpp tileview/groundfx.cpp tileview/groundlighting.cpp
+				tileview/groundmesh.cpp tileview/groundlighting.cpp
 				tileview/groundmotion.cpp "${battle_out}/groundshaders.h"
 				"${battle_out}/groundart.h" "${battle_out}/unitshaders.h"
 				"${battle_out}/battlestamps.h")
@@ -367,7 +367,8 @@ if(CITY_RENDERER_JS)
 			if(EXISTS "${city_dir}/ground/effects.js")
 				set(fx_art "${CMAKE_CURRENT_BINARY_DIR}/groundart.h")
 				list(APPEND shader_inputs "${city_dir}/ground/effects.js" "${city_dir}/ground/arms.js"
-					"${city_dir}/ground/battle.js" "${city_dir}/ground/looks.js" "${city_dir}/ground/lamps.js")
+					"${city_dir}/ground/battle.js" "${city_dir}/ground/looks.js" "${city_dir}/ground/lamps.js"
+					"${city_dir}/ground/strengths.js")
 				target_sources(OpenApoc_GameUI PRIVATE tileview/groundfx.cpp "${fx_art}")
 				target_compile_definitions(OpenApoc_GameUI INTERFACE GROUND_FX)
 				set_source_files_properties(tileview/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)

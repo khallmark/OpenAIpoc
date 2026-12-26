@@ -1,11 +1,14 @@
 #include "game/ui/tileview/groundfx.h"
+#include "game/state/rules/battle/battlesupport.h"
 #include "game/ui/tileview/burning.h"
 #include "game/ui/tileview/groundgl.h"
 #include <algorithm>
 #include <cmath>
+#include <deque>
 #include <glm/common.hpp>
 #include <glm/geometric.hpp>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <tuple>
 
@@ -60,7 +63,17 @@ struct Cue
 	double brisk, fume; // how long the fire lasts, and how much smoke it makes
 	double fire;        // how far an incendiary round spreads
 };
+// What holds a part up and what it takes to break it: strength, size, code and flags of a kind of
+// part, and the kind it turns into.
+struct Strength
+{
+	int strength, size, code, flags, after;
+};
 #include "groundart.h"
+
+// The original's clock, and how far a part has fallen after so many quarters of its ticks:
+// 124 * ticks^2 / 2048 of the 40 steps in a storey. The rate is in map units a second, squared.
+constexpr double fallStep = 124. / 2048 / 40 / 16, fallRate = 2 * 20 * fallStep * 144 * 144;
 
 // Match the unsigned 32-bit operations of the viewer's Mulberry32 stream.
 struct Random
@@ -99,7 +112,7 @@ struct Grid
 	Cell size;
 	std::vector<Part> parts;
 	std::vector<std::vector<int>> cells;
-	std::vector<int> order, baseline;
+	std::vector<int> order;
 	int key(Cell c) const { return (c.z * size.y + c.y) * size.x + c.x; }
 	bool inside(Cell c) const
 	{
@@ -132,7 +145,6 @@ struct Grid
 		for (int k : order)
 			std::stable_sort(cells[k].begin(), cells[k].end(),
 			                 [&](int a, int b) { return parts[a].kind < parts[b].kind; });
-		baseline = spans();
 	}
 	int find(Cell c, int kind) const
 	{
@@ -179,41 +191,44 @@ struct Grid
 		}
 		return {to, {0, 0, 1}, -1};
 	}
-	// Compare support distances with the intact map so pre-existing overhangs stay up.
-	std::vector<int> spans() const
+};
+// The kind of every part on the map, as strengths() in ground/collapse.js finds it.
+struct Strengths
+{
+	std::deque<BattleMapPartType> types;
+	std::vector<int> after, parts;
+	int add(const Strength &s)
 	{
-		std::vector<int> dist(cells.size(), INT32_MAX), queue;
-		std::vector<int> type(cells.size());
-		for (int k : order)
+		auto &type = types.emplace_back();
+		type.constitution = s.strength;
+		type.size = s.size;
+		type.vanillaSupportedById = s.code;
+		type.floor = s.flags & 1;
+		type.gravlift = s.flags & 2;
+		type.floating = s.flags & 4;
+		type.provides_support = s.flags & 8;
+		type.independent_structure = s.flags & 16;
+		after.push_back(s.after);
+		return types.size() - 1;
+	}
+	explicit Strengths(const GroundMesh &map)
+	{
+		for (auto &kind : kinds)
+			add(kind);
+		std::map<int, int> known;
+		for (auto [set, code, kind] : partKinds)
+			if (set == std::atoi(map.tileset.c_str()))
+				known[code] = kind;
+		// Maps made up for tests have no tileset.
+		int plain = types.size();
+		for (Strength s :
+		     {Strength{58, 4, 0, 1, -1}, {46, 4, 0, 8, -1}, {46, 4, 0, 8, -1}, {30, 4, 0, 0, -1}})
+			add(s);
+		for (auto [x, y, z, w] : map.instances)
 		{
-			for (int i : cells[k])
-				if (!parts[i].removed())
-					type[k] |= parts[i].kind ? 2 : 1;
-			if (type[k] && k < size.x * size.y)
-			{
-				dist[k] = 0;
-				queue.push_back(k);
-			}
+			auto found = known.find((w >> 3) * 8 + (w & 3));
+			parts.push_back(found == known.end() ? plain + (w & 3) : found->second);
 		}
-		constexpr Cell steps[] = {{-1, 0, 0}, {1, 0, 0}, {0, -1, 0},
-		                          {0, 1, 0},  {0, 0, 1}, {0, 0, -1}};
-		for (size_t head = 0; head < queue.size(); head++)
-		{
-			int k = queue[head];
-			Cell c{k % size.x, k / size.x % size.y, k / (size.x * size.y)};
-			for (auto step : steps)
-			{
-				if (!inside(c + step))
-					continue;
-				int next = key(c + step), cost = dist[k] + !(step.z == 1 && (type[k] & 2));
-				if (type[next] && cost < dist[next])
-				{
-					dist[next] = cost;
-					queue.push_back(next);
-				}
-			}
-		}
-		return dist;
 	}
 };
 struct Pose
@@ -238,7 +253,8 @@ struct Actor
 			if (time >= f->start)
 			{
 				double elapsed = time - f->start;
-				return {at.x, at.y, 9 + std::max(f->to, f->from - 210 * (elapsed * elapsed))};
+				return {at.x, at.y,
+				        9 + std::max(f->to, f->from - fallRate / 2 * (elapsed * elapsed))};
 			}
 		return at;
 	}
@@ -402,7 +418,14 @@ struct GroundFx::Timeline
 	std::vector<Flash> lights;
 	std::vector<Mark> marks;
 	std::vector<Fragment> fragments;
-	std::vector<std::pair<double, uint32_t>> removals;
+	struct Removal
+	{
+		double start;
+		int part;
+		// A part that lost its support stays whole until it hits something.
+		double hit = 0, drops = 0;
+	};
+	std::vector<Removal> removals;
 };
 
 namespace
@@ -411,6 +434,7 @@ struct FxStage
 {
 	const GroundMesh &map;
 	Grid grid;
+	Strengths strengths;
 	Random rng, looks;
 	GroundFx::Timeline &scene;
 	struct Target
@@ -482,18 +506,15 @@ struct FxStage
 		}
 		return {.45, .42, .38};
 	}
-	void remove(int i, double time, bool collapse)
+	// Chunks fall to the highest floor still standing below and rest there. `drops` is how far
+	// the part itself fell before it broke.
+	void shatter(const Part &part, double time, int count, double scale, double drops = 0)
 	{
-		auto &part = grid.parts[i];
-		if (collapse)
-			time += .25 + .05 * part.floor + rng() * .25;
-		part.until = time;
-		scene.removals.push_back({time, i});
-		int count = collapse ? 3 + int(rng() * 3) : 4 + int(rng() * 4);
 		for (int j = 0; j < count; j++)
 		{
 			V p = part.center +
 			      rng.jitter(1) * V{part.kind == 1 ? 3 : 20, part.kind == 2 ? 3 : 20, 14};
+			p.z = std::max(2., p.z - drops);
 			V v{(rng() - .5) * 140, (rng() - .5) * 140, 20 + rng() * 120};
 			double rest = 0;
 			auto c = cell(p);
@@ -507,22 +528,156 @@ struct FxStage
 			V size{1.2 + rng() * 2.6, 1 + rng() * 2.2, .8 + rng() * 1.8};
 			V spin = rng.jitter(14), color = paint(part.sprite);
 			color *= V{.75 + .35 * rng(), .75 + .35 * rng(), .75 + .35 * rng()};
-			scene.fragments.push_back(
-			    {time, land, rest, p, v, size * (collapse ? 1.6 : 1.), spin, color});
+			scene.fragments.push_back({time, land, rest, p, v, size * scale, spin, color});
 		}
-		if (collapse)
-			scene.particles.push_back({time + .4,
-			                           3 + rng() * 2,
-			                           {part.center.x, part.center.y, part.floor * 20},
-			                           {(rng() - .5) * 20, (rng() - .5) * 20, 10},
-			                           -5,
-			                           1,
-			                           10,
-			                           30,
-			                           {.42, .39, .35},
-			                           .5,
-			                           Shape::Smoke});
 	}
+	// A part that lost its support has come down, or something else crushed it.
+	void broken(int i, double time, double drops)
+	{
+		auto &part = grid.parts[i];
+		shatter(part, time, 3 + int(rng() * 3), 1.6, drops);
+		scene.particles.push_back({time,
+		                           3 + rng() * 2,
+		                           {part.center.x, part.center.y, part.floor * 20 - drops},
+		                           {(rng() - .5) * 20, (rng() - .5) * 20, 10},
+		                           -5,
+		                           1,
+		                           10,
+		                           30,
+		                           {.42, .39, .35},
+		                           .5,
+		                           Shape::Smoke});
+	}
+
+	// What loses its support, as ruin() in ground/collapse.js follows it.
+	struct Descent
+	{
+		int part, loose, steps = 0;
+	};
+	std::vector<int> checks;
+	std::vector<Descent> descents;
+	int tick = 0;
+
+	void check(int key)
+	{
+		if (std::find(checks.begin(), checks.end(), key) == checks.end())
+			checks.push_back(key);
+	}
+	bool supported(Cell at, int kind) const
+	{
+		return isBattleMapPartSupported(
+		    grid.size,
+		    [this](Cell c, BattleMapPartType::Type type) -> const BattleMapPartType *
+		    {
+			    int i = grid.find(c, int(type));
+			    return i < 0 ? nullptr : &strengths.types[strengths.parts[i]];
+		    },
+		    at, BattleMapPartType::Type(kind));
+	}
+	void crush(int i, double power, double time)
+	{
+		auto &part = grid.parts[i];
+		const auto &type = strengths.types[strengths.parts[i]];
+		// The original puts bare ground in place of a broken ground floor.
+		if (power < type.constitution || type.constitution == 255 || (!part.floor && !part.kind))
+			return;
+		if (!type.independent_structure)
+			check(part.id / 4);
+		// A cracked floor still carries what stands on it, and takes what is left of the hit.
+		int after = strengths.after[strengths.parts[i]];
+		if (after >= 0 && strengths.types[after].floor && !part.kind &&
+		    power - type.constitution < strengths.types[after].constitution)
+		{
+			strengths.parts[i] = after;
+			return;
+		}
+		part.until = time;
+		scene.removals.push_back({time, i});
+		broken(i, time, 0);
+	}
+	// Look round the newest cells first. What comes loose is looked round on the next tick, so a
+	// collapse spreads one ring of tiles at a time.
+	void release()
+	{
+		std::vector<int> loosened;
+		auto again = [&]
+		{
+			for (int key : loosened)
+				check(key);
+		};
+		for (int n = 0; n < 64 && !checks.empty(); n++)
+		{
+			int key = checks.back();
+			Cell c{key % grid.size.x, key / grid.size.x % grid.size.y,
+			       key / (grid.size.x * grid.size.y)};
+			for (int i = 0; i < 27; i++)
+			{
+				Cell at = c + Cell{i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1};
+				if (at.z < 1 || !grid.inside(at))
+					continue;
+				std::vector<int> loose;
+				for (int kind = 0; kind < 4; kind++)
+					if (int part = grid.find(at, kind); part >= 0 && !supported(at, kind))
+						loose.push_back(part);
+				for (int part : loose)
+				{
+					// The rest wait until something has landed.
+					if (descents.size() >= 112)
+						return again();
+					grid.parts[part].until = tick / 36.;
+					descents.push_back({part, tick});
+					if (!strengths.types[strengths.parts[part]].independent_structure)
+						loosened.push_back(grid.key(at));
+				}
+			}
+			checks.pop_back();
+		}
+		again();
+	}
+	// Whether the part has landed.
+	bool descend(Descent &fall)
+	{
+		const auto &part = grid.parts[fall.part];
+		int key = part.id / 4;
+		Cell at{key % grid.size.x, key / grid.size.x % grid.size.y, part.floor};
+		for (int i = 1; i <= 4; i++)
+		{
+			fall.steps++;
+			double height = at.z - fallStep * fall.steps * (fall.steps + 1);
+			int level = std::floor(height);
+			// Only a floor stops it. It passes through walls and props.
+			int under = height < 0 ? -1 : grid.find({at.x, at.y, level}, 0);
+			if (height >= 0 && ((height - level) * 40 > 3 || under < 0))
+				continue;
+			double hit = (tick - 1 + i / 4.) / 36, drops = (at.z - std::max(0., height)) * 20;
+			int size = strengths.types[strengths.parts[fall.part]].size;
+			scene.removals.push_back({fall.loose / 36., fall.part, hit, drops});
+			broken(fall.part, hit, drops);
+			int speed = std::max(1, int(std::ceil(fall.steps / 4.) * 124 / 512));
+			double power = std::floor(speed * size * 4 * (80 + int(rng() * 41)) / 100.);
+			int prop = grid.find({at.x, at.y, std::max(0, level)}, 3);
+			for (int next : {under, prop})
+				if (next >= 0)
+					crush(next, power, hit);
+			return true;
+		}
+		return false;
+	}
+	// Carry the collapse on until this time, or until everything lies still.
+	void settle(double time)
+	{
+		while ((!checks.empty() || !descents.empty()) && (tick + 1) / 36. <= time)
+		{
+			tick++;
+			release();
+			for (size_t i = 0; i < descents.size();)
+				if (descend(descents[i]))
+					descents.erase(descents.begin() + i);
+				else
+					i++;
+		}
+	}
+
 	void damage(int i, double t, double power)
 	{
 		auto &part = grid.parts[i];
@@ -532,7 +687,15 @@ struct FxStage
 		              : part.kind == 3 ? 30
 		                               : 46) *
 		                 (.7 + .6 * hash(part.id, 3)))
-			remove(i, t, false);
+		{
+			part.until = t;
+			scene.removals.push_back({t, i});
+			shatter(part, t, 4 + int(rng() * 4), 1);
+			if (checks.empty() && descents.empty())
+				tick = std::max(tick, int(t * 36));
+			if (!strengths.types[strengths.parts[i]].independent_structure)
+				check(part.id / 4);
+		}
 	}
 	// Decorative draws must never advance the stream that selects targets and damage.
 	void firing(FxEvent &s, double feet)
@@ -876,13 +1039,6 @@ struct FxStage
 				if (d < r)
 					damage(i, t, cue.power * (1 - pow(d / r, 1.5)));
 			}
-		auto now = grid.spans();
-		for (int key : grid.order)
-			if (now[key] > std::max(5, grid.baseline[key]))
-				for (int i : grid.cells[key])
-					if (!grid.parts[i].removed())
-						remove(i, t, true);
-		// Collapse dust joins the same list, so mark only the blast's own particles.
 		scene.rooms.push_back(roomAt(p + n * 2., r * 1.5));
 		for (size_t i = first; i < last; i++)
 			particles[i].room = scene.rooms.size() - 1;
@@ -912,7 +1068,7 @@ struct FxStage
 		for (auto [height, until] : supports)
 		{
 			// A surface that disappears before contact cannot stop or restart the fall.
-			if (until <= start + sqrt((feet - height) / 210))
+			if (until <= start + sqrt(2 * (feet - height) / fallRate))
 				continue;
 			if (height < feet)
 				actor.falls.push_back({start, feet, height});
@@ -936,6 +1092,7 @@ struct FxStage
 				break;
 			int who = cue.actor % scene.actors.size();
 			auto &actor = scene.actors[who];
+			settle(time);
 			std::vector<Target> clear, preferred;
 			for (auto &candidate : targets)
 				if (distance3(grid.trace(actor.at, candidate.at).point - actor.at) > 60)
@@ -950,6 +1107,7 @@ struct FxStage
 			for (int j = 0; j < cue.count; j++)
 			{
 				double start = time + j * cue.gap;
+				settle(start);
 				double spread = cue.kind == Kind::laser                               ? 0
 				                : cue.kind == Kind::bullet || cue.kind == Kind::toxin ? 7
 				                                                                      : 3;
@@ -985,6 +1143,7 @@ struct FxStage
 				                        {},
 				                        {}});
 				firing(scene.events.back(), z * 20 + 2);
+				settle(finish);
 				landing(scene.events.back());
 				scene.lights.push_back(
 				    {start, .09, from, cue.color, cue.kind == Kind::bullet ? 1.4 : 2.});
@@ -992,8 +1151,11 @@ struct FxStage
 			}
 			time += cue.count * cue.gap + (cue.radius > 40 ? 2.2 : 1.1);
 		}
+		settle(unbounded);
 		scene.duration = time + 4;
-		// Let the last fire burn out.
+		// Let the last fire burn out and the last piece come to rest.
+		for (auto &piece : scene.fragments)
+			scene.duration = std::max(scene.duration, piece.start + piece.land + 1);
 		for (auto &event : scene.events)
 			if (event.cue->fire)
 				scene.duration = std::max(scene.duration, event.end + event.burning());
@@ -1006,7 +1168,7 @@ struct FxStage
 			scene.lights[event.light].at = event.from;
 		}
 		std::stable_sort(scene.removals.begin(), scene.removals.end(),
-		                 [](auto &a, auto &b) { return a.first < b.first; });
+		                 [](auto &a, auto &b) { return a.start < b.start; });
 		std::stable_sort(scene.particles.begin(), scene.particles.end(),
 		                 [](auto &a, auto &b) { return a.start < b.start; });
 	}
@@ -1017,7 +1179,7 @@ sp<const GroundFx::Timeline> GroundFx::stage(const GroundMesh &map, int level, u
 {
 	auto scene = mksp<Timeline>();
 	scene->suitCount = map.suits.size();
-	FxStage{map, Grid(map), Random{seed}, Random{seed + 1}, *scene, {}}.run(level);
+	FxStage{map, Grid(map), Strengths(map), Random{seed}, Random{seed + 1}, *scene, {}}.run(level);
 	return scene;
 }
 double GroundFx::duration(const Timeline &scene) { return scene.duration; }
@@ -1093,11 +1255,15 @@ void actorBoxes(GroundFx &fx, const Actor &actor, V eye, size_t index, double t,
 GroundFx GroundFx::sample(const Timeline &scene, double t, const GroundCamera &camera)
 {
 	GroundFx out;
-	for (auto [time, id] : scene.removals)
+	for (auto &r : scene.removals)
 	{
-		if (time > t)
+		if (r.start > t)
 			break;
-		out.removed.push_back(id);
+		out.removed.push_back(r.part);
+		if (r.hit > t)
+			out.falling.push_back(
+			    {uint32_t(r.part),
+			     float(std::min(r.drops, fallRate / 2 * (t - r.start) * (t - r.start)))});
 	}
 	auto visible = [&](V p)
 	{ return p.z < camera.level * 20 && (!camera.solo || p.z >= (camera.level - 1) * 20); };

@@ -3,6 +3,7 @@
 #include "library/sp.h"
 #include "library/vec.h"
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace OpenApoc
@@ -19,6 +20,8 @@ struct GroundFx
 	static double duration(const Timeline &scene);
 
 	std::vector<uint32_t> removed;
+	// Whole parts on their way down, and how far each has come in map units
+	std::vector<std::pair<uint32_t, float>> falling;
 	std::vector<std::vector<float>> suits;
 	std::vector<float> boxes, sprites, beams, lights, tints, tails, scorch, burn;
 	Vec2<double> shake{};

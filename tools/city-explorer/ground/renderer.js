@@ -1877,7 +1877,7 @@ export function renderer(canvas) {
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-    const vertices = gl.createBuffer(), sprites = gl.createBuffer(), instances = gl.createBuffer(), rears = gl.createBuffer();
+    const vertices = gl.createBuffer(), sprites = gl.createBuffer(), instances = gl.createBuffer(), rears = gl.createBuffer(), drops = gl.createBuffer();
     for (const i of [2, 4]) {
         gl.enableVertexAttribArray(i);
         gl.vertexAttribDivisor(i, 1);
@@ -2481,6 +2481,28 @@ export function renderer(canvas) {
             if (metal) gl.uniform1i(pass.metal,0);
         }
     }
+    // Whole parts on their way down, those of one mesh together. The cached scene has let go of them.
+    function drawFalling(pass, level, solo, falling) {
+        const all = solid.concat(framedGlass), groups = new Map();
+        for (const {part, down} of falling) {
+            const [x, y, z, w] = map.instances.subarray(4*part, 4*part+4), at = z-down/20;
+            if (at > level-1 || solo && at < level-1) continue;
+            // What hangs on a wall shares its slot, and falls with it.
+            for (const batch of all) if (batch.count && part >= batch.offset/8 && part < batch.offset/8+batch.copies) {
+                if (!groups.has(batch)) groups.set(batch, []);
+                groups.get(batch).push(x, y, at, w, rearSprites[part]);
+            }
+        }
+        for (const [{start, count, effect, shell}, cells] of groups) {
+            upload(drops, new Float32Array(cells));
+            gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 20, 0);
+            gl.vertexAttribPointer(4, 1, gl.FLOAT, false, 20, 16);
+            const metal = setFinish(pass, effect, shell);
+            gl.drawArraysInstanced(gl.TRIANGLES, start, count, cells.length/5);
+            if (metal) gl.uniform1i(pass.metal, 0);
+        }
+        gl.bindBuffer(gl.ARRAY_BUFFER, instances);
+    }
     // Window frames hide and shade like any solid part. Their panes blend later.
     function drawFrames(pass, level, solo) {
         gl.uniform1i(pass.frames, true);
@@ -2891,6 +2913,7 @@ export function renderer(canvas) {
         // the cached scene in the composite.
         bindNearby(gl, uniforms.program, sceneLight);
         gl.uniform1i(uniforms.animated, true);
+        if (battle?.falling?.length) drawFalling(uniforms, level, solo, battle.falling);
         // The cached scene holds only the still parts of the props.
         if (moving.length) {
             const seconds=(time ?? 0)/1000;
