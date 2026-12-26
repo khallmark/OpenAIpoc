@@ -9,9 +9,11 @@
 #include <climits>
 #include <cmath>
 #include <fstream>
+#include <glm/geometric.hpp>
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 
 namespace OpenApoc
 {
@@ -80,6 +82,7 @@ AlienCity::AlienCity(const std::string &file, const OACityTile *tiles,
 		throw std::runtime_error("No paint for damage in " + file);
 	loadCityTiles(whole, tiles, nullptr, 0);
 	claim();
+	wrap();
 }
 
 // Find what each shape stands for. One that sits in the middle of a tile belongs to that tile:
@@ -151,6 +154,113 @@ void AlienCity::claim()
 	}
 }
 
+// Everything that stands on the ground. The rock itself is open below and toward its neighbours.
+void AlienCity::wrap()
+{
+	for (const auto &item : whole.scene.instances)
+	{
+		if (!item.center.z)
+			continue;
+		Skin skin{&item, City3D::Point(INFINITY), City3D::Point(-INFINITY)};
+		double volume = 0;
+		for (const auto &quad : item.model->quads)
+		{
+			const auto &p = quad.points;
+			for (int j : {1, 2})
+				volume += glm::dot(p[0], glm::cross(p[j], p[j + 1]));
+			for (const auto &point : p)
+			{
+				const auto at = item.world(point);
+				for (int axis : {0, 1, 2})
+				{
+					skin.low[axis] = std::min(skin.low[axis], at[axis]);
+					skin.high[axis] = std::max(skin.high[axis], at[axis]);
+				}
+			}
+		}
+		skin.reversed = volume > 0;
+		skins.push_back(skin);
+	}
+}
+
+std::bitset<1024> AlienCity::within(int cell, int direction) const
+{
+	const int axis = direction / 2, across = axis ? 0 : 1, up = axis == 2 ? 1 : 2,
+	          rows = axis == 2 ? 32 : 16;
+	const City3D::Point corner(cell % 100 * 32, cell / 100 % 100 * 32, cell / 10000 * 16);
+	const double size[] = {32, 32, 16};
+	// Look just behind the cut: a tube's shape ends right on it.
+	const double plane = corner[axis] + (direction % 2 ? .1 : size[axis] - .1);
+	std::array<std::bitset<33>, 33> inside; // the corners of the squares, by row
+	for (const auto &skin : skins)
+	{
+		if (plane < skin.low[axis] || plane > skin.high[axis] ||
+		    skin.low[across] > corner[across] + 32 || skin.high[across] < corner[across] ||
+		    skin.low[up] > corner[up] + rows || skin.high[up] < corner[up])
+			continue;
+		// How often the outline of the skin at the cut goes around each corner, as the lines from
+		// the corner to all four sides count it. In a hollow of the skin they cancel out.
+		std::array<std::array<int, 33>, 33> turns{}, sides{}; // and a bit for each side with skin
+		for (const auto &quad : skin.item->model->quads)
+		{
+			std::array<City3D::Point, 4> p;
+			for (int i = 0; i < 4; i++)
+				p[i] = skin.item->world(quad.points[i]) - corner;
+			for (int j : {1, 2})
+			{
+				std::array<City3D::Point, 2> ends;
+				bool crosses = false;
+				for (auto [a, b] : {std::pair{0, j}, {j, j + 1}, {j + 1, 0}})
+				{
+					const double from = p[a][axis] + corner[axis] - plane,
+					             to = p[b][axis] + corner[axis] - plane;
+					if ((from < 0) == (to < 0))
+						continue;
+					ends[from < 0] = p[a] + (p[b] - p[a]) * (from / (from - to));
+					crosses = true;
+				}
+				if (!crosses)
+					continue;
+				// Inside is positive. Seen along Y the axes have the other order.
+				const int hand = (axis == 1) != skin.reversed ? 1 : -1;
+				for (const auto &[along, over, sign] :
+				     {std::tuple{up, across, hand}, {across, up, -hand}})
+				{
+					const auto &low = ends[ends[0][along] > ends[1][along]],
+					           &high = ends[ends[0][along] <= ends[1][along]];
+					const int way = &low == &ends[0] ? sign : -sign;
+					const int most = along == up ? rows : 32, width = along == up ? 32 : rows;
+					for (int i = std::max(0, int(std::ceil(low[along])));
+					     i <= most && i < high[along]; i++)
+					{
+						const double at = low[over] + (high[over] - low[over]) * (i - low[along]) /
+						                                  (high[along] - low[along]);
+						for (int k = 0; k <= width; k++)
+						{
+							const int v = along == up ? i : k, u = along == up ? k : i;
+							turns[v][u] += k < at ? way : -way;
+							sides[v][u] |= (k < at ? 1 : 2) << (along == up ? 2 : 0);
+						}
+					}
+				}
+			}
+		}
+		// Skin on all sides also closes the core of a pillar, which is a ring of columns. Some
+		// skins have gaps, so three sides will do, but not in a hollow.
+		for (int v = 0; v <= rows; v++)
+			for (int u = 0; u <= 32; u++)
+				if (sides[v][u] == 15 ||
+				    (turns[v][u] > 0 && std::bitset<4>(sides[v][u]).count() == 3))
+					inside[v].set(u);
+	}
+	std::bitset<1024> squares;
+	for (int v = 0; v < rows; v++)
+		for (int u = 0; u < 32; u++)
+			squares[32 * v + u] =
+			    inside[v][u] || inside[v][u + 1] || inside[v + 1][u] || inside[v + 1][u + 1];
+	return squares;
+}
+
 CityMesh AlienCity::build(const std::vector<int> &layout) const
 {
 	auto mesh = whole;
@@ -178,7 +288,12 @@ CityMesh AlienCity::build(const std::vector<int> &layout) const
 			// place of the rock below them.
 			const int kind = parts[id], other = parts[untouched[next]];
 			if (kind != Loose && (kind == other || (kind == Rock && !rock[cell % 10000])))
-				mesh.expose(cell, direction, layout[next], cut);
+			{
+				if (kind == Rock)
+					mesh.expose(cell, direction, layout[next], cut);
+				else
+					mesh.expose(cell, direction, layout[next], cut, within(cell, direction));
+			}
 		}
 	}
 	return mesh;

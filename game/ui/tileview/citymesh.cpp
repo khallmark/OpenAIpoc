@@ -84,7 +84,8 @@ struct Patch
 
 // The interior of each tile is reusable. Its boundary depends on the actual neighbouring tile.
 std::vector<Patch> patches(const CityMesh::Tile &tile, int direction,
-                           const CityMesh::Tile *neighbor)
+                           const CityMesh::Tile *neighbor,
+                           const std::bitset<1024> &kept = std::bitset<1024>().set())
 {
 	const int axis = direction / 2, sign = direction % 2 ? -1 : 1;
 	const int depth = axis == 2 ? 16 : 32, rows = axis == 2 ? 32 : 16;
@@ -101,7 +102,7 @@ std::vector<Patch> patches(const CityMesh::Tile &tile, int direction,
 		{
 			const int at = stride * plane + (i % 32) * (axis == 0 ? 32 : 1) +
 			               (i / 32) * (axis == 2 ? 32 : 1024);
-			mask[i] = tile.solid[at] && !other[at + jump];
+			mask[i] = kept[i] && tile.solid[at] && !other[at + jump];
 		}
 		for (int i = 0; i < rows * 32; i++)
 		{
@@ -390,14 +391,15 @@ void City3D::Instance::visit(std::vector<int> &cells) const
 	cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
 }
 
-void CityMesh::expose(int cell, int direction, int neighbour, const City3D::Scene::Cut &cut)
+void CityMesh::expose(int cell, int direction, int neighbour, const City3D::Scene::Cut &cut,
+                      const std::bitset<1024> &kept)
 {
 	const auto &tile = tiles[layout[cell]];
 	for (int d = 0; d < 5; d++)
 	{
 		if (neighbour >= 0 && d != direction)
 			continue;
-		for (const auto &r : patches(tile, d, neighbour < 0 ? nullptr : &tiles[neighbour]))
+		for (const auto &r : patches(tile, d, neighbour < 0 ? nullptr : &tiles[neighbour], kept))
 			faces.push_back({{cell % 100, cell / 100 % 100, cell / 10000},
 			                 4096 * cut.material + cut.left,
 			                 d,
