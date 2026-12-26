@@ -242,7 +242,7 @@ Order the Workshop first: nine midnights is the longest wait on the path. The Ad
 
 [DERIVED `floor(s x 28 / (s + t))` when `s + t > 28`]. A third station cuts the budget to 24: at 30 technicians the soldiers needed rise from 17 to 22.
 
-**Engine today.** The roster matches (BD04, TD10). Turrets (TD8, TD9, open) are an invented laser type, 580 health after scaling, armour 0 [ENGINE game/state/rules/battle/battlemap.cpp; data/common_patch agent_types.xml]. BD03 (open) is 03's: a UFO-landed defence fields the building's whole alien crew, to 36.
+**Engine today.** The roster and the turrets match (BD04, TD8, TD9, TD10): 580 health and armour 57 after scaling, with a Megapol Plasma Gun or a Disruptor Gun [ENGINE game/state/rules/battle/battlemap.cpp; data/common_patch agent_types.xml]. BD03 (open) is 03's: a UFO-landed defence fields the building's whole alien crew, to 36.
 
 **EC-15 Never empty, never abandoned.** No dispatch may leave a base below its garrison. A base defence is fought to the end: retreat removes the base.
 
@@ -456,4 +456,4 @@ In order.
 7. Whether the displayed market stock is the stock the Monday pass reads; EC-28 depends on it.
 8. Tactical score added by one alert sweep and one recovery, to place the EC-17 cap in the calendar.
 
-**Unbound in the original:** the base purchase price and refusal rule; loot recovery and the cargo requirement (F-M14); turret ammunition and count beyond three stations (TD11, BD20); guard equipment rows at tier 9 and above (TD6); pay growth with experience (G14); where a finished craft is placed.
+**Unbound in the original:** the base purchase price and refusal rule; loot recovery and the cargo requirement (F-M14); turret count beyond three stations (TD11, BD20); guard equipment rows at tier 9 and above (TD6); pay growth with experience (G14); where a finished craft is placed.

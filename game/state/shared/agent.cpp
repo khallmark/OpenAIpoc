@@ -176,6 +176,13 @@ StateRef<Agent> AgentGenerator::createAgent(GameState &state, StateRef<Organisat
 	else
 	{
 		initialEquipment.push_back(type->built_in_weapon_right.get());
+		// TACP 0x24339: a base turret whose gun takes ammunition comes with two loads. The first
+		// goes into the gun and the other is carried.
+		if (type->built_in_weapon_right && !type->built_in_weapon_right->ammo_types.empty())
+		{
+			initialEquipment.insert(initialEquipment.end(), 2,
+			                        type->built_in_weapon_right->ammo_types.begin()->get());
+		}
 		initialEquipment.push_back(type->built_in_weapon_left.get());
 	}
 
@@ -729,6 +736,7 @@ sp<AEquipment> Agent::addEquipmentAsAmmoByType(StateRef<AEquipmentType> equipmen
 		        e->type->ammo_types.end())
 		{
 			e->payloadType = equipmentType;
+			e->lastLoadedAmmoType = equipmentType;
 			e->ammo = equipmentType->max_ammo;
 			return e;
 		}
@@ -860,8 +868,8 @@ int Agent::getNaturalArmour(BodyPart bodyPart) const
 void Agent::applyBattleDifficulty(int difficulty)
 {
 	// UFO2P FUN_000ad93c (file 0x10FFE0) and TACP FUN_0001f830 (file 0x7A2D4); divisions truncate.
-	// The X-COM roster is never scaled, and UFO2P skips record 0x15, which the extractor names
-	// the Corporate Boss.
+	// The X-COM roster is never scaled. UFO2P skips image 0x15, the base turret, which the
+	// extractor names the Corporate Boss, but TACP creates the turrets and does scale them.
 	if (type->playable || type.id == "AGENTTYPE_CORPORATE_BOSS")
 	{
 		return;
