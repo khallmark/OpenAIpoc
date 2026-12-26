@@ -327,6 +327,7 @@ def tube(keys, tile, count, seed):
 
     rows = np.concatenate([np.linspace(0, along[-5], count - 6), along[-4:-1], [0.5 * (along[-2] + 1), 1]])
     rows = np.sort(np.append(rows, 0.5 * (along[-3] + along[-2])))
+    GATE.foot = range(len(GATE.points), len(GATE.points) + 12)
     GATE.skin(outline, 12, rows, tile, (7, 4), look, lambda y: (np.interp(y, hs, xs), np.interp(y, hs, zs)), 1.1)
 
 
@@ -549,6 +550,10 @@ def main():
     gate()
     objects = [GATE.object("gate", (357, 0, 198))] + mushrooms()
     soften(objects, 9, 0.75)
+    # The head falls away behind the tube, so its open foot goes further down to
+    # end inside the hide. Doing it here leaves the paint of the head as it was.
+    for i in GATE.foot:
+        objects[0].data.vertices[i].co.z -= 2.5
 
     paint_ = bpy.data.images.new("paint", WIDTH, HEIGHT, alpha=False)
     pixels = np.ones((HEIGHT, WIDTH, 4), np.float32)
