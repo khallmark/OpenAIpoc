@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {gunzipSync} from 'node:zlib';
-import {RISE, sample, stage, world} from './battle.js';
+import {RISE, sample, stage, stageFalls, world} from './battle.js';
 import {check, parse} from '../models/validate.mjs';
 import {breakage, loose, versions} from './debris.js';
 import {decode} from './decode.js';
@@ -19,6 +19,30 @@ const police = open('02');
 const fights = [[1,42], [2,42], [2,7], [2,8], [3,42]].map(([level, seed]) =>
     ({level, seed, plain: stage(police.map, {...police, level, seed})}));
 const all = [-Infinity, Infinity];
+
+test('a collapsing floor drops a soldier onto the police prop rim, not through it', () => {
+    const {map, vertices} = police, w = world(map);
+    const floor = w.alive(15,36,4,0), prop = w.alive(15,36,3,3);
+    const fall = until => stageFalls({at:[372,876,91]},w,map.batches,vertices,new Map([[floor,1],[prop,until]]));
+    assert(Math.abs(fall(Infinity)[0].to-78.88)<.001);
+    assert(fall(1.05)[0].to<67, 'a prop lost in midair cannot catch the boots');
+    assert.equal(fall(2)[1].t,2, 'losing the support restarts the fall');
+});
+
+test('a thin lip catches the boots only when their footprint reaches it', () => {
+    const w = world({size:[1,1,3],instances:[0,0,2,0, 0,0,0,3]});
+    const vertices = [[15,0,8],[15,24,8],[16,12,8]].flatMap(p=>[...p,0,0,0,0,0]);
+    const fall = x => stageFalls({at:[x,12,51]},w,[{start:0,count:3,offset:8,copies:1}],vertices,new Map([[0,0]]));
+    assert.equal(fall(12)[0].to,8);
+    assert.equal(fall(11.7)[0].to,0);
+});
+
+test('a neighbouring floor supports a boot across an edge but not past a clear corner', () => {
+    const w = world({size:[2,2,2],instances:[0,0,1,0, 1,1,1,0]});
+    const fall = x => stageFalls({at:[x,22,31]},w,[],[],new Map([[0,1]]));
+    assert.deepEqual(fall(22),[]);
+    assert.equal(fall(21)[0].to,0);
+});
 
 test('the look changes only what is drawn of the debris', () => {
     for (const {level, plain} of fights) {

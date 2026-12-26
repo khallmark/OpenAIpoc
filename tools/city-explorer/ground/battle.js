@@ -181,9 +181,10 @@ const program = [
     ['grenade', 1], ['launcher', 0], ['dimension', 2], ['launcherIN', 1]
 ];
 
-// A post beside the boots must not arrest a fall. Intersect the vertical
-// line through the tile centre with the feature's actual triangles.
-function featureTop(vertices, {start, count, effect}) {
+// Sweep the stance (boot offset 1.9 + half-width 1.3) down the mesh.
+const stanceRadius = 3.2;
+// The highest contact lies on a clipped edge or uphill on the circle.
+function featureTop(vertices, {start, count, effect}, px, py) {
     if (effect==='joined' || effect==='shaft') return -Infinity;
     let top = -Infinity;
     for (let j = start*8; j < (start+count)*8; j+=24) {
@@ -192,9 +193,24 @@ function featureTop(vertices, {start, count, effect}) {
         const cx = vertices[j+16]-x, cy = vertices[j+17]-y;
         const det = bx*cy-by*cx;
         if (!det) continue;
-        const u = ((12-x)*cy-(12-y)*cx)/det, v = ((12-y)*bx-(12-x)*by)/det;
+        const bz = vertices[j+10]-vertices[j+2], cz = vertices[j+18]-vertices[j+2];
+        const gx = (bz*cy-cz*by)/det, gy = (cz*bx-bz*cx)/det;
+        const reach = stanceRadius/(Math.hypot(gx,gy) || 1);
+        const dx = px-x+reach*gx, dy = py-y+reach*gy;
+        const u = (dx*cy-dy*cx)/det, v = (dy*bx-dx*by)/det;
         if (u>=-1e-6 && v>=-1e-6 && u+v<=1.000001)
-            top = Math.max(top, vertices[j+2]*(1-u-v)+vertices[j+10]*u+vertices[j+18]*v);
+            top = Math.max(top, vertices[j+2]+bz*u+cz*v);
+        for (let a=j; a<j+24; a+=8) {
+            const b = a===j+16 ? j : a+8;
+            const ex = vertices[b]-vertices[a], ey = vertices[b+1]-vertices[a+1];
+            const rx = px-vertices[a], ry = py-vertices[a+1];
+            const len2 = ex*ex+ey*ey, disc = stanceRadius**2*len2-(rx*ey-ry*ex)**2;
+            if (disc<0) continue;
+            const mid = rx*ex+ry*ey, half = Math.sqrt(disc);
+            const lo = Math.max(0,(mid-half)/len2), hi = Math.min(1,(mid+half)/len2);
+            const dz = vertices[b+2]-vertices[a+2];
+            if (lo<=hi) top = Math.max(top,vertices[a+2]+dz*(dz>0 ? hi : lo));
+        }
     }
     return top;
 }
@@ -205,13 +221,18 @@ export function stageFalls(unit, w, batches, vertices, loss) {
     let t = loss.get(floor), feet = unit.at[2]-9;
     if (t===undefined) return [];
     const supports = [{height:0, until:Infinity}];
-    for (let level=z-1; level>=0; level--) for (const i of w.cell(x,y,level) || []) {
-        const {kind} = w.parts[i];
-        if (kind!==0 && kind!==3) continue;
-        const height = level*20 + (kind===0 ? 2 : featureTop(vertices,
-            batches.find(b => i>=b.offset/8 && i<b.offset/8+b.copies)));
-        // A full-height prop can carry the original pose across the thin floor slab.
-        if (height>0) supports.push({height:height>=feet-3 ? feet : height, until:loss.get(i) ?? Infinity});
+    // Playground placement can straddle a tile boundary, unlike a centred squad.
+    for (let a=x-1; a<=x+1; a++) for (let b=y-1; b<=y+1; b++) {
+        const px = unit.at[0]-24*a, py = unit.at[1]-24*b;
+        if (Math.hypot(Math.max(0,-px,px-24),Math.max(0,-py,py-24))>stanceRadius) continue;
+        for (let level=z; level>=0; level--) for (const i of w.cell(a,b,level) || []) {
+            const {kind} = w.parts[i];
+            if (i===floor || (kind!==0 && (level===z || kind!==3))) continue;
+            const height = level*20 + (kind===0 ? 2 : featureTop(vertices,
+                batches.find(batch => i>=batch.offset/8 && i<batch.offset/8+batch.copies),px,py));
+            // A full-height prop can carry the original pose across the thin floor slab.
+            if (height>0) supports.push({height:height>=feet-3 ? feet : height, until:loss.get(i) ?? Infinity});
+        }
     }
     const falls = [];
     for (const {height, until} of supports.sort((a,b)=>b.height-a.height)) {

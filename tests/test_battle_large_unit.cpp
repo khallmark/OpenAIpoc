@@ -386,6 +386,18 @@ static bool test_large_unit_path_rejects_narrow_gap()
 
 	BattleUnitTileHelper smallHelper(map, /*large*/ false, /*flying*/ false, /*allowJumping*/ false,
 	                                 32, nullptr);
+	// A wall on the open tile's edge blocks both directions and the diagonal past its end.
+	auto gap = map.getTile(5, 5, 1);
+	auto approach = map.getTile(4, 5, 1);
+	auto corner = map.getTile(4, 4, 1);
+	gap->movementCostLeft = 255;
+	TEST_CHECK(!smallHelper.canEnterTile(approach, gap) && !smallHelper.canEnterTile(gap, approach),
+	           "a soldier crossed a solid wall");
+	TEST_CHECK(!smallHelper.canEnterTile(corner, gap), "a soldier cut through the corner");
+	gap->movementCostLeft = 0;
+	TEST_CHECK(smallHelper.canEnterTile(approach, gap) && smallHelper.canEnterTile(corner, gap),
+	           "the removed wall still blocks entry");
+
 	auto smallPath = map.findShortestPath(origin, destination, 200, smallHelper);
 	TEST_REQUIRE(!smallPath.empty() && smallPath.back() == destination,
 	             "sanity check failed: a small unit could not cross the 1-tile gap, so the "
