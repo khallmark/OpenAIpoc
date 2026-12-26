@@ -41,6 +41,10 @@ class VEquipment : public Equipment
 	int ammo;
 	int reloadTime;
 	bool disabled = false;
+	// Presentation only. Reloading or rearming is not itself a muzzle flash.
+	uint64_t firedAt = 0;
+	unsigned firstBarrel = 0, firedRounds = 0;
+	Vec3<float> firedTowards{};
 
 	// All equipment methods
 	// General equipment methods

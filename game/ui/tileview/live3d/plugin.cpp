@@ -320,7 +320,7 @@ struct View
 	}
 
 	// Everything the picture depends on. Rain and storms never hold still.
-	static std::vector<double> contents(const OASceneFrame &frame)
+	static std::vector<double> contents(const OASceneFrame &frame, const Fleet::Fire &fire)
 	{
 		std::vector<double> all{frame.yaw,
 		                        frame.pitch,
@@ -352,6 +352,12 @@ struct View
 				name(object.mounts[k].type);
 				all.push_back(object.mounts[k].slot);
 				all.push_back(object.mounts[k].shot);
+				if (auto found = fire.find(&object.mounts[k]); found != fire.end())
+				{
+					add(found->second->target, 3);
+					all.push_back(found->second->barrel);
+					all.push_back(found->second->rounds);
+				}
 			}
 			all.push_back(double(object.sprite.key));
 			// Fans, flames and gates move by the clock, and so do the devices of the player's
@@ -375,22 +381,22 @@ struct View
 	}
 
 	// The view of the city in this frame.
-	View &of(const OASceneFrame &frame)
+	View &of(bool dimension)
 	{
-		if (latest.empty() || dimension == bool(frame.dimension))
+		if (latest.empty() || this->dimension == dimension)
 			return *this;
 		if (!other)
 			other = mkup<View>(directory.c_str());
 		return *other;
 	}
 
-	bool scene(OASceneFrame &frame, OATileImage &image)
+	bool scene(OASceneFrame &frame, OATileImage &image, const Fleet::Fire &fire)
 	{
 		if (failed || !ready(frame))
 			return false;
 		if (toronto && toronto->advance(frame.seconds))
 			pixels = nullptr;
-		auto now = contents(frame);
+		auto now = contents(frame, fire);
 		const bool still = !frame.dynamic || (frame.weather == OA_CLEAR && !alien);
 		if (pixels && still && now == shown)
 		{
@@ -473,7 +479,7 @@ struct View
 				lamp.sunColor *= Vec3<float>{.66f, .52f, .6f};
 				lamp.ground = lamp.sky * .38f;
 			}
-			drawn = fleet->draw(frame, camera, dynamic ? &lamp : nullptr, *city->ground);
+			drawn = fleet->draw(frame, camera, dynamic ? &lamp : nullptr, *city->ground, fire);
 			if (drawn && !city->walls.empty())
 				fleet->drawCurtain(frame, camera, city->walls, built);
 		};
@@ -548,19 +554,40 @@ void *create(const char *directory)
 	}
 }
 void destroy(void *instance) { delete static_cast<View *>(instance); }
-int scene(void *instance, OASceneFrame *frame, OATileImage *image)
+int muzzle(void *instance, int32_t alien, const OASceneObject *hull, const OAFire *fire, float *tip)
 {
-	auto &view = static_cast<View *>(instance)->of(*frame);
 	try
 	{
-		return view.scene(*frame, *image);
+		auto &view = static_cast<View *>(instance)->of(alien);
+		return view.fleet && view.fleet->muzzle(*hull, *fire, *view.city->ground, tip);
+	}
+	catch (...)
+	{
+		return 0;
+	}
+}
+int firingScene(void *instance, OASceneFrame *frame, OATileImage *image, const OAFire *fire,
+                int32_t count)
+{
+	auto *view = static_cast<View *>(instance);
+	try
+	{
+		view = &view->of(frame->dimension);
+		Fleet::Fire mounts;
+		for (int i = 0; i < count; i++)
+			mounts.emplace(fire[i].mount, &fire[i]);
+		return view->scene(*frame, *image, mounts);
 	}
 	catch (const std::exception &e)
 	{
 		std::cerr << "Live 3D: " << e.what() << '\n';
-		view.failed = true;
+		view->failed = true;
 		return 0;
 	}
+}
+int scene(void *instance, OASceneFrame *frame, OATileImage *image)
+{
+	return firingScene(instance, frame, image, nullptr, 0);
 }
 int strike(void *instance, const float from[3], const float to[3], float power, float at[3])
 {
@@ -582,5 +609,11 @@ extern "C" OA_EXPORT const OATileRendererV2 *openapoc_tile_renderer_v2()
 {
 	static const OATileRendererV2 api{
 	    sizeof(OASceneFrame), sizeof(OASceneObject), create, destroy, scene, strike};
+	return &api;
+}
+
+extern "C" OA_EXPORT const OATileFireV1 *openapoc_tile_fire_v1()
+{
+	static const OATileFireV1 api{muzzle, firingScene};
 	return &api;
 }

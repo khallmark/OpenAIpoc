@@ -77,6 +77,11 @@ class BattleItem : public std::enable_shared_from_this<BattleItem>
 
 	// Following members are not serialized, but rather are set up in the initBattle method
 
+	// A launched pod uses item physics, but leaves the equipped barrel like a projectile.
+	UString launcher;
+	Vec3<float> launchPosition{}, launchTip{};
+	bool tipKnown = false;
+
 	sp<Image> strategySprite;
 
 	sp<TileObjectBattleItem> tileObject;

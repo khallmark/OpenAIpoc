@@ -39,6 +39,22 @@ const Vec3<float> tile{32, 32, 16}, border{20, 20, 1};
 // A data mod must never be able to opt the user into running native code.
 ConfigOptionString rendererMod("Game", "TileRenderer",
                                "Trusted active mod containing the native tile renderer");
+
+void attitude(OASceneObject &object, VehicleType::Banking banking, Vec3<float> velocity)
+{
+	if (object.road)
+	{
+		const auto flat = std::hypot(velocity.x, velocity.y);
+		if (flat > 0)
+			object.pitch = std::atan2(velocity.z * std::sqrt(2.f / 3), flat);
+		return;
+	}
+	using Banking = VehicleType::Banking;
+	object.bank = banking == Banking::Left ? .35f : banking == Banking::Right ? -.35f : 0;
+	object.pitch = banking == Banking::Ascending    ? .24f
+	               : banking == Banking::Descending ? -.24f
+	                                                : 0;
+}
 } // namespace
 
 void *TilePlugin::open(UString &path)
@@ -455,6 +471,11 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	}
 
 	std::vector<OASceneObject> objects;
+	const auto extension = reinterpret_cast<decltype(&openapoc_tile_fire_v1)>(
+	    SDL_LoadFunction(library, "openapoc_tile_fire_v1"));
+	const auto fire = extension ? extension() : nullptr;
+	std::vector<OAFire> firing;
+	std::map<UString, size_t> hulls;
 	std::vector<OALight> lights, flames;
 	auto shine = [&](Vec3<float> from, Vec3<float> to, const OASprite &sprite, float radius)
 	{
@@ -544,6 +565,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		object->burner = v->type->isGround() ? 0 : glm::smoothstep(7.f, 14.f, speed);
 		object->health = float(v->getHealth()) / std::max(1, v->getMaxHealth());
 		object->facing = v->facing;
+		attitude(*object, v->banking, v->velocity);
 		if (v->type->isGround())
 		{
 			// Turn at the pace of the drive: a right angle in about a third of a tile.
@@ -556,20 +578,6 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 				object->facing = last->second.shown + std::clamp(turn, -limit, limit);
 			}
 			shown[id] = {object->facing, ticks};
-			auto flat = std::hypot(v->velocity.x, v->velocity.y);
-			if (flat > 0)
-				object->pitch = std::atan2(v->velocity.z * std::sqrt(2.f / 3), flat);
-		}
-		else
-		{
-			// The settled angles of the viewer's turns and climbs.
-			using Banking = VehicleType::Banking;
-			object->bank = v->banking == Banking::Left    ? .35f
-			               : v->banking == Banking::Right ? -.35f
-			                                              : 0;
-			object->pitch = v->banking == Banking::Ascending    ? .24f
-			                : v->banking == Banking::Descending ? -.24f
-			                                                    : 0;
 		}
 		if (v->type->isGround())
 			object->shadow =
@@ -612,6 +620,9 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			object->aiming = v->missions.front().type == Mission::AttackVehicle ||
 			                 v->missions.front().type == Mission::AttackBuilding;
 		auto &list = mounts.emplace_back();
+		// OAFire borrows pointers into this list until the scene call returns.
+		list.reserve(v->equipment.size());
+		hulls.emplace(id, objects.size() - 1);
 		for (const auto &item : v->equipment)
 		{
 			int slot = 0;
@@ -619,14 +630,20 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			{
 				if (place.bounds.within(item->equippedPosition))
 				{
-					const bool weapon = item->type->type == EquipmentSlotType::VehicleWeapon;
-					// The reload starts with the shot, also when that was the last round.
-					const int since = item->type->fire_delay - item->reloadTime;
-					list.push_back({item->type.id.c_str(),
-					                place.type == EquipmentSlotType::VehicleGeneral ? -1 : slot,
-					                weapon && item->reloadTime > 0
-					                    ? std::max(0, since) / float(TICKS_PER_SECOND)
-					                    : -1.f});
+					const bool recent = item->firedRounds && ticks >= item->firedAt &&
+					                    ticks - item->firedAt < TICKS_PER_SECOND;
+					list.push_back(
+					    {item->type.id.c_str(),
+					     place.type == EquipmentSlotType::VehicleGeneral ? -1 : slot,
+					     recent ? float(ticks - item->firedAt) / TICKS_PER_SECOND : -1.f});
+					if (recent)
+					{
+						const auto aim = (item->firedTowards - border) * tile;
+						firing.push_back({&list.back(),
+						                  {aim.x, aim.y, aim.z},
+						                  item->firstBarrel,
+						                  item->firedRounds});
+					}
 					break;
 				}
 				++slot;
@@ -703,20 +720,88 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		if (!shot->tileObject || shot->delay_ticks_remaining > 0 ||
 		    shot->projectile_sprites.empty())
 			continue;
-		if (!shot->spritePositions.empty() && shot->projectile_sprites.front())
-			shine(shot->spritePositions.front(), shot->spritePositions.back(),
-			      picture(shot->projectile_sprites.front(), {0, 0}, palette), 70);
+		auto &launch = shot->launch;
+		if (fire && launch.slot >= 0 && !launch.tipKnown)
+		{
+			OASceneObject hull{};
+			OAMount mount{shot->firingWeapon.c_str(), launch.slot, 0};
+			const auto visible = hulls.find(shot->firerVehicle.id);
+			// At launch use the exact interpolated pose, including a road vehicle's eased
+			// turn. For a shot first seen in flight use the recorded pose, not today's hull.
+			if (shot->age == 0 && visible != hulls.end())
+			{
+				hull = objects[visible->second];
+				for (int i = 0; i < hull.mountCount; i++)
+					if (hull.mounts[i].slot == launch.slot)
+						mount.shot = std::max(0.f, hull.mounts[i].shot);
+			}
+			else
+			{
+				hull.type = launch.hull.c_str();
+				hull.road = launch.road;
+				hull.health = launch.health;
+				hull.facing = launch.facing;
+				attitude(hull, launch.banking, launch.velocity);
+				const auto at = (shot->firerPosition - border) * tile;
+				std::copy_n(&at.x, 3, hull.position);
+				hull.shadow = hull.road ? input.surface(at) : (launch.shadow - border.z) * tile.z;
+			}
+			const auto aim = (launch.target - border) * tile;
+			const OAFire round{&mount, {aim.x, aim.y, aim.z}, launch.barrel, 1};
+			float tip[3];
+			if (fire->muzzle(instance, dimension, &hull, &round, tip))
+			{
+				launch.tip = Vec3<float>{tip[0], tip[1], tip[2]} / tile + border;
+				launch.tipKnown = true;
+			}
+		}
+		// Displace each trail sample by its own distance from launch. The muzzle stays
+		// in world space and the original trajectory is recovered by the aim point.
+		const float range =
+		    std::max(1.f, glm::length((launch.target - shot->launchPosition) * tile));
+		const auto position = [&](Vec3<float> point)
+		{
+			if (!launch.tipKnown)
+				return point;
+			const float distance = glm::length((point - shot->launchPosition) * tile);
+			return point +
+			       (launch.tip - shot->launchPosition) * std::max(0.f, 1 - distance / range);
+		};
+		const auto &weapon = shot->firingWeapon;
+		const bool slug = shot->type == Projectile::Type::Beam &&
+		                  (weapon == "VEQUIPMENTTYPE_40MM_AUTO_CANNON" ||
+		                   weapon == "VEQUIPMENTTYPE_40MM_AUTO_CANNON_TURRET" ||
+		                   weapon == "VEQUIPMENTTYPE_AIRGUARD_ANTI-AIR_CANNON" ||
+		                   weapon == "VEQUIPMENTTYPE_RUMBLE_CANNON");
+		// A cannon round is one head and two short tracer samples, never a repeating beam.
+		const auto samples = slug ? std::min({size_t(3), shot->spritePositions.size(),
+		                                      shot->projectile_sprites.size()})
+		                          : shot->spritePositions.size();
+		if (samples && shot->projectile_sprites.front())
+			shine(position(shot->spritePositions.front()),
+			      position(slug ? *std::next(shot->spritePositions.begin(), samples - 1)
+			                    : shot->spritePositions.back()),
+			      picture(shot->projectile_sprites.front(), {0, 0}, palette), slug ? 30 : 70);
 		auto image = shot->projectile_sprites.begin();
+		size_t remaining = samples;
 		for (const auto &point : shot->spritePositions)
 		{
+			if (!remaining)
+				break;
+			--remaining;
 			if (image == shot->projectile_sprites.end())
 			{
-				if (shot->type == Projectile::Type::Missile)
+				if (slug || shot->type == Projectile::Type::Missile)
 					break;
 				image = shot->projectile_sprites.begin();
 			}
 			if (*image)
-				add(point, picture(*image, {0, 0}, palette));
+			{
+				auto sprite = picture(*image, {0, 0}, palette);
+				sprite.x = -.5f * sprite.width;
+				sprite.y = -.5f * sprite.height;
+				add(position(point), sprite);
+			}
 			++image;
 		}
 	}
@@ -803,8 +888,10 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   ruinHits.data(),
 	                   int(ruinHits.size())};
 	OATileImage result{};
-	if (!api2->scene(instance, &frame, &result) || !result.rgba || result.width != size.x ||
-	    result.height != size.y)
+	const int drawn =
+	    fire ? fire->scene(instance, &frame, &result, firing.data(), int(firing.size()))
+	         : api2->scene(instance, &frame, &result);
+	if (!drawn || !result.rgba || result.width != size.x || result.height != size.y)
 		return false;
 	for (const auto &object : objects)
 		if (object.id)

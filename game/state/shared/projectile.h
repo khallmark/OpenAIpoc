@@ -84,7 +84,23 @@ class Projectile : public std::enable_shared_from_this<Projectile>
 	unsigned int delay_ticks_remaining = 0;
 	int depletionRate = 0;
 	StateRef<Vehicle> firerVehicle;
+	// City model pose at launch, independent of subsequent turns and refits.
+	struct CityLaunch
+	{
+		UString hull;
+		int slot = -1;
+		unsigned barrel = 0;
+		Vec3<float> target{}, velocity{};
+		float facing = 0, health = 1, shadow = -1;
+		VehicleType::Banking banking = VehicleType::Banking::Flat;
+		bool road = false;
+		Vec3<float> tip{};
+		bool tipKnown = false;
+	} launch;
 	StateRef<BattleUnit> firerUnit;
+	// Transient presentation data: the weapon may have reloaded or changed since launch.
+	UString firingWeapon, firingPayload;
+	Vec3<float> launchPosition{0, 0, 0};
 	Vec3<float> firerPosition;
 	StateRef<Vehicle> trackedVehicle;
 	StateRef<BattleUnit> trackedUnit;
