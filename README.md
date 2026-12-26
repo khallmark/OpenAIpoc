@@ -16,6 +16,8 @@ It started from develop at 93712e122. On top, in this order:
 4. `city-fit/supports` (203e5c797): the legs 947–951 lean as their sprites do, with a rule in `modules.js` and
    `citymesh.cpp` that draws the ground below them.
 5. A merge of develop at d73a2a3cc, which has #504, and a fresh bake of the five public maps: 94dbd520a.
+6. `city-fit/streets` (bc723fca3): narrow junctions 43–51 and splayed legs of 18 and 19, with the loader and check changes its
+   orb asked for, a back wall for the ramps 937–940, and another bake.
 
 It is a working branch. Its commits are unsigned and it has a merge commit. For develop, make a new branch on top of
 the replacement for #528, with signed commits and no merge commit (`signpush.py`).
@@ -24,7 +26,7 @@ the replacement for #528, with signed commits and no merge commit (`signpush.py`
 
 | Branch | What | Thread |
 |---|---|---|
-| `city-fit/streets` | Junctions 43–51, legs of 19, joint of 18 with 949 | https://ampcode.com/threads/T-01a2b1f2-e857-7083-858b-05ee7b46f998 |
+| `city-fit/streets` | Junctions 43–51, legs of 18 and 19, done and joined | https://ampcode.com/threads/T-01a2b1f2-e857-7083-858b-05ee7b46f998 |
 | `city-fit/supports` | Legs 947–951, done and joined | https://ampcode.com/threads/T-01a2b1f2-8bcf-73f5-ac33-818d39ffdf7b |
 | `city-fit/mills` | Industry, in `city_landmarks_parts.py` | https://ampcode.com/threads/T-01a2b1f2-9c37-7525-8e0a-56d40f53f3a2 |
 | `city-fit/civic` | Senate, spires, towers, in the same script | https://ampcode.com/threads/T-01a2b1f2-affe-717d-8838-2accc8b1b519 |
@@ -57,7 +59,7 @@ compares two bakes, and `rows.mjs BAKE` counts the rows used in the paint sheet 
 
 ## Toronto
 
-Export the ruins last, once the open Toronto PRs (#505, #518, #522, #523) are in, because they change `toronto.cpp`.
+Export the ruins last, once the open Toronto PR (#544) is in, because it changes `toronto.cpp`.
 `layouts.py` and `dump.cpp` come from Claude's modeling support.
 
     uv run layouts.py PRIVATE/cd.iso        # writes layout-1.i32 to layout-5.i32 here; keep them private
