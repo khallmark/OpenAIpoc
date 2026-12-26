@@ -2570,6 +2570,27 @@ def station_at_gates(d: Driver) -> int:
     return len(away)
 
 
+def land_idle_craft(d: Driver) -> int:
+    """Bring in every craft left hovering with nothing to do. Returns how many still hover.
+
+    Hovering burns fuel, and a craft that runs dry is lost with everyone aboard. One evening of
+    fast-forward cost a whole fleet and its squad that way.
+    """
+    def hovering():
+        return [f for _, f in craft_flags(d) if f.get("flying") == "1" and f.get("idle") == "1"
+                and f.get("at") == "-" and f.get("transit", "0") == "0"]
+    if d.status().stage != "CityView" or not hovering():
+        return 0
+    station_at_gates(d)
+    for craft in hovering():
+        if select_craft(d, craft["id"]):
+            d.click_id("BUTTON_GOTO_BASE", d.status())
+            time.sleep(0.1)
+    left = len(hovering())
+    d.say(f"  [land] idle craft sent to a building; {left} still hovering")
+    return left
+
+
 def parse_craft_flags(detail: str) -> list[tuple[int, str, dict[str, str]]]:
     """Parse the shared fleet wire format, retaining every string and numeric field."""
     result = []
