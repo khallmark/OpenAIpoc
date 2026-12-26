@@ -251,6 +251,13 @@ class BattleView : public BattleTileView
 	// Liveness token for our harness handler; see ~CityView() for the reasoning.
 	sp<bool> harnessAlive;
 	void render() override;
+	void updateHover() override;
+	OAView frameView() const override
+	{
+		if (hideDisplay)
+			return {};
+		return {OA_BATTLE, {centerPos.x, centerPos.y, centerPos.z}};
+	}
 	void finish() override;
 	bool enterBackground() override;
 	Vec3<int> touchedTile(Vec2<int> screen) const;

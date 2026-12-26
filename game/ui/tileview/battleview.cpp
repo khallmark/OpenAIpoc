@@ -3861,7 +3861,7 @@ void BattleView::orderHeal(BodyPart part)
 Vec3<int> BattleView::touchedTile(Vec2<int> screen) const
 {
 	auto touched = tileAt(screen);
-	if (scene3d || viewMode != TileViewMode::Isometric)
+	if (scene3d || mapShown() || viewMode != TileViewMode::Isometric)
 	{
 		return touched;
 	}
@@ -3901,6 +3901,8 @@ void BattleView::showStrategyMap(bool show)
 	baseForm->findControlTyped<CheckBox>("BUTTON_TOGGLE_STRATMAP")->setChecked(show);
 }
 
+void BattleView::updateHover() { setSelectedTilePosition(tileAt(Vec2<int>(*pointer))); }
+
 void BattleView::eventOccurred(Event *e)
 {
 	if (Tour::eventOccurred(e))
@@ -3930,11 +3932,15 @@ void BattleView::eventOccurred(Event *e)
 		}
 	}
 
+	if (offerInput(*e))
+		return;
+
 	switch (e->type())
 	{
 		case EVENT_MOUSE_MOVE:
 		{
-			setSelectedTilePosition(tileAt({e->mouse().X, e->mouse().Y}));
+			pointer = Vec2<float>{e->mouse().X, e->mouse().Y};
+			updateHover();
 			// do not return, pass on to allow scrolling
 			break;
 		}
@@ -4568,10 +4574,8 @@ bool BattleView::handleMouseDown(Event *e)
 
 	if (!debugHotkeyMode && Event::isPressed(e->mouse().Button, Event::MouseButton::Middle))
 	{
-		Vec2<float> screenOffset = {getScreenOffset().x, getScreenOffset().y};
-		auto clickTile =
-		    screenToTileCoords(Vec2<float>{e->mouse().X, e->mouse().Y} - screenOffset, 0.0f);
-		setScreenCenterTile(Vec2<float>{clickTile.x, clickTile.y});
+		if (const auto clickTile = pointerTile({e->mouse().X, e->mouse().Y}, 0.0f))
+			setScreenCenterTile(Vec2<float>{clickTile->x, clickTile->y});
 		return true;
 	}
 	// CHEAT - move unit to mouse
@@ -4589,6 +4593,15 @@ bool BattleView::handleMouseDown(Event *e)
 		auto buttonPressed = Event::isPressed(e->mouse().Button, Event::MouseButton::Left)
 		                         ? Event::MouseButton::Left
 		                         : Event::MouseButton::Right;
+
+		if (mapShown())
+		{
+			// Order what is under the pointer in this image, or nothing at all.
+			pointer = Vec2<float>{e->mouse().X, e->mouse().Y};
+			if (!pointerTile(*pointer, static_cast<float>(getZLevel()) - 1.0f))
+				return true;
+			updateHover();
+		}
 
 		auto player = state->current_battle->currentPlayer;
 		// The 3D view can turn and move under a resting pointer.

@@ -1,6 +1,7 @@
 #include "game/ui/tileview/tileview.h"
 #include "framework/configfile.h"
 #include "framework/event.h"
+#include "framework/framefilter.h"
 #include "framework/framework.h"
 #include "framework/keycodes.h"
 #include "framework/options.h"
@@ -8,9 +9,11 @@
 #include "framework/sound.h"
 #include "game/state/battle/battle.h"
 #include "game/state/city/vehicle.h"
+#include "game/state/gametime.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/tilemap/collision.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
+#include "game/ui/tileview/maprenderer.h"
 #include "game/ui/tileview/tileplugin.h"
 #include "game/ui/tileview/tour.h"
 #include <algorithm>
@@ -19,6 +22,11 @@
 
 namespace OpenApoc
 {
+namespace
+{
+ConfigOptionString mapRendererPath("Game", "MapRenderer",
+                                   "Absolute path of a trusted native map renderer");
+}
 
 TileView::TileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
                    TileViewMode initialMode)
@@ -30,6 +38,7 @@ TileView::TileView(TileMap &map, Vec3<int> isoTileSize, Vec2<int> stratTileSize,
 {
 	LogInfo("dpySize: {0}", dpySize);
 	tilePlugin = TilePlugin::load();
+	mapRenderer = MapRenderer::load(mapRendererPath.get());
 }
 
 TileView::~TileView() = default;
@@ -53,6 +62,132 @@ void TileView::pause()
 	scrollRightKB = false;
 	// The stage on top gets the rest of the gesture, so these would never lift here.
 	fingers.clear();
+	if (mapRenderer)
+		mapRenderer->releaseKeys();
+}
+
+bool TileView::mapShown() const { return mapRenderer && mapRenderer->shown(); }
+
+bool TileView::mapWanted() const
+{
+	return mapRenderer && mapRenderer->problem().empty() && viewMode == TileViewMode::Isometric &&
+	       !Tour::running();
+}
+
+void TileView::hideMap()
+{
+	if (mapRenderer)
+		mapRenderer->hide();
+}
+
+bool TileView::drawMap(Renderer &r, uint64_t ticks, int floorFrom, int floorTo,
+                       const std::function<void(OAMapFrame &)> &fill)
+{
+	if (!mapRenderer)
+		return false;
+	const bool before = mapShown();
+	const uint8_t *image = nullptr;
+	hideMap();
+	if (mapWanted() && !debugHotkeyMode)
+	{
+		using namespace std::chrono;
+		OAMapFrame frame{};
+		frame.view = frameView();
+		frame.shot = mapShot ? &*mapShot : nullptr;
+		frame.width = dpySize.x;
+		frame.height = dpySize.y;
+		for (int i = 0; i < 3; i++)
+		{
+			frame.mapSize[i] = map.size[i];
+			frame.tileUnits[i] = static_cast<int>(map.velocityScale[i]);
+		}
+		frame.floorFrom = floorFrom;
+		frame.floorTo = floorTo;
+		frame.ticks = ticks;
+		frame.ticksPerSecond = TICKS_PER_SECOND;
+		frame.stepFraction = map.stepFraction;
+		frame.timeMs = duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
+		fill(frame);
+		image = mapRenderer->render(frame);
+	}
+	if (image)
+	{
+		r.flush();
+		r.drawFrame(image);
+	}
+	if (pointer && (before || image))
+		updateHover();
+	return image;
+}
+
+bool TileView::offerInput(const Event &e)
+{
+	if (!mapWanted() || debugHotkeyMode)
+		return false;
+	const auto input = nativeInput(e);
+	if (!input || input->kind == OA_MOUSE_DOWN || input->kind == OA_MOUSE_UP)
+		return false;
+	return mapRenderer->input(*input) && input->kind != OA_MOUSE_MOVE;
+}
+
+std::optional<Vec2<float>> TileView::projectMap(Vec3<float> c) const
+{
+	if (!mapShown())
+		return {};
+	// What lies behind the camera belongs off the screen, not at its Classic position.
+	return mapRenderer->project(c).value_or(Vec2<float>{-100000, -100000});
+}
+
+std::optional<Vec3<float>> TileView::pointerTile(Vec2<float> screen, float z) const
+{
+	if (!mapShown())
+		return screenToTileCoords(screen - Vec2<float>{getScreenOffset()}, z);
+	const auto ray = mapRenderer->ray(screen);
+	if (!ray)
+		return {};
+	const auto along = ray->second - ray->first;
+	const float t = (z - ray->first.z) / along.z;
+	// Rounding may end the ray just above the floor that it is meant to reach.
+	if (!(t >= 0 && t <= 1.001f))
+		return {};
+	auto at = ray->first + along * t;
+	at.z = z;
+	return at;
+}
+
+std::optional<std::pair<Vec3<float>, Vec3<float>>> TileView::pointerRay(Vec2<float> screen) const
+{
+	if (!mapShown())
+		return clickRay(screen);
+	const auto ray = mapRenderer->ray(screen);
+	if (!ray)
+		return {};
+	// Keep the stretch inside the map.
+	const auto along = ray->second - ray->first;
+	const Vec3<float> limit{map.size.x, map.size.y, 12.99f};
+	float enter = 0, leave = 1;
+	for (int i = 0; i < 3; i++)
+	{
+		if (along[i] == 0)
+		{
+			if (ray->first[i] < 0 || ray->first[i] > limit[i])
+				return {};
+			continue;
+		}
+		const float a = -ray->first[i] / along[i], b = (limit[i] - ray->first[i]) / along[i];
+		enter = std::max(enter, std::min(a, b));
+		leave = std::min(leave, std::max(a, b));
+	}
+	if (enter >= leave)
+		return {};
+	return std::pair{ray->first + along * enter, ray->first + along * leave};
+}
+
+Vec3<float> TileView::scrolled(Vec2<float> pixels) const
+{
+	if (!mapShown())
+		return screenToTileCoords(pixels, 0.0f);
+	return Vec3<float>{mapRenderer->scroll(pixels).value_or(Vec2<float>{0, 0}), 0};
 }
 
 void TileView::resume() { autoScroll = config().getBool("Options.Misc.AutoScroll"); }
@@ -190,6 +325,8 @@ void TileView::eventOccurred(Event *e)
 		scrollLeftKB = false;
 		scrollRightKB = false;
 		fingers.clear();
+		if (mapRenderer)
+			mapRenderer->releaseKeys();
 	}
 	else if (e->type() == EVENT_FINGER_DOWN || e->type() == EVENT_FINGER_MOVE ||
 	         e->type() == EVENT_FINGER_UP)
@@ -263,7 +400,7 @@ void TileView::handleFinger(Event *e)
 	const auto drag = middle() - before;
 	if (viewMode == TileViewMode::Isometric)
 	{
-		setScreenCenterTile(centerPos - screenToTileCoords(drag, 0.0f));
+		setScreenCenterTile(centerPos - scrolled(drag));
 	}
 	else
 	{
@@ -416,9 +553,9 @@ void TileView::applyScrolling()
 	// Screen movement this frame, mapped back to tiles through the view's own projection.
 	const Vec2<float> d = scrollVelocity * dt;
 	Vec3<float> newPos = this->centerPos;
-	if (scene3d && this->viewMode == TileViewMode::Isometric)
+	if ((scene3d || mapShown()) && this->viewMode == TileViewMode::Isometric)
 	{
-		newPos += screenToTileCoords(d, 0.0f);
+		newPos += scrolled(d);
 	}
 	else if (this->viewMode == TileViewMode::Isometric)
 	{

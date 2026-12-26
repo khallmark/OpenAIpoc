@@ -71,6 +71,17 @@ int main(int argc, char **argv)
 	{
 		return EXIT_FAILURE;
 	}
+	// Readback reverses rows, leaving the middle row and column order intact.
+	auto image = mksp<RGBImage>(Vec2<unsigned>{2, 3});
+	RGBImageLock pixels(image, ImageLockUse::ReadWrite);
+	pixels.set({0, 0}, COLOUR_RED);
+	pixels.set({1, 1}, COLOUR_WHITE);
+	pixels.set({1, 2}, COLOUR_BLACK);
+	image->flipVertical();
+	if (pixels.get({0, 2}) != COLOUR_RED || pixels.get({1, 1}) != COLOUR_WHITE ||
+	    pixels.get({1, 0}) != COLOUR_BLACK)
+		return EXIT_FAILURE;
+
 	std::map<UString, UString> testImages = {
 	    // PCX files:
 	    {"xcom3/ufodata/titles.pcx", "test_images/ufodata_titles.png"},
