@@ -253,10 +253,11 @@ CROWN, DOORS = front("crown", 66), front("doors", 24)
 def roof_blade(m):
     """The pointed blade that sweeps back from the pier and overhangs the roof."""
     def edge(x, grow, low):
-        t = abs(x) / 60
+        # The left tip reaches further, under the whole foot of the first board.
+        t = x / 60 if x > 0 else -x / 68
         return x, min(17 + grow, 20 - 9 * t - 38 * t ** 3 + grow), 88 + 6 * (1 - t ** 2) - low
 
-    marks = [-60 + 5 * i for i in range(25)]
+    marks = [-68, -64] + [-60 + 5 * i for i in range(25)]
     for grow, low, thick, top in ((6, 5.5, 5, 24), (0, 0, 5.3, 22)):
         for x, X in pairwise(marks):
             a, b = edge(x, grow, low), edge(X, grow, low)
@@ -269,7 +270,7 @@ def roof_blade(m):
             m.quad(down(a), down(b), b, a, 26 if X <= 0 else 241)
             m.quad(down(c), down(d), d, c, 26)
             m.quad(down(c), down(d), down(b), down(a), 241)
-    for x in (-60, 60):
+    for x in (-68, 60):
         a = edge(x, 0, 0)
         m.quad((x, -29, 84), (x, a[1], 84), a, (x, -29, a[2]), 26)
 
