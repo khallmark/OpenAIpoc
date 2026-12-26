@@ -11,6 +11,7 @@
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/tilemap/collision.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
+#include "game/ui/tileview/film.h"
 #include "game/ui/tileview/tileplugin.h"
 #include <algorithm>
 #include <cmath>
@@ -580,6 +581,8 @@ void TileView::renderStrategyOverlay(Renderer &r)
 
 void TileView::refreshDisplaySize()
 {
+	if (Film::on)
+		return;
 	const Vec2<int> next{fw().displayGetWidth(), fw().displayGetHeight()};
 	if (next != dpySize)
 	{

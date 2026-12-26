@@ -23,6 +23,7 @@
 #include "game/state/tilemap/collision.h"
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "game/state/tilemap/tileobject_vehicle.h"
+#include "game/ui/tileview/film.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/common.hpp>
@@ -402,14 +403,17 @@ void CityTileView::render()
 	// window is being resized and under open dialogs, when update() does not run.
 	refreshDisplaySize();
 	const auto before = centerPos;
-	if (scene3d)
+	if (Film::on)
+		;
+	else if (scene3d)
 		applyOrbit();
 	else
 		zoomBy = 1;
-	applyScrolling();
+	if (!Film::on)
+		applyScrolling();
 	// The land goes on around the city in 3D, but scrolling and zooming stop near its edge.
 	// Following or jumping to something may still lead further out, and back from there.
-	if (scene3d && state.current_city.id == "CITYMAP_HUMAN")
+	if (scene3d && !Film::on && state.current_city.id == "CITYMAP_HUMAN")
 		for (int axis : {0, 1})
 			centerPos[axis] = clamp(centerPos[axis], std::min(before[axis], 20.0f),
 			                        std::max(before[axis], map.size[axis] - 20.0f));
@@ -428,7 +432,8 @@ void CityTileView::render()
 			        .count() /
 			    period);
 		}
-		map.stepFraction = std::clamp(fraction, 0.0f, 1.0f);
+		if (!Film::on)
+			map.stepFraction = std::clamp(fraction, 0.0f, 1.0f);
 	}
 
 	// The vehicle glides between two simulation steps, so the 3D view follows what is drawn.
@@ -488,9 +493,9 @@ void CityTileView::render()
 				state.current_city->outside =
 				    [this](Vec3<float> from, Vec3<float> to, int power, Vec3<float> &at)
 				{ return tilePlugin->strike(from, to, power, at); };
-			bool modeled = tilePlugin && !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&
-			               !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS && !DEBUG_SHOW_TUBES &&
-			               maxZDraw == map.size.z &&
+			bool modeled = tilePlugin && !(Film::on && !want3d) && !DEBUG_WALK_MODE_DISPLAY &&
+			               DEBUG_ISOLATED_LAYER < 0 && !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS &&
+			               !DEBUG_SHOW_TUBES && maxZDraw == map.size.z &&
 			               tilePlugin->city(state, dpySize,
 			                                tileToOffsetScreenCoords(Vec3<int>{20, 20, 1}), *pal);
 

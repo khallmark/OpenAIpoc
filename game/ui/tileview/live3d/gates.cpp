@@ -1,5 +1,6 @@
 #include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/explorergl.h"
+#include "game/ui/tileview/flying.h"
 #include "game/ui/tileview/live3d/fleet.h"
 #include "modelshaders.h"
 #include <algorithm>
@@ -35,7 +36,7 @@ enum
 struct Gate
 {
 	glm::vec2 origin;
-	float depth, time, pulse, flash = 0, open = 0;
+	float depth, time, pulse, flash = 0, open = 0, zoom = 1;
 	int waves = 0;
 	glm::vec2 wave{};
 };
@@ -97,6 +98,18 @@ bool Fleet::drawGates(const OASceneFrame &frame, const CityCamera &camera)
 		gate.origin = {(x * basis.y - y * basis.x) * scale.x,
 		               (z * basis.w - along * basis.z) * scale.y};
 		gate.depth = along * basis.w + z * basis.z;
+		if (flying())
+		{
+			// Close enough: the whole gate at the size its middle has.
+			const double c = cos(pitch), t = sin(pitch), h = z * sqrt(2. / 3),
+			             far = -along * c - h * t;
+			if (far < 20)
+				continue;
+			gate.zoom = float(1 / far);
+			gate.origin = {(x * basis.y - y * basis.x) * scale.x / far,
+			               (h * c - along * t) * scale.y / far};
+			gate.depth = float(-far);
+		}
 		gate.time = float(std::fmod(frame.seconds, LOOP));
 		gate.pulse = .5f + .5f * sin(gate.time * 8 * pi / float(LOOP) + at[0] * .03f);
 		const float age = object->crossed;
@@ -133,7 +146,8 @@ bool Fleet::drawGates(const OASceneFrame &frame, const CityCamera &camera)
 		for (auto [name, unit] : {std::pair{"image", SCENE}, {"depthMap", DEPTH}, {"base", BASE}})
 			glUniform1i(at(name), unit);
 		glUniform4f(at("basis"), basis.x, basis.y, basis.z, basis.w);
-		glUniform2f(at("scale"), scale.x, scale.y);
+		glUniform1i(at("flight"), flying());
+		glUniform2f(at("scale"), scale.x * gate.zoom, scale.y * gate.zoom);
 		glUniform2f(at("origin"), gate.origin.x, gate.origin.y);
 		glUniform3f(at("tint"), shown(part.glow[0]), shown(part.glow[1]), shown(part.glow[2]));
 		glUniform1i(at("count"), gate.waves);

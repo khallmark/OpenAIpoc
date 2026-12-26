@@ -2,6 +2,7 @@
 #include "game/ui/tileview/burning.h"
 #include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/explorergl.h"
+#include "game/ui/tileview/flying.h"
 #include "game/ui/tileview/live3d/levels.h"
 #include "modelshaders.h"
 #include <algorithm>
@@ -99,7 +100,10 @@ void setCamera(GLuint program, const OASceneFrame &frame, const CityCamera &came
 	glUniform1f(at(program, "evening"), light ? light->direction * light->direction : -1);
 	glUniform3f(at(program, "localShadow"), shadow.x, shadow.y, shadow.z);
 	glUniform3f(at(program, "center"), camera.center.x, camera.center.y, camera.center.z);
-	glUniform4f(at(program, "angle"), cos(yaw), sin(yaw), sin(pitch), sqrt(2. / 3) * cos(pitch));
+	glUniform4f(at(program, "angle"), cos(yaw), sin(yaw), sin(pitch),
+	            (flying() ? 1 : sqrt(2. / 3)) * cos(pitch));
+	glUniform1i(at(program, "flight"), flying());
+	glUniform1i(at(program, "ortho"), !flying());
 	glUniform2f(at(program, "scale"), 2 * frame.scale / frame.city.width,
 	            2 * frame.scale / frame.city.height);
 }
@@ -1029,7 +1033,11 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	setCamera(surface, frame, camera, light);
 	setLight(frame, light);
 	const double yaw = frame.yaw * City3D::pi / 180, pitch = frame.pitch * City3D::pi / 180;
-	glUniform3f(at(surface, "eye"), cos(yaw) * cos(pitch), sin(yaw) * cos(pitch), sin(pitch));
+	if (flying())
+		glUniform3f(at(surface, "eye"), camera.center.x, camera.center.y,
+		            camera.center.z * sqrt(2. / 3));
+	else
+		glUniform3f(at(surface, "eye"), cos(yaw) * cos(pitch), sin(yaw) * cos(pitch), sin(pitch));
 	glDisable(GL_CULL_FACE);
 	const auto drawCraft = [&](size_t index)
 	{

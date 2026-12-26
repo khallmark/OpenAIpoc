@@ -111,6 +111,7 @@ set (GAMEUI_SOURCE_FILES
 	tileview/citytileview.cpp
 	tileview/cityview.cpp
 	tileview/tileplugin.cpp
+	tileview/film.cpp
 	tileview/tileview.cpp
 
 	ufopaedia/ufopaediacategoryview.cpp
