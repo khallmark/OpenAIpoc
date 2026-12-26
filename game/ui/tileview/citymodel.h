@@ -136,6 +136,7 @@ class Builder
 	void district(Model &m, const Rows &rows, int type);
 	void modules();
 	void roads();
+	Pictures paving; // Of the roads and hills
 	void buildings();
 	void vegetation();
 	void transit();
