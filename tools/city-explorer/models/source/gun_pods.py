@@ -79,9 +79,10 @@ def cannon(m, M, tip, front, r, c):
         a = i * TAU / 8
         for t in (0.05, 0.17):
             m.lathe([(y(t), r * 0.12), (y(t + 0.085), r * 0.12)], M.graphite, at=(c[0] + r * 0.64 * cos(a), 0, c[2] + r * 0.64 * sin(a)), sides=5)
+    rotor = Mesh("rotor")
     for i in range(6):
         a = i * TAU / 6
-        m.lathe([(y(0.45), r * 0.17), (y(1.0), r * 0.17), (y(1.0), r * 0.10), (y(0.93), r * 0.09), (y(0.93), 0.0)], M.chrome, at=(c[0] + r * 0.34 * cos(a), 0, c[2] + r * 0.34 * sin(a)), sides=8, caps=False, flow=-1)
+        rotor.lathe([(y(0.45), r * 0.17), (y(1.0), r * 0.17), (y(1.0), r * 0.10), (y(0.93), r * 0.09), (y(0.93), 0.0)], M.chrome, at=(r * 0.34 * cos(a), 0, r * 0.34 * sin(a)), sides=8, caps=False, flow=-1)
     m.lathe([(y(0.50), r * 0.18), (y(0.94), r * 0.18)], M.black, at=c, sides=6)
     m.lathe([(y(0.84), r * 0.50), (y(0.84), r * 0.62), (y(0.95), r * 0.62), (y(0.95), r * 0.50), (y(0.84), r * 0.50)], M.black, at=c, sides=16, caps=False, flow=-1)
     # A band lies on the barrels and widens from the sleeve to the ring.
@@ -92,6 +93,9 @@ def cannon(m, M, tip, front, r, c):
     m.grid(rows, M.black, wrap=True, flip=True)
     m.cap(rows[0], M.black, flip=False)
     m.cap(rows[-1], M.black, flip=True)
+    cluster = rotor.object()
+    cluster.location = c
+    return cluster
 
 
 def gun(p, barrel, light, tip, front, back, r, pitch=0.0):
@@ -106,9 +110,11 @@ def gun(p, barrel, light, tip, front, back, r, pitch=0.0):
         m = Mesh(p)
         m.name = "gun_l" if pitch else p
         body(m, M, front, back, r, c, 28 if pitch else 36)
-        barrel(m, M, tip, front, r, c)
+        rotor = barrel(m, M, tip, front, r, c)
         ob = m.object()
         parts = [ob]
+        if rotor:
+            parts.append(rotor)
         k = Mesh("saddle")
         mid = (front + back) / 2
         if pitch:
@@ -120,7 +126,7 @@ def gun(p, barrel, light, tip, front, back, r, pitch=0.0):
         if pitch:
             # Both guns share one map, so the bridge may not shade the first.
             ob.location.z = 50
-        finish(parts, (0, -tip, c[2]))
+        finish(parts, (r * 0.34 if rotor else 0, -tip, c[2]))
         if pitch:
             ob.location = pitch / 2, 0, 0
             place(ob, "gun_r", (-pitch / 2, 0, 0))

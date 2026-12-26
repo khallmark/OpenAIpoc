@@ -93,7 +93,9 @@ def force_web():
     m.tube([(0, 806, up(838)), (0, 840, up(852)), (0, 866, up(858)), (0, 896, up(856)), (0, 914, up(844)), (0, 922, up(822))], 7, chrome, sides=7)
     m.tube([(0, 880, up(822)), (0, 884, up(836)), (0, 878, up(848))], 3.5, look.black, sides=5)
     ribbed_grip(m, look, [(0, 934, up(806)), (0, 946, up(836)), (0, 962, up(866)), (0, 978, up(894))], 16, 4)
-    done(m.object())
+    projector = m.object()
+    done(projector)
+    socket("muzzle", m.xf @ Vector((0, 580, axis)), projector, aim=(0, -1, 0))
 
 
 def destabiliser():
@@ -124,7 +126,9 @@ def destabiliser():
     m.tube([(0, 1756, axis - 26), (0, 1758, up(826)), (0, 1772, up(848)), (0, 1800, up(850)), (0, 1838, up(828)), (0, 1850, up(808))], 6, look.gunmetal, sides=7)
     m.tube([(0, 1800, axis - 26), (0, 1806, up(816)), (0, 1800, up(828))], 3.5, chrome, sides=5)
     ribbed_grip(m, look, [(0, 1856, up(792)), (0, 1872, up(828)), (0, 1892, up(864)), (0, 1914, up(900))], 19, 4)
-    done(m.object())
+    projector = m.object()
+    done(projector)
+    socket("muzzle", m.xf @ Vector((0, 1542, axis)), projector, aim=(0, -1, 0))
 
 
 MODELS = {

@@ -10,7 +10,7 @@ P = Plan(21.2, (566, 146.8))
 
 def build():
     BLACK, STEEL, RUBBER, RED, KNURL = paint(ID, "black", "steel", "rubber", "red", "knurl")
-    m = Mesh(ID)
+    m = Mesh("rotor")
     y, z, r = P.y, P.z, P.r
     axis = z(92)
     mid = (0, 0, axis)
@@ -20,6 +20,10 @@ def build():
         a = (k + 0.5) * TAU / 8
         at = (r(22) * cos(a), 0, axis + r(22) * sin(a))
         turned(m, [(y(392), 0, BLACK), (y(392), r(6.0), BLACK), (y(369), r(6.0)), (y(367), r(6.4)), (y(367), r(8.0)), (y(368), r(8.5)), (y(377), r(8.5)), (y(377), r(9.1)), (y(379), r(9.1)), (y(379), r(8.5)), (y(455), r(8.5))], STEEL, at=at, sides=14, ends=(False, True))
+    rotor = m.object()
+    rotor.data.transform(Matrix.Translation((0, 0, -axis)))
+    rotor.location.z = axis
+    m = Mesh(ID)
     turned(m, [(y(372), 0), (y(372), r(4)), (y(376), r(8)), (y(384), r(13.5)), (y(455), r(13.5))], STEEL, at=mid, sides=12)
     turned(m, [(y(383), r(26)), (y(383), r(31.5)), (y(384.5), r(33)), (y(404), r(34)), (y(407), r(32.5)), (y(407), r(27))], BLACK, at=mid, sides=14)
     m.box((-r(9), y(386), z(128)), (r(9), y(402), z(118)), BLACK, 0.05)
@@ -64,7 +68,13 @@ def build():
     m.prism(P.outline([(541, 119), (533, 126), (531, 133), (535, 138), (539, 130), (550, 119)]), -r(2.4), r(2.4), STEEL, bevel=0.02)
     studded_grip(m, P, (560, 117), 0.8, RUBBER, turn=-24)
 
-    finish(m, P.at(451.8, 160), P.at(366, 92))
+    body = m.object()
+    bake([body, rotor], 1024, occlusion=1.2)
+    socket("grip", (0, 0, 0), body, aim=(0, -1, 0))
+    socket("support", P.at(451.8, 160), body, aim=(0, -1, 0))
+    # The feed fires through the upper bore, not through the spindle.
+    angle = 3 * TAU / 16
+    socket("muzzle", (r(22) * cos(angle), y(367), axis + r(22) * sin(angle)), body, aim=(0, -1, 0))
 
 
 USES = ["handheld_parts.py"]
