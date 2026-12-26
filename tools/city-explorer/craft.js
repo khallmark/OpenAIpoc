@@ -55,10 +55,13 @@ async function remaster(fleet){
    if(k>=0){const [pod]=left.splice(k,1);if(!craft.info.hidden?.includes(slot))attach(craft,slot,pod,'mount')}
   }
   const size=new Box3().setFromObject(craft.root).getSize(new Vector3());
-  // Where the first item fires from, in this file's axes.
-  const tip=carried[0]?.root.parent&&carried[0].root.getObjectByName('muzzle')?.getWorldPosition(new Vector3());
   const effects=createEffects(craft,carried);
-  return {...pen.upload(craft.root),radius:size.length()*.56,effects,muzzle:tip&&[-tip.x,tip.z,tip.y]};
+  // Convert the firing barrel, not the first pod, into mount() axes.
+  function muzzle(id,index,age){
+   const tip=effects.muzzle(id,index,age);
+   return tip&&[-tip[0],tip[2],tip[1]];
+  }
+  return {...pen.upload(craft.root),radius:size.length()*.56,effects,muzzle};
  }
  // `device` is one more item for every craft, such as a cloak. A craft that
  // cannot be loaded keeps what it had and does not hold back the others.

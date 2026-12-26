@@ -1,6 +1,6 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
-import {stage, sample} from './battle.js';
+import {stage, sample, fitReleases} from './battle.js';
 import {breakage, breaks, loose} from './debris.js';
 import {inks, metalOf, modelsOf, propModels} from './props.js';
 import {loadModels} from './library.js';
@@ -369,6 +369,7 @@ async function openLibrary() {
     try {
         const {openUnits} = await import('./units.js');
         units = await openUnits(canvas.getContext('webgl2'), () => { range.retry(); draw(); });
+        if (fight.timeline) fitReleases(fight.timeline, units.muzzles);
         const {routines} = await import('../models/dances.js');
         for (const [id, title] of routines) $('dance').add(new Option(title, id));
         $('lineup').hidden = false;
@@ -453,6 +454,7 @@ function arm() {
         note('No room for a firefight here. Choose another floor or layout.');
         return false;
     }
+    if (units) fitReleases(timeline, units.muzzles);
     fight.timeline = timeline;
     note();
     $('clock').max = fight.timeline.duration;

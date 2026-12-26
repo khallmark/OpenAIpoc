@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {gunzipSync} from 'node:zlib';
-import {RISE, sample, stage, world} from './battle.js';
+import {RISE, fitReleases, sample, stage, world} from './battle.js';
 import {check, parse} from '../models/validate.mjs';
 import {breakage, loose, versions} from './debris.js';
 import {decode} from './decode.js';
@@ -19,6 +19,22 @@ const police = open('02');
 const fights = [[1,42], [2,42], [2,7], [2,8], [3,42]].map(([level, seed]) =>
     ({level, seed, plain: stage(police.map, {...police, level, seed})}));
 const all = [-Infinity, Infinity];
+
+test('a staged burst leaves the fitted barrel and stays independent of later poses', () => {
+    const fight = stage(police.map, {...police, level:2, seed:7});
+    const rounds = fight.shots.filter(s => s.weapon==='autocannon');
+    assert.equal(rounds.length, 3);
+    const tip = u => [u.at[0]+12, u.at[1]-2, u.at[2]+3];
+    fitReleases(fight, tip);
+    for (const s of rounds) {
+        const frame = sample(fight, s.fire, all, tip);
+        const start = tip(frame.units[s.unit]);
+        assert.ok(frame.beams.some(b => b.from.every((v,i) => v===start[i] && v===b.to[i])));
+        const later = sample(fight, s.fire+.001, all, () => [1,2,3]);
+        assert.deepEqual(later.sprites.find(p => p.shape==='star').at, [1,2,3]);
+        assert.ok(later.beams.some(b => b.to.every((v,i) => Math.abs(v-start[i])<1e-6)));
+    }
+});
 
 test('the look changes only what is drawn of the debris', () => {
     for (const {level, plain} of fights) {
