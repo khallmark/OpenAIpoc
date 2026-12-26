@@ -8,8 +8,8 @@ namespace OpenApoc::Burning
 // rounding campaign time to float makes neighbouring frames jump together.
 inline double draft(double t, double seed)
 {
-	return .92 + .16 * std::sin(t * (2.7 + seed) + seed * 39) +
-	       .12 * std::sin(t * (6.3 + seed * 3) + seed * 71) + .07 * std::sin(t * 13.7 + seed * 113);
+	return 1 + .16 * std::sin(t * (3.7 + seed) + seed * 39) +
+	       .1 * std::sin(t * (8.3 + seed * 3) + seed * 71) + .045 * std::sin(t * 18.7 + seed * 113);
 }
 
 inline float source(const float *p)
@@ -21,7 +21,7 @@ inline float source(const float *p)
 // The rising field repeats at 256 cells, not at the end of a smoke puff.
 inline float field(double clock, double seed)
 {
-	return float(std::floor(seed * 96) + std::fmod(clock * 3.9 / 256, 1.));
+	return float(std::floor(seed * 96) + std::fmod(clock * 5.7 / 256, 1.));
 }
 
 struct Tongue
