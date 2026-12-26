@@ -97,7 +97,9 @@ SHARES = (0.07, 0.27, 0.62, 0.90, 0.985)
 
 
 def hide(tones):
-    """Blotches from dark to light, and a shadow where the corners of four scales meet."""
+    """Blotches from dark to light, a shadow where the corners of four scales meet, and a
+    groove with a worn lip along every joint. The groove is only paint and relief, so the
+    skin stays closed."""
     def make(n, c, r):
         v = n.math("ADD", n.math("MULTIPLY", mottle(n, 9, 5, 20, 5), 0.8), n.math("MULTIPLY", mottle(n, 4.8, 3, 20, 9), 0.6))
         ramp = n.new("ValToRGB", {"Fac": n.math("ADD", n.math("MULTIPLY", v, 1 / 6), 0.5)})
@@ -110,9 +112,18 @@ def hide(tones):
         # The distance from the middle of the tile, for a file with many of them.
         off = [n.math("ABSOLUTE", n.math("SUBTRACT", n.math("FLOORED_MODULO", split.outputs[i], 24.0), 12.0)) for i in (0, 1)]
         pit = n.math("MULTIPLY", n.ramp(n.math("MINIMUM", *off), 8.5, 12.2), 0.55)
-        c = n.mix(pit, ramp.outputs[0], rgb(tones[0]))
+        # On top the joints run along the tile's four edges, on a side only up its two.
+        level = n.math("GREATER_THAN", n.new("SeparateXYZ", {0: n.new("NewGeometry").outputs["True Normal"]}).outputs[2], 0.5)
+        edge = n.math("ADD", n.math("MULTIPLY", level, n.math("MAXIMUM", *off)),
+                      n.math("MULTIPLY", n.math("SUBTRACT", 1, level), n.math("MINIMUM", *off)))
+        groove, lip = n.ramp(edge, 10.2, 11.3), n.ramp(edge, 7.6, 9.6)
+        # The tops are calmer than the sides, or their blotches would hide the joints.
+        c = n.mix(n.math("MULTIPLY", level, 0.55), ramp.outputs[0], rgb(tones[3]))
+        c = n.mix(n.math("MULTIPLY", lip, 0.5), c, rgb(tones[4]))
+        c = n.mix(n.math("MULTIPLY", groove, 0.95), c, rgb(tones[0]))
+        c = n.mix(pit, c, rgb(tones[0]))
         r = n.math("SUBTRACT", r, n.math("MULTIPLY", v, 0.05))
-        return c, r, (v, 0.07)
+        return c, r, (n.math("SUBTRACT", v, n.math("MULTIPLY", n.ramp(edge, 9.4, 12), 10)), 0.07)
     return make
 
 
