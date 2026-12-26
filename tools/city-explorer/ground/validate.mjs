@@ -871,7 +871,7 @@ for (const {id, count} of sets) {
         if (id==='02POLICE' && key==='13') {
             assert.deepEqual(spans.map(s=>s.top),[2],'beam through roof');
             const shaft=map.batches.find(b=>b.effect==='shaft');
-            const battle=stage(map,{level:2,seed:8,atlas,vertices});
+            const battle=stage({...map,set:id},{level:2,seed:8,atlas,vertices});
             const at=t=>liftSpans({...map,instances:damagedInstances(map.instances,battleFrame(battle,t).removed)});
             assert.equal(shaft.z,1);
             assert(battleFrame(battle,18.28).removed.has(shaft.offset/8));
@@ -994,10 +994,11 @@ for (const {id, count} of sets) {
         checkShafts(map,vertices,`${id} plan${i}`);
         if (id==='02POLICE' && i===0) {
             const original=map.instances.slice();
-            const battle=stage(map,{level:2,seed:7,atlas,vertices});
+            const battle=stage({...map,set:id},{level:2,seed:7,atlas,vertices});
             const before=battleFrame(battle,3.73), after=battleFrame(battle,3.75);
             const tiles=frame=>[...frame.removed].map(slot=>[...original.slice(4*slot,4*slot+4)]);
-            assert.deepEqual(tiles(before),[[8,8,1,1747],[9,9,1,1963]]);
+            // The second shot also brings down the props stacked on what it broke, and they break the floor.
+            assert.deepEqual(tiles(before),[[8,8,1,1747],[9,9,1,1963],...[2,3,4,5].map(z=>[9,9,z,1971]),[9,9,1,112]]);
             assert.deepEqual(tiles(after),[...tiles(before),[18,2,1,1274]],'wrong wall');
             const expected=original.slice();
             for (const slot of after.removed) expected[4*slot+2]=65535;
@@ -1009,26 +1010,26 @@ for (const {id, count} of sets) {
             assert.equal(battleFrame(battle,3.75,[0,20]).beams.length,0,'laser leaked through cut');
         }
         if (id==='19SEWAGE' && i===0) {
-            const battle=stage(map,{level:3,seed:7,atlas,vertices});
-            const loss=battle.removals.find(r=>r.part===9192).t;
+            const battle=stage({...map,set:id},{level:3,seed:5,atlas,vertices});
+            const loss=battle.units[1].falls[0].t;
             const eyes=t=>battleFrame(battle,t).units.map(u=>u.at[2]);
             assert.deepEqual(eyes(loss),[51,51,51,51]);
-            assert(Math.abs(eyes(loss+.2)[0]-42.6)<1e-6);
-            assert.deepEqual(eyes(loss+.5),[11,51,51,11]);
-            assert.deepEqual(battleFrame(battle,loss+.5,[0,20]).units.map(u=>u.visible),[true,false,false,true]);
-            assert.deepEqual(eyes(loss+1.1),[11,51,11,11]);
-            assert.deepEqual(battleFrame(battle,loss+1.1,[0,20]).units.map(u=>u.visible),[true,false,true,true]);
+            // Two storeys take the original 36 ticks.
+            assert(Math.abs(eyes(loss+.5)[1]-41.2)<.05);
+            assert.deepEqual(eyes(loss+1.1),[51,11,51,51]);
+            assert.deepEqual(battleFrame(battle,loss+1.1,[0,20]).units.map(u=>u.visible),[false,true,false,false]);
+            assert.deepEqual(eyes(battle.duration),[11,11,51,11]);
             assert.deepEqual(eyes(loss-.01),[51,51,51,51]);
         }
         if (id==='53UFO3' && i===0) {
-            const battle=stage(map,{level:2,seed:42,atlas,vertices});
+            const battle=stage({...map,set:id},{level:2,seed:42,atlas,vertices});
             const held=battleFrame(battle,20.89);
             assert(held.removed.has(9281) && !held.removed.has(5095));
             assert.equal(held.units[3].at[2],31,'surviving feature still supports the actor');
-            assert.equal(battleFrame(battle,21.3).units[3].at[2],11);
+            assert.equal(battleFrame(battle,22).units[3].at[2],11);
         }
         if (id==='51UFO1' && i===0) {
-            const battle=stage(map,{level:4,seed:18,atlas,vertices});
+            const battle=stage({...map,set:id},{level:4,seed:18,atlas,vertices});
             assert.equal(battleFrame(battle,17.62).units[1].at[2],71);
             // This ramp rises 10 over 24. The uphill boot touches before the centre.
             const eye=40+17+3.2*10/24+9;
@@ -1057,8 +1058,8 @@ for (const {id, count} of sets) {
                 instances.set(map.instances.subarray(j,j+4),instances.length-j-4);
             const batches=map.batches.slice().reverse().map(b=>({...b,offset:instances.byteLength-b.offset-8*b.copies}));
             const options={level:3,seed:1,atlas,vertices};
-            const battle=stage(map,options);
-            const reversed=stage({...map,instances,batches},options);
+            const battle=stage({...map,set:id},options);
+            const reversed=stage({...map,set:id,instances,batches},options);
             assert(battle.removals.some(r=>r.cause==='collapse'));
             for (const r of reversed.removals) r.part=instances.length/4-1-r.part;
             // Functions never compare equal, so compare what each act draws.

@@ -3,6 +3,7 @@
 // evaluates that timeline at any time, so replays, scrubbing and reference
 // frames all match exactly. Positions are world units: 24 per tile across,
 // 20 per floor. Physical heights multiply z by RISE before measuring distance.
+import {FALL, ruin} from './collapse.js';
 import {flying, firing, landing} from './looks.js';
 
 export const RISE = 1.633;
@@ -94,34 +95,6 @@ export function trace(w, from, to) {
         prev = p;
     }
     return {point: to, part: null, normal: [0,0,1]};
-}
-
-// 0-1 BFS: lateral steps and hanging cost one, rising through a wall or
-// feature is free. A cell falls only when its span grows past what the
-// intact building already needed, so crude support rules never drop
-// geometry before anything is hit.
-export function spans(w) {
-    const {W, H, D} = w, n = W*H*D, dist = new Float32Array(n).fill(Infinity);
-    const occupied = new Uint8Array(n), structure = new Uint8Array(n);
-    for (const [key, list] of w.cells) for (const i of list) {
-        if (w.removed.has(i)) continue;
-        occupied[key] = 1;
-        if (w.parts[i].kind) structure[key] = 1;
-    }
-    const deque = [];
-    for (let key = 0; key < W*H; key++) if (occupied[key]) { dist[key] = 0; deque.push(key); }
-    for (let head = 0; head < deque.length; head++) {
-        const key = deque[head], x = key % W, y = Math.floor(key / W) % H, z = Math.floor(key / (W*H));
-        const next = [[x-1,y,z,1],[x+1,y,z,1],[x,y-1,z,1],[x,y+1,z,1],[x,y,z+1,structure[key]?0:1],[x,y,z-1,1]];
-        for (const [a, b, c, cost] of next) {
-            if (a<0||b<0||c<0||a>=W||b>=H||c>=D) continue;
-            const k = (c*H+b)*W+a;
-            if (!occupied[k] || dist[k] <= dist[key]+cost) continue;
-            dist[k] = dist[key]+cost;
-            deque.push(k);
-        }
-    }
-    return dist;
 }
 
 // A cell with a floor and nothing on it or hanging just above it.
@@ -237,7 +210,7 @@ export function stageFalls(unit, w, batches, vertices, loss) {
     const falls = [];
     for (const {height, until} of supports.sort((a,b)=>b.height-a.height)) {
         // A support destroyed before contact never interrupts the same fall.
-        if (until<=t+Math.sqrt((feet-height)/210)) continue;
+        if (until<=t+Math.sqrt(2*(feet-height)/FALL)) continue;
         if (height<feet) falls.push({t, from:feet, to:height});
         if (until===Infinity) break;
         feet = height;
@@ -250,7 +223,7 @@ function eyeHeight(unit, t) {
     let z = unit.at[2];
     for (const fall of unit.falls) {
         if (fall.t>t) break;
-        z = 9 + Math.max(fall.to, fall.from-210*(t-fall.t)**2);
+        z = 9 + Math.max(fall.to, fall.from-FALL/2*(t-fall.t)**2);
     }
     return z;
 }
@@ -261,7 +234,6 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
     const plan = deploy(w, level, rng);
     const timeline = {seed, level, duration: 0, units: [], shots: [], blasts: [], debris: [], removals: [], particles: [], beams: [], lights: [], scorch: [], hits: [], acts: []};
     if (!plan) return timeline;
-    const baseline = spans(w);
     const colorOf = part => {
         if (!atlas) return [.5,.48,.44];
         const scale = atlas.width / 2048, id = w.parts[part].sprite;
@@ -276,10 +248,11 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
         return [.45,.42,.38];
     };
     plan.squad.forEach((p, i) => timeline.units.push({at: p, suit: suits[(i+1) % 4], weapon: null, aims: []}));
+    const falls = collapse(timeline, map, w, rng, colorOf);
     let t = .6, targetIndex = 0;
-    const fallen = new Set();
     for (const [id, who] of program) {
         const weapon = weapons[id], unit = timeline.units[who % timeline.units.length];
+        falls.until(t);
         // Heavy ordnance prefers blocked lines so walls break open.
         // Skip lines a nearby pillar would stop point-blank.
         const clear = plan.targets.filter(x => {
@@ -293,6 +266,7 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
         unit.aims.push({t: t-.35, until: t + weapon.burst*weapon.gap + .6, to: target.at, weapon: id});
         for (let b = 0; b < weapon.burst; b++) {
             const fire = t + b*weapon.gap;
+            falls.until(fire);
             const spread = weapon.kind==='laser' ? 0 : weapon.kind==='bullet' || weapon.kind==='toxin' ? 7 : 3;
             const aim = [target.at[0]+(rng()-.5)*spread*2, target.at[1]+(rng()-.5)*spread*2, target.at[2]+(rng()-.5)*spread];
             const dir = aim.map((v, i) => v - unit.at[i]), dl = Math.hypot(...dir) || 1;
@@ -316,12 +290,13 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
             timeline.shots.push({weapon: id, unit: timeline.units.indexOf(unit), fire, impact, from: muzzle, to: hit.point, lob: lob && 46, offsets});
             timeline.lights.push({t: fire, life: .09, at: muzzle, color: weapon.color, power: weapon.kind==='bullet' ? 1.4 : 2});
             firing(timeline, weapon, {fire, impact, from: muzzle, to: hit.point, feet: plan.z*20+2, rand: looks, offsets});
-            impactAt(timeline, w, weapon, id, impact, hit, rng, colorOf, baseline, fallen, plan, muzzle);
+            impactAt(timeline, w, weapon, id, impact, hit, rng, colorOf, falls, muzzle);
         }
         t += weapon.burst*weapon.gap + (weapon.radius > 40 ? 2.2 : 1.1);
     }
-    // Let the last fire burn out.
-    timeline.duration = Math.max(t + 4, ...timeline.acts.map(a => a.t + a.life));
+    falls.until(Infinity);
+    // Let the last fire burn out and the last piece come to rest.
+    timeline.duration = Math.max(t + 4, ...timeline.debris.map(d => d.t + d.land + 1), ...timeline.acts.map(a => a.t + a.life));
     timeline.removals.sort((a, b) => a.t - b.t);
     timeline.particles.sort((a, b) => a.t - b.t);
     const loss = new Map(timeline.removals.map(r => [r.part, r.t]));
@@ -406,7 +381,8 @@ export function inside(room, to) {
     });
 }
 
-export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fallen, plan, from) {
+export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, falls, from) {
+    falls.until(t);
     const p = hit.point, n = hit.normal, c = weapon.color;
     // Light from the surface itself would be stopped by it.
     const glow = p.map((v, i) => v + n[i]*5);
@@ -424,7 +400,7 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
         burst(2, () => ({t, life: .9+rng()*.6, at: p, v: away(16), g: -6, size: [4, 11], color: weapon.puff ?? [.5,.47,.42], alpha: .55, shape: 'smoke'}));
         if (weapon.kind === 'laser') burst(4, () => ({t, life: .6, at: p, v: away(10), g: -8, size: [5, 12], color: [.42,.34,.27], alpha: .5, shape: 'smoke'}));
         tl.scorch.push({t, at: p.map((v, i) => v + n[i]*2), radius: 7, power: weapon.kind==='laser' ? .8 : .45});
-        if (hit.part !== null) damage(tl, w, t, [hit.part], weapon.power * (1 + rng()), rng, colorOf, baseline, fallen, plan);
+        if (hit.part !== null) damage(tl, w, t, [hit.part], weapon.power * (1 + rng()), rng, colorOf, falls);
         return;
     }
     // Fire and smoke start above the floor, or it would slice them.
@@ -456,8 +432,7 @@ export function impactAt(tl, w, weapon, id, t, hit, rng, colorOf, baseline, fall
         if (d < r) hitParts.push([part.i, weapon.power * (1 - Math.pow(d/r, 1.5))]);
     }
     hitParts.sort(([a],[b]) => w.parts[a].id - w.parts[b].id);
-    for (const [i, dmg] of hitParts) damage(tl, w, t, [i], dmg, rng, colorOf, baseline, fallen, plan, true);
-    collapse(tl, w, t, rng, colorOf, baseline, fallen);
+    for (const [i, dmg] of hitParts) damage(tl, w, t, [i], dmg, rng, colorOf, falls, true);
     // Fire and smoke fill the space the blast leaves, not the rooms beyond it.
     const room = roomAt(w, p.map((v, i) => v + n[i]*2), r*1.5);
     for (const q of own) q.room = room;
@@ -468,41 +443,35 @@ function toughness(part) {
     return base * (.7 + .6*hash(part.id, 3));
 }
 
-function damage(tl, w, t, list, dmg, rng, colorOf, baseline, fallen, plan, explosive = false) {
+function damage(tl, w, t, list, dmg, rng, colorOf, falls, explosive = false) {
     for (const i of list) {
         const part = w.parts[i];
         if (w.removed.has(i) || (part.z === 0 && part.kind === 0) || dmg < toughness(part)) continue;
         w.removed.add(i);
         tl.removals.push({t, part: i, cause: 'blast', explosive});
         shatter(tl, w, part, t, rng, colorOf, 4 + Math.floor(rng()*4), 1);
+        falls.broke(i, t);
     }
 }
 
-function collapse(tl, w, t, rng, colorOf, baseline, fallen) {
-    const now = spans(w);
-    const falling = [];
-    for (const [key, list] of w.cells) {
-        if (fallen.has(key) || !(now[key] > Math.max(5, baseline[key]))) continue;
-        for (const i of list) if (!w.removed.has(i)) falling.push(i);
-        fallen.add(key);
-    }
-    falling.sort((a,b) => w.parts[a].id - w.parts[b].id);
-    for (const i of falling) {
-        const part = w.parts[i];
-        w.removed.add(i);
-        const delay = .25 + .05*part.z + rng()*.25;
-        // `due` is when it gives way. It holds nothing up from then on.
-        tl.removals.push({t: t+delay, part: i, cause: 'collapse', due: t});
-        shatter(tl, w, part, t+delay, rng, colorOf, 3 + Math.floor(rng()*3), 1.6);
-        tl.particles.push({t: t+delay+.4, life: 3+rng()*2, at: [part.center[0], part.center[1], part.z*20], v: [(rng()-.5)*20,(rng()-.5)*20,10], g: -5, drag: 1, size: [10, 30], color: [.42,.39,.35], alpha: .5, shape: 'smoke'});
-    }
+// What loses its support falls in one piece and breaks where it lands. What it lands on may
+// break too. A part that fell has the time it `hit`, the storey it `lands` on and how far it
+// `drops`. Its own time is when it came loose, and it holds nothing up from then on.
+export function collapse(tl, map, w, rng, colorOf) {
+    return ruin(map, w, rng, (i, {t, loose = t, ...fall}) => {
+        const part = w.parts[i], {hit = t, drops = 0} = fall, z = part.z*20 - drops;
+        tl.removals.push({t: loose, part: i, cause: fall.hit === undefined ? 'crushed' : 'collapse', ...fall});
+        shatter(tl, w, part, hit, rng, colorOf, 3 + Math.floor(rng()*3), 1.6, drops);
+        tl.particles.push({t: hit, life: 3+rng()*2, at: [part.center[0], part.center[1], z], v: [(rng()-.5)*20,(rng()-.5)*20,10], g: -5, drag: 1, size: [10, 30], color: [.42,.39,.35], alpha: .5, shape: 'smoke'});
+    });
 }
 
 // Chunks keep the paint of the part that broke. Each falls to the highest
 // floor still standing below it and rests there as rubble.
-function shatter(tl, w, part, t, rng, colorOf, count, size) {
+function shatter(tl, w, part, t, rng, colorOf, count, size, drops = 0) {
     for (let k = 0; k < count; k++) {
         const at = part.center.map((v, i) => v + (rng()-.5)*(i===2 ? 14 : part.kind===1 ? (i===0 ? 3 : 20) : part.kind===2 ? (i===1 ? 3 : 20) : 20));
+        at[2] = Math.max(2, at[2] - drops);
         const v = [(rng()-.5)*140, (rng()-.5)*140, 20+rng()*120];
         let rest = 0;
         for (let z = Math.min(w.D-1, Math.floor(at[2]/20)); z >= 0; z--) {
@@ -541,8 +510,10 @@ export function unitAt(tl, i, t) {
 export function sample(tl, t, cut, muzzles) {
     const removed = new Set();
     for (const r of tl.removals) { if (r.t > t) break; removed.add(r.part); }
-    const out = {t, removals: tl.removals, removed, sprites: [], beams: [], boxes: [], items: [], lights: [], fields: [], shake: 0, scorch: [], units: []};
+    const out = {t, removals: tl.removals, removed, sprites: [], beams: [], boxes: [], items: [], lights: [], fields: [], falling: [], shake: 0, scorch: [], units: []};
     const visible = z => !cut || (z < cut[1] && z >= cut[0]);
+    // Whole parts on their way down, and how far each has come.
+    for (const r of tl.removals) if (r.t <= t && r.hit > t) out.falling.push({part: r.part, down: Math.min(r.drops, FALL/2*(t-r.t)**2)});
     out.units = tl.units.map((_,i) => {
         const u = unitAt(tl,i,t);
         return {...u, visible:visible(u.at[2])};

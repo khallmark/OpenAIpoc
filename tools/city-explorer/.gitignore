@@ -47,6 +47,7 @@
 !/ground/assemble.py
 !/ground/import_model.py
 !/ground/reconstruct.py
+!/ground/strengths.py
 !/ground/index.html
 !/ground/preview.jpg
 !/ground/style.css
