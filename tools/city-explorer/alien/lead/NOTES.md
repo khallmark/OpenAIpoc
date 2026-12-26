@@ -6,7 +6,8 @@
 - **Damaged buildings in native live 3D are finished.** #610 is on develop (b79c75618). The merge thread follows the checks after the merge.
 - **Optional polish:** cut faces stick out past the skin on pods and gates. Draft PR #618 (`alien-city/trim-cuts`, head
   1465d5ea6, one commit on develop 58e909e02) trims them, drawing only, no bake. T-01a2b1f3-0b93-708f-a4a6-bb093ff3f1f3
-  checks it in the native game. When that and CI pass: mark it ready, then send exact-head clearance to the merge thread
+  checks it in the native game. The release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 also
+  playtests this exact head; tell it if the head changes. #615, #616 and #617 merge first. When both checks and CI pass: mark it ready, then send exact-head clearance to the merge thread
   T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff. Close it if it opens holes or slows the rebuild by over 0.5 s.
 
 ## To merge a group
