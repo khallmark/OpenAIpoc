@@ -19,9 +19,10 @@ class Air
 	// Draw the finished picture from the scene's colour, normals and depth. The camera is
 	// the one that drew them.
 	// Gates bend the finished city behind them, and the rain falls in front of both.
+	// `heat` is the halo around lava, by day too.
 	bool draw(const std::array<unsigned, 3> &targets, const CityCamera &camera,
 	          const OASceneFrame &frame, const CityLight &light, const CityLightMap &map,
-	          const std::function<bool()> &gates);
+	          const std::function<bool()> &gates, float heat = 0);
 
   private:
 	struct Vertex
@@ -48,6 +49,6 @@ class Air
 	void flush(Vec2<int> size, Vec3<float> color, bool add);
 	void rain(Vec2<int> size, double time);
 	void bolt(const CityCamera &camera, Vec2<int> size, float flash);
-	bool shine(Vec2<int> size, float strength);
+	bool shine(const CityCamera &camera, Vec2<int> size, float strength, float heat, float time);
 };
 } // namespace OpenApoc

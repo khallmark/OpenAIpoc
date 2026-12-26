@@ -435,10 +435,13 @@ ${named?` if(known>0&&known!=17){
   float shineRoad=max(0.,dot(reflect(-normalize(delta),N),eye));
   rgb+=night*warm*puddles*pow(shineRoad,14.)*spot;
  }
-${sites?` float hot=made(3.)>0.?lavaMask(paint,world,n):0.;
- vec3 melt=hot>0.?magma(world,n):vec3(0.);
+${sites?` vec3 at=vec3(0.);
+ float grain=length(fwidth(world))*.6,hot=made(3.)>0.?lavaMask(paint,world,n,at):0.;
+ vec3 melt=hot>0.?magma(world,n,at,vec4(eye,grain)):vec3(0.);
  if(passView==4)return emission+melt*hot;
- rgb=mix(rgb+lavaLight(world,n,eye)*(.04+1.15*albedo),melt,hot);
+ vec3 blaze=lavaLight(world,n,eye);
+ // Beside so much orange the eye no longer sees the violet of the sky.
+ rgb=mix(rgb*mix(vec3(1.),vec3(.95,.62,.38),min(1.,1.2*blaze.r))+blaze*(.04+1.15*albedo),melt,hot);
 `:''} if(passView==4)return emission;
  rgb+=(alien?max(night,.4):night)*emission;
 ${named?` // A lamp shows its own paint, whatever light falls on it. The only ones here are
@@ -1007,17 +1010,34 @@ void main(){st=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;gl_Position=vec4(st*2.-1.,0
 `#version 300 es
 precision highp float;
 uniform sampler2D image;
-uniform float strength;
+uniform float strength,heat; // of lamps at night, and of lava
+uniform vec4 embers; // the picture's corner in map units, pixels a unit, and seconds
 in vec2 st;
 out vec4 color;
 void main(){
  vec3 a=textureLod(image,st,1.6).rgb,b=textureLod(image,st,3.3).rgb;
  vec3 halo=a*smoothstep(.32,.8,a.r)*.23+b*smoothstep(.16,.55,b.r)*.41;
- color=vec4(halo*strength,0.);
+ halo*=strength;
+ if(heat>0.){
+  vec3 c=textureLod(image,st,4.).rgb;
+  halo+=heat*vec3(1.,.62,.3)*(a*smoothstep(.4,.8,a.r-a.b)*.16+b*smoothstep(.2,.6,b.r-b.b)*.26+c*smoothstep(.1,.45,c.r-c.b)*.3);
+  // Embers rise on the hot air above it, sway, flicker and burn out.
+  float near=smoothstep(.13,.42,c.r-c.b);
+  if(near>0.&&embers.z>0.)for(int i=0;i<2;i++){
+   float k=float(i);
+   vec2 p=gl_FragCoord.xy/embers.z+embers.xy+k*vec2(41.3,17.9);
+   float lane=floor(p.x/8.),h=fract(sin(lane*12.99+k*4.1)*4375.85),y=p.y-embers.w*(5.+6.*h)+h*200.,row=floor(y/21.);
+   vec3 r=fract(sin(vec3(1.,2.3,3.7)*(lane*7.13+row*3.71+k*1.7))*vec3(4375.85,2175.41,9463.17));
+   vec2 at=vec2(lane*8.+4.+3.*(r.x-.5)+1.4*sin(p.y*.21+6.3*r.y),row*21.+4.+13.*r.y);
+   float size=max(.22+.3*r.z*r.z,.9/embers.z),d=length((vec2(p.x,y)-at)*vec2(1.,.6))/size;
+   halo+=vec3(1.6,.75,.2)*near*(r.x<.8?1.:0.)*(.6+.4*sin(embers.w*(5.+9.*r.z)+r.y*40.))*exp(-d*d);
+  }
+ }
+ color=vec4(halo,0.);
 }`);
 const glowTexture=gl.createTexture(),glowFrame=gl.createFramebuffer();
 let glowW,glowH;
-function bloom(strength){
+function bloom(strength,heat=0){
  const divisor=window.touchGPU?4:2;
  const w=Math.ceil(city.width/divisor),h=Math.ceil(city.height/divisor);
  gl.activeTexture(gl.TEXTURE8);gl.bindTexture(gl.TEXTURE_2D,glowTexture);
@@ -1035,6 +1055,11 @@ function bloom(strength){
  gl.useProgram(glowProgram);
  gl.uniform1i(gl.getUniformLocation(glowProgram,'image'),8);
  gl.uniform1f(gl.getUniformLocation(glowProgram,'strength'),strength);
+ gl.uniform1f(gl.getUniformLocation(glowProgram,'heat'),heat);
+ if(heat){
+  const a=Math.cos(angle),b=Math.sin(angle),t=Math.sin(tilt),zoom=s*city.width/innerWidth;
+  gl.uniform4f(gl.getUniformLocation(glowProgram,'embers'),X*b-Y*a-city.width/2/zoom,Z*vertical(tilt)-(X*a+Y*b)*t-city.height/2/zoom,flying?0:zoom,lavaClock());
+ }
  gl.disable(gl.CULL_FACE);gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE_MINUS_DST_COLOR,gl.ONE);
  gl.drawArrays(gl.TRIANGLES,0,3);
  gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST);gl.enable(gl.CULL_FACE);
