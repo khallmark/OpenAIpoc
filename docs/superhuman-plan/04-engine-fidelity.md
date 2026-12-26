@@ -30,6 +30,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | `F02+F05` (`F01`, `F06`, `T13`), `F15b`, `BD09`, `F17` | Relations are whole numbers with the original's ripple. An aimed hit on a building costs 5, or 25 if it destroys the part; a stray one 0 or 5. A craft destroyed costs 10, a UFO forced down 20. A rift treaty adds 25. A relation of -50 is hostile, except for the funding cut. Bribes follow the original's price. | `organisation.cpp` `adjustRelationTo`, `isRelatedTo`, `costOfBribeBy`, `signTreatyWith`; `scenery.cpp` `handleCollision`; `vehicle.cpp` `adjustRelationshipOnDowned` | `test_org_relations`; `test_diplomacy`; `test_organisation`; `test_city_rules` `building_hits_offend_by_intent` | AI-1699 | A building that holds only Eggs or Chrysalises still starts a battle (`F08`). |
 | `F11` (`F11b`, `F12`) | A battle kill costs three times the victim's value with its organisation, or half if that is hostile, half with its allies, and brings a quarter with its enemies. A kill by the victim's own side changes nothing. | `battleunit.cpp` `blameAttacker` | `test_battle_score` `battle_events` | AI-1700 | Stunning costs nothing unless `StunHostileAction` is on. The original's rule for stunning is not decoded (`F22`). |
 | `RR-09+RR-10+F-M12` | Once a day up to a third of the applicants and one more leave, and up to three arrive in each class, whatever anyone thinks of X-COM. Staff and applicants stop at 100 agents and 50 per technical class, 180 in all. A base holds six small and four large labs or workshops. | `gamestate.cpp` `GameState::updateApplicants`; `base.cpp` `Base::canBuildFacility` | `test_city_rules` `applicants_come_and_go`; `test_starting_base` `checkConstructionLimits` | AI-1705 | None. |
+| `BD08` (`BD10`, `BD11`) | A hostile organisation plans incidents against any building its victim owns at that moment, X-COM's bases included. Two tables from the binary give the odds, weighted by difficulty: at Superhuman the Cult raids 25.0% of the time, Megapol raids 36.8% and storms 25.0%. At most ten incidents wait at once. On an X-COM building without a base nothing happens. An organisation can also turn its victim against its own worst enemy. | `organisation.cpp` `setRaidMissions`, `pickRaidType`, `pickRandomBuilding`, `RaidMission::execute`; `gamestate.cpp` `updateEndOfDay` | `test_city_rules` `raids_reach_bought_bases`; `test_organisation` `raid_relation_pressure` | AI-1726 | The raider's own strength comes from a random building of its own; the original takes one marked building. Whether X-COM's Recyclotorium counts as a target in the original is [UNBOUND]; here it does, so with one base half the Raids and Storms do nothing. |
 | `G7` | An organisation's fixed income stays fixed. What its buildings earn is paid out each week and not added to it. The owner at that moment is paid, nobody works in X-COM's buildings, and workers who lose their place count as unemployed. | `gamestate.cpp` `updateOrgFinances`; `building.cpp` `Building::updateWorkforce` | `test_organisation_finance` `weekly_building_income` | AI-1727 | Saves made earlier keep the inflated incomes. |
 | `T1` | Takeover only if `rand(0..100) < raw - 100`; raw is twice the displayed percentage. Nothing flips at raw 100 or less: "displayed 49 or less" is safe. | `game/state/shared/organisation.cpp` `Organisation::takeOver` | `test_organisation` `takeover_roll_ufo2p_rules` | `dc0a0409` | No rate check at raw 200; nothing at 0, 1, 50. |
 | `T2` | Each organisation is tested once every 5 hours. | `organisation.h` `TICKS_PER_TAKEOVER_ATTEMPT` | same | `dc0a0409` | Random phase per organisation instead of the original's slot order; not limited to the human city. Fidelity only; no fix planned. |
@@ -53,7 +54,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
 | harsher | `BD03` (`BD05`) | 3.1 |
-| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `T10`; `F9`; `F6` reset; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| softer | `BD04+TD10+TD8+TD9` (`BD18`); `T10`; `F9`; `F6` reset; `BD14b` (`F-M13`, `F10`) | 3.2 |
 | harsher, endgame | `TD12` (`TD13`); `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
 | neutral or mixed | `F7`; `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
@@ -127,16 +128,7 @@ Order: `BD03`, then the small ones. Then re-baseline.
 
 ### 3.2 Softer group: the engine is easier than the original
 
-Land these after the re-baseline; each makes the game harder. Order: `BD08`, the roster bundle, then the rest in any order.
-
-#### `BD08` - organisation raids on X-COM bases (with `BD10`, `BD11`)
-
-- **Original.** Once a game day each hostile pair (relation -50 or lower) may trigger an incident against a random live building of the target. Only Raid and Storm attack a base, and on any other X-COM building they do nothing. Per trigger on a base: Cult and most corporations Raid 25.0%; Megapol Raid 36.8% and Storm 25.0%. [EXE `FUN_00092060`, file `0xF4704`; resolved-facts 6.3]
-- **Engine.** The target comes from `Organisation::buildings`, filled only by `City::initCity`. Buying a base, or receiving the start base, changes the owner but not that list, so X-COM's bases are not raid targets until a reload rebuilds it. Also: the timer resets before the missing-target check; no cap of 10 pending incidents; flat odds (Cult Raid 10%); one line overwrites the shared low-manpower table. [ENGINE `organisation.cpp` `pickRandomBuilding`, `setRaidMissions`, `RaidMission::execute`; `tools/extractors/extract_organisations.cpp`]
-- **Change.** Pick targets by scanning the city's buildings by current owner; make Raid and Storm on a non-base X-COM building a no-op; check the target before resetting the timer; add the 10-slot cap; extract the two tables of odds; stop writing through the table reference.
-- **Test first.** `raid_reaches_defend_the_base_without_save_load` on the `test_city_rules` fixture: buy a base, make the Cult hostile, advance to a Raid or Storm, see `DefendTheBase` with no reload. Plus `raid_on_non_base_is_noop`, `incident_histogram`.
-- **Play.** Base raids by a hostile Cult, Government or Megapol are original-only today. Runs restarted from saves face them and continuous runs do not, which confounds any garrison measure (06).
-- **Risk.** The share of Raid and Storm triggers that fall on a base (half or all) is [UNBOUND]. Land it with the roster bundle, so more defences do not meet a lenient roster.
+Land these after the re-baseline; each makes the game harder. Order: the roster bundle, then the rest in any order.
 
 #### `BD04+TD10+TD8+TD9` - base-defence roster, station slots, turrets
 
@@ -227,7 +219,7 @@ Order: `TD12`, `T4/F14`, then the growth stop and the wave in one commit, then `
 
 4. **Thin tests behind "landed".** No test takes a raid win through to "the next topic is startable"; the scaling and post-battle tests are narrow (1.1). Add the missing cases with the neighbouring fix.
 5. **A raid as a sweep is engine-only** (`RAID-UNITS`, 3.4). Do not build doctrine on raids clearing infestations.
-6. **Reloads change base-raid exposure** until `BD08` lands. **Stale data** restores old rules silently (section 2, rule 4).
+6. **Stale data** restores old rules silently (section 2, rule 4).
 
 ---
 
