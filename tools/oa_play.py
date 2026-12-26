@@ -3392,7 +3392,9 @@ def chasing(d: Driver) -> int:
     return sum(m["target"] in live for m in parse_airspace(air.get("mine")))
 
 
-FIGHTER_DAMAGE = 40     # what a light fighter does to its target in one visit, measured on day 13
+# What a light fighter can be counted on to do to its target in one visit. Four bring down a Scout,
+# which takes 85. Five failed against a damaged Fast Attack Ship that needed 194.
+FIGHTER_DAMAGE = 22
 
 
 def intercept_ufos(d: Driver) -> int:
@@ -3452,8 +3454,8 @@ def intercept_ufos(d: Driver) -> int:
 
     def damage_needed(ufo) -> int:
         return int(ufo["hp"].split("/")[0]) + int(ufo["shield"]) - int(ufo.get("crash", "0"))
-    # Fire at a UFO that then gets away only brings the fight down on the city. One visit on day 13
-    # cost 1,150 points of city damage that way, and nothing at all when the fighters stayed home.
+    # UFOs only fire back, and what misses hits the city. Six replays of a day 13 visit cost 1,168
+    # points on average when four fighters attacked, and 300 when they stayed home.
     beatable = [u for u in ufos if damage_needed(u) <= FIGHTER_DAMAGE * len(fighters)]
     if not beatable:
         d.say(f"  [intercept] {len(fighters)} fighter(s) cannot bring down "
