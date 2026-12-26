@@ -757,11 +757,10 @@ void Fleet::work(const OASceneObject &object, const std::vector<Piece> &pieces, 
 				burn(move(hull.place, *hull.model->exhaust), radius * 1.3f, 1);
 			continue;
 		}
-		if (item.device.empty() || std::any_of(seen.begin(), seen.end(),
-		                                       [&](auto other) {
-			                                       return other->device == item.device &&
-			                                              other->deviceColor == item.deviceColor;
-		                                       }))
+		if (item.device.empty() ||
+		    std::any_of(
+		        seen.begin(), seen.end(), [&](auto other)
+		        { return other->device == item.device && other->deviceColor == item.deviceColor; }))
 			continue;
 		seen.push_back(&item);
 		if (item.device == "lamps")
