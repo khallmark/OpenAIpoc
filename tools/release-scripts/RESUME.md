@@ -121,3 +121,4 @@ Free disk before a round: old /tmp/playN folders are safe to delete once their s
 Round 11 was #599 at bd261c84c: all passed; the 3D fight ran out of time with one alien hiding. #599 gets a new head (with #604 inside) and must be played again.
 Merge order agreed 15:50 UTC 26 Dec: #603, #605, #606 (packs the web models, 843 to 774 MB), #599 new head, #595 rebased.
 - Round 13 must hold #608 (f89436e45): in the 3D fight, compare the smoke and the frame rate with round 12, which still has the old smoke. Same alien force.
+- Linux, Mac and Windows packages of run 52002645588 (ee46b212c) passed 3D and Classic; the collapse passed on the Mac too. Windows run 52006768857. SDL calls Alt 'Left Option' on a Mac: that is why the collapse test failed there before. A fresh Mac needs nothing but mac-play.sh.

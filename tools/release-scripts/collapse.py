@@ -18,6 +18,7 @@ try:
     where = q(d, 'centre_on_building ' + name); print(where); time.sleep(4)
     m = re.search(r'at=(-?\d+),(-?\d+)', where); w, h = 1280, 720
     x, y = (int(m[1]), int(m[2])) if m and 0 < int(m[1]) < w and 0 < int(m[2]) < h - 130 else (w // 2, h // 2)
+    if 'CLICK' in __import__('os').environ: x, y = map(int, __import__('os').environ['CLICK'].split(','))
     shot(d, 'collapse-0-before')
     raw = d.h.send
     def send(line, limit=300):  # Keys, moves and pictures may be repeated while the game is busy. A click may not.
@@ -30,10 +31,11 @@ try:
         if time.time() - t > 3: print(f'   waited {time.time() - t:.1f} s for: {line}', flush=True)
         return r
     d.h.send = send
-    send('key F1'); time.sleep(.5)
-    for k in ('Left Shift', 'Left Ctrl', 'Left Alt'): send('keydown ' + k)
+    send('key F1'); time.sleep(.5); shot(d, 'collapse-0-debug')
+    keys = ('Left Shift', 'Left Ctrl', 'Left Option' if sys.platform == 'darwin' else 'Left Alt')  # SDL's names
+    for k in keys: print(k, send('keydown ' + k))
     print(send(f'click {x} {y} right'), x, y, flush=True)
-    for k in ('Left Shift', 'Left Ctrl', 'Left Alt'): send('keyup ' + k)
+    for k in keys: send('keyup ' + k)
     send('key F1'); send('move 1270 10'); t0 = q(d, 'time')
     q(d, 'view3d'); d.h.key('1'); most = 0
     ticks = lambda: int(re.search(r'ticks=(\d+)', q(d, 'time'))[1])
