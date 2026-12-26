@@ -605,10 +605,7 @@ void Builder::architecture(Model &m, const Rows &rows, int t)
 	else if (t == 497 || t == 506)
 		m = *authored("port-dish-" + std::to_string(t));
 	else if (t == 498 || t == 509)
-	{
-		int s = t == 498 ? 1 : -1;
-		m.frustum(s * 14, 0, 14, 0, -s * 8, 0, 5, 12, 27, 23);
-	}
+		m = *authored("port-wing-" + std::to_string(t));
 	else if (t == 244)
 		sunBeds(m, rows);
 	else if (t == 232)

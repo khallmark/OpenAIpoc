@@ -1120,10 +1120,7 @@ for(let p=10000;p<layout.length;p++){
  if(t===497||t===506)rebuild(p,1,1,1,()=>authored(`port-dish-${t}`),null,enamel);
  if(t===504&&layout[p+7]===516&&layout[p+60002]===518&&layout[p+60105]===527)
   rebuild(p,8,2,7,starport,v=>debris(v)||v>=498&&v<=564&&v!==506);
- if(t===498||t===509)rebuild(p,1,1,1,()=>{
-  const shape=model(),s=t===498?1:-1;
-  shape.frustum(s*14,0,14,0,-s*8,0,5,12,27,steelRoof);return shape;
- });
+ if(t===498||t===509)rebuild(p,1,1,1,()=>authored(`port-wing-${t}`));
  if(t===246)rebuildBed(p);
  if(t===365&&layout[p+2]===278){
   let q=p+10000;
