@@ -1,7 +1,7 @@
 # City models: where the work stands
 
-Written 26 December 2026, 12:50 UTC, by the lead of the city models:
-https://ampcode.com/threads/T-01a2b1e4-0f5a-73ea-86ca-0bb03028e618. The lead's draft PR has the current state.
+Written 26 December 2026, 13:05 UTC, by the lead of the city models:
+https://ampcode.com/threads/T-01a2b1e4-0f5a-73ea-86ca-0bb03028e618. Draft PR #546 (`city-wip/joined`) has the test results.
 This branch holds notes and helper scripts only. Never merge it.
 
 ## What `city-wip/joined` holds
@@ -20,24 +20,45 @@ It started from develop at 93712e122. On top, in this order:
    orb asked for, a back wall for the ramps 937–940, and another bake.
 
 It is a working branch. Its commits are unsigned and it has a merge commit. For develop, make a new branch on top of
-the replacement for #528, with signed commits and no merge commit (`signpush.py`).
+#556, which replaces #528, with signed commits and no merge commit (`signpush.py`).
 
-## Fixes under way, one orb each
+## Branches on top of `city-wip/joined`, oldest first
 
-| Branch | What | Thread |
-|---|---|---|
-| `city-fit/streets` | Junctions 43–51, legs of 18 and 19, done and joined | https://ampcode.com/threads/T-01a2b1f2-e857-7083-858b-05ee7b46f998 |
-| `city-fit/supports` | Legs 947–951, done and joined | https://ampcode.com/threads/T-01a2b1f2-8bcf-73f5-ac33-818d39ffdf7b |
-| `city-fit/mills` | Industry, in `city_landmarks_parts.py` | https://ampcode.com/threads/T-01a2b1f2-9c37-7525-8e0a-56d40f53f3a2 |
-| `city-fit/civic` | Senate, spires, towers, in the same script | https://ampcode.com/threads/T-01a2b1f2-affe-717d-8838-2accc8b1b519 |
-| `city-fit/offices` | Offices, apartments, shops | https://ampcode.com/threads/T-01a2b1f2-7dba-73c1-927a-36f8ff030368 |
-| `city-fit/port` | Space Port | https://ampcode.com/threads/T-01a2b1f2-bdca-74ae-8e21-8e3b86c9882b |
-| `city-fit/tubes` | Tube posts 91–93, broken vents 122, 124, 128, tubes | https://ampcode.com/threads/T-01a2b1f2-cce7-70c0-9a3e-7efb50bdc513 |
-| `city-fit/slums` | Slums, scaffold, catwalks, plants, lamps | https://ampcode.com/threads/T-01a2b1f2-dc2a-73c4-90a4-4fdd7514e7ed |
+- `city-wip/joined` (e4dc1e7da): the head that CI tested. Its CMake check, which runs the full native suite, passed.
+- `city-wip/joined-next` (a4e6dff49): adds the tube posts 91–93 and the broken vents 122, 124 and 128. With it, no part of the
+  five maps is drawn from code or voxels any more (`census.mjs`). `validate.mjs` passes.
+- `city-wip/joined-fixes` (f2d985fcd): adds the first fixes of the port, offices, slums, civic and mills orbs. NOT ready: the bake is
+  old, no review is in, and `validate.mjs` stops at the terminal (1632,1376 is 126 high instead of 151). The port orb was asked why.
 
-`city-fit/streets` and `city-fit/supports` start from `city-wip/fit-base`, the others from `city-wip/joined`. The mills
-and civic orbs edit different functions of one script: merge the script, then run it to build `city-landmarks.glb`.
-The tube posts need wiring in `transit.js` and `citytransit.cpp`, in place of `flutedPost()`.
+## The orbs' branches
+
+Every commit message lists the models: right, fixed, still wrong, not checked.
+
+| Branch | What | Review | Thread |
+|---|---|---|---|
+| `city-fit/supports` | Legs 947–951 | passed | https://ampcode.com/threads/T-01a2b1f2-8bcf-73f5-ac33-818d39ffdf7b |
+| `city-fit/streets` | Junctions 43–51, legs of 18 and 19 | lanes orb | https://ampcode.com/threads/T-01a2b1f2-e857-7083-858b-05ee7b46f998 |
+| `city-fit/tubes` | Posts and broken vents (joined); new lift and wall vent (left out) | none yet | https://ampcode.com/threads/T-01a2b1f2-cce7-70c0-9a3e-7efb50bdc513 |
+| `city-fit/port` | Space Port | hills orb | https://ampcode.com/threads/T-01a2b1f2-bdca-74ae-8e21-8e3b86c9882b |
+| `city-fit/civic` | Senate, spires, towers | heaps orb | https://ampcode.com/threads/T-01a2b1f2-affe-717d-8838-2accc8b1b519 |
+| `city-fit/mills` | Industry | rubble orb | https://ampcode.com/threads/T-01a2b1f2-9c37-7525-8e0a-56d40f53f3a2 |
+| `city-fit/offices` | Offices, apartments, shops | none yet | https://ampcode.com/threads/T-01a2b1f2-7dba-73c1-927a-36f8ff030368 |
+| `city-fit/slums` | Slums, scaffold, catwalks, plants, lamps | none yet | https://ampcode.com/threads/T-01a2b1f2-dc2a-73c4-90a4-4fdd7514e7ed |
+
+The mills and civic orbs edit different functions of one script: merge the script, then run it to build `city-landmarks.glb`.
+
+## Known and not done
+
+- New `tube-lift`: `validate.mjs` wants it to look the same after a quarter turn. New `wall-vent`: the check wants a brighter hood, and
+  two of its turns have the wrong light, which needs one node per turn. Tube 87 needs its own node.
+- Tall raised homes (`house-tall`, map 1): build the stilts from 948, 951, 951 and 950. Today they miss 13.3% of the outline and add 27.9%.
+- Lantern at 42,9 in City 3 reaches 11 units into the tube above. Use `lantern-1` there: `districts.js` line 28 and `citylandmarks.cpp`
+  line 422. The code is in the civic orb's thread, untested.
+- Port: the dark sides are speckled. In `buildings.js`, give `starport` the finish `c=>[7,11,241].includes(c)?null:material(c)` and the
+  `port-wing` parts `enamel`, and do the same in `clad()` in `citymodel.cpp`.
+- Furnace with one stack, map 2: with the newest `city-fit/mills`, add `if(depth===4)addLandmark(shape,authored('furnace-rear'),0,y);`
+  after the hall in `citylandmarks.js`, and `if (depth == 4) append(m, authored("furnace-rear"), offset);` in `citylandmarks.cpp`.
+- Plinth, plain block and landing 607 are smooth where the sprites are rough stone.
 
 Streets 16–21 and 180–185 and bridge 34 keep their paint. The dark patches in their sprites are painted shadows.
 
