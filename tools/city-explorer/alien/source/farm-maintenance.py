@@ -542,14 +542,14 @@ def paint(farm, plant):
     c = mix(c, rgb(0x9C5068), 0.5 * (1 - step(rad(-62), rad(-22), lift)))
     put(sheet, PLANT_SKIN, c)
 
-    # Violet glass, brightest above the middle, with a pale glint.
+    # Pinkish violet glass as in the city sprite, brightest above the middle.
     u, v = cells(EYE_GRID)
     k = np.interp(v, np.linspace(0, 1, 6), [0, 0.3, 0.56, 0.78, 0.94, 1.04])
     x, y = k * np.cos(u * TAU), k * np.sin(u * TAU)
-    c = mix(rgb(0x7000DC), rgb(0x44009A), step(0.25, 1.0, np.hypot(x, y + -0.12)))
-    c = mix(c, rgb(0x9A38F0), 0.55 * (1 - step(0.0, 0.62, np.hypot(x * 1.3, (y - 0.38) * 1.1))))
-    c = mix(c, rgb(0xE2C4FF), 0.65 * (1 - step(0.05, 0.2, np.hypot(x * 1.5, (y - 0.48)))))
-    c = mix(c, rgb(0x1C0648), step(0.9, 1.02, k))
+    c = mix(rgb(0xB04AA8), rgb(0x843A84), step(0.25, 1.0, np.hypot(x, y - 0.12)))
+    c = mix(c, rgb(0xD064CA), 0.7 * (1 - step(0.0, 0.62, np.hypot(x * 1.3, (y - 0.38) * 1.1))))
+    c = mix(c, rgb(0xE890E4), 0.55 * (1 - step(0.05, 0.2, np.hypot(x * 1.5, y - 0.48))))
+    c = mix(c, rgb(0x3C2050), step(0.9, 1.02, k))
     # Four bits a channel would show as rings, so scatter the steps.
     c = c + (np.random.default_rng(3).random(c.shape[:2])[..., None] - 0.5) * 15
     put(sheet, EYE, c)
@@ -648,6 +648,10 @@ def main():
     # Nor does a root turn black where it leaves the foot.
     root = dark[ROOT[1] : ROOT[1] + ROOT_GRID[1] * CELL, ROOT[0] : ROOT[0] + ROOT_GRID[0] * CELL]
     root[:] = 0.6 + 0.4 * root
+    # The middle of an eye is triangles, which leave half of their squares black.
+    eye = dark[EYE[1] : EYE[1] + EYE_GRID[1] * CELL, EYE[0] : EYE[0] + EYE_GRID[0] * CELL]
+    eye[: CELL + 2] = eye[CELL + 2]
+    eye[:, -1] = eye[:, -2]
     c = paint(farm, plant)
     c = np.clip(c * (0.32 + 0.74 * dark[..., None]), 0, 255)
     # The scene keeps four bits of each channel.
