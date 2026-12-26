@@ -295,10 +295,6 @@ class VehicleMission
 	// UFO2P FUN_0003b724 @ VA 0x3B724 / file 0x2B723: zone_mode + scatter → tile XY.
 	static Vec2<int> computeIncursionSpawnXY(GameState &state, int baseX, int baseY, int zoneMode,
 	                                         int scatter, bool alienCity = false);
-	// FUN_0006da88 @ file 0x5DB80: type_percent > 50 and scatter == 15 → scatter 10.
-	static int clampIncursionScatter(int scatter, int typePercent);
-	// FUN_0006da88 @ file 0x5DBBF: (constitution * type_percent) / 100 → instance +0x168.
-	static int incursionTypeThreshold(int constitution, int typePercent);
 	void takeIncursionSpawnPosition(GameState &state, Vehicle &v, int zoneMode, int scatter);
 	static bool canRecoverVehicle(const GameState &state, const Vehicle &v, const Vehicle &target);
 

@@ -52,13 +52,8 @@ static bool test_factories()
 	return true;
 }
 
-static bool test_incursion_threshold_and_scatter()
+static bool test_incursion_scatter()
 {
-	TEST_REQUIRE(VehicleMission::incursionTypeThreshold(33, 10) == 3,
-	             "fractional constitution threshold must truncate");
-	TEST_REQUIRE(VehicleMission::incursionTypeThreshold(0, 90) == 0,
-	             "zero constitution must give a zero threshold");
-
 	GameState state;
 	state.rng.seed(1);
 	for (int i = 0; i < 50; i++)
@@ -350,7 +345,7 @@ int main(int argc, char **argv)
 	applyDeterministicTestConfig();
 	return runTestSuite({
 	    {"factories", test_factories},
-	    {"incursion_threshold_and_scatter", test_incursion_threshold_and_scatter},
+	    {"incursion_scatter", test_incursion_scatter},
 	    {"subversion_completion_exposes_base_without_takeover",
 	     test_subversion_completion_exposes_base_without_takeover},
 	    {"ground_footprint_tiles", test_ground_footprint_tiles},

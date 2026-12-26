@@ -800,23 +800,10 @@ static bool test_ufo_mission_counter_zero_sends_aliens_to_a_portal()
 
 // U1(b): a damaged UFO breaks off and leaves through the nearest dimension gate.
 //
-// UFO2P FUN_000588f8 compares current constitution against a role-derived fraction of the type's
-// ceiling and, inside that band, sets the same +0x16A "arrived" flag U1(a) uses -- whose reader
-// (FUN_00059148) flies the craft to the nearest gate. See
-// docs/original-game/findings/U1b-gate-consumer.md.
-//
-// The percent is role-indexed and NOT uniform. An earlier pass asserted a flat 75%; that figure
-// holds only at a call site this population structurally never reaches, and was corrected by
-// raw-verifying FUN_0006da88's only two callers. The table is UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE.
+// UFO2P FUN_000588f8 compares current constitution against the package's percentage of the
+// type's ceiling. test_alien_campaign checks where that percentage comes from.
 static bool test_ufo_withdraw_band()
 {
-	// Recovered table, spot-checked at the roles the incursion data actually uses.
-	TEST_REQUIRE(UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE[7] == 30, "role 7 (Infiltration) is 30%");
-	TEST_REQUIRE(UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE[8] == 20, "role 8 (Subversion) is 20%");
-	TEST_REQUIRE(UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE[10] == 25, "role 10 (Overspawn) is 25%");
-	TEST_REQUIRE(UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE[11] == 10, "role 11 (Escort) is 10%");
-	TEST_REQUIRE(UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE[15] == 0, "role 15 is 0 (never withdraws)");
-
 	// Band is [crashHealth, maxHealth*percent/100): still flying, but below the threshold.
 	TEST_REQUIRE(Vehicle::withdrawBandEntered(/*health*/ 25, /*max*/ 100, /*crash*/ 10, 30),
 	             "health 25 with a 30% threshold on a 100-hull is inside the band");
@@ -834,13 +821,11 @@ static bool test_ufo_withdraw_band()
 	TEST_REQUIRE(!Vehicle::withdrawBandEntered(25, 100, 10, 0),
 	             "a zero percent never withdraws (anything not incursion-spawned)");
 
-	// Escort's 10% is provably below crash_health on every hull, so its band is EMPTY. This is
-	// recovered behaviour, not an off-by-one to round away: at 10% of 100 the threshold is 10,
-	// which is exactly crash_health, and the band [10, 10) contains nothing.
+	// A threshold at or below crash health leaves an empty band.
 	for (int h = 0; h <= 100; h++)
 	{
 		TEST_REQUIRE(!Vehicle::withdrawBandEntered(h, 100, 10, 10),
-		             "Escort's band must be empty at health {0}", h);
+		             "a 10% band must be empty at health {0}", h);
 	}
 	return true;
 }
@@ -1901,14 +1886,6 @@ static bool test_ufo_incursion_table()
 	TEST_REQUIRE(o5->second->escortSlots.empty() && o5->second->attackSlots.empty(),
 	             "O5 extra slots");
 
-	// FUN_0006da88: constitution (VehicleType::health) × type_percent / 100; scatter clamp.
-	TEST_REQUIRE(VehicleMission::clampIncursionScatter(15, 20) == 15,
-	             "I1 percent keeps scatter 15");
-	TEST_REQUIRE(VehicleMission::clampIncursionScatter(15, 50) == 15, "percent 50 is not > 0x32");
-	TEST_REQUIRE(VehicleMission::clampIncursionScatter(15, 51) == 10,
-	             "percent 51 forces scatter 10");
-	TEST_REQUIRE(VehicleMission::clampIncursionScatter(20, 51) == 20,
-	             "clamp only when scatter is 15");
 	auto mothership = state.vehicle_types.find("VEHICLETYPE_ALIEN_MOTHERSHIP");
 	auto battleship = state.vehicle_types.find("VEHICLETYPE_ALIEN_BATTLESHIP");
 	auto escort = state.vehicle_types.find("VEHICLETYPE_ALIEN_ESCORT");
@@ -1920,12 +1897,6 @@ static bool test_ufo_incursion_table()
 	TEST_REQUIRE(battleship->second->health == 1800, "battleship constitution {0}",
 	             battleship->second->health);
 	TEST_REQUIRE(escort->second->health == 500, "escort constitution {0}", escort->second->health);
-	TEST_REQUIRE(VehicleMission::incursionTypeThreshold(mothership->second->health, 20) == 560,
-	             "I1 mothership +0x168");
-	TEST_REQUIRE(VehicleMission::incursionTypeThreshold(battleship->second->health, 30) == 540,
-	             "I1 battleship +0x168");
-	TEST_REQUIRE(VehicleMission::incursionTypeThreshold(escort->second->health, 20) == 100,
-	             "I1 escort +0x168");
 	return true;
 }
 
