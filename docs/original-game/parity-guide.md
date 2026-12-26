@@ -47,7 +47,8 @@ R&D and implementation run of 2026-08-24. Raw verdicts in [findings/](findings/)
 | **G1 · Mind Shield (0x05)** | **RECONFIRMED** | Re-bound at a fresh address; logic unchanged. Resolves the audit item below — the old citation failed because **Ghidra addresses drift between import sessions**, not because the binding was wrong. |
 | **G1 · Vortex Analyzer (0x03), Structure Probe (0x02), Alien Detector (0x07)** | **NOT BOUND — clean negatives** | No reader anywhere in a full 20-function survey of general-type consumers. Dead in the original too. |
 | **G1 · Dimension Force Field (0x0b)** | **NOT BOUND** | UI-picker fallback only, no effect consumer. |
-| **B3** wounded penalty | **NOT BOUND — closed** | Five independent methods exhausted, including a cross-check against the pointer table discovered *after* the first pass. Wound-counter struct offset not established. No magnitude, split or body-part specificity invented. |
+| **B3** wounded legs | **IMPLEMENTED** | The wound counters are unit bytes `+0x52` to `+0x56`, in the order legs, body, left arm, right arm, head. For kinds 0 and 1 (people and human-shaped aliens) wounded legs cost 1 point of real time speed, down to 1 (`FUN_0005b4dc`, VA `0x5B556`), and 10 time units at the start of a turn (`FUN_000bb7ac`, VA `0xBB819`). Every unit starts its turn with at least 10. Several wounds cost no more than one. Engine: `BattleUnit::getMovementSpeed`, `beginTurn`. Arms and accuracy are still open. |
+| **B3** wounded penalty *(superseded for the legs)* | **NOT BOUND — closed** | Five independent methods exhausted, including a cross-check against the pointer table discovered *after* the first pass. Wound-counter struct offset not established. No magnitude, split or body-part specificity invented. |
 | **K1** cloak | **NOT BOUND — closed negative** *(was OPEN LEAD; the 20 unexamined functions have now been examined)* | All 19 functions reading `agent_general_data`'s `type` field enumerated and characterised. Three recognize type `0x0a` — a UI status-icon picker, the AI equip-priority `×0xc` scoring case, and a previously undocumented AI order-preference check whose downstream handler traces to a plain per-unit decay counter with no cloak-specific behaviour. **None implements concealment.** No accumulator, threshold-compare, is-concealed flag, detection-radius modifier or break-on-fire logic exists. Decisive: `FUN_00066474`, the per-unit tick dispatcher hosting Mind Shield's `+30/cap 200` and the Disruptor Shield's regen, has **no `0x0a` case at either hand slot** — the one function that would host a cloak tick threshold does not have one. The cloak is structurally identical to the G1 dead gadgets: catalogued, inventoriable, consulted by UI/AI bookkeeping, zero runtime effect. OpenApoc's `CLOAK_TICKS_REQUIRED_UNIT` is forum prior art with no original-game basis, now labelled as such at the constant. *(An initial mid-session misreading of a decay counter as a dispatch key was caught in review and corrected in the finding rather than hidden.)* |
 | **K1** cloak | **NOT BOUND** | No reader of the `agent_general_data` type field found. Raised a separate audit item — see below. |
 | **O1** bribe / rift | **NOT BOUND** | The binary's one relation-adjustment primitive `FUN_0005faf0` was walked to its roots; none touch an org funds field. Stays prior-art. |
@@ -553,9 +554,8 @@ Once B1 exists: pass the cautious flag through so `Evasive` calls
 
 **Evidence.** TACP string `Unit critically wounded`. Fatal wounds already exist and tick:
 `BattleUnit::addFatalWound` ([battleunit.cpp:1610](../../game/state/battle/battleunit.cpp#L1610)),
-applied on `TICKS_PER_WOUND_EFFECT` — itself carrying
-`// FIXME: Seems to correspond to vanilla behavior, but ensure it's right`
-([battleunit.h:42](../../game/state/battle/battleunit.h#L42)).
+applied on `TICKS_PER_WOUND_EFFECT`, 100 original ticks (`FUN_00022020`, called from VA `0x662A8`
+in real time and `0xB8E2C` between rounds).
 
 **Blocker.** No recovered TU or accuracy constants. The original penalised a wounded unit; the size
 of the penalty is unknown.
@@ -614,8 +614,8 @@ approximation.
   `// FIXME: This is a MADE UP VALUE!` on [line 12](../../game/state/battle/battlehazard.h#L12).
   Consumed at [battlehazard.cpp:396](../../game/state/battle/battlehazard.cpp#L396) and
   [:425](../../game/state/battle/battlehazard.cpp#L425).
-- `TICKS_PER_ENZYME_EFFECT = TICKS_PER_SECOND / 9` —
-  [battleunit.h:45](../../game/state/battle/battleunit.h#L45).
+- `TICKS_PER_ENZYME_EFFECT`: resolved. Enzyme is not a hazard. It is unit byte `+0x25A`, set at VA
+  `0x5DE8F` and worked off by `FUN_000220AC` every 6 ticks.
 
 **RE steps**
 
@@ -634,7 +634,6 @@ approximation.
 1. Delete `HAZARD_SPREAD_CHANCE` outright. Do not retune it.
 2. Route generic hazards through the recovered placement/spread functions, as fire already is via
    `Battle::updateFireScheduler`.
-3. Replace `TICKS_PER_ENZYME_EFFECT` with the recovered cadence.
 
 **Lock test** — extend [tests/test_battle_hazard.cpp](../../tests/test_battle_hazard.cpp)
 (existing locks: `fire_hazard_item_resist`, `fire_overlay_power_progression`,

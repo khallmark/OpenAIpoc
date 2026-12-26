@@ -359,7 +359,7 @@ Vec3<float> BattleUnit::getVelocity() const
 		{
 			targetVelocity = glm::normalize(targetVelocity);
 			// Account for unit speed and movement state
-			float speedMult = agent->modified_stats.getMovementSpeed();
+			float speedMult = getMovementSpeed();
 			if (current_movement_state == MovementState::Running)
 			{
 				speedMult *= 2.0f;
@@ -1496,11 +1496,29 @@ void BattleUnit::beginTurn(GameState &state)
 	std::ignore = state;
 	tilesMoved = 0;
 	agent->modified_stats.restoreTU();
+	// TACP 0xBB80E
+	agent->modified_stats.time_units =
+	    std::max(10, agent->modified_stats.time_units - (hasWoundedLegs() ? 10 : 0));
 	initialTU = agent->modified_stats.time_units;
 	if (!missions.empty() && missions.front()->type == BattleUnitMission::Type::AcquireTU)
 	{
 		missions.front()->allowContinue = true;
 	}
+}
+
+bool BattleUnit::hasWoundedLegs() const
+{
+	const auto wounds = fatalWounds.find(BodyPart::Legs);
+	return agent->type->hitLayout != HitLayout::Creature && wounds != fatalWounds.end() &&
+	       wounds->second > 0;
+}
+
+// TACP FUN_0005b4dc. Only the unit's own speed is kept between 5 and 14 (0x1FC4B): weight and a
+// leg wound can slow it down to 1.
+int BattleUnit::getMovementSpeed() const
+{
+	const int ownSpeed = clamp(agent->current_stats.getActualSpeedValue(), 5, 14);
+	return std::max(1, agent->slowByWeight(ownSpeed) - (hasWoundedLegs() ? 1 : 0));
 }
 
 bool BattleUnit::isDead() const { return agent->isDead() || destroyed; }
@@ -1846,6 +1864,10 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 			if (shieldResult.absorbed)
 			{
 				agent->drainShields(state, damage);
+				if (damageType->effectType == DamageType::EffectType::Enzyme)
+				{
+					addEnzyme(state, power);
+				}
 				return true;
 			}
 			disruptorShieldCapacity = 0;
@@ -1853,12 +1875,9 @@ bool BattleUnit::applyDamage(GameState &state, int power, StateRef<DamageType> d
 		}
 	}
 
-	// Apply enzyme if penetrated shields
 	if (damageType->effectType == DamageType::EffectType::Enzyme)
 	{
-		enzymeDebuffIntensity += power * 2;
-		enzymeDebuffTicksAccumulated = 0;
-		applyEnzymeEffect(state);
+		addEnzyme(state, power);
 	}
 
 	if (damageType->effectType == DamageType::EffectType::Psionic)
@@ -2157,6 +2176,7 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 
 	if (realTime)
 	{
+		updateMorale(state, ticks);
 		// Miscellaneous state updates, as well as unit's stats
 		updateStateAndStats(state, ticks);
 		// Unit regeneration
@@ -2164,8 +2184,8 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 	}
 	// Unit cloak - even in TB unit returns to cloaked after firing based on time
 	updateCloak(state, ticks);
-	// Disruptor Shield capacity/current buffer
-	updateDisruptorShield(state, ticks);
+	// Disruptor Shield capacity/current buffer. It only recharges between rounds in TB
+	updateDisruptorShield(state, realTime ? ticks : 0);
 	// Unit events - was under fire, was requested to give way etc.
 	updateEvents(state);
 	// Idling: Auto-movement, auto-body change when idling
@@ -2179,7 +2199,7 @@ void BattleUnit::update(GameState &state, unsigned int ticks)
 
 		// If not running we will consume these twice as fast, if prone thrice as
 		unsigned int moveTicksRemaining =
-		    ticks * agent->modified_stats.getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE;
+		    ticks * getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE;
 		unsigned int bodyTicksRemaining = ticks;
 		unsigned int handsTicksRemaining = ticks;
 		unsigned int turnTicksRemaining = ticks;
@@ -2267,10 +2287,10 @@ void BattleUnit::updateTB(GameState &state)
 	}
 
 	// Miscellaneous state updates, as well as unit's stats
-	updateCloak(state, TICKS_PER_TURN);
-	updateDisruptorShield(state, TICKS_PER_TURN);
-	updateStateAndStats(state, TICKS_PER_TURN);
-	updateRegen(state, TICKS_REGEN_PER_TURN);
+	updateCloak(state, TICKS_PER_ROUND);
+	updateDisruptorShield(state, TICKS_PER_ROUND);
+	updateStateAndStats(state, TICKS_PER_ROUND);
+	updateRegen(state, TICKS_PER_ROUND);
 }
 
 void BattleUnit::updateCloak(GameState &state [[maybe_unused]], unsigned int ticks)
@@ -2329,18 +2349,9 @@ void BattleUnit::updateDisruptorShield(GameState &state, unsigned int ticks)
 
 void BattleUnit::updateStateAndStats(GameState &state, unsigned int ticks)
 {
-	bool realTime = state.current_battle->mode == Battle::Mode::RealTime;
-
 	if (isDead())
 	{
 		return;
-	}
-
-	// Morale (units under mind control cannot have low morale event)
-	if ((realTime || owner == state.current_battle->currentActiveOrganisation) && isConscious() &&
-	    owner == agent->owner)
-	{
-		updateMorale(state, ticks);
 	}
 
 	// Fatal wounds / healing
@@ -2381,6 +2392,12 @@ void BattleUnit::updateStateAndStats(GameState &state, unsigned int ticks)
 
 void BattleUnit::updateMorale(GameState &state, unsigned int ticks)
 {
+	// Units under mind control cannot have low morale event
+	if (!isConscious() || owner != agent->owner)
+	{
+		return;
+	}
+
 	auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
 	auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
 
@@ -2486,6 +2503,19 @@ void BattleUnit::updateWoundsAndHealing(GameState &state, unsigned int ticks)
 			isHealing = true;
 		}
 	}
+	if (isHealing)
+	{
+		const bool still = current_movement_state == MovementState::None && !falling &&
+		                   current_body_state == target_body_state;
+		healingTicksAccumulated = still ? healingTicksAccumulated + ticks : 0;
+		if (healingTicksAccumulated >= TICKS_PER_MEDIKIT_HEAL)
+		{
+			healingTicksAccumulated = 0;
+			isHealing = --fatalWounds[healingBodyPart] > 0;
+			agent->modified_stats.health = std::min(
+			    agent->modified_stats.health + MEDIKIT_HEAL_HEALTH, agent->current_stats.health);
+		}
+	}
 
 	bool unconscious = isUnconscious();
 	woundTicksAccumulated += ticks;
@@ -2502,21 +2532,8 @@ void BattleUnit::updateWoundsAndHealing(GameState &state, unsigned int ticks)
 					    std::min(w.second, std::max(0, agent->modified_stats.health)));
 				}
 				agent->modified_stats.health -= w.second;
-				if (isHealing && healingBodyPart == w.first)
-				{
-					w.second--;
-					// healing fatal wound heals 5hp, as well as 1hp we just dealt in damage
-					agent->modified_stats.health += 6;
-					agent->modified_stats.health =
-					    std::min(agent->modified_stats.health, agent->current_stats.health);
-				}
 			}
 		}
-	}
-	// If fully healed the body part
-	if (isHealing && fatalWounds[healingBodyPart] == 0)
-	{
-		isHealing = false;
 	}
 	// If died or went unconscious due to wounds
 	if (isDead())
@@ -2979,8 +2996,8 @@ void BattleUnit::updateBody(GameState &state, unsigned int &bodyTicksRemaining)
 void BattleUnit::updateMovementFalling(GameState &state, unsigned int &moveTicksRemaining, bool &)
 {
 	// Falling consumes remaining move ticks
-	auto fallTicksRemaining = moveTicksRemaining / (agent->modified_stats.getMovementSpeed() *
-	                                                BASE_MOVETICKS_CONSUMPTION_RATE);
+	auto fallTicksRemaining =
+	    moveTicksRemaining / (getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE);
 	moveTicksRemaining = 0;
 
 	if (collisionIgnoredTicks > 0)
@@ -3252,8 +3269,7 @@ void BattleUnit::updateMovementNormal(GameState &state, unsigned int &moveTicksR
 		// Bring all jumpers to constant speed so that we can align leg animation with the edge
 		if (target_body_state == BodyState::Jumping)
 		{
-			moveTicksConsumeRate =
-			    agent->modified_stats.getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE / 15;
+			moveTicksConsumeRate = getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE / 15;
 		}
 		// Running is twice as fast
 		else if (current_movement_state == MovementState::Running)
@@ -3401,8 +3417,8 @@ void BattleUnit::updateMovementJumping(GameState &state, unsigned int &moveTicks
 		    VELOCITY_SCALE_BATTLE;
 	}
 
-	auto jumpTicksRemaining = moveTicksRemaining / (agent->modified_stats.getMovementSpeed() *
-	                                                BASE_MOVETICKS_CONSUMPTION_RATE);
+	auto jumpTicksRemaining =
+	    moveTicksRemaining / (getMovementSpeed() * BASE_MOVETICKS_CONSUMPTION_RATE);
 	moveTicksRemaining = 0;
 	auto newPosition = position;
 	while (jumpTicksRemaining-- > 0)
@@ -4455,31 +4471,101 @@ void BattleUnit::requestGiveWay(const BattleUnit &requestor,
 	}
 }
 
+// TACP 0x5DE8F..0x5DF3D: the enzyme meets the shield again after the hit itself
+void BattleUnit::addEnzyme(GameState &state, int intensity)
+{
+	if (disruptorShieldCurrent > intensity)
+	{
+		disruptorShieldCurrent -= intensity;
+		agent->drainShields(state, intensity);
+		return;
+	}
+	if (disruptorShieldCurrent > 0)
+	{
+		intensity -= disruptorShieldCurrent;
+		disruptorShieldCurrent = 0;
+		disruptorShieldCapacity = 0;
+		agent->destroyShields(state);
+	}
+	enzymeDebuffIntensity = std::min(MAX_ENZYME_INTENSITY, enzymeDebuffIntensity + intensity);
+}
+
+// TACP FUN_000220AC
 void BattleUnit::applyEnzymeEffect(GameState &state)
 {
 	spawnEnzymeSmoke(state);
 
-	// Damage random item
-	if (agent->type->inventory && !agent->equipment.empty())
+	auto corrode = [&](const sp<AEquipment> &item, int amount)
 	{
-		auto item = pickRandom(state.rng, agent->equipment);
-		item->armor -= enzymeDebuffIntensity / 2;
-
-		// Item destroyed
-		if (item->armor <= 0)
+		item->armor -= amount;
+		if (item->armor > 0)
 		{
-			if (item->type->type == AEquipmentType::Type::Grenade)
+			return 0;
+		}
+		const int left = -item->armor;
+		if (item->type->type == AEquipmentType::Type::Grenade)
+		{
+			item->explode(state);
+		}
+		else
+		{
+			agent->removeEquipment(state, item);
+		}
+		return left;
+	};
+
+	// One piece of worn armour takes it all. Natural armour takes it on all six parts, a sixth on
+	// the first and all of it on the last, the underside, which has no armour on units with items.
+	// What the armour cannot take goes on to the items.
+	int left = enzymeDebuffIntensity;
+	if (agent->type->hitLayout == HitLayout::Person)
+	{
+		std::vector<sp<AEquipment>> worn;
+		for (const auto &part : agent->type->armor)
+		{
+			if (auto armour = agent->getArmor(part.first))
 			{
-				item->explode(state);
+				worn.push_back(armour);
 			}
-			else
-			{
-				agent->removeEquipment(state, item);
-			}
+		}
+		if (!worn.empty())
+		{
+			left = corrode(pickRandom(state.rng, worn), enzymeDebuffIntensity);
+		}
+	}
+	else
+	{
+		int parts = 6;
+		for (auto part : {BodyPart::Legs, BodyPart::Body, BodyPart::LeftArm, BodyPart::RightArm,
+		                  BodyPart::Helmet})
+		{
+			const int armour =
+			    getNaturalArmour(part) - std::max(1, enzymeDebuffIntensity / parts--);
+			remainingNaturalArmour[part] = std::max(0, armour);
+			left += std::max(0, -armour);
 		}
 	}
 
-	// Finally, reduce debuff
+	// Items share it by the squares they cover. Alien items are immune.
+	std::vector<sp<AEquipment>> items;
+	int squares = 0;
+	for (const auto &item : agent->equipment)
+	{
+		if (item->type->manufacturer != state.getAliens())
+		{
+			items.push_back(item);
+			squares += item->type->equipscreen_size.x * item->type->equipscreen_size.y;
+		}
+	}
+	if (left > 0 && squares > 0)
+	{
+		const int perSquare = std::max(1, left / squares);
+		for (const auto &item : items)
+		{
+			corrode(item,
+			        perSquare * item->type->equipscreen_size.x * item->type->equipscreen_size.y);
+		}
+	}
 
 	enzymeDebuffIntensity--;
 }
@@ -4488,7 +4574,7 @@ void BattleUnit::spawnEnzymeSmoke(GameState &state)
 {
 	// FIXME: Ensure this is proper, for now just emulating vanilla crudely
 	// This makes smoke spawned by enzyme grow smaller when debuff runs out
-	int divisor = std::max(1, 36 / enzymeDebuffIntensity);
+	int divisor = std::max(1, 18 / enzymeDebuffIntensity);
 	StateRef<DamageType> smokeDamageType = {&state, "DAMAGETYPE_SMOKE"};
 	// Power of 0 means no spread
 	state.current_battle->placeHazard(state, owner, {&state, id}, smokeDamageType, position,
@@ -5553,13 +5639,14 @@ bool BattleUnit::useMedikit(GameState &state, BodyPart part)
 			LogWarning("Notify unsufficient TU for medikit");
 			return false;
 		}
+		// TACP 0x3FE15: only real time gives health back
 		fatalWounds[part]--;
-		agent->modified_stats.health += 5;
 	}
-	else
+	else if (!isHealing || healingBodyPart != part)
 	{
 		isHealing = true;
 		healingBodyPart = part;
+		healingTicksAccumulated = 0;
 	}
 	return true;
 }
