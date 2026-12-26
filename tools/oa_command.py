@@ -29,6 +29,8 @@ EGG = "AGENTTYPE_MULTIWORM_EGG"
 LAUNCHERS = ("AEQUIPMENTTYPE_MARSEC_HEAVY_LAUNCHER", "AEQUIPMENTTYPE_DEVASTATOR_CANNON")
 SHOT_S = 3                # one aimed shot at an objective and its flight
 SHOTS_PER_STAND = 2       # a tile that survives this many shots is hidden from where he stands
+SHOOTERS_PER_TILE = 2     # the other launchers save their few missiles for the next tile
+MISSILES_PER_TILE = 6     # a tile that survives this many is left to the charges
 BREAKERS = ("AEQUIPMENTTYPE_VORTEX_MINE", "AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE")
 
 
@@ -117,6 +119,7 @@ class Commander:
         self.unable: set[str] = set()         # soldiers whose last charge stayed in the hand
         self.gunners: dict[str, dict] = {}    # soldier -> the objective he is shooting at
         self.no_shot: set[tuple] = set()      # (tile, ground cell) that did not work
+        self.missiles = Counter()             # tile -> missiles spent on it
 
     # -- plumbing ------------------------------------------------------------------------------
     def gs(self, query: str) -> dict:
@@ -418,7 +421,8 @@ class Commander:
         """
         soft = [t for t in tiles if t[3] <= SOFT_TILE]
         armed = [u for u in squad if can_fight(u)]
-        plans = [(u, tiles) for u in armed if u["gun"] in LAUNCHERS]
+        within_reach = [t for t in tiles if self.missiles[t] < MISSILES_PER_TILE]
+        plans = [(u, within_reach) for u in armed if u["gun"] in LAUNCHERS]
         if soft:
             rifles = sorted((u for u in armed if u["gun"] not in LAUNCHERS),
                             key=lambda u: min(distance(u["at"], t) for t in soft))
@@ -433,9 +437,14 @@ class Commander:
             if self.now < job["until"]:
                 continue
             if job["tile"] not in wanted:
-                taken = {j["tile"] for u, j in self.gunners.items() if u != unit["id"]}
+                taken = Counter(j["tile"] for u, j in self.gunners.items() if u != unit["id"])
+                if unit["gun"] in LAUNCHERS:
+                    wanted = [t for t in wanted if taken[t] < SHOOTERS_PER_TILE]
+                    if not wanted:
+                        del self.gunners[unit["id"]]
+                        continue
                 job.update(shots=0, tile=min(
-                    wanted, key=lambda t: (t in taken, distance(unit["at"], t))))
+                    wanted, key=lambda t: (taken[t] > 0, distance(unit["at"], t))))
                 self.d.say(f"  [command] {unit['id']} takes the objective at {job['tile'][:3]}; "
                            f"{len(tiles)} seen")
             tile, near = job["tile"], 8 if unit["gun"] in LAUNCHERS else 3
@@ -444,6 +453,7 @@ class Commander:
                 self.no_shot.add(here)
             if near <= distance(unit["at"], tile) <= near + 6 and here not in self.no_shot:
                 self.fire_tile(unit, tile)
+                self.missiles[tile] += unit["gun"] in LAUNCHERS
                 job.update(shots=job["shots"] + 1, until=self.now + SHOT_S * TICKS_PER_SECOND)
                 continue
             stands = [t for t in parse_tiles(

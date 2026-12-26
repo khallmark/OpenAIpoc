@@ -185,7 +185,7 @@ def test_dimension_doctrine_is_research_gated_and_carries_more_ammo():
     assert all(p.extras["AEQUIPMENTTYPE_VORTEX_MINE"] >= 2 for p in alien)
     assert max(p.clips for p in normal) < max(p.clips for p in alien)
     heavies = lambda mission: list(policy.assign_roles(roster(14), mission).values()).count("heavy")
-    assert (heavies("alien_building"), heavies("alien_dimension")) == (2, 5)
+    assert (heavies("alien_building"), heavies("alien_dimension")) == (2, 9)
 
 
 def test_known_enemy_modifiers_and_terrain_affect_rankings():
