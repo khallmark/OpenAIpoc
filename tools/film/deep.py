@@ -2,7 +2,7 @@
 import sys; sys.path.insert(0,'.amp/in'); from battles import *; import st1,json
 W['office']='battle 48 42.5'; W['water']='battle 41 70'; W['rescue']='battle 76 76'; W['ware']='battle 107 50'
 A=[a for a in sys.argv[1:]]; pre='preview' in A; A=[a for a in A if a!='preview']; sess=A[0] if A else ''; only=A[1:]
-SIZE=(2560,1440)
+SIZE=(3840,2160)
 def S(g,name,keys,sec,ev=(),**k):
     if only and name not in only and not any(o.endswith('*') and name.startswith(o[:-1]) for o in only) and not k.get('always'): return
     k.pop('always',None); g.shoot('d-'+name,keys,sec,[e if isinstance(e,tuple) else (-1,e) for e in ev],preview=(k.pop('stills',4)) if pre else (k.pop('stills',0) and 0),size=SIZE,**k)

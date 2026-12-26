@@ -1,0 +1,49 @@
+# ny.py SESSION [preview|hd] [shot...]: new shots for the New Year trailer. Clips are called y-*.
+import sys; sys.path.insert(0,'.amp/in'); from battles import *
+W['office']='battle 48 42.5'; W['water']='battle 41 70'; W['rescue']='battle 76 76'; W['ware']='battle 107 50'
+A=sys.argv[1:]; pre='preview' in A; hd='hd' in A; A=[a for a in A if a not in('preview','hd')]; sess=A[0]; only=A[1:]
+g=None
+def S(name,keys,sec,ev=(),**k):
+    if only and name not in only and not k.get('always'): return
+    k.pop('always',None); n=k.pop('stills',8); g.shoot('y-'+name,keys,sec,[e if isinstance(e,tuple) else (-1,e) for e in ev],preview=n if pre else 0,size=(1920,1080) if hd else (3840,2160),**k)
+def log(): print('\n'.join(l for l in open(g.log,errors='replace').read().splitlines() if 'film: n' in l or 'lost' in l or 'no 3D' in l or 'unavailable' in l)[-1500:])
+T=['traffic 300','gate 0 30 30 40','gate 1 24 70 40','gate 2 100 100 40']
+def foot(t0,n,step=.3,x=647,y=3485): return [(t0+step*i,f'ruin 200 {x+260*(1 if i%2 else -1)} {y+(i%3-1)*60} {40+16*(i%5)} {x} {y} {40+16*(i%5)}') for i in range(n)]
+def dust(t0,n,step=.1,x=40.2,y=128.9):
+    import math,random; r=random.Random(3); e=[]
+    for i in range(n):
+        u=i/n
+        for k in range(3):
+            a=r.random()*6.28; d=(.4+4.2*u)*r.uniform(.6,1.1); e.append((t0+step*i,f'blast DOODAD_5_SMOKE_EXPLOSION {x+d*math.cos(a):.2f} {y+d*math.sin(a):.2f} {1.3+r.random()*(1.2+2*u):.2f}'))
+    return e
+def ruins():
+    global g; g=Game('easy',port=18301)
+    S('dead1',[(420,4350,150,100,8,2100,6.9),(620,4050,110,88,3,2100,7.1)],10,T,warm=1500,always=1,fly=1,rate=100,stills=4)
+    S('dead2',[(420,3950,60,130,-5,2300,7.0),(300,3850,120,150,-2,2300,7.1)],9,fly=1,stills=4)
+    S('dead3',[(1700,4000,60,14,-6,2100,7.2),(1720,3800,190,22,0,2100,7.4)],8,fly=1,stills=4)
+    S('rise',[(3820,2560,190,26,1,2100,7.3),(3700,2200,260,15,6,2100,7.7),(3500,1750,560,4,14,2100,8.2)],12,fly=1,stills=8)
+    S('low',[(1900,4350,260,104,6,2100,16.7),(1750,3800,250,98,4,2100,16.8),(1650,3300,360,90,9,2100,17)],10,fly=1,stills=8)
+    # ours clear a way through the dead city
+    H=[f'spawn h{i} {t} x {36+i*4} {113+i%2*2} {9+i%2} 180 bare {w} {w} loaded' for i,(t,w) in enumerate([('ANNIHILATOR','DISRUPTOR_MULTI-BOMB_LAUNCHER'),('RETALIATOR','MEDIUM_DISRUPTOR_BEAM'),('HAWK_AIR_WARRIOR','PROPHET_MISSILE_ARRAY'),('ANNIHILATOR','HEAVY_DISRUPTOR_BEAM')])]+[f'high h{i}' for i in range(4)]+[f'stop h{i}' for i in range(4)]
+    F=[(.2+1.1*k+.1*i,f'fireat h{i} {480+i*150+(k%3)*70} {3560+(k*83+i*120)%420} {60+(k*37)%90}') for k in range(7) for i in range(4)]
+    S('strafe1',[(520,2800,250,262,15,2300,16.8),(760,2860,215,284,12,2300,16.9)],8,['clear']+H+F,fly=1,warm=40)
+    S('strafe2',[(1150,4100,280,66,8,2100,16.9),(900,4050,300,80,9,2100,17)],8,['clear']+H+F,fly=1,warm=40)
+    S('strafe3',[(600,3500,40,40,24,3.2,16.9),(660,3560,40,80,20,4.2,17)],8,['clear']+H+F,warm=40)
+    # the CN Tower: hit at the foot until it goes
+    log(); g.stop()
+def tower2():
+    global g; g=Game('easy',port=18303)
+    k=dict(fly=1,rate=lambda t:144 if t<1.4 else 100); ev=foot(1.0,6)+dust(1.3,60)
+    S('tower1',[(1080,3985,60,49,-17,2050,17.1),(1050,3955,70,49,-14,2050,17.1),(960,3850,90,49,-2,2050,17.2)],8.5,T+ev,warm=1500,always=1,**k)
+def tower3():
+    global g; g=Game('easy',port=18304)
+    k=dict(fly=1,rate=lambda t:144 if t<1.4 else 100); ev=foot(1.0,6)+dust(1.3,60)
+    S('tower2',[(735,4190,120,86,-9,2300,17.2),(720,4130,130,87,-7,2300,17.2),(700,4040,150,88,2,2300,17.3)],8.5,T+ev,warm=1500,**k)
+    log(); g.stop()
+def look():
+    global g; g=Game('easy',port=18302)
+    c=[(900,4650,110,83,2,2100,17),(760,4350,60,88,-6,2100,17),(1350,3750,50,20,-14,2100,17.1),(1000,3900,30,48,-22,2100,17.2),(300,4200,80,122,-6,2100,7.4),(1700,3900,120,18,0,2100,17.2),(600,3950,200,92,4,2600,17),(1200,3300,260,-15,6,2100,7.6)]
+    g.grid('y-look1',c,T,warm=1200,fly=1)
+    c=[(500,4200,120,95,4,2100,16.8),(1300,3950,90,70,-2,2100,16.8),(2400,3700,120,80,3,2100,8),(-250,3300,100,170,0,2100,16.9),(-300,1600,90,180,-4,2100,8.2),(1600,3500,40,90,-10,2600,17),(1600,-250,90,270,2,2100,9),(3600,1600,100,0,2,2100,16.9)]
+    g.grid('y-look2',c,[],fly=1); log(); g.stop()
+if __name__=='__main__': globals()[sess]()

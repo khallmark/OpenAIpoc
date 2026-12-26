@@ -3,7 +3,7 @@
 import subprocess,sys,os,math,numpy as np
 from concurrent.futures import ProcessPoolExecutor
 from PIL import Image,ImageDraw,ImageFont,ImageFilter
-HERE='/Users/khallmark/Desktop/Code/OpenSource/OpenApoc/.amp/in/film4k/.amp/in'; REEL=HERE+'/reel'
+HERE='/Users/khallmark/Desktop/Code/OpenSource/OpenApoc/.amp/in/gamepr/.amp/in'; REEL=HERE+'/reel'
 FF='/Users/khallmark/.cache/uv/archive-v0/hP7M2VuzJ4puJQnWy_o7r/lib/python3.13/site-packages/imageio_ffmpeg/binaries/ffmpeg-macos-aarch64-v9.0'
 H=1080; W=1920; FPS=30; U=1.0
 def setup(h,fps):

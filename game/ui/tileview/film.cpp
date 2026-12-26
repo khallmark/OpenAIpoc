@@ -15,6 +15,7 @@
 #include "game/state/city/vehiclemission.h"
 #include "game/state/city/vequipment.h"
 #include "game/state/gamestate.h"
+#include "game/state/rules/city/citycommonsamplelist.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/rules/doodadtype.h"
@@ -135,6 +136,7 @@ void done() { std::remove(std::getenv("OA_FILM")); }
 
 std::map<std::string, sp<Vehicle>> cast;
 std::map<std::string, std::pair<double, Vec3<float>>> spins; // degrees a second, and where it hangs
+std::map<std::string, Vec3<float>> marks; // what they keep firing at
 sp<Vehicle> star(const std::string &name)
 {
 	auto found = cast.find(name);
@@ -375,6 +377,29 @@ void direct(GameState &state, const std::string &text)
 			v->die(state, true);
 		cast.clear();
 		spins.clear();
+		marks.clear();
+		return;
+	}
+	if (what == "ruin")
+	{
+		// ruin POWER X0 Y0 Z0 X1 Y1 Z1: a blast on the way from one place to the next, in texels
+		int power;
+		Vec3<float> from, to, at;
+		l >> power >> from.x >> from.y >> from.z >> to.x >> to.y >> to.z;
+		const auto tiles = [](Vec3<float> p)
+		{ return Vec3<float>{p.x / 32 + 20, p.y / 32 + 20, p.z / 16 + 1}; };
+		const auto struck = city.outside ? city.outside(tiles(from), tiles(to), power, at)
+		                                 : City::Struck::Nothing;
+		if (struck == City::Struck::Nothing || struck == City::Struck::Ground)
+		{
+			std::cerr << "film: no ruin on " << text << '\n';
+			return;
+		}
+		city.ruinHits.push_back({at, power});
+		city.placeDoodad({&state, struck == City::Struck::Collapse ? "DOODAD_5_SMOKE_EXPLOSION"
+		                                                           : "DOODAD_3_EXPLOSION"},
+		                 at);
+		fw().soundBackend->playSample(state.city_common_sample_list->sceneryExplosion, at);
 		return;
 	}
 	if (what == "clearsky")
@@ -400,7 +425,16 @@ void direct(GameState &state, const std::string &text)
 		std::cerr << "film: nobody called " << name << " for " << what << '\n';
 		return;
 	}
-	if (what == "go")
+	if (what == "fireat")
+	{
+		// fireat NAME X Y Z: keep shooting there, in texels
+		Vec3<float> p;
+		if (l >> p.x >> p.y >> p.z)
+			marks[name] = {p.x / 32 + 20, p.y / 32 + 20, p.z / 16 + 1};
+		else
+			marks.erase(name);
+	}
+	else if (what == "go")
 	{
 		int x, y, z;
 		l >> x >> y >> z;
@@ -566,9 +600,16 @@ bool CityTileView::film()
 			v->stepStartPosition = v->position;
 			v->hasStepStart = true;
 		}
+		for (auto &[name, at] : marks)
+			if (auto v = star(name); v && v->tileObject)
+				v->setManualFirePosition(at);
 		state.update(1);
 		++made;
 	};
+	if (tilePlugin && state.current_city.id == "CITYMAP_HUMAN")
+		state.current_city->outside =
+		    [this](Vec3<float> from, Vec3<float> to, int power, Vec3<float> &at)
+		{ return tilePlugin->strike(from, to, power, at); };
 	const auto play = [&](int from, int to)
 	{
 		for (auto e = shot.events.lower_bound(from); e != shot.events.end() && e->first < to; ++e)
