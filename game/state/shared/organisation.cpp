@@ -23,16 +23,8 @@
 namespace OpenApoc
 {
 
-static void settleMarketPurchase(Organisation &seller, StateRef<Organisation> buyer, int count,
-                                 int price)
-{
-	const int total = count * price;
-	buyer->balance -= total;
-	if (seller.id != buyer.id)
-	{
-		seller.balance += total;
-	}
-}
+// The maker is not paid: UFO2P.EXE file 0xF33E4 only writes the buyer's balance
+static void payForPurchase(StateRef<Organisation> buyer, int total) { buyer->balance -= total; }
 
 int Organisation::guardCountFromRoll(int averageGuards, int rollInclusive0to50)
 {
@@ -257,7 +249,7 @@ void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
 	                             StateRef<Organisation>{&state, id}, buyer);
 	LogWarning("PURCHASE: {0} bought {1}x{2} at {3} to {4} ", buyer->owner.id, count,
 	           vehicleEquipment.id, building.id, buyer.id);
-	settleMarketPurchase(*this, buyer->owner, count, price);
+	payForPurchase(buyer->owner, count * price);
 }
 
 void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
@@ -290,7 +282,7 @@ void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
 	                             StateRef<Organisation>{&state, id}, buyer);
 	LogWarning("PURCHASE: {0} bought {1}x{2} at {3} to {4} ", buyer->owner.id, count,
 	           vehicleAmmo.id, building.id, buyer.id);
-	settleMarketPurchase(*this, buyer->owner, count, price);
+	payForPurchase(buyer->owner, count * price);
 }
 
 void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
@@ -325,7 +317,7 @@ void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
 	    price, StateRef<Organisation>{&state, id}, buyer);
 	LogWarning("PURCHASE: {0} bought {1}x{2} at {3} to {4} ", buyer->owner.id, count,
 	           agentEquipment.id, building.id, buyer.id);
-	settleMarketPurchase(*this, buyer->owner, count, price);
+	payForPurchase(buyer->owner, count * price);
 }
 
 void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
@@ -359,7 +351,7 @@ void Organisation::purchase(GameState &state, const StateRef<Building> &buyer,
 	}
 	LogWarning("PURCHASE: {0} bought {1}x{2} at {3} to {4} ", buyer->owner.id, count,
 	           vehicleType.id, building.id, buyer.id);
-	settleMarketPurchase(*this, buyer->owner, count, price);
+	payForPurchase(buyer->owner, count * price);
 }
 
 OrganisationRaid::Type Organisation::pickRaidType(GameState &state, RaidManpowerBucket bucket) const

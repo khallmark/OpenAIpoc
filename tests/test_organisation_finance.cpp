@@ -42,7 +42,9 @@ static bool test_vehicle_ammo_settlement()
 	const int sellerBefore = seller->balance;
 	seller->purchase(state, buyer, ammo, 3);
 	TEST_REQUIRE(player->balance == buyerBefore - 300, "buyer must pay for all three units");
-	TEST_REQUIRE(seller->balance == sellerBefore + 300, "seller must receive the entire payment");
+	// UFO2P.EXE file 0xF33E4: the purchase screen writes no organisation's balance but X-COM's
+	TEST_CHECK(seller->balance == sellerBefore, "the maker was paid {0}",
+	           seller->balance - sellerBefore);
 
 	player->purchase(state, buyer, ammo, 2);
 	TEST_REQUIRE(player->balance == buyerBefore - 500, "self-purchase must debit without credit");
