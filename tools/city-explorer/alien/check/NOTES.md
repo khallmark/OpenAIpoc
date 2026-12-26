@@ -15,8 +15,8 @@ This branch holds only the checker's tools. It is not meant to merge.
 
 1. `~/opt/models/setup`
 2. `sudo apt-get update && sudo apt-get -y --no-install-recommends install cmake ninja-build libsdl2-dev libunwind-dev libboost-locale-dev libboost-filesystem-dev libboost-program-options-dev libvorbis-dev libegl-dev libgles-dev librsvg2-dev xvfb xdotool xauth libgl1-mesa-dri git-lfs`
-3. `C=tools/city-explorer/alien/check; $C/build.sh; $C/data.sh` (logs in /tmp/logs; about 6 minutes on 4 cores).
-4. From `tools/city-explorer`: `uv run alien/extract.py ~/private/ref/cd.iso`, `node alien/bake.mjs build/alien/map.bin /tmp/base`, `FULL_VIEWER=1 node pages.mjs scenes /tmp/site`.
+3. `C=tools/city-explorer/alien/check; $C/ground.sh; $C/build.sh; $C/data.sh` (logs in /tmp/logs). This builds from branch `alien-city/ground`, which every bake must use: its lava matches the shipped scene.
+4. In `~/ground/tools/city-explorer`: `uv run alien/extract.py ~/private/ref/cd.iso`, `mkdir -p /tmp/gbase; node alien/bake.mjs build/alien/map.bin /tmp/gbase`, `FULL_VIEWER=1 node pages.mjs scenes /tmp/gsite`. Copy it to /tmp/gsite-clear and remove the fog as the brief says.
 5. Test save: `amp.download_thread_file`, thread T-01a2a55c-86b9-77bc-94be-f37374a99979, path `.amp/in/orb-backup/p3d-alien-saves-1.tgz`. Unpack into `~/private/kit/p3d-alien-saves-1`; `fly.save` opens in the Alien Dimension. Keep it private.
 
 ## Check a group
@@ -24,15 +24,15 @@ This branch holds only the checker's tools. It is not meant to merge.
 ```sh
 C=tools/city-explorer/alien/check
 $C/variant.sh tubes /path/to/tubes.glb        # bakes /tmp/v/tubes/city-alien.bin
-node $C/unchanged.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce tools/city-explorer/build/alien/map.bin /path/to/tubes.glb
-node $C/spots.mjs /tmp/v/tubes/ce tools/city-explorer/build/alien/map.bin tube/
+node $C/unchanged.mjs /tmp/gbase/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce ~/ground/tools/city-explorer/build/alien/map.bin /path/to/tubes.glb
+node $C/spots.mjs /tmp/v/tubes/ce ~/ground/tools/city-explorer/build/alien/map.bin tube/
 $C/game.sh ~/private/kit/p3d-alien-saves-1/fly.save /tmp/v/tubes/city-alien.bin [classic]
 python3 tools/oa_harness.py "gs view3d"       # active=1 is live 3D, active=0 is Classic
 python3 $C/shoot.py ~/private/runs/new- bend:78.5,42.5,4.5,45,30,4   # NAME:X,Y,Z,YAW,PITCH,ZOOM in game tiles; 28 s each
-node $C/joins.mjs /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce tools/city-explorer/build/alien/map.bin tube/   # tubes only
-node $C/outline.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin 1872,720,48                       # skin distance at one placement
-node $C/web.mjs /tmp/site-clear /tmp/v/tubes/city-alien.bin ~/private/runs/web-new- bend:1872,720,56,45,30,6,lighting=0
-node $C/legs.mjs /tmp/base/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce tools/city-explorer/build/alien/map.bin tube/
+node $C/joins.mjs /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce ~/ground/tools/city-explorer/build/alien/map.bin tube/   # tubes only
+node $C/outline.mjs /tmp/gbase/city-alien.bin /tmp/v/tubes/city-alien.bin 1872,720,48                       # skin distance at one placement
+node $C/web.mjs /tmp/gsite-clear /tmp/v/tubes/city-alien.bin ~/private/runs/web-new- bend:1872,720,56,45,30,6,lighting=0
+node $C/legs.mjs /tmp/gbase/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce ~/ground/tools/city-explorer/build/alien/map.bin tube/
 ```
 
 ## State
