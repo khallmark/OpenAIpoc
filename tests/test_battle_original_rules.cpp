@@ -15,6 +15,7 @@
 #include "framework/configfile.h"
 #include "framework/filesystem.h"
 #include "framework/framework.h"
+#include "game/state/battle/ai/aidecision.h"
 #include "game/state/battle/battle.h"
 #include "game/state/battle/battledoor.h"
 #include "game/state/battle/battlemappart.h"
@@ -969,6 +970,23 @@ static bool test_reinforcement_items_can_be_drawn()
 	return true;
 }
 
+// An AI decision keeps the grenade it was made for. Acting on it again after the throw crashed.
+static bool test_ai_does_not_reuse_a_thrown_grenade()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidAliens);
+	auto alien = makeUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_ANTHROPOD"});
+	AIAction action;
+	action.type = AIAction::Type::AttackGrenade;
+	action.item = mksp<AEquipment>();
+	const auto held = alien->agent->equipment.size();
+	alien->executeAIAction(state, action);
+	TEST_REQUIRE(alien->missions.empty() && alien->agent->equipment.size() == held,
+	             "alien acted on a grenade it no longer holds");
+	state.current_battle = nullptr;
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -1013,6 +1031,7 @@ int main(int argc, char **argv)
 	    {"blasts", test_blasts},
 	    {"older_saves_get_the_right_parts", test_older_saves_get_the_right_parts},
 	    {"reinforcement_items_can_be_drawn", test_reinforcement_items_can_be_drawn},
+	    {"ai_does_not_reuse_a_thrown_grenade", test_ai_does_not_reuse_a_thrown_grenade},
 	});
 	// The synthetic battles carry no mission location; ~GameState() would exit them.
 	g_state->current_battle = nullptr;
