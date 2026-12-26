@@ -140,8 +140,26 @@ def landing(t):
             m.course(0, 0, 14, z, 0, 0, 16, z + 5, [27, 229, 105, 108])
             m.course(0, 0, 16, z + 5, 0, 0, 16, z + 8, [147, 26, 27, 87], 241)
     elif t == 226:
-        m.course(0, 0, 16, 0, 0, 0, 16, 4, 24, 16)
-        m.capsule(-9, 9, 6, [4, 12, 14], [11, 22], 16)
+        # The white block in front of the two drums, with a round-nosed control deck.
+        m.course(-1, -1, 15, 0, -1, -1, 15, 5, [24, 25, 21, 23])
+        m.course(-1, -1, 16, 5, -1, -1, 16, 7, 18, 16)
+        m.span(-12, 9, [(14, 1.2), (14.1, 1.2), (14.1, 4), (14, 4)], 7, 7)
+        for (r, z), (R, Z), color in (((8, 7), (8, 11.5), None), ((8.6, 11.5), (8.6, 16), 19)):
+            line = [(8, -15.9), (8, 5)] + [(8*cos(i*pi/12), 5+8*sin(i*pi/12)) for i in range(1, 12)]
+            line += [(-8, 5), (-8, -15.9)]
+            # Bands of dark and blue glass alternate around the deck.
+            steps = []
+            for (a, b), (c, d) in pairwise(line):
+                n = ceil(hypot(c-a, d-b)/2.2)
+                steps += [(a+(c-a)*i/n, b+(d-b)*i/n) for i in range(n)]
+            steps.append(line[-1])
+            for i, ((a, b), (c, d)) in enumerate(pairwise(steps+steps[:1])):
+                k = r/8
+                m.quad((a*k-1, b, z), (c*k-1, d, z), (c*k-1, d, Z), (a*k-1, b, Z),
+                       color or (11 if i % 2 else 147), .94 if a > 0 else 1)
+                if color:
+                    m.quad((-1, 0, Z), (a*k-1, b, Z), (c*k-1, d, Z), (-1, 0, Z), 16)
+                    m.quad((-1, 0, z), (a*k-1, b, z), (c*k-1, d, z), (-1, 0, z), 22)
     elif t in (717, 718):
         s = -1 if t == 717 else 1
         for x in (-14, 13):
@@ -733,11 +751,28 @@ def rotunda():
 
 
 def concourse():
+    # Two round-ended white halls, the rear one a step higher and cut off square
+    # where the front one begins. Two ribbons of glass run around both.
     m = Landmark("concourse")
-    for x in (-32, 32):
-        m.capsule(x, x, 15.9, [0, 12, 14, 16], [188, 226, 20], 20)
-    m.capsule(-32, 32, 15.9, [16, 22, 24, 28], [188, 226, 19], 17)
-    m.capsule(-32, 32, 16, [28, 29.5], [187], 16)
+
+    def hall(ring, bands, top):
+        for r, z, Z, color in bands:
+            line = [(x+(r if x > 0 else -r)*cx, y*(1+r/15.9)) for x, y, cx in ring]
+            for i, (a, b) in enumerate(pairwise(line+line[:1])):
+                light = .92 if a[0] > 20 else 1
+                m.quad((*a, z), (*b, z), (*b, Z), (*a, Z), color, light)
+                if Z == top:
+                    m.quad((0 if ring[0][0] < 0 else 20, 0, Z), (*a, Z), (*b, Z),
+                           (0 if ring[0][0] < 0 else 20, 0, Z), 16)
+                elif r:
+                    m.quad((*a, Z), (*b, Z), (b[0]*.98, b[1]*.98, Z), (a[0]*.98, a[1]*.98, Z), 16)
+
+    def end(x, s):
+        return [(x+s*15.6*sin(i*pi/12), -s*15.6*cos(i*pi/12), abs(sin(i*pi/12))) for i in range(13)]
+
+    ribbons = [(0, 0, 9.5, 21), (0, 9.5, 11, 8), (.3, 11, 13, 17), (0, 13, 20.5, 21), (0, 20.5, 22, 8)]
+    hall([(13, -15.6, 0)] + end(29, 1) + [(13, 15.6, 0)], ribbons+[(.3, 22, 27, 18)], 27)
+    hall([(14, 15.6, 0)] + end(-22, -1) + [(14, -15.6, 0)], ribbons+[(.3, 22, 32, 18)], 32)
     return m
 
 
@@ -978,18 +1013,51 @@ def arboretum():
 
 
 def red_bays():
+    # A red frame on grey walls: a spine with three docking arms, whose ends hang over
+    # the road, and a short bridge to the control block under its white arch.
     m = Landmark("red-bays")
-    m.span(-48, 1, [(-32, 0), (-32, 32), (32, 32), (32, 0)], 26, 27)
-    for y in (-16, 16):
-        m.quad((1.1, y-12, 4), (1.1, y+12, 4), (1.1, y+12, 30), (1.1, y-12, 30), 147)
-    for y in (-32, 0, 32):
-        m.span(0, 40, [(y-2, 0), (y-2, 32), (y+2, 32), (y+2, 0)], [25, 24, 23], 26)
-        m.span(-14, 48, [(y-6, 32), (y-6, 39), (y+6, 39), (y+6, 32)], [183, 36, 181], 183)
-        for d in (-4, 0, 4):
-            m.quad((48.1, y+d-1, 32), (48.1, y+d+1, 32), (48.1, y+d+1, 38), (48.1, y+d-1, 38), 244)
-    m.span(-17, -3, [(-38, 32), (-38, 40), (38, 40), (38, 32)], [183, 35, 181], 183)
-    m.span(-48, -17, [(-32, 32), (-32, 40), (32, 40), (32, 32)], [182, 36, 181], 183)
-    m.span(-39, -29, [(-19, 40), (-13, 44), (-6, 46), (6, 46), (13, 44), (19, 40)], 16, 86)
+
+    def box(x, X, y, Y, z, Z, sides, top):
+        corners = [(x, y), (X, y), (X, Y), (x, Y)]
+        for (a, b), (c, d), light in zip(corners, corners[1:]+corners[:1], (.86, .83, 1, .97), strict=True):
+            m.quad((a, b, z), (c, d, z), (c, d, Z), (a, b, Z), sides, light)
+        m.quad((x, y, Z), (X, y, Z), (X, Y, Z), (x, Y, Z), top)
+        m.quad((x, y, z), (X, y, z), (X, Y, z), (x, Y, z), 183)
+
+    box(-46, -32, -28, 22, 29, 37, 183, 36)
+    box(-45, -33, -27, 21, 0, 29, 25, 25)
+    box(-32, -4, -14, 10, 29, 36.5, 183, 36)
+    box(-33, -4, -11, 7, 0, 29, 25, 25)
+    # A low annexe behind the bridge.
+    box(-20, -3, -34, -10, 0, 17.5, 25, 23)
+    box(-4, 12, -41, 36, 28.5, 36.5, 183, 36)
+    box(-3.5, 11.5, -40.5, 35.5, 0, 28.5, 26, 26)
+    for y in (-41, -9, 23):
+        Y = y+13
+        box(12, 45, y, Y, 28.5, 36.5, 183, 36)
+        for e, light in ((y+.5, .86), (Y-.5, 1)):
+            m.quad((11, e, 0), (28, e, 0), (44, e, 28.5), (11, e, 28.5), 24, light)
+        m.quad((28, y+.5, 0), (28, Y-.5, 0), (44, Y-.5, 28.5), (44, y+.5, 28.5), 27)
+        for a, b in ((y+1, y+5.5), (y+7.5, y+12)):
+            m.quad((45.1, a, 29.3), (45.1, b, 29.3), (45.1, b, 35.7), (45.1, a, 35.7), 147)
+        box(20, 29, y, Y, 0, 4, 183, 181)
+    # The rounded end of glass, floor to frame.
+    for i in range(8):
+        (x, y), (X, Y) = [(-39.5-5*cos(j*pi/8), 21+4*sin(j*pi/8)) for j in (i, i+1)]
+        m.quad((x, y, 0), (X, Y, 0), (X, Y, 29), (x, y, 29), (6, 7, 8, 9, 10, 10, 11, 11)[i])
+    arch = [(-2-14.2*cos(i*pi/12), 37+10*sin(i*pi/12)) for i in range(13)]
+    for (y, z), (Y, Z) in pairwise(arch):
+        low, high = 37+(z-37)*.8, 37+(Z-37)*.8
+        a, b = -2+(y+2)*.86, -2+(Y+2)*.86
+        m.quad((-42.5, y, z), (-35.5, y, z), (-35.5, Y, Z), (-42.5, Y, Z), 16)
+        m.quad((-42.5, a, low), (-35.5, a, low), (-35.5, b, high), (-42.5, b, high), 24)
+        for x in (-42.5, -35.5):
+            m.quad((x, a, low), (x, y, z), (x, Y, Z), (x, b, high), 86)
+    # The lawn at the foot of the front arm.
+    lawn = [(-19, 36), (-19, 49), (-16, 54), (-11, 56), (4, 56), (14, 51), (20, 44), (22, 36)]
+    for (x, y), (X, Y) in pairwise(lawn):
+        m.quad((x, y, 0), (X, Y, 0), (X, Y, 2), (x, y, 2), 108)
+        m.quad((0, 36, 2), (x, y, 2), (X, Y, 2), (0, 36, 2), 105)
     return m
 
 
