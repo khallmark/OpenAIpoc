@@ -333,8 +333,8 @@ class Plant(Outline):
         turn, lift = np.asarray(turn, float), np.asarray(lift, float)
         base = self.of(self.quiet, turn, lift)
         p = half(turn, 46 * np.cos(lift), 46 * np.sin(lift))
-        lumps = 1.3 * step(0.45, 0.8, cloud(p * 0.06, 11, 2)) + 0.5 * step(0.4, 0.8, cloud(p * 0.17, 17, 2))
-        return base - 0.45 - lumps - 4.5 * self.groove(turn, lift)
+        lumps = 0.8 * step(0.45, 0.8, cloud(p * 0.06, 11, 2)) + 0.3 * step(0.4, 0.8, cloud(p * 0.17, 17, 2))
+        return base - 0.4 - lumps - 3.8 * self.groove(turn, lift)
 
     def build(self):
         m = Model("maintenance")
@@ -443,7 +443,7 @@ class Plant(Outline):
             side = np.cross(d, out)
             side /= np.linalg.norm(side, axis=1, keepdims=True)
             w = w[:, None]
-            rows = np.stack([c + side * w * 1.1 - out * 0.35, c + out * np.minimum(w, 0.45), c - side * w * 1.1 - out * 0.35])
+            rows = np.stack([c + side * w * 1.1 - out * 0.35, c + out * np.minimum(w, 0.3), c - side * w * 1.1 - out * 0.35])
             for j in range(2):
                 m.grid(rows[j : j + 2], (VEIN[0], VEIN[1] + j * CELL), VEIN_GRID[0], self.center, first)
                 first = first and j == 0
