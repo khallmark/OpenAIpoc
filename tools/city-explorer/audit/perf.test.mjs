@@ -6,8 +6,8 @@ import {launch} from './browser.mjs';
 import {city, probe, serve, until} from './perf.mjs';
 
 const site = new URL('../_site', import.meta.url).pathname;
-async function open(edit, work) {
-    const server = await serve(site, edit), page = await launch({width: 480, height: 300, ratio: 1});
+async function open(edit, work, backForwardCache=true) {
+    const server = await serve(site, edit), page = await launch({width: 480, height: 300, ratio: 1, backForwardCache});
     try {
         await page.send('Page.addScriptToEvaluateOnNewDocument', {source: probe});
         await work(page, server.url);
@@ -94,17 +94,20 @@ test('a city behind the Back button frees its graphics memory and keeps its came
     assert.fail('the first city did not come back');
 }));
 
-test('a tour behind the Back button goes on, and still knows where it began', () => open(same, async (page, url) => {
-    await city(page, url, 1);
-    await until(page, "!document.getElementById('demo').hidden", 'Demo');
-    await page.run("perf.pose([1234,987,40,.5,.6,3],12);document.getElementById('demo').click()");
-    await until(page, "document.body.classList.contains('touring')", 'Tour');
-    await city(page, url, 2);
-    await page.run('void setTimeout(()=>history.back())');
-    // Leaving the tour returns to the camera it started from.
-    await until({errors: page.errors, run: test => page.run(test).catch(() => false)},
-        "document.body.classList.contains('touring')&&window.tour&&new URL(location.href).searchParams.get('map')==='1'", 'Tour after Back');
-    await page.run("document.getElementById('tourLeave').click()");
-    const [x, y, , , , zoom] = await page.run('battlePose()');
-    assert.deepEqual([x, y, zoom], [1234, 987, 3]);
-}));
+test('a tour behind the Back button goes on, and still knows where it began', async () => {
+    // Back may restore the page from memory or load it again from its address.
+    for (const backForwardCache of [true, false]) await open(same, async (page, url) => {
+        await city(page, url, 1);
+        await until(page, "!document.getElementById('demo').hidden", 'Demo');
+        await page.run("perf.pose([1234,987,40,.5,.6,3],12);document.getElementById('demo').click()");
+        await until(page, "window.tour?.player.ready&&document.body.classList.contains('touring')", 'Tour');
+        await city(page, url, 2);
+        await page.run('void setTimeout(()=>history.back())');
+        // Leaving the tour returns to the camera it started from.
+        await until({errors: page.errors, run: test => page.run(test).catch(() => false)},
+            "document.body.classList.contains('touring')&&window.tour?.player.ready&&new URL(location.href).searchParams.get('map')==='1'", 'Tour after Back');
+        await page.run("document.getElementById('tourLeave').click()");
+        const [x, y, , , , zoom] = await page.run('battlePose()');
+        assert.deepEqual([x, y, zoom], [1234, 987, 3]);
+    }, backForwardCache);
+});

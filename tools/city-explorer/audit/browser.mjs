@@ -69,10 +69,11 @@ export async function serve(out) {
     return {url: `http://127.0.0.1:${server.address().port}`, close: () => server.close()};
 }
 
-export async function launch({width=1300, height=900, ratio=2}={}) {
+export async function launch({width=1300, height=900, ratio=2, backForwardCache=true}={}) {
     const program = chromium(), profile = mkdtempSync(join(tmpdir(), 'viewer-audit-'));
     const child = spawn(program, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profile}`,
         ...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
+        ...(!backForwardCache ? ['--disable-features=BackForwardCache'] : []),
         '--enable-gpu', '--ignore-gpu-blocklist', '--no-first-run', '--mute-audio', 'about:blank'], {stdio: ['ignore', 'ignore', 'pipe']});
     // Safe to call at any time, also after Chromium has stopped by itself.
     let socket;

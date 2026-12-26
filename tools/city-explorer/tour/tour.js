@@ -146,7 +146,7 @@ export async function mountTour(page){
  }
  async function start(id){
   if(open)return leave();
-  const kept=id!==undefined&&JSON.parse(sessionStorage.getItem(KEPT)??'null');
+  const kept=id!==undefined&&(history.state?.tour??JSON.parse(sessionStorage.getItem(KEPT)??'null'));
   if(id===BACK){
    if(kept?.home?.view===page.view)await page.back(kept.home);
    return release();
@@ -184,6 +184,11 @@ export async function mountTour(page){
   }else{keep();travel(back,BACK)}
  }
 
+ // The browser may discard a page kept for Back. Its history entry must know
+ // the way home even if another tour has used this tab's cross-map handoff.
+ addEventListener('pagehide',()=>{
+  if(open)history.replaceState({...history.state,tour:{home,playing:player.playing}},'');
+ });
  play.onclick=()=>player.playing?pause():resume();
  find('#tourBack').onclick=()=>go(player.back,-1);
  find('#tourSkip').onclick=()=>go(player.skip);
