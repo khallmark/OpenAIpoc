@@ -3325,7 +3325,9 @@ def intercept_ufos(d: Driver) -> int:
     # including well outside the viewport, and the driver spent whole minutes re-issuing an
     # attack order at a screen corner where the click hit nothing.
     if d.h.gs("centre_on_ufo").get("centred") != "1":
-        d.say("  [intercept] no UFO on the city map")
+        stage = d.status().stage
+        d.say("  [intercept] no UFO on the city map" if stage == "CityView" else
+              f"  [intercept] interrupted by {stage}")
         disarm_order(d)
         return 0
     time.sleep(0.5)
