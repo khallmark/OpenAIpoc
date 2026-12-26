@@ -264,7 +264,7 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
         const quit = life*(.7-.15*d/radius+rand()*.08), at = clip([p[0]+Math.cos(a)*d, p[1]+Math.sin(a)*d, c.floor+.5]);
         at[2] = c.floor+.5;
         // Nothing burns over a hole.
-        if (c.under(at) === c.floor) spots.push({at, cell: cell(at,8), size, seed: 1+i, pace, wait: d/radius*.3, quit, room: c.room(at)});
+        if (c.under(at) === c.floor) spots.push({at, cell: cell(at,12), size, seed: 1+i, pace, wait: d/radius*.3, quit, room: c.room(at)});
     }
     const room = c.room(add(p, c.n, 2)), hold = at => inside(room, at);
     for (let i = 0; i < PUFFS; i++) {
@@ -284,12 +284,13 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
             const seed = noise(s.seed,source), clock = (age-s.wait)*s.pace;
             const heat = .4*surge+.6*draft(clock,seed);
             const bed = {room: s.room, burnCell: s.cell, cover: born*left};
-            sprite(out, add(s.at, [0, 0, 1.5]), s.size*.75*left, [1,.35,.06], .44*born*left*heat, 'fire', {...bed, seed: s.seed});
-            sprite(out, s.at, s.size*born*left*heat, [1,.5,.1], .96*Math.min(1, left*3), 'flame', {...bed, seed: Math.floor(seed*96)+clock*3.9/256});
+            sprite(out, add(s.at, [0, 0, 2]), s.size*.81*left, [1,.28,.035], .52*born*left*heat, 'fire', {...bed, seed: s.seed});
+            sprite(out, s.at, s.size*1.12*born*left*heat, [1,.5,.1], .96*Math.min(1, left*3), 'flame', {...bed, seed: Math.floor(seed*96)+clock*5.7/256});
             const k = (clock*.8+seed)%1;
-            sprite(out, add(s.at, [Math.sin(age*3+s.seed)*3*k, 0, s.size*.8+k*16]), .9*(1-k)*left+.2, [1,.55,.15], 4*k*(1-k)*left*born, 'orb', {room: s.room});
-            // Embers lie flat on the floor.
-            sprite(out, s.at, s.size*(.5+.4*noise(s.seed, 2)), [1,.3,.06], (1-left)*last*(.55+.3*Math.sin(age*4*s.pace+s.seed*5)), 'spot', {room: s.room});
+            const spin = seed*31+k*8;
+            sprite(out, add(s.at, [Math.sin(spin)*6*k, Math.cos(spin)*6*k, s.size*.6+k*22]), 1.2*(1-k)*left+.45, [1,.95-.84*k,.4*(1-k)], 4*k*(1-k)*left*born, 'orb', bed);
+            // Coals lie flat on the floor and breathe as they cool.
+            sprite(out, s.at, s.size*(.7+.4*noise(s.seed, 2)), [1,.3,.06], (1-left)*last*(.95+.25*Math.sin(age*3*s.pace+s.seed*5)), 'spot', {room: s.room, seed: s.seed, burnCell: cell(s.at,8), cover: (1-left)*last});
         }
         for (const [j, q] of puffs.entries()) {
             const turn = age/PUFF-j/PUFFS, k = turn-Math.floor(turn), start = age-k*PUFF;
@@ -297,14 +298,17 @@ function flames(c, {radius, life, count = Math.round(10+radius*.9)}) {
             if (turn < 0 || start > life-PUFF) continue;
             const late = smooth((start-life*.4)/(life*.2)), side = smooth((k-.15)/.85), up = smooth(k/.5);
             const at = [mix(q.from, q.to, side)[0], mix(q.from, q.to, side)[1], mix(q.from, q.to, up)[2]];
-            const color = mix([.5,.2,.06], mix([.15,.14,.135], [.34,.33,.32], late), clamp(k*4));
-            sprite(out, at, 5+radius*.7*Math.sqrt(k), color, (.6+.25*late)*Math.min(1, k*6)*(1-k)**.8, 'smoke',
+            const lit = smooth(1-k*2.5)*surge*last;
+            const color = mix([.14,.13,.16], [.32,.3,.31], late);
+            color[0] += lit*.91;
+            color[1] += lit*.24;
+            sprite(out, at, 6+radius*.66*Math.sqrt(k), color, (.85+.1*late)*Math.min(1, k*6)*(1-k)**.8, 'smoke',
                 {add: false, seed: j*7+Math.floor(turn)*3, inside: true, room, burnCell: q.cell, cover: smooth(k*6)*smooth((1-k)*4)});
         }
         const burn = smooth(age/.5)*smooth((life*.88-age)/(life*.35));
         // Only steady power competes for the eight lamps. Modulate the tint instead.
         const pulse = (.3+burn*2*surge)/(.3+burn*2);
-        light(out, lamp, mix([1,.26,.06], [1,.5,.16], burn).map(c=>c*pulse), smooth(age/.3)*last*(.3+burn*2), 60+radius*1.6);
+        light(out, lamp, mix([1,.26,.06], [1.68,.65,.12], burn).map(c=>c*pulse), smooth(age/.3)*last*(.3+burn*2), 65+radius*1.8);
     });
 }
 
