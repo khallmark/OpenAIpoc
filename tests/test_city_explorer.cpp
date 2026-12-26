@@ -547,12 +547,12 @@ static bool gardensAndGroves()
 			if (!City3D::hasAuthored(name + form))
 				continue;
 			bool painted = true;
-			const auto plants = City3D::authored(
-			    name + form, {{"plants", [&](double u, double v)
-			                   {
-				                   painted &= u >= 0 && u <= 160 && v >= 0 && v <= 240;
-				                   return City3D::UV{u, v};
-			                   }}});
+			const auto plants = City3D::authored(name + form, {{"plants", [&](double u, double v)
+			                                                    {
+				                                                    painted &= u >= 0 && u <= 160 &&
+				                                                               v >= 0 && v <= 240;
+				                                                    return City3D::UV{u, v};
+			                                                    }}});
 			double high = 0;
 			for (const auto &q : plants->quads)
 				for (const auto &p : q.points)
