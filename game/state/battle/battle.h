@@ -407,6 +407,7 @@ class Battle : public std::enable_shared_from_this<Battle>
 	void loadResources(GameState &state);
 	void unloadResources(GameState &state);
 
+	bool expectsReinforcements() const;
 	void loadImagePacks(GameState &state);
 	void unloadImagePacks(GameState &state);
 
