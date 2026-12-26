@@ -1,6 +1,9 @@
 #include "framework/configfile.h"
 #include "framework/framework.h"
 #include "framework/logger.h"
+#include "game/state/battle/battle.h"
+#include "game/state/battle/battleunit.h"
+#include "game/state/city/base.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
 #include "game/state/city/scenery.h"
@@ -436,6 +439,125 @@ static bool test_building_centre()
 	return true;
 }
 
+// The last step of a UFO's landing on a building, after its beam has played out.
+static void land(GameState &state, const UString &craft, StateRef<Building> building, bool subvert)
+{
+	Vehicle ufo;
+	ufo.type = {&state, craft};
+	ufo.owner = state.getAliens();
+	auto mission = VehicleMission::infiltrateOrSubvertBuilding(state, ufo, subvert, building);
+	mission.missionCounter = 1;
+	mission.start(state, ufo);
+}
+
+// FUN_0003a910 at 0x3ae7d: each species that lands gets its own chance to spread, and FUN_0005fddc
+// fills a building up to 100 of a species.
+static bool test_landed_aliens()
+{
+	auto state = gameWithFleet({}, UFOIncursion::PrimaryMission::Infiltration);
+	TEST_REQUIRE(state, "no game");
+	const StateRef<AgentType> spitter = {state.get(), "AGENTTYPE_SPITTER"};
+	StateRef<Building> target = {state.get(), "BUILDING_RESCUE_ONE"};
+	auto &buildings = state->cities["CITYMAP_HUMAN"]->buildings;
+	const auto clear = [&buildings]()
+	{
+		for (auto &b : buildings)
+		{
+			b->current_crew.clear();
+		}
+	};
+
+	clear();
+	target->current_crew[spitter] = 98;
+	target->depositAliens(*state, {{spitter, 4}});
+	int spitters = 0;
+	for (auto &b : buildings)
+	{
+		spitters += b->current_crew[spitter];
+	}
+	TEST_CHECK(spitters == 100, "4 spitters joined 98 and made {0}", spitters);
+
+	int landedApart = 0;
+	for (int run = 0; run < 100; run++)
+	{
+		clear();
+		// A Mothership lands 5 eggs, 4 anthropods, 6 skeletoids, 4 spitters and 5 poppers.
+		land(*state, "VEHICLETYPE_ALIEN_MOTHERSHIP", target, false);
+		int neighbours = 0;
+		for (auto &b : buildings)
+		{
+			neighbours += b.id != target.id && b->hasAliens();
+		}
+		landedApart += neighbours > 1;
+	}
+	TEST_CHECK(landedApart > 0, "no landing spreads to two buildings");
+	return true;
+}
+
+// FUN_0003a910 at 0x3ae40 and 0x3b043: a crew that lands on a base attacks it and does not move
+// in. A base with nobody in it is lost at once.
+static bool test_landing_on_a_base()
+{
+	for (bool subvert : {false, true})
+	{
+		auto state = gameWithFleet({}, UFOIncursion::PrimaryMission::Infiltration);
+		TEST_REQUIRE(state, "no game");
+		TEST_REQUIRE(!state->player_bases.empty(), "no base");
+		const auto base = state->player_bases.begin()->second;
+		auto building = base->building;
+		TEST_REQUIRE(!building->currentAgents.empty(), "nobody is at the base");
+		building->current_crew.clear();
+		if (subvert)
+		{
+			land(*state, "VEHICLETYPE_ALIEN_PROBE", building, true);
+			TEST_CHECK(base->knownToAliens && !building->hasAliens(),
+			           "the first Subversion only finds the base");
+		}
+		for (int run = 0; run < 100; run++)
+		{
+			land(*state, "VEHICLETYPE_ALIEN_MOTHERSHIP", building, subvert);
+			TEST_REQUIRE(!building->hasAliens(), "the attackers moved into the base");
+			TEST_REQUIRE(base->knownToAliens == subvert, "the landing exposed the base");
+		}
+		TEST_CHECK(state->player_bases.size() == 1, "a base with agents was lost");
+		building->currentAgents.clear();
+		land(*state, "VEHICLETYPE_ALIEN_MOTHERSHIP", building, subvert);
+		TEST_CHECK(state->player_bases.empty(), "an empty base survived");
+	}
+	return true;
+}
+
+// The base is defended against the crew that landed, not against aliens that already live there.
+static bool test_base_attackers_are_the_landed_crew()
+{
+	auto state = gameWithFleet({}, UFOIncursion::PrimaryMission::Infiltration);
+	TEST_REQUIRE(state, "no game");
+	auto building = state->player_bases.begin()->second->building;
+	const StateRef<AgentType> spitter = {state.get(), "AGENTTYPE_SPITTER"};
+	const StateRef<AgentType> anthropod = {state.get(), "AGENTTYPE_ANTHROPOD"};
+	building->current_crew.clear();
+	building->current_crew[spitter] = 7;
+	const std::map<StateRef<AgentType>, int> crew = {{anthropod, 3}};
+	std::list<StateRef<Agent>> agents;
+	Battle::beginBattle(*state, false, state->getAliens(), agents, &crew, nullptr, nullptr, nullptr,
+	                    building);
+	TEST_REQUIRE((bool)state->current_battle, "no battle");
+	int attackers = 0;
+	for (auto &u : state->current_battle->units)
+	{
+		if (u.second->owner == state->getAliens())
+		{
+			attackers++;
+			TEST_CHECK(u.second->agent->type == anthropod, "{0} attacks", u.second->agent->type.id);
+		}
+	}
+	TEST_CHECK(attackers == 3, "{0} attackers", attackers);
+	TEST_CHECK(building->current_crew[spitter] == 7, "{0} aliens left in the building",
+	           building->current_crew[spitter]);
+	state->current_battle = nullptr;
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -463,5 +585,8 @@ int main(int argc, char **argv)
 	    {"subversion_targets", test_subversion_targets},
 	    {"ruined_buildings", test_ruined_buildings},
 	    {"building_centre", test_building_centre},
+	    {"landed_aliens", test_landed_aliens},
+	    {"landing_on_a_base", test_landing_on_a_base},
+	    {"base_attackers_are_the_landed_crew", test_base_attackers_are_the_landed_crew},
 	});
 }
