@@ -12,13 +12,15 @@ Works:
 - Two outlines follow the original picture: the bare crater `crater/25/rock` is
   a cone with a small mouth, and the pit runs out to the tile's front edges.
 - Legs flown past the bare crater and the pit from side to side are never newly
-  blocked. Legs that end inside the old, wider crater bowl are.
+  blocked. Legs that end low inside the old, wider bowl of that crater are.
+- Checked in the web viewer with fog, with the Enhanced look and on the lava
+  branch (#465).
 
 Left:
 
-- Look at the new cone, the pit and the softer pillar joints in the viewer.
-- Check them with fog, with the Enhanced look and on the lava branch (#465).
-- Make the two labeled sheets and hand over to the lead.
+- Decide whether the cone may fill the old bowl of `crater/25/rock`.
+- Check the models in the native 3D city.
+- Remove the old copies from `stone.glb` when this group merges.
 
 To test, remove the nodes `pillar/*`, `crater/*` and `pit` from `stone.glb` in
 your own checkout first, because the loader rejects duplicate names. Then run the
