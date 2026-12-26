@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <glm/common.hpp>
 #include <iterator>
 #include <map>
 #include <tuple>
@@ -21,7 +22,7 @@ struct GroundGL::State : ExplorerGL
 	int resolution = 1536, samples = 4;
 	GLuint program = 0, caster = 0, shadow = 0, instances = 0, sprites = 0;
 	GLuint flux = 0, backdrop = 0, saved = 0;
-	std::tuple<int, int, double, double, double, double, double, int, bool, bool, int, bool>
+	std::tuple<int, int, double, double, double, double, double, int, bool, bool, int, bool, float>
 	    savedView{};
 	std::tuple<int, bool, bool> shadowKey{-1, false, false};
 
@@ -79,6 +80,30 @@ struct GroundGL::State : ExplorerGL
 		return text;
 	}
 	int profile = 0;
+	GroundRig rig = groundRigs[0];
+	float night = -1;
+	// Light the map for this hour: groundRigs after dark, groundDayRigs by day.
+	void setNight(float now)
+	{
+		if (night == now)
+			return;
+		night = now;
+		const auto &day = groundDayRigs[profile], &dark = groundRigs[profile];
+		rig = dark;
+		rig.night = glm::mix(day.night, dark.night, now);
+		for (auto part : {&GroundRig::sky, &GroundRig::room, &GroundRig::key, &GroundRig::fog,
+		                  &GroundRig::skyColor})
+			for (int i = 0; i < 3; i++)
+				(rig.*part)[i] = glm::mix((day.*part)[i], (dark.*part)[i], now);
+		glUseProgram(composite);
+		glUniform3fv(glGetUniformLocation(composite, "fogColor"), 1, rig.fog);
+		glUniform3fv(glGetUniformLocation(composite, "skyColor"), 1, rig.skyColor);
+		glUseProgram(program);
+		glUniform3fv(glGetUniformLocation(program, "skyLight"), 1, rig.sky);
+		glUniform3fv(glGetUniformLocation(program, "roomLight"), 1, rig.room);
+		glUniform3fv(glGetUniformLocation(program, "keyLight"), 1, rig.key);
+		glUniform1f(glGetUniformLocation(program, "night"), rig.night);
+	}
 
 	GLuint rears = 0, glassFrame = 0, glassDepth[2]{};
 	struct Pane
@@ -423,16 +448,9 @@ struct GroundGL::State : ExplorerGL
 		trackLifts(map, map.instances);
 		int n = std::atoi(map.tileset.c_str());
 		profile = n == 37 ? 1 : n >= 39 && n <= 48 ? 2 : n >= 51 ? 3 : n == 11 || n == 28 ? 0 : 4;
-		const auto &rig = groundRigs[profile];
 		glUniform1i(glGetUniformLocation(composite, "profile"), profile);
-		glUniform3fv(glGetUniformLocation(composite, "fogColor"), 1, rig.fog);
-		glUniform3fv(glGetUniformLocation(composite, "skyColor"), 1, rig.skyColor);
 		glUseProgram(program);
 		glUniform1i(glGetUniformLocation(program, "profile"), profile);
-		glUniform3fv(glGetUniformLocation(program, "skyLight"), 1, rig.sky);
-		glUniform3fv(glGetUniformLocation(program, "roomLight"), 1, rig.room);
-		glUniform3fv(glGetUniformLocation(program, "keyLight"), 1, rig.key);
-		glUniform1f(glGetUniformLocation(program, "night"), rig.night);
 		glUniform1f(glGetUniformLocation(program, "glow"), 1);
 		glUniform1i(glGetUniformLocation(program, "materials"), 5);
 		glUniform1i(glGetUniformLocation(program, "skyDepth"), 6);
@@ -630,7 +648,7 @@ struct GroundGL::State : ExplorerGL
 	// no thicker at its far corner, or the middle of a base would lie in the dark.
 	float haze(const GroundMesh &map, const GroundCamera &c) const
 	{
-		return groundRigs[profile].haze[0] * std::min(1.f, 1400 / front(map, c));
+		return rig.haze[0] * std::min(1.f, 1400 / front(map, c));
 	}
 
 	void compose(const GroundMesh &map, const GroundCamera &c, int cut, bool emit, double pulse)
@@ -649,8 +667,7 @@ struct GroundGL::State : ExplorerGL
 		glUniform1i(glGetUniformLocation(composite, "weather"), c.lit);
 		glUniform1f(glGetUniformLocation(composite, "time"), std::max(0., c.milliseconds) / 1000);
 		glUniform1f(glGetUniformLocation(composite, "front"), front(map, c));
-		glUniform2f(glGetUniformLocation(composite, "fog"), haze(map, c),
-		            groundRigs[profile].haze[1]);
+		glUniform2f(glGetUniformLocation(composite, "fog"), haze(map, c), rig.haze[1]);
 		auto light = glGetUniformLocation(composite, "light");
 		if (c.lit && c.spill && emit)
 		{
@@ -660,7 +677,7 @@ struct GroundGL::State : ExplorerGL
 		}
 		else
 		{
-			auto &bio = groundRigs[profile].bio;
+			auto &bio = rig.bio;
 			double power = c.lit ? .9 : 0.;
 			glUniform3f(light, bio[0] * power, bio[1] * power, bio[2] * power);
 		}
@@ -1185,14 +1202,15 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 #endif
 			relight(map, cells);
 		}
+		setNight(camera.night);
 		glUniform1i(glGetUniformLocation(program, "animated"), 0);
 		emit = beginScene(map, camera);
 #endif
 		bool animate = flux && camera.milliseconds >= 0 &&
 		               (emit || map.visibleEffect(camera, viewport, false));
-		auto pose =
-		    std::make_tuple(w, h, camera.yaw, camera.pitch, camera.zoom, camera.pan.x, camera.pan.y,
-		                    camera.level, camera.solo, camera.walls, cut, camera.spill);
+		auto pose = std::make_tuple(w, h, camera.yaw, camera.pitch, camera.zoom, camera.pan.x,
+		                            camera.pan.y, camera.level, camera.solo, camera.walls, cut,
+		                            camera.spill, camera.night);
 		bool cache = composite ? !camera.mesh && cut < w && camera.lit : animate && !camera.effects;
 		bool reuse = cache && pose == savedView;
 		savedView = cache ? pose : decltype(pose){};
@@ -1278,10 +1296,7 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		}
 #ifdef GROUND_COMPOSITE
 		const auto stage = [&]() -> GroundStage
-		{
-			const auto &rig = groundRigs[profile];
-			return {rig.sky, rig.room, rig.key, rig.fog, camera.lit ? haze(map, camera) : 0};
-		};
+		{ return {rig.sky, rig.room, rig.key, rig.fog, camera.lit ? haze(map, camera) : 0}; };
 #endif
 		double phase = animate ? fmod(camera.milliseconds, 2000.) / 2000. : .28;
 		double pulse = .5 - .5 * cos(phase * 2 * acos(-1.));
