@@ -1167,10 +1167,15 @@ UString introspectGameState(GameState &state, const UString &query)
 			{
 				portal = portal || mission.type == VehicleMission::MissionType::GotoPortal;
 			}
+			Vec3<int> place = veh->position;
+			if (veh->currentBuilding && !veh->currentBuilding->landingPadLocations.empty())
+			{
+				place = *veh->currentBuilding->landingPadLocations.begin();
+			}
 			out += (out.empty() ? "" : "|") +
 			       format("{0}:{1}:flying={2},armed={3},crew={4},shifter={5},pax={6},city={7},"
 			              "transit={8},home={9},id={10},portal={11},row={12},fighters={13},"
-			              "at={14},idle={15}",
+			              "at={14},idle={15},x={16},y={17}",
 			              idx, safeName, flying ? 1 : 0, armed ? 1 : 0, crew,
 			              veh->hasDimensionShifter() ? 1 : 0, pax, veh->city.id,
 			              veh->betweenDimensions ? 1 : 0,
@@ -1179,7 +1184,7 @@ UString introspectGameState(GameState &state, const UString &query)
 			              // Where it is parked, and whether it has orders: a crewed craft parked
 			              // at someone else's building with none is a squad nobody is using.
 			              veh->currentBuilding ? veh->currentBuilding.id : UString("-"),
-			              veh->missions.empty() ? 1 : 0);
+			              veh->missions.empty() ? 1 : 0, place.x, place.y);
 			idx++;
 		}
 		return format("craft={0} interceptors={1} detail={2}", idx, usable,

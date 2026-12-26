@@ -2468,34 +2468,37 @@ void CityView::registerCityViewIntrospection()
 			                  gameState->getPlayer()->balance >= bestPrice ? 1 : 0,
 			                  gameState->player_bases.size(), (int)screen.x, (int)screen.y);
 		    }
-		    // The building closest to all the dimension gates on the map, to park fighters in.
-		    if (gameState && q == "gate_building")
+		    // The building closest to each dimension gate on the map, to park fighters in.
+		    if (gameState && q == "gate_buildings")
 		    {
-			    UString best = "-";
-			    float bestDistance = 0;
-			    for (const auto &ref : gameState->current_city->buildings)
+			    UString posts;
+			    for (const auto &portal : gameState->current_city->portals)
 			    {
-				    const auto bld = ref.getSp();
-				    if (!bld || !bld->isAlive() || bld->landingPadLocations.empty() ||
-				        bld->owner->isRelatedTo(gameState->getPlayer()) ==
-				            Organisation::Relation::Hostile)
+				    UString best;
+				    float bestDistance = 0;
+				    for (const auto &ref : gameState->current_city->buildings)
 				    {
-					    continue;
+					    const auto bld = ref.getSp();
+					    if (!bld || !bld->isAlive() || bld->landingPadLocations.empty() ||
+					        bld->owner->isRelatedTo(gameState->getPlayer()) ==
+					            Organisation::Relation::Hostile)
+					    {
+						    continue;
+					    }
+					    const Vec3<float> pad = *bld->landingPadLocations.begin();
+					    const float distance = glm::length(portal->getPosition() - pad);
+					    if (best.empty() || distance < bestDistance)
+					    {
+						    best = ref.id;
+						    bestDistance = distance;
+					    }
 				    }
-				    const Vec3<float> pad = *bld->landingPadLocations.begin();
-				    float distance = 0;
-				    for (const auto &portal : gameState->current_city->portals)
+				    if (!best.empty())
 				    {
-					    distance += glm::length(portal->getPosition() - pad);
-				    }
-				    if (best == "-" || distance < bestDistance)
-				    {
-					    best = ref.id;
-					    bestDistance = distance;
+					    posts += (posts.empty() ? "" : ",") + best;
 				    }
 			    }
-			    return format("portals={0} building={1}", gameState->current_city->portals.size(),
-			                  best);
+			    return format("buildings={0}", posts.empty() ? UString("-") : posts);
 		    }
 		    if (gameState && q.substr(0, 18) == "centre_on_building")
 		    {
