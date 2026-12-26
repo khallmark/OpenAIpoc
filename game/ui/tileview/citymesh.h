@@ -5,6 +5,7 @@
 #include "library/vec.h"
 #include <array>
 #include <bitset>
+#include <map>
 #include <vector>
 
 namespace OpenApoc
@@ -62,7 +63,17 @@ class CityMesh
 		// +X, -X, +Y, -Y, +Z. There are no downward-facing surfaces in the explorer.
 		int direction, plane, u, v, width, height;
 		int rear = 0, layer = 0;
+		// The side of the GLB model that it is cut from. Only the ground has one.
+		const City3D::Quad *side = nullptr;
 		City3D::Point point(int i) const;
+		// What is drawn, unlike point() for the original voxels. The paint is in the sprite.
+		struct Surface
+		{
+			std::array<City3D::Point, 4> points;
+			std::array<Vec2<float>, 4> uv;
+			float light;
+		};
+		Surface surface() const;
 	};
 	std::vector<Rect<int>> lots;
 	City3D::Scene scene;
@@ -70,6 +81,7 @@ class CityMesh
 	std::vector<int> layout = std::vector<int>(100 * 100 * 10);
 	std::vector<Face> faces;
 	void build();
+	const City3D::Quad *groundSide(int tile, int direction);
 	// Add the surfaces of a cell's own tile that face a neighbour with this tile, or with -1
 	// those within the cell.
 	void expose(int cell, int direction, int neighbour);
@@ -83,6 +95,7 @@ class CityMesh
 	static Colour background(Vec2<int> size, int x, int y);
 
   private:
+	std::map<int, sp<City3D::Model>> grounds;
 	std::vector<Colour> colours;
 	std::array<std::vector<Colour>, 4> mipmaps;
 	void updateTextures(const std::vector<Colour> &palette);
