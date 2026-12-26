@@ -49,6 +49,7 @@ from oa_play import (
     equip_craft,
     verify_battle_capabilities,
     build_facility,
+    select_main_base,
     return_to_city,
     goto_portal,
     raid_alien_building,
@@ -804,6 +805,7 @@ class Victory:
         # flag. A failed placement, a destroyed base, or a resumed save must remain retryable.
         if time.time() - self.last_build > 90.0:
             self.last_build = time.time()
+            select_main_base(self.d, self.d.status())      # gs facilities reads the base shown
             for facility, milestone, label in (
                     ("FACILITYTYPE_ADVANCED_QUANTUM_PHYSICS_LAB", "advanced_physics_lab_built",
                      "advanced quantum physics lab"),
