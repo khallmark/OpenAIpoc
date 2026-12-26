@@ -1604,6 +1604,53 @@ static bool test_ai_does_not_reuse_a_thrown_grenade()
 	return true;
 }
 
+// TACP 0x64698, in hundredths: the unit's own miss (45 here) x0.8 when still, x1.25 on foot, x0.6
+// prone; half the weapon's (20); health lost as a share of the best; 150 for each wound in the arm;
+// 200 when berserk; 1000 with a brainsucker on the head. The root of their squares comes off 100.
+static bool test_what_spoils_a_shot()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	auto gun = mksp<AEquipmentType>();
+	gun->id = "AEQUIPMENTTYPE_TEST_GUN";
+	gun->type = AEquipmentType::Type::Weapon;
+	gun->accuracy = 80;
+	state.agent_equipment[gun->id] = gun;
+	auto unit = makeSturdyUnit(state, battle, state.getPlayer(), findSoldierType(state), 80);
+	unit->agent->unit = {&state, unit->id};
+	unit->agent->modified_stats.accuracy = 55;
+	auto weapon = mksp<AEquipment>();
+	weapon->type = {&state, gun->id};
+	weapon->ownerAgent = unit->agent;
+	weapon->equippedSlotType = EquipmentSlotType::RightHand;
+	auto check = [&](const UString &name, BodyState body, MovementState movement, int want)
+	{
+		const int got = weapon->getAccuracy(body, movement, WeaponAimingMode::Snap);
+		TEST_CHECK(got == want, "{0}: accuracy {1}, want {2}", name, got, want);
+	};
+	const auto standing = BodyState::Standing;
+	const auto still = MovementState::None;
+	check("still", standing, still, 62);
+	check("walking", standing, MovementState::Normal, 42);
+	check("running", standing, MovementState::Running, 42);
+	check("crawling", BodyState::Prone, MovementState::Normal, 71);
+	unit->agent->modified_stats.health = 20;
+	check("hurt", standing, still, 16);
+	unit->agent->modified_stats.health = 80;
+	unit->fatalWounds[BodyPart::RightArm] = 1;
+	check("arm wound", standing, still, -54);
+	unit->fatalWounds[BodyPart::RightArm] = 0;
+	unit->moraleState = MoraleState::Berserk;
+	check("berserk", standing, still, -103);
+	unit->moraleState = MoraleState::Normal;
+	auto sucker = makeUnit(state, battle, state.getAliens(), {&state, "AGENTTYPE_BRAINSUCKER"});
+	unit->brainSucker = {&state, sucker->id};
+	check("brainsucker", standing, still, -900);
+	state.agent_equipment.erase(gun->id);
+	state.current_battle = nullptr;
+	return true;
+}
+
 // TACP 0x76EC8: a cloaking field works in either hand, whatever the unit does. 0x64960: it adds
 // 2000 / (2 x tiles + 3) to the spread of shots at the unit, 87 thousandths at 10 tiles.
 static bool test_cloaking_field()
@@ -1698,6 +1745,7 @@ int main(int argc, char **argv)
 	    {"older_saves_get_real_turrets", test_older_saves_get_real_turrets},
 	    {"reinforcement_items_can_be_drawn", test_reinforcement_items_can_be_drawn},
 	    {"ai_does_not_reuse_a_thrown_grenade", test_ai_does_not_reuse_a_thrown_grenade},
+	    {"what_spoils_a_shot", test_what_spoils_a_shot},
 	    {"cloaking_field", test_cloaking_field},
 	});
 	// The synthetic battles carry no mission location; ~GameState() would exit them.
