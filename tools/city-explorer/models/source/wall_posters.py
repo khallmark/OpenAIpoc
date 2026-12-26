@@ -5,8 +5,8 @@ sheets, so the models are open at the back; each half is closed where they meet.
 
 One is a film poster in a raised frame. Three printings share its mesh: fresh,
 faded, and one that has lost its blue. The other is a wall under layers of torn
-paper, thin sheets that lift from it only where they curl. It has a second set of
-colors for left walls, which the sprites draw in shade."""
+paper, thin sheets that lift from it only where they curl. The sprites draw left
+walls in shade, so the fresh frame and the torn paper have darker colors for them."""
 
 from functools import partial
 
@@ -114,13 +114,19 @@ def look_up(n, img):
     return n.new("TexImage", {"Vector": where}, image=img, extension="EXTEND").outputs[0]
 
 
+FRESH = dict(night=0x2C2A26, foot=0x1C1613, haze=0x5C4630, beam=0xBE8A52, ray=0xE7CF5D,
+             title=0xCB1C0C, bar=0xC81E10, blue=0x4D8ADB, edge=0x2C5596, green=0x349251, shade=0x145026, light=0x74CDB4)
+RIGHT = dict(frame=0x4A7A68, vary=0x3C5A50, wear=0x6E9E8C, bold=0.06)
 INKS = {
-    "fresh": dict(frame=0x4C6C60, night=0x2C2A26, foot=0x1C1613, haze=0x5C4630, beam=0xBE8A52, ray=0xE7CF5D,
-                  title=0xCB1C0C, bar=0xC81E10, blue=0x4D8ADB, edge=0x2C5596, green=0x349251, shade=0x145026, light=0x74CDB4),
-    "faded": dict(frame=0x4C6C60, night=0x34322C, foot=0x1E2016, haze=0x5C4A34, beam=0xBC8A4C, ray=0xD8C262,
-                  title=0xA4521E, bar=0x924134, blue=0x5470E4, edge=0x3E58A8, green=0x4C9A42, shade=0x24521E, light=0xA6C480),
-    "greyed": dict(frame=0x5A5A58, night=0x2C2E26, foot=0x1E2018, haze=0x5C4A34, beam=0xB47C40, ray=0xC09A4C,
+    # The sprites draw left walls in shade, frames most of all.
+    "shaded": FRESH | dict(frame=0x1E2525, vary=0x181D1D, wear=0x2C3433, shine=(0.85, 0)),
+    "greyed": dict(frame=0x232122, vary=0x1C1A1B, wear=0x322F2F, shine=(0.85, 0), night=0x2C2E26, foot=0x1E2018, haze=0x5C4A34, beam=0xB47C40, ray=0xC09A4C,
                    title=0x9C4428, bar=0x842A1E, blue=0x8E9296, edge=0x5C6064, green=0x4C9A42, shade=0x24521E, light=0xA6C480),
+    # On right walls the first words are dark on a bright yellow beam.
+    "fresh": FRESH | RIGHT | dict(haze=0xC48A40, beam=0xFFD67C, ray=0xFFF29A, word=0x74401E, drop=0xC88C40, title=0xF83C1C, bar=0xFF4420, under=0xB42C18,
+                                  blue=0x7CC4FF, edge=0x5C9CFF, green=0x4AF094, shade=0x249850, light=0x9CF4DC),
+    "faded": RIGHT | dict(wash=0.45, night=0x3C382E, foot=0x24261A, haze=0xB08048, beam=0xFFC878, ray=0xFFF096, word=0xB0602C, drop=0xD09850, title=0xE8803C,
+                          bar=0xF47C50, under=0x94442C, blue=0x88B0FF, edge=0x6C94FF, green=0x7CFC68, shade=0x429C3A, light=0xDCF4A4),
 }
 
 
@@ -137,10 +143,10 @@ def film(ink):
         far, t = p.near([a, b])
         p.lay((1 - far / 0.75) * np.sqrt(np.clip(np.sin(np.pi * t), 0, 1)), ink["ray"])
     dark = 0x1A1412
-    p.write("IT CAME", 6.6, 23.2, 12.25, 14.4, 0.42, [(dark, 0.08, (0.4, -0.2)), (ink["title"], 0, (0, 0))])
+    p.write("IT CAME", 6.6, 23.2, 12.25, 14.4, 0.42, [(ink.get("drop", dark), 0.08, (0.4, -0.2)), (ink.get("word", ink["title"]), 0, (0, 0))])
     p.write("FROM", 27.6, 39.2, 12.25, 14.4, 0.44, [(dark, 0.08, (0.4, -0.2)), (ink["title"], 0, (0, 0))])
     p.limb([(24.9, 11.4), (25.3, 15.2)], 0.3, 0.5, 0xF2E2B4, soft=0.5)
-    p.write("OUTER", 9, 23.4, 7.9, 10.4, 0.5, [(dark, 0.05, (0.3, -0.2)), (ink["bar"], 0, (0, 0))], gap=0.95)
+    p.write("OUTER", 9, 23.4, 7.9, 10.4, 0.5 + ink.get("bold", 0), [(ink.get("under", dark), 0.05, (0.3, -0.2)), (ink["bar"], 0, (0, 0))], gap=0.95)
     p.write("SPACE", 7.8, 32.2, 1.7, 6.7, 0.78, [(dark, 0.14, (0.35, -0.25)), (ink["edge"], 0.08, (0, 0)), (ink["blue"], -0.12, (-0.08, 0.06))], gap=1.3)
 
     # A creature reaches over the letters, and the head of another rises beside it.
@@ -211,19 +217,20 @@ def poster(name, inks):
     def build():
         ink = INKS[inks]
         img = film(ink).image(name)
-        worn = inks != "fresh"
+        worn = inks in ("faded", "greyed")
+        wash = ink.get("wash", 1)
 
         def printed(n, c, r):
             got = look_up(n, img)
             buckle = n.noise(0.22, 2)
             if worn:
                 # Weather has washed the ink out in patches and streaks.
-                got = n.mix(n.math("MULTIPLY", n.ramp(n.noise(0.35, 5), 0.42, 0.72), 0.3), got, rgb(0x6A6252))
-                got = n.mix(n.math("MULTIPLY", n.ramp(n.noise(1, 4, n.scaled((1, 1.5, 0.16))), 0.5, 0.75), 0.4), got, rgb(0x2A2A20))
+                got = n.mix(n.math("MULTIPLY", n.ramp(n.noise(0.35, 5), 0.42, 0.72), 0.3 * wash), got, rgb(0x6A6252))
+                got = n.mix(n.math("MULTIPLY", n.ramp(n.noise(1, 4, n.scaled((1, 1.5, 0.16))), 0.5, 0.75), 0.4 * wash), got, rgb(0x2A2A20))
             return got, n.math("ADD", r, n.math("MULTIPLY", n.math("SUBTRACT", n.noise(0.6, 3), 0.5), 0.15)), (buckle, 0.5)
 
         sheet = material(f"{name}.print.paint", ink["night"], 0.62 if worn else 0.42, bevel=0, custom=printed).name
-        rail = material(f"{name}.frame.plate", ink["frame"], 0.5, 0.25, vary=(0x3C4C48, 0.9, 0.5), wear=(0x8AA096, 0.55 if worn else 0.35),
+        rail = material(f"{name}.frame.plate", ink["frame"], *ink.get("shine", (0.5, 0.25)), vary=(ink["vary"], 0.9, 0.5), wear=(ink["wear"], 0.55 if worn else 0.35),
                         grime=(0x1E2220, 0.7 if worn else 0.45), bevel=0.12, scratch=0.25).name
         m = wide(name)
         u, top, foot = RAIL
@@ -315,7 +322,7 @@ def residue():
 
 
 # How far each layer of the torn paper sinks into shade on a left wall.
-SHADE = {"board": 0.1, "white": 0.72, "lilac": 0.3, "brown": 0.4}
+SHADE = {"board": 0.2, "white": 0.78, "lilac": 0.45, "brown": 0.4}
 
 
 def bills(name, shade={}):
@@ -393,9 +400,10 @@ def bills(name, shade={}):
 FILM = ["the title: only SPACE can be read on the wall", "the creatures' faces and hands", "open back"]
 BILLS = ["what the paper once showed", "how far the sheets curl", "open back"]
 MODELS = {
-    "wall-poster-film": prop(poster("wall-poster-film", "fresh"), ["12L29", "12L30", "12R52", "12R53"], FILM),
+    "wall-poster-film": prop(poster("wall-poster-film", "fresh"), ["12R52", "12R53"], FILM),
+    "wall-poster-film-shaded": prop(poster("wall-poster-film-shaded", "shaded"), ["12L29", "12L30"], FILM),
     "wall-poster-film-faded": prop(poster("wall-poster-film-faded", "faded"), ["28R3", "28R4"], FILM),
     "wall-poster-film-greyed": prop(poster("wall-poster-film-greyed", "greyed"), ["28L2", "28L4"], FILM),
     "wall-poster-bills": prop(partial(bills, "wall-poster-bills"), ["28R1", "28R2"], BILLS),
-    "wall-poster-bills-shaded": prop(partial(bills, "wall-poster-bills-shaded", SHADE), ["28L1"], BILLS),
+    "wall-poster-bills-shaded": prop(partial(bills, "wall-poster-bills-shaded", SHADE), ["28L1", "28L3"], BILLS),
 }

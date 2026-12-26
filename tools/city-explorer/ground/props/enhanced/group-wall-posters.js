@@ -6,16 +6,16 @@ const half=(tag,model,right)=>({model,cells:{[tag]:[0,0,0]},tile:[0,0,0],
 const pair=(model,...pairs)=>pairs.flatMap(([left,right])=>[half(left,model,false),half(right,model,true)]);
 
 export default {
-    runs:{12:'90:12L29-30 183:12R52-53',28:'93:28L1-2 96:28L4 175:28R1-4'},
+    runs:{12:'90:12L29-30 183:12R52-53',28:'93:28L1-4 175:28R1-4'},
     kinds:[
         {name:'Film poster',placed:116,wall:true,hangs:true,copies:[
-            ...pair('wall-poster-film',['12L29','12L30'],['12R53','12R52']),
+            ...pair('wall-poster-film-shaded',['12L29','12L30']),...pair('wall-poster-film',['12R53','12R52']),
             ...pair('wall-poster-film-faded',['28R4','28R3']),
             ...pair('wall-poster-film-greyed',['28L2','28L4'])
         ]},
-        // 28L1 shows the same half as 28R2, in shade. Its other half, 28L3, still has only its paint.
-        {name:'Torn paper wall',placed:23,wall:true,hangs:true,copies:[
-            ...pair('wall-poster-bills',['28R1','28R2']),half('28L1','wall-poster-bills-shaded',true)
+        // The left walls show the same paper in shade.
+        {name:'Torn paper wall',placed:30,wall:true,hangs:true,copies:[
+            ...pair('wall-poster-bills',['28R1','28R2']),...pair('wall-poster-bills-shaded',['28L3','28L1'])
         ]}
     ],
 };
