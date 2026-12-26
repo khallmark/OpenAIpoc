@@ -2386,7 +2386,7 @@ void BattleView::update()
 	// Store screen center for serialisation
 	battle.battleViewScreenCenter = centerPos;
 
-	if (battle.missionEndTimer > TICKS_END_MISSION)
+	if (battle.missionEndTimer > TICKS_END_MISSION && !Tour::running())
 	{
 		UString message;
 		if (battle.playerWon || battle.buildingDisabled)
