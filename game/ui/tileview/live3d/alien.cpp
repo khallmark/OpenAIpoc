@@ -189,20 +189,8 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 		    skin.low[across] > corner[across] + 32 || skin.high[across] < corner[across] ||
 		    skin.low[up] > corner[up] + rows || skin.high[up] < corner[up])
 			continue;
-		// How far the skin reaches on each line through these corners, either way.
-		std::array<Vec2<double>, 33> row, column;
-		row.fill({INFINITY, -INFINITY});
-		column.fill({INFINITY, -INFINITY});
-		const auto mark = [](auto &lines, int count, Vec2<double> a, Vec2<double> b)
-		{
-			if (a.y > b.y)
-				std::swap(a, b);
-			for (int i = std::max(0, int(std::ceil(a.y))); i <= count && i < b.y; i++)
-			{
-				const double at = a.x + (b.x - a.x) * (i - a.y) / (b.y - a.y);
-				lines[i] = {std::min(lines[i].x, at), std::max(lines[i].y, at)};
-			}
-		};
+		// How often the outline of the skin at the cut goes around each corner.
+		std::array<std::array<double, 33>, 33> turns{};
 		for (const auto &quad : skin.item->model->quads)
 		{
 			std::array<City3D::Point, 4> p;
@@ -210,27 +198,32 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 				p[i] = skin.item->world(quad.points[i]) - corner;
 			for (int j : {1, 2})
 			{
-				std::array<Vec2<double>, 3> cuts;
-				int found = 0;
+				std::array<City3D::Point, 2> ends;
+				bool crosses = false;
 				for (auto [a, b] : {std::pair{0, j}, {j, j + 1}, {j + 1, 0}})
 				{
 					const double from = p[a][axis] + corner[axis] - plane,
 					             to = p[b][axis] + corner[axis] - plane;
 					if ((from < 0) == (to < 0))
 						continue;
-					const auto at = p[a] + (p[b] - p[a]) * (from / (from - to));
-					cuts[found++] = {at[across], at[up]};
+					ends[from < 0] = p[a] + (p[b] - p[a]) * (from / (from - to));
+					crosses = true;
 				}
-				if (found < 2)
+				if (!crosses)
 					continue;
-				mark(row, rows, cuts[0], cuts[1]);
-				mark(column, 32, {cuts[0].y, cuts[0].x}, {cuts[1].y, cuts[1].x});
+				for (int v = 0; v <= rows; v++)
+					for (int u = 0; u <= 32; u++)
+					{
+						const double x = ends[0][across] - u, y = ends[0][up] - v,
+						             z = ends[1][across] - u, w = ends[1][up] - v;
+						turns[v][u] += std::atan2(x * w - y * z, x * z + y * w);
+					}
 			}
 		}
-		// Skin on three sides will do, because some shapes are open somewhere.
+		// Less than half a turn is outside, even where the skin has a gap.
 		for (int v = 0; v <= rows; v++)
 			for (int u = 0; u <= 32; u++)
-				if ((row[v].x <= u) + (row[v].y >= u) + (column[u].x <= v) + (column[u].y >= v) > 2)
+				if (std::abs(turns[v][u]) > .9 * M_PI)
 					inside[v].set(u);
 	}
 	std::bitset<1024> squares;
