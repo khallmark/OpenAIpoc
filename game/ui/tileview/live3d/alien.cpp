@@ -9,6 +9,7 @@
 #include <climits>
 #include <cmath>
 #include <fstream>
+#include <glm/glm.hpp>
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
