@@ -54,8 +54,8 @@ def on(u, v, z=0):
 
 
 def speckle(tile, points):
-    """The sprite's own texels for a face that the classic camera sees. The face takes
-    those it covers, or the nearest patch without a hole."""
+    """The sprite's own texels for a face. It takes those it covers in the classic view,
+    or the nearest patch without a hole."""
     uv = [(32 + p.x - p.y, 32 + (p.x + p.y) / 2 - p.z) for p in points]
     (l, r), (t, b) = ((min(a), max(a)) for a in zip(*uv))
 
@@ -228,7 +228,8 @@ class Heap:
                 continue
             wall = .915 - .07 * n.x + .07 * n.y
             light = round(wall + (1.02 - wall) * n.z if n.z > 0 else wall + .1 * n.z, 3)
-            if own is not None and n.x + n.y + n.z > .05:
+            # The back of a piece repeats its front. Texels would streak on a face seen edge-on.
+            if own is not None and n.z > -.5 and abs(n.x + n.y + n.z) > .3:
                 ink = speckle(self.tile, points)
                 light = round((1 + light) / 2, 3)  # The sprite is shaded already
             for i in range(1, len(points) - 1, 2):
