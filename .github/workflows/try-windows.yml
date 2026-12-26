@@ -20,7 +20,7 @@ jobs:
       - uses: msys2/setup-msys2@44f5200f40cc9c28b5d3fdc83540783f92d61f5e # v2
         with:
           msystem: UCRT64
-          install: mingw-w64-ucrt-x86_64-mesa xz
+          install: mingw-w64-ucrt-x86_64-mesa mingw-w64-ucrt-x86_64-gdb xz
       - name: Unpack the download
         shell: bash
         run: |
@@ -35,7 +35,26 @@ jobs:
           cp cd.iso pkg/OpenApoc-Windows/data/cd.iso
           out=pkg/OpenApoc-Windows
           cp /ucrt64/bin/opengl32.dll "$out/"
-          ldd /ucrt64/bin/opengl32.dll | awk '$3 ~ /^\/ucrt64/ {print $3}' | sort -u | xargs -I{} cp {} "$out/"
+          { echo opengl32.dll; ldd /ucrt64/bin/opengl32.dll | awk '$3 ~ /^\/ucrt64/ {print $3}' | sort -u | while read f; do b=$(basename $f); [ -e "$out/$b" ] || { cp $f "$out/"; echo $b; }; done; } > pkg/mesa.txt
+          cat pkg/mesa.txt
+      - name: Find out why the game quits
+        shell: msys2 {0}
+        run: |
+          mkdir -p diag; cd pkg/OpenApoc-Windows
+          args="--Framework.Data=data --Framework.CD=data/cd.iso --Game.SkipIntro=1 --Config.Save=0 --Config.Read=0 --Logger.dialogLevel=0 --Logger.FileLevel=4 --Framework.AudioBackends=null --Framework.Harness.Enable=1 --Framework.Harness.Port=17900"
+          try() { # NAME: runs the game for 60 s and notes how it ends
+            timeout 60 ./OpenApoc.exe $args > ../../diag/$1.log 2>&1; echo "RESULT $1 exit=$? (124 means it was still running)"; tail -25 ../../diag/$1.log
+          }
+          mkdir ../mesa; for f in $(cat ../mesa.txt); do mv $f ../mesa/; done
+          try untouched
+          cp ../mesa/* .
+          try mesa
+          GALLIUM_DRIVER=llvmpipe try mesa-cpu
+          for v in "" llvmpipe; do
+            echo "== gdb GALLIUM_DRIVER=$v"
+            GALLIUM_DRIVER=$v timeout 90 gdb -batch -ex 'set breakpoint pending on' -ex 'break ExitProcess' -ex 'break RtlExitUserProcess' -ex run -ex 'bt 40' -ex 'info threads' --args ./OpenApoc.exe $args > ../../diag/gdb-${v:-default}.log 2>&1 || true
+            tail -60 ../../diag/gdb-${v:-default}.log
+          done
       - name: Prepare 3D battles as a player does
         shell: cmd
         run: |
@@ -45,7 +64,7 @@ jobs:
       - name: Play
         shell: bash
         run: |
-          here="$(pwd -W)"; export REPO="$here" PKG="$here/pkg/OpenApoc-Windows" OA_TARGET_FPS=30; bad=0
+          export GALLIUM_DRIVER=llvmpipe; here="$(pwd -W)"; export REPO="$here" PKG="$here/pkg/OpenApoc-Windows" OA_TARGET_FPS=30; bad=0
           for m in classic live3d; do
             python tools/try_play.py $m out/$m > $m.log 2>&1 || bad=1
             cat $m.log
@@ -60,3 +79,4 @@ jobs:
             out/**/*.png
             out/**/*.log
             *.log
+            diag/*.log
