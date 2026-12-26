@@ -70,7 +70,10 @@ sp<Model> authored(const std::string &name, const Pictures &pictures)
 				return {part.ink + .5f, atlasHeight - .5f};
 			std::array<float, 2> place;
 			read(part.places + vertex * 8, place);
-			return pictures.at(part.picture)(place[0] * 256., place[1] * 256.);
+			const auto picture = pictures.find(part.picture);
+			if (picture == pictures.end())
+				throw std::out_of_range(name + " needs the picture " + part.picture);
+			return picture->second(place[0] * 256., place[1] * 256.);
 		};
 		std::vector<uint16_t> indices(part.count);
 		std::memcpy(indices.data(), part.file + part.indices, part.count * 2);
