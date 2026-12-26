@@ -3,6 +3,7 @@
 #include "framework/framework.h"
 #include "framework/mods.h"
 #include "framework/options.h"
+#include "framework/sound.h"
 #include "game/state/gamestate.h"
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/savemanager.h"
