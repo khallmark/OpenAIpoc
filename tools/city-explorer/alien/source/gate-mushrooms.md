@@ -6,7 +6,7 @@
 
 - The gate has 23,584 triangles, the cap 992 and the stems 480 to 560. The GLB is 1.17 MB with one 1024×512 texture. The scene grows by 256 rows of shared paint and 0.46 MB.
 - The caps stand about 8 map units higher than the old models, where the sprites draw them, on a longer neck. The cap's top is at 20.6 instead of 14.2. The gaps between cap, stems and ground are at most 0.01.
-- The gate's fingers follow the sprite: a thin spire with a separate, stouter finger in front of it, and an open tube with a raw pink mouth behind. A floor 2.6 units down closes the tube. The spire ends 2.6 units lower than the old one.
+- The gate's fingers follow the sprite: a thin spire with a separate, stouter finger in front of it, and an open tube with a raw pink mouth behind. A floor 2.6 units down closes the tube. Its foot ends at least 0.5 units inside the head all round. The spire ends 2.6 units lower than the old one.
 - A low mossy web around its foot spreads up to 8.4 units past the old one, as in the sprite.
 - The hide is the sprite's yellow-green. The UFOpaedia picture has the same hue with darker olive shadows.
 
