@@ -941,16 +941,21 @@ def test_endgame_defaults_and_manufacture_preference_reach_current_helpers():
 
 def test_crossing_gene_delays_departure_and_allows_survivors_home():
     from test_oa_victory_path import portal_driver
-    for minimum, should_cross in ((1, True), (4, False)):
+    # The gene sets the crew of the first visit. A raid always waits for a full squad.
+    for raidable, crew, minimum, should_cross in (
+            ("0", 2, 1, True), ("0", 2, 4, False), ("1", 13, 1, False), ("1", 14, 1, True)):
         with TemporaryDirectory() as tmp, patch.object(oa_victory, "goto_portal", return_value=True) as go, \
                 patch.object(oa_victory, "crew_transport", return_value=0), \
+                patch.object(oa_victory, "fit_passenger_modules") as fit, \
                 patch.object(oa_victory, "set_speed"):
-            detail = "0:Bio:flying=1,shifter=1,crew=2,city=CITYMAP_HUMAN,transit=0"
+            detail = f"0:Bio:flying=1,shifter=1,crew={crew},city=CITYMAP_HUMAN,transit=0"
             data = base_data(interceptors={"detail": detail},
-                             alien_buildings={"current_city": "CITYMAP_HUMAN", "raidable": "1"})
+                             alien_buildings={"current_city": "CITYMAP_HUMAN", "raidable": raidable})
+            data["topic RESEARCH_THE_ALIEN_DIMENSION"] = {"deps_satisfied": "0", "complete": "0"}
             v = make_victory(tmp, {"cross_min_crew": minimum}, data)
             assert v.dimension_turn() == should_cross
             assert go.called == should_cross
+            assert fit.called == (raidable == "1")
     d = portal_driver("0:Bio:flying=1,shifter=1,crew=2,city=CITYMAP_HUMAN")
     d.strategy = Strategy({"cross_min_crew": 4})
     assert not oa_play.select_gate_craft(d, "CITYMAP_HUMAN")
