@@ -601,8 +601,9 @@ class Victory:
         # One soldier is enough for the first visit, which only unlocks research. A raid needs a
         # squad, and a new gate craft has to be given seats for one.
         raiding = int(alien.get("raidable", "0") or 0) > 0
-        seats = max(fit_passenger_modules(self.d, f.get("id", ""), RAID_SEATS) for f in gate) if raiding else 0
-        minimum = min(RAID_CREW, seats) if raiding else self.strategy["cross_min_crew"]
+        minimum = max(self.strategy["cross_min_crew"], RAID_CREW if raiding else 0)
+        for craft in gate if raiding else []:
+            fit_passenger_modules(self.d, craft.get("id", ""), RAID_SEATS)
         ready = [f for f in squad if int(f.get("crew", "0")) >= minimum]
         if not ready and time.time() - self.last_crew > CREW_COOLDOWN_S:
             self.last_crew = time.time()
