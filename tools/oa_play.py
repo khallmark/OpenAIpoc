@@ -2146,6 +2146,15 @@ def squad_wanted(d: Driver, building_id: str) -> int:
     return MIN_SQUAD if building_id in d.base_threats else driver_strategy(d)["min_squad"]
 
 
+def disarm_order(d: Driver) -> None:
+    """Cancel an armed city order, so the next click on a building means that building.
+
+    An attack order that found no target stays armed, and every later click then looks for a
+    vehicle to attack instead of opening a building or giving it as a destination.
+    """
+    d.h.send("control BUTTON_CLOSE click")
+
+
 def send_raid_squad(d: Driver, building_id: str, where: str) -> str:
     """Fly a crewed transport to a building; the raid itself runs once the squad has landed.
 
@@ -2185,6 +2194,7 @@ def send_raid_squad(d: Driver, building_id: str, where: str) -> str:
         return "bad-coords"
     # [Shift]+[Alt]+right-click a building orders the selected craft there
     # (CityView::handleClickedBuilding); a plain right-click would open its screen instead.
+    disarm_order(d)
     d.h.send("keydown Left Shift")
     d.h.send("keydown Left Alt")
     try:
@@ -2315,6 +2325,7 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
     # coordinates, and record which source the coordinates came from. That turns a silent miss
     # into a diagnosable one, and costs one extra click when the first genuinely missed.
     def open_building_screen() -> bool:
+        disarm_order(d)
         d.h.ok(f"click {bx} {by} right")
         deadline = time.time() + 3.0
         while time.time() < deadline and d.status().stage == "CityView":
@@ -2470,6 +2481,7 @@ def raid_alien_building(d: Driver) -> str | BattleResult:
         if target.get("centred") != "1":
             return "nothing-raidable"
         bx, by = (int(v) for v in target["at"].split(",")[:2])
+    disarm_order(d)
     d.h.ok(f"click {bx} {by} right")
     time.sleep(1.2)
 
@@ -2712,6 +2724,7 @@ def goto_portal(d: Driver, destination: str = "CITYMAP_ALIEN") -> bool:
         return False
     time.sleep(0.5)
     px, py = (int(v) for v in info["at"].split(",")[:2])
+    disarm_order(d)
     d.h.ok(f"click {px} {py} right")
     label = "crewed gate craft" if require_crew else "gate craft"
     d.say(f"  [portal] {label} ordered toward {destination}; waiting for city view")
@@ -3313,7 +3326,7 @@ def intercept_ufos(d: Driver) -> int:
     # attack order at a screen corner where the click hit nothing.
     if d.h.gs("centre_on_ufo").get("centred") != "1":
         d.say("  [intercept] no UFO on the city map")
-        d.escape_key()
+        disarm_order(d)
         return 0
     time.sleep(0.5)
     w, h = d.h.display_size()
@@ -3326,7 +3339,7 @@ def intercept_ufos(d: Driver) -> int:
         live = [min(live, key=lambda p: (p[0] - w // 2) ** 2 + (p[1] - h // 2) ** 2)]
     if not live:
         d.say("  [intercept] UFO centred but not resolvable on screen")
-        d.escape_key()
+        disarm_order(d)
         return 0
 
     ux, uy = live[0]
@@ -4370,6 +4383,7 @@ def equip_craft(d: Driver) -> str:
         bx, by = (int(v) for v in at.split(",")[:2])
     except ValueError:
         return "bad-base-coords"
+    disarm_order(d)
     d.h.ok(f"click {bx} {by} right")
     time.sleep(0.9)
     if d.status().stage != "BuildingScreen":
@@ -5287,6 +5301,7 @@ def crew_transport(d: Driver, garrison: int | None = None) -> int:
     if at.get("centred") != "1":
         return 0
     bx, by = (int(v) for v in at["at"].split(",")[:2])
+    disarm_order(d)
     d.h.ok(f"click {bx} {by} right")
     time.sleep(1.2)
     if d.status().stage != "BuildingScreen":
