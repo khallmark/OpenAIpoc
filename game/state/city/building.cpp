@@ -935,7 +935,11 @@ void Building::alienGrowth(GameState &state)
 	detected = detected && hasAliens();
 }
 
-Vec2<int> Building::boundsCenter(const Rect<int> &bounds) { return (bounds.p0 + bounds.p1) / 2; }
+Vec2<int> Building::boundsCenter(const Rect<int> &bounds)
+{
+	// The original halves inclusive bounds; p1 is exclusive here.
+	return (bounds.p0 + bounds.p1 - Vec2<int>{1, 1}) / 2;
+}
 
 std::vector<int> Building::rankNearbyIntact(const std::vector<Rect<int>> &bounds,
                                             const std::vector<bool> &intact, Vec2<int> origin,
@@ -982,7 +986,7 @@ StateRef<Building> Building::pickNearbyIntact(GameState &state, City &city, Vec2
 		}
 		refs.push_back(building);
 		bounds.push_back(building->bounds);
-		intact.push_back(building->isAlive());
+		intact.push_back(!building->isRuined());
 	}
 	const auto ranked = rankNearbyIntact(bounds, intact, origin);
 	if (ranked.empty())
@@ -1156,6 +1160,12 @@ void Building::buildingPartChange(GameState &state, Vec3<int> part, bool intact)
 				agent->die(state, true);
 			}
 		}
+		if (isRuined())
+		{
+			// FUN_00070acc clears the crew of every ruin it meets.
+			current_crew.clear();
+			detected = false;
+		}
 		if (!isAlive())
 		{
 			if (base)
@@ -1217,5 +1227,30 @@ bool Building::occupied() const
 }
 
 bool Building::isAlive() const { return countActiveTiles() > 0; }
+
+bool Building::isRuined() const
+{
+	// UFO2P FUN_00070acc: only general tiles count, and damaged ones count at their own value.
+	if (!city || !city->map)
+	{
+		return false;
+	}
+	int value = 0;
+	for (int z = 0; z < city->size.z; z++)
+	{
+		for (int y = bounds.p0.y; y < bounds.p1.y; y++)
+		{
+			for (int x = bounds.p0.x; x < bounds.p1.x; x++)
+			{
+				const auto &scenery = city->map->getTile(x, y, z)->presentScenery;
+				if (scenery && scenery->type->tile_type == SceneryTileType::TileType::General)
+				{
+					value += scenery->type->value;
+				}
+			}
+		}
+	}
+	return value * 10 < originalValue;
+}
 
 } // namespace OpenApoc

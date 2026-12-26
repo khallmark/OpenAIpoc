@@ -124,6 +124,26 @@ void City::initCity(GameState &state)
 		}
 	}
 
+	for (auto &b : this->buildings)
+	{
+		b->originalValue = 0;
+	}
+	for (auto &tile : initial_tiles)
+	{
+		if (tile.second->tile_type != SceneryTileType::TileType::General || tile.second->value == 0)
+		{
+			continue;
+		}
+		for (auto &b : this->buildings)
+		{
+			if (b->bounds.within(Vec2<int>{tile.first.x, tile.first.y}))
+			{
+				b->originalValue += tile.second->value;
+				break;
+			}
+		}
+	}
+
 	int subtotalIncome = 0;
 	for (auto &b : this->buildings)
 	{

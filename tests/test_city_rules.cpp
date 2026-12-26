@@ -2129,7 +2129,7 @@ static bool test_subversion_prefers_one_known_base()
 			{
 				targetedKnownBase++;
 			}
-			else if (!mission.targetBuilding)
+			else if (mission.targetBuilding)
 			{
 				fallbackTargets++;
 			}
@@ -2155,14 +2155,14 @@ static bool test_nearby_intact_buildings()
 {
 	// FUN_0006f5e4: first 15 intact buildings in building order within a +-14 box.
 	const std::vector<Rect<int>> bounds = {
-	    {{0, 0}, {2, 2}},   // center 1,1
-	    {{10, 0}, {12, 2}}, // center 11,1  dist 10
-	    {{20, 0}, {22, 2}}, // center 21,1  dist 20 — out of range
-	    {{4, 0}, {6, 2}},   // center 5,1   dist 4
-	    {{8, 0}, {10, 2}},  // center 9,1   dist 8
+	    {{0, 0}, {2, 2}},   // center 0,0
+	    {{10, 0}, {12, 2}}, // center 10,0  dist 10
+	    {{20, 0}, {22, 2}}, // center 20,0  dist 20 — out of range
+	    {{4, 0}, {6, 2}},   // center 4,0   dist 4
+	    {{8, 0}, {10, 2}},  // center 8,0   dist 8
 	};
 	const std::vector<bool> intact = {true, true, true, false, true};
-	const auto origin = Vec2<int>{1, 1};
+	const auto origin = Building::boundsCenter(bounds[0]);
 	const auto ranked = Building::rankNearbyIntact(bounds, intact, origin);
 	TEST_REQUIRE(ranked.size() == 2, "ranked size {0}", ranked.size());
 	TEST_REQUIRE(ranked[0] == 1, "first in building order should be index 1, got {0}", ranked[0]);

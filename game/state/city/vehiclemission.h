@@ -19,6 +19,8 @@ static const int DIMENSION_GATE_DELAY = TICKS_PER_SECOND / 2;
 static const int FOLLOW_BOUNDS_XY = 4;
 static const int FOLLOW_BOUNDS_Z = 1;
 static const int TARGET_BUILDING_DISTANCE_LIMIT = 30;
+// The extractor pads the original 100x100 city map with this many tiles on every side.
+static const int CITY_BORDER = 20;
 static const float FOLLOW_RANGE =
     sqrtf(2 * FOLLOW_BOUNDS_XY * FOLLOW_BOUNDS_XY + FOLLOW_BOUNDS_Z * FOLLOW_BOUNDS_Z);
 
@@ -295,7 +297,9 @@ class VehicleMission
 	// UFO2P FUN_0003b724 @ VA 0x3B724 / file 0x2B723: zone_mode + scatter → tile XY.
 	static Vec2<int> computeIncursionSpawnXY(GameState &state, int baseX, int baseY, int zoneMode,
 	                                         int scatter, bool alienCity = false);
-	void takeIncursionSpawnPosition(GameState &state, Vehicle &v, int zoneMode, int scatter);
+	// Queues that many scattered moves, each one starting from the last. `from` is a city tile.
+	static void wander(GameState &state, Vehicle &v, Vec2<int> from, int zoneMode, int scatter,
+	                   int legs);
 	static bool canRecoverVehicle(const GameState &state, const Vehicle &v, const Vehicle &target);
 
 	// Methods to create new missions
@@ -327,8 +331,7 @@ class VehicleMission
 	                                   StateRef<Building> target = nullptr);
 	static VehicleMission snooze(GameState &state, Vehicle &v, unsigned int ticks);
 	static VehicleMission selfDestruct(GameState &state, Vehicle &v);
-	static VehicleMission arriveFromDimensionGate(GameState &state, Vehicle &v, int ticks = 0,
-	                                              int zoneMode = -1, int scatter = 0);
+	static VehicleMission arriveFromDimensionGate(GameState &state, Vehicle &v, int ticks = 0);
 	static VehicleMission restartNextMission(GameState &state, Vehicle &v);
 	static VehicleMission crashLand(GameState &state, Vehicle &v);
 	static VehicleMission patrol(GameState &state, Vehicle &v, bool home = false,
@@ -383,9 +386,6 @@ class VehicleMission
 	StateRef<Vehicle> targetVehicle;
 	// FollowVehicle
 	std::list<StateRef<Vehicle>> targets;
-	// ArriveFromDimensionGate: UFO_mission_data tail (FUN_0006da88 → FUN_0003b724). -1 = legacy.
-	int incursionZoneMode = -1;
-	int incursionScatter = 0;
 	// Snooze, SelfDestruct
 	unsigned int timeToSnooze = 0;
 	// RecoverVehicle, InfiltrateSubvert, Patrol: waypoints

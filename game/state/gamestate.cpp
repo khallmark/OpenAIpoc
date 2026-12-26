@@ -35,6 +35,7 @@
 #include "game/state/rules/city/vehicletype.h"
 #include "game/state/rules/city/vequipmenttype.h"
 #include "game/state/rules/doodadtype.h"
+#include "game/state/shared/doodad.h"
 #include "game/state/shared/organisation.h"
 #include "game/state/shared/projectile.h"
 #include "game/state/tilemap/tilemap.h"
@@ -1174,6 +1175,94 @@ int GameState::selectKnownBaseSlot(const std::array<bool, UFO2P_BASE_SLOT_COUNT>
 	return -1;
 }
 
+namespace
+{
+Vec2<int> gateTile(const City &city, int gate)
+{
+	const auto position = city.portals[gate]->getPosition();
+	return {static_cast<int>(position.x), static_cast<int>(position.y)};
+}
+
+// UFO2P FUN_0005d288.
+int ufoDistance(Vec2<int> a, Vec2<int> b)
+{
+	const int dx = std::abs(a.x - b.x);
+	const int dy = std::abs(a.y - b.y);
+	return 2 * std::max(dx, dy) + std::min(dx, dy);
+}
+
+// The Aliens neither attack nor subvert an ally, a taken-over organisation or a ruin.
+bool isAlienTarget(GameState &state, const Building &building)
+{
+	return state.getAliens()->isRelatedTo(building.owner) != Organisation::Relation::Allied &&
+	       !building.owner->takenOver && !building.isRuined();
+}
+
+// UFO2P FUN_00070140: the best roll among standing buildings near the gate, whoever owns them.
+StateRef<Building> infiltrationTarget(GameState &state, const City &city, Vec2<int> gate)
+{
+	static const int RANGE = 60;
+	StateRef<Building> target;
+	int best = -1;
+	for (auto &building : city.buildings)
+	{
+		if (ufoDistance(gate, Building::boundsCenter(building->bounds)) > RANGE)
+		{
+			continue;
+		}
+		const int roll = randBoundsInclusive(state.rng, 0, 100);
+		if (roll > best && !building->isRuined())
+		{
+			best = roll;
+			target = building;
+		}
+	}
+	return target;
+}
+
+// UFO2P FUN_000702e4, the part for craft that do not fly to a known base: the best roll among
+// all targets in the city, or any building at all if there is none.
+StateRef<Building> subversionTarget(GameState &state, const City &city)
+{
+	StateRef<Building> target;
+	int best = 0;
+	for (auto &building : city.buildings)
+	{
+		const int roll = randBoundsInclusive(state.rng, 0, 100);
+		if (roll > best && isAlienTarget(state, *building))
+		{
+			best = roll;
+			target = building;
+		}
+	}
+	return target ? target : pickRandom(state.rng, city.buildings);
+}
+
+// UFO2P FUN_0006cfb4 at 0x6d1e0: near the gate and disliked by the Aliens scores best.
+StateRef<Building> attackTarget(GameState &state, const City &city, Vec2<int> gate)
+{
+	// The original starts from building 0 and keeps it when nothing scores.
+	StateRef<Building> target = city.buildings.front();
+	int best = 0;
+	for (auto &building : city.buildings)
+	{
+		if (!isAlienTarget(state, *building))
+		{
+			continue;
+		}
+		const int score = 200 - ufoDistance(gate, building->bounds.p0) -
+		                  static_cast<int>(state.getAliens()->getRelationTo(building->owner)) +
+		                  randBoundsInclusive(state.rng, 0, 100);
+		if (score > best)
+		{
+			best = score;
+			target = building;
+		}
+	}
+	return target;
+}
+} // namespace
+
 void GameState::invasion()
 {
 	auto invadedCity = StateRef<City>{this, "CITYMAP_HUMAN"};
@@ -1214,6 +1303,11 @@ void GameState::invasion()
 	    preference->second->missionList.empty())
 	{
 		LogWarning("No UFO mission preference for week {0}; skipping invasion", week);
+		return;
+	}
+	if (invadedCity->portals.empty())
+	{
+		LogWarning("No dimension gates; skipping invasion");
 		return;
 	}
 	auto missionType = pickRandom(rng, preference->second->missionList);
@@ -1283,6 +1377,42 @@ void GameState::invasion()
 		}
 	}
 
+	// All attackers from one gate share a target.
+	std::map<int, StateRef<Building>> attackTargets;
+	const auto attack = [&](Vehicle &invader, const UFOIncursionSlot &slot)
+	{
+		const int gate = invader.destinationPortalIndex;
+		if (!attackTargets.count(gate))
+		{
+			attackTargets[gate] = attackTarget(*this, *invadedCity, gateTile(*invadedCity, gate));
+		}
+		// The mission counts its start as an arrival, the original counts only the arrivals.
+		const int counter = slot.missionCounter > 0 ? slot.missionCounter + 1 : 0;
+		invader.addMission(
+		    *this, VehicleMission::attackBuilding(*this, invader, attackTargets[gate], counter),
+		    true);
+	};
+	// Craft with no target or leader wander, then go home (FUN_0003b724, FUN_0003a910).
+	const auto wander = [&](Vehicle &invader, const UFOIncursionSlot &slot)
+	{
+		VehicleMission::wander(*this, invader,
+		                       gateTile(*invadedCity, invader.destinationPortalIndex),
+		                       slot.zoneMode, slot.scatter, slot.missionCounter);
+	};
+	const auto infiltrate = [&](Vehicle &invader, const UFOIncursionSlot &slot)
+	{
+		const auto target = infiltrationTarget(
+		    *this, *invadedCity, gateTile(*invadedCity, invader.destinationPortalIndex));
+		if (!target)
+		{
+			wander(invader, slot);
+			return;
+		}
+		invader.addMission(
+		    *this, VehicleMission::infiltrateOrSubvertBuilding(*this, invader, false, target),
+		    true);
+	};
+
 	// Craft leave the dimension with gear for the current score and their package's withdrawal
 	// threshold, whatever their job (UFO2P FUN_0006da88).
 	const auto launch =
@@ -1297,9 +1427,10 @@ void GameState::invasion()
 		invader->enterDimensionGate(*this);
 		invader->equipDefaultEquipment(*this);
 		invader->city = invadedCity;
-		invader->setMission(*this, VehicleMission::arriveFromDimensionGate(
-		                               *this, *invader, 0,
-		                               index < slots.size() ? slot.zoneMode : -1, slot.scatter));
+		invader->destinationPortalIndex =
+		    randBoundsExclusive(rng, 0, static_cast<int>(invadedCity->portals.size()));
+		// Not before the next tick, so that the craft has its orders when it comes through.
+		invader->setMission(*this, VehicleMission::arriveFromDimensionGate(*this, *invader, 1));
 		return std::make_pair(invader, slot);
 	};
 
@@ -1313,40 +1444,35 @@ void GameState::invasion()
 			switch (missionType)
 			{
 				case UFOIncursion::PrimaryMission::Attack:
-					invader->addMission(*this,
-					                    VehicleMission::attackBuilding(*this, *invader, nullptr,
-					                                                   slot.missionCounter),
-					                    true);
+					attack(*invader, slot);
 					break;
 				case UFOIncursion::PrimaryMission::Infiltration:
-					invader->addMission(
-					    *this, VehicleMission::infiltrateOrSubvertBuilding(*this, *invader, false),
-					    true);
+					infiltrate(*invader, slot);
 					break;
 				case UFOIncursion::PrimaryMission::Subversion:
 				{
 					// FUN_000702e4 consumes rand16(15) for every role-2 craft,
 					// before consulting the one-preferred-target latch.
 					const int startSlot = randBoundsInclusive(rng, 0, UFO2P_BASE_SLOT_COUNT - 1);
-					const int slot = selectKnownBaseSlot(activeBases, knownBases, startSlot);
-					StateRef<Building> preferredKnownBase;
-					if (!preferredKnownBaseUsed && slot >= 0)
+					const int baseSlot = selectKnownBaseSlot(activeBases, knownBases, startSlot);
+					StateRef<Building> target;
+					if (!preferredKnownBaseUsed && baseSlot >= 0)
 					{
-						preferredKnownBase = baseSlots[slot]->building;
+						target = baseSlots[baseSlot]->building;
 						preferredKnownBaseUsed = true;
 					}
-					invader->addMission(*this,
-					                    VehicleMission::infiltrateOrSubvertBuilding(
-					                        *this, *invader, true, preferredKnownBase),
-					                    true);
+					else
+					{
+						target = subversionTarget(*this, *invadedCity);
+					}
+					invader->addMission(
+					    *this,
+					    VehicleMission::infiltrateOrSubvertBuilding(*this, *invader, true, target),
+					    true);
 					break;
 				}
 				case UFOIncursion::PrimaryMission::Overspawn:
-					// Overspawn dumps aliens into buildings rather than bombing them.
-					// Dedicated attackers still come from attackList below.
-					invader->addMission(
-					    *this, VehicleMission::infiltrateOrSubvertBuilding(*this, *invader, false),
-					    true);
+					infiltrate(*invader, slot);
 					break;
 			}
 			escorted.emplace(this, invader);
@@ -1362,6 +1488,7 @@ void GameState::invasion()
 			// follow_slot 0xFFFF leaves followVehicleType empty — no FollowVehicle.
 			if (slot.followVehicleType.empty())
 			{
+				wander(*invader, slot);
 				continue;
 			}
 			std::set<StateRef<Vehicle>> followCopy;
@@ -1392,19 +1519,7 @@ void GameState::invasion()
 		for (int i = 0; i < v.second; i++)
 		{
 			auto [invader, slot] = launch(v.first, currentIncursion->attackSlots, attackIdx);
-			if (missionType == UFOIncursion::PrimaryMission::Overspawn)
-			{
-				invader->addMission(
-				    *this, VehicleMission::infiltrateOrSubvertBuilding(*this, *invader, false),
-				    true);
-			}
-			else
-			{
-				invader->addMission(
-				    *this,
-				    VehicleMission::attackBuilding(*this, *invader, nullptr, slot.missionCounter),
-				    true);
-			}
+			attack(*invader, slot);
 		}
 	}
 }
