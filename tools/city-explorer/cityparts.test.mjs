@@ -137,6 +137,17 @@ test('gallery strips still reach the dusk pane marker in profile order',()=>{
  assert.deepEqual(marked,[22*12,12,22*6,6,0]);
 });
 
+test('the evening light still finds the tubes, their junctions and the transfer towers',()=>{
+ const source=read('renderer.js').match(/function tubeMaterial\(v\)\{[\s\S]*?\n\}/)[0];
+ const mark=Function('sites',source+';return tubeMaterial')(null);
+ const shape=(...names)=>new Float32Array(names.flatMap(name=>parts.get(name))
+  .flatMap(({corners})=>[0,1,2,0,2,3].flatMap(i=>[...corners[i],1,0,0,0,0])));
+ for(const name of ['tube-ns','tube-ew'])assert.equal(mark(shape(name)),-1,name);
+ for(const end of ['arm','sill'])assert.equal(mark(shape('tube-junction',`tube-${end}-n`,'tube-cap')),-2,end);
+ assert.equal(mark(shape('tower','tower-dock-e')),-3);
+ for(const name of parts.keys())if(!/^(tube|tower)/.test(name))assert.equal(mark(shape(name)),0,name);
+});
+
 test('every tile finds its parts, and each storey has a body',()=>{
  // One of each tile, too far apart to join. A missing node throws.
  const tiles=Array(9000).fill(0);
