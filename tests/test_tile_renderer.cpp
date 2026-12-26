@@ -160,6 +160,8 @@ static bool checkScene(const char *path)
 	for (int y = 40; y < 60; y++)
 		std::fill_n(layout.begin() + y * 100 + 40, 20, 1);
 	uint8_t palette[256 * 4] = {0, 0, 0, 0, 120, 120, 120, 255};
+	// Red as well, for the tall city. The frame keeps pointing at it until the end.
+	uint8_t colours[256 * 4] = {0, 0, 0, 0, 120, 120, 120, 255, 200, 30, 30, 255};
 	const uint8_t green[] = {0, 255, 0, 255};
 	const OAMount unknown{"NOTHING", 3, -1};
 	OASceneObject object{};
@@ -313,7 +315,6 @@ static bool checkScene(const char *path)
 		for (int z = 1; z <= 4; z++)
 			layout[z * 10000 + 5054] = soil;
 		layout[5 * 10000 + 5054] = slope;
-		uint8_t colours[256 * 4] = {0, 0, 0, 0, 120, 120, 120, 255, 200, 30, 30, 255};
 		frame.dayPalette = frame.duskPalette = frame.city.palette = colours;
 		frame.city.width = 320;
 		frame.city.height = 280;
