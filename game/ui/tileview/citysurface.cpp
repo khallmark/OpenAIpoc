@@ -19,6 +19,57 @@ Point CityMesh::Face::point(int i) const
 
 namespace
 {
+constexpr float levels[] = {.68, .92, .87, .74, 1};
+}
+
+CityMesh::Face::Surface CityMesh::Face::surface() const
+{
+	Surface result;
+	const Point base = Point(cell * Vec3<int>{32, 32, 16});
+	// A rear side has the paint of the one opposite, perhaps turned round or not as far out.
+	const bool turned = rear >= 32768;
+	const int depth = direction % 2 ? 1 + (rear / 1024) % 32 : plane;
+	if (side)
+	{
+		result.light = side->light;
+		const int axis = direction / 2, outer = axis == 2 ? 16 : 32;
+		// cover() draws some of it further in.
+		const int moved = plane - (direction % 2 ? 0 : outer), deep = depth - outer;
+		const UV shift(axis == 0 ? deep : axis == 1 ? -deep : 0, axis == 2 ? -deep : deep * .5);
+		const auto &[a, b, c, d] = side->points;
+		const auto &[A, B, C, D] = side->uv;
+		for (int i = 0; i < 4; i++)
+		{
+			const double s = (u + (i == 1 || i == 2 ? width : 0)) / 32.,
+			             t = (v + (i >= 2 ? height : 0)) / (axis == 2 ? 32. : 16.);
+			const auto mix = [t](auto a, auto b, auto c, auto d, double s)
+			{ return (a * (1 - s) + b * s) * (1 - t) + (d * (1 - s) + c * s) * t; };
+			result.points[i] = base + Point{16, 16, 0} + mix(a, b, c, d, s);
+			result.points[i][axis] += moved;
+			result.uv[i] = mix(UV(A), UV(B), UV(C), UV(D), turned ? 1 - s : s) + shift;
+		}
+		return result;
+	}
+	result.light = levels[direction];
+	for (int i = 0; i < 4; i++)
+	{
+		auto local = (result.points[i] = point(i)) - base;
+		if (turned)
+		{
+			local.x = 32 - local.x;
+			local.y = 32 - local.y;
+		}
+		if (direction == 1)
+			local.x = depth;
+		if (direction == 3)
+			local.y = depth;
+		result.uv[i] = {32 + local.x - local.y, 16 + (local.x + local.y) * .5 - local.z};
+	}
+	return result;
+}
+
+namespace
+{
 constexpr int sunSize = 3376;
 UV sunlight(Point a) { return {a.x + a.z + 8, a.y - a.z * .5 + 88}; }
 
@@ -109,8 +160,9 @@ void Scene::skyline(const CityMesh &mesh)
 			}
 		if (f.layer != 16)
 		{
-			cast(f.point(0), f.point(1), f.point(2));
-			cast(f.point(0), f.point(2), f.point(3));
+			const auto p = f.surface().points;
+			cast(p[0], p[1], p[2]);
+			cast(p[0], p[2], p[3]);
 		}
 	}
 	if (!raw.empty())
@@ -366,7 +418,6 @@ void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vecto
 			UV s = uv[0], du = UV(uv[j]) - s, dv = UV(uv[j + 1]) - s;
 			float footprint =
 			    std::max(length(du * v.y - dv * u.y), length(dv * u.x - du * v.x)) / std::abs(area);
-			constexpr float levels[] = {.68, .92, .87, .74, 1};
 			RGB clay{.78, .87, .96};
 			RGB meshColor = clay * (.7f + .32f * dot(normal, normalize(RGB{-.7, .45, 1})));
 			raster(
@@ -390,8 +441,9 @@ void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vecto
 					    auto value =
 					        scene.swatches[int(coord.y) * 4096 + int(coord.x)] >> (dusk ? 0 : 12);
 					    RGB paint{(value >> 8) & 15, (value >> 4) & 15, value & 15};
-					    float shade =
-					        lighting ? .78f + .30f * std::max(0.f, dot(normal, light.sun)) : gain;
+					    float shade = lighting ? .78f + .30f * std::max(0.f, dot(normal, light.sun))
+					                  : face   ? 1
+					                           : gain;
 					    pixels[i] = pack(paint * (shade / 15));
 					    return;
 				    }
@@ -419,8 +471,9 @@ void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vecto
 				    if (motion)
 				    {
 					    int index = scene.atlas[int(coord.y) * atlasWidth + int(coord.x)];
-					    float shade =
-					        lighting ? .78f + .30f * std::max(0.f, dot(normal, light.sun)) : gain;
+					    float shade = lighting ? .78f + .30f * std::max(0.f, dot(normal, light.sun))
+					                  : face   ? 1
+					                           : gain;
 					    pixels[i] = pack(rgb(palette[index]) * shade);
 					    return;
 				    }
@@ -447,7 +500,7 @@ void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vecto
 				    }
 				    else if (!(paint.r > .88 && paint.g > .88 && paint.b < .74))
 				    {
-					    paint *= face && !paving ? .56f + .46f * levels[dir] : gain;
+					    paint *= face && !paving ? .56f + .46f * gain : gain;
 					    if (!face && std::abs(normal.z) < .01)
 						    world.z -= 2;
 					    if (shadows)
@@ -492,28 +545,17 @@ void CityMesh::render(const CityCamera &camera, Vec2<int> size, const std::vecto
 			const auto &f = *it;
 			if (f.layer == (reference ? 32 : 16))
 				continue;
-			Point base = Point(f.cell * Vec3<int>{32, 32, 16});
-			if (!visible(base + Point{16, 16, 0}, 23))
+			if (!visible(Point(f.cell * Vec3<int>{32, 32, 16}) + Point{16, 16, 0}, 23))
 				continue;
-			std::array<Point, 4> points;
-			std::array<Vec2<float>, 4> uv;
-			for (int i = 0; i < 4; i++)
+			auto shown = f;
+			if (reference)
 			{
-				points[i] = f.point(i);
-				auto local = points[i] - base;
-				if (!reference && f.rear >= 32768)
-				{
-					local.x = 32 - local.x;
-					local.y = 32 - local.y;
-				}
-				int plane = reference ? 32 - f.plane : 1 + (f.rear / 1024) % 32;
-				if (f.direction == 1)
-					local.x = plane;
-				if (f.direction == 3)
-					local.y = plane;
-				uv[i] = {32 + local.x - local.y, 16 + (local.x + local.y) * .5 - local.z};
+				// The original voxels, with a side's own sprite at the depth of the one opposite.
+				shown.side = nullptr;
+				shown.rear = 1024 * (31 - f.plane);
 			}
-			draw(target, points, uv, &f, 1, false, true);
+			const auto surface = shown.surface();
+			draw(target, surface.points, surface.uv, &f, surface.light, false, true);
 		}
 		for (int j = 0; j < size.y; j++)
 			for (int i = left; i < right; i++)
