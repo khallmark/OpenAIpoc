@@ -265,8 +265,11 @@ void main() {
     float r=length(q), s=kind.y, a=0.;
     if (kind.x==13.) {
         vec4 gas=burningGas(q,floor(s),fract(s)*256.);
-        a=gas.a*col.a*clear();
-        result=vec4(gas.rgb*a,a*.94);
+        float visibility=col.a*clear();
+        vec2 base=q+vec2(0.,.55);
+        float glow=max(0.,1.-dot(base,base))*smoothstep(-1.,-.69,q.y);
+        a=gas.a*visibility;
+        result=vec4(gas.rgb*a+vec3(.37,.065,.006)*glow*visibility,a*(.21+.65*gas.g));
         return;
     }
     vec3 rgb=col.rgb;
