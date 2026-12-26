@@ -9,6 +9,8 @@
 #include "library/vec.h"
 #include <chrono>
 #include <map>
+#include <optional>
+#include <utility>
 
 #define STRAT_TILE_X 8
 #define STRAT_TILE_Y 8
@@ -19,6 +21,7 @@ namespace OpenApoc
 class TileMap;
 class Image;
 class Palette;
+class MapRenderer;
 class TilePlugin;
 
 class TileView : public Stage, public TileTransform
@@ -104,6 +107,26 @@ class TileView : public Stage, public TileTransform
 	void drawIsometric(Renderer &renderer, TileObject &object, Vec2<float> position, bool visible,
 	                   int level = 0, bool friendly = false, bool hostile = false);
 
+	// The player's own map module, or null. While its image is on screen its camera answers
+	// for every position below. Otherwise the game's own view does.
+	up<MapRenderer> mapRenderer;
+	std::optional<Vec2<float>> pointer;
+	// Draws the map on the bound surface. False leaves it to the game's own view.
+	bool drawMap(Renderer &r, uint64_t ticks, int floorFrom, int floorTo);
+	void hideMap();
+	bool mapShown() const;
+	// Whether the module may draw this view. The Demo tour has its own camera.
+	bool mapWanted() const;
+	bool offerInput(const Event &e);
+	// The picture moved under a pointer that stands still.
+	virtual void updateHover() {}
+	std::optional<Vec2<float>> projectMap(Vec3<float> c) const;
+	// Where the pointer meets this height, and what it passes on the way down through the map.
+	std::optional<Vec3<float>> pointerTile(Vec2<float> screen, float z) const;
+	std::optional<std::pair<Vec3<float>, Vec3<float>>> pointerRay(Vec2<float> screen) const;
+	// How far the view moves over the map with this many pixels.
+	Vec3<float> scrolled(Vec2<float> pixels) const;
+
   public:
 	int maxZDraw;
 	Vec3<float> centerPos;
@@ -169,6 +192,8 @@ class TileView : public Stage, public TileTransform
 	}
 	template <typename T> Vec2<T> tileToOffsetScreenCoords(Vec3<T> c) const
 	{
+		if (const auto shown = this->projectMap(Vec3<float>{c}))
+			return Vec2<T>{*shown};
 		return this->tileToScreenCoords(c, this->viewMode) + Vec2<T>{this->viewOffset()};
 	}
 

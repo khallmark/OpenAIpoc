@@ -119,6 +119,7 @@ set (GAMEUI_SOURCE_FILES
 	tileview/cityfade.cpp
 	tileview/citytileview.cpp
 	tileview/cityview.cpp
+	tileview/maprenderer.cpp
 	tileview/tileplugin.cpp
 	tileview/tileview.cpp
 	tileview/tour.cpp
@@ -201,6 +202,8 @@ set (GAMEUI_HEADER_FILES
 	tileview/cityraster.h
 	tileview/citytileview.h
 	tileview/cityview.h
+	tileview/mapframe_api.h
+	tileview/maprenderer.h
 	tileview/tileview.h
 	tileview/tour.h
 

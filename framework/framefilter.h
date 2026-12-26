@@ -4,6 +4,7 @@
 #include "library/sp.h"
 #include "library/strings.h"
 #include "library/vec.h"
+#include <optional>
 #include <vector>
 
 namespace OpenApoc
@@ -11,6 +12,9 @@ namespace OpenApoc
 class Event;
 class Renderer;
 class RGBImage;
+
+// Key and mouse events in the form native modules read.
+std::optional<OAInput> nativeInput(const Event &event);
 
 class FrameFilter
 {

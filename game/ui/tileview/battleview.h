@@ -251,6 +251,7 @@ class BattleView : public BattleTileView
 	// Liveness token for our harness handler; see ~CityView() for the reasoning.
 	sp<bool> harnessAlive;
 	void render() override;
+	void updateHover() override;
 	OAView frameView() const override
 	{
 		if (hideDisplay)
