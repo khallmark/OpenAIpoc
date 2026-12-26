@@ -159,7 +159,7 @@ So adults leave a building at 2/101 per hour each (half are gone in about 35 h),
 
 ### 3.4 Government balance cap [G5, G3]
 
-**Rule.** [EXE] Next income <= trunc(Government balance/2). It does not bind at Superhuman after warm-up: the Government takes in about 1.0-1.3 M/week and held 1.0-4.2 M in all 164 saves (minimum `G/2` 506,051 vs income ceiling about 100,000). **Engine today.** [ENGINE] None that matters. `GameState::updateOrgFinances` resets only the Government's income, so other organisations add each week's building net to a persistent income (the EXE keeps a constant) and their balances inflate, 2-3x by Day 28 in October saves [G7, low]. Park refill daily against hourly [G11, low] was not re-checked. **Consequence.** Do not protect civilian income for the cap; city damage still costs score and relation. **Review.** G5, G6, G7, G11, G12 single-source-unrefuted.
+**Rule.** [EXE] Next income <= trunc(Government balance/2). It does not bind at Superhuman after warm-up: the Government takes in about 1.0-1.3 M/week and held 1.0-4.2 M in all 164 saves (minimum `G/2` 506,051 vs income ceiling about 100,000). **Engine today.** [ENGINE] None that matters. Building earnings are paid out each week and do not raise the fixed income, as in the EXE [G7; the only later writers of that field, files `0xF6B00`, `0xF7083` and `0xF709B`, set the Government's tax and X-COM's funding]. Park refill daily against hourly [G11, low] was not re-checked. **Consequence.** Do not protect civilian income for the cap; city damage still costs score and relation. **Review.** G5, G6, G7, G11, G12 single-source-unrefuted.
 
 ### 3.5 Bankruptcy defeat [G8, VC-14]
 
