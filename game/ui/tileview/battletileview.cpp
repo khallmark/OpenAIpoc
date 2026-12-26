@@ -570,7 +570,8 @@ Vec3<int> BattleTileView::tileAt(Vec2<int> screen) const
 void BattleTileView::drawTileBox(Renderer &r, Vec3<int> tile, Colour colour, bool unit,
                                  bool target) const
 {
-	const auto corner = [&](int i) {
+	const auto corner = [&](int i)
+	{
 		return tileToOffsetScreenCoords(Vec3<float>(tile) + Vec3<float>{i & 1, i >> 1 & 1, i >> 2});
 	};
 	// Whoever stands here is behind the nearest top corner and in front of the farthest bottom one,
