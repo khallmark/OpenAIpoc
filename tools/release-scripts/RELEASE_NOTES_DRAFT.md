@@ -32,8 +32,11 @@
 ## Models and battles
 - #608 (landed f89436e45): Poppers lay smoke only while X-COM can see them, as in TACP.EXE. Its owner measured 169 smoking tiles instead of 869 after 44 s.
 - #611 (landed 08b57716b, played in round 14; replaces #599): every building, plant and tube of the human city is a Blender model, in the game and on the web.
-- #610 (passed my Alien Dimension playtest, waiting to merge): damaged alien buildings show flesh, pulp or broken stone where they are cut. Pictures: .amp/in/artifacts/round15/.
-- #613 (waiting, round 16; replaces #595): 657 models for battle walls, stairs, machines, plants, UFO hulls and craft. Three battle packs must be baked again.
+- #610 (landed b79c75618, played): damaged alien buildings show flesh, pulp or broken stone where they are cut. Pictures: .amp/in/artifacts/round15/.
+- #613 (landed 58e909e02, played in round 16; replaces #595): 657 models for battle walls, stairs, machines, plants, UFO hulls and craft, and brighter rooms. Battle packs must be baked again. Pictures: .amp/in/artifacts/round16/.
+- #612 (waiting, round 20): 82 wreck models, so destroyed things leave the right wreck, eight damaged craft, 112 repairs. Site about 916 MB.
+- #614 (waiting, round 20): outdoor 3D battles follow the clock. Before, noon looked like night. Kevin may dislike the pale haze on large maps at noon.
+- First full 3D battle fought to its end in round 16: 16 of 17 soldiers left.
 
 ## City air combat (#605, landed e9275919e; reported by the money thread)
 - UFOs aim as in the original, and shots that miss fly about half as far. A lost defence costs 669 points on average in eight simulated visits, down from 838: buildings 238 (was 538), lost craft 431 (was 300).
