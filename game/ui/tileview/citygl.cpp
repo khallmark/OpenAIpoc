@@ -1169,8 +1169,9 @@ void main(){
 			for (size_t i = 0; i < faded.size(); i++)
 				if (faded[i] && values[i] == 1)
 					values[i] = 3;
-			if (any || hazy)
-				upload(goneCells, values, owner);
+			// Bind the integer cell textures even for an intact city. Switching from an
+			// incomplete sampler on the first hit makes Mesa recompile the city shaders.
+			upload(goneCells, values, owner);
 			separate(owner);
 		}
 		// The shadow goes when the last part is down.
@@ -1324,7 +1325,6 @@ void main(){
 		glUniform3f(glGetUniformLocation(fallen, "toward"), toward.x, toward.y, toward.z);
 		// Mark where a part shows. A wall next to it, moved along with it, can still lie in the
 		// plane where it stands, and would be painted over itself.
-		glClear(GL_STENCIL_BUFFER_BIT);
 		glEnable(GL_STENCIL_TEST);
 		id = 1;
 		for (const auto &[drop, group] : groups)
@@ -1342,7 +1342,10 @@ void main(){
 			glUseProgram(fallen);
 			look(fallen, from, viewport, false);
 			glUniform1ui(glGetUniformLocation(fallen, "wanted"), id);
-			glStencilFunc(GL_ALWAYS, id, 255);
+			// Use the same colour pass as the standing city. GL_INCR saturates at 255,
+			// so the mark survives every fragment of this group, just as with GL_KEEP.
+			glClear(GL_STENCIL_BUFFER_BIT);
+			glStencilFunc(GL_ALWAYS, 255, 255);
 			glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
 			std::swap(program, fallen);
 			cells = &fallCells;
@@ -1354,8 +1357,8 @@ void main(){
 			glUseProgram(program);
 			look(program, from, viewport, false);
 			glDepthFunc(GL_EQUAL);
-			glStencilFunc(GL_EQUAL, id, 255);
-			glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+			glStencilFunc(GL_EQUAL, 255, 255);
+			glStencilOp(GL_KEEP, GL_KEEP, GL_INCR);
 			draw(&from, false, nullptr, 0, &area);
 			glDepthFunc(GL_LESS);
 		}
