@@ -22,6 +22,7 @@ enum Shape
 	Smoke,
 	Star,
 	Orb,
+	Spot = 6,
 	Flame = 13
 };
 
@@ -93,21 +94,32 @@ GroundFx effects(const OABattleFrame &frame, const GroundCamera &camera)
 		if (c.kind == OA_FIRE)
 		{
 			const float surge = Burning::draft(frame.seconds, c.seed), heat = 1 - c.age;
-			const float soot[]{.26f, .23f, .22f}, coal[]{1, .28f, .04f};
+			const float coal[]{1, .28f, .035f}, ember[]{1, .3f, .06f};
 			for (int n = 0; n < 5; n++)
 			{
 				const auto f = Burning::tongue(frame.seconds, c.seed, n, c.radius, surge);
 				float at[]{c.position[0] + f.x, c.position[1] + f.y, c.position[2]};
-				const float k = f.spark, u = f.smoke;
-				sprite(at, 0, f.size * (.25f + .75f * heat), c.color, c.alpha, Flame, f.gas);
-				sprite(at, 1, c.radius * .38f, coal, (.25f + .45f * c.age) * surge, Glow, 0);
-				at[0] += k * 3;
-				sprite(at, c.radius * (.4f + k), .9f, c.color, 4 * k * (1 - k) * heat, Orb, 0);
+				const float k = f.spark, u = f.smoke, spin = f.gas + k * 8;
+				sprite(at, 0, f.size * 1.12f * (.25f + .75f * heat), c.color, c.alpha, Flame,
+				       f.gas);
+				sprite(at, 1, c.radius * .38f, coal, (.3f + .1f * c.age) * surge, Glow, 0);
+				// Cracked coals show through as the flames sink.
+				sprite(at, .5f, c.radius * .5f, ember,
+				       c.age * (.95f + .25f * float(std::sin(frame.seconds * 3 + n * 5))), Spot,
+				       1 + n + c.seed * 90);
+				const float swirl[]{at[0] + 6 * k * std::cos(spin), at[1] + 6 * k * std::sin(spin),
+				                    at[2]};
+				const float spark[]{1, .95f - .84f * k, .4f * (1 - k)};
+				sprite(swirl, c.radius * .4f + 22 * k, 1.65f - 1.2f * k, spark,
+				       4 * k * (1 - k) * heat, Orb, 0);
 				if (n < 3)
 				{
-					at[0] += u * 5 - k * 3;
+					// Flames light the young smoke from below.
+					const float lit = surge * heat * std::max(0.f, 1 - u * 2.5f);
+					const float soot[]{.2f + .91f * lit, .19f + .24f * lit, .21f};
+					at[0] += u * 5;
 					sprite(at, c.radius * (.45f + u), c.radius * (.45f + .65f * u), soot,
-					       (1 + c.age) * u * (1 - u), Smoke, std::floor(f.gas));
+					       (1.4f + c.age) * u * (1 - u), Smoke, std::floor(f.gas));
 				}
 			}
 			continue;

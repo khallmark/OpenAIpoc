@@ -436,8 +436,8 @@ struct View
 				const float glow = Burning::draft(frame.seconds, Burning::source(p));
 				light.sources.push_back({{p[0], p[1], p[2] + glow * 6},
 				                         {0, 0, 0},
-				                         74,
-				                         {glow, glow * .42f, glow * .1f},
+				                         94,
+				                         {glow * 1.85f, glow * .67f, glow * .13f},
 				                         1});
 			}
 		}

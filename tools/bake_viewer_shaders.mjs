@@ -217,16 +217,20 @@ ${flameGLSL}
 void main(){
  if(plume.x>0.){
   vec2 q=st*2.-1.;
-  float seed=floor(plume.y), rise=fract(plume.y)*256.;
+  float seed=floor(plume.y), rise=fract(plume.y)*256., hot=0.;
   if(plume.x==1.){
    float n=billow(q*2.6+vec2(seed,-rise));
-   color=vec4(vec3(.21+.14*n),1.-smoothstep(.12,1.,length(q)+.42*n));
+   color=vec4(tint.rgb+.14*n,1.-smoothstep(.12,1.,length(q)+.42*n));
   }else if(plume.x==2.){
    color=burningGas(q,seed,rise);
+   hot=color.g;
    color.a*=smoothstep(-1.,-.53,q.y-.5*q.x*q.x);
   }
-  else color=vec4(1.,.54,.12,exp(-dot(q,q)*4.));
+  else color=vec4(tint.rgb,exp(-dot(q,q)*4.));
   color.a*=plume.z;
+  color.rgb*=color.a;
+  // Cool gas glows but hides little, or its edge would draw a dark outline.
+  if(plume.x==2.)color.a*=.34+.6*hot;
   return;
  }
  color=tint;
