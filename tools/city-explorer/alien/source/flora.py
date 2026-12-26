@@ -1,12 +1,11 @@
-"""The carpet and tentacled plants of the Alien Dimension, map tiles 573 to 579.
+"""The carpet and lamp plants of the Alien Dimension, map tiles 573 to 579.
 
     blender -b --factory-startup -P alien/source/flora.py
 
-flora.json holds the sprouts of the mat, and for each tile its plants as they
-stand in the game's picture: across and down to the middle of the head, radius
-of the head, down to the foot, and width of the stem, in pixels of its 65 by 49
-cell. Points here are in the units of the pack: 32 to a tile, y up. The paint is
-made here, not taken from the game's art; only its colors were matched."""
+flora.json holds where each plant stands and how much room it has. Craft stop
+at every drawn face, so all parts stay inside those volumes. Points are in the
+units of the pack: 32 to a tile, y up. The paint is made here, not taken from
+the game's art; only its colors were matched by eye and by average."""
 
 import json
 import math
@@ -16,6 +15,7 @@ import tempfile
 import zlib
 from pathlib import Path
 
+import bmesh
 import bpy
 import numpy as np
 
@@ -25,6 +25,7 @@ OUT = HERE.parent / "models/flora-plants.glb"
 RISE = math.sqrt(3 / 2)  # one unit of map height, see alien/models.mjs
 TAU = 2 * math.pi
 WIDE, HIGH, CARPET, CELL = 1024, 512, 240, 256
+SIDES, ROUND = 5, 14
 
 # ---------------------------------------------------------------- paint
 sheet = np.zeros((HIGH, WIDE, 3))
@@ -107,10 +108,10 @@ def carpets():
 # The baker stores the paint under every quad, 4 texels wider and higher, in rows
 # of 16, 32, 64 and so on. So all quads are 12, 28 or 60 texels high, and equal
 # parts of all plants share their paint.
-CORE = (0, 264, 180, 96)      # 10 columns of 18: button, crown, side and underside
-CORE_ROWS = (0, 28, 56, 84, 96)
-STEM = (264, 264, 140, 140)   # 7 columns of 20, 5 rows
-STALK = (410, 264, 24, 28)    # the same for the smallest plants, 2 columns of 12
+CAP = (0, 264, 252, 84)       # 14 columns of 18: button, fringe and rim
+CAP_ROWS = (84, 56, 28, 0)
+GILL = (0, 356, 252, 12)
+STEM = (264, 264, 100, 168)   # 5 columns of 20, 6 rows
 ARM = (440, 264, 60, 56)      # 3 columns of 20, 2 rows, three tints
 BLADE = (640, 264, 48, 28)    # 3 columns of 16, four tints
 
@@ -124,29 +125,40 @@ def put(box, image):
 
 def parts():
     rng = np.random.default_rng(7)
-    # The middle of a head: yellow-green on top and khaki below.
-    x, y, w, h = CORE
+    # Heads: a yellow-green button with orange freckles, in a fringe of tentacles.
+    x, y, w, h = CAP
     v = np.arange(h)[:, None] * np.ones(w)
-    image = mix((248, 250, 140), (222, 226, 84), np.clip(v / 30, 0, 1))
-    image = mix(image, (232, 192, 62), np.clip((v - 34) / 26, 0, 1))
-    image = mix(image, (176, 128, 52), np.clip((v - 64) / 30, 0, 1))
-    image *= (0.86 + 0.28 * noise(w, h, (30, 16), rng))[..., None]
-    put(CORE, image)
-    # Stems: yellow with darker edges, then pink, and purple where they leave the mat.
-    for box, ribs in ((STEM, 10), (STALK, 12)):
-        x, y, w, h = box
-        v = (np.arange(h) / h)[:, None] * np.ones(w)
-        image = mix((214, 186, 72), (255, 232, 84), np.clip(v / 0.25, 0, 1))
-        image = mix(image, (238, 172, 150), np.clip((v - 0.46) / 0.22, 0, 1))
-        image = mix(image, (188, 92, 168), np.clip((v - 0.86) / 0.12, 0, 1))
-        rib = 0.5 + 0.5 * np.cos(TAU * np.arange(w) / ribs + 0.8 * np.sin(v * 9))
-        image *= (0.84 + 0.20 * rib)[..., None] * (0.88 + 0.24 * noise(w, h, (w // 4, h // 5), rng))[..., None]
-        put(box, image)
+    across = np.arange(w) + 1.6 * np.sin(v / 9)
+    arm = 0.5 + 0.5 * np.cos(TAU * across / 9)
+    image = mix((255, 248, 132), (228, 206, 58), np.clip(v / 30, 0, 1))
+    fringe = mix((140, 44, 34), (246, 122, 44), arm ** 0.8)
+    fringe = mix(fringe, (255, 226, 170), np.clip(1 - np.abs(v - 40) / 9, 0, 1) * (np.floor(across / 9) % 3 == 0) * arm)
+    image = mix(image, fringe, np.clip((v - 25 - 5 * arm) / 4, 0, 1))
+    image = mix(image, (112, 46, 40), np.clip((v - 66) / 18, 0, 1) * 0.7)
+    image *= (0.90 + 0.20 * noise(w, h, (42, 14), rng))[..., None]
+    for n in range(22):
+        fx, fy, r = rng.random() * w, 9 + 16 * rng.random(), 1.6 + 1.4 * rng.random()
+        d = np.hypot((np.arange(w) - fx + w / 2) % w - w / 2, (np.arange(h) - fy)[:, None])
+        image = mix(image, (232, 112, 34), np.clip(1.3 - d / r, 0, 1) * 0.85)
+    put(CAP, image)
+    x, y, w, h = GILL
+    line = 0.5 + 0.5 * np.cos(TAU * np.arange(w) / 6)
+    put(GILL, mix((98, 40, 40), (198, 140, 62), line * np.linspace(1, 0.4, h)[:, None]))
+    # Stems: pale under the head, pink and then purple where they leave the mat.
+    x, y, w, h = STEM
+    v = (np.arange(h) / h)[:, None] * np.ones(w)
+    image = mix((214, 168, 60), (255, 226, 122), np.clip(v * 3.2, 0, 1))
+    image = mix(image, (236, 168, 96), np.clip((v - 0.55) / 0.3, 0, 1))
+    image = mix(image, (150, 74, 84), np.clip((v - 0.86) / 0.14, 0, 1))
+    rib = 0.5 + 0.5 * np.cos(TAU * np.arange(w) / 10 + 1.5 * np.sin(v * 9))
+    ring = np.clip(np.cos(TAU * v * 12) * 3 - 2, 0, 1)
+    image *= (0.84 + 0.22 * rib)[..., None] * (0.84 + 0.32 * noise(w, h, (25, 34), rng))[..., None] * (1 - 0.22 * ring)[..., None]
+    put(STEM, image)
     # Tentacles: dark red at the root, then orange, with a cream or pink tip.
     for k, (warm, tip) in enumerate((((244, 112, 40), (255, 240, 206)), ((220, 76, 40), (255, 206, 176)), ((250, 142, 52), (255, 232, 150)))):
         x, y, w, h = ARM
         v = (np.arange(h) / h)[:, None] * np.ones(w)
-        image = mix(tip, warm, np.clip((v - 0.20) / 0.14, 0, 1))
+        image = mix(tip, warm, np.clip((v - 0.16) / 0.2, 0, 1))
         image = mix(image, (166, 52, 36), np.clip((v - 0.62) / 0.38, 0, 1))
         side = np.array([1.0, 0.9, 0.72])[np.arange(w) // 20]
         ring = 0.93 + 0.07 * np.cos(TAU * v * 7)
@@ -170,6 +182,45 @@ def save(path):
 
 
 # ---------------------------------------------------------------- shapes
+def petal(i):
+    """The four corners of an old petal, the farthest from the middle last."""
+    a = (i + 0.5) * TAU / 7
+    x, z = 1.193 * math.cos(a), 1.193 * math.sin(a)
+    corners = [(x - 0.25, 0.422, z), (x, 0.422, z - 0.25), (x + 0.25, 0.628, z), (x, 0.628, z + 0.25)]
+    return sorted(corners, key=lambda p: math.hypot(p[0], p[2]))
+
+
+def room():
+    """The planes around a head of size 1: the old cap and its ring of petals."""
+    points = [(0, 0.87, 0)]
+    for y, r in ((0.743, 0.626), (0.405, 1), (0, 0.965)):
+        points += [(r * math.cos(i * TAU / 7), y, r * math.sin(i * TAU / 7)) for i in range(7)]
+    for i in range(7):
+        points += petal(i)
+    bm = bmesh.new()
+    for p in points:
+        bm.verts.new(p)
+    bmesh.ops.convex_hull(bm, input=bm.verts)
+    bm.normal_update()
+    middle = np.mean(points, 0)
+    planes = []
+    for f in bm.faces:
+        n, d = np.array(f.normal), float(f.normal.dot(f.verts[0].co))
+        planes.append((n, d) if n @ middle <= d else (-n, -d))
+    bm.free()
+    return planes
+
+
+ROOM = room()
+
+
+def held(p):
+    """Pull a point of a head back into its room, toward the middle."""
+    p, c = np.array(p, float), np.array([0, 0.40, 0])
+    t = min([1.0] + [(d - 0.003 - n @ c) / (n @ (p - c)) for n, d in ROOM if n @ (p - c) > 1e-9])
+    return tuple(c + (p - c) * t)
+
+
 class Shape:
     def __init__(self):
         self.points, self.faces, self.uvs = [], [], []
@@ -205,85 +256,67 @@ def ground(m, variant, y):
             m.face([(a[0], 0, a[2]), (b[0], 0, b[2]), b, a], [(STEM[0], STEM[1] + 168), (STEM[0] + 20, STEM[1] + 168), (STEM[0] + 20, STEM[1] + 140), (STEM[0], STEM[1] + 140)])
 
 
-def tuft(m, spec, y, rnd, fins=True):
-    """A sprout with four fins, or a plain cone."""
+def tuft(m, spec, y, rnd):
+    """A sprout with four fins: the corners and the tip of the old cone."""
     x, z, half, high = spec
     box = (BLADE[0] + rnd.randrange(4) * 56, *BLADE[1:])
     ring = []
-    for i in range(0, 8, 1 if fins else 2):
+    for i in range(8):
         a, q = -(i + 0.5) * TAU / 8 - TAU / 16, 0.985 * math.sqrt(2) if i % 2 == 0 else 0.62
         ring.append((x + half * q * math.cos(a), y, z + half * q * math.sin(a)))
-    for i in range(len(ring)):
-        m.tip(ring[i], ring[(i + 1) % len(ring)], (x, y + high * 0.99, z), box, i % 2 * 2 / 3, i % 2 * 2 / 3 + 1 / 3, 0, 1)
+    for i in range(8):
+        m.tip(ring[i], ring[(i + 1) % 8], (x, y + high * 0.99, z), box, i % 2 * 2 / 3, i % 2 * 2 / 3 + 1 / 3, 0, 1)
 
 
-# How finely to build a plant: sides and rows of the stem, sides and heights (in
-# degrees) of the button with the paint row above each, and tentacles.
-SMALL = dict(stem=(3, (0,)), core=(5, (-50, 5), (2,)), arms=10)
-MEDIUM = dict(stem=(5, (0, 1, 3, 4)), core=(8, (-60, -8, 42), (2, 1)), arms=18)
-LARGE = dict(stem=(7, (0, 1, 2, 3, 4)), core=(10, (-65, -22, 14, 50), (3, 2, 1)), arms=28)
-DETAIL = {"575": SMALL, "576": MEDIUM, "577": MEDIUM, "578": LARGE, "579": LARGE}
-
-
-def plant(m, spec, y, rnd, detail, vary):
-    """A stalk with a ball of tentacles around a yellow button."""
-    u, v, ball, foot, wide = spec
-    # A point (x, y, z) of the map shows at (32 + x - y, 16 + (x + y) / 2 - z).
-    # So a ball of radius 1 shows 1.41 wide, and a foot reaches 0.71 lower.
-    thick, ball = wide / 2 / math.sqrt(2), ball / math.sqrt(2) * (1 + vary * rnd.uniform(-0.05, 0.05))
-    deep = foot - 0.71 * thick
-    x, z = (deep - 16 + s * (u - 32) / 2 - 16 + vary * rnd.uniform(-0.6, 0.6) for s in (1, -1))
-    high = (deep - v) / RISE * (1 + vary * rnd.uniform(-0.05, 0.05)) + y
-    middle, turn = np.array([x, high, z]), rnd.random() * TAU
-    up = np.array([0, 1.0, 0])
-    around = lambda a: np.array([math.cos(a), 0, math.sin(a)])
-
-    sides, steps = detail["stem"]
-    top, rows, n = high - 0.36 * ball, [], len(steps)
+def stem(m, rings, y):
+    """Six slightly knobbed joints on the old five-sided stem."""
+    rows, n = [], 6
     for i in range(n + 1):
-        t = i / n
-        swell = thick * (1.10 - 0.22 * math.sin(math.pi * min(1, t * 1.3)) + (0.05 if i % 2 else 0))
-        c = np.array([x, y - 0.28 + (top - y + 0.28) * t, z])
-        rows.append([tuple(c + swell * around(turn - j * TAU / sides)) for j in range(sides)])
+        t = i / n * 4
+        k = min(3, int(t))
+        x, h, z, r = (a + (b - a) * (t - k) for a, b in zip(rings[k], rings[k + 1]))
+        r *= 0.99 if i % 2 == 0 else 0.95
+        # The old feet lean under the mat, so start level just above them.
+        h = max(h, -0.28)
+        rows.append([(x + r * math.sin(-j * TAU / SIDES), h + y, z + r * math.cos(-j * TAU / SIDES)) for j in range(SIDES)])
     for i in range(n):
-        for j in range(sides):
-            k = (j + 1) % sides
-            if n == 1:
-                m.quad(rows[0][j], rows[0][k], rows[1][k], rows[1][j], STALK, j % 2 / 2, j % 2 / 2 + 0.5, 0, 1)
-            else:
-                row = steps[n - 1 - i]
-                m.quad(rows[i][j], rows[i][k], rows[i + 1][k], rows[i + 1][j], STEM, j / 7, (j + 1) / 7, row / 5, (row + 1) / 5)
+        for j in range(SIDES):
+            k = (j + 1) % SIDES
+            m.quad(rows[i][k], rows[i][j], rows[i + 1][j], rows[i + 1][k], STEM, j / SIDES, (j + 1) / SIDES, 1 - (i + 1) / n, 1 - i / n)
 
-    sides, heights, paint = detail["core"]
-    size, at = 0.52 * ball, [q / CORE[3] for q in CORE_ROWS]
-    rows = [[tuple(middle + size * (math.cos(math.radians(h)) * around(turn - j * TAU / sides) + math.sin(math.radians(h)) * up)) for j in range(sides)] for h in heights]
-    for j in range(sides):
-        k = (j + 1) % sides
-        for i, row in enumerate(paint):
-            m.quad(rows[i][j], rows[i][k], rows[i + 1][k], rows[i + 1][j], CORE, j / 10, (j + 1) / 10, at[row], at[row + 1])
-        m.tip(rows[-1][j], rows[-1][k], tuple(middle + size * up), CORE, j / 10, (j + 1) / 10, at[0], at[1])
 
-    # Tentacles point every way but down, evenly over the ball.
-    for i in range(detail["arms"]):
-        rise = -0.42 + 1.36 * (i + 0.5) / detail["arms"]
-        a = turn + i * math.pi * (3 - math.sqrt(5)) + rnd.uniform(-0.12, 0.12)
-        out = math.sqrt(1 - rise * rise) * around(a) + rise * up
-        side = np.cross(out, up)
-        side /= np.linalg.norm(side)
-        over, bend = np.cross(side, out), rnd.uniform(-0.10, 0.10)
-        box = (ARM[0] + rnd.randrange(3) * 66, *ARM[1:])
-        reach = ball * rnd.uniform(0.92, 1.0)
-        if detail is SMALL:
-            left, right = (tuple(middle + ball * (0.72 * out + s * 0.17 * side)) for s in (1, -1))
-            bx, by, bw, bh = box
-            m.face([tuple(middle + 0.40 * ball * out), left, tuple(middle + reach * out), right],
-                   [(bx + 10, by + 28), (bx, by + 14), (bx + 10, by), (bx + 20, by + 14)])
-            continue
+def head(m, spec, y, rnd):
+    """The old cap as a closed head, under tentacles that reach the old petals."""
+    cx, cz, base, size = spec
+    at = lambda p: (cx + size * p[0], base + y + size * p[1], cz + size * p[2])
+    way = lambda a: (np.array([math.cos(a), 0, math.sin(a)]), np.array([math.sin(a), 0, -math.cos(a)]))
+    n, up = ROUND, np.array([0, 1, 0])
+    # Every other corner is one of the old seven; those between lie on its edges.
+    flat = [0.995 * (1 if j % 2 == 0 else math.cos(TAU / 14)) for j in range(n)]
+    rows = [[at(way(-j * TAU / n)[0] * r * flat[j] + up * h) for j in range(n)] for h, r in ((0.004, 0.965), (0.405, 1), (0.743, 0.626))]
+    levels = [v / CAP[3] for v in CAP_ROWS]
+    for j in range(n):
+        k = (j + 1) % n
+        for i in range(2):
+            m.quad(rows[i][j], rows[i][k], rows[i + 1][k], rows[i + 1][j], CAP, j / n, (j + 1) / n, levels[i + 1], levels[i])
+        m.tip(rows[2][j], rows[2][k], at((0, 0.867, 0)), CAP, j / n, (j + 1) / n, 0, levels[2])
+        m.tip(rows[0][k], rows[0][j], at((0, 0.20, 0)), GILL, j / n, (j + 1) / n, 0, 1)
+    for i in range(n):
+        out, side = way(-i * TAU / n)
+        box, bend = (ARM[0] + rnd.randrange(3) * 66, *ARM[1:]), rnd.uniform(-0.10, 0.10)
+        # Odd ones end in the old petals, and even ones stand up between them.
+        root, middle, end = ((0.84, 0.30, 0.17), None, None) if i % 2 else ((0.80, 0.50, 0.14), (1.00, 0.64, 0.12), (1.12, 0.80))
         ring = []
-        for far, w in ((0.44, 0.105), (0.76, 0.095)):
-            c = middle + ball * (far * out + (far > 0.5) * 0.4 * bend * side)
-            ring.append([tuple(c + ball * w * q) for q in (side - 0.5 * over, -side - 0.5 * over, over)])
-        point = tuple(middle + reach * (out + bend * side - 0.05 * up))
+        for r, h, w in filter(None, (root, middle)):
+            c = out * r + up * h
+            ring.append([at(held(p)) for p in (c - side * w, c + side * w, c + up * w)])
+        if middle:
+            point = at(held(out * end[0] + up * end[1] + side * bend))
+        else:
+            _, *edge, far = (np.array(c) for c in petal(6 - i // 2))
+            edge.sort(key=lambda c: c @ side)
+            ring.append([at(held(c)) for c in (*edge, sum(edge) / 2 + up * 0.10)])
+            point = at(held(far))
         for s in range(3):
             e = (s + 1) % 3
             m.quad(ring[0][s], ring[0][e], ring[1][e], ring[1][s], box, s / 3, (s + 1) / 3, 0.5, 1)
@@ -295,10 +328,10 @@ def build(name, material):
     y, rnd, m = float(height) / RISE, random.Random(f"{tile}/{variant}"), Shape()
     ground(m, int(variant), y)
     for spec in LAYOUT["tufts"][int(variant)]:
-        tuft(m, spec, y, rnd, tile != "575")
-    for spec in LAYOUT["plants"].get(tile, ()):
-        # The first of the four variants stands exactly as in the picture.
-        plant(m, spec, y, rnd, DETAIL[tile], variant != "0")
+        tuft(m, spec, y, rnd)
+    for plant in LAYOUT["plants"].get(f"flora/{tile}/{variant}", ()):
+        stem(m, plant["stem"], y)
+        head(m, plant["head"], y, rnd)
     # Blender's z points up, and the pack's z is its -y.
     mesh = bpy.data.meshes.new(name)
     mesh.from_pydata([(x, -z, h) for x, h, z in m.points], [], m.faces)
