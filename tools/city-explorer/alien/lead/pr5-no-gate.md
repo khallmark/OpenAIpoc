@@ -1,4 +1,4 @@
-**Merge order: after #584.** The Food Chamber gets its remodeled pod, and the Alien Farm's eyes get the city sprite's color. Every intact piece of the Alien Dimension city then has its new model.
+**Merge order: after #584.** The Food Chamber gets its remodeled pod, and the Alien Farm's eyes get the city sprite's color. Every model group of the intact Alien Dimension city is then in.
 
 ![Food Chamber: sprite, old model and new model without light, then old and new in the city's light](https://ampcode.com/user-content/artifacts/f721661bfbd087f32eb0262542f10a0777e527827bb854bc53125a96fc3561e1-followup-food-pod.jpg)
 
@@ -36,6 +36,7 @@ The city sprite shows only a few red specks on the pod. The UFOpaedia picture sh
 - **Dimension Gates:** the open foot of the rear tube still shows from below in Fly mode, as in #584. A fix is ready, but its flight check is not finished.
 - **Food Chamber:** faint rings show on the crown in flat light. The city's light almost hides them.
 - **Alien Farm:** close up, the flat faces of the eyes show a little more than before, because the paint is lighter.
+- **Ground:** its shapes come from `ground.glb`, but its paint still comes from the original sprites on the player's own disc.
 - **Damaged buildings** in native live 3D still use original sprites. A separate PR will replace them.
 
 Part of AI-1698

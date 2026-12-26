@@ -38,6 +38,7 @@ The city sprite shows only a few red specks on the pod. The UFOpaedia picture sh
 
 - **Food Chamber:** faint rings show on the crown in flat light. The city's light almost hides them.
 - **Alien Farm:** close up, the flat faces of the eyes show a little more than before, because the paint is lighter.
+- **Ground:** its shapes come from `ground.glb`, but its paint still comes from the original sprites on the player's own disc.
 - **Damaged buildings** in native live 3D still use original sprites. A separate PR will replace them.
 
 Part of AI-1698

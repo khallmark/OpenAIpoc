@@ -20,6 +20,8 @@
   - **Order:** the fix by T-01a2b1d9-e0ea-73d2-bc3d-0303b6ba47fb for city buildings that vanish instead of falling, where
     `tileplugin.cpp` collects falling pieces, lands first. Then update this branch and check that damaged alien buildings
     still fall in 3D. #590 (draft) only adds a copy of the renderer under `mods/live3d`.
+- **Leftover to report:** `ground.glb` holds shapes only. The intact ground's paint comes from the original sprites on the player's
+  disc, like the human city's. The lead chose this to keep original art out of Git and told Kevin.
 - **No orb may run `sudo`.** Kevin's permission guard stops the thread until he answers in person.
 
 Working branch, never merge it. Brief, limits and owners:
