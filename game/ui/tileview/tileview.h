@@ -29,7 +29,8 @@ class TileView : public Stage, public TileTransform
 	static const int SELECTION_FRAME_ANIMATION_DELAY = 60 / 5;
 	static const int PORTAL_FRAME_ANIMATION_DELAY = 60 / 15;
 	// How many pixels from edge trigger scroll
-	static const int MOUSE_SCROLL_MARGIN = 1;
+	// Two, because on an enlarged display the last window pixel can land one short of the edge.
+	static const int MOUSE_SCROLL_MARGIN = 2;
 
   protected:
 	TileMap &map;

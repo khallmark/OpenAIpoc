@@ -16,10 +16,6 @@
 #include <cmath>
 #include <glm/glm.hpp>
 
-#ifdef __APPLE__
-#include <TargetConditionals.h>
-#endif
-
 namespace OpenApoc
 {
 
@@ -46,21 +42,7 @@ void TileView::drawIsometric(Renderer &renderer, TileObject &object, Vec2<float>
 	            hostile);
 }
 
-// Edge-of-screen "autoscroll" (see EVENT_MOUSE_MOVE below) latches a scroll direction until an
-// *opposing* mouse move arrives - a real pointer always eventually moves away from the edge, but
-// a touch just lifts. A tap or drag that lands or ends inside MOUSE_SCROLL_MARGIN would latch a
-// scroll nothing then clears, so it's meaningless - and actively broken - without a hovering
-// pointer. Touch pans by dragging instead (EVENT_FINGER_MOVE below).
-static bool defaultAutoScroll()
-{
-#if defined(__APPLE__) && TARGET_OS_IPHONE
-	return false;
-#else
-	return config().getBool("Options.Misc.AutoScroll");
-#endif
-}
-
-void TileView::begin() { autoScroll = defaultAutoScroll(); }
+void TileView::begin() { autoScroll = config().getBool("Options.Misc.AutoScroll"); }
 
 void TileView::pause()
 {
@@ -72,7 +54,7 @@ void TileView::pause()
 	fingers.clear();
 }
 
-void TileView::resume() { autoScroll = defaultAutoScroll(); }
+void TileView::resume() { autoScroll = config().getBool("Options.Misc.AutoScroll"); }
 
 void TileView::finish() {}
 
@@ -219,10 +201,12 @@ void TileView::eventOccurred(Event *e)
 	}
 	else if (e->type() == EVENT_MOUSE_MOVE)
 	{
-		scrollLeftM = autoScroll && e->mouse().X < MOUSE_SCROLL_MARGIN;
-		scrollRightM = autoScroll && e->mouse().X >= dpySize.x - MOUSE_SCROLL_MARGIN;
-		scrollUpM = autoScroll && e->mouse().Y < MOUSE_SCROLL_MARGIN;
-		scrollDownM = autoScroll && e->mouse().Y >= dpySize.y - MOUSE_SCROLL_MARGIN;
+		// The map scrolls until the pointer leaves the edge. A finger lifts without leaving it.
+		const bool atEdge = autoScroll && !e->mouse().Touch;
+		scrollLeftM = atEdge && e->mouse().X < MOUSE_SCROLL_MARGIN;
+		scrollRightM = atEdge && e->mouse().X >= dpySize.x - MOUSE_SCROLL_MARGIN;
+		scrollUpM = atEdge && e->mouse().Y < MOUSE_SCROLL_MARGIN;
+		scrollDownM = atEdge && e->mouse().Y >= dpySize.y - MOUSE_SCROLL_MARGIN;
 	}
 	else if (e->type() == EVENT_WINDOW_DEACTIVATE)
 	{
