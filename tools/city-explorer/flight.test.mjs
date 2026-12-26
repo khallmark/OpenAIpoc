@@ -169,3 +169,31 @@ test('a craft under a fresh heap of rubble can climb out, but not through a ruin
  space.settle([]);
  assert(climb(140,40));
 });
+
+test('a wall that a hit moved into the hull neither traps a craft nor lets it through',()=>{
+ // A wall across x, 200 units wide and high.
+ const wall=x=>({part:'ruin',low:[x,20,16],high:[x,220,216],origin:[1600,1600,16],scale:.25,
+  positions:Int16Array.of(4*x-6400,-6320,0,4*x-6400,-5520,0,4*x-6400,-5520,800,4*x-6400,-6320,800),indices:Uint32Array.of(0,1,2,0,2,3)});
+ const space=flightSpace([],null,[],[wall(100)]),at=point(105.2,120,100);
+ assert(space(at,at,5));
+ space.settle([wall(102)]);
+ assert(!space(at,at,5));
+ assert(space(at,point(105.5,120,100),5),'back');
+ assert(space(at,point(105.2,121,100),5),'along the wall');
+ assert(!space(at,point(105,120,100),5),'deeper');
+ assert(!space(at,point(90,120,100),5),'through');
+ const place=space.free(at,5);
+ assert(space(place,place,5)&&Math.abs(place.x-at.x)<=5);
+ // Not to the other side, although that is as near.
+ space.settle([wall(105)]);
+ assert(space.free(at,5)?.x>105);
+
+ let scenery={solids:[wall(100)]};
+ const sim=Function('scene','const instances=[],rectangles=[],worldVertices=null;let scenery=scene();'+source('physics.js')+
+  '\nconst sim=encounter(new Uint8Array(3200*3200),[50,50],()=>.5);return {sim,next(){scenery=scene()}}')(()=>scenery);
+ const v=sim.sim.bike;
+ Object.assign(v,at,{angle:0});
+ scenery={solids:[wall(102)]};sim.next();
+ sim.sim.advance(0,null,true);
+ assert(v.x>=107&&v.x<=110.2,`${v.x}`);
+});

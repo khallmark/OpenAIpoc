@@ -280,8 +280,8 @@ export function mountCity(host) {
             if (far(from,to)>w.range) throw Error(`Out of range · ${w.range} units maximum`);
             const count=BURSTS[name] ?? 1, solid=k=>k>=0 && instances[k].high-instances[k].low>=6;
             const land=(shot,w,k,ruin)=>{
-                if (ruin?.solid && w.damage) {
-                    const [a,b]=[shot.path.points.slice(-6,-3),shot.to], cells=['ruin','rubble'].includes(ruin.solid.part);
+                if (ruin?.solid && ruin.solid.part!=='rubble' && w.damage) {
+                    const [a,b]=[shot.path.points.slice(-6,-3),shot.to], cells=ruin.solid.part==='ruin';
                     scene.ruins.push({t:shot.impact,at:[...b],way:cells ? b.map((v,i)=>(v-a[i])/far(a,b)) : null,power:w.damage});
                 }
                 scene.impact(shot.impact,shot.to,w,{id:solid(k)?k:-1});
@@ -317,7 +317,7 @@ export function mountCity(host) {
             rounds.sort((a,b)=>a.impact-b.impact);
             const first=rounds.find(r=>r.w!==w || name!=='Disruptor Multi-Bomb Launcher') ?? rounds[0];
             return finish({from,to:name==='Disruptor Multi-Bomb Launcher' ? to : first.to,fire,impact:first.impact,rounds,color:first.color,radius:first.radius,duration:rounds.at(-1).impact+7,
-                hit:ruin?.solid?'Ruin':solid(id)?'Building':id>=0||ruin?'Terrain':'Point',
+                hit:ruin?.solid && ruin.solid.part!=='rubble'?'Ruin':solid(id)?'Building':id>=0||ruin?'Terrain':'Point',
                 result:w.row===14?'held in stasis':scene.falls.length?'Collapse':solid(id)?`${w.damage}${rounds.length>1?' each':''} damage`:''});
         }
     });
