@@ -4,15 +4,6 @@ namespace OpenApoc::City3D
 {
 namespace
 {
-void post(Model &m, double r, double lo, double hi)
-{
-	int metal[] = {87, 189, 75, 69, 71, 18, 75, 73, 18, 19, 69, 74, 75, 87, 194, 87};
-	auto point = [&](int i, double z)
-	{ return Point{r * cos(i * pi / 8), r * sin(i * pi / 8), z}; };
-	for (int i = 0; i < 16; i++)
-		m.quad(point(i, lo), point(i + 1, lo), point(i + 1, hi), point(i, hi), metal[i]);
-}
-
 // The tubes, their junctions and the transfer towers are kits in city-tubes.glb. A tile still
 // has one shape, put together from the parts of its own connections.
 constexpr const char *sides[] = {"n", "e", "s", "w"};
@@ -58,7 +49,8 @@ void Builder::transit()
 	sp<Model> walks[2];
 	for (int i : {0, 1})
 		walks[i] = authored("catwalk-" + std::to_string(209 + i), {{"tile", stack({209 + i})}});
-	std::map<int, sp<Model>> stations, tracks, posts;
+	std::map<int, sp<Model>> stations, tracks;
+	std::map<std::string, sp<Model>> posts;
 	for (int p = 0; p < 100000; p++)
 	{
 		int t = tile(p), above = tile(p + 10000);
@@ -88,13 +80,19 @@ void Builder::transit()
 		}
 		else if (t >= 91 && t <= 93)
 		{
-			bool gap = !above && track(tile(p + 20000)), extended = tile(p - 10000) == 15,
-			     stacked = above >= 91 && above <= 93;
-			auto &m = posts[4 * gap + 2 * extended + stacked];
+			const int below = tile(p - 10000);
+			const bool foot = below == 900 || below == 118;
+			const std::string kind = !above && track(tile(p + 20000)) ? "gap"
+			                         : below == 15                    ? "extended"
+			                         : above >= 91 && above <= 93     ? "stacked"
+			                                                          : "plain";
+			auto &m = posts[kind + (foot ? "-foot" : "")];
 			if (!m)
 			{
-				m = mksp<Model>();
-				post(*m, 4.5, extended ? -14 : 0, gap ? 32.6 : stacked ? 16 : 16.6);
+				m = authored("tube-post-" + kind);
+				// Two of the parts that carry a post end short of its foot.
+				if (foot)
+					append(*m, *authored("tube-post-foot"));
 			}
 			place(m, p);
 		}
