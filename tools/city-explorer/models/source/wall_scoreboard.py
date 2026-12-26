@@ -20,28 +20,31 @@ INSET = 0.01
 # Both shifts keep the 2 x 1.25 pattern of the lamps in step.
 APART, LIFT = 8, 5.5
 
+# Five rows of cells each. A cell is lit whole or not at all.
 FONT = {
-    "X": ("XX...XX", "XX...XX", ".XX.XX.", ".XXXXX.", "..XXX..", "..XXX..", ".XXXXX.", ".XX.XX.", "XX...XX", "XX...XX"),
-    "-": ("....", "....", "....", "....", "XXXX", "XXXX", "....", "....", "....", "...."),
-    "C": (".XXXX.", "XXXXXX", "XX..XX", "XX....", "XX....", "XX....", "XX....", "XX..XX", "XXXXXX", ".XXXX."),
-    "O": (".XXXX.", "XXXXXX", "XX..XX", "XX..XX", "XX..XX", "XX..XX", "XX..XX", "XX..XX", "XXXXXX", ".XXXX."),
-    "M": ("XX....XX", "XXX..XXX", "XXXXXXXX", "XXXXXXXX", "XX.XX.XX", "XX.XX.XX", "XX....XX", "XX....XX", "XX....XX", "XX....XX"),
-    "1": ("..XX..", ".XXX..", "XXXX..", "..XX..", "..XX..", "..XX..", "..XX..", "..XX..", "XXXXXX", "XXXXXX"),
-    "A": ("..XXX..", ".XXXXX.", "XX...XX", "XX...XX", "XX...XX", "XXXXXXX", "XXXXXXX", "XX...XX", "XX...XX", "XX...XX"),
-    "L": ("XX...", "XX...", "XX...", "XX...", "XX...", "XX...", "XX...", "XX...", "XXXXX", "XXXXX"),
-    "I": ("XXXX", ".XX.", ".XX.", ".XX.", ".XX.", ".XX.", ".XX.", ".XX.", ".XX.", "XXXX"),
-    "E": ("XXXXXX", "XXXXXX", "XX....", "XX....", "XXXXX.", "XXXXX.", "XX....", "XX....", "XXXXXX", "XXXXXX"),
-    "N": ("XX...XX", "XXX..XX", "XXX..XX", "XXXX.XX", "XX.X.XX", "XX.X.XX", "XX.XXXX", "XX..XXX", "XX..XXX", "XX...XX"),
+    "X": ("X.X", "X.X", ".X.", "X.X", "X.X"),
+    "-": (".", ".", "X", ".", "."),
+    "C": (".XX", "X..", "X..", "X..", ".XX"),
+    "O": (".X.", "X.X", "X.X", "X.X", ".X."),
+    "M": (".X.X.", "X.X.X", "X.X.X", "X...X", "X...X"),
+    "1": (".X.", "XX.", ".X.", ".X.", "XXX"),
+    "A": (".X.", "X.X", "XXX", "X.X", "X.X"),
+    "L": ("X..", "X..", "X..", "X..", "XXX"),
+    "I": ("XXX", ".X.", ".X.", ".X.", "XXX"),
+    "E": ("XXX", "X..", "XX.", "X..", "XXX"),
+    "N": ("X.X", "XXX", "XXX", "X.X", "X.X"),
 }
 FONT["0"] = FONT["O"]
 
 
 def lit(name, score):
-    """The lamps that are on in one line, as (column, row) from the top left of 48 x 10."""
-    out, at = set(), 1
-    for letter, start in [*((c, None) for c in name), (score, 40)]:
-        at = start or at
-        out |= {(at + i, j) for j, row in enumerate(FONT[letter]) for i, c in enumerate(row) if c == "X"}
+    """The lamps that are on in one line, as (column, row) from the top left of 48 x 10.
+    The dash and the score take the last four of the 24 columns of cells."""
+    out, at = set(), 0
+    for letter, start in [*((c, None) for c in name), ("-", 20), (score, 21)]:
+        at = at if start is None else start
+        out |= {(2 * (at + i) + a, 2 * j + b) for j, row in enumerate(FONT[letter])
+                for i, c in enumerate(row) if c == "X" for a in (0, 1) for b in (0, 1)}
         at += len(FONT[letter][0]) + 1
     return out
 
