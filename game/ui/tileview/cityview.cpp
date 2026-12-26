@@ -2054,6 +2054,10 @@ void CityView::render()
 
 void CityView::renderCityScene()
 {
+	// The strategy map shows no ruins. The screen that places a base draws one too, but leaves the
+	// shots of this view alone.
+	if (viewMode == TileViewMode::Strategy)
+		state->current_city->outside = nullptr;
 	CityTileView::render();
 	if (DEBUG_SHOW_VEHICLE_PATH || DEBUG_SHOW_VEHICLE_TARGETS)
 	{
