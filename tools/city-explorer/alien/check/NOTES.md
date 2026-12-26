@@ -32,6 +32,9 @@ python3 $C/shoot.py ~/private/runs/new- bend:78.5,42.5,4.5,45,30,4   # NAME:X,Y,
 node $C/joins.mjs /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce ~/ground/tools/city-explorer/build/alien/map.bin tube/   # tubes only
 node $C/outline.mjs /tmp/gbase/city-alien.bin /tmp/v/tubes/city-alien.bin 1872,720,48                       # skin distance at one placement
 node $C/web.mjs /tmp/gsite-clear /tmp/v/tubes/city-alien.bin ~/private/runs/web-new- bend:1872,720,56,45,30,6,lighting=0
+node $C/skin.mjs /tmp/gbase/city-alien.bin /tmp/v/control/city-alien.bin 952,1539,16                        # large model: outline, heights
+node $C/cracks.mjs /tmp/v/control/city-alien.bin 952,1539,16                                                 # open edges
+node $C/reach.mjs /tmp/gbase/city-alien.bin /tmp/v/control/city-alien.bin 952,1539,16 5                      # building: legs closed in reachable space
 node $C/legs.mjs /tmp/gbase/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tubes/ce ~/ground/tools/city-explorer/build/alien/map.bin tube/
 ```
 
@@ -58,8 +61,21 @@ node $C/legs.mjs /tmp/gbase/city-alien.bin /tmp/v/tubes/city-alien.bin /tmp/v/tu
 
 Not checked: the native game's own flight mode, flicker in motion, the Enhanced look, `alien.test.mjs`.
 
+### tubes, repainted commit 707a4ee6 (PASS sent; the same GLB and script are in PR #538 at 7912d88a)
+
+### control, commit 217ef24c on alien-city/control (26 December: not a pass, only because of the open slits)
+
+- 929 to 1,081 rows (+152 of 260), +557,944 bytes, GLB 1,874,356 bytes, one 1024 x 1024 texture, 36,192 triangles.
+- Only the one `control` placement changed. The script reproduces the GLB byte for byte.
+- **Problem:** two see-through slits on top of the shell, 52 to 53 units from the center (952, 1539). 0 to 16.5 degrees, up to 0.31 high; 315 to 337 degrees, up to 0.18 high. From straight above, four spots there drop 44 to 48 units through the shell.
+- Flight: `legs.mjs` counts 282 newly blocked of 48,000, and no leg that differs by direction. `reach.mjs` sampled again and sorted by reach: all 249 newly blocked legs lie in space sealed inside the old model, and none of the reachable open legs closes (hull 5: 9,243 and 2,760; hull 17: 2,582; hull 21: 2,549). 218 of 9,104 blocked legs newly pass for hull 5 (4-unit grid), 62 of 3,307 for 17, 64 of 3,361 for 21.
+- Outline: nothing outside the old silhouette from above, top at most 0.17 above the old one. The surface sits inside the old one by a median of 0.85, at most 5.50. The underside's 1.19 is the closed inner ceiling at the center.
+- control.md says the shell "stays within 0.25 units of the old surface". That holds only for how far it sticks out.
+
+Not checked: the native game's own flight mode, flicker in motion, a view from directly below (the camera stops above the ground).
+
 ## Next
 
-1. Send the lead the sheets as private attachments, if the upload limit refused them before. Never push pictures to GitHub.
-2. If the tubes come back repainted, repeat `variant.sh`, `unchanged.mjs`, `outline.mjs`, `RANDOM=1 LEGS=30000 legs.mjs`, and the web and native pictures.
+1. When the author sends a fixed control commit, repeat every check above on that commit.
+2. Send sheets as private attachments. Never push pictures to GitHub.
 3. Check the next group that the lead sends.

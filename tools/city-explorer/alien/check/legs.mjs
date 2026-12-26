@@ -1,4 +1,4 @@
-// [REACH=units round the origin, TALL=height above it, for buildings] [RANDOM=1 to skip the grid] [LEGS=random legs per hull] legs.mjs OLD.bin NEW.bin VARIANT_CE MAP.bin PREFIX: fly every short leg near a group's models, in both directions,
+// [REACH=units round the origin, TALL=height above it, for buildings] [RANDOM=1 to skip the grid] [LEGS=random legs per hull] [SEED=n] legs.mjs OLD.bin NEW.bin VARIANT_CE MAP.bin PREFIX: fly every short leg near a group's models, in both directions,
 // against the old and the new scene, with the viewer's own flightSpace().
 import {readFileSync} from 'node:fs';import {pathToFileURL} from 'node:url';
 import {scene,world} from './decode.mjs';
@@ -30,7 +30,7 @@ for(const [name,r] of Object.entries(hull)){
      if(a[d]&&!b[d]){t.newlyBlocked++;if(samples.blocked.length<12)samples.blocked.push([name,from,to,d])}
      if(!a[d]&&b[d]){t.newlyPass++;if(samples.opened.length<12)samples.opened.push([name,from,to,d])}}}}}}
 // Then random legs anywhere round the models, because a person does not steer along a grid.
-let seed=1;const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
+let seed=+(process.env.SEED??1);const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296};
 for(const [name,r] of Object.entries(hull)){
  const t=total[name+' random']={legs:0,blockedBefore:0,differ:0,newlyBlocked:0,newlyPass:0,oneWayOld:0,oneWayNew:0};
  for(let n=0;n<+(process.env.LEGS??150000);n++){const p=placed[Math.floor(random()*placed.length)],w=(v,a)=>v+(2*random()-1)*a;
