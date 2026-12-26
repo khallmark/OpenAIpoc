@@ -88,3 +88,32 @@ test('a running flight picks up late ruins and drops them when the map changes',
  fly(2);
  assert(v.x>=5&&v.x<5.4);
 });
+
+test('the energy dome stands on the outer walls, clears an inner one and leaves no cracks',()=>{
+ const domeMesh=Function(source('curtain.js').split('const drawCurtain=')[0]+'\nreturn domeMesh')();
+ // A walled square with a step in height, and a free wall in the middle.
+ const walls=[],outside=new Uint8Array(10000).fill(1);
+ const wall=(i,j,k,shape,z=32)=>walls.push({x:i*32+16,y:j*32+16,z,k,shape:{wall:shape}});
+ for(let j=20;j<=60;j++)outside.fill(0,j*100+20,j*100+61);
+ for(let n=21;n<60;n++){
+  wall(20,n,0,'straight');wall(60,n,2,'straight');
+  wall(n,20,1,'straight',n<40?32:48);wall(n,60,3,'straight');
+ }
+ wall(20,20,2,'bent');wall(60,20,3,'bent',48);wall(60,60,0,'bent');wall(20,60,1,'bent');
+ for(let n=35;n<46;n++)wall(n,40,1,'straight');
+ const mesh=domeMesh(walls,outside),edges=new Map(),foot=new Set();
+ let middle=0;
+ for(let i=0;i<mesh.length;i+=12){
+  const points=[0,4,8].map(j=>Array.from(mesh.slice(i+j,i+j+4)));
+  points.forEach((a,j)=>{
+   const b=points[(j+1)%3],key=[a.join(),b.join()].sort().join(':');
+   if(!edges.delete(key))edges.set(key,a[3]||b[3]);
+   assert(a[0]>=656&&a[0]<=1936&&a[1]>=656&&a[1]<=1936,'the dome leaves the walls');
+   if(!a[3])foot.add(a.slice(0,3).join());
+   if(a[0]===1280&&a[1]===1312)middle=a[2];
+  });
+ }
+ assert.deepEqual([...edges.values()].filter(Boolean),[]);
+ for(const at of ['656,1280,46','1936,1280,46','1280,1936,46','1024,656,46','1600,656,62'])assert(foot.has(at),at);
+ assert(middle>700&&middle<=824,`${middle} over the inner wall`);
+});

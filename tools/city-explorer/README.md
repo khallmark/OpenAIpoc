@@ -36,6 +36,8 @@ A ruin that hides the city fades to about a fifth, and only where it does. `hidi
 
 The viewer prepares `scenery.solids` in small batches so the ruins, rubble, decks, supports and trains appear with collision ready. Flights can start before Toronto loads. On the next frame after it arrives, the pilot and patrols check their paths against the new surfaces. If `scenery` stays null, flight keeps the city limits. The energy curtain itself does not block flight.
 
+Add `energy=dome` to the address, as in `?map=1&energy=dome`, to draw the energy as a dome that stands on the outer walls instead of a curtain. Ships pass through it too. Unlike the curtain, it does not open where a city battle breaks a wall.
+
 The buildings contain information licensed under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/). The tracks and the highway are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. The page shows both credits beside the minimap.
 
 ## Dimension gate
