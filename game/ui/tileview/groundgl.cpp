@@ -219,7 +219,13 @@ struct GroundGL::State : ExplorerGL
 		glVertexAttribPointer(2, 4, GL_UNSIGNED_SHORT, false, 0, reinterpret_cast<void *>(offset));
 	}
 
-	enum class GlassPass{Frames, Depth, Under, Front};
+	enum class GlassPass
+	{
+		Frames,
+		Depth,
+		Under,
+		Front
+	};
 	void drawPanes(GLuint pass, const GroundCamera &camera, GlassPass stage)
 	{
 		bool frames = stage == GlassPass::Frames;
@@ -837,12 +843,12 @@ struct GroundGL::State : ExplorerGL
 #ifdef GROUND_FX
 		constexpr float quad[] = {-1, -1, 1, -1, -1, 1, 1, 1}, strip[] = {0, -1, 1, -1, 0, 1, 1, 1};
 		// Boxes carry paint per instance, while fitted suits carry it per vertex.
-		Layout corners = {{0, 3}, { 1, 3 }}, painted = {{0, 3}, {1, 3}, { 6, 4 }};
-		Layout transform = {{2, 3}, {3, 3}, {4, 3}, { 5, 3 }};
-		Layout blocks = {{2, 3}, {3, 3}, {4, 3}, {5, 3}, { 6, 4 }};
-		Layout plane = {{ 0, 2 }};
-		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}, {5, 4}, { 6, 4 }};
-		Layout rays = {{1, 4}, {2, 4}, { 3, 4 }};
+		Layout corners = {{0, 3}, {1, 3}}, painted = {{0, 3}, {1, 3}, {6, 4}};
+		Layout transform = {{2, 3}, {3, 3}, {4, 3}, {5, 3}};
+		Layout blocks = {{2, 3}, {3, 3}, {4, 3}, {5, 3}, {6, 4}};
+		Layout plane = {{0, 2}};
+		Layout dots = {{1, 4}, {2, 4}, {3, 3}, {4, 3}, {5, 4}, {6, 4}};
+		Layout rays = {{1, 4}, {2, 4}, {3, 4}};
 		if (!prepare(boxes, link(boxVertex, boxFragment), fxCube, corners, blocks) ||
 		    !prepare(particles, link(spriteVertex, spriteFragment), quad, plane, dots) ||
 		    !prepare(beams, link(beamVertex, beamFragment), strip, plane, rays))
