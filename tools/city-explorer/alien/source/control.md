@@ -9,7 +9,7 @@
 - 36,192 triangles, a 1.9 MB GLB and one 1024 x 1024 texture painted by the script.
 - Baked in place of the old `control`, the scene uses 1,081 paint rows (152 more than before) and grows by 0.56 MB.
 - The shell stays within 0.25 units of the old surface on the outside, the limbs within 0.33.
-- Of 8,000 sampled flight legs, none is newly blocked and 89 newly pass, the same in both directions.
+- Of 8,000 sampled flight legs, none is newly blocked and 92 newly pass, the same in both directions.
 - In the viewer's Fly mode, a Hoverbike clears the shell and stops at its edge and at the body.
 
 ## Left

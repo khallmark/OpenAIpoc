@@ -479,7 +479,10 @@ def top(out, sheet):
         if k < 2:
             b = (np.arange(sides) + .5) * TAU / sides
             finer = lift(np.stack([np.cos(b), np.sin(b)], 1) * (shares[-1] * rim(b))[:, None])
-        out.grid(lift(flat), first, 12, [12] * len(middle), UP, lift(middle), keep, False if finer is None else finer)
+        raised, centers = lift(flat), lift(middle)
+        if k == 2:  # flat cells at the edge catch the light evenly
+            centers[-1] = (raised[-1, 1:] + raised[-1, :-1] + raised[-2, 1:] + raised[-2, :-1]) / 4
+        out.grid(raised, first, 12, [12] * len(middle), UP, centers, keep, False if finer is None else finer)
         if k == 0:
             hub = np.stack([flat[0] * 0, flat[0]])
             first = sheet.place(sides, 4, [4], lambda u, v: color(between(hub, u, v)))[0]
