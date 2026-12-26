@@ -429,8 +429,10 @@ void main(){
  float ppu=scale.x*viewport.x/pa.w;
  float w=max(head.w,tail.w/ppu);
  q=c*2.-1.;
+ // The heart of a flame never reaches the sides or the tip of its square.
+ if(kind==7&&info.w>1.5)q=vec2(q.x*.62,q.y*.72-.28);
  vec4 p=mix(pa,pb,c.x);
- p.xy+=(dir*q.x+vec2(-dir.y,dir.x)*q.y)*w*scale;
+ p.xy+=(dir*q.x+vec2(-dir.y,dir.x)*q.y*(kind==7?1.3:1.))*w*scale;
  col=tint;meta=info;
  gl_Position=p;
 }`;
@@ -478,10 +480,11 @@ void main(){
  if(kind==3){float a=exp(-q.y*q.y*4.)*col.a;color=vec4(col.rgb*a*(1.+1.5*exp(-q.y*q.y*25.)*(1.-meta.y)),min(1.,a)*meta.y);return;}
  if(kind==4){float a=exp(-pow((r-.78)*9.,2.))*col.a;color=vec4(col.rgb*a,0.);return;}
  if(kind==7){
-  vec4 gas=burningGas(q,meta.z,meta.y);
+  vec4 gas=burningGas(q,meta.z,meta.y,meta.w);
   float a=gas.a*col.a;
-  color=vec4(gas.rgb*a,.94*a);return;
+  color=vec4(gas.rgb*a,a);return;
  }
+ if(kind==8){vec4 gas=fumes(q,meta.z,col.rgb,col.a);color=vec4(gas.rgb*gas.a,gas.a);return;}
  vec2 p=mat2(cos(meta.w),sin(meta.w),-sin(meta.w),cos(meta.w))*q;
  if(kind==5){
   vec2 s=abs(p)*vec2(1.,1.7);
@@ -582,7 +585,7 @@ function burst(e,age,lights){
 const burning=f=>6+f.size;
 const flame=(f,age)=>smooth(age/.6)*(1-smooth((age/burning(f)-.55)/.45));
 const heat=(f,age)=>smooth(age/.6)*(1-smooth((age/burning(f)-1)/.8));
-function burn(f,t,lights){
+function burn(f,t,lights,hearts){
  const s=f.seed,size=f.size,total=t-f.t0,out=t<f.t1?1:Math.max(0,1-(t-f.t1));
  if(total<0||total>burning(f)*1.8+6)return;
  // A fire on a falling building comes down with it.
@@ -590,26 +593,38 @@ function burn(f,t,lights){
  const p=at(t),high=flame(f,total),warm=heat(f,total),stop=Math.min(t,f.t1);
  const surge=draft(total,rnd(s,0,12)),glow=(.16*warm+.84*high*surge)*out;
  if(glow>.01)lights.push([p[0],p[1],p[2]+size*glow,size*11,[1,.42,.1].map(c=>c*glow),null,(.16*warm+.84*high)*out]);
+ // A red haze behind the flames, wide enough to reach the walls around them.
+ sprite(true,[p[0],p[1],p[2]+size*.9],size*(3.1+.5*surge),6,[1,.27,.05],.42*high*surge*out,0);
  // Root each tongue separately in the debris. The outer ones cool first.
- if(high*out>.002)for(let i=0;i<7;i++){
-  const seed=rnd(s,i,13),clock=total*(.72+seed*.65),angle=i*2.4+s%31,d=Math.sqrt(i/6)*size;
+ if(high*out>.002)for(let i=0;i<9;i++){
+  const seed=rnd(s,i,13),clock=total*(.75+seed*.5),angle=i*2.4+s%31,d=Math.sqrt(i/8)*size*1.1;
   const x=p[0]+Math.cos(angle)*d,y=p[1]+Math.sin(angle)*d;
-  const h=high*(1.7-i*.13)*(.52*surge+.48*draft(clock,seed)),w=size*h;
-  sprite(true,[x,y,p[2]+w*.82],w,1,[1,1,1],out*smooth(high*3-i*.17),7,clock*3.9,Math.floor(seed*96));
-  const k=(clock*.69+seed*17)%1;
-  sprite(true,[x+k*size*.7,y-k*size*.35,p[2]+size*(.6+2.8*k)],size*.085,1.2,[1,.46,.09],high*out*4*k*(1-k),0);
+  const h=high*(1.75-i*.12+.35*seed)*(.52*surge+.48*draft(clock,seed)),w=size*h,at=[x,y,p[2]+w*1.02],a=out*smooth(high*3-i*.17),id=Math.floor(seed*96);
+  sprite(true,at,w,1.5,[1,1,1],a,7,clock*2.1,id,0);
+  hearts.push([at,w,a,clock*2.1,id]);
+  // Every other tongue throws a lick that climbs, shrinks and goes out.
+  if(i%2===0){
+   const beat=clock*.95+seed*5,k=beat%1,r=w*.42*smooth(k*5)*(1-k)**.7,shape=(Math.floor(beat)*29+i*7)%96,over=[x+k*size*.5+Math.sin(beat*2.4)*size*.2,y-k*size*.25,p[2]+w*(1.7+1.3*k)];
+   sprite(true,over,r,0,[1,1,1],a,7,clock*2.1,shape,0);
+   hearts.push([over,r,a,clock*2.1,shape]);
+  }
+  // An ember leaves the tip, circles in the draught and cools from yellow to red.
+  for(let j=0;j<2;j++){
+   const k=(clock*(.42+.1*j)+seed*17+j*.47)%1,turn=i*2.4+j*3+clock*3.1,swing=size*(.15+.85*k),cool=smooth(k*1.5);
+   sprite(true,[x+k*size*.9+Math.cos(turn)*swing,y-k*size*.45+Math.sin(turn)*swing,p[2]+size*(.9+(3+2*seed)*k)],size*(.13-.08*k),1.3,[1,.75-.58*cool,.28-.25*cool],high*out*Math.min(1,k*6)*(1-k)*2*(.65+.35*Math.sin(clock*21+i*5+j)),0);
+  }
  }
  const embers=(1-high)*warm*out*smooth(total/burning(f)*3-1);
  if(embers>.02)for(let i=0;i<14;i++){
   const beat=.55+.45*Math.sin(t*(1.5+2*rnd(s,i,6))+i*2.4);
   sprite(true,[p[0]+(rnd(s,i,7)-.5)*size*1.8,p[1]+(rnd(s,i,8)-.5)*size*1.8,p[2]+rnd(s,i,9)*size*.5],size*(.12+.14*rnd(s,i,10)),1.6,[1,.3,.06],embers*beat,0);
  }
- for(let k=Math.max(0,Math.ceil((t-6-f.t0)*5));k<=Math.floor((stop-f.t0)*5);k++){
-  const age=t-f.t0-k/5,life=6,grey=.14+.18*age/life,h=heat(f,k/5),p=at(f.t0+k/5);
+ for(let k=Math.max(0,Math.ceil((t-6-f.t0)*4));k<=Math.floor((stop-f.t0)*4);k++){
+  const age=t-f.t0-k/4,life=6,grey=.13+.17*age/life,lit=.9*flame(f,total)*surge*(1-smooth(age/2.2)),h=heat(f,k/4),p=at(f.t0+k/4);
   // Thickest while the flames die, then it thins out with the embers.
   if(rnd(s,k,11)>h*1.5)continue;
   const lift=age*(8+4*rnd(s,k,6));
-  sprite(false,[p[0]+age*6+(rnd(s,k,3)-.5)*size,p[1]-age*3,p[2]+size+lift],size*(1.1+age*.75),3,[grey,grey,grey*1.05],(.24+.25*h*(1-flame(f,k/5)))*(1-age/life)*Math.min(1,age*2),2,0,Math.floor(rnd(s,k,8)*128),rnd(s,k,4)*6+age*.18);
+  sprite(false,[p[0]+age*6+(rnd(s,k,3)-.5)*size,p[1]-age*3,p[2]+size+lift],size*(1.1+age*.75),3,[grey+(1-grey)*lit,grey+(.36-grey)*lit,grey+(.08-grey)*lit],(.5+.3*h*(1-flame(f,k/4)))*(1-age/life)*Math.min(1,age*2),8,0,Math.floor(rnd(s,k,8)*128));
  }
 }
 function topple(b,t,lights){
@@ -750,7 +765,10 @@ function stageCity(){
  alphaCount=addCount=0;
  if(!intact){
   for(const e of scene.effects){if(e.t>t)break;burst(e,t-e.t,lights)}
-  for(const f of scene.fires)burn(f,t,lights);
+  // Each colour of every fire before the next, so fires that meet burn as one.
+  const hearts=[];
+  for(const f of scene.fires)burn(f,t,lights,hearts);
+  for(const layer of [1,2])for(const [at,w,a,rise,id] of hearts)sprite(true,at,w,1.5,[1,1,1],a,7,rise,id,layer);
   for(const b of scene.falls)topple(b,t,lights);
   shotParticles(t,lights);
   // Shields and closing cloaks light the streets under them.
@@ -1020,9 +1038,9 @@ window.cityBattle={open:openBattle,seek,camera:battleCamera,play,
 get time(){return battleT},get scene(){return scene},
  // How many sprites of each layer the last frame drew.
  get layers(){
-  const names=['glow','fire','smoke','streak','ring','debris','dust'],count=Object.fromEntries(names.map(n=>[n,0]));
+  const names=['glow','fire','smoke','streak','ring','debris','dust','fire','smoke'],count=Object.fromEntries(names.map(n=>[n,0]));
   for(const [buffer,n] of [[alphaBuffer,alphaCount],[glowBuffer,addCount]])for(let i=0;i<n;i++){
-   const kind=buffer[i*16+12];count[kind===7?'fire':names[kind]]++;
+   const kind=buffer[i*16+12];count[names[kind]]++;
   }
   return {...count,light:sceneLight.lights.length};
  }};

@@ -1,8 +1,8 @@
 // One draft moves the whole bed and its light. Individual tongues follow at
 // their own speed. Evaluate from time, never the number of frames drawn.
 export function draft(t, seed) {
-    return .92 + .16*Math.sin(t*(2.7+seed)+seed*39) + .12*Math.sin(t*(6.3+seed*3)+seed*71)
-        + .07*Math.sin(t*13.7+seed*113);
+    return .95 + .15*Math.sin(t*(2.7+seed)+seed*39) + .13*Math.sin(t*(6.3+seed*3)+seed*71)
+        + .09*Math.sin(t*(15.1+seed*4)+seed*113) - .2*(.5+.5*Math.sin(t*(1.9+seed)+seed*57))**6;
 }
 
 // The fractional part of a ground sprite's seed carries the distance risen.
@@ -19,16 +19,40 @@ float billow(vec2 p) {
     return mix(mix(fireHash(i),fireHash(i+vec2(1,0)),f.x),
                mix(fireHash(i+vec2(0,1)),fireHash(i+1.),f.x),f.y)-.5;
 }
-vec4 burningGas(vec2 q,float seed,float rise) {
-    float y=q.y*.5+.5;
-    vec2 flow=vec2(seed*5.7,y*3.6-rise);
-    float curl=billow(flow+vec2(q.x,0.));
-    float x=q.x+curl*(.23+y*.93);
-    vec2 p=flow+vec2(x*3.2,curl*.7);
-    float eddy=billow(p), fringe=billow(p*2.+eddy*1.8);
-    float field=.78-y-abs(x)*.96+(.55*eddy+.28*fringe+.12*billow(p*4.+fringe))*(.55+y);
-    float edge=smoothstep(0.,.16,y)*(1.-smoothstep(.78,1.,max(abs(q.x),y)));
-    float a=(smoothstep(-.16,.14,field)*.32+smoothstep(-.03,.065,field)*.68)*edge;
-    vec3 rgb=mix(vec3(.88,.105,.015),vec3(1.,.52,.055),smoothstep(-.08,.22,field));
-    return vec4(mix(rgb,vec3(1.,.97,.68),smoothstep(.19,.62,field)),a);
+// Fire in flat steps of colour, like drawn effects animation. Layer 0 is the red
+// silhouette, layer 1 the orange body, layer 2 the yellow heart and its white core.
+// Draw each layer for every fire before the next: then no outline crosses a
+// neighbour, and any number of flames closes up into one body.
+vec4 burningGas(vec2 q,float seed,float rise,float layer) {
+    float y=q.y*.5+.5, soft=max(.02,2.6*fwidth(q.y));
+    // Each step up in heat asks for a deeper place in the flame, and more so near the tip.
+    float cut=layer<.5 ? 0. : layer<1.5 ? .075+.05*y : .24+.28*y+.55*smoothstep(.42,.72,y);
+    // A teardrop with a round foot, that sways more the higher it gets.
+    float x=q.x+billow(vec2(seed*5.7,y*1.6-rise))*y*1.25, loose=.08+.62*y, gap=loose*(.55+.75*y);
+    float field=.74*smoothstep(-.02,.27,y)*pow(max(0.,1.-y),.75)-abs(x)-.6*smoothstep(.8,1.,abs(q.x))
+        -1.6*max(0.,y-.6);
+    // The noise crosses zero along lines. Stretched upright, they crease the flame
+    // into tongues with sharp tips.
+    field+=loose*(.4-2.3*abs(billow(vec2(x*2.7+seed*3.1,y*.9-rise))));
+    if (field+.5*gap<cut) return vec4(0.);
+    // Gaps climb faster than the flame, and pinch its tips off into loose licks.
+    field+=gap*billow(vec2(x*2.8-seed*1.7,y*3.-rise*2.5));
+    float a=smoothstep(cut,cut+soft,field);
+    if (layer<.5) return vec4(.93,.13,.03,a*.86);
+    if (layer<1.5) return vec4(1.,.44,.03,a);
+    float white=.38+.5*y;
+    return vec4(mix(vec3(1.,.79,.13),vec3(1.,.98,.8),smoothstep(white,white+soft,field)),a);
+}
+// Smoke in two tones: the tint on the side that faces the fire below, soot on
+// top. It breaks up from its edge as the opacity falls.
+vec4 fumes(vec2 q,float seed,vec3 tint,float opacity) {
+    float round=length(q), kept=.58-round-(1.-opacity)*.55;
+    // The lumps add up to .94 at most.
+    if (kept<-.94 || round>1.) return vec4(0.);
+    vec2 p=q*1.5+vec2(seed*3.7,seed*1.3);
+    float lump=abs(billow(p))*1.7+abs(billow(p*2.1+5.))*.8;
+    float body=kept+lump*.75;
+    float a=smoothstep(0.,.16,body)*smoothstep(1.,.86,round);
+    float top=smoothstep(-.1,.12,q.y+.25+(lump-.5)*.9);
+    return vec4(mix(tint,vec3(min(tint.r,min(tint.g,tint.b))*.8),top),a*min(1.,opacity*1.1));
 }`;
