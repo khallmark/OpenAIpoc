@@ -114,7 +114,8 @@ RESPONSES = {
     # Purely informational.
     "ScoreScreen":            {"ack": "BUTTON_OK"},
     "WeeklyFundingScreen":    {"ack": "BUTTON_OK"},
-    "NotificationScreen":     {"ack": "BUTTON_RESUME"},
+    # Pause rather than resume: UFOs stay a few game-minutes, about a second at this clock rate.
+    "NotificationScreen":     {"ack": "BUTTON_PAUSE"},
     "MessageLogScreen":       {"ack": "BUTTON_OK"},
     "BattleDebriefing":       {"ack": "BUTTON_OK"},
     # Escape in CityView cancels an armed order if one is pending and otherwise opens this menu,
