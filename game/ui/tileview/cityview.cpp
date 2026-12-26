@@ -2510,9 +2510,40 @@ void CityView::registerCityViewIntrospection()
 				    const Vec3<float> mid{(bb.p0.x + bb.p1.x) / 2.0f, (bb.p0.y + bb.p1.y) / 2.0f,
 				                          2.0f};
 				    view->setScreenCenterTile(mid);
-				    const auto screen = view->tileToOffsetScreenCoords<float>(mid);
-				    return format("centred=1 building={0} crew={1} at={2},{3},0", ref.id, crew,
-				                  (int)screen.x, (int)screen.y);
+				    const auto centre = view->tileToOffsetScreenCoords<float>(mid);
+				    // The middle of the footprint can be a courtyard, or behind a taller
+				    // neighbour. Report the nearest point where a click means this building.
+				    static const std::set<TileObject::Type> clickable = {TileObject::Type::Scenery,
+				                                                         TileObject::Type::Doodad,
+				                                                         TileObject::Type::Vehicle};
+				    Vec2<int> at = centre;
+				    bool found = false;
+				    for (int ring = 0; ring <= 20 && !found; ring++)
+				    {
+					    for (int i = -ring; i <= ring && !found; i++)
+					    {
+						    for (int j = -ring; j <= ring && !found; j++)
+						    {
+							    if (std::max(std::abs(i), std::abs(j)) != ring)
+							    {
+								    continue;
+							    }
+							    const Vec2<float> point{centre.x + i * 8, centre.y + j * 8};
+							    const auto [top, bottom] = view->clickRay(point);
+							    const auto hit = view->findClicked(top, bottom, clickable);
+							    if (hit && hit.obj->getType() == TileObject::Type::Scenery &&
+							        std::static_pointer_cast<TileObjectScenery>(hit.obj)
+							                ->getOwner()
+							                ->building == ref)
+							    {
+								    at = point;
+								    found = true;
+							    }
+						    }
+					    }
+				    }
+				    return format("centred=1 building={0} crew={1} at={2},{3},0 clickable={4}",
+				                  ref.id, crew, at.x, at.y, found ? 1 : 0);
 			    }
 			    return UString("centred=0 reason=no-such-building");
 		    }
