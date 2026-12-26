@@ -107,11 +107,12 @@ where the data comes from. `toronto.cpp` cuts the ruins for each of the five cit
 their surfaces, and `wasteland.js` paints them, the lake and the city's own bare land. Without
 `toronto.bin` the module logs a message and leaves the surroundings empty.
 
-Ruins near the wall stay below 1/1.45 of their distance to it, so at the classic angle they do
-not cover the city. The slum's lift shafts and the ground under its catwalks (parts 175 to 177)
-count as city, so no ruin stands there and those beside them stay low. From other angles the parts of a ruin that hide the city or the shield on its
-wall fade to about a fifth: `hiding()` in `wasteland.js` follows the line of sight over the height
-of each city tile. Scrolling stops when the edge of the city is in the middle of the picture.
+Ruins near the wall stay below 1/1.45 of their distance to it, so at the classic angle they do not
+cover the city. The slum's lift shafts and the ground under its catwalks (parts 175 to 177) count as
+city, so no ruin stands there and those beside them stay low. From other angles the parts of a ruin
+that hide the city or the shield on its wall fade to about a fifth: `hiding()` in `wasteland.js`
+follows the line of sight over the height of each city tile. Scrolling stops when the edge of the
+city is in the middle of the picture.
 
 Shots break the ruins, also past the edge of the map, and in manual control a click aims at them.
 They belong to nobody, so this costs no score, money or relations. While the 3D view shows the
