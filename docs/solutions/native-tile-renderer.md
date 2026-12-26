@@ -102,7 +102,7 @@ and one tile 19 m. The old street grid is turned upright, 17.4 degrees, which li
 the city's roads. City Hall is eight tiles below the middle, so the CN Tower, the rail corridor
 and the Gardiner Expressway lie between the wall and the lake. `tools/bake_toronto.py` breaks
 about 53,700 real buildings into cells, decides which still stand and packs them with the shore,
-streets, tracks and highway into `tools/city-explorer/scenes/toronto.bin`. Its first lines say
+streets, tracks, highway and dead trees into `tools/city-explorer/scenes/toronto.bin`. Its first lines say
 where the data comes from. `toronto.cpp` cuts the ruins for each of the five city maps and builds
 their surfaces, and `wasteland.js` paints them, the lake and the city's own bare land. Without
 `toronto.bin` the module logs a message and leaves the surroundings empty.
@@ -128,9 +128,9 @@ builds the changed blocks again, and only those are uploaded. A pointed remnant 
 for a few hits. The web City has the same rules in `tools/city-explorer/ruins.js`, and
 `ruins.test.mjs` there holds results of `toronto.cpp`. Change the two together.
 
-The buildings, shore and streets contain information licensed under the
+The buildings, shore, streets and trees contain information licensed under the
 [Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/): the Toronto
-Centreline and 3D Massing data sets. The tracks and the highway are ©
+Centreline, 3D Massing and Topographic Mapping - Physical Location of Trees data sets. The tracks and the highway are ©
 [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. The height
 of the highway comes from Natural Resources Canada's
 [CanElevation](https://open.canada.ca/data/en/dataset/7069387e-9986-4297-9f55-0288e9676947) laser

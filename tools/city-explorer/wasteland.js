@@ -177,7 +177,7 @@ vec3 wasteland(vec2 at,float pixel){
  return soil;
 }
 // Concrete, brick and steel that nobody has kept for a century. Kinds: 0 outside walls, 1 torn open,
-// 2 broken tops, 3 roofs, 4 rubble, 6 roads, 7 their concrete, 8 tracks, 9 trains, 10 streetcar tracks.
+// 2 broken tops, 3 roofs, 4 rubble, 6 roads, 7 their concrete, 8 tracks, 9 trains, 10 streetcar tracks, 11 trees.
 vec3 ruin(vec3 n,float pixel){
  float kind=tile.z,high=world.z-16.+sunk,grit=mix(.5,drift(world.xy/2.7+high/1.9),shown(2.7,pixel));
  bool tower=distance(world.xy,vec2(647.,3485.))<64.&&high>14.,dome=distance(world.xy,vec2(290.,3595.))<215.;
@@ -263,6 +263,8 @@ vec3 ruin(vec3 n,float pixel){
   return mix(road,deck,smoothstep(.3,.8,high));
  }
  if(kind<7.5)return vec3(.49,.47,.435)*(.75+.3*grit)*(1.-.35*smoothstep(.5,.9,drift(vec2(along/5.,high/9.))));
+ // Dead trees: some charred, some bleached, darker at the foot. Their limbs are thin, so they need no grain.
+ if(kind>10.5)return mix(vec3(.21,.18,.155),vec3(.58,.525,.44),smoothstep(8.,40.,uv.x))*(.7+.45*uv.y);
  if(kind<8.5||kind>9.5){
   // Rusted rails on what is left of the ties, in gravel. Streetcars ran in the street itself.
   float d=abs(uv.x),show=clamp(1.5-pixel/1.3,0.,1.);
