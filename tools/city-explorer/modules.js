@@ -140,15 +140,17 @@ function model({shadows=false}={}){
 }
 // A shape from the City's GLB models, by its name there. A material other than an
 // ink names one of the pictures, a function from texels to the atlas.
+function lay(part,name,quads,pictures,receiver){
+ for(const {corners,ink,picture,uv,light} of quads){
+  if(picture&&!pictures[picture])throw Error(`${name} needs the picture ${picture}`);
+  part.quad(...corners,picture?uv.map(at=>pictures[picture](...at)):ink,light,receiver);
+ }
+ return part;
+}
 const parts=cityParts(CITY_MODELS.map(data=>Uint8Array.from(atob(data),c=>c.charCodeAt(0))));
 function authored(name,pictures={}){
  if(!parts.has(name))throw Error(`The City's GLB models have no ${name}`);
- const part=model();
- for(const {corners,ink,picture,uv,light} of parts.get(name)){
-  if(picture&&!pictures[picture])throw Error(`${name} needs the picture ${picture}`);
-  part.quad(...corners,picture?uv.map(at=>pictures[picture](...at)):ink,light);
- }
- return part;
+ return lay(model(),name,parts.get(name),pictures);
 }
 function place(shape,p,k=0,levels=1,radius=24){
  const x=(p%100)*32+16,y=(Math.floor(p/100)%100)*32+16,z=Math.floor(p/10000)*16;

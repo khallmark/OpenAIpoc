@@ -23,6 +23,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `tiers.js` | Which level a view needs |
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
 | `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
+| `city-ground.glb` | Bare land, scrub, the Space Port's apron, paving and lots, see [City parts](#city-parts). `source/city_ground_parts.py` makes it |
 | `city-port.glb` | The towers, dishes, edge walls and shafts of the Space Port's lot, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-wall.glb` | The sections of the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
 | `curtain.glb` | The city wall's transparent air seal. `straight` and `bend` share the filament texture. Their origins sit on the cap, 14 units above the tile base. Rebuild `models.dat` with `tools/bake_live3d.py` after editing this file. |
@@ -266,8 +267,8 @@ The scene's `extras.openapoc` describes the file:
 
 ## City parts
 
-`city-wall.glb` and `city-port.glb` hold shapes of the city itself, which the game and the web City
-place by the original map. Edit it in Blender. These files are not library models:
+`city-wall.glb`, `city-port.glb` and `city-ground.glb` hold shapes of the city itself, which the game
+and the web City place by the original map. Edit it in Blender. These files are not library models:
 they have no pictures, levels or `extras`, and `validate.mjs` does not read them.
 
 - One node is one shape, and the code finds it by its name. Nodes stand apart only
@@ -278,6 +279,13 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
 - The material `ink-26` is colour 26 of the game's palette. The paint is laid on
   from the player's own data, so the colour in the file is only a preview.
 - The numbers in `port-wall-484` and `port-dish-497` are the original map part each one stands for.
+- `ground-5` is part 5 of the ground: a solid block with four sides and a top, but no
+  underside. The city draws only what the neighbours of a part leave open of each face.
+  Craft, clicks and shots still meet the original voxels, so keep the block their size.
+- The ground's materials name pictures instead of inks. `tile` is the part's own sprite,
+  `waste` the plain colour of the scrub, and `rear` the paint of a side that the sprite
+  never shows. The city takes that from the opposite side of the building or part.
+  `TEXCOORD_0` times 256 is the place in the 65 x 49 sprite.
 - `COLOR_0` is the fixed light of a face, in grey. Its first corner counts.
 - Two triangles that follow each other and share the first and last corner of the
   first one are one quad. Indices and `COLOR_0` have 16 bits, and nothing is

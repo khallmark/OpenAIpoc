@@ -267,6 +267,7 @@ void CityMesh::build()
 			    !replaced && n &&
 			    ((n >= 72 && n <= 93) || n == 31 || n == 32 || n == 34 || (n >= 39 && n <= 41) ||
 			     n == 54 || n == 55 || scene.parts[p + offsets[dir]] == City3D::Part::Rebuilt);
+			const auto *side = groundSide(id, dir);
 			// A replacement narrower than its hit box exposes another boundary.
 			// Keep the unmodified boundary for Projection and Voxels.
 			const int adjacent[] = {-1, n, 0};
@@ -284,8 +285,17 @@ void CityMesh::build()
 					int layer = reveal && other == 0                  ? 32
 					            : replaced || (reveal && other != -1) ? 16
 					                                                  : 0;
-					faces.push_back(
-					    {{x, y, z}, id, dir, r.plane, r.u, r.v, r.width, r.height, rear, layer});
+					faces.push_back({{x, y, z},
+					                 id,
+					                 dir,
+					                 r.plane,
+					                 r.u,
+					                 r.v,
+					                 r.width,
+					                 r.height,
+					                 rear,
+					                 layer,
+					                 side});
 				}
 			}
 		}
@@ -303,6 +313,14 @@ void CityMesh::build()
 	for (int i = 0; i < 256; i++)
 		scene.atlas[(City3D::atlasHeight - 1) * City3D::atlasWidth + i] = i;
 	scene.skyline(*this);
+}
+
+const City3D::Quad *CityMesh::groundSide(int tile, int direction)
+{
+	auto [it, inserted] = grounds.try_emplace(tile);
+	if (inserted)
+		it->second = City3D::groundPart(tile);
+	return it->second ? &it->second->quads[direction] : nullptr;
 }
 
 double CityMesh::pickHeight(const CityCamera &camera, Vec2<double> cursor, Style style) const

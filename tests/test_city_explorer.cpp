@@ -169,6 +169,44 @@ static bool exposedFaces()
 	return true;
 }
 
+// The voxels still decide what is hit and how high the ground is, so the model must fit them.
+static bool groundFitsVoxels()
+{
+	CityMesh mesh;
+	mesh.tiles.resize(960);
+	std::vector<int> ids;
+	for (auto [first, last] : {std::pair{1, 12}, {169, 176}, {875, 883}, {941, 946}})
+		for (int id = first; id <= last; id++)
+		{
+			mesh.tiles[id].solid.set();
+			mesh.tiles[id].sprite.fill(1);
+			mesh.layout[202 * ids.size() % 10000 + 10101] = id;
+			ids.push_back(id);
+		}
+	mesh.build();
+	TEST_REQUIRE(mesh.faces.size() == ids.size() * 5, "Each part of the ground stands alone");
+	for (auto face : mesh.faces)
+	{
+		TEST_REQUIRE(face.side, "Ground {0} must come from the GLB models", face.tile);
+		// Whole, cut, and a rear side with paint from further in and turned round.
+		for (int i = 0; i < 4; i++)
+		{
+			if (i == 1)
+				face.u = 5, face.v = 3, face.width = 9, face.height = 11;
+			if (i > 1 && face.direction % 2)
+				face.rear = face.tile + 1024 * 20 + (i == 3 ? 32768 : 0);
+			const auto surface = face.surface();
+			auto plain = face;
+			plain.side = nullptr;
+			const auto expected = plain.surface();
+			TEST_REQUIRE(surface.points == expected.points && surface.uv == expected.uv &&
+			                 std::abs(surface.light - expected.light) < 1e-6,
+			             "Side {0} of ground {1} left its voxels", face.direction, face.tile);
+		}
+	}
+	return true;
+}
+
 static bool depthAndTexture()
 {
 	CityMesh mesh;
@@ -524,6 +562,7 @@ int main(int argc, char **argv)
 	return runTestSuite({{"Orbit and zoom", cameraProjection},
 	                     {"What hides a followed vehicle", followFade},
 	                     {"Exposed faces", exposedFaces},
+	                     {"Ground models fit the voxels", groundFitsVoxels},
 #ifdef CITY_GLES
 	                     {"City sprite camera and palettes", citySprites},
 #endif

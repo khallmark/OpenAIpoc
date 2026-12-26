@@ -83,6 +83,9 @@ using Pictures = std::map<std::string, std::function<UV(double, double)>>;
 // A shape from the City's GLB models, by its name there. See cmake/CityModels.cmake.
 sp<Model> authored(const std::string &name, const Pictures &pictures = {});
 bool hasAuthored(const std::string &name);
+// The sides of a part of the ground from the GLB models, in the order of CityMesh::Face. Their
+// corners follow the columns of patches(), then its rows. Null if the tile is no ground.
+sp<Model> groundPart(int tile);
 UV paint(int t, double x, double y, double z);
 Paint elevation(int t, int k);
 void extrusion(Model &m, double x, double X, const std::vector<UV> &profile,

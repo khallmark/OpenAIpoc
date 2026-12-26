@@ -201,6 +201,36 @@ function mesh(){
  return new Uint16Array(data);
 }
 const rectangles=mesh();
+// The ground's shape comes from the City's GLB models. Its parts are solid blocks, and a
+// rectangle tells how much of a side their neighbours leave open.
+const isGround=t=>t<=12||t>=169&&t<=176||t>=875&&t<=883||t>=941&&t<=946;
+const groundParts=new Map();
+function groundPart(t){
+ if(groundParts.has(t))return groundParts.get(t);
+ const sides=[],name=`ground-${t}`;
+ for(const side of parts.get(name)??[]){
+  // Name the sides as patches() does, and let the corners follow its columns, then its rows.
+  const c=side.corners,[a,b]=[0,1].map(i=>c[i+2].map((v,j)=>v-c[i][j]));
+  const n=[0,1,2].map(j=>a[(j+1)%3]*b[(j+2)%3]-a[(j+2)%3]*b[(j+1)%3]);
+  const axis=n.findIndex(v=>Math.abs(v)===Math.max(...n.map(Math.abs))),col=axis===0?1:0,row=axis===2?1:2;
+  const sum=c.map(p=>p[col]+p[row]),first=sum.indexOf(Math.min(...sum));
+  const step=c[(first+1)%4][col]-c[(first+1)%4][row]>c[(first+3)%4][col]-c[(first+3)%4][row]?1:3;
+  const order=[0,1,2,3].map(i=>(first+i*step)%4);
+  sides[2*axis+(n[axis]<0)]={...side,corners:order.map(i=>c[i]),uv:order.map(i=>side.uv[i]),light:Math.round(side.light*1000)/1000};
+ }
+ if(sides.length!==5||sides.includes(undefined))throw Error(`The City's GLB models need four sides and a top for ${name}`);
+ groundParts.set(t,sides);return sides;
+}
+// Cut the side of the GLB to rectangle i. Places are in the tile, paint in the 65 x 49 sprite.
+function ground(i){
+ const [,,,side,at,size,t]=rectangles.subarray(i,i+8),dir=side&7;
+ if(!isGround(t))return;
+ const {corners,uv,light,picture}=groundPart(t)[dir],rows=dir===4?32:16;
+ const u=at%32,v=at>>5,w=size%64,h=size>>6;
+ const mix=(list,s,t)=>list[0].map((_,j)=>(1-t)*((1-s)*list[0][j]+s*list[1][j])+t*((1-s)*list[3][j]+s*list[2][j]));
+ const cut=list=>[[u,v],[u+w,v],[u+w,v+h],[u,v+h]].map(([a,b])=>mix(list,a/32,b/rows));
+ return {corners:cut(corners).map(([x,y,z])=>[x+16,y+16,z]),uv:cut(uv),light,picture};
+}
 // Build the comparison shadow map only if the user asks for a reference mode.
 // No rebuilt roof should cast its silhouette on the original hit boxes.
 function referenceShadows(){
