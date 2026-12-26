@@ -257,7 +257,7 @@ def food_point(a, t):
 def band(a, y):
     """The dark band under the crown, all round the pod: 1 in its middle."""
     line = 57.6 - 1.6 * np.sin(2 * a) ** 2 + 0.6 * np.sin(4 * a + 0.8)
-    return np.clip(1 - np.abs(y - line) / 4.6, 0, 1)
+    return np.clip(1 - np.abs(y - line) / 3.7, 0, 1)
 
 
 def pores(a, y):
@@ -408,36 +408,38 @@ def food_paint():
     shell = smooth(58, 62, y)  # The crown above the band is smooth and shiny.
     fold = leather(p * (0.62, 0.40, 0.62), 31)
     blot = noise(p * 0.11, 41, 3)
-    c = mix(rgb(0x927F6C), rgb(0xAE9A84), smooth(0.35, 0.65, blot))
+    c = mix(rgb(0x867260), rgb(0xA28D77), smooth(0.35, 0.65, blot))
     c = mix(c, rgb(0x74807F), 0.7 * smooth(0.52, 0.7, noise(p * 0.17, 47, 2)) * smooth(0.4, 0.6, noise(p * 1.3, 49, 2)))
     c = mix(c, rgb(0x5E5A48), 0.55 * (1 - smooth(13, 25, y)))
-    c = mix(rgb(0x4E4438), c, 0.42 + 0.58 * fold)
-    c = mix(c, rgb(0xC8B498), 0.18 * smooth(0.6, 1.0, fold) * smooth(0.40, 0.7, noise(p * 0.8, 43, 2)))
+    c = mix(rgb(0x463B31), c, 0.45 + 0.55 * fold)
+    c = mix(c, rgb(0xB49E86), 0.15 * smooth(0.6, 1.0, fold) * smooth(0.40, 0.7, noise(p * 0.8, 43, 2)))
     # Raw and wet at the foot.
     c = mix(c, rgb(0xA08078), 0.45 * (1 - smooth(6, 15, y)))
     c = mix(c, rgb(0xF0DCD4), 0.55 * (1 - smooth(1, 10, y)) * smooth(0.5, 0.75, fold))
     on, halo = near_veins(food_veins(), a, y)
     c = mix(c, rgb(0x3C2824), 0.20 * halo)
-    c = mix(c, mix(rgb(0x7C221E), rgb(0xA83C32), noise(p * 1.4, 53)), 0.75 * on)
+    c = mix(c, mix(rgb(0x6E221E), rgb(0x92362E), noise(p * 1.4, 53)), 0.65 * on)
     c = mix(c, crown_paint(a, y, p), shell)
     c = mix(c, rgb(0x2C2422), 0.36 * np.clip(deep, 0, 1) * (1 - smooth(48, 60, y)))
-    c = mix(c, rgb(0x4A4238), 0.72 * smooth(0.0, 0.45, band(a, y)))
+    c = mix(c, rgb(0x54493E), 0.65 * smooth(0.0, 0.5, band(a, y)))
     rim = smooth(0.02, 0.2, pit) * (1 - smooth(0.2, 0.55, pit))
-    c = mix(c, rgb(0x8E8070), 0.5 * rim)
-    return mix(c, rgb(0x120E0C), smooth(0.30, 0.75, pit))
+    c = mix(c, rgb(0x88786A), 0.5 * rim)
+    return mix(c, rgb(0x1C1613), smooth(0.30, 0.75, pit))
 
 
 def crown_paint(a, y, p):
     """Grey, glossy skin with pink flecks. The city is dark, so the viewer
     makes no highlights of its own there: these are painted."""
-    c = mix(rgb(0x8A7C6C), rgb(0x9A9488), smooth(60, 64, y))
-    c = mix(c, rgb(0x7E7060), smooth(68, 72, y))
-    c = mix(c, rgb(0xA8706C), 0.55 * smooth(0.60, 0.72, noise(p * 1.5, 57, 2)) * smooth(63, 66, y))
-    for turn, high, wide, tall, much in ((80, 64.2, 11, 1.7, 1.0), (52, 62.6, 6, 1.9, 1.0), (14, 63.6, 8, 1.5, 0.6)):
+    c = mix(rgb(0x8C8078), rgb(0x7C6C5E), smooth(63, 68, y) * (0.7 + 0.6 * noise(p * 0.4, 55, 2)))
+    c = mix(c, rgb(0x966860), 0.4 * smooth(0.58, 0.70, noise(p * 1.7, 57, 2)) * smooth(63, 65, y))
+    rough = noise(p * 1.6, 59, 2) - 0.5
+    # A long glint, a round one by the crease, and a sheen between them and beyond.
+    for turn, high, wide, tall, much, white in ((68, 63.8, 34, 3.2, 0.75, 0xA4A2A0), (10, 63.6, 22, 2.4, 0.5, 0xA4A2A0), (80, 64.0, 12, 1.5, 1.0, 0xFFF0EA), (50, 62.4, 5, 1.7, 1.0, 0xFFFAF6)):
         across = (np.degrees(a) - turn + 90) % 180 - 90
-        d = np.hypot(across / wide, (y - high) / tall) + 0.5 * (noise(p * 1.1, 59, 2) - 0.5)
-        c = mix(c, rgb(0xB4B2AC), 0.8 * much * (1 - smooth(0.8, 2.2, d)))
-        c = mix(c, rgb(0xFFF6F0), much * (1 - smooth(0.55, 1.05, d)))
+        d = np.hypot(across / wide, (y - high) / tall) + 1.3 * rough
+        c = mix(c, rgb(white), much * (1 - smooth(0.45, 1.05, d)))
+    # The scene keeps four bits of each color, so scatter the steps.
+    c = c + (lattice(np.stack([a * 997, y * 97, 0 * y], -1).astype(int), 63)[..., :1] - 0.5) * 14
     return c
 
 
@@ -480,7 +482,7 @@ LEG_AT, RED_AT, PINK_AT = ((4, y) for y in (970, 982, 994))
 def sheet():
     w, h = SHEET
     out = np.zeros((h, w, 3))
-    for (x, y), paint in ((FOOD_AT, food_paint()), (SLEEP_AT, sleep_paint()), (LEG_AT, strip_paint(0x782C26, 0xB55B49, 101)), (RED_AT, strip_paint(0x641C1A, 0x9C3A30, 103)), (PINK_AT, strip_paint(0xA04684, 0xE488C2, 107))):
+    for (x, y), paint in ((FOOD_AT, food_paint()), (SLEEP_AT, sleep_paint()), (LEG_AT, strip_paint(0x782C26, 0xB55B49, 101)), (RED_AT, strip_paint(0x581C1A, 0x84302A, 103)), (PINK_AT, strip_paint(0xA04684, 0xE488C2, 107))):
         out[y:y + len(paint), x:x + paint.shape[1]] = paint
     image = bpy.data.images.new("food-sleeping", w, h, alpha=False)
     pixels = np.ones((h, w, 4), np.float32)
