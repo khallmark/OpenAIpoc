@@ -104,6 +104,9 @@ FOOT = outline(144, 9.5, (
 # The stem fills the ring that the roots close above height 6. Below that the
 # slits between them stay as deep as they were: (height, radius).
 STEM = [(-1, 0.3), (1, 0.4), (3, 2.6), (5, 4.4), (5.5, 5.5), (6, 8.3), (7, 10.6), (9, 10.6), (11, 10.2), (13, 9.7), (14, 9.9), (15, 10.8)]
+# The original pod stands on one flared foot. This skirt closes the gaps between
+# the roots, short of every place that a hull of radius 5, 17 or 21 can reach.
+SKIRT = [(-1, 17.6), (0, 17.6), (1, 15.6), (2, 14.6), (4, 13.5), (6, 12.6), (8, 11.8), (10, 11.0), (12, 10.2), (13.4, 9.7)]
 # Bulbs as (right, towards, height, radius, half height), seen as in the
 # sprite. The far side is the near one turned round.
 BULBS = [(-7.9, 1.4, 78.2, 4.5, 7.2), (-2.9, 6.9, 77.6, 4.2, 6.6), (5.4, 6.0, 78.0, 4.4, 7.0),
@@ -204,11 +207,12 @@ def food_radius(a, y):
     body = smooth(13, 27, y) * (1 - smooth(66, 74, y))
     cords = np.abs(np.sin(6 * a + 0.5 * np.sin(y / 3.1) + 1.1 * np.sin(2 * a)))
     stem = 1 - smooth(14, 25, y)
-    r = limit * (1 - 0.14 * body * crease) * (1 - 0.10 * stem * (1 - cords) ** 2)
+    r = limit * (1 - 0.07 * body * crease) * (1 - 0.10 * stem * (1 - cords) ** 2)
     deep = body * crease + 0.6 * stem * (1 - cords) ** 3
     # Each root is a ridge that sinks as it leaves the stem.
     root = reach(FOOT, 1.5, a, y) * (1 - 0.05 * np.abs(np.sin(11 * a + y / 4)) ** 3)
-    return np.where(y < 13.4, np.maximum(r, root), r), deep
+    skirt = np.interp(y, *zip(*SKIRT)) * (1 - 0.03 * (1 - cords) ** 2)
+    return np.where(y < 13.4, np.maximum(np.maximum(r, skirt), root), r), deep
 
 
 def food_point(a, t):
@@ -261,7 +265,7 @@ def sleep_point(a, t):
     r = r * np.where(fan, 1 - 0.10 * smooth(-0.1, 0.5, tilt), 1 - 0.01 * smooth(57, FAN, y))
     husk, first, second = r.copy(), np.zeros_like(r), np.zeros_like(r)
     for right, towards, high, wide, tall in BULBS:
-        wide, tall = 1.1 * wide, 1.1 * tall
+        wide, tall = 1.2 * wide, 1.2 * tall
         c = np.array([(right + towards) / math.sqrt(2), high, (towards - right) / math.sqrt(2)]) * (1.04, 1, 1.04)
         o = np.stack([0 * y, y, 0 * y], -1) - c
         k = 1 / np.array([wide, tall, wide])
@@ -277,6 +281,8 @@ def sleep_point(a, t):
     bulb = smooth(-0.1, 0.7, first - husk)
     deep = np.where(fan | (y > 56), smooth(0.3, 2.4, limit - r), 0)
     deep = np.maximum(deep, 0.75 * smooth(hem - 2.6, hem - 1.0, y) * (1 - smooth(hem - 1.0, hem - 0.2, y)))
+    # Creases stay too shallow for a craft to sink in. The paint keeps them dark.
+    r = limit - 1.1 * np.tanh((limit - r) / 1.1)
     return np.stack([0 * y - 0.31, y, 0 * y + 0.27], -1) + d * r[..., None], deep, bulb
 
 
@@ -539,7 +545,7 @@ class Part:
 
 def legs(part):
     """Four thin legs with clawed feet, along the ones the pod had."""
-    leg = [(5.9, 27.4, 3.3, 1.1), (6.83, 24, 3.76, 1.25), (7.58, 20, 4.16, 1.1), (8.29, 16, 4.55, 0.95), (8.6, 14, 4.7, 1.15), (8.86, 12, 4.83, 0.92), (9.14, 8, 4.8, 0.95), (9.25, 6, 4.85, 1.2), (9.34, 4, 4.94, 1.3), (9.75, 2.5, 5.7, 1.2), (10.7, 1.55, 7.3, 0.95), (11.9, 0.95, 9.1, 0.72), (12.8, 0.55, 10.4, 0.4), (13.2, 0.15, 10.9, 0.05)]
+    leg = [(5.9, 27.4, 3.3, 1.5), (6.83, 24, 3.76, 1.6), (7.58, 20, 4.16, 1.5), (8.29, 16, 4.55, 1.35), (8.6, 14, 4.7, 1.4), (8.86, 12, 4.83, 1.25), (9.14, 8, 4.8, 1.35), (9.25, 6, 4.85, 1.4), (9.34, 4, 4.94, 1.5), (9.75, 2.5, 5.7, 1.2), (10.7, 1.55, 7.3, 0.95), (11.9, 0.95, 9.1, 0.72), (12.8, 0.55, 10.4, 0.4), (13.2, 0.15, 10.9, 0.05)]
     toes = [[(9.35, 3.6, 4.7, 1.0), (10.6, 2.95, 4.4, 1.05), (12.2, 2.35, 3.1, 0.95), (13.6, 1.75, 1.6, 0.85), (15.7, 1.15, 0.1, 0.62), (17.5, 0.75, -1.1, 0.4), (18.7, 0.4, -1.85, 0.05)],
             [(9.4, 3.4, 5.1, 0.9), (8.6, 1.9, 5.5, 0.75), (7.9, 0.75, 5.8, 0.5), (7.5, 0.0, 6.0, 0.05)]]
     for n in range(4):
