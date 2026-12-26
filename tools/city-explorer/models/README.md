@@ -23,6 +23,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `tiers.js` | Which level a view needs |
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
 | `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
+| `city-slums.glb` | Fortress floors, piers and gates from `source/city_slums_parts.py`. See [City parts](#city-parts). |
 | `city-port.glb` | The towers, dishes, edge walls and shafts of the Space Port's lot, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-terminal.glb` | The terminal of the Space Port, its two towers with their wings, and the outer sides of a shaft, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-vent.glb` | The vent in the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
@@ -271,9 +272,19 @@ The scene's `extras.openapoc` describes the file:
 
 ## City parts
 
-The `city-*.glb` files hold shapes of the city itself, which the game and the web City
-place by the original map. Edit them in Blender. These files are not library models:
-they have no pictures, levels or `extras`, and `validate.mjs` does not read them.
+The game and the web City place the `city-*.glb` files by the original map. Edit them
+in Blender, except the slums. For those, edit `source/city_slums_parts.py` and run this
+from `tools/city-explorer/models` with Blender 5.3.0.
+
+```sh
+blender -b -t 2 --factory-startup --python-exit-code 1 -P source/city_slums_parts.py
+node --test ../cityparts.test.mjs
+```
+
+These files have no pictures, levels or `extras`. The library's `validate.mjs` skips
+them. Run `ctest --test-dir build -R '^test_city_(explorer|parts)$' --output-on-failure`
+from the repository root after building `test_city_explorer` with Node available.
+The cross-check feeds web vertices to the native reader without any original art.
 
 - One node is one shape, and the code finds it by its name. Nodes stand apart only
   so that Blender shows them all. Apply every rotation and scale. The node's own
@@ -318,12 +329,36 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
   a dark line. A rim behind the sides closes that gap, and the foot of each end
   reaches 0.1 into the storey below.
 
+### Paint and placement
+
+Use `ink-0` through `ink-255` or a picture name made of lowercase letters.
+Both readers reject images and textures in a City GLB. For a picture, supply
+one float32 pair per vertex in `TEXCOORD_0`. Measure right and down from the
+top left. For example, texel (32, 16) is stored as (0.125, 0.0625).
+
+The caller of `authored()` supplies a function for each picture name. It takes
+local texels and returns atlas coordinates. For `tile`, the caller selects the
+sprite from the matched map cell. The material name carries no tile number.
+
+The slums, offices and landmarks live in `slums.js`, `offices.js` and
+`citylandmarks.js`, paired with `cityslums.cpp`, `cityoffices.cpp` and
+`citylandmarks.cpp`. Leave matching, cell ownership and placement order in the
+shared passes. A GLB node supplies geometry inside the existing placement.
+`fortress-197` through `fortress-200`, `fortress-203`, `fortress-204` and
+`fortress-208` each occupy one tile and sample their own tile number.
+
+`source/city_parts.py` writes quads as `a b c, a c d` in face order, including
+across material changes. Preserve that order. Gallery lighting recognizes six
+profile quads per strip followed by two ends. Regrouping materials or changing
+the diagonal can break the panes even when the outline looks right.
+
 `cmake/CityModels.cmake` writes the files into the game at build time and needs only
 CMake. The build stops when a file is missing or has something it cannot draw.
 `cityparts.js` reads the same files for the page that
 [bakes the public scenes](../README.md#rebuild-geometry-privately), so bake those
 again after a change. A new file goes into `CITY_MODELS` in both
-`game/ui/CMakeLists.txt` and `assemble.py`.
+`game/ui/CMakeLists.txt` and `assemble.py`. Allow its exact filename in
+`tools/city-explorer/.gitignore` too.
 
 ## Reuse before modelling
 

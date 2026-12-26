@@ -7,6 +7,7 @@ export function cityParts(files){
   const view=new DataView(file.buffer,file.byteOffset,file.byteLength),size=view.getUint32(12,true);
   if(view.getUint32(0,true)!==0x46546c67)throw Error('A City model is not a GLB file');
   const json=JSON.parse(new TextDecoder().decode(file.subarray(20,20+size)));
+  if('images' in json||'textures' in json)throw Error('City models cannot contain images or textures');
   // A function that reads one value of an accessor.
   const reader=(index,type,number,width,get)=>{
    const {bufferView,byteOffset=0,...a}=json.accessors[index],v=json.bufferViews[bufferView];
@@ -25,6 +26,8 @@ export function cityParts(files){
     if(!ink&&attributes.TEXCOORD_0===undefined)throw Error(`${name} has no TEXCOORD_0 for its ${paint}`);
     const places=ink?null:reader(attributes.TEXCOORD_0,'VEC2',5126,4,'getFloat32');
     const points=reader(attributes.POSITION,'VEC3',5126,4,'getFloat32'),lights=reader(attributes.COLOR_0,'VEC4',5123,2,'getUint16');
+    if(places&&json.accessors[attributes.TEXCOORD_0].count!==json.accessors[attributes.POSITION].count)
+     throw Error(`${name} needs one UV per vertex`);
     const index=reader(indices,'SCALAR',5123,2,'getUint16'),count=json.accessors[indices].count;
     // The file has equal axes and Y up. The map's levels are lower than its tiles are wide.
     const exact=v=>Math.round(v*65536)/65536;

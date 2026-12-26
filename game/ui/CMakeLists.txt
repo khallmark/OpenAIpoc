@@ -6,7 +6,9 @@ find_package (Threads REQUIRED)
 
 set(CITY_MODEL_SOURCES
 	tileview/cityarchitecture.cpp
-	tileview/citydistricts.cpp
+	tileview/cityslums.cpp
+	tileview/cityoffices.cpp
+	tileview/citylandmarks.cpp
 	tileview/citybuildings.cpp
 	tileview/citymesh.cpp
 	tileview/citymodel.cpp
@@ -23,7 +25,8 @@ set(CITY_MODELS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-wall.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-terminal.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-tubes.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-street.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-plants.glb")
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-plants.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-slums.glb")
 foreach(model IN LISTS CITY_MODELS)
 	if(NOT EXISTS "${model}")
 		message(FATAL_ERROR "City model ${model} is missing. The game cannot draw its city without it.")

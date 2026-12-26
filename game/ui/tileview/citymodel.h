@@ -87,6 +87,26 @@ bool hasAuthored(const std::string &name);
 void append(Model &m, const Model &part, double x = 0, double z = 0);
 UV paint(int t, double x, double y, double z);
 Paint elevation(int t, int k);
+Sides walls(int t);
+struct Facade
+{
+	Paint front, back;
+	Sides walls;
+	Facade(Sheet s, double u, double v)
+	    : front([=](double x, double y, double z) { return s(u + x - y, v + (x + y) * .5 - z); }),
+	      back([=](double x, double y, double z) { return s(u - x + y, v - (x + y) * .5 - z); }),
+	      walls{back, front, front, back}
+	{
+	}
+};
+
+struct Course
+{
+	double radius, height;
+	Paint finish = -1;
+};
+
+void pitched(Model &m, const std::vector<UV> &profile, int depth, const Facade &f);
 void extrusion(Model &m, double x, double X, const std::vector<UV> &profile,
                const std::vector<Paint> &skin, Paint end);
 void capsule(Model &m, double l, double r, double radius, const std::vector<double> &profile,
@@ -140,7 +160,11 @@ class Builder
 	void vegetation();
 	void transit();
 	void twinPlant(Model &shape, const Rows &rows);
-	void building(Model &shape, const Rows &rows, int type);
+	void slum(Model &shape, int t);
+	void office(Model &shape, int t);
+	void landmark(Model &shape, const Rows &rows, int type);
+	void crossTower(Model &shape, const Rows &rows);
+	sp<Model> house(bool tall);
 	void architecture(Model &shape, const Rows &rows, int type);
 	Sheet detail(int width, int height, const std::function<int(int, int)> &sample);
 	void starport(Model &shape, const Rows &rows);

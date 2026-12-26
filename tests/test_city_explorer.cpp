@@ -15,7 +15,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <glm/common.hpp>
 #include <glm/geometric.hpp>
+#include <iostream>
+#include <iterator>
 #include <set>
 #include <thread>
 
@@ -633,10 +636,80 @@ static bool gardensAndGroves()
 	return true;
 }
 
+// No CD required. The optional stream comes from cityparts.test.mjs, before
+// palette cladding packs its own sheets into each renderer's atlas.
+static bool fortressParts(std::istream *web = nullptr)
+{
+	using namespace City3D;
+	CityMesh mesh;
+	mesh.tiles.resize(960);
+	constexpr int tiles[] = {197, 198, 199, 200, 203, 204, 208};
+	std::copy(std::begin(tiles), std::end(tiles), mesh.layout.begin() + 10101);
+	Builder builder(mesh);
+	TEST_REQUIRE(mesh.scene.instances.size() == std::size(tiles), "Expected one fortress per cell");
+	for (size_t i = 0; i < std::size(tiles); i++)
+	{
+		const int t = tiles[i];
+		const auto name = "fortress-" + std::to_string(t);
+		const auto raw =
+		    authored(name, {{"tile", [t](double u, double v) { return tileUV(t, u, v); }}});
+		const auto &item = mesh.scene.instances[i];
+		TEST_REQUIRE(mesh.scene.parts[10101 + i] == Part::Rebuilt && !item.rotation &&
+		                 item.center == Point(48 + 32 * i, 48, 16) &&
+		                 item.model->quads.size() == raw->quads.size(),
+		             "Wrong placement for " + name);
+		if (web)
+		{
+			int tile;
+			size_t count;
+			TEST_REQUIRE((*web >> tile >> count) && tile == t && count == raw->quads.size(),
+			             "Missing or incomplete web part " + name);
+		}
+		Point low(100), high(-100);
+		int projected = 0;
+		for (size_t j = 0; j < raw->quads.size(); j++)
+		{
+			const auto &q = raw->quads[j];
+			const auto &placed = item.model->quads[j];
+			TEST_REQUIRE(q.points == placed.points && q.light == placed.light,
+			             "Wrong mesh for " + name);
+			for (int k = 0; k < 4; k++)
+			{
+				const auto p = q.points[k];
+				low = glm::min(low, p);
+				high = glm::max(high, p);
+				const auto uv = q.uv[k];
+				if (q.index < 0)
+				{
+					projected++;
+					const auto local = UV(uv) - tileUV(t, 0, 0);
+					TEST_REQUIRE(placed.index < 0 && placed.uv[k] == uv && local.x >= 0 &&
+					                 local.x <= 64 && local.y >= 0 && local.y <= 48,
+					             "Wrong facade paint for " + name);
+				}
+				if (web)
+					for (double value : {p.x, p.y, p.z, double(q.light), double(uv.x), double(uv.y),
+					                     double(q.index >= 0)})
+					{
+						double expected;
+						TEST_REQUIRE((*web >> expected) && std::abs(value - expected) <= .00025,
+						             "Web and native differ on " + name + " quad " +
+						                 std::to_string(j));
+					}
+			}
+		}
+		TEST_REQUIRE(projected && low == Point(-16, -16, 0) && high == Point(16, 16, 16),
+		             "Missing paint or incorrect bounds for " + name);
+	}
+	return true;
+}
+
 int compareCityExplorer(bool frames);
 int compareGroundExplorer(bool desktop);
 int main(int argc, char **argv)
 {
+	if (argc == 2 && std::string(argv[1]) == "--compare-parts")
+		return fortressParts(&std::cin) ? EXIT_SUCCESS : EXIT_FAILURE;
 #ifdef GROUND_GLES
 	if (argc == 2 && (std::string(argv[1]) == "--render-ground" ||
 	                  std::string(argv[1]) == "--render-ground-desktop"))
@@ -666,6 +739,7 @@ int main(int argc, char **argv)
 	                     {"Towers and wings of the Space Port", portTowers},
 	                     {"Street lamps carry their light", streetLamps},
 	                     {"Gardens and groves", gardensAndGroves},
+	                     {"Fortress parts and facade paint", [] { return fortressParts(); }},
 	                     {"Two-tile sun bed", narrowSunBed},
 	                     {"District rotunda and entrance", rotundaCourses},
 	                     {"Twin plant fin joints", plantFinJoints},

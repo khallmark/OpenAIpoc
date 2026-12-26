@@ -3,69 +3,6 @@
 
 namespace OpenApoc::City3D
 {
-namespace
-{
-void crossTower(Model &m, Sheet view)
-{
-	auto front = [&](double x, double, double z) { return view(58 + x * .92, 210 + .46 * x - z); };
-	auto right = [&](double, double y, double z) { return view(134 - y * .92, 210 + .46 * y - z); };
-	Sides panels{[&](double x, double y, double z) { return front(-x, -y, z); }, right, front,
-	             [&](double x, double y, double z) { return right(-x, -y, z); }};
-	for (int k = 0; k < 4; k++)
-	{
-		auto edge = [&](double u, double v, double z) { return rotate(u, -v, z, k); };
-		double profile[][2] = {{16, 37}, {43, 37}, {46, 38}, {58, 38},  {61, 36},  {87, 36},
-		                       {89, 38}, {94, 38}, {96, 36}, {125, 36}, {127, 38}, {128, 38}};
-		for (size_t j = 1; j < std::size(profile); j++)
-		{
-			auto [z, w] = profile[j - 1];
-			auto [Z, W] = profile[j];
-			m.quad(edge(-23, w, z), edge(23, w, z), edge(23, W, Z), edge(-23, W, Z), panels[k]);
-		}
-		m.quad(edge(-3, 0, 140), edge(3, 0, 140), edge(3, 38, 128.2), edge(-3, 38, 128.2), 33);
-		for (int s : {-3, 3})
-			m.quad(edge(s, 0, 128), edge(s, 0, 140), edge(s, 38, 128.2), edge(s, 38, 128), 39);
-		auto beam = [&](double u, double v, double z)
-		{ return edge((v + u) * sqrt(.5), (v - u) * sqrt(.5), z); };
-		m.quad(beam(-3, 0, 140.3), beam(3, 0, 140.3), beam(3, 44, 140.3), beam(-3, 44, 140.3), 16);
-		for (int s : {-3, 3})
-			m.quad(beam(s, 0, 128), beam(s, 0, 140.3), beam(s, 44, 140.3), beam(s, 44, 128),
-			       s > 0 ? 85 : 26);
-	}
-	m.frustum(0, 0, 34, 16, 0, 0, 34, 127, 110, 16);
-	m.quad({-38, -38, 128}, {38, -38, 128}, {38, 38, 128}, {-38, 38, 128}, 17);
-	UV outline[] = {{21, 21}, {39, 21}, {41, 24}, {41, 34}, {34, 41}, {24, 41}, {21, 39}};
-	for (int k = 0; k < 4; k++)
-	{
-		auto point = [&](int j, double z)
-		{
-			auto p = outline[j % 7];
-			return rotate(p.x, p.y, z, k);
-		};
-		Paint shaft = [&](double x, double y, double z)
-		{
-			auto p = turn(x, y, -k);
-			return view(96 + (p.x - p.y) * .94, 226 - z - .22 * std::abs(p.x - p.y));
-		};
-		for (int i = 0; i < 7; i++)
-		{
-			m.quad(point(i, 0), point(i + 1, 0), point(i + 1, 126), point(i, 126),
-			       i == 0 || i == 6 ? 110 : shaft);
-			m.quad(point(i, 126), point(i + 1, 126), point(i + 1, 138), point(i, 138),
-			       i < 3 ? 85 : 26);
-		}
-		auto p = turn(32, 32, k);
-		m.frustum(p.x, p.y, 8, 128, p.x, p.y, 9, 142, {26, 85, 24, 146}, 17);
-		m.frustum(p.x, p.y, 9, 142, p.x, p.y, 10, 144, 19,
-		          [&](double u, double v, double)
-		          {
-			          return view(96 + .82 * ((u - p.x) - (v - p.y)),
-			                      16 + .41 * ((u - p.x) + (v - p.y)));
-		          });
-	}
-}
-} // namespace
-
 void Builder::modules()
 {
 	// The rounded side faces +X. Its shell shows the two rear views of the original.
@@ -109,7 +46,7 @@ void Builder::modules()
 			                [](int t) { return t < 565 || t > 573; }))
 				continue;
 			auto m = mksp<Model>();
-			crossTower(*m, composite(rows, 3));
+			crossTower(*m, rows);
 			clad(*m);
 			place(m, base, 0, 0, 62);
 			for (int z = 0; z < 9; z++)
@@ -124,46 +61,8 @@ void Builder::modules()
 	std::array<sp<Model>, 2> homes;
 	for (int tall : {0, 1})
 	{
-		auto &m = homes[tall];
-		m = mksp<Model>();
-		auto lower = stack({908, 907}), cap = stack({896});
-		auto floor = [&](int z)
-		{
-			auto side = [&](double x, double y, double h)
-			{ return lower(32 + x - y, 48 + (x + y) * .5 - (h - z)); };
-			auto rear = [&](double x, double y, double h) { return side(-x, -y, h); };
-			m->frustum(0, 0, 16, z, 0, 0, 16, z + 32, {rear, side, side, rear}, side);
-		};
-		floor(0);
-		for (int i : {-1, 1})
-			for (int j : {-1, 1})
-			{
-				int x = 9 * i, y = 9 * j;
-				if (tall)
-				{
-					Sides metal{84, 85, 79, 80};
-					m->frustum(i * 12, j * 12, 2.7, 32, x, y, 1.9, 47, metal);
-					m->frustum(x, y, 1.9, 47, x, y, 1.9, 82, metal);
-					m->frustum(x, y, 1.9, 82, x, y, 6, 94, metal);
-				}
-				else
-				{
-					for (int d : {-1, 1})
-					{
-						Sides foot{159, 123, 93, 94};
-						m->frustum(x + d * 4, y, 2.8, 32, x + d, y, 2, 47, foot);
-						m->frustum(x, y + d * 4, 2.8, 32, x, y + d, 2, 47, foot);
-					}
-					m->frustum(x, y, 4, 46, x, y, 5, 64, {123, 123, 176, 119}, 119);
-				}
-			}
-		if (tall)
-			m->frustum(0, 0, 15, 93, 0, 0, 16, 96, 80, 77);
-		else
-			floor(64);
-		m->frustum(0, 0, 15, 96, 0, 0, 16, 104, 159, [&](double x, double y, double h)
-		           { return cap(32 + x - y, 128 - h + (x + y) * .5); });
-		clad(*m);
+		homes[tall] = house(tall);
+		clad(*homes[tall]);
 	}
 	int recipes[][7] = {{908, 907, 906, 904, 908, 907, 896}, {908, 907, 948, 951, 951, 950, 896}};
 	for (int p = 0; p < 40000; p++)
