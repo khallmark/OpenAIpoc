@@ -7,13 +7,12 @@ Lead thread: https://ampcode.com/threads/T-01a2b1e4-eb42-744d-af38-6ac5a9c97f2d.
 Each group saves its work on `alien-city/GROUP`, with its state in `alien/source/GROUP.md`.
 The checker is on `alien-city/checker`. Nothing has been merged yet.
 
-State on 26 December, 13:31 UTC.
+State on 26 December, 13:48 UTC.
 
 - **Merged:** #561 (develop f07b74468): tubes, megapod, ground, pillars-craters, flora.
-- **PR #573**, branch `alien-city/third-models-final` (616fb57e), on that develop: crystals, moss-stones, organic, control,
-  incubator-spawning and the baked scene. It replaces #565. The merge thread T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff merges it when
-  its checks pass.
-- **Later PR:** gate-mushrooms, food-sleeping and farm-maintenance. Add them with `take.sh`, bake last, run `viewertests.sh`.
+- **Merged:** #573 (develop 4b5a88b5c): crystals, moss-stones, organic, control, incubator-spawning.
+- **Last model PR, not opened:** branch `alien-city/last-models`, on develop after #573. It holds farm-maintenance so far. Add
+  gate-mushrooms and food-sleeping with `take.sh` once they pass, bake last, run `viewertests.sh`, then open the PR.
 - The release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 fixes the flaky `ground/library.test.mjs`. It explained the native
   crash: the test orb copied a new `tiles.so` over the one the running game used. Stop the game before copying a module.
 - **Pictures:** `pair.py` takes before and after pictures. Publish with `amp.thread_file_url({public:true})`. Push no pictures to
@@ -23,14 +22,14 @@ State on 26 December, 13:31 UTC.
 | Group | Commit | What is left |
 | --- | --- | --- |
 | tubes, megapod, ground, pillars-craters, flora | merged in #561 | nothing |
-| crystals | 0bc6f632 passed; in #573 | nothing |
-| moss-stones | 164c109d passed; in #573 | nothing |
-| organic | 38626d66 passed; in #573 | nothing |
-| control | bce143f3 passed; in #573 | nothing |
-| incubator-spawning | 304c7739 passed; in #573 | optional: turn the faces outward, invisible in both games |
+| crystals | 0bc6f632 merged in #573 | nothing |
+| moss-stones | 164c109d merged in #573 | nothing |
+| organic | 38626d66 merged in #573 | nothing |
+| control | bce143f3 merged in #573 | nothing |
+| incubator-spawning | 304c7739 merged in #573 | optional: turn the faces outward, invisible in both games |
 | gate-mushrooms | c3623121; mushrooms passed | the checker T-01a2b211-4308-7616-af69-81c6f1d86f45 rechecks the gate; the flora orb is stuck on a permission prompt |
 | food-sleeping | 23cc3d0f: Food pod reworked, stones orb rechecks it; Sleeping pods unchanged since fea7b394, which passed, native too | later PR; if the Food pod has not passed, take fea7b394 without it, see below |
-| farm-maintenance | 3ff24b55, same model as d090030e, which passed | later PR; unseen in native live 3D and fog |
+| farm-maintenance | 3ff24b55, same model as d090030e, which passed | on `alien-city/last-models`; unseen in native live 3D and fog |
 
 ## Food pod: bring it closer to its sprite
 
