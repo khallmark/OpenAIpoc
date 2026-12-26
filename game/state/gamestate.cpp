@@ -828,7 +828,6 @@ void GameState::fillOrgStartingProperty()
 		o.second->updateVehicleAgentPark(*this);
 		for (auto &[type, stock] : o.second->policeStock)
 			o.second->pendingPolice[type] = 3;
-		o.second->updateHirableAgents(*this);
 		for (auto &m : o.second->recurring_missions[{this, "CITYMAP_HUMAN"}])
 		{
 			if (o.first == "ORG_TRANSTELLAR" && m.usesSpaceLinerSchedule())
@@ -843,6 +842,8 @@ void GameState::fillOrgStartingProperty()
 			    m.pattern.minIntervalRepeat / 2;
 		}
 	}
+	updateApplicants();
+
 	dispatchPolice(*this);
 }
 
@@ -2082,8 +2083,112 @@ void GameState::updateEndOfHour()
 	}
 }
 
+void GameState::updateApplicants()
+{
+	// UFO2P.EXE file 0xDCB18. X-COM's standing with an organisation never matters here, except for
+	// the Mutant Alliance's hybrids and S.E.L.F.'s androids.
+	constexpr int MAX_PERSONNEL = 180;
+	const struct
+	{
+		AgentType::Role role;
+		StateRef<AgentType> type;
+		int limit;
+	} classes[] = {
+	    {AgentType::Role::Soldier, {this, "AGENTTYPE_X-COM_AGENT_HUMAN"}, 100},
+	    {AgentType::Role::BioChemist, {this, "AGENTTYPE_X-COM_BIOCHEMIST"}, 50},
+	    {AgentType::Role::Engineer, {this, "AGENTTYPE_X-COM_MECHANIC"}, 50},
+	    {AgentType::Role::Physicist, {this, "AGENTTYPE_X-COM_QUANTUM_PHYSICIST"}, 50},
+	};
+
+	std::vector<StateRef<Organisation>> employers;
+	for (const auto &o : organisations)
+	{
+		if (o.second->exeOrgIndex >= 2 && o.second->exeOrgIndex <= 22 &&
+		    !o.second->buildings.empty())
+		{
+			employers.emplace_back(this, o.first);
+		}
+	}
+
+	int personnel = 0;
+	std::map<AgentType::Role, int> staff;
+	std::map<AgentType::Role, std::list<sp<Agent>>> applicants;
+	for (const auto &a : agents)
+	{
+		if (a.second->isDead())
+		{
+			continue;
+		}
+		if (a.second->isApplicant(*this))
+		{
+			applicants[a.second->type->role].push_back(a.second);
+		}
+		else if (a.second->owner == player)
+		{
+			staff[a.second->type->role]++;
+		}
+		else
+		{
+			continue;
+		}
+		personnel++;
+	}
+
+	for (const auto &c : classes)
+	{
+		auto &listed = applicants[c.role];
+		int leaving = randBoundsInclusive(rng, 0, (int)listed.size() / 3 + 1);
+		for (; leaving > 0 && !listed.empty(); leaving--)
+		{
+			listed.front()->die(*this, true);
+			listed.front()->handleDeath(*this);
+			listed.pop_front();
+			personnel--;
+		}
+		staff[c.role] += (int)listed.size();
+	}
+	const auto fill = [&](const StateRef<AgentType> &type, int limit, int most,
+	                      const StateRef<Organisation> &from)
+	{
+		const int arriving = std::min(randBoundsInclusive(rng, 0, most), limit - staff[type->role]);
+		for (int i = 0; i < arriving && personnel < MAX_PERSONNEL; i++)
+		{
+			const auto org = from ? from : pickRandom(rng, employers);
+			auto a = agent_generator.createAgent(*this, org, type);
+			while (!a->equipment.empty())
+			{
+				a->removeEquipment(*this, a->equipment.front());
+			}
+			a->homeBuilding = pickRandom(rng, org->buildings);
+			a->city = a->homeBuilding->city;
+			a->enterBuilding(*this, a->homeBuilding);
+			staff[type->role]++;
+			personnel++;
+		}
+	};
+	for (const auto &c : classes)
+	{
+		if (!employers.empty())
+		{
+			fill(c.type, c.limit, 3, {});
+		}
+	}
+	const std::pair<const char *, const char *> guests[] = {
+	    {"ORG_MUTANT_ALLIANCE", "AGENTTYPE_X-COM_AGENT_HYBRID"},
+	    {"ORG_S_E_L_F_", "AGENTTYPE_X-COM_AGENT_ANDROID"}};
+	for (const auto &[org, type] : guests)
+	{
+		const StateRef<Organisation> from{this, org};
+		if (from->getRelationTo(player) >= 0 && !from->buildings.empty())
+		{
+			fill({this, type}, classes[0].limit, 1, from);
+		}
+	}
+}
+
 void GameState::updateEndOfDay()
 {
+	updateApplicants();
 	for (auto &b : this->player_bases)
 	{
 		for (auto &f : b.second->facilities)
@@ -2102,7 +2207,6 @@ void GameState::updateEndOfDay()
 	for (auto &o : this->organisations)
 	{
 		o.second->updateVehicleAgentPark(*this);
-		o.second->updateHirableAgents(*this);
 		o.second->updateDailyInfiltrationHistory();
 		if (o.second->initiatesDiplomacy)
 		{

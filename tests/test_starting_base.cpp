@@ -162,6 +162,66 @@ void checkConstruction(GameState &state)
 	throw std::runtime_error("No free tile to test later construction");
 }
 
+// UFO2P.EXE file 0xCB914: six small and four large labs or workshops, and never the last credit
+void checkConstructionLimits(GameState &state)
+{
+	auto base = state.current_base;
+	const auto facilities = base->facilities;
+	const auto balance = state.getPlayer()->balance;
+	const char *small[] = {"FACILITYTYPE_BIOCHEMISTRY_LAB", "FACILITYTYPE_QUANTUM_PHYSICS_LAB",
+	                       "FACILITYTYPE_WORKSHOP"};
+	const char *large[] = {"FACILITYTYPE_ADVANCED_BIOCHEMISTRY_LAB",
+	                       "FACILITYTYPE_ADVANCED_QUANTUM_PHYSICS_LAB",
+	                       "FACILITYTYPE_ADVANCED_WORKSHOP"};
+	const auto build = [&](const char *id)
+	{
+		const StateRef<FacilityType> type{&state, id};
+		auto result = Base::BuildError::Occupied;
+		for (int i = 0; i < Base::SIZE * Base::SIZE; i++)
+		{
+			const auto error = base->canBuildFacility(type, {i % Base::SIZE, i / Base::SIZE});
+			if (error != Base::BuildError::Occupied && error != Base::BuildError::OutOfBounds)
+			{
+				result = error;
+			}
+		}
+		return result;
+	};
+	const auto fill = [&](const auto &ids, int count)
+	{
+		// Out of the way, so that only the number of labs matters
+		base->facilities.clear();
+		for (int i = 0; i < count; i++)
+		{
+			auto lab = mksp<Facility>(StateRef<FacilityType>{&state, ids[i % 3]});
+			lab->pos = {-8, -8};
+			base->facilities.push_back(lab);
+		}
+	};
+	state.getPlayer()->balance = 1000000;
+	fill(small, 5);
+	check(build(small[2]) == Base::BuildError::NoError, "A sixth small lab was refused");
+	fill(small, 6);
+	check(build(small[0]) == Base::BuildError::TooManyLabs, "A seventh small lab was allowed");
+	check(build(large[0]) == Base::BuildError::NoError, "Small labs count against large ones");
+	check(build("FACILITYTYPE_LIVING_QUARTERS") == Base::BuildError::NoError,
+	      "The lab limit stops other construction");
+	fill(large, 3);
+	check(build(large[1]) == Base::BuildError::NoError, "A fourth large lab was refused");
+	fill(large, 4);
+	check(build(large[2]) == Base::BuildError::TooManyLabs, "A fifth large lab was allowed");
+
+	const StateRef<FacilityType> quarters{&state, "FACILITYTYPE_LIVING_QUARTERS"};
+	state.getPlayer()->balance = quarters->buildCost;
+	check(build("FACILITYTYPE_LIVING_QUARTERS") == Base::BuildError::NoMoney,
+	      "Construction took the last credit");
+	state.getPlayer()->balance = quarters->buildCost + 1;
+	check(build("FACILITYTYPE_LIVING_QUARTERS") == Base::BuildError::NoError,
+	      "Construction with one credit left was refused");
+	base->facilities = facilities;
+	state.getPlayer()->balance = balance;
+}
+
 // A committed layout must support assignment and completion of lab work.
 void checkLabWork(const sp<GameState> &state)
 {
@@ -477,6 +537,7 @@ void testDifficulty(int difficulty)
 		{
 			state->fillOrgStartingProperty();
 			checkSave(state);
+			checkConstructionLimits(*state);
 			checkConstruction(*state);
 			checkLabWork(state);
 		}

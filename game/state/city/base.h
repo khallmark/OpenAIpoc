@@ -48,6 +48,7 @@ class Base : public StateObject<Base>, public std::enable_shared_from_this<Base>
 		Occupied,
 		OutOfBounds,
 		NoMoney,
+		TooManyLabs,
 		Indestructible,
 		// An in-range cell that simply holds no facility. Distinct from OutOfBounds, which the
 		// destroy path used to conflate with it and report for every empty tile.

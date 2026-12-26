@@ -66,7 +66,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 | RS-4 | A 2x2 facility's topic completes | Order the facility that hour if base 2 exists and 01's spending rule passes. Order: Advanced Workshop, Advanced Quantum Lab, Advanced Biochemistry Lab. | Nine midnights is the longest wait on the path. 08 section 4. |
 | RS-5 | A topic needs an item or a specimen | The item must be in the stores of the lab's own base. Home the recovery craft at that base or transfer the item a day ahead. | [ENGINE research.cpp `ItemDependency::satisfied`] reads the lab's base. |
 | RS-6 | A life-form topic can start | Start it only if you accept losing the specimen: starting consumes it, and completing a live topic leaves the dead one for the autopsy. Never sell the last unit of an item an open topic needs. | One live specimen feeds two topics [ENGINE research.cpp `produceRemains`]. |
-| RS-7 | Building or hiring | Hold to the original's caps: six 5-seat and four 10-seat labs or workshops per base, 50 people per technical class, 180 people in all. | [EXE F-M12, RR-09]. **Engine today:** no cap exists; the harness limits itself. |
+| RS-7 | Building or hiring | Hold to the original's caps: six 5-seat and four 10-seat labs or workshops per base, 50 people per technical class, 180 people in all. | [EXE F-M12, RR-09]. The engine refuses the rest. |
 
 ### 3.2 Queues
 
@@ -110,7 +110,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 | RS-10 | Always | Technicians do not fly, fight or transfer while their lab has work. A technician away from the home building produces nothing; a moved one loses a day. |
 | RS-11 | A lab has no startable topic for three days | Move its staff to a lab with work. Do not dismiss unless 01's cut ladder says so. |
 
-Applicant supply is 2.57 per technical class a day at start relations, and a third of the unhired leave each day (08 section 2.1). **Engine today (RR-10; mixed):** supply depends on relations and stops from hostile or taken-over organisations; the original's is flat [EXE RR-10].
+Applicant supply is 1.5 per technical class a day, whatever the relations, and up to a third of the unhired leave each day [EXE RR-10; ENGINE game/state/gamestate.cpp `updateApplicants`]. 08 section 2.1 still counts with 2.57.
 
 > **Engine today (BD14a+BD16; harsher).** A lost base defence kills everyone present, lab staff included, even when another base stands. The research campus is as safe as its garrison (03).
 

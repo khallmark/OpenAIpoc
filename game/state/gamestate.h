@@ -304,6 +304,8 @@ class GameState : public std::enable_shared_from_this<GameState>
 	void updateEndOfFiveMinutes();
 	void updateEndOfHour();
 	void updateEndOfDay();
+	// Some people looking for work with X-COM give up, and others turn up
+	void updateApplicants();
 	void updateEndOfWeek(bool gameStart);
 	void updateUfoGrowth();
 	void updateItemMarket();

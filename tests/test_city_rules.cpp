@@ -3396,6 +3396,136 @@ static bool test_downed_craft_scores_once()
 	return true;
 }
 
+// UFO2P.EXE file 0xDCB18: who asks X-COM for work each day
+static bool test_applicants_come_and_go()
+{
+	auto &state = *g_state;
+	StateRef<Organisation> player = state.getPlayer();
+	StateRef<Organisation> mutants{&state, "ORG_MUTANT_ALLIANCE"};
+	StateRef<Organisation> self{&state, "ORG_S_E_L_F_"};
+	using Role = AgentType::Role;
+	const std::map<Role, int> limits = {
+	    {Role::Soldier, 100}, {Role::BioChemist, 50}, {Role::Engineer, 50}, {Role::Physicist, 50}};
+	const UString human = "AGENTTYPE_X-COM_AGENT_HUMAN", hybrid = "AGENTTYPE_X-COM_AGENT_HYBRID",
+	              android = "AGENTTYPE_X-COM_AGENT_ANDROID";
+	const auto listed = [&]
+	{
+		std::map<UString, std::set<UString>> result;
+		for (const auto &a : state.agents)
+		{
+			if (!a.second->isDead() && a.second->isApplicant(state))
+			{
+				result[a.second->type.id].insert(a.first);
+			}
+		}
+		return result;
+	};
+	const auto personnel = [&](Role role)
+	{
+		return std::count_if(state.agents.begin(), state.agents.end(),
+		                     [&](const auto &a)
+		                     {
+			                     return !a.second->isDead() && a.second->type->role == role &&
+			                            (a.second->owner == player || a.second->isApplicant(state));
+		                     });
+	};
+
+	// Everyone hates X-COM, but people still want the job. Only the Mutant Alliance and S.E.L.F.
+	// hold their own back.
+	std::map<StateRef<Organisation>, float> relations;
+	for (auto &o : state.organisations)
+	{
+		relations[{&state, o.first}] = o.second->getRelationTo(player);
+		o.second->current_relations[player] = -100;
+	}
+	std::map<UString, int> arrivals;
+	const int days = 200;
+	auto before = listed();
+	for (const auto &guest : {hybrid, android})
+	{
+		before.erase(guest);
+	}
+	for (int day = 0; day < days; day++)
+	{
+		state.updateApplicants();
+		auto after = listed();
+		for (const auto &type :
+		     {human, UString("AGENTTYPE_X-COM_BIOCHEMIST"), UString("AGENTTYPE_X-COM_MECHANIC"),
+		      UString("AGENTTYPE_X-COM_QUANTUM_PHYSICIST")})
+		{
+			const auto arrived =
+			    std::count_if(after[type].begin(), after[type].end(),
+			                  [&](const UString &id) { return !before[type].count(id); });
+			const int left = int(before[type].size() + arrived - after[type].size());
+			TEST_REQUIRE(arrived <= 3 && left <= int(before[type].size()) / 3 + 1,
+			             "day {0}, {1}: {2} arrived and {3} of {4} left", day, type, arrived, left,
+			             before[type].size());
+			arrivals[type] += (int)arrived;
+		}
+		before = after;
+	}
+	TEST_CHECK(before[hybrid].empty() && before[android].empty(),
+	           "{0} hybrids and {1} androids came from hostile organisations",
+	           before[hybrid].size(), before[android].size());
+	for (const auto &a : arrivals)
+	{
+		TEST_CHECK(a.second > days * 1.2 && a.second < days * 1.8, "{0}: {1} arrivals in {2} days",
+		           a.first, a.second, days);
+	}
+
+	mutants->current_relations[player] = 0;
+	self->current_relations[player] = 0;
+	std::set<UString> guests;
+	for (int day = 0; day < 20; day++)
+	{
+		state.updateApplicants();
+		auto now = listed();
+		for (const auto &type : {hybrid, android})
+		{
+			if (!now[type].empty())
+			{
+				guests.insert(type);
+			}
+		}
+	}
+	TEST_CHECK(guests.size() == 2, "only {0} of hybrids and androids came", guests.size());
+
+	// X-COM takes everyone, until each class is full
+	std::vector<sp<Agent>> hired;
+	for (int day = 0; day < 200; day++)
+	{
+		for (auto &a : state.agents)
+		{
+			if (!a.second->isDead() && a.second->isApplicant(state))
+			{
+				a.second->owner = player;
+				hired.push_back(a.second);
+			}
+		}
+		state.updateApplicants();
+	}
+	int total = 0;
+	for (const auto &[role, limit] : limits)
+	{
+		const auto count = (int)personnel(role);
+		total += count;
+		TEST_CHECK(count <= limit, "{0} people in class {1}, limit {2}", count, (int)role, limit);
+	}
+	TEST_CHECK(total == 180, "{0} people work for X-COM or want to, expected 180", total);
+
+	for (auto &a : hired)
+	{
+		a->die(state, true);
+		a->handleDeath(state);
+	}
+	for (auto &[org, relation] : relations)
+	{
+		auto o = org;
+		o->current_relations[player] = relation;
+	}
+	return true;
+}
+
 // UFO2P.EXE file 0xB8A27: aimed shots offend a building's owner more than stray ones
 static bool test_building_hits_offend_by_intent()
 {
@@ -3611,6 +3741,7 @@ int main(int argc, char **argv)
 	    {"aliens_reaching_a_base_do_not_start_a_defence",
 	     test_aliens_reaching_a_base_do_not_start_a_defence},
 	    {"downed_craft_scores_once", test_downed_craft_scores_once},
+	    {"applicants_come_and_go", test_applicants_come_and_go},
 	    {"building_hits_offend_by_intent", test_building_hits_offend_by_intent},
 	    {"falling_craft_costs_no_city_damage", test_falling_craft_costs_no_city_damage},
 	});
