@@ -264,7 +264,9 @@ def banded_tower(tile):
         for i in range(-1, 6):
             # Each half of a corner belongs to the side it faces. One pair of sides is in the shade.
             side = k + (i > 2)
-            band, sill, head = (159, 86, 111) if side % 2 else (84, 83, 86)
+            # Only the intermediate floors have dark grooves there.
+            shade = (159, 159, 159) if tile == 195 else (159, 86, 111)
+            band, sill, head = shade if side % 2 else (84, 83, 86)
             levels = [(0, 15, None), (1, 15, 87), (2, 16, band), (6, 16, wall(side)), (7, 15, sill), (8, 15, head)]
             for z in range(0, height, 8):
                 for (a, r, _), (b, R, paint) in zip(levels, levels[1:]):
