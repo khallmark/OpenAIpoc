@@ -11,23 +11,23 @@ from wreck_parts import Mesh, bake, prop, rock, sin, stone
 
 USES = ["burnt_scrap.py", "wreck_parts.py"]
 
-# Pale cement, oxidised casing and the dark fracture inside it. The Appliances
-# machines leave chips of green enamel even on the blackened sides.
+# Dark cement and oxidised casing. The three tones of a surface lie close together, since
+# the sprites are nearly plain grey. The Appliances machines keep whole stretches of green
+# enamel.
 IRON = {
-    "ash": (0x414442, 0x5B5E58, 0x73756F),
-    "dust": (0x494840, 0x625E52, 0x817867),
-    "soot": (0x343331, 0x4C4F4C, 0x68665F),
-    "char": (0x0B0908, 0x171311, 0x272420),
-    "pale": (0x867971, 0x938983, 0x9A9A90),
-    "ember": (0x984C2B, 0xAF6539, 0xCD8450),
-    "wine": (0x692F23, 0x743B2E, 0x894830),
+    "ash": (0x32322F, 0x3F403C, 0x4E504B),
+    "dust": (0x3A372F, 0x48443B, 0x575146),
+    "soot": (0x262523, 0x31312E, 0x3E3E3B),
+    "char": (0x0F0D0C, 0x191614, 0x272421),
+    "pale": (0x5E5852, 0x6A645E, 0x767169),
+    "ember": (0x8A4527, 0x9C5830, 0xB4713F),
+    "wine": (0x4E2A21, 0x59342A, 0x67402F),
 }
 ENAMEL = {
     **IRON,
-    "ash": (0x34493B, 0x506858, 0x788576),
-    "dust": (0x3A493B, 0x586651, 0x817F63),
-    "soot": (0x293931, 0x394E44, 0x576C5B),
-    "ember": (0x87472A, 0xA65B33, 0xC07B47),
+    "ash": (0x343633, 0x424541, 0x515550),
+    "dust": (0x1F3D29, 0x274B33, 0x33593E),
+    "soot": (0x22302A, 0x2C3B33, 0x39483F),
 }
 
 # Fractured blocks wedged under the standing sheets and at the ends of the
@@ -48,7 +48,7 @@ BLOCKS = {
 
 def build(name, shape, tones):
     m = Mesh(name)
-    casing = burnt(f"{name}.ash.plate", tones, shape, 1.55)
+    casing = burnt(f"{name}.ash.plate", tones, shape, 1.25, loose=0.35)
     for i, (_, hidden, outline) in enumerate(SHAPES[shape]):
         start = len(m.verts)
         body(m, outline, casing, hidden, i * 1.7 + len(shape) * 3.7)
