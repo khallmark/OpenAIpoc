@@ -367,7 +367,9 @@ float hash2(vec2 p)`);
         edit('cityVertex', '  float depth=((level-center.z)*angle.w-at.y)/angle.z;', `  if(flight){
    vec2 far=vec2(gl_VertexID==0?-1.:gl_VertexID==1?1.:0.,gl_VertexID==2?1.2:-1.);
    world=vec3(1600.+far*90000.,level);uv=vec2(32.,16.);tile=vec4(0.,169.,4.,1.);
-   gl_Position=project(world);
+   // A little farther away in depth, behind the ground of the city, which lies at
+   // the same height, and still in front of what sinks into the land.
+   gl_Position=project(world);gl_Position.z+=.002;
    return;
   }
   float depth=((level-center.z)*angle.w-at.y)/angle.z;`);

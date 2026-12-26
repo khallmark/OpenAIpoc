@@ -7,14 +7,17 @@ def S(name,keys,sec,ev=(),**k):
     if only and name not in only and not k.get('always'): return
     k.pop('always',None); n=k.pop('stills',8); g.shoot('y-'+name,keys,sec,[e if isinstance(e,tuple) else (-1,e) for e in ev],preview=n if pre else 0,size=(1920,1080) if hd else (3840,2160),**k)
 def log(): print('\n'.join(l for l in open(g.log,errors='replace').read().splitlines() if 'film: n' in l or 'lost' in l or 'no 3D' in l or 'unavailable' in l)[-1500:])
-T=['traffic 300','gate 0 30 30 40','gate 1 24 70 40','gate 2 100 100 40']
+T=['traffic 300','gate 0 12 12 12','gate 1 128 12 12','gate 2 128 128 12']
 def foot(t0,n,step=.3,x=647,y=3485): return [(t0+step*i,f'ruin 200 {x+260*(1 if i%2 else -1)} {y+(i%3-1)*60} {40+16*(i%5)} {x} {y} {40+16*(i%5)}') for i in range(n)]
-def dust(t0,n,step=.1,x=40.2,y=128.9):
+def dust(t0,n,step=.1,x=40.2,y=128.9,per=11):
+    """The game's own collapse smoke, thick at the foot and rolling outwards as the tower comes down."""
     import math,random; r=random.Random(3); e=[]
     for i in range(n):
         u=i/n
-        for k in range(3):
-            a=r.random()*6.28; d=(.4+4.2*u)*r.uniform(.6,1.1); e.append((t0+step*i,f'blast DOODAD_5_SMOKE_EXPLOSION {x+d*math.cos(a):.2f} {y+d*math.sin(a):.2f} {1.3+r.random()*(1.2+2*u):.2f}'))
+        for k in range(per):
+            a=r.random()*6.28; ring=k<per*.55; d=(.5+5.5*u**.8)*r.uniform(.75,1.1) if ring else (.3+3.2*u)*r.random()**.5
+            z=1.1+r.random()*(.5+.9*u) if ring else 1.2+r.random()*(1.4+4.2*math.sin(min(1,u*1.5)*3.14159)**2)
+            e.append((t0+step*i+r.random()*step,f'blast DOODAD_5_SMOKE_EXPLOSION {x+d*math.cos(a):.2f} {y+d*math.sin(a):.2f} {z:.2f}'))
     return e
 def ruins():
     global g; g=Game('easy',port=18301)
@@ -33,11 +36,11 @@ def ruins():
     log(); g.stop()
 def tower2():
     global g; g=Game('easy',port=18303)
-    k=dict(fly=1,rate=lambda t:144 if t<1.4 else 100); ev=foot(1.0,6)+dust(1.3,60)
+    k=dict(fly=1,rate=lambda t:144 if t<1.4 else 100); ev=foot(1.0,6)+dust(1.3,66)
     S('tower1',[(1080,3985,60,49,-17,2050,17.1),(1050,3955,70,49,-14,2050,17.1),(960,3850,90,49,-2,2050,17.2)],8.5,T+ev,warm=1500,always=1,**k)
 def tower3():
     global g; g=Game('easy',port=18304)
-    k=dict(fly=1,rate=lambda t:144 if t<1.4 else 100); ev=foot(1.0,6)+dust(1.3,60)
+    k=dict(fly=1,rate=lambda t:144 if t<1.4 else 100); ev=foot(1.0,6)+dust(1.3,66)
     S('tower2',[(735,4190,120,86,-9,2300,17.2),(720,4130,130,87,-7,2300,17.2),(700,4040,150,88,2,2300,17.3)],8.5,T+ev,warm=1500,**k)
     log(); g.stop()
 def face():
@@ -45,6 +48,18 @@ def face():
     for i,(f,suit,tint) in enumerate([(1,'xcom',0),(3,'megapol',0),(4,'none',0)]):
         S(f'face{i}',[(O,O,12.9,90,3,120,12),(O,O,14.8,90,5,205,12)],7.5,[f'stage {x} {y} {z} .4 {tint}',f'top {z+2}',f'pose p {H} {X} {Y} suit={suit} face={f} facing=212 spin=-6 item=DEVASTATOR_CANNON'],stills=4)
     log(); g.stop()
+def police():
+    """The police station from the ground up, one floor at a time. The layout is new every run, so aim at the middle of it."""
+    global g; import re
+    for i in range(3):
+        g=start('police',18306+i,aliens='SKELETOID 8 ANTHROPOD 4')
+        ev=[(-1,f'cast {c}{j} {t} {j}') for c,t in(('x','xcom'),('a','alien')) for j in range(6)]+[(-1,'units')]
+        g.shoot('y-pol-units',[(0,0,0,45,30,3,12)]*2,.1,ev,follow='pin',preview=1)
+        L=open(g.log,errors='replace').read(); U=[tuple(map(float,m)) for m in re.findall(r'film: unit \S+ \S+ \S+ (\S+) (\S+) (\S+)',L)]
+        a=[float(v) for v in re.findall(r'film: cast a0 = \S+ \S+ (\S+) (\S+) (\S+)',L)[-1]]
+        cx,cy=[(min(u[k] for u in U)+max(u[k] for u in U))/2 for k in(0,1)]; dx,dy=(cx-a[0])*24,(cy-a[1])*24; top=max(int(u[2]) for u in U)+2
+        w=max(max(u[k] for u in U)-min(u[k] for u in U) for k in(0,1)); z=2.3*40/max(w,30); print(i,'middle',cx,cy,'width',w,'floors',top,'a0',a)
+        S(f'police{i}',[(dx,dy,-40*a[2]+30,28,34,z,12),(dx,dy,-40*a[2]+90,62,32,z*1.15,12)],4.2,['top 1']+[(.35+min(.5,2.2/top)*j,f'top {j+2}') for j in range(top)],follow='pin',stills=8); g.stop()
 def look():
     global g; g=Game('easy',port=18302)
     c=[(900,4650,110,83,2,2100,17),(760,4350,60,88,-6,2100,17),(1350,3750,50,20,-14,2100,17.1),(1000,3900,30,48,-22,2100,17.2),(300,4200,80,122,-6,2100,7.4),(1700,3900,120,18,0,2100,17.2),(600,3950,200,92,4,2600,17),(1200,3300,260,-15,6,2100,7.6)]

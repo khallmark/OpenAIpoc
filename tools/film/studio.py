@@ -10,7 +10,7 @@ class Game:
         for q in subprocess.run(['pgrep','-f',f'gamepr/build.*Harness.Port={port}'],capture_output=True,text=True).stdout.split(): os.kill(int(q),9); time.sleep(.3)
         s.log=f'{REEL}/game-{port}.log'
         env=dict(os.environ,SDL_MAC_BACKGROUND_APP='1',OA_FILM=s.file,OA_SOUNDS=REEL+'/snd'); os.makedirs(REEL+'/snd',exist_ok=True)
-        a=[F+'/build/bin/OpenApoc.app/Contents/MacOS/OpenApoc','--Config.Read=0','--Config.Save=0',f'--Framework.Data={F}/data',f'--Framework.CD={F}/data/cd.iso',f'--Game.ModPath={F}/build/mods',f'--Game.Save.Directory={s.prof}/saves','--Game.SkipIntro=1','--Framework.Audio.GlobalGain=0','--Framework.Harness.Enable=1',f'--Framework.Harness.Port={port}','--Framework.Harness.WarpCursor=0',f'--Framework.Screen.Width={w}',f'--Framework.Screen.Height={h}','--Framework.Screen.Mode=windowed','--Game.Mods=base:live3d','--Game.TileRenderer=live3d','--Options.Misc.AutoScroll=0','--Logger.dialogLevel=0',*QUIET,*extra]
+        a=[F+'/build/bin/OpenApoc.app/Contents/MacOS/OpenApoc','--Config.Read=0','--Config.Save=0',f'--Framework.Data={F}/data',f'--Framework.CD={F}/data/cd.iso',f'--Game.ModPath={F}/build/mods',f'--Game.Save.Directory={s.prof}/saves','--Game.SkipIntro=1','--Framework.Audio.GlobalGain=0','--Framework.Harness.Enable=1',f'--Framework.Harness.Port={port}','--Framework.Harness.WarpCursor=0',f'--Framework.Screen.Width={w}',f'--Framework.Screen.Height={h}','--Framework.Screen.Mode=windowed','--Game.Mods=base:live3d','--Game.TileRenderer=live3d','--Options.Misc.AutoScroll=0','--Logger.dialogLevel=0','--Logger.FileLevel=0',*QUIET,*extra]
         level={'novice':1,'easy':2,'medium':3,'hard':4,'superhuman':5}.get(start)
         if not level and start!='menu': a.append('--Game.Load='+start)
         s.p=subprocess.Popen(a,cwd=s.prof,env=env,stdout=open(s.log,'w'),stderr=subprocess.STDOUT)
@@ -22,7 +22,7 @@ class Game:
         if start!='menu': s.h('control','BUTTON_SPEED0','click')
     def h(s,*a):
         r=subprocess.run(['python3',F+'/tools/oa_harness.py','--port',str(s.port),*map(str,a)],capture_output=True,text=True); return '' if r.returncode else r.stdout
-    def shoot(s,name,keys,sec,events=(),preview=0,rate=144,follow=None,swing=0,subject=None,warm=0,fps=60,passes=None,size=(3840,2160),ease='s',wait=1500,classic=0,ui=0,fly=0,aim=None):
+    def shoot(s,name,keys,sec,events=(),preview=0,rate=144,follow=None,swing=0,subject=None,warm=0,fps=60,passes=None,size=(3840,2160),ease='s',wait=240,classic=0,ui=0,fly=0,aim=None):
         """keys: (x,y,z,yaw,pitch,scale,hour) spread evenly, or [(t,(...))]. preview=n makes a strip of n stills."""
         n=round(sec*fps); K=[k if isinstance(k[1],(tuple,list)) else (i/max(1,len(keys)-1),k) for i,k in enumerate(keys)]
         W,H=(1280,720) if preview else size; sc=W/3840; every=max(1,n//preview) if preview else 1

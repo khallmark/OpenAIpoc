@@ -6,7 +6,7 @@ def S(g,n,a,b,sec,ev=(),z=4,h=(12,12),always=0,**k):
     g.shoot(n,[(*a,45,30,z*q,h[0]),(*b,45,30,z*q,h[1])],sec,ev,classic=z//2 if hd else z,size=size,**k)
 def city():
     g=Game('easy',port=17921)
-    g.shoot('sat',[(1600,1600,0,0,89.9,.68,12)]*2,.05,[(-1,'traffic 330'),(-1,'gate 0 30 30 40'),(-1,'gate 1 20 70 40'),(-1,'gate 2 100 100 40')],warm=2500)
+    g.shoot('sat',[(1600,1600,0,0,89.9,.68,12)]*2,.05,[(-1,'traffic 330'),(-1,'gate 0 12 12 12'),(-1,'gate 1 128 12 12'),(-1,'gate 2 128 128 12')],warm=2500)
     S(g,'x1',(900,760,20),(1120,860,20),6.4,h=(16.6,16.9))
     S(g,'x2',(1130,740,40),(1130,800,40),6.4,[(-1,'spawn b1 ALIEN_BATTLESHIP a 50 46 9 90'),(-1,'spawn b2 ALIEN_BOMBER a 60 50 9 300'),(-1,'spawn b3 ALIEN_DESTROYER a 62 40 9 270'),(-1,'bomb b1 55.5 43.5'),(-1,'bomb b2 55.5 43.5'),(-1,'bomb b3 55.5 43.5')],h=(18.3,18.4))
     g.stop()

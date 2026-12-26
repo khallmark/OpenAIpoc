@@ -19,18 +19,18 @@ V(38.333,'x1',.6,G,wipe=dict(at=1.3,dur=2.)); V(40.,'c4',1.,G)
 V(42.222,'v3',.2,G,kick=.4); V(44.444,'c1',1.5,'std'); V(46.667,'d-f-chase',5.,'std',kick=.3); V(48.889,'d-t13',1.5,'std'); V(51.111,'k2',2.,G,kick=.3); V(53.333,'c5',1.2,G)
 V(57.778,'d1',2.2,'std',kick=.3); V(60.,'d-n13',8.,N); V(62.222,'k3',3.,N); V(64.444,'d-n20',2.4,N,kick=.3); V(66.667,'d-t1',6.6,G)
 # SURGE
-V(68.801,'g1',.4,G,kick=.6); V(70.777,'u1',.3,G,kick=.4); V(72.617,'u3',.3,N,kick=.5); V(73.918,'d-v-ALIEN_BATTLESHIP',2.5,G,kick=.5); V(74.338)
+V(68.801,'g1',.4,G,kick=.6); V(70.777,'u1',1.4,G,kick=.4); V(72.617,'u3',.3,N,kick=.5); V(73.918,'d-v-ALIEN_BATTLESHIP',2.5,G,kick=.5); V(74.338)
 # CITY FIGHT
-V(77.672,'d-dog2',3.4,'std',kick=1.); V(81.005,'y-strafe1',1.,G,kick=.6); V(84.338,'d-dog1',3.,'std',kick=.6); V(87.672,'y-tower1',1.,G,kick=.7,speed=1.35); V(89.338,'w3',.4,G,kick=.6); V(91.005,'d-dog0',.5,'std',kick=.6); V(94.338,'w4',3.6,G,kick=.4)
+V(77.672,'d-dog2',9.9,'std',kick=1.); V(81.005,'y-strafe1',1.,G,kick=.6); V(84.338,'d-dog1',3.9,'std',kick=.6); V(87.672,'y-tower2',1.,G,kick=.7,speed=1.35); V(89.338,'w3',.4,G,kick=.6); V(91.005,'d-dog0',3.35,'std',kick=.6); V(94.338,'w4',3.6,G,kick=.4)
 # BATTLE
-V(97.672,'b2',.15,B,kick=.9); V(99.338,'d-brawl1',.1,B,kick=.7); V(101.005,'d-brawl2',.1,B,kick=.5); V(104.338,'d-brawl0',3.15,B,kick=.7); V(105.171,'d-l-MARSEC_HEAVY_LAUNCHER',1.2,B,kick=.6); V(106.005,'d-l-DEVASTATOR_CANNON',1.,B,kick=.5); V(106.838,'b8',1.5,B,kick=.5); V(107.255,'d-l-INCENDIARY_GRENADE',3.,B,kick=.6); V(107.672,'d-l-VORTEX_MINE',2.,B,kick=.6)
+V(97.672,'b2',.15,B,kick=.9); V(99.338,'d-brawl1',.1,B,kick=.7); V(101.005,'d-brawl2',.1,B,kick=.5); V(104.338,'y-police0',.05,B,kick=.7); V(105.171,'d-l-MARSEC_HEAVY_LAUNCHER',1.2,B,kick=.6); V(106.005,'d-l-DEVASTATOR_CANNON',1.,B,kick=.5); V(106.838,'b8',1.5,B,kick=.5); V(107.255,'d-l-INCENDIARY_GRENADE',3.,B,kick=.6); V(107.672,'d-l-VORTEX_MINE',2.,B,kick=.6)
 # BREATH
 V(114.338,'y-face1',.4,'std',fade=(.5,.5))
 # FINALE
-V(117.672,'f1',1.5,G,kick=1.); V(121.005,'w1',1.5,G,kick=.6); V(122.672,'a1',1.,'alien',kick=.5); V(124.338,'a3',.6,'alien',kick=.4); V(127.672,'d-f-ruins',8.,'std',kick=.5)
-V(131.005,'z1',.1,G,kick=1.); V(132.671,'b7',1.2,B,kick=.5); V(134.338,'d-shield',1.5,G,kick=.5)
+V(117.672,'f1',1.5,G,kick=1.); V(121.005,'w1',.4,G,kick=.6); V(122.672,'a1',1.,'alien',kick=.5); V(124.338,'a3',.6,'alien',kick=.4); V(127.672,'d-f-ruins',8.,'std',kick=.5)
+V(131.005,'z1',.1,G,kick=1.); V(132.671,'b7',1.2,B,kick=.5); V(134.338,'d-shield',4.3,G,kick=.5)
 for i,m in enumerate(['m2','m3','m4','m5']): V(134.338+.8333*(i+1),m,.8,'std',kick=.5)
-for i,(c,o,g) in enumerate([('d-dog2',8.,'std'),('b2',1.8,B),('y-strafe1',5.,G),('u1',1.,G),('d-brawl0',2.6,B),('d-f-chase',2.,G),('d-crash',1.5,G),('y-tower1',3.2,G)]): V(137.672+.41662*(i+1),c,o,g,kick=.7)
+for i,(c,o,g) in enumerate([('d-dog2',7.3,'std'),('b2',1.8,B),('y-strafe1',5.,G),('u1',3.4,G),('d-brawl2',1.5,B),('d-f-chase',2.,G),('d-crash',1.15,G),('y-tower2',3.4,G)]): V(137.672+.41662*(i+1),c,o,g,kick=.7)
 # TITLE
 END=[('MEGA-PRIMUS',FB,250,54,None,330,255),('OPENAPOC   LIVE 3D',FL,46,14,None,640,230)]
 def credits(im,t,n,o):
