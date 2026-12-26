@@ -1,18 +1,22 @@
 # Dimension Gate Generator and giant mushrooms
 
-`gate-mushrooms.py` builds `alien/models/gate-mushrooms.glb`: `gate`, `cap`, `stem/47/false`, `stem/48/false` and `stem/48/true`. Two builds give the same file.
+`gate-mushrooms.py` builds `alien/models/gate-mushrooms.glb`: `gate`, `cap`, `stem/47/false`, `stem/48/false` and `stem/48/true`.
 
 ## What works
 
-- The gate has 22,916 triangles, the cap 992 and the stems 480 to 560. The GLB is 1.1 MB with one 1024×512 texture.
-- The scene grows by 248 rows of shared paint and 0.44 MB.
-- The gate passes the old outline by 0.35 units at most, at its foot. The mushrooms stay inside the old outline to 0.05, except where the pieces now meet: the old cap floated 0.9 above its stem and 1.2 above the ground, and the new neck fills that gap. The foot of `stem/48/false` reaches 0.9 into the ground.
-- 108,000 random flight legs round every gate and mushroom, for craft of radius 5, 17 and 21: none newly blocked, 1,028 (1.0%) newly passing. A craft one unit wider would still be stopped on 893 of those.
-- The placed models were checked in the viewer from the front and behind, with and without fog, and beside the sprites.
+- The gate has 23,236 triangles, the cap 992 and the stems 480 to 560. The GLB is 1.15 MB with one 1024×512 texture. The scene grows by 248 rows of shared paint and 0.45 MB.
+- The caps stand about 8 map units higher than the old models, where the sprites draw them, on a longer neck. The cap's top is at 20.6 instead of 14.2. The gaps between cap, stems and ground are at most 0.01.
+- The gate keeps the old height. A low mossy web around its foot spreads up to 8.4 units past the old one, as in the sprite.
+- The hide is the sprite's yellow-green. The UFOpaedia picture has the same hue with darker olive shadows.
 
-## What is left
+## Where craft can fly
 
-- Kevin decides whether the caps should stand 8 map units higher, where the sprites draw them. That changes where craft can fly.
+- Of 108,000 random flight legs round every gate and mushroom, for craft of radius 5, 17 and 21, 6,186 are newly blocked and 1,518 newly pass. All but one of the blocked legs are at the taller caps.
+- Between tile centers, every place that craft can still use connects to the same places as before. Craft lose the spots that the taller caps fill. They also lose 12 places in sealed pockets inside the old gates, which nothing could reach.
+
+## What is inferred
+
+The backs, the undersides of the caps, the rear of the mossy web and the folds that the sprite hides. The native 3D game has not been run with these models.
 
 ## To test
 
