@@ -101,9 +101,11 @@ vec3 pieces(vec2 at,float size,float often,float pixel){
  ivec2 i=ivec2(floor(p));
  float luck=wild(i+17);
  if(luck>=often)return vec3(0.);
+ // Where fewer lie, they fade out instead of being cut.
+ show*=smoothstep(0.,.06,often-luck);
  float turn=6.28*wild(i+71),blur=.02+.5*pixel/size,c=cos(turn),n=sin(turn);
  vec2 reach=vec2(.10,.07)+vec2(.17,.12)*vec2(wild(i+29),wild(i+43));
- vec2 f=fract(p)-.5-.3*(vec2(wild(i+5),wild(i+11))-.5),g=f+.09*normalize(toSun.xy+vec2(1e-4));
+ vec2 f=fract(p)-.5-.15*(vec2(wild(i+5),wild(i+11))-.5),g=f+.06*normalize(toSun.xy+vec2(1e-4));
  vec2 d=abs(vec2(c*f.x+n*f.y,c*f.y-n*f.x))-reach,e=abs(vec2(c*g.x+n*g.y,c*g.y-n*g.x))-reach;
  return vec3(show*(1.-smoothstep(-blur,blur,max(d.x,d.y))),show*(1.-smoothstep(-blur,blur+.05,max(e.x,e.y))),wild(i+97));
 }
@@ -142,12 +144,11 @@ vec3 wasteland(vec2 at,float pixel){
  vec3 rubble=mix(vec3(.37,.35,.315),vec3(.34,.235,.185),step(.55,drift(at/95.+13.)))*(.55+.5*small+.35*grit);
  soil=mix(soil,rubble,.72*slab);
  // Concrete and brick lie about, most of it below the walls it fell from. Weeds grow between.
- float foot=0.;
- for(int k=0;k<4;k++)foot+=.25*texture(toronto,map+vec2(k%2*2-1,k/2*2-1)*13./16384.).b;
+ float foot=textureLod(toronto,map,2.).b;
  float strewn=known*clamp(.15+.7*smoothstep(.02,.6,foot)+.16*smoothstep(.5,.8,drift(at/70.+61.)),0.,.8);
  float weed=smoothstep(.56,.74,drift(at/1.9+7.)*.55+.45*drift(at/31.+17.)+.12*(small-.5))*shown(1.9,pixel);
  soil=mix(soil,vec3(.205,.215,.095)*(.7+.6*grit),.62*weed*known*(1.-.75*asphalt));
- soil=strew(soil,at,strewn,grit,pixel);
+ if(known>0.)soil=strew(soil,at,strewn,grit,pixel);
 
  float shore=(old.r*255.-128.)*4.*step(.02,tiles)+(1.-step(.02,tiles))*500.;
  shore+=46.*(patchy-.5)+22.*(mid-.5);

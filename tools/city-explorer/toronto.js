@@ -496,6 +496,7 @@ async function loadToronto(){
   gl.useProgram(shader);
   for(const [i,,name] of units)gl.uniform1i(at(name),i);
   gl.uniform1i(at('sunDepth'),2);gl.uniform1i(at('street'),7);gl.uniform1i(at('models'),4);
+  gl.uniform1i(at('surrounded'),1);
  }
  gl.uniform1i(dry.at('atlas'),0);gl.uniform1i(dry.at('sharedShapes'),1);gl.uniform1i(dry.at('detail'),1);
  gl.useProgram(program);
