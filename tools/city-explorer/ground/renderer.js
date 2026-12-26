@@ -1123,13 +1123,6 @@ void shade() {
     if (effect==5) { color=clearPane(coating==16 && grainway.x>=0. ? texture(coatColor,vec3(padXY,grainway.x)).rgb : pixel.rgb); return; }
     if (coating>=0) { color=vec4(propSurface(coating==15 ? textureLod(atlas,coord/size,0.).rgb : pixel.rgb),1.); return; }
     if (finish<0) { color=vec4(liftFinish(pixel.rgb),1.); return; }
-    // Under the beams of the dimension gate lies nothing: a floor that is black all over.
-    // Drawn as one, it would show puddles and mist. The middle of its picture tells.
-    // Its thin sides go as well.
-    if (profile==2 && passView==0 && (normal.z>.9 || mod(world.z,20.)<2.) && dot(pixel.rgb,vec3(1.))<.25) {
-        vec2 cell=vec2(64.,80.)*(size.x/2048.), middle=(floor(coord/cell)+vec2(.5,.85))*cell;
-        if (dot(textureLod(atlas,middle/size,2.).rgb,vec3(1.))<.02) discard;
-    }
     float footprint=span*(size.x/2048.);
     // Plain shapes have one ink all over, and nothing to filter.
     bool inked=finish>512 || (finish>0 && finish<=255);
