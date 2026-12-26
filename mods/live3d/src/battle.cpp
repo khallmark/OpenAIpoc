@@ -228,6 +228,17 @@ bool BattleScene::draw(BattleFrame &frame, SceneImage &image)
 	camera.pan = Vec2<double>{
 	    -camera.zoom * (u * b - v * a),
 	    -camera.zoom * ((u * a + v * b) * std::sin(camera.pitch) - h * std::cos(camera.pitch))};
+	if (frame.distance > 0)
+	{
+		const double away = frame.distance * SQRT2, flat = std::cos(camera.pitch);
+		camera.closer = 1 / away;
+		camera.eye = Vec3<double>{u + a * flat * away, v + b * flat * away,
+		                          h + std::sin(camera.pitch) * away};
+		// Whoever stands below the cut would look out of a doll's house. Give the rooms their
+		// ceilings back.
+		if (!frame.solo && camera.eye.z / 2.30940108 + frame.size[2] * 10 < camera.level * 20)
+			camera.level = frame.size[2];
+	}
 	auto fx = effects(frame, camera);
 	camera.effects = &fx;
 	bool drawn = false;

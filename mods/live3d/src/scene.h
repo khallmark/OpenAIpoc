@@ -108,6 +108,7 @@ struct SceneFrame
 	// Orthographic. 45, 30 and sqrt(2) reproduce the classic projection. The city keeps
 	// its full height from every angle, whatever it hides.
 	double yaw, pitch, scale, center[3];
+	double distance; // from the eye to the center for a perspective, 0 for none
 	// 100 x 100 x 10 like the layout: which of these models each part belongs to, or zero.
 	// Null when there are none. The farthest from the viewer comes first. Only their outer
 	// surface shows, never the inside.

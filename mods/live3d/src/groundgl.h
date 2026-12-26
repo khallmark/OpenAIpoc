@@ -3,7 +3,9 @@
 #include "library/colour.h"
 #include "library/sp.h"
 #include "library/vec.h"
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -95,6 +97,10 @@ struct GroundCamera
 {
 	double yaw, pitch, zoom;
 	Vec2<double> pan;
+	// For a perspective: one over the distance from the eye to where the zoom holds, and the eye
+	// from the middle of the map. Both in pixels at zoom 1. Zero for the parallel view.
+	double closer = 0;
+	Vec3<double> eye{0, 0, 0};
 	int level;
 	bool solo, walls, mesh;
 	double spriteFraction;
@@ -107,6 +113,13 @@ struct GroundCamera
 	const std::function<void(const GroundStage &)> *actors = nullptr;
 	// The same after the glass, for whoever must not get lost behind the beam of a lift.
 	const std::function<void(const GroundStage &)> *riders = nullptr;
+	// The pixels of a texel at the closest that a perspective is likely to look, two tiles away.
+	double nearestZoom() const { return closer > 0 ? std::max(zoom, zoom / (closer * 68)) : zoom; }
+	// Where haze begins, toward the viewer: at the edge of the map, or at an eye inside it.
+	double front(double edge) const
+	{
+		return closer > 0 ? std::min(edge, eye.x * std::cos(yaw) + eye.y * std::sin(yaw)) : edge;
+	}
 };
 
 // One renderer per static layout. Floor cuts also change the shadow casters.
