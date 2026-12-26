@@ -7,39 +7,35 @@ Lead thread: https://ampcode.com/threads/T-01a2b1e4-eb42-744d-af38-6ac5a9c97f2d.
 Each group saves its work on `alien-city/GROUP`, with its state in `alien/source/GROUP.md`.
 The checker is on `alien-city/checker`. Nothing has been merged yet.
 
-State on 26 December, 12:48 UTC.
+State on 26 December, 13:10 UTC.
 
-- **Tubes:** PR #538, branch `alien-city/first-models`, commit 7912d88a. It also holds the fix that makes a fresh bake
-  match the shipped lava. The checker passed it. Its viewer build failed once on `ground/library.test.mjs`, a flaky Battlescape test
-  that also failed on `khallmark/ci-once`. The job was restarted (run 51947144829, attempt 2).
-- **Merging:** do not merge yourself. When CI is green and the check has passed, send the PR number, commit and check result to
-  T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, which does every merge.
-- **Second PR:** branch `alien-city/more-models` exists only in the lead's orb, on top of the tubes. To rebuild it, run
-  `take.sh` for every group marked "passed". Commit each group without `scenes/city-alien.bin`, then add one last commit
-  with the freshly baked scene, so Git history does not grow by 9 MB per group.
-- **In the second PR so far:** megapod, ground, pillars-craters, flora.
-  The release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 fixes the flaky test; do not edit it here.
-- **Later groups:** put them into one or two PRs. The release thread asked for as few as possible.
-- `take.sh WORKTREE GROUP...` does steps 3, 4, 6 and 7 below. `viewertests.sh WORKTREE` runs the viewer tests.
-  `pair.py` takes before and after pictures. Publish those with
-  `amp.thread_file_url({public:true})`. Every PR also gets its sprite comparisons this way; the Space allowed it. Push no
-  pictures to GitHub branches until Kevin answers. Pictures must not hold up a merge.
-- develop at 93712e12 needs `-DUSE_PCH=ON` to compile the native game.
+- **PR #561** (branch `alien-city/tubes-and-four-groups`, head d4e97f2f): tubes, megapod, ground, pillars-craters, flora. It
+  replaces #538, whose commits were unsigned. It needs no other PR first. The merge thread
+  T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff merges it when its checks pass. Unpacked scene, sha256: fbb4f801...ec37.
+- **Third PR, not opened:** branch `alien-city/third-models` (ff3ca29b, signed) sits on #561's head and holds crystals,
+  moss-stones, organic, control and incubator-spawning. It has no baked scene yet, and the viewer tests have not run on it. To finish it:
+  1. After #561 merges, make a new branch from develop and cherry-pick the five commits d4e97f2f..ff3ca29b.
+  2. Add the last groups once they pass, with `take.sh`.
+  3. Bake, commit `scenes/city-alien.bin` last, and run `viewertests.sh`. With only these five groups, on the baker at
+     d4e97f2f, the bake has 1,953 paint rows and 11,429,575 bytes; unpacked sha256 88187aa0...a254.
+  4. Push with `signpush.py NEW_BRANCH`: every commit must be signed. Never force-push. Then open the PR.
+- The release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 fixes the flaky `ground/library.test.mjs` and has the native crash
+  report.
+- **Pictures:** `pair.py` takes before and after pictures. Publish with `amp.thread_file_url({public:true})`. Push no pictures to
+  GitHub branches until Kevin answers.
+- develop at 93712e12 needed `-DUSE_PCH=ON` to compile the native game.
 
-| Group | Commit | Who checks it |
+| Group | Commit | What is left |
 | --- | --- | --- |
-| tubes | 707a4ee6 passed; the merge thread has PR #538 and waits for green CI | done |
-| control | bce143f3, both slits closed | checker, slits only |
-| pillars-craters | e13eb3c9 passed; in the second PR | done |
-| organic | 38626d66, reshaped | pillars orb |
-| gate-mushrooms | a5771ba7 needs two fingers and an open pink tube on the gate; author has both | flora orb, next commit |
-| flora | bf2ec764 passed; in the second PR | done |
-| megapod | 82126f52 passed, native too; in the second PR | done |
-| crystals | 0bc6f632 | megapod orb |
-| incubator-spawning | 304c7739 | control orb |
-| food-sleeping | 0d35e02a | moss-stones orb |
-| moss-stones | 164c109d | tubes orb |
-| farm-maintenance | c21b9414 | food-sleeping orb |
+| tubes, megapod, ground, pillars-craters, flora | in #561 | merge |
+| crystals | 0bc6f632 passed; in third-models | nothing |
+| moss-stones | 164c109d passed; in third-models | nothing |
+| organic | 38626d66 passed; in third-models | nothing |
+| control | bce143f3 passed; in third-models | nothing |
+| incubator-spawning | 304c7739 passed; in third-models | optional: turn the faces outward, invisible in both games |
+| gate-mushrooms | c3623121; mushrooms passed | Kevin decides on the narrower portals, then the flora orb rechecks the gate |
+| food-sleeping | d2d02cfd, unfinished | tune the Sleeping bulbs' grooves, fly them again, check the pores and colors; stones orb rechecks |
+| farm-maintenance | d090030e, being tested; c21b9414 is the last checked one | flight test of the vein and wall fix; food orb rechecks |
 
 - Rock and lava: done, `alien-city/ground-glb` ba61ded3. The lead rebuilt it: the scene is byte-identical and the GLB holds no
   picture. It goes into the second PR, which also removes the `REBUILT` exception from `tools/check_model_sources.py`,
