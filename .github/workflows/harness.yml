@@ -1,6 +1,14 @@
 name: Harness
 
-on: [push, pull_request]
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+# A new push to a pull request replaces the run of the older commit.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   ignored-binaries:
