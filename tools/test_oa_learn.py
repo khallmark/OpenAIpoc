@@ -244,7 +244,7 @@ class FakeDriver:
         self.h = FakeHarness(data)
         self.strategy = strategy
         self.alerted_buildings = list(alerted)
-        self.base_threats = set()
+        self.urgent_buildings = set()
         self.raid_en_route = None
         self.stranded_since = {}
         self.said, self.calls = [], []
@@ -374,7 +374,7 @@ def test_min_lab_skill_gates_scientist_hiring():
 def test_min_squad_gates_the_raid_flight():
     def flight(strategy, threatened=()):
         d = MagicMock()
-        d.strategy, d.raid_en_route, d.base_threats = Strategy(strategy), None, set(threatened)
+        d.strategy, d.raid_en_route, d.urgent_buildings = Strategy(strategy), None, set(threatened)
         d.h.gs.side_effect = lambda q: {"centre_on_building B": {"at": "5,6"}}.get(q, {})
         craft = [(0, "Valkyrie", {"id": "V", "flying": "1", "fighters": "5",
                                   "city": "CITYMAP_HUMAN"})]

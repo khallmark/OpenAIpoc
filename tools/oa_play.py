@@ -1222,7 +1222,7 @@ class Driver:
         self.alerted_buildings: list[str] = []
         # Of those, the ones whose aliens could spread into one of our bases (the alert's
         # threatens_base): swept before anything else and never aged out of the queue.
-        self.base_threats: set[str] = set()
+        self.urgent_buildings: set[str] = set()
         # craft id -> (building it is parked at, when it was first seen idle there)
         self.stranded_since: dict[str, tuple[str, float]] = {}
         # (building id, when) of a transport sent to land a raid squad; see send_raid_squad().
@@ -1424,14 +1424,16 @@ class Driver:
             return
         # Aliens beside one of our bases go first, ahead of every older report: a crew there can
         # move into the base (Building::alienMovement) and expose it, and an exposed base is the
-        # one a subversion UFO comes to attack.
-        threat = detail_int(detail, "threatens_base") == 1
-        if threat:
-            self.base_threats.add(name)
+        # one a subversion UFO comes to attack. The government's buildings are as urgent: once
+        # aliens take the government over, funding ends for the rest of the campaign.
+        beside_base = detail_int(detail, "threatens_base") == 1
+        if beside_base or "owner=ORG_GOVERNMENT" in detail:
+            self.urgent_buildings.add(name)
             if name in self.alerted_buildings:
                 self.alerted_buildings.remove(name)
             self.alerted_buildings.insert(0, name)
-            self.say(f"  [alert] aliens reported in {name} BESIDE A BASE; sweeping it first")
+            why = "BESIDE A BASE" if beside_base else "OWNED BY THE GOVERNMENT"
+            self.say(f"  [alert] aliens reported in {name} {why}; sweeping it first")
         elif name not in self.alerted_buildings:
             self.alerted_buildings.append(name)
             self.say(f"  [alert] aliens reported in {name}; noted for a sweep")
@@ -1439,9 +1441,9 @@ class Driver:
             return
         # Keep the queue short. An address noted many alerts ago has almost certainly been
         # cleared or its crew has moved on, and a queue that only grows holds the campaign at
-        # walking pace for ever. Threats to a base are never the ones dropped.
+        # walking pace for ever. Urgent buildings are never the ones dropped.
         while len(self.alerted_buildings) > 6:
-            stale = next((n for n in self.alerted_buildings if n not in self.base_threats), None)
+            stale = next((n for n in self.alerted_buildings if n not in self.urgent_buildings), None)
             if stale is None:
                 break
             self.alerted_buildings.remove(stale)
@@ -2144,7 +2146,7 @@ def soldiers_at_building(d: Driver, building_id: str) -> int:
 
 def squad_wanted(d: Driver, building_id: str) -> int:
     """Fewest armed soldiers worth sending in there."""
-    return MIN_SQUAD if building_id in d.base_threats else driver_strategy(d)["min_squad"]
+    return MIN_SQUAD if building_id in d.urgent_buildings else driver_strategy(d)["min_squad"]
 
 
 def disarm_order(d: Driver) -> None:
@@ -2257,7 +2259,7 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
         if crew <= 0:
             # Either it is gone or the aliens have moved on; stop tracking it.
             d.alerted_buildings.remove(name)
-            d.base_threats.discard(name)
+            d.urgent_buildings.discard(name)
             continue
         if crew > max(1, armed) * RAID_MAX_ODDS:
             d.say(f"  [raid] {name}: {crew} aliens against {armed} armed - too many; skipping for "

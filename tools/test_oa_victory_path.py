@@ -574,7 +574,7 @@ if __name__ == "__main__":
 
 def test_an_armed_attack_is_cancelled_before_a_building_is_clicked():
     # An attack order left armed swallows the click, and the squad never opens the building.
-    d, armed = Mock(raid_en_route=None, base_threats=set()), [True]
+    d, armed = Mock(raid_en_route=None, urgent_buildings=set()), [True]
     def send(command):
         if command == "control BUTTON_CLOSE click":
             armed[0] = False
