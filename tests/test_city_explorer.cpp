@@ -1,6 +1,7 @@
 #include "game/ui/tileview/cityfade.h"
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/citymesh.h"
+#include "game/ui/tileview/live3d/toronto.h"
 #ifdef CITY_FLIGHT
 #include "game/ui/tileview/cityflight.h"
 #endif
@@ -737,6 +738,39 @@ static bool fortressParts()
 	return true;
 }
 
+// The slum's shafts and the ground under its catwalks belong to the city, but the land behind them
+// is as open as before.
+static bool landForRuins()
+{
+	std::vector<int> layout(100000);
+	const auto fill = [&](int left, int top, int right, int bottom, int id)
+	{
+		for (int y = top; y <= bottom; y++)
+			std::fill(&layout[y * 100 + left], &layout[y * 100 + right] + 1, id);
+	};
+	std::fill_n(layout.begin(), 10000, 1);
+	fill(0, 0, 20, 99, 169);
+	fill(5, 5, 6, 6, 177);
+	// Three yards, each joined to the land outside by one of these parts, and one by nothing.
+	for (int id : {175, 176, 177})
+	{
+		const int y = 20 + (id - 175) * 10;
+		fill(21, y, 21, y, id);
+		fill(22, y - 2, 30, y + 2, 174);
+	}
+	fill(60, 60, 65, 65, 171);
+	const auto open = Toronto::openLand(layout);
+	TEST_REQUIRE(open.size() == 10000, "Expected a mark for each tile, not {0}", open.size());
+	for (int i = 0; i < 10000; i++)
+	{
+		const int x = i % 100, y = i / 100;
+		const bool expected = layout[i] >= 169 && layout[i] <= 174 && x < 60;
+		TEST_REQUIRE(bool(open[i]) == expected, "Tile {0}, {1} with part {2} must {3} ruins", x, y,
+		             layout[i], expected ? "allow" : "keep out");
+	}
+	return true;
+}
+
 int compareCityExplorer(bool frames);
 int compareGroundExplorer(bool desktop);
 int main(int argc, char **argv)
@@ -773,6 +807,7 @@ int main(int argc, char **argv)
 	                     {"Street lamps carry their light", streetLamps},
 	                     {"Gardens and groves", gardensAndGroves},
 	                     {"Fortress parts and facade paint", fortressParts},
+	                     {"Land for the ruins of Toronto", landForRuins},
 	                     {"Two-tile sun bed", narrowSunBed},
 	                     {"District rotunda and entrance", rotundaCourses},
 	                     {"Twin plant fin joints", plantFinJoints},
