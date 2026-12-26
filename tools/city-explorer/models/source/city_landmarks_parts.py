@@ -608,26 +608,61 @@ def small_hangar():
 
 
 def white_hall(levels):
+    # A white block with a round hall behind it, columns along the front, a low apron
+    # and four slabs across the roof.
     m = Landmark(f"white-hall-{levels}")
-    h = 16*levels-20
-    for s in (-1, 1):
-        x, y = s*39, s*25
-        m.quad((-39, y, 0), (39, y, 0), (39, y, h), (-39, y, h), 23)
-        m.quad((x, -25, 0), (x, 25, 0), (x, 25, 12), (x, -25, 12), 25)
-        m.quad((0, -25, h), (x, -25, h), (x, 25, h), (0, 25, h), 16)
-        for z in range(h-16, -1, -16):
-            for a, b, c in [(0, 3, 22), (3, 5, 10), (5, 7, 7), (7, 9, 10), (9, 16, 20)]:
-                m.quad((x, -25, z+a), (x, 25, z+a), (x, 25, z+b), (x, -25, z+b), c)
-            for u in (-34, -26, -18, -10, 10, 18, 26, 34):
-                v = y+s*.1
-                m.quad((u-3, v, z+2), (u+3, v, z+2), (u+3, v, z+14), (u-3, v, z+14), 18)
-        for w in (5, 14, 21):
-            X, z = s*w, h+(16 if w == 5 else 4)
-            m.quad((X, -24, 0), (X, 24, 0), (X, 24, z), (X, -24, z), 26)
-            m.quad((X-1, -24, z), (X+1, -24, z), (X+1, 24, z), (X-1, 24, z), 16)
-            for Y in (-26, 26):
-                m.quad((X-1, Y, 0), (X+1, Y, 0), (X+1, Y, z), (X-1, Y, z), 21)
-    m.span(-4.9, 4.9, [(-24, h), (-24, h+11), (-21, h+15.9), (21, h+15.9), (24, h+11), (24, h)], 16, 24)
+    h = 16*levels-16
+    apron = [(-45, -20), (-45, 20), (-32, 29), (21, 29), (36, 24), (45, 18), (45, -20)]
+    for (x, y), (X, Y) in pairwise(apron + apron[:1]):
+        m.quad((x, y, 0), (X, Y, 0), (X, Y, 4), (x, y, 4), 21)
+        m.quad((0, 0, 4), (x, y, 4), (X, Y, 4), (0, 0, 4), 18)
+
+    # Three blue lines run round the head of the walls.
+    bands = [(3, 4.6), (6.4, 8), (9.8, 11.4)]
+    for x, y, X, Y, wall, blue in [(-41, 14, 44, 14, 20, 9), (44, 14, 44, -17, 24, 11),
+                                   (44, -17, -41, -17, 24, 10), (-41, -17, -41, 14, 21, 9)]:
+        m.quad((x, y, 0), (X, Y, 0), (X, Y, h), (x, y, h), wall)
+        out = (.12 if x == X == 44 else -.12 if x == X else 0, .12 if y == Y == 14 else -.12 if y == Y else 0)
+        for a, b in bands if x == X else []:
+            m.quad(*((p+out[0], q+out[1], z) for p, q, z in
+                     ((x, y, h-b), (X, Y, h-b), (X, Y, h-a), (x, y, h-a))), blue)
+    for a, b in bands:
+        m.quad((34, 14.12, h-b), (44.1, 14.12, h-b), (44.1, 14.12, h-a), (34, 14.12, h-a), 9)
+    m.quad((-41, -17, h), (44, -17, h), (44, 14, h), (-41, 14, h), 17)
+
+    def ring(i, r=16):
+        return 4+r*cos(i*pi/12), -16-r*sin(i*pi/12)
+
+    for i in range(12):
+        (x, y), (X, Y) = ring(i), ring(i+1)
+        light = .9+.1*cos(i*pi/12)
+        m.quad((x, y, 0), (X, Y, 0), (X, Y, h), (x, y, h), 22, light)
+        m.quad((4, -16, h), (x, y, h), (X, Y, h), (4, -16, h), 17)
+        (x, y), (X, Y) = ring(i, 16.15), ring(i+1, 16.15)
+        for a, b in bands:
+            m.quad((x, y, h-b), (X, Y, h-b), (X, Y, h-a), (x, y, h-a), 10)
+
+    # Columns with dark slots between them.
+    for x, X in [(-31, -26.5), (-25, -20.5), (-19, -14.5), (-9, -2), (1, 5.5), (7, 11.5), (13, 17.5), (19, 23), (25, 33)]:
+        m.quad((x, 14.2, 4), (X, 14.2, 4), (X, 14.2, h-3), (x, 14.2, h-3), 26)
+    for x in (-32, -25.7, -19.7, -12, -.5, 6.2, 12.2, 18.2, 24):
+        w = 2.2 if x == -12 else .8
+        m.quad((x-w, 17, 4), (x+w, 17, 4), (x+w, 17, h-2), (x-w, 17, h-2), 19)
+        m.quad((x-w, 14, h), (x+w, 14, h), (x+w, 17, h-2), (x-w, 17, h-2), 17)
+        for a in (x-w, x+w):
+            m.quad((a, 14, 4), (a, 17, 4), (a, 17, h-2), (a, 14, h), 22 if a < x else 24)
+    # A round porch, and thin ledges along the right side.
+    m.rings(30, 17, [(8, 3), (8, 11, 22), (7, 12, 19), (0, 12, 18)], 16)
+    for z in (6, 11, 16)[:1 if levels < 3 else 3]:
+        for a, b, ink in [(z+1.4, z+1.4, 18), (z, z, 26)]:
+            m.quad((44, -18, a), (47, -15, b), (47, 1, b), (44, 5, a), ink)
+        m.quad((44, -18, z), (47, -15, z), (47, -15, z+1.4), (44, -18, z+1.4), 20)
+        m.quad((47, -15, z), (47, 1, z), (47, 1, z+1.4), (47, -15, z+1.4), 22)
+        m.quad((47, 1, z), (44, 5, z), (44, 5, z+1.4), (47, 1, z+1.4), 20)
+    for x, top, y, Y in [(-11, 11, -14, 12), (-5, 14, -18, 14), (1, 12, -20, 14), (7, 8, -20, 12)]:
+        m.span(x-2, x+2, [(Y, h), (Y, h+top-5), (Y-5, h+top), (y+3, h+top), (y, h+top-3), (y, h)],
+               [20, 18, 16, 19, 22], 25)
+    m.quad((-13, -20, h+.2), (9, -20, h+.2), (9, 14, h+.2), (-13, 14, h+.2), 24)
     return m
 
 

@@ -279,16 +279,17 @@ def gallery(part, tile):
     corner, cap, plinth = row % 2 == 0, row < 2, row >= 4
     steps = 24 if corner else 3
     if cap:
-        profile = [(32 * math.sin(i * math.pi / 32), 2 + 14 * math.cos(i * math.pi / 32))
-                   for i in range(17)]
-        lit = (225, 225, 225, 225, 225, 225, 224, 224, 226, 226, 225, 225, 224, 225, 226, 226)
-        shade = (225, 226, 226, 227, 228, 228, 229, 229, 229, 228, 227, 226, 226, 227, 228, 229)
+        # The glass swells twice between the ridge and the belt.
+        profile = [(0, 15), (6, 15), (9, 14.2), (12, 12.3), (14, 10), (15.5, 8.2), (17, 7.8),
+                   (20, 7.8), (23, 7), (25.5, 5), (27, 2.5)]
+        lit = (225, 224, 225, 225, 226, 226, 225, 224, 225, 226, 226)
+        shade = (225, 225, 226, 227, 228, 229, 227, 225, 227, 228, 229)
     elif plinth:
-        profile = [(0, 16), (32, 16), (32, 14), (31, 13), (31, 3), (32, 2)]
+        profile = [(0, 16), (30, 16), (30, 14), (27, 13), (20, 3), (19, 2)]
     else:
-        profile = [(0, 16), (27, 16), (30, 15.6), (31.5, 14.4), (32, 12), (32, 2)]
+        profile = [(0, 16), (22, 16), (25, 15.6), (26.5, 14.4), (27, 12), (27, 2)]
         lit, shade = (225, 226, 226, 225, 226), (225, 226, 227, 228, 229)
-    profile.append((32, 0))
+    profile.append((19 if plinth else 27, 0))
 
     def point(i, pair):
         r, z = pair
@@ -297,13 +298,6 @@ def gallery(part, tile):
             x, y = r * math.cos(a) - 16, r * math.sin(a) - 16
         else:
             x, y = r - 16, (-16, -14, 14, 16)[i]
-        # The readers snap to 1/65536. Round the outer plinth inward at the
-        # first bevel to keep the 45-degree tie on the wall axis in clad().
-        if plinth and corner and r == 32:
-            if i == 1:
-                x = math.floor(x * 65536) / 65536
-            if i == steps - 1:
-                y = math.floor(y * 65536) / 65536
         return *(snap(v) for v in turn(x, y, k)), z
 
     def snap(v):
@@ -328,7 +322,7 @@ def gallery(part, tile):
                 ink = band(225, 229) if j == 3 and not frame else band(67, 70)
             elif q[1] == 0:
                 ink = band(70, 74)
-            elif frame or (cap and j in (0, 15)):
+            elif frame:
                 ink = band(68, 69)
             else:
                 ink = band(lit[j], shade[j])
@@ -337,6 +331,43 @@ def gallery(part, tile):
         for p, q in pairwise(profile):
             part.quad(point(i, p), point(i, q), point(i, (q[0], 0)), point(i, (p[0], 0)),
                       69 if i else 75)
+
+    # The gold frame: a rib over each end, and a belt around the foot of each storey.
+    def beam(end, r, t, z):
+        x, y = (r - 16, t - 16) if not end else (t - 16, r - 16) if corner else (r - 16, 16 - t)
+        return *(snap(v) for v in turn(x, y, k)), z
+
+    if cap:
+        rib = [(0, 16), (14, 16), (16, 13), (17, 10), (24, 9.5), (28.5, 6.5), (30.5, 3), (32, 0)]
+    elif plinth:
+        rib = [(30, 16), (30, 13), (24, 0), (17, 0)]
+    else:
+        rib = [(24, 16), (31, 16), (32, 15), (32, 0)]
+    for end in (0, 1):
+        for (r, z), (R, Z) in pairwise(rib):
+            ink = 74 if plinth else 68 if abs(Z - z) < abs(R - r) else 70
+            part.quad(beam(end, r, 0, z), beam(end, r, 2.4, z), beam(end, R, 2.4, Z), beam(end, R, 0, Z), ink)
+            for t in (0, 2.4):
+                foot = [(17, Z), (17, z)] if plinth else [(R, 0), (r, 0)]
+                part.quad(beam(end, r, t, z), beam(end, R, t, Z), *(beam(end, a, t, b) for a, b in foot),
+                          73 if plinth else 71)
+    if not plinth:
+        n = 12 if corner else 1
+
+        def around(i, r, z):
+            if not corner:
+                return beam(0, r, 32 * i, z)
+            a = i * math.pi / (2 * n)
+            return *(snap(v) for v in turn(r * math.cos(a) - 16, r * math.sin(a) - 16, k)), z
+
+        for i in range(n):
+            for (r, z), (R, Z), ink in (((26, 2.6), (31.6, 2.6), 68), ((31.6, 2.6), (31.6, .8), 70),
+                                        ((31.6, .8), (31, 0), 73), ((31, 0), (26, 0), 73)):
+                part.quad(around(i, r, z), around(i + 1, r, z), around(i + 1, R, Z), around(i, R, Z), ink)
+    if cap and not corner:
+        # The rail along the ridge.
+        for (r, z), (R, Z), ink in (((0, 16), (2, 16), 68), ((2, 16), (2, 14.8), 70)):
+            part.quad(beam(0, r, 0, z), beam(0, r, 32, z), beam(0, R, 32, Z), beam(0, R, 0, Z), ink)
 
 
 def offices():

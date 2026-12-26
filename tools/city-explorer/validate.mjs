@@ -258,9 +258,10 @@ for(const [p,item] of modules){
 }
 console.log({streets,exits});
 if(streets!==1138||exits!==2413)throw Error('missing street connections');
-for(const r of [0,4,13.5,22,28,30]){
+// The glass swells twice from the ridge down to the belt.
+for(const [r,h] of [[5,63],[9,62.2],[14,58],[18.5,55.8],[23,55],[25.5,53]]){
  const straight=detailHeight(1900,1984+r),corner=detailHeight(1920+r*.6,1984+r*.8);
- if(Math.abs(straight-corner)>.1||Math.abs(straight-(50+14*Math.sqrt(1-(r/32)**2)))>.1)throw Error('broken gallery arc');
+ if(Math.abs(straight-corner)>.1||Math.abs(straight-h)>.1)throw Error('broken gallery arc');
 }
 for(const [x,y] of [[2161,1675],[1361,971]]){
  const top=detailHeight(x,y),side=detailHeight(x+26,y);
@@ -400,8 +401,8 @@ for(const offset of [steel.w,steel.h*atlasWidth]){
  }
  assert(changes>160,'repeating terminal wall');
 }
-// The gold ziggurat, 280, differs from front to back, as in the original.
-for(const [t,num,rotation] of [[889,10,1],[417,1,1],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,2],[782,2,2],[652,3,0],[268,2,2],[280,2,0]]){
+// The white hall, 268, and the gold ziggurat, 280, have another front than back, as in the original.
+for(const [t,num,rotation] of [[889,10,1],[417,1,1],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,2],[782,2,2],[652,3,0],[268,2,0],[280,2,0]]){
  const pieces=[...architecture].filter(p=>layout[p]===t);
  if(pieces.length!==num)throw Error(t+' count '+pieces.length);
  for(const p of pieces){
