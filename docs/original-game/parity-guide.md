@@ -866,13 +866,11 @@ only searched UFO2P. **TACP has one**, at file offset `0x2E1468`: the Organic Fa
 entry, which describes embryonic UFOs growing on stems and ends *"All embryonic UFOs must be
 destroyed."*
 
-That is a **mission objective in the battlescape**, not cityscape feedback — so the row was also
-filed under the wrong subsystem (`game/state/city`). OpenApoc's growth gate
-`UFOGrowth::craftFactoryIntact` ([ufogrowth.cpp:51](../../game/state/rules/city/ufogrowth.cpp#L51))
-keys on the **building** being alive; the original text implies the objective is the **embryos**,
-which may carry their own completion condition. That gate is strategically decisive — see
-[campaign-plan.md §3.7](../campaign-plan.md#37-the-organic-factory-shuts-the-tap-off) — so the
-distinction matters. Investigation steps are in
+That is a **mission objective in the battlescape**, not cityscape feedback, so the row was also
+filed under the wrong subsystem (`game/state/city`). It has no effect on UFO growth: that stops when
+the **Control Chamber** raid is won (UFO2P `FUN_0006edac`, `GameState::updateUfoGrowth`; see
+[campaign-plan.md §3.7](../campaign-plan.md#37-the-control-chamber-shuts-the-tap-off)). The
+investigation is in
 [findings/C1-C4-no-evidence-items.md](findings/C1-C4-no-evidence-items.md). **Do not add a
 cityscape mushroom visual.**
 

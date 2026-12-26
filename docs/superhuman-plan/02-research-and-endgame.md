@@ -13,7 +13,7 @@ What to research and in which lab, how to staff it, which UFOs to recover, what 
 5. **Entry to the alien dimension is gated on that kit**, not on Disruptor armour and not on Toxin B (RS-31).
 6. **Cult raids feed research.** Cult guards carry Heavy Launchers from the start, Disruptor Guns from the Monday of week 5, Devastators from week 7, Vortex Mines and Personal Shields from week 8. Those are the specimens for every weapon topic worth doing.
 7. A Probe or Scout wreck unlocks only its own topic, and a lost manned landing unlocks nothing, in the engine as in the original (RR-12, RR-13).
-8. **Engine today, different at raid 6:** UFO growth stops at the Organic Factory, raid 8, not the Control Chamber, raid 6, and the retaliation wave does not exist (UFO_GROWTH_STOP, VC-10).
+8. **Raid 6 changes the war:** winning the Control Chamber stops UFO growth and brings one retaliation wave.
 
 ## 1. Conventions
 
@@ -329,11 +329,11 @@ Log at every launch: kit by soldier, charges carried and used, tiles destroyed p
 
 ### 6.5 What two raids change
 
-**Raid 2, the Food Chamber** [EXE T4, F14]. In the original a won Food Chamber raid frees the Mutant Alliance: its takeover is cleared, its infiltration set to zero and its relation with X-COM restored. **Engine today (T4/F14; harsher):** nothing happens; `takenOver` is only ever set [ENGINE game/state/shared/organisation.cpp `takeOver`]. Do not count on the Alliance coming back.
+**Raid 2, the Food Chamber** [EXE T4, F14]. In the original a won Food Chamber raid frees the Mutant Alliance: its takeover is cleared, its infiltration set to zero and its relation with X-COM restored. The engine does the same [ENGINE organisation.cpp `breakWithAliens`].
 
-**Raid 6, the Control Chamber** [EXE UFO_GROWTH_STOP, VC-10, F5]. In the original, winning it stops weekly UFO growth for good and arms one wave: at the next incursion timer up to 20 ships are gathered from the nine types other than the Probe, and if fewer than 10 can be gathered nothing launches. Wave ships do not withdraw and go to buildings not allied to the aliens, X-COM bases included.
+**Raid 6, the Control Chamber** [EXE UFO_GROWTH_STOP, VC-10, F5]. In the original, winning it stops weekly UFO growth for good and arms one wave: at the next incursion timer up to 20 ships are gathered from the nine types other than the Probe, and if fewer than 10 can be gathered nothing launches. Wave ships withdraw only below 10% of their health and go to standing buildings not allied to the aliens, X-COM bases included.
 
-> **Engine today (UFO_GROWTH_STOP, VC-10; harsher on growth, softer on the wave).** Growth stops when the Organic Factory, raid 8, is destroyed [ENGINE game/state/rules/city/ufogrowth.cpp `craftFactoryIntact`; gamestate.cpp `updateUfoGrowth`, the `spawnsUfos` test], so the fleet refills for two raids longer. There is no wave. No victory is claimed for the plan until both are fixed together (04).
+> The engine does the same [ENGINE gamestate.cpp `updateUfoGrowth`, `launchMassAssault`].
 
 | ID | When | Do |
 | --- | --- | --- |
