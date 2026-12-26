@@ -336,7 +336,7 @@ void Lab::setResearch(StateRef<Lab> lab, StateRef<ResearchTopic> topic, sp<GameS
 	if (lab->current_project)
 	{
 		// Refund if haven't started working on the manufacturing topic
-		if (lab->type == ResearchTopic::Type::Engineering &&
+		if (lab->type == ResearchTopic::Type::Engineering && lab->manufacture_done == 0 &&
 		    lab->manufacture_man_hours_invested == 0)
 		{
 			state->player->balance += lab->current_project->cost;
@@ -414,8 +414,8 @@ int Lab::getTotalSkill() const
 	int totalLabSkill = 0;
 	for (auto &agent : this->assigned_agents)
 	{
-		// Disregard agents not at base
-		if (agent->currentBuilding != agent->homeBuilding)
+		// UFO2P.EXE file 0x10D2DC: only healthy people at their base work
+		if (agent->currentBuilding != agent->homeBuilding || agent->isWounded())
 		{
 			continue;
 		}
@@ -436,6 +436,27 @@ int Lab::getTotalSkill() const
 		}
 	}
 	return totalLabSkill;
+}
+
+static bool hasRoomFor(GameState &state, const Base &base, const ResearchTopic &project)
+{
+	int storeSpace = 0;
+	switch (project.item_type)
+	{
+		case ResearchTopic::ItemType::VehicleEquipment:
+			storeSpace = StateRef<VEquipmentType>{&state, project.itemId}->store_space;
+			break;
+		case ResearchTopic::ItemType::VehicleEquipmentAmmo:
+			storeSpace = StateRef<VAmmoType>{&state, project.itemId}->store_space;
+			break;
+		case ResearchTopic::ItemType::AgentEquipment:
+			storeSpace = StateRef<AEquipmentType>{&state, project.itemId}->store_space;
+			break;
+		case ResearchTopic::ItemType::Craft:
+			return true;
+	}
+	return base.getCapacityUsed(state, FacilityType::Capacity::Stores) + storeSpace <=
+	       base.getCapacityTotal(FacilityType::Capacity::Stores);
 }
 
 void Lab::update(unsigned int ticks, StateRef<Lab> lab, sp<GameState> state)
@@ -516,12 +537,14 @@ void Lab::update(unsigned int ticks, StateRef<Lab> lab, sp<GameState> state)
 				break;
 			case ResearchTopic::Type::Engineering:
 				lab->manufacture_man_hours_invested += progress_hours;
-				if (lab->manufacture_man_hours_invested >= lab->current_project->man_hours)
+				// UFO2P.EXE file 0x10DAE4: an hour can finish several items. A finished item always
+				// goes into the stores. The next one needs room there and more money than it costs.
+				while (lab->current_project &&
+				       lab->manufacture_man_hours_invested >= lab->current_project->man_hours)
 				{
 					// Add item to base
 					bool found = false;
-					bool haltedForStores = false;
-					UString item_name;
+					sp<Base> madeAt;
 					for (auto &base : state->player_bases)
 					{
 						for (auto &facility : base.second->facilities)
@@ -529,52 +552,6 @@ void Lab::update(unsigned int ticks, StateRef<Lab> lab, sp<GameState> state)
 							if (facility->type->capacityType == FacilityType::Capacity::Workshop &&
 							    facility->lab == lab)
 							{
-								int storeSpace = 0;
-								switch (lab->current_project->item_type)
-								{
-									case ResearchTopic::ItemType::VehicleEquipment:
-									{
-										StateRef<VEquipmentType> ve = {
-										    state.get(), lab->current_project->itemId};
-										storeSpace = ve->store_space;
-										break;
-									}
-									case ResearchTopic::ItemType::VehicleEquipmentAmmo:
-									{
-										StateRef<VAmmoType> va = {state.get(),
-										                          lab->current_project->itemId};
-										storeSpace = va->store_space;
-										break;
-									}
-									case ResearchTopic::ItemType::AgentEquipment:
-									{
-										StateRef<AEquipmentType> ae = {
-										    state.get(), lab->current_project->itemId};
-										storeSpace = ae->store_space;
-										break;
-									}
-									case ResearchTopic::ItemType::Craft:
-										storeSpace = 0;
-										break;
-								}
-								if (storeSpace > 0)
-								{
-									const int used = base.second->getCapacityUsed(
-									    *state, FacilityType::Capacity::Stores);
-									const int total = base.second->getCapacityTotal(
-									    FacilityType::Capacity::Stores);
-									if (used + storeSpace > total)
-									{
-										auto event = new GameManufactureEvent(
-										    GameEventType::ManufactureHalted, lab->current_project,
-										    lab->manufacture_done, lab->manufacture_goal, lab);
-										fw().pushEvent(event);
-										Lab::setResearch(lab, {state.get(), ""}, state);
-										found = true;
-										haltedForStores = true;
-										break;
-									}
-								}
 								switch (lab->current_project->item_type)
 								{
 									case ResearchTopic::ItemType::VehicleEquipment:
@@ -630,17 +607,13 @@ void Lab::update(unsigned int ticks, StateRef<Lab> lab, sp<GameState> state)
 									break;
 								}
 								found = true;
+								madeAt = base.second;
 							}
 							if (found)
 								break;
 						}
 						if (found)
 							break;
-					}
-
-					if (haltedForStores)
-					{
-						break;
 					}
 
 					lab->manufacture_done++;
@@ -655,7 +628,8 @@ void Lab::update(unsigned int ticks, StateRef<Lab> lab, sp<GameState> state)
 					}
 					else
 					{
-						if (state->player->balance >= lab->current_project->cost)
+						if (state->player->balance > lab->current_project->cost &&
+						    (!madeAt || hasRoomFor(*state, *madeAt, *lab->current_project)))
 						{
 							state->player->balance -= lab->current_project->cost;
 							lab->manufacture_man_hours_invested -= lab->current_project->man_hours;
