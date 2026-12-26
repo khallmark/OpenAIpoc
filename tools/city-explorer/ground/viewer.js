@@ -56,8 +56,12 @@ function draw() {
         const t = fight.time*90;
         const view = shake ? {...camera, x: camera.x+shake*6*Math.sin(t*1.7), y: camera.y+shake*5*Math.cos(t*2.3)} : camera;
         const moving = gpu.draw(view, reducedMotion.matches ? null : time);
+        if (!fight.timeline && units) {
+            const lead = camera.mode === 'model' ? units.lead : '';
+            if ($('clockText').textContent !== lead) $('clockText').textContent = lead;
+        }
         $('zoom').value = `${Math.round(camera.zoom / fitZoom * 100)}%`;
-        if (moving || fight.playing && units) {
+        if (moving || fight.playing && units || reducedMotion.matches && $('dance').value && camera.mode === 'model') {
             if (moving === 'traced') return draw();
             // Pace the effect at 30 Hz. Back off after a slow frame
             // without permanently freezing the lift after a map load.
@@ -365,6 +369,8 @@ async function openLibrary() {
     try {
         const {openUnits} = await import('./units.js');
         units = await openUnits(canvas.getContext('webgl2'), () => { range.retry(); draw(); });
+        const {routines} = await import('../models/dances.js');
+        for (const [id, title] of routines) $('dance').add(new Option(title, id));
         $('lineup').hidden = false;
         fetchShell();
     } catch (e) {
@@ -387,11 +393,16 @@ async function gather(show) {
                   map.size[1]*12+(depth*Math.sin(yaw)-side*Math.cos(yaw))/Math.SQRT2];
     if (show) note('Loading the line-up…');
     try {
-        const found = await units.gather($('lineup').value, map, level, near);
+        const found = await units.gather($('lineup').value, map, level, near, chosen);
         if (!found || map !== here) return;
         const {missing, middle, width, height} = found;
         note(!(width > 0) ? 'No room for a line-up here. Choose another floor or layout.' : missing.length ? `No room on this floor for: ${missing.join(', ')}.` : '');
-        if (show && width > 0) focus(middle, Math.min(canvas.clientWidth*.75/width, canvas.clientHeight*.5/height)/Math.SQRT2/fitZoom);
+        changeDance();
+        const solo = $('lineup').value === 'solo';
+        if (show && width > 0) {
+            focus(middle, Math.min(canvas.clientWidth*.75/width, canvas.clientHeight*(solo ? .34 : .5)/height)/Math.SQRT2/fitZoom);
+            if (solo) camera.y += canvas.clientHeight*.09;
+        }
         draw();
     } catch (e) {
         console.warn('The line-up could not be loaded.', e);
@@ -399,9 +410,21 @@ async function gather(show) {
         note('The line-up could not be loaded. Try again.');
     }
 }
-function lineUp(kind) {
+function lineUp(kind, dance = $('dance').value) {
     range?.close();
     $('lineup').value = kind;
+    for (const [group, id, title] of [['alien', 'finale', 'Victory finale'], ['everyone', 'battle', 'Humans vs aliens']]) {
+        const option = $('dance').querySelector(`[value=${id}]`);
+        if (kind === group && !option) $('dance').add(new Option(title, id));
+        if (kind !== group) option?.remove();
+    }
+    $('dance').hidden = !kind;
+    $('dance').value = kind && [...$('dance').options].some(o => o.value === dance) ? dance : '';
+    if (map && (kind || chosen.has('lineup') || chosen.has('dancer'))) {
+        remember(chosen, 'lineup', kind, chosen.has('dancer') ? 'solo' : '');
+        remember(chosen, 'dance', $('dance').value, '');
+        keepPlace();
+    }
     note();
     if (units) units.dismiss();
     if (kind) gather(true);
@@ -458,6 +481,25 @@ $('fire').onclick = () => {
 $('replay').onclick = () => { seek(0); play(true); };
 $('intact').onclick = () => { clearFight(); draw(); };
 $('clock').oninput = () => seek(Number($('clock').value));
+async function changeDance() {
+    const name = $('dance').value;
+    try {
+        await units.changeDance(name);
+    } catch (error) {
+        if ($('dance').value !== name) return;
+        console.warn(error);
+        $('dance').value = '';
+        await units.changeDance('');
+        note('Dance unavailable. Try again.');
+    }
+    draw();
+}
+$('dance').onchange = () => {
+    note();
+    changeDance();
+    remember(chosen, 'dance', $('dance').value, '');
+    keepPlace();
+};
 $('lineup').onchange = () => {
     if (!map) return lineUp('');
     if ($('lineup').value) {
@@ -634,6 +676,13 @@ try {
             changeMode('model');
         }});
     const figures = openLibrary();
+    const solo = chosen.get('dancer');
+    if (solo && /^[\w.-]+$/.test(solo)) $('lineup').add(new Option(solo, 'solo'));
+    const group = chosen.get('lineup') ?? (solo ? 'solo' : '');
+    if (group && [...$('lineup').options].some(o => o.value === group)) {
+        await figures;
+        if (units && map && camera.mode === 'model') lineUp(group, chosen.get('dance') ?? '');
+    }
     // The tour's code loads on the first press, or for an address that names a shot.
     let demo;
     const openDemo = async shot => {

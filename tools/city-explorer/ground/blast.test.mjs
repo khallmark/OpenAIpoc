@@ -18,11 +18,15 @@ async function blast() {
     const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
     gpu.setAtlas(pack);
     gpu.setMap(map);
-    function stage(id,at,yaw=Math.PI/4,pitch=.9,zoom=4,from=at,normal=[0,0,1]) {
+    function timeline(id,from,normal) {
         // No damage, so the floor above stays.
         const tl={units:[],shots:[],blasts:[],debris:[],removals:[],particles:[],lights:[],scorch:[],hits:[],acts:[]}, w=world(map);
         impactAt(tl,w,{...arsenal[id],power:0},id,0,{point:from,normal,part:null},random(7),()=>[.5,.5,.5],spans(w),new Set(),{z:Math.floor(from[2]/20)});
         tl.particles.sort((a,b)=>a.t-b.t);
+        return tl;
+    }
+    function stage(id,at,yaw=Math.PI/4,pitch=.9,zoom=4,from=at,normal=[0,0,1]) {
+        const tl=timeline(id,from,normal);
         const [u,v,z]=[at[0]-map.size[0]*12,at[1]-map.size[1]*12,at[2]-map.size[2]*10].map((n,i)=>n*(i===2 ? 2.30940108 : Math.SQRT2));
         const across=u*Math.sin(yaw)-v*Math.cos(yaw), up=z*Math.cos(pitch)-(u*Math.cos(yaw)+v*Math.sin(yaw))*Math.sin(pitch);
         function draw(level,t,without) {
@@ -31,6 +35,7 @@ async function blast() {
             else if (without==='spark') fx.beams=[];
             else if (without==='light') fx.lights=[];
             else if (without==='scorch') fx.scorch=[];
+            else if (without==='duplicate') fx.sprites.push(...fx.sprites.filter(s=>s.shape==='flame' || s.shape==='fire'));
             else fx.sprites=fx.sprites.filter(s=>s.shape!==without);
             gpu.draw({yaw,pitch,zoom,x:-across*zoom,y:up*zoom,level,walls:true,mode:'model',lit:true,profile:'interior',spill:1,fx},0);
             const data=new Uint8Array(canvas.width*canvas.height*4);
@@ -53,7 +58,19 @@ async function blast() {
     const corner=stage('dimension',[292,226,22],Math.PI/4,.9,8,[264.3,159.8,30.4]);
     // This fire burns against a wall. Behind that wall, stairs go down.
     const stairs=stage('launcherIN',[302.4,60,22],Math.PI/4,.75,5,[302.4,48,31.2],[0,-1,0]);
+    // Same ignition time and random stream, one tile apart. Seeking back must
+    // reproduce each source without locking the two light curves together.
+    function burning(point) {
+        const tl=timeline('launcherIN',point,[0,0,1]);
+        return [3,3.25,3].map(t=>{
+            const fx=sample(tl,t,[-Infinity,80]);
+            return {height:fx.sprites.find(s=>s.shape==='flame').size, red:fx.lights[0].color[0]};
+        });
+    }
     const result={
+        adjacent:[burning(at),burning([300,924,63])],
+        // At full strength an identical second bed must not build up to white.
+        overlap:fire(4,3,'duplicate'),
         scorch:{near:stairs(2,.6,'scorch',[0,1,.5,1]),behind:stairs(2,.6,'scorch',[0,1,0,.5]),floor:fire(4,2,'scorch')},
         corner:corner(2,.13,'ring',[.45,.55,.45,.55]),
         hidden:{blast:[.1,.5,1.5].map(t=>big(5,t)), fire:[.1,4,9].map(t=>fire(5,t)), wall:[.1,4,9].map(t=>wall(4,t))},
@@ -75,9 +92,15 @@ let page;
 try {
     page=await launch({width:480,height:300,ratio:1});
     await page.go(server.url+'/audit/');
-    const {scorch,corner,hidden,...shown}=await page.run(`(${blast})()`);
+    const {scorch,corner,hidden,adjacent,overlap,...shown}=await page.run(`(${blast})()`);
     if (process.env.SHOW) console.log(scorch,corner,hidden,shown);
     assert.deepEqual(page.errors,[]);
+    assert.equal(overlap,0,'overlapping flame layers must not brighten a fully covered bed');
+    for (const [first,,again] of adjacent) assert.deepEqual(first,again);
+    for (const key of ['height','red']) {
+        const [a,b]=adjacent.map(([first,next])=>next[key]-first[key]);
+        assert(a && b && a!==b,`neighbouring fires must vary ${key} independently`);
+    }
     assert(scorch.near>200 && scorch.floor>200,`a scorch mark does not show: ${JSON.stringify(scorch)}`);
     assert.equal(scorch.behind,0,'a scorch mark must not show behind the wall that holds the fire');
     assert(scorch.post>200,`a thin post cuts a scorch mark off: ${scorch.post} pixels`);

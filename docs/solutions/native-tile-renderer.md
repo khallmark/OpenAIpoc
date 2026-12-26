@@ -91,10 +91,34 @@ Copy `build/mods/live3d` beside `base/` under `Game.ModPath` and launch with
 `--Game.Mods=base:live3d --Game.TileRenderer=live3d`. Q and E turn the view, R
 and F tilt it, the wheel zooms, T restores the classic angle and G switches to
 Classic and back. L switches between the web viewer's dynamic light and its plain
-daylight, and K steps through rain, storm and clear sky. Craft and
+daylight. The sky starts clear, and K steps through rain, storm and clear again. Craft and
 their equipment switch between the levels of detail in their GLBs by the same rule as
 the web viewers (`models/tiers.js`). The view stays Classic while the city mesh builds,
 and whenever the module or its models are missing. A vehicle without a model keeps its sprite.
+
+Outside the walls lies what is left of Toronto, at its true place and size: one unit is 0.6 m
+and one tile 19 m. The old street grid is turned upright, 17.4 degrees, which lines it up with
+the city's roads. City Hall is eight tiles below the middle, so the CN Tower, the rail corridor
+and the Gardiner Expressway lie between the wall and the lake. `tools/bake_toronto.py` breaks
+about 53,700 real buildings into cells, decides which still stand and packs them with the shore,
+streets, tracks and highway into `tools/city-explorer/scenes/toronto.bin`. Its first lines say
+where the data comes from. `toronto.cpp` cuts the ruins for each of the five city maps and builds
+their surfaces, and `wasteland.js` paints them, the lake and the city's own bare land. Without
+`toronto.bin` the module logs a message and leaves the surroundings empty.
+
+Ruins near the wall stay below 1/1.45 of their distance to it, so at the classic angle they do
+not cover the city. From other angles the parts of a ruin that hide the city or the shield on its
+wall fade to about a fifth: `hiding()` in `wasteland.js` follows the line of sight over the height
+of each city tile. The ruins are only scenery. Shots pass through them, and scrolling stops when
+the edge of the city is in the middle of the picture.
+
+The buildings, shore and streets contain information licensed under the
+[Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/): the Toronto
+Centreline and 3D Massing data sets. The tracks and the highway are ©
+[OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. The height
+of the highway comes from Natural Resources Canada's
+[CanElevation](https://open.canada.ca/data/en/dataset/7069387e-9986-4297-9f55-0288e9676947) laser
+scan, under the [Open Government Licence – Canada](https://open.canada.ca/en/open-government-licence-canada).
 
 Dynamic light follows the game's clock: the sun and its shadows move, then street
 lamps and windows take over. Shots, blasts and full engine flames light what is around
@@ -176,6 +200,12 @@ People, aliens, items and props also switch between the levels in their GLBs. Th
 camera has no perspective, so every copy of a model has the same level. Bodies that others
 step on are always measured at full detail. Bake both packs again after an update: the module
 stays Classic with a pack of another format.
+
+Each pack also stores a stamp of the models and prop shapes it was baked from. The module is
+built with the stamps of its own checkout, from `ground/stamps.mjs`. When they differ, the
+old pack is still drawn, and the battle's message line and the log say that it is outdated.
+`gs view3d` then has `outdated=1`. Build the module after an update too: an old one doesn't
+know about newer models. The city's `models.dat` has no stamp.
 
 Z and X turn the view, R and F tilt it, the wheel zooms, T restores the classic angle,
 B hides the walls and G switches to Classic and back within a battle. E still ends the

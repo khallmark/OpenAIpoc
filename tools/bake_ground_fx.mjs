@@ -3,11 +3,12 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { nearbyGLSL } from './city-explorer/scene-light.js';
+import { flameGLSL } from './city-explorer/ground/burning.js';
 
 export function groundEffects(root, art) {
     const read = (name) => readFileSync(join(root, name + '.js'), 'utf8');
     const local = (src) => src.replace(/^import .*$/gm, '').replace(/^export /gm, '');
-    const constants = (source, names) => Function('nearbyGLSL', local(source) + `\nreturn {${names}}`)(nearbyGLSL);
+    const constants = (source, names) => Function('nearbyGLSL', 'flameGLSL', local(source) + `\nreturn {${names}}`)(nearbyGLSL, flameGLSL);
     const { weapons, suits, program, RISE } = constants(read('battle'), 'weapons,suits,program,RISE');
     const { arms, figure } = constants(read('arms'), 'arms,figure');
     const fx = constants(

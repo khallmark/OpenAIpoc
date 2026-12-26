@@ -33,6 +33,7 @@ struct BakedCity
 // Keep the 3D context separate from the framework's 2D renderer. The scene is
 // immutable while the explorer is open, so upload it and bake sunlight once.
 struct FlightView;
+struct Toronto;
 class CityGL
 {
 	struct State;
@@ -75,6 +76,8 @@ class CityGL
 		// With `gone`: OASceneFrame::faded and its fades.
 		const uint8_t *faded = nullptr;
 		const std::vector<OAFade> *fades = nullptr;
+		// What lies around the city in the live view.
+		const Toronto *outside = nullptr;
 	};
 	// Tell a shader with NEARBY_LIGHT about the frame's shots and blasts.
 	static void nearby(unsigned program, const CityLight &light);

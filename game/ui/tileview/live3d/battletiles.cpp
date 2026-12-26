@@ -168,6 +168,7 @@ BattleTiles::BattleTiles(const std::string &pack, const std::string &pictures)
 	boost::property_tree::ptree data;
 	boost::property_tree::read_json(stream, data);
 	map.tileset = data.get<std::string>("set");
+	stamp = data.get<std::string>("stamp", "");
 	office = map.tileset == "06OFFICE";
 	map.finishes = numbers(data.get_child("finishes"));
 	map.tops = numbers(data.get_child("tops"));

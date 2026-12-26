@@ -25,10 +25,53 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
 | `city-port.glb` | The towers, dishes, edge walls and shafts of the Space Port's lot, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-wall.glb` | The sections of the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
+| `curtain.glb` | The city wall's transparent air seal. `straight` and `bend` share the filament texture. Their origins sit on the cap, 14 units above the tile base. Rebuild `models.dat` with `tools/bake_live3d.py` after editing this file. |
 | `../fields.js` | Shields and cloaks, for this page, City, Battlescape and their ray tracers |
 | `old.js`, `old-craft.js` | The models the viewers drew before this library, shown beside the new ones and nowhere else |
 | `compare.py`, `capture.mjs` | Private comparison with the original sprites |
-| `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder |
+| `vendor/` | three.js r170 loaders; `GLTFLoader.js` imports its helper from this folder. `meshopt_decoder.js` is meshoptimizer 1.3.0 |
+
+## Preview a dance
+
+In Models, choose **Dance** under View. **Isolate** hides the comparisons.
+Clear **Play** to freeze a frame, or choose **Off** to return to the previous
+pose. **View in scenery** opens the equipped model on a Battlescape floor.
+Rigid objects and the city-sized Overspawn are displayed as miniatures there.
+For a group, pick **People**, **Aliens** or **Everyone** in the Battlescape line-up.
+Try **Everyone → Break crew** for synchronized robot hits, low kickouts and a
+double spin. **Power moves** strings together windmills, a headspin and a
+one-handed freeze. Anchored creatures pulse and wave on the same beats.
+**Aliens → Victory finale** mirrors the two sides of the line-up,
+then holds the whole group in a victory pose for two seconds before looping.
+**Everyone → Humans vs aliens** gives humans (including civilians) six seconds
+of Break crew, then aliens answer with six seconds of Power moves. The other
+team cheers. Both teams finish together for four seconds. Use
+`LIVE3D_DANCE=battle` with the preview pack below for the same turns in place.
+A crowded floor can leave some units out.
+
+The Live3D battle renderer can preview the same loops on stationary, standing
+units at ease. Build a separate preview mod's pack from the repository root:
+
+```sh
+uv run tools/bake_battle_models.py --dances MOD_FOLDER/battle/models.dat
+```
+
+Launch the game with that Live3D mod and set `LIVE3D_DANCE=finale` for the
+six-second alien group routine. Rebuild older preview packs to include the
+alien roster. Aliens stay in their battle positions and join on the current
+beat when they come to rest. Humans keep their normal poses.
+
+For everyone including civilians, set `LIVE3D_DANCE` to `power`, `breakbeat`, `swing`, `shuffle`, `robot`,
+`victory` or `salute` in the game's environment. Relaunch with a
+different value to switch, or unset it for normal poses. This uses the battle
+clock, so pausing the battle pauses playback. Classic, city craft and loose
+items do not use this preview.
+
+To rebuild the separate animation GLBs, run
+`blender -b -t 2 --python-exit-code 1 -P dances.py` followed by
+`node ground-dances.mjs` in this directory. The second pass fits the power
+moves to the floor using the rendered skins. Shared rigs use a representative
+body, so hats, weapons and armour can extend through the floor.
 
 ## Build and check
 
@@ -193,6 +236,9 @@ pull requests and Pages.
 - **Blood:** models leave it out. The sprites of a falling and dead Queenspawn
   include a purple pool on the floor, which a viewer has to draw itself.
 - **Damage:** a second file named `<model>.damaged` with the same sockets.
+- **Turning parts:** the Ground viewer turns a prop's node called `spin` about its
+  origin and the way it faces. A prop has at most one, such as the blades of a desk
+  fan. Native battles draw it standing still.
 - **Names:** no spaces, `.`, `[`, `]`, `:` or `/` in node names; three.js
   changes them.
 - **Closed parts:** faces point outwards. The validator checks every closed

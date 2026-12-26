@@ -201,6 +201,7 @@ function makeVent(){
  return shape;
 }
 const vent=clad(makeVent()),vents=[],walls=new Map();
+vent.wall='vent';
 for(let p=10000;p<layout.length;p++){
  const t=layout[p];
  if(t>=122&&t<=125){
@@ -214,6 +215,7 @@ for(let p=10000;p<layout.length;p++){
  const k=bend?[2,3,1,0][(t-110)%4]:[2,3,1,0][t-118];
  const key=4*Number(bend)+2*Number(inside)+Number(top);
  if(!walls.has(key))walls.set(key,clad(authored(`wall-${bend?'bent':'straight'}-${inside?'inner':'outer'}-${top?'top':'lower'}`)));
+ if(top)walls.get(key).wall=bend?'bent':'straight';
  place(walls.get(key),p,k);
 }
 

@@ -27,6 +27,7 @@ import argparse
 import json
 import re
 import struct
+import subprocess
 from pathlib import Path
 
 import numpy as np
@@ -165,6 +166,7 @@ def model(pack: Pack, glb: Glb, hands: int, covers: list) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out", type=Path)
+    parser.add_argument("--dances", action="store_true", help="Include the optional LIVE3D_DANCE preview clips")
     args = parser.parse_args()
     rows = [row for row in json.loads(CHECKLIST.read_text()) if row.get("model")]
     both = {row["model"] for row in rows if row.get("hands") == 2}
@@ -175,13 +177,30 @@ def main() -> None:
             for look in row.get("looks", []) if look != row["model"]}
     pack, models = Pack(), {}
     shared = clips(pack, Glb(LIBRARY / "humanoid-clips.glb"))
+    dances = LIBRARY.parent / "dances"
+    if args.dances:
+        shared.update(clips(pack, Glb(dances / "humanoid.glb")))
+        # Anthropods and Skeletoids share the human rig and are classified as agents.
+        aliens = {row["key"] for row in rows if row.get("group") == "aliens" and row.get("build") != "city creature"}
     for path in sorted(LIBRARY.glob("*.glb")):
         glb = Glb(path)
         covers = {*(glb.info.get("covers") or []), *(key for key, name in listed if name == path.stem)}
         covers = sorted(key for key in covers if (key, path.stem) not in same)
         if glb.info.get("kind") in KINDS and covers:
             models[path.stem] = model(pack, glb, 2 if path.stem in both else 1, covers)
-    text = json.dumps(dict(format=2, clips=shared, models=models, names=list(pack.names)), separators=(",", ":")).encode()
+            if args.dances and glb.info.get("rig"):
+                if aliens.intersection(covers):
+                    models[path.stem]["alienFinale"] = True
+                if glb.info["rig"] == "own":
+                    key = path.stem
+                elif path.stem in ("upper-class-female", "civilian-female-2"):
+                    key = f"skirt-{path.stem}"
+                else:
+                    continue  # Shared humanoid clips.
+                models[path.stem]["clips"].update(clips(pack, Glb(dances / f"{key}.glb")))
+    stamp = subprocess.run(["node", LIBRARY.parents[1] / "ground/stamps.mjs", "people"],
+                           check=True, capture_output=True, text=True).stdout.strip()
+    text = json.dumps(dict(format=2, stamp=stamp, clips=shared, models=models, names=list(pack.names)), separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_bytes(struct.pack("<I", len(text)) + text + pack.blob)

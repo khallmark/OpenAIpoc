@@ -212,7 +212,8 @@ sp<VoxelMap> TileObjectVehicle::getVoxelMap(Vec3<int> mapIndex, bool los) const
 	auto vtype = v->type;
 	auto facing = vtype->getVoxelMapFacing(v->facing);
 	auto size = vtype->size.at(facing);
-	if (mapIndex.x >= size.x || mapIndex.y >= size.y || mapIndex.z >= size.z)
+	if (mapIndex.x < 0 || mapIndex.y < 0 || mapIndex.z < 0 || mapIndex.x >= size.x ||
+	    mapIndex.y >= size.y || mapIndex.z >= size.z)
 	{
 		return nullptr;
 	}

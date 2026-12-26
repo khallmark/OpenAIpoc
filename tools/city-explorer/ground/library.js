@@ -27,8 +27,9 @@ const move=(m,p,w)=>[0,1,2].map(i=>m[i]*p[0]+m[4+i]*p[1]+m[8+i]*p[2]+m[12+i]*w);
 /** Triangles and pictures of a GLB. Each corner has its place, normal and texture
  *  position, turned the way the maps lie: x across, y ahead of the nose, z up.
  *  `levels` are the simpler ones that models/tiers.py put into the file, each with
- *  its error in the model's units and its own faces over the same corners. */
-export function readModel(buffer) {
+ *  its error in the model's units and its own faces over the same corners. What a node
+ *  called `spin` holds turns about its origin and the way it faces, if the page `spins`. */
+export function readModel(buffer, spins=true) {
     const head=new DataView(buffer), size=head.getUint32(12,true), start=28+size;
     const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,size)));
     function read(index) {
@@ -49,13 +50,14 @@ export function readModel(buffer) {
     const walk=(index,parent)=>{
         const node=doc.nodes[index], m=times(parent,matrix(node));
         if (node.skin!==undefined) throw Error('Props are drawn without a skeleton');
+        const spin=spins && node.name==='spin' ? {spin:{pivot:turn(move(m,[0,0,0],1)),axis:turn(move(m,[0,0,1],0))}} : {};
         for (const {attributes:a,indices,material} of node.mesh===undefined ? [] : doc.meshes[node.mesh].primitives) {
             const [at,normal,uv]=[a.POSITION,a.NORMAL,a.TEXCOORD_0].map(i=>i===undefined ? null : read(i));
             const corners=Array.from({length:doc.accessors[a.POSITION].count},(_,i)=>({
                 at:turn(move(m,at(i),1)),normal:turn(move(m,normal(i),0)),uv:uv ? [...uv(i)] : [0,0]}));
             const add=(to,index)=>{
                 const spot=read(index);
-                for (let i=0;i<doc.accessors[index].count;i+=3) to.push({material,corners:[0,1,2].map(k=>corners[spot(i+k)[0]])});
+                for (let i=0;i<doc.accessors[index].count;i+=3) to.push({material,...spin,corners:[0,1,2].map(k=>corners[spot(i+k)[0]])});
             };
             add(faces,indices);
             const steps=node.extensions?.MSFT_lod?.ids;
@@ -130,7 +132,7 @@ export const modelOf=id=>models.get(id);
 
 /** Fetch the models a tileset needs, and forget the others. Tells whether one was
  *  new, and which could not be loaded. The next call tries those again. */
-export async function loadModels(ids, inks, {get, pictures=true}={}) {
+export async function loadModels(ids, inks, {get, pictures=true, spins=true}={}) {
     get??=async id=>{
         const response=await fetch(new URL(`../models/glb/${id}.glb`,import.meta.url));
         if (!response.ok) throw Error(`${id}: ${response.status}`);
@@ -139,7 +141,7 @@ export async function loadModels(ids, inks, {get, pictures=true}={}) {
     const missing=ids.filter(id=>!models.has(id)), failed=[];
     const found=await Promise.all(missing.map(async id=>{
         try {
-            const model=readModel(await get(id));
+            const model=readModel(await get(id),spins);
             model.coat=pictures && model.pictures ? await decode(model.pictures) : null;
             for (const {faces} of [model,...model.levels]) inkFaces({...model,faces},inks);
             return [id,model];
@@ -184,6 +186,6 @@ export function modelFaces(id, exchange=[], level=0) {
         const {corners}=face, ahead=corners.every(({at})=>at[1]>0), k=ahead ? pair.findIndex(f=>f?.material===face.material) : -1;
         const {material,ink}=k<0 ? face : pair[1-k];
         const {slot,moves,game,alpha,textured,rough,shine}=materials[material];
-        return {corners,ink,rough,shine,moves,game,alpha,coated:Boolean(coat && textured),surface:SURFACES[slot] ?? 'matte'};
+        return {corners,ink,rough,shine,moves:face.spin ? 'spin' : moves,spin:face.spin,game,alpha,coated:Boolean(coat && textured),surface:SURFACES[slot] ?? 'matte'};
     });
 }

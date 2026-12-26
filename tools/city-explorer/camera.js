@@ -141,6 +141,7 @@ still.addEventListener('change',()=>update());
 const tracing=()=>trial?.state.path&&!flying&&!style&&sunHour!==null&&!lightingPass&&$('mesh')?.getAttribute('aria-pressed')!=='true';
 function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  const fast=flying && moving;
+ if(fleet)fleet.placed.length=0;
  art?.bind(trial.state);
  if(city.width!==pixelWidth||city.height!==pixelHeight){city.width=pixelWidth;city.height=pixelHeight}
  const reflective=sunHour!==null && (!lightingPass || lightingPass===8),traced=tracing();
@@ -148,7 +149,8 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  gl.viewport(0,0,pixelWidth,pixelHeight); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const a=Math.cos(angle),b=Math.sin(angle),t=Math.sin(tilt),c=flying?Math.cos(tilt):vertical(tilt);
  const focal=Math.min(.82*w,Math.max(Math.min(.58*w,1.04*h),.86*h));
- const visibility=fast?Math.max(650*quality,Math.min(440,2*Z)):880;
+ // With land behind it, the city must reach into the haze. Alone it can end before that.
+ const visibility=scenery&&!window.touchGPU?1700*(fast?quality:1):fast?Math.max(650*quality,Math.min(440,2*Z)):880;
  if(moving && !battleOn && !lightingPass && sunHour!==null && !style && picture.hidden && $('mesh')?.getAttribute('aria-pressed')!=='true'){
   activeProgram=travelProgram;gl.useProgram(activeProgram);
  }
@@ -176,12 +178,12 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
  gl.uniform3f(uniform('center'),X,Y,Z);gl.uniform4f(uniform('angle'),a,b,t,c);
  const zoom=flying?focal:s;
  gl.uniform2f(uniform('scale'),zoom*2/w,zoom*2/h);gl.uniform1i(uniform('style'),style);
- function visible(dx,dy,r,low=0,high=160){
+ function visible(dx,dy,r,low=0,high=160,reach=visibility){
   const side=Math.abs(dx*b-dy*a),depth=dx*a+dy*b;
   if(!flying)return side<=w/(2*s)+r && depth*t-(high-Z)*c<=h/(2*s)+r*t &&
                     (low-Z)*c-depth*t<=h/(2*s)+r*t;
   // Bound the whole vertical column, including bridges and rooftop details.
-  if(dx*dx+dy*dy>(visibility+r)**2)return false;
+  if(dx*dx+dy*dy>(reach+r)**2)return false;
   const mid=((low+high)*.5-Z)*Math.sqrt(2/3),half=(high-low)*.5*Math.sqrt(2/3);
   const far=(r-depth)*c-mid*t+half*Math.abs(t);
   return far>0&&side<=r+far*w/(2*focal)&&Math.abs(mid*c-depth*t)<=r*Math.abs(t)+half*c+far*h/(2*focal);
@@ -239,6 +241,11 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   activeProgram=lit;gl.useProgram(activeProgram);
  }
  drawRuns(details);
+ // The passes and the plain mesh show the city's own surfaces.
+ const land=scenery&&!style&&!lightingPass&&!traced&&$('mesh')?.getAttribute('aria-pressed')!=='true';
+ if(land){
+  scenery.draw({basis:[a,b,t,c],scale:[zoom*2/w,zoom*2/h],visible,inView,runs,dusk:$('dusk').getAttribute('aria-pressed')==='true'});
+ }
  if(!style){
   if(flying)drawPatrol(focal);
   gl.bindVertexArray(null);gl.enable(gl.CULL_FACE);gl.uniform1i(uniform('detail'),0);
@@ -259,6 +266,15 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
    if(reflective)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
    drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
   }
+  if(!traced)sealWall();
+  if(land)scenery.drawFaint(reflective?sceneFrame:null,pixelWidth,pixelHeight);
+ }
+ function sealWall(){
+  if(!drawCurtain||lightingPass)return;
+  if(reflective&&!traced)gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+  const ships=fleet?.placed??[];
+  if(flying)ships.push(rider); // The pilot's own hull is outside the view.
+  drawCurtain([a,b,t,c],[zoom*2/w,zoom*2/h],ships);
  }
  if(activeProgram!==program){activeProgram=program;gl.useProgram(program)}
  if(traced){
@@ -270,6 +286,7 @@ function drawCity(w,h,pixelWidth,pixelHeight,moving,portals){
   // Without the tracer, show the picture the viewer already has.
   if(!drawn){flightZoom=focal;reflectScene(moving)}
   if(battleOn)drawBattle(a,b,t,c,w,h,pixelWidth,pixelHeight);
+  if(drawn)sealWall();
   remastered?.trace(null);
   if(drawn)drawMurk(moving);
   if(drawn&&sceneLight.night)bloom(.6*sceneLight.night);

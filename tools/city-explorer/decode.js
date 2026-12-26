@@ -22,7 +22,7 @@ function decodeScene(buffer){
    // The low bit selects flat paint. The upper bits select the shadow receiver.
    vertices[p++]=data[k+6]&1;vertices[p++]=data[k+6]>>1;
   }
-  shapes.push({vertices});
+  shapes.push({vertices,id:shapes.length});
  }
  const instances=[];
  for(let i=0;i<count;i+=6){

@@ -6,6 +6,7 @@ import {RISE} from './battle.js';
 import {arms, figure} from './arms.js';
 import {nearbyGLSL} from '../scene-light.js';
 import {createFields} from '../fields.js';
+import {flameGLSL} from './burning.js';
 
 export const LIGHTS = 8, SCORCH = 48;
 // Texture unit of the walls that stop a shot's light.
@@ -259,8 +260,15 @@ float noise(vec2 p) {
     f=f*f*(3.-2.*f);
     return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
 }
+${flameGLSL}
 void main() {
     float r=length(q), s=kind.y, a=0.;
+    if (kind.x==13.) {
+        vec4 gas=burningGas(q,floor(s),fract(s)*256.);
+        a=gas.a*col.a*clear();
+        result=vec4(gas.rgb*a,a*.94);
+        return;
+    }
     vec3 rgb=col.rgb;
     float n=noise(q*2.6+s)*.6+noise(q*5.3-s)*.4;
     if (kind.x==0.) a=exp(-r*r*4.);
@@ -293,15 +301,6 @@ void main() {
         a=smoothstep(.27,.2,min(b.x,b.y))*smoothstep(.8,.72,max(b.x,b.y))+.25*exp(-r*r*5.);
     }
     else if (kind.x==11.) a=exp(-pow((r-.82)*13.,2.))+.12*smoothstep(1.,.5,r);
-    else if (kind.x==13.) {
-        // A tongue of fire: wide at the foot, licking and tearing at the tip.
-        float y=(q.y+1.)*.5, lick=noise(vec2(q.x*1.3+floor(s)*7.,y*2.6-fract(s)*60.))-.5, tear=noise(vec2(q.x*4.+floor(s)*3.,y*5.-fract(s)*110.));
-        float x=q.x+lick*y*1.5, wide=.8*pow(max(0.,1.-y),1.3)+.12*(1.-y);
-        float in_=1.-abs(x)/max(.02,wide), heat=clamp(in_,0.,1.)*(1.-y*.75);
-        a=smoothstep(0.,.6,in_-tear*y*.9)*smoothstep(0.,.22,y);
-        rgb=mix(mix(vec3(.8,.13,.02),col.rgb,smoothstep(.05,.4,heat)),vec3(1.,.93,.62),smoothstep(.42,.85,heat));
-        r=0.;
-    }
     else {
         // A net: eight spokes and rings that sag between them.
         float turn=atan(q.y,q.x)*1.27323954, spoke=abs(fract(turn)-.5), sag=r*(1.+.18*(.25-spoke*spoke));
@@ -312,7 +311,7 @@ void main() {
     a=clamp(a,0.,1.)*smoothstep(1.,kind.x>6.5 ? .97 : .7,r)*smoothstep(ground,ground+.35,q.y)*col.a*clear();
     // Overlapping fire hides some of what is behind it. Purely added light
     // would pile up to flat white.
-    result=vec4(rgb*a,kind.z<.5 ? a : kind.x==1. || kind.x==13. ? a*.85 : a*.4);
+    result=vec4(rgb*a,kind.z<.5 ? a : kind.x==1. ? a*.85 : a*.4);
 }`;
 
 const beamVertex = `#version 300 es
@@ -580,9 +579,20 @@ export function effects(gl) {
     }
 
     function translucent(frame, view) {
-        const sprites = [];
-        for (const s of [...frame.sprites].sort((a, b) => a.add - b.add))
-            sprites.push(...s.at, s.size, ...s.color, s.alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0, ...near(view, s));
+        const sprites = [], coverage = new Map();
+        for (const s of [...frame.sprites].sort((a, b) => a.add - b.add)) {
+            let alpha = s.alpha;
+            if (s.burnCell) {
+                // Crossfade overlapping burns as the earlier layer dies. Leave
+                // the sampled timeline and its lights intact for every view.
+                const key = `${s.shape}:${s.burnCell}`;
+                const free = coverage.get(key) ?? 1;
+                if (free <= 0) continue;
+                coverage.set(key, free-s.cover);
+                alpha *= free;
+            }
+            sprites.push(...s.at, s.size, ...s.color, alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0, ...near(view, s));
+        }
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
         gl.depthMask(false);

@@ -7,6 +7,8 @@ import { groundEffects } from './bake_ground_fx.mjs';
 import { uncloakedGLSL } from './city-explorer/fields.js';
 import { nearbyGLSL } from './city-explorer/scene-light.js';
 import { lavaGLSL, lavaTerrainGLSL } from './city-explorer/lava.js';
+import { hidingGLSL, outsidePaint, outsideVertex, wastelandGLSL } from './city-explorer/wasteland.js';
+import { flameGLSL } from './city-explorer/ground/burning.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
 import { GAME_CODES } from './city-explorer/ground/casino.js';
 import { partOf } from './city-explorer/alien/terrain.mjs';
@@ -145,6 +147,8 @@ vec3 shelter(vec3 world,vec3 normal,out float outside){
         // The passes after the scene: reflections with rain and lightning, then the glow.
         [shaders.screenVertex, shaders.mirrorFragment] = pass('reflections.js', 'mirrors');
         [, shaders.glowFragment] = pass('renderer.js', 'glowProgram');
+        const curtain = readFileSync(join(root, 'curtain.js'), 'utf8').split('async function loadCurtain')[0];
+        [shaders.curtainVertex, shaders.curtainFragment] = Function(`${curtain}\nreturn curtainShaders`)()(project);
         // The dimension gate composes its shaders in a function. Run it up to its first draw.
         const linked = [];
         const nothing = {
@@ -206,9 +210,25 @@ precision highp float;
 uniform sampler2D picture;
 uniform vec4 tint;
 uniform bool sprite;
+uniform vec3 plume;
 in vec2 st;
 out vec4 color;
+${flameGLSL}
 void main(){
+ if(plume.x>0.){
+  vec2 q=st*2.-1.;
+  float seed=floor(plume.y), rise=fract(plume.y)*256.;
+  if(plume.x==1.){
+   float n=billow(q*2.6+vec2(seed,-rise));
+   color=vec4(vec3(.21+.14*n),1.-smoothstep(.12,1.,length(q)+.42*n));
+  }else if(plume.x==2.){
+   color=burningGas(q,seed,rise);
+   color.a*=smoothstep(-1.,-.53,q.y-.5*q.x*q.x);
+  }
+  else color=vec4(1.,.54,.12,exp(-dot(q,q)*4.));
+  color.a*=plume.z;
+  return;
+ }
  color=tint;
  if(sprite)color*=texture(picture,st);
  if(color.a<.02)discard;
@@ -228,13 +248,22 @@ void main(){
         edit('cityVertex', 'void main(){', `// The middle of a tile, and 1 for a model that stays within it.
 flat out vec3 column;
 flat out float base; // where a model starts, or far below
+uniform int outside; // see wasteland.js
+uniform bool surrounded;
+out vec3 reach; // from the point the player looks at
+const float level=16.; // the top of the bare land
 void main(){
- column=vec3(0.);base=-1e3;`);
+ column=vec3(0.);base=-1e3;${outsideVertex}`);
         edit('cityVertex', 'vertex=modelData(index);', `vertex=modelData(index);base=pose.z;
    int corner=index-gl_VertexID%3*2;
    vec3 a=modelData(corner).xyz,b=modelData(corner+2).xyz,c=modelData(corner+4).xyz;
    vec2 reach=max(max(abs(a.xy),abs(b.xy)),abs(c.xy)),middle=floor(pose.xy/32.)*32.+16.;
    if(max(reach.x,reach.y)<17. && distance(pose.xy,middle)<.1)column=vec3(middle,1.);`);
+        // The land goes on past the end of the map, so the ground there has no side to show.
+        edit('cityVertex', ' world=vec3(cell.xy,mod(cell.z,16.))*vec3(32.,32.,16.)+local;\n', `$&
+ float end=dir<2?world.x:world.y;
+ if(surrounded && dir<4 && mod(cell.z,16.)==0. && (end==0.||end==3200.)){gl_Position=vec4(2.,2.,2.,1.);return;}
+`);
         // Only the depth passes need to know what is gone: the city then lights the pixels that
         // are left.
         const cells = `#version 300 es
@@ -260,6 +289,17 @@ uniform usampler3D gone;
 void main(){
  if(part(gone)==2u)discard;
 }`;
+        // The parts of the ruins that hide the city, or the others.
+        shaders.ruinDepths = `#version 300 es
+precision highp float;
+in vec3 world;
+uniform vec4 angle;
+uniform sampler2D dryness;
+uniform bool thin;
+${hidingGLSL}
+void main(){
+ if((hiding(world)>.004)!=thin)discard;
+}`;
         // The parts that fall together, by the same rule.
         shaders.cityFallen = `${cells}
 uniform usampler3D cells;
@@ -280,6 +320,25 @@ vec3 relight(`);
         // What fades is drawn with the light that the viewer uses while the camera moves.
         edit('cityFragment', 'const bool inMotion=false;', 'uniform bool inMotion;');
         edit('cityFragment', 'if(inMotion || evening>=0.)', 'if(evening>=0.)');
+        // The bare land in and around the city, and what stands on it.
+        // The ruins stand far from the map's origin, where a normal taken from their place on the map
+        // is too coarse for the windows. Take it from the point the player looks at instead.
+        edit('cityFragment', ' vec3 normal=normalize(cross(dFdy(world),dFdx(world)));\n', ' vec3 normal=normalize(outside==2?cross(dFdy(reach),dFdx(reach)):cross(dFdy(world),dFdx(world)));\n');
+        edit('cityFragment', 'in vec3 world;', 'in vec3 world;\nin vec3 reach;');
+        edit('cityFragment', 'float hash2(vec2 p)', `${wastelandGLSL}${hidingGLSL}uniform bool thin;
+float hash2(vec2 p)`);
+        edit('cityFragment', ' color=vec4(rgb,1.);', ' color=vec4(rgb,thin?faint(hiding(world)):1.);');
+        edit('cityFragment', `  if(!alien&&tile.y>=169.&&tile.y<=174.)
+   sampleColor.rgb=mix(dusk?vec3(.16,.16,.22):vec3(.24,.30,.29),sampleColor.rgb,.09);`, `${outsidePaint}
+  if(plain&&dusk)sampleColor.rgb*=vec3(.68,.6,.82);`);
+        edit('cityFragment', 'bool flatColor=tile.z==1.', 'bool flatColor=plain || tile.z==1.');
+        edit('cityFragment', ' if(passView==1)return albedo;', ' N=normalize(N+vec3(slope,0.));\n if(passView==1)return albedo;');
+        edit('cityFragment', ' if(passView==3)return vec3(ao);', ' if(outside>0)ao=outside==2&&tile.z<3.5?mix(.55,1.5,glazing.y):1.;\n if(passView==3)return vec3(ao);');
+        edit('cityFragment', 'vec3 indirect=texture(bounce,q).rgb;', 'vec3 indirect=outside>0?vec3(0.):texture(bounce,q).rgb;');
+        edit('cityFragment', ' float glass=alien?.8*made(4.)', ' visibility=sunlit(p,visibility);\n float glass=plain?0.:alien?.8*made(4.)');
+        edit('cityFragment', ' float windowLight=max(m.a,glass*.8)', ' float windowLight=plain?0.:max(m.a,glass*.8)');
+        edit('cityFragment', 'int lampSlots=textureSize(street,0).x/400;', 'int lampSlots=outside>0?0:textureSize(street,0).x/400;');
+        edit('cityFragment', ' float direct=max(0.,dot(n,sun))*visible;', ' visible=sunlit(p,visible);\n float direct=max(0.,dot(n,sun))*visible;');
         extra += '#define CITY_DEPTH\n';
         // What the live view never changes. A constant lets the compiler drop the code behind it.
         const fix = (glsl, constants) => {

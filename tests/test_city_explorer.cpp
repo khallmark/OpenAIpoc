@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <glm/geometric.hpp>
 #include <thread>
 
 using namespace OpenApoc;
@@ -96,9 +97,13 @@ static bool followFade()
 		fade.update(input, camera, car, falling);
 	};
 	const Vec3<double> between{50.5 * 32, 50.5 * 32, 16}, under{50.5 * 32, 30.5 * 32, 16};
-	watch(&between, .02f);
+	// Step by hand. An update never counts for more than 0.1 s, so waking up late does no harm.
+	fade.update(input, camera, &between, {});
 	TEST_REQUIRE(fade.list().size() == 1 && fade.list()[0].opacity > .5f && !fade.open({53, 53, 3}),
 	             "A tower must fade smoothly");
+	fade.update(input, camera, &between, {});
+	TEST_REQUIRE(fade.list().size() == 1 && fade.list()[0].opacity > .4f,
+	             "A tower must go on fading smoothly");
 	watch(&between, .5f);
 	TEST_REQUIRE(fade.list().size() == 1 && fade.list()[0].opacity < .5f,
 	             "Only the tower before the car must fade, not {0} models", fade.list().size());
@@ -477,7 +482,8 @@ static bool wallEnds()
 			{
 				const auto name = "wall-" + shape + "-" + side + "-" + level;
 				double first = 0, second = 0;
-				for (const auto &q : City3D::authored(name)->quads)
+				const auto model = City3D::authored(name);
+				for (const auto &q : model->quads)
 				{
 					const auto &p = q.points;
 					const auto on = [&](int axis, double at)

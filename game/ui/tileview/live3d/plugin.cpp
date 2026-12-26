@@ -1,8 +1,10 @@
+#include "game/ui/tileview/burning.h"
 #include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/live3d/air.h"
 #include "game/ui/tileview/live3d/alien.h"
 #include "game/ui/tileview/live3d/fleet.h"
+#include "game/ui/tileview/live3d/toronto.h"
 #include <algorithm>
 #include <chrono>
 #include <climits>
@@ -146,9 +148,11 @@ void pave(CityMesh &mesh, std::vector<int> &owner)
 struct City
 {
 	CityMesh mesh;
+	std::vector<City3D::Instance> walls;
 	std::vector<int> owner;
 	up<CityLightMap> light;
 	up<Ground> ground;
+	up<Toronto> land; // only if it differs from that of the last city
 };
 
 struct View
@@ -172,8 +176,12 @@ struct View
 	up<City> city, last;
 	CityGL gpu;
 	up<Fleet> fleet;
+	up<Toronto> toronto;
 	Air air;
-	// Only the worker touches a city that is being built.
+	// The bare land that `toronto` was cut for.
+	std::vector<uint8_t> settled;
+	// Only the worker touches a city that is being built. A view that closes waits for it here, so
+	// all that the worker uses comes before this.
 	std::future<up<City>> pending;
 	std::future<void> freed;
 	bool failed = false;
@@ -184,6 +192,28 @@ struct View
 	uint64_t revision = 0;
 
 	explicit View(const char *directory) : directory(directory) {}
+
+	// The city can do without its surroundings. They depend on which of the five city maps this is,
+	// but not on what falls in it later.
+	up<Toronto> settle(const std::vector<int> &layout)
+	{
+		auto open = Toronto::openLand(layout);
+		int changed = settled.empty() ? 10000 : 0;
+		for (size_t i = 0; i < settled.size(); i++)
+			changed += open[i] != settled[i];
+		if (changed < 500)
+			return nullptr;
+		settled = std::move(open);
+		try
+		{
+			return mkup<Toronto>(directory + "/toronto.bin", settled);
+		}
+		catch (const std::exception &e)
+		{
+			std::cerr << "Live 3D: No land around the city. " << e.what() << '\n';
+			return nullptr;
+		}
+	}
 
 	// Building a city takes longer than a frame. Until the first is ready the game draws the
 	// classic one. After that the old city stays, without the parts that are gone, until the
@@ -222,6 +252,8 @@ struct View
 			               [this, layout = requested]
 			               {
 				               auto next = mkup<City>();
+				               if (untouched.empty())
+					               next->land = settle(layout);
 				               auto &mesh = next->mesh;
 				               if (!untouched.empty())
 				               {
@@ -238,6 +270,9 @@ struct View
 				               loadCityTiles(mesh, tiles.data(), lots.data(), int(lots.size() / 4));
 				               mesh.layout = layout;
 				               mesh.build();
+				               for (const auto &item : mesh.scene.instances)
+					               if (item.model->wall != City3D::Model::Wall::None)
+						               next->walls.push_back(item);
 				               cover(mesh);
 				               next->owner = owners(mesh);
 				               pave(mesh, next->owner);
@@ -251,6 +286,8 @@ struct View
 		    pending.wait_for(0ms) == std::future_status::ready)
 		{
 			last = std::exchange(this->city, pending.get());
+			if (this->city->land)
+				toronto = std::move(this->city->land);
 			built = requested;
 			moved = true;
 			if (!fleet)
@@ -373,6 +410,19 @@ struct View
 				light.sources.push_back(
 				    {point(shot.position), point(shot.tail), shot.radius, point(shot.color), 1});
 			}
+			for (int i = 0; i < frame.objectCount && light.sources.size() < 8; i++)
+			{
+				const auto &object = frame.objects[i];
+				if (!Fleet::isWreckPlume(object))
+					continue;
+				const auto p = object.position;
+				const float glow = Burning::draft(frame.seconds, Burning::source(p));
+				light.sources.push_back({{p[0], p[1], p[2] + glow * 6},
+				                         {0, 0, 0},
+				                         74,
+				                         {glow, glow * .42f, glow * .1f},
+				                         1});
+			}
 		}
 		// The last four entries pulse for UI indicators. A change repaints every texture.
 		palette.resize(256);
@@ -413,6 +463,8 @@ struct View
 				lamp.ground = lamp.sky * .38f;
 			}
 			drawn = fleet->draw(frame, camera, dynamic ? &lamp : nullptr, *city->ground);
+			if (drawn && !city->walls.empty())
+				fleet->drawCurtain(frame, camera, city->walls, built);
 		};
 		bool finished = true;
 		const std::function<void(const std::array<unsigned, 3> &)> finish =
@@ -429,7 +481,7 @@ struct View
 		if (!gpu.render(city->mesh, camera, size, palette, nullptr,
 		                {CityMesh::Style::Upscaled, true, !dynamic && view.dusk, nullptr, &objects,
 		                 dynamic ? &light : nullptr, city->light.get(), focus, &finish, &pixels,
-		                 &gone, &city->owner, &falling, frame.faded, &fades}) ||
+		                 &gone, &city->owner, &falling, frame.faded, &fades, toronto.get()}) ||
 		    !drawn || !finished)
 		{
 			std::cerr << "Live 3D: GLES3 pass unavailable, using the classic view\n";

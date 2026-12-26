@@ -5,9 +5,11 @@ import {readFileSync, writeFileSync} from 'node:fs';
 import {loadModels, modelOf} from './library.js';
 import {prepare} from './model.js';
 import {bindings, fittedModel, fixtures, inks, modelsOf, objects, propModels, wholes} from './props.js';
+import {tilesetStamp} from './stamps.mjs';
 
 const [, , source, out] = process.argv;
 const pack = JSON.parse(readFileSync(source));
+const stamp = tilesetStamp(pack.id);
 pack.sectors = {};
 const {vertices, atlas, rotor, finishes, tops} = prepare(pack, pack.colors);
 const index = n => n ?? -1;
@@ -34,7 +36,7 @@ globalThis.OffscreenCanvas = class {
             ({width, height, data: new Uint8ClampedArray(4 * width * height)})};
     }
 };
-const {failed} = await loadModels(modelsOf(pack.id), inks, {get: async id => {
+const {failed} = await loadModels(modelsOf(pack.id), inks, {spins: false, get: async id => {
     const file = readFileSync(new URL(`../models/glb/${id}.glb`, import.meta.url));
     return file.buffer.slice(file.byteOffset, file.byteOffset + file.length);
 }});
@@ -78,7 +80,7 @@ for (const [cell, tag] of list) {
     else if (!objects.some(o => o.tiles.some(t => t.tags.includes(tag)))) old.push(tag);
 }
 const pictures = [...props.coats.spots].map(([model, {layer, x, y, size}]) => [model, layer, x, y, size]);
-const metadata = Buffer.from(JSON.stringify({set: pack.id, meshes, parts, rotor, finishes, tops, tube: index(pack.tube),
+const metadata = Buffer.from(JSON.stringify({set: pack.id, stamp, meshes, parts, rotor, finishes, tops, tube: index(pack.tube),
     joined: index(pack.joined), faces: ['x+', 'y+', 'y-'].map(way => index(pack.faces?.[way])),
     props: {whole, single, fixtures: hung, old, layers: props.coats.layers, pictures}}));
 // Two numbers a vertex: its place on a picture, see propModels().

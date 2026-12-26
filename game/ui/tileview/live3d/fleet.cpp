@@ -1,4 +1,5 @@
 #include "game/ui/tileview/live3d/fleet.h"
+#include "game/ui/tileview/burning.h"
 #include "game/ui/tileview/citygl.h"
 #include "game/ui/tileview/explorergl.h"
 #include "game/ui/tileview/live3d/levels.h"
@@ -10,6 +11,7 @@
 #include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 #include <sstream>
+#include <string_view>
 
 namespace OpenApoc
 {
@@ -807,6 +809,44 @@ void Fleet::drawGlows()
 	glUniform1i(at(surface, "added"), 0);
 }
 
+bool Fleet::isWreckPlume(const OASceneObject &object)
+{
+	return object.type && std::string_view(object.type) == "DOODAD_13_SMOKE_FUME";
+}
+
+void Fleet::drawPlume(const OASceneObject &object, const OASceneFrame &frame)
+{
+	const auto p = object.position;
+	const float seed = Burning::source(p), surge = Burning::draft(seconds, seed);
+	const float x = 2 * frame.scale / frame.city.width, y = 2 * frame.scale / frame.city.height;
+	const auto origin = at(flat, "place"), rect = at(flat, "quad"), plume = at(flat, "plume");
+	auto puff = [&](float dx, float dy, float dz, float r, int kind, float field, float alpha)
+	{
+		glm::mat4 place(1);
+		place[3] = {p[0] + dx, p[1] + dy, p[2] + dz, 1};
+		glUniformMatrix4fv(origin, 1, GL_FALSE, glm::value_ptr(place));
+		glUniform4f(rect, -x * r, -y * r, 2 * x * r, 2 * y * r);
+		glUniform3f(plume, float(kind), field, alpha);
+		glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+	};
+	// Smoke behind the bright gas. Each parcel fades at both ends of its path.
+	Burning::Tongue tongues[5];
+	for (int n = 0; n < 5; n++)
+	{
+		auto &f = tongues[n];
+		f = Burning::tongue(seconds, seed, n, 10, surge);
+		const float u = f.smoke;
+		puff(f.x + 12 * u, f.y - 6 * u, 6 + 30 * u, 7 + 15 * u, 1, f.gas, 2 * u * (1 - u));
+	}
+	for (const auto &f : tongues)
+	{
+		const float k = f.spark;
+		puff(f.x, f.y, .82f * f.size, f.size, 2, f.gas, .96f);
+		puff(f.x + 6 * k, f.y, 6 + 18 * k, .85f, 3, 0, 4 * k * (1 - k));
+	}
+	glUniform3f(plume, 0, 0, 0);
+}
+
 void Fleet::drawSprite(const OASceneObject &object, const OASceneFrame &frame)
 {
 	const auto &sprite = object.sprite;
@@ -888,7 +928,8 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 		}
 		glm::vec3 floor;
 		const auto first = pieces.size();
-		if (!isGate(object) && assemble(object, frame.scale, ground, pieces, floor))
+		if (!isGate(object) && !isWreckPlume(object) &&
+		    assemble(object, frame.scale, ground, pieces, floor))
 		{
 			object.drawn = OA_DRAWN_MODEL;
 			if (object.shadow < 0 && !object.road)
@@ -988,7 +1029,10 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	glUniform1i(at(flat, "sprite"), 1);
 	glBindVertexArray(plain);
 	for (auto sprite : sprites)
-		drawSprite(*sprite, frame);
+		if (isWreckPlume(*sprite))
+			drawPlume(*sprite, frame);
+		else
+			drawSprite(*sprite, frame);
 	drawGlows();
 	glDepthMask(GL_TRUE);
 	glDisable(GL_BLEND);
@@ -1019,5 +1063,85 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 			close[i]->full = {};
 		}
 	return glGetError() == GL_NO_ERROR;
+}
+
+// Only the caps placed by citymodules.cpp emit light. Keep the sheet out of
+// the city's depth, shadow, picking and occupancy passes, even on a bend.
+void Fleet::drawCurtain(const OASceneFrame &frame, const CityCamera &camera,
+                        const std::vector<City3D::Instance> &walls, const std::vector<int> &built)
+{
+	using Wall = City3D::Model::Wall;
+	auto straight = find("curtain:straight"), bend = find("curtain:bend");
+	if (!straight || !bend)
+		return; // A pack from before the curtain.
+	if (!curtain)
+	{
+		curtain = ExplorerGL::link(curtainVertex, curtainFragment);
+		if (!curtain)
+			return;
+		glGenBuffers(1, &sections);
+		glBindBuffer(GL_ARRAY_BUFFER, sections);
+		for (auto model : {straight, bend})
+		{
+			glBindVertexArray(model->mesh);
+			for (int slot : {3, 4})
+			{
+				glEnableVertexAttribArray(slot);
+				glVertexAttribDivisor(slot, 1);
+				glVertexAttribPointer(slot, slot == 3 ? 4 : 3, GL_FLOAT, GL_FALSE, 28,
+				                      reinterpret_cast<void *>(slot == 3 ? 0 : 16));
+			}
+		}
+	}
+	std::vector<glm::vec3> ships;
+	for (int i = 0; i < frame.objectCount; i++)
+	{
+		const auto &o = frame.objects[i];
+		if (o.id && !o.road && o.tint[3] && o.drawn)
+			ships.push_back(glm::make_vec3(o.position));
+	}
+	std::vector<std::array<float, 7>> rows[2];
+	for (const auto &item : walls)
+	{
+		const auto wall = item.model->wall;
+		const glm::vec3 p = item.center;
+		const int cell = int(p.x / 32) + 100 * int(p.y / 32) + 10000 * int(p.z / 16);
+		// A falling vent occupies three cells. Its mesh can outlive its cap until the rebuild.
+		const auto gone = [&](int i) { return frame.city.layout[i] != built[i]; };
+		if (gone(cell) || (wall == Wall::Vent && (gone(cell + 10000) || gone(cell + 20000))))
+			continue;
+		glm::vec3 ship{0, 0, -1000};
+		float nearest = 80 * 80;
+		for (auto v : ships)
+		{
+			const auto d = p + glm::vec3(0, 0, 38) - v;
+			if (glm::dot(d, d) < nearest)
+			{
+				nearest = glm::dot(d, d);
+				ship = v;
+			}
+		}
+		const float k = item.rotation + (wall == Wall::Vent ? 4 : 0);
+		rows[wall == Wall::Bent].push_back({p.x, p.y, p.z + 14, k, ship.x, ship.y, ship.z});
+	}
+	setCamera(curtain, frame, camera, nullptr);
+	glUniform1i(at(curtain, "base"), BASE);
+	glActiveTexture(GL_TEXTURE0 + BASE);
+	glEnable(GL_BLEND);
+	glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+	glDepthMask(GL_FALSE);
+	glBindBuffer(GL_ARRAY_BUFFER, sections);
+	for (auto model : {straight, bend})
+	{
+		const auto &batch = rows[model == bend];
+		glBindTexture(GL_TEXTURE_2D, model->small[0]);
+		glBindVertexArray(model->mesh);
+		glBufferData(GL_ARRAY_BUFFER, batch.size() * sizeof(batch[0]), batch.data(),
+		             GL_STREAM_DRAW);
+		glDrawElementsInstanced(GL_TRIANGLES, model->indexCount, GL_UNSIGNED_INT, nullptr,
+		                        int(batch.size()));
+	}
+	glDepthMask(GL_TRUE);
+	glDisable(GL_BLEND);
 }
 } // namespace OpenApoc

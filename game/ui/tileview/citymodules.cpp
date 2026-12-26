@@ -129,6 +129,7 @@ void Builder::modules()
 	}
 	vent->quad({-16, -15, 13}, {-16, 15, 13}, {-8, 15, 16}, {-8, -15, 16}, 23);
 	clad(*vent);
+	vent->wall = Model::Wall::Vent;
 	std::map<int, sp<Model>> walls;
 	int bases[] = {132, 133, 131, 130}, rotation[] = {2, 3, 1, 0};
 	for (int p = 10000; p < 100000; p++)
@@ -145,6 +146,8 @@ void Builder::modules()
 		{
 			m = authored(std::string("wall-") + (bend ? "bent" : "straight") +
 			             (inside ? "-inner" : "-outer") + (top ? "-top" : "-lower"));
+			if (top)
+				m->wall = bend ? Model::Wall::Bent : Model::Wall::Straight;
 			clad(*m);
 		}
 		place(m, p, rotation[(t - 110) % 4]);

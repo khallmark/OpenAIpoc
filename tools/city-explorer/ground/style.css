@@ -73,6 +73,8 @@ footer { justify-content: space-between; padding: 10px 24px; border-top: 1px sol
 #fire { color: #ffb36b; min-width: 76px; }
 #clock { width: clamp(90px, 15vw, 180px); accent-color: #ff9d4d; min-width: 0; }
 #clockText { width: 42px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+#dance:not([hidden]) ~ #clock:disabled { display: none; }
+#dance:not([hidden]) ~ #clockText:not(:empty) { display: block; width: 9ch; text-align: center; color: var(--cyan); font-weight: bold; }
 #battle label { white-space: nowrap; }
 #battle select { width: auto; height: 32px; font-size: 13px; }
 #battle [hidden] { display: none; }

@@ -2,7 +2,8 @@
 // fittings the hangar names. Until they have loaded, or if they cannot, nothing is drawn.
 function makeFleet(){
  const parts=Object.fromEntries(Object.keys(REMASTERED).map(key=>[key,{}]));
- return {...parts,
+ const placed=[];
+ return {...parts,placed,
   // Set the camera and light of every craft. `sceneLight` is a frame of
   // scene-light.js; without one, craft keep the light of the hangar.
   view:values=>remastered?.view(values),
@@ -10,6 +11,7 @@ function makeFleet(){
   place(part,[x,y,z,a],roll,pitch,size=1,who=part){
    const model=remastered?.models.get(part);
    if(!model)return;
+   if(hangar.hidden)placed.push({x,y,z});
    const u=Math.cos(a),v=Math.sin(a),c=Math.cos(roll),s=Math.sin(roll),b=Math.cos(pitch),t=Math.sin(pitch);
    remastered.draw(model,[x,y,z],[u*c-v*s*t,v*c+u*s*t,-s*b,-v*b,u*b,t,u*s+v*c*t,v*s-u*c*t,c*b].map(v=>v*size),who);
   }};

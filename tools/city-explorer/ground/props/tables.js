@@ -1,7 +1,7 @@
 // Desks, steel tables, and round tables with their stools.
 
 // A hair under half a cell, so a turned copy never rounds past the edge.
-export const edge=11.999;
+const edge=11.999;
 
 // ---- Wood desks. Two cells make one desk: they butt at the bare end of the top.
 
@@ -10,7 +10,7 @@ export const edge=11.999;
 const planks=[91,90,91,90,89,90,89,90,89,90];
 const grain=[10,8.6,7.1,5.9,3.6,1.4,-1.2,-3.9,-6.2,-8.1,-10];
 
-export function deskTop(k, joint) {
+function deskTop(k, joint) {
     const side=[[10,11.85],[10,12.2],[10,12.42],[10,12.8]];
     const outline=[[9.7,11.6],...side,...grain.map((y,i)=>[i===0 ? 9.7 : i===10 ? -9.7 : y,13]),
         ...side.toReversed().map(([y,z])=>[-y,z]),[-9.7,11.6]];
@@ -25,7 +25,7 @@ export function deskTop(k, joint) {
     k.box([Math.min(-edge*joint,(.4-edge)*joint),-9.6,12.2],[Math.max(-edge*joint,(.4-edge)*joint),9.6,12.42],91);
 }
 
-export const deskLeg=(k,x,y)=>{
+const deskLeg=(k,x,y)=>{
     k.box([x-.7,y-.7,.35],[x+.7,y+.7,11.7],90);
     k.box([x-.5,y-.5,0],[x+.5,y+.5,.4],243);
 };
@@ -68,7 +68,7 @@ function fan(k) {
     });
 }
 
-export const items={
+const items={
     fan:k=>k.at([-1,-4.2],-25,()=>fan(k)),
     // Upright binders with an open folder in front.
     folders:k=>{
