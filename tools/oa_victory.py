@@ -893,6 +893,7 @@ class Victory:
             station_at_gates(self.d)
 
         if in_city > 0:
+            ordered = chasing(self.d)
             if time.time() - self.last_intercept > INTERCEPT_COOLDOWN_S:
                 self.last_intercept = time.time()
                 # Every shot that misses a UFO and hits a building costs 5 relation with its
@@ -912,7 +913,8 @@ class Victory:
                              f"holding fire over the city rather than shooting the buildings we "
                              f"are paid to protect")
                 else:
-                    if not intercept_ufos(self.d) and self.d.status().stage != "CityView":
+                    ordered = intercept_ufos(self.d)
+                    if not ordered and self.d.status().stage != "CityView":
                         # The arrival notification opened over the attempt. Try again as soon as
                         # it is dismissed: by the end of the cooldown the UFOs have left.
                         self.last_intercept = 0.0
@@ -957,6 +959,10 @@ class Victory:
             else:
                 self.turbo_held = 0
                 set_speed(self.d, 5 if self.d.h.gs("turbo").get("can_turbo") == "1" else 4)
+            if ordered:
+                # A visit lasts a few seconds at the slowest speed, and each new target needs a
+                # new order before the UFOs leave.
+                set_speed(self.d, 1)
         else:
             # No live UFO left in the city, so anything still holding an attack order is just
             # pinning canTurbo() false and freezing the clock.
@@ -974,7 +980,7 @@ class Victory:
                 self.last_intercept = 0.0
                 return
             # The target got away or fell: go for the next one while it is still here.
-            if ufos_overhead and time.time() - self.last_intercept > 3.0 and not chasing(self.d):
+            if ufos_overhead and time.time() - self.last_intercept > 0.5 and not chasing(self.d):
                 set_speed(self.d, 0)
                 self.last_intercept = 0.0
                 return
