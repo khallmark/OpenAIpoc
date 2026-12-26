@@ -161,10 +161,14 @@ def landing(t):
                     m.quad((-1, 0, Z), (a*k-1, b, Z), (c*k-1, d, Z), (-1, 0, Z), 16)
                     m.quad((-1, 0, z), (a*k-1, b, z), (c*k-1, d, z), (-1, 0, z), 22)
     elif t in (717, 718):
+        # A pointed wing of the slab under a cooling stack, on its left or its right.
         s = -1 if t == 717 else 1
-        for x in (-14, 13):
-            m.course(x, 14 * s, 1, 0, x, 14 * s, 1, 6, 27)
-        m.span(-16, 16, [(9*s, 3), (9*s, 7), (16*s, 10), (16*s, 3)], [24, 16, 26], 26)
+        ring = [(16*s, -16), (16*s, 6), (8*s, 6)]
+        for (x, y), (X, Y) in pairwise(ring + ring[:1]):
+            m.quad((x, y, 0), (X, Y, 0), (X, Y, 6), (x, y, 6), 85)
+            m.quad((x, y, 6), (X, Y, 6), (X, Y, 7), (x, y, 7), 225)
+            m.quad((x, y, 7), (X, Y, 7), (X, Y, 9), (x, y, 9), 19)
+        m.quad((*ring[0], 9), (*ring[1], 9), (*ring[2], 9), (*ring[0], 9), 16)
     elif t in (413, 469):
         m.span(-16, 16, [(-16, 0), (-16, 16), (-12 if t == 413 else -9, 16), (8 if t == 413 else -9, 0)], 26, 24)
     elif t == 751:
