@@ -116,11 +116,11 @@ test('fortresses retain their cell, bounds, projected sprite and cladding',()=>{
 });
 
 test('a node named after a part stands in its place, without a list',()=>{
- const data=variant(j=>j.nodes.find(n=>n.name==='fortress-197').name='tile-951');
- const {modules,authored}=assemble([951,950],models.map((m,i)=>files[i]==='city-slums.glb'?data:m));
+ const data=variant(j=>j.nodes.find(n=>n.name==='fortress-197').name='tile-600');
+ const {modules,authored}=assemble([600,601],models.map((m,i)=>files[i]==='city-slums.glb'?data:m));
  assert.equal(modules.get(10101).shape.vertices.length,parts.get('fortress-197').length*48);
  assert.ok(!modules.has(10102));
- assert.throws(()=>authored('tile-951'),/needs the picture tile/);
+ assert.throws(()=>authored('tile-600'),/needs the picture tile/);
 });
 
 test('gallery strips still reach the dusk pane marker in profile order',()=>{
