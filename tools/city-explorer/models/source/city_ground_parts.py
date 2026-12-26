@@ -29,4 +29,13 @@ def ground(tile):
     return part
 
 
-export("city-ground.glb", [ground(tile) for tiles in (BARE, SCRUB, APRON, PAVING) for tile in tiles])
+def cover():
+    # The top of whatever lies one level below, shown under a building that stands on pillars
+    # and under the Space Port's fins. It lies a little higher, so that the two never flicker.
+    part = Part("ground-cover")
+    part.quad((L, L, .04), (R, L, .04), (R, R, .04), (L, R, .04),
+              ("ground", lambda x, y, z: (32 + x - y, 16 + (x + y) / 2)))
+    return part
+
+
+export("city-ground.glb", [ground(tile) for tiles in (BARE, SCRUB, APRON, PAVING) for tile in tiles] + [cover()])

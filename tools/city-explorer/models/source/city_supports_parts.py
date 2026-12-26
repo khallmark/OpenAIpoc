@@ -8,8 +8,8 @@ from city_parts import Part, export  # noqa: E402
 
 # Every part that can stand on another starts and ends with this section, so stacked
 # shafts meet. Distances run outwards from the middle of the tile.
-IN, OUT = 7.7, 11.7
-RIB_IN, RIB_OUT, RIB = 9, 10.4, .9
+IN, OUT = 6, 10
+RIB_IN, RIB_OUT, RIB = 7.3, 8.7, .9
 
 # Ink on the bright sides (+y, -x) and on the dark sides (+x, -y). The dark ones are
 # a shade lighter than the sprite, because the light of the face darkens them again.
@@ -86,30 +86,35 @@ def shaft():
 
 
 def trestle(tile, turned):
-    """Four legs that lean outwards. The painted legs lean about three times as far,
-    but the voxels that decide what is hit stand upright."""
+    """Four legs that lean out to the edge of the tile, as painted. Their feet leave the
+    voxels, which stand upright and still decide what is hit in the game."""
     part = Steel(tile, turned)
-    foot, toe = 9.1, 13
+    splay = 6
 
-    def lean(z):
-        return foot + (IN - foot) * z / 16
+    def lean(x, z):
+        return x + splay * (16 - z) / 16
 
+    def meets(x):
+        """Where the inner edge of the leg, on its way out, crosses x."""
+        return 16 - 16 * (x - IN) / splay
+
+    foot, toe, high, low = lean(IN, 0), lean(OUT, 0), meets(RIB_IN), meets(RIB_OUT)
     for i, j in corners():
-        outer(part, i, j, 0, (0, toe, toe + .4), (16, OUT, OUT + RIB))
+        # The outward rib fades towards the foot, which ends at the edge of the tile.
+        outer(part, i, j, 0, (16, OUT, OUT + RIB), (0, toe, toe))
         part.face([(i * foot, j * IN, 0), (i * foot, j * OUT, 0), (i * IN, j * OUT, 16), (i * IN, j * IN, 16)], (-i, 0, 0))
         part.face([(i * foot, j * IN, 0), (i * toe, j * IN, 0), (i * OUT, j * IN, 16), (i * IN, j * IN, 16)], (0, -j, 0))
-        # The rib of the shaft above runs out on the side that stays upright.
-        end = 9
-        width = (toe - foot - OUT + IN) * (16 - end) / 16
-        x, X = lean(end), lean(end) + OUT - IN + width
-        r, R = x + RIB_IN - IN, x + RIB_OUT - IN
-        part.face([(i * foot, j * OUT, 0), (i * toe, j * OUT, 0), (i * X, j * OUT, end), (i * x, j * OUT, end)], (0, j, 0))
-        part.face([(i * x, j * OUT, end), (i * r, j * OUT, end), (i * RIB_IN, j * OUT, 16), (i * IN, j * OUT, 16)], (0, j, 0))
-        part.face([(i * R, j * OUT, end), (i * X, j * OUT, end), (i * OUT, j * OUT, 16), (i * RIB_OUT, j * OUT, 16)], (0, j, 0))
-        part.face([(i * r, j * OUT, end), (i * R, j * OUT, end), (i * RIB_OUT, j * (OUT + RIB), 16),
-                   (i * RIB_IN, j * (OUT + RIB), 16)], (0, j, 0), RIDGE)
-        for low, high, sign in ((r, RIB_IN, -1), (R, RIB_OUT, 1)):
-            part.face([(i * low, j * OUT, end), (i * high, j * OUT, 16), (i * high, j * (OUT + RIB), 16)],
+
+        # The other rib stays upright, so the leg leans out from behind it.
+        def side(y, *points):
+            part.face([(i * x, j * y, z) for x, z in points], (0, j, 0), STEEL if y == OUT else RIDGE)
+        side(OUT, (IN, 16), (RIB_IN, 16), (RIB_IN, high))
+        side(OUT, (RIB_OUT, 16), (OUT, 16), (lean(OUT, low), low), (RIB_OUT, low))
+        side(OUT, (RIB_OUT, low), (lean(OUT, low), low), (toe, 0), (foot, 0))
+        side(OUT + RIB, (RIB_IN, 16), (RIB_OUT, 16), (RIB_OUT, low), (RIB_IN, high))
+        for (x, z), (X, Z), sign in (((RIB_IN, 16), (RIB_IN, high), -1), ((RIB_IN, high), (RIB_OUT, low), -1),
+                                     ((RIB_OUT, 16), (RIB_OUT, low), 1)):
+            part.face([(i * x, j * OUT, z), (i * X, j * OUT, Z), (i * X, j * (OUT + RIB), Z), (i * x, j * (OUT + RIB), z)],
                       (i * sign, 0, 0), EDGE)
         cap(part, i, j)
     return part
@@ -120,7 +125,7 @@ def crosshead(tile, turned):
     part = Steel(tile, turned)
     side, web, lip = 10, 9.5, 12        # Beam face, the panel set back below it, and where they meet
     spring = 6.6                        # Height at which the vault leaves the legs
-    vault = [(-IN, spring), (-5.5, 8.6), (-2.5, 10), (2.5, 10), (5.5, 8.6), (IN, spring)]
+    vault = [(-IN, spring), (-4.6, 8.6), (-2.2, 10), (2.2, 10), (4.6, 8.6), (IN, spring)]
     haunch = [(OUT, 7.3), (13.6, 9.7), (15.2, lip), (16, 13.2)]
     fade, knee = 4, haunch[0][1]        # Where the ribs run out, and where the leg is flush with the beam
 
