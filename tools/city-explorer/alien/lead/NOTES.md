@@ -13,6 +13,9 @@ State on 26 December, 12:26 UTC.
   match the shipped lava. It waits for CI and for the checker to pass tubes 707a4ee6, including native live 3D.
 - **Merging:** do not merge yourself. When CI is green and the check has passed, send the PR number, commit and check result to
   T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, which does every merge.
+- **Second PR:** branch `alien-city/more-models` exists only in the lead's orb, on top of the tubes. To rebuild it, run
+  `take.sh` for every group marked "passed". Commit each group without `scenes/city-alien.bin`, then add one last commit
+  with the freshly baked scene, so Git history does not grow by 9 MB per group.
 - **Later groups:** put them into one or two PRs. The release thread asked for as few as possible.
 - `take.sh WORKTREE GROUP...` does steps 3, 4, 6 and 7 below. `viewertests.sh WORKTREE` runs the viewer tests.
   `pair.py` takes before and after pictures. Publish those with
@@ -28,7 +31,7 @@ State on 26 December, 12:26 UTC.
 | organic | 8652e234 failed on shape; author is reshaping it | pillars orb |
 | gate-mushrooms | a5771ba7 | flora orb |
 | flora | 77b4d37e, unless a place gets cut off | gate orb |
-| megapod | 82126f52 | crystals orb |
+| megapod | 82126f52 passed, native too; goes into the second PR | done |
 | crystals | 0bc6f632 | megapod orb |
 | incubator-spawning | 304c7739 | control orb |
 | food-sleeping | 0d35e02a | moss-stones orb |
