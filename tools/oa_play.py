@@ -1223,6 +1223,7 @@ class Driver:
         # Of those, the ones whose aliens could spread into one of our bases (the alert's
         # threatens_base): swept before anything else and never aged out of the queue.
         self.urgent_buildings: set[str] = set()
+        self.modules_ordered_on: str | None = None  # game day Passenger Modules were last bought
         # craft id -> (building it is parked at, when it was first seen idle there)
         self.stranded_since: dict[str, tuple[str, float]] = {}
         # (building id, when) of a transport sent to land a raid squad; see send_raid_squad().
@@ -4487,6 +4488,81 @@ def equip_craft(d: Driver) -> str:
     return "fitted"
 
 
+SEATS_PER_MODULE = 4
+
+
+def fit_passenger_modules(d: Driver, craft_id: str, seats: int) -> int:
+    """Fit Passenger Modules to a craft parked at the current base until it has `seats`.
+
+    A new Bio-Transport has four seats and empty bays, too few for any alien building. Modules
+    come from stores; missing ones are bought and fitted on a later call. Returns the seats.
+    """
+    def craft() -> tuple[str, dict]:
+        return next(((name, f) for _, name, f in
+                     parse_craft_flags(d.h.gs("interceptors").get("detail", ""))
+                     if f.get("id") == craft_id), ("", {}))
+
+    name, flags = craft()
+    have = int(flags.get("pax", "0") or 0)
+    if have >= seats or int(flags.get("row", "-1")) < 0 or d.status().stage != "CityView":
+        return have
+    at = d.h.gs("centre_on_base").get("at", "-").split(",")
+    if len(at) < 2:
+        return have
+    disarm_order(d)
+    d.h.ok(f"click {at[0]} {at[1]} right")
+    try:
+        d.wait_for("BuildingScreen", 5)
+        d.click_id("BUTTON_EQUIPVEHICLE", d.status())
+        d.wait_for("VEquipScreen", 5)
+    except TimeoutError:
+        return_to_city(d)
+        return have
+    d.h.send("control BUTTON_SHOW_GENERAL click")
+    time.sleep(0.6)
+    # The list has no row ids and craft icons differ in height, so click down it until the
+    # screen shows the craft that is wanted, then a page further down.
+    box = d.h.ui("VEHICLE_SELECT_BOX").get("VEHICLE_SELECT_BOX", {})
+    chosen = d.h.gs("vequip_items").get("vehicle") == name
+    for _ in range(4):
+        for y in range(box.get("y", 0) + 8, box.get("y", 0) + box.get("h", 0), 14):
+            if chosen:
+                break
+            d.h.click_xy(box["x"] + 30, y)
+            time.sleep(0.1)
+            chosen = d.h.gs("vequip_items").get("vehicle") == name
+        if chosen:
+            break
+        for _ in range(6):
+            d.h.click_xy(box["x"] + box["w"] + 16, box["y"] + box["h"] + 1)
+            time.sleep(0.05)
+    while chosen and have < seats:
+        module = re.search(r"Passenger_Module:at=(\d+),(\d+):size=(\d+),(\d+)",
+                           d.h.gs("vequip_items").get("detail", ""))
+        if not module:
+            break
+        x, y, w, h = (int(v) for v in module.groups())
+        d.h.send("keydown Left Shift")
+        try:
+            settle(d)
+            d.h.click_xy(x + w // 2, y + h // 2)
+            time.sleep(0.3)
+        finally:
+            d.h.send("keyup Left Shift")
+        before, have = have, int(craft()[1].get("pax", "0") or 0)
+        if have == before:
+            break
+        d.say(f"  [seats] Passenger Module fitted to {name}; {have} seats")
+    in_stores = "Passenger_Module" in d.h.gs("vequip_items").get("detail", "")
+    return_to_city(d)
+    today = d.h.gs("time").get("day")
+    if chosen and have < seats and not in_stores and d.modules_ordered_on != today:
+        d.modules_ordered_on = today
+        buy_named(d, {"Passenger Module": -((have - seats) // SEATS_PER_MODULE)},
+                  category="BUTTON_FLYING")
+    return have
+
+
 # ---------------------------------------------------------------------------
 # Strategy from AllOutWar's X-Com Apocalypse guide (ufopaedia.org)
 #
@@ -5112,7 +5188,7 @@ def buy_named(d: Driver, wanted: list | dict, qty: int = 8, category: str = "BUT
 # Fewest soldiers worth flying a mission with -- so also the fewest seats a craft needs to count
 # as a troop transport at all -- and the most one craft is asked to carry.
 MIN_SQUAD = 4
-MAX_SQUAD = 12
+MAX_SQUAD = 20       # rehearsals won the Dimension Gate with 18, and lost it with 14
 
 
 @dataclass(frozen=True)

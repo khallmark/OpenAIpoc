@@ -70,6 +70,7 @@ from oa_play import (
     chasing,
     land_idle_craft,
     station_at_gates,
+    fit_passenger_modules,
     intercept_ufos,
     new_game,
     recover_crash_sites,
@@ -96,6 +97,8 @@ RECOVER_RETRY_S = 5.0       # wait before ordering again when the last order did
 INTERCEPT_COOLDOWN_S = 25.0
 CITY_RUN_S = 1.5         # the clock runs this long between planning turns
 CREW_COOLDOWN_S = 60.0
+RAID_SEATS = 20           # room for the squad that beat the Dimension Gate in rehearsal
+RAID_CREW = 14            # smallest squad that won an alien building in rehearsal
 # Topics finish and labs fall idle; an idle lab is research that is not happening. Re-checking
 # costs a few seconds of game time and is the difference between a campaign that advances up the
 # alien-building chain and one that stops after its first two topics.
@@ -595,18 +598,22 @@ class Victory:
         if "gate_craft_ready" not in self.progress.get("milestones", []):
             self.record("gate_craft_ready")
             self.say("=== GATE CRAFT READY: owned craft reports shifter=1 ===")
-        ready = [f for f in squad if int(f.get("crew", "0")) >= self.strategy["cross_min_crew"]]
+        # One soldier is enough for the first visit, which only unlocks research. A raid needs a
+        # squad, and a new gate craft has to be given seats for one.
+        raiding = int(alien.get("raidable", "0") or 0) > 0
+        seats = max(fit_passenger_modules(self.d, f.get("id", ""), RAID_SEATS) for f in gate) if raiding else 0
+        minimum = min(RAID_CREW, seats) if raiding else self.strategy["cross_min_crew"]
+        ready = [f for f in squad if int(f.get("crew", "0")) >= minimum]
         if not ready and time.time() - self.last_crew > CREW_COOLDOWN_S:
             self.last_crew = time.time()
             crew_transport(self.d)
             squad = [f for _, f in craft_flags(self.d)
                      if f.get("shifter") == "1" and int(f.get("crew", "0")) > 0]
-            ready = [f for f in squad
-                     if int(f.get("crew", "0")) >= self.strategy["cross_min_crew"]]
+            ready = [f for f in squad if int(f.get("crew", "0")) >= minimum]
         if ready:
             # The first visit unlocks The Alien Dimension. Check the loaded game, since a
             # checkpoint can predate the crossing recorded in the run log.
-            if not int(alien.get("raidable", "0") or 0):
+            if not raiding:
                 dimension = self.d.h.gs("topic RESEARCH_THE_ALIEN_DIMENSION")
                 if dimension.get("deps_satisfied") != "0" or dimension.get("complete") != "0":
                     return False
