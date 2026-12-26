@@ -315,7 +315,7 @@ class Plant(Outline):
 
     def __init__(self):
         super().__init__("maintenance")
-        self.quiet = self.calm(1, 0, 1)
+        self.quiet = self.table
 
     def groove(self, turn, lift):
         """Depth, 0 to 1, of the clefts between the lobes."""
@@ -334,7 +334,7 @@ class Plant(Outline):
         base = self.of(self.quiet, turn, lift)
         p = half(turn, 46 * np.cos(lift), 46 * np.sin(lift))
         lumps = 1.3 * step(0.45, 0.8, cloud(p * 0.06, 11, 2)) + 0.5 * step(0.4, 0.8, cloud(p * 0.17, 17, 2))
-        return base - 0.45 - lumps - 5.5 * self.groove(turn, lift)
+        return base - 0.45 - lumps - 4.5 * self.groove(turn, lift)
 
     def build(self):
         m = Model("maintenance")
@@ -353,8 +353,8 @@ class Plant(Outline):
         return m
 
     @staticmethod
-    def spread(line, rows, ease=1.0):
-        t = np.linspace(0, 1, rows + 1) ** ease * (len(line) - 1)
+    def spread(line, rows, end=1.0):
+        t = np.linspace(0, end, rows + 1) * (len(line) - 1)
         return np.stack([np.interp(t, np.arange(len(line)), line[:, i]) for i in range(4)], -1)
 
     def artery(self, m, line, k, first):
@@ -362,7 +362,7 @@ class Plant(Outline):
         line = line[:-1]
         d = self.center - line[0, :3]
         root = np.append(line[0, :3] + d / np.linalg.norm(d) * 6, line[0, 3] * 0.5)
-        q = self.spread(np.vstack([root, line]), 9)
+        q = self.spread(np.vstack([root, line]), 9, 0.96)
         t = np.linspace(0, 1, 10)
         q[:, 3] *= 0.965 * (1 - 0.05 * np.sin(math.pi * np.clip((t - 0.2) / 0.75, 0, 1)) - 0.02 * np.cos(t * 26))
         tip, end = q[-1], q[-1, :3] - q[-2, :3]
