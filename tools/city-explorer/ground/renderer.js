@@ -2519,14 +2519,16 @@ export function renderer(canvas) {
     // the tallest exposed point near a random spot in view, then arcs that
     // crawl over the struck roof. Craft hulls arc on their own.
     const storm = {next: 0, strike: null, hullArc: null, hullNext: 0};
+    const chance = () => (window.chance ?? Math.random)();
+    window.calm = () => Object.assign(storm, {next: 0, strike: null, hullArc: null, hullNext: 0});
     function jagged(out, a, b, pieces, spread, width, power) {
         let p = a;
         const dx = b[0]-a[0], dy = b[1]-a[1], dz = b[2]-a[2];
         const length = Math.hypot(dx, dy, dz);
         for (let i = 1; i <= pieces; i++) {
             const t = i/pieces, wobble = i === pieces ? 0 : spread*length/pieces;
-            const q = [a[0]+dx*t+(Math.random()-.5)*wobble*2, a[1]+dy*t+(Math.random()-.5)*wobble*2,
-                       a[2]+dz*t+(Math.random()-.5)*wobble*.6];
+            const q = [a[0]+dx*t+(chance()-.5)*wobble*2, a[1]+dy*t+(chance()-.5)*wobble*2,
+                       a[2]+dz*t+(chance()-.5)*wobble*.6];
             out.push([p, q, width, power]);
             p = q;
         }
@@ -2534,12 +2536,12 @@ export function renderer(canvas) {
     }
     function surfacePoint(tile) {
         const w = map.size[0];
-        return [(tile%w+.2+.6*Math.random())*24, (Math.floor(tile/w)+.2+.6*Math.random())*24, tops[tile]];
+        return [(tile%w+.2+.6*chance())*24, (Math.floor(tile/w)+.2+.6*chance())*24, tops[tile]];
     }
     function nearbyPoint(tile, reach) {
         const [w, h] = map.size;
-        const x = Math.min(w-1, Math.max(0, tile%w+Math.round((Math.random()-.5)*2*reach)));
-        const y = Math.min(h-1, Math.max(0, Math.floor(tile/w)+Math.round((Math.random()-.5)*2*reach)));
+        const x = Math.min(w-1, Math.max(0, tile%w+Math.round((chance()-.5)*2*reach)));
+        const y = Math.min(h-1, Math.max(0, Math.floor(tile/w)+Math.round((chance()-.5)*2*reach)));
         return surfacePoint(x+y*w);
     }
     function strikeAt(area, rig, now, ceiling) {
@@ -2548,18 +2550,18 @@ export function renderer(canvas) {
         // Lightning favours the tallest of a few candidate spots in view,
         // skipping roofs that the floor cutaway hides.
         for (let i = 0; i < 24; i++) {
-            const x = Math.floor((area[0]+Math.random()*(area[2]-area[0]))/24);
-            const y = Math.floor((area[1]+Math.random()*(area[3]-area[1]))/24);
+            const x = Math.floor((area[0]+chance()*(area[2]-area[0]))/24);
+            const y = Math.floor((area[1]+chance()*(area[3]-area[1]))/24);
             const tile = Math.min(map.size[0]-1, Math.max(0, x))+Math.min(map.size[1]-1, Math.max(0, y))*w;
             if (tops[tile] <= ceiling && (best < 0 || tops[tile] > tops[best])) best = tile;
         }
         if (best < 0) return;
         const target = surfacePoint(best), cloud = map.size[2]*20+340;
-        const start = [target[0]+(Math.random()-.5)*160, target[1]+(Math.random()-.5)*160, cloud];
+        const start = [target[0]+(chance()-.5)*160, target[1]+(chance()-.5)*160, cloud];
         const channel = jagged([], start, target, 26, .45, 7, 1);
         for (let b = 0; b < 3; b++) {
-            const [from] = channel[6+Math.floor(Math.random()*14)];
-            const end = [from[0]+(Math.random()-.5)*130, from[1]+(Math.random()-.5)*130, from[2]-60-Math.random()*90];
+            const [from] = channel[6+Math.floor(chance()*14)];
+            const end = [from[0]+(chance()-.5)*130, from[1]+(chance()-.5)*130, from[2]-60-chance()*90];
             jagged(channel, from, end, 9, .5, 3.5, .55);
         }
         // Indoors the storm is outside the walls: no channel, only a
@@ -2595,7 +2597,7 @@ export function renderer(canvas) {
                 if (!storm.next) storm.next = now+1500;
                 if (now >= storm.next) {
                     strikeAt(area, rig, now, ceiling);
-                    storm.next = now+5500+Math.random()*8000;
+                    storm.next = now+5500+chance()*8000;
                 }
                 const strike = storm.strike;
                 if (strike) {
@@ -2607,7 +2609,7 @@ export function renderer(canvas) {
                             strike.crawl = now;
                             strike.arcs = [];
                             for (let i = 0; i < 3; i++)
-                                jagged(strike.arcs, strike.target, nearbyPoint(strike.tile, 1.2), 6, .6, 2.4, .5+.5*Math.random());
+                                jagged(strike.arcs, strike.target, nearbyPoint(strike.tile, 1.2), 6, .6, 2.4, .5+.5*chance());
                         }
                         const fade = 1-(age-120)/1380;
                         for (const s of strike.arcs) segments.push([s[0], s[1], s[2], s[3]*fade]);
@@ -2622,18 +2624,18 @@ export function renderer(canvas) {
         if (rig.arcs && hull.length && now !== null) {
             const shown = hull.filter(i => tops[i] <= ceiling);
             if (now >= storm.hullNext && shown.length) {
-                const tile = shown[Math.floor(Math.random()*shown.length)];
-                storm.hullArc = {tile, from: surfacePoint(tile), start: now, life: 280+Math.random()*420};
-                storm.hullNext = now+900+Math.random()*2200;
+                const tile = shown[Math.floor(chance()*shown.length)];
+                storm.hullArc = {tile, from: surfacePoint(tile), start: now, life: 280+chance()*420};
+                storm.hullNext = now+900+chance()*2200;
             }
             const arc = storm.hullArc;
             if (arc && now-arc.start < arc.life) {
                 if (!arc.shape || now-arc.shaped > 55) {
                     arc.shaped = now;
-                    arc.shape = jagged([], arc.from, nearbyPoint(arc.tile, 1.5), 7, .7, 2.6, .7+.3*Math.random());
+                    arc.shape = jagged([], arc.from, nearbyPoint(arc.tile, 1.5), 7, .7, 2.6, .7+.3*chance());
                 }
                 for (const s of arc.shape) segments.push(s);
-                if (!flash || flash[3] < .25) flash = [...arc.from, .22*(.6+.4*Math.random())];
+                if (!flash || flash[3] < .25) flash = [...arc.from, .22*(.6+.4*chance())];
             }
         }
         return {segments, flash};
