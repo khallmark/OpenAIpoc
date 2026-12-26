@@ -376,24 +376,7 @@ def warehouse():
     # and 96..160, so the caller can move them apart with the end walls.
     # The painted hall stops short of its lot, 2.5 off the middle. Here it stands in the middle.
     profile = [(-29, 30), (-24.5, 34), (-14.5, 40), (0, 44), (14.5, 40), (24.5, 34), (29, 30)]
-    m = pitched("warehouse", profile, 42.5, 77.5, 86.75)
-    # A canopy on two posts stands before the door at each end.
-    for s in (-1, 1):
-        def p(x, y, z):
-            return s*x, s*y, z
-
-        light = 1 if s > 0 else .86
-        m.quad(p(-29, 42.7, 0), p(-3, 42.7, 0), p(-3, 42.7, 14), p(-29, 42.7, 14), 244, light)
-        m.quad(p(-32, 42.5, 18), p(-1, 42.5, 18), p(-1, 48, 18), p(-32, 48, 18), 24)
-        m.quad(p(-32, 42.5, 14), p(-1, 42.5, 14), p(-1, 48, 14), p(-32, 48, 14), 147)
-        m.quad(p(-32, 48, 14), p(-1, 48, 14), p(-1, 48, 18), p(-32, 48, 18), 25, light)
-        for x in (-32, -1):
-            m.quad(p(x, 42.5, 14), p(x, 48, 14), p(x, 48, 18), p(x, 42.5, 18), 147)
-        for x in (-32, -4):
-            m.quad(p(x, 48, 0), p(x+3, 48, 0), p(x+3, 48, 14), p(x, 48, 14), 26, light)
-            for a in (x, x+3):
-                m.quad(p(a, 42.5, 0), p(a, 48, 0), p(a, 48, 14), p(a, 42.5, 14), 147)
-    return m
+    return pitched("warehouse", profile, 42.5, 77.5, 86.75)
 
 
 def block():

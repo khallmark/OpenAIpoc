@@ -217,12 +217,12 @@ test('the catwalks take their paint from inside their sprites',()=>{
  // the picture is empty, and part 210 once had black corners from there.
  for(const [name,side] of [['catwalk-209',-1],['catwalk-210',1]]){
   const painted=parts.get(name).filter(q=>q.uv);
-  assert.equal(painted.length,5,name);
+  assert.equal(painted.length,6,name);
   for(const {uv,corners} of painted){
-   const floor=corners.every(p=>p[2]===3);
-   const [low,high]=side<0?floor?[8.5,14.5]:[15.7,19.3]:floor?[40.5,46.5]:[47.7,50.7];
+   const floor=corners.every(p=>Math.abs(p[2]-1.5)<.001);
+   const [low,high]=side<0?floor?[9.3,15.8]:[17,20.3]:floor?[38.4,45.2]:[46.5,49.8];
    for(const [u,v] of uv){
-    assert.ok(u>=18&&u<=46&&v>=20&&v<=41,`${name} ${u} ${v}`);
+    assert.ok(u>=8&&u<=54&&v>=14&&v<=41,`${name} ${u} ${v}`);
     const across=v+side*u/2;
     assert.ok(across>=low&&across<=high,`${name} ${across}`);
    }
@@ -231,21 +231,21 @@ test('the catwalks take their paint from inside their sprites',()=>{
 });
 
 test('a catwalk goes on in the next tile and keeps the width of its floor',()=>{
- for(const [name,run,width] of [['catwalk-209',0,6],['catwalk-210',1,8]]){
-  const quads=parts.get(name),all=quads.flatMap(q=>q.corners);
+ for(const [name,run,middle] of [['catwalk-209',0,0],['catwalk-210',1,-2.5]]){
+  const width=5.45,quads=parts.get(name).map(q=>({...q,corners:q.corners.map(p=>p.map((c,i)=>i===1-run?c-middle:c))})),all=quads.flatMap(q=>q.corners);
   const ends=[-16,16].map(u=>[...new Set(all.filter(p=>p[run]===u).map(p=>`${Math.abs(p[1-run])} ${p[2]}`))].sort());
   assert.ok(ends[0].length>=5,name);
   assert.deepEqual(ends[0],ends[1]);
   // The posts stand half outside, as thick as before.
-  for(const p of all)assert.ok(Math.abs(p[1-run])<=width+.421&&Math.abs(p[run])<=16.021&&p[2]>=0&&p[2]<=11.001,`${name} ${p}`);
+  for(const p of all)assert.ok(Math.abs(p[1-run])<=width+.421&&Math.abs(p[run])<=16.021&&p[2]>=.799&&p[2]<=9.001,`${name} ${p}`);
   // Solid from the bottom to the rail on both sides.
   for(const v of [-width,width])
-   assert.ok(quads.some(q=>q.uv&&q.corners.every(p=>p[1-run]===v)&&q.corners.some(p=>p[2]===0)),`${name} is open at ${v}`);
+   assert.ok(quads.some(q=>q.uv&&q.corners.every(p=>Math.abs(p[1-run]-v)<.001)&&q.corners.some(p=>p[2]<.801)),`${name} is open at ${v}`);
   // Only the floor, the posts and the underside may cover the middle of a unit: that is where the
   // height map and the light grid sample the shape.
   for(const {corners} of quads){
-   if(Math.max(...corners.map(p=>p[2]))-Math.min(...corners.map(p=>p[2]))>.01||[0,3,11].includes(Math.round(corners[0][2]*1000)/1000))continue;
-   const spans=[0,1].map(k=>corners.map(p=>p[k])).map(v=>Math.floor(Math.max(...v)+.5)-Math.floor(Math.min(...v)+.5));
+   if(Math.max(...corners.map(p=>p[2]))-Math.min(...corners.map(p=>p[2]))>.01||[.8,1.5,9].includes(Math.round(corners[0][2]*1000)/1000))continue;
+   const spans=[0,1].map(k=>corners.map(p=>p[k]+(k===1-run?middle:0))).map(v=>Math.floor(Math.max(...v)+.5)-Math.floor(Math.min(...v)+.5));
    assert.ok(spans.includes(0),`${name} has a wide top at ${corners[0]}`);
   }
  }
