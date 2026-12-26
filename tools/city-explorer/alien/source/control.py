@@ -306,7 +306,7 @@ def shell(x, y):
         relief = relief + high * (.8 * np.exp(-d * d * 1.6) * (1 + .2 * noise(x / 3, y / 3, px)) - np.exp(-d * d * .6))
     for pit in PITS:
         d = ragged(*slit(x, y, pit), pit)
-        relief = relief * step(1.2, 2.6, d) - .8 * np.exp(-((d - 2.15) / .5)**2) - 3.6 * (1 - step(.35, 1.2, d))
+        relief = relief * step(1.2, 2.6, d) - .35 * np.exp(-((d - 2.15) / .5)**2) - 3.6 * (1 - step(.35, 1.2, d))
     return limit(CEILING, turn, t) + relief * (1 - step(.90, .99, t))
 
 
@@ -507,7 +507,9 @@ def hole(out, sheet, color, loop, pit):
     flat = np.array([np.concatenate([ring, ring[:1]]) for ring in rings])
     highs = [12, 4, 4, 4, 4, 4, 4]
     first = sheet.place(len(loop), 8, highs, lambda u, v: color(between(flat, u, v)))
-    out.grid(lift(flat), first, 8, highs, UP)
+    raised = lift(flat)
+    raised[1, :, 2] = (raised[0, :, 2] + raised[2, :, 2]) / 2  # an even slope catches the light evenly
+    out.grid(raised, first, 8, highs, UP)
 
 
 def underside(out, sheet):
