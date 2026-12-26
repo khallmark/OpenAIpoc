@@ -95,10 +95,12 @@ test('a city behind the Back button frees its graphics memory and keeps its came
 }));
 
 test('a tour behind the Back button goes on, and still knows where it began', () => open(same, async (page, url) => {
+    const noCraft = async () => assert.deepEqual(await page.run("performance.getEntriesByType('resource').filter(r=>r.name.includes('/models/glb/')||r.name.endsWith('/models/effects.glb')).map(r=>r.name)"), [], 'a skyline shot does not load craft or their effects');
     await city(page, url, 1);
     await until(page, "!document.getElementById('demo').hidden", 'Demo');
     await page.run("perf.pose([1234,987,40,.5,.6,3],12);document.getElementById('demo').click()");
     await until(page, "document.body.classList.contains('touring')&&window.tour?.player.ready", 'Tour');
+    await noCraft();
     await city(page, url, 2);
     await page.run('void setTimeout(()=>history.back())');
     const back = {errors: page.errors, run: test => page.run(test).catch(() => false)};
@@ -107,6 +109,7 @@ test('a tour behind the Back button goes on, and still knows where it began', ()
     // Browsers may drop a hidden page at any time and load it again on Back.
     await page.run('window.old=true;void setTimeout(()=>location.reload())');
     await until(back, `!window.old&&${touring}`, 'Tour after a reload');
+    await noCraft();
     // Leaving the tour returns to the camera it started from.
     await page.run("document.getElementById('tourLeave').click()");
     const [x, y, , , , zoom] = await page.run('battlePose()');
