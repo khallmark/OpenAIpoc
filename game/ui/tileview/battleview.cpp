@@ -3620,6 +3620,41 @@ void BattleView::orderHeal(BodyPart part)
 	unit->useMedikit(*state, part);
 }
 
+// The tile under a finger, or that of the unit whose body is there. A body is drawn over the tiles
+// behind it, which a mouse shows by marking the tile it is over. The selected units do not count,
+// so that they can still be sent to those tiles.
+Vec3<int> BattleView::touchedTile(Vec2<int> screen) const
+{
+	auto touched = tileAt(screen);
+	if (scene3d || viewMode != TileViewMode::Isometric)
+	{
+		return touched;
+	}
+	const auto &seen = battle.visibleUnits[battle.currentPlayer];
+	const auto &selected = battle.battleViewSelectedUnits;
+	float nearest = 0.0f;
+	for (const auto &[id, unit] : battle.units)
+	{
+		const StateRef<BattleUnit> ref{state.get(), id};
+		if (!unit->tileObject || !unit->isConscious() || (int)unit->position.z != touched.z ||
+		    (unit->owner != battle.currentPlayer && !seen.count(ref)) ||
+		    std::find(selected.begin(), selected.end(), ref) != selected.end())
+		{
+			continue;
+		}
+		const auto feet = tileToOffsetScreenCoords(unit->position);
+		const float height = unit->getCurrentHeight() * isoTileSize.z / 40.0f;
+		const float halfWidth = isoTileSize.x / (unit->isLarge() ? 2.0f : 4.0f);
+		if (std::abs(screen.x - feet.x) <= halfWidth && screen.y >= feet.y - height &&
+		    screen.y <= feet.y && feet.y > nearest)
+		{
+			nearest = feet.y;
+			touched = unit->position;
+		}
+	}
+	return touched;
+}
+
 bool BattleView::enterBackground()
 {
 	// A skirmish must not replace the campaign that the last automatic save holds.
@@ -3679,6 +3714,10 @@ void BattleView::eventOccurred(Event *e)
 			}
 			break;
 		case EVENT_MOUSE_DOWN:
+			if (e->mouse().Touch)
+			{
+				setSelectedTilePosition(touchedTile({e->mouse().X, e->mouse().Y}));
+			}
 			if (handleMouseDown(e))
 			{
 				return;
