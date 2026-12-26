@@ -127,7 +127,7 @@ def parts():
     # The middle of a head: yellow-green on top and khaki below.
     x, y, w, h = CORE
     v = np.arange(h)[:, None] * np.ones(w)
-    image = mix((240, 255, 120), (226, 246, 72), np.clip(v / 40, 0, 1))
+    image = mix((255, 252, 124), (246, 232, 74), np.clip(v / 40, 0, 1))
     image = mix(image, (252, 214, 62), np.clip((v - 44) / 24, 0, 1))
     image = mix(image, (214, 158, 60), np.clip((v - 72) / 24, 0, 1))
     image *= (0.92 + 0.16 * noise(w, h, (30, 16), rng))[..., None]
@@ -136,8 +136,8 @@ def parts():
     for box, ribs in ((STEM, 10), (STALK, 12)):
         x, y, w, h = box
         v = (np.arange(h) / h)[:, None] * np.ones(w)
-        image = mix((246, 214, 72), (255, 236, 66), np.clip(v / 0.2, 0, 1))
-        image = mix(image, (255, 182, 160), np.clip((v - 0.52) / 0.2, 0, 1))
+        image = mix((255, 198, 74), (255, 206, 62), np.clip(v / 0.2, 0, 1))
+        image = mix(image, (255, 164, 160), np.clip((v - 0.52) / 0.2, 0, 1))
         image = mix(image, (224, 104, 204), np.clip((v - 0.86) / 0.12, 0, 1))
         rib = 0.5 + 0.5 * np.cos(TAU * np.arange(w) / ribs + 0.8 * np.sin(v * 9))
         image *= (0.90 + 0.12 * rib)[..., None] * (0.94 + 0.12 * noise(w, h, (w // 4, h // 5), rng))[..., None]
@@ -146,7 +146,7 @@ def parts():
     for k, (warm, tip) in enumerate((((255, 128, 62), (255, 246, 224)), ((250, 100, 58), (255, 236, 214)), ((255, 150, 74), (255, 250, 230)))):
         x, y, w, h = ARM
         v = (np.arange(h) / h)[:, None] * np.ones(w)
-        image = mix(tip, warm, np.clip((v - 0.20) / 0.14, 0, 1))
+        image = mix(tip, warm, np.clip((v - 0.30) / 0.12, 0, 1))
         image = mix(image, (224, 82, 48), np.clip((v - 0.62) / 0.38, 0, 1))
         side = np.array([1.0, 0.96, 0.88])[np.arange(w) // 20]
         ring = 0.93 + 0.07 * np.cos(TAU * v * 7)
