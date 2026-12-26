@@ -13,16 +13,22 @@ export const lampGLSL = `
 uniform highp sampler3D lampLight;
 uniform highp sampler2D lampGlow;
 uniform vec4 lampRoom; // Map size, and how strong the lamps are
-// Sample the open air in front of a surface, clear of the wall behind it.
+uniform vec2 floors;
+// Sample the open air in front of a surface, clear of the wall behind it. Where the view
+// cuts through rock and walls, the storey above is hidden and must not light the cut.
+vec3 lampPlace(vec3 at, vec3 n) {
+    vec3 air=at+n*vec3(6.,6.,5.);
+    return vec3(air.xy,min(air.z,floors.y*20.+15.))/lampRoom.xyz;
+}
 vec3 lampsAt(vec3 at, vec3 n) {
-    vec3 s=texture(lampLight,(at+n*vec3(6.,6.,5.))/lampRoom.xyz).rgb*1.417;
+    vec3 s=texture(lampLight,lampPlace(at,n)).rgb*1.417;
     s*=s;
     // Rows of lamps add up. Roll them off so the paint under them survives.
     return s/(1.+.7*max(s.r,max(s.g,s.b)));
 }
 // How much of the even room light the lamps replace here: none far from any.
 float lampRoomAt(vec3 at, vec3 n) {
-    return lampRoom.w*texture(lampLight,(at+n*vec3(6.,6.,5.))/lampRoom.xyz).a;
+    return lampRoom.w*texture(lampLight,lampPlace(at,n)).a;
 }
 // A pane mirrors the lit air in front of it: a few steps along the mirrored
 // ray, wider each time, since the light it finds there is soft anyway.
