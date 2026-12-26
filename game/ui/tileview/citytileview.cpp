@@ -166,7 +166,7 @@ std::optional<Vec3<float>> CityTileView::landAt(Vec2<float> screen, const Collis
 	const auto local = screen - this->viewOffset();
 	Vec3<float> at;
 	const auto struck =
-	    outside(this->screenToTileCoords(local, 40), this->screenToTileCoords(local, 1), 0, at);
+	    outside(this->screenToTileCoords(local, 50), this->screenToTileCoords(local, 1), 0, at);
 	if (struck == City::Struck::Nothing || (seen && struck == City::Struck::Ground))
 		return {};
 	// Shots end at the top of the map, so aim lower at the same ruin.
@@ -746,7 +746,6 @@ void CityTileView::render()
 		break;
 		case TileViewMode::Strategy:
 		{
-			state.current_city->outside = nullptr;
 			r.setPalette(mod_day_palette[colorCurrent]);
 
 			// Params are: friendly, hostile, selected (0 = not, 1 = small, 2 = large)

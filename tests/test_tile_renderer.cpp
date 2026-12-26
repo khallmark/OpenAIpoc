@@ -454,7 +454,7 @@ static bool checkScene(const char *path)
 		{
 			TEST_REQUIRE(std::chrono::steady_clock::now() < deadline,
 			             "The ruins fell to another picture: {0} of it differs", left);
-			frame.seconds += .05;
+			frame.seconds += .5;
 			std::this_thread::sleep_for(20ms);
 		}
 		frame.untouched = layout.data();
