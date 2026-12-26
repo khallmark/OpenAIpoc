@@ -194,7 +194,7 @@ def works(glb: Glb, mount: np.ndarray, core) -> list[str]:
         x, y, z = node.get("translation", (0, 0, 0))
         records.append(row("weapon", kind, 0.5 + 0.055 * abs(z) + 0.25 * launcher, *linear(spark)))
         # Twin guns share one muzzle point between their barrels.
-        barrels = [n["translation"][0] for name, (n, _) in nodes.items()
+        barrels = [n.get("translation", (0, 0, 0))[0] for name, (n, _) in nodes.items()
                    if re.match("(tube|gun)_", name)]
         for across in barrels or [x]:
             records.append(row("muzzle", *(world[:3, 3] + world[:3, 0] * (across - x))))
