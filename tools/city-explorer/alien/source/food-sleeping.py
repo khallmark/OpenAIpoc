@@ -296,7 +296,7 @@ def sleep_point(a, t):
     first = limit * np.where(first > 1.08, 1, first - np.maximum(first - 0.92, 0) ** 2 / 0.32)
     r = np.minimum(np.maximum(husk, first), limit)
     bulb = smooth(-0.1, 0.7, first - husk)
-    deep = np.where(fan | (y > 56), smooth(0.3, 2.4, limit - r), 0)
+    deep = np.where(fan | (y > 56), smooth(0.1, 1.5, limit - r), 0)
     deep = np.maximum(deep, 0.75 * smooth(hem - 2.6, hem - 1.0, y) * (1 - smooth(hem - 1.0, hem - 0.2, y)))
     # Creases stay too shallow for a craft to sink in. The paint keeps them dark.
     r = limit - 0.6 * np.tanh((limit - r) / 0.6)
