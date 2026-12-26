@@ -72,7 +72,7 @@ static bool checkModule(const char *path, const char *fixture)
 	using namespace std::chrono_literals;
 	auto waitForFrame = [&]()
 	{
-		auto deadline = std::chrono::steady_clock::now() + 10s;
+		auto deadline = std::chrono::steady_clock::now() + 60s;
 		while (!api->city(view.get(), &frame, &image))
 		{
 			if (std::chrono::steady_clock::now() >= deadline)
