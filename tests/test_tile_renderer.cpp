@@ -229,11 +229,22 @@ static bool checkScene(const char *path)
 		TEST_REQUIRE(!api->scene(view.get(), &wide, &image), "Oversize city must fall back");
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && sum(20, 60) == noon,
 		             "City must recover its original picture on the next valid frame");
+		const int normal = at(80, 46)[0];
+		object.tint[0] = object.tint[1] = 128;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && object.drawn == OA_DRAWN_MODEL &&
+		                 at(80, 46)[0] < normal,
+		             "A stunned hull must keep its model and darken");
+		object.tint[0] = object.tint[1] = 255;
+		object.health = 0;
+		object.mountCount = -1;
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && object.drawn == OA_DRAWN_SPRITE,
+		             "A wreck without a damaged hull must use its sprite");
+		object.health = 1;
 		// An aircraft using its sprite still casts the hull's shadow.
 		object.mountCount = OA_SHADOW_ONLY;
 		object.position[2] = 36;
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && object.drawn == OA_DRAWN_SPRITE,
-		             "A stunned craft must keep its sprite");
+		             "A shadow-only hull must keep its sprite");
 		// The noon sun throws it to the upper right.
 		const int shadow = sum(105, 45);
 		object.shadow = -1;

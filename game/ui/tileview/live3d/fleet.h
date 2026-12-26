@@ -143,7 +143,7 @@ class Fleet
 	{
 		size_t end; // one past its last piece
 		glm::vec3 floor;
-		float opacity;
+		glm::vec4 tint;
 		std::vector<Lamp> lamps;
 	};
 
@@ -184,13 +184,13 @@ class Fleet
 	// Where a part is now, or nothing if it does not show.
 	std::optional<glm::mat4> placed(const Piece &piece, const Part &part) const;
 	bool assemble(const OASceneObject &object, double scale, const Ground &ground,
-	              std::vector<Piece> &pieces, glm::vec3 &floor, const Fire &fire);
+	              std::vector<Piece> &pieces, glm::vec3 &floor, const Fire &fire, bool &shadowOnly);
 	// Add the light of a craft's engines, weapons and devices.
 	void work(const OASceneObject &object, const std::vector<Piece> &pieces, size_t first,
 	          Craft &craft);
 	void setLight(const OASceneFrame &frame, const CityLight *light);
 	void setLamps(const Craft &craft);
-	void drawModel(const Piece &piece, double scale, float opacity);
+	void drawModel(const Piece &piece, double scale, const glm::vec4 &tint);
 	void drawGlows();
 	void drawSprite(const OASceneObject &object, const OASceneFrame &frame);
 	void drawPlume(const OASceneObject &object, const OASceneFrame &frame);
