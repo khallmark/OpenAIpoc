@@ -870,6 +870,7 @@ void Framework::translateSdlEvents()
 		downEvent->mouse().WheelHorizontal = 0;
 		downEvent->mouse().Button = SDL_BUTTON(button);
 		downEvent->mouse().TouchStartedAsPan = startedAsPan;
+		downEvent->mouse().Touch = true;
 		pushEvent(up<Event>(downEvent));
 		p->touchPressState = button == SDL_BUTTON_RIGHT
 		                         ? FrameworkPrivate::TouchPressState::ForwardedRight

@@ -79,6 +79,8 @@ typedef struct FrameworkMouseEvent
 	// DeltaX and DeltaY then hold how far the finger had moved, which tells a list being
 	// scrolled from an item being dragged out of it.
 	bool TouchStartedAsPan = false;
+	// A finger pressed this. It covers what it points at, and nothing showed that beforehand.
+	bool Touch = false;
 } FrameworkMouseEvent;
 
 typedef struct FrameworkFingerEvent
