@@ -22,7 +22,16 @@ set(CITY_MODELS "${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-wall.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-bridges.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-streets.glb"
 	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-lanes.glb"
-	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-hills.glb")
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-hills.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-arches.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-sheds.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-oddments.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-supports.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-flyovers.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-fixtures.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-rubble.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-heaps.glb"
+	"${CMAKE_SOURCE_DIR}/tools/city-explorer/models/city-ground.glb")
 foreach(model IN LISTS CITY_MODELS)
 	if(NOT EXISTS "${model}")
 		message(FATAL_ERROR "City model ${model} is missing. The game cannot draw its city without it.")

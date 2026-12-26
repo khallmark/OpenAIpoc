@@ -78,7 +78,10 @@ void cover(CityMesh &mesh)
 		const Vec3<int> cell{p % 100, p / 100 % 100, p / 10000};
 		const int id = mesh.layout[p];
 		const auto add = [&](int direction, int plane, int v, int height)
-		{ mesh.faces.push_back({cell, id, direction, plane, 0, v, 32, height, id}); };
+		{
+			mesh.faces.push_back({cell, id, direction, plane, 0, v, 32, height, id, 0,
+			                      mesh.groundSide(id, direction)});
+		};
 		if (mesh.scene.parts[p + 10000] == City3D::Part::Original)
 			add(4, 16, 0, 32);
 		if (!low(p))

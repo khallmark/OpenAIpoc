@@ -140,15 +140,17 @@ function model({shadows=false}={}){
 }
 // A shape from the City's GLB models, by its name there. A material other than an
 // ink names one of the pictures, a function from texels to the atlas.
+function lay(part,name,quads,pictures,receiver){
+ for(const {corners,ink,picture,uv,light} of quads){
+  if(picture&&!pictures[picture])throw Error(`${name} needs the picture ${picture}`);
+  part.quad(...corners,picture?uv.map(at=>pictures[picture](...at)):ink,light,receiver);
+ }
+ return part;
+}
 const parts=cityParts(CITY_MODELS.map(data=>Uint8Array.from(atob(data),c=>c.charCodeAt(0))));
 function authored(name,pictures={},options){
  if(!parts.has(name))throw Error(`The City's GLB models have no ${name}`);
- const part=model(options);
- for(const {corners,ink,picture,uv,light} of parts.get(name)){
-  if(picture&&!pictures[picture])throw Error(`${name} needs the picture ${picture}`);
-  part.quad(...corners,picture?uv.map(at=>pictures[picture](...at)):ink,light);
- }
- return part;
+ return lay(model(options),name,parts.get(name),pictures);
 }
 function place(shape,p,k=0,levels=1,radius=24){
  const x=(p%100)*32+16,y=(Math.floor(p/100)%100)*32+16,z=Math.floor(p/10000)*16;
@@ -403,8 +405,8 @@ function texels(t){
 }
 const paving={straight,tee,crossing,road,girder:trim,oldstraight:oldStraight,oldtee:oldTee,
  grass:texels(60),grassalong:texels(61),soil:texels(2)};
-const narrowDecks=new Set([31,32,34,39,40,41,54,55]);
-const isRoad=t=>t>=14&&t<=55&&![33,35,36,37,38,42,53].includes(t)||t>=178&&t<=193||t>=937&&t<=940;
+const narrowDecks=new Set([31,32,33,34,35,36,37,38,39,40,41,42,54,55,58,59]);
+const isRoad=t=>(t>=14&&t<=59||t>=178&&t<=194||t>=937&&t<=940||t>=947&&t<=951||t>=953&&t<=956)&&parts.has(`scenery-${t}`);
 const terrain=new Map();
 for(let p=0;p<layout.length;p++){
  const t=layout[p],hill=t>=60&&t<=71;

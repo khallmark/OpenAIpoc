@@ -52,7 +52,8 @@ sp<Model> authored(const std::string &name, const Pictures &pictures)
 			// The file has equal axes and Y up. The map's levels are lower than its tiles are wide.
 			std::array<float, 3> p;
 			read(part.points + vertex * 12, p);
-			const auto exact = [](double v) { return std::round(v * 65536) / 65536; };
+			// Halves round up, as Math.round does in cityparts.js.
+			const auto exact = [](double v) { return std::floor(v * 65536 + .5) / 65536; };
 			return Point{exact(p[0]), exact(p[2]), exact(p[1] * std::sqrt(1.5))};
 		};
 		// The light of a face above 1 has an alpha below 1.
@@ -102,6 +103,51 @@ bool hasAuthored(const std::string &name)
 {
 	return std::any_of(std::begin(cityParts), std::end(cityParts),
 	                   [&](const auto &part) { return part.name == name; });
+}
+
+sp<Model> groundPart(int tile)
+{
+	if (!((tile >= 1 && tile <= 12) || (tile >= 169 && tile <= 176) ||
+	      (tile >= 875 && tile <= 883) || (tile >= 941 && tile <= 946)))
+		return nullptr;
+	const auto name = "ground-" + std::to_string(tile);
+	// The places stay in the sprite. Whoever draws a rear side knows which sprite that is, and
+	// the shader dulls the scrub.
+	const auto sprite = [](double u, double v) { return UV{u, v}; };
+	const auto part = authored(name, {{"tile", sprite}, {"rear", sprite}, {"waste", sprite}});
+	auto sides = mksp<Model>();
+	sides->quads.resize(5);
+	int found = 0;
+	for (const auto &q : part->quads)
+	{
+		const auto &p = q.points;
+		const Point n = glm::cross(p[2] - p[0], p[3] - p[1]), size = glm::abs(n);
+		const double most = std::max({size.x, size.y, size.z});
+		const int axis = size.x == most ? 0 : size.y == most ? 1 : 2;
+		const int direction = 2 * axis + (n[axis] < 0), column = axis ? 0 : 1,
+		          row = axis == 2 ? 1 : 2;
+		if (direction == 5)
+			continue;
+		found |= 1 << direction;
+		int first = 0;
+		for (int i = 1; i < 4; i++)
+			if (p[i][column] + p[i][row] < p[first][column] + p[first][row])
+				first = i;
+		const auto along = [&](int i)
+		{ return p[(first + i) % 4][column] - p[(first + i) % 4][row]; };
+		const int step = along(1) > along(3) ? 1 : 3;
+		auto &side = sides->quads[direction] = q;
+		for (int i = 0; i < 4; i++)
+		{
+			side.points[i] = p[(first + i * step) % 4];
+			side.uv[i] = q.uv[(first + i * step) % 4];
+		}
+		// The file rounds it to 16 bits.
+		side.light = std::round(q.light * 1000) / 1000;
+	}
+	if (part->quads.size() != 5 || found != 31)
+		throw std::out_of_range("The City's GLB models need four sides and a top for " + name);
+	return sides;
 }
 
 int Builder::tile(int p) const { return p < 0 || p >= 100000 ? 0 : mesh.layout[p]; }
