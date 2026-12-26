@@ -13,8 +13,10 @@ PLAY
 The game starts in the Classic view. On Windows and Linux it needs a graphics driver with OpenGL.
 
 PLAY IN 3D
-  1. Run "Prepare 3D battles" once. It makes the 3D battle maps from your disc. That takes a few
+  1. Run "Prepare 3D battles". It makes the 3D battle maps from your disc. That takes a few
      minutes and about 2 GB. The 3D city works without it.
+     Run it again after every update, or when a battle says "3D battle packs are outdated". With
+     files from an older build, battles show old models or open in the Classic view.
   2. Run "Play in 3D", or switch on the 3D view under Mods in the main menu.
   In the city, Q and E turn the view. In a battle, Z and X do. R and F tilt it, the wheel zooms,
   T goes back to the original angle, and G switches between 3D and Classic.
