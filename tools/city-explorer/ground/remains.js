@@ -6,6 +6,8 @@
 //  - RUBBLE.DAT lists five heaps for props and floors, and five for each wall. Where a
 //    part lands, the first heap appears. Each later one turns it into the next.
 
+import {FALL} from './collapse.js';
+
 // The library model of each damaged prop, and the atlas numbers of the props on the
 // maps that become it. A prop whose damaged form has no model here just vanishes.
 const remains={
@@ -272,7 +274,7 @@ export const rubble=[...new Set([...Object.values(remains).flatMap(Object.keys),
 /** The parts that fall when they are blown up, as the maps number them. */
 export const brittleOf=set=>new Set((brittle[set] ?? []).flatMap((runs,kind)=>numbers(runs).map(n=>n<<3|kind)));
 
-const G=420, STOREY=20;
+const STOREY=20;
 /** Follows a fight's `removals` through the map. `lies` lists each change to what lies
  *  on a floor: from time t, `mesh` is in slot `id`, or nothing is. Ids are those of
  *  world(). `hushed` holds when a part's own heap takes the place of its loose boxes. */
@@ -285,38 +287,40 @@ export function settle({size:[w,h],instances,remains,heaps={},brittle}, removals
         mesh ? lying.set(id,mesh) : lying.delete(id);
         lies.push({t,id,mesh});
     };
-    const drop=(t,id,part)=>{ if (heaps[id&3 || 3]) falls.push({t,id,part,start:t,down:0}); };
+    const drop=(t,id,part,size)=>{ if (heaps[id&3 || 3]) falls.push({t,id,part,size,start:t,down:0}); };
     // One tile down each time, until a floor or a part of the same kind is in the way.
-    function fall({t,id,part,start,down}) {
+    function fall({t,id,part,size,start,down}) {
         const kind=id&3, cell=id-kind, slot=cell+(kind || 3);
         if (!stands.has(cell) && !(kind && (stands.has(id) || lying.has(id))) && cell>=4*w*h) {
-            falls.push({t:start+Math.sqrt(2*STOREY*(down+1)/G),id:id-4*w*h,part,start,down:down+1});
+            falls.push({t:start+Math.sqrt(2*STOREY*(down+1)/FALL),id:id-4*w*h,part,size,start,down:down+1});
             return;
         }
         if (stands.has(slot)) return;
-        const list=heaps[slot&3], there=lying.get(slot), next=there ? list[list.indexOf(there)+1] : list[0];
-        // Remains that aren't in the list, and the last heap, stay as they are.
-        if (next && (!there || list.includes(there))) lay(t,slot,next);
+        const list=heaps[slot&3], there=lying.get(slot);
+        // Bigger parts leave bigger heaps. What fell without a size counts as one step.
+        const next=list[Math.min(4,there ? list.indexOf(there)+(size===undefined ? 1 : size>>1) : (size ?? 0)>>1)];
+        // Remains that aren't in the list stay as they are.
+        if (next!==there && (!there || list.includes(there))) lay(t,slot,next);
         if (part!==undefined) hushed.set(part,t);
     }
-    // A collapsing part holds nothing up from the moment it gives way, though it falls later.
-    const events=removals.flatMap(r=>r.due===undefined ? [{...r,gone:true}] : [{t:r.due,part:r.part},{...r,gone:true}]).sort((a,b)=>a.t-b.t);
+    const events=removals.toSorted((a,b)=>a.t-b.t);
     for (let e=0;e<events.length || falls.length;) {
         const first=falls.reduce((best,f,i)=>best<0 || f.t<falls[best].t ? i : best,-1);
         if (first>=0 && !(events[e]?.t<=falls[first].t)) { fall(...falls.splice(first,1)); continue; }
-        const {t,part:s,gone,cause,explosive}=events[e++], id=idOf(s), kind=id&3, code=instances[4*s+3];
+        const {t,part:s,cause,explosive,hit,lands,size}=events[e++], id=idOf(s), kind=id&3, code=instances[4*s+3];
         stands.delete(id);
-        if (!gone) continue;
         // What lay on a floor goes down with it.
         if (!kind) for (const slot of [id+1,id+2,id+3]) if (lying.has(slot)) {
             lay(t,slot,null);
             drop(t,slot);
         }
-        const mesh=cause==='blast' && kind===3 && remains.get(code>>3);
+        // What came loose is already followed to where it lands. See collapse.js.
+        if (cause==='collapse') { drop(hit,id%(4*w*h)+lands*4*w*h,id,size); continue; }
+        const mesh=kind===3 && remains.get(code>>3);
         if (mesh && stands.has(id-3)) {
             lay(t,id,mesh);
             hushed.set(id,t);
-        } else if (mesh || cause==='collapse' || explosive && brittle?.has(code&~4)) drop(t,id,id);
+        } else if (mesh || explosive && brittle?.has(code&~4)) drop(t,id,id);
     }
     return {lies,hushed};
 }
