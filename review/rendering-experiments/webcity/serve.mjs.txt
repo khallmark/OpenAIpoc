@@ -1,0 +1,15 @@
+// The published City page, byte for byte, plus one hook to read its private variables.
+import http from 'node:http';
+import fs from 'node:fs';
+const site='https://khallmark.github.io/OpenApoc/';
+http.createServer(async (q,r)=>{
+  if(q.method==='POST'){const c=[];for await(const b of q)c.push(b);fs.mkdirSync('/tmp/webclip',{recursive:true});fs.writeFileSync('/tmp/webclip/'+q.url.replace(/[^\w.]/g,''),Buffer.concat(c));r.end('ok');return}
+  const u=q.url.replace(/^\//,''),f=await fetch(site+u);
+  let b=Buffer.from(await f.arrayBuffer());
+  if(u.split(/[?#]/)[0]===''){
+    const s=b.toString(),k="window.battlePose=()=>[X,Y,Z,angle,tilt,s];";
+    if(!s.includes(k))throw Error('hook');
+    b=Buffer.from(s.replace(k,k+'window.__e=c=>eval(c);'));
+  }
+  r.writeHead(f.status,{'content-type':f.headers.get('content-type')});r.end(b);
+}).listen(process.env.PORT||8899);

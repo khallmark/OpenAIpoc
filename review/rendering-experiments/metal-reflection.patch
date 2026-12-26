@@ -1,0 +1,17 @@
+diff --git a/tools/city-explorer/renderer.js b/tools/city-explorer/renderer.js
+index 48a7e2b70d480fc3b372a9e53bc80ac3e89b6ee3..9fa1e80d775da00805089962b779a089efa48f81 100644
+--- a/tools/city-explorer/renderer.js
++++ b/tools/city-explorer/renderer.js
+@@ -238,7 +238,11 @@ vec3 surfaceLight(vec3 paint,vec3 n,vec3 sky,vec3 key,float visibility,float mir
+  vec3 ray=reflect(-eye,N);
+  // Rough surfaces see a blur of the whole sky, and smooth ones its horizon.
+  vec3 seen=horizon*(.35+.65*smoothstep(-.25-m.x,.32+m.x,ray.z));
+- vec3 rgb=body*(1.-mirror)+.8*toLinear(seen)*mirror;
++ // The painter already added what metal mirrors seen straight on, so the sky only
++ // shades that paint, all colors alike. Added again, its blue turns gold green.
++ vec3 room=toLinear(seen),grazing=vec3((1.-m.x)*(1.-m.y)*rim);
++ vec3 rgb=mix(body*(1.-mirror)+.8*room*mirror,
++  body*(1.-grazing-m.y*(1.-seen/max(horizon,vec3(.001))))+.8*room*grazing,m.z);
+  rgb+=sun1*visibility*mirrorNight*sheenOf(N,eye,sceneSun,m.x)*mirror;
+  rgb+=body*m.w*pow(1.-min(1.,facing),2.5);
+  rgb=toDisplay(rgb);

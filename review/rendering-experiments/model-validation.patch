@@ -1,0 +1,238 @@
+diff --git a/tools/city-explorer/models/validate.mjs b/tools/city-explorer/models/validate.mjs
+index f1cc311e08a9034ff617cebada1d1579ed177ddd..77d740e694cd683e3f9c29873c3be62087b77b2d 100644
+--- a/tools/city-explorer/models/validate.mjs
++++ b/tools/city-explorer/models/validate.mjs
+@@ -10,6 +10,16 @@ const HERE = dirname(fileURLToPath(import.meta.url));
+ export const SPEC = JSON.parse(readFileSync(join(HERE, "spec.json")));
+ const STATUS = ["blockout", "pilot", "finished"];
+ const FITS = ["weapon", "engine", "general"];
++// Longest side in units: the original's smallest and largest of each kind, as
++// drawn, with about a quarter to spare. It catches a wrong unit, not a small error.
++const SIZE = { agent: [24, 30], weapon: [4, 26], item: [1.5, 22], alien: [7, 115], turret: [13, 40], craft: [8.5, 50], ufo: [18, 92], pod: [1, 19] };
++const CITY = ["craft", "ufo", "pod"];
++const GRIPS = { grip_l: "hand_l", grip_r: "hand_r" };
++const FLOOR = 0.5; // how far a sole may miss the floor
++// Names of the original looks. The checklist writes the two egg and the two
++// chrysalis looks as one name, and suits by part (xcom3a).
++const LOOKS = new Set(JSON.parse(readFileSync(join(HERE, "checklist.json"))).flatMap(({ art = "" }) => (art.startsWith("icon") ? [] : art.split(" ")))
++  .flatMap((a) => (["mwegg", "chrys"].includes(a) ? [a, `${a}1`, `${a}2`] : /^xcom\d[a-e]$/.test(a) ? [a, a.slice(0, -1)] : [a])).concat("over"));
+ const TYPES = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
+ const WIDTH = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 };
+ 
+@@ -94,6 +104,54 @@ export function digest(sources, root = HERE) {
+   return h.digest("hex");
+ }
+ 
++/** Source files that the listed ones import but the model does not list. */
++function unlisted(sources) {
++  const found = new Set();
++  for (const f of sources) for (const [, from, list] of readFileSync(join(HERE, "source", f), "utf8").matchAll(/^\s*(?:from\s+(\w+)|import\s+(.+))/gm))
++    for (const name of from ? [from] : list.split(",").map((n) => n.trim().split(/\W/)[0])) if (!sources.includes(`${name}.py`) && existsSync(join(HERE, "source", `${name}.py`))) found.add(`${name}.py`);
++  return [...found];
++}
++
++/** Checks the lowest point of a model in every clip of a clip file, which is
++ *  the model's own file for a creature. Returns errors. */
++export function floor(file, clips, hover = 0) {
++  const { json } = file, { names } = scene(json), errors = [];
++  const parts = json.nodes.flatMap((node, index) => (node.mesh === undefined ? [] : json.meshes[node.mesh].primitives.map((p) => {
++    const skin = json.skins?.[node.skin], point = read(file, p.attributes.POSITION);
++    return { index, point, skin, inverse: skin && read(file, skin.inverseBindMatrices).data, joint: skin && read(file, p.attributes.JOINTS_0).data, weight: skin && read(file, p.attributes.WEIGHTS_0).data };
++  })));
++  for (const a of clips.json.animations ?? []) {
++    const channels = a.channels.map((c) => ({ node: names.get(clips.json.nodes[c.target.node].name), path: c.target.path, step: a.samplers[c.sampler].interpolation === "STEP", time: read(clips, a.samplers[c.sampler].input).data, value: read(clips, a.samplers[c.sampler].output) }));
++    let low = Infinity;
++    for (const t of new Set(channels.flatMap((c) => [...c.time]))) {
++      const nodes = json.nodes.map((n) => ({ ...n }));
++      for (const { node, path, step, time, value: { data, n } } of channels) {
++        const i = Math.max(0, time.findLastIndex((k) => k <= t)), j = step ? i : Math.min(i + 1, time.length - 1);
++        const from = [...data.subarray(i * n, i * n + n)], to = [...data.subarray(j * n, j * n + n)];
++        const u = i === j ? 0 : Math.max(0, (t - time[i]) / (time[j] - time[i])), sign = path === "rotation" && dot(from, to) < 0 ? -1 : 1;
++        const v = from.map((x, k) => x * (1 - u) + to[k] * u * sign), size = path === "rotation" ? Math.hypot(...v) : 1;
++        nodes[node][path] = v.map((x) => x / size);
++      }
++      const { world } = scene({ ...json, nodes });
++      for (const { index, point, skin, inverse, joint, weight } of parts) {
++        const m = skin ? skin.joints.map((k, i) => multiply(world[k], inverse.subarray(i * 16, i * 16 + 16))) : [world[index]];
++        for (let i = 0; i < point.count; i++) {
++          const x = point.data[i * 3], y = point.data[i * 3 + 1], z = point.data[i * 3 + 2];
++          let up = 0;
++          for (let k = 0; k < (skin ? 4 : 1); k++) {
++            const w = skin ? weight[i * 4 + k] : 1, b = m[skin ? joint[i * 4 + k] : 0];
++            if (w) up += w * (b[1] * x + b[5] * y + b[9] * z + b[13]);
++          }
++          low = Math.min(low, up);
++        }
++      }
++    }
++    if (low < -FLOOR) errors.push(`clip ${a.name} goes ${(-low).toFixed(2)} below the floor`);
++    if (!(low < hover + FLOOR)) errors.push(`clip ${a.name} never comes closer to the floor than ${low.toFixed(2)}`);
++  }
++  return errors;
++}
++
+ const rest = (want, json, { world, names, parent }) =>
+   Object.fromEntries(want.filter((b) => names.has(b)).map((b) => [b, [...world[names.get(b)], b === want[0] ? null : json.nodes[parent.get(names.get(b))]?.name]]));
+ 
+@@ -118,6 +176,9 @@ export function check(buffer, id, { stale = true } = {}) {
+     bad(info.id === id, `id ${info.id} does not match the file name ${id}`);
+     bad(STATUS.includes(info.status), `unknown status ${info.status}`);
+     bad(SPEC.spaces[info.space], `unknown space ${info.space}`);
++    const place = CITY.includes(info.kind) || info.covers?.some((c) => c.startsWith("CITY_")) ? "city" : "ground";
++    bad(info.space === place, `space is ${info.space}, but this belongs in ${place}`);
++    for (const f of unlisted(info.sources ?? [])) bad(false, `built with ${f}, which USES does not list`);
+     if (stale) bad(info.digest === digest(info.sources), "stale: rebuild from the current source");
+     if (info.kind === "clips") return motion();
+     if (!bad(budget, `unknown kind ${info.kind}`)) return;
+@@ -126,6 +187,8 @@ export function check(buffer, id, { stale = true } = {}) {
+     bad(info.kind !== "pod" || FITS.includes(info.fits), `unknown mount kind ${info.fits}`);
+     for (const f of Object.values(info.slots ?? {})) bad(FITS.includes(f), `unknown mount kind ${f}`);
+     bad(info.covers?.length, "covers no game data entry");
++    bad(info.art === undefined || LOOKS.has(info.art), `the game has no look named ${info.art}`);
++    bad(info.hover === undefined || (info.kind === "alien" && Number.isFinite(info.hover) && info.hover > 0), "only an alien may hover, at a height above 0");
+     for (const s of info.hidden ?? []) bad(info.slots?.[s], `hidden mount ${s} is not in slots`);
+     bad(json.buffers.length === 1 && !json.buffers[0].uri, "must have exactly one embedded buffer");
+     for (const e of [...(json.extensionsUsed ?? []), ...(json.extensionsRequired ?? [])]) bad(SPEC.extensions.includes(e), `extension ${e} is not allowed`);
+@@ -154,7 +217,8 @@ export function check(buffer, id, { stale = true } = {}) {
+     const { world, names, parent } = scene(json);
+     bad(names.size === json.nodes.length, "node names must be unique");
+     for (const n of json.nodes) bad(n.name && !/[\s.[\]:/]/.test(n.name), `node name ${n.name} would be changed by three.js`);
+-    let drawn = 0, volume = 0, against = 0, faces = 0, low = Infinity;
++    let drawn = 0, volume = 0, against = 0, faces = 0;
++    const low = [Infinity, Infinity, Infinity], high = [-Infinity, -Infinity, -Infinity];
+     const edges = new Map(); // welded by position, so split corners still meet
+     const solid = []; // signed volume of each triangle
+     const meshes = new Map();
+@@ -171,11 +235,13 @@ export function check(buffer, id, { stale = true } = {}) {
+         const at = read(file, p.attributes.POSITION), index_ = read(file, p.indices).data;
+         drawn += index_.length / 3;
+         const point = Array.from({ length: at.count }, (_, i) => apply(m, at.data.subarray(i * 3, i * 3 + 3)));
+-        for (const q of point) low = Math.min(low, q[1]);
++        for (const q of point) for (let k = 0; k < 3; k++) { low[k] = Math.min(low[k], q[k]); high[k] = Math.max(high[k], q[k]); }
+         const normal = p.attributes.NORMAL !== undefined && read(file, p.attributes.NORMAL).data;
+         bad(normal, `${say}no normals`);
+         if (first) {
+           bad(at.data.every(Number.isFinite), `${say}position is not finite`);
++          // Written so that a length that is not a number also fails.
++          if (normal) bad(normal.every((_, i) => i % 3 || Math.abs(Math.hypot(normal[i], normal[i + 1], normal[i + 2]) - 1) < 0.01), `${say}normals must have length 1`);
+           bad(index_.every((i) => i < at.count), `${say}index out of range`);
+           bad(slots[p.material] === "glow" || p.attributes.TEXCOORD_0 !== undefined, `${say}no texture coordinates`);
+           if (p.attributes.TEXCOORD_0 !== undefined) bad(read(file, p.attributes.TEXCOORD_0).data.every((v) => v >= -1e-4 && v <= 1.0001), `${say}texture coordinates leave the atlas`);
+@@ -212,6 +278,8 @@ export function check(buffer, id, { stale = true } = {}) {
+     });
+     bad(drawn > 0, "no geometry");
+     bad(drawn <= budget.triangles, `${drawn} triangles, limit ${budget.triangles}`);
++    const long = Math.max(...minus(high, low)), [least, most] = SIZE[info.kind];
++    bad(long >= least && long <= most, `longest side is ${long.toFixed(1)} units, expected ${least} to ${most} for kind ${info.kind}`);
+     const torn = [...edges].filter(([, [f, b]]) => f + b === 2 && f !== b);
+     bad(torn.length === 0, `${torn.length} edges join faces that point opposite ways, near ${torn[0]?.[0].split("#")[0].split("|")[1].split(",").map((v) => (v / 1e4).toFixed(2)).join(" ")}`);
+     // Every closed part must enclose space. Triangles belong together when just
+@@ -245,7 +313,8 @@ export function check(buffer, id, { stale = true } = {}) {
+     }
+     for (const n of Object.keys(info.slots ?? {})) bad(/^slot_\d\d$/.test(n), `slot ${n} must be named slot_00`);
+     if (info.kind === "weapon" && at("grip") && at("muzzle")) bad(at("muzzle")[2] - at("grip")[2] > 1, "muzzle must lie ahead of the grip, along +Z");
+-    if (info.space === "ground" && ["agent", "alien"].includes(info.kind)) bad(low > -0.5 && low < 0.5, `lowest point is ${low.toFixed(2)}; feet belong at 0`);
++    const stands = ["agent", "alien"].includes(info.kind), hover = info.hover ?? 0;
++    if (stands) bad(Math.abs(low[1] - hover) < FLOOR, `lowest point is ${low[1].toFixed(2)}; feet belong at ${hover}`);
+ 
+     // Rig, parts and clips.
+     const clips = (json.animations ?? []).map((a) => a.name);
+@@ -258,8 +327,10 @@ export function check(buffer, id, { stale = true } = {}) {
+       for (const b of joints) bad(want.includes(b), `unexpected bone ${b}`);
+       for (const p of SPEC.parts) bad(json.nodes[names.get(p)]?.skin !== undefined || json.nodes[names.get(p)]?.children?.some((c) => json.nodes[c].skin !== undefined), `no skinned part ${p}`);
+       bad(!clips.length, `clips belong in ${SPEC.clipFiles[info.rig]}`);
++      if (info.kind === "agent") for (const [s, b] of Object.entries(GRIPS)) if (names.has(s)) bad(json.nodes[parent.get(names.get(s))]?.name === b, `${s} must hang from ${b}`);
+       if (at("hand_l") && at("hand_r")) bad(at("hand_l")[0] > 0 && at("hand_r")[0] < 0, "the left hand belongs at +X");
+     }
++    if (stands && !want) errors.push(...floor(file, file, hover));
+     info.triangles = drawn;
+     info.clips = clips;
+     info.rest = want && rest(want, json, scene(json));
+@@ -309,13 +380,18 @@ export function together(models) {
+ }
+ 
+ export function all(folder = join(HERE, "glb"), wanted = []) {
+-  const models = new Map(), errors = [];
++  const models = new Map(), sound = new Map(), errors = [];
+   for (const f of existsSync(folder) ? readdirSync(folder).filter((f) => f.endsWith(".glb")).sort() : []) {
+-    const id = f.slice(0, -4), r = check(readFileSync(join(folder, f)), id);
++    const id = f.slice(0, -4), buffer = readFileSync(join(folder, f)), r = check(buffer, id);
+     models.set(id, r.info);
++    if (!r.errors.length) sound.set(id, buffer);
+     errors.push(...r.errors.map((e) => `${id}: ${e}`));
+   }
+   for (const f of new Set([...models.values()].map((m) => SPEC.clipFiles[m?.rig]))) if (f && !models.has(f)) errors.push(`no clip file ${f}`);
++  for (const [id, buffer] of sound) {
++    const m = models.get(id), clips = m.kind !== "clips" && sound.get(SPEC.clipFiles[m.rig]);
++    if (clips) errors.push(...floor(parse(buffer), parse(clips)).map((e) => `${id}: ${e}`));
++  }
+   errors.push(...together(models));
+   for (const w of wanted) if (!models.has(w)) errors.push(`${w}: no such model`);
+   return { models, errors };
+diff --git a/tools/city-explorer/models/validate.test.mjs b/tools/city-explorer/models/validate.test.mjs
+index af2abb6768add2a1430522a1fcd485126b3651ed..9498ea3407c2b9c7378b9f981e1ba1e7be04b295 100644
+--- a/tools/city-explorer/models/validate.test.mjs
++++ b/tools/city-explorer/models/validate.test.mjs
+@@ -3,7 +3,7 @@
+ import assert from "node:assert/strict";
+ import { readFileSync } from "node:fs";
+ import test from "node:test";
+-import { all, check, pack, parse, read, together } from "./validate.mjs";
++import { all, check, floor, pack, parse, read, together } from "./validate.mjs";
+ 
+ const file = (id) => readFileSync(new URL(`glb/${id}.glb`, import.meta.url));
+ const broken = (id, change, name = id) => {
+@@ -14,6 +14,11 @@ const broken = (id, change, name = id) => {
+ };
+ const info = (json) => json.scenes[0].extras.openapoc;
+ const node = (json, name) => json.nodes.find((n) => n.name === name);
++/** Rewrite every number of a float accessor. */
++const rewrite = (json, bin, index, change) => {
++  const a = json.accessors[index], v = json.bufferViews[a.bufferView], n = { VEC3: 3, VEC4: 4 }[a.type];
++  for (let i = 0; i < a.count * n; i++) { const at = (v.byteOffset ?? 0) + (a.byteOffset ?? 0) + i * 4; bin.writeFloatLE(change(bin.readFloatLE(at), i % n), at); }
++};
+ 
+ test("every committed model is valid and current", () => {
+   const { models, errors } = all();
+@@ -65,6 +70,16 @@ const cases = [
+   ["a scaled socket", "lancer-7000", (j) => { node(j, "mount").scale = [2, 2, 2]; }, /socket mount is scaled/],
+   ["a mirrored socket", "lancer-7000", (j) => { node(j, "mount").scale = [-1, 1, 1]; }, /socket mount is scaled or mirrored/],
+   ["a socket with a mesh", "lancer-7000", (j) => { node(j, "mount").mesh = 0; }, /socket mount has a mesh/],
++  ["a grip on the wrong bone", "megapol", (j) => { const g = j.nodes.indexOf(node(j, "grip_r")), hand = node(j, "hand_r"); hand.children = hand.children.filter((c) => c !== g); (node(j, "forearm_r").children ??= []).push(g); }, /grip_r must hang from hand_r/],
++  ["a craft on the ground", "valkyrie-interceptor", (j) => { info(j).space = "ground"; }, /space is ground, but this belongs in city/],
++  ["an agent in the city", "megapol", (j) => { info(j).space = "city"; }, /space is city, but this belongs in ground/],
++  ["the city creature on the ground", "overspawn", (j) => { info(j).space = "ground"; }, /space is ground, but this belongs in city/],
++  ["a creature that sinks in a clip", "queenspawn", (j) => { node(j, "rig").translation = [0, -3, 0]; }, /clip idle goes 2\.\d\d below the floor/],
++  ["a creature that floats in a clip", "queenspawn", (j) => { node(j, "rig").translation = [0, 3, 0]; }, /clip idle never comes closer to the floor than 3\.\d\d/],
++  ["a hovering alien that lies on the floor", "queenspawn", (j) => { info(j).hover = 3; }, /feet belong at 3/],
++  ["a hovering agent", "megapol", (j) => { info(j).hover = 3; }, /only an alien may hover/],
++  ["a shared source that USES leaves out", "megapol", (j) => { info(j).sources = info(j).sources.filter((f) => f !== "humanoid_parts.py"); }, /built with humanoid_parts\.py, which USES does not list/],
++  ["a look the game does not have", "megapol", (j) => { info(j).art = "gnag2"; }, /no look named gnag2/],
+   ["repeated node names", "lancer-7000", (j) => { node(j, "muzzle").name = "mount"; }, /must be unique/],
+   ["a space in a node name", "sd-turbo", (j) => { node(j, "flame").name = "the flame"; }, /would be changed/],
+   ["another model's material", "lancer-7000", (j) => { j.materials[0].name = "megapol.plate"; }, /must be named <model>/],
+@@ -80,6 +95,24 @@ const cases = [
+ ];
+ for (const [title, id, change, expected, name] of cases) test(`rejects ${title}`, () => assert.match(broken(id, change, name), expected));
+ 
++const positions = (j) => new Set(j.meshes.flatMap((m) => m.primitives.map((p) => p.attributes.POSITION)));
++for (const [title, by, expected] of [["small", 0.1, /longest side is 0\.6 units, expected 1 to 19/], ["large", 4, /longest side is 23\.6 units, expected 1 to 19/]])
++  test(`rejects a model that is far too ${title}`, () => assert.match(broken("lancer-7000", (j, b) => { for (const i of positions(j)) rewrite(j, b, i, (v) => v * by); }), expected));
++for (const value of [0, NaN, 2]) test(`rejects normals of ${value}`, () =>
++  assert.match(broken("lancer-7000", (j, b) => rewrite(j, b, j.meshes[0].primitives[0].attributes.NORMAL, () => value)), /normals must have length 1/));
++test("rejects a shared clip that puts a suit through the floor", () => {
++  const clips = parse(file("humanoid-clips")), kneel = clips.json.animations.find((a) => a.name === "kneel");
++  clips.bin = Buffer.from(clips.bin);
++  const hips = kneel.channels.find((c) => c.target.path === "translation" && clips.json.nodes[c.target.node].name === "hips");
++  rewrite(clips.json, clips.bin, kneel.samplers[hips.sampler].output, (v, axis) => (axis === 1 ? v - 10 : v));
++  assert.match(floor(parse(file("megapol")), clips).join("\n"), /clip kneel goes (9|1[01])\.\d\d below the floor/);
++});
++test("a hovering alien may declare its height", () =>
++  assert.equal(broken("queenspawn", (j) => { node(j, "rig").translation = [0, 3, 0]; info(j).hover = 3; }), ""));
++test("art may name a stage or a whole suit", () => {
++  for (const art of ["mwegg2", "chrys1", "xcom2", "gang2", "over"]) assert.equal(broken("megapol", (j) => { info(j).art = art; }), "", art);
++});
++
+ const rewind = (j, bin, count) => {
+   // Swap two corners of the first triangles of the first mesh.
+   const p = j.meshes[node(j, "alien-scout").mesh].primitives[0], a = j.accessors[p.indices], v = j.bufferViews[a.bufferView];
