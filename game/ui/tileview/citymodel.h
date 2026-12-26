@@ -37,6 +37,20 @@ struct Sheet
 		return {x + clamp(u, 1., w - 2.), y + clamp(v, 1., h - 2.)};
 	}
 };
+// What a sheet was painted from, which tells its material: a CITY picture, one of these, or else
+// a plain ink. See tools/city-explorer/citysurfaces.mjs.
+enum Picture
+{
+	NoPicture = -1,
+	Street = 1024,
+	Plants,
+	Roof
+};
+struct Print
+{
+	Sheet sheet;
+	int picture = NoPicture, plain = 0;
+};
 // Flat materials refer to palette indices. Projected materials are evaluated once at build time.
 struct Paint
 {
@@ -118,7 +132,8 @@ struct Scene
 	// The lava currents of the Alien Dimension as hexadecimal digits, see alien/flow.mjs.
 	std::string flow;
 	std::vector<uint16_t> sun;
-	std::vector<int> decks; // The paved cells of the Space Port's lot.
+	std::vector<Print> prints; // the sheets beside the tiles' own pictures
+	std::vector<int> decks;    // The paved cells of the Space Port's lot.
 	double detailHeight(Point base, Point delta) const;
 	void skyline(const CityMesh &mesh);
 };

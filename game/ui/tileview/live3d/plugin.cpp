@@ -124,6 +124,7 @@ void pave(CityMesh &mesh, std::vector<int> &owner)
 					    c == 22 || c == 24 ? c + 1 : c;
 				}
 			const City3D::Sheet sheet{left, top, width, height};
+			mesh.scene.prints.push_back({sheet, t});
 			floor = mksp<City3D::Model>();
 			City3D::Quad quad{
 			    {Point{-16, -16, 16.04}, {16, -16, 16.04}, {16, 16, 16.04}, {-16, 16, 16.04}},

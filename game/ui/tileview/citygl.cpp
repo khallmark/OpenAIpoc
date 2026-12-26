@@ -828,6 +828,10 @@ struct CityGL::State : ExplorerGL
 			changed = true;
 			glActiveTexture(GL_TEXTURE0);
 			ink(next, y, rows);
+#ifdef CITY_DEPTH
+			glActiveTexture(GL_TEXTURE0 + numbersUnit);
+			name(next, y, rows);
+#endif
 			// The relief looks up to four texels around each.
 			const int top = std::max(0, y - 4), bottom = std::min(atlasHeight, y + rows + 4);
 			glActiveTexture(GL_TEXTURE5);
@@ -1941,6 +1945,10 @@ void main(){
 	}
 
 	bool compact = false;
+	bool evenInk = false; // whether ink() last painted for dynamic light
+#ifdef CITY_DEPTH
+	static constexpr int numbersUnit = 16; // the first sixteen are taken
+#endif
 	bool init(const CityMesh &mesh, bool compact)
 	{
 		this->compact = compact;
@@ -1979,6 +1987,16 @@ void main(){
 		glUniform1i(uniform("toronto"), 14);
 		glUniform1i(uniform("ruinDepth"), 15);
 		glUniform1i(uniform("dryness"), 3);
+		// The red lamps of a landing pad stay on. The city is only drawn again when it changes.
+		glUniform1f(uniform("lampOn"), 1);
+		if (!alien)
+		{
+			glUniform1i(uniform("surfaceNumbers"), numbersUnit);
+			texture(numbersUnit, GL_TEXTURE_2D, GL_NEAREST);
+			glTexStorage2D(GL_TEXTURE_2D, 1, GL_R8UI, atlasWidth, atlasHeight);
+			name(mesh, 0, atlasHeight);
+			glActiveTexture(GL_TEXTURE0);
+		}
 		for (auto p : {nearest, fallen, solid})
 		{
 			glUseProgram(p);
@@ -2045,6 +2063,58 @@ void main(){
 		return glGetError() == GL_NO_ERROR;
 	}
 
+#ifdef CITY_DEPTH
+	// Rows of the atlas's material numbers, for surfaceNumbers in renderer.js.
+	static void name(const CityMesh &mesh, int top, int rows)
+	{
+		using Inks = std::array<uint8_t, 256>;
+		static const auto pictures = []
+		{
+			std::vector<Inks> all(Roof + 1);
+			for (const auto &run : citySurfaces)
+				std::fill(&all[run.picture][run.first], &all[run.picture][run.last] + 1,
+				          run.number);
+			return all;
+		}();
+		static const auto inks = []
+		{
+			Inks all;
+			for (size_t i = 0; i < all.size(); i++)
+				all[i] = cityInks[i] & 63;
+			return all;
+		}();
+		const auto &atlas = mesh.scene.atlas;
+		std::vector<uint8_t> data(size_t(rows) * atlasWidth);
+		for (int y = top; y < top + rows; y++)
+			for (int x = 0; x < atlasWidth; x++)
+			{
+				const auto &from = y < 1920 && x < 32 * 80 ? pictures[y / 64 * 32 + x / 80]
+				                   : y >= 1920 && y < 2176 ? pictures[Roof]
+				                                           : inks;
+				const size_t i = size_t(y) * atlasWidth + x;
+				data[i - size_t(top) * atlasWidth] = from[atlas[i]];
+			}
+		// Far away the shader reads whole blocks of texels. Let those reach past the edge.
+		constexpr int margin = 4;
+		for (const auto &[sheet, picture, plain] : mesh.scene.prints)
+			for (int y = std::max(top, sheet.y - margin);
+			     y < std::min(top + rows, sheet.y + sheet.h + margin); y++)
+				for (int x = sheet.x - margin; x < std::min(atlasWidth, sheet.x + sheet.w + margin);
+				     x++)
+				{
+					const int c =
+					    atlas[size_t(clamp(y, sheet.y, sheet.y + sheet.h - 1)) * atlasWidth +
+					          clamp(x, sheet.x, sheet.x + sheet.w - 1)];
+					data[size_t(y - top) * atlasWidth + x] = picture != NoPicture
+					                                             ? pictures[picture][c]
+					                                         : plain ? cityInks[plain]
+					                                                 : inks[c];
+				}
+		glTexSubImage2D(GL_TEXTURE_2D, 0, 0, top, atlasWidth, rows, GL_RED_INTEGER,
+		                GL_UNSIGNED_BYTE, data.data());
+	}
+#endif
+
 	// Colour rows of the atlas.
 	void ink(const CityMesh &mesh, int top, int rows)
 	{
@@ -2055,6 +2125,16 @@ void main(){
 		const auto from = mesh.scene.atlas.begin() + size_t(top) * atlasWidth;
 		for (size_t i = 0; i < data.size(); i++)
 			data[i] = indexed[from[i]];
+#ifdef CITY_DEPTH
+		// In dynamic light glass, gold and chrome make their own highlights, so lay their ink
+		// without the pattern that stands for one.
+		for (const auto &[sheet, picture, plain] : mesh.scene.prints)
+			if (evenInk && plain && cityInks[plain] > 127)
+				for (int y = std::max(top, sheet.y); y < std::min(top + rows, sheet.y + sheet.h);
+				     y++)
+					std::fill_n(data.begin() + size_t(y - top) * atlasWidth + sheet.x, sheet.w,
+					            indexed[plain]);
+#endif
 		// Raw projection distinguishes original sprite pixels from filled gaps.
 		for (size_t t = 0; t < mesh.tiles.size(); t++)
 			for (int y = 0; y < 49; y++)
@@ -2071,7 +2151,7 @@ void main(){
 	}
 
 	// Whether the picture changed.
-	bool paint(const CityMesh &mesh, const std::vector<Colour> &palette, bool dusk)
+	bool paint(const CityMesh &mesh, const std::vector<Colour> &palette, bool dusk, bool lit)
 	{
 		if (!mesh.scene.swatches.empty())
 		{
@@ -2091,12 +2171,13 @@ void main(){
 			glGenerateMipmap(GL_TEXTURE_2D);
 			return true;
 		}
-		if (colours == palette)
+		if (colours == palette && evenInk == lit)
 			return false;
 		if (colours.empty())
 			glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, atlasWidth, atlasHeight, 0, GL_RGBA,
 			             GL_UNSIGNED_BYTE, nullptr);
 		colours = palette;
+		evenInk = lit;
 		ink(mesh, 0, atlasHeight);
 		glGenerateMipmap(GL_TEXTURE_2D);
 		return true;
@@ -2160,11 +2241,11 @@ bool CityGL::render(const CityMesh &mesh, const CityCamera &camera, Vec2<int> si
 	if (light && !s.beginLit(size))
 		return false;
 #ifdef CITY_DEPTH
-	const bool painted = s.paint(mesh, palette, dusk);
+	const bool painted = s.paint(mesh, palette, dusk, light);
 	const bool same = s.seen(camera, size, focus, light, dusk) && !painted && !pierced && !raised &&
 	                  !(s.alien && light);
 #else
-	s.paint(mesh, palette, dusk);
+	s.paint(mesh, palette, dusk, light);
 #endif
 	auto window = flight ? flight->window : size;
 	bool moving = flight && flight->moving;
