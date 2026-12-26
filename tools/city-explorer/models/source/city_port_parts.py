@@ -199,9 +199,9 @@ def dish(tile, s):
     return m
 
 
-# The light on the lining of a shaft, all round from +X.
-LINING = (19, 18, 17, 16, 16, 16, 16, 17, 18, 19, 20, 21, 21, 20, 19, 19,
-          19, 18, 17, 16, 16, 16, 16, 17, 18, 19, 20, 21, 21, 20, 19, 19)
+# The light on the lining of a shaft, all round from +X. The sprite shows the rear half, dark on the left.
+LINING = (20, 19, 18, 17, 17, 18, 19, 20, 21, 22, 23, 24,
+          25, 25, 25, 25, 24, 23, 22, 21, 20, 19, 18, 17, 17, 18, 19, 19, 20, 21, 21, 21)
 
 
 def shaft():
@@ -219,6 +219,11 @@ def shaft():
         m.quad(rim(i, 15.9, 16), rim(i + 1, 15.9, 16), rim(i + 1, 15.9, 0), rim(i, 15.9, 0), ink)
         m.quad(lip(i, 16), lip(i + 1, 16), rim(i + 1, 15.9, 16), rim(i, 15.9, 16), 23)
         m.quad((0, 0, .1), rim(i, 15.9, .1), rim(i + 1, 15.9, .1), rim(i + 1, 15.9, .1), 21)
+    # Green guide lights around the rim.
+    for i in range(24):
+        a = i * pi / 12
+        x, y, u, v = 15.6 * cos(a), 15.6 * sin(a), .6 * sin(a), -.6 * cos(a)
+        m.quad((x - u, y - v, 14.8), (x + u, y + v, 14.8), (x + u, y + v, 15.9), (x - u, y - v, 15.9), 12)
     return m
 
 
