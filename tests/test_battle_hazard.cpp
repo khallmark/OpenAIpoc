@@ -664,6 +664,35 @@ static bool test_how_far_units_throw()
 	return true;
 }
 
+// TACP 0x5BAD8: whoever stands in front of the target is in the way of a shot at it
+static bool test_who_blocks_a_shot()
+{
+	auto &state = *g_state;
+	auto battle = makeRoom(state, 20);
+	auto place = [&](int x, StateRef<Organisation> owner)
+	{
+		auto unit = addUnit(state, *battle);
+		unit->owner = owner;
+		unit->facing = {1, 0};
+		unit->setPosition(state, {x + 0.5f, 5.5f, 1.0f});
+		unit->body_animation_ticks_total = 1;
+		return unit;
+	};
+	const StateRef<Organisation> player = state.getPlayer(), aliens = state.getAliens();
+	auto shooter = place(2, player);
+	auto target = place(10, aliens);
+	TEST_CHECK(shooter->hasLineToUnit(target), "nobody is in the way");
+	for (const auto &owner : {player, aliens})
+	{
+		auto other = place(6, owner);
+		TEST_CHECK(!shooter->hasLineToUnit(target), "{0} is not in the way", owner.id);
+		TEST_CHECK(shooter->hasLineToUnit(target, true), "{0} blocks sight", owner.id);
+		TEST_CHECK(shooter->hasLineToUnit(other), "cannot shoot the one in front");
+		other->setPosition(state, {6.5f, 9.5f, 1.0f});
+	}
+	return true;
+}
+
 static bool test_fire_scheduler_state_machine()
 {
 	unsigned accumulatedTicks = 0;
@@ -771,6 +800,7 @@ int main(int argc, char **argv)
 	// Units look for their shadow when they are put on a map
 	g_state->battle_unit_image_packs["BATTLEUNITIMAGEPACK_shadow"] = mksp<BattleUnitImagePack>();
 	const int rc = runTestSuite({
+	    {"who_blocks_a_shot", test_who_blocks_a_shot},
 	    {"tick_derived_constants", test_tick_derived_constants},
 	    {"fire_hazard_item_resist", test_fire_hazard_item_resist},
 	    {"fire_overlay_terrain_threshold", test_fire_overlay_terrain_threshold},
