@@ -1,16 +1,26 @@
 # Alien Dimension models: how to pick this up
 
-## Now (26 December, 14:35 UTC). This section wins over anything below.
+## Now (26 December, 14:45 UTC). This section wins over anything below.
 
 - **#584** waits for its last build, then for merge thread T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff.
-- **Last PR for the intact city:** `alien-city/follow-up` at bb9114a75, on top of #584, with the Food pod, the Farm's eyes
-  and the gate foot baked in. All 36 viewer tests pass. The eyes and the Food pod passed their checks. Checker
-  T-01a2b211-4308-7616-af69-81c6f1d86f45 still owes its verdict on the gate foot (d61ad704d).
-  When #584 is on develop, cherry-pick the commits after 06589059 onto a new branch from develop, check that a bake still gives
-  sha256 663a208d..., fill in GATEFLIGHT in `pr5.md` beside this file, and open the PR with that text.
-- **Damaged buildings in native live 3D:** T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a replaces their original sprites with GLB
-  paint on `alien-city/damage`. Hit shapes must not change. T-01a2b1f3-0b93-708f-a4a6-bb093ff3f1f3 checks it. #516 moves the
-  same files but is a draft, so this goes first unless T-01a2b1ad-950d-7618-9d10-e1ac71af8a40 objects.
+- **Follow-up PR, once #584 is on develop.** Do not let the gate hold it. Cherry-pick the commits after 06589059 from ONE of
+  these onto a new branch from develop. Do not force-push. Bake again and compare the sha256 of the unpacked scene.
+  - Gate foot passed: `alien-city/follow-up` (bb9114a75), text `pr5.md` with GATEFLIGHT filled in, sha256 663a208d...
+  - Not settled or failed: `alien-city/follow-up-no-gate` (19d9aae52), text `pr5-no-gate.md`, sha256 64062507...
+    Its viewer tests were still running when this was written.
+  The open question: checker T-01a2b211-4308-7616-af69-81c6f1d86f45 found 14 newly blocked legs for hull 5 at d61ad704d; the
+  author found none outside the sealed heads. The Food pod and the Farm's eyes have passed.
+- **Damaged buildings in native live 3D:** branch `alien-city/damage`, by T-01a2b1f3-8e3f-70c7-9d7c-e9d3c8f7c91a. It replaces the
+  original sprites on cut surfaces with GLB paint. Its state, plan and native test steps are in `alien/source/cuts.md` there.
+  - **State:** 48364a8e holds only that plan. No paint is replaced yet.
+  - **Left:** `cuts.glb` and its Blender script; painting faces from `CityMesh::expose()` with it instead of `unroll()`'s sprites;
+    a check by T-01a2b1f3-0b93-708f-a4a6-bb093ff3f1f3; bake last; PR.
+  - **Test:** in the native game with live 3D, break parts of a building, a tube, rock and a plant. No original sprite may show,
+    whole, damaged or falling. Hit shapes, falls, the intact city, the human city and Classic must not change.
+  - **Order:** the fix by T-01a2b1d9-e0ea-73d2-bc3d-0303b6ba47fb for city buildings that vanish instead of falling, where
+    `tileplugin.cpp` collects falling pieces, lands first. Then update this branch and check that damaged alien buildings
+    still fall in 3D. #590 (draft) only adds a copy of the renderer under `mods/live3d`.
+- **No orb may run `sudo`.** Kevin's permission guard stops the thread until he answers in person.
 
 Working branch, never merge it. Brief, limits and owners:
 https://ampcode.com/artifacts/alien-dimension-modeling-brief-d72c0064-0bdb-4a5d-ad60-76e872ef4984
