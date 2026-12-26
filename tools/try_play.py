@@ -16,6 +16,11 @@ if PKG:
     if app.exists():
         game = REPO_DATA / 'Play in 3D.command' if mode == 'live3d' else app / 'MacOS/OpenApoc'; REPO_DATA = app / 'Resources'
     if sys.platform == 'win32': game = REPO_DATA / 'OpenApoc.exe'
+    if sys.platform == 'win32':
+        import socket
+        def free_port(start):  # The original asks lsof.
+            with socket.socket() as s: s.bind(('127.0.0.1', 0)); return s.getsockname()[1]
+        p.free_port = free_port
     p.GameProcess.snapshot_binary = lambda self: game
     if mode == 'live3d' and sys.platform != 'win32':  # The start script already passes this option, and the game takes it only once.
         import types; popen = p.subprocess.Popen
