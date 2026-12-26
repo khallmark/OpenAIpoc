@@ -31,7 +31,7 @@ def click(cid,st=None,*a,**k):
                     while d.h.send('action aequip_unequip '+item[3:]).startswith('OK'): pass
                 r=[d.h.send('action aequip_equip AEQUIPMENTTYPE_'+n) for n in ['MARSEC_HEAVY_LAUNCHER']+['HEAVY_LAUNCHER_HE_MISSILE']*4]
                 print('launcher',r); continue
-            r=[d.h.send('action aequip_equip AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE') for _ in range(2)]
+            r=[d.h.send('action aequip_equip AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE') for _ in range(int(os.environ.get('CHARGES','2')))]
         print('HE',r)
     return real(cid,st,*a,**k)
 d.click_id=click
