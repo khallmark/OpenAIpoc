@@ -65,7 +65,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
-| softer | `TD8+TD9` (`BD18`); `T10`; `F6` reset | 3.2 |
+| softer | `T10`; `F6` reset | 3.2 |
 | neutral or mixed | `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
 
 Findings that match, or are low-impact with no action, are in `evidence/findings-summary.md` (193 rows).
@@ -128,16 +128,13 @@ All of this group has landed.
 
 ### 3.2 Softer group: the engine is easier than the original
 
-Land these after the re-baseline; each makes the game harder. Order: the roster bundle, then the rest in any order.
+Land these after the re-baseline; each makes the game harder. They can land in any order.
 
 #### `TD8+TD9` (with `BD04`, `TD10`) - base-defence roster, station slots, turrets
 
 - **Original.** Defenders are the people at the base plus agents in craft docked there. The budget is 36 minus 4 per finished Security Station, at most 12 off; over budget, each of the four staff classes is cut by the same factor. Each station adds 4 turrets, with no cap of three stations. The turret is unit record 5: health 500, armour 35, scaled to 580 and 57; the plain station carries a Megapol Plasma Gun, the advanced one a Disruptor Gun. [EXE `FUN_000ac7d0`, TACP `FUN_00024110`; resolved-facts 6.4]
-- **Engine.** The roster matches (AI-1731): `Base::getDefenders` finds the people, `BattleMap::createBattle` applies the station places and the cut, and the same list decides whether an attacked base is empty. Test: `defenders_are_whoever_is_there` in `tests/test_base_die.cpp`. Turrets are still two patch types with armour 0 and invented guns; scaling gives them health 580. They belong to X-COM, so that scaling helps the player. [ENGINE `battlemap.cpp`; `data/common_patch/gamestate/agent_types.xml`, `agent_equipment.xml`]
-- **Change.** Give the turret types armour 35 and the two original weapons. Read trap 4.1 first. A station has three numbers: facility type `0x17`/`0x18` in the binary, map sector file "23"/"24", and `FacilityType::sector` 38/39 in the engine; the code tests the last.
-- **Test first.** `turret_record` (a turret created through `createBattle` at difficulty 4 has health 580 and armour 57).
-- **Play.** 01 and 03 size the garrison by soldiers fielded after this cut.
-- **Risk.** Turret shot counts, and turrets when the 60 unit slots run out, are [UNBOUND] (section 6).
+- **Engine.** Matches. `Base::getDefenders` finds the people, `BattleMap::createBattle` applies the station places and the cut, and the same list decides whether an attacked base is empty. Turrets are two patch types with armour 35 and the original guns. A station has three numbers: facility type `0x17`/`0x18` in the binary, map sector file "23"/"24", and `FacilityType::sector` 38/39 in the engine; the code tests the last. Tests: `defenders_are_whoever_is_there`, `base_turrets_carry_real_guns`. [ENGINE `battlemap.cpp`; `data/common_patch/gamestate/agent_types.xml`, `agent_equipment.xml`]
+- **Risk.** Turrets when the 60 unit slots run out are [UNBOUND] (section 6).
 
 #### `RR-12+RR-13` - which UFO recoveries unlock research
 
@@ -213,7 +210,7 @@ Ordered by what the answer would change. "Blocks" is the fix that waits for it.
 | 2 | Incursion double drain | 3.5 or 7 incursions a week; first UFO at 22:00 or 17:00 | `F6` reset | Time the first incursion in the original under DOSBox at normal speed |
 | 4 | Which damage types wear armour | Whether fire and stun gas wear it | none | The per-type branches before `0x5F9E1` |
 | 6 | Share of Raid and Storm triggers that fall on a base | How often bases are raided | none | Owner remap at VA `0x1017C` |
-| 7 | Turret shot counts; turrets when the 60 unit slots run out | Value of a station beyond the third | turret weapons | `FUN_00059f54` slot argument |
+| 7 | Turrets when the 60 unit slots run out | Value of a station beyond the third | turret weapons | `FUN_0001f830` slot search |
 | 8 | Success flag on a retreat; which base receives re-homed people | Whether a retreat after the fight unlocks research | `RR-13` edge, `BD14a` choice | TACP `FUN_000aff9c`; `FUN_000b3270` |
 | 9 | Loot recovery and cargo capacity | Whether a raid craft needs a Cargo Module in the original (the engine discards loot without one) | none | TACP `FUN_00011A90`, `FUN_00014008` |
 | 11 | Smaller: objective-tile damage; battle kind 4 and its lasting -60 (`FUN_000ac348`); guard composition tables; accuracy direction; alien tier handicap; attack-incursion targets; battle-map size by unit count; whether days in the alien dimension advance the calendar | Minor | none | The register's "Validator RE leads" |
