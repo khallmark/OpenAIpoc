@@ -4614,24 +4614,14 @@ void BattleUnit::processExperience(GameState &state)
 		int gain = std::min(experience.reactionHits / agent->current_stats.reactions, 5);
 		agent->current_stats.reactions = std::min(100, agent->current_stats.reactions + gain);
 	}
-	int displayStamina = agent->current_stats.getDisplayStaminaValue();
-	int staminaXP = experience.staminaSpent / 20;
-	if (staminaXP > 0 && displayStamina > 0)
+	// TACP.EXE file 0x10EA18 counts stamina in tens. Half of the stamina gained goes to speed.
+	const int stamina = agent->current_stats.stamina / 10;
+	if (stamina > 0)
 	{
-		int rawGain = staminaXP / displayStamina;
-		if (rawGain > 0)
-		{
-			if (agent->current_stats.speed < 100)
-			{
-				agent->current_stats.speed =
-				    std::min(100, agent->current_stats.speed + std::min(rawGain, 5));
-			}
-			if (agent->current_stats.stamina < 2000)
-			{
-				agent->current_stats.stamina =
-				    std::min(2000, agent->current_stats.stamina + rawGain * 10);
-			}
-		}
+		const int gain = experience.staminaSpent / 10 / stamina;
+		agent->current_stats.stamina = std::min(2000, agent->current_stats.stamina + gain * 10);
+		agent->current_stats.speed =
+		    std::min(100, agent->current_stats.speed + std::min(gain / 2, 5));
 	}
 	if (experience.killScore > 0)
 	{
@@ -4642,15 +4632,10 @@ void BattleUnit::processExperience(GameState &state)
 			agent->current_stats.health += healthGain;
 			agent->modified_stats.health += healthGain;
 		}
-		if (agent->current_stats.bravery < 100)
+		const int bravery = agent->current_stats.bravery / 10;
+		if (bravery > 0 && bravery < 10 && experience.killScore / bravery > 5)
 		{
-			bool gain = agent->current_stats.bravery <= 0
-			                ? true
-			                : experience.killScore * 2 > agent->current_stats.bravery;
-			if (gain)
-			{
-				agent->current_stats.bravery = std::min(100, agent->current_stats.bravery + 10);
-			}
+			agent->current_stats.bravery += 10;
 		}
 	}
 	agent->updateModifiedStats();

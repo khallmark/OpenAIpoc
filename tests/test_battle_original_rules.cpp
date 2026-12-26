@@ -428,6 +428,47 @@ static bool test_only_a_won_recovery_unlocks()
 	return true;
 }
 
+// TACP.EXE file 0x10EA18: speed gains half of what stamina does, up to 5, and bravery needs kills
+// worth six times its tens
+static bool test_battle_experience()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::UfoRecovery);
+	auto unit = makeUnit(state, battle, state.getPlayer(), {&state, "AGENTTYPE_X-COM_AGENT_HUMAN"});
+	auto &stats = unit->agent->current_stats;
+	const auto speedGain = [&](int staminaSpent)
+	{
+		stats.stamina = 500;
+		stats.speed = 50;
+		unit->experience.staminaSpent = staminaSpent;
+		unit->processExperience(state);
+		TEST_CHECK(stats.stamina == 500 + staminaSpent / 500 * 10, "{0} spent: stamina {1}",
+		           staminaSpent, stats.stamina);
+		return stats.speed - 50;
+	};
+	const std::vector<std::pair<int, int>> speeds = {{499, 0},  {500, 0},  {1000, 1}, {1500, 1},
+	                                                 {2000, 2}, {5000, 5}, {9000, 5}};
+	for (const auto &[spent, gain] : speeds)
+	{
+		const int got = speedGain(spent);
+		TEST_CHECK(got == gain, "{0} stamina spent gives {1} speed, not {2}", spent, got, gain);
+	}
+	unit->experience.staminaSpent = 0;
+	const auto braveryAfter = [&](int bravery, int killScore)
+	{
+		stats.bravery = bravery;
+		unit->experience.killScore = killScore;
+		unit->processExperience(state);
+		return stats.bravery;
+	};
+	TEST_CHECK(braveryAfter(30, 17) == 30, "kills worth 17 raise bravery 30");
+	TEST_CHECK(braveryAfter(30, 18) == 40, "kills worth 18 do not raise bravery 30");
+	TEST_CHECK(braveryAfter(100, 90) == 100, "bravery passes 100");
+	TEST_CHECK(braveryAfter(0, 90) == 0, "a unit without bravery finds some");
+	state.current_battle = nullptr;
+	return true;
+}
+
 // UFO2P.EXE file 0x11484C: only the craft sent to a crash carries loot away, but any craft docked
 // at a mission building does
 static bool test_only_the_craft_sent_salvages_a_ufo()
@@ -1334,6 +1375,7 @@ int main(int argc, char **argv)
 	    {"gate_victory_requires_last_generator", test_gate_victory_requires_last_generator},
 	    {"spawn_objectives_can_recover", test_spawn_objectives_can_recover},
 	    {"stunned_objective_unit_is_neutralised", test_stunned_objective_unit_is_neutralised},
+	    {"battle_experience", test_battle_experience},
 	    {"only_a_won_recovery_unlocks", test_only_a_won_recovery_unlocks},
 	    {"only_the_craft_sent_salvages_a_ufo", test_only_the_craft_sent_salvages_a_ufo},
 	    {"building_battle_aliens_do_not_return", test_building_battle_aliens_do_not_return},
