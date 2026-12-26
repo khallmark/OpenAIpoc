@@ -170,6 +170,20 @@ class FrameworkPrivate
 	}
 };
 
+// This save carries the same hazard as the one in shutdownFramework():
+// applyAppBundlePathDefaults() has already pointed Data and ModPath inside the .app, and an app
+// bundle's absolute path changes on every reinstall - on iOS the container UUID changes outright.
+// Recording them here would leave the next launch reading a bundle that no longer exists, which is
+// exactly what happened the first time this ran on a simulator. Strip them, write, then re-derive
+// for this session, which applyAppBundlePathDefaults() does only when they are the relative
+// defaults.
+static void saveConfigWhileRunning(const UString &programName)
+{
+	revertBundleInternalPathsForSave();
+	config().save();
+	applyAppBundlePathDefaults(programName);
+}
+
 Framework::Framework(const UString programName, bool createWindow)
     : p(new FrameworkPrivate), programName(programName), createWindow(createWindow)
 {
@@ -238,16 +252,7 @@ Framework::Framework(const UString programName, bool createWindow)
 		if (!picked.empty() && cdPathLooksValid(picked))
 		{
 			Options::cdPathOption.set(picked);
-			// This save carries the same hazard as the one in shutdownFramework():
-			// applyAppBundlePathDefaults() has already pointed Data and ModPath inside the
-			// .app, and an app bundle's absolute path changes on every reinstall - on iOS the
-			// container UUID changes outright. Recording them here would leave the next launch
-			// reading a bundle that no longer exists, which is exactly what happened the first
-			// time this ran on a simulator. Strip them, write, then re-derive for this session,
-			// which applyAppBundlePathDefaults() does only when they are the relative defaults.
-			revertBundleInternalPathsForSave();
-			config().save();
-			applyAppBundlePathDefaults(programName);
+			saveConfigWhileRunning(programName);
 		}
 	}
 	LogInfo("Loading config\n");
@@ -801,18 +806,38 @@ void Framework::pushEvent(up<Event> e)
 
 void Framework::pushEvent(Event *e) { this->pushEvent(up<Event>(e)); }
 
+void Framework::enterBackground()
+{
+	const auto start = std::chrono::steady_clock::now();
+	p->ProgramStages.enterBackground();
+	if (config().getBool("Config.Save"))
+	{
+		saveConfigWhileRunning(programName);
+	}
+	// iOS ends an app that takes more than about five seconds here.
+	LogInfo("Ready for the background after {0} ms",
+	        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() -
+	                                                              start)
+	            .count());
+}
+
 namespace
 {
 // SDL calls event watchers synchronously as it queues each event -- including from inside the
 // modal loop macOS runs while a window edge is dragged, when nothing else of ours runs. Redraw on
-// the size changes it reports there, so the picture follows the drag.
-int SDLCALL liveResizeWatch(void *userdata, SDL_Event *event)
+// the size changes it reports there, so the picture follows the drag. iOS likewise suspends the
+// app as soon as the watchers return, before the event would be read from the queue.
+int SDLCALL immediateEventWatch(void *userdata, SDL_Event *event)
 {
 	if (event->type == SDL_WINDOWEVENT && (event->window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
 	                                       event->window.event == SDL_WINDOWEVENT_RESIZED ||
 	                                       event->window.event == SDL_WINDOWEVENT_EXPOSED))
 	{
 		static_cast<Framework *>(userdata)->redrawForLiveResize();
+	}
+	else if (event->type == SDL_APP_DIDENTERBACKGROUND)
+	{
+		static_cast<Framework *>(userdata)->enterBackground();
 	}
 	return 1;
 }
@@ -853,7 +878,7 @@ void Framework::translateSdlEvents()
 #endif
 
 	// macOS runs a modal loop for as long as a window edge is dragged, and it runs inside this
-	// pump; liveResizeWatch() redraws from there while the flag is up.
+	// pump; immediateEventWatch() redraws from there while the flag is up.
 	// Every SDL_PollEvent pumps, so the flag covers the whole loop; the watcher only runs inside
 	// SDL's own calls, never in the middle of this loop's handling of an event.
 	p->insideEventPump = true;
@@ -1355,7 +1380,7 @@ void Framework::displayInitialise()
 #if defined(__APPLE__) && TARGET_OS_IPHONE
 		attachIosGameWindow();
 #endif
-		SDL_AddEventWatch(liveResizeWatch, this);
+		SDL_AddEventWatch(immediateEventWatch, this);
 
 		if (useMetal)
 		{
@@ -1524,7 +1549,7 @@ void Framework::displayShutdown()
 	{
 		return;
 	}
-	SDL_DelEventWatch(liveResizeWatch, this);
+	SDL_DelEventWatch(immediateEventWatch, this);
 	LogInfo("Shutdown Display");
 	p->defaultSurface.reset();
 	p->scaleSurface.reset();

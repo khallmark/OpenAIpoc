@@ -117,6 +117,14 @@ class Stage : public std::enable_shared_from_this<Stage>
 	    This function is called when the screen needs to be redrawn
 	*/
 	virtual void render() = 0;
+	/*
+	    Function: EnterBackground
+	    The system is about to suspend the app, and may end it later without telling it. Called
+	    on each stage from the active one down until one returns true.
+	    Returns:
+	        *Boolean* This stage kept the player's progress, so those below it need not
+	*/
+	virtual bool enterBackground() { return false; }
 
 	/*
 	    Function: IsTransition
