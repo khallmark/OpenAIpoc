@@ -192,6 +192,8 @@ class Score:
 				mel = SKY[c]
 				if i >= 2:
 					lead += [(at(i, b) - at(0), at(i, b + d2) - at(i, b), m(k), .75 + .08 * lay) for b, d2, k in mel]
+				if i >= 2 and lay < 2:
+					self.tune("choir", at, i, mel, choir, vel=.8, g=.6, vow="oh", att=.15)
 				if lay >= 1:
 					self.tune("strings", at, i, mel, strings, shift=0, vel=1, g=1.0, bright=1.3, att=.12)
 				if lay >= 2:
@@ -204,7 +206,7 @@ class Score:
 			elif i and i % 2 == 0:
 				mx.hit(at(i), "cut", .4, "Chord change")
 		if lead:
-			mx.add("lead", at(0), line(lead, bright=.9, vib=14), .75)
+			mx.add("lead", at(0), line(lead, bright=.75, vib=14), .6)
 
 	def surge(self):
 		mx = self.mx
@@ -271,12 +273,12 @@ class Score:
 					mx.hit(at(i), "cut", .8, "Fight falls away for two bars; slow motion or a wide shot")
 					mx.add("boom", at(i), boom(.8, 29, 90, 3, 8))
 			else:
-				pat = FILLS[0] if i % 8 == 7 else BREAKS[(i * 3 + part) % 4]
+				pat = FILLS[0] if i % 8 == 7 else FILLS[1] if i % 8 == 3 else BREAKS[(i * 3 + part) % 4]
 			breakbeat(mx, at, i, pat, .8 if thin else 1.05, .8 if thin else 1 + .1 * part)
 			base = 26 + ((-4, -4, 1, 1)[i % 4] if part == 1 else 0)
 			for b, d, k in () if thin else self.RIFF[i % 4]:
 				kk = base + k
-				mx.add("bass", at(i, b), reese(kk if kk >= 28 else kk + 12, round(d * q, 3), 1, 1 + .1 * part, round((i * .2) % 1, 2)))
+				mx.add("bass", at(i, b), reese(kk if kk >= 28 else kk + 12, round(d * q, 3), 1, round(1 - .14 * part, 2), round((i * .2) % 1, 2)))
 			if i % 2 == 0:
 				ch = tuple(notes(stabs[(i // 2) % 6]))
 				mx.add("braam", at(i), braam(ch, round(2.2 * q, 3), 1, i % 4), .95)
@@ -292,9 +294,11 @@ class Score:
 			if part >= 1:
 				for s in range(16):
 					seq = (0, 12, 0, 6, 0, 12, 13, 0, 0, 12, 0, 6, 5, 12, 1, 0)[s]
-					mx.add("acid", at(i, s / 4), acid(38 + seq + (base - 26), .085, 1 if s % 3 == 0 else .5, round(.1 + .35 * (i - n / 3) / n * 1.5, 2)), .6 + .2 * part)
+					mx.add("acid", at(i, s / 4), acid(38 + seq + (base - 26), .085, 1 if s % 3 == 0 else .5, round(.1 + .35 * (i - n / 3) / n * 1.5, 2)), .45 + .12 * part)
 			if part == 1 and i % 2 == 1 or part == 2 and i % 2 == 0:
-				self.tune("brass", at, i, call, brass, shift=12 if part == 2 else 0, vel=1, g=.9, bright=1.4, rel=.12)
+				self.tune("brass", at, i, call, brass, shift=12 if part == 2 else 0, vel=1, g=.8, bright=1.0, rel=.12)
+				self.tune("choir", at, i, call, choir, shift=12, vel=1, g=.6, vow="oh", att=.05, rel=.2)
+				self.tune("strings", at, i, call, strings, shift=12, vel=1, g=.5, att=.04, rel=.2)
 			if part == 2:
 				v = notes(("D3 A3 D4 F4", "D3 A3 D4 G#4", "Eb3 Bb3 Eb4 G4", "E3 A3 C#4 G4")[i % 4])
 				for s in range(16):
