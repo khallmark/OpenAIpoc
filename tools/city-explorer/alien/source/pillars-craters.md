@@ -15,8 +15,8 @@ Works:
   blocked. Legs that end low inside the old, wider bowl of that crater are.
 - Checked in the web viewer with fog, with the Enhanced look and on the lava
   branch (#465).
-- The pillars and lava craters also draw correctly in the native live 3D city.
-  Fog hid the pit there.
+- The pillars, lava craters and pit also draw correctly in the native live 3D
+  city.
 
 The lead accepted both outline changes. Left: remove the old copies from
 `stone.glb` when this group merges.
