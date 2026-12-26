@@ -144,3 +144,23 @@ test('native and web agree on every fortress face and its resolved paint',
  if(result.error)throw result.error;
  assert.equal(result.status,0,result.stderr);
 });
+
+test('the flutes of the derelict shaft keep their width all round',()=>{
+ // The lining goes from z 15 down to 0. Its paint once stretched to a blur on the sides.
+ const lining=parts.get('shaft-177').filter(q=>q.picture==='tile'&&q.corners[0][2]===15);
+ assert.equal(lining.length,32);
+ for(const {uv} of lining){
+  assert.ok(Math.abs(Math.abs(uv[1][0]-uv[0][0])-19.4/8)<.001);
+  // Only the wall itself, not the lip above it.
+  assert.ok(uv.every(([u,v])=>u>12&&u<52&&v>11&&v<21));
+ }
+});
+
+test('the posts of a scaffold meet those of the storeys above and below',()=>{
+ const all=parts.get('scaffold-211').flatMap(q=>q.corners),at=z=>new Set(all.filter(p=>p[2]===z&&
+  Math.abs(Math.abs(p[0])-11)<.8&&Math.abs(Math.abs(p[1])-11)<.8).map(p=>`${p[0]} ${p[1]}`));
+ const post=[-11.78,-10.22,10.22,11.78],near=(a,b)=>Math.abs(a-b)<.001;
+ for(const z of [0,16])for(const x of post)for(const y of post)
+  assert.ok([...at(z)].some(p=>{const [a,b]=p.split(' ');return near(+a,x)&&near(+b,y)}),`no post at ${x}, ${y}, ${z}`);
+ assert.ok(all.every(p=>p[2]>=0));
+});

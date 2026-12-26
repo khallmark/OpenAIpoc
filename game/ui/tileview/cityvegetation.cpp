@@ -11,52 +11,6 @@ Pictures own(int t)
 	return {{"tile", [t](double u, double v) { return tileUV(t, u, v); }}};
 }
 
-// The derelict shaft. The clean one is in city-street.glb, and the Space Port's in city-port.glb
-// and city-terminal.glb.
-void shaft(Model &m, int t, double radius)
-{
-	auto ring = [](double a, double r, double z) { return Point{r * cos(a), r * sin(a), z}; };
-	auto corner = [&](double a, double z)
-	{ return ring(a, 16 / std::max(std::abs(cos(a)), std::abs(sin(a))), z); };
-	auto lining = [&](double x, double y, double z)
-	{ return tileUV(t, 32 + (x - y) * 1.04, 8 + (16 - z) * .77); };
-	auto stone = [&](double x, double y, double z)
-	{ return tileUV(t, 32 + x - y, 32 + std::abs(x + y) / 2 - z); };
-	Paint lip = [](double x, double y, double)
-	{ return tileUV(171, 32 + x - y, 16 + (x + y) / 2); };
-	for (int i = 0; i < 32; i++)
-	{
-		double a = i * pi / 16, b = (i + 1) * pi / 16;
-		m.quad(corner(a, 0), corner(b, 0), corner(b, 16), corner(a, 16), stone);
-		m.quad(corner(a, 16), corner(b, 16), ring(b, radius, 16), ring(a, radius, 16), lip);
-		m.quad(ring(a, radius, 16), ring(b, radius, 16), ring(b, radius - .5, 15),
-		       ring(a, radius - .5, 15), 145);
-		m.quad(ring(a, radius - .5, 15), ring(b, radius - .5, 15), ring(b, radius - 1, 0),
-		       ring(a, radius - 1, 0), lining);
-		if (i % 2 == 0)
-			m.quad({0, 0, .1}, ring(a, radius - 1, .1), ring(b, radius - 1, .1),
-			       ring(b + pi / 16, radius - 1, .1), 87);
-	}
-}
-
-void scaffold(Model &m)
-{
-	Sides metal{147, 145, 143, 144};
-	for (int k = 0; k < 4; k++)
-	{
-		auto at = [&](double u, double v, double z) { return rotate(u, v, z, k); };
-		auto p = turn(11, 11, k);
-		m.frustum(p.x, p.y, .78, 0, p.x, p.y, .78, 16, metal, 144);
-		for (int edge : {-11, 11})
-		{
-			auto a = turn(edge, 11, k), b = turn(0, 11, k);
-			m.frustum(a.x, a.y, .32, 0, b.x, b.y, .32, 16, metal);
-		}
-		for (double v : {10.65, 11.35})
-			m.quad(at(-11, v, 15.2), at(11, v, 15.2), at(11, v, 16), at(-11, v, 16), 145);
-		m.quad(at(-11, 10.65, 16), at(11, 10.65, 16), at(11, 11.35, 16), at(-11, 11.35, 16), 144);
-	}
-}
 } // namespace
 
 void Builder::vegetation()
@@ -183,20 +137,11 @@ void Builder::vegetation()
 				m = authored("port-shaft");
 				append(*m, *authored("port-shaft-sides", own(t)));
 			}
-			else if (!m && t == 13)
-				m = authored("shaft-13", own(t));
 			if (!m)
 			{
-				m = mksp<Model>();
-				if (t == 211)
-					scaffold(*m);
-				else
-				{
-					int rim = 0;
-					while (rim < 32 && occupied(t, 16 * 32 + rim))
-						rim++;
-					shaft(*m, t, 16 - rim * .5);
-				}
+				auto pictures = own(t);
+				pictures["ground"] = own(171)["tile"];
+				m = authored(t == 211 ? "scaffold-211" : "shaft-" + std::to_string(t), pictures);
 			}
 			if (t == 211 && occupied(tile(p - 10000), 15 * 1024))
 				floor(p);
