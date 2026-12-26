@@ -570,13 +570,18 @@ static void writeBattle(const std::filesystem::path &directory)
 	write(pictures, form);
 
 	const std::string unit =
-	    R"({"format":2,"names":["root","spine","grip_r","muzzle"],"clips":{},"models":{)"
+	    R"({"format":2,"names":["root","spine","grip_r","muzzle","muzzle_l","muzzle_r"],"clips":{},"models":{)"
 	    R"("test":{"kind":"agent","art":"","rig":"humanoid","hands":1,)"
 	    R"("nodes":[[0,-1,0,0,0,0,0,0,1,1,1,1],[1,0,0,10,0,0,0,0,1,1,1,1],)"
 	    R"([2,1,2,0,3,0,0,0,1,1,1,1]],"skins":[],)"
 	    R"("parts":[["body",0,0,-1,0,6,0,1,0,0,0,1,0,0,0,1],)"
 	    R"(["body",1,0,-1,0,6,0,0,0,1,0,1,0,0,0,1]],"errors":[0.6],"clips":{},"vertices":[0,4],)"
 	    R"("indices":[256,6],"pictures":[280,0],"covers":["AGENTTYPE_TEST"]},)"
+	    R"("beast":{"kind":"alien","art":"","rig":"own","hands":1,"skins":[],)"
+	    R"("nodes":[[0,-1,0,0,0,0,0,0,1,1,1,1],[4,0,4,8,6,0,0,0,1,1,1,1],)"
+	    R"([5,0,-4,8,6,0,0,0,1,1,1,1]],"parts":[["body",0,0,-1,0,6,0,1,0,0,0,1,0,0,0,1]],)"
+	    R"("errors":[],"clips":{},"vertices":[0,4],"indices":[256,6],"pictures":[280,0],)"
+	    R"("covers":["AGENTTYPE_BEAST"]},)"
 	    R"("gun":{"kind":"weapon","art":"","rig":"","hands":1,"skins":[],"parts":[],)"
 	    R"("nodes":[[0,-1,0,2,1,0,0,0,1,1,1,1],[3,0,0,0,5,0,0,0,1,1,1,1]],)"
 	    R"("errors":[],"clips":{},"vertices":[0,4],"indices":[256,6],"pictures":[280,0],)"
@@ -700,6 +705,24 @@ static bool checkBattle(const char *path)
 		unit.item = nullptr;
 		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && !unit.hasMuzzle,
 		             "Removing the weapon must clear the muzzle");
+		// An alien shoots from its own body, and one with two weapons from the right side.
+		unit.type = "AGENTTYPE_BEAST";
+		TEST_REQUIRE(api->scene(view.get(), &frame, &image) && !unit.hasMuzzle,
+		             "An alien that does not attack has no muzzle");
+		unit.item = "AEQUIPMENTTYPE_BUILT_IN";
+		for (const int left : {0, 1})
+		{
+			unit.leftHand = left;
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image) && unit.hasMuzzle &&
+			                 std::abs(unit.muzzle[0] - (left ? 92 : 100)) < .01f &&
+			                 std::abs(unit.muzzle[1] - 90) < .01f &&
+			                 std::abs(unit.muzzle[2] - (2 + 8 / 1.633f)) < .01f,
+			             "Each built-in weapon must fire from its own arm: {0} {1}", left,
+			             unit.muzzle[0]);
+		}
+		unit.type = "AGENTTYPE_TEST";
+		unit.item = nullptr;
+		unit.leftHand = 0;
 		// Compare the rendered round, not just the socket returned by the model. Even
 		// with no gun left in hand, its trail must start at the saved barrel tip.
 		OAShot round{

@@ -975,7 +975,17 @@ bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds,
 			render(*suit, pose, place, opacity, ARMOUR[i], suit == body ? nullptr : body);
 		}
 	else
+	{
 		render(*body, pose, place, opacity);
+		const std::string side = u.leftHand ? "muzzle_l" : "muzzle_r";
+		for (size_t i = 0; u.item && i < body->nodes.size(); i++)
+			if (const auto &name = names.at(body->nodes[i].name); name == "muzzle" || name == side)
+			{
+				const auto tip = place * pose[i][3];
+				std::copy_n(glm::value_ptr(tip), 3, u.muzzle);
+				u.hasMuzzle = 1;
+			}
+	}
 	if (weapon && body->humanoid)
 		for (size_t i = 0; i < body->nodes.size(); i++)
 			if (names.at(body->nodes[i].name) == "grip_r")

@@ -40,6 +40,16 @@ TYPES = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: n
 WIDTHS = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}
 PATHS = ("translation", "rotation", "scale")
 CHECKLIST = LIBRARY.parent / "checklist.json"
+# Where the built-in attacks of models without a muzzle leave them: a joint, and a point on the
+# resting model that moves with it. Worms spit and bite with the maw, and an egg shoots from its
+# tube. The sprites do not show where the Queenspawn's shot starts, so its mouth is a guess.
+ATTACKS = {
+    "hyperworm": ("spine_1", (0, 1.75, 8.4)),
+    "multiworm": ("spine_1", (0, 4, 19.4)),
+    "multiworm-egg": ("tube_4", (3.32, 6.99, 6.71)),
+    "multiworm-egg-turned": ("tube_4", (-5.79, 6.99, 4.76)),
+    "queenspawn": ("head", (0, 4.9, 20.9)),
+}
 
 
 class Pack:
@@ -120,6 +130,13 @@ def model(pack: Pack, glb: Glb, hands: int, covers: list) -> dict:
         skeleton.append([pack.name(nodes[i].get("name", "")), place[parents[i]] if i in parents else -1,
                          *nodes[i].get("translation", (0, 0, 0)), *nodes[i].get("rotation", (0, 0, 0, 1)),
                          *nodes[i].get("scale", (1, 1, 1))])
+    if attack := ATTACKS.get(glb.info["id"]):
+        joint, point = attack
+        index = next(i for i in order if nodes[i].get("name") == joint)
+        world = next(world for node, world in glb.nodes() if node is nodes[index])
+        local = np.linalg.inv(world) @ (*point, 1)
+        skeleton.append([pack.name("muzzle"), place[index], *(round(float(v), 4) for v in local[:3]),
+                         0, 0, 0, 1, 1, 1, 1])
     skins = [[[place[j] for j in skin["joints"]],
               pack.put(read(glb, skin["inverseBindMatrices"]).astype("<f4"))] for skin in glb.json.get("skins", [])]
     vertices, indices, parts, base, first = [], [], [], 0, 0
