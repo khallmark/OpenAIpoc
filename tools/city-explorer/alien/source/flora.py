@@ -202,7 +202,7 @@ def ground(m, variant, y):
     if y:
         for i in range(4):
             a, b = corner[i], corner[(i + 1) % 4]
-            m.face([(a[0], 0, a[2]), (b[0], 0, b[2]), b, a], [(STEM[0], STEM[1] + 168), (STEM[0] + 20, STEM[1] + 168), (STEM[0] + 20, STEM[1] + 140), (STEM[0], STEM[1] + 140)])
+            m.face([(a[0], 0, a[2]), (b[0], 0, b[2]), b, a], [(l, inset + 28), (l + 20, inset + 28), (l + 20, inset), (l, inset)])
 
 
 def tuft(m, spec, y, rnd, fins=True):
