@@ -463,13 +463,17 @@ void Skirmish::goToBattle(bool customAliens, std::map<StateRef<AgentType>, int> 
 			agent->addEquipmentByType(state, {&state, t->id}, true);
 		}
 
-		for (int i = 0; i < physDays; i++)
+		// Androids cannot train, and a psi defence of 100 would even drop to the trained limit
+		if (agent->type->canTrain)
 		{
-			agent->trainPhysical(state);
-		}
-		for (int i = 0; i < psiDays; i++)
-		{
-			agent->trainPsi(state);
+			for (int i = 0; i < physDays; i++)
+			{
+				agent->trainPhysical(state);
+			}
+			for (int i = 0; i < psiDays; i++)
+			{
+				agent->trainPsi(state);
+			}
 		}
 		agent->homeBuilding = playerBase->building;
 		agent->enterBuilding(state, agent->homeBuilding);
