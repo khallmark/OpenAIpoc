@@ -19,7 +19,9 @@ UString physfsPrefDir();
 UString joinDir(const UString &dir, const UString &name);
 bool isRelativeDefaultPath(const UString &value, const char *defaultValue);
 
-// True if path is a CD ISO file or an extracted CD directory (music/ or xcom3/).
+// True if path is an ISO or cue sheet whose disc holds the game, or an extracted CD directory
+// (music/ or xcom3/). A file is opened and checked, so any other file is refused here rather than
+// failing on the first missing asset.
 bool cdPathLooksValid(const UString &path);
 
 // True if path is a directory that actually holds OpenApoc data.
