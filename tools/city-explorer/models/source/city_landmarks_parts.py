@@ -771,7 +771,7 @@ def stepped_hall():
                 # A strip of light under each ledge.
                 y, Y = t*(d-.2), t*(d-.75)
                 m.quad(p(17, y, z+3.5), p(39, y, z+3.5), p(39, Y, z+6.5), p(17, Y, z+6.5), 8)
-            m.quad(p(e, -d, z), p(e, d, z), p(E, D, Z), p(E, -D, Z), 73, .95)
+            m.quad(p(e, -d, z), p(e, d, z), p(E, D, Z), p(E, -D, Z), 69, .95)
             m.quad(p(E, -D, Z), p(E, D, Z), p(E-1, D, Z), p(E-1, -D, Z), 71)
         m.quad(p(4, -10.8, 25), p(42.2, -10.8, 25), p(42.2, 10.8, 25), p(4, 10.8, 25), 71)
         m.quad(p(6, -8.3, 25.2), p(39.5, -8.3, 25.2), p(39.5, 8.3, 25.2), p(6, 8.3, 25.2), 58)
@@ -812,7 +812,6 @@ def large_hangar():
 def broadcast(compact):
     m = Landmark("broadcast-short" if compact else "broadcast")
     front, back = facade(80, 184), facade(48, 168, -1)
-    walls = [back, front, front, back]
     rear = -16 if compact else -46
 
     # Rounded green terraces around the shaft, cut off at the edge of the lot.
@@ -870,9 +869,24 @@ def broadcast(compact):
         m.quad(p(-15, 0, 110), p(15, 0, 110), p(15, 33, 110), p(-15, 33, 110), 159)
         for y in (-9, 4):
             m.quad(p(14.1, y, 46), p(14.1, y+5, 46), p(14.1, y+5, 110), p(14.1, y, 110), 11)
-        m.course(-16, 0, 1, 135, -16, s*9, .55, 144, 21, 17)
-    m.course(-16, 0, 15, 114, -16, 0, 15, 132, walls, front)
-    m.course(-16, 0, 4, 132, -16, 0, 3, 136, 20, 17)
+
+    def block(y, Y, high, side, top):
+        for a in (-23, -1):
+            m.quad((a, y, 114), (a, Y, 114), (a, Y, high), (a, y, high), 159)
+        for b in (y, Y):
+            m.quad((-23, b, 114), (-1, b, 114), (-1, b, high), (-23, b, high), side)
+        m.quad((-23, y, high), (-1, y, high), (-1, Y, high), (-23, Y, high), top)
+
+    # The studio on top: a purple slab at each end, a green roof between them, and a window in each long side.
+    block(6, 15, 144, 155, 151)
+    block(-15, -6, 144, 155, 151)
+    block(-6, 6, 140, 105, 105)
+    for x, d in ((-23, -.15), (-1, .15)):
+        m.quad((x+d, -8, 120), (x+d, 9, 120), (x+d, 9, 141), (x+d, -8, 141), 207)
+        m.quad((x+2*d, -6.5, 121.5), (x+2*d, 7.5, 121.5), (x+2*d, 7.5, 139.5), (x+2*d, -6.5, 139.5), 228)
+    m.rings(-10, 0, [(3, 139.9), (4.8, 142, 185), (5, 144, 188), (4, 146.5, 190), (2, 148, 192), (0, 148.5, 194)], 16)
+    m.course(-10, -4, .7, 140, -10, -4, .5, 161, 192, 192)
+    m.course(-18, 2, .6, 140, -18, 2, .5, 151, 143, 143)
     if compact:
         m.faces = [([(x, y-16, z) for x, y, z in points], *paint) for points, *paint in m.faces]
     return m
@@ -885,17 +899,25 @@ def rotunda():
     x, y = -15, 11
     # Store horizontal texels relative to the crown centre. A float32
     # absolute coordinate loses which side of column 102 a seam is on.
-    def dome(u, v, h):
-        column = 102+.94*(u-x-v+y)
-        return column-102, 160-h+abs(u-x+v-y)*.43
+    def dome(k):
+        # Turn the picture with the quarter, mirrored every other time, so that it meets at each seam.
+        def paint(u, v, h):
+            a, b = turn(u-x, v-y, -k)
+            return .94*(a-b)*(-1 if k % 2 else 1), 160-h+abs(a+b)*.43
 
-    skin = "dome", dome
+        return "dome", paint
+
     profile = [(0, 0), (49, 0, 87), (49, 3, 86), (48, 3, 83), (48, 18, 228), (54, 18, 158),
                (55, 20, 157), (55, 38, 159), (56, 40, 156), (56, 43, 154), (52, 43, 152)]
-    for i in range(1, 25):
-        a = i*pi/48
-        profile.append((52*cos(a), 43+37*sin(a), skin))
     m.rings(x, y, profile, 96)
+
+    def shell(i, j):
+        r = 52*cos(j*pi/48)
+        return x+r*cos(i*pi/48), y+r*sin(i*pi/48), 43+37*sin(j*pi/48)
+
+    for i in range(96):
+        for j in range(24):
+            m.quad(shell(i, j), shell(i+1, j), shell(i+1, j+1), shell(i, j+1), dome(i//24))
 
     def point(i, z):
         return x+48.1*cos(i*pi/24), y+48.1*sin(i*pi/24), z
@@ -1065,10 +1087,16 @@ def gold_spire():
         def plain(x, y, h):
             return 58+max(-4, min(4, (x+y)/6)), 104-(h-low)*.7
 
+        def beside(x, y, h, s=copysign(1, n[1]-n[0])):
+            # The two hidden sides mirror the front, so that the grooves and pipes keep their places.
+            return 64-s*(x+y), 160+s*(y-x)/2-h
+
         if "deep" in (a[2], b[2]) and a[2] != "round" and b[2] != "round":
             paint = 75
         elif abs(facing) > .5:
             paint = facade(64, 160, copysign(1, facing))
+        elif abs(n[1]-n[0]) > .5*hypot(*n):
+            paint = "view", beside
         else:
             paint = "view", plain
         m.quad((*a[:2], z), (*b[:2], z), (*d[:2], Z), (*c[:2], Z), paint)
@@ -1229,7 +1257,7 @@ def terminal(short):
     if short:
         apron = [(-.5, 28, 9, 9), (28, 31.5, 9, 0)]
     for y, Z, z, h in apron:
-        m.quad((-30, y, z), (30, y, z), (30, Z, h), (-30, Z, h), 21 if short else facade(u, v))
+        m.quad((-30, y, z), (30, y, z), (30, Z, h), (-30, Z, h), 21 if short or y < 8 else facade(u, v))
         for x in (-30, 30):
             m.quad((x, y, 0), (x, Z, 0), (x, Z, h), (x, y, z), 24)
     return m
@@ -1451,7 +1479,7 @@ def terraces():
             m.quad((-47, y, z), (31, y, z), (31, Y, Z), (-47, Y, Z), paint)
         if y != Y:
             for x in (-47, 31):
-                m.quad((x, y, 0), (x, Y, 0), (x, Y, Z), (x, y, z), 85)
+                m.quad((x, y, 0), (x, Y, 0), (x, Y, Z), (x, y, z), 86)
     ribs = [(-48, 0)]
     for i in range(4):
         ribs.extend([(-48+i*10, 48+i*16), (-38+i*10, 48+i*16)])
@@ -1463,7 +1491,7 @@ def terraces():
                 continue
             m.cream((x, y, z), (x+4, y, z), (x+4, Y, z), (x, Y, z))
             for a in (x, x+4):
-                m.quad((a, y, 0), (a, Y, 0), (a, Y, z), (a, y, z), 85)
+                m.quad((a, y, 0), (a, Y, 0), (a, Y, z), (a, y, z), 86)
     return m
 
 
@@ -1526,16 +1554,20 @@ def senate():
 
     for s in (-1, 1):
         for i in range(4):
-            y = s*(29-4*i)
-            m.course(5, y, 5, 16, 5, y, 5, 26+10*i, [147, 27, 146, 147], 23)
-    drum(22, 23, 21, 16, 56, lambda i: 86 if i < 6 or i >= 42 else 80 if 9 <= i < 30 else 83)
+            # A thin steel buttress climbs to the tower in four steps.
+            y, Y, Z = s*(25-2.5*i), s*(22.5-2.5*i if i < 3 else 12), (31, 39, 48, 56)[i]
+            m.quad((3, y, 16), (7, y, 16), (7, y, Z), (3, y, Z), 188)
+            m.quad((3, y, Z), (7, y, Z), (7, Y, Z), (3, Y, Z), 22)
+            for x in (3, 7):
+                m.quad((x, y, 16), (x, Y, 16), (x, Y, Z), (x, y, Z), 146)
+    drum(22, 20.5, 19.5, 16, 56, lambda i: 86 if i < 6 or i >= 42 else 80 if 9 <= i < 30 else 83)
 
     def pane(i):
-        return 22+23.2*cos(i*pi/24), 21.2*sin(i*pi/24), 16
+        return 22+20.7*cos(i*pi/24), 19.7*sin(i*pi/24), 16
 
     for i in range(-6, 6, 2):
         bay(pane(i), pane(i+2), 56, "glazing", 7, 10)
-    drum(22, 24, 22, 56, 58, 77, True)
+    drum(22, 21.5, 20.5, 56, 58, 77, True)
     drum(22, 16, 15, 58, 62, 133)
     drum(22, 17, 16, 62, 64, 79, True)
 
@@ -1576,7 +1608,8 @@ def senate_road():
 
 def watchtower():
     m = Landmark("watchtower")
-    m.course(0, -16, 13, 0, 0, -16, 13, 110, [147, 27, 26, 147])
+    m.course(0, -16, 14.3, 0, 0, -16, 14.3, 27, [27, 87, 26, 26], 23)
+    m.course(0, -16, 13, 27, 0, -16, 13, 110, [27, 87, 26, 26])
     for k in range(4):
         def p(u, z):
             x, y = turn(u, -13.2, k)
