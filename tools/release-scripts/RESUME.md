@@ -14,3 +14,7 @@ State: release page https://ampcode.com/artifacts/new-year-release-5dc35af7-b11b
 6. Needs Kevin's yes: publishing the release, force-pushes, anything to OpenApoc/OpenApoc.
 7. After #492 (or the PR that replaces it) lands: load saves/r1 and r2, both made before it. It must repair agent types on load
    (hitLayout, swapped alien head and leg armour). oldsaves.py only checks that saves open, so also look at an alien's armour.
+
+## Battle rules stack (26 Dec 11:52 UTC)
+Merge order: #511, #514, #519, then a fourth PR (bleeding, medi-kits, turn-based recovery; touches battle.cpp updateTBBegin/endTurn, aequipment.cpp, equipment extractor).
+HOLD #519 until thread T-01a2b1d9-2472-74d9-9a62-27e6ab1bd558 reports the full suite over all three. Never add stacked PRs to merge-list.txt before their base is develop.
