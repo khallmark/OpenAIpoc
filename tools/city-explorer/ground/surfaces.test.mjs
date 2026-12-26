@@ -163,6 +163,83 @@ async function solidFloors() {
     });
 }
 
+// A part without any shape is a card with its sprite, on either side.
+async function cards() {
+    const {decode}=await import('/ground/decode.js');
+    const {renderer}=await import('/ground/renderer.js');
+    const canvas=document.createElement('canvas');
+    canvas.style='width:360px;height:220px';
+    document.body.append(canvas);
+    const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
+    const response=await fetch('/scenes/ground-48.bin');
+    const pack=decode(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    for (let i=0;i<pack.atlas.pixels.length;i+=4) pack.atlas.pixels.set([200,120,40,255],i);
+    gpu.setAtlas(pack);
+    const map=pack.views[0], shares=[];
+    for (const lit of [false,true]) for (const yaw of [Math.PI/4,5*Math.PI/4]) for (const kind of [0,1,2,3]) {
+        const at=[1,1,0,8*40+kind];
+        gpu.setMap({...map,size:[3,3,1],instances:new Uint16Array(at),classic:undefined,batches:[{start:0,count:0,offset:0,copies:1,z:0}]});
+        gpu.draw({yaw,pitch:Math.PI/6,x:0,y:0,zoom:3,level:1,walls:true,mode:'model',lit,profile:'interior'},null);
+        const data=new Uint8Array(canvas.width*canvas.height*4);
+        gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
+        let drawn=0, painted=0;
+        for (let i=0;i<data.length;i+=4) if (data[i+3]>250) {
+            drawn++;
+            if (data[i]>60 && data[i]>1.3*data[i+1] && data[i+1]>1.3*data[i+2]) painted++;
+        }
+        shares.push({lit,yaw:Math.round(yaw*180/Math.PI),kind,drawn,painted});
+    }
+    if (gl.getError()) throw Error('WebGL error on the cards');
+    return shares;
+}
+// A pane in front of a lift's rim must tint it, wherever either is in the list.
+async function rimBehindGlass() {
+    const {prepare,scene}=await import('/ground/model.js');
+    const {renderer}=await import('/ground/renderer.js');
+    const canvas=document.createElement('canvas');
+    canvas.style='width:360px;height:220px';
+    document.body.append(canvas);
+    const gpu=renderer(canvas), gl=canvas.getContext('webgl2');
+    const encode=data=>btoa(Array.from(new Uint8Array(data.buffer),n=>String.fromCharCode(n)).join(''));
+    // Everything is painted white but the panes, which are a red checkerboard.
+    const palette=new Array(768).fill(255);
+    palette.splice(3*200,3,200,0,0);
+    const names=['01G131','01G130','01G129','01G128','01F127','01F129','01F128','01F126','02L36','02R36','01F130'];
+    const number=tag=>'GLRF'.indexOf(tag[2])*256+names.indexOf(tag)+1;
+    const art=new Uint8Array(3185*names.length).fill(255);
+    names.forEach((tag,i)=>{ if (/^02/.test(tag)) for (let p=0;p<3185;p++) art[i*3185+p]=(p%49+Math.floor(p/49))&1 ? 200 : 0; });
+    function view(cells,yaw) {
+        const size=[5,5,2], records=Uint32Array.from(cells,([x,y,z,tag])=>((z*5+y)*5+x)*1024+number(tag));
+        const pack={set:{id:'TEST'},parts:Object.fromEntries(names.map((tag,i)=>[number(tag),[i,0,false,tag,false]])),
+            shapes:[encode(new Uint8Array(1440))],art:encode(art),chunk:size,size:[1,1,1],layouts:[],sectors:{'01':{size,records:encode(records)}}};
+        const made=prepare(pack,palette), map=scene(pack,'01');
+        gpu.setAtlas({...made,set:pack.set});
+        gpu.setMap(map);
+        gpu.draw({yaw,pitch:Math.PI/6,x:0,y:0,zoom:1.5,level:2,solo:true,walls:true,mode:'model',lit:false,profile:'interior'},null);
+        const data=new Uint8Array(canvas.width*canvas.height*4);
+        gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,data);
+        if (gl.getError()) throw Error('WebGL error on a rim');
+        return data;
+    }
+    const pads=[[1,1,0,'01G131'],[2,1,0,'01G130'],[1,2,0,'01G129'],[2,2,0,'01G128']];
+    const landing=[...pads,...[0,1].flatMap(z=>[[1,1,z,'01F127'],[2,1,z,'01F129'],[1,2,z,'01F128'],[2,2,z,'01F126']])];
+    const cases={landing:[landing,3],small:[[[2,2,1,'01F130']],3]}, found={};
+    for (const [name,[lift,edge]] of Object.entries(cases)) for (const [yaw,panes] of [
+        [Math.PI/4,[1,2].flatMap(i=>[[edge,i,1,'02L36'],[i,edge,1,'02R36']])],
+        [5*Math.PI/4,[1,2].flatMap(i=>[[1,i,1,'02L36'],[i,1,1,'02R36']])]]) {
+        // `alone` shows what a pane covers, `bare` where the rim is.
+        const bare=view(lift,yaw), alone=view(panes,yaw), both=view([...lift,...panes],yaw);
+        let rim=0, painted=0;
+        for (let i=0;i<bare.length;i+=4) {
+            if (!alone[i+3] || bare[i+3]<250 || Math.min(bare[i],bare[i+1],bare[i+2])<150) continue;
+            rim++;
+            if ([0,1,2].every(k=>Math.abs(both[i+k]-bare[i+k])<8)) painted++;
+        }
+        found[`${name} ${Math.round(yaw*180/Math.PI)}`]=[rim,painted];
+    }
+    return found;
+}
+
 async function glassFlash() {
     const {decode}=await import('/ground/decode.js');
     const {renderer}=await import('/ground/renderer.js');
@@ -365,6 +442,8 @@ try {
     await page.go(server.url+'/audit/');
     const [layers,church,access]=await page.run(`(${fields})()`);
     const [grate,...floors]=await page.run(`(${solidFloors})()`), mixed=floors.splice(5);
+    const flat=await page.run(`(${cards})()`);
+    const rims=await page.run(`(${rimBehindGlass})()`);
     await page.run(`(${glassFlash})()`);
     const [floor,filler]=await page.run(`(${floorJoins})()`);
     const corridor=await page.run(`(${flashWalls})()`);
@@ -402,10 +481,13 @@ try {
         assert(block.every(pixel=>near(pixel,block[0])) && a===255 && g>50 && Math.min(r,b)>100 && Math.max(r,b)<180,
             `glass is not smooth at 1:1: ${JSON.stringify(layers.sprites)}`);
     }
+    for (const card of flat) assert(card.drawn>1000 && card.painted>.95*card.drawn,`a card lost its sprite: ${JSON.stringify(card)}`);
     assert(grate>500 && grate<.8*floors[0],`the Offices grate lost its holes: ${grate} of ${floors[0]}`);
     assert(floors.every(n=>n===floors[0]),`an Offices floor has holes: ${floors}`);
     // Opposite mixes cover the same as a batch of each.
     assert.equal(mixed[0]+mixed[1],mixed[2]+mixed[3],`a shared batch mixes up floors and grates: ${mixed}`);
+    for (const [name,[rim,painted]] of Object.entries(rims))
+        assert(rim>100 && painted<.02*rim,`the rim of a lift covers the glass in front of it: ${name}, ${painted} of ${rim} pixels`);
     const {specked,framed,patterned}=layers.panes;
     const clear=([,,,a])=>Math.abs(a-132)<8;
     for (const colors of specked) {

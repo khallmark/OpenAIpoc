@@ -2,6 +2,7 @@
 // the vanilla set, and adds rounded edges, smooth normals, shading in the
 // corners and real materials. Each kind has a file in props/enhanced.
 import {names} from '../materials/index.js';
+import {BACK} from './backs.js';
 import {clip, tall} from './shapes.js';
 import {kinds} from './props/enhanced/index.js';
 
@@ -61,10 +62,11 @@ const oct=([x,y,z])=>{
 //           in eighths of a texel for leaves cut from the sprite
 //   second  128 + normal (9+9 bits) + openness (4 bits)
 // Clipping blends numbers, so an object is shaded whole, cut, and packed last.
-// `coat` holds each vertex's place on its model's picture, or -1 for none. Parts
+// `coat` holds each vertex's place on its model's picture, or -1 for none. A part that
+// joins several files lists the others in `also`; file n adds 2n to the second number. Parts
 // that shine have no picture: theirs is -2 - shine and -1 - roughness. A casino game
 // adds 2 + 2*code to the first number, see casino.js.
-const pack=parts=>parts.map(({data,motion,model,levels})=>{
+const pack=parts=>parts.map(({data,motion,model,also,levels})=>{
     const out=[], coat=model && [];
     for (let i=0;i<data.length;i+=14) {
         const [u,v]=oct(data.slice(i+8,i+11)), look=data[i+6];
@@ -72,14 +74,14 @@ const pack=parts=>parts.map(({data,motion,model,levels})=>{
             128+u+512*v+2**18*Math.round(data[i+11]));
         coat?.push(data[i+12],data[i+13]);
     }
-    return {data:out,motion,model,coat,levels:levels?.map(({error,...level})=>({...pack([level])[0],error}))};
+    return {data:out,motion,model,also,coat,levels:levels?.map(({error,...level})=>({...pack([level])[0],error}))};
 });
 export const enhance=(parts,copy)=>pack(shade(parts,copy));
 
 // The part of a shaded object inside one map tile, or up to `over` units past its
 // sides, and in the storeys it `rises` over.
 function cut(parts, origin, over=0, rises=0) {
-    return parts.map(({data,motion,model,levels,error})=>{
+    return parts.map(({data,motion,model,also,levels,error})=>{
         const out=[];
         for (let i=0;i<data.length;i+=42) {
             let poly=[0,14,28].map(j=>data.slice(i+j,i+j+14));
@@ -94,7 +96,7 @@ function cut(parts, origin, over=0, rises=0) {
         // A level that has nothing left in this tile gets a point. Without corners the
         // old sprite would be drawn.
         if (!out.length && error) for (let i=0;i<3;i++) out.push(0,0,0,...data.slice(3,14));
-        return {data:out,motion,model,error,levels:out.length && levels ? cut(levels,origin,over,rises) : undefined};
+        return {data:out,motion,model,also,error,levels:out.length && levels ? cut(levels,origin,over,rises) : undefined};
     });
 }
 
@@ -105,14 +107,14 @@ export function enhanceWhole(parts, {name,yaw,span:[w,d,h],rises=0}, origins, bo
     const span=[w,d,h+rises];
     const whole=parts ? shade(parts,{name,yaw,span}) : [];
     if (bodies) {
-        // What stands still joins the first part. Its blades, screens, lamps and
+        // What stands still joins the first part. Its blades, screens, lamps, beams and
         // clear panes follow, and have no simpler levels.
-        const [still={data:[],motion:null}]=whole, [{model}]=bodies, shaded=shadeModel(bodies,{name,yaw,span});
-        const [full,...levels]=shaded.map((moves,i)=>({...still,data:still.data.concat(moves.get(null) ?? []),model,error:bodies[i].error}));
+        const [still={data:[],motion:null}]=whole, [{model,also}]=bodies, shaded=shadeModel(bodies,{name,yaw,span});
+        const [full,...levels]=shaded.map((moves,i)=>({...still,data:still.data.concat(moves.get(null) ?? []),model,also,error:bodies[i].error}));
         whole[0]={...full,levels};
-        for (const kind of ['spin','screen','lamp','clear']) if (shaded[0].has(kind)) {
+        for (const kind of ['spin','screen','lamp','beam','clear']) if (shaded[0].has(kind)) {
             const {alpha,spin}=bodies[0].faces.find(f=>f.moves===kind);
-            whole.push({data:shaded[0].get(kind),motion:{kind,...(kind==='clear' && {alpha}),...spin},model});
+            whole.push({data:shaded[0].get(kind),motion:{kind,...(kind==='clear' && {alpha}),...spin},model,also});
         }
     }
     // Not every tile holds some of each moving part.
@@ -136,7 +138,7 @@ function shadeFaces(faces, yaw, open, seen, dull) {
         // The maps are mirrored, which turns the order of the corners round.
         return size>1e-9 ? n.map(e=>-e/size) : null;
     });
-    faces.forEach(({corners,ink,surface,coated,shine,rough,game,moves=null},f)=>{
+    faces.forEach(({corners,ink,surface,coated,shine,rough,game,picture=0,moves=null},f)=>{
         const flat=flats[f];
         if (!flat) return;
         if (!parts.has(moves)) parts.set(moves,[]);
@@ -145,7 +147,7 @@ function shadeFaces(faces, yaw, open, seen, dull) {
         for (const {at,normal,uv} of corners) {
             const key=[...at,...normal].map(v=>Math.round(v*200)).join();
             if (!seen.has(key)) seen.set(key,Math.round(15*open(...at,normal)));
-            data.push(...at,...flat,look,0,...normal,moves==='spin' ? 15 : seen.get(key),...(coated ? uv : game!==undefined ? [uv[0]+2*game+2,uv[1]] : shine ? [-2-shine,-1-rough] : [-1,-1]));
+            data.push(...at,...flat,look,0,...normal,moves==='spin' ? 15 : seen.get(key),...(coated ? [uv[0],uv[1]+2*picture] : game!==undefined ? [uv[0]+2*game+2,uv[1]] : shine ? [-2-shine,-1-rough] : [-1,-1]));
         }
     });
     return parts;
@@ -203,7 +205,7 @@ function shade(parts, {name,yaw=0,span=[1,1,1]}) {
                 }
                 const size=Math.hypot(...n), smooth=size>1e-9 ? n.map(v=>v/size) : flat;
                 out.push(data[i],data[i+1],data[i+2],...flat,
-                    ...(texture ? [data[i+6],data[i+7]] : [look,0]),...smooth,light(at[f*3+j],flat,i),-1,-1);
+                    ...(texture ? [data[i+6]%BACK,data[i+7]] : [look,0]),...smooth,light(at[f*3+j],flat,i),-1,-1);
             }
         }
         return {data:out,motion};

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {tree, buildScene, lampGrid, mapLamps, LAMPS} from './trace.js';
+import {tree, buildScene, lampGrid, mapLamps, createTracer, LAMPS} from './trace.js';
 
 // Boxes of uneven size and spacing, so a wrong split or link shows.
 const boxes=Float32Array.from({length:37},(_,i)=>i).reduce((out,i)=>{
@@ -82,4 +82,21 @@ test('lamps in solid rock take no place, and one upstairs shines down only where
     assert.deepEqual(listed(5,1,0),[2]);
     assert.deepEqual(listed(4,1,0),[]);
     assert.deepEqual(listed(5,1,1),[1,2]);
+});
+
+test('a lamp shines through a destroyed floor even after placement upload', () => {
+    let bound;
+    const tracer=createTracer({
+        createTexture:()=>({}), bindTexture:(_,t)=>bound=t, texImage2D:(...args)=>bound.data=args.at(-1),
+        activeTexture(){}, getParameter(){}, texParameteri(){}, deleteTexture(){}
+    });
+    const instances=new Uint16Array([0,0,1,0]), lamps=[{position:[12,12,30],color:[1,1,1],radius:48,intensity:1}];
+    const vertices=Float32Array.from([[0,0],[24,0],[0,24]].flatMap(p=>[...p,0,0,0,1,0,0]));
+    tracer.load(vertices,{size:[1,1,2],instances,batches:[{start:0,count:3,copies:1,offset:0}]});
+    assert.equal(tracer.lamps(lamps).data[0],0);
+    tracer.place(instances.with(2,65535));
+    assert.equal(tracer.textures[2].data[2],65535);
+    assert.equal(tracer.lamps(lamps).data[0],1);
+    tracer.place(instances);
+    assert.equal(tracer.lamps(lamps).data[0],0);
 });

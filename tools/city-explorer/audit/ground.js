@@ -1,7 +1,13 @@
 // Browser half of the ground audit. It drives the viewer's own model and
-// renderer modules, so a capture shows exactly what the viewer draws.
+// renderer modules, so a capture shows exactly what the viewer draws. The look
+// is in the address: enhanced puts the library models on the map, as the Enhanced
+// look of the viewer and the native game do. plain shows the tiles' own shapes.
 import {prepare, choices, scene} from '../ground/model.js';
 import {renderer} from '../ground/renderer.js';
+import {inks, modelsOf, objects, propModels} from '../ground/props.js';
+import {loadModels} from '../ground/library.js';
+import {surfaceMap} from '../ground/surfaces.js';
+import {placements} from './models.js';
 
 const DATA = '/build/ground-explorer/';
 const DEG = Math.PI/180, PITCH = 30*DEG;
@@ -9,30 +15,51 @@ export const TURNS = [0, 45, 90, 135, 180, 225, 270, 315];
 // Nothing in the game palette is close to this, so it always means "no surface".
 const EMPTY = '#ff00ff';
 const RATIO = 2;
+const look = new URLSearchParams(location.search).get('look') ?? 'enhanced';
+if (!['enhanced', 'plain'].includes(look)) throw Error(`Unknown look: ${look}`);
 
 const canvas = document.querySelector('canvas');
 const gpu = renderer(canvas);
+// The enhanced look repaints the glass in the pictures, which would show on the
+// sprites too. So they have a renderer of their own, with the game's pictures.
+const art = look === 'plain' ? {canvas, gpu} : {canvas: document.body.appendChild(document.createElement('canvas'))};
+if (!art.gpu) art.gpu = renderer(art.canvas);
 const probe = new OffscreenCanvas(1, 1), pixels = probe.getContext('2d', {willReadFrequently: true});
-let catalog, pack, prepared, map;
+let catalog, pack, prepared, props, map;
 
 export async function open(id) {
     catalog ??= await (await fetch(DATA+'catalog.json')).json();
     if (pack?.set.id === id) return;
     const set = catalog.sets.find(s => s.id === id);
     const body = (await fetch(`${DATA}${id}.gz`)).body.pipeThrough(new DecompressionStream('gzip'));
-    pack = await new Response(body).json();
-    pack.set = set;
-    pack.views = choices(pack);
-    prepared = prepare(pack, catalog.palette);
-    gpu.setAtlas(prepared);
+    const next = await new Response(body).json();
+    next.set = set;
+    next.views = choices(next);
+    prepared = prepare(next, catalog.palette);
+    pack = props = null;
+    if (look === 'enhanced') {
+        const {failed} = await loadModels(modelsOf(id), inks);
+        // An empty place on a sheet would pass for a fault of the model.
+        if (failed.length) throw Error(`${id}: could not load ${failed.join(', ')}`);
+        props = propModels(prepared, look);
+        const {vertices, coat, coats} = props;
+        gpu.setAtlas({...prepared, vertices, coat, coats, surfaces: surfaceMap(prepared)});
+        art.gpu.setAtlas(prepared);
+        art.map = null;
+    } else gpu.setAtlas(prepared);
+    pack = next;
 }
 
-function show(next) {
-    map = next;
+// Puts the props of this look on a map of scene().
+const dress = plain => props ? props.scene(plain) : plain;
+function show(dressed) {
+    map = dressed;
     gpu.setMap(map);
 }
+// A tile that its object doesn't reach draws nothing, but its floor is there.
+const floorsOf = ({batches, empty=[]}) => [...new Set([...batches, ...empty].map(b => b.z+1))].sort((a, b) => a-b);
 
-function resize(w, h) {
+function resize(canvas, w, h) {
     if (canvas.clientWidth === w && canvas.clientHeight === h) return;
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
@@ -53,13 +80,16 @@ function camera({w, h, yaw, pitch, box, level, mode='model', solo=false, scale=1
 }
 
 function shoot(view) {
-    resize(view.w, view.h);
-    gpu.draw(camera(view), null);
-    return canvas;
+    const on = view.mode === 'classic' ? art : {canvas, gpu};
+    // Most views are not sprites, so their map waits until one is.
+    if (on.gpu !== gpu && on.map !== map) on.gpu.setMap(on.map = map);
+    resize(on.canvas, view.w, view.h);
+    on.gpu.draw(camera(view), null);
+    return on.canvas;
 }
 
 function read(view) {
-    shoot(view);
+    const canvas = shoot(view);
     if (probe.width !== canvas.width || probe.height !== canvas.height) {
         probe.width = canvas.width;
         probe.height = canvas.height;
@@ -107,6 +137,11 @@ function measure(view, spritePixels) {
     const result = {black: share(dark), specks: share(specks), dots: share(dots), flicker: share(flicker)};
     if (spritePixels) {
         let missing = 0, extra = 0, both = 0, error = 0, inkedBlack = 0, art = 0;
+        const frame = () => [Infinity, Infinity, -1, -1], drawn = frame(), painted = frame();
+        const grow = (box, i) => {
+            const x = i/4%width, y = Math.floor(i/4/width);
+            box.splice(0, 4, Math.min(box[0], x), Math.min(box[1], y), Math.max(box[2], x), Math.max(box[3], y));
+        };
         for (let i = 0; i < a.length; i += 4) {
             const here = a[i+3] > 128, there = spritePixels[i+3] > 128;
             // Black pixels in the art are mostly dithered ground shadow, which
@@ -117,6 +152,8 @@ function measure(view, spritePixels) {
                 continue;
             }
             if (there) art++;
+            if (here) grow(drawn, i);
+            if (there) grow(painted, i);
             if (here && there) {
                 both++;
                 error += Math.abs(a[i]-spritePixels[i])+Math.abs(a[i+1]-spritePixels[i+1])+Math.abs(a[i+2]-spritePixels[i+2]);
@@ -126,6 +163,9 @@ function measure(view, spritePixels) {
         const part = n => art ? +(100*n/art).toFixed(1) : 0;
         Object.assign(result, {missing: part(missing), extra: part(extra), colour: both ? +(error/both/3).toFixed(1) : 0,
             spriteBlack: part(inkedBlack)});
+        // Size of the surface in percent of the sprite's.
+        const size = k => art > inkedBlack && solid ? Math.round(100*(drawn[k+2]-drawn[k]+1)/(painted[k+2]-painted[k]+1)) : 0;
+        Object.assign(result, {wide: size(0), tall: size(1)});
     }
     return result;
 }
@@ -155,8 +195,8 @@ function sheet(width, height) {
 // the original sprites for every floor; sheet "b" has the four side views.
 export async function captureMap(id, key, box, label, modes=['model','mesh']) {
     await open(id);
-    show(scene(pack, key));
-    const floors = [...new Set(map.batches.map(b => b.z+1))].sort((a, b) => a-b);
+    show(dress(scene(pack, key)));
+    const floors = floorsOf(map);
     const area = box ?? [0, 0, map.size[0], map.size[1]];
     const saved = [], checks = [];
     const tilted = turn => ({yaw: turn*DEG, pitch: PITCH});
@@ -174,7 +214,7 @@ export async function captureMap(id, key, box, label, modes=['model','mesh']) {
         for (let page = 0; page*perSheet < floors.length; page++) {
             const rows = floors.slice(page*perSheet, (page+1)*perSheet);
             const out = sheet(columns.length*(w+4), 24+rows.length*(h+22));
-            out.text(`${pack.set.title} ${id} · map ${key} · ${label} · ${mode} · tiles ${area.join(',')}`, 6, 17, 14);
+            out.text(`${pack.set.title} ${id} · map ${key} · ${label} · ${look} · ${mode} · tiles ${area.join(',')}`, 6, 17, 14);
             rows.forEach((level, r) => columns.forEach((angle, i) => {
                 const x = i*(w+4), y = 24+r*(h+22);
                 const view = {w, h, box: area, level, mode, ...(angle === 'top' ? top : tilted(angle))};
@@ -188,14 +228,43 @@ export async function captureMap(id, key, box, label, modes=['model','mesh']) {
     return {saved, checks};
 }
 
-// One tile on its own, packed the way scene() packs it.
-function single(record) {
-    const [sprite, shape, transparent] = pack.parts[record], kind = record >> 8;
-    const mesh = pack.meshes[shape];
-    const own = sprite*8+transparent*4+kind;
-    const drawn = mesh.texture ? mesh.texture.sprite*8+kind : mesh.field ? own | 4 : own;
-    return {size: [1, 1, 1], batches: [{z: 0, ...mesh, offset: 0, copies: 1}],
-        classic: new Uint16Array([0, 0, 0, own]), instances: new Uint16Array([0, 0, 0, drawn])};
+// A few tiles on their own, packed the way scene() packs them. A cell is
+// [x, y, z, record], in drawing order.
+function few(size, cells) {
+    const classic = [], instances = [], batches = cells.flatMap(([x, y, z, record], i) => {
+        const [sprite, shape, transparent] = pack.parts[record], kind = record >> 8;
+        const mesh = pack.meshes[shape];
+        const own = sprite*8+transparent*4+kind;
+        classic.push(x, y, z, own);
+        instances.push(x, y, z, mesh.texture ? mesh.texture.sprite*8+kind : mesh.field ? own | 4 : own);
+        return [mesh, ...mesh.collar === undefined ? [] : [pack.meshes[mesh.collar]]].map(m => ({z, ...m, offset: 8*i, copies: 1}));
+    });
+    return {size, batches, classic: new Uint16Array(classic), instances: new Uint16Array(instances)};
+}
+const boxOf = ([w, h, level]) => ({box: [0, 0, w, h], level});
+
+// Shows one tile and returns where it stands. In the enhanced look a tile of a
+// larger object draws its part of the model only among the object's other
+// tiles, so they stand around it, out of sight.
+function showTile(record) {
+    const [, , , tag] = pack.parts[record], alone = few([1, 1, 1], [[0, 0, 0, record]]);
+    if (props && record >> 8 === 3 && !placements(pack.set.id, alone).length) for (const {tiles, span} of objects) {
+        const mine = tiles.findIndex(t => t.tags.includes(tag));
+        if (mine < 0) continue;
+        const cells = tiles.map(({origin, tags}, i) => [...origin, i === mine ? record :
+            Number(Object.keys(pack.parts).find(r => r >> 8 === 3 && tags.includes(pack.parts[r][3])) ?? NaN)]);
+        if (cells.some(([, , , r], i) => Number.isNaN(r) && !tiles[i].optional)) continue;
+        const there = cells.filter(([, , , r]) => !Number.isNaN(r)), slot = there.indexOf(cells[mine]);
+        const full = few(span, there), found = placements(pack.set.id, full).find(p => p.tiles.some(t => t.slot === slot));
+        if (!found) continue;
+        const shown = dress(full);
+        for (const list of [shown.classic, shown.instances]) for (let i = 0; i < there.length; i++) if (i !== slot) list[4*i+2] = 60000;
+        show(shown);
+        const [x, y, z] = tiles[mine].origin;
+        return {model: found.model, box: [x, y, x+1, y+1], level: z+1, solo: true};
+    }
+    show(dress(alone));
+    return {model: props ? placements(pack.set.id, alone)[0]?.model : undefined, ...boxOf(map.size)};
 }
 
 // Every distinct tile model beside its sprite, from all eight directions.
@@ -204,14 +273,14 @@ export async function captureTiles(id, tiles, page) {
     const saved = [], checks = [], size = 92, high = 100, across = 2;
     const columns = ['sprite', ...TURNS, 'top'], wide = columns.length*(size+2)+14;
     const out = sheet(wide*across, 22+Math.ceil(tiles.length/across)*(high+15));
-    out.text(`${pack.set.title} ${id} · tiles, page ${page} · sprite, then 3D from 0° to 315° in 45° steps, then top`, 6, 16, 14);
+    out.text(`${pack.set.title} ${id} · tiles, page ${page} · ${look} · sprite, then 3D from 0° to 315° in 45° steps, then top`, 6, 16, 14);
     tiles.forEach(({record, tag, count, sets}, n) => {
-        show(single(record));
+        const {model, ...place} = showTile(record);
         const x = (n%across)*wide, y = 22+Math.floor(n/across)*(high+15);
-        const base = {w: size, h: high, box: [0, 0, 1, 1], level: 1};
+        const base = {w: size, h: high, ...place};
         const sprites = read({...base, yaw: 45*DEG, pitch: PITCH, mode: 'classic'}).slice();
         const result = measure({...base, yaw: 45*DEG, pitch: PITCH}, sprites);
-        checks.push({id, tag, record, count, sets, flat: !pack.meshes[pack.parts[record][1]].count, ...result});
+        checks.push({id, tag, record, count, sets, model, flat: !pack.meshes[pack.parts[record][1]].count, ...result});
         out.text(`${tag}  ×${count}${checks.at(-1).flat ? '  flat' : ''}`, x+3, y+11, 11);
         columns.forEach((angle, i) => {
             const view = {...base, yaw: (angle === 'top' ? 90 : angle === 'sprite' ? 45 : angle)*DEG, pitch: angle === 'top' ? 90*DEG : PITCH};
@@ -223,17 +292,41 @@ export async function captureTiles(id, tiles, page) {
     return {saved, checks};
 }
 
+// Every library model beside the sprites it stands for, from the four corners.
+export async function captureModels(id, entries, page, {size=110, across=4, name=`models/${id}/${String(page).padStart(2, '0')}.jpg`}={}) {
+    await open(id);
+    const checks = [], angles = [45, 135, 225, 315];
+    const wide = (angles.length+1)*(size+2)+12, high = size+16;
+    const out = sheet(wide*across, 22+Math.ceil(entries.length/across)*high);
+    out.text(`${pack.set.title} ${id} · library models, page ${page} · ${look} · sprites, then 3D from 45°, 135°, 225° and 315°`, 6, 16, 14);
+    entries.forEach(({model, tags, span, cells, count}, n) => {
+        show(dress(few(span, cells)));
+        const x = (n%across)*wide, y = 22+Math.floor(n/across)*high;
+        const base = {w: size, h: size, ...boxOf(span), pitch: PITCH};
+        const sprites = read({...base, yaw: 45*DEG, mode: 'classic'}).slice();
+        // A model that fits its sprites better after a turn may face the wrong way.
+        const [front, ...turned] = angles.map(angle => measure({...base, yaw: angle*DEG}, sprites)), off = m => m.missing+m.extra+m.colour;
+        const better = turned.map((m, i) => ({turn: angles[i+1]-45, gain: +(off(front)-off(m)).toFixed(1)})).sort((a, b) => b.gain-a.gain)[0];
+        checks.push({id, model, tags, count, page, n: n+1, ...front, ...(better.gain > 0 && {better})});
+        const label = `${n+1} ${tags[0]}${tags.length > 1 ? `+${tags.length-1}` : ''} ${model}`;
+        out.text(label.slice(0, 82), x+3, y+11, 11);
+        ['sprite', ...angles].forEach((angle, i) => out.cell({...base, yaw: (angle === 'sprite' ? 45 : angle)*DEG,
+            ...(angle === 'sprite' && {mode: 'classic'})}, x+i*(size+2), y+14));
+    });
+    return {saved: [await out.save(name)], checks};
+}
+
 // Close-up for a reviewer. With a pixel, name the tile drawn there.
 export async function closeUp(id, key, {floor, yaw=45, pitch=30, at, span=8, mode='model', solo=false, lit=0, width=1200, height=850, pick, name}) {
     await open(id);
-    const full = scene(pack, key);
+    const full = dress(scene(pack, key));
     show(full);
-    const level = floor ?? Math.max(...map.batches.map(b => b.z+1));
+    const level = floor ?? floorsOf(map).at(-1);
     const box = at ? [at[0]-span/2, at[1]-span/2, at[0]+span/2, at[1]+span/2] : [0, 0, map.size[0], map.size[1]];
     const view = {w: width, h: height, box, level, mode, solo, relit: lit ? climate(id) : undefined, yaw: yaw*DEG, pitch: pitch*DEG};
     const out = sheet(width, height);
     out.cell(view, 0, 0);
-    const result = {file: await out.save(name)};
+    const result = {look, file: await out.save(name)};
     if (pick) {
         const [px, py] = pick, i = 4*(Math.round(py*RATIO)*Math.round(width*RATIO)+Math.round(px*RATIO));
         const colour = () => [...read(view).slice(i, i+4)];
@@ -274,8 +367,12 @@ export async function closeUp(id, key, {floor, yaw=45, pitch=30, at, span=8, mod
         const names = new Map(Object.entries(pack.parts).map(([r, p]) => [p[0]*4+(r >> 8), p[3]]));
         if (!front) result.pick = null;
         else {
-            const [x, y, z, value] = parts.subarray(front.at, front.at+4);
-            result.pick = {tile: [x, y, z+1], tag: names.get((value >> 3)*4+(value & 3)) ?? `sprite ${value >> 3}`, layer: 'GLRF'[value & 3]};
+            const [x, y, z, drawn] = parts.subarray(front.at, front.at+4);
+            // Some shapes borrow a picture that no tile has. The sprite there names the tile.
+            const twin = names.has((drawn >> 3)*4+(drawn & 3)) ? undefined : cells.find(j => [x, y, z].every((v, k) => full.classic[j+k] === v) && (full.classic[j+3] & 3) === (drawn & 3));
+            const value = twin === undefined ? drawn : full.classic[twin+3];
+            result.pick = {tile: [x, y, z+1], tag: names.get((value >> 3)*4+(value & 3)) ?? `sprite ${value >> 3}`, layer: 'GLRF'[value & 3],
+                model: props && !flat ? placements(id, full).find(p => p.tiles.some(t => t.slot === front.at/4))?.model : undefined};
         }
         result.colour = before;
     }
@@ -289,10 +386,10 @@ function climate(id) {
 }
 export async function captureLit(id, key, box, label) {
     await open(id);
-    show(scene(pack, key));
-    const floors = [...new Set(map.batches.map(b => b.z+1))].sort((a, b) => a-b).slice(0, 5);
+    show(dress(scene(pack, key)));
+    const floors = floorsOf(map).slice(0, 5);
     const w = 480, h = 330, out = sheet(4*(w+4), 24+floors.length*(h+22));
-    out.text(`${pack.set.title} ${id} · map ${key} · ${label} · relit (${climate(id)})`, 6, 17, 14);
+    out.text(`${pack.set.title} ${id} · map ${key} · ${label} · ${look} · relit (${climate(id)})`, 6, 17, 14);
     floors.forEach((level, r) => [45, 135, 225, 315].forEach((turn, i) => {
         const x = i*(w+4), y = 24+r*(h+22);
         out.cell({w, h, box: box ?? [0, 0, map.size[0], map.size[1]], level, yaw: turn*DEG, pitch: PITCH, relit: climate(id)}, x, y+18);
@@ -301,7 +398,27 @@ export async function captureLit(id, key, box, label) {
     return {saved: [await out.save(`lit/${id}/${key}${label === 'whole' ? '' : '-'+label}.jpg`)], checks: []};
 }
 
-// One tile model at a readable size: painted above, unpainted below.
+// What is on show at a readable size: painted above, unpainted below.
+function portrait(title, place) {
+    const w = 300, h = 300, out = sheet(5*(w+4), 4*(h+20));
+    ['sprite', ...TURNS, 'top'].forEach((angle, i) => ['model', 'mesh'].forEach((mode, row) => {
+        const x = (i%5)*(w+4), y = (Math.floor(i/5)+2*row)*(h+20);
+        const view = {w, h, ...place, mode: angle === 'sprite' ? 'classic' : mode,
+            yaw: (angle === 'top' ? 90 : angle === 'sprite' ? 45 : angle)*DEG, pitch: angle === 'top' ? 90*DEG : PITCH};
+        out.cell(view, x, y+18);
+        out.text(`${title} ${angle === 'sprite' ? '' : mode} ${typeof angle === 'number' ? angle+'°' : angle}`.slice(-46), x+4, y+13, 11);
+    }));
+    return out;
+}
+
+// A library model with all the tiles it stands for. See modelled() in plan.mjs.
+export async function model(id, {model, tags, span, cells}, name) {
+    await open(id);
+    show(dress(few(span, cells)));
+    return {look, file: await portrait(tags[0], boxOf(span)).save(name), model, tags};
+}
+
+// One tile model.
 // Some names cover several sprites: the most used one is shown, the others
 // are listed, and TAG@RECORD opens one of them.
 export async function tile(id, wanted, name) {
@@ -316,15 +433,7 @@ export async function tile(id, wanted, name) {
     const variants = [...uses].sort((a, b) => b[1]-a[1]).map(([r]) => r);
     const record = chosen ? Number(chosen) : variants[0];
     if (!uses.has(record)) throw Error(`${tag} has no record ${chosen}; try ${variants.join(', ')}`);
-    show(single(record));
-    const w = 300, h = 300, out = sheet(5*(w+4), 4*(h+20));
-    ['sprite', ...TURNS, 'top'].forEach((angle, i) => ['model', 'mesh'].forEach((mode, row) => {
-        const x = (i%5)*(w+4), y = (Math.floor(i/5)+2*row)*(h+20);
-        const view = {w, h, box: [0, 0, 1, 1], level: 1, mode: angle === 'sprite' ? 'classic' : mode,
-            yaw: (angle === 'top' ? 90 : angle === 'sprite' ? 45 : angle)*DEG, pitch: angle === 'top' ? 90*DEG : PITCH};
-        out.cell(view, x, y+18);
-        out.text(`${tag} ${angle === 'sprite' ? '' : mode} ${typeof angle === 'number' ? angle+'°' : angle}`, x+4, y+13);
-    }));
+    const {model, ...place} = showTile(record), out = portrait(tag, place);
     // Up to three places to see it with its neighbours.
     const places = [];
     for (const [map, {records, size: [w, h]}] of Object.entries(pack.sectors)) {
@@ -333,7 +442,7 @@ export async function tile(id, wanted, name) {
         const i = cell >>> 10;
         places.push({map, at: [i%w, Math.floor(i/w)%h], floor: Math.floor(i/(w*h))+1});
     }
-    return {file: await out.save(name), record, variants, places};
+    return {look, file: await out.save(name), model, record, variants, places};
 }
 
 // Faults side by side on a real map: sprites, 3D from the same angle, 3D
@@ -353,13 +462,13 @@ export async function evidence(rows, name) {
         }
         const y = n*(h+24);
         if (!place) { out.text(`${label} · ${tag} is not placed in ${id}`, 6, y+16, 14); continue; }
-        show(scene(pack, place.key));
+        show(dress(scene(pack, place.key)));
         const span = 2.6, box = [place.x-span, place.y-span, place.x+span, place.y+span];
-        out.text(`${label} · ${id} ${tag} · map ${place.key} floor ${place.level} at ${Math.floor(place.x)},${Math.floor(place.y)} · sprites, 3D 45°, 3D 225°, mesh 45°`, 6, y+16, 14);
+        out.text(`${label} · ${id} ${tag} · map ${place.key} floor ${place.level} at ${Math.floor(place.x)},${Math.floor(place.y)} · ${look} · sprites, 3D 45°, 3D 225°, mesh 45°`, 6, y+16, 14);
         [['classic', 45], ['model', 45], ['model', 225], ['mesh', 45]].forEach(([mode, turn], i) =>
             out.cell({w, h, box, level: place.level, mode, yaw: turn*DEG, pitch: PITCH}, i*(w+4), y+22));
     }
     return out.save(name);
 }
 
-window.audit = {evidence, tile, captureLit, captureMap, captureTiles, closeUp};
+window.audit = {evidence, tile, captureLit, captureMap, captureModels, captureTiles, closeUp, model};
