@@ -42,6 +42,9 @@ the scatter routine `0x5C3B4` returns at once for 0. A better module therefore s
 player's experiment reached the same result: see
 [UFOpaedia](https://www.ufopaedia.org/Talk:Light_Weapons_Control_(Apocalypse)).
 
+No craft's stock loadout holds a control module, alien or human, so every UFO fires dead straight.
+Only craft the player has refitted scatter.
+
 Emulated scatter in thousandths of the distance, Medium Disruptor (raw 40), at rest / under 3/5 /
 between / above 2/3 of top speed: 15 / 17 / 20 / 23 with the 50% module, and 0 with none. With 30%,
 20% and 10% modules at rest: 12.
@@ -58,9 +61,23 @@ first update after this passes the weapon's life. Emulated, longest-axis voxels 
 | 6 (30, 2200) | 1110 | 750 | 510 | 2200 |
 | 7 (32, 3000) | 1504 | 1024 | 672 | 3000 |
 
+## What a lost defence costs
+
+Eight simulated visits, five game minutes each: four stock Valkyries against two Fast Attack Ships
+and two Escorts over the middle of the city, with the same placement and seeds on both versions.
+X-COM shot down no UFO in any of them.
+
+| Average score per visit | Before | After |
+| --- | --- | --- |
+| Buildings hit by shots | -538 (-360 to -870) | -238 (-135 to -386) |
+| X-COM craft shot down | -300 (2 of 4) | -431 (2 or 3 of 4) |
+| Together | -838 | -669 |
+
+The fights ran in the simulation without the game's screen. They compare the two versions of
+OpenApoc and were not played in the original.
+
 ## Not proven
 
-- Which modules, if any, alien craft carry in play. The scatter above follows from their loadout.
 - What a blocked shot does to manual fire. For craft against craft it sets the reload to 3 units
   (`0x5A901`); out of arc sets 5 (`0x5A8EE`).
 - The original keeps at most 50 shots in flight (`0x5473C`). OpenApoc has no such limit.
