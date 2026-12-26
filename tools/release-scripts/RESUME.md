@@ -120,3 +120,4 @@ Free disk before a round: old /tmp/playN folders are safe to delete once their s
 `round-at.sh OUT REF && collapse.sh OUT`, and `after.sh OUT` in a second service: it waits, then fights a skirmish to the end (`fight.py`, 3D and Classic) and opens 40SPAWN (`onemap.py`). In 3D without a graphics card a fight needs about 20 minutes.
 Round 11 was #599 at bd261c84c: all passed; the 3D fight ran out of time with one alien hiding. #599 gets a new head (with #604 inside) and must be played again.
 Merge order agreed 15:50 UTC 26 Dec: #603, #605, #606 (packs the web models, 843 to 774 MB), #599 new head, #595 rebased.
+- Round 13 must hold #608 (f89436e45): in the 3D fight, compare the smoke and the frame rate with round 12, which still has the old smoke. Same alien force.

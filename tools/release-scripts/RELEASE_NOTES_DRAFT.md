@@ -30,7 +30,7 @@
 - #589 (mods can filter the picture or draw the maps) and #590 (separate 3D mod): drafts, after this release. My choice, Kevin can overrule.
 
 ## Coming
-- #608 (battle rules thread, CI running): Poppers lay smoke only while X-COM can see them, as in TACP.EXE. Before, two Poppers filled a base with smoke.
+- #608 (landed f89436e45; its owner measured 169 smoking tiles instead of 869 after 44 s): Poppers lay smoke only while X-COM can see them, as in TACP.EXE. Before, two Poppers filled a base with smoke.
 - #599 (waiting for round 12): every building, plant and tube of the human city is a Blender model, in the game and on the web.
 
 ## City air combat (#605, landed e9275919e; reported by the money thread)
@@ -38,3 +38,7 @@
 - Control modules now make a craft's aim worse, as a bug in the original does. Kevin can veto.
 - At the fastest speed the game now stops when UFOs arrive (#597, landed a0a24be1a).
 - Difficulty measured before #605: attacking five UFOs with four light fighters is worse than leaving them alone.
+
+## Collapse freeze
+- #609 (queued): the first big collapse in 3D froze for 10.5 s with software graphics, 1.25 s after the fix (owner's test, empty Mesa cache). My own timings used a warm ~/.cache/mesa_shader_cache_db, so they do not show a first collapse. Real graphics card untested.
+- #605 fight proof (merger, e9275919e): Classic and 3D, 300 simulated seconds each, two mid-fight reloads each, no crash. Building penalty -386 at 300 s. #609 landed 715442598.
