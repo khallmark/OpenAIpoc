@@ -779,8 +779,8 @@ The directed `organisation_starting_relationships` table is extracted, and raid 
 
 *Gap matrix: "implemented (refund + restock; seize diplomacy unbound), high."*
 
-`Cargo::refund` credits the buyer only; the seller keeps the `settleMarketPurchase` credit
-([vehicle.cpp:3990](../../game/state/city/vehicle.cpp#L3990)). `Cargo::seize` restocks the market
+`Cargo::refund` credits the buyer only; the maker was never paid
+([vehicle.cpp](../../game/state/city/vehicle.cpp)). `Cargo::seize` restocks the market
 but its relation effect is a FIXME.
 
 **The trap.** `FUN_000b32ac` @ VA `0xB32AC` / file `0x115950` is a **4-way event dispatcher**

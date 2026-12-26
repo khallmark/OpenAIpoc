@@ -26,7 +26,7 @@ See sibling `labels/ufo2p_rebase.csv` and [address-maps/README.md](../address-ma
 
 Walk strings and xrefs on **non-4** for table layout; check **`4`** only if Pentium-only code is suspected.
 
-- Organisation diplomacy / raids / surplus park sell — seller credit, park refill funds, and sell-above-cap are in. Remaining: two-way diplomacy and incursion FIXMEs ([issue 996](https://github.com/OpenApoc/OpenApoc/issues/996), [issue 1053](https://github.com/OpenApoc/OpenApoc/issues/1053)).
+- Organisation diplomacy / raids / surplus park sell — park refill funds and sell-above-cap are in; makers are not paid. Remaining: two-way diplomacy and incursion FIXMEs ([issue 996](https://github.com/OpenApoc/OpenApoc/issues/996), [issue 1053](https://github.com/OpenApoc/OpenApoc/issues/1053)).
 - Ground vehicles — strings include `Road type:`, `Road Vehicle Weapons`, `An illegal road vehicle has been detected.`, and `Traveling by people tube`. Mission hooks have defensive defaults; remaining work is large-vehicle footprint and engagement ([issue 785](https://github.com/OpenApoc/OpenApoc/issues/785)).
 - Agent city missions — all six types are handled; unreachable fallback picks the nearest building. `AttackBuilding` / `Land` / `Infiltrate` in that header are vehicle-mission comments, not extra agent types.
 - Alien dimension — dest-gate pairing is in (`leaveDimensionGate`); unset index still random. Extra UI `0x1532F5` / `0x153488` has empty bound xrefs. Umbilical / mushrooms stay prior-art (no printable names). Overspawn primaries and `attackList` both infiltrate ([issue 264](https://github.com/OpenApoc/OpenApoc/issues/264)).

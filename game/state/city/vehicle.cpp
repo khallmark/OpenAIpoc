@@ -4247,8 +4247,7 @@ void Cargo::refund(GameState &state, StateRef<Building> currentBuilding)
 			LogError("Bought cargo from nobody!? WTF?");
 			return;
 		}
-		// Purchase already credited originalOwner via settleMarketPurchase.
-		// Expiry refunds the buyer only (UFO2P cancel-order copy).
+		// Only the buyer paid, so only the buyer is refunded (UFO2P cancel-order copy)
 		if (destination->owner == state.getPlayer())
 		{
 			fw().pushEvent(

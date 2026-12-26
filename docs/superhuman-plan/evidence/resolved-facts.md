@@ -440,7 +440,7 @@ Effect size is unmeasured. **Engine today.** [ENGINE] Not ported and not planned
 
 ### 10.2 Sale price versus buy price [F-M5, F-M8, F-M15]
 
-**Rule.** [EXE] One price per row for both directions, credited at once, no slippage in a transaction; selling adds stock; BUYING is blocked when the manufacturer's own view of X-COM is <= -50 (`FUN_00091db0(manufacturer, 0)`), selling to a hostile manufacturer is not; un-researched alien artifacts price 0. **Engine today.** [ENGINE] Match (ui/base/buyandsellscreen.cpp) apart from the 1-point boundary of 4.2; the engine also credits the seller organisation's balance on purchase (F-M8 unbound, nil effect). Not re-checked beyond that. **Consequence.** No spread: sell at the shown price. **Review.** F-M5 single-source-unrefuted; F-M8 unbound (lead: `FUN_00090d68`).
+**Rule.** [EXE] One price per row for both directions, credited at once, no slippage in a transaction; selling adds stock; BUYING is blocked when the manufacturer's own view of X-COM is <= -50 (`FUN_00091db0(manufacturer, 0)`), selling to a hostile manufacturer is not; un-researched alien artifacts price 0. **Engine today.** [ENGINE] Match (ui/base/buyandsellscreen.cpp) apart from the 1-point boundary of 4.2. A purchase pays nobody: the commit writes only X-COM's balance (file `0xF33E4`), and no writer of an organisation's balance credits a maker; `Organisation::purchase` matches (F-M8). Not re-checked beyond that. **Consequence.** No spread: sell at the shown price. **Review.** F-M5 single-source-unrefuted; F-M8 bound in December 2026.
 
 ### 10.3 Craft sales, craft stock and manufacturing economics [F-M6, F-M7, RR-06]
 
