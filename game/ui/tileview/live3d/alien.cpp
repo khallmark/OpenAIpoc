@@ -231,10 +231,10 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 				}
 			}
 		}
-		// Two lines will do, because some shapes are open at their ends.
+		// A corner outside a closed skin counts zero. Keep every other, as some skins have gaps.
 		for (int v = 0; v <= rows; v++)
 			for (int u = 0; u <= 32; u++)
-				if (std::abs(turns[v][u]) > 1)
+				if (turns[v][u])
 					inside[v].set(u);
 	}
 	std::bitset<1024> squares;
