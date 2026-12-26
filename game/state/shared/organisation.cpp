@@ -459,6 +459,11 @@ void Organisation::updateMissions(
 #endif
 	for (auto &m : recurring_missions[state.current_city])
 	{
+		// GameState::updateCityCountdowns counts the two liners down.
+		if (id == "ORG_TRANSTELLAR" && m.usesSpaceLinerSchedule())
+		{
+			continue;
+		}
 		if (m.time <= state.gameTime.getTicks())
 		{
 			m.execute(state, state.current_city, currentOrg);

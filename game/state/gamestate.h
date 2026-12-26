@@ -297,8 +297,12 @@ class GameState : public std::enable_shared_from_this<GameState>
 
 	// Immediately remove all dead objects.
 	void cleanUpDeathNote();
-	// Update progress
-	void update(unsigned int ticks);
+	// Update progress. Turbo stops the countdowns below.
+	void update(unsigned int ticks, bool turbo = false);
+	// The countdowns to the next incursion and the next space liners, which UFO2P runs on each
+	// frame of normal play in the human city (FUN_0006d384). Turbo and the alien dimension stop
+	// them. updateEndOfFiveMinutes() takes the calendar's charge as well, also in turbo.
+	void updateCityCountdowns(unsigned ticks, bool turbo);
 	// updateTurbo progresses 5 minutes at a time - can only be called if canTurbo() returns true.
 	// canTurbo() must be re-tested after each call to see if we should drop down to normal speed
 	// (e.g. enemy appeared, other user action required)
