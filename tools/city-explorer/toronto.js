@@ -253,7 +253,7 @@ function meetSolids(solids,from,to){
 function torontoDamage(layers,lines){
  const blocks=new Map(),added={groups:[]},own=new Set(),falls=[],landing=[],puffs=[],shaded=[],cut=[];
  const order=gl.createBuffer();
- let room=0,worker,failed=false,round=0,kept=[],staged=[],sent=[],standing=lines,solids;
+ let room=0,worker,retry=0,round=0,kept=[],staged=[],sent=[],standing=lines,solids;
  // A block is 640 units wide. Past 3072 from the middle the cells are twice as large, and so is it.
  function blockOf({solids}){
   const [low,high]=[Math.min,Math.max].map((pick,k)=>[0,1].map(i=>pick(...solids.map(s=>(k?s.high:s.low)[i]))));
@@ -341,8 +341,12 @@ function torontoDamage(layers,lines){
   own.clear();sent=[];standing=lines;publish();show();
  }
  function wake(){
-  if(worker||failed)return;
-  const fail=reason=>{failed=true;worker=null;console.warn('The ruins cannot break.',reason)};
+  if(worker||performance.now()<retry)return;
+  const fail=reason=>{
+   worker.terminate();worker=null;retry=performance.now()+10000;
+   $('brittle').hidden=false;setTimeout(()=>{$('brittle').hidden=true},8000);
+   console.warn('The ruins cannot break.',reason);
+  };
   worker=new Worker('./ruins.js',{type:'module'});
   worker.onerror=e=>fail(e.message);
   worker.onmessage=({data})=>{
@@ -359,17 +363,20 @@ function torontoDamage(layers,lines){
    show();
   };
   worker.postMessage({cells:new URL('models/toronto/cells.bin',document.baseURI).href,open:Uint8Array.from(outside)});
+  if(sent.length)strike(sent);
  }
+ // Hits that are `past` leave their damage without a collapse to watch.
+ function strike(hits,past=false){worker.postMessage({round,hits:hits.map(({at,way,power})=>({at,way,power,past}))})}
  // The ruins follow from the list of hits. Send what is new, or start again when some are gone.
  function sync(){
   const all=[...kept,...staged];
-  if(sent.length>all.length||sent.some((hit,i)=>hit!==all[i]))mend();
+  const past=sent.length>all.length||sent.some((hit,i)=>hit!==all[i]);
+  if(past)mend();
   const next=all.slice(sent.length);
   sent=all;$('mend').hidden=!all.length;
   if(!next.length)return;
-  wake();
+  if(worker)strike(next,past);else wake();
   next.forEach(cutLines);
-  worker?.postMessage({round,hits:next.map(({at,way,power})=>({at,way,power}))});
   publish();
  }
  return {
@@ -390,9 +397,9 @@ function torontoDamage(layers,lines){
   stage(hits){if(hits.length!==staged.length||hits.some((hit,i)=>hit!==staged[i])){staged=hits;sync()}},
   keep(){kept.push(...staged);staged=[]},
   restore(){kept=[];staged=[];sync()},
-  /** Move what falls. Returns whether something still moves. */
+  /** Move what falls. Returns whether the picture changed, also when the last piece has landed. */
   advance(){
-   const now=performance.now()/1000;
+   const now=performance.now()/1000,moving=falls.length+landing.length+puffs.length>0;
    for(let i=falls.length;i-->0;){
     const piece=falls[i];
     piece.drop=75*(now-piece.since)**2;
@@ -400,7 +407,7 @@ function torontoDamage(layers,lines){
    }
    if(settleRubble(now))publish();
    while(puffs.length&&now-puffs[0].since>9)puffs.shift();
-   return falls.length+landing.length+puffs.length>0;
+   return moving;
   },
   /** The dust of what comes down, for drawParticles(). */
   dust(){
@@ -554,6 +561,8 @@ async function loadToronto(){
   // After a hit only the shadows around it change.
   const areas=String(toSun)!==cast||shaded.length>8?[null]:shaded.map(area=>foot(area,toSun));
   cast=String(toSun);shaded.length=0;
+  // A group that changed can hide more of the city, or less.
+  hidingFrom=undefined;
   const target=gl.getParameter(gl.FRAMEBUFFER_BINDING),area=gl.getParameter(gl.VIEWPORT);
   gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,null);
   gl.bindFramebuffer(gl.FRAMEBUFFER,frame);gl.viewport(0,0,size,size);
@@ -658,7 +667,9 @@ async function loadToronto(){
 // Null until it has loaded, in the Alien Dimension and when it cannot load.
 let scenery=null;
 const sceneryLoaded=sites?Promise.resolve():loadToronto().then(land=>{
- scenery=land;$('mend').onclick=land.damage.restore;
+ scenery=land;
+ // A shot on the clock of Weapons would break them again.
+ $('mend').onclick=()=>range?.active?range.reset():land.damage.restore();
  // The guns of a flight wait for these.
  Promise.all([import('./playground/city.js'),import('./playground/ordnance.js')]).then(([shots,rates])=>{
   meetCity=shots.firstSurface;({cityGuns}=rates);if(flying)refreshFlight();

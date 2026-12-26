@@ -210,7 +210,8 @@ export function controls(adapter) {
         prepare();
     });
     // Some of the scene can keep its damage from shot to shot. Reset puts that back too.
-    $('#reset').onclick=()=>{pause();if(adapter.reset){adapter.reset();prepare()}else seek(0)};
+    const reset=()=>{pause();if(adapter.reset){adapter.reset();prepare()}else seek(0)};
+    $('#reset').onclick=reset;
     $('#flash').onclick=()=>{pause();seek(shot.fire+Math.min(.025,(shot.impact-shot.fire)/2))};
     $('#impact').onclick=()=>{pause();seek(shot.impact+.045)};
     // The slider's last step can stop short of the end of the shot.
@@ -229,5 +230,5 @@ export function controls(adapter) {
     window.addEventListener('keydown',e=>{
         if (active && e.key==='Escape') {e.stopImmediatePropagation();close()}
     },true);
-    return {close,refresh,retry,get active(){return active},get lights(){return lights}};
+    return {close,refresh,retry,reset,get active(){return active},get lights(){return lights}};
 }

@@ -40,17 +40,38 @@ function flightSpace(items,vertices,faces,land){
  settle(land);
  function corridor(from,to,r){
   if(sweep(from,to,r))return true;
-  if(!land.length||to.z<=from.z)return false;
-  // Rubble can land on a craft, or under it. It may climb out of what touches it already.
-  const held=new Map();
-  sweep(from,from,r,null,held);
-  sweep(from,{...from,z:from.z+32},.01,null,held,'rubble');
-  return held.size>0&&sweep(from,to,r,held);
+  // Standing still asks whether a place is free.
+  if(!land.length||from.x===to.x&&from.y===to.y&&from.z===to.z)return false;
+  // A hit can bring the land into a hull that only touched it. Such a hull may move wherever it
+  // goes no deeper: as the largest one that fits where it is.
+  const fit=gap(from,r);
+  if(fit<r&&sweep(from,to,r,{fit}))return true;
+  if(to.z<=from.z)return false;
+  // Rubble can land on a craft, or under it. It may climb out through that.
+  const buried=gap(from,r,'rubble')<r||gap(from,.01,'rubble',32)<.01;
+  return buried&&sweep(from,to,r,{fit:gap(from,r,'firm'),part:'firm'});
  }
- // With `found`, collects the triangles of the land in the way, of one part or all, and goes on.
- // Those in `held`, and rubble with them, stop nothing.
- function sweep(from,to,r,held,found,part){
-  const h=Math.min(8,r),stretch=r/h,rr=r*r;
+ // The nearest place where a hull fits, or null. Only if there is none on this side of the land
+ // may a surface lie between, for a craft whose middle is in a wall now.
+ function free(from,r){
+  if(sweep(from,from,r))return from;
+  for(const across of [false,true])for(let k=1;k<=(across?48:16);k++)for(let i=0;i<26;i++){
+   const [a,b,c]=[i<13?i:i+1].flatMap(n=>[n%3-1,(n/3|0)%3-1,(n/9|0)-1]),far=k/8*r/Math.hypot(a,b,c);
+   const to={x:from.x+a*far,y:from.y+b*far,z:from.z+c*far};
+   if(sweep(to,to,r)&&(across||sweep(from,to,.01)))return to;
+  }
+  return null;
+ }
+ // How far the land is from the middle of a hull, up to its radius. `up` looks above it as well.
+ function gap(from,r,part,up=0){
+  const found={least:r*r};
+  sweep(from,{...from,z:from.z+up},r,{part,found});
+  return Math.sqrt(found.least);
+ }
+ // The land may come as close as `fit`. `part` leaves only its rubble, or all but that. `found`
+ // measures the land alone and does not stop at the first contact.
+ function sweep(from,to,r,{fit=r,part,found}={}){
+  const h=Math.min(8,r),stretch=r/h,rr=r*r,near=fit<r?fit*fit*(1-1e-9):rr;
   const x=Math.min(from.x,to.x)-r,X=Math.max(from.x,to.x)+r;
   const y=Math.min(from.y,to.y)-r,Y=Math.max(from.y,to.y)+r;
   const z=Math.min(from.z,to.z)-h,Z=Math.max(from.z,to.z)+h;
@@ -71,20 +92,21 @@ function flightSpace(items,vertices,faces,land){
    let t=det>0?unit((ad*ee-ae*de)/det):0;
    const u=ee?unit((de*t-ae)/ee):0;
    if(dd)t=unit((ad+u*de)/dd);
-   const gap=along(along(a,e,u),d,-t);
-   return dot(gap,gap)<rr;
+   const apart=along(along(a,e,u),d,-t);
+   return dot(apart,apart);
   }
+  // The square of the distance, or Infinity when it is out of reach.
   function triangle(ax,ay,az,bx,by,bz,cx,cy,cz){
    if(Math.max(ax,bx,cx)<x||Math.min(ax,bx,cx)>X||Math.max(ay,by,cy)<y||Math.min(ay,by,cy)>Y||
-      Math.max(az,bz,cz)<z||Math.min(az,bz,cz)>Z)return false;
+      Math.max(az,bz,cz)<z||Math.min(az,bz,cz)>Z)return Infinity;
    const a=[ax-from.x,ay-from.y,(az-from.z)*stretch],b=[bx-from.x,by-from.y,(bz-from.z)*stretch],c=[cx-from.x,cy-from.y,(cz-from.z)*stretch];
    const n=cross(sub(b,a),sub(c,a)),nn=dot(n,n);
-   if(!nn)return false;
+   if(!nn)return Infinity;
    const nd=dot(n,d),na=dot(n,a),t=nd?unit(na/nd):0,dist=na-t*nd;
-   if(dist*dist>=rr*nn)return false;
+   if(dist*dist>=rr*nn)return Infinity;
    const p=[t*d[0],t*d[1],t*d[2]];
    const inside=(u,v)=>dot(n,cross(sub(v,u),sub(p,u)))>=0;
-   return inside(a,b)&&inside(b,c)&&inside(c,a)||edge(a,b)||edge(b,c)||edge(c,a);
+   return inside(a,b)&&inside(b,c)&&inside(c,a)?dist*dist/nn:Math.min(edge(a,b),edge(b,c),edge(c,a));
   }
   const seen=new Set();
   function blocked(entries){
@@ -94,9 +116,9 @@ function flightSpace(items,vertices,faces,land){
     const {it,face,mesh}=entry;
     if(it){
      const v=vertices(it);
-     for(let i=0;i<v.length;i+=24)if(triangle(v[i],v[i+1],v[i+2],v[i+8],v[i+9],v[i+10],v[i+16],v[i+17],v[i+18]))return true;
+     for(let i=0;i<v.length;i+=24)if(triangle(v[i],v[i+1],v[i+2],v[i+8],v[i+9],v[i+10],v[i+16],v[i+17],v[i+18])<rr)return true;
     }else if(mesh){
-     if(mesh.high[0]<x||mesh.low[0]>X||mesh.high[1]<y||mesh.low[1]>Y)continue;
+     if(mesh.high[0]<x||mesh.low[0]>X||mesh.high[1]<y||mesh.low[1]>Y||part&&(part==='rubble')!==(mesh.part==='rubble'))continue;
      const {positions:v,indices,scale,origin:o}=mesh;
      // A ruin batch can span hundreds of units. Reject distant triangles
      // in packed coordinates before allocating their world-space points.
@@ -107,14 +129,13 @@ function flightSpace(items,vertices,faces,land){
       if(Math.max(v[u],v[w],v[q])<left||Math.min(v[u],v[w],v[q])>right||
          Math.max(v[u+1],v[w+1],v[q+1])<top||Math.min(v[u+1],v[w+1],v[q+1])>bottom)continue;
       const a=point(u),b=point(w),c=point(q);
-      let hit=triangle(...a,...b,...c);
-      if(!hit&&mesh.part==='deck'){
+      let away=triangle(...a,...b,...c);
+      if(mesh.part==='deck'){
        a[2]-=2.6;b[2]-=2.6;c[2]-=2.6;
-       hit=triangle(...a,...b,...c);
+       away=Math.min(away,triangle(...a,...b,...c));
       }
-      if(!hit||held&&(mesh.part==='rubble'||held.get(mesh)?.has(i)))continue;
-      if(!found)return true;
-      if(!part||part===mesh.part)(found.get(mesh)??found.set(mesh,new Set()).get(mesh)).add(i);
+      if(found)found.least=Math.min(found.least,away);
+      else if(away<near)return true;
      }
     }else{
      const dir=faces[face+3]&7,p=faces[face+3]>>3,uv=faces[face+4],wh=faces[face+5];
@@ -123,14 +144,14 @@ function flightSpace(items,vertices,faces,land){
       return [32*faces[face]+(dir<2?p:u),32*faces[face+1]+(dir<2?u:dir<4?p:v),entry.low+(dir<4?v:p)];
      }
      const a=corner(0,0),c=corner(1,1);
-     if(triangle(...a,...corner(1,0),...c)||triangle(...a,...c,...corner(0,1)))return true;
+     if(Math.min(triangle(...a,...corner(1,0),...c),triangle(...a,...c,...corner(0,1)))<rr)return true;
     }
    }
   }
   return (found||!cells(cityCells,x,y,X,Y,key=>blocked(cityCells.get(key))))&&
    (!land.length||!cells(districts,x,y,X,Y,key=>blocked(districts.get(key))));
  }
- return Object.assign(corridor,{settle});
+ return Object.assign(corridor,{settle,free});
 }
 
 // City units already include VELOCITY_SCALE_CITY (32,32,16). The explorer
@@ -341,9 +362,15 @@ function encounter(height,downtown,random=Math.random,space){
   // frame, including manual flight while the rest of the encounter is paused.
   const next=currentSolids();
   if(next!==solids){
+   const hit=solids&&next;
    solids=next;
    space.settle(solids??[]);
-   for(const v of actors)if(v.goal&&!space(v,v.goal,v.radius))v.goal=null;
+   for(const v of actors){
+    // What a hit leaves can reach a little into a craft that touched the wall.
+    const place=hit&&space.free(v,v.radius);
+    if(place&&place!==v)Object.assign(v,place,{goal:null});
+    if(v.goal&&!space(v,v.goal,v.radius))v.goal=null;
+   }
   }
   remainder+=dt*144;
   const count=Math.floor(remainder+1e-9);remainder-=count;

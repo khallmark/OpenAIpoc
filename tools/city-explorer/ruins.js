@@ -418,7 +418,14 @@ if(typeof WorkerGlobalScope!=='undefined'&&globalThis instanceof WorkerGlobalSco
  async function work(){
   if(busy||!ruins||!waiting.length)return;
   busy=true;
-  const hits=waiting;waiting=[];
+  try{strikeAll()}catch(e){postMessage({failed:e.message});return}
+  // Let what has arrived meanwhile join the next build.
+  await new Promise(resolve=>setTimeout(resolve,0));
+  busy=false;work();
+ }
+ function strikeAll(){
+  // An older round is of no use to the page any more.
+  const hits=waiting.filter(hit=>hit.round===waiting.at(-1).round);waiting=[];
   let fallen=0;
   for(const hit of hits){
    if(hit.round!==round){round=hit.round;ruins.reset()}
@@ -429,7 +436,8 @@ if(typeof WorkerGlobalScope!=='undefined'&&globalThis instanceof WorkerGlobalSco
     at=ruins.trace(step(-10),step(20))??at;
    }
    const before=ruins.loose.length,n=ruins.strike(at,hit.power);
-   if(n>40)postMessage({round,smoke:ruins.footOf(ruins.loose.slice(before))});
+   if(hit.past)ruins.loose.length=before;
+   else if(n>40)postMessage({round,smoke:ruins.footOf(ruins.loose.slice(before))});
    fallen+=n;
   }
   const {blocks,falls}=ruins.take(),move=[];
@@ -439,9 +447,6 @@ if(typeof WorkerGlobalScope!=='undefined'&&globalThis instanceof WorkerGlobalSco
    move.push(block.corners.buffer,...(block.solids??[]).flatMap(({positions,indices})=>[positions.buffer,indices.buffer]));
   }
   postMessage({round,blocks,falls,fallen,hits:hits.length},move);
-  // Let what has arrived meanwhile join the next build.
-  await new Promise(resolve=>setTimeout(resolve,0));
-  busy=false;work();
  }
  onmessage=async({data})=>{
   if(!data.cells){waiting.push(...data.hits.map(hit=>({round:data.round,...hit})));work();return}

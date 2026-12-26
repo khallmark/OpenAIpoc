@@ -49,7 +49,8 @@ function runGuns(dt){
    const now=round.hit.solid?round.meet():hit;
    if(now!==hit&&trace([...round.muzzle,...now.at]).length>end+12){round.aim(now);return true}
    round.landed=true;
-   if(hit.solid)scenery.damage.hit(hit.at,['ruin','rubble'].includes(hit.solid.part)?way:null,w.damage);
+   // Rubble stops a shot and stays as it is, as in the game.
+   if(hit.solid&&hit.solid.part!=='rubble')scenery.damage.hit(hit.at,hit.solid.part==='ruin'?way:null,w.damage);
    if(hit.solid!==undefined||hit.city)guns.bursts.push({t:time,pos:hit.at,blast:BLASTS[w.explosion],seed:rnd(guns.bursts.length,time*1000)*1e9|0,scale:1});
   }
   return time<t1+1.6;
@@ -203,6 +204,8 @@ for(const button of $('stick').querySelectorAll('button')){
  button.onpointerdown=e=>{button.setPointerCapture(e.pointerId);keys.add(button.dataset.key);if(button.dataset.key===' ')refreshFlight();else follow(false)};
  button.onlostpointercapture=()=>keys.delete(button.dataset.key);
 }
+// After a press with a pointer, Space is the trigger again and not that button.
+cockpit.addEventListener('click',e=>{if(e.detail&&e.target.closest('button')===document.activeElement)cockpit.focus({preventScroll:true})});
 cockpit.onpointerdown=e=>{
  if(e.target!==cockpit)return;
  cockpit.setPointerCapture(e.pointerId);drag=[e.pointerId,e.clientX,e.clientY,angle,tilt];

@@ -107,6 +107,11 @@ test('shots from the cockpit fell a ruin on every map, and Restore puts it back'
                 const x = await look('X');
                 assert(x > near && x < near+15, `the tower is solid: ${x-near}`);
             }
+            if (!phone) {
+                // A button that was pressed with the mouse must not take the trigger's key.
+                const [x, y] = await page.run("(({x,y,width,height})=>[x+width/2,y+height/2])(document.querySelector('#valk').getBoundingClientRect())");
+                for (const type of ['mousePressed', 'mouseReleased']) await page.send('Input.dispatchMouseEvent', {type, x, y, button: 'left', clickCount: 1});
+            }
             await place('valk', 902, 3504, 67);
             if (phone) {
                 const [x, y] = await page.run("(({x,y,width,height})=>[x+width/2,y+height/2])(document.querySelector('#trigger button').getBoundingClientRect())");
@@ -157,8 +162,14 @@ test('shots from the cockpit fell a ruin on every map, and Restore puts it back'
             assert.equal(await look('scenery.damage.own.size'), 0);
             await seek(true);
             await settled('scenery.damage.own.size>0', 'The hit again');
-            await page.run(`${panel}.querySelector('#reset').click()`);
-            assert.equal(await look('scenery.damage.hits+scenery.damage.own.size'), 0);
+            // Both buttons take the shot back too, or its clock would break the ruin again.
+            for (const button of ["document.querySelector('#mend')", `${panel}.querySelector('#reset')`]) {
+                await page.run(`${button}.click()`);
+                assert.equal(await look('scenery.damage.hits+scenery.damage.own.size'), 0);
+                assert.equal(await page.run(`${panel}.querySelector('[type=range]').valueAsNumber`), 0);
+                await seek(true);
+                await settled('scenery.damage.own.size>0', 'The next hit');
+            }
             assert.deepEqual(page.errors, []);
         });
 

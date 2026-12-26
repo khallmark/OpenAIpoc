@@ -78,6 +78,7 @@
       #report{top:max(18px,env(safe-area-inset-top));background:#091929db;clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,12px 100%);padding:8px 24px;font-size:13px}
       #report b{color:#ffcd85;margin-right:12px}#gauges{bottom:calc(var(--edge) + 22px);font:600 14px ui-monospace,monospace;color:#aef9fa;padding:8px 16px;background:#031522;border:1px solid #527385;border-radius:4px;box-shadow:0 0 0 5px #091520}
       #manual{bottom:var(--edge);font-size:12px;color:#cedee8;background:#0c1b2b;padding:0 6px}
+      #brittle{position:fixed;z-index:9;left:50%;top:32%;transform:translateX(-50%);max-width:calc(100% - 24px);padding:9px 14px;font-size:13px;color:#ffd3c8;background:#0c1b2bf2;border:1px solid #749cad;border-radius:6px;pointer-events:none}
       #cockpit:focus{outline:0}#cockpit:not(.armed) :is(#sight,#trigger,#fireHint){display:none}
       #sight{position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);border:1.5px solid #aef9fac0;border-radius:50%;box-shadow:0 0 3px #03152299;pointer-events:none}
       #sight::before{content:"";position:absolute;inset:10px;border-radius:50%;background:#ffcd85}
@@ -322,6 +323,7 @@
       <div id="gauges"></div>
       <div id="manual">Drag to steer · W/S move · A/D turn · Q/E altitude<span id="fireHint"> · Space fire</span> · F follow · Esc exit</div>
     </div>
+    <div id="brittle" role="status" hidden>The ruins could not load, so they do not break yet. Fire again in a moment.</div>
     <div id="hangar" hidden>
       <nav aria-label="Inspect craft">
         <div class="bar" id="fleet">

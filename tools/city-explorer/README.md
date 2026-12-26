@@ -40,7 +40,7 @@ Add `energy=dome` to the address, as in `?map=1&energy=dome`, to draw the energy
 
 Shots break the ruins, from the cockpit and from **Weapons**. A building that loses its support comes down with smoke, and its rubble stays until **Restore ruins**, **Reset** in Weapons or another map. Nothing else in the city takes harm from the pilot's guns. `ruins.js` follows the rules of the game's `toronto.cpp` on the same cells, `models/toronto/cells.bin`, in a worker. A hit rebuilds the blocks around it from these cells, 640 units on a side, and `torontoDamage()` in `toronto.js` draws them in place of the simplified ones. `ruins.test.mjs` compares the result with numbers from the game's own code, so change both files together. The worker needs about 100 MB. It starts with a flight or Weapons, and on a touch screen with the first shot.
 
-A piece stops being solid when it breaks loose, and its rubble becomes solid when it lands. A craft that rubble lands on can climb out. Trains, decks and pillars have no cells: a hit takes out the parts within its reach.
+A piece stops being solid when it breaks loose, and its rubble becomes solid when it lands. A craft that rubble lands on can climb out, and one that touched a wall moves to the nearest free place if the broken wall reaches into it. Rubble itself does not break. Trains, decks and pillars have no cells: a hit takes out the parts within its reach.
 
 The buildings contain information licensed under the [Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/). The tracks and the highway are © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), under the ODbL. The page shows both credits beside the minimap.
 
