@@ -18,7 +18,7 @@ blender --background --factory-startup --python-exit-code 1 --python alien/sourc
 
 ## Outline
 
-The body and thighs keep the old outline. The shins, ankles and toes follow the original picture, which shows them thinner. Compared with the old model, no leg that a craft can fly in open air closes, for hulls of 5, 17 and 21, in both directions. Some legs near the shins, feet and flanks now open. A stray sliver under the old belly is gone.
+The body and thighs keep the old outline. The shins, ankles and toes follow the original picture, which shows them thinner. Compared with the old model, a few tight squeezes close in open air for the smallest craft (hull 5): paths it cleared by less than 0.3 units now fit a hull of 4.6 to 4.99. No tested path in open air closes for hulls of 17 and 21. Some legs near the shins, feet and flanks now open. A stray sliver under the old belly is gone.
 
 ## What is inferred
 
