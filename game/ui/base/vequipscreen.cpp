@@ -12,6 +12,7 @@
 #include "framework/font.h"
 #include "framework/framework.h"
 #include "framework/keycodes.h"
+#include "framework/os/display_size.h"
 #include "framework/renderer.h"
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
@@ -472,6 +473,7 @@ void VEquipScreen::render()
 	form->render();
 
 	Vec2<int> equipOffset = this->paperDoll->getLocationOnScreen();
+	const int uiScale = fw().uiGetScale();
 
 	// Only draw inventory that can be used by this type of craft
 	VEquipmentType::User allowedEquipmentUser;
@@ -506,9 +508,9 @@ void VEquipScreen::render()
 		for (auto &invPair : base->inventoryVehicleEquipment)
 		{
 			// The gap between the bottom of the inventory image and the count label
-			static const int INVENTORY_COUNT_Y_GAP = 4;
+			const int INVENTORY_COUNT_Y_GAP = 4 * uiScale;
 			// The gap between the end of one inventory image and the start of the next
-			static const int INVENTORY_IMAGE_X_GAP = 4;
+			const int INVENTORY_IMAGE_X_GAP = 4 * uiScale;
 			auto equipIt = state->vehicle_equipment.find(invPair.first);
 			if (equipIt == state->vehicle_equipment.end())
 			{
@@ -534,23 +536,23 @@ void VEquipScreen::render()
 			}
 			auto countImage = labelFont->getString(format("{0}", count));
 			auto &equipmentImage = equipmentType->equipscreen_sprite;
-			fw().renderer->draw(equipmentImage, inventoryPosition);
+			const Vec2<int> imageSize = uiToDisplay(equipmentImage->size, uiScale);
+			const Vec2<int> countSize = uiToDisplay(countImage->size, uiScale);
+			fw().renderer->drawScaled(equipmentImage, inventoryPosition, imageSize);
 
 			Vec2<int> countLabelPosition = inventoryPosition;
-			countLabelPosition.y += INVENTORY_COUNT_Y_GAP + equipmentImage->size.y;
-			countLabelPosition.x += equipmentImage->size.x / 2 - countImage->size.x / 2;
+			countLabelPosition.y += INVENTORY_COUNT_Y_GAP + imageSize.y;
+			countLabelPosition.x += imageSize.x / 2 - countSize.x / 2;
 
-			fw().renderer->draw(countImage, countLabelPosition);
+			fw().renderer->drawScaled(countImage, countLabelPosition, countSize);
 
-			Vec2<int> inventoryEndPosition = inventoryPosition;
-			inventoryEndPosition.x += equipmentImage->size.x;
-			inventoryEndPosition.y += equipmentImage->size.y;
+			Vec2<int> inventoryEndPosition = inventoryPosition + imageSize;
 
 			this->inventoryItems.emplace_back(Rect<int>{inventoryPosition, inventoryEndPosition},
 			                                  equipmentType);
 
 			// Progress inventory offset by width of image + gap
-			inventoryPosition.x += INVENTORY_IMAGE_X_GAP + equipmentImage->size.x;
+			inventoryPosition.x += INVENTORY_IMAGE_X_GAP + imageSize.x;
 		}
 	}
 	if (this->drawHighlightBox)
@@ -569,7 +571,7 @@ void VEquipScreen::render()
 		// Draw equipment we're currently dragging (snapping to the grid if possible)
 		Vec2<int> equipmentPos = fw().getCursor().getPosition() + this->draggedEquipmentOffset;
 		// If this is within the grid try to snap it
-		const Vec2<int> slotPx = EQUIP_GRID_SLOT_SIZE * fw().uiGetScale();
+		const Vec2<int> slotPx = EQUIP_GRID_SLOT_SIZE * uiScale;
 		Vec2<int> equipmentGridPos = equipmentPos - equipOffset;
 		equipmentGridPos /= slotPx;
 		if (equipmentGridPos.x < 0 || equipmentGridPos.x >= EQUIP_GRID_SLOTS.x ||
@@ -583,7 +585,8 @@ void VEquipScreen::render()
 			equipmentPos = equipmentGridPos * slotPx;
 			equipmentPos += equipOffset;
 		}
-		fw().renderer->draw(this->draggedEquipment->equipscreen_sprite, equipmentPos);
+		auto &sprite = this->draggedEquipment->equipscreen_sprite;
+		fw().renderer->drawScaled(sprite, equipmentPos, uiToDisplay(sprite->size, uiScale));
 	}
 }
 
