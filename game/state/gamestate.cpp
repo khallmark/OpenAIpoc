@@ -2302,15 +2302,24 @@ void GameState::updateEndOfDay()
 			}
 		}
 	}
+	// Raids compare relations with the last snapshot, which updateRelations replaces below. The
+	// original goes by organisation index, so the Government and Megapol come before the Cult.
+	std::multimap<int, sp<Organisation>> raiders;
+	for (const auto &o : this->organisations)
+	{
+		if (o.second->initiatesDiplomacy)
+		{
+			raiders.emplace(o.second->exeOrgIndex, o.second);
+		}
+	}
+	for (const auto &o : raiders)
+	{
+		o.second->setRaidMissions(*this, current_city);
+	}
 	for (auto &o : this->organisations)
 	{
 		o.second->updateVehicleAgentPark(*this);
 		o.second->updateDailyInfiltrationHistory();
-		if (o.second->initiatesDiplomacy)
-		{
-			// Must run before updateRelations overwrites long_term with current.
-			o.second->setRaidMissions(*this, current_city);
-		}
 		const float relationshipDelta = o.second->updateRelations(player);
 
 		if (o.second->initiatesDiplomacy)

@@ -246,7 +246,7 @@ Order the Workshop first: nine midnights is the longest wait on the path. The Ad
 
 **EC-15 Never empty, never abandoned.** No dispatch may leave a base below its garrison. A base defence is fought to the end: retreat removes the base.
 
-**Raids by hostile organisations.** Original [EXE BD08 to BD12]: once a day each organisation at -50 or lower toward X-COM may trigger an incident against a random live X-COM building; a bought base is a target from the hour of purchase. A Cult trigger is a Raid 25% of the time; the share of those that fall on a base is [UNBOUND]. Triggers per day are [MEASURE]. **Engine today (BD08, open, softer):** the target list is built when the city loads, before X-COM owns a base, so a continuous campaign never sees these raids and a reloaded save does [ENGINE organisation.cpp `pickRandomBuilding`; city.cpp `initCity`; code reading]. Keep the garrison either way.
+**Raids by hostile organisations.** Original [EXE BD08 to BD12]: once a day each organisation at -50 or lower toward X-COM may trigger an incident against a random live X-COM building; a bought base is a target from the hour of purchase. A Cult trigger is a Raid 25% of the time; the share of those that fall on a base is [UNBOUND]. Triggers per day are [MEASURE]. **Engine today:** matches (BD08) [ENGINE organisation.cpp `setRaidMissions`]. Keep the garrison either way.
 
 ## 7. Pillar: Cult of Sirius raids
 
@@ -451,7 +451,7 @@ In order.
 2. One Cult raid: loot spots, sale proceeds, killed, clips, tactical score gained, aliens present, guns recovered, and whether the Wolfhound reached the temple by road.
 3. Monday stock of the gun, armour and clip rows for three weeks.
 4. Applicants a day by class for two weeks.
-5. A base purchase: price charged, visitors held in the building, and whether a hostile organisation's raid reaches it without a reload.
+5. A base purchase: price charged, visitors held in the building, and how often a hostile organisation raids it.
 6. One hull built and sold: man-hours an hour with ten engineers, the day it appears, the craft price the Monday after.
 7. Whether the displayed market stock is the stock the Monday pass reads; EC-28 depends on it.
 8. Tactical score added by one alert sweep and one recovery, to place the EC-17 cap in the calendar.

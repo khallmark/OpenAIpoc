@@ -349,7 +349,7 @@ Yield and risk are **not measured**: 08 books 30,000 gross, 3,000 in clips and r
 
 - **From a UFO** `[EXE BD03]`: its own crew less Eggs, Chrysalises and Queenspawn: Probe 4, Bomber 8, Escort 9, Scout 10, Fast Attack 10, Transporter 15, Battleship 15, Destroyer 17, Mothership 19, Assault 22. The engine does the same [ENGINE building.cpp].
 - **From an organisation**: `average guards x 75..125%`: Cult and Psyke 7 to 12, Diablo 9 to 16, Government 10 to 17, Megapol and Osiron 12 to 20 `[EXE BD12]` [ENGINE organisation.cpp]; scaled like any unit, armed by the weekly tier.
-- **How often** `[EXE BD08-BD11]`: once a day each pair at -50 or worse may launch a mission at a random building of the victim; only Raid and Storm attack a base, and what share of a Raid falls on a base is `[UNBOUND]`, half or all (Raid or Storm per trigger: Cult 25%, Megapol 62%, Psyke, Diablo, Osiron and any taken-over organisation 45%). **Engine today** (BD08, softer): the target list is built at load, so organisation raids reach a base only after a save and reload. Do not size garrisons from their absence.
+- **How often** `[EXE BD08-BD11]`: once a day each pair at -50 or worse may launch a mission at a random building of the victim; only Raid and Storm attack a base, and what share of a Raid falls on a base is `[UNBOUND]`, half or all (Raid or Storm per trigger: Cult 25%, Megapol 62%, Psyke, Diablo, Osiron and any taken-over organisation 45%). **Engine today:** matches (BD08). December runs without a reload never saw these raids, so do not size garrisons from them.
 
 ### 7.3 Who defends
 

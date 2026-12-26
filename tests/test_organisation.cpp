@@ -122,8 +122,13 @@ static bool test_raid_relation_pressure()
 	a->previous_relations[other] = 20.0f;
 	TEST_REQUIRE(a->raidRelationPressure(other) == 20.0f, "pressure before snapshot is {0}",
 	             a->raidRelationPressure(other));
+	// Only the view of X-COM is renewed each day
+	a->current_relations[self] = 0.0f;
+	a->previous_relations[self] = 20.0f;
 	a->updateRelations(self);
-	TEST_REQUIRE(a->raidRelationPressure(other) == 1.0f, "pressure after snapshot is {0}",
+	TEST_REQUIRE(a->raidRelationPressure(self) == 1.0f, "pressure after snapshot is {0}",
+	             a->raidRelationPressure(self));
+	TEST_REQUIRE(a->raidRelationPressure(other) == 20.0f, "pressure on others is {0}",
 	             a->raidRelationPressure(other));
 	return true;
 }
