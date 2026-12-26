@@ -123,12 +123,33 @@ def corner_bays(part, tile):
         part.course(4.7, 13, 3, 14.5, bay, 121, center=center)
 
 
+def drum(part):
+    # A round brick storey between the square ones, with a gold ledge around its head.
+    # Slit windows stand on the axes and the diagonals.
+    def point(i, r, z):
+        return r * math.cos(i * math.pi / 12), r * math.sin(i * math.pi / 12), z
+
+    for i in range(24):
+        light = .87 + .13 * math.sin((i + .5) * math.pi / 12)
+        part.quad(point(i, 18, 0), point(i + 1, 18, 0), point(i + 1, 18.5, 12.5), point(i, 18.5, 12.5), 179, light)
+        for (r, z), (R, Z), ink in (((18.5, 12.5), (20, 14), 73), ((20, 14), (20, 15.5), 71),
+                                    ((20, 15.5), (19, 16), 69)):
+            part.quad(point(i, r, z), point(i + 1, r, z), point(i + 1, R, Z), point(i, R, Z), ink, light)
+        part.quad((0, 0, 16), point(i, 19, 16), point(i + 1, 19, 16), (0, 0, 16), 71)
+        if i % 3 == 1:
+            for lo, hi, z, h, r, ink in ((.2, .8, 2.5, 11, 18.7, 147), (.35, .65, 3, 10.5, 18.9, 9)):
+                part.quad(point(i + lo, r, z), point(i + hi, r, z), point(i + hi, r, h),
+                          point(i + lo, r, h), ink)
+
+
 def corner_office(part, tile):
-    # The octagon uses a sheet over the chamfer. The other two have painted trim.
+    if tile == 143:
+        return drum(part)
+    # The octagon uses a sheet over the chamfer. The rounded storey has painted trim.
     rounded = tile == 161
-    half = {143: 10, 161: 8, 899: 9}[tile]
+    half = 8 if rounded else 9
     steps = 6 if rounded else 1
-    cap = FRONT if tile == 899 else 106 if rounded else 71
+    cap = FRONT if tile == 899 else 106
     center = (0, 0, 16)
     for k in range(4):
         def p(x, y, z):
@@ -140,10 +161,8 @@ def corner_office(part, tile):
             b = (half + (16 - half) * math.sin(angle), -half - (16 - half) * math.cos(angle))
             if tile == 899:
                 paint = WALLS[k]
-            elif j == 0:
-                paint = elevation(k)
             else:
-                paint = (107, 109, 122)[(j - 1) % 3] if rounded else 73
+                paint = (107, 109, 122)[(j - 1) % 3] if j else elevation(k)
             part.quad(p(*a, 0), p(*b, 0), p(*b, 16), p(*a, 16), paint)
             part.quad(center, p(*a, 16), p(*b, 16), center, cap)
             a = b
@@ -194,24 +213,32 @@ def storefront(part, tile):
 
 
 def piers(part, tile):
+    # Red brick legs, each with a green band.
+    brick = [179, 179, 178, 178]
     if tile in (156, 157):
         # The two open-ended runs form an L behind the corner piers.
         for x, end, y, back in ((-16, 16, -16, -9), (-16, -9, -9, 16)):
-            part.quad((x, y, 0), (end, y, 0), (end, y, 16), (x, y, 16), 75)
-            part.quad((x, y, 16), (end, y, 16), (end, back, 16), (x, back, 16), 74)
+            part.quad((x, y, 0), (end, y, 0), (end, y, 16), (x, y, 16), 179)
+            part.quad((x, y, 16), (end, y, 16), (end, back, 16), (x, back, 16), 178)
             for a in (x, end):
-                part.quad((a, y, 0), (a, back, 0), (a, back, 16), (a, y, 16), 74)
-            part.quad((x, back, 16), (end, back, 16), (end, back, 0), (x, back, 0), 73)
+                part.quad((a, y, 0), (a, back, 0), (a, back, 16), (a, y, 16), 179)
+            part.quad((x, back, 16), (end, back, 16), (end, back, 0), (x, back, 0), 121)
     else:
         if tile == 147:
-            part.course(16, 0, 12, 4, 73, 69)
+            # Round steps lead up to the glass.
+            for r, z in ((16, 1.3), (14, 2.6), (12, 4)):
+                for i in range(24):
+                    (x, y), (u, v) = [(r*math.cos(j*math.pi/12), r*math.sin(j*math.pi/12)) for j in (i, i + 1)]
+                    part.quad((x, y, 0), (u, v, 0), (u, v, z), (x, y, z), 73)
+                    part.quad((0, 0, z), (x, y, z), (u, v, z), (0, 0, z), 70)
         part.course(9, 4 if tile == 147 else 0, 8, 16, [228, 228, 224, 225], 82)
     for k in range(4):
         center = turn(12, 12, k)
-        part.course(3.6, 0, 3.6, 13, [75, 74, 72, 73], center=center)
-        part.course(3.6, 13, 4, 16, 72, 69, center=center)
+        part.course(3.6, 0, 3.6, 13, brick, center=center)
+        part.course(3.6, 13, 4, 16, brick, 178, center=center)
+        part.course(3.9, 6, 3.9, 7.5, [107, 107, 105, 105], 105, center=center)
     if tile in (146, 156):
-        part.course(16, 15, 16, 16, 83, 84)
+        part.course(16, 15, 16, 16, 122 if tile == 156 else 83, 84)
 
 
 # Each row is a quarter turn at a time, first the curved then the straight
