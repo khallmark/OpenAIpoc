@@ -18,7 +18,7 @@ import pycdlib
 # game/ui/CMakeLists.txt lists the same files for the game.
 CITY_MODELS = ["city-wall.glb", "city-vent.glb", "city-port.glb", "city-terminal.glb",
                "city-tubes.glb", "city-street.glb", "city-plants.glb", "city-slums.glb",
-               "city-offices.glb"]
+               "city-offices.glb", "city-landmarks.glb"]
 
 
 def read(cd, name):

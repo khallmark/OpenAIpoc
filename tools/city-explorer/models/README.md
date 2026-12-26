@@ -25,6 +25,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
 | `city-slums.glb` | The slum houses and fortresses, from `source/city_slums_parts.py`. See [City parts](#city-parts). |
 | `city-offices.glb` | The office and apartment blocks, from `source/city_offices_parts.py`. See [City parts](#city-parts). |
+| `city-landmarks.glb` | The factories, towers, halls and terminals, from `source/city_landmarks_parts.py`. See [City parts](#city-parts). |
 | `city-port.glb` | The towers, dishes, edge walls and shafts of the Space Port's lot, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-terminal.glb` | The terminal of the Space Port, its two towers with their wings, and the outer sides of a shaft, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-vent.glb` | The vent in the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
@@ -274,8 +275,8 @@ The scene's `extras.openapoc` describes the file:
 ## City parts
 
 The game and the web City place the `city-*.glb` files by the original map. Edit them
-in Blender, except the slums and the offices. For those, edit `source/city_slums_parts.py` or
-`source/city_offices_parts.py` and run it from `tools/city-explorer/models` with Blender 5.3.0, for example:
+in Blender, except the slums, the offices and the landmarks. For those, edit
+`source/city_slums_parts.py`, `city_offices_parts.py` or `city_landmarks_parts.py` and run it from `tools/city-explorer/models` with Blender 5.3.0, for example:
 
 ```sh
 blender -b -t 2 --factory-startup --python-exit-code 1 -P source/city_slums_parts.py
