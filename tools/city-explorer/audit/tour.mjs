@@ -95,8 +95,7 @@ async function sheet(url, name, query) {
     const folder = join(out, 'tour', name), page = await launch({width: 960, height: 540, ratio: 1}), rows = [];
     mkdirSync(folder, {recursive: true});
     try {
-        // Lightning is not seeded, so photographs leave storms off.
-        let at = await begin(page, url, {query: `${query && query+'&'}storm=0&arcs=0`});
+        let at = await begin(page, url, {query});
         const {shots} = await page.run('({shots:tour.tour.scenes.map(s=>({id:s.id,ticks:s.ticks}))})');
         while (at !== 'end') {
             const {ticks} = shots.find(shot => shot.id === at), frames = [];
@@ -109,7 +108,7 @@ async function sheet(url, name, query) {
                 await wait(2500);
                 const {data} = await page.send('Page.captureScreenshot', {format: 'png'}), file = `${at}-${tick}.png`;
                 writeFileSync(join(folder, file), Buffer.from(data, 'base64'));
-                frames.push({file, stamp: await page.run(`['tick ${tick}',document.querySelector('#tour p span').textContent,document.querySelector('#display summary b').textContent,'time or glow '+document.querySelector('#amount').value].join(' · ')`)});
+                frames.push({file, stamp: await page.run(`['tick ${tick}',document.querySelector('#tour select').selectedOptions[0].textContent,document.querySelector('#display summary b').textContent,'time or glow '+document.querySelector('#amount').value].join(' · ')`)});
             }
             rows.push({id: at, frames});
             await page.run('window.held=null');
