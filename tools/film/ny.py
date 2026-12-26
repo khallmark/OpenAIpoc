@@ -1,5 +1,5 @@
 # ny.py SESSION [preview|hd] [shot...]: new shots for the New Year trailer. Clips are called y-*.
-import sys; sys.path.insert(0,'.amp/in'); from battles import *
+import sys; sys.path.insert(0,'.amp/in'); from battles import *; import st1
 W['office']='battle 48 42.5'; W['water']='battle 41 70'; W['rescue']='battle 76 76'; W['ware']='battle 107 50'
 A=sys.argv[1:]; pre='preview' in A; hd='hd' in A; A=[a for a in A if a not in('preview','hd')]; sess=A[0]; only=A[1:]
 g=None
@@ -18,10 +18,10 @@ def dust(t0,n,step=.1,x=40.2,y=128.9):
     return e
 def ruins():
     global g; g=Game('easy',port=18301)
-    S('dead1',[(420,4350,150,100,8,2100,6.9),(620,4050,110,88,3,2100,7.1)],10,T,warm=1500,always=1,fly=1,rate=100,stills=4)
+    S('dead1',[(420,4700,210,102,0,2100,7.2),(560,4330,170,95,-6,2100,7.4)],10,T,warm=1500,always=1,fly=1,rate=100,stills=4)
     S('dead2',[(420,3950,60,130,-5,2300,7.0),(300,3850,120,150,-2,2300,7.1)],9,fly=1,stills=4)
     S('dead3',[(1700,4000,60,14,-6,2100,7.2),(1720,3800,190,22,0,2100,7.4)],8,fly=1,stills=4)
-    S('rise',[(3820,2560,190,26,1,2100,7.3),(3700,2200,260,15,6,2100,7.7),(3500,1750,560,4,14,2100,8.2)],12,fly=1,stills=8)
+    S('rise',[(3800,2560,190,28,1,2100,8.3),(3600,2200,280,16,8,2100,8.6),(3300,1750,560,4,19,2100,9.2)],12,fly=1,stills=8)
     S('low',[(1900,4350,260,104,6,2100,16.7),(1750,3800,250,98,4,2100,16.8),(1650,3300,360,90,9,2100,17)],10,fly=1,stills=8)
     # ours clear a way through the dead city
     H=[f'spawn h{i} {t} x {36+i*4} {113+i%2*2} {9+i%2} 180 bare {w} {w} loaded' for i,(t,w) in enumerate([('ANNIHILATOR','DISRUPTOR_MULTI-BOMB_LAUNCHER'),('RETALIATOR','MEDIUM_DISRUPTOR_BEAM'),('HAWK_AIR_WARRIOR','PROPHET_MISSILE_ARRAY'),('ANNIHILATOR','HEAVY_DISRUPTOR_BEAM')])]+[f'high h{i}' for i in range(4)]+[f'stop h{i}' for i in range(4)]
@@ -39,6 +39,11 @@ def tower3():
     global g; g=Game('easy',port=18304)
     k=dict(fly=1,rate=lambda t:144 if t<1.4 else 100); ev=foot(1.0,6)+dust(1.3,60)
     S('tower2',[(735,4190,120,86,-9,2300,17.2),(720,4130,130,87,-7,2300,17.2),(700,4040,150,88,2,2300,17.3)],8.5,T+ev,warm=1500,**k)
+    log(); g.stop()
+def face():
+    global g; g=st1.stage('office',18305); x,y,z=g.at; X,Y=x+12,y+12; O=288; H='X-COM_AGENT_HUMAN'
+    for i,(f,suit,tint) in enumerate([(1,'xcom',0),(3,'megapol',0),(4,'none',0)]):
+        S(f'face{i}',[(O,O,12.9,90,3,120,12),(O,O,14.8,90,5,205,12)],7.5,[f'stage {x} {y} {z} .4 {tint}',f'top {z+2}',f'pose p {H} {X} {Y} suit={suit} face={f} facing=212 spin=-6 item=DEVASTATOR_CANNON'],stills=4)
     log(); g.stop()
 def look():
     global g; g=Game('easy',port=18302)

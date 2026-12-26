@@ -10,31 +10,31 @@ def V(until,clip=None,off=0.,grade='std',**k):
     S.append(d); now=until
 def mono_card(lines): return lines
 # STATIC: radio voices over the dead city
-V(6.667,'y-dead1',1.5,'feed',fade=(3.,0)); V(13.333,'y-dead3',.6,'std',cap='TORONTO, 2084')
+V(6.667,'y-dead1',.8,'feed',fade=(1.3,0)); V(13.333,'y-dead3',.6,'std',cap='TORONTO, 2084')
 V(16.667,card=title('ONE CITY','STILL STANDS',170,34),**{'in':.3,'out':.5}); V(20.,'y-low',0.,'std',fade=(.4,.5))
 # REVEAL
-V(26.667,'y-rise',4.6,G,kick=.35); V(30.,'k1',3.,'std'); V(33.333,'y-low',5.6,G)
+V(26.667,'y-rise',3.6,G,kick=.35); V(30.,'k1',3.,'std'); V(33.333,'y-low',5.6,G)
 V(38.333,'x1',.6,G,wipe=dict(at=1.3,dur=2.)); V(40.,'c4',1.,G)
 # FLYOVER
-V(42.222,'v3',.2,G,kick=.4); V(44.444,'c1',1.5,'std'); V(48.889,'d-t13',2.,'std',kick=.3); V(51.111,'k2',2.,G,kick=.3); V(53.333,'c5',1.2,G)
-V(57.778,'d1',2.2,'std',kick=.3); V(60.,'d-n13',8.,N); V(62.222,'k3',3.,N); V(64.444,'d-f-drive2',4.,N,kick=.3); V(66.667,'k4',2.5,G)
+V(42.222,'v3',.2,G,kick=.4); V(44.444,'c1',1.5,'std'); V(46.667,'d-t12',1.5,'std',kick=.3); V(48.889,'d-t13',8.,'std'); V(51.111,'k2',2.,G,kick=.3); V(53.333,'c5',1.2,G)
+V(57.778,'d1',2.2,'std',kick=.3); V(60.,'d-n13',8.,N); V(62.222,'k3',3.,N); V(64.444,'d-n20',3.,N,kick=.3); V(66.667,'d-t1',4.,G)
 # SURGE
 V(68.801,'g1',.4,G,kick=.6); V(70.777,'u1',.3,G,kick=.4); V(72.617,'u3',.3,N,kick=.5); V(73.918,'d-v-ALIEN_BATTLESHIP',2.5,G,kick=.5); V(74.338)
 # CITY FIGHT
-V(77.672,'d-dog2',3.4,'std',kick=1.); V(81.005,'y-strafe1',1.,G,kick=.6); V(84.338,'d-dog1',3.,'std',kick=.6); V(89.338,'y-tower1',.9,G,kick=.7); V(91.005,'w3',.4,G,kick=.6); V(94.338,'w4',3.6,G,kick=.4)
+V(77.672,'d-dog2',3.4,'std',kick=1.); V(81.005,'y-strafe1',1.,G,kick=.6); V(84.338,'d-dog1',3.,'std',kick=.6); V(87.672,'y-tower1',1.,G,kick=.7,speed=1.35); V(89.338,'w3',.4,G,kick=.6); V(91.005,'d-dog0',.5,'std',kick=.6); V(94.338,'w4',3.6,G,kick=.4)
 # BATTLE
-V(97.672,'b2',.3,B,kick=.9); V(101.005,'d-brawl1',5.,B,kick=.7); V(104.338,'d-brawl2',4.,B,kick=.7); V(105.171,'d-l-MARSEC_HEAVY_LAUNCHER',1.2,B,kick=.6); V(106.005,'d-l-DEVASTATOR_CANNON',1.,B,kick=.5); V(106.838,'b8',1.5,B,kick=.5); V(107.255,'d-l-INCENDIARY_GRENADE',3.,B,kick=.6); V(107.672,'d-l-VORTEX_MINE',2.,B,kick=.6)
+V(97.672,'b2',.15,B,kick=.9); V(101.005,'d-brawl1',.1,B,kick=.7); V(102.671,'d-brawl2',.1,B,kick=.7); V(104.338,'d-brawl0',.4,B,kick=.6); V(105.171,'d-l-MARSEC_HEAVY_LAUNCHER',1.2,B,kick=.6); V(106.005,'d-l-DEVASTATOR_CANNON',1.,B,kick=.5); V(106.838,'b8',1.5,B,kick=.5); V(107.255,'d-l-INCENDIARY_GRENADE',3.,B,kick=.6); V(107.672,'d-l-VORTEX_MINE',2.,B,kick=.6)
 # BREATH
-V(114.338,'d-c-xcom',.2,'std',fade=(.5,.5),vig=1)
+V(114.338,'y-face1',.4,'std',fade=(.5,.5))
 # FINALE
-V(117.672,'f1',1.5,G,kick=1.); V(121.005,'d-dog0',2.,G,kick=.6); V(122.672,'a1',1.,'alien',kick=.5); V(124.338,'a3',.6,'alien',kick=.4); V(127.672,'d-t12',4.,'std',kick=.5)
-V(131.005,'z1',.1,G,kick=1.); V(132.671,'d-brawl1',9.,B,kick=.5); V(134.338,'d-shield',1.5,G,kick=.5)
+V(117.672,'f1',1.5,G,kick=1.); V(121.005,'w1',1.5,G,kick=.6); V(122.672,'a1',1.,'alien',kick=.5); V(124.338,'a3',.6,'alien',kick=.4); V(127.672,'d-t12',7.,'std',kick=.5)
+V(131.005,'z1',.1,G,kick=1.); V(132.671,'b8',.3,B,kick=.5); V(134.338,'d-shield',1.5,G,kick=.5)
 for i,m in enumerate(['m2','m3','m4','m5']): V(134.338+.8333*(i+1),m,.8,'std',kick=.5)
-for i,(c,o,g) in enumerate([('d-dog2',8.,'std'),('b2',3.4,B),('y-strafe1',5.,G),('u1',1.,G),('d-brawl2',7.,B),('d-n20',5.,N),('d-crash',1.5,G),('y-rise',9.,G)]): V(137.672+.41662*(i+1),c,o,g,kick=.7)
+for i,(c,o,g) in enumerate([('d-dog2',8.,'std'),('b2',1.8,B),('y-strafe1',5.,G),('u1',1.,G),('d-brawl0',2.6,B),('d-n20',5.,N),('d-crash',1.5,G),('y-tower1',3.2,G)]): V(137.672+.41662*(i+1),c,o,g,kick=.7)
 # TITLE
 END=[('MEGA-PRIMUS',FB,250,54,None,330,255),('OPENAPOC   LIVE 3D',FL,46,14,None,640,230)]
 def credits(im,t,n,o):
-    if 'cr' not in edit._w: edit._w['cr']=layer([(s,FL,25,1,None,890+38*i,190) for i,s in enumerate(['All footage rendered by the game. Scenes staged for the camera.','Ruins: City of Toronto 3D Massing. Contains information licensed under the Open Government Licence – Toronto. Roads and rails © OpenStreetMap contributors, ODbL.'])],(0,880,1920,980))
+    if 'cr' not in edit._w: edit._w['cr']=layer([(s,FL,29,1,None,880+44*i,235) for i,s in enumerate(['All footage rendered by the game. Scenes staged for the camera.','Ruins: City of Toronto 3D Massing. Contains information licensed under the Open Government Licence – Toronto. Roads and rails © OpenStreetMap contributors, ODbL.'])],(0,880,1920,980))
     a,at=edit._w['cr']; lay(im,a,at,ss(3.3,4.,t)*(1-ss(n-1.6,n-.4,t)))
 V(151.005,'f1',4.6,G,speed=.55,dim=.42,kick=1.2,fade=(0,1.6),card=END,over=credits,**{'in':.05,'out':1.5})
 def rd(p):

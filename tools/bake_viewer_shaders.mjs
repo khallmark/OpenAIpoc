@@ -164,7 +164,7 @@ vec3 shelter(vec3 world,vec3 normal,out float outside){
         shaders.modelFragment = shaders.modelFragment
             .replace('uniform vec3 focus;', 'uniform vec3 focus;uniform bool ortho;')
             .replace('uniform bool textured,bumpy,ortho,staged,added;', 'uniform bool textured,bumpy,staged,added;')
-            .replace('float away=max(0.,125.+dot(focus-world,normalize(vec3(angle.xy*angle.w,angle.z))));', 'float away=ortho?max(0.,125.+dot(focus-world,normalize(vec3(angle.xy*angle.w,angle.z)))):2.*length(focus-world);');
+            .replace('float away=max(0.,125.+dot(focus-world,normalize(vec3(angle.xy*angle.w,angle.z))));', 'float away=ortho?max(0.,125.+dot(focus-world,normalize(vec3(angle.xy*angle.w,angle.z)))):1.05*length(focus-world);');
         for (const name of ['gateVertex', 'gateGlass', 'gateBars', 'gateBubble', 'sparkVertex', 'sparkFragment'])
             shaders[name] = shaders[name].replace('float clipDepth(float near){return .5-(depth+near)*.0001;}',
                 'uniform bool flight;\n float clipDepth(float near){return flight?1.-.5/max(.51,-(depth+near)):.5-(depth+near)*.0001;}');
@@ -369,7 +369,7 @@ float hash2(vec2 p)`);
   }
   float depth=((level-center.z)*angle.w-at.y)/angle.z;`);
         edit('cityVertex', '  if(z>.9)gl_Position.z', '  if(!flight&&z>.9)gl_Position.z');
-        edit('cityFragment', '(flight?.00166:.00021)', '(flight?.00042:.00021)');
+        edit('cityFragment', '(flight?.00166:.00021)', '(flight?.00022:.00021)');
         shaders.cityVertex = fix(
             shaders.cityVertex.replace('#version 300 es', '$&\ninvariant gl_Position;'),
             constants,
