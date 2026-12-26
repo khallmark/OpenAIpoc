@@ -91,6 +91,7 @@ class Commander:
         self.last_state = ""
         self.charge: dict | None = None       # the demolition under way
         self.no_throw: set[tuple] = set()     # (column, tile) a throw did not work from
+        self.unable: set[str] = set()         # soldiers whose last charge stayed in the hand
 
     # -- plumbing ------------------------------------------------------------------------------
     def gs(self, query: str) -> dict:
@@ -389,6 +390,8 @@ class Commander:
                      if carried(u) and u.get("control", 1) == 1]
             if not plans:
                 return None
+            # Someone else tries first; once everybody has failed, all may try again.
+            plans = [p for p in plans if p[1] not in self.unable] or plans
             _, uid, key = min(plans)
             c = self.charge = {"unit": uid, "column": key, "stage": "pick"}
         unit = by_id[c["unit"]]
@@ -410,7 +413,9 @@ class Commander:
             if self.now - c["since"] > 3 * TICKS_PER_SECOND:
                 self.d.say(f"  [command] {c['unit']} could not use it at {c['stand'][:3]}")
                 self.no_throw.add((c["column"], c["stand"]))
-                c["stage"] = "pick"
+                self.unable.add(c["unit"])
+                self.charge = None
+                return None
         if c["stage"] == "pick":
             reach = (4, 8) if thrown else (0, 2.3)
             stands = [t for t in ground
