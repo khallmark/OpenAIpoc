@@ -2507,22 +2507,29 @@ def raid_alien_building(d: Driver) -> str | BattleResult:
 
 
 def select_wing(d: Driver, craft: list[str]) -> bool:
-    """Select exactly these craft: a plain click drops the old selection, Ctrl adds to it."""
-    if not craft or not select_craft(d, craft[0]):
-        return False
-    rows = dict(part.partition("=")[::2]
-                for part in d.h.gs("owned_craft_rows").get("detail", "").split("|"))
-    d.h.send("keydown Left Ctrl")
-    try:
-        for cid in craft[1:]:
-            at = [int(v) for v in rows.get(cid, "").split(",") if v]
-            if len(at) == 3 and at[2]:
-                d.h.click_xy(at[0], at[1])
-                time.sleep(0.1)
-    finally:
-        d.h.send("keyup Left Ctrl")
-    time.sleep(0.1)
-    return True
+    """Select exactly these uncrewed craft: a plain click drops the old selection, Ctrl adds.
+
+    The list can shift between clicks when craft land or lift off, which once put the crewed
+    transport into a dogfight. So the selection is checked, and made again if it is wrong.
+    """
+    for _ in range(3):
+        if not craft or not select_craft(d, craft[0]):
+            return False
+        d.h.send("keydown Left Ctrl")
+        try:
+            for cid in craft[1:]:
+                at = craft_rows(d).get(cid, ())
+                if len(at) == 3 and at[2]:
+                    d.h.click_xy(at[0], at[1])
+                    time.sleep(0.05)
+        finally:
+            d.h.send("keyup Left Ctrl")
+        time.sleep(0.05)
+        chosen = d.h.gs("selected")
+        if chosen.get("with_soldier") == "0" and 0 < int(chosen.get("selected", "0")) <= len(craft):
+            return True
+    d.say(f"  [fighters] wrong craft selected, no order given: {chosen}")
+    return False
 
 
 def fly_to_building(d: Driver, building_id: str) -> bool:
@@ -2581,6 +2588,25 @@ def craft_flags(d: Driver) -> list[tuple[int, dict[str, str]]]:
             parse_craft_flags(d.h.gs("interceptors").get("detail", ""))]
 
 
+def craft_rows(d: Driver) -> dict[str, tuple]:
+    """Where each owned craft's icon is: {id: (x, y, visible)}.
+
+    A changed list puts its icons on one spot until the next frame spreads them out, and a click
+    then lands on another craft. Wait for that frame.
+    """
+    rows = {}
+    for _ in range(40):
+        rows = {}
+        for part in d.h.gs("owned_craft_rows").get("detail", "").split("|"):
+            craft, _, values = part.partition("=")
+            if values:
+                rows[craft] = tuple(int(v) for v in values.split(","))
+        if len({at[:2] for at in rows.values()}) == len(rows):
+            break
+        time.sleep(0.05)
+    return rows
+
+
 def select_craft(d: Driver, craft_id: str) -> bool:
     """Select one owned craft through CityView's vehicle tab list, scrolling it into view."""
     if not d.click_id("BUTTON_TAB_2", d.status()):
@@ -2589,11 +2615,7 @@ def select_craft(d: Driver, craft_id: str) -> bool:
     # The city's craft icons listen to MouseDown, not ListBoxChangeSelected. Use their resolved
     # positions and scroll the list when necessary; CONTROL set would select only the widget.
     def position():
-        for part in d.h.gs("owned_craft_rows").get("detail", "").split("|"):
-            index, _, values = part.partition("=")
-            if index == craft_id:
-                return tuple(int(v) for v in values.split(","))
-        return ()
+        return craft_rows(d).get(craft_id, ())
     at = position()
     if len(at) != 3:
         return False
@@ -2614,8 +2636,11 @@ def select_craft(d: Driver, craft_id: str) -> bool:
     # replaces the selection with it alone, so ordinary interceptors never receive the gate order.
     d.h.click_xy(*at[:2], button="right")
     time.sleep(0.15)
+    at = position()
+    if len(at) != 3 or at[2] != 1:
+        return False
     d.h.click_xy(*at[:2])
-    time.sleep(0.3)
+    time.sleep(0.1)
     return True
 
 

@@ -289,7 +289,7 @@ def turn(strategy, data, alerted=()):
         m["raid_infiltrated_building"].return_value = "nothing-reported"
         m["equip_craft"].return_value = "nothing"
         for name in ("buy_interceptor", "buy_vehicles", "hire_soldiers", "sell_surplus_loot",
-                     "crew_transport", "arm_squad"):
+                     "crew_transport", "arm_squad", "intercept_ufos"):
             m[name].return_value = 0
         v = make_victory(tmp, strategy, data, alerted)
         v.city_turn()
