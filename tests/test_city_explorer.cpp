@@ -288,16 +288,16 @@ static bool narrowSunBed()
 	mesh.layout[10201] = 248;
 	mesh.layout[20100] = 243;
 	mesh.layout[20101] = 240;
-	// Only wider beds include tile 247, but even the smallest bed uses its copper.
-	mesh.tiles[247].sprite.fill(140);
 	mesh.build();
 	CityCamera camera;
 	camera.center = {16, 80, 0};
 	camera.pitch = 90;
 	std::vector<Colour> palette(256), pixels(9 * 9);
-	palette[140] = COLOUR_RED;
+	// Even the smallest bed has a copper dome.
+	for (int ink = 66; ink <= 75; ink++)
+		palette[ink] = COLOUR_RED;
 	mesh.render(camera, {9, 9}, palette, pixels.data(), {CityMesh::Style::Upscaled, false});
-	TEST_REQUIRE(pixels[40].r > 150 && pixels[40].b < 30, "Missing borrowed copper texture");
+	TEST_REQUIRE(pixels[40].r > 150 && pixels[40].b < 30, "Missing copper dome");
 	return true;
 }
 

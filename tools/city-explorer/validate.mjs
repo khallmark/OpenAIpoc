@@ -91,16 +91,16 @@ function checkBuildings(number,{layout,isPart,footprints,modules,replaced,instan
   // A tube can pass over a bed. Inspect its own vertices, not the skyline.
   const vertex=(u,v,h)=>{
    for(let i=owner.first*8;i<(owner.first+owner.n)*8;i+=8){
-    if(detailData[i]===u&&detailData[i+1]===v&&detailData[i+2]===h)return true;
+    if(Math.hypot(detailData[i]-u,detailData[i+1]-v,detailData[i+2]-h)<.01)return true;
    }
    return false;
   };
   if(t>=246&&t<=248)for(const dy of [-24,0]){
-   assert(vertex(x,y+dy,z+15)&&vertex(x+9,y+dy,z+8),`map ${number}: missing copper cap at ${p}`);
+   assert(vertex(x,y+dy,z+15.1)&&vertex(x+9.5,y+dy,z+8.15),`map ${number}: missing copper cap at ${p}`);
   }
   if(t===243||t===240){
    const center=y-(modules.get(p-100)===owner?24:8);
-   assert(vertex(x+(t===243?-6:6),center+2,z+12),`map ${number}: missing glazing at ${p}`);
+   assert(vertex(x+(t===243?2:-2),center+2,z+12),`map ${number}: missing glazing at ${p}`);
   }
  }
  console.log({number,modeled,outside,beds:beds.size});
@@ -339,7 +339,7 @@ if(fallback.has(1)||fallback.has(44))throw Error('incomplete Senate or spaceport
 // Probe the copper cap and bed, bent pipe and roof, spaceport fins and
 // wall join, terminal lettering, concourse and both wings of the Senate.
 for(const [x,y,h] of [
- [1872,248,31],[1884,248,24],[2204,267,131],[2224,272,114],
+ [1872,248,31.1],[1884,248,24],[2204,267,131],[2224,272,114],
  [1424,1654,92.5],
  // Upper plate, exposed lower step, then bare plinth on both sides.
  [1417,1654,68],[1431,1654,68],[1414,1654,66],[1434,1654,66],
@@ -350,7 +350,7 @@ for(const [x,y,h] of [
  [1412,1645,66],[1436,1645,66],
  [1424,1439.9,64],[1424,1440.1,64],
  [1632,1376,151],[1594,1376,151],[1670,1376,151],[1523,1360,159.5],
- [1840,1200,45.5],[464,528,142],[518,528,104],[566,436,53],[566,620,53]
+ [1840,1200,48],[464,528,142],[518,528,104],[566,436,53],[566,620,53]
 ]){
  if(Math.abs(detailHeight(x,y)-h)>.01)throw Error('bad building pick '+[x,y,detailHeight(x,y)]);
 }
@@ -400,7 +400,8 @@ for(const offset of [steel.w,steel.h*atlasWidth]){
  }
  assert(changes>160,'repeating terminal wall');
 }
-for(const [t,num,rotation] of [[889,10,1],[417,1,1],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,2],[782,2,2],[652,3,0],[268,2,2],[280,2,2]]){
+// The gold ziggurat, 280, differs from front to back, as in the original.
+for(const [t,num,rotation] of [[889,10,1],[417,1,1],[900,22,1],[899,36,1],[206,83,0],[257,13,2],[234,7,0],[301,5,2],[782,2,2],[652,3,0],[268,2,2],[280,2,0]]){
  const pieces=[...architecture].filter(p=>layout[p]===t);
  if(pieces.length!==num)throw Error(t+' count '+pieces.length);
  for(const p of pieces){

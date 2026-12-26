@@ -296,9 +296,9 @@ def pitched(name, profile, depth, u, v, offset=0):
 def warehouse():
     # Model a three-bay span. The two projected ends occupy columns 0..64
     # and 96..160, so the caller can move them apart with the end walls.
-    # The painted hall stops short of its lot: x -31.5..26.5, y -42.5..42.5.
+    # The painted hall stops short of its lot, 2.5 off the middle. Here it stands in the middle.
     profile = [(-29, 30), (-24.5, 34), (-14.5, 40), (0, 44), (14.5, 40), (24.5, 34), (29, 30)]
-    return pitched("warehouse", profile, 42.5, 77.5, 86.75, -2.5)
+    return pitched("warehouse", profile, 42.5, 77.5, 86.75)
 
 
 def block():
