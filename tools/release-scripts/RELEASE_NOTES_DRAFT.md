@@ -34,8 +34,9 @@
 - #611 (landed 08b57716b, played in round 14; replaces #599): every building, plant and tube of the human city is a Blender model, in the game and on the web.
 - #610 (landed b79c75618, played): damaged alien buildings show flesh, pulp or broken stone where they are cut. Pictures: .amp/in/artifacts/round15/.
 - #613 (landed 58e909e02, played in round 16; replaces #595): 657 models for battle walls, stairs, machines, plants, UFO hulls and craft, and brighter rooms. Battle packs must be baked again. Pictures: .amp/in/artifacts/round16/.
-- #612 (waiting, round 20): 82 wreck models, so destroyed things leave the right wreck, eight damaged craft, 112 repairs. Site about 916 MB.
-- #614 (waiting, round 20): outdoor 3D battles follow the clock. Before, noon looked like night. Kevin may dislike the pale haze on large maps at noon.
+- #615 (passed in round 20, not merged yet; replaces #612): 82 wreck models, so destroyed things leave the right wreck, eight damaged craft, 112 repairs. Pictures: .amp/in/artifacts/round20/*-blast.jpg.
+- #617 (passed on top of round 20, not merged yet): stunned City craft are darker, and wrecked ones use their damaged model. A crashed Phoenix still shows its flat picture. Pictures: .amp/in/artifacts/round20/craft-3d.jpg and craft-classic.jpg.
+- #616 (passed in round 20, not merged yet; replaces #614): outdoor 3D battles follow the clock. Before, noon looked like night. Pale haze on large maps and nearly black bushes at noon are look questions. Picture: .amp/in/artifacts/round20/noon-crash-site.jpg.
 - First full 3D battle fought to its end in round 16: 16 of 17 soldiers left.
 
 ## City air combat (#605, landed e9275919e; reported by the money thread)
