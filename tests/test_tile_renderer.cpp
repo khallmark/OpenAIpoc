@@ -1625,10 +1625,10 @@ static bool checkBattle(const char *path)
 		    !expect(1.2, "white", "white") || !expect(1.4, "white", "white") ||
 		    !expect(1.6, "blue", "blue"))
 			return false;
-		// Half a prop is none: what is left has its original shape.
+		// What is left of a prop that lost a tile keeps its part of the model.
 		frame.partCount--;
 		frame.revision = 3;
-		if (!expect(2, "neither", "neither"))
+		if (!expect(2, "blue", "neither"))
 			return false;
 		// A lamp hangs on one kind of wall only, and has its own levels.
 		parts.pop_back();
