@@ -110,6 +110,7 @@ def founder(wide):
         p.oval(m + s * 0.06, 0.63, 0.022, 0.014, 0x4A4C4C)
         p.line([(m + s * 0.03, 0.665), (m + s * 0.09, 0.67)], 0.014, 0x5C5D5B)
     p.line([(m - 0.04, 0.5), (m + 0.04, 0.5)], 0.014, 0x77685F)
+    p.rgb *= 1.13
     p.strokes(0.035)
     return p
 
@@ -131,6 +132,7 @@ def mountains(wide):
     p.shape([(0, 0.27), (0, 0.33), (0.3, 0.35), (0.7, 0.31), (1.2, 0.345), (wide, 0.32), (wide, 0.27)], 0x6A7472)
     for x, y, reach in ((0.2, 0.2, 0.18), (0.7, 0.14, 0.3), (1.2, 0.21, 0.2), (0.45, 0.07, 0.25), (1.3, 0.08, 0.2)):
         p.line([(x - reach, y), (x + reach, y)], 0.028, 0xDCDEE1, 0.8)
+    p.rgb *= 1.13
     p.strokes(0.04, slope=0.12)
     return p
 
@@ -151,6 +153,7 @@ def tower(wide):
         p.line([(m - w / 2, y), (m + w / 2, y)], 0.01, 0xA9ACAC, 0.7)
     p.shape([(0, 0), (0, 0.1), (wide, 0.1), (wide, 0)], 0x7A8480)
     p.shape([(m - 0.09, 0), (m - 0.03, 0.1), (m + 0.03, 0.1), (m + 0.09, 0)], 0xBAC0BE)
+    p.rgb *= 1.1
     p.strokes(0.035, across=9, along=3)
     return p
 
@@ -245,6 +248,7 @@ def picture(name, part, spot, size, paint, wood, side, slip, kind="case", back=0
 
 # What the sprites show, by size, painting and wood: its common color, a darker and a
 # lighter one. `side` is the slope inside the frame, which the sprites paint pale.
+# The same pictures hang on lit right walls and dark left ones, so they lie in between.
 WALNUT = dict(wood=(0x6B4C34, 0x4B3424, 0x957556), side=0xAE9678, slip=0x464A4B)
 SMALL = dict(size=(12, 6.9), paint=founder, **WALNUT)
 WIDE = dict(size=(17.4, 6.7), paint=mountains, **WALNUT)
