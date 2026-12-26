@@ -5,6 +5,11 @@
 // parts out, but the concrete mostly drops into the hole it leaves.
 // Nothing here feeds back: it can't change what breaks, when, or who falls.
 import {RISE, random, trace, world} from './battle.js';
+import {names} from '../materials/index.js';
+import {packed} from './packed.js';
+import {unpack} from './props.js';
+import {heapsOf} from './remains.js';
+import {surfaces} from './surfaces.js';
 
 const G = 420;
 const range = text => text.split(' ').flatMap(r => {
@@ -12,11 +17,11 @@ const range = text => text.split(' ').flatMap(r => {
     return Array.from({length: to-from+1}, (_, i) => from+i);
 });
 
-// What each sprite is made of, read from the full-size artwork: the reduced atlas
-// hides the holes in a grating. Boards run along x, or along y where `streaked`.
-// `panel` is plaster over timber wainscot, `rail` a plastered wall with one wooden
-// rail, `fill` the steel frame between storeys, which breaks as the concrete round it.
-// Every other part of a listed tileset is a `fitting`: furniture, doors and machines.
+// What each sprite of the Police Station is made of, read from the full-size artwork:
+// the reduced atlas hides the holes in a grating. Boards run along x, or along y where
+// `streaked`. `panel` is plaster over timber wainscot, `rail` a plastered wall with one
+// wooden rail, `fill` the steel frame between storeys, which breaks as the concrete
+// round it. Every other part there is a `fitting`: furniture, doors and machines.
 const materials = Object.fromEntries(Object.entries({
     '02POLICE': {
         wood: '14 39 50-53 57 62-65',
@@ -32,16 +37,40 @@ const materials = Object.fromEntries(Object.entries({
     }
 }).map(([set, names]) => [set, new Map(Object.entries(names).flatMap(([name, ids]) => range(ids).map(id => [id, name])))]));
 
-// Whether a whole tileset breaks into pieces. In all others only robots do.
-export const breaks = set => set in materials;
+// How each material of ../materials breaks as a floor, a wall and a prop. What is
+// not listed breaks as concrete under its paint, or as a fitting where it is a prop.
+const breaking = {
+    wood: ['wood', 'planks', 'timber'], crosswood: ['streaked', 'planks', 'timber'],
+    steel: ['metal', 'metal', 'frame'], chrome: ['metal', 'metal', 'frame'], gold: ['metal', 'metal', 'frame'],
+    glass: ['glass', 'glass', 'glass'], fabric: ['carpet', 'drape', 'drape'], leather: ['carpet', 'drape', 'drape'],
+    stone: ['slab', 'wall', 'block'], marble: ['slab', 'wall', 'block'], glaze: ['slab', 'wall', 'block'],
+    foliage: ['turf', 'leaf', 'leaf'], leaf: ['turf', 'leaf', 'leaf'],
+    tissue: ['flesh', 'flesh', 'flesh'], flesh: ['flesh', 'flesh', 'flesh'], fungus: ['flesh', 'flesh', 'flesh'],
+    chitin: ['shell', 'shell', 'shell'], bone: ['shell', 'shell', 'shell'], crystal: ['shell', 'shell', 'shell']
+};
+// The same for every sprite of a tileset, from the list that lights it.
+function broken(set) {
+    if (materials[set]) return materials[set];
+    return materials[set] = new Map(unpack(packed[set.slice(0,2)] ?? '').map(([sprite, tag]) => {
+        const {main, blocks} = surfaces.get(tag) ?? {main: 0, blocks: new Map()}, form = 'GLRF'.indexOf(tag[2]);
+        // Panelling with plaster above it. See ../materials/wood.js.
+        const plastered = [...blocks.values()].includes(names.indexOf('paint'));
+        const how = breaking[names[main]]?.[[0,1,1,2][form]] ?? ['slab', 'wall', 'wall', 'fitting'][form];
+        return [sprite, how==='planks' && plastered ? 'panel' : how];
+    }));
+}
 
 // Pieces wanted per part. A `robot` is any sprite in the `metal` list. They shrink together to stay inside the budget.
-const wanted = {wood: 5, streaked: 5, slab: 6, carpet: 6, wall: 6, panel: 6, rail: 6, fill: 10, metal: 4, glass: 6, fitting: 5, robot: 7};
+const wanted = {wood: 5, streaked: 5, slab: 6, carpet: 6, wall: 6, panel: 6, rail: 6, fill: 10, metal: 4, glass: 6, fitting: 5, robot: 7,
+    planks: 6, timber: 5, frame: 5, drape: 4, block: 6, turf: 5, leaf: 5, flesh: 5, shell: 6};
 // Paint for faces that have none of their own.
 const RUBBLE = [.36,.34,.31], DUST = [.47,.44,.40], RUST = [.30,.17,.10], STEEL = [.30,.31,.33];
 // How much of each a blast throws clear. The rest goes down with the floor.
-const thrown = {wood: .3, streaked: .3, panel: .35, rail: .3, wall: .3, carpet: .1, slab: .08, fill: .06, metal: .45, glass: .6, fitting: .45, robot: .55};
+const thrown = {wood: .3, streaked: .3, panel: .35, rail: .3, wall: .3, carpet: .1, slab: .08, fill: .06, metal: .45, glass: .6, fitting: .45, robot: .55,
+    planks: .35, timber: .4, frame: .4, drape: .4, block: .15, turf: .2, leaf: .6, flesh: .3, shell: .4};
 const timber = new Set(['wood', 'streaked']), masonry = new Set(['slab', 'carpet', 'wall', 'rail', 'fill']);
+// What holds no dust, and leaves handfuls of itself.
+const living = new Set(['leaf', 'flesh', 'shell', 'drape']);
 // Where the rail on a wall starts and ends.
 const RAIL = [11.2, 14.25];
 const mix = (a, b, k) => a.map((v, i) => v+(b[i]-v)*k);
@@ -123,6 +152,23 @@ function fracture(part, name, count, rand, boards) {
     // A grating or plate floor buckles into sheets, with a few bars torn loose.
     if (name==='metal' && part.kind===0) return thin(count, 'strip', () => rand() < .3 ? [8+12*rand(), .9, .9] : [8+8*rand(), 5+5*rand(), .5]);
     if (name==='metal') return thin(count, 'strip', () => rand() < .65 ? [7+13*rand(), .9, .9] : [5+7*rand(), 3+3*rand(), .5]);
+    if (name==='planks') {
+        // Upright boards, most of them snapped once.
+        const along = 1-face, solid = Math.max(1, count-1);
+        const boards = Array.from({length: solid}, (_, i) => box([0,0,0].with(along, 24*i/solid+.2), whole.with(along, 24*(i+1)/solid-.2), {grain: 2, shape: 'board'}));
+        for (let i = 0; i < solid; i++) if (rand() < .8) boards[i] = cut(boards[i], 2, .3+.5*rand())[rand() < .5 ? 0 : 1];
+        return count > 1 ? [...boards, crumbs('sliver', 6)] : boards;
+    }
+    if (name==='timber') return [...thin(Math.max(1, count-1), 'board', () => [6+11*rand(), 1.8+2.6*rand(), .9]), ...(count > 1 ? [crumbs('sliver', 6)] : [])];
+    if (name==='frame') return thin(count, 'strip', () => rand() < .4 ? [7+11*rand(), 1, 1] : [5+6*rand(), 3+4*rand(), .6])
+        .map((p, i) => i%3===1 ? {...p, shape: 'tube'} : p);
+    if (name==='drape') return thin(count, 'cloth', () => [5+7*rand(), 4+5*rand(), 1.4]);
+    // Leaves and twigs. A cut hedge falls as handfuls.
+    if (name==='leaf') return [...thin(Math.ceil(count/2), 'cloth', () => [2.5+3.5*rand(), 2+2.5*rand(), 1]), ...Array.from({length: Math.floor(count/2)}, () => crumbs('sliver', 6))];
+    // Tissue tears into limp slabs, shell and bone into thick shards.
+    if (name==='flesh') return thin(count, 'cloth', () => [6+7*rand(), 5+5*rand(), 2.6+1.6*rand()]);
+    if (name==='shell') return [...stone([0,0,0], whole, Math.max(1, count-1), 'plaster', 9), ...(count > 1 ? [crumbs('crumb', 6)] : [])];
+    if (name==='block') return [...stone([4,4,0], [20,20,16], Math.max(1, count-1), 'block', 9), ...(count > 1 ? [crumbs('grit', 7)] : [])];
     if (name==='glass') return thin(count, 'shard', () => [2+5*rand(), 1.5+3*rand(), .3]);
     if (name==='fitting') return thin(count, 'strip', () => [3+8*rand()**1.5, 2+3.5*rand(), .5+.8*rand()]);
     // A robot comes apart at its joints: the body's casing first, then limbs, panels and
@@ -163,16 +209,13 @@ function paintOf(atlas, sprite, piece, at) {
     return n ? sum.map(v => v/n) : RUBBLE;
 }
 
-// `metal` lists the sprites that break into robot parts, with paints for each. They do
-// so in every tileset. Where nobody has listed the rest, it keeps its boxes.
+// `metal` lists the sprites that break into robot parts, with paints for each.
 export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new Map()}) {
-    const known = materials[set], w = world(map), {parts} = w;
-    const material = i => metal.has(parts[i].sprite) ? 'robot' : known?.get(parts[i].sprite) ?? 'fitting';
-    const removals = known ? timeline.removals : timeline.removals.filter(r => material(r.part)==='robot');
-    if (!known && !removals.length) return timeline;
+    const known = broken(set), w = world(map), {parts} = w, {removals} = timeline;
+    const material = i => metal.has(parts[i].sprite) ? 'robot' : known.get(parts[i].sprite) ?? 'fitting';
     // Shell casings have no part and stay as they are.
     const ours = new Set(removals.map(r => parts[r.part].id)), plain = timeline.debris.filter(d => !ours.has(d.part));
-    const loss = new Map(timeline.removals.map(r => [r.part, r.t]));
+    const loss = new Map(removals.map(r => [r.part, r.t]));
     const until = i => loss.get(i) ?? Infinity;
     const seeded = (part, salt) => random(Math.imul(part.id+1, 2654435761)+salt);
     const corner = part => [part.x*24, part.y*24, part.z*20];
@@ -247,11 +290,12 @@ export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new M
     }
 
     // What came loose breaks where it lands. Until then the renderer draws it whole.
-    const broken = removals => removals.map(({part, cause, t, hit = t, drops = 0}) => ({part, cause, t: hit, drops})).sort((a, b) => a.t-b.t);
+    const landed = removals.map(({part, cause, t, hit = t, drops = 0}) => ({part, cause, t: hit, drops})).sort((a, b) => a.t-b.t);
 
     // Broken masonry leaves a heap, as deep as a 0.3 m slab makes when it lies loose.
-    const beds = new Map();
-    for (const {part: i, t, drops} of broken(removals)) if (masonry.has(material(i))) {
+    // Most tilesets have the original's heaps instead. See remains.js.
+    const beds = new Map(), heaped = heapsOf(set.slice(0,2))[3];
+    for (const {part: i, t, drops} of heaped ? [] : landed) if (masonry.has(material(i))) {
         const part = parts[i], x = part.center[0], y = part.center[1], under = support(x, y, part.z*20-drops, t);
         const key = `${part.x},${part.y},${under.height}`, land = t+Math.sqrt(2*Math.max(0, part.center[2]-drops-under.height)/G);
         const bed = beds.get(key) ?? {i, part, x: part.x*24+12, y: part.y*24+12, under, falls: []};
@@ -297,16 +341,14 @@ export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new M
 
     const total = removals.reduce((n, r) => n+wanted[material(r.part)], 0), share = Math.min(1, budget/total);
     let spare = 0;
-    const breaks = broken(timeline.removals);
-    for (let start = 0, gone = 0; start < breaks.length;) {
+    for (let start = 0, gone = 0; start < landed.length;) {
         // Parts lost in the same instant go together, so none blocks another.
-        const {t} = breaks[start];
+        const {t} = landed[start];
         let next = start;
-        while (breaks[next]?.t===t) next++;
-        while (timeline.removals[gone]?.t<=t) w.removed.add(timeline.removals[gone++].part);
-        for (const {part: i, cause, drops} of breaks.slice(start, next)) {
+        while (landed[next]?.t===t) next++;
+        while (removals[gone]?.t<=t) w.removed.add(removals[gone++].part);
+        for (const {part: i, cause, drops} of landed.slice(start, next)) {
             const name = material(i);
-            if (!known && name!=='robot') continue;
             spare += wanted[name]*share;
             const count = Math.floor(spare+1e-9);
             spare -= count;
@@ -336,12 +378,12 @@ export function breakage(map, timeline, {set, atlas, limit = 1024, metal = new M
                 // Mesh axes: long pieces run along x and lie on z, blocks keep their painted face on z.
                 const up = piece.spread || lying.has(piece.shape) ? 2 : piece.grain===undefined ? piece.face : thin;
                 const along = piece.grain ?? (up+1)%3, side = 3-up-along;
-                const robot = name==='robot', own = metal.get(part.sprite);
-                const paint = robot ? own.length ? own[Math.floor((.25+.75*rand())*own.length)] : STEEL : piece.spread ? DUST : piece.paint ?? paintOf(atlas, part.sprite, piece, origin);
+                const robot = name==='robot', own = metal.get(part.sprite), dusty = robot ? .4 : living.has(name) ? .15 : 1;
+                const paint = robot ? own.length ? own[Math.floor((.25+.75*rand())*own.length)] : STEEL : piece.spread && !living.has(name) ? DUST : piece.paint ?? paintOf(atlas, part.sprite, piece, origin);
                 add({part: i, material: name, shape: pick(piece.shape, rand), half: cutHalf, order: [along, side, up], flip: [1, (along+1)%3===side ? 1 : -1, 1], legs,
                     // Handfuls spread out as they land. Sections fall whole, then shatter.
                     scale: piece.spread ? [.2, 1, t, .4] : [1, keep, t, .14],
-                    hot: blast ? .3 : 0, paint: mix(paint, DUST, (.08+.22*rand())*(robot ? .4 : 1)).map(((k) => v => v*k)(robot ? .95+.2*rand() : .72+.3*rand())), shade: .75+.15*(rand()+rand())});
+                    hot: blast ? .3 : 0, paint: mix(paint, DUST, (.08+.22*rand())*dusty).map(((k) => v => v*k)(robot ? .95+.2*rand() : .72+.3*rand())), shade: .75+.15*(rand()+rand())});
             }
         }
         start = next;
