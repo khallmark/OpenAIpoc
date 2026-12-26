@@ -212,13 +212,16 @@ HEAD = [
     (79, 12.9, 13.2, 10.8, 10.7, 11.1, 12.2, 12.6), (80.5, 8.5, 11, 9.2, 9, 9.1, 9.3, 9.9), (82, 5.7, 8.3, 7.1, 6.9, 7, 6.9, 6.9),
     (82.7, 4.9, 5.9, 5.8, 5.8, 5.8, 5.8, 5.7), (83, 0, 0, 0, 0, 0, 0, 0)
 ]
-# Height, middle (x, z) and radius of each finger, foot first.
+# Height, middle (x, z) and radius of each finger, foot first. The second is an
+# open tube. The spire, third, and the tube and the last finger stand where the
+# sprite shows their feet on the head.
 FINGERS = [
     [(57.1, -5.6, 19.8, 3.0), (60.5, -6.1, 21.8, 4.3), (64, -6.6, 23.6, 4.15), (67.5, -6.9, 24.7, 3.6), (70.9, -7.1, 25.3, 3.2), (77.9, -7, 25.1, 2.5), (81.3, -7, 25.1, 2.1)],
-    [(78.8, 2.1, -1.1, 4.0), (80.4, 2.2, -1.2, 3.8), (83.6, 2.4, -1.3, 3.35), (86.7, 2.5, -1.4, 2.65), (89.9, 2.5, -1.4, 1.8)],
-    [(68, 6.8, 13.2, 3.0), (74, 7.3, 14.3, 4.6), (80.9, 7.8, 15.2, 4.4), (87.9, 8.2, 16.1, 3.9), (94.8, 8.6, 16.7, 3.4), (101.8, 8.6, 16.8, 3.15), (108.7, 8.5, 16.6, 2.85), (122.6, 8.5, 16.6, 2.15)],
+    [(75.5, -3.5, -11.5, 4.2), (80, -3.5, -11.5, 4.1), (86, -3.4, -11.6, 3.7), (91.4, -3.2, -11.8, 3.4)],
+    [(79, 0.3, 4.6, 3.5), (83, 0.3, 4.6, 3.5), (89, 0.3, 4.5, 3.3), (97, 0.1, 4.2, 2.7), (107, 0, 4, 2.2), (120, 0, 4, 2.05)],
     [(64.8, 16.1, -3.6, 2.9), (68.9, 17.9, -4.1, 2.4), (73.1, 19.5, -4.5, 1.95), (75.2, 19.7, -4.5, 1.7), (79.3, 19.5, -4.5, 1.2)],
     [(60, 16.6, 2.1, 3.0), (65.6, 18.7, 2.3, 4.7), (68.8, 20, 2.4, 4.4), (72, 21, 2.5, 3.9), (75.1, 21.8, 2.6, 3.55), (81.5, 21.5, 2.6, 2.75), (84.6, 21.5, 2.6, 2.3)],
+    [(62, 9.8, 14.6, 3.2), (67, 10.6, 14.9, 3.6), (73.5, 11.2, 14.9, 3.4), (80, 11.5, 14.7, 2.8), (87, 11.8, 14.4, 2.4), (95, 12, 14, 2.15), (102.9, 12.1, 13.8, 1.95)],
 ]
 # Direction in degrees from x towards z, and reach, of the roots.
 ROOTS = [(154, 31), (-178, 24), (-157, 23.3), (-135, 28.4), (125, 24.8), (-111, 27.2), (105, 30.2), (-90, 25.7), (81, 30.7), (-58, 24.7), (55, 29.8), (39, 23.6), (-38, 29.1), (-13, 27.2), (11, 29.7)]
@@ -300,6 +303,31 @@ def finger(keys, tile, count, seed):
 
     rows = np.concatenate([np.linspace(0, 0.93, count - 3), [0.96, 0.985, 1]])
     GATE.skin(list(zip(ys, r)), 12, rows, tile, (7, 4), look, lambda y: (np.interp(y, hs, xs), np.interp(y, hs, zs)), 1.1)
+
+
+def tube(keys, tile, count, seed):
+    """A finger that ends in a raw, open mouth. A floor closes it a short way down."""
+    hs, xs, zs, rs = np.array(keys, float).T
+    top, end = hs[-1], rs[-1]
+    deep = 2.6
+    outline = list(zip(hs[:-1], rs[:-1])) + [(top - 0.7, end), (top, end - 0.35), (top - 0.1, end - 0.8), (top - deep, end - 1.2), (top - deep - 0.2, 0)]
+    ys, r = np.array(outline).T
+    along = np.concatenate([[0], np.cumsum(np.hypot(np.diff(ys), np.diff(r)))])
+    along /= along[-1]
+    lip = along[-4]
+
+    def look(a, p, y, t):
+        knots = noise(p * (1, 0.8, 1), 6.5, seed + 1, 2)
+        raw = step(lip - 0.09, lip - 0.03, t + 0.05 * (noise(p, 1.8, seed + 3, 2) - 0.5))
+        cut = np.interp(y, hs, rs) * 0.16 * step(0.42, 0.72, knots) * (1 - raw)
+        fine = 1.1 * (noise(p, 1.6, seed + 2, 3) - 0.5)
+        hide = moss(p, 0.74 - 0.35 * step(0.4, 0.75, knots), seed)
+        flesh = mix(mix(0xC8685C, 0xE09A8E, noise(p, 1.6, seed + 4, 2)), 0x8A3A78, step(lip + 0.02, lip + 0.14, t))
+        return cut, fine, mix(hide, flesh, raw)
+
+    rows = np.concatenate([np.linspace(0, along[-5], count - 6), along[-4:-1], [0.5 * (along[-2] + 1), 1]])
+    rows = np.sort(np.append(rows, 0.5 * (along[-3] + along[-2])))
+    GATE.skin(outline, 12, rows, tile, (7, 4), look, lambda y: (np.interp(y, hs, xs), np.interp(y, hs, zs)), 1.1)
 
 
 def root(angle, reach, tile, seed):
@@ -384,8 +412,9 @@ def gate():
     rows = [0.0] + spread(at(0.2), at(9), 7) + spread(at(9), at(27), 12) + spread(at(27), at(48), 21) + spread(at(48), at(83), 29) + [1.0]
     GATE.skin(list(zip(ys, rs)), 128, rows, (0, 0), (7, 4), head, lambda y: (-1, 1), 0.55, bulge)
     finger(FINGERS[2], (530, 390), 32, 80)
+    finger(FINGERS[5], (760, 390), 16, 125)
     for k, i in enumerate((0, 1, 3, 4)):
-        finger(FINGERS[i], (530 + 110 * k, 458), 16, 90 + 7 * i)
+        (tube if i == 1 else finger)(FINGERS[i], (530 + 110 * k, 458), 16, 90 + 7 * i)
     tiles = [(850, 124 * k) for k in range(3)]
     for k, tile in enumerate(tiles):
         root_paint(tile, k)

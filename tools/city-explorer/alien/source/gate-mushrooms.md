@@ -4,19 +4,22 @@
 
 ## What works
 
-- The gate has 23,236 triangles, the cap 992 and the stems 480 to 560. The GLB is 1.15 MB with one 1024×512 texture. The scene grows by 248 rows of shared paint and 0.45 MB.
+- The gate has 23,584 triangles, the cap 992 and the stems 480 to 560. The GLB is 1.17 MB with one 1024×512 texture. The scene grows by 256 rows of shared paint and 0.46 MB.
 - The caps stand about 8 map units higher than the old models, where the sprites draw them, on a longer neck. The cap's top is at 20.6 instead of 14.2. The gaps between cap, stems and ground are at most 0.01.
-- The gate keeps the old height. A low mossy web around its foot spreads up to 8.4 units past the old one, as in the sprite.
+- The gate's fingers follow the sprite: a thin spire with a separate, stouter finger in front of it, and an open tube with a raw pink mouth behind. A floor 2.6 units down closes the tube. The spire ends 2.6 units lower than the old one.
+- A low mossy web around its foot spreads up to 8.4 units past the old one, as in the sprite.
 - The hide is the sprite's yellow-green. The UFOpaedia picture has the same hue with darker olive shadows.
 
 ## Where craft can fly
 
-- Of 108,000 random flight legs round every gate and mushroom, for craft of radius 5, 17 and 21, 6,186 are newly blocked and 1,518 newly pass. All but one of the blocked legs are at the taller caps.
-- Between tile centers, every place that craft can still use connects to the same places as before. Craft lose the spots that the taller caps fill. They also lose 12 places in sealed pockets inside the old gates, which nothing could reach.
+- Round the gates, 45,000 random legs: 673 newly blocked and 873 newly passing, nearly all at the height of the fingers. Another 68 blocked legs lie in sealed pockets inside the old heads, which nothing could reach. For craft of radius 5, 17 and 21 the blocked legs are 163, 242 and 268, and the passing ones 259, 305 and 309.
+- Of 6,888 straight flights right across the three gates, both ways, 148, 108 and 120 close and 102, 86 and 110 open for the three sizes.
+- Round the mushrooms, 81,000 random legs: 6,185 newly blocked by the taller caps and 1,181 newly passing.
+- No place is cut off for any of the three sizes, between tile centers or on a grid of 8 units round the gates. Craft lose only the spots that the caps and fingers now fill, and spots too close to them.
 
 ## What is inferred
 
-The backs, the undersides of the caps, the rear of the mossy web and the folds that the sprite hides. The native 3D game has not been run with these models.
+How far the front finger, the spire and the tube stand from each other in depth: each was placed where its foot in the sprite meets the head. The backs, the undersides of the caps, the rear of the mossy web and the folds that the sprite hides. The native game's flight mode has not been tried with these models.
 
 ## To test
 
