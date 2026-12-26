@@ -38,9 +38,36 @@ double length3(Point v)
 } // namespace
 using City3D::pi;
 
-CityFlight::CityFlight(const std::vector<uint8_t> &height, Vec2<int> downtown, uint32_t seed)
-    : roofs(800 * 800), downtown(downtown), seed(seed)
+CityFlight::CityFlight(const CityMesh &mesh, Vec2<int> downtown, uint32_t seed)
+    : mesh(mesh), cells(10000), roofs(800 * 800), downtown(downtown), seed(seed)
 {
+	// Index the rendered faces, not the original boxes behind rebuilt models.
+	for (int i = 0; i < int(mesh.faces.size()); i++)
+	{
+		const auto &f = mesh.faces[i];
+		if (f.layer != 16)
+			cells[f.cell.y * 100 + f.cell.x].push_back(
+			    {-1, i, float(f.point(0).z), float(f.point(2).z)});
+	}
+	for (int i = 0; i < int(mesh.scene.instances.size()); i++)
+	{
+		const auto &it = mesh.scene.instances[i];
+		const auto &quads = it.model->quads;
+		for (int j = 0; j < int(quads.size()); j++)
+		{
+			Point lo(1e9), hi(-1e9);
+			for (auto p : quads[j].points)
+			{
+				p = it.world(p);
+				lo = glm::min(lo, p);
+				hi = glm::max(hi, p);
+			}
+			for (int y = std::max(0, int(lo.y / 32)); y <= std::min(99, int(hi.y / 32)); y++)
+				for (int x = std::max(0, int(lo.x / 32)); x <= std::min(99, int(hi.x / 32)); x++)
+					cells[y * 100 + x].push_back({i, j, float(lo.z), float(hi.z)});
+		}
+	}
+	const auto &height = mesh.scene.height;
 	for (int y = 0; y < 3200; y++)
 		for (int x = 0; x < 3200; x++)
 		{
@@ -56,7 +83,8 @@ CityFlight::CityFlight(const std::vector<uint8_t> &height, Vec2<int> downtown, u
 		v.radius = radius;
 		v.turn = speed * pi / (36 * 32 * 1.5);
 		v.angle = i == 3 ? -pi / 2 : pi / 2;
-		while (v.position.z < 184 && !clear(v.position, radius))
+		while (v.position.z < 184 &&
+		       (!clear(v.position, radius) || !corridor(v.position, v.position, radius)))
 			v.position.z += 16;
 	};
 	spawn(0, 0, 5, 14, 350, 5);
@@ -83,18 +111,67 @@ bool CityFlight::clear(Point p, double r) const
 }
 bool CityFlight::corridor(Point a, Point b, double r) const
 {
-	int steps = ceil(length3(b - a) / 3);
-	for (int i = 1; i <= steps; i++)
-		if (!clear(a + (b - a) * (double(i) / steps), r))
+	const double h = std::min(8., r), rr = r * r;
+	const Point extent{r, r, h}, lo = glm::min(a, b) - extent, hi = glm::max(a, b) + extent;
+	if (lo.x < 0 || lo.y < 0 || hi.x >= 3200 || hi.y >= 3200 || lo.z < 0 || b.z >= 192)
+		return false;
+	// As in physics.js, stretch the hull into a sphere. The closest point on
+	// a triangle is either the projection onto its face or on one of its edges.
+	const Point scale{1, 1, r / h}, d = (b - a) * scale;
+	const double dd = glm::dot(d, d);
+	auto unit = [](double t) { return std::clamp(t, 0., 1.); };
+	auto edge = [&](Point u, Point v)
+	{
+		Point e = v - u;
+		double ee = glm::dot(e, e), de = glm::dot(d, e), ue = glm::dot(u, e), ud = glm::dot(u, d);
+		double det = dd * ee - de * de;
+		double t = det > 0 ? unit((ud * ee - ue * de) / det) : 0;
+		double s = ee ? unit((de * t - ue) / ee) : 0;
+		if (dd)
+			t = unit((ud + s * de) / dd);
+		auto gap = u + s * e - t * d;
+		return glm::dot(gap, gap) < rr;
+	};
+	auto triangle = [&](Point u, Point v, Point w)
+	{
+		Point n = glm::cross(v - u, w - u);
+		double nn = glm::dot(n, n), nd = glm::dot(n, d), nu = glm::dot(n, u);
+		double t = nd ? unit(nu / nd) : 0, dist = nu - t * nd;
+		if (!nn || dist * dist >= rr * nn)
 			return false;
+		auto inside = [&](Point p, Point q)
+		{ return glm::dot(n, glm::cross(q - p, t * d - p)) >= 0; };
+		return (inside(u, v) && inside(v, w) && inside(w, u)) || edge(u, v) || edge(v, w) ||
+		       edge(w, u);
+	};
+	for (int y = int(lo.y / 32); y <= int(hi.y / 32); y++)
+		for (int x = int(lo.x / 32); x <= int(hi.x / 32); x++)
+			for (const auto &s : cells[y * 100 + x])
+			{
+				if (s.high < lo.z || s.low > hi.z)
+					continue;
+				auto point = [&](int i)
+				{
+					if (s.instance < 0)
+						return (mesh.faces[s.quad].point(i) - a) * scale;
+					const auto &it = mesh.scene.instances[s.instance];
+					return (it.world(it.model->quads[s.quad].points[i]) - a) * scale;
+				};
+				auto u = point(0), w = point(2);
+				if (triangle(u, point(1), w) || triangle(u, w, point(3)))
+					return false;
+			}
 	return true;
 }
 bool CityFlight::visible(const Actor &v) const
 {
 	auto &target = actors[v.target];
-	if (!corridor(v.position, target.position, 0))
-		return false;
 	Point d = target.position - v.position;
+	// Preserve the encounter's skyline-based firing rules.
+	int steps = ceil(length3(d) / 3);
+	for (int i = 1; i <= steps; i++)
+		if (!clear(v.position + d * (double(i) / steps), 0))
+			return false;
 	for (auto &a : actors)
 	{
 		if (&a == &v || &a == &target)
@@ -178,7 +255,7 @@ std::optional<CityFlight::Point> CityFlight::route(const Actor &v, Point target)
 					double bias = h == v.altitude || sign(v.altitude - h) == k ? .5 : 0;
 					double g = node.cost + sqrt(i * i + j * j + k * k) - bias;
 					auto prev = costs.find(id);
-					if ((prev != costs.end() && prev->second <= g) || !clear(q, v.radius))
+					if (prev != costs.end() && prev->second <= g)
 						continue;
 					if (node.first ? !corridor(p, q, v.radius) : !available(v, q))
 						continue;

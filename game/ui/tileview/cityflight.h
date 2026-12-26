@@ -54,12 +54,19 @@ class CityFlight
 	int ticks = 0, rider = 0;
 	bool following = true, paused = false;
 	double angle = City3D::pi / 2, tilt = .105;
-	CityFlight(const std::vector<uint8_t> &height, Vec2<int> downtown,
-	           uint32_t seed = std::random_device{}());
+	CityFlight(const CityMesh &mesh, Vec2<int> downtown, uint32_t seed = std::random_device{}());
 	void advance(double seconds, int forward, int turn, int up);
 	FlightView view(Vec2<int> window) const;
 
   private:
+	// The Explorer keeps its city alive and immutable for the entire flight.
+	const CityMesh &mesh;
+	struct Surface
+	{
+		int instance, quad; // instance -1 indexes the native voxel faces instead.
+		float low, high;
+	};
+	std::vector<std::vector<Surface>> cells;
 	std::vector<uint8_t> roofs;
 	Vec2<int> downtown;
 	uint32_t seed;
