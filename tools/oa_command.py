@@ -22,6 +22,8 @@ SPLIT_S = 25              # with nobody in sight this long, the squads search ap
 LEG_S = 25                # a search leg that has not arrived by now is replaced
 SUPPORT_RANGE = 18        # soldiers further than this from a contact close up instead of waiting
 FUSE_S = 6
+SOFT_TILE = 30            # an objective no tougher than this breaks under ordinary gunfire
+EGG = "AGENTTYPE_MULTIWORM_EGG"
 BREAKERS = ("AEQUIPMENTTYPE_VORTEX_MINE", "AEQUIPMENTTYPE_MARSEC_HIGH_EXPLOSIVE")
 
 
@@ -61,6 +63,7 @@ def grenades(unit: dict) -> dict[str, int]:
 def losing(started: int, squad: list[dict], foes: list[dict]) -> bool:
     """Leave before the squad is spent: soldiers are worth more than any building sweep."""
     fit = [u for u in squad if u["hp"] * 2 > u["max"]]
+    foes = [f for f in foes if f.get("kind") != EGG]      # eggs cannot chase anyone
     if not squad:
         return False
     return (len(fit) * 2 < started and len(foes) >= len(fit)) or len(foes) > 3 * len(squad)
@@ -92,6 +95,8 @@ class Commander:
         self.charge: dict | None = None       # the demolition under way
         self.no_throw: set[tuple] = set()     # (column, tile) a throw did not work from
         self.unable: set[str] = set()         # soldiers whose last charge stayed in the hand
+        self.volley_until = 0                 # the current volley or walk at a soft objective
+        self.volleys = 0
 
     # -- plumbing ------------------------------------------------------------------------------
     def gs(self, query: str) -> dict:
@@ -302,7 +307,12 @@ class Commander:
                 self.d.say("  [command] building disabled; leaving")
                 self.want_out = True
                 return None
-            sapper = self.break_objectives(squad, foes)
+            tiles = parse_tiles(self.gs("battle_objectives").get("at"))
+            soft = [t for t in tiles if t[3] <= SOFT_TILE]
+            if soft and not foes:
+                self.shoot_objective(squad, soft)
+                return None if self.run_for(SLICE) else "ended"
+            sapper = self.break_objectives(squad, foes, [t for t in tiles if t not in soft])
         fighters = [u for u in squad if can_fight(u) and u["id"] != sapper]
         if foes and fighters:
             self.contact(fighters, foes)
@@ -362,7 +372,30 @@ class Commander:
                     break
                 self.barred[cell(tile)] = self.now + 120 * TICKS_PER_SECOND
 
-    def break_objectives(self, squad: list[dict], foes: list[dict]) -> str | None:
+    def shoot_objective(self, squad: list[dict], tiles: list[tuple]) -> None:
+        """Walk up to the nearest soft objective and fire at it, from a new side each time."""
+        if self.now < self.volley_until:
+            return
+        here = centroid(squad)
+        target = min(tiles, key=lambda t: distance(t, here))
+        shooters = sorted((u for u in squad if can_fight(u)),
+                          key=lambda u: distance(u["at"], target))
+        self.volleys += 1
+        if self.volleys % 2:
+            stands = sorted((t for t in parse_tiles(
+                self.gs("battle_ground {} {} {}".format(*target[:3])).get("at"))
+                if 3 <= distance(t, target) <= 7), key=lambda t: distance(t, here))
+            if stands:
+                self.move(stands[(self.volleys // 2 * 7) % len(stands)], squad)
+            self.volley_until = self.now + 6 * TICKS_PER_SECOND
+            return
+        self.d.say(f"  [command] firing at the objective at {target[:3]}; {len(tiles)} seen")
+        for unit in shooters[:4]:
+            self.fire_tile(unit, target)
+        self.volley_until = self.now + 4 * TICKS_PER_SECOND
+
+    def break_objectives(self, squad: list[dict], foes: list[dict],
+                         tiles: list[tuple]) -> str | None:
         """Blow up one column of objective tiles at a time. Returns the soldier doing it.
 
         A charge breaks an objective within two tiles of where it lands and still hurts at
@@ -371,7 +404,6 @@ class Commander:
         # The left hand must hold a charge or be free to take one.
         carried = lambda u: next((n for n in BREAKERS if grenades(u).get(n)
                                   and u.get("left", "-") in ("-", n)), None)
-        tiles = parse_tiles(self.gs("battle_objectives").get("at"))
         columns: dict[tuple, list] = {}
         for t in tiles:
             key = next((k for k in columns if abs(k[0] - t[0]) + abs(k[1] - t[1]) <= 2), t[:2])
