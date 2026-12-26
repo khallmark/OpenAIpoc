@@ -98,6 +98,8 @@ class Building : public StateObject<Building>, public std::enable_shared_from_th
 	// may fire a 'commence investigation' event
 	void decreasePendingInvestigatorCount(GameState &state);
 	bool hasAliens() const;
+	// Also moves the building between the two organisations' lists of buildings.
+	void changeOwner(GameState &state, StateRef<Organisation> newOwner);
 	void updateDetectionTimeOut(unsigned int ticks);
 	bool canFerryTo(const Building &target, const VehicleType &type) const;
 	StateRef<VehicleType> taxiFor(GameState &state, const Agent &passenger);

@@ -3598,6 +3598,48 @@ static bool test_downed_craft_scores_once()
 }
 
 // UFO2P.EXE file 0xDCB18: who asks X-COM for work each day
+static bool test_nobody_else_lives_in_a_bought_base()
+{
+	// An applicant housed in the building X-COM had bought counted against the new base, which has
+	// no quarters, and every hire at every base was refused from then on.
+	auto &state = *g_state;
+	const auto player = state.getPlayer();
+	const auto seller = state.getGovernment();
+	TEST_REQUIRE(seller->buildings.size() > 1, "the government needs a building to spare");
+	auto building = seller->buildings.back();
+	const auto residents = [&]
+	{
+		return std::count_if(state.agents.begin(), state.agents.end(),
+		                     [&](const auto &a)
+		                     {
+			                     return !a.second->isDead() && a.second->homeBuilding == building &&
+			                            a.second->isApplicant(state);
+		                     });
+	};
+	const auto before = residents();
+	building->changeOwner(state, player);
+	TEST_CHECK(building->owner == player, "X-COM does not own the building");
+	for (int day = 0; day < 300; day++)
+	{
+		state.updateApplicants();
+		TEST_REQUIRE(residents() <= before, "day {0}: an applicant moved into X-COM's base", day);
+	}
+
+	Base base(state, building);
+	auto lodger = std::find_if(state.agents.begin(), state.agents.end(), [&](const auto &a)
+	                           { return !a.second->isDead() && a.second->isApplicant(state); });
+	TEST_REQUIRE(lodger != state.agents.end(), "no applicant to lodge");
+	const auto home = lodger->second->homeBuilding;
+	lodger->second->homeBuilding = building;
+	TEST_CHECK(base.getUsage(state, FacilityType::Capacity::Quarters) == 0,
+	           "an applicant fills X-COM's quarters");
+	lodger->second->homeBuilding = home;
+	building->changeOwner(state, seller);
+	TEST_CHECK(std::count(seller->buildings.begin(), seller->buildings.end(), building) == 1,
+	           "the seller did not get its building back");
+	return true;
+}
+
 static bool test_applicants_come_and_go()
 {
 	auto &state = *g_state;
@@ -3992,5 +4034,6 @@ int main(int argc, char **argv)
 	    {"every_craft_fires_from_its_mount", test_every_craft_fires_from_its_mount},
 	    {"building_hits_offend_by_intent", test_building_hits_offend_by_intent},
 	    {"falling_craft_costs_no_city_damage", test_falling_craft_costs_no_city_damage},
+	    {"nobody_else_lives_in_a_bought_base", test_nobody_else_lives_in_a_bought_base},
 	});
 }
