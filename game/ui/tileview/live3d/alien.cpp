@@ -161,7 +161,9 @@ void AlienCity::wrap()
 		if (!item.center.z)
 			continue;
 		Skin skin{&item, City3D::Point(INFINITY), City3D::Point(-INFINITY)};
+		double volume = 0;
 		for (const auto &quad : item.model->quads)
+		{
 			for (const auto &p : quad.points)
 			{
 				const auto at = item.world(p);
@@ -171,6 +173,11 @@ void AlienCity::wrap()
 					skin.high[axis] = std::max(skin.high[axis], at[axis]);
 				}
 			}
+			const auto &p = quad.points;
+			for (int j : {1, 2})
+				volume += glm::dot(p[0], glm::cross(p[j], p[j + 1]));
+		}
+		skin.inverted = volume < 0;
 		skins.push_back(skin);
 	}
 }
@@ -213,8 +220,8 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 				}
 				if (!crosses)
 					continue;
-				// Inside is positive. Seen along Y the axes have the other order.
-				const int hand = axis == 1 ? 1 : -1;
+				// Make inside positive. Seen along Y the axes have the other order.
+				const int hand = (axis == 1) != skin.inverted ? 1 : -1;
 				for (const auto &[along, over, sign] :
 				     {std::tuple{up, across, hand}, {across, up, -hand}})
 				{
