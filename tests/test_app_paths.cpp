@@ -1,7 +1,9 @@
 #include "framework/filesystem.h"
 #include "framework/os/app_paths.h"
 #include "test_helpers.h"
+#include <algorithm>
 #include <fstream>
+#include <string>
 
 using namespace OpenApoc;
 
@@ -65,6 +67,24 @@ static bool testBundlePathDetect()
 	return true;
 }
 
+// The smallest disc image with one directory in its root, laid out in sectors of the given size.
+static void writeDisc(const fs::path &path, const std::string &rootEntry, size_t sectorSize,
+                      size_t dataOffset)
+{
+	std::string image(sectorSize * 19, '\0');
+	auto at = [&](size_t sector, size_t offset) -> char &
+	{ return image[sector * sectorSize + dataOffset + offset]; };
+	const std::string magic = "\x01"
+	                          "CD001";
+	std::copy(magic.begin(), magic.end(), &at(16, 0));
+	at(16, 158) = 18;       // root directory sector
+	at(16, 166 + 1) = 0x08; // 2048 bytes long
+	at(18, 0) = static_cast<char>(34 + rootEntry.size());
+	at(18, 32) = static_cast<char>(rootEntry.size());
+	std::copy(rootEntry.begin(), rootEntry.end(), &at(18, 33));
+	std::ofstream(path, std::ios::binary) << image;
+}
+
 static bool testCdPathLooksValid()
 {
 	const fs::path tmp = fs::temp_directory_path() / "openapoc-cd-test";
@@ -72,12 +92,22 @@ static bool testCdPathLooksValid()
 	TEST_REQUIRE(!cdPathLooksValid(tmp.string()), "missing path");
 	fs::create_directories(tmp / "xcom3");
 	TEST_REQUIRE(cdPathLooksValid(tmp.string()), "extracted tree");
-	const fs::path iso = tmp / "dummy.iso";
-	{
-		std::ofstream out(iso.string());
-		out << "x";
-	}
-	TEST_REQUIRE(cdPathLooksValid(iso.string()), "iso file");
+
+	const fs::path notes = tmp / "notes.iso";
+	std::ofstream(notes) << "x";
+	TEST_REQUIRE(!cdPathLooksValid(notes.string()), "a file that is not a disc");
+	const fs::path other = tmp / "other.iso";
+	writeDisc(other, "UFO2", 2048, 0);
+	TEST_REQUIRE(!cdPathLooksValid(other.string()), "a disc that is not the game");
+	const fs::path iso = tmp / "game.iso";
+	writeDisc(iso, "XCOM3", 2048, 0);
+	TEST_REQUIRE(cdPathLooksValid(iso.string()), "game iso");
+
+	const fs::path cue = tmp / "game.cue";
+	std::ofstream(cue) << "FILE \"GAME.BIN\" BINARY\r\n  TRACK 01 MODE1/2352\r\n";
+	TEST_REQUIRE(!cdPathLooksValid(cue.string()), "cue sheet without its image");
+	writeDisc(tmp / "game.bin", "XCOM3", 2352, 16);
+	TEST_REQUIRE(cdPathLooksValid(cue.string()), "cue sheet with its image");
 	fs::remove_all(tmp);
 	return true;
 }
