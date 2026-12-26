@@ -24,7 +24,7 @@ State on 26 December, 12:26 UTC.
 | --- | --- | --- |
 | tubes | 707a4ee6 passed; the merge thread has PR #538 and waits for green CI | done |
 | control | 217ef24c | checker |
-| pillars-craters | 8201b3bd, no defects so far, native done | incubator orb |
+| pillars-craters | e13eb3c9, no defects so far, native done | incubator orb |
 | organic | 8652e234 failed on shape; author is reshaping it | pillars orb |
 | gate-mushrooms | a5771ba7 | flora orb |
 | flora | 77b4d37e, unless a place gets cut off | gate orb |
@@ -33,7 +33,7 @@ State on 26 December, 12:26 UTC.
 | incubator-spawning | 304c7739 | control orb |
 | food-sleeping | 0d35e02a | moss-stones orb |
 | moss-stones | 164c109d | tubes orb |
-| farm-maintenance | author still changing roots, eyes and color | nobody yet |
+| farm-maintenance | c21b9414 | food-sleeping orb |
 
 - Rock and lava: `alien-city/ground-glb`, thread T-01a2b237-01a5-7679-978e-41922f8d3542. The GLB holds shapes, texture
   coordinates and materials only. The paint comes from the disc at bake time, and no original pixels or map layout go into Git.
