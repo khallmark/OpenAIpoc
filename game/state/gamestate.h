@@ -152,6 +152,9 @@ class GameState : public std::enable_shared_from_this<GameState>
 	unsigned int nextBuildingToSearch = 0;
 	// Set by winning the Control Chamber raid: the next incursion is a mass assault.
 	bool massAssaultArmed = false;
+	// UFOs by type that were launched without being in stock. The original's stock goes below zero
+	// for them. As many in the dimension are not available until the weekly growth makes up for it.
+	std::map<UString, int> ufosOwed;
 
 	StateRefMap<AgentType> agent_types;
 	StateRefMap<AgentBodyType> agent_body_types;

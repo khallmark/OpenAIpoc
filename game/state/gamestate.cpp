@@ -1341,6 +1341,28 @@ void bringOverspawn(GameState &state, Vehicle &ufo)
 	}
 }
 
+// UFO2P's stock at VA 0x143D40: the craft in the dimension, by type, less those owed.
+std::map<UString, std::list<sp<Vehicle>>> dimensionStock(GameState &state)
+{
+	std::map<UString, std::list<sp<Vehicle>>> stock;
+	for (const auto &v : state.vehicles)
+	{
+		if (v.second->owner == state.getAliens() && v.second->city.id == "CITYMAP_ALIEN")
+		{
+			stock[v.second->type.id].push_back(v.second);
+		}
+	}
+	for (const auto &owed : state.ufosOwed)
+	{
+		auto &craft = stock[owed.first];
+		for (int i = 0; i < owed.second && !craft.empty(); i++)
+		{
+			craft.pop_back();
+		}
+	}
+	return stock;
+}
+
 sp<Vehicle> placeInDimension(GameState &state, StateRef<VehicleType> type)
 {
 	auto &city = state.cities["CITYMAP_ALIEN"];
@@ -1367,14 +1389,7 @@ bool GameState::launchMassAssault()
 	{
 		return false;
 	}
-	std::map<UString, int> stock;
-	for (auto &v : vehicles)
-	{
-		if (v.second->owner == getAliens() && v.second->city.id == "CITYMAP_ALIEN")
-		{
-			stock[v.second->type.id]++;
-		}
-	}
+	auto stock = dimensionStock(*this);
 	// UFO2P FUN_00070938 takes one craft of each type in turn. It leaves out the Probe.
 	std::vector<std::pair<UString, int>> wave;
 	for (auto &type : limit->second->vehicleTypeList)
@@ -1390,7 +1405,7 @@ bool GameState::launchMassAssault()
 		found = false;
 		for (auto &type : wave)
 		{
-			if (type.second < stock[type.first] && total < MAX_CRAFT)
+			if (type.second < static_cast<int>(stock[type.first].size()) && total < MAX_CRAFT)
 			{
 				type.second++;
 				total++;
@@ -1453,20 +1468,7 @@ void GameState::invasion()
 		return;
 	}
 
-	auto invadingCity = StateRef<City>{this, "CITYMAP_ALIEN"};
-	auto invadingOrg = StateRef<Organisation>{this, "ORG_ALIEN"};
-
-	// Set a list of possible participants
-	std::map<UString, int> vehicleLimits;
-	std::map<UString, std::list<sp<Vehicle>>> invaders;
-	for (auto &v : vehicles)
-	{
-		if (v.second->owner == invadingOrg && v.second->city == invadingCity)
-		{
-			vehicleLimits[v.second->type.id]++;
-			invaders[v.second->type.id].push_back(v.second);
-		}
-	}
+	auto invaders = dimensionStock(*this);
 	// Select a random mission type
 	int week = this->gameTime.getWeek();
 	auto preference = this->ufo_mission_preference.find(
@@ -1497,33 +1499,17 @@ void GameState::invasion()
 			incursions[e.second->priority] = e.second;
 		}
 	}
-	// Find first incursion by type that fits
+	// Find first incursion by type that fits. UFO2P 0x6d0eb compares each slot with the whole
+	// stock, so two slots of the same type can share one craft.
 	sp<UFOIncursion> currentIncursion;
+	const auto inStock = [&](const std::pair<UString, int> &slot)
+	{ return static_cast<int>(invaders[slot.first].size()) >= slot.second; };
 	for (auto &inc : incursions)
 	{
-		auto limits = vehicleLimits;
-		for (auto &v : inc.second->primaryList)
-		{
-			limits[v.first] -= v.second;
-		}
-		for (auto &v : inc.second->attackList)
-		{
-			limits[v.first] -= v.second;
-		}
-		for (auto &v : inc.second->escortList)
-		{
-			limits[v.first] -= v.second;
-		}
-		bool enoughVehicles = true;
-		for (auto &v : limits)
-		{
-			if (v.second < 0)
-			{
-				enoughVehicles = false;
-				break;
-			}
-		}
-		if (enoughVehicles)
+		const auto &package = *inc.second;
+		if (std::all_of(package.primaryList.begin(), package.primaryList.end(), inStock) &&
+		    std::all_of(package.attackList.begin(), package.attackList.end(), inStock) &&
+		    std::all_of(package.escortList.begin(), package.escortList.end(), inStock))
 		{
 			currentIncursion = inc.second;
 			break;
@@ -1588,6 +1574,12 @@ void GameState::invasion()
 	{
 		const auto slot = index < slots.size() ? slots[index] : UFOIncursionSlot{};
 		auto &available = invaders[type];
+		// FUN_0006da88 launches every craft of the package, even past the end of the stock.
+		if (available.empty())
+		{
+			available.push_back(placeInDimension(*this, {this, type}));
+			ufosOwed[type]++;
+		}
 		auto invader = available.front();
 		available.pop_front();
 
@@ -2364,19 +2356,18 @@ void GameState::updateUfoGrowth()
 		return;
 	}
 
-	std::map<UString, std::vector<sp<Vehicle>>> stock;
-	for (const auto &v : vehicles)
-	{
-		if (v.second->owner == getAliens() && v.second->city.id == "CITYMAP_ALIEN")
-		{
-			stock[v.second->type.id].push_back(v.second);
-		}
-	}
 	std::map<UString, int> added;
 	for (const auto &entry : growth->vehicleTypeList)
 	{
 		added[entry.first] += entry.second;
 	}
+	for (auto &owed : ufosOwed)
+	{
+		const int repaid = std::min(owed.second, added[owed.first]);
+		owed.second -= repaid;
+		added[owed.first] -= repaid;
+	}
+	auto stock = dimensionStock(*this);
 	std::map<UString, int> limits;
 	for (const auto &entry : limit->second->vehicleTypeList)
 	{
@@ -2392,10 +2383,10 @@ void GameState::updateUfoGrowth()
 			added[entry.first]--;
 		}
 		// Nothing disappears in front of the player.
-		for (int i = entry.second;
-		     current_city.id != "CITYMAP_ALIEN" && i < static_cast<int>(craft.size()); i++)
+		while (current_city.id != "CITYMAP_ALIEN" && static_cast<int>(craft.size()) > entry.second)
 		{
-			craft[i]->die(*this, true);
+			craft.back()->die(*this, true);
+			craft.pop_back();
 		}
 	}
 }

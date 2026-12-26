@@ -71,6 +71,7 @@ static sp<GameState> gameWithFleet(const std::map<UString, int> &fleet,
 		org.second->takenOver = g_organisations[org.first].takenOver;
 		org.second->current_relations = g_organisations[org.first].relations;
 	}
+	state->ufosOwed.clear();
 	state->totalScore.craftShotDownUFO = 0;
 	std::vector<UString> old;
 	for (auto &v : state->vehicles)
@@ -642,6 +643,51 @@ static bool test_ufo_growth()
 	return true;
 }
 
+// 0x6d0eb compares each slot of a package with the whole stock. Record 3 names the Battleship
+// twice, so one in stock is enough and two are launched.
+static bool test_package_slots_share_the_stock()
+{
+	const UString battleship = "VEHICLETYPE_ALIEN_BATTLESHIP";
+	const UString escort = "VEHICLETYPE_ALIEN_ESCORT";
+	auto state =
+	    gameWithFleet({{battleship, 1}, {escort, 1}}, UFOIncursion::PrimaryMission::Infiltration);
+	TEST_REQUIRE(state, "no game");
+	state->invasion();
+	TEST_CHECK(launched(*state, battleship).size() == 2 && launched(*state, escort).size() == 1,
+	           "{0} Battleships and {1} Escorts launched", launched(*state, battleship).size(),
+	           launched(*state, escort).size());
+	// The stock is now -1. One Battleship and the Escort come home: still none to send.
+	auto alienCity = state->cities["CITYMAP_ALIEN"];
+	for (auto &type : {battleship, escort})
+	{
+		for (auto &ufo : launched(*state, type))
+		{
+			ufo->die(*state, true);
+		}
+		alienCity->placeVehicle(*state, {state.get(), type}, state->getAliens(),
+		                        {40.0f, 40.0f, static_cast<float>(alienCity->size.z - 1)}, 0.0f);
+	}
+	state->cleanUpDeathNote();
+	state->invasion();
+	TEST_CHECK(launched(*state, battleship).empty(), "a Battleship that is owed was launched");
+	// Week 15 adds one Battleship, which pays for the extra one: the stock is 1 and the record
+	// fits.
+	const auto now = state->gameTime;
+	state->gameTime = GameTime(uint64_t{14 * 7} * TICKS_PER_DAY);
+	state->updateUfoGrowth();
+	state->gameTime = now;
+	TEST_CHECK(inDimension(*state, battleship) == 1, "{0} Battleships in the dimension",
+	           inDimension(*state, battleship));
+	state->invasion();
+	TEST_CHECK(!launched(*state, battleship).empty(), "no Battleship after the growth");
+
+	// The slot for the Escort is empty, so nothing fits.
+	state = gameToWreck({{battleship, 1}}, UFOIncursion::PrimaryMission::Infiltration);
+	state->invasion();
+	TEST_CHECK(launched(*state, battleship).empty(), "a package without its Escort was launched");
+	return true;
+}
+
 // FUN_000b32ac at 0xb33a6 arms the assault and FUN_00070938 gathers it: 10 to 20 craft of every
 // type but the Probe, one of each type in turn.
 static bool test_mass_assault()
@@ -1012,6 +1058,7 @@ int main(int argc, char **argv)
 	    {"landing_on_a_base", test_landing_on_a_base},
 	    {"base_attackers_are_the_landed_crew", test_base_attackers_are_the_landed_crew},
 	    {"ufo_growth", test_ufo_growth},
+	    {"package_slots_share_the_stock", test_package_slots_share_the_stock},
 	    {"mass_assault", test_mass_assault},
 	    {"attackers_change_target", test_attackers_change_target},
 	    {"food_chamber_frees_the_mutants", test_food_chamber_frees_the_mutants},
