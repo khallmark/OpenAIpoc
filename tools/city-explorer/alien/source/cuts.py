@@ -91,14 +91,14 @@ def stone():
         if count == 34:
             crack = np.exp(-((edge / 1.2) ** 2)) * np.clip(noise(30) + 0.6, 0, 1)
     tone += 0.045 * noise(2) + 0.05 * noise(20)
-    return mix(mix((34, 36, 42), (134, 142, 154), tone), (16, 17, 21), 0.85 * crack)
+    return mix(mix((32, 34, 40), (120, 128, 142), tone), (16, 17, 21), 0.85 * crack)
 
 
 # Name, material of shapes.mjs and paint. cutOf() in terrain.mjs says which tile shows which.
 KINDS = [
     ("stone", "rock", stone()),
     ("flesh", "flesh", tissue((84, 20, 24), (164, 56, 50), (214, 146, 122), (196, 108, 96), 80, 1.8)),
-    ("pulp", "flesh", tissue((48, 50, 24), (118, 122, 58), (188, 186, 122), (156, 84, 62), 80, 1.8)),
+    ("pulp", "flesh", tissue((38, 50, 14), (104, 126, 42), (178, 190, 96), (156, 84, 62), 80, 1.8)),
     ("tube", "flesh", tissue((18, 52, 48), (62, 132, 108), (170, 204, 142), (190, 172, 84), 80, 1.8)),
 ]
 
