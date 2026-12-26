@@ -1,0 +1,7 @@
+[out:json][timeout:50][bbox:43.600,-79.465,43.705,-79.305];
+(way["highway"~"^(motorway|motorway_link|trunk|trunk_link)$"];
+ way["railway"~"^(rail|light_rail|subway|tram|disused|abandoned|platform|station)$"];
+ way["bridge"]["railway"];
+ nwr["railway"="station"];
+ nwr["building"="train_station"];);
+out tags geom;
