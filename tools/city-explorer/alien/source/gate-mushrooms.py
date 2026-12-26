@@ -14,7 +14,8 @@ So every quad here has whole texels for edges and is 4 or 12 texels high. In
 the texture, angles run down and the way along a shape runs to the right.
 
 The gate follows the UFOpaedia: a mossy head with a belt of holes, a fluted
-neck and knotted fingers. Only the sprites show the mushrooms."""
+neck and knotted fingers. Only the sprites show the mushrooms. Their caps
+stand higher than craft used to know them, to match those sprites."""
 
 import math
 from pathlib import Path
@@ -25,6 +26,9 @@ import numpy as np
 OUT = Path(__file__).resolve().parents[1] / "models/gate-mushrooms.glb"
 WIDTH, HEIGHT = 1024, 512
 LEVEL = 16 / math.sqrt(1.5)
+# How far the rim and dome of a cap stand above the level that it belongs to,
+# as in the sprite. The neck stretches down from there.
+LIFT = 8 / math.sqrt(1.5)
 TAU = 2 * math.pi
 
 # ------------------------------------------------------------------- noise
@@ -219,14 +223,19 @@ FINGERS = [
 # Direction in degrees from x towards z, and reach, of the roots.
 ROOTS = [(154, 31), (-178, 24), (-157, 23.3), (-135, 28.4), (125, 24.8), (-111, 27.2), (105, 30.2), (-90, 25.7), (81, 30.7), (-58, 24.7), (55, 29.8), (39, 23.6), (-38, 29.1), (-13, 27.2), (11, 29.7)]
 FLUTES = 28
+# Folds in the hide: the direction they start in, in degrees from x towards z,
+# their highest and lowest point, how far they sweep round, and half the width
+# between a pair of them. The first four leave a finger; the sprite hides the rest.
+FOLDS = [(104, 68, 44, -0.5, 4.6), (58, 78, 46, -0.55, 5.0), (4, 74, 44, -0.6, 5.2), (-28, 72, 52, -0.4, 0),
+         (-75, 80, 46, -0.6, 4.4), (-130, 81, 50, -0.5, 0), (170, 80, 45, -0.55, 4.6)]
 
 
 def moss(p, light, seed=0):
     """Olive hide, from light 0 in the hollows to 1 where it bulges."""
     t = np.clip(light + 0.9 * (noise(p, 9, 40 + seed) - 0.5) + 0.7 * (noise(p, 1.6, 44 + seed, 2) - 0.5), 0, 1)
-    c = mix(mix(0x3A3F12, 0x8A9438, step(0, 0.5, t)), 0xD2CC68, step(0.5, 1, t))
+    c = mix(mix(0x414F1A, 0x7C9236, step(0, 0.5, t)), 0xC6C862, step(0.5, 1, t))
     rust = step(0.6, 0.75, noise(p, 5, 50 + seed))
-    return mix(c, 0x7A6430, 0.45 * rust)
+    return mix(c, 0x74783A, 0.35 * rust)
 
 
 def head(a, p, y, t):
@@ -244,22 +253,32 @@ def head(a, p, y, t):
     edge, kind = cells(q / 5.6, 7)
     hole = step(0.07, 0.27, edge) * belt * (kind > 0.1)
     lumps = noise(p, 11, 9, 2)
-    crease = step(0.045, 0, np.abs(noise(p * (1, 0.6, 1), 15, 21, 2) - 0.5)) * dome
+    # Long folds sweep down and round from the fingers, two from most of them.
+    way, girth = np.arctan2(p[..., 2] - 1, p[..., 0] + 1), np.hypot(p[..., 0] + 1, p[..., 2] - 1)
+    sway = 3.2 * (noise(p, 13, 21, 2) - 0.5)
+    crease = 0
+    for start, top, low, sweep, width in FOLDS:
+        down = np.clip(top - y, 0, None)
+        off = np.mod(way - math.radians(start) - sweep * down / 30 + math.pi, TAU) - math.pi
+        for side in (-1, 1) if width else (0,):
+            away = np.abs(off * girth - side * (width + 0.12 * down) + sway)
+            crease = np.maximum(crease, step(2.9, 0, away) * step(top + 5, top, y) * step(low, low + 9, y))
+    crease = crease * dome
 
     # The hide swells where a finger grows out of it.
     swell = 0
     for finger in FINGERS:
         d = np.min([np.hypot(np.hypot(p[..., 0] - x, p[..., 2] - z), 0.7 * (p[..., 1] - h)) - r for h, x, z, r in finger[:4]], axis=0)
         swell = np.maximum(swell, 1 - step(0.5, 6, d))
-    cut = folds + 2.4 * hole + (1 - swell) * dome * (0.8 * step(0.45, 0.75, lumps) + 0.8 * crease) + 0.25 * belt * noise(p, 4, 12, 2)
+    cut = folds + 2.4 * hole + (1 - 0.7 * swell) * dome * (0.5 * step(0.45, 0.75, lumps) + 1.6 * crease) + 0.25 * belt * noise(p, 4, 12, 2)
 
     tufts = noise(p, 2.4, 30, 4)
     fine = 1.5 * (tufts - 0.5) * (1 - 0.6 * hole)
-    light = 0.62 + 0.16 * dome + 0.18 * swell + 0.5 * (tufts - 0.5) - 0.28 * np.clip(folds, 0, 1) - 0.3 * crease - 0.16 * step(30, 22, y) * step(16, 22, y)
+    light = 0.62 + 0.16 * dome + 0.18 * swell + 0.5 * (tufts - 0.5) - 0.28 * np.clip(folds, 0, 1) - 0.5 * crease - 0.16 * step(30, 22, y) * step(16, 22, y)
     color = moss(p, light)
     color = mix(color, mix(0x2C160C, 0x5C3018, noise(p, 2.2, 36, 2)), 0.95 * hole)
-    color = mix(color, 0xCFC878, 0.55 * belt * (1 - step(0.02, 0.1, edge)))
-    return cut, fine, mix(color, 0x3A3018, 0.55 * np.clip(folds, 0, 1) ** 2)
+    color = mix(color, 0xC6CC58, 0.55 * belt * (1 - step(0.02, 0.1, edge)))
+    return cut, fine, mix(color, 0x2E3410, 0.55 * np.clip(folds, 0, 1) ** 2)
 
 
 def finger(keys, tile, count, seed):
@@ -311,6 +330,36 @@ def root_paint(tile, seed):
     paint(tile, shade(color * (0.5 + 0.5 * step(0, 0.55, up))[..., None], -grain, 1.6))
 
 
+def skirt(tile):
+    """A low, ragged web of moss round the foot, as wide as in the sprite. It
+    stays inside the original's own plate on the ground, 1.6 high, and below any craft."""
+    sides, rings = 40, 4
+
+    def reach(a):
+        # The sprite's web has three long points; the one at the back is inferred.
+        way = np.degrees(-a)
+        point = sum(g * np.exp(-(((way - at + 180) % 360 - 180) / 11) ** 2) for at, g in ((-45, 11), (65, 9), (135, 11), (-135, 8)))
+        q = np.stack([np.cos(a), np.zeros_like(a), np.sin(a)], -1)
+        x, z = np.cos(a), -np.sin(a)
+        plate = np.minimum(np.where(x > 0, 30, 34) / np.maximum(np.abs(x), 1e-6), np.where(z > 0, 34, 30) / np.maximum(np.abs(z), 1e-6))
+        return np.minimum(24.5 + point + 7 * noise(q * 9, 2.2, 160, 2), plate * 0.98)
+
+    a, t = np.meshgrid(np.arange(sides) * TAU / sides, np.linspace(1, 0, rings + 1))
+    r = 18 + (reach(a) - 18) * t
+    p = np.stack([r * np.cos(a), 0 * r, -r * np.sin(a)], -1)
+    p[..., 1] = np.interp(t, (0, 0.5, 0.8, 1), (1.0, 0.7, 0.35, -0.2)) * (0.75 + 0.5 * noise(p, 7, 162, 1))
+    GATE.grid(p, tile, (8, 12), close=True)
+
+    t, a = np.meshgrid(1 - (np.arange(8 * rings) + 0.5) / (8 * rings), (np.arange(12 * sides) + 0.5) * TAU / (12 * sides))
+    r = 18 + (reach(a) - 18) * t
+    p = np.stack([r * np.cos(a), 0 * r, -r * np.sin(a)], -1)
+    web, _ = cells(p / 3.4 + 0.7 * noise(p, 4, 164, 2)[..., None], 166)
+    grain = noise(p, 2.2, 168, 3)
+    green = step(0.25, 0.6, 1.0 - 0.95 * t + 0.35 * step(0.3, 0.05, web) + 0.9 * (grain - 0.5))
+    ground = mix(0x3E403E, 0x5E5848, step(0.35, 0.65, grain))
+    paint(tile, shade(mix(ground, moss(p, 0.42 + 0.9 * (grain - 0.5) - 0.25 * step(0.1, 0.4, web), 9), green), grain, 1.2))
+
+
 GATE = Shape()
 
 
@@ -342,21 +391,23 @@ def gate():
         root_paint(tile, k)
     for k, (angle, reach) in enumerate(ROOTS):
         root(angle, reach, tiles[k % 3], k)
+    skirt((980, 26))
 
 
 # --------------------------------------------------------------- mushrooms
 
 
-def stalk(foot, lift):
+def stalk(foot, lift, plain=False):
     """The skin of a stem. lift is its height in the whole mushroom, so that
-    grain and paint run on from one piece to the next."""
+    grain and paint run on from one piece to the next. A plain one loses its
+    ribs at the top, where a cap sits on it."""
 
     def look(a, p, y, t):
         q = p + (0, lift, 0)
         grain = noise(q * (1, 0.16, 1), 2.6, 100, 3)
         fibre = 0.5 + 0.5 * np.cos(a * 12 + 5 * (noise(q * (1, 0.3, 1), 7, 104, 2) - 0.5))
         spread = step(4.5, 0, y) * foot
-        cut = (0.45 + 0.4 * step(0.35, 0.7, grain)) * fibre + 0.6 * spread * (0.5 + 0.5 * np.cos(a * 6 + 1))
+        cut = (0.45 + 0.4 * step(0.35, 0.7, grain)) * fibre * (step(LEVEL, LEVEL - 2.5, y) if plain else 1) + 0.6 * spread * (0.5 + 0.5 * np.cos(a * 6 + 1))
         dark = np.clip(0.6 * fibre + 0.9 * step(0.42, 0.68, grain), 0, 1)
         color = mix(mix(0xE2CDAA, 0xB4BAB4, step(0.42, 0.66, noise(q * (1, 0.4, 1), 6, 108, 3))), 0x645B50, 0.8 * dark)
         return cut, 0.6 * (noise(q, 1.0, 110, 2) - 0.5) - 0.5 * grain, mix(color, 0xD2D6CC, 0.45 * spread)
@@ -376,8 +427,10 @@ def lobes(turn, rate, plain=()):
 
 
 def cap_skin(a, p, y, t):
-    q = p + (0, 2 * LEVEL, 0)
-    neck = step(1.6, 0, y)
+    # The neck continues the stem below it.
+    _, grain, pale = stalk(0, 2 * LEVEL)(a, p, y, t)
+    neck, bare = step(1.6, 0, y), step(7, 1, y)
+    p, y = p - (0, LIFT, 0), y - LIFT
     over = step(6.0, 7.6, y)
     edge, _ = cells(p / 7.5 + 0.5 * noise(p, 5, 120, 2)[..., None], 121)
     lumps = step(0.32, 0.0, edge)
@@ -385,15 +438,13 @@ def cap_skin(a, p, y, t):
     rough = noise(p, 3.0, 126, 3)
     rim = 1 - 0.85 * step(9.5, 7.2, y) * step(5.6, 6.4, y)
     cut = rim * over * (0.6 * lumps + 0.35 * step(0.45, 0.75, rough)) + (1 - over) * (1 - neck) * 0.5 * ribs + 0.6 * step(0.8, 0, np.abs(y - 5.4))
-    # The neck continues the stem below it.
-    below, grain, pale = stalk(0, 2 * LEVEL)(a, p, y, t)
     fine = 1.6 * (noise(p, 1.8, 132, 4) - 0.5)
     tone = np.clip(0.5 + 1.5 * (noise(p, 4.5, 134, 4) - 0.5) - 0.3 * lumps, 0, 1)
     color = mix(mix(0x34332F, 0x626055, step(0.1, 0.5, tone)), 0x928672, step(0.55, 0.95, tone))
     color = mix(color, 0x969A96, 0.6 * step(0.54, 0.72, noise(p, 6, 138, 5)) * step(6.5, 9, y))
     under = mix(0x5E564C, 0x2E2B2A, 0.4 * ribs + 0.6 * step(0.35, 0.65, rough))
-    color = mix(mix(under, pale, step(4.4, 0.6, y)), color, over)
-    return cut * (1 - neck) + below * neck, fine * (1 - neck) + grain * neck, color
+    color = mix(mix(under, pale, bare), color, over)
+    return cut * (1 - neck), fine * (1 - neck) + grain * neck, color
 
 
 def mushrooms():
@@ -401,8 +452,8 @@ def mushrooms():
     base, high, low, cap = Shape(), Shape(), Shape(), Shape()
     shaft = [(0, 6.78), (3.3, 6.88), (8.2, 6.78), (LEVEL, 7.35)]
     stem = lobes(16, 4.36, (0, LEVEL))
-    high.skin(shaft, 24, even(11), (646, 0), (7, 12), stalk(0, LEVEL), light=0.9, bulge=stem)
-    low.skin([(0, 9.95), (1.0, 9.0), (2, 8.05), (3.3, 6.88), (8.2, 6.78), (LEVEL, 7.35)], 24, even(11), (720, 0), (7, 12), stalk(1, LEVEL), light=0.9, bulge=lobes(16, 4.36, (LEVEL,)))
+    high.skin(shaft, 24, even(11), (646, 0), (7, 12), stalk(0, LEVEL, True), light=0.9, bulge=stem)
+    low.skin([(0, 9.95), (1.0, 9.0), (2, 8.05), (3.3, 6.88), (8.2, 6.78), (LEVEL, 7.35)], 24, even(11), (720, 0), (7, 12), stalk(1, LEVEL, True), light=0.9, bulge=lobes(16, 4.36, (LEVEL,)))
     base.skin([(0.1, 9.9), (1.1, 9.9), (2, 8.9), (3.3, 7.4), (6.5, 6.67), (LEVEL, 6.78)], 24, [0, 0.07, 0.16, 0.27, 0.45, 0.63, 0.82, 1], (794, 0), (7, 12), stalk(1, 0), light=0.9, bulge=lobes(24, 6.2, (LEVEL,)))
     # Pale threads spread from the foot, as in the sprite.
     tile = (976, 0)
@@ -421,8 +472,12 @@ def mushrooms():
         c, n = np.cos(bend), np.sin(bend)
         rows = [np.stack([r * c - e * wide * n, crest if e == 0 else 0 * r, r * n + e * wide * c], -1) for e in (1, 0, -1)]
         base.grid(np.stack(rows, 1), tile, (10, 12))
-    outline = [(0, 7.35), (0.8, 7.6), (1.4, 9.0), (2.65, 11.65), (4.25, 14.6), (6, 15.9), (7.2, 16.5), (8.8, 16.0), (10.15, 14.8), (11.85, 12.3), (12.7, 9.7), (13.5, 7.0), (13.85, 3), (14.1, 0)]
-    cap.skin(outline, 32, [0, 0.045, 0.09, 0.17, 0.26, 0.34, 0.40, 0.46, 0.52, 0.58, 0.64, 0.70, 0.76, 0.82, 0.88, 0.94, 1], (530, 0), (7, 12), cap_skin, light=0.8, bulge=lobes(27, 6.6, (0,)))
+    outline = [(0, 7.35), (0.5, 7.36), (1.2, 8.2), (2.9, 10.0), (6.5, 13.0), (10, 15.1), (12.5, 16.1)]
+    outline += [(y + LIFT, r) for y, r in ((7.2, 16.5), (8.8, 16.0), (10.15, 14.8), (11.85, 12.3), (12.7, 9.7), (13.5, 7.0), (13.85, 3), (14.1, 0))]
+    ys, rs = np.array(outline).T
+    along = np.concatenate([[0], np.cumsum(np.hypot(np.diff(ys), np.diff(rs)))])
+    rows = np.concatenate([np.interp((0, 0.5, 1.7, 3.6, 5.4, 7.6, 9.8, 11.7, 12.8), ys, along) / along[-1], np.linspace(np.interp(13.7, ys, along) / along[-1], 1, 8)])
+    cap.skin(outline, 32, rows, (530, 0), (7, 12), cap_skin, light=0.8, bulge=lobes(27 - 6.6 * LIFT, 6.6, (0,)))
     # The names say which map tile a stem stands for, and whether tile 47 is below it.
     return [low.object("stem/48/false", (10, 0, 10)), base.object("stem/47/false", (43, 0, 15)),
             cap.object("cap", (83, 0, 17)), high.object("stem/48/true", (116, 0, 8))]
@@ -452,8 +507,8 @@ def soften(objects, distance, amount):
     bpy.context.view_layer.objects.active = objects[0]
     bpy.ops.object.bake(type="EMIT", margin=2, use_clear=False)
     got = np.array(image.pixels[:], float).reshape(HEIGHT, WIDTH, 4)[::-1, :, :1]
-    # The roots share their paint, so they keep the shade they were given.
-    got[:372, 850:] = 1
+    # The roots share their paint and the web lies flat, so they keep the shade they were given.
+    got[:372, 850:] = got[:, 976:] = 1
     sheet[:] = sheet * (1 - amount * (1 - blur(got[..., 0], 1, False)[..., None]))
 
 
