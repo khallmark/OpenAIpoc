@@ -19,9 +19,17 @@ if(!scenes||!output)throw Error('Usage: node pages.mjs scenes output [full-groun
 async function releaseScenes(tag,name,digest){
  if(process.env.GITHUB_ACTIONS!=='true' && process.env.FULL_VIEWER!=='1')return;
  const url=`https://github.com/khallmark/OpenAIpoc/releases/download/${tag}/${name}.tar`;
- const response=await fetch(url);
- if(!response.ok)throw Error(`${name} release: HTTP ${response.status}`);
- const input=Buffer.from(await response.arrayBuffer());
+ // GitHub can close an idle connection while we pack the models between downloads.
+ const download=async()=>{
+  const response=await fetch(url);
+  if(!response.ok)throw Error(`${name} release: HTTP ${response.status}`);
+  return Buffer.from(await response.arrayBuffer());
+ };
+ const input=await download().catch(error=>{
+  if(error.cause?.code!=='UND_ERR_SOCKET')throw error;
+  console.warn(`${name} release: socket closed, retrying once`);
+  return download();
+ });
  if(createHash('sha256').update(input).digest('hex')!==digest)throw Error(`${name} release checksum mismatch`);
  const dir=`build/${tag}-${name}`;
  mkdirSync('build',{recursive:true});
