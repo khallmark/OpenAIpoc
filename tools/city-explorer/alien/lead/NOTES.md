@@ -7,14 +7,12 @@ Lead thread: https://ampcode.com/threads/T-01a2b1e4-eb42-744d-af38-6ac5a9c97f2d.
 Each group saves its work on `alien-city/GROUP`, with its state in `alien/source/GROUP.md`.
 The checker is on `alien-city/checker`. Nothing has been merged yet.
 
-State on 26 December, 13:16 UTC.
+State on 26 December, 13:31 UTC.
 
-- **PR #561** (branch `alien-city/tubes-and-four-groups`, head d4e97f2f): tubes, megapod, ground, pillars-craters, flora. It
-  replaces #538, whose commits were unsigned. It needs no other PR first. The merge thread
-  T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff merges it when its checks pass. Unpacked scene, sha256: fbb4f801...ec37.
-- **Third PR: draft #565**, branch `alien-city/third-models` (5e596c99) on #561's head: crystals, moss-stones, organic,
-  control, incubator-spawning and the baked scene. All 36 viewer tests pass there. Its text has the steps, commands and expected results. After #561
-  merges it conflicts, so cherry-pick it onto a new branch; never force-push. Signed commits are not required.
+- **Merged:** #561 (develop f07b74468): tubes, megapod, ground, pillars-craters, flora.
+- **PR #573**, branch `alien-city/third-models-final` (616fb57e), on that develop: crystals, moss-stones, organic, control,
+  incubator-spawning and the baked scene. It replaces #565. The merge thread T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff merges it when
+  its checks pass.
 - **Later PR:** gate-mushrooms, food-sleeping and farm-maintenance. Add them with `take.sh`, bake last, run `viewertests.sh`.
 - The release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 fixes the flaky `ground/library.test.mjs`. It explained the native
   crash: the test orb copied a new `tiles.so` over the one the running game used. Stop the game before copying a module.
@@ -24,14 +22,14 @@ State on 26 December, 13:16 UTC.
 
 | Group | Commit | What is left |
 | --- | --- | --- |
-| tubes, megapod, ground, pillars-craters, flora | in #561 | merge |
-| crystals | 0bc6f632 passed; in #565 | nothing |
-| moss-stones | 164c109d passed; in #565 | nothing |
-| organic | 38626d66 passed; in #565 | nothing |
-| control | bce143f3 passed; in #565 | nothing |
-| incubator-spawning | 304c7739 passed; in #565 | optional: turn the faces outward, invisible in both games |
+| tubes, megapod, ground, pillars-craters, flora | merged in #561 | nothing |
+| crystals | 0bc6f632 passed; in #573 | nothing |
+| moss-stones | 164c109d passed; in #573 | nothing |
+| organic | 38626d66 passed; in #573 | nothing |
+| control | bce143f3 passed; in #573 | nothing |
+| incubator-spawning | 304c7739 passed; in #573 | optional: turn the faces outward, invisible in both games |
 | gate-mushrooms | c3623121; mushrooms passed | flora orb rechecks the gate's fingers and tube |
-| food-sleeping | fea7b394: Sleeping pods passed; the Food pod is being reworked, see below | later PR, with or without the Food pod |
+| food-sleeping | fea7b394: Sleeping pods passed, native too; the Food pod is being reworked, see below | later PR, with or without the Food pod |
 | farm-maintenance | 3ff24b55, same model as d090030e, which passed | later PR; unseen in native live 3D and fog |
 
 ## Food pod: bring it closer to its sprite
