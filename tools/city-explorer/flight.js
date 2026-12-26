@@ -268,8 +268,8 @@ function openHangar(){
  const selected=models[carrier?1:0];selected.click();selected.focus();
 }
 $('inspect').onclick=openHangar;
-$('backFlight').onclick=()=>{
- drag=null;hangar.hidden=true;cockpit.hidden=false;$('inspect').focus();refreshFlight();
+$('backFlight').onclick=e=>{
+ drag=null;hangar.hidden=true;cockpit.hidden=false;(e.detail?cockpit:$('inspect')).focus({preventScroll:true});refreshFlight();
 };
 hangar.onwheel=e=>{e.preventDefault();magnify(Math.exp(-clamp(e.deltaY*.002,-.4,.4)))};
 hangar.onpointerdown=e=>{

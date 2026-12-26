@@ -340,7 +340,8 @@ function torontoDamage(layers,lines){
   for(const list of [falls,landing,puffs,cut])list.length=0;
   own.clear();sent=[];standing=lines;publish();show();
  }
- function wake(){
+ // The first `old` hits fell while there was no worker, so nobody watches them now.
+ function wake(old=0){
   if(worker||performance.now()<retry)return;
   const fail=reason=>{
    worker.terminate();worker=null;retry=performance.now()+10000;
@@ -363,7 +364,8 @@ function torontoDamage(layers,lines){
    show();
   };
   worker.postMessage({cells:new URL('models/toronto/cells.bin',document.baseURI).href,open:Uint8Array.from(outside)});
-  if(sent.length)strike(sent);
+  if(old)strike(sent.slice(0,old),true);
+  if(sent.length>old)strike(sent.slice(old));
  }
  // Hits that are `past` leave their damage without a collapse to watch.
  function strike(hits,past=false){worker.postMessage({round,hits:hits.map(({at,way,power})=>({at,way,power,past}))})}
@@ -375,7 +377,7 @@ function torontoDamage(layers,lines){
   const next=all.slice(sent.length);
   sent=all;$('mend').hidden=!all.length;
   if(!next.length)return;
-  if(worker)strike(next,past);else wake();
+  if(worker)strike(next,past);else wake(past?all.length:all.length-next.length);
   next.forEach(cutLines);
   publish();
  }

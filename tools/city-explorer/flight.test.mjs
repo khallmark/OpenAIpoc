@@ -196,4 +196,32 @@ test('a wall that a hit moved into the hull neither traps a craft nor lets it th
  scenery={solids:[wall(102)]};sim.next();
  sim.sim.advance(0,null,true);
  assert(v.x>=107&&v.x<=110.2,`${v.x}`);
+ // Not onto another craft either, or neither could move again.
+ const {valk}=sim.sim;
+ Object.assign(v,at);Object.assign(valk,point(128.5,120,100),{goal:null});
+ scenery={solids:[wall(103)]};sim.next();space.settle(scenery.solids);
+ sim.sim.advance(0,null,true);
+ assert(space(v,v,5)&&Math.hypot(v.x-valk.x,v.y-valk.y)>=22,`${v.x},${v.y}`);
+});
+
+test('a hit never puts a craft into a closed building',()=>{
+ // A hall 80 wide, 200 long and 134 high, whose near wall is at x.
+ const hall=x=>{
+  const p=[[20,20,16],[x,20,16],[x,220,16],[20,220,16],[20,20,150],[x,20,150],[x,220,150],[20,220,150]];
+  return {part:'ruin',low:[20,20,16],high:[x,220,150],origin:[1600,1600,16],scale:.25,
+   positions:Int16Array.from(p.flatMap(([x,y,z])=>[4*x-6400,4*y-6400,4*z-64])),
+   indices:Uint32Array.of(0,1,5,0,5,4,1,2,6,1,6,5,2,3,7,2,7,6,3,0,4,3,4,7,4,5,6,4,6,7)};
+ };
+ const space=flightSpace([],null,[],[hall(100)]),at=point(105.2,120,60);
+ assert(space(at,at,5));
+ // Now the wall is past the middle of the craft, and the nearest room is in the hall.
+ space.settle([hall(107)]);
+ const place=space.free(at,5);
+ assert(place.x>=112,`${place.x}`);
+ assert(space(place,{...place,z:180},5));
+ // Under a deck without a way up, any room is better than none.
+ const deck={part:'deck',low:[-300,-300,90],high:[500,500,90],origin:[1600,1600,16],scale:.25,
+  positions:Int16Array.of(-7600,-7600,296,-4400,-7600,296,-4400,-4400,296,-7600,-4400,296),indices:Uint32Array.of(0,1,2,0,2,3)};
+ space.settle([hall(107),deck]);
+ assert(space.free(at,5));
 });
