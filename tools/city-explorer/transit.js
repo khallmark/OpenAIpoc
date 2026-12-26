@@ -6,11 +6,6 @@ function incoming(p){
  for(let k=0;k<4;k++)if(track[layout[p+delta[k]]-72]&(1<<((k+2)%4)))mask|=1<<k;
  return mask;
 }
-function flutedPost(shape,r,lo,hi){
- const metal=[87,189,75,69,71,18,75,73,18,19,69,74,75,87,194,87];
- const point=(i,z)=>[r*Math.cos(i*Math.PI/8),r*Math.sin(i*Math.PI/8),z];
- for(let i=0;i<16;i++)shape.quad(point(i,lo),point(i+1,lo),point(i+1,hi),point(i,hi),metal[i]);
-}
 // The tubes, their junctions and the transfer towers are kits in models/city-tubes.glb. A tile
 // still has one shape, put together from the parts of its own connections.
 const sides='nesw';
@@ -25,7 +20,7 @@ function transfer(code){
  for(let i=0;i<12;i++)if(code&(1<<i))append(shape,authored(`tower-dock-${sides[i%4]}`),0,16*(i>>2));
  return shape;
 }
-const stations=new Map(),tracks=new Map(),towers=[],tubes=[],posts=[],walks=[];
+const stations=new Map(),tracks=new Map(),pillars=new Map(),towers=[],tubes=[],posts=[],walks=[];
 // The open suspension walks of the industrial district.
 const walkways=[209,210].map(t=>authored(`catwalk-${t}`,{tile:stack(t)}));
 for(let p=0;p<layout.length;p++){
@@ -45,10 +40,15 @@ for(let p=0;p<layout.length;p++){
   }
   tubes.push(place(tracks.get(ports),p));
  }else if(t>=91&&t<=93){
-  const shape=model();
-  const gap=!layout[p+10000]&&track[layout[p+20000]-72];
-  const above=layout[p+10000];
-  flutedPost(shape,4.5,layout[p-10000]===15?-14:0,gap?32.6:above>=91&&above<=93?16:16.6);
-  posts.push(place(shape,p));
+  const above=layout[p+10000],below=layout[p-10000];
+  const kind=!above&&track[layout[p+20000]-72]?'gap':below===15?'extended':above>=91&&above<=93?'stacked':'plain';
+  const key=kind+(below===900||below===118);
+  if(!pillars.has(key)){
+   const shape=authored('tube-post-'+kind);
+   // Two of the parts that carry a post end short of its foot.
+   if(below===900||below===118)append(shape,authored('tube-post-foot'));
+   pillars.set(key,shape);
+  }
+  posts.push(place(pillars.get(key),p));
  }
 }
