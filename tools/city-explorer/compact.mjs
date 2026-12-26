@@ -26,10 +26,15 @@ function places(from){
  if(from.some(v=>!(v>=0&&v<=1)))return null;
  return {data:Uint16Array.from(from,v=>Math.round(v*65535)),componentType:5123};
 }
+// The fewest digits that still name the same 32-bit float.
+function brief(v){
+ for(let digits=6;digits<9;digits++){const short=Number(v.toPrecision(digits));if(Math.fround(short)===Math.fround(v))return short}
+ return Number(v.toPrecision(9));
+}
 const PACK={NORMAL:normals,WEIGHTS_0:weights,TEXCOORD_0:places};
 
 /** The same GLB with normals, joint weights and picture places in 8 or 16 bits, and with
- *  16-bit indices where they suffice. A file with compressed buffers comes back unchanged. */
+ *  16-bit indices where they suffice, and shorter numbers in its text. A file with compressed buffers comes back unchanged. */
 export function compact(glb){
  const size=glb.readUInt32LE(12),doc=JSON.parse(glb.toString('utf8',20,20+size)),body=glb.subarray(28+size);
  const views=doc.bufferViews??[],accessors=doc.accessors??[];
@@ -62,6 +67,13 @@ export function compact(glb){
   packed.set(a.bufferView,made.data);floats=true;
  });
  if(!packed.size)return glb;
+ // The bounds of a shape need no more digits than its corners. No viewer reads those of its indices,
+ // or the hint at what a view holds.
+ accessors.forEach((a,i)=>{
+  if(roles[i].has('index')){delete a.min;delete a.max}
+  else if(a.componentType===FLOAT)for(const key of ['min','max'])if(a[key])a[key]=a[key].map(brief);
+ });
+ for(const view of views)delete view.target;
  const parts=[];let at=0;
  views.forEach((view,i)=>{
   const data=packed.get(i),from=view.byteOffset??0;
