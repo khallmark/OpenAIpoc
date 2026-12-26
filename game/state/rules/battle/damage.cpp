@@ -86,41 +86,4 @@ int DamageType::dealDamage(int damage, StateRef<DamageModifier> modifier) const
 		return damage * modifiers.at(modifier) / 100;
 }
 
-sp<Image> HazardType::getFrame(unsigned age, int offset)
-{
-	if (fire)
-	{
-		// Explanation how fire frames work is at the end of battlehazard.h
-		// Round stage to nearest 0,5
-		int stage = (age + 2) / 5 * 5;
-		// Get min and max frames for this stage
-		int minFrame = clamp((stage - 5) / 10, 0, 11);
-		int maxFrame = clamp((stage + 5 + 5) / 10, 0, 11);
-		// Trunc offset if it's too big
-		if (minFrame + offset > maxFrame)
-		{
-			offset = 0;
-		}
-		int frame = minFrame + offset;
-		// Scale to the actual frames of the doodad (crude support for more/less frames)
-		return doodadType->frames[frame * doodadType->frames.size() / 12].image;
-	}
-	else
-	{
-		if (age >= 2 * maxLifetime)
-		{
-			LogError("Age must be lower than max lifetime");
-			return nullptr;
-		}
-		int frame = age * doodadType->frames.size() / (2 * maxLifetime);
-		while (frame + offset >= (int)doodadType->frames.size())
-			offset -= (doodadType->frames.size() - frame);
-		return doodadType->frames[frame + offset].image;
-	}
-}
-
-int HazardType::getLifetime(GameState &state)
-{
-	return randBoundsInclusive(state.rng, 2 * minLifetime, 2 * maxLifetime);
-}
 } // namespace OpenApoc

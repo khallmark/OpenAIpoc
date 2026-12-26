@@ -87,4 +87,4 @@ battle. Both used a 100% damage roll in the original and OpenApoc's own dice her
 Parts on the edge of a map differ in 954 of 226,919 cases. The original seems to read across the
 end of a row there.
 
-Landing smoke still uses OpenApoc's hazard, not the original's amounts.
+Landing adds smoke of 5 times the part's size plus 0 to 10, unless the part explodes.

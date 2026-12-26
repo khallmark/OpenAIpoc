@@ -102,7 +102,8 @@ Collision TileMap::findCollision(Vec3<float> lineSegmentStart, Vec3<float> lineS
 					}
 
 					// Reached end of LOS with accumulated blockage
-					if ((unsigned)(thisDistance + blockageAccumulatedSoFar) > maxRange)
+					if ((unsigned)(thisDistance + blockageAccumulatedSoFar /
+					                                  Tile::VISION_BLOCK_PER_TILE) > maxRange)
 					{
 						c.outOfRange = true;
 						c.position = Vec3<float>{point};

@@ -49,7 +49,6 @@ static const int MEDIKIT_HEAL_HEALTH = 5;
 // TACP 0x66212 and 0xB8E0E
 static const unsigned TICKS_PER_ENZYME_EFFECT = vanillaTicks(6);
 static const int MAX_ENZYME_INTENSITY = 255;
-static const unsigned TICKS_PER_FIRE_EFFECT = TICKS_PER_SECOND;
 // FIXME: Ensure correct
 static const unsigned TICKS_PER_LOWMORALE_STATE = TICKS_PER_TURN;
 // FIXME: Ensure correct
@@ -281,10 +280,8 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	unsigned int enzymeDebuffTicksAccumulated = 0;
 	// Enzyme debuff intensity remaining
 	int enzymeDebuffIntensity = 0;
-	// Ticks accumulated towards next fire hit
-	unsigned int fireDebuffTicksAccumulated = 0;
-	// Fire debuff intensity remaining
-	unsigned int fireDebuffTicksRemaining = 0;
+	// How fiercely this unit burns, on the scale of GameState::fireHazardPowerTable
+	int fireIntensity = 0;
 	// State of unit's morale
 	MoraleState moraleState = MoraleState::Normal;
 	// How much time unit has to spend in low morale state
@@ -791,10 +788,13 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	void requestGiveWay(const BattleUnit &requestor, const std::list<Vec3<int>> &plannedPath,
 	                    Vec3<int> pos);
 	void addEnzyme(GameState &state, int intensity);
+	// Burn, and suffer the smoke, gas or fire on this unit's tile. Once a second in real time.
+	void applyHazardContact(GameState &state);
+	// The same in turn based mode, for the time units spent
+	void spendTimeInHazard(GameState &state, int timeUnits);
+	void applyFireDamage(GameState &state, int power, StateRef<BattleUnit> attacker = nullptr);
 	// Apply enzyme to this unit
 	void applyEnzymeEffect(GameState &state);
-	// Spawn enzyme smoke on this unit
-	void spawnEnzymeSmoke(GameState &state);
 	// Send AgentEvent of specified type
 	// checkOwnership means event not set unless agent owned by player
 	// checkVisibility means event not sent unless agent seen by player

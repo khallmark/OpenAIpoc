@@ -1113,23 +1113,17 @@ BattleMap::fillMap(std::vector<std::list<std::pair<Vec3<int>, sp<BattleMapPart>>
 						case BattleMapPartType::AutoConvert::Fire:
 						{
 							StateRef<DamageType> dt = {&state, "DAMAGETYPE_INCENDIARY"};
-							auto hazard = b->placeHazard(
-							    state, propertyOwner, nullptr, dt, pair.first + shift,
-							    // Keep the legacy visual state hot.
-							    dt->hazardType->getLifetime(state) * 2, 0, 1, false);
-							if (hazard)
-							{
-								// TACP FUN_0007aba0 converts preplaced feature marker 25
-								// with FUN_0007adac: 25 | 0x80 = fire overlay 0x99.
-								hazard->fireOverlay = BattleHazard::encodeFireOverlay(25);
-							}
+							// TACP.EXE v1.0 0x7ABA0
+							const auto position = pair.first + shift;
+							b->placeHazard(state, dt, position, (position.x + position.y) % 4 + 1,
+							               false);
 							break;
 						}
 						case BattleMapPartType::AutoConvert::Smoke:
 						{
 							StateRef<DamageType> dt = {&state, "DAMAGETYPE_SMOKE"};
-							b->placeHazard(state, propertyOwner, nullptr, dt, pair.first + shift,
-							               dt->hazardType->getLifetime(state), 1, 2, false);
+							b->placeHazard(state, dt, pair.first + shift, BattleHazard::MAX_VALUE,
+							               false);
 							break;
 						}
 						case BattleMapPartType::AutoConvert::None:

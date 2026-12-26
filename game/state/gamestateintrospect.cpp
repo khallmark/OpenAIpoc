@@ -1642,7 +1642,7 @@ UString traceBattleStep(const GameState &state)
 		h.number(static_cast<int>(u->moraleState));
 		h.number(u->stunDamage);
 		h.number(u->cloakTicksAccumulated);
-		h.number(u->fireDebuffTicksRemaining);
+		h.number(u->fireIntensity);
 		h.number(u->enzymeDebuffIntensity);
 		for (const auto &[part, wounds] : u->fatalWounds)
 		{
@@ -1720,13 +1720,9 @@ UString traceBattleStep(const GameState &state)
 		TraceHash h;
 		h.vector(z->position);
 		h.text(z->damageType.id);
-		h.number(z->power);
-		h.number(z->lifetime);
-		h.number(z->age);
-		h.number(z->fireOverlay);
+		h.number(z->value);
 		h.number(z->frame);
 		h.number(z->ticksUntilVisible);
-		h.number(z->nextUpdateTicksAccumulated);
 		hazardSum += h.value;
 	}
 	hazards.number(hazardSum);
@@ -1770,7 +1766,6 @@ UString traceBattleStep(const GameState &state)
 		parts.number(m->falling);
 		parts.number(m->fallingSpeed);
 		parts.number(m->ticksUntilCollapse);
-		parts.number(m->burnTicksAccumulated);
 	}
 	for (const auto &[org, tiles] : battle.visibleTiles)
 	{

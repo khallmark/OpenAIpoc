@@ -44,7 +44,6 @@ class BattleMapPart : public SupportedMapPart, public std::enable_shared_from_th
 	                                     BattleMapPartType::Type kind);
 
 	unsigned int ticksUntilCollapse = 0;
-	int burnTicksAccumulated = 0;
 	bool damaged = false;
 	bool falling = false;
 	float fallingSpeed = 0.0f;
@@ -63,14 +62,9 @@ class BattleMapPart : public SupportedMapPart, public std::enable_shared_from_th
 
 	// Returns true if sound and doodad were handled by it
 	bool applyDamage(GameState &state, int power, StateRef<DamageType> damageType);
-	// Called when map part is burnt by fire. Returns true if burn was successful (provided fuel for
-	// the fire)
-	bool applyBurning(GameState &state, int age);
 	// TACP FUN_0007b3dc compares the six-bit fire overlay stage directly with
 	// the map-part fire_burn_time byte.
 	static bool fireStageBurns(int fireStage, int fireBurnTime);
-	// Whether this map part can burn (due to resist, timer and already burnt state)
-	bool canBurn(int age);
 	// Returns true if sound and doodad were handled by it
 	bool handleCollision(GameState &state, Collision &c);
 	// Handles mappart ceasing to exist (fatal damage or fell on something)
