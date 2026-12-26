@@ -941,6 +941,45 @@ static bool test_wounds_bleed_while_a_medikit_closes_them()
 	return true;
 }
 
+// 0xB8F9B: a side's turn starts by turning the time units it left over into stamina.
+static bool test_unspent_time_units_give_stamina_back()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	battle->mode = Battle::Mode::TurnBased;
+	auto unit = makeUnit(state, battle, state.getPlayer(), findSoldierType(state));
+	auto &agent = *unit->agent;
+	struct Case
+	{
+		int most;
+		int left;
+		int stamina;
+		int want;
+	};
+	// Stamina is ten times the original's. Out of 40 time units.
+	const std::vector<Case> cases = {
+	    {1000, 40, 200, 310},  {1000, 20, 200, 250},  {1000, 4, 200, 210},  {1000, 3, 200, 200},
+	    {1000, 0, 200, 200},   {1270, 40, 200, 310},  {1280, 40, 200, 420}, {1920, 20, 200, 350},
+	    {1000, 40, 950, 1000}, {2550, 40, 1000, 1330}};
+	for (const auto &c : cases)
+	{
+		agent.current_stats.stamina = c.most;
+		agent.modified_stats.stamina = c.stamina;
+		unit->initialTU = 40;
+		agent.modified_stats.time_units = c.left;
+		unit->updateTB(state);
+		TEST_CHECK(agent.modified_stats.stamina == c.stamina, "the round itself gave {0} stamina",
+		           agent.modified_stats.stamina - c.stamina);
+		agent.modified_stats.stamina = c.stamina;
+		unit->beginTurn(state);
+		TEST_CHECK(agent.modified_stats.stamina == c.want,
+		           "{0} of {1} stamina and {2} of 40 time units: {3}, want {4}", c.stamina, c.most,
+		           c.left, agent.modified_stats.stamina, c.want);
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
 // FUN_000B8C50 runs 400 ticks for every unit when the last side has had its turn. 0x3FE15: a
 // medi-kit gives no health back in this mode.
 static bool test_turn_based_rounds_run_400_ticks()
@@ -1388,6 +1427,7 @@ int main(int argc, char **argv)
 	    {"a_part_is_wounded_once_by_the_whole_hit", test_a_part_is_wounded_once_by_the_whole_hit},
 	    {"weight_and_leg_wounds_slow_units", test_weight_and_leg_wounds_slow_units},
 	    {"wounds_bleed_while_a_medikit_closes_them", test_wounds_bleed_while_a_medikit_closes_them},
+	    {"unspent_time_units_give_stamina_back", test_unspent_time_units_give_stamina_back},
 	    {"turn_based_rounds_run_400_ticks", test_turn_based_rounds_run_400_ticks},
 	    {"enzyme_eats_armour_then_items", test_enzyme_eats_armour_then_items},
 	    {"hit_location", test_hit_location},
