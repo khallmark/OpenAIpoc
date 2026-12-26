@@ -24,4 +24,4 @@ Flight, compared with the first models through the web viewer's own `flightSpace
 
 Clicks and weapon preview shots land on the cushions, the tallest of which is 2.07 units high. In sampled shots 8% moved, by up to 1.5 units from straight above, 3.6 at 30 degrees and 7.6 at 15 degrees.
 
-Left: the lead removes the old names, and another orb checks the group. The native 3D game has not been run with these models.
+In progress: the lead asked for the large stones of tiles 31, 32 and 34 to stand where the original shows them. `ORIGINAL` in the script does that. **The numbers above for the stones are from c26d054b, before that change.** Next: compare the pictures, repeat the flight comparison, and check that no open place is cut off.

@@ -5,9 +5,11 @@
 Craft stop at every face the viewers draw, and must stop where they did before.
 moss-stones.json holds the outline of the first models: five corners at the foot
 of a stone, five at its crown and its peak, or the tip and half width of a tuft
-of moss. Every corner of a stone is a mix of those points, and a mix of points
-of a convex shape stays inside it. The tufts of moss keep their shape, and the
-cushions between them stay below the lowest place that any craft can touch.
+of moss. Every corner of such a stone is a mix of those points, and a mix of
+points of a convex shape stays inside it. The large stones of tiles 31, 32 and
+34 stood in the wrong place, so ORIGINAL measures those from the sprites. The
+tufts of moss keep their shape, and the cushions between them stay below the
+lowest place that any craft can touch.
 
 Cushions grow only where the original shows moss. Run alien/extract.py first; the
 script reads that from build/alien/map.bin, which stays out of Git.
@@ -26,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 MAP = HERE.parents[1] / "build/alien/map.bin"
 OUTLINE = json.loads((HERE / "moss-stones.json").read_text())
 SIZE = 256
+RISE = math.sqrt(1.5)  # the scene's heights for equal axes
 noise = np.random.default_rng(31)
 
 
@@ -134,10 +137,15 @@ class Sheet:
 
 sheet = Sheet()
 # The original lights its stones from the left. No stone is ever turned on the map.
-LIGHT = (1.2, 1.0, 0.74, 0.5)
-WHOLE, LOWER, UPPER = ([sheet.add(side(light * a, light * b, k % 2)) for k, light in enumerate(LIGHT)] for a, b in ((1.06, 0.7), (0.92, 0.68), (1.08, 0.94)))
+def sides(light):
+    """Whole columns, and the parts below and above a crack, from the lit side to the dark one."""
+    return [[sheet.add(side(a * k, b * k, i % 2)) for i, k in enumerate(light)] for a, b in ((1.06, 0.7), (0.92, 0.68), (1.08, 0.94))]
+
+
+GRAY, DARK = sides((1.2, 1.0, 0.74, 0.5)), sides((1.05, 0.82, 0.5, 0.36))
 EDGES = [sheet.add(edge()) for _ in range(4)]
 CROWNS = [sheet.add(crown()) for _ in range(5)]
+BLUE = [sheet.add(crown() * (0.98, 1.12, 1.24)) for _ in range(3)]
 TONES = [((178, 118, 104), (150, 82, 70), (92, 42, 74)), ((166, 104, 92), (134, 66, 60), (78, 38, 66)),
          ((172, 92, 160), (134, 62, 126), (82, 38, 78)), ((186, 156, 80), (146, 84, 70), (96, 46, 82)),
          ((160, 98, 86), (112, 54, 104), (70, 34, 68)), ((190, 126, 112), (158, 92, 82), (104, 48, 92))]
@@ -172,9 +180,72 @@ def mix(a, b, t):
     return np.asarray(a) * (1 - t) + np.asarray(b) * t
 
 
-def stone(shape, part, rnd, joint):
-    """A basalt column: upright faces, a worn rim, and an end that broke in two
-    steps. joint is the height, 0 to 1, of a groove where a tall one has cracked,
+def tones(top):
+    """Which of the four pictures each side takes, by how far it turns from the light."""
+    heart, picks = top.mean(0), []
+    for i in range(len(top)):
+        away = (mix(top[i], top[(i + 1) % len(top)], 0.5) - heart)[:2]
+        picks.append(min(3, int((1 + (away[0] - away[1]) / np.linalg.norm(away) / math.sqrt(2)) * 2)))
+    return picks
+
+
+# The large stones, as the original draws them: the middle of the end and of the
+# foot in sprite pixels, each with its height, then the radius. The foot is where
+# the stone meets the rock; it goes on below. The last word is the end's color.
+ORIGINAL = {
+    "31": {0: ((41, 14, 15), (41, 26, 3), 5.7, GRAY, CROWNS)},
+    "32": {0: ((24.5, 9, 17), (30, 23, 3), 5.4, DARK, BLUE), 1: ((43, 18, 10.5), (41, 27, 3), 4.2, DARK, BLUE)},
+    "34": {0: ((37.5, 9, 18), (31, 25, 3), 4.6, GRAY, BLUE), 1: ((43, 19, 12.5), (33, 29, 3), 4, GRAY, BLUE),
+           2: ((25, 14.5, 13), (28.5, 26, 3), 3.7, GRAY, BLUE), 3: ((21, 21.5, 10), (25, 30, 3), 3.5, GRAY, BLUE)},
+}
+
+
+def column(shape, end, foot, radius, faces, ends, rnd, joint):
+    """A six-sided column with a flat end, square to its length."""
+    def spot(u, v, z):
+        across, along = u - 32, 2 * (v - 32 + z)  # x - y and x + y, see paint.mjs
+        return np.array(((along + across) / 2, (along - across) / 2, z / RISE))
+
+    end, foot = spot(*end), spot(*foot)
+    end += [rnd.uniform(-0.4, 0.4), rnd.uniform(-0.4, 0.4), rnd.uniform(-0.6, 0.3)]
+    radius *= rnd.uniform(0.95, 1.04)
+    way = end - foot
+    foot -= way * (foot[2] + 1.6) / way[2]  # below the lowest rock
+    way /= np.linalg.norm(way)
+    a = np.array((1, 0, 0)) - way * way[0]
+    a /= np.linalg.norm(a)
+    b = np.cross(way, a)
+    turn = rnd.uniform(-0.2, 0.2) + 0.25
+    corners = [(k * math.tau / 6 + turn + rnd.uniform(-0.12, 0.12), rnd.uniform(0.94, 1.03)) for k in range(6)]
+    top = np.array([end + radius * q * (math.cos(t) * a + math.sin(t) * b) for t, q in corners])
+    base = np.array([foot + 0.93 * radius * q * np.array((math.cos(t), math.sin(t), 0)) for t, q in corners])
+    whole, lower, upper = faces
+    picks = tones(top)
+
+    def ring(t, inset):
+        return [mix(mix(p, q, t), mix(foot, end, t), inset) for p, q in zip(base, top)]
+
+    def band(low, high, pictures):
+        for k in range(6):
+            m, paint = (k + 1) % 6, pictures[picks[k]]
+            shape.face([low[k], low[m], high[m], high[k]], [paint(0, 1), paint(1, 1), paint(1, 0), paint(0, 0)])
+
+    crest = ring(1, 0)
+    if joint:
+        under, over = ring(joint - 0.05, 0), ring(joint, 0.1)
+        band(ring(0, 0), under, lower)
+        band(under, over, EDGES)
+        band(over, crest, upper)
+    else:
+        band(ring(0, 0), crest, whole)
+    flat = [mix(p, end, 0.12) + way * 0.35 for p in crest]
+    band(crest, flat, EDGES)
+    paint = ends[rnd.randrange(len(ends))]
+    shape.fan(flat, [paint(*c) for c in ((0, 0), (1, 0), (1, 1), (0, 1), (1, 1), (1, 0))])
+
+
+def chunk(shape, part, rnd, joint):
+    """A stone inside its old outline: a column whose end broke in two steps. joint is the height, 0 to 1, of a groove where a tall one has cracked,
     or None. The foot, the crown and the peak stay on the old surface, so a craft
     is stopped where it was before."""
     base, top, peak = (np.array(part[k]) for k in ("base", "top", "peak"))
@@ -197,10 +268,8 @@ def stone(shape, part, rnd, joint):
         return [mix(mix(corner[i], corner[(i + 1) % 5], f), axis, inset) for i, f in outline]
 
     # A side shows one picture, or a half of it on each side of a cut.
-    strips = []
-    for i in range(5):
-        away = (mix(top[i], top[(i + 1) % 5], 0.5) - heart)[:2]
-        strips.append(min(3, int((1 + (away[0] - away[1]) / np.linalg.norm(away) / math.sqrt(2)) * 2)))
+    strips = tones(top)
+    WHOLE, LOWER, UPPER = GRAY
 
     def band(low, high, pictures):
         for k in range(n):
@@ -246,7 +315,6 @@ def stone(shape, part, rnd, joint):
 # Moss
 
 HULLS = ((5, 5), (17, 8), (21, 8))  # radius and half height of the craft, from physics.js
-RISE = math.sqrt(1.5)  # the scene's heights for equal axes
 CELL, N = 0.25, 128  # a tile as a grid of points
 MARGIN = 0.06
 X, Y = np.meshgrid(*[(np.arange(N) + 0.5) * CELL - 16] * 2)
@@ -387,9 +455,14 @@ def main(out):
     for i, (name, parts) in enumerate(OUTLINE.items()):
         rnd, shape = random.Random(name), Shape()
         if name.startswith("stone/"):
-            tall = max(range(len(parts)), key=lambda k: parts[k]["peak"][2])
+            moved = ORIGINAL.get(name.split("/")[1], {})
+            tall = 0 if moved else max(range(len(parts)), key=lambda k: parts[k]["peak"][2])
             for k, part in enumerate(parts):
-                stone(shape, part, rnd, rnd.uniform(0.52, 0.66) if k == tall and part["peak"][2] > 6 else None)
+                joint = rnd.uniform(0.52, 0.66) if k == tall and part["peak"][2] > 6 else None
+                if k in moved:
+                    column(shape, *moved[k], rnd, joint)
+                else:
+                    chunk(shape, part, rnd, joint)
         else:
             for part in parts:
                 tuft(shape, *part, rnd)
