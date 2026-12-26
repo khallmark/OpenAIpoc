@@ -139,9 +139,11 @@ void Projectile::update(GameState &state, unsigned int ticks)
 	const auto &map = this->tileObject->map;
 	const bool beside = newPosition.x < 0 || newPosition.x >= map.size.x || newPosition.y < 0 ||
 	                    newPosition.y >= map.size.y;
+	// TACP 0xB91A2 / TACP4 0xB8A71: a shot can still hit at its exact range.
+	const bool expired = firerVehicle ? age >= lifetime : age > lifetime;
 	// The ruins around the city go on past the end of the map, and so do shots at them
 	if ((beside && !(firerVehicle && state.current_city->outside)) || newPosition.z < 0 ||
-	    newPosition.z >= map.size.z || this->age >= this->lifetime)
+	    newPosition.z >= map.size.z || expired)
 	{
 		die(state, true, true, true);
 		return;
