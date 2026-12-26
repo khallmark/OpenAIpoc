@@ -91,10 +91,24 @@ Copy `build/mods/live3d` beside `base/` under `Game.ModPath` and launch with
 `--Game.Mods=base:live3d --Game.TileRenderer=live3d`. Q and E turn the view, R
 and F tilt it, the wheel zooms, T restores the classic angle and G switches to
 Classic and back. L switches between the web viewer's dynamic light and its plain
-daylight, and K steps through rain, storm and clear sky. Craft and
+daylight. The sky starts clear, and K steps through rain, storm and clear again. Craft and
 their equipment switch between the levels of detail in their GLBs by the same rule as
 the web viewers (`models/tiers.js`). The view stays Classic while the city mesh builds,
 and whenever the module or its models are missing. A vehicle without a model keeps its sprite.
+
+Outside the walls lies what is left of Toronto, at its true place and size: one unit is 0.6 m
+and one tile 19 m. The old street grid is turned upright, 17 degrees, which lines it up with
+the city's roads. City Hall is eight tiles below the middle, so the CN Tower stands between the
+wall and the harbour. `tools/bake_toronto.py` packs the shore, streets and buildings into
+`tools/city-explorer/scenes/toronto.bin`, `toronto.cpp` builds the ruins from that, and
+`wasteland.js` paints them, the lake and the city's own bare land. Ruins stay below 1/1.45 of
+their distance to the wall, so at the classic angle they never cover the city. Only the CN
+Tower may. Scrolling stops when the edge of the city is in the middle of the picture. Without
+`toronto.bin` the module logs a message and leaves the surroundings empty.
+
+The map contains information licensed under the
+[Open Government Licence – Toronto](https://open.toronto.ca/open-data-license/): the Toronto
+Centreline and 3D Massing data sets.
 
 Dynamic light follows the game's clock: the sun and its shadows move, then street
 lamps and windows take over. Shots, blasts and full engine flames light what is around

@@ -1,4 +1,5 @@
 #include "game/ui/tileview/battletileview.h"
+#include "game/ui/tileview/film.h"
 #include "forms/form.h"
 #include "forms/graphic.h"
 #include "forms/ui.h"
@@ -687,7 +688,8 @@ void BattleTileView::render()
 		applyOrbit();
 	else
 		zoomBy = 1;
-	applyScrolling();
+	if (!Film::on)
+		applyScrolling();
 	Renderer &r = *fw().renderer;
 	r.clear();
 	if (Options::optionUiAnimations.get())
@@ -795,7 +797,10 @@ void BattleTileView::render()
 			bool drawWaypoints = config().getBool("OpenApoc.NewFeature.DisplayUnitPaths");
 			bool darkenWaypoints = false;
 			std::list<StateRef<BattleUnit>> allUnits;
-			if (revealWholeMap)
+			if (Film::on)
+			{
+			}
+			else if (revealWholeMap)
 			{
 				for (auto &entry : battle.units)
 				{
@@ -1481,7 +1486,7 @@ void BattleTileView::render()
 				}
 			}
 
-			if (revealWholeMap)
+			if (revealWholeMap && !Film::on)
 			{
 				static const Vec2<float> offset = {-13.0f, -19.0f};
 				static const Vec2<float> offsetTU = {13.0f, -5.0f};

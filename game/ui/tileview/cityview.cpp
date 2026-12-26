@@ -2027,6 +2027,7 @@ void CityView::refreshBaseView()
 
 void CityView::render()
 {
+	film();
 	if (fw().stageGetCurrent() != this->shared_from_this())
 	{
 		// Under an open dialog the city is drawn from a snapshot taken when it was covered. If

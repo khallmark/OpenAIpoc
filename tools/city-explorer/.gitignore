@@ -12,6 +12,7 @@
 !/scenes/city-[1-5].bin
 !/scenes/materials-[1-5].bin
 !/scenes/city-alien.bin
+!/scenes/toronto.bin
 !/alien/
 /alien/*
 !/alien/*.mjs

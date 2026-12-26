@@ -106,6 +106,7 @@ set (GAMEUI_SOURCE_FILES
 	tileview/citytileview.cpp
 	tileview/cityview.cpp
 	tileview/tileplugin.cpp
+	tileview/film.cpp
 	tileview/tileview.cpp
 
 	ufopaedia/ufopaediacategoryview.cpp
@@ -250,6 +251,7 @@ if(CITY_RENDERER_JS)
 		set(shader_baker "${CMAKE_SOURCE_DIR}/tools/bake_viewer_shaders.mjs")
 		set(shader_inputs "${shader_baker}" "${CMAKE_SOURCE_DIR}/tools/bake_ground_fx.mjs"
 			"${city_dir}/scene-light.js" "${city_dir}/surface-light.js" "${city_dir}/fields.js"
+			"${city_dir}/wasteland.js"
 			"${city_dir}/ground/casino.js")
 		file(GLOB materials CONFIGURE_DEPENDS "${city_dir}/materials/*.js")
 		list(APPEND shader_inputs ${materials})
@@ -296,7 +298,7 @@ if(CITY_RENDERER_JS)
 					${shader_inputs} VERBATIM)
 			add_library(OpenApoc_Live3d MODULE EXCLUDE_FROM_ALL tileview/live3d/plugin.cpp
 				tileview/live3d/air.cpp tileview/live3d/alien.cpp tileview/live3d/fleet.cpp
-				tileview/live3d/gates.cpp tileview/citybaked.cpp tileview/citygl.cpp
+				tileview/live3d/gates.cpp tileview/live3d/toronto.cpp tileview/citybaked.cpp tileview/citygl.cpp
 				tileview/citylight.cpp ${CITY_MODEL_SOURCES} "${live_shaders}" "${model_shaders}")
 			add_dependencies(OpenApoc_Live3d city_models)
 			target_include_directories(OpenApoc_Live3d PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/live3d"
@@ -309,6 +311,8 @@ if(CITY_RENDERER_JS)
 			configure_file(tileview/live3d/modinfo.xml "${live3d_dir}/modinfo.xml" COPYONLY)
 			# The viewer's scene of the Alien Dimension. The game has no copy of its own.
 			configure_file("${city_dir}/scenes/city-alien.bin" "${live3d_dir}/city-alien.bin" COPYONLY)
+			# Old Toronto around the city, from tools/bake_toronto.py.
+			configure_file("${city_dir}/scenes/toronto.bin" "${live3d_dir}/toronto.bin" COPYONLY)
 			# The live battle, from the ground viewer's renderer.
 			file(GLOB ground_inputs CONFIGURE_DEPENDS "${city_dir}/ground/*.js")
 			set(battle_baker "${CMAKE_SOURCE_DIR}/tools/bake_battle_shaders.mjs")

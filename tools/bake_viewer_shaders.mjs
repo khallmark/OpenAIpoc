@@ -6,6 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { groundEffects } from './bake_ground_fx.mjs';
 import { uncloakedGLSL } from './city-explorer/fields.js';
 import { nearbyGLSL } from './city-explorer/scene-light.js';
+import { outsidePaint, outsideVertex, wastelandGLSL } from './city-explorer/wasteland.js';
 import * as surfaceLight from './city-explorer/surface-light.js';
 import { GAME_CODES } from './city-explorer/ground/casino.js';
 import { partOf } from './city-explorer/alien/terrain.mjs';
@@ -157,6 +158,13 @@ vec3 shelter(vec3 world,vec3 normal,out float outside){
         if (linked.length !== 4) throw Error('The gate in portals.js no longer has four programs');
         [[shaders.gateVertex, shaders.gateGlass], [, shaders.gateBars], [, shaders.gateBubble],
             [shaders.sparkVertex, shaders.sparkFragment]] = linked;
+        shaders.modelFragment = shaders.modelFragment
+            .replace('uniform vec3 focus;', 'uniform vec3 focus;uniform bool ortho;')
+            .replace('uniform bool textured,bumpy,ortho,staged,added;', 'uniform bool textured,bumpy,staged,added;')
+            .replace('float away=max(0.,125.+dot(focus-world,normalize(vec3(angle.xy*angle.w,angle.z))));', 'float away=ortho?max(0.,125.+dot(focus-world,normalize(vec3(angle.xy*angle.w,angle.z)))):2.*length(focus-world);');
+        for (const name of ['gateVertex', 'gateGlass', 'gateBars', 'gateBubble', 'sparkVertex', 'sparkFragment'])
+            shaders[name] = shaders[name].replace('float clipDepth(float near){return .5-(depth+near)*.0001;}',
+                'uniform bool flight;\n float clipDepth(float near){return flight?1.-.5/max(.51,-(depth+near)):.5-(depth+near)*.0001;}');
         // Rain and lightning, as lines in pixels from the top left.
         shaders.lineVertex = `#version 300 es
 layout(location=0) in vec2 position;
@@ -226,13 +234,20 @@ void main(){
         edit('cityVertex', 'void main(){', `// The middle of a tile, and 1 for a model that stays within it.
 flat out vec3 column;
 flat out float base; // where a model starts, or far below
+uniform int outside; // see wasteland.js
+const float level=16.; // the top of the bare land
 void main(){
- column=vec3(0.);base=-1e3;`);
+ column=vec3(0.);base=-1e3;${outsideVertex}`);
         edit('cityVertex', 'vertex=modelData(index);', `vertex=modelData(index);base=pose.z;
    int corner=index-gl_VertexID%3*2;
    vec3 a=modelData(corner).xyz,b=modelData(corner+2).xyz,c=modelData(corner+4).xyz;
    vec2 reach=max(max(abs(a.xy),abs(b.xy)),abs(c.xy)),middle=floor(pose.xy/32.)*32.+16.;
    if(max(reach.x,reach.y)<17. && distance(pose.xy,middle)<.1)column=vec3(middle,1.);`);
+        // The land goes on past the end of the map, so the ground there has no side to show.
+        edit('cityVertex', ' world=vec3(cell.xy,mod(cell.z,16.))*vec3(32.,32.,16.)+local;\n', `$&
+ float end=dir<2?world.x:world.y;
+ if(dir<4 && mod(cell.z,16.)==0. && (end==0.||end==3200.)){gl_Position=vec4(2.,2.,2.,1.);return;}
+`);
         // Only the depth passes need to know what is gone: the city then lights the pixels that
         // are left.
         const cells = `#version 300 es
@@ -278,6 +293,19 @@ vec3 relight(`);
         // What fades is drawn with the light that the viewer uses while the camera moves.
         edit('cityFragment', 'const bool inMotion=false;', 'uniform bool inMotion;');
         edit('cityFragment', 'if(inMotion || evening>=0.)', 'if(evening>=0.)');
+        // The bare land in and around the city, and what stands on it.
+        edit('cityFragment', 'float hash2(vec2 p)', `${wastelandGLSL}float hash2(vec2 p)`);
+        edit('cityFragment', `  if(!alien&&tile.y>=169.&&tile.y<=174.)
+   sampleColor.rgb=mix(dusk?vec3(.16,.16,.22):vec3(.24,.30,.29),sampleColor.rgb,.09);`, `${outsidePaint}
+  if(plain&&dusk)sampleColor.rgb*=vec3(.68,.6,.82);`);
+        edit('cityFragment', 'bool flatColor=tile.z==1.', 'bool flatColor=plain || tile.z==1.');
+        edit('cityFragment', ' if(passView==1)return albedo;', ' N=normalize(N+vec3(slope,0.));\n if(passView==1)return albedo;');
+        edit('cityFragment', ' if(passView==3)return vec3(ao);', ' if(outside>0)ao=outside==2&&tile.z<3.5?mix(.55,1.5,glazing.y):1.;\n if(passView==3)return vec3(ao);');
+        edit('cityFragment', 'vec3 indirect=texture(bounce,q).rgb;', 'vec3 indirect=outside>0?vec3(0.):texture(bounce,q).rgb;');
+        edit('cityFragment', ' float glass=alien?.8*made(4.)', ' visibility=sunlit(p,visibility);\n float glass=plain?0.:alien?.8*made(4.)');
+        edit('cityFragment', ' float windowLight=max(m.a,glass*.8)', ' float windowLight=plain?0.:max(m.a,glass*.8)');
+        edit('cityFragment', 'int lampSlots=textureSize(street,0).x/400;', 'int lampSlots=outside>0?0:textureSize(street,0).x/400;');
+        edit('cityFragment', ' float direct=max(0.,dot(n,sun))*visible;', ' visible=sunlit(p,visible);\n float direct=max(0.,dot(n,sun))*visible;');
         extra += '#define CITY_DEPTH\n';
         // What the live view never changes. A constant lets the compiler drop the code behind it.
         const fix = (glsl, constants) => {
@@ -291,7 +319,17 @@ vec3 relight(`);
             }
             return glsl;
         };
-        const constants = { style: 0, flight: false, traffic: false };
+        const constants = { style: 0, traffic: false };
+        // Film copy: the perspective branch stays in, with thinner haze and a real horizon.
+        edit('cityVertex', '  float depth=((level-center.z)*angle.w-at.y)/angle.z;', `  if(flight){
+   vec2 far=vec2(gl_VertexID==0?-1.:gl_VertexID==1?1.:0.,gl_VertexID==2?1.2:-1.);
+   world=vec3(1600.+far*90000.,level);uv=vec2(32.,16.);tile=vec4(0.,169.,4.,1.);
+   gl_Position=project(world);
+   return;
+  }
+  float depth=((level-center.z)*angle.w-at.y)/angle.z;`);
+        edit('cityVertex', '  if(z>.9)gl_Position.z', '  if(!flight&&z>.9)gl_Position.z');
+        edit('cityFragment', '(flight?.00166:.00021)', '(flight?.00042:.00021)');
         shaders.cityVertex = fix(
             shaders.cityVertex.replace('#version 300 es', '$&\ninvariant gl_Position;'),
             constants,
@@ -301,7 +339,6 @@ vec3 relight(`);
             lighting: true,
             upscale: true,
             unpainted: false,
-            passView: 0,
             blastCount: 0,
             beacon: 'vec2(-1e6)',
         });
@@ -323,7 +360,6 @@ vec3 relight(`);
             lighting: true,
             upscale: true,
             unpainted: false,
-            passView: 0,
             blastCount: 0,
             beacon: 'vec2(-1e6)',
         });

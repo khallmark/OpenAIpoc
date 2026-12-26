@@ -74,7 +74,22 @@ ${viewGLSL}vec3 stormSky(vec3 ray){
  float charge=flash*(.32+.54*glow)*(.32+high*.65+.34*(1.-body));
  return mix(mix(haze,sky,smoothstep(-.025,.175,ray.z)),vec3(.68,.8,1.),min(.88,charge));
 }
+uniform vec3 sunWay,sunTint;
+vec3 clearSky(vec3 ray){
+ float h=clamp(ray.z,0.,1.);
+ vec3 haze=mix(vec3(.67,.78,.86),vec3(.105,.17,.29),night),high=mix(vec3(.2,.42,.72),vec3(.012,.022,.065),night);
+ float near=max(0.,dot(ray,sunWay)),low=1.-smoothstep(.05,.5,sunWay.z);
+ vec3 sky=mix(haze,high,pow(h,.42));
+ sky=mix(sky,vec3(1.,.56,.3),low*(1.-.75*night)*.75*pow(near,3.)*exp(-h*3.5));
+ sky+=sunTint*(.35*pow(near,48.)+1.2*smoothstep(.9994,.9998,near))*(1.-night);
+ vec3 c=floor(ray*230.);
+ float star=fract(sin(dot(c,vec3(12.9898,78.233,37.719)))*43758.5453);
+ vec3 f=fract(ray*230.)-.5;
+ sky+=night*smoothstep(.02,.25,h)*smoothstep(.9965,1.,star)*(1.-smoothstep(.05,.3,length(f)));
+ return sky;
+}
 vec4 illuminate(vec4 base,vec4 m,vec3 world){
+ if(base.a==0. && flight && waterTime<0.)return vec4(clearSky(normalize((world-camera)*vec3(1.,1.,.8165))),1.);
  if(base.a==0. && flight && waterTime>=0.)return vec4(stormSky(normalize(world-camera)),1.);
  if(flash<=0.)return base;
  vec3 tint=vec3(.64,.79,1.);

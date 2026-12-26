@@ -1,4 +1,5 @@
 #include "game/ui/tileview/live3d/battle.h"
+#include "game/ui/tileview/explorergl.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -169,7 +170,14 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 	camera.effects = &fx;
 	bool drawn = false;
 	const std::function<void(const GroundStage &)> actors = [&](const GroundStage &stage)
-	{ drawn = people->draw(frame, camera, size, stage, fx); };
+	{
+		if (std::getenv("OA_STAGE"))
+		{
+			glClearColor(0, 0, 0, 0);
+			glClear(GL_COLOR_BUFFER_BIT);
+		}
+		drawn = people->draw(frame, camera, size, stage, fx);
+	};
 	camera.actors = &actors;
 	const std::function<void(const GroundStage &)> riders = [&](const GroundStage &stage)
 	{ drawn = people->draw(frame, camera, size, stage, fx, true) && drawn; };
@@ -187,6 +195,47 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 		          << Milliseconds(placed - start).count() << " ms, frame "
 		          << Milliseconds(Clock::now() - start).count() << " ms\n";
 	}
+	if (std::getenv("OA_STAGE"))
+	{
+		// Film copy: a turntable stands before a soft backdrop, lit from behind the figure.
+		static std::vector<float> back;
+		static Vec2<int> made{0, 0};
+		const float *tint = nullptr;
+		static const float tints[4][3]{{.32f, .5f, .75f}, {.75f, .3f, .22f}, {.35f, .7f, .42f}, {.6f, .38f, .78f}};
+		tint = tints[std::atoi(std::getenv("OA_STAGE")) & 3];
+		if (made != size)
+		{
+			made = size;
+			back.resize(size_t(size.x) * size.y);
+			for (int y = 0; y < size.y; y++)
+				for (int x = 0; x < size.x; x++)
+				{
+					const float u = (x - size.x * .5f) / size.y, v = (y - size.y * .46f) / size.y;
+					const float glow = std::exp(-(u * u * 1.6f + v * v * 3.2f) * 3.5f);
+					// A line of light on the floor, fading towards the viewer.
+					const float w = (y - size.y * .86f) / size.y;
+					const float floor = std::exp(-(u * u * 2 + w * w * 220)) * .35f;
+					// Noise finer than a step of the screen hides the bands.
+					const float grain = std::fmod(std::sin(x * 12.9898f + y * 78.233f) * 43758.5453f, 1.f);
+					back[size_t(y) * size.x + x] = 9 + 105 * glow + 120 * floor + grain * 1.6f;
+				}
+		}
+		if (std::getenv("OA_DEBUG"))
+			std::cerr << "stage alpha " << int(pixels[0].a) << ' ' << back[size.x * (size.y / 2) + size.x / 2] << std::endl;
+		for (size_t i = 0; i < pixels.size(); i++)
+		{
+			auto &p = pixels[i];
+			const float rest = 1 - p.a / 255.f;
+			if (rest > 0)
+			{
+				p.r = uint8_t(std::min(255.f, p.r + back[i] * tint[0] * rest));
+				p.g = uint8_t(std::min(255.f, p.g + back[i] * tint[1] * rest));
+				p.b = uint8_t(std::min(255.f, p.b + back[i] * tint[2] * rest));
+			}
+			p.a = 255;
+		}
+	}
+	else
 	for (auto &pixel : pixels)
 		pixel.a = 255;
 	image = {reinterpret_cast<const uint8_t *>(pixels.data()), size.x, size.y, 0, 0, 0};

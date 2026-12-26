@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
+#include <glm/geometric.hpp>
 #include <thread>
 
 using namespace OpenApoc;
@@ -477,7 +478,8 @@ static bool wallEnds()
 			{
 				const auto name = "wall-" + shape + "-" + side + "-" + level;
 				double first = 0, second = 0;
-				for (const auto &q : City3D::authored(name)->quads)
+				const auto model = City3D::authored(name);
+				for (const auto &q : model->quads)
 				{
 					const auto &p = q.points;
 					const auto on = [&](int axis, double at)

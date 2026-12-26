@@ -1,3 +1,4 @@
+#include "game/ui/tileview/film.h"
 #include "game/ui/tileview/citytileview.h"
 #include "framework/data.h"
 #include "framework/event.h"
@@ -382,11 +383,21 @@ void CityTileView::render()
 	// Follow the window and move the camera on every drawn frame: drawing happens while the
 	// window is being resized and under open dialogs, when update() does not run.
 	refreshDisplaySize();
-	if (scene3d)
+	if (Film::on)
+		;
+	else if (scene3d)
 		applyOrbit();
 	else
 		zoomBy = 1;
-	applyScrolling();
+	const auto before = centerPos;
+	if (!Film::on)
+		applyScrolling();
+	// The land goes on around the city in 3D, but scrolling stops when its edge is in the middle.
+	// Following or jumping to something may still lead further out, and back from there.
+	if (scene3d && state.current_city.id == "CITYMAP_HUMAN")
+		for (int axis : {0, 1})
+			centerPos[axis] = clamp(centerPos[axis], std::min(before[axis], 20.0f),
+			                        std::max(before[axis], map.size[axis] - 20.0f));
 	Renderer &r = *fw().renderer;
 	r.clear();
 
@@ -402,7 +413,8 @@ void CityTileView::render()
 			        .count() /
 			    period);
 		}
-		map.stepFraction = std::clamp(fraction, 0.0f, 1.0f);
+		if (!Film::on)
+			map.stepFraction = std::clamp(fraction, 0.0f, 1.0f);
 	}
 
 	// The vehicle glides between two simulation steps, so the 3D view follows what is drawn.
@@ -455,7 +467,7 @@ void CityTileView::render()
 				                            sceneCount);
 				vehiclesDrawn = scene3d ? sceneCount.vehicles : 0;
 			}
-			bool modeled = tilePlugin && !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&
+			bool modeled = tilePlugin && !(Film::on && !want3d) && !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&
 			               !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS && !DEBUG_SHOW_TUBES &&
 			               maxZDraw == map.size.z &&
 			               tilePlugin->city(state, dpySize,
