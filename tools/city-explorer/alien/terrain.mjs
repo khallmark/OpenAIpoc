@@ -36,7 +36,7 @@ export function smoothLavaRamp(v) {
             return step===0?h>=low+16:h===low+[16,12,10,8,4,2][step];
         })) continue;
         for (let i=0;i<v.length;i+=8) {
-            if (Math.abs(v[i+1-axis])===16) continue;
+            if (Math.abs(v[i+1-axis])>15.99) continue;
             const z=low+(16-v[i+axis])/2;
             if (Math.abs(v[i+2]-z)<=3) v[i+2]=z;
         }
