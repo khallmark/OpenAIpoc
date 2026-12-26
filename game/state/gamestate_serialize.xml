@@ -873,6 +873,7 @@
     <member>healingBodyPart</member>
     <member>isHealing</member>
     <member>woundTicksAccumulated</member>
+    <member>healingTicksAccumulated</member>
     <member>regenTicksAccumulated</member>
     <member>stunDamage</member>
     <member>enzymeDebuffTicksAccumulated</member>
@@ -1306,7 +1307,6 @@
     <member>max_ammo</member>
     <member>burst</member>
     <member>recharge</member>
-    <member>rechargeTB</member>
     <member>speed</member>
     <member>projectile_sprites</member>
     <member>damage</member>
