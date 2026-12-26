@@ -13,19 +13,19 @@
 
 namespace OpenApoc
 {
-void put(float (&to)[3], Vec3<float> from)
+void MapScene::put(float (&to)[3], Vec3<float> from)
 {
 	for (int i = 0; i < 3; i++)
 		to[i] = from[i];
 }
 
-void put(int32_t (&to)[3], Vec3<int> from)
+void MapScene::put(int32_t (&to)[3], Vec3<int> from)
 {
 	for (int i = 0; i < 3; i++)
 		to[i] = from[i];
 }
 
-const uint8_t *bytes(const Palette &palette)
+const uint8_t *MapScene::bytes(const Palette &palette)
 {
 	static_assert(sizeof(Colour) == 4);
 	return reinterpret_cast<const uint8_t *>(palette.colours.data());
