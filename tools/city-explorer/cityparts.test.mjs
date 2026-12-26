@@ -1,0 +1,146 @@
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+import {cityParts} from './cityparts.js';
+
+const read=name=>readFileSync(new URL(name,import.meta.url),'utf8');
+const files=JSON.parse(read('assemble.py').match(/^CITY_MODELS = (\[.*?\])/ms)[1]);
+const models=files.map(name=>readFileSync(new URL('models/'+name,import.meta.url)));
+const parts=cityParts(models);
+const fortress=new Map([[197,[25,24]],[198,[25,24]],[199,[25,24]],[200,[25,24]],
+ [203,[45,36]],[204,[191,8]],[208,[33,20]]]);
+
+// Exercise the assembled matching passes with an empty atlas and no game files.
+function assemble(tiles,files=models){
+ const layout=new Uint16Array(100000);
+ layout.set(tiles,10101);
+ const source=read('modules.js').replace(/\/\*(slums|offices|citylandmarks|buildings|districts)\*\//g,
+  (_,name)=>read(name+'.js'));
+ return Function('layout','CITY_MODELS','cityParts',`
+  const art=new Uint8Array(960*3185),atlasWidth=4096,atlasHeight=4096,ids=new Set(),
+   replaced=new Set(),clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),isPart=p=>layout[p]>133;
+  ${source}
+  return {instances,modules,ids,architecture,authored};`)(layout,files.map(m=>m.toString('base64')),cityParts);
+}
+
+test('the game and assembler register the same picture-free City files',()=>{
+ const native=read('../../game/ui/CMakeLists.txt').match(/set\(CITY_MODELS [^)]+\)/)[0];
+ assert.deepEqual([...native.matchAll(/models\/([^"]+\.glb)/g)].map(m=>m[1]).sort(),files.slice().sort());
+ assert.ok(files.includes('city-slums.glb'));
+ for(const file of models){
+  const json=JSON.parse(file.subarray(20,20+file.readUInt32LE(12)));
+  assert.equal(json.images,undefined);
+  assert.equal(json.textures,undefined);
+  assert.equal(json.buffers.length,1);
+  assert.equal(json.buffers[0].uri,undefined);
+ }
+});
+
+// Only change the JSON chunk. The BIN chunk holds no imagery.
+function variant(edit){
+ const data=models[files.indexOf('city-slums.glb')],end=20+data.readUInt32LE(12);
+ const json=JSON.parse(data.subarray(20,end));
+ edit(json);
+ const text=JSON.stringify(json),header=Buffer.from(data.subarray(0,20));
+ const body=Buffer.from(text.padEnd(4*Math.ceil(text.length/4)));
+ header.writeUInt32LE(20+body.length+data.length-end,8);
+ header.writeUInt32LE(body.length,12);
+ return Buffer.concat([header,body,data.subarray(end)]);
+}
+
+test('a missing paint, missing UVs or embedded art is an error',()=>{
+ assert.throws(()=>cityParts([variant(j=>delete j.materials[0].name)]),TypeError);
+ for(const paint of ['tile-197','Tile','ink-256'])
+  assert.throws(()=>cityParts([variant(j=>j.materials[0].name=paint)]),/has the material/);
+ assert.throws(()=>cityParts([variant(j=>delete j.meshes[0].primitives[0].attributes.TEXCOORD_0)]),/TEXCOORD_0/);
+ assert.throws(()=>cityParts([variant(j=>{
+  const {TEXCOORD_0}=j.meshes[0].primitives[0].attributes;
+  j.accessors[TEXCOORD_0].count--;
+ })]),/one UV per vertex/);
+ for(const key of ['images','textures'])
+  assert.throws(()=>cityParts([variant(j=>j[key]=[])]),/images or textures/);
+});
+
+test('face light uses the first corner’s grey divided by alpha',()=>{
+ const data=variant(()=>{});
+ const size=data.readUInt32LE(12),j=JSON.parse(data.subarray(20,20+size));
+ const color=j.accessors[j.meshes[0].primitives[0].attributes.COLOR_0];
+ const start=28+size+j.bufferViews[color.bufferView].byteOffset+(color.byteOffset??0);
+ for(let i=0;i<3;i++)data.writeUInt16LE(60000,start+i*2);
+ data.writeUInt16LE(40000,start+6);
+ assert.equal(cityParts([data]).get('fortress-197')[0].light,1.5);
+});
+
+test('named pictures resolve at placement, with no fallback to an ink',()=>{
+ const data=variant(j=>j.materials.find(m=>m.name==='tile').name='front');
+ const {authored}=assemble([],models.map((m,i)=>files[i]==='city-slums.glb'?data:m));
+ assert.throws(()=>authored('fortress-197'),/needs the picture front/);
+ const v=authored('fortress-197',{front:(u,w)=>[100+u,200+w]}).vertices;
+ assert.deepEqual(v.slice(4,8),[131.5,246.75,0,0]);
+});
+
+test('fortresses retain their cell, bounds, projected sprite and cladding',()=>{
+ const scene=assemble([...fortress.keys()]);
+ assert.equal(scene.instances.length,fortress.size);
+ let p=10101;
+ for(const [t,[count,painted]] of fortress){
+  const name='fortress-'+t,quads=parts.get(name);
+  assert.equal(quads?.length,count,name);
+  assert.equal(quads.filter(q=>q.uv).length,painted,name);
+  const item=scene.modules.get(p);
+  assert.ok(scene.architecture.has(p));
+  assert.deepEqual([item.x,item.y,item.z,item.k],[32*(p%100)+16,48,16,0]);
+  const v=item.shape.vertices;
+  assert.equal(v.length,count*48);
+  assert.ok(scene.ids.has(t));
+  for(let axis=0;axis<3;axis++){
+   const values=v.filter((_,i)=>i%8===axis);
+   assert.equal(Math.min(...values),axis===2?0:-16,name);
+   assert.equal(Math.max(...values),16,name);
+  }
+  for(const [i,q] of quads.entries()){
+   for(const [j,offset] of [0,8,16,40].entries()){
+    const at=48*i+offset;
+    assert.deepEqual(v.slice(at,at+3),q.corners[j]);
+    if(!q.uv)continue;
+    assert.equal(q.picture,'tile');
+    const [u,w]=q.uv[j];
+    assert.ok(u>=0&&u<=64&&w>=0&&w<=48);
+    assert.deepEqual(v.slice(at+4,at+8),[8+80*(t%32)+u,8+64*(t>>5)+w,0,0]);
+   }
+  }
+  p++;
+ }
+ assert.throws(()=>scene.authored('missing-part'),/missing-part/);
+});
+
+test('gallery strips still reach the dusk pane marker in profile order',()=>{
+ const source=read('renderer.js').match(/function galleryWindows\(v\)\{[\s\S]*?\n\}/)[0];
+ const mark=Function('sites',source+';return galleryWindows')(null);
+ // Middle and plinth, curved and straight. Roof caps have no panes.
+ const {instances}=assemble([916,917,921,922,911]);
+ assert.equal(instances.length,5);
+ const marked=instances.map(({shape})=>{
+  const vertices=new Float32Array(shape.vertices);
+  mark(vertices);
+  return vertices.filter((n,i)=>i%8===6&&n<0).length;
+ });
+ assert.deepEqual(marked,[22*12,12,22*6,6,0]);
+});
+
+test('native and web agree on every fortress face and its resolved paint',
+ {skip:!process.env.CITY_PARTS_TEST},()=>{
+ const scene=assemble([...fortress.keys()]);
+ const input=[];
+ for(const t of fortress.keys()){
+  // Cladding allocates atlas sheets independently. Compare inks before cladding.
+  const v=scene.authored('fortress-'+t,{tile:(u,v)=>[8+80*(t%32)+u,8+64*(t>>5)+v]}).vertices;
+  input.push(t,v.length/48);
+  for(let j=0;j<v.length;j+=48)for(const offset of [0,8,16,40])
+   input.push(...v.slice(j+offset,j+offset+7));
+ }
+ const result=spawnSync(process.env.CITY_PARTS_TEST,['--compare-parts'],{input:input.join(' '),encoding:'utf8'});
+ if(result.error)throw result.error;
+ assert.equal(result.status,0,result.stderr);
+});

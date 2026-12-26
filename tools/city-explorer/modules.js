@@ -138,12 +138,16 @@ function model({shadows=false}={}){
  }
  return {vertices,quad,frustum};
 }
-// A shape from the City's GLB models, by its name there.
+// A shape from the City's GLB models, by its name there. `pictures` has a function for each
+// picture in its materials, from a place in the picture to one in the atlas.
 const parts=cityParts(CITY_MODELS.map(data=>Uint8Array.from(atob(data),c=>c.charCodeAt(0))));
-function authored(name){
+function authored(name,pictures={}){
  if(!parts.has(name))throw Error(`The City's GLB models have no ${name}`);
  const part=model();
- for(const {corners,ink,light} of parts.get(name))part.quad(...corners,ink,light);
+ for(const {corners,ink,light,picture,uv} of parts.get(name)){
+  if(picture&&!pictures[picture])throw Error(`${name} needs the picture ${picture}`);
+  part.quad(...corners,picture?uv.map(at=>pictures[picture](...at)):ink,light);
+ }
  return part;
 }
 function place(shape,p,k=0,levels=1,radius=24){
@@ -219,47 +223,10 @@ for(let p=10000;p<layout.length;p++){
  place(walls.get(key),p,k);
 }
 
-function makeTower(rows){
- const shape=model(),{quad,frustum}=shape,view=composite(rows,3);
- // Both facades in the composite are unobstructed between the corner shafts.
- // Unskew those panels separately; do not carry the shaft across a side wall.
- const front=(x,y,z)=>view(58+x*.92,210+.46*x-z);
- const right=(x,y,z)=>view(134-y*.92,210+.46*y-z);
- const panels=[(x,y,z)=>front(-x,-y,z),right,front,(x,y,z)=>right(-x,-y,z)];
- for(let k=0;k<4;k++){
-  const edge=(u,v,z)=>[...turnXY(u,-v,k),z];
-  const profile=[[16,37],[43,37],[46,38],[58,38],[61,36],[87,36],[89,38],[94,38],[96,36],[125,36],[127,38],[128,38]];
-  for(let j=1;j<profile.length;j++){
-   const [z,w]=profile[j-1],[Z,W]=profile[j];
-   quad(edge(-23,w,z),edge(23,w,z),edge(23,W,Z),edge(-23,W,Z),panels[k]);
-  }
-  // Tapered red ribs meet the four white diagonal roof beams.
-  quad(edge(-3,0,140),edge(3,0,140),edge(3,38,128.2),edge(-3,38,128.2),33);
-  for(const s of [-3,3])quad(edge(s,0,128),edge(s,0,140),edge(s,38,128.2),edge(s,38,128),39);
-  const beam=(u,v,z)=>edge((v+u)*Math.SQRT1_2,(v-u)*Math.SQRT1_2,z);
-  quad(beam(-3,0,140.3),beam(3,0,140.3),beam(3,44,140.3),beam(-3,44,140.3),16);
-  for(const s of [-3,3])quad(beam(s,0,128),beam(s,0,140.3),beam(s,44,140.3),beam(s,44,128),s>0?85:26);
- }
- frustum(0,0,34,16,0,0,34,127,110,16);
- quad([-38,-38,128],[38,-38,128],[38,38,128],[-38,38,128],17);
- const outline=[[21,21],[39,21],[41,24],[41,34],[34,41],[24,41],[21,39]];
- for(let k=0;k<4;k++){
-  for(let i=0;i<outline.length;i++){
-   const point=(j,z)=>[...turnXY(...outline[j%outline.length],k),z];
-   const shaft=(x,y,z)=>{
-    const [a,b]=turnXY(x,y,(4-k)%4);
-    return view(96+(a-b)*.94,226-z-.22*Math.abs(a-b));
-   };
-   const end=i===0||i===6;
-   quad(point(i,0),point(i+1,0),point(i+1,126),point(i,126),end?110:shaft);
-   quad(point(i,126),point(i+1,126),point(i+1,138),point(i,138),i<3?85:26);
-  }
-  const [x,y]=turnXY(32,32,k);
-  frustum(x,y,8,128,x,y,9,142,[26,85,24,146],17);
-  frustum(x,y,9,142,x,y,10,144,19,(u,v)=>view(96+.82*((u-x)-(v-y)),16+.41*((u-x)+(v-y))));
- }
- return shape;
-}
+/*slums*/
+/*offices*/
+/*citylandmarks*/
+
 for(let p=0;p<layout.length;p++)if(layout[p]===573){
  const base=p-80000,rows=[];
  for(let z=0;z<9;z++)rows.push([-101,-100,-99,-1,0,1,99,100,101].map(d=>layout[base+z*10000+d]));
@@ -272,37 +239,6 @@ for(let p=0;p<layout.length;p++)if(layout[p]===573){
  }
 }
 
-// The support sprites 904–906 have solid collision cubes, even between the
-// struts. Match their open silhouettes without altering the raw voxel mode.
-function house(tall){
- const shape=model(),{frustum}=shape,lower=stack(908,907),cap=stack(896);
- function floor(z){
-  const side=(x,y,h)=>lower(32+x-y,48+(x+y)*.5-(h-z));
-  const rear=(x,y,h)=>side(-x,-y,h);
-  frustum(0,0,16,z,0,0,16,z+32,[rear,side,side,rear],side);
- }
- floor(0);
- for(const i of [-1,1])for(const j of [-1,1]){
-  const x=9*i,y=9*j;
-  if(tall){
-   const metal=[84,85,79,80];
-   frustum(i*12,j*12,2.7,32,x,y,1.9,47,metal);
-   frustum(x,y,1.9,47,x,y,1.9,82,metal);
-   frustum(x,y,1.9,82,x,y,6,94,metal);
-  }else{
-   for(const dir of [-1,1]){
-    const foot=[159,123,93,94];
-    frustum(x+dir*4,y,2.8,32,x+dir,y,2,47,foot);
-    frustum(x,y+dir*4,2.8,32,x,y+dir,2,47,foot);
-   }
-   frustum(x,y,4,46,x,y,5,64,[123,123,176,119],119);
-  }
- }
- if(tall)frustum(0,0,15,93,0,0,16,96,80,77);else floor(64);
- const roof=(x,y,h)=>cap(32+x-y,128-h+(x+y)*.5);
- frustum(0,0,15,96,0,0,16,104,159,roof);
- return shape;
-}
 const homes=[clad(house(false)),clad(house(true))],raised=[];
 for(let p=0;p<layout.length;p++)if(layout[p]===908){
  const tall=layout[p+20000]===948;
