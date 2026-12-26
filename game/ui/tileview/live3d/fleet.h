@@ -34,9 +34,12 @@ class Fleet
 {
   public:
 	explicit Fleet(const std::string &pack);
+	using Fire = std::map<const OAMount *, const OAFire *>;
+	bool muzzle(const OASceneObject &object, const OAFire &fire, const Ground &ground,
+	            float *tip) const;
 	// The camera is the city's. Without a light, use the viewer's fixed one.
 	bool draw(OASceneFrame &frame, const CityCamera &camera, const CityLight *light,
-	          const Ground &ground);
+	          const Ground &ground, const Fire &fire);
 	bool empty() const { return models.empty(); }
 	void drawCurtain(const OASceneFrame &frame, const CityCamera &camera,
 	                 const std::vector<City3D::Instance> &walls, const std::vector<int> &built);
@@ -63,7 +66,8 @@ class Fleet
 		{
 			Fan,
 			Flame,
-			Recoil
+			Recoil,
+			Rotor
 		} kind;
 		float root, radius;
 		glm::mat4 place;
@@ -116,6 +120,7 @@ class Fleet
 		glm::mat4 place;
 		int level;
 		float thrust, burner, shot; // seconds since its shot
+		const OAFire *fire = nullptr;
 	};
 	// A piece of light, added to what is behind it.
 	struct Glow
@@ -173,10 +178,12 @@ class Fleet
 	float flicker(int k) const;
 	float breath() const;
 	float charge(float shot) const;
+	static glm::mat4 barrelPose(const glm::mat4 &place, const Model &model, const OAFire *fire,
+	                            float shot);
 	// Where a part is now, or nothing if it does not show.
 	std::optional<glm::mat4> placed(const Piece &piece, const Part &part) const;
 	bool assemble(const OASceneObject &object, double scale, const Ground &ground,
-	              std::vector<Piece> &pieces, glm::vec3 &floor);
+	              std::vector<Piece> &pieces, glm::vec3 &floor, const Fire &fire);
 	// Add the light of a craft's engines, weapons and devices.
 	void work(const OASceneObject &object, const std::vector<Piece> &pieces, size_t first,
 	          Craft &craft);

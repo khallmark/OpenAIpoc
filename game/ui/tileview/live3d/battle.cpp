@@ -5,6 +5,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <glm/gtc/type_ptr.hpp>
 #include <iostream>
 
 namespace OpenApoc
@@ -19,7 +20,8 @@ enum Shape
 	Glow,
 	Fire,
 	Smoke,
-	Orb = 4,
+	Star,
+	Orb,
 	Flame = 13
 };
 
@@ -50,6 +52,12 @@ GroundFx effects(const OABattleFrame &frame, const GroundCamera &camera)
 			continue;
 		// A cloud fills its tile, so spread a few puffs that drift with the game's clock.
 		const float t = float(std::fmod(frame.seconds, 600.));
+		if (c.kind == OA_IMPACT)
+		{
+			// PTANG hits already carry the frame's hue, extent and lifetime.
+			sprite(c.position, 0, c.radius, c.color, c.alpha * (1 - c.age), Star, c.seed);
+			continue;
+		}
 		if (c.kind == OA_BLAST)
 		{
 			// The burst of burst() in ground/battle.js, placed by the age the game gives it.
@@ -114,19 +122,6 @@ GroundFx effects(const OABattleFrame &frame, const GroundCamera &camera)
 			sprite(at, 6 + n * 3.f, c.radius, c.color, c.alpha * .3f, Smoke, c.seed * 90 + n);
 		}
 	}
-	for (int i = 0; i < frame.shotCount; i++)
-	{
-		const auto &s = frame.shots[i];
-		if (!shown(s.to[2]))
-			continue;
-		append(fx.beams, s.from, 3);
-		fx.beams.push_back(s.width);
-		append(fx.beams, s.to, 3);
-		fx.beams.push_back(0);
-		append(fx.beams, s.color, 3);
-		fx.beams.push_back(1);
-		sprite(s.to, 0, s.width * 3, s.color, .8f, Glow, float(i));
-	}
 	for (int i = 0; i < std::min(8, frame.lightCount); i++)
 	{
 		const auto &light = frame.lights[i];
@@ -138,6 +133,51 @@ GroundFx effects(const OABattleFrame &frame, const GroundCamera &camera)
 	}
 	fx.sprites.insert(fx.sprites.end(), added.begin(), added.end());
 	return fx;
+}
+
+// Run once after actors, before the ground renderer consumes the overlay. Each muzzle is
+// now in the exact pose used for this frame, including the support hand and uneven footing.
+void shots(const OABattleFrame &frame, const GroundCamera &camera, GroundFx &fx)
+{
+	auto shown = [&](float z)
+	{ return z < camera.level * 20 && (!camera.solo || z >= (camera.level - 1) * 20); };
+	for (int i = 0; i < frame.shotCount; i++)
+	{
+		const auto &s = frame.shots[i];
+		if (!shown(s.to[2]))
+			continue;
+		auto sprite = [&](glm::vec3 p, float size, float alpha, Shape shape)
+		{
+			addSprite(fx.sprites, camera,
+			          {p.x, p.y, p.z, size, s.color[0], s.color[1], s.color[2], alpha, float(shape),
+			           float(i), 1});
+		};
+		// The round leaves once. Only its flash should follow the recoiling gun.
+		const auto head = releasedPosition(frame, s.release, glm::make_vec3(s.to), 48);
+		auto tail = releasedPosition(frame, s.release, glm::make_vec3(s.from), 48);
+		if (s.seconds < .07f && s.release.firer > 0 && s.release.firer <= frame.unitCount)
+		{
+			const auto &unit = frame.units[s.release.firer - 1];
+			if (unit.hasMuzzle && shown(unit.muzzle[2]))
+				sprite(glm::make_vec3(unit.muzzle), s.tracer ? 10 : 16, 1 - s.seconds / .07f, Star);
+		}
+		if (s.tracer > 0)
+		{
+			const float length = glm::distance(head, tail);
+			if (length > s.tracer)
+				tail = head + (tail - head) * (s.tracer / length);
+			sprite(head, s.width * 1.5f, 1, Orb);
+		}
+		else
+			sprite(head, s.width * 3, .8f, Glow);
+		// The tracer shader tapers away from its first endpoint.
+		append(fx.beams, glm::value_ptr(head), 3);
+		fx.beams.push_back(s.width);
+		append(fx.beams, glm::value_ptr(tail), 3);
+		fx.beams.push_back(s.tracer ? 0 : 1);
+		append(fx.beams, s.color, 3);
+		fx.beams.push_back(1);
+	}
 }
 } // namespace
 
@@ -192,7 +232,10 @@ bool BattleScene::draw(OABattleFrame &frame, OATileImage &image)
 	camera.effects = &fx;
 	bool drawn = false;
 	const std::function<void(const GroundStage &)> actors = [&](const GroundStage &stage)
-	{ drawn = people->draw(frame, camera, size, stage, fx); };
+	{
+		drawn = people->draw(frame, camera, size, stage, fx);
+		shots(frame, camera, fx);
+	};
 	camera.actors = &actors;
 	const std::function<void(const GroundStage &)> riders = [&](const GroundStage &stage)
 	{ drawn = people->draw(frame, camera, size, stage, fx, true) && drawn; };

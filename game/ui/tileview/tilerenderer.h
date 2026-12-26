@@ -206,6 +206,24 @@ extern "C"
 
 	const OATileRendererV2 *openapoc_tile_renderer_v2(void);
 
+	// Optional v2 extension. Query a launch pose before clipping sprites and ranking lights.
+	// For scene(), mount points into the corresponding object's mount list.
+	typedef struct OAFire
+	{
+		const OAMount *mount;
+		float target[3]; // city voxels
+		uint32_t barrel, rounds;
+	} OAFire;
+
+	typedef struct OATileFireV1
+	{
+		int (*muzzle)(void *instance, int32_t alien, const OASceneObject *hull, const OAFire *fire,
+		              float tip[3]); // zero when there is no visible muzzle
+		int (*scene)(void *instance, OASceneFrame *frame, OATileImage *image, const OAFire *fire,
+		             int32_t count);
+	} OATileFireV1;
+	const OATileFireV1 *openapoc_tile_fire_v1(void);
+
 #ifdef __cplusplus
 }
 #endif

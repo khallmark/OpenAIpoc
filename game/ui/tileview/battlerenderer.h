@@ -73,20 +73,32 @@ extern "C"
 		float ground;                           // height of its shadow; negative for none
 		int32_t large, cloaked, lift;           // lift: on a lift, whose beam must not hide it
 		int32_t drawn;                          // written by the renderer: OADrawn
+		float muzzle[3];                        // written with the posed weapon, in map texels
+		int32_t hasMuzzle;
 	} OABattleUnit;
+
+	// A visible shot keeps its original socket after the shooter moves or changes weapons.
+	typedef struct OARelease
+	{
+		int32_t firer; // one-based index in units, zero if not visible or weapon changed
+		float launch[3], tip[3];
+		int32_t tipKnown;
+	} OARelease;
 
 	typedef struct OABattleItem
 	{
 		const char *type; // AEQUIPMENTTYPE_*
 		float position[3], facing;
 		int32_t drawn; // written by the renderer: OADrawn
+		OARelease release;
 	} OABattleItem;
 
 	enum OACloudKind
 	{
 		OA_FIRE,
 		OA_SMOKE,
-		OA_BLAST
+		OA_BLAST,
+		OA_IMPACT
 	};
 
 	typedef struct OACloud
@@ -97,9 +109,14 @@ extern "C"
 		float seed;
 	} OACloud;
 
+	// The unitSize check also gates this shot layout: the muzzle fields above were added
+	// together with these launch fields. Never index shots with a mismatched unitSize.
 	typedef struct OAShot
 	{
 		float from[3], to[3], color[3], width;
+		OARelease release;
+		float seconds;
+		float tracer; // maximum length of a solid round's tracer; zero for energy trails
 	} OAShot;
 
 	typedef struct OABattleFrame
