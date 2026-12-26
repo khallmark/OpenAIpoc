@@ -58,7 +58,7 @@ def assign_roles(roster: list[dict], mission: str) -> dict[str, str]:
 
     Scouts use speed, heavies strength, support accuracy. Small squads still keep a primary
     shooter. Base defenders trade the heavy's explosives for another assault rifle. In the alien
-    dimension two in five are heavies: their launchers win raids by breaking the objectives.
+    dimension seven in ten are heavies: their launchers win raids by breaking the objectives.
     """
     roles = {r["id"]: "assault" for r in roster}
     remaining = list(roster)
@@ -67,7 +67,7 @@ def assign_roles(roster: list[dict], mission: str) -> dict[str, str]:
                                 ("heavy", "strength", 4)):
         if len(roster) < minimum or (role == "heavy" and mission == "base_defence"):
             continue
-        count = max(quota, len(roster) * 2 // 5) \
+        count = max(quota, len(roster) * 7 // 10) \
             if role == "heavy" and mission == "alien_dimension" else quota
         for row in sorted(remaining, key=lambda r: (-r[stat], r["id"]))[:count]:
             roles[row["id"]] = role
