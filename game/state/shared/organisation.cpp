@@ -1219,7 +1219,7 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 			if (target->owner == state.player && target->base)
 			{
 				// Destroy base if its empty
-				if (target->currentAgents.empty())
+				if (target->base->getDefenders(state).empty())
 				{
 					target->base->die(state, false);
 				}
@@ -1243,7 +1243,7 @@ void Organisation::RaidMission::execute(GameState &state, StateRef<City> city,
 			if (target->owner == state.player && target->base)
 			{
 				// Destroy base if its empty
-				if (target->currentAgents.empty())
+				if (target->base->getDefenders(state).empty())
 				{
 					target->base->die(state, false);
 				}

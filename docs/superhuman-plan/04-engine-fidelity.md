@@ -58,7 +58,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
 | harsher | `BD03` (`BD05`) | 3.1 |
-| softer | `BD04+TD10+TD8+TD9` (`BD18`); `T10`; `F9`; `F6` reset; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| softer | `TD8+TD9` (`BD18`); `T10`; `F9`; `F6` reset; `BD14b` (`F-M13`, `F10`) | 3.2 |
 | harsher, endgame | `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
 | neutral or mixed | `F7`; `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
@@ -134,13 +134,13 @@ Order: `BD03`, then the small ones. Then re-baseline.
 
 Land these after the re-baseline; each makes the game harder. Order: the roster bundle, then the rest in any order.
 
-#### `BD04+TD10+TD8+TD9` - base-defence roster, station slots, turrets
+#### `TD8+TD9` (with `BD04`, `TD10`) - base-defence roster, station slots, turrets
 
 - **Original.** Defenders are the people at the base plus agents in craft docked there. The budget is 36 minus 4 per finished Security Station, at most 12 off; over budget, each of the four staff classes is cut by the same factor. Each station adds 4 turrets, with no cap of three stations. The turret is unit record 5: health 500, armour 35, scaled to 580 and 57; the plain station carries a Megapol Plasma Gun, the advanced one a Disruptor Gun. [EXE `FUN_000ac7d0`, TACP `FUN_00024110`; resolved-facts 6.4]
-- **Engine.** Soldiers are already drafted by presence. Staff are drafted by home base even when away. There is no station budget and no class cut: soldiers go first, up to 36. Turrets are two patch types with armour 0 and invented guns; scaling gives them health 580. They belong to X-COM, so that scaling helps the player. [ENGINE `battlemap.cpp` `BattleMap::createBattle`; `data/common_patch/gamestate/agent_types.xml`, `agent_equipment.xml`]
-- **Change.** Draft staff by presence; apply the budget and the class cut; give the turret types armour 35 and the two original weapons. Read trap 4.1 first. A station has three numbers: facility type `0x17`/`0x18` in the binary, map sector file "23"/"24", and `FacilityType::sector` 38/39 in the engine; the code tests the last.
-- **Test first.** In `test_base_defence_force.cpp`: `roster_by_presence`, `budget_with_stations` (three stations leave 24 slots; a fourth changes nothing), `class_dilution` (10 soldiers and 40 staff with three stations field 4 soldiers), `turret_record` (a turret created through `createBattle` at difficulty 4 has health 580 and armour 57).
-- **Play.** 01 and 03 size the garrison by soldiers fielded after this cut. Today all soldiers present are fielded, which flatters a staff-heavy base; the net direction is [MEASURE].
+- **Engine.** The roster matches (AI-1731): `Base::getDefenders` finds the people, `BattleMap::createBattle` applies the station places and the cut, and the same list decides whether an attacked base is empty. Test: `defenders_are_whoever_is_there` in `tests/test_base_die.cpp`. Turrets are still two patch types with armour 0 and invented guns; scaling gives them health 580. They belong to X-COM, so that scaling helps the player. [ENGINE `battlemap.cpp`; `data/common_patch/gamestate/agent_types.xml`, `agent_equipment.xml`]
+- **Change.** Give the turret types armour 35 and the two original weapons. Read trap 4.1 first. A station has three numbers: facility type `0x17`/`0x18` in the binary, map sector file "23"/"24", and `FacilityType::sector` 38/39 in the engine; the code tests the last.
+- **Test first.** `turret_record` (a turret created through `createBattle` at difficulty 4 has health 580 and armour 57).
+- **Play.** 01 and 03 size the garrison by soldiers fielded after this cut.
 - **Risk.** Turret shot counts, and turrets when the 60 unit slots run out, are [UNBOUND] (section 6).
 
 #### `RR-12+RR-13` - which UFO recoveries unlock research
