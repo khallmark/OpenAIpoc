@@ -241,6 +241,7 @@ class BattleView : public BattleTileView
 	void checkMissionEnd();
 	void update() override;
 	void render() override;
+	void updateHover() override;
 	OAView frameView() const override
 	{
 		if (hideDisplay)

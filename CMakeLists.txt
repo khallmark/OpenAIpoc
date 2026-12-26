@@ -166,6 +166,14 @@ target_include_directories(crt PRIVATE ${CMAKE_SOURCE_DIR})
 set_target_properties(crt PROPERTIES PREFIX "" C_STANDARD 11 C_VISIBILITY_PRESET default
                       WINDOWS_EXPORT_ALL_SYMBOLS ON)
 
+add_library(plan SHARED EXCLUDE_FROM_ALL examples/maprenderer/plan.c)
+target_include_directories(plan PRIVATE ${CMAKE_SOURCE_DIR})
+set_target_properties(plan PROPERTIES PREFIX "" C_STANDARD 11 C_VISIBILITY_PRESET default
+                      WINDOWS_EXPORT_ALL_SYMBOLS ON)
+if(UNIX)
+	target_link_libraries(plan PRIVATE m)
+endif()
+
 if(ENABLE_TESTS)
 	enable_testing()
 	add_subdirectory(tests)
