@@ -2,6 +2,8 @@
 // ruined_masonry.py, ruined_pier.py, ruined_bathtub.py and burnt_scrap.py in
 // models/source. A third number of 0 in `at` starts a piece at the bottom of its
 // storey, so that a run of girders or piers has no gaps between floors.
+import {wreckage} from '../../remains.js';
+
 const one=(tag,model,place)=>({cells:{[tag]:[0,0,0]},model,...place});
 const all=models=>Object.entries(models).flatMap(([model,tags])=>tags.split(' ').map(tag=>one(tag,model)));
 
@@ -73,6 +75,7 @@ export default {
     },
     kinds:[
         girder,post,pier,masonry,scrap,
+        {name:'Wreck of a fight',placed:0,copies:wreckage.map(([tag,model,yaw])=>one(tag,model,yaw ? {yaw} : {}))},
         {name:'Ruined bathtub',placed:21,model:'ruined-bathtub',copies:[{cells:{'28F169':[0,0,0],'28F170':[1,0,0]},at:[24,12,1]}]},
         {name:'Brown mound',placed:6,model:'brown-mound',copies:[{cells:{'28F5':[0,0,0]}}]},
     ],

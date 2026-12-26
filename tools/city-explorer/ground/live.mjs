@@ -4,7 +4,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {loadModels, modelOf} from './library.js';
 import {prepare} from './model.js';
-import {bindings, fences, fittedModel, fixtures, inks, modelsOf, objects, propModels, wholes} from './props.js';
+import {bindings, fences, fittedModel, fixtures, inks, modelsOf, objects, propModels, wholes, wrecked} from './props.js';
 import {tilesetStamp} from './stamps.mjs';
 import {surfaceMap, surfaces} from './surfaces.js';
 
@@ -42,12 +42,13 @@ globalThis.OffscreenCanvas = class {
             ({width, height, data: new Uint8ClampedArray(4 * width * height)})};
     }
 };
-const {failed} = await loadModels(modelsOf(pack.id), inks, {get: async id => {
+const wrecks = wrecked(pack);
+const {failed} = await loadModels([...new Set([...modelsOf(pack.id), ...wrecks.map(([, tag]) => fittedModel(tag))])], inks, {get: async id => {
     const file = readFileSync(new URL(`../models/glb/${id}.glb`, import.meta.url));
     return file.buffer.slice(file.byteOffset, file.byteOffset + file.length);
 }});
 if (failed.length) throw Error(`${pack.id}: unusable models ${failed}`);
-const list = bindings(pack.id.slice(0, 2), 'enhanced'), tags = new Map(list), cells = new Map(list.map(([cell, tag]) => [tag, cell]));
+const list = [...bindings(pack.id.slice(0, 2), 'enhanced'), ...wrecks], tags = new Map(list), cells = new Map(list.map(([cell, tag]) => [tag, cell]));
 const props = propModels({set: pack, vertices, atlas}, 'enhanced');
 
 // What scene() draws for these cells: for each its meshes from fine to coarse, as start, count
