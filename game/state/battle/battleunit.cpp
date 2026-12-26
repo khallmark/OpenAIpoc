@@ -1274,7 +1274,6 @@ void BattleUnit::applyPsiAttack(GameState &state, BattleUnit &attacker, PsiStatu
 				if (impact)
 				{
 					changeOwner(state, attacker.owner);
-					agent->modified_stats.loseMorale(100);
 				}
 				break;
 			case PsiStatus::Probe:
@@ -1334,6 +1333,12 @@ void BattleUnit::changeOwner(GameState &state, StateRef<Organisation> newOwner)
 	removeFromSquad(*state.current_battle);
 	owner = newOwner;
 	assignToSquad(*state.current_battle);
+	// TACP 0x6D211
+	if (moraleState != MoraleState::Normal)
+	{
+		endPanic(state);
+	}
+	agent->modified_stats.morale = std::max(40, agent->modified_stats.morale);
 	refreshUnitVisibilityAndVision(state);
 }
 
@@ -1490,7 +1495,6 @@ int BattleUnit::getBodyStateChangeCost(BodyState from, BodyState to) const
 
 void BattleUnit::beginTurn(GameState &state)
 {
-	std::ignore = state;
 	tilesMoved = 0;
 	if (initialTU > 0)
 	{
@@ -1508,6 +1512,17 @@ void BattleUnit::beginTurn(GameState &state)
 	if (!missions.empty() && missions.front()->type == BattleUnitMission::Type::AcquireTU)
 	{
 		missions.front()->allowContinue = true;
+	}
+	// TACP 0xC1984
+	if (isConscious())
+	{
+		const bool shaken =
+		    moraleState == MoraleState::Normal && agent->modified_stats.morale <= LOW_MORALE;
+		checkMorale(state, 40, 20);
+		if (shaken)
+		{
+			agent->modified_stats.morale += 10;
+		}
 	}
 }
 
@@ -1714,8 +1729,9 @@ void BattleUnit::applyDamageDirect(GameState &state, int damage, bool fatalWound
 			agent->recordHealthLost(std::min(damage, std::max(0, agent->modified_stats.health)));
 		}
 		agent->modified_stats.health -= damage;
-		agent->modified_stats.loseMorale(damage * 50 * (15 - agent->modified_stats.bravery / 10) /
-		                                 agent->current_stats.health / 100);
+		// TACP 0xB3A12
+		agent->modified_stats.loseMorale(damage * 50 / agent->current_stats.health *
+		                                 (15 - agent->modified_stats.bravery / 10) / 10);
 		eventType = (agent->modified_stats.health * 3 / agent->current_stats.health == 0) &&
 		                    !lessThanOneThird
 		                ? GameEventType::AgentBadlyInjured
@@ -2428,95 +2444,113 @@ void BattleUnit::updateStateAndStats(GameState &state, unsigned int ticks)
 
 void BattleUnit::updateMorale(GameState &state, unsigned int ticks)
 {
-	// Units under mind control cannot have low morale event
-	if (!isConscious() || owner != agent->owner)
+	if (!isConscious())
 	{
 		return;
 	}
-
-	auto e1 = agent->getFirstItemInSlot(EquipmentSlotType::LeftHand);
-	auto e2 = agent->getFirstItemInSlot(EquipmentSlotType::RightHand);
-
-	if (moraleStateTicksRemaining > 0)
+	moraleTicksAccumulated += ticks;
+	while (moraleTicksAccumulated >= LOWMORALE_CHECK_INTERVAL)
 	{
-		if (moraleStateTicksRemaining > ticks)
+		moraleTicksAccumulated -= LOWMORALE_CHECK_INTERVAL;
+		checkMorale(state, LOW_MORALE, 5);
+	}
+}
+
+// TACP FUN_000B2EC4 in real time, FUN_000C1B08 in turn based mode
+void BattleUnit::checkMorale(GameState &state, int highestRoll, int panicRecovery)
+{
+	auto &morale = agent->modified_stats.morale;
+	MoraleState next = moraleState;
+	if (morale <= LOW_MORALE)
+	{
+		if (moraleState != MoraleState::Normal)
 		{
-			moraleStateTicksRemaining -= ticks;
+			morale += panicRecovery;
 		}
-		else
+		else if (randBoundsInclusive(state.rng, 0, highestRoll) >= morale)
 		{
-			// It seems in Apoc unit keeps panicking until reaches positive morale
-			if (agent->modified_stats.morale >= 50)
-			{
-				moraleStateTicksRemaining = 0;
-				moraleState = MoraleState::Normal;
-				sendAgentEvent(state, GameEventType::AgentPanicOver, true);
-				stopAttacking();
-				cancelMissions(state, true);
-				aiList.reset(state, *this);
-			}
-			else
-			{
-				moraleStateTicksRemaining += TICKS_PER_LOWMORALE_STATE;
-				moraleStateTicksRemaining -= ticks;
-				agent->modified_stats.morale += 15;
-			}
+			const int nerve = randBoundsInclusive(state.rng, 0, 9) - morale;
+			next = nerve >= 6   ? MoraleState::PanicFreeze
+			       : nerve >= 3 ? MoraleState::Berserk
+			                    : MoraleState::PanicRun;
 		}
 	}
-	else
+	if (moraleState != MoraleState::Normal && morale > LOW_MORALE)
 	{
-		moraleTicksAccumulated += ticks;
-		while (moraleTicksAccumulated >= LOWMORALE_CHECK_INTERVAL)
-		{
-			moraleTicksAccumulated -= LOWMORALE_CHECK_INTERVAL;
+		endPanic(state);
+		return;
+	}
+	auto canFire = [&](EquipmentSlotType hand)
+	{
+		auto item = agent->getFirstItemInSlot(hand);
+		return item && item->canFire(state);
+	};
+	const bool rooted = !agent->isMovementStateAllowed(MovementState::Normal) &&
+	                    !agent->isMovementStateAllowed(MovementState::Running);
+	if ((next == MoraleState::PanicRun && rooted) ||
+	    (next == MoraleState::Berserk && !canFire(EquipmentSlotType::RightHand) &&
+	     !canFire(EquipmentSlotType::LeftHand)))
+	{
+		next = MoraleState::PanicFreeze;
+	}
+	if (next == moraleState)
+	{
+		return;
+	}
+	moraleState = next;
+	stopAttacking();
+	cancelMissions(state);
+	aiList.reset(state, *this);
+	sendAgentEvent(state,
+	               next == MoraleState::PanicFreeze ? GameEventType::AgentFrozen
+	               : next == MoraleState::Berserk   ? GameEventType::AgentBerserk
+	                                                : GameEventType::AgentPanicked,
+	               true);
+}
 
-			if (randBoundsExclusive(state.rng, 0, 100) < 100 - 2 * agent->modified_stats.morale)
-			{
-				moraleStateTicksRemaining = TICKS_PER_LOWMORALE_STATE;
-				moraleState = (MoraleState)(randBoundsInclusive(state.rng, 1, 3));
-				agent->modified_stats.morale += 15;
-				stopAttacking();
-				cancelMissions(state);
-				aiList.reset(state, *this);
-				// Notify
-				switch (moraleState)
-				{
-					case MoraleState::PanicFreeze:
-						sendAgentEvent(state, GameEventType::AgentFrozen, true);
-						break;
-					case MoraleState::PanicRun:
-						sendAgentEvent(state, GameEventType::AgentPanicked, true);
-						break;
-					case MoraleState::Berserk:
-						sendAgentEvent(state, GameEventType::AgentBerserk, true);
-						break;
-					default:
-						break;
-				}
-				// ai.txt Panic Run: "Drops whatever in hands". Freeze keeps a 50% chance.
-				if (moraleState == MoraleState::PanicRun)
-				{
-					if (e1)
-					{
-						addMission(state, BattleUnitMission::dropItem(*this, e1));
-					}
-					if (e2)
-					{
-						addMission(state, BattleUnitMission::dropItem(*this, e2));
-					}
-				}
-				else if (moraleState == MoraleState::PanicFreeze && randBool(state.rng))
-				{
-					if (e1)
-					{
-						addMission(state, BattleUnitMission::dropItem(*this, e1));
-					}
-					if (e2)
-					{
-						addMission(state, BattleUnitMission::dropItem(*this, e2));
-					}
-				}
-			}
+// TACP FUN_000B3710
+void BattleUnit::endPanic(GameState &state)
+{
+	moraleState = MoraleState::Normal;
+	agent->modified_stats.gainMorale(20);
+	sendAgentEvent(state, GameEventType::AgentPanicOver, true);
+	stopAttacking();
+	cancelMissions(state, true);
+	aiList.reset(state, *this);
+}
+
+// TACP FUN_000B38DC
+void BattleUnit::spreadMoraleForLoss(GameState &state)
+{
+	const auto &units = state.current_battle->units;
+	auto present = [](const BattleUnit &u) { return !u.isDead() && !u.retreated; };
+	const int weight = (int)agent->rank + 4;
+	int fellows = weight;
+	std::map<int, int> squadLeader;
+	for (const auto &[id, u] : units)
+	{
+		if (u->owner == owner && present(*u))
+		{
+			fellows++;
+			auto &rank = squadLeader[u->squadNumber];
+			rank = std::max(rank, (int)u->agent->rank);
+		}
+	}
+	for (const auto &[id, u] : units)
+	{
+		auto &stats = u->agent->modified_stats;
+		if (!present(*u) || stats.bravery < 10)
+		{
+			continue;
+		}
+		if (u->owner == owner)
+		{
+			const int fear = weight * 100 / fellows * (15 - stats.bravery / 10) / 10;
+			stats.loseMorale(fear * (12 - squadLeader[u->squadNumber]) / 10);
+		}
+		else if (u->owner->isRelatedTo(owner) == Organisation::Relation::Hostile)
+		{
+			stats.gainMorale(std::min(weight * 15 / fellows, weight));
 		}
 	}
 }
@@ -5100,7 +5134,6 @@ void BattleUnit::retreat(GameState &state)
 	stopAttackPsi(state);
 	retreated = true;
 	removeFromSquad(*state.current_battle);
-	state.current_battle->refreshLeadershipBonus(agent->owner);
 	sendAgentEvent(state, GameEventType::AgentLeftCombat, true);
 	state.current_battle->checkMissionEnd(state, true, true);
 }
@@ -5244,33 +5277,11 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 		fw().soundBackend->playSample(pickRandom(state.rng, agent->type->dieSfx.at(agent->gender)),
 		                              position);
 	}
-	// Morale and score
+	// Score
 	auto player = state.getPlayer();
-	// Find next highest ranking officer
-	state.current_battle->refreshLeadershipBonus(ourOrg);
-	// Penalty for teamkills or bonus for eliminating a hostile
 	if (attacker && attackerOrg == ourOrg)
 	{
-		// Teamkill penalty morale
-		attacker->agent->modified_stats.loseMorale(20);
 		attacker->combatRating -= agent->type->score;
-	}
-	else if (attacker && attackerOrg->isRelatedTo(ourOrg) == Organisation::Relation::Hostile)
-	{
-		// Bonus for killing a hostile
-		attacker->agent->modified_stats.gainMorale(
-		    20 * state.current_battle->leadershipBonus[attackerOrg]);
-		for (auto &u : state.current_battle->units)
-		{
-			if (u.first != attacker.id || !u.second->isConscious() ||
-			    u.second->agent->owner != attackerOrg)
-			{
-				continue;
-			}
-			// Agents from attacker team gain morale
-			u.second->agent->modified_stats.gainMorale(
-			    10 * state.current_battle->leadershipBonus[attackerOrg]);
-		}
 	}
 	if (attacker)
 	{
@@ -5295,41 +5306,6 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 			state.current_battle->score.friendlyFire -= agent->type->score;
 		}
 	}
-	// Penalty for unit in squad dying
-	int moraleLossPenalty = 0;
-	switch (agent->rank)
-	{
-		case Rank::Rookie:
-		case Rank::Squaddie:
-			moraleLossPenalty = 100;
-			break;
-		case Rank::SquadLeader:
-			moraleLossPenalty = 110;
-			break;
-		case Rank::Sergeant:
-			moraleLossPenalty = 120;
-			break;
-		case Rank::Captain:
-			moraleLossPenalty = 130;
-			break;
-		case Rank::Colonel:
-			moraleLossPenalty = 150;
-			break;
-		case Rank::Commander:
-			moraleLossPenalty = 175;
-			break;
-	}
-	// Surviving units lose morale
-	for (auto &u : state.current_battle->units)
-	{
-		if (u.second->agent->owner != ourOrg)
-		{
-			continue;
-		}
-		u.second->agent->modified_stats.loseMorale(
-		    (110 - u.second->agent->modified_stats.bravery) /
-		    (100 + state.current_battle->leadershipBonus[ourOrg]) * moraleLossPenalty / 500);
-	}
 	// Events
 	if (owner == state.current_battle->currentPlayer)
 	{
@@ -5344,6 +5320,7 @@ void BattleUnit::die(GameState &state, StateRef<BattleUnit> attacker, bool viole
 	removeFromSquad(*state.current_battle);
 	// Agent also dies
 	agent->die(state);
+	spreadMoraleForLoss(state);
 	if (!destroy)
 	{
 		// Animate body

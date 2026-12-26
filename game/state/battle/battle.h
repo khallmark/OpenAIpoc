@@ -183,7 +183,6 @@ class Battle : public std::enable_shared_from_this<Battle>
 	up<TileMap> map;
 
 	std::list<StateRef<Organisation>> participants;
-	std::map<StateRef<Organisation>, int> leadershipBonus;
 
 	AIBlockTactical aiBlock;
 
@@ -278,7 +277,6 @@ class Battle : public std::enable_shared_from_this<Battle>
 	void checkMissionEnd(GameState &state, bool retreated, bool forceReCheck = false);
 	void checkIfBuildingDisabled(GameState &state);
 	bool tryDisableBuilding();
-	void refreshLeadershipBonus(StateRef<Organisation> org);
 	void updateReinforcements(GameState &state, unsigned int ticks);
 	void spawnReinforcement(GameState &state);
 	std::optional<Vec3<int>> findReinforcementPad(Xorshift128Plus<uint32_t> &rng) const;

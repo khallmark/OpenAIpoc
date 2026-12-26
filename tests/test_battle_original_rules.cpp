@@ -941,6 +941,144 @@ static bool test_wounds_bleed_while_a_medikit_closes_them()
 	return true;
 }
 
+// FUN_000B2EC4 every 100 ticks in real time, FUN_000C1B08 when a side's turn starts.
+static bool test_low_morale_brings_panic_and_recovery()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	// The player could not fire the gun before researching it
+	auto unit = makeUnit(state, battle, state.getAliens(), findSoldierType(state));
+	auto &morale = unit->agent->modified_stats.morale;
+	auto &equipment = unit->agent->equipment;
+	auto check = [&](bool turnBased)
+	{
+		if (turnBased)
+		{
+			unit->beginTurn(state);
+		}
+		else
+		{
+			unit->updateMorale(state, vanillaTicks(100));
+		}
+	};
+	struct Case
+	{
+		bool turnBased;
+		bool armed;
+		int morale;
+		// Out of 1000
+		int freeze;
+		int run;
+		int berserk;
+	};
+	const std::vector<Case> cases = {
+	    {false, true, 0, 400, 300, 300}, {false, false, 0, 700, 300, 0},
+	    {false, true, 4, 0, 610, 261},   {false, true, 20, 0, 355, 0},
+	    {false, true, 30, 0, 32, 0},     {false, true, 31, 0, 0, 0},
+	    {true, true, 0, 400, 300, 300},  {true, true, 20, 0, 512, 0},
+	    {true, true, 30, 0, 268, 0},     {true, true, 31, 0, 0, 0}};
+	const int tries = 4000;
+	state.rng.seed(1);
+	for (const auto &c : cases)
+	{
+		battle->mode = c.turnBased ? Battle::Mode::TurnBased : Battle::Mode::RealTime;
+		while (!equipment.empty())
+		{
+			unit->agent->removeEquipment(state, equipment.front());
+		}
+		if (c.armed)
+		{
+			auto gun =
+			    unit->agent->addEquipmentByType(state, {&state, "AEQUIPMENTTYPE_DISRUPTOR_GUN"},
+			                                    EquipmentSlotType::RightHand, true);
+			TEST_REQUIRE(gun && gun->canFire(state), "no working gun in hand");
+		}
+		std::map<MoraleState, int> count;
+		for (int i = 0; i < tries; i++)
+		{
+			unit->moraleState = MoraleState::Normal;
+			unit->moraleTicksAccumulated = 0;
+			morale = c.morale;
+			check(c.turnBased);
+			count[unit->moraleState]++;
+			const int want = c.morale + (c.turnBased && c.morale <= 30 ? 10 : 0);
+			TEST_REQUIRE(morale == want, "morale {0} became {1}, want {2}", c.morale, morale, want);
+		}
+		auto near = [&](MoraleState which, int want)
+		{ return std::abs(count[which] * 1000 / tries - want) <= (want ? 35 : 0); };
+		TEST_CHECK(near(MoraleState::PanicFreeze, c.freeze) && near(MoraleState::PanicRun, c.run) &&
+		               near(MoraleState::Berserk, c.berserk),
+		           "turn based {0}, armed {1}, morale {2}: froze {3}, ran {4}, berserk {5} of {6}",
+		           c.turnBased, c.armed, c.morale, count[MoraleState::PanicFreeze],
+		           count[MoraleState::PanicRun], count[MoraleState::Berserk], tries);
+	}
+
+	for (const bool turnBased : {false, true})
+	{
+		battle->mode = turnBased ? Battle::Mode::TurnBased : Battle::Mode::RealTime;
+		unit->moraleState = MoraleState::PanicFreeze;
+		morale = 0;
+		const std::vector<int> want =
+		    turnBased ? std::vector<int>{20, 60} : std::vector<int>{5, 10, 15, 20, 25, 30, 55};
+		for (const int next : want)
+		{
+			TEST_CHECK(unit->moraleState != MoraleState::Normal, "panic ended before morale {0}",
+			           next);
+			check(turnBased);
+			TEST_CHECK(morale == next, "turn based {0}: morale {1}, want {2}", turnBased, morale,
+			           next);
+		}
+		TEST_CHECK(unit->moraleState == MoraleState::Normal, "panic did not end above 30");
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
+// FUN_000B38DC: what a wound costs its victim, and what a death does to friend and foe.
+static bool test_wounds_and_deaths_move_morale()
+{
+	auto &state = *g_state;
+	auto battle = makeBattle(state, Battle::MissionType::RaidHumans);
+	const auto soldier = findSoldierType(state);
+	auto recruit = [&](StateRef<Organisation> owner, int squad, Rank rank, int bravery)
+	{
+		auto unit = makeUnit(state, battle, owner, soldier);
+		unit->squadNumber = squad;
+		unit->agent->rank = rank;
+		unit->agent->modified_stats.bravery = bravery;
+		unit->agent->current_stats.health = unit->agent->modified_stats.health = 50;
+		unit->agent->modified_stats.morale = 90;
+		return unit;
+	};
+	auto player = state.getPlayer();
+	auto victim = recruit(player, 0, Rank::Sergeant, 50);
+	auto mate = recruit(player, 0, Rank::Rookie, 50);
+	auto brave = recruit(player, 0, Rank::Rookie, 100);
+	auto captain = recruit(player, 1, Rank::Captain, 50);
+	auto led = recruit(player, 1, Rank::Rookie, 10);
+	auto android = recruit(player, 0, Rank::Rookie, 0);
+	auto enemy = recruit(state.getAliens(), 0, Rank::Rookie, 50);
+	auto morale = [](const sp<BattleUnit> &u) { return u->agent->modified_stats.morale; };
+
+	victim->applyDamageDirect(state, 10, false, BodyPart::Body, 0);
+	TEST_CHECK(morale(victim) == 80, "a wound of 10 out of 50 left morale {0}, want 80",
+	           morale(victim));
+
+	victim->agent->modified_stats.health = 0;
+	victim->spreadMoraleForLoss(state);
+	// Rank 3 + 4 = 7 against 7 + 5 left: 58 before bravery
+	const std::vector<std::tuple<UString, sp<BattleUnit>, int>> want = {
+	    {"squad mate", mate, 90 - 69}, {"brave squad mate", brave, 90 - 34},
+	    {"captain", captain, 90 - 46}, {"led by a captain", led, 90 - 64},
+	    {"android", android, 90},      {"enemy", enemy, 90 + 7}};
+	for (const auto &[who, unit, left] : want)
+	{
+		TEST_CHECK(morale(unit) == left, "{0}: morale {1}, want {2}", who, morale(unit), left);
+	}
+	state.current_battle = nullptr;
+	return true;
+}
+
 // 0xB8F9B: a side's turn starts by turning the time units it left over into stamina.
 static bool test_unspent_time_units_give_stamina_back()
 {
@@ -1427,6 +1565,8 @@ int main(int argc, char **argv)
 	    {"a_part_is_wounded_once_by_the_whole_hit", test_a_part_is_wounded_once_by_the_whole_hit},
 	    {"weight_and_leg_wounds_slow_units", test_weight_and_leg_wounds_slow_units},
 	    {"wounds_bleed_while_a_medikit_closes_them", test_wounds_bleed_while_a_medikit_closes_them},
+	    {"low_morale_brings_panic_and_recovery", test_low_morale_brings_panic_and_recovery},
+	    {"wounds_and_deaths_move_morale", test_wounds_and_deaths_move_morale},
 	    {"unspent_time_units_give_stamina_back", test_unspent_time_units_give_stamina_back},
 	    {"turn_based_rounds_run_400_ticks", test_turn_based_rounds_run_400_ticks},
 	    {"enzyme_eats_armour_then_items", test_enzyme_eats_armour_then_items},

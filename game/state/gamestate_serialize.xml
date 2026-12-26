@@ -691,7 +691,6 @@
     <member>collapseChecks</member>
     <member>collapseTicksAccumulated</member>
     <member>participants</member>
-    <member>leadershipBonus</member>
     <member>aiBlock</member>
     <member>currentPlayer</member>
     <member>currentActiveOrganisation</member>
@@ -883,7 +882,6 @@
     <member>enzymeDebuffIntensity</member>
     <member>fireIntensity</member>
     <member>moraleState</member>
-    <member>moraleStateTicksRemaining</member>
     <member>moraleTicksAccumulated</member>
     <member>initialTU</member>
     <member>reserveShotCost</member>
