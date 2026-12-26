@@ -74,6 +74,7 @@ import wallReliefs from './group-wall-reliefs.js';
 import wallDoors from './group-wall-doors.js';
 import wallPosters from './group-wall-posters.js';
 import wallBoards from './group-wall-boards.js';
+import wallPictures from './group-wall-pictures.js';
 
 // Objects with no vanilla shape, one file per family. `runs` ties them to the
 // atlas like `packed` in props.js: the first index, then the tags that follow it.
@@ -84,7 +85,7 @@ export const families={
     groundVehicles, machines, vats, ordnance, containers, beltGoods,
     wreckage, cartons, baseEquipment, alienPlants, alienTubes, ufoFittings,
     wallLamps, wallWarningLights, wallPlaques, wallLitSigns, wallScoreboard,
-    wallReliefs, wallDoors, wallPosters, wallBoards
+    wallReliefs, wallDoors, wallPosters, wallBoards, wallPictures
 };
 export const groups=Object.values(families);
 
