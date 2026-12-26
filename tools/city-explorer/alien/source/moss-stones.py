@@ -134,7 +134,7 @@ class Sheet:
 
 sheet = Sheet()
 # The original lights its stones from the left. No stone is ever turned on the map.
-LIGHT = (1.2, 1.02, 0.82, 0.62)
+LIGHT = (1.2, 1.0, 0.74, 0.5)
 WHOLE, LOWER, UPPER = ([sheet.add(side(light * a, light * b, k % 2)) for k, light in enumerate(LIGHT)] for a, b in ((1.06, 0.7), (0.92, 0.68), (1.08, 0.94)))
 EDGES = [sheet.add(edge()) for _ in range(4)]
 CROWNS = [sheet.add(crown()) for _ in range(5)]
@@ -224,7 +224,8 @@ def stone(shape, part, rnd, joint):
     halves = [list(range(a, b + 1)), list(range(b, n)) + list(range(0, a + 1))]
     height = lambda half: np.mean([mix(crest[k], peak, 0.5)[2] for k in half])
     halves.sort(key=height)
-    levels = (rnd.uniform(0.3, 0.42), rnd.uniform(0.66, 0.76))
+    # A deep break in a small stone looks like a hole.
+    levels = (rnd.uniform(0.34, 0.42) if joint else rnd.uniform(0.52, 0.6), rnd.uniform(0.7, 0.78))
     peak[2] -= 0.005
     for half, level in zip(halves, levels):
         flat = [mix(crest[k], peak, level) for k in half]
@@ -237,7 +238,7 @@ def stone(shape, part, rnd, joint):
         # Every pair of triangles spans the whole picture.
         shape.fan(flat, [paint(0, 0)] + [paint(*((1, 0), (1, 1), (0, 1), (1, 1))[k % 4]) for k in range(len(flat) - 1)])
     low, high = ([mix(crest[k], peak, level) for k in (halves[1][-1], halves[1][0])] for level in levels)
-    strip = LOWER[2]
+    strip = UPPER[1]
     shape.face([low[0], low[1], high[1], high[0]], [strip(0, 1), strip(1, 1), strip(1, 0), strip(0, 0)])
     shape.face([high[0], high[1], peak], [strip(0, 1), strip(1, 1), strip(0.5, 0)])
 
