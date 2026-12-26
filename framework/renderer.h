@@ -11,12 +11,13 @@ namespace OpenApoc
 
 class Image;
 class Palette;
+class RGBImage;
 class Surface;
 
 class RendererImageData
 {
   public:
-	virtual sp<Image> readBack();
+	virtual sp<RGBImage> readBack(sp<RGBImage> target = nullptr);
 	virtual void resize(Vec2<unsigned int> newSize);
 	virtual ~RendererImageData();
 };
@@ -41,6 +42,8 @@ class Renderer
 	// Taken by reference: these run once per sprite, and copying the shared_ptr costs a
 	// pair of atomics each time for a pointer the caller already owns.
 	virtual void draw(const sp<Image> &i, Vec2<float> position) = 0;
+	// Synchronously upload a complete, opaque RGBA8 frame for the bound surface.
+	virtual void drawFrame(const uint8_t *rgba) = 0;
 	virtual void drawRotated(const sp<Image> &i, Vec2<float> center, Vec2<float> position,
 	                         float angle) = 0;
 	virtual void drawScaled(const sp<Image> &i, Vec2<float> position, Vec2<float> size,
