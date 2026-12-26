@@ -6,7 +6,7 @@ import {launch, out, serve} from '../audit/browser.mjs';
 import {sides} from '../audit/backs.mjs';
 import {BACK, backPicture, backsOf} from './backs.js';
 import {prepare} from './model.js';
-import {detail} from './scenery.js';
+import {curvedGround, detail, gateVoid} from './scenery.js';
 
 const W=49, N=W*65, CLEAR=0, TOP=1, LIT=2, SHADE=3, BLACK=4;
 const palette=[0,0,0, 200,60,60, 120,130,60, 24,26,12, 2,2,2];
@@ -172,4 +172,36 @@ test('the renderer finds the back, and does without in an older atlas',async()=>
         await page.close();
         server.close();
     }
+});
+
+test('alien ground follows the round edge of its sprite', () => {
+    // A sprite that shows the south-east half of a tile, bent like a bow.
+    const image = new Uint8Array(49*65);
+    for (let row=37; row<64; row++) for (let col=0; col<49; col++) {
+        const across=col+.5-24, down=2*(row+.5-37), x=(down+across)/2, y=(down-across)/2;
+        if (Math.hypot(x-24,y-24)<20) image[row*49+col]=1;
+    }
+    const out=[];
+    assert.ok(curvedGround(out,'44G35',image));
+    assert.equal(out.length%48,0,'Triangles come in pairs.');
+    let area=0;
+    for (let i=0; i<out.length; i+=24) {
+        const [a,b,c]=[0,8,16].map(n=>out.slice(i+n,i+n+3));
+        if (out[i+5]<.9) continue;
+        const twice=(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0]);
+        assert.ok(twice>0,'The top looks up.');
+        area+=twice/2;
+    }
+    // A quarter of a disc.
+    assert.ok(Math.abs(area-Math.PI*100)<30,`area ${area}`);
+    assert.equal(curvedGround([],'44G1',image),false);
+    assert.equal(curvedGround([],'02G35',image),false);
+});
+
+test('the black tile is a void only under the beams of the gate', () => {
+    const out=[], parts=[[8,0,false,'48G17',false],[9,0,false,'48F178',false]];
+    assert.ok(gateVoid(out,'48G17',parts));
+    assert.equal(out.length,48);
+    assert.equal(gateVoid([],'48F101',parts),false);
+    assert.equal(gateVoid([],'48G17',parts.slice(0,1)),false);
 });

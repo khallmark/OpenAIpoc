@@ -1,6 +1,6 @@
 // Adapted from the city explorer's surface.js. A sector can contain four
 // overlapping parts per cell, each with its own 24 x 24 x 20 volume.
-import {curvedGround, detail, flyerPart, glazing, grating, isGrating, liftCollar, liftCone, liftField, liftRotor, liftTag, liftTube, membrane, rock, shellTwin, slope, slopeTwin, stairBorders, vertex} from './scenery.js';
+import {curvedGround, detail, flyerPart, gateVoid, glazing, grating, isGrating, liftCollar, liftCone, liftField, liftRotor, liftTag, liftTube, membrane, rock, shellTwin, slope, slopeTwin, stairBorders, vertex} from './scenery.js';
 import {vehicles} from './vehicles.js';
 import {BACK, backPicture, backRow, facing} from './backs.js';
 
@@ -276,7 +276,8 @@ export function prepare(pack, palette) {
             else if (car) vertices.push(...car.vertices);
             else if (!glass && !slope(vertices,tag,twin) &&
                      !rock(vertices,tag,art.subarray(part[0]*n,(part[0]+1)*n)) &&
-                     !curvedGround(vertices,tag,art.subarray(part[0]*n,(part[0]+1)*n))) detail(vertices, tag);
+                     !curvedGround(vertices,tag,art.subarray(part[0]*n,(part[0]+1)*n)) &&
+                     !gateVoid(vertices,tag,Object.values(pack.parts))) detail(vertices, tag);
             // A pane shows the same paint on both sides.
             if (glass) for (let i=start*8+6;i<vertices.length;i+=8) if (vertices[i]>=BACK) vertices[i]-=BACK;
             const count = vertices.length / 8 - start;

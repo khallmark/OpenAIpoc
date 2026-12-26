@@ -1095,6 +1095,15 @@ export function rock(out, tag, image) {
     return true;
 }
 
+// Under the beams of the dimension gate lies nothing: a floor that is black all over. Drawn
+// as one, it would show puddles and mist, so it gets two triangles without an area. Other
+// sets use the same black tile as a real floor.
+export function gateVoid(out, tag, parts) {
+    if (tag!=='48G17' || !parts.some(part=>part[3]==='48F178')) return false;
+    for (let i=0;i<6;i++) vertex(out,[12,12,0],[0,0,1],[12,12,0]);
+    return true;
+}
+
 // Alien ground that ends in a curve on top of a rounded wall. Its collision only knows
 // whole and halved tiles, so take the edge from the sprite.
 const ends=/^(39|4[0-8])G(2[6-9]|3[0-7]|4[6-9]|5[0-7]|10[1-9]|11[0-2]|19[6-9]|20[0-7])$/;
