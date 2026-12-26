@@ -686,13 +686,18 @@ gl.useProgram(movingProgram);
 gl.uniform1i(gl.getUniformLocation(movingProgram,'sunDepth'),2);
 gl.useProgram(program);gl.enable(gl.DEPTH_TEST);
 gl.enable(gl.CULL_FACE);
-// Public scenes keep geometry but no tile IDs. Recognize transit.js's first
-// quad: the transfer wall, square junction base or central tube hoop.
+// Public scenes keep geometry but no tile IDs. Recognize transit.js's shapes by corners
+// that only they have, in any order: the transfer wall, the square junction base with its
+// hood, or the central tube hoop.
 function tubeMaterial(v){
  if(sites)return 0;
- if(v[0]===-8&&v[1]===-13.5&&v[2]===0&&v[16]===8&&v[17]===-13.5&&v[18]===43)return -3;
- if(v[0]===-5.5&&v[1]===-5.5&&v[2]===0&&v[16]===5.5&&v[17]===5.5&&v[18]===0)return -2;
- if(v.length===280*48&&v[0]===0&&v[1]===0&&v[2]===13.25)return -1;
+ const has=(...corner)=>{
+  for(let i=0;i<v.length;i+=8)if(corner.every((c,k)=>Math.abs(v[i+k]-c)<.02))return true;
+  return false;
+ };
+ if(has(-8,-13.5,0)&&has(8,-13.5,43))return -3;
+ if(has(-5.5,-5.5,0)&&has(5.5,5.5,0)&&has(-7,-12.1,11.5))return -2;
+ if(v.length===280*48&&has(0,0,13.25))return -1;
  return 0;
 }
 // The baked gallery has six profile quads per strip and two end sections.

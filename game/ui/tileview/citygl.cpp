@@ -295,14 +295,21 @@ struct CityGL::State : ExplorerGL
 	// have panes. See tubeMaterial() and galleryWindows() in renderer.js.
 	static void markLights(Vertex *v, int count)
 	{
-		const auto at = [&](int i, float x, float y, float z)
-		{ return v[i][0] == x && v[i][1] == y && v[i][2] == z; };
+		const auto has = [&](float x, float y, float z)
+		{
+			return std::any_of(v, v + count,
+			                   [&](const Vertex &p)
+			                   {
+				                   return std::abs(p[0] - x) < .02f && std::abs(p[1] - y) < .02f &&
+				                          std::abs(p[2] - z) < .02f;
+			                   });
+		};
 		int tube = 0;
-		if (at(0, -8, -13.5, 0) && at(2, 8, -13.5, 43))
+		if (has(-8, -13.5, 0) && has(8, -13.5, 43))
 			tube = -3;
-		else if (at(0, -5.5, -5.5, 0) && at(2, 5.5, 5.5, 0))
+		else if (has(-5.5, -5.5, 0) && has(5.5, 5.5, 0) && has(-7, -12.1, 11.5))
 			tube = -2;
-		else if (count == 280 * 6 && at(0, 0, 0, 13.25))
+		else if (count == 280 * 6 && has(0, 0, 13.25))
 			tube = -1;
 		if (tube)
 		{
