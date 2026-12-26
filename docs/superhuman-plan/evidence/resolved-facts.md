@@ -211,15 +211,15 @@ No attacker test was seen in either: `worth` = `N` = the number of map-part repl
 | Mission | Debit `50 x N` | Relation tier |
 | --- | --- | --- |
 | Scenario type 1 in the human city (alien sweep), owner not X-COM | the building OWNER's balance; no test of the success word, so won, lost or abandoned | yes |
-| Scenario type 4 in the human city (Raid Building) | the owner's balance; record 0 (X-COM) if the owner byte is 0 | only if the owner is not X-COM |
+| Scenario type 4 in the human city (Raid Building) | the owner's balance, unless the owner is X-COM (0xB33EB skips both) | yes |
 | Type 2 (base defence) | X-COM, only if won | no |
 | Alien dimension | none | none |
 
-Tier: 0 for `N` <= 50; `-((N-50)/20)` in integer division for `N` <= 250, so the first non-zero hit is at `N` = 70 and it is -10 at 250; above that `-10 - (N-250)/50` with a floor of -50, reached at `N` >= 2250. The relation call is skipped when the tier is 0, and the debit store is skipped when the new balance would be exactly 0. Not decoded: the arguments of the relation call `FUN_0005faf0` (assumed the owner's view of X-COM), and whether the callers of `FUN_00063484` filter by attacker.
+Tier: 0 for `N` <= 50; `-((N-50)/20)` in integer division for `N` <= 250, so the first non-zero hit is at `N` = 70 and it is -10 at 250; above that `-10 - (N-250)/50` with a floor of -50, reached at `N` >= 2250. The relation call is skipped when the tier is 0, and the debit store is skipped when the new balance would be exactly 0. The relation call at 0xB349E passes the owner, X-COM and the tier: the owner's view of X-COM, with the usual ripple. Not decoded: whether the callers of `FUN_00063484` filter by attacker.
 
-**Engine today.** [ENGINE] Absent: no debit, no tier, and no repair bill after a won base defence (`Battle::exitBattle`). Softer (BD14b, medium; F10).
+**Engine today.** [ENGINE] Matches (`Battle::brokenParts`, `Battle::exitBattle`; test `broken_parts_are_billed`).
 
-**Strategy consequence.** In the original a sweep that wrecks 70 or more map parts in a friendly owner's building costs relation with that owner whether or not it is won, so explosives in Government and Megapol buildings carry a price the engine does not charge. The dollars are the owner's, not X-COM's, except the bill after a won base defence.
+**Strategy consequence.** In the original a sweep that wrecks 70 or more map parts in a friendly owner's building costs relation with that owner whether or not it is won, so explosives in Government and Megapol buildings carry a price. The dollars are the owner's, not X-COM's, except the bill after a won base defence.
 
 **Review.** Bound 2026-12: counter writers and tiers read from the listings; transport of the record was already in the BD14b refutation and the F-M13 ruling. Static only.
 
@@ -312,7 +312,7 @@ What wear changed at `d` = 4, mean hits to kill, before #148 -> original rule [D
 - *Turrets* (TACP `FUN_00024110`, mission type 2): one per map tile with feature byte 0xE6..0xED = 4 per Security Station sector (23) and 4 per Advanced one (24); three numberings name the same two things: EXE facility type `0x17`/`0x18` = map sector file "23"/"24" = engine `FacilityType::sector` 38/39; roster units take slots first, turrets what is left of 60. There is no cap of 3 stations (the web claim is not found; 12 slots are only the reservation; TD11 unbound). Unit = agent-type record 5 (the fork's "Corporate Boss"): 500 HP, TU 60, reactions 44, armour 35 -> scaled **580 HP, TU 69, reactions 51, accuracy 67, armour 57**. Weapons: sector 23 Megapol Plasma Gun + 2 Megapol Plasma Pods (pod damage 35, accuracy 55, delay 120, range 900); sector 24 Disruptor Gun (42, 30, 128, 800); real shot counts undecoded (upper bound 2 pods x 42).
 - Unfinished facilities appear as construction sectors 0x22/0x23 [BD18]. A WON defence debits X-COM `50 x worth`, where `worth` counts map-part replacement events in the battle (4.3), with no funds check [BD14b].
 
-**Engine today.** [ENGINE] The roster matches [BD04, TD10, BD17]: `Base::getDefenders` lists who is there, and `BattleMap::createBattle` takes the station places off and cuts each class (test `defenders_are_whoever_is_there`). The 60-unit total is not applied. **Turrets are open (TD8+TD9), counted as softer.** They come from `guardianLocations`, four per finished station, uncapped. They are `AGENTTYPE_X-COM_BASE_TURRET_{LASER,DISRUPTOR}` (data/common_patch/gamestate/agent_types.xml) with invented weapons (laser 26, disruptor beam 70) and armour 0. Since `122fba8e` they are scaled like any non-playable unit, which favours the player as in TACP: 580 HP, TU 69, reactions 51, accuracy 67; armour stays 0 (0 x 1.64) where the original has 57. No repair bill (4.3). Fix TD8+TD9: bind record 5 with armour 35 and the EXE weapons, and re-key the Corporate Boss exemption (5.1) or the turret would lose its scaling.
+**Engine today.** [ENGINE] The roster matches [BD04, TD10, BD17]: `Base::getDefenders` lists who is there, and `BattleMap::createBattle` takes the station places off and cuts each class (test `defenders_are_whoever_is_there`). The 60-unit total is not applied. **Turrets are open (TD8+TD9), counted as softer.** They come from `guardianLocations`, four per finished station, uncapped. They are `AGENTTYPE_X-COM_BASE_TURRET_{LASER,DISRUPTOR}` (data/common_patch/gamestate/agent_types.xml) with invented weapons (laser 26, disruptor beam 70) and armour 0. Since `122fba8e` they are scaled like any non-playable unit, which favours the player as in TACP: 580 HP, TU 69, reactions 51, accuracy 67; armour stays 0 (0 x 1.64) where the original has 57. Fix TD8+TD9: bind record 5 with armour 35 and the EXE weapons, and re-key the Corporate Boss exemption (5.1) or the turret would lose its scaling.
 
 **Strategy consequence.** The garrison that counts is the soldiers FIELDED after dilution: keep people physically present at or below `36 - 4 x stations`, send staff away first when a base is threatened, and count each station as 4 turrets of 580 HP. The dilution table is in `08-integrated-schedule.md` (20 technicians and two stations need 12 soldiers present to field 10).
 
@@ -507,7 +507,6 @@ Measured score profiles belong to `06-benchmark.md`; none exists yet for the bas
 | T10 | Guards of taken-over organisations are not three tiers stronger. | 2.1 |
 | F9 | 34% of UFO launch slots (escorts, attack slots) skip the score-gated gear. | 8.7 |
 | F6 | Reset timer 24-72 h with one drain; half the original's incursions if its double drain is real. | 8.6 |
-| BD14b, F10 | No repair bill after a won base defence and no `worth` relation tier. | 4.3 |
 | VC-16 | UFOs in the dimension are not healed between visits. | 8.3 |
 
 **Neutral, mixed, or to be fixed as a pair:**

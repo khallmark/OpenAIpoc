@@ -54,7 +54,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
 | harsher | `BD03` (`BD05`) | 3.1 |
-| softer | `TD8+TD9` (`BD18`); `T10`; `F9`; `F6` reset; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| softer | `TD8+TD9` (`BD18`); `T10`; `F9`; `F6` reset | 3.2 |
 | harsher, endgame | `TD12` (`TD13`); `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
 | neutral or mixed | `F7`; `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
@@ -157,7 +157,7 @@ Land these after the re-baseline; each makes the game harder. Order: the roster 
 - **`F9`. Original:** every incursion craft, escorts and attackers included, carries the gear unlocked by the lifetime UFOs-shot-down score (1,000, 2,000, 4,000, 8,000). [EXE `FUN_00097b90`] **Engine:** `GameState::invasion` equips only the primary ships. **Change:** call `equipDefaultEquipment` in the escort and attack loops. **Test first:** `escort_gear_gate`. **Play:** the later air war is harder than engine logs show.
 - **`F6` reset.** The reset timer (24 to 72 h) matches the binary, but the binary drains the counter in two places, per frame and per 5 game minutes. At normal speed that would halve every interval: first UFO about 17:00 to 18:00 on Day 1, then one every 12 to 36 h. [EXE `FUN_0006d384`, `FUN_0004ab04`; read statically only] The engine drains once. **Do not change** until the original is watched running (section 6). **Play:** plan air cover for the engine's rate; twice the rate is the risk case.
 - **`BD13`. Original:** a building is dead when its remaining tiles are worth less than a tenth of the original sum, and a base falls with it. [EXE `FUN_00070acc`] **Engine:** matches for bases (`Building::buildingPartChange`, `isRuined`; test `second_base_takes_everyone_in`).
-- **`BD14b` with `F-M13` and `F10`. Original:** the mission record carries `worth`, the number of map parts destroyed in the battle, counted each time a part is replaced by its damaged form, so one tile can count more than once. After a won base defence X-COM pays 50 x worth. After a building mission in the human city the building's owner pays 50 x worth whatever the result, and a relation step follows: nothing up to 69 events, then -1 per 20 events to -10 at 250, then -1 per 50 to a floor of -50. [EXE TACP `FUN_000630a0`, `FUN_00087f68`; UFO2P `FUN_000b32ac`; record offset +0xA4] **Engine:** no counter, no charge. **Change:** count part replacements in the battle and debit afterwards. Hold the relation step until its call's arguments are decoded. **Test first:** `destroyed_parts_are_billed`. **Play:** a won defence costs 50 per part destroyed; on a Cult raid the money falls on the Cult; explosives in a friendly owner's building will cost relation once the step lands. **Risk:** no test of who fired was found, so alien explosives probably count.
+- **`BD14b` with `F-M13` and `F10`. Original:** the mission record carries `worth`, the number of map parts destroyed in the battle, counted each time a part is replaced by its damaged form, so one tile can count more than once. After a won base defence X-COM pays 50 x worth. After a building mission in the human city the building's owner pays 50 x worth whatever the result, and the owner's opinion of X-COM falls: nothing up to 69 events, then 1 per 20 events above 50 to 10 at 250, then 1 more per 50 to 50, rippling like any other change. An X-COM building is not billed. [EXE TACP `FUN_000630a0`, `FUN_00087f68`; UFO2P `FUN_000b32ac` at 0xB33C8 to 0xB34A3; record offset +0xA4] **Engine:** matches (AI-1732; `Battle::brokenParts`, `Battle::exitBattle`; test `broken_parts_are_billed`). **Play:** a won defence costs 50 per part broken; on a Cult raid the money falls on the Cult; explosives in a friendly owner's building cost relation. No test of who fired was found, so alien explosives count too.
 
 ### 3.3 Endgame group: before any victory claim
 
@@ -253,7 +253,6 @@ Ordered by what the answer would change. "Blocks" is the fix that waits for it.
 | # | Question | Decides | Blocks | Next lead |
 | --- | --- | --- | --- | --- |
 | 2 | Incursion double drain | 3.5 or 7 incursions a week; first UFO at 22:00 or 17:00 | `F6` reset | Time the first incursion in the original under DOSBox at normal speed |
-| 3 | Arguments of the relation call in the `worth` branches; whether the counter tests who fired | Whose relation moves after a destructive mission | relation step of `BD14b` | The two `FUN_0005faf0` calls in `FUN_000b32ac`; TACP `FUN_0007d67c`, `FUN_000856bc`, `FUN_00063014` |
 | 4 | Which damage types wear armour | Whether fire and stun gas wear it | none | The per-type branches before `0x5F9E1` |
 | 5 | Mass-assault targets and stock decrement | Size and aim of the sixth-raid wave | part of `VC-10` | `FUN_00070acc`, `FUN_00070a2c`; writes to VA `0x143D40` |
 | 6 | Share of Raid and Storm triggers that fall on a base | How often bases are raided | none | Owner remap at VA `0x1017C` |
