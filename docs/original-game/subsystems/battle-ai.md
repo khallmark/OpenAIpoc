@@ -88,7 +88,7 @@ turn-based play, mid-order reload, abort and the `4` build.
 
 - Normal: cautious engagement and potshots
 - Aggressive: ignore risk — `UnitAIBehavior` returns immediately (`ai.txt` “Nothing?”)
-- Panic Run: drop hands on entry; flee to an adjacent LOS block farther from the closest globally visible enemy; always run
+- Panic Run: keep what is in hand (no handler drops it: TACP `0xB3610`, `0xB32DC`); flee to an adjacent LOS block farther from the closest globally visible enemy; always run
 - Wounded movement/shooting penalty and medkit use in cover (no recovered constants)
 - Hostile patterns: crawl under fire, smoke, retreat, regroup
 

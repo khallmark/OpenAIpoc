@@ -275,11 +275,6 @@ void Battle::initBattle(GameState &state, bool first)
 	{
 		aiBlock.beginTurnRoutine(state, o);
 	}
-	// leadership
-	for (auto &o : participants)
-	{
-		refreshLeadershipBonus(o);
-	}
 	// TACP.EXE v1.0 0x7ABA0: smoke placed on the map starts next to its marker, not on it
 	std::vector<sp<BattleHazard>> smokes;
 	for (auto &h : hazards)
@@ -2506,44 +2501,6 @@ bool Battle::tryDisableBuilding()
 		}
 	}
 	return true;
-}
-
-void Battle::refreshLeadershipBonus(StateRef<Organisation> org)
-{
-	Rank highestRank = Rank::Rookie;
-	for (auto &u : units)
-	{
-		if (u.second->owner != org || u.second->isDead() || u.second->retreated)
-		{
-			continue;
-		}
-		if ((int)u.second->agent->rank > (int)highestRank)
-		{
-			highestRank = u.second->agent->rank;
-		}
-	}
-	switch (highestRank)
-	{
-		case Rank::Rookie:
-		case Rank::Squaddie:
-			leadershipBonus[org] = 0;
-			break;
-		case Rank::SquadLeader:
-			leadershipBonus[org] = 5;
-			break;
-		case Rank::Sergeant:
-			leadershipBonus[org] = 10;
-			break;
-		case Rank::Captain:
-			leadershipBonus[org] = 15;
-			break;
-		case Rank::Colonel:
-			leadershipBonus[org] = 25;
-			break;
-		case Rank::Commander:
-			leadershipBonus[org] = 50;
-			break;
-	}
 }
 
 void Battle::updateReinforcements(GameState &state, unsigned int ticks)
