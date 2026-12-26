@@ -395,8 +395,8 @@ void BattleTiles::loadProps(const boost::property_tree::ptree &props, const std:
 	}
 }
 
-// Where two props could claim a tile, the one listed first gets it. A prop with a tile missing
-// or taken is left out, and its tiles keep their original shapes.
+// Where two props could claim a tile, the one listed first gets it. What is left of a prop that
+// is damaged or only partly discovered comes last, and the place where most of it stands wins.
 std::unordered_map<int, int> BattleTiles::props(const std::vector<uint32_t> &records,
                                                 Vec3<int> size) const
 {
@@ -415,46 +415,69 @@ std::unordered_map<int, int> BattleTiles::props(const std::vector<uint32_t> &rec
 			found[i] = single->second;
 	}
 	std::unordered_set<int> taken;
-	std::vector<std::pair<int, int>> members;
+	using Members = std::vector<std::pair<int, int>>;
+	// The tiles that stand where this prop has them when its tile "from" is at "start".
+	const auto standing =
+	    [&](const Whole &whole, const Whole::Tile &from, int start, bool &complete)
+	{
+		Members members;
+		complete = true;
+		for (const auto &tile : whole.tiles)
+		{
+			const auto p =
+			    Vec3<int>{start % size.x, start / size.x % size.y, start / (size.x * size.y)} +
+			    tile.origin - from.origin;
+			const int i = (p.z * size.y + p.y) * size.x + p.x;
+			const bool inside =
+			    p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < size.x && p.y < size.y && p.z < size.z;
+			const auto there = inside ? at.find(i) : at.end();
+			if (there != at.end() && tile.tags.count(*there->second) && !taken.count(i))
+				members.push_back({i, tile.piece});
+			else if (!tile.optional)
+				complete = false;
+		}
+		return members;
+	};
+	const auto claim = [&](const Members &members)
+	{
+		for (auto [i, piece] : members)
+		{
+			taken.insert(i);
+			found[i] = piece;
+		}
+	};
+	bool complete;
 	for (const auto &whole : wholes)
 	{
 		const auto &anchor = whole.tiles[whole.anchor];
 		for (const auto &tag : anchor.tags)
-		{
-			const auto starts = cells.find(tag);
-			if (starts == cells.end())
-				continue;
-			for (int start : starts->second)
-			{
-				members.clear();
-				bool complete = true;
-				for (const auto &tile : whole.tiles)
-				{
-					const auto p = Vec3<int>{start % size.x, start / size.x % size.y,
-					                         start / (size.x * size.y)} +
-					               tile.origin - anchor.origin;
-					const int i = (p.z * size.y + p.y) * size.x + p.x;
-					const bool inside = p.x >= 0 && p.y >= 0 && p.z >= 0 && p.x < size.x &&
-					                    p.y < size.y && p.z < size.z;
-					const auto there = inside ? at.find(i) : at.end();
-					if (there != at.end() && tile.tags.count(*there->second) && !taken.count(i))
-						members.push_back({i, tile.piece});
-					else if (!tile.optional)
-					{
-						complete = false;
-						break;
-					}
-				}
-				if (!complete)
-					continue;
-				for (auto [i, piece] : members)
-				{
-					taken.insert(i);
-					found[i] = piece;
-				}
-			}
-		}
+			if (const auto starts = cells.find(tag); starts != cells.end())
+				for (int start : starts->second)
+					if (const auto members = standing(whole, anchor, start, complete); complete)
+						claim(members);
 	}
+
+	struct Rest
+	{
+		const Whole *whole;
+		const Whole::Tile *from;
+		int start;
+		size_t count;
+	};
+	std::vector<Rest> rests;
+	for (const auto &whole : wholes)
+		for (const auto &tile : whole.tiles)
+			for (const auto &tag : tile.tags)
+				if (const auto starts = cells.find(tag); starts != cells.end())
+					for (int start : starts->second)
+						if (!found.count(start))
+							rests.push_back({&whole, &tile, start,
+							                 standing(whole, tile, start, complete).size()});
+	std::stable_sort(rests.begin(), rests.end(),
+	                 [](const Rest &a, const Rest &b) { return a.count > b.count; });
+	for (const auto &rest : rests)
+		if (!found.count(rest.start))
+			claim(standing(*rest.whole, *rest.from, rest.start, complete));
 	return found;
 }
 
