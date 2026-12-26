@@ -44,7 +44,8 @@ The file is one zlib stream. All values are little endian, and all data of one k
 
 The shore is 128 at the water's edge and falls by one for each 4 units into the lake. Streets
 hold the distance to the nearest edge of one, 128 at the edge and lower inside. The kinds are
-those of ruin() in wasteland.js.
+those of ruin() in wasteland.js, which paints them by `along` and `across`: see Wrecks.car() for
+trains.
 """
 
 import collections
@@ -97,6 +98,13 @@ STUMP, FALL = 690, (.42, .907)
 THRESHOLD = 1.53984375
 SEED = 9  # of tracks, roads and trains
 FALLEN_SPANS = .46
+# Railway cars: length, width and height in units, the outline of half an end, and how many make a
+# train. GO Transit's coaches are 25.9 m long and narrow toward the roof and the floor.
+COACH, BOXCAR = 0, 1
+CARS = {COACH: (43.2, 5., 8.1, ((.8, 0), (1, .22), (1, .68), (.7, 1)), (5, 12)),
+        BOXCAR: (28., 5., 7.4, ((1, 0), (1, 1)), (4, 14))}
+# A paint of the cars every 64 units of `along`: GO's green and white, then those of freight.
+PAINTS = {COACH: (0,), BOXCAR: (1, 2, 3)}
 ROAD, CONCRETE, TRACK, TRAIN, TRAM = range(6, 11)
 
 SHEETS = """48G 48H 48J 48K 49G_NORTH 49G_SOUTH 49H 49J 49K 50F 50G_NORTH_1 50G_NORTH_2 50G_NORTH_3
@@ -542,7 +550,6 @@ class Wrecks:
         self.bridges = np.concatenate(points)
         self.near = cKDTree(self.bridges[:, :2])
         self.surfaces = []
-        self.straights = []  # places on tracks where a train could stand
 
     def quad(self, corners, kind, along=((0, 0),) * 4):
         self.surfaces.append((kind, corners, along))
@@ -560,8 +567,6 @@ class Wrecks:
     def rails(self, points, name, tram):
         line = spaced(points, 24)
         half, kind = (3.2, TRAM) if tram else (4.4, TRACK)
-        if not tram:
-            self.straights += [(line, i) for i in range(2, len(line) - 3)]
 
         def bent(i):
             off = not tram and luck(i, name, 22) < FALLEN_SPANS * .3
@@ -652,26 +657,108 @@ class Wrecks:
             self.box([at[0], at[1], height - 3.6], ahead,
                      [across[0] * half * .95, across[1] * half * .95, 0], [0, 0, 1.2], CONCRETE)
 
-    def trains(self):
-        """They were on the tracks, once."""
-        used = []
-        for t in range(9000):
-            if len(used) >= 170:
-                break
-            line, i = self.straights[int(luck(t, 77) * len(self.straights)) % len(self.straights)]
-            p = line[i]
-            if (np.abs(p - MIDDLE) > HALF - 80).any() \
-                    or used and np.hypot(*(np.array(used) - p).T).min() < 48:
-                continue
-            used.append(p)
-            u = side(line, i)
-            off = (luck(t, 3) - .5) * .95
-            c, s = math.cos(off), math.sin(off)
-            f = [u[1] * c + u[0] * s, -u[0] * c + u[1] * s]
-            over = luck(t, 4) < .36
-            wide, high = (4.2, 2.5) if over else (2.5, 4.2)
-            self.box([p[0] + u[0] * off * 9, p[1] + u[1] * off * 9, 3.6 if over else 5.2],
-                     [f[0] * 20, f[1] * 20, 0], [-f[1] * wide, f[0] * wide, 0], [0, 0, high], TRAIN)
+    def car(self, kind, paint, middle, way, roll):
+        """A railway car. Its surfaces say how far along it and how high up its side they are."""
+        long, wide, high, outline, _ = CARS[kind]
+        ahead = np.array([math.cos(way), math.sin(way), 0])
+        c, s = math.cos(roll), math.sin(roll)
+        right = np.array([-ahead[1] * c, ahead[0] * c, s])
+        up = np.array([ahead[1] * s, -ahead[0] * s, c])
+        middle = np.array(middle, float)
+
+        def at(i, j, k):
+            return tuple(middle + ahead * i * long / 2 + right * j * wide / 2
+                         + up * (k - .5) * high)
+
+        ring = [(-j, k) for j, k in outline] + [(j, k) for j, k in outline[::-1]]
+        start = 64 * paint
+        for n, ((j, k), (m, q)) in enumerate(zip(ring, ring[1:])):
+            # The roof is 12 high, and the ends 14.
+            low, top = (12, 12) if n == len(outline) - 1 else (k * 10, q * 10)
+            self.quad([at(-1, j, k), at(1, j, k), at(1, m, q), at(-1, m, q)], TRAIN,
+                      ((start, low), (start + long, low), (start + long, top), (start, top)))
+        for i in (-1, 1):
+            for n in range(len(outline) - 1):
+                (j, k), (m, q) = outline[n], outline[n + 1]
+                self.quad([at(i, -j, k), at(i, j, k), at(i, m, q), at(i, -m, q)], TRAIN,
+                          ((start, 14),) * 4)
+        # Wheels, which show below a car and on one that lies on its side.
+        for truck in (-.68, .68):
+            under = middle + ahead * truck * long / 2 - up * (high / 2 + .7)
+            for face in ((right * wide * .36, ahead * 4), (ahead * 4, right * wide * .36)):
+                for sign in (-1, 1):
+                    out, along = face[0] * sign, face[1]
+                    self.quad([tuple(under + out + along * i + up * .7 * k)
+                               for i, k in ((-1, -1), (1, -1), (1, 1), (-1, 1))],
+                              TRAIN, ((start, 16),) * 4)
+
+    def trains(self, tracks, stands):
+        """The trains of the last day. `tracks` has the points of each track and whether GO Transit
+        runs on it. `stands` tells whether a ruin stands at a place."""
+        taken = collections.defaultdict(list)
+
+        def body(p, way, long):
+            d = np.array([math.cos(way), math.sin(way)])
+            return [p + d * long * i for i in (-.46, -.23, 0, .23, .46)]
+
+        def free(points):
+            for q in points:
+                if (np.abs(q - MIDDLE) > HALF - 60).any() or stands(q):
+                    return False
+                x, y = (q // 16).astype(int)
+                for i in (-1, 0, 1):
+                    for j in (-1, 0, 1):
+                        if any(np.hypot(*(q - o)) < 5.4 for o in taken[x + i, y + j]):
+                            return False
+            return True
+
+        cars = 0
+        for name, (line, go) in enumerate(tracks):
+            along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
+
+            def spot(s):
+                p = np.array([np.interp(s, along, line[:, k]) for k in (0, 1)])
+                q = np.array([np.interp(s + 6, along, line[:, k]) for k in (0, 1)])
+                o = np.array([np.interp(s - 6, along, line[:, k]) for k in (0, 1)])
+                return p, math.atan2(*(q - o)[::-1])
+
+            s, train = 20 + 300 * luck(name, 31), 0
+            while s < along[-1] - 60:
+                train += 1
+                kind = COACH if go and luck(name, train, 32) < .85 else BOXCAR
+                long, wide, high, _, (few, many) = CARS[kind]
+                count = few + int(luck(name, train, 33) * (many - few + 1))
+                # Where it broke apart, if it did.
+                wreck = luck(name, train, 34) < .55
+                torn = luck(name, train, 35) * count
+                for i in range(count):
+                    s += long / 2 + .8
+                    if s > along[-1] - long / 2:
+                        break
+                    p, way = spot(s)
+                    s += long / 2 + .8
+                    near = max(0, 1 - abs(i + .5 - torn) / 3) if wreck else 0
+                    paint = PAINTS[kind][int(luck(name, train * 64 + i, 36) * len(PAINTS[kind]))]
+                    # Cars fold up where it broke, and some fall over. The rest are on the rails.
+                    for force in (near, near * .4, 0):
+                        fold = (-1) ** i * force * (.35 + .75 * luck(name, train * 64 + i, 37))
+                        off = force * (luck(name, train * 64 + i, 38) - .5) * 14
+                        over = force > .3 and luck(name, train * 64 + i, 39) < .5
+                        at = p + np.array([-math.sin(way), math.cos(way)]) * off
+                        points = body(at, way + fold, long)
+                        if free(points):
+                            break
+                    else:
+                        continue
+                    lean = (.06 + .16 * force) * (luck(name, train * 64 + i, 40) - .5)
+                    roll = math.copysign(math.pi / 2 - .1, lean) if over else lean
+                    height = wide / 2 + .2 if over else high / 2 + (1.9 if force == 0 else 1.1)
+                    self.car(kind, paint, [*at, height], way + fold, roll)
+                    cars += 1
+                    for q in points:
+                        taken[tuple((q // 16).astype(int))].append(q)
+                s += 60 + 900 * luck(name, train, 41) ** 2
+        print(cars, "railway cars", flush=True)
 
     def mast(self):
         """The top of the CN Tower, in pieces beside it."""
@@ -686,11 +773,61 @@ class Wrecks:
             reach += half + 7
 
 
-def transport(answer, scans):
+def joined(ways):
+    """Tracks as long as they go on without a sharp turn. The map parts them at each switch."""
+    ends = collections.defaultdict(list)
+    for i, (line, _) in enumerate(ways):
+        for end in (0, -1):
+            ends[tuple(np.round(line[end], 2))].append((i, end))
+    used, found = set(), []
+    for i in sorted(range(len(ways)), key=lambda i: -len(ways[i][0])):
+        if i in used:
+            continue
+        used.add(i)
+        line, go = ways[i]
+        for _ in range(2):
+            while True:
+                ahead = line[-1] - line[-2]
+                best = None
+                for j, end in ends[tuple(np.round(line[-1], 2))]:
+                    if j in used:
+                        continue
+                    more = ways[j][0] if end == 0 else ways[j][0][::-1]
+                    step = more[1] - more[0]
+                    turn = ahead @ step / (np.hypot(*ahead) * np.hypot(*step) or 1)
+                    if turn > .96 and (best is None or turn > best[0]):
+                        best = turn, j, more
+                if best is None:
+                    break
+                used.add(best[1])
+                line, go = np.concatenate([line, best[2][1:]]), go or ways[best[1]][1]
+            line = line[::-1]
+        found.append((line, go))
+    return found
+
+
+def standing(levels):
+    """Whether a ruin stands on the ground at a place."""
+
+    def stands(p):
+        for cell, chunks in levels.items():
+            x, y = (int(v // cell) for v in p)
+            chunk = chunks.get((x // CHUNK, y // CHUNK))
+            if chunk and (chunk[0][x % CHUNK, y % CHUNK, :math.ceil(12 / cell)] == 2).any():
+                return True
+        return False
+
+    return stands
+
+
+def transport(answer, scans, levels):
     """Tracks, roads and trains, as the file has them."""
     wrecks = Wrecks(scans)
     to = from_crs(4326)
-    for name, element in enumerate(json.loads(answer.read_text())["elements"]):
+    ways = []
+    for element in json.loads(answer.read_text())["elements"]:
+        # The same damage, whatever else has changed in OpenStreetMap.
+        name = element["id"] & 0x7fffffff
         tags = element.get("tags", {})
         points = [p for p in element.get("geometry", []) if p]
         if len(points) < 2 or tags.get("tunnel", "no") != "no":
@@ -702,10 +839,14 @@ def transport(answer, scans):
         rail = tags.get("railway")
         if rail in ("rail", "disused", "abandoned", "tram", "light_rail"):
             wrecks.rails(points, name, rail in ("tram", "light_rail"))
+            if rail == "rail":
+                # GO Transit runs on all but the freight line in the north and the spurs.
+                ways.append((points, tags.get("service") != "spur"
+                             and "North Toronto" not in tags.get("name", "")))
         elif tags.get("highway") in ("motorway", "motorway_link"):
             lanes = int(re.match(r"\d+", tags.get("lanes", "1") or "1")[0])
             wrecks.road(points, name, lanes, tags.get("bridge", "no") != "no")
-    wrecks.trains()
+    wrecks.trains(joined(ways), standing(levels))
     wrecks.mast()
     corners = np.array([p for _, p, _ in wrecks.surfaces])
     corners[..., :2] -= MIDDLE
@@ -749,7 +890,7 @@ def main(sources, out):
             codes.append(code.transpose(2, 1, 0).tobytes())
             heaps.append(heap.T.tobytes())
     packed = zlib.compress(b"".join([*head, ground, *states, *codes, *heaps,
-                                     transport(answer, scans)]), 9)
+                                     transport(answer, scans, levels)]), 9)
     Path(out).write_bytes(packed)
     print(f"{len(packed) / 1e6:.2f} MB")
 
