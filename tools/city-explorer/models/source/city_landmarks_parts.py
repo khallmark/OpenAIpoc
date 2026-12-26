@@ -857,8 +857,6 @@ def broadcast(compact):
     for low, high, skins in [(32, 62, [("view", lambda x, y, z, f=w[1]: f(x, y, 124-z)) for w in faces]),
                              (62, 112, faces)]:
         m.course(-16, 0, 14, low, -16, 0, 14, high, skins)
-    if compact:
-        m.course(-16, 0, 16, 50, -16, 0, 18, 56, [159, 156, 155, 158], 154)
     for s in (-1, 1):
         def p(x, y, z):
             return x*s-16, max(-16, y*s) if compact else y*s, z
@@ -929,7 +927,8 @@ def rotunda():
     m.rings(x, y, [(0, 0), (48, 0, 86)])
     yield m
     m = Landmark("rotunda-belt")
-    m.rings(x, y, [(48, -2), (50, 0, 157), (50, 1, 154), (48, 1, 157)])
+    # Only the lowest storey is glazed. Each storey above it is a plain purple wall with a crease.
+    m.rings(x, y, [(48, 0), (54, 0, 158), (55, 2, 157), (55, 14, 159), (54, 16, 156)], 96)
     yield m
     m = Landmark("rotunda-entry")
     for k in range(4):
@@ -1025,8 +1024,8 @@ def hospital():
             m.quad(p(i, 126), p(i+1, 126), p(i+1, 138), p(i, 138), 85 if i < 3 else 26)
         x, y = turn(32, 32, k)
         cap = "view", lambda u, v, h: (96+.82*((u-x)-(v-y)), 16+.41*((u-x)+(v-y)))
-        m.course(x, y, 8, 128, x, y, 9, 142, [26, 85, 24, 146], 17)
-        m.course(x, y, 9, 142, x, y, 10, 144, 19, cap)
+        # A round head flares out on each shaft.
+        m.rings(x, y, [(8, 128), (8.5, 136, 85), (12.5, 142, 26), (12.8, 144, 19), (0, 144, cap)], 16)
     return m
 
 
