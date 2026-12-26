@@ -140,8 +140,8 @@ std::vector<Shot> plan(GameState &state)
 	for (auto &[id, type] : state.agent_equipment)
 	{
 		using Type = AEquipmentType::Type;
-		// Special attacks and what aliens grow take no room in a store.
-		if (type->store_space == 0 || type->bioStorage)
+		// Turrets take no room in a store, and no hand can hold what grows on an alien.
+		if (type->store_space == 0 || type->manufacturer == state.getAliens())
 			continue;
 		if (type->type == Type::Grenade || (type->type == Type::Weapon && type->ammo_types.empty()))
 			items.push_back({id, "", type->name});
