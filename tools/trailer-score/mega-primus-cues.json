@@ -1,0 +1,1272 @@
+{
+ "title": "Mega-Primus (OpenApoc New Year trailer)",
+ "units": "seconds from the first sample",
+ "sample_rate": 48000,
+ "duration": 151.0049,
+ "tempo_map": [
+  {
+   "time": 0.0,
+   "bar": 1,
+   "bpm": 72.0,
+   "bpm_end": 72.0,
+   "curve": "constant",
+   "time_signature": "4/4"
+  },
+  {
+   "time": 20.0,
+   "bar": 7,
+   "bpm": 72.0,
+   "bpm_end": 72.0,
+   "curve": "constant",
+   "time_signature": "4/4"
+  },
+  {
+   "time": 40.0,
+   "bar": 13,
+   "bpm": 108.0,
+   "bpm_end": 108.0,
+   "curve": "constant",
+   "time_signature": "4/4"
+  },
+  {
+   "time": 66.6667,
+   "bar": 25,
+   "bpm": 108.0,
+   "bpm_end": 144.0,
+   "curve": "linear in beats",
+   "time_signature": "4/4"
+  },
+  {
+   "time": 74.3382,
+   "bar": 29,
+   "bpm": 144.0,
+   "bpm_end": 144.0,
+   "curve": "constant",
+   "time_signature": "4/4"
+  },
+  {
+   "time": 94.3382,
+   "bar": 41,
+   "bpm": 144.0,
+   "bpm_end": 144.0,
+   "curve": "constant",
+   "time_signature": "4/4"
+  },
+  {
+   "time": 107.6715,
+   "bar": 49,
+   "bpm": 72.0,
+   "bpm_end": 72.0,
+   "curve": "constant",
+   "time_signature": "4/4"
+  },
+  {
+   "time": 114.3382,
+   "bar": 51,
+   "bpm": 144.0,
+   "bpm_end": 144.0,
+   "curve": "constant",
+   "time_signature": "4/4"
+  },
+  {
+   "time": 141.0049,
+   "bar": 67,
+   "bpm": 72.0,
+   "bpm_end": 72.0,
+   "curve": "constant",
+   "time_signature": "4/4"
+  }
+ ],
+ "sections": [
+  {
+   "name": "static",
+   "title": "Static",
+   "use": "Radio voices over the dead city",
+   "start": 0.0,
+   "end": 20.0,
+   "length": 20.0,
+   "bars": 6,
+   "bpm_start": 72.0,
+   "bpm_end": 72.0,
+   "key": "D minor"
+  },
+  {
+   "name": "reveal",
+   "title": "First reveal",
+   "use": "Mega-Primus appears; main theme",
+   "start": 20.0,
+   "end": 40.0,
+   "length": 20.0,
+   "bars": 6,
+   "bpm_start": 72.0,
+   "bpm_end": 72.0,
+   "key": "D minor"
+  },
+  {
+   "name": "fly",
+   "title": "Flyover",
+   "use": "Flyovers; second theme, a layer added every four bars",
+   "start": 40.0,
+   "end": 66.6667,
+   "length": 26.6667,
+   "bars": 12,
+   "bpm_start": 108.0,
+   "bpm_end": 108.0,
+   "key": "D minor"
+  },
+  {
+   "name": "surge",
+   "title": "Surge",
+   "use": "Accelerating run into the drop",
+   "start": 66.6667,
+   "end": 74.3382,
+   "length": 7.6715,
+   "bars": 4,
+   "bpm_start": 108.0,
+   "bpm_end": 144.0,
+   "key": "D minor"
+  },
+  {
+   "name": "city",
+   "title": "City fight",
+   "use": "Hard drop; hovercar and street combat",
+   "start": 74.3382,
+   "end": 94.3382,
+   "length": 20.0,
+   "bars": 12,
+   "bpm_start": 144.0,
+   "bpm_end": 144.0,
+   "key": "D minor"
+  },
+  {
+   "name": "battle",
+   "title": "Battle",
+   "use": "Main theme over the fight, then a dead stop",
+   "start": 94.3382,
+   "end": 107.6715,
+   "length": 13.3333,
+   "bars": 8,
+   "bpm_start": 144.0,
+   "bpm_end": 144.0,
+   "key": "D minor"
+  },
+  {
+   "name": "breath",
+   "title": "Breath",
+   "use": "Near silence; one line of radio fits",
+   "start": 107.6715,
+   "end": 114.3382,
+   "length": 6.6667,
+   "bars": 2,
+   "bpm_start": 72.0,
+   "bpm_end": 72.0,
+   "key": "D minor"
+  },
+  {
+   "name": "finale",
+   "title": "Finale",
+   "use": "Full theme a minor third higher",
+   "start": 114.3382,
+   "end": 141.0049,
+   "length": 26.6667,
+   "bars": 16,
+   "bpm_start": 144.0,
+   "bpm_end": 144.0,
+   "key": "F minor"
+  },
+  {
+   "name": "title",
+   "title": "Title",
+   "use": "Last hit and tail",
+   "start": 141.0049,
+   "end": 151.0049,
+   "length": 10.0,
+   "bars": 3,
+   "bpm_start": 72.0,
+   "bpm_end": 72.0,
+   "key": "F minor"
+  }
+ ],
+ "bars": [
+  {
+   "bar": 1,
+   "section": "static",
+   "time": 0.0,
+   "beats": [
+    0.0,
+    0.8333,
+    1.6667,
+    2.5
+   ]
+  },
+  {
+   "bar": 2,
+   "section": "static",
+   "time": 3.3333,
+   "beats": [
+    3.3333,
+    4.1667,
+    5.0,
+    5.8333
+   ]
+  },
+  {
+   "bar": 3,
+   "section": "static",
+   "time": 6.6667,
+   "beats": [
+    6.6667,
+    7.5,
+    8.3333,
+    9.1667
+   ]
+  },
+  {
+   "bar": 4,
+   "section": "static",
+   "time": 10.0,
+   "beats": [
+    10.0,
+    10.8333,
+    11.6667,
+    12.5
+   ]
+  },
+  {
+   "bar": 5,
+   "section": "static",
+   "time": 13.3333,
+   "beats": [
+    13.3333,
+    14.1667,
+    15.0,
+    15.8333
+   ]
+  },
+  {
+   "bar": 6,
+   "section": "static",
+   "time": 16.6667,
+   "beats": [
+    16.6667,
+    17.5,
+    18.3333,
+    19.1667
+   ]
+  },
+  {
+   "bar": 7,
+   "section": "reveal",
+   "time": 20.0,
+   "beats": [
+    20.0,
+    20.8333,
+    21.6667,
+    22.5
+   ]
+  },
+  {
+   "bar": 8,
+   "section": "reveal",
+   "time": 23.3333,
+   "beats": [
+    23.3333,
+    24.1667,
+    25.0,
+    25.8333
+   ]
+  },
+  {
+   "bar": 9,
+   "section": "reveal",
+   "time": 26.6667,
+   "beats": [
+    26.6667,
+    27.5,
+    28.3333,
+    29.1667
+   ]
+  },
+  {
+   "bar": 10,
+   "section": "reveal",
+   "time": 30.0,
+   "beats": [
+    30.0,
+    30.8333,
+    31.6667,
+    32.5
+   ]
+  },
+  {
+   "bar": 11,
+   "section": "reveal",
+   "time": 33.3333,
+   "beats": [
+    33.3333,
+    34.1667,
+    35.0,
+    35.8333
+   ]
+  },
+  {
+   "bar": 12,
+   "section": "reveal",
+   "time": 36.6667,
+   "beats": [
+    36.6667,
+    37.5,
+    38.3333,
+    39.1667
+   ]
+  },
+  {
+   "bar": 13,
+   "section": "fly",
+   "time": 40.0,
+   "beats": [
+    40.0,
+    40.5556,
+    41.1111,
+    41.6667
+   ]
+  },
+  {
+   "bar": 14,
+   "section": "fly",
+   "time": 42.2222,
+   "beats": [
+    42.2222,
+    42.7778,
+    43.3333,
+    43.8889
+   ]
+  },
+  {
+   "bar": 15,
+   "section": "fly",
+   "time": 44.4444,
+   "beats": [
+    44.4444,
+    45.0,
+    45.5556,
+    46.1111
+   ]
+  },
+  {
+   "bar": 16,
+   "section": "fly",
+   "time": 46.6667,
+   "beats": [
+    46.6667,
+    47.2222,
+    47.7778,
+    48.3333
+   ]
+  },
+  {
+   "bar": 17,
+   "section": "fly",
+   "time": 48.8889,
+   "beats": [
+    48.8889,
+    49.4444,
+    50.0,
+    50.5556
+   ]
+  },
+  {
+   "bar": 18,
+   "section": "fly",
+   "time": 51.1111,
+   "beats": [
+    51.1111,
+    51.6667,
+    52.2222,
+    52.7778
+   ]
+  },
+  {
+   "bar": 19,
+   "section": "fly",
+   "time": 53.3333,
+   "beats": [
+    53.3333,
+    53.8889,
+    54.4444,
+    55.0
+   ]
+  },
+  {
+   "bar": 20,
+   "section": "fly",
+   "time": 55.5556,
+   "beats": [
+    55.5556,
+    56.1111,
+    56.6667,
+    57.2222
+   ]
+  },
+  {
+   "bar": 21,
+   "section": "fly",
+   "time": 57.7778,
+   "beats": [
+    57.7778,
+    58.3333,
+    58.8889,
+    59.4444
+   ]
+  },
+  {
+   "bar": 22,
+   "section": "fly",
+   "time": 60.0,
+   "beats": [
+    60.0,
+    60.5556,
+    61.1111,
+    61.6667
+   ]
+  },
+  {
+   "bar": 23,
+   "section": "fly",
+   "time": 62.2222,
+   "beats": [
+    62.2222,
+    62.7778,
+    63.3333,
+    63.8889
+   ]
+  },
+  {
+   "bar": 24,
+   "section": "fly",
+   "time": 64.4444,
+   "beats": [
+    64.4444,
+    65.0,
+    65.5556,
+    66.1111
+   ]
+  },
+  {
+   "bar": 25,
+   "section": "surge",
+   "time": 66.6667,
+   "beats": [
+    66.6667,
+    67.2165,
+    67.7553,
+    68.2833
+   ]
+  },
+  {
+   "bar": 26,
+   "section": "surge",
+   "time": 68.8011,
+   "beats": [
+    68.8011,
+    69.3091,
+    69.8075,
+    70.2969
+   ]
+  },
+  {
+   "bar": 27,
+   "section": "surge",
+   "time": 70.7774,
+   "beats": [
+    70.7774,
+    71.2493,
+    71.7131,
+    72.169
+   ]
+  },
+  {
+   "bar": 28,
+   "section": "surge",
+   "time": 72.6172,
+   "beats": [
+    72.6172,
+    73.0579,
+    73.4916,
+    73.9182
+   ]
+  },
+  {
+   "bar": 29,
+   "section": "city",
+   "time": 74.3382,
+   "beats": [
+    74.3382,
+    74.7549,
+    75.1715,
+    75.5882
+   ]
+  },
+  {
+   "bar": 30,
+   "section": "city",
+   "time": 76.0049,
+   "beats": [
+    76.0049,
+    76.4215,
+    76.8382,
+    77.2549
+   ]
+  },
+  {
+   "bar": 31,
+   "section": "city",
+   "time": 77.6715,
+   "beats": [
+    77.6715,
+    78.0882,
+    78.5049,
+    78.9215
+   ]
+  },
+  {
+   "bar": 32,
+   "section": "city",
+   "time": 79.3382,
+   "beats": [
+    79.3382,
+    79.7549,
+    80.1715,
+    80.5882
+   ]
+  },
+  {
+   "bar": 33,
+   "section": "city",
+   "time": 81.0049,
+   "beats": [
+    81.0049,
+    81.4215,
+    81.8382,
+    82.2549
+   ]
+  },
+  {
+   "bar": 34,
+   "section": "city",
+   "time": 82.6715,
+   "beats": [
+    82.6715,
+    83.0882,
+    83.5049,
+    83.9215
+   ]
+  },
+  {
+   "bar": 35,
+   "section": "city",
+   "time": 84.3382,
+   "beats": [
+    84.3382,
+    84.7549,
+    85.1715,
+    85.5882
+   ]
+  },
+  {
+   "bar": 36,
+   "section": "city",
+   "time": 86.0049,
+   "beats": [
+    86.0049,
+    86.4215,
+    86.8382,
+    87.2549
+   ]
+  },
+  {
+   "bar": 37,
+   "section": "city",
+   "time": 87.6715,
+   "beats": [
+    87.6715,
+    88.0882,
+    88.5049,
+    88.9215
+   ]
+  },
+  {
+   "bar": 38,
+   "section": "city",
+   "time": 89.3382,
+   "beats": [
+    89.3382,
+    89.7549,
+    90.1715,
+    90.5882
+   ]
+  },
+  {
+   "bar": 39,
+   "section": "city",
+   "time": 91.0049,
+   "beats": [
+    91.0049,
+    91.4215,
+    91.8382,
+    92.2549
+   ]
+  },
+  {
+   "bar": 40,
+   "section": "city",
+   "time": 92.6715,
+   "beats": [
+    92.6715,
+    93.0882,
+    93.5049,
+    93.9215
+   ]
+  },
+  {
+   "bar": 41,
+   "section": "battle",
+   "time": 94.3382,
+   "beats": [
+    94.3382,
+    94.7549,
+    95.1715,
+    95.5882
+   ]
+  },
+  {
+   "bar": 42,
+   "section": "battle",
+   "time": 96.0049,
+   "beats": [
+    96.0049,
+    96.4215,
+    96.8382,
+    97.2549
+   ]
+  },
+  {
+   "bar": 43,
+   "section": "battle",
+   "time": 97.6715,
+   "beats": [
+    97.6715,
+    98.0882,
+    98.5049,
+    98.9215
+   ]
+  },
+  {
+   "bar": 44,
+   "section": "battle",
+   "time": 99.3382,
+   "beats": [
+    99.3382,
+    99.7549,
+    100.1715,
+    100.5882
+   ]
+  },
+  {
+   "bar": 45,
+   "section": "battle",
+   "time": 101.0049,
+   "beats": [
+    101.0049,
+    101.4215,
+    101.8382,
+    102.2549
+   ]
+  },
+  {
+   "bar": 46,
+   "section": "battle",
+   "time": 102.6715,
+   "beats": [
+    102.6715,
+    103.0882,
+    103.5049,
+    103.9215
+   ]
+  },
+  {
+   "bar": 47,
+   "section": "battle",
+   "time": 104.3382,
+   "beats": [
+    104.3382,
+    104.7549,
+    105.1715,
+    105.5882
+   ]
+  },
+  {
+   "bar": 48,
+   "section": "battle",
+   "time": 106.0049,
+   "beats": [
+    106.0049,
+    106.4215,
+    106.8382,
+    107.2549
+   ]
+  },
+  {
+   "bar": 49,
+   "section": "breath",
+   "time": 107.6715,
+   "beats": [
+    107.6715,
+    108.5049,
+    109.3382,
+    110.1715
+   ]
+  },
+  {
+   "bar": 50,
+   "section": "breath",
+   "time": 111.0049,
+   "beats": [
+    111.0049,
+    111.8382,
+    112.6715,
+    113.5049
+   ]
+  },
+  {
+   "bar": 51,
+   "section": "finale",
+   "time": 114.3382,
+   "beats": [
+    114.3382,
+    114.7549,
+    115.1715,
+    115.5882
+   ]
+  },
+  {
+   "bar": 52,
+   "section": "finale",
+   "time": 116.0049,
+   "beats": [
+    116.0049,
+    116.4215,
+    116.8382,
+    117.2549
+   ]
+  },
+  {
+   "bar": 53,
+   "section": "finale",
+   "time": 117.6715,
+   "beats": [
+    117.6715,
+    118.0882,
+    118.5049,
+    118.9215
+   ]
+  },
+  {
+   "bar": 54,
+   "section": "finale",
+   "time": 119.3382,
+   "beats": [
+    119.3382,
+    119.7549,
+    120.1715,
+    120.5882
+   ]
+  },
+  {
+   "bar": 55,
+   "section": "finale",
+   "time": 121.0049,
+   "beats": [
+    121.0049,
+    121.4215,
+    121.8382,
+    122.2549
+   ]
+  },
+  {
+   "bar": 56,
+   "section": "finale",
+   "time": 122.6715,
+   "beats": [
+    122.6715,
+    123.0882,
+    123.5049,
+    123.9215
+   ]
+  },
+  {
+   "bar": 57,
+   "section": "finale",
+   "time": 124.3382,
+   "beats": [
+    124.3382,
+    124.7549,
+    125.1715,
+    125.5882
+   ]
+  },
+  {
+   "bar": 58,
+   "section": "finale",
+   "time": 126.0049,
+   "beats": [
+    126.0049,
+    126.4215,
+    126.8382,
+    127.2549
+   ]
+  },
+  {
+   "bar": 59,
+   "section": "finale",
+   "time": 127.6715,
+   "beats": [
+    127.6715,
+    128.0882,
+    128.5049,
+    128.9215
+   ]
+  },
+  {
+   "bar": 60,
+   "section": "finale",
+   "time": 129.3382,
+   "beats": [
+    129.3382,
+    129.7549,
+    130.1715,
+    130.5882
+   ]
+  },
+  {
+   "bar": 61,
+   "section": "finale",
+   "time": 131.0049,
+   "beats": [
+    131.0049,
+    131.4215,
+    131.8382,
+    132.2549
+   ]
+  },
+  {
+   "bar": 62,
+   "section": "finale",
+   "time": 132.6715,
+   "beats": [
+    132.6715,
+    133.0882,
+    133.5049,
+    133.9215
+   ]
+  },
+  {
+   "bar": 63,
+   "section": "finale",
+   "time": 134.3382,
+   "beats": [
+    134.3382,
+    134.7549,
+    135.1715,
+    135.5882
+   ]
+  },
+  {
+   "bar": 64,
+   "section": "finale",
+   "time": 136.0049,
+   "beats": [
+    136.0049,
+    136.4215,
+    136.8382,
+    137.2549
+   ]
+  },
+  {
+   "bar": 65,
+   "section": "finale",
+   "time": 137.6715,
+   "beats": [
+    137.6715,
+    138.0882,
+    138.5049,
+    138.9215
+   ]
+  },
+  {
+   "bar": 66,
+   "section": "finale",
+   "time": 139.3382,
+   "beats": [
+    139.3382,
+    139.7549,
+    140.1715,
+    140.5882
+   ]
+  },
+  {
+   "bar": 67,
+   "section": "title",
+   "time": 141.0049,
+   "beats": [
+    141.0049,
+    141.8382,
+    142.6715,
+    143.5049
+   ]
+  },
+  {
+   "bar": 68,
+   "section": "title",
+   "time": 144.3382,
+   "beats": [
+    144.3382,
+    145.1715,
+    146.0049,
+    146.8382
+   ]
+  },
+  {
+   "bar": 69,
+   "section": "title",
+   "time": 147.6715,
+   "beats": [
+    147.6715,
+    148.5049,
+    149.3382,
+    150.1715
+   ]
+  }
+ ],
+ "hits": [
+  {
+   "time": 0.0,
+   "kind": "section",
+   "strength": 1,
+   "note": "Static begins from black"
+  },
+  {
+   "time": 3.3333,
+   "kind": "accent",
+   "strength": 0.3,
+   "note": "Lone piano note A3"
+  },
+  {
+   "time": 10.0,
+   "kind": "accent",
+   "strength": 0.3,
+   "note": "Lone piano note Bb3"
+  },
+  {
+   "time": 13.3333,
+   "kind": "accent",
+   "strength": 0.3,
+   "note": "Lone piano note D3"
+  },
+  {
+   "time": 16.6667,
+   "kind": "accent",
+   "strength": 0.3,
+   "note": "Lone piano note G#3"
+  },
+  {
+   "time": 20.0,
+   "kind": "impact",
+   "strength": 0.85,
+   "note": "FIRST REVEAL: brass, choir and boom together"
+  },
+  {
+   "time": 23.3333,
+   "kind": "accent",
+   "strength": 0.6,
+   "note": "Drum and chord change"
+  },
+  {
+   "time": 26.6667,
+   "kind": "accent",
+   "strength": 0.6,
+   "note": "Drum and chord change"
+  },
+  {
+   "time": 30.0,
+   "kind": "accent",
+   "strength": 0.6,
+   "note": "Drum and chord change"
+  },
+  {
+   "time": 40.0,
+   "kind": "section",
+   "strength": 0.6,
+   "note": "Flyover pulse starts"
+  },
+  {
+   "time": 44.4444,
+   "kind": "cut",
+   "strength": 0.4,
+   "note": "Chord change"
+  },
+  {
+   "time": 48.8889,
+   "kind": "cut",
+   "strength": 0.65,
+   "note": "New layer enters"
+  },
+  {
+   "time": 53.3333,
+   "kind": "cut",
+   "strength": 0.4,
+   "note": "Chord change"
+  },
+  {
+   "time": 57.7778,
+   "kind": "cut",
+   "strength": 0.65,
+   "note": "New layer enters"
+  },
+  {
+   "time": 62.2222,
+   "kind": "cut",
+   "strength": 0.4,
+   "note": "Chord change"
+  },
+  {
+   "time": 66.6667,
+   "kind": "cut",
+   "strength": 0.7,
+   "note": "Surge: tempo starts to climb"
+  },
+  {
+   "time": 68.8011,
+   "kind": "cut",
+   "strength": 0.58,
+   "note": "Rising chord; cut faster each bar"
+  },
+  {
+   "time": 70.7774,
+   "kind": "cut",
+   "strength": 0.66,
+   "note": "Rising chord; cut faster each bar"
+  },
+  {
+   "time": 72.6172,
+   "kind": "cut",
+   "strength": 0.74,
+   "note": "Rising chord; cut faster each bar"
+  },
+  {
+   "time": 73.9182,
+   "kind": "silence",
+   "strength": 0.8,
+   "note": "Everything stops for one beat before the drop"
+  },
+  {
+   "time": 74.3382,
+   "kind": "impact",
+   "strength": 1,
+   "note": "THE DROP: hardest cut in the film"
+  },
+  {
+   "time": 76.6299,
+   "kind": "accent",
+   "strength": 0.5,
+   "note": "Off-beat double stab, first of two"
+  },
+  {
+   "time": 77.6715,
+   "kind": "cut",
+   "strength": 0.75,
+   "note": "Brass stab on the downbeat"
+  },
+  {
+   "time": 79.9632,
+   "kind": "accent",
+   "strength": 0.5,
+   "note": "Off-beat double stab, first of two"
+  },
+  {
+   "time": 81.0049,
+   "kind": "cut",
+   "strength": 0.75,
+   "note": "Brass stab on the downbeat"
+  },
+  {
+   "time": 83.2965,
+   "kind": "accent",
+   "strength": 0.5,
+   "note": "Off-beat double stab, first of two"
+  },
+  {
+   "time": 84.3382,
+   "kind": "cut",
+   "strength": 0.75,
+   "note": "Brass stab on the downbeat"
+  },
+  {
+   "time": 86.6299,
+   "kind": "accent",
+   "strength": 0.5,
+   "note": "Off-beat double stab, first of two"
+  },
+  {
+   "time": 87.6715,
+   "kind": "cut",
+   "strength": 0.75,
+   "note": "Brass stab on the downbeat"
+  },
+  {
+   "time": 89.9632,
+   "kind": "accent",
+   "strength": 0.5,
+   "note": "Off-beat double stab, first of two"
+  },
+  {
+   "time": 91.0049,
+   "kind": "cut",
+   "strength": 0.75,
+   "note": "Brass stab on the downbeat"
+  },
+  {
+   "time": 93.2965,
+   "kind": "accent",
+   "strength": 0.5,
+   "note": "Off-beat double stab, first of two"
+  },
+  {
+   "time": 94.3382,
+   "kind": "impact",
+   "strength": 0.9,
+   "note": "Main theme returns over the fight"
+  },
+  {
+   "time": 97.6715,
+   "kind": "cut",
+   "strength": 0.8,
+   "note": "Theme chord change"
+  },
+  {
+   "time": 101.0049,
+   "kind": "cut",
+   "strength": 0.8,
+   "note": "Theme chord change"
+  },
+  {
+   "time": 104.3382,
+   "kind": "cut",
+   "strength": 0.8,
+   "note": "Theme chord change"
+  },
+  {
+   "time": 106.8382,
+   "kind": "accent",
+   "strength": 0.7,
+   "note": "Drum fill starts; fast cuts"
+  },
+  {
+   "time": 107.6715,
+   "kind": "silence",
+   "strength": 0.9,
+   "note": "Dead stop: one low hit, then near silence"
+  },
+  {
+   "time": 111.0049,
+   "kind": "accent",
+   "strength": 0.4,
+   "note": "The hanging note that turns the key; good for a face or a held frame"
+  },
+  {
+   "time": 114.3382,
+   "kind": "impact",
+   "strength": 1,
+   "note": "FINALE: widest shot; theme in the new key"
+  },
+  {
+   "time": 117.6715,
+   "kind": "cut",
+   "strength": 0.8,
+   "note": "Theme chord change"
+  },
+  {
+   "time": 121.0049,
+   "kind": "cut",
+   "strength": 0.8,
+   "note": "Theme chord change"
+  },
+  {
+   "time": 124.3382,
+   "kind": "cut",
+   "strength": 0.8,
+   "note": "Theme chord change"
+  },
+  {
+   "time": 127.6715,
+   "kind": "impact",
+   "strength": 0.95,
+   "note": "Break returns; second half of the finale"
+  },
+  {
+   "time": 131.0049,
+   "kind": "cut",
+   "strength": 0.8,
+   "note": "Theme chord change"
+  },
+  {
+   "time": 134.3382,
+   "kind": "cut",
+   "strength": 0.8,
+   "note": "Theme chord change"
+  },
+  {
+   "time": 137.6715,
+   "kind": "cut",
+   "strength": 0.8,
+   "note": "Theme chord change"
+  },
+  {
+   "time": 137.6715,
+   "kind": "accent",
+   "strength": 0.8,
+   "note": "Final roll: fastest cutting"
+  },
+  {
+   "time": 141.0049,
+   "kind": "impact",
+   "strength": 1,
+   "note": "LAST HIT: title card"
+  },
+  {
+   "time": 144.3382,
+   "kind": "accent",
+   "strength": 0.3,
+   "note": "Glass bell repeats the theme; release date or logo line"
+  },
+  {
+   "time": 147.2549,
+   "kind": "accent",
+   "strength": 0.3,
+   "note": "Last note, left unresolved"
+  }
+ ],
+ "hit_kinds": {
+  "impact": "cut or explosion exactly here",
+  "cut": "strong place for a picture cut",
+  "accent": "smaller sync point",
+  "silence": "sound stops",
+  "section": "section start"
+ },
+ "measured": {
+  "integrated_lufs": -14.0,
+  "true_peak_dbtp": -1.3,
+  "limiter_max_db": -2.39,
+  "comp_max_db": -3.83
+ }
+}
