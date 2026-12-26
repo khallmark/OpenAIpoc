@@ -638,7 +638,56 @@ static bool gardensAndGroves()
 
 // No CD required. The optional stream comes from cityparts.test.mjs, before
 // palette cladding packs its own sheets into each renderer's atlas.
-static bool fortressParts(std::istream *web = nullptr)
+// Every face of every part, as the web reads it from the same files.
+static bool everyPart(std::istream &web)
+{
+	using namespace City3D;
+	std::string name;
+	size_t count, total = 0;
+	while (web >> name >> count)
+	{
+		struct Face
+		{
+			int ink;
+			std::string picture;
+			double light;
+			std::array<std::array<double, 5>, 4> corners;
+		};
+		std::vector<Face> faces(count);
+		Pictures pictures;
+		for (auto &face : faces)
+		{
+			web >> face.ink >> face.picture >> face.light;
+			for (auto &corner : face.corners)
+				for (auto &value : corner)
+					web >> value;
+			if (face.ink < 0)
+				pictures[face.picture] = [](double u, double v) { return UV(u, v); };
+		}
+		TEST_REQUIRE(web, "Incomplete web part " + name);
+		const auto part = authored(name, pictures);
+		TEST_REQUIRE(part->quads.size() == count, "Wrong number of faces for " + name);
+		for (size_t i = 0; i < count; i++)
+		{
+			const auto &q = part->quads[i];
+			const auto &face = faces[i];
+			bool same = q.index == face.ink && std::abs(q.light - face.light) < .0001;
+			for (int k = 0; k < 4 && same; k++)
+			{
+				const auto &c = face.corners[k];
+				same = glm::distance(q.points[k], Point(c[0], c[1], c[2])) < .0001 &&
+				       (face.ink >= 0 ||
+				        (std::abs(q.uv[k].x - c[3]) < .0003 && std::abs(q.uv[k].y - c[4]) < .0003));
+			}
+			TEST_REQUIRE(same, "Web and native differ on " + name + " face " + std::to_string(i));
+		}
+		total += count;
+	}
+	TEST_REQUIRE(total, "No web parts to compare");
+	return true;
+}
+
+static bool fortressParts()
 {
 	using namespace City3D;
 	CityMesh mesh;
@@ -658,13 +707,6 @@ static bool fortressParts(std::istream *web = nullptr)
 		                 item.center == Point(48 + 32 * i, 48, 16) &&
 		                 item.model->quads.size() == raw->quads.size(),
 		             "Wrong placement for " + name);
-		if (web)
-		{
-			int tile;
-			size_t count;
-			TEST_REQUIRE((*web >> tile >> count) && tile == t && count == raw->quads.size(),
-			             "Missing or incomplete web part " + name);
-		}
 		Point low(100), high(-100);
 		int projected = 0;
 		for (size_t j = 0; j < raw->quads.size(); j++)
@@ -687,15 +729,6 @@ static bool fortressParts(std::istream *web = nullptr)
 					                 local.x <= 64 && local.y >= 0 && local.y <= 48,
 					             "Wrong facade paint for " + name);
 				}
-				if (web)
-					for (double value : {p.x, p.y, p.z, double(q.light), double(uv.x), double(uv.y),
-					                     double(q.index >= 0)})
-					{
-						double expected;
-						TEST_REQUIRE((*web >> expected) && std::abs(value - expected) <= .00025,
-						             "Web and native differ on " + name + " quad " +
-						                 std::to_string(j));
-					}
 			}
 		}
 		TEST_REQUIRE(projected && low == Point(-16, -16, 0) && high == Point(16, 16, 16),
@@ -709,7 +742,7 @@ int compareGroundExplorer(bool desktop);
 int main(int argc, char **argv)
 {
 	if (argc == 2 && std::string(argv[1]) == "--compare-parts")
-		return fortressParts(&std::cin) ? EXIT_SUCCESS : EXIT_FAILURE;
+		return everyPart(std::cin) ? EXIT_SUCCESS : EXIT_FAILURE;
 #ifdef GROUND_GLES
 	if (argc == 2 && (std::string(argv[1]) == "--render-ground" ||
 	                  std::string(argv[1]) == "--render-ground-desktop"))
@@ -739,7 +772,7 @@ int main(int argc, char **argv)
 	                     {"Towers and wings of the Space Port", portTowers},
 	                     {"Street lamps carry their light", streetLamps},
 	                     {"Gardens and groves", gardensAndGroves},
-	                     {"Fortress parts and facade paint", [] { return fortressParts(); }},
+	                     {"Fortress parts and facade paint", fortressParts},
 	                     {"Two-tile sun bed", narrowSunBed},
 	                     {"District rotunda and entrance", rotundaCourses},
 	                     {"Twin plant fin joints", plantFinJoints},

@@ -21,7 +21,7 @@ function assemble(tiles,files=models){
   (_,name)=>read(name+'.js'));
  return Function('layout','CITY_MODELS','cityParts',`
   const art=new Uint8Array(960*3185),atlasWidth=4096,atlasHeight=4096,ids=new Set(),
-   replaced=new Set(),clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),isPart=p=>layout[p]>133;
+   replaced=new Set(),clamp=(x,a,b)=>Math.min(b,Math.max(a,x)),isPart=p=>layout[p]>133,occupied=()=>true;
   ${source}
   return {instances,modules,ids,architecture,authored};`)(layout,files.map(m=>m.toString('base64')),cityParts);
 }
@@ -131,16 +131,32 @@ test('gallery strips still reach the dusk pane marker in profile order',()=>{
  assert.deepEqual(marked,[22*12,12,22*6,6,0]);
 });
 
-test('native and web agree on every fortress face and its resolved paint',
- {skip:!process.env.CITY_PARTS_TEST},()=>{
- const scene=assemble([...fortress.keys()]);
+test('every tile finds its parts, and each storey has a body',()=>{
+ // One of each tile, too far apart to join. A missing node throws.
+ const tiles=Array(9000).fill(0);
+ for(let t=1;t<960;t++)tiles[300*Math.floor(t/32)+3*(t%32)]=t;
+ const scene=assemble(tiles);
+ for(const [name,quads] of parts){
+  const t=+name.match(/^(?:office|fortress|slum)-(\d+)$/)?.[1];
+  if(!t)continue;
+  assert.ok(scene.modules.has(10101+300*Math.floor(t/32)+3*(t%32)),name+' is not placed');
+  const [x,y,z]=[0,1,2].map(axis=>{
+   const at=quads.flatMap(q=>q.corners.map(c=>c[axis]));
+   return [Math.min(...at),Math.max(...at)];
+  });
+  for(const [low,high] of [x,y])assert.ok(low>=-24&&high<=24&&high-low>=12,`${name} is ${low} to ${high} wide`);
+  assert.ok(z[0]>=0&&z[1]<=32&&z[1]-z[0]>=4,`${name} is ${z} high`);
+ }
+});
+
+test('native and web agree on every face of every part',{skip:!process.env.CITY_PARTS_TEST},()=>{
  const input=[];
- for(const t of fortress.keys()){
-  // Cladding allocates atlas sheets independently. Compare inks before cladding.
-  const v=scene.authored('fortress-'+t,{tile:(u,v)=>[8+80*(t%32)+u,8+64*(t>>5)+v]}).vertices;
-  input.push(t,v.length/48);
-  for(let j=0;j<v.length;j+=48)for(const offset of [0,8,16,40])
-   input.push(...v.slice(j+offset,j+offset+7));
+ for(const [name,quads] of parts){
+  input.push(name,quads.length);
+  for(const q of quads){
+   input.push(q.ink??-1,q.picture??'-',q.light);
+   for(let i=0;i<4;i++)input.push(...q.corners[i],...q.uv?.[i]??[0,0]);
+  }
  }
  const result=spawnSync(process.env.CITY_PARTS_TEST,['--compare-parts'],{input:input.join(' '),encoding:'utf8'});
  if(result.error)throw result.error;
