@@ -646,17 +646,15 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 			object->tint[3] = 95;
 		else if (v->stunTicksRemaining > 0)
 			object->tint[0] = object->tint[1] = 128;
-		if (v->stunTicksRemaining > 0 || v->crashed || v->falling)
-		{
-			if (!object->road && !v->crashed && object->shadow >= 0)
-			{
-				object->type = v->type.id.c_str();
-				object->mountCount = OA_SHADOW_ONLY;
-			}
-			continue;
-		}
 		object->type = v->type.id.c_str();
 		object->mountCount = -1;
+		if (v->crashed || v->falling)
+		{
+			// A wreck wears its damaged hull even if it still has health.
+			object->health = 0;
+			object->thrust = object->burner = 0;
+			continue;
+		}
 		hulls.emplace(id, objects.size() - 1);
 		if (v->owner != state.getPlayer())
 			continue;

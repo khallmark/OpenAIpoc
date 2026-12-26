@@ -111,13 +111,13 @@ extern "C"
 		float bank, pitch; // radians; positive leans left and climbs
 		float thrust;      // 0 to 1, for engines
 		float burner;      // 0 to 1, how far the full flame of a fast craft has grown
-		float health;      // 0 to 1
+		float health;      // 0 to 1; zero requests a wreck even when the craft has health left
 		float shield, hit; // what is left of the shield and how recently it was struck,
 		                   // 0 to 1; both zero when the player may not know of it
 		int32_t aiming;    // has a target to attack; zero when the player may not know
 		float shadow;      // height of the ground below, which carries the shadow and keeps
 		                   // a model from sinking in; negative for none
-		uint8_t tint[4];   // of the picture; its alpha also fades a model
+		uint8_t tint[4];   // RGBA multiplier for both sprites and models
 		OASprite sprite;   // the classic picture for this camera, for objects without a model
 		int32_t drawn;     // written by the renderer: OADrawn
 		int32_t cell;      // where a falling part of the city stood, one more than its index in

@@ -544,15 +544,20 @@ bool Fleet::muzzle(const OASceneObject &object, const OAFire &fire, const Ground
 // Put the hull and everything on its open mounts together. An item without a model or a
 // socket fails the whole craft: a hull with the wrong equipment would be a lie.
 bool Fleet::assemble(const OASceneObject &object, double scale, const Ground &ground,
-                     std::vector<Piece> &pieces, glm::vec3 &floor, const Fire &fire)
+                     std::vector<Piece> &pieces, glm::vec3 &floor, const Fire &fire,
+                     bool &shadowOnly)
 {
 	auto hull = object.type ? find(object.type) : nullptr;
-	// Few hulls have a damaged model.
-	if (hull && object.health < .5f && models.count(object.type + std::string(":damaged")))
-		if (auto damaged = find(object.type + std::string(":damaged")))
-			hull = damaged;
 	if (!hull)
 		return false;
+	if (object.health < .5f)
+	{
+		const auto damaged = object.type + std::string(":damaged");
+		if (auto wreck = models.count(damaged) ? find(damaged) : nullptr)
+			hull = wreck;
+		else if (object.health <= 0)
+			shadowOnly = true; // Keep the wreck sprite rather than showing an intact hull.
+	}
 	auto &known = levels[object.id ? object.id : ""];
 	known.first = frames;
 	// The hull is mount -1. Another model on the same mount starts afresh.
@@ -822,7 +827,7 @@ void Fleet::setLamps(const Craft &craft)
 	}
 }
 
-void Fleet::drawModel(const Piece &piece, double scale, float opacity)
+void Fleet::drawModel(const Piece &piece, double scale, const glm::vec4 &tint)
 {
 	auto &model = *piece.model;
 	auto *textures = &model.small;
@@ -862,7 +867,8 @@ void Fleet::drawModel(const Piece &piece, double scale, float opacity)
 		    glm::mat3(*place));
 		glUniformMatrix4fv(at(surface, "place"), 1, GL_FALSE, glm::value_ptr(*place));
 		glUniformMatrix3fv(at(surface, "upright"), 1, GL_FALSE, glm::value_ptr(upright));
-		glUniform4f(at(surface, "color"), part.color[0], part.color[1], part.color[2], opacity);
+		glUniform4f(at(surface, "color"), part.color[0] * tint.r, part.color[1] * tint.g,
+		            part.color[2] * tint.b, tint.a);
 		glUniform2fv(at(surface, "metalRough"), 1, part.metalRough);
 		const float bright = part.works ? working : 1;
 		glUniform3f(at(surface, "glow"), part.glow[0] * bright, part.glow[1] * bright,
@@ -1059,18 +1065,19 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 		}
 		glm::vec3 floor;
 		const auto first = pieces.size();
+		bool shadowOnly = object.mountCount == OA_SHADOW_ONLY;
 		if (!isGate(object) && !isWreckPlume(object) &&
-		    assemble(object, frame.scale, ground, pieces, floor, fire))
+		    assemble(object, frame.scale, ground, pieces, floor, fire, shadowOnly))
 		{
-			const bool shadowOnly = object.mountCount == OA_SHADOW_ONLY;
 			object.drawn = shadowOnly ? OA_DRAWN_SPRITE : OA_DRAWN_MODEL;
 			if (object.shadow < 0 && !object.road)
 				floor.z = NAN;
-			auto &craft =
-			    crafts.emplace_back(Craft{pieces.size(), floor, object.tint[3] / 255.f, {}});
+			const auto tint =
+			    glm::vec4(object.tint[0], object.tint[1], object.tint[2], object.tint[3]);
+			auto &craft = crafts.emplace_back(Craft{pieces.size(), floor, tint / 255.f, {}});
 			if (shadowOnly)
-				craft.opacity = 0;
-			else if (craft.opacity < 1)
+				craft.tint.a = 0;
+			else if (craft.tint.a < 1)
 			{
 				const auto &p = pieces[first].place[3]; // includes the height of the road
 				layers.push_back({camera.depth({p.x, p.y, p.z}), &object, crafts.size() - 1});
@@ -1099,10 +1106,10 @@ bool Fleet::draw(OASceneFrame &frame, const CityCamera &camera, const CityLight 
 	{
 		const auto &craft = crafts[index];
 		for (size_t i = index ? crafts[index - 1].end : 0; i < craft.end; i++)
-			drawModel(pieces[i], frame.scale, craft.opacity);
+			drawModel(pieces[i], frame.scale, craft.tint);
 	};
 	for (size_t i = 0; i < crafts.size(); i++)
-		if (crafts[i].opacity >= 1)
+		if (crafts[i].tint.a >= 1)
 		{
 			setLamps(crafts[i]);
 			drawCraft(i);
