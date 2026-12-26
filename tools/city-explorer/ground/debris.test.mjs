@@ -19,8 +19,9 @@ function open(id, view = 0) {
     return {set: set.id, map: views[view], atlas, vertices};
 }
 const police = open('02');
-const fights = [[1,42], [2,42], [2,7], [2,8], [3,42]].map(([level, seed]) =>
-    ({level, seed, plain: stage(police.map, {...police, level, seed})}));
+const fightsOf = place => [[1,42], [2,42], [2,7], [2,8], [3,42]].map(([level, seed]) =>
+    ({level, seed, plain: stage(place.map, {...place, level, seed})}));
+const fights = fightsOf(police);
 const all = [-Infinity, Infinity];
 
 test('a collapsing floor drops a soldier onto the police prop rim, not through it', () => {
@@ -122,10 +123,12 @@ test('pieces start inside their part and settle on something that stands', () =>
 });
 
 test('a heap grows only as the parts above it come down', () => {
+    // The original has no heaps of its own for this one.
+    const chamber = open('39');
     let waited = 0;
-    for (const {plain} of fights) {
-        const {parts} = world(police.map);
-        for (const bed of breakage(police.map, plain, police).pieces.filter(p => p.material==='bed')) {
+    for (const {plain} of fightsOf(chamber)) {
+        const {parts} = world(chamber.map);
+        for (const bed of breakage(chamber.map, plain, chamber).pieces.filter(p => p.material==='bed')) {
             const {x, y} = parts[bed.part], floor = bed.legs[0].from[2];
             const falls = plain.removals.filter(({part: i}) => parts[i].x===x && parts[i].y===y && parts[i].z*20+20 > floor);
             const height = t => Math.abs(loose([bed], t, all)[0]?.axes[2][2] ?? 0);
