@@ -87,7 +87,8 @@ void Builder::landmark(Model &m, const Rows &rows, int type)
 			m = *authored("large-hangar", {{"view", composite(rows, 4)}});
 			break;
 		case 350:
-			m = *authored("terminal", {{"view", composite(rows, 4)}});
+			m = *authored(rows[0].size() == 8 ? "terminal-short" : "terminal",
+			              {{"view", composite(rows, 4)}});
 			break;
 		case 639:
 		case 654:

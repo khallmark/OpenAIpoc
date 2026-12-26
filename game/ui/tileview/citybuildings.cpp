@@ -121,7 +121,9 @@ void Builder::buildings()
 		if (t == 359 && at(2) == 287 && at(10101) == 281)
 			rebuild(281, p, 3, 2, 2, 280, 287);
 		if (t == 340 && at(3) == 343 && at(-19997) == 353)
-			rebuild(350, p - 20000, 4, 3, 3, 340, 357);
+			// Two halls can stand one behind the other. The apron of the rear one ends at the
+			// front one.
+			rebuild(350, p - 20000, 4, at(200) == 340 ? 2 : 3, 3, 340, 357);
 		if (t == 612 && at(-10000) == 614)
 		{
 			int rear = at(-10100) == 615;

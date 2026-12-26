@@ -23,7 +23,7 @@ function whiteHall(rows){return authored('white-hall-'+rows.length)}
 function smallHangar(rows){return authored('small-hangar',{view:composite(rows,3)})}
 function largeHangar(rows){return authored('large-hangar',{view:composite(rows,4)})}
 function steppedHall(rows){return authored('stepped-hall',{view:composite(rows,3)})}
-function terminal(rows){return authored('terminal',{view:composite(rows,4)})}
+function terminal(rows){return authored(rows[0].length===8?'terminal-short':'terminal',{view:composite(rows,4)})}
 function broadcast(rows){
  const compact=rows[0].length===4;
  const view=composite(rows.map(row=>{

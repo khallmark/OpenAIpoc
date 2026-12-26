@@ -67,7 +67,8 @@ for(let p=10000;p<layout.length;p++){
  if(t===364&&layout[p+2]===313&&layout[p+20001]===301&&layout[p+20201]===299)rebuild(p,3,3,3,smallHangar,v=>debris(v)||v>=299&&v<=313);
  if(t===365&&layout[p+3]===823&&layout[p+30000]===782&&layout[p+40203]===793)rebuild(p,4,4,5,largeHangar,v=>debris(v)||v>=782&&v<=823);
  if(t===359&&layout[p+2]===287&&layout[p+10101]===281)rebuild(p,3,2,2,steppedHall,v=>debris(v)||v>=280&&v<=287);
- if(t===340&&layout[p+3]===343&&layout[p-19997]===353)rebuild(p-20000,4,3,3,terminal,v=>v>=340&&v<=357);
+ // Two halls can stand one behind the other. The apron of the rear one ends at the front one.
+ if(t===340&&layout[p+3]===343&&layout[p-19997]===353)rebuild(p-20000,4,layout[p+200]===340?2:3,3,terminal,v=>v>=340&&v<=357);
  if(t===612&&layout[p-10000]===614){
   const rear=layout[p-10100]===615?1:0;
   rebuild(p-80000-100*rear,2,2+rear,9,broadcast,v=>debris(v)||v>=612&&v<=631);

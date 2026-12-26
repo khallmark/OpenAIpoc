@@ -102,8 +102,15 @@ class Landmark(Part):
 def landing(t):
     m = Landmark(f"landing-{t}")
     if t == 142:
-        m.span(-16, 16, [(-16, 0), (-16, 13), (16, 13), (16, 0)], [74, 140, 73], 75)
-        m.span(-7, 7, [(-16, 0), (-16, 15), (16, 15), (16, 0)], [10, 8, 10], 10)
+        # One tooth of a brick hall's saw roof: a blue pane that slopes from the ridge,
+        # with a strip of glass down each end.
+        m.course(0, 0, 16, 0, 0, 0, 16, 16, [73, 75, 75, 73], 178)
+        for y in (-16, 16):
+            m.quad((-1, y, 16), (16, y, 16), (-1, y, 23), (-1, y, 16), 10)
+            m.quad((-3, y*1.01, 1), (2, y*1.01, 1), (2, y*1.01, 22), (-3, y*1.01, 23), 8)
+        m.quad((-1, -16, 23), (-1, 16, 23), (16, 16, 16), (16, -16, 16), 11)
+        m.quad((-1, -16, 16), (-1, 16, 16), (-1, 16, 23), (-1, -16, 23), 9)
+        m.quad((-1.6, -16, 23), (-1.6, 16, 23), (0, 16, 23.4), (0, -16, 23.4), 8)
     elif t == 159:
         for z in (0, 8):
             m.course(0, 0, 14, z, 0, 0, 16, z + 5, [27, 229, 105, 108])
@@ -765,28 +772,79 @@ def podium():
             yield m
 
 
-def terminal():
-    m = Landmark("terminal")
-    for s in (-1, 1):
-        def p(x, y, z):
-            return s*x, s*y-32, z
+def terminal(short):
+    # A teal hall with six red masts behind three yellow ducts. Where a second hall
+    # stands right in front, the apron ends at the ducts.
+    m = Landmark("terminal-short" if short else "terminal")
+    # Middle of the hall. The picture has it at the same place in both lots.
+    Y, u, v = -16.5 if short else -32.5, 144, 104
 
-        paint = facade(144, 104) if s > 0 else facade(208, 72, -1)
-        m.quad(p(-50, 13, 0), p(50, 13, 0), p(50, 13, 33), p(-50, 13, 33), paint)
-        m.quad(p(50, -13, 0), p(50, 13, 0), p(50, 13, 33), p(50, -13, 33), paint)
-        m.quad(p(-50, 0, 33), p(50, 0, 33), p(50, 13, 33), p(-50, 13, 33), paint)
-        for x in (-28, 28):
-            m.course(x, -32+s*13, 2, 0, x, -32+s*13, 1, 42, [39, 38, 35, 38], 33)
-    m.course(0, -32, 10, 33, 0, -32, 8, 36, 108, 105)
-    m.course(0, -32, 1, 36, 0, -32, 1, 44, 38)
-    m.course(0, -32, 2, 42, 0, -32, 5, 46, 21)
-    m.course(0, -32, 5, 46, 0, -32, 2, 50, [19, 25, 17, 20], 16)
+    def bay(a, b, light=1):
+        """A wall from a to b. Only the short front of a wing is clear of ducts in the picture."""
+        n = ceil(hypot(b[0]-a[0], b[1]-a[1])/17)
+        for i in range(n):
+            (x, y), (X, Z) = [tuple(p+(q-p)*k/n for p, q in zip(a, b)) for k in (i, i+1)]
+            m.quad((x, y, 0), (X, Z, 0), (X, Z, 9), (x, y, 9), 147, light)
+            paint = "view", lambda px, py, h, x=x, y=y, X=X, Z=Z: (
+                u+60.5+16.5*hypot(px-x, py-y)/hypot(X-x, Z-y), v-6+8.25*hypot(px-x, py-y)/hypot(X-x, Z-y)-(h-9))
+            m.quad((x, y, 9), (X, Z, 9), (X, Z, 35), (x, y, 35), paint, light)
+
+    roof = 106
+    for s in (-1, 1):
+        def p(x, y):
+            return s*x, Y+s*y
+
+        bay(p(-30, 16.5), p(30, 16.5), 1 if s > 0 else .86)
+        for t in (-1, 1):
+            bay(p(30, 16.5*t), p(30, 4.5*t), .83 if s > 0 else .78)
+            bay(p(31*t, 4.5), p(50*t, 4.5), 1 if s > 0 else .86)
+        bay(p(50, -4.5), p(50, 4.5), .83 if s > 0 else .78)
+        for x, X, d in [(-30, 30, 16.5), (30, 50, 4.5)]:
+            m.quad((*p(x, 0), 36), (*p(X, 0), 36), (*p(X, d), 35), (*p(x, d), 35), roof)
+            if x > 0:
+                m.quad((*p(x, 0), 36), (*p(X, 0), 36), (*p(X, -d), 35), (*p(x, -d), 35), roof)
+        for x, y in [(30, 16.5), (-30, 16.5), (50.5, 0)]:
+            x, y = p(x, y)
+            m.course(x, y, 1.7, 0, x, y, 1.7, 44, [183, 39, 37, 39])
+            m.course(x, y, 1.7, 44, x, y, .6, 50, [183, 39, 37, 39], 36)
+        # A silver tank lies in front of each wing, along the hall.
+        for i in range(16):
+            (a, h), (b, k) = [(6*cos(j*pi/8), 6+6*sin(j*pi/8)) for j in (i, i+1)]
+            y = Y+10.5
+            m.quad((s*33, y+a, h), (s*54, y+a, h), (s*54, y+b, k), (s*33, y+b, k),
+                   [21, 19, 16, 17, 18, 21, 23, 25, 26, 27, 27, 27, 27, 26, 25, 23][i])
+            for x in (33, 54):
+                m.quad((s*x, y, 6), (s*x, y+a, h), (s*x, y+b, k), (s*x, y, 6), 23)
+    # The raised deck with its blue edge, under the tank in its red cage.
+    ring = [(-24, 4), (-18, 10), (18, 10), (24, 4), (24, -4), (18, -10), (-18, -10), (-24, -4)]
+    for (a, b), (c, d) in pairwise(ring + ring[:1]):
+        light = .92 + .08*(b+d)/20
+        m.quad((a, Y+b, 35), (c, Y+d, 35), (c*.95, Y+d*.95, 38), (a*.95, Y+b*.95, 38), 229, light)
+        m.quad((a*.95, Y+b*.95, 38), (c*.95, Y+d*.95, 38), (c*.6, Y+d*.6, 43), (a*.6, Y+b*.6, 43), roof, light)
+        m.quad((0, Y, 43), (a*.6, Y+b*.6, 43), (c*.6, Y+d*.6, 43), (0, Y, 43), roof)
+    for z in (43, 53):
+        m.rings(0, Y, [(5.6, z), (5.6, z+.8, 183), (4.8, z+.8, 36), (4.8, z, 39)], 16)
+    for k in range(4):
+        x, y = turn(5.2, 0, k)
+        m.course(x, Y+y, .4, 43, x, Y+y, .4, 57, [183, 39, 37, 39], 36)
+    m.rings(0, Y, [(1.2, 43), (1.2, 53, 244)], 8)
+    ball = [(5.3*cos(i*pi/12), 58+5.3*sin(i*pi/12)) for i in range(-6, 7)]
+    m.rings(0, Y, ball[:1]+[(max(r, 0), z, c) for (r, z), c in zip(
+        ball[1:], (26, 25, 24, 23, 22, 21, 20, 19, 18, 17, 16, 16), strict=True)], 24)
+    # Round ducts, from the apron up to the wall.
     for x in (-14, 0, 14):
-        m.course(x, 3, 2, 9, x, -19, 1, 24, [74, 72, 68, 66], 68)
-    for y, Y, z, Z in [(-19, 8, 9, 9), (8, 14, 9, 4), (14, 44, 4, 1)]:
-        m.quad((-30, y, z), (30, y, z), (30, Y, Z), (-30, Y, Z), facade(144, 104))
+        for i, color in enumerate((68, 67, 66, 66, 67, 68, 71, 73, 75, 75, 73, 71)):
+            (a, h), (b, k) = [(2.3*cos(j*pi/6), 2.3*sin(j*pi/6)) for j in (i, i+1)]
+            low, high = [((x+q, Y+36-r*.6, 9+r*.8), (x+q, Y+16-r*.6, 24+r*.8)) for q, r in ((a, h), (b, k))]
+            m.quad(low[0], low[1], high[1], high[0], color)
+            m.quad((x, Y+36, 9), low[0], low[1], (x, Y+36, 9), 75)
+    apron = [(-16.5, 8, 9, 9), (8, 14, 9, 4), (14, 44, 4, 1)]
+    if short:
+        apron = [(-.5, 28, 9, 9), (28, 31.5, 9, 0)]
+    for y, Z, z, h in apron:
+        m.quad((-30, y, z), (30, y, z), (30, Z, h), (-30, Z, h), 21 if short else facade(u, v))
         for x in (-30, 30):
-            m.quad((x, y, 0), (x, Y, 0), (x, Y, Z), (x, y, z), 24)
+            m.quad((x, y, 0), (x, Z, 0), (x, Z, h), (x, y, z), 24)
     return m
 
 
@@ -1197,7 +1255,8 @@ def parts():
     yield house(True)
     yield gold_spire()
     yield from podium()
-    yield terminal()
+    yield terminal(False)
+    yield terminal(True)
     yield arboretum()
     yield red_bays()
     yield plant_wing(1)
