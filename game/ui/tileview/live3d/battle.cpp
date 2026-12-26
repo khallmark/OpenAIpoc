@@ -142,8 +142,9 @@ GroundFx effects(const OABattleFrame &frame, const GroundCamera &camera)
 // now in the exact pose used for this frame, including the support hand and uneven footing.
 void shots(const OABattleFrame &frame, const GroundCamera &camera, GroundFx &fx)
 {
+	// One storey above the view too, see battleplugin.cpp.
 	auto shown = [&](float z)
-	{ return z < camera.level * 20 && (!camera.solo || z >= (camera.level - 1) * 20); };
+	{ return z < (camera.level + 1) * 20 && (!camera.solo || z >= (camera.level - 1) * 20); };
 	for (int i = 0; i < frame.shotCount; i++)
 	{
 		const auto &s = frame.shots[i];
