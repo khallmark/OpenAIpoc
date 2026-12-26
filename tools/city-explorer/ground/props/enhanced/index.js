@@ -163,6 +163,13 @@ import wallDoors from './group-wall-doors.js';
 import wallPosters from './group-wall-posters.js';
 import wallBoards from './group-wall-boards.js';
 import wallPictures from './group-wall-pictures.js';
+import postsAndColumns from './group-posts-and-columns.js';
+import fittings from './group-fittings.js';
+import fleshVaults from './group-flesh-vaults.js';
+import fleshRounds from './group-flesh-rounds.js';
+import hullTatters from './group-hull-tatters.js';
+import stairsAndSlopes from './group-stairs-and-slopes.js';
+import alienGrowths from './group-alien-growths.js';
 
 // Objects with no vanilla shape, one file per family. `runs` ties them to the
 // atlas like `packed` in props.js: the first index, then the tags that follow it.
@@ -188,7 +195,8 @@ export const families={
     basaltBlocks, alienBlocks, structuralColumns, officeColumns, alienBlock,
     baseFittings, alienFlesh, wallBraces, hydroCrops, baseWallPanels, alienWebs,
     ufoHulls, wallWarningLights, wallPlaques, wallLitSigns, wallScoreboard,
-    wallReliefs, wallDoors, wallPosters, wallBoards, wallPictures, wallEnergyBars
+    wallReliefs, wallDoors, wallPosters, wallBoards, wallPictures, wallEnergyBars,
+    postsAndColumns, fittings, fleshVaults, fleshRounds, hullTatters, stairsAndSlopes, alienGrowths
 };
 export const groups=Object.values(families);
 

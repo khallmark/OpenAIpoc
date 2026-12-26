@@ -156,7 +156,7 @@ test('a part of a larger model may rise over its storey', async () => {
 
 test('railings, fan shafts and ramps are drawn by their models alone in the reduced maps', async () => {
     // For each building: railings, tiles of a fan storey, tiles of a lid and halves of a ramp.
-    for (const [set,...expected] of [['02',611,0,0,0],['08',432,0,0,0],['12',0,0,0,240],['32',821,2199,524,0]]) {
+    for (const [set,...expected] of [['02',932,0,0,0],['08',536,0,0,0],['12',0,0,0,240],['32',2076,2199,524,0]]) {
         const read=raw=>decode(raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength));
         const raw=gunzipSync(readFileSync(new URL(`../scenes/ground-${set}.bin`,import.meta.url)));
         // The site publishes the maps with their slopes repaired.
