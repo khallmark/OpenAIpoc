@@ -126,7 +126,7 @@ static void writeModels(const std::filesystem::path &directory)
 	    << "model LEVELS" << mesh << part << "part 1 .1 0 6 0 0 1 0 0 1 0 0 0 0 0\n";
 	for (auto shape : {"flame", "flash", "shield"})
 		out << "model effect:" << shape << " 152 4 128 6 280 0\n";
-	out << "\n";
+	out << "people 280\n\n";
 	for (int i = 0; i < 4; i++)
 	{
 		const float vertex[] = {i & 1 ? 8.f : -8.f, 4, i & 2 ? 8.f : -8.f, 0, 1, 0, 0, 0};
@@ -141,6 +141,30 @@ static void writeModels(const std::filesystem::path &directory)
 		            vertex[] = {u * 2 - 1, 0, v * 2 - 1, 0, 1, 0, u, v};
 		out.write(reinterpret_cast<const char *>(vertex), sizeof(vertex));
 	}
+
+	// A small red plate on one bone, four units above its feet. Walk moves it forward
+	// fourteen units in two seconds. Slam and death lower it to the ground.
+	const std::string walker =
+	    R"({"format":2,"names":["root"],"clips":{},"models":{"overspawn":{)"
+	    R"("kind":"alien","rig":"own","art":"","hands":1,"covers":["VEHICLETYPE_OVERSPAWN"],)"
+	    R"("nodes":[[0,-1,0,0,0,0,0,0,1,1,1,1]],"skins":[[[0],280]],)"
+	    R"("vertices":[0,4],"indices":[256,6],"pictures":[280,0],"errors":[],)"
+	    R"("parts":[["body",0,0,0,0,6,0,1,0,0,0,1,0,0,0,1]],)"
+	    R"("clips":{"idle":[2,[]],"walk":[2,[[0,0,2,344,352,0]]],)"
+	    R"("slam":[2,[[0,0,2,344,376,0]]],"dead":[0,[[0,0,1,344,388,0]]]}}}})";
+	const uint32_t length = uint32_t(walker.size());
+	out.write(reinterpret_cast<const char *>(&length), sizeof(length));
+	out << walker;
+	for (int i = 0; i < 4; i++)
+	{
+		const float vertex[] = {
+		    i & 1 ? 3.f : -3.f, 4, i & 2 ? 3.f : -3.f, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0};
+		out.write(reinterpret_cast<const char *>(vertex), sizeof(vertex));
+	}
+	out.write(reinterpret_cast<const char *>(indices), sizeof(indices));
+	const float bones[] = {1, 0, 0, 0, 0, 1, 0, 0, 0,  0, 1, 0, 0, 0,  0,
+	                       1, 0, 2, 0, 0, 0, 0, 0, 14, 0, 0, 0, 0, -3, 0};
+	out.write(reinterpret_cast<const char *>(bones), sizeof(bones));
 }
 
 static bool checkScene(const char *path)
@@ -148,11 +172,12 @@ static bool checkScene(const char *path)
 	std::unique_ptr<void, decltype(&SDL_UnloadObject)> library(SDL_LoadObject(path),
 	                                                           SDL_UnloadObject);
 	TEST_REQUIRE(library, "Could not load the 3D module: {0}", SDL_GetError());
-	auto entry = reinterpret_cast<decltype(&openapoc_tile_renderer_v4)>(
-	    SDL_LoadFunction(library.get(), "openapoc_tile_renderer_v4"));
-	TEST_REQUIRE(entry && !SDL_LoadFunction(library.get(), "openapoc_tile_renderer_v3") &&
+	auto entry = reinterpret_cast<decltype(&openapoc_tile_renderer_v5)>(
+	    SDL_LoadFunction(library.get(), "openapoc_tile_renderer_v5"));
+	TEST_REQUIRE(entry && !SDL_LoadFunction(library.get(), "openapoc_tile_renderer_v4") &&
+	                 !SDL_LoadFunction(library.get(), "openapoc_tile_renderer_v3") &&
 	                 !SDL_LoadFunction(library.get(), "openapoc_tile_renderer_v2"),
-	             "The live city must expose ABI v4 only");
+	             "The live city must expose ABI v5 only");
 	auto api = entry();
 	TEST_REQUIRE(api && api->frameSize == sizeof(OASceneFrame) &&
 	                 api->objectSize == sizeof(OASceneObject) && api->strike,
@@ -222,6 +247,61 @@ static bool checkScene(const char *path)
 		             "Expected the red model above its position: {0} {1} {2}", red[0], red[1],
 		             red[2]);
 		const int noon = sum(20, 60);
+		{
+			OAWalker walker{};
+			auto actor = object;
+			actor.sprite.y += 24;
+			walker.shadow = walker.lower = actor.sprite;
+			walker.lower.x -= 5;
+			walker.shadow.x += 5;
+			actor.walker = &walker;
+			actor.type = "VEHICLETYPE_OVERSPAWN";
+			actor.position[2] += 24; // middle of a three-storey walker
+			actor.mountCount = -1;
+			actor.road = 1;
+			frame.objects = &actor;
+			auto model = [&](int x, int y)
+			{
+				return api->scene(view.get(), &frame, &image) && actor.drawn == OA_DRAWN_MODEL &&
+				       at(x, y)[0] > 2 * at(x, y)[1];
+			};
+			const auto greenAt = [&](int x) { return at(x, 60)[1] > 2 * at(x, 60)[0]; };
+			TEST_REQUIRE(model(80, 45) && !greenAt(66) && !greenAt(80) && !greenAt(94),
+			             "The idle walker must replace all three sprite layers on the road");
+			const int unshaded = sum(105, 46);
+			walker.action = OA_WALKER_WALK;
+			walker.phase = .5f;
+			TEST_REQUIRE(model(100, 35) && sum(105, 46) < unshaded * .8,
+			             "Half a stride north must move the bone and its shadow");
+			const auto revision = image.revision;
+			frame.seconds += 1;
+			TEST_REQUIRE(model(100, 35) && image.revision == revision,
+			             "The clock must not advance a held stride");
+			walker.phase = 0;
+			TEST_REQUIRE(model(80, 45), "Changing the walk phase alone must repaint the city");
+			walker.phase = .5f;
+			actor.facing = std::acos(0.f);
+			TEST_REQUIRE(model(100, 55), "The stride must turn east with the walker");
+			const int bright = at(100, 55)[0];
+			actor.tint[0] = 128;
+			actor.health = .25f;
+			TEST_REQUIRE(model(100, 55) && at(100, 55)[0] < bright,
+			             "A damaged walker must keep its model and stun tint");
+			actor.tint[0] = 255;
+			walker.action = OA_WALKER_SLAM;
+			TEST_REQUIRE(model(80, 50), "The slam follows the attack phase");
+			actor.health = 0;
+			TEST_REQUIRE(model(80, 55), "A wreck must use the dead pose");
+			actor.type = "MISSING_WALKER";
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image) && actor.drawn == OA_DRAWN_SPRITE &&
+			                 greenAt(66) && greenAt(80) && greenAt(94),
+			             "A missing walker must use all three sprite layers");
+			frame.objects = &object;
+			frame.seconds = 0;
+			TEST_REQUIRE(api->scene(view.get(), &frame, &image) &&
+			                 at(80, 46)[0] > 2 * at(80, 46)[1],
+			             "Skinning must not affect the next rigid hull");
+		}
 		// Force a failed renderbuffer allocation without requesting a large pixel buffer.
 		auto wide = frame;
 		wide.city.width = 1 << 18;

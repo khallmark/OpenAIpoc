@@ -15,6 +15,7 @@ joins them at the sockets named by the game's layout slot.
 The header is text, one record per line, and ends at a blank line. Offsets are
 in bytes from there. All binary data is little endian:
 
+  people OFFSET              embedded format-2 pack of skinned City models (bake_battle_models)
   model KEY VERTEX_OFFSET COUNT INDEX_OFFSET COUNT TEXTURE_OFFSET SIZE
   part LEVEL ERROR FIRST COUNT TEXTURED R G B METAL ROUGH GLOW_R GLOW_G GLOW_B WORKS MOVE
   move fan|flame|recoil|rotor ROOT RADIUS and a column-major 4x4 matrix
@@ -362,6 +363,19 @@ def main() -> int:
 
     for path in sorted(args.library.glob("*.glb")):
         glb = Glb(path)
+        if glb.info["id"] == "overspawn":
+            # This city-sized alien uses a character rig. Give it the game's vehicle key
+            # instead of the model gallery's CITY_OVERSPAWN.
+            from bake_battle_models import Pack, model
+
+            pack = Pack()
+            creature = model(pack, glb, 1, ["VEHICLETYPE_OVERSPAWN"])
+            text = json.dumps(dict(format=2, names=list(pack.names), clips={}, models={"overspawn": creature}),
+                              separators=(",", ":")).encode()
+            header.append(f"people {store(struct.pack('<I', len(text)) + text + pack.blob)}")
+            count += 1
+            print(f"{path.stem:32} {len(creature['clips'])} clips")
+            continue
         # Battle models have other units.
         if glb.info["kind"] not in ("craft", "ufo", "pod"):
             continue

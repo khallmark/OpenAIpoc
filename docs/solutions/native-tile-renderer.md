@@ -192,7 +192,7 @@ solid again.
 The city is not rebuilt while a part falls or is about to, however long the game is paused.
 Ground vehicles stand on the drawn road, which is smoother than the game's blocks.
 
-The module exports `openapoc_tile_renderer_v4`. The host rejects a module whose
+The module exports `openapoc_tile_renderer_v5`. The host rejects a module whose
 structure sizes differ, so build both from the same checkout.
 
 Through the [harness](../../tools/oa_harness.py), `gs view3d` reports whether the

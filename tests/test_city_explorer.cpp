@@ -1,3 +1,4 @@
+#include "game/state/city/vehicle.h"
 #include "game/ui/tileview/cityfade.h"
 #include "game/ui/tileview/cityinput.h"
 #include "game/ui/tileview/citymesh.h"
@@ -12,6 +13,7 @@
 #include "game/ui/tileview/groundgl.h"
 #endif
 #include "game/ui/tileview/groundlighting.h"
+#include "game/ui/tileview/tileplugin.h"
 #include "tests/test_helpers.h"
 #include <algorithm>
 #include <chrono>
@@ -26,6 +28,30 @@
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
+
+static bool overspawnPose()
+{
+	Vehicle v;
+	auto &mission = v.missions.emplace_back();
+	mission.type = VehicleMission::MissionType::Rampage;
+	v.animationDelay = 145;
+	TEST_REQUIRE(TilePlugin::walkerPose(v).action == OA_WALKER_IDLE,
+	             "Waiting for a path must leave the Overspawn standing");
+	mission.currentPlannedPath.push_back({1, 2, 3});
+	for (int tick : {0, 29, 145, 289, 290, 319})
+	{
+		v.animationDelay = tick;
+		const auto pose = TilePlugin::walkerPose(v);
+		TEST_REQUIRE(pose.action == OA_WALKER_WALK &&
+		                 std::abs(pose.phase * 10 - tick % 290 / 29.f) < .0001f,
+		             "Stride out of step with the sprite at tick {0}", tick);
+	}
+	mission.timeToSnooze = VehicleMission::RAMPAGE_TICKS_PER_TILE / 2;
+	const auto hit = TilePlugin::walkerPose(v);
+	TEST_REQUIRE(hit.action == OA_WALKER_SLAM && hit.phase == .5f,
+	             "Breaking an obstacle must interrupt the stride");
+	return true;
+}
 
 #ifdef TEST_GROUND_LIGHTING
 static bool floodlightLens()
@@ -929,6 +955,7 @@ int main(int argc, char **argv)
 	if (config().parseOptions(argc, argv))
 		return EXIT_FAILURE;
 	return runTestSuite({{"Orbit and zoom", cameraProjection},
+	                     {"Overspawn animation", overspawnPose},
 	                     {"Blasts on a falling craft", fallingCraftBlasts},
 #ifdef TEST_GROUND_LIGHTING
 	                     {"Floodlight lens", floodlightLens},
