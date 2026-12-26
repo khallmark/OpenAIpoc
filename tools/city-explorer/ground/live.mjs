@@ -4,7 +4,7 @@
 import {readFileSync, writeFileSync} from 'node:fs';
 import {loadModels, modelOf} from './library.js';
 import {prepare} from './model.js';
-import {bindings, fittedModel, fixtures, inks, modelsOf, objects, propModels, wholes} from './props.js';
+import {bindings, fences, fittedModel, fixtures, inks, modelsOf, objects, propModels, wholes} from './props.js';
 import {tilesetStamp} from './stamps.mjs';
 import {surfaceMap, surfaces} from './surfaces.js';
 
@@ -60,7 +60,7 @@ function drawn(size, placed) {
 // missing, its tags and what it draws.
 const whole = [];
 for (const object of objects) {
-    if (object.family.wall) continue;
+    if (object.family.wall || object.family.fence) continue;
     const here = object.tiles.map(t => t.tags.filter(tag => cells.has(tag)));
     if (object.tiles.some((t, i) => !t.optional && !here[i].length)) continue;
     const used = object.tiles.map((_, i) => i).filter(i => here[i].length);
@@ -79,6 +79,16 @@ for (const [cell, tag] of list) {
         hung.push([tag, ...mesh]);
     } else if (fittedModel(tag)) single.push([tag, ...drawn([1, 1, 1], [[0, 0, 0, cell << 3 | 3]]).meshes[0]]);
     else if (!objects.some(o => o.tiles.some(t => t.tags.includes(tag)))) old.push(tag);
+}
+// A railing's model is the shape of its wall, so the game draws it like any other wall, also while
+// it falls. That leaves no room for simpler levels. A part that only stands in for others may show
+// a railing that this tileset doesn't list. It keeps its painted shape.
+for (const part of parts) {
+    const [, , , , , tag] = part, cell = cells.get(tag);
+    if (!fences.has(tag) || cell === undefined) continue;
+    const [[[start, count]]] = drawn([1, 1, 1], [[0, 0, 0, cell << 3 | 1]]).meshes[0];
+    if (!count) throw Error(`${pack.id}: no mesh for the railing ${tag}`);
+    part[2] = meshes.push([start, count, 0, 0, -1, -1, -1, -1, -1, '']) - 1;
 }
 // A battle also shows damaged parts, which the list that the web viewer uses leaves out.
 const {numbers = [], panes = [], speckled = []} = surfaceMap({set: pack, atlas},

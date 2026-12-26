@@ -5,7 +5,7 @@ import {isDeepStrictEqual} from 'node:util';
 import {gunzipSync} from 'node:zlib';
 import {prepare, scene} from './model.js';
 import {chairPose, chairRuns, placeChair} from './chairs.js';
-import {allModels, bindings, bodyOf, copyOf, families, fittedModel, fixtures, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
+import {allModels, bindings, bodyOf, copyOf, families, fences, fittedModel, fixtures, inks, objects, piecesOf, propModels, shapeOf, styles, wholes} from './props.js';
 import {groups, kinds} from './props/enhanced/index.js';
 import {place} from './shapes.js';
 import {loadModels} from './library.js';
@@ -243,6 +243,11 @@ for (const {id, count} of sets) {
             assert.deepEqual(hung,[...Array(map.instances.length/4).keys()].filter(s=>(map.instances[4*s+3]&3)!==3 && fixtures.has(tagAt(s))),`${id} ${key}: fixtures`);
             const kept=new Set(slotsOf(shown.batches.filter(b=>!b.fixture && b.start*8<vertices.length)));
             assert(hung.every(s=>kept.has(s)),`${id} ${key}: a fixture took the place of its wall`);
+            // A railing is drawn once, by its model alone.
+            const railed=slotsOf(shown.batches).filter(s=>map.instances[4*s+3]&3 && (map.instances[4*s+3]&3)!==3 && fences.has(tagAt(s)));
+            assert.deepEqual(railed,[...Array(map.instances.length/4).keys()].filter(s=>map.instances[4*s+3]&3 && (map.instances[4*s+3]&3)!==3 && fences.has(tagAt(s))),`${id} ${key}: railings`);
+            assert(!railed.some(s=>kept.has(s)),`${id} ${key}: a railing kept its old shape`);
+            for (const s of railed) { const {name}=fences.get(tagAt(s)).family; placedObjects[name]=(placedObjects[name] ?? 0)+1; }
             for (const s of hung) { const {name}=fixtures.get(tagAt(s)).family; placedObjects[name]=(placedObjects[name] ?? 0)+1; }
             // Repeat one tile in place of another: that object goes back to its old shape.
             for (const [s,{object,tile}] of whole) {
