@@ -735,6 +735,131 @@ static bool test_food_chamber_frees_the_mutants()
 	return true;
 }
 
+// FUN_000706f8: every incursion moves each gate by up to 2 * week + 15 tiles, to a place with room
+// for it. The original map starts at tile {20, 20, 1} here, and a gate can lie 10 tiles outside it.
+static bool test_gates_move_at_each_incursion()
+{
+	auto state = gameToWreck({}, UFOIncursion::PrimaryMission::Infiltration);
+	TEST_REQUIRE(state, "no game");
+	auto &city = *state->cities["CITYMAP_HUMAN"];
+	const auto alienGate = state->cities["CITYMAP_ALIEN"]->portals.front()->getPosition();
+	TEST_REQUIRE(city.portals.size() == 3, "{0} gates", city.portals.size());
+	for (const int week : {1, 12})
+	{
+		state->gameTime = GameTime((week - 1) * TICKS_PER_DAY * 7);
+		TEST_REQUIRE((int)state->gameTime.getWeek() == week, "week {0}", state->gameTime.getWeek());
+		int moved = 0;
+		int farthest = 0;
+		int outside = 0;
+		for (int i = 0; i < 100; i++)
+		{
+			std::vector<Vec3<int>> old;
+			for (auto &gate : city.portals)
+			{
+				old.push_back(gate->getPosition());
+			}
+			state->invasion();
+			for (size_t gate = 0; gate < old.size(); gate++)
+			{
+				const Vec3<int> now = city.portals[gate]->getPosition();
+				moved += now != old[gate];
+				farthest = std::max(
+				    {farthest, std::abs(now.x - old[gate].x), std::abs(now.y - old[gate].y)});
+				outside += now.x < 20 || now.x > 119 || now.y < 20 || now.y > 119;
+				TEST_CHECK(now.x >= 10 && now.x <= 130 && now.y >= 10 && now.y <= 130 &&
+				               now.z >= 3 && now.z <= 9,
+				           "gate at {0}", now);
+				for (int j = 0; now != old[gate] && j < 27; j++)
+				{
+					const Vec3<int> near = now + Vec3<int>{j % 3 - 1, j / 3 % 3 - 1, j / 9 - 1};
+					TEST_CHECK(!city.map->getTile(near)->presentScenery, "gate {0} is blocked",
+					           now);
+				}
+			}
+		}
+		const int reach = 2 * week + 15;
+		TEST_CHECK(moved > 250, "{0} of 300 moves", moved);
+		TEST_CHECK(farthest <= reach && farthest > reach - 3, "farthest move {0} in week {1}",
+		           farthest, week);
+		TEST_CHECK(outside > 0, "no gate left the original map");
+	}
+	TEST_CHECK(state->cities["CITYMAP_ALIEN"]->portals.front()->getPosition() == alienGate,
+	           "a gate moved in the alien dimension");
+	return true;
+}
+
+// FUN_0006cfb4 chooses the attack targets, then the gates move, then FUN_0006da88 launches.
+static bool test_attack_targets_are_near_the_old_gate()
+{
+	auto state =
+	    gameToWreck({{"VEHICLETYPE_ALIEN_DESTROYER", 120}}, UFOIncursion::PrimaryMission::Attack);
+	TEST_REQUIRE(state, "no game");
+	state->rng.seed(7);
+	auto &city = *state->cities["CITYMAP_HUMAN"];
+	// Far moves, so that the two places differ
+	state->gameTime = GameTime(uint64_t(29) * TICKS_PER_DAY * 7);
+	int fromOld = 0;
+	int fromNew = 0;
+	std::set<UString> seen;
+	for (int run = 0; run < 40; run++)
+	{
+		std::vector<Vec3<int>> old;
+		for (auto &gate : city.portals)
+		{
+			old.push_back(gate->getPosition());
+		}
+		state->invasion();
+		for (auto &craft : launched(*state, "VEHICLETYPE_ALIEN_DESTROYER"))
+		{
+			const auto m = findMission(*craft, VehicleMission::MissionType::AttackBuilding);
+			TEST_REQUIRE(m && m->targetBuilding, "no attack target at launch");
+			if (seen.insert(craft->name).second)
+			{
+				const auto corner = m->targetBuilding->bounds.p0;
+				const auto gate = old[craft->destinationPortalIndex];
+				fromOld += ufoDistance({gate.x, gate.y}, corner);
+				fromNew += ufoDistance(gateOf(*craft), corner);
+			}
+		}
+	}
+	TEST_CHECK(seen.size() == 120, "{0} attackers", seen.size());
+	TEST_CHECK(fromOld < fromNew, "targets are {0} from the old gates, {1} from the new ones",
+	           fromOld, fromNew);
+	return true;
+}
+
+// FUN_0003a910 at 0x3a99e: a craft goes through only where a gate still is. Otherwise a UFO turns
+// to the nearest gate (FUN_00059148) and an X-COM craft has nothing left to do.
+static bool test_gate_gone_on_arrival()
+{
+	for (const bool alien : {true, false})
+	{
+		auto state = gameWithFleet({}, UFOIncursion::PrimaryMission::Infiltration);
+		TEST_REQUIRE(state, "no game");
+		StateRef<City> city = {state.get(), "CITYMAP_HUMAN"};
+		auto gate = city->portals.front();
+		const auto position = gate->getPosition();
+		auto craft = city->placeVehicle(*state, {state.get(), "VEHICLETYPE_ALIEN_SCOUT"},
+		                                alien ? state->getAliens() : state->getPlayer(), position);
+		TEST_REQUIRE(craft && craft->hasDimensionShifter(), "no craft that can use a gate");
+		VehicleMission leave = VehicleMission::gotoPortal(*state, *craft, position);
+		auto away = position;
+		away.x += position.x > 70 ? -4 : 4;
+		gate->setPosition(away);
+		craft->missions.push_back(leave);
+		craft->missions.front().start(*state, *craft);
+		craft->popFinishedMissions(*state);
+		gate->setPosition(position);
+		TEST_CHECK(craft->city == city, "went through a gate that was gone");
+		const auto next = findMission(*craft, VehicleMission::MissionType::GotoPortal);
+		TEST_CHECK((bool)next == alien, "alien {0}, heads for a gate {1}", alien, (bool)next);
+		TEST_CHECK(!next || next->targetLocation == Vec3<int>(away),
+		           "heads for {0}, the gate is {1}", next->targetLocation, away);
+		craft->die(*state, true);
+	}
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -769,6 +894,9 @@ int main(int argc, char **argv)
 	    {"mass_assault", test_mass_assault},
 	    {"attackers_change_target", test_attackers_change_target},
 	    {"food_chamber_frees_the_mutants", test_food_chamber_frees_the_mutants},
+	    {"gates_move_at_each_incursion", test_gates_move_at_each_incursion},
+	    {"attack_targets_are_near_the_old_gate", test_attack_targets_are_near_the_old_gate},
+	    {"gate_gone_on_arrival", test_gate_gone_on_arrival},
 	});
 	// Before the framework goes
 	g_game = nullptr;

@@ -393,6 +393,10 @@ VehicleMission VehicleMission::gotoPortal(GameState &, Vehicle &v, Vec3<int> tar
 	if (v.city)
 	{
 		v.destinationPortalIndex = v.city->getNearestPortalIndex(Vec3<float>(target));
+		if (v.destinationPortalIndex >= 0)
+		{
+			target = v.city->portals[v.destinationPortalIndex]->getPosition();
+		}
 	}
 	VehicleMission mission;
 	mission.type = MissionType::GotoPortal;
@@ -1380,6 +1384,18 @@ void VehicleMission::update(GameState &state, Vehicle &v, unsigned int ticks, bo
 			}
 			if (finished)
 			{
+				// The gate may have moved on. Aliens try the nearest one then, X-COM waits for
+				// orders (UFO2P FUN_0003a910 at 0x3a99e, FUN_00059148 at 0x59404).
+				if (std::none_of(v.city->portals.begin(), v.city->portals.end(),
+				                 [this](const sp<Doodad> &p)
+				                 { return (Vec3<int>)p->getPosition() == targetLocation; }))
+				{
+					if (v.owner != state.getPlayer() && !v.city->portals.empty())
+					{
+						v.addMission(state, gotoPortal(state, v), true);
+					}
+					return;
+				}
 				// Cannot port out?
 				if (!v.hasDimensionShifter())
 				{

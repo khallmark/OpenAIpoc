@@ -1425,6 +1425,16 @@ void GameState::invasion()
 	    vanillaInvasionDelayTicks(randBoundsInclusive(rng, 0, INVASION_DELAY_MINUTE_MAX),
 	                              randBoundsInclusive(rng, 0, INVASION_DELAY_SECOND_MAX));
 
+	// The gates move between the choice of the attack targets (FUN_0006cfb4) and the launch
+	// (FUN_0006da88), so attackers fly to a target near the old gate and the rest start from the
+	// new one.
+	std::vector<StateRef<Building>> attackTargets;
+	for (size_t gate = 0; gate < invadedCity->portals.size(); gate++)
+	{
+		attackTargets.push_back(attackTarget(*this, *invadedCity, gateTile(*invadedCity, gate)));
+	}
+	invadedCity->movePortals(*this);
+
 	if (massAssaultArmed && launchMassAssault())
 	{
 		return;
@@ -1531,20 +1541,13 @@ void GameState::invasion()
 		}
 	}
 
-	// All attackers from one gate share a target.
-	std::map<int, StateRef<Building>> attackTargets;
 	const auto attack = [&](Vehicle &invader, const UFOIncursionSlot &slot)
 	{
-		const int gate = invader.destinationPortalIndex;
-		if (!attackTargets.count(gate))
-		{
-			attackTargets[gate] = attackTarget(*this, *invadedCity, gateTile(*invadedCity, gate));
-		}
 		// The mission counts its start as an arrival, the original counts only the arrivals.
 		const int counter = slot.missionCounter > 0 ? slot.missionCounter + 1 : 0;
-		invader.addMission(
-		    *this, VehicleMission::attackBuilding(*this, invader, attackTargets[gate], counter),
-		    true);
+		const auto target = attackTargets[invader.destinationPortalIndex];
+		invader.addMission(*this, VehicleMission::attackBuilding(*this, invader, target, counter),
+		                   true);
 	};
 	// Craft with no target or leader wander, then go home (FUN_0003b724, FUN_0003a910).
 	const auto wander = [&](Vehicle &invader, const UFOIncursionSlot &slot)
@@ -2345,11 +2348,6 @@ void GameState::updateEndOfWeek(bool gameStart)
 			{
 				org->tech_level = std::min(org->tech_level + 1, maxOrgTechLevel);
 			}
-		}
-
-		for (auto &c : this->cities)
-		{
-			c.second->weeklyLoop(*this);
 		}
 	}
 }

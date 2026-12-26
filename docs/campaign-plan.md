@@ -265,7 +265,7 @@ Order of operations at the roll:
 2. `updateUfoGrowth` — **the alien fleet is reinforced**. See [§3](#3-the-campaign-spine--the-alien-order-of-battle).
 3. `updateItemMarket` — every market price and stock level is re-rolled. See [§11.1](#111-the-market).
 4. `weeklyPlayerUpdate` — government income paid, then **salaries and base upkeep deducted**.
-5. `City::weeklyLoop` → `generatePortals` — **the dimension gates move**.
+
 
 **[V]** Weekly overheads at game start: 10 Soldiers × $600 + 15 technical staff × $800 =
 **$18 000/week in salary alone**, before facility upkeep
