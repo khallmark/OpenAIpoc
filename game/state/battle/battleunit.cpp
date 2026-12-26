@@ -2493,7 +2493,7 @@ void BattleUnit::endPanic(GameState &state)
 	agent->modified_stats.gainMorale(20);
 	sendAgentEvent(state, GameEventType::AgentPanicOver, true);
 	stopAttacking();
-	cancelMissions(state, true);
+	cancelMissions(state);
 	aiList.reset(state, *this);
 }
 
