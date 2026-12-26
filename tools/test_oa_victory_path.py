@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import oa_command
 import oa_play
 import oa_victory
 
@@ -295,7 +296,7 @@ def test_crew_chooses_gate_craft_even_when_an_ordinary_craft_has_the_squad():
         if q == "centre_on_base":
             return {"centred": "1", "at": "400,300,0"}
         if q == "agents":
-            return {"soldiers": "12"}
+            return {"soldiers": "6"}
         if q == "interceptors":
             return {"detail": "0:Valk:flying=1,crew=6,shifter=0,pax=6,row=0|"
                     f"1:Bio:flying=1,crew={6 if boarded[0] else 0},shifter=1,pax=12,row=1"}
@@ -381,11 +382,14 @@ def test_outnumbered_raid_reads_debrief_after_withdrawal():
         d.status.side_effect = [oa_play.Status(stage, 1280, 720, "")
                                 for stage in ("BattleView", "BattleDebriefing")]
         d.h.screen_craft.return_value = []
+        def withdraw(driver, *_):
+            driver.last_battle["withdrew"] = True
+            return "left"
         reports = iter([{"mission_type": "raid_aliens", "mode": "rt", "mine_alive": "2",
-                         "foes_alive": "12", "building_disabled": "0"}] * 2 + [
+                         "foes_alive": "12", "building_disabled": "0"}] + [
             {"mission_type": "raid_aliens", "mine_alive": "1", "building_disabled": disabled}])
         d.h.gs.side_effect = lambda q: next(reports) if q == "battle" else {}
-        with patch.object(oa_play.time, "sleep"), patch.object(oa_play, "leave_battle", return_value=True):
+        with patch.object(oa_play.time, "sleep"), patch.object(oa_command, "command_battle", withdraw):
             result = oa_play.win_battle(d)
         assert result.outcome is expected and result.withdrew and result.survivors == 1
 
