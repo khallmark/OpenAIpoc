@@ -68,6 +68,7 @@ from oa_play import (
     crew_transport,
     clear_attack_orders,
     chasing,
+    land_idle_craft,
     station_at_gates,
     intercept_ufos,
     new_game,
@@ -888,6 +889,10 @@ class Victory:
                 self.say(f"craft weapons: {outcome}")
                 self.last_vequip_outcome = outcome
 
+        # A UFO that has landed still counts as in the city, so look at what is really flying.
+        hovering = 0
+        if self.d.h.gs("airspace").get("ufos", "-") == "-":
+            hovering = land_idle_craft(self.d)
         if not in_city and time.time() - self.last_station > 20.0:
             self.last_station = time.time()
             station_at_gates(self.d)
@@ -970,6 +975,8 @@ class Victory:
             if int(t.get("attack_missions", "0") or 0) > 0:
                 clear_attack_orders(self.d)
             set_speed(self.d, 5)  # nothing hostile left; turbo is safe and ~1681x faster
+        if hovering:
+            set_speed(self.d, 1)  # fast-forwarding would run them out of fuel
 
     def run_city(self, ufos_overhead: bool) -> None:
         """Let the orders play out for a moment, stopping as soon as a UFO arrives."""
