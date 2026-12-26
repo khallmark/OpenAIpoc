@@ -13,7 +13,7 @@ export default {
         // statue_pillars.py. The spire stands in a tile without a floor slab, on the globe pillar below.
         {name:'Globe pillar',placed:240,model:'globe-pillar',copies:[one('01F94')]},
         {name:'Spire pillar',placed:51,model:'spire-pillar',copies:[one('01F95')],hangs:true},
-        {name:'Baluster vase',placed:146,model:'baluster-vase',copies:['01F96','06F26','36F18'].map(tag=>one(tag))},
+        {name:'Baluster vase',placed:146,model:'baluster-vase',copies:[{...one('01F96'),at:[17,16.5]},one('06F26'),one('36F18')]},
         // lidded_flasks.py
         {name:'Lidded flask',placed:131,copies:Object.entries({
             '11F158':'wide-olive','11F161':'wide-rose','11F159':'tall-grey','11F160':'tall-blue','11F162':'tall-copper',
@@ -31,8 +31,9 @@ export default {
         {name:'Port number',placed:68,copies:[1,2,3,4,5,6,7,8].map(n=>one(`08F${171+n}`,`port-number-${n}`))},
         // winged_statues.py
         {name:'Winged statue',placed:11,copies:[one('28F201','winged-statue-landing'),one('28F203','winged-statue-seated')]},
-        // film_monsters.py. The dragon hangs in the air.
-        {name:'Film lizard',placed:9,model:'film-lizard',copies:[one('50F194')]},
+        // film_monsters.py. The lizard is taller than a storey, and nothing stands above
+        // any of the nine. Its back foot reaches past the tile. The dragon hangs in the air.
+        {name:'Film lizard',placed:9,model:'film-lizard',scale:1.1,over:1,copies:[{...one('50F194'),at:[12.9,12],rises:1}]},
         {name:'Film dragon',placed:3,model:'film-dragon',copies:[one('50F208')],hangs:true},
     ],
 };

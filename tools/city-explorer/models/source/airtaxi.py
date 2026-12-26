@@ -64,22 +64,31 @@ def build():
         # Hood louvres.
         for k in range(4):
             f = 4.55 + 0.24 * k
-            m.box((s * 1.05 - 0.26, -f - 0.05, 1.42 - 0.10 * k), (s * 1.05 + 0.26, -f + 0.05, 1.64 - 0.10 * k), DARK, 0.02)
+            h = curve(BODY, f)[5]
+            m.box((s * 1.05 - 0.26, -f - 0.05, h - 0.08), (s * 1.05 + 0.26, -f + 0.05, h + 0.06), DARK, 0.02)
         # Checkered door in a chrome frame.
         low = [(-3.35, 0.72), (-3.0, 0.46), (-2.3, 0.30), (4.7, 0.26), (5.05, 0.44)]
         high = [(-3.35, 1.02), (-3.0, 1.34), (-2.2, 1.56), (1.5, 1.72), (4.0, 1.62), (4.7, 1.46), (5.05, 1.20)]
         door(m, section, low, high, CHECK, TRIM, s)
         # Two canards with tip rods.
         for f, z, r in ((3.9, 1.12, 0.62), (3.9, 0.20, 0.80)):
-            plate(m, [(f + 0.45, 0.0), (f + 0.15, r), (f - 0.35, r), (f - 0.65, 0.0)], 0.10, PAINT_, (s * 2.55, 0, z), s * 90, 0.03)
+            plate(m, [(f + 0.45, -0.30), (f + 0.15, r), (f - 0.35, r), (f - 0.65, -0.30)], 0.10, PAINT_, (s * 2.55, 0, z), s * 90, 0.03)
             m.lathe([(-f - 0.55, 0.06), (-f + 0.75, 0.06)], TRIM, at=(s * (2.57 + r), 0, z), sides=8)
         # Rear pod: louvred scoop, painted body, chrome nozzle.
         rows = [oval(s * x, f, z, a, b, 16) for f, x, z, a, b in [(-2.6, 2.60, 0.62, 0.06, 0.08), (-3.2, 2.66, 0.70, 0.30, 0.36), (-4.2, 2.70, 0.84, 0.48, 0.58), (-5.2, 2.70, 0.94, 0.54, 0.64), (-6.4, 2.66, 1.00, 0.46, 0.54), (-7.15, 2.62, 1.02, 0.38, 0.44),
                 (-7.20, 2.62, 1.02, 0.42, 0.48), (-7.60, 2.62, 1.02, 0.40, 0.46), (-7.62, 2.62, 1.02, 0.32, 0.37), (-7.25, 2.62, 1.02, 0.28, 0.33)]]
         solid(m, rows, lambda i, j: PAINT_ if i < 5 else TRIM if i < 8 else DARK)
+        # Follow the tapered pod instead of floating a fixed-radius arc over it.
         for k in range(3):
-            f = -4.0 - 0.32 * k
-            m.tube([(s * (2.70 + 0.545 * cos(a)), -f - 0.22 * cos(a), 0.90 + 0.63 * sin(a)) for a in (lerp(-0.7, 1.2, i / 6) for i in range(7))], 0.03, TRIM, 5)
+            rib = []
+            for i in range(-2, 4):
+                f = -4.0 - 0.32 * k + 0.22 * cos(i * TAU / 16)
+                j = 1 if f > -4.2 else 2
+                col = i if s > 0 else 8 - i
+                a, b = rows[j][col], rows[j + 1][col]
+                t = (f - a[1]) / (b[1] - a[1])
+                rib.append((lerp(a[0], b[0], t), -f, lerp(a[2], b[2], t)))
+            m.tube(rib, 0.03, TRIM, 5)
         # Tail fin on the fender.
         plate(m, [(-3.4, -0.25), (-4.6, 0.12), (-5.6, 0.46), (-6.3, 0.66), (-6.75, 0.40), (-7.05, -0.15), (-7.10, -0.5), (-4.0, -0.5)], 0.22, PAINT_, (s * 1.86, 0, 2.05), s * 8, 0.07)
         m.lathe([(7.2, 0.15), (7.42, 0.14)], TRIM, at=(s * 1.45, 0, 1.25), sides=12)

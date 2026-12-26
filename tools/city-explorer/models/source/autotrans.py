@@ -55,8 +55,8 @@ def build():
     # Grille mouth in the hood.
     rows = [oval(0, f, 1.26, a, b, 24, power=0.75) for f, a, b in ((5.9, 0.90, 0.36), (7.05, 0.98, 0.40), (7.34, 0.94, 0.37), (7.36, 0.84, 0.29), (7.22, 0.80, 0.26))]
     solid(m, rows, lambda i, j: PAINT_ if i < 3 else DARK)
-    for k in range(9):
-        x = (k - 4) * 0.175
+    for k in range(-5, 6):
+        x = k * 0.14
         h = 0.27 * math.sqrt(max(0.1, 1 - (x / 0.84) ** 2))
         m.box((x - 0.028, -7.35, 1.26 - h), (x + 0.028, -7.20, 1.26 + h), PAINT_, 0)
 

@@ -1,9 +1,11 @@
 // Every hand weapon, load, thrown item and device of the tactical game, for
 // the weapons playground. battle.js keeps the twelve weapons of its scripted
 // firefight; the rest are added here. `icon` is the Equip Unit sprite, which
-// also names the model. Colours and ranges follow the payload and trail tables
-// of the ISO's non-4 TACP.EXE (0x3019D8 and 0x20245E). Speed, damage and
-// radius are readable approximations, as in battle.js.
+// also names the model. Where two models share a sprite, `key` is the game's
+// own name of the item and names the model instead. Colours and ranges follow
+// the payload and trail tables of the ISO's non-4 TACP.EXE (0x3019D8 and
+// 0x20245E). Speed, damage and radius are readable approximations, as in
+// battle.js.
 import {weapons} from './battle.js';
 
 const {autocannon, launcher, toxigun, grenade, sniper} = weapons;
@@ -33,7 +35,7 @@ export const arsenal = {
     toxinC: named(toxigun, 'Toxigun (Toxin C)', {color:[.12,.95,.85], spark:[.12,.95,.85], puff:[.08,.5,.45], power:10}),
     stun:    {name:'Megapol Stun Grapple',  icon:25, kind:'arc',  color:[.35,.68,1], burst:1, gap:.5, speed:900, reach:100, charge:.2, hit:'shock', ...soft},
     tracker: {name:'Megapol Tracker Gun',   icon:28, kind:'dart', color:[1,.16,.1],  burst:1, gap:.5, speed:900, hit:'beacon', ...soft},
-    forceweb:{name:'ForceWeb (Debugger Cannon)', icon:31, kind:'web', color:[.3,.95,1], burst:1, gap:1, speed:260, reach:100, charge:.25, hit:'web', ...soft},
+    forceweb:{name:'ForceWeb (Debugger Cannon)', icon:31, key:'AEQUIPMENTTYPE_FORCEWEB', kind:'web', color:[.3,.95,1], burst:1, gap:1, speed:260, reach:100, charge:.25, hit:'web', ...soft},
     disruptor: weapons.disruptor,
     devastator: weapons.devastator,
     destabiliser: {name:'Dimension Destabiliser', icon:36, kind:'warp', color:[1,.35,.85], burst:1, gap:.4, speed:620, power:58, radius:0, charge:.25, hit:'warp'},

@@ -122,8 +122,8 @@ up<TilePlugin> TilePlugin::load()
 	if (!plugin->library)
 		return nullptr;
 	auto name = rendererMod.get();
-	if (auto scene = reinterpret_cast<decltype(&openapoc_tile_renderer_v2)>(
-	        SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v2")))
+	if (auto scene = reinterpret_cast<decltype(&openapoc_tile_renderer_v4)>(
+	        SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v4")))
 	{
 		auto api = scene();
 		// The sizes catch a module built from another version of the header.
@@ -137,8 +137,14 @@ up<TilePlugin> TilePlugin::load()
 			return nullptr;
 		}
 		plugin->api2 = api;
-		LogInfo("Loaded v2 tile renderer {0}", name);
+		LogInfo("Loaded v4 tile renderer {0}", name);
 		return plugin;
+	}
+	if (SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v3") ||
+	    SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v2"))
+	{
+		LogWarning("Tile renderer {0} needs an update to v4, using classic", name);
+		return nullptr;
 	}
 	auto entry = reinterpret_cast<decltype(&openapoc_tile_renderer_v1)>(
 	    SDL_LoadFunction(plugin->library, "openapoc_tile_renderer_v1"));
@@ -641,7 +647,14 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		else if (v->stunTicksRemaining > 0)
 			object->tint[0] = object->tint[1] = 128;
 		if (v->stunTicksRemaining > 0 || v->crashed || v->falling)
+		{
+			if (!object->road && !v->crashed && object->shadow >= 0)
+			{
+				object->type = v->type.id.c_str();
+				object->mountCount = OA_SHADOW_ONLY;
+			}
 			continue;
+		}
 		object->type = v->type.id.c_str();
 		object->mountCount = -1;
 		hulls.emplace(id, objects.size() - 1);
@@ -719,6 +732,7 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	shields = std::move(held);
 
 	const auto &city = *state.current_city;
+	bool collapsing = input.falling;
 	const auto fall = [&](const sp<Scenery> &part)
 	{
 		if (!part->tileObject || !(part->falling || part->willCollapse()))
@@ -728,6 +742,8 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 		const bool known = from.x >= 0 && from.y >= 0 && from.z >= 0 && from.x < 100 &&
 		                   from.y < 100 && from.z < 10;
 		const int cell = known ? 1 + from.x + 100 * from.y + 10000 * from.z : 0;
+		// A paused collapse must hold the mesh even when add() culls every picture.
+		collapsing |= known;
 		if (!part->falling)
 		{
 			// It still stands as a part of the city, which needs no picture of it.
@@ -942,7 +958,8 @@ bool TilePlugin::scene(Renderer &r, const GameState &state, Vec2<int> size,
 	                   input.untouched.data(),
 	                   dimension,
 	                   ruinHits.data(),
-	                   int(ruinHits.size())};
+	                   int(ruinHits.size()),
+	                   collapsing};
 	OATileImage result{};
 	const int drawn =
 	    fire ? fire->scene(instance, &frame, &result, firing.data(), int(firing.size()))

@@ -29,7 +29,7 @@ export default {
     },
     kinds:[
         {name:'Vaulting box',placed:37,model:'vaulting-box',
-            copies:[one('02F68',[7,12.1]),one('02F69',[11.9,13],right),one('04F40',[8.9,11.9]),one('04F41',[11.9,10.5],right)]},
+            copies:[one('02F68',[7,12.1]),one('02F69',[11.9,13],right),one('04F40',[10.9,11.9]),one('04F41',[11.9,10.5],right)]},
         {name:'Gym weights',placed:68,
             copies:Object.entries({
                 'spoked-dumbbell':[['02F70',8.6,13],['04F45',10.6,12],['10F166',8.6,12.5]],

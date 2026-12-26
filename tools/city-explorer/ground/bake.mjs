@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {gzipSync,gunzipSync} from 'node:zlib';
 import {prepare,scene,choices} from './model.js';
 import {decode} from './decode.js';
+import {backsOf} from './backs.js';
 
 // Filter 2x2 texels into one RGB555 sample. Keep coverage only for
 // alpha-tested materials. Omit vehicle source fragments and unused inks.
@@ -19,6 +20,7 @@ function surfaces({width,height,pixels},vertices,maps) {
             else if (glass && !field) panes.add(id);
         }
     }
+    for (const [id,back] of backsOf({width,height,pixels})) if (used.has(id)) used.set(back,used.get(id));
     const inks=new Set();
     for (let i=6;i<vertices.length;i+=8) if (vertices[i]<0) inks.add(-vertices[i]);
     const data=new Uint16Array(width*Math.floor(height/2)/2);
@@ -38,6 +40,12 @@ function surfaces({width,height,pixels},vertices,maps) {
         const x0=(id%32)*64, y0=8+(id>>5)*80;
         const w=texture ? texture.width+15 : 64, h=texture ? texture.height+14 : 80;
         for (let y=y0;y<y0+h;y+=2) for (let x=x0;x<x0+w;x+=2) sample(x,y,cutout.has(id),panes.has(id));
+    }
+    // Numbers have no average, so the row of the backs keeps one texel for each sprite.
+    const half=width/2, row=4*(height-1)*width;
+    for (let id=0;id<half;id++) {
+        const p=row+4*(id<half-1 ? id : width-1);
+        data[data.length-half+id]=pixels[p]>>3<<10 | pixels[p+1]>>3<<5 | pixels[p+2]>>3 | 32768;
     }
     return data;
 }
@@ -73,6 +81,7 @@ for (const {id,title,group,count} of sets) {
     maps.forEach((map,i)=>{
         assert.deepEqual(check.views[i].instances,map.instances);
         assert.deepEqual(check.views[i].batches.map(b=>b.glass),map.batches.map(b=>!!b.glass));
+        assert.deepEqual(check.views[i].batches.map(b=>b.offset),map.batches.map(b=>b.offset));
         assert.deepEqual(check.views[i].batches.map(b=>b.effect),map.batches.map(b=>b.effect));
         if (full) assert.deepEqual(check.views[i].classic,map.classic);
     });

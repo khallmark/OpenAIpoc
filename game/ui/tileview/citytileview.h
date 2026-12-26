@@ -89,7 +89,6 @@ class CityTileView : public TileView
 	bool want3d = true;
 	bool dynamicLight = true;
 	int weather = OA_CLEAR;
-	Vec2<int> orbitKeys{};
 	bool resetOrbit = false;
 	double zoomBy = 1;
 	Vec2<int> zoomAt{};

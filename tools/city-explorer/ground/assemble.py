@@ -104,6 +104,42 @@ def tiles(cd, name, sectors, masks, originals):
     return dict(parts=parts, shapes=list(shapes), art=encode(np.stack(arts)))
 
 
+def fit(shape, image):
+    """How much of a shape's outline and its sprite overlap, from 0 to 1."""
+    z, y, x = np.nonzero(np.unpackbits(np.frombuffer(shape, np.uint8), bitorder='little').reshape(20, 24, 24))
+    outline = np.zeros((65, 49), bool)
+    for i, j, k in np.ndindex(2, 2, 2):
+        # The far corners stay just inside, or the outline grows by a pixel.
+        a, b, c = x + .99*i, y + .99*j, z + .99*k
+        outline[np.clip(40 + (a+b)/2 - 2*c, 0, 64).astype(int), np.clip(24 + a - b, 0, 48).astype(int)] = True
+    painted = image > 0
+    return (outline & painted).sum() / (outline | painted).sum()
+
+
+def lend(packs):
+    """Give parts without a shape the one that another set has for the same art, as a sixth field.
+
+    Only the picture uses it, so the empty shape stays in its place. Unrelated parts can share one
+    placeholder sprite, and a card already shows the art, so a borrowed shape must fit the sprite."""
+    found = {}
+    for pack in packs:
+        for _, shape, _, tag, *_ in pack['parts'].values():
+            key = pack['shapes'][shape]
+            if any(base64.b64decode(key)):
+                found.setdefault(tag, {})[key] = None
+    for pack in packs:
+        shapes = {key: i for i, key in enumerate(pack['shapes'])}
+        art = np.frombuffer(base64.b64decode(pack['art']), np.uint8).reshape(-1, 65, 49)
+        for part in pack['parts'].values():
+            sprite, shape, _, tag, *_ = part
+            if tag not in found or any(base64.b64decode(pack['shapes'][shape])):
+                continue
+            share, key = max((fit(base64.b64decode(key), art[sprite]), key) for key in found[tag])
+            if share > .55:
+                part.append(shapes.setdefault(key, len(shapes)))
+        pack['shapes'] = list(shapes)
+
+
 def read_sectors(cd, name, files, chunk):
     sectors, rules = {}, {}
     for file in sorted(f[:-6] for f in files if f.endswith('.SDT;1')):
@@ -232,7 +268,7 @@ def build(cd, out):
     facilities = strings(0x14A66C, 0x14A7A7)
     source = (ROOT / 'tools/extractors/extractors.cpp').read_text()
     paths = re.findall(r'"(\w*)"', source.split('battleMapPaths = {')[1].split('};')[0])
-    sets, originals = [], {}
+    sets, packs, originals = [], {}, {}
     for name in sorted(next(cd.walk(iso_path='/XCOM3/MAPS'))[1]):
         path = f'MAPS/{name}'
         _, dirs, files = next(cd.walk(iso_path='/XCOM3/' + path))
@@ -268,12 +304,15 @@ def build(cd, out):
                     sectors={k: pack_sector(v) for k, v in sectors.items()})
         if index == 37:
             pack['facilities'] = facilities
-        data = json.dumps(pack, separators=(',', ':')).encode()
-        (out / f'{name}.gz').write_bytes(gzip.compress(data, compresslevel=5, mtime=0))
+        packs[name] = pack
         sets.append(dict(id=name, title=title, group=group, count=len(rules)))
         print(name, title, len(rules), 'sectors,', len(pack['parts']), 'parts,', len(layouts[0]), 'placed')
     if {s['id'].lower() for s in sets} != set(paths) - {''}:
         raise ValueError('CD does not match battleMapPaths')
+    lend(packs.values())
+    for name, pack in packs.items():
+        data = json.dumps(pack, separators=(',', ':')).encode()
+        (out / f'{name}.gz').write_bytes(gzip.compress(data, compresslevel=5, mtime=0))
     print(len(sets), 'tilesets,', sum(s['count'] for s in sets), 'sectors')
     (out / 'catalog.json').write_text(json.dumps(dict(sets=sets, palette=palette)))
     for pattern in ('*.js', '*.html', '*.css'):

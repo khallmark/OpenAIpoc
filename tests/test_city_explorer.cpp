@@ -10,6 +10,7 @@
 #ifdef GROUND_GLES
 #include "game/ui/tileview/groundgl.h"
 #endif
+#include "game/ui/tileview/groundlighting.h"
 #include "tests/test_helpers.h"
 #include <algorithm>
 #include <chrono>
@@ -24,6 +25,70 @@
 
 using namespace OpenApoc;
 using namespace OpenApoc::TestHelpers;
+
+#ifdef TEST_GROUND_LIGHTING
+static bool floodlightLens()
+{
+	// The west-facing floodlight has a lens but no cone.
+	GroundMesh room;
+	room.size = {3, 3, 1};
+	room.tileset = "08";
+	room.instances.push_back({1, 1, 0, (334 << 3) | 3});
+	const GroundLighting lighting(room, room.instances);
+	TEST_REQUIRE(lighting.halos.size() == 7 && std::abs(lighting.halos[0] - 30.44f) < .001f &&
+	                 std::abs(lighting.halos[1] - 35.15f) < .001f,
+	             "The floodlight must shine from its lens");
+	return true;
+}
+
+static bool lampRoomsEndAtWalls()
+{
+	// A lamp stands in the west room. A roof covers it, and a wall parts it from the east room.
+	GroundMesh map;
+	map.size = {8, 3, 2};
+	map.tileset = "37";
+	map.instances.push_back({1, 1, 0, (119 << 3) | 3});
+	for (uint16_t y = 0; y < 3; y++)
+	{
+		map.instances.push_back({3, y, 0, (1 << 3) | 1});
+		for (uint16_t x = 0; x < 8; x++)
+			map.instances.push_back({x, y, 1, 2 << 3});
+	}
+	auto dimmed = [&](const GroundLighting &lighting, int x, int y, int z)
+	{ return int(lighting.light[x * 2 + 16 * (y * 2 + 6 * (z * 2))][3]); };
+	const GroundLighting whole(map, map.instances);
+	TEST_REQUIRE(dimmed(whole, 1, 1, 0) == 255, "The lamp must rule its own room");
+	TEST_REQUIRE(!dimmed(whole, 1, 1, 1), "The lamp must not darken the roof above it");
+	TEST_REQUIRE(!dimmed(whole, 4, 1, 0), "The lamp must not darken the room behind the wall");
+	auto roof = map.instances;
+	map.instances.erase(std::find_if(map.instances.begin(), map.instances.end(), [](auto &part)
+	                                 { return part[0] == 1 && part[1] == 1 && part[2] == 1; }));
+	const GroundLighting shaft(map, map.instances);
+	TEST_REQUIRE(dimmed(shaft, 1, 1, 1) == 255 && !dimmed(shaft, 2, 1, 1),
+	             "A shaft over the lamp must not darken the roof beside it");
+	map.instances = roof;
+	// Without the wall both sides are one room, but damage does not change the even light.
+	auto broken = map.instances;
+	for (size_t i = 1; i < broken.size(); i++)
+		if ((broken[i][3] & 3) == 1)
+			broken[i][2] = 2;
+	TEST_REQUIRE(!dimmed({map, broken}, 4, 1, 0), "Damage must not darken the next room");
+	map.instances = broken;
+	TEST_REQUIRE(dimmed({map, broken}, 4, 1, 0) == 255, "An open hall is one room");
+	return true;
+}
+#endif
+
+static bool fallingCraftBlasts()
+{
+	CityCamera camera;
+	camera.pitch = 9;
+	const auto craft = camera.center;
+	const auto blast = craft - Vec3<double>{9.6, 9.6, 3.2};
+	TEST_REQUIRE(camera.effectDepth(blast) > camera.depth(craft),
+	             "The falling craft covers its blast at depth {0}", camera.effectDepth(blast));
+	return true;
+}
 
 static bool cameraProjection()
 {
@@ -116,6 +181,11 @@ static bool followFade()
 		             "All of that tower must fade, and nothing of the one behind, at {0}", z);
 	TEST_REQUIRE(!fade.open({53, 53, 0}) && !fade.open({54, 53, 1}),
 	             "The ground and the tree must stay");
+	// The repaired storey joins a tower that is already fading.
+	input.layout[cell(53, 53, 8)] = 200;
+	fade.update(input, camera, &between, {});
+	TEST_REQUIRE(fade.open({53, 53, 8}) && fade.open({53, 53, 3}),
+	             "Repair must extend the fade without restarting it");
 	const Vec3<double> behind{44.5 * 32, 44.5 * 32, 16};
 	camera.pitch = 12;
 	watch(&behind, .5f);
@@ -507,6 +577,11 @@ static bool groundMotion()
 	camera.walls = false;
 	map.drawMotion(camera, {64, 40}, pixels.data());
 	TEST_REQUIRE(left.r > 200 && right.g > 200, "Hiding walls must reveal both floor textures");
+	for (size_t i = 6; i < map.vertices.size(); i += 8)
+		map.vertices[i] += 1024;
+	map.drawMotion(camera, {64, 40}, pixels.data());
+	TEST_REQUIRE(left.r > 200 && right.g > 200,
+	             "Sides that the original never drew must show their own sprite");
 	camera.solo = true;
 	map.drawMotion(camera, {64, 40}, pixels.data());
 	TEST_REQUIRE(!left.a && !right.a, "Solo must leave hidden floors transparent");
@@ -820,6 +895,11 @@ int main(int argc, char **argv)
 	if (config().parseOptions(argc, argv))
 		return EXIT_FAILURE;
 	return runTestSuite({{"Orbit and zoom", cameraProjection},
+	                     {"Blasts on a falling craft", fallingCraftBlasts},
+#ifdef TEST_GROUND_LIGHTING
+	                     {"Floodlight lens", floodlightLens},
+	                     {"Lamp rooms", lampRoomsEndAtWalls},
+#endif
 	                     {"What hides a followed vehicle", followFade},
 	                     {"Exposed faces", exposedFaces},
 	                     {"Ground models fit the voxels", groundFitsVoxels},

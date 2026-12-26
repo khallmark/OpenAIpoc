@@ -129,3 +129,42 @@ test('the panel stays below the top bar as the bar wraps onto more rows',async()
         server.close();
     }
 });
+
+// At 700 x 420 the City's notice of its sources showed from under the open panel.
+async function besidePanel() {
+    const {controls}=await import('/playground/controls.js');
+    document.body.insertAdjacentHTML('beforeend',`<footer style="position:fixed;left:10px;right:10px;bottom:10px;display:flex;gap:8px;align-items:flex-end">
+        <aside style="flex:none;width:106px;height:120px"></aside><div style="flex:none;margin-left:auto;width:220px;height:40px"></div></footer>`);
+    controls({canvas:document.querySelector('canvas'),shooters:{},weapons:()=>[],initial(){throw Error('no map')},enter(){},exit(){}});
+    const root=document.querySelector('#weapons').shadowRoot, settle=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+    root.querySelector('#open').click();
+    await settle();
+    // As in the City: the notice arrives once the scenery has loaded.
+    document.querySelector('footer aside').insertAdjacentHTML('afterend','<small id="credit" style="margin-right:auto;max-width:270px;font-size:10px">Ruins contain information licensed under a licence. Tracks and highway from a map.</small>');
+    await settle();
+    const notice=document.querySelector('#credit'), edges=()=>{
+        const p=root.querySelector('section').getBoundingClientRect(), n=notice.getBoundingClientRect();
+        return {panel:p.right,left:n.left,right:n.right,width:innerWidth};
+    };
+    const open=edges();
+    root.querySelector('#close').click();
+    await settle();
+    return {open,closed:edges()};
+}
+
+test('the notice of sources moves out from under the open panel',async()=>{
+    const server=await serve(out);
+    let page;
+    try {
+        page=await launch({width:700,height:420,ratio:1});
+        await page.go(server.url+'/audit/');
+        const {open,closed}=await page.run(`(${besidePanel})()`);
+        assert.deepEqual(page.errors,[]);
+        assert.ok(open.left>=open.panel,`the notice starts at ${open.left}, the panel ends at ${open.panel}`);
+        assert.ok(open.right<=open.width-10-220,'the notice stays clear of the buttons on the right');
+        assert.equal(closed.left,10+106+8,'closing the panel puts the notice back');
+    } finally {
+        await page?.close();
+        server.close();
+    }
+});

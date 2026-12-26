@@ -191,6 +191,8 @@ def main() -> None:
     # share one picture set the game shows no difference, so only the main one counts.
     listed = {(row["key"], row["model"]) for row in rows}
     same = {(row["key"], look) for row in rows if len(row.get("art", "").split()) == 1
+            # Egg appearances share pictures but have distinct animation packs.
+            if row["key"] != "AGENTTYPE_MULTIWORM_EGG"
             for look in row.get("looks", []) if look != row["model"]}
     pack, models = Pack(), {}
     shared = clips(pack, Glb(LIBRARY / "humanoid-clips.glb"))
