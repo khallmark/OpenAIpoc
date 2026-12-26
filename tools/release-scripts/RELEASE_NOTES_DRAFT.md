@@ -21,13 +21,19 @@
 - #581 (merged): 8,622 dead trees stand in and around ruined Toronto, each at its real place.
 - #587 (landed f4642257d, after round 9): battles feel different. Beaten alien squads run for an exit instead of fighting to the last, and nobody shoots through a nearer enemy. Fire and smoke, turn based stamina, morale, base turrets, sight and cloaking, aiming, throwing and psionics follow the original too. Full list: artifact "Battle rules comparison" (d1ba8948-a557-4a73-a2fd-0d63fd4de813). Kevin can veto.
 
+## Things break into real pieces
+- #603 (landed c4cd20b2a): in 3D battles, walls, floors and furniture break into pieces by material. Needs the new debris.dat, made by bake_battle_models.py.
+- #596 (landed 04424d041): the same on every battle map in the web viewer.
+- #606 (landed cd917f0cc): the web viewer's model files are smaller. The look does not change; its owner compared eight views.
+
 ## Decided to leave out
 - #589 (mods can filter the picture or draw the maps) and #590 (separate 3D mod): drafts, after this release. My choice, Kevin can overrule.
 
 ## Coming
-- Turbo must stop for UFOs that are between dimensions (playthrough thread, no PR yet). Its reading of the cause; no failing test yet.
+- #608 (battle rules thread, CI running): Poppers lay smoke only while X-COM can see them, as in TACP.EXE. Before, two Poppers filled a base with smoke.
+- #599 (waiting for round 12): every building, plant and tube of the human city is a Blender model, in the game and on the web.
 
-## City air combat (#605, waiting to land; reported by the money thread)
+## City air combat (#605, landed e9275919e; reported by the money thread)
 - UFOs aim as in the original, and shots that miss fly about half as far. A lost defence costs 669 points on average in eight simulated visits, down from 838: buildings 238 (was 538), lost craft 431 (was 300).
 - Control modules now make a craft's aim worse, as a bug in the original does. Kevin can veto.
 - At the fastest speed the game now stops when UFOs arrive (#597, landed a0a24be1a).

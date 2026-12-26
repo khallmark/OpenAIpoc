@@ -13,8 +13,9 @@ try:
     # A new skirmish opens the map list by itself. Going back from there would leave the skirmish.
     if d.status().stage == 'Skirmish': d.click_id('BUTTON_SELECTMAP', d.status())
     d.wait_for('MapSelector', 60); time.sleep(1)
-    dump = d.h.send('ui'); (out / 'maps.txt').write_text(dump)
-    maps = re.findall(r'\[(BATTLEMAP_\w+|[^\]\n]*)\]', dump); ids = [m for m in maps if m.startswith('BATTLEMAP_')]
+    count = int(re.search(r'items=(\d+)', d.h.send('control LISTBOX_MAPS get')).group(1))
+    ids = [d.h.send(f'control LISTBOX_MAPS item {i} item 0 get') for i in range(count)]
+    (out / 'maps.txt').write_text('\n'.join(ids))
     row = next((i for i, m in enumerate(ids) if word in m.lower()), None)
     print('maps', len(ids), 'row', row, flush=True)
     picked = row is not None and s.pick_map(d, row)
