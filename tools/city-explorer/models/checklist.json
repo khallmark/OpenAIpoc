@@ -1419,7 +1419,8 @@
   "group": "alien ships",
   "state": "pilot",
   "model": "alien-assault-ship",
-  "kind": "ufo"
+  "kind": "ufo",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_ALIEN_BATTLESHIP",
@@ -1427,7 +1428,8 @@
   "group": "alien ships",
   "state": "pilot",
   "model": "alien-battleship",
-  "kind": "ufo"
+  "kind": "ufo",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_ALIEN_BOMBER",
@@ -1467,7 +1469,8 @@
   "group": "alien ships",
   "state": "pilot",
   "model": "alien-mothership",
-  "kind": "ufo"
+  "kind": "ufo",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_ALIEN_PROBE",
@@ -1475,7 +1478,8 @@
   "group": "alien ships",
   "state": "pilot",
   "model": "alien-probe",
-  "kind": "ufo"
+  "kind": "ufo",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_ALIEN_SCOUT",
@@ -1542,6 +1546,12 @@
   "kind": "craft"
  },
  {
+  "key": "VEHICLETYPE_OVERSPAWN",
+  "name": "Overspawn",
+  "group": "other vehicles",
+  "state": "missing"
+ },
+ {
   "key": "VEHICLETYPE_POLICE_CAR",
   "name": "Police Car",
   "group": "other vehicles",
@@ -1571,7 +1581,8 @@
   "group": "other vehicles",
   "state": "pilot",
   "model": "space-liner",
-  "kind": "craft"
+  "kind": "craft",
+  "damaged": true
  },
  {
   "key": "VEQUIPMENTTYPE_40MM_AUTO_CANNON",
