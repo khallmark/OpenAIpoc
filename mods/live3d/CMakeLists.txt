@@ -51,7 +51,8 @@ if(NOT EXISTS "${library}/done")
 		OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 	execute_process(COMMAND "${GIT_EXECUTABLE}" -C "${top}" archive -o "${archive}"
 		"${LIVE3D_LIBRARY_REVISION}" cmake/CityModels.cmake tools/bake_viewer_shaders.mjs
-		tools/bake_ground_fx.mjs tools/bake_live3d.py tools/city-explorer
+		tools/bake_ground_fx.mjs tools/bake_battle_shaders.mjs tools/bake_live3d.py
+		tools/bake_battle3d.py tools/bake_battle_models.py tools/city-explorer
 		COMMAND_ERROR_IS_FATAL ANY)
 	file(ARCHIVE_EXTRACT INPUT "${archive}" DESTINATION "${library}")
 	file(REMOVE "${archive}")
@@ -75,11 +76,26 @@ add_custom_command(OUTPUT "${baked}/citymodels.h"
 		-P "${library}/cmake/CityModels.cmake"
 	DEPENDS "${library}/cmake/CityModels.cmake" VERBATIM)
 
+add_custom_command(OUTPUT "${baked}/groundshaders.h" "${baked}/groundart.h"
+	COMMAND "${NODE}" "${baker}" "${explorer}/ground/renderer.js" "${baked}/groundshaders.h" ground
+		"${baked}/groundart.h"
+	DEPENDS "${baker}" VERBATIM)
+set(unit_baker "${library}/tools/bake_battle_shaders.mjs")
+add_custom_command(OUTPUT "${baked}/unitshaders.h"
+	COMMAND "${NODE}" "${unit_baker}" "${explorer}" "${baked}/unitshaders.h"
+	DEPENDS "${unit_baker}" VERBATIM)
+add_custom_command(OUTPUT "${baked}/battlestamps.h"
+	COMMAND "${NODE}" "${explorer}/ground/stamps.mjs" header "${baked}/battlestamps.h"
+	DEPENDS "${explorer}/ground/stamps.mjs" VERBATIM)
+
 file(GLOB sources CONFIGURE_DEPENDS src/*.cpp)
 set(miniz "${OPENAPOC_SDK}/dependencies/miniz")
 file(GLOB miniz_sources "${miniz}/miniz*.c")
 add_library(OpenApoc_Live3d MODULE ${sources} ${miniz_sources}
-	"${baked}/cityshaders.h" "${baked}/modelshaders.h" "${baked}/citymodels.h")
+	"${baked}/cityshaders.h" "${baked}/modelshaders.h" "${baked}/citymodels.h"
+	"${baked}/groundshaders.h" "${baked}/groundart.h" "${baked}/unitshaders.h"
+	"${baked}/battlestamps.h")
+set_source_files_properties(src/groundgl.cpp PROPERTIES COMPILE_DEFINITIONS GROUND_FX)
 target_include_directories(OpenApoc_Live3d PRIVATE src "${baked}" "${OPENAPOC_SDK}"
 	"${OPENAPOC_SDK}/dependencies/glm" "${miniz}")
 target_compile_definitions(OpenApoc_Live3d PRIVATE _USE_MATH_DEFINES GLM_ENABLE_EXPERIMENTAL)
@@ -96,5 +112,17 @@ if(UV)
 	add_custom_command(OUTPUT "${mod}/models.dat"
 		COMMAND "${UV}" run "${library}/tools/bake_live3d.py" "${mod}/models.dat"
 		DEPENDS "${library}/tools/bake_live3d.py" VERBATIM)
-	add_custom_target(models ALL DEPENDS "${mod}/models.dat")
+	add_custom_command(OUTPUT "${mod}/battle/models.dat"
+		COMMAND "${CMAKE_COMMAND}" -E make_directory "${mod}/battle"
+		COMMAND "${UV}" run "${library}/tools/bake_battle_models.py" "${mod}/battle/models.dat"
+		DEPENDS "${library}/tools/bake_battle_models.py" VERBATIM)
+	add_custom_target(models ALL DEPENDS "${mod}/models.dat" "${mod}/battle/models.dat")
+	# The tilesets come from the player's own CD, so the result must stay private.
+	set(LIVE3D_CD "" CACHE FILEPATH "The player's cd.iso, to draw Battlescape too")
+	if(LIVE3D_CD)
+		add_custom_command(OUTPUT "${mod}/battle/props.dat"
+			COMMAND "${UV}" run "${library}/tools/bake_battle3d.py" "${LIVE3D_CD}" "${mod}/battle"
+			DEPENDS "${library}/tools/bake_battle3d.py" VERBATIM)
+		add_custom_target(tilesets ALL DEPENDS "${mod}/battle/props.dat")
+	endif()
 endif()

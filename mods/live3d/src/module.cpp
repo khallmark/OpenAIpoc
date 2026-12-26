@@ -1,4 +1,5 @@
 // The game's map renderer interface: reads its frame, keeps the camera and has the city drawn.
+#include "battlemodule.h"
 #include "city.h"
 #include "cityinput.h"
 #include "citymesh.h"
@@ -19,6 +20,7 @@ namespace OpenApoc
 namespace
 {
 const Vec3<float> tile{32, 32, 16}, border{20, 20, 1};
+const Vec3<float> battleTile{BattleModule::tile[0], BattleModule::tile[1], BattleModule::tile[2]};
 constexpr double pi = 3.141592653589793, classicScale = 1.4142135623730951;
 
 Vec3<float> vec(const float (&v)[3]) { return {v[0], v[1], v[2]}; }
@@ -31,8 +33,12 @@ float smooth(float from, float to, float x)
 
 class Module
 {
+	const std::string directory;
 	CityInput input;
 	CityView city;
+	up<BattleModule> battlefield;
+	// Pixels of a tile at the Classic size, and the tile where the renderer's space begins.
+	Vec3<float> unit = tile, start = border;
 	// The player's camera, and the one of the image on screen.
 	CityCamera player, shown;
 	uint64_t shownId = 0;
@@ -40,7 +46,7 @@ class Module
 
 	Vec2<double> turning{0, 0}; // from the keys, -1 to 1
 	uint64_t lastMs = 0;
-	bool classic = false, dynamic = true;
+	bool classic = false, dynamic = true, battle = false, walls = true;
 	int weather = Clear;
 
 	struct Heading
@@ -73,14 +79,24 @@ class Module
 	void addEffects(const OAMapFrame &frame);
 	void pickLights(const OAMapFrame &frame);
 	void aim(const OAMapFrame &frame);
+	int show(const OAMapFrame &frame, const SceneImage &drawn, OAMapImage &image);
 
   public:
-	explicit Module(const char *directory) : city(directory) { player.scale = classicScale; }
+	explicit Module(const char *directory) : directory(directory), city(directory)
+	{
+		player.scale = classicScale;
+	}
 	int render(const OAMapFrame &frame, OAMapImage &image, std::string &why);
 	bool project(uint64_t id, const float world[3], float screen[2]) const;
 	bool ray(uint64_t id, const float screen[2], float nearest[3], float farthest[3]) const;
 	bool scroll(uint64_t id, const float pixels[2], float tiles[2]) const;
 	bool key(const OAInput &event);
+
+  private:
+	Vec3<double> place(const float (&at)[3]) const
+	{
+		return Vec3<double>((vec(at) - start) * unit);
+	}
 };
 
 ScenePicture Module::picture(const OASprite &sprite)
@@ -353,14 +369,15 @@ void Module::aim(const OAMapFrame &frame)
 	lastMs = frame.timeMs;
 	player.orbit(turning.x * passed * 90, turning.y * passed * 45);
 	shown = player;
-	shown.center = Vec3<double>(toCity(vec(frame.view.center)));
+	shown.center = place(frame.view.center);
 	if (const auto *shot = frame.shot)
 	{
-		shown.center = Vec3<double>(toCity(vec(shot->target)));
-		shown.yaw = -shot->yaw * 180 / pi;
+		shown.center = place(shot->target);
+		// The line of sight counts from north, the camera from the axis of x.
+		shown.yaw = shot->yaw * 180 / pi + 90;
 		shown.pitch = std::clamp(shot->pitch * 180 / pi, 9., 90.);
-		shown.scale = std::min(frame.width / (shot->size[0] * tile.x),
-		                       frame.height / (shot->size[1] * tile.x));
+		shown.scale = std::min(frame.width / (shot->size[0] * unit.x),
+		                       frame.height / (shot->size[1] * unit.x));
 	}
 	middle[0] = frame.width * .5;
 	middle[1] = frame.height * .5;
@@ -370,7 +387,21 @@ void Module::aim(const OAMapFrame &frame)
 int Module::render(const OAMapFrame &frame, OAMapImage &image, std::string &why)
 {
 	shownId = 0;
-	if (classic || frame.view.kind != OA_CITY || !frame.map ||
+	if (classic)
+		return OA_MAP_UNSUPPORTED;
+	if (frame.view.kind == OA_BATTLE)
+	{
+		battle = true;
+		unit = battleTile;
+		start = {0, 0, 0};
+		aim(frame);
+		if (!battlefield)
+			battlefield = mkup<BattleModule>(directory);
+		SceneImage drawn{};
+		battlefield->draw(frame, shown, walls, drawn);
+		return show(frame, drawn, image);
+	}
+	if (frame.view.kind != OA_CITY || !frame.map ||
 	    (std::strcmp(frame.map, "CITYMAP_HUMAN") && std::strcmp(frame.map, "CITYMAP_ALIEN")) ||
 	    !input.update(frame))
 		return OA_MAP_UNSUPPORTED;
@@ -430,6 +461,11 @@ int Module::render(const OAMapFrame &frame, OAMapImage &image, std::string &why)
 		why = city.problem();
 		return why.empty() ? OA_MAP_PREPARING : OA_MAP_FAILED;
 	}
+	return show(frame, drawn, image);
+}
+
+int Module::show(const OAMapFrame &frame, const SceneImage &drawn, OAMapImage &image)
+{
 	image.frameId = shownId = frame.id;
 	image.pixels = {drawn.rgba, uint32_t(drawn.width), uint32_t(drawn.height)};
 	image.byteCount = uint64_t(drawn.width) * drawn.height * 4;
@@ -440,7 +476,7 @@ bool Module::project(uint64_t id, const float world[3], float screen[2]) const
 {
 	if (!id || id != shownId)
 		return false;
-	const auto at = shown.project(toCity({world[0], world[1], world[2]}));
+	const auto at = shown.project(place({world[0], world[1], world[2]}));
 	screen[0] = float(at.x + middle[0]);
 	screen[1] = float(at.y + middle[1]);
 	return true;
@@ -453,8 +489,7 @@ bool Module::ray(uint64_t id, const float screen[2], float nearest[3], float far
 	const Vec2<double> at{screen[0] - middle[0], screen[1] - middle[1]};
 	const auto meet = [&](double height, float *out)
 	{
-		const auto place =
-		    Vec3<float>(shown.plane(at, (height - border.z) * tile.z)) / tile + border;
+		const auto place = Vec3<float>(shown.plane(at, (height - start.z) * unit.z)) / unit + start;
 		std::copy_n(&place.x, 3, out);
 	};
 	meet(top, nearest);
@@ -467,13 +502,15 @@ bool Module::scroll(uint64_t id, const float pixels[2], float tiles[2]) const
 	if (!id || id != shownId)
 		return false;
 	const auto moved = shown.plane({pixels[0], pixels[1]}, shown.center.z) - shown.center;
-	tiles[0] = float(moved.x / tile.x);
-	tiles[1] = float(moved.y / tile.y);
+	tiles[0] = float(moved.x / unit.x);
+	tiles[1] = float(moved.y / unit.y);
 	return true;
 }
 
-// Q and E turn the view, R and F tilt it, the wheel zooms and T restores the classic angle.
-// G switches to the classic view and back, L to its plain light, and K changes the weather.
+// Q and E turn the City. E ends the turn in Battle, so Z and X turn it there and B hides its walls.
+// R and F tilt the view, the wheel zooms and T restores the classic angle.
+// G switches to the classic view and back. In the City, L gives its plain light and K changes
+// the weather.
 bool Module::key(const OAInput &event)
 {
 	if (event.kind == OA_WHEEL && !classic && shownId)
@@ -494,8 +531,19 @@ bool Module::key(const OAInput &event)
 	{
 		case 'q':
 		case 'e':
+			if (battle)
+				return false;
 			turning.x = !down ? 0 : event.code == 'q' ? -1 : 1;
 			return true;
+		case 'z':
+		case 'x':
+			if (!battle)
+				return false;
+			turning.x = !down ? 0 : event.code == 'z' ? -1 : 1;
+			return true;
+		case 'b':
+			walls ^= battle && down;
+			return battle;
 		case 'r':
 		case 'f':
 			turning.y = !down ? 0 : event.code == 'f' ? -1 : 1;
@@ -511,12 +559,12 @@ bool Module::key(const OAInput &event)
 			classic ^= down;
 			return true;
 		case 'l':
-			dynamic ^= down;
-			return true;
+			dynamic ^= !battle && down;
+			return !battle;
 		case 'k':
-			if (down)
+			if (!battle && down)
 				weather = (weather + 1) % 3;
-			return true;
+			return !battle;
 		default:
 			return false;
 	}
