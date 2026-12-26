@@ -136,7 +136,8 @@ export default {
         kind('Alien gate guns',108,
             parts('alien-gate-guns',[2,2,1],{'48F136':[1,0,0],'48F137':[0,1,0],'48F135':[1,1,0]}),
             parts('alien-gate-guns-firing',[2,2,1],{'48F78':[1,0,0],'48F77':[0,1,0],'48F76':[1,1,0]})),
-        kind('Alien gate beam',644,one('48F178','alien-gate-beam'),one('48F179','alien-gate-beam',90)),
+        // The beam thins out at its ends, so each one reaches a little into the next tile.
+        {...kind('Alien gate beam',644,one('48F178','alien-gate-beam'),one('48F179','alien-gate-beam',90)),scale:1.05,over:1},
         kind('Alien wall organs',4,one('46F184','alien-wall-organs'),one('46F187','alien-wall-organs-left')),
         kind('Alien wall web',4,one('46F185','alien-wall-web'),one('46F186','alien-wall-web-left')),
         kind('Alien wall maw',2,one('46F180','alien-wall-maw'),one('46F191','alien-wall-maw-left')),
