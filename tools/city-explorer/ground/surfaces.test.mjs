@@ -343,8 +343,8 @@ async function highlights() {
         });
     }
     if (gl.getError()) throw Error('WebGL error on a named floor');
-    const turn=()=>Array.from({length:16},(_,i)=>{
-        gpu.draw({yaw:i*Math.PI/8,pitch:.3+i%4*.35,x:0,y:0,zoom,level:1,walls:true,mode:'model',lit:true,profile:'interior'},null);
+    const turn=()=>Array.from({length:32},(_,i)=>{
+        gpu.draw({yaw:i*Math.PI/8,pitch:i<16 ? .3+i%4*.35 : .52,x:0,y:0,zoom,level:1,walls:true,mode:'model',lit:true,profile:'interior'},null);
         const rgba=new Uint8Array(4);
         gl.readPixels(canvas.width/2,canvas.height/2,1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
         return rgba[1];
@@ -371,8 +371,8 @@ try {
     const behind=await page.run(`(${barriers})()`);
     const {found,peaks,shades,zoom,pitch}=await page.run(`(${highlights})()`);
     assert.deepEqual(page.errors,[]);
-    // A level surface mirrors one spot of the room, at any angle. It must not turn white.
-    shades.forEach((seen,i)=>assert(Math.min(...seen)>30 && Math.max(...seen)<200,`a grey steel ${['floor','table'][i]} turns white from some angles: ${seen}`));
+    // A level surface mirrors one spot of the room, at any angle. It must not flash white.
+    shades.forEach((seen,i)=>assert(Math.min(...seen)>100 && Math.max(...seen)-Math.min(...seen)<20,`a grey steel ${['floor','table'][i]} turns white from some angles: ${seen}`));
     const [first,aside,behindIt]=found.steel, [under]=found.matte, seen=JSON.stringify(found);
     // Heights count 1.633 times, and the picture is drawn at the square root of 2.
     // The light hangs 12 above the floor, and its mirror image as far below.
