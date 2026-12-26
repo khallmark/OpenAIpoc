@@ -12,11 +12,13 @@ One campaign on Novice must go from New Game to the alien defeat and the winning
 
 | | |
 | --- | --- |
-| Seed | 2029 |
-| Revision | `9778ab996`, branch `campaign/ufo-patrol` |
-| Started | 26 December 2026, 12:40 UTC |
-| Last checked | 12:41 UTC, day 1 |
-| Output | `~/runs/rec-2029` in the orb of the campaign thread: `victory.log`, `saves/`, `video/` |
+| Seed | 2030 |
+| Revision | `796420841`, branch `campaign/ufo-patrol` |
+| Started | 26 December 2026, 12:50 UTC |
+| Last checked | 12:51 UTC, day 1 |
+| Output | `~/runs/rec-2030` in the orb of the campaign thread: `victory.log`, `saves/`, `video/` |
+
+An earlier recorded run, on seed 2029 at `9778ab996`, was lost on day 1. The driver left its craft hovering while time ran on, and they ran out of fuel. That is fixed in `3e60cbd89`.
 
 The output holds original game data, so it stays out of Git. To start a run like it:
 
@@ -31,12 +33,12 @@ Use a separate checkout and leave it at one commit. `tools/campaign/mon.sh <run>
 ## What works
 
 - **Building sweeps:** the squad is ordered with the battle paused. An exploratory campaign on seed 2028 won 20 of its first 21 battles.
-- **UFOs:** a visit lasts about 4,300 ticks, or 30 seconds of game time. Fighters now wait in the building nearest the dimension gates. The driver shot down its first UFOs that way on day 5 of an exploratory run, for 200 points.
+- **UFOs:** a visit lasts about 4,300 ticks, or 30 seconds of game time, so fighters wait in the building nearest the dimension gates. In a replay from a day 1 save they shot down a scout and the transport recovered it. Completed research went from 1 topic to 6.
 - **Alien buildings:** in skirmish rehearsals the squad disabled the Sleeping Chamber (map row 9) and the Food Chamber (row 10).
 
 ## What still blocks a win
 
-- **No UFO wreck has been recovered.** Research stalls without one. A UFO crash-lands at low health, and shots already in flight can then destroy it.
+- **Wrecks are not certain.** A UFO crash-lands at low health, and shots already in flight can then destroy it.
 - **Six rehearsals have not beaten the Spawning Chamber (row 15) or the Dimension Gate (row 18).** One crashed and the others withdrew. In the best Gate attempt the squad cut the standing tiles it had found from 63 to 35. These rehearsals used starting equipment plus Marsec charges.
 - **Rows 11 and 12 ended in withdrawal, and rows 13, 14, 16 and 17 have not been tried.**
 - **Crossing to the alien dimension has not been tried with this driver.**
