@@ -80,6 +80,7 @@ AlienCity::AlienCity(const std::string &file, const OACityTile *tiles,
 		throw std::runtime_error("No paint for damage in " + file);
 	loadCityTiles(whole, tiles, nullptr, 0);
 	claim();
+	wrap();
 }
 
 // Find what each shape stands for. One that sits in the middle of a tile belongs to that tile:
@@ -151,6 +152,91 @@ void AlienCity::claim()
 	}
 }
 
+// Everything that stands on the ground. The rock itself is open below and toward its neighbours.
+void AlienCity::wrap()
+{
+	for (const auto &item : whole.scene.instances)
+	{
+		if (!item.center.z)
+			continue;
+		Skin skin{&item, City3D::Point(INFINITY), City3D::Point(-INFINITY)};
+		for (const auto &quad : item.model->quads)
+			for (const auto &p : quad.points)
+			{
+				skin.low = glm::min(skin.low, item.world(p));
+				skin.high = glm::max(skin.high, item.world(p));
+			}
+		skins.push_back(skin);
+	}
+}
+
+std::bitset<1024> AlienCity::within(int cell, int direction) const
+{
+	const int axis = direction / 2, across = axis ? 0 : 1, up = axis == 2 ? 1 : 2,
+	          rows = axis == 2 ? 32 : 16;
+	const City3D::Point corner(cell % 100 * 32, cell / 100 % 100 * 32, cell / 10000 * 16);
+	const double size[] = {32, 32, 16};
+	// Look just behind the cut: a tube's shape ends right on it.
+	const double plane = corner[axis] + (direction % 2 ? .1 : size[axis] - .1);
+	std::array<std::bitset<33>, 33> inside; // the corners of the squares, by row
+	for (const auto &skin : skins)
+	{
+		if (plane < skin.low[axis] || plane > skin.high[axis] ||
+		    skin.low[across] > corner[across] + 32 || skin.high[across] < corner[across] ||
+		    skin.low[up] > corner[up] + rows || skin.high[up] < corner[up])
+			continue;
+		// How far the skin reaches on each line through these corners, either way.
+		std::array<Vec2<double>, 33> row, column;
+		row.fill({INFINITY, -INFINITY});
+		column.fill({INFINITY, -INFINITY});
+		const auto mark = [](auto &lines, int count, Vec2<double> a, Vec2<double> b)
+		{
+			if (a.y > b.y)
+				std::swap(a, b);
+			for (int i = std::max(0, int(std::ceil(a.y))); i <= count && i < b.y; i++)
+			{
+				const double at = a.x + (b.x - a.x) * (i - a.y) / (b.y - a.y);
+				lines[i] = {std::min(lines[i].x, at), std::max(lines[i].y, at)};
+			}
+		};
+		for (const auto &quad : skin.item->model->quads)
+		{
+			std::array<City3D::Point, 4> p;
+			for (int i = 0; i < 4; i++)
+				p[i] = skin.item->world(quad.points[i]) - corner;
+			for (int j : {1, 2})
+			{
+				std::array<Vec2<double>, 3> cuts;
+				int found = 0;
+				for (auto [a, b] : {std::pair{0, j}, {j, j + 1}, {j + 1, 0}})
+				{
+					const double from = p[a][axis] + corner[axis] - plane,
+					             to = p[b][axis] + corner[axis] - plane;
+					if ((from < 0) == (to < 0))
+						continue;
+					const auto at = p[a] + (p[b] - p[a]) * (from / (from - to));
+					cuts[found++] = {at[across], at[up]};
+				}
+				if (found < 2)
+					continue;
+				mark(row, rows, cuts[0], cuts[1]);
+				mark(column, 32, {cuts[0].y, cuts[0].x}, {cuts[1].y, cuts[1].x});
+			}
+		}
+		// Skin on three sides will do, because some shapes are open somewhere.
+		for (int v = 0; v <= rows; v++)
+			for (int u = 0; u <= 32; u++)
+				if ((row[v].x <= u) + (row[v].y >= u) + (column[u].x <= v) + (column[u].y >= v) > 2)
+					inside[v].set(u);
+	}
+	std::bitset<1024> squares;
+	for (int v = 0; v < rows; v++)
+		for (int u = 0; u < 32; u++)
+			squares[32 * v + u] =
+			    inside[v][u] || inside[v][u + 1] || inside[v + 1][u] || inside[v + 1][u + 1];
+	return squares;
+}
+
 CityMesh AlienCity::build(const std::vector<int> &layout) const
 {
 	auto mesh = whole;
@@ -178,7 +264,12 @@ CityMesh AlienCity::build(const std::vector<int> &layout) const
 			// place of the rock below them.
 			const int kind = parts[id], other = parts[untouched[next]];
 			if (kind != Loose && (kind == other || (kind == Rock && !rock[cell % 10000])))
-				mesh.expose(cell, direction, layout[next], cut);
+			{
+				if (kind == Rock)
+					mesh.expose(cell, direction, layout[next], cut);
+				else
+					mesh.expose(cell, direction, layout[next], cut, within(cell, direction));
+			}
 		}
 	}
 	return mesh;

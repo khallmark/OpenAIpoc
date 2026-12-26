@@ -83,8 +83,9 @@ class CityMesh
 	void build();
 	const City3D::Quad *groundSide(int tile, int direction);
 	// Add the surfaces of a cell's own tile that face a neighbour with this tile, or with -1
-	// those within the cell. They show this cut.
-	void expose(int cell, int direction, int neighbour, const City3D::Scene::Cut &cut);
+	// those within the cell. They show this cut, only where `kept` allows it: by column, then row.
+	void expose(int cell, int direction, int neighbour, const City3D::Scene::Cut &cut,
+	            const std::bitset<1024> &kept = std::bitset<1024>().set());
 	double pickHeight(const CityCamera &camera, Vec2<double> cursor,
 	                  Style style = Style::Filled) const;
 	void render(const CityCamera &camera, Vec2<int> size, const std::vector<Colour> &palette,
