@@ -337,7 +337,9 @@ breaks, falls and hides like the wall it stands for. Each copy names one wall sp
 `fences` in `props.js` lists them. Railings of the decks and stairs meet at the corners of
 their tiles, up to one step past the edge, so the kind has `over:2`. Those on ramp sprites
 `08F74` and `08F76` to `08F78` are part of the slope and stay with it. For the game,
-`live.mjs` makes the model the shape of the wall itself, at full detail.
+`live.mjs` makes the model the shape of the wall itself. A railing that stands draws the
+simpler levels of its model as any prop does, by the same rule, and one that falls keeps the
+full shape.
 
 The same `fence:true` replaces a ground sprite, such as those of the mound in
 `group-alien-mound.js`. Keep such a model close to the heights of the collision mask,

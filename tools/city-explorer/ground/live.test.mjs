@@ -63,6 +63,15 @@ test('a railing that no map of its tileset uses keeps its own shape', () => {
     for (const [, , mesh, , , tag] of parts) {
         assert.equal(mesh >= first, used.has(tag), `${tag}: ${used.has(tag) ? 'its model' : 'its own shape'}`);
         assert(meshes[mesh][1] > 0, `${tag} draws nothing`);
+        // Only a model has simpler levels, each as start, count and error, from fine to coarse.
+        const [, count, ...row] = meshes[mesh], simpler = row[10];
+        if (!used.has(tag)) { assert.equal(simpler, undefined, `${tag} has no model`); continue; }
+        assert(simpler.length, `${tag} has no simpler level`);
+        let last = [0, count, 0];
+        for (const level of simpler) {
+            assert(level[1] > 0 && level[1] <= last[1] && level[2] > last[2], `${tag}: ${level} after ${last}`);
+            last = level;
+        }
     }
 });
 
