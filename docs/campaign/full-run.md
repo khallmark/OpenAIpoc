@@ -12,16 +12,16 @@ One campaign on Novice must go from New Game to the alien defeat and the winning
 
 | | |
 | --- | --- |
-| Seed | 2032 |
-| Revision | `23bdaa67a`, branch `campaign/recover-ufos` |
-| Started | 26 December 2026, 13:41 UTC |
-| Output | `~/runs/rec-2032` in the orb of the campaign thread: `REVISION`, `victory.log`, `saves/`, `video/` |
+| Seed | 2033 |
+| Revision | `c25655ea6`, branch `campaign/recover-ufos` |
+| Started | 26 December 2026, 13:46 UTC |
+| Output | `~/runs/rec-2033` in the orb of the campaign thread: `REVISION`, `victory.log`, `saves/`, `video/` |
 
-Three earlier recorded runs ended without a win:
+Four earlier recorded runs ended without a win:
 
 - Seed 2029 lost its craft on day 1. They hovered while time ran on, and ran out of fuel.
 - Seed 2030 shot down no UFO in a week, because its fighters waited too far from the gates.
-- Seed 2031 was stopped on day 2. Its driver could not give the gate craft enough seats for a raid.
+- Seeds 2031 and 2032 were stopped on day 2, before any loss. Their drivers would have raided with too few seats or too few soldiers.
 
 The output holds original game data, so it stays out of Git. To start a run like it:
 
