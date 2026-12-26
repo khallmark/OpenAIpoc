@@ -1,4 +1,6 @@
 import {lightsAt} from './shot.js';
+import {soundEvents} from './ordnance.js';
+import {player,readSounds} from './sound.js';
 
 const coordinates = name => `<div><button id="${name}" aria-pressed="false">${name}</button>${['X','Y','Z'].map(axis=>
     `<input type="number" step="any" required aria-label="${name} ${axis}" title="${axis} · world units">`).join('')}</div>`;
@@ -39,6 +41,7 @@ export function controls(adapter) {
     <output role="status"></output>
     <div><button id="fire">Fire</button><button id="reset">Reset</button><button id="flash">Muzzle</button><button id="impact">Impact</button></div>
     <div><input type="range" min="0" step="0.001" value="0" aria-label="Shot time"><time>0.00 s</time></div>
+    <div><button id="sound">Load sound from cd.iso</button><input hidden type="file" accept=".iso"></div>
     </section>`;
     const $=s=>root.querySelector(s), panel=$('section'), svg=$('svg'), unit=$('#unit'), gun=$('#gun'), clock=$('[type=range]');
     const inputs=[...root.querySelectorAll('[type=number]')], markers=[...svg.querySelectorAll('g')];
@@ -57,6 +60,26 @@ export function controls(adapter) {
     const bar=document.querySelector('#topbar');
     if (bar) new ResizeObserver(()=>host.style.setProperty('--bar',`${bar.getBoundingClientRect().bottom}px`)).observe(bar);
     let active=false, shot, frame, previous, t=0, picking, lights=[], at, aim, down, waiting=false;
+    let context, audio, events, muted=false;
+    const sound=$('#sound'), disc=$('[type=file]');
+    sound.onclick=()=>{
+        if (!audio) return disc.click();
+        muted=!muted;
+        if (muted) audio.stop();
+        sound.textContent=muted?'Unmute weapons':'Mute weapons';
+    };
+    disc.onchange=async()=>{
+        if (!disc.files.length) return;
+        sound.textContent='Reading sounds…';
+        try {
+            context ??= new AudioContext();
+            audio=player(context,await readSounds(disc.files[0]));
+            sound.textContent='Mute weapons';
+        } catch {
+            sound.textContent='No sounds. Choose cd.iso again';
+        }
+        disc.value='';
+    };
     function refresh() {
         if (!active || !shot) return;
         const {left,top,width,height}=canvas.getBoundingClientRect();
@@ -69,6 +92,7 @@ export function controls(adapter) {
         svg.style.clipPath=`inset(${top}px 0 ${innerHeight-top-height}px 0)`;
     }
     function pause() {
+        audio?.stop();
         cancelAnimationFrame(frame);
         frame=null;
         $('#fire').textContent=t && t<shot?.duration?'Resume':t?'Repeat':shot?.device?'Use':'Fire';
@@ -90,7 +114,9 @@ export function controls(adapter) {
     }
     function tick(now) {
         // Don't skip the entire flash on slow GPUs or after tab suspension.
-        seek(t+Math.min(.05,Math.max(0,now-previous)/1000));
+        const next=t+Math.min(.05,Math.max(0,now-previous)/1000);
+        if (!muted) audio?.play(events,t,next);
+        seek(next);
         previous=now;
         if (frame) frame=requestAnimationFrame(tick);
     }
@@ -121,6 +147,7 @@ export function controls(adapter) {
             if (![...at,...aim].every(Number.isFinite)) throw Error('Enter all six coordinates.');
             if (at.every((x,i)=>x===aim[i])) throw Error('Choose a separate target.');
             shot=adapter.prepare(unit.value,gun.value,at,aim);
+            events=soundEvents(shot,gun.value);
             waiting=false;
             // A ground vehicle settles below the chosen point. The fields keep
             // the typed height for the next ship.
@@ -189,6 +216,7 @@ export function controls(adapter) {
     clock.oninput=()=>{pause();seek(shot.duration-clock.valueAsNumber<clock.step ? shot.duration : clock.valueAsNumber)};
     $('#fire').onclick=()=>{
         if (frame) return pause();
+        context?.resume();
         if (t===shot.duration) seek(0);
         previous=performance.now();
         frame=requestAnimationFrame(tick);

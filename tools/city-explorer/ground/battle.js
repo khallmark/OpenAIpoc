@@ -13,10 +13,10 @@ export const RISE = 1.633;
 // How each looks in flight, as it goes off and where it lands is in looks.js,
 // chosen by `kind` and `hit`.
 export const weapons = {
-    lawpistol:  {name:'Megapol Lawpistol',         icon:5,  plate:'W06', kind:'bullet',   color:[1,.8,.4],   burst:2, gap:.22, speed:1400, power:14, tracer:20, width:1.1, casing:.8},
-    m4000:      {name:'Marsec M4000 Machine Gun',  icon:7,  plate:'W08', kind:'bullet',   color:[1,.62,.2],  burst:6, gap:.08, speed:1600, power:20, tracer:46, width:1.5, tip:[1,.97,.85], casing:1},
+    lawpistol:  {name:'Megapol Lawpistol',         icon:5,  plate:'W06', kind:'bullet',   color:[1,.8,.4],   burst:2, gap:.22, speed:1400, power:14, tracer:4, width:1.1, casing:.8},
+    m4000:      {name:'Marsec M4000 Machine Gun',  icon:7,  plate:'W08', kind:'bullet',   color:[1,.62,.2],  burst:6, gap:.08, speed:1600, power:20, tracer:6, width:1.5, tip:[1,.97,.85], casing:1},
     sniper:     {name:'Megapol Laser Sniper Gun',  icon:9,  plate:'W10', kind:'laser',    color:[1,.78,.16], burst:1, gap:.5,  speed:0,    power:38, hit:'melt'},
-    autocannon: {name:'Megapol Auto Cannon (HE)',  icon:11, plate:'W12', kind:'shell',    color:[1,.7,.3],   burst:3, gap:.28, speed:900,  power:62, radius:30, tracer:34, width:2.4, tip:[.62,.92,1], casing:1.7},
+    autocannon: {name:'Megapol Auto Cannon (HE)',  icon:11, plate:'W12', kind:'shell',    color:[1,.7,.3],   burst:3, gap:.28, speed:900,  power:62, radius:30, tracer:8, width:2.4, tip:[.62,.92,1], casing:1.7},
     plasma:     {name:'Megapol Plasma Gun',        icon:15, plate:'W16', kind:'plasma',   color:[.93,.95,1], burst:3, gap:.18, speed:700,  power:40, radius:14, core:[.95,.97,1], burn:[.75,.78,.85], charge:.12},
     launcher:   {name:'Marsec Heavy Launcher (HE)',icon:17, plate:'W19', kind:'missile',  color:[1,.55,.2],  burst:1, gap:1,   speed:420,  power:130, radius:62, ammo:19, size:1, flame:24, exhaust:[.6,.88,1]},
     toxigun:    {name:'Toxigun',                   icon:32, plate:'W33', kind:'toxin',    color:[.55,1,.2],  burst:5, gap:.1,  speed:500,  power:6, spark:[.5,1,.2], puff:[.35,.6,.15], hit:'toxin'},
@@ -312,9 +312,10 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
             const distance = length(muzzle, hit.point);
             const flight = lob ? 1.1 : weapon.speed ? distance / weapon.speed : .02;
             const impact = fire + flight;
-            timeline.shots.push({weapon: id, unit: timeline.units.indexOf(unit), fire, impact, from: muzzle, to: hit.point, lob: lob && 46});
+            const offsets = [];
+            timeline.shots.push({weapon: id, unit: timeline.units.indexOf(unit), fire, impact, from: muzzle, to: hit.point, lob: lob && 46, offsets});
             timeline.lights.push({t: fire, life: .09, at: muzzle, color: weapon.color, power: weapon.kind==='bullet' ? 1.4 : 2});
-            firing(timeline, weapon, {fire, impact, from: muzzle, to: hit.point, feet: plan.z*20+2, rand: looks});
+            firing(timeline, weapon, {fire, impact, from: muzzle, to: hit.point, feet: plan.z*20+2, rand: looks, offsets});
             impactAt(timeline, w, weapon, id, impact, hit, rng, colorOf, baseline, fallen, plan, muzzle);
         }
         t += weapon.burst*weapon.gap + (weapon.radius > 40 ? 2.2 : 1.1);
@@ -328,9 +329,20 @@ export function stage(map, {seed = 7, level = 2, atlas = null, vertices} = {}) {
         u.weapon = u.aims[0]?.weapon ?? 'm4000';
         u.falls = stageFalls(u, w, map.batches, vertices, loss);
     }
-    // The muzzle and its light share an origin. Keep authored impacts and timing.
+    // A fight may be staged before the character models have loaded.
     for (const s of timeline.shots) s.from[2] = eyeHeight(timeline.units[s.unit], s.fire);
     return timeline;
+}
+
+// Fit each release once, after falls and the firing poses are known. Lights,
+// smoke and charge effects share the same array as the round's starting point.
+export function fitReleases(timeline, muzzles) {
+    for (const shot of timeline.shots) {
+        const tip = muzzles(unitAt(timeline, shot.unit, shot.fire));
+        if (!tip) continue;
+        for (const at of shot.offsets) for (let i=0;i<3;i++) at[i] += tip[i]-shot.from[i];
+        shot.from.splice(0,3,...tip);
+    }
 }
 
 // The top of the first floor below a point.
@@ -510,19 +522,38 @@ function shatter(tl, w, part, t, rng, colorOf, count, size) {
 export const RELEASE = .572;
 
 // Evaluate the timeline at time t. Everything is a pure function of t.
-// `muzzles` gives each weapon's muzzle as [forward, right, height] from the
-// feet, for figures that hold it elsewhere than the baked shot assumes.
+export function unitAt(tl, i, t) {
+    const u = tl.units[i];
+    const aim = u.aims.find(a => t >= a.t && t <= a.until) || u.aims.filter(a => a.t <= t).pop() || u.aims[0];
+    const weapon = aim?.weapon ?? u.weapon;
+    const ready = aim ? Math.max(0, Math.min(1, (t-aim.t)/.3, (aim.until+.3-t)/.3)) : 0;
+    const turn = {from: u.aims[u.aims.indexOf(aim)-1]?.to ?? aim?.to, done: aim ? Math.min(1, Math.max(0, (t-aim.t)/.3)) : 1};
+    let since = Infinity, swing = null, empty = false;
+    for (const s of tl.shots) if (s.unit === i) {
+        const {throw: thrown, kind} = s.gun ?? weapons[s.weapon], age = t - s.fire;
+        if (age >= 0) { since = age; empty = Boolean(thrown) && s.weapon === weapon; }
+        if ((thrown || kind === 'slash') && age > -RELEASE && age < .53) swing = age + RELEASE;
+    }
+    const at = [u.at[0], u.at[1], eyeHeight(u,t)];
+    return {at, suit: u.suit, alien: u.alien, weapon, item: u.item ?? weapons[weapon], swing, empty, aim: aim ? aim.to : [at[0]+24, at[1], at[2]], recoil: Math.max(0,1-since/.12), ready, turn, since, time: t};
+}
+
 export function sample(tl, t, cut, muzzles) {
-    const origin = ({unit, weapon, from}) => {
-        if (!muzzles) return from;
-        const [x, y] = tl.units[unit].at, [ahead, right, height] = muzzles[weapon];
-        const c = (from[0]-x)/9, s = (from[1]-y)/9;
-        return [x + c*ahead - s*right, y + s*ahead + c*right, from[2]-9+height];
-    };
     const removed = new Set();
     for (const r of tl.removals) { if (r.t > t) break; removed.add(r.part); }
     const out = {t, removals: tl.removals, removed, sprites: [], beams: [], boxes: [], items: [], lights: [], fields: [], shake: 0, scorch: [], units: []};
     const visible = z => !cut || (z < cut[1] && z >= cut[0]);
+    out.units = tl.units.map((_,i) => {
+        const u = unitAt(tl,i,t);
+        return {...u, visible:visible(u.at[2])};
+    });
+    // Bullets leave the barrel; flashes, charge and continuous beams ride it.
+    const tips = new Map(), live = new Map();
+    if (muzzles) for (const s of tl.shots) {
+        if (t < s.fire-.4 || t > s.impact+.55 || s.weapon !== out.units[s.unit].weapon) continue;
+        if (!tips.has(s.unit)) tips.set(s.unit, muzzles(out.units[s.unit]));
+        live.set(s.from, tips.get(s.unit));
+    }
     for (const p of tl.particles) {
         const age = t - p.t;
         if (age < 0) break;
@@ -543,13 +574,14 @@ export function sample(tl, t, cut, muzzles) {
     for (const s of tl.shots) {
         const w = s.gun ?? weapons[s.weapon], age = t - s.fire;
         if (age < -0.001 || t > s.impact + .25) continue;
-        const muzzleAge = age, from = origin(s);
-        if (muzzleAge < .07 && visible(from[2]) && !w.throw && w.kind !== 'slash') out.sprites.push({at: from, size: w.kind==='bullet' ? 10 : 16, color: w.color, alpha: 1-muzzleAge/.07, shape: 'star', add: true, seed: s.fire*31});
+        const tip = live.get(s.from) ?? s.from;
+        if (age < .07 && visible(tip[2]) && !w.throw && w.kind !== 'slash') out.sprites.push({at: tip, size: w.kind==='bullet' ? 10 : 16, color: w.color, alpha: 1-age/.07, shape: 'star', add: true, seed: s.fire*31});
         if (t > s.impact) {
-            if (w.kind==='laser' && visible(from[2]) && t < s.impact + .18) out.beams.push({from, to: s.to, width: 2.5*(1-(t-s.impact)/.18), color: w.color, alpha: 1, style: 1});
+            if (w.kind==='laser' && visible(tip[2]) && t < s.impact + .18) out.beams.push({from:tip, to: s.to, width: 2.5*(1-(t-s.impact)/.18), color: w.color, alpha: 1, style: 1});
             continue;
         }
-        const k = (t - s.fire) / Math.max(.001, s.impact - s.fire);
+        const from = ['laser','arc','web','psi'].includes(w.kind) ? tip : s.from;
+        const k = Math.max(0,age) / Math.max(.001, s.impact - s.fire);
         let head = mix(from, s.to, k);
         if (s.lob) head[2] += Math.sin(k*Math.PI) * s.lob;
         if (!visible(head[2])) continue;
@@ -559,12 +591,13 @@ export function sample(tl, t, cut, muzzles) {
         if (w.throw || w.ammo) out.items.push({icon: w.ammo ?? w.icon, at: head, dir, roll: w.throw ? age*13 : w.kind==='pod' ? age*7 : 0});
         flying[w.kind](out, {w, s, t, k, from, to: s.to, head, tail, step: dir.map(v => v/dl)});
         // Every round lights what it passes, back along its trail.
-        if (w.speed) out.lights.push({at: head, color: w.color, power: 1.2, tail: tail(44).map((v, i) => v-head[i])});
+        if (w.speed) out.lights.push({at: head, color: w.color, power: 1.2, tail: tail(w.tracer ?? 44).map((v, i) => v-head[i])});
     }
     // Missile smoke trails are evaluated from the shot, not stored.
     for (const s of tl.shots) {
-        const w = s.gun ?? weapons[s.weapon], from = origin(s);
-        if (w.kind !== 'missile') continue;
+        const w = s.gun ?? weapons[s.weapon];
+        if (w.kind !== 'missile' || t<s.fire || t>s.impact+2.2) continue;
+        const from = s.from;
         // A short flight leaves fewer puffs, so they never stack up solid.
         const count = Math.max(4, Math.min(24, Math.round(length(from, s.to)/9)));
         for (let j = 0; j < count; j++) {
@@ -588,9 +621,10 @@ export function sample(tl, t, cut, muzzles) {
     }
     for (const l of tl.lights) {
         const age = t - l.t;
-        if (age < 0 || age > l.life || !visible(l.at[2])) continue;
+        const at = live.get(l.at) ?? l.at;
+        if (age < 0 || age > l.life || !visible(at[2])) continue;
         const k = age / l.life, rise = Math.min(.1, .04/l.life);
-        out.lights.push({at: l.at, color: l.color, tail: l.tail, power: l.power * (k < rise ? k/rise : (1-k)*(1-k)*1.1)});
+        out.lights.push({at, color: l.color, tail: l.tail, power: l.power * (k < rise ? k/rise : (1-k)*(1-k)*1.1)});
     }
     for (const bl of tl.blasts) {
         const age = t - bl.t;
@@ -600,26 +634,10 @@ export function sample(tl, t, cut, muzzles) {
         const age = t - s.t;
         if (age >= 0 && visible(s.at[2])) out.scorch.push({at: s.at, radius: s.radius, power: s.power, heat: Math.max(0, 1-age/3.5)});
     }
-    tl.units.forEach((u, i) => {
-        const aim = u.aims.find(a => t >= a.t && t <= a.until) || u.aims.filter(a => a.t <= t).pop() || u.aims[0];
-        const weapon = aim?.weapon ?? u.weapon;
-        // The new models raise the weapon and turn before a burst, then lower it.
-        const ready = aim ? Math.max(0, Math.min(1, (t-aim.t)/.3, (aim.until+.3-t)/.3)) : 0;
-        const turn = {from: u.aims[u.aims.indexOf(aim)-1]?.to ?? aim?.to, done: aim ? Math.min(1, Math.max(0, (t-aim.t)/.3)) : 1};
-        let recoil = 0, since = Infinity, swing = null, empty = false;
-        for (const s of tl.shots) if (s.unit === i) {
-            const {throw: thrown, kind} = s.gun ?? weapons[s.weapon], age = t - s.fire;
-            if (age >= 0) { since = age; empty = Boolean(thrown) && s.weapon === weapon; }
-            // The arm comes over for a throw and for a sword.
-            if ((thrown || kind === 'slash') && age > -RELEASE && age < .53) swing = age + RELEASE;
-        }
-        if (since < .12) recoil = 1 - since/.12;
-        const at = [u.at[0], u.at[1], eyeHeight(u,t)];
-        out.units.push({at, suit: u.suit, weapon, item: u.item ?? weapons[weapon], swing, empty, aim: aim ? aim.to : [at[0]+24, at[1], at[2]], recoil, ready, turn, since, time: t, visible: visible(at[2])});
-    });
     for (const a of tl.acts) {
         const age = t - a.t;
-        if (age >= 0 && age <= a.life && visible(a.at[2])) a.draw(age, out);
+        const at = live.get(a.at) ?? a.at;
+        if (age >= 0 && age <= a.life && visible(at[2])) a.draw(age, out, at);
     }
     out.lights.sort((a, b) => b.power - a.power).splice(8);
     return out;

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {gunzipSync} from 'node:zlib';
-import {RISE, sample, stage, stageFalls, world} from './battle.js';
+import {RISE, fitReleases, sample, stage, stageFalls, world} from './battle.js';
 import {check, parse} from '../models/validate.mjs';
 import {breakage, loose, versions} from './debris.js';
 import {decode} from './decode.js';
@@ -42,6 +42,22 @@ test('a neighbouring floor supports a boot across an edge but not past a clear c
     const fall = x => stageFalls({at:[x,22,31]},w,[],[],new Map([[0,1]]));
     assert.deepEqual(fall(22),[]);
     assert.equal(fall(21)[0].to,0);
+});
+
+test('a staged burst leaves the fitted barrel and stays independent of later poses', () => {
+    const fight = stage(police.map, {...police, level:2, seed:7});
+    const rounds = fight.shots.filter(s => s.weapon==='autocannon');
+    assert.equal(rounds.length, 3);
+    const tip = u => [u.at[0]+12, u.at[1]-2, u.at[2]+3];
+    fitReleases(fight, tip);
+    for (const s of rounds) {
+        const frame = sample(fight, s.fire, all, tip);
+        const start = tip(frame.units[s.unit]);
+        assert.ok(frame.beams.some(b => b.from.every((v,i) => v===start[i] && v===b.to[i])));
+        const later = sample(fight, s.fire+.001, all, () => [1,2,3]);
+        assert.deepEqual(later.sprites.find(p => p.shape==='star').at, [1,2,3]);
+        assert.ok(later.beams.some(b => b.to.every((v,i) => Math.abs(v-start[i])<1e-6)));
+    }
 });
 
 test('the look changes only what is drawn of the debris', () => {
