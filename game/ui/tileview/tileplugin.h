@@ -112,7 +112,7 @@ class TilePlugin
 	           const Palette &palette, const SceneLook &look, SceneCount &count);
 	// Whether a click goes through this part, which the last scene showed as faded.
 	bool open(Vec3<int> part) const { return fade.open(part); }
-	// Whether this part is bare land, where ruins of the old city may stand.
+	// Whether a click on this part may aim at a ruin: bare land, or a shaft or walk of the slum.
 	bool bare(Vec3<int> part) const;
 	// See City::outside.
 	City::Struck strike(Vec3<float> from, Vec3<float> to, int power, Vec3<float> &at) const;
