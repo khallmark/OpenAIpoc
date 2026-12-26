@@ -11,13 +11,15 @@ namespace OpenApoc
 namespace
 {
 constexpr double radians = 3.141592653589793 / 180;
+// A length along the height next to the same length along the ground, as Classic draws them.
+const double squash = std::sqrt(2.0 / 3);
 
 struct Projection
 {
 	double a, b, t, c;
 	Projection(double yaw, double pitch)
 	    : a(std::cos(yaw * radians)), b(std::sin(yaw * radians)), t(std::sin(pitch * radians)),
-	      c(std::sqrt(2.0 / 3) * std::cos(pitch * radians))
+	      c(squash * std::cos(pitch * radians))
 	{
 	}
 };
@@ -132,15 +134,48 @@ Vec2<double> CityCamera::project(Vec3<double> point) const
 {
 	const Projection p(yaw, pitch);
 	const auto d = point - center;
-	return scale * Vec2<double>{d.x * p.b - d.y * p.a, (d.x * p.a + d.y * p.b) * p.t - d.z * p.c};
+	return scale / ahead(point) *
+	       Vec2<double>{d.x * p.b - d.y * p.a, (d.x * p.a + d.y * p.b) * p.t - d.z * p.c};
 }
 
 Vec3<double> CityCamera::plane(Vec2<double> screen, double height) const
 {
 	const Projection p(yaw, pitch);
+	if (distance > 0)
+	{
+		// From the eye through this pixel, a height counting for less than a length.
+		const auto from = eye();
+		const double flat = std::cos(pitch * radians), right = screen.x / scale / distance,
+		             up = -screen.y / scale / distance, along = flat + up * p.t;
+		const Vec3<double> way{p.b * right - p.a * along, -p.a * right - p.b * along,
+		                       (up * flat - p.t) / squash};
+		// A pixel above the horizon never meets the ground.
+		const double far = distance + 1e5;
+		double reach = way.z ? (height - from.z) / way.z : far;
+		if (reach < 0 || reach > far)
+			reach = far;
+		return from + way * reach;
+	}
 	const double depth = (screen.y / scale + (height - center.z) * p.c) / p.t;
 	return {center.x + p.b * screen.x / scale + p.a * depth,
 	        center.y - p.a * screen.x / scale + p.b * depth, height};
+}
+
+double CityCamera::ahead(Vec3<double> point) const
+{
+	if (distance <= 0)
+		return 1;
+	const Projection p(yaw, pitch);
+	const auto d = point - center;
+	return 1 -
+	       ((d.x * p.a + d.y * p.b) * std::cos(pitch * radians) + d.z * squash * p.t) / distance;
+}
+
+Vec3<double> CityCamera::eye() const
+{
+	const Projection p(yaw, pitch);
+	const double flat = std::cos(pitch * radians) * distance;
+	return center + Vec3<double>{p.a * flat, p.b * flat, p.t * distance / squash};
 }
 
 double CityCamera::depth(Vec3<double> point) const

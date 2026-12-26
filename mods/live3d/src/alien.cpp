@@ -259,9 +259,12 @@ bool Murk::draw(const CityCamera &camera, Vec2<int> size, float night)
 	glUniform1f(at("time"), duration<float>(steady_clock::now() - start).count());
 	glUniform1f(at("night"), night);
 	glUniform1i(at("steps"), 18);
-	glUniform3f(at("camera"), camera.center.x, camera.center.y, camera.center.z);
+	const bool flight = camera.distance > 0;
+	const auto center = flight ? camera.eye() : camera.center;
+	glUniform1i(at("flight"), flight);
+	glUniform3f(at("camera"), center.x, center.y, center.z);
 	glUniform4f(at("basis"), std::cos(yaw), std::sin(yaw), std::sin(pitch), std::cos(pitch));
-	glUniform2f(at("scale"), 2 * camera.scale / size.x, 2 * camera.scale / size.y);
+	glUniform2f(at("scale"), 2 * camera.focal() / size.x, 2 * camera.focal() / size.y);
 	// The craft may use this unit for their own textures.
 	glActiveTexture(GL_TEXTURE13);
 	glBindTexture(GL_TEXTURE_2D, clouds);

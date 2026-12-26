@@ -343,6 +343,7 @@ void BattleModule::draw(const OAMapFrame &frame, const CityCamera &camera, bool 
 	battle.center[0] = camera.center.x;
 	battle.center[1] = camera.center.y;
 	battle.center[2] = camera.center.z * texels.z / tile[2];
+	battle.distance = camera.distance;
 	battle.level = frame.floorTo;
 	battle.solo = frame.floorFrom > 0;
 	battle.walls = walls;

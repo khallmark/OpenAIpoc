@@ -82,7 +82,7 @@ void Air::strike(const CityCamera &camera, Vec2<int> size, const CityLightMap &m
 	for (const Vec3<double> roof : map.rooftops)
 	{
 		const auto p = camera.project(roof) / Vec2<double>(size);
-		if (std::abs(p.x) > .42 || std::abs(p.y) > .34)
+		if (camera.ahead(roof) <= 0 || std::abs(p.x) > .42 || std::abs(p.y) > .34)
 			continue;
 		const double rank = random(0, 1) + roof.z / 120 - 2 * glm::length(p);
 		if (rank <= best)
@@ -272,13 +272,17 @@ bool Air::draw(const std::array<unsigned, 3> &targets, const CityCamera &camera,
 	}
 	const double yaw = camera.yaw * pi / 180, pitch = camera.pitch * pi / 180;
 	glUseProgram(mirrors);
-	glUniform3f(at(mirrors, "camera"), camera.center.x, camera.center.y, camera.center.z);
+	const bool flight = camera.distance > 0;
+	const auto center = flight ? camera.eye() : camera.center;
+	glUniform1i(at(mirrors, "flight"), flight);
+	glUniform3f(at(mirrors, "camera"), center.x, center.y, center.z);
 	glUniform3f(at(mirrors, "impact"), impact.x, impact.y, impact.z);
 	glUniform1f(at(mirrors, "flash"), flash);
+	glUniform1f(at(mirrors, "night"), light.night);
 	glUniform1f(at(mirrors, "waterTime"), light.wet ? float(time) : -1);
 	glUniform4f(at(mirrors, "basis"), std::cos(yaw), std::sin(yaw), std::sin(pitch),
 	            std::cos(pitch));
-	glUniform2f(at(mirrors, "scale"), 2 * camera.scale / size.x, 2 * camera.scale / size.y);
+	glUniform2f(at(mirrors, "scale"), 2 * camera.focal() / size.x, 2 * camera.focal() / size.y);
 	glBindVertexArray(plain);
 	glDrawArrays(GL_TRIANGLES, 0, 3);
 

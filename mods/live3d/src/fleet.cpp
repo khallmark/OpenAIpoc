@@ -98,10 +98,14 @@ void setCamera(GLuint program, const SceneFrame &frame, const CityCamera &camera
 	glUniform3f(at(program, "toSun"), toSun.x, toSun.y, toSun.z);
 	glUniform1f(at(program, "evening"), light ? light->direction * light->direction : -1);
 	glUniform3f(at(program, "localShadow"), shadow.x, shadow.y, shadow.z);
-	glUniform3f(at(program, "center"), camera.center.x, camera.center.y, camera.center.z);
-	glUniform4f(at(program, "angle"), cos(yaw), sin(yaw), sin(pitch), sqrt(2. / 3) * cos(pitch));
-	glUniform2f(at(program, "scale"), 2 * frame.scale / frame.city.width,
-	            2 * frame.scale / frame.city.height);
+	const bool flight = camera.distance > 0;
+	const auto center = flight ? camera.eye() : camera.center;
+	glUniform1i(at(program, "flight"), flight);
+	glUniform3f(at(program, "center"), center.x, center.y, center.z);
+	glUniform4f(at(program, "angle"), cos(yaw), sin(yaw), sin(pitch),
+	            (flight ? 1 : sqrt(2. / 3)) * cos(pitch));
+	glUniform2f(at(program, "scale"), 2 * camera.focal() / frame.city.width,
+	            2 * camera.focal() / frame.city.height);
 }
 } // namespace
 
@@ -897,7 +901,8 @@ void Fleet::drawPlume(const SceneObject &object, const SceneFrame &frame)
 {
 	const auto p = object.position;
 	const float seed = Burning::source(p), surge = Burning::draft(seconds, seed);
-	const float x = 2 * frame.scale / frame.city.width, y = 2 * frame.scale / frame.city.height;
+	const double focal = frame.distance > 0 ? frame.scale * frame.distance : frame.scale;
+	const float x = 2 * focal / frame.city.width, y = 2 * focal / frame.city.height;
 	const auto origin = at(flat, "place"), rect = at(flat, "quad"), plume = at(flat, "plume");
 	auto puff = [&](float dx, float dy, float dz, float r, int kind, float field, float alpha)
 	{
@@ -946,7 +951,8 @@ void Fleet::drawSprite(const SceneObject &object, const SceneFrame &frame)
 	used = frames;
 	glm::mat4 place(1);
 	place[3] = {object.position[0], object.position[1], object.position[2], 1};
-	const double zoom = frame.scale / sqrt(2.);
+	const double zoom =
+	    (frame.distance > 0 ? frame.scale * frame.distance : frame.scale) / sqrt(2.);
 	const double x = 2 * zoom / frame.city.width, y = -2 * zoom / frame.city.height;
 	glUniformMatrix4fv(at(flat, "place"), 1, GL_FALSE, glm::value_ptr(place));
 	glUniform4f(at(flat, "quad"), sprite.x * x, sprite.y * y, sprite.width * x, sprite.height * y);
@@ -995,11 +1001,19 @@ bool Fleet::draw(SceneFrame &frame, const CityCamera &camera, const CityLight *l
 	glows.clear();
 	std::vector<const SceneObject *> sprites;
 	gates.clear();
+	// Pixels of a unit there. Nothing is looked at from closer than a tile.
+	const auto near = [&](const auto &at)
+	{
+		const double ahead = camera.ahead({at[0], at[1], at[2]});
+		return camera.distance > 0 ? camera.scale / std::max(ahead, 32 / camera.distance)
+		                           : camera.scale;
+	};
 	for (int i = 0; i < frame.objectCount; i++)
 	{
 		auto &object = frame.objects[i];
 		// The fixed light has no pass over the finished city, so there a gate keeps its picture.
-		if (light && isGate(object) && findGate())
+		// Nor in a perspective, which the shaders of a gate do not know.
+		if (light && camera.distance <= 0 && isGate(object) && findGate())
 		{
 			object.drawn = DrawnModel;
 			gates.push_back(&object);
@@ -1008,7 +1022,7 @@ bool Fleet::draw(SceneFrame &frame, const CityCamera &camera, const CityLight *l
 		glm::vec3 floor;
 		const auto first = pieces.size();
 		if (!isGate(object) && !isWreckPlume(object) &&
-		    assemble(object, frame.scale, ground, pieces, floor, fire))
+		    assemble(object, near(object.position), ground, pieces, floor, fire))
 		{
 			object.drawn = DrawnModel;
 			if (object.shadow < 0 && !object.road)
@@ -1029,13 +1043,21 @@ bool Fleet::draw(SceneFrame &frame, const CityCamera &camera, const CityLight *l
 	setCamera(surface, frame, camera, light);
 	setLight(frame, light);
 	const double yaw = frame.yaw * City3D::pi / 180, pitch = frame.pitch * City3D::pi / 180;
-	glUniform3f(at(surface, "eye"), cos(yaw) * cos(pitch), sin(yaw) * cos(pitch), sin(pitch));
+	const auto eye = camera.eye();
+	glUniform1i(at(surface, "ortho"), camera.distance <= 0);
+	if (camera.distance > 0)
+	{
+		glUniform3f(at(surface, "eye"), eye.x, eye.y, eye.z * sqrt(2. / 3));
+		glUniform3f(at(surface, "focus"), eye.x, eye.y, eye.z);
+	}
+	else
+		glUniform3f(at(surface, "eye"), cos(yaw) * cos(pitch), sin(yaw) * cos(pitch), sin(pitch));
 	glDisable(GL_CULL_FACE);
 	const auto drawCraft = [&](size_t index)
 	{
 		const auto &craft = crafts[index];
 		for (size_t i = index ? crafts[index - 1].end : 0; i < craft.end; i++)
-			drawModel(pieces[i], frame.scale, craft.opacity);
+			drawModel(pieces[i], near(pieces[i].place[3]), craft.opacity);
 	};
 	for (size_t i = 0; i < crafts.size(); i++)
 		if (crafts[i].opacity >= 1)

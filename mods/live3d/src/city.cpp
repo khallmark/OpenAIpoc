@@ -315,6 +315,7 @@ struct CityView::State
 		std::vector<double> all{frame.yaw,
 		                        frame.pitch,
 		                        frame.scale,
+		                        frame.distance,
 		                        frame.center[0],
 		                        frame.center[1],
 		                        frame.center[2],
@@ -393,10 +394,12 @@ struct CityView::State
 		camera.yaw = frame.yaw;
 		camera.pitch = frame.pitch;
 		camera.scale = frame.scale;
-		const Vec3<double> focus{frame.center[0], frame.center[1], frame.center[2]};
+		camera.distance = frame.distance;
+		const Vec3<double> middle{frame.center[0], frame.center[1], frame.center[2]};
 		// The renderer clips 5000 units before and behind the center. The whole city is nearer
 		// than that from any point in it, so nothing is ever cut open.
-		camera.center = focus;
+		camera.center = middle;
+		const auto focus = camera.distance > 0 ? camera.eye() : middle;
 		CityLight light;
 		const bool dynamic = frame.dynamic;
 		if (dynamic)

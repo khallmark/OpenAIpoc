@@ -21,7 +21,8 @@ struct GroundGL::State : ExplorerGL
 	int resolution = 1536, samples = 4;
 	GLuint program = 0, caster = 0, shadow = 0, instances = 0, sprites = 0;
 	GLuint flux = 0, backdrop = 0, saved = 0;
-	std::tuple<int, int, double, double, double, double, double, int, bool, bool, int, bool>
+	std::tuple<int, int, double, double, double, double, double, int, bool, bool, int, bool, double,
+	           double>
 	    savedView{};
 	std::tuple<int, bool, bool> shadowKey{-1, false, false};
 
@@ -608,9 +609,9 @@ struct GroundGL::State : ExplorerGL
 		glUniform1f(glGetUniformLocation(composite, "splitPixel"), cut);
 		glUniform1i(glGetUniformLocation(composite, "weather"), c.lit);
 		glUniform1f(glGetUniformLocation(composite, "time"), std::max(0., c.milliseconds) / 1000);
-		glUniform1f(glGetUniformLocation(composite, "front"),
-		            12 * sqrt(2.) *
-		                (map.size.x * fabs(cos(c.yaw)) + map.size.y * fabs(sin(c.yaw))));
+		const double edge =
+		    12 * sqrt(2.) * (map.size.x * fabs(cos(c.yaw)) + map.size.y * fabs(sin(c.yaw)));
+		glUniform1f(glGetUniformLocation(composite, "front"), c.front(edge));
 		auto light = glGetUniformLocation(composite, "light");
 		if (c.lit && c.spill && emit)
 		{
@@ -953,6 +954,8 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 		            2 * camera.zoom / viewport.y);
 		glUniform2f(glGetUniformLocation(pass, "pan"), 2 * camera.pan.x / viewport.x,
 		            -2 * camera.pan.y / viewport.y);
+		glUniform4f(glGetUniformLocation(pass, "lens"), camera.eye.x, camera.eye.y, camera.eye.z,
+		            camera.closer);
 	}
 
 	void parts(GLuint pass, const GroundMesh &map, const GroundCamera &camera, bool glass = false)
@@ -984,7 +987,7 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 				if (b.shared >= int(levels.size()))
 					levels.resize(b.shared + 1, -1);
 				auto &last = levels[b.shared];
-				last = chooseLevel(b.errors, camera.zoom * sqrt(2.), last);
+				last = chooseLevel(b.errors, camera.nearestZoom() * sqrt(2.), last);
 				const auto &level = b.levels[last];
 				glDrawArraysInstanced(GL_TRIANGLES, level.start, level.count, b.copies);
 			}
@@ -1056,9 +1059,9 @@ void main(){ color=texelFetch(image,ivec2(gl_FragCoord.xy),0); })");
 #endif
 		bool animate = flux && camera.milliseconds >= 0 &&
 		               (emit || map.visibleEffect(camera, viewport, false));
-		auto pose =
-		    std::make_tuple(w, h, camera.yaw, camera.pitch, camera.zoom, camera.pan.x, camera.pan.y,
-		                    camera.level, camera.solo, camera.walls, cut, camera.spill);
+		auto pose = std::make_tuple(w, h, camera.yaw, camera.pitch, camera.zoom, camera.pan.x,
+		                            camera.pan.y, camera.level, camera.solo, camera.walls, cut,
+		                            camera.spill, camera.closer, camera.eye.z);
 		bool cache = composite ? !camera.mesh && cut < w && camera.lit : animate && !camera.effects;
 		bool reuse = cache && pose == savedView;
 		savedView = cache ? pose : decltype(pose){};

@@ -28,13 +28,20 @@ holds no copy.
 | Z, X | turn the battle, where E ends the turn |
 | R, F | tilt |
 | wheel | zoom |
+| P | perspective on or off |
 | T | Classic angle and size |
 | G | Classic map and back |
 | B | walls of the battle on or off |
 | L | City light by the clock, or Classic colors |
 | K | City weather: clear, rain, storm |
 
-Not here yet: perspective and first person, fading what hides a followed craft, gates that react
-to a crossing, muzzle flashes of craft that follow the aim, and damage to the ruins outside the
-wall. In battle, solid rounds look like energy shots, and a thrown item does not leave from the
-hand, because the game does not tell the module either.
+A picture that the game asks for (`OAShot`) takes its own camera. With a distance to the eye it is
+a perspective, which may stand at eye level inside a room and look level or up. Below the floor cut
+of a battle, the rooms get their ceilings back. The shaders of the library know only a parallel
+view of a battle, so `src/lens.cpp` gives them the perspective when they are compiled, and stops
+with an error when they have changed.
+
+Not here yet: walking in first person with the keys, fading what hides a followed craft, gates that
+react to a crossing or show their model in a perspective, muzzle flashes of craft that follow the
+aim, and damage to the ruins outside the wall. In battle, solid rounds look like energy shots, and
+a thrown item does not leave from the hand, because the game does not tell the module either.

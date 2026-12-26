@@ -1000,7 +1000,14 @@ bool People::draw(BattleFrame &frame, const GroundCamera &camera, Vec2<int> size
 	glUniform2f(at("scale"), 2 * camera.zoom / size.x, 2 * camera.zoom / size.y);
 	glUniform2f(at("pan"), 2 * camera.pan.x / size.x, -2 * camera.pan.y / size.y);
 	glUniform3f(at("center"), frame.size[0] * 12.f, frame.size[1] * 12.f, frame.size[2] * 10.f);
-	glUniform3f(at("eye"), a * c, b * c, t);
+	glUniform4f(at("lens"), camera.eye.x, camera.eye.y, camera.eye.z, camera.closer);
+	if (camera.closer > 0)
+		// In the space of `squash`, from the corner of the map.
+		glUniform3f(at("eye"), frame.size[0] * 12 + camera.eye.x / std::sqrt(2.),
+		            frame.size[1] * 12 + camera.eye.y / std::sqrt(2.),
+		            frame.size[2] * 10 * RISE + camera.eye.z / std::sqrt(2.));
+	else
+		glUniform3f(at("eye"), a * c, b * c, t);
 	glUniform3f(at("squash"), 1, 1, RISE);
 	// The frame of groundLight() in scene-light.js.
 	const auto toSun = glm::normalize(glm::vec3(-.72f, .46f, RISE));
@@ -1023,9 +1030,10 @@ bool People::draw(BattleFrame &frame, const GroundCamera &camera, Vec2<int> size
 	glUniform3fv(at("key"), 1, stage.key);
 	glUniform3fv(at("fog"), 1, stage.fog);
 	glUniform1f(at("haze"), stage.haze);
-	glUniform1f(at("front"), 12 * std::sqrt(2.f) *
-	                             (frame.size[0] * std::fabs(a) + frame.size[1] * std::fabs(b)));
-	glUniform1i(at("ortho"), 1);
+	glUniform1f(at("front"),
+	            camera.front(12 * std::sqrt(2.f) *
+	                         (frame.size[0] * std::fabs(a) + frame.size[1] * std::fabs(b))));
+	glUniform1i(at("ortho"), camera.closer <= 0);
 	glUniform1i(at("staged"), 1);
 	glUniform1i(at("added"), 0);
 	glUniform1i(at("lampCount"), 0);
@@ -1041,7 +1049,7 @@ bool People::draw(BattleFrame &frame, const GroundCamera &camera, Vec2<int> size
 	}
 	// A unit of the library is as long as a texel of the map.
 	for (auto &[id, model] : models)
-		model.level = chooseLevel(model.errors, camera.zoom, model.level);
+		model.level = chooseLevel(model.errors, camera.nearestZoom(), model.level);
 	// Split the cast along the projected screen axis, independent of unit order.
 	auto side = [&](const SceneUnit &u) { return b * u.position[0] - a * u.position[1]; };
 	float first = std::numeric_limits<float>::max(), last = -first;
