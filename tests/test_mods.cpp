@@ -165,6 +165,10 @@ static bool testLists()
 	};
 	using List = std::vector<int>;
 	TEST_CHECK(list("", {8}) == List({5, 5, 7, 8}), "new entries are added");
+	TEST_CHECK(list("", {5, 5, 7}) == List({5, 5, 7}), "a copy does not double the list");
+	TEST_CHECK(list("", {5, 5, 7, 8}) == List({5, 5, 7, 8}), "a copy can be extended");
+	TEST_CHECK(list("", {5}) == List({5, 5, 7, 5}), "a repeat of a part is added");
+	TEST_CHECK(list(" op=\"append\"", {5, 5, 7}) == List({5, 5, 7, 5, 5, 7}), "append");
 	TEST_CHECK(list(" op=\"delete\"", {1}) == List({1}), "replace");
 	return true;
 }
