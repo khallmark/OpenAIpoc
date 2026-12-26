@@ -176,7 +176,7 @@ class Megapod(Flesh):
             # furrow that sets the pale shoulder apart from the hump of the back.
             d = (q - np.array((*CENTER, 60))) / 49
             furrow = np.exp(-(((d @ np.array((-0.52, -0.84, 0.1)) - 0.30 - 0.12 * np.sin(5 * d[:, 0])) / 0.10) ** 2)) * blend(0.05, 0.4, d[:, 2])
-            out[near] += 0.35 * noise(q, 15, 2, 8) + 0.8 * creases(q, 13, 3) + 1.1 * furrow
+            out[near] += 0.35 * noise(q, 15, 2, 8) + 0.8 * creases(q, 13, 3) + 1.1 * furrow + 0.08
         return out
 
 
@@ -252,9 +252,9 @@ def mix(a, b, t):
 
 
 def grain(p, c):
-    """Lift the paint, because the map's dim violet light darkens it and adds blue.
+    """Lift the paint, because the map's dim violet light takes most from the green.
     The scene keeps 16 steps per channel, and a little grain hides the steps."""
-    return np.clip(c * (1.34, 1.32, 1.12) + 11 * (chance(np.floor(p * 3.7).astype(int), 81) - 0.5)[..., None], 0, 255)
+    return np.clip(c * (1.42, 1.55, 1.32) + 11 * (chance(np.floor(p * 3.7).astype(int), 81) - 0.5)[..., None], 0, 255)
 
 
 def pale_skin(p):
@@ -267,8 +267,8 @@ def pale_skin(p):
 
 def hide(p):
     fine, broad = noise(p, 1.7, 3, 22), noise(p, 7, 4, 41)
-    c = mix(color(88, 78, 58), color(118, 116, 84), blend(0.38, 0.66, broad))
-    c = mix(c, color(116, 130, 102), 0.55 * blend(0.60, 0.72, noise(p, 2.6, 2, 43)))
+    c = mix(color(99, 89, 67), color(134, 132, 97), blend(0.38, 0.66, broad))
+    c = mix(c, color(126, 140, 114), 0.55 * blend(0.58, 0.70, noise(p, 2.6, 2, 43)))
     c = c * (0.78 + 0.42 * fine)[..., None]
     c = mix(c, color(44, 37, 30), 0.7 * creases(p, 5.2, 31))
     return mix(c, color(56, 48, 38), 0.5 * creases(p, 2.6, 33))
@@ -288,11 +288,11 @@ def body_paint(p, light, lines):
                 t = np.clip((s - a) @ (b - a) / max(1e-9, (b - a) @ (b - a)), 0, 1)
                 near[box] = np.minimum(near[box], np.linalg.norm(s - a - t[:, None] * (b - a), axis=1) / r)
     c = mix(c, c * 0.6, blend(4.2, 1.6, near))
-    c = mix(c, mix(color(168, 208, 188), color(158, 160, 128), back), blend(1.9, 1.0, near))
+    c = mix(c, mix(color(132, 166, 156), color(150, 150, 122), back), blend(1.9, 1.0, near))
     # Fine threads of the same net.
     a, b = cells(p + 5 * np.stack([noise(p, 7, 2, 61 + i) for i in range(3)], -1), 13, 63)
     thread = blend(0.035, 0.012, b - a) * blend(0.45, 0.6, noise(p, 16, 2, 65))
-    c = mix(c, mix(color(156, 194, 174), color(140, 142, 110), back), 0.65 * thread)
+    c = mix(c, mix(color(130, 162, 150), color(142, 142, 112), back), 0.65 * thread)
     return c * light
 
 
@@ -302,7 +302,7 @@ def leg_paint(q, along):
     side = np.cos(turn - 0.55) + 1.5 * (noise(q * (1, 1, 0.5), 7, 3, 51) - 0.5)
     c = mix(pale_skin(q), hide(q), blend(0.35, -0.25, side))
     ridge = np.cos(4 * turn + 5 * along)
-    c = c * (0.80 + 0.24 * blend(-0.9, 0.7, ridge))[..., None]
+    c = c * (0.98 + 0.18 * blend(-0.9, 0.7, ridge))[..., None]
     return mix(c, color(146, 164, 138), 0.35 * blend(0.75, 1, along))
 
 
@@ -453,12 +453,12 @@ def build():
                         top = 0.80 + 0.2 * blend(-1.5, 1.5, q[..., 1])[..., None]
                         c = mix(pale_skin(q), hide(q), 0.8 * blend(0.2, -1.4, q[..., 1] + 3 * (noise(q, 3, 2, 93) - 0.5)))
                         c = mix(c, color(126, 150, 58), 0.7 * blend(6, 11, q[..., 2]) * blend(0.42, 0.62, noise(q, 3.5, 2, 91)))
-                        c = mix(c, color(196, 210, 180), blend(12.4, 14.2, q[..., 2] + 2.4 * noise(q * (1, 1, 0.2), 1.2, 2, 95)))
+                        c = mix(c, color(168, 164, 150), blend(12.4, 14.2, q[..., 2] + 2.4 * noise(q * (1, 1, 0.2), 1.2, 2, 95)))
                         shared[key] = s.cell(grain(q, c * top))
                     s.quad([ids[k, i], ids[k, i + 1], ids[k + 1, i + 1], ids[k + 1, i]], shared[key])
 
     # Veins stand on the skin as low arches of three quads.
-    tones = [(color(140, 180, 160), color(190, 226, 206)), (color(128, 130, 98), color(182, 184, 146))]
+    tones = [(color(104, 138, 122), color(140, 168, 160)), (color(116, 116, 90), color(160, 158, 130))]
     vein = {}
     for tone, (dark, bright) in enumerate(tones):
         for i in range(3):
@@ -473,7 +473,7 @@ def build():
         side /= np.maximum(np.linalg.norm(side, axis=1, keepdims=True), 1e-6)
         t = np.linspace(0, 1, len(line))
         wide = r * np.clip(np.minimum(t * 8 + 0.4, (1 - t) * 1.6), 0.1, 1)[:, None]
-        rows = np.stack([line + side * wide * x + n * (wide * y - z) for x, y, z in ((1.15, 0, 0.5), (0.5, 0.8, 0), (-0.5, 0.8, 0), (-1.15, 0, 0.5))], 1)
+        rows = np.stack([line + side * wide * x + n * (wide * y - z) for x, y, z in ((1.15, 0, 0.7), (0.5, 0.85, 0.22), (-0.5, 0.85, 0.22), (-1.15, 0, 0.7))], 1)
         ids = np.array(s.add(rows.reshape(-1, 3))).reshape(len(line), 4)
         tone = brown(line) > 0.5
         for k in range(len(line) - 1):
