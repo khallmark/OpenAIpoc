@@ -222,8 +222,7 @@ std::optional<Arena> findArena(TileMap &map)
 		if (!map.tileIsValid(at) || !map.tileIsValid(at + Vec3<int>{0, 0, 1}))
 			return false;
 		auto tile = map.getTile(at);
-		return tile->getPassable() && tile->getCanStand() && !tile->getSolidGround() &&
-		       tile->height < .3f;
+		return tile->getPassable() && tile->getCanStand() && tile->height < .3f;
 	};
 	const auto clear = [&](Vec3<int> from, Vec3<int> to)
 	{
@@ -307,6 +306,13 @@ void loadBattle(GameState &state, const Shot &shot)
 	    {{&state, "AGENTTYPE_ANTHROPOD"}, shot.items.empty() ? 1 : 3}};
 	const int none = 0;
 	Battle::beginBattle(state, false, aliens, agents, &crew, &none, &none, {}, place);
+	// Closing a skirmish also removes the stand-in base that it was fought from.
+	const StateRef<Building> building = {&state, Battle::SKIRMISH_BUILDING_ID};
+	const StateRef<Base> base = {&state, Battle::SKIRMISH_BASE_ID};
+	state.buildings[building.id] = mksp<Building>();
+	state.player_bases[base.id] = mksp<Base>();
+	state.player_bases[base.id]->building = building;
+	state.buildings[building.id]->base = base;
 	state.current_battle->skirmish = true;
 	state.current_battle->setMode(Battle::Mode::RealTime);
 	Battle::enterBattle(state);
