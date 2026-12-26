@@ -418,7 +418,7 @@ def food_paint():
     c = mix(c, rgb(0xF0DCD4), 0.55 * (1 - smooth(1, 10, y)) * smooth(0.5, 0.75, fold))
     on, halo = near_veins(food_veins(), a, y)
     c = mix(c, rgb(0x3C2824), 0.20 * halo)
-    c = mix(c, mix(rgb(0x6E221E), rgb(0x92362E), noise(p * 1.4, 53)), 0.65 * on)
+    c = mix(c, mix(rgb(0x6E221E), rgb(0x92362E), noise(p * 1.4, 53)), 0.5 * on)
     c = mix(c, crown_paint(a, y, p), shell)
     c = mix(c, rgb(0x2C2422), 0.36 * np.clip(deep, 0, 1) * (1 - smooth(48, 60, y)))
     c = mix(c, rgb(0x54493E), 0.65 * smooth(0.0, 0.5, band(a, y)))
@@ -430,8 +430,8 @@ def food_paint():
 def crown_paint(a, y, p):
     """Grey, glossy skin with pink flecks. The city is dark, so the viewer
     makes no highlights of its own there: these are painted."""
-    c = mix(rgb(0x8C8078), rgb(0x7C6C5E), smooth(63, 68, y) * (0.7 + 0.6 * noise(p * 0.4, 55, 2)))
-    c = mix(c, rgb(0x966860), 0.4 * smooth(0.58, 0.70, noise(p * 1.7, 57, 2)) * smooth(63, 65, y))
+    c = mix(rgb(0x8C8078), rgb(0x7A6D5C), smooth(63, 68, y) * (0.7 + 0.6 * noise(p * 0.4, 55, 2)))
+    c = mix(c, rgb(0x90685E), 0.25 * smooth(0.58, 0.70, noise(p * 1.7, 57, 2)) * smooth(63, 65, y))
     rough = noise(p * 1.6, 59, 2) - 0.5
     # A long glint, a round one by the crease, and a sheen between them and beyond.
     for turn, high, wide, tall, much, white in ((68, 63.8, 34, 3.2, 0.75, 0xA4A2A0), (10, 63.6, 22, 2.4, 0.5, 0xA4A2A0), (80, 64.0, 12, 1.5, 1.0, 0xFFF0EA), (50, 62.4, 5, 1.7, 1.0, 0xFFFAF6)):
@@ -482,7 +482,7 @@ LEG_AT, RED_AT, PINK_AT = ((4, y) for y in (970, 982, 994))
 def sheet():
     w, h = SHEET
     out = np.zeros((h, w, 3))
-    for (x, y), paint in ((FOOD_AT, food_paint()), (SLEEP_AT, sleep_paint()), (LEG_AT, strip_paint(0x782C26, 0xB55B49, 101)), (RED_AT, strip_paint(0x581C1A, 0x84302A, 103)), (PINK_AT, strip_paint(0xA04684, 0xE488C2, 107))):
+    for (x, y), paint in ((FOOD_AT, food_paint()), (SLEEP_AT, sleep_paint()), (LEG_AT, strip_paint(0x782C26, 0xB55B49, 101)), (RED_AT, strip_paint(0x4E201B, 0x702E27, 103)), (PINK_AT, strip_paint(0xA04684, 0xE488C2, 107))):
         out[y:y + len(paint), x:x + paint.shape[1]] = paint
     image = bpy.data.images.new("food-sleeping", w, h, alpha=False)
     pixels = np.ones((h, w, 4), np.float32)
