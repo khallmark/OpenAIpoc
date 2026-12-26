@@ -103,9 +103,20 @@ Classic. Saving in the middle of a collapse is already tested on #574. Do not ho
 - On the Mac the collapse click did not reach the building (nothing fell). Find out why (Retina scale?) before relying on it there.
 - #571 merged (a38a37dfa). Round 9 should include it, and #585 if it has landed.
 - Round 8 (8b99c24b5) passed. Collapse step FAILED in live 3D: falling columns are not drawn, because tileplugin.cpp reads City::activeScenery and #574 keeps them in City::fallingColumns. Sent to the destruction thread T-01a2b1d9-e0ea-73d2-bc3d-0303b6ba47fb with pictures. Repeat collapse.sh when the fix lands; "3D view saw falling parts" must pass.
-- Round 9 runs by chain9.sh: round, collapse step, then onemap.py 40SPAWN (/tmp/play9-spawn.log).
+- Round 9 runs by chain.sh: round, collapse step, then onemap.py 40SPAWN (/tmp/play9-spawn.log).
 - Kevin sees two rule changes he can veto: #580 incursions (merged; undoing needs a revert) and, when ready, #587 ten battle rules.
 
 ## Never run sudo
 Kevin's permission guard stops the thread until he answers in person. That includes `sudo dmesg`.
 For memory use `free -m` and the log of the process. `provision.sh` needs sudo, so ask first.
+
+## Size of the web viewer (GitHub Pages allows 1 GB)
+The size GitHub shows for the github-pages artifact is compressed. Real size: download the artifact and sum `tar -tv` of artifact.tar.
+b0774e4f0 = 843 MB. Keep it under 970 MB (Space lead). The merger enforces it. Order: joined city PR (city-wip/land, about +13 MB), then #595 rebased without its City commit (about +100 MB).
+models/first (112 MB) holds earlier model versions for the Models page. Only Kevin may drop it.
+Free disk before a round: old /tmp/playN folders are safe to delete once their saves are in saves/.
+
+## Rounds from 11 on
+`round-at.sh OUT REF && collapse.sh OUT`, and `after.sh OUT` in a second service: it waits, then fights a skirmish to the end (`fight.py`, 3D and Classic) and opens 40SPAWN (`onemap.py`). In 3D without a graphics card a fight needs about 20 minutes.
+Round 11 was #599 at bd261c84c: all passed; the 3D fight ran out of time with one alien hiding. #599 gets a new head (with #604 inside) and must be played again.
+Merge order agreed 15:50 UTC 26 Dec: #603, #605, #606 (packs the web models, 843 to 774 MB), #599 new head, #595 rebased.

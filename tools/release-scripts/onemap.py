@@ -9,18 +9,17 @@ src = (Path(__file__).parent / 'play.py').read_text(); word = sys.argv[3].lower(
 exec(compile(src[:src.index("g, d = start('city')")], 'play.py', 'exec'))
 g, d = start('onemap')
 try:
-    check('skirmish opens', s.open_skirmish(d)); d.click_id('BUTTON_SELECTMAP', d.status()); time.sleep(2)
-    rows = d.h.send('controls LISTBOX_MAPS'); (out / 'maps.txt').write_text(rows)
-    found = [int(m[1]) for m in re.finditer(r'item[ =:]?(\d+)[^\n]*', rows) if word in m[0].lower()]
-    print('rows', found[:5], len(rows), flush=True)
-    picked = False
-    if found: picked = d.h.send(f'control LISTBOX_MAPS item {found[0]} item 1 click').startswith('OK'); time.sleep(1)
-    else:  # Read the label of each choice instead.
-        d.h.key('Escape'); time.sleep(1)
-        for row in range(1, 60):
-            if not s.pick_map(d, row): continue
-            if word in d.h.send('controls').lower(): picked = True; print('row', row); break
+    check('skirmish opens', s.open_skirmish(d)); time.sleep(3)
+    # A new skirmish opens the map list by itself. Going back from there would leave the skirmish.
+    if d.status().stage == 'Skirmish': d.click_id('BUTTON_SELECTMAP', d.status())
+    d.wait_for('MapSelector', 60); time.sleep(1)
+    dump = d.h.send('ui'); (out / 'maps.txt').write_text(dump)
+    maps = re.findall(r'\[(BATTLEMAP_\w+|[^\]\n]*)\]', dump); ids = [m for m in maps if m.startswith('BATTLEMAP_')]
+    row = next((i for i, m in enumerate(ids) if word in m.lower()), None)
+    print('maps', len(ids), 'row', row, flush=True)
+    picked = row is not None and s.pick_map(d, row)
     check(f'{word} picked', picked)
+    if not picked: raise SystemExit(1)
     s.win_battle = lambda d, **k: p.BattleResult(outcome=p.BattleOutcome.LOST, started_with=0, survivors=0)
     try: print(s.fight_skirmish(d, {'popper': 3, 'skeletoid': 3}))
     except Exception as e: print('fight', type(e).__name__, e)
