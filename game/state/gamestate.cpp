@@ -1283,40 +1283,40 @@ void GameState::invasion()
 		}
 	}
 
+	// Craft leave the dimension with gear for the current score and their package's withdrawal
+	// threshold, whatever their job (UFO2P FUN_0006da88).
+	const auto launch =
+	    [&](const UString &type, const std::vector<UFOIncursionSlot> &slots, size_t index)
+	{
+		const auto slot = index < slots.size() ? slots[index] : UFOIncursionSlot{};
+		auto &available = invaders[type];
+		auto invader = available.front();
+		available.pop_front();
+
+		invader->withdrawHealthPercent = slot.typePercent;
+		invader->enterDimensionGate(*this);
+		invader->equipDefaultEquipment(*this);
+		invader->city = invadedCity;
+		invader->setMission(*this, VehicleMission::arriveFromDimensionGate(
+		                               *this, *invader, 0,
+		                               index < slots.size() ? slot.zoneMode : -1, slot.scatter));
+		return std::make_pair(invader, slot);
+	};
+
 	std::set<StateRef<Vehicle>> escorted;
 	for (size_t primaryIdx = 0; primaryIdx < currentIncursion->primaryList.size(); primaryIdx++)
 	{
 		auto &v = currentIncursion->primaryList[primaryIdx];
-		int zoneMode = -1;
-		int scatter = 0;
-		unsigned int missionCounter = 0;
-		int withdrawPercent = 0;
-		if (primaryIdx < currentIncursion->primarySlots.size())
-		{
-			const auto &slot = currentIncursion->primarySlots[primaryIdx];
-			withdrawPercent = UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE[slot.role & 0xF];
-			zoneMode = slot.zoneMode;
-			scatter = VehicleMission::clampIncursionScatter(slot.scatter, slot.typePercent);
-			missionCounter = slot.missionCounter;
-		}
 		for (int i = 0; i < v.second; i++)
 		{
-			auto invader = invaders[v.first].front();
-			invaders[v.first].pop_front();
-
-			invader->withdrawHealthPercent = withdrawPercent;
-			invader->enterDimensionGate(*this);
-			invader->equipDefaultEquipment(*this);
-			invader->city = invadedCity;
-			invader->setMission(*this, VehicleMission::arriveFromDimensionGate(*this, *invader, 0,
-			                                                                   zoneMode, scatter));
+			auto [invader, slot] = launch(v.first, currentIncursion->primarySlots, primaryIdx);
 			switch (missionType)
 			{
 				case UFOIncursion::PrimaryMission::Attack:
-					invader->addMission(
-					    *this,
-					    VehicleMission::attackBuilding(*this, *invader, nullptr, missionCounter),
-					    true);
+					invader->addMission(*this,
+					                    VehicleMission::attackBuilding(*this, *invader, nullptr,
+					                                                   slot.missionCounter),
+					                    true);
 					break;
 				case UFOIncursion::PrimaryMission::Infiltration:
 					invader->addMission(
@@ -1355,38 +1355,19 @@ void GameState::invasion()
 	for (size_t escortIdx = 0; escortIdx < currentIncursion->escortList.size(); escortIdx++)
 	{
 		auto &v = currentIncursion->escortList[escortIdx];
-		UString followType;
-		int withdrawPercent = 0;
-		int zoneMode = -1;
-		int scatter = 0;
-		if (escortIdx < currentIncursion->escortSlots.size())
-		{
-			const auto &slot = currentIncursion->escortSlots[escortIdx];
-			withdrawPercent = UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE[slot.role & 0xF];
-			followType = slot.followVehicleType;
-			zoneMode = slot.zoneMode;
-			scatter = VehicleMission::clampIncursionScatter(slot.scatter, slot.typePercent);
-		}
 		for (int i = 0; i < v.second; i++)
 		{
-			auto invader = invaders[v.first].front();
-			invaders[v.first].pop_front();
-
-			invader->withdrawHealthPercent = withdrawPercent;
-			invader->enterDimensionGate(*this);
-			invader->city = invadedCity;
-			invader->setMission(*this, VehicleMission::arriveFromDimensionGate(*this, *invader, 0,
-			                                                                   zoneMode, scatter));
+			auto [invader, slot] = launch(v.first, currentIncursion->escortSlots, escortIdx);
 			// FUN_0006da88 stores craft[follow_slot]; FUN_00059148 matches that type.
 			// follow_slot 0xFFFF leaves followVehicleType empty — no FollowVehicle.
-			if (followType.empty())
+			if (slot.followVehicleType.empty())
 			{
 				continue;
 			}
 			std::set<StateRef<Vehicle>> followCopy;
 			for (auto &e : escorted)
 			{
-				if (e && e->type.id == followType)
+				if (e && e->type.id == slot.followVehicleType)
 				{
 					followCopy.emplace(e);
 				}
@@ -1408,28 +1389,9 @@ void GameState::invasion()
 	for (size_t attackIdx = 0; attackIdx < currentIncursion->attackList.size(); attackIdx++)
 	{
 		auto &v = currentIncursion->attackList[attackIdx];
-		int zoneMode = -1;
-		int scatter = 0;
-		unsigned int missionCounter = 0;
-		int withdrawPercent = 0;
-		if (attackIdx < currentIncursion->attackSlots.size())
-		{
-			const auto &slot = currentIncursion->attackSlots[attackIdx];
-			withdrawPercent = UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE[slot.role & 0xF];
-			zoneMode = slot.zoneMode;
-			scatter = VehicleMission::clampIncursionScatter(slot.scatter, slot.typePercent);
-			missionCounter = slot.missionCounter;
-		}
 		for (int i = 0; i < v.second; i++)
 		{
-			auto invader = invaders[v.first].front();
-			invaders[v.first].pop_front();
-
-			invader->withdrawHealthPercent = withdrawPercent;
-			invader->enterDimensionGate(*this);
-			invader->city = invadedCity;
-			invader->setMission(*this, VehicleMission::arriveFromDimensionGate(*this, *invader, 0,
-			                                                                   zoneMode, scatter));
+			auto [invader, slot] = launch(v.first, currentIncursion->attackSlots, attackIdx);
 			if (missionType == UFOIncursion::PrimaryMission::Overspawn)
 			{
 				invader->addMission(
@@ -1439,7 +1401,8 @@ void GameState::invasion()
 			else
 			{
 				invader->addMission(
-				    *this, VehicleMission::attackBuilding(*this, *invader, nullptr, missionCounter),
+				    *this,
+				    VehicleMission::attackBuilding(*this, *invader, nullptr, slot.missionCounter),
 				    true);
 			}
 		}

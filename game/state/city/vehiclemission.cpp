@@ -3865,9 +3865,8 @@ bool VehicleMission::advanceMissionCounterOnArrival(GameState &state, Vehicle &v
 	// "arrived" flag whose reader (FUN_00059148) flies the craft to the nearest
 	// dimension gate; any other value takes the retarget search below.
 	//
-	// For an incursion-spawned UFO the branch is not a choice. FUN_0006da88 --
-	// the spawn function this file already maps for clampIncursionScatter and
-	// incursionTypeThreshold -- commits the role to +0x166 and then reclobbers
+	// For an incursion-spawned UFO the branch is not a choice. FUN_0006da88,
+	// the spawn function, commits the role to +0x166 and then reclobbers
 	// BX with a literal 1 immediately before calling the writer, and two
 	// independent exhaustive writer censuses found nothing that ever touches
 	// +0x12C on an already-spawned vehicle. So +0x12C == 1 is a structural
@@ -4091,22 +4090,6 @@ Vec2<int> VehicleMission::computeIncursionSpawnXY(GameState &state, int baseX, i
 		y = incursionRand16(state, 0x6e) - 10;
 	}
 	return {x, y};
-}
-
-int VehicleMission::clampIncursionScatter(int scatter, int typePercent)
-{
-	// FUN_0006da88 @ file 0x5DB80: CMP AX,0x32; scatter==15 → 10.
-	if (typePercent > 50 && scatter == 15)
-	{
-		return 10;
-	}
-	return scatter;
-}
-
-int VehicleMission::incursionTypeThreshold(int constitution, int typePercent)
-{
-	// FUN_0006da88 @ file 0x5DBBF: (instance +0x12e constitution) * type_percent / 100.
-	return (constitution * typePercent) / 100;
 }
 
 void VehicleMission::takeIncursionSpawnPosition(GameState &state, Vehicle &v, int zoneMode,

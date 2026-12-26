@@ -2245,11 +2245,8 @@ Vec3<float> Vehicle::getMuzzleLocation() const
 
 bool Vehicle::withdrawBandEntered(int health, int maxHealth, int crashHealth, int percent)
 {
-	// Recovered from UFO2P FUN_000588f8 (docs/original-game/findings/U1b-gate-consumer.md): the
-	// gate compares current constitution against a role-derived fraction of the type's ceiling,
-	// and fires only while the craft is still flying. Two roles (Escort, and the unnamed role 9)
-	// sit at 10%, which is below crash_health on every hull, so their band is empty by
-	// construction -- that falls out of this comparison rather than needing a special case.
+	// UFO2P FUN_000588f8: fires only while the craft can still fly, for escorts too. Small hulls
+	// with a low package percent have an empty band and never leave.
 	if (percent <= 0 || maxHealth <= 0)
 	{
 		return false;
