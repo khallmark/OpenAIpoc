@@ -32,7 +32,12 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | `RR-09+RR-10+F-M12` | Once a day up to a third of the applicants and one more leave, and up to three arrive in each class, whatever anyone thinks of X-COM. Staff and applicants stop at 100 agents and 50 per technical class, 180 in all. A base holds six small and four large labs or workshops. | `gamestate.cpp` `GameState::updateApplicants`; `base.cpp` `Base::canBuildFacility` | `test_city_rules` `applicants_come_and_go`; `test_starting_base` `checkConstructionLimits` | AI-1705 | None. |
 | `T1` | Takeover only if `rand(0..100) < raw - 100`; raw is twice the displayed percentage. Nothing flips at raw 100 or less: "displayed 49 or less" is safe. | `game/state/shared/organisation.cpp` `Organisation::takeOver` | `test_organisation` `takeover_roll_ufo2p_rules` | `dc0a0409` | No rate check at raw 200; nothing at 0, 1, 50. |
 | `T2` | Each organisation is tested once every 5 hours. | `organisation.h` `TICKS_PER_TAKEOVER_ATTEMPT` | same | `dc0a0409` | Random phase per organisation instead of the original's slot order; not limited to the human city. Fidelity only; no fix planned. |
-| `SCORE-C2` (`BD07`, `T12`) | The original's detection roll; crew weight x100 on Day 1 before 16:00; no forced detection of X-COM buildings. | `building.cpp` `Building::detect`, `updateDetection` | `test_city_rules` `detection_ufo2p_rules`, `detection_weights_from_exe` | `bc4bf2c5` | A timer per building (110 minutes at Superhuman) instead of five buildings every 5 minutes. |
+| `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`), `T4/F14` | Winning the Control Chamber raid stops UFO growth and arms one mass assault: up to 20 craft in turn from the nine types other than the Probe, none if fewer than 10 are there. The stock is counted but not reduced. Each attacks a standing building whose owner is neither allied to the Aliens nor taken over; about half of the Motherships bring an Overspawn. Winning the Food Chamber raid frees the Mutant Alliance. | `gamestate.cpp` `updateUfoGrowth`, `launchMassAssault`; `battle.cpp` `Battle::exitBattle`; `organisation.cpp` `breakWithAliens` | `test_alien_campaign` `ufo_growth`, `mass_assault`, `food_chamber_frees_the_mutants` | AI-1697 | Stock above the weekly limit is not trimmed while the player looks at the alien dimension. |
+| `BD02`, `BD03`, `BD05` | A Mothership on an Overspawn mission puts an Overspawn on open ground; it walks to buildings and tears them down. A UFO that lands on a base attacks with its own crew, less eggs, chrysalises and Queenspawn, and leaves nobody in the building. | `rampage.cpp`; `vehiclemission.cpp`; `building.cpp` | `test_alien_campaign` `mothership_drops_an_overspawn`, `overspawn_tears_buildings_down`, `landing_on_a_base`, `base_attackers_are_the_landed_crew` | AI-1697 | The original's limit of 60 units in a battle. |
+| `BD13`, `BD15` | A building is ruined below a tenth of its value. UFOs choose targets by the original's distance from their gate, among standing buildings. | `building.cpp` `isRuined`; `city.cpp` | `test_alien_campaign` `ruined_buildings`, `infiltration_targets_are_near_the_gate`, `attack_targets`, `subversion_targets` | AI-1697 | None. |
+| `F2` | An incursion package is launched if the stock covers each of its slots taken alone. A Battleship launched beyond the stock is owed until the weekly growth pays for it. | `gamestate.cpp` `GameState::invasion`, `updateUfoGrowth` | `test_alien_campaign` `package_slots_share_the_stock` | AI-1697 | None. |
+| `F7`, `F9` | Every UFO, escorts included, leaves below its package's percentage of its health, and carries the gear its launch score allows. | `gamestate.cpp` `GameState::invasion` | `test_alien_campaign` `damaged_craft_leave_at_package_percent`, `escorts_launch_with_gear_for_the_score` | AI-1697 | None. |
+| `SCORE-C2` (`BD07`, `T12`) | The original's detection roll; crew weight x100 on Day 1 before 16:00; no forced detection of X-COM buildings. | `building.cpp` `Building::detect`; `gamestate.cpp` `updateEndOfFiveMinutes` | `test_city_rules` `detection_ufo2p_rules`, `detection_weights_from_exe` | `bc4bf2c5` | None: five buildings every 5 minutes, in turn (`detection_takes_turns`). |
 | Growth order | Hourly alien growth in species order, in place. | `building.cpp` `Building::alienGrowth` | `test_city_rules` `alien_growth_ufo2p_rules` | `43ee41b4` | Slot 13 (Brainsucker Pod) is not modelled. |
 | `BD06` | Spread needs 3 or more movers; chance 15 + 3 per mover, +20 if the source owner is taken over or allied to the Aliens; target among the first 15 intact buildings within 14 tiles. | `building.cpp` `Building::alienMovement`, `rankNearbyIntact` | `test_city_rules` `alien_movement_ufo2p_rules`, `nearby_intact_buildings` | `76ae28fb` | The gate is on the crew present this hour; growth or a deposit can take a crew of 4 past it. Also runs straight after a UFO deposit. |
 | `T8` (`T16`) | The seed building starts with 1 to 4 Brainsuckers and 1 to 5 Anthropods. | `tools/extractors/extract_agent_types.cpp`; `GameState::startGame` | `test_city_rules` `new_game_seed_and_first_incursion` | `b9d95564` | Tested at difficulty 0 only. |
@@ -55,11 +60,8 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
-| harsher | `BD03` (`BD05`) | 3.1 |
-| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `T10`; `F9`; `F6` reset; `BD14b` (`F-M13`, `F10`) | 3.2 |
-| harsher, endgame | `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
-| pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
-| neutral or mixed | `F7`; `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
+| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `T10`; `F6` reset; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| neutral or mixed | `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
 
 Findings that match, or are low-impact with no action, are in `evidence/findings-summary.md` (193 rows).
 
@@ -82,7 +84,7 @@ Each block has up to six parts. **Original:** the 1997 rule. **Engine:** what de
 
 ### 3.1 First group: the engine is harsher than the original
 
-Order: `BD03`, then the small ones. Then re-baseline.
+All of this group has landed.
 
 #### `NA-WEAR` - natural armour wears, and hits on limbs are capped
 
@@ -118,15 +120,6 @@ Order: `BD03`, then the small ones. Then re-baseline.
 
 - **Original.** A base is lost when a defence ends without success, a retreat included. Nobody dies for that reason: every employed agent and every craft homed there is re-homed to the next active base in turn. Losing the last base ends the game. [EXE `FUN_000b32ac` type 2, `FUN_000b3114`, `FUN_000b3270`; that survivors of a retreat come back alive is inferred]
 - **Engine.** Matches for a lost or abandoned defence (`Base::die`): the people and craft homed there move to the other bases in turn and the building stands. Quarters can overflow. The same happens when the building comes down, which is at less than a tenth of its value (`BD13`). Both places where the original removes a ruined base (files 0xB87C0 and 0xBD343) only re-home. That losing the crew quarters alone hurts nobody in a base is inferred from that. Test: `second_base_takes_everyone_in` in `tests/test_base_die.cpp`.
-
-#### `BD03` - who attacks in a UFO base defence
-
-- **Original.** The attackers are the UFO's own crew without eggs, chrysalises and Queenspawn, at most 36 aliens and 60 units in all. Residents of the building do not fight and nothing is deposited. Attackers by type: Probe 4, Scout 10, Transporter 15, Fast Attack 10, Destroyer 17, Assault 22, Bomber 8, Escort 9, Battleship 15, Mothership 19. [EXE crew table at file `0x13E790`; resolved-facts 6.2; upstream's independent reading agrees]
-- **Engine.** The UFO deposits its whole crew into the base building; the battle then takes the building's whole crew, eggs and earlier residents included, up to 36. [ENGINE `game/state/city/vehiclemission.cpp` (the infiltration landing); `game/state/rules/battle/battlemap.cpp` `BattleMap::createBattle`]
-- **Change.** Build the attacker list from the vehicle type's crew minus the three species, apply the 36 and 60 caps, and do not deposit into a base. Drop the engine-only 5% exposure roll after a landing (`BD05`).
-- **Test first.** New `tests/test_base_defence_force.cpp`, `ufo_attackers`: the ten types give the counts above; residents neither join nor leave.
-- **Play.** Garrison sizing in 03 can then use 4 to 22 attackers instead of "up to 36".
-- **Risk.** The cap code is shared with the roster bundle (3.2).
 
 ### 3.2 Softer group: the engine is easier than the original
 
@@ -165,43 +158,17 @@ Land these after the re-baseline; each makes the game harder. Order: `BD08`, the
 
 - **`F-M7`. Original:** a craft sells for (hull price minus default equipment) x health / maximum health, plus installed equipment; ammunition adds nothing. [EXE `FUN_0008da9c`] **Engine:** matches (`Vehicle::getResaleValue`, tests/test_starting_base.cpp).
 - **`T10`. Original:** guard equipment tier +3 when the organisation is taken over. [EXE `FUN_000b46c4`] **Engine:** no takeover term in the guards' `EquipmentSet::getForType` call. [ENGINE `agent.cpp`] **Test first:** `taken_over_guard_tier`. **Play:** raiding a taken-over organisation meets better guns.
-- **`F9`. Original:** every incursion craft, escorts and attackers included, carries the gear unlocked by the lifetime UFOs-shot-down score (1,000, 2,000, 4,000, 8,000). [EXE `FUN_00097b90`] **Engine:** `GameState::invasion` equips only the primary ships. **Change:** call `equipDefaultEquipment` in the escort and attack loops. **Test first:** `escort_gear_gate`. **Play:** the later air war is harder than engine logs show.
 - **`F6` reset.** The reset timer (24 to 72 h) matches the binary, but the binary drains the counter in two places, per frame and per 5 game minutes. At normal speed that would halve every interval: first UFO about 17:00 to 18:00 on Day 1, then one every 12 to 36 h. [EXE `FUN_0006d384`, `FUN_0004ab04`; read statically only] The engine drains once. **Do not change** until the original is watched running (section 6). **Play:** plan air cover for the engine's rate; twice the rate is the risk case.
 - **`BD13`. Original:** a building is dead when its remaining tiles are worth less than a tenth of the original sum, and a base falls with it. [EXE `FUN_00070acc`] **Engine:** matches for bases (`Building::buildingPartChange`, `isRuined`; test `second_base_takes_everyone_in`).
 - **`BD14b` with `F-M13` and `F10`. Original:** the mission record carries `worth`, the number of map parts destroyed in the battle, counted each time a part is replaced by its damaged form, so one tile can count more than once. After a won base defence X-COM pays 50 x worth. After a building mission in the human city the building's owner pays 50 x worth whatever the result, and a relation step follows: nothing up to 69 events, then -1 per 20 events to -10 at 250, then -1 per 50 to a floor of -50. [EXE TACP `FUN_000630a0`, `FUN_00087f68`; UFO2P `FUN_000b32ac`; record offset +0xA4] **Engine:** no counter, no charge. **Change:** count part replacements in the battle and debit afterwards. Hold the relation step until its call's arguments are decoded. **Test first:** `destroyed_parts_are_billed`. **Play:** a won defence costs 50 per part destroyed; on a Cult raid the money falls on the Cult; explosives in a friendly owner's building will cost relation once the step lands. **Risk:** no test of who fired was found, so alien explosives probably count.
 
 ### 3.3 Endgame group: before any victory claim
 
-Order: `T4/F14`, then the growth stop and the wave in one commit, then `BD02`.
+All of this group has landed.
 
-#### `T4/F14` - the Food Chamber frees the Mutant Alliance
-
-- **Original.** A won Food Chamber raid clears the Mutant Alliance's taken-over flag, lifts its relation with X-COM to at least 100, sets its view of the Aliens to -100 and zeroes its infiltration. It applies even if the Alliance was never taken over. No other takeover is ever reversed. [EXE `FUN_000b32ac`, function 2 branch at file `0x1159E9`]
-- **Engine.** `takenOver` is only ever set to true. [ENGINE `organisation.cpp` `Organisation::takeOver`]
-- **Change.** In the raid-success branch of `exitBattle`, when the building is the Food Chamber, apply the four writes with no ripple.
-- **Test first.** `food_chamber_frees_mutant_alliance` next to the takeover tests in `tests/test_organisation.cpp`; a Government takeover stays permanent in the same test.
-- **Play.** Until the fix a taken-over Alliance is lost for the campaign.
-
-#### `UFO_GROWTH_STOP+VC-10` - the Control Chamber stops UFO growth and arms a wave
-
-- **Original.** Weekly UFO growth is skipped once a flag byte is set; its only absolute-address write is in the routine run when the **Control Chamber**, the sixth raid, is won. The Organic Factory, the eighth, has no effect. That win also arms a mass assault: at the next incursion timer expiry up to 20 ships of types 1 to 9 (no Probes) are gathered; with fewer than 10 nothing launches and the flag clears; otherwise each attacks a random building whose owner is neither allied to the Aliens nor taken over, and never withdraws. [EXE `FUN_0006edac`, file `0xD1450`; `FUN_000b4538` case 7, file `0x116C21`; `FUN_0006cfb4` to `FUN_00070938`; bytes re-read in December; resolved-facts 8.4 and 8.5]
-- **Engine.** Growth stops when the Organic Factory dies, through two gates: this fork's `UFOGrowth::craftFactoryIntact` and upstream's `spawnsUfos` building-function flag, both read in `GameState::updateUfoGrowth`. Nothing reads the Control Chamber. There is no wave. [ENGINE `game/state/rules/city/ufogrowth.cpp`; `gamestate.cpp`; `data/common_patch/gamestate/building_functions.xml`]
-- **Change.** Replace both gates with one test: growth runs until `RESEARCH_UNLOCK_ALIEN_BUILDING_1` is complete. The Control Chamber win completes that topic [ENGINE `extract_buildings.cpp`, `nextFunction`], so it mirrors the original's flag, needs no new saved field, and tile damage outside a raid cannot trip it. Add `GameState::massAssaultArmed`, set at the same moment, and in `invasion()` the gather-and-launch above. One commit for both: the stop alone makes the late game easier than the original, the wave alone harder.
-- **Test first.** Rewrite `organic_factory_gates_ufo_growth` in `test_city_rules.cpp` and the two Organic Factory lookups in `tests/test_gamestate_ufo_growth_wiring.cpp`: growth continues with the Organic Factory dead and stops from the next weekly pass once the topic is complete. New `mass_assault_gate`: 12 ships launch 12 and clear the flag; 9 launch none and clear it; 25 launch exactly 20, none a Probe.
-- **Play.** Today neither the stop nor the wave happens at the sixth raid; growth stops at the eighth, so garrisons stay at strength two raids longer. 02's wave rules (RS-33, RS-34) are dormant until this lands; after it, fewer than 10 alien ships of types 1 to 9 at the sixth raid means no wave.
-- **Risk.** The wave's target filter and stock decrement are [UNBOUND]; label the interim in code. This departs from upstream on evidence (section 5).
-
-#### `BD02` - Overspawn ships start no base defence
-
-- **Original.** An Overspawn UFO spawns the Overspawn and counts as arrived; it deposits nothing. [EXE incursion role 5; resolved-facts 6.1]
-- **Engine.** The Overspawn primary gets `infiltrateOrSubvertBuilding`, which deposits crew and, over a base, starts a defence or destroys an unmanned base. [ENGINE `gamestate.cpp` `GameState::invasion`]
-- **Change.** Give the Overspawn primary no deposit (interim: fly to the target and idle; a faithful version needs the Overspawn actor). Ships on the attack list of that package use `attackBuilding` like any other.
-- **Test first.** `overspawn_invasion` in `test_city_rules.cpp` requires the infiltration mission today; rewrite it to assert no deposit and no `DefendTheBase`.
-- **Play.** Overspawn slots enter the mission list in the seventh week [ENGINE `ufo_mission_preference.xml`]. From then an Overspawn ship can start a base defence on today's engine, or destroy a base with nobody in it.
 
 ### 3.4 Neutral keys: any time, each proven by its test alone
 
-- **`F7`. Original:** a UFO breaks off when its health is between crash health and constitution x the package slot's percentage. [EXE `FUN_0006da88`] **Engine:** the percentage comes from `UFO_WITHDRAW_HEALTH_PERCENT_BY_ROLE`; the original's formula exists as `VehicleMission::incursionTypeThreshold`, called only by tests. **Test first:** `withdrawal_band_per_hull`.
 - **`RAID-UNITS`. Original:** the Raid button fields X-COM and the owner's guards only, no aliens and no civilians, and afterwards moves the building's whole alien crew to one neighbour. [EXE `FUN_000ac348` kind 3, file offsets `0xac5e1` to `0xac5f5`; `FUN_000b32ac` call at `0xb3792`; static reading; upstream #1738 agrees] **Engine:** a `RaidHumans` battle takes the building's crew into the fight and deletes it. [ENGINE `battlemap.cpp` `BattleMap::createBattle`, the raid branch; `battle.cpp` `Battle::finishBattle`] **Change:** spawn no aliens in that branch; leave the crew for `relocateAliens`. **Test first:** `raid_fields_no_aliens` in `test_battle_original_rules.cpp` (an infested building: no alien unit in the battle; afterwards its crew is in one neighbour). **Play:** today a Cult raid on an infested temple also fights its aliens, and clears them; after the fix it meets guards only and clears nothing (01, EC-16 to EC-23). Mixed for the player.
 - **`V-AG-14`.** The original's battle AI refits a model after each battle; the engine uses fixed heuristics. Do not port (section 5).
 
@@ -211,18 +178,9 @@ Order: `T4/F14`, then the growth stop and the wave in one commit, then `BD02`.
 
 1. **The Corporate Boss exemption is the turret record.** `Agent::applyBattleDifficulty` skips the type `AGENTTYPE_CORPORATE_BOSS`. That record (record 5, image id 0x15) *is* the base turret: the data gives it health 500, armour 35 and the gun-emplacement damage modifier. In the original the tactical program creates and scales turrets, so the exemption never reaches them. Today it does nothing: no code spawns that type, and turrets are separate patch types. If the turret fix spawns record 5 as the turret, turrets will skip scaling and stay at 500 and 35. Keep distinct turret type ids, or remove the exemption, and let `turret_record` prove it; the existing scaling test leaves that type out and would not notice.
 2. **Bankruptcy at new game.** The test for bad debts is the last line of `weeklyPlayerUpdate`, which does not run at new game. Keep it inside that function: `updateEndOfWeek(true)` still runs at new game for the market.
-3. **Tests that assert the wrong rule.** Each passes today and must change with its fix:
-
-| Test | File | Asserts | Fix |
-| --- | --- | --- | --- |
-| `organic_factory_gates_ufo_growth` | `test_city_rules.cpp` | Killing the Organic Factory stops growth | `UFO_GROWTH_STOP+VC-10` |
-| Organic Factory lookups | `test_gamestate_ufo_growth_wiring.cpp` | The same gate | same |
-| `overspawn_invasion` | `test_city_rules.cpp` | The Overspawn ship must infiltrate | `BD02` |
-| `ufo_withdraw_band`, role-table cases | `test_city_rules.cpp`, `test_ufoincursion.cpp` | The role table as the source | `F7` |
-
-4. **Thin tests behind "landed".** No test takes a raid win through to "the next topic is startable"; the scaling and post-battle tests are narrow (1.1). Add the missing cases with the neighbouring fix.
-5. **A raid as a sweep is engine-only** (`RAID-UNITS`, 3.4). Do not build doctrine on raids clearing infestations.
-6. **Reloads change base-raid exposure** until `BD08` lands. **Stale data** restores old rules silently (section 2, rule 4).
+3. **Thin tests behind "landed".** No test takes a raid win through to "the next topic is startable"; the scaling and post-battle tests are narrow (1.1). Add the missing cases with the neighbouring fix.
+4. **A raid as a sweep is engine-only** (`RAID-UNITS`, 3.4). Do not build doctrine on raids clearing infestations.
+5. **Reloads change base-raid exposure** until `BD08` lands. **Stale data** restores old rules silently (section 2, rule 4).
 
 ---
 
@@ -232,8 +190,8 @@ Upstream's December specifications were written from the same binaries (SHA-1 `6
 
 | Pull request | State, 2026-12-21 | What develop has | What to do |
 | --- | --- | --- | --- |
-| #1730 UFO growth stops with the Organic Factory | merged, in develop | Its `spawnsUfos` gate beside this fork's older gate | The binary says Control Chamber. Replace both gates (3.3), state the evidence, offer it upstream. |
-| #1738 first infestation, incursions, building battles | open | The same rules for seeding, first timer, growth, movement, detection, takeover and post-battle aliens. Not taken: target picker (`BD15`), base attackers (`BD03`), the 60-unit cap, raid units (`RAID-UNITS`), battle-map size by unit count | Agreement on every shared rule but three. Do not port its hunk that makes the raided owner's view of X-COM a lasting -60. |
+| #1730 UFO growth stops with the Organic Factory | merged, in develop | None: this fork stops growth with the Control Chamber raid instead | The binary says Control Chamber. The evidence could be offered upstream. |
+| #1738 first infestation, incursions, building battles | open | The same rules for seeding, first timer, growth, movement, detection, takeover and post-battle aliens. The target picker (`BD15`) and base attackers (`BD03`) are done here from the binary. Not taken: the 60-unit cap, raid units (`RAID-UNITS`), battle-map size by unit count | Agreement on every shared rule but three. Do not port its hunk that makes the raided owner's view of X-COM a lasting -60. |
 | #1740 learning battle AI | open | Nothing | Confirms `V-AG-14`. Do not port. If it arrives, the benchmark must reset its learning directory for every run. |
 | #1741 damage to battle units | open | Worn-armour wear (cherry-picked); the shield rule was already here | None; all of `NA-WEAR` has landed. |
 | #1752 organisation raid launches | open | Only "destroyed buildings launch nothing" | Take the rest when upstream merges. |
@@ -258,13 +216,11 @@ Ordered by what the answer would change. "Blocks" is the fix that waits for it.
 | 2 | Incursion double drain | 3.5 or 7 incursions a week; first UFO at 22:00 or 17:00 | `F6` reset | Time the first incursion in the original under DOSBox at normal speed |
 | 3 | Arguments of the relation call in the `worth` branches; whether the counter tests who fired | Whose relation moves after a destructive mission | relation step of `BD14b` | The two `FUN_0005faf0` calls in `FUN_000b32ac`; TACP `FUN_0007d67c`, `FUN_000856bc`, `FUN_00063014` |
 | 4 | Which damage types wear armour | Whether fire and stun gas wear it | none | The per-type branches before `0x5F9E1` |
-| 5 | Mass-assault targets and stock decrement | Size and aim of the sixth-raid wave | part of `VC-10` | `FUN_00070acc`, `FUN_00070a2c`; writes to VA `0x143D40` |
 | 6 | Share of Raid and Storm triggers that fall on a base | How often bases are raided | none | Owner remap at VA `0x1017C` |
 | 7 | Turret shot counts; turrets when the 60 unit slots run out | Value of a station beyond the third | turret weapons | `FUN_00059f54` slot argument |
 | 8 | Success flag on a retreat; which base receives re-homed people | Whether a retreat after the fight unlocks research | `RR-13` edge, `BD14a` choice | TACP `FUN_000aff9c`; `FUN_000b3270` |
 | 9 | Loot recovery and cargo capacity | Whether a raid craft needs a Cargo Module in the original (the engine discards loot without one) | none | TACP `FUN_00011A90`, `FUN_00014008` |
 | 11 | Smaller: objective-tile damage; battle kind 4 and its lasting -60 (`FUN_000ac348`); guard composition tables; accuracy direction; alien tier handicap; attack-incursion targets; battle-map size by unit count; whether days in the alien dimension advance the calendar | Minor | none | The register's "Validator RE leads" |
-| 12 | Data work, not RE: intact-value baseline of every building on all five maps | The 90% rule | `BD13` | Derive from the original map files (done for two maps) |
 
 Closed: what `worth` counts and how it travels between the two programs; the Food Chamber reversal; the alien-building unlock order; the Spawning Chamber's unit objective (TACP `FUN_00025740`).
 
@@ -274,7 +230,6 @@ Closed: what `worth` counts and how it travels between the two programs; the Foo
 
 | Key | Engine is | Action |
 | --- | --- | --- |
-| `BD15` | mixed | The infiltration target picker uses a diamond of 30 tiles; the original uses `2 x max + min` of the offsets up to 60 and needs 10% of the building intact. |
 | Unit caps | softer | The original caps a battle at 60 units in all; the engine caps each side at 36. Goes with `BD03`. |
 | `F08` | softer | Start no battle in a building that holds only Eggs or Chrysalises. |
 | `RR-02`, `RR-08`, `V-AG-11` | softer | Gate lab staff on full health; cap repair at 12 per bay per hour per vehicle; halve the post-battle speed gain. |
@@ -289,7 +244,7 @@ Each goes with the fix named, or in a documentation commit.
 
 | Where | Wrong today | Correct |
 | --- | --- | --- |
-| `docs/campaign-plan.md`, body text (a banner at its top lists the errors) | Takeover every 125 minutes at any infiltration; stations inert; Organic Factory stops growth | `T1`/`T2`; 4 turrets a station; Control Chamber (3.3) |
+| `docs/campaign-plan.md`, body text (a banner at its top lists the errors) | Takeover every 125 minutes at any infiltration; stations inert | `T1`/`T2`; 4 turrets a station |
 | `ufogrowth.h`; `ufoincursion.h` | Gate justified from UFOpaedia prose; threshold "is NOT type_percent" | `FUN_0006edac`, `FUN_000b4538` case 7; the threshold is the package slot's percentage |
 | `agent.cpp`, comment in `applyBattleDifficulty` | "UFO2P skips record 0x15" | 0x15 is the image id; the record is 5, the base turret |
 | `docs/original-game/findings/O2-cargo-seize-pass2.md`; `evidence/validation_register.md` rows `F-M13`, `F10` | `worth` is always zero, or unbound | Bound: the `BD14b` refuter row and 3.2 |

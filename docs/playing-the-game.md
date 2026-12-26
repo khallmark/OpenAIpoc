@@ -284,7 +284,7 @@ driver already sends `QUIT` and waits before killing anything, so a clean shutdo
 > **For Superhuman strategy, dates and current engine behaviour use
 > [superhuman-plan/](superhuman-plan/README.md) instead;** it supersedes both files on those.
 > Corrected there: the first incursion attempt comes at 22:00 to 24:00 on Day 1, and in the original
-> UFO growth stops with the Control Chamber (this engine still stops it with the Organic Factory). This file remains the
+> UFO growth stops with the Control Chamber, as it now does here. This file remains the
 > authority on driving the harness; that one on what the engine and the original data do.
 
 The driver kept losing for reasons that are not harness defects at all. Distilled from UFOpaedia

@@ -1,5 +1,8 @@
 # C2 follow-up · Alien-building destroy objectives
 
+> **Settled since.** UFO growth stops when the Control Chamber raid is won, and `craftFactoryIntact` is gone. See
+[resolved facts 8.4](../../superhuman-plan/evidence/resolved-facts.md).
+
 **Verdict: the mechanic is ALREADY IMPLEMENTED and correctly data-driven. One genuine residual gap
 remains, and it is cosmetic.**
 
