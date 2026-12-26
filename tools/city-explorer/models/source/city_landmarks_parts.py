@@ -826,7 +826,7 @@ def stepped_hall():
                 # A strip of light under each ledge.
                 y, Y = t*(d-.2), t*(d-.75)
                 m.quad(p(17, y, z+3.5), p(39, y, z+3.5), p(39, Y, z+6.5), p(17, Y, z+6.5), 8)
-            m.quad(p(e, -d, z), p(e, d, z), p(E, D, Z), p(E, -D, Z), 69, .95)
+            m.quad(p(e, -d, z), p(e, d, z), p(E, D, Z), p(E, -D, Z), 73, .95)
             m.quad(p(E, -D, Z), p(E, D, Z), p(E-1, D, Z), p(E-1, -D, Z), 71)
         m.quad(p(4, -10.8, 25), p(42.2, -10.8, 25), p(42.2, 10.8, 25), p(4, 10.8, 25), 71)
         m.quad(p(6, -8.3, 25.2), p(39.5, -8.3, 25.2), p(39.5, 8.3, 25.2), p(6, 8.3, 25.2), 58)
@@ -1628,7 +1628,7 @@ def senate():
     for s in (-1, 1):
         for i in range(4):
             # A thin steel buttress climbs to the tower in four steps.
-            y, Y, Z = s*(25-2.5*i), s*(22.5-2.5*i if i < 3 else 12), (31, 39, 48, 56)[i]
+            y, Y, Z = s*(25-2.5*i), s*(22.5-2.5*i if i < 3 else 7), (31, 39, 48, 56)[i]
             m.quad((3, y, 16), (7, y, 16), (7, y, Z), (3, y, Z), 188)
             m.quad((3, y, Z), (7, y, Z), (7, Y, Z), (3, Y, Z), 22)
             for x in (3, 7):
