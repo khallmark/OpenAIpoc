@@ -1,6 +1,6 @@
 # City models: where the work stands
 
-Written 26 December 2026, 13:25 UTC, by the lead of the city models:
+Written 26 December 2026 by the lead of the city models:
 https://ampcode.com/threads/T-01a2b1e4-0f5a-73ea-86ca-0bb03028e618. Draft PR #546 (`city-wip/joined`) has the test results.
 This branch holds notes and helper scripts only. Never merge it.
 
@@ -34,22 +34,21 @@ game against the web City pass there. `city-wip/joined-next` is an older step.
 
 ## Next
 
-State at 14:40 UTC: `city-wip/land` (c87e6aea6) holds the three commits, unsigned, on b0774e4f0 (with #581) plus #586 at 856ad34cc. Each
-passes all 89 native tests, the web checks and the comparison (`landtest.sh`; `datatest.sh` extracts the data that the tests need). If #586
-lands unchanged and nothing else touches these files, run `land.py origin/develop`, check that its tree equals `city-wip/land` apart from
-develop's other changes, and go to step 4.
+https://github.com/khallmark/OpenAIpoc/pull/599 (`city/buildings-from-glb`, bd261c84c) holds this work as three signed commits on develop
+a49462160. #556, #553, #581, #592 and #586 are merged. The release thread,
+https://ampcode.com/threads/T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, merges #599. #546 and #535 are replaced by it and never merged.
+#595 rebases after #599 without its City models, and keeps the drawing-code changes listed in the description of #599.
 
-The release thread, https://ampcode.com/threads/T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff, has merged #556 and #553. The new PR made
-from this work waits for #586, which replaced #577, and for #581 if it is queued by then. #546 is never merged.
+If #599 no longer fits develop:
 
-1. `city-wip/rehearsal` (015f9162c) is the joined city with #556, #553 and #577 merged in. It is tested. Fetch it as `rehearse`.
-2. Once they are on develop, run `land.py origin/develop`. It makes the branch `land` with three commits (`land-steps.txt`).
-   A conflicting file takes the tested answer of the rehearsal, except Toronto's, which stay develop's. The script stops if develop
-   changed such a file since. It needs the tag `rehearsed` (`city-rehearsed` on GitHub), develop as the rehearsal knew it: b5021698a with #577.
-3. On `land`: `assemble.py`, `validate.mjs`, a bake that must equal the scenes, the recipe check, the native tests and the comparison.
-   Test the first two commits as well: only the last one has been tested so far.
-4. Push it with `signpush.py` to a new branch, open the PR with the pictures of #546, and tell the release thread.
-5. If `toronto.bin` changed on develop, export the ruins to check that its files fit (below).
+1. Fetch `city-wip/rehearsal` as `rehearse`, the tag `city-rehearsed` as `rehearsed`, and `refs/pull/556/head` as `refs/pr/556`.
+2. Run `land.py origin/develop`. It makes the branch `land` with three commits (`land-steps.txt`), keeps develop's Toronto files, and stops
+   if develop changed a file that it answers for.
+3. Test each commit with `landtest.sh`. The full native suite needs the data that `datatest.sh` extracts.
+4. Push with `signpush.py` to a new branch. Replacing the published branch needs Kevin's approval.
+
+`land.py` leaves out the rule that slum parts 175 to 177 carry no ruins of Toronto in the game. It changes what a shot hits, so Kevin decides.
+`city-wip/land` (c87e6aea6) is older and still has that rule.
 
 ## The orbs' branches
 

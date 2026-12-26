@@ -10,6 +10,25 @@ def g(*a,ok=False):
 def commit(tree,parents,msg): return g('commit-tree',tree,*sum((['-p',p] for p in parents),[]),'-m',msg)
 STEPS=[l.rstrip('\n').split('|',1) for l in open(os.path.join(os.path.dirname(__file__),'land-steps.txt')) if l.strip()]
 head=g('rev-parse',new)
+def without_ruins_rule(tree):
+    """Leave out the test of the rule that takes Toronto's ruins off parts 175 to 177. Kevin has not agreed to it."""
+    env=dict(os.environ,GIT_INDEX_FILE=W+'-land2.index')
+    def run(*a,inp=None): return subprocess.run(['git','-C',W,*a],env=env,check=True,capture_output=True,text=True,input=inp).stdout
+    run('read-tree',tree)
+    def edit(f,cuts):
+        s=run('show',f'{tree}:{f}')
+        for pat,to in cuts:
+            s,n=re.subn(pat,lambda m:to,s,flags=re.S)
+            if n!=1: sys.exit(f'{f}: {pat[:40]} found {n} times')
+        run('update-index','--cacheinfo','100644,'+run('hash-object','-w','--stdin',inp=s).strip()+','+f)
+    edit('tests/test_city_explorer.cpp',[
+        (r'#include "game/ui/tileview/live3d/toronto\.h"\n',''),
+        (r"// The slum's shafts and the ground under its catwalks belong to the city, but.*?\n}\n\n",''),
+        (r'[ \t]*\{"Land for the ruins of Toronto", landForRuins\},\n','')])
+    edit('tests/CMakeLists.txt',[
+        (r'city_explorer_compare\.cpp\n\t"[^"\n]*live3d/toronto\.cpp"\)','city_explorer_compare.cpp)'),
+        (r'test_city_explorer OpenApoc_GameUI OpenApoc_Miniz\)','test_city_explorer OpenApoc_GameUI)')])
+    return run('write-tree').strip()
 for step,msg in STEPS:
     msg=msg.replace('\\n','\n')
     d0=g('merge-base',step,'origin/develop')              # the newest develop that the step holds
@@ -21,7 +40,7 @@ for step,msg in STEPS:
     r=g('merge-tree','--write-tree','--name-only','--merge-base='+base,step,new,ok=True)
     tree=r.stdout.split()[0]
     # The recipe check only fits develop's newest checker in the tested version.
-    files=['tools/check_model_sources.py']+(r.stdout.split('\n\n')[0].split('\n')[1:] if r.returncode else [])
+    files=['tools/check_model_sources.py','game/ui/tileview/live3d/toronto.cpp']+(r.stdout.split('\n\n')[0].split('\n')[1:] if r.returncode else [])
     if files:
         print(step,'conflicts:',files)
         # A real conflict takes the tested answer of the rehearsal, when the step has the same code there.
@@ -29,11 +48,12 @@ for step,msg in STEPS:
         run('read-tree',tree)
         for f in filter(None,files):
             # Toronto's files are develop's own: export them again to check them, never take an old one.
-            src=new if '/models/toronto/' in f or f.endswith('toronto.bin') else 'rehearse'
+            src=new if '/models/toronto/' in f or f.endswith(('toronto.bin','toronto.cpp')) else 'rehearse'
             # The rehearsal's answer only counts while develop's side is the one it answered (tag `rehearsed`).
             if src=='rehearse' and g('rev-parse',f'{new}:{f}')!=g('rev-parse',f'rehearsed:{f}'): sys.exit(f'{f} changed on develop since the rehearsal: merge it by hand')
             e=g('ls-tree',src,'--',f).split()
             run('update-index','--cacheinfo',f'{e[0]},{e[2]},{f}')
         tree=run('write-tree')
+    tree=without_ruins_rule(tree)
     head=commit(tree,[head],msg); print(step[:9],head[:9],msg.split('\n')[0], g('diff','--shortstat',head+'^',head))
 g('branch','-f','land',head); print('land',head)
