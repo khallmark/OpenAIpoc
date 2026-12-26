@@ -1453,7 +1453,8 @@
   "group": "alien ships",
   "state": "pilot",
   "model": "alien-escort",
-  "kind": "ufo"
+  "kind": "ufo",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_ALIEN_FAST_ATTACK_SHIP",
@@ -1461,7 +1462,8 @@
   "group": "alien ships",
   "state": "pilot",
   "model": "alien-fast-attack-ship",
-  "kind": "ufo"
+  "kind": "ufo",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_ALIEN_MOTHERSHIP",
@@ -1503,7 +1505,8 @@
   "group": "other vehicles",
   "state": "pilot",
   "model": "airtaxi",
-  "kind": "craft"
+  "kind": "craft",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_AIRTRANS",
@@ -1511,7 +1514,8 @@
   "group": "other vehicles",
   "state": "pilot",
   "model": "airtrans",
-  "kind": "craft"
+  "kind": "craft",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_AUTOTAXI",
@@ -1519,7 +1523,8 @@
   "group": "other vehicles",
   "state": "pilot",
   "model": "autotaxi",
-  "kind": "craft"
+  "kind": "craft",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_AUTOTRANS",
@@ -1527,7 +1532,8 @@
   "group": "other vehicles",
   "state": "pilot",
   "model": "autotrans",
-  "kind": "craft"
+  "kind": "craft",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_CIVILIAN_CAR",
@@ -1535,7 +1541,8 @@
   "group": "other vehicles",
   "state": "pilot",
   "model": "civilian-car",
-  "kind": "craft"
+  "kind": "craft",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_CONSTRUCTION_VEHICLE",
@@ -1543,7 +1550,8 @@
   "group": "other vehicles",
   "state": "pilot",
   "model": "construction-vehicle",
-  "kind": "craft"
+  "kind": "craft",
+  "damaged": true
  },
  {
   "key": "VEHICLETYPE_OVERSPAWN",

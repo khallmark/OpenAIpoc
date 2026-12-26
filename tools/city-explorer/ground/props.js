@@ -14,7 +14,7 @@ import decor from './props/decor.js';
 import {enhance, enhanceWhole, glowOf} from './enhanced.js';
 import {vehicleMeshes, vehicleTiles} from './props/enhanced/parked-vehicles.js';
 import {groups, kinds} from './props/enhanced/index.js';
-import {brittleOf, heapsOf, remainsOf} from './remains.js';
+import {brittleOf, heapsOf, remainsOf, wreckage} from './remains.js';
 import {packed as sheet} from './packed.js';
 
 export const families=[office,tables,seating,washroom,machines,plants,decor].flat();
@@ -105,6 +105,15 @@ export const bindings=(set,style='vanilla')=>[
     ...unpack(packed[set]),
     ...(style==='enhanced' ? groups.flatMap(({runs})=>unpack(runs[Number(set)])) : [])
 ].sort((a,b)=>a[0]-b[0]);
+// The wrecks and heaps among the parts of a pack. Only the game's packs have them: the web viewer
+// puts them down by remains.js.
+const wreckModel=new Map(wreckage);
+export const wrecked=({id,parts},style='enhanced')=>{
+    if (style!=='enhanced' || !parts) return [];
+    const bound=new Set(bindings(id.slice(0,2),style).map(([sprite])=>sprite));
+    return Object.values(parts).filter(([sprite,,,tag])=>wreckModel.has(tag) && !bound.has(sprite)).map(([sprite,,,tag])=>[sprite,tag]);
+};
+export const wreckModels=wrecks=>[...new Set(wrecks.map(([,tag])=>wreckModel.get(tag)))];
 // Sprites that a slope has besides its own, see group-corphq-hills.js.
 export const lent=(set,style)=>style==='enhanced' ? groups.flatMap(g=>unpack(g.lent?.[Number(set)])) : [];
 
@@ -323,10 +332,10 @@ export function propModels({set,vertices,atlas,views}, style='vanilla') {
         pieces.clear();
         pieceSet=set.id;
     }
-    const list=bindings(set.id.slice(0,2),style), tags=new Map([...list,...lent(set.id.slice(0,2),style)]);
+    const wrecks=wrecked(set,style), list=[...bindings(set.id.slice(0,2),style),...wrecks], tags=new Map([...list,...lent(set.id.slice(0,2),style)]);
     if (!list.length) return {vertices,scene:map=>map};
     const models=new Map(), meshes=new Map(), chunks=[];
-    const coats=arrange(style==='enhanced' ? modelsOf(set.id).filter(id=>modelOf(id)?.coat) : []), places=[];
+    const coats=arrange(style==='enhanced' ? [...new Set([...modelsOf(set.id),...wreckModels(wrecks)])].filter(id=>modelOf(id)?.coat) : []), places=[];
     let size=vertices.length;
     const store=({data,model,also=[],coat})=>{
         const spots=[model,...also].map(id=>coats.spots.get(id));
@@ -374,17 +383,17 @@ export function propModels({set,vertices,atlas,views}, style='vanilla') {
     // Piles belong to no map tile until something breaks. See remains.js.
     const remains=new Map(), heaps={}, brittle=brittleOf(set.id.slice(0,2)), piles=new Map();
     // Heaps on open floor are turned by tile, so a wide collapse doesn't repeat itself.
-    const pile=(model,wall)=>{
-        const key=[model,wall].join();
+    const pile=(model,wall,turn)=>{
+        const key=[model,wall,turn].join();
         if (modelOf(model) && !piles.has(key)) {
-            const poses=wall ? [{mirrored:wall==='2'}] : [0,90,180,270].map(yaw=>({yaw}));
+            const poses=wall ? [{mirrored:wall==='2'}] : (turn===undefined ? [0,90,180,270] : [turn]).map(yaw=>({yaw}));
             const turns=poses.map(pose=>add(piecesOf(pileOf(model,pose))[0]).parts[0]);
             piles.set(key,{...turns[0],turns});
         }
         return piles.get(key);
     };
     if (style==='enhanced') {
-        for (const [model,sprites] of remainsOf(set.id.slice(0,2))) if (modelOf(model)) for (const sprite of sprites) remains.set(sprite,pile(model,''));
+        for (const [model,sprites,turn] of remainsOf(set.id.slice(0,2))) if (modelOf(model)) for (const sprite of sprites) remains.set(sprite,pile(model,'',turn));
         for (const [kind,list] of Object.entries(heapsOf(set.id.slice(0,2)))) heaps[kind]=list.map(model=>pile(model,kind<3 ? kind : ''));
     }
     const data=new Float32Array(size);
