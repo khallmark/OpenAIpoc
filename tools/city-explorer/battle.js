@@ -431,6 +431,8 @@ void main(){
  q=c*2.-1.;
  vec4 p=mix(pa,pb,c.x);
  p.xy+=(dir*q.x+vec2(-dir.y,dir.x)*q.y)*w*scale;
+ // A bed of coals lies on the roof.
+ if(kind==7&&info.w>0.)p.y=pa.y+(p.y-pa.y)*max(.25,angle.z);
  col=tint;meta=info;
  gl_Position=p;
 }`;
@@ -478,9 +480,19 @@ void main(){
  if(kind==3){float a=exp(-q.y*q.y*4.)*col.a;color=vec4(col.rgb*a*(1.+1.5*exp(-q.y*q.y*25.)*(1.-meta.y)),min(1.,a)*meta.y);return;}
  if(kind==4){float a=exp(-pow((r-.78)*9.,2.))*col.a;color=vec4(col.rgb*a,0.);return;}
  if(kind==7){
-  vec4 gas=burningGas(q,meta.z,meta.y);
+  vec4 gas=meta.w>0.?vec4(0.):burningGas(q,meta.z,meta.y);
+  // A bed of coals has a turn, a tongue of flame has none.
+  if(meta.w>0.){gas=coalBed(q*3.6+meta.z,meta.y,meta.w);gas.a*=smoothstep(1.,.5,r+.6*billow(q*3.+meta.z));}
   float a=gas.a*col.a;
-  color=vec4(gas.rgb*a,.94*a);return;
+  if(a<.006)discard;
+  color=vec4(gas.rgb*a,meta.w>0.?a:a*(.45+.5*gas.a));return;
+ }
+ if(kind==2&&meta.y>0.){
+  // Smoke that a fire lights from below.
+  vec4 smoke=fireSmoke(q,meta.z*.37,meta.y,col.rgb);
+  float a=smoke.a*col.a;
+  if(a<.006)discard;
+  color=vec4(smoke.rgb*a,a);return;
  }
  vec2 p=mat2(cos(meta.w),sin(meta.w),-sin(meta.w),cos(meta.w))*q;
  if(kind==5){
@@ -582,34 +594,43 @@ function burst(e,age,lights){
 const burning=f=>6+f.size;
 const flame=(f,age)=>smooth(age/.6)*(1-smooth((age/burning(f)-.55)/.45));
 const heat=(f,age)=>smooth(age/.6)*(1-smooth((age/burning(f)-1)/.8));
+const mix3=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
 function burn(f,t,lights){
  const s=f.seed,size=f.size,total=t-f.t0,out=t<f.t1?1:Math.max(0,1-(t-f.t1));
  if(total<0||total>burning(f)*1.8+6)return;
  // A fire on a falling building comes down with it.
  const at=t=>{const [x,y,z]=f.pos,foot=f.rides?.it.low+4;return [x,y,f.rides?foot+(z-foot)*(1-progress(f.rides,t)):z]};
  const p=at(t),high=flame(f,total),warm=heat(f,total),stop=Math.min(t,f.t1);
- const surge=draft(total,rnd(s,0,12)),glow=(.16*warm+.84*high*surge)*out;
- if(glow>.01)lights.push([p[0],p[1],p[2]+size*glow,size*11,[1,.42,.1].map(c=>c*glow),null,(.16*warm+.84*high)*out]);
+ const surge=draft(total,rnd(s,0,12)),glow=(.2*warm+.8*high*surge**1.5)*out;
+ // The brightest tongue wanders, and the light on the walls with it.
+ const sway=k=>Math.sin(total*(4.3+k)+s%(37+k))*.22*size*high;
+ if(glow>.01)lights.push([p[0]+sway(0),p[1]+sway(1.7),p[2]+size*(.5+.7*glow),size*18,mix3([1,.2,.04],[1,.46,.13],high).map(c=>c*1.7*glow),null,(.2*warm+.8*high)*out]);
+ // Coals spread under the flames and outlive them.
+ const coals=smooth(total/3)*warm*out;
+ if(coals>.02)sprite(true,[p[0],p[1],p[2]+.3],size*1.35,2,[1,1,1],Math.min(1,coals*1.6),7,coals*(.6+.4*(1-high))*(.8+.2*surge),s%89,total+.01);
+ // The air itself glows.
+ if(glow>.01)sprite(true,[p[0],p[1],p[2]+size*.9],size*4.5,3,[1,.36,.09],.38*glow,0);
  // Root each tongue separately in the debris. The outer ones cool first.
  if(high*out>.002)for(let i=0;i<7;i++){
   const seed=rnd(s,i,13),clock=total*(.72+seed*.65),angle=i*2.4+s%31,d=Math.sqrt(i/6)*size;
   const x=p[0]+Math.cos(angle)*d,y=p[1]+Math.sin(angle)*d;
-  const h=high*(1.7-i*.13)*(.52*surge+.48*draft(clock,seed)),w=size*h;
+  const h=high*(1.8-i*.13)*(.52*surge+.48*draft(clock,seed)),w=size*h;
   sprite(true,[x,y,p[2]+w*.82],w,1,[1,1,1],out*smooth(high*3-i*.17),7,clock*3.9,Math.floor(seed*96));
-  const k=(clock*.69+seed*17)%1;
-  sprite(true,[x+k*size*.7,y-k*size*.35,p[2]+size*(.6+2.8*k)],size*.085,1.2,[1,.46,.09],high*out*4*k*(1-k),0);
  }
- const embers=(1-high)*warm*out*smooth(total/burning(f)*3-1);
- if(embers>.02)for(let i=0;i<14;i++){
-  const beat=.55+.45*Math.sin(t*(1.5+2*rnd(s,i,6))+i*2.4);
-  sprite(true,[p[0]+(rnd(s,i,7)-.5)*size*1.8,p[1]+(rnd(s,i,8)-.5)*size*1.8,p[2]+rnd(s,i,9)*size*.5],size*(.12+.14*rnd(s,i,10)),1.6,[1,.3,.06],embers*beat,0);
+ // Embers ride the draught, circle in it and cool. A few still rise from the coals.
+ if(warm*out>.02)for(let i=0;i<20;i++){
+  const pace=.2+.2*rnd(s,i,14),turn=total*pace+rnd(s,i,15),lap=Math.floor(turn),k=turn-lap,n=rnd(s,i+lap*31,16);
+  if(turn<1&&total<k/pace)continue;
+  const live=Math.max(high,n>.6?.5*warm:0),spin=n*6.2832+k*(5+5*n),wide=size*(.25+n)*(.4+k);
+  sprite(true,[p[0]+Math.cos(spin)*wide+k*k*size*1.8,p[1]+Math.sin(spin)*wide-k*k*size*.9,p[2]+size*(.4+(2+5*n)*k**.8)],size*.07*(1.2-k*.7),1.1,
+   mix3([1,.7,.25],[.95,.16,.02],smooth(k*1.3)),live*out*Math.min(1,k*9)*(1-k)**.6*(.75+.25*Math.sin(total*21+i*7)),0);
  }
  for(let k=Math.max(0,Math.ceil((t-6-f.t0)*5));k<=Math.floor((stop-f.t0)*5);k++){
-  const age=t-f.t0-k/5,life=6,grey=.14+.18*age/life,h=heat(f,k/5),p=at(f.t0+k/5);
+  const age=t-f.t0-k/5,life=6,grey=.1+.2*age/life,h=heat(f,k/5),p=at(f.t0+k/5);
   // Thickest while the flames die, then it thins out with the embers.
   if(rnd(s,k,11)>h*1.5)continue;
-  const lift=age*(8+4*rnd(s,k,6));
-  sprite(false,[p[0]+age*6+(rnd(s,k,3)-.5)*size,p[1]-age*3,p[2]+size+lift],size*(1.1+age*.75),3,[grey,grey,grey*1.05],(.24+.25*h*(1-flame(f,k/5)))*(1-age/life)*Math.min(1,age*2),2,0,Math.floor(rnd(s,k,8)*128),rnd(s,k,4)*6+age*.18);
+  const lift=age*(8+4*rnd(s,k,6)),lit=(.15*warm+1.5*high*surge)*out*Math.exp(-lift/(size*4.5));
+  sprite(false,[p[0]+age*6+(rnd(s,k,3)-.5)*size,p[1]-age*3,p[2]+size+lift],size*(1.1+age*.75),3,[grey,grey*.98,grey],(.34+.25*h*(1-flame(f,k/5)))*(1-age/life)*Math.min(1,age*2),2,.002+lit,Math.floor(rnd(s,k,8)*128));
  }
 }
 function topple(b,t,lights){

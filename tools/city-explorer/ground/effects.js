@@ -187,8 +187,11 @@ flat out vec3 walls;
 flat out vec4 span, cover;
 flat out vec3 middle;
 flat out vec2 heart;
+// Where on the floor a flat shape lies, for patterns that must join up.
+out vec2 place2;
 void main() {
     q=corner;
+    place2=place.xy+corner*place.w;
     ground=-9.;
     walls=room;
     span=sides;
@@ -205,7 +208,7 @@ void main() {
     heart=vec2(gl_Position.z*6000.,floor(place.z/20.)*20.+2.5);
     if (info.x==13.) {
         // A flame stands on its base.
-        gl_Position.xy+=vec2(corner.x*1.15,corner.y+.8)*place.w*1.41421356*scale;
+        gl_Position.xy+=vec2(corner.x*1.1,corner.y*1.25+1.05)*place.w*1.41421356*scale;
         gl_Position.z-=.6*place.w/6000.;
         return;
     }
@@ -229,6 +232,7 @@ flat in vec3 walls;
 flat in vec4 span, cover;
 flat in vec3 middle;
 flat in vec2 heart;
+in vec2 place2;
 uniform highp sampler2D sceneDepth;
 uniform vec4 angle;
 uniform vec2 scale, pan;
@@ -265,8 +269,28 @@ void main() {
     float r=length(q), s=kind.y, a=0.;
     if (kind.x==13.) {
         vec4 gas=burningGas(q,floor(s),fract(s)*256.);
-        a=gas.a*col.a*clear();
-        result=vec4(gas.rgb*a,a*.94);
+        a=gas.a*col.a;
+        if (a<.012) discard;
+        a*=clear();
+        // Thin gas only adds light. The dense core hides what is behind it.
+        result=vec4(gas.rgb*a,a*(.45+.5*gas.a));
+        return;
+    }
+    if (kind.z<-1.5) {
+        // Sprites with a heat: glowing air, a coal bed on the floor, or smoke over a fire.
+        float heat=-2.-kind.z;
+        if (kind.x<2.) {
+            a=max(0.,exp(-r*r*3.2)-.041)*col.a*smoothstep(ground,ground+.35,q.y);
+            if (a<.008) discard;
+            a*=clear();
+            result=vec4(col.rgb*a,a*.4);
+            return;
+        }
+        vec4 look=kind.x==6. ? coalBed(place2*.5,heat,s) : fireSmoke(q,s,heat,col.rgb);
+        a=look.a*col.a*(kind.x==6. ? smoothstep(1.,.4,r) : smoothstep(ground,ground+.35,q.y));
+        if (a<.02) discard;
+        a*=clear();
+        result=vec4(look.rgb*a,a);
         return;
     }
     vec3 rgb=col.rgb;
@@ -580,7 +604,10 @@ export function effects(gl) {
 
     function translucent(frame, view) {
         const sprites = [], coverage = new Map();
-        for (const s of [...frame.sprites].sort((a, b) => a.add - b.add)) {
+        // Coals lie under everything, then come smoke and light. Smoke that has
+        // rolled over a fire veils it.
+        const layer = s => s.heat === undefined ? +s.add : s.shape==='spot' ? -1 : s.veil ? 2 : +s.add;
+        for (const s of [...frame.sprites].sort((a, b) => layer(a)-layer(b))) {
             let alpha = s.alpha;
             if (s.burnCell) {
                 // Crossfade overlapping burns as the earlier layer dies. Leave
@@ -591,7 +618,7 @@ export function effects(gl) {
                 coverage.set(key, free-s.cover);
                 alpha *= free;
             }
-            sprites.push(...s.at, s.size, ...s.color, alpha, shapes[s.shape], s.seed % 97, s.add ? 1 : s.inside ? -1 : 0, ...near(view, s));
+            sprites.push(...s.at, s.size, ...s.color, alpha, shapes[s.shape], s.seed % 97, s.heat !== undefined ? -2-s.heat : s.add ? 1 : s.inside ? -1 : 0, ...near(view, s));
         }
         const beams = [];
         for (const b of frame.beams) beams.push(...b.from, b.width, ...b.to, b.style, ...b.color, b.alpha);
