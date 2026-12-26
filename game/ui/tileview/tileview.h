@@ -3,10 +3,12 @@
 #include "framework/logger.h"
 #include "framework/stage.h"
 #include "game/state/tilemap/tilemap.h"
+#include "game/ui/tileview/mapscene.h"
 #include "library/colour.h"
 #include "library/sp.h"
 #include "library/vec.h"
 #include <chrono>
+#include <functional>
 #include <map>
 #include <optional>
 #include <utility>
@@ -69,9 +71,12 @@ class TileView : public Stage, public TileTransform
 	// The player's own map module, or null. While its image is on screen its camera answers
 	// for every position below. Otherwise the Classic transforms do.
 	up<MapRenderer> mapRenderer;
+	MapScene mapScene;
 	std::optional<Vec2<float>> pointer;
 	// Draws the map on the bound surface. False leaves it to the Classic loops.
-	bool drawMap(Renderer &r, uint64_t ticks, int floorFrom, int floorTo);
+	// `fill` adds the scene, and only runs when a module will see it.
+	bool drawMap(Renderer &r, uint64_t ticks, int floorFrom, int floorTo,
+	             const std::function<void(OAMapFrame &)> &fill);
 	void hideMap();
 	bool mapShown() const;
 	// The module may still take over this view, so Classic must not rest on a cached picture.

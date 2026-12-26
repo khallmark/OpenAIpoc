@@ -70,6 +70,9 @@ set (GAMEUI_SOURCE_FILES
 	tileview/battleview.cpp
 	tileview/citytileview.cpp
 	tileview/cityview.cpp
+	tileview/mapscene.cpp
+	tileview/mapscene_battle.cpp
+	tileview/mapscene_city.cpp
 	tileview/maprenderer.cpp
 	tileview/tileview.cpp
 
@@ -147,6 +150,7 @@ set (GAMEUI_HEADER_FILES
 	tileview/cityview.h
 	tileview/mapframe_api.h
 	tileview/maprenderer.h
+	tileview/mapscene.h
 	tileview/tileview.h
 
 	ufopaedia/ufopaediacategoryview.h

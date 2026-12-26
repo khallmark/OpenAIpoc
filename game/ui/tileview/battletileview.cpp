@@ -458,7 +458,13 @@ void BattleTileView::render()
 			break;
 	}
 
-	const bool modMap = drawMap(r, state.gameTime.getTicks(), zFrom, zTo);
+	const bool modMap =
+	    drawMap(r, state.gameTime.getTicks(), zFrom, zTo,
+	            [&](OAMapFrame &frame)
+	            {
+		            mapScene.battle(frame, state, *pal, revealWholeMap,
+		                            [&](const sp<TileObject> &o) { return drawCenter(o); });
+	            });
 	if (modMap)
 	{
 		// The loops below still place the markers, anywhere on the map.

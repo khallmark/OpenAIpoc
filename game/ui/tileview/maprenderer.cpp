@@ -51,7 +51,7 @@ up<MapRenderer> MapRenderer::load(const UString &path)
 
 void MapRenderer::start(const OAMapRendererV1 *table, const UString &directory)
 {
-	if (!table || table->size != sizeof(OAMapRendererV1) || table->frameSize != sizeof(OAMapFrame))
+	if (!table || table->size != sizeof(OAMapRendererV1) || table->sceneSize != OA_MAP_SCENE_SIZE)
 		return fail("This map renderer was built for another version of the game");
 	if (!table->create || !table->destroy || !table->render || !table->project || !table->ray ||
 	    !table->scroll)
