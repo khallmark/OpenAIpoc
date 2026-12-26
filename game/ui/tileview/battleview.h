@@ -252,6 +252,7 @@ class BattleView : public BattleTileView
 	sp<bool> harnessAlive;
 	void render() override;
 	void finish() override;
+	void showStrategyMap(bool show) override;
 	void eventOccurred(Event *e) override;
 	bool handleKeyDown(Event *e);
 	void handleMouseScroll(Event *e);

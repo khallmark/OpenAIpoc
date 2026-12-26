@@ -76,21 +76,18 @@ typedef struct FrameworkMouseEvent
 	// so a screen that acts on MOUSE_DOWN alone (CityView/BattleView's handleMouseDown) must
 	// not also treat it as a select/attack/move-order. Ordinary Controls and press-move-release
 	// drag-and-drop (e.g. equip screens) don't need to look at this - a down is still a down.
+	// DeltaX and DeltaY then hold how far the finger had moved, which tells a list being
+	// scrolled from an item being dragged out of it.
 	bool TouchStartedAsPan = false;
 } FrameworkMouseEvent;
 
 typedef struct FrameworkFingerEvent
 {
-	// Touch coordinates and deltas
 	int X;
 	int Y;
-	int DeltaX;
-	int DeltaY;
 	// Touch ID (system-specified). 64-bit: iOS derives it from a UITouch pointer,
 	// which does not fit in an int.
 	int64_t Id;
-	// Should this be considered a "primary" touch? (first finger?)
-	bool IsPrimary;
 } FrameworkFingerEvent;
 
 typedef struct FrameworkKeyboardEvent
