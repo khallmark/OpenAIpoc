@@ -1,4 +1,4 @@
-**Unfinished:** the vein and farm wall fixes are in and pass the flight test, but the search for places cut off round the farms must be repeated (its numbers below are from `c21b9414`), and the Food and Sleeping orb must recheck the veins and wall. The last checked commit is `c21b9414`.
+**Left to do:** the Food and Sleeping orb must recheck the factory's veins and the foot of the farm's wall, which changed after `c21b9414`, the last checked commit.
 
 # Alien Farm and Maintenance Factory
 
