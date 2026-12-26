@@ -13,11 +13,11 @@ State on 26 December, 13:16 UTC.
   replaces #538, whose commits were unsigned. It needs no other PR first. The merge thread
   T-01a2b23c-79bc-75e4-b60f-f202d4f6d8ff merges it when its checks pass. Unpacked scene, sha256: fbb4f801...ec37.
 - **Third PR: draft #565**, branch `alien-city/third-models` (5e596c99) on #561's head: crystals, moss-stones, organic,
-  control, incubator-spawning and the baked scene. Its text has the steps, commands and expected results. After #561
+  control, incubator-spawning and the baked scene. All 36 viewer tests pass there. Its text has the steps, commands and expected results. After #561
   merges it conflicts, so cherry-pick it onto a new branch; never force-push. Signed commits are not required.
 - **Later PR:** gate-mushrooms, food-sleeping and farm-maintenance. Add them with `take.sh`, bake last, run `viewertests.sh`.
-- The release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 fixes the flaky `ground/library.test.mjs` and has the native crash
-  report.
+- The release thread T-01a2b1d6-17bc-733d-8f93-b5b3b0a7bd95 fixes the flaky `ground/library.test.mjs`. It explained the native
+  crash: the test orb copied a new `tiles.so` over the one the running game used. Stop the game before copying a module.
 - **Pictures:** `pair.py` takes before and after pictures. Publish with `amp.thread_file_url({public:true})`. Push no pictures to
   GitHub branches until Kevin answers.
 - develop at 93712e12 needed `-DUSE_PCH=ON` to compile the native game.
@@ -32,7 +32,7 @@ State on 26 December, 13:16 UTC.
 | incubator-spawning | 304c7739 passed; in #565 | optional: turn the faces outward, invisible in both games |
 | gate-mushrooms | c3623121; mushrooms passed | flora orb rechecks the gate's fingers and tube |
 | food-sleeping | 52c96b56 | stones orb rechecks pores, bulbs, colors and flight; look at it in native 3D and fog |
-| farm-maintenance | d090030e passed | later PR; that commit is unseen in native live 3D and fog |
+| farm-maintenance | 3ff24b55, same model as d090030e, which passed | later PR; unseen in native live 3D and fog |
 
 ## Gate: decided by the Space, open to Kevin's veto
 
