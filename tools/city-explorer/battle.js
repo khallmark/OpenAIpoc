@@ -433,6 +433,8 @@ void main(){
  vec4 p=mix(pa,pb,c.x);
  p.xy+=(dir*q.x+vec2(-dir.y,dir.x)*q.y)*w*scale;
  col=tint;meta=info;
+ // Beside the pilot's eye a spark or a puff would fill the view.
+ if(flight)col.a*=smoothstep(head.w*.5+2.,head.w*2.+14.,min(pa.w,pb.w));
  gl_Position=p;
 }`;
 // Smoke and fire read three octaves of noise, twelve hashes for every pixel of
@@ -688,7 +690,7 @@ void main(){
  for(const [name,unit] of [['models',4],['scarCells',14],['sharedShapes',modelTexture?1:0]])gl.uniform1i(gl.getUniformLocation(shader,name),unit);
  return shader;
 })();
-// Battle, Weapons and the tour need these before their first frame.
+// Battle, Weapons, the tour and the guns of a flight need these before their first frame.
 function readyParticles(){
  if(!particles){particles=particleProgram();holedDepth();gl.useProgram(activeProgram)}
 }
@@ -763,6 +765,7 @@ function stageCity(){
    for(const {at:[x,y,z],color,power,radius} of auras)lights.push([...mount(q,[-x,z,y]),radius,color.map(c=>c*power),power]);
   }
   scene.draw?.(t,sprite,streak,lights);
+  scenery?.dust();
  }
  // Rank by steady heat so neighbouring fires don't swap the last light every flicker.
  const rank=([,,,radius,color,,steady])=>radius*(steady??Math.max(...color));
