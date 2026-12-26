@@ -144,9 +144,7 @@ function senateBase(){
  const ribbon=detailSheet(7,14,(x,y)=>art[775*3185+(18+y)*65+34+x]);
  const glazing=detailSheet(7,10,(x,y)=>art[753*3185+(21+y)*65+38+x]);
  const shape=authored('senate',{arcade,ribbon,glazing});
- ringNoise(shape,48,-23,0,[[68,74],[70,76]]);
- ringNoise(shape,48,22,0,[[23,21],[24,22],[16,15],[17,16]]);
- return ringNoise(shape,24,22,0,[0,1,2,3,4].map(j=>Array(2).fill(9*Math.cos(j*Math.PI/10))));
+ return shape;
 }
 function arboretum(rows){
  const padded=rows.map(row=>row.flatMap((t,i)=>i%3===2?[t,0]:[t]));
@@ -162,17 +160,16 @@ function rotunda(rows){
   return part;
  }
  const view=domePaint(rows);
- const shape=lift(ringNoise(authored('rotunda',{dome:(u,v)=>view(102+u,v)}),96,-15,11));
- ringNoise(shape,48,-15,11,[[48.1,48.1]]);
+ const shape=lift(authored('rotunda',{dome:(u,v)=>view(102+u,v)}));
  for(let z=18;z<=18+extra;z+=16){
-  addLandmark(shape,ringNoise(authored('rotunda-ceiling'),48,-15,11),0,0,z);
-  if(z<18+extra)addLandmark(shape,ringNoise(authored('rotunda-belt'),48,-15,11),0,0,z);
+  addLandmark(shape,authored('rotunda-ceiling'),0,0,z);
+  if(z<18+extra)addLandmark(shape,authored('rotunda-belt'),0,0,z);
  }
- addLandmark(shape,lift(ringNoise(authored('rotunda-entry'),16,-15,68)));
+ addLandmark(shape,lift(authored('rotunda-entry')));
  return shape;
 }
 function spirePodium(rows){
- const shape=ringNoise(authored('podium'),48);
+ const shape=authored('podium');
  for(let k=0;k<4;k++){
   // A missing glazed wing does not imply a missing diagonal fin.
   if(rows[0][[14,4,1,11][k]])addLandmark(shape,authored('podium-wing-'+k));
@@ -181,58 +178,14 @@ function spirePodium(rows){
  }
  return shape;
 }
-// The recipes that these models replace built a ring as x+r*cos(a), y+r*sin(a). Where that
-// is a whole or a half number, at every 30 and 90 degrees, its last bits were off, and a
-// GLB holds floats. clad() and the bake round paint coordinates, so those bits widen a
-// swatch or move a corner by a texel where a sheet lies in the first columns of the atlas.
-// Compute these corners as before, ahead of clad(). `radii` lists the [rx, ry] of the
-// rings; without it they are circles of any radius. Remove this with the first change
-// that is meant to alter the baked scenes: the models themselves are exact.
-function ringNoise(part,steps,x=0,y=0,radii){
- const v=part.vertices;
- // Where on the ring a corner lies, in steps, and the radii if it can be computed.
- // Nothing for a corner that is elsewhere, and no step for one at the centre.
- function place(i){
-  const dx=v[i]-x,dy=v[i+1]-y;
-  if(!dx&&!dy)return {};
-  for(const [rx,ry] of radii??[[1,1]]){
-   const t=Math.atan2(dy/ry,dx/rx)*steps/2/Math.PI,j=Math.round(t),whole=Math.abs(t-j)<1e-4;
-   if(radii?Math.abs(Math.hypot(dx/rx,dy/ry)-1)>1e-5:!whole)continue;
-   const at=((whole?j:t)+steps)%steps;
-   if(radii)return {at,rx,ry,whole};
-   // A circle gives its radius exactly at these corners, and no others can be exact.
-   const r=4*j%steps?12*j%steps?0:2*Math.min(Math.abs(dx),Math.abs(dy)):Math.max(Math.abs(dx),Math.abs(dy));
-   return {at,rx:r,ry:r,whole:r>0};
-  }
- }
- for(let q=0;q<v.length;q+=48){
-  // A face of a ring lies between two neighbouring steps, perhaps with the centre.
-  const corners=[0,8,16,24,32,40].map(k=>place(q+k));
-  if(corners.includes(undefined))continue;
-  const span=shift=>{
-   const at=corners.filter(c=>'at' in c).map(c=>(c.at+shift)%steps);
-   return at.length&&Math.floor(Math.min(...at)+1e-4)+1>=Math.max(...at)-1e-4;
-  };
-  // The last face ends at a full turn, whose sine is not zero.
-  const last=!span(0);
-  if(last&&!span(1))continue;
-  for(const [k,{at,rx,ry,whole}] of corners.entries()){
-   if(!whole)continue;
-   const a=(last&&!at?steps:at)*2*Math.PI/steps,to=[x+rx*Math.cos(a),y+ry*Math.sin(a)];
-   for(const c of [0,1])if(Math.abs(to[c]-v[q+8*k+c])<1e-9)v[q+8*k+c]=to[c];
-  }
- }
- return part;
-}
 function blueVault([[t]]){return authored(`blue-vault-${t}`)}
 function landing([[t]]){
- const shape=authored(`landing-${t}`);
- return t===751?ringNoise(shape,24):shape;
+ return authored(`landing-${t}`);
 }
 // The shorter lanterns omit the pedestal and sometimes the white tip.
 // The tall version repeats its two-storey light rather than stretching it.
 function lantern(rows){
- return ringNoise(authored('lantern-'+rows.length+(rows.at(-1)[0]===884?'-tip':'')),24);
+ return authored('lantern-'+rows.length+(rows.at(-1)[0]===884?'-tip':''));
 }
 // Larger gardens are built in alternating one-tile strips. A violet strip
 // carries the arch and buttresses, a green one carries a lower lantern.
@@ -247,7 +200,7 @@ function furnaceBank(rows){
   addLandmark(shape,hall,0,y);
   const stack=model();
   addLandmark(stack,authored(rows[3][3*j+1]===675?'furnace-stack-70':'furnace-stack-64'),0,y);
-  addLandmark(shape,ringNoise(stack,32,0,y-8));
+  addLandmark(shape,stack);
   if(j+3===depth)addLandmark(shape,authored('furnace-entry'),0,y);
   if(j+3<depth)addLandmark(shape,authored('furnace-pipe'),0,y);
  }
