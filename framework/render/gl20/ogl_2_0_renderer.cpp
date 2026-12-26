@@ -560,17 +560,8 @@ class FBOData : public RendererImageData
 		BindFramebuffer f(this->fbo);
 
 		RGBImageLock l(img);
-		// Foiled once again by inverted y! Read in each line bottom->top writing top->bottom in the
-		// image
-		uint8_t *imgPos = reinterpret_cast<uint8_t *>(l.getData());
-		unsigned imgStride = size.x * 4;
-		for (int y = 0; y < size.y; y++)
-		{
-			gl20::ReadPixels(0, size.y - 1 - y, size.x, size.y - y, gl20::RGBA, gl20::UNSIGNED_BYTE,
-			                 imgPos);
-			imgPos += imgStride;
-		}
-
+		gl20::ReadPixels(0, 0, size.x, size.y, gl20::RGBA, gl20::UNSIGNED_BYTE, l.getData());
+		img->flipVertical(); // OpenGL starts at the bottom left.
 		return img;
 	}
 

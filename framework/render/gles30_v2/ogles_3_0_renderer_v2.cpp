@@ -783,29 +783,15 @@ class GLSurface final : public RendererImageData
 		BindFramebuffer b(this->fbo_id);
 		auto img = mksp<RGBImage>(this->size);
 
-		// Reset and pixelStorei args to zero padding to match RGBImage.
-		// The assumption here is this is a 'slow path' anyway, so doesn't really matter if there
-		// are unnecessary state changes.
-		// Also, I suspect many of these values will never change from their default during the
-		// lifetime of this context, but better safe than sorry.
+		// Match RGBImage's tightly packed rows.
 		gl->PixelStorei(GL::PACK_ROW_LENGTH, 0);
 		gl->PixelStorei(GL::PACK_SKIP_PIXELS, 0);
 		gl->PixelStorei(GL::PACK_SKIP_ROWS, 0);
 		gl->PixelStorei(GL::PACK_ALIGNMENT, 1);
 
 		RGBImageLock l(img);
-
-		// Copy the image a row at a time, as OpenGL specifies framebuffer coords to start at the
-		// bottom, but RGBImage assumes it starts at the top
-		for (unsigned int y = 0; y < this->size.y; y++)
-		{
-			unsigned int row = this->size.y - y - 1;
-			// Assume 4bpp RGBA8888
-			unsigned int stride = this->size.x * 4;
-			char *linePtr = reinterpret_cast<char *>(l.getData());
-			linePtr += (y * stride);
-			gl->ReadPixels(0, row, size.x, row + 1, GL::RGBA, GL::UNSIGNED_BYTE, linePtr);
-		}
+		gl->ReadPixels(0, 0, size.x, size.y, GL::RGBA, GL::UNSIGNED_BYTE, l.getData());
+		img->flipVertical(); // OpenGL starts at the bottom left.
 		return img;
 	}
 };
