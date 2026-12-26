@@ -45,6 +45,8 @@ try {
         await pause(page);
         assert.deepEqual(page.errors, [], 'a round without its model must not stop the fight');
         await page.run(`document.getElementById('replay').click()`);
+        // The slider moves with the next frame, which may take a while.
+        await until(page, `(${state}).time===0`);
         await pause(page);
         const early = await page.run(state);
         assert.equal(early.time, 0, 'the fight waits for its soldiers');
