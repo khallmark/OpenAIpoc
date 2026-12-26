@@ -198,6 +198,10 @@ def barrels(tile):
     for e in (-16, 16):
         z = 1
         part.quad(at(e, -16, 0), at(e, 16, 0), at(e, 16, z), at(e, -16, z), 195)
+    if k:
+        # A chimney on each ridge.
+        for y in (-8, 8):
+            part.course(.9, 4.5, .9, 11, [117, 117, 94, 94], -.5, y, 141)
     return part
 
 
@@ -230,15 +234,15 @@ def cowls():
 
 def banded_tower(tile):
     part = Part(f"banded-tower-{tile}")
-    # The cap has one low band and a gravel roof. Intermediate floors have two bands.
-    height, roof = (7, front) if tile == 195 else (16, 84)
-    scale = 7 / 8 if tile == 195 else 1
+    # The cap has one band and a gravel roof. Intermediate floors have two bands.
+    height, roof = (8, front) if tile == 195 else (16, 84)
 
     def wall(k):
-        # The round corners fall inside the square of the tile, and so does their paint.
+        # The round corners fall inside the square of the tile, and so does their paint. The
+        # upper band takes that of the lower one, clear of the demolition art.
         def paint(x, y, z):
             a, b = turn(x, y, -k)
-            return project(*((-b, a) if k % 2 else (-a, -b)), min(height - .5, max(.5, z)))
+            return project(*((-b, a) if k % 2 else (-a, -b)), min(6.5, max(.5, z - 8 * (z > 8))))
 
         return "tile", paint
 
@@ -257,13 +261,15 @@ def banded_tower(tile):
                 x = math.ceil(x * 65536) / 65536
             return *turn(x, -y, k), z
 
-        levels = [(0, 15, None), (1, 15, 87), (2, 16, 84), (6, 16, wall(k)),
-                  (7, 15, 83), (8, 15, 85)]
         for i in range(-1, 6):
+            # Each half of a corner belongs to the side it faces. One pair of sides is in the shade.
+            side = k + (i > 2)
+            band, sill, head = (159, 86, 111) if side % 2 else (84, 83, 86)
+            levels = [(0, 15, None), (1, 15, 87), (2, 16, band), (6, 16, wall(side)), (7, 15, sill), (8, 15, head)]
             for z in range(0, height, 8):
                 for (a, r, _), (b, R, paint) in zip(levels, levels[1:]):
-                    part.quad(point(i, r, z + a * scale), point(i + 1, r, z + a * scale),
-                              point(i + 1, R, z + b * scale), point(i, R, z + b * scale), paint)
+                    part.quad(point(i, r, z + a), point(i + 1, r, z + a),
+                              point(i + 1, R, z + b), point(i, R, z + b), paint)
             part.quad(center, point(i, 15, height), point(i + 1, 15, height), center, roof)
     return part
 
