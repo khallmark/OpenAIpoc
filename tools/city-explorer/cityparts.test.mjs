@@ -190,14 +190,16 @@ test('extra data in a City model does not move what the game reads',{skip:!cmake
  }finally{rmSync(folder,{recursive:true})}
 });
 
-test('the flutes of the derelict shaft keep their width all round',()=>{
+test('the flutes of both lift shafts keep their width all round',()=>{
  // The lining goes from z 15 down to 0. Its paint once stretched to a blur on the sides.
- const lining=parts.get('shaft-177').filter(q=>q.picture==='tile'&&q.corners[0][2]===15);
- assert.equal(lining.length,32);
- for(const {uv} of lining){
-  assert.ok(Math.abs(Math.abs(uv[1][0]-uv[0][0])-19.4/8)<.001);
-  // Only the wall itself, not the lip above it.
-  assert.ok(uv.every(([u,v])=>u>12&&u<52&&v>11&&v<21));
+ // Only the wall itself, not the lip: its texels are clear between these two rows.
+ for(const [name,top,bottom] of [['shaft-13',9,21],['shaft-177',11,21]]){
+  const lining=parts.get(name).filter(q=>q.picture==='tile'&&q.corners[0][2]===15);
+  assert.equal(lining.length,32,name);
+  for(const {uv} of lining){
+   assert.ok(Math.abs(Math.abs(uv[1][0]-uv[0][0])-19.4/8)<.001,name);
+   assert.ok(uv.every(([u,v])=>u>12&&u<52&&v>top&&v<bottom),name);
+  }
  }
 });
 
