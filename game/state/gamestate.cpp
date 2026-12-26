@@ -1742,6 +1742,14 @@ bool checkCityTurbo(const GameState &state, TurboBlockers *counts)
 	// every frame, and comparing StateRefs compares id strings.
 	const auto onMap = [thisCity](const Vehicle &v)
 	{ return v.tileObject && !v.isDead() && v.city.get() == thisCity; };
+	// An incursion launches between dimensions and reaches the map a moment later. One more turbo
+	// step would play the whole visit before anybody saw it.
+	const auto arriving = [thisCity](const Vehicle &v)
+	{
+		return v.betweenDimensions && v.city.get() == thisCity && !v.missions.empty() &&
+		       v.missions.front().type == VehicleMission::MissionType::ArriveFromDimensionGate &&
+		       v.missions.front().timeToSnooze < TURBO_TICKS;
+	};
 	const auto &player = state.getPlayer();
 	const auto &groups = state.getVehiclesByOwner();
 	const auto playerGroup = std::find_if(groups.begin(), groups.end(), [&](const auto &group)
@@ -1754,6 +1762,13 @@ bool checkCityTurbo(const GameState &state, TurboBlockers *counts)
 		for (const auto &entry : group.vehicles)
 		{
 			const auto &v = entry.second;
+			if (hostileOwner && arriving(*v))
+			{
+				if (!counts)
+					return false;
+				counts->hostiles++;
+				continue;
+			}
 			if (!onMap(*v))
 			{
 				continue;

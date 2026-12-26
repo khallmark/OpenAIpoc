@@ -148,7 +148,8 @@ layout(location=4) in vec3 ay;
 layout(location=5) in vec3 az;
 layout(location=6) in vec4 paint;
 layout(location=7) in vec3 skin;
-// How light it is, whether it is still part of a floor that takes soot, and whether it shines.
+// How light it is, whether it is still part of a floor that takes soot, or below 0 the same
+// all through, and how much it shines.
 layout(location=8) in vec3 finish;
 out vec3 n, color, world;
 out vec2 uv;
@@ -161,7 +162,7 @@ void main() {
     color=paint.rgb;
     glow=paint.a;
     uv=skin.xy;
-    bare=skin.z;
+    bare=finish.y<0. ? 0. : skin.z;
     dim=finish.x;
     sooty=finish.y;
     shine=finish.z;
@@ -628,7 +629,7 @@ export function effects(gl) {
         }
         if (pieces && frame.pieces?.length) {
             const loose = new Map([...pieces.passes.keys()].map(name => [name, []]));
-            for (const p of frame.pieces) loose.get(p.shape).push(...p.at, ...p.axes.flat(), ...p.paint, p.glow, p.shade, p.sooty ? 1 : 0, p.shine ? 1 : 0);
+            for (const p of frame.pieces) loose.get(p.shape).push(...p.at, ...p.axes.flat(), ...p.paint, p.glow, p.shade, p.through ? -1 : p.sooty ? 1 : 0, p.shine);
             pieces.textures.forEach((texture, i) => {
                 gl.activeTexture(gl.TEXTURE0+PIECES+i);
                 gl.bindTexture(gl.TEXTURE_2D, texture);

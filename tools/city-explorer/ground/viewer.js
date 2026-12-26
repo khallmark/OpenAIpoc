@@ -1,7 +1,7 @@
 import {decode} from './decode.js?v=2';
 import {renderer, rigs} from './renderer.js';
 import {stage, sample, fitReleases} from './battle.js';
-import {breakage, breaks, loose} from './debris.js';
+import {breakage, loose} from './debris.js';
 import {inks, metalOf, modelsOf, propModels} from './props.js';
 import {loadModels} from './library.js';
 import {surfaceMap} from './surfaces.js';
@@ -218,7 +218,7 @@ function dress() {
     const {vertices, coat, coats} = props[look];
     gpu.setAtlas({...prepared, vertices, coat, coats, surfaces: look === 'enhanced' ? surfaceMap(prepared) : null});
     if (look === 'enhanced') fetchProps(prepared);
-    if (look === 'enhanced' && (breaks(prepared.set.id) || metalOf(prepared.set.id).size)) pieces ??= fetchPieces();
+    if (look === 'enhanced') pieces ??= fetchPieces();
 }
 // Library models arrive after the map. Their places stay empty until then, and
 // when one cannot be loaded the page says so.

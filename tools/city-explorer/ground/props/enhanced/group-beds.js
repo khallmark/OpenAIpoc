@@ -65,6 +65,7 @@ const quartersBed={
 };
 
 export default {
+    breaks:'drape',
     runs:{
         2:'406:02F212-215',
         5:'260:05F134-137 270:05F144-147',
