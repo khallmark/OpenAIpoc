@@ -57,7 +57,7 @@ def side(light, dark, crack, w=32, h=28):
     grain = 0.6 * field(w, h, 6, 30) + 0.4 * field(w, h, 4, 9)
     paint = blend((58, 59, 63), (90, 94, 100), 1.5 * grain - 0.25)
     damp = field(w, h, 9, 14)[..., None]
-    paint = paint * (1 - 0.35 * np.clip(damp - 0.5, 0, 1)) + np.array((-4, 2, 9)) * damp
+    paint = paint * (1 - 0.35 * np.clip(damp - 0.5, 0, 1)) + np.array((-1, 1, 4)) * damp
     if crack:
         line = noise.integers(7, h - 6) + 4 * (field(w, 2, 9, 2)[0] - 0.5)
         for u in range(w):
@@ -72,13 +72,13 @@ def side(light, dark, crack, w=32, h=28):
 def crown(n=28):
     """A piece of a broken end: flat and pale, so that it reads as one face."""
     rough = 0.65 * field(n, n, 10, 10) + 0.35 * field(n, n, 4, 4)
-    return blend((86, 90, 95), (108, 114, 121), 1.6 * rough - 0.3)
+    return blend((80, 84, 88), (100, 104, 108), 1.6 * rough - 0.3)
 
 
 def edge(w=32, h=4):
     """The worn rim between a side and a broken end."""
     rough = 0.6 * field(w, h, 5, 4) + 0.4 * field(w, h, 2, 2)
-    return blend((92, 102, 113), (128, 145, 161), 1.5 * rough - 0.2)
+    return blend((78, 84, 91), (106, 117, 128), 1.5 * rough - 0.2)
 
 
 def carpet(n=12):
