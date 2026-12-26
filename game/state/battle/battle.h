@@ -10,6 +10,7 @@
 #include "library/sp.h"
 #include "library/vec.h"
 #include "library/xorshift.h"
+#include <deque>
 #include <functional>
 #include <list>
 #include <map>
@@ -167,6 +168,19 @@ class Battle : public std::enable_shared_from_this<Battle>
 	StateRefMap<BattleDoor> doors;
 	std::set<sp<BattleExplosion>> explosions;
 	std::set<sp<BattleHazard>> hazards;
+	// What broke lately, oldest first, for whoever draws the pieces. Nothing in the game reads it
+	// and saves leave it out.
+	struct Break
+	{
+		unsigned id; // counts up through the battle
+		uint64_t tick;
+		UString type; // as it was before it broke
+		Vec3<float> position;
+		std::optional<Vec3<int>> blast; // the middle of the explosion that broke it
+		bool fell;                      // it broke where it landed
+	};
+	std::deque<Break> breaks;
+	void recordBreak(const GameState &state, const BattleMapPart &part);
 	// TACP FUN_0007b7f8 global fire scheduler state.
 	unsigned fireSchedulerTicksAccumulated = 0;
 	int fireSchedulerRowY = 0;
