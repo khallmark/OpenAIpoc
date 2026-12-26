@@ -66,6 +66,7 @@ import alienPlants from './group-alien-plants.js';
 import alienTubes from './group-alien-tubes.js';
 import ufoFittings from './group-ufo-fittings.js';
 import wallLamps from './group-wall-lamps.js';
+import wallEnergyBars from './group-wall-energy-bars.js';
 import wallWarningLights from './group-wall-warning-lights.js';
 import wallPlaques from './group-wall-plaques.js';
 import wallLitSigns from './group-wall-lit-signs.js';
@@ -85,7 +86,7 @@ export const families={
     groundVehicles, machines, vats, ordnance, containers, beltGoods,
     wreckage, cartons, baseEquipment, alienPlants, alienTubes, ufoFittings,
     wallLamps, wallWarningLights, wallPlaques, wallLitSigns, wallScoreboard,
-    wallReliefs, wallDoors, wallPosters, wallBoards, wallPictures
+    wallReliefs, wallDoors, wallPosters, wallBoards, wallPictures, wallEnergyBars
 };
 export const groups=Object.values(families);
 
