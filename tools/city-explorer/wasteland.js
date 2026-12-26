@@ -203,9 +203,9 @@ vec3 ruin(vec3 n,float pixel){
   float edge=smoothstep(street?1.5:2.6,street?3.:4.3,d+1.4*(drift(world.xy/3.)-.5));
   return mix(bed,wasteland(world.xy,length(fwidth(world.xy))*.7),edge);
  }
- // Railway cars. Across is how far along the car, 64 for each paint. Along is ten times how high up its
- // side, 12 on the roof, 14 at the ends and 16 on the wheels.
- float paint=floor(uv.x/64.),at=uv.x-64.*paint,up=uv.y,rot=drift(world.xy/6.+high/3.),sharp=clamp(1.5-pixel/1.6,0.,1.);
+ // Railway cars. The first number is 64 for each paint and the way along the car. The second is ten times
+ // the height on its side, 12 on the roof, 14 at the ends and 16 below. An end lies right on a step of 64.
+ float paint=floor(uv.x/64.+.1),at=uv.x-64.*paint,up=uv.y,rot=drift(world.xy/6.+high/3.),sharp=clamp(1.5-pixel/1.6,0.,1.);
  vec3 rust=mix(vec3(.27,.145,.085),vec3(.16,.095,.065),grit);
  if(up>15.)return vec3(.085,.075,.065)+.05*rust;
  vec3 body;

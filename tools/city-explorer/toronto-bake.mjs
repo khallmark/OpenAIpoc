@@ -146,7 +146,7 @@ async function save(name,list,quads,image){
    meshes.push({primitives,extras:{area:g.area,block:g.block}});
   }
  }
- // Roads, tracks and trains carry the distance across and along them.
+ // Roads and tracks carry the distance across and along them, and trains their paint.
  const kinds=[...new Set(quads.map(q=>q[7]))].sort((a,b)=>a-b);
  if(kinds.length){
   const sorted=[...quads].sort((a,b)=>a[7]-b[7]),data=Buffer.concat(sorted),count=data.length/12,index=new Uint32Array(sorted.length*6);

@@ -44,8 +44,8 @@ The file is one zlib stream. All values are little endian, and all data of one k
 
 The shore is 128 at the water's edge and falls by one for each 4 units into the lake. Streets
 hold the distance to the nearest edge of one, 128 at the edge and lower inside. The kinds are
-those of ruin() in wasteland.js, which paints them by `along` and `across`: see Wrecks.car() for
-trains.
+those of ruin() in wasteland.js, which paints them by the last eight numbers. See Wrecks.car() for
+those of trains.
 """
 
 import collections
@@ -103,7 +103,7 @@ FALLEN_SPANS = .46
 COACH, BOXCAR = 0, 1
 CARS = {COACH: (43.2, 5., 8.1, ((.8, 0), (1, .22), (1, .68), (.7, 1)), (5, 12)),
         BOXCAR: (28., 5., 7.4, ((1, 0), (1, 1)), (4, 14))}
-# A paint of the cars every 64 units of `along`: GO's green and white, then those of freight.
+# GO's green and white, then the paints of freight.
 PAINTS = {COACH: (0,), BOXCAR: (1, 2, 3)}
 ROAD, CONCRETE, TRACK, TRAIN, TRAM = range(6, 11)
 
@@ -658,7 +658,9 @@ class Wrecks:
                      [across[0] * half * .95, across[1] * half * .95, 0], [0, 0, 1.2], CONCRETE)
 
     def car(self, kind, paint, middle, way, roll):
-        """A railway car. Its surfaces say how far along it and how high up its side they are."""
+        """A railway car. The two numbers that a track has across and along it are here 64 for each
+        paint and the way along the car, and ten times the height on its side. The roof has 12
+        there, the ends 14, the floor and wheels 16."""
         long, wide, high, outline, _ = CARS[kind]
         ahead = np.array([math.cos(way), math.sin(way), 0])
         c, s = math.cos(roll), math.sin(roll)
@@ -673,7 +675,6 @@ class Wrecks:
         ring = [(-j, k) for j, k in outline] + [(j, k) for j, k in outline[::-1]]
         start = 64 * paint
         for n, ((j, k), (m, q)) in enumerate(zip(ring, ring[1:])):
-            # The roof is 12 high, and the ends 14.
             low, top = (12, 12) if n == len(outline) - 1 else (k * 10, q * 10)
             self.quad([at(-1, j, k), at(1, j, k), at(1, m, q), at(-1, m, q)], TRAIN,
                       ((start, low), (start + long, low), (start + long, top), (start, top)))
@@ -682,6 +683,9 @@ class Wrecks:
                 (j, k), (m, q) = outline[n], outline[n + 1]
                 self.quad([at(i, -j, k), at(i, j, k), at(i, m, q), at(i, -m, q)], TRAIN,
                           ((start, 14),) * 4)
+        j, k = outline[0]
+        self.quad([at(-1, -j, k), at(-1, j, k), at(1, j, k), at(1, -j, k)], TRAIN,
+                  ((start, 16),) * 4)
         # Wheels, which show below a car and on one that lies on its side.
         for truck in (-.68, .68):
             under = middle + ahead * truck * long / 2 - up * (high / 2 + .7)
@@ -693,17 +697,19 @@ class Wrecks:
                               TRAIN, ((start, 16),) * 4)
 
     def trains(self, tracks, stands):
-        """The trains of the last day. `tracks` has the points of each track and whether GO Transit
-        runs on it. `stands` tells whether a ruin stands at a place."""
+        """The trains of the last day. `tracks` has the points of each track, whether GO Transit
+        runs on it and a number. `stands` tells whether a ruin stands at a place."""
         taken = collections.defaultdict(list)
 
         def body(p, way, long):
             d = np.array([math.cos(way), math.sin(way)])
-            return [p + d * long * i for i in (-.46, -.23, 0, .23, .46)]
+            return [p + d * long * i for i in (-.42, -.21, 0, .21, .42)]
 
-        def free(points):
+        def free(points, way):
+            aside = np.array([-math.sin(way), math.cos(way)]) * 2.5
             for q in points:
-                if (np.abs(q - MIDDLE) > HALF - 60).any() or stands(q):
+                if (np.abs(q - MIDDLE) > HALF - 60).any() \
+                        or any(stands(q + aside * j) for j in (-1, 0, 1)):
                     return False
                 x, y = (q // 16).astype(int)
                 for i in (-1, 0, 1):
@@ -713,7 +719,7 @@ class Wrecks:
             return True
 
         cars = 0
-        for name, (line, go) in enumerate(tracks):
+        for line, go, name in tracks:
             along = np.r_[0, np.cumsum(np.hypot(*np.diff(line, axis=0).T))]
 
             def spot(s):
@@ -746,7 +752,7 @@ class Wrecks:
                         over = force > .3 and luck(name, train * 64 + i, 39) < .5
                         at = p + np.array([-math.sin(way), math.cos(way)]) * off
                         points = body(at, way + fold, long)
-                        if free(points):
+                        if free(points, way + fold):
                             break
                     else:
                         continue
@@ -776,7 +782,7 @@ class Wrecks:
 def joined(ways):
     """Tracks as long as they go on without a sharp turn. The map parts them at each switch."""
     ends = collections.defaultdict(list)
-    for i, (line, _) in enumerate(ways):
+    for i, (line, _, _) in enumerate(ways):
         for end in (0, -1):
             ends[tuple(np.round(line[end], 2))].append((i, end))
     used, found = set(), []
@@ -784,13 +790,13 @@ def joined(ways):
         if i in used:
             continue
         used.add(i)
-        line, go = ways[i]
+        line, go, name = ways[i]
         for _ in range(2):
             while True:
                 ahead = line[-1] - line[-2]
                 best = None
                 for j, end in ends[tuple(np.round(line[-1], 2))]:
-                    if j in used:
+                    if j in used or ways[j][1] != go:
                         continue
                     more = ways[j][0] if end == 0 else ways[j][0][::-1]
                     step = more[1] - more[0]
@@ -800,9 +806,9 @@ def joined(ways):
                 if best is None:
                     break
                 used.add(best[1])
-                line, go = np.concatenate([line, best[2][1:]]), go or ways[best[1]][1]
+                line = np.concatenate([line, best[2][1:]])
             line = line[::-1]
-        found.append((line, go))
+        found.append((line, go, name))
     return found
 
 
@@ -842,7 +848,7 @@ def transport(answer, scans, levels):
             if rail == "rail":
                 # GO Transit runs on all but the freight line in the north and the spurs.
                 ways.append((points, tags.get("service") != "spur"
-                             and "North Toronto" not in tags.get("name", "")))
+                             and "North Toronto" not in tags.get("name", ""), name))
         elif tags.get("highway") in ("motorway", "motorway_link"):
             lanes = int(re.match(r"\d+", tags.get("lanes", "1") or "1")[0])
             wrecks.road(points, name, lanes, tags.get("bridge", "no") != "no")
