@@ -10,6 +10,7 @@ set (FRAMEWORK_SOURCE_FILES
 	data.cpp
 	event.cpp
 	font.cpp
+	framefilter.cpp
 	framework.cpp
 	harness.cpp
 	image.cpp
@@ -41,6 +42,8 @@ set (FRAMEWORK_HEADER_FILES
 	data.h
 	event.h
 	font.h
+	framefilter.h
+	framefilter_api.h
 	framework.h
 	filesystem.h
 	harness.h
