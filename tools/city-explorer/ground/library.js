@@ -3,7 +3,7 @@
 // into the props' own vertices here instead of being drawn by models/live.js.
 import {gameCode, GAME_CODES} from './casino.js';
 
-const TYPES={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};
+const TYPES={5120:Int8Array,5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};
 const WIDTH={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
 
 // The library's material slots, as materials and inks of the props. They color
@@ -33,9 +33,14 @@ export function readModel(buffer, spins=true) {
     const head=new DataView(buffer), size=head.getUint32(12,true), start=28+size;
     const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,20,size)));
     function read(index) {
-        const {bufferView,byteOffset=0,componentType,type,count}=doc.accessors[index], view=doc.bufferViews[bufferView];
+        const {bufferView,byteOffset=0,componentType,normalized,type,count}=doc.accessors[index], view=doc.bufferViews[bufferView];
         const Type=TYPES[componentType], n=WIDTH[type], step=view.byteStride ?? n*Type.BYTES_PER_ELEMENT;
         const at=start+(view.byteOffset ?? 0)+byteOffset;
+        // The site packs normals and picture places into 8 and 16 bits: see compact.mjs.
+        if (normalized) {
+            const most=2**(8*Type.BYTES_PER_ELEMENT-(Type===Int8Array))-1;
+            return i=>Array.from(new Type(buffer.slice(at+i*step,at+i*step+n*Type.BYTES_PER_ELEMENT)),v=>v/most);
+        }
         return i=>new Type(buffer.slice(at+i*step,at+i*step+n*Type.BYTES_PER_ELEMENT));
     }
     const faces=[], levels=(doc.scenes[doc.scene ?? 0].extras?.openapoc?.levels?.errors ?? []).map(error=>({error,faces:[]}));
