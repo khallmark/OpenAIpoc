@@ -7,9 +7,21 @@ Lead thread: https://ampcode.com/threads/T-01a2b1e4-eb42-744d-af38-6ac5a9c97f2d.
 Each group saves its work on `alien-city/GROUP`, with its state in `alien/source/GROUP.md`.
 The checker is on `alien-city/checker`. Nothing has been merged yet.
 
+State on 26 December, 12:05 UTC:
+
+- `alien-city/ground` holds the fix that makes a fresh bake match the shipped lava. It must be the first commit of the first model PR.
+- `take.sh WORKTREE GROUP...` does steps 3, 4, 6 and 7 below in a worktree based on that branch.
+- Tubes: passed, except that the skin needs a clear net instead of rings. They merge first.
+- Farm and Maintenance: author is changing the roots, the eye color and the factory's color.
+- Moss and stones: author is changing the outline of stones 31, 32 and 34.
+- Food and Sleeping: author is still fixing the outline. Not ready.
+- Checks: pillars by the organic orb, organic by the pillars orb, gate and mushrooms by the flora orb,
+  flora by the gate orb, Control Chamber by the checker.
+- The rock and lava GLB is on `alien-city/ground-glb`, thread T-01a2b237-01a5-7679-978e-41922f8d3542.
+
 ## To merge a group
 
-1. Wait for lava, PR #498, which changes `bake.mjs` and `city-alien.bin`.
+1. Lava, PR #498, is merged. Rebase `alien-city/ground` on develop.
 2. Have someone other than the author check it against the original sprites, in the web viewer and the native game.
 3. On a branch from develop, take the group's GLB and script. Leave out its `.md` file.
 4. Remove its old models with `drop.py PACK.glb NAME...`. `tubes.glb`, `crystals.glb` and `flora.glb`
