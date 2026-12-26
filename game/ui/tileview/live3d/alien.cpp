@@ -12,6 +12,7 @@
 #include <iterator>
 #include <sstream>
 #include <stdexcept>
+#include <tuple>
 
 namespace OpenApoc
 {
@@ -189,8 +190,9 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 		    skin.low[across] > corner[across] + 32 || skin.high[across] < corner[across] ||
 		    skin.low[up] > corner[up] + rows || skin.high[up] < corner[up])
 			continue;
-		// How often the outline of the skin at the cut goes around each corner.
-		std::array<std::array<double, 33>, 33> turns{};
+		// How often the outline of the skin at the cut goes around each corner, as the lines from
+		// the corner to all four sides count it. In a hollow of the skin they cancel out.
+		std::array<std::array<int, 33>, 33> turns{};
 		for (const auto &quad : skin.item->model->quads)
 		{
 			std::array<City3D::Point, 4> p;
@@ -211,19 +213,28 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 				}
 				if (!crosses)
 					continue;
-				for (int v = 0; v <= rows; v++)
-					for (int u = 0; u <= 32; u++)
+				for (const auto &[along, over, sign] :
+				     {std::tuple{up, across, 1}, {across, up, -1}})
+				{
+					const auto &low = ends[ends[0][along] > ends[1][along]],
+					           &high = ends[ends[0][along] <= ends[1][along]];
+					const int way = &low == &ends[0] ? sign : -sign;
+					const int most = along == up ? rows : 32, width = along == up ? 32 : rows;
+					for (int i = std::max(0, int(std::ceil(low[along])));
+					     i <= most && i < high[along]; i++)
 					{
-						const double x = ends[0][across] - u, y = ends[0][up] - v,
-						             z = ends[1][across] - u, w = ends[1][up] - v;
-						turns[v][u] += std::atan2(x * w - y * z, x * z + y * w);
+						const double at = low[over] + (high[over] - low[over]) * (i - low[along]) /
+						                                  (high[along] - low[along]);
+						for (int k = 0; k <= width; k++)
+							(along == up ? turns[i][k] : turns[k][i]) += k < at ? way : -way;
 					}
+				}
 			}
 		}
-		// Less than half a turn is outside, even where the skin has a gap.
+		// Two lines will do, because some shapes are open at their ends.
 		for (int v = 0; v <= rows; v++)
 			for (int u = 0; u <= 32; u++)
-				if (std::abs(turns[v][u]) > .9 * M_PI)
+				if (std::abs(turns[v][u]) > 1)
 					inside[v].set(u);
 	}
 	std::bitset<1024> squares;
