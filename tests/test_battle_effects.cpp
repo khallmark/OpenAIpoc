@@ -248,12 +248,12 @@ sp<BattleHazard> settle(Field &field, const UString &puff, Vec3<float> at)
 	auto &state = *field.state;
 	auto type = mksp<HazardType>();
 	type->doodadType = {&state, puff};
-	type->maxLifetime = 10;
 	state.hazard_types["HAZARD_" + puff] = type;
 	auto hazard = mksp<BattleHazard>();
 	hazard->hazardType = {&state, "HAZARD_" + puff};
 	hazard->position = at;
-	hazard->lifetime = 10;
+	hazard->value = BattleHazard::MAX_VALUE;
+	hazard->sprite = picture({200, 200, 200, 255});
 	field.battle->hazards.insert(hazard);
 	field.battle->map->addObjectToMap(hazard);
 	return hazard;

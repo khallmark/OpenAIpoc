@@ -758,7 +758,12 @@ struct GroundGL::State : ExplorerGL
 		}
 	}
 
-	enum class Overlay{Opaque, BehindCloaks, Effects};
+	enum class Overlay
+	{
+		Opaque,
+		BehindCloaks,
+		Effects
+	};
 	void overlay(const GroundMesh &map, const GroundCamera &camera, const GroundFx &fx,
 	             Overlay layer)
 	{
