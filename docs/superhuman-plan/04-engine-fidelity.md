@@ -52,7 +52,7 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
 | harsher | `BD14a+BD16`; `BD03` (`BD05`) | 3.1 |
-| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `V-AG-01` (`V-AG-02`, `V-AG-04`); `T10`; `F9`; `F6` reset; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `RR-12+RR-13`; `T10`; `F9`; `F6` reset; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
 | harsher, endgame | `TD12` (`TD13`); `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
 | neutral or mixed | `F7`; `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
@@ -130,7 +130,7 @@ Order: `BD14a+BD16`, `BD03`, then the small ones. Then re-baseline.
 
 ### 3.2 Softer group: the engine is easier than the original
 
-Land these after the re-baseline; each makes the game harder. Order: `BD08`, the roster bundle, `RR-12+RR-13`, `V-AG-01`, then the rest in any order.
+Land these after the re-baseline; each makes the game harder. Order: `BD08`, the roster bundle, `RR-12+RR-13`, then the rest in any order.
 
 #### `BD08` - organisation raids on X-COM bases (with `BD10`, `BD11`)
 
@@ -162,10 +162,7 @@ Land these after the re-baseline; each makes the game harder. Order: `BD08`, the
 #### `V-AG-01` - training (with `V-AG-02`, `V-AG-04`)
 
 - **Original.** A trainee at the home base earns one roll set per midnight; full rate up to 10 trainees per facility; wounded agents heal instead and do not count; psi gains are clamped. [EXE `FUN_0006bf04`, `FUN_0006c058`; resolved-facts 9.1]
-- **Engine.** Six roll sets a day; wounded agents train and count; psi unclamped; stamina +2 a roll. [ENGINE `agent.cpp` (the training accrual and `trainPhysical`, `trainPsi`); `base.cpp` `Base::getCapacityUsed`]
-- **Change.** Accrue hourly, roll once at midnight, gate on full health, clamp psi. The starters' combat assignment already matches; leave it.
-- **Test first.** New `tests/test_agent_training.cpp`: at most one roll set per midnight; wounded agents neither train nor count.
-- **Play.** Training is 2 to 6 times faster than the original over the first two months [DERIVED in the register]. Battle experience is unaffected.
+- **Engine.** Matches (`Agent::updateHourly`, `Agent::updateDaily`, `Base::getCapacityUsed`). Healing follows the same routine: 20 health at midnight after a full day at home. Test: `checkTraining` in `tests/test_starting_base.cpp`.
 
 #### The rest of the softer group
 

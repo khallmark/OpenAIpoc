@@ -244,6 +244,97 @@ void checkCraftSale(GameState &state)
 	craft.health = health;
 }
 
+// UFO2P.EXE files 0xCE5A8 (hourly) and 0xCE6FC (midnight)
+void checkTraining(GameState &state)
+{
+	const auto home = state.current_base->building;
+	std::vector<sp<Agent>> squad;
+	for (const auto &[id, agent] : state.agents)
+	{
+		if (agent->owner == state.getPlayer() && agent->type->role == AgentType::Role::Soldier)
+		{
+			squad.push_back(agent);
+			agent->trainingAssignment = TrainingAssignment::None;
+		}
+	}
+	const auto facilities = state.current_base->facilities;
+	for (const auto *id : {"FACILITYTYPE_TRAINING_AREA", "FACILITYTYPE_MEDICAL_BAY"})
+	{
+		auto facility = mksp<Facility>(StateRef<FacilityType>{&state, id});
+		facility->buildTime = 0;
+		state.current_base->facilities.push_back(facility);
+	}
+	const auto rooms = state.current_base->getCapacityTotal(FacilityType::Capacity::Training);
+	check(rooms >= 10 && squad.size() >= 2, "Nowhere or nobody to train");
+	auto &trainee = *squad[0];
+	auto &wounded = *squad[1];
+	for (auto *a : {&trainee, &wounded})
+	{
+		a->currentVehicle = nullptr;
+		a->currentBuilding = home;
+		a->trainingAssignment = TrainingAssignment::Physical;
+		a->current_stats.health = a->modified_stats.health = 60;
+		a->current_stats.strength = a->current_stats.reactions = 1;
+		a->current_stats.accuracy = 96;
+		a->current_stats.stamina = 500;
+	}
+	wounded.modified_stats.health = 30;
+	check(state.current_base->getCapacityUsed(state, FacilityType::Capacity::Training) == 1,
+	      "The wounded take up room in training");
+
+	const auto hours = [&](int count)
+	{
+		for (int i = 0; i < count; i++)
+		{
+			trainee.updateHourly(state);
+			wounded.updateHourly(state);
+		}
+	};
+	const int days = 40;
+	for (int day = 1; day <= days; day++)
+	{
+		hours(24);
+		check(trainee.current_stats.strength <= day, "Training counted before midnight");
+		trainee.updateDaily(state);
+		if (day == 1)
+		{
+			check(wounded.modified_stats.health == 30, "The wounded healed before midnight");
+			wounded.updateDaily(state);
+			check(wounded.modified_stats.health == 50, "A day in bed is not worth 20 health");
+			check(wounded.current_stats.strength == 1, "The wounded trained");
+		}
+	}
+	// One chance a day of nearly 100% for strength, and 75% for 10 stamina
+	check(trainee.current_stats.strength > days / 2 && trainee.current_stats.strength <= days + 1,
+	      "Training does not give one chance a day");
+	check(trainee.current_stats.stamina > 600 && trainee.current_stats.stamina <= 900,
+	      "Training gives the wrong stamina");
+	check(trainee.current_stats.accuracy == 96, "Training took accuracy over 96");
+
+	// Three hours is not enough for a day's training, but it is kept
+	trainee.current_stats.strength = 0;
+	hours(3);
+	trainee.updateDaily(state);
+	check(trainee.current_stats.strength == 0, "Three hours counted as a day's training");
+	hours(1);
+	trainee.updateDaily(state);
+	check(trainee.current_stats.strength == 1, "Training time was lost overnight");
+
+	// Psi skills stop at three times the first value, and at 100
+	trainee.initial_stats.psi_attack = trainee.initial_stats.psi_defence = 60;
+	trainee.initial_stats.psi_energy = 60;
+	trainee.current_stats.psi_attack = trainee.current_stats.psi_defence = 98;
+	trainee.current_stats.psi_energy = 99;
+	for (int i = 0; i < 100; i++)
+	{
+		trainee.trainPsi(state);
+	}
+	check(trainee.current_stats.psi_attack == 100 && trainee.current_stats.psi_defence == 99 &&
+	          trainee.current_stats.psi_energy == 100,
+	      "Psi training passed its limits");
+	state.current_base->facilities = facilities;
+}
+
 // A committed layout must support assignment and completion of lab work.
 void checkLabWork(const sp<GameState> &state)
 {
@@ -563,6 +654,7 @@ void testDifficulty(int difficulty)
 			checkSave(state);
 			checkCraftSale(*state);
 			checkConstructionLimits(*state);
+			checkTraining(*state);
 			checkConstruction(*state);
 			checkLabWork(state);
 		}
