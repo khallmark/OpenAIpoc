@@ -134,6 +134,7 @@ node audit/tour.mjs compare before after     # one page, one row per shot
 ```
 
 `check` plays the tour twice, again at 30 and 10 frames per second, and again by
-day in Mesh. The camera, events and poses must match at every tenth of a second.
+day in Mesh. All of that takes hours in a software renderer, so name the shots a
+change touches, such as `check 02police thrown-1 gate`. The camera, events and poses must match at every tenth of a second.
 In `compare`, a changed stamp is a settings reset, an empty row a skipped shot,
 and a red frame a picture that changed.
