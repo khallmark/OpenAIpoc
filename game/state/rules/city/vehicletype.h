@@ -147,7 +147,7 @@ class VehicleType : public StateObject<VehicleType>
 		{
 			accuracy += accModifiers.top() / moduleEfficiency;
 			accModifiers.pop();
-			moduleEfficiency *= 2;
+			moduleEfficiency++;
 		}
 		return accuracy;
 	}

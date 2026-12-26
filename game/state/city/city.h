@@ -264,7 +264,7 @@ class City : public StateObject<City>, public std::enable_shared_from_this<City>
 	               Vec3<int> targetLocation, bool useTeleporter = false);
 
 	static void accuracyAlgorithmCity(GameState &state, Vec3<float> firePosition,
-	                                  Vec3<float> &target, int accuracy, bool cloaked);
+	                                  Vec3<float> &target, int dispersion);
 
 	// Following members are not serialized, but rather are set in initCity method
 	std::list<StateRef<Building>> spaceports;

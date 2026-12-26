@@ -68,7 +68,10 @@ bool VEquipment::fire(GameState &state, Vec3<float> targetPosition, Vec3<float> 
 		LogWarning("Trying to fire weapon with no ammo");
 		return false;
 	}
-	this->reloadTime = type->fire_delay;
+	// UFO2P 0x5A685: half the weapon's delay, plus anything up to all of it
+	const int delay = type->fire_delay / CITY_RELOAD_TICKS;
+	this->reloadTime =
+	    (delay / 2 + randBoundsInclusive(state.rng, 0, delay)) * (int)CITY_RELOAD_TICKS;
 	this->weaponState = WeaponState::Reloading;
 
 	number_of_shots = std::min(this->type->burst, this->ammo);
@@ -103,7 +106,7 @@ bool VEquipment::fire(GameState &state, Vec3<float> targetPosition, Vec3<float> 
 	auto vehicleMuzzle = owner->getMuzzleLocation();
 
 	auto fromScaled = vehicleMuzzle * VELOCITY_SCALE_CITY;
-	auto toScaled = targetPosition * VELOCITY_SCALE_CITY;
+	const int dispersion = owner->getShotDispersion(*type, targetVehicle);
 
 	firedAt = state.gameTime.getTicks();
 	firstBarrel += firedRounds;
@@ -132,14 +135,10 @@ bool VEquipment::fire(GameState &state, Vec3<float> targetPosition, Vec3<float> 
 
 	for (int shot_number = 0; shot_number < number_of_shots; shot_number++)
 	{
-		City::accuracyAlgorithmCity(state, fromScaled, toScaled,
-		                            type->accuracy + owner->getAccuracy(),
-		                            targetVehicle && targetVehicle->isCloaked());
+		auto toScaled = targetPosition * VELOCITY_SCALE_CITY;
+		City::accuracyAlgorithmCity(state, fromScaled, toScaled, dispersion);
 
-		Vec3<float> velocity = toScaled - fromScaled;
-		velocity = glm::normalize(velocity);
-		// I believe this is the correct formula
-		velocity *= type->speed * PROJECTILE_VELOCITY_MULTIPLIER;
+		const auto velocity = Projectile::cityVelocity(toScaled - fromScaled, type->speed);
 
 		const auto projectile_type =
 		    type->guided ? Projectile::Type::Missile : Projectile::Type::Beam;
