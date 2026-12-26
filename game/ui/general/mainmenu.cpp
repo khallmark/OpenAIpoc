@@ -3,6 +3,7 @@
 #include "forms/form.h"
 #include "forms/label.h"
 #include "forms/ui.h"
+#include "framework/configfile.h"
 #include "framework/event.h"
 #include "framework/framework.h"
 #include "framework/jukebox.h"
@@ -15,6 +16,7 @@
 #include "game/ui/general/savemenu.h"
 #include "game/ui/skirmish/skirmish.h"
 #include "game/ui/tileview/cityview.h"
+#include "game/ui/tileview/tour.h"
 #include "version.h"
 #include <future>
 
@@ -22,6 +24,9 @@ namespace OpenApoc
 {
 namespace
 {
+
+ConfigOptionString demoShot("Game", "Demo", tr("Start the Demo tour at this shot, such as city-1"),
+                            "");
 
 std::shared_future<void> loadSkirmishState(sp<GameState> state)
 {
@@ -50,7 +55,12 @@ MainMenu::MainMenu() : Stage(), mainmenuform(ui().getForm("mainmenu"))
 
 MainMenu::~MainMenu() = default;
 
-void MainMenu::begin() { fw().jukebox->play(JukeBox::PlayList::City); }
+void MainMenu::begin()
+{
+	fw().jukebox->play(JukeBox::PlayList::City);
+	if (const auto shot = demoShot.get(); !shot.empty())
+		Tour::start(shot);
+}
 
 void MainMenu::pause() {}
 
@@ -113,6 +123,11 @@ void MainMenu::eventOccurred(Event *e)
 			    {StageCmd::Command::PUSH,
 			     mksp<LoadingScreen>(nullptr, loadSkirmishState(loadedState),
 			                         [loadedState]() { return mksp<Skirmish>(loadedState); })});
+			return;
+		}
+		if (e->forms().RaisedBy->Name == "BUTTON_DEMO")
+		{
+			Tour::start();
 			return;
 		}
 		if (e->forms().RaisedBy->Name == "BUTTON_DEBUG")
