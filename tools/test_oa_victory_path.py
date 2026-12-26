@@ -106,7 +106,8 @@ def test_workshops_only_select_explicit_gate_projects_or_stay_idle():
         return original(query)
     d.h.gs.side_effect = gs
     assert oa_play.pick_topic_rows(d) == [(2, "MANUFACTURE_BIO-TRANSPORT")]
-    with patch.object(oa_play, "gate_craft_project", return_value=""):
+    with patch.object(oa_play, "gate_craft_project", return_value=""), \
+            patch.object(oa_play, "bio_module_project", return_value=""):
         assert oa_play.pick_topic_rows(d) == []
     with patch.object(oa_play, "return_to_city"), patch.object(oa_play.time, "sleep"):
         assert oa_play.assign_research(d)
@@ -127,6 +128,9 @@ def test_gate_manufacture_preflight_and_best_available():
             ("topic MANUFACTURE_BIO-TRANSPORT", {"found": "1", "hidden": "0", "deps_satisfied": "0"})):
         d.h.gs.side_effect = lambda q, query=query, reply=reply: reply if q == query else original(q)
         assert oa_play.gate_craft_project(d) == "", query
+    module = {"labs_detail": "LAB_1:engineering:built:MANUFACTURE_BIO-TRANSPORT_MODULE(5/4000)"}
+    d.h.gs.side_effect = lambda q: module if q == "research" else original(q)
+    assert oa_play.gate_craft_project(d) == "MANUFACTURE_BIO-TRANSPORT"
     def all_available(q):
         if q.startswith("topic "):
             return {"found": "1", "hidden": "0", "deps_satisfied": "1", "cost": "12000"}
@@ -184,6 +188,93 @@ def test_facility_preflight_counts_pending_construction_and_checks_funds():
                                        "funds": {"balance": funds}}.get(q, {})
         assert not oa_play.build_facility(d, want)
         d.click_id.assert_not_called()
+
+
+# The base of a recorded campaign on day 15: 32 tiles, and floor for only one 2x2 room.
+BASE_FLOOR = "/".join(["#" * 8] * 2 + ["." * 8] * 4 + ["#" * 8] * 2)
+BASE_ROOMS = ("ACCESS_LIFT:0:2:1|TRAINING_AREA:1:2:1|STORES:4:2:1|LIVING_QUARTERS:5:2:1|"
+              "ALIEN_CONTAINMENT:6:2:1|QUANTUM_PHYSICS_LAB:7:2:1|ALIEN_CONTAINMENT:1:3:1|"
+              "MEDICAL_BAY:2:3:1|BIOCHEMISTRY_LAB:3:3:1|VEHICLE_REPAIR_BAY:4:4:2|WORKSHOP:7:4:1|"
+              "PSI-GYM:2:5:1|STORES:3:5:1|LIVING_QUARTERS:6:5:1")
+
+
+def base_info(rooms=BASE_ROOMS, built=""):
+    return {"floor": BASE_FLOOR, "rooms": rooms, "base": built}
+
+
+def test_advanced_labs_take_free_floor_then_the_cheapest_rooms():
+    sites = oa_play.lab_sites(base_info())
+    assert sites[0] == (0, (0, 4), [])
+    # With the first lab standing there, the next one costs the Psi-Gym and a store.
+    rooms = BASE_ROOMS + "|ADVANCED_QUANTUM_PHYSICS_LAB:0:4:2"
+    loss, corner, gone = oa_play.lab_sites(base_info(rooms))[0]
+    assert corner == (2, 4) and gone == [("PSI-GYM", 2, 5), ("STORES", 3, 5)]
+    # The small workshop may go once the advanced one is finished, not while it is being built.
+    rooms += "|ADVANCED_WORKSHOP:2:4:2"
+    rooms = rooms.replace("PSI-GYM:2:5:1|STORES:3:5:1|", "")
+    workshop = (6, 3), [("WORKSHOP", 7, 4)]
+    for days, offered in ((3, False), (0, True)):
+        found = [site[1:] for site in
+                 oa_play.lab_sites(base_info(rooms, f"FACILITYTYPE_ADVANCED_WORKSHOP:{days}"))]
+        assert (workshop in found) == offered, days
+
+
+def test_small_rooms_leave_the_floor_for_the_advanced_labs():
+    free = oa_play.small_room_sites(base_info())
+    assert free and not {(0, 4), (1, 4), (0, 5), (1, 5), (2, 4), (3, 4)} & set(free)
+    taken = oa_play.floor_plan(base_info())[1]
+    assert not set(free) & set(taken) and all(2 <= y <= 5 for _, y in free)
+
+
+def test_fighters_only_attack_what_they_can_bring_down():
+    ufo = "{0}:VEHICLETYPE_ALIEN_{1}:{2},50,6:hp={3}/900:shield=0:speed=8:target=-:crash={4}"
+    ship = ufo.format("V1", "ASSAULT_SHIP", 10, 850, 200)      # needs 650
+    transporter = ufo.format("V2", "TRANSPORTER", 40, 400, 150)  # needs 250
+    hurt = ufo.format("V3", "ASSAULT_SHIP", 10, 350, 200)      # needs 150
+    scout = ufo.format("V4", "SCOUT", 10, 120, 35)             # needs 85
+    probe = ufo.format("V5", "PROBE", 10, 80, 15)              # needs 65
+    for ufos, fighters, target, wing in (
+            ([ship], 8, None, 0), ([ship, transporter], 8, "V2", 7), ([transporter], 6, None, 0),
+            ([ship, hurt], 6, None, 0), ([ship, hurt], 7, "V3", 7), ([scout], 4, "V4", 4),
+            ([probe], 3, "V5", 3)):
+        d = Mock()
+        d.status.return_value = oa_play.Status("CityView", 1280, 720, "")
+        d.h.display_size.return_value = (1280, 720)
+        d.h.screen_craft.return_value = [(640, 360, False)]
+        replies = {"interceptors": {"detail": "|".join(
+            f"{i}:Bike:flying=1,armed=1,crew=0,id=B{i},x=10,y=50" for i in range(fighters))},
+            "airspace": {"ufos": "|".join(ufos)}, "selected": {"mission": "AttackVehicle"}}
+        d.h.gs.side_effect = lambda q: replies.get(q, {"centred": "1"})
+        with patch.object(oa_play, "select_wing", return_value=True) as select, \
+                patch.object(oa_play.time, "sleep"):
+            assert oa_play.intercept_ufos(d) == (target is not None), ufos
+        if target:
+            assert len(select.call_args.args[1]) == wing
+            assert any(c.args == (f"centre_on_ufo {target}",) for c in d.h.gs.call_args_list)
+        else:
+            select.assert_not_called()
+
+
+def test_vacancies_count_the_large_lab_once_it_stands():
+    small = "LAB_0:physics:built:staff=3:skill=240:size=small:idle"
+    large = "LAB_1:physics:built:staff=4:skill=300:size=large:RESEARCH_X(1/2)"
+    assert oa_play.lab_vacancies(small) == {"physics": 2}
+    assert oa_play.lab_vacancies(small + "|" + large) == {"physics": 6}
+    assert oa_play.lab_vacancies(large + "|" + small) == {"physics": 6}
+    assert oa_play.lab_vacancies(large.replace(":built:", ":unbuilt:")) == {}
+
+
+def test_workshop_makes_one_bio_transport_module():
+    module = "MANUFACTURE_BIO-TRANSPORT_MODULE"
+    for replies, want in (
+            ({}, module),
+            ({"interceptors": {"detail": "0:V:flying=1,bio=20"}}, ""),
+            ({"interceptors": {"detail": "0:V:flying=1,bio=0"}}, module),
+            ({"stores": {"vehicle_top": "VEQUIPMENTTYPE_BIO-TRANSPORT_MODULEx1"}}, ""),
+            ({"research": {"labs_detail": f"LAB_2:engineering:built:{module}(5/4000)"}}, "")):
+        d = Mock()
+        d.h.gs.side_effect = lambda q: replies.get(q, {})
+        assert oa_play.bio_module_project(d) == want, replies
 
 
 def portal_driver(detail):

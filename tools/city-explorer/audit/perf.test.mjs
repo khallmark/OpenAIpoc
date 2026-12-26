@@ -101,9 +101,13 @@ test('a tour behind the Back button goes on, and still knows where it began', ()
     await until(page, "document.body.classList.contains('touring')", 'Tour');
     await city(page, url, 2);
     await page.run('void setTimeout(()=>history.back())');
+    const back = {errors: page.errors, run: test => page.run(test).catch(() => false)};
+    const touring = "document.body.classList.contains('touring')&&window.tour&&new URL(location.href).searchParams.get('map')==='1'";
+    await until(back, touring, 'Tour after Back');
+    // Browsers may drop a hidden page at any time and load it again on Back.
+    await page.run('window.old=true;void setTimeout(()=>location.reload())');
+    await until(back, `!window.old&&${touring}`, 'Tour after a reload');
     // Leaving the tour returns to the camera it started from.
-    await until({errors: page.errors, run: test => page.run(test).catch(() => false)},
-        "document.body.classList.contains('touring')&&window.tour&&new URL(location.href).searchParams.get('map')==='1'", 'Tour after Back');
     await page.run("document.getElementById('tourLeave').click()");
     const [x, y, , , , zoom] = await page.run('battlePose()');
     assert.deepEqual([x, y, zoom], [1234, 987, 3]);

@@ -1225,6 +1225,7 @@ class Driver:
         self.urgent_buildings: set[str] = set()
         self.leave_sweep = False      # clear the next building by landing and leaving
         self.modules_ordered_on: str | None = None  # game day Passenger Modules were last bought
+        self.bio_refused_on: str | None = None  # game day a Bio-Transport Module did not fit
         # craft id -> (building it is parked at, when it was first seen idle there)
         self.stranded_since: dict[str, tuple[str, float]] = {}
         # (building id, when) of a transport sent to land a raid squad; see send_raid_squad().
@@ -2052,7 +2053,7 @@ def gate_craft_project(d: Driver) -> str:
     if any(f.get("shifter") == "1" for _, f in craft_flags(d)):
         return ""
     labs = d.h.gs("research").get("labs_detail", "").split("|")
-    if any(topic in lab for lab in labs for topic in PRIORITY_MANUFACTURE):
+    if any(f"{topic}(" in lab for lab in labs for topic in PRIORITY_MANUFACTURE):
         return ""
     if "FACILITYTYPE_ADVANCED_WORKSHOP:0" not in d.h.gs("facilities").get("base", ""):
         return ""
@@ -2067,6 +2068,24 @@ def gate_craft_project(d: Driver) -> str:
                 and funds >= int(topic.get("cost", "0") or 0)):
             return want
     return ""
+
+
+BIO_MODULE = "BIO-TRANSPORT_MODULE"
+
+
+def bio_module_project(d: Driver) -> str:
+    """One Bio-Transport Module while no craft can carry an alien and none waits in stores.
+
+    Without it every body and every stunned alien is left behind, and one of them opens the
+    Advanced Biochemistry Lab, which halves the research between alien buildings.
+    """
+    if any(int(f.get("bio", "0") or 0) > 0 for _, f in craft_flags(d)):
+        return ""
+    if BIO_MODULE in d.h.gs("stores").get("vehicle_top", ""):
+        return ""
+    if f"MANUFACTURE_{BIO_MODULE}(" in d.h.gs("research").get("labs_detail", ""):
+        return ""
+    return f"MANUFACTURE_{BIO_MODULE}"
 
 
 def pick_topic_rows(d: Driver) -> list[tuple[int, str]]:
@@ -2094,7 +2113,7 @@ def pick_topic_rows(d: Driver) -> list[tuple[int, str]]:
         if not done and not big and flags.get("running") != "1" and flags.get("affordable") != "0":
             rows.append((int(idx), topic))
     if opts.get("type") == "engineering" or any(t.startswith("MANUFACTURE_") for _, t in rows):
-        want = gate_craft_project(d)
+        want = gate_craft_project(d) or bio_module_project(d)
         return [(idx, topic) for idx, topic in rows if topic == want]
     ranked = []
     for want in research_priority(d):
@@ -2820,6 +2839,78 @@ def open_main_base(d: Driver, st: Status) -> bool:
     return d.click_id("BUTTON_SHOW_BASE", d.status())
 
 
+ADVANCED_LABS = ("FACILITYTYPE_ADVANCED_QUANTUM_PHYSICS_LAB", "FACILITYTYPE_ADVANCED_WORKSHOP",
+                 "FACILITYTYPE_ADVANCED_BIOCHEMISTRY_LAB")
+# Rooms that may be pulled down for an advanced lab, cheapest loss first. The game refuses while a
+# store is needed or a lab is working, and the next plan is tried.
+SPARE_ROOMS = {"PSI-GYM": 1, "TRAINING_AREA": 3, "STORES": 4, "MEDICAL_BAY": 9}
+# A small lab is spare once its large one is finished.
+REPLACED_ROOMS = {"WORKSHOP": "ADVANCED_WORKSHOP", "QUANTUM_PHYSICS_LAB": "ADVANCED_QUANTUM_PHYSICS_LAB"}
+
+
+def floor_plan(info: dict) -> tuple[set, dict]:
+    """Floor that can be built on, and what stands on it: {(x, y): (type, x, y)}."""
+    open_floor = {(x, y) for y, row in enumerate(info.get("floor", "").split("/"))
+                  for x, tile in enumerate(row) if tile == "."}
+    taken = {}
+    for room in info.get("rooms", "").split("|"):
+        parts = room.split(":")
+        if len(parts) == 4:
+            kind, x, y, size = parts[0].replace("FACILITYTYPE_", ""), *(int(v) for v in parts[1:])
+            for dx in range(size):
+                for dy in range(size):
+                    taken[x + dx, y + dy] = (kind, x, y)
+    return open_floor, taken
+
+
+def lab_sites(info: dict) -> list[tuple[int, tuple[int, int], list]]:
+    """Every place for a 2x2 room, best first: (loss, corner, rooms to pull down)."""
+    open_floor, taken = floor_plan(info)
+    built = info.get("base", "").split(",")
+    spare = dict(SPARE_ROOMS)
+    spare.update({small: 2 for small, large in REPLACED_ROOMS.items()
+                  if f"FACILITYTYPE_{large}:0" in built})
+    sites = []
+    for x, y in sorted(open_floor):
+        tiles = [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)]
+        rooms = sorted({taken[t] for t in tiles if t in taken})
+        if open_floor.issuperset(tiles) and all(r[0] in spare for r in rooms):
+            sites.append((sum(spare[r[0]] for r in rooms), (x, y), rooms))
+    return sorted(sites)
+
+
+def small_room_sites(info: dict) -> list[tuple[int, int]]:
+    """Free tiles for a 1x1 room, leaving the floor that the missing advanced labs need."""
+    open_floor, taken = floor_plan(info)
+    kept: set = set()
+    missing = sum(lab not in info.get("base", "") for lab in ADVANCED_LABS)
+    for _, (x, y), _rooms in lab_sites(info):
+        tiles = {(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)}
+        if missing and not tiles & kept:
+            kept |= tiles
+            missing -= 1
+    return sorted(open_floor - set(taken) - kept)
+
+
+def demolish(d: Driver, corner: tuple[int, int], room: tuple[str, int, int]) -> bool:
+    """Click a room on the base screen and confirm that it may be destroyed."""
+    x, y = corner[0] + 32 * room[1] + 16, corner[1] + 32 * room[2] + 16
+    before = d.h.gs("facilities").get("rooms")
+    d.h.ok(f"move {x} {y}")
+    time.sleep(0.15)
+    d.h.click_xy(x, y)
+    time.sleep(0.5)
+    if d.status().stage != "MessageBox":
+        return False
+    if not d.h.send("control BUTTON_YES").startswith("OK"):
+        d.h.key("Return")  # "Facility in use"
+    time.sleep(0.4)
+    if d.h.gs("facilities").get("rooms") == before:
+        return False
+    d.say(f"  [build] pulled down {room[0]} at tile {room[1]},{room[2]}")
+    return True
+
+
 def build_facility(d: Driver, want: str = "FACILITYTYPE_ADVANCED_WORKSHOP") -> bool:
     """Construct a base facility. Returns True when one is actually placed.
 
@@ -2839,8 +2930,10 @@ def build_facility(d: Driver, want: str = "FACILITYTYPE_ADVANCED_WORKSHOP") -> b
     if st.stage != "CityView":
         return False
     info = d.h.gs("facilities")
-    if any(part.split(":")[0] == want for part in info.get("base", "").split(",")):
-        return False  # Includes construction in progress; never buy the same facility twice.
+    # One of each is enough, but quarters are needed in numbers, one at a time.
+    if any(part.split(":")[0] == want and not (want.endswith("QUARTERS") and part.endswith(":0"))
+           for part in info.get("base", "").split(",")):
+        return False
     costs = dict(part.split("=", 1) for part in info.get("costs", "").split("|") if "=" in part)
     if want not in costs or int(d.h.gs("funds").get("balance", "0") or 0) < int(costs[want]):
         d.say(f"  [build] waiting for funds to build {want}")
@@ -2857,7 +2950,6 @@ def build_facility(d: Driver, want: str = "FACILITYTYPE_ADVANCED_WORKSHOP") -> b
             break
     if row < 0:
         return False
-    before = info.get("base", "")
 
     if not open_main_base(d, st):
         return False
@@ -2866,8 +2958,15 @@ def build_facility(d: Driver, want: str = "FACILITYTYPE_ADVANCED_WORKSHOP") -> b
     except TimeoutError:
         return False
 
-    rows = d.live_rects("FACILITY_BUILD_TILE")
-    grid = d.live_rects("GRAPHIC_BASE_VIEW")
+    # The list is laid out a frame or two after the screen opens, and scrolls once it is long.
+    rows, grid, view = [], d.live_rects("GRAPHIC_BASE_VIEW"), d.live_rect("LISTBOX_FACILITIES")
+    for _ in range(20):
+        rows = d.live_rects("FACILITY_BUILD_TILE")
+        if len(rows) >= int(info.get("buildable", "0") or 0):
+            if not view or rows[row][0] + rows[row][2] <= view["x"] + view["w"]:
+                break
+            d.h.send(f"control LISTBOX_SCROLL set {rows[row][0] - view['x']}")
+        time.sleep(0.1)
     if row >= len(rows) or not grid:
         d.say(f"  [build] cannot see row {row} of {len(rows)} / grid {bool(grid)}")
         d.click_id("BUTTON_OK", d.status())
@@ -2876,11 +2975,17 @@ def build_facility(d: Driver, want: str = "FACILITYTYPE_ADVANCED_WORKSHOP") -> b
     gx, gy, _, _ = grid[0]
     src = (rx + rw // 2, ry + rh // 2)
 
-    # The grid is 8x8 tiles of 32px (base.h:42, basegraphics.h:18). Corridor tiles and existing
-    # facilities are not exposed anywhere, so a free spot cannot be computed -- try tiles until
-    # one is accepted, treating a MessageBox as a rejection to dismiss and move on.
-    for tile in range(64):
-        col, rowc = tile % 8, tile // 8
+    if want in ADVANCED_LABS:
+        sites = [(tile, rooms) for _, tile, rooms in lab_sites(info)]
+    else:
+        sites = [(tile, []) for tile in small_room_sites(info)]
+    # The grid is 8x8 tiles of 32px (base.h:42, basegraphics.h:18).
+    for (col, rowc), rooms in sites:
+        # Ask for the room the game is likeliest to refuse first, before anything is lost.
+        if not all(demolish(d, (gx, gy), room) for room in
+                   sorted(rooms, key=lambda r: -SPARE_ROOMS.get(r[0], 99))):
+            continue
+        before = d.h.gs("facilities").get("base", "")
         dst = (gx + 32 * col + 16, gy + 32 * rowc + 16)
         d.h.ok(f"move {src[0]} {src[1]}")
         time.sleep(0.15)
@@ -2932,7 +3037,7 @@ def manufacture(d: Driver, want: str = "MANUFACTURE_BIO-TRANSPORT", qty: int = 1
     list too and is refused with a message box when picked -- gs research_options flags that as
     big=1, and pick_topic_rows already skips those.
     """
-    if any(want in lab for lab in d.h.gs("research").get("labs_detail", "").split("|")):
+    if any(f"{want}(" in lab for lab in d.h.gs("research").get("labs_detail", "").split("|")):
         d.say(f"  [manufacture] {want} already in progress; leaving it")
         return False
     st = d.status()
@@ -3036,6 +3141,21 @@ def manufacture(d: Driver, want: str = "MANUFACTURE_BIO-TRANSPORT", qty: int = 1
     return started
 
 
+def lab_vacancies(labs_detail: str) -> dict[str, int]:
+    """Empty seats in finished labs, by kind: ten in a large lab, five in a small one.
+
+    Once the large lab of a kind stands, only its seats count: it takes over the work.
+    """
+    empty: dict[tuple[str, str], int] = {}
+    for lab in labs_detail.split("|"):
+        found = re.search(r":(biochem|physics|engineering):built:staff=(\d+):.*size=(large|small)", lab)
+        if found:
+            kind, staff, size = found.groups()
+            free = max(0, (10 if size == "large" else 5) - int(staff))
+            empty[kind, size] = empty.get((kind, size), 0) + free
+    return {kind: empty.get((kind, "large"), free) for (kind, _), free in empty.items()}
+
+
 def staff_labs(d: Driver) -> int:
     """Put scientists into the labs. Returns the gain in total lab skill.
 
@@ -3104,8 +3224,7 @@ def assign_research(d: Driver) -> bool:
     # to the top stage alone (framework.cpp:608). An event that fires while the driver is in here
     # is lost for good -- and researchCompleted is the one score bucket that can never go
     # negative, so every one of those is pure forfeited score.
-    if _lab_skill_total(d) < 800 or any(":built:" in lab and ":staff=0:" in lab
-                                       for lab in before.get("labs_detail", "").split("|")):
+    if any(lab_vacancies(before.get("labs_detail", "")).values()):
         staff_labs(d)
 
     # Fill every lab, verifying against the engine after each attempt.
@@ -3273,6 +3392,13 @@ def chasing(d: Driver) -> int:
     return sum(m["target"] in live for m in parse_airspace(air.get("mine")))
 
 
+# What a light fighter can be counted on to do to its target in one visit. Four bring down a Scout,
+# which takes 85. Five failed against a damaged Fast Attack Ship that needed 194.
+FIGHTER_DAMAGE = 22
+# A Transporter's wreck opens the way to the gate craft, so it is worth attacking at longer odds.
+TRANSPORTER_DAMAGE = 40
+
+
 def intercept_ufos(d: Driver) -> int:
     """Order a craft to attack a UFO, the way a player would.
 
@@ -3323,17 +3449,32 @@ def intercept_ufos(d: Driver) -> int:
     # Go for the UFO closest to a fighter: the visit is over before a far one can be reached.
     gap = lambda ufo, craft: (ufo["at"][0] - int(craft.get("x", 0))) ** 2 + \
         (ufo["at"][1] - int(craft.get("y", 0))) ** 2
-    target = min(parse_airspace(d.h.gs("airspace").get("ufos")), default=None, key=lambda u: (
-        min(gap(u, f) for f in fighters), int(u["hp"].split("/")[0])))
-    if not target:
+    ufos = parse_airspace(d.h.gs("airspace").get("ufos"))
+    if not ufos:
         d.say("  [intercept] no UFO on the city map")
         return 0
 
+    def damage_needed(ufo) -> int:
+        return int(ufo["hp"].split("/")[0]) + int(ufo["shield"]) - int(ufo.get("crash", "0"))
+
+    def wing_needed(ufo) -> int:
+        each = TRANSPORTER_DAMAGE if "TRANSPORTER" in ufo["type"] else FIGHTER_DAMAGE
+        return -(-damage_needed(ufo) // each)
+
+    # UFOs only fire back, and what misses hits the city. Six replays of a day 13 visit cost 1,168
+    # points on average when four fighters attacked, and 300 when they stayed home.
+    beatable = [u for u in ufos if wing_needed(u) <= len(fighters)]
+    if not beatable:
+        d.say(f"  [intercept] {len(fighters)} fighter(s) cannot bring down "
+              f"{', '.join(sorted(u['type'].split('ALIEN_')[-1] for u in ufos))}; staying out of it")
+        return 0
+    target = min(beatable, key=lambda u: (min(gap(u, f) for f in fighters), damage_needed(u)))
+
     # Every projectile that hits a building costs 5 relation with its owner and destroying a tile
-    # costs 20 (scenery.cpp:1158-1186), so the whole fleet is not worth sending. Four light craft
-    # are the fewest that stand a chance against a transporter.
+    # costs 20 (scenery.cpp:1158-1186), so send no more than the UFO needs, but never under four.
+    wing = max(4, wing_needed(target))
     fighters.sort(key=lambda f: gap(target, f))
-    if not select_wing(d, [f["id"] for f in fighters[:4]]):
+    if not select_wing(d, [f["id"] for f in fighters[:wing]]):
         d.say("  [intercept] no fighter could be selected")
         return 0
 
@@ -4489,24 +4630,17 @@ def equip_craft(d: Driver) -> str:
 SEATS_PER_MODULE = 4
 
 
-def fit_passenger_modules(d: Driver, craft_id: str, seats: int) -> int:
-    """Fit Passenger Modules to a craft parked at the current base until it has `seats`.
+def craft_by_id(d: Driver, craft_id: str) -> tuple[str, dict]:
+    return next(((name, f) for _, name, f in
+                 parse_craft_flags(d.h.gs("interceptors").get("detail", ""))
+                 if f.get("id") == craft_id), ("", {}))
 
-    A new Bio-Transport has four seats and empty bays, too few for any alien building. Modules
-    come from stores; missing ones are bought and fitted on a later call. Returns the seats.
-    """
-    def craft() -> tuple[str, dict]:
-        return next(((name, f) for _, name, f in
-                     parse_craft_flags(d.h.gs("interceptors").get("detail", ""))
-                     if f.get("id") == craft_id), ("", {}))
 
-    name, flags = craft()
-    have = int(flags.get("pax", "0") or 0)
-    if have >= seats or int(flags.get("row", "-1")) < 0 or d.status().stage != "CityView":
-        return have
+def open_craft_fitting(d: Driver, name: str) -> bool:
+    """CityView -> base building -> VEquipScreen, general equipment, with this craft chosen."""
     at = d.h.gs("centre_on_base").get("at", "-").split(",")
     if len(at) < 2:
-        return have
+        return False
     disarm_order(d)
     d.h.ok(f"click {at[0]} {at[1]} right")
     try:
@@ -4514,8 +4648,7 @@ def fit_passenger_modules(d: Driver, craft_id: str, seats: int) -> int:
         d.click_id("BUTTON_EQUIPVEHICLE", d.status())
         d.wait_for("VEquipScreen", 5)
     except TimeoutError:
-        return_to_city(d)
-        return have
+        return False
     d.h.send("control BUTTON_SHOW_GENERAL click")
     time.sleep(0.6)
     # The list has no row ids and craft icons differ in height, so click down it until the
@@ -4534,20 +4667,39 @@ def fit_passenger_modules(d: Driver, craft_id: str, seats: int) -> int:
         for _ in range(6):
             d.h.click_xy(box["x"] + box["w"] + 16, box["y"] + box["h"] + 1)
             time.sleep(0.05)
-    while chosen and have < seats:
-        module = re.search(r"Passenger_Module:at=(\d+),(\d+):size=(\d+),(\d+)",
-                           d.h.gs("vequip_items").get("detail", ""))
-        if not module:
-            break
-        x, y, w, h = (int(v) for v in module.groups())
-        d.h.send("keydown Left Shift")
-        try:
-            settle(d)
-            d.h.click_xy(x + w // 2, y + h // 2)
-            time.sleep(0.3)
-        finally:
-            d.h.send("keyup Left Shift")
-        before, have = have, int(craft()[1].get("pax", "0") or 0)
+    return chosen
+
+
+def fit_general_item(d: Driver, item: str) -> bool:
+    """Shift+click one item from stores into the chosen craft. False when none is in stores."""
+    found = re.search(rf"{re.escape(item)}:at=(\d+),(\d+):size=(\d+),(\d+)",
+                      d.h.gs("vequip_items").get("detail", ""))
+    if not found:
+        return False
+    x, y, w, h = (int(v) for v in found.groups())
+    d.h.send("keydown Left Shift")
+    try:
+        settle(d)
+        d.h.click_xy(x + w // 2, y + h // 2)
+        time.sleep(0.3)
+    finally:
+        d.h.send("keyup Left Shift")
+    return True
+
+
+def fit_passenger_modules(d: Driver, craft_id: str, seats: int) -> int:
+    """Fit Passenger Modules to a craft parked at the current base until it has `seats`.
+
+    A new Bio-Transport has four seats and empty bays, too few for any alien building. Modules
+    come from stores; missing ones are bought and fitted on a later call. Returns the seats.
+    """
+    name, flags = craft_by_id(d, craft_id)
+    have = int(flags.get("pax", "0") or 0)
+    if have >= seats or int(flags.get("row", "-1")) < 0 or d.status().stage != "CityView":
+        return have
+    chosen = open_craft_fitting(d, name)
+    while chosen and have < seats and fit_general_item(d, "Passenger_Module"):
+        before, have = have, int(craft_by_id(d, craft_id)[1].get("pax", "0") or 0)
         if have == before:
             break
         d.say(f"  [seats] Passenger Module fitted to {name}; {have} seats")
@@ -4559,6 +4711,30 @@ def fit_passenger_modules(d: Driver, craft_id: str, seats: int) -> int:
         buy_named(d, {"Passenger Module": -((have - seats) // SEATS_PER_MODULE)},
                   category="BUTTON_FLYING")
     return have
+
+
+def fit_bio_module(d: Driver) -> bool:
+    """Put the Bio-Transport Module in the squad's transport while it is parked at the base."""
+    fleet = [f for _, f in craft_flags(d)]
+    if any(int(f.get("bio", "0") or 0) > 0 for f in fleet) or d.status().stage != "CityView" \
+            or BIO_MODULE not in d.h.gs("stores").get("vehicle_top", ""):
+        return False
+    today = d.h.gs("time").get("day")
+    if d.bio_refused_on == today:
+        return False
+    transport = max((f for f in fleet if f.get("flying") == "1"),
+                    key=lambda f: int(f.get("pax", "0") or 0), default={})
+    if int(transport.get("row", "-1")) < 0:
+        return False
+    name, _ = craft_by_id(d, transport["id"])
+    if open_craft_fitting(d, name):
+        fit_general_item(d, "Bio-Transport_Module")
+    space = int(craft_by_id(d, transport["id"])[1].get("bio", "0") or 0)
+    return_to_city(d)
+    d.bio_refused_on = None if space else today
+    d.say(f"  [bio] {name} can carry {space} units of aliens" if space else
+          f"  [bio] the Bio-Transport Module did not go into {name}")
+    return space > 0
 
 
 # ---------------------------------------------------------------------------
@@ -4865,6 +5041,14 @@ def hire_staff(d: Driver, want: int = 6, role: str = "BUTTON_SOLDIERS",
         d.wait_for("BaseScreen", 30)
     except TimeoutError:
         return 0
+    # One person more than there are beds and the game refuses the whole order.
+    plan = d.h.gs("facilities")
+    if "beds" in plan:
+        want = min(want, int(plan["beds"]) - int(plan["sleepers"]))
+        if want <= 0:
+            d.say(f"  [hire] no free bed at the base ({plan['beds']} beds)")
+            return_to_city(d)
+            return 0
     d.click_id("BUTTON_BASE_HIREFIRESTAFF", d.status())
     time.sleep(1.2)
     if d.status().stage != "RecruitScreen":
@@ -4969,30 +5153,11 @@ def hire_soldiers(d: Driver, want: int = 6) -> int:
     return hire_staff(d, want, "BUTTON_SOLDIERS", "soldiers")
 
 
-def hire_scientists(d: Driver, want: int = 6) -> int:
-    """Recruit lab staff.
-
-    Research runs on lab skill, and lab skill walks out of the door: the squad sent to an
-    incident is chosen from whoever is standing in the building, scientists included, and they
-    die there like anyone else. Observed: player agents 25 -> 18 and lab staffing 5/5/5 -> 2/3/0
-    across a handful of missions, which quietly throttles the whole research chain. Replacing
-    them is cheaper than being clever about the dispatch list.
-    """
-    got = hire_staff(d, want, "BUTTON_BIOSCIS", "agents_player")
-    got += hire_staff(d, want, "BUTTON_PHYSCIS", "agents_player")
-    return got
-
-
-def hire_engineers(d: Driver, want: int = 6) -> int:
-    """Recruit engineers.
-
-    Nothing was hiring these at all, so the workshop ran on whoever happened to be there. The
-    guide is direct about it -- "For Engineers, make space" -- because engineering is what pays
-    for everything else: "as long as it is worth more than it costs to make, your engineers are
-    turning a profit ... to have engineers sitting around, making money, and not producing
-    anything is only justifiable if items cost more to make than they can be sold for."
-    """
-    return hire_staff(d, want, "BUTTON_ENGINRS", "agents_player")
+def hire_technicians(d: Driver, vacancies: dict[str, int]) -> int:
+    """Fill the empty seats in the labs. Research runs on the sum of the skill in the seats."""
+    return sum(hire_staff(d, vacancies.get(kind, 0), role, "agents_player")
+               for kind, role in (("biochem", "BUTTON_BIOSCIS"), ("physics", "BUTTON_PHYSCIS"),
+                                  ("engineering", "BUTTON_ENGINRS")) if vacancies.get(kind, 0))
 
 
 def _parse_rows(detail: str, names: tuple) -> list[dict]:
