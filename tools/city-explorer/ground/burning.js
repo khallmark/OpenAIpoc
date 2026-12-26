@@ -22,13 +22,31 @@ float billow(vec2 p) {
 vec4 burningGas(vec2 q,float seed,float rise) {
     float y=q.y*.5+.5;
     vec2 flow=vec2(seed*5.7,y*3.6-rise);
-    float curl=billow(flow+vec2(q.x,0.));
-    float x=q.x+curl*(.23+y*.93);
-    vec2 p=flow+vec2(x*3.2,curl*.7);
-    float eddy=billow(p), fringe=billow(p*2.+eddy*1.8);
-    float field=.78-y-abs(x)*.96+(.55*eddy+.28*fringe+.12*billow(p*4.+fringe))*(.55+y);
-    float edge=smoothstep(0.,.16,y)*(1.-smoothstep(.78,1.,max(abs(q.x),y)));
-    float a=(smoothstep(-.16,.14,field)*.32+smoothstep(-.03,.065,field)*.68)*edge;
-    vec3 rgb=mix(vec3(.88,.105,.015),vec3(1.,.52,.055),smoothstep(-.08,.22,field));
-    return vec4(mix(rgb,vec3(1.,.97,.68),smoothstep(.19,.62,field)),a);
+    // The broad current bends the tongue; finer cells race up through it.
+    float curl=billow(flow+vec2(q.x*.8,0.));
+    float x=q.x+curl*(.16+y*.82);
+    vec2 p=flow+vec2(x*3.4,curl*.65);
+    float eddy=billow(p);
+    float fine=billow(p*2.1+vec2(eddy*1.7,-rise*.32));
+    float body=.79-y*.98-abs(x)*(.78+y*.62)+(.52*eddy+.28*fine)*(.45+y*.75);
+    // Squaring coverage makes the combustion rim translucent, not a dark decal.
+    float edge=smoothstep(-.02,.12,y)*(1.-smoothstep(.88,1.,abs(q.x)));
+    float a=smoothstep(-.09,.13,body);
+    a*=a*(.68+.32*smoothstep(.03,.36,body))*edge;
+    float heat=body+.08-y*.3+fine*.08;
+    vec3 rgb=mix(vec3(1.,.16,.01),vec3(1.,.43,.025),smoothstep(-.1,.2,heat));
+    rgb=mix(rgb,vec3(1.,.72,.14),smoothstep(.18,.46,heat));
+    float core=smoothstep(.42,.72,heat)*(1.-smoothstep(.22,.68,y))*smoothstep(-.08,.28,fine);
+    rgb=mix(rgb,vec3(1.2,1.15,.92),core);
+    // A tongue pinches off, climbs into the clear space above the bed and cools.
+    float cycle=fract(rise*.17+seed*.618), life=4.*cycle*(1.-cycle);
+    life*=life;
+    float ly=.58+cycle*.43;
+    float lx=(fract(seed*.618)-.5)*(.32+cycle*.36)+curl*.12+(cycle-.5)*.18;
+    vec2 d=vec2((q.x-lx)*4.8,(y-ly)*6.5);
+    float tear=(1.-smoothstep(.15,1.,dot(d,d)))*life*smoothstep(.45,.7,y);
+    float ta=tear*.52*(1.-smoothstep(.94,1.,abs(q.x)));
+    vec3 tc=mix(vec3(1.,.18,.01),vec3(1.,.72,.12),tear*(1.-cycle));
+    rgb=mix(rgb,tc,clamp(tear*1.4,0.,1.));
+    return vec4(rgb,clamp(max(a,ta),0.,1.));
 }`;

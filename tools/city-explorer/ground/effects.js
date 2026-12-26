@@ -266,7 +266,7 @@ void main() {
     if (kind.x==13.) {
         vec4 gas=burningGas(q,floor(s),fract(s)*256.);
         a=gas.a*col.a*clear();
-        result=vec4(gas.rgb*a,a*.94);
+        result=vec4(gas.rgb*a,a*.9);
         return;
     }
     vec3 rgb=col.rgb;
