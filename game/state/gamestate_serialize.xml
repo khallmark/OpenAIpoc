@@ -671,6 +671,7 @@
     <member>buildingCanBeDisabled</member>
     <member>buildingDisabled</member>
     <member>playerWon</member>
+    <member>brokenParts</member>
     <member>locationOwner</member>
     <member>loserHasRetreated</member>
     <member>winnerHasRetreated</member>

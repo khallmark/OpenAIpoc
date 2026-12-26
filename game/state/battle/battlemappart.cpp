@@ -71,6 +71,7 @@ void BattleMapPart::die(GameState &state, bool explosive, bool violently)
 		{
 			this->type = type->damaged_map_part;
 			this->damaged = true;
+			state.current_battle->brokenParts++;
 		}
 		// Destroy
 		else
@@ -81,6 +82,7 @@ void BattleMapPart::die(GameState &state, bool explosive, bool violently)
 			{
 				this->damaged = true;
 				this->type = type->destroyed_ground_tile;
+				state.current_battle->brokenParts++;
 			}
 			// Destroy map part
 			else
@@ -92,6 +94,7 @@ void BattleMapPart::die(GameState &state, bool explosive, bool violently)
 				else
 				{
 					destroyed = true;
+					state.current_battle->brokenParts++;
 				}
 			}
 		}
@@ -1126,6 +1129,7 @@ void BattleMapPart::collapse(GameState &state)
 	else
 	{
 		falling = true;
+		state.current_battle->brokenParts++;
 		state.current_battle->queueVisionRefresh(position);
 		state.current_battle->queuePathfindingRefresh(position);
 		// Note: Pathfinding refresh relies on tile's battlescape parameters being updated
