@@ -8,6 +8,7 @@
 #include "game/state/city/base.h"
 #include "game/state/city/building.h"
 #include "game/state/city/city.h"
+#include "game/state/city/research.h"
 #include "game/state/city/scenery.h"
 #include "game/state/city/vehicle.h"
 #include "game/state/city/vehiclemission.h"
@@ -1027,6 +1028,40 @@ static bool test_overspawn_leaves_a_ruined_city()
 	return true;
 }
 
+// 0x57f85: destroying one by damage makes its autopsy available without a specimen. Taking it away
+// (0x3b629) does not.
+static bool test_destroyed_overspawn_can_be_dissected()
+{
+	auto state = gameToWreck({}, UFOIncursion::PrimaryMission::Overspawn);
+	TEST_REQUIRE(state, "no game");
+	StateRef<City> city = {state.get(), "CITYMAP_HUMAN"};
+	StateRef<ResearchTopic> autopsy = {state.get(), "RESEARCH_OVERSPAWN_AUTOPSY"};
+	StateRef<Base> base = {state.get(), state->player_bases.begin()->first};
+	const auto available = [&]
+	{ return autopsy->started || autopsy->dependencies.satisfied(base); };
+	const auto drop = VehicleMission::findOverspawnDropPoint(*state, *city);
+	TEST_REQUIRE(drop.z >= 0, "no open ground");
+	const auto place = [&](const char *type)
+	{
+		return city->placeVehicle(*state, {state.get(), type}, state->getAliens(),
+		                          (Vec3<float>)drop + Vec3<float>{0.5f, 0.5f, 1.5f}, 0.0f);
+	};
+	place("VEHICLETYPE_OVERSPAWN")->die(*state, true);
+	TEST_CHECK(!available(), "available after one was taken away");
+	auto probe = place("VEHICLETYPE_ALIEN_PROBE");
+	probe->applyDamage(*state, probe->health + probe->shield, 0.0f);
+	TEST_CHECK(!available(), "available after a Probe was destroyed");
+	auto overspawn = place("VEHICLETYPE_OVERSPAWN");
+	overspawn->applyDamage(*state, overspawn->health - 1, 0.0f);
+	TEST_REQUIRE(overspawn->tileObject, "died with 1 health left");
+	TEST_CHECK(!available(), "available while it lives");
+	overspawn->applyDamage(*state, 1, 0.0f);
+	TEST_CHECK(!overspawn->tileObject, "still there");
+	TEST_CHECK(available(), "not available after it was destroyed");
+	TEST_CHECK(!autopsy->isComplete(), "already researched");
+	return true;
+}
+
 int main(int argc, char **argv)
 {
 	config().addPositionalArgument("common", "Common gamestate to load");
@@ -1068,6 +1103,7 @@ int main(int argc, char **argv)
 	    {"mothership_drops_an_overspawn", test_mothership_drops_an_overspawn},
 	    {"overspawn_tears_buildings_down", test_overspawn_tears_buildings_down},
 	    {"overspawn_leaves_a_ruined_city", test_overspawn_leaves_a_ruined_city},
+	    {"destroyed_overspawn_can_be_dissected", test_destroyed_overspawn_can_be_dissected},
 	});
 	// Before the framework goes
 	g_game = nullptr;
