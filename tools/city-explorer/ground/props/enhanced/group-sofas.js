@@ -34,12 +34,12 @@ export default {
             ...sections('ring-bench',90,[14.8,12],'01F82','01F81','01F80'),
         ]},
         {name:'Broken ring bench', placed:58, copies:[
-            ...sections('slum-ring-bench-sagging',270,[13,12],'28F66','28F64','28F65'),
-            ...sections('slum-ring-bench-folded',0,[12,13],'28F68','28F67','28F69'),
-            seat('scrap-ring-bench-sagging-left','33F176',270,[13,12]),
-            seat('scrap-ring-bench-sagging-middle','33F174',270,[13,12]),
-            seat('scrap-ring-bench-folded-left','33F178',0,[12,13]),
-            seat('scrap-ring-bench-folded-middle','33F177',0,[12,13]),
+            ...sections('slum-ring-bench-sagging',270,[12,12],'28F66','28F64','28F65'),
+            ...sections('slum-ring-bench-folded',0,[12,12],'28F68','28F67','28F69'),
+            seat('scrap-ring-bench-sagging-left','33F176',270,[12,12]),
+            seat('scrap-ring-bench-sagging-middle','33F174',270,[12,12]),
+            seat('scrap-ring-bench-folded-left','33F178',0,[12,12]),
+            seat('scrap-ring-bench-folded-middle','33F177',0,[12,12]),
         ]},
         {name:'Port seating island', placed:1139, copies:[
             ...sections('port-seating',0,[12,12],'08F66','08F64','08F62'),

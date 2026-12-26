@@ -1365,7 +1365,7 @@ sp<BattleExplosion> Battle::addExplosion(GameState &state, Vec3<int> position,
 	{
 		doodadType = {&state, "DOODAD_30_EXPLODING_PAYLOAD"};
 	}
-	placeDoodad(doodadType, position);
+	placeDoodad(doodadType, position)->explosionSpread = damageType->explosionDoodad.id;
 
 	// Sound
 	if (!damageType->explosionSounds.empty())

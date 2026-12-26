@@ -15,14 +15,16 @@ export default {
         model:'square-pad-stool',
         copies:[one('03F199',[13,14]),one('33F202',[13,14],{model:'square-pad-stool-dull'})],
     },{
-        // Recycling plants hold two toppled ones. The sprite of one is far larger.
+        // Recycling plants hold two toppled ones, which lie on the rim of the seat and two
+        // legs. The sprite of one is far larger. Both are drawn over the front of their tile.
         name:'Wooden round stool',
         placed:172,
+        over:5,
         model:'wooden-round-stool',
         copies:[
             one('04F56',[14.5,15.5],{yaw:27}),one('21F144',[10.5,11.5],{yaw:27}),
-            one('33F194',[16.75,11.25,3.92],{lean:[0,84],yaw:115}),
-            one('33F195',[8,17,4.57],{lean:[0,55],yaw:-25,model:'wooden-round-stool-large'}),
+            one('33F194',[18.5,14.5,3.68],{lean:[0,82.2],yaw:115}),
+            one('33F195',[13,19,5.06],{lean:[0,77.2],yaw:-16,model:'wooden-round-stool-large'}),
         ],
     },{
         name:'Low padded stool',

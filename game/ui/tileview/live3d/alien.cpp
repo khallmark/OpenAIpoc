@@ -198,9 +198,8 @@ std::vector<uint8_t> AlienCity::standing(const std::vector<int> &latest,
 	std::vector<uint8_t> out(2 * cells);
 	for (int i = 0; i < cells; i++)
 	{
-		// A damaged part keeps its old look until the city is built again.
-		out[i] = !built[i] ? 0 : latest[i] ? 1 : 2;
-		out[cells + i] = !untouched[i] ? 0 : latest[i] && intact(i, built) ? 1 : 2;
+		out[i] = !built[i] ? 0 : latest[i] == built[i] ? 1 : 2;
+		out[cells + i] = !untouched[i] ? 0 : intact(i, latest) && intact(i, built) ? 1 : 2;
 	}
 	return out;
 }

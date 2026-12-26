@@ -3,7 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {serve, launch, out} from '../audit/browser.mjs';
-import {danceBattle, finale} from './units.js';
+import {danceBattle, finale, fit, rowOf} from './units.js';
+import {arsenal} from './arsenal.js';
+import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
 
 test('humans and aliens trade six-second turns before a shared victory freeze', () => {
     assert.deepEqual(danceBattle(3, false), [['breakbeat', 3, 1]]);
@@ -28,6 +31,64 @@ test('the alien wings mirror the salute, hit one pose for four beats and loop to
     }
 });
 
+// The Debugger Cannon and the ForceWeb share one Equip Unit picture, and the
+// cannon comes first in the checklist.
+test('every item of the arsenal is drawn as its own model', () => {
+    const rows = JSON.parse(readFileSync(new URL('../models/checklist.json', import.meta.url))).filter(r => r.model);
+    assert.equal(rowOf(rows, arsenal.forceweb).model, 'forceweb');
+    assert.equal(rowOf(rows, arsenal.forceweb).hands, 2);
+    for (const [name, item] of Object.entries(arsenal)) {
+        const row = rowOf(rows, item), same = rows.filter(r => r.art===`item${item.icon}`);
+        assert.ok(row, `${name} has no model`);
+        assert.equal(row.art, `item${item.icon}`, `${name} is held as another picture than its model's`);
+        // A picture alone cannot tell two models apart.
+        if (new Set(same.map(r => r.model)).size > 1) assert.ok(item.key, `${name}: item${item.icon} is the picture of ${same.map(r => r.model).join(' and ')}; give it the game's key`);
+    }
+});
+
+/** stage.js, which is written for a page. Read its files from disk and skip the pictures. */
+async function openStage(t) {
+    const three = new URL('../characters/three.module.min.js', import.meta.url).href, web = fetch;
+    const hooks = registerHooks({resolve: (name, context, next) => next(name === 'three' ? three : name, context)});
+    const page = {self: globalThis, createImageBitmap: async () => ({}), fetch: async url => String(url).startsWith('blob:') ? web(url) : new Response(readFileSync(new URL(url)))};
+    const before = Object.keys(page).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
+    t.after(() => {
+        hooks.deregister();
+        for (const [name, own] of before) own ? Object.defineProperty(globalThis, name, own) : delete globalThis[name];
+    });
+    Object.assign(globalThis, page);
+    return import('../models/stage.js');
+}
+
+// A link made before a mount went inside its hull still names the engine there.
+test('a linked craft draws nothing in a mount inside its hull, and keeps the fire of its engine', async t => {
+    const {T, load, attach} = await openStage(t), library = new URL('../models/glb/', import.meta.url).href;
+    const read = id => load(id, library), drawn = node => { let n = 0; node.traverse(o => { n += o.isMesh ? 1 : 0; }); return n; };
+    const flames = root => { const all = []; root.traverse(o => { if (o.isMesh && /^flame/.test(o.name)) all.push(o); }); return all; };
+    for (const hull of ['valkyrie-interceptor', 'valkyrie-interceptor.damaged']) for (const engine of ['sd-special', 'sd-elite', 'sd-turbo', 'sd-standard']) {
+        const craft = await read(hull), slot = craft.info.hidden[0], bare = drawn(craft.root);
+        assert.equal(craft.info.slots[slot], 'engine', hull);
+        await fit(craft, new URLSearchParams({[slot]: engine}), read, attach);
+        craft.root.updateMatrixWorld(true);
+        assert.equal(drawn(craft.root.getObjectByName(slot)), 0, `${engine} is drawn in ${slot} of the ${hull}`);
+        const fire = flames(craft.root);
+        assert.equal(fire.length, 1, `${hull} with ${engine}: one fire`);
+        assert.equal(drawn(craft.root), bare+1, `${hull} with ${engine}: only the fire is added`);
+        // It starts at the hull's exhaust point and is the engine's widest.
+        const box = fire[0].geometry.boundingBox ?? (fire[0].geometry.computeBoundingBox(), fire[0].geometry.boundingBox);
+        const mouth = fire[0].localToWorld(new T.Vector3(0, 0, box.max.z)), out = craft.root.getObjectByName('exhaust').getWorldPosition(new T.Vector3());
+        assert.ok(mouth.distanceTo(out) < 1e-4, `${hull} with ${engine}: the fire starts ${mouth.distanceTo(out).toFixed(2)} from the exhaust`);
+        const widest = Math.max(...flames((await read(engine)).root).map(f => (f.geometry.computeBoundingBox(), f.geometry.boundingBox.max.x)));
+        assert.equal(box.max.x, widest, `${hull} with ${engine}`);
+    }
+    // A mount in the open still shows what it holds, with all its fires.
+    const hawk = await read('hawk-air-warrior');
+    await fit(hawk, new URLSearchParams({slot_03: 'sd-special', slot_00: 'bolter-4000'}), read, attach);
+    assert.ok(drawn(hawk.root.getObjectByName('slot_03')) > 4);
+    assert.ok(drawn(hawk.root.getObjectByName('slot_00')) > 0);
+    assert.equal(flames(hawk.root).length, 4);
+});
+
 // Runs in Chromium with the real files. `gate` decides what a GLB's request gets.
 async function scenario() {
     document.head.append(Object.assign(document.createElement('script'), {type:'importmap', textContent:'{"imports":{"three":"/characters/three.module.min.js"}}'}));
@@ -49,7 +110,7 @@ async function scenario() {
         const shot = groundShot(map, null, alien, weapon, [12,12,2], [104,12,11], [9,0,9]), boxes = [];
         const {units: people} = shot.frame(shot.impact/2);
         calls = 0;
-        units.fight({units: people, items: []}, {rig: rigs.interior, hazy: false, front: 0, angle: [.7,.7,.5,.866], scale: [.01,.01], pan: [0,0], center: [60,12,10], spots: []}, boxes);
+        units.fight({units: people, items: []}, {rig: rigs.interior, haze: 0, front: 0, angle: [.7,.7,.5,.866], scale: [.01,.01], pan: [0,0], center: [60,12,10], spots: []}, boxes);
         return [people.length, calls, boxes.length];
     }
     const loaded = (test, ms = 60000) => new Promise((done, fail) => {
@@ -91,13 +152,15 @@ async function scenario() {
     // actual muzzle to the shot and flash, including pitch and recoil on seek.
     const {T, load, indexBarrel} = await import('/models/stage.js');
     const {arsenal, alienItems} = await import('/ground/arsenal.js');
+    const {rowOf} = await import('/ground/units.js');
     const rows = await (await fetch('/models/checklist.json')).json();
     const program = gl.getParameter(gl.CURRENT_PROGRAM), place = gl.getUniformLocation(program, 'place');
     result.distances = {};
     for (const [id,item] of Object.entries(arsenal)) {
         if (item.throw || item.work || item.kind==='slash') continue;
         await loaded(() => units.equip(id,item));
-        const model = rows.find(r=>r.art===`item${item.icon}`).model;
+        // Two weapons can share a picture, so look it up as the viewer does.
+        const {model} = rowOf(rows, item);
         const gun = await load(model,'/models/glb/');
         const socket = gun.root.getObjectByName('muzzle');
         if (!socket) throw Error(`Missing muzzle on ${model}`);
@@ -114,7 +177,7 @@ async function scenario() {
             const shot = groundShot(map,null,alien,id,[12,12,2],[104,17,18],units.muzzles);
             for (const r of shot.rounds.reverse()) for (const age of [.035,0]) {
                 const frame = shot.frame(r.fire+age);
-                units.fight(frame,{rig:rigs.interior, hazy:false, front:0, angle:[.7,.7,.5,.866], scale:[.01,.01], pan:[0,0], center:[60,12,10], spots:[]});
+                units.fight(frame,{rig:rigs.interior, haze:0, front:0, angle:[.7,.7,.5,.866], scale:[.01,.01], pan:[0,0], center:[60,12,10], spots:[]});
                 const actual = tip.clone().applyMatrix4(new T.Matrix4().fromArray(gl.getUniform(program,place)));
                 // Older rounds can still be in flight. Check the new round itself, not its glow.
                 const points = age ? frame.sprites.filter(s=>s.shape==='star').map(s=>s.at) :

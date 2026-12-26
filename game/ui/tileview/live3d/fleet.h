@@ -39,7 +39,7 @@ class Fleet
 	            float *tip) const;
 	// The camera is the city's. Without a light, use the viewer's fixed one.
 	bool draw(OASceneFrame &frame, const CityCamera &camera, const CityLight *light,
-	          const Ground &ground, const Fire &fire);
+	          const Ground &ground, const Fire &fire, const std::vector<int> &replacements);
 	bool empty() const { return models.empty(); }
 	void drawCurtain(const OASceneFrame &frame, const CityCamera &camera,
 	                 const std::vector<City3D::Instance> &walls, const std::vector<int> &built);

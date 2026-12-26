@@ -82,6 +82,7 @@ class TileView : public Stage, public TileTransform
 	// centerPos is the one position both views share. Changed only while drawing, so a
 	// click always uses the projection on the screen.
 	bool scene3d = false;
+	Vec2<int> orbitKeys{};
 	CityCamera orbit{45, 30, {0, 0, 0}, CLASSIC_SCALE};
 	// The size of a tile in that projection. A battle has taller floors than its voxels say.
 	Vec3<double> sceneTile;

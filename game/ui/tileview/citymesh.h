@@ -27,6 +27,8 @@ class CityCamera
 	double fitScale(Vec2<int> viewport) const;
 	// How far toward the viewer a point lies from the center, as the renderer orders it.
 	double depth(Vec3<double> point) const;
+	// Sort effects above their craft without moving the picture.
+	double effectDepth(Vec3<double> point) const;
 	// The offset that changes depth by one and stays on the same screen position.
 	Vec3<double> toward() const;
 	void fit(Vec2<int> viewport);

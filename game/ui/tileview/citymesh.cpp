@@ -149,6 +149,14 @@ double CityCamera::depth(Vec3<double> point) const
 	return (d.x * p.a + d.y * p.b) * p.c + d.z * p.t;
 }
 
+double CityCamera::effectDepth(Vec3<double> point) const
+{
+	// Keep Classic's 3.5-level lift, but at low pitch give it a minimum in camera depth.
+	// A falling craft's blast can be 0.3 tile away on each axis. Even at the worst angle
+	// that costs at most sqrt(2 * 9.6^2 * 2/3 + 4.8^2) < 13 depth units.
+	return depth(point) + std::max(13.0, 56 * std::sin(pitch * radians));
+}
+
 Vec3<double> CityCamera::toward() const
 {
 	const Projection p(yaw, pitch);

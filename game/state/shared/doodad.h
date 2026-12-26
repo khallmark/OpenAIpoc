@@ -3,6 +3,7 @@
 #include "game/state/stateobject.h"
 #include "library/sp.h"
 #include "library/vec.h"
+#include <optional>
 
 namespace OpenApoc
 {
@@ -46,6 +47,10 @@ class Doodad : public std::enable_shared_from_this<Doodad>
 	sp<Image> sprite;
 	// Or a DoodadType containing an animation
 	StateRef<DoodadType> type;
+
+	// Only the initial picture of a battle explosion has a spread (possibly an empty ID).
+	// Presentation only. After loading, the renderer uses the saved picture's own type.
+	std::optional<UString> explosionSpread;
 };
 
 } // namespace OpenApoc

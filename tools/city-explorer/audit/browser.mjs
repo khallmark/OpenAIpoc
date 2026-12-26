@@ -18,6 +18,15 @@ export async function settle(tasks) {
     if (failed) throw failed.reason;
 }
 
+/** How the ground is drawn: enhanced with the library models, plain without. */
+export function lookOf(name='enhanced') {
+    if (!['enhanced', 'plain'].includes(name)) throw Error(`Unknown look: ${name}. Use enhanced or plain.`);
+    return name;
+}
+/** The look of the captures in a folder. Those from before there was a choice have
+ *  no note of it, and are plain. */
+export const lookIn = folder => existsSync(join(folder, 'look.json')) ? JSON.parse(readFileSync(join(folder, 'look.json'))) : 'plain';
+
 export function chromium() {
     if (process.env.CHROMIUM) return process.env.CHROMIUM;
     const cache = join(homedir(), 'Library/Caches/ms-playwright');

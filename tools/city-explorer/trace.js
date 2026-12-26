@@ -141,7 +141,7 @@ export function mapLamps(vertices, {size,instances,batches}, lamps) {
 /** The Ground map as textures. */
 export function createTracer(gl) {
     const textures=[0,1,2].map(()=>gl.createTexture());
-    let scene, map, placement, lit, lampMap, corners, paint, coat, coats, version=0;
+    let scene, map, placement, cellsNow, lit, lampMap, corners, paint, coat, coats, version=0;
     function upload(texture,data) {
         const height=Math.max(1,Math.ceil(data.length/4/WIDTH)), padded=new Float32Array(WIDTH*height*4);
         padded.set(data);
@@ -192,18 +192,21 @@ export function createTracer(gl) {
         /** The lamps of this map, again after damage changes the list. */
         lamps(lamps) {
             lampMap??=gl.createTexture();
-            if (lit!==lamps) { lit=lamps; upload(lampMap,mapLamps(corners,map,lamps)); }
+            if (lit!==lamps) { lit=lamps; upload(lampMap,mapLamps(corners,{...map,instances:cellsNow},lamps)); }
             return lampMap;
         },
         load(vertices,next,pictures) {
             if (coat!==pictures) { coat=pictures; gl.deleteTexture(coats ?? null); coats=null; }
             if (corners!==vertices) { corners=vertices; gl.deleteTexture(paint ?? null); paint=null; }
             map=next;
-            scene=placement=null;
+            cellsNow=map.instances;
+            scene=placement=lit=null;
         },
         // Only the placements change when a shot destroys a wall.
         place(cells, behind) {
             version++;
+            cellsNow=cells;
+            lit=null;
             placement={cells,behind};
         }
     };

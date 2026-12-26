@@ -267,7 +267,10 @@ double featureTop(const GroundMesh &map, int slot)
 	auto batch = std::find_if(map.batches.begin(), map.batches.end(), [&](const auto &b)
 	                          { return b.offset / 8 + b.copies > size_t(slot); });
 	double top = -std::numeric_limits<double>::infinity();
-	if (batch == map.batches.end() || batch->effect == "joined" || batch->effect == "shaft")
+	// A picture has no collision shape in the game's data, and people fall through the light of a
+	// lift.
+	if (batch == map.batches.end() || batch->effect == "joined" || batch->effect == "shaft" ||
+	    batch->effect == "field" || batch->effect == "picture")
 		return top;
 	for (int i = batch->start; i < batch->start + batch->count; i += 3)
 	{

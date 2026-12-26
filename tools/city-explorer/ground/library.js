@@ -11,8 +11,9 @@ const WIDTH={SCALAR:1,VEC2:2,VEC3:3,VEC4:4};
 const SURFACES={plate:'steel',trim:'chrome',dark:'plastic',paint:'paint',suit:'fabric',grip:'plastic',visor:'glass',glass:'glass',
     glow:'glaze',skin:'matte',hide:'leather',vein:'leather',gill:'glaze',claw:'plastic'};
 
-// What a glow material draws, by the start of its name, such as `screen-sky`.
-const MOTIONS={screen:'screen',blink:'lamp'};
+// What a glow material draws, by the start of its name, such as `screen-sky`. A
+// `haze` is the lit air before a lamp, a beam, which the native battles leave out.
+const MOTIONS={screen:'screen',blink:'lamp',haze:'beam'};
 
 const cross=([a,b,c],[d,e,f])=>[b*f-c*e,c*d-a*f,a*e-b*d];
 function matrix({matrix:m,rotation:[x,y,z,w]=[0,0,0,1],scale:s=[1,1,1],translation:t=[0,0,0]}) {
@@ -41,7 +42,14 @@ export function readModel(buffer, spins=true) {
             const most=2**(8*Type.BYTES_PER_ELEMENT-(Type===Int8Array))-1;
             return i=>Array.from(new Type(buffer.slice(at+i*step,at+i*step+n*Type.BYTES_PER_ELEMENT)),v=>v/most);
         }
-        return i=>new Type(buffer.slice(at+i*step,at+i*step+n*Type.BYTES_PER_ELEMENT));
+        const bytes=Type.BYTES_PER_ELEMENT;
+        if (at%bytes===0 && step%bytes===0) {
+            const values=new Type(buffer,at,count ? (count-1)*step/bytes+n : 0), stride=step/bytes;
+            return n===1 ? i=>values[i*stride] : i=>values.subarray(i*stride,i*stride+n);
+        }
+        // Unaligned components cannot be addressed by a typed array.
+        const get=head['get'+Type.name.slice(0,-5)].bind(head);
+        return n===1 ? i=>get(at+i*step,true) : i=>Array.from({length:n},(_,k)=>get(at+i*step+k*bytes,true));
     }
     const faces=[], levels=(doc.scenes[doc.scene ?? 0].extras?.openapoc?.levels?.errors ?? []).map(error=>({error,faces:[]}));
     const materials=doc.materials.map(({name,emissiveFactor=[0,0,0],extensions,pbrMetallicRoughness:p={}})=>{
@@ -62,7 +70,7 @@ export function readModel(buffer, spins=true) {
                 at:turn(move(m,at(i),1)),normal:turn(move(m,normal(i),0)),uv:uv ? [...uv(i)] : [0,0]}));
             const add=(to,index)=>{
                 const spot=read(index);
-                for (let i=0;i<doc.accessors[index].count;i+=3) to.push({material,...spin,corners:[0,1,2].map(k=>corners[spot(i+k)[0]])});
+                for (let i=0;i<doc.accessors[index].count;i+=3) to.push({material,...spin,corners:[0,1,2].map(k=>corners[spot(i+k)])});
             };
             add(faces,indices);
             const steps=node.extensions?.MSFT_lod?.ids;

@@ -26,6 +26,8 @@ constexpr float RISE = 1.633f;
 constexpr const char *ARMOUR[] = {"body", "helmet", "left_arm", "right_arm", "legs"};
 constexpr float CONTACT_SHADOW = 6; // a sprite shape of ground/effects.js
 constexpr float VEILED = .22f;
+// Skin may press this far into the floor, as DEEP in models/stage.js.
+constexpr float DEEP = .2f;
 // The game stands units 1.5 texels above a tile's base; the drawn floors are 2 thick.
 constexpr float FLOOR = .5f;
 const char *const dance = std::getenv("LIVE3D_DANCE");
@@ -86,17 +88,6 @@ glm::quat swing(glm::vec3 from, glm::vec3 to)
 	return glm::normalize(glm::quat(1 + glm::dot(from, to), glm::cross(from, to)));
 }
 } // namespace
-
-void addSprite(std::vector<float> &to, const GroundCamera &camera,
-               const std::array<float, 11> &sprite)
-{
-	// How far the walls that face the camera are, then how far they and the ceiling run.
-	constexpr float FAR = 1e6f;
-	to.insert(to.end(), sprite.begin(), sprite.end());
-	to.insert(to.end(),
-	          {std::cos(camera.yaw) > 0 ? FAR : -FAR, std::sin(camera.yaw) > 0 ? FAR : -FAR, FAR,
-	           -FAR, FAR, -FAR, FAR, -FAR, FAR, -FAR, FAR});
-}
 
 People::People(const std::string &pack) : file(pack, std::ios::binary)
 {
@@ -202,6 +193,7 @@ People::People(const std::string &pack) : file(pack, std::ios::binary)
 			if (own == model.clips.end())
 				continue;
 			const auto &turns = own->second.tracks;
+			model.turns[name].tracks = turns;
 			auto &all = clip.tracks;
 			all.erase(std::remove_if(all.begin(), all.end(),
 			                         [&](const Track &t)
@@ -229,6 +221,7 @@ People::People(const std::string &pack) : file(pack, std::ios::binary)
 	for (auto &[id, model] : models)
 	{
 		keep(model.clips);
+		keep(model.turns);
 		for (auto &skin : model.skins)
 			skin.inverse = numbers(skin.inverse, skin.joints.size() * 16);
 	}
@@ -283,6 +276,12 @@ const People::Clip *People::clip(const Model &model, const std::string &name) co
 	return common == shared.end() ? nullptr : &common->second;
 }
 
+static bool validIndices(const std::vector<uint32_t> &indices, int vertexCount)
+{
+	return std::all_of(indices.begin(), indices.end(),
+	                   [vertexCount](uint32_t i) { return i < uint32_t(vertexCount); });
+}
+
 bool People::load(Model &model)
 {
 	if (model.mesh || model.broken)
@@ -298,9 +297,7 @@ bool People::load(Model &model)
 		return bool(file);
 	};
 	if (!read(model.vertices, vertices) || !read(model.indices, indices) ||
-	    !read(model.pictures, pictures) ||
-	    std::any_of(indices.begin(), indices.end(),
-	                [&](uint32_t i) { return i >= uint32_t(model.vertexCount); }))
+	    !read(model.pictures, pictures) || !validIndices(indices, model.vertexCount))
 	{
 		std::cerr << "Live 3D: unusable battle model " << model.id << '\n';
 		model.broken = true;
@@ -365,7 +362,8 @@ bool People::prepare()
 }
 
 People::Pose People::pose(const Model &model, const std::vector<Step> &steps, float lean,
-                          const glm::vec3 *support, const Under &under, float stiff) const
+                          const glm::vec3 *support, const Under &under, float stiff,
+                          const Model *sleeve, const std::vector<Edge> *edges) const
 {
 	struct Mix
 	{
@@ -374,42 +372,81 @@ People::Pose People::pose(const Model &model, const std::vector<Step> &steps, fl
 		std::array<float, 3> weight{};
 	};
 	std::unordered_map<int, Mix> mixes;
+	glm::quat tubeTurn{1, 0, 0, 0};
+	bool swinging = false;
 	for (const auto &step : steps)
 	{
 		auto *source = clip(model, step.clip);
 		if (!source || step.weight <= 0)
 			continue;
-		const float end = std::max(source->duration, 1e-4f);
-		const float time = step.share ? step.time * end * .9999f : std::fmod(step.time, end);
-		for (const auto &track : source->tracks)
+		// The egg's held pose turns only the root of the tube. Keep the breathing
+		// or recoil underneath it, removing the bind rotation from the held pose below.
+		if (step.clip.compare(0, 6, "swing_") == 0)
 		{
-			const float *times = &floats[track.times], *values = &floats[track.values];
-			int i = int(std::upper_bound(times, times + track.count, time) - times) - 1;
-			i = std::max(0, i);
-			const int j = std::min(i + 1, track.count - 1);
-			const float span = times[j] - times[i];
-			const float k =
-			    track.step || span <= 0 ? 0 : std::clamp((time - times[i]) / span, 0.f, 1.f);
-			auto &mix = mixes[track.name];
-			mix.weight[track.path] += step.weight;
-			if (track.path == 1)
-			{
-				auto read = [&](int n)
+			for (const auto &track : source->tracks)
+				if (track.path == 1 && names.at(track.name) == "tube_1")
 				{
-					return glm::quat(values[n * 4 + 3], values[n * 4], values[n * 4 + 1],
-					                 values[n * 4 + 2]);
-				};
-				auto turn = glm::slerp(read(i), read(j), k);
-				if (glm::dot(turn, mix.turn) < 0)
-					turn = -turn;
-				mix.turn = mix.turn + turn * step.weight;
-			}
-			else
-			{
-				auto read = [&](int n) { return glm::make_vec3(values + n * 3); };
-				(track.path ? mix.size : mix.at) += glm::mix(read(i), read(j), k) * step.weight;
-			}
+					const auto *q = &floats[track.values];
+					tubeTurn = glm::quat(q[3], q[0], q[1], q[2]);
+					swinging = true;
+					break;
+				}
+			continue;
 		}
+		const float end = std::max(source->duration, 1e-4f);
+		const float time = step.clip == "down" && step.share ? end
+		                   : step.share                      ? step.time * end * .9999f
+		                                                     : std::fmod(step.time, end);
+		// Armour on the left arm may bring turns of that arm for this clip, which go before
+		// those of the body. The Disruptor's keep its fin out of the floor.
+		static const std::vector<Track> none;
+		const auto *own = &none;
+		if (sleeve)
+			if (auto found = sleeve->turns.find(step.clip); found != sleeve->turns.end())
+				own = &found->second.tracks;
+		auto ofArm = [&](const Track &track)
+		{
+			const auto &bone = names.at(track.name);
+			return bone == "upperarm_l" || bone == "forearm_l" || bone == "hand_l";
+		};
+		auto replaced = [&](const Track &track)
+		{
+			return std::any_of(
+			    own->begin(), own->end(), [&](const Track &o)
+			    { return ofArm(o) && o.name == track.name && o.path == track.path; });
+		};
+		for (int from = 0; from < 2; from++)
+			for (const auto &track : from ? *own : source->tracks)
+			{
+				if (from ? !ofArm(track) : replaced(track))
+					continue;
+				const float *times = &floats[track.times], *values = &floats[track.values];
+				int i = int(std::upper_bound(times, times + track.count, time) - times) - 1;
+				i = std::max(0, i);
+				const int j = std::min(i + 1, track.count - 1);
+				const float span = times[j] - times[i];
+				const float k =
+				    track.step || span <= 0 ? 0 : std::clamp((time - times[i]) / span, 0.f, 1.f);
+				auto &mix = mixes[track.name];
+				mix.weight[track.path] += step.weight;
+				if (track.path == 1)
+				{
+					auto read = [&](int n)
+					{
+						return glm::quat(values[n * 4 + 3], values[n * 4], values[n * 4 + 1],
+						                 values[n * 4 + 2]);
+					};
+					auto turn = glm::slerp(read(i), read(j), k);
+					if (glm::dot(turn, mix.turn) < 0)
+						turn = -turn;
+					mix.turn = mix.turn + turn * step.weight;
+				}
+				else
+				{
+					auto read = [&](int n) { return glm::make_vec3(values + n * 3); };
+					(track.path ? mix.size : mix.at) += glm::mix(read(i), read(j), k) * step.weight;
+				}
+			}
 	}
 	Pose world(model.nodes.size());
 	std::vector<glm::mat4> local(model.nodes.size());
@@ -438,6 +475,8 @@ People::Pose People::pose(const Model &model, const std::vector<Step> &steps, fl
 			if (mix.weight[2] > 0)
 				size = mix.size / mix.weight[2];
 		}
+		if (swinging && names.at(node.name) == "tube_1")
+			turn = tubeTurn * glm::inverse(node.turn) * turn;
 		local[i] = matrix(at, turn, size);
 	}
 	settle(0);
@@ -461,7 +500,8 @@ People::Pose People::pose(const Model &model, const std::vector<Step> &steps, fl
 		twist(spine, glm::angleAxis(-lean, glm::vec3(1, 0, 0)));
 	auto spot = [&](int i) { return glm::vec3(world[i][3]); };
 	// Bend a limb so that its end reaches the goal and keeps its own direction.
-	auto bend = [&](int upper, int fore, int hand, glm::vec3 goal)
+	auto bend =
+	    [&](int upper, int fore, int hand, glm::vec3 goal, const std::vector<Edge> *edges = nullptr)
 	{
 		const auto facing = glm::quat_cast(glm::mat3(world[hand]));
 		const auto s = spot(upper), e = spot(fore), h = spot(hand);
@@ -481,6 +521,51 @@ People::Pose People::pose(const Model &model, const std::vector<Step> &steps, fl
 		twist(upper, swing(glm::normalize(e - s), glm::normalize(elbow - s)));
 		twist(fore, swing(glm::normalize(spot(hand) - spot(fore)),
 		                  glm::normalize(s + dir * d - spot(fore))));
+		// Turn the arm about the line from shoulder to hand, no further than it takes to bring
+		// its hard edges out of the floor, as steady() in models/stage.js. Each is out within
+		// `rest` of the angle `top`, where it is highest.
+		struct Limit
+		{
+			double top, rest;
+		};
+		std::vector<Limit> limits;
+		const double floor = -DEEP - s.y;
+		for (const auto &edge : edges ? *edges : std::vector<Edge>())
+		{
+			const auto from =
+			    glm::vec3(world[edge.joint ? fore : upper] * glm::vec4(edge.at, 1)) - s;
+			const auto side = from - dir * glm::dot(from, dir);
+			const double turned = glm::cross(dir, side).y, reach = std::hypot(side.y, turned);
+			if (reach > 1e-6)
+				limits.push_back(
+				    {std::atan2(turned, double(side.y)),
+				     std::acos(std::clamp((floor - from.y + side.y) / reach, -1., 1.))});
+		}
+		auto clear = [&](double turn)
+		{
+			return std::all_of(limits.begin(), limits.end(), [&](const Limit &l)
+			                   { return std::cos(turn - l.top) > std::cos(l.rest) - 1e-6; });
+		};
+		if (!clear(0))
+		{
+			// Outwards if that is under 50 degrees: the shortest way can change sides within a
+			// clip, and the elbow would jump.
+			std::vector<double> turns;
+			for (const auto &l : limits)
+				for (double a : {l.top - l.rest, l.top + l.rest})
+					if (a = std::atan2(std::sin(a), std::cos(a)); clear(a))
+						turns.push_back(a);
+			std::stable_sort(turns.begin(), turns.end(),
+			                 [](double a, double b) { return std::fabs(a) < std::fabs(b); });
+			double turn = turns.empty() ? 0 : turns[0];
+			for (double a : turns)
+				if (a > 0 && a < glm::radians(50.))
+				{
+					turn = a;
+					break;
+				}
+			twist(upper, glm::angleAxis(float(turn), dir));
+		}
 		twist(hand, facing * glm::inverse(glm::quat_cast(glm::mat3(world[hand]))));
 	};
 	const int upper = has("upperarm_l"), fore = has("forearm_l"), hand = has("hand_l"),
@@ -488,7 +573,7 @@ People::Pose People::pose(const Model &model, const std::vector<Step> &steps, fl
 	if (support && upper >= 0 && fore >= 0 && hand >= 0 && grip >= 0 && right >= 0)
 		// Bring the left hand to the weapon, as steady() in models/stage.js.
 		bend(upper, fore, hand,
-		     glm::vec3(world[right] * glm::vec4(*support, 1)) - spot(grip) + spot(hand));
+		     glm::vec3(world[right] * glm::vec4(*support, 1)) - spot(grip) + spot(hand), edges);
 	if (!under)
 		return world;
 	// Every foot rests on what lies below it and the hips follow the lower one. A unit that
@@ -533,17 +618,21 @@ std::vector<People::Step> People::steps(const OABattleUnit &u, const Model &mode
 	if (u.body != u.nextBody)
 	{
 		if (u.nextBody == OA_DOWNED || u.nextBody == OA_DEAD)
-			return first({u.nextBody == OA_DEAD ? "die" : "fall",
-			              u.body == OA_KNEELING ? "fall_kneel"
-			              : u.body == OA_PRONE  ? "fall_prone"
-			              : u.body == OA_FLYING ? "fall_fly"
-			                                    : "fall",
-			              "fall", "dead"},
-			             done, true);
+		{
+			// The plain fall starts on its feet, so the fall from the unit's own stance goes
+			// before it. Only a death of its own goes before that.
+			const std::string fall = u.body == OA_KNEELING ? "fall_kneel"
+			                         : u.body == OA_PRONE  ? "fall_prone"
+			                         : u.body == OA_FLYING ? "fall_fly"
+			                                               : "fall";
+			return first({u.nextBody == OA_DEAD ? "die" : fall, fall, "fall", "dead"}, done, true);
+		}
 		if (u.body == OA_DOWNED)
 			return first({"get_up", "rise", "idle"}, done, true);
 		if (u.nextBody == OA_THROWING)
 			return first({"throw"}, done * .5f, true);
+		if (u.body == OA_THROWING && u.nextBody == OA_STANDING && clip(model, "hatch"))
+			return first({"hatch"}, done, true);
 		if (u.body == OA_THROWING)
 			return first({"throw"}, .5f + done * .5f, true);
 		auto word = [](int body)
@@ -551,6 +640,10 @@ std::vector<People::Step> People::steps(const OABattleUnit &u, const Model &mode
 			return body == OA_KNEELING ? "kneel" : body == OA_PRONE ? "prone" : "stand";
 		};
 		const std::string from = word(u.body), to = word(u.nextBody);
+		if (from == "kneel" && to == "prone" && clip(model, "stretch"))
+			return first({"stretch"}, done, true);
+		if (from == "prone" && to == "kneel" && clip(model, "gather"))
+			return first({"gather"}, done, true);
 		const auto change = from + "_to_" + to;
 		if (clip(model, change))
 			return first({change + held, change}, done, true);
@@ -565,10 +658,16 @@ std::vector<People::Step> People::steps(const OABattleUnit &u, const Model &mode
 		case OA_DEAD:
 			return first({"dead", "downed"}, 0);
 		case OA_DOWNED:
-			return first({"downed", "down", "dead"}, idle);
+			if (!clip(model, "downed") && clip(model, "down"))
+				return first({"down"}, 1, true);
+			return first({"downed", "dead"}, idle);
 		case OA_THROWING:
+			if (clip(model, "hatch"))
+				return first({"hatch"}, 0, true);
 			return first({"throw"}, .5f, true);
 		case OA_JUMPING:
+			if (u.gait == OA_BRAINSUCK && clip(model, "suck"))
+				return first({"suck"}, idle);
 			return first({"jump_air", "jump", "leap"}, idle);
 	}
 	const std::string way = u.nextBody == OA_KNEELING ? "_kneel"
@@ -583,12 +682,19 @@ std::vector<People::Step> People::steps(const OABattleUnit &u, const Model &mode
 		else if (u.nextBody == OA_PRONE)
 			rest = first({"crawl" + held, "crawl", "walk"}, u.stride, true);
 		else if (u.nextBody == OA_FLYING)
-			rest = first({"fly_forward", "walk", "fly"}, idle);
+			rest = first({u.gait == OA_BACKWARD       ? "fly_back"
+			              : u.gait == OA_STRAFE       ? "fly_left"
+			              : u.gait == OA_STRAFE_RIGHT ? "fly_right"
+			                                          : "fly_forward",
+			              "fly_forward", "walk", "fly"},
+			             idle);
 		else if (u.gait == OA_RUN)
 			rest = first({"run" + held, "run", "walk" + held, "walk"}, u.stride, true);
-		else if (u.gait == OA_STRAFE)
-			rest =
-			    first({"strafe_left" + held, "strafe_left", "walk" + held, "walk"}, u.stride, true);
+		else if (u.gait == OA_STRAFE || u.gait == OA_STRAFE_RIGHT)
+		{
+			const std::string strafe = u.gait == OA_STRAFE ? "strafe_left" : "strafe_right";
+			rest = first({strafe + held, strafe, "walk" + held, "walk"}, u.stride, true);
+		}
 		else if (u.gait == OA_BACKWARD)
 			rest = first({"walk_back" + held, "walk_back", "walk"}, u.stride, true);
 		else
@@ -599,16 +705,39 @@ std::vector<People::Step> People::steps(const OABattleUnit &u, const Model &mode
 		       : u.nextBody == OA_PRONE  ? first({"prone" + held, "prone"}, idle)
 		       : u.nextBody == OA_FLYING ? first({"fly" + held, "fly", "idle"}, idle)
 		                                 : first({"idle" + held, "idle"}, idle);
+	// Classic has five pictures to aim up and down: level within 10 degrees of it, one step to
+	// 20 degrees and two beyond, measured in tiles. A model with clips for the steps takes
+	// them. Every other one leans from its spine, in pose(). Straight up is a quarter turn,
+	// which as a float is a little more than one: its cosine must not turn negative.
+	const double rise = std::sin(double(u.aim)) / OA_AIM_RISE;
+	const int step =
+	    std::clamp(int(std::atan2(rise, std::max(std::cos(double(u.aim)), 0.)) * 18 / M_PI), -2, 2);
+	const std::string tilt = step > 0   ? "_up" + std::to_string(step)
+	                         : step < 0 ? "_down" + std::to_string(-step)
+	                                    : "";
 	// Aiming takes the legs along as well, so keep walking units on their feet.
 	const bool moving = u.gait != OA_STILL;
 	auto armed = [&](const std::string &verb, float time, bool share)
 	{
+		if (!tilt.empty() && clip(model, verb + tilt))
+			return first({verb + tilt}, time, share);
 		if (moving && way.empty())
 			return first({verb + "_moving" + free, verb + "_moving", verb + free, verb}, time,
 			             share);
 		return first({verb + way + free, verb + way, verb + free, verb}, time, share);
 	};
-	if (u.nextHand == OA_FIRING || (u.hand == OA_FIRING && u.nextHand == OA_FIRING))
+	if (clip(model, "swing_0"))
+	{
+		auto motion = u.nextHand == OA_FIRING ? first({"fire"}, u.handDone, true) : rest;
+		const int direction = (int(std::round(u.facing * 4 / M_PI)) + 8) % 8;
+		motion.push_back({"swing_" + std::to_string(direction), 0, 1});
+		return motion;
+	}
+	if (u.nextHand == OA_FIRING && clip(model, "bite"))
+		return first({"bite"}, u.handDone, true);
+	if (u.nextHand == OA_FIRING && u.nextBody == OA_PRONE && clip(model, "spit"))
+		return first({"spit"}, u.handDone, true);
+	if (u.nextHand == OA_FIRING)
 		return clip(model, "fire") ? armed("fire", u.handDone, true) : rest;
 	if (!clip(model, "aim"))
 		return rest;
@@ -623,6 +752,12 @@ std::vector<People::Step> People::steps(const OABattleUnit &u, const Model &mode
 	up[0].weight = raised;
 	rest.push_back(up[0]);
 	return rest;
+}
+
+float People::Model::yaw(float facing) const
+{
+	// Swing zero points halfway between +X and -Z. Align it with map north.
+	return clips.count("swing_0") ? float(M_PI / 4) : facing - float(M_PI_2);
 }
 
 People::Outfit People::outfit(const OABattleUnit &u)
@@ -654,6 +789,125 @@ glm::mat4 People::placed(const Model &model, int node, const Pose &pose, const M
 	return rest;
 }
 
+bool People::shape(const Model &model, std::vector<float> &vertices, std::vector<uint32_t> &indices)
+{
+	vertices.resize(size_t(model.vertexCount) * 16);
+	indices.resize(model.indexCount);
+	file.clear();
+	file.seekg(base + model.vertices);
+	file.read(reinterpret_cast<char *>(vertices.data()), vertices.size() * 4);
+	file.seekg(base + model.indices);
+	file.read(reinterpret_cast<char *>(indices.data()), indices.size() * 4);
+	// A damaged model has no corners. load() refuses it, and its unit stays a sprite.
+	return file && validIndices(indices, model.vertexCount);
+}
+
+// As edges() in models/stage.js: the Disruptor's fin and the rim of Marsec's upper arm.
+const std::vector<People::Edge> &People::edges(const Model &arm)
+{
+	auto [found, fresh] = hard.emplace(arm.id, std::vector<Edge>());
+	auto &made = found->second;
+	if (!fresh)
+		return made;
+	auto bone = [&](const char *name)
+	{
+		for (size_t i = 0; i < arm.nodes.size(); i++)
+			if (names.at(arm.nodes[i].name) == name)
+				return int(i);
+		return -1;
+	};
+	const int upper = bone("upperarm_l"), fore = bone("forearm_l"), hand = bone("hand_l");
+	std::vector<float> vertices;
+	std::vector<uint32_t> indices;
+	if (upper < 0 || fore < 0 || hand < 0 || !shape(arm, vertices, indices))
+		return made;
+	// Past the elbow is beyond the end of the upper arm, or behind the start of the forearm.
+	const auto toElbow = arm.nodes[fore].at, toHand = arm.nodes[hand].at;
+	const glm::vec3 along[]{glm::normalize(toElbow), -glm::normalize(toHand)};
+	const float end[]{glm::length(toElbow), 0};
+	std::vector<bool> seen(arm.vertexCount);
+	for (const auto &part : arm.parts)
+	{
+		if (part.level || part.skin < 0 || part.name != ARMOUR[2])
+			continue;
+		const auto &skin = arm.skins.at(part.skin);
+		for (int i = part.first; i < part.first + part.count; i++)
+		{
+			const auto index = indices.at(i);
+			const float *v = &vertices.at(size_t(index) * 16);
+			if (seen[index] || v[12] < .99f || v[8] < 0 || size_t(v[8]) >= skin.joints.size())
+				continue;
+			seen[index] = true;
+			const int joint = skin.joints[size_t(v[8])] == upper  ? 0
+			                  : skin.joints[size_t(v[8])] == fore ? 1
+			                                                      : -1;
+			if (joint < 0)
+				continue;
+			const glm::vec3 p(glm::make_mat4(&floats[skin.inverse + size_t(v[8]) * 16]) *
+			                  glm::vec4(v[0], v[1], v[2], 1));
+			if (glm::dot(p, along[joint]) - end[joint] > .6f)
+				made.push_back({joint, p});
+		}
+	}
+	return made;
+}
+
+void People::corners(const Model &model, const Pose &pose, const char *only, const Model *wearer,
+                     const std::function<void(const glm::vec3 &)> &visit)
+{
+	std::vector<float> vertices;
+	std::vector<uint32_t> indices;
+	if (!shape(model, vertices, indices))
+		return;
+	for (const auto &part : model.parts)
+	{
+		if (part.level || (only && part.name != only))
+			continue;
+		std::vector<glm::mat4> bones;
+		if (part.skin < 0)
+			bones.push_back(placed(model, part.node, pose, wearer));
+		else
+		{
+			const auto &skin = model.skins.at(part.skin);
+			for (size_t i = 0; i < skin.joints.size(); i++)
+				bones.push_back(placed(model, skin.joints[i], pose, wearer) *
+				                glm::make_mat4(&floats[skin.inverse + i * 16]));
+		}
+		for (int i = part.first; i < part.first + part.count; i++)
+		{
+			// Position, normal, texture coordinates, four joints and their weights.
+			const float *v = &vertices[size_t(indices.at(i)) * 16];
+			const glm::vec4 at(v[0], v[1], v[2], 1);
+			glm::vec4 p(0);
+			if (part.skin < 0)
+				p = bones[0] * at;
+			else
+				for (int k = 0; k < 4; k++)
+					if (v[12 + k] > 0)
+						p += bones.at(size_t(v[8 + k])) * at * v[12 + k];
+			visit(glm::vec3(p));
+		}
+	}
+}
+
+const People::Box &People::box(const Model &model, const Pose &pose, const char *only)
+{
+	auto [found, fresh] = boxes.emplace(model.id + ' ' + (only ? only : ""), Box());
+	auto &[low, high] = found->second;
+	if (fresh)
+	{
+		bool any = false;
+		corners(model, pose, only, nullptr,
+		        [&](const glm::vec3 &p)
+		        {
+			        low = any ? glm::min(low, p) : p;
+			        high = any ? glm::max(high, p) : p;
+			        any = true;
+		        });
+	}
+	return found->second;
+}
+
 const People::Relief &People::relief(const OABattleUnit &u, const Outfit &outfit)
 {
 	// It may be getting up.
@@ -672,46 +926,14 @@ const People::Relief &People::relief(const OABattleUnit &u, const Outfit &outfit
 	Relief peaks(SPAN * SPAN, 0);
 	auto add = [&](const Model &model, const char *only, const Model *wearer)
 	{
-		std::vector<float> vertices(size_t(model.vertexCount) * 16);
-		std::vector<uint32_t> indices(model.indexCount);
-		file.clear();
-		file.seekg(base + model.vertices);
-		file.read(reinterpret_cast<char *>(vertices.data()), vertices.size() * 4);
-		file.seekg(base + model.indices);
-		file.read(reinterpret_cast<char *>(indices.data()), indices.size() * 4);
-		if (!file)
-			return;
-		for (const auto &part : model.parts)
-		{
-			if (part.level || (only && part.name != only))
-				continue;
-			std::vector<glm::mat4> bones;
-			if (part.skin < 0)
-				bones.push_back(placed(model, part.node, pose, wearer));
-			else
-			{
-				const auto &skin = model.skins.at(part.skin);
-				for (size_t i = 0; i < skin.joints.size(); i++)
-					bones.push_back(placed(model, skin.joints[i], pose, wearer) *
-					                glm::make_mat4(&floats[skin.inverse + i * 16]));
-			}
-			for (int i = part.first; i < part.first + part.count; i++)
-			{
-				// Position, normal, texture coordinates, four joints and their weights.
-				const float *v = &vertices[size_t(indices.at(i)) * 16];
-				const glm::vec4 at(v[0], v[1], v[2], 1);
-				glm::vec4 p(0);
-				if (part.skin < 0)
-					p = bones[0] * at;
-				else
-					for (int k = 0; k < 4; k++)
-						if (v[12 + k] > 0)
-							p += bones.at(size_t(v[8 + k])) * at * v[12 + k];
-				const int x = int(std::floor(p.x)) + SPAN / 2, z = int(std::floor(p.z)) + SPAN / 2;
-				if (x >= 0 && z >= 0 && x < SPAN && z < SPAN)
-					peaks[z * SPAN + x] = std::max(peaks[z * SPAN + x], p.y);
-			}
-		}
+		corners(model, pose, only, wearer,
+		        [&](const glm::vec3 &p)
+		        {
+			        const int x = int(std::floor(p.x)) + SPAN / 2,
+			                  z = int(std::floor(p.z)) + SPAN / 2;
+			        if (x >= 0 && z >= 0 && x < SPAN && z < SPAN)
+				        peaks[z * SPAN + x] = std::max(peaks[z * SPAN + x], p.y);
+		        });
 	};
 	if (outfit.body->humanoid)
 		for (int i = 0; i < 5; i++)
@@ -783,6 +1005,8 @@ void People::render(Model &model, const Pose &pose, const glm::mat4 &place, floa
 		const auto local = part.skin >= 0 ? glm::mat4(1) : placed(model, part.node, pose, wearer);
 		glUniformMatrix4fv(at("local"), 1, false, glm::value_ptr(local));
 		const float see = part.opacity * opacity;
+		if (solid && see < 1)
+			continue;
 		glUniform4f(at("color"), part.color[0], part.color[1], part.color[2], see);
 		glUniform3fv(at("glow"), 1, part.glow);
 		glUniform2fv(at("metalRough"), 1, part.metalRough);
@@ -801,24 +1025,8 @@ void People::render(Model &model, const Pose &pose, const glm::mat4 &place, floa
 	glBindVertexArray(0);
 }
 
-glm::vec3 releasedPosition(const OABattleFrame &frame, const OARelease &release, glm::vec3 point,
-                           float distance)
-{
-	const float *tip = release.tipKnown ? release.tip : nullptr;
-	if (!tip && release.firer > 0 && release.firer <= frame.unitCount)
-	{
-		const auto &unit = frame.units[release.firer - 1];
-		if (unit.hasMuzzle)
-			tip = unit.muzzle;
-	}
-	if (!tip)
-		return point;
-	const auto origin = glm::make_vec3(release.launch);
-	return point + (glm::make_vec3(tip) - origin) *
-	                   std::max(0.f, 1 - glm::distance(point, origin) / distance);
-}
-
-bool People::item(const char *type, const glm::mat4 &place, float opacity, OABattleUnit *holder)
+bool People::item(const char *type, int piece, const glm::mat4 &place, float opacity, bool lying,
+                  OABattleUnit *holder, bool show)
 {
 	auto *model = find(type);
 	if (!model || !load(*model))
@@ -844,7 +1052,29 @@ bool People::item(const char *type, const glm::mat4 &place, float opacity, OABat
 			holder->hasMuzzle = 1;
 		}
 	}
-	render(*model, rest, place, opacity);
+	if (!show)
+		return true;
+	// A piece of a suit of armour is one part of the model of the whole suit.
+	const char *only = piece >= 1 && piece <= 5 ? ARMOUR[piece - 1] : nullptr;
+	if (only && std::none_of(model->parts.begin(), model->parts.end(),
+	                         [&](const Part &p) { return p.name == only; }))
+		only = nullptr;
+	auto to = place;
+	// Things lie on their side: the model's right is up, and its up points to its left.
+	if (lying)
+		to = glm::rotate(to, float(M_PI_2), glm::vec3(0, 0, 1));
+	if (only || lying)
+	{
+		// A weapon's model starts at its grip and a suit's at its feet, so what lies or is one
+		// piece goes by its own shape: its middle is in the hand, or over its place with its
+		// lowest point there. That holds in the air too, so a thrown thing lands without a jump.
+		const auto &[low, high] = box(*model, rest, only);
+		auto middle = (low + high) * .5f;
+		if (lying)
+			middle.x = low.x;
+		to = glm::translate(to, -middle);
+	}
+	render(*model, rest, to, opacity, only);
 	return true;
 }
 
@@ -864,7 +1094,7 @@ std::vector<People::Step> People::finale(double seconds, bool left)
 }
 
 bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds, GroundFx &fx,
-                    bool leftWing)
+                    bool leftWing, bool show)
 {
 	u.hasMuzzle = 0;
 	const auto [body, worn] = outfit(u);
@@ -883,7 +1113,7 @@ bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds,
 	}
 	const int hands = !u.item ? 0 : weapon ? weapon->hands : 1;
 	const float opacity = u.cloaked ? VEILED : 1;
-	const float yaw = u.facing - float(M_PI_2);
+	const float yaw = body->yaw(u.facing);
 	const float feet[3]{u.position[0], u.position[1], u.position[2] + FLOOR};
 	const auto place = stand(feet, yaw);
 	const bool raised = u.hand != OA_AT_EASE && u.nextHand != OA_AT_EASE;
@@ -967,29 +1197,53 @@ bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds,
 		}
 	}
 	const auto pose = this->pose(*body, motion, raised ? std::clamp(u.aim, -.6f, .6f) : 0, left,
-	                             under, share(u, low));
-	if (body->humanoid)
-		for (int i = 0; i < 5; i++)
-		{
-			auto *suit = worn[i] ? worn[i] : body;
-			render(*suit, pose, place, opacity, ARMOUR[i], suit == body ? nullptr : body);
-		}
-	else
+	                             under, share(u, low), worn[2] != body ? worn[2] : nullptr,
+	                             left ? &edges(worn[2] ? *worn[2] : *body) : nullptr);
+	const auto hold = [&]
 	{
-		render(*body, pose, place, opacity);
+		if (weapon && body->humanoid)
+			for (size_t i = 0; i < body->nodes.size(); i++)
+				if (names.at(body->nodes[i].name) == "grip_r")
+					item(u.item, u.itemPiece, place * pose[i], opacity, false, &u, show);
+		if (body->humanoid || !u.item)
+			return;
+		// A creature shoots from its own body
 		const std::string side = u.leftHand ? "muzzle_l" : "muzzle_r";
-		for (size_t i = 0; u.item && i < body->nodes.size(); i++)
+		for (size_t i = 0; i < body->nodes.size(); i++)
 			if (const auto &name = names.at(body->nodes[i].name); name == "muzzle" || name == side)
 			{
 				const auto tip = place * pose[i][3];
 				std::copy_n(glm::value_ptr(tip), 3, u.muzzle);
 				u.hasMuzzle = 1;
 			}
+	};
+	const auto paint = [&]
+	{
+		if (body->humanoid)
+			for (int i = 0; i < 5; i++)
+			{
+				auto *suit = worn[i] ? worn[i] : body;
+				render(*suit, pose, place, opacity, ARMOUR[i], suit == body ? nullptr : body);
+			}
+		else
+			render(*body, pose, place, opacity);
+		hold();
+	};
+	if (!show)
+		hold();
+	else if (opacity < 1)
+	{
+		// A cloaked unit shows what is behind it, but not its own insides: first where its
+		// outside is, then its colour there alone. As the cloaked craft in fleet.cpp.
+		glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
+		paint();
+		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
+		glDepthFunc(GL_LEQUAL);
+		paint();
+		glDepthFunc(GL_LESS);
 	}
-	if (weapon && body->humanoid)
-		for (size_t i = 0; i < body->nodes.size(); i++)
-			if (names.at(body->nodes[i].name) == "grip_r")
-				item(u.item, place * pose[i], opacity, &u);
+	else
+		paint();
 	const float radius = u.large ? 20 : u.nextBody >= OA_PRONE && u.nextBody != OA_JUMPING ? 11 : 8;
 	if (u.ground >= 0)
 		addSprite(fx.sprites, camera,
@@ -998,8 +1252,14 @@ bool People::person(OABattleUnit &u, const GroundCamera &camera, double seconds,
 	return true;
 }
 
+bool People::twice(const OABattleFrame &frame)
+{
+	return std::any_of(frame.units, frame.units + frame.unitCount,
+	                   [](const OABattleUnit &u) { return u.lift || u.cloaked; });
+}
+
 bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> size,
-                  const GroundStage &stage, GroundFx &fx, bool riders)
+                  const GroundStage &stage, GroundFx &fx, bool later)
 {
 	if (!prepare())
 		return false;
@@ -1049,9 +1309,10 @@ bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> si
 		glUniform4fv(at("nearbyColor"), lights, fx.tints.data());
 		glUniform3fv(at("nearbyTail"), lights, fx.tails.data());
 	}
-	// A unit of the library is as long as a texel of the map.
+	// A unit of the library is as long as a texel of the map, which the ground's projection
+	// draws sqrt(2) times the zoom long. The props of the map count the same way.
 	for (auto &[id, model] : models)
-		model.level = chooseLevel(model.errors, camera.zoom, model.level);
+		model.level = chooseLevel(model.errors, camera.zoom * std::sqrt(2.), model.level);
 	// Split the cast along the projected screen axis, independent of unit order.
 	auto side = [&](const OABattleUnit &u) { return b * u.position[0] - a * u.position[1]; };
 	float first = std::numeric_limits<float>::max(), last = -first;
@@ -1068,30 +1329,73 @@ bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> si
 		if (share(u, down) <= 0 || !wears.body)
 			continue;
 		const float base = u.position[2] + FLOOR, feet[3]{u.position[0], u.position[1], base};
-		lying.push_back({&u, &relief(u, wears), glm::inverse(stand(feet, u.facing - float(M_PI_2))),
-		                 base, share(u, down)});
+		lying.push_back({&u, &relief(u, wears),
+		                 glm::inverse(stand(feet, wears.body->yaw(u.facing))), base,
+		                 share(u, down)});
 	}
-	auto drawUnit = [&](OABattleUnit &u, GroundFx &effects)
+	auto drawUnit = [&](OABattleUnit &u, GroundFx &effects, bool show = true)
 	{
 		return person(u, camera, frame.seconds, effects,
-		              groupFinale && side(u) < (first + last) / 2);
+		              groupFinale && side(u) < (first + last) / 2, show);
 	};
+	// A cloaked unit hides nothing, so it follows everything solid and what glows or is clear
+	// without a depth of its own: the beams of lifts, the halos of lamps, clear panes. Those
+	// would else be cut out behind it. The farthest goes first, on a lift or not.
+	std::vector<OABattleUnit *> cloaked;
+	for (int i = 0; i < frame.unitCount; i++)
+		if (frame.units[i].cloaked)
+			cloaked.push_back(&frame.units[i]);
+	// As project() in the unit's shader.
+	auto near = [&](const OABattleUnit *u)
+	{ return (a * u->position[0] + b * u->position[1]) * c + u->position[2] * RISE * t; };
+	std::stable_sort(cloaked.begin(), cloaked.end(),
+	                 [&](auto *one, auto *other) { return near(one) < near(other); });
 	glEnable(GL_DEPTH_TEST);
 	glDepthMask(GL_TRUE);
 	glDisable(GL_BLEND);
-	if (riders)
+	if (later)
 	{
-		// Their own first drawing is in the depth buffer already.
-		glDepthFunc(GL_LEQUAL);
+		// What is solid goes exactly where its first drawing is, which the depth buffer holds.
+		// Drawing a part that is seen through twice would make it denser, so the first call
+		// left those out and they are drawn only now.
 		GroundFx shadows;
+		glDepthFunc(GL_LEQUAL);
 		for (int i = 0; i < frame.unitCount; i++)
-			if (frame.units[i].lift)
+			if (frame.units[i].lift && !frame.units[i].cloaked)
 				drawUnit(frame.units[i], shadows);
 		glDepthFunc(GL_LESS);
+		// Mark only samples where the cloak passes the solid scene's depth test.
+		if (fx.cloakOpacity)
+		{
+			glClear(GL_STENCIL_BUFFER_BIT);
+			glEnable(GL_STENCIL_TEST);
+			glStencilFunc(GL_ALWAYS, 1, 1);
+			glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
+		}
+		for (auto *u : cloaked)
+			drawUnit(*u, shadows);
+		if (fx.cloakOpacity)
+		{
+			glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+			glDisable(GL_STENCIL_TEST);
+		}
 		return glGetError() == GL_NO_ERROR;
 	}
 	for (int i = 0; i < frame.unitCount; i++)
-		frame.units[i].drawn = drawUnit(frame.units[i], fx) ? OA_DRAWN_MODEL : OA_NOT_DRAWN;
+		if (auto &u = frame.units[i]; !u.cloaked)
+		{
+			// What is seen through of a rider, or of what it holds, waits for the second call:
+			// the beam would cover it here.
+			solid = u.lift;
+			u.drawn = drawUnit(u, fx) ? OA_DRAWN_MODEL : OA_NOT_DRAWN;
+			solid = false;
+		}
+	if (!cloaked.empty() && frame.shotCount > 0)
+		fx.cloakOpacity = VEILED;
+	// A cloaked unit waits for the second call. Here it only leaves its shadow and says whether
+	// it has a model.
+	for (auto *u : cloaked)
+		u->drawn = drawUnit(*u, fx, false) ? OA_DRAWN_MODEL : OA_NOT_DRAWN;
 	for (int i = 0; i < frame.itemCount; i++)
 	{
 		auto &item = frame.items[i];
@@ -1101,9 +1405,10 @@ bool People::draw(OABattleFrame &frame, const GroundCamera &camera, Vec2<int> si
 			at = releasedPosition(frame, item.release, at, 24);
 		else
 			at.z += FLOOR;
-		const auto place = stand(glm::value_ptr(at), item.facing) *
-		                   glm::rotate(glm::mat4(1), float(M_PI_2), glm::vec3(0, 0, 1));
-		item.drawn = this->item(item.type, place, 1) ? OA_DRAWN_MODEL : OA_NOT_DRAWN;
+		item.drawn =
+		    this->item(item.type, item.piece, stand(glm::value_ptr(at), item.facing), 1, true)
+		        ? OA_DRAWN_MODEL
+		        : OA_NOT_DRAWN;
 	}
 	return glGetError() == GL_NO_ERROR;
 }

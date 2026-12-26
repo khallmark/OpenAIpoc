@@ -30,10 +30,10 @@ def build():
     cab.pane(m, lambda s, t: (F(lerp(5.95 + 0.30 * abs(2 * s - 1) ** 2, 8.45 - 0.2 * abs(2 * s - 1) ** 2, t)), (2 * s - 1) * 0.94), RED, CHROME, 0.045, 20, 8, 0.05)
     to = lambda p: (p[0], -p[1], p[2])
     for s in (-1, 1):
-        for a, b in ((6.15, 6.0), (8.3, 8.5)):  # door posts
-            m.tube([to(cab.at(F(lerp(a, b, k / 5)), s * lerp(0.92, 1.45, k / 5), 0.02)) for k in range(6)], 0.06, CHROME, sides=6)
-    m.tube([to(cab.at(F(4.85 + 0.35 * abs(a) ** 2), a * 1.02, 0.03)) for a in (k / 8 - 1 for k in range(17))], 0.05, CHROME, sides=6)
-    m.tube([to(cab.at(F(9.45 - 0.35 * abs(a) ** 2), a * 1.02, 0.03)) for a in (k / 8 - 1 for k in range(17))], 0.05, CHROME, sides=6)
+        # The posts run from the roof rim down into the sill. The plate shows
+        # uninterrupted glass between them, without bars across either screen.
+        for a, b in ((6.25, 5.4), (8.25, 9.0)):
+            m.tube([to(cab.at(F(lerp(a, b, k / 8)), s * lerp(0.94, 1.84, k / 8), 0.02)) for k in range(9)], 0.05, CHROME, sides=6)
 
     # Mouth between the lamps: a dark slot with chrome teeth.
     m.box((-1.15, -F(0.42), Z(0.42)), (1.15, -F(0.9), Z(0.82)), DARK, 0.06)
