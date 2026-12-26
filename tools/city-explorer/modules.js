@@ -150,6 +150,11 @@ function authored(name,pictures={}){
  }
  return part;
 }
+// Add a part to a shape, moved along X and up.
+function append(shape,{vertices:v},x=0,z=0){
+ for(let i=0;i<v.length;i+=8)shape.vertices.push(v[i]+x,v[i+1],v[i+2]+z,...v.slice(i+3,i+8));
+ return shape;
+}
 function place(shape,p,k=0,levels=1,radius=24){
  const x=(p%100)*32+16,y=(Math.floor(p/100)%100)*32+16,z=Math.floor(p/10000)*16;
  const instance={shape,x,y,z,k,radius};instances.push(instance);

@@ -24,6 +24,7 @@ UFOpaedia art are only used to check shape and colour, and never enter Git.
 | `effects.js` | Moving parts and light of vehicle equipment: fans, fire, shots and working devices |
 | `effects.glb` | The shapes those effects are drawn on: `flame`, `flash`, `ring` and `shield`. The file is the source, no script makes it |
 | `city-port.glb` | The towers, dishes, edge walls and shafts of the Space Port's lot, see [City parts](#city-parts). The file is the source, no script makes it |
+| `city-tubes.glb` | The people tubes, their junctions and the transfer towers, see [City parts](#city-parts). The file is the source, no script makes it |
 | `city-wall.glb` | The sections of the city wall, see [City parts](#city-parts). The file is the source, no script makes it |
 | `curtain.glb` | The city wall's transparent air seal. `straight` and `bend` share the filament texture. Their origins sit on the cap, 14 units above the tile base. Rebuild `models.dat` with `tools/bake_live3d.py` after editing this file. |
 | `../fields.js` | Shields and cloaks, for this page, City, Battlescape and their ray tracers |
@@ -284,6 +285,12 @@ they have no pictures, levels or `extras`, and `validate.mjs` does not read them
   picture in the top left corner of an image of 256 by 256.
 - `COLOR_0` is the fixed light of a face, in grey. Its first corner counts. A face that is
   brighter than white has an alpha below 1: its light is the grey divided by the alpha.
+- `city-tubes.glb` is a kit, and the code puts one shape together for each tile. `tube-ns`, `tube-ew`
+  and the upright `tube-lift` stand alone. `tube-junction` gets a `tube-arm` on each side that has
+  a neighbour, a `tube-sill` on the others, and the `tube-cap` where no tube goes up. The `tower`
+  gets a `tower-dock` for each tube, moved up 16 for each level. Its picture `tower` is the
+  original parts 90, 89 and 88 on top of each other, 65 by 81 texels. `n`, `e`, `s` and `w` differ
+  only in light and paint. A test compares the 28 corners where the parts meet.
 - Two triangles that follow each other and share the first and last corner of the
   first one are one quad. Indices and `COLOR_0` have 16 bits, and nothing is
   interleaved, as Blender exports them. Choose **Active Vertex Color** in the exporter. A

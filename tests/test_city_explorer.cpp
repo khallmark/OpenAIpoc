@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstring>
 #include <glm/geometric.hpp>
+#include <set>
 #include <thread>
 
 using namespace OpenApoc;
@@ -507,6 +508,38 @@ static bool wallEnds()
 	return true;
 }
 
+// A tube goes on through its neighbours and into the towers, so every part that reaches the
+// border of its tile needs the same outline there, seen from its own side.
+static bool tubeRims()
+{
+	const std::string sides = "nesw";
+	const auto rim = [](const City3D::Model &model, int k)
+	{
+		std::set<std::pair<float, float>> outline;
+		for (const auto &q : model.quads)
+			for (const auto &p : q.points)
+				if (const auto at = City3D::turn(p.x, p.y, -k); at.y == -16)
+					outline.insert({k % 2 ? p.y : p.x, p.z});
+		return outline;
+	};
+	const auto expected = rim(*City3D::authored("tube-ns"), 0);
+	TEST_REQUIRE(expected.size() == 28, "The end of a tube has 28 corners");
+	for (int k = 0; k < 4; k++)
+	{
+		const auto name = std::string(1, sides[k]);
+		for (const auto &part :
+		     {std::string(k % 2 ? "tube-ew" : "tube-ns"), "tube-arm-" + name, "tower-dock-" + name})
+			TEST_REQUIRE(rim(*City3D::authored(part), k) == expected,
+			             part + " does not meet the tube beside it");
+	}
+	// Nothing else may reach the border, or it would show in the neighbour's tube.
+	for (const std::string part : {"tube-junction", "tube-cap", "tube-lift", "tube-sill-n",
+	                               "tube-sill-e", "tube-sill-s", "tube-sill-w"})
+		for (int k = 0; k < 4; k++)
+			TEST_REQUIRE(rim(*City3D::authored(part), k).empty(), part + " leaves its tile");
+	return true;
+}
+
 int compareCityExplorer(bool frames);
 int compareGroundExplorer(bool desktop);
 int main(int argc, char **argv)
@@ -536,6 +569,7 @@ int main(int argc, char **argv)
 #endif
 	                     {"Reconstructed road and raw collision geometry", rebuiltRamp},
 	                     {"Closed ends of the city wall", wallEnds},
+	                     {"Joins of the people tubes", tubeRims},
 	                     {"Two-tile sun bed", narrowSunBed},
 	                     {"District rotunda and entrance", rotundaCourses},
 	                     {"Twin plant fin joints", plantFinJoints},

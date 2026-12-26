@@ -83,6 +83,8 @@ struct Model
 using Pictures = std::map<std::string, std::function<UV(double, double)>>;
 sp<Model> authored(const std::string &name, const Pictures &pictures = {});
 bool hasAuthored(const std::string &name);
+// Add a part to a shape, moved along X and up.
+void append(Model &m, const Model &part, double x = 0, double z = 0);
 UV paint(int t, double x, double y, double z);
 Paint elevation(int t, int k);
 void extrusion(Model &m, double x, double X, const std::vector<UV> &profile,
