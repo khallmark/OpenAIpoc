@@ -192,7 +192,7 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 			continue;
 		// How often the outline of the skin at the cut goes around each corner, as the lines from
 		// the corner to all four sides count it. In a hollow of the skin they cancel out.
-		std::array<std::array<int, 33>, 33> turns{};
+		std::array<std::array<int, 33>, 33> turns{}, sides{}; // and a bit for each side with skin
 		for (const auto &quad : skin.item->model->quads)
 		{
 			std::array<City3D::Point, 4> p;
@@ -226,15 +226,19 @@ std::bitset<1024> AlienCity::within(int cell, int direction) const
 						const double at = low[over] + (high[over] - low[over]) * (i - low[along]) /
 						                                  (high[along] - low[along]);
 						for (int k = 0; k <= width; k++)
-							(along == up ? turns[i][k] : turns[k][i]) += k < at ? way : -way;
+						{
+							const int v = along == up ? i : k, u = along == up ? k : i;
+							turns[v][u] += k < at ? way : -way;
+							sides[v][u] |= (k < at ? 1 : 2) << (along == up ? 2 : 0);
+						}
 					}
 				}
 			}
 		}
-		// A corner outside a closed skin counts zero. Keep every other, as some skins have gaps.
+		// Some skins have gaps. Two lines will do, or skin on all sides.
 		for (int v = 0; v <= rows; v++)
 			for (int u = 0; u <= 32; u++)
-				if (turns[v][u])
+				if (std::abs(turns[v][u]) > 1 || sides[v][u] == 15)
 					inside[v].set(u);
 	}
 	std::bitset<1024> squares;
