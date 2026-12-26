@@ -9,6 +9,12 @@ target_link_libraries(test_framefilter OpenApoc_Framework)
 add_dependencies(test_framefilter crt)
 add_test(NAME test_framefilter COMMAND test_framefilter $<TARGET_FILE:crt>)
 
+add_executable(test_maprenderer test_maprenderer.cpp
+		${CMAKE_SOURCE_DIR}/game/ui/tileview/maprenderer.cpp ${TEST_SUPPORT_SOURCES})
+target_link_libraries(test_maprenderer OpenApoc_Framework)
+add_dependencies(test_maprenderer plan)
+add_test(NAME test_maprenderer COMMAND test_maprenderer $<TARGET_FILE:plan>)
+
 set (TEST_LIST test_rect test_voxel test_tilemap test_rng test_images
 		test_unicode test_colour test_backtrace test_strings
 		test_gravlift_lineoffire test_gravlift_floor_overlap test_zero_cost_map_part

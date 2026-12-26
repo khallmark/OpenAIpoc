@@ -4237,6 +4237,9 @@ void CityView::eventOccurred(Event *e)
 		}
 	}
 
+	if (offerInput(*e))
+		return;
+
 	if (e->type() == EVENT_KEY_DOWN)
 	{
 		if (handleKeyDown(e))
@@ -4564,10 +4567,8 @@ bool CityView::handleMouseDown(Event *e)
 	if (Event::isPressed(e->mouse().Button, Event::MouseButton::Middle) ||
 	    (Event::isPressed(e->mouse().Button, Event::MouseButton::Right) && vanillaControls))
 	{
-		Vec2<float> screenOffset = {this->getScreenOffset().x, this->getScreenOffset().y};
-		auto clickTile =
-		    this->screenToTileCoords(Vec2<float>{e->mouse().X, e->mouse().Y} - screenOffset, 0.0f);
-		this->setScreenCenterTile(Vec2<float>{clickTile.x, clickTile.y});
+		if (const auto clickTile = pointerTile({e->mouse().X, e->mouse().Y}, 0.0f))
+			this->setScreenCenterTile(Vec2<float>{clickTile->x, clickTile->y});
 		return true;
 	}
 	if (Event::isPressed(e->mouse().Button, Event::MouseButton::Left) ||
@@ -4594,8 +4595,10 @@ bool CityView::handleMouseDown(Event *e)
 
 		// If a click has not been handled by a form it's in the map. See if we intersect with
 		// anything
-		const auto [clickTop, clickBottom] =
-		    this->clickRay(Vec2<float>{e->mouse().X, e->mouse().Y});
+		const auto ray = pointerRay({e->mouse().X, e->mouse().Y});
+		if (!ray)
+			return true;
+		const auto [clickTop, clickBottom] = *ray;
 		auto collision = findClicked(clickTop, clickBottom, sceneryPortalVehicleSet);
 
 		auto position = collision.position;

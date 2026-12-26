@@ -51,22 +51,27 @@ FrameFilter::~FrameFilter()
 		SDL_UnloadObject(library);
 }
 
-void FrameFilter::observe(const Event &event)
+std::optional<OAInput> nativeInput(const Event &event)
 {
 	const auto type = event.type();
 	if (type == EVENT_KEY_DOWN || type == EVENT_KEY_UP)
-		events.push_back({type == EVENT_KEY_DOWN ? OA_KEY_DOWN : OA_KEY_UP,
-		                  event.keyboard().KeyCode, 0, 0, 0, 0});
-	else if (type == EVENT_MOUSE_DOWN || type == EVENT_MOUSE_UP || type == EVENT_MOUSE_MOVE ||
-	         type == EVENT_MOUSE_SCROLL)
-	{
-		const auto &m = event.mouse();
-		const auto kind = type == EVENT_MOUSE_DOWN   ? OA_MOUSE_DOWN
-		                  : type == EVENT_MOUSE_UP   ? OA_MOUSE_UP
-		                  : type == EVENT_MOUSE_MOVE ? OA_MOUSE_MOVE
-		                                             : OA_WHEEL;
-		events.push_back({kind, m.Button, m.X, m.Y, m.WheelHorizontal, m.WheelVertical});
-	}
+		return OAInput{
+		    type == EVENT_KEY_DOWN ? OA_KEY_DOWN : OA_KEY_UP, event.keyboard().KeyCode, 0, 0, 0, 0};
+	if (type != EVENT_MOUSE_DOWN && type != EVENT_MOUSE_UP && type != EVENT_MOUSE_MOVE &&
+	    type != EVENT_MOUSE_SCROLL)
+		return {};
+	const auto &m = event.mouse();
+	const auto kind = type == EVENT_MOUSE_DOWN   ? OA_MOUSE_DOWN
+	                  : type == EVENT_MOUSE_UP   ? OA_MOUSE_UP
+	                  : type == EVENT_MOUSE_MOVE ? OA_MOUSE_MOVE
+	                                             : OA_WHEEL;
+	return OAInput{kind, m.Button, m.X, m.Y, m.WheelHorizontal, m.WheelVertical};
+}
+
+void FrameFilter::observe(const Event &event)
+{
+	if (const auto input = nativeInput(event))
+		events.push_back(*input);
 }
 
 const uint8_t *FrameFilter::process(sp<RGBImage> image, OAView view, Vec2<int> displaySize)

@@ -379,7 +379,7 @@ void CityTileView::eventOccurred(Event *e)
 			}
 		}
 	}
-	if (tilePlugin && tilePlugin->hasScene() && viewMode == TileViewMode::Isometric)
+	if (tilePlugin && tilePlugin->hasScene() && !mapShown() && viewMode == TileViewMode::Isometric)
 	{
 		if (e->type() == EVENT_MOUSE_SCROLL)
 		{
@@ -461,14 +461,21 @@ void CityTileView::render()
 	int minY = std::max(0, topRight.y);
 	int maxY = std::min(map.size.y, bottomLeft.y);
 
+	// The debug displays pick single parts of the game's own map.
+	const bool wholeMap = !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&
+	                      !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS && !DEBUG_SHOW_TUBES;
+	if (!wholeMap)
+		hideMap();
+	const bool modMap = wholeMap && drawMap(r, state.gameTime.getTicks(), 0, maxZDraw);
+
 	switch (this->viewMode)
 	{
 		case TileViewMode::Isometric:
 		{
 			r.setPalette(this->pal);
-			scene3d = tilePlugin && tilePlugin->hasScene() && want3d && !DEBUG_WALK_MODE_DISPLAY &&
-			          DEBUG_ISOLATED_LAYER < 0 && !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS &&
-			          !DEBUG_SHOW_TUBES && maxZDraw == map.size.z;
+			scene3d = !modMap && tilePlugin && tilePlugin->hasScene() && want3d &&
+			          !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 && !DEBUG_SHOW_HILLS &&
+			          !DEBUG_SHOW_ROADS && !DEBUG_SHOW_TUBES && maxZDraw == map.size.z;
 			if (scene3d)
 			{
 				auto camera = this->sceneCamera(centerPos.z);
@@ -489,9 +496,9 @@ void CityTileView::render()
 				state.current_city->outside =
 				    [this](Vec3<float> from, Vec3<float> to, int power, Vec3<float> &at)
 				{ return tilePlugin->strike(from, to, power, at); };
-			bool modeled = tilePlugin && !DEBUG_WALK_MODE_DISPLAY && DEBUG_ISOLATED_LAYER < 0 &&
-			               !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS && !DEBUG_SHOW_TUBES &&
-			               maxZDraw == map.size.z &&
+			bool modeled = !modMap && tilePlugin && !DEBUG_WALK_MODE_DISPLAY &&
+			               DEBUG_ISOLATED_LAYER < 0 && !DEBUG_SHOW_HILLS && !DEBUG_SHOW_ROADS &&
+			               !DEBUG_SHOW_TUBES && maxZDraw == map.size.z &&
 			               tilePlugin->city(state, dpySize,
 			                                tileToOffsetScreenCoords(Vec3<int>{20, 20, 1}), *pal);
 
@@ -510,7 +517,7 @@ void CityTileView::render()
 				vehiclesToDrawBrackets.insert(v);
 				vehiclesBracketsIndex[v] = first ? 0 : 1;
 			};
-			if (scene3d)
+			if (scene3d || modMap)
 				for (const auto &[id, v] : state.vehicles)
 					if (v->tileObject && v->city == state.current_city)
 						addSelected(v);
@@ -554,7 +561,7 @@ void CityTileView::render()
 			// Extra room for the tile-level cull, beyond any object's offset from its tile.
 			const float tileCullSlack = 128.0f;
 
-			for (int z = 0; !scene3d && z < maxZDraw; z++)
+			for (int z = 0; !scene3d && !modMap && z < maxZDraw; z++)
 			{
 				if (modeled)
 					tilePlugin->drawLayer(r, z);
