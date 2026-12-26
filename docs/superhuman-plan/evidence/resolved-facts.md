@@ -322,7 +322,7 @@ What wear changed at `d` = 4, mean hits to kill, before #148 -> original rule [D
 
 **Rule.** [EXE] A base is lost when a defence ends without success (loss OR retreat; briefing says so): `FUN_000b32ac` type 2 keeps it only if success flag `[0x244084]` == 1, else `FUN_000b3114` removes it (owner := Government; game over when the last base goes). **No agent or craft is killed and the building is not collapsed:** every employed agent and X-COM craft homed there is RE-HOMED round-robin (`FUN_000b3270`) to the next active base (that retreated survivors return alive is inferred). A base building also falls by **collapse**: dead when `10 x sum(General tile values) < original sum` (>90% of value gone; verified for all 109 and 96 buildings of the two maps), zeroing the resident crew. A base with no live agent present when the event fires is destroyed (any employed agent there, or class-0 in a docked craft, prevents it) [BD17].
 
-**Engine today.** [ENGINE] The removal rule matches: a base defence that ends without `playerWon` calls `Base::die` from `Battle::exitBattle`. **BD14a+BD16, open, harsher (high; retreat sub-case medium):** `Base::die` (state/city/base.cpp) kills every agent and vehicle in the building, so a second base does NOT save those present; units that were away keep a home building with no base; the building is handed to the Government and collapsed. Test `base_die_with_occupants` (tests/test_base_die.cpp) checks only that nothing crashes. **BD13, open, softer (high):** `Building::buildingPartChange` destroys the base only when `Building::isAlive` fails, that is when no building tile is left, not at 90% of value. Fix BD14a+BD16: if another base exists re-home all living agents and craft homed here and skip the kill loops; fix BD13: a sum-of-values test against a stored baseline. **Consequence.** Retreat never saves a base; in the engine today a lost base also kills everyone present, in the original a second base keeps all personnel; bombardment destroys a base at 90% of tile value. **Review.** BD14a adjudicated; BD13, BD16 survived; BD17 single-source-unrefuted.
+**Engine today.** [ENGINE] The removal rule matches: a base defence that ends without `playerWon` calls `Base::die` from `Battle::exitBattle`. BD14a+BD16 match: with another base left, `Base::die` moves everyone homed here to the others in turn and leaves the building standing (test `second_base_takes_everyone_in`). BD13 matches: `Building::buildingPartChange` removes the base at less than a tenth of the original value, and its people move out the same way. **Consequence.** Retreat never saves a base, but a second base keeps all personnel; bombardment destroys a base at 90% of tile value. **Review.** BD14a adjudicated; BD13, BD16 survived; BD17 single-source-unrefuted.
 
 ## 7. Research, staff, caps, hiring and recovery unlocks
 
@@ -494,7 +494,6 @@ Measured score profiles belong to `06-benchmark.md`; none exists yet for the bas
 
 | Fix key | Difference on develop | Entry |
 | --- | --- | --- |
-| BD14a+BD16 | Losing a base kills every agent and craft present, even with a second base (original re-homes them). | 6.5 |
 | BD03 | Base-defence attackers are the building's whole crew, eggs and residents included (original: the UFO's crew minus three species). | 6.2 |
 | BD02 | Overspawn ships can start a base defence or destroy an unmanned base. | 6.1 |
 | TD12 | Alien-building reinforcements come four per interval (original one). | 5.2 |
@@ -509,7 +508,6 @@ Measured score profiles belong to `06-benchmark.md`; none exists yet for the bas
 | T10 | Guards of taken-over organisations are not three tiers stronger. | 2.1 |
 | F9 | 34% of UFO launch slots (escorts, attack slots) skip the score-gated gear. | 8.7 |
 | F6 | Reset timer 24-72 h with one drain; half the original's incursions if its double drain is real. | 8.6 |
-| BD13 | A base building dies only when no tile is left (original: at 90% of value lost). | 6.5 |
 | BD14b, F10 | No repair bill after a won base defence and no `worth` relation tier. | 4.3 |
 | VC-16, TD19 | UFOs in the dimension are not healed between visits; nearby craft pool UFO-recovery loot. | 8.3, 9.4 |
 

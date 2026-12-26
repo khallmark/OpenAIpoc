@@ -112,7 +112,7 @@ Hours, prerequisites and scores are the generated `research.xml`; tests/test_cit
 
 Applicant supply is 1.5 per technical class a day, whatever the relations, and up to a third of the unhired leave each day [EXE RR-10; ENGINE game/state/gamestate.cpp `updateApplicants`]. 08 section 2.1 still counts with 2.57.
 
-> **Engine today (BD14a+BD16; harsher).** A lost base defence kills everyone present, lab staff included, even when another base stands. The research campus is as safe as its garrison (03).
+> **Engine today (BD14a+BD16).** Matches: a lost base's lab staff survive if another base stands, but the labs and their projects' places are lost.
 
 ### 3.4 Fillers: kit first, then score
 

@@ -361,7 +361,7 @@ Yield and risk are **not measured**: 08 books 30,000 gross, 3,000 in clips and r
 ### 7.4 Losing one
 
 - **Original** `[EXE BD14, BD16]`: a defence lost or left loses the base; its people and craft are re-homed to the next base; game over only when the last base goes. A won defence bills X-COM 50 per map part destroyed (BD14b).
-- **Engine today** (BD14a+BD16, harsher): `Base::die` kills every agent and craft in the building [ENGINE game/state/city/base.cpp]. A second base saves nobody who was in the first.
+- The engine matches (BD14a, BD16): people and craft homed at a lost base move to the others in turn.
 - **ML-29. Never leave a base defence and never fight one to save kit.** Hold inside turret cover, let the attackers come, real time with pause. A budget expiry re-enters the battle (H-25).
 
 ### 7.5 Building for it

@@ -51,8 +51,8 @@ The rules reached develop on 2026-12-17 in three squashed commits: `405dff46` (c
 
 | Engine is | Keys, in fix order | Blocks |
 | --- | --- | --- |
-| harsher | `BD14a+BD16`; `BD03` (`BD05`) | 3.1 |
-| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `T10`; `F9`; `F6` reset; `BD13`; `BD14b` (`F-M13`, `F10`) | 3.2 |
+| harsher | `BD03` (`BD05`) | 3.1 |
+| softer | `BD08` (`BD10`, `BD11`); `BD04+TD10+TD8+TD9` (`BD18`); `T10`; `F9`; `F6` reset; `BD14b` (`F-M13`, `F10`) | 3.2 |
 | harsher, endgame | `TD12` (`TD13`); `T4/F14` (`F21`, `VC-11`); `BD02` | 3.3 |
 | pair, endgame | `UFO_GROWTH_STOP+VC-10` (`RR-15`, `VC-9`, `F4`, `F5`): the stop is late (harsher) and the wave is missing (softer) | 3.3 |
 | neutral or mixed | `F7`; `RAID-UNITS` (new key); `V-AG-14` (do not port) | 3.4 |
@@ -78,7 +78,7 @@ Each block has up to six parts. **Original:** the 1997 rule. **Engine:** what de
 
 ### 3.1 First group: the engine is harsher than the original
 
-Order: `BD14a+BD16`, `BD03`, then the small ones. Then re-baseline.
+Order: `BD03`, then the small ones. Then re-baseline.
 
 #### `NA-WEAR` - natural armour wears, and hits on limbs are capped
 
@@ -113,11 +113,7 @@ Order: `BD14a+BD16`, `BD03`, then the small ones. Then re-baseline.
 #### `BD14a+BD16` - losing a base does not kill its people
 
 - **Original.** A base is lost when a defence ends without success, a retreat included. Nobody dies for that reason: every employed agent and every craft homed there is re-homed to the next active base in turn. Losing the last base ends the game. [EXE `FUN_000b32ac` type 2, `FUN_000b3114`, `FUN_000b3270`; that survivors of a retreat come back alive is inferred]
-- **Engine.** `Base::die` kills every agent and craft in the building, hands the building to the Government and collapses it. Units away from the base keep a home that no longer has a base. [ENGINE `game/state/city/base.cpp` `Base::die`; called from the base-defence branch of `Battle::finishBattle`]
-- **Change.** In the defence-lost path, when another player base exists: re-home every living agent and craft homed here to the next base in turn, move the ones present, and skip the kill loops. Keep the cargo refund, the owner change and `GameLost` at zero bases. Leave the death by building collapse as it is until `BD13`.
-- **Test first.** In `tests/test_base_die.cpp`: `base_die_rehomes_with_second_base` (three agents and a craft present, two agents away; after the loss all are alive and homed at the other base) and `base_die_last_base_ends`.
-- **Play.** Today: never lose or retreat from a defence; everyone and every craft in the building dies. After the fix a second base saves the people; a retreat still loses the building and its stores.
-- **Risk.** Which base receives them, and whether quarters can overflow, is [UNBOUND]; allow overflow.
+- **Engine.** Matches for a lost or abandoned defence (`Base::die`): the people and craft homed there move to the other bases in turn and the building stands. Quarters can overflow. The same happens when the building comes down, which is at less than a tenth of its value (`BD13`). Both places where the original removes a ruined base (files 0xB87C0 and 0xBD343) only re-home. That losing the crew quarters alone hurts nobody in a base is inferred from that. Test: `second_base_takes_everyone_in` in `tests/test_base_die.cpp`.
 
 #### `BD03` - who attacks in a UFO base defence
 
@@ -167,7 +163,7 @@ Land these after the re-baseline; each makes the game harder. Order: `BD08`, the
 - **`T10`. Original:** guard equipment tier +3 when the organisation is taken over. [EXE `FUN_000b46c4`] **Engine:** no takeover term in the guards' `EquipmentSet::getForType` call. [ENGINE `agent.cpp`] **Test first:** `taken_over_guard_tier`. **Play:** raiding a taken-over organisation meets better guns.
 - **`F9`. Original:** every incursion craft, escorts and attackers included, carries the gear unlocked by the lifetime UFOs-shot-down score (1,000, 2,000, 4,000, 8,000). [EXE `FUN_00097b90`] **Engine:** `GameState::invasion` equips only the primary ships. **Change:** call `equipDefaultEquipment` in the escort and attack loops. **Test first:** `escort_gear_gate`. **Play:** the later air war is harder than engine logs show.
 - **`F6` reset.** The reset timer (24 to 72 h) matches the binary, but the binary drains the counter in two places, per frame and per 5 game minutes. At normal speed that would halve every interval: first UFO about 17:00 to 18:00 on Day 1, then one every 12 to 36 h. [EXE `FUN_0006d384`, `FUN_0004ab04`; read statically only] The engine drains once. **Do not change** until the original is watched running (section 6). **Play:** plan air cover for the engine's rate; twice the rate is the risk case.
-- **`BD13`. Original:** a building is dead when its remaining tiles are worth less than a tenth of the original sum. **Engine:** dead only when no building tile remains. [ENGINE `building.cpp` `Building::buildingPartChange`, `isAlive`] **Change:** port the value test; it needs a baseline per building (section 6). **Test first:** new `tests/test_base_collapse.cpp` (91% lost is dead, 89% alive). **Play:** bombardment destroys a base sooner than the engine shows.
+- **`BD13`. Original:** a building is dead when its remaining tiles are worth less than a tenth of the original sum, and a base falls with it. [EXE `FUN_00070acc`] **Engine:** matches for bases (`Building::buildingPartChange`, `isRuined`; test `second_base_takes_everyone_in`).
 - **`BD14b` with `F-M13` and `F10`. Original:** the mission record carries `worth`, the number of map parts destroyed in the battle, counted each time a part is replaced by its damaged form, so one tile can count more than once. After a won base defence X-COM pays 50 x worth. After a building mission in the human city the building's owner pays 50 x worth whatever the result, and a relation step follows: nothing up to 69 events, then -1 per 20 events to -10 at 250, then -1 per 50 to a floor of -50. [EXE TACP `FUN_000630a0`, `FUN_00087f68`; UFO2P `FUN_000b32ac`; record offset +0xA4] **Engine:** no counter, no charge. **Change:** count part replacements in the battle and debit afterwards. Hold the relation step until its call's arguments are decoded. **Test first:** `destroyed_parts_are_billed`. **Play:** a won defence costs 50 per part destroyed; on a Cult raid the money falls on the Cult; explosives in a friendly owner's building will cost relation once the step lands. **Risk:** no test of who fired was found, so alien explosives probably count.
 
 ### 3.3 Endgame group: before any victory claim
