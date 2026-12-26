@@ -68,7 +68,11 @@ def rail(name):
         for kind, band in OUTLINE:
             m.grid([[m.v((x, y, z(h))) for y in (-HALF, HALF + 0.06)] for x, h in band], mats[kind], smooth=len(band) > 2, flip=True)
         ring = [p for _, band in OUTLINE for p in band[:-1]]
-        m.f([m.v((x, HALF + 0.06, z(h))) for x, h in ring], mats["stone"], False)
+        # The channel stays dark at its ends too. Its foot is the two lowest points.
+        foot = next(i for i, p in enumerate(ring) if p[1] == 6.5)
+        end = [m.v((x, HALF + 0.06, z(h))) for x, h in ring]
+        m.f(end[:foot] + end[foot + 2:], mats["stone"], False)
+        m.f(end[foot - 1:foot + 3], mats["channel"], False)
         # Slim gilt drops along the face, spaced to run on into the next tile.
         for k in range(8):
             m.ball((2.37, -10.5 + 3 * k, z(10.7)), (0.3, 0.52, z(1.45)), mats["gilt"], sides=8, rings=5)
@@ -85,10 +89,14 @@ def rail(name):
         front = [p for _, band in OUTLINE[:TURNED] for p in band[:-1]] + [OUTLINE[TURNED - 1][1][-1]]
         for kind, band in OUTLINE[:TURNED]:
             m.grid([[turned(p, i * pi / 8) for i in range(4, -1, -1)] for p in band], mats[kind], flip=True)
-        m.grid([[turned(p, 0), rim(p)] for p in front], mats["stone"], smooth=False, flip=True)
+        for part, kind in ((front[:-2], "stone"), (front[-3:], "channel")):
+            m.grid([[turned(p, 0), rim(p)] for p in part], mats[kind], smooth=False, flip=True)
         behind = ring[len(front) - 1:] + ring[:1]
-        m.f([rim(p) for p in reversed(behind)] + [turned(front[-1], 0), turned(front[0], 0)], mats["stone"], False)
-        m.f([turned(p, pi / 2) for p in reversed(front)], mats["stone"], False)
+        axis = turned((0, 7.66), 0)  # Where the channel ends, on the line both ends share
+        m.f([rim(p) for p in reversed(behind[1:])] + [axis, turned(front[0], 0)], mats["stone"], False)
+        m.f([rim(p) for p in reversed(behind[:2])] + [turned(front[-1], 0), axis], mats["channel"], False)
+        m.f([axis] + [turned(p, pi / 2) for p in reversed(front[:-2])], mats["stone"], False)
+        m.f([turned(p, pi / 2) for p in reversed(front[-3:])] + [axis], mats["channel"], False)
         bake([m.object()], 256, margin=4)
     return build
 
