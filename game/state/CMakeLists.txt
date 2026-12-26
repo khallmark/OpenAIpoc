@@ -51,6 +51,7 @@ set (GAMESTATE_SOURCE_FILES
 	rules/battle/battlemap.cpp
 	rules/battle/battlemapsector.cpp
 	rules/battle/battlemapparttype.cpp
+	rules/battle/battlesupport.cpp
 	rules/battle/battleunitanimationpack.cpp
 	rules/battle/battleunitimagepack.cpp
 	rules/battle/battlemaptileset.cpp
@@ -144,6 +145,7 @@ set (GAMESTATE_HEADER_FILES
 	rules/battle/battlemap.h
 	rules/battle/battlemapsector.h
 	rules/battle/battlemapparttype.h
+	rules/battle/battlesupport.h
 	rules/battle/battleunitanimationpack.h
 	rules/battle/battleunitimagepack.h
 	rules/battle/battlemaptileset.h
