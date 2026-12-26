@@ -40,6 +40,10 @@ def mouth(tile, turns):
     quad([(-EDGE, -EDGE, TOP), (EDGE, -EDGE, TOP), (EDGE, EDGE, TOP), (-EDGE, EDGE, TOP)], (0, 0, 1),
          ("tile", lambda x, y, z: (32 + .95 * (x - y), 16 + .475 * (x + y))))
 
+    # One 936 stands on crosshead 950, which leaves part of its underside in view.
+    if tile == 936:
+        quad([(-EDGE, -EDGE, 0), (EDGE, -EDGE, 0), (EDGE, EDGE, 0), (-EDGE, EDGE, 0)], (0, 0, -1), 147, .5)
+
     # Every side but the mouth. (n, s) counts outwards, and to the right seen from outside.
     for side in range(1, 4):
         def at(n, s, z, side=side):
