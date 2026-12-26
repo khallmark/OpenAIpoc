@@ -11,16 +11,10 @@ Pictures own(int t)
 	return {{"tile", [t](double u, double v) { return tileUV(t, u, v); }}};
 }
 
-// The derelict shaft and the sides of the Space Port's. The clean one is in city-street.glb.
-void shaft(Model &m, int t, double radius, bool apron)
+// The derelict shaft. The clean one is in city-street.glb, and the Space Port's in city-port.glb
+// and city-terminal.glb.
+void shaft(Model &m, int t, double radius)
 {
-	if (apron)
-	{
-		m = *authored("port-shaft");
-		append(m, *authored("port-shaft-sides",
-		                    {{"tile", [t](double u, double v) { return tileUV(t, u, v); }}}));
-		return;
-	}
 	auto ring = [](double a, double r, double z) { return Point{r * cos(a), r * sin(a), z}; };
 	auto corner = [&](double a, double z)
 	{ return ring(a, 16 / std::max(std::abs(cos(a)), std::abs(sin(a))), z); };
@@ -34,15 +28,14 @@ void shaft(Model &m, int t, double radius, bool apron)
 	{
 		double a = i * pi / 16, b = (i + 1) * pi / 16;
 		m.quad(corner(a, 0), corner(b, 0), corner(b, 16), corner(a, 16), stone);
-		m.quad(corner(a, 16), corner(b, 16), ring(b, radius, 16), ring(a, radius, 16),
-		       t == 13 ? 22 : lip);
+		m.quad(corner(a, 16), corner(b, 16), ring(b, radius, 16), ring(a, radius, 16), lip);
 		m.quad(ring(a, radius, 16), ring(b, radius, 16), ring(b, radius - .5, 15),
-		       ring(a, radius - .5, 15), t == 13 ? 20 : 145);
+		       ring(a, radius - .5, 15), 145);
 		m.quad(ring(a, radius - .5, 15), ring(b, radius - .5, 15), ring(b, radius - 1, 0),
 		       ring(a, radius - 1, 0), lining);
 		if (i % 2 == 0)
 			m.quad({0, 0, .1}, ring(a, radius - 1, .1), ring(b, radius - 1, .1),
-			       ring(b + pi / 16, radius - 1, .1), t == 13 ? 25 : 87);
+			       ring(b + pi / 16, radius - 1, .1), 87);
 	}
 }
 
@@ -173,7 +166,12 @@ void Builder::vegetation()
 		{
 			const bool port = t == 13 && aprons.count(apron(p));
 			auto &m = shapes[port ? -1 : t];
-			if (!m && t == 13 && !port)
+			if (!m && port)
+			{
+				m = authored("port-shaft");
+				append(*m, *authored("port-shaft-sides", own(t)));
+			}
+			else if (!m && t == 13)
 				m = authored("shaft-13", own(t));
 			if (!m)
 			{
@@ -185,7 +183,7 @@ void Builder::vegetation()
 					int rim = 0;
 					while (rim < 32 && occupied(t, 16 * 32 + rim))
 						rim++;
-					shaft(*m, t, 16 - rim * .5, port);
+					shaft(*m, t, 16 - rim * .5);
 				}
 			}
 			if (t == 211 && occupied(tile(p - 10000), 15 * 1024))

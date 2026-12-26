@@ -57,11 +57,10 @@ const vegetation=new Set();
   return shape;
  }
 
- // The derelict shaft and the sides of the Space Port's. The clean one is in
- // city-street.glb. They share an L-shaped collision mask. Revolve the fluted
+ // The derelict shaft. The clean one is in city-street.glb, and the Space Port's in
+ // city-port.glb and city-terminal.glb. They share an L-shaped collision mask. Revolve the fluted
  // inner lining and extend the four lips to the pavement.
- function shaft(t,apron){
-  if(apron)return append(authored('port-shaft'),authored('port-shaft-sides',{tile:(u,v)=>uv(t,u,v)}));
+ function shaft(t){
   const shape=model(),{quad}=shape;
   let rim=0;
   while(occupied(t,16*32+rim))rim++;
@@ -70,14 +69,14 @@ const vegetation=new Set();
   const corner=(a,z)=>ring(a,16/Math.max(Math.abs(Math.cos(a)),Math.abs(Math.sin(a))),z);
   const lining=(x,y,z)=>uv(t,32+(x-y)*1.04,8+(16-z)*.77);
   const stone=(x,y,z)=>uv(t,32+x-y,32+Math.abs(x+y)/2-z);
-  const lip=t===13?22:(x,y)=>uv(171,32+x-y,16+(x+y)/2);
+  const lip=(x,y)=>uv(171,32+x-y,16+(x+y)/2);
   for(let i=0;i<32;i++){
    const a=i*Math.PI/16,b=(i+1)*Math.PI/16;
    quad(corner(a,0),corner(b,0),corner(b,16),corner(a,16),stone);
    quad(corner(a,16),corner(b,16),ring(b,radius,16),ring(a,radius,16),lip);
-   quad(ring(a,radius,16),ring(b,radius,16),ring(b,radius-.5,15),ring(a,radius-.5,15),t===13?20:145);
+   quad(ring(a,radius,16),ring(b,radius,16),ring(b,radius-.5,15),ring(a,radius-.5,15),145);
    quad(ring(a,radius-.5,15),ring(b,radius-.5,15),ring(b,radius-1,0),ring(a,radius-1,0),lining);
-   if(i%2===0)quad([0,0,.1],ring(a,radius-1,.1),ring(b,radius-1,.1),ring(b+Math.PI/16,radius-1,.1),t===13?25:87);
+   if(i%2===0)quad([0,0,.1],ring(a,radius-1,.1),ring(b,radius-1,.1),ring(b+Math.PI/16,radius-1,.1),87);
   }
   return shape;
  }
@@ -118,7 +117,7 @@ const vegetation=new Set();
   if(!t||replaced.has(p))continue;
   if(t===13||t===177||t===211){
    const apron=t===13&&aprons.has(apronLevel(p)),key=apron?'apron':t;
-   if(!shapes.has(key))shapes.set(key,t===211?scaffold():key===13?authored('shaft-13',tile(t)):shaft(t,apron));
+   if(!shapes.has(key))shapes.set(key,t===211?scaffold():apron?append(authored('port-shaft'),authored('port-shaft-sides',tile(t))):t===13?authored('shaft-13',tile(t)):shaft(t));
    if(t===211&&occupied(layout[p-10000],15*1024))floor(p);
    install(shapes.get(key),p);continue;
   }
