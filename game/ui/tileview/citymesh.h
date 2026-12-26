@@ -59,10 +59,10 @@ class CityMesh
 	struct Face
 	{
 		Vec3<int> cell;
-		int tile;
+		int tile; // or in the Alien Dimension 4096 * material + left of its cut
 		// +X, -X, +Y, -Y, +Z. There are no downward-facing surfaces in the explorer.
 		int direction, plane, u, v, width, height;
-		int rear = 0, layer = 0;
+		int rear = 0, layer = 0; // or the top of its cut as `rear`
 		// The side of the GLB model that it is cut from. Only the ground has one.
 		const City3D::Quad *side = nullptr;
 		City3D::Point point(int i) const;
@@ -83,11 +83,8 @@ class CityMesh
 	void build();
 	const City3D::Quad *groundSide(int tile, int direction);
 	// Add the surfaces of a cell's own tile that face a neighbour with this tile, or with -1
-	// those within the cell.
-	void expose(int cell, int direction, int neighbour);
-	// Put the tiles' sprites above the swatches of a published scene, where the shader looks
-	// for them.
-	void unroll(const std::vector<Colour> &palette);
+	// those within the cell. They show this cut.
+	void expose(int cell, int direction, int neighbour, const City3D::Scene::Cut &cut);
 	double pickHeight(const CityCamera &camera, Vec2<double> cursor,
 	                  Style style = Style::Filled) const;
 	void render(const CityCamera &camera, Vec2<int> size, const std::vector<Colour> &palette,
