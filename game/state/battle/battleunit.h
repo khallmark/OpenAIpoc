@@ -46,7 +46,9 @@ static const unsigned TICKS_PER_WOUND_EFFECT = vanillaTicks(100);
 // TACP FUN_000A5498: real time to close one wound
 static const unsigned TICKS_PER_MEDIKIT_HEAL = vanillaTicks(150);
 static const int MEDIKIT_HEAL_HEALTH = 5;
-static const unsigned TICKS_PER_ENZYME_EFFECT = TICKS_PER_SECOND / 9;
+// TACP 0x66212 and 0xB8E0E
+static const unsigned TICKS_PER_ENZYME_EFFECT = vanillaTicks(6);
+static const int MAX_ENZYME_INTENSITY = 255;
 static const unsigned TICKS_PER_FIRE_EFFECT = TICKS_PER_SECOND;
 // FIXME: Ensure correct
 static const unsigned TICKS_PER_LOWMORALE_STATE = TICKS_PER_TURN;
@@ -788,6 +790,7 @@ class BattleUnit : public StateObject<BattleUnit>, public std::enable_shared_fro
 	// Request this unit give way to other unit
 	void requestGiveWay(const BattleUnit &requestor, const std::list<Vec3<int>> &plannedPath,
 	                    Vec3<int> pos);
+	void addEnzyme(GameState &state, int intensity);
 	// Apply enzyme to this unit
 	void applyEnzymeEffect(GameState &state);
 	// Spawn enzyme smoke on this unit
