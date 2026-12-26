@@ -74,6 +74,12 @@ def losing(started: int, squad: list[dict], foes: list[dict]) -> bool:
     return (len(fit) * 2 < started and len(foes) >= len(fit)) or len(foes) > 3 * len(squad)
 
 
+def hurt(started: int, squad: list[dict]) -> bool:
+    """Somebody is down or badly wounded. A building is cleared even by a squad that leaves, so
+    past this point the fight there costs more than it earns."""
+    return len(squad) < started or any(u["hp"] * 2 < u["max"] for u in squad)
+
+
 def can_fight(unit: dict) -> bool:
     return unit.get("gun", "-") != "-" and (unit.get("rounds", 0) > 0 or unit.get("clips", 0) > 0) \
         and unit.get("control", 1) == 1
@@ -316,7 +322,9 @@ class Commander:
         if foes:
             self.last_contact = self.now
         if self.may_leave and (self.leave_at_once or self.want_out or
-                               losing(self.started, squad, foes)):
+                               losing(self.started, squad, foes) or
+                               (self.mission == "extermination" and foes
+                                and hurt(self.started, squad))):
             lost = self.leave()
             if lost == 0:
                 self.d.last_battle.update(withdrew=True)

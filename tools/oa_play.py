@@ -1223,6 +1223,7 @@ class Driver:
         # Of those, the ones whose aliens could spread into one of our bases (the alert's
         # threatens_base): swept before anything else and never aged out of the queue.
         self.urgent_buildings: set[str] = set()
+        self.leave_sweep = False      # clear the next building by landing and leaving
         self.modules_ordered_on: str | None = None  # game day Passenger Modules were last bought
         # craft id -> (building it is parked at, when it was first seen idle there)
         self.stranded_since: dict[str, tuple[str, float]] = {}
@@ -2145,11 +2146,6 @@ def soldiers_at_building(d: Driver, building_id: str) -> int:
     return int(reply.get("soldiers", "-1") or -1)
 
 
-def squad_wanted(d: Driver, building_id: str) -> int:
-    """Fewest armed soldiers worth sending in there."""
-    return MIN_SQUAD if building_id in d.urgent_buildings else driver_strategy(d)["min_squad"]
-
-
 def disarm_order(d: Driver) -> None:
     """Cancel an armed city order, so the next click on a building means that building.
 
@@ -2171,8 +2167,7 @@ def send_raid_squad(d: Driver, building_id: str, where: str) -> str:
     pending = d.raid_en_route
     if pending and pending[0] == building_id and time.time() - pending[1] < 240.0:
         return "en-route"
-    # The squad-size gate (min_squad) is applied to fit soldiers before an incident is taken
-    # on; the garrison policy then decides how many board, so take the best-crewed transport.
+    # The garrison policy decides how many board, so take the best-crewed transport.
     city = d.h.gs("alien_buildings").get("current_city", "CITYMAP_HUMAN")
     # Only armed soldiers are sent in once it lands (select_armed_squad), so carry the most of
     # them. An older binary without fighters= falls back to the crew count.
@@ -2185,9 +2180,9 @@ def send_raid_squad(d: Driver, building_id: str, where: str) -> str:
     if not fleet:
         return "no-armed-transport"
     idx, flags = max(fleet, key=lambda c: fighters(c[1]))
-    wanted = squad_wanted(d, building_id)
-    if fighters(flags) < wanted:
-        d.say(f"  [raid] {fighters(flags)} armed soldier(s) aboard, {wanted} wanted; staying home")
+    if fighters(flags) < SWEEP_SQUAD:
+        d.say(f"  [raid] {fighters(flags)} armed soldier(s) aboard, {SWEEP_SQUAD} wanted; "
+              f"staying home")
         return "squad-too-small"
     if not select_craft(d, flags.get("id", str(idx))):
         return "transport-not-selectable"
@@ -2215,8 +2210,11 @@ def detail_int(detail: str | None, field: str) -> int | None:
     return int(m.group(1)) if m else None
 
 
-# A raid is not started against more than this many aliens per armed soldier available.
-RAID_MAX_ODDS = 2
+# Fewest armed soldiers sent to clear a building, whether they fight there or not.
+SWEEP_SQUAD = 2
+# A squad fights a building's crew up to this many aliens per soldier, and only lands and leaves
+# against more.
+SWEEP_MAX_ODDS = 1.5
 
 
 def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
@@ -2235,10 +2233,11 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
     relation charge in Scenery::handleCollision is city-map only, and battlemappart has no
     equivalent. Fighting inside the building costs nothing with its owner.
 
-    Worth knowing when reading the result: retreating hands the aliens straight back. On exit,
-    survivors of a building raid go back into that same building (battle.cpp:2900-2910), and
-    survivors of a UFO recovery seed a NEARBY building instead (battle.cpp:2955-2963) -- which is
-    the "escape the map and spread" behaviour, and a reason not to withdraw casually.
+    The building is cleared whoever holds the field: every alien placed on the map is gone from
+    the building afterwards, as in the original (Battle::finishBattle; superhuman plan 03,
+    section 3). Fighting on earns score, loot and captives, so a squad that is small or
+    outnumbered leaves at once, and any other squad leaves when it starts losing people. A UFO
+    recovery is different: its surviving crew moves into a nearby building.
     """
     st = d.status()
     if st.stage != "CityView":
@@ -2248,12 +2247,6 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
     # driver remembers those alerts (Driver.alerted_buildings, filled from AlertScreen's own
     # report) and revisits them, which is the same information a human would be working from.
     target = None
-    outmatched = False
-    # Do not feed a squad to a crew it cannot beat. Two soldiers sent against fifteen aliens were
-    # wiped out, the replacements were unarmed, and the next alert -- beside the base -- went
-    # unanswered: four base defences followed. Losing the raid leaves the aliens where they were
-    # (battle.cpp puts the survivors back in the building), so a hopeless raid buys nothing.
-    armed = int(d.h.gs("agents").get("armed", "0") or 0)
     for name in list(d.alerted_buildings):
         probe = d.h.gs(f"centre_on_building {name}")
         crew = int(probe.get("crew", "0") or 0) if probe.get("centred") == "1" else 0
@@ -2262,16 +2255,8 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
             d.alerted_buildings.remove(name)
             d.urgent_buildings.discard(name)
             continue
-        if crew > max(1, armed) * RAID_MAX_ODDS:
-            d.say(f"  [raid] {name}: {crew} aliens against {armed} armed - too many; skipping for "
-                  f"now")
-            outmatched = True
-            continue
         target, info = name, probe
         break
-    if not target and outmatched:
-        # The message log would only point back at one of the crews just judged too strong.
-        return "outmatched"
     if not target:
         # Nothing pending from an alert we happened to be present for. Fall back to the player's
         # own message log, which is the same record the city view shows and lets you click to
@@ -2300,7 +2285,7 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
     d.say(f"  [raid] clearing {where}"
           + (f" ({crew_here} aliens)" if crew_here else ""))
     building_id = info.get("building")
-    if building_id and 0 <= soldiers_at_building(d, building_id) < squad_wanted(d, building_id):
+    if building_id and 0 <= soldiers_at_building(d, building_id) < SWEEP_SQUAD:
         return send_raid_squad(d, building_id, where)
     d.raid_en_route = None
 
@@ -2360,6 +2345,7 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
     # crew can move on between spotting it and arriving, which is the game working as intended;
     # the answer is to check on arrival and walk away, not to search anyway.
     detail_now = d.status().detail or ""
+    here = -1
     if "crew=" in detail_now:
         try:
             here = int(detail_now.split("crew=", 1)[1].split("_")[0].split()[0])
@@ -2377,6 +2363,8 @@ def raid_infiltrated_building(d: Driver, budget_s: float = 900.0,
     time.sleep(0.3)
     if selected_count() > 0:
         d.say(f"  [raid] {selected_count()} armed soldier(s) selected")
+    d.leave_sweep = (selected_count() < driver_strategy(d)["min_squad"]
+                     or here > selected_count() * SWEEP_MAX_ODDS)
     if selected_count() == 0:
         # Say what the state was, rather than leaving the cause a guess. A building raid needs a
         # craft free to carry the squad, so the likely reason is transport rather than the click
@@ -4087,7 +4075,9 @@ def _fight_battle(d: Driver, budget_s: float = 1800.0,
             d.say(f"[battle] {b}")
             if not policy:
                 from oa_command import command_battle
-                reason = command_battle(d, mission_type, started_with, t0 + budget_s)
+                reason = command_battle(d, mission_type, started_with, t0 + budget_s,
+                                        d.leave_sweep and mission_type == "extermination")
+                d.leave_sweep = False
                 d.say(f"[battle] command ended: {reason}")
                 continue
             d.click_id("BUTTON_SPEED3", st)      # fastest real-time battle speed

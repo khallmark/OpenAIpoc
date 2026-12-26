@@ -371,21 +371,20 @@ def test_min_lab_skill_gates_scientist_hiring():
     assert m["hire_scientists"].called and any("min_lab_skill 1600" in s for s in said), said
 
 
-def test_min_squad_gates_the_raid_flight():
-    def flight(strategy, threatened=()):
+def test_a_small_squad_still_flies_to_clear_a_building():
+    def flight(fighters):
         d = MagicMock()
-        d.strategy, d.raid_en_route, d.urgent_buildings = Strategy(strategy), None, set(threatened)
+        d.strategy, d.raid_en_route = Strategy({}), None
         d.h.gs.side_effect = lambda q: {"centre_on_building B": {"at": "5,6"}}.get(q, {})
-        craft = [(0, "Valkyrie", {"id": "V", "flying": "1", "fighters": "5",
+        craft = [(0, "Valkyrie", {"id": "V", "flying": "1", "fighters": str(fighters),
                                   "city": "CITYMAP_HUMAN"})]
         with patch.object(oa_play, "craft_flags", return_value=[(i, f) for i, _, f in craft]), \
                 patch.object(oa_play, "select_craft", return_value=True):
             return oa_play.send_raid_squad(d, "B", "B")
 
-    assert flight({}) == "squad-too-small", "5 armed < default min_squad 6: stay home"
-    assert flight({"min_squad": 3}) == "en-route"
-    # A crew beside a base can walk into it, and a base defence is the worst event there is.
-    assert flight({}, threatened=["B"]) == "en-route"
+    # The building is cleared even if the squad leaves at once, so two are enough.
+    assert flight(2) == "en-route"
+    assert flight(1) == "squad-too-small"
 
 
 def test_an_alert_is_acknowledged_not_answered_from_its_own_screen():

@@ -346,38 +346,6 @@ def test_harness_regressions():
     check(_q.alerted_buildings[0] == "Senate" and "Senate" in _q.urgent_buildings,
           f"government buildings go first, since a takeover ends funding: {_q.alerted_buildings}")
 
-    # --- No raid against odds the squad cannot win --------------------------------------------
-    # Two soldiers sent against fifteen aliens were wiped out and the base defences followed.
-    class RaidHarness:
-        def __init__(self, crews, armed):
-            self.crews, self.armed, self.asked = crews, armed, []
-
-        def gs(self, q):
-            self.asked.append(q)
-            if q == "agents":
-                return {"armed": str(self.armed)}
-            if q.startswith("centre_on_building "):
-                name = q.split(" ", 1)[1]
-                return {"centred": "1", "crew": str(self.crews.get(name, 0)), "building": name,
-                        "at": "10,10"}
-            return {}
-
-    class RaidDriver(AlertDriver):
-        def __init__(self, crews, armed, queue):
-            super().__init__()
-            self.h = RaidHarness(crews, armed)
-            self.alerted_buildings = list(queue)
-
-        def status(self):
-            return oa_play.Status("CityView", 1280, 720, "")
-
-    _r = RaidDriver({"Big": 15}, 2, ["Big"])
-    check(oa_play.raid_infiltrated_building(_r) == "outmatched",
-          "fifteen aliens against two armed soldiers is not raided")
-    check(not any(q == "centre_on_message" for q in _r.h.asked),
-          f"…and the message log is not used to raid it anyway: {_r.h.asked}")
-    check(_r.alerted_buildings == ["Big"], "…but the address stays queued for when the squad grows")
-
     # --- Idle squads parked across town are sent home ------------------------------------------
     # Three base defences were lost to one alien each because every soldier sat in a craft parked
     # at an investigated building with no orders, and the base held only unarmed staff.

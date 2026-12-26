@@ -464,7 +464,7 @@ class Victory:
     def record_raid(self, source: str, result: str | BattleResult) -> None:
         # Dispatch, travel and refused orders are not battles or learner credit.
         self.last_battle_result = result if isinstance(result, BattleResult) else None
-        if result in ("nothing-reported", "outmatched"):
+        if result == "nothing-reported":
             return
         self.say(f"{source}: {result}")
         if not isinstance(result, BattleResult):
@@ -479,7 +479,7 @@ class Victory:
             self.save("before raid")
         result = raid_infiltrated_building(self.d)
         self.record_raid(source, result)
-        if isinstance(result, BattleResult) and result.decided:
+        if isinstance(result, BattleResult) and (result.decided or result.withdrew):
             self.progress["infil_raids"] = self.progress.get("infil_raids", 0) + 1
             self.flush()
 

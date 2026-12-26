@@ -629,3 +629,24 @@ def test_a_raid_with_nothing_left_to_break_objectives_leaves():
     assert not oa_command.spent(14, [soldier] * 3, [hard, soft])
     assert not oa_command.spent(14, [soldier] * 3, []), "objectives may still be unseen"
     assert not oa_command.spent(14, [soldier] * 7, [hard])
+
+
+def test_a_building_sweep_is_left_when_it_starts_costing_soldiers():
+    # Nobody the squad leaves behind stays in the building, so only an alien raid is worth losses.
+    man = "A:1,1,0:hp={}:max=40:squad=0:gun=G:rounds=9"
+    foe = "X:9,9,0:kind=AGENTTYPE_ANTHROPOD"
+    def leaves(mission, hp, started, foes=foe, at_once=False):
+        d = Mock(last_battle={})
+        commander = oa_command.Commander(d, mission, started, at_once)
+        replies = {"battle_squad": {"mine": man.format(hp), "foes": foes}, "fence 1": {"ticks": "1"},
+                   "battle_abort": {"lost": "0"}}
+        d.status.return_value = oa_play.Status("BattleDebriefing", 1280, 720, "")
+        with patch.object(commander, "gs", side_effect=lambda q: replies.get(q, {})), \
+                patch.object(commander, "run_for", return_value=True):
+            return commander.step() == "left"
+    assert not leaves("extermination", 40, 1), "an unhurt squad fights on"
+    assert leaves("extermination", 19, 1), "badly wounded"
+    assert leaves("extermination", 40, 2), "one is down"
+    assert not leaves("extermination", 40, 2, foes="-"), "nobody is shooting at them"
+    assert not leaves("raid_aliens", 40, 2), "the objectives still stand"
+    assert leaves("extermination", 40, 1, foes="-", at_once=True)
