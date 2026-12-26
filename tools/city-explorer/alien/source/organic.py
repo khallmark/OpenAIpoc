@@ -221,7 +221,7 @@ def contain(r, z, angle):
         j = np.clip((np.degrees(np.arctan2(z - 30, r)) + 52.5) / 2.5, 0, len(ENVELOPE) - 1.001)
         k = np.floor(j).astype(int)
         lo, hi = (ENVELOPE[m, i] * (1 - f) + ENVELOPE[m, (i + 1) % 72] * f for m in (k, k + 1))
-        keep = np.minimum(1, (lo + (hi - lo) * (j - k) - 0.05) / np.maximum(far, 1e-6))
+        keep = np.minimum(1, (lo + (hi - lo) * (j - k) - 0.19) / np.maximum(far, 1e-6))
         r, z = r * keep, np.where(z > 30, 30 + (z - 30) * keep, z)
     return r, z
 
@@ -245,12 +245,12 @@ def body(angle, s):
         fold = np.maximum(fold, deep * np.exp(-(d / (4.5 + 6.5 * step(32, 0, z))) ** 2))
     low = step(54, 12, z)
     swell, sponge = noise(p, 15, 2, 21), noise(p, 5, 3, 23)
-    lift = -5.5 * fold * low + (2.6 * np.minimum(swell - 0.35, 0) + 0.8 * np.minimum(sponge, 0.3)) * step(0, 6, z)
+    lift = -5.5 * fold * low + (2.6 * np.minimum(swell - 0.35, 0) + 0.8 * np.minimum(sponge, 0.3)) * step(0, 6, z) * (1 - 0.75 * step(46, 56, z))
 
     # The crown is a torn net of tissue over a bowl of bulbs. Its holes are
     # small and few below and wide above, where horns arch in to the tip.
-    _, _, seam = cells(p * [1, 1, 0.8] + 1.6 * noise(p, 6, 2, 25)[..., None], 10.5, 29)
-    web = 3.6 - 3.2 * step(51, 64, z) - 0.7 * swell
+    _, _, seam = cells(p * [1, 1, 0.8] + 1.6 * noise(p, 6, 2, 25)[..., None], 13.5, 29)
+    web = 3.4 - 3.0 * step(50, 60, z) - 0.7 * swell
     ragged = 51.5 + 6.5 * noise(p, 13, 2, 5)
     inside = step(-0.35, 0.45, seam - np.maximum(web, 0.55)) * step(-1.2, 0.6, z - ragged)
     horn = np.zeros(s.shape)
@@ -267,9 +267,9 @@ def body(angle, s):
         lip = np.maximum(lip, np.exp(-((d - 1.13) / 0.16) ** 2))
     inside = np.maximum(inside, hole)
     crown = step(ragged - 6, ragged + 2, z) * (1 - inside)
-    near, which, _ = cells(p * [1, 1, 0.9], 8.0, 31)
+    near, which, _ = cells(p * [1, 1, 0.9], 9.5, 31)
     small, *_ = cells(p, 4.4, 37)
-    bulb = np.sqrt(np.clip(1 - (near / 6.0) ** 2, 0, 1))
+    bulb = np.sqrt(np.clip(1 - (near / 7.2) ** 2, 0, 1))
     lift = lift * (1 - inside) + inside * (-5.0 + 3.8 * bulb + 0.35 * np.clip(1 - small / 2.4, 0, 1))
     rim = np.maximum(lip * (1 - inside), crown * step(2.0, 0.6, seam - np.maximum(web, 0.55) + 1.6) * 0.6)
     lift = lift + 0.9 * lip * (1 - inside) + 0.8 * crown + 1.8 * horn * (1 - inside)
@@ -299,11 +299,13 @@ def body(angle, s):
     c = over(c, 0xEBDCAA, step(-0.2, 0.7, mott + 0.5 * swell) * 0.8)
     c = over(c, 0x97863A, step(-0.05, 0.8, noise(p, 15, 3, 71)) * 0.65)
     c = over(c, 0x8A5A30, step(0.0, 0.9, noise(p, 9, 3, 73) + 0.3 * step(30, 5, z)) * 0.6)
-    c = over(c, 0xFAF2D2, step(0.1, 0.75, fine + 0.4 * sponge) * 0.7)
+    pale = np.exp(-(turn(angle, 100) / 34) ** 2) * step(6, 14, z) * step(46, 30, z)
+    c = over(c, 0xF3E8C0, pale * 0.55)
+    c = over(c, 0xFAF2D2, step(0.0, 0.7, fine + 0.4 * sponge) * 0.8)
     c = over(c, 0x5E3E20, step(0.1, 0.8, -fine - 0.5 * sponge) * 0.7)
     fibre = noise(np.stack([arc * 1.0, s * 0.13, z * 0], -1), 1.7, 2, 79)
     c = over(c, 0x5E3A22, step(0.1, 0.7, fibre) * step(18, 5, z) * 0.55)
-    c = over(c, 0x7A4A2A, crown * (0.4 + 0.4 * step(-0.2, 0.5, mott)))
+    c = over(c, 0x8A6034, crown * (0.2 + 0.45 * step(-0.2, 0.6, mott)))
     c = over(c, 0x3A1C14, np.clip(fold * low * 1.15 - 0.12, 0, 0.86) * step(30, 9, z))
     c = over(c, 0x33160F, step(5, 0, z) * 0.6)
     c = over(c, 0x4A2416, halo * 0.55)
@@ -316,7 +318,7 @@ def body(angle, s):
     c = over(c, 0xB88450, rim * step(0.2, 0.7, fine) * 0.6)
     bone = over(np.broadcast_to(rgb(0x5A2A1E), c.shape), 0xB07A48, step(-0.1, 0.7, fine) * 0.8)
     c = over(c, bone, horn * (1 - inside) * 0.85)
-    flesh = over(np.broadcast_to(rgb(0xD883C4), c.shape), 0xF6C6EC, step(0.72, 0.98, bulb + 0.12 * fine))
+    flesh = over(np.broadcast_to(rgb(0xE08CCB), c.shape), 0xF6C6EC, step(0.72, 0.98, bulb + 0.12 * fine))
     flesh = over(flesh, 0xB85AA0, step(0.45, 1.0, which + 0.3 * mott) * 0.45)
     flesh = over(flesh, 0x7A2C66, step(0.62, 0.3, bulb))
     flesh = over(flesh, 0x2C0C20, step(0.42, 0.05, bulb))
@@ -355,9 +357,10 @@ EGGS = [
 SHARED = {7: 5, 8: 2, 9: 10}
 OLD_EGG = ([0, 0.03, 0.117, 0.25, 0.413, 0.587, 0.75, 0.883, 0.97, 1], [0, 0.389, 0.713, 0.924, 1, 0.946, 0.787, 0.557, 0.287, 0])
 NEW_EGG = ([0, 0.03, 0.117, 0.25, 0.413, 0.587, 0.75, 0.883, 0.97, 1], [0, 0.389, 0.713, 0.924, 1, 0.94, 0.755, 0.50, 0.235, 0])
-EGG = (24, 11)
+EGG = (28, 13)
+EGG_CELL = (5, 12)
 # Rows stand closer together at the round ends.
-EGG_ROWS = np.array([0, 0.02, 0.08, 0.18, 0.30, 0.42, 0.54, 0.66, 0.77, 0.87, 0.95, 1])
+EGG_ROWS = np.array([0, 0.02, 0.07, 0.15, 0.25, 0.35, 0.45, 0.55, 0.65, 0.74, 0.83, 0.91, 0.97, 1])
 
 
 def egg(n, angle, t, skin=None):
@@ -384,15 +387,15 @@ def egg(n, angle, t, skin=None):
     mott, fine = noise(q, 6, 3, 121), noise(q, 1.5, 3, 127)
     # The pale flank fades into crust round the back and over the top.
     flank = 0.5 + 0.5 * np.cos(np.radians(turn(paint, face)))
-    show = flank * 0.85 + 0.55 * pale - 0.55 * step(0.5, 1.0, t) + 0.42 * mott + 0.45 * fine
+    show = flank * 1.0 + 0.75 * pale - 0.6 * step(0.5, 1.0, t) + 0.42 * mott + 0.45 * fine
     show = np.maximum(step(0.35, 1.25, show), 0.5 * step(0.1, 0.95, mott + 0.5 * fine))
     c = np.broadcast_to(rgb(0x7C3426), t.shape + (3,)).copy()
     c = over(c, 0xA2523A, step(0.0, 0.7, fine) * 0.7)
     c = over(c, 0x4E1A16, step(0.0, 0.8, -mott + 0.5 * step(0.6, 1, t)) * 0.75)
     meat = over(np.broadcast_to(rgb(0xC9AC7C), c.shape), 0xEFE0BC, step(0.0, 0.6, fine))
-    meat = over(meat, 0xB0A048, green * step(0.0, 0.6, noise(q, 5, 2, 131) + 0.5 * step(0.35, 0.75, t)) * 0.8)
+    meat = over(meat, 0xB0A048, green * step(-0.1, 0.7, noise(q, 5, 2, 131) + 0.6 * step(0.3, 0.75, t)) * 0.9)
     meat = over(meat, 0xE8B49C, light * step(0.45, 0.15, t) * 0.7)
-    c = over(c, meat, show * 0.9)
+    c = over(c, meat, show * 0.95)
     c = over(c, 0x5A241A, step(0.25, 0.8, -fine) * 0.5)
     c = over(c, 0x3A1210, halo * 0.6)
     c = over(c, 0x9C3226, vein * 0.95)
@@ -486,21 +489,21 @@ def build():
     grid[:, -1] = grid[:, 0]
     grid[-1] = (0, 0, grid[-1, :, 2].mean())
     sheet(grid, 0, 0, (4, 4))
-    # Eggs: 6 x 12 texels to a quad, a skin of its own for each egg in sight.
+    # Eggs: 5 x 12 texels to a quad, a skin of its own for each egg in sight.
     n, m = EGG
     own = [k for k in range(len(EGGS)) if k not in SHARED]
-    place = {k: (i % 7 * 6 * n, 4 * BODY[1] + i // 7 * 12 * m) for i, k in enumerate(own)}
+    place = {k: (i % 7 * EGG_CELL[0] * n, 4 * BODY[1] + i // 7 * EGG_CELL[1] * m) for i, k in enumerate(own)}
     for k in own:
-        patch(*place[k], 6 * n, 12 * m, lambda u, v: egg(k, u * 360, np.interp(v * m, np.arange(m + 1), EGG_ROWS))[1])
+        patch(*place[k], EGG_CELL[0] * n, EGG_CELL[1] * m, lambda u, v: egg(k, u * 360, np.interp(v * m, np.arange(m + 1), EGG_ROWS))[1])
     for k in range(len(EGGS)):
         turned = EGGS[k][6] - EGGS[SHARED[k]][6] if k in SHARED else 0
         a, t = np.meshgrid(np.arange(n + 1) * 360 / n + turned, EGG_ROWS)
         grid, _ = egg(k, a, t)
         grid[:, -1] = grid[:, 0]
-        sheet(grid, *place[SHARED.get(k, k)], (6, 12))
+        sheet(grid, *place[SHARED.get(k, k)], EGG_CELL)
     # Roots: four kinds of bark, 4 x 4 texels to a quad.
     n, m = ROOTS
-    top = 4 * BODY[1] + 2 * 12 * EGG[1]
+    top = 4 * BODY[1] + 2 * EGG_CELL[1] * EGG[1]
     for k in range(KINDS):
         patch(k * 4 * n, top, 4 * n, 4 * m, lambda u, v: bark(k, u, v))
     for k in range(2 * len(EGGS)):
