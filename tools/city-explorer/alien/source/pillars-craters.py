@@ -88,10 +88,10 @@ VARIANTS = 6
 for t, tone in enumerate(BASALT):
     for n in range(VARIANTS):
         store(2 + PITCH * (t * VARIANTS + n), 2, face_paint(tone))
-# The pit's columns: brown above, black below.
+# The pit's columns: brown above, black below, with nearly black gaps between them.
 for n in range(8):
-    shade = np.clip(1.15 - np.arange(TALL) / 46, 0, 1)[:, None, None] ** 1.5
-    store(2 + PITCH * (4 * VARIANTS + n), 2, 13 + face_paint((86, 80, 76) if n % 2 else (56, 54, 55), 0.35) * shade)
+    shade = np.clip(1.15 - np.arange(TALL) / (44 if n % 4 == 1 else 30), 0, 1)[:, None, None] ** 1.5
+    store(2 + PITCH * (4 * VARIANTS + n), 2, 13 + face_paint((20, 19, 20) if n % 2 == 0 else (98, 92, 87) if n % 4 == 1 else (52, 50, 50), 0.35) * shade)
 
 CROWN, CROWN_Y = 28, 132
 for n in range(8):  # broken column ends
@@ -107,7 +107,7 @@ store(*BLACK, np.full((12, 12, 3), 14.0))
 
 # Scorched blocks, from the brink (row 0) down to the floor, and plain stone.
 SOOT, STONE, SOOT_Y = 0, 1, 166
-for kind, (hot, cold) in enumerate((((40, 40, 44), (15, 14, 16)), ((128, 137, 149), (24, 24, 27)))):
+for kind, (hot, cold) in enumerate((((40, 40, 44), (15, 14, 16)), ((102, 109, 118), (16, 16, 18)))):
     for n in range(4):
         run = np.linspace(0, 1, 40)[:, None, None] ** (0.6 if kind == SOOT else 1.0)
         picture = np.array(hot) * (1 - run) + np.array(cold) * run
