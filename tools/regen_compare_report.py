@@ -178,10 +178,8 @@ def constants_tbody() -> str:
             "Selected compatibility base × multiplier — audit dependent rates",
         ),
         ("TICKS_PER_TURN", "game/state/battle/battle.h", "TPS × 4"),
-        ("TICKS_PER_WOUND_EFFECT", "game/state/battle/battleunit.h", "FIXME: ensure vanilla"),
-        ("TICKS_PER_ENZYME_EFFECT", "game/state/battle/battleunit.h", "TPS/9 — unverified"),
-        ("TICKS_PER_FIRE_EFFECT", "game/state/battle/battleunit.h", "Unverified vs original"),
-        ("HAZARD_SPREAD_CHANCE", "game/state/battle/battlehazard.h", "Explicitly made up"),
+        ("TICKS_PER_WOUND_EFFECT", "game/state/battle/battleunit.h", "100 original ticks"),
+        ("TICKS_PER_ENZYME_EFFECT", "game/state/battle/battleunit.h", "6 original ticks"),
         ("FUEL_TICKS_PER_SECOND", "game/state/city/vehicle.h", "Tracks TICKS_PER_SECOND"),
     ]
     rows = []

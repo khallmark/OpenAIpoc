@@ -243,34 +243,24 @@ void InitialGameStateExtractor::extractAgentEquipment(GameState &state) const
 		UString id = format("{0}{1}", HazardType::getPrefix(), "STUN_GAS");
 		auto h = mksp<HazardType>();
 		h->doodadType = {&state, "DOODAD_20_STUN_GAS"};
-		h->minLifetime = 1;
-		h->maxLifetime = 3;
 		state.hazard_types[id] = h;
 	}
 	{
 		UString id = format("{0}{1}", HazardType::getPrefix(), "ALIEN_GAS");
 		auto h = mksp<HazardType>();
 		h->doodadType = {&state, "DOODAD_19_ALIEN_GAS"};
-		// FIXME: Confirm these values
-		h->minLifetime = 1;
-		h->maxLifetime = 3;
 		state.hazard_types[id] = h;
 	}
 	{
 		UString id = format("{0}{1}", HazardType::getPrefix(), "SMOKE");
 		auto h = mksp<HazardType>();
 		h->doodadType = {&state, "DOODAD_18_SMOKE"};
-		h->minLifetime = 12;
-		h->maxLifetime = 24;
 		state.hazard_types[id] = h;
 	}
 	{
 		UString id = format("{0}{1}", HazardType::getPrefix(), "FIRE");
 		auto h = mksp<HazardType>();
 		h->doodadType = {&state, "DOODAD_17_FIRE"};
-		// Fire has a starting deviation of 0 to 2, fire's ttl works in a completely different way
-		h->minLifetime = 0;
-		h->maxLifetime = 1;
 		h->fire = true;
 		h->sound = fw().data->loadSample("RAWSOUND:xcom3/rawsound/zextra/burning.raw:22050");
 		state.hazard_types[id] = h;

@@ -240,6 +240,8 @@ class Tile
 	void updateBattlescapeUnitPresent();
 	// Updates battlescape ui draw order variables
 	void updateBattlescapeUIDrawOrder();
+	// Vision blockage that costs as much sight as a clear tile does
+	static constexpr int VISION_BLOCK_PER_TILE = 12;
 	// Updates vision blockage of the tile
 	// returns true if vision changed
 	bool updateVisionBlockage(int value = 0);

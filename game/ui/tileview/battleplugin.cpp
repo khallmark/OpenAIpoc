@@ -388,10 +388,9 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		units.push_back(o);
 		if (o.item)
 			firers.emplace(id, int(units.size()));
-		if (u.fireDebuffTicksRemaining > 0)
+		if (u.fireIntensity > 0)
 		{
-			const float left =
-			    std::min(1.f, float(u.fireDebuffTicksRemaining) / (3 * TICKS_PER_SECOND));
+			const float left = std::min(1.f, u.fireIntensity / 75.f);
 			OACloud cloud{OA_FIRE, {},       10,          {flame.x, flame.y, flame.z},
 			              .8f,     1 - left, o.phase / 10};
 			put(cloud.position, u.position * TEXELS);
@@ -443,19 +442,13 @@ bool BattlePlugin::scene(Renderer &r, GameState &state, Vec2<int> size, const Ci
 		    !visible(h->position))
 			continue;
 		const bool fire = h->hazardType->fire;
-		// Scheduled fires advance their overlay, not the legacy age counter.
-		const int stage = BattleHazard::fireOverlayStage(h->fireOverlay);
 		const float strength =
-		    !fire        ? 1 - std::min(1.f, float(h->age) / float(std::max(1u, h->lifetime))) * .6f
-		    : stage >= 0 ? std::min(1.f, BattleHazard::fireOverlayPower(state.fireHazardPowerTable,
-		                                                                h->fireOverlay) /
-		                                     75.f)
-		                 : std::max(0.f, 1 - std::abs(float(h->age) / 10 - 1) / 11);
+		    fire ? h->getFirePower(state) / 75.f : float(h->value) / BattleHazard::MAX_VALUE;
 		OACloud cloud{};
 		cloud.kind = fire ? OA_FIRE : OA_SMOKE;
 		put(cloud.position, h->position * TEXELS);
 		cloud.radius = fire ? 11 + 5 * strength : 15;
-		const auto shade = fire ? Hue{} : hue(h->hazardType->getFrame(h->age, h->frame), palette);
+		const auto shade = fire ? Hue{} : hue(h->sprite, palette);
 		const auto color = fire ? flame : shade.color * shade.light;
 		put(cloud.color, color);
 		cloud.alpha = fire ? .6f + .4f * strength : strength;

@@ -31,7 +31,7 @@ void TileObjectBattleHazard::draw(Renderer &r, TileTransform &, Vec2<float> scre
 	switch (mode)
 	{
 		case TileViewMode::Isometric:
-			sprite = h->hazardType->getFrame(h->age, h->frame);
+			sprite = h->sprite;
 			transformedScreenPos -= h->hazardType->doodadType->imageOffset;
 			break;
 		case TileViewMode::Strategy:

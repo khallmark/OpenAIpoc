@@ -598,76 +598,29 @@ Depends on **both** B1 (cover) and B3 (knowing a unit is impaired). The AI has n
 
 **Lock test** — `wounded_ai_heals_in_cover` in `tests/test_battle_use_item.cpp`.
 
-### B5 · Entropy Enzyme
+### B5 · Entropy Enzyme and F1 · Fire, smoke and gas
 
-*Gap matrix: missing (prior-art only), **high**. [next-implementation.md](next-implementation.md)
-item 2.*
+*Done.* The rules are in rows "Entropy Enzyme" and "Fire, smoke and gas" of
+[04-engine-fidelity.md](../superhuman-plan/04-engine-fidelity.md). Enzyme is not a hazard: it is unit
+byte `+0x25A`, set at VA `0x5DE8F` and worked off by `FUN_000220AC` every 6 ticks.
 
-**Evidence.** TACP strings `Entropy Enzyme`, RAW path `GASEXPLS`.
-[version01readme.txt](../../tools/extractors/docs/version01readme.txt) lists enzyme as an
-approximation.
+Hazards are one byte per tile at `0x1D3738`, a type in the top two bits (0 smoke, 1 anti-alien gas,
+2 fire, 3 stun gas) and a value in the rest. All addresses are VAs in the ISO `TACP.EXE` v1.0.
 
-**Current behaviour — both constants are invented.**
+| Routine | What it does |
+| --- | --- |
+| `0x7ABA0` | Fire and smoke placed on the map |
+| `0x7AE78`, `0x7AA20`, `0x7AA8C` | Gas spread; what floors and walls hold back |
+| `0x7B0D0`, `0x7B3DC`, table `0x293050` | Fire spread, stages and burning scenery |
+| `0x7B7F8` | Scheduler: `mapY x mapZ / 72` rows a tick, contacts every 36 ticks |
+| `0x7BD8C`, `0x7BCB8` | A unit's contact with a hazard, and burning |
+| `0xBCC97`, `0xBB456` | Turn based contact, by time units spent and left over |
+| `0x7D7C2`, `0x7DD91`, `0x7DF1A` | What gas, incendiary and explosive blasts leave |
+| `0x22410` | Smoke from Poppers, enzyme and landing scenery |
+| `0x75F4A` | Sight through smoke and gas |
 
-- `#define HAZARD_SPREAD_CHANCE 10 // out of 100` —
-  [battlehazard.h:14](../../game/state/battle/battlehazard.h#L14), directly under
-  `// FIXME: This is a MADE UP VALUE!` on [line 12](../../game/state/battle/battlehazard.h#L12).
-  Consumed at [battlehazard.cpp:396](../../game/state/battle/battlehazard.cpp#L396) and
-  [:425](../../game/state/battle/battlehazard.cpp#L425).
-- `TICKS_PER_ENZYME_EFFECT`: resolved. Enzyme is not a hazard. It is unit byte `+0x25A`, set at VA
-  `0x5DE8F` and worked off by `FUN_000220AC` every 6 ticks.
-
-**RE steps**
-
-1. The fire work already bound a large part of this subsystem — `FUN_0007c110` (item resist),
-   `FUN_0007ad94` (type-2 overlay decode), `FUN_0007ae18` (27-byte power lookup),
-   `FUN_0007b3dc` (stage/extinction). **Enzyme almost certainly shares the hazard tick.** Start by
-   checking whether enzyme is a *type* on the same structure rather than a separate system.
-2. The unbound generic path is `FUN_0001eee8` / `FUN_0007b0d0` (placement / spread RNG). Bind those
-   and `HAZARD_SPREAD_CHANCE` disappears as a concept — spread becomes a recovered neighbour
-   selection, not a flat percentage.
-3. Enzyme's distinguishing behaviour is armour damage. Look for a reader of the armour value on the
-   hazard-contact path, separate from the health path.
-
-**Implementation, once bound**
-
-1. Delete `HAZARD_SPREAD_CHANCE` outright. Do not retune it.
-2. Route generic hazards through the recovered placement/spread functions, as fire already is via
-   `Battle::updateFireScheduler`.
-
-**Lock test** — extend [tests/test_battle_hazard.cpp](../../tests/test_battle_hazard.cpp)
-(existing locks: `fire_hazard_item_resist`, `fire_overlay_power_progression`,
-`fire_overlay_terrain_threshold`, `fire_scheduler_state_machine`) with `enzyme_armour_damage`,
-`enzyme_tick_cadence`, `hazard_spread_uses_recovered_rng`.
-
-**Do not** tune `HAZARD_SPREAD_CHANCE` to a nicer number. It is not a parameter; it is a placeholder
-that should cease to exist.
-
-### F1 · Fire — the remaining unbound quarter
-
-*Gap matrix: **partial**, high. [next-implementation.md](next-implementation.md) item 2.*
-
-Most of fire is bound and is some of the best work in the tree —
-`Battle::updateFireScheduler` implements real-time `FUN_0007b7f8` (one vanilla iteration per four
-OpenApoc ticks; `(mapY × mapZ) / 0x48` complete X rows via persistent Y/Z cursors; then
-check/reset/run/increment the `0x24` item-contact counter), and turn-based round wrap runs
-`FUN_000b8c50`'s 400-iteration batch with item contacts and no unit contacts.
-
-**Still unbound:** unit fire intensity · generic placement/spread RNG (`FUN_0001eee8` /
-`FUN_0007b0d0`) · `HAZARD_SPREAD_CHANCE` (shared with B5) · `ttl` and AOE expansion ticks.
-
-**RE steps**
-
-1. Unit intensity — find the reader of the per-unit fire value distinct from
-   `TICKS_PER_FIRE_EFFECT` ([battleunit.h:46](../../game/state/battle/battleunit.h#L46)).
-2. Neighbour selection — `FUN_0007b0d0` is the target. Capture the neighbour ordering and the RNG
-   call, then confirm `FUN_0001eee8` is the generic placement entry.
-3. `unused01` at catalog `+0xF` allocates a **type-4 doodad** on burn-out
-   (`FUN_000598d4` @ file `0xB4378` → `FUN_00058e84` @ `0xB3928`). It is a **visual slot with no
-   damage reader** — do not wire damage from it.
-
-**Do not** invent placement seed 10, map `age`/`power`, or an `INC` cadence. Overlay `INC` is
-`FUN_0007b3dc` on the tile overlay byte at `0xF3738` and nothing else.
+`unused01` at catalog `+0xF` allocates a **type-4 doodad** on burn-out (`FUN_000598d4` @ file
+`0xB4378`). It is a visual slot with no damage reader, so do not wire damage from it.
 
 ### K1 · Personal Cloaking Field
 
