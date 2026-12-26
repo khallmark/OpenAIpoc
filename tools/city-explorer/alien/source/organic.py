@@ -295,13 +295,13 @@ def body(angle, s):
 
     # Paint. Light and shadow come from the viewer; only creases darken here.
     mott, fine = noise(p, 11, 3, 61), noise(p, 2.2, 3, 67)
-    c = np.broadcast_to(rgb(0xC9B084), s.shape + (3,)).copy()
-    c = over(c, 0xF2E8CC, step(-0.2, 0.7, mott + 0.5 * swell) * 0.8)
-    c = over(c, 0x9C9254, step(-0.05, 0.8, noise(p, 15, 3, 71)) * 0.65)
+    c = np.broadcast_to(rgb(0xC8A870), s.shape + (3,)).copy()
+    c = over(c, 0xEEDCA8, step(-0.2, 0.7, mott + 0.5 * swell) * 0.8)
+    c = over(c, 0x9C9440, step(-0.05, 0.8, noise(p, 15, 3, 71) + 0.45 * step(28, 46, z)) * 0.7)
     c = over(c, 0x8C6644, step(0.0, 0.9, noise(p, 9, 3, 73) + 0.3 * step(30, 5, z)) * 0.6)
     pale = np.exp(-(turn(angle, 100) / 34) ** 2) * step(6, 14, z) * step(46, 30, z)
-    c = over(c, 0xFFF8E4, pale * 0.8)
-    c = over(c, 0xFFFAEA, step(0.0, 0.7, fine + 0.4 * sponge) * 0.8)
+    c = over(c, 0xFFF3D0, pale * 0.75)
+    c = over(c, 0xFFF4D6, step(0.0, 0.7, fine + 0.4 * sponge) * 0.8)
     c = over(c, 0x5E3E20, step(0.1, 0.8, -fine - 0.5 * sponge) * 0.7)
     fibre = noise(np.stack([arc * 1.0, s * 0.13, z * 0], -1), 1.7, 2, 79)
     c = over(c, 0x5E3A22, step(0.1, 0.7, fibre) * step(18, 5, z) * 0.55)
