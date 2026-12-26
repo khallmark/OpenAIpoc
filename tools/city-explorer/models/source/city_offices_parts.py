@@ -147,14 +147,17 @@ def corner_bays(part, tile):
 
 
 def drum(part):
-    # A round brick storey between the square ones, with a gold ledge around its head.
-    # Slit windows stand on the axes and the diagonals.
+    # A round brick storey around a square one, with a gold ledge around its head.
+    # The corners stand out between the slit windows. The x faces are olive, as in the other storeys.
+    part.course(16, 0, 16, 15.8, [179, 75, 179, 75])
+
     def point(i, r, z):
         return r * math.cos(i * math.pi / 12), r * math.sin(i * math.pi / 12), z
 
     for i in range(24):
         light = .87 + .13 * math.sin((i + .5) * math.pi / 12)
-        part.quad(point(i, 18, 0), point(i + 1, 18, 0), point(i + 1, 18.5, 12.5), point(i, 18.5, 12.5), 179, light)
+        part.quad(point(i, 18, 0), point(i + 1, 18, 0), point(i + 1, 18.5, 12.5), point(i, 18.5, 12.5),
+                  75 if (i + 3) // 6 % 2 == 0 else 179, light)
         for (r, z), (R, Z), ink in (((18.5, 12.5), (20, 14), 73), ((20, 14), (20, 15.5), 71),
                                     ((20, 15.5), (19, 16), 69)):
             part.quad(point(i, r, z), point(i + 1, r, z), point(i + 1, R, Z), point(i, R, Z), ink, light)
