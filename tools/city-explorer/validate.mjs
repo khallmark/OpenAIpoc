@@ -193,6 +193,8 @@ for(const drop of [.25,1.75]){
  if(Math.abs(detailHeight(1600-d,1888-d,-Math.SQRT1_2,-Math.SQRT1_2)-z)>.001)throw Error('tilted bend');
 }
 const types=[19,31,32,34,39,40,41,43,44,45,46,47,48,49,50,51,52,54,55];
+// Girder panels of a pier or a junction, and how often their ribs repeat.
+const sides=t=>t===19?[4,32]:t===47?[12,32]:t<=46?[10,29.5]:[11,27+Math.SQRT2*2.5];
 let panels=0,roads=0;
 for(const [p,instance] of modules){
  const t=layout[p];if(!types.includes(t))continue;
@@ -207,7 +209,8 @@ for(const [p,instance] of modules){
   if(v[0]!==v[40]||v[1]!==v[41]||Math.abs(v[2]-v[42]-2)>.00002||v[8]!==v[16]||v[9]!==v[17]||Math.abs(v[10]-v[18]-2)>.00002)throw Error('bad girder '+p);
   count++;repeat+=(v[12]-v[4])/16;
  }
- if(count!==(bend?48:approach?4:t===54||t===55?64:8)||Math.abs(repeat-(bend?13:approach?32:16))>.001)throw Error('trim coverage '+[t,p,count,repeat]);
+ const [pieces,ribs]=bend?[48,13]:approach?sides(t):[t===54||t===55?64:8,16];
+ if(count!==pieces||Math.abs(repeat-ribs)>.001)throw Error('trim coverage '+[t,p,count,repeat]);
  if(t===19&&max!==z+16)throw Error('pier detached');
  panels+=count;roads++;
 }
@@ -243,13 +246,16 @@ for(const [p,item] of modules){
                   t>=43?['NEW','NSW','ESW','NES','NESW','EW','NS','EW','NS'][t-43]:streetPorts[t-14];
  for(let k=0;k<4;k++){
   const connected=directions.includes('NESW'[k]);
+  // Raised junctions are as wide as a bridge, with their corners cut away.
+  const narrow=t>=43&&t<=51&&'NESW'[k]!=={48:'W',49:'N',50:'E',51:'S'}[t];
+  const near=connected||!narrow?14:9;
   const at=(w,s=14)=>surfaceColor(item,...turnXY(w,-s,k));
-  for(const w of [-.5,.5])if((at(w)===stripe)!==connected)throw Error('stripe '+[t,k,w,connected,at(w)]);
+  for(const w of [-.5,.5])if((at(w,near)===stripe)!==connected)throw Error('stripe '+[t,k,w,connected,at(w,near)]);
   if(!connected)continue;
   for(const sign of [-1,1]){
    if(at(sign*1.5)===stripe)throw Error('wide dash '+[t,k]);
    if(at(sign*10.6,15.75)!==(worn?87:26))throw Error('missing curb '+[t,k,sign,at(sign*10.6,15.75)]);
-   if(!worn&&at(sign*13,15)!==22)throw Error('sidewalk '+[t,k,sign,at(sign*13,15)]);
+   if(!worn&&!narrow&&at(sign*13,15)!==22)throw Error('sidewalk '+[t,k,sign,at(sign*13,15)]);
    if((t===14||t===15||t===178||t===179)&&at(sign*15.875,12)!==(worn?195:24))throw Error('open sidewalk slab '+[t,k,sign]);
   }
   exits++;

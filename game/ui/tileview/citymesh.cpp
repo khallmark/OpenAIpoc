@@ -264,7 +264,7 @@ void CityMesh::build()
 			int n = neighbors[dir];
 			bool replaced = scene.parts[p] != City3D::Part::Original;
 			bool reveal = !replaced && n &&
-			              ((n >= 72 && n <= 93) || (n >= 31 && n <= 42) || n == 54 || n == 55 ||
+			              ((n >= 72 && n <= 93) || (n >= 31 && n <= 51) || n == 54 || n == 55 ||
 			               n == 58 || n == 59 || (n >= 947 && n <= 951) ||
 			               scene.parts[p + offsets[dir]] == City3D::Part::Rebuilt);
 			const auto *side = groundSide(id, dir);

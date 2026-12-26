@@ -108,6 +108,8 @@ def tunnel(tile, along_y, turns):
     part.face([point(*c) for c in corners], "straight", [(s + 16, w) for s, w, _ in corners])
     for w in (-16, 16):
         part.face([point(-16, w, 0), point(16, w, 0), point(16, w, 2), point(-16, w, 18)], KERB)
+    # The deck at the top is narrower than the ramp.
+    part.face([point(-16, 16, 0), point(-16, -16, 0), point(-16, -16, 18), point(-16, 16, 18)], KERB)
     return part
 
 
