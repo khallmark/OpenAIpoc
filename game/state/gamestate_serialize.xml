@@ -1022,6 +1022,9 @@
     <member type="Section">portals</member>
     <member type="Section">projectiles</member>
     <member>ruinHits</member>
+    <member>collapseQueue</member>
+    <member>fallingColumns</member>
+    <member>collapseTicks</member>
     <member>initial_portals</member>
     <member>tileToRoadSegmentMap</member>
     <member>roadSegments</member>
@@ -1037,6 +1040,16 @@
     <member>cityViewSelectedEngineers</member>
     <member>cityViewSelectedOrganisation</member>
     <member>cityViewOrgButtonIndex</member>
+  </object>
+  <object>
+    <name>FallingColumn</name>
+    <member>bottom</member>
+    <member>height</member>
+    <member>mass</member>
+    <member>target</member>
+    <member>levels</member>
+    <member>fallen</member>
+    <member>speed</member>
   </object>
   <object>
     <name>RuinHit</name>
@@ -1116,6 +1129,7 @@
     <member>fallingSpeed</member>
     <member>destroyed</member>
     <member>supportHardness</member>
+    <member>rubble</member>
   </object>
   <object>
     <name>BuildingFunction</name>

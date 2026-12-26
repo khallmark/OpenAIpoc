@@ -38,6 +38,7 @@ set (GAMESTATE_SOURCE_FILES
 	city/base.cpp
 	city/building.cpp
 	city/city.cpp
+	city/citycollapse.cpp
 	city/economyinfo.cpp
 	city/facility.cpp
 	city/research.cpp

@@ -104,7 +104,9 @@ void City::initCity(GameState &state)
 			this->map->addObjectToMap(s);
 		}
 		// A save can be taken mid-collapse.
-		if (s->ticksUntilCollapse > 0 || s->falling)
+		const bool inColumn = std::any_of(fallingColumns.begin(), fallingColumns.end(),
+		                                  [&s](auto &column) { return column.claim(s); });
+		if (!inColumn && (s->ticksUntilCollapse > 0 || s->falling))
 		{
 			s->activate();
 		}
@@ -392,6 +394,7 @@ void City::update(GameState &state, unsigned int ticks)
 			s->activate();
 		}
 	}
+	updateCollapse(state, ticks);
 	for (auto it = this->doodads.begin(); it != this->doodads.end();)
 	{
 		auto d = *it++;
@@ -836,11 +839,28 @@ void City::repairScenery(GameState &state, bool debugRepair)
 	             config().getFloat("OpenApoc.Mod.SceneryRepairCostFactor"));
 	config().set("OpenApoc.Mod.MaxTileRepair", config().getInt("OpenApoc.Mod.MaxTileRepair"));
 
+	// Clear away rubble that fell where nothing stood
+	scenery.erase(std::remove_if(scenery.begin(), scenery.end(),
+	                             [this, &state](const sp<Scenery> &s)
+	                             {
+		                             if (!s->rubble || s->falling ||
+		                                 initial_tiles.count(s->initialPosition))
+		                             {
+			                             return false;
+		                             }
+		                             if (s->tileObject)
+		                             {
+			                             s->remove(state);
+		                             }
+		                             return true;
+	                             }),
+	              scenery.end());
+
 	// Step 01: Repair damaged scenery one by one
 	std::list<sp<Scenery>> sceneryToUndamage;
 	for (auto &s : scenery)
 	{
-		if (s->damaged && s->isAlive())
+		if (s->damaged && !s->rubble && s->isAlive())
 		{
 			sceneryToUndamage.push_back(s);
 		}
@@ -872,7 +892,7 @@ void City::repairScenery(GameState &state, bool debugRepair)
 		std::set<sp<Scenery>> sceneryToRepair;
 		for (auto &s : scenery)
 		{
-			if (!s->isAlive())
+			if ((!s->isAlive() || s->rubble) && !s->falling)
 			{
 				sceneryToRepair.insert(s);
 			}
@@ -957,7 +977,7 @@ void City::repairScenery(GameState &state, bool debugRepair)
 			}
 			// check if sufficient funds are available, the tile is still dead and a construction
 			// vehicle is available
-			if (buildingOwner->balance < initialType->value || s->isAlive() ||
+			if (buildingOwner->balance < initialType->value || (s->isAlive() && !s->rubble) ||
 			    (currentVehicle == NULL && !debugRepair))
 			{
 				repairQueue.pop();
@@ -1150,6 +1170,15 @@ void City::initialSceneryLinkUp()
 			}
 		}
 	} while (foundSupport);
+
+	// The original only drops what loses its footing, so its cities may hang where they like
+	if (config().getBool("OpenApoc.NewFeature.OriginalCollapse"))
+	{
+		for (auto &s : this->scenery)
+		{
+			s->cancelCollapse();
+		}
+	}
 
 	// Report unlinked parts
 	for (auto &mp : this->scenery)

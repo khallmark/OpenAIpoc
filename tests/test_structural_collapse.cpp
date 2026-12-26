@@ -28,6 +28,7 @@
 #include "game/state/tilemap/tileobject_scenery.h"
 #include "test_helpers.h"
 #include <algorithm>
+#include <functional>
 #include <map>
 #include <random>
 #include <set>
@@ -371,13 +372,16 @@ struct CityResult
 	std::vector<std::tuple<int, Vec3<int>, bool>> trace;
 	std::vector<std::set<Vec3<int>>> links;
 	std::set<Vec3<int>> lost;
+	std::map<Vec3<int>, UString> standing;
 	bool settled = false;
 };
 
 // The same for blocks of city scenery, which stand on a solid level 1.
 CityResult cityCollapse(const std::vector<Vec3<int>> &layout, const std::vector<Vec3<int>> &cuts,
-                        unsigned heapSeed = 0)
+                        unsigned heapSeed = 0, bool original = false,
+                        const std::function<void(City &)> &afterwards = {})
 {
+	config().set("OpenApoc.NewFeature.OriginalCollapse", original);
 	constexpr Vec3<int> size{12, 12, 8};
 	constexpr int maxTicks = 1200;
 	const UString cityId = "CITYMAP_COLLAPSE", typeId = "CITYTILE_COLLAPSE_BLOCK";
@@ -440,7 +444,7 @@ CityResult cityCollapse(const std::vector<Vec3<int>> &layout, const std::vector<
 	for (int tick = 1; tick <= maxTicks && !result.settled; tick++)
 	{
 		city->update(*g_state, 1);
-		result.settled = true;
+		result.settled = city->collapseQueue.empty() && city->fallingColumns.empty();
 		for (size_t i = ground; i < parts.size(); i++)
 		{
 			const auto &part = *parts[i];
@@ -460,6 +464,11 @@ CityResult cityCollapse(const std::vector<Vec3<int>> &layout, const std::vector<
 				result.settled = false;
 		}
 	}
+	for (const auto &part : city->scenery)
+		if (part->tileObject && !part->falling)
+			result.standing[part->currentPosition] = part->type.id;
+	if (afterwards)
+		afterwards(*city);
 	g_state->cities.erase(cityId);
 	return result;
 }
@@ -495,18 +504,91 @@ bool test_city_collapse()
 	return true;
 }
 
+std::vector<Vec3<int>> pillar(int x, int top)
+{
+	std::vector<Vec3<int>> parts;
+	for (int z = 2; z <= top; z++)
+		parts.push_back({x, 5, z});
+	return parts;
+}
+
+// Every part here weighs 10 and breaks when hit with more than 20.
+bool test_city_original_rules()
+{
+	const UString rubble = "CITYTILE_CITYMAP_";
+	TEST_CHECK(cityCollapse(hubAndArms(), {}, 0, true).trace.empty(), "It fell without a cut");
+
+	// What hangs beside a gap goes too, so one tower takes all four arms and the hub with it. They
+	// are too light to hurt the other towers.
+	const auto hanging = cityCollapse(hubAndArms(), {{5, 3, 2}}, 0, true);
+	TEST_CHECK(hanging.settled, "The hanging parts were still falling at the end");
+	TEST_CHECK(
+	    hanging.lost ==
+	        std::set<Vec3<int>>(
+	            {{5, 3, 2}, {5, 3, 3}, {5, 3, 4}, {5, 4, 4}, {4, 5, 4}, {6, 5, 4}, {5, 6, 4}, hub}),
+	    "One tower down took {0} parts, expected 8", hanging.lost.size());
+
+	// Two parts land with 20, which the neighbour withstands. Three land with 30, which it doesn't.
+	for (const auto &[top, breaks, heap] :
+	     {std::tuple{4, false, "214"}, std::tuple{5, true, "213"}})
+	{
+		auto layout = pillar(5, top);
+		layout.push_back({6, 5, 2});
+		const auto result = cityCollapse(layout, {{5, 5, 2}}, 0, true);
+		TEST_CHECK(result.settled && result.lost.count({6, 5, 2}) == breaks,
+		           "A column of {0} must {1} what stands beside it", top - 2,
+		           breaks ? "break" : "spare");
+		const auto left = result.standing.find({5, 5, 2});
+		TEST_CHECK(left != result.standing.end() && left->second == rubble + heap,
+		           "A column of {0} left {1}, expected rubble {2}", top - 2,
+		           left == result.standing.end() ? "nothing" : left->second, heap);
+	}
+	return true;
+}
+
+bool test_city_rubble_is_repaired()
+{
+	bool rebuilt = false, cleared = false;
+	cityCollapse(pillar(5, 5), {{5, 5, 2}}, 0, true,
+	             [&](City &city)
+	             {
+		             const Vec3<int> home{5, 5, 2}, street{8, 8, 2};
+		             const StateRef<SceneryTileType> block{g_state.get(),
+		                                                   "CITYTILE_COLLAPSE_BLOCK"};
+		             city.initial_tiles[home] = block;
+		             auto stray = mksp<Scenery>();
+		             stray->city = {g_state.get(), city.id};
+		             stray->initialPosition = street;
+		             stray->becomeRubble({g_state.get(), "CITYTILE_CITYMAP_215"});
+		             city.scenery.push_back(stray);
+		             for (const auto &s : city.scenery)
+			             if (s->initialPosition.z == 1 || s->initialPosition.z > 2)
+				             city.initial_tiles[s->initialPosition] = block;
+
+		             city.repairScenery(*g_state, true);
+		             const auto part = city.map->getTile(home)->presentScenery;
+		             rebuilt = part && part->type == block && !part->rubble;
+		             cleared = !city.map->getTile(street)->presentScenery;
+	             });
+	TEST_CHECK(rebuilt, "The rubble of a building was not rebuilt");
+	TEST_CHECK(cleared, "The rubble on an open street was not cleared");
+	return true;
+}
+
 bool test_city_collapse_ignores_memory_layout()
 {
 	// Whichever arms the hub leans on, one of these cuts takes it down.
 	for (const auto &foot : {Vec3<int>{5, 3, 2}, {3, 5, 2}, {7, 5, 2}, {5, 7, 2}})
 	{
 		const auto expected = cityCollapse(hubAndArms(), {foot});
+		const auto original = cityCollapse(hubAndArms(), {foot}, 0, true);
 		int links = 0, falls = 0;
 		for (unsigned seed = 1; seed <= 40; seed++)
 		{
 			const auto other = cityCollapse(hubAndArms(), {foot}, seed);
 			links += other.links != expected.links;
 			falls += other.trace != expected.trace;
+			falls += cityCollapse(hubAndArms(), {foot}, seed, true).trace != original.trace;
 		}
 		TEST_CHECK(!links && !falls,
 		           "Tower at {0} cut: of 40 memory layouts, {1} changed the supports and {2} the "
@@ -539,6 +621,8 @@ int main(int argc, char **argv)
 	    {"original_landing_damage", test_original_landing_damage},
 	    {"collapse_ignores_memory_layout", test_collapse_ignores_memory_layout},
 	    {"city_collapse", test_city_collapse},
+	    {"city_original_rules", test_city_original_rules},
+	    {"city_rubble_is_repaired", test_city_rubble_is_repaired},
 	    {"city_collapse_ignores_memory_layout", test_city_collapse_ignores_memory_layout},
 	});
 	g_state.reset();

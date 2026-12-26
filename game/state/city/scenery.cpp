@@ -1248,7 +1248,9 @@ bool Scenery::applyDamage(GameState &state, int power)
 		}
 	}
 
-	if (damage <= type->constitution)
+	// The original's shots break what they equal (UFO2P 0x5BDC3)
+	const bool original = config().getBool("OpenApoc.NewFeature.OriginalCollapse");
+	if (original ? damage < type->constitution : damage <= type->constitution)
 	{
 		return false;
 	}
@@ -1257,8 +1259,88 @@ bool Scenery::applyDamage(GameState &state, int power)
 	return true;
 }
 
+void Scenery::becomeDamaged(GameState &state, StateRef<SceneryTileType> damagedType)
+{
+	if (type->tile_type == SceneryTileType::TileType::Road &&
+	    damagedType->tile_type != SceneryTileType::TileType::Road)
+	{
+		city->notifyRoadChange(initialPosition, false);
+	}
+	damaged = true;
+	if (overlayDoodad)
+	{
+		overlayDoodad->remove(state);
+		overlayDoodad = nullptr;
+	}
+	type = damagedType;
+	if (type->overlaySprite)
+	{
+		overlayDoodad =
+		    mksp<Doodad>(getPosition(), type->imageOffset, false, 1, type->overlaySprite);
+		city->map->addObjectToMap(overlayDoodad);
+	}
+	// Reapply tile params
+	tileObject->setPosition(currentPosition);
+}
+
+void Scenery::becomeRubble(StateRef<SceneryTileType> rubbleType)
+{
+	type = rubbleType;
+	rubble = damaged = true;
+	destroyed = falling = false;
+	currentPosition = initialPosition;
+	if (tileObject)
+	{
+		tileObject->setPosition(currentPosition);
+	}
+	else
+	{
+		city->map->addObjectToMap(shared_from_this());
+	}
+}
+
+void Scenery::startFalling(GameState &state)
+{
+	falling = true;
+	if (overlayDoodad)
+	{
+		overlayDoodad->remove(state);
+		overlayDoodad = nullptr;
+	}
+	// Nothing stands in this tile any more
+	tileObject->setPosition(currentPosition);
+	city->notifyRoadChange(initialPosition, false);
+	if (building)
+	{
+		building->buildingPartChange(state, initialPosition, false);
+	}
+}
+
+void Scenery::remove(GameState &state)
+{
+	if (!falling)
+	{
+		startFalling(state);
+	}
+	falling = false;
+	destroyed = true;
+	tileObject->removeFromMap();
+	tileObject.reset();
+}
+
 void Scenery::die(GameState &state, bool forced)
 {
+	if (!falling && config().getBool("OpenApoc.NewFeature.OriginalCollapse"))
+	{
+		const auto centre = tileObject->getCenter();
+		city->breakScenery(state, initialPosition);
+		if (destroyed)
+		{
+			city->placeDoodad({&state, "DOODAD_3_EXPLOSION"}, centre);
+			fw().soundBackend->playSample(state.city_common_sample_list->vehicleExplosion, centre);
+		}
+		return;
+	}
 	if (falling)
 	{
 		// Spawn explosion doodad at us
@@ -1344,26 +1426,7 @@ void Scenery::die(GameState &state, bool forced)
 	}
 	if (!forced && type->damagedTile)
 	{
-		if (type->tile_type == SceneryTileType::TileType::Road &&
-		    type->damagedTile->tile_type != SceneryTileType::TileType::Road)
-		{
-			city->notifyRoadChange(initialPosition, false);
-		}
-		this->damaged = true;
-		if (this->overlayDoodad)
-		{
-			this->overlayDoodad->remove(state);
-			this->overlayDoodad = nullptr;
-		}
-		type = type->damagedTile;
-		if (type->overlaySprite)
-		{
-			this->overlayDoodad =
-			    mksp<Doodad>(this->getPosition(), type->imageOffset, false, 1, type->overlaySprite);
-			city->map->addObjectToMap(this->overlayDoodad);
-		}
-		// Reapply tile params
-		tileObject->setPosition(currentPosition);
+		becomeDamaged(state, type->damagedTile);
 	}
 	else
 	{
@@ -1643,6 +1706,7 @@ void Scenery::repair(GameState &state)
 		LogError("Trying to fix something that isn't broken");
 	}
 	damaged = false;
+	rubble = false;
 	falling = false;
 	destroyed = false;
 	if (tileObject)
